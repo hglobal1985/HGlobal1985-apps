@@ -38,7 +38,6 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
         </View>
         <View style={{ paddingBottom: ins.bottom }}>
           <ControlsBar
-            overlay
             playing={s.playing}
             loading={s.loading}
             position={s.position}

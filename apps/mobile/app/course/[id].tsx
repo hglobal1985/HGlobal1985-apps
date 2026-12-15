@@ -255,8 +255,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 可以學習的教材（不含區塊標題、完整版影片、只有附件或連結的教材）：判斷「是不是最後一堂」用。
   const playChapters = course ? course.lessons.filter((l) => !l.section && !l.full && !isFileItem(l)) : [];
   const playNext = playLesson ? playChapters[playChapters.findIndex((l) => l.id === playLesson.id) + 1] : undefined;
-  // 進入課程頁就是「播放器版面」（杜杜龍 2026-11-17）：還沒按播放時，舞台是 EDM 加大播放鈕、下方是待機的控制列；按下去才開始載入並播放第一堂。
-  const firstPlayable = course ? course.lessons.find((l) => !l.locked && !l.full && !l.section && (course.isList || !isFileItem(l))) : undefined;
   const playLesson_ = (lid: string) => {
     stopFile(); // 改播課程影片：附件影音收起
     const sn = engine.getSnapshot();
@@ -733,7 +731,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
               <EdmStage course={course} stats={course.isList ? stats : undefined} comments={commentCount !== null ? { count: commentCount, onPress: scrollToComments } : undefined} onEditCover={editing && canEditContent ? () => setSheet("art") : undefined} />
             )
           }
-          idleBar={firstPlayable || playLesson ? { minutes: (playLesson ?? firstPlayable)!.minutes, loading: !!playLesson, onPlay: () => firstPlayable && !playLesson && playLesson_(firstPlayable.id) } : null}
         />
         )}
     </>

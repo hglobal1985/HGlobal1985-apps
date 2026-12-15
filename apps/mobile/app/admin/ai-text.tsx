@@ -49,7 +49,7 @@ export default function AiTextScreen() {
   if (!isSuper)
     return (
       <Screen header={false}>
-        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定 AI 文字辨識" />
+        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以使用 AI 辨識與整理" />
       </Screen>
     );
   if (error && !data) return <ErrorView message={error} onRetry={reload} />;

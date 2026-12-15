@@ -40,7 +40,6 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
         <VideoView ref={view} player={player} style={{ flex: 1 }} nativeControls={false} contentFit="contain" />
         <View style={{ paddingBottom: ins.bottom }}>
           <ControlsBar
-            overlay
             playing={s.playing}
             loading={s.loading}
             position={s.position}

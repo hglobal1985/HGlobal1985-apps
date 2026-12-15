@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launch/src/contract";
 export { classifyLink, parseHttpsUrl } from "../../../launch/src/links";
 export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDDEN_CENTER_TABS, HQ_TRAFFIC_TAB, centerTabsFor, normalizeCenterTabs } from "../../../launch/src/contract";
-export { SYNC_DAY_OPTIONS, syncDaysLabel } from "../../../launch/src/contract";
+export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/src/contract";
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
 export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
@@ -11,6 +11,7 @@ export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
 export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";
 export type { LineBindRow } from "../../../launch/src/contract";
+export type { HglobalListResponse, HglobalMemberRow } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
 export type { ShareParts } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";

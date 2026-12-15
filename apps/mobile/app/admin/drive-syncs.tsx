@@ -4,7 +4,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { BlockPick, SyncAutoCard } from "@/features/sync-auto";
+import { BlockPick, SyncAutoCard, SyncCardTitle } from "@/features/sync-auto";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
@@ -72,9 +72,9 @@ export default function DriveSyncsScreen() {
       <SyncAutoCard />
       <Button label="新增同步資料夾" icon="add-circle-outline" onPress={() => setAdding(true)} fullWidth />
       {list.data.syncs.length ? (
-        list.data.syncs.map((s) => (
+        list.data.syncs.map((s, i, all) => (
           <Card key={s.id} style={{ gap: space.sm }}>
-            <AppText variant="headline">{s.label || s.courseTitle}</AppText>
+            <SyncCardTitle title={s.label || s.courseTitle} kind="drive" ids={all.map((x) => x.id)} index={i} onMoved={list.reload} />
             <AppText variant="caption" tone="muted">{`放進：${s.courseTitle}${s.blockTitle ? `　›　${s.blockTitle}` : ""}`}</AppText>
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
             <AppText variant="caption">{`命名規則：${s.titleFormat}`}</AppText>

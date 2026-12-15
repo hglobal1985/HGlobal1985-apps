@@ -57,7 +57,9 @@ export function CoverBadges({ stats, comments }: { stats: CoverStats; comments?:
           {views}
         </View>
       ) : (
-        views
+        <View style={styles.right} pointerEvents="box-none">
+          {views}
+        </View>
       )}
     </View>
   );

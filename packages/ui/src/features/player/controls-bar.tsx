@@ -1,15 +1,15 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useTheme } from "@/theme/theme";
+import Svg, { G, Path, Text as SvgText } from "react-native-svg";
 import { minTouch } from "@/theme/tokens";
-import { AppText } from "@/ui/text";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { SeekBar } from "./seek-bar";
-import { rateText, remainingText } from "./time-format";
+import { formatClock, rateText } from "./time-format";
 
 /**
- * 播放控制列的外觀（共用元件；杜杜龍 2026-11-27 從行動大學 PlayerControls 拆出來）：播放／暫停（讀取中＝小瓢蟲）、可拖曳的時間軸、倒數剩餘時間、
- * 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10，手機、平板、電腦、全螢幕都有）、倍數、（有的話）小視窗、全螢幕。
+ * 播放控制列的外觀（共用元件；杜杜龍 2026-11-27 從行動大學 PlayerControls 拆出來）。
+ * **2026-12-15 改成和 YouTube 一樣的樣式（杜杜龍指定）**：黑色半透明底、白色圖示；最上面一條貫穿整列的細時間軸（紅色已播放、紅色小圓點），
+ * 下面一列：左邊播放／暫停（讀取中＝小瓢蟲）＋「目前時間 / 總長」，右邊保留原本四顆功能——倒退 10 秒、快轉 10 秒、播放速度、全螢幕
+ * （有小視窗功能時夾在速度與全螢幕之間），圖示改用和 YouTube 同款的造型（實心播放三角形、圓形箭頭內寫 10、測速表、四角括號）。
  * 只負責畫面，不管播放引擎：行動大學課程頁的 PlayerControls 接上自己的播放引擎；繳作業系統的影片檢視接上瀏覽器的 video。
  * 以後要改播放控制列的外觀，只改這個檔案（與 seek-bar.tsx），所有地方一起變。
  */
@@ -25,7 +25,6 @@ export function ControlsBar({
   onSkip,
   pip,
   onFullscreen,
-  overlay = false,
   maxWidth,
 }: {
   playing: boolean;
@@ -38,60 +37,58 @@ export function ControlsBar({
   onToggle: () => void;
   onSeek: (sec: number) => void;
   onRate: () => void;
-  /** 倒退／快轉幾秒（負數＝倒退）；有給才顯示時間軸右邊的 ⟲10、10⟳ 兩顆鈕。 */
+  /** 倒退／快轉幾秒（負數＝倒退）；有給才顯示 ⟲10、10⟳ 兩顆鈕。 */
   onSkip?: (deltaSec: number) => void;
   pip?: { active: boolean; onPress: () => void };
   onFullscreen?: () => void;
-  /** 全螢幕疊在影片上：黑色半透明底、白色圖示（杜杜龍 2026-11-24）。 */
-  overlay?: boolean;
   maxWidth?: number;
 }) {
-  const theme = useTheme();
-  const c = overlay ? { ...theme.c, text: "#fff", textMuted: "rgba(255,255,255,0.85)", accentText: "#fff", surface: "rgba(0,0,0,0.55)", border: "transparent" } : theme.c;
   const at = Math.min(total, Math.max(0, position));
   return (
-    <View style={[styles.outer, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
+    <View style={styles.outer}>
       <View style={[styles.box, maxWidth ? { maxWidth } : null]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停" : "播放"} onPress={onToggle} style={styles.btn}>
-          {loading ? <LoadingLadybug size={32} /> : <Ionicons name={playing ? "pause" : "play"} size={22} color={c.text} />}
-        </Pressable>
-        <View style={styles.bar}>
-          <SeekBar dark={overlay} value={at} max={total || 1} onSeek={onSeek} />
+        <SeekBar youtube value={at} max={total || 1} onSeek={onSeek} />
+        <View style={styles.row}>
+          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停" : "播放"} onPress={onToggle} style={styles.btn}>
+            {loading ? <LoadingLadybug size={30} /> : <YtIcon d={playing ? PAUSE : PLAY} size={30} />}
+          </Pressable>
+          {/* 目前時間 / 總長（和 YouTube 一樣放在播放鈕右邊）。寬度依「整段長度」固定，播放中數字變動時右邊按鈕不會跟著抖動。 */}
+          <Text numberOfLines={1} style={[styles.time, { minWidth: total >= 3600 ? 112 : 84 }]} {...NO_SCALE}>
+            {`${formatClock(at)} / ${formatClock(total)}`}
+          </Text>
+          <View style={{ flex: 1 }} />
+          {/* 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10）。 */}
+          {onSkip ? (
+            <>
+              <Pressable accessibilityRole="button" accessibilityLabel={`倒退 ${SKIP_SEC} 秒`} onPress={() => onSkip(-SKIP_SEC)} style={styles.btn}>
+                <SkipIcon back />
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`快轉 ${SKIP_SEC} 秒`} onPress={() => onSkip(SKIP_SEC)} style={styles.btn}>
+                <SkipIcon />
+              </Pressable>
+            </>
+          ) : null}
+          {/* 倍數播放：每按一次跳一檔（1 → 1.2 → 1.5 → 1.8 → 2 → 1）；正常速度顯示測速表圖示（YouTube「播放速度」同款），加速中改顯示目前倍數。 */}
+          <Pressable accessibilityRole="button" accessibilityLabel={`播放速度，目前 ${rate} 倍，點一下切換`} onPress={onRate} style={styles.btn}>
+            {rate === 1 ? (
+              <YtIcon d={SPEED} size={24} />
+            ) : (
+              <Text style={styles.rate} numberOfLines={1} {...NO_SCALE}>
+                {rateText(rate)}
+              </Text>
+            )}
+          </Pressable>
+          {pip ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="浮動小視窗" onPress={pip.onPress} style={styles.btn}>
+              <YtIcon d={PIP} size={24} color={pip.active ? YT_RED : "#fff"} />
+            </Pressable>
+          ) : null}
+          {onFullscreen ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="全螢幕" onPress={onFullscreen} style={styles.btn}>
+              <YtIcon d={FULLSCREEN} size={28} />
+            </Pressable>
+          ) : null}
         </View>
-        {/* 倒數剩餘時間（-12:34）。寬度依「整段長度」固定，播放中數字變動時時間軸不會跟著抖動。 */}
-        <AppText variant="caption" tone="muted" numberOfLines={1} style={[styles.time, { minWidth: total >= 3600 ? 58 : 44 }]}>
-          {remainingText(total - at)}
-        </AppText>
-        {/* 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10）：放在時間軸右邊。 */}
-        {onSkip ? (
-          <>
-            <SkipButton sec={-SKIP_SEC} color={c.text} onPress={() => onSkip(-SKIP_SEC)} />
-            <SkipButton sec={SKIP_SEC} color={c.text} onPress={() => onSkip(SKIP_SEC)} />
-          </>
-        ) : null}
-        {/* 倍數播放：每按一次跳一檔（1 → 1.2 → 1.5 → 1.8 → 2 → 1）；正常速度顯示加速圖示，加速中改顯示目前倍數。 */}
-        <Pressable accessibilityRole="button" accessibilityLabel={`播放速度，目前 ${rate} 倍，點一下切換`} onPress={onRate} style={styles.btnTight}>
-          {rate === 1 ? (
-            <Ionicons name="speedometer-outline" size={22} color={c.text} />
-          ) : (
-            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }} numberOfLines={1}>
-              {rateText(rate)}
-            </AppText>
-          )}
-        </Pressable>
-        {pip ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="浮動小視窗" onPress={pip.onPress} style={styles.btn}>
-            <Ionicons name="albums-outline" size={20} color={pip.active ? c.accentText : c.text} />
-            <AppText variant="caption" tone="muted" style={styles.pipLabel} numberOfLines={1}>
-              小視窗
-            </AppText>
-          </Pressable>
-        ) : null}
-        {onFullscreen ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="全螢幕" onPress={onFullscreen} style={styles.btnTight}>
-            <Ionicons name="expand" size={20} color={c.text} />
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );
@@ -99,37 +96,47 @@ export function ControlsBar({
 
 /** 倒退／快轉一次幾秒。 */
 const SKIP_SEC = 10;
+/** YouTube 時間軸的紅色。 */
+export const YT_RED = "#ff0033";
+/** 字不跟著全站字體放大（控制列尺寸和 YouTube 一樣固定）。 */
+const NO_SCALE = { dataSet: { noScale: "" } } as object;
 
-/** 倒退／快轉鈕：圓形箭頭（倒退＝左右翻過來）中間寫秒數。 */
-function SkipButton({ sec, color, onPress }: { sec: number; color: string; onPress: () => void }) {
-  const back = sec < 0;
+// 圖示造型（24×24）：和 YouTube 播放器同款的實心圖示。
+const PLAY = "M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z";
+const PAUSE = "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z";
+const SPEED = "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z";
+const FULLSCREEN = "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z";
+const PIP = "M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z";
+// 圓形箭頭（倒退＝箭頭朝左上；快轉＝左右翻過來），中間寫秒數。
+const RING = "M12 5V2L7.5 5.5 12 9V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+
+function YtIcon({ d, size, color = "#fff" }: { d: string; size: number; color?: string }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={back ? `倒退 ${-sec} 秒` : `快轉 ${sec} 秒`} onPress={onPress} style={styles.btnSkip}>
-      <View style={back ? { transform: [{ scaleX: -1 }] } : undefined}>
-        <Ionicons name="reload" size={28} color={color} />
-      </View>
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <View style={styles.skipNumBox}>
-          <Text style={[styles.skipNum, { color }]} {...({ dataSet: { noScale: "" } } as object)}>
-            {Math.abs(sec)}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
+    <Svg width={size} height={size} viewBox="0 0 24 24" pointerEvents="none">
+      <Path d={d} fill={color} />
+    </Svg>
+  );
+}
+
+function SkipIcon({ back = false }: { back?: boolean }) {
+  return (
+    <Svg width={28} height={28} viewBox="0 0 24 24" pointerEvents="none">
+      <G transform={back ? undefined : "translate(24 0) scale(-1 1)"}>
+        <Path d={RING} fill="#fff" />
+      </G>
+      <SvgText x={12} y={15.6} fontSize={6.6} fontWeight="700" fill="#fff" textAnchor="middle">
+        {String(SKIP_SEC)}
+      </SvgText>
+    </Svg>
   );
 }
 
 const styles = StyleSheet.create({
-  outer: { borderBottomWidth: 1, alignItems: "center" },
-  // 時間軸是主角：外距與按鈕間距都壓到最小，讓時間軸盡可能拉長（按鈕寬 36、高 44，圖示之間幾乎貼在一起）。
-  box: { flexDirection: "row", alignItems: "center", paddingHorizontal: 2, minHeight: minTouch, width: "100%" },
-  btn: { width: 36, height: minTouch, alignItems: "center", justifyContent: "center" },
-  // 倍速與全螢幕兩顆貼得更近（寬度壓到 30、倍速文字不加寬），讓時間軸更長。
-  btnTight: { minWidth: 30, height: minTouch, alignItems: "center", justifyContent: "center" },
-  bar: { flex: 1, minWidth: 0 },
-  btnSkip: { width: 34, height: minTouch, alignItems: "center", justifyContent: "center" },
-  skipNumBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 1 },
-  skipNum: { fontSize: 9, lineHeight: 10, fontWeight: "800" },
-  pipLabel: { fontSize: 10, lineHeight: 12 },
-  time: { textAlign: "right", fontVariant: ["tabular-nums"], paddingRight: 2 },
+  // 只有一款：黑色半透明、疊在影片／封面下緣（杜杜龍 2026-12-16 永久：播放前後同一個外觀，舊的不透明款已移除）。
+  outer: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.55)" },
+  box: { width: "100%", paddingHorizontal: 12, paddingBottom: 2 },
+  row: { flexDirection: "row", alignItems: "center", minHeight: minTouch },
+  btn: { minWidth: 40, height: minTouch, alignItems: "center", justifyContent: "center" },
+  time: { color: "#fff", fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"], paddingLeft: 4 },
+  rate: { color: "#fff", fontSize: 15, fontWeight: "700" },
 });

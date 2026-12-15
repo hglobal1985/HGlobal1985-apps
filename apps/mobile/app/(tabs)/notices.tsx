@@ -12,11 +12,9 @@ import { PushInvite } from "@/features/notices/push-invite";
 import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { ElderTabs } from "@/ui/elder-controls";
 import { SegmentTabs } from "@/ui/segment-tabs";
-import { AppText, GuestGate, Button, Card, EmptyState, ErrorView, LoadingView, Screen, UpgradingView } from "@/ui";
+import { AppText, GuestGate, Card, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { space } from "@/theme/tokens";
-import { UI_SCALE } from "@/theme/ui-scale";
 
 /** 每種通知的圖示。 */
 const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
@@ -42,10 +40,11 @@ const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
 };
 
 /**
- * 通知頁（杜杜龍 2026-12-06 全面重新規劃）：三個分頁。
- * - 待辦：要你動手的事（補件、審核報名、中央申請、檢舉…），直接看資料現況，處理完自動消失。
- * - 通知：看看就好的消息，依「全部／報名／課程／成就／其他」分類、依今天／昨天／日期分組；課程與成就看到就算已讀。
- * - 繳作業：向寰宇繳作業系統即時讀這位會員的通知（不存副本）。
+ * 通知頁（杜杜龍 2026-12-06 全面重新規劃；2026-12-15 簡化）：
+ * - 不再有「通知」大標題、未讀統計，也不再分「待辦／通知／繳作業」三個分頁：待辦（要你動手的事，處理完自動消失）放最上面，
+ *   下面接著所有通知；繳作業系統的通知併進同一份清單（歸在「其他」）。
+ * - 通知依「全部／報名／課程／成就／其他」分類、依今天／昨天／日期分組；課程與成就看到就算已讀。
+ * - 通知設定的齒輪移到「設定 › 帳號 › 通知設定」。
  */
 export default function NoticesScreen() {
   const elder = useModeProfile().bigLayout; // 至尊模式：大字、不顯示分類、內文展開
@@ -55,25 +54,14 @@ export default function NoticesScreen() {
   const tasks = useMyTasks();
   const central = useCentralReviews();
   const homeworkRes = useApi<HomeworkNotices>(member ? "/notifications/homework" : null);
-  const homeworkList: Notice[] = (homeworkRes.data?.notices ?? []).map((n) => ({ ...n, type: "system", group: "other", count: 1 }));
-  const homeworkUnread = homeworkList.filter((n) => !n.read).length;
-  const unread = (data ?? []).filter((n) => !n.read).length;
+  const homeworkList: Notice[] = (homeworkRes.data?.notices ?? []).map((n) => ({ ...n, id: `hw:${n.id}`, type: "system", group: "other", count: 1 }));
+  const isHw = (n: Notice) => n.id.startsWith("hw:");
+  const hwId = (n: Notice) => n.id.slice(3);
+  const all = [...(data ?? []), ...homeworkList].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const todo = taskCount(tasks.data, central.data);
-
-  type Tab = "task" | "notice" | "homework";
-  const MODES: { key: Tab; label: string; count: number }[] = [
-    { key: "task", label: "待辦", count: todo },
-    { key: "notice", label: "通知", count: unread },
-    { key: "homework", label: "繳作業", count: homeworkUnread },
-  ];
-  // 預設分頁只在第一次有資料時決定一次：有待辦就停在「待辦」，否則「通知」。之後資料重抓不再自動換分頁。
-  const [picked, setPicked] = useState<Tab | null>(null);
-  const autoTab = useRef<Tab | null>(null);
-  if (!autoTab.current && tasks.data && data) autoTab.current = todo > 0 ? "task" : "notice";
-  const mode: Tab = picked ?? autoTab.current ?? "notice";
   const [group, setGroup] = useState<NoticeGroup | "all">("all");
 
-  const list = mode === "homework" ? homeworkList : (data ?? []).filter((n) => elder || group === "all" || n.group === group);
+  const list = all.filter((n) => elder || group === "all" || n.group === group);
   // 課程、成就類：畫面上看得到就自動標為已讀，不必逐則點開（杜杜龍 2026-11-24／11-25 沿用）。
   const seen = useRef(new Set<string>());
   const flush = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,19 +76,13 @@ export default function NoticesScreen() {
   const [preview, setPreview] = useState<Notice | null>(null);
   const open = async (n: Notice) => {
     setPreview(n);
-    if (mode === "homework") {
-      if (!n.read) await api("POST", "/notifications/homework/read", { id: n.id }).catch(() => undefined);
+    if (isHw(n)) {
+      if (!n.read) await api("POST", "/notifications/homework/read", { id: hwId(n) }).catch(() => undefined);
       homeworkRes.reload();
       return;
     }
     if (!n.read) await api("POST", `/notifications/${n.id}/read`).catch(() => undefined);
     invalidate();
-  };
-  const markAll = async () => {
-    if (mode === "homework") await api("POST", "/notifications/homework/read", {}).catch(() => undefined);
-    else await api("POST", "/notifications/read-all").catch(() => undefined);
-    invalidate();
-    homeworkRes.reload();
   };
   const openHomework = (n: Notice) => {
     const url = `${homeworkRes.data?.origin ?? "https://homework.hglobal1985.com"}${n.link}`;
@@ -139,7 +121,7 @@ export default function NoticesScreen() {
         </View>
       </Pressable>
     );
-    return mode === "notice" && (n.group === "course" || n.group === "achievement") ? (
+    return !isHw(n) && (n.group === "course" || n.group === "achievement") ? (
       <SeenRow key={n.id} onSeen={() => markSeen(n)}>
         {row}
       </SeenRow>
@@ -155,7 +137,7 @@ export default function NoticesScreen() {
     if (last && last.label === label) last.items.push(n);
     else days.push({ label, items: [n] });
   }
-  const groupUnread = (g: NoticeGroup | "all") => (data ?? []).filter((n) => !n.read && (g === "all" || n.group === g)).length;
+  const groupUnread = (g: NoticeGroup | "all") => all.filter((n) => !n.read && (g === "all" || n.group === g)).length;
 
   if (!member)
     return (
@@ -164,100 +146,44 @@ export default function NoticesScreen() {
       </Screen>
     );
   return (
-    <Screen
-      title={elder ? undefined : "通知"}
-      subtitle={elder ? undefined : [todo ? `${todo} 件待辦` : "", unread ? `${unread} 則未讀` : ""].filter(Boolean).join("・") || "沒有待辦，全部已讀"}
-      right={
-        elder ? undefined : (
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            {mode !== "task" && (mode === "homework" ? homeworkUnread : unread) ? <Button variant="ghost" label="全部已讀" onPress={markAll} /> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel="通知設定" onPress={() => router.push("/settings/notifications")} hitSlop={8} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
-              <Ionicons name="settings-outline" size={26} color={c.text} />
-            </Pressable>
-          </View>
-        )
-      }
-    >
-      {elder ? (
-        <View style={{ marginBottom: space.sm }}>
-          <ElderTabs tabs={MODES.map((m) => ({ key: m.key, label: m.label, count: m.count }))} value={mode} onChange={(k) => (trackFeature("notices_filter"), setPicked(k))} />
-        </View>
-      ) : (
-        <View style={{ flexDirection: "row", gap: 8, marginBottom: space.sm }} accessibilityRole="radiogroup">
-          {MODES.map((m) => {
-            const on = mode === m.key;
-            return (
-              <Pressable
-                key={m.key}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={`${m.label}${m.count ? `，${m.count}` : ""}`}
-                onPress={() => (trackFeature("notices_filter"), setPicked(m.key))}
-                style={{ flex: 1, minWidth: 0, minHeight: Math.round(44 * UI_SCALE), borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: on ? c.accent : c.surfaceMuted }}
-              >
-                <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
-                  {m.label}
-                </AppText>
-                {m.count ? (
-                  <View style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: on ? c.textOnAccent : c.dangerFill, alignItems: "center", justifyContent: "center" }}>
-                    <AppText variant="caption" style={{ color: on ? c.accent : "#fff", fontWeight: "800", fontSize: 12, lineHeight: 15 }}>
-                      {m.count > 99 ? "99+" : m.count}
-                    </AppText>
-                  </View>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+    <Screen>
       {/* 推播開啟引導（杜杜龍 2026-12-06 第 3 階段）：這支裝置還沒開手機通知時才出現。 */}
       <PushInvite />
 
-      {mode === "task" ? (
-        <>
-          {tasks.loading && !tasks.data ? <LoadingView /> : null}
-          {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
-          <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
-        </>
+      {/* 待辦（要你動手的事）放最上面；沒有待辦就不佔位置（杜杜龍 2026-12-15 待辦與通知合併）。 */}
+      {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
+      {todo ? <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} /> : null}
+
+      {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
+      {loading && !data ? <LoadingView /> : null}
+      {!elder ? (
+        // 分類一列排完（杜杜龍 2026-12-08：原本的膠囊會折成兩行）。
+        <View style={{ marginTop: todo ? space.md : 0 }}>
+          <SegmentTabs
+            options={NOTICE_GROUPS.map((g) => {
+              const n = groupUnread(g.key);
+              return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
+            })}
+            value={group}
+            onChange={(k) => (trackFeature("notices_filter"), setGroup(k))}
+          />
+        </View>
       ) : null}
+      {/* 「全部已讀」鈕已移除（杜杜龍 2026-12-16）：點開每則通知才算讀過。 */}
+      {data && !list.length && !todo ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有待辦和通知" : "這個分類目前沒有通知"} /> : null}
+      {data && !list.length && todo && group !== "all" ? <EmptyState icon="notifications-outline" title="這個分類目前沒有通知" /> : null}
 
-      {mode === "notice" ? (
-        <>
-          {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
-          {loading && !data ? <LoadingView /> : null}
-          {!elder ? (
-            // 分類一列排完（杜杜龍 2026-12-08：原本的膠囊會折成兩行）。
-            <View style={{ marginBottom: space.xs }}>
-              <SegmentTabs
-                options={NOTICE_GROUPS.map((g) => {
-                  const n = groupUnread(g.key);
-                  return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
-                })}
-                value={group}
-                onChange={(k) => (trackFeature("notices_filter"), setGroup(k))}
-              />
-            </View>
-          ) : null}
-          {data && !list.length ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有通知" : "這個分類目前沒有通知"} /> : null}
-        </>
-      ) : null}
-
-      {mode === "homework" && homeworkRes.data && !homeworkRes.data.available ? <UpgradingView compact onRetry={homeworkRes.reload} /> : null}
-      {mode === "homework" && homeworkRes.data?.available && !list.length ? <EmptyState icon="notifications-outline" title="繳作業目前沒有通知" /> : null}
-
-      {mode !== "task"
-        ? days.map((d) => (
-            <View key={d.label} style={{ gap: 6, marginTop: space.md }}>
-              <AppText variant="caption" tone="muted" style={{ fontWeight: "800", paddingHorizontal: space.xs }}>
-                {d.label}
-              </AppText>
-              <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>{d.items.map(renderRow)}</Card>
-            </View>
-          ))
-        : null}
+      {days.map((d) => (
+        <View key={d.label} style={{ gap: 6, marginTop: space.md }}>
+          <AppText variant="caption" tone="muted" style={{ fontWeight: "800", paddingHorizontal: space.xs }}>
+            {d.label}
+          </AppText>
+          <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>{d.items.map(renderRow)}</Card>
+        </View>
+      ))}
 
       {preview ? (
-        <NoticeSheet notice={preview} onClose={() => setPreview(null)} onOpen={preview.link ? () => (mode === "homework" ? openHomework(preview) : router.push(noticeTarget(preview.link) as Href)) : undefined} />
+        <NoticeSheet notice={preview} onClose={() => setPreview(null)} onOpen={preview.link ? () => (isHw(preview) ? openHomework(preview) : router.push(noticeTarget(preview.link) as Href)) : undefined} />
       ) : null}
     </Screen>
   );

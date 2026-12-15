@@ -184,7 +184,10 @@ export async function processWeeklySyncs(env: Env): Promise<number> {
   let n = 0;
   if (env.YOUTUBE_API_KEY) {
     // 每張清單自己的開關與週期（杜杜龍 2026-12-11）：auto_sync＝0 的只手動；其餘距離上次同步超過 sync_days 天才自動同步。
-    const { results } = await env.DB.prepare("SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND auto_sync = 1 AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || sync_days || ' days') ORDER BY last_synced_at LIMIT 2").all<{ id: string }>();
+    // 指定星期幾（杜杜龍 2026-12-15，只在「每週」）：台灣時間今天是那一天、而且今天還沒同步過，就同步。
+    const { results } = await env.DB.prepare(
+      "SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND auto_sync = 1 AND ((sync_weekday >= 0 AND sync_days = 7 AND CAST(strftime('%w', 'now', '+8 hours') AS INTEGER) = sync_weekday AND date(last_synced_at, '+8 hours') < date('now', '+8 hours')) OR ((sync_weekday < 0 OR sync_days <> 7) AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || sync_days || ' days'))) ORDER BY last_synced_at LIMIT 2",
+    ).all<{ id: string }>();
     for (const r of results) (await runYoutubeSync(env, r.id), n++);
   }
   if (env.GOOGLE_DRIVE_API_KEY) {

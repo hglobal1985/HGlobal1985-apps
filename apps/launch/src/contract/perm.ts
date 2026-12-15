@@ -105,8 +105,8 @@ export const PERM_PAGES: PermPage[] = [
   // AI 與搜尋
   { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },
-  { route: "admin/ai-models", title: "AI 模型", kind: "open", base: [], api: ["/admin/ai-models*"] },
-  { route: "admin/ai-text", title: "AI 文字辨識", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },
+  { route: "admin/ai-models", title: "AI 中心", kind: "open", base: [], api: ["/admin/ai-models*"] },
+  { route: "admin/ai-text", title: "AI 辨識與整理", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },
   // 匯入同步
   { route: "admin/youtube-syncs", title: "同步 YouTube 清單", kind: "open", base: [], api: ["/admin/youtube-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/drive-syncs", title: "同步雲端資料夾", kind: "open", base: [], api: ["/admin/drive-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },

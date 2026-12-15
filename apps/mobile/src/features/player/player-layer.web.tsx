@@ -70,12 +70,19 @@ export function PlayerLayer() {
   const barHold = useRef(false);
   const barOnRef = useRef(true);
   const barRef = useRef<HTMLDivElement>(null);
+  const playingRef = useRef(false);
   const tap = useRef<{ x: number; y: number; t: number; onBar: boolean; wasOn: boolean } | null>(null);
   const wakeBar = useCallback(() => {
     barOnRef.current = true;
     setBarOn(true);
     if (barTimer.current) clearTimeout(barTimer.current);
-    if (!barHold.current) barTimer.current = setTimeout(() => setBarOn(false), 2000);
+    // 暫停時控制列一直顯示（和 YouTube 一樣），播放中才 2 秒沒動作自動隱藏。
+    if (!barHold.current) barTimer.current = setTimeout(() => {
+      if (playingRef.current) {
+        barOnRef.current = false;
+        setBarOn(false);
+      }
+    }, 2000);
   }, []);
   // 全螢幕手勢（杜杜龍 2026-11-24）：點左半邊＝倒退 10 秒、點右半邊＝快轉 10 秒；連續點（每次間隔不到 0.7 秒）每下 30 秒；
   // 長按＝用最快速度（2 倍）播放，放開還原。每次都在畫面上顯示簡短提示。控制列：碰一下畫面就顯示，2 秒沒動作自動隱藏。
@@ -149,11 +156,16 @@ export function PlayerLayer() {
   };
   const [fsOn, setFsOn] = useState(false); // 這個播放框正處於瀏覽器全螢幕
   useEffect(() => {
-    if (pFull || fsOn) wakeBar();
+    wakeBar();
     return () => {
       if (barTimer.current) clearTimeout(barTimer.current);
     };
   }, [pFull, fsOn, wakeBar]);
+  // 播放／暫停改變時重新計時：暫停＝控制列一直顯示，開始播放＝2 秒後隱藏。
+  useEffect(() => {
+    playingRef.current = s.playing;
+    wakeBar();
+  }, [s.playing, wakeBar]);
   const exitRef = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   // YouTube 影片上的點擊一律擋掉（杜杜龍永久指示：不讓使用者點到 YouTube 自己的按鈕與連結，播放暫停只用下方控制列）。
@@ -400,10 +412,11 @@ export function PlayerLayer() {
           {gHint.text}
         </div>
       ) : null}
-      {pFull || fsOn ? (
+      {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
+        // 控制列一律疊在影片下緣（杜杜龍 2026-12-16：和 YouTube 一樣半透明疊在影片上，不再放在影片外面下方，播放區高度回到原本設定的舞台高度）。
         // 全螢幕裡看不到頁面下方的播放控制列，所以在播放框內放同一個控制列（時間軸、播放／暫停、倍速…；杜杜龍 2026-11-24 回報時間軸不見了）
         <div ref={barRef} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 6, paddingBottom: "env(safe-area-inset-bottom, 0px)", opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s" }}>
-          <PlayerControls overlay />
+          <PlayerControls />
         </div>
       ) : null}
       <div style={{ position: "absolute", inset: "var(--pad, 0px)", borderRadius: "inherit", overflow: "hidden", background: "#000", ...(circleLive ? { animation: "hg-spin 8s linear infinite", animationPlayState: s.playing ? "running" : "paused" } : {}) }}>

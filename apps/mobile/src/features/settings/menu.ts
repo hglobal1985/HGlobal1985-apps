@@ -65,16 +65,24 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心"),
     ],
   },
-  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
+  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"), item("admin/hglobal", "寰宇判斷名單", "寰宇名單", "people-circle-outline", "會員中心回答的「是不是寰宇」逐位列出，以及相簿人物封面照「非寰宇」資料夾裡的人；可立刻重查", sup, "寰宇 非寰宇 人物封面照 相簿 身份 中心")] },
   {
-    key: "ai",
-    title: "AI 與搜尋",
-    icon: "sparkles-outline",
+    key: "search",
+    title: "搜尋",
+    icon: "search-outline",
     items: [
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
       item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
-      item("admin/ai-models", "AI 模型", "AI 模型", "sparkles-outline", "切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費", sup, "逐字稿 花費 模型"),
-      item("admin/ai-text", "AI 文字辨識", "文字辨識", "document-text-outline", "自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）", sup, "EDM 辨識 OCR"),
+    ],
+  },
+  {
+    // AI 中心（杜杜龍 2026-12-16）：AI 相關的頁面合成一組，上方分頁切換；搜尋設定與人名關聯規則留在「搜尋」。
+    key: "ai",
+    title: "AI 中心",
+    icon: "sparkles-outline",
+    items: [
+      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
+      item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
     ],
   },
   {
@@ -141,7 +149,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "options-outline",
     items: [
       item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
-      item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "首頁「繼續學習」下方的金句", sup, "金句"),
+      item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
       item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
       item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
     ],

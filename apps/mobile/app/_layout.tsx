@@ -143,8 +143,8 @@ function AppStack() {
             <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
             <Stack.Screen name="admin/feature-flags" options={{ title: "預覽版與功能開關" }} />
             <Stack.Screen name="admin/line-replies" options={{ title: "LINE 自動回覆" }} />
-            <Stack.Screen name="admin/ai-models" options={{ title: "AI 模型" }} />
-            <Stack.Screen name="admin/ai-text" options={{ title: "AI 文字辨識" }} />
+            <Stack.Screen name="admin/ai-models" options={{ title: "AI 中心" }} />
+            <Stack.Screen name="admin/ai-text" options={{ title: "AI 辨識與整理" }} />
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="admin/cover-rules" options={{ title: "影片封面規則" }} />
             <Stack.Screen name="admin/elder-features" options={{ title: "至尊模式功能總覽" }} />
@@ -168,6 +168,7 @@ function AppStack() {
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
+            <Stack.Screen name="admin/hglobal" options={{ title: "寰宇判斷名單" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />

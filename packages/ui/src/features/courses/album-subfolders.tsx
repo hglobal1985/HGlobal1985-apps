@@ -195,11 +195,11 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
  * 區塊相簿的資料夾總覽（相簿瀏覽器用，深色）：兩欄資料夾卡（4 格預覽、名稱、張數；有管理權限的有 ⋯ 選項）＋「＋新增資料夾」＋「未分類」。
  * 資料夾已由伺服器按張數多到少排，「未分類」固定最後。
  */
-export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad }: { subs: AlbumSubfolders; onOpen: (id: string) => void; onNew: () => void; onMenu: (id: string) => void; bottomPad: number }) {
+export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad, padX = 0 }: { /** 左右留白（放在捲動區裡面，捲軸貼最右邊）。 */ padX?: number; subs: AlbumSubfolders; onOpen: (id: string) => void; onNew: () => void; onMenu: (id: string) => void; bottomPad: number }) {
   const [w, setW] = useState(0);
   const ink = useAlbumInk();
   const gap = 12;
-  const cw = w ? Math.floor((w - gap) / 2) : 0;
+  const cw = w ? Math.floor((w - padX * 2 - gap) / 2) : 0;
   const card = (key: string, label: string, count: number, thumbs: string[], onPress: () => void, menu?: () => void) => (
     <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${label}，${count} 張`} onPress={onPress} style={{ width: cw, backgroundColor: ink.card, borderRadius: 14, padding: 10, gap: 8 }}>
       <Mosaic thumbs={thumbs} size={cw - 20} />
@@ -219,7 +219,7 @@ export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad }: { subs
   return (
     <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
       {cw ? (
-        <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap, paddingBottom: bottomPad }}>
+        <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap, paddingHorizontal: padX, paddingBottom: bottomPad }}>
           {subs.folders.map((f) => card(f.id, f.name, f.count, f.thumbs, () => onOpen(f.id), subs.canManage ? () => onMenu(f.id) : undefined))}
           {subs.canManage ? (
             <Pressable accessibilityRole="button" accessibilityLabel="新增資料夾" onPress={onNew} style={{ width: cw, minHeight: 150, borderRadius: 14, borderWidth: 2, borderStyle: "dashed", borderColor: ink.dashed, alignItems: "center", justifyContent: "center", gap: 6 }}>

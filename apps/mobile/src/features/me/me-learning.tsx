@@ -1,22 +1,21 @@
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { View } from "react-native";
 import type { CourseSummary } from "@/api/client";
-import { ChapterList, type ChapterItem } from "@/features/courses/chapter-list";
+import type { ChapterItem } from "@/features/courses/chapter-list";
 import { LIST_CARD } from "@/features/courses/compact-row";
 import type { SearchLesson } from "@/features/courses/course-search";
 import { canWatchCourse } from "@/features/courses/lock-reason";
-import { PersonCourseRow } from "@/features/people/people-rows";
-import { loadLastLesson, type LastLesson } from "@/lib/last-lesson";
-import { lessonHref } from "@/lib/lesson-href";
+import { PersonCourseRow, PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
+import { MetaLine } from "@/features/courses/compact-row";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox } from "@/ui";
 
 /**
  * 「我」頁的學習資料（原「學習中」分頁，杜杜龍 2026-12-07 併入「我」）：學習中＝已開通或播放超過 1% 的課程（清單卡不算）；
- * 等待審核另外提示；依最近一次學習排序。學習中、已完成兩格與「回到剛才的學習」都讀這一份。
+ * 等待審核另外提示；依最近一次學習排序。學習中、已完成兩格都讀這一份。
  * 已完成（杜杜龍 2026-12-08「明明一大堆綠勾勾卻是 0」）＝看完的「每一堂」（和列表縮圖左下角綠勾勾同一份資料，`/search-index` 的 `completed`），
  * 格子數字是「N 堂」；整門課每一堂都看完的另外列在最上面。
  */
@@ -24,12 +23,6 @@ export function useMyLearning() {
   const { member } = useSession();
   const { data, error, loading, reload } = useApi<CourseSummary[]>(member ? "/courses" : null);
   const idx = useApi<{ lessons: SearchLesson[] }>(member ? "/search-index" : null);
-  const [last, setLast] = useState<LastLesson | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      if (member) loadLastLesson(member.sub).then(setLast);
-    }, [member?.sub]), // eslint-disable-line react-hooks/exhaustive-deps
-  );
   const enrolled = useMemo(() => (data ?? []).filter((c) => inLearning(c) || c.enrollment === "pending"), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = data ?? [];
   // 最近一次開啟的排最前面（打開課程頁也算，杜杜龍 2026-12-10）。
@@ -60,23 +53,9 @@ export function useMyLearning() {
     idx: { ready: !!idx.data, error: idx.error, loading: idx.loading, reload: idx.reload },
     /** 格子上的數量（已完成＝看完幾堂）。 */
     counts: { learning: all.filter(stillLearning).length, doneLessons: doneLessons.length },
-    resume: last && all.some((c) => c.id === last.courseId) ? last : null,
   };
 }
 export type MyLearning = ReturnType<typeof useMyLearning>;
-
-/** 回到剛才的學習（杜杜龍 2026-12-07：只在點「學習中」時顯示，放在宮格下方）。 */
-export function ResumeCard({ l }: { l: MyLearning }) {
-  if (!l.resume) return null;
-  const r = l.resume;
-  return (
-    <Card>
-      <AppText variant="caption" tone="muted">{r.courseTitle}</AppText>
-      <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "700" }}>{r.lessonTitle}</AppText>
-      <Button label="回到剛才的學習" icon="play-circle-outline" onPress={() => router.push(lessonHref(r.courseId, r.lessonId) as never)} fullWidth />
-    </Card>
-  );
-}
 
 /** 課程清單（杜杜龍 2026-12-07：學習中、已完成跟「上台」同一種單純清單列，不要篩選、小樹苗、課程卡、隱藏）。 */
 function CourseRows({ list }: { list: CourseSummary[] }) {
@@ -89,20 +68,38 @@ function CourseRows({ list }: { list: CourseSummary[] }) {
   );
 }
 
-/** 學習中格：學習中的課程清單；還在等待審核的課程另外提示一行。 */
+type HistoryLesson = PersonLesson & { percent: number; watchedAt: string };
+
+/** 看完的那一堂轉成教材列的資料（已完成格和學習中、上台用同一個教材列模組，杜杜龍 2026-12-15）。 */
+function doneRow(it: ChapterItem): PersonLesson {
+  const { lesson: l, course: c } = it;
+  return { id: l.id, courseId: l.courseId, courseTitle: c.title, series: c.series ?? "", title: l.title, block: l.blockId ?? null, eventDate: l.eventDate, minutes: l.minutes, coverUrl: l.coverUrl ?? c.coverUrl, isSpeaker: l.isSpeaker, isSummary: l.isSummary, isShorts: l.isShorts, isFile: l.isFile, isAudio: l.isAudio };
+}
+
+/**
+ * 學習中格（杜杜龍 2026-12-15 改版）：下方是「播放紀錄」——一列一堂教材（不是整張課程卡），最近播放的在最上面。
+ * 和個人頁「上台」同一個教材列模組（PersonLessonRow：系列 › 課程麵包屑、縮圖、加入最愛、分享），
+ * 小字是看到幾 %（播放日期時間 2026-12-15 移除）；點了進課程頁、捲到那一列並高光。還在等待審核的課程另外提示一行。
+ */
 export function LearningPanel({ l }: { l: MyLearning }) {
+  const { member } = useSession();
+  const hist = useApi<HistoryLesson[]>(member ? "/my/history" : null);
   if (l.error && !l.data) return <ErrorView message={l.error} onRetry={l.reload} />;
-  if (l.loading && !l.data) return <LoadingView />;
-  const any = l.enrolled.some((c) => !c.isList && c.enrollment !== "pending") || l.counts.learning + l.finished.length > 0;
+  if (hist.error && !hist.data) return <ErrorView message={hist.error} onRetry={hist.reload} />;
+  if ((l.loading && !l.data) || (hist.loading && !hist.data)) return <LoadingView />;
+  const rows = hist.data ?? [];
   return (
     <View style={{ gap: space.md }}>
       {l.pending.length ? <NoticeBox tone="warning" text={`${l.pending.length} 堂課程等待管理員確認，開通後會通知你。`} /> : null}
-      {!any ? (
-        <EmptyState icon="play-circle-outline" title="還沒有開通的課程" body="到課程頁挑一門免費課程，報名後立刻就能開始。" action={<Button label="去找課程" onPress={() => router.navigate("/courses")} />} />
-      ) : l.inProgress.length ? (
-        <CourseRows list={l.inProgress} />
+      {rows.length ? (
+        <Card style={LIST_CARD}>
+          {rows.map((h) => (
+            // 小字只留看到幾 %（播放日期時間已移除，杜杜龍 2026-12-15）。
+            <PersonLessonRow key={h.id} l={h} meta={<MetaLine text={`進度 ${h.percent}%`} />} />
+          ))}
+        </Card>
       ) : (
-        <EmptyState icon="library-outline" title="沒有學習中的課程" />
+        <EmptyState icon="play-circle-outline" title="還沒有播放紀錄" body="到課程頁挑一堂教材開始看，播放過的教材會依時間列在這裡。" action={<Button label="去找課程" onPress={() => router.navigate("/courses")} />} />
       )}
     </View>
   );
@@ -125,7 +122,11 @@ export function FinishedPanel({ l }: { l: MyLearning }) {
       {l.doneLessons.length ? (
         <View style={{ gap: space.xs }}>
           <AppText variant="callout" style={{ fontWeight: "800" }}>{`看完的單元（${l.doneLessons.length} 堂）`}</AppText>
-          <ChapterList items={l.doneLessons} />
+          <Card style={LIST_CARD}>
+            {l.doneLessons.map((it) => (
+              <PersonLessonRow key={it.lesson.id} l={doneRow(it)} meta={<MetaLine text="進度 100%" />} />
+            ))}
+          </Card>
         </View>
       ) : null}
     </View>

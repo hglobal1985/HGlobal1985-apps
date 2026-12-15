@@ -5,7 +5,7 @@ import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, type Announcement, type CourseSummary, type HomeEdm } from "@/api/client";
+import { type Announcement, type CourseSummary, type HomeEdm } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
 import { useProfileGate } from "@/features/profile-gate";
@@ -61,7 +61,6 @@ function HomeScreen() {
   const { member } = useSession();
   const adminEdit = useFeature("adminEdit");
   const { data, error, reload } = useApi<CourseSummary[]>("/courses");
-  const [quote, setQuote] = useState<string | null>(null);
   // 每次進入首頁換一組隨機（杜杜龍 2026-12-15：繼續學習、推薦課程各只顯示 6 個，每次進入都隨機選 6 個）。
   const [seed, setSeed] = useState(() => Math.random());
   // 版面太擠（上面的安裝提醒、公告占掉空間）時，先隱藏左右海報下方的資訊；使用者關掉提醒騰出空間後自動恢復（杜杜龍 2026-11-19）。
@@ -80,13 +79,11 @@ function HomeScreen() {
   const gate = useProfileGate(member);
   const viewAsEdit = useViewAsEdit(); // 檢視身份時點名片＝幫他改基本資料（杜杜龍 2026-12-15）
   const refreshControl = usePullRefresh(); // 首頁也能下拉：立刻更新名字旁的獎銜標籤
-  // 每次進入首頁換一則學習金句。
+  // 每次進入首頁換一組隨機。首頁兩邊 EDM 上方的小字（學習金句、「顯示您中心的活動」）已移除（杜杜龍 2026-12-15）；
+  // 學習金句的後台設定與資料保留：分享連結的 LINE 預覽卡說明文字會隨機抽一則金句（og.ts）。
   useFocusEffect(
     useCallback(() => {
       setSeed(Math.random());
-      api<{ text: string | null }>("GET", "/quotes/random")
-        .then((r) => setQuote(r.text))
-        .catch(() => undefined);
     }, []),
   );
   const { config } = useUiConfig();
@@ -154,7 +151,6 @@ function HomeScreen() {
               onStageHeight={reportStage("a")}
               autoSec={config.app.homeLeftSec}
               pauseSec={config.app.homePauseSec}
-              note={quote ?? undefined}
               progress
               empty={
                 member ? (
@@ -181,7 +177,6 @@ function HomeScreen() {
               onStageHeight={reportStage("b")}
               autoSec={config.app.homeRightSec}
               pauseSec={config.app.homePauseSec}
-              note={myCenter ? "顯示您中心的活動" : "隨機顯示各中心的活動"}
               empty={
                 <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
                   {myCenter ? "你的中心目前還沒有活動 EDM。" : "目前還沒有活動 EDM。"}

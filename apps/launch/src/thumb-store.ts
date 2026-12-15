@@ -26,10 +26,11 @@ export function realImageType(b: Uint8Array): RealImage | null {
  * 準備交給圖片轉檔服務的內容：JPEG／PNG／WebP／GIF 原樣；AVIF 先解成 PNG（長寬都縮到不小於 minSide）。
  * 不認得、解不開回 null（呼叫端照舊回原圖）。
  */
-export async function transformableInput(data: ArrayBuffer, minSide: number): Promise<{ body: ReadableStream; real: RealImage } | null> {
+export async function transformableInput(data: ArrayBuffer, minSide: number, allowAvif = true): Promise<{ body: ReadableStream; real: RealImage } | null> {
   const real = realImageType(new Uint8Array(data, 0, Math.min(32, data.byteLength)));
   if (!real) return null;
   if (real !== "avif") return { body: new Response(data).body!, real };
+  if (!allowAvif) return null; // 設定 › Cloudflare即時縮圖 關掉「AVIF 照片也做縮圖」
   try {
     const { avifToPng } = await import("./avif-decode.ts");
     const png = await avifToPng(data, minSide);
