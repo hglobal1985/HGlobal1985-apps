@@ -98,4 +98,6 @@ export type ReviewerRules = { kinds: { kind: ReviewerRuleKind; label: string }[]
 /** 名字不同寫法的合併建議（杜杜龍 2026-12-13 選 C）：keep＝建議保留的（人數多的），drop＝要併進去的。 */
 export type NameMergeSide = { name: string; count: number; aliases: string[] };
 export type NameMergeSuggestion = { key: string; keep: NameMergeSide; drop: NameMergeSide };
+/** PUT /assist/groups/alias 的回應：合併時另外把會員資料欄位改成保留的寫法（杜杜龍 2026-12-15）。 */
+export type AliasMergeResult = { ok: true; changed: number; rewritten: number; rewriteFailed: number; rewriteFailedNames: string[] };
 export type NameMergePage = { items: NameMergeSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };

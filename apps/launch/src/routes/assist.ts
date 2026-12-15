@@ -14,6 +14,7 @@ import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
 import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases } from "../core/name-merge.ts";
 import type { NameMergePage } from "../contract.ts";
+import { rewriteMemberValues, type RewriteResult } from "../core/name-rewrite.ts";
 
 /** 中央的非 200 回應 → 行動大學的錯誤（訊息用中文）。 */
 function deny(r: AssistResult, forbidden = "你沒有權限使用協助窗口功能"): never {
@@ -267,7 +268,8 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     "PUT",
     /^\/assist\/groups\/alias$/,
     async (ctx) => {
-      // 超級管理員：把不同寫法併成一組（merge）或拆開（split）；不會改會員自己填的內容。
+      // 超級管理員：把不同寫法併成一組（merge）或拆開（split）。
+      // 合併時另外把會員資料欄位直接改成保留的寫法（杜杜龍 2026-12-15：資料庫要乾淨；core/name-rewrite.ts）。拆開不改。
       const s = central(ctx);
       const b = await readJson<{ type?: unknown; action?: unknown; from?: unknown; to?: unknown }>(ctx.req);
       if (typeof b.type !== "string" || !(ASSIST_GROUP_TYPES as readonly string[]).includes(b.type)) return fail(422, "invalid_type", "群組種類不正確");
@@ -279,7 +281,9 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       if (r.status !== 200) return deny(r, "只有超級管理員可以管理協助窗口");
       // 審核人員規則的寫法對照跟著更新（杜杜龍 2026-12-13 選 C）
       await noteAliasChange(ctx.db, body.type, body.action as "merge" | "split", body.from, "to" in body ? body.to : undefined).catch(() => undefined);
-      return { ok: true, changed: typeof r.body?.changed === "number" ? r.body.changed : 0 };
+      let rewrite: RewriteResult | null = null;
+      if (body.action === "merge" && "to" in body && body.to) rewrite = await rewriteMemberValues(s.token, s.sub, body.type, body.from, body.to).catch((e: Error) => ({ changed: 0, failed: -1, failedNames: [e.message] }));
+      return { ok: true, changed: typeof r.body?.changed === "number" ? r.body.changed : 0, rewritten: rewrite?.changed ?? 0, rewriteFailed: rewrite?.failed ?? 0, rewriteFailedNames: rewrite?.failedNames ?? [] };
     },
   ],
   [
