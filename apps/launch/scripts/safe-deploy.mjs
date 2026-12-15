@@ -2,7 +2,7 @@
 // 規則：只有「乾淨的 main、而且已經包含線上版本」才准部署；部署時把 git 提交編號寫進 Worker（GET /api/v2/version）。
 // 用法：npm run deploy -w @learn/launch（先把自己的修改合併進 main 再執行）。緊急情況才用 --force（會警告）。
 // 安全檢查本身是共用程式（packages/server-shared/deploy/guard.mjs，每款 App 同一份）。
-import { deployGuard, run } from "../../../packages/server-shared/deploy/guard.mjs";
+import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
 
 const head = await deployGuard({ versionUrl: "https://learn.hglobal1985.com/api/v2/version" });
 
@@ -13,11 +13,52 @@ run("node ../mobile/scripts/check-login-clear.mjs");
 run("node scripts/login-persist-check.mjs");
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 // PREVIEW:0＝明確標成正式版（keep_vars 會沿用上一個版本的變數，預覽版的 PREVIEW:1 不可以帶進正式版）。
-run(`npx --yes wrangler@4 deploy --var GIT_SHA:${head} --var PREVIEW:0 --var PREVIEW_BRANCH:- --var PREVIEW_NOTE:- --var PREVIEW_CHANGES:-`);
-// 正式部署後部署裡只剩正式版，預覽版自動消失；清掉「目前的預覽版」紀錄（預覽模式的手機會自動回到正式版）。
+const PROD_VARS = `--var GIT_SHA:${head} --var PREVIEW:0 --var PREVIEW_BRANCH:- --var PREVIEW_NOTE:- --var PREVIEW_CHANGES:-`;
+const clearPreview = () => {
+  try {
+    run(`npx --yes wrangler@4 kv key put ${PREVIEW_KEY} "{}" --namespace-id ${SHARED_KV} --remote`);
+  } catch {
+    console.warn("⚠️ 清除預覽版紀錄失敗（不影響正式版）。");
+  }
+};
+// 預覽版不因正式部署消失（杜杜龍 2026-12-15：「還沒上線以前，預覽版經常消失」）：
+// 以前每次正式部署（修錯字、修錯誤，任何對話都可能）都會把預覽版清掉，杜杜龍還沒看就不見了。
+// 現在：目前有預覽版、而且它的內容還沒併進這次要上線的 main → 正式版換新，預覽版原封不動留著（部署成「新正式版 100%＋原預覽版 0%」）。
+// 預覽版的內容已經在 main 裡（杜杜龍說「上線」後合併）→ 才清掉預覽版。
+let keep = null;
 try {
-  run(`npx --yes wrangler@4 kv key put ${PREVIEW_KEY} "{}" --namespace-id ${SHARED_KV} --remote`);
+  const rec = JSON.parse(sh(`npx --yes wrangler@4 kv key get ${PREVIEW_KEY} --namespace-id ${SHARED_KV} --remote`) || "{}");
+  if (rec.id && rec.sha) {
+    let merged = false;
+    try {
+      sh(`git merge-base --is-ancestor ${rec.sha} HEAD`);
+      merged = true;
+    } catch {
+      merged = false; // 不是祖先（或本機沒有這個提交）＝還沒上線
+    }
+    if (!merged) keep = rec;
+  }
 } catch {
-  console.warn("⚠️ 清除預覽版紀錄失敗（不影響正式版）。");
+  keep = null;
+}
+if (keep) {
+  console.log(`👀 目前有還沒上線的預覽版（${keep.branch}，${String(keep.sha).slice(0, 7)}）：正式部署後繼續保留。`);
+  const up = sh(`npx --yes wrangler@4 versions upload --message "正式版 ${head.slice(0, 7)}" ${PROD_VARS}`);
+  const id = /Worker Version ID:\s*([0-9a-f-]{36})/.exec(up)?.[1];
+  if (!id) die("上傳正式版失敗（找不到版本編號）。");
+  try {
+    run(`npx --yes wrangler@4 versions deploy ${id}@100% ${keep.id}@0% --yes --message "正式版 100%＋保留預覽版 0%（${keep.branch}）"`);
+  } catch {
+    // 預覽版本已經不在了（例如 Cloudflare 清掉舊版本）：只上正式版，預覽版紀錄清掉。
+    console.warn("⚠️ 保留預覽版失敗，改成只部署正式版（預覽版需要重新放一次）。");
+    run(`npx --yes wrangler@4 versions deploy ${id}@100% --yes --message "正式版 ${head.slice(0, 7)}"`);
+    clearPreview();
+  }
+  // versions upload 不會更新排程設定：另外套用 wrangler.jsonc 的排程（triggers）。
+  run("npx --yes wrangler@4 triggers deploy");
+} else {
+  run(`npx --yes wrangler@4 deploy ${PROD_VARS}`);
+  // 部署裡只剩正式版，預覽版（已經上線或本來就沒有）自然消失；清掉紀錄（預覽模式的手機會自動回到正式版）。
+  clearPreview();
 }
 console.log(`\n🚀 已部署版本 ${head.slice(0, 7)}`);
