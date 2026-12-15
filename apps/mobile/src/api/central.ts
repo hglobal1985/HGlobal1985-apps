@@ -149,10 +149,11 @@ async function remember(pair: TokenPair) {
  * 部署前的自動檢查（apps/mobile/scripts/check-login-clear.mjs）會列出所有呼叫點，多出別的原因就不准部署。
  */
 export async function clearCentral(reason: "signout" | "invalid_refresh"): Promise<void> {
-  void reason;
   access = null;
   expiry = 0;
   await Promise.all([storage.set(REFRESH_KEY, null), storage.set(ACCESS_KEY, null), storage.set(ACCESS_EXP_KEY, null)]);
+  // 會員自己手動登出：清掉「快速登入已經問過」的記號，下次手動登入後重新判斷、再問一次（串接指令 2026-12-15.6）。
+  if (reason === "signout") setPasskeyAsked(false);
 }
 
 export async function hasCentralSession(): Promise<boolean> {
@@ -571,6 +572,48 @@ export async function passkeySupported(): Promise<boolean> {
   }
 }
 
+/**
+ * 「快速登入已經問過」的記號（串接指令 2026-12-15.6，三、28 (3)(c)）：登入後的建立畫面這部裝置只問一次，
+ * 沒建立成功也永久不再問；只有會員自己手動登出（clearCentral("signout")）才清掉，下次手動登入再問一次。
+ * 只存在本機、和登入憑證分開存；App 更新、重新整理、換新憑證、重開 App 都不會清掉。
+ */
+const PASSKEY_ASKED_KEY = "hglobal:learn:passkey-asked";
+export function passkeyAsked(): boolean {
+  try {
+    return web && globalThis.localStorage?.getItem(PASSKEY_ASKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+export function setPasskeyAsked(on: boolean): void {
+  try {
+    if (!web) return;
+    if (on) globalThis.localStorage?.setItem(PASSKEY_ASKED_KEY, "1");
+    else globalThis.localStorage?.removeItem(PASSKEY_ASKED_KEY);
+  } catch {
+    /* 存不了也沒關係 */
+  }
+}
+
+/** 這位會員的通行金鑰清單（設定頁「快速登入」用）。讀不到回 null。 */
+export async function listPasskeys(): Promise<{ id: string; name: string | null; created_at?: string; last_used_at?: string | null }[] | null> {
+  try {
+    const token = await centralToken();
+    if (!token) return null;
+    const r = await central<{ passkeys?: { id: string; name: string | null; created_at?: string; last_used_at?: string | null }[] }>("/v1/me/passkeys", "GET", undefined, token);
+    return r.passkeys ?? [];
+  } catch {
+    return null;
+  }
+}
+
+/** 移除一把通行金鑰（設定頁「快速登入」→ 移除）。 */
+export async function deletePasskey(id: string): Promise<void> {
+  const token = await centralToken();
+  if (!token) throw new CentralError(401, "no_login", "請先登入");
+  await central(`/v1/me/passkeys/${encodeURIComponent(id)}`, "DELETE", undefined, token);
+}
+
 /** 這位會員有沒有建立過通行金鑰。讀不到（沒登入、連不上）回 null＝不要打擾他。 */
 export async function hasPasskey(): Promise<boolean | null> {
   try {
@@ -583,18 +626,7 @@ export async function hasPasskey(): Promise<boolean | null> {
   }
 }
 
-/** 建立失敗時給會員看的白話原因。 */
-export function passkeyErrorText(e: unknown): string {
-  const name = (e as { name?: string } | null)?.name ?? "";
-  if (name === "NotAllowedError") return "剛剛取消了，或手機沒有設定 Face ID／指紋／螢幕鎖。請再試一次。";
-  if (name === "InvalidStateError") return "這支手機已經建立過快速登入了。";
-  if (name === "SecurityError") return "這個瀏覽器不允許建立快速登入，請改用 Safari 或 Chrome 打開。";
-  if (name === "NotSupportedError") return "這個瀏覽器不支援快速登入，請改用 Safari 或 Chrome 打開。";
-  if (e instanceof CentralError && e.code === "network") return "網路不穩，請再試一次。";
-  return "建立沒有成功，請再試一次。iPhone 請確認已開啟 iCloud 鑰匙圈。";
-}
-
-/** 建立通行金鑰（一定要在使用者按按鈕的那一下直接呼叫）。成功（含已經有了）回 true；失敗丟出錯誤（用 passkeyErrorText 顯示）。 */
+/** 建立通行金鑰（一定要在使用者按按鈕的那一下直接呼叫）。成功（含已經有了）回 true；失敗丟出錯誤（登入後的建立畫面不顯示錯誤，直接進入 App）。 */
 export async function registerPasskey(): Promise<true> {
   const token = await centralToken();
   if (!token) throw new CentralError(401, "no_login", "請先登入");
