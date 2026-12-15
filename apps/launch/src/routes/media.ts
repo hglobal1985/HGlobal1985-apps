@@ -484,7 +484,9 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const original = new Response(obj.body, {
         headers: { "content-type": obj.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" },
       });
-      if (!wq && edgeCache && obj.size <= 20 * 1024 * 1024) {
+      // 縮圖網址（?w=）但這張不能縮（AVIF 等格式：Cloudflare 縮圖只有企業方案才吃 AVIF；相簿與封面 2026-12 起多半存 AVIF）也要進快取，
+      // 不然每次都要查資料庫＋讀雲端儲存（杜杜龍 2026-12-15 回報第一次開課程頁中心卡縮圖要等快 3 秒）。AVIF 本來就很小，直接給原圖即可。
+      if (edgeCache && obj.size <= 20 * 1024 * 1024) {
         try {
           const ck = await cacheReq();
           if (ck) {
