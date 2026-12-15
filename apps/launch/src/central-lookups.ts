@@ -185,6 +185,44 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
 }
 
 /**
+ * 是不是寰宇（串接指令 2026-12-16.1 三、29，杜杜龍 2026-12-16）：中央直接回答 hglobal（true＝寰宇、false＝確定不是、null＝資料不足）與 identity。
+ * 用服務 Token 呼叫 members/lookup（fields＝hglobal、identity），每批最多 100 人。查不到的會員不放進結果；整批失敗回 null（呼叫端就不動資料庫）。
+ */
+export async function lookupHglobal(secret: string | undefined, subs: string[]): Promise<Map<string, { hglobal: boolean | null; identity: string | null }> | null> {
+  const out = new Map<string, { hglobal: boolean | null; identity: string | null }>();
+  const ids = [...new Set(subs)].filter(Boolean);
+  if (!ids.length) return out;
+  if (!secret) return null;
+  const token = await serviceToken(secret);
+  if (!token) return null;
+  for (let i = 0; i < ids.length; i += 100) {
+    try {
+      const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ member_ids: ids.slice(i, i + 100), fields: ["hglobal", "identity"], use: "display" }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.status === 401) svc.forget();
+      if (!res.ok) return i ? out : null;
+      const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
+      for (const raw of b?.members ?? []) {
+        const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> };
+        const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+        if (!id) continue;
+        const h = m.fields?.hglobal;
+        const idv = m.fields?.identity;
+        const identity = typeof idv === "string" ? idv : idv && typeof idv === "object" ? ([(idv as Record<string, unknown>).value, (idv as Record<string, unknown>).code, (idv as Record<string, unknown>).label].find((x) => typeof x === "string" && x) as string | undefined) ?? null : null;
+        out.set(id, { hglobal: h === true ? true : h === false ? false : null, identity: identity ? identity.slice(0, 40) : null });
+      }
+    } catch {
+      return i ? out : null;
+    }
+  }
+  return out;
+}
+
+/**
  * 清單分享者名片的獎銜與獎章圖（杜杜龍 2026-11-21；Amway 資料，**不寫資料庫、不寫日誌**，只放記憶體短暫快取 10 分鐘）：
  * 串接指令 2026-11-22.1：用服務 Token 呼叫 `POST /v1/apps/learn/members/lookup`（fields＝rank，use＝display），
  * 中央直接回 `rank_label`（獎銜中文名稱）與 `rank_badge`（`badge_url`＋`badge:{width,height,art_top,art_bottom}`）；

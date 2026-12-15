@@ -104,3 +104,8 @@ export type NameMergeSuggestion = { key: string; keep: NameMergeSide; drop: Name
 /** PUT /assist/groups/alias 的回應：合併時另外把會員資料欄位改成保留的寫法（杜杜龍 2026-12-15）。 */
 export type AliasMergeResult = { ok: true; changed: number; rewritten: number; rewriteFailed: number; rewriteFailedNames: string[] };
 export type NameMergePage = { items: NameMergeSuggestion[]; rejected: { key: string; a: string; b: string; at: string }[] };
+
+/** 設定 › 寰宇判斷名單（杜杜龍 2026-12-16，只有超級管理員；GET /admin/hglobal）：中央回答的「是不是寰宇」與相簿「非寰宇」資料夾裡的人。 */
+export type HglobalMemberRow = { memberSub: string; name: string; sharerNames: string[]; hglobal: boolean | null; identity: string | null; checkedAt: string; inAlbum: boolean };
+export type HglobalAlbumPerson = { key: string; name: string; member: boolean };
+export type HglobalListResponse = { members: HglobalMemberRow[]; albumNonHg: HglobalAlbumPerson[]; albumAt: string | null; initial: { total: number; saved: number; at: string } | null };

@@ -23,6 +23,8 @@ export type Person = {
   amg: string;
   join: string;
   nonAmway: boolean;
+  /** 中央回答是不是寰宇（串接指令 2026-12-16.1）：true＝寰宇、false＝確定不是、null＝資料不足或已綁定成會員（改查會員）。 */
+  hglobal: boolean | null;
   /** 已綁定成會員（綁定後人名簿只留名字，資料改以會員為準）。 */
   mergedInto: string | null;
 };
@@ -53,6 +55,7 @@ export function toPerson(o: unknown): Person | null {
     amg: str(p.after_meeting_group),
     join: str(p.join_date),
     nonAmway: p.non_amway === true,
+    hglobal: p.hglobal === true ? true : p.hglobal === false ? false : null,
     mergedInto: str(p.merged_into) || null,
   };
 }

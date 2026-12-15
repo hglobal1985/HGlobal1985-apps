@@ -91,6 +91,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await backfillMatUrls(env.DB).catch((e) => console.error("mat urls", e instanceof Error ? e.message : "error")); // 清單卡自動補「卡片名稱縮寫」（杜杜龍 2026-12-07）
         await import("./core/sharers.ts").then((m) => m.fillLessonRanksOnce(env)).catch((e) => console.error("lesson ranks once", e instanceof Error ? e.message : "error")); // 舊教材沒填獎銜的：一次寫入分享者現在的獎銜當起點（杜杜龍 2026-12-11，做過就不再做）
         await import("./core/base.ts").then((m) => m.refreshProfileNames(env)).catch((e) => console.error("profile names", e instanceof Error ? e.message : "error")); // 本站記的會員名稱＝會員中心的本名，每天核對一次（杜杜龍 2026-12-12 全站只用本名）
+        await import("./core/member-hglobal.ts").then((m) => m.dailyHglobal(env)).catch((e) => console.error("hglobal daily", e instanceof Error ? e.message : "error")); // 是不是寰宇：每天凌晨台北 03:00 整批重查全部會員（串接指令 2026-12-16.1，每批 100 人）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.cleanLineInbox(env.DB))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）
         await import("./core/locker.ts").then((m) => m.backfillLockerThumbs(env)).catch((e) => console.error("locker thumbs", e instanceof Error ? e.message : "error")); // Line儲存櫃舊照片補做小縮圖（杜杜龍 2026-12-15 儲存櫃讀取太慢；補完就沒有工作）

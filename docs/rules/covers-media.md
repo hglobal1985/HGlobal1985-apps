@@ -212,8 +212,10 @@
 
 ## 人物封面照只列寰宇的人、「非寰宇」子資料夾（杜杜龍 2026-12-15）
 - 相簿「人物封面照」只列寰宇的上台者與會員；**確定不是寰宇**的人放進子資料夾「**非寰宇**」，**只有超級管理員看得到**（其他人在清單、網址、打開資料夾都找不到）。資料夾卡片左上角有紅底白字的鎖頭標籤「超級管理員專屬」（`AlbumFolder.superOnly`，`lightbox-library.tsx` 的 `card`），數字是裡面的人數。
-- 判斷（`core/sharers.ts` 的 `nonHglobalPeople`）：中心只有寰宇系統才能選，非寰宇一律是「無」，所以——已綁定會員＝會員中心的教育中心是「無」，或系統不是寰宇系統；沒綁定的上台者＝人名簿基本資料勾「非安麗會員」、中心是「無」，或系統不是寰宇系統。寰宇系統清單中央只放在會員本人的資料裡，所以任何會員打開自己的基本資料（`GET /me/central-profile`）時順便記到 `ui_settings` 的 `hglobal_systems`（`rememberHglobalSystems`）；還沒記到前只看中心。**中心空白、「不知道」、讀不到＝還不能確定，照常列出**（不會因為會員中心暫時連不上就把人藏起來）。
-- **已綁定會員自己選的身份是「非安麗會員」也算非寰宇**（杜杜龍 2026-12-15）：中央的服務查詢讀不到這個身份，所以會員打開自己的基本資料（`GET /me/central-profile`）或存檔改身份時，記在 `ui_settings` 的 `non_amway:<會員編號>`（`rememberMemberAmway`；改回安麗會員就刪掉）。會員的身份只有本人能改；管理員要幫會員歸到非寰宇，改他的中心為「無」或系統。
+- **判斷一律由中央回答（串接指令 2026-12-16.1，杜杜龍 2026-12-16 取代 12-15 的自行判斷）**（`core/sharers.ts` 的 `nonHglobalPeople`）：①**綁定會員的上台者**＝讀本地資料表 `member_hglobal`（中央 members/lookup `fields ["hglobal","identity"]` 的結果）：`false`＝非寰宇；`true`＝寰宇；`null`＝資料不足，**照常列出**。②**人名簿裡沒綁定的人**＝用 `/v1/people` 回的 `hglobal`（同樣只有 `false` 才放進非寰宇）；人名簿那筆已綁定成會員（`merged_into`，它的 hglobal 是 null）就改查那位會員。③**只有完全不在人名簿的名字**（搬家前的本地舊資料）才維持舊的自行處理：勾「非安麗會員」或中心「無」。已移除行動大學自己的規則：寰宇系統清單記憶 `rememberHglobalSystems`（`ui_settings.hglobal_systems`）、會員自選非安麗記憶 `rememberMemberAmway`（`ui_settings.non_amway:*`），以及「系統不是寰宇／中心無」的會員判斷；migration 0257 已清掉那些舊資料。
+- **`member_hglobal` 長期保存與更新（`core/member-hglobal.ts`；中央准許 hglobal／identity 長期存，其他欄位仍只放記憶體）**：會員中心事件 `member.profile_changed` 的欄位清單含 `hglobal` 或 `identity` → 立刻重查這位（事件不帶值，一律重查），並把相簿非寰宇名單快取標成過期；每天凌晨台北 03:00（UTC 19:00 那次排程，`dailyHglobal`）整批重查全部會員（`member_profiles`＋`sharer_links`，每批 100 人）；`member.deleted` → `purgeMember` 刪掉那一列。中央第一次算出來不會發通知，所以上線後第一次排程會整批查一次全部會員，筆數記在 `ui_settings.hglobal_initial`。資料庫還沒有的會員，開相簿時先向中央查一次再存。中央整批失敗時舊資料不動。
+- **相簿非寰宇名單只由排程重算（杜杜龍 2026-12-16）**：`refreshNonHglobalCache`（`core/member-hglobal.ts`）在每 10 分鐘的排程、會員事件重查、整批重查之後重算，存進共用 KV `albums:non-hg`（7 天）；打開相簿（`core/media.ts` 的 `cachedNonHglobal`）**只讀 KV、從不在請求裡重算**，只有 KV 完全沒有時才當場算一次。
+- **設定 › 寰宇判斷名單（杜杜龍 2026-12-16，只有超級管理員）**：`GET /admin/hglobal`（`routes/hglobal.ts`）列出每位會員中央回答的結果（非寰宇／資料不足／寰宇、身份、最後查詢時間、是否在人物封面照）與相簿「非寰宇」資料夾裡的人；`POST /admin/hglobal/refresh`＝立刻整批重查。權限總表 `admin/hglobal`。
 - 程式：`core/media.ts` 的 `albumsIndex`（`NON_HG_FOLDER_ID = "person-nonhg"`，放在 customs、parent `group:person`，本身沒有照片）。
 
 ## 上台者的基本資料面板和會員一樣（杜杜龍 2026-12-15）
