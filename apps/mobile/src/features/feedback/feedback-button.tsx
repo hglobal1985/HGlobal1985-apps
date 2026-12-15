@@ -40,7 +40,7 @@ export function FeedbackButton() {
       {open ? null : (
         <View pointerEvents="box-none" style={styles.wrap} {...(Platform.OS === "web" ? { dataSet: { feedbackIgnore: "1" } } : null)}>
           <Pressable accessibilityRole="button" accessibilityLabel="回報問題或建議" onPress={() => void press()} disabled={busy} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface, borderColor: c.accent, opacity: pressed ? 0.7 : 0.92 }]}>
-            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="chatbox-ellipses-outline" size={20} color={c.accent} />}
+            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="alert-circle-outline" size={22} color={c.accent} />}
             <AppText style={[styles.label, { color: c.accent }]}>回報</AppText>
           </Pressable>
         </View>

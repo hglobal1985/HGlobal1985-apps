@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { usePermOptions } from "@/lib/perm-point";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
+import { Icon, type IconName } from "./icon";
 import { AppText } from "./text";
 
 /**
@@ -12,15 +13,17 @@ import { AppText } from "./text";
  * perm（功能權限模組，lib/perm-point.tsx）：設定功能頁裡「切換檢視用的子分頁」請給一個這一頁裡唯一的代碼（例如 `perm="tabs"`），
  * 超級管理員就能分配每個分頁誰看得到。**拿來當表單開關／選項（選了就存檔）的不要給**，否則看不到的選項會被自動換掉。
  */
-export function SegmentTabs<T extends string>({ options: all, value, onChange, perm }: { options: { key: T; label: string }[]; value: T; onChange: (key: T) => void; perm?: string }) {
+export function SegmentTabs<T extends string>({ options: all, value, onChange, perm }: { options: { key: T; label: string; /** 文字前面的小圖示（選填）。 */ icon?: IconName }[]; value: T; onChange: (key: T) => void; perm?: string }) {
   const { c } = useTheme();
   const { options, marker } = usePermOptions("tab", perm, all, value, onChange);
   const bar = (
     <View style={[styles.seg, { backgroundColor: c.surfaceMuted }]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.key === value;
+        const icon = all.find((a) => a.key === o.key)?.icon;
         return (
           <Pressable key={o.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={o.label} onPress={() => onChange(o.key)} style={[styles.btn, on ? { backgroundColor: c.accent } : null]}>
+            {icon ? <Icon name={icon} size={18} color={on ? c.textOnAccent : c.text} /> : null}
             <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
               {o.label}
             </AppText>
@@ -40,5 +43,5 @@ export function SegmentTabs<T extends string>({ options: all, value, onChange, p
 
 const styles = StyleSheet.create({
   seg: { flexDirection: "row", borderRadius: radius.md, padding: 3, alignSelf: "stretch" },
-  btn: { flex: 1, minHeight: 40, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  btn: { flex: 1, minHeight: 40, borderRadius: radius.sm, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center" },
 });

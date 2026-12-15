@@ -5,6 +5,7 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon, SegmentTabs } from "@/ui";
+import type { IconName } from "@/ui/icon";
 import { flashText } from "@/ui/flash-notice";
 import { useRecorder } from "./use-recorder";
 
@@ -42,7 +43,7 @@ export function FeedbackSheet({ shot, page, info, onClose }: { shot: Promise<Blo
 
   return (
     <EditSheet title="回報問題" onClose={onClose} onSave={() => void send()} dirty={!!body.trim() || !!r.rec || r.recording} busy={busy} error={error ?? r.error} saveLabel="送出">
-      <SegmentTabs options={FEEDBACK_KINDS.map((k) => ({ key: k.key, label: k.label }))} value={kind} onChange={setKind} />
+      <SegmentTabs options={FEEDBACK_KINDS.map((k) => ({ key: k.key, label: k.label, icon: k.icon as IconName }))} value={kind} onChange={setKind} />
       <AppText variant="caption" tone="muted">{hint}</AppText>
       <TextInput value={body} onChangeText={setBody} multiline maxLength={2000} placeholder="說明（選填）：發生了什麼事、你原本想做什麼" placeholderTextColor={c.textMuted} style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} accessibilityLabel="說明" />
       {r.supported ? (
