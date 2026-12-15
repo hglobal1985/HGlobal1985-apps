@@ -11,8 +11,8 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.created_at")
-        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; autoSync: number; syncDays: number; arabicNum: number; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string }>();
+        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote, y.split_monthly AS splitMonthly FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.created_at")
+        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; autoSync: number; syncDays: number; arabicNum: number; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; splitMonthly: number }>();
       const { defaultSyncFormat, SYNC_FORMAT_HELP, SYNC_SORT_LABEL } = await import("../imports.ts");
       return { syncs: results.map((r) => ({ ...r, titleFormat: r.titleFormat || defaultSyncFormat(r.titlePrefix) })), keyReady: !!ctx.env.YOUTUBE_API_KEY, formatHelp: SYNC_FORMAT_HELP, sortLabels: SYNC_SORT_LABEL };
     },
@@ -127,8 +127,10 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       // 刪除清單與關聯教材（杜杜龍 2026-11-23）：重新讀播放清單，這張卡裡來源是清單內影片的 YouTube 教材全部刪除，再刪同步設定。
       // 讀不到播放清單就整個不動（避免只刪一半）；教材沒有記錄「是哪份同步匯入的」，所以以影片編號比對。
       const s = await requireSyncManager(ctx, id!);
-      const sync = await ctx.db.prepare("SELECT course_id, playlist_id, include_text FROM youtube_syncs WHERE id = ?").bind(id).first<{ course_id: string; playlist_id: string; include_text: string }>();
+      const sync = await ctx.db.prepare("SELECT course_id, playlist_id, include_text, split_monthly FROM youtube_syncs WHERE id = ?").bind(id).first<{ course_id: string; playlist_id: string; include_text: string; split_monthly: number }>();
       if (!sync) return fail(404, "not_found", "找不到這份同步設定");
+      // 依月份分課的清單：影片分散在很多門課，不提供一次刪除教材（避免誤刪示範課程），只能「只刪除清單」。
+      if (sync.split_monthly === 1) return fail(409, "split_monthly", "依月份分課的清單不能一次刪除教材，請改用「只刪除清單」");
       if (!ctx.env.YOUTUBE_API_KEY) return fail(503, "youtube_key_missing", "尚未設定 YouTube 金鑰，無法判斷哪些教材屬於這份清單；請改用「只刪除清單」");
       const { readPlaylist, filterInclude } = await import("../imports.ts");
       const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, sync.playlist_id, new Set());
