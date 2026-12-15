@@ -167,7 +167,8 @@ export const resetSynonymCache = () => { synCache = null; };
  * s、q＝近音正規化的音節陣列（syllables）。2 個字：讀音完全相同才算；3 個字以上：可以差 1 個字。前端 features/sharers/name-sound.ts 是同一份規則。
  */
 export function nameSoundMatch(s: string[], q: string[]): boolean {
-  return q.length >= 2 && approxSyl(s, q, q.length >= 3 ? 1 : 0);
+  // 〔2026-12-15 起改成整個名字比對〕同音字＝每個音節都一樣（字數相同）；錯一個字的判斷要看字，改用 nameTypoMatch／nameRelated。
+  return q.length >= 2 && s.length === q.length && s.every((x, i) => x === q[i]);
 }
 /** 查詢至少有兩個中文字才做讀音比對（英文、數字、一個字不做，免得結果太多）。 */
 export const soundQuery = (q: string) => ((q.match(/[\u3400-\u9fff]/g) ?? []).length >= 2 ? syllables(q.replace(/\s+/g, "").slice(0, 40)) : []);
@@ -193,4 +194,31 @@ export function nameTypoMatch(q: string, name: string): boolean {
   if (diff === 0) return false;
   if (diff === 1 && a.length >= 3) return true;
   return a.every((ch, i) => ch === b[i] || syllables(ch)[0] === syllables(b[i]!)[0]);
+}
+
+const relNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+/**
+ * 全站人名「有沒有關聯」的唯一規則（杜杜龍 2026-12-15：照「陳太容」問題的邏輯統一全站）：
+ * 只有兩種算有關聯——①名字裡有打的字（全形半形、空白、大小寫不分）；②同音字或錯字（nameTypoMatch）。其他一律不算、不列。
+ * 所有人名關聯詞、人名搜尋都要用它（或前端 features/sharers/name-sound.ts 的同一份規則），不可另寫寬鬆的讀音比對。
+ */
+export function nameRelated(q: string, name: string): boolean {
+  const a = relNorm(q);
+  return !!a && (relNorm(name).includes(a) || nameTypoMatch(q, name));
+}
+/**
+ * 兩種寫法是不是「同一個名字的不同寫法」（你是指 X 嗎、名字合併建議共用）：只差空白／全形半形、同音字或錯字（nameTypoMatch），
+ * 或 3 個字以上多一個字／少一個字。兩個字的名字不容許差一字（杜杜龍 2026-12-15）。完全一樣不算。
+ */
+export function nameVariant(a: string, b: string): boolean {
+  if (a === b) return false;
+  const x = [...relNorm(a)];
+  const y = [...relNorm(b)];
+  if (!x.length || !y.length) return false;
+  if (x.join("") === y.join("")) return true;
+  if (nameTypoMatch(a, b)) return true;
+  if (Math.min(x.length, y.length) < 3 || Math.abs(x.length - y.length) !== 1) return false;
+  const [l, s2] = x.length > y.length ? [x, y] : [y, x];
+  for (let i = 0; i < l.length; i++) if ([...l.slice(0, i), ...l.slice(i + 1)].join("") === s2.join("")) return true;
+  return false;
 }
