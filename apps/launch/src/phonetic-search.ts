@@ -199,12 +199,35 @@ export function nameTypoMatch(q: string, name: string): boolean {
 const relNorm = (x: string) => x.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 /**
  * 全站人名「有沒有關聯」的唯一規則（杜杜龍 2026-12-15：照「陳太容」問題的邏輯統一全站）：
- * 只有兩種算有關聯——①名字裡有打的字（全形半形、空白、大小寫不分）；②同音字或錯字（nameTypoMatch）。其他一律不算、不列。
+ * 只有三種算有關聯——①名字裡有打的字（全形半形、空白、大小寫不分）；②同音字或錯字（nameTypoMatch）；③打到一半的同音字（nameSoundPart，例：陳太→陳泰榮）。其他一律不算、不列。
  * 所有人名關聯詞、人名搜尋都要用它（或前端 features/sharers/name-sound.ts 的同一份規則），不可另寫寬鬆的讀音比對。
  */
 export function nameRelated(q: string, name: string): boolean {
   const a = relNorm(q);
-  return !!a && (relNorm(name).includes(a) || nameTypoMatch(q, name));
+  return !!a && (relNorm(name).includes(a) || nameTypoMatch(q, name) || nameSoundPart(q, name));
+}
+/**
+ * 打到一半的同音字（杜杜龍 2026-12-15 回報：打兩個字「陳太」時關聯詞完全不見，要能列出陳泰榮）：
+ * 打的字（至少 2 個中文字）每個字依序和名字裡「連續的同樣字數」讀音都一樣，就算有關聯（陳太→陳泰榮、太容→陳泰榮）。
+ * 只用在關聯詞（nameRelated）；判斷是不是同一人的不同寫法（nameVariant）不用它。
+ */
+const sylMemo = new Map<string, string | undefined>();
+/** 單一字的讀音（記住算過的，掃幾千個名字也快）。 */
+const charSyl = (ch: string) => {
+  if (!sylMemo.has(ch)) {
+    if (sylMemo.size > 20000) sylMemo.clear();
+    sylMemo.set(ch, syllables(ch)[0]);
+  }
+  return sylMemo.get(ch);
+};
+export function nameSoundPart(q: string, name: string): boolean {
+  const a = zhOnly(q);
+  const b = [...relNorm(name)];
+  if (!a || a.length < 2 || b.length < a.length) return false;
+  const qs = a.map(charSyl);
+  const ns = b.map((ch) => (/[\u3400-\u9fff]/.test(ch) ? charSyl(ch) : undefined));
+  for (let i = 0; i + a.length <= b.length; i++) if (qs.every((x, j) => !!x && (b[i + j] === a[j] || ns[i + j] === x))) return true;
+  return false;
 }
 /**
  * 兩種寫法是不是「同一個名字的不同寫法」（你是指 X 嗎、名字合併建議共用）：只差空白／全形半形、同音字或錯字（nameTypoMatch），

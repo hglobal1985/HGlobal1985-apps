@@ -116,10 +116,10 @@ export async function sharerNameHints(db: D1Database, env: Env, q: string): Prom
   // 同音字／錯字（杜杜龍 2026-12-15 方案 A，取代 2026-12-10 的「讀音差一個音節」）：讀音全同、或 3 個字以上只錯 1 個字，排在文字符合的後面。
   // 比對名字與人名簿本名；讀音相近但不相關的名字不列（2026-12-13：打「陳怡傑」不可跳出陳宜觀、曾采婕）。
   if (out.length < 20) {
-    const { nameTypoMatch } = await import("../phonetic-search.ts");
+    const { nameRelated } = await import("../phonetic-search.ts");
     for (const n of await soundNames(db, env)) {
       if (out.length >= 20) break;
-      if (!out.includes(n.name) && n.alts.some((a) => nameTypoMatch(q, a))) out.push(n.name);
+      if (!out.includes(n.name) && n.alts.some((a) => nameRelated(q, a))) out.push(n.name);
     }
   }
   return out;

@@ -25,6 +25,12 @@ export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
  * 「我」頁的宮格入口（杜杜龍 2026-12-07 選方案 3）：大格子＝圖示＋名稱＋小字數量，點一格就在下方切換內容、選中的格子綠框淡綠底。
  * 一列幾格：手機 4 格、至尊模式 3 格（格子更大）、平板以上 8 格。要改格子長相只改這個檔案。
  */
+/** 宮格按鈕名稱換行（杜杜龍 2026-12-15）：開頭是英文單字（Line儲存櫃）＝單字一行、其餘第二行；否則第一行 2 個中文字、其餘第二行（報名／紀錄）。 */
+export function tileLabel(label: string): string {
+  const en = /^[A-Za-z]+/.exec(label)?.[0];
+  if (en && en.length < label.length) return `${en}\n${label.slice(en.length)}`;
+  return [...label].length > 2 ? `${[...label].slice(0, 2).join("")}\n${[...label].slice(2).join("")}` : label;
+}
 export function MeGrid({ tiles, value, onChange, cols, trailing, compact }: { /** 小按鈕（「其他功能」展開列用）：矮一點、圖示小一點，文字大小不變。 */ compact?: boolean; tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number; /** 第一列最右邊的窄欄（快捷按鈕列的小圖示鈕）。 */ trailing?: ReactNode }) {
   const { c } = useTheme();
   const gap = compact ? space.xs : space.sm;
@@ -62,9 +68,9 @@ export function MeGrid({ tiles, value, onChange, cols, trailing, compact }: { /*
                 })}
               >
                 <Icon name={t.icon} size={compact ? 20 : 28} color={c.accentText} />
-                {/* 名稱最多兩行、不顯示數量（杜杜龍 2026-12-11：「Line儲存櫃」不可變成「Line儲…」）。 */}
+                {/* 名稱固定兩行、不顯示數量：第一行 2 個中文字、其餘第二行；開頭是英文單字（LINE）就單字自己一行（杜杜龍 2026-12-15，見 tileLabel）。 */}
                 <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
-                  {t.label}
+                  {tileLabel(t.label)}
                 </AppText>
 
               </Pressable>

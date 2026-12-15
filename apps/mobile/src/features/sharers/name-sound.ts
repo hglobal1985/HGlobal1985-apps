@@ -24,7 +24,8 @@ export function useQuerySound(query: string, enabled = true): string[] {
  * 讀音相近但不相關的（陳怡傑→陳宜觀）、只有一部分讀音像的，一律不算。
  */
 export function soundsHit(sounds: string[] | undefined, q: string[], query = "", names: string[] = []): boolean {
-  if (q.length >= 2 && (sounds ?? []).some((s) => { const x = s.split(" "); return x.length === q.length && x.every((y, i) => y === q[i]); })) return true;
+  // 整個名字同音，或打到一半的同音字（連續幾個字讀音都一樣，例：陳太→陳泰榮；杜杜龍 2026-12-15）
+  if (q.length >= 2 && (sounds ?? []).some((s) => { const x = s.split(" "); for (let i = 0; i + q.length <= x.length; i++) if (q.every((y, j) => y === x[i + j])) return true; return false; })) return true;
   const zh = (t: string) => { const v = t.normalize("NFKC").replace(/\s+/g, ""); return /^[\u3400-\u9fff]+$/.test(v) ? [...v] : null; };
   const a = zh(query);
   if (!a || a.length < 3) return false;
