@@ -12,6 +12,7 @@
     "preview": "node scripts/preview-deploy.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@cloudflare/puppeteer": "^2.0.1",
     "@jsquash/avif": "^2.1.1",
     "pinyin-pro": "^3.29.5"

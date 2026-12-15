@@ -5,7 +5,7 @@ import { aiResponseText, prepareVisionImage } from "./ai-image.ts";
  * 額度走 reserveAi（和其他 AI 工作共用每日免費額度），用完自動停、隔天續辨。
  */
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, isClaudeModel, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const toBase64 = (b: Uint8Array): string => {
@@ -45,7 +45,7 @@ export async function sceneImage(env: Env, db: D1Database, rowId: string): Promi
   if (!bytes.length || bytes.length > MAX_BYTES) return fail();
   let est = 0;
   try {
-    est = await reserveAi(db, model, { inputTokens: 1800, outputTokens: 120 });
+    est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 1800, outputTokens: 120 });
   } catch (e) {
     await release();
     throw e;
@@ -53,10 +53,20 @@ export async function sceneImage(env: Env, db: D1Database, rowId: string): Promi
   const prompt = "請看這張照片，用繁體中文列出照片裡的「場景、人物正在做的事（行為）、看得到的主要物品」，用逗號分隔的短詞，最多 12 個，每個詞不超過 6 個字。例如：室內，講師，白板，聽講，筆記本。只回標籤，不要解釋、不要編號。";
   let out = "";
   try {
-    const dataUri = `data:${type};base64,${toBase64(bytes)}`;
-    const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: 200 } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
-    out = aiResponseText(res);
+    const maxTokens = 200;
+    if (isClaudeModel(model)) {
+      // Claude 模式：同一段提示＋圖片交給 Claude（額度用完 callClaude 會自動切回 Cloudflare 並丟 AiStopped）
+      out = (await callClaude(env, db, model, { prompt, maxTokens, images: [{ bytes, type }] })).text;
+    } else {
+      const dataUri = `data:${type};base64,${toBase64(bytes)}`;
+      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+      out = aiResponseText(res);
+    }
   } catch (e) {
+    if (e instanceof AiStopped) {
+      await release();
+      throw e;
+    }
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
       await markExhausted(db);

@@ -1,4 +1,9 @@
-/** AI 模型清單與各項工作選用的模型（超級管理員在「設定 → AI 模型」切換；選擇存在 ui_settings 的 ai_models 一筆 JSON）。 */
+/** AI 模型清單與各項工作選用的模型（超級管理員在「設定 → AI 中心」切換；選擇存在 ui_settings 的 ai_models 一筆 JSON）。
+ * 2026-12-16 杜杜龍：「AI 模式」一鍵切換 Claude／Cloudflare。Claude 模式＝能用 Claude 的工作（CLAUDE_JOBS）一律用 Sonnet 最新版（CLAUDE_MODEL），
+ * 其他（語音、語意搜尋）照舊用 Cloudflare；Claude 額度用完（Anthropic 回「credit balance」）自動切回 Cloudflare 模式並通知，
+ * 之後每天試一次，額度恢復就自動切回 Claude（只限自動切走的；杜杜龍自己按切回 Cloudflare 的不會自動回來）。
+ */
+import Anthropic from "@anthropic-ai/sdk";
 import type { D1Database } from "./d1.ts";
 
 export type AiKind = "speech" | "text" | "embedding" | "vision";
@@ -53,10 +58,28 @@ export type AiSelection = Record<string, string>;
 /** Cloudflare Workers AI 每天免費 10,000 點，UTC 00:00（台灣時間 08:00）重新計算。 */
 export const FREE_DAILY_NEURONS = 10000;
 export const CAP_CHOICES = [5000, 7000, 9000] as const;
-export type AiSettings = { freeOnly: boolean; dailyCap: number; capEnabled: boolean; claudeMonthlyCapUsd: number };
-/** Claude 每月預算上限（美元）：杜杜龍規定不可超過 100，所以選項最高 100，且沒有關閉開關。 */
-export const CLAUDE_CAP_CHOICES = [25, 50, 100] as const;
-export const DEFAULT_AI_SETTINGS: AiSettings = { freeOnly: true, dailyCap: 9000, capEnabled: true, claudeMonthlyCapUsd: 100 };
+export type AiMode = "claude" | "cloudflare";
+export type AiSettings = {
+  /** 目前的 AI 模式。 */
+  mode: AiMode;
+  dailyCap: number;
+  capEnabled: boolean;
+  /** Claude 額度用完被系統自動切回 Cloudflare 的時間（杜杜龍自己切的＝空）；有值才會每天試一次自動切回 Claude。 */
+  autoOffAt: string;
+  /** 自動切回 Cloudflare 的原因（Anthropic 回的訊息，給畫面看）。 */
+  autoOffReason: string;
+  /** 最近一次「試試看 Claude 恢復了沒」的時間。 */
+  probeAt: string;
+  /** 額度恢復時自動切回 Claude（杜杜龍 2026-12-16 同意，預設開）。 */
+  autoReturn: boolean;
+};
+export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", dailyCap: 9000, capEnabled: true, autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true };
+
+/** Claude 模式統一用的模型：Sonnet 最新版（杜杜龍 2026-12-16：「凡是能使用 Claude 的功能，一律用 Sonnet 最新版」）。 */
+export const CLAUDE_MODEL = "claude-sonnet-5-5";
+/** 能交給 Claude 的工作（語音轉文字、語意搜尋 Claude 沒有，固定 Cloudflare）。 */
+export const CLAUDE_JOBS = ["keywords", "edm_vision", "photo_scene", "photo_ocr", "edm_structure"] as const;
+export const isClaudeModel = (id: string) => id.startsWith("claude-");
 
 export function defaultSelection(): AiSelection {
   return Object.fromEntries(AI_JOBS.map((j) => [j.key, j.default]));
@@ -73,13 +96,24 @@ export function normalizeSelection(raw: unknown): AiSelection {
   return out;
 }
 
-export async function loadSelection(db: D1Database): Promise<AiSelection> {
+/** 杜杜龍在畫面上選的 Cloudflare 模型（Cloudflare 模式用；Claude 模型不放這裡，選到的退回預設）。 */
+export async function loadStoredSelection(db: D1Database): Promise<AiSelection> {
   const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(KEY).first<{ value: string }>();
+  let sel: AiSelection;
   try {
-    return normalizeSelection(row ? JSON.parse(row.value) : {});
+    sel = normalizeSelection(row ? JSON.parse(row.value) : {});
   } catch {
-    return defaultSelection();
+    sel = defaultSelection();
   }
+  for (const j of AI_JOBS) if (isClaudeModel(sel[j.key] ?? "")) sel[j.key] = j.default;
+  return sel;
+}
+
+/** 各工作「現在實際要用」的模型：Claude 模式時能交給 Claude 的工作一律 CLAUDE_MODEL，其他照杜杜龍選的 Cloudflare 模型。 */
+export async function loadSelection(db: D1Database): Promise<AiSelection> {
+  const [sel, st] = await Promise.all([loadStoredSelection(db), loadSettings(db)]);
+  if (st.mode === "claude") for (const k of CLAUDE_JOBS) sel[k] = CLAUDE_MODEL;
+  return sel;
 }
 
 export async function saveSelection(db: D1Database, sel: AiSelection): Promise<void> {
@@ -93,11 +127,17 @@ export async function saveSelection(db: D1Database, sel: AiSelection): Promise<v
 
 export function normalizeSettings(raw: unknown, base: AiSettings = DEFAULT_AI_SETTINGS): AiSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+  // 舊設定只有 freeOnly：false＝當時用 Claude，換成 Claude 模式；其他一律 Cloudflare。
+  const mode: AiMode = r.mode === "claude" || r.mode === "cloudflare" ? r.mode : r.freeOnly === false ? "claude" : base.mode;
   return {
-    claudeMonthlyCapUsd: (CLAUDE_CAP_CHOICES as readonly number[]).includes(r.claudeMonthlyCapUsd as number) ? (r.claudeMonthlyCapUsd as number) : base.claudeMonthlyCapUsd,
+    mode,
     capEnabled: r.capEnabled === undefined ? base.capEnabled : r.capEnabled === true,
-    freeOnly: r.freeOnly === undefined ? base.freeOnly : r.freeOnly === true,
     dailyCap: (CAP_CHOICES as readonly number[]).includes(r.dailyCap as number) ? (r.dailyCap as number) : base.dailyCap,
+    autoOffAt: str(r.autoOffAt, base.autoOffAt),
+    autoOffReason: str(r.autoOffReason, base.autoOffReason),
+    probeAt: str(r.probeAt, base.probeAt),
+    autoReturn: r.autoReturn === undefined ? base.autoReturn : r.autoReturn === true,
   };
 }
 
@@ -149,7 +189,7 @@ export async function reserveAi(db: D1Database, modelId: string, w: AiWork, now 
   const st = await loadSettings(db);
   const est = estimateNeurons(modelId, w);
   if (est === null) {
-    if (st.freeOnly) throw new AiStopped("「只用免費模型」目前是開啟的，Claude 沒有免費額度所以已停止。請到本頁把「只用免費模型（不用 Claude）」改成「關」");
+    if (st.mode !== "claude") throw new AiStopped("目前是 Cloudflare 模式，不會使用 Claude");
     return 0;
   }
   const day = usageDay(now);
@@ -183,8 +223,9 @@ export async function usageSummary(db: D1Database, now = new Date()) {
   const month = monthKey(now);
   const spent = await monthSpentMicro(db, month);
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const claude = { month, spentUsd: spent / 1e6, capUsd: st.claudeMonthlyCapUsd, stopped: spent >= st.claudeMonthlyCapUsd * 1e6, resetsAt: nextMonth.toISOString(), capChoices: CLAUDE_CAP_CHOICES };
-  return { ...st, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
+  // capUsd／stopped／capChoices、freeOnly、claudeMonthlyCapUsd：舊版「AI 模型」頁還在正式站時用（AI 中心上線後可刪）
+  const claude = { month, spentUsd: spent / 1e6, resetsAt: nextMonth.toISOString(), model: CLAUDE_MODEL, capUsd: 0, stopped: false, capChoices: [] as number[] };
+  return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
 }
 
 // ───────────── 金鑰／連線狀態與測試 ─────────────
@@ -222,14 +263,14 @@ export async function testConnection(env: Env, db: D1Database, target: string): 
     return "Workers AI 連線成功";
   }
   if (target === "anthropic") {
-    await callClaude(env, db, "claude-haiku-5-5", { prompt: "hi", maxTokens: 16 });
+    await claudeRequest(env, "claude-haiku-5-5", { prompt: "hi", maxTokens: 16 });
     return "Claude 連線成功";
   }
   throw new Error("不明的測試目標");
 }
 
-// ───────────── Claude 每月美元預算（硬上限，不可超過） ─────────────
-// 單位用「微美元」整數（1 美元＝1,000,000），避免小數誤差。月份以 UTC 計（＝Anthropic 帳單月，每月 1 日台灣時間 08:00 換月）。
+// ───────────── Claude 用量記帳（不設上限：杜杜龍 2026-12-16「用光為止，用完才自動切回 Cloudflare」） ─────────────
+// 單位用「微美元」整數（1 美元＝1,000,000），避免小數誤差。月份以 UTC 計。只記帳給畫面看，不會擋。
 
 export const monthKey = (now = new Date()): string => now.toISOString().slice(0, 7);
 
@@ -249,64 +290,129 @@ export function estimateTokens(text: string): number {
   return Math.ceil(ascii / 3 + other * 2);
 }
 
-export type ClaudeUsage = { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number };
+export type ClaudeUsage = { input_tokens?: number | null; output_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
 
 /** 依牌價換算微美元（無條件進位）。快取讀寫的 token 一律當一般輸入計價（保守）。 */
 export function costMicroUsd(modelId: string, inputTokens: number, outputTokens: number): number {
   const u = AI_MODELS.find((m) => m.id === modelId)?.usd;
-  if (!u) throw new Error("這個模型沒有美元牌價");
+  if (!u) return 0;
   const long = u.longInput !== undefined && inputTokens > 100_000;
   const pin = long ? u.longInput! : u.perMInput;
   const pout = long ? u.longOutput! : u.perMOutput;
   return Math.ceil(inputTokens * pin + outputTokens * pout); // 每百萬 token 的美元＝每 token 的微美元
 }
 
-export class BudgetStopped extends AiStopped {}
-
-/** 預扣：用「輸入估算＋最大輸出」的最壞情況預扣；超過本月上限就拒絕，完全不會送出請求。 */
-export async function reserveUsd(db: D1Database, modelId: string, inputTokens: number, maxOutputTokens: number, now = new Date()): Promise<{ month: string; micro: number }> {
-  const st = await loadSettings(db);
-  const micro = costMicroUsd(modelId, inputTokens, maxOutputTokens);
+async function addSpend(db: D1Database, micro: number, now = new Date()): Promise<void> {
+  if (micro <= 0) return;
   const month = monthKey(now);
-  await db.prepare("INSERT OR IGNORE INTO ai_spend (month, micro_usd) VALUES (?, 0)").bind(month).run();
-  const r = await db.prepare("UPDATE ai_spend SET micro_usd = micro_usd + ? WHERE month = ? AND micro_usd + ? <= ?").bind(micro, month, micro, st.claudeMonthlyCapUsd * 1e6).run();
-  if (r.meta?.changes === 0) throw new BudgetStopped(`本月 Claude 預算已用完（上限 US$${st.claudeMonthlyCapUsd}），下個月 1 日早上 8:00（台灣時間）自動恢復`);
-  return { month, micro };
+  await db.prepare("INSERT INTO ai_spend (month, micro_usd) VALUES (?, ?) ON CONFLICT(month) DO UPDATE SET micro_usd = micro_usd + excluded.micro_usd").bind(month, micro).run();
 }
 
-/** 結算：把預扣換成實際用量（回應的 usage）；失敗且確定沒被計費時，actual 傳 0 即還清。 */
-export async function settleUsd(db: D1Database, hold: { month: string; micro: number }, actualMicro: number): Promise<void> {
-  await db.prepare("UPDATE ai_spend SET micro_usd = MAX(0, micro_usd - ? + ?) WHERE month = ?").bind(hold.micro, actualMicro, hold.month).run();
+/** Claude 額度用完（帳號沒有餘額）：呼叫端照「額度用完」處理（這一張退回排隊、這一輪停），下一輪自動改用 Cloudflare。 */
+export class ClaudeExhausted extends AiStopped {}
+
+/** Anthropic 回的錯誤是不是「額度用完／帳單問題」。官方沒有專用錯誤類別，只能看訊息。 */
+export function isCreditError(status: number | undefined, message: string): boolean {
+  return (status === 400 || status === 402 || status === 403) && /credit balance|billing|insufficient|purchase credits/i.test(message);
+}
+
+export type ClaudeImage = { bytes: Uint8Array; type: string };
+const CLAUDE_IMAGE_TYPES = /^image\/(jpeg|png|gif|webp)$/;
+
+/** 真正送出請求（不檢查模式、不切換）。images 會放在文字前面（官方建議圖片在前）。 */
+export async function claudeRequest(env: Env, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[] }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
+  if (!env.ANTHROPIC_API_KEY) throw new Error("尚未設定 ANTHROPIC_API_KEY");
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, maxRetries: 2 });
+  const imgs = (opts.images ?? []).filter((i) => CLAUDE_IMAGE_TYPES.test(i.type) && i.bytes.length);
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [
+    ...imgs.map((i): Anthropic.Beta.BetaImageBlockParam => ({ type: "image", source: { type: "base64", media_type: i.type as "image/jpeg", data: toB64(i.bytes) } })),
+    { type: "text", text: opts.prompt },
+  ];
+  const sonnet55 = modelId === "claude-sonnet-5-5";
+  const msg = await client.beta.messages.create({
+    model: modelId,
+    // 思考也算在 max_tokens 裡：多留空間，避免答案被截斷
+    max_tokens: opts.maxTokens + 4000,
+    ...(opts.system ? { system: opts.system } : {}),
+    // 抄字、整理欄位這類工作不需要深思：effort 用 low，省錢又快
+    output_config: { effort: "low" },
+    // 安全審查誤擋時，伺服器自動換備用模型重做（官方建議 Sonnet 5.5 預設開啟）
+    ...(sonnet55 ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    messages: [{ role: "user", content }],
+  });
+  const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  return { text, usage: msg.usage as ClaudeUsage, refused: msg.stop_reason === "refusal" };
+}
+
+function toB64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
 }
 
 /**
- * 呼叫 Claude 的唯一入口：經過「只用免費模型」檢查、每月美元預算預扣、實際用量結算。
+ * 呼叫 Claude 的唯一入口：只在 Claude 模式下送出，記下花費；額度用完就自動切回 Cloudflare 模式、通知杜杜龍，並丟 ClaudeExhausted。
  * 之後所有用到 Claude 的功能都必須走這裡，不可直接 fetch。
  */
-export async function callClaude(env: Env, db: D1Database, modelId: string, opts: { prompt: string; system?: string; maxTokens: number }): Promise<{ text: string; usage: ClaudeUsage }> {
-  if (!env.ANTHROPIC_API_KEY) throw new Error("尚未設定 ANTHROPIC_API_KEY");
-  await reserveAi(db, modelId, {}); // 「只用免費模型」開啟時在這裡被擋
-  const hold = await reserveUsd(db, modelId, estimateTokens(opts.prompt + (opts.system ?? "")) + 50, opts.maxTokens);
-  let res: Response;
+export async function callClaude(env: Env, db: D1Database, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[] }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
+  await reserveAi(db, modelId, {}); // 不是 Claude 模式時在這裡被擋
+  let out: Awaited<ReturnType<typeof claudeRequest>>;
   try {
-    res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: modelId, max_tokens: opts.maxTokens, ...(opts.system ? { system: opts.system } : {}), messages: [{ role: "user", content: opts.prompt }] }),
-    });
+    out = await claudeRequest(env, modelId, opts);
   } catch (e) {
-    await settleUsd(db, hold, 0); // 連線失敗：請求沒送達，還清預扣
-    throw e;
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    const message = String((e as Error)?.message ?? e);
+    if (isCreditError(status, message)) {
+      await switchOffClaude(env, db, message.slice(0, 300));
+      throw new ClaudeExhausted("Claude 額度用完了，已自動切回 Cloudflare 模式");
+    }
+    if (status === 401) throw new AiStopped("Claude 金鑰不正確，請到「設定 › AI 中心」檢查");
+    throw new Error(`Claude 連線失敗${status ? `（${status}）` : ""}：${message.slice(0, 200)}`);
   }
-  if (!res.ok) {
-    await settleUsd(db, hold, 0); // 被拒絕的請求不計費
-    // 把 Anthropic 回報的原因一併顯示（不含金鑰），例如「credit balance is too low」＝帳號還沒儲值
-    const detail = ((await res.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? "";
-    throw new Error(`Claude 連線失敗（${res.status}）${res.status === 401 ? "：金鑰不正確" : ""}${detail ? `：${detail.slice(0, 200)}` : ""}`);
+  const u = out.usage;
+  await addSpend(db, costMicroUsd(modelId, (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0), u.output_tokens ?? 0));
+  return out;
+}
+
+// ───────────── AI 模式切換 ─────────────
+
+/** 杜杜龍手動切換模式（手動切回 Cloudflare＝不會自動切回 Claude）。 */
+export async function setMode(db: D1Database, mode: AiMode): Promise<AiSettings> {
+  const st = await loadSettings(db);
+  const next: AiSettings = { ...st, mode, autoOffAt: "", autoOffReason: "" };
+  await saveSettings(db, next);
+  return next;
+}
+
+/** Claude 額度用完：自動切回 Cloudflare，記下時間與原因，並通知超級管理員（同一次只通知一次）。 */
+async function switchOffClaude(env: Env, db: D1Database, reason: string): Promise<void> {
+  const st = await loadSettings(db);
+  if (st.mode !== "claude") return;
+  await saveSettings(db, { ...st, mode: "cloudflare", autoOffAt: new Date().toISOString(), autoOffReason: reason, probeAt: "" });
+  await notifyAiMode(env, db, "Claude 額度用完，已自動切回 Cloudflare 免費模型", st.autoReturn ? "之後每天會自動試一次，額度恢復就自動切回 Claude" : "要再用 Claude 請到「設定 › AI 中心」切換");
+}
+
+/** 每天試一次（排程呼叫）：被自動切走的才試；成功就切回 Claude 並通知。 */
+export async function probeClaudeDaily(env: Env, db: D1Database, now = new Date()): Promise<void> {
+  const st = await loadSettings(db);
+  if (st.mode !== "cloudflare" || !st.autoOffAt || !st.autoReturn || !env.ANTHROPIC_API_KEY) return;
+  if (st.probeAt && now.getTime() - Date.parse(st.probeAt) < 20 * 3600_000) return;
+  await saveSettings(db, { ...st, probeAt: now.toISOString() });
+  try {
+    await claudeRequest(env, "claude-haiku-5-5", { prompt: "hi", maxTokens: 16 });
+  } catch {
+    return; // 還不能用，明天再試
   }
-  const body = (await res.json()) as { content?: { type: string; text?: string }[]; usage?: ClaudeUsage };
-  const u = body.usage ?? {};
-  const inTok = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-  await settleUsd(db, hold, body.usage ? costMicroUsd(modelId, inTok, u.output_tokens ?? 0) : hold.micro);
-  return { text: (body.content ?? []).filter((b) => b.type === "text").map((b) => b.text ?? "").join(""), usage: u };
+  await saveSettings(db, { ...st, mode: "claude", autoOffAt: "", autoOffReason: "", probeAt: now.toISOString() });
+  await notifyAiMode(env, db, "Claude 額度恢復了，已自動切回 Claude 模式", "AI 功能改回使用 Claude Sonnet");
+}
+
+async function notifyAiMode(_env: Env, db: D1Database, title: string, body: string): Promise<void> {
+  try {
+    const { adminSubs, notifyEach } = await import("./core/base.ts");
+    const stmts = notifyEach(db, await adminSubs(db), "system", title, body, "/admin/ai-center");
+    if (stmts.length) await db.batch(stmts);
+  } catch {
+    // 通知失敗不影響切換
+  }
 }

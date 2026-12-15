@@ -1,0 +1,20 @@
+# AI 中心與 AI 模式（Claude／Cloudflare 一鍵切換）
+
+## AI 模式（杜杜龍 2026-12-16）
+- **兩種模式**，存在 `ui_settings.ai_settings` 的 `mode`：
+  - `claude`＝Claude 模式。能交給 Claude 的工作（`CLAUDE_JOBS`：EDM 圖片辨識、相簿照片文字辨識、相簿照片場景、EDM 文字整理、關鍵字）**一律用 Sonnet 最新版**（`CLAUDE_MODEL`，目前 `claude-sonnet-5-5`）。杜杜龍原話：「凡是能使用 Claude 的功能，AI 模型都統一使用 Sonnet 的最新版本模型」。
+  - `cloudflare`＝Cloudflare 模式。各工作用杜杜龍在畫面上選的 Cloudflare 模型（每日免費額度）。
+- **Claude 做不到的固定用 Cloudflare**：逐字稿（語音轉文字）、問題回報錄音、語意搜尋（向量）。畫面上顯示灰色「只能用 Cloudflare」。
+- 舊設定 `freeOnly`：`false`＝Claude 模式，其他＝Cloudflare 模式（`normalizeSettings` 自動轉換）。
+- **各工作存的選擇只放 Cloudflare 模型**（`loadStoredSelection` 濾掉 Claude）；`loadSelection`＝「現在實際要用的」，Claude 模式時把 `CLAUDE_JOBS` 換成 `CLAUDE_MODEL`。所有 AI 功能一律用 `loadSelection`。
+- 沒有 Claude 金鑰（`ANTHROPIC_API_KEY`）不能切到 Claude 模式（409）。
+
+## 額度用光才切回（杜杜龍 2026-12-16：「把它用光直到無法再用的時候，才自動切換回免費 Cloudflare 模型」）
+- 杜杜龍的 Claude 是開發者平台（API）預付額度、沒綁信用卡，用完 Anthropic 自己會停。所以**程式不設每月美元上限**（舊的 25／50／100 美元上限已移除），只記帳（`ai_spend`，給畫面看本月花了多少）。
+- **呼叫 Claude 一律走 `callClaude`**（`ai-models.ts`，用官方 `@anthropic-ai/sdk`），不可自己 fetch。它會：只在 Claude 模式送出；可帶圖片（`images`）；`effort: low`；Sonnet 5.5 開「安全審查誤擋時自動換備用模型」（`fallbacks: "default"`）；記帳。
+- Anthropic 回「額度不足」（400/402/403 且訊息含 credit balance／billing，`isCreditError`）→ `switchOffClaude`：自動改成 Cloudflare 模式、記下 `autoOffAt`／`autoOffReason`、發站內通知給管理員（type `system`），並丟 `ClaudeExhausted`（是 `AiStopped` 的一種，呼叫端照「額度用完」處理：這張退回排隊）。
+- 看圖的三個功能（`edm-vision.ts`、`photo-ocr.ts`、`scene-vision.ts`）：模型是 `claude-` 開頭就走 `callClaude`（同一段提示＋圖片），catch 到 `AiStopped` 先把狀態退回排隊再往外丟。
+
+## 每天試一次自動切回（杜杜龍 2026-12-16 同意）
+- 排程 `probeClaudeDaily`（`worker.ts`）：只有「被系統自動切走」（`autoOffAt` 有值）且 `autoReturn` 開著才試；每 20 小時最多試一次（用最便宜的 Haiku 送 "hi"）；成功就切回 Claude 模式並通知。
+- **杜杜龍自己按切回 Cloudflare 的不會自動回來**（手動切換會清掉 `autoOffAt`）。

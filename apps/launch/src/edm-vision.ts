@@ -5,7 +5,7 @@ import { aiResponseText, prepareVisionImage } from "./ai-image.ts";
  */
 import { loadSearchSettings } from "./search-settings.ts";
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, isClaudeModel, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
 import { cleanOcrText, structureEdm, structurePending } from "./edm-structure.ts";
 
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -75,15 +75,24 @@ export async function readPoster(env: Env, db: D1Database, r2Key: string, upload
   let type = obj.httpMetadata?.contentType ?? "image/jpeg";
   ({ bytes, type } = await prepareVisionImage(env, bytes, type, 1600));
   if (!bytes.length || bytes.length > MAX_BYTES) return { status: "failed", model };
-  const est = await reserveAi(db, model, { inputTokens: 2500, outputTokens: 500 }); // 額度用完會丟 AiStopped（呼叫端接住，之後再試）
+  const est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 2500, outputTokens: 500 }); // 額度用完會丟 AiStopped（呼叫端接住，之後再試）
   // 注意：不可把「今天日期」放進提示——模型會把它當成海報內容寫進辨識文字（杜杜龍 2026-11-24 回報）。日期由程式從文字推（inferDate）。
   const prompt = `你是文字辨識（OCR）工具。請把這張活動海報（EDM）上「看得到的文字」逐字抄寫出來（中文為主），依畫面由上到下、由左到右，換行用 \\n。嚴格規定：只能寫圖片上實際出現的文字；不可以寫任何你自己的話、說明、開場白、判斷或猜測；不要使用 Markdown 符號（例如 ** ###）。event_date 只有在海報上明確寫出完整日期時才填（YYYY-MM-DD），沒寫就填 null，不可猜。只回傳 JSON，不要其他說明：{"text":"圖片上的全部文字","event_date":"YYYY-MM-DD 或 null"}`;
   let out = "";
   try {
-    const dataUri = `data:${type};base64,${toBase64(bytes)}`;
-    const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: (await loadSearchSettings(db)).edmVisionMaxTokens as number } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
-    out = aiResponseText(res);
+    const maxTokens = (await loadSearchSettings(db)).edmVisionMaxTokens as number;
+    if (isClaudeModel(model)) {
+      // Claude 模式：同一段提示＋圖片交給 Claude（額度用完 callClaude 會自動切回 Cloudflare 並丟 AiStopped）
+      out = (await callClaude(env, db, model, { prompt, maxTokens, images: [{ bytes, type }] })).text;
+    } else {
+      const dataUri = `data:${type};base64,${toBase64(bytes)}`;
+      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+      out = aiResponseText(res);
+    }
   } catch (e) {
+    if (e instanceof AiStopped) {
+      throw e;
+    }
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
       await markExhausted(db);
