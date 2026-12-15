@@ -23,6 +23,35 @@ export const dim = (v: string | null) => Math.min(20000, Math.max(0, Math.round(
 /** 相簿專區的資料夾彙整（杜杜龍 2026-11-25）：大類別順序＝設定的 albumOrder，資料夾一律按張數多到少；每個資料夾帶鎖定狀態與可否上傳。 */
 /** 人物封面照裡「非寰宇」子資料夾的編號（不是真的自建相簿，裡面沒有照片，只放人物資料夾）。 */
 export const NON_HG_FOLDER_ID = "person-nonhg";
+/**
+ * 「非寰宇」人物名單的快取（杜杜龍 2026-12-15 回報課程頁「全部」變很慢）：判斷要向會員中心查每個人的中心、系統、非會員人名簿，
+ * 原本每次開相簿／課程頁都現查（3～5 秒）。改成存在共用 KV：10 分鐘內直接用；過期先用舊的、背景重新查（中央允許的快取上限就是 10 分鐘）。
+ * 名單只影響「人物封面照」資料夾放在哪裡（非寰宇的只有超級管理員看得到）。
+ */
+const NON_HG_CACHE = "albums:non-hg";
+async function cachedNonHglobal(ctx: Ctx, people: Map<string, { name: string }>): Promise<Set<string>> {
+  const fresh = () => nonHglobalPeople(ctx.db, ctx.env, people).catch(() => new Set<string>());
+  const save = (set: Set<string>) => ctx.env.SHARED?.put(NON_HG_CACHE, JSON.stringify({ at: Date.now(), keys: [...set] }), { expirationTtl: 86400 }).catch(() => undefined);
+  const raw = await ctx.env.SHARED?.get(NON_HG_CACHE).catch(() => null);
+  let hit: { at: number; keys: string[] } | null = null;
+  try {
+    hit = raw ? (JSON.parse(raw) as { at: number; keys: string[] }) : null;
+  } catch {
+    hit = null;
+  }
+  if (hit && Array.isArray(hit.keys)) {
+    if (Date.now() - hit.at > 600_000) {
+      const job = fresh().then(save);
+      if (ctx.defer) ctx.defer(job);
+      else await job;
+    }
+    return new Set(hit.keys);
+  }
+  const set = await fresh();
+  await save(set);
+  return set;
+}
+
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
   // 彼此不相依的查詢全部同時送出（杜杜龍 2026-12-13 優化讀取速度：權限、獎銜、儲存櫃、網址路徑原本一個接一個，會員開相簿要 6 趟）。
@@ -79,7 +108,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   }
   // 人物封面照（杜杜龍 2026-12-07）：每位分享者一個資料夾（正式人物照＋音檔教材封面）；只能看，不能在相簿上傳（請到「分享者與會員綁定」或教材的音檔封面修改）。
   // 只列寰宇的上台者與會員（杜杜龍 2026-12-15）：確定不是寰宇的人放進「非寰宇」子資料夾，只有超級管理員看得到（其他人完全不列、也打不開）。
-  const nonHg = await nonHglobalPeople(ctx.db, ctx.env, people).catch(() => new Set<string>());
+  const nonHg = await cachedNonHglobal(ctx, people);
   const nonHgFolders: AlbumFolder[] = [];
   for (const [k, p] of people) {
     const thumbs = p.photos.slice(0, 4).map((x) => pubUrl(x.key, x.v));

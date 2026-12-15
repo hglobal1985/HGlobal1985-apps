@@ -35,11 +35,18 @@ function stored(): { cfg: UiConfig; raw: string } | null {
   }
 }
 
+/**
+ * 第一次來（這台裝置還沒存過設定）時，設定還沒從伺服器讀回來之前用的預設（杜杜龍 2026-12-15 回報第一次開課程頁縮圖很慢）：
+ * 即時縮圖先當作開著（和正式站設定相同的 320／960），圖片一開始就要縮圖版；不然會先下載原圖、等設定讀回來又換縮圖再下載一次。
+ * 伺服器沒開縮圖或縮不了會自動回原圖，所以先當作開著不會壞。
+ */
+const FIRST_VISIT_CONFIG: UiConfig = { ...DEFAULT_UI_CONFIG, app: { ...DEFAULT_UI_CONFIG.app, thumb: { ...DEFAULT_UI_CONFIG.app.thumb, enabled: true, widths: [320, 960] } } };
+
 export function UiConfigProvider({ children }: { children: ReactNode }) {
   const { version } = useSession();
   const first = useRef<{ cfg: UiConfig; raw: string } | null | undefined>(undefined);
   if (first.current === undefined) first.current = stored();
-  const [config, setConfig] = useState<UiConfig>(first.current?.cfg ?? DEFAULT_UI_CONFIG);
+  const [config, setConfig] = useState<UiConfig>(first.current?.cfg ?? FIRST_VISIT_CONFIG);
   const lastRaw = useRef<string | null>(first.current?.raw ?? null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
