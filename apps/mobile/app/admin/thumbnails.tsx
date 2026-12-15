@@ -12,7 +12,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, ErrorView, LoadingView, NoticeBox, Screen, Section, SettingsFooter, EmptyState } from "@/ui";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
-type Status = { binding: boolean; lastError: { at: string; key: string; w: number; message: string } | null; samples: string[]; totalCovers: number };
+type Status = { locker?: { total: number; pending: number }; binding: boolean; lastError: { at: string; key: string; w: number; message: string } | null; samples: string[]; totalCovers: number };
 type Probe = { w: number; kb: number | null; header: string };
 type Usage = { month: string; monthly: number; used: number; remaining: number; classes: { cls: string; label: string; priority: number; used: number; cap: number; remaining: number }[]; groups: { cls: string; label: string; used: number }[] };
 
@@ -108,6 +108,26 @@ function ThumbnailsScreenInner() {
             Cloudflare 免費方案每月可做 5,000 種「不重複縮圖」；超過時只是不縮（直接顯示原圖），不會收費。目前約 {st.totalCovers} 張封面 × {saved.widths.length} 種寬度 ≈ {unique} 種，遠低於額度。
           </AppText>
           {!st.binding ? <NoticeBox tone="danger" text="伺服器沒有接上圖片縮放功能（IMAGES），縮圖不會生效。" /> : null}
+        </Card>
+      </Section>
+
+      {/* AVIF 照片縮圖（杜杜龍 2026-12-15 重大更動，2026-12-16 要求放進設定頁）。 */}
+      <Section fold title="AVIF 照片縮圖（伺服器自己轉）">
+        <Card>
+          <Check label="AVIF 照片也做縮圖（建議開著）" value={t.avif !== false} onChange={(v) => set("avif", v)} />
+          <AppText variant="body">全站上傳的照片都存成 AVIF。Cloudflare 的縮圖功能只有企業方案才能讀 AVIF（每月 5 美元的方案不行），所以由伺服器自己先把 AVIF 打開，再縮成小張的圖。</AppText>
+          <AppText variant="caption" tone="muted">・縮圖寬度、格式、畫質都照這一頁的設定；原圖照樣是 AVIF，畫質不變。</AppText>
+          <AppText variant="caption" tone="muted">・每張圖第一次被看時現場製作（稍慢一點），做好就存進雲端儲存，之後所有人直接拿現成的。</AppText>
+          <AppText variant="caption" tone="muted">・超過 12MB、超過 2,400 萬像素或壞掉的檔案，直接顯示原圖。</AppText>
+          <AppText variant="caption" tone="muted">・關掉後：新的 AVIF 照片一律顯示原圖（載入會變慢），已經做好存起來的縮圖照常使用。</AppText>
+          {st.locker ? (
+            <UsageBar
+              label={st.locker.pending ? `Line儲存櫃舊照片補縮圖（每 10 分鐘補 25 張，還剩 ${st.locker.pending} 張）` : "Line儲存櫃舊照片補縮圖：全部完成"}
+              used={st.locker.total - st.locker.pending}
+              cap={st.locker.total}
+              remaining={st.locker.pending}
+            />
+          ) : null}
         </Card>
       </Section>
 

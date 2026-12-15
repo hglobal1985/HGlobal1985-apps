@@ -487,7 +487,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
             return new Response(obj.body, { headers: { "content-type": type, "cache-control": "public, max-age=600", "x-content-type-options": "nosniff", "x-thumb": "quota" } });
           }
           try {
-            const input = await transformableInput(await new Response(obj.body).arrayBuffer(), w);
+            const input = await transformableInput(await new Response(obj.body).arrayBuffer(), w, t.avif !== false);
             if (!input) throw new Error("unsupported_image");
             const src = await ctx.env.IMAGES.input(input.body).transform(w === THUMB_AVATAR_WIDTH ? avatarTransform(t, w) : thumbTransform(t, w)).output({ format: `image/${fmt}`, ...thumbOutput(t) });
             const body = await src.response().arrayBuffer();
@@ -560,7 +560,9 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         lastError = null;
       }
       const { results } = await ctx.db.prepare("SELECT cover_key AS k, art_version AS v FROM courses WHERE cover_key IS NOT NULL AND status = 'published' ORDER BY updated_at DESC LIMIT 8").all<{ k: string; v: number }>();
-      return { binding: !!ctx.env.IMAGES, lastError, samples: results.map((r) => pubUrl(r.k, r.v)), totalCovers: Number((await ctx.db.prepare("SELECT (SELECT COUNT(*) FROM courses WHERE cover_key IS NOT NULL) + (SELECT COUNT(*) FROM courses WHERE edm_key IS NOT NULL AND cover_key IS NULL) + (SELECT COUNT(*) FROM series_art WHERE cover_key IS NOT NULL OR edm_key IS NOT NULL) + (SELECT COUNT(*) FROM lessons WHERE cover_key IS NOT NULL) AS n").first<{ n: number }>())?.n ?? 0) };
+      // AVIF 縮圖（杜杜龍 2026-12-15）：Line儲存櫃舊照片補縮圖的進度（排程每 10 分鐘補 25 張）。
+      const lk = await ctx.db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN thumb_key IS NULL THEN 1 ELSE 0 END) AS pending FROM locker_items WHERE kind = 'image'").first<{ total: number; pending: number | null }>().catch(() => null);
+      return { locker: { total: Number(lk?.total ?? 0), pending: Number(lk?.pending ?? 0) }, binding: !!ctx.env.IMAGES, lastError, samples: results.map((r) => pubUrl(r.k, r.v)), totalCovers: Number((await ctx.db.prepare("SELECT (SELECT COUNT(*) FROM courses WHERE cover_key IS NOT NULL) + (SELECT COUNT(*) FROM courses WHERE edm_key IS NOT NULL AND cover_key IS NULL) + (SELECT COUNT(*) FROM series_art WHERE cover_key IS NOT NULL OR edm_key IS NOT NULL) + (SELECT COUNT(*) FROM lessons WHERE cover_key IS NOT NULL) AS n").first<{ n: number }>())?.n ?? 0) };
     },
   ],
   [

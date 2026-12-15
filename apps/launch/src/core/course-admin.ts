@@ -901,7 +901,7 @@ export async function bumpView(db: D1Database, kind: "center" | "series" | "cour
 export const thumbFormat = (f: ThumbSettings["format"]): "avif" | "webp" | "jpeg" | "png" => (f === "auto" ? "jpeg" : f);
 export const thumbSig = (t: ThumbSettings): string => {
   let h = 5381;
-  for (const ch of JSON.stringify({ ...t, enabled: undefined })) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  for (const ch of JSON.stringify({ ...t, enabled: undefined, avif: undefined })) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
   return h.toString(36);
 };
 export function thumbTransform(t: ThumbSettings, w: number): Record<string, unknown> {

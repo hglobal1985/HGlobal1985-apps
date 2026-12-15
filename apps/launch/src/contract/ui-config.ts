@@ -250,6 +250,11 @@ export type ThumbSettings = {
   trim: number;
   borderWidth: number;
   borderColor: string;
+  /**
+   * AVIF 照片也做縮圖（杜杜龍 2026-12-15：全站照片都是 AVIF，Cloudflare 的縮圖功能只有企業方案才吃 AVIF）：
+   * 開著＝伺服器自己先把 AVIF 解開再交給縮圖；關掉＝AVIF 照片一律顯示原圖（已經做好存起來的縮圖照常使用）。沒有這個欄位＝開著。
+   */
+  avif?: boolean;
   /** 每月縮圖額度與優先順序（杜杜龍 2026-11-24）：封面 > 中心 EDM > 其他相簿；EDM、相簿各自最多用到額度的幾％（預留給更高優先的）。 */
   quota: { monthly: number; edmPct: number; albumPct: number };
 };

@@ -234,3 +234,5 @@
 - **Line儲存櫃**：網頁上傳的 AVIF 照片也產生 480 像素小縮圖（`lockerThumbOf`）；舊照片由排程 `backfillLockerThumbs` 每 10 分鐘補 25 張，做不出來的記成「用原圖」不重試。`/locker/raw` 的小縮圖（`.t.jpg`）放機房快取。
 - 縮圖額度（`reserveThumb`）照舊；因為每張只做一次，用量會大幅下降。
 - **相簿捲軸位置統一（杜杜龍 2026-12-15）**：相簿每一種畫面（首頁、類別、資料夾、子資料夾、Line儲存櫃）的捲動區一律撐滿到畫面右緣，左右留白 `ALBUM_PAD_X`（`lightbox-grid.tsx`）放在捲動區裡面；`LightboxGrid`／`SubfolderHome` 用 `padX` 帶入。新增相簿畫面時不可在捲動區外面再包一層有左右留白的 View（捲軸會內縮、位置跟別頁不同）。
+
+- **設定頁（杜杜龍 2026-12-16：重大更動要放進設定頁）**：設定 › Cloudflare即時縮圖 的「AVIF 照片縮圖（伺服器自己轉）」區塊：開關「AVIF 照片也做縮圖」（`ThumbSettings.avif`，沒有這個欄位＝開著；不算進縮圖簽章 `thumbSig`，切換不會讓已存的縮圖失效；關掉＝新的 AVIF 一律回原圖、已存的照常用）、白話說明、Line儲存櫃舊照片補縮圖進度條（`GET /admin/thumb/status` 的 `locker.total／pending`）。
