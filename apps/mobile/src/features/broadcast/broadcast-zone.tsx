@@ -1,3 +1,4 @@
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
@@ -82,7 +83,7 @@ function BroadcastEditSheet({ item, onClose, onChanged, onShowAll, onAdd }: { it
   };
   return (
     <EditSheet title="修改首頁公告" onClose={onClose} onSave={() => void save()} dirty={text !== item.text} busy={busy} error={error}>
-      <TextInput value={text} onChangeText={setText} multiline maxLength={300} autoFocus accessibilityLabel="公告內容" placeholder="公告內容" placeholderTextColor={c.textMuted} style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+      <TextInput {...NO_AUTOFILL} value={text} onChangeText={setText} multiline maxLength={300} autoFocus accessibilityLabel="公告內容" placeholder="公告內容" placeholderTextColor={c.textMuted} style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
       <AppText variant="caption" tone="muted">
         {`${text.length}/300 字`}
       </AppText>
