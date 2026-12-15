@@ -66,6 +66,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
   const x = useRef(new Animated.Value(0)).current;
   const live = useRef({ page: 0, w: 0, n: 0 });
   const pausedUntil = useRef(0);
+  const draggedAt = useRef(0);
   const livePause = useRef(pauseSec);
   livePause.current = pauseSec;
   live.current = { page, w: box.w, n: courses.length };
@@ -101,6 +102,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
         x.setValue(v);
       },
       onPanResponderRelease: (_e, g) => {
+        draggedAt.current = Date.now(); // 剛拖過：放開手指時不要當成「點了海報」而跳頁
         const { w, n, page: p } = live.current;
         let next = p;
         if (g.dx < -w * 0.18 || g.vx < -0.4) next = p + 1;
@@ -158,7 +160,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
             <View style={{ width: box.w, height: box.h, overflow: "hidden", ...(Platform.OS === "web" ? ({ touchAction: "pan-y", userSelect: "none" } as object) : {}) }} {...pan.panHandlers}>
               <Animated.View style={{ flexDirection: "row", width: box.w * courses.length, height: box.h, transform: [{ translateX: x }] }}>
                 {courses.map((course) => (
-                  <Pressable key={course.rail?.key ?? course.id} onPress={() => router.push(course.rail ? course.rail.href : `/course/${course.id}`)} accessibilityRole="button" accessibilityLabel={course.rail?.bare ? course.rail.caption : displayName(course)} style={{ width: box.w, height: box.h }}>
+                  <Pressable key={course.rail?.key ?? course.id} onPress={() => Date.now() - draggedAt.current > 400 && router.push(course.rail ? course.rail.href : `/course/${course.id}`)} accessibilityRole="button" accessibilityLabel={course.rail?.bare ? course.rail.caption : displayName(course)} style={{ width: box.w, height: box.h }}>
                     <Slide course={course} w={box.w} h={box.h} />
                   </Pressable>
                 ))}
