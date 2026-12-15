@@ -3,12 +3,10 @@ import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, View }
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl, type CourseSummary } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
-import { eventDays, hostLine, placeText } from "@/features/format";
 import { useCenterNames } from "@/state/center-names";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { BrandCover, AppText, CourseCover, Icon, type IconName } from "@/ui";
-import { CoursePriceTag } from "./course-card";
 import { router } from "expo-router";
 import { displayName } from "./sort";
 
@@ -56,13 +54,11 @@ function Slide({ course, w, h }: { course: RailCourse; w: number; h: number }) {
  * 首頁的一個區塊（左或右）：標題與備註置中；海報（EDM）區塊填滿剩下的高度，手指在區塊內左右滑動切換；
  * 下方顯示目前這門課的名稱、主辦單位、日期、金額，點圖或名稱進入課程。
  */
-export function HomeRail({ title, icon, tone, note, courses, empty, progress, autoSec = 0, pauseSec = 8, scale = 1, compact = false, hideInfo = false, onStageHeight }: { title: string; icon: IconName; tone: "green" | "orange"; note?: string; courses: RailCourse[]; empty: React.ReactNode; progress?: boolean; /** 自動輪播間隔（秒；0＝不自動輪播）。 */ autoSec?: number; /** 手指滑過後暫停自動輪播的秒數。 */ pauseSec?: number; /** 首頁大螢幕放大倍數（標題、備註、資訊文字）。 */ scale?: number; /** 手機橫放等矮視窗：隱藏備註、資訊壓縮，海報才有空間。 */ compact?: boolean; /** 版面太擠時由首頁通知：先隱藏海報下方的資訊（主辦、日期、地點、金額、進度），空間夠了再恢復（杜杜龍 2026-11-19）。 */ hideInfo?: boolean; /** 回報海報區目前的高度（首頁用來判斷擠不擠）。 */ onStageHeight?: (h: number) => void }) {
+export function HomeRail({ title, icon, tone, note, courses, empty, autoSec = 0, pauseSec = 8, scale = 1, compact = false, onStageHeight }: { title: string; icon: IconName; tone: "green" | "orange"; note?: string; courses: RailCourse[]; empty: React.ReactNode; progress?: boolean; /** 自動輪播間隔（秒；0＝不自動輪播）。 */ autoSec?: number; /** 手指滑過後暫停自動輪播的秒數。 */ pauseSec?: number; /** 首頁大螢幕放大倍數（標題、備註、資訊文字）。 */ scale?: number; /** 手機橫放等矮視窗：隱藏備註、資訊壓縮，海報才有空間。 */ compact?: boolean; /** 版面太擠時由首頁通知：先隱藏海報下方的資訊（主辦、日期、地點、金額、進度），空間夠了再恢復（杜杜龍 2026-11-19）。 */ hideInfo?: boolean; /** 回報海報區目前的高度（首頁用來判斷擠不擠）。 */ onStageHeight?: (h: number) => void }) {
   useCenterNames();
   const { c } = useTheme();
   const [box, setBox] = useState({ w: 0, h: 0 });
     const [page, setPage] = useState(0);
-  // 點圖或名稱：先彈出這門課的章節摘要（右上角「完整介紹」，往上拉到最高處也會進入課程介紹頁），不直接跳頁。
-  const cur = courses[Math.min(page, Math.max(0, courses.length - 1))];
   const x = useRef(new Animated.Value(0)).current;
   const live = useRef({ page: 0, w: 0, n: 0 });
   const pausedUntil = useRef(0);
@@ -131,7 +127,6 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
     pausedUntil.current = Date.now() + livePause.current * 1000;
     slideTo(i);
   };
-  const info = { fontSize: Math.round(12 * scale), lineHeight: Math.round(16 * scale) };
   const [bg, fg] = tone === "green" ? [c.accentSoft, c.accentText] : [c.warningSoft, c.warning];
   return (
     <View style={styles.col}>
@@ -185,48 +180,7 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
             ))
           : null}
       </View>
-      {!cur && !hideInfo ? <View style={[styles.info, compact && { minHeight: 0 }]} /> : null}
-      {cur?.rail?.bare && !hideInfo ? (
-        <Pressable onPress={() => router.push(cur.rail!.href)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
-          <AppText variant="caption" tone="muted" numberOfLines={2} style={info}>
-            {cur.rail.caption}
-          </AppText>
-          {cur.rail.date ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1} style={info}>
-              {eventDays(cur.rail.date, null)}
-            </AppText>
-          ) : null}
-        </Pressable>
-      ) : null}
-      {cur && !cur.rail?.bare && !hideInfo ? (
-        <Pressable onPress={() => router.push(cur.rail ? cur.rail.href : `/course/${cur.id}`)} accessibilityRole="link" style={[styles.info, compact && { minHeight: 0 }]}>
-          {hostLine(cur) ? (
-            <AppText variant="caption" tone="muted" numberOfLines={2} style={info}>
-              {hostLine(cur)}
-            </AppText>
-          ) : null}
-          {cur.eventStart ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1} style={info}>
-              {eventDays(cur.eventStart, cur.eventEnd)}
-            </AppText>
-          ) : null}
-          {placeText(cur) ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1} style={info}>
-              {placeText(cur)}
-            </AppText>
-          ) : null}
-          {progress ? null : (
-            <View style={{ alignSelf: "center" }}>
-              <CoursePriceTag course={cur} />
-            </View>
-          )}
-          {progress && cur.lessonCount ? (
-            <AppText variant="caption" tone="muted" numberOfLines={1} style={info}>
-              學習進度 {cur.progressPercent}%
-            </AppText>
-          ) : null}
-        </Pressable>
-      ) : null}
+      {/* 海報下方的說明文字（主辦、日期、地點、金額、學習進度）全部移除（杜杜龍 2026-12-15）。 */}
     </View>
   );
 }
