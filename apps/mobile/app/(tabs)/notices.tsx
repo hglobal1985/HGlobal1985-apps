@@ -13,7 +13,7 @@ import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { SegmentTabs } from "@/ui/segment-tabs";
-import { AppText, GuestGate, Button, Card, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
+import { AppText, GuestGate, Card, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { space } from "@/theme/tokens";
 
 /** 每種通知的圖示。 */
@@ -58,7 +58,6 @@ export default function NoticesScreen() {
   const isHw = (n: Notice) => n.id.startsWith("hw:");
   const hwId = (n: Notice) => n.id.slice(3);
   const all = [...(data ?? []), ...homeworkList].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const unread = all.filter((n) => !n.read).length;
   const todo = taskCount(tasks.data, central.data);
   const [group, setGroup] = useState<NoticeGroup | "all">("all");
 
@@ -84,11 +83,6 @@ export default function NoticesScreen() {
     }
     if (!n.read) await api("POST", `/notifications/${n.id}/read`).catch(() => undefined);
     invalidate();
-  };
-  const markAll = async () => {
-    await Promise.all([api("POST", "/notifications/homework/read", {}).catch(() => undefined), api("POST", "/notifications/read-all").catch(() => undefined)]);
-    invalidate();
-    homeworkRes.reload();
   };
   const openHomework = (n: Notice) => {
     const url = `${homeworkRes.data?.origin ?? "https://homework.hglobal1985.com"}${n.link}`;
@@ -175,11 +169,7 @@ export default function NoticesScreen() {
           />
         </View>
       ) : null}
-      {unread ? (
-        <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-          <Button variant="ghost" label="全部已讀" onPress={markAll} />
-        </View>
-      ) : null}
+      {/* 「全部已讀」鈕已移除（杜杜龍 2026-12-16）：點開每則通知才算讀過。 */}
       {data && !list.length && !todo ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有待辦和通知" : "這個分類目前沒有通知"} /> : null}
       {data && !list.length && todo && group !== "all" ? <EmptyState icon="notifications-outline" title="這個分類目前沒有通知" /> : null}
 
