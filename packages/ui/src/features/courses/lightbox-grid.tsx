@@ -32,7 +32,13 @@ const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelec
  * 全螢幕看圖的「檢視全部」（杜杜龍 2026-11-25）：一格一張縮圖。
  * 點一下＝回到單張看那一張；長按一張＝進入複選（之後點一下就是勾選／取消），可全選、下載、分享給其他 App。
  */
-export function LightboxGrid({ list, current, onPick, onClose, heading, extra, actions, embedded = false, parent, onMove }: { /** 標題上方的小字（區塊相簿的子資料夾：上層區塊名稱）。 */ parent?: string; /** 複選時多一顆「移到資料夾」鈕（有管理權限的區塊相簿用）；回傳選取的照片編號。 */ onMove?: (ids: string[]) => void; /** 標題列右邊的圖示按鈕（例如排序）。 */ actions?: ReactNode; /** 嵌在相簿資料夾檢視裡（不蓋滿畫面、不自帶黑底）：左邊是返回鈕（杜杜龍 2026-11-25）。 */ embedded?: boolean; list: LightboxItem[]; current: number; onPick: (i: number) => void; onClose: () => void; /** 相簿資料夾名稱（從「相簿」進來時顯示在標籤上）。 */ heading?: string; /** 格子上方的額外內容（例如有權限者的「上傳照片」按鈕）。 */ extra?: ReactNode }) {
+/**
+ * 相簿頁左右留白（杜杜龍 2026-12-15「上下拉的捲軸位置不同，請統一模組化」）：相簿裡每一種畫面的捲動區一律撐滿到畫面右緣，
+ * 留白放在捲動區「裡面」，捲軸才會都貼在最右邊、位置一致。新增相簿畫面時用這個值，不要在捲動區外面再包一層有左右留白的 View。
+ */
+export const ALBUM_PAD_X = 16;
+
+export function LightboxGrid({ list, current, onPick, onClose, heading, extra, actions, embedded = false, parent, onMove, padX = 0 }: { /** 嵌在相簿裡時左右留白（放在捲動區裡面，捲軸貼最右邊；見 ALBUM_PAD_X）。 */ padX?: number; /** 標題上方的小字（區塊相簿的子資料夾：上層區塊名稱）。 */ parent?: string; /** 複選時多一顆「移到資料夾」鈕（有管理權限的區塊相簿用）；回傳選取的照片編號。 */ onMove?: (ids: string[]) => void; /** 標題列右邊的圖示按鈕（例如排序）。 */ actions?: ReactNode; /** 嵌在相簿資料夾檢視裡（不蓋滿畫面、不自帶黑底）：左邊是返回鈕（杜杜龍 2026-11-25）。 */ embedded?: boolean; list: LightboxItem[]; current: number; onPick: (i: number) => void; onClose: () => void; /** 相簿資料夾名稱（從「相簿」進來時顯示在標籤上）。 */ heading?: string; /** 格子上方的額外內容（例如有權限者的「上傳照片」按鈕）。 */ extra?: ReactNode }) {
   const thumb = useThumb();
   const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx）
   const win = useWindowDimensions();
@@ -41,7 +47,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   const [busy, setBusy] = useState(false);
   const gap = 4;
   const [boxW, setBoxW] = useState(0); // 嵌在相簿裡時，格子寬度看容器寬度（側邊欄會讓它變窄）
-  const areaW = embedded && boxW ? boxW : win.width - insets.left - insets.right;
+  const areaW = embedded && boxW ? boxW - padX * 2 : win.width - insets.left - insets.right;
   // 預設欄數＝最多（最小的縮圖）；兩指張開＝縮圖變大、欄數變少，最大到一列一張（杜杜龍 2026-12-09）；兩指捏合＝變回小縮圖。
   // 欄數範圍（杜杜龍 2026-12-09 交給開發者決定）：預設＝原本的大小（約 140 點一格，至少 3 欄）；
   // 兩指捏合可以一直縮小到「每格約 30 點」為止（再小就看不出內容），但手機直式至少一排 10 張；螢幕越寬（橫式、平板、電腦）就排得越多越小。
@@ -147,7 +153,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   );
   return (
     <View style={embedded ? { flex: 1, minHeight: 0 } : [StyleSheet.absoluteFill, { backgroundColor: ink.bg }]} pointerEvents="auto" onLayout={embedded ? (e) => setBoxW(Math.floor(e.nativeEvent.layout.width)) : undefined}>
-      <View style={{ paddingTop: embedded ? 8 : insets.top + 16, paddingHorizontal: embedded ? 0 : 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: space.xs }}>
+      <View style={{ paddingTop: embedded ? 8 : insets.top + 16, paddingHorizontal: embedded ? padX : 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: space.xs }}>
         {/* 資料夾名稱（杜杜龍 2026-11-25）：沒有張數統計、太長自動變兩行；右邊的排序按鈕固定顯示，不會被名稱擠掉。 */}
         <View style={[styles.label, { backgroundColor: ink.soft }, embedded && heading && !sel ? { flex: 1, minWidth: 0, maxWidth: undefined } : null]}>
           {parent && !sel ? <AppText {...UI_ONLY_TEXT} numberOfLines={1} style={{ color: ink.muted, fontSize: 12 }}>{parent}</AppText> : null}
@@ -170,11 +176,11 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
           btn("回到單張檢視", onClose, <Ionicons name="close" size={26} color={ink.icon} {...UI_ONLY} />)
         )}
       </View>
-      <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => (setViewH(Math.floor(e.nativeEvent.layout.height)), setScrollW(Math.floor(e.nativeEvent.layout.width)))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
+      <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => (setViewH(Math.floor(e.nativeEvent.layout.height)), setScrollW(Math.floor(e.nativeEvent.layout.width)))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap + padX : gap + insets.left, paddingRight: embedded ? gap + padX : gap, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
         {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。
             內嵌時寬度要和捲動區一樣寬、抵掉格子的左右留白，否則一列兩張會被擠成一列一張（杜杜龍 2026-12-15 回報）。 */}
         {/* 嵌在相簿裡時，上方內容（例如 Line儲存櫃的會員資料夾）要和相簿首頁一樣寬：電腦網頁版用「內容寬＋左右間距」，不用整個捲動區寬（含捲軸，會超出右邊被裁掉、卡片比首頁大，杜杜龍 2026-12-15）。 */}
-        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: embedded ? (Platform.OS === "web" ? (`calc(100% + ${gap * 2}px)` as unknown as number) : scrollW || "100%") : "100%", marginLeft: embedded ? -gap : 0, paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
+        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: embedded ? (Platform.OS === "web" ? (`calc(100% + ${gap * 2}px)` as unknown as number) : scrollW ? scrollW - padX * 2 : "100%") : "100%", marginLeft: embedded ? -gap : 0, paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           const box = single ? boxOf(it) : { w: cell, h: cell };

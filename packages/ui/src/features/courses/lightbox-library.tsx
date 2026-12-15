@@ -8,7 +8,7 @@ import { api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMedia
 import { centerTitle } from "@/features/format";
 import { RecipeZone } from "@/features/recipes/recipe-zone";
 import { LockerBody } from "@/features/locker/locker-body";
-import { LightboxGrid } from "@/features/courses/lightbox-grid";
+import { ALBUM_PAD_X, LightboxGrid } from "@/features/courses/lightbox-grid";
 import { AlbumInfoPanel, AlbumPermissionsPanel } from "./album-admin";
 import { AlbumBackHeader } from "./album-header";
 import { SubfolderHome, SubfolderSheet, useSubfolders, type FolderSheetState } from "./album-subfolders";
@@ -427,23 +427,26 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         {inRecipe && !(scope === "all" && key) ? (
           <RecipeZone key={recipeCat} initialCat={recipeCat} q={q} onOpenPhotos={(title, items, index) => onPick({ folder: null, title, items, index })} />
         ) : view && hasSubs && sub === null && !key && sf.subs ? (
-          <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 6, gap: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.headWeight, fontSize: 18 }}>{folderName(view.folder)}</AppText>
-              {sf.subs.canManage ? btn("管理資料夾", () => setFsheet({ t: "manage" }), "folder-open-outline") : null}
+          <View style={{ flex: 1, minHeight: 0, paddingTop: 6, gap: 8 }}>
+            <View style={{ paddingHorizontal: ALBUM_PAD_X, gap: 8 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <AppText numberOfLines={2} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.headWeight, fontSize: 18 }}>{folderName(view.folder)}</AppText>
+                {sf.subs.canManage ? btn("管理資料夾", () => setFsheet({ t: "manage" }), "folder-open-outline") : null}
+              </View>
+              {kidStrip}
             </View>
-            {kidStrip}
-            <SubfolderHome subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} onNew={() => setFsheet({ t: "new", move: false })} onMenu={(id) => setFsheet({ t: "menu", id })} />
+            <SubfolderHome padX={ALBUM_PAD_X} subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} onNew={() => setFsheet({ t: "new", move: false })} onMenu={(id) => setFsheet({ t: "menu", id })} />
           </View>
         ) : view && view.folder.kind === "locker" && !(scope === "all" && key) ? (
           // Line儲存櫃：某位會員的資料夾——用儲存櫃自己的畫面（資料夾、照片／影片／連結／檔案分類；上傳走右下角＋）。
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 96 }}>
+          <ScrollView contentContainerStyle={{ padding: ALBUM_PAD_X, paddingBottom: insets.bottom + 96 }}>
             <LockerBody key={view.folder.key} owner={view.folder.key} query={scope === "page" ? key : ""} alias />
           </ScrollView>
         ) : view && !(scope === "all" && key) ? (
-          <View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 6 }}>
+          <View style={{ flex: 1, minHeight: 0, paddingTop: 6 }}>
             <LightboxGrid
               embedded
+              padX={ALBUM_PAD_X}
               list={shown.map((x) => lightboxItem(x, folderName(view.folder)))}
               current={focusId ? shown.findIndex((x) => x.id === focusId) : -1}
               heading={hasSubs && sub !== null ? subName : folderName(view.folder)}
@@ -471,7 +474,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
             />
           </View>
         ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView contentContainerStyle={{ padding: ALBUM_PAD_X, paddingBottom: insets.bottom + 32 }}>
           <View style={{ gap: 14 }} onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))}>
           {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
           {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>讀取中…</AppText> : null}
