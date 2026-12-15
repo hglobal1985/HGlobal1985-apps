@@ -173,7 +173,8 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
       <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => (setViewH(Math.floor(e.nativeEvent.layout.height)), setScrollW(Math.floor(e.nativeEvent.layout.width)))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap : gap + insets.left, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
         {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。
             內嵌時寬度要和捲動區一樣寬、抵掉格子的左右留白，否則一列兩張會被擠成一列一張（杜杜龍 2026-12-15 回報）。 */}
-        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: embedded && scrollW ? scrollW : "100%", marginLeft: embedded ? -gap : 0, paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
+        {/* 嵌在相簿裡時，上方內容（例如 Line儲存櫃的會員資料夾）要和相簿首頁一樣寬：電腦網頁版用「內容寬＋左右間距」，不用整個捲動區寬（含捲軸，會超出右邊被裁掉、卡片比首頁大，杜杜龍 2026-12-15）。 */}
+        {extra && !sel ? <View onLayout={(e) => setExtraH(Math.ceil(e.nativeEvent.layout.height) + gap)} style={{ width: embedded ? (Platform.OS === "web" ? (`calc(100% + ${gap * 2}px)` as unknown as number) : scrollW || "100%") : "100%", marginLeft: embedded ? -gap : 0, paddingHorizontal: embedded ? 0 : 16 - gap, paddingBottom: 8 - gap > 0 ? 8 - gap : 0 }}>{extra}</View> : null}
         {list.map((it, i) => {
           const on = !!sel?.has(i);
           const box = single ? boxOf(it) : { w: cell, h: cell };
