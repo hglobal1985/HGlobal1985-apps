@@ -196,7 +196,7 @@ export async function friendHints(db: D1Database, env: Env, token: string, q: st
   }
   // 只留有關聯的名字（杜杜龍 2026-12-15 回報：打「陳太容」跳出小太陽咖咖爸、陳宜觀、陳信德）：名字裡有打的字，或同音字／錯字（nameTypoMatch）；
   // 會員中心回來的寬鬆結果、夫妻拆開後沒打到的那一位都不列。名字裡有打到的字排前面。
-  const { nameTypoMatch } = await import("../phonetic-search.ts");
-  const typoHit = out.filter((x) => !norm(x).includes(nq) && nameTypoMatch(raw, x));
-  return [...out.filter((x) => norm(x).includes(nq)), ...typoHit].slice(0, 50);
+  const { nameRelated } = await import("../phonetic-search.ts");
+  const rel = out.filter((x) => nameRelated(raw, x));
+  return [...rel.filter((x) => norm(x).includes(nq)), ...rel.filter((x) => !norm(x).includes(nq))].slice(0, 50);
 }

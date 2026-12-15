@@ -8,7 +8,7 @@ import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerErro
 import { loadPermRules } from "../core/perm.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { TYPO_BELOW, centralTypoHints, diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
@@ -793,7 +793,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const all = [...new Set(lists.flat())];
       if (all.some((x) => x === raw.trim())) return [];
       // 只差一個字：3 個字以上才算（杜杜龍 2026-12-15：兩個字的名字不容許差一字）；只差空白、全形半形一律算。
-      const near = all.filter((x) => x !== raw.trim() && (nearNorm(x) === q || (chars.length >= 3 && editWithin1(nearNorm(x), q))));
+      const { nameVariant } = await import("../phonetic-search.ts");
+      const near = all.filter((x) => x !== raw.trim() && nameVariant(raw, x));
       return [...new Set([...near, ...typo.filter((x) => x !== raw.trim())])].slice(0, 3);
     },
   ],

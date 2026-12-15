@@ -24,3 +24,21 @@ test("完全一樣、字數不同、英文都不算", () => {
   assert.equal(nameTypoMatch("陳泰", "陳泰榮"), false);
   assert.equal(nameTypoMatch("Renee", "Renne"), false);
 });
+
+import { nameRelated, nameVariant } from "../src/phonetic-search.ts";
+test("全站人名關聯：只有字面包含或同音錯字才算（陳太容不會跳出小太陽咖咖爸、陳宜觀、陳信德）", () => {
+  assert.equal(nameRelated("陳太容", "陳泰榮"), true);
+  assert.equal(nameRelated("陳太容", "小太陽咖咖爸"), false);
+  assert.equal(nameRelated("陳太容", "陳宜觀"), false);
+  assert.equal(nameRelated("陳太容", "陳信德"), false);
+  assert.equal(nameRelated("泰榮", "陳泰榮"), true);
+  assert.equal(nameRelated("renee", "謝婉如Renee"), true);
+});
+test("同一個名字的不同寫法：空白全半形、同音、3 字以上錯多少一字；兩字不差一字", () => {
+  assert.equal(nameVariant("陳 泰榮", "陳泰榮"), true);
+  assert.equal(nameVariant("陳太榮", "陳泰榮"), true);
+  assert.equal(nameVariant("陳泰", "陳泰榮"), false);
+  assert.equal(nameVariant("陳泰榮", "陳泰榮先"), true);
+  assert.equal(nameVariant("陳明", "陳亮"), false);
+  assert.equal(nameVariant("陳泰榮", "陳泰榮"), false);
+});

@@ -4,7 +4,8 @@
  * 這裡只記「不是同一人」的排除，以及「寫法 → 保留的名字」的對照（name_aliases），讓審核人員規則也認得合併過的寫法。
  */
 import type { D1Database } from "../d1.ts";
-import { editWithin1, nearNorm } from "./upline-hints.ts";
+import { nearNorm } from "./upline-hints.ts";
+import { nameVariant } from "../phonetic-search.ts";
 import type { NameMergeSuggestion } from "../contract.ts";
 
 export const MERGE_TYPES = ["upline_platinum", "upline_diamond", "after_meeting_group"] as const;
@@ -14,7 +15,7 @@ export const mergePairKey = (type: string, a: string, b: string) => `${type}|${[
 
 type Group = { name: string; aliases: string[]; memberCount: number };
 
-/** 兩組之間只要有任一寫法「只差一個字、或只差空白／全形半形」就列入建議；人數多的當保留。 */
+/** 兩組之間只要有任一寫法是「同一個名字的不同寫法」（nameVariant：只差空白全半形、同音字、3 字以上錯／多／少一字；杜杜龍 2026-12-15 統一規則）就列入建議；人數多的當保留。 */
 export function findMergePairs(type: string, groups: Group[], rejected: Set<string>): NameMergeSuggestion[] {
   const gs = groups.filter((g) => g.name.trim()).map((g) => ({ g, forms: [...new Set([g.name, ...g.aliases].map(nearNorm))].filter((x) => [...x].length >= 2) }));
   const out: NameMergeSuggestion[] = [];
@@ -22,7 +23,7 @@ export function findMergePairs(type: string, groups: Group[], rejected: Set<stri
     for (let j = i + 1; j < gs.length; j++) {
       const a = gs[i]!;
       const b = gs[j]!;
-      if (!a.forms.some((x) => b.forms.some((y) => editWithin1(x, y)))) continue;
+      if (!a.forms.some((x) => b.forms.some((y) => x === y || nameVariant(x, y)))) continue;
       const key = mergePairKey(type, a.g.name, b.g.name);
       if (rejected.has(key)) continue;
       const [keep, drop] = a.g.memberCount >= b.g.memberCount ? [a.g, b.g] : [b.g, a.g];

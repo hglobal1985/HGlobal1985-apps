@@ -112,8 +112,8 @@ export default function SharersScreen() {
   const hit = (r: (typeof all)[number]) => !nq || wordsOf(r).some((w) => norm(w).includes(nq));
   const base = filter === "unbound" ? byLessons.filter((r) => !r.link) : filter === "bound" ? byLessons.filter((r) => r.link) : byLessons;
   const exact = base.filter(hit);
-  // 文字符合的在前，讀音符合（同音字、錯一個字）的接在後面。
-  const rows = nq && qSyl.length ? [...exact, ...base.filter((r) => !exact.includes(r) && soundsHit(r.sounds, qSyl))] : exact;
+  // 文字符合的在前，同音字、錯字（全站人名關聯規則，2026-12-15）的接在後面。
+  const rows = nq && qSyl.length ? [...exact, ...base.filter((r) => !exact.includes(r) && soundsHit(r.sounds, qSyl, q, [r.name, r.link?.memberName ?? ""]))] : exact;
   const sugg = nq && qFocus ? [...new Set(byLessons.flatMap(wordsOf).filter((w) => norm(w).includes(nq) && w !== q))].slice(0, 50) : [];
   const urlOf = (code: string) => `https://learn.hglobal1985.com/${code}`;
   const totalLessons = all.reduce((n, r) => n + r.lessons, 0);
