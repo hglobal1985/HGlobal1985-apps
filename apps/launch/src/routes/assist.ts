@@ -354,14 +354,14 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       let raw = Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [];
       // 同音字／錯字（杜杜龍 2026-12-15 方案 A，不用 AI）：符合的少於 5 個時，用打的每一個字（最多 3 個）再問，挑讀音全同或 3 字以上只錯 1 字的人。
       const chars = [...new Set(q.normalize("NFKC").match(/[\u3400-\u9fff]/g) ?? [])].slice(0, 3);
-      const { nameRelated, nameTypoMatch } = await import("../phonetic-search.ts");
+      const { nameRelated } = await import("../phonetic-search.ts");
       // 全站人名關聯規則（杜杜龍 2026-12-15）：只留名字裡有打的字、或同音字／錯字的人（會員中心回來的寬鬆結果不列）。
       if (q) raw = raw.filter((o) => typeof o.name === "string" && nameRelated(q, o.name));
       if (raw.length < 5 && chars.length >= 2) {
         const more = await Promise.all(chars.map((c) => assistCall(s.token, `assist/couples/people?q=${encodeURIComponent(c)}`).then((x) => (x.status === 200 && Array.isArray(x.body?.items) ? (x.body.items as Record<string, unknown>[]) : []), () => [])));
         const key = (o: Record<string, unknown>) => `${o.member_id ?? ""}|${o.person_id ?? ""}|${o.name ?? ""}`;
         const have = new Set(raw.map(key));
-        for (const o of more.flat()) if (typeof o.name === "string" && nameTypoMatch(q, o.name) && !have.has(key(o))) (have.add(key(o)), raw = [...raw, o]);
+        for (const o of more.flat()) if (typeof o.name === "string" && nameRelated(q, o.name) && !have.has(key(o))) (have.add(key(o)), raw = [...raw, o]);
       }
       const items = raw
         .map((o): CouplePeopleItem => {

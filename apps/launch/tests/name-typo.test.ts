@@ -42,3 +42,16 @@ test("同一個名字的不同寫法：空白全半形、同音、3 字以上錯
   assert.equal(nameVariant("陳明", "陳亮"), false);
   assert.equal(nameVariant("陳泰榮", "陳泰榮"), false);
 });
+
+test("打到一半的同音字也要有關聯詞（陳太→陳泰榮）", async () => {
+  const { nameRelated, nameVariant } = await import("../src/phonetic-search.ts");
+  assert.ok(nameRelated("陳太", "陳泰榮"));
+  assert.ok(nameRelated("陳太", "曾采婕&陳泰榮"));
+  assert.ok(nameRelated("太容", "陳泰榮"));
+  assert.ok(nameRelated("陳太榕", "陳泰榮"));
+  // 只有一個字讀音一樣的不算
+  assert.ok(!nameRelated("陳太", "小太陽咖咖爸"));
+  assert.ok(!nameRelated("陳太", "陳宜觀"));
+  // 判斷同一人的不同寫法不放寬
+  assert.ok(!nameVariant("陳太", "陳泰榮"));
+});
