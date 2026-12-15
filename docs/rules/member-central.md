@@ -590,3 +590,4 @@
 ### 補充說明三種身份都選填、鎖住時整個表單不能動（杜杜龍 2026-12-14 晚）
 - 「如何得知本App？」選了朋友介紹／Line群組後的填寫欄（哪一位朋友介紹？、哪一個line群組看到？）**三種身份都改成選填**，欄位標題後面加「（選填）」；前端 `memberMissing` 不再回 `refDetail`、伺服器 `profileGaps` 只檢查有沒有選選項。**原則：所有選填的欄位標題都要寫出「（選填）」**。
 - 會員資料審核通過後預設的淡色鎖住狀態（要按「編輯」才能改）：以前只用 `pointerEvents="none"`，網頁上裡面設了 `auto` 的元件（職稱膠囊的✕、方塊列）仍點得到。現在 `MemberFields` 在 `readOnly` 時蓋一層透明擋板（`StyleSheet.absoluteFill`、`zIndex: 100`），整個表單點、刪、拖都不會穿過去；「如何得知本App？」方塊外框改 `box-none`。
+- **一次性：全部設成系統「寰宇」（杜杜龍 2026-12-15「只有這一次才這麼做，之後註冊的會員就照規則判斷」）**：上台者管理頁最上面 `HgSystemOnceCard`（只有超級管理員本人），按「開始」打字輸入 ok → `POST /admin/sharers/hg-system-once`（`core/hg-system-once.ts`）：用超級管理員本人的 Token，全部已註冊會員（`assist/members` 全部頁＋本人）用代改把 `education_system` 改成 `ui_settings.hglobal_systems` 的第一個（寰宇），全部人名簿上台者用 `PUT /v1/people/{id}` 改；原本就是的跳過。改之前每個人原值存在 `ui_settings.hg_system_once_backup`；結果存在 `hg_system_once`，做過就不能再做（卡片只顯示結果）。會員「身份」（安麗／非安麗）不在這次範圍，仍只有本人能改。
