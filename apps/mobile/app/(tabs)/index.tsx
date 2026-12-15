@@ -5,11 +5,11 @@ import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useCallback, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, HQ_UNIT, type Announcement, type CourseSummary } from "@/api/client";
+import { api, type Announcement, type CourseSummary, type HomeEdm } from "@/api/client";
+import { centerTitle } from "@/features/format";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
 import { useProfileGate } from "@/features/profile-gate";
-import { HOME_INFO_SPACE, HomeRail } from "@/features/courses/home-rail";
-import { collapseSeries } from "@/features/courses/sort";
+import { HOME_INFO_SPACE, HomeRail, type RailCourse } from "@/features/courses/home-rail";
 import { useApi, useSession } from "@/state/session";
 import { useModeProfile } from "@/lib/app-mode";
 import { ElderSearch } from "@/features/elder/elder-search";
@@ -98,33 +98,25 @@ function HomeScreen() {
     .filter(inLearning)
     .sort((a, b) => Number(stillLearning(b)) - Number(stillLearning(a)) || byRecentOpen(a, b));
   const mine = pickRandom(mineAll, HOME_PICK, seed);
-  // 會員：符合獎銜、尚未報名的課程；訪客：完全公開的課程。
-  // 推薦課程的規則由「設定 > APP 數值設定」控制：範圍（我的中心／全部）、是否納入總部主辦、獎銜資格、已結束、同系列只推最近一場、排序、上限。
+  // 推薦課程（杜杜龍 2026-12-15，取代原本「符合獎銜、尚未報名的課程」）：一律只顯示「和我相同中心」的中心 EDM；
+  // 沒有設定中心的會員與訪客＝各中心的 EDM 隨機挑。綁了課程的 EDM 點了進那門課；只有圖片的點了進那個中心的頁面。
+  // 「設定 > APP 數值設定」的推薦規則只剩「隱藏已結束」還有用（全部都過期時照樣顯示，不留空白）。
   const rules = config.app.rec;
-  const norm = (v: string) => v.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-  const myCenter = norm(member?.center ?? "");
+  const myCenter = (member?.center ?? "").trim();
+  const edms = useApi<HomeEdm[]>(`/home/edms${myCenter ? `?center=${encodeURIComponent(myCenter)}` : ""}`);
   const today = new Date().toISOString().slice(0, 10);
-  const inScope = (x: CourseSummary) => {
-    if (rules.scope === "all") return true;
-    const hosts = x.hostUnit.split(/[、,，]+/).map((h) => h.trim()).filter((h) => h && h !== HQ_UNIT);
-    return hosts.length ? !!myCenter && hosts.some((h) => norm(h) === myCenter) : rules.includeHq;
-  };
-  const recommendedAll = courses.filter(
-    (x) =>
-      x.status === "published" &&
-      x.enrollment !== "opened" &&
-      !x.started &&
-      x.viewScope !== "link_login" && x.viewScope !== "link_guest" && (member ? (!rules.onlyEligible || x.eligible) && !x.isPublic && inScope(x) : x.isPublic) &&
-      !(rules.hideEnded && (x.eventEnd ?? x.eventStart ?? "9999") < today),
-  );
-  const ordered =
-    rules.order === "soonest"
-      ? [...recommendedAll].sort((a, b) => (a.eventStart ?? "9999-12-31").localeCompare(b.eventStart ?? "9999-12-31"))
-      : rules.order === "newest"
-        ? [...recommendedAll].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
-        : recommendedAll;
-  const collapsed = rules.collapseSeries ? collapseSeries(ordered, ordered).map((e) => e.course) : ordered;
-  const recommended = pickRandom(collapsed, HOME_PICK, seed + 0.5);
+  const byId = new Map(courses.map((x) => [x.id, x]));
+  const centerLabel = new Map(courses.filter((x) => x.hostCenter).map((x) => [x.hostCenter!.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), x.hostCenter!]));
+  const edmAll = edms.data ?? [];
+  const fresh = rules.hideEnded ? edmAll.filter((e) => !e.eventDate || e.eventDate >= today) : edmAll;
+  const edmItems: RailCourse[] = (fresh.length ? fresh : edmAll).map((e) => {
+    const course = e.courseId ? byId.get(e.courseId) : undefined;
+    const center = (myCenter && centerLabel.size === 0 ? myCenter : centerLabel.get(e.centerKey)) ?? (myCenter || e.centerKey);
+    const href = e.courseId ? `/course/${e.courseId}` : { pathname: "/courses" as const, params: { center } };
+    // 綁的課程在我的課程清單裡：下方照常顯示課程資訊；不在（看不到）或沒有綁課程：只寫中心名稱與日期。
+    return { ...((course ?? { id: `edm:${e.id}` }) as CourseSummary), rail: { key: `edm:${e.id}`, edmUrl: e.url, href, caption: centerTitle(center), date: e.eventDate, bare: !course } };
+  });
+  const recommended = pickRandom(edmItems, HOME_PICK, seed + 0.5);
   return (
     <>
     {gate.element}
@@ -192,10 +184,10 @@ function HomeScreen() {
               onStageHeight={reportStage("b")}
               autoSec={config.app.homeRightSec}
               pauseSec={config.app.homePauseSec}
-              note={rules.scope === "all" ? "顯示您可報名的課程" : "顯示您中心、您可報名的課程"}
+              note={myCenter ? "顯示您中心的活動" : "隨機顯示各中心的活動"}
               empty={
                 <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
-                  {member ? "目前沒有符合你獎銜、尚未報名的課程。" : "目前沒有公開的課程，登入後顯示您可報名的課程。"}
+                  {myCenter ? "你的中心目前還沒有活動 EDM。" : "目前還沒有活動 EDM。"}
                 </AppText>
               }
             />

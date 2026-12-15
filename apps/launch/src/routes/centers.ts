@@ -2,10 +2,10 @@
 import { shrinkImage } from "../image-store.ts";
 import { scheduleKey, scheduleOverride } from "../schedule-convert.ts";
 import { loadConfig } from "../ui-config.ts";
-import { type CenterArt, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
+import { type CenterArt, type HomeEdm, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
-import { HQ_KEY, hqCourseSql } from "../core/media.ts";
+import { HQ_KEY, hqCourseSql, reconcileCenterEdm } from "../core/media.ts";
 import { centerKey, centerList } from "../central.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
@@ -20,6 +20,28 @@ const requireHq = (ctx: Parameters<Handler>[0]) => {
 };
 
 export const centersRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/home\/edms$/,
+    async (ctx): Promise<HomeEdm[]> => {
+      // 首頁「推薦課程」（杜杜龍 2026-12-15）：一律只顯示「和會員相同中心」的中心 EDM；沒有設定中心的會員與訪客（不帶 center）＝各中心的 EDM 隨機挑。
+      // 綁了課程的 EDM 點了進課程；只有圖片的點了進那個中心的頁面（前端處理）。不公開的私密連結課程、沒上架的課程不列。
+      const key = centerKey((ctx.url.searchParams.get("center") ?? "").slice(0, 100));
+      if (key) await reconcileCenterEdm(ctx.db, key).catch(() => undefined); // 課程 EDM 自動併入中心 EDM 空間（和中心頁同一套）
+      const { results } = await ctx.db
+        .prepare(
+          `SELECT cm.id, cm.r2_key, cm.width, cm.height, cm.center_key, cm.course_id,
+             CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(COALESCE(NULLIF(c.event_end, ''), c.event_start), 1, 10) ELSE cm.event_date END AS event_date
+           FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id
+           WHERE cm.owner_kind = 'center' AND cm.scope = 'edm' AND cm.kind = 'image' AND cm.center_key IS NOT NULL AND cm.center_key <> ''
+             AND (cm.course_id IS NULL OR (c.status = 'published' AND c.view_scope NOT LIKE 'link_%'))
+             ${key ? "AND cm.center_key = ?1 ORDER BY cm.created_at DESC LIMIT 120" : "ORDER BY RANDOM() LIMIT 40"}`,
+        )
+        .bind(...(key ? [key] : []))
+        .all<{ id: string; r2_key: string; width: number; height: number; center_key: string; course_id: string | null; event_date: string | null }>();
+      return results.map((r) => ({ id: r.id, url: pubUrl(r.r2_key, 0), width: r.width, height: r.height, centerKey: r.center_key, courseId: r.course_id, eventDate: r.event_date }));
+    },
+  ],
   [
     "GET",
     /^\/center-counts$/,
