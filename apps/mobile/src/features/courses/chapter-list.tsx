@@ -1,20 +1,19 @@
 import { successHref } from "@/features/courses/share-mark";
 import { markFromSearch } from "@/lib/search-memory";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { CourseSummary } from "@/api/client";
-import { eventDays, sharerLine } from "@/features/format";
 import { LessonMetaLine } from "./lesson-meta";
-import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { RowThumb } from "@/ui/row-thumb";
-import { AppText, NARROW, narrowDate } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
 import { lockReason, unlockLabel } from "./lock-reason";
 import type { SearchLesson } from "./course-search";
 import { lessonMarks } from "@/ui/thumb-corner-mark";
 import { ListPager, usePaged } from "./list-pager";
+import { LIST_CARD } from "./compact-row";
+import { Card } from "@/ui";
+import { PersonLessonRow } from "@/features/people/people-rows";
 
 export type ChapterItem = { lesson: SearchLesson; course: CourseSummary; locked: boolean };
 
@@ -25,50 +24,25 @@ export type ChapterItem = { lesson: SearchLesson; course: CourseSummary; locked:
  * 一頁只顯示 20 個（杜杜龍 2026-12-07），超過要手動按「下一頁」；換頁後捲回清單最上面。篩選、搜尋、分類改變時回到第 1 頁。
  */
 export function ChapterList({ items }: { items: ChapterItem[] }) {
-  const { c } = useTheme();
   const { member } = useSession();
   const pg = usePaged(items, "chapter-list-top", (x) => x.lesson.id);
   return (
     <View>
       <View nativeID="chapter-list-top" />
-      {pg.shown.length ? <View style={[styles.box, { backgroundColor: c.surface, borderColor: c.border }]}>
-      {pg.shown.map(({ lesson, course, locked }, i) => {
-        const who = sharerLine({ sharer: lesson.sharer, sharerShown: lesson.sharerShown, sharerRankName: lesson.sharerRankName, sharerTitle: lesson.sharerTitle, extraSharers: lesson.extraSharers });
-        const date = lesson.eventDate ? eventDays(lesson.eventDate, null) : course.eventStart ? eventDays(course.eventStart, course.eventEnd) : "";
-        return (
-          <Pressable
-            key={lesson.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${lesson.title}${who ? `，${who}` : ""}`}
-            onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
-            style={[styles.row, { borderColor: c.border }, i === pg.shown.length - 1 && styles.last]}
-          >
-            <RowThumb url={lesson.coverUrl || course.coverUrl || course.edmUrl} courseId={course.id} locked={locked} lockLabel={unlockLabel(course)} minutes={lesson.minutes} fileBytes={lesson.fileBytes} marks={lessonMarks(lesson, course)} completed={lesson.completed && !locked} /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */ style={{ alignSelf: "flex-start" }} />
-            <View style={styles.mid}>
-              {/* 安麗／主題／總結／短片／檔案／音檔圖示不放標題前面，改在縮圖右上角（白色小圖示，杜杜龍 2026-12-08） */}
-              <AppText variant="callout" style={{ fontWeight: "800" }} numberOfLines={2}>
-                {lesson.title}
-              </AppText>
-              <LessonMetaLine lesson={lesson} showDate={lesson.showLessonDates} />
-              <View style={styles.meta}>
-                <AppText variant="caption" tone="muted" numberOfLines={1} style={[{ flexShrink: 1 }, NARROW]}>
-                  {lesson.showLessonDates ? narrowDate(date) : ""}
-                </AppText>
-                <AppText variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: "45%" }}>
-                  {course.title}
-                </AppText>
-              </View>
-              {/* 已完成改成縮圖左下角的綠色勾勾（杜杜龍 2026-12-08，不再顯示「已完成」膠囊） */}
-              {!lesson.ready && !(lesson.completed && !locked) ? (
-                <AppText variant="caption" tone="muted">
-                  敬請期待
-                </AppText>
-              ) : null /* 鎖住的原因改寫在縮圖鎖頭下方（免費解鎖／付費解鎖，杜杜龍 2026-12-08） */}
-            </View>
-          </Pressable>
-        );
-      })}
-      </View> : null}
+      {/* 每一列＝全站教材列模組 PersonLessonRow（杜杜龍 2026-12-15：和「我」頁上台同一個）：第一行「系列 › 課程」、縮圖、標題、上台者、加入最愛＋分享。 */}
+      {pg.shown.length ? (
+        <Card style={[LIST_CARD, { marginBottom: space.sm }]}>
+          {pg.shown.map(({ lesson, course, locked }) => (
+            <PersonLessonRow
+              key={lesson.id}
+              l={{ id: lesson.id, courseId: course.id, courseTitle: course.title, series: course.series, block: lesson.blockId ?? null, title: lesson.title, eventDate: lesson.eventDate, minutes: lesson.minutes, coverUrl: lesson.coverUrl || course.coverUrl || course.edmUrl, hostUnit: course.hostUnit }}
+              thumb={{ locked, lockLabel: unlockLabel(course), fileBytes: lesson.fileBytes, completed: lesson.completed && !locked /* 沒解鎖就不算看完（杜杜龍 2026-12-08） */, marks: lessonMarks(lesson, course) }}
+              meta={<LessonMetaLine lesson={lesson} showDate={lesson.showLessonDates} text={!lesson.ready && !(lesson.completed && !locked) ? "敬請期待" : undefined} />}
+              onPress={() => (locked && flashText(lockReason(course, !!member)), markFromSearch(), router.push(successHref({ id: course.id, shareBlock: lesson.blockId, shareLesson: lesson.id })))}
+            />
+          ))}
+        </Card>
+      ) : null}
       <ListPager {...pg} />
     </View>
   );

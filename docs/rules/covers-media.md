@@ -233,3 +233,4 @@
   4. 分享預覽圖（`?og=1`）的 AVIF 也能轉成 JPEG（不再退回網站圖示）。
 - **Line儲存櫃**：網頁上傳的 AVIF 照片也產生 480 像素小縮圖（`lockerThumbOf`）；舊照片由排程 `backfillLockerThumbs` 每 10 分鐘補 25 張，做不出來的記成「用原圖」不重試。`/locker/raw` 的小縮圖（`.t.jpg`）放機房快取。
 - 縮圖額度（`reserveThumb`）照舊；因為每張只做一次，用量會大幅下降。
+- **相簿捲軸位置統一（杜杜龍 2026-12-15）**：相簿每一種畫面（首頁、類別、資料夾、子資料夾、Line儲存櫃）的捲動區一律撐滿到畫面右緣，左右留白 `ALBUM_PAD_X`（`lightbox-grid.tsx`）放在捲動區裡面；`LightboxGrid`／`SubfolderHome` 用 `padX` 帶入。新增相簿畫面時不可在捲動區外面再包一層有左右留白的 View（捲軸會內縮、位置跟別頁不同）。

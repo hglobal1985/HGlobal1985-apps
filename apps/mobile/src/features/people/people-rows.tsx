@@ -27,11 +27,15 @@ const ORIGIN = "https://learn.hglobal1985.com";
 /** 縮圖右上角小圖示的旗標（後端 short-rules.ts 的 lessonMarkFlags，全站同一份）。 */
 export type PersonLesson = { coverUrl?: string | null; block: string | null; id: string; courseId: string; courseTitle: string; /** 課程所屬系列名稱（沒有＝空字串）。 */ series?: string; title: string; eventDate: string | null; minutes?: number; isSpeaker?: boolean; isSummary?: boolean; isShorts?: boolean; isFile?: boolean; isAudio?: boolean; hostUnit?: string };
 /** meta：換掉標題下方的小字（例如「我」頁播放紀錄的播放時間與進度，杜杜龍 2026-12-15）；沒給＝活動日期。 */
-export function PersonLessonRow({ l, meta }: { l: PersonLesson; meta?: React.ReactNode }) {
+/**
+ * 全站「教材列」模組（杜杜龍 2026-12-15：課程 › 列表每一列也套用「我」頁上台同一個模組）。
+ * thumb：縮圖上的額外狀態（鎖頭、檔案大小、已完成勾勾、已算好的小圖示）；onPress：換掉點一列的動作。
+ */
+export function PersonLessonRow({ l, meta, thumb, onPress }: { l: PersonLesson; meta?: React.ReactNode; thumb?: { locked?: boolean; lockLabel?: string; fileBytes?: number | null; completed?: boolean; marks?: ReturnType<typeof lessonMarks> }; onPress?: () => void }) {
   return (
     <CompactRow
       kicker={crumbOf(l) ? <SeriesCrumb series={crumbOf(l)} course={l.courseTitle} /> : null}
-      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={lessonMarks(l, { hostUnit: l.hostUnit })} />}
+      leading={<RowThumb url={l.coverUrl} courseId={l.courseId} minutes={l.minutes} marks={thumb?.marks ?? lessonMarks(l, { hostUnit: l.hostUnit })} locked={thumb?.locked} lockLabel={thumb?.lockLabel} fileBytes={thumb?.fileBytes} completed={thumb?.completed} />}
       title={l.title}
       titleLines={2}
       meta={meta ?? <MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={crumbOf(l) ? undefined : l.courseTitle} />}
@@ -41,7 +45,7 @@ export function PersonLessonRow({ l, meta }: { l: PersonLesson; meta?: React.Rea
           <RowShare label={`分享：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${lessonHref(l.courseId, l.id)}`, [l.courseTitle, l.title])} />
         </RowButtons>
       }
-      onPress={() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never)} // 和「我的上台」同一組：展開區塊、捲到那一列、金色高光
+      onPress={onPress ?? (() => router.push(successHref({ id: l.courseId, shareBlock: l.block, shareLesson: l.id }) as never))} // 和「我的上台」同一組：展開區塊、捲到那一列、金色高光
     />
   );
 }
