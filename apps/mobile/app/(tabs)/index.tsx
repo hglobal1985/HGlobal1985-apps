@@ -46,7 +46,6 @@ function HomeScreen() {
   const adminEdit = useFeature("adminEdit");
   const { data, error, reload } = useApi<CourseSummary[]>("/courses");
   const [quote, setQuote] = useState<string | null>(null);
-  const [noticeClosed, setNoticeClosed] = useState(false);
   // 版面太擠（上面的安裝提醒、公告占掉空間）時，先隱藏左右海報下方的資訊；使用者關掉提醒騰出空間後自動恢復（杜杜龍 2026-11-19）。
   // 判斷用「顯示資訊時海報還剩多高」：已隱藏時要扣掉資訊區的高度；加 12px 緩衝避免在邊界來回閃動。
   // 首頁一頁顯示：外層高度固定為「畫面可用高度」，裡面的海報區才會依剩餘空間自動縮放（沒有固定高度時，海報會把版面撐高、擠掉下方資訊）。
@@ -65,7 +64,6 @@ function HomeScreen() {
   // 每次進入首頁換一則學習金句。
   useFocusEffect(
     useCallback(() => {
-      setNoticeClosed(false); // 每次進入首頁，公告都會再顯示
       api<{ text: string | null }>("GET", "/quotes/random")
         .then((r) => setQuote(r.text))
         .catch(() => undefined);
@@ -121,7 +119,8 @@ function HomeScreen() {
         </View>
         <LoginPrompt />
         {shortLand ? null : <InstallCard dismissible />}
-        {noticeClosed ? null : <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={(i) => setNoticeOpen({ id: notices.data?.[i]?.id })} onClose={() => setNoticeClosed(true)} />}
+        {/* 公告不能關閉（杜杜龍 2026-12-15 移除右側 ✕）。 */}
+        <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={(i) => setNoticeOpen({ id: notices.data?.[i]?.id })} />
         {/* 首頁沒有任何公告時，超級管理員看到一條虛線「＋ 新增首頁公告」（首頁公告只在這裡管理，杜杜龍 2026-12-15）。 */}
         {notices.data && !notices.data.length && isSuperAdmin(member) && adminEdit ? (
           <Pressable accessibilityRole="button" onPress={() => setNoticeOpen({ add: true })} style={{ minHeight: 48, borderWidth: 2, borderStyle: "dashed", borderColor: "#F08C00", borderRadius: radius.md, alignItems: "center", justifyContent: "center" }}>
