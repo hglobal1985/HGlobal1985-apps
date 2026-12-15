@@ -18,6 +18,8 @@ import { radius, space } from "@/theme/tokens";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { BlockPhotos, blockPhotoCount, hasBlockPhotos } from "@/features/courses/block-photos";
 import { AppText, NoticeBox, Screen } from "@/ui";
+import { CommentBoard } from "@/features/comments/comment-board";
+import { useFeature } from "@/lib/app-mode";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
 import { LeadIcon, SHARER_FACE_LEAD } from "@/features/courses/lead-face";
 import { LeadMarks } from "@/ui/thumb-corner-mark";
@@ -244,7 +246,9 @@ export function ElderCourse({
 }) {
   const { c } = useTheme();
   const bw = useBorderW(2);
-  const [tab, setTab] = useState<"learn" | "intro" | "download">(locked ? "intro" : "learn");
+  const [tab, setTab] = useState<"learn" | "intro" | "download" | "comments">(locked ? "intro" : "learn");
+  // 留言（杜杜龍 2026-12-15 至尊同步）：和超派課程頁同一個留言板，放在自己的大分頁裡；草稿課程沒有留言板。
+  const hasComments = useFeature("comments") && course.status !== "draft";
   const viewCourse = withoutDownloads(course); // 附件只放在「附件」標籤，「上課」不列（杜杜龍 2026-12-12，取消 12-10 的原地顯示）
   const items = elderItems(viewCourse);
   const can = (l: Lesson) => !l.locked && (l.ready || !!l.linkUrl);
@@ -284,11 +288,12 @@ export function ElderCourse({
               { key: "learn", label: "上課", icon: "play" },
               ...(hasFiles ? ([{ key: "download", label: DOWNLOAD_TAB.label, icon: "download" }] as const) : []),
               { key: "intro", label: "介紹", icon: "book" },
+              ...(hasComments ? ([{ key: "comments", label: "留言", icon: "chatbubble" }] as const) : []),
             ] as const
-          ).map((t) => {
+          ).map((t, _i, all) => {
             const on = tab === t.key;
             return (
-              <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setTab(t.key)} style={[styles.tab, on && { backgroundColor: c.accent }]}>
+              <Pressable key={t.key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setTab(t.key)} style={[styles.tab, all.length >= 4 ? styles.tabStack : null, on && { backgroundColor: c.accent }]}>
                 <Ionicons name={t.icon} size={22} color={on ? c.textOnAccent : c.textMuted} />
                 <AppText variant="headline" style={{ color: on ? c.textOnAccent : c.textMuted }}>
                   {t.label}
@@ -298,7 +303,9 @@ export function ElderCourse({
           })}
         </View>
         {message}
-        {tab === "download" && hasFiles ? (
+        {tab === "comments" && hasComments ? (
+          <CommentBoard courseId={course.id} playing={current ? { id: current.id, title: current.title } : null} />
+        ) : tab === "download" && hasFiles ? (
           <>
             {downloads.map((l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={false} hideExtras onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)}
             {extraRows.map(({ l, x }) => <ElderExtraRow key={x.id} lessonTitle={l.title} extra={x} />)}
@@ -473,6 +480,8 @@ function LessonRow({ lesson: l, showDate, highlight, playing, onPress, hideExtra
 
 const styles = StyleSheet.create({
   tabs: { flexDirection: "row", borderRadius: radius.lg + 4, padding: 6, gap: 6 },
+  // 四個分頁（有附件又有留言）時圖示放在字的上面，字放大後才不會擠在一起。
+  tabStack: { flexDirection: "column", gap: 2, minHeight: 76, paddingVertical: 6 },
   tab: { flex: 1, minHeight: 60, borderRadius: radius.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, borderBottomWidth: 1, paddingHorizontal: space.sm, paddingVertical: space.md, minHeight: 76 },
   num: { borderRadius: 999, alignItems: "center", justifyContent: "center" },

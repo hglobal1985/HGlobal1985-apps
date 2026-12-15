@@ -94,7 +94,9 @@ export function MePage() {
     { key: "invite", label: "邀請註冊", icon: "person-add-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
-  const q = splitQuick(tiles, picked, quickDefaults);
+  const q0 = splitQuick(tiles, picked, quickDefaults);
+  // 至尊模式只顯示前 3 個快捷按鈕（杜杜龍 2026-12-15）：字放大後第 4 個會擠到第二列；第 4 個改收進「其他功能」。
+  const q = bigLayout ? { ...q0, quick: q0.quick.slice(0, 3), rest: [...q0.quick.slice(3), ...q0.rest] } : q0;
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。

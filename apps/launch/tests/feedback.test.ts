@@ -26,3 +26,11 @@ test("問題回報：功能開關與通知種類都有登記", () => {
   assert.ok(FEATURE_FLAGS.some((f) => f.key === FEEDBACK_FLAG));
   assert.equal(NOTICE_TYPES.feedback.mail, "now");
 });
+
+test("問題回報：網頁打不開的備用回報鈕會插進每個網頁", async () => {
+  const { withShareMeta } = await import("../src/og.ts");
+  const html = withShareMeta("<html><head><title>x</title></head><body><div id=root></div></body></html>", { title: "t", description: "d", url: "https://x", image: "https://x/i.png" });
+  assert.ok(html.includes("__hgAppReady"), "有備用回報鈕的程式");
+  assert.ok(html.includes("/api/v2/feedback/stuck"));
+  assert.ok(html.indexOf("__hgAppReady") < html.indexOf("</body>"));
+});

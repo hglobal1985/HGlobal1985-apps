@@ -10,6 +10,15 @@ import { space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { captureScreen, collectInfo, currentPage } from "./capture";
 
+/** 這台裝置上次有登入（session.tsx 的 last-member 紀錄；網頁可以立刻讀到）。 */
+const hadMember = () => {
+  try {
+    return typeof localStorage !== "undefined" && !!localStorage.getItem("hglobal:learn:last-member");
+  } catch {
+    return false;
+  }
+};
+
 const FeedbackSheet = lazyPart(() => import("./feedback-sheet"), "FeedbackSheet");
 
 /**
@@ -20,12 +29,18 @@ const FeedbackSheet = lazyPart(() => import("./feedback-sheet"), "FeedbackSheet"
  */
 export function FeedbackButton() {
   const { c } = useTheme();
-  const { member } = useSession();
+  const { member, ready } = useSession();
+  // 還沒確認登入前（頁面還在讀、或卡住出不來），有上次登入的紀錄就先顯示，讓會員第一時間就能回報（杜杜龍 2026-12-15）。
+  const knownMember = !!member || (!ready && hadMember());
   const on = useFeature(FEEDBACK_FLAG);
-  const mode = useModeProfile().modeKey;
+  const profile = useModeProfile();
+  const mode = profile.key;
+  // 至尊模式（杜杜龍 2026-12-15 同步）：按鈕放大、字固定大小（不再乘至尊字體倍數，才不會撐破圓鈕）。
+  const big = profile.bigNav;
+  const size = big ? 68 : SIZE;
   const [open, setOpen] = useState<{ shot: Promise<Blob | null>; page: string; info: Promise<FeedbackInfo> } | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!on || !member || member.viewAs) return null;
+  if (!on || !knownMember || member?.viewAs) return null;
   const press = async () => {
     if (busy) return;
     setBusy(true);
@@ -39,9 +54,9 @@ export function FeedbackButton() {
     <>
       {open ? null : (
         <View pointerEvents="box-none" style={styles.wrap} {...(Platform.OS === "web" ? { dataSet: { feedbackIgnore: "1" } } : null)}>
-          <Pressable accessibilityRole="button" accessibilityLabel="回報問題或建議" onPress={() => void press()} disabled={busy} style={({ pressed }) => [styles.btn, { backgroundColor: c.surface, borderColor: c.accent, opacity: pressed ? 0.7 : 0.92 }]}>
-            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="alert-circle-outline" size={22} color={c.accent} />}
-            <AppText style={[styles.label, { color: c.accent }]}>回報</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel="回報問題或建議" onPress={() => void press()} disabled={busy} style={({ pressed }) => [styles.btn, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface, borderColor: c.accent, opacity: pressed ? 0.7 : 0.92 }]}>
+            {busy ? <ActivityIndicator size="small" color={c.accent} /> : <Icon name="warning-outline" size={big ? 30 : 22} color={c.accent} {...({ uiOnly: true } as object)} />}
+            <AppText {...({ dataSet: { uiOnly: "" } } as object)} style={[styles.label, big ? { fontSize: 15, lineHeight: 18 } : null, { color: c.accent }]}>回報</AppText>
           </Pressable>
         </View>
       )}

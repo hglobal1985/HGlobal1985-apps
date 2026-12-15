@@ -108,6 +108,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
       item("admin/attach-icons", "附件圖示", "附件圖示", "attach-outline", "總覽各種附件來源（iShare、微信、FB、IG、YouTube、PDF、簡報、Canva、其他）對應的圖示與判斷規則", sup, "附件 圖示 icon logo 來源 ishare 微信 facebook instagram pdf 簡報 canva"),
       item("admin/cover-rules", "影片封面規則", "封面規則", "film-outline", "YouTube、Mux 影片封面圖的三個順位（指定的那一格＞開始時間＋20 秒＞連結預設縮圖）與目前抓圖狀態，只能看", sup, "封面 縮圖 影格 截圖 抓圖 youtube mux 順位"),
+      item("admin/elder-features", "至尊模式功能總覽", "至尊功能", "ribbon-outline", "至尊模式（長輩大字版）和超派模式比起來，哪些功能有開、哪些沒開、版面哪裡不同（只能看）", sup, "至尊 長輩 大字 模式 功能 超派"),
       item("admin/mini-bubble-rules", "小圓圖規則", "小圓圖規則", "ellipse-outline", "迷你播放器縮成圓形小圓圖時顯示什麼的三個順位（分享者大頭照輪播＞教材封面圖＞影片播放中的畫面），只能看", sup, "迷你 播放器 小圓圖 圓形 大頭照 分享者 封面 輪播 順位"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
@@ -146,7 +147,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   // 問題回報（杜杜龍 2026-12-15：放在人員與權限裡找不到，改成自己一組）。
-  { key: "feedback", title: "問題回報", icon: "alert-circle-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
+  { key: "feedback", title: "問題回報", icon: "warning-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
   { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
   { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改")] },
   { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },

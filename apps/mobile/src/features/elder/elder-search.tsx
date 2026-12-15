@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Linking, ScrollView, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { resolveUrl, type AlbumsResponse, type CourseSummary } from "@/api/client";
+import { resolveUrl, type AlbumsResponse, type Announcement, type CourseSummary } from "@/api/client";
+import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
+import { useUiConfig } from "@/state/ui-config";
 import { SceneHits, useSceneSearch } from "@/features/courses/scene-hits";
 import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
@@ -16,7 +18,7 @@ import { elderTextScale } from "@/lib/elder-mode";
 import { fitFontSize } from "@/ui/course-cover";
 import { ELDER_FIELD } from "@/ui/elder-controls";
 import { lessonMarks, ThumbCornerMark, thumbMarkWidth } from "@/ui/thumb-corner-mark";
-import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock } from "@/ui";
+import { AppText, ErrorView, LoadingView, LoginPrompt, ThumbLock, Ticker } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { lockReason, unlockLabel } from "@/features/courses/lock-reason";
 import { ElderThumbDuration } from "./elder-duration";
@@ -33,6 +35,9 @@ import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { useVoice } from "./use-voice";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+
+/** 至尊首頁公告按 ✕ 關掉了（這次開著 App 期間有效）。 */
+let elderNoticeClosed = false;
 
 /** 「繼續上課」：最近學過、還沒學完的課（都學完就拿最近學的那一門）。 */
 function lastCourse(courses: CourseSummary[]): CourseSummary | null {
@@ -87,6 +92,13 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
       }),
     [mode], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  // 至尊首頁同步超派首頁的兩樣東西（杜杜龍 2026-12-15）：公告跑馬燈、「我的中心活動」入口（超派＝推薦課程只顯示同中心 EDM）。
+  const { config } = useUiConfig();
+  const notices = useApi<Announcement[]>(mode === "home" ? "/announcements" : null);
+  const [noticeOpen, setNoticeOpen] = useState(false);
+  // 至尊首頁的公告置頂、右邊有 ✕ 可以關（杜杜龍 2026-12-15）；關掉後這次開著 App 都不再出現，重新打開 App 才又顯示。
+  const [noticeClosed, setNoticeClosed] = useState(elderNoticeClosed);
+  const myCenter = (member?.center ?? "").trim();
   // 從搜尋結果點「中心卡」會帶 ?center=中心名稱 來到課程分頁：直接打開該中心頁（杜杜龍 2026-11-25）。
   const { center: centerParam } = useLocalSearchParams<{ center?: string }>();
   const openedCenter = useRef("");
@@ -139,6 +151,10 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
         ) : null}
       </View>
       {member || voice.listening ? null : <LoginPrompt />}
+      {/* 首頁公告（和超派首頁同一份跑馬燈，杜杜龍 2026-12-15 至尊同步）：長輩也要看得到公告；字會自動縮到整則放得下。搜尋中、說話中不顯示。點了看完整公告（只能看）。 */}
+      {mode === "home" && !noticeClosed && !q.trim() && !voice.listening && (notices.data?.length ?? 0) > 0 ? (
+        <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={() => setNoticeOpen(true)} onClose={() => ((elderNoticeClosed = true), setNoticeClosed(true))} />
+      ) : null}
     </View>
   );
 
@@ -277,7 +293,8 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
         />
         )
       ) : (
-        <View style={[styles.inner, pad, { flex: 1, gap: space.md, paddingBottom: space.md }]}>
+        // 內容放不下時改成上下捲動（杜杜龍 2026-12-15 回報：字放大＋公告＋兩顆大按鈕時，麥克風疊到公告上），不再擠壓重疊。
+        <ScrollView style={styles.fill} contentContainerStyle={[styles.inner, pad, { flexGrow: 1, gap: space.md, paddingBottom: 96 }]} keyboardShouldPersistTaps="handled">
           {body}
           {cont && !voice.listening ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`繼續上課：${cont.title}`} onPress={() => router.push(`/course/${cont.id}`)} style={({ pressed }) => [styles.cont, { backgroundColor: c.navPill, opacity: pressed ? 0.85 : 1 }]}>
@@ -292,8 +309,24 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
               </View>
             </Pressable>
           ) : null}
-        </View>
+          {/* 我的中心活動：一顆大按鈕進自己中心的頁面（EDM、課程都在裡面）；沒有設定中心就不顯示。 */}
+          {myCenter && !voice.listening && !searching ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`看${centerTitle(myCenter)}的活動`} onPress={() => router.push({ pathname: "/courses", params: { center: myCenter } })} style={({ pressed }) => [styles.cont, { backgroundColor: c.surface, borderWidth: 2, borderColor: c.accent, opacity: pressed ? 0.85 : 1 }]}>
+              <Ionicons name="calendar" size={26} color={c.accent} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="headline" style={{ color: c.accentText }}>
+                  我的中心活動
+                </AppText>
+                <AppText numberOfLines={1} style={{ color: c.textMuted, lineHeight: 18 }}>
+                  {centerTitle(myCenter)}
+                </AppText>
+              </View>
+              <Ionicons name="chevron-forward" size={24} color={c.accent} />
+            </Pressable>
+          ) : null}
+        </ScrollView>
       )}
+      {noticeOpen ? <HomeBroadcastSheet onClose={() => setNoticeOpen(false)} onChanged={notices.reload} /> : null}
     </View>
   );
 }
