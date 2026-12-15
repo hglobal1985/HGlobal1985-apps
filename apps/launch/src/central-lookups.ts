@@ -314,7 +314,7 @@ export async function resolvePublicCode(secret: string | undefined, code: string
 export async function resolvePublicCodeInfo(secret: string | undefined, code: string): Promise<{ subs: string[]; moved: boolean }> {
   const c = code.trim().toUpperCase();
   const none = { subs: [] as string[], moved: false };
-  if (!/^[A-Z]{2}\d{3,15}$/.test(c) || !secret) return none;
+  if (!/^[A-Z]{2}\d{3,20}$/.test(c) || !secret) return none;
   const hit = memo.get(`pc:${c}`);
   if (hit && hit.until > Date.now()) return hit.value as { subs: string[]; moved: boolean };
   const token = await serviceToken(secret);

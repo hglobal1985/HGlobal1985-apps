@@ -12,7 +12,7 @@ import type { D1Database, Env } from "../d1.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
 export const LOCKER_URL_WORD = "LINE";
-const CODE_RE = /^([A-Za-z]{2}\d{3,15})(?:-(\d))?$/;
+const CODE_RE = /^([A-Za-z]{2}\d{3,20})(?:-(\d))?$/;
 
 /** 夫妻兩位的先後：用會員編號（sub）排序，固定不變。 */
 const ordered = (subs: string[]) => [...subs].sort();
@@ -49,7 +49,7 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
  */
 export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string } | null> {
   // 儲存櫃網址，或裡面單一檔案的網址 /TW9475831/2026-k7m4x（舊的 /TW9475831/2026a001 也認）。
-  const m = /^\/([A-Za-z]{2}\d{3,15}(?:-\d)?)\/(line(?:\/.*)?|\d{4}-[0-9a-z]{3,8}|\d{4}[a-z]{1,3}\d{3})$/i.exec(path);
+  const m = /^\/([A-Za-z]{2}\d{3,20}(?:-\d)?)\/(line(?:\/.*)?|\d{4}-[0-9a-z]{3,8}|\d{4}[a-z]{1,3}\d{3})$/i.exec(path);
   if (!m) return null;
   const { sub } = await ownersByCode(env, m[1]!);
   if (!sub) return null;

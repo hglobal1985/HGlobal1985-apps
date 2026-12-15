@@ -5,7 +5,7 @@ import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../home
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
@@ -945,6 +945,18 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return { devices, ok: devices };
     },
   ],
+  // 安麗會員消費者勾／取消「不知道編號」（串接指令 2026-12-15.1）：勾了改用系統自動編號，需要編號的功能照常使用。
+  ["PUT", /^\/me\/number-unknown$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (s.kind !== "central") return fail(400, "demo", "測試身分不能修改會員資料");
+    const r = await centralSetNumberUnknown(s.token, (await readJson<{ value?: unknown }>(ctx.req)).value === true);
+    if (!r.ok) return fail(422, "invalid_field", r.message);
+    forgetMember(s.sub);
+    // 清單的網址編號跟著換（和自己輸入編號同一條路）。
+    const num = memberUrlNumber(await memberNumberOf(s.sub, s.token).catch(() => null));
+    if (num) await moveOwnerNumber(ctx.db, s.sub, num).catch(() => undefined);
+    return { ok: true };
+  }],
   // 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，core/invite.ts）。
   // 我的邀請碼：安麗會員填過自己的會員編號才有（TW9475831）；安麗會員還沒填 → needNumber（按邀請時先請他填）；非安麗會員分享一般網址。
   ["GET", /^\/me\/invite-code$/, async (ctx) => {
@@ -952,8 +964,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
     if (s.kind !== "central") return { code: null, amway: false, needNumber: false };
     const view = await centralProfileView(s.sub, s.token).catch(() => null);
     const amway = view?.enabled === true;
-    const has = !!view?.memberNumber;
-    return { code: amway && has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: amway && !has };
+    // 會員編號新規則（2026-12-15.1）：本人輸入的、或系統自動編號（非安麗會員、勾了不知道編號的消費者）都算有可用的編號。
+    const has = !!view?.memberNumber || view?.numberAuto === true;
+    return { code: has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: !has };
   }],
   // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
   ["POST", /^\/invite\/visit$/, async (ctx) => {
@@ -991,9 +1004,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
     if (s.kind !== "central") return { code: null, amway: false, needNumber: false, url: null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
     const view = await centralProfileView(s.sub, s.token).catch(() => null);
     const amway = view?.enabled === true;
-    const has = !!view?.memberNumber;
-    const code = amway && has ? await myInviteCode(ctx.env, s.sub) : null;
-    return { code, amway, needNumber: amway && !has, url: code ? `${ctx.url.origin}/join/${encodeURIComponent(code)}` : null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
+    const has = !!view?.memberNumber || view?.numberAuto === true;
+    const code = has ? await myInviteCode(ctx.env, s.sub) : null;
+    return { code, amway, needNumber: !has, codeHidden: view?.numberAuto === true, url: code ? `${ctx.url.origin}/join/${encodeURIComponent(code)}` : null, ...(await inviteStats(ctx.db, ctx.env, s.sub)) };
   }],
   // 專屬註冊連結的歡迎頁（不用登入）：顯示是誰邀請的。
   ["GET", /^\/invite\/info$/, async (ctx) => {
