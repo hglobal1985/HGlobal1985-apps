@@ -55,3 +55,12 @@ test("打到一半的同音字也要有關聯詞（陳太→陳泰榮）", async
   // 判斷同一人的不同寫法不放寬
   assert.ok(!nameVariant("陳太", "陳泰榮"));
 });
+
+test("特殊關聯詞：打到同一組任何一個名字，其他名字都列出", async () => {
+  const { aliasMatches } = await import("../src/core/name-aliases.ts");
+  const g = [["王老師", "王儷凱", "Tracy", "王淑貞", "Tracy Wang"]];
+  assert.deepEqual(await aliasMatches(g, "王老師"), ["王儷凱", "Tracy", "王淑貞", "Tracy Wang"]);
+  assert.ok((await aliasMatches(g, "tra")).includes("王儷凱"));
+  assert.ok((await aliasMatches(g, "王麗凱")).includes("Tracy")); // 錯一個字也算
+  assert.deepEqual(await aliasMatches(g, "陳泰榮"), []);
+});

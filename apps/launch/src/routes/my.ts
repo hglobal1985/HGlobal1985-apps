@@ -5,7 +5,7 @@ import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../home
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
-import { centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
+import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
@@ -290,6 +290,33 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (missing && avatarSet !== null && !avatarSet?.idAt) member.profileMissing = [...member.profileMissing, "身份"];
         // 資料不完整時，把視窗要用的資料一起帶回去（來源都已在快取，不用再問會員中心，視窗才能立刻顯示）。
         if (member.profileMissing.length) member.profileForm = (await centralProfileView(central.sub, central.token).catch(() => null)) ?? undefined;
+      }
+      // 檢視身份（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）：示範身份沒有會員本人的 Token，
+      // 改用服務金鑰把個人資訊卡要的資料補齊——大頭照、獎銜與獎章圖（預設樣式；他自己選的樣式要本人 Token 才讀得到）、年資、系統、職稱、本名。只讀、不保存。
+      if (s.kind === "demo" && s.viewAs) {
+        const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+        const [found, card2, avatar, jobTitle, legal, prof] = await Promise.all([
+          lookupSharerRank(secret, s.sub).catch(() => null),
+          lookupMemberCard(secret, s.sub).catch(() => null),
+          lookupAvatar(secret, s.sub).catch(() => ""),
+          lookupSharerTitles(secret, s.sub).catch(() => ""),
+          lookupLegalNames(secret, [s.sub]).catch(() => new Map<string, string>()),
+          ctx.db.prepare("SELECT avatar, avatar_set_at AS at FROM member_profiles WHERE sub = ?").bind(s.sub).first<{ avatar: string | null; at: string | null }>().catch(() => null),
+        ]);
+        if (found) {
+          member.rankLabel = found.rankLabel;
+          member.rankBadge = found.rankBadge;
+          member.rankBadgeArt = found.rankBadgeArt;
+        }
+        if (card2) {
+          member.joinDate = card2.joinDate;
+          member.memberNo = card2.memberNo;
+          member.system = card2.system ?? null;
+        }
+        member.avatarUrl = prof?.avatar || avatar || null;
+        member.avatarChanged = !!prof?.at;
+        member.jobTitle = jobTitle || null;
+        member.legalName = legal.get(s.sub) || null;
       }
       return { member };
     },
@@ -837,6 +864,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
         const lit = list.filter((x) => nearNorm(x).includes(nearNorm(q)));
         const typo = lit.length < TYPO_BELOW ? await centralTypoHints(s.token, [pool], q, centralSuggest).catch(() => [] as string[]) : [];
         list = [...new Set([...lit, ...typo])];
+        // 特殊關聯詞（設定 › 人名關聯規則，杜杜龍 2026-12-15）：同一組的其他名字，各自到會員中心查字面符合的寫法（例：王儷凱→「王儷凱&…」），查不到就列那個名字本身；排最前面。
+        const { aliasHints } = await import("../core/name-aliases.ts");
+        const al = (await aliasHints(ctx.db, q).catch(() => [] as string[])).slice(0, 6);
+        if (al.length) {
+          const hits = await Promise.all(al.map((t) => centralSuggest(s.token, pool, t).then((l) => l.filter((x) => nearNorm(x).includes(nearNorm(t))), () => [] as string[])));
+          list = [...new Set([...al.flatMap((t, i) => (hits[i]!.length ? hits[i]! : [t])), ...list])];
+        }
       }
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;
