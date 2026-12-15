@@ -284,6 +284,53 @@ async function runCoursePlaylist(db: D1Database, job: Job, key: string, have: Se
   return { imported: read.items.length, note: lines.join("\n").slice(0, 4000) };
 }
 
+/**
+ * 同步 YouTube 清單「依月份分課」（杜杜龍 2026-12-15 選方案 2，銅章會議）：每支新影片依上傳月份（台灣時間）放進同系列
+ * 「示範課程名稱前綴＋X年X月」那門課（例如「銅章會議2026年12月」）；那個月還沒有課就照示範課程的設定建一門（直接上架，
+ * 主辦中心依標題判讀）。同系列任何一門課已經有的影片不重複。示範課程＝youtube_syncs.course_id。
+ */
+export async function runMonthlySplit(env: Env, sync: { course_id: string; playlist_id: string; include_text: string }): Promise<{ imported: number; note: string }> {
+  const db = env.DB;
+  const tpl = await db.prepare("SELECT * FROM courses WHERE id = ?").bind(sync.course_id).first<Record<string, unknown>>();
+  if (!tpl) return { imported: 0, note: "找不到示範課程" };
+  const series = String(tpl.series ?? "");
+  const have = new Set((await db.prepare("SELECT l.media_ref FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.series = ? AND l.media_ref IS NOT NULL").bind(series).all<{ media_ref: string }>()).results.map((r) => r.media_ref));
+  const read = await readPlaylist(env.YOUTUBE_API_KEY!, sync.playlist_id, have);
+  if ("error" in read) return { imported: 0, note: read.error };
+  const items = filterInclude(read.items, sync.include_text);
+  if (!items.length) return { imported: 0, note: "沒有新的影片（都已經同步過了）" };
+  const snap = await db.prepare("SELECT value FROM central_snapshots WHERE key = 'centers'").first<{ value: string }>();
+  const centers: string[] = (() => { try { return (JSON.parse(snap?.value ?? "[]") as unknown[]).filter((x): x is string => typeof x === "string"); } catch { return []; } })();
+  const cols = (await db.prepare("SELECT name FROM pragma_table_info('courses')").all<{ name: string }>()).results.map((c) => c.name).filter((c) => !NOT_COPIED.has(c));
+  const prefix = String(tpl.title ?? "").replace(/\s*\d{4}\s*年.*$/, "").trim() || series;
+  const byTitle = new Map((await db.prepare("SELECT id, title FROM courses WHERE series = ?").bind(series).all<{ id: string; title: string }>()).results.map((r) => [r.title, r.id]));
+  const lines: string[] = [];
+  for (const it of [...items].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))) {
+    const date = it.date ?? "";
+    const m = /^(\d{4})-(\d{2})/.exec(date);
+    const name = m ? `${prefix}${m[1]}年${Number(m[2])}月` : prefix;
+    let cid = byTitle.get(name);
+    if (cid) {
+      // 那個月已經有課：影片加成這門課的下一堂。
+      await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, ?, ?, 0, 'youtube', ?, ?, 'material')").bind(`${cid}-${short()}`, cid, await nextPos(db, cid), it.title || name, it.id, date || null).run();
+      lines.push(`${name}（加進現有的課）｜${it.title}`);
+      continue;
+    }
+    const center = guessCenter(it.title, centers);
+    cid = `c${short()}${short().slice(0, 1)}`;
+    const base: Record<string, unknown> = { id: cid, title: name, host_unit: center, host_center_key: center, event_start: date || null, status: "published" };
+    for (const c of cols) base[c] = tpl[c];
+    const keys = Object.keys(base);
+    await db.batch([
+      db.prepare(`INSERT INTO courses (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`).bind(...keys.map((k) => base[k] ?? null)),
+      db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, 1, ?, 0, 'youtube', ?, ?, 'material')").bind(`${cid}-${short()}`, cid, name, it.id, date || null),
+    ]);
+    byTitle.set(name, cid);
+    lines.push(`${name}（新建課程）｜${center || "主辦中心未判讀"}｜${it.title}`);
+  }
+  return { imported: items.length, note: lines.join("\n").slice(0, 4000) };
+}
+
 async function runJob(env: Env, job: Job, key: string | undefined, side: number): Promise<{ imported: number; note: string }> {
   const db = env.DB;
   if (job.kind === "playlist") {
@@ -450,7 +497,7 @@ export async function existingVideoIds(db: D1Database, courseId: string): Promis
  */
 export async function runYoutubeSync(env: Env, syncId: string): Promise<{ imported: number; note: string }> {
   const db = env.DB;
-  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, use_app_player FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ arabic_num: number; include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
+  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, use_app_player, split_monthly FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ split_monthly: number;  arabic_num: number; include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
   if (!sync) return { imported: 0, note: "找不到這個同步設定" };
   const finish = async (out: { imported: number; note: string }) => {
     // 只有「依日期新到舊」且沒有被手動鎖定時，才整張重排（手動排序永遠優先，杜杜龍 2026-11-20）。
@@ -459,6 +506,12 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
     return out;
   };
   if (!env.YOUTUBE_API_KEY) return finish({ imported: 0, note: "尚未設定 YouTube 金鑰" });
+  // 依月份分課（銅章會議）：不改名、不重排示範課程，每支影片放進當月那門課。
+  if (sync.split_monthly === 1) {
+    const out = await runMonthlySplit(env, sync).catch((e) => ({ imported: 0, note: `同步失敗：${(e as Error).message}` }));
+    await db.prepare("UPDATE youtube_syncs SET last_synced_at = ?, last_imported = ?, last_note = ? WHERE id = ?").bind(new Date().toISOString(), out.imported, out.note.slice(0, 600), syncId).run();
+    return out;
+  }
   // 同步＝新舊一起變（杜杜龍 2026-12-06）：先把已匯入的舊教材依目前的命名規則與移除文字改名，再匯入新影片。
   const renamed = await renameYoutubeSync(env, syncId).catch(() => ({ renamed: 0, note: "" }));
   const finishAll = renamed.renamed ? async (out: { imported: number; note: string }) => finish({ ...out, note: `已更新 ${renamed.renamed} 個舊教材名稱\n${out.note}` }) : finish;
@@ -507,8 +560,9 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
  */
 export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ renamed: number; note: string }> {
   const db = env.DB;
-  const sync = await db.prepare("SELECT playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ arabic_num: number; include_text: string; strip_text: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
+  const sync = await db.prepare("SELECT playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, split_monthly FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ split_monthly: number;  arabic_num: number; include_text: string; strip_text: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
   if (!sync) return { renamed: 0, note: "找不到這個同步設定" };
+  if (sync.split_monthly === 1) return { renamed: 0, note: "依月份分課的清單不重新命名（課程名稱固定是「X年X月」）" };
   if (!env.YOUTUBE_API_KEY) return { renamed: 0, note: "尚未設定 YouTube 金鑰" };
   const read = await readPlaylist(env.YOUTUBE_API_KEY, sync.playlist_id, new Set());
   if ("error" in read) return { renamed: 0, note: read.error };
