@@ -1,8 +1,9 @@
 import { useFocusEffect } from "expo-router";
 import { useBorderW } from "@/lib/elder-mode";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Svg, { Circle, Rect } from "react-native-svg";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { InstallIllustration, type InstallIllKind } from "./install-illustrations";
 import { APP_NAME } from "@/lib/app-assets";
 import { deviceNoun, installNative, isIos, isIpad, likelyInstalledAndroid, useInstallState } from "@/lib/install-app";
 import { useTheme } from "@/theme/theme";
@@ -62,31 +63,105 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
 
 /** 「加入主畫面」手動教學面板（iPhone、iPad、或 Android 等不到一鍵安裝時）：邀請卡與上方安裝橫幅共用（杜杜龍 2026-12-15）。 */
 export function InstallSteps({ onClose }: { onClose: () => void }) {
-  const ios = isIos();
+  if (isIos()) return <IosCarousel onClose={onClose} />;
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm }}>
         <AppText variant="headline">加入主畫面</AppText>
-        {!ios && likelyInstalledAndroid() ? (
+        {likelyInstalledAndroid() ? (
           <AppText style={{ fontWeight: "800", color: RED }}>{`這支手機可能已經安裝過了（例如從超派模式裝過）：請直接從手機桌面點「${APP_NAME}」圖示開啟，就是 App 版。若桌面找不到，再照下面步驟安裝。`}</AppText>
         ) : null}
-        {ios ? (
-          <>
-            <AppText>1. 用 Safari 開啟本網站（不是在 LINE 或其他 App 裡）。</AppText>
-            <AppText>{isIpad() ? "2. 點網址列右邊的「分享」圖示（方框加向上箭頭）。" : "2. 點下方的「分享」圖示（方框加向上箭頭）。"}</AppText>
-            <AppText>3. 往下找到「加入主畫面」，按右上角「加入」。</AppText>
-            <AppText variant="caption" tone="muted">
-              {`之後從主畫面的「${APP_NAME}」圖示開啟，才能收到手機推播（iOS 16.4 以上）。`}
-            </AppText>
-          </>
-        ) : (
-          <>
-            <AppText>1. 點瀏覽器右上角的「⋮」選單。</AppText>
-            <AppText>2. 選「加入主畫面」或「安裝應用程式」。</AppText>
-            <AppText>{`3. 按「安裝」或「新增」，主畫面就會出現「${APP_NAME}」圖示。`}</AppText>
-          </>
-        )}
+        <AppText>1. 點瀏覽器右上角的「⋮」選單。</AppText>
+        <AppText>2. 選「加入主畫面」或「安裝應用程式」。</AppText>
+        <AppText>{`3. 按「安裝」或「新增」，主畫面就會出現「${APP_NAME}」圖示。`}</AppText>
         <Button label="我知道了" onPress={onClose} fullWidth />
+      </View>
+    </BottomSheet>
+  );
+}
+
+/** 一段說明文字：[一般, 粗體, 一般, 粗體…] 交錯。 */
+type Seg = string[];
+type Page = { mark: string; text: Seg; ills: InstallIllKind[] };
+
+/**
+ * iPhone／iPad 教學（杜杜龍 2026-12-15 選定：版本二「輪播」的形式＋版本三「時間軸」的內容）：
+ * 一次一步、左右滑動或按「下一步」；上方 1—2—3—✓ 時間軸顯示走到哪一步（點數字可直接跳）；第 4 頁是「完成！主畫面出現圖示」。
+ * 插圖依 iOS 26 Safari 真實畫面（install-illustrations.web.tsx），iPhone 與 iPad 各畫各的。
+ */
+function IosCarousel({ onClose }: { onClose: () => void }) {
+  const { c } = useTheme();
+  const ipad = isIpad();
+  const pages: Page[] = [
+    ipad
+      ? { mark: "1", text: ["點網址列右邊的 ", "分享", " 圖示（方框加向上箭頭）"], ills: ["ipad-bar"] }
+      : { mark: "1", text: ["點右下角的 ", "⋯", "，再點 ", "分享"], ills: ["iphone-bar", "iphone-menu"] },
+    { mark: "2", text: ["往下滑，點 ", "加入主畫面"], ills: ["share"] },
+    { mark: "3", text: ["按右上角 ", "加入"], ills: ["add"] },
+    { mark: "✓", text: ["完成！主畫面出現 ", APP_NAME], ills: ["home"] },
+  ];
+  const [w, setW] = useState(0);
+  const [k, setK] = useState(0);
+  const ref = useRef<ScrollViewInstance | null>(null);
+  const go = (i: number) => {
+    setK(i);
+    ref.current?.scrollTo({ x: i * w, animated: true });
+  };
+  const last = k === pages.length - 1;
+  return (
+    <BottomSheet onClose={onClose}>
+      <View style={{ gap: space.sm }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        <AppText variant="headline">加入主畫面</AppText>
+        {/* 時間軸：1—2—3—✓，走過的實心深綠、目前這一步放大，點了直接跳到那一步 */}
+        <View style={styles.line}>
+          {pages.map((p, i) => (
+            <View key={p.mark} style={[styles.lineItem, i === pages.length - 1 && { flex: 0 }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={i === pages.length - 1 ? "完成" : `第 ${i + 1} 步`} onPress={() => go(i)} hitSlop={8}>
+                <View style={[styles.dot, { backgroundColor: i <= k ? (i === pages.length - 1 ? "#ffd54a" : c.accent) : c.border, transform: [{ scale: i === k ? 1.15 : 1 }] }]}>
+                  <AppText style={{ color: i <= k ? (i === pages.length - 1 ? "#222" : "#fff") : c.textMuted, fontWeight: "900", fontSize: 17 }}>{p.mark}</AppText>
+                </View>
+              </Pressable>
+              {i < pages.length - 1 ? <View style={[styles.bar, { backgroundColor: i < k ? c.accent : c.border }]} /> : null}
+            </View>
+          ))}
+        </View>
+        {w > 0 ? (
+          <ScrollView
+            ref={ref}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={32}
+            onScroll={(e) => {
+              const i = Math.round(e.nativeEvent.contentOffset.x / w);
+              if (i !== k && i >= 0 && i < pages.length) setK(i);
+            }}
+          >
+            {pages.map((p) => (
+              <View key={p.mark} style={{ width: w, gap: space.sm }}>
+                <AppText style={{ fontSize: 18, fontWeight: "800", lineHeight: 26 }}>
+                  {p.text.map((t, j) => (j % 2 ? <AppText key={j} style={{ fontSize: 18, fontWeight: "900", color: c.accent }}>{`「${t}」`}</AppText> : t))}
+                </AppText>
+                {p.ills.map((kind) => (
+                  <InstallIllustration key={kind} kind={kind} name={APP_NAME} />
+                ))}
+              </View>
+            ))}
+          </ScrollView>
+        ) : null}
+        <AppText variant="caption" tone="muted">
+          {`※ 要用 Safari 開本網站（不是在 LINE 裡面）。之後從主畫面的「${APP_NAME}」圖示開啟，才收得到手機推播（iOS 16.4 以上）。`}
+        </AppText>
+        <View style={{ flexDirection: "row", gap: space.sm }}>
+          {k > 0 ? (
+            <View style={{ flex: 1 }}>
+              <Button label="上一步" variant="secondary" onPress={() => go(k - 1)} fullWidth />
+            </View>
+          ) : null}
+          <View style={{ flex: 2 }}>
+            <Button label={last ? "我知道了" : "下一步"} onPress={() => (last ? onClose() : go(k + 1))} fullWidth />
+          </View>
+        </View>
       </View>
     </BottomSheet>
   );
@@ -121,5 +196,9 @@ const styles = StyleSheet.create({
   title: { color: RED, fontWeight: "800", fontSize: 15, lineHeight: 22 },
   btn: { minHeight: minTouch, paddingHorizontal: 14, borderRadius: 14, backgroundColor: RED, alignItems: "center", justifyContent: "center" },
   // 與首頁公告跑馬燈的 ✕ 同尺寸、同粗細、同位置（ticker.tsx）。
+  line: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
+  lineItem: { flex: 1, flexDirection: "row", alignItems: "center" },
+  dot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  bar: { flex: 1, height: 3, marginHorizontal: 4, borderRadius: 2 },
   x: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
 });
