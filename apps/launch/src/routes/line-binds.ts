@@ -1,0 +1,35 @@
+/**
+ * 設定 › LINE 綁定狀況（杜杜龍 2026-12-15，只有超級管理員、只能看）：每位會員綁了哪個 LINE 帳號、什麼時候綁的、用 LINE 存了幾個檔案。
+ * 起因：王老師的 LINE 被另一個帳號無聲改綁，後台沒有地方看得到。規則見 docs/rules/line-locker.md。
+ */
+import { requireSuperAdmin } from "../api-core.ts";
+import type { Handler } from "../api-core.ts";
+import type { LineBindRow } from "../contract.ts";
+import { founderSubs } from "../core/founder.ts";
+
+export const lineBindRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/admin\/line-binds$/,
+    async (ctx): Promise<{ binds: LineBindRow[]; unbound: { memberSub: string; memberName: string }[] }> => {
+      requireSuperAdmin(ctx);
+      const [binds, unbound, founders] = await Promise.all([
+        ctx.db
+          .prepare(
+            `SELECT b.member_sub, b.line_name, b.bound_at, p.name, p.number_own,
+               (SELECT COUNT(*) FROM locker_items i WHERE i.source = 'line' AND i.created_by = b.member_sub) AS items,
+               (SELECT MAX(i.created_at) FROM locker_items i WHERE i.source = 'line' AND i.created_by = b.member_sub) AS last_at
+             FROM line_binds b LEFT JOIN member_profiles p ON p.sub = b.member_sub ORDER BY b.bound_at DESC LIMIT 500`,
+          )
+          .all<{ member_sub: string; line_name: string; bound_at: string; name: string | null; number_own: number | null; items: number; last_at: string | null }>(),
+        // 有儲存櫃但還沒綁定 LINE 的會員。
+        ctx.db.prepare("SELECT l.owner_sub, l.owner_name FROM lockers l WHERE NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.member_sub = l.owner_sub) ORDER BY l.created_at DESC LIMIT 500").all<{ owner_sub: string; owner_name: string }>(),
+        founderSubs(ctx.db),
+      ]);
+      return {
+        binds: binds.results.map((r) => ({ memberSub: r.member_sub, memberName: r.name || "（查不到名字）", lineName: r.line_name, boundAt: r.bound_at, numberOwn: r.number_own === 1, founder: founders.has(r.member_sub), items: r.items, lastAt: r.last_at })),
+        unbound: unbound.results.map((r) => ({ memberSub: r.owner_sub, memberName: r.owner_name || "（查不到名字）" })),
+      };
+    },
+  ],
+];

@@ -11,15 +11,21 @@ import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox, S
 export default function LineBindScreen() {
   const { c } = useLocalSearchParams<{ c?: string }>();
   const { member, ready } = useSession();
-  const info = useApi<{ ok: boolean; lineName: string; boundToMe: boolean }>(c ? `/line/bind?c=${encodeURIComponent(c)}` : null);
+  const info = useApi<{ ok: boolean; lineName: string; boundToMe: boolean; boundOther?: string | null; locked?: boolean }>(c ? `/line/bind?c=${encodeURIComponent(c)}` : null);
   const [done, setDone] = useState<LockerMine | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [, setTick] = useState(0);
   const started = useRef(false);
-  useEffect(() => {
-    if (!member || !c || !info.data?.ok || started.current) return;
+  // 這個 LINE 已經綁在別的會員身上（杜杜龍 2026-12-15）：不自動綁，先問「確定要改綁到你嗎？」；那位是創辦人就不能改。
+  const other = member ? (info.data?.boundOther ?? null) : null;
+  const bind = (confirm = false) => {
     started.current = true;
-    api<LockerMine>("POST", "/line/bind", { code: c }).then(setDone, (e: Error) => setError(e.message));
-  }, [member, c, info.data?.ok]);
+    api<LockerMine>("POST", "/line/bind", { code: c, confirm }).then(setDone, (e: Error) => setError(e.message));
+  };
+  useEffect(() => {
+    if (!member || !c || !info.data?.ok || started.current || other) return;
+    bind();
+  }, [member, c, info.data?.ok, other]); // eslint-disable-line react-hooks/exhaustive-deps
   const toLocker = () => router.replace({ pathname: "/learning", params: { tab: "locker" } });
   if (!ready || (c && info.loading && !info.data)) return <Screen header={false}><LoadingView /></Screen>;
   if (info.error && !info.data) return <Screen header={false}><ErrorView message={info.error} onRetry={info.reload} /></Screen>;
@@ -46,7 +52,17 @@ export default function LineBindScreen() {
         <AppText variant="title">綁定 LINE 帳號{info.data.lineName ? `「${info.data.lineName}」` : ""}</AppText>
       </Card>
       {error ? <NoticeBox tone="danger" text={error} /> : null}
-      {done ? (
+      {other && !done && !started.current ? (
+        info.data.locked ? (
+          <NoticeBox tone="danger" text={`這個 LINE 帳號已經綁定「${other}」，不能改綁到其他會員。`} />
+        ) : (
+          <>
+            <NoticeBox tone="warning" text={`這個 LINE 帳號目前綁在「${other}」。確定要改綁到你（${member.legalName || member.name}）嗎？改綁後，這個 LINE 傳的東西會改存進你的儲存櫃。`} />
+            <Button variant="danger" label="確定改綁到我" onPress={() => (bind(true), setTick((n) => n + 1))} fullWidth />
+            <Button variant="cancel" label="不要，保持原樣" onPress={toLocker} fullWidth />
+          </>
+        )
+      ) : done ? (
         <>
           <NoticeBox tone="success" text="綁定完成！" />
           <NoticeBox

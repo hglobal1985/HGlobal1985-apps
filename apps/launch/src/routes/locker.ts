@@ -10,6 +10,7 @@ import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
+import { isFounder } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
@@ -157,8 +158,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const code = str(ctx.url.searchParams.get("c"), 40);
       const row = code ? await ctx.db.prepare("SELECT line_user_id, line_name FROM line_bind_codes WHERE code = ?").bind(code).first<{ line_user_id: string; line_name: string }>() : null;
       if (!row) return { ok: false, lineName: "", boundToMe: false };
-      const bind = await ctx.db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(row.line_user_id).first<{ member_sub: string }>();
-      return { ok: true, lineName: row.line_name, boundToMe: !!bind && bind.member_sub === ctx.session?.sub };
+      const bind = await ctx.db.prepare("SELECT b.member_sub, p.name FROM line_binds b LEFT JOIN member_profiles p ON p.sub = b.member_sub WHERE b.line_user_id = ?").bind(row.line_user_id).first<{ member_sub: string; name: string | null }>();
+      const other = !!bind && !!ctx.session && bind.member_sub !== ctx.session.sub;
+      // boundOther＝這個 LINE 目前綁在別的會員身上（要先問過才改綁，杜杜龍 2026-12-15）；locked＝那位是創辦人，不能改綁。
+      return { ok: true, lineName: row.line_name, boundToMe: !!bind && bind.member_sub === ctx.session?.sub, boundOther: other ? bind!.name || "另一位會員" : null, locked: other ? await isFounder(ctx.db, bind!.member_sub) : false };
     },
   ],
   [
@@ -167,9 +170,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 登入的會員點了綁定連結：把這個 LINE 帳號綁到自己身上（之前綁別人就換成自己）。之前先保留的訊息馬上開始存。
       const s = requireMember(ctx);
-      const code = str((await readJson<{ code?: unknown }>(ctx.req)).code, 40);
+      const body = await readJson<{ code?: unknown; confirm?: unknown }>(ctx.req);
+      const code = str(body.code, 40);
       const row = code ? await ctx.db.prepare("SELECT line_user_id, line_name FROM line_bind_codes WHERE code = ?").bind(code).first<{ line_user_id: string; line_name: string }>() : null;
       if (!row) fail(404, "not_found", "這個綁定連結已經失效，請回到 LINE 再傳一次訊息取得新的連結");
+      // 這個 LINE 已經綁在別的會員身上（杜杜龍 2026-12-15：王老師的 LINE 被另一個帳號無聲蓋掉）：創辦人的綁定任何人都不能改；其他人要明確按「確定改綁」才換。
+      const cur = await ctx.db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(row!.line_user_id).first<{ member_sub: string }>();
+      if (cur && cur.member_sub !== s.sub) {
+        if (await isFounder(ctx.db, cur.member_sub)) fail(403, "bind_locked", "這個 LINE 帳號已經綁定寰宇創辦人，不能改綁到其他會員。");
+        if (body.confirm !== true) fail(409, "bound_other", "這個 LINE 帳號目前綁在另一位會員身上，要先確認才能改綁。");
+      }
       await ctx.db
         .prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
         .bind(row!.line_user_id, s.sub, row!.line_name)
