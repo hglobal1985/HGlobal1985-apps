@@ -692,7 +692,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const errors: string[] = [];
       let systemNotice: string | null = null; // 中央擋下「自訂系統含寰宇中心名稱」(use_hglobal_center)：原文回給畫面顯示在系統欄下方，不當一般錯誤
       let pending = false;
-      let centerReferrer: string | undefined;
+      let centerReferrer: string | undefined = undefined; // 先宣告、查到邀請紀錄後才填（下面的 write 會用到）
       const pendingKeys: Change[] = [];
       const write = async (c: Change) => {
         if (c.key === "contact_email") {
