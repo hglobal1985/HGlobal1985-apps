@@ -33,6 +33,23 @@ export type FeatureKey =
   /** 設定頁的「刪除帳號」鈕（杜杜龍 2026-11-24：至尊模式移除，超派模式仍有——上架商店規定 App 內要有刪除帳號入口）。 */
   | "deleteAccount";
 
+/**
+ * 每個功能鍵給人看的名稱與說明（設定 › 至尊模式功能總覽用；新增 FeatureKey 時一定要補一筆，型別會強制）。
+ * why＝至尊模式沒開時的原因（只在關閉時顯示）。
+ */
+export const FEATURE_INFO: Record<FeatureKey, { label: string; where: string; why?: string }> = {
+  comments: { label: "留言", where: "課程頁「留言」分頁（和超派同一個留言板）、「我」頁的「留言」格" },
+  addToList: { label: "加入我的最愛", where: "課程頁上方、教材列的「加入最愛」鈕", why: "杜杜龍 2026-12-15 指定至尊版關閉" },
+  myLists: { label: "我的最愛", where: "「我」頁的「我的最愛」格", why: "杜杜龍 2026-12-15 指定至尊版關閉" },
+  achievements: { label: "學習成就", where: "「我」頁的「成就」格、學習中頁上方的小樹苗徽章列", why: "杜杜龍 2026-12-15 指定至尊版關閉" },
+  meFinished: { label: "已完成", where: "「我」頁的「已完成」格", why: "杜杜龍 2026-12-07 指定至尊版不要" },
+  seriesFilter: { label: "系列篩選", where: "學習中頁的「系列」篩選", why: "大字版面放不下，至尊版用一欄清單" },
+  manageSection: { label: "管理功能", where: "設定頁的管理區（所有管理功能頁）", why: "管理工作留在超派版做" },
+  adminEdit: { label: "編輯模式", where: "課程頁管理員的「編輯」", why: "管理工作留在超派版做" },
+  addButton: { label: "右下角＋新增", where: "新增教材、課程、公告的浮動鈕", why: "管理工作留在超派版做" },
+  deleteAccount: { label: "刪除帳號", where: "帳號頁的「刪除帳號」鈕", why: "杜杜龍 2026-11-24 指定至尊版移除（避免長輩誤按）" },
+};
+
 /** 底部主選單的分頁（模式鍵固定在最右邊，不在這裡）。 */
 export type TabKey = "home" | "courses" | "learning" | "notices" | "settings";
 
@@ -81,9 +98,10 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: true,
     sheets: "page",
     modeKey: "page",
-    // 杜杜龍 2026-12-15「把超派的功能同步給至尊也能使用」：我的最愛（含加入最愛）、留言、成就在至尊版也打開；
-    // 管理類（新增、管理、編輯、系列篩選）留在超派版做；「已完成」宮格（2026-12-07）與刪除帳號（2026-11-24）是杜杜龍明確指定至尊不要的，維持關閉。
-    features: { addToList: true, comments: true, achievements: true, myLists: true, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
+// 杜杜龍 2026-12-15：「把超派的功能同步給至尊也能使用」先打開我的最愛、留言、成就；同日改成「成就和我的最愛關閉」，只留留言。
+    // 管理類（新增、管理、編輯、系列篩選）留在超派版做；「已完成」宮格（2026-12-07）與刪除帳號（2026-11-24）是杜杜龍明確指定至尊不要的。
+    // 目前開了哪些：設定 › 至尊模式功能總覽（app/admin/elder-features.tsx，只能看，讀這裡的設定自動產生）。
+    features: { addToList: false, comments: true, achievements: false, myLists: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
   },
   // 超派模式：原本的完整版。
   super: {
