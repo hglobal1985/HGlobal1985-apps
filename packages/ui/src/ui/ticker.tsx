@@ -13,8 +13,12 @@ const DEFAULT_PAUSE = 8000; // 手指滑過之後暫停自動輪播的時間（�
  * 首頁跑馬燈：多則公告自動上下滾動輪流播放，也可以用手指上下滑動快速查看。
  * 只有一則時不捲動。接在最後多放一份第一則，捲到底後無縫跳回第一則。
  */
-export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pauseMs = DEFAULT_PAUSE }: { items: string[]; onClose?: () => void; /** 點一下公告（首頁：開啟完整公告清單，有權限的人可修改、刪除）。 */ onPress?: () => void; everyMs?: number; pauseMs?: number }) {
-  const { c } = useTheme();
+export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pauseMs = DEFAULT_PAUSE }: { items: string[]; onClose?: () => void; /** 點一下公告（首頁：有權限的人直接修改點到的那則，其他人看完整公告清單）；i＝點到第幾則。 */ onPress?: (i: number) => void; everyMs?: number; pauseMs?: number }) {
+  const { scheme } = useTheme();
+  // 亮眼配色（杜杜龍 2026-12-15「公告區塊顏色配置要更亮眼明顯」）：網站標準亮黃底＋橘色粗框＋深咖啡粗體字，喇叭放在橘色圓底裡。
+  const bg = scheme === "dark" ? "#F5C518" : "#FFD43B";
+  const fg = scheme === "dark" ? "#2A1D00" : "#4A2E00";
+  const edge = "#F08C00";
   const ref = useRef<ScrollViewInstance | null>(null);
   const index = useRef(0);
   const pausedUntil = useRef(0);
@@ -50,8 +54,10 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
 
   if (!items.length) return null;
   return (
-    <View style={[styles.box, { backgroundColor: c.warningSoft }]} accessibilityRole="text" accessibilityLabel={`公告：${items.join("；")}`}>
-      <Icon name="megaphone-outline" size={18} color={c.warning} />
+    <View style={[styles.box, { backgroundColor: bg, borderColor: edge }]} accessibilityRole="text" accessibilityLabel={`公告：${items.join("；")}`}>
+      <View style={[styles.badge, { backgroundColor: edge }]}>
+        <Icon name="megaphone" size={18} color="#FFFFFF" />
+      </View>
       <ScrollView
         ref={ref}
         style={styles.scroll}
@@ -79,8 +85,8 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
         }}
       >
         {rows.map((text, i) => (
-          <Pressable key={`${i}-${text}`} accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress} style={styles.row}>
-            <AppText variant="callout" numberOfLines={2} style={{ color: c.warning }}>
+          <Pressable key={`${i}-${text}`} accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={() => onPress?.(i % items.length)} style={styles.row}>
+            <AppText variant="callout" numberOfLines={2} style={{ color: fg, fontWeight: "800" }}>
               {text}
             </AppText>
           </Pressable>
@@ -88,7 +94,7 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
       </ScrollView>
       {onClose ? (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="關閉公告" hitSlop={8} style={styles.close}>
-          <Icon name="close" size={30} color={c.warning} />
+          <Icon name="close" size={30} color={fg} />
         </Pressable>
       ) : null}
     </View>
@@ -96,7 +102,8 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
 }
 
 const styles = StyleSheet.create({
-  box: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, height: ROW },
+  box: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, borderRadius: radius.md, height: ROW + 4, borderWidth: 2 },
+  badge: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   scroll: { flex: 1, height: ROW },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -space.sm, alignSelf: "flex-start", marginTop: -space.xs },
   row: { height: ROW, justifyContent: "center" },
