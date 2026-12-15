@@ -607,3 +607,4 @@
 - 存檔帶 `invite: true`：畫面沒送到的這四欄（例如選了非安麗會員、欄位被藏起來）由伺服器補寫進中央（中央是空的才寫）。存好後 `invite_claims.done_at` 記完成，之後不再預填。
 - **中心「和邀請人相同就免審核」還做不到**：中心審核在中央，App 不能自己核准；已寫好給中央的指令 `docs/central-request-invite-center-auto-approve.md`，中央做好後再照串接指令接上。目前中心一律照原流程審核。
 - 程式：後端 `core/invite.ts`（`inviteStats`、`inviterFields`）、`routes/my.ts`；前端 `features/invite/invite-page.tsx`、`app/invite.tsx`、`app/join/[code].tsx`、`lib/invite-link.ts`（`rememberInvite`）、`profile-prompt.tsx`。
+- **一次性：全部設成系統「寰宇」（杜杜龍 2026-12-15「只有這一次才這麼做，之後註冊的會員就照規則判斷」）**：上台者管理頁最上面 `HgSystemOnceCard`（只有超級管理員本人），按「開始」打字輸入 ok → `POST /admin/sharers/hg-system-once`（`core/hg-system-once.ts`）：用超級管理員本人的 Token，全部已註冊會員（`assist/members` 全部頁＋本人）用代改把 `education_system` 改成 `ui_settings.hglobal_systems` 的第一個（寰宇），全部人名簿上台者用 `PUT /v1/people/{id}` 改；原本就是的跳過。改之前每個人原值存在 `ui_settings.hg_system_once_backup`；結果存在 `hg_system_once`，做過就不能再做（卡片只顯示結果）。會員「身份」（安麗／非安麗）不在這次範圍，仍只有本人能改。
