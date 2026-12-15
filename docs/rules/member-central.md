@@ -478,7 +478,7 @@
   - **加入年份取消「不列最近 12 年」**：選單從今年開始往前到 1900 年，今年標「（今年）」（`member-fields.tsx` 的 `yearOpts`；取代 2026-12-10 的限制）。
   - **真實姓名維持空白、Google 名稱放暱稱**：沒填真實姓名時大字顯示灰色「（請填寫真實姓名）」，不再拿 Google 名稱代替，點編輯也不預先帶入；暱稱（第二行）還空著時自動帶入 Google 登入名稱，按儲存一併寫回會員中心（`profile-prompt.tsx` 的 `apply`）。打的真實姓名和暱稱一樣也不會被清掉。
   - **按儲存有欄位沒填＝紅字寫出是哪幾個**：「還沒填：真實姓名、獎銜…」（欄位中文名稱唯一一份在 `MEMBER_KEY_LABEL`，會後會小組名稱用中央給的），同時那幾格照舊標框。
-- **程式更新絕不影響登入（杜杜龍 2026-12-12 永久指示，違反視為嚴重錯誤）**：會員一旦登入，不論部署更新、會員中心忙碌或斷線、網路不穩，永久維持登入，除非本人按登出。做法：① 前台換發憑證（`api/central.ts` 的 `refresh`）只有會員中心明確拒絕（400／401／403）才清除登入，連線失敗、408、429、5xx 一律保留；② 開機時 `/me` 回未登入、換發又沒成功但長期憑證還在＝當成連不上，先顯示上次的會員（`state/session.tsx`）；`reloadMember` 連不上時保留目前畫面；③ 伺服器驗證 Access Token（`packages/server-shared/src/central-verify.ts`，兩個 App 共用）抓不到會員中心公鑰時用舊公鑰，連舊的都沒有就丟出 `KeysUnavailable`（請求變伺服器錯誤），**不回「未登入」**（剛部署的新伺服器還沒有公鑰，以前會員中心慢一點就被當成沒登入）。測試 `apps/launch/tests/keys-unavailable.test.ts`。**不可以**：改登入憑證存放的鍵名（`hglobal.learn.refresh` 等）、清空 localStorage、把版本號綁進登入資料、讓新版要求重新登入。
+- **程式更新絕不影響登入（杜杜龍 2026-12-12 永久指示，違反視為嚴重錯誤）**：會員一旦登入，不論部署更新、會員中心忙碌或斷線、網路不穩，永久維持登入，除非本人按登出。做法：① 前台換發憑證（`api/central.ts` 的 `refresh`）**只有會員中心回 401 `invalid_refresh` 才清除登入**（2026-12-15.4 起，取代原本 400／401／403 都清），其他任何錯誤一律保留；② 開機時 `/me` 回未登入、換發又沒成功但長期憑證還在＝當成連不上，先顯示上次的會員（`state/session.tsx`）；`reloadMember` 連不上時保留目前畫面；③ 伺服器驗證 Access Token（`packages/server-shared/src/central-verify.ts`，兩個 App 共用）抓不到會員中心公鑰時用舊公鑰，連舊的都沒有就丟出 `KeysUnavailable`（請求變伺服器錯誤），**不回「未登入」**（剛部署的新伺服器還沒有公鑰，以前會員中心慢一點就被當成沒登入）。測試 `apps/launch/tests/keys-unavailable.test.ts`。**不可以**：改登入憑證存放的鍵名（`hglobal.learn.refresh` 等）、清空 localStorage、把版本號綁進登入資料、讓新版要求重新登入。
 
 - **組織圖與檢視身份修正（杜杜龍 2026-12-12）**：① 組織圖不再顯示「（只有名字）」；獎章縮成頭像一半大，中心放在頭像圓周右上 45 度，一半壓在照片上。② 檢視身份切到另一位時，「我的團隊」先清掉前一位的組織圖、收起狀態、搜尋字，再用新身份重抓（`team-learning.tsx` 的 `shownSub`）。③ 共用讀取 `useApi`：換人（登入、登出、檢視身份切換）時先清掉手上的資料、不拿快取裡前一個人的資料出來；要抓的網址變成 null（例如檢視身份時不抓本人的大頭照清單）時也清掉舊資料——以前「我」頁在檢視身份後按上一頁，頭像會留著本人的照片。
 
@@ -632,3 +632,17 @@
 - **關卡**（沒有可用編號時先請他輸入並寫回中央）：我的最愛分享、邀請（`useMemberNumberGate`，`features/my-lists/member-number-gate.tsx`）、儲存櫃（`LockerNumberGate`）。消費者的面板多一個勾選 `NUMBER_UNKNOWN_LABEL`（`PUT /me/number-unknown` → 中央 `fields/number_unknown`）；事業經營者沒有。邀請連結：非安麗會員與勾了不知道編號的消費者也有專屬連結（用系統自動編號當網址代碼）。
 - **輸入檢查唯一一份 `memberNumberError()`**：只能數字、不可 0 開頭、**沒有位數限制**（上限 20 碼）；其餘原因直接顯示中央回的訊息。網址代碼的格式判斷也放寬到 20 碼。
 - LINE 綁定一律按連結（見 line-locker.md）。繳作業系統沒有用到會員編號，這一項不適用。
+
+## 同一部裝置只登入一次、更新絕不登出（串接指令 2026-12-15.4，三、28、檢查清單 83；杜杜龍 2026-12-15；`INTEGRATED_VERSION`＝2026-12-15.4）
+- **起因**：王儷凱的手機被登出、又要重新綁 Google。中央已改成長期憑證（refresh）不再每次換新、也不再因「舊憑證被重複用」整批作廢；我們這邊配合下面四件事。
+- **① 換新憑證**（`apps/mobile/src/api/central.ts`）：`refresh()` 回來的憑證照存（有回新的就存新的）；網路錯誤、忙碌、伺服器錯誤一律保持已登入。**清除登入只有一個函式 `clearCentral(reason)`，理由只能是 `"signout"`（會員自己按登出、刪帳號、切換測試身分）或 `"invalid_refresh"`（會員中心明確回 401 `invalid_refresh`，只能在 `refresh()` 裡）**。帳號停用、單一登入查不到（`sso_none`）、App 端單一登入檢查失敗都**不再**清除登入。跨分頁的換發鎖已拿掉（中央不再換新，同時換發不會互相作廢）。
+- **② 主畫面 App 裝好打開就是已登入**：已登入、網頁（不是主畫面 App）時，`features/login/install-manifest.tsx` 向中央要一張「安裝用」一次性通行證（`POST /v1/auth/transfer`，purpose install、24 小時），把網頁的 manifest 連結改成 `/manifest.webmanifest?t=通行證`；Worker（`apps/launch/src/worker.ts`）回傳同一份 manifest，只把 `start_url` 改成 `/?t=通行證`（不快取）。主畫面 App 第一次開啟時 `state/session.tsx` 先 `redeemTransferFromUrl()`（`POST /v1/auth/transfer/redeem`）換成登入、再把網址上的 `t` 拿掉。通行證不可以寫進日誌、分析工具或錯誤回報。
+- **③ 快速登入（Face ID／指紋，passkey）**：`features/login/passkey.tsx`。
+  - `PasskeyGate`：登入後若這個帳號還沒有 passkey（`GET /v1/me/passkeys`），全螢幕只有一顆「建立快速登入」，**沒有略過**；按下去一氣呵成（`register/options` → 瀏覽器建立 → `register/verify`）。建立失敗才顯示原因、「再試一次」和「先進入 App」（這次開啟不再問，下次開 App 再請他建立）。已經有 passkey（409 `passkey_exists`）算成功。瀏覽器不支援 passkey 就不顯示。
+  - `PasskeySignInButton`：「我」頁未登入時最上面「用 Face ID／指紋登入」（`/v1/auth/passkey/options` → `verify`）。rpId 是 `hglobal1985.com`，欄位用 base64url。
+  - 兩者都掛在 `app/_layout.tsx`（`InstallManifest` 也是）。
+- **④ 部署前兩道自動檢查（`safe-deploy.mjs`、`preview-deploy.mjs` 打包後都會跑，沒過就不部署）**：
+  - `apps/mobile/scripts/check-login-clear.mjs`（也在 mobile `typecheck` 裡）：程式裡呼叫 `clearCentral` 的地方只能是 `signout`／`invalid_refresh`，不可以直接刪登入憑證的鍵、不可以清空整個 localStorage。
+  - `apps/launch/scripts/login-persist-check.mjs`：用剛打包的新版網頁開本機網站，瀏覽器先放好「上一版存下來的登入資料」（鍵名固定），假造會員中心：① 正常換發 ② 會員中心與本站都忙碌 → 都必須仍是已登入（「我」頁有「登出」、沒有「尚未登入」）；③ 會員中心回 401 `invalid_refresh` → 必須變成未登入。除了 `/api/v2/me`，其他網址一律回「忙碌」，只測登入狀態。除錯時加 `DEBUG_LOGIN_CHECK=1` 會印出畫面文字與頁面錯誤。
+- **實機測試**：AI 的雲端環境沒有 iPhone／Android，passkey 建立與登入、主畫面 App 帶登入要杜杜龍用真手機測。
+- **繳作業系統（`apps/homework-app/src/central/auth.ts`）還沒跟進**，下次要照同樣四件事做。

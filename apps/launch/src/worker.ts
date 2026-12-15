@@ -54,6 +54,14 @@ export function createWorker(staticFiles: StaticFiles) {
         const to = await movedCodeTarget(env.CENTRAL_SERVICE_SECRET, old[1]!).catch(() => null);
         if (to) return new Response(null, { status: 308, headers: { location: `/${to}${old[2] ?? ""}${url.search}`, "cache-control": "no-store" } });
       }
+      // 加入主畫面用的 manifest 帶一次性登入通行證（串接指令 2026-12-15.4，檢查清單 83；前台 features/login/install-manifest.tsx）：
+      // /manifest.webmanifest?t=通行證 → start_url 改成 /?t=通行證，主畫面 App 第一次打開時兌換成登入。通行證不寫日誌、不快取。
+      const tcode = url.pathname === "/manifest.webmanifest" ? url.searchParams.get("t") : null;
+      if (tcode && /^[\w.-]{8,200}$/.test(tcode)) {
+        const base = serveStatic(new Request(new URL("/manifest.webmanifest", url.origin), req), staticFiles);
+        const m = (await base.json().catch(() => null)) as Record<string, unknown> | null;
+        if (m) return new Response(JSON.stringify({ ...m, start_url: `/?t=${encodeURIComponent(tcode)}` }), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" } });
+      }
       let res = serveStatic(req, staticFiles);
       // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到（首頁、草稿課程…）就用 defaultShareMeta：「寰宇行動大學 🎓」＋隨機學習金句（杜杜龍 2026-12-08 全站統一）。
       if (req.method === "GET" && res.status === 200 && (res.headers.get("content-type") ?? "").includes("text/html")) {
