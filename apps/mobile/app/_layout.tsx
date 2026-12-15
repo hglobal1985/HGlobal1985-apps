@@ -168,6 +168,7 @@ function AppStack() {
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
+            <Stack.Screen name="admin/hglobal" options={{ title: "寰宇判斷名單" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
