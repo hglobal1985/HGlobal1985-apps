@@ -94,11 +94,11 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
   const ipad = isIpad();
   const pages: Page[] = [
     ipad
-      ? { mark: "1", text: ["點網址列右邊的 ", "分享", " 圖示（方框加向上箭頭）"], ills: ["ipad-bar"] }
-      : { mark: "1", text: ["點右下角的 ", "⋯", "，再點 ", "分享"], ills: ["iphone-bar", "iphone-menu"] },
-    { mark: "2", text: ["往下滑，點 ", "加入主畫面"], ills: ["share"] },
-    { mark: "3", text: ["按右上角 ", "加入"], ills: ["add"] },
-    { mark: "✓", text: ["完成！主畫面出現 ", APP_NAME], ills: ["home"] },
+      ? { mark: "1", text: ["點網址列右邊的", "分享"], ills: ["ipad-bar"] }
+      : { mark: "1", text: ["點右下角", "⋯", "再點", "分享"], ills: ["iphone-bar", "iphone-menu"] },
+    { mark: "2", text: ["往下滑，點", "加入主畫面"], ills: ["share"] },
+    { mark: "3", text: ["按右上角", "加入"], ills: ["add"] },
+    { mark: "✓", text: ["完成！主畫面出現", APP_NAME], ills: ["home"] },
   ];
   const [w, setW] = useState(0);
   const [k, setK] = useState(0);
@@ -107,18 +107,20 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
     setK(i);
     ref.current?.scrollTo({ x: i * w, animated: true });
   };
-  const last = k === pages.length - 1;
+  // 字級（杜杜龍 2026-12-16：文字全部置中、超級大；拿掉最下面兩個按鈕）：iPad 等寬畫面再放大一級。
+  const big = w >= 600;
+  const F = { title: big ? 40 : 28, step: big ? 38 : 27, dot: big ? 52 : 40 };
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-        <AppText variant="headline">手動操作教學三步驟</AppText>
+        <AppText style={{ fontSize: F.title, lineHeight: F.title * 1.3, fontWeight: "900", textAlign: "center" }}>手動操作教學三步驟</AppText>
         {/* 時間軸：1—2—3—✓，走過的實心深綠、目前這一步放大，點了直接跳到那一步 */}
         <View style={styles.line}>
           {pages.map((p, i) => (
             <View key={p.mark} style={[styles.lineItem, i === pages.length - 1 && { flexGrow: 0, flexShrink: 0, flexBasis: "auto" }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={i === pages.length - 1 ? "完成" : `第 ${i + 1} 步`} onPress={() => go(i)} hitSlop={8}>
-                <View style={[styles.dot, { backgroundColor: i <= k ? (i === pages.length - 1 ? "#ffd54a" : c.accent) : c.border, transform: [{ scale: i === k ? 1.15 : 1 }] }]}>
-                  <AppText style={{ color: i <= k ? (i === pages.length - 1 ? "#222" : "#fff") : c.textMuted, fontWeight: "900", fontSize: 17 }}>{p.mark}</AppText>
+                <View style={[styles.dot, { width: F.dot, height: F.dot, borderRadius: F.dot / 2, backgroundColor: i <= k ? (i === pages.length - 1 ? "#ffd54a" : c.accent) : c.border, transform: [{ scale: i === k ? 1.15 : 1 }] }]}>
+                  <AppText style={{ color: i <= k ? (i === pages.length - 1 ? "#222" : "#fff") : c.textMuted, fontWeight: "900", fontSize: F.dot * 0.5 }}>{p.mark}</AppText>
                 </View>
               </Pressable>
               {i < pages.length - 1 ? <View style={[styles.bar, { backgroundColor: i < k ? c.accent : c.border }]} /> : null}
@@ -139,34 +141,25 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
           >
             {pages.map((p) => (
               <View key={p.mark} style={{ width: w, gap: space.sm }}>
-                <AppText style={{ fontSize: 18, fontWeight: "800", lineHeight: 26 }}>
-                  {p.text.map((t, j) => (j % 2 ? <AppText key={j} style={{ fontSize: 18, fontWeight: "900", color: c.accent }}>{`「${t}」`}</AppText> : t))}
+                <AppText style={{ fontSize: F.step, fontWeight: "900", lineHeight: F.step * 1.35, textAlign: "center" }}>
+                  {p.text.map((t, j) => (j % 2 ? <AppText key={j} style={{ fontSize: F.step, fontWeight: "900", color: c.accent }}>{`「${t}」`}</AppText> : t))}
                 </AppText>
                 {p.ills.map((kind) => (
                   <InstallIllustration key={kind} kind={kind} name={APP_NAME} />
                 ))}
-                {p.mark !== "✓" ? <SwipeHint /> : null}
+                {p.mark !== "✓" ? <SwipeHint big={big} /> : null}
               </View>
             ))}
           </ScrollView>
         ) : null}
-        <View style={{ flexDirection: "row", gap: space.sm }}>
-          {k > 0 ? (
-            <View style={{ flex: 1 }}>
-              <Button label="上一步" variant="secondary" onPress={() => go(k - 1)} fullWidth />
-            </View>
-          ) : null}
-          <View style={{ flex: 2 }}>
-            <Button label={last ? "我知道了" : "下一步"} onPress={() => (last ? onClose() : go(k + 1))} fullWidth />
-          </View>
-        </View>
       </View>
     </BottomSheet>
   );
 }
 
 /** 「向左滑看下一步」提示（杜杜龍 2026-12-16：要有明顯的向左滑標示）：淡綠膠囊＋左右來回晃動的箭頭與手指。 */
-function SwipeHint() {
+function SwipeHint({ big }: { big: boolean }) {
+  const fs = big ? 32 : 24;
   const { c } = useTheme();
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -182,13 +175,13 @@ function SwipeHint() {
   return (
     <View style={[styles.swipe, { backgroundColor: c.accentSoft, borderColor: c.accent }]}>
       <Animated.View style={{ flexDirection: "row", alignItems: "center", transform: [{ translateX: x }] }}>
-        <AppText style={{ fontSize: 24 }}>👈</AppText>
-        <Icon name="chevron-back" size={24} color={c.accent} />
+        <AppText style={{ fontSize: fs + 4 }}>👈</AppText>
+        <Icon name="chevron-back" size={fs} color={c.accent} />
         <View style={{ marginLeft: -14 }}>
-          <Icon name="chevron-back" size={24} color={c.accent} />
+          <Icon name="chevron-back" size={fs} color={c.accent} />
         </View>
       </Animated.View>
-      <AppText style={{ color: c.accent, fontWeight: "900", fontSize: 18 }}>向左滑，看下一步</AppText>
+      <AppText style={{ color: c.accent, fontWeight: "900", fontSize: fs, lineHeight: fs * 1.3 }}>向左滑，看下一步</AppText>
     </View>
   );
 }
@@ -222,7 +215,7 @@ const styles = StyleSheet.create({
   title: { color: RED, fontWeight: "800", fontSize: 15, lineHeight: 22 },
   btn: { minHeight: minTouch, paddingHorizontal: 14, borderRadius: 14, backgroundColor: RED, alignItems: "center", justifyContent: "center" },
   // 與首頁公告跑馬燈的 ✕ 同尺寸、同粗細、同位置（ticker.tsx）。
-  swipe: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 2, borderRadius: 999, minHeight: minTouch, paddingHorizontal: space.md, alignSelf: "center" },
+  swipe: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 3, borderRadius: 999, minHeight: minTouch + 8, paddingHorizontal: space.lg, paddingVertical: space.xs, alignSelf: "center", marginTop: space.xs },
   line: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
   lineItem: { flex: 1, flexDirection: "row", alignItems: "center" },
   dot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
