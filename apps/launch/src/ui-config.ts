@@ -198,8 +198,10 @@ export function normalizeApp(raw: unknown): AppSettings {
     // Line儲存櫃專屬（杜杜龍 2026-12-11）：獎銜代碼只收英數與底線，是否存在由畫面的獎銜選單保證。
     lockerMinRank: typeof r.lockerMinRank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(r.lockerMinRank) ? r.lockerMinRank : d.lockerMinRank,
     meQuickAll: quickKeys(r.meQuickAll, d.meQuickAll),
-    meQuickRank: quickKeys(r.meQuickRank, d.meQuickRank),
-    meQuickRankCode: typeof r.meQuickRankCode === "string" && /^[A-Za-z0-9_]{1,60}$/.test(r.meQuickRankCode) ? r.meQuickRankCode : d.meQuickRankCode,
+    // 依身份（杜杜龍 2026-12-15）：事業經營者沒設定過時先沿用舊的「獎銜以上」那一組。
+    meQuickAmway: quickKeys(r.meQuickAmway, quickKeys(r.meQuickRank, d.meQuickAmway)),
+    meQuickNewcomer: quickKeys(r.meQuickNewcomer, quickKeys(r.meQuickAll, d.meQuickNewcomer)),
+    meQuickNon: quickKeys(r.meQuickNon, quickKeys(r.meQuickAll, d.meQuickNon)),
     lockerImgFormat: pick(r.lockerImgFormat, ["jpeg", "webp", "avif"] as const, d.lockerImgFormat),
     lockerImgQuality: num(r.lockerImgQuality, d.lockerImgQuality, 30, 100),
     lockerImgMaxSide: num(r.lockerImgMaxSide, d.lockerImgMaxSide, 800, 4096),

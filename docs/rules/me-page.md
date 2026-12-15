@@ -54,7 +54,7 @@
 - **宮格按鈕只放圖示＋名稱（杜杜龍 2026-12-11 第三版）**：移除每格下面的統計數字（`note` 只留給無障礙朗讀）；名稱最多兩行（`numberOfLines={2}`），長名稱（Line儲存櫃）換行顯示，不縮字、不出現「…」。
 
 ## 快捷按鈕再調整（杜杜龍 2026-12-12）
-- **依點擊次數自動排序**：4 個快捷按鈕，常點的排最左邊（次數一樣照自訂的順序）。次數存在雲端所有裝置同步（`member_prefs.me_clicks`，migration 0225；`POST /me/quick/click`、`GET /me/quick` 回 `clicks`），這支裝置也記一份。**順序只在進頁面時算一次**，點了不會馬上跳動（避免按鈕在手指底下換位置）。程式 `me-quick.tsx`（`countQuickClick`、`useQuickClicks`、`splitQuick` 第三個參數）。
+- **〔已取消，杜杜龍 2026-12-15〕依點擊次數自動排序**：已移除（`POST /me/quick/click`、`countQuickClick`、`useQuickClicks` 都刪了；`member_prefs.me_clicks` 欄位留著不再讀寫）。快捷按鈕一律照會員自訂的順序，沒自訂就照他身份的預設順序。
 - 最右邊兩個小圖示鈕**上下對調**：上＝自訂快捷按鈕、下＝展開／收起其他功能。
 - **「其他功能」展開列重新設計**：淡綠底＋綠框的一條（`restBox`），裡面**強制一列**小按鈕（`MeGrid compact`，一列＝全部格子；按鈕自動縮窄、變矮、圖示變小，**文字大小不變**、可換兩行）；宮格區和下方內容之間固定有一條分隔線（`divider`）。
 
@@ -68,7 +68,8 @@
 ## 「我」頁按鈕：全部都看得到、後台設定預設順序、我的團隊搬進來（杜杜龍 2026-12-12）
 - **所有人（含訪客）都看得到全部的格子**：不再因為沒登入、沒權限而隱藏（至尊模式沒開放的功能、App 版的報名紀錄除外）。不能用的格子照樣顯示、可以點，點了在下方顯示「目前還不能使用」＋原因（`MeTile.lock`）；訪客點任何一格都是登入提示（`GuestGate`）。訪客進「我」頁不再只有一張登入卡。新增格子時，沒權限的情況一律給 `lock` 原因，不可以把格子藏起來。
 - **「我的團隊」格子**（`MeTileKey` 的 `team`）：按了另開整頁 `/team`（2026-12-12），組織圖（`features/team/team-learning.tsx` 的 `TeamLearningBody`；2026-12-12 由清單看板改成圈圈圖，見 member-central.md「我的團隊改成圈圈組織圖」）。設定頁原本的入口與 `/admin/team-learning` 頁已移除。能不能用＝`GET /assist/me` 的 `isHelper || isLeader`；不能用的原因文字＝`TEAM_LOCK_REASON`。
-- **4 個快捷按鈕的預設順序由後台設定**（設定 ›「我」頁按鈕順序，`app/admin/me-buttons.tsx`，已登記功能總表與 `PERM_PAGES`）：兩組——`app.meQuickAll` 所有人含訪客（預設：我的團隊、留言、我的清單、學習中）、`app.meQuickRank` 指定獎銜以上（預設：我的團隊、Line儲存櫃、我的清單、學習中），門檻獎銜 `app.meQuickRankCode`（預設 `Bronze`＝15%銅章，可在同一頁改）。哪一組由伺服器判斷（`GET /me/quick` 的 `defaults`，用 `eligibilityFor`）。
+- **〔已由下一條取代〕****4 個快捷按鈕的預設順序由後台設定**（設定 ›「我」頁按鈕順序，`app/admin/me-buttons.tsx`，已登記功能總表與 `PERM_PAGES`）：兩組——`app.meQuickAll` 所有人含訪客（預設：我的團隊、留言、我的清單、學習中）、`app.meQuickRank` 指定獎銜以上（預設：我的團隊、Line儲存櫃、我的清單、學習中），門檻獎銜 `app.meQuickRankCode`（預設 `Bronze`＝15%銅章，可在同一頁改）。哪一組由伺服器判斷（`GET /me/quick` 的 `defaults`，用 `eligibilityFor`）。
+- **前 4 個快捷按鈕依三種身份各有預設順序（杜杜龍 2026-12-15，取代上一條的「所有人／指定獎銜以上」兩組與設定頁「「我」頁按鈕順序」）**：超級管理員在「我」頁上方工具列按「編輯」（`features/me/me-quick-admin.tsx` 的 `MeQuickAdminSheet`，檢視別人身份時不顯示），用切換鈕分四組各勾 4 個、依勾選先後排順序，整個面板一個儲存鈕：`app.meQuickAmway` 安麗事業經營者（預設：我的團隊、Line儲存櫃、我的清單、學習中）、`app.meQuickNewcomer` 安麗會員消費者、`app.meQuickNon` 非安麗會員（後兩組預設：我的團隊、留言、我的清單、學習中）、`app.meQuickAll` 訪客。哪一組由伺服器依會員中心資料判斷（`GET /me/quick` 回 `defaults` 與 `identity`：沒勾安麗會員＝非安麗會員、勾了安麗新朋友＝安麗會員消費者、其餘＝安麗事業經營者）。舊的 `app.meQuickRank` 自動當成安麗事業經營者的值。設定頁的 `admin/me-buttons` 已刪除（功能總表、`PERM_PAGES`、路由都拿掉）。會員自己按「自訂」改過的，照他自己的。
 - **會員仍可自訂（杜杜龍選「後台只是預設」）**：會員按「自訂快捷按鈕」改過就照自己的，常點的排左邊；沒自訂過的人完全照後台順序（不依點擊次數重排，全站一致）；「改回預設」＝清掉自訂。格子代碼與名稱唯一一份在 `me-grid.tsx` 的 `ME_TILE_NAMES`。
 
 ## 人物照併入大頭照：共用模組 AvatarManageSheet（杜杜龍 2026-12-12，取代前面所有「我 › 上台的人物照區塊」規則）
