@@ -768,17 +768,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               <EmptyState icon="library-outline" title={semantic.loading || phonetic.loading ? "正在找相近的結果…" : matched ? (semantic.extras.length ? "沒有相近的教材卡，請看下方其他項目" : "找不到符合的課程") : "沒有符合條件的課程"} />
             )
           ) : null}
-          {canSort ? (
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: sortMode }} onPress={() => setSortMode((v) => !v)} style={[styles.sortBar, { backgroundColor: sortMode ? c.accent : c.surface, borderColor: sortMode ? c.accent : c.border }]}>
-              <Ionicons name="swap-horizontal" size={20} color={sortMode ? c.textOnAccent : c.accentText} />
-              <AppText variant="callout" style={{ flex: 1, fontWeight: "700", color: sortMode ? c.textOnAccent : c.text }}>
-                {sortMode ? "排序模式：點卡片下方的 ◀ ▶ 與相鄰的卡交換位置" : "排序卡片（三個專區各排各的）"}
-              </AppText>
-              <AppText variant="callout" style={{ fontWeight: "800", color: sortMode ? c.textOnAccent : c.accentText }}>
-                {sortMode ? "完成" : "排序"}
-              </AppText>
-            </Pressable>
-          ) : null}
           {centerPage && (tab === "list" || tab === "files" || tab === "amway" || tab === "course") && groups.length ? <CenterMaterialsCard courseIds={centerCardIds} only={tab === "files" && hasCenterFiles ? "files" : tab === "amway" && hasCenterAmway ? "amway" : "list"} /> : null}
           {/* 專區標題一起出現（杜杜龍 2026-12-06）：課程、我的上台、相簿、繳作業的資料都到齊才一次顯示，不再陸陸續續跳出來；載入中顯示灌溉小樹苗。 */}
           {gateWait ? <LoadingView /> : null}
@@ -813,6 +802,18 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
           </>}
           </View>
+          {/* 排序卡片鈕放在頁面最下方（杜杜龍 2026-12-16，原本在專區最上面）。 */}
+          {canSort ? (
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: sortMode }} onPress={() => setSortMode((v) => !v)} style={[styles.sortBar, { backgroundColor: sortMode ? c.accent : c.surface, borderColor: sortMode ? c.accent : c.border }]}>
+              <Ionicons name="swap-horizontal" size={20} color={sortMode ? c.textOnAccent : c.accentText} />
+              <AppText variant="callout" style={{ flex: 1, fontWeight: "700", color: sortMode ? c.textOnAccent : c.text }}>
+                {sortMode ? "排序模式：點卡片下方的 ◀ ▶ 與相鄰的卡交換位置" : "排序卡片（三個專區各排各的）"}
+              </AppText>
+              <AppText variant="callout" style={{ fontWeight: "800", color: sortMode ? c.textOnAccent : c.accentText }}>
+                {sortMode ? "完成" : "排序"}
+              </AppText>
+            </Pressable>
+          ) : null}
         </>
       )}
       {archivedBlock}
