@@ -2,12 +2,13 @@ import { FOUNDER_TITLE } from "@/features/member-header";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { ViewAsButton } from "@/features/view-as/view-as";
 import { isSuperAdmin } from "@/lib/roles";
-import { TopBar } from "@/ui/top-bar";
+import { TopBar, TopBarButton } from "@/ui/top-bar";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { QuickPickSheet, countQuickClick, splitQuick, useQuickClicks, useQuickPicked } from "./me-quick";
+import { QuickPickSheet, splitQuick, useQuickPicked } from "./me-quick";
+import { MeQuickAdminSheet } from "./me-quick-admin";
 import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
@@ -50,7 +51,7 @@ export function MePage() {
   const { config } = useUiConfig();
   const [picked, setPicked, quickDefaults] = useQuickPicked(!!member, config.app.meQuickAll);
   const assist = useApi<AssistMe>(member ? "/assist/me" : null);
-  const clickCount = useQuickClicks(!!member);
+  const [quickAdmin, setQuickAdmin] = useState(false);
   const isWeb = Platform.OS === "web";
   const learning = useMyLearning();
   const people = useApi<MyPeople>(member ? `/people?sub=${encodeURIComponent(member.sub)}` : null);
@@ -60,7 +61,15 @@ export function MePage() {
   const locker = useApi<LockerMine>(member ? "/locker/mine" : null);
   // 上方工具列一律顯示（杜杜龍 2026-12-12）；超級管理員（或正在檢視別人的身份時）右邊有「檢視身份」。
   const canViewAs = isSuperAdmin(member) || !!member?.viewAs;
-  const topBar = <TopBar safeTop shadow title="我" backTo="/" right={canViewAs ? <ViewAsButton /> : undefined} />;
+  // 超級管理員另有「編輯」：替三種身份指定前 4 個快捷按鈕的順序（杜杜龍 2026-12-15，取代設定頁的「我」頁按鈕順序）。檢視別人身份時不顯示。
+  const canEditQuick = isSuperAdmin(member) && !member?.viewAs;
+  const right = canViewAs || canEditQuick ? (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {canEditQuick ? <TopBarButton label="編輯" iconName="create-outline" onPress={() => setQuickAdmin(true)} /> : null}
+      {canViewAs ? <ViewAsButton /> : null}
+    </View>
+  ) : undefined;
+  const topBar = <TopBar safeTop shadow title="我" backTo="/" right={right} />;
   if (!ready) return <Screen topBar={topBar}><LoadingView /></Screen>;
   const earned = (ach.data ?? []).filter((a) => a.earned).length;
   const pendingOrders = (orders.data ?? []).filter((o) => o.status === "pending").length;
@@ -86,11 +95,11 @@ export function MePage() {
     { key: "invite", label: "邀請註冊", icon: "person-add-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
-  const q = splitQuick(tiles, picked, clickCount, quickDefaults);
+  const q = splitQuick(tiles, picked, quickDefaults);
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
-  const pickTab = (k: MeTileKey) => (member ? countQuickClick(k) : undefined, k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : k === "invite" && member ? router.push("/invite") : router.setParams({ tab: k }));
+  const pickTab = (k: MeTileKey) => (k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : k === "invite" && member ? router.push("/invite") : router.setParams({ tab: k }));
   const restOpen = more ?? false; // 每次進入一律收起（杜杜龍 2026-12-13）
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；每次進入一律收起，不因正在看的格子在裡面就自動展開（杜杜龍 2026-12-13）。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -133,6 +142,7 @@ export function MePage() {
         </View>
       ) : null}
       <View style={[styles.divider, { backgroundColor: c.border }]} />
+      {quickAdmin ? <MeQuickAdminSheet onClose={() => setQuickAdmin(false)} /> : null}
       {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
       {curLock ? (
         // 不能用的功能：格子照樣顯示，點了在這裡說明原因；訪客附登入鈕。

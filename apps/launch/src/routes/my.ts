@@ -12,21 +12,7 @@ import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats,
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
-import { eligibilityFor } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
-import type { D1Database } from "../d1.ts";
-
-/** 「我」頁各格子的點擊次數（最多記 20 種）。 */
-async function quickClicks(db: D1Database, sub: string): Promise<Record<string, number>> {
-  const row = await db.prepare("SELECT me_clicks FROM member_prefs WHERE member_sub = ?").bind(sub).first<{ me_clicks: string }>().catch(() => null);
-  try {
-    const o = row?.me_clicks ? (JSON.parse(row.me_clicks) as unknown) : null;
-    if (o && typeof o === "object") return Object.fromEntries(Object.entries(o as Record<string, unknown>).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "number").slice(0, 20)) as Record<string, number>;
-  } catch {
-    /* 壞掉的資料當成沒有 */
-  }
-  return {};
-}
 
 export const myRoutes: [string, RegExp, Handler][] = [
   // 個人名片（杜杜龍 2026-12-12）：「我 › 我的名片」讀目前內容與可選項目、存檔。
@@ -50,20 +36,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
     } catch {
       keys = [];
     }
-    // 後台設定的預設順序（杜杜龍 2026-12-12）：獎銜達到門檻的會員用 meQuickRank，其他人用 meQuickAll；會員自訂過（keys 有值）就照自己的。
+    // 預設順序依身份（杜杜龍 2026-12-15，取代獎銜門檻；不再依點擊次數排序）：非安麗會員／安麗會員消費者／安麗事業經營者各一組，
+    // 在「我」頁右上角「編輯」設定。會員自訂過（keys 有值）就照自己的。讀不到會員中心時用事業經營者那組。
     const app = (await loadConfig(ctx.db)).app;
-    const high = (await eligibilityFor(s, await ranks(ctx.db), [app.meQuickRankCode]).catch(() => new Map<string, boolean>())).get(app.meQuickRankCode) === true;
-    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], clicks: await quickClicks(ctx.db, s.sub), defaults: high ? app.meQuickRank : app.meQuickAll };
-  }],
-  // 點了哪個格子：次數加一（4 個快捷按鈕依次數把常用的排在最左邊；杜杜龍 2026-12-12）。
-  ["POST", /^\/me\/quick\/click$/, async (ctx) => {
-    const s = requireMember(ctx);
-    const key = (await readJson<{ key?: unknown }>(ctx.req)).key;
-    if (typeof key !== "string" || !/^[a-z]{2,20}$/.test(key)) return fail(400, "invalid_request", "格子代碼不正確");
-    const clicks = await quickClicks(ctx.db, s.sub);
-    clicks[key] = Math.min((clicks[key] ?? 0) + 1, 1_000_000);
-    await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_clicks) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_clicks = ?2").bind(s.sub, JSON.stringify(clicks)).run();
-    return { ok: true };
+    const view = s.kind === "central" ? await centralProfileView(s.sub, s.token).catch(() => null) : null;
+    const identity = !view ? "amway" : !view.enabled ? "non" : view.newcomer?.on ? "newcomer" : "amway";
+    const defaults = identity === "non" ? app.meQuickNon : identity === "newcomer" ? app.meQuickNewcomer : app.meQuickAmway;
+    return { keys: Array.isArray(keys) ? keys.filter((x) => typeof x === "string").slice(0, 4) : [], defaults, identity };
   }],
   ["PUT", /^\/me\/quick$/, async (ctx) => {
     const s = requireMember(ctx);

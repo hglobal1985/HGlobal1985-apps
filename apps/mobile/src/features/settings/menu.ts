@@ -47,7 +47,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
-      item("admin/me-buttons", "「我」頁按鈕順序", "按鈕順序", "apps-outline", "「我」頁 4 個快捷按鈕的全站預設順序：所有人一組、指定獎銜以上一組", sup, "我 按鈕 快捷 順序 配置"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
