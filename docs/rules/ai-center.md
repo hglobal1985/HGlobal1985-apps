@@ -21,3 +21,8 @@
 
 ## Claude 投入程度（杜杜龍 2026-12-16：「可否選擇模型的投入程度？低／中／高／超高」）
 - `ai_settings.claudeEffort`：`low` 低（預設）／`medium` 中／`high` 高／`xhigh` 超高，選項在 `CLAUDE_EFFORTS`。`callClaude` 每次讀設定送給 Anthropic（`output_config.effort`）。越高想得越仔細，但越慢、越花額度；抄字、整理欄位這類工作用低就夠。
+
+## AI 中心頁面（杜杜龍 2026-12-16 同意：只合併 AI 頁面，搜尋設定與人名關聯規則留在原處）
+- 設定頁分組：原「AI 與搜尋」拆成「**AI 中心**」（`admin/ai-models`＝AI 中心、`admin/ai-text`＝AI 辨識與整理，上方同組分頁切換）與「**搜尋**」（搜尋設定、人名關聯規則）。路由名稱不變（權限分配沿用）。
+- AI 中心頁（`app/admin/ai-models.tsx`）由上到下：①AI 模式大卡片（Claude／Cloudflare 兩顆大按鈕，按了確認後**立刻生效**；沒有 Claude 金鑰時 Claude 鈕灰色寫「還沒設定金鑰」；被自動切走時顯示橘色說明與上次試的時間；Claude 投入程度、額度恢復自動切回）②用量（Claude 本月約多少美元、Cloudflare 今天點數與每日上限）③各項 AI 工作（每項顯示現在實際用的模型；只能用 Cloudflare 的寫明原因；展開可選 Cloudflare 模型）④金鑰與連線 ⑤模型總表。除了模式切換，其他修改按下方「儲存」。
+- 自動切換的站內通知連到 `/admin/ai-models`。

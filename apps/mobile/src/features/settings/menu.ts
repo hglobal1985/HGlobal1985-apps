@@ -67,14 +67,22 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   },
   { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
   {
-    key: "ai",
-    title: "AI 與搜尋",
-    icon: "sparkles-outline",
+    key: "search",
+    title: "搜尋",
+    icon: "search-outline",
     items: [
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
       item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
-      item("admin/ai-models", "AI 模型", "AI 模型", "sparkles-outline", "切換逐字稿、關鍵字、語意搜尋用的 AI 模型，並比較花費", sup, "逐字稿 花費 模型"),
-      item("admin/ai-text", "AI 文字辨識", "文字辨識", "document-text-outline", "自訂 EDM 辨識文字要整理成哪些欄位（日期、時間、主題、講師…）", sup, "EDM 辨識 OCR"),
+    ],
+  },
+  {
+    // AI 中心（杜杜龍 2026-12-16）：AI 相關的頁面合成一組，上方分頁切換；搜尋設定與人名關聯規則留在「搜尋」。
+    key: "ai",
+    title: "AI 中心",
+    icon: "sparkles-outline",
+    items: [
+      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
+      item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
     ],
   },
   {
