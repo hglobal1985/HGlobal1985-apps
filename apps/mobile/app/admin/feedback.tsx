@@ -11,6 +11,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, Check, EmptyState, ErrorView, LoadingLadybug, LoadingView, Pill, Screen, SegmentTabs } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Tab = FeedbackStatus | "all";
 const TONE: Record<FeedbackStatus, "warning" | "accent" | "neutral" | "danger"> = { new: "warning", doing: "accent", done: "neutral", skip: "neutral" };
@@ -128,7 +129,7 @@ function SolveSheet({ item, onClose, onSend }: { item: FeedbackItem; onClose: ()
   return (
     <EditSheet title="標記已解決" onClose={onClose} onSave={() => onSend(reply.trim())} dirty={!!reply.trim()} saveLabel="解決並通知">
       <AppText tone="muted">會用站內通知＋Email 感謝「{item.memberName || "回報人"}」，並附上他當時回報的頁面連結（{item.page}）讓他再確認。</AppText>
-      <TextInput value={reply} onChangeText={setReply} multiline maxLength={500} placeholder="處理說明（選填），例如：已修正，請重新整理後再試" placeholderTextColor={c.textMuted} style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} accessibilityLabel="處理說明" />
+      <TextInput {...NO_AUTOFILL} value={reply} onChangeText={setReply} multiline maxLength={500} placeholder="處理說明（選填），例如：已修正，請重新整理後再試" placeholderTextColor={c.textMuted} style={[styles.input, { borderColor: c.border, color: c.text, backgroundColor: c.surface }]} accessibilityLabel="處理說明" />
     </EditSheet>
   );
 }

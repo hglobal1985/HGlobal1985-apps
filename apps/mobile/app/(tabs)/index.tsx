@@ -100,16 +100,13 @@ function HomeScreen() {
   const mine = pickRandom(mineAll, HOME_PICK, seed);
   // 推薦課程（杜杜龍 2026-12-15，取代原本「符合獎銜、尚未報名的課程」）：一律只顯示「和我相同中心」的中心 EDM；
   // 沒有設定中心的會員與訪客＝各中心的 EDM 隨機挑。綁了課程的 EDM 點了進那門課；只有圖片的點了進那個中心的頁面。
-  // 「設定 > APP 數值設定」的推薦規則只剩「隱藏已結束」還有用（全部都過期時照樣顯示，不留空白）。
-  const rules = config.app.rec;
+  // 已結束的活動 EDM 一律照樣顯示，不隱藏（杜杜龍 2026-12-15）；「設定 > APP 數值設定」的推薦規則對首頁已不適用。
   const myCenter = (member?.center ?? "").trim();
   const edms = useApi<HomeEdm[]>(`/home/edms${myCenter ? `?center=${encodeURIComponent(myCenter)}` : ""}`);
-  const today = new Date().toISOString().slice(0, 10);
   const byId = new Map(courses.map((x) => [x.id, x]));
   const centerLabel = new Map(courses.filter((x) => x.hostCenter).map((x) => [x.hostCenter!.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), x.hostCenter!]));
   const edmAll = edms.data ?? [];
-  const fresh = rules.hideEnded ? edmAll.filter((e) => !e.eventDate || e.eventDate >= today) : edmAll;
-  const edmItems: RailCourse[] = (fresh.length ? fresh : edmAll).map((e) => {
+  const edmItems: RailCourse[] = edmAll.map((e) => {
     const course = e.courseId ? byId.get(e.courseId) : undefined;
     const center = (myCenter && centerLabel.size === 0 ? myCenter : centerLabel.get(e.centerKey)) ?? (myCenter || e.centerKey);
     const href = e.courseId ? `/course/${e.courseId}` : { pathname: "/courses" as const, params: { center } };
