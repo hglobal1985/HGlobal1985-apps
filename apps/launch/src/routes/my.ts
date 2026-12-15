@@ -1,4 +1,3 @@
-import { rememberHglobalSystems, rememberMemberAmway } from "../core/sharers.ts";
 /** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
@@ -611,8 +610,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(400, "central_only", "只有中央會員可以使用");
       const view = await centralProfileView(s.sub, s.token);
-      if (view?.hglobalSystems.length && ctx.defer) ctx.defer(rememberHglobalSystems(ctx.db, view.hglobalSystems).catch(() => undefined)); // 相簿人物封面照判斷寰宇用
-      if (view && ctx.defer) ctx.defer(rememberMemberAmway(ctx.db, s.sub, view.enabled).catch(() => undefined)); // 身份是「非安麗會員」的會員也歸到人物封面照「非寰宇」
       return view ?? fail(502, "central_unavailable", UPGRADING_MSG);
     },
   ],
@@ -752,7 +749,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (setAmway !== null) {
         const msg = await centralSetAmway(s.token, setAmway);
         if (msg) errors.push(msg);
-        else await rememberMemberAmway(ctx.db, s.sub, setAmway).catch(() => undefined); // 人物封面照「非寰宇」判斷用
       }
       if (setNewcomer !== null && !errors.length) {
         const r = await centralWriteField(s.token, "amway_newcomer", setNewcomer);

@@ -487,6 +487,7 @@ export async function purgeMember(db: D1Database, sub: string, actor: string, ac
   await db.prepare("DELETE FROM push_subscriptions WHERE member_sub = ?").bind(sub).run();
   await db.batch([
     db.prepare("DELETE FROM comment_likes WHERE liker_sub = ?").bind(sub),
+    db.prepare("DELETE FROM member_hglobal WHERE member_sub = ?").bind(sub), // 是不是寰宇（串接指令 2026-12-16.1）
     db.prepare("DELETE FROM course_comments WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM locker_comments WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM comment_blocks WHERE member_sub = ? OR blocked_sub = ?").bind(sub, sub),
