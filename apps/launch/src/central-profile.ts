@@ -252,10 +252,10 @@ export function forgetUpdated(v: unknown): string[] {
 }
 
 /** 把一個欄位寫回會員中心（用會員本人的 token）。失敗時回中央的錯誤訊息。 */
-export async function centralWriteField(token: string, key: "job_title" | "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "amway_newcomer" | "app_referral" | "app_referral_detail", value: string | boolean | null): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
+export async function centralWriteField(token: string, key: "job_title" | "legal_name" | "display_name" | "education_system" | "education_center" | "rank" | "upline_platinum" | "upline_diamond" | "after_meeting_group" | "join_date" | "amway_newcomer" | "app_referral" | "app_referral_detail", value: string | boolean | null, /** 邀請註冊的中心免審核（串接指令 2026-12-15.3）：只有 education_center 會帶；邀請人的中央會員代號，由伺服器依邀請紀錄查出來。 */ referrerMemberId?: string): Promise<{ ok: true; status: string | null } | { ok: false; status: number; message: string; /** 中央 error.details.reason（例如 use_hglobal_center）。 */ reason?: string }> {
   const path = key === "legal_name" || key === "display_name" || key === "job_title" ? `/v1/me/profile/fields/${key}` : `/v1/me/amway/fields/${key}`;
   // 職稱是多項標籤（中央 job_title 為文字陣列）：面板的一個字串拆成陣列再送；空白＝清空（空陣列）。
-  const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value: key === "job_title" ? jobTitleList(typeof value === "string" ? value : null) : value }) });
+  const res = await callCentral(token, path, { method: "PUT", body: JSON.stringify({ value: key === "job_title" ? jobTitleList(typeof value === "string" ? value : null) : value, ...(key === "education_center" && referrerMemberId ? { referrer_member_id: referrerMemberId } : {}) }) });
   if (!res) return { ok: false, status: 502, message: "會員中心暫時無法連線，請稍後再試" };
   const b = (await res.json().catch(() => null)) as { status?: string; updated_members?: unknown; error?: { message?: string; details?: { reason?: string } } } | null;
   if (!res.ok) return { ok: false, status: res.status === 403 ? 403 : res.status === 422 ? 422 : 502, message: b?.error?.message ?? "會員中心拒絕了這次修改", reason: b?.error?.details?.reason };
