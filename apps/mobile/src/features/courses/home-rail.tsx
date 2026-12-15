@@ -106,7 +106,8 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
         if (g.dx < -w * 0.18 || g.vx < -0.4) next = p + 1;
         else if (g.dx > w * 0.18 || g.vx > 0.4) next = p - 1;
         pausedUntil.current = Date.now() + livePause.current * 1000;
-        slideTo(Math.max(0, Math.min(n - 1, next)));
+        // 循環（杜杜龍 2026-12-15）：最後一張再往左滑回到第一張，第一張再往右滑跳到最後一張。
+        slideTo(n > 1 ? (next + n) % n : 0);
       },
       onPanResponderTerminate: () => {
         pausedUntil.current = Date.now() + livePause.current * 1000;
