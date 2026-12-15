@@ -70,7 +70,7 @@ function HomeScreen() {
   );
   const { config } = useUiConfig();
   const notices = useApi<Announcement[]>("/announcements", { early: true });
-  const [noticeOpen, setNoticeOpen] = useState(false); // 點跑馬燈：開完整公告清單（超級管理員可在裡面修改、刪除）
+  const [noticeOpen, setNoticeOpen] = useState<{ id?: string } | null>(null); // 點跑馬燈：超級管理員直接修改點到的那則；其他人看完整公告清單
   const courses = data ?? [];
   const mine = courses
     // 與「學習中」同一份判斷（lib/course-opens.ts：已開通或播放超過 1%；純教材播放過也算，杜杜龍 2026-12-10）；還沒學完的在前，同一組依最近一次開啟。
@@ -118,7 +118,7 @@ function HomeScreen() {
         </View>
         <LoginPrompt />
         {shortLand ? null : <InstallCard dismissible />}
-        {noticeClosed ? null : <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={() => setNoticeOpen(true)} onClose={() => setNoticeClosed(true)} />}
+        {noticeClosed ? null : <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={(i) => setNoticeOpen({ id: notices.data?.[i]?.id })} onClose={() => setNoticeClosed(true)} />}
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {!data && !error ? <LoadingView /> : null}
         {data ? (
@@ -174,7 +174,7 @@ function HomeScreen() {
         ) : null}
       </View>
     </ScrollView>
-    {noticeOpen ? <HomeBroadcastSheet onClose={() => setNoticeOpen(false)} onChanged={notices.reload} /> : null}
+    {noticeOpen ? <HomeBroadcastSheet editId={noticeOpen.id} onClose={() => setNoticeOpen(null)} onChanged={notices.reload} /> : null}
     </>
   );
 }
