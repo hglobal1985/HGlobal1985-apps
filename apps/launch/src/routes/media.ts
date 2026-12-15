@@ -406,7 +406,8 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
         if (!ctx.env.IMAGES) return null;
         const t = (await loadConfig(ctx.db)).app.thumb;
         if (!t.widths.includes(wq) && !THUMB_WIDE_WIDTHS.includes(wq) && wq !== THUMB_AVATAR_WIDTH) return null;
-        return new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
+        // __thumb2：2026-12-15 前 AVIF 不能縮時，原圖被放進同一個快取位置；換新位置讓舊的原圖快取失效。
+        return new Request(`${ctx.url.origin}/__thumb2/${encodeURIComponent(key)}?v=${vq}&w=${wq}&s=${thumbSig(t)}&f=${thumbFormat(t.format)}`);
       };
       if (edgeCache) {
         try {
@@ -472,7 +473,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
           let cacheKey: Request | null = null;
           let cache: Cache | null = null;
           try {
-            cacheKey = new Request(`${ctx.url.origin}/__thumb/${encodeURIComponent(key)}?v=${ctx.url.searchParams.get("v") ?? ""}&w=${w}&s=${thumbSig(t)}&f=${fmt}`);
+            cacheKey = new Request(`${ctx.url.origin}/__thumb2/${encodeURIComponent(key)}?v=${ctx.url.searchParams.get("v") ?? ""}&w=${w}&s=${thumbSig(t)}&f=${fmt}`);
             cache = (caches as unknown as { default: Cache }).default;
             const hit = await cache.match(cacheKey);
             // 快取取出的回應標頭是唯讀的，後面統一加標頭（cors、server-timing）會丟出例外＝1101、圖片空白；複製成可修改的回應再回傳。
