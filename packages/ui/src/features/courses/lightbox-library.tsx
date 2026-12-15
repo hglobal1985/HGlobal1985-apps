@@ -135,7 +135,10 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   };
   const gap = 10;
   // 大螢幕開側邊欄時，主畫面變窄（相簿往右推）：資料夾卡片的欄數與寬度隨主畫面寬度算（杜杜龍 2026-11-25）。
-  const mainW = win.width - insets.left - insets.right - 16 * 2;
+  // 電腦網頁版直式視窗（杜杜龍 2026-12-15 回報一列只剩 1 個）：視窗寬度含捲軸，算出來的 2 欄放不下被擠成 1 欄；
+  // 改用格子實際量到的寬度（已扣掉捲軸），量到之前才用視窗寬度估。
+  const [gridW, setGridW] = useState(0);
+  const mainW = gridW || win.width - insets.left - insets.right - 16 * 2;
   const colsFor = (w: number) => (w >= 900 ? 5 : w >= 640 ? 4 : w >= 420 ? 3 : 2); // 手機直式 2 個；手機橫式、平板、電腦自動增加（杜杜龍 2026-12-15）
   const cols = colsFor(mainW);
   const cardW = Math.floor((mainW - gap * (cols - 1)) / cols);
@@ -468,7 +471,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
             />
           </View>
         ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 14 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32 }}>
+          <View style={{ gap: 14 }} onLayout={(e) => setGridW(Math.floor(e.nativeEvent.layout.width))}>
           {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
           {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>讀取中…</AppText> : null}
           {scope === "all" && key ? (
@@ -487,6 +491,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               {key ? photosBlock() : null}
             </>
           )}
+          </View>
         </ScrollView>
         )}
       </View>

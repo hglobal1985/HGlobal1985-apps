@@ -38,21 +38,55 @@ function save(v: MeTileKey[]): void {
  * 記住選了哪幾個（放在頁面最上面呼叫）。**存在雲端、所有裝置同步**（杜杜龍 2026-12-11，`GET/PUT /me/quick`）：
  * 先用這支裝置上次記的畫出來（不閃），伺服器的回來後以伺服器為準；改了立刻存雲端。
  */
-export function useQuickPicked(on: boolean, /** 還沒問到伺服器（或訪客）時用的預設順序：後台設定的「所有人」那一組。 */ fallback: string[]): [MeTileKey[], (v: MeTileKey[]) => void, MeTileKey[]] {
+/**
+ * 這位會員身份的預設順序也記在這支裝置（杜杜龍 2026-12-15「進『我』會先跳學習中才又跳 LINE儲存櫃」）：
+ * 下次進來直接用記住的那組畫第一個格子，不再先用全站預設畫一次再換；伺服器回來不同才更新。鍵含會員與檢視中的身份。
+ */
+const DEF_KEY = "hglobal:me-quick-defaults";
+const defMem = new Map<string, string[]>();
+function loadDefaults(who: string): string[] | null {
+  if (defMem.has(who)) return defMem.get(who)!;
+  try {
+    const v = Platform.OS === "web" && typeof localStorage !== "undefined" ? localStorage.getItem(`${DEF_KEY}:${who}`) : null;
+    const a = v ? (JSON.parse(v) as unknown) : null;
+    if (Array.isArray(a) && a.every((x) => typeof x === "string")) {
+      defMem.set(who, a);
+      return a;
+    }
+  } catch {
+    /* 讀不到就等伺服器 */
+  }
+  return null;
+}
+function saveDefaults(who: string, v: string[]): void {
+  defMem.set(who, v);
+  try {
+    if (Platform.OS === "web" && typeof localStorage !== "undefined") localStorage.setItem(`${DEF_KEY}:${who}`, JSON.stringify(v));
+  } catch {
+    /* 存不了就只記在這次開啟期間 */
+  }
+}
+
+/** 回傳 [自訂, 存自訂, 預設順序, 預設順序是否已確定（false＝第一次進來、伺服器還沒回，先不要決定打開哪一格）]。 */
+export function useQuickPicked(on: boolean, /** 訪客或伺服器失敗時用的預設順序：後台設定的「所有人」那一組。 */ fallback: string[], /** 會員＋檢視中的身份（記住預設順序用）。 */ who = ""): [MeTileKey[], (v: MeTileKey[]) => void, MeTileKey[], boolean] {
   const [picked, setPicked] = useState<MeTileKey[]>(load);
-  const [defaults, setDefaults] = useState<string[] | null>(null);
+  const [defaults, setDefaults] = useState<string[] | null>(() => loadDefaults(who));
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!on) return;
     let alive = true;
+    setDefaults(loadDefaults(who));
     api<{ keys: string[]; defaults?: string[] }>("GET", "/me/quick").then((r) => {
       if (!alive) return;
       save(r.keys as MeTileKey[]);
       setPicked(r.keys as MeTileKey[]);
-      if (r.defaults?.length) setDefaults(r.defaults); // 依這位會員的身份（三種）決定用哪一組預設
-    }, () => undefined);
+      const d = r.defaults?.length ? r.defaults : fallback; // 依這位會員的身份（三種）決定用哪一組預設
+      saveDefaults(who, d);
+      setDefaults(d);
+    }, () => alive && setFailed(true));
     return () => void (alive = false);
-  }, [on]);
-  return [on ? picked : [], (v) => (save(v), setPicked(v), void api("PUT", "/me/quick", { keys: v }).catch(() => flashText("沒有存到雲端，請再試一次"))), ((on ? defaults : null) ?? fallback) as MeTileKey[]];
+  }, [on, who]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [on ? picked : [], (v) => (save(v), setPicked(v), void api("PUT", "/me/quick", { keys: v }).catch(() => flashText("沒有存到雲端，請再試一次"))), ((on ? defaults : null) ?? fallback) as MeTileKey[], !on || !!defaults || failed];
 }
 /** 把所有格子分成「快捷」與「其他」：選的裡面現在有的，不足 4 個就依預設順序、再依原本順序遞補。 */
 export function splitQuick(tiles: MeTile[], picked: MeTileKey[], /** 這位會員身份的預設順序（會員沒自訂時用；自訂不足 4 個時遞補）。 */ defaults: MeTileKey[] = []): { quick: MeTile[]; rest: MeTile[]; keys: MeTileKey[] } {

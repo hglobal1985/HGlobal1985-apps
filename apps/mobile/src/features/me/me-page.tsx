@@ -22,7 +22,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { TEAM_LOCK_REASON } from "@/features/team/team-learning";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
-import { FinishedPanel, LearningPanel, ResumeCard, useMyLearning } from "./me-learning";
+import { FinishedPanel, LearningPanel, useMyLearning } from "./me-learning";
 import { MyListsPanel } from "./me-lists";
 import { CommentsPanel, OrdersPanel, StagePanel, type MyPeople } from "./me-misc";
 
@@ -30,7 +30,7 @@ import { CommentsPanel, OrdersPanel, StagePanel, type MyPeople } from "./me-misc
  * 「我」（底部主選單第三格，杜杜龍 2026-12-07 選方案 3「宮格入口式」）：
  * 個人資訊卡＋原「學習中」頁＋原設定頁前三項（我的最愛、訂單紀錄→更名「報名紀錄」；我的書櫃已於 2026-12-15 永久移除）＋自己的個人頁（上台、留言、成就）
  * 全部合併在這唯一的窗口，舊頁面永久移除（舊網址 /orders、/my-lists、/achievements 只剩轉到這裡對應的格子）。
- * 版面：個人資訊卡 → 回到剛才的學習 → 宮格（第一列：報名紀錄、我的最愛、留言；第二列：學習中、已完成、上台、成就）→ 選中那一格的內容。
+ * 版面：個人資訊卡 → 宮格（第一列：報名紀錄、我的最愛、留言；第二列：學習中、已完成、上台、成就）→ 選中那一格的內容。
  * 選哪一格記在網址 ?tab=（通知、其他頁面可以直接連到某一格）；沒指定＝第一個快捷按鈕的功能（杜杜龍 2026-12-15）。
  * 至尊模式沿用同一頁：沒有開放的功能（清單、留言、成就）格子自動不出現；報名紀錄只在網頁版（Apple／Google 規範）。
  */
@@ -47,7 +47,7 @@ export function MePage() {
   const [more, setMore] = useState<boolean | null>(null);
   const { config } = useUiConfig();
   // 自訂快捷按鈕已移除（杜杜龍 2026-12-15）：一律照超級管理員替這個身份設定的順序（以前會員自訂過的也不再用）。
-  const [, , quickDefaults] = useQuickPicked(!!member, config.app.meQuickAll);
+  const [, , quickDefaults, quickReady] = useQuickPicked(!!member, config.app.meQuickAll, member ? `${member.sub}${member.viewAs ? ":view" : ""}` : "");
   const assist = useApi<AssistMe>(member ? "/assist/me" : null);
   const [quickAdmin, setQuickAdmin] = useState(false);
   const isWeb = Platform.OS === "web";
@@ -99,6 +99,7 @@ export function MePage() {
   // 沒指定格子時，預設打開「第一個快捷按鈕」的功能（杜杜龍 2026-12-15：三種身份的第一個按鈕不同，各自依自己的第一個按鈕）。
   // 第一個是會另開一頁的（我的團隊、邀請註冊）就跳過、用下一個，免得一進「我」就被帶離開。
   const firstTile = q.quick.find((t) => t.key !== "team" && t.key !== "invite")?.key ?? "learning";
+  const waiting = !tab && !quickReady;
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : firstTile;
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
@@ -120,7 +121,7 @@ export function MePage() {
       {/* 4 個快捷按鈕同一列，最右邊一欄小圖示＝展開其他功能（「自訂快捷按鈕」已移除，杜杜龍 2026-12-15）。 */}
       <MeGrid
         tiles={q.quick}
-        value={cur}
+        value={waiting ? ("" as MeTileKey) : cur}
         cols={cols}
         onChange={pickTab}
         trailing={
@@ -144,8 +145,9 @@ export function MePage() {
         member ? <EmptyState icon="lock-closed-outline" title="目前還不能使用" body={curLock} /> : <GuestGate body={curLock} />
       ) : (
         <>
-      {/* 回到剛才的學習：只在點「學習中」時顯示，位置在宮格下方（杜杜龍 2026-12-07）。 */}
-      {cur === "learning" ? <ResumeCard l={learning} /> : null}
+      {/* 「回到剛才的學習」整組已移除（杜杜龍 2026-12-15）。 */}
+      {/* 第一次進來、還不知道這個身份的第一個按鈕時先顯示讀取中，不先打開學習中再跳走（杜杜龍 2026-12-15）。 */}
+      {waiting ? <LoadingView /> : (<>
       {cur === "orders" ? <OrdersPanel /> : null}
       {cur === "lists" ? <MyListsPanel /> : null}
       {cur === "comments" ? <CommentsPanel p={people} /> : null}
@@ -157,11 +159,12 @@ export function MePage() {
       {cur === "card" ? <CardPanel /> : null}
       {cur === "team" ? <TeamRedirect /> : null}
       {cur === "invite" && member ? <InviteRedirect /> : null}
+      </>)}
         </>
       )}
     </Screen>
     {/* Line儲存櫃的右下角綠色＋（上傳、新增連結、新增資料夾）：打開儲存櫃而且可以編輯時才出現。 */}
-    {cur === "locker" && !curLock ? <LockerAddFab /> : null}
+    {cur === "locker" && !curLock && !waiting ? <LockerAddFab /> : null}
     </View>
   );
 }
