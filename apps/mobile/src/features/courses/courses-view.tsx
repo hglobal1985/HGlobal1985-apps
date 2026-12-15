@@ -658,9 +658,9 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const stats = useCoverStats("center", activeCenter === ALL ? null : activeCenter, `/courses?center=${encodeURIComponent(activeCenter)}`);
   const sch = useCenterSchedules(activeCenter === ALL ? "" : activeCenter);
   const [bcTick, setBcTick] = useState(0); // 新增、修改公告後加一，公告橫條重新讀取
-  // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心的公告；其他頁面只有超級管理員（首頁公告）。
-  const canAnnounce = activeCenter !== ALL ? canEditArt : isSuperAdmin(member);
-  const announceTargets: BroadcastTarget[] = activeCenter !== ALL ? [{ scope: "center", name: activeCenter, label: `${centerTitle(activeCenter)}公告` }] : [{ scope: "home", label: "首頁公告" }];
+  // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心的公告。首頁公告只在首頁點跑馬燈新增、修改（杜杜龍 2026-12-15），這裡不再有。
+  const canAnnounce = activeCenter !== ALL ? canEditArt : false;
+  const announceTargets: BroadcastTarget[] = activeCenter !== ALL ? [{ scope: "center", name: activeCenter, label: `${centerTitle(activeCenter)}公告` }] : [];
   // 中心 EDM 搜尋（杜杜龍 2026-11-23）：上方搜尋框輸入的字，比對 AI 從海報辨識出的文字與活動日期。
   const edmShown = useMemo(() => {
     const k = q.trim().toLowerCase();

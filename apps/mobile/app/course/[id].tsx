@@ -885,11 +885,11 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       })() : null}
       {moveTarget ? <MoveToBlockSheet items={blockGroup} lesson={moveTarget} onPick={(id) => (moveToBlock(moveTarget, id), setMoveTarget(null))} onClose={() => setMoveTarget(null)} /> : null}
       {/* 右下角「＋新增教材」（杜杜龍 2026-11-23：每張卡的頁面都要有新增鈕）；杜杜龍 2026-12-10 改：預設隱藏，按上方「編輯」進入編輯模式才出現。 */}
-      {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && editing ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
+      {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && editing ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) && course.series ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
       {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet；原本在「封面相簿」面板裡的長條按鈕移到這裡）。 */}
       {coverUpOpen ? <UploadSheet title="上傳封面照片" hint="放進這張教材卡的封面輪播相簿（也會出現在相簿頁的課程資料夾）。" kind="course" ownerKey={course.id} onClose={() => setCoverUpOpen(false)} onDone={() => undefined} /> : null}
       {newCardOpen ? <NewCourseSheet onClose={() => setNewCardOpen(false)} defaultSeries={course.series || undefined} /> : null}
-      {composeOpen ? <BroadcastComposer targets={[...(course.series ? [{ scope: "series" as const, name: course.series, label: `${course.series}系列公告` }] : []), { scope: "home" as const, label: "首頁公告" }]} onClose={() => setComposeOpen(false)} onDone={() => undefined} /> : null}
+      {composeOpen ? <BroadcastComposer targets={[...(course.series ? [{ scope: "series" as const, name: course.series, label: `${course.series}系列公告` }] : [])]} onClose={() => setComposeOpen(false)} onDone={() => undefined} /> : null}
       {lessonSheet ? <LessonSheet course={course} lesson={course.lessons.find((l) => l.id === lessonSheet.id) ?? lessonSheet} onClose={() => setLessonSheet(null)} /> : null}
     </View>
   );

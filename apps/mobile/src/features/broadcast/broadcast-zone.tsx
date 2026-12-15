@@ -12,6 +12,7 @@ import { centerShort } from "@/features/format";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { BroadcastBand, BroadcastSheet } from "./broadcast-band";
 import { useBroadcasts, type BroadcastItem } from "./use-broadcasts";
+import { BroadcastComposer } from "./broadcast-composer";
 
 /**
  * 「公告區」一整塊（黃色橫條＋點開的完整公告清單，有權限的人可在清單裡修改、刪除）：放在任何頁面封面正下方、頁面內容的第一個元素即可。
@@ -41,19 +42,21 @@ export function BroadcastZone({ center, series, title, gutter, reloadKey, flush 
  * 杜杜龍 2026-12-15「點擊公告，可以修改公告」：有權限修改的人（超級管理員）點一下就直接打開「修改公告」面板（點到哪則改哪則）；
  * 其他人、或至尊模式（不顯示管理鈕）仍是完整公告清單。
  */
-export function HomeBroadcastSheet({ onClose, onChanged, editId }: { onClose: () => void; onChanged: () => void; /** 點到的那則公告編號。 */ editId?: string }) {
+export function HomeBroadcastSheet({ onClose, onChanged, editId, add = false }: { onClose: () => void; onChanged: () => void; /** 點到的那則公告編號。 */ editId?: string; /** 直接開「新增首頁公告」（首頁沒有公告時，超級管理員點「＋ 新增首頁公告」）。 */ add?: boolean }) {
   const bc = useBroadcasts({ home: true });
   const adminEdit = useFeature("adminEdit");
-  const [listMode, setListMode] = useState(false);
-  if (!bc.data) return null;
+  const [mode, setMode] = useState<"edit" | "list" | "add">(add ? "add" : "edit");
   const changed = () => (bc.reload(), onChanged());
+  // 新增首頁公告（杜杜龍 2026-12-15：首頁公告只在首頁管理，其他頁面的＋與設定頁都不再有）。
+  if (mode === "add") return <BroadcastComposer targets={[{ scope: "home", label: "首頁公告" }]} onClose={onClose} onDone={changed} />;
+  if (!bc.data) return null;
   const target = editId ? bc.data.items.find((x) => x.id === editId) : undefined;
-  if (!listMode && target?.canEdit && adminEdit) return <BroadcastEditSheet item={target} onClose={onClose} onChanged={changed} onShowAll={() => setListMode(true)} />;
+  if (mode === "edit" && target?.canEdit && adminEdit) return <BroadcastEditSheet item={target} onClose={onClose} onChanged={changed} onShowAll={() => setMode("list")} onAdd={() => setMode("add")} />;
   return <BroadcastSheet title="首頁公告" items={bc.data.items} onClose={onClose} onChanged={changed} />;
 }
 
 /** 修改一則公告（EditSheet：有改沒存時按取消、上一頁、返回手勢都會詢問）。 */
-function BroadcastEditSheet({ item, onClose, onChanged, onShowAll }: { item: BroadcastItem; onClose: () => void; onChanged: () => void; onShowAll: () => void }) {
+function BroadcastEditSheet({ item, onClose, onChanged, onShowAll, onAdd }: { item: BroadcastItem; onClose: () => void; onChanged: () => void; onShowAll: () => void; onAdd: () => void }) {
   const { c } = useTheme();
   const [text, setText] = useState(item.text);
   const [busy, setBusy] = useState(false);
@@ -84,6 +87,7 @@ function BroadcastEditSheet({ item, onClose, onChanged, onShowAll }: { item: Bro
         {`${text.length}/300 字`}
       </AppText>
       <View style={styles.btns}>
+        <Button variant="secondary" icon="add" label="新增公告" disabled={busy || text !== item.text} onPress={onAdd} />
         <Button variant="secondary" label="看全部公告" disabled={busy} onPress={onShowAll} />
         <Button variant="ghost" label="刪除這則" disabled={busy} onPress={() => void remove()} />
       </View>

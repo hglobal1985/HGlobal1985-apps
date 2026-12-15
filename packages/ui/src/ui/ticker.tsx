@@ -5,7 +5,7 @@ import { radius, space } from "@/theme/tokens";
 import { Icon } from "./icon";
 import { AppText } from "./text";
 
-const ROW = 48; // 每則公告一格的高度（最多兩行字）
+const ROW = 58; // 每則公告一格的高度（最多兩行字；2026-12-15 字放大成 headline 後加高）
 const DEFAULT_EVERY = 4000; // 自動輪播間隔（預設；實際由「設定 > APP 數值設定」帶入）
 const DEFAULT_PAUSE = 8000; // 手指滑過之後暫停自動輪播的時間（預設）
 
@@ -15,7 +15,7 @@ const DEFAULT_PAUSE = 8000; // 手指滑過之後暫停自動輪播的時間（�
  */
 export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pauseMs = DEFAULT_PAUSE }: { items: string[]; onClose?: () => void; /** 點一下公告（首頁：有權限的人直接修改點到的那則，其他人看完整公告清單）；i＝點到第幾則。 */ onPress?: (i: number) => void; everyMs?: number; pauseMs?: number }) {
   const { scheme } = useTheme();
-  // 亮眼配色（杜杜龍 2026-12-15「公告區塊顏色配置要更亮眼明顯」）：網站標準亮黃底＋橘色粗框＋深咖啡粗體字，喇叭放在橘色圓底裡。
+  // 亮眼配色（杜杜龍 2026-12-15「公告區塊顏色配置要更亮眼明顯」）；字放大（headline 17）、置中對齊（杜杜龍 2026-12-15）：網站標準亮黃底＋橘色粗框＋深咖啡粗體字，喇叭放在橘色圓底裡。
   const bg = scheme === "dark" ? "#F5C518" : "#FFD43B";
   const fg = scheme === "dark" ? "#2A1D00" : "#4A2E00";
   const edge = "#F08C00";
@@ -86,7 +86,7 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
       >
         {rows.map((text, i) => (
           <Pressable key={`${i}-${text}`} accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={() => onPress?.(i % items.length)} style={styles.row}>
-            <AppText variant="callout" numberOfLines={2} style={{ color: fg, fontWeight: "800" }}>
+            <AppText variant="headline" numberOfLines={2} style={{ color: fg, fontWeight: "800", textAlign: "center" }}>
               {text}
             </AppText>
           </Pressable>
