@@ -131,6 +131,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/share-defaults", title: "分享預設值", kind: "open", base: [], api: [], config: ["share"] },
   { route: "admin/notice-delivery", title: "通知寄送設定", kind: "open", base: [], api: [], config: ["app.emailModes", "app.quietFrom", "app.quietTo", "app.digestHour", "app.taskDigest"] },
   // 其他
+  { route: "admin/feedback", title: "問題回報", kind: "open", base: [], api: ["/admin/feedback*"] },
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
   { route: "admin/assist-members", title: "我負責的會員", kind: "locked", base: [], api: [], why: "誰是協助窗口、負責哪些會員，是由會員中心的資料決定的，行動大學不另外分配。" },
   { route: "admin/backups", title: "備份還原", kind: "locked", base: [], api: [], why: "還原會覆蓋整個網站的正式資料，固定只有超級管理員可以使用。" },

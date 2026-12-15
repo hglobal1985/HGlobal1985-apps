@@ -38,6 +38,7 @@ const ICON: Record<NoticeType, ComponentProps<typeof Ionicons>["name"]> = {
   comment: "chatbubbles-outline",
   locker_comment: "file-tray-full-outline",
   invite: "people-outline",
+  feedback: "chatbox-ellipses-outline",
 };
 
 /**
