@@ -36,6 +36,9 @@ import { useSearchEngine } from "@/features/search/use-search-engine";
 import { useVoice } from "./use-voice";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
+/** 至尊首頁公告按 ✕ 關掉了（這次開著 App 期間有效）。 */
+let elderNoticeClosed = false;
+
 /** 「繼續上課」：最近學過、還沒學完的課（都學完就拿最近學的那一門）。 */
 function lastCourse(courses: CourseSummary[]): CourseSummary | null {
   const learning = courses
@@ -93,6 +96,8 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const { config } = useUiConfig();
   const notices = useApi<Announcement[]>(mode === "home" ? "/announcements" : null);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  // 至尊首頁的公告置頂、右邊有 ✕ 可以關（杜杜龍 2026-12-15）；關掉後這次開著 App 都不再出現，重新打開 App 才又顯示。
+  const [noticeClosed, setNoticeClosed] = useState(elderNoticeClosed);
   const myCenter = (member?.center ?? "").trim();
   // 從搜尋結果點「中心卡」會帶 ?center=中心名稱 來到課程分頁：直接打開該中心頁（杜杜龍 2026-11-25）。
   const { center: centerParam } = useLocalSearchParams<{ center?: string }>();
@@ -147,8 +152,8 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
       </View>
       {member || voice.listening ? null : <LoginPrompt />}
       {/* 首頁公告（和超派首頁同一份跑馬燈，杜杜龍 2026-12-15 至尊同步）：長輩也要看得到公告；字會自動縮到整則放得下。搜尋中、說話中不顯示。點了看完整公告（只能看）。 */}
-      {mode === "home" && !q.trim() && !voice.listening && (notices.data?.length ?? 0) > 0 ? (
-        <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={() => setNoticeOpen(true)} />
+      {mode === "home" && !noticeClosed && !q.trim() && !voice.listening && (notices.data?.length ?? 0) > 0 ? (
+        <Ticker items={(notices.data ?? []).map((n) => n.text)} everyMs={config.app.tickerSec * 1000} pauseMs={config.app.tickerPauseSec * 1000} onPress={() => setNoticeOpen(true)} onClose={() => ((elderNoticeClosed = true), setNoticeClosed(true))} />
       ) : null}
     </View>
   );
@@ -288,7 +293,8 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
         />
         )
       ) : (
-        <View style={[styles.inner, pad, { flex: 1, gap: space.md, paddingBottom: space.md }]}>
+        // 內容放不下時改成上下捲動（杜杜龍 2026-12-15 回報：字放大＋公告＋兩顆大按鈕時，麥克風疊到公告上），不再擠壓重疊。
+        <ScrollView style={styles.fill} contentContainerStyle={[styles.inner, pad, { flexGrow: 1, gap: space.md, paddingBottom: 96 }]} keyboardShouldPersistTaps="handled">
           {body}
           {cont && !voice.listening ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`繼續上課：${cont.title}`} onPress={() => router.push(`/course/${cont.id}`)} style={({ pressed }) => [styles.cont, { backgroundColor: c.navPill, opacity: pressed ? 0.85 : 1 }]}>
@@ -318,7 +324,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
               <Ionicons name="chevron-forward" size={24} color={c.accent} />
             </Pressable>
           ) : null}
-        </View>
+        </ScrollView>
       )}
       {noticeOpen ? <HomeBroadcastSheet onClose={() => setNoticeOpen(false)} onChanged={notices.reload} /> : null}
     </View>
