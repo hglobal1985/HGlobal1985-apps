@@ -355,7 +355,17 @@ export const assistRoutes: [string, RegExp, Handler][] = [
         const o = v as { display?: unknown; partner?: unknown; partner_name?: unknown; name?: unknown };
         return str(o.display) || str(o.partner_name) || str(o.partner) || str(o.name) || "另一位";
       };
-      const items = (Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [])
+      let raw = Array.isArray(r.body.items) ? (r.body.items as Record<string, unknown>[]) : [];
+      // 同音字／錯字（杜杜龍 2026-12-15 方案 A，不用 AI）：符合的少於 5 個時，用打的每一個字（最多 3 個）再問，挑讀音全同或 3 字以上只錯 1 字的人。
+      const chars = [...new Set(q.normalize("NFKC").match(/[\u3400-\u9fff]/g) ?? [])].slice(0, 3);
+      if (raw.length < 5 && chars.length >= 2) {
+        const { nameTypoMatch } = await import("../phonetic-search.ts");
+        const more = await Promise.all(chars.map((c) => assistCall(s.token, `assist/couples/people?q=${encodeURIComponent(c)}`).then((x) => (x.status === 200 && Array.isArray(x.body?.items) ? (x.body.items as Record<string, unknown>[]) : []), () => [])));
+        const key = (o: Record<string, unknown>) => `${o.member_id ?? ""}|${o.person_id ?? ""}|${o.name ?? ""}`;
+        const have = new Set(raw.map(key));
+        for (const o of more.flat()) if (typeof o.name === "string" && nameTypoMatch(q, o.name) && !have.has(key(o))) (have.add(key(o)), raw = [...raw, o]);
+      }
+      const items = raw
         .map((o): CouplePeopleItem => {
           const a = str(o.avatar_url);
           return {

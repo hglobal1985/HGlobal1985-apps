@@ -119,6 +119,30 @@ export function editWithin1(a: string, b: string): boolean {
   return x.length > y.length ? x.slice(i + 1).join("") === y.slice(i).join("") : x.slice(i).join("") === y.slice(i + 1).join("");
 }
 
+type TypoPool = "app_referral_friend" | "upline_platinum" | "upline_diamond" | "after_meeting_group";
+/** 字面符合的建議少於這個數，才另外找同音字／錯字的寫法（省得每打一個字都多問會員中心好幾次）。 */
+export const TYPO_BELOW = 5;
+/**
+ * 同音字／錯字的建議（杜杜龍 2026-12-15 方案 A，不用 AI；比對規則見 phonetic-search.ts 的 nameTypoMatch）：
+ * 用打的每一個中文字（最多 4 個）去問會員中心詞庫，再挑出讀音全同、或 3 字以上只錯 1 字的名字。
+ * 夫妻「甲、乙」任一位符合：split＝true 回那一位的名字（朋友介紹是「人」），否則回整筆（上手欄位要存整筆）。
+ */
+export async function centralTypoHints(token: string, pools: TypoPool[], q: string, central: (token: string, pool: TypoPool, q: string) => Promise<string[]>, split = false): Promise<string[]> {
+  const raw = q.trim().slice(0, 30);
+  const chars = [...new Set(raw.normalize("NFKC").match(/[\u3400-\u9fff]/g) ?? [])].slice(0, 4);
+  if (chars.length < 2) return [];
+  const { nameTypoMatch } = await import("../phonetic-search.ts");
+  const lists = await Promise.all(pools.flatMap((p) => chars.map((c) => central(token, p, c).catch(() => [] as string[]))));
+  const out: string[] = [];
+  for (const x of new Set(lists.flat())) {
+    const people = parts(x).flatMap((p) => p.split(/\s+/)).filter((p) => nameTypoMatch(raw, p));
+    const whole = nameTypoMatch(raw, x);
+    const add = split ? (people.length ? people : whole ? [x] : []) : people.length || whole ? [x] : [];
+    for (const h of add) if (!out.includes(h)) out.push(h);
+  }
+  return out.slice(0, 20);
+}
+
 /**
  * 「哪一位朋友介紹？」的關聯詞（杜杜龍 2026-12-14）：本 App 裡出現過的所有人名，打字才查（q 空白回空陣列）：
  * ① 已註冊會員（中央 member_suggestions）＋別人填過的介紹朋友（中央詞庫）；② 上台者（教材上台者、其他分享者、已綁定名字、非會員人名簿的本名，含讀音比對）；
@@ -155,6 +179,20 @@ export async function friendHints(db: D1Database, env: Env, token: string, q: st
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(name);
+  }
+  // 同音字／錯字（杜杜龍 2026-12-15）：字面符合的少時，再用每一個字去問會員中心＋本站會員暱稱，挑讀音全同或 3 字以上只錯 1 字的名字。
+  if (out.filter((x) => norm(x).includes(nq)).length < TYPO_BELOW) {
+    const { nameTypoMatch } = await import("../phonetic-search.ts");
+    const [typo, all] = await Promise.all([
+      centralTypoHints(token, ["app_referral_friend", "upline_platinum", "upline_diamond", "after_meeting_group"], raw, central, true).catch(none),
+      db.prepare("SELECT DISTINCT trim(name) AS name FROM member_profiles WHERE name <> '' LIMIT 5000").all<{ name: string }>().then((r) => r.results.map((x) => x.name), none),
+    ]);
+    for (const n of [...typo, ...all.filter((x) => nameTypoMatch(raw, x))]) {
+      const name = n.trim();
+      if (!name || SKIP.has(name) || seen.has(nameKey(name))) continue;
+      seen.add(nameKey(name));
+      out.push(name);
+    }
   }
   // 名字裡有打到的字排前面（讀音、錯字比對來的排後面）。
   return [...out.filter((x) => norm(x).includes(nq)), ...out.filter((x) => !norm(x).includes(nq))].slice(0, 50);

@@ -10,7 +10,7 @@ import { loadPermRules } from "../core/perm.ts";
 import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
-import { diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
+import { TYPO_BELOW, centralTypoHints, diamondHintsFor, editWithin1, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -796,10 +796,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const chars = [...q];
       if (chars.length < 2) return [];
       const parts = [...new Set(chars.slice(0, -1).map((_, i) => chars[i] + chars[i + 1]))].slice(0, 3);
-      const lists = await Promise.all(parts.map((p) => centralSuggest(s.token, pool, p).catch(() => [] as string[])));
+      // 同音字／錯字（杜杜龍 2026-12-15 方案 A）：另外用每一個字去問，挑讀音全同或 3 字以上只錯 1 字的寫法（陳太榮→陳泰榮）。
+      const [lists, typo] = await Promise.all([Promise.all(parts.map((p) => centralSuggest(s.token, pool, p).catch(() => [] as string[]))), centralTypoHints(s.token, [pool], raw, centralSuggest).catch(() => [] as string[])]);
       const all = [...new Set(lists.flat())];
       if (all.some((x) => x === raw.trim())) return [];
-      return all.filter((x) => editWithin1(nearNorm(x), q) && x !== raw.trim()).slice(0, 3);
+      // 只差一個字：3 個字以上才算（杜杜龍 2026-12-15：兩個字的名字不容許差一字）；只差空白、全形半形一律算。
+      const near = all.filter((x) => x !== raw.trim() && (nearNorm(x) === q || (chars.length >= 3 && editWithin1(nearNorm(x), q))));
+      return [...new Set([...near, ...typo.filter((x) => x !== raw.trim())])].slice(0, 3);
     },
   ],
   [
@@ -827,7 +830,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
       }
       // 哪一位朋友介紹：本 App 所有人名（會員、上台者人名簿、上手白金／鑽石／會後會…），杜杜龍 2026-12-14。
       if (pool === "app_referral_friend") return friendHints(ctx.db, ctx.env, s.token, q, centralSuggest);
-      const list = await centralSuggest(s.token, pool, q);
+      let list = await centralSuggest(s.token, pool, q);
+      // 上手白金、上手鑽石、會後會小組（杜杜龍 2026-12-15 方案 A，不用 AI）：先列名字裡有打的字的，少於 5 個再補同音字／錯字的寫法（排在後面）。
+      if ((pool === "upline_platinum" || pool === "upline_diamond" || pool === "after_meeting_group") && q.trim()) {
+        const lit = list.filter((x) => nearNorm(x).includes(nearNorm(q)));
+        const typo = lit.length < TYPO_BELOW ? await centralTypoHints(s.token, [pool], q, centralSuggest).catch(() => [] as string[]) : [];
+        list = [...new Set([...lit, ...typo])];
+      }
       if (pool === "after_meeting_group" && center.trim()) return rankBySameCenter(ctx.db, ctx.env, list, center.slice(0, 60)).catch(() => list);
       return list;
     },

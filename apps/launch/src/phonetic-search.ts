@@ -171,3 +171,26 @@ export function nameSoundMatch(s: string[], q: string[]): boolean {
 }
 /** 查詢至少有兩個中文字才做讀音比對（英文、數字、一個字不做，免得結果太多）。 */
 export const soundQuery = (q: string) => ((q.match(/[\u3400-\u9fff]/g) ?? []).length >= 2 ? syllables(q.replace(/\s+/g, "").slice(0, 40)) : []);
+
+/**
+ * 人名「同音字／錯字」比對（杜杜龍 2026-12-15 選方案 A：不用 AI；兩個字的名字不容許差一字）。
+ * 全站有關聯詞的人名欄位共用（上手白金、上手鑽石、會後會小組、你是指 X 嗎、上台者、朋友介紹、夫妻、審核人員）。
+ * 打的字 q 與名字 name（去空白、全形半形統一）字數相同、都是中文，且符合其中一項才算：
+ * ① 每個字讀音都一樣（近音視為相同：ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄣㄥ，不分聲調）＝同音字，例：陳太榮＝陳泰榮；
+ * ② 3 個字以上、只有 1 個字寫錯（其他字一字不差）＝錯字，例：增采婕＝曾采婕。
+ * 刻意不用「讀音差一個音節」：杜杜龍 2026-12-13 指示打「陳怡傑」不可跳出陳宜觀、曾采婕這類讀音相近但不相關的名字。
+ * 完全一樣的不算（那是字面符合，不是錯字）。
+ */
+const zhOnly = (s: string) => {
+  const t = s.normalize("NFKC").replace(/\s+/g, "");
+  return /^[㐀-鿿]+$/.test(t) ? [...t] : null;
+};
+export function nameTypoMatch(q: string, name: string): boolean {
+  const a = zhOnly(q);
+  const b = zhOnly(name);
+  if (!a || !b || a.length !== b.length || a.length < 2) return false;
+  const diff = a.reduce((n, ch, i) => n + (ch === b[i] ? 0 : 1), 0);
+  if (diff === 0) return false;
+  if (diff === 1 && a.length >= 3) return true;
+  return a.every((ch, i) => ch === b[i] || syllables(ch)[0] === syllables(b[i]!)[0]);
+}
