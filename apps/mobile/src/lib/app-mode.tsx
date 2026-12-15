@@ -81,7 +81,9 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     confirmLeave: true,
     sheets: "page",
     modeKey: "page",
-    features: { addToList: false, comments: false, achievements: false, myLists: false, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
+    // 杜杜龍 2026-12-15「把超派的功能同步給至尊也能使用」：我的最愛（含加入最愛）、留言、成就在至尊版也打開；
+    // 管理類（新增、管理、編輯、系列篩選）留在超派版做；「已完成」宮格（2026-12-07）與刪除帳號（2026-11-24）是杜杜龍明確指定至尊不要的，維持關閉。
+    features: { addToList: true, comments: true, achievements: true, myLists: true, manageSection: false, adminEdit: false, addButton: false, seriesFilter: false, meFinished: false, deleteAccount: false },
   },
   // 超派模式：原本的完整版。
   super: {
