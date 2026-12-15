@@ -1,8 +1,8 @@
 import { useFocusEffect } from "expo-router";
 import { useBorderW } from "@/lib/elder-mode";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Svg, { Circle, Rect } from "react-native-svg";
-import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { InstallIllustration, type InstallIllKind } from "./install-illustrations";
 import { APP_NAME } from "@/lib/app-assets";
 import { deviceNoun, installNative, isIos, isIpad, likelyInstalledAndroid, useInstallState } from "@/lib/install-app";
@@ -111,7 +111,7 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-        <AppText variant="headline">加入主畫面</AppText>
+        <AppText variant="headline">手動操作教學三步驟</AppText>
         {/* 時間軸：1—2—3—✓，走過的實心深綠、目前這一步放大，點了直接跳到那一步 */}
         <View style={styles.line}>
           {pages.map((p, i) => (
@@ -145,13 +145,11 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
                 {p.ills.map((kind) => (
                   <InstallIllustration key={kind} kind={kind} name={APP_NAME} />
                 ))}
+                {p.mark !== "✓" ? <SwipeHint /> : null}
               </View>
             ))}
           </ScrollView>
         ) : null}
-        <AppText variant="caption" tone="muted">
-          {`※ 要用 Safari 開本網站（不是在 LINE 裡面）。之後從主畫面的「${APP_NAME}」圖示開啟，才收得到手機推播（iOS 16.4 以上）。`}
-        </AppText>
         <View style={{ flexDirection: "row", gap: space.sm }}>
           {k > 0 ? (
             <View style={{ flex: 1 }}>
@@ -164,6 +162,34 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
         </View>
       </View>
     </BottomSheet>
+  );
+}
+
+/** 「向左滑看下一步」提示（杜杜龍 2026-12-16：要有明顯的向左滑標示）：淡綠膠囊＋左右來回晃動的箭頭與手指。 */
+function SwipeHint() {
+  const { c } = useTheme();
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(x, { toValue: -14, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+        Animated.timing(x, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: Platform.OS !== "web" }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [x]);
+  return (
+    <View style={[styles.swipe, { backgroundColor: c.accentSoft, borderColor: c.accent }]}>
+      <Animated.View style={{ flexDirection: "row", alignItems: "center", transform: [{ translateX: x }] }}>
+        <AppText style={{ fontSize: 24 }}>👈</AppText>
+        <Icon name="chevron-back" size={24} color={c.accent} />
+        <View style={{ marginLeft: -14 }}>
+          <Icon name="chevron-back" size={24} color={c.accent} />
+        </View>
+      </Animated.View>
+      <AppText style={{ color: c.accent, fontWeight: "900", fontSize: 18 }}>向左滑，看下一步</AppText>
+    </View>
   );
 }
 
@@ -196,6 +222,7 @@ const styles = StyleSheet.create({
   title: { color: RED, fontWeight: "800", fontSize: 15, lineHeight: 22 },
   btn: { minHeight: minTouch, paddingHorizontal: 14, borderRadius: 14, backgroundColor: RED, alignItems: "center", justifyContent: "center" },
   // 與首頁公告跑馬燈的 ✕ 同尺寸、同粗細、同位置（ticker.tsx）。
+  swipe: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 2, borderRadius: 999, minHeight: minTouch, paddingHorizontal: space.md, alignSelf: "center" },
   line: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
   lineItem: { flex: 1, flexDirection: "row", alignItems: "center" },
   dot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
