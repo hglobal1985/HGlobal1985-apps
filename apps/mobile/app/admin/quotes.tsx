@@ -7,7 +7,7 @@ import { AppText, Button, Card, EmptyState, ErrorView, Field, LoadingView, Notic
 
 type Quote = { id: string; text: string };
 
-/** 最高管理員（超級管理員）：編輯首頁「繼續學習」下方的學習金句，每次進入首頁隨機顯示一則。 */
+/** 最高管理員（超級管理員）：編輯學習金句。分享連結時 LINE 預覽卡的說明文字會隨機抽一則（og.ts）；首頁已不再顯示（杜杜龍 2026-12-15）。 */
 export default function QuotesScreen() {
   const { member } = useSession();
   const ok = canUseSuperPage(member, "admin/quotes");
@@ -32,7 +32,7 @@ export default function QuotesScreen() {
   };
   return (
     <Screen header={false}>
-      <NoticeBox text="每次進入首頁，「繼續學習」下方會隨機顯示一則金句。每則最多 120 字。" />
+      <NoticeBox text="分享連結到 LINE 時，預覽卡的說明文字會隨機抽一則金句（設定 › 分享預設值可以開關）。首頁已不再顯示金句。每則最多 120 字。" />
       <Section fold title="新增金句">
         <Card>
           <Field label="金句內容" value={text} onChange={setText} multiline />

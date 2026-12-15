@@ -138,8 +138,9 @@ export function HomeRail({ title, icon, tone, note, courses, empty, progress, au
           {title}
         </AppText>
       </View>
-      {compact ? null : <AppText variant="caption" tone="muted" numberOfLines={3} style={[styles.note, { fontSize: Math.round(12 * scale), lineHeight: Math.round(16 * scale), minHeight: Math.round(32 * scale) }]}>
-        {note ?? " "}
+      {/* 標題下方的小字只有傳 note 才顯示（杜杜龍 2026-12-15：首頁不再顯示，空著也不留位置）。 */}
+      {compact || !note ? null : <AppText variant="caption" tone="muted" numberOfLines={3} style={[styles.note, { fontSize: Math.round(12 * scale), lineHeight: Math.round(16 * scale), minHeight: Math.round(32 * scale) }]}>
+        {note}
       </AppText>}
       <View
         style={styles.stage}
