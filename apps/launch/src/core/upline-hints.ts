@@ -182,18 +182,21 @@ export async function friendHints(db: D1Database, env: Env, token: string, q: st
   }
   // 同音字／錯字（杜杜龍 2026-12-15）：字面符合的少時，再用每一個字去問會員中心＋本站會員暱稱，挑讀音全同或 3 字以上只錯 1 字的名字。
   if (out.filter((x) => norm(x).includes(nq)).length < TYPO_BELOW) {
-    const { nameTypoMatch } = await import("../phonetic-search.ts");
     const [typo, all] = await Promise.all([
       centralTypoHints(token, ["app_referral_friend", "upline_platinum", "upline_diamond", "after_meeting_group"], raw, central, true).catch(none),
       db.prepare("SELECT DISTINCT trim(name) AS name FROM member_profiles WHERE name <> '' LIMIT 5000").all<{ name: string }>().then((r) => r.results.map((x) => x.name), none),
     ]);
-    for (const n of [...typo, ...all.filter((x) => nameTypoMatch(raw, x))]) {
+    const { nameTypoMatch: m } = await import("../phonetic-search.ts");
+    for (const n of [...typo, ...all.filter((x) => m(raw, x))]) {
       const name = n.trim();
       if (!name || SKIP.has(name) || seen.has(nameKey(name))) continue;
       seen.add(nameKey(name));
       out.push(name);
     }
   }
-  // 名字裡有打到的字排前面（讀音、錯字比對來的排後面）。
-  return [...out.filter((x) => norm(x).includes(nq)), ...out.filter((x) => !norm(x).includes(nq))].slice(0, 50);
+  // 只留有關聯的名字（杜杜龍 2026-12-15 回報：打「陳太容」跳出小太陽咖咖爸、陳宜觀、陳信德）：名字裡有打的字，或同音字／錯字（nameTypoMatch）；
+  // 會員中心回來的寬鬆結果、夫妻拆開後沒打到的那一位都不列。名字裡有打到的字排前面。
+  const { nameTypoMatch } = await import("../phonetic-search.ts");
+  const typoHit = out.filter((x) => !norm(x).includes(nq) && nameTypoMatch(raw, x));
+  return [...out.filter((x) => norm(x).includes(nq)), ...typoHit].slice(0, 50);
 }
