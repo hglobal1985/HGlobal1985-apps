@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
+import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -116,6 +117,7 @@ export default function NameRulesScreen() {
           <View style={{ gap: space.sm }}>
             <NoticeBox text="一行一組，名字之間用「＝」隔開。打到同一組裡任何一個名字（也適用上面的同音字、錯字規則），同一組的其他名字都會列在關聯詞最前面。改完請按下方「儲存」。" />
             <TextInput
+              {...NO_AUTOFILL}
               value={text}
               onChangeText={setText}
               multiline
