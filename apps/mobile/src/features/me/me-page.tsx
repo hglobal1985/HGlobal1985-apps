@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { QuickPickSheet, splitQuick, useQuickPicked } from "./me-quick";
+import { splitQuick, useQuickPicked } from "./me-quick";
 import { MeQuickAdminSheet } from "./me-quick-admin";
 import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
@@ -19,7 +19,6 @@ import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
 import { EmptyState, GuestGate, Icon, LoadingView, Screen } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
-import { flashText } from "@/ui/flash-notice";
 import { TEAM_LOCK_REASON } from "@/features/team/team-learning";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
@@ -32,7 +31,7 @@ import { CommentsPanel, OrdersPanel, StagePanel, type MyPeople } from "./me-misc
  * 個人資訊卡＋原「學習中」頁＋原設定頁前三項（我的最愛、訂單紀錄→更名「報名紀錄」；我的書櫃已於 2026-12-15 永久移除）＋自己的個人頁（上台、留言、成就）
  * 全部合併在這唯一的窗口，舊頁面永久移除（舊網址 /orders、/my-lists、/achievements 只剩轉到這裡對應的格子）。
  * 版面：個人資訊卡 → 回到剛才的學習 → 宮格（第一列：報名紀錄、我的最愛、留言；第二列：學習中、已完成、上台、成就）→ 選中那一格的內容。
- * 選哪一格記在網址 ?tab=（通知、其他頁面可以直接連到某一格）；預設「學習中」。
+ * 選哪一格記在網址 ?tab=（通知、其他頁面可以直接連到某一格）；沒指定＝第一個快捷按鈕的功能（杜杜龍 2026-12-15）。
  * 至尊模式沿用同一頁：沒有開放的功能（清單、留言、成就）格子自動不出現；報名紀錄只在網頁版（Apple／Google 規範）。
  */
 export function MePage() {
@@ -46,9 +45,9 @@ export function MePage() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { c } = useTheme();
   const [more, setMore] = useState<boolean | null>(null);
-  const [pick, setPick] = useState(false);
   const { config } = useUiConfig();
-  const [picked, setPicked, quickDefaults] = useQuickPicked(!!member, config.app.meQuickAll);
+  // 自訂快捷按鈕已移除（杜杜龍 2026-12-15）：一律照超級管理員替這個身份設定的順序（以前會員自訂過的也不再用）。
+  const [, , quickDefaults] = useQuickPicked(!!member, config.app.meQuickAll);
   const assist = useApi<AssistMe>(member ? "/assist/me" : null);
   const [quickAdmin, setQuickAdmin] = useState(false);
   const isWeb = Platform.OS === "web";
@@ -94,10 +93,13 @@ export function MePage() {
     { key: "invite", label: "邀請註冊", icon: "person-add-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
-  const q0 = splitQuick(tiles, picked, quickDefaults);
+  const q0 = splitQuick(tiles, [], quickDefaults);
   // 至尊模式只顯示前 3 個快捷按鈕（杜杜龍 2026-12-15）：字放大後第 4 個會擠到第二列；第 4 個改收進「其他功能」。
   const q = bigLayout ? { ...q0, quick: q0.quick.slice(0, 3), rest: [...q0.quick.slice(3), ...q0.rest] } : q0;
-  const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : member ? "learning" : (q.quick[0]?.key ?? "learning");
+  // 沒指定格子時，預設打開「第一個快捷按鈕」的功能（杜杜龍 2026-12-15：三種身份的第一個按鈕不同，各自依自己的第一個按鈕）。
+  // 第一個是會另開一頁的（我的團隊、邀請註冊）就跳過、用下一個，免得一進「我」就被帶離開。
+  const firstTile = q.quick.find((t) => t.key !== "team" && t.key !== "invite")?.key ?? "learning";
+  const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : firstTile;
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
   const pickTab = (k: MeTileKey) => (k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : k === "invite" && member ? router.push("/invite") : router.setParams({ tab: k }));
@@ -115,7 +117,7 @@ export function MePage() {
         <SelfInfoCard member={member} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
       </View>
       ) : null}
-      {/* 4 個快捷按鈕同一列，最右邊一欄小圖示（沒有文字）：上＝自訂快捷按鈕、下＝展開其他功能（杜杜龍 2026-12-12 上下對調）。 */}
+      {/* 4 個快捷按鈕同一列，最右邊一欄小圖示＝展開其他功能（「自訂快捷按鈕」已移除，杜杜龍 2026-12-15）。 */}
       <MeGrid
         tiles={q.quick}
         value={cur}
@@ -123,9 +125,6 @@ export function MePage() {
         onChange={pickTab}
         trailing={
           <View style={styles.side}>
-            <Pressable accessibilityRole="button" accessibilityLabel="自訂快捷按鈕" onPress={() => (member ? setPick(true) : flashText("登入後才能自訂快捷按鈕"))} style={[styles.sideBtn, { borderColor: c.border, backgroundColor: c.surface }]}>
-              <Icon name="options-outline" size={18} color={c.accentText} />
-            </Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: restOpen }} accessibilityLabel={`其他功能，${q.rest.length} 個`} disabled={!q.rest.length} onPress={() => setMore(!restOpen)} style={[styles.sideBtn, { borderColor: restOpen ? c.accent : c.border, backgroundColor: restOpen ? c.accentSoft : c.surface }, !q.rest.length && { opacity: 0.4 }]}>
               <Icon name={restOpen ? "chevron-up" : "chevron-down"} size={18} color={c.accentText} />
             </Pressable>
@@ -140,7 +139,6 @@ export function MePage() {
       ) : null}
       <View style={[styles.divider, { backgroundColor: c.border }]} />
       {quickAdmin ? <MeQuickAdminSheet onClose={() => setQuickAdmin(false)} /> : null}
-      {pick ? <QuickPickSheet tiles={tiles} keys={q.keys} onChange={setPicked} onClose={() => setPick(false)} /> : null}
       {curLock ? (
         // 不能用的功能：格子照樣顯示，點了在這裡說明原因；訪客附登入鈕。
         member ? <EmptyState icon="lock-closed-outline" title="目前還不能使用" body={curLock} /> : <GuestGate body={curLock} />
