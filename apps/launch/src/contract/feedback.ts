@@ -5,8 +5,8 @@
 export const FEEDBACK_FLAG = "feedback_report";
 export type FeedbackKind = "problem" | "idea";
 export const FEEDBACK_KINDS: { key: FeedbackKind; label: string; icon: string; hint: string }[] = [
-  { key: "problem", label: "問題", icon: "alert-circle-outline", hint: "按了沒反應、當機、顯示不對、跑版" },
-  { key: "idea", label: "建議", icon: "bulb-outline", hint: "想要的功能、可以更好用的地方" },
+  { key: "problem", label: "異常回報", icon: "warning-outline", hint: "按了沒反應、當機、顯示不對、跑版" },
+  { key: "idea", label: "功能建議", icon: "bulb-outline", hint: "想要的功能、可以更好用的地方" },
 ];
 export type FeedbackStatus = "new" | "doing" | "done" | "skip";
 export const FEEDBACK_STATUS: { key: FeedbackStatus; label: string }[] = [
