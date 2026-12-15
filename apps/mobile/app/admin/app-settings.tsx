@@ -100,7 +100,6 @@ export default function AppSettingsScreen() {
             value={app.rec.order}
             onChange={(v) => rec("order", v)}
           />
-          {stepper("最多推薦幾門", "超過的不顯示；0＝不限制", app.rec.max, 0, 50, (v) => rec("max", v), " 門", "不限")}
           <AppText variant="caption" tone="muted">
             固定規則（不能關）：已報名或已開始學習的課程不推薦、只推薦已上架的課程、課程設定勾「不顯示在首頁推薦」的不推薦。
           </AppText>
