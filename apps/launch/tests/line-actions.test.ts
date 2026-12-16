@@ -102,8 +102,15 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await hook([tap("U2", pick)]);
   assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);
   await hook([tap("U1", pick)]);
-  assert.match(replies.at(-1)![0]!.text!, /1 個檔案：私密/);
+  assert.match(replies.at(-1)![0]!.text!, /私密：1 個檔案$/, "私密不附連結");
   assert.deepEqual({ ...(await lvOf()) }, { level: "private", p: 0 });
+  // 選「有連結的人」：回覆附上可以直接分享的連結（帶分享碼）（杜杜龍 2026-12-16）
+  await hook([tap("U1", pick.replace("l=private", "l=link"))]);
+  assert.match(replies.at(-1)![0]!.text!, /^✅ 有連結的人：1 個檔案\nhttps?:\/\/\S+\?t=[\w-]{12}$/);
+  await hook([tap("U1", pick.replace("l=private", "l=team"))]);
+  assert.match(replies.at(-1)![0]!.text!, /^✅ 我的團隊：1 個檔案\nhttps?:\/\/\S+$/);
+  assert.doesNotMatch(replies.at(-1)![0]!.text!, /\?t=/, "團隊的連結不帶分享碼");
+  await hook([tap("U1", pick)]);
   assert.equal(pushes.length, 0, "只用免費的回覆");
   // 創辦人例外（杜杜龍 2026-12-16）：一律不問，直接「寰宇白金以上」
   const { clearFounderMemo } = await import("../src/core/founder.ts");
