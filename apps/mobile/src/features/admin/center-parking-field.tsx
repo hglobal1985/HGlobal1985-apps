@@ -89,9 +89,10 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
     setBusy(true);
     setErr(null);
     try {
-      await api("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { parking: cleaned });
+      const r = await api<{ synced?: string[] }>("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { parking: cleaned });
       onSaved();
-      flashText(cleaned.length ? "已更新停車資訊" : "已清除停車資訊");
+      const also = r.synced?.length ? `，同地址的 ${r.synced.length} 個中心也一起更新` : "";
+      flashText(`${cleaned.length ? "已更新停車資訊" : "已清除停車資訊"}${also}`);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

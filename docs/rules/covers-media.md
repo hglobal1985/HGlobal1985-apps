@@ -211,7 +211,7 @@
 - **縮圖上的檔案大小不可出現「…」，MB 一定完整（杜杜龍 2026-12-13）**：`ThumbDuration`（`apps/mobile/src/ui/thumb-duration.tsx`）用較保守的字寬估算算字級；檔案大小（`sizeText`，例如「23.4MB」）在可用寬度下字級會小於 10 時，自動改成整數「23MB」（最小 1MB），單位 MB 永遠完整顯示。影片長度照舊。
 
 ## 人物封面照與課程清單只列寰宇的人、「非寰宇」子資料夾（杜杜龍 2026-12-15；中央 2026-12-16.4 定案取代舊判斷）
-- 相簿「人物封面照」與課程頁的上台者清單（`/people/list`、`people-grid.tsx`）只列寰宇的人；非寰宇的人放進相簿子資料夾「**非寰宇**」，**只有超級管理員看得到**（其他人在清單、網址、打開資料夾都找不到）。資料夾卡片左上角有紅底白字的鎖頭標籤「超級管理員專屬」（`AlbumFolder.superOnly`，`lightbox-library.tsx` 的 `card`），數字是裡面的人數。
+- **套用範圍（杜杜龍 2026-12-16 修正）：只有相簿「人物封面照」與課程頁的「人物」頁（`/people/list`、`people-grid.tsx`）只列寰宇的人；課程頁的「列表」（教材清單）以及其他清單一律全部顯示，非寰宇的上台者也照常列出，不可套用這個判斷。**非寰宇的人放進相簿子資料夾「**非寰宇**」，**只有超級管理員看得到**（其他人在清單、網址、打開資料夾都找不到）。資料夾卡片左上角有紅底白字的鎖頭標籤「超級管理員專屬」（`AlbumFolder.superOnly`，`lightbox-library.tsx` 的 `card`），數字是裡面的人數。
 - **只看一條：「直銷商培訓系統」是寰宇＝寰宇，其他（別的系統、沒填、不知道）一律非寰宇；中心、身份都不參與（中央串接指令 2026-12-16.4、檢查清單第 87 項，杜杜龍定案）。行動大學不自己判斷，一律用中央回答的 `hglobal`**：只有 `true` 顯示，`false` 不顯示；**沒有 null、沒有「資料不足照常列出」**。
 - 判斷函式只有一個：`core/sharers.ts` 的 `hglobalPeople`（`nonHglobalPeople` 是它的反面）。①綁定會員的上台者＝本地資料表 `member_hglobal`（中央 members/lookup 的 `hglobal`），`hglobalOf(...) === true` 才算寰宇；②沒綁定的名字＝中央 `/v1/people` 回的 `hglobal`（比對顯示名稱、本名、其他寫法）；③**完全不在中央人名簿的名字＝沒有系統資料＝非寰宇**。讀不到中央人名簿時相簿名單維持上一次的結果、課程清單暫時全部列出（`PersonCard.hglobal` 不帶）。
 - **已永久移除（2026-12-16.4）**：設定 › 寰宇判斷名單頁（`app/admin/hglobal.tsx`、`routes/hglobal.ts`、權限總表 `admin/hglobal`）、課程清單自己看系統的篩選（`isHglobalSystem`）、「勾非安麗會員／中心無」的本地舊規則、`null` 照常列出。更早已移除 `rememberHglobalSystems`、`rememberMemberAmway`（migration 0257）。會員資料表單裡「系統選寰宇才填中心」的 `hglobalSystems` 是中央規定的表單邏輯，不是顯示判斷，保留。
