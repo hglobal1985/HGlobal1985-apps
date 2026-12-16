@@ -449,3 +449,6 @@
 - 文字樣式＝課程列表縮圖上的影片分鐘數：白字＋極細描邊＋陰影（`THUMB_TEXT_FX`／`THUMB_TEXT_ROOM`），放不下自動縮字。元件＝`ThumbDate`（`packages/ui/src/ui/thumb-duration.tsx`，和 `ThumbDuration` 同一檔；`thumbDateText` 轉格式）。
 - 套用在三個地方：①相簿「全部」與資料夾格狀畫面（`LightboxGrid`，日期＝活動日期，沒有就用上傳日期；`lightboxItem` 自動帶 `date`）；②LINE儲存櫃照片格（AI 辨識的活動日期）；③中心課程 EDM 格（活動日期；下方有「可重播」橫條或編輯工具時排在它們上面）。以後其他縮圖要顯示日期也用 `ThumbDate`，不可另做。
 - `ThumbDuration`／`minutesText` 已搬到共用元件 `packages/ui/src/ui/thumb-duration.tsx`（行動大學 `features/format.ts` 轉出同一份）。
+- **縮圖日期強制一定要顯示，三個順位擇一（杜杜龍 2026-12-16）**：相簿「全部」、LINE儲存櫃、中心課程 EDM 的縮圖左下角一律有日期，用 `thumbDateOf()`（`packages/ui/src/ui/thumb-duration.tsx`）選：① AI 辨識出的活動日期（`eventDate`）② 照片的拍攝日期（EXIF，`takenAt`）③ 上傳日期（`createdAt`，換成手機當地日期）。
+  - 相簿／EDM 的拍攝日期：上傳時瀏覽器讀出的 EXIF 本來就存在 `cover_media.meta`，查詢時用 `takenAtSql()`（`core/media.ts`）換成台灣的年月日；有讀 `coverItem` 的查詢都要帶 `created_at` 與 `takenAtSql("cm")`。
+  - LINE儲存櫃的拍攝日期：存檔時在壓縮前從原始檔讀（`core/exif-date.ts` 的 `exifTakenDate`，不用套件），存進 `locker_items.taken_at`（migration 0258）。LINE 傳來的照片多半被 LINE 拿掉了 EXIF，所以大多會用上傳日期；壓縮後的舊照片補不回拍攝日期。儲存櫃的照片與影片都顯示日期。
