@@ -116,8 +116,17 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
   const rights = member?.courseRights;
   const myCenter = rights?.center ?? "";
   const edmOk = !!rights && (rights.all || (!!myCenter && (rights.manageEditors || !!rights.editor?.editOthers)));
-  const [pickCenter, setPickCenter] = useState(false);
+  const [pickCenter, setPickCenter] = useState<false | "edm" | "schedule">(false);
+  // 上架成中心課表（杜杜龍 2026-12-16：LINE 沒認出來時的備用做法）：選中心（超級管理員）→ 選月份 → 確認。
+  const [pickMonth, setPickMonth] = useState<string | null>(null);
   const centers = useApi<string[]>(pickCenter ? "/centers" : null);
+  const toSchedule = async (center: string, ym: string) => {
+    onClose();
+    await new Promise<void>((r) => afterSheetClose(r));
+    const label = `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月`;
+    if (!(await confirmSheet({ title: `上架成「${center}」${label}課表？`, message: `會把「${item.name}」放到 ${center} ${label}的課表；這個月原本有課表的話會換掉。儲存櫃裡的原檔不會動。`, confirmLabel: "上架成課表" }))) return;
+    await run(() => api("POST", `/locker/items/${item.id}/to-schedule`, { center, ym }), () => undefined, `已上架成 ${center} ${label}課表`);
+  };
   const toEdm = async (center: string) => {
     onClose();
     await new Promise<void>((r) => afterSheetClose(r));
@@ -133,13 +142,25 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
     if (!(await confirmDanger("刪除這個檔案？", `「${item.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
     await run(() => api("DELETE", `/locker/items/${item.id}`), onChanged, "已刪除");
   };
+  if (pickMonth !== null)
+    return (
+      <BottomSheet onClose={onClose}>
+        <AppText variant="headline">上架成「{pickMonth}」哪個月的課表？</AppText>
+        <SheetScroll>
+          {monthChoices(item.eventDate).map((m) => (
+            <SheetRow key={m.ym} leading={lead("calendar-outline")} title={m.label} subtitle={m.note} chevron={false} onPress={() => void toSchedule(pickMonth, m.ym)} />
+          ))}
+        </SheetScroll>
+        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+      </BottomSheet>
+    );
   if (pickCenter)
     return (
       <BottomSheet onClose={onClose}>
-        <AppText variant="headline">放到哪個中心的 EDM？</AppText>
+        <AppText variant="headline">{pickCenter === "edm" ? "放到哪個中心的 EDM？" : "上架到哪個中心的課表？"}</AppText>
         <SheetScroll>
           {(centers.data ?? []).map((x) => (
-            <SheetRow key={x} leading={lead("business-outline")} title={x} subtitle={x === myCenter ? "我的中心" : undefined} chevron={false} onPress={() => void toEdm(x)} />
+            <SheetRow key={x} leading={lead("business-outline")} title={x} subtitle={x === myCenter ? "我的中心" : undefined} chevron={false} onPress={() => (pickCenter === "edm" ? void toEdm(x) : (setPickCenter(false), setPickMonth(x)))} />
           ))}
           {!centers.data ? <AppText tone="muted">{centers.error ?? "讀取中心清單…"}</AppText> : null}
         </SheetScroll>
@@ -160,7 +181,8 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的最愛" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
-        {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter(true) : void toEdm(myCenter))} /> : null}
+        {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("edm") : void toEdm(myCenter))} /> : null}
+        {item.kind === "image" ? <SheetRow leading={lead("calendar-outline")} title="上架成中心課表" subtitle={edmOk ? (rights!.all ? "選中心和月份，放到中心頁的課表" : `選月份，放到 ${myCenter} 的課表`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("schedule") : setPickMonth(myCenter))} /> : null}
         {/* 公開程度三選一（杜杜龍 2026-12-12）：不能改的人看得到這一列、灰色。 */}
         <SheetRow leading={lead(item.everyone ? "earth" : item.public ? "people-outline" : "lock-closed-outline")} title={`誰看得到：${PUBLIC_LEVEL_TITLE(levelOf(item))}`} subtitle={canEdit ? "點一下改成不公開、所有會員，或完全公開（訪客也能看）" : "只有儲存櫃的主人與協作者可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
@@ -358,4 +380,16 @@ function UsageRing({ used, quota }: { used: number; quota?: number | null }) {
       </View>
     </View>
   );
+}
+
+/** 上架課表的月份選項：AI 認出的活動月份排第一，接著本月、下個月、上個月、再下個月（台灣時間）。 */
+export function monthChoices(eventDate?: string | null, now = new Date()): { ym: string; label: string; note?: string }[] {
+  const tw = new Date(now.getTime() + 8 * 3600_000);
+  const at = (d: number) => {
+    const t = tw.getUTCFullYear() * 12 + tw.getUTCMonth() + d;
+    return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+  };
+  const notes: Record<string, string> = { [at(0)]: "本月", [at(1)]: "下個月", [at(-1)]: "上個月", [at(2)]: "" };
+  const list = [...(eventDate && /^\d{4}-\d{2}/.test(eventDate) ? [eventDate.slice(0, 7)] : []), at(0), at(1), at(-1), at(2)];
+  return [...new Set(list)].map((ym, i) => ({ ym, label: `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月`, note: i === 0 && eventDate && ym === eventDate.slice(0, 7) ? "AI 從照片讀出的月份" : notes[ym] || undefined }));
 }

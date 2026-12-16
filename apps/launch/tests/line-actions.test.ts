@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import type { Env } from "../src/d1.ts";
+import { isHelpWord, setLineBatchQuiet, setLineFetch } from "../src/line.ts";
+import { classifyPoster, savedCard } from "../src/line-actions.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+// 杜杜龍 2026-12-16：LINE 收回按鈕、課表／EDM 按一下上架、說明、收回期限設定。
+type R2Bucket = NonNullable<Env["MEDIA"]>;
+function memR2(): R2Bucket & { _keys(): string[] } {
+  const m = new Map<string, { body: Uint8Array; httpMetadata?: { contentType?: string } }>();
+  return {
+    put: async (k: string, v: ArrayBuffer | Uint8Array, o?: { httpMetadata?: { contentType?: string } }) => void m.set(k, { body: new Uint8Array(v as ArrayBuffer), httpMetadata: o?.httpMetadata }),
+    get: async (k: string) => {
+      const x = m.get(k);
+      return x ? { ...x, size: x.body.byteLength, body: new Response(x.body as unknown as BodyInit).body } : null;
+    },
+    head: async (k: string) => (m.has(k) ? { size: m.get(k)!.body.byteLength, httpMetadata: m.get(k)!.httpMetadata } : null),
+    delete: async (k: string) => void m.delete(k),
+    list: async () => ({ objects: [...m.keys()].map((key) => ({ key, size: 1 })), truncated: false }),
+    _keys: () => [...m.keys()],
+  } as unknown as R2Bucket & { _keys(): string[] };
+}
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 60 }, (_, i) => i)]);
+const SECRET = "test-channel-secret";
+async function sign(raw: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)))));
+}
+
+test("課表／EDM 判斷、說明關鍵字、收回卡片按鈕", () => {
+  const up = new Date("2026-12-16T03:00:00Z");
+  assert.deepEqual(classifyPoster("台北中心 1月份課程表", null, up), { kind: "schedule", ym: "2027-01" }, "沒寫年份：12 月傳 1 月課表＝明年");
+  assert.deepEqual(classifyPoster("台北中心 11 月 課 表", null, up), { kind: "schedule", ym: "2026-11" });
+  assert.deepEqual(classifyPoster("2025年3月 行事曆", null, up), { kind: "schedule", ym: "2025-03" });
+  assert.equal(classifyPoster("課程表（沒有月份）", null, up), null, "讀不出月份不問");
+  assert.deepEqual(classifyPoster("新竹中心 創業說明會 12月20日 晚上7:30 主講：王大明 鑽石", "2026-12-20", up), { kind: "edm", date: "2026-12-20" });
+  assert.equal(classifyPoster("風景照", null, up), null);
+  for (const t of ["說明", "說明！", "使用說明", "help", "？"]) assert.equal(isHelpWord(t), true, t);
+  assert.equal(isHelpWord("請說明一下這個怎麼用好嗎"), false);
+  const one = savedCard({ undoId: "u1", count: 1, days: 30, offers: [] });
+  assert.match(JSON.stringify(one), /"label":"收回"/);
+  const many = savedCard({ undoId: "u1", count: 3, days: 30, offers: [1, 2].map((i) => ({ id: `o${i}`, batch: "b1", item_id: `i${i}`, kind: "edm" as const, center_key: "c", center_label: "台北中心", ym: "", event_date: "2026-12-20", status: "offer", member_sub: "s", line_user_id: "U" })) });
+  assert.match(JSON.stringify(many), /全部上架（2 張）.*收回這 3 個/);
+});
+
+test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換回原本的課表", async () => {
+  const bucket = memR2();
+  let aiText = "台北中心 1月份課程表";
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, LINE_CHANNEL_SECRET: SECRET, LINE_CHANNEL_ACCESS_TOKEN: "tok", LINE_BOT_ID: "@testbot", AI: { run: async () => ({ response: JSON.stringify({ text: aiText, event_date: null }) }) } as unknown as Env["AI"] };
+  const db = env.DB;
+  type Msg = { type: string; text?: string; altText?: string; contents?: unknown; template?: unknown };
+  const replies: Msg[][] = [];
+  const pushes: string[] = [];
+  setLineBatchQuiet(20);
+  setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(input);
+    if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: Msg[] }).messages), new Response("{}"));
+    if (u.includes("/message/push") || u.includes("/multicast") || u.includes("/broadcast")) return (pushes.push(u), new Response("{}"));
+    if (u.includes("/profile/")) return new Response(JSON.stringify({ displayName: "小明" }));
+    const mm = /message\/(\w+)\/content/.exec(u);
+    if (mm) {
+      const body = new Uint8Array([...jpeg, ...new TextEncoder().encode(mm[1]!)]); // 每則訊息內容不同（才不會被當成重複的照片）
+      return new Response(body as unknown as BodyInit, { headers: { "content-type": "image/jpeg", "content-length": String(body.byteLength) } });
+    }
+    return new Response("", { status: 404 });
+  }) as typeof fetch);
+  const call = async (method: string, path: string, token?: string, body?: unknown) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), env);
+    return { status: res.status, data: (await res.json()) as Record<string, unknown> };
+  };
+  const hook = async (events: unknown[]) => {
+    const raw = JSON.stringify({ destination: "x", events });
+    return (await handleApi(new Request("https://learn.test/api/v2/line/webhook", { method: "POST", headers: { "content-type": "application/json", "x-line-signature": await sign(raw) }, body: raw }), env)).status;
+  };
+  const src = (userId: string) => ({ type: "user", userId });
+  const img = (userId: string, id: string) => ({ type: "message", replyToken: `rt-${id}`, source: src(userId), message: { id, type: "image" } });
+  const tap = (userId: string, data: string) => ({ type: "postback", replyToken: `rt-pb-${Math.random()}`, source: src(userId), postback: { data } });
+  const btns = (m: Msg[]) => [...JSON.stringify(m).matchAll(/"label":"([^"]+)","data":"([^"]+)"/g)].map((x) => ({ label: x[1]!, data: x[2]! }));
+  const admin = (await call("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token as string;
+  await call("PUT", "/admin/ui-config", admin, { app: { lockerMinRank: "Platinum" } });
+  await db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES ('U1', 'demo-student', '小明')").run();
+
+  // 一般會員（沒有上架權限）：存好後只有「收回」
+  assert.equal(await hook([img("U1", "m1")]), 200);
+  let last = replies.at(-1)!;
+  assert.equal(last.length, 2, "文字＋收回卡片");
+  assert.equal(last[1]!.type, "flex");
+  assert.deepEqual(btns(last).map((b) => b.label), ["收回"]);
+  const undo1 = btns(last)[0]!.data;
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 1);
+
+  // 別人的 LINE 按不行；按「收回」先確認，「確定收回」才刪
+  await hook([tap("U2", undo1)]);
+  assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);
+  await hook([tap("U1", undo1)]);
+  assert.equal(replies.at(-1)![0]!.type, "template", "先跳確認");
+  const sure = btns(replies.at(-1)!).find((b) => b.label === "確定收回")!.data;
+  await hook([tap("U1", sure)]);
+  assert.match(replies.at(-1)![0]!.text!, /已收回/);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 0, "收回＝從儲存櫃刪除");
+  await hook([tap("U1", sure)]);
+  assert.match(replies.at(-1)![0]!.text!, /已經收回過了/, "連按兩次只做一次");
+
+  // 有台北中心上架權限（打開 App 時記下）：傳課表照片 → 出現「上架成 1 月課表」
+  await db.prepare("INSERT INTO member_art_rights (sub, center_key, center_label, can_art, admin, name) VALUES ('demo-student', '台北中心', '台北中心', 1, 0, '測試學員')").run();
+  await db.prepare("INSERT INTO center_schedules (center_key, center_label, ym, image_key, edited_by) VALUES ('台北中心', '台北中心', '2027-01', 'schedule/old.jpg', 'demo-admin')").run();
+  await bucket.put("schedule/old.jpg", jpeg as never);
+  await hook([img("U1", "m2")]);
+  last = replies.at(-1)!;
+  const pub = btns(last).find((b) => b.label === "上架成 1 月課表");
+  assert.ok(pub, JSON.stringify(btns(last)));
+  await hook([tap("U2", pub.data)]);
+  assert.match(replies.at(-1)![0]!.text!, /只有傳這張照片的 LINE 帳號/);
+  await hook([tap("U1", pub.data)]);
+  last = replies.at(-1)!;
+  assert.match(last[0]!.text!, /已上架：\n・台北中心 2027 年 1 月課表/);
+  const row = await db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = '台北中心' AND ym = '2027-01'").first<{ k: string }>();
+  assert.notEqual(row!.k, "schedule/old.jpg");
+  assert.ok(bucket._keys().includes("schedule/old.jpg"), "舊課表先留著，才能收回");
+  await hook([tap("U1", pub.data)]);
+  assert.match(replies.at(-1)![0]!.text!, /已經上架過了/);
+
+  // 收回上架：換回原本的課表、新圖刪掉
+  const undoPub = btns(last).find((b) => b.label === "收回上架")!.data;
+  await hook([tap("U1", undoPub)]);
+  await hook([tap("U1", btns(replies.at(-1)!).find((b) => b.label === "確定收回")!.data)]);
+  assert.match(replies.at(-1)![0]!.text!, /已收回：台北中心 2027 年 1 月課表（換回原本的課表）/);
+  assert.equal((await db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = '台北中心' AND ym = '2027-01'").first<{ k: string }>())!.k, "schedule/old.jpg");
+  assert.ok(!bucket._keys().includes(row!.k), "新上架的圖刪掉");
+
+  // 超過收回期限（後台可改天數）
+  await call("PUT", "/admin/ui-config", admin, { app: { lineUndoDays: 7 } });
+  aiText = "風景照";
+  await hook([img("U1", "m3")]);
+  const old = btns(replies.at(-1)!).find((b) => b.label === "收回")?.data ?? assert.fail(JSON.stringify(replies.at(-1)));
+  await db.prepare("UPDATE line_undo SET created_at = '2020-01-01T00:00:00.000Z'").run();
+  await hook([tap("U1", old)]);
+  assert.match(replies.at(-1)![0]!.text!, /已經超過 7 天/);
+
+  // App 裡的儲存櫃：照片選「上架成中心課表」（要有那個中心的上架權限、月份要正確）
+  const student = (await call("POST", "/auth/demo", undefined, { sub: "demo-student" })).data.token as string;
+  const m3 = (await db.prepare("SELECT id FROM locker_items WHERE src_ref = 'm3'").first<{ id: string }>())!.id;
+  assert.equal((await call("POST", `/locker/items/${m3}/to-schedule`, student, { center: "台北中心", ym: "2027-02" })).status, 403);
+  assert.equal((await call("POST", `/locker/items/${m3}/to-schedule`, admin, { center: "台北中心", ym: "2027-13" })).status, 400);
+  assert.equal((await call("POST", `/locker/items/${m3}/to-schedule`, admin, { center: "台北中心", ym: "2027-02" })).status, 200);
+  assert.ok(await db.prepare("SELECT 1 FROM center_schedules WHERE center_key = '台北中心' AND ym = '2027-02'").first());
+
+  // 說明
+  await hook([{ type: "message", replyToken: "rt-h", source: src("U1"), message: { id: "h1", type: "text", text: "說明" } }]);
+  assert.match(replies.at(-1)![0]!.text!, /7/, "說明裡帶收回天數");
+  assert.deepEqual(pushes, [], "完全不用推播");
+});

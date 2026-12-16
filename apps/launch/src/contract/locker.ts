@@ -169,3 +169,6 @@ export function extractUrls(text: string): string[] {
 
 /** 設定 › LINE 綁定狀況的一列（杜杜龍 2026-12-15）：numberOwn＝這位會員有沒有自己輸入過會員編號；founder＝創辦人（綁定不能被別人改掉）。 */
 export type LineBindRow = { memberSub: string; memberName: string; lineName: string; boundAt: string; numberOwn: boolean; founder: boolean; items: number; lastAt: string | null };
+
+/** 設定 › LINE 收回設定：聊天室下方選單（圖文選單）的狀態（杜杜龍 2026-12-16）。 */
+export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null; error: string | null; buttons: string[]; imageUrl: string };

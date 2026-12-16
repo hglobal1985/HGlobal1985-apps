@@ -17,6 +17,7 @@ import { streamToR2 } from "./material-files.ts";
 import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
+import { buildOffers, handlePostback, itemsLabel, newUndo, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -42,12 +43,22 @@ export async function verifyLineSignature(secret: string, raw: string, signature
 const auth = (env: Env) => ({ authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_TOKEN ?? ""}` });
 
 /** 回覆訊息（免費，不算每月則數）。replyToken 只能用一次、收到後很快就過期，所以失敗就算了，不重試。 */
-async function reply(env: Env, replyToken: string | undefined, text: string): Promise<void> {
-  if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN) return;
-  const res = await fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: [{ type: "text", text: text.slice(0, 4500) }] }), signal: AbortSignal.timeout(5000) }).catch((e: unknown) => (console.error("line reply failed", "network", e instanceof Error ? e.message : ""), null));
-  // 回覆失敗要留下紀錄（杜杜龍 2026-12-16 回報「傳照片完全沒回應」，以前失敗不留痕跡）。
-  if (res && !res.ok) console.error("line reply failed", res.status, (await res.text().catch(() => "")).slice(0, 300));
-  else if (res) console.log("line reply ok");
+async function reply(env: Env, replyToken: string | undefined, text: string, extra: LineMessage[] = []): Promise<void> {
+  await replyMessages(env, replyToken, [{ type: "text", text: text.slice(0, 4500) }, ...extra]);
+}
+/** 一次回覆最多 5 則（文字＋按鈕卡片；一樣免費）。 */
+async function replyMessages(env: Env, replyToken: string | undefined, messages: LineMessage[]): Promise<void> {
+  if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN || !messages.length) return;
+  const send = (m: LineMessage[]) => fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: m.slice(0, 5) }), signal: AbortSignal.timeout(5000) }).catch(() => null);
+  const res = await send(messages);
+  if (res?.ok) return void console.log("line reply ok");
+  // 回覆失敗要留下紀錄（杜杜龍 2026-12-16 回報「傳課表完全沒回應」，以前失敗不留痕跡）；
+  // 卡片被 LINE 退回時，改成只回第一則文字（LINE 退回的回覆不會用掉這次回覆機會）。
+  console.error("line reply failed", res?.status ?? "network", res ? (await res.text().catch(() => "")).slice(0, 300) : "");
+  if (res && res.status === 400 && messages.length > 1) {
+    const again = await send(messages.slice(0, 1));
+    if (!again?.ok) console.error("line reply retry failed", again?.status ?? "network");
+  }
 }
 
 async function lineDisplayName(env: Env, userId: string): Promise<string> {
@@ -88,6 +99,8 @@ async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string
 }
 /** 「綁定」這類字（App 的「取連結」會填好「綁定」）。 */
 export const isBindWord = (t: string) => /^\s*(綁定|绑定|綁定\s*line|綁定帳號|bind)\s*[!！。.]?\s*$/i.test(t);
+/** 「說明」這類字（LINE 下方選單的「使用說明」會傳「說明」，杜杜龍 2026-12-16）。 */
+export const isHelpWord = (t: string) => /^\s*(說明|说明|使用說明|使用说明|教學|怎麼用|help|幫助|\?|？)\s*[!！。.?？]?\s*$/i.test(t);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 同一批訊息的判斷：一則處理完後等這麼久，沒有更新的訊息進來才由它回覆（測試時可調短）。 */
 let batchQuietMs = 2500;
@@ -99,6 +112,8 @@ export const setLineBatchQuiet = (ms: number) => void (batchQuietMs = ms);
  */
 const WORK_WAIT_MS = 12_000;
 const REPLY_BY_MS = 18_000;
+/** 中心管理者的照片要讀圖判斷像不像課表／EDM：最晚到收到後這麼久（來不及的就不問，到儲存櫃點照片也能上架）。 */
+const OFFER_BY_MS = 24_000;
 /** 超過這個大小的檔案不在收到當下處理（30 秒內存不完），直接交給每 10 分鐘的排程，先回覆「已收到、處理中」。 */
 const BIG_FILE_BYTES = 25 * 1024 * 1024;
 
@@ -197,7 +212,7 @@ export async function reportLineError(env: Env, db: D1Database, o: { userId?: st
   }
 }
 
-type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number } };
+type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number }; postback?: { data?: string } };
 
 /**
  * 收到 LINE 傳來的事件。回傳要在背景繼續做的工作（下載存檔）。
@@ -212,6 +227,11 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
     const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
     if (!userId) continue;
     try {
+      // 按了訊息卡片上的按鈕（收回、上架；杜杜龍 2026-12-16）：LINE 給一個新的免費回覆機會。
+      if (ev.type === "postback") {
+        await replyMessages(env, ev.replyToken, await handlePostback(env, db, origin, userId, ev.postback?.data ?? ""));
+        continue;
+      }
       // 封鎖官方帳號：不再是好友，重新綁定時要從「加好友」開始（杜杜龍 2026-12-16 建議二）。
       if (ev.type === "unfollow") {
         await db.prepare("DELETE FROM line_friends WHERE line_user_id = ?").bind(userId).run();
@@ -259,6 +279,17 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         }
         continue;
       }
+      // 傳「說明」（LINE 下方選單「使用說明」，杜杜龍 2026-12-16）：回使用說明；還沒綁定的人後面接綁定連結。
+      if (kind === "text" && isHelpWord(text)) {
+        const mine = bind ? await lockerCodePath(env, bind.member_sub).catch(() => null) : null;
+        const help = await T("help", { 儲存櫃連結: `${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}`, 收回天數: await undoDaysOf(db) });
+        if (bind) await reply(env, ev.replyToken, help);
+        else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await reply(env, ev.replyToken, `${help}\n\n${await T("unbound", { 綁定連結: bindLink(origin, code) })}`);
+        }
+        continue;
+      }
       // 打字問問題、聊天（杜杜龍 2026-12-12）：沒有網址的文字先判斷是不是聊天（`chatOrSave`）；是聊天就回固定說明「這個LINE是機器人…」，
       // 不存進儲存櫃、不進收件匣。還沒綁定的人，60 秒內第一次再附上綁定連結。
       if (kind === "text" && text.trim() && !extractUrls(text).length) {
@@ -293,11 +324,11 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
       // 每一則都回（杜杜龍 2026-12-11：使用者要確定每個檔案都有收到；回覆訊息不扣額度，每則訊息各有自己的回覆權）。
       // 稱呼（杜杜龍 2026-12-12 最新）：本名去掉姓氏、不加獎銜，後面加「寶貝」（例：杜建龍 → 建龍寶貝）；查不到本名就不加。
       const hello = babyName(await realNameOf(env, db, bind.member_sub).catch(() => ""));
-      const say = async (t0: string) => {
+      const say = async (t0: string, extra: LineMessage[] = []) => {
         const t = politeReply(hello, t0);
         bind.last_reply_at = new Date().toISOString();
         await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
-        await reply(env, ev.replyToken, t);
+        await reply(env, ev.replyToken, t, extra);
       };
       if (!hasContent) {
         const mine = await lockerCodePath(env, bind.member_sub).catch(() => null);
@@ -351,7 +382,16 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             // 逐則搶下「由我回報」（同時有兩個執行個體在跑時，同一則只會被回報一次）。
             const results: BatchRow[] = [];
             for (const r of found) if ((await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ? AND replied = 0").bind(r.message_id).run()).meta?.changes) results.push(r);
-            if (results.length) await say(batchReplyText(results, where, link));
+            // 存好的附一張「收回」卡片；中心管理者的照片像課表／EDM 時卡片上多一顆「上架」（杜杜龍 2026-12-16）。卡片出錯不影響回覆。
+            const extra = await (async (): Promise<LineMessage[]> => {
+              const ids = results.filter((r) => r.status === "done" && r.message_id).map((r) => r.message_id!);
+              const items = ids.length ? await savedItemsOf(db, ids) : [];
+              if (!items.length) return [];
+              const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
+              const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
+              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers })];
+            })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
+            if (results.length) await say(batchReplyText(results, where, link), extra);
           }
           await work.catch(() => undefined);
         })().catch(async (e) => {
