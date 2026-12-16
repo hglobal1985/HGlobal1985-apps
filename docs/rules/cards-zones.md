@@ -438,3 +438,9 @@
 ## 課程 › 列表每一列＝「我」頁上台同一個教材列模組（杜杜龍 2026-12-15）
 - `ChapterList`（`features/courses/chapter-list.tsx`）每一列改用 `PersonLessonRow`（`features/people/people-rows.tsx`）：第一行「系列 › 課程」、縮圖（鎖頭、檔案大小、已完成勾勾、右上小圖示照舊）、標題兩行、上台者與日期、右側「加入我的最愛」＋「分享」。整份清單一個白色外框（`Card`＋`LIST_CARD`）。
 - `PersonLessonRow` 多了 `thumb`（縮圖狀態）與 `onPress`（換掉點一列的動作）兩個選項；要改教材列長相只改這個元件，全站一起變。
+
+## 縮圖左下角的日期角標（杜杜龍 2026-12-16，全站唯一模組）
+- **不加任何圖示，只有文字，格式一律西元「年/月/日」：2026/12/12**（月、日補零）。舊的「📅 12/12」與 EDM 左上角黑底小日期已移除（月曆圖示會被誤認成「17 號」）。
+- 文字樣式＝課程列表縮圖上的影片分鐘數：白字＋極細描邊＋陰影（`THUMB_TEXT_FX`／`THUMB_TEXT_ROOM`），放不下自動縮字。元件＝`ThumbDate`（`packages/ui/src/ui/thumb-duration.tsx`，和 `ThumbDuration` 同一檔；`thumbDateText` 轉格式）。
+- 套用在三個地方：①相簿「全部」與資料夾格狀畫面（`LightboxGrid`，日期＝活動日期，沒有就用上傳日期；`lightboxItem` 自動帶 `date`）；②LINE儲存櫃照片格（AI 辨識的活動日期）；③中心課程 EDM 格（活動日期；下方有「可重播」橫條或編輯工具時排在它們上面）。以後其他縮圖要顯示日期也用 `ThumbDate`，不可另做。
+- `ThumbDuration`／`minutesText` 已搬到共用元件 `packages/ui/src/ui/thumb-duration.tsx`（行動大學 `features/format.ts` 轉出同一份）。

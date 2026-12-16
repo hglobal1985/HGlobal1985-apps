@@ -11,5 +11,5 @@ export { BrandCover } from "./brand-cover";
 export { ThumbFallback } from "@/ui/thumb-fallback";
 export { SafeImage } from "@/ui/safe-image";
 export { ThumbLock } from "./thumb-lock";
-export { ThumbDuration } from "./thumb-duration";
+export { ThumbDuration } from "@/ui/thumb-duration";
 export { GuestGate } from "./guest-gate";
