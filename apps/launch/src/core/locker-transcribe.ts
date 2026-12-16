@@ -303,7 +303,9 @@ async function openAudio(cfg: YtAudioSettings, link: string, tries: number): Pro
       const type = res.headers.get("content-type") ?? "";
       last = `${res.status} ${type}`.trim();
       if (res.ok && res.body && !/text\/html|application\/json/.test(type)) return { res, last };
-      await res.body?.cancel().catch(() => undefined);
+      // 失敗時把對方說了什麼也記下來（前 160 個字），後台紀錄才看得出原因
+      const said = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 160);
+      if (said) last = `${last}｜對方說：${said}`;
     } catch (e) {
       last = String((e as Error)?.message ?? e).slice(0, 60);
     }
