@@ -343,3 +343,9 @@ test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段�
     setAudioFetch(null);
   }
 });
+
+test("下載網址自帶的 RapidAPI 使用者名稱（uN）讀得出來，中文也可以", async () => {
+  const { linkRapidUser } = await import("../src/core/locker-transcribe.ts");
+  assert.equal(linkRapidUser("https://x.example.com/a.mp3?uT=R&uN=" + Buffer.from("測試名稱").toString("base64")), "測試名稱");
+  assert.equal(linkRapidUser("https://x.example.com/a.mp3"), "");
+});
