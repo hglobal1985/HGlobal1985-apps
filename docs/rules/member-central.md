@@ -662,3 +662,7 @@
 - **編輯**：點一列＝同一個基本資料面板 `SharerDefaultsSheet`（寫中央）；點頭像＝大頭照（`PersonPhotoEditor`，人物封面照存行動大學）。右下角＋＝新增人物（先打名字，已經有就直接打開）。
 - **試算表**：匯出 CSV（`features/people-book/csv.ts`，中文標題，第一欄名字）；匯入 `POST /admin/people-book/import`（一次最多 200 筆，畫面自動分批）：已在人名簿的只改有填的欄位、**空白＝不改**、其他寫法是「加上」不是取代、獎銜可填名稱或代碼、已綁定會員的跳過、同名重複只處理第一筆；結果面板列出新增／更新／沒有變／跳過／失敗與原因。
 - **中央也做同樣的頁面**：給中央 AI 的指令在 `docs/central-request-people-admin.md`（杜杜龍 2026-12-16 同意，含建議中央新增大頭照欄位）。
+
+## 三張一次性搬家卡已永久刪除（杜杜龍 2026-12-16「全部一次開發執行到位」整併 A）
+- 「非會員人名簿（搬家）」（`people-migrate.tsx`、`/admin/sharers/people-migration`、`people-import`、`people-clear-local`）、「全部設成系統寰宇」（`hg-system-once`）、「不在人名簿的上台者搬進人名簿」（`import-rest`）三張卡片與後端網址、`core/hg-system-once.ts`、`core/people-import-rest.ts` 都已刪除：三件事都已做完（`ui_settings` 的 `people_migration`、`hg_system_once`、`people_import_rest` 留作紀錄，本地 `sharer_defaults` 已清空 0 筆）。上面相關段落只剩歷史參考。
+- `peopleMigration()`（讀 `people_migration` 紀錄）保留，職稱同步仍用它判斷「搬家已完成」。
