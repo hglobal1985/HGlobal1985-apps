@@ -28,7 +28,7 @@ import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, levelOf, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, PUBLIC_LEVEL_TITLE, PublicLevelSheet } from "./locker-sheets";
 import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
-import { bytesText, dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
+import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
@@ -175,7 +175,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const empty = !items.length && !(tab === "all" && folders.length);
   return (
     <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      {/* 上方區塊（杜杜龍 2026-12-12 選 B 款，2026-12-16 改）：標題、右邊搜尋／重新整理／設定三顆小圓鈕；下一行小字（誰可以看・中心・已用容量）；
+      {/* 上方區塊（杜杜龍 2026-12-12 選 B 款，2026-12-16 改）：標題、右邊搜尋／重新整理／設定三顆小圓鈕；（下一行灰色小字 2026-12-16 移除，資訊都在設定面板）；
           搜尋框預設收起，按搜尋鈕才浮出（蓋在內容上面）；使用規則搬進設定面板。這一塊連同目前位置、分類標籤，往下滑時永久釘在頂端（網頁 position: sticky）。 */}
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
@@ -196,7 +196,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             <Icon name="settings-outline" size={20} color={c.accentText} />
           </Pressable>
         </View>
-        <FitLine text={[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊、同中心與白金以上可看", locker.centerLabel, canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : ""].filter(Boolean).join("・")} max={12} min={8} muted />
+        {/* 標題下那一行灰色小字（誰可以看・中心・已用容量）已移除（杜杜龍 2026-12-16）：同樣的資訊都在右上角齒輪「儲存櫃設定」裡。 */}
       </View>
       {/* 浮動搜尋框：蓋在下面內容上面，不推動版面（杜杜龍 2026-12-16）。打字後才出現搜尋範圍與結果說明。 */}
       {findOpen ? (

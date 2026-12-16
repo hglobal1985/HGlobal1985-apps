@@ -289,6 +289,12 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
       <AppText variant="headline">儲存櫃設定</AppText>
       <SheetScroll>
         {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} /> : null}
+        {/* 原本標題下灰色小字的資訊（杜杜龍 2026-12-16 移到這裡）：所屬中心、你看到的範圍。 */}
+        {locker.centerLabel || locker.publicOnly ? (
+          <AppText variant="callout" tone="muted">
+            {[locker.centerLabel ? `所屬中心：${locker.centerLabel}` : "", locker.publicOnly ? "你看到的是公開給所有會員的內容" : ""].filter(Boolean).join("\n")}
+          </AppText>
+        ) : null}
         {group("管理")}
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={manage ? `${locker.members?.length ?? 0} 位` : ownerOnly} disabled={!manage} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!manage || !path || byCode} onPress={() => onPick("url")} />
