@@ -76,19 +76,32 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
               {p.url ? <AppText variant="callout" style={{ color: c.accentText, fontWeight: "900" }}>P</AppText> : <Icon name="information" size={18} color={c.accentText} />}
             </View>
           );
+          // 步行到中心幾分鐘（杜杜龍 2026-12-16 選第一款）：名稱下方一行綠色小字；沒填就不顯示。
+          const walk = p.walk ? (
+            <View style={styles.walk}>
+              <Icon name="walk" size={14} color={c.accentText} />
+              <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>步行約 {p.walk} 分鐘到中心</AppText>
+            </View>
+          ) : null;
           return (
             <View key={i}>
               {sep}
               {p.url ? (
-                <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}，開啟導航`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
+                <Pressable accessibilityRole="link" accessibilityLabel={`停車：${p.name}${p.walk ? `，步行約 ${p.walk} 分鐘` : ""}，開啟導航`} onPress={() => Linking.openURL(p.url!).catch(() => undefined)} style={styles.infoRow}>
                   {dot}
-                  <AppText variant="callout" style={{ flex: 1 }}>{p.name}</AppText>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="callout">{p.name}</AppText>
+                    {walk}
+                  </View>
                   <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>導航 ›</AppText>
                 </Pressable>
               ) : (
-                <View accessible accessibilityLabel={`停車資訊：${p.name}`} style={styles.infoRow}>
+                <View accessible accessibilityLabel={`停車資訊：${p.name}${p.walk ? `，步行約 ${p.walk} 分鐘` : ""}`} style={styles.infoRow}>
                   {dot}
-                  <AppText variant="callout" tone="muted" style={{ flex: 1 }}>{p.name}</AppText>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="callout" tone="muted">{p.name}</AppText>
+                    {walk}
+                  </View>
                 </View>
               )}
             </View>
@@ -100,18 +113,29 @@ export function TrafficBox({ address, addressUrl, parking }: { address?: string;
   );
 }
 
-/** 停車資訊一筆：「名稱｜網址」、只有名稱、或只有網址（自動叫「停車場 N」）。 */
-export type ParkingItem = { name: string; url: string | null };
+/**
+ * 停車資訊一筆：「名稱｜網址」、只有名稱、或只有網址（自動叫「停車場 N」）。
+ * 最後一段是 1～2 位數字＝步行到中心幾分鐘（杜杜龍 2026-12-16，例如「嘉豐停車場｜https://…｜5」「名稱｜｜3」），可省略。
+ */
+export type ParkingItem = { name: string; url: string | null; walk: number | null };
 const isUrl = (x: string) => /^https?:\/\/\S+$/i.test(x);
+/** 拆出最後一段的步行分鐘（1～60）；沒有就是 null。 */
+export function splitWalk(line: string): { rest: string[]; walk: number | null } {
+  const parts = line.split("｜");
+  const last = (parts[parts.length - 1] ?? "").trim();
+  if (parts.length >= 2 && /^\d{1,2}$/.test(last) && +last >= 1 && +last <= 60) return { rest: parts.slice(0, -1), walk: +last };
+  return { rest: parts, walk: null };
+}
 export function parseParking(raw?: string | null): ParkingItem[] {
   let n = 0;
   return (raw ?? "").split("\n").map((x) => x.trim()).filter(Boolean).map((line) => {
-    const [a, ...rest] = line.split("｜");
+    const { rest: parts, walk } = splitWalk(line);
+    const [a, ...rest] = parts;
     const name = (a ?? "").trim();
     const url = rest.join("｜").trim();
-    if (rest.length && url && isUrl(url)) return { name: name || `停車場 ${++n}`, url };
-    if (isUrl(name)) return { name: `停車場 ${++n}`, url: name };
-    return { name: rest.length ? `${name}${url ? ` ${url}` : ""}`.trim() : name, url: null };
+    if (rest.length && url && isUrl(url)) return { name: name || `停車場 ${++n}`, url, walk };
+    if (isUrl(name)) return { name: `停車場 ${++n}`, url: name, walk };
+    return { name: rest.length ? `${name}${url ? ` ${url}` : ""}`.trim() : name, url: null, walk };
   }).filter((x) => x.name);
 }
 
@@ -135,7 +159,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   if (!sel) return null;
   // 方案 A（杜杜龍 2026-12-11 從五款挑選）：中間大字月份、左右箭頭換月份；
   // 2026-12-11 杜杜龍再調整：左右互換——左＝下一個月（較新）、右＝上一個月（更早）（items 由新到舊）；點中間月份標題回到本月（預設那一張）。
-  // 下面課表圖（依原比例、寬度撐滿），再下面淡綠地址條（點了開導航）、停車資訊條，最下面「看歷年課表 ›」。
+  // 2026-12-16 杜杜龍：課表圖放最上面，月份與左右箭頭移到課表圖下方；再下面淡綠地址條（點了開導航）、停車資訊條，最下面「看歷年課表 ›」。
   const at = items.findIndex((x) => x.ym === sel.ym);
   const older = items[at + 1];
   const newer = items[at - 1];
@@ -148,6 +172,10 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   );
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      </Pressable>
+      {/* 月份標題與左右切換整塊放在課表圖下方（杜杜龍 2026-12-16）。 */}
       <View style={styles.head}>
         <Arrow to={newer} dir="back" kind="newer" />
         <Pressable accessibilityRole="button" accessibilityLabel={sel.ym === def ? `${ymLabel(sel.ym)}課表` : `${ymLabel(sel.ym)}課表，點一下回到本月`} disabled={sel.ym === def} onPress={() => setPicked(null)} style={{ flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center" }}>
@@ -160,9 +188,6 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
         </Pressable>
         <Arrow to={older} dir="forward" kind="older" />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
-        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-      </Pressable>
       {/* 交通資訊卡（杜杜龍 2026-12-11 選方案 4）：地址與停車合成一個淡綠框、細線分隔。
           停車每筆＝「名稱｜網址」（有網址右邊「導航 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
       <TrafficBox address={address} addressUrl={addressUrl} parking={parking} />
@@ -188,6 +213,7 @@ const styles = StyleSheet.create({
   addrCopy: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
   navBtn: { minHeight: 44, justifyContent: "center", paddingLeft: 8 },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: space.md, paddingVertical: 8 },
+  walk: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 },
   dot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   sep: { height: StyleSheet.hairlineWidth * 2, marginHorizontal: space.md },
   linkBtn: { minHeight: 44, alignItems: "center", justifyContent: "center" },
