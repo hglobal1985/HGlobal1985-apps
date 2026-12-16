@@ -5,7 +5,6 @@ import { LOCKER_NAME, type AlbumResolved } from "@/api/client";
 import { AlbumPage } from "@/features/courses/album-page";
 import { LockerBody } from "@/features/locker/locker-body";
 import { setLockerStart } from "@/features/locker/locker-current";
-import { LockerAddFab } from "@/features/locker/locker-fab";
 import { saveAlbumPos, setAlbumDirect } from "@/lib/album-memory";
 import { useApi } from "@/state/session";
 import { ErrorView, LoadingView, Screen } from "@/ui";
@@ -43,7 +42,6 @@ export default function AlbumPathRoute() {
         <Screen wide>
           <LockerBody owner={data.owner!} linkToken={k} folderId={undefined} alias key={`${data.owner}:${data.lockerFolderId ?? ""}`} />
         </Screen>
-        <LockerAddFab />
       </View>
     );
   return <AlbumPage />;

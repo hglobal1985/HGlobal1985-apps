@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
 
-export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "lockerUpload" | "lockerLink" | "lockerFolder" | "person";
+export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "person";
 
 const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
   // 杜杜龍 2026-11-20：只剩一種「教材卡」（不再分清單卡／課程卡）。
@@ -27,10 +27,6 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   { key: "cover", label: "上傳封面照片", icon: "image-outline" },
   // 相簿首頁、食譜區（杜杜龍 2026-12-09）：所有會員都能投稿食譜（管理者直接發佈）。
   { key: "recipe", label: "新增食譜", icon: "restaurant-outline" },
-  // Line儲存櫃（杜杜龍 2026-12-11）：儲存櫃的主人在目前打開的資料夾裡上傳、存連結、新增資料夾。
-  { key: "lockerUpload", label: "上傳照片、影片或檔案", icon: "cloud-upload-outline" },
-  { key: "lockerLink", label: "新增連結", icon: "link-outline" },
-  { key: "lockerFolder", label: "新增資料夾", icon: "folder-open-outline" },
   // 設定 › 人名簿（杜杜龍 2026-12-16）：新增一個人到中央人名簿（不用先有課程）。
   { key: "person", label: "新增人物", icon: "person-add-outline" },
   // 中心頁才有（杜杜龍 2026-11-21）：有權限的人直接上傳這個中心的月課表。

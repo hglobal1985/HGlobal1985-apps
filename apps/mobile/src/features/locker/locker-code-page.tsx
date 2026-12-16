@@ -7,7 +7,6 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { useTheme } from "@/theme/theme";
 import { LockerBody } from "./locker-body";
-import { LockerAddFab } from "./locker-fab";
 
 /**
  * 會員編號網址的 Line儲存櫃頁（/TW9475831/LINE、/TW9475831/LINE/資料夾…；杜杜龍 2026-12-12）。
@@ -44,7 +43,6 @@ export function LockerCodeScreen({ code, path = "" }: { code: string; path?: str
       <Screen wide>
         <LockerBody owner={data.owner} linkToken={k} startFolderId={data.folderId} alias key={`${data.owner}:${data.folderId}`} />
       </Screen>
-      <LockerAddFab />
     </View>
   );
 }

@@ -18,6 +18,7 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
+import { PasteButton } from "@/ui/paste-button";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
@@ -192,16 +193,6 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     };
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const paste = async () => {
-    setError(null);
-    try {
-      const text = (await Clipboard.getStringAsync()).trim();
-      if (!text) return setError("剪貼簿裡沒有內容，請先複製連結");
-      setUrl(text);
-    } catch {
-      setError("無法讀取剪貼簿，請長按輸入框手動貼上");
-    }
-  };
 
   // 「完整版影片」勾選（杜杜龍 2026-12-06，只有新增）：網址自動帶入同區塊（沒有區塊就整份）任一個影片教材的相同來源；名稱固定「完整版影片」，不裁切（整支播放）。
   const toggleFull = (on: boolean) => {
@@ -388,12 +379,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
             accessibilityLabel="外部連結"
             style={[...input, { flex: 1, minWidth: 0 }]}
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="貼上剪貼簿的連結" onPress={paste} style={({ pressed }) => [{ minHeight: minTouch, paddingHorizontal: space.md, borderRadius: radius.md, backgroundColor: c.accent, flexDirection: "row", alignItems: "center", gap: 6 }, pressed && { opacity: 0.8 }]}>
-            <Icon name="clipboard-outline" size={20} color={c.textOnAccent} />
-            <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "700" }}>
-              貼上
-            </AppText>
-          </Pressable>
+          <PasteButton onPaste={(t) => (setError(null), setUrl(t))} />
         </View>
         {parsed ? (
           // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。

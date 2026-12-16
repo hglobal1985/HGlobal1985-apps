@@ -9,7 +9,6 @@ import { useTheme } from "@/theme/theme";
 import { splitQuick, useQuickPicked } from "./me-quick";
 import { MeQuickAdminSheet } from "./me-quick-admin";
 import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
-import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
 import { SectionGuard } from "@/lib/lazy-part";
 import { CardPanel } from "@/features/card/name-card";
@@ -166,8 +165,6 @@ export function MePage() {
         </>
       )}
     </Screen>
-    {/* Line儲存櫃的右下角綠色＋（上傳、新增連結、新增資料夾）：打開儲存櫃而且可以編輯時才出現。 */}
-    {cur === "locker" && !curLock && !waiting ? <LockerAddFab /> : null}
     </View>
   );
 }

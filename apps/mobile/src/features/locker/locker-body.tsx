@@ -26,10 +26,10 @@ import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
-import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } from "./locker-current";
+import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
-import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
+import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
@@ -46,13 +46,13 @@ const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案�
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
  * 標題（誰的儲存櫃、誰可以看）→ 目前位置 → 這一層的資料夾 → 分類（全部／照片／影片／連結／檔案）→ 內容。
  * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的最愛。
- * 上傳、新增連結、新增資料夾走右下角綠色＋（LockerAddFab，放在頁面最外層）。
+ * 上傳、新增連結、新增資料夾：上方工具列齒輪右邊的＋（杜杜龍 2026-12-16 移除右下角＋，改放這裡）。
  */
 export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
   const { c } = useTheme();
@@ -134,11 +134,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   useEffect(() => onAlbumBump(() => reloadRef.current()), []);
-  // 右下角＋知道現在開的是哪個儲存櫃、哪個資料夾（離開畫面就清掉）。
-  useEffect(() => {
-    setLockerCurrent(data ? { owner, folderId, canEdit } : null);
-    return () => setLockerCurrent(null);
-  }, [owner, folderId, canEdit, !!data]); // eslint-disable-line react-hooks/exhaustive-deps
   // 上傳前先問「誰看得到」（杜杜龍 2026-12-16 五種權限）：選了才上傳，按取消就不傳。
   const upload = async () => {
     const files = await pickLockerFiles();
@@ -154,9 +149,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     if (r.errors.length) flashText(r.errors[0]!);
     reloadRef.current();
   };
-  const act = useRef<(a: LockerAction) => void>(() => undefined);
-  act.current = (a) => (a === "upload" ? void upload() : setSheet(a === "link" ? { t: "link" } : { t: "newFolder" }));
-  useEffect(() => onLockerAction((a) => act.current(a)), []);
   // 上方工具列的返回鍵（檔案與相簿頁、儲存櫃頁）：在子資料夾裡先退一層。「我」頁由網址記位置，不用這個。
   usePageBack(() => {
     if (!folderId) return false;
@@ -179,10 +171,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     lockerSortPref = next;
     setSort(next);
   };
-  // 一列放兩顆排序＋三顆圓鈕：依寬度算圓鈕大小與字級（杜杜龍 2026-12-16 強制一列）。
-  const roundSize = Math.round(Math.max(30, Math.min(38, (w || 390) * 0.1)));
+  // 一列放兩顆排序＋四顆圓鈕（搜尋、重新整理、設定、＋）：依寬度算圓鈕大小與字級（杜杜龍 2026-12-16 強制一列，不可變兩列）。
+  const roundSize = Math.round(Math.max(30, Math.min(38, (w || 390) * 0.095)));
   const roundStyle = { width: roundSize, height: roundSize, borderRadius: roundSize / 2 };
-  const sortW = ((w || 390) - 3 * roundSize - 4 * 8) / 2;
+  const sortW = ((w || 390) - 4 * roundSize - 5 * HEAD_GAP - SORT_GAP) / 2;
   const fs1 = Math.max(11, Math.min(16, Math.floor((sortW - 8) / 4.3)));
   const fs2 = Math.max(9, Math.min(12, fs1 - 4));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
@@ -256,6 +248,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定與使用規則" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, roundStyle, { backgroundColor: c.accentSoft }]}>
             <Icon name="settings-outline" size={20} color={c.accentText} />
           </Pressable>
+          {/* ＋（杜杜龍 2026-12-16：取代右下角綠色＋）：上傳檔案、新增連結、新增資料夾。不能編輯的人照樣顯示、灰色不能按。 */}
+          <Pressable accessibilityRole="button" accessibilityLabel={canEdit ? "上傳檔案、新增連結或資料夾" : "只有儲存櫃的主人可以新增"} accessibilityState={{ disabled: !canEdit }} hitSlop={4} disabled={!canEdit} onPress={() => setSheet({ t: "add" })} style={[styles.round, roundStyle, { backgroundColor: c.accent, opacity: canEdit ? 1 : 0.35 }]}>
+            <Icon name="add" size={24} color={c.textOnAccent} />
+          </Pressable>
         </View>
         {/* 標題下那一行灰色小字（誰可以看・中心・已用容量）已移除（杜杜龍 2026-12-16）：同樣的資訊都在右上角齒輪「儲存櫃設定」裡。 */}
       </View>
@@ -314,7 +310,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </Card>
       ) : null}
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
-      {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按右下角綠色＋直接上傳。" : undefined} /> : null}
+      {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
           {media.map((it) => (
@@ -367,6 +363,15 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
 
       {menu ? <ItemMenuSheet item={menu} shareParts={shareParts(menu)} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
+      {sheet?.t === "add" ? (
+        <BottomSheet onClose={() => setSheet(null)}>
+          <AppText variant="headline">新增到「{data.folder?.name ?? `${locker.ownerName}的${LOCKER_NAME}`}」</AppText>
+          <SheetRow leading={<Icon name="cloud-upload-outline" size={22} color={c.accent} />} title="上傳檔案" subtitle={lockerUploadSupported ? undefined : "這個裝置不能上傳，請用瀏覽器開"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void upload())} />
+          <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="新增連結" onPress={() => setSheet({ t: "link" })} />
+          <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增資料夾" onPress={() => setSheet({ t: "newFolder" })} />
+          <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
+        </BottomSheet>
+      ) : null}
       {sheet?.t === "menu" ? <LockerMenuSheet canEdit={canEdit} locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={() => (reload(), setSheet({ t: "lockerUrl" }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
       {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
@@ -429,8 +434,12 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
   );
 }
 
+/** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
+const HEAD_GAP = 6;
+const SORT_GAP = 6;
+
 const styles = StyleSheet.create({
-  head: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  head: { flexDirection: "row", alignItems: "center", gap: HEAD_GAP },
   round: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" }, // 縮小（杜杜龍 2026-12-12），hitSlop 補足觸控範圍
   // 上方區塊往下滑時釘在頂端（杜杜龍 2026-12-12）；網頁用 sticky，手機原生版沒有 sticky，照常排列。
   // 浮動搜尋框：貼在上方區塊標題列下面，蓋住下面的內容（不佔版面）。
@@ -438,7 +447,7 @@ const styles = StyleSheet.create({
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, top: 4, color: "#fff", fontWeight: "700" }, // 影片長度放左上角：日期不必讓位，每格日期字一樣大（杜杜龍 2026-12-16「日期字體有大有小」）
-  sortGroup: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "space-evenly", alignItems: "center" }, // 兩顆排序鈕：左邊、中間、右邊的空隙一樣大（杜杜龍 2026-12-16）
+  sortGroup: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: SORT_GAP }, // 兩顆排序鈕靠緊（杜杜龍 2026-12-16 加了＋鈕後：中間與左右靠更緊密，但一定同一列）
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
   pubBadge: { position: "absolute", left: 6, top: 4 },

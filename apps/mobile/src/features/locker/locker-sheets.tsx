@@ -17,6 +17,7 @@ import { flashText } from "@/ui/flash-notice";
 import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
 import { useUiConfig } from "@/state/ui-config";
 import { sizeLabel } from "./size-input";
+import { UrlField } from "@/ui/paste-button";
 import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
@@ -210,7 +211,7 @@ export function NameSheet({ title, label, initial = "", max, withUrl, saveLabel 
   };
   return (
     <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={name.trim() !== initial.trim() || !!url.trim()} busy={busy} error={error} saveLabel={saveLabel}>
-      {withUrl ? <Field label="網址" value={url} onChange={setUrl} placeholder="https://" /> : null}
+      {withUrl ? <UrlField value={url} onChange={setUrl} /> : null}
       <Field label={label} value={name} onChange={(v) => setName(v.slice(0, max))} placeholder={withUrl ? "不填會自動用網頁的標題" : undefined} hint={withUrl ? undefined : `最多 ${max} 個字`} />
     </EditSheet>
   );

@@ -2,7 +2,6 @@ import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { LOCKER_NAME } from "@/api/client";
 import { LockerBody } from "@/features/locker/locker-body";
-import { LockerAddFab } from "@/features/locker/locker-fab";
 import { Screen } from "@/ui";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 
@@ -15,7 +14,6 @@ export default function LockerRoute() {
       <Screen wide>
         <LockerBody owner={String(owner ?? "")} linkToken={k} alias />
       </Screen>
-      <LockerAddFab />
     </View>
   );
 }
