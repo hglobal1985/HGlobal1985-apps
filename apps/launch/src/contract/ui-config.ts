@@ -337,6 +337,12 @@ export type AppSettings = {
   lockerVideoKbps: number;
   lockerVideoFps: number;
   lockerFileMaxMb: number;
+  /**
+   * 非寰宇（訪客＋不是寰宇夥伴的會員）可以使用的內容（杜杜龍 2026-12-16）：on＝規則有沒有開；
+   * 主辦單位 hosts、專區 zones、系列 series 任一符合＝可播放／下載／看大圖（仍照課程自己的獎銜與報名規則）；
+   * 其餘內容看得到標題、清單、課程頁，但不能播放、下載、放大看圖。centerArt＝中心頁的課表與 EDM 也只限寰宇夥伴放大看。
+   */
+  contentGate: ContentGate;
   lockerQuotaGb: number;
   /** 依獎銜分級的容量（杜杜龍 2026-12-12）：會員獎銜達到的最高一級為準；gb＝0 表示不限。沒有達到任何一級＝不開放使用（杜杜龍 2026-12-16）。 */
   lockerTiers: { rank: string; gb: number }[];
@@ -365,6 +371,11 @@ export type AppSettings = {
   digestHour: number;
   taskDigest: boolean;
 };
+export type ContentGate = { on: boolean; hosts: string[]; zones: string[]; series: string[]; centerArt: boolean };
+export const DEFAULT_CONTENT_GATE: ContentGate = { on: true, hosts: ["安麗公司"], zones: ["amway_brand", "amway_material"], series: ["寰宇文化", "美力之星"], centerArt: true };
+/** 非寰宇看到的原因（杜杜龍 2026-12-16 指定文字）。 */
+export const GATE_GUEST_TEXT = "請先註冊登入";
+export const GATE_MEMBER_TEXT = "本內容只限寰宇夥伴瀏覽";
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   homeLeftSec: 5,
   homeRightSec: 5,
@@ -408,6 +419,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lockerVideoKbps: 2500,
   lockerVideoFps: 30,
   lockerFileMaxMb: 200,
+  contentGate: DEFAULT_CONTENT_GATE,
   lockerQuotaGb: 2,
   lockerTiers: [{ rank: "Percent_3", gb: 1 }, { rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],
   lockerLevelBonus: Array.from({ length: LOCKER_LEVEL_MAX }, () => 2),

@@ -20,6 +20,8 @@ export type Member = {
   demo: boolean;
   /** 「檢視身份」模式：超級管理員正在用這位會員的身份看畫面（只能看、不能改）。 */
   viewAs?: boolean;
+  /** 不是寰宇夥伴（超級管理員除外）：只能使用「非寰宇可瀏覽內容」（杜杜龍 2026-12-16）。 */
+  nonHglobal?: boolean;
   /** 檢視身份時被檢視者的全部職稱（「、」隔開，杜杜龍 2026-12-15）；本人登入時前端另外讀 /me/central-profile，這一欄不用。 */
   jobTitle?: string | null;
   /** 會員中心的頭像網址（公開；沒有頭像或模擬會員為 null）。 */
@@ -214,6 +216,8 @@ export type CourseSummary = {
   seriesCoverUrl: string | null;
   /** 設定免費、而且這位會員符合資格：不用報名就能收看。 */
   watchFree: boolean;
+  /** 非寰宇可用內容（杜杜龍 2026-12-16）：有值＝這個人不能播放／下載／放大看圖，值是原因（「請先註冊登入」／「本內容只限寰宇夥伴瀏覽」）。 */
+  gateLines?: string[];
   /** 學員把這門免費課程從「學習中」隱藏了（再打開課程頁會恢復）。 */
   hiddenFromLearning: boolean;
   /** 播放過這門課超過 1%（或已有完成章節）：即使沒有報名紀錄也會列入「學習中」。 */

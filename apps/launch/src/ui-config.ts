@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -151,6 +151,15 @@ function normalizeEmailModes(raw: unknown): AppSettings["emailModes"] {
   return Object.fromEntries(Object.entries(DEFAULT_EMAIL_MODES).map(([k, def]) => [k, isEmailMode(r[k]) ? r[k] : def])) as AppSettings["emailModes"];
 }
 
+/** 非寰宇可用內容：字串清單去空白、去重複、最多 50 個；專區只收認得的。 */
+function normalizeGate(raw: unknown): ContentGate {
+  const d = DEFAULT_CONTENT_GATE;
+  if (!raw || typeof raw !== "object") return structuredClone(d);
+  const r = raw as Record<string, unknown>;
+  const list = (v: unknown, def: string[], ok?: (x: string) => boolean) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.normalize("NFKC").trim().slice(0, 60)).filter((x) => x && (!ok || ok(x))))].slice(0, 50) : [...def]);
+  return { on: typeof r.on === "boolean" ? r.on : d.on, hosts: list(r.hosts, d.hosts), zones: list(r.zones, d.zones, (x) => ZONES.some((z) => z.id === x)), series: list(r.series, d.series), centerArt: typeof r.centerArt === "boolean" ? r.centerArt : d.centerArt };
+}
+
 export function normalizeApp(raw: unknown): AppSettings {
   const d = DEFAULT_APP_SETTINGS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -209,6 +218,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     lockerVideoKbps: num(r.lockerVideoKbps, d.lockerVideoKbps, 500, 8000),
     lockerVideoFps: num(r.lockerVideoFps, d.lockerVideoFps, 15, 60),
     lockerFileMaxMb: num(r.lockerFileMaxMb, d.lockerFileMaxMb, 1, 1000),
+    contentGate: normalizeGate(r.contentGate),
     lockerQuotaGb: num(r.lockerQuotaGb, d.lockerQuotaGb, 0, 1000),
     lockerTiers: Array.isArray(r.lockerTiers) ? (r.lockerTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; gb?: unknown }) : {})).filter((x): x is { rank: string; gb: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.gb === "number" && Number.isFinite(x.gb) && x.gb >= 0 && x.gb <= 1048576).map((x) => ({ rank: x.rank, gb: Math.round(x.gb * 1024) / 1024 })).slice(0, 20) : d.lockerTiers,
     lockerLevelBonus: Array.isArray(r.lockerLevelBonus) ? Array.from({ length: LOCKER_LEVEL_MAX }, (_, i) => { const x = (r.lockerLevelBonus as unknown[])[i]; return typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1048576 ? Math.round(x * 1024) / 1024 : 0; }) : d.lockerLevelBonus,
