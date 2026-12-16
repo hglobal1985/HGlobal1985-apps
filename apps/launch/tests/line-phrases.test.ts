@@ -34,3 +34,9 @@ test("LINE 稱呼：去掉姓氏、不加獎銜、後面加寶貝", () => {
   assert.equal(babyName("Grace"), "Grace寶貝");
   assert.equal(babyName(""), "");
 });
+
+test("「綁定」這類字會被認出來（只回綁定連結，杜杜龍 2026-12-16）", async () => {
+  const { isBindWord } = await import("../src/line.ts");
+  for (const t of ["綁定", " 綁定 ", "绑定", "綁定LINE", "bind", "綁定！"]) assert.equal(isBindWord(t), true, t);
+  for (const t of ["請問怎麼綁定", "綁定好了嗎", "明天開會"]) assert.equal(isBindWord(t), false, t);
+});

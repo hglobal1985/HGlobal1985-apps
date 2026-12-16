@@ -83,6 +83,8 @@ async function realNameOf(env: Env, db: D1Database, sub: string): Promise<string
   const legal = (await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
   return legal || (await db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>())?.owner_name || "";
 }
+/** 「綁定」這類字（App 的「取連結」會填好「綁定」）。 */
+export const isBindWord = (t: string) => /^\s*(綁定|绑定|綁定\s*line|綁定帳號|bind)\s*[!！。.]?\s*$/i.test(t);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 同一批訊息的判斷：一則處理完後等這麼久，沒有更新的訊息進來才由它回覆（測試時可調短）。 */
 let batchQuietMs = 2500;
@@ -238,22 +240,28 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         continue;
       }
       const bind = await bindOf(db, userId);
+      // 傳「綁定」（App 的「取連結」按鈕會幫忙填好這兩個字）：只回綁定連結，不回「這是機器人、無法回答」那段（杜杜龍 2026-12-16：兩段放一起很矛盾）。
+      // 已經綁定的人傳「綁定」＝回「已經綁定好了」。
+      if (kind === "text" && isBindWord(text)) {
+        if (bind) await reply(env, ev.replyToken, await T("bindAlready"));
+        else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+          await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
+        }
+        continue;
+      }
       // 打字問問題、聊天（杜杜龍 2026-12-12）：沒有網址的文字先判斷是不是聊天（`chatOrSave`）；是聊天就回固定說明「這個LINE是機器人…」，
       // 不存進儲存櫃、不進收件匣。還沒綁定的人，60 秒內第一次再附上綁定連結。
       if (kind === "text" && text.trim() && !extractUrls(text).length) {
         const cs = chatOrSave(text);
         if (cs.chat) {
-          let extra = "";
+          // 還沒綁定的人打字：只回綁定連結（先綁定才用得到儲存櫃，杜杜龍 2026-12-16 不再和「機器人無法回答」放在一起）；已綁定的人才回「這是機器人」。
           if (!bind) {
-            const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
-            if (!recently(lastReplyAt)) {
-              await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
-              extra = `
-
-${await T("unbound", { 綁定連結: bindLink(origin, code) })}`;
-            }
-          }
-          await reply(env, ev.replyToken, (await T("botOnly")) + extra);
+            const { code } = await bindCodeFor(env, db, userId);
+            await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
+            await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
+          } else await reply(env, ev.replyToken, await T("botOnly"));
           continue;
         }
         text = cs.text;
