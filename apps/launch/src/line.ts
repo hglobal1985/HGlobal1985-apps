@@ -7,7 +7,7 @@
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
 import { notify, ranks } from "./core/base.ts";
-import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
+import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
@@ -362,7 +362,7 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             const k = kind === "video" ? "video" : kind === "audio" ? "file" : lockerKindOf("", m.fileName ?? "");
             const same = await sameSizeItem(db, dest.owner, k, Number(m.fileSize), m.fileName ?? "").catch(() => null);
             if (same) {
-              await db.prepare("UPDATE line_inbox SET status = 'skip', error = ? WHERE message_id = ?").bind(`dup:${duplicateText(k, same.name)}`, msgId).run();
+              await db.prepare("UPDATE line_inbox SET status = 'skip', error = ? WHERE message_id = ?").bind(`dup:${await duplicateTextFor(db, k, same)}`, msgId).run();
               big = false;
             }
           }

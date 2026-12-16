@@ -428,13 +428,27 @@ export function lockerBodyOf(mime: string, name: string, data: ArrayBuffer | und
  * 先檢查單檔上限與這位會員的空間上限；同一則 LINE 訊息（srcRef）已經存過就不再存。回傳新檔案的編號（已存過回 null）。
  */
 /** 重複檔案的說明文字（LINE 回覆與網頁上傳共用）。 */
+/**
+ * 重複時說清楚原因（杜杜龍 2026-12-16「這張課表已經和 xx 月是同一張，所以不重複儲存」）：
+ * 之前那一張被認成課表／EDM（line_offers 有紀錄）就說是哪一張，否則照舊說檔名。
+ */
+export async function duplicateTextFor(db: D1Database, kind: LockerKind, item: { id: string; name: string }): Promise<string> {
+  const o = await db
+    .prepare("SELECT kind, center_label, ym, event_date FROM line_offers WHERE item_id = ? ORDER BY CASE status WHEN 'done' THEN 0 WHEN 'offer' THEN 1 ELSE 2 END, created_at DESC LIMIT 1")
+    .bind(item.id)
+    .first<{ kind: string; center_label: string; ym: string; event_date: string | null }>()
+    .catch(() => null);
+  if (o?.kind === "schedule" && /^\d{4}-\d{2}/.test(o.ym)) return `這張課表和「${o.center_label} ${o.ym.slice(0, 4)} 年 ${Number(o.ym.slice(5, 7))} 月課表」是同一張，所以不重複存。`;
+  if (o?.kind === "edm") return `這張 EDM 和「${o.center_label} EDM${o.event_date ? `（活動 ${Number(o.event_date.slice(5, 7))}/${Number(o.event_date.slice(8, 10))}）` : ""}」是同一張，所以不重複存。`;
+  return duplicateText(kind, item.name);
+}
 export const duplicateText = (kind: LockerKind, name: string) => `這個${kind === "image" ? "照片" : kind === "video" ? "影片" : "檔案"}已經存過了（「${name}」），這次不重複存。`;
 /**
  * 還沒下載內容就能判斷的重複（杜杜龍 2026-12-12：大檔也要先告知重複、不處理）：影片、其他檔案＝同類型、同大小；其他檔案還要同檔名。照片要比內容，這裡不判斷。
  */
-export async function sameSizeItem(db: D1Database, owner: string, kind: LockerKind, bytes: number, name: string): Promise<{ name: string } | null> {
+export async function sameSizeItem(db: D1Database, owner: string, kind: LockerKind, bytes: number, name: string): Promise<{ id: string; name: string } | null> {
   if (!(bytes > 0) || kind === "image" || kind === "link") return null;
-  return db.prepare(`SELECT name FROM locker_items WHERE owner_sub = ? AND kind = ? AND bytes_before = ? ${kind === "file" ? "AND name = ?" : ""} LIMIT 1`).bind(owner, kind, bytes, ...(kind === "file" ? [name] : [])).first<{ name: string }>();
+  return db.prepare(`SELECT id, name FROM locker_items WHERE owner_sub = ? AND kind = ? AND bytes_before = ? ${kind === "file" ? "AND name = ?" : ""} LIMIT 1`).bind(owner, kind, bytes, ...(kind === "file" ? [name] : [])).first<{ id: string; name: string }>();
 }
 export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promise<string | null> {
   const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
@@ -456,9 +470,9 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   let hash: string | null = null;
   if (f.data) hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", f.data))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const dup = hash
-    ? await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND content_hash = ? LIMIT 1").bind(f.owner, hash).first<{ name: string }>()
+    ? await db.prepare("SELECT id, name FROM locker_items WHERE owner_sub = ? AND content_hash = ? LIMIT 1").bind(f.owner, hash).first<{ id: string; name: string }>()
     : await sameSizeItem(db, f.owner, kind0, known, name0);
-  if (dup) throw new LockerError("duplicate", duplicateText(kind0, dup.name));
+  if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind0, dup));
   const id = lockerId();
   const name = name0;
   let kind = kind0;
