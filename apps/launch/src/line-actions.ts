@@ -161,20 +161,67 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
   };
 }
 
+/** 「誰看得到」選項前面的小圖示（LINE 卡片用表情符號）。 */
+const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒" };
+const txt = (text: string, o: Record<string, unknown> = {}) => ({ type: "text", text: text.slice(0, 300), wrap: true, ...o });
+const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.display.slice(0, 300) } });
+
 /**
- * 存好之後附在回覆後面的卡片：「收回」鈕；中心管理者的照片像課表／EDM 時多一顆「上架」。
- * 文字只寫重點、正面表述、不加灰色備註小字（杜杜龍 2026-12-16）。
+ * 存好之後的卡片（杜杜龍 2026-12-16 選方案 A「直式清單」，取代底下那排不明顯的快速回覆按鈕）：
+ * - 綠色標題「✅ 已上傳成功（N 天內可收回）」＋一行存了什麼。
+ * - 「👀 誰看得到？請點一個」：五個選項一行一個（圖示＋名稱＋白話說明），預設「我的團隊」綠底打勾；按了這一批一起改（a=lv）。
+ *   卡片送出後不會變，按了以後以回覆那則為準。創辦人不問，只顯示固定權限。
+ * - 中心管理者的照片像課表／EDM 時多「上架」按鈕。
+ * - 最下面「打開我的儲存櫃」（取代文字裡的網址，LINE 就不會多冒一張網址預覽卡）＋「收回」。
+ * 文字只寫重點、正面表述（杜杜龍 2026-12-16）。全部都是免費的回覆訊息。
  */
-export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[] }): LineMessage {
-  const lines: string[] = [];
-  const buttons: Btn[] = [];
+export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[]; summary?: string; link?: string; level?: "ask" | LockerLevel }): LineMessage {
+  const body: Record<string, unknown>[] = [];
   if (o.offers.length) {
-    lines.push(o.offers.length === 1 ? `要上架「${offerTitle(o.offers[0]!)}」嗎？` : `要上架這 ${o.offers.length} 張嗎？`);
-    if (o.offers.length > 1) for (const f of o.offers) lines.push(`・${offerTitle(f)}`);
-    buttons.push(o.offers.length === 1 ? { label: o.offers[0]!.kind === "schedule" ? `上架成 ${Number(o.offers[0]!.ym.slice(5, 7))} 月課表` : "上架成中心 EDM", data: `a=p&o=${o.offers[0]!.id}`, display: "上架", primary: true } : { label: `全部上架（${o.offers.length} 張）`, data: `a=pa&b=${o.offers[0]!.batch}`, display: "全部上架", primary: true });
-  } else lines.push(`已上傳成功（${o.days} 天內可收回）`); // 杜杜龍 2026-12-16 改標題
-  buttons.push({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" });
-  return cardMessage(o.offers.length ? "要上架嗎？" : "已上傳成功", lines, buttons);
+    body.push(txt(o.offers.length === 1 ? `要上架「${offerTitle(o.offers[0]!)}」嗎？` : `要上架這 ${o.offers.length} 張嗎？`, { size: "md", weight: "bold", color: "#123B2A" }));
+    if (o.offers.length > 1) for (const f of o.offers) body.push(txt(`・${offerTitle(f)}`, { size: "sm", color: "#5B7366" }));
+    body.push(postBtn(o.offers.length === 1 ? { label: o.offers[0]!.kind === "schedule" ? `上架成 ${Number(o.offers[0]!.ym.slice(5, 7))} 月課表` : "上架成中心 EDM", data: `a=p&o=${o.offers[0]!.id}`, display: "上架", primary: true } : { label: `全部上架（${o.offers.length} 張）`, data: `a=pa&b=${o.offers[0]!.batch}`, display: "全部上架", primary: true }));
+    body.push({ type: "separator", margin: "md" });
+  }
+  if (o.level === "ask") {
+    body.push(txt("👀 誰看得到？請點一個", { size: "md", weight: "bold", color: "#123B2A", margin: o.offers.length ? "md" : "none" }));
+    for (const l of LOCKER_LEVELS) {
+      const on = l === LOCKER_LEVEL_DEFAULT;
+      const lab = LOCKER_LEVEL_LABEL[l];
+      body.push({
+        type: "box",
+        layout: "horizontal",
+        spacing: "md",
+        paddingAll: "10px",
+        cornerRadius: "12px",
+        borderWidth: on ? "2px" : "1px",
+        borderColor: on ? GREEN : "#CFE0D6",
+        backgroundColor: on ? "#E6F2EA" : "#FFFFFF",
+        alignItems: "center",
+        action: { type: "postback", label: `${lab.short}${on ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${o.undoId}`, displayText: `誰看得到：${lab.title}` },
+        contents: [
+          txt(LEVEL_EMOJI[l], { size: "xl", flex: 0, gravity: "center" }),
+          { type: "box", layout: "vertical", flex: 1, contents: [txt(`${lab.title}${on ? "（預設）" : ""}`, { size: "md", weight: "bold", color: "#123B2A" }), txt(lab.sub, { size: "xs", color: "#5B7366" })] },
+          ...(on ? [txt("✓", { size: "lg", weight: "bold", color: GREEN, flex: 0, gravity: "center" })] : []),
+        ],
+      });
+    }
+  } else if (o.level) body.push(txt(`👀 誰看得到：${levelLine(o.level)}`, { size: "sm", color: "#123B2A" }));
+  const footer: Record<string, unknown>[] = [];
+  if (o.link) footer.push({ type: "button", style: "primary", color: GREEN, height: "sm", action: { type: "uri", label: "打開我的儲存櫃", uri: o.link } });
+  footer.push(postBtn({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" }));
+  const title = `✅ 已上傳成功（${o.days} 天內可收回）`;
+  return {
+    type: "flex",
+    altText: (o.offers.length ? "要上架嗎？" : `已上傳成功${o.summary ? `：${o.summary}` : ""}`).slice(0, 400),
+    contents: {
+      type: "bubble",
+      size: "mega",
+      header: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(title, { size: "md", weight: "bold", color: "#FFFFFF" }), ...(o.summary ? [txt(o.summary, { size: "sm", color: "#E6F2EA" })] : [])] },
+      ...(body.length ? { body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } } : {}),
+      footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: footer },
+    },
+  };
 }
 
 const confirmMessage = (text: string, yes: Btn, no: Btn): LineMessage => ({
