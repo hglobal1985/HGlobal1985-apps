@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -642,17 +642,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   [
     "POST",
     /^\/locker\/items\/([\w-]+)\/transcript\/fetch$/,
-    // YouTube 影片：伺服器自動取得聲音並開始轉逐字稿（杜杜龍 2026-12-17）。只有上傳者本人；要等聲音下載完才回應（可能一兩分鐘）。
+    // YouTube 影片：伺服器自動取得聲音並開始轉逐字稿（杜杜龍 2026-12-17）。只有上傳者本人。
+    // 全部在背景做（丟進佇列 learn-jobs），按完馬上回應，使用者可以離開；進度由 GET …/transcript 的 fetchProgress 回報。
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
       if (!lockerYoutubeId(it)) fail(400, "bad_request", "只有 YouTube 影片可以自動取得聲音");
-      const r = await fetchYoutubeAudio(ctx.env, ctx.db, it, s.sub);
-      if (!r.ok) fail(400, "fetch_failed", r.message);
-      const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
-      if (ctx.defer) ctx.defer(work);
-      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+      const no = await canFetchYoutubeAudio(ctx.env, ctx.db, s.sub);
+      if (no) fail(400, "fetch_failed", no);
+      const running = await fetchProgressOf(ctx.db, it.id);
+      if (!running || running.error) {
+        await queueFetchProgress(ctx.db, it.id);
+        if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "yt-audio", itemId: it.id, by: s.sub });
+        else await runFetchJob(ctx.env, ctx.db, it.id, s.sub, 25_000); // 沒有佇列（測試、本機）：當場做完
+      }
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub), fetchProgress: await fetchProgressOf(ctx.db, it.id) };
     },
   ],
   [
@@ -702,7 +707,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
       }
-      return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+      return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub), fetchProgress: await fetchProgressOf(ctx.db, it.id) };
     },
   ],
   [

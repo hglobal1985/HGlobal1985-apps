@@ -557,3 +557,10 @@
 - **額度**：免費每月 300 點；只有 `ok` 才扣，依長度計點（`YT_AUDIO_COST`：30 分鐘內 1 點…240 分鐘內 10 點，`cut` 再加 1）。`yt_audio_log.calls` 現在記的是「這次扣幾點」（失敗＝0），後台顯示本月合計。
 - **設定**（`YtAudioSettings`）：總開關、每天最多幾次（預設 10）、檔案上限、最多再問幾次（預設 60）、每次等幾秒（預設 2，最少 1）、`cut`／`sStart`／`sEnd`（全站套用，平常關閉）。`normalizeYtAudio` 固定主機與路徑；存過的若是舊服務，次數設定回到新預設。下載失敗最多再試 5 次。
 - 後台頁 `admin/yt-audio`：多了「下載通行設定」（RapidAPI 使用者名稱）與「只取影片的一段」；語言與格式選項已移除（這款只有 MP3）。
+
+## YouTube 取得聲音：全部在背景做＋% 進度條（杜杜龍 2026-12-17「可否顯示 % 進度條」「全部在背景作業，我可以立即離開畫面」）
+- **按下去馬上回應**：`POST /locker/items/:id/transcript/fetch` 只做開始前檢查（`canFetchYoutubeAudio`：開關、金鑰、額度、每天上限），寫一筆進度（`yt_audio_progress`，「排隊中」），把工作丟進 Cloudflare 佇列 `learn-jobs`（綁定 `JOBS`，`wrangler.jsonc` 的 `queues`），就回應。沒有 `JOBS`（測試、本機）才當場做。
+- **背景工作**：`worker.ts` 的 `queue()` → `runFetchJob`（取得聲音 → 接著轉逐字稿，最長約 10 分鐘；剩下的由每 10 分鐘排程與檔案頁接著做）。一次一件、**不自動重來**（`max_retries: 0`）：失敗把原因留在進度列（`pct = -1`、`stage`＝原因），上傳者回到檔案頁看得到，自己再按一次。成功就刪掉進度列。
+- **進度**：`fetchYoutubeAudio` 一路用 `progressWriter` 寫進度（對方製作 2～40%、下載 40～85%、切段 88%）；`GET …/transcript` 多回 `fetchProgress: { pct, stage, error? } | null`（超過 10 分鐘沒更新的當作沒有）。
+- **畫面**（`transcript-card.tsx`）：上傳者進 YouTube 檔案頁先問一次；取得聲音中每 2 秒、轉文字中每 8 秒更新；兩個階段都顯示 `PctBar`（進度條＋百分比），並寫「可以先離開這一頁」。**不再攔上一頁**（沒有東西會遺失），也不再顯示「請先不要離開」。
+- 以後別的「要跑很久」的工作也可以丟進同一個佇列：訊息加新的 `type`，在 `queue()` 裡分流。
