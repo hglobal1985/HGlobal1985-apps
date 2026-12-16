@@ -36,6 +36,19 @@ try {
     } catch {
       merged = false; // 不是祖先（或本機沒有這個提交）＝還沒上線
     }
+    // 預覽版用「壓成一個提交」合併進 main 時（杜杜龍 2026-12-16 回報「上線了為什麼還是預覽版」），預覽版的提交不會是 main 的祖先；
+    // 改成檢查「預覽版的修改內容是不是都已經在 main 裡」：把預覽版的差異反向套用到目前程式試試看，套得上＝內容已經在 main。
+    if (!merged) {
+      try {
+        if (rec.branch) sh(`git fetch -q origin ${rec.branch}`);
+        const base = sh(`git merge-base ${rec.sha} HEAD`);
+        // 一定要在程式庫最上層套用（在子資料夾執行 git apply 會略過子資料夾以外的檔案）。
+        sh(`cd "$(git rev-parse --show-toplevel)" && git diff --binary ${base} ${rec.sha} | git apply --reverse --check`);
+        merged = true;
+      } catch {
+        merged = false;
+      }
+    }
     if (!merged) keep = rec;
   }
 } catch {
