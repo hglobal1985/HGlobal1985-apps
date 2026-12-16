@@ -601,7 +601,7 @@
   $("gear").onclick = function (e) {
     if (adminMode) { adminMode = false; renderAll(); toast("已關閉管理員模式"); return; }
     if (isAdmin) { adminMode = true; renderAll(); openSection("sum-toggle", "sum-body"); toast("已開啟管理員模式"); return; }
-    if (member) { toast("這個帳號沒有管理員權限"); return; }
+    if (member) { toast("這個帳號還不是管理員，請向管理員要「邀請管理員」的網址"); return; }
     var p = openModal('<h3>管理員</h3><p class="d">管理員請先用寰宇會員登入（登入後一直有效，只有自己按登出才會登出）。</p><div class="acts"><button class="b-plain" id="ad-no">取消</button><button class="b-save" id="ad-in">用寰宇會員登入</button></div>', e.currentTarget);
     p.querySelector("#ad-no").onclick = closeModal;
     p.querySelector("#ad-in").onclick = function () { closeModal(); login(); };

@@ -1,7 +1,7 @@
 /**
  * 中央會員串接（伺服器端；串接指令 https://id.hglobal1985.com/handoff/hglobal-join）。
  * - Access Token 驗證一律用共用模組 packages/server-shared/src/central-verify.ts（不另寫）。
- * - 管理員：Worker 變數 ADMIN_SUBS 列出的會員編號，或中央超級管理員（GET /v1/apps/hglobal-join/handoff 只有超級管理員能成功）。
+ * - 管理員：App 內的管理員名單（邀請網址加入）或中央超級管理員；ADMIN_SUBS 變數只是緊急備用。
  * - 姓名自動帶入：本人的本名（/v1/me/profile 的 legal_name），只放記憶體 10 分鐘，不存資料庫。
  * - 日誌不得出現 Token、信箱、姓名。
  */
@@ -60,12 +60,9 @@ async function callCentral(token: string, path: string): Promise<Response | null
   }
 }
 
-/** 是否為管理員：ADMIN_SUBS 列出的會員，或中央超級管理員（查不到一律當作不是；成功結果快取 10 分鐘）。 */
-export async function isAdmin(env: Env, who: { sub: string; token: string } | null): Promise<boolean> {
-  if (!who) return false;
-  const list = (env.ADMIN_SUBS ?? "").split(/[\s,，]+/).filter(Boolean);
-  if (list.includes(who.sub)) return true;
-  if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:")) return who.sub.startsWith("admin");
+/** 是否為中央超級管理員（GET /v1/apps/hglobal-join/handoff 只有超級管理員能成功；查不到一律當作不是，成功結果快取 10 分鐘）。 */
+export async function isSuper(env: Env, who: { sub: string; token: string }): Promise<boolean> {
+  if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:")) return who.sub.startsWith("super");
   const r = await cached(`super:${who.sub}`, 600_000, async () => {
     const res = await callCentral(who.token, `/v1/apps/${APP_ID}/handoff?integrated=${INTEGRATED_VERSION}&standards=${STANDARDS.join(",")}`);
     if (!res) return undefined;
@@ -74,6 +71,19 @@ export async function isAdmin(env: Env, who: { sub: string; token: string } | nu
     return undefined;
   });
   return r === true;
+}
+
+/**
+ * 是否為管理員（杜杜龍 2026-12-16：管理員一律在 App 內用邀請網址新增）：
+ * 管理員名單（admins 資料表）裡的人、中央超級管理員（不在名單內，永遠是管理員）、
+ * 以及緊急備用的 Worker 變數 ADMIN_SUBS（文件與畫面都不再要求設定）。
+ */
+export async function isAdmin(env: Env, who: { sub: string; token: string } | null): Promise<boolean> {
+  if (!who) return false;
+  if ((env.ADMIN_SUBS ?? "").split(/[\s,，]+/).filter(Boolean).includes(who.sub)) return true;
+  if (await env.DB.prepare("SELECT 1 AS x FROM admins WHERE member_sub = ?").bind(who.sub).first()) return true;
+  if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:") && who.sub.startsWith("admin")) return true;
+  return isSuper(env, who);
 }
 
 /** 本人的本名（姓名欄自動帶入；讀不到回空字串）。 */

@@ -14,7 +14,7 @@ export type Env = {
   DB: D1Database;
   /** 部署時寫入的 git 提交編號（GET /api/version 回報，部署安全檢查用）。 */
   GIT_SHA?: string;
-  /** 管理員會員編號（中央 sub），逗號或空白分隔；由杜杜龍在 Cloudflare 後台設定，程式庫不寫值。 */
+  /** 緊急備用的管理員會員編號（逗號分隔）。平常管理員一律在 App 內用邀請網址新增（杜杜龍 2026-12-16），不需要設定。 */
   ADMIN_SUBS?: string;
   /** 中央 webhook 簽章金鑰（Cloudflare 後台設定）。 */
   CENTRAL_WEBHOOK_SECRET?: string;
