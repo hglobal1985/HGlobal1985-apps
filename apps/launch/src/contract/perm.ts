@@ -101,6 +101,8 @@ export const PERM_PAGES: PermPage[] = [
     api: ["/admin/sharers", "/admin/sharers/suggestions", "/admin/sharers/link", "/admin/sharers/rename", "/admin/sharers/unlink"],
     shared: ["/admin/sharers/photo", "GET /admin/sharer-photo", "GET /admin/sharer-names", "GET /admin/recipe-authors", "/admin/cover-library*"],
   },
+  // 人名簿管理（杜杜龍 2026-12-16）：寫入中央人名簿只能用超級管理員本人的登入，所以固定只有超級管理員。
+  { route: "admin/people-book", title: "人名簿", kind: "locked", base: [], api: [], why: "人名簿存在會員中心，只有超級管理員本人登入才能修改。" },
   // AI 與搜尋
   { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },
