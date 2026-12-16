@@ -51,9 +51,9 @@ export function CenterAddressField({ center, current, currentUrl = "", onSaved }
     setBusy(true);
     setErr(null);
     try {
-      await api("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { address, addressUrl });
+      const r = await api<{ adopted?: boolean }>("PUT", `/admin/center-info?center=${encodeURIComponent(center)}`, { address, addressUrl });
       onSaved();
-      flashText(address.trim() || addressUrl ? "已更新中心地址" : "已清除中心地址");
+      flashText(`${address.trim() || addressUrl ? "已更新中心地址" : "已清除中心地址"}${r.adopted ? "，已沿用同地址中心的停車資訊" : ""}`);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
