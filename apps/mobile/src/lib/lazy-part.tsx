@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { UpgradingView } from "@/ui/upgrading-view";
+import { ErrorView } from "@/ui";
 import { reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 
 /**
@@ -46,6 +47,29 @@ class LoadGuard extends Component<{ children: ReactNode }, { failed: boolean }> 
   render() {
     // 多半是網站剛更新、舊檔案已不存在：顯示共用的「網站正在升級中」，按「重新整理」重新載入網頁（杜杜龍 2026-12-07 統一）。
     if (this.state.failed) return <UpgradingView compact />;
+    return this.props.children;
+  }
+}
+
+/**
+ * 區塊防護（杜杜龍 2026-12-16 回報：一個功能區塊出錯，整個「我」頁變成「這個畫面暫時出了點問題」、重新載入也一樣，卡了約五分鐘）：
+ * 包住頁面裡的一個功能區塊，它出錯時只有這一塊顯示「這一塊暫時無法顯示」＋重試，頁面其他部分（例如上方宮格可以換別的功能）照常能用。
+ * 網站剛更新、舊程式檔不存在的情況照樣自動重新載入最新版。`resetKey` 改變（例如換了功能）就自動再試一次。
+ */
+export class SectionGuard extends Component<{ children: ReactNode; resetKey?: string }, { failed: boolean; key?: string }> {
+  state: { failed: boolean; key?: string } = { failed: false, key: this.props.resetKey };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  static getDerivedStateFromProps(p: { resetKey?: string }, s: { failed: boolean; key?: string }) {
+    return p.resetKey !== s.key ? { failed: false, key: p.resetKey } : null;
+  }
+  componentDidCatch(error: unknown) {
+    reportClientError("section", error);
+    reloadIfStaleChunk(error);
+  }
+  render() {
+    if (this.state.failed) return <ErrorView compact message="這一塊暫時無法顯示，已自動回報。可以先用其他功能，或按重新整理再試一次。" onRetry={() => this.setState({ failed: false })} />;
     return this.props.children;
   }
 }
