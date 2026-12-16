@@ -1,0 +1,18 @@
+{
+  "name": "@hglobal-join/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --no-warnings --experimental-strip-types --test tests/*.test.ts",
+    "build": "node scripts/build-web.mjs",
+    "dev": "node scripts/build-web.mjs && wrangler dev",
+    "deploy": "node scripts/safe-deploy.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "~5.9.0",
+    "wrangler": "^4.40.0"
+  }
+}

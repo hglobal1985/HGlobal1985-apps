@@ -31,3 +31,10 @@
 5. **開工簡報**：把新 App 的版本網址加進 `.claude/hooks/session-start.sh` 的清單。
 6. **規則文件**：新增 `docs/rules/<代號>-app.md`，並加進 CLAUDE.md 的索引。
 7. **手機優先**：390px 寬度截圖檢查；有填寫內容的頁面要攔「上一頁」（CLAUDE.md 規定）。
+
+## 輕量網頁版 App（杜杜龍 2026-12-16）
+- **適用條件**：只需要網頁、主要從 LINE 等 App 的內建瀏覽器開（點群組裡的連結）、要求極快。不上架 App 商店、不做手機原生版。第一個範例：寰宇點餐系統 `apps/hglobal-join`（規則見 `docs/rules/hglobal-join.md`）。
+- **做法**：一個 Cloudflare Worker 同時提供 API 與網頁；網頁用原生 HTML／CSS／JS（`src/web/`），部署前由 `scripts/build-web.mjs` 把 CSS、JS 內嵌成單一頁面打包進 Worker（不用 Expo、不用 `packages/ui`）。首頁傳輸目標 < 150KB；伺服器把首屏資料直接塞進網頁（`window.__BOOT`），不必等第二趟請求，本機另存一份快取。
+- **登入只共用伺服器驗證**：伺服器驗證中央 Access Token 一律用 `packages/server-shared/src/central-verify.ts`（不另寫）；網頁端用精簡的網頁版中央登入（範本 `apps/hglobal-join/src/web/auth.js`，檔頭註明和 `packages/ui/src/lib/central-client.ts`、`apps/homework-app/src/central/auth.ts` 網頁部分的對應關係；那兩份 import 了 React Native，不能直接共用）。
+- **仍須符合所有中央規則**：登入永久維持（localStorage 永久保存、`navigator.locks` 跨分頁換發、只有中央回 401 `invalid_refresh` 才清登入、不清 localStorage、版本號不綁登入資料、伺服器公鑰抓不到回 503 不回未登入）、共用登入（整頁導向）、登出所有 App、App 內刪帳號（輸入 ok）、webhook、`INTEGRATED_VERSION`。
+- **其他照一般 App**：部署共用 `guard.mjs`（`npm run deploy -w @<代號>/api`，`wrangler.jsonc` 不寫 account_id、`/api/version` 回 sha）、`checks.yml` 與開工簡報版本清單、上一頁一律要攔（原生網頁用 `history.pushState`＋`popstate` 自己攔，見 hglobal-join 的 `app.js`「上一頁」段落）、危險動作輸入 ok、手機 390px 優先。D1 建立時加 `--location apac`（使用者在台灣）。

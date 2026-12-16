@@ -28,3 +28,6 @@ jobs:
       - run: npx tsc --noEmit -p apps/homework-app/tests
       - run: npm test -w @homework/app
       - run: node packages/server-shared/deploy/homework-migrations.mjs
+      - run: npx tsc --noEmit -p apps/hglobal-join
+      - run: npm test -w @hglobal-join/api
+      - run: npm run build -w @hglobal-join/api

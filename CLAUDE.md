@@ -120,6 +120,7 @@
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）
 - `docs/rules/homework-app.md`：寰宇繳作業系統（apps/homework-api、apps/homework-app）（9 條；2026-12-10 加「花園」：送花感謝、3D 範本、移除方法）
+- `docs/rules/hglobal-join.md`：**寰宇點餐系統 hglobal-join**（第一個「輕量網頁版 App」：Worker＋原生網頁、D1、多場活動、不登入也能點餐、中央登入、管理員 `ADMIN_SUBS`）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
 - `docs/rules/line-locker.md`：**Line儲存櫃**（官方 LINE 帳號收照片／影片／連結／檔案、綁定、瀏覽權限、共同協作者、只用免費的回覆訊息、金鑰放哪）
 - `docs/rules/feedback.md`：**問題回報**（左下角「回報」鈕、背景截圖與錄音、設定 › 問題回報、已解決感謝通知、功能開關 `feedback_report` 一鍵拿掉）

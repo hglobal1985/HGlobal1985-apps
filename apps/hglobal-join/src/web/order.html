@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><!--TITLE--></title>
+<meta name="description" content="<!--DESC-->">
+<meta property="og:type" content="website">
+<meta property="og:title" content="<!--TITLE-->">
+<meta property="og:description" content="<!--DESC-->">
+<meta name="application-name" content="寰宇點餐系統">
+<meta name="apple-mobile-web-app-title" content="寰宇點餐系統">
+<meta name="theme-color" content="#0C603C">
+<link rel="preconnect" href="https://id.hglobal1985.com" crossorigin>
+<style>/*CSS*/</style>
+<script>window.__BOOT=/*BOOT*/null;</script>
+</head>
+<body>
+<div class="wrap">
+  <header id="hd" class="hd">
+    <h1 data-fit id="ev-title"><!--TITLE--></h1>
+    <p data-fit id="ev-sub"><!--DESC--></p>
+  </header>
+
+  <section id="missing" class="card pad hidden"><p class="empty">找不到這場活動，請確認連結是否正確</p></section>
+
+  <section id="closed-notice" class="card notice hidden">
+    <div class="notice-h">📢 公告</div>
+    <p id="closed-notice-text"></p>
+  </section>
+
+  <section id="mine" class="card mine hidden">
+    <button type="button" id="mine-toggle" class="toggle" aria-expanded="false">
+      <div class="row" data-fit-row><h2>🎉 恭喜點餐完成</h2><span class="badge"><span id="mine-count">0</span> 份・<span id="mine-amount">$0</span></span></div>
+      <svg class="chev" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div id="mine-body" class="mine-body hidden"><ul id="mine-list" class="list"></ul></div>
+  </section>
+
+  <section id="venue-card" class="card">
+    <button type="button" id="venue-toggle" class="toggle" aria-expanded="false">
+      <h2>📍 地址與交通</h2>
+      <svg class="chev" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div id="venue-body" class="venue hidden">
+      <div id="venue-addr"><b>📍 地址</b><span></span></div>
+      <div id="venue-trans"><b>🚗 交通</b><span></span></div>
+    </div>
+  </section>
+
+  <div id="login-row" class="login-row hidden"></div>
+
+  <section id="form-sec" class="card pad">
+    <form id="order-form" novalidate>
+      <div>
+        <label for="guest-name" class="lbl">用餐人</label>
+        <input type="text" id="guest-name" class="inp" placeholder="請輸入用餐人姓名" autocomplete="name" maxlength="40">
+        <p id="name-error" class="err hidden">請輸入用餐人姓名</p>
+      </div>
+      <div>
+        <label for="referrer-name" class="lbl">介紹人</label>
+        <div class="ref">
+          <input type="text" id="referrer-name" class="inp" placeholder="請輸入介紹人姓名" maxlength="40">
+          <label class="none"><input type="checkbox" id="referrer-none"><span>無</span></label>
+        </div>
+        <p id="referrer-error" class="err hidden">請輸入介紹人姓名或勾選「無」</p>
+      </div>
+      <div>
+        <span id="dish-heading" class="lbl">選擇餐點</span>
+        <div id="menu-options" class="opts"></div>
+        <p id="dish-error" class="err hidden">請選擇一項餐點</p>
+      </div>
+      <div id="upgrade-block">
+        <span id="upgrade-title" class="lbl" style="margin-bottom:4px">是否升級套餐？</span>
+        <p id="upgrade-desc" class="hint"></p>
+        <div class="opts2 yn">
+          <div class="pick"><input type="radio" id="upgrade-no" name="upgrade" value="no" checked><label for="upgrade-no"><span class="dot"></span>否</label></div>
+          <div class="pick"><input type="radio" id="upgrade-yes" name="upgrade" value="yes"><label for="upgrade-yes"><span class="dot"></span><span style="color:var(--accent)">是</span></label></div>
+        </div>
+        <div id="drink-options" class="drinks hidden">
+          <span id="drink-title" class="sub-lbl">選擇套餐飲品</span>
+          <div id="drink-list" class="opts2"></div>
+          <p id="drink-error" class="err hidden">請選擇一種飲品</p>
+        </div>
+      </div>
+      <div id="price-preview" class="preview hidden" data-fit-row><span id="pp-detail"></span><span><b id="pp-total"></b></span></div>
+      <p id="fee-note" class="fee-note"></p>
+      <button type="submit" id="submit-btn" class="btn">送出點餐</button>
+    </form>
+  </section>
+
+  <section id="sum-card" class="card">
+    <div class="sum-head">
+      <button type="button" id="sum-toggle" class="toggle" aria-expanded="false">
+        <div class="row" data-fit-row><h2>大家都點什麼？</h2><span id="sync" class="sync hidden">更新中…</span><span class="badge"><span id="total-count">0</span> 份<span id="total-amount-wrap" class="hidden">・<span id="total-amount">$0</span></span></span></div>
+        <svg class="chev" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button type="button" id="gear" class="gear" aria-label="管理員" title="管理員"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </div>
+    <div id="sum-body" class="sum-body hidden">
+      <div id="admin-tools" class="tools hidden">
+        <div>
+          <button type="button" id="copy-btn" class="tbtn">複製明細</button>
+          <button type="button" id="status-btn" class="tbtn dark">關閉點餐</button>
+          <a id="manage-link" href="/admin" class="tbtn" style="text-decoration:none;display:inline-flex;align-items:center">管理活動</a>
+        </div>
+        <button type="button" id="clear-btn" class="tbtn red">清空全部</button>
+      </div>
+      <div id="tally" class="tally"></div>
+      <div id="fees" class="fees hidden">
+        <div><span>餐點與套餐小計</span><b id="f-sub">$0</b></div>
+        <div><span id="f-rate">服務費</span><b id="f-fee">$0</b></div>
+        <div class="g"><span>總計（含服務費）</span><span id="f-total">$0</span></div>
+      </div>
+      <p id="empty" class="empty">尚未有人點餐</p>
+      <ul id="orders" class="list hidden"></ul>
+    </div>
+  </section>
+
+  <footer>點餐系統設計：杜杜龍</footer>
+</div>
+
+<div id="toast" role="status"></div>
+<div id="undo"><span id="undo-msg"></span><button type="button" class="u" id="undo-btn">復原</button><button type="button" class="x" id="undo-close" aria-label="關閉">✕</button></div>
+<div id="modal" class="modal hidden"><div id="panel" class="panel"></div></div>
+<script>/*AUTH*/</script>
+<script>/*JS*/</script>
+</body>
+</html>

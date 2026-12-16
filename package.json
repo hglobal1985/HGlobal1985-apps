@@ -8,6 +8,7 @@
     "apps/mobile",
     "apps/homework-api",
     "apps/homework-app",
+    "apps/hglobal-join",
     "packages/ui"
   ],
   "devDependencies": {

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登入中…</title>
+<meta name="robots" content="noindex">
+<style>/*CSS*/</style>
+</head>
+<body>
+<div class="wrap"><div class="card pad" style="margin-top:40px;text-align:center">
+  <p id="msg" style="font-size:1.25rem;font-weight:800;color:var(--accent);margin:8px 0">登入中…</p>
+  <a id="back" href="/" class="btn hidden" style="text-decoration:none;text-align:center;margin-top:16px">回到點餐頁</a>
+</div></div>
+<script>/*AUTH*/</script>
+<script>
+HJAuth.handleWebReturn().then(function (r) {
+  if (r.back === "") return; // 已經再導去中央（共用登入）
+  location.replace(r.back && r.back.charAt(0) === "/" && r.back.charAt(1) !== "/" ? r.back : "/");
+}, function (e) {
+  document.getElementById("msg").textContent = (e && e.message) || "登入沒有完成，請再試一次";
+  document.getElementById("msg").style.color = "var(--danger)";
+  document.getElementById("back").classList.remove("hidden");
+});
+</script>
+</body>
+</html>
