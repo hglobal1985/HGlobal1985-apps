@@ -8,6 +8,7 @@ import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
+import { cueAt, useCaptions } from "./captions";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
@@ -48,6 +49,7 @@ const YT_TOP_HOLD = 2500;
 
 export function PlayerLayer() {
   const s = usePlayer();
+  const cap = useCaptions(s.track);
   const { ready, member } = useSession();
   const boxRef = useRef<HTMLDivElement>(null);
   const slotRef = useRef<unknown>(null); // 共用迷你小視窗（ui/mini-window.tsx）裡放畫面的那一格；真正的影片疊在它上面
@@ -398,6 +400,7 @@ export function PlayerLayer() {
   if (!yt) ytSrc.current = null;
   else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
+  const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
   return createPortal(
     <>
     <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; endHold(); wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
@@ -410,6 +413,12 @@ export function PlayerLayer() {
       {gHint && (pFull || fsOn) ? (
         <div key={gHint.n} style={{ position: "absolute", top: "42%", zIndex: 7, pointerEvents: "none", ...(gHint.side === "l" ? { left: "4%" } : gHint.side === "r" ? { right: "4%" } : { left: "50%", transform: "translateX(-50%)" }), padding: "14px 30px", borderRadius: 48, background: "rgba(0,0,0,0.6)", color: "#fff", font: "800 50px/1.25 system-ui, sans-serif", whiteSpace: "nowrap" }}>
           {gHint.text}
+        </div>
+      ) : null}
+      {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
+        // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, bottom: barOn ? 66 : 10, zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s" }}>
+          <span style={{ maxWidth: "100%", padding: "3px 10px", borderRadius: 6, background: "rgba(0,0,0,0.72)", color: "#fff", font: `600 ${[15, 18, 22][cap.size - 1] ?? 18}px/1.4 system-ui, sans-serif`, textAlign: "center", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{capText}</span>
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (

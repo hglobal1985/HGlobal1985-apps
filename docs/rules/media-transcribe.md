@@ -22,3 +22,10 @@
 - 進度每 3 秒自動更新（沒東西在做時 15 秒）。**設定獨立成自己的分類頁「逐字稿批次設定」（杜杜龍 2026-12-16 指定：先從逐字稿批次頁搬到 YouTube 取得聲音頁，再獨立出來；`app/admin/media-tr-settings.tsx`，排在「逐字稿批次」與「YouTube 取得聲音」之間，自己一個儲存鈕；不要再併回其他頁）**；逐字稿批次頁本身沒有儲存鈕；「開始／停止／優先做／重做」按了就生效不再確認；只有「刪除逐字稿」用 `confirmDanger()`。
 - 不能按的鈕保持顯示、灰色，下面小字寫原因。圖示一律線條圖示，不用 emoji。
 - 目前逐字稿只有後台看得到；要顯示給學員（課程頁）或拿來搜尋，是下一步，做之前先問杜杜龍。
+
+## 逐字稿時間軸與 CC 字幕（杜杜龍 2026-12-16）
+- **Whisper Large v3 Turbo 有時間軸**（實測：回傳 `segments`＝每一句的起訖秒數、`words`＝每個字的起訖秒數、`vtt`）。批次轉文字時用 `whisperCues()`（`contract/transcribe.ts`）整理成短句存進 `media_tr_parts.segs`（migration 0277；JSON `[[開始秒, 結束秒, 文字]]`，秒數從那一分鐘段的開頭算起）。**2026-12-16 以前轉好的沒有時間軸，要「重做」才有。**
+- 字幕網址：`GET /courses/:課程/lessons/:教材/captions`（看得到這一堂的人才拿得到；`lessonCaptions()` 換算成影片本身的秒數，只取章節自己的那一段），回 `{ enabled, defaultOn, size, cues }`。
+- 播放器：`features/player/captions.ts`（讀字幕、開關記在瀏覽器 `hglobal:learn:cc`、`cueAt` 找當下那一句）；共用控制列 `ControlsBar` 的 `cc` 鈕（沒有字幕＝灰色、按了說明）；字幕疊在影片下緣、控制列上方（`player-layer.web.tsx`）。純音檔不顯示字幕。
+- 設定都在「逐字稿批次設定」頁（`MediaTrSettings`）：`cc` 顯示 CC 鈕、`ccDefaultOn` 預設開、`ccSize` 字體大小、`ccChars` 一句最多幾個字、`bgAudio` YouTube 縮小畫面改播聲音檔（關掉＝播放資料不再附 `bgAudio`）。新增播放／逐字稿相關的開關一律加進這一頁。
+- 還沒做：儲存櫃檔案的逐字稿（`locker_transcript_parts`）沒有時間軸與字幕；App（非網頁版）沒有字幕。

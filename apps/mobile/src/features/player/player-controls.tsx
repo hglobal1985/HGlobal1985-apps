@@ -4,6 +4,8 @@ import { ControlsBar } from "@/features/player/controls-bar";
 import { engine } from "./engine";
 import { segmentOf } from "./engine.types";
 import { usePlayer } from "./use-player";
+import { toggleCaptions, useCaptions } from "./captions";
+import { flashText } from "@/ui/flash-notice";
 
 /**
  * 課程頁的播放控制列：Mux 影片、YouTube、純音檔三種「共用同一個元件」，位置在影片的外面下方（不在影片裡面）。
@@ -14,6 +16,7 @@ export function PlayerControls() {
   const s = usePlayer();
   const maxWidth = useStageMax(); // 與上方舞台同寬（大螢幕兩欄時填滿左欄）
   const t = s.track;
+  const cap = useCaptions(t);
   if (!t) return null;
   const { start, end } = segmentOf(t);
   const total = Math.max(0, (end ?? s.duration) - start);
@@ -29,6 +32,7 @@ export function PlayerControls() {
       onSeek={(v) => engine.seek(start + v)}
       onRate={() => (trackFeature("player_speed"), engine.cycleRate())}
       onSkip={(d) => engine.seek(Math.min(start + total, Math.max(start, s.position + d)))}
+      cc={cap.enabled && t.mode !== "audio" ? { on: cap.on, available: cap.has, onPress: () => (cap.has ? toggleCaptions() : flashText("這支影片還沒有字幕")) } : undefined}
       pip={t.mode === "video" && engine.canPip() ? { active: engine.isPip(), onPress: () => engine.togglePip() } : undefined}
       onFullscreen={t.mode !== "audio" && engine.canFullscreen() ? () => engine.toggleFullscreen() : undefined}
     />

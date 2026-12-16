@@ -98,3 +98,14 @@ test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 �
   assert.ok(ov.site.total >= 1);
   assert.equal(ov.today.minutes, 3);
 });
+
+test("whisperCues：照逐字時間切成短句；沒有逐字時間就用整段", async () => {
+  const { whisperCues } = await import("../src/contract/transcribe.ts");
+  const words = "大家好，今天要分享的是安麗的事業機會".split("").map((w, i) => ({ word: w, start: i * 0.3, end: i * 0.3 + 0.3 }));
+  const cues = whisperCues({ segments: [{ start: 0, end: 6, text: "x", words }] }, 10);
+  assert.ok(cues.length >= 2);
+  assert.equal(cues.map((c) => c[2]).join(""), "大家好，今天要分享的是安麗的事業機會");
+  for (const [s, e, t] of cues) assert.ok(e > s && t.length <= 10);
+  assert.deepEqual(whisperCues({ segments: [{ start: 1.234, end: 3, text: " 你好 " }] }), [[1.23, 3, "你好"]]);
+  assert.deepEqual(whisperCues({ text: "沒有時間軸" }), []);
+});

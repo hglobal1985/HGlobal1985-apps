@@ -9,6 +9,7 @@ import { parseExtraSharers } from "../core/course-fields.ts";
 import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
+import { lessonCaptions, loadMediaTr } from "../core/media-tr.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
 import { extraSharersView, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -81,6 +82,16 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "GET",
+    /^\/courses\/([\w-]+)\/lessons\/([\w-]+)\/captions$/,
+    async (ctx, [courseId, lessonId]) => {
+      // CC 字幕（杜杜龍 2026-12-16）：逐字稿的時間軸；看得到這一堂的人才拿得到。
+      const lesson = await lessonOf(ctx, courseId, lessonId);
+      if (!(await canWatch(ctx, lesson.course_id))) fail(ctx.session ? 403 : 401, ctx.session ? "not_enrolled" : "unauthenticated", ctx.session ? "請先報名並通過審核" : "請先登入");
+      return lessonCaptions(ctx.db, lessonId);
+    },
+  ],
+  [
     "POST",
     /^\/courses\/([\w-]+)\/lessons\/([\w-]+)\/complete$/,
     async (ctx, [courseId, lessonId]) => {
@@ -109,7 +120,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       if (lesson.media_type === "youtube" && lesson.media_ref) {
         // 縮小畫面時改播聲音檔（杜杜龍 2026-12-16）：這支影片有永久保存的聲音檔就附上網址，播放器縮小時無縫改用它出聲（見 docs/rules/line-locker.md）。
         const kept = await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(lesson.media_ref).first<{ r2_key: string }>().catch(() => null);
-        const bgAudio = kept?.r2_key ? await audioUrl(ctx.env, kept.r2_key, 24 * 3600) : null;
+        const bgAudio = kept?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, kept.r2_key, 24 * 3600) : null;
         return { kind: "youtube", videoId: lesson.media_ref, ...(bgAudio ? { bgAudio } : {}), ...seg };
       }
       if (lesson.media_type === "mux" && lesson.media_ref) {

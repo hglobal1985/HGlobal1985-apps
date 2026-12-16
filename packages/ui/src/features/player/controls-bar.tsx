@@ -24,6 +24,7 @@ export function ControlsBar({
   onRate,
   onSkip,
   pip,
+  cc,
   onFullscreen,
   maxWidth,
 }: {
@@ -40,6 +41,8 @@ export function ControlsBar({
   /** 倒退／快轉幾秒（負數＝倒退）；有給才顯示 ⟲10、10⟳ 兩顆鈕。 */
   onSkip?: (deltaSec: number) => void;
   pip?: { active: boolean; onPress: () => void };
+  /** CC 字幕鈕（有給才顯示）：on＝字幕開著（紅色底線）；available＝這支影片有字幕（沒有＝灰色，按了由呼叫端說明）。 */
+  cc?: { on: boolean; available: boolean; onPress: () => void };
   onFullscreen?: () => void;
   maxWidth?: number;
 }) {
@@ -78,6 +81,12 @@ export function ControlsBar({
               </Text>
             )}
           </Pressable>
+          {cc ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={cc.available ? (cc.on ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={cc.onPress} style={[styles.btn, { opacity: cc.available ? 1 : 0.4 }]}>
+              <YtIcon d={CC} size={26} />
+              <View style={{ height: 3, width: 20, borderRadius: 2, marginTop: -3, backgroundColor: cc.on && cc.available ? YT_RED : "transparent" }} />
+            </Pressable>
+          ) : null}
           {pip ? (
             <Pressable accessibilityRole="button" accessibilityLabel="浮動小視窗" onPress={pip.onPress} style={styles.btn}>
               <YtIcon d={PIP} size={24} color={pip.active ? YT_RED : "#fff"} />
@@ -106,6 +115,7 @@ const PLAY = "M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.2
 const PAUSE = "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z";
 const SPEED = "M20.38 8.57l-1.23 1.85a8 8 0 0 1-.22 7.58H5.07A8 8 0 0 1 15.58 6.85l1.85-1.23A10 10 0 0 0 3.35 19a2 2 0 0 0 1.72 1h13.85a2 2 0 0 0 1.74-1 10 10 0 0 0-.27-10.44zm-9.79 6.84a2 2 0 0 0 2.83 0l5.66-8.49-8.49 5.66a2 2 0 0 0 0 2.83z";
 const FULLSCREEN = "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z";
+const CC = "M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z";
 const PIP = "M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z";
 // 圓形箭頭（倒退＝箭頭朝左上；快轉＝左右翻過來），中間寫秒數。
 const RING = "M12 5V2L7.5 5.5 12 9V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
