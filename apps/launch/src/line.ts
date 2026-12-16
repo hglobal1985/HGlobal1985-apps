@@ -416,7 +416,7 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
               }
               const [labels, platinumBadge] = await Promise.all([levelLabelsOf(db), platinumBadgeOf(db)]);
               const status = [doneSummary(results, where), ...batchReplyText(results, where, "", true).split("\n").filter((t) => t.trim())];
-              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
+              return [savedCard({ undoId, count: items.length, kinds: items.map((i) => i.kind), days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
             if (extra.length) {
               bind.last_reply_at = new Date().toISOString();
