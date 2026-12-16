@@ -81,7 +81,13 @@ export function LockerTermsSheet({ onClose }: { onClose: () => void }) {
 /** 權限的名稱與說明（資料不完整，例如舊版快取沒有 level，一律當成預設「我的團隊」，不讓畫面壞掉；2026-12-16 修正）。 */
 export const levelInfo = (l: LockerLevel | undefined | null) => LOCKER_LEVEL_LABEL[l && l in LOCKER_LEVEL_LABEL ? l : LOCKER_LEVEL_DEFAULT];
 export const LEVEL_TITLE = (l: LockerLevel) => levelInfo(l).title;
-export const levelIcon = (l: LockerLevel) => levelInfo(l).icon as IconName;
+/**
+ * 五種權限的圖示（地球＝公開、鏈條＝有連結的人、兩個人頭＝我的團隊、獎帶＝白金以上、鎖頭＝私密）。
+ * **圖示名稱一定要寫在 App 這邊的程式裡**（杜杜龍 2026-12-16 回報縮圖上「公開」沒有圖示）：部署時圖示字型只保留 App 原始碼裡出現過的名稱（apps/launch/scripts/subset-icons.mjs），
+ * 原本名稱只寫在後端共用檔，「earth」「ribbon」沒被保留，畫面上就是空白。
+ */
+const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed" };
+export const levelIcon = (l: LockerLevel): IconName => LEVEL_ICONS[l] ?? LEVEL_ICONS[LOCKER_LEVEL_DEFAULT];
 /** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
 export function LevelSheet({ name, level, folder, title, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; onPick: (l: LockerLevel) => void; onClose: () => void }) {
   const { c } = useTheme();
