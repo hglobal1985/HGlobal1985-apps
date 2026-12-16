@@ -163,15 +163,19 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
     if (cur.uri) Image.getSize(full, (w, h) => h && setRatio(w / h), () => undefined);
   }, [full]); // eslint-disable-line react-hooks/exhaustive-deps
   // 全螢幕（杜杜龍 2026-11-21）：圖片依整個螢幕等比貼合；放大後「整個螢幕」都是可看、可拖曳的範圍（不再被圖片原本的外框切掉）。
-  const frameW = Math.min(win.width, win.height * ratio);
+  // 放在相簿頁裡（inline）時，看圖範圍是上方工具列與下方選單列之間，不是整個視窗（杜杜龍 2026-12-16 回報照片上面被工具列遮住、下面被選單列切掉）：
+  // 用實際量到的範圍來貼合，整張照片完整顯示。
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const area = inline && box ? box : { width: win.width, height: win.height };
+  const frameW = Math.min(area.width, area.height * ratio);
   const frameH = frameW / ratio;
 
   const tx = useRef(new Animated.Value(0)).current;
   const ty = useRef(new Animated.Value(0)).current;
   const off = useRef({ x: 0, y: 0 }); // 0,0＝圖片置中
   const start = useRef({ x: 0, y: 0 });
-  const live = useRef({ scale: 1, w: frameW, h: frameH, ww: win.width, wh: win.height });
-  live.current = { scale, w: frameW, h: frameH, ww: win.width, wh: win.height };
+  const live = useRef({ scale: 1, w: frameW, h: frameH, ww: area.width, wh: area.height });
+  live.current = { scale, w: frameW, h: frameH, ww: area.width, wh: area.height };
   const place = (x: number, y: number) => {
     const { scale: sc, w, h, ww, wh } = live.current;
     const mx = Math.max(0, (w * sc - ww) / 2);
@@ -188,7 +192,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
     ty.setValue(0);
   };
   // 螢幕轉向或換一張圖：縮放與位移歸零，圖片重新貼合。
-  useEffect(reset, [win.width, win.height, idx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(reset, [area.width, area.height, idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoomTo = (next: number) => {
     const { scale: sc } = live.current;
     const k = next / sc; // 以畫面中心為基準放大縮小
@@ -349,7 +353,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
       <View style={styles.backdrop}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => closeNow.current()} accessibilityLabel="關閉" />
         {/* 整個螢幕都是手勢範圍：放大後可拖曳到螢幕的任何位置，不會被圖片原本的外框切掉。 */}
-        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", overflow: "hidden" }, Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab" } as object) : null]} {...pan.panHandlers} {...wheel} {...NO_PULL}>
+        <View onLayout={inline ? (e) => { const { width, height } = e.nativeEvent.layout; if (width && height && (width !== box?.width || height !== box?.height)) setBox({ width, height }); } : undefined} style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", overflow: "hidden" }, Platform.OS === "web" ? ({ touchAction: "none", cursor: "grab" } as object) : null]} {...pan.panHandlers} {...wheel} {...NO_PULL}>
           {list.length ? <Animated.Image source={{ uri: full }} resizeMode="stretch" style={{ width: frameW * scale, height: frameH * scale, backgroundColor: imgBg ?? "#fff", transform: [{ translateX: tx }, { translateY: ty }] }} accessibilityIgnoresInvertColors /> : null}
         </View>
         <View style={[StyleSheet.absoluteFill, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]} pointerEvents="box-none">
