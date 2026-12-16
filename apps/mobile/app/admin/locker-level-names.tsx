@@ -56,7 +56,7 @@ export default function LockerLevelNamesScreen() {
               <Field label={`${ICON[l]} 預設：${lockerLevelDefaultTitle(l)}`} value={v[l]} placeholder={lockerLevelDefaultTitle(l)} onChange={(t) => setV({ ...v, [l]: t.slice(0, 12) })} />
             </View>
           ))}
-          <AppText tone="muted">「我的團隊」是預設選項，LINE 卡片上會打勾。「寰宇白金以上」是寰宇創辦人專屬，LINE 卡片不列出（創辦人的卡片只顯示這個名稱）。</AppText>
+          <AppText tone="muted">「我的團隊上線下線」是預設選項（LINE 卡片上四個按鈕長得一樣，沒按就是它）。「寰宇白金以上」是寰宇創辦人專屬，LINE 卡片不列出（創辦人的卡片只顯示這個名稱）。</AppText>
         </Card>
       </Section>
     </Screen>

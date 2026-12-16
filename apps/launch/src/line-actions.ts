@@ -231,8 +231,8 @@ export function savedCard(o: { undoId: string; count: number; /** 這一批每�
     sep();
     body.push(txt("你要開放給誰看？", { size: "md", weight: "bold", color: "#123B2A", margin: "md" }));
     // 四個選項強制同一列（杜杜龍 2026-12-16）：圖示在上、名稱在下，名稱太長就換行。
+    // 四個按鈕長得完全一樣（杜杜龍 2026-12-16：不框預設、不打勾）；沒按就維持預設「我的團隊」。
     const tile = (l: LockerLevel) => {
-      const on = l === LOCKER_LEVEL_DEFAULT;
       const lab = L[l];
       return {
         type: "box",
@@ -244,12 +244,12 @@ export function savedCard(o: { undoId: string; count: number; /** 這一批每�
         paddingStart: "2px",
         paddingEnd: "2px",
         cornerRadius: "12px",
-        borderWidth: on ? "2px" : "1px",
-        borderColor: on ? GREEN : "#CFE0D6",
-        backgroundColor: on ? "#E6F2EA" : "#FFFFFF",
+        borderWidth: "1px",
+        borderColor: "#CFE0D6",
+        backgroundColor: "#FFFFFF",
         justifyContent: "center",
-        action: { type: "postback", label: `${lab.short}${on ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${o.undoId}`, displayText: `誰看得到：${lab.title}` },
-        contents: [txt(LEVEL_EMOJI[l], { size: "lg", align: "center" }), txt(`${on ? "✓" : ""}${lab.title}`, { size: "xs", weight: "bold", color: on ? GREEN : "#123B2A", align: "center" })],
+        action: { type: "postback", label: lab.short.slice(0, 20), data: `a=lv&l=${l}&id=${o.undoId}`, displayText: `誰看得到：${lab.title}` },
+        contents: [txt(LEVEL_EMOJI[l], { size: "lg", align: "center" }), txt(lab.title, { size: "xs", weight: "bold", color: "#123B2A", align: "center" })],
       };
     };
     body.push({ type: "box", layout: "horizontal", spacing: "xs", margin: "sm", contents: CARD_LEVELS.map(tile) });

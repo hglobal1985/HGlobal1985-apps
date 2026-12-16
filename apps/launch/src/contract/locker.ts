@@ -30,7 +30,7 @@ export const LOCKER_LEVEL_DEFAULT: LockerLevel = "team";
 export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = {
   public: { title: "公開", sub: "行動大學所有人（含訪客）", short: "公開", icon: "earth" },
   link: { title: "有連結的人", sub: "拿到分享連結的人都能看（含訪客）", short: "有連結", icon: "link" },
-  team: { title: "我的團隊", sub: "我的上線＋下線所有人", short: "團隊", icon: "people" },
+  team: { title: "我的團隊上線下線", sub: "我的上線＋下線所有人", short: "團隊", icon: "people" },
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", short: "白金以上", icon: "ribbon" },
   private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed" },
 };
