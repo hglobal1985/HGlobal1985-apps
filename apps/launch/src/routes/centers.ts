@@ -6,6 +6,7 @@ import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
 import { HQ_KEY, hqCourseSql, reconcileCenterEdm } from "../core/media.ts";
 import { centerKey, centerList } from "../central.ts";
+import { applyList } from "../core/parking-lists.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -424,38 +425,47 @@ export const centersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 設定教育中心的地址／停車資訊（權限同中心 EDM）。只改有帶的欄位；空白＝清除；兩個都空就整列刪掉。
       const { s, center } = await requireCenterArt(ctx, ctx.url.searchParams.get("center"));
-      const body = await readJson<{ address?: unknown; addressUrl?: unknown; parking?: unknown }>(ctx.req);
+      const body = await readJson<{ address?: unknown; addressUrl?: unknown; parking?: unknown; parkingList?: unknown }>(ctx.req);
       const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
       const hasAddr = "address" in body || "addressUrl" in body;
       const hasPark = "parking" in body;
       if (!hasAddr && !hasPark) return { ok: true };
-      const cur = await ctx.db.prepare("SELECT address, address_url, parking FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string; address_url: string }>();
+      const cur = await ctx.db.prepare("SELECT address, address_url, parking, parking_list FROM center_info WHERE center_key = ?").bind(center.key).first<{ address: string; parking: string; address_url: string; parking_list: string }>();
       const address = "address" in body ? clean(body.address, 120) : (cur?.address ?? "");
       // 地址的地圖網址：只收 https 開頭。
       const addressUrl = "addressUrl" in body ? (/^https:\/\/\S+$/i.test(clean(body.addressUrl, 300)) ? clean(body.addressUrl, 300) : "") : (cur?.address_url ?? "");
       // 停車資訊可以多筆（杜杜龍 2026-12-11）：收字串陣列或換行分隔的字串；每筆最多 400 字（名稱｜網址）、最多 10 筆，存成換行分隔。
       const parkList = (v: unknown) => (Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : []).map((x) => clean(x, 400)).filter(Boolean).slice(0, 10).join("\n");
-      const parking = hasPark ? parkList(body.parking) : (cur?.parking ?? "");
+      let parking = hasPark ? parkList(body.parking) : (cur?.parking ?? "");
+      // 停車場清單（杜杜龍 2026-12-16）：帶 parkingList＝用這份清單（名稱與網址以清單為準，分鐘用這次填的）；改停車資訊沒帶＝自己編輯。
+      let parkingListId = hasPark ? "" : (cur?.parking_list ?? "");
+      if (hasPark && typeof body.parkingList === "string" && body.parkingList) {
+        const l = (await ctx.db.prepare("SELECT id, entries FROM parking_lists WHERE id = ?").bind(body.parkingList).first<{ id: string; entries: string }>()) ?? fail(400, "bad_request", "找不到這份停車場清單，請重新整理");
+        parking = applyList(l.entries.split("\n").filter(Boolean), parking);
+        parkingListId = l.id;
+      }
       const what = hasAddr && hasPark ? "info" : hasAddr ? "address" : "parking";
       const val = hasAddr && hasPark ? `${address}｜${parking}` : hasAddr ? address : parking;
       // 地址相同的中心共用停車資訊（杜杜龍 2026-12-16：例如南京、自強、寰宇總部同一個地址，改其中一邊，其他一起同步）。
       // 比對時忽略括號裡的補充說明、空白、「臺／台」差異（addressKey）。
       const key = addressKey(address);
-      const siblings = key ? (await ctx.db.prepare("SELECT center_key, address, parking FROM center_info WHERE center_key <> ? AND address <> ''").bind(center.key).all<{ center_key: string; address: string; parking: string }>()).results.filter((r) => addressKey(r.address) === key) : [];
-      // 只改地址、自己還沒有停車資訊：直接沿用同地址中心的停車資訊。
-      const adopted = !hasPark && !parking ? (siblings.find((r) => r.parking)?.parking ?? "") : "";
+      const siblings = key ? (await ctx.db.prepare("SELECT center_key, address, parking, parking_list FROM center_info WHERE center_key <> ? AND address <> ''").bind(center.key).all<{ center_key: string; address: string; parking: string; parking_list: string }>()).results.filter((r) => addressKey(r.address) === key) : [];
+      // 只改地址、自己還沒有停車資訊：直接沿用同地址中心的停車資訊（連用哪份清單一起）。
+      const from = !hasPark && !parking ? siblings.find((r) => r.parking) : undefined;
+      const adopted = from?.parking ?? "";
+      if (from) parkingListId = from.parking_list;
       const finalParking = adopted || parking;
-      const syncTo = hasPark || adopted ? siblings.filter((r) => r.parking !== finalParking) : [];
+      const syncTo = hasPark || adopted ? siblings.filter((r) => r.parking !== finalParking || r.parking_list !== parkingListId) : [];
       if (!address && !addressUrl && !finalParking) {
         await ctx.db.batch([ctx.db.prepare("DELETE FROM center_info WHERE center_key = ?").bind(center.key), audit(ctx.db, s.sub, `center.${what}_clear`, "center", center.key)]);
       } else {
         await ctx.db.batch([
           ctx.db
-            .prepare("INSERT INTO center_info (center_key, center_label, address, address_url, parking) VALUES (?, ?, ?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, address_url = excluded.address_url, parking = excluded.parking, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-            .bind(center.key, center.label, address, addressUrl, finalParking),
+            .prepare("INSERT INTO center_info (center_key, center_label, address, address_url, parking, parking_list) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(center_key) DO UPDATE SET address = excluded.address, address_url = excluded.address_url, parking = excluded.parking, parking_list = excluded.parking_list, center_label = excluded.center_label, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+            .bind(center.key, center.label, address, addressUrl, finalParking, finalParking ? parkingListId : ""),
           audit(ctx.db, s.sub, val ? `center.${what}_set` : `center.${what}_clear`, "center", center.key, val),
           ...syncTo.flatMap((r) => [
-            ctx.db.prepare("UPDATE center_info SET parking = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE center_key = ?").bind(finalParking, r.center_key),
+            ctx.db.prepare("UPDATE center_info SET parking = ?, parking_list = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE center_key = ?").bind(finalParking, finalParking ? parkingListId : "", r.center_key),
             audit(ctx.db, s.sub, "center.parking_sync", "center", r.center_key, `同地址：${center.key}`),
           ]),
         ]);

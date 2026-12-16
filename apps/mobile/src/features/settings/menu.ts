@@ -207,6 +207,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
       item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
       item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
+      item("admin/parking-lists", "停車場清單", "停車場", "car-outline", "附近中心共用的停車場打包成清單；中心編輯停車資訊時選清單帶入，步行分鐘各中心自己填", sup, "停車 停車場 交通 中心 步行 清單 民權西路"),
       item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
     ],
   },
