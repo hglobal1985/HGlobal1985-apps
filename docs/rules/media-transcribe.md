@@ -29,3 +29,9 @@
 - 播放器：`features/player/captions.ts`（讀字幕、開關記在瀏覽器 `hglobal:learn:cc`、`cueAt` 找當下那一句）；共用控制列 `ControlsBar` 的 `cc` 鈕（沒有字幕＝灰色、按了說明）；字幕疊在影片下緣、控制列上方（`player-layer.web.tsx`）。純音檔不顯示字幕。
 - 設定都在「逐字稿批次設定」頁（`MediaTrSettings`）：`cc` 顯示 CC 鈕、`ccDefaultOn` 預設開、`ccSize` 字體大小、`ccChars` 一句最多幾個字、`bgAudio` YouTube 縮小畫面改播聲音檔（關掉＝播放資料不再附 `bgAudio`）。新增播放／逐字稿相關的開關一律加進這一頁。
 - 還沒做：儲存櫃檔案的逐字稿（`locker_transcript_parts`）沒有時間軸與字幕；App（非網頁版）沒有字幕。
+
+## 設定頁分類（杜杜龍 2026-12-16「逐字稿批次不應該放在 Line儲存櫃」全盤重新分類）
+- 設定的功能總表（`features/settings/menu.ts`）新增兩組：**「逐字稿與字幕」**（逐字稿批次、逐字稿批次設定、YouTube 取得聲音、AI 逐字稿額度）與 **「LINE 官方帳號」**（自動回覆、收回設定、LINE 選單）。
+- **「Line儲存櫃」只放儲存櫃本身的設定**：儲存櫃會員（空間統計＋LINE 綁定）、儲存櫃資格與容量（家族 `lockerQuota`：資格與容量＋年資容量獎勵＋權限例外，同一格、進去後上方分頁切換）、壓縮設定。
+- 「預覽版與功能開關」從「人員與權限」搬到「全站設定」。
+- 以後新增逐字稿、字幕、聲音相關的後台頁放「逐字稿與字幕」；LINE 聊天室相關放「LINE 官方帳號」；不要再塞進「Line儲存櫃」。

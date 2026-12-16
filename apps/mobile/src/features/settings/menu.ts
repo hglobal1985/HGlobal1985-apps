@@ -39,6 +39,7 @@ const item = (route: string, title: string, short: string, icon: IconName, subti
 export const FAMILIES: Record<string, { title: string; short: string; icon: IconName }> = {
   owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
   roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
+  lockerQuota: { title: "儲存櫃資格與容量", short: "資格與容量", icon: "ribbon-outline" },
   lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
 };
 export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
@@ -95,7 +96,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯", "roles"),
       item("admin/content-gate", "非寰宇可瀏覽內容", "非寰宇內容", "eye-off-outline", "訪客與非寰宇會員只能用安麗公司、安麗品牌館與官方資源、寰宇文化、美力之星；其他鎖住並寫原因", sup, "寰宇 非寰宇 訪客 權限 瀏覽 限制 安麗"),
       item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯", "roles"),
-      item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
     ],
   },
   {
@@ -130,6 +130,18 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
+    // 逐字稿與字幕（杜杜龍 2026-12-16「逐字稿批次不應該放在 Line儲存櫃」全盤重新分類）：課程教材的逐字稿、字幕、YouTube 聲音、額度集中在這一組。
+    key: "transcribe",
+    title: "逐字稿與字幕",
+    icon: "mic-outline",
+    items: [
+      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度"),
+      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper"),
+      item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數"),
+      item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
+    ],
+  },
+  {
     key: "sync",
     title: "匯入同步",
     icon: "sync-outline",
@@ -147,14 +159,18 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/locker-stats", "會員空間統計", "空間統計", "pie-chart-outline", "每位會員的 Line儲存櫃用了多少空間、各類型幾個，點一下跳到他的儲存櫃；LINE 收訊狀態", sup, "Line LINE 儲存櫃 空間 容量 統計 會員 收訊 webhook", "lockerMembers"),
       item("admin/line-binds", "LINE 綁定狀況", "LINE 綁定", "link-outline", "每位會員綁了哪個 LINE 帳號、什麼時候綁的、存了幾個檔案；還沒綁定的也列出來", sup, "LINE 綁定 帳號 儲存櫃", "lockerMembers"),
-      item("admin/locker-quota", "儲存櫃資格與容量", "資格與容量", "ribbon-outline", "誰可以擁有儲存櫃（最低獎銜）、各獎銜的空間上限，可新增或移除獎銜級距，上方預覽會員看到的資格表", sup, "Line LINE 儲存櫃 資格 容量 空間 上限 獎銜 GB 3% 15% 白金 鑽石"),
-      item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端"),
-      item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
-      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度"),
-      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper"),
-      item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數"),
-      item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到"),
+      item("admin/locker-quota", "儲存櫃資格與容量", "資格與容量", "ribbon-outline", "誰可以擁有儲存櫃（最低獎銜）、各獎銜的空間上限，可新增或移除獎銜級距，上方預覽會員看到的資格表", sup, "Line LINE 儲存櫃 資格 容量 空間 上限 獎銜 GB 3% 15% 白金 鑽石", "lockerQuota"),
+      item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端", "lockerQuota"),
+      item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到", "lockerQuota"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
+    ],
+  },
+  {
+    // LINE 官方帳號（杜杜龍 2026-12-16 全盤重新分類）：LINE 聊天室裡的回覆、收回、選單，和儲存櫃本身的設定分開。
+    key: "line",
+    title: "LINE 官方帳號",
+    icon: "chatbubbles-outline",
+    items: [
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
       item("admin/line-undo", "LINE 收回設定", "收回設定", "arrow-undo-outline", "LINE 存好的檔案、上架的課表／EDM 幾天內可以按「收回」（預設 30 天）", sup, "Line LINE 收回 撤回 期限 天數 上架 課表 EDM"),
       item("admin/line-menu", "LINE 選單", "LINE選單", "grid-outline", "LINE 聊天室下方選單：還沒綁定（綁定／我的儲存櫃／小編專區）與已綁定（容量統計／我的儲存櫃／小編專區）兩張，狀態與重新設定", sup, "Line LINE 選單 圖文選單 下方選單 綁定 容量統計 小編專區 我的儲存櫃"),
@@ -209,6 +225,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "全站設定",
     icon: "options-outline",
     items: [
+      item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
       item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
       item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
       item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
