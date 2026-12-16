@@ -10,7 +10,7 @@ import { notify, ranks } from "./core/base.ts";
 import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
-import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
+import { babyName, chatOrSave, politeReply, praiseLine } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 import { streamToR2 } from "./material-files.ts";
@@ -156,10 +156,10 @@ function countRows(list: BatchRow[]): string {
   }
   return [...n].map(([k, v]) => `${v} ${k === "文字" ? "則" : (Object.values(UNIT).find((u) => u[0] === k)?.[1] ?? "個")}${k}`).join("、");
 }
-/** 上傳成功卡片第二行：「1 支影片已存進你的Line儲存櫃」。 */
+/** 上傳成功卡片的狀態第一行：「✅ 1 張照片已上傳成功」（數量＋類型，不寫檔名；杜杜龍 2026-12-16）。存進別人的儲存櫃時寫出是誰的。 */
 export function doneSummary(rows: BatchRow[], where: string): string {
   const done = rows.filter((r) => r.status === "done");
-  return `${done.length === 1 ? whatOf(done[0]!) : countRows(done)}已存進${where}`;
+  return `✅ ${countRows(done)}已上傳成功${where.startsWith("你") ? "" : `（存進${where}）`}`;
 }
 
 /**
@@ -400,19 +400,29 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             // 這一批「誰看得到」（杜杜龍 2026-12-16 五種權限）：最後一則訊息掛快速回覆按鈕，按了這一批一起設定（沒按＝我的團隊）。
             // 創辦人王儷凱老師一律不問，直接是「寰宇白金以上」（例外清單，設定頁可以查看）。
             const founder = await isFounder(db, bind.member_sub).catch(() => false);
-            // 鼓勵語後面附連結（杜杜龍 2026-12-16）：只存好 1 個＝那個檔案的專屬網址；多個＝儲存櫃個人首頁。
+            // 上傳成功＝一張「按鈕卡片」（稱呼＋讚美、上傳狀態、開放給誰看、收回）＋一則只有網址的純文字（杜杜龍 2026-12-16 第三版：
+            // 網址要能複製轉傳才用純文字；只存好 1 個＝那個檔案的專屬網址，多個＝儲存櫃個人首頁；純文字不再放讚美）。
             let textLink = link;
+            let single = false;
             const extra = await (async (): Promise<LineMessage[]> => {
               const ids = results.filter((r) => r.status === "done" && r.message_id).map((r) => r.message_id!);
               const items = ids.length ? await savedItemsOf(db, ids) : [];
               if (!items.length) return [];
               const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
               const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
-              if (items.length === 1 && dest.owner) textLink = (await levelLinks(env, db, origin, dest.owner, [items[0]!.id], false).catch(() => []))[0] ?? link;
+              if (items.length === 1 && dest.owner) {
+                const own = (await levelLinks(env, db, origin, dest.owner, [items[0]!.id], false).catch(() => []))[0];
+                if (own) (textLink = own), (single = true);
+              }
               const [labels, platinumBadge] = await Promise.all([levelLabelsOf(db), platinumBadgeOf(db)]);
-              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers, summary: doneSummary(results, where), link, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
+              const status = [doneSummary(results, where), ...batchReplyText(results, where, "", true).split("\n").filter((t) => t.trim())];
+              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
-            if (results.length) await say(batchReplyText(results, where, extra.length > 0 ? textLink : link, extra.length > 0), extra);
+            if (extra.length) {
+              bind.last_reply_at = new Date().toISOString();
+              await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
+              await reply(env, ev.replyToken, single ? `按此開啟檔案 👉 ${textLink}` : `按此開啟我的儲存櫃 👉 ${link}`, extra);
+            } else if (results.length) await say(batchReplyText(results, where, link));
           }
           await work.catch(() => undefined);
         })().catch(async (e) => {

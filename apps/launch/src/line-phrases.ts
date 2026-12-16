@@ -97,6 +97,11 @@ export function politeReply(hello: string, body: string): string {
   return `${hello ? `${hello} ${pick(GREET)}！\n\n` : ""}${body.trim() ? `${body}\n\n` : ""}${tail}`;
 }
 
+/** 上傳成功按鈕卡片的稱呼＋讚美鼓勵（杜杜龍 2026-12-16：放在卡片綠色標題下面，純文字回覆不再放讚美）。例：「建龍寶貝 👏 太好了！…」 */
+export function praiseLine(hello: string): string {
+  return `${hello ? `${hello} ` : ""}${pick(OK_PRAISE)}`;
+}
+
 /** 會員打字問問題、聊天時的固定回覆（杜杜龍 2026-12-12 指定原文，不加稱呼與鼓勵語）。 */
 export const BOT_ONLY_REPLY = "這個LINE是機器人，沒有真人服務，無法回答你問題，請你聯絡你的上手領導人。";
 /** 想把一段短文字存起來時，最前面加「存」（例：「存：明天 10 點新竹中心」）就一定存，不當成聊天。 */

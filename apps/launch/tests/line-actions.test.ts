@@ -46,9 +46,9 @@ test("課表／EDM 判斷、說明關鍵字、收回卡片按鈕", () => {
   for (const t of ["說明", "說明！", "使用說明", "help", "？"]) assert.equal(isHelpWord(t), true, t);
   assert.equal(isHelpWord("請說明一下這個怎麼用好嗎"), false);
   const one = savedCard({ undoId: "u1", count: 1, days: 30, offers: [] });
-  assert.match(JSON.stringify(one), /"label":"收回"/);
+  assert.match(JSON.stringify(one), /"label":"收回（30天內）"/);
   const many = savedCard({ undoId: "u1", count: 3, days: 30, offers: [1, 2].map((i) => ({ id: `o${i}`, batch: "b1", item_id: `i${i}`, kind: "edm" as const, center_key: "c", center_label: "台北中心", ym: "", event_date: "2026-12-20", status: "offer", member_sub: "s", line_user_id: "U" })) });
-  assert.match(JSON.stringify(many), /全部上架（2 張）.*收回這 3 個/);
+  assert.match(JSON.stringify(many), /全部上架（2 張）.*收回（30天內）/);
 });
 
 test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換回原本的課表", async () => {
@@ -94,18 +94,20 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   let last = replies.at(-1)!;
   assert.equal(last.length, 2, "文字＋收回卡片");
   assert.equal(last[1]!.type, "flex");
-  assert.deepEqual(btns(last).map((b) => b.label), ["收回"]);
+  assert.deepEqual(btns(last).map((b) => b.label), ["收回（30天內）"]);
   const undo1 = btns(last)[0]!.data;
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 1);
 
   // 每一批問「誰看得到」（杜杜龍 2026-12-16）：快速回覆五個按鈕掛在最後一則；先存成「我的團隊」，按了這一批一起改
-  assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "白金以上", "私密"]);
+  assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "私密"], "寰宇白金以上是創辦人專屬，不列出");
   assert.ok(!(last[1] as { quickReply?: unknown }).quickReply, "不再用底下橫排的快速回覆（杜杜龍 2026-12-16 方案 A）");
-  assert.match(JSON.stringify(last[1]), /已上傳成功（30 天內可收回）.*誰看得到？.*打開我的儲存櫃/);
+  assert.match(JSON.stringify(last[1]), /"✅ 已上傳成功".*✅ 1 張照片已上傳成功.*你要開放給誰看？/);
+  assert.doesNotMatch(JSON.stringify(last[1]), /打開我的儲存櫃|天內可收回|誰看得到？/);
+  assert.match(JSON.stringify(last[1]), /小明寶貝|👏|🌟|💪|🔥|🏆|💎|✨|🚀|🎯|🌱|🙌|⚡|🦅|❤️|🌍|🔑|🌈|👑|📚|🧭/, "標題下有讚美鼓勵");
   // 杜杜龍 2026-12-16：卡片不放任何小字（標題下的小字、每個權限的說明）
   assert.doesNotMatch(JSON.stringify(last[1]!.contents), /行動大學所有人|拿到分享連結|上線＋下線|白金級以上的夥伴|只有自己|照片已存進/);
   // 鼓勵語附上連結：只存 1 個＝那個檔案的專屬網址
-  assert.match(last[0]!.text!, /https:\/\/learn\.test\/f\/[a-z0-9]+/, "單一檔案附專屬網址");
+  assert.match(last[0]!.text!, /^按此開啟檔案 👉 https:\/\/learn\.test\/f\/[a-z0-9]+$/, "純文字只放單一檔案的專屬網址，不放讚美");
   const lvOf = async () => (await db.prepare("SELECT level, level_pending AS p FROM locker_items WHERE owner_sub = 'demo-student'").first<{ level: string; p: number }>())!;
   assert.deepEqual({ ...(await lvOf()) }, { level: "team", p: 1 });
   const pick = allBtns(last).find((b) => b.data.startsWith("a=lv&l=private"))!.data;
@@ -129,7 +131,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await hook([img("U1", "mf")]);
   const fr = replies.at(-1)!;
   assert.equal(allBtns(fr).some((b) => b.data.startsWith("a=lv")), false, "創辦人不問");
-  assert.match(JSON.stringify(fr[1]), /誰看得到：寰宇白金以上/, "創辦人卡片只顯示固定權限");
+  assert.match(JSON.stringify(fr[1]), /開放給：寰宇白金以上/, "創辦人卡片只顯示固定權限");
   const fItem = (await db.prepare("SELECT id, level, level_pending AS p FROM locker_items WHERE src_ref = 'mf'").first<{ id: string; level: string; p: number }>())!;
   assert.deepEqual([fItem.level, fItem.p], ["platinum", 0]);
   await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(fItem.id).run();
@@ -179,7 +181,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await call("PUT", "/admin/ui-config", admin, { app: { lineUndoDays: 7 } });
   aiText = "風景照";
   await hook([img("U1", "m3")]);
-  const old = btns(replies.at(-1)!).find((b) => b.label === "收回")?.data ?? assert.fail(JSON.stringify(replies.at(-1)));
+  const old = btns(replies.at(-1)!).find((b) => b.label === "收回（7天內）")?.data ?? assert.fail(JSON.stringify(replies.at(-1)));
   await db.prepare("UPDATE line_undo SET created_at = '2020-01-01T00:00:00.000Z'").run();
   await hook([tap("U1", old)]);
   assert.match(replies.at(-1)![0]!.text!, /已經超過 7 天/);
@@ -228,6 +230,8 @@ test("儲存櫃權限名稱可自訂、白金用徽章圖（杜杜龍 2026-12-16
   assert.equal(L.team.title, "我的夥伴");
   assert.equal(L.public.title, "公開", "空白＝預設");
   const card = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask", labels: L, platinumBadge: "https://id.test/platinum.png" }));
-  assert.match(card, /✓ 我的夥伴/);
-  assert.match(card, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/);
+  assert.match(card, /✓我的夥伴/);
+  assert.doesNotMatch(card, /寰宇白金以上/, "白金不列出");
+  const fixed = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "platinum", labels: L, platinumBadge: "https://id.test/platinum.png" }));
+  assert.match(fixed, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/, "創辦人固定權限那行用白金徽章圖");
 });
