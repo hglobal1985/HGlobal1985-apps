@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -584,6 +584,20 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const data = new Uint8Array(await new Response(obj.body).arrayBuffer());
       await publishSchedule(ctx.env, ctx.db, { center, ym, data, by: s }).catch((e: Error & { code?: string }) => fail(400, e.code ?? "error", e.message));
       return { ok: true, center: center.label, ym };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/item\/([\w-]+)\/captions$/,
+    // CC 字幕（杜杜龍 2026-12-17）：看得到這個檔案、而且逐字稿有開放（或自己是上傳者）才給；不加瀏覽次數。
+    async (ctx, [id]) => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
+      const cap = await lockerCaptions(ctx.db, it.id);
+      const isUp = !!ctx.session && (ctx.session.sub === (it.created_by || it.owner_sub) || ctx.session.sub === it.owner_sub);
+      const tr = cap.cues.length ? await transcriptOf(ctx.db, it.id) : null;
+      return tr && (tr.enabled || isUp) ? cap : { ...cap, cues: [] };
     },
   ],
   [
