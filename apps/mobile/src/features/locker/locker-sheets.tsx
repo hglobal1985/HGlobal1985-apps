@@ -94,7 +94,8 @@ export function LevelSheet({ name, level, folder, title, onPick, onClose }: { na
         {title ?? `「${name}」誰看得到？`}
       </AppText>
       {folder ? <AppText variant="caption" tone="muted">裡面每一層的檔案一起改</AppText> : null}
-      {LOCKER_LEVELS.map((l) => (
+      {/* 「寰宇白金以上」是寰宇創辦人王儷凱專屬（杜杜龍 2026-12-16）：一般會員不列出；已經是白金以上的檔案才顯示，讓他看得到目前的設定。 */}
+      {LOCKER_LEVELS.filter((l) => l !== "platinum" || level === "platinum").map((l) => (
         <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (onClose(), l !== level && onPick(l))} />
       ))}
       <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
