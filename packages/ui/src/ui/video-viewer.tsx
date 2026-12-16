@@ -12,7 +12,7 @@ import { AppText } from "@/ui/text";
  * 影片檢視（iOS／Android App 版；杜杜龍 2026-11-27）：在 App 內全螢幕播放（expo-video），下方是共用播放控制列 ControlsBar，右上 ✕ 關閉；手機返回鍵＝關閉。
  * 網頁版見 video-viewer.web.tsx。
  */
-export function VideoViewer({ uri, title, onClose }: { uri: string; title?: string; onClose: () => void }) {
+export function VideoViewer({ uri, title, onClose }: { uri: string; title?: string; onClose: () => void; /** CC 字幕目前只有網頁版顯示。 */ captions?: unknown }) {
   const ins = useSafeAreaInsets();
   const view = useRef<VideoView>(null);
   const [s, setS] = useState({ playing: false, loading: true, position: 0, total: 0, rate: 1 });

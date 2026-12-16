@@ -9,7 +9,7 @@
 import { audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { mp3Parts, TRANSCRIPT_SUMMARY_MAX, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
+import { mp3Parts, normalizeMediaTr, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
@@ -82,6 +82,47 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
   // Claude 整理關掉時，馬上改顯示原始聽寫（已經整理過的也一樣，方便杜杜龍比較、隨時切回）。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
   return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, text: results.map((r) => (polish ? r.text : r.raw || r.text).trim()).filter(Boolean).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+}
+
+// ---------- CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有，和課程教材同一套設定） ----------
+const MEDIA_TR_KEY = "media_tr"; // 設定存在「逐字稿批次設定」頁（core/media-tr.ts 的 loadMediaTr 同一筆；這裡自己讀，避免兩個檔互相引用）
+const ccSettings = async (db: D1Database) => {
+  const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(MEDIA_TR_KEY).first<{ value: string }>().catch(() => null);
+  let v: unknown = null;
+  try {
+    v = row?.value ? JSON.parse(row.value) : null;
+  } catch {
+    /* 設定壞了就用預設 */
+  }
+  return normalizeMediaTr(v);
+};
+const ccChars = async (db: D1Database) => (await ccSettings(db)).ccChars;
+const cuesJson = (out: unknown, maxChars: number) => {
+  const c = whisperCues(out, maxChars);
+  return c.length ? JSON.stringify(c) : "";
+};
+
+/**
+ * 儲存櫃檔案的 CC 字幕：每一句的起訖秒數。每一段的起點＝前面各段分鐘數加總（上傳的聲音每段長度不一定剛好一分鐘）。
+ * 舊的逐字稿沒有時間軸（segs 空）＝沒有字幕，要關掉再打開逐字稿重做才有。
+ */
+export async function lockerCaptions(db: D1Database, itemId: string): Promise<LessonCaptions> {
+  const st = await ccSettings(db);
+  const base = { enabled: st.cc, defaultOn: st.ccDefaultOn, size: st.ccSize, cues: [] as CaptionCue[] };
+  if (!st.cc) return base;
+  const { results } = await db.prepare("SELECT minutes, segs FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ minutes: number; segs: string }>();
+  let off = 0;
+  for (const r of results) {
+    if (r.segs) {
+      try {
+        for (const [s, e, t] of JSON.parse(r.segs) as [number, number, string][]) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
+      } catch {
+        /* 這一段的時間軸壞了就跳過 */
+      }
+    }
+    off += (r.minutes || 1) * 60;
+  }
+  return base;
 }
 
 export const isMediaItem = (it: { kind: string; mime: string }) => it.kind === "video" || (it.kind === "file" && it.mime.startsWith("audio/"));
@@ -161,6 +202,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
     throw e;
   }
   let text = "";
+  let segs = "";
   try {
     const obj = await env.MEDIA.get(it.r2_key);
     if (!obj) throw Error("找不到檔案");
@@ -183,6 +225,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
     }
     const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: PROMPT })) as { text?: string };
     text = (out?.text ?? "").trim();
+    segs = cuesJson(out, await ccChars(db));
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
@@ -198,7 +241,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   const day = twDay();
   const polished = text ? await polishText(env, db, text) : null;
   await db.batch([
-    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES (?, ?, ?, ?, ?)").bind(it.id, done, polished ?? text, text, minutes),
+    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, raw, minutes, segs) VALUES (?, ?, ?, ?, ?, ?)").bind(it.id, done, polished ?? text, text, minutes, segs),
     db.prepare("INSERT INTO transcribe_usage (member_sub, day, minutes) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub, day) DO UPDATE SET minutes = minutes + ?3").bind(row.member_sub, day, minutes),
     db.prepare("UPDATE locker_transcripts SET model = ?, tries = 0, parts_total = CASE WHEN parts_total = 0 THEN ? ELSE parts_total END WHERE item_id = ?").bind(model, total, it.id),
   ]);
@@ -662,11 +705,13 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
     throw e;
   }
   let text = "";
+  let segs = "";
   try {
     // len > 0＝這一段是整個聲音檔裡的一小段（伺服器自動取得的），只讀那一段。
     const obj = (await env.MEDIA.get(a.r2_key, a.len > 0 ? { range: { offset: a.off, length: a.len } } : undefined)) ?? fail("找不到這一段聲音");
     const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: PROMPT })) as { text?: string };
     text = (out?.text ?? "").trim();
+    segs = cuesJson(out, await ccChars(db));
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     if (/3036|daily free allocation/i.test(msg)) {
@@ -681,7 +726,7 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
   }
   const polished = text ? await polishText(env, db, text) : null;
   await db.batch([
-    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES (?, ?, ?, ?, ?)").bind(row.item_id, done, polished ?? text, text, minutes),
+    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, raw, minutes, segs) VALUES (?, ?, ?, ?, ?, ?)").bind(row.item_id, done, polished ?? text, text, minutes, segs),
     db.prepare("INSERT INTO transcribe_usage (member_sub, day, minutes) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub, day) DO UPDATE SET minutes = minutes + ?3").bind(row.member_sub, twDay(), minutes),
     db.prepare("UPDATE locker_transcripts SET model = ?, tries = 0 WHERE item_id = ?").bind(model, row.item_id),
     db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ? AND part = ?").bind(row.item_id, done),

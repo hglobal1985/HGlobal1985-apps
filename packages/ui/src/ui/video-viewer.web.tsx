@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBackToClose } from "@/lib/back-close";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
+import { useViewerCaptions, type ViewerCaptions } from "@/features/player/viewer-captions";
 import { useDimLayer } from "@/ui/dim-backdrop";
 import { AppText } from "@/ui/text";
 import { NO_SAVE_MEDIA_PROPS } from "@/ui/no-save-media";
@@ -15,7 +16,7 @@ import { NO_SAVE_MEDIA_PROPS } from "@/ui/no-save-media";
  * 下方是共用的播放控制列 ControlsBar（與行動大學課程頁同一條：播放、時間軸、剩餘時間、倍數、全螢幕）。
  * 瀏覽器／手機「上一頁」＝關閉（useBackToClose）。iOS／Android App 版見 video-viewer.tsx。
  */
-export function VideoViewer({ uri, title, onClose }: { uri: string; title?: string; onClose: () => void }) {
+export function VideoViewer({ uri, title, onClose, captions }: { uri: string; title?: string; onClose: () => void; /** CC 字幕（有給才顯示 CC 鈕；儲存櫃的影音用）。 */ captions?: ViewerCaptions | null }) {
   useDimLayer();
   useBackToClose(onClose);
   const ins = useSafeAreaInsets();
@@ -31,11 +32,13 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
     return () => evs.forEach((e) => v.removeEventListener(e, sync));
   }, [uri]);
   const v = () => ref.current;
+  const cap = useViewerCaptions(captions, s.position);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: "#000" }} {...({ dataSet: { noPullRefresh: "" } } as object)}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           {unstable_createElement("video", { ref, src: uri, ...NO_SAVE_MEDIA_PROPS, playsInline: true, onClick: () => (v()?.paused ? v()?.play() : v()?.pause()), style: { width: "100%", height: "100%", objectFit: "contain", backgroundColor: "#000" } })}
+          {cap.overlay}
         </View>
         <View style={{ paddingBottom: ins.bottom }}>
           <ControlsBar
@@ -58,6 +61,7 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
               if (el) el.currentTime = Math.min(el.duration || 0, Math.max(0, el.currentTime + d));
             }}
             onFullscreen={() => void v()?.requestFullscreen?.().catch(() => undefined)}
+            cc={cap.cc}
           />
         </View>
         <View style={{ position: "absolute", top: ins.top + 12, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 10 }} pointerEvents="box-none">

@@ -56,16 +56,4 @@ export function useCaptions(t: Track | null): { enabled: boolean; has: boolean; 
   return { enabled: !!d?.enabled, has: !!d?.cues.length, on: s.on, size: d?.size ?? 2, cues: d?.cues ?? [] };
 }
 
-/** 這一秒該顯示哪一句（沒有＝空字串）。句子照開始時間排好，用二分法找。 */
-export function cueAt(cues: CaptionCue[], sec: number): string {
-  let lo = 0;
-  let hi = cues.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const c = cues[mid];
-    if (sec < c.s) hi = mid - 1;
-    else if (sec > c.e + 0.4) lo = mid + 1;
-    else return c.t;
-  }
-  return "";
-}
+export { cueAt } from "@/features/player/viewer-captions"; // 找「這一秒該顯示哪一句」：和儲存櫃檢視視窗共用同一份

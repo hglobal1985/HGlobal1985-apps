@@ -17,6 +17,7 @@ import { PersonCardBySub } from "@/features/people/person-card";
 import { useMediaDuration, minSecText } from "./media-duration";
 import { TranscriptCard } from "./transcript-card";
 import { YouTubeViewer } from "./youtube-viewer";
+import { useLockerCaptions } from "./use-locker-captions";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
@@ -50,6 +51,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
   const [zoom, setZoom] = useState(false);
   const [play, setPlay] = useState(false);
   const it0 = data.item;
+  const captions = useLockerCaptions(play ? it0.id : null, linkToken, shareToken); // CC 字幕：按播放才抓
   const duration = useMediaDuration(resolveUrl(it0.url), it0.durationSec, it0.kind === "video" || (it0.kind === "file" && it0.mime.startsWith("audio/")));
   const it = data.item;
   // 靠分享碼進來的人再分享出去：沿用同一個分享碼，對方一樣看得到（杜杜龍 2026-12-16：拿到連結的人都可以看）。
@@ -149,7 +151,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
         board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
       />}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
-      {play ? ytId ? <YouTubeViewer videoId={ytId} title={it.name} onClose={() => setPlay(false)} /> : <VideoViewer uri={resolveUrl(it.url)} title={it.name} onClose={() => setPlay(false)} /> : null}
+      {play ? ytId ? <YouTubeViewer videoId={ytId} title={it.name} captions={captions} onClose={() => setPlay(false)} /> : <VideoViewer uri={resolveUrl(it.url)} title={it.name} captions={captions} onClose={() => setPlay(false)} /> : null}
     </Screen>
   );
 }

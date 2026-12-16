@@ -1,5 +1,6 @@
 import { sizeText } from "@/features/format";
 import { YouTubeViewer } from "./youtube-viewer";
+import { useLockerCaptions } from "./use-locker-captions";
 import { YoutubeLengthFill } from "./youtube-length";
 import { thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
@@ -76,7 +77,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [menu, setMenu] = useState<LockerItem | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
   const [video, setVideo] = useState<LockerItem | null>(null);
-  const [yt, setYt] = useState<{ id: string; name: string } | null>(null);
+  const [yt, setYt] = useState<{ id: string; name: string; itemId: string } | null>(null);
+  const captions = useLockerCaptions(video?.id ?? yt?.itemId, linkToken); // CC 字幕：打開播放視窗才抓
   const [textItem, setTextItem] = useState<LockerItem | null>(null);
   const [fresh, setFresh] = useState(false);
   // 只重新讀儲存櫃清單，不重新整理整個頁面（杜杜龍 2026-12-12）。
@@ -194,7 +196,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const rows = items.filter((x) => (x.kind === "link" && !lockerYoutubeId(x)) || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
   const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
-  const open = (it: LockerItem) => (lockerYoutubeId(it) ? setYt({ id: lockerYoutubeId(it)!, name: it.name }) : it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
+  const open = (it: LockerItem) => (lockerYoutubeId(it) ? setYt({ id: lockerYoutubeId(it)!, name: it.name, itemId: it.id }) : it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
   const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
@@ -380,8 +382,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "folderLevel" ? <LevelSheet name={sheet.f.name} folder level={sheet.f.level} onClose={() => setSheet(null)} onPick={(l) => void api("PUT", `/locker/folders/${sheet.f.id}`, { level: l }).then(() => (flashText(`已改成「${LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
       {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
-      {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
-      {yt ? <YouTubeViewer videoId={yt.id} title={yt.name} onClose={() => setYt(null)} /> : null}
+      {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} captions={captions} onClose={() => setVideo(null)} /> : null}
+      {yt ? <YouTubeViewer videoId={yt.id} title={yt.name} captions={captions} onClose={() => setYt(null)} /> : null}
       {canEdit ? <YoutubeLengthFill items={data.items} onDone={reload} /> : null}
     </View>
   );
