@@ -13,6 +13,9 @@ import { AppText, Icon } from "@/ui";
  * 修改紀錄很多時（杜杜龍 2026-12-13「電腦版太長無法捲動」）：展開的清單最高＝視窗高度六成，超過就在清單裡上下捲動（滑鼠滾輪、手指都可）。
  * 只在網頁版有預覽版（同一個網址、靠 cookie 切換）；離開＝打開 /preview/off。
  */
+/** 預覽版備註寫這句＝內容已全部上線（和 CLAUDE.md、docs/rules/performance-ops.md 的上線流程對應，不可改字）。 */
+const PREVIEW_ALL_LIVE = "已全部上線";
+
 export function PreviewBanner() {
   const { c } = useTheme();
   const [info, setInfo] = useState<{ branch: string; note: string; changes?: string[] } | null>(null);
@@ -21,7 +24,12 @@ export function PreviewBanner() {
   useEffect(() => {
     if (Platform.OS !== "web") return;
     api<{ preview?: { branch: string; note: string; changes?: string[] } | null }>("GET", "/version")
-      .then((r) => setInfo(r.preview ?? null))
+      .then((r) => {
+        // 預覽版的內容已經全部正式上線（杜杜龍 2026-12-17 回報「已經上線了，為何還顯示預覽版 13 項修改」）：
+        // 上線後 AI 會把預覽版換成和正式版一樣、備註寫 PREVIEW_ALL_LIVE，這時自動離開預覽模式回到正式版，不用再按「離開」。
+        if (r.preview && r.preview.note === PREVIEW_ALL_LIVE && !(r.preview.changes ?? []).length) return void globalThis.location?.replace("/preview/off");
+        setInfo(r.preview ?? null);
+      })
       .catch(() => undefined);
   }, []);
   if (!info) return null;
