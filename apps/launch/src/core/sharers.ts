@@ -298,31 +298,34 @@ export async function personAlbum(db: D1Database): Promise<Map<string, { name: s
 }
 
 /**
- * 相簿「人物封面照」的寰宇／非寰宇分類：回傳「確定不是寰宇」的人（名字鍵）。
- * 串接指令 2026-12-16.1（杜杜龍 2026-12-16）起由中央直接回答，行動大學不再自己用身份／中心／系統判斷：
- * - 綁定會員的上台者：讀 member_hglobal（中央 members/lookup 的 hglobal，長期存、事件與每天凌晨重查）；false＝非寰宇，true／null 照常列。
- * - 人名簿裡的人：用 /v1/people 回的 hglobal；人名簿那筆已綁定成會員（hglobal 是 null）就改查那位會員。
- * - 完全不在人名簿的名字（搬家前的本地舊資料）：維持舊的自行處理，只看「非安麗會員」或中心「無」。
+ * 上台者是不是寰宇（串接指令 2026-12-16.4 三、29，杜杜龍 2026-12-16 定案：只看系統一條，規則只在中央，行動大學不另寫判斷）。
+ * 相簿「人物封面照」與課程頁「人物」清單共用這一份：只有中央回 true 的才顯示，其餘（false、沒有資料）一律不顯示。
+ * - 綁定會員的上台者：member_hglobal（中央 members/lookup 的 hglobal，長期存、事件與每天凌晨重查）。
+ * - 沒綁定、在中央人名簿裡的人（名字、真實姓名或其他寫法比對）：/v1/people 回的 hglobal。
+ * - 完全不在人名簿的名字：沒有系統資料，一律當作非寰宇（要先搬進人名簿並填系統，見 people-import-rest.ts）。
+ * 中央人名簿讀不到時丟出錯誤（不可以把大家都當成非寰宇）；呼叫端保留上一次的結果。
  */
-export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
+export async function hglobalPeople(db: D1Database, env: Env, keys: Iterable<string>): Promise<Set<string>> {
+  const want = new Set(keys);
   const out = new Set<string>();
-  if (!people.size) return out;
-  const isNone = (v: string) => v.trim() === "無" || v.trim().toLowerCase() === "none";
-  const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>().catch(() => ({ results: [] as { name_key: string; member_sub: string }[] }))).results.filter((r) => people.has(r.name_key));
+  if (!want.size) return out;
+  const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results.filter((r) => want.has(r.name_key));
   const linked = new Map(links.map((r) => [r.name_key, r.member_sub] as const));
-  const unlinked = [...people].filter(([k]) => !linked.has(k)).map(([, p]) => p.name);
-  const defs = unlinked.length ? await sharerDefaultsOf(db, env, unlinked).catch(() => new Map<string, SharerPerson>()) : new Map<string, SharerPerson>();
-  // 人名簿那筆已綁定成會員：改用那位會員的結果。
-  for (const [k, d] of defs) if (d.personId && d.mergedInto) linked.set(k, d.mergedInto);
-  const hg = await hglobalOf(db, env, [...new Set(linked.values())]).catch(() => new Map<string, boolean | null>());
-  for (const [k, sub] of linked) if (hg.get(sub) === false) out.add(k);
-  for (const [k, d] of defs) {
-    if (linked.has(k)) continue;
-    if (d.personId) {
-      if (d.hglobal === false) out.add(k);
-    } else if (d.nonAmway || isNone(d.center)) out.add(k);
-  }
+  const hg = await hglobalOf(db, env, [...new Set(linked.values())]);
+  for (const [k, sub] of linked) if (hg.get(sub) === true) out.add(k);
+  if ([...want].every((k) => linked.has(k))) return out;
+  const people = await allPeople(env.CENTRAL_SERVICE_SECRET);
+  if (!people) throw new Error("讀不到會員中心的人名簿");
+  const byName = new Map<string, boolean>();
+  for (const p of people) for (const n of [p.displayName, p.legal, ...p.aliases]) if (n?.trim() && !byName.has(nameKey(n.trim()))) byName.set(nameKey(n.trim()), p.hglobal === true);
+  for (const k of want) if (!linked.has(k) && byName.get(k) === true) out.add(k);
   return out;
+}
+
+/** 相簿「人物封面照」的非寰宇名單（＝不在 hglobalPeople 裡的人，名字鍵）。 */
+export async function nonHglobalPeople(db: D1Database, env: Env, people: Map<string, { name: string }>): Promise<Set<string>> {
+  const yes = await hglobalPeople(db, env, people.keys());
+  return new Set([...people.keys()].filter((k) => !yes.has(k)));
 }
 
 /**

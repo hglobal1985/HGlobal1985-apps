@@ -6,7 +6,7 @@ import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBad
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
+import { autoSharerInfo, hglobalPeople, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
 import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
@@ -284,12 +284,14 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await prefetchMemberFields(secret, needAv, ["avatar"]).catch(() => undefined);
       await Promise.all(needAv.map(async (x) => avatar.set(x, await lookupAvatar(secret, x).catch(() => ""))));
       // 年資（杜杜龍 2026-12-07：人物清單第二行「職稱 中心 年資」）：已綁定會員的加入日期，一次整批查，只放記憶體。
-      // 教育系統一起整批讀（杜杜龍 2026-12-13：「人物」自動列表只列寰宇系統的人）。
+      // 教育系統一起整批讀（搜尋時比對用；是不是寰宇改看中央的 hglobal）。
       await prefetchMemberFields(secret, subs.slice(0, 100), ["join_date", "education_system"]).catch(() => undefined);
       const joins = new Map(await Promise.all(subs.slice(0, 100).map(async (x) => [x, await lookupJoinDate(secret, x).catch(() => "")] as const)));
       const badges = await badgeOf;
       // 寰宇創辦人（杜杜龍 2026-12-13）：人物清單每次都要排在第一頁、不用往下滑就看得到（位置隨機）。
       const founders = await founderSubs(ctx.db);
+      // 是不是寰宇（串接指令 2026-12-16.4，杜杜龍 2026-12-16）：只用中央的 hglobal（hglobalPeople，與相簿人物封面照同一份）；中央暫時讀不到就不帶這個欄位，畫面照舊全部列出。
+      const hgSet = await hglobalPeople(ctx.db, ctx.env, people.keys()).catch(() => null);
       // 人名同音／錯字搜尋（杜杜龍 2026-12-10：打「洪引淳」要找得到「洪穎淳」）：每人附上名字與暱稱的讀音（近音正規化的拼音），前端拿查詢的讀音比對。
       const { syllables } = await import("../phonetic-search.ts");
       const out: PersonCard[] = [...people.entries()].map(([k, e]) => {
@@ -300,6 +302,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           key: k,
           name: e.name,
           ...(sub && founders.has(sub) ? { founder: true } : {}),
+          ...(hgSet ? { hglobal: hgSet.has(k) } : {}),
           ...(sub && nickOf.get(sub) && nickOf.get(sub) !== e.name ? { nick: nickOf.get(sub) } : {}),
           ...(!sub && defs.get(k)?.legal.trim() && defs.get(k)!.legal.trim() !== e.name ? { legal: defs.get(k)!.legal.trim() } : {}),
           photoUrl: photos.get(k)?.url ?? (sub ? avatar.get(sub) || null : null),
@@ -690,6 +693,31 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await audit(ctx.db, s.sub, "sharer.hg_system_once", "member", "*", `${r.members.changed}/${r.people.changed}`).run();
       soundCacheReset();
       return { result: r };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/sharers\/import-rest$/,
+    async (ctx) => {
+      // 一次性：不在中央人名簿的上台者名字（串接指令 2026-12-16.4 三、29 第 (3) 點）。回上次結果＋目前還有幾位不在人名簿（讀不到人名簿時 pending 是 null）。
+      requireSuperAdmin(ctx);
+      const { importRestStatus, namesOutsideRegistry } = await import("../core/people-import-rest.ts");
+      const [result, pending] = await Promise.all([importRestStatus(ctx), namesOutsideRegistry(ctx).catch(() => undefined)]);
+      return { result, pending: pending ?? null };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/sharers\/import-rest$/,
+    async (ctx) => {
+      // 把不在人名簿的上台者搬進人名簿、系統填寰宇（只補還沒有的人；用超級管理員本人的 Token 寫中央）。做完立刻重算相簿非寰宇名單。
+      const s = requirePeopleWriter(requireSuperAdmin(ctx));
+      const [{ runImportRest }, { hgSystemName }, { refreshNonHglobalCache }] = await Promise.all([import("../core/people-import-rest.ts"), import("../core/hg-system-once.ts"), import("../core/member-hglobal.ts")]);
+      const r = await runImportRest(ctx, s, await hgSystemName(s));
+      await audit(ctx.db, s.sub, "sharer.import_rest", "sharer", "*", `${r.created.length}/${r.total}`).run();
+      soundCacheReset();
+      await refreshNonHglobalCache(ctx.env).catch(() => undefined);
+      return { result: r, pending: null };
     },
   ],
   [

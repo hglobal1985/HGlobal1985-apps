@@ -32,7 +32,7 @@ export async function hgOnceStatus(ctx: Ctx): Promise<HgOnceResult | null> {
  * 寰宇系統的正式名稱：用超級管理員本人的會員資料讀中央的 hglobal_systems（第一個）。
  * 2026-12-16 起本地不再記這份清單（改由中央回答是不是寰宇），讀不到就停下、不改任何資料，不可以猜名字。
  */
-async function hgSystemName(s: { token: string; sub: string }): Promise<string> {
+export async function hgSystemName(s: { token: string; sub: string }): Promise<string> {
   const { centralProfileView } = await import("../central-profile.ts");
   const v = await centralProfileView(s.sub, s.token).catch(() => null);
   const first = v?.hglobalSystems.find((x) => !!x.trim());

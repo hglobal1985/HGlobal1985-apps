@@ -11,7 +11,6 @@ export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
 export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";
 export type { LineBindRow } from "../../../launch/src/contract";
-export type { HglobalListResponse, HglobalMemberRow } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
 export type { ShareParts } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";

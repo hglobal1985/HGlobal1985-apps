@@ -11,6 +11,7 @@ import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { PeopleMigrateCard } from "@/features/sharers/people-migrate";
 import { HgSystemOnceCard } from "@/features/sharers/hg-system-once";
+import { ImportRestCard } from "@/features/sharers/import-rest";
 import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
@@ -122,6 +123,7 @@ export default function SharersScreen() {
       <AppText variant="callout" tone="muted">
         綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的上台」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
       </AppText>
+      {isSuperAdmin(member) ? <ImportRestCard /> : null}
       {isSuperAdmin(member) ? <HgSystemOnceCard /> : null}
       {isSuperAdmin(member) ? <PeopleMigrateCard /> : null}
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
