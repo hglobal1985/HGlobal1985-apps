@@ -535,3 +535,10 @@
 - **新服務**：主機 `youtubemp3.p.rapidapi.com`、`GET /dl?id=影片編號`（官方頁面沒有寫參數與回傳格式，`id` 是照同類服務推定的；實際回傳看後台紀錄）。金鑰同一把 `RAPIDAPI_KEY`（杜杜龍要在 RapidAPI 訂閱這個服務）。免費方案每月 50 萬次、每小時 1000 次、硬上限；流量每月 10GB 內免費、超過每 MB 0.001 美元。
 - **程式**：預設值 `DEFAULT_YT_AUDIO` 已換；路徑支援 `{id}` 與 `{url}`；存過的設定若還是舊主機，`normalizeYtAudio` 自動換成新預設（不要把舊主機加回來）。對方回 `status: processing` 之類時 `askAudioLink` 會照「再試」設定隔幾秒再問。
 - **下載備援**：Cloudflare 內建下載回 `error code: 5xx` 時，`openAudio` 改用 `core/raw-http.ts`（最底層連線自己讀回應）再試一次，結果會寫進紀錄。
+
+## YouTube 取得聲音第三次換服務：「Youtube MP4/MP3 Downloader」v2（杜杜龍 2026-12-17 指定；前兩家都停用）
+- **服務**：RapidAPI `youtube-mp4-mp3-downloader.p.rapidapi.com`。流程（`askAudioLink`）：①`POST /api/v2/request`，內容 `{id, type:"audio", container:"m4a"}` → 回 `uid`；②每 3 秒 `GET /api/v2/request/status?uid=` 直到 `state` 是 `FINISH`（有 `downloadUrl`；`ERROR`／`EXPIRED` 就停，最多等 4 分鐘）；③下載（網址 10 分鐘有效）。
+- **免費方案**：每月 100 次下載（1 小時以內的影片算 1 次；超過 1 小時免費方案不能用）、每月 3000 次一般呼叫（問進度算這個）、硬上限。MP3 要 MEGA 方案（50 美元／月），所以固定拿 M4A。後台測試也會用掉 1 次下載。
+- **M4A 怎麼變成每分鐘一段**：整個 M4A 先存 R2 → `core/audio-extract.ts`（原本手機端的取聲音程式搬到伺服器；一般 MP4 與分段式 MP4〔moof〕都支援，用 ffmpeg 產生的四種檔實測過）照索引取出 AAC、每 60 秒存成一小段（`tr-檔案編號/N.aac`）→ 刪掉整個 M4A → 之後和以前一樣一段一段轉文字、轉完刪掉。萬一對方回的是 MP3，仍走原本的 MP3 流程。
+- 存過的設定若是前兩家的主機（youtube-mp310、youtubemp3），`normalizeYtAudio` 自動換成新預設；每天上限預設改成 20。金鑰仍是同一個機密 `RAPIDAPI_KEY`（2026-12-17 紀錄曾出現「Invalid API key」，代表後台存的值不對）。
+- 這家還有「字幕」端點（`/api/v2/subtitles`，不扣下載次數）可以直接拿 YouTube 的字幕；目前沒有使用，杜杜龍要的話再接。
