@@ -70,7 +70,7 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
     const f = files[i]!;
     const tag = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
     try {
-      if (f.size > maxMb * 1024 * 1024) throw Error(`「${f.name}」超過單檔上限 ${maxMb}MB`);
+      if (f.size > maxMb * 1024 * 1024) throw Error(`「${f.name}」超過單檔上限 ${maxMb}MB。很大的影片可以先上傳到你自己的 YouTube，再按＋›「YouTube 影片」把連結貼進來`);
       const isVideo = f.type.startsWith("video/");
       const info = isVideo ? await probe(f) : { w: 0, h: 0, dur: 0, poster: null };
       onStep({ label: `上傳中${tag}：${f.name}`, pct: 0 });

@@ -1,9 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { sizeText } from "@/features/format";
+import { YouTubeViewer } from "./youtube-viewer";
+import { YoutubeLengthFill } from "./youtube-length";
 import { ThumbDate, thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -29,7 +31,8 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
 import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
-import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { ItemMenuSheet } from "./item-menu";
+import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
@@ -47,7 +50,7 @@ const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案�
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -75,6 +78,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [menu, setMenu] = useState<LockerItem | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
   const [video, setVideo] = useState<LockerItem | null>(null);
+  const [yt, setYt] = useState<{ id: string; name: string } | null>(null);
   const [textItem, setTextItem] = useState<LockerItem | null>(null);
   const [fresh, setFresh] = useState(false);
   // 只重新讀儲存櫃清單，不重新整理整個頁面（杜杜龍 2026-12-12）。
@@ -183,15 +187,16 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const fs2 = sortOneLine ? 15 : Math.max(9, Math.min(13, fs1 - 5));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
-  const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
+  const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab || (tab === "video" && !!lockerYoutubeId(x)))); // YouTube 影片連結同時列在「影片」與「連結」
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
   const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "folderName" in it && it.folderName ? `📁 ${it.folderName}` : "");
-  const media = items.filter((x) => x.kind === "image" || x.kind === "video");
-  const rows = items.filter((x) => x.kind === "link" || x.kind === "file");
+  // YouTube 影片連結（杜杜龍 2026-12-16）和影片一樣排在縮圖格：有縮圖、播放鈕、長度，點了直接在站內播放。
+  const media = items.filter((x) => x.kind === "image" || x.kind === "video" || !!lockerYoutubeId(x));
+  const rows = items.filter((x) => (x.kind === "link" && !lockerYoutubeId(x)) || x.kind === "file");
   const photos = media.filter((x) => x.kind === "image");
   const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
-  const open = (it: LockerItem) => (it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
+  const open = (it: LockerItem) => (lockerYoutubeId(it) ? setYt({ id: lockerYoutubeId(it)!, name: it.name }) : it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   const gap = 4;
   const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
@@ -317,10 +322,14 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
       {media.length && tile ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
-          {media.map((it) => (
-            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${LOCKER_KIND_LABEL[it.kind]}：${it.name}`} onPress={() => open(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
-              {it.thumbUrl ? <Image source={{ uri: resolveUrl(it.thumbUrl) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={it.kind === "video" ? "videocam-outline" : "image-outline"} size={34} color={c.textMuted} /></View>}
-              {it.kind === "video" ? (
+          {media.map((it) => {
+            const ytId = lockerYoutubeId(it);
+            const thumb = ytId ? youtubeThumbUrl(ytId) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
+            const isVideo = it.kind === "video" || !!ytId;
+            return (
+            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}`} onPress={() => open(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+              {thumb ? <Image source={{ uri: thumb }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={34} color={c.textMuted} /></View>}
+              {isVideo ? (
                 <>
                   <View style={styles.center} pointerEvents="none">
                     <Icon name="play-circle" size={Math.min(44, Math.round(tile * 0.4))} color="#fff" />
@@ -330,16 +339,18 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               {/* 左上角同一列：「誰看得到」的小圖示（地球＝公開、鏈條＝有連結的人、獎帶＝白金以上、鎖頭＝只有自己；我的團隊不顯示；只有管理的人看得到。一律用線條圖示、不用表情符號：表情符號每支手機長得不一樣，杜杜龍 2026-12-16）＋影片長度。
                   兩個排在一起、不可重疊（杜杜龍 2026-12-16 回報鐵鍊圖示蓋住長度，只剩「19」）。 */}
               <View style={styles.tileTop} pointerEvents="none">
-                {canEdit && it.level !== LOCKER_LEVEL_DEFAULT ? <Ionicons name={levelIcon(it.level)} size={14} color="#fff" style={THUMB_TEXT_FX} /> : null}
-                {it.kind === "video" && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.badge, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
+                {/* 每一種權限都顯示圖示、放大（杜杜龍 2026-12-16）：地球＝公開、兩個人頭＝團隊、鏈條＝有連結、鎖頭＝私密（獎帶＝白金以上）。不再顯示 YouTube 圖示。 */}
+                {canEdit ? <Ionicons name={levelIcon(it.level)} size={LEVEL_ICON_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
+                {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.badge, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
               </View>
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
-              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
+              {it.kind === "image" || isVideo ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>
             </Pressable>
-          ))}
+            );
+          })}
         </View>
       ) : null}
       {rows.length ? (
@@ -373,6 +384,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         <BottomSheet onClose={() => setSheet(null)}>
           <AppText variant="headline">新增到「{data.folder?.name ?? `${locker.ownerName}的${LOCKER_NAME}`}」</AppText>
           <SheetRow leading={<Icon name="cloud-upload-outline" size={22} color={c.accent} />} title="上傳檔案" subtitle={lockerUploadSupported ? undefined : "這個裝置不能上傳，請用瀏覽器開"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void upload())} />
+          <SheetRow leading={<Icon name="logo-youtube" size={22} color={c.accent} />} title="YouTube 影片" subtitle="很大的影片先上傳到你自己的 YouTube，再把連結貼進來" onPress={() => setSheet({ t: "link", yt: true })} />
           <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="新增連結" onPress={() => setSheet({ t: "link" })} />
           <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增資料夾" onPress={() => setSheet({ t: "newFolder" })} />
           <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
@@ -385,7 +397,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "linkLevel" ? <LevelSheet title="這個連結誰看得到？" onClose={() => setSheet(null)} onPick={(l) => void api("POST", "/locker/links", { owner, folderId, url: sheet.url, name: sheet.name, level: l }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
-      {sheet?.t === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
+      {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增 YouTube 影片" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "renameItem" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), reload())} /> : null}
       {sheet?.t === "move" ? (
@@ -404,6 +416,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
       {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
       {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} onClose={() => setVideo(null)} /> : null}
+      {yt ? <YouTubeViewer videoId={yt.id} title={yt.name} onClose={() => setYt(null)} /> : null}
+      {canEdit ? <YoutubeLengthFill items={data.items} onDone={reload} /> : null}
     </View>
   );
 }
@@ -440,6 +454,10 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 }
 
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
+/** 「YouTube 影片」面板上的教學（杜杜龍 2026-12-16）。 */
+const YT_STEPS = "① 打開手機的 YouTube App，按下方「＋」上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上。\n也可以在 YouTube 按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
+/** 縮圖左上角「誰看得到」圖示的大小（杜杜龍 2026-12-16「要改成放超大」）。 */
+const LEVEL_ICON_SIZE = 26;
 const HEAD_GAP = 6;
 const SORT_GAP = 6;
 /** 寬螢幕排序鈕：每顆可用寬度到這個數字就併成一行，兩顆之間的間距改用 SORT_GAP_WIDE。 */
@@ -459,7 +477,7 @@ const styles = StyleSheet.create({
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortBtnRow: { flexDirection: "row", gap: 6 },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
-  tileTop: { position: "absolute", left: 6, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 4 },
+  tileTop: { position: "absolute", left: 5, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 5 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },

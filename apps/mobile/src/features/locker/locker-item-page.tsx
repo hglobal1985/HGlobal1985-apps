@@ -2,7 +2,7 @@ import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, resolveUrl, type LockerItemPage } from "@/api/client";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { PageHeader } from "@/features/page-header";
@@ -16,6 +16,7 @@ import { VideoViewer } from "@/ui/video-viewer";
 import { PersonCardBySub } from "@/features/people/person-card";
 import { useMediaDuration, minSecText } from "./media-duration";
 import { TranscriptCard } from "./transcript-card";
+import { YouTubeViewer } from "./youtube-viewer";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
@@ -56,6 +57,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
   const ratio = it.width && it.height ? Math.min(1.6, Math.max(0.5, it.height / it.width)) : 0.66;
   const audio = it.kind === "file" && it.mime.startsWith("audio/");
   const media = it.kind === "video" || audio;
+  // YouTube 影片連結（杜杜龍 2026-12-16）：像影片一樣有縮圖，直接在站內播放。
+  const ytId = lockerYoutubeId(it);
   // 只有上傳者本人可以下載照片、影片、音檔（杜杜龍 2026-12-16）；不能下載時按鈕照樣顯示、灰色。
   const canDownload = !!data.isUploader && !!(it.downloadUrl ?? it.url);
   return (
@@ -74,7 +77,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
         )}
       </Card>
       <Card>
-        {it.kind === "image" || it.kind === "video" ? (
+        {ytId ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="播放影片" onPress={() => setPlay(true)} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
+            <Image source={{ uri: youtubeThumbUrl(ytId) }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+            <Icon name="play-circle" size={72} color="#fff" />
+          </Pressable>
+        ) : it.kind === "image" || it.kind === "video" ? (
           <Pressable accessibilityRole="button" accessibilityLabel={it.kind === "image" ? "看大圖" : "播放影片"} onPress={() => (it.kind === "image" ? setZoom(true) : setPlay(true))} style={{ width: "100%", aspectRatio: 1 / ratio, borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
             {(it.kind === "image" ? it.url : it.thumbUrl) ? <Image source={{ uri: resolveUrl((it.kind === "image" ? it.url : it.thumbUrl)!) }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
             {it.kind === "video" ? <Icon name="play-circle" size={72} color="#fff" /> : null}
@@ -87,13 +95,23 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
         {/* 檔案名稱和下面兩行灰色小字同一個字級、同一個顏色（杜杜龍 2026-12-12）。影片、音檔在檔案大小旁邊同一列顯示長度（幾分幾秒）（杜杜龍 2026-12-16 改：大小和長度都要）。 */}
         <AppText variant="callout" tone="muted">{it.name}</AppText>
         <AppText variant="callout" tone="muted">
-          {[audio ? "音檔" : LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), media ? minSecText(duration) : "", dateOnly(it.createdAt)].filter(Boolean).join("・")}
+          {[ytId ? "YouTube 影片" : audio ? "音檔" : LOCKER_KIND_LABEL[it.kind], ytId ? "" : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), media ? minSecText(duration) : ytId ? minSecText(it.durationSec) : "", dateOnly(it.createdAt)].filter(Boolean).join("・")}
         </AppText>
         <AppText variant="callout" tone="muted">
           {data.ownerName}的{LOCKER_NAME}
           {data.folderName ? ` › ${data.folderName}` : ""}
         </AppText>
-        {it.kind === "link" ? (
+        {ytId ? (
+          // YouTube 影片：站內播放＋到 YouTube 開啟，同一列左右各半。
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button label="播放影片" icon="play" onPress={() => setPlay(true)} fullWidth />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="到 YouTube" icon="logo-youtube" disabled={!data.isUploader} onPress={() => openItemFile(it)} fullWidth />
+            </View>
+          </View>
+        ) : it.kind === "link" ? (
           <Button label="開啟連結" icon="open-outline" onPress={() => openItemFile(it)} fullWidth />
         ) : it.kind === "file" && !audio ? (
           <Button label="下載檔案" icon="download-outline" onPress={() => openItemFile(it)} fullWidth />
@@ -108,6 +126,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
             </View>
           </View>
         )}
+        {/* 原始 YouTube 網址只有上傳者本人拿得到（杜杜龍 2026-12-16：設成私密的影片網址不可外流）；其他人按鈕照樣顯示、灰色。 */}
+        {ytId && !data.isUploader ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以到 YouTube 開啟</AppText> : null}
         {it.kind === "file" && !audio ? null : it.kind === "link" || canDownload ? null : (
           <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以下載</AppText>
         )}
@@ -122,7 +142,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
         board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
       />}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
-      {play ? <VideoViewer uri={resolveUrl(it.url)} title={it.name} onClose={() => setPlay(false)} /> : null}
+      {play ? ytId ? <YouTubeViewer videoId={ytId} title={it.name} onClose={() => setPlay(false)} /> : <VideoViewer uri={resolveUrl(it.url)} title={it.name} onClose={() => setPlay(false)} /> : null}
     </Screen>
   );
 }
