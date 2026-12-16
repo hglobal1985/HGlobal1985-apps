@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -662,7 +662,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
-      const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
+      const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), callsMonth: await ytAudioCallsMonth(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
       return status;
     },
   ],

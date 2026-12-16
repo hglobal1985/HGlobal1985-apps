@@ -127,34 +127,36 @@ export async function mp3Parts(read: ByteRangeReader, size: number, partSec = 60
 
 // ---------- YouTube 影片自動取得聲音的設定（杜杜龍 2026-12-17；後台「YouTube 取得聲音」頁） ----------
 export type YtAudioSettings = {
-  /** 總開關：關掉＝檔案頁的「自動取得聲音」按鈕變灰，只能用「選影片或聲音檔」。 */
+  /** 總開關：關掉＝檔案頁的「自動取得聲音」按鈕變灰並寫明關閉中。 */
   enabled: boolean;
-  /** 我們自己設的每天次數上限（保險用；對方免費方案每月只有 100 次下載）。 */
+  /** 我們自己設的每天次數上限（保險用；對方免費方案每月只有 100 次呼叫）。 */
   dailyCap: number;
   /** 聲音檔大小上限（MB）：超過就不下載。 */
   maxMb: number;
-  /** 下載失敗時最多再試幾次（對方常常要一點時間才把檔案準備好）。 */
+  /** 對方還在製作、或下載失敗時，最多再問／再試幾次。 */
   retries: number;
-  /** 每次再試之前等幾秒。 */
+  /** 每次再問／再試之前等幾秒。 */
   retryWaitSec: number;
-  /** 服務的主機名稱（RapidAPI 上每個服務各有一個）。換別家服務時才需要改。 */
+  /** 這款 API 的參數 hl：對方回傳訊息用的語言（沒有中文）。 */
+  hl: string;
+  /** 要拿哪一種聲音格式（這款 API 有 Mp3、M4a、Wma、Aac、Ogg、Opus；我們的切段程式只讀得懂 M4A 與 MP3）。 */
+  format: "m4a" | "mp3";
+  /** 服務主機與路徑：固定值，只留著相容舊資料（杜杜龍 2026-12-17：唯一用 youtube-audio1）。 */
   host: string;
-  /** 「建立下載工作」的路徑（問進度＝後面再加 /status）。對方改版時才需要改。 */
   path: string;
 };
-export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 20, maxMb: 600, retries: 8, retryWaitSec: 8, host: "youtube-mp4-mp3-downloader.p.rapidapi.com", path: "/api/v2/request" };
-/** 最早用的那一家（下載一律 502，杜杜龍 2026-12-17 指示徹底換掉）：存過的設定還是它就自動換成現在的預設。 */
-const OLD_YT_AUDIO_HOSTS = ["youtube-mp310.p.rapidapi.com", "youtubemp3.p.rapidapi.com"];
+/** 這款 API 的 hl 可以填的語言（官方文件列的 21 種）。 */
+export const YT_AUDIO_LANGS: [string, string][] = [["en", "英文"], ["bg", "保加利亞文"], ["cs", "捷克文"], ["da", "丹麥文"], ["de", "德文"], ["el", "希臘文"], ["es", "西班牙文"], ["fi", "芬蘭文"], ["fr", "法文"], ["hr", "克羅埃西亞文"], ["hu", "匈牙利文"], ["it", "義大利文"], ["nl", "荷蘭文"], ["no", "挪威文"], ["pl", "波蘭文"], ["pt", "葡萄牙文"], ["ro", "羅馬尼亞文"], ["ru", "俄文"], ["sk", "斯洛伐克文"], ["sv", "瑞典文"], ["uk", "烏克蘭文"]];
+export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 5, maxMb: 600, retries: 12, retryWaitSec: 10, hl: "en", format: "m4a", host: "youtube-audio1.p.rapidapi.com", path: "/youtube" };
 export function normalizeYtAudio(v: unknown): YtAudioSettings {
   const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const d = DEFAULT_YT_AUDIO;
   const n = (x: unknown, def: number, min: number, max: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x))) : def);
-  if (typeof r.host === "string" && OLD_YT_AUDIO_HOSTS.includes(r.host)) r.host = r.path = undefined;
-  const host = typeof r.host === "string" && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.rapidapi\.com$/.test(r.host.trim().toLowerCase()) ? r.host.trim().toLowerCase() : d.host;
-  const path = typeof r.path === "string" && /^\/[\w\-./?=&{}%]{1,150}$/.test(r.path.trim()) ? r.path.trim() : d.path;
-  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: n(r.dailyCap, d.dailyCap, 0, 5000), maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: n(r.retries, d.retries, 0, 20), retryWaitSec: n(r.retryWaitSec, d.retryWaitSec, 2, 30), host, path };
+  // 存過的設定如果是之前三家服務的（主機不同），次數與等待也一起換成這一家的預設
+  const mine = r.host === d.host;
+  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: mine ? n(r.dailyCap, d.dailyCap, 0, 5000) : d.dailyCap, maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: mine ? n(r.retries, d.retries, 0, 30) : d.retries, retryWaitSec: mine ? n(r.retryWaitSec, d.retryWaitSec, 3, 60) : d.retryWaitSec, hl: YT_AUDIO_LANGS.some(([k]) => k === r.hl) ? (r.hl as string) : d.hl, format: r.format === "mp3" ? "mp3" : d.format, host: d.host, path: d.path };
 }
 /** 後台頁看到的狀態。 */
-export type YtAudioStatus = { keySet: boolean; usedToday: number; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
+export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月實際向對方呼叫了幾次（含問進度）。 */ callsMonth: number; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
 /** 後台「測試」的結果。 */
 export type YtAudioTest = { ok: boolean; message: string; status: number; ms: number; /** 對方回傳的內容（前 600 個字；網址裡的長參數會縮短）。 */ raw: string; /** 找到的下載網址的主機（沒找到是空字串）。 */ linkHost: string; /** 試著連下載網址的結果（例：200 audio/mpeg 5.9MB）。 */ download: string };
