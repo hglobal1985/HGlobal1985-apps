@@ -46,9 +46,10 @@ test("課表／EDM 判斷、說明關鍵字、收回卡片按鈕", () => {
   for (const t of ["說明", "說明！", "使用說明", "help", "？"]) assert.equal(isHelpWord(t), true, t);
   assert.equal(isHelpWord("請說明一下這個怎麼用好嗎"), false);
   const one = savedCard({ undoId: "u1", count: 1, days: 30, offers: [] });
-  assert.match(JSON.stringify(one), /"label":"收回（30天內）"/);
+  assert.match(JSON.stringify(savedCard({ undoId: "u1", count: 2, kinds: ["image", "image"], days: 30, offers: [] })), /"label":"收回2張照片（30天內）"/);
+  assert.match(JSON.stringify(one), /"label":"收回1個檔案（30天內）"/);
   const many = savedCard({ undoId: "u1", count: 3, days: 30, offers: [1, 2].map((i) => ({ id: `o${i}`, batch: "b1", item_id: `i${i}`, kind: "edm" as const, center_key: "c", center_label: "台北中心", ym: "", event_date: "2026-12-20", status: "offer", member_sub: "s", line_user_id: "U" })) });
-  assert.match(JSON.stringify(many), /全部上架（2 張）.*收回（30天內）/);
+  assert.match(JSON.stringify(many), /全部上架（2 張）.*收回3個檔案（30天內）/);
 });
 
 test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換回原本的課表", async () => {
@@ -94,7 +95,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   let last = replies.at(-1)!;
   assert.equal(last.length, 2, "文字＋收回卡片");
   assert.equal(last[1]!.type, "flex");
-  assert.deepEqual(btns(last).map((b) => b.label), ["收回（30天內）"]);
+  assert.deepEqual(btns(last).map((b) => b.label), ["收回1張照片（30天內）"]);
   const undo1 = btns(last)[0]!.data;
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 1);
 
@@ -114,13 +115,13 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await hook([tap("U2", pick)]);
   assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);
   await hook([tap("U1", pick)]);
-  assert.match(replies.at(-1)![0]!.text!, /私密：1 個檔案$/, "私密不附連結");
+  assert.equal(replies.at(-1)![0]!.text!, "🔒 好的，這張照片設成私密了，只有你自己看得到。", "私密不附連結");
   assert.deepEqual({ ...(await lvOf()) }, { level: "private", p: 0 });
   // 選「有連結的人」：回覆附上可以直接分享的連結（帶分享碼）（杜杜龍 2026-12-16）
   await hook([tap("U1", pick.replace("l=private", "l=link"))]);
-  assert.match(replies.at(-1)![0]!.text!, /^✅ 有連結的人：1 個檔案\nhttps?:\/\/\S+\?t=[\w-]{12}$/);
+  assert.match(replies.at(-1)![0]!.text!, /^\S.*(照片|好東西).*👇\nhttps?:\/\/\S+\?t=[\w-]{12}$/, "可以直接轉貼給朋友的分享語氣＋連結");
   await hook([tap("U1", pick.replace("l=private", "l=team"))]);
-  assert.match(replies.at(-1)![0]!.text!, /^✅ 我的團隊：1 個檔案\nhttps?:\/\/\S+$/);
+  assert.match(replies.at(-1)![0]!.text!, /夥伴.*👇\nhttps?:\/\/\S+$/, "團隊：轉貼給團隊夥伴的語氣");
   assert.doesNotMatch(replies.at(-1)![0]!.text!, /\?t=/, "團隊的連結不帶分享碼");
   await hook([tap("U1", pick)]);
   assert.equal(pushes.length, 0, "只用免費的回覆");
@@ -181,7 +182,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await call("PUT", "/admin/ui-config", admin, { app: { lineUndoDays: 7 } });
   aiText = "風景照";
   await hook([img("U1", "m3")]);
-  const old = btns(replies.at(-1)!).find((b) => b.label === "收回（7天內）")?.data ?? assert.fail(JSON.stringify(replies.at(-1)));
+  const old = btns(replies.at(-1)!).find((b) => b.label === "收回1張照片（7天內）")?.data ?? assert.fail(JSON.stringify(replies.at(-1)));
   await db.prepare("UPDATE line_undo SET created_at = '2020-01-01T00:00:00.000Z'").run();
   await hook([tap("U1", old)]);
   assert.match(replies.at(-1)![0]!.text!, /已經超過 7 天/);

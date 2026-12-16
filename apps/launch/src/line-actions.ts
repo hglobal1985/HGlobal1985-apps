@@ -207,8 +207,15 @@ const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "s
  * - 最下面只有「收回（N天內）」（「打開我的儲存櫃」按鈕已移除；網址另用一則純文字回覆，方便複製轉傳）。
  * 全部都是免費的回覆訊息。
  */
+/** 收回按鈕上的「2張照片」「1支影片」；類型混在一起寫「3個檔案」（杜杜龍 2026-12-16）。 */
+const UNDO_KIND: Record<string, string> = { image: "張照片", video: "支影片", link: "個連結", file: "個檔案" };
+export function undoWhat(kinds: string[] | undefined, count: number): string {
+  const set = [...new Set(kinds ?? [])];
+  const n = kinds?.length || count;
+  return `${n}${set.length === 1 ? (UNDO_KIND[set[0]!] ?? "個檔案") : "個檔案"}`;
+}
 export const CARD_LEVELS: LockerLevel[] = LOCKER_LEVELS.filter((l) => l !== "platinum");
-export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[]; greet?: string; status?: string[]; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
+export function savedCard(o: { undoId: string; count: number; /** 這一批每個檔案的類型（收回按鈕寫「收回2張照片」用）。 */ kinds?: string[]; days: number; offers: Offer[]; greet?: string; status?: string[]; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
   const L = o.labels ?? LOCKER_LEVEL_LABEL;
   const body: Record<string, unknown>[] = [];
   if (o.greet) body.push(txt(o.greet, { size: "md", color: "#123B2A" }));
@@ -252,7 +259,7 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
     const badge = o.level === "platinum" && o.platinumBadge;
     body.push({ type: "box", layout: "horizontal", spacing: "sm", margin: "md", alignItems: "center", contents: [badge ? { type: "image", url: o.platinumBadge, size: "24px", aspectMode: "fit", aspectRatio: "1:1", flex: 0 } : txt(LEVEL_EMOJI[o.level], { size: "md", flex: 0 }), txt(`開放給：${L[o.level].title}`, { size: "sm", color: "#123B2A", flex: 1 })] });
   }
-  const footer = [postBtn({ label: `收回（${o.days}天內）`, data: `a=u&id=${o.undoId}`, display: "收回" })];
+  const footer = [postBtn({ label: `收回${undoWhat(o.kinds, o.count)}（${o.days}天內）`, data: `a=u&id=${o.undoId}`, display: "收回" })];
   return {
     type: "flex",
     altText: (o.offers.length ? "要上架嗎？" : `已上傳成功${o.status?.[0] ? `：${o.status[0].replace(/^✅\s*/, "")}` : ""}`).slice(0, 400),
@@ -272,6 +279,46 @@ const confirmMessage = (text: string, yes: Btn, no: Btn): LineMessage => ({
   template: { type: "confirm", text: text.slice(0, 240), actions: [yes, no].map((b) => ({ type: "postback", label: b.label.slice(0, 20), data: b.data, displayText: b.display })) },
 });
 const textMessage = (text: string): LineMessage => ({ type: "text", text: text.slice(0, 4500) });
+
+// ---------- 選了「誰看得到」的回覆文字 ----------
+
+const KIND_ONE: Record<string, [string, string]> = { image: ["張", "照片"], video: ["支", "影片"], link: ["個", "好連結"], file: ["個", "檔案"] };
+/** 「一張照片」「3 支影片」「5 個好東西」（種類混在一起時）。 */
+export function whatShared(kinds: string[]): string {
+  const set = [...new Set(kinds)];
+  const n = kinds.length;
+  if (set.length !== 1) return `${n} 個好東西`;
+  const [unit, name] = KIND_ONE[set[0]!] ?? ["個", "檔案"];
+  return `${n === 1 ? "一" : `${n} `}${unit}${name}`;
+}
+const pickOne = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!;
+/** 公開／有連結的人：可以直接轉貼給朋友，熱情興奮、迫不及待分享的語氣（杜杜龍 2026-12-16）。{X}＝一張照片… */
+export const SHARE_FRIEND = [
+  "🎉 一定要給你看！我剛收藏了{X}，真的太棒了，迫不及待想馬上分享給你 👇",
+  "✨ 好東西就是要和好朋友分享！快點開看看{THIS}，你一定會喜歡 👇",
+  "🔥 我忍不住要馬上傳給你！{THIS}超值得一看，快打開 👇",
+  "😍 看到{THIS}第一個就想到你！趕快點開，看完一起聊聊 👇",
+  "🌟 超級推薦！我剛存下{THIS}，真的太精彩了，快來看 👇",
+  "💖 {THIS}太好了，不分享給你我會睡不著！點這裡看 👇",
+  "🚀 快快快！{THIS}一定要看，我已經迫不及待想聽你的感想了 👇",
+];
+/** 我的團隊：轉貼給團隊夥伴（只有團隊的人打得開）。 */
+export const SHARE_TEAM = [
+  "🙌 團隊夥伴們！我剛存了{X}，超想馬上分享給大家，快點開看看 👇",
+  "🔥 夥伴們快來看！{THIS}太有收穫了，迫不及待想跟團隊一起分享 👇",
+  "🎉 好消息要和團隊一起分享！快點開{THIS}，看完一起加油 👇",
+  "💪 給最棒的團隊夥伴！{THIS}一定要看，我們一起成長 👇",
+];
+/** 選了誰看得到之後的回覆第一行：公開、有連結、團隊＝可以直接轉貼的分享語氣；私密＝只告訴自己設好了（杜杜龍 2026-12-16）。 */
+export function levelShareText(level: LockerLevel, kinds: string[]): string {
+  const k = kinds.length ? kinds : ["file"];
+  const x = whatShared(k);
+  // 「這張照片」「這 3 張照片」（接在「這」後面時不說「一」）。
+  const t = `這${x.startsWith("一") ? x.slice(1) : ` ${x}`}`;
+  if (level === "private") return `🔒 好的，${t}設成私密了，只有你自己看得到。`;
+  if (level === "platinum") return `🎉 ${t}開放給寰宇白金以上的夥伴，快點開看看 👇`;
+  return pickOne(level === "team" ? SHARE_TEAM : SHARE_FRIEND).replace("{X}", x).replace("{THIS}", t);
+}
 
 // ---------- 按下按鈕 ----------
 
@@ -328,11 +375,11 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;
     const n = r?.meta?.changes ?? 0;
     if (!n) return [textMessage("這一批檔案已經被刪除了。")];
-    const L = await levelLabelsOf(db);
-    if (level === "private") return [textMessage(`✅ ${L[level].title}：${n} 個檔案`)];
+    const { results: kinds } = await db.prepare(`SELECT kind FROM locker_items WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(rec.member_sub, ...ids).all<{ kind: string }>();
+    if (level === "private") return [textMessage(levelShareText(level, kinds.map((k) => k.kind)))];
     // 回覆時一起附上連結（杜杜龍 2026-12-16「應該要把該連結也一起回覆給我」）：「有連結的人」與「公開」附分享碼（訪客也能開），其他附一般網址（要有權限才看得到）。
     const urls = await levelLinks(env, db, origin, rec.member_sub, ids, level === "link" || level === "public");
-    return [textMessage([`✅ ${L[level].title}：${n} 個檔案`, ...urls].join("\n"))];
+    return [textMessage([levelShareText(level, kinds.map((k) => k.kind)), ...urls].join("\n"))];
   }
   if (a === "u" || a === "u!") {
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();
