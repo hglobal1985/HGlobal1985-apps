@@ -13,6 +13,7 @@ import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
 import { LockerTermsText } from "./locker-sheets";
 import { LockerNumberGate } from "./locker-number-gate";
+import { LockerForever, LockerQualify } from "./locker-quota";
 import { openExternal } from "./locker-util";
 
 /**
@@ -81,7 +82,11 @@ export function LockerPanel() {
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
       {!data.eligible && !data.collab.length ? (
-        <NoticeBox text={`${LOCKER_NAME}目前開放給「${data.minRankName || "白金"}」以上的會員使用。還沒到這個獎銜的夥伴，可以請有儲存櫃的夥伴把你加為「共同協作者」，就能一起使用他的儲存櫃。`} />
+        // 不符合資格（杜杜龍 2026-12-16）：先大大強調「永遠不會過期」鼓勵使用，再列出資格與各獎銜容量。
+        <>
+          <LockerForever />
+          <LockerQualify />
+        </>
       ) : (
         // 綁定成功後整個綁定區塊隱藏（杜杜龍 2026-12-11）；解除綁定移到儲存櫃設定（⚙）。只剩「LINE 傳進來放哪個儲存櫃」（有兩個以上才出現）。
         bound ? (
@@ -94,6 +99,9 @@ export function LockerPanel() {
             </View>
           ) : null
         ) : (
+        <>
+        {/* 還沒綁定的介紹（杜杜龍 2026-12-16）：綁定精靈上面先強調「永遠不會過期」。 */}
+        <LockerForever />
         <Card>
           {bound ? (
             <>
@@ -105,6 +113,7 @@ export function LockerPanel() {
             </>
           )}
         </Card>
+        </>
         )
       )}
       {choices.length > 1 ? <SegmentTabs options={choices} value={owner} onChange={setOwner} /> : null}

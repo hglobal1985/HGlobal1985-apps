@@ -79,7 +79,8 @@ export const PERM_PAGES: PermPage[] = [
   },
   // Line儲存櫃（杜杜龍 2026-12-11）
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
-  { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb", "app.lockerQuotaGb", "app.lockerTiers"] },
+  { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb"] },
+  { route: "admin/locker-quota", title: "儲存櫃資格與容量", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerQuotaGb", "app.lockerTiers"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
   { route: "admin/line-replies", title: "LINE 自動回覆", kind: "open", base: [], api: ["/admin/locker/line-replies"] },

@@ -313,7 +313,7 @@ export type AppSettings = {
   albumScope: "off" | "treasure" | "all";
   /**
    * Line儲存櫃專屬設定（杜杜龍 2026-12-11，在「設定 › Line儲存櫃」調整，只對 Line儲存櫃生效）：
-   * lockerMinRank＝幾級以上的會員可以擁有儲存櫃（預設白金）；照片的存檔格式、畫質、長邊上限（伺服器收到就壓）；
+   * lockerMinRank＝幾級以上的會員可以擁有儲存櫃（預設 3%，杜杜龍 2026-12-16 下修）；照片的存檔格式、畫質、長邊上限（伺服器收到就壓）；
    * 影片規格（LINE 傳來的影片先原檔存，有編輯權的人用瀏覽器打開儲存櫃時再依這個規格壓）；
    * lockerFileMaxMb＝單一檔案上限；lockerQuotaGb＝每位會員的空間上限（0＝不限）。
    */
@@ -388,7 +388,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   albumFormat: "avif",
   albumQuality: 60,
   albumScope: "treasure",
-  lockerMinRank: "Percent_15",
+  lockerMinRank: "Percent_3", // 杜杜龍 2026-12-16 下修：3% 以上就可以用（3%～未滿15% 1GB）
   meQuickAll: ["team", "comments", "lists", "learning"],
   meQuickAmway: ["team", "locker", "lists", "learning"],
   meQuickNewcomer: ["team", "comments", "lists", "learning"],
@@ -401,7 +401,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lockerVideoFps: 30,
   lockerFileMaxMb: 200,
   lockerQuotaGb: 2,
-  lockerTiers: [{ rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],
+  lockerTiers: [{ rank: "Percent_3", gb: 1 }, { rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,

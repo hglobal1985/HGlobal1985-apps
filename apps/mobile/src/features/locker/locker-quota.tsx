@@ -1,0 +1,85 @@
+import { View } from "react-native";
+import { LOCKER_NAME, type Rank } from "@/api/client";
+import { useApi } from "@/state/session";
+import { useUiConfig } from "@/state/ui-config";
+import { useTheme } from "@/theme/theme";
+import { space } from "@/theme/tokens";
+import { AppText, Card } from "@/ui";
+
+/**
+ * Line儲存櫃的「資格與容量」顯示（杜杜龍 2026-12-16）：
+ * - `LockerForever`：「檔案永久保存，永遠不會過期」的醒目橫幅（深綠底白字），放在儲存櫃設定面板最上面、
+ *   還沒開通前的介紹頁（不論符不符合資格）。鼓勵大家使用的文字只寫在這裡。
+ * - `LockerQualify`：不符合資格的人看到的「使用資格」：從哪個獎銜開始可以用、各獎銜區間的容量。
+ * - `lockerQuotaRanges`：把「最低獎銜＋依獎銜分級＋預設上限」換成「3%～未滿15%：1GB」這種白話區間（後台設定頁的預覽也用它）。
+ */
+
+export type LockerQuotaRange = { label: string; gb: number };
+export const lockerGbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限容量");
+
+/** 算出各獎銜區間的容量（和後端 quotaFor 同一套：取會員獎銜達到的最高一級；沒有對應的一級用預設上限）。 */
+export function lockerQuotaRanges(minRank: string, tiers: { rank: string; gb: number }[], defaultGb: number, ranks: Rank[]): LockerQuotaRange[] {
+  if (!ranks.length) return [];
+  const idx = (code: string) => ranks.findIndex((r) => r.code === code);
+  const name = (code: string) => ranks.find((r) => r.code === code)?.name ?? code;
+  const min = Math.max(0, idx(minRank));
+  // 同一個獎銜設了兩級：取後面那一級（和後端一樣，以排序後最高的為準）。
+  const sorted = [...new Map(tiers.filter((t) => idx(t.rank) >= 0).map((t) => [t.rank, t])).values()].sort((a, b) => idx(a.rank) - idx(b.rank));
+  const below = sorted.filter((t) => idx(t.rank) <= min);
+  const starts = [{ rank: ranks[min]!.code, gb: below.length ? below[below.length - 1]!.gb : defaultGb }, ...sorted.filter((t) => idx(t.rank) > min)];
+  return starts.map((s, i) => {
+    const next = starts[i + 1];
+    return { label: next ? `${name(s.rank)}～未滿${name(next.rank)}` : `${name(s.rank)}以上`, gb: s.gb };
+  });
+}
+
+/** 目前設定下的區間（畫面用）。 */
+export function useLockerQuota() {
+  const { config } = useUiConfig();
+  const ranks = useApi<Rank[]>("/ranks");
+  const list = ranks.data ?? [];
+  const minRankName = list.find((r) => r.code === config.app.lockerMinRank)?.name ?? "";
+  return { minRankName, ranges: lockerQuotaRanges(config.app.lockerMinRank, config.app.lockerTiers, config.app.lockerQuotaGb, list) };
+}
+
+/** 「永遠不會過期」醒目橫幅。compact＝設定面板裡用的小一號版本。 */
+export function LockerForever({ compact = false }: { compact?: boolean }) {
+  const { c } = useTheme();
+  const white = { color: "#FFFFFF" };
+  return (
+    <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: c.accent, borderRadius: 16, padding: compact ? space.md : space.lg }}>
+      <AppText style={{ fontSize: compact ? 34 : 46, lineHeight: compact ? 42 : 56, ...white }}>♾️</AppText>
+      <View style={{ flex: 1, gap: 4 }}>
+        <AppText style={{ fontSize: compact ? 18 : 21, lineHeight: compact ? 24 : 28, fontWeight: "900", ...white }}>檔案永久保存，永遠不會過期</AppText>
+        <AppText style={{ fontSize: compact ? 14 : 15, lineHeight: compact ? 20 : 22, ...white, opacity: 0.95 }}>
+          LINE 聊天室的照片、影片、檔案過一段時間就會過期打不開；傳進{LOCKER_NAME}的永遠都在，隨時找得到、分享得出去。重要的資料，現在就傳進來吧！
+        </AppText>
+      </View>
+    </View>
+  );
+}
+
+/** 不符合資格的人看到的「使用資格」（杜杜龍 2026-12-16：畫面要顯示資格是什麼）。 */
+export function LockerQualify() {
+  const { c } = useTheme();
+  const { minRankName, ranges } = useLockerQuota();
+  return (
+    <Card style={{ gap: space.sm }}>
+      <AppText variant="headline">誰可以擁有自己的{LOCKER_NAME}</AppText>
+      <AppText style={{ fontSize: 17, lineHeight: 26 }}>
+        獎銜達到「<AppText style={{ fontSize: 17, fontWeight: "900", color: c.accentText }}>{minRankName || "…"}</AppText>」以上的會員，自動擁有自己的儲存櫃，容量依獎銜：
+      </AppText>
+      <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, overflow: "hidden" }}>
+        {ranges.map((r, i) => (
+          <View key={r.label} style={{ flexDirection: "row", alignItems: "center", minHeight: 44, paddingHorizontal: space.md, borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: i % 2 ? c.surface : c.accentSoft }}>
+            <AppText style={{ flex: 1, fontSize: 16 }}>{r.label}</AppText>
+            <AppText style={{ fontSize: 16, fontWeight: "800", color: c.accentText }}>{lockerGbText(r.gb)}</AppText>
+          </View>
+        ))}
+      </View>
+      <AppText tone="muted" style={{ lineHeight: 22 }}>
+        還沒到這個獎銜也可以用：請有儲存櫃的夥伴（例如你的上手）把你加為「共同協作者」，就能一起使用他的儲存櫃。
+      </AppText>
+    </Card>
+  );
+}
