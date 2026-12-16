@@ -138,7 +138,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
     async (ctx, [courseId]) => {
       // 「縮圖」分頁的教材列縮圖（杜杜龍 2026-12-05）：這門課所有 Mux 影片教材的縮圖網址（簽名、取影片起始秒數附近的畫面），一次回傳，不必每列各問一次。
       // 和播放同一個權限（要能看這門課）；沒有權限、金鑰未設定回空。
-      if (!(await canWatch(ctx, courseId!))) return { urls: {} };
+      if (!(await canWatch(ctx, courseId!, { soft: true }))) return { urls: {} };
       const { results } = await ctx.db
         .prepare("SELECT id, media_ref, start_seconds, end_seconds, thumb_second FROM lessons WHERE course_id = ? AND media_type = 'mux' AND media_ref IS NOT NULL AND cover_key IS NULL AND poster_key IS NULL AND frame_key IS NULL LIMIT 300")
         .bind(courseId)

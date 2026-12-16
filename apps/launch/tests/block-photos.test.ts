@@ -7,6 +7,7 @@ import { migrateFilePhotos } from "../src/block-photos.ts";
 import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { gateOff } from "./gate-off.ts";
 
 // 杜杜龍 2026-11-21：封面輪播與相簿（照片、短片）。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
@@ -116,6 +117,7 @@ test("區塊裡以教材檔案上傳的圖片：自動搬進相簿（保持順�
 
 test("成交百寶箱的報名資格（12% 以上、會長也可、不用報名）：連結區塊與照片一律照最新設定鎖住", async () => {
   const db = createTestDb();
+  await gateOff(db);
   const env: Env = { DB: db, DEMO_LOGIN: "on", MEDIA: memR2() };
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
   await run("INSERT INTO brand_logos (id, name, sort_order) VALUES ('ba', '紐崔萊', 1)");

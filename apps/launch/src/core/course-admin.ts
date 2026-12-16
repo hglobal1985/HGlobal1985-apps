@@ -1,5 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
-import { gateAllows, gated, gateLinesOf, loadGate } from "./content-gate.ts";
+import { gateAllows, gated, gateLinesOf, gateText, loadGate } from "./content-gate.ts";
 import { reviewDeskLine } from "./reviewer-rules.ts";
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
@@ -669,18 +669,20 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
 }
 
 /** 能否觀看：管理員可預覽；其他人需已報名並開通該課程（完全公開的課程不用報名）。 */
-export async function canWatch(ctx: Ctx, courseId: string): Promise<boolean> {
+export async function canWatch(ctx: Ctx, courseId: string, opts: { soft?: boolean } = {}): Promise<boolean> {
   const s = ctx.session;
   // 非寰宇可用內容（杜杜龍 2026-12-16）：不在範圍內的一律不能播放（管理者、本人分享的課除外）。
   if (gated(s)) {
     const g = await loadGate(ctx);
     const c = g.on ? await ctx.db.prepare("SELECT host_unit, zone, is_list, series, host_center_key, created_by_sub FROM courses WHERE id = ?").bind(courseId).first<{ host_unit: string | null; zone: string | null; is_list: number; series: string | null; host_center_key: string | null; created_by_sub: string }>() : null;
     if (c && !gateAllows(c, g)) {
-      if (!s) return false;
+      // 擋下時直接告訴原因（訪客「請先註冊登入」、非寰宇「本內容只限寰宇夥伴瀏覽」）；soft＝只回 false。
+      const deny = () => (opts.soft ? false : fail(s ? 403 : 401, "hglobal_only", gateText(s)));
+      if (!s) return deny();
       if (!(await sharerCourseIds(ctx.db, s.sub)).has(courseId)) {
         const rights = await rightsOf(ctx);
         const can = rights.any ? courseCan(rights, s, c) : null;
-        if (!can || !(can.edit || can.remove || can.restore)) return false;
+        if (!can || !(can.edit || can.remove || can.restore)) return deny();
       }
     }
   }

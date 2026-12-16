@@ -4,6 +4,7 @@ import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { cleanScene, scenePending } from "../src/scene-vision.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { gateOff } from "./gate-off.ts";
 
 test("場景標籤整理：去編號、標點、重複，最多 12 個", () => {
   assert.equal(cleanScene("1. 室內，講師。\n- 白板、聽講 ,室內"), "室內，講師，白板，聽講");
@@ -73,6 +74,7 @@ test("場景搜尋：比對標籤、依區塊分組、鎖住的課程標上鎖�
 
 test("圖片資訊：訪客也能看，GPS 與上傳者帳號拿掉；鎖住課程的照片不給", async () => {
   const db = createTestDb();
+  await gateOff(db);
   const env: Env = { DB: db, DEMO_LOGIN: "on" };
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
   await run("INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code) VALUES ('c1', '公開課', 0, 'published', '', 'all', 1, 'none'), ('c2', '限定課', 0, 'published', '', 'all', 0, 'Diamond')");
