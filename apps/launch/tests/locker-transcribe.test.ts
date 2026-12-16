@@ -171,15 +171,16 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   let mode: "ok" | "limit" | "bad" = "limit";
   let downloads = 0;
   let asked = 0;
-  setAudioFetch((async (u: string, o?: { headers?: Record<string, string> }) => {
+  setAudioFetch((async (u: string, o?: { headers?: Record<string, string>; method?: string; body?: string }) => {
     calls.push(String(u));
     if (String(u).includes("rapidapi.com")) {
       assert.equal(o?.headers?.["x-rapidapi-key"], "k");
+      if (String(u).includes("/status?uid=job1")) return new Response(JSON.stringify(asked++ ? { state: "FINISH", downloadUrl: "https://cdn.example.com/a.mp3" } : { state: "PROCESSING" }), { headers: { "content-type": "application/json" } });
+      assert.equal(o?.method, "POST");
+      assert.deepEqual(JSON.parse(o?.body ?? "{}"), { id: "dQw4w9WgXcQ", type: "audio", container: "m4a" });
       if (mode === "limit") return new Response("{}", { status: 429 });
-      if (mode === "bad") return new Response(JSON.stringify({ status: "fail", msg: "Video unavailable" }), { status: 200, headers: { "content-type": "application/json" } });
-      // 第一次問先回「處理中」，再問才給網址
-      if (!asked++) return new Response(JSON.stringify({ status: "processing", progress: 40 }), { headers: { "content-type": "application/json" } });
-      return new Response(JSON.stringify({ status: "ok", title: "t", link: "https://cdn.example.com/a.mp3" }), { headers: { "content-type": "application/json" } });
+      if (mode === "bad") return new Response(JSON.stringify({ message: "Video unavailable" }), { status: 404, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ uid: "job1" }), { headers: { "content-type": "application/json" } });
     }
     // 對方還在準備檔案：前兩次回 502，第三次才給聲音檔
     downloads++;
@@ -193,7 +194,7 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable/);
     mode = "ok";
     assert.deepEqual(await fetchYoutubeAudio(env, db, it, "u1"), { ok: true });
-    assert.match(calls.find((c) => c.includes("rapidapi"))!, /youtubemp3\.p\.rapidapi\.com\/dl\?id=dQw4w9WgXcQ$/);
+    assert.match(calls.find((c) => c.includes("rapidapi"))!, /youtube-mp4-mp3-downloader\.p\.rapidapi\.com\/api\/v2\/request$/);
     let t = (await transcriptOf(db, "y2"))!;
     assert.equal(t.partsTotal, 3);
     assert.equal(store.size, 1, "整個聲音檔只存一份");
@@ -248,13 +249,78 @@ test("自己讀 HTTP 回應：Content-Length、chunked、讀到關閉為止都�
   assert.equal((await parseHttp(feed("garbage", 3))).status, 0);
 });
 
-test("YouTube 取得聲音的設定：存過的舊服務主機自動換成新的；路徑要有 {id} 或 {url}", async () => {
+test("YouTube 取得聲音的設定：存過的舊服務主機自動換成新的", async () => {
   const { normalizeYtAudio, DEFAULT_YT_AUDIO } = await import("../src/contract/transcribe.ts");
   const old = normalizeYtAudio({ enabled: false, dailyCap: 50, host: "youtube-mp310.p.rapidapi.com", path: "/download/mp3?url={url}" });
-  assert.equal(old.host, "youtubemp3.p.rapidapi.com");
-  assert.equal(old.path, "/dl?id={id}");
+  assert.equal(old.host, "youtube-mp4-mp3-downloader.p.rapidapi.com");
+  assert.equal(old.path, "/api/v2/request");
+  assert.equal(normalizeYtAudio({ host: "youtubemp3.p.rapidapi.com", path: "/dl?id={id}" }).host, DEFAULT_YT_AUDIO.host);
   assert.equal(old.enabled, false);
   assert.equal(old.dailyCap, 50);
   assert.equal(normalizeYtAudio({ host: "evil.example.com", path: "/x" }).host, DEFAULT_YT_AUDIO.host);
   assert.equal(normalizeYtAudio({ host: "other.p.rapidapi.com", path: "/get?u={url}" }).path, "/get?u={url}");
+});
+
+test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段存起來 → 刪掉整個 M4A → 轉完刪掉每一段", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  let m4a: Uint8Array;
+  try {
+    const f = join(mkdtempSync(join(tmpdir(), "yt-m4a-")), "a.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=130", "-c:a", "aac", "-b:a", "48k", f], { stdio: "ignore" });
+    m4a = new Uint8Array(readFileSync(f));
+  } catch {
+    return t.skip("這台機器沒有 ffmpeg");
+  }
+  const { db, env, heard } = setup();
+  const { fetchYoutubeAudio, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
+  const store = new Map<string, Uint8Array>();
+  const pending = new Map<string, Uint8Array[]>();
+  env.MEDIA = {
+    put: async (k: string, v: ArrayBuffer) => void store.set(k, new Uint8Array(v)),
+    get: async (k: string, o?: { range?: { offset: number; length: number } }) => {
+      const b = store.get(k);
+      if (!b) return null;
+      const part = o?.range ? b.subarray(o.range.offset, o.range.offset + o.range.length) : b;
+      return { body: new Response(part as unknown as BodyInit).body, size: b.length };
+    },
+    delete: async (k: string) => void store.delete(k),
+    createMultipartUpload: async (k: string) => (pending.set(k, []), { uploadId: "u" }),
+    resumeMultipartUpload: (k: string) => ({
+      uploadPart: async (n: number, v: ArrayBuffer) => ((pending.get(k)![n - 1] = new Uint8Array(v)), { partNumber: n, etag: `e${n}` }),
+      complete: async () => {
+        const ps = pending.get(k)!;
+        const all = new Uint8Array(ps.reduce((n, x) => n + x.length, 0));
+        let o = 0;
+        for (const x of ps) (all.set(x, o), (o += x.length));
+        store.set(k, all);
+      },
+      abort: async () => undefined,
+    }),
+  } as unknown as Bucket;
+  env.RAPIDAPI_KEY = "k";
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url, created_by) VALUES ('y3', 'u1', 'link', 'YouTube', 'https://youtu.be/dQw4w9WgXcQ', 'u1')").run();
+  setAudioFetch((async (u: string) => {
+    if (String(u).includes("/status")) return new Response(JSON.stringify({ state: "FINISH", downloadUrl: "https://cdn.example.com/a.m4a" }));
+    if (String(u).includes("rapidapi.com")) return new Response(JSON.stringify({ uid: "job2" }));
+    return new Response(m4a as unknown as BodyInit, { headers: { "content-type": "audio/mp4" } });
+  }) as unknown as typeof fetch);
+  try {
+    assert.deepEqual(await fetchYoutubeAudio(env, db, { id: "y3", owner_sub: "u1", url: "https://youtu.be/dQw4w9WgXcQ" }, "u1"), { ok: true });
+    assert.deepEqual([...store.keys()].map((k) => k.split("/").pop()).sort(), ["0.aac", "1.aac", "2.aac"], "只留三小段，整個 M4A 已刪掉");
+    let tr = (await transcriptOf(db, "y3"))!;
+    assert.equal(tr.partsTotal, 3);
+    await processTranscripts(env, db, { itemId: "y3", budgetMs: 5000 });
+    tr = (await transcriptOf(db, "y3"))!;
+    assert.equal(tr.status, "done");
+    assert.equal(heard.length, 3);
+    assert.equal(store.size, 0, "轉完全部刪掉");
+    const log = await db.prepare("SELECT ok, note FROM yt_audio_log ORDER BY id DESC").first<{ ok: number; note: string }>();
+    assert.match(log!.note, /成功（M4A）/);
+  } finally {
+    setAudioFetch(null);
+  }
 });
