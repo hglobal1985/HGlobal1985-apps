@@ -65,7 +65,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心"),
     ],
   },
-  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"), item("admin/hglobal", "寰宇判斷名單", "寰宇名單", "people-circle-outline", "會員中心回答的「是不是寰宇」逐位列出，以及相簿人物封面照「非寰宇」資料夾裡的人；可立刻重查", sup, "寰宇 非寰宇 人物封面照 相簿 身份 中心")] },
+  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
   {
     key: "search",
     title: "搜尋",
