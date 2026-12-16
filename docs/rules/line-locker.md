@@ -550,3 +550,10 @@
 - **次數**：免費方案每月 100 次、用完就停；**每問一次（含問進度）都算 1 次**，所以 `yt_audio_log.calls`（migration 0273）記每次操作實際呼叫幾次，後台顯示本月合計（`ytAudioCallsMonth`）。預設每天最多 5 次操作、最多再問 12 次、每次等 10 秒。
 - **設定固定用這一家**：`normalizeYtAudio` 一律把 `host`／`path` 設成這一家（後台不再有「進階：主機與路徑」）；存過的若是舊服務，次數相關設定回到新預設，開關與檔案上限照舊。金鑰仍是 Cloudflare 機密 `RAPIDAPI_KEY`（後台只顯示有沒有設）。
 - 後台頁 `admin/yt-audio`（只有最高管理者）：目前狀態（含本月呼叫次數與收費說明）、總開關、每天上限、檔案上限、「這款 API 的參數」（語言、格式）、「等待與再試」、測試、最近紀錄；每一項都要有白話中文說明（杜杜龍是新手）。
+
+## YouTube 取得聲音：改成唯一使用「YouTube MP3」youtube-mp36（杜杜龍 2026-12-17 指定；取代上一段的 youtube-audio1，前四家全部撤銷）
+- **服務**：RapidAPI `youtube-mp36.p.rapidapi.com`。`GET /dl?id=影片編號`（只取一段再加 `cut=1&sStart=HH:MM:SS&sEnd=HH:MM:SS`）→ `{ link, title, duration, status, msg }`。`status`：`processing`＝製作中（隔一下再問，官方建議 1 秒）、`ok`＝做好（`link` 是 128kbps MP3）、`fail`＝失敗（`msg` 是原因）。影片最長 240 分鐘。
+- **下載要過對方的白名單（不然 404）**：下載 MP3 時 `User-Agent` 後面加 RapidAPI 使用者名稱，並帶 `X-RUN`＝名稱的 MD5（`dlHeaders`，兩種都帶）。使用者名稱由杜杜龍在後台頁填，存在 `ui_settings` 的 `yt_audio_user`（**不放進公開的 `/ui-config`**），讀寫走 `GET /admin/yt-audio`、`PUT /admin/yt-audio/account`。
+- **額度**：免費每月 300 點；只有 `ok` 才扣，依長度計點（`YT_AUDIO_COST`：30 分鐘內 1 點…240 分鐘內 10 點，`cut` 再加 1）。`yt_audio_log.calls` 現在記的是「這次扣幾點」（失敗＝0），後台顯示本月合計。
+- **設定**（`YtAudioSettings`）：總開關、每天最多幾次（預設 10）、檔案上限、最多再問幾次（預設 60）、每次等幾秒（預設 2，最少 1）、`cut`／`sStart`／`sEnd`（全站套用，平常關閉）。`normalizeYtAudio` 固定主機與路徑；存過的若是舊服務，次數設定回到新預設。下載失敗最多再試 5 次。
+- 後台頁 `admin/yt-audio`：多了「下載通行設定」（RapidAPI 使用者名稱）與「只取影片的一段」；語言與格式選項已移除（這款只有 MP3）。
