@@ -189,7 +189,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
           {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16），改成排序膠囊：上傳（往上的箭頭）／檔案日期（圓形時鐘）。 */}
-          <View style={styles.title}>
+          <View style={styles.sortCap}>
             <SegmentTabs options={(["up", "file"] as const).map((k) => ({ key: k, label: k === "up" ? "上傳" : "檔案日期", icon: SORT_ICON[k] }))} value={sort} onChange={(k) => ((lockerSortPref = k), setSort(k))} />
           </View>
           {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
@@ -279,7 +279,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               ) : null}
               {it.public && canEdit ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>🌐</AppText> : null}
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
-              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={sort === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[sort]} /> : null}
+              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={sort === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[sort]} reserveRight={it.kind === "video" ? 34 : 0} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>
@@ -374,14 +374,14 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, minHeight: 38 },
   round: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" }, // 縮小（杜杜龍 2026-12-12），hitSlop 補足觸控範圍
   // 上方區塊往下滑時釘在頂端（杜杜龍 2026-12-12）；網頁用 sticky，手機原生版沒有 sticky，照常排列。
   // 浮動搜尋框：貼在上方區塊標題列下面，蓋住下面的內容（不佔版面）。
   findPop: { position: "absolute", left: 0, right: 0, top: 64, zIndex: 20, gap: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, ...(Platform.OS === "web" ? ({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) : { elevation: 6 }) },
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", left: 6, bottom: 4, color: "#fff", fontWeight: "700" },
+  badge: { position: "absolute", right: 6, bottom: 4, color: "#fff", fontWeight: "700" }, // 影片長度放右下角，左下角留給日期（杜杜龍 2026-12-16）
+  sortCap: { flex: 1, minWidth: 0 },
   pubBadge: { position: "absolute", left: 6, top: 4 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
