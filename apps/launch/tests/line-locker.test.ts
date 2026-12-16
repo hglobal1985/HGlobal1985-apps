@@ -223,6 +223,17 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{3}$/, "檔案網址編號＝年份-3 個亂碼");
   assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } })).status, 200);
   assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "改回所有會員＝訪客又看不到");
+  // 單一檔案分享連結（杜杜龍 2026-12-16）：主人拿到的分享網址帶分享碼，拿到連結的訪客只看得到這一個檔案；別人看到的網址不帶。
+  const ownPage = await call<{ item: Item & { shareUrl?: string } }>("GET", `/locker/item/${img.id}`, { token: student });
+  const tok = /\?t=([\w-]{12})$/.exec(ownPage.data.item.shareUrl ?? "")?.[1];
+  assert.ok(tok, "主人的分享網址帶分享碼");
+  assert.ok(!(page.data.item as Item & { shareUrl?: string }).shareUrl?.includes("?t="), "別人的分享網址不帶分享碼");
+  const viaLink = await call<{ viaShare?: boolean; canOpenLocker: boolean }>("GET", `/locker/item/${img.id}?t=${tok}`);
+  assert.equal(viaLink.status, 200, "拿到分享連結的訪客看得到");
+  assert.equal(viaLink.data.viaShare, true);
+  assert.equal(viaLink.data.canOpenLocker, false, "不能逛整個儲存櫃");
+  assert.equal((await call("GET", `/locker/item/${img.id}?t=AAAAAAAAAAAA`)).status, 403, "分享碼錯了照樣擋下");
+  assert.ok((await call<View & { items: (Item & { shareUrl?: string })[] }>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.every((x: { shareUrl?: string }) => /\?t=[\w-]{12}$/.test(x.shareUrl ?? "")), "主人清單裡的檔案分享網址也帶分享碼");
   // 檔案頁留言板（杜杜龍 2026-12-12）：看得到檔案的人才能留言；每一則都通知上傳者；回覆通知被回覆的人；主人可以刪任何留言。
   type Cm = { id: string; body: string; mine: boolean; canDelete?: boolean; parentId?: string };
   const noticesOf = async (sub: string, type: string) => (await env.DB.prepare("SELECT title, link FROM notifications WHERE recipient_sub = ? AND type = ?").bind(sub, type).all<{ title: string; link: string }>()).results;

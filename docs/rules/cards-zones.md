@@ -438,3 +438,17 @@
 ## 課程 › 列表每一列＝「我」頁上台同一個教材列模組（杜杜龍 2026-12-15）
 - `ChapterList`（`features/courses/chapter-list.tsx`）每一列改用 `PersonLessonRow`（`features/people/people-rows.tsx`）：第一行「系列 › 課程」、縮圖（鎖頭、檔案大小、已完成勾勾、右上小圖示照舊）、標題兩行、上台者與日期、右側「加入我的最愛」＋「分享」。整份清單一個白色外框（`Card`＋`LIST_CARD`）。
 - `PersonLessonRow` 多了 `thumb`（縮圖狀態）與 `onPress`（換掉點一列的動作）兩個選項；要改教材列長相只改這個元件，全站一起變。
+
+## 相簿每一層統一版面：名稱在工具列、按鈕在搜尋列右邊（杜杜龍 2026-12-16）
+- 相簿（檔案與相簿）每一層——首頁、類別、食譜、資料夾、區塊相簿的子資料夾、自建相簿、Line儲存櫃——一律：①上方工具列標題＝這一層的名稱（`useHeaderSlot` 第三個參數 `levelTitle`；首頁維持「檔案與相簿」；「全部」搜尋時＝搜尋「字」）②搜尋列（`AlbumSearchBar`），**排序、相簿選項、管理資料夾等按鈕縮成 40px 小圓鈕放在搜尋列右邊同一列**（`searchRight`）③內容。
+- 照片上方不再有相簿名稱的膠囊標籤列（`LightboxGrid noHeading`；長按複選時照樣出現複選工具列）；類別的返回列 `AlbumBackHeader`、食譜的「🍳 食譜 N 道食譜」列都拿掉了（食譜的上傳時間排序鈕由相簿頁提供，`RecipeZone sortDir`）。
+- `HeaderSlotScreen` 的標題改成「優先序最高、而且有給標題的那一個」，上層畫面（食譜設定鈕、單道食譜按鈕）只放按鈕時不會把這一層的名稱蓋掉。
+- **「全部」搜尋也找食譜**：同一個搜尋字同時查 `/albums/search` 與 `/recipes?q=`，結果先列「食譜 N 道」（點了切到食譜專區並直接打開那一道，`RecipeZone initialOpen`），再列照片。原因：食譜不是相簿照片，舊版「全部」只搜照片，搜「披薩」照片 0 張。
+## 縮圖左下角的日期角標（杜杜龍 2026-12-16，全站唯一模組）
+- **不加任何圖示，只有文字，格式一律西元「年/月/日」：2026/12/12**（月、日補零）。舊的「📅 12/12」與 EDM 左上角黑底小日期已移除（月曆圖示會被誤認成「17 號」）。
+- 文字樣式＝課程列表縮圖上的影片分鐘數：白字＋極細描邊＋陰影（`THUMB_TEXT_FX`／`THUMB_TEXT_ROOM`），放不下自動縮字。元件＝`ThumbDate`（`packages/ui/src/ui/thumb-duration.tsx`，和 `ThumbDuration` 同一檔；`thumbDateText` 轉格式）。
+- 套用在三個地方：①相簿「全部」與資料夾格狀畫面（`LightboxGrid`，日期＝活動日期，沒有就用上傳日期；`lightboxItem` 自動帶 `date`）；②LINE儲存櫃照片格（AI 辨識的活動日期）；③中心課程 EDM 格（活動日期；下方有「可重播」橫條或編輯工具時排在它們上面）。以後其他縮圖要顯示日期也用 `ThumbDate`，不可另做。
+- `ThumbDuration`／`minutesText` 已搬到共用元件 `packages/ui/src/ui/thumb-duration.tsx`（行動大學 `features/format.ts` 轉出同一份）。
+- **縮圖日期強制一定要顯示，三個順位擇一（杜杜龍 2026-12-16）**：相簿「全部」、LINE儲存櫃、中心課程 EDM 的縮圖左下角一律有日期，用 `thumbDateOf()`（`packages/ui/src/ui/thumb-duration.tsx`）選：① AI 辨識出的活動日期（`eventDate`）② 照片的拍攝日期（EXIF，`takenAt`）③ 上傳日期（`createdAt`，換成手機當地日期）。
+  - 相簿／EDM 的拍攝日期：上傳時瀏覽器讀出的 EXIF 本來就存在 `cover_media.meta`，查詢時用 `takenAtSql()`（`core/media.ts`）換成台灣的年月日；有讀 `coverItem` 的查詢都要帶 `created_at` 與 `takenAtSql("cm")`。
+  - LINE儲存櫃的拍攝日期：存檔時在壓縮前從原始檔讀（`core/exif-date.ts` 的 `exifTakenDate`，不用套件），存進 `locker_items.taken_at`（migration 0258）。LINE 傳來的照片多半被 LINE 拿掉了 EXIF，所以大多會用上傳日期；壓縮後的舊照片補不回拍攝日期。儲存櫃的照片與影片都顯示日期。

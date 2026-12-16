@@ -5,7 +5,7 @@ import { SuggestField } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Card, Icon, ListRow, Section } from "@/ui";
-import { recentItems, searchSettings, type SettingsGroup, type SettingsItem } from "./menu";
+import { recentItems, searchSettings, tabEntries, type SettingsGroup, type SettingsItem } from "./menu";
 
 /**
  * 設定頁的管理功能區（杜杜龍 2026-12-08 選定款 5）：最上面「找功能」搜尋框 → 「常用」（自動記住最近用過的 4 個）→ 「全部功能」分組清單。
@@ -76,7 +76,7 @@ export function SettingsMenu({ groups }: { groups: SettingsGroup[] }) {
             <Card style={{ paddingVertical: 0 }}>
               {groups.map((g) =>
                 g.items.length > 1 ? (
-                  <ListRow key={g.key} icon={g.icon} title={g.title} subtitle={g.items.map((i) => i.short).join("・")} onPress={() => open(g.items[0]!)} />
+                  <ListRow key={g.key} icon={g.icon} title={g.title} subtitle={tabEntries(g.items).map((e) => e.short).join("・")} onPress={() => open(g.items[0]!)} />
                 ) : (
                   <ListRow key={g.key} icon={g.items[0]!.icon} title={g.items[0]!.title} subtitle={g.items[0]!.subtitle} onPress={() => open(g.items[0]!)} />
                 ),

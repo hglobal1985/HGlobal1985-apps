@@ -1,6 +1,6 @@
 /**
  * Line儲存櫃容量（杜杜龍 2026-12-12，規則見 docs/rules/line-locker.md「容量分級」）：
- * 特殊指定（locker_quota_overrides）＞依獎銜分級（設定 › Line儲存櫃設定的 app.lockerTiers，取會員獎銜達到的最高一級）＞舊的統一上限 app.lockerQuotaGb。
+ * 特殊指定（locker_quota_overrides）＞依獎銜分級（設定 › 儲存櫃資格與容量的 app.lockerTiers，取會員獎銜達到的最高一級）＞舊的統一上限 app.lockerQuotaGb。
  * 回傳 GB；0＝不限。會員的獎銜用會員中心目前的資料（memberFacts），記憶體記 5 分鐘。
  */
 import type { D1Database, Env } from "../d1.ts";

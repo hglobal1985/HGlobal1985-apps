@@ -79,7 +79,8 @@ export const PERM_PAGES: PermPage[] = [
   },
   // Line儲存櫃（杜杜龍 2026-12-11）
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
-  { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb", "app.lockerQuotaGb", "app.lockerTiers"] },
+  { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb"] },
+  { route: "admin/locker-quota", title: "儲存櫃資格與容量", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerQuotaGb", "app.lockerTiers"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
   { route: "admin/line-replies", title: "LINE 自動回覆", kind: "open", base: [], api: ["/admin/locker/line-replies"] },
@@ -101,6 +102,8 @@ export const PERM_PAGES: PermPage[] = [
     api: ["/admin/sharers", "/admin/sharers/suggestions", "/admin/sharers/link", "/admin/sharers/rename", "/admin/sharers/unlink"],
     shared: ["/admin/sharers/photo", "GET /admin/sharer-photo", "GET /admin/sharer-names", "GET /admin/recipe-authors", "/admin/cover-library*"],
   },
+  // 人名簿管理（杜杜龍 2026-12-16）：寫入中央人名簿只能用超級管理員本人的登入，所以固定只有超級管理員。
+  { route: "admin/people-book", title: "人名簿", kind: "locked", base: [], api: [], why: "人名簿存在會員中心，只有超級管理員本人登入才能修改。" },
   // AI 與搜尋
   { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },

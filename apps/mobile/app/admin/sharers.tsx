@@ -9,10 +9,6 @@ import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { PeopleMigrateCard } from "@/features/sharers/people-migrate";
-import { HgSystemOnceCard } from "@/features/sharers/hg-system-once";
-import { ImportRestCard } from "@/features/sharers/import-rest";
-import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
@@ -123,9 +119,6 @@ export default function SharersScreen() {
       <AppText variant="callout" tone="muted">
         綁定後：①這位會員本人看自己分享過的那門課，不用報名審核、全部教材都能看；②課程頁最上面出現金黃色「我的上台」，放他分享過的課程卡。綁定以名字為單位，所有同名課程一起生效。
       </AppText>
-      {isSuperAdmin(member) ? <ImportRestCard /> : null}
-      {isSuperAdmin(member) ? <HgSystemOnceCard /> : null}
-      {isSuperAdmin(member) ? <PeopleMigrateCard /> : null}
       <Section title={`自動比對建議（${sug.data ? shown.length : "…"}）`}>
         {sug.loading && !sug.data ? <LoadingView /> : null}
         {sug.data && !shown.length ? <AppText tone="muted">目前沒有可自動比對的建議（會員中心找不到本名與分享者名字完全相同的會員）。</AppText> : null}

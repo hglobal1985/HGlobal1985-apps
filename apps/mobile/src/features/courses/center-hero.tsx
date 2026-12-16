@@ -13,6 +13,7 @@ import { STAGE_PHONE_H } from "@/ui/stage-frame";
 import { CoverEditButton } from "./cover-edit-button";
 import { CoverBadges, type CoverStats } from "./cover-stats";
 import { CoverCarousel } from "./cover-carousel";
+import { SubscribeButton } from "./subscribe";
 
 const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
 
@@ -87,9 +88,14 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
       </Svg>
       {/* 點封面任意處放大看原始大圖（杜杜龍 2026-11-17：不再放右上角的放大鈕）；與課程 EDM 放大共用同一個 EdmLightbox（分享、下載、拖曳、放大縮小）。 */}
       {art && !media.length ? <Pressable accessibilityRole="button" accessibilityLabel="放大中心首頁圖" onPress={() => setOpen(true)} style={StyleSheet.absoluteFill} /> : null}
-      {/* 左下角：訂閱鈕＋點閱次數（共用封面統計模組 cover-stats.tsx，課程與清單頁封面也是同一組）。 */}
+      {/* 訂閱鈕放左上角（杜杜龍 2026-12-16，與課程頁封面一致，原本在左下角）；右下角照舊是點閱次數（共用封面統計模組 cover-stats.tsx）。 */}
+      {stats?.subscribe ? (
+        <View style={{ position: "absolute", left: 12, top: 10 }} pointerEvents="box-none">
+          <SubscribeButton {...stats.subscribe} />
+        </View>
+      ) : null}
       <View style={styles.chips} pointerEvents="box-none">
-        <CoverBadges stats={stats} />
+        <CoverBadges stats={{ ...stats, subscribe: undefined }} />
       </View>
       {/* 右上角共用「封面」鈕（CoverEditButton，杜杜龍 2026-12-11：與課程卡同一顆、打開同一個封面面板）。 */}
       {onEditCover ? <CoverEditButton count={media.length} onPress={onEditCover} /> : null}

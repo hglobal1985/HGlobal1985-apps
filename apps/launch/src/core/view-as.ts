@@ -1,7 +1,7 @@
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank, staffSearch, centerKey } from "../central.ts";
 import type { Env } from "../d1.ts";
-import { type Session, fail } from "./base.ts";
+import { type Session, fail, ranks } from "./base.ts";
 
 /**
  * 檢視身份（杜杜龍 2026-12-12）：超級管理員指定一位會員，用「他的身份」看畫面，確認他看到什麼、哪些功能被鎖。
@@ -12,10 +12,19 @@ import { type Session, fail } from "./base.ts";
  * - 不保存任何東西、不寫日誌；被檢視的會員不會收到通知，也不會留下任何紀錄（學習進度、點擊次數都不會變）。
  */
 export const VIEW_AS_HEADER = "x-view-as";
+/** 只指定獎銜時，示範會員的編號開頭（不會和真的會員編號撞到）。 */
+export const VIEW_AS_RANK_SUB = "viewas-rank.";
 export const VIEW_AS_READONLY = "目前是「檢視身份」模式，只能看、不能修改。要操作請先按「結束檢視」。";
 
 export async function viewAsSession(env: Env, real: Session, target: string): Promise<Session> {
   if (real.kind !== "central" || !real.roles.includes("super_admin")) return fail(403, "forbidden", "只有超級管理員可以使用「檢視身份」");
+  // 只指定獎銜、不指定會員（杜杜龍 2026-12-16）：x-view-as＝rank:獎銜代碼，組一位「示範會員」，沒有中心、沒有職務，看這個獎銜的人看到什麼。
+  const rankOnly = /^rank:([A-Za-z0-9_]{1,60})$/.exec(target);
+  if (rankOnly) {
+    const code = rankOnly[1]!;
+    if (!(await ranks(env.DB)).has(code)) return fail(400, "invalid_rank", "沒有這個獎銜");
+    return { kind: "demo", viewAs: { by: real.sub, token: real.token }, sub: `${VIEW_AS_RANK_SUB}${code}`, name: "示範會員", rankCode: code, role: "student", roles: [], hglobal: true, center: null };
+  }
   if (!/^[\w.-]{1,80}$/.test(target)) return fail(400, "invalid_member", "會員編號格式不對");
   if (target === real.sub) return real;
   const secret = env.CENTRAL_SERVICE_SECRET;

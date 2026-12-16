@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail } from "@/api/client";
+import { api, GUEST_VIEW, guestViewing, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail, type Rank } from "@/api/client";
 import { AssistEditSheet } from "@/features/assist/assist-parts";
-import { useSession } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Chips, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
@@ -16,7 +16,7 @@ import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
  * 檢視身份（杜杜龍 2026-12-12，只有超級管理員）：「我」頁上方工具列的「檢視身份」。
- * 輸入會員編號，或從名單挑一位（可依「有職務的人／全部會員」、職務、獎銜篩選、搜尋姓名），整個 App 就換成用他的身份看（只能看、不能改）。
+ * 輸入會員編號，或從名單挑一位（名單最上面固定有「訪客（沒有登入）」，杜杜龍 2026-12-16；可依「有職務的人／全部會員」、職務、獎銜篩選、搜尋姓名），整個 App 就換成用他的身份看（只能看、不能改）。
  * 進入後全站最上方有一條橘色提示＋「結束檢視」（ViewAsBanner）。伺服器規則見 apps/launch/src/core/view-as.ts。
  */
 type Row = { memberId: string; name: string; center: string; avatarUrl: string | null; roles: string[]; rankCode: string; rankLabel: string };
@@ -62,6 +62,9 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<string>("*");
   const [rank, setRank] = useState<string>("*");
   const [busy, setBusy] = useState(false);
+  // 只指定獎銜（杜杜龍 2026-12-16）：點「獎銜」展開獎銜清單，選一個就用那個獎銜的「示範會員」看（沒有中心、沒有職務）。
+  const [rankOpen, setRankOpen] = useState(false);
+  const allRanks = useApi<Rank[]>(rankOpen ? "/ranks" : null);
 
   const gen = useRef(0); // 切換分頁或搜尋字後，舊的連續載入結果丟掉
   const load = async (cursor: string | null, g = gen.current) => {
@@ -121,6 +124,31 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
       {rankOpts.length ? <Chips title="獎銜" options={[{ key: "*", label: "全部" }, ...rankOpts]} value={rank} onChange={setRank} /> : null}
       {error ? <NoticeBox tone="warning" text={error} /> : null}
       <SheetScroll>
+        {/* 訪客（杜杜龍 2026-12-16）：看沒登入的人看到什麼，永遠排第一個。 */}
+        <SheetRow
+          leading={<View style={[styles.avatar, { backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }]}><Icon name="person-outline" size={22} color={c.textMuted} /></View>}
+          title="訪客（沒有登入）"
+          subtitle="看還沒登入的人看到的畫面"
+          onPress={() => void go(GUEST_VIEW)}
+          disabled={busy}
+        />
+        <SheetRow
+          leading={<View style={[styles.avatar, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}><Icon name="ribbon-outline" size={22} color={c.accentText} /></View>}
+          title="獎銜（不指定會員）"
+          subtitle={rankOpen ? "選一個獎銜；點一下收起" : "看某個獎銜的會員看到的畫面（沒有中心、沒有職務）"}
+          chevron={false}
+          right={<Icon name={rankOpen ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />}
+          onPress={() => setRankOpen((v) => !v)}
+          disabled={busy}
+        />
+        {rankOpen ? (
+          <View style={{ paddingLeft: space.lg }}>
+            {!allRanks.data ? <LoadingLadybug /> : null}
+            {(allRanks.data ?? []).filter((r) => r.code !== "none").map((r) => (
+              <SheetRow key={r.code} title={r.name} onPress={() => void go(`rank:${r.code}`)} disabled={busy} />
+            ))}
+          </View>
+        ) : null}
         {!rows ? <LoadingLadybug /> : null}
         {rows && !shown.length && !error ? <AppText tone="muted" style={{ textAlign: "center", padding: space.md }}>沒有符合的會員</AppText> : null}
         {shown.map((r) => (
@@ -146,12 +174,13 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
 export function ViewAsBanner() {
   const { c } = useTheme();
   const { member, reloadMember } = useSession();
-  if (!member?.viewAs || !viewAsSub()) return null;
+  const guest = guestViewing();
+  if (!guest && (!member?.viewAs || !viewAsSub())) return null;
   return (
     <View accessibilityRole="alert" style={[styles.banner, { backgroundColor: c.warningSoft, borderBottomColor: c.warning }]}>
       <Icon name="eye-outline" size={20} color={c.warning} />
       <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>
-        正在用「{member.name}」{member.rankLabel ? `（${member.rankLabel}）` : ""}的身份檢視，只能看
+        {guest ? "正在用「訪客（沒有登入）」的身份檢視，只能看" : `正在用「${member!.name}」${member!.rankLabel ? `（${member!.rankLabel}）` : ""}的身份檢視，只能看`}
       </AppText>
       <Pressable accessibilityRole="button" onPress={() => (setViewAs(null), void reloadMember())} style={[styles.endBtn, { backgroundColor: c.warning }]}>
         <AppText style={{ color: "#fff", fontWeight: "800" }}>結束檢視</AppText>
@@ -177,7 +206,7 @@ export function useViewAsEdit(): { open: () => void; element: ReactNode } {
   const { member, reloadMember } = useSession();
   const [editing, setEditing] = useState<AssistMemberDetail | null>(null);
   const open = () => {
-    if (!member?.viewAs) return;
+    if (!member?.viewAs || member.sub.startsWith("viewas-rank.")) return; // 只指定獎銜的示範會員沒有基本資料可以改
     void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(member.sub)}`)
       .then(setEditing)
       .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位會員的資料"));

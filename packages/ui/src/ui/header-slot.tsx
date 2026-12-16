@@ -41,7 +41,8 @@ export function HeaderSlotScreen({ title, backTo }: { title: string; backTo?: st
     () => version,
     () => version,
   );
-  const top = [...slots].sort((a, b) => b.p - a.p || b.id - a.id)[0];
-  const right = top?.right;
-  return <Stack.Screen options={{ title: top?.title ?? title, ...({ backTo } as object), headerRight: () => (right ? <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View> : null) }} />;
+  const sorted = [...slots].sort((a, b) => b.p - a.p || b.id - a.id);
+  const right = sorted[0]?.right;
+  // 標題：優先序最高、而且有給標題的那一個（例如相簿每一層的名稱，杜杜龍 2026-12-16；上層畫面只放按鈕時不會把標題蓋回頁面預設）。
+  return <Stack.Screen options={{ title: sorted.find((s) => s.title)?.title ?? title, ...({ backTo } as object), headerRight: () => (right ? <View style={{ flexDirection: "row", alignItems: "center" }}>{right}</View> : null) }} />;
 }

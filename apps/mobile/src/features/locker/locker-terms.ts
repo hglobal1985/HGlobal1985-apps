@@ -4,17 +4,23 @@
  * 規則文字只寫在這裡。**規則有變：改這裡，並把 contract/locker.ts 的 LOCKER_TERMS_VERSION 加 1**（所有會員會再看一次），
  * 同時更新 locker-rules.ts（後台規則總覽）與 docs/rules/line-locker.md。
  */
-export type LockerTermsCtx = { /** 從哪個獎銜開始可以擁有儲存櫃。 */ minRank: string; /** 容量分級（由低到高），gb＝0 表示不限。 */ tiers: { rank: string; gb: number }[] };
+export type LockerTermsCtx = { /** 從哪個獎銜開始可以擁有儲存櫃。 */ minRank: string; /** 各獎銜區間的容量（例如「3%～未滿15%」），gb＝0 表示不限。 */ tiers: { label: string; gb: number }[] };
 export type LockerTerm = { icon: string; title: string; points: string[] };
 
-const gbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限");
+const gbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限容量");
 
 export function lockerTerms(x: LockerTermsCtx): LockerTerm[] {
   return [
     {
+      // 杜杜龍 2026-12-16：特別強調永遠不會過期（是保證、不是新規則，所以不必讓所有會員重看一次）。
+      icon: "♾️",
+      title: "檔案永久保存，永遠不會過期",
+      points: ["LINE 聊天室的照片、影片、檔案會過期打不開", "傳進儲存櫃的永遠都在、隨時找得到", "重要的資料，現在就傳進來"],
+    },
+    {
       icon: "💾",
       title: "誰能用、容量多少",
-      points: [`「${x.minRank}」以上自動擁有`, ...x.tiers.map((t) => `${t.rank}以上：${gbText(t.gb)}`), "滿了請先刪除整理；特殊需求可請管理員調整"],
+      points: [`「${x.minRank}」以上自動擁有`, ...x.tiers.map((t) => `${t.label}：${gbText(t.gb)}`), "滿了請先刪除整理；特殊需求可請管理員調整"],
     },
     {
       icon: "👀",

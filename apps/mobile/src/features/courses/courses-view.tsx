@@ -422,6 +422,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const centerPage = flat && activeCenter !== ALL;
   // 中心頁三個分頁一律都在（相簿、EDM、清單），不顯示數量（杜杜龍 2026-11-21）；沒點過時才依內容挑預設。
   const [tabPicked, setTabPicked] = useState(false);
+  // 每次進入中心卡（換中心、或離開後再進來）第一頁一律是「課表」（杜杜龍 2026-12-16，全部中心統一）：清掉上一個中心點過的分類標籤。
+  // 從中心卡點進課程再返回（中心沒變）則維持剛才看的分類標籤。
+  useEffect(() => {
+    setTabPicked(false);
+    setKindTab("course");
+  }, [activeCenter]);
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
@@ -442,6 +448,21 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const [moveTo, setMoveTo] = useState<Zone | null>(null);
   // 專區同時只展開一個（杜杜龍 2026-12-05，zone-accordion.ts）：展開某個，其他自動收起。
   const openKey = useOpenZone();
+  // 「寰宇教育中心」專區的中心卡隨機排列（杜杜龍 2026-12-16）：每展開一次換一次順序。用「名稱＋這次展開的亂數」算排序值，
+  // 資料重新載入時順序不跳動，只有收合後再展開才重新洗牌。
+  const centersOpen = openKey === "centers";
+  const [centerSeed, setCenterSeed] = useState(() => Math.random());
+  useEffect(() => {
+    if (centersOpen) setCenterSeed(Math.random());
+  }, [centersOpen]);
+  const shuffledCenters = useMemo(() => {
+    const rank = (name: string) => {
+      let h = Math.floor(centerSeed * 2 ** 31) ^ 0x9e3779b9;
+      for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 2654435761);
+      return (h ^ (h >>> 15)) >>> 0;
+    };
+    return [...centerCounts].sort((a, b) => rank(a.name) - rank(b.name));
+  }, [centerCounts, centerSeed]);
   // 每一次進入課程頁，各專區標題都是收合狀態（杜杜龍 2026-12-06）；從清單頁返回定位某張卡（focusKey）時不收。
   useFocusEffect(
     useCallback(() => {
@@ -786,11 +807,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
                         {!zoneOpen(zone) ? null : items.map((g, i) => (sortMode && canSort ? <SortableTile key={g.key} group={g} width={tileW} index={i} count={items.length} onSwap={(d) => swapCard(items, i, d)} /> : <SeriesTile key={g.key} group={g} width={tileW} typeTag={!!q.trim()} />))}
                       </>
                     ) : null}
-                    {/* 教育中心固定排在第二個區塊（杜杜龍 2026-11-21，原本在最下面）；排序＝各中心教材總數由多到少，「安麗公司」不列出（centerCounts 已處理）。 */}
+                    {/* 教育中心固定排在第二個區塊（杜杜龍 2026-11-21，原本在最下面）；中心卡隨機排列、每展開一次重洗（杜杜龍 2026-12-16，原本依教材總數多到少）；「安麗公司」不列出（centerCounts 已處理）。 */}
                     {zi === 0 && mode === "series" && !matched && centerCounts.length ? (
                       <>
                         <ZoneBand text="寰宇教育中心" count={centerCounts.reduce((n, x) => n + x.materials, 0)} red folded={openKey !== "centers"} onFold={() => toggleZone("centers")} />
-                        {openKey === "centers" ? centerCounts.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
+                        {openKey === "centers" ? shuffledCenters.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
                       </>
                     ) : null}
                   </Fragment>

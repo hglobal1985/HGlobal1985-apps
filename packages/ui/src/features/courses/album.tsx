@@ -1,4 +1,5 @@
 import { albumFolderId } from "@/lib/album-open";
+import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useState } from "react";
@@ -86,17 +87,16 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
                 <Ionicons name="folder-open-outline" size={15} color="#fff" {...NO_SCALE} />
               </Pressable>
             ) : null}
-            {scope === "edm" && x.eventDate ? (
-              <View style={{ position: "absolute", left: 3, top: 3, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, backgroundColor: "rgba(0,0,0,0.55)" }} pointerEvents="none">
-                {/* 日期標籤含年份、再縮小（杜杜龍 2026-12-09） */}
-                <AppText variant="caption" style={{ color: "#fff", fontSize: 9, lineHeight: 12, fontWeight: "700" }} {...NO_SCALE}>
-                  {x.eventDate.slice(0, 10).replace(/-/g, "/")}
-                </AppText>
-              </View>
-            ) : null}
+            {/* 活動日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，和縮圖上的影片分鐘數同一個模組（ThumbDate）；下方有「可重播」或編輯工具時排在它們上面。 */}
+            {scope === "edm" && !(editUi || x.courseId) ? <ThumbDate date={thumbDateOf(x)} /> : null}
             {/* 下方一疊（杜杜龍 2026-12-09 回報「可重播的標題跑掉了」）：編輯模式的移動／更換按鈕在上、「可重播」橫條固定貼在最底下（以前橫條被往上推到卡片中間）。 */}
             {editUi || x.courseId ? (
               <View style={styles.bottomStack} pointerEvents="box-none">
+                {scope === "edm" && thumbDateOf(x) ? (
+                  <View style={{ height: 22 }} pointerEvents="none">
+                    <ThumbDate date={thumbDateOf(x)} />
+                  </View>
+                ) : null}
                 {editUi ? (
                   <View style={styles.tools} pointerEvents="box-none">
                     {<Pressable accessibilityRole="button" hitSlop={6} accessibilityLabel="往前移" disabled={i === 0} onPress={() => move(x.id, -1)} style={[styles.tbtn, i === 0 && { opacity: 0.35 }]}>

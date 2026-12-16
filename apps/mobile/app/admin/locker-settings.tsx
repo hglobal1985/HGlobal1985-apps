@@ -1,26 +1,26 @@
 import { useEffect, useState } from "react";
-import { api, LOCKER_NAME, type Rank } from "@/api/client";
+import { router } from "expo-router";
+import { api, LOCKER_NAME } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
-import { useApi, useSession } from "@/state/session";
+import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
-import { View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { Button, Card, Chips, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
+import { Card, Chips, EmptyState, Icon, NoticeBox, Screen, Section, SettingsFooter, SheetRow } from "@/ui";
 import { Stepper } from "@/ui/stepper";
 
-const KEYS = ["lockerMinRank", "lockerImgFormat", "lockerImgQuality", "lockerImgMaxSide", "lockerVideoMaxHeight", "lockerVideoKbps", "lockerVideoFps", "lockerFileMaxMb", "lockerQuotaGb", "lockerTiers"] as const;
+// 誰可以擁有、各獎銜容量搬到「儲存櫃資格與容量」（admin/locker-quota，杜杜龍 2026-12-16）。
+const KEYS = ["lockerImgFormat", "lockerImgQuality", "lockerImgMaxSide", "lockerVideoMaxHeight", "lockerVideoKbps", "lockerVideoFps", "lockerFileMaxMb"] as const;
 
 /**
  * 設定 › Line儲存櫃 › Line儲存櫃設定（超級管理員，杜杜龍 2026-12-11）：**只對 Line儲存櫃生效**的專屬設定——
- * 誰可以擁有儲存櫃、照片的存檔格式／畫質／長邊、影片壓縮規格、單一檔案上限、每位會員的空間上限。
+ * 照片的存檔格式／畫質／長邊、影片壓縮規格、單一檔案上限（誰可以擁有、各獎銜容量在「儲存櫃資格與容量」）。
  * 和「儲存空間管理」裡全站的圖片、短片設定互不影響。整頁一個儲存鈕，離開前有未存的修改會先問。
  */
 export default function LockerSettingsScreen() {
   const { member } = useSession();
   const { c } = useTheme();
   const { config, reload } = useUiConfig();
-  const ranks = useApi<Rank[]>("/ranks");
   const pick = () => Object.fromEntries(KEYS.map((k) => [k, config.app[k]])) as Pick<typeof config.app, (typeof KEYS)[number]>;
   const [v, setV] = useState(pick);
   useEffect(() => setV(pick()), KEYS.map((k) => JSON.stringify(config.app[k]))); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,12 +50,9 @@ export default function LockerSettingsScreen() {
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       <NoticeBox text={`這一頁的設定只對「${LOCKER_NAME}」生效，和「儲存空間管理」裡全站的圖片、短片設定互不影響。`} />
-      <Section title="誰可以擁有儲存櫃">
-        <Card>
-          <Select label="最低獎銜（這個獎銜以上的會員自動有自己的儲存櫃）" value={v.lockerMinRank} options={(ranks.data ?? []).filter((r) => r.code !== "none").map((r) => ({ key: r.code, label: r.name }))} onChange={(k) => set({ lockerMinRank: k })} placeholder="請選擇獎銜" />
-          <NoticeBox text="還沒到這個獎銜的會員，可以被有儲存櫃的會員加為「共同協作者」一起使用。白金以上的會員一律看得到所有人的儲存櫃。" />
-        </Card>
-      </Section>
+      <Card>
+        <SheetRow leading={<Icon name="ribbon-outline" size={22} color={c.accent} />} title="儲存櫃資格與容量" subtitle="誰可以擁有儲存櫃、各獎銜的空間上限，在這裡調整" onPress={() => router.push("/admin/locker-quota")} />
+      </Card>
       <Section title="照片（伺服器收到就壓縮）">
         <Card>
           <Chips title="存檔格式" value={v.lockerImgFormat} onChange={(k) => set({ lockerImgFormat: k })} options={[{ key: "avif", label: "AVIF（最省空間）" }, { key: "webp", label: "WebP" }, { key: "jpeg", label: "JPEG（相容性最好）" }]} />
@@ -64,23 +61,9 @@ export default function LockerSettingsScreen() {
           <NoticeBox text="會員把照片下載回手機時拿到的就是這個格式。AVIF 最省空間，但部分舊手機、舊軟體打不開；如果常有人要把照片存回手機相簿，建議改用 JPEG。" />
         </Card>
       </Section>
-      <Section title="容量上限">
+      <Section title="單一檔案上限">
         <Card>
           <Stepper label="單一檔案上限" hint="超過的檔案不會存（LINE 傳來的會標成失敗）。預設 200MB" value={v.lockerFileMaxMb} min={10} max={1000} step={10} unit="MB" onChange={(n) => set({ lockerFileMaxMb: n })} />
-          <Stepper label="沒有對應獎銜時的空間上限" hint="會員的獎銜沒有落在下面任何一級時用這個（例如只有協作身分）。0＝不限制。預設 2GB" value={v.lockerQuotaGb} min={0} max={1000} step={1} unit="GB" zero="不限制" onChange={(n) => set({ lockerQuotaGb: n })} />
-        </Card>
-      </Section>
-      <Section title="依獎銜分級的空間上限">
-        <Card>
-          <NoticeBox text="會員的獎銜達到哪一級，就用那一級的上限（取達到的最高一級）。0GB＝不限容量。要針對個別會員開放特殊容量，請到「會員空間統計」點那位會員的「容量」。" />
-          {v.lockerTiers.map((t, i) => (
-            <View key={i} style={{ gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 10 }}>
-              <Select label={`第 ${i + 1} 級：從哪個獎銜開始`} value={t.rank} options={(ranks.data ?? []).filter((r) => r.code !== "none").map((r) => ({ key: r.code, label: `${r.name}以上` }))} onChange={(k) => set({ lockerTiers: v.lockerTiers.map((x, n) => (n === i ? { ...x, rank: k } : x)) })} />
-              <Stepper label="空間上限" value={t.gb} min={0} max={1000} step={1} unit="GB" zero="不限容量" onChange={(n) => set({ lockerTiers: v.lockerTiers.map((x, k) => (k === i ? { ...x, gb: n } : x)) })} />
-              <Button variant="cancel" label="移除這一級" onPress={() => set({ lockerTiers: v.lockerTiers.filter((_, n) => n !== i) })} />
-            </View>
-          ))}
-          <Button variant="secondary" label="＋ 新增一級" disabled={v.lockerTiers.length >= 12} onPress={() => set({ lockerTiers: [...v.lockerTiers, { rank: "Platinum", gb: 10 }] })} />
         </Card>
       </Section>
     </Screen>

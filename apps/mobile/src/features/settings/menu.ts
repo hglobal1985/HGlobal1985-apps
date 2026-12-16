@@ -19,6 +19,8 @@ export type SettingsItem = {
   icon: IconName;
   /** 搜尋用的其他說法（空白分隔）。 */
   words?: string;
+  /** 合併成同一個入口的「家族」（FAMILIES 的鍵；杜杜龍 2026-12-16 後台整併）：同組分頁只佔一格，點進去上方再有家族分頁。 */
+  fam?: string;
   show: (x: SettingsCtx) => boolean;
 };
 export type SettingsGroup = { key: string; title: string; icon: IconName; items: SettingsItem[] };
@@ -28,7 +30,38 @@ const sup = (x: SettingsCtx) => x.member.titles.includes("超級管理員");
 const hq = (x: SettingsCtx) => sup(x) || x.member.titles.includes("總部秘書");
 const reviewer = (x: SettingsCtx) => !!x.member.reviewer;
 const stats = (x: SettingsCtx) => !!x.member.canViewStats;
-const item = (route: string, title: string, short: string, icon: IconName, subtitle: string, show: SettingsItem["show"], words?: string): SettingsItem => ({ route, path: `/${route.replace(/\/index$/, "")}`, title, short, subtitle, icon, show, words });
+const item = (route: string, title: string, short: string, icon: IconName, subtitle: string, show: SettingsItem["show"], words?: string, fam?: string): SettingsItem => ({ route, path: `/${route.replace(/\/index$/, "")}`, title, short, subtitle, icon, show, words, fam });
+
+/**
+ * 合併入口（杜杜龍 2026-12-16「全部一次開發執行到位」後台整併 C）：同一個家族的幾頁在同組分頁只佔一格（名稱用家族的），
+ * 點進去後上方第二排是家族分頁。這個人在家族裡只看得到一頁時，就直接用那一頁自己的名字（例如會長只看到「小編管理」）。
+ */
+export const FAMILIES: Record<string, { title: string; short: string; icon: IconName }> = {
+  owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
+  roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
+  lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
+};
+export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
+/** 把一串功能依家族合併成分頁格（順序照第一次出現）。 */
+export function tabEntries(items: SettingsItem[]): TabEntry[] {
+  const out: TabEntry[] = [];
+  const byFam = new Map<string, TabEntry>();
+  for (const i of items) {
+    const f = i.fam ? FAMILIES[i.fam] : undefined;
+    if (!f) {
+      out.push({ key: i.path, title: i.title, short: i.short, icon: i.icon, path: i.path, items: [i] });
+      continue;
+    }
+    const e = byFam.get(i.fam!);
+    if (e) e.items.push(i);
+    else {
+      const n: TabEntry = { key: `fam:${i.fam}`, title: f.title, short: f.short, icon: f.icon, path: i.path, items: [i] };
+      byFam.set(i.fam!, n);
+      out.push(n);
+    }
+  }
+  return out.map((e) => (e.items.length === 1 ? { ...e, key: e.items[0]!.path, title: e.items[0]!.title, short: e.items[0]!.short, icon: e.items[0]!.icon } : e));
+}
 
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
@@ -56,23 +89,33 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "人員與權限",
     icon: "people-outline",
     items: [
-      item("admin/assist", "協助窗口管理", "協助窗口", "git-network-outline", "指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法", sup, "窗口 上手"),
-      item("admin/couples", "夫妻管理", "夫妻管理", "heart-outline", "上手白金、上手鑽石自動顯示夫妻二人；綁定、解除、名字先後、簡稱", sup, "夫妻 配偶 上手 白金 鑽石 簡稱"),
+      item("admin/assist", "協助窗口管理", "協助窗口", "git-network-outline", "指定誰負責哪個中心、上手鑽石、上手白金、會後會小組，合併不同寫法", sup, "窗口 上手 負責人", "owner"),
+      item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心", "owner"),
+      item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員", "roles"),
+      item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯", "roles"),
+      item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯", "roles"),
       item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
-      item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯"),
-      item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員"),
-      item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯"),
-      item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心"),
     ],
   },
-  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
+  {
+    key: "sharers",
+    // 人名簿（杜杜龍 2026-12-16 後台整併 B）：人名簿、分享者綁定、夫妻、人名關聯放在同一組，上方分頁切換。
+    title: "人名簿",
+    icon: "ribbon-outline",
+    items: [
+      // 人名簿（杜杜龍 2026-12-16）：所有上台者、上手的基本資料與大頭照集中管理，資料存在中央人名簿；可用試算表匯出匯入。
+      item("admin/people-book", "人名簿", "人名簿", "id-card-outline", "所有人的名字、職稱、獎銜、中心、大頭照集中管理；可搜尋、篩選缺資料的人，也能用試算表批次匯出匯入", sup, "人名簿 人名 名字 職稱 大頭照 照片 上台者 上手 基本資料 試算表 匯入 匯出 Excel"),
+      item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"),
+      item("admin/couples", "夫妻管理", "夫妻管理", "heart-outline", "上手白金、上手鑽石自動顯示夫妻二人；綁定、解除、名字先後、簡稱", sup, "夫妻 配偶 上手 白金 鑽石 簡稱"),
+      item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
+    ],
+  },
   {
     key: "search",
     title: "搜尋",
     icon: "search-outline",
     items: [
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
-      item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
     ],
   },
   {
@@ -101,11 +144,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Line儲存櫃",
     icon: "file-tray-full-outline",
     items: [
-      item("admin/locker-stats", "會員空間統計", "空間統計", "pie-chart-outline", "每位會員的 Line儲存櫃用了多少空間、各類型幾個，點一下跳到他的儲存櫃；LINE 收訊狀態", sup, "Line LINE 儲存櫃 空間 容量 統計 會員 收訊 webhook"),
-      item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "誰可以擁有儲存櫃、照片與影片的畫質壓縮、單檔與每人空間上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 獎銜"),
+      item("admin/locker-stats", "會員空間統計", "空間統計", "pie-chart-outline", "每位會員的 Line儲存櫃用了多少空間、各類型幾個，點一下跳到他的儲存櫃；LINE 收訊狀態", sup, "Line LINE 儲存櫃 空間 容量 統計 會員 收訊 webhook", "lockerMembers"),
+      item("admin/line-binds", "LINE 綁定狀況", "LINE 綁定", "link-outline", "每位會員綁了哪個 LINE 帳號、什麼時候綁的、存了幾個檔案；還沒綁定的也列出來", sup, "LINE 綁定 帳號 儲存櫃", "lockerMembers"),
+      item("admin/locker-quota", "儲存櫃資格與容量", "資格與容量", "ribbon-outline", "誰可以擁有儲存櫃（最低獎銜）、各獎銜的空間上限，可新增或移除獎銜級距，上方預覽會員看到的資格表", sup, "Line LINE 儲存櫃 資格 容量 空間 上限 獎銜 GB 3% 15% 白金 鑽石"),
+      item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
-      item("admin/locker-rules", "Line儲存櫃規則", "規則總覽", "document-text-outline", "彙整 Line儲存櫃所有規則：誰可以用、綁定、LINE 收什麼、重複檔案、回覆方式、網址、預覽卡片、瀏覽權限，只能看", sup, "Line LINE 儲存櫃 規則 回覆 綁定 重複 網址 會員編號"),
-      item("admin/line-binds", "LINE 綁定狀況", "LINE 綁定", "link-outline", "每位會員綁了哪個 LINE 帳號、什麼時候綁的、存了幾個檔案；還沒綁定的也列出來", sup, "LINE 綁定 帳號 儲存櫃"),
     ],
   },
   {
@@ -114,12 +157,21 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "images-outline",
     items: [
       item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
-      item("admin/attach-icons", "附件圖示", "附件圖示", "attach-outline", "總覽各種附件來源（iShare、微信、FB、IG、YouTube、PDF、簡報、Canva、其他）對應的圖示與判斷規則", sup, "附件 圖示 icon logo 來源 ishare 微信 facebook instagram pdf 簡報 canva"),
-      item("admin/cover-rules", "影片封面規則", "封面規則", "film-outline", "YouTube、Mux 影片封面圖的三個順位（指定的那一格＞開始時間＋20 秒＞連結預設縮圖）與目前抓圖狀態，只能看", sup, "封面 縮圖 影格 截圖 抓圖 youtube mux 順位"),
-      item("admin/elder-features", "至尊模式功能總覽", "至尊功能", "ribbon-outline", "至尊模式（長輩大字版）和超派模式比起來，哪些功能有開、哪些沒開、版面哪裡不同（只能看）", sup, "至尊 長輩 大字 模式 功能 超派"),
-      item("admin/mini-bubble-rules", "小圓圖規則", "小圓圖規則", "ellipse-outline", "迷你播放器縮成圓形小圓圖時顯示什麼的三個順位（分享者大頭照輪播＞教材封面圖＞影片播放中的畫面），只能看", sup, "迷你 播放器 小圓圖 圓形 大頭照 分享者 封面 輪播 順位"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
+    ],
+  },
+  {
+    // 規則總覽（杜杜龍 2026-12-16 後台整併 D）：只能看的規則頁集中成一組，上方分頁切換。
+    key: "rules",
+    title: "規則總覽",
+    icon: "book-outline",
+    items: [
+      item("admin/cover-rules", "影片封面規則", "封面規則", "film-outline", "YouTube、Mux 影片封面圖的三個順位（指定的那一格＞開始時間＋20 秒＞連結預設縮圖）與目前抓圖狀態，只能看", sup, "封面 縮圖 影格 截圖 抓圖 youtube mux 順位"),
+      item("admin/mini-bubble-rules", "小圓圖規則", "小圓圖規則", "ellipse-outline", "迷你播放器縮成圓形小圓圖時顯示什麼的三個順位（分享者大頭照輪播＞教材封面圖＞影片播放中的畫面），只能看", sup, "迷你 播放器 小圓圖 圓形 大頭照 分享者 封面 輪播 順位"),
+      item("admin/elder-features", "至尊模式功能總覽", "至尊功能", "ribbon-outline", "至尊模式（長輩大字版）和超派模式比起來，哪些功能有開、哪些沒開、版面哪裡不同（只能看）", sup, "至尊 長輩 大字 模式 功能 超派"),
+      item("admin/attach-icons", "附件圖示", "附件圖示", "attach-outline", "總覽各種附件來源（iShare、微信、FB、IG、YouTube、PDF、簡報、Canva、其他）對應的圖示與判斷規則", sup, "附件 圖示 icon logo 來源 ishare 微信 facebook instagram pdf 簡報 canva"),
+      item("admin/locker-rules", "Line儲存櫃規則", "儲存櫃規則", "document-text-outline", "彙整 Line儲存櫃所有規則：誰可以用、綁定、LINE 收什麼、重複檔案、回覆方式、網址、預覽卡片、瀏覽權限，只能看", sup, "Line LINE 儲存櫃 規則 回覆 綁定 重複 網址 會員編號"),
     ],
   },
   {

@@ -1,4 +1,5 @@
 import { sizeText } from "@/features/format";
+import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
@@ -25,13 +26,13 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
 import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
-import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, levelOf, LockerMenuSheet, LockerTermsSheet, MembersSheet, MoveSheet, NameSheet, PUBLIC_LEVEL_TITLE, PublicLevelSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, levelOf, LockerMenuSheet, MembersSheet, MoveSheet, NameSheet, PUBLIC_LEVEL_TITLE, PublicLevelSheet } from "./locker-sheets";
 import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
-import { bytesText, dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
+import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "terms" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -102,6 +103,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     api("PUT", "/locker/search-scope", { scope: x }).catch(() => undefined); // 訪客存不了：只在這個畫面記著
   };
   const closeSearch = () => (setSq(""), setFound(null));
+  const [findOpen, setFindOpen] = useState(false);
+  const toggleFind = () => (findOpen ? (closeSearch(), setFindOpen(false)) : setFindOpen(true));
   const [step, setStep] = useState<UploadStep | null>(null);
   const [w, setW] = useState(0);
   const canEdit = !!data?.locker.can.edit;
@@ -173,35 +176,42 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const empty = !items.length && !(tab === "all" && folders.length);
   return (
     <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      {/* 上方區塊（杜杜龍 2026-12-12 選 B 款）：標題＋ⓘ（看使用規則）、右邊重新整理與設定兩顆小圓鈕；下一行小字（誰可以看・中心・已用容量）；
-          再下面一整列常駐搜尋框。這一塊連同目前位置、分類標籤，往下滑時永久釘在頂端（網頁 position: sticky）。 */}
+      {/* 上方區塊（杜杜龍 2026-12-12 選 B 款，2026-12-16 改）：標題、右邊搜尋／重新整理／設定三顆小圓鈕；（下一行灰色小字 2026-12-16 移除，資訊都在設定面板）；
+          搜尋框預設收起，按搜尋鈕才浮出（蓋在內容上面）；使用規則搬進設定面板。這一塊連同目前位置、分類標籤，往下滑時永久釘在頂端（網頁 position: sticky）。 */}
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
           {/* 標題與下一行資訊各自強制一行、放不下自動縮小字（杜杜龍 2026-12-12）；自己的儲存櫃寫「我的LINE儲存櫃」，不顯示全名。 */}
-          <Pressable accessibilityRole="button" accessibilityLabel="查看使用規則" onPress={() => setSheet({ t: "terms" })} style={styles.title}>
+          <View style={styles.title}>
             <FitLine text={owner === member?.sub ? "我的LINE儲存櫃" : `${locker.ownerName}的${LOCKER_NAME}`} max={18} min={11} bold />
-            <Icon name="information-circle-outline" size={20} color={c.accentText} />
+          </View>
+          {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
+          <Pressable accessibilityRole="button" accessibilityLabel={findOpen ? "收起搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: findOpen }} hitSlop={4} onPress={toggleFind} style={[styles.round, { backgroundColor: findOpen ? c.accent : c.accentSoft }]}>
+            <Icon name={findOpen ? "close" : "search"} size={20} color={findOpen ? c.textOnAccent : c.accentText} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" hitSlop={4} disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
             <Icon name="refresh-outline" size={20} color={c.accentText} />
           </Pressable>
-          {locker.can.manage ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
-              <Icon name="settings-outline" size={20} color={c.accentText} />
-            </Pressable>
-          ) : null}
+          {/* 設定鈕人人都有（裡面有使用規則）；不是主人時管理項目灰色不能按。 */}
+          <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定與使用規則" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
+            <Icon name="settings-outline" size={20} color={c.accentText} />
+          </Pressable>
         </View>
-        <FitLine text={[locker.publicOnly ? "你看到的是公開給所有會員的內容" : "團隊、同中心與白金以上可看", locker.centerLabel, canEdit ? `已用 ${bytesText(locker.bytes)}${locker.quotaBytes ? `／${bytesText(locker.quotaBytes)}` : ""}` : ""].filter(Boolean).join("・")} max={12} min={8} muted />
+        {/* 標題下那一行灰色小字（誰可以看・中心・已用容量）已移除（杜杜龍 2026-12-16）：同樣的資訊都在右上角齒輪「儲存櫃設定」裡。 */}
       </View>
-      <AlbumSearchBar q={sq} setQ={setSq} noTag placeholder="搜尋檔名、文字、日期（例：12/11）" />
-      {/* 有打字才顯示搜尋範圍（預設只搜這個儲存櫃；切換後記住）與結果說明。 */}
-      {searching ? (
-        <View style={{ gap: space.sm }}>
-          <SegmentTabs options={(["own", "all"] as const).map((k) => ({ key: k, label: LOCKER_SEARCH_SCOPE_LABEL[k] }))} value={scope ?? "own"} onChange={pickScope} />
-          <AppText variant="caption" tone="muted">
-            {hits === null ? "搜尋中…" : `找到 ${hits!.items.length} 個檔案${hits!.folders.length ? `、${hits!.folders.length} 個資料夾` : ""}${hits!.more ? "（只列最新的 200 個，請多打幾個字縮小範圍）" : ""}`}
-          </AppText>
+      {/* 浮動搜尋框：蓋在下面內容上面，不推動版面（杜杜龍 2026-12-16）。打字後才出現搜尋範圍與結果說明。 */}
+      {findOpen ? (
+        <View style={[styles.findPop, { backgroundColor: c.background, borderColor: c.border }]}>
+          <AlbumSearchBar q={sq} setQ={setSq} noTag autoFocus placeholder="搜尋檔名、文字、日期（例：12/11）" />
+          {/* 有打字才顯示搜尋範圍（預設只搜這個儲存櫃；切換後記住）與結果說明。 */}
+          {searching ? (
+            <View style={{ gap: space.sm }}>
+              <SegmentTabs options={(["own", "all"] as const).map((k) => ({ key: k, label: LOCKER_SEARCH_SCOPE_LABEL[k] }))} value={scope ?? "own"} onChange={pickScope} />
+              <AppText variant="caption" tone="muted">
+                {hits === null ? "搜尋中…" : `找到 ${hits!.items.length} 個檔案${hits!.folders.length ? `、${hits!.folders.length} 個資料夾` : ""}${hits!.more ? "（只列最新的 200 個，請多打幾個字縮小範圍）" : ""}`}
+              </AppText>
+            </View>
+          ) : null}
         </View>
       ) : null}
       {/* 目前位置：在子資料夾裡才顯示，每一段都可以點回去。 */}
@@ -261,11 +271,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                 </>
               ) : null}
               {it.public && canEdit ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>🌐</AppText> : null}
-              {it.kind === "image" && it.eventDate ? (
-                <AppText variant="caption" style={[styles.badge, THUMB_TEXT_FX]}>
-                  📅 {Number(it.eventDate.slice(5, 7))}/{Number(it.eventDate.slice(8, 10))}
-                </AppText>
-              ) : null}
+              {/* 活動日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，不加圖示，和縮圖上的影片分鐘數同一個模組。 */}
+              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={thumbDateOf(it)} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>
@@ -300,10 +307,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
 
       {menu ? <ItemMenuSheet item={menu} shareParts={shareParts(menu)} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
       {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
-      {sheet?.t === "menu" ? <LockerMenuSheet locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: what }))} /> : null}
+      {sheet?.t === "menu" ? <LockerMenuSheet canEdit={canEdit} locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(what) => (reload(), setSheet(what === "url" ? { t: "lockerUrl" } : { t: "members" }))} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
       {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
-      {sheet?.t === "terms" ? <LockerTermsSheet onClose={() => setSheet(null)} /> : null}
       {sheet?.t === "members" ? <MembersSheet locker={locker} onClose={() => setSheet(null)} onChanged={reload} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
@@ -364,6 +370,8 @@ const styles = StyleSheet.create({
   title: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, minHeight: 38 },
   round: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" }, // 縮小（杜杜龍 2026-12-12），hitSlop 補足觸控範圍
   // 上方區塊往下滑時釘在頂端（杜杜龍 2026-12-12）；網頁用 sticky，手機原生版沒有 sticky，照常排列。
+  // 浮動搜尋框：貼在上方區塊標題列下面，蓋住下面的內容（不佔版面）。
+  findPop: { position: "absolute", left: 0, right: 0, top: 64, zIndex: 20, gap: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, ...(Platform.OS === "web" ? ({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) : { elevation: 6 }) },
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, bottom: 4, color: "#fff", fontWeight: "700" },

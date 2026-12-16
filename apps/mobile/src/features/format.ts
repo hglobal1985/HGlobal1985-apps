@@ -94,13 +94,8 @@ export function centerShort(label: string): string {
 /** 檔案大小：統一用 MB、小數一位（杜杜龍 2026-12-07；不到 0.1MB 顯示 0.1MB）；沒有大小回空字串。 */
 export const sizeText = (bytes: number | null | undefined): string => (!bytes || bytes <= 0 ? "" : `${Math.max(0.1, Math.round(bytes / 104857.6) / 10).toFixed(1)}MB`);
 
-export const minutesText = (m: number | null | undefined): string => {
-  if (!m || m <= 0) return "";
-  if (m <= 60) return `${m}分鐘`;
-  const h = Math.floor(m / 60);
-  const r = Math.round(m % 60);
-  return r ? `${h}小時${r}分鐘` : `${h}小時`;
-};
+/** 分鐘數文字的正本搬到共用元件 `ui/thumb-duration.tsx`（杜杜龍 2026-12-16，相簿等共用元件也要用）。 */
+export { minutesText } from "@/ui/thumb-duration";
 
 /** 章節的分享者顯示：「李講師﹒白金﹒經理」（姓名、獎銜、職稱用「﹒」連接，不加「分享者：」標題；沒填的略過；三者都沒填回空字串。杜杜龍 2026-11-16 全站統一）。 */
 /** 多位分享者（最多 5 位）每位一行用：姓名＋「獎銜·職稱」（杜杜龍 2026-12-04 選款式 A：一人一行）。 */

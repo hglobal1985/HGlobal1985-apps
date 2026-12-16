@@ -132,6 +132,7 @@ function AppStack() {
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
             <Stack.Screen name="admin/sharers" options={{ title: "分享者與會員綁定" }} />
+            <Stack.Screen name="admin/people-book" options={{ title: "人名簿" }} />
             <Stack.Screen name="admin/app-settings" options={{ title: "APP 數值設定" }} />
             <Stack.Screen name="admin/notice-delivery" options={{ title: "通知寄送設定" }} />
             <Stack.Screen name="admin/share-defaults" options={{ title: "分享預設值" }} />
@@ -166,6 +167,7 @@ function AppStack() {
             <Stack.Screen name="admin/storage" options={{ title: "儲存空間管理" }} />
             <Stack.Screen name="admin/locker-stats" options={{ title: "會員空間統計" }} />
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
+            <Stack.Screen name="admin/locker-quota" options={{ title: "儲存櫃資格與容量" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />

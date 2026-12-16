@@ -8,20 +8,28 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { splitWalk } from "@/features/courses/center-schedule";
 
-/** 停車資訊多筆（存成換行分隔；每筆「名稱｜網址」，網址可省略）。 */
+/** 停車資訊多筆（存成換行分隔；每筆「名稱｜網址｜步行分鐘」，網址與分鐘可省略）。 */
 export const parkingLines = (s?: string | null) => (s ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
-type Row = { name: string; url: string };
+type Row = { name: string; url: string; walk: string };
+const EMPTY: Row = { name: "", url: "", walk: "" };
 const toRow = (line: string): Row => {
-  const [a, ...rest] = line.split("｜");
+  const { rest: parts, walk } = splitWalk(line);
+  const [a, ...rest] = parts;
   const a1 = (a ?? "").trim();
-  if (!rest.length && /^https?:\/\//i.test(a1)) return { name: "", url: a1 };
-  return { name: a1, url: rest.join("｜").trim() };
+  const w = walk ? String(walk) : "";
+  if (!rest.length && /^https?:\/\//i.test(a1)) return { name: "", url: a1, walk: w };
+  return { name: a1, url: rest.join("｜").trim(), walk: w };
 };
 const toLine = (r: Row) => {
   const name = r.name.replace(/｜/g, " ").trim();
   const url = r.url.trim();
-  return name && url ? `${name}｜${url}` : name || url;
+  const base = name && url ? `${name}｜${url}` : name || url;
+  // 步行分鐘（杜杜龍 2026-12-16）：放最後一段；只有名稱時中間留空（「名稱｜｜5」）。
+  const w = /^\d{1,2}$/.test(r.walk) && +r.walk >= 1 && +r.walk <= 60 ? String(+r.walk) : "";
+  if (!base || !w) return base;
+  return url ? `${base}｜${w}` : `${base}｜｜${w}`;
 };
 
 const move = (r: Row[], i: number, d: -1 | 1) => {
@@ -48,7 +56,7 @@ export function Tool({ icon, label, onPress, disabled, danger, active }: { icon:
  */
 export function CenterParkingField({ center, current, onSaved }: { center: string; current: string; onSaved: () => void }) {
   const { c } = useTheme();
-  const init = (): Row[] => (parkingLines(current).length ? parkingLines(current).map(toRow) : [{ name: "", url: "" }]);
+  const init = (): Row[] => (parkingLines(current).length ? parkingLines(current).map(toRow) : [{ ...EMPTY }]);
   const [rows, setRows] = useState<Row[]>(init);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -104,18 +112,34 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
     <View style={{ gap: space.xs }}>
       <AppText variant="callout">停車資訊</AppText>
       <AppText variant="caption" tone="muted">
-        可以填多筆。每筆填「名稱」；有地圖網址就按剪貼簿圖示貼上（名稱空著時會自動抓網址的名稱），課表卡上會出現「導航 ›」可以點開；只填名稱＝文字提醒（例如「大樓無停車位，請勿停騎樓」）。
+        可以填多筆。每筆填「名稱」，也可以填「步行到中心約幾分鐘」；有地圖網址就按剪貼簿圖示貼上（名稱空著時會自動抓網址的名稱），課表卡上會出現「導航 ›」可以點開；只填名稱＝文字提醒（例如「大樓無停車位，請勿停騎樓」）。
       </AppText>
       {rows.map((v, i) => (
         <View key={i} style={[styles.item, { borderColor: c.border }]}>
           <TextInput {...NO_AUTOFILL}
             value={v.name}
             onChangeText={(t) => setRows((r) => r.map((x, j) => (j === i ? { ...x, name: t.slice(0, 60) } : x)))}
-            placeholder={fetching[i] ? "正在抓取網址的名稱…" : "名稱，例如：嘉豐公有停車場（步行 3 分）"}
+            placeholder={fetching[i] ? "正在抓取網址的名稱…" : "名稱，例如：嘉豐公有停車場"}
             placeholderTextColor={c.textMuted}
             accessibilityLabel={`停車資訊第 ${i + 1} 筆名稱`}
             style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
           />
+          {/* 步行到中心幾分鐘（杜杜龍 2026-12-16）：可不填，只收 1～60；課表卡在名稱下方顯示「步行約 N 分鐘到中心」。 */}
+          <View style={styles.walkRow}>
+            <AppText variant="caption" tone="muted">步行到中心約</AppText>
+            <TextInput {...NO_AUTOFILL}
+              value={v.walk}
+              onChangeText={(t) => setRows((r) => r.map((x, j) => (j === i ? { ...x, walk: t.replace(/\D/g, "").slice(0, 2) } : x)))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              placeholder="不填"
+              placeholderTextColor={c.textMuted}
+              accessibilityLabel={`停車資訊第 ${i + 1} 筆步行到中心幾分鐘`}
+              style={[styles.input, styles.walkInput, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
+            />
+            <AppText variant="caption" tone="muted">分鐘</AppText>
+            {v.walk && (+v.walk < 1 || +v.walk > 60) ? <AppText variant="caption" tone="danger">請填 1～60</AppText> : null}
+          </View>
           {/* 網址不顯示（杜杜龍 2026-12-11）：只有圖示鈕——上移、下移、貼上網址、清除網址、刪除這一筆（並排，沒有文字）。 */}
           <View style={styles.tools}>
             <AppText variant="caption" tone="muted" style={{ flex: 1 }} numberOfLines={1}>
@@ -125,12 +149,12 @@ export function CenterParkingField({ center, current, onSaved }: { center: strin
             <Tool icon="arrow-down" label={`第 ${i + 1} 筆下移`} disabled={i === rows.length - 1} onPress={() => setRows((r) => move(r, i, 1))} />
             <Tool icon="clipboard-outline" label={`第 ${i + 1} 筆貼上網址`} active={!!v.url} onPress={() => void pasteUrl(i)} />
             <Tool icon="close-circle-outline" label={`第 ${i + 1} 筆清除網址`} disabled={!v.url} onPress={() => setRows((r) => r.map((x, j) => (j === i ? { ...x, url: "" } : x)))} />
-            <Tool icon="trash-outline" label={`刪除第 ${i + 1} 筆`} danger onPress={() => setRows((r) => (r.length > 1 ? r.filter((_, j) => j !== i) : [{ name: "", url: "" }]))} />
+            <Tool icon="trash-outline" label={`刪除第 ${i + 1} 筆`} danger onPress={() => setRows((r) => (r.length > 1 ? r.filter((_, j) => j !== i) : [{ ...EMPTY }]))} />
           </View>
         </View>
       ))}
       <View style={styles.row}>
-        {rows.length < 10 ? <Button variant="ghost" label="＋新增一筆" disabled={busy} onPress={() => setRows((r) => [...r, { name: "", url: "" }])} /> : null}
+        {rows.length < 10 ? <Button variant="ghost" label="＋新增一筆" disabled={busy} onPress={() => setRows((r) => [...r, { ...EMPTY }])} /> : null}
       </View>
       {err ? (
         <AppText variant="caption" tone="danger">
@@ -147,5 +171,7 @@ const styles = StyleSheet.create({
   tool: { width: 44, height: 44, borderRadius: radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
   del: { width: minTouch, height: minTouch, alignItems: "center", justifyContent: "center" },
+  walkRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  walkInput: { width: 76, textAlign: "center", paddingHorizontal: space.xs },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
 });
