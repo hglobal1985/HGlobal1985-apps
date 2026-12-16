@@ -6,7 +6,8 @@
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
-import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
+import { ranks } from "./core/base.ts";
+import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
@@ -335,7 +336,8 @@ export async function destinationOf(env: Env, db: D1Database, bind: { member_sub
   const collab = await db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at LIMIT 1").bind(me).first<{ owner_sub: string; owner_name: string }>();
   if (collab) return { owner: collab.owner_sub, ownerName: collab.owner_name, mine: false, reason: "" };
   const cfg = (await loadConfig(db)).app;
-  const rankName = (await db.prepare("SELECT name FROM ranks WHERE code = ?").bind(cfg.lockerMinRank).first<{ name: string }>())?.name ?? "指定獎銜";
+  const rankMap = await ranks(db);
+  const rankName = rankMap.get(lockerGateRank(cfg, rankMap))?.name ?? "指定獎銜";
   return { owner: null, ownerName: "", mine: false, reason: `「${LOCKER_NAME}」目前開放給「${rankName}」以上的會員，或是被加為共同協作者的會員使用。` };
 }
 

@@ -6,7 +6,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
@@ -61,7 +61,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   return {
     configured: lineConfigured(ctx.env),
     eligible,
-    minRankName: rankMap.get(cfg.app.lockerMinRank)?.name ?? "",
+    minRankName: rankMap.get(lockerGateRank(cfg.app, rankMap))?.name ?? "",
     termsOk: ((await termsP)?.v ?? 0) >= LOCKER_TERMS_VERSION,
     lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
     locker,

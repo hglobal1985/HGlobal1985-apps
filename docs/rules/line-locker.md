@@ -256,3 +256,8 @@
   - 讀到的日期不可晚於上傳日的隔天（拍攝一定在上傳之前），否則當作讀錯；讀到就寫進 `taken_at`，縮圖日期自動變成這一天。讀不到標 `none`，不再重試。
 - **排程與開關**：`ai-batch.ts` 第五個工作 `locker stamp`，開關 `aiOnStamp`、順序 `aiPrioStamp`（預設開、排第 5；所有順序上限改成 1～5）。畫面在「設定 › AI 文字辨識 › 辨識優先順序與開關」那一列，同頁多一張「Line儲存櫃的日期浮水印」進度卡（`GET /admin/ai/progress` 的 `stamp`，含讀到日期的數量 `found`）。
 - 測試：`apps/launch/tests/locker-stamp.test.ts`。
+
+## 取消「沒有對應一級時的預設容量」（杜杜龍 2026-12-16）
+- 設定 ›「儲存櫃資格與容量」移除最下面「沒有對應一級時／預設容量」：**會員的獎銜沒有對應任何一級容量＝不開放使用**。
+- 後端 `quotaFor` 沒有對應一級回 `source: "none"`（不再用 `app.lockerQuotaGb`，欄位留著只為相容）；`addLockerFile` 遇到 `none` 拒絕存檔；儲存櫃資訊的上限顯示成已滿；「會員空間統計」顯示「未開放（獎銜沒有對應一級）」。會員中心暫時查不到獎銜時不記快取，下一次再問。
+- 實際門檻＝最低獎銜和最低一級容量取較高的（後端 `core/locker.ts` 的 `lockerGateRank`、前端 `features/locker/locker-quota.tsx` 同名函式）：`canOwnLocker`、介紹頁「誰可以擁有」、LINE 不符合資格的回覆、規則總覽都用它。設定頁最低獎銜低於第一級時會出現黃色提醒。創辦人與「特殊指定」容量不受影響。

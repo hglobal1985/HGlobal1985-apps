@@ -1,6 +1,7 @@
 import { View } from "react-native";
 import { LOCKER_NAME } from "@/api/client";
 import { LOCKER_RULES } from "@/features/locker/locker-rules";
+import { lockerGateRank } from "@/features/locker/locker-quota";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -23,8 +24,10 @@ export default function LockerRulesScreen() {
       </Screen>
     );
   const app = config.app;
-  const minRank = (Array.isArray(ranks.data) ? ranks.data.find((r) => r.code === app.lockerMinRank)?.name : "") || "白金";
-  const fill = (t: string) => t.replace(/\{minRank\}/g, minRank).replace(/\{fileMax\}/g, String(app.lockerFileMaxMb)).replace(/\{quota\}/g, app.lockerQuotaGb ? `${app.lockerQuotaGb}GB` : "不限");
+  const rankList = Array.isArray(ranks.data) ? ranks.data : [];
+  const gate = lockerGateRank(app.lockerMinRank, app.lockerTiers, rankList);
+  const minRank = rankList.find((r) => r.code === gate)?.name || "白金";
+  const fill = (t: string) => t.replace(/\{minRank\}/g, minRank).replace(/\{fileMax\}/g, String(app.lockerFileMaxMb));
   return (
     <Screen header={false}>
       <AppText variant="caption" tone="muted">

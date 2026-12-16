@@ -315,7 +315,7 @@ export type AppSettings = {
    * Line儲存櫃專屬設定（杜杜龍 2026-12-11，在「設定 › Line儲存櫃」調整，只對 Line儲存櫃生效）：
    * lockerMinRank＝幾級以上的會員可以擁有儲存櫃（預設 3%，杜杜龍 2026-12-16 下修）；照片的存檔格式、畫質、長邊上限（伺服器收到就壓）；
    * 影片規格（LINE 傳來的影片先原檔存，有編輯權的人用瀏覽器打開儲存櫃時再依這個規格壓）；
-   * lockerFileMaxMb＝單一檔案上限；lockerQuotaGb＝每位會員的空間上限（0＝不限）。
+   * lockerFileMaxMb＝單一檔案上限；lockerQuotaGb＝舊的統一上限（2026-12-16 起不再使用：沒有對應一級＝不開放）。
    */
   lockerMinRank: string;
   /**
@@ -335,7 +335,7 @@ export type AppSettings = {
   lockerVideoFps: number;
   lockerFileMaxMb: number;
   lockerQuotaGb: number;
-  /** 依獎銜分級的容量（杜杜龍 2026-12-12）：會員獎銜達到的最高一級為準；gb＝0 表示不限。沒有達到任何一級用 lockerQuotaGb。 */
+  /** 依獎銜分級的容量（杜杜龍 2026-12-12）：會員獎銜達到的最高一級為準；gb＝0 表示不限。沒有達到任何一級＝不開放使用（杜杜龍 2026-12-16）。 */
   lockerTiers: { rank: string; gb: number }[];
   /** Cloudflare 即時縮圖（杜杜龍 2026-11-20 小範圍試用）：封面縮圖的所有選項，在「設定 › Cloudflare即時縮圖」調整。 */
   thumb: ThumbSettings;
