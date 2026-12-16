@@ -10,7 +10,7 @@ import { loadConfig } from "./ui-config.ts";
 import { deleteItems, itemShareToken } from "./core/locker.ts";
 import { lockerCodeOf } from "./core/locker-code.ts";
 import { ensureShareNos } from "./core/locker-share-no.ts";
-import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, toLevel, type LockerLevel } from "./contract/locker.ts";
+import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, lockerLevelLabels, toLevel, type LockerLevel } from "./contract/locker.ts";
 import type { Rights } from "./core/course-admin.ts";
 import type { Session } from "./core/base.ts";
 import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type ScheduleUndo } from "./core/center-publish.ts";
@@ -45,8 +45,27 @@ export function classifyPoster(text: string, date: string | null, uploaded = new
     }
     return null;
   }
-  if (date && t.trim().length >= LOCKER_POSTER_MIN_TEXT) return { kind: "edm", date };
+  if (date && t.trim().length >= LOCKER_POSTER_MIN_TEXT && looksLikeEdm(t, date, uploaded)) return { kind: "edm", date };
   return null;
+}
+
+/**
+ * 是不是活動 EDM（杜杜龍 2026-12-16 回報：一張晚餐照片被當成 EDM。原因是照片上相機壓的拍攝時間「苗栗縣 2026年11月27日 19:19」被當成活動日期）：
+ * ① 拍照時間浮水印（年月日＋時:分，或 2026/11/27 19:19 這種）整行不算，日期只出現在浮水印裡就不是 EDM；
+ * ② 活動日期比傳的那天早超過 7 天（已經過去很久的活動）不問；
+ * ③ 要有活動的字眼：星期（二）、報名、地點／地址／教室／場館／會場、時間、主持／主講／講師／分享、歡迎、說明會／講座／課程／會議／活動／研習、免費、入場、名額。
+ */
+const CAMERA_STAMP = /(?:20\d{2}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|20\d{2}[/.-]\d{1,2}[/.-]\d{1,2})\s*(?:[（(][^)）]{1,3}[)）])?\s*(?:上午|下午|AM|PM)?\s*\d{1,2}[:：]\d{2}(?:[:：]\d{2})?/i;
+const EDM_WORD = /[（(][一二三四五六日天][)）]|星期[一二三四五六日天]|週[一二三四五六日]|報名|地點|地址|教室|場館|會場|時間|主持|主講|講師|分享|歡迎|說明會|講座|課程|會議|活動|研習|免費|入場|名額|邀請|聚餐|餐敘|球敘/;
+export function looksLikeEdm(text: string, date: string, uploaded = new Date()): boolean {
+  const lines = text.split(/\n/);
+  const rest = lines.filter((l) => !CAMERA_STAMP.test(l)).join("\n");
+  const [, mm, dd] = date.split("-").map(Number);
+  // 浮水印以外的文字裡要看得到這個日期（11/27、11月27日、11.27）
+  const dateHere = new RegExp(`(?:^|[^\\d])0?${mm}\\s*[/月.]\\s*0?${dd}(?:[^\\d]|$)`).test(rest);
+  if (!dateHere && lines.some((l) => CAMERA_STAMP.test(l))) return false;
+  if (Date.parse(`${date}T23:59:59+08:00`) < uploaded.getTime() - 7 * 86400_000) return false;
+  return EDM_WORD.test(rest);
 }
 
 // ---------- 誰可以上架（LINE 沒有登入，用會員上次打開 App 時記下的權限） ----------
@@ -163,6 +182,18 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
 
 /** 「誰看得到」選項前面的小圖示（LINE 卡片用表情符號）。 */
 const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒" };
+type LevelLabels = Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
+/** 五種權限的名稱（套用「設定 › 誰看得到的名稱」的自訂名稱，杜杜龍 2026-12-16）。 */
+export async function levelLabelsOf(db: D1Database): Promise<LevelLabels> {
+  const app = await loadConfig(db).then((c) => c.app).catch(() => null);
+  return lockerLevelLabels(app?.lockerLevelTitles);
+}
+/** 「寰宇白金以上」選項的圖示＝白金獎銜徽章圖（中央給的網址，會員打開 App 時順手記下；還沒有就用 🎖️）。 */
+export async function platinumBadgeOf(db: D1Database): Promise<string | null> {
+  const r = await db.prepare("SELECT value FROM ui_settings WHERE key = 'locker_platinum_badge'").first<{ value: string }>().catch(() => null);
+  const u = r ? (JSON.parse(r.value) as { url?: string }).url : undefined;
+  return u && /^https:\/\//.test(u) ? u : null;
+}
 const txt = (text: string, o: Record<string, unknown> = {}) => ({ type: "text", text: text.slice(0, 300), wrap: true, ...o });
 const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.display.slice(0, 300) } });
 
@@ -175,7 +206,8 @@ const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "s
  * - 最下面「打開我的儲存櫃」（取代文字裡的網址，LINE 就不會多冒一張網址預覽卡）＋「收回」。
  * 文字只寫重點、正面表述（杜杜龍 2026-12-16）。全部都是免費的回覆訊息。
  */
-export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[]; summary?: string; link?: string; level?: "ask" | LockerLevel }): LineMessage {
+export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[]; summary?: string; link?: string; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
+  const L = o.labels ?? LOCKER_LEVEL_LABEL;
   const body: Record<string, unknown>[] = [];
   if (o.offers.length) {
     body.push(txt(o.offers.length === 1 ? `要上架「${offerTitle(o.offers[0]!)}」嗎？` : `要上架這 ${o.offers.length} 張嗎？`, { size: "md", weight: "bold", color: "#123B2A" }));
@@ -184,10 +216,11 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
     body.push({ type: "separator", margin: "md" });
   }
   if (o.level === "ask") {
-    body.push(txt("👀 誰看得到？請點一個", { size: "md", weight: "bold", color: "#123B2A", margin: o.offers.length ? "md" : "none" }));
+    // 不放任何小字說明（杜杜龍 2026-12-16）：只有標題與五個名稱。
+    body.push(txt("👀 誰看得到？", { size: "md", weight: "bold", color: "#123B2A", margin: o.offers.length ? "md" : "none" }));
     for (const l of LOCKER_LEVELS) {
       const on = l === LOCKER_LEVEL_DEFAULT;
-      const lab = LOCKER_LEVEL_LABEL[l];
+      const lab = L[l];
       body.push({
         type: "box",
         layout: "horizontal",
@@ -200,13 +233,14 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
         alignItems: "center",
         action: { type: "postback", label: `${lab.short}${on ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${o.undoId}`, displayText: `誰看得到：${lab.title}` },
         contents: [
-          txt(LEVEL_EMOJI[l], { size: "xl", flex: 0, gravity: "center" }),
-          { type: "box", layout: "vertical", flex: 1, contents: [txt(`${lab.title}${on ? "（預設）" : ""}`, { size: "md", weight: "bold", color: "#123B2A" }), txt(lab.sub, { size: "xs", color: "#5B7366" })] },
+          // 白金：用白金獎銜徽章圖（杜杜龍 2026-12-16）；其他用表情符號。
+          l === "platinum" && o.platinumBadge ? { type: "image", url: o.platinumBadge, size: "28px", aspectMode: "fit", aspectRatio: "1:1", flex: 0, gravity: "center" } : txt(LEVEL_EMOJI[l], { size: "xl", flex: 0, gravity: "center" }),
+          txt(`${lab.title}${on ? "（預設）" : ""}`, { size: "md", weight: "bold", color: "#123B2A", flex: 1, gravity: "center" }),
           ...(on ? [txt("✓", { size: "lg", weight: "bold", color: GREEN, flex: 0, gravity: "center" })] : []),
         ],
       });
     }
-  } else if (o.level) body.push(txt(`👀 誰看得到：${levelLine(o.level)}`, { size: "sm", color: "#123B2A" }));
+  } else if (o.level) body.push(txt(`👀 誰看得到：${L[o.level].title}`, { size: "sm", color: "#123B2A" }));
   const footer: Record<string, unknown>[] = [];
   if (o.link) footer.push({ type: "button", style: "primary", color: GREEN, height: "sm", action: { type: "uri", label: "打開我的儲存櫃", uri: o.link } });
   footer.push(postBtn({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" }));
@@ -217,7 +251,8 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
     contents: {
       type: "bubble",
       size: "mega",
-      header: { type: "box", layout: "vertical", spacing: "xs", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(title, { size: "md", weight: "bold", color: "#FFFFFF" }), ...(o.summary ? [txt(o.summary, { size: "sm", color: "#E6F2EA" })] : [])] },
+      // 標題下的小字（存了什麼）已移除（杜杜龍 2026-12-16）。
+      header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(title, { size: "md", weight: "bold", color: "#FFFFFF" })] },
       ...(body.length ? { body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } } : {}),
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: footer },
     },
@@ -250,7 +285,7 @@ export function levelQuickReply(undoId: string): Record<string, unknown> {
 export const levelLine = (l: LockerLevel): string => `${LOCKER_LEVEL_LABEL[l].title}（${LOCKER_LEVEL_LABEL[l].sub}）`;
 
 /** 這一批檔案的網址（最多 10 個；有會員網址代碼就用 /TW9475831/2026-k7m4x，否則 /f/檔案編號）。 */
-async function levelLinks(env: Env, db: D1Database, origin: string, owner: string, ids: string[], withToken: boolean): Promise<string[]> {
+export async function levelLinks(env: Env, db: D1Database, origin: string, owner: string, ids: string[], withToken: boolean): Promise<string[]> {
   const pick = ids.slice(0, 10);
   if (!pick.length) return [];
   await ensureShareNos(db, owner).catch(() => undefined);
@@ -286,10 +321,11 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;
     const n = r?.meta?.changes ?? 0;
     if (!n) return [textMessage("這一批檔案已經被刪除了。")];
-    if (level === "private") return [textMessage(`✅ ${LOCKER_LEVEL_LABEL[level].title}：${n} 個檔案`)];
+    const L = await levelLabelsOf(db);
+    if (level === "private") return [textMessage(`✅ ${L[level].title}：${n} 個檔案`)];
     // 回覆時一起附上連結（杜杜龍 2026-12-16「應該要把該連結也一起回覆給我」）：「有連結的人」與「公開」附分享碼（訪客也能開），其他附一般網址（要有權限才看得到）。
     const urls = await levelLinks(env, db, origin, rec.member_sub, ids, level === "link" || level === "public");
-    return [textMessage([`✅ ${LOCKER_LEVEL_LABEL[level].title}：${n} 個檔案`, ...urls].join("\n"))];
+    return [textMessage([`✅ ${L[level].title}：${n} 個檔案`, ...urls].join("\n"))];
   }
   if (a === "u" || a === "u!") {
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();

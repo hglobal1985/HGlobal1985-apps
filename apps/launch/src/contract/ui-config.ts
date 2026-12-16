@@ -353,6 +353,8 @@ export type AppSettings = {
    * 等級＝加入安麗的整數年資（和頭像右下角的等級泡泡同一個算法）。只加在「依獎銜」的容量上（不限容量、特殊指定、不開放都不加）。預設每升一級 +2GB。
    */
   lockerLevelBonus: number[];
+  /** Line儲存櫃五種「誰看得到」的自訂名稱（杜杜龍 2026-12-16；空白＝預設名稱），在「設定 › Line儲存櫃 › 誰看得到的名稱」調整。 */
+  lockerLevelTitles: Partial<Record<"public" | "link" | "team" | "platinum" | "private", string>>;
   /** Cloudflare 即時縮圖（杜杜龍 2026-11-20 小範圍試用）：封面縮圖的所有選項，在「設定 › Cloudflare即時縮圖」調整。 */
   thumb: ThumbSettings;
   /**
@@ -426,6 +428,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lockerQuotaGb: 2,
   lockerTiers: [{ rank: "Percent_3", gb: 1 }, { rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],
   lockerLevelBonus: Array.from({ length: LOCKER_LEVEL_MAX }, () => 2),
+  lockerLevelTitles: {},
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,
