@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { G, Path, Text as SvgText } from "react-native-svg";
 import { minTouch } from "@/theme/tokens";
@@ -47,32 +48,37 @@ export function ControlsBar({
   maxWidth?: number;
 }) {
   const at = Math.min(total, Math.max(0, position));
+  // 窄螢幕（直式手機、手機字體放大時畫面變窄；杜杜龍 2026-12-17 回報總長被截掉、全螢幕鈕被擠出去）：
+  // 按鈕之間靠緊、整排往左收，時間「目前 / 總長」永遠完整顯示、不可以變成「…」。
+  const [w, setW] = useState(0);
+  const tight = w > 0 && w < 380;
+  const btn = tight ? styles.btnTight : styles.btn;
   return (
     <View style={styles.outer}>
-      <View style={[styles.box, maxWidth ? { maxWidth } : null]}>
+      <View style={[styles.box, tight ? { paddingHorizontal: 4 } : null, maxWidth ? { maxWidth } : null]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         <SeekBar youtube value={at} max={total || 1} onSeek={onSeek} />
         <View style={styles.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停" : "播放"} onPress={onToggle} style={styles.btn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停" : "播放"} onPress={onToggle} style={btn}>
             {loading ? <LoadingLadybug size={30} /> : <YtIcon d={playing ? PAUSE : PLAY} size={30} />}
           </Pressable>
           {/* 目前時間 / 總長（和 YouTube 一樣放在播放鈕右邊）。寬度依「整段長度」固定，播放中數字變動時右邊按鈕不會跟著抖動。 */}
-          <Text numberOfLines={1} style={[styles.time, { minWidth: total >= 3600 ? 112 : 84 }]} {...NO_SCALE}>
+          <Text style={[styles.time, tight ? { fontSize: 12, paddingLeft: 0 } : { minWidth: total >= 3600 ? 112 : 84 }]} {...NO_SCALE}>
             {`${formatClock(at)} / ${formatClock(total)}`}
           </Text>
           <View style={{ flex: 1 }} />
           {/* 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10）。 */}
           {onSkip ? (
             <>
-              <Pressable accessibilityRole="button" accessibilityLabel={`倒退 ${SKIP_SEC} 秒`} onPress={() => onSkip(-SKIP_SEC)} style={styles.btn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`倒退 ${SKIP_SEC} 秒`} onPress={() => onSkip(-SKIP_SEC)} style={btn}>
                 <SkipIcon back />
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`快轉 ${SKIP_SEC} 秒`} onPress={() => onSkip(SKIP_SEC)} style={styles.btn}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`快轉 ${SKIP_SEC} 秒`} onPress={() => onSkip(SKIP_SEC)} style={btn}>
                 <SkipIcon />
               </Pressable>
             </>
           ) : null}
           {/* 倍數播放：每按一次跳一檔（1 → 1.2 → 1.5 → 1.8 → 2 → 1）；正常速度顯示測速表圖示（YouTube「播放速度」同款），加速中改顯示目前倍數。 */}
-          <Pressable accessibilityRole="button" accessibilityLabel={`播放速度，目前 ${rate} 倍，點一下切換`} onPress={onRate} style={styles.btn}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`播放速度，目前 ${rate} 倍，點一下切換`} onPress={onRate} style={btn}>
             {rate === 1 ? (
               <YtIcon d={SPEED} size={24} />
             ) : (
@@ -82,18 +88,18 @@ export function ControlsBar({
             )}
           </Pressable>
           {cc ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={cc.available ? (cc.on ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={cc.onPress} style={[styles.btn, { opacity: cc.available ? 1 : 0.4 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={cc.available ? (cc.on ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={cc.onPress} style={[btn, { opacity: cc.available ? 1 : 0.4 }]}>
               <YtIcon d={CC} size={26} />
               <View style={{ height: 3, width: 20, borderRadius: 2, marginTop: -3, backgroundColor: cc.on && cc.available ? YT_RED : "transparent" }} />
             </Pressable>
           ) : null}
           {pip ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="浮動小視窗" onPress={pip.onPress} style={styles.btn}>
+            <Pressable accessibilityRole="button" accessibilityLabel="浮動小視窗" onPress={pip.onPress} style={btn}>
               <YtIcon d={PIP} size={24} color={pip.active ? YT_RED : "#fff"} />
             </Pressable>
           ) : null}
           {onFullscreen ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="全螢幕" onPress={onFullscreen} style={styles.btn}>
+            <Pressable accessibilityRole="button" accessibilityLabel="全螢幕" onPress={onFullscreen} style={btn}>
               <YtIcon d={FULLSCREEN} size={28} />
             </Pressable>
           ) : null}
@@ -147,6 +153,7 @@ const styles = StyleSheet.create({
   box: { width: "100%", paddingHorizontal: 12, paddingBottom: 2 },
   row: { flexDirection: "row", alignItems: "center", minHeight: minTouch },
   btn: { minWidth: 40, height: minTouch, alignItems: "center", justifyContent: "center" },
-  time: { color: "#fff", fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"], paddingLeft: 4 },
+  btnTight: { minWidth: 26, flexShrink: 1, flexBasis: 36, height: minTouch, alignItems: "center", justifyContent: "center" },
+  time: { color: "#fff", fontSize: 13, lineHeight: 18, fontVariant: ["tabular-nums"], paddingLeft: 4, flexShrink: 0, whiteSpace: "nowrap" } as object,
   rate: { color: "#fff", fontSize: 15, fontWeight: "700" },
 });
