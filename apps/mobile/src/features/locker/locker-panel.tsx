@@ -11,7 +11,6 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
-import { LockerTermsText } from "./locker-sheets";
 import { LockerNumberGate } from "./locker-number-gate";
 import { LockerForever, LockerQualify } from "./locker-quota";
 import { openExternal } from "./locker-util";
@@ -72,16 +71,7 @@ export function LockerPanel() {
   };
   // 第一次使用：先確認（或填寫）會員編號，儲存櫃網址要用它（杜杜龍 2026-12-12）。確認前不顯示其他內容。
   if (data.locker && data.codeOk === false) return <LockerNumberGate onDone={reload} />;
-  // 第一次使用（或規則改版後）：先看使用規則，按「我已了解」才進儲存櫃（杜杜龍 2026-12-12）。之後按標題旁的驚嘆號隨時可以再看。
-  if (data.locker && data.termsOk === false)
-    return (
-      // 一頁看完（杜杜龍 2026-12-12）：同意鈕放最上面、標題列縮緊；展開的內文可以超過一頁。
-      <Card style={{ gap: space.sm }}>
-        <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800" }}>{LOCKER_NAME}使用規則（點標題看說明）</AppText>
-        <Button label="我已了解，開始使用" onPress={() => void act(() => api("POST", "/locker/terms"), "歡迎使用")} fullWidth />
-        <LockerTermsText compact />
-      </Card>
-    );
+  // 「我已了解」規則確認步驟已移除（杜杜龍 2026-12-16）：直接進儲存櫃，規則改到右上角齒輪「儲存櫃設定」裡自己看。
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
