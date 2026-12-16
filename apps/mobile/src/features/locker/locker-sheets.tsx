@@ -1,13 +1,12 @@
 import { sizeText } from "@/features/format";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type Rank, type ShareParts } from "@/api/client";
+import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type ShareParts } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { shareLink } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
-import { useUiConfig } from "@/state/ui-config";
 import { lockerTerms } from "./locker-terms";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -15,6 +14,7 @@ import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, 
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
+import { LockerForever, useLockerQuota } from "./locker-quota";
 import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
@@ -36,16 +36,12 @@ const origin = () => (Platform.OS === "web" && typeof window !== "undefined" ? w
 /** 使用規則的內容（第一次使用的卡片、驚嘆號面板共用）：條文跟著後台目前的門檻與容量分級。 */
 export function LockerTermsText({ compact = false }: { /** 第一次使用的規則卡：標題列縮緊，五條一頁看完。 */ compact?: boolean } = {}) {
   const { c } = useTheme();
-  const { config } = useUiConfig();
-  const ranks = useApi<Rank[]>("/ranks");
-  const nameOf = (code: string) => ranks.data?.find((r) => r.code === code)?.name ?? code;
-  const order = (code: string) => ranks.data?.findIndex((r) => r.code === code) ?? 0;
-  const tiers = [...config.app.lockerTiers].sort((a, b) => order(a.rank) - order(b.rank)).map((t) => ({ rank: nameOf(t.rank), gb: t.gb }));
+  const { minRankName, ranges } = useLockerQuota();
   const [open, setOpen] = useState<string | null>(null);
   // 只顯示標題（圖示＋標題），點一下展開條列內文，同時只展開一條（杜杜龍 2026-12-12）。
   return (
     <View style={{ gap: compact ? 4 : space.sm }}>
-      {lockerTerms({ minRank: nameOf(config.app.lockerMinRank), tiers }).map((t) => {
+      {lockerTerms({ minRank: minRankName, tiers: ranges }).map((t) => {
         const on = open === t.title;
         return (
           <View key={t.title} style={{ borderWidth: 1, borderColor: on ? c.accent : c.border, borderRadius: 12, overflow: "hidden" }}>
@@ -288,6 +284,8 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
     <BottomSheet onClose={onClose}>
       <AppText variant="headline">儲存櫃設定</AppText>
       <SheetScroll>
+        {/* 最上面先強調「永遠不會過期」（杜杜龍 2026-12-16）。 */}
+        <LockerForever compact />
         {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} /> : null}
         {/* 原本標題下灰色小字的資訊（杜杜龍 2026-12-16 移到這裡）：所屬中心、你看到的範圍。 */}
         {locker.centerLabel || locker.publicOnly ? (
