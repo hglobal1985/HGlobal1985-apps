@@ -92,8 +92,9 @@ export function babyName(full: string): string {
 
 /** 把一則回覆包上稱呼、問候與結尾的鼓勵（依內容是成功、提醒還是沒存成功挑不同的話）；沒有稱呼就只加結尾。 */
 export function politeReply(hello: string, body: string): string {
-  const tail = body.includes("⚠️") ? `${pick(RETRY_INVITE)}${pick(RETRY_WISH)}` : body.includes("✅") ? `${pick(OK_PRAISE)}${pick(OK_WISH)}` : `${pick(INFO_THANKS)}${pick(INFO_WISH)}`;
-  return `${hello ? `${hello} ${pick(GREET)}！\n\n` : ""}${body}\n\n${tail}`;
+  // 空白內文＝存好的事交給下面的「上傳成功」卡片（杜杜龍 2026-12-16），只留問候與鼓勵。
+  const tail = body.includes("⚠️") ? `${pick(RETRY_INVITE)}${pick(RETRY_WISH)}` : body.includes("✅") || !body.trim() ? `${pick(OK_PRAISE)}${pick(OK_WISH)}` : `${pick(INFO_THANKS)}${pick(INFO_WISH)}`;
+  return `${hello ? `${hello} ${pick(GREET)}！\n\n` : ""}${body.trim() ? `${body}\n\n` : ""}${tail}`;
 }
 
 /** 會員打字問問題、聊天時的固定回覆（杜杜龍 2026-12-12 指定原文，不加稱呼與鼓勵語）。 */

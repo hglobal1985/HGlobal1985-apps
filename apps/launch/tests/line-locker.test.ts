@@ -61,7 +61,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   setLineBatchQuiet(20);
   setLineFetch((async (input: RequestInfo | URL, init?: RequestInit) => {
     const u = String(input);
-    if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text: string }[] }).messages[0]!.text), new Response("{}"));
+    if (u.includes("/message/reply")) return (replies.push((JSON.parse(String(init?.body)) as { messages: { text?: string; altText?: string }[] }).messages.map((m) => m.text ?? m.altText ?? "").join("\n")), new Response("{}"));
     if (u.includes("/message/push") || u.includes("/multicast") || u.includes("/broadcast")) return (pushes.push(u), new Response("{}"));
     if (u.includes("/profile/")) return new Response(JSON.stringify({ displayName: "小明的LINE" }));
     const mm = /message\/(\w+)\/content(\/preview)?$/.exec(u);
@@ -142,7 +142,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   // 最前面打「存：」就存成文字檔（檔名＝文字開頭），回覆「文字已存進」；驗完刪掉，後面的數量照舊
   await hook([msg("U1", "m5", { type: "text", text: "存：哈囉" })]);
   const note = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.find((x) => x.name === "哈囉.txt")!;
-  assert.ok(note && replies.some((r) => /✅ 文字已存進/.test(r)), "純文字存成文字檔");
+  assert.ok(note && replies.some((r) => /文字已存進/.test(r)), "純文字存成文字檔");
   assert.equal((await call("DELETE", `/locker/items/${note.id}`, { token: student })).status, 200);
   await hook([msg("U1", "m1", { type: "image" })]); // LINE 重送同一則
   v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
@@ -153,7 +153,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(pushes.length, 0, "只用免費的回覆訊息，不用會扣額度的推播");
 
   // 每則都依結果回覆；重複的照片、檔案、連結不再存，回覆告知
-  assert.ok(replies.some((r) => /✅ 影片已存進/.test(r)) && replies.some((r) => /✅ 檔案「講義.pdf」已存進/.test(r)), "分開傳的各回一則");
+  assert.ok(replies.some((r) => /影片已存進/.test(r)) && replies.some((r) => /檔案「講義.pdf」已存進/.test(r)), "分開傳的各回一則");
   await hook([msg("U1", "m30", { type: "image" })]);
   assert.match(replies.at(-1)!, /已經存過了/, "同一張照片再傳一次");
   await hook([msg("U1", "m31", { type: "file", fileName: "講義.pdf", fileSize: pdf.byteLength })]);
