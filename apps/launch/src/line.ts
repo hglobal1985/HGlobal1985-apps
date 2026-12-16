@@ -212,6 +212,11 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
     const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
     if (!userId) continue;
     try {
+      // 封鎖官方帳號：不再是好友，重新綁定時要從「加好友」開始（杜杜龍 2026-12-16 建議二）。
+      if (ev.type === "unfollow") {
+        await db.prepare("DELETE FROM line_friends WHERE line_user_id = ?").bind(userId).run();
+        continue;
+      }
       if (ev.type === "follow") {
         const bind = await bindOf(db, userId);
         if (bind) await reply(env, ev.replyToken, await T("welcomeBack"));

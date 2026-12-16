@@ -52,6 +52,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const rowP = lockerRow(ctx.db, s.sub);
   const termsP = ctx.db.prepare("SELECT locker_terms AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: number }>().catch(() => null);
   const reqP = pendingBindRequests(ctx.db, s.sub).catch(() => []);
+  const friendP = ctx.db.prepare("SELECT 1 AS x FROM line_friends WHERE member_sub = ? LIMIT 1").bind(s.sub).first().catch(() => null);
   for (const pr of [linesP, collabP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
@@ -71,6 +72,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     codeOk: !row || !!row.code_ok || !ctx.env.CENTRAL_SERVICE_SECRET, // 沒接會員中心的測試環境不問
     codePath,
     bindRequests,
+    ...((await friendP) ? { lineFriend: true } : {}),
   };
 }
 
@@ -222,7 +224,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
       const s = requireMember(ctx);
-      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub).run();
+      // 記住這些 LINE 已經是好友（杜杜龍 2026-12-16 建議二）：重新綁定時畫面直接跳到「取連結」。
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT OR IGNORE INTO line_friends (member_sub, line_user_id) SELECT member_sub, line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub),
+        ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub),
+      ]);
       return mine(ctx);
     },
   ],

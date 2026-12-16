@@ -101,6 +101,8 @@ export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: 
 export type LockerMine = {
   /** 伺服器有沒有設定好 LINE 官方帳號的金鑰（沒有＝功能還沒開通）。 */
   configured: boolean;
+  /** 解除綁定過、而且 LINE 仍是官方帳號好友（杜杜龍 2026-12-16）：綁定畫面直接從第 2 步「取連結」開始。 */
+  lineFriend?: boolean;
   /** 自己的獎銜能不能擁有儲存櫃（預設白金以上）。 */
   eligible: boolean;
   minRankName: string;
