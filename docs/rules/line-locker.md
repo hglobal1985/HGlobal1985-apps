@@ -146,7 +146,7 @@
   - `publicOnly` 的人：`/locker/view` 最上層列出最上面一層的公開資料夾＋所有單獨公開的檔案；進公開資料夾後照常瀏覽；搜尋、`/locker/folders`、相簿裡的儲存櫃格子（數量與縮圖只算公開的，一個都沒有就不列）都只算公開的。**新增任何會回傳儲存櫃內容的網址，都要處理 `publicOnly`。**
 - **加入「我的最愛」＝對外公開**：`GET /locker/item/:id` 對「被放進任何一份我的最愛」的檔案，不論身分（含訪客）都給看；從清單拿掉就恢復原本規則。
 - **容量依獎銜分級**（`core/locker-quota.ts` 的 `quotaFor`）：特殊指定（`locker_quota_overrides`，`PUT /admin/locker/quota`，在「會員空間統計」點「容量」）＞依獎銜分級（`app.lockerTiers`，取達到的最高一級；預設 15% 以上 2GB、白金 10GB、鑽石 20GB、皇冠大使 0＝不限；在「Line儲存櫃設定」調整）＞`app.lockerQuotaGb`（沒有對應獎銜時，預設 2GB）。門檻 `app.lockerMinRank` 預設改成 `Percent_15`（15%）。
-- **使用規則**：文字唯一一份在 `features/locker/locker-terms.ts`（自動帶入門檻與容量分級）；第一次使用先顯示、按「我已了解」（`POST /locker/terms`，`member_prefs.locker_terms` 記版本）；標題旁驚嘆號與設定裡「誰可以看」隨時可看。**規則有變：改文字＋把 `contract/locker.ts` 的 `LOCKER_TERMS_VERSION` 加 1**，並同步 `locker-rules.ts` 與這份文件。
+- **使用規則**：文字唯一一份在 `features/locker/locker-terms.ts`（自動帶入門檻與容量分級）；第一次使用先顯示、按「我已了解」（`POST /locker/terms`，`member_prefs.locker_terms` 記版本）；~~標題旁驚嘆號~~（2026-12-16 移除）；隨時可在右上角齒輪「儲存櫃設定 › 使用規則與誰可以看」展開看。**規則有變：改文字＋把 `contract/locker.ts` 的 `LOCKER_TERMS_VERSION` 加 1**，並同步 `locker-rules.ts` 與這份文件。
 - **使用規則改成摺疊條列（杜杜龍 2026-12-12）**：只顯示五個標題（圖示＋標題），點一下展開條列內文、同時只展開一條；文字精簡成短句（`locker-terms.ts` 的 `LockerTerm { icon, title, points }`，畫面在 `LockerTermsText`）。內容沒改，所以不升 `LOCKER_TERMS_VERSION`。
 - **第一次使用的規則卡一頁看完（杜杜龍 2026-12-12）**：「我已了解，開始使用」放在最上面（標題下方）；五個標題列縮緊（`LockerTermsText compact`：高 44、標題一行），收起時整張卡在手機一頁內；展開的內文可以超過一頁。
 
@@ -226,3 +226,8 @@
 - **改綁要先確認（起因：王老師的 LINE 被另一個帳號無聲蓋掉）**：綁定連結對應的 LINE 已經綁在別的會員身上時，`GET /line/bind` 回 `boundOther`（那位會員的名字），綁定頁不自動綁、先問「確定要改綁到你嗎？」，`POST /line/bind` 要帶 `confirm: true`，否則回 409。
 - **創辦人的 LINE 綁定任何人都不能改（杜杜龍 2026-12-15 永久：王儷凱＝王老師＝王淑貞＝Shujen Wang 是寰宇系統創辦人，名稱與綁定有最高優先權，不可更動）**：目前綁定的會員是創辦人（`core/founder.ts`）時，別人點連結回 403（`locked`），舊的「是我」也擋。AI 也不可以用資料指令改掉創辦人的綁定。
 - **設定 › LINE 綁定狀況**（`app/admin/line-binds.tsx`，`GET /admin/line-binds`，只有超級管理員、只能看）：每位會員綁的 LINE 名稱、綁定時間、用 LINE 存了幾個檔案、最近一次；標示「創辦人・綁定鎖定」「還沒自己輸入會員編號」；下面列出有儲存櫃但還沒綁定的會員。
+
+## 儲存櫃上方區塊：搜尋鈕與設定面板（杜杜龍 2026-12-16）
+- 標題右邊三顆小圓鈕：**搜尋**（原本驚嘆號的位置）、重新整理、設定。
+- **搜尋框預設收起**：按搜尋鈕才浮出，再按一次（變成✕）收起並清掉搜尋。搜尋框是浮動的，蓋在下面內容上面、有陰影，**不推動下面的版面**；打字後搜尋範圍切換與結果說明也在同一塊浮動框裡。打開時游標自動放進搜尋框（`AlbumSearchBar autoFocus`）。
+- **使用規則搬進設定面板**（`LockerMenuSheet`）：齒輪人人都有。面板排版：容量圓環（可上傳的人才有）→「管理」（共同協作者、網址名稱、分享這個儲存櫃、解除 LINE 綁定）→「規則」（使用規則與誰可以看，點一下在面板裡展開／收起）。不是主人時，管理項目灰色不能按、小字寫「只有儲存櫃主人可以設定」。
