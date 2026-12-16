@@ -31,12 +31,17 @@ import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-up
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
-type SortKey = "up" | "file";
+type SortBy = "up" | "file";
+/** 排序四種循環（杜杜龍 2026-12-16）：上傳↓（預設）→ 上傳↑ → 檔案日期↓ → 檔案日期↑ → 回到第一種。 */
+type SortKey = "up-desc" | "up-asc" | "file-desc" | "file-asc";
 /** 這次開網頁期間記住選的排序（換資料夾、換儲存櫃不跳回預設）。 */
-let lockerSortPref: SortKey = "up";
-const SORT_ICON: Record<SortKey, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
-const SORT_LABEL: Record<SortKey, string> = { up: "上傳", file: "檔案日期" };
-const SORT_ORDER: SortKey[] = ["up", "file"];
+let lockerSortPref: SortKey = "up-desc";
+const SORT_ICON: Record<SortBy, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
+const SORT_LABEL: Record<SortBy, string> = { up: "上傳", file: "檔案日期" };
+const SORT_ORDER: SortKey[] = ["up-desc", "up-asc", "file-desc", "file-asc"];
+const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
+const sortDesc = (k: SortKey) => k.endsWith("desc");
+const sortText = (k: SortKey) => `${SORT_LABEL[sortBy(k)]}・${sortDesc(k) ? "新到舊" : "舊到新"}`;
 const nextSort = (k: SortKey): SortKey => SORT_ORDER[(SORT_ORDER.indexOf(k) + 1) % SORT_ORDER.length]!;
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
@@ -154,8 +159,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
   const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
   const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? (tab === "all" || !data.deepItems?.length ? data.items : [...data.items, ...data.deepItems].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))).filter((x) => hit(x.name)) : (hits?.items ?? []); // 分類標籤（照片、影片…）連子資料夾裡的一起列，不論幾層；「全部」只列這一層＋資料夾
-  const dateKey = (x: LockerItem | LockerSearchHit) => (sort === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
-  const sorted = sort === "file" ? [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : -1; }) : pool;
+  const by = sortBy(sort), dir = sortDesc(sort) ? 1 : -1;
+  const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
+  const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
   const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
@@ -191,12 +197,16 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
-          {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16）；排序＝低調的「圖示＋純文字」（杜杜龍 2026-12-16 改，取代框線下拉鈕）：點一下換下一種排法，一直點就循環（上傳 → 檔案日期 → 上傳…）。 */}
+          {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16）；排序＝低調的「圖示＋純文字」（杜杜龍 2026-12-16 改，取代框線下拉鈕）：點一下換下一種排法，一直點就循環（四種：上傳↓ → 上傳↑ → 檔案日期↓ → 檔案日期↑ → 回到第一種）。 */}
           <View style={styles.sortCap}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`排序：${SORT_LABEL[sort]}，點一下換成依${SORT_LABEL[nextSort(sort)]}排序`} hitSlop={8} onPress={() => { const k = nextSort(sort); lockerSortPref = k; setSort(k); }} style={styles.sortBtn}>
-              <Icon name={SORT_ICON[sort]} size={17} color={c.textMuted} />
+            <Pressable accessibilityRole="button" accessibilityLabel={`排序：依${sortText(sort)}，點一下換成依${sortText(nextSort(sort))}`} hitSlop={8} onPress={() => { const k = nextSort(sort); lockerSortPref = k; setSort(k); }} style={styles.sortBtn}>
+              <Icon name={SORT_ICON[by]} size={17} color={c.textMuted} />
               <AppText numberOfLines={1} style={{ color: c.textMuted, fontWeight: "600", flexShrink: 1 }}>
-                {SORT_LABEL[sort]}
+                {SORT_LABEL[by]}
+              </AppText>
+              <Icon name={sortDesc(sort) ? "arrow-down" : "arrow-up"} size={15} color={c.textMuted} />
+              <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, opacity: 0.8 }}>
+                {sortDesc(sort) ? "新到舊" : "舊到新"}
               </AppText>
             </Pressable>
           </View>
@@ -287,7 +297,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               ) : null}
               {it.public && canEdit ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>🌐</AppText> : null}
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
-              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={sort === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[sort]} /> : null}
+              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>
