@@ -31,6 +31,11 @@ export async function quotaFor(env: Env, db: D1Database, owner: string): Promise
   if (await isFounder(db, owner)) return { gb: 0, source: "override" }; // 創辦人：容量不限（杜杜龍 2026-12-12）
   const ov = await db.prepare("SELECT gb FROM locker_quota_overrides WHERE member_sub = ?").bind(owner).first<{ gb: number }>().catch(() => null);
   if (ov) return { gb: Math.max(0, ov.gb), source: "override" };
+  return tierQuota(env, db, owner);
+}
+
+/** 只看獎銜分級＋年資等級算出的容量（不管特殊指定、創辦人；LINE「容量統計」的容量來源要另外列出來用）。myRank＝會員目前的獎銜代碼。 */
+export async function tierQuota(env: Env, db: D1Database, owner: string): Promise<QuotaInfo & { myRank?: string }> {
   const app = (await loadConfig(db)).app;
   let hit = memo.get(owner);
   if (!hit || Date.now() - hit.at > 300_000) {
@@ -50,8 +55,8 @@ export async function quotaFor(env: Env, db: D1Database, owner: string): Promise
     if (tier) {
       const level = levelFromJoin(hit.join);
       const bonusGb = tier.gb > 0 ? levelBonusGb(app.lockerLevelBonus, level) : 0; // 不限容量就不用加
-      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 1024) / 1024 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb };
+      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 1024) / 1024 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb, myRank: hit.code ?? undefined };
     }
   }
-  return { gb: 0, source: "none" };
+  return { gb: 0, source: "none", level: levelFromJoin(hit.join), myRank: hit.code ?? undefined };
 }

@@ -287,10 +287,11 @@ test("LINE「容量統計」：各類檔案、總容量、剩餘、容量來源�
   await add("b", "file", "audio/mp4", 10 * 1024 ** 2);
   await add("c", "link", "", 0);
   const t = await quotaStatsText(env, db, "m1", "建龍寶貝");
-  assert.match(t, /📊 建龍寶貝的雲端容量統計/);
-  assert.match(t, /📸 照片 1 張｜512 MB｜25%/);
-  assert.match(t, /🎵 音檔 1 個｜10 MB/);
+  assert.match(t, /📊 建龍寶貝的雲端\n/);
+  assert.match(t, /📸 照片\n1張｜512MB｜25%/);
+  assert.match(t, /🎵 音檔\n1個｜10MB/);
   assert.match(t, /🔗 連結 1 個\n/);
-  assert.match(t, /💾 總容量：2 GB\n📦 已使用：522 MB（25%）\n✨ 剩餘容量：1.5 GB/);
-  assert.match(t, /🎁 容量來源\n🌟 特別指定容量/);
+  assert.match(t, /💾 總容量：2GB\n📦 已使用：522MB（25%）\n✨ 剩餘：1.5GB/);
+  assert.match(t, /🎁 容量來源\n🏅 獎銜\n.+｜0GB\n⭐ 年資\n0年｜0GB/);
+  assert.match(t, /🌟 加碼容量\n特別指定 2GB/);
 });
