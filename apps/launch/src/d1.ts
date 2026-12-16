@@ -100,7 +100,7 @@ export interface Env {
   /** Anthropic（Claude）API 金鑰（Secret，由杜杜龍在 Cloudflare 後台設定）：只有選用 Claude 模型時才需要。 */
   ANTHROPIC_API_KEY?: string;
   /** 背景工作佇列「learn-jobs」（杜杜龍 2026-12-17）：YouTube 自動取得聲音要跑比較久，丟到背景做（沒有綁定＝測試、本機，就當場做）。 */
-  JOBS?: { send(body: unknown): Promise<void> };
+  JOBS?: { send(body: unknown, opts?: { delaySeconds?: number }): Promise<void> };
   /** R2 bucket「learn」：章節音檔。 */
   MEDIA?: R2Bucket;
   /** 兩個 App 共用的設定（Cloudflare KV「hg-shared-settings」；杜杜龍 2026-11-26：上傳壓縮設定與寰宇繳作業系統同一份）。 */

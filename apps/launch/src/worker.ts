@@ -88,6 +88,7 @@ export function createWorker(staticFiles: StaticFiles) {
       for (const m of batch.messages) {
         m.ack(); // 不自動重來：失敗的原因會留在進度列，由上傳者自己再按一次
         const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string };
+        if (b.type === "media-tr") await import("./core/media-tr.ts").then((x) => x.runMediaTr(env, env.DB, 660_000)).catch((e) => console.error("media tr job", e instanceof Error ? e.message : "error")); // 教材逐字稿批次（杜杜龍 2026-12-17）
         if (b.type === "yt-audio" && b.itemId && b.by) await import("./core/locker-transcribe.ts").then((x) => x.runFetchJob(env, env.DB, b.itemId!, b.by!, 600_000)).catch((e) => console.error("yt audio job", e instanceof Error ? e.message : "error"));
       }
     },
@@ -108,6 +109,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/locker.ts").then((m) => m.backfillLockerThumbs(env)).catch((e) => console.error("locker thumbs", e instanceof Error ? e.message : "error")); // Line儲存櫃舊照片補做小縮圖（杜杜龍 2026-12-15 儲存櫃讀取太慢；補完就沒有工作）
         await import("./core/mp4-duration.ts").then((m) => m.backfillLockerDurations(env)).catch((e) => console.error("locker duration", e instanceof Error ? e.message : "error")); // 儲存櫃舊影片、音檔補上長度（杜杜龍 2026-12-16；補完就沒有工作）
         await import("./core/locker-transcribe.ts").then((m) => m.processTranscripts(env, env.DB, { budgetMs: 20_000 })).catch((e) => console.error("locker transcribe", e instanceof Error ? e.message : "error")); // Line儲存櫃 AI 逐字稿：接著轉排隊中的（杜杜龍 2026-12-16）
+        await import("./core/media-tr.ts").then((m) => m.tickMediaTr(env, env.DB)).catch((e) => console.error("media tr tick", e instanceof Error ? e.message : "error")); // 教材逐字稿批次：隔天把額度用完的叫回來、沒人在做就再叫一次（杜杜龍 2026-12-17）
         await import("./core/locker-transcribe.ts").then((m) => m.backfillSummaries(env, env.DB)).catch((e) => console.error("locker summary", e instanceof Error ? e.message : "error")); // 已完成的逐字稿補寫 200 字摘要（杜杜龍 2026-12-17）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
         await processFirstSyncs(env).catch((e) => console.error("first syncs", e instanceof Error ? e.message : "error"));

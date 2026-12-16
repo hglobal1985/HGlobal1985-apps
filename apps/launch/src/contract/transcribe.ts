@@ -166,3 +166,61 @@ export function normalizeYtAudio(v: unknown): YtAudioSettings {
 export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月用掉幾點額度（照對方的算法估的）。 */ callsMonth: number; /** RapidAPI 使用者名稱（下載聲音檔時用來通過對方的白名單；只有後台看得到）。 */ rapidUser: string; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
 /** 後台「測試」的結果。 */
 export type YtAudioTest = { ok: boolean; message: string; status: number; ms: number; /** 對方回傳的內容（前 600 個字；網址裡的長參數會縮短）。 */ raw: string; /** 找到的下載網址的主機（沒找到是空字串）。 */ linkHost: string; /** 試著連下載網址的結果（例：200 audio/mpeg 5.9MB）。 */ download: string };
+
+// ---------- 教材逐字稿批次（杜杜龍 2026-12-17；後台「逐字稿批次」頁，規則見 docs/rules/media-transcribe.md） ----------
+/** 聲音來源的種類：audio＝上傳的音檔、mux＝Mux 影片、youtube＝YouTube 影片。 */
+export type MediaTrKind = "audio" | "mux" | "youtube";
+/** none＝還沒排；queued 排隊；preparing 準備聲音；working 轉文字中；done 完成；paused 額度用完等明天；failed 失敗；stopped 手動停止。 */
+export type MediaTrStatus = "none" | "queued" | "preparing" | "working" | "done" | "paused" | "failed" | "stopped";
+export type MediaTrSettings = {
+  /** 總開關：關掉＝全部暫停（做到一半的會停在原地，打開接著做）。 */
+  running: boolean;
+  /** 可以超過每天的免費額度（超過的部分 Cloudflare 會收費）。 */
+  paid: boolean;
+  /** 開了付費時，每個月最多花幾美元。 */
+  monthlyUsd: number;
+  /** 每天的免費額度最多讓逐字稿用掉幾成（10～100），其餘留給網站其他 AI 功能。 */
+  freeShare: number;
+  /** YouTube 影片每天最多取得幾支的聲音（保護外部服務的每月額度）；0＝不限。 */
+  ytPerDay: number;
+  /** 同時轉幾段（1～6）。 */
+  parallel: number;
+  /** 常出現的專有名詞（提示 AI 用字）。 */
+  glossary: string;
+};
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP" };
+export function normalizeMediaTr(raw: unknown): MediaTrSettings {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+  const d = DEFAULT_MEDIA_TR;
+  return {
+    running: typeof o.running === "boolean" ? o.running : d.running,
+    paid: typeof o.paid === "boolean" ? o.paid : d.paid,
+    monthlyUsd: Math.round(num(o.monthlyUsd, d.monthlyUsd, 0, 500) * 100) / 100,
+    freeShare: Math.round(num(o.freeShare, d.freeShare, 10, 100)),
+    ytPerDay: Math.round(num(o.ytPerDay, d.ytPerDay, 0, 500)),
+    parallel: Math.round(num(o.parallel, d.parallel, 1, 6)),
+    glossary: typeof o.glossary === "string" ? o.glossary.trim().slice(0, 300) : d.glossary,
+  };
+}
+/** 一個聲音來源目前的狀況。 */
+export type MediaTrSource = { src: string; kind: MediaTrKind; label: string; status: MediaTrStatus; stage: string; pct: number; partsDone: number; partsTotal: number; note: string; minutes: number; updatedAt: string };
+/** 一堂課程的統計（頁面再依系列、中心加總）。 */
+export type MediaTrCourse = { id: string; title: string; series: string; centers: string[]; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; kinds: MediaTrKind[] };
+export type MediaTrOverview = {
+  settings: MediaTrSettings;
+  /** 全站可以做逐字稿的聲音來源數、已完成數、估計總分鐘數。 */
+  site: { total: number; done: number; minutes: number; doneMinutes: number };
+  counts: Record<string, number>;
+  /** 正在做與排隊中的（最多 30 筆，正在做的排前面）。 */
+  active: MediaTrSource[];
+  failed: MediaTrSource[];
+  recent: MediaTrSource[];
+  today: { minutes: number; freeUsed: number; freeCap: number; freeShareCap: number; stopped: boolean; resumesAt: string };
+  month: { paidUsd: number; minutes: number };
+  yt: { keySet: boolean; pointsMonth: number; usedToday: number };
+  mux: { apiSet: boolean };
+  /** 每分鐘聲音大約幾美元（估價用）。 */
+  usdPerMinute: number;
+};
+export type MediaTrText = { src: string; label: string; status: MediaTrStatus; partsDone: number; partsTotal: number; /** 每一段（一分鐘）的文字；m＝第幾分鐘開始。 */ parts: { m: number; text: string }[] };

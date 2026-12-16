@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Env } from "../src/d1.ts";
+import { enqueueMediaTr, lessonTranscript, mediaTrCourses, mediaTrCourseSources, mediaTrOverview, runMediaTr, saveMediaTr, stopMediaTr, tickMediaTr } from "../src/core/media-tr.ts";
+import { DEFAULT_MEDIA_TR, normalizeMediaTr } from "../src/contract/transcribe.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+type Bucket = NonNullable<Env["MEDIA"]>;
+
+test("逐字稿批次的設定：範圍外的值會被拉回來", () => {
+  assert.deepEqual(normalizeMediaTr(null), DEFAULT_MEDIA_TR);
+  const s = normalizeMediaTr({ parallel: 99, freeShare: 1, monthlyUsd: -3, paid: true });
+  assert.equal(s.parallel, 6);
+  assert.equal(s.freeShare, 10);
+  assert.equal(s.monthlyUsd, 0);
+  assert.equal(s.paid, true);
+});
+
+test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 → 章節拿到自己那一段；同一個音檔只轉一次；額度用完等明天", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  let m4a: Uint8Array;
+  try {
+    const f = join(mkdtempSync(join(tmpdir(), "mtr-")), "a.m4a");
+    execFileSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=170", "-c:a", "aac", "-b:a", "48k", f], { stdio: "ignore" });
+    m4a = new Uint8Array(readFileSync(f));
+  } catch {
+    return t.skip("這台機器沒有 ffmpeg");
+  }
+  const db = createTestDb();
+  const store = new Map<string, Uint8Array>([["audio/a.m4a", m4a]]);
+  let heard = 0;
+  const prompts: string[] = [];
+  const env: Env = {
+    DB: db,
+    MEDIA: {
+      head: async (k: string) => (store.has(k) ? { size: store.get(k)!.length } : null),
+      get: async (k: string, o?: { range?: { offset: number; length: number } }) => {
+        const b = store.get(k);
+        if (!b) return null;
+        const part = o?.range ? b.subarray(o.range.offset, o.range.offset + o.range.length) : b;
+        return { body: new Response(part as unknown as BodyInit).body, size: b.length };
+      },
+      delete: async (k: string) => void store.delete(k),
+    } as unknown as Bucket,
+    AI: { run: async (_m: string, o: { initial_prompt?: string }) => (heard++, prompts.push(o.initial_prompt ?? ""), { text: `第${heard}段` }) } as unknown as Env["AI"],
+  };
+  await db.prepare("INSERT INTO courses (id, title, series, host_unit, status) VALUES ('ct1', '第1屆特攻營', '特攻營', '甲中心 001、乙中心 002', 'published')").run();
+  await db.prepare("DELETE FROM lessons WHERE course_id = 'ct1'").run();
+  // 同一個音檔切成兩個章節（0～60 秒、60～170 秒）＋一個沒有影音的教材
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, start_seconds, end_seconds) VALUES ('la', 'ct1', 1, '開場', 1, 'audio', 'audio/a.m4a', 0, 60), ('lb', 'ct1', 2, '主講', 2, 'audio', 'audio/a.m4a', 60, 170), ('lc', 'ct1', 3, '簡報', 0, 'demo', NULL, NULL, NULL)").run();
+
+  let courses = (await mediaTrCourses(db)).filter((c) => c.id === "ct1");
+  assert.equal(courses[0]!.total, 1, "同一個音檔算一個來源");
+  assert.deepEqual(courses[0]!.centers, ["甲中心 001", "乙中心 002"]);
+  assert.equal((await mediaTrCourseSources(db, "ct1"))[0]!.status, "none");
+
+  // 依中心開始
+  assert.deepEqual(await enqueueMediaTr(env, db, { scope: "center", id: "乙中心 002" }, "boss"), { queued: 1, already: 0, total: 1 });
+  // 免費額度只夠 2 段：做 2 段就暫停，等明天
+  await db.prepare("INSERT INTO ai_usage (day, neurons) VALUES (?, 8900)").bind(new Date().toISOString().slice(0, 10)).run(); // 上限 9000，只剩 100 點
+  await saveMediaTr(db, { ...DEFAULT_MEDIA_TR, freeShare: 100, parallel: 1 });
+  await runMediaTr(env, db, 20_000);
+  let src = (await mediaTrCourseSources(db, "ct1"))[0]!;
+  assert.equal(src.status, "paused");
+  assert.equal(src.partsDone, 2);
+  assert.match(src.note, /免費額度/);
+  assert.match(prompts[0]!, /安麗/);
+  // 當天排程不會叫回來；隔天（把更新時間改成昨天）才會
+  await tickMediaTr(env, db);
+  assert.equal((await mediaTrCourseSources(db, "ct1"))[0]!.status, "paused");
+  await db.prepare("UPDATE media_tr SET updated_at = '2000-01-01T00:00:00.000Z'").run();
+  await db.prepare("DELETE FROM ai_usage").run();
+  await tickMediaTr(env, db);
+  await runMediaTr(env, db, 20_000);
+  src = (await mediaTrCourseSources(db, "ct1"))[0]!;
+  assert.equal(src.status, "done");
+  assert.equal(src.partsTotal, 3);
+  assert.equal(heard, 3, "已經轉好的段落不重做");
+  assert.ok(store.has("audio/a.m4a"), "教材本身的音檔不能刪");
+
+  // 章節各自拿到自己的段落
+  assert.deepEqual((await lessonTranscript(db, "la"))!.parts.map((p) => p.m), [0]);
+  assert.deepEqual((await lessonTranscript(db, "lb"))!.parts.map((p) => p.m), [1, 2]);
+  assert.equal(await lessonTranscript(db, "lc"), null);
+
+  // 再按一次開始：已完成的不重做；redo 才重做
+  assert.deepEqual(await enqueueMediaTr(env, db, { scope: "series", id: "特攻營" }, "boss"), { queued: 0, already: 1, total: 1 });
+  assert.equal((await enqueueMediaTr(env, db, { scope: "course", id: "ct1" }, "boss", { redo: true })).queued, 1);
+  assert.equal(await stopMediaTr(db, { scope: "course", id: "ct1" }), 1);
+  await runMediaTr(env, db, 5000);
+  assert.equal((await mediaTrCourseSources(db, "ct1"))[0]!.status, "stopped", "停止的不會被接手");
+  courses = (await mediaTrCourses(db)).filter((c) => c.id === "ct1");
+  assert.equal(courses[0]!.done, 0);
+  const ov = await mediaTrOverview(env, db);
+  assert.ok(ov.site.total >= 1);
+  assert.equal(ov.today.minutes, 3);
+});
