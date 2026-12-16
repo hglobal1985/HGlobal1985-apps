@@ -324,7 +324,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         <BottomSheet onClose={() => setSortOpen(false)}>
           <AppText variant="headline">排序方式</AppText>
           {(["up", "file"] as const).map((k) => (
-            <SheetRow key={k} leading={<Icon name={SORT_ICON[k]} size={22} color={c.accent} />} title={SORT_LABEL[k]} subtitle={k === "up" ? "依上傳到儲存櫃的時間，新的在前（預設）" : "依活動日期、拍攝日期，沒有才用上傳日期，新的在前"} chevron={false} right={sort === k ? <Icon name="checkmark" size={22} color={c.accent} /> : undefined} onPress={() => ((lockerSortPref = k), setSort(k), setSortOpen(false))} />
+            <SheetRow key={k} leading={<Icon name={SORT_ICON[k]} size={22} color={c.accent} />} title={SORT_LABEL[k]} subtitle={k === "up" ? "依上傳時間，新的在前（預設）" : "依活動或拍攝日期，新的在前"} chevron={false} right={sort === k ? <Icon name="checkmark" size={22} color={c.accent} /> : undefined} onPress={() => ((lockerSortPref = k), setSort(k), setSortOpen(false))} />
           ))}
         </BottomSheet>
       ) : null}
