@@ -8,7 +8,7 @@ import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, SegmentTabs } from "@/ui";
-import { canSeeItem, findSettingsRoute, touchRecent } from "./menu";
+import { canSeeItem, findSettingsRoute, tabEntries, touchRecent } from "./menu";
 
 /**
  * 設定功能頁上方的「同組分頁」（杜杜龍 2026-12-08，設定頁整合）：放在全站上方返回工具列的正下方（app/_layout.tsx 的 Stack header），固定不跟著捲動。
@@ -45,24 +45,29 @@ export function SettingsGroupTabs({ route }: { route: string }) {
     if (allowed && path) touchRecent(path);
   }, [allowed, path]);
   if (!hit || !ctx || !features.manageSection) return null;
-  const items = hit.group.items.filter((i) => i.route === route || canSeeItem(i, ctx));
-  if (items.length < 2) return null;
+  const visible = hit.group.items.filter((i) => i.route === route || canSeeItem(i, ctx));
+  // 家族合併（杜杜龍 2026-12-16 後台整併）：同一家族在第一排只佔一格；目前這頁屬於家族時，第二排列出家族裡的頁。
+  const items = tabEntries(visible);
+  const current = items.find((e) => e.items.some((i) => i.path === hit.item.path));
+  const famTabs = current && current.items.length > 1 ? current.items : [];
+  if (items.length < 2 && famTabs.length < 2) return null;
   const pick = (p: string) => (p === hit.item.path ? undefined : runGuarded(() => switchTo(p)));
   // 每列幾個：分成最少列數（每列最多 4 個），再平均分配，例如 6 個＝每列 3 個、兩列。
   const cols = Math.ceil(items.length / Math.ceil(items.length / 4));
+  const on = current?.key;
   return (
     <View style={{ backgroundColor: c.background, paddingHorizontal: lay.gutter, paddingTop: space.sm + 2, paddingBottom: space.xs, alignItems: "center" }}>
       <View style={{ maxWidth: lay.readMax, width: "100%" }}>
-        {items.length <= 4 ? (
-          <SegmentTabs options={items.map((i) => ({ key: i.path, label: i.short }))} value={hit.item.path} onChange={pick} />
+        {items.length < 2 ? null : items.length <= 4 ? (
+          <SegmentTabs options={items.map((i) => ({ key: i.key, label: i.short }))} value={on ?? ""} onChange={(k) => pick(items.find((i) => i.key === k)?.path ?? hit.item.path)} />
         ) : (
           // 超過 4 個分頁時（杜杜龍 2026-12-11：一列擠 6 個變成「品牌…縮圖…」看不懂）：改成多列，每列最多 4 個、各列平均分配，名稱完整顯示。
           <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap: "wrap", borderRadius: radius.md, padding: 3, rowGap: 3, backgroundColor: c.surfaceMuted }}>
             {items.map((i) => {
-              const on = i.path === hit.item.path;
+              const sel = i.key === on;
               return (
-                <Pressable key={i.path} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={i.short} onPress={() => pick(i.path)} style={{ width: `${100 / cols}%`, minHeight: 40, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: 2, backgroundColor: on ? c.accent : "transparent" }}>
-                  <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: on ? c.textOnAccent : c.text }}>
+                <Pressable key={i.key} accessibilityRole="tab" accessibilityState={{ selected: sel }} accessibilityLabel={i.short} onPress={() => pick(i.path)} style={{ width: `${100 / cols}%`, minHeight: 40, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", paddingHorizontal: 2, backgroundColor: sel ? c.accent : "transparent" }}>
+                  <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: sel ? c.textOnAccent : c.text }}>
                     {i.short}
                   </AppText>
                 </Pressable>
@@ -70,6 +75,12 @@ export function SettingsGroupTabs({ route }: { route: string }) {
             })}
           </View>
         )}
+        {famTabs.length > 1 ? (
+          // 家族分頁（第二排）：例如「負責人指派」裡的協助窗口／審核人員。
+          <View style={{ marginTop: items.length < 2 ? 0 : space.xs }}>
+            <SegmentTabs options={famTabs.map((i) => ({ key: i.path, label: i.short }))} value={hit.item.path} onChange={pick} />
+          </View>
+        ) : null}
       </View>
     </View>
   );

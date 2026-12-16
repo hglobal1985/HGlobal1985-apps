@@ -7,10 +7,9 @@ import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
 import { autoSharerInfo, hglobalPeople, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
-import { changedFields, cleanAliases, clearLocalSharerDefaults, importSharerPeople, peopleMigration, personBody, requirePeopleWriter } from "../core/people-registry.ts";
+import { changedFields, cleanAliases, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
-import { hgOnceHasFailed, hgOnceStatus, runHgSystemOnce } from "../core/hg-system-once.ts";
 import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
@@ -669,88 +668,6 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([...(personId ? [rememberPerson(ctx.db, name, personId)] : []), audit(ctx.db, s.sub, "sharer.defaults", "sharer", k, personId ?? "")]);
       soundCacheReset();
       return { ok: true, vals: p ? sharerPersonOf(p) : v, personId, aliases: p?.aliases ?? [] }; // 中央存好的值（上手可能已換成夫妻 display），畫面用它更新
-    },
-  ],
-  [
-    "GET",
-    /^\/admin\/sharers\/hg-system-once$/,
-    async (ctx) => {
-      // 一次性「全部設成系統寰宇」的結果（超級管理員）；還沒做＝null（杜杜龍 2026-12-15）。
-      requireSuperAdmin(ctx);
-      return { result: await hgOnceStatus(ctx) };
-    },
-  ],
-  [
-    "POST",
-    /^\/admin\/sharers\/hg-system-once$/,
-    async (ctx) => {
-      // 一次性：全部已註冊會員＋全部人名簿上台者的系統設成寰宇；只能做一次（做過就回上次結果）。
-      // 例外：上次有人沒改成功（例如中央回 429 太忙），可以再按「補做」，只會改到還不是寰宇的人（杜杜龍 2026-12-16）。
-      const s = requirePeopleWriter(requireSuperAdmin(ctx));
-      const done = await hgOnceStatus(ctx);
-      if (done && !hgOnceHasFailed(done)) return { result: done };
-      const r = await runHgSystemOnce(ctx, s, done);
-      await audit(ctx.db, s.sub, "sharer.hg_system_once", "member", "*", `${r.members.changed}/${r.people.changed}`).run();
-      soundCacheReset();
-      return { result: r };
-    },
-  ],
-  [
-    "GET",
-    /^\/admin\/sharers\/import-rest$/,
-    async (ctx) => {
-      // 一次性：不在中央人名簿的上台者名字（串接指令 2026-12-16.4 三、29 第 (3) 點）。回上次結果＋目前還有幾位不在人名簿（讀不到人名簿時 pending 是 null）。
-      requireSuperAdmin(ctx);
-      const { importRestStatus, namesOutsideRegistry } = await import("../core/people-import-rest.ts");
-      const [result, pending] = await Promise.all([importRestStatus(ctx), namesOutsideRegistry(ctx).catch(() => undefined)]);
-      return { result, pending: pending ?? null };
-    },
-  ],
-  [
-    "POST",
-    /^\/admin\/sharers\/import-rest$/,
-    async (ctx) => {
-      // 把不在人名簿的上台者搬進人名簿、系統填寰宇（只補還沒有的人；用超級管理員本人的 Token 寫中央）。做完立刻重算相簿非寰宇名單。
-      const s = requirePeopleWriter(requireSuperAdmin(ctx));
-      const [{ runImportRest }, { hgSystemName }, { refreshNonHglobalCache }] = await Promise.all([import("../core/people-import-rest.ts"), import("../core/hg-system-once.ts"), import("../core/member-hglobal.ts")]);
-      const r = await runImportRest(ctx, s, await hgSystemName(s));
-      await audit(ctx.db, s.sub, "sharer.import_rest", "sharer", "*", `${r.created.length}/${r.total}`).run();
-      soundCacheReset();
-      await refreshNonHglobalCache(ctx.env).catch(() => undefined);
-      return { result: r, pending: null };
-    },
-  ],
-  [
-    "GET",
-    /^\/admin\/sharers\/people-migration$/,
-    async (ctx) => {
-      // 一次性搬家的狀態（超級管理員）：還沒搬＝null；搬過＝結果與失敗清單。另外回本地還有幾筆舊資料。
-      requireSuperAdmin(ctx);
-      const [m, left] = await Promise.all([peopleMigration(ctx), ctx.db.prepare("SELECT COUNT(*) AS n FROM sharer_defaults").first<{ n: number }>().catch(() => ({ n: 0 }))]);
-      return { migration: m, localRows: left?.n ?? 0 };
-    },
-  ],
-  [
-    "POST",
-    /^\/admin\/sharers\/people-import$/,
-    async (ctx) => {
-      // 一次性搬家（串接指令 2026-12-11.7 六、74）：先備份 sharer_defaults 到 R2，再用超級管理員本人的 Token 匯入人名簿。
-      const s = requirePeopleWriter(requireSuperAdmin(ctx));
-      const m = await importSharerPeople(ctx, s);
-      await audit(ctx.db, s.sub, "sharer.people_import", "sharer", "*", `${m.created}/${m.updated}/${m.failed.length}`).run();
-      soundCacheReset();
-      return { migration: m };
-    },
-  ],
-  [
-    "POST",
-    /^\/admin\/sharers\/people-clear-local$/,
-    async (ctx) => {
-      // 清掉本地 sharer_defaults（杜杜龍確認搬家正確、同意後才按；畫面要打字輸入 ok）。對照表 sharer_people 保留。
-      const s = requirePeopleWriter(requireSuperAdmin(ctx));
-      const n = await clearLocalSharerDefaults(ctx);
-      await audit(ctx.db, s.sub, "sharer.defaults_clear", "sharer", "*", String(n)).run();
-      return { ok: true, removed: n };
     },
   ],
   [
