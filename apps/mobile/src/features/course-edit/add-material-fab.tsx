@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
 
-export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "lockerUpload" | "lockerLink" | "lockerFolder";
+export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "lockerUpload" | "lockerLink" | "lockerFolder" | "person";
 
 const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
   // 杜杜龍 2026-11-20：只剩一種「教材卡」（不再分清單卡／課程卡）。
@@ -31,6 +31,8 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   { key: "lockerUpload", label: "上傳照片、影片或檔案", icon: "cloud-upload-outline" },
   { key: "lockerLink", label: "新增連結", icon: "link-outline" },
   { key: "lockerFolder", label: "新增資料夾", icon: "folder-open-outline" },
+  // 設定 › 人名簿（杜杜龍 2026-12-16）：新增一個人到中央人名簿（不用先有課程）。
+  { key: "person", label: "新增人物", icon: "person-add-outline" },
   // 中心頁才有（杜杜龍 2026-11-21）：有權限的人直接上傳這個中心的月課表。
   { key: "schedule", label: "上傳課表", icon: "calendar-outline" },
   // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心；其他頁面由超級管理員選「目前的系列／中心」或「首頁公告」。

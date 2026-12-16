@@ -65,7 +65,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心"),
     ],
   },
-  { key: "sharers", title: "分享者與會員綁定", icon: "ribbon-outline", items: [item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台")] },
+  {
+    key: "sharers",
+    title: "分享者與人名簿",
+    icon: "ribbon-outline",
+    items: [
+      // 人名簿（杜杜龍 2026-12-16）：所有上台者、上手的基本資料與大頭照集中管理，資料存在中央人名簿；可用試算表匯出匯入。
+      item("admin/people-book", "人名簿", "人名簿", "id-card-outline", "所有人的名字、職稱、獎銜、中心、大頭照集中管理；可搜尋、篩選缺資料的人，也能用試算表批次匯出匯入", sup, "人名簿 人名 名字 職稱 大頭照 照片 上台者 上手 基本資料 試算表 匯入 匯出 Excel"),
+      item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"),
+    ],
+  },
   {
     key: "search",
     title: "搜尋",
