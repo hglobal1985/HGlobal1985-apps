@@ -44,7 +44,10 @@ const auth = (env: Env) => ({ authorization: `Bearer ${env.LINE_CHANNEL_ACCESS_T
 /** 回覆訊息（免費，不算每月則數）。replyToken 只能用一次、收到後很快就過期，所以失敗就算了，不重試。 */
 async function reply(env: Env, replyToken: string | undefined, text: string): Promise<void> {
   if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN) return;
-  await fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: [{ type: "text", text: text.slice(0, 4500) }] }), signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+  const res = await fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: [{ type: "text", text: text.slice(0, 4500) }] }), signal: AbortSignal.timeout(5000) }).catch((e: unknown) => (console.error("line reply failed", "network", e instanceof Error ? e.message : ""), null));
+  // 回覆失敗要留下紀錄（杜杜龍 2026-12-16 回報「傳照片完全沒回應」，以前失敗不留痕跡）。
+  if (res && !res.ok) console.error("line reply failed", res.status, (await res.text().catch(() => "")).slice(0, 300));
+  else if (res) console.log("line reply ok");
 }
 
 async function lineDisplayName(env: Env, userId: string): Promise<string> {
