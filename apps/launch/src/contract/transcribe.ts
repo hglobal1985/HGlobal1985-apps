@@ -129,34 +129,40 @@ export async function mp3Parts(read: ByteRangeReader, size: number, partSec = 60
 export type YtAudioSettings = {
   /** 總開關：關掉＝檔案頁的「自動取得聲音」按鈕變灰並寫明關閉中。 */
   enabled: boolean;
-  /** 我們自己設的每天次數上限（保險用；對方免費方案每月只有 100 次呼叫）。 */
+  /** 我們自己設的每天次數上限（保險用；對方免費方案每月 300 點額度）。 */
   dailyCap: number;
   /** 聲音檔大小上限（MB）：超過就不下載。 */
   maxMb: number;
-  /** 對方還在製作、或下載失敗時，最多再問／再試幾次。 */
+  /** 對方還在製作（processing）時最多再問幾次；下載失敗時最多再試 5 次。 */
   retries: number;
-  /** 每次再問／再試之前等幾秒。 */
+  /** 每次再問／再試之前等幾秒（官方建議 1 秒）。 */
   retryWaitSec: number;
-  /** 這款 API 的參數 hl：對方回傳訊息用的語言（沒有中文）。 */
-  hl: string;
-  /** 要拿哪一種聲音格式（這款 API 有 Mp3、M4a、Wma、Aac、Ogg、Opus；我們的切段程式只讀得懂 M4A 與 MP3）。 */
-  format: "m4a" | "mp3";
-  /** 服務主機與路徑：固定值，只留著相容舊資料（杜杜龍 2026-12-17：唯一用 youtube-audio1）。 */
+  /** 這款 API 的參數 cut：只取影片的一段（每次多算 1 點額度）。 */
+  cut: boolean;
+  /** 這款 API 的參數 sStart／sEnd：那一段的開始與結束時間，格式 HH:MM:SS。 */
+  sStart: string;
+  sEnd: string;
+  /** 服務主機與路徑：固定值，只留著相容舊資料（杜杜龍 2026-12-17：唯一用 youtube-mp36）。 */
   host: string;
   path: string;
 };
-/** 這款 API 的 hl 可以填的語言（官方文件列的 21 種）。 */
-export const YT_AUDIO_LANGS: [string, string][] = [["en", "英文"], ["bg", "保加利亞文"], ["cs", "捷克文"], ["da", "丹麥文"], ["de", "德文"], ["el", "希臘文"], ["es", "西班牙文"], ["fi", "芬蘭文"], ["fr", "法文"], ["hr", "克羅埃西亞文"], ["hu", "匈牙利文"], ["it", "義大利文"], ["nl", "荷蘭文"], ["no", "挪威文"], ["pl", "波蘭文"], ["pt", "葡萄牙文"], ["ro", "羅馬尼亞文"], ["ru", "俄文"], ["sk", "斯洛伐克文"], ["sv", "瑞典文"], ["uk", "烏克蘭文"]];
-export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 5, maxMb: 600, retries: 12, retryWaitSec: 10, hl: "en", format: "m4a", host: "youtube-audio1.p.rapidapi.com", path: "/youtube" };
+export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 10, maxMb: 600, retries: 60, retryWaitSec: 2, cut: false, sStart: "", sEnd: "", host: "youtube-mp36.p.rapidapi.com", path: "/dl" };
+/** 這款 API 的額度算法（官方文件）：只有成功才算，依 MP3 長度（分鐘）計點；最長 240 分鐘。 */
+export const YT_AUDIO_COST: [number, number][] = [[30, 1], [60, 2], [90, 4], [120, 5], [150, 6], [180, 7], [210, 9], [240, 10]];
+export const ytAudioCost = (minutes: number) => (YT_AUDIO_COST.find(([max]) => minutes <= max) ?? [0, 10])[1];
+const HMS = /^\d{1,2}:[0-5]\d:[0-5]\d$/;
 export function normalizeYtAudio(v: unknown): YtAudioSettings {
   const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const d = DEFAULT_YT_AUDIO;
   const n = (x: unknown, def: number, min: number, max: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x))) : def);
-  // 存過的設定如果是之前三家服務的（主機不同），次數與等待也一起換成這一家的預設
+  const t = (x: unknown) => (typeof x === "string" && HMS.test(x.trim()) ? x.trim() : "");
+  // 存過的設定如果是之前幾家服務的（主機不同），次數與等待也一起換成這一家的預設
   const mine = r.host === d.host;
-  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: mine ? n(r.dailyCap, d.dailyCap, 0, 5000) : d.dailyCap, maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: mine ? n(r.retries, d.retries, 0, 30) : d.retries, retryWaitSec: mine ? n(r.retryWaitSec, d.retryWaitSec, 3, 60) : d.retryWaitSec, hl: YT_AUDIO_LANGS.some(([k]) => k === r.hl) ? (r.hl as string) : d.hl, format: r.format === "mp3" ? "mp3" : d.format, host: d.host, path: d.path };
+  const sStart = t(r.sStart);
+  const sEnd = t(r.sEnd);
+  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: mine ? n(r.dailyCap, d.dailyCap, 0, 5000) : d.dailyCap, maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: mine ? n(r.retries, d.retries, 0, 300) : d.retries, retryWaitSec: mine ? n(r.retryWaitSec, d.retryWaitSec, 1, 60) : d.retryWaitSec, cut: r.cut === true && !!sStart && !!sEnd, sStart, sEnd, host: d.host, path: d.path };
 }
 /** 後台頁看到的狀態。 */
-export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月實際向對方呼叫了幾次（含問進度）。 */ callsMonth: number; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
+export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月用掉幾點額度（照對方的算法估的）。 */ callsMonth: number; /** RapidAPI 使用者名稱（下載聲音檔時用來通過對方的白名單；只有後台看得到）。 */ rapidUser: string; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
 /** 後台「測試」的結果。 */
 export type YtAudioTest = { ok: boolean; message: string; status: number; ms: number; /** 對方回傳的內容（前 600 個字；網址裡的長參數會縮短）。 */ raw: string; /** 找到的下載網址的主機（沒找到是空字串）。 */ linkHost: string; /** 試著連下載網址的結果（例：200 audio/mpeg 5.9MB）。 */ download: string };

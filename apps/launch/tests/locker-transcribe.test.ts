@@ -175,33 +175,31 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     calls.push(String(u));
     if (String(u).includes("rapidapi.com")) {
       assert.equal(o?.headers?.["x-rapidapi-key"], "k");
-      assert.equal(o?.headers?.["x-rapidapi-host"], "youtube-audio1.p.rapidapi.com");
-      assert.equal(o?.method, undefined);
+      assert.equal(o?.headers?.["x-rapidapi-host"], "youtube-mp36.p.rapidapi.com");
       if (mode === "limit") return new Response("{}", { status: 429 });
-      if (mode === "bad") return new Response(JSON.stringify({ STATUS: "error", MESSAGE: "Video unavailable" }), { headers: { "content-type": "application/json" } });
-      // 第一次回「製作中」，再問一次才給各種格式的下載網址
-      if (!asked++) return new Response(JSON.stringify({ STATUS: "process", CURRENT_PERCENT: 40 }), { headers: { "content-type": "application/json" } });
-      return new Response(JSON.stringify({ STATUS: "completed", DATA: { title: "t" }, FILES: { Ogg: "https://cdn.example.com/a.ogg", M4a: "https://cdn.example.com/a.m4a", Mp3: "https://cdn.example.com/a.mp3" } }), { headers: { "content-type": "application/json" } });
+      if (mode === "bad") return new Response(JSON.stringify({ status: "fail", msg: "Video unavailable" }), { headers: { "content-type": "application/json" } });
+      // 第一次回「製作中」，再問一次才給 MP3 的下載網址
+      if (!asked++) return new Response(JSON.stringify({ status: "processing", msg: "in queue", progress: 40 }), { headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ link: "https://cdn.example.com/a.mp3?h=x", title: "t", duration: 2400, status: "ok", msg: "success" }), { headers: { "content-type": "application/json" } });
     }
     // 對方還在準備檔案：前兩次回 502，第三次才給聲音檔
     downloads++;
     if (downloads <= 2) return new Response("Bad Gateway", { status: 502, headers: { "content-type": "text/html" } });
-    assert.match(o?.headers?.["user-agent"] ?? "", /Mozilla/);
+    assert.match(o?.headers?.["user-agent"] ?? "", /Mozilla.* TestUsername$/, "下載時 User-Agent 後面帶 RapidAPI 使用者名稱（對方的白名單）");
     return new Response(mp3, { headers: { "content-type": "audio/mpeg" } });
   }) as unknown as typeof fetch);
   try {
-    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /次數用完了/);
+    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /額度用完了/);
     mode = "bad";
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable/);
     mode = "ok";
     {
-      const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
-      const c0 = await loadConfig(db);
-      await saveConfig(db, { ...c0, app: { ...c0.app, ytAudio: { ...c0.app.ytAudio, format: "mp3" } } });
+      const { setYtAudioUser, ytAudioUser } = await import("../src/core/locker-transcribe.ts");
+      await setYtAudioUser(db, " Test Username ");
+      assert.equal(await ytAudioUser(db), "TestUsername");
     }
     assert.deepEqual(await fetchYoutubeAudio(env, db, it, "u1"), { ok: true });
-    assert.match(calls.find((c) => c.includes("rapidapi"))!, /youtube-audio1\.p\.rapidapi\.com\/youtube\?url=https%3A%2F%2Fyoutu\.be%2FdQw4w9WgXcQ&hl=en$/);
-    assert.ok(calls.includes("https://cdn.example.com/a.mp3"), "設定選 MP3 就下載 MP3 那個網址");
+    assert.match(calls.find((c) => c.includes("rapidapi"))!, /youtube-mp36\.p\.rapidapi\.com\/dl\?id=dQw4w9WgXcQ$/);
     let t = (await transcriptOf(db, "y2"))!;
     assert.equal(t.partsTotal, 3);
     assert.equal(store.size, 1, "整個聲音檔只存一份");
@@ -218,9 +216,9 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     assert.equal(await ytAudioUsedToday(db), 3);
     const logs = (await db.prepare("SELECT ok, note, calls FROM yt_audio_log ORDER BY id").all<{ ok: number; note: string; calls: number }>()).results;
     assert.deepEqual(logs.map((l) => l.ok), [0, 0, 1]);
-    assert.deepEqual(logs.map((l) => l.calls), [1, 1, 2], "問進度也算一次呼叫");
+    assert.deepEqual(logs.map((l) => l.calls), [0, 0, 2], "只有成功才扣額度：40 分鐘的影片 2 點");
     const { ytAudioCallsMonth } = await import("../src/core/locker-transcribe.ts");
-    assert.equal(await ytAudioCallsMonth(db), 4);
+    assert.equal(await ytAudioCallsMonth(db), 2);
     assert.match(logs[2]!.note, /成功/);
     const tested = await testYoutubeAudio(env, db, "https://youtu.be/dQw4w9WgXcQ", "u1");
     assert.equal(tested.ok, true);
@@ -259,21 +257,21 @@ test("自己讀 HTTP 回應：Content-Length、chunked、讀到關閉為止都�
   assert.equal((await parseHttp(feed("garbage", 3))).status, 0);
 });
 
-test("YouTube 取得聲音的設定：只用 youtube-audio1，存過的舊服務設定自動換掉", async () => {
-  const { normalizeYtAudio, DEFAULT_YT_AUDIO } = await import("../src/contract/transcribe.ts");
-  assert.equal(DEFAULT_YT_AUDIO.host, "youtube-audio1.p.rapidapi.com");
-  for (const host of ["youtube-mp310.p.rapidapi.com", "youtubemp3.p.rapidapi.com", "youtube-mp4-mp3-downloader.p.rapidapi.com", "evil.example.com"]) {
+test("YouTube 取得聲音的設定：只用 youtube-mp36，存過的舊服務設定自動換掉；額度依長度計點", async () => {
+  const { normalizeYtAudio, DEFAULT_YT_AUDIO, ytAudioCost } = await import("../src/contract/transcribe.ts");
+  assert.equal(DEFAULT_YT_AUDIO.host, "youtube-mp36.p.rapidapi.com");
+  for (const host of ["youtube-mp310.p.rapidapi.com", "youtubemp3.p.rapidapi.com", "youtube-mp4-mp3-downloader.p.rapidapi.com", "youtube-audio1.p.rapidapi.com", "evil.example.com"]) {
     const old = normalizeYtAudio({ enabled: false, dailyCap: 50, retries: 3, host, path: "/x?u={url}" });
     assert.equal(old.host, DEFAULT_YT_AUDIO.host);
-    assert.equal(old.path, "/youtube");
+    assert.equal(old.path, "/dl");
     assert.equal(old.enabled, false, "開關照舊");
     assert.equal(old.dailyCap, DEFAULT_YT_AUDIO.dailyCap, "舊服務的次數設定不沿用");
     assert.equal(old.retries, DEFAULT_YT_AUDIO.retries);
   }
-  const mine = normalizeYtAudio({ ...DEFAULT_YT_AUDIO, dailyCap: 50, hl: "de", format: "mp3", retryWaitSec: 1 });
-  assert.deepEqual([mine.dailyCap, mine.hl, mine.format, mine.retryWaitSec], [50, "de", "mp3", 3]);
-  assert.equal(normalizeYtAudio({ ...DEFAULT_YT_AUDIO, hl: "zh", format: "ogg" }).hl, "en");
-  assert.equal(normalizeYtAudio({ ...DEFAULT_YT_AUDIO, hl: "zh", format: "ogg" }).format, "m4a");
+  const mine = normalizeYtAudio({ ...DEFAULT_YT_AUDIO, dailyCap: 50, retryWaitSec: 0, cut: true, sStart: "00:05:00", sEnd: "00:35:00" });
+  assert.deepEqual([mine.dailyCap, mine.retryWaitSec, mine.cut, mine.sStart, mine.sEnd], [50, 1, true, "00:05:00", "00:35:00"]);
+  assert.equal(normalizeYtAudio({ ...DEFAULT_YT_AUDIO, cut: true, sStart: "5 分", sEnd: "00:35:00" }).cut, false, "時間格式不對就不切");
+  assert.deepEqual([1, 30, 31, 60, 61, 120, 180, 240].map(ytAudioCost), [1, 1, 2, 2, 4, 5, 7, 10]);
 });
 
 test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段存起來 → 刪掉整個 M4A → 轉完刪掉每一段", async (t) => {
@@ -319,7 +317,7 @@ test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段�
   await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
   await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url, created_by) VALUES ('y3', 'u1', 'link', 'YouTube', 'https://youtu.be/dQw4w9WgXcQ', 'u1')").run();
   setAudioFetch((async (u: string) => {
-    if (String(u).includes("rapidapi.com")) return new Response(JSON.stringify({ status: "completed", files: [{ format: "Mp3", url: "https://cdn.example.com/a.mp3" }, { format: "M4a", url: "https://cdn.example.com/a.m4a" }] }));
+    if (String(u).includes("rapidapi.com")) return new Response(JSON.stringify({ status: "ok", link: "https://cdn.example.com/a.m4a", duration: 130 }));
     return new Response(m4a as unknown as BodyInit, { headers: { "content-type": "audio/mp4" } });
   }) as unknown as typeof fetch);
   try {
