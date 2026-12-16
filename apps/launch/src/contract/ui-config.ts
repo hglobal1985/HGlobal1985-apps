@@ -337,6 +337,8 @@ export type AppSettings = {
   lockerVideoKbps: number;
   lockerVideoFps: number;
   lockerFileMaxMb: number;
+  /** LINE「收回」的期限（天，杜杜龍 2026-12-16：預設 30 天，在「設定 › LINE 收回設定」改）：存進儲存櫃的檔案、上架的課表／EDM，期限內按 LINE 訊息下面的「收回」就能收回。 */
+  lineUndoDays: number;
   lockerQuotaGb: number;
   /** 依獎銜分級的容量（杜杜龍 2026-12-12）：會員獎銜達到的最高一級為準；gb＝0 表示不限。沒有達到任何一級＝不開放使用（杜杜龍 2026-12-16）。 */
   lockerTiers: { rank: string; gb: number }[];
@@ -408,6 +410,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lockerVideoKbps: 2500,
   lockerVideoFps: 30,
   lockerFileMaxMb: 200,
+  lineUndoDays: 30,
   lockerQuotaGb: 2,
   lockerTiers: [{ rank: "Percent_3", gb: 1 }, { rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],
   lockerLevelBonus: Array.from({ length: LOCKER_LEVEL_MAX }, () => 2),

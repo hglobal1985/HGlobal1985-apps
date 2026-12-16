@@ -1,0 +1,287 @@
+/**
+ * LINE 訊息下面的按鈕（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「收回按鈕」「課表／EDM 按一下上架」）：
+ * - 「收回」：每一則「已存好」的回覆下面附一張小卡片＋「收回」鈕；收回期限內（設定 › LINE 收回設定，預設 30 天）按下、再按「確定收回」，
+ *   這一批存進儲存櫃的檔案就刪掉。只有傳的那個 LINE 帳號可以收回。
+ * - 「上架」：中心管理者傳的照片，AI 認出像課表或 EDM，卡片上多一顆「上架」鈕，按一下就上架到他的中心（上架後一樣可以收回）。
+ * 全部用「回覆訊息」：卡片裡的按鈕會一直留在聊天紀錄，按下去 LINE 會給一個新的免費回覆機會（postback），完全不用推播。
+ */
+import type { D1Database, Env } from "./d1.ts";
+import { loadConfig } from "./ui-config.ts";
+import { deleteItems } from "./core/locker.ts";
+import type { Rights } from "./core/course-admin.ts";
+import type { Session } from "./core/base.ts";
+import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type ScheduleUndo } from "./core/center-publish.ts";
+import { readPoster } from "./edm-vision.ts";
+import { LOCKER_POSTER_MIN_TEXT } from "./locker-ocr.ts";
+
+export type LineMessage = Record<string, unknown>;
+const GREEN = "#0C603C";
+const DAY = 86400_000;
+
+/** 收回期限（天）。 */
+export const undoDaysOf = async (db: D1Database): Promise<number> => (await loadConfig(db)).app.lineUndoDays ?? 30;
+
+// ---------- 課表／EDM 判斷 ----------
+
+const SCHEDULE_WORD = /課\s*程\s*表|課\s*表|行\s*事\s*曆|課\s*程\s*安\s*排|月\s*份\s*課\s*程/;
+/**
+ * 看辨識出的文字像不像課表或 EDM（杜杜龍 2026-12-16）：
+ * 課表＝有「課程表／課表／行事曆／課程安排」字樣，而且讀得出月份（沒寫年份取離上傳日最近的那一年）；
+ * EDM＝讀得出活動日期、文字夠多（和儲存櫃海報辨識同一個標準）。都不像回 null（不多問）。
+ */
+export function classifyPoster(text: string, date: string | null, uploaded = new Date()): { kind: "schedule"; ym: string } | { kind: "edm"; date: string } | null {
+  const t = text.normalize("NFKC");
+  if (SCHEDULE_WORD.test(t)) {
+    const m = /(?:(20\d{2})\s*年\s*)?(\d{1,2})\s*月/.exec(t);
+    const mon = m ? Number(m[2]) : 0;
+    if (mon >= 1 && mon <= 12) {
+      const tw = new Date(uploaded.getTime() + 8 * 3600_000);
+      const base = tw.getUTCFullYear() * 12 + tw.getUTCMonth();
+      const year = m![1] ? Number(m![1]) : [tw.getUTCFullYear() - 1, tw.getUTCFullYear(), tw.getUTCFullYear() + 1].sort((a, b) => Math.abs(a * 12 + mon - 1 - base) - Math.abs(b * 12 + mon - 1 - base))[0]!;
+      return { kind: "schedule", ym: `${year}-${String(mon).padStart(2, "0")}` };
+    }
+    return null;
+  }
+  if (date && t.trim().length >= LOCKER_POSTER_MIN_TEXT) return { kind: "edm", date };
+  return null;
+}
+
+// ---------- 誰可以上架（LINE 沒有登入，用會員上次打開 App 時記下的權限） ----------
+
+type ArtRight = { centerKey: string; centerLabel: string; admin: boolean; name: string; avatarUrl: string };
+/** 打開 App（GET /me）時記下「可以管理哪個中心的課表／EDM」：超級管理員、該中心會長／音控、可改別人課程的小編。 */
+export function saveArtRight(db: D1Database, s: Session, r: Rights): Promise<unknown> {
+  const can = r.admin || r.staff || !!r.editor?.editOthers ? 1 : 0;
+  const c = r.center ?? s.center;
+  const avatar = s.kind === "central" ? (s.avatarUrl ?? "").slice(0, 500) : "";
+  return db
+    .prepare(
+      "INSERT INTO member_art_rights (sub, center_key, center_label, can_art, admin, name, avatar_url) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(sub) DO UPDATE SET center_key = ?2, center_label = ?3, can_art = ?4, admin = ?5, name = ?6, avatar_url = ?7, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE center_key IS NOT ?2 OR can_art IS NOT ?4 OR admin IS NOT ?5 OR name IS NOT ?6 OR updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days')",
+    )
+    .bind(s.sub, c?.key ?? "", c?.label ?? "", can, r.admin ? 1 : 0, (s.name ?? "").slice(0, 60), avatar)
+    .run();
+}
+/** 60 天內打開過 App、而且有某個中心的上架權限才算。 */
+export async function artRightOf(db: D1Database, sub: string): Promise<ArtRight | null> {
+  const r = await db
+    .prepare("SELECT center_key, center_label, admin, name, avatar_url FROM member_art_rights WHERE sub = ? AND can_art = 1 AND center_key <> '' AND updated_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-60 days')")
+    .bind(sub)
+    .first<{ center_key: string; center_label: string; admin: number; name: string; avatar_url: string }>()
+    .catch(() => null);
+  return r ? { centerKey: r.center_key, centerLabel: r.center_label, admin: r.admin === 1, name: r.name, avatarUrl: r.avatar_url } : null;
+}
+
+// ---------- 上架提議 ----------
+
+export type Offer = { id: string; batch: string; item_id: string; kind: "schedule" | "edm"; center_key: string; center_label: string; ym: string; event_date: string | null; status: string; member_sub: string; line_user_id: string };
+const ymText = (ym: string) => `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月`;
+const dateText = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+export const offerTitle = (o: Pick<Offer, "kind" | "center_label" | "ym" | "event_date">) => (o.kind === "schedule" ? `${o.center_label} ${ymText(o.ym)}課表` : `${o.center_label} EDM${o.event_date ? `（活動 ${dateText(o.event_date)}）` : ""}`);
+
+/**
+ * 中心管理者剛存好的照片：讀圖（最多 6 張、要在 deadline 前讀完，來不及的就不問）→ 像課表／EDM 就記一筆提議。
+ * 讀出的文字順便存回儲存櫃（之後排程不用再讀一次）。沒有權限、沒有照片回空陣列。
+ */
+export async function buildOffers(env: Env, db: D1Database, o: { userId: string; sub: string; itemIds: string[]; deadline: number }): Promise<Offer[]> {
+  if (!o.itemIds.length || !env.AI) return [];
+  const right = await artRightOf(db, o.sub);
+  if (!right) return [];
+  const ph = o.itemIds.slice(0, 60).map(() => "?").join(",");
+  const { results: items } = await db.prepare(`SELECT id, r2_key, ocr_text, ocr_status, event_date, created_at FROM locker_items WHERE id IN (${ph}) AND kind = 'image' AND r2_key IS NOT NULL LIMIT 6`).bind(...o.itemIds.slice(0, 60)).all<{ id: string; r2_key: string; ocr_text: string | null; ocr_status: string; event_date: string | null; created_at: string }>();
+  if (!items.length) return [];
+  const batch = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const read = async (it: (typeof items)[number]): Promise<Offer | null> => {
+    let text = it.ocr_text ?? "";
+    let date = it.event_date;
+    if (it.ocr_status !== "done") {
+      const left = o.deadline - Date.now();
+      if (left < 1500) return null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const r = await Promise.race([readPoster(env, db, it.r2_key, new Date(it.created_at)).catch(() => null), new Promise<null>((res) => (timer = setTimeout(() => res(null), left)))]);
+      clearTimeout(timer);
+      if (!r || r.status !== "done") return null;
+      text = r.text;
+      const poster = r.date && r.text.length >= LOCKER_POSTER_MIN_TEXT;
+      date = poster ? r.date : null;
+      await db.prepare("UPDATE locker_items SET ocr_text = ?, event_date = ?, ocr_status = 'done' WHERE id = ? AND ocr_status IN ('', 'working')").bind(r.text, date, it.id).run().catch(() => undefined);
+    }
+    const c = classifyPoster(text, date, new Date(it.created_at));
+    if (!c) return null;
+    return { id: crypto.randomUUID().replace(/-/g, "").slice(0, 16), batch, item_id: it.id, kind: c.kind, center_key: right.centerKey, center_label: right.centerLabel, ym: c.kind === "schedule" ? c.ym : "", event_date: c.kind === "edm" ? c.date : null, status: "offer", member_sub: o.sub, line_user_id: o.userId };
+  };
+  const offers = (await Promise.all(items.map((it) => read(it).catch(() => null)))).filter((x): x is Offer => !!x);
+  if (offers.length)
+    await db.batch(offers.map((f) => db.prepare("INSERT INTO line_offers (id, batch, line_user_id, member_sub, item_id, kind, center_key, center_label, ym, event_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(f.id, f.batch, f.line_user_id, f.member_sub, f.item_id, f.kind, f.center_key, f.center_label, f.ym, f.event_date)));
+  return offers;
+}
+
+// ---------- 收回紀錄 ----------
+
+type UndoData = { items?: string[]; pubs?: (ScheduleUndo | EdmUndo)[] };
+export async function newUndo(db: D1Database, o: { userId: string; sub: string; kind: "save" | "publish"; label: string; data: UndoData }): Promise<string> {
+  const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  await db.prepare("INSERT INTO line_undo (id, line_user_id, member_sub, kind, label, data) VALUES (?, ?, ?, ?, ?, ?)").bind(id, o.userId, o.sub, o.kind, o.label.slice(0, 100), JSON.stringify(o.data)).run();
+  return id;
+}
+
+/** 一批訊息存好的檔案（照 LINE 訊息編號找）。 */
+export async function savedItemsOf(db: D1Database, messageIds: string[]): Promise<{ id: string; kind: string }[]> {
+  const out: { id: string; kind: string }[] = [];
+  for (const m of messageIds.slice(0, 60)) {
+    const { results } = await db.prepare("SELECT id, kind FROM locker_items WHERE src_ref = ?1 OR src_ref LIKE ?2").bind(m, `${m}#%`).all<{ id: string; kind: string }>();
+    out.push(...results);
+  }
+  return out;
+}
+
+const UNIT: Record<string, string> = { image: "張照片", video: "支影片", link: "個連結", file: "個檔案" };
+export function itemsLabel(items: { kind: string }[]): string {
+  const n = new Map<string, number>();
+  for (const i of items) n.set(i.kind, (n.get(i.kind) ?? 0) + 1);
+  return [...n].map(([k, v]) => `${v} ${UNIT[k] ?? "個檔案"}`).join("、");
+}
+
+// ---------- 訊息卡片 ----------
+
+type Btn = { label: string; data: string; display: string; primary?: boolean };
+/** 一張小卡片：上面幾行說明、下面幾顆按鈕（按鈕會一直留在聊天紀錄裡）。 */
+export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineMessage {
+  return {
+    type: "flex",
+    altText: alt.slice(0, 400),
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: lines.map((t, i) => ({ type: "text", text: t.slice(0, 300), wrap: true, size: "sm", color: i ? "#5B7366" : "#123B2A", weight: i ? "regular" : "bold" })) },
+      footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: buttons.slice(0, 4).map((b) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.display.slice(0, 300) } })) },
+    },
+  };
+}
+
+/** 存好之後附在回覆後面的卡片：「收回」鈕；中心管理者的照片像課表／EDM 時多一顆「上架」。 */
+export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[] }): LineMessage {
+  const lines: string[] = [];
+  const buttons: Btn[] = [];
+  if (o.offers.length) {
+    lines.push(o.offers.length === 1 ? `這張看起來像「${offerTitle(o.offers[0]!)}」，要同時上架嗎？` : `有 ${o.offers.length} 張看起來像課表或 EDM，要同時上架嗎？`);
+    if (o.offers.length > 1) for (const f of o.offers) lines.push(`・${offerTitle(f)}`);
+    lines.push("照片已經存好了，不上架也沒關係。");
+    buttons.push(o.offers.length === 1 ? { label: o.offers[0]!.kind === "schedule" ? `上架成 ${Number(o.offers[0]!.ym.slice(5, 7))} 月課表` : "上架成中心 EDM", data: `a=p&o=${o.offers[0]!.id}`, display: "上架", primary: true } : { label: `全部上架（${o.offers.length} 張）`, data: `a=pa&b=${o.offers[0]!.batch}`, display: "全部上架", primary: true });
+  } else lines.push("傳錯了嗎？");
+  lines.push(`${o.days} 天內可以按「收回」，會從儲存櫃刪除。`);
+  buttons.push({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" });
+  return cardMessage(o.offers.length ? "要同時上架嗎？" : "傳錯了可以收回", lines, buttons);
+}
+
+const confirmMessage = (text: string, yes: Btn, no: Btn): LineMessage => ({
+  type: "template",
+  altText: text.slice(0, 400),
+  template: { type: "confirm", text: text.slice(0, 240), actions: [yes, no].map((b) => ({ type: "postback", label: b.label.slice(0, 20), data: b.data, displayText: b.display })) },
+});
+const textMessage = (text: string): LineMessage => ({ type: "text", text: text.slice(0, 4500) });
+
+// ---------- 按下按鈕 ----------
+
+/** LINE 按鈕按下（postback）：回要回覆的訊息。data 格式 a=動作&…（u 收回、u! 確定收回、p 上架一張、pa 全部上架、x 取消）。 */
+export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string): Promise<LineMessage[]> {
+  const q = new URLSearchParams(raw);
+  const a = q.get("a") ?? "";
+  const days = await undoDaysOf(db);
+  if (a === "x") return [textMessage("好的，沒有變動。")];
+  if (a === "u" || a === "u!") {
+    const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();
+    if (!rec) return [textMessage("找不到這筆紀錄，可能已經超過保存期限。")];
+    if (rec.line_user_id !== userId) return [textMessage("只有傳這些檔案的 LINE 帳號可以收回。")];
+    if (rec.undone_at) return [textMessage(`「${rec.label}」已經收回過了。`)];
+    if (Date.now() - Date.parse(rec.created_at) > days * DAY) return [textMessage(`已經超過 ${days} 天，不能從 LINE 收回了。${rec.kind === "save" ? `請到${"儲存櫃"}裡刪除。` : "請到中心頁管理課表或 EDM。"}\n${origin}/learning?tab=locker&openExternalBrowser=1`)];
+    if (a === "u") return [confirmMessage(rec.kind === "save" ? `確定收回「${rec.label}」？收回後會從儲存櫃刪除，不能復原。` : `確定收回剛剛上架的「${rec.label}」？`, { label: "確定收回", data: `a=u!&id=${rec.id}`, display: "確定收回" }, { label: "取消", data: "a=x", display: "取消" })];
+    // 先搶下（同一顆按鈕連按兩次只做一次）
+    const took = await db.prepare("UPDATE line_undo SET undone_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND undone_at IS NULL").bind(rec.id).run();
+    if (!took.meta?.changes) return [textMessage(`「${rec.label}」已經收回過了。`)];
+    const data = JSON.parse(rec.data || "{}") as UndoData;
+    if (rec.kind === "save") {
+      const ids = (data.items ?? []).slice(0, 100);
+      const rows = ids.length ? (await db.prepare(`SELECT id, r2_key, thumb_key FROM locker_items WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all<{ id: string; r2_key: string | null; thumb_key: string | null }>()).results : [];
+      await deleteItems(env, db, rows);
+      const pubbed = ids.length ? await db.prepare(`SELECT COUNT(*) AS n FROM line_offers WHERE status = 'done' AND item_id IN (${ids.map(() => "?").join(",")})`).bind(...ids).first<{ n: number }>() : null;
+      if (ids.length) await db.prepare(`UPDATE line_offers SET status = 'no' WHERE status = 'offer' AND item_id IN (${ids.map(() => "?").join(",")})`).bind(...ids).run();
+      const gone = ids.length - rows.length;
+      return [textMessage([`↩️ 已收回「${rec.label}」，已經從儲存櫃刪除。`, gone > 0 ? `（其中 ${gone} 個之前已經刪除了）` : "", pubbed?.n ? "已經上架的課表／EDM 沒有一起收回；要收回請按上架訊息下面的「收回」。" : ""].filter(Boolean).join("\n"))];
+    }
+    const lines: string[] = [];
+    for (const p of data.pubs ?? []) {
+      const ok = p.kind === "schedule" ? await undoSchedule(env, db, p, rec.member_sub).catch(() => false) : await undoEdm(env, db, p, rec.member_sub).catch(() => false);
+      const what = p.kind === "schedule" ? `${p.centerLabel} ${ymText(p.ym)}課表` : `${p.centerLabel} EDM`;
+      lines.push(ok ? `↩️ 已收回：${what}${p.kind === "schedule" && p.oldKey ? "（換回原本的課表）" : ""}` : `⚠️ ${what}沒有收回：${p.kind === "schedule" ? "這個月的課表之後又被換過了" : "這張 EDM 已經綁定課程"}，請到中心頁處理。`);
+    }
+    await db.batch([db.prepare("UPDATE line_offers SET status = 'offer', undo_id = NULL WHERE undo_id = ?").bind(rec.id), db.prepare("UPDATE line_undo SET purged = 1 WHERE id = ?").bind(rec.id)]);
+    return [textMessage(lines.join("\n") || "已收回。")];
+  }
+  if (a === "p" || a === "pa") {
+    const { results: offers } = a === "p" ? await db.prepare("SELECT * FROM line_offers WHERE id = ?").bind((q.get("o") ?? "").slice(0, 40)).all<Offer>() : await db.prepare("SELECT * FROM line_offers WHERE batch = ? ORDER BY rowid").bind((q.get("b") ?? "").slice(0, 40)).all<Offer>();
+    if (!offers.length) return [textMessage("找不到這筆上架資料，可能已經超過保存期限。")];
+    if (offers[0]!.line_user_id !== userId) return [textMessage("只有傳這張照片的 LINE 帳號可以上架。")];
+    if (Date.now() - Date.parse((offers[0] as Offer & { created_at: string }).created_at) > days * DAY) return [textMessage(`已經超過 ${days} 天，請到儲存櫃點照片選「上架成課表」或「放到中心 EDM」。`)];
+    const todo = offers.filter((f) => f.status === "offer");
+    if (!todo.length) return [textMessage(offers.some((f) => f.status === "done") ? "已經上架過了。" : "這張照片已經收回，不能上架。")];
+    const right = await artRightOf(db, todo[0]!.member_sub);
+    if (!right || (!right.admin && right.centerKey !== todo[0]!.center_key)) return [textMessage(`目前沒有「${todo[0]!.center_label}」的上架權限（要先打開一次行動大學 App 更新權限）。`)];
+    return publishOffers(env, db, origin, userId, todo, right, days);
+  }
+  return [textMessage("這個按鈕已經不能用了。")];
+}
+
+async function publishOffers(env: Env, db: D1Database, origin: string, userId: string, offers: Offer[], right: ArtRight, days: number): Promise<LineMessage[]> {
+  const by = { sub: offers[0]!.member_sub, name: right.name || "管理者" };
+  const pubs: (ScheduleUndo | EdmUndo)[] = [];
+  const done: string[] = [];
+  const bad: string[] = [];
+  for (const f of offers) {
+    // 先搶下這一筆（連按兩次只上架一次）
+    const took = await db.prepare("UPDATE line_offers SET status = 'work' WHERE id = ? AND status = 'offer'").bind(f.id).run();
+    if (!took.meta?.changes) continue;
+    try {
+      const it = await db.prepare("SELECT r2_key, mime, width, height, ocr_text, event_date FROM locker_items WHERE id = ?").bind(f.item_id).first<{ r2_key: string | null; mime: string; width: number; height: number; ocr_text: string | null; event_date: string | null }>();
+      if (!it?.r2_key) throw Error("照片已經從儲存櫃刪除");
+      const center = { key: f.center_key, label: f.center_label };
+      let u: ScheduleUndo | EdmUndo;
+      if (f.kind === "schedule") {
+        const obj = await env.MEDIA?.get(it.r2_key);
+        if (!obj) throw Error("找不到照片檔案");
+        u = await publishSchedule(env, db, { center, ym: f.ym, data: new Uint8Array(await new Response(obj.body).arrayBuffer()), by, keepOld: true });
+      } else u = await publishEdm(env, db, { center, r2: it.r2_key, mime: it.mime, width: it.width, height: it.height, ocrText: it.ocr_text, eventDate: it.event_date ?? f.event_date, by, avatarUrl: right.avatarUrl || null });
+      pubs.push(u);
+      done.push(f.id);
+    } catch (e) {
+      await db.prepare("UPDATE line_offers SET status = 'offer' WHERE id = ?").bind(f.id).run();
+      bad.push(`⚠️ ${offerTitle(f)}沒有上架：${e instanceof Error ? e.message : "發生錯誤"}`);
+    }
+  }
+  if (!pubs.length) return [textMessage(bad.join("\n") || "已經上架過了。")];
+  const label = pubs.length === 1 ? offerTitle(offers.find((f) => f.id === done[0])!) : `${pubs.length} 張課表／EDM`;
+  const undoId = await newUndo(db, { userId, sub: offers[0]!.member_sub, kind: "publish", label, data: { pubs } });
+  await db.prepare(`UPDATE line_offers SET status = 'done', undo_id = ? WHERE id IN (${done.map(() => "?").join(",")})`).bind(undoId, ...done).run();
+  const link = `${origin}/courses?center=${encodeURIComponent(offers[0]!.center_label)}&openExternalBrowser=1`;
+  const text = [`✅ 已上架：`, ...offers.filter((f) => done.includes(f.id)).map((f) => `・${offerTitle(f)}`), ...bad, link].join("\n");
+  return [textMessage(text), cardMessage("上架錯了可以收回", ["上架錯了嗎？", `${days} 天內可以按「收回」，課表會換回原本的、EDM 會拿掉。`], [{ label: "收回上架", data: `a=u&id=${undoId}`, display: "收回上架" }])];
+}
+
+// ---------- 例行清理 ----------
+
+/**
+ * 收回期限過了：被換掉的舊課表圖檔（上架時先留著，為了可以收回）刪掉；一年以上的紀錄刪掉。每 10 分鐘的排程呼叫，每次少量。
+ */
+export async function cleanLineActions(env: Env, db: D1Database): Promise<void> {
+  const days = await undoDaysOf(db);
+  const { results } = await db.prepare("SELECT id, data FROM line_undo WHERE kind = 'publish' AND purged = 0 AND undone_at IS NULL AND created_at < ? LIMIT 50").bind(new Date(Date.now() - (days + 1) * DAY).toISOString()).all<{ id: string; data: string }>();
+  for (const r of results) {
+    const pubs = (JSON.parse(r.data || "{}") as UndoData).pubs ?? [];
+    for (const p of pubs) {
+      if (p.kind !== "schedule" || !p.oldKey) continue;
+      const used = await db.prepare("SELECT 1 AS x FROM center_schedules WHERE image_key = ? LIMIT 1").bind(p.oldKey).first();
+      if (!used) await env.MEDIA?.delete(p.oldKey).catch(() => undefined);
+    }
+    await db.prepare("UPDATE line_undo SET purged = 1 WHERE id = ?").bind(r.id).run();
+  }
+  await db.batch([db.prepare("DELETE FROM line_undo WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-400 days')"), db.prepare("DELETE FROM line_offers WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-400 days')")]);
+}

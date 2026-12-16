@@ -1,7 +1,6 @@
 /** 行動大學 API 路由：中心：中心頁、中心資訊、課表、公告、訂閱（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { shrinkImage } from "../image-store.ts";
-import { scheduleKey, scheduleOverride } from "../schedule-convert.ts";
-import { loadConfig } from "../ui-config.ts";
+import { publishSchedule } from "../core/center-publish.ts";
 import { type CenterArt, type HomeEdm, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
@@ -167,29 +166,12 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       // 上傳（或更換）某個月的課表圖：?center=中心&ym=2026-11，內文是圖片檔。新月份上架時通知訂閱者。
       const { s, center } = await requireCenterArt(ctx, ctx.url.searchParams.get("center"));
       const ym = scheduleYm(ctx.url.searchParams.get("ym"));
-      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      if (!ctx.env.MEDIA) fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const data = new Uint8Array(await ctx.req.arrayBuffer());
       if (!data.byteLength || data.byteLength > 8 * 1024 * 1024) fail(413, "invalid_size", "圖片大小需在 8MB 以內（上傳時會自動壓縮）");
-      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
-      const old = await ctx.db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = ? AND ym = ?").bind(center.key, ym).first<{ k: string }>();
-      // 課表有小字，長邊用 EDM 的上限；格式與畫質套用「相簿存檔格式」（預設 AVIF 60，杜杜龍 2026-12-09，見 schedule-convert.ts）
-      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "edm", false, scheduleOverride((await loadConfig(ctx.db)).app));
-      const key = scheduleKey(shrunk.type);
-      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
-      await ctx.db.batch([
-        ctx.db
-          .prepare("INSERT INTO center_schedules (center_key, ym, center_label, image_key, edited_by) VALUES (?, ?, ?, ?, ?) ON CONFLICT(center_key, ym) DO UPDATE SET image_key = excluded.image_key, center_label = excluded.center_label, edited_by = excluded.edited_by, version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
-          .bind(center.key, ym, center.label, key, s.sub),
-        audit(ctx.db, s.sub, "center.schedule_upload", "center", center.key, ym),
-      ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
-      // 新月份才通知訂閱者（更換同月的圖不重複通知）；上傳的人自己不再收到確認通知，改寫進發送紀錄（杜杜龍 2026-12-06）。
-      if (!old) {
-        const link = `/courses?center=${encodeURIComponent(center.label)}`;
-        const title = `${center.label}${ym.replace("-", "年")}月課表上架`;
-        const sent = await notifySubscribers(ctx.db, center.key, "broadcast", title, "點進中心頁查看本月課程安排", link, s.sub);
-        await logNoticeSend(ctx.db, s, title, link, sent);
-      }
+      if (!sniffImage(data)) fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      // 上架規則只有一份（core/center-publish.ts，LINE 按鈕上架、儲存櫃「上架成課表」共用）。
+      await publishSchedule(ctx.env, ctx.db, { center, ym, data, by: s });
       return schedulesOf(ctx.db, center.key);
     },
   ],

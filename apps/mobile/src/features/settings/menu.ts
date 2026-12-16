@@ -150,6 +150,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
+      item("admin/line-undo", "LINE 收回設定", "收回設定", "arrow-undo-outline", "LINE 存好的檔案、上架的課表／EDM 幾天內可以按「收回」（預設 30 天），以及聊天室下方選單的狀態", sup, "Line LINE 收回 撤回 期限 天數 上架 課表 EDM 選單 圖文選單 說明"),
     ],
   },
   {

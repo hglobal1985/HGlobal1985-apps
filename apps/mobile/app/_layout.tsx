@@ -169,6 +169,7 @@ function AppStack() {
             <Stack.Screen name="admin/locker-settings" options={{ title: "Line儲存櫃設定" }} />
             <Stack.Screen name="admin/locker-quota" options={{ title: "儲存櫃資格與容量" }} />
             <Stack.Screen name="admin/locker-level-bonus" options={{ title: "年資容量獎勵" }} />
+            <Stack.Screen name="admin/line-undo" options={{ title: "LINE 收回設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
