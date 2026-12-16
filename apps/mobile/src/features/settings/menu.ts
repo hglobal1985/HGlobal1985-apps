@@ -151,6 +151,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端"),
       item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
       item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度"),
+      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper"),
       item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數"),
       item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),

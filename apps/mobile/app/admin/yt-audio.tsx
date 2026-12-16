@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { TextInput, View } from "react-native";
-import { api, DEFAULT_MEDIA_TR, DEFAULT_YT_AUDIO, YT_AUDIO_COST, type MediaTrOverview, type MediaTrSettings, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
+import { api, DEFAULT_YT_AUDIO, YT_AUDIO_COST, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -56,16 +56,7 @@ export default function YtAudioScreen() {
   const savedUser = st.data?.rapidUser ?? "";
   const [user, setUser] = useState("");
   useEffect(() => setUser(savedUser), [savedUser]);
-  // 逐字稿批次的設定（杜杜龍 2026-12-17 指定從「逐字稿批次」頁搬到這一頁，跟這一頁共用同一個儲存鈕）
-  const mt = useApi<MediaTrOverview>("/admin/media-tr");
-  const mo = mt.data;
-  const savedTr = mo?.settings ?? DEFAULT_MEDIA_TR;
-  const [tr, setTr] = useState<MediaTrSettings>(savedTr);
-  useEffect(() => setTr(savedTr), [JSON.stringify(savedTr)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setT = (p: Partial<MediaTrSettings>) => setTr((x) => ({ ...x, ...p }));
-  const trDirty = JSON.stringify(tr) !== JSON.stringify(savedTr);
-  const freeMinPerDay = mo ? Math.floor(mo.today.freeShareCap / 46.63) : 0;
-  const dirty = JSON.stringify(v) !== JSON.stringify(saved) || user.trim() !== savedUser || trDirty;
+  const dirty = JSON.stringify(v) !== JSON.stringify(saved) || user.trim() !== savedUser;
   const set = (p: Partial<YtAudioSettings>) => setV((x) => ({ ...x, ...p }));
   const save = async (): Promise<boolean> => {
     setSaving(true);
@@ -74,8 +65,6 @@ export default function YtAudioScreen() {
       if (v.cut && !(HMS.test(v.sStart) && HMS.test(v.sEnd))) throw new Error("「只取影片的一段」打開時，開始與結束時間都要填，格式是 時:分:秒，例如 00:05:00");
       await api("PUT", "/admin/ui-config", { app: { ...config.app, ytAudio: v } });
       if (user.trim() !== savedUser) await api("PUT", "/admin/yt-audio/account", { rapidUser: user.trim() });
-      if (trDirty) await api("PUT", "/admin/media-tr/settings", tr);
-      mt.reload();
       reload();
       st.reload();
       setMsg({ tone: "success", text: "已儲存，馬上照新設定。" });
@@ -87,7 +76,7 @@ export default function YtAudioScreen() {
       setSaving(false);
     }
   };
-  const discard = () => (setV(saved), setUser(savedUser), setTr(savedTr));
+  const discard = () => (setV(saved), setUser(savedUser));
   useUnsavedPrompt({ dirty, save, discard });
 
   const [url, setUrl] = useState("");
@@ -214,21 +203,6 @@ export default function YtAudioScreen() {
               ) : null}
             </View>
           ))}
-        </Card>
-      </Section>
-      <Section title="逐字稿批次設定">
-        <Card>
-          <View style={{ gap: space.md }}>
-            <NoticeBox text={`費用怎麼算：轉文字用的是 Cloudflare 的 AI（Whisper）。網站每天有一份免費額度，分給逐字稿的部分一天大約可以轉 ${freeMinPerDay} 分鐘的聲音，不用錢。超過的部分每分鐘大約 ${mo ? (mo.usdPerMinute * 32).toFixed(3) : "0.016"} 元台幣（1 小時約 1 元），要不要付由下面的開關決定。`} />
-            <Check label="允許超過免費額度（會收費）" value={tr.paid} onChange={(paid) => setT({ paid })} />
-            <AppText variant="caption" tone="muted">關著（預設）：每天只用免費額度，用完就停，隔天自動接著做，完全不花錢，但比較慢。打開：免費的用完後繼續做，費用算在 Cloudflare 帳單，最多花到下面的每月上限就停。</AppText>
-            <NumRow title="每月最多花多少" hint="打開「允許超過免費額度」才有用。這個月付費累計到這個金額就自動停，下個月再繼續。5 美元大約可以轉 160 小時。" unit="美元" value={tr.monthlyUsd} max={500} onChange={(monthlyUsd) => setT({ monthlyUsd })} />
-            <NumRow title="免費額度最多用幾成" hint="每天的免費額度是全站 AI 功能共用的（儲存櫃逐字稿、AI 摘要…）。設 70＝逐字稿批次最多用掉 70%，剩下 30% 留給其他功能。可以填 10～100。" unit="%" value={tr.freeShare} max={100} onChange={(freeShare) => setT({ freeShare })} />
-            <NumRow title="YouTube 每天最多幾支" hint={`YouTube 影片要先請外部服務（RapidAPI）取得聲音，它每個月的免費點數有限（越長的影片扣越多點）。這裡限制一天最多取幾支，0＝不限。${mo ? `今天已取 ${mo.yt.usedToday} 支；${mo.yt.keySet ? "金鑰已設定" : "金鑰還沒設定，YouTube 影片會做不了"}。` : ""}`} unit="支" value={tr.ytPerDay} max={500} onChange={(ytPerDay) => setT({ ytPerDay })} />
-            <NumRow title="同時轉幾段" hint="聲音會切成一分鐘一段，同時送幾段給 AI。數字大比較快；如果常常失敗就調小。可以填 1～6，建議 3。" unit="段" value={tr.parallel} max={6} onChange={(parallel) => setT({ parallel })} />
-            <Field label="常出現的專有名詞" value={tr.glossary} onChange={(glossary) => setT({ glossary })} multiline hint="用頓號分開。AI 聽到發音相近的字時會優先寫成這些詞（例如把「安利」寫成「安麗」）。最多 300 字。" />
-            {mo && !mo.mux.apiSet ? <NoticeBox tone="warning" text="影片服務（Mux）的金鑰沒有設定，放在 Mux 的影片會做不了；聲音檔與 YouTube 不受影響。" /> : null}
-          </View>
         </Card>
       </Section>
     </Screen>
