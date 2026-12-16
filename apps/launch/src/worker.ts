@@ -99,6 +99,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/locker.ts").then((m) => m.backfillLockerThumbs(env)).catch((e) => console.error("locker thumbs", e instanceof Error ? e.message : "error")); // Line儲存櫃舊照片補做小縮圖（杜杜龍 2026-12-15 儲存櫃讀取太慢；補完就沒有工作）
         await import("./core/mp4-duration.ts").then((m) => m.backfillLockerDurations(env)).catch((e) => console.error("locker duration", e instanceof Error ? e.message : "error")); // 儲存櫃舊影片、音檔補上長度（杜杜龍 2026-12-16；補完就沒有工作）
         await import("./core/locker-transcribe.ts").then((m) => m.processTranscripts(env, env.DB, { budgetMs: 20_000 })).catch((e) => console.error("locker transcribe", e instanceof Error ? e.message : "error")); // Line儲存櫃 AI 逐字稿：接著轉排隊中的（杜杜龍 2026-12-16）
+        await import("./core/locker-transcribe.ts").then((m) => m.backfillSummaries(env, env.DB)).catch((e) => console.error("locker summary", e instanceof Error ? e.message : "error")); // 已完成的逐字稿補寫 200 字摘要（杜杜龍 2026-12-17）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
         await processFirstSyncs(env).catch((e) => console.error("first syncs", e instanceof Error ? e.message : "error"));
         await import("./schedule-reminders.ts").then((m) => m.scheduleReminders(env)).catch((e) => console.error("schedule reminders", e instanceof Error ? e.message : "error")); // 課表上傳提醒（杜杜龍 2026-12-08）

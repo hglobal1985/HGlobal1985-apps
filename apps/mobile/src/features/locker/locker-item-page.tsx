@@ -101,6 +101,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
           {data.ownerName}的{LOCKER_NAME}
           {data.folderName ? ` › ${data.folderName}` : ""}
         </AppText>
+        {/* AI 摘要（杜杜龍 2026-12-17）：逐字稿完成後自動寫的 200 字摘要，不用展開、看得到這一頁的人（含訪客）都看得到。 */}
+        {data.transcriptSummary ? (
+          <View style={{ gap: 2, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: space.sm }}>
+            <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 摘要</AppText>
+            <AppText selectable style={{ lineHeight: 24 }}>{data.transcriptSummary}</AppText>
+          </View>
+        ) : null}
         {ytId ? (
           // YouTube 影片：站內播放＋到 YouTube 開啟，同一列左右各半。
           <View style={{ flexDirection: "row", gap: space.sm }}>

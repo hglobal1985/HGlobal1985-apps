@@ -24,6 +24,8 @@ export const DEFAULT_TRANSCRIBE_TIERS: { rank: string; min: number }[] = (() => 
   return out;
 })();
 export const TRANSCRIBE_TIER_MAX = 60;
+/** 逐字稿摘要的字數上限（杜杜龍 2026-12-17「寫200字摘要」）。 */
+export const TRANSCRIPT_SUMMARY_MAX = 200;
 
 /** 逐字稿的狀態：排隊中、轉換中、今天額度用完（明天自動接著做）、完成、失敗。 */
 export type TranscriptStatus = "queued" | "working" | "paused" | "done" | "failed";
@@ -35,6 +37,8 @@ export type LockerTranscript = {
   partsDone: number;
   partsTotal: number;
   text: string;
+  /** AI 寫的摘要（200 字以內；還沒寫好是空字串）。 */
+  summary: string;
   /** 狀態說明（例：今天的逐字稿分鐘數用完了，明天自動接著做）。 */
   note: string;
   updatedAt: string | null;

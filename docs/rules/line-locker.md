@@ -506,3 +506,10 @@
 - 網址：`POST /locker/items/:id/transcript/audio {parts}`、`PUT /locker/items/:id/transcript/audio?part=n`（內容＝那一段聲音）。只有上傳者本人可以。
 - 限制：聲音必須是 AAC（手機錄的影片幾乎都是）；上傳聲音期間要留在那一頁；只有網頁（瀏覽器）可以選檔案。刪除檔案時還沒轉完的聲音一起刪（`deleteItems`）。
 - **也吃 MP3（杜杜龍 2026-12-17）**：選的檔案不是 MP4／MOV／M4A 時當成 MP3，照 MP3 的格線每 60 秒切一段直接上傳（`mp3Parts`、`openAudio`）；後端用 `mp3Seconds` 數秒數。格線規則前後端共用 `contract/transcribe.ts` 的 `mp3FrameAt`。
+
+## 逐字稿 AI 摘要（杜杜龍 2026-12-17「已經完成逐字稿的，寫200字摘要，直接顯示在此檔案介紹頁面上」）
+- 逐字稿一完成就由 AI 寫一段 **200 字以內**的摘要（`summarizeTranscript`，`core/locker-transcribe.ts`；上限 `TRANSCRIPT_SUMMARY_MAX`），存在 `locker_transcripts.summary`（migration 0270）。用「關鍵字與 hashtag」那個文字模型（Claude 模式＝Sonnet，Cloudflare 模式＝選定的 Cloudflare 模型），不扣會員的逐字稿分鐘數。
+- **顯示**：單一檔案頁的檔案資訊卡裡，標「AI 摘要」，不用展開。**看得到這一頁的人都看得到，含訪客、拿分享連結進來的人；不受「啟用 AI 逐字稿」開關影響**（開關只管完整逐字稿）。後端在 `/locker/item` 回 `transcriptSummary`。
+- 進不了檔案頁的人（例如私密的檔案）一樣看不到摘要——摘要不會繞過檔案本身的「誰看得到」。
+- 舊的、已完成但沒有摘要的逐字稿：排程 `backfillSummaries` 每 10 分鐘補 2 份；寫失敗的 6 小時後才再試（`summary_at`）。內容不到 20 個字的不寫。
+- 重新轉逐字稿不會自動重寫摘要（目前沒有「重寫摘要」的按鈕）。
