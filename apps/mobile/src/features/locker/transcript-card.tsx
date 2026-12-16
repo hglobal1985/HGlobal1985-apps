@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, apiUpload, type LockerTranscript, type TranscribeQuota } from "@/api/client";
-import { AudioExtractError, audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract";
+import { AudioExtractError, openAudio } from "./audio-extract";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Check, NoticeBox } from "@/ui";
@@ -41,7 +41,7 @@ function pickMediaFile(): Promise<File | null> {
   return new Promise((resolve) => {
     const el = document.createElement("input");
     el.type = "file";
-    el.accept = "video/*,audio/*,.mp4,.mov,.m4a";
+    el.accept = "video/*,audio/*,.mp4,.mov,.m4a,.mp3";
     el.style.display = "none";
     let done = false;
     const finish = (f: File | null) => {
@@ -100,14 +100,13 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     setUp("讀取影片中…");
     try {
       const read = async (o: number, l: number) => new Uint8Array(await f.slice(o, o + l).arrayBuffer());
-      const track = await readAudioTrack(read, f.size);
-      const plan = audioPlan(track);
+      const plan = await openAudio(read, f.size);
       const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", `${path}/audio`, { parts: plan.parts });
       setTr(r.transcript);
       setQ(r.transcribeQuota);
       for (let i = 0; i < plan.parts; i++) {
         setUp(`取出聲音並上傳中（${i + 1}／${plan.parts}），請先不要離開這一頁`);
-        const part = await extractAudioPart(read, track, i);
+        const part = await plan.part(i);
         for (let tries = 0; ; tries++) {
           try {
             await apiUpload("PUT", `${path}/audio?part=${i}`, new Blob([part as unknown as BlobPart], { type: "audio/aac" }), () => undefined);
@@ -145,8 +144,8 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           {tr?.status === "failed" && tr.enabled && !fromAudio ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
           {fromAudio ? (
             <>
-              <Button variant="secondary" label={tr ? "重新選原始影片，再轉一次" : "選原始影片，取出聲音轉逐字稿"} icon="musical-notes-outline" disabled={!CAN_PICK || noQuota || !!up || running} onPress={() => void fromFile()} fullWidth />
-              <AppText variant="caption" tone="muted">{!CAN_PICK ? "這個裝置不能選檔案，請用瀏覽器開" : "影片在 YouTube，這裡拿不到聲音。請選手機裡同一支影片的原始檔：只會取出聲音上傳（8 分鐘大約 8MB），不會上傳影片；聲音轉完文字就自動刪除。"}</AppText>
+              <Button variant="secondary" label={tr ? "重新選影片或聲音檔，再轉一次" : "選影片或聲音檔，轉成逐字稿"} icon="musical-notes-outline" disabled={!CAN_PICK || noQuota || !!up || running} onPress={() => void fromFile()} fullWidth />
+              <AppText variant="caption" tone="muted">{!CAN_PICK ? "這個裝置不能選檔案，請用瀏覽器開" : "影片在 YouTube，這裡拿不到聲音。請選手機裡同一支影片的原始檔（MP4、MOV），或它的聲音檔（M4A、MP3）：只會上傳聲音（8 分鐘大約 8MB），不會上傳影片；聲音轉完文字就自動刪除。"}</AppText>
             </>
           ) : null}
           {up ? <NoticeBox text={up} /> : null}

@@ -505,3 +505,4 @@
 - **後端**（`core/locker-transcribe.ts`）：`startAudioUpload`（查額度、清掉舊的、`locker_transcripts.src = 'upload'`）→ `putAudioPart`（存到 R2 `locker/<主人>/tr-<檔案>/<段>.aac`，記在 `locker_transcript_audio`；秒數由伺服器自己數 ADTS 的格數，不看前端報的）→ `processUploaded` 一段一段送 Whisper（已實測它吃這個格式），**每段轉完就刪掉那段聲音**，全部轉完逐字稿留在這個 YouTube 檔案上。額度、Claude 整理文字、暫停／隔天接著做都和一般逐字稿相同。migration 0269。
 - 網址：`POST /locker/items/:id/transcript/audio {parts}`、`PUT /locker/items/:id/transcript/audio?part=n`（內容＝那一段聲音）。只有上傳者本人可以。
 - 限制：聲音必須是 AAC（手機錄的影片幾乎都是）；上傳聲音期間要留在那一頁；只有網頁（瀏覽器）可以選檔案。刪除檔案時還沒轉完的聲音一起刪（`deleteItems`）。
+- **也吃 MP3（杜杜龍 2026-12-17）**：選的檔案不是 MP4／MOV／M4A 時當成 MP3，照 MP3 的格線每 60 秒切一段直接上傳（`mp3Parts`、`openAudio`）；後端用 `mp3Seconds` 數秒數。格線規則前後端共用 `contract/transcribe.ts` 的 `mp3FrameAt`。

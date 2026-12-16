@@ -7,7 +7,7 @@
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
 import { AiStopped, callClaude, CLAUDE_MODEL, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import type { LockerTranscript, TranscribeQuota, TranscriptStatus } from "../contract/transcribe.ts";
+import { mp3Seconds, type LockerTranscript, type TranscribeQuota, type TranscriptStatus } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { toBase64 } from "../transcribe.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -245,7 +245,7 @@ export async function startAudioUpload(env: Env, db: D1Database, it: { id: strin
 export async function putAudioPart(env: Env, db: D1Database, it: { id: string; owner_sub: string }, part: number, data: Uint8Array): Promise<{ ok: true } | { ok: false; message: string }> {
   const row = await db.prepare("SELECT parts_total, src FROM locker_transcripts WHERE item_id = ?").bind(it.id).first<{ parts_total: number; src: string }>();
   if (!env.MEDIA || row?.src !== "upload" || !Number.isInteger(part) || part < 0 || part >= row.parts_total) return { ok: false, message: "上傳參數不正確，請重新選一次影片" };
-  const seconds = data.length <= AUDIO_PART_MAX_BYTES ? adtsSeconds(data) : 0;
+  const seconds = data.length <= AUDIO_PART_MAX_BYTES ? adtsSeconds(data) || mp3Seconds(data) : 0; // AAC（從影片、m4a 取出的）或 MP3
   if (!(seconds > 0) || seconds > AUDIO_PART_MAX_SEC) return { ok: false, message: "這一段聲音的格式不正確，請重新選一次影片" };
   const key = audioKey(it.owner_sub, it.id, part);
   await env.MEDIA.put(key, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, { httpMetadata: { contentType: "audio/aac" } });

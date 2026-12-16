@@ -40,3 +40,22 @@ test("從影片取出聲音：不是影片檔會回看得懂的錯誤", async ()
   const junk = new Uint8Array(500).fill(3);
   await assert.rejects(() => readAudioTrack(async (o, l) => junk.subarray(o, o + l), junk.length), /讀不懂這個檔案/);
 });
+
+test("MP3：照格線切段，接起來和原檔的聲音部分一樣，伺服器數出來的秒數正確", { skip: !hasFfmpeg }, async () => {
+  const { openAudio } = await import("../src/features/locker/audio-extract.ts");
+  const { mp3Seconds, id3Size } = await import("../../launch/src/contract/transcribe.ts");
+  const dir = mkdtempSync(join(tmpdir(), "mp3-"));
+  const mp3 = join(dir, "t.mp3");
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=7", "-c:a", "libmp3lame", "-b:a", "128k", "-metadata", "title=測試", mp3]);
+  const file = readFileSync(mp3);
+  const read = async (o: number, l: number) => new Uint8Array(file.subarray(o, o + l));
+  const a = await openAudio(read, file.length, 3);
+  assert.equal(a.parts, 3);
+  const parts = [];
+  for (let i = 0; i < a.parts; i++) parts.push(await a.part(i));
+  const all = Buffer.concat(parts);
+  assert.ok(Math.abs(mp3Seconds(new Uint8Array(all)) - 7) < 0.2);
+  assert.ok(Math.abs(mp3Seconds(parts[0]!) - 3) < 0.1);
+  assert.deepEqual(all, file.subarray(id3Size(new Uint8Array(file)), id3Size(new Uint8Array(file)) + all.length));
+  assert.ok(file.length - id3Size(new Uint8Array(file)) - all.length < 600, "只差檔尾零頭");
+});

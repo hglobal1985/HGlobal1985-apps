@@ -5,6 +5,8 @@
  * 每 partSec 秒切成一段。只讀索引和聲音的部分，幾 GB 的影片也不會把整個檔案讀進記憶體。
  * 純計算、不碰畫面，網頁與測試共用。
  */
+import { id3Size, mp3FrameAt } from "../../../../launch/src/contract/transcribe.ts";
+
 export type ByteReader = (offset: number, length: number) => Promise<Uint8Array>;
 export class AudioExtractError extends Error {}
 
@@ -161,4 +163,60 @@ export async function extractAudioPart(read: ByteReader, t: AudioTrack, index: n
     i = j + 1;
   }
   return out;
+}
+
+// ---------- MP3（杜杜龍 2026-12-17 加上 mp3 支援） ----------
+/** 掃過整個 MP3，照格線每 partSec 秒切一段，回傳每一段在檔案裡的位置。不是 MP3 回 null。 */
+export async function mp3Parts(read: ByteReader, size: number, partSec = 60): Promise<{ offset: number; length: number }[] | null> {
+  const BLOCK = 2 * 1024 * 1024;
+  let pos = id3Size(await read(0, 10));
+  if (pos >= size) return null;
+  const parts: { offset: number; length: number }[] = [];
+  let start = pos;
+  let sec = 0;
+  let frames = 0;
+  while (pos + 4 <= size) {
+    const buf = await read(pos, Math.min(BLOCK, size - pos));
+    let p = 0;
+    for (;;) {
+      const f = mp3FrameAt(buf, p);
+      if (!f) {
+        // 還沒找到第一格：最多往後找 64KB（有些檔頭有雜訊）；已經在格線上卻對不上＝檔案結尾的標籤，結束。
+        if (frames === 0 && p + 4 <= buf.length && pos + p - start < 65536) {
+          p++;
+          start = pos + p;
+          continue;
+        }
+        break;
+      }
+      if (p + f.len > buf.length) break; // 這一格跨到下一塊，下一輪從這裡重讀
+      p += f.len;
+      frames++;
+      sec += f.sec;
+      if (sec >= partSec) {
+        parts.push({ offset: start, length: pos + p - start });
+        start = pos + p;
+        sec = 0;
+      }
+    }
+    if (p === 0) break;
+    pos += p;
+    if (pos + 4 > size || (buf.length < BLOCK && p + 4 > buf.length)) break;
+    if (!mp3FrameAt(buf, p) && p + 4 <= buf.length && frames > 0) break;
+  }
+  if (frames < 20) return null;
+  if (pos > start) parts.push({ offset: start, length: pos - start });
+  return parts;
+}
+
+/** 打開一個影片或聲音檔，準備一段一段取出聲音：先當成 MP4／MOV／M4A（AAC），不是的話當成 MP3。 */
+export async function openAudio(read: ByteReader, size: number, partSec = 60): Promise<{ parts: number; part: (i: number) => Promise<Uint8Array> }> {
+  try {
+    const track = await readAudioTrack(read, size);
+    return { parts: audioPlan(track, partSec).parts, part: (i) => extractAudioPart(read, track, i, partSec) };
+  } catch (e) {
+    const mp3 = await mp3Parts(read, size, partSec).catch(() => null);
+    if (!mp3) throw e instanceof AudioExtractError ? new AudioExtractError(e.message.replace("MP4、MOV 或 M4A 的原始影片", "MP4、MOV 的影片，或 M4A、MP3 的聲音檔")) : e;
+    return { parts: mp3.length, part: (i) => read(mp3[i]!.offset, mp3[i]!.length) };
+  }
 }
