@@ -91,7 +91,7 @@ export type LockerSearch = { /** 這次實際用的範圍（沒指定＝會員�
 /** 用會員編號網址找儲存櫃（/TW9475831/LINE）：owner＝找到的會員；夫妻共用編號時 choose 列出兩位（code＝TW9475831-1）。 */
 export type LockerByCode = { owner: string | null; folderId: string; choose: { code: string; name: string }[] };
 /** 單一檔案頁（/f/編號）。 */
-export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean };
+export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean };
 
 /** 「我」頁 Line儲存櫃格子的狀態。 */
 export type LockerMine = {

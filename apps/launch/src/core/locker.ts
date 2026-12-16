@@ -143,16 +143,30 @@ export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Pr
  * 這個檔案被放進任何一份「我的最愛」（清單裡的資料一律公開給拿到連結的人，訪客也看得到）；
  * 完全公開（訪客也能看）：這個檔案或它所在的資料夾設成 2。看不到就擋下（403）。full＝能進整個儲存櫃。
  */
-export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "public">, linkToken = ""): Promise<{ access: Access; full: boolean }> {
+export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "public">, linkToken = "", shareToken = ""): Promise<{ access: Access; full: boolean; viaShare?: boolean }> {
   const access = await lockerAccess(ctx, row, linkToken);
   const full = access.view && !access.publicOnly;
   if (full) return { access, full };
+  // 單一檔案分享連結（杜杜龍 2026-12-16）：網址帶正確的分享碼 ?t=…，任何人（訪客也可以）都能看這一個檔案，但進不了整個儲存櫃。
+  if (shareToken && (await checkItemShareToken(ctx.env, it.id, shareToken))) return { access, full: false, viaShare: true };
   if (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first()) return { access, full };
   const fold = await foldersOf(ctx.db, it.owner_sub);
   const isPublic = !!it.public || publicFolderIds(fold).has(it.folder_id);
   const everyone = it.public === 2 || publicFolderIds(fold, 2).has(it.folder_id);
   if (!everyone && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
   return { access, full };
+}
+/**
+ * 單一檔案的分享碼（杜杜龍 2026-12-16）：檔案編號簽名後取前 12 碼，永久有效（搬資料夾、改名都不會變）。
+ * 只發給可以編輯這個儲存櫃的人（主人、共同協作者、超級管理員）分享出去的網址；拿到連結的人只能看這一個檔案。
+ */
+export async function itemShareToken(env: Env, itemId: string): Promise<string | null> {
+  const secret = urlSecret(env);
+  return secret ? (await hmac(secret, `share|${itemId}`)).slice(0, 12) : null;
+}
+async function checkItemShareToken(env: Env, itemId: string, token: string): Promise<boolean> {
+  const want = await itemShareToken(env, itemId);
+  return !!want && /^[\w-]{12}$/.test(token) && want === token;
 }
 /** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
 export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row: LockerRow; access: Access; s: Session }> {
@@ -172,8 +186,11 @@ export async function memberCanEdit(db: D1Database, owner: string, memberSub: st
 
 const enc = new TextEncoder();
 const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const hmacKeys = new Map<string, Promise<CryptoKey>>(); // 同一把金鑰只匯入一次（整櫃清單一次要簽上千個分享碼）
 async function hmac(secret: string, data: string): Promise<string> {
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  let kp = hmacKeys.get(secret);
+  if (!kp) hmacKeys.set(secret, (kp = crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])));
+  const key = await kp;
   return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
 /** 簽章金鑰＝既有的 MEDIA_URL_SECRET；本機與測試（示範登入開著）用固定字串。正式站沒設定就不發網址。 */

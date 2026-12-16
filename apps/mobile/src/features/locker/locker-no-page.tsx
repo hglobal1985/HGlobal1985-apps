@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { useApi } from "@/state/session";
 import { ErrorView, LoadingView, Screen } from "@/ui";
 import { LockerItemScreen } from "./locker-item-page";
@@ -7,8 +8,9 @@ import { LockerItemScreen } from "./locker-item-page";
  * 網址列維持會員編號網址；能不能看仍由 /locker/item 判斷。
  */
 export function LockerNoScreen({ code, no }: { code: string; no: string }) {
+  const { t } = useLocalSearchParams<{ t?: string }>(); // 單一檔案分享連結的分享碼（杜杜龍 2026-12-16）
   const { data, error, reload } = useApi<{ id: string }>(`/locker/by-no?code=${encodeURIComponent(code)}&no=${encodeURIComponent(no.toLowerCase())}`);
   if (error && !data) return <Screen header={false}><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data) return <Screen header={false}><LoadingView /></Screen>;
-  return <LockerItemScreen id={data.id} />;
+  return <LockerItemScreen id={data.id} shareToken={typeof t === "string" ? t : undefined} />;
 }
