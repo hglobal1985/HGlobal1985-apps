@@ -3,7 +3,7 @@
 從舊版「單一 HTML＋Google Apps Script＋Google 試算表」（`starry-phd/amway` 的 `dinner_order_form.html`、`dinner_order_apps_script.gs`、`dinner_order_close_addon.gs`）完整移植。**第一個「輕量網頁版 App」**（做法見 `docs/rules/new-app.md`「輕量網頁版 App」）。
 
 ## 架構決定（杜杜龍 2026-12-16 已同意）
-- 放在本專案 `apps/hglobal-join`（套件 `@hglobal-join/api`）：一個 Worker `hglobal-join`＝API＋網頁；D1 `hglobal-join`（亞太區）。網址 **`join.hglobal1985.com`**（杜杜龍 2026-12-16 改用；舊網址 `hglobal-join.hglobal1985.com` 保留，舊連結照樣能開），測試網址 `hglobal-join.hglobal1985-static.workers.dev`。
+- 放在本專案 `apps/hglobal-join`（套件 `@hglobal-join/api`）：一個 Worker `hglobal-join`＝API＋網頁；D1 `hglobal-join`（亞太區）。網址 **`join.hglobal1985.com`**（杜杜龍 2026-12-16 改用；舊網址 `hglobal-join.hglobal1985.com` 同日依杜杜龍指示刪除，不再提供），測試網址 `hglobal-join.hglobal1985-static.workers.dev`。
 - 不用 Expo、不用 `packages/ui`；網頁是 `src/web/` 的原生 HTML／CSS／JS，`scripts/build-web.mjs` 內嵌成三個頁面（點餐 `order`、活動管理 `admin`、登入回傳 `done`）。點餐頁約 71KB（壓縮後約 20KB）。
 - 顏色字級照設計規範 2.0（綠色標題列、選中淡綠底），版面與操作照舊版杜杜龍確認的樣子。
 - 速度：`/`、`/e/<代號>` 由伺服器把活動＋所有點餐塞進網頁（`window.__BOOT`），立即顯示；本機 localStorage 也存一份；寫入動作先顯示在畫面上再等伺服器。
@@ -34,7 +34,7 @@
 - 活動管理（`/admin`）：清單、新增、編輯、以某場為範本新增、刪除（輸入 ok）。
 
 ## 中央串接狀態
-- 2026-12-16 開工時 `https://id.hglobal1985.com/handoff/hglobal-join` 回「Unknown app」（還沒登記），先照繳作業系統的串接方式做好；`src/central.ts` 的 `INTEGRATED_VERSION = "pending"`。**杜杜龍在中央登記後**：重新讀串接指令補差異、改版本號；登記內容＝App 代號 `hglobal-join`、網頁版來源 `https://join.hglobal1985.com`（2026-12-16 起的正式網址，要請杜杜龍在中央加上）、`https://hglobal-join.hglobal1985.com` 與 `https://hglobal-join.hglobal1985-static.workers.dev`（不需要手機回傳網址）。
+- 2026-12-16 開工時 `https://id.hglobal1985.com/handoff/hglobal-join` 回「Unknown app」（還沒登記），先照繳作業系統的串接方式做好；`src/central.ts` 的 `INTEGRATED_VERSION = "pending"`。**杜杜龍在中央登記後**：重新讀串接指令補差異、改版本號；登記內容＝App 代號 `hglobal-join`、網頁版來源 `https://join.hglobal1985.com`（2026-12-16 起的正式網址，要請杜杜龍在中央加上；舊的 `https://hglobal-join.hglobal1985.com` 可從中央移除）與 `https://hglobal-join.hglobal1985-static.workers.dev`（不需要手機回傳網址）。
 - 尚未做（可選）：舊 Google 試算表的「貼上 CSV 匯入」、中央 App 狀態檢查（paused／killed）。
 
 ## 部署
