@@ -11,7 +11,7 @@ import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds,
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
-import { coverItem, randomId, requireCenterArt } from "./media.ts";
+import { coverItem, randomId, requireCenterArt, takenAtSql } from "./media.ts";
 import { parseExtraSharers, splitCats } from "./course-fields.ts";
 import { autoSharerInfo, lessonCouples, nameKey as sharerKey, sharerCourseIds, sharerFaces, sharerPhotos, pickSharerFace, allSharerFaces, type SharerFace } from "./sharers.ts";
 
@@ -517,7 +517,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     sourceCourses.length ? linkRowsOf(ctx.db, sourceCourses) : Promise.resolve([]),
     photoKeys.length
       ? ctx.db
-          .prepare(`SELECT cm.id, cm.owner_key, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.folder_id, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.owner_kind = 'course' AND cm.scope = 'cover' AND cm.owner_key IN (${photoKeys.map(() => "?").join(",")}) ORDER BY cm.owner_key, cm.position`)
+          .prepare(`SELECT cm.id, cm.owner_key, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.event_date, cm.created_at, ${takenAtSql("cm")}, cm.folder_id, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.owner_kind = 'course' AND cm.scope = 'cover' AND cm.owner_key IN (${photoKeys.map(() => "?").join(",")}) ORDER BY cm.owner_key, cm.position`)
           .bind(...photoKeys)
           .all<{ id: string; owner_key: string; folder_id: string | null; scene_text: string; ocr_text: string; uploader_name: string | null; uploader_avatar: string | null; scope: CoverScope; kind: "image" | "video"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number }>()
       : Promise.resolve({ results: [] as { id: string; owner_key: string; folder_id: string | null; scene_text: string; ocr_text: string; uploader_name: string | null; uploader_avatar: string | null; scope: CoverScope; kind: "image" | "video"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number }[] }),

@@ -5,6 +5,7 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
 import { FOUNDER_ROLE } from "./founder.ts";
+import { exifTakenDate } from "./exif-date.ts";
 import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIEW_ALL_RANK, lockerKindOf, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerVisibility } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
@@ -19,7 +20,7 @@ import { realImageType, transformableInput } from "../thumb-store.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; public?: number; share_no?: string | null; share_code?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; share_no?: string | null; share_code?: string | null };
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number };
 /**
  * 「公開給所有會員」的資料夾（自己設成公開，或上面任何一層是公開的）。
@@ -31,7 +32,7 @@ export function publicFolderIds(folders: FolderRow[], min = 1): Set<string> {
   for (const f of folders) for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if ((x.public ?? 0) >= min) (out.add(f.id), (i = 99));
   return out;
 }
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, public, share_no, share_code";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, share_no, share_code";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -227,6 +228,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     ...(r.public === 2 ? { everyone: true } : {}),
     ...(r.share_code ? { shareNo: r.share_code } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
+    ...(r.taken_at ? { takenAt: r.taken_at } : {}),
     ...(r.ocr_text ? { text: r.ocr_text.slice(0, 400) } : {}),
   };
 }
@@ -432,6 +434,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   let thumb: ArrayBuffer | null = f.thumb ?? null;
   let key = "";
   let outName = name;
+  // 照片的拍攝日期：壓縮前從原始檔讀（杜杜龍 2026-12-16，縮圖日期第二順位）。
+  const takenAt = kind0 === "image" && f.data ? exifTakenDate(f.data) : null;
   const dir = `locker/${f.owner.replace(/[^\w-]/g, "_")}`;
   try {
     if (kind === "image" && f.data && f.data.byteLength <= IMAGE_MEM_MAX) {
@@ -471,8 +475,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     if (thumbKey) bytes += thumb.byteLength;
   }
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "")
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "", takenAt)
     .run();
   if (!res.meta?.changes) {
     // 同一則訊息剛好同時處理兩次：後到的把檔案清掉。

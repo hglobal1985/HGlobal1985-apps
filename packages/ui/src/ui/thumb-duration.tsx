@@ -38,14 +38,24 @@ export function ThumbDuration({ minutes, text: given, big = false, left = false,
   );
 }
 
-/** 日期文字：西元年/月/日（2026/12/12）；讀不到日期回空字串。 */
+/** 日期文字：西元年/月/日（2026/12/12）；帶時間的上傳時間（國際時間）換成這支手機的當地日期。讀不到日期回空字串。 */
 export const thumbDateText = (d: string | null | undefined): string => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? "");
+  const s = d ?? "";
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const t = new Date(s);
+    if (!Number.isNaN(t.getTime())) return `${t.getFullYear()}/${String(t.getMonth() + 1).padStart(2, "0")}/${String(t.getDate()).padStart(2, "0")}`;
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   return m ? `${m[1]}/${m[2]}/${m[3]}` : "";
 };
 /**
+ * 縮圖要顯示哪一個日期（杜杜龍 2026-12-16，強制一定要有、擇一）：
+ * ① AI 辨識出的活動日期 ② 照片的拍攝日期（EXIF）③ 上傳日期。
+ */
+export const thumbDateOf = (x: { eventDate?: string | null; takenAt?: string | null; createdAt?: string | null }): string | null => x.eventDate || x.takenAt || x.createdAt || null;
+/**
  * 縮圖左下角的日期（杜杜龍 2026-12-16）：不加圖示，純文字「2026/12/12」，描邊與陰影＝課程列表縮圖上的影片分鐘數（同一個 `ThumbDuration` 模組）。
- * 相簿「全部」、LINE儲存櫃、中心課程 EDM 共用；沒有日期不顯示。放在縮圖容器（relative、overflow hidden）裡。
+ * 相簿「全部」、LINE儲存櫃、中心課程 EDM 共用；日期用 `thumbDateOf()` 選（活動日期＞拍攝日期＞上傳日期）。放在縮圖容器（relative、overflow hidden）裡。
  */
 export function ThumbDate({ date, big = false, reserveRight = 0 }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number }) {
   const text = thumbDateText(date);

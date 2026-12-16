@@ -1,3 +1,4 @@
+import { thumbDateOf } from "@/ui/thumb-duration";
 /**
  * 看圖程式（共用元件：寰宇行動大學與寰宇繳作業系統同一個；杜杜龍 2026-11-26 從 edm-viewer.tsx 拆出來）。
  * 全螢幕看圖：兩指放大縮小、拖曳、左右滑換張（電腦：箭頭鍵與左右按鈕）、檢視全部、下載、分享、上傳者、第幾張。
@@ -68,9 +69,9 @@ const NO_PULL = Platform.OS === "web" ? ({ dataSet: { noPullRefresh: "" } } as o
  */
 const viewedIds = new Set<string>(); // 這次開啟網站已回報過瀏覽的照片編號
 /** id＝相簿照片編號（有給、而且看的人有管理權限時，右上角多一顆「圖片資訊」驚嘆號鈕；杜杜龍 2026-11-24）。 */
-export type LightboxItem = { uri: string; title: string; bg?: string; id?: string; /** 縮圖左下角的日期（YYYY-MM-DD…；杜杜龍 2026-12-16）：活動日期，沒有就用上傳日期。 */ date?: string | null; /** 上傳者暱稱與頭像（相簿照片）：單張看圖時顯示在「第幾張，共幾張」同一列最左邊。 */ uploader?: { name: string; avatar?: string }; /** 照片詳細資訊（沒有相簿編號的 App 用，例如繳作業系統）：有給就在工具列顯示驚嘆號鈕，點開列出這些項目。 */ details?: { label: string; value: string }[] };
+export type LightboxItem = { uri: string; title: string; bg?: string; id?: string; /** 縮圖左下角的日期（YYYY-MM-DD…；杜杜龍 2026-12-16）：活動日期＞拍攝日期＞上傳日期（thumbDateOf）。 */ date?: string | null; /** 上傳者暱稱與頭像（相簿照片）：單張看圖時顯示在「第幾張，共幾張」同一列最左邊。 */ uploader?: { name: string; avatar?: string }; /** 照片詳細資訊（沒有相簿編號的 App 用，例如繳作業系統）：有給就在工具列顯示驚嘆號鈕，點開列出這些項目。 */ details?: { label: string; value: string }[] };
 /** 相簿照片 → 看圖項目（所有入口共用，確保上傳者資訊一致帶進看圖畫面；杜杜龍 2026-11-25）。 */
-export const lightboxItem = (x: { url: string; id: string; uploader?: string; uploaderAvatar?: string; eventDate?: string | null; createdAt?: string }, title: string): LightboxItem => ({ uri: x.url, title, id: x.id, ...(x.eventDate || x.createdAt ? { date: x.eventDate || x.createdAt } : {}), ...(x.uploader ? { uploader: { name: x.uploader, ...(x.uploaderAvatar ? { avatar: x.uploaderAvatar } : {}) } } : {}) });
+export const lightboxItem = (x: { url: string; id: string; uploader?: string; uploaderAvatar?: string; eventDate?: string | null; takenAt?: string; createdAt?: string }, title: string): LightboxItem => ({ uri: x.url, title, id: x.id, ...(thumbDateOf(x) ? { date: thumbDateOf(x) } : {}), ...(x.uploader ? { uploader: { name: x.uploader, ...(x.uploaderAvatar ? { avatar: x.uploaderAvatar } : {}) } } : {}) });
 export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library = false, inline = false, album }: { /** 這組照片在相簿頁的資料夾編號（`albumFolderId`）：有給時四宮格＝退出全螢幕、開相簿頁這個資料夾的縮圖（統一的相簿介面，有上方工具列）。 */ album?: string; /** 放在一般頁面裡（相簿頁：保留上方工具列與下方選單列）：不用蓋滿全螢幕的視窗、不進瀏覽器全螢幕、不多記瀏覽紀錄（杜杜龍 2026-11-26）。 */ inline?: boolean; /** 直接以「相簿」資料夾檢視開場（相簿專區入口：沒有照片、先選資料夾；杜杜龍 2026-11-25）。 */ library?: boolean; uri: string; title: string; onClose: () => void; /** 看的人有管理權限時才傳 true：顯示「圖片資訊」鈕（內容含上傳者與 EXIF）。 */ showInfo?: boolean; /** 透明背景的圖（品牌 logo）底色，預設白色。 */ bg?: string; /** 一組圖（例如歷年課表）：手機左右滑、電腦點兩側箭頭／鍵盤方向鍵切換上一張、下一張。 */ items?: LightboxItem[]; index?: number }) {
   useEffect(() => trackFeature("edm_zoom"), []);
   // 真正的全螢幕：進來時收起瀏覽器的網址列與按鈕，關閉時還原（lib/fullscreen.ts；不支援的瀏覽器略過）。

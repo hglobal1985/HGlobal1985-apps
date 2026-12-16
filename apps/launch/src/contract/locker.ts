@@ -57,6 +57,8 @@ export type LockerItem = {
   everyone?: boolean;
   /** 活動日期（LINE 傳來的照片被 AI 認出是活動海報才有，YYYY-MM-DD）。 */
   eventDate?: string;
+  /** 照片的拍攝日期（EXIF，YYYY-MM-DD；存檔時從原始檔讀出，杜杜龍 2026-12-16）。縮圖日期：活動日期 ＞ 拍攝日期 ＞ 上傳日期。 */
+  takenAt?: string;
   /** AI 讀出的圖上文字（最多 400 字）。 */
   text?: string;
 };

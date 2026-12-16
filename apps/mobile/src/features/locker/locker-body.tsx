@@ -1,5 +1,5 @@
 import { sizeText } from "@/features/format";
-import { ThumbDate } from "@/ui/thumb-duration";
+import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
@@ -263,7 +263,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               ) : null}
               {it.public && canEdit ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>🌐</AppText> : null}
               {/* 活動日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，不加圖示，和縮圖上的影片分鐘數同一個模組。 */}
-              {it.kind === "image" && it.eventDate ? <ThumbDate date={it.eventDate} /> : null}
+              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={thumbDateOf(it)} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>

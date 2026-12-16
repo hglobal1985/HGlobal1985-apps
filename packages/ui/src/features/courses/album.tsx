@@ -1,5 +1,5 @@
 import { albumFolderId } from "@/lib/album-open";
-import { ThumbDate } from "@/ui/thumb-duration";
+import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { createElement, useState } from "react";
@@ -88,13 +88,13 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
               </Pressable>
             ) : null}
             {/* 活動日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，和縮圖上的影片分鐘數同一個模組（ThumbDate）；下方有「可重播」或編輯工具時排在它們上面。 */}
-            {scope === "edm" && x.eventDate && !(editUi || x.courseId) ? <ThumbDate date={x.eventDate} /> : null}
+            {scope === "edm" && !(editUi || x.courseId) ? <ThumbDate date={thumbDateOf(x)} /> : null}
             {/* 下方一疊（杜杜龍 2026-12-09 回報「可重播的標題跑掉了」）：編輯模式的移動／更換按鈕在上、「可重播」橫條固定貼在最底下（以前橫條被往上推到卡片中間）。 */}
             {editUi || x.courseId ? (
               <View style={styles.bottomStack} pointerEvents="box-none">
-                {scope === "edm" && x.eventDate ? (
+                {scope === "edm" && thumbDateOf(x) ? (
                   <View style={{ height: 22 }} pointerEvents="none">
-                    <ThumbDate date={x.eventDate} />
+                    <ThumbDate date={thumbDateOf(x)} />
                   </View>
                 ) : null}
                 {editUi ? (
