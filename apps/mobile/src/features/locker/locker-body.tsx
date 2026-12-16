@@ -37,7 +37,7 @@ type SortKey = "up-desc" | "up-asc" | "file-desc" | "file-asc";
 /** 這次開網頁期間記住選的排序（換資料夾、換儲存櫃不跳回預設）。 */
 let lockerSortPref: SortKey = "up-desc";
 const SORT_ICON: Record<SortBy, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
-const SORT_LABEL: Record<SortBy, string> = { up: "上傳", file: "檔案日期" };
+const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案日期" };
 const SORT_ORDER: SortKey[] = ["up-desc", "up-asc", "file-desc", "file-asc"];
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
@@ -200,14 +200,17 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16）；排序＝低調的「圖示＋純文字」（杜杜龍 2026-12-16 改，取代框線下拉鈕）：點一下換下一種排法，一直點就循環（四種：上傳↓ → 上傳↑ → 檔案日期↓ → 檔案日期↑ → 回到第一種）。 */}
           <View style={styles.sortCap}>
             <Pressable accessibilityRole="button" accessibilityLabel={`排序：依${sortText(sort)}，點一下換成依${sortText(nextSort(sort))}`} hitSlop={8} onPress={() => { const k = nextSort(sort); lockerSortPref = k; setSort(k); }} style={styles.sortBtn}>
-              <Icon name={SORT_ICON[by]} size={17} color={c.textMuted} />
-              <AppText numberOfLines={1} style={{ color: c.textMuted, fontWeight: "600", flexShrink: 1 }}>
-                {SORT_LABEL[by]}
-              </AppText>
-              <Icon name={sortDesc(sort) ? "arrow-down" : "arrow-up"} size={15} color={c.textMuted} />
-              <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, opacity: 0.8 }}>
-                {sortDesc(sort) ? "新到舊" : "舊到新"}
-              </AppText>
+              <Icon name={SORT_ICON[by]} size={18} color={c.textMuted} />
+              {/* 兩行（杜杜龍 2026-12-16 小螢幕排版）：第一行排法、第二行小字方向；右邊箭頭＝課程首頁分類收起展開同款（chevron，↓新到舊、↑舊到新）。 */}
+              <View style={{ flexShrink: 1 }}>
+                <AppText numberOfLines={1} style={{ color: c.textMuted, fontWeight: "600", lineHeight: 20 }}>
+                  {SORT_LABEL[by]}
+                </AppText>
+                <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, lineHeight: 16 }}>
+                  {sortDesc(sort) ? "新到舊" : "舊到新"}
+                </AppText>
+              </View>
+              <Icon name={sortDesc(sort) ? "chevron-down" : "chevron-up"} size={20} color={c.textMuted} />
             </Pressable>
           </View>
           {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
