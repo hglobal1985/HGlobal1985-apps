@@ -16,6 +16,8 @@ export type { AlbumResolved } from "../../../launch/src/contract";
 export type { ShareParts } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";
 export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from "../../../launch/src/contract";
+export type { LockerTranscript, TranscribeQuota, TranscribeOverride, TranscriptStatus } from "../../../launch/src/contract";
+export { TRANSCRIBE_TIER_MAX } from "../../../launch/src/contract";
 export type { LockerLevel, LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow, LineMenuStatus } from "../../../launch/src/contract";
 export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMergeSuggestion, AliasMergeResult } from "../../../launch/src/contract";
 export type { CenterTabKey, CenterTabSetting } from "../../../launch/src/contract";

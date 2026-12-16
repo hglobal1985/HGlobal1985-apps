@@ -66,12 +66,16 @@ export async function refreshMyInvite(): Promise<void> {
   setMyInvite({ code: r?.code ?? null, needNumber: !!r?.needNumber });
 }
 
-/** 網址加上我的邀請碼（只加在自己網站的網址；原本帶的別人的 r= 一律換掉）。 */
-export function withInvite(url: string): string {
+/**
+ * 網址加上我的邀請碼（只加在自己網站的網址；原本帶的別人的 r= 一律換掉）。
+ * fallback＝我自己沒有邀請碼（沒登入、非安麗會員）時沿用的邀請碼，例如儲存櫃檔案頁沿用上傳者的（杜杜龍 2026-12-16）。
+ */
+export function withInvite(url: string, fallback?: string | null): string {
   if (typeof location !== "undefined" && !url.startsWith(location.origin)) return url;
   const [base = "", hash = ""] = url.split(/(?=#)/);
   const [path = "", query = ""] = base.split("?");
   const keep = query.split("&").filter((p) => p && !p.startsWith(`${INVITE_PARAM}=`));
-  if (mine.code) keep.push(`${INVITE_PARAM}=${encodeURIComponent(mine.code)}`);
+  const code = mine.code || (fallback && CODE_RE.test(fallback) ? fallback : null);
+  if (code) keep.push(`${INVITE_PARAM}=${encodeURIComponent(code)}`);
   return `${path}${keep.length ? `?${keep.join("&")}` : ""}${hash}`;
 }

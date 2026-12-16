@@ -568,6 +568,8 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
 export async function deleteItems(env: Env, db: D1Database, rows: { id: string; r2_key: string | null; thumb_key: string | null }[]): Promise<void> {
   for (const r of rows) {
     await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
+    // 逐字稿一起刪（杜杜龍 2026-12-16）
+    await db.batch([db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(r.id), db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(r.id)]).catch(() => undefined);
     if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k) await env.MEDIA.delete(k).catch(() => undefined);
   }
 }

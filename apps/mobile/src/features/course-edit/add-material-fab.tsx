@@ -22,7 +22,7 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   // 中心頁才有（杜杜龍 2026-12-09）：活動相片＝中心「相簿」分頁（中心封面照片），只收照片。
   { key: "activity", label: "活動相片", sub: "不支援影片", icon: "camera-outline" },
   // 相簿頁的系列／課程／區塊資料夾（杜杜龍 2026-12-09：上傳一律走右下角＋）：上傳照片到目前這個資料夾。
-  { key: "upload", label: "上傳照片或影片", icon: "cloud-upload-outline" },
+  { key: "upload", label: "上傳檔案", icon: "cloud-upload-outline" },
   // 系列頁、教材卡頁（杜杜龍 2026-12-09）：上傳封面輪播照片（原本在「封面輪播相簿」面板裡的長條按鈕）。
   { key: "cover", label: "上傳封面照片", icon: "image-outline" },
   // 相簿首頁、食譜區（杜杜龍 2026-12-09）：所有會員都能投稿食譜（管理者直接發佈）。

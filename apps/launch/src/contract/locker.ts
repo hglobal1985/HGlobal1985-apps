@@ -136,7 +136,7 @@ export type LockerSearch = { /** 這次實際用的範圍（沒指定＝會員�
 /** 用會員編號網址找儲存櫃（/TW9475831/LINE）：owner＝找到的會員；夫妻共用編號時 choose 列出兩位（code＝TW9475831-1）。 */
 export type LockerByCode = { owner: string | null; folderId: string; choose: { code: string; name: string }[] };
 /** 單一檔案頁（/f/編號）。 */
-export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean };
+export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean; /** 上傳者的邀請碼（沒登入的人按「邀請」分享出去時沿用，杜杜龍 2026-12-16）；沒有＝null。 */ uploaderInvite?: string | null; /** 看的人就是上傳者本人（只有他能下載影片、照片、音檔，杜杜龍 2026-12-16）。 */ isUploader?: boolean; /** AI 逐字稿（杜杜龍 2026-12-16）：沒開過＝null；關掉時看的人拿不到（只有上傳者看得到狀態）。 */ transcript?: import("./transcribe.ts").LockerTranscript | null; /** 上傳者今天的逐字稿分鐘數（只有上傳者本人拿得到）。 */ transcribeQuota?: import("./transcribe.ts").TranscribeQuota };
 
 /** 「我」頁 Line儲存櫃格子的狀態。 */
 export type LockerMine = {

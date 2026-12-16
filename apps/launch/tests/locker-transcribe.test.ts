@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEFAULT_TRANSCRIBE_TIERS } from "../src/contract/transcribe.ts";
+import { processTranscripts, setTranscript, transcribeQuota, transcriptOf, twDay } from "../src/core/locker-transcribe.ts";
+import type { Env } from "../src/d1.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+type Bucket = NonNullable<Env["MEDIA"]>;
+const big = new Uint8Array(5000).fill(7);
+function setup() {
+  const db = createTestDb();
+  const cuts: { time?: string; duration?: string }[] = [];
+  const heard: { language?: string; initial_prompt?: string }[] = [];
+  const env: Env = {
+    DB: db,
+    MEDIA: { get: async () => ({ body: new Response(big).body, size: big.length }) } as unknown as Bucket,
+    AI: { run: async (_m: string, o: { language?: string; initial_prompt?: string }) => (heard.push(o), { text: `第${heard.length}段` }) } as unknown as Env["AI"],
+    VIDEO: { input: () => ({ transform: () => ({ output: () => ({ response: async () => new Response(big) }) }), output: (o: { time?: string; duration?: string }) => (cuts.push(o), { response: async () => new Response(big) }) }) },
+  };
+  return { db, env, cuts, heard };
+}
+const addItem = (db: ReturnType<typeof createTestDb>, id: string, o: { kind?: string; mime?: string; bytes?: number; sec?: number }) =>
+  db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, mime, bytes, duration_sec, created_by) VALUES (?, 'u1', ?, ?, ?, ?, ?, ?, 'u1')").bind(id, o.kind ?? "video", `${id}.mp4`, `k/${id}`, o.mime ?? "video/mp4", o.bytes ?? 9_000_000, o.sec ?? 0).run();
+const item = (db: ReturnType<typeof createTestDb>, id: string) => db.prepare("SELECT id, owner_sub, created_by, kind, mime, bytes, r2_key, duration_sec FROM locker_items WHERE id = ?").bind(id).first<{ id: string; owner_sub: string; created_by: string | null; kind: string; mime: string; bytes: number; r2_key: string | null; duration_sec: number }>();
+
+test("逐字稿預設分鐘數：15% 1 分鐘、每階 +2、白金起每階 +5", () => {
+  const m = new Map(DEFAULT_TRANSCRIBE_TIERS.map((t) => [t.rank, t.min]));
+  assert.equal(m.get("Percent_15"), 1);
+  assert.equal(m.get("Bronze"), 3);
+  assert.equal(m.get("Gold_Producer"), 11);
+  assert.equal(m.get("Platinum"), 16);
+  assert.equal(m.get("Ruby"), 21);
+});
+
+test("逐字稿額度：沒有獎銜＝不能用；特殊加碼 0＝不限量、正數＝每天多幾分鐘", async () => {
+  const { db, env } = setup();
+  assert.deepEqual({ ...(await transcribeQuota(env, db, "u1")), level: 0 }, { limit: 0, used: 0, unlimited: false, base: 0, yearBonus: 0, extra: 0, level: 0 });
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 2), ('u2', '乙', 0)").run();
+  assert.equal((await transcribeQuota(env, db, "u1")).limit, 2);
+  assert.equal((await transcribeQuota(env, db, "u2")).unlimited, true);
+});
+
+test("逐字稿：沒有分鐘數不能打開；有的話一段一分鐘照順序轉，當天用完就暫停、隔天接著做到完成", async () => {
+  const { db, env, cuts, heard } = setup();
+  await addItem(db, "v1", { sec: 170 });
+  const it = (await item(db, "v1"))!;
+  assert.equal((await setTranscript(env, db, it, "u1", true)).ok, false, "沒有額度");
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 2)").run();
+  assert.equal((await setTranscript(env, db, it, "u1", true)).ok, true);
+  await processTranscripts(env, db, { itemId: "v1", budgetMs: 5000 });
+  let t = (await transcriptOf(db, "v1"))!;
+  assert.equal(t.partsTotal, 3);
+  assert.equal(t.partsDone, 2);
+  assert.equal(t.status, "paused");
+  assert.match(t.note, /明天自動接著做/);
+  assert.deepEqual(cuts.map((c) => c.time), ["0s", "60s"]);
+  assert.equal(heard[0]!.language, "zh");
+  assert.match(heard[0]!.initial_prompt ?? "", /繁體中文/);
+  assert.equal((await transcribeQuota(env, db, "u1")).used, 2);
+  // 隔天：把今天的用量改成昨天，暫停的也馬上可以再做
+  await db.prepare("UPDATE transcribe_usage SET day = '2000-01-01'").run();
+  await db.prepare("UPDATE locker_transcripts SET updated_at = '2000-01-01T00:00:00.000Z'").run();
+  await processTranscripts(env, db, { budgetMs: 5000 });
+  t = (await transcriptOf(db, "v1"))!;
+  assert.equal(t.status, "done");
+  assert.equal(t.text, "第1段\n第2段\n第3段");
+  // 最後一段只有 50 秒，只扣 50 秒
+  const used = await db.prepare("SELECT minutes FROM transcribe_usage WHERE day = ?").bind(twDay()).first<{ minutes: number }>();
+  assert.ok(Math.abs(used!.minutes - 50 / 60) < 0.01);
+  // 關掉再打開：不重轉、不再扣
+  assert.equal((await setTranscript(env, db, it, "u1", false)).ok, true);
+  assert.equal((await transcriptOf(db, "v1"))!.enabled, false);
+  assert.equal((await setTranscript(env, db, it, "u1", true)).ok, true);
+  assert.equal((await transcriptOf(db, "v1"))!.status, "done");
+  assert.equal(heard.length, 3);
+});
+
+test("逐字稿：小音檔整個直接送，不切段；照片不能轉", async () => {
+  const { db, env, cuts } = setup();
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  await addItem(db, "a1", { kind: "file", mime: "audio/mp4", bytes: 800_000, sec: 95 });
+  await addItem(db, "p1", { kind: "image", mime: "image/jpeg" });
+  assert.equal((await setTranscript(env, db, (await item(db, "p1"))!, "u1", true)).ok, false);
+  assert.equal((await setTranscript(env, db, (await item(db, "a1"))!, "u1", true)).ok, true);
+  await processTranscripts(env, db, { itemId: "a1", budgetMs: 5000 });
+  const t = (await transcriptOf(db, "a1"))!;
+  assert.equal(t.status, "done");
+  assert.equal(cuts.length, 0);
+});
+
+test("逐字稿 Claude 整理：開關關掉或不是 Claude 模式就不整理；關掉時改顯示原始聽寫", async () => {
+  const { db, env } = setup();
+  const { polishText } = await import("../src/core/locker-transcribe.ts");
+  assert.equal(await polishText(env, db, "今天我們來分享一個很棒的觀念"), null, "預設是 Cloudflare 模式");
+  await db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, status, parts_total) VALUES ('x1', 'u1', 'u1', 'done', 1)").run();
+  await db.prepare("INSERT INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES ('x1', 0, '整理過的。', '原始聽寫', 1)").run();
+  assert.equal((await transcriptOf(db, "x1"))!.text, "整理過的。");
+  const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+  const cfg = await loadConfig(db);
+  await saveConfig(db, { ...cfg, app: { ...cfg.app, transcribePolish: false } });
+  assert.equal((await transcriptOf(db, "x1"))!.text, "原始聽寫");
+});
