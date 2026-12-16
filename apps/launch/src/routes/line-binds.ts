@@ -6,6 +6,7 @@ import { requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import type { LineBindRow } from "../contract.ts";
 import { founderSubs } from "../core/founder.ts";
+import { FOUNDER_LOCKER_LEVEL, LOCKER_LEVEL_LABEL } from "../contract/locker.ts";
 
 export const lineBindRoutes: [string, RegExp, Handler][] = [
   [
@@ -30,6 +31,22 @@ export const lineBindRoutes: [string, RegExp, Handler][] = [
         binds: binds.results.map((r) => ({ memberSub: r.member_sub, memberName: r.name || "（查不到名字）", lineName: r.line_name, boundAt: r.bound_at, numberOwn: r.number_own === 1, founder: founders.has(r.member_sub), items: r.items, lastAt: r.last_at })),
         unbound: unbound.results.map((r) => ({ memberSub: r.owner_sub, memberName: r.owner_name || "（查不到名字）" })),
       };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/locker-exceptions$/,
+    // 設定 › 儲存櫃權限例外（杜杜龍 2026-12-16，只能看、不能改）：創辦人從 LINE 傳來的一律不問，固定「寰宇白金以上」。
+    async (ctx): Promise<{ rows: { memberSub: string; memberName: string; level: string; levelTitle: string; levelSub: string; rule: string }[] }> => {
+      requireSuperAdmin(ctx);
+      const subs = [...(await founderSubs(ctx.db))];
+      const names = new Map<string, string>();
+      for (const sub of subs) {
+        const r = await ctx.db.prepare("SELECT COALESCE(p.name, l.owner_name) AS n FROM (SELECT ? AS s) x LEFT JOIN member_profiles p ON p.sub = x.s LEFT JOIN lockers l ON l.owner_sub = x.s").bind(sub).first<{ n: string | null }>();
+        names.set(sub, r?.n || "（查不到名字）");
+      }
+      const lv = LOCKER_LEVEL_LABEL[FOUNDER_LOCKER_LEVEL];
+      return { rows: subs.map((sub) => ({ memberSub: sub, memberName: names.get(sub)!, level: FOUNDER_LOCKER_LEVEL, levelTitle: lv.title, levelSub: lv.sub, rule: "寰宇創辦人：LINE 傳來的一律不問，直接存進儲存櫃" })) };
     },
   ],
 ];

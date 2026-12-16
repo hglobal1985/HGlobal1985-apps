@@ -27,7 +27,7 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   { key: "cover", label: "上傳封面照片", icon: "image-outline" },
   // 相簿首頁、食譜區（杜杜龍 2026-12-09）：所有會員都能投稿食譜（管理者直接發佈）。
   { key: "recipe", label: "新增食譜", icon: "restaurant-outline" },
-  // Line儲存櫃（杜杜龍 2026-12-11）：儲存櫃的主人與共同協作者，在目前打開的資料夾裡上傳、存連結、新增資料夾。
+  // Line儲存櫃（杜杜龍 2026-12-11）：儲存櫃的主人在目前打開的資料夾裡上傳、存連結、新增資料夾。
   { key: "lockerUpload", label: "上傳照片、影片或檔案", icon: "cloud-upload-outline" },
   { key: "lockerLink", label: "新增連結", icon: "link-outline" },
   { key: "lockerFolder", label: "新增資料夾", icon: "folder-open-outline" },

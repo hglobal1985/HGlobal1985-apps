@@ -7,7 +7,7 @@ export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
 export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
-export { LOCKER_LEVEL_MAX, LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
+export { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, FOUNDER_LOCKER_LEVEL, LOCKER_LEVEL_MAX, LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
 export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";
 export type { LineBindRow } from "../../../launch/src/contract";
@@ -16,7 +16,7 @@ export type { AlbumResolved } from "../../../launch/src/contract";
 export type { ShareParts } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";
 export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from "../../../launch/src/contract";
-export type { LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow, LineMenuStatus } from "../../../launch/src/contract";
+export type { LockerLevel, LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow, LineMenuStatus } from "../../../launch/src/contract";
 export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMergeSuggestion, AliasMergeResult } from "../../../launch/src/contract";
 export type { CenterTabKey, CenterTabSetting } from "../../../launch/src/contract";
 export { NOTICE_GROUPS, NOTICE_TYPES, EMAIL_MODES, CONFIRM_METHODS, REPORT_TO_CONFIRM } from "../../../launch/src/contract";

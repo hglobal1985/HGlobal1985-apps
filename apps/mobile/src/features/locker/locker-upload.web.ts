@@ -63,7 +63,7 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
   }
 }
 
-export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void): Promise<{ ok: number; errors: string[] }> {
+export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team"): Promise<{ ok: number; errors: string[] }> {
   let ok = 0;
   const errors: string[] = [];
   const limit = Math.min(maxMb, REQUEST_MAX_MB);
@@ -75,7 +75,7 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
       const isVideo = f.type.startsWith("video/");
       const info = isVideo ? await probe(f) : { w: 0, h: 0, dur: 0, poster: null };
       onStep({ label: `上傳中${tag}：${f.name}`, pct: 0 });
-      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}`;
+      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}`;
       const up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, (p) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p }));
       if (up.id && info.poster) await api("PUT", `/locker/items/${up.id}/thumb`, info.poster).catch(() => undefined);
       ok++;

@@ -85,7 +85,6 @@ export default function LockerStatsScreen() {
               </AppText>
             </Pressable>
             {r.lineBound ? null : <Pill label="還沒綁定 LINE" tone="warning" />}
-            {r.members ? <Pill label={`協作者 ${r.members} 位`} /> : null}
           </View>
         </Pressable>
       ))}

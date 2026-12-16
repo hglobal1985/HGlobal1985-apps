@@ -340,3 +340,16 @@
 - 已經是官方帳號好友的人再按「加好友」，LINE 不會通知系統，所以機器人無法主動回覆（推播要付費，不用）。
 - 改成：按「解除綁定」時把那些 LINE 帳號記進 `line_friends`（migration 0260）；`GET /locker/mine` 回 `lineFriend: true`，綁定精靈直接從第 2 步「取連結」開始（仍可按「‹ 上一步」回加好友）。
 - 封鎖官方帳號（LINE 的 unfollow 事件）就刪掉紀錄，下次從「加好友」開始。
+
+## 五種權限（杜杜龍 2026-12-16，取代前面所有「瀏覽權限／固定規則／一鍵公開／共同協作者」的段落）
+- **舊規則全部撤銷**：同中心看整櫃、白金以上看整櫃、登入會員看「公開」、共同協作者都取消。**共同協作者永久移除**（邀請、加入、移除、指定 LINE 放哪個櫃的網址都拿掉；`GET /locker/join` 回 `{removed:true}`，`/locker-join` 頁改成說明頁）。
+- **每個檔案與資料夾各自一個等級**（migration `0262_locker_levels.sql`：`level`，`locker_items.level_pending`），由多到少：`public` 公開（所有人含訪客）→ `link` 有連結的人（拿到單一檔案連結就能看，含訪客）→ `team` 我的團隊（上線＋下線，**預設**）→ `platinum` 寰宇白金以上 → `private` 私密（**只有主人自己，超級管理員與創辦人也看不到**）。常數在 `contract/locker.ts`（`LOCKER_LEVELS`、`LOCKER_LEVEL_LABEL`）。
+- 判斷：`accessMany` 算出看的人的 `tier`（主人 4、超級管理員／創辦人／寰宇白金以上 3、團隊 2、其他與訪客 0），`canSeeLevel(tier, level, 直接打開)`。上一層看不到時，裡面看得到的東西放到最上層。資料夾改等級＝底下每一層一起改（`setFolderLevel`）。只有主人與超級管理員能改。
+- 舊資料換算：原本公開（項目或從資料夾繼承）→ `public`，其他 → `team`。
+- **每一批都問**：App 上傳與新增連結先跳「誰看得到」面板（`LevelSheet`）；LINE 每批回覆的最後一則帶五個快速回覆按鈕（`levelQuickReply`，postback `a=lv`，回覆免費），沒選就維持 `team`。
+- **例外（只能看）**：寰宇創辦人（`ui_settings.founders`）從 LINE 傳來的一律不問，固定 `FOUNDER_LOCKER_LEVEL`＝寰宇白金以上；設定 › 儲存櫃權限例外（`admin/locker-exceptions`，`GET /admin/locker-exceptions`）純檢視、不能改。
+
+## LINE 互動卡片文字（杜杜龍 2026-12-16 永久）
+- 卡片文字**最精簡、只寫重點和結果、正面表述**，**不放灰色小字備註**。例：「要上架「X」嗎？」、「30 天內可以收回」、「確定收回「X」？」。
+- 上架後的中心連結一律用短網址（`short_links` kind=center，例如 https://learn.hglobal1985.com/122），找不到才退回 `/courses?center=`。
+- **每批第一則的鼓勵讚美文字（`batchReplyText`）維持原樣，不要改。**

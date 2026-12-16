@@ -84,6 +84,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-level-bonus", title: "年資容量獎勵", kind: "open", base: [], api: [], config: ["app.lockerLevelBonus"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
+  { route: "admin/locker-exceptions", title: "儲存櫃權限例外", kind: "open", base: [], api: ["/admin/locker-exceptions"] },
   { route: "admin/line-replies", title: "LINE 自動回覆", kind: "open", base: [], api: ["/admin/locker/line-replies"] },
   { route: "admin/line-undo", title: "LINE 收回設定", kind: "open", base: [], api: ["/admin/line-menu"], config: ["app.lineUndoDays"] },
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },

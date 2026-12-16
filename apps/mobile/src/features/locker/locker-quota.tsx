@@ -130,9 +130,6 @@ export function LockerQualify() {
           </View>
         ))}
       </View>
-      <AppText tone="muted" style={{ lineHeight: 22 }}>
-        還沒到這個獎銜也可以用：請有儲存櫃的夥伴（例如你的上手）把你加為「共同協作者」，就能一起使用他的儲存櫃。
-      </AppText>
     </Card>
   );
 }

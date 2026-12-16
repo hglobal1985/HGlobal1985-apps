@@ -87,7 +87,7 @@ export default function LockerQuotaScreen() {
       <Section title="誰可以擁有儲存櫃">
         <Card>
           <Select label="最低獎銜（這個獎銜以上的會員自動有自己的儲存櫃）" value={v.lockerMinRank} options={list.map((r) => ({ key: r.code, label: r.name }))} onChange={(k) => set({ lockerMinRank: k })} placeholder="請選擇獎銜" />
-          <NoticeBox text="還沒到這個獎銜的會員，可以被有儲存櫃的會員加為「共同協作者」一起使用。調高門檻時，已經有儲存櫃的會員檔案不會被刪，但不會再自動擁有新的儲存櫃。" />
+          <NoticeBox text="調高門檻時，已經有儲存櫃的會員檔案不會被刪，但不會再自動擁有新的儲存櫃。" />
           {gate !== v.lockerMinRank ? <NoticeBox tone="warning" text={`最低獎銜比下面第一級容量還低：獎銜沒有對應任何一級的會員不開放使用，所以實際從「${list.find((r) => r.code === gate)?.name ?? gate}」開始。`} /> : null}
         </Card>
       </Section>
