@@ -24,7 +24,7 @@ export async function verifyAudioUrl(env: Env, url: URL): Promise<string | null>
   const key = url.searchParams.get("k") ?? "";
   const exp = Number(url.searchParams.get("e"));
   const sig = url.searchParams.get("s") ?? "";
-  if (!env.MEDIA_URL_SECRET || !key.startsWith("audio/") || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
+  if (!env.MEDIA_URL_SECRET || !(key.startsWith("audio/") || key.startsWith("yt-audio/")) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
   const expected = await hmac(env.MEDIA_URL_SECRET, `${key}|${exp}`);
   if (expected.length !== sig.length) return null;
   let diff = 0;

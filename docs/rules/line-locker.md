@@ -573,4 +573,4 @@
 - **任何清理程式（`clearAudio`、刪除儲存櫃檔案、逐字稿重做、批次完成後清暫存、未來新寫的掃檔清理）遇到 `yt-audio/` 開頭的檔案一律跳過**，用 `isKeptAudio()` 判斷。使用者刪掉儲存櫃裡的 YouTube 連結，聲音檔也留著（別的地方可能用同一支影片）。
 - 例外只有：後台開了「只取影片的一段」時拿到的不是完整聲音，不保存（照舊用完就刪）；下載失敗、讀不出聲音的壞檔可以刪。
 - 不適用：會員自己上傳的影片／聲音切出來的小段、Mux 影片請 Mux 產生的暫存聲音檔，照舊轉完就刪（原檔本來就在我們這裡）。
-- 還沒做：播放器「縮小時改播聲音檔」的切換（要做時聲音檔用 `yt_audio_files` 查，沒有保存的影片要先取得）。
+- **縮小畫面時改播聲音檔（杜杜龍 2026-12-16 已做，課程教材的播放器）**：`GET /courses/…/playback` 遇到 YouTube 教材會查 `yt_audio_files`，有保存的聲音檔就多回 `bgAudio`（簽名網址 24 小時，`/media/audio` 接受 `yt-audio/` 開頭）。播放器（`engine.web.ts`）在手機、平板縮小畫面的那一刻：暫停 YouTube、`<audio>` 從同一秒接著播（`ytToBackground`，`ytBg` 為真時主播放器＝`<audio>`，通知欄可暫停／播放／拖時間）；回到畫面時 YouTube 跳到聲音播到的秒數接著播（`ytToForeground`）。載入時只先讀檔頭（`prepareBgAudio`），使用者按播放時靜音播一下解鎖 iPhone（`unlockBgAudio`）。電腦不做（縮小分頁 YouTube 自己會繼續播）；直播、沒有保存聲音檔的影片維持原本的補送播放指令（`ytKeepPlaying`）。**不會自動去取得聲音檔**（會扣 RapidAPI 點數），要先用「自動取得聲音」或逐字稿批次取得。還沒做：儲存櫃的 YouTube 檢視器（`youtube-viewer.web.tsx`，另一個播放器）。

@@ -106,7 +106,12 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 續播記憶（杜杜龍 2026-11-17）：還沒看完的這一堂，從上次播放到的秒數接著播（離起點不到 5 秒、離結尾不到 10 秒就從頭）。
       const resumeAt = await resumePoint(ctx, lessonId, lesson.start_seconds ?? 0, lesson.end_seconds);
       const seg = { start: lesson.start_seconds, end: lesson.end_seconds, ...(resumeAt != null ? { resumeAt } : {}) };
-      if (lesson.media_type === "youtube" && lesson.media_ref) return { kind: "youtube", videoId: lesson.media_ref, ...seg };
+      if (lesson.media_type === "youtube" && lesson.media_ref) {
+        // 縮小畫面時改播聲音檔（杜杜龍 2026-12-16）：這支影片有永久保存的聲音檔就附上網址，播放器縮小時無縫改用它出聲（見 docs/rules/line-locker.md）。
+        const kept = await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(lesson.media_ref).first<{ r2_key: string }>().catch(() => null);
+        const bgAudio = kept?.r2_key ? await audioUrl(ctx.env, kept.r2_key, 24 * 3600) : null;
+        return { kind: "youtube", videoId: lesson.media_ref, ...(bgAudio ? { bgAudio } : {}), ...seg };
+      }
       if (lesson.media_type === "mux" && lesson.media_ref) {
         const url = await muxPlaybackUrl(ctx.env, lesson.media_ref, ctx.url.searchParams.get("preview") === "1" ? 3600 : undefined, ctx.url.searchParams.get("preview") === "1");
         if (!url) fail(503, "media_not_ready", "影片授權服務尚未設定，請稍後再試");
