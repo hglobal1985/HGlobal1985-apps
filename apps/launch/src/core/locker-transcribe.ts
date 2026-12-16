@@ -539,6 +539,38 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   return { ok: true };
 }
 
+/**
+ * 只做「向對方要網址 → 下載存到 R2」（教材逐字稿批次用，杜杜龍 2026-12-17）：不碰儲存櫃的資料表、不看儲存櫃的每天上限。
+ * 一樣記進 yt_audio_log（item_id＝呼叫的人給的編號），額度點數照算。
+ */
+export async function downloadYoutubeAudio(env: Env, db: D1Database, url: string, key: string, o: { logId: string; by: string; say?: (pct: number, stage: string) => Promise<void> }): Promise<{ ok: true; size: number } | { ok: false; message: string }> {
+  const bucket = env.MEDIA;
+  const cfg = (await loadConfig(db)).app.ytAudio;
+  if (!cfg.enabled) return { ok: false, message: "「YouTube 取得聲音」目前關閉中" };
+  if (!env.RAPIDAPI_KEY || !bucket) return { ok: false, message: "還沒設定自動取得聲音的金鑰" };
+  const t0 = Date.now();
+  const say = o.say ?? (async () => undefined);
+  await say(2, "請對方準備聲音");
+  const ask = await askAudioLink(env, cfg, url, (p) => say(2 + p * 0.38, "對方正在製作聲音檔"));
+  const failed = async (message: string) => {
+    await audioLog(db, { itemId: o.logId, by: o.by, kind: "fetch", ok: false, note: message, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
+    return { ok: false as const, message };
+  };
+  if (!ask.ok) return failed(ask.message);
+  await say(40, "下載聲音檔");
+  try {
+    const got = ask.direct ? { res: ask.direct, last: "" } : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db, ask.link!));
+    if (!got.res?.body) return failed(`聲音檔下載失敗（最後一次：${got.last || "沒有回應"}）`);
+    const total = Number(got.res.headers.get("content-length") ?? 0);
+    const size = await streamToR2(bucket, key, got.res.body as ReadableStream<Uint8Array>, "audio/mpeg", cfg.maxMb * 1024 * 1024, (n) => (total > 0 ? say(40 + (n / total) * 55, "下載聲音檔") : undefined));
+    await audioLog(db, { itemId: o.logId, by: o.by, kind: "fetch", ok: true, note: `成功（逐字稿批次）：${(size / 1024 / 1024).toFixed(1)}MB`, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
+    return { ok: true, size };
+  } catch (e) {
+    await bucket.delete(key).catch(() => undefined);
+    return failed(`聲音檔下載失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）`);
+  }
+}
+
 /** 後台「測試」：只問下載網址、連一次看看（不存檔、不轉逐字稿），把對方回傳的內容原樣給杜杜龍看。算一次呼叫。 */
 export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by: string): Promise<YtAudioTest> {
   const cfg = (await loadConfig(db)).app.ytAudio;

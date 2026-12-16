@@ -1,0 +1,84 @@
+/** 行動大學 API 路由：教材逐字稿批次（杜杜龍 2026-12-17，後台「逐字稿批次」頁；規則見 docs/rules/media-transcribe.md）。只有杜杜龍（超級管理員）。 */
+import type { Handler } from "../api-core.ts";
+import { fail, readJson, requireSuperAdmin } from "../core/base.ts";
+import { bumpMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
+
+const SCOPES = ["course", "series", "center", "all", "src"];
+function scopeOf(b: { scope?: unknown; id?: unknown }): MediaTrScope {
+  const scope = typeof b.scope === "string" && SCOPES.includes(b.scope) ? (b.scope as MediaTrScope["scope"]) : fail(400, "bad_request", "沒有指定對象");
+  const id = typeof b.id === "string" ? b.id.trim() : "";
+  if (scope !== "all" && !id) fail(400, "bad_request", "沒有指定對象");
+  return { scope, id };
+}
+
+export const mediaTrRoutes: [string, RegExp, Handler][] = [
+  // 總覽：設定、全站進度、正在做的、失敗的、今天與本月用量（頁面每幾秒問一次）
+  ["GET", /^\/admin\/media-tr$/, async (ctx) => (requireSuperAdmin(ctx), mediaTrOverview(ctx.env, ctx.db))],
+  // 全部課程的統計（頁面依系列、中心加總）
+  ["GET", /^\/admin\/media-tr\/courses$/, async (ctx) => (requireSuperAdmin(ctx), { courses: await mediaTrCourses(ctx.db) })],
+  // 一堂課程底下每個聲音來源的狀況
+  ["GET", /^\/admin\/media-tr\/courses\/([\w-]+)$/, async (ctx, [id]) => (requireSuperAdmin(ctx), { sources: await mediaTrCourseSources(ctx.db, id!) })],
+  // 開始做（redo＝已完成的也清掉重做）
+  [
+    "POST",
+    /^\/admin\/media-tr\/start$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ scope?: unknown; id?: unknown; redo?: unknown }>(ctx.req);
+      return enqueueMediaTr(ctx.env, ctx.db, scopeOf(b), s.sub, { redo: b.redo === true });
+    },
+  ],
+  // 停止還沒做完的
+  ["POST", /^\/admin\/media-tr\/stop$/, async (ctx) => (requireSuperAdmin(ctx), { stopped: await stopMediaTr(ctx.db, scopeOf(await readJson(ctx.req))) })],
+  // 優先做這一個
+  [
+    "POST",
+    /^\/admin\/media-tr\/bump$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ src?: unknown }>(ctx.req);
+      if (typeof b.src !== "string") fail(400, "bad_request", "沒有指定對象");
+      await bumpMediaTr(ctx.db, b.src as string);
+      await kickMediaTr(ctx.env);
+      return { ok: true };
+    },
+  ],
+  // 把「等明天」的馬上叫回來
+  ["POST", /^\/admin\/media-tr\/resume$/, async (ctx) => (requireSuperAdmin(ctx), await resumeMediaTr(ctx.env, ctx.db), { ok: true })],
+  // 設定
+  [
+    "PUT",
+    /^\/admin\/media-tr\/settings$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const before = await loadMediaTr(ctx.db);
+      const st = await saveMediaTr(ctx.db, await readJson(ctx.req));
+      // 打開總開關、開了付費或調高預算：把暫停的叫回來
+      if (st.running && (!before.running || st.paid !== before.paid || st.monthlyUsd > before.monthlyUsd || st.freeShare > before.freeShare)) await resumeMediaTr(ctx.env, ctx.db);
+      return { settings: st };
+    },
+  ],
+  // 看逐字稿：src＝整個來源；lesson＝某個章節自己的那一段
+  [
+    "GET",
+    /^\/admin\/media-tr\/text$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const q = new URL(ctx.req.url).searchParams;
+      const t = q.get("lesson") ? await lessonTranscript(ctx.db, q.get("lesson")!) : await mediaTrText(ctx.db, q.get("src") ?? "");
+      return t ?? fail(404, "not_found", "還沒有逐字稿");
+    },
+  ],
+  // 永久刪掉一個來源的逐字稿
+  [
+    "POST",
+    /^\/admin\/media-tr\/delete$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ src?: unknown }>(ctx.req);
+      if (typeof b.src !== "string") fail(400, "bad_request", "沒有指定對象");
+      await deleteMediaTr(ctx.env, ctx.db, b.src as string);
+      return { ok: true };
+    },
+  ],
+];

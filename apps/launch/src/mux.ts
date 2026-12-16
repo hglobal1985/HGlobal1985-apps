@@ -219,3 +219,17 @@ export async function muxGetJson(env: Env, path: string): Promise<unknown> {
   }
   return res.json();
 }
+
+/** Mux 靜態檔（例如 audio.m4a）的下載網址；簽名播放的影片帶上簽章（教材逐字稿批次用，杜杜龍 2026-12-17）。signed=false＝不帶簽章（公開播放的影片）。 */
+export async function muxStaticUrl(env: Env, playbackId: string, name: string, signed = true): Promise<string> {
+  const token = signed ? await signToken(env, playbackId, "v", 3600) : null;
+  return `https://stream.mux.com/${encodeURIComponent(playbackId)}/${name}${token ? `?token=${token}` : ""}`;
+}
+/** 對 Mux API 發任何方法的請求（教材逐字稿批次：請 Mux 準備聲音檔、用完刪掉）。回 { status, json }；沒設金鑰丟 MuxApiError。 */
+export async function muxApi(env: Env, method: string, path: string, body?: unknown): Promise<{ status: number; json: unknown }> {
+  const id = env.MUX_TOKEN_ID?.trim();
+  const secret = env.MUX_TOKEN_SECRET?.trim();
+  if (!id || !secret) throw new MuxApiError("mux_api_not_configured");
+  const res = await muxFetch(`https://api.mux.com${path}`, { method, headers: { authorization: `Basic ${btoa(`${id}:${secret}`)}`, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  return { status: res.status, json: await res.json().catch(() => null) };
+}
