@@ -2,6 +2,7 @@ import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先�
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
+import { NavTrailRecorder } from "@/lib/nav-trail";
 import { FeedbackButton } from "@/features/feedback/feedback-button";
 import { FeedbackFallback } from "@/features/feedback/feedback-fallback";
 import { PasskeyGate } from "@/features/login/passkey";
@@ -261,6 +262,7 @@ export default function RootLayout() {
           {/* 檢視身份（超級管理員用別人的身份看畫面）時，全站最上方的橘色提示＋結束檢視。 */}
           <ViewAsBanner />
           {/* 預覽版：全站最上方橘色橫條＋離開（杜杜龍 2026-12-13）。 */}
+          <NavTrailRecorder />
           <PreviewBanner />
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
