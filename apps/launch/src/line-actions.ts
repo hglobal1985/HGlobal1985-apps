@@ -7,7 +7,9 @@
  */
 import type { D1Database, Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
-import { deleteItems } from "./core/locker.ts";
+import { deleteItems, itemShareToken } from "./core/locker.ts";
+import { lockerCodeOf } from "./core/locker-code.ts";
+import { ensureShareNos } from "./core/locker-share-no.ts";
 import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, toLevel, type LockerLevel } from "./contract/locker.ts";
 import type { Rights } from "./core/course-admin.ts";
 import type { Session } from "./core/base.ts";
@@ -200,6 +202,27 @@ export function levelQuickReply(undoId: string): Record<string, unknown> {
 /** 「誰看得到」的說明文字（回覆用）。 */
 export const levelLine = (l: LockerLevel): string => `${LOCKER_LEVEL_LABEL[l].title}（${LOCKER_LEVEL_LABEL[l].sub}）`;
 
+/** 這一批檔案的網址（最多 10 個；有會員網址代碼就用 /TW9475831/2026-k7m4x，否則 /f/檔案編號）。 */
+async function levelLinks(env: Env, db: D1Database, origin: string, owner: string, ids: string[], withToken: boolean): Promise<string[]> {
+  const pick = ids.slice(0, 10);
+  if (!pick.length) return [];
+  await ensureShareNos(db, owner).catch(() => undefined);
+  const [code, rows] = await Promise.all([
+    lockerCodeOf(env, owner).catch(() => null),
+    db.prepare(`SELECT id, share_code FROM locker_items WHERE owner_sub = ? AND id IN (${pick.map(() => "?").join(",")})`).bind(owner, ...pick).all<{ id: string; share_code: string | null }>().then((r) => r.results),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const out: string[] = [];
+  for (const id of pick) {
+    const r = byId.get(id);
+    if (!r) continue;
+    const base = code && r.share_code ? `${origin}/${code}/${r.share_code}` : `${origin}/f/${id}`;
+    const tok = withToken ? await itemShareToken(env, id) : null;
+    out.push(tok ? `${base}?t=${tok}` : base);
+  }
+  return out;
+}
+
 export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string): Promise<LineMessage[]> {
   const q = new URLSearchParams(raw);
   const a = q.get("a") ?? "";
@@ -216,7 +239,10 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;
     const n = r?.meta?.changes ?? 0;
     if (!n) return [textMessage("這一批檔案已經被刪除了。")];
-    return [textMessage(`✅ ${n} 個檔案：${levelLine(level)}`)];
+    if (level === "private") return [textMessage(`✅ ${LOCKER_LEVEL_LABEL[level].title}：${n} 個檔案`)];
+    // 回覆時一起附上連結（杜杜龍 2026-12-16「應該要把該連結也一起回覆給我」）：「有連結的人」與「公開」附分享碼（訪客也能開），其他附一般網址（要有權限才看得到）。
+    const urls = await levelLinks(env, db, origin, rec.member_sub, ids, level === "link" || level === "public");
+    return [textMessage([`✅ ${LOCKER_LEVEL_LABEL[level].title}：${n} 個檔案`, ...urls].join("\n"))];
   }
   if (a === "u" || a === "u!") {
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();
