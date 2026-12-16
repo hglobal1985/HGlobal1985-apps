@@ -237,6 +237,12 @@
 - 分享碼＝`itemShareToken`（`core/locker.ts`，用 `MEDIA_URL_SECRET` 對檔案編號簽名取前 12 碼），永久有效，搬資料夾、改名都不會變；只發給**可以編輯這個儲存櫃的人**（主人、共同協作者、超級管理員）：`GET /locker/item/:id` 與 `GET /locker/view` 回傳的 `shareUrl` 才帶 `?t=`。其他人分享出去的網址照舊（對方要有權限才看得到）。
 - `itemViewAccess(…, shareToken)`：分享碼正確就放行、回 `viaShare: true`、`full: false`（進不了整個儲存櫃）；錯的照樣 403。靠分享碼進來的人再按「分享」會沿用同一個分享碼。
 - **分享專用展示頁**（`locker-item-page.tsx` 的 `shareMode`：`viaShare` 或進不了整個儲存櫃）：標題「分享的檔案」、返回回首頁；上方一行「某某 分享給你的檔案」；檔案卡（大圖／播放／開啟／下載、分享、加入清單）；下面「分享者」卡＝**共用個人資訊卡模組 `PersonCard`／`PersonCardBySub`（`features/people/person-card.tsx`，「認識他」頁也用同一份，改資訊卡只改這裡）**；「看他的其他檔案」灰色不能按＋說明。只靠分享碼看到的人不顯示留言板（留言 API 不認分享碼）。
+- **單一檔案頁改版（杜杜龍 2026-12-16，`locker-item-page.tsx`）**：
+  - **上方工具列右邊＝全站統一的「清單」「邀請」**：直接用 `PageHeader`（`addToList={{kind:"locker"}}`＋`HeaderInvite`），檔案卡裡不再有分享、加入清單兩顆鈕。
+  - **邀請碼沿用上傳者**：`/locker/item` 回 `uploaderInvite`（上傳者＝`created_by`，沒有就是主人；`lockerCodeOf`）。邀請網址：看的人自己有邀請碼（已登入的安麗會員）就用自己的；沒有（沒登入、非安麗會員）就沿用上傳者的。共用做法：`withInvite(url, fallback)`、`shareUrl(path, { fallback })`、`HeaderInvite`／`PageHeader` 的 `inviteFallback`，別的頁面要「沿用某人的邀請碼」也用這個參數，不要另寫。
+  - **最上面＝分享者名片**（共用 `PersonCardBySub`，點了到「認識他」頁，訪客也能看）＋下面「開啟某某的儲存櫃」（進不了整個儲存櫃就灰色＋說明）；原本最下面的「看某某的其他檔案」拿掉，「某某 分享給你的檔案」那一行也拿掉（名片已經說明是誰分享的）。
+  - **影片、音檔顯示長度「幾分幾秒」，不顯示檔案大小**（`media-duration.ts` 的 `minSecText`）。長度來源：LINE 傳來的影片、語音帶的 `duration`（毫秒，存進 `line_inbox.duration_ms`，migration 0266，存檔時寫 `duration_sec`）、App 上傳時量到的；舊檔案沒有記長度時，網頁版只讀檔案開頭的資訊算出來（`useMediaDuration`）。音檔（`file` 且 mime 是 audio）顯示「音檔」。
+  - **照片、影片、音檔：「看大圖／播放影片／播放音檔」和「下載」同一個樣式、強制同一列左右各半**。**只有上傳者本人（或儲存櫃主人）能按下載**（後端回 `isUploader`）；其他人或沒有下載網址時按鈕照樣顯示、灰色不能按，下面小字「只有上傳者本人可以下載」。一般檔案（PDF 等）仍是「下載檔案」、連結是「開啟連結」，不受這條限制。
 
 ## 標題下的灰色小字已移除（杜杜龍 2026-12-16）
 - 儲存櫃標題下面那一行灰色小字（誰可以看・中心・已用容量）移除，標題列只留標題和搜尋／重新整理／設定三顆圓鈕。

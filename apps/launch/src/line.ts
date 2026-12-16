@@ -228,7 +228,7 @@ export async function reportLineError(env: Env, db: D1Database, o: { userId?: st
   }
 }
 
-type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number }; postback?: { data?: string } };
+type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number; /** 影片、語音的長度（毫秒）。 */ duration?: number }; postback?: { data?: string } };
 
 /**
  * 收到 LINE 傳來的事件。回傳要在背景繼續做的工作（下載存檔）。
@@ -349,7 +349,7 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       }
       // 純文字（沒有網址）也收：存成一個文字檔（杜杜龍 2026-12-12）；聊天已在上面先回掉了。
       const hasContent = kind !== "text" || text.trim().length > 0;
-      if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text, replied) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text, bind ? 0 : 1).run();
+      if (hasContent) await db.prepare("INSERT OR IGNORE INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, text, replied, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(m.id, userId, kind, (m.fileName ?? "").slice(0, 200), Number(m.fileSize) || 0, text, bind ? 0 : 1, Math.max(0, Math.round(Number(m.duration) || 0))).run();
       if (!bind) {
         const { code, lastReplyAt } = await bindCodeFor(env, db, userId);
         if (!recently(lastReplyAt)) {
@@ -504,7 +504,7 @@ function stampName(prefix: string, iso: string, ext: string): string {
 }
 const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
 
-type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; /** 還沒綁定時先暫存的檔案（R2 鍵；空字串＝沒有暫存，直接向 LINE 拿）。 */ media_ref?: string };
+type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; duration_ms?: number; /** 還沒綁定時先暫存的檔案（R2 鍵；空字串＝沒有暫存，直接向 LINE 拿）。 */ media_ref?: string };
 
 /**
  * 還沒綁定時傳來的內容保留幾天（杜杜龍 2026-12-16「要寫清楚，不可能無限期」）：
@@ -615,7 +615,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const size = Number(res.headers.get("content-length")) || row.file_size || 0;
   const ext = EXT_OF_TYPE[type] ?? (row.kind === "image" ? "jpg" : row.kind === "video" ? "mp4" : row.kind === "audio" ? "m4a" : "bin");
   const name = row.file_name || stampName(row.kind === "image" ? "LINE照片" : row.kind === "video" ? "LINE影片" : row.kind === "audio" ? "LINE語音" : "LINE檔案", row.created_at, ext);
-  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id, ...lv };
+  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id, durationSec: (row.duration_ms ?? 0) / 1000, ...lv };
   if (row.kind === "image" && size <= 40 * 1024 * 1024) {
     const id = await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
     return doneWith(await sameNote(db, [id], "照片"));
@@ -649,7 +649,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
   while (Date.now() < until) {
     const row = await db
-      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 AND i.created_at >= ${HOLD_SQL} ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref, i.duration_ms FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 AND i.created_at >= ${HOLD_SQL} ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
       .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []))
       .first<InboxRow>();
     if (!row) break;

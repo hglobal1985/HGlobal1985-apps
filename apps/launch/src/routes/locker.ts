@@ -562,17 +562,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         it = (await itemRow(ctx, id!)) ?? it;
       }
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
-      const codeP = it.share_code ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
+      const codeP = lockerCodeOf(ctx.env, it.owner_sub).catch(() => null);
+      // 上傳者＝實際傳檔的人（協作者代傳時是他），沒有就是儲存櫃主人（杜杜龍 2026-12-16：邀請碼沿用上傳者、只有上傳者能下載）。
+      const uploader = it.created_by || it.owner_sub;
+      const upCodeP = uploader === it.owner_sub ? codeP : lockerCodeOf(ctx.env, uploader).catch(() => null);
+      const viewer = ctx.session;
       const { access, full, viaShare } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
-      const code = await codeP;
+      const [ownerCode, uploaderInvite] = await Promise.all([codeP, upCodeP]);
+      const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub) };
     },
   ],
   [
