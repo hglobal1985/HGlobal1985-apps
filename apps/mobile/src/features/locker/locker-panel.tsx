@@ -106,7 +106,7 @@ export function LockerPanel() {
         <>
         {/* 還沒綁定的介紹（杜杜龍 2026-12-16）：綁定精靈上面先強調「永遠不會過期」。 */}
         <LockerForever />
-        <Card>
+        <Card style={{ paddingVertical: space.md }}>
           {bound ? (
             <>
             </>
@@ -127,50 +127,52 @@ export function LockerPanel() {
 }
 
 /**
- * 綁定精靈（杜杜龍 2026-12-12「一次只顯示一步」；2026-12-15 改成兩步、一律按連結綁定）：上方「第 N 步，共 2 步」＋進度條，
- * 中間只放這一步的說明和一顆大的紅色按鈕；下方「‹ 回上一步」／「下一步 ›」。
+ * 綁定精靈（杜杜龍 2026-12-12「一次只顯示一步」；2026-12-15 改成兩步、一律按連結綁定；2026-12-16 壓扁成一頁看完）：
+ * 標題與「第 N 步，共 2 步」同一行、進度條，下面兩顆按鈕並排（紅色主要動作＋「下一步／上一步」）。不放大 emoji。
  */
 function BindWizard({ step, setStep, configured, addFriendUrl, qr, onAsk }: { step: number; setStep: (n: number) => void; configured: boolean; addFriendUrl: string | null | undefined; qr: boolean; onAsk: () => void }) {
   const { c } = useTheme();
   const center = { textAlign: "center" as const };
-  const big = { fontSize: 20, lineHeight: 28, fontWeight: "800" as const, ...center };
-  const emoji = (e: string) => <AppText style={{ fontSize: 44, lineHeight: 54, ...center }}>{e}</AppText>;
-  const link = (label: string, onPress: () => void) => (
-    <AppText accessibilityRole="button" onPress={onPress} tone="muted" style={{ ...center, paddingVertical: space.sm, minHeight: 44 }}>
-      {label}
-    </AppText>
-  );
   return (
     <View style={{ gap: space.sm }}>
-      <AppText variant="headline">綁定 LINE（只要一次）</AppText>
-      <AppText variant="caption" tone="muted">第 {step} 步，共 2 步</AppText>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+        <AppText variant="headline" numberOfLines={1} style={{ flex: 1 }}>綁定 LINE（只要一次）</AppText>
+        <AppText variant="caption" tone="muted">第 {step} 步，共 2 步</AppText>
+      </View>
       <View style={{ flexDirection: "row", gap: 6 }}>
         {[1, 2].map((n) => (
-          <View key={n} style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: n <= step ? c.accent : c.border }} />
+          <View key={n} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: n <= step ? c.accent : c.border }} />
         ))}
       </View>
       {step === 1 ? (
         <>
-          {emoji("👋")}
-          <AppText style={big}>加官方帳號好友</AppText>
           {addFriendUrl && qr ? (
             <View style={{ alignItems: "center", gap: space.xs }}>
-              <QrCode value={addFriendUrl} size={160} />
+              <QrCode value={addFriendUrl} size={140} />
               <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
             </View>
           ) : null}
-          <Button variant="register" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!configured || !addFriendUrl} onPress={() => { openExternal(addFriendUrl!); setStep(2); }} fullWidth />
-          {link("已經是好友了，下一步 ›", () => setStep(2))}
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <View style={{ flex: 1.3 }}>
+              <Button variant="register" label="加官方帳號好友" icon="chatbubble-ellipses-outline" disabled={!configured || !addFriendUrl} onPress={() => { openExternal(addFriendUrl!); setStep(2); }} fullWidth />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" label="已經是好友" sub="下一步 ›" onPress={() => setStep(2)} fullWidth />
+            </View>
+          </View>
         </>
       ) : (
         <>
-          {emoji("🔗")}
-          <AppText style={big}>在 LINE 點「綁定連結」</AppText>
-          <AppText style={center}>官方帳號會回你一則訊息，點裡面的連結、登入行動大學就綁好了。</AppText>
-          <Button variant="register" label="打開 LINE 取得綁定連結" icon="send-outline" disabled={!configured || !addFriendUrl} onPress={onAsk} fullWidth />
-          <AppText variant="caption" tone="muted" style={center}>按下去會打開聊天室並填好「綁定」兩個字，按送出就會收到連結。綁好後這裡會自動換成儲存櫃。</AppText>
-          <LoadingLadybug />
-          {link("‹ 回上一步", () => setStep(1))}
+          <AppText style={center}>官方帳號會回你一則訊息，點裡面的「綁定連結」、登入行動大學就綁好了，這裡會自動換成儲存櫃。</AppText>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" label="‹ 上一步" onPress={() => setStep(1)} fullWidth />
+            </View>
+            <View style={{ flex: 1.6 }}>
+              <Button variant="register" label="打開 LINE 取綁定連結" icon="send-outline" disabled={!configured || !addFriendUrl} onPress={onAsk} fullWidth />
+            </View>
+          </View>
+          <AppText variant="caption" tone="muted" style={center}>按下去會打開聊天室並填好「綁定」兩個字，按送出就會收到連結。</AppText>
         </>
       )}
     </View>

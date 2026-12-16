@@ -1,15 +1,19 @@
-import { View } from "react-native";
+import { useRef, useState } from "react";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { LOCKER_NAME, type Rank } from "@/api/client";
 import { useApi } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Card } from "@/ui";
+import { AppText, Button, Card, Icon } from "@/ui";
+import { dimStyle } from "@/ui/dim-backdrop";
+import { useBackToClose } from "@/lib/back-close";
+import { pageZoom } from "@/lib/page-zoom";
 import { sizeLabel } from "./size-input";
 
 /**
  * Line儲存櫃的「資格與容量」顯示（杜杜龍 2026-12-16）：
- * - `LockerForever`：「檔案永久保存，永遠不會過期」的醒目橫幅（深綠底白字），放在儲存櫃設定面板最上面、
+ * - `LockerForever`：「檔案永久保存，永遠不會過期」的一行醒目橫幅（深綠底白字，點 i 浮出完整說明），放在儲存櫃設定面板最上面、
  *   還沒開通前的介紹頁（不論符不符合資格）。鼓勵大家使用的文字只寫在這裡。
  * - `LockerQualify`：不符合資格的人看到的「使用資格」：從哪個獎銜開始可以用、各獎銜區間的容量。
  * - `lockerQuotaRanges`：把「最低獎銜＋依獎銜分級」換成「3%～未滿15%：1GB」這種白話區間（後台設定頁的預覽也用它）。
@@ -52,20 +56,52 @@ export function useLockerQuota() {
   return { minRankName, ranges: lockerQuotaRanges(config.app.lockerMinRank, config.app.lockerTiers, list) };
 }
 
-/** 「永遠不會過期」醒目橫幅。compact＝設定面板裡用的小一號版本。 */
-export function LockerForever({ compact = false }: { compact?: boolean }) {
+/** 「永遠不會過期」的完整說明（點橫幅右邊的 i 才浮出來）。 */
+export const LOCKER_FOREVER_TITLE = "檔案永久保存，永遠不會過期";
+export const LOCKER_FOREVER_TEXT = `LINE 聊天室的照片、影片、檔案過一段時間就會過期打不開；傳進${LOCKER_NAME}的永遠都在，隨時找得到、分享得出去。重要的資料，現在就傳進來吧！`;
+
+/**
+ * 「永遠不會過期」醒目橫幅（杜杜龍 2026-12-16 改成一行）：深綠底、左邊白底方塊裡的「無限」線條圖示（不用 emoji，每支手機長得一樣）、
+ * 一行標題、右邊白圈「i」。完整說明不佔版面，點 i 才浮在畫面上（背景變暗；按「知道了」、點暗處、返回鍵／上一頁都會關掉）。
+ */
+export function LockerForever() {
   const { c } = useTheme();
-  const white = { color: "#FFFFFF" };
-  return (
-    <View accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: c.accent, borderRadius: 16, padding: compact ? space.md : space.lg }}>
-      <AppText style={{ fontSize: compact ? 34 : 46, lineHeight: compact ? 42 : 56, ...white }}>♾️</AppText>
-      <View style={{ flex: 1, gap: 4 }}>
-        <AppText style={{ fontSize: compact ? 18 : 21, lineHeight: compact ? 24 : 28, fontWeight: "900", ...white }}>檔案永久保存，永遠不會過期</AppText>
-        <AppText style={{ fontSize: compact ? 14 : 15, lineHeight: compact ? 20 : 22, ...white, opacity: 0.95 }}>
-          LINE 聊天室的照片、影片、檔案過一段時間就會過期打不開；傳進{LOCKER_NAME}的永遠都在，隨時找得到、分享得出去。重要的資料，現在就傳進來吧！
-        </AppText>
-      </View>
+  const [open, setOpen] = useState(false);
+  const [top, setTop] = useState(0);
+  const box = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const show = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => { setTop((y + h) / pageZoom() + 10); setOpen(true); });
+  const close = () => setOpen(false);
+  useBackToClose(close, open);
+  const ic = (
+    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+      <Icon name="infinite" size={26} color={c.accent} />
     </View>
+  );
+  return (
+    <>
+      <View ref={box} accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: space.sm, backgroundColor: c.accent, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 10 }}>
+        {ic}
+        <AppText numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "900", color: "#FFFFFF" }}>
+          {LOCKER_FOREVER_TITLE}
+        </AppText>
+        <Pressable accessibilityRole="button" accessibilityLabel="看說明" onPress={show} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="information-circle-outline" size={32} color="#FFFFFF" />
+        </Pressable>
+      </View>
+      <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
+        <Pressable accessibilityLabel="關閉說明" onPress={close} style={[StyleSheet.absoluteFill, dimStyle]} />
+        <View style={{ position: "absolute", top, left: 0, right: 0, alignItems: "center", paddingHorizontal: space.md }}>
+          <View style={{ width: "100%", maxWidth: 520, backgroundColor: c.surface, borderRadius: 16, padding: space.lg, gap: space.sm }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <Icon name="infinite" size={26} color={c.accent} />
+              <AppText style={{ flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "900", color: c.accentText }}>{LOCKER_FOREVER_TITLE}</AppText>
+            </View>
+            <AppText style={{ fontSize: 16, lineHeight: 26 }}>{LOCKER_FOREVER_TEXT}</AppText>
+            <Button label="知道了" onPress={close} fullWidth />
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 

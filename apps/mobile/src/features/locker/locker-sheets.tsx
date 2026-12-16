@@ -287,7 +287,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
       <AppText variant="headline">儲存櫃設定</AppText>
       <SheetScroll>
         {/* 最上面先強調「永遠不會過期」（杜杜龍 2026-12-16）。 */}
-        <LockerForever compact />
+        <LockerForever />
         {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} /> : null}
         {/* 原本標題下灰色小字的資訊（杜杜龍 2026-12-16 移到這裡）：所屬中心、你看到的範圍。 */}
         {locker.centerLabel || locker.publicOnly ? (
