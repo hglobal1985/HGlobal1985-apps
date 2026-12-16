@@ -560,6 +560,12 @@ test("Line儲存櫃容量：依獎銜分級、特殊指定優先；使用規則�
   await call("PUT", "/admin/ui-config", { token: admin, body: { app: { lockerTiers: [{ rank: "Percent_15", gb: 5 }] } } });
   clearQuotaMemo();
   assert.equal((await quotaFor(env, env.DB, "demo-desk")).gb, 5);
+  // 沒有對應任何一級＝不開放（杜杜龍 2026-12-16 取消預設容量）
+  await call("PUT", "/admin/ui-config", { token: admin, body: { app: { lockerTiers: [{ rank: "Crown_Ambassador", gb: 0 }] } } });
+  clearQuotaMemo();
+  assert.equal((await quotaFor(env, env.DB, "demo-desk")).source, "none");
+  await call("PUT", "/admin/ui-config", { token: admin, body: { app: { lockerTiers: [{ rank: "Percent_15", gb: 5 }] } } });
+  clearQuotaMemo();
   // 使用規則：沒看過＝termsOk false；按了之後 true
   type Mine = { termsOk?: boolean; locker: unknown };
   assert.equal((await call<Mine>("GET", "/locker/mine", { token: president })).data.termsOk, false);

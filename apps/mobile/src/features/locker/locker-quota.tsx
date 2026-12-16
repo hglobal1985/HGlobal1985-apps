@@ -11,22 +11,30 @@ import { AppText, Card } from "@/ui";
  * - `LockerForever`：「檔案永久保存，永遠不會過期」的醒目橫幅（深綠底白字），放在儲存櫃設定面板最上面、
  *   還沒開通前的介紹頁（不論符不符合資格）。鼓勵大家使用的文字只寫在這裡。
  * - `LockerQualify`：不符合資格的人看到的「使用資格」：從哪個獎銜開始可以用、各獎銜區間的容量。
- * - `lockerQuotaRanges`：把「最低獎銜＋依獎銜分級＋預設上限」換成「3%～未滿15%：1GB」這種白話區間（後台設定頁的預覽也用它）。
+ * - `lockerQuotaRanges`：把「最低獎銜＋依獎銜分級」換成「3%～未滿15%：1GB」這種白話區間（後台設定頁的預覽也用它）。
  */
 
 export type LockerQuotaRange = { label: string; gb: number };
 export const lockerGbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限容量");
 
-/** 算出各獎銜區間的容量（和後端 quotaFor 同一套：取會員獎銜達到的最高一級；沒有對應的一級用預設上限）。 */
-export function lockerQuotaRanges(minRank: string, tiers: { rank: string; gb: number }[], defaultGb: number, ranks: Rank[]): LockerQuotaRange[] {
-  if (!ranks.length) return [];
+/** 實際門檻：最低獎銜和最低一級容量取較高的（沒有對應任何一級＝不開放，杜杜龍 2026-12-16；和後端 lockerGateRank 同一套）。 */
+export function lockerGateRank(minRank: string, tiers: { rank: string }[], ranks: { code: string }[]): string {
+  const idx = (code: string) => ranks.findIndex((r) => r.code === code);
+  const lowest = tiers.filter((t) => idx(t.rank) >= 0).sort((a, b) => idx(a.rank) - idx(b.rank))[0]?.rank;
+  return lowest && idx(lowest) > idx(minRank) ? lowest : minRank;
+}
+
+/** 算出各獎銜區間的容量（和後端 quotaFor 同一套：取會員獎銜達到的最高一級；沒有對應任何一級＝不開放，不列出）。 */
+export function lockerQuotaRanges(minRank: string, tiers: { rank: string; gb: number }[], ranks: Rank[]): LockerQuotaRange[] {
+  if (!ranks.length || !tiers.length) return [];
   const idx = (code: string) => ranks.findIndex((r) => r.code === code);
   const name = (code: string) => ranks.find((r) => r.code === code)?.name ?? code;
-  const min = Math.max(0, idx(minRank));
+  const min = Math.max(0, idx(lockerGateRank(minRank, tiers, ranks)));
   // 同一個獎銜設了兩級：取後面那一級（和後端一樣，以排序後最高的為準）。
   const sorted = [...new Map(tiers.filter((t) => idx(t.rank) >= 0).map((t) => [t.rank, t])).values()].sort((a, b) => idx(a.rank) - idx(b.rank));
   const below = sorted.filter((t) => idx(t.rank) <= min);
-  const starts = [{ rank: ranks[min]!.code, gb: below.length ? below[below.length - 1]!.gb : defaultGb }, ...sorted.filter((t) => idx(t.rank) > min)];
+  if (!below.length) return [];
+  const starts = [{ rank: ranks[min]!.code, gb: below[below.length - 1]!.gb }, ...sorted.filter((t) => idx(t.rank) > min)];
   return starts.map((s, i) => {
     const next = starts[i + 1];
     return { label: next ? `${name(s.rank)}～未滿${name(next.rank)}` : `${name(s.rank)}以上`, gb: s.gb };
@@ -38,8 +46,9 @@ export function useLockerQuota() {
   const { config } = useUiConfig();
   const ranks = useApi<Rank[]>("/ranks");
   const list = ranks.data ?? [];
-  const minRankName = list.find((r) => r.code === config.app.lockerMinRank)?.name ?? "";
-  return { minRankName, ranges: lockerQuotaRanges(config.app.lockerMinRank, config.app.lockerTiers, config.app.lockerQuotaGb, list) };
+  const gate = lockerGateRank(config.app.lockerMinRank, config.app.lockerTiers, list);
+  const minRankName = list.find((r) => r.code === gate)?.name ?? "";
+  return { minRankName, ranges: lockerQuotaRanges(config.app.lockerMinRank, config.app.lockerTiers, list) };
 }
 
 /** 「永遠不會過期」醒目橫幅。compact＝設定面板裡用的小一號版本。 */

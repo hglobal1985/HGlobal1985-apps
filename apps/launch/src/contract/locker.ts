@@ -123,7 +123,7 @@ export type LockerMine = {
 };
 
 /** 後台：每位會員的空間統計。 */
-export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、default＝統一上限。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "default"; quotaNote?: string };
+export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、none＝沒有對應一級（不開放）。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "none"; quotaNote?: string };
 export type LockerStats = { configured: boolean; rows: LockerStatRow[]; totalBytes: number; inbox: { pending: number; fail: number } };
 
 /** 檔名／類型 → 四種內容之一（不是照片也不是影片的全部算檔案）。 */

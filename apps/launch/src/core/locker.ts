@@ -52,10 +52,17 @@ export async function memberFacts(env: Env, sub: string, nickname = ""): Promise
   return { name: (legal.get(sub) || (nickname && nickname !== NO_LEGAL_NAME ? nickname : "") || NO_LEGAL_NAME).trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null };
 }
 
+/** 實際的門檻獎銜：最低獎銜和「最低一級容量」取比較高的那個（沒有對應任何一級容量＝不開放，杜杜龍 2026-12-16）。 */
+export function lockerGateRank(app: { lockerMinRank: string; lockerTiers: { rank: string }[] }, rankMap: Map<string, { order: number }>): string {
+  const ord = (c: string) => rankMap.get(c)?.order ?? -1;
+  const lowest = app.lockerTiers.filter((t) => ord(t.rank) >= 0).sort((a, b) => ord(a.rank) - ord(b.rank))[0]?.rank;
+  return lowest && ord(lowest) > ord(app.lockerMinRank) ? lowest : app.lockerMinRank;
+}
+
 /** 這位會員的獎銜能不能擁有儲存櫃（後台設定的門檻，預設白金）。有登入身分就用登入身分問；沒有（LINE 收訊時）用會員編號查獎銜。 */
 export async function canOwnLocker(env: Env, db: D1Database, sub: string, session?: Session | null): Promise<boolean> {
-  const min = (await loadConfig(db)).app.lockerMinRank;
   const rankMap = await ranks(db);
+  const min = lockerGateRank((await loadConfig(db)).app, rankMap);
   if (session && session.sub === sub) {
     if (session.roles.includes("super_admin")) return true;
     return (await eligibilityFor(session, rankMap, [min])).get(min) === true;
@@ -279,7 +286,7 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     minRank: row.min_rank,
     minRankName: rankMap.get(row.min_rank)?.name ?? "",
     bytes: usage.bytes,
-    quotaBytes: Math.round((await quotaFor(ctx.env, ctx.db, row.owner_sub)).gb * 1024 * MB),
+    quotaBytes: await quotaFor(ctx.env, ctx.db, row.owner_sub).then((q) => (q.source === "none" ? Math.max(1, usage.bytes) : Math.round(q.gb * 1024 * MB))), // 不開放＝顯示已滿
     ...(access.publicOnly ? { publicOnly: true } : {}),
     counts: usage.counts,
     can: { edit: access.edit, manage: access.manage },
@@ -424,7 +431,9 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   if (f.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(f.srcRef).first())) return null;
   const app = (await loadConfig(db)).app;
   const maxBytes = app.lockerFileMaxMb * MB;
-  const quotaGb = (await quotaFor(env, db, f.owner)).gb;
+  const q = await quotaFor(env, db, f.owner);
+  if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
+  const quotaGb = q.gb;
   const quota = Math.round(quotaGb * 1024 * MB);
   const known = f.data?.byteLength ?? f.size ?? 0;
   if (known > maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${app.lockerFileMaxMb}MB`);

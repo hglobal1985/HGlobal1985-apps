@@ -1,7 +1,7 @@
 /**
  * 設定 › Line儲存櫃規則（只能看）的內容（杜杜龍 2026-12-12「把所有規則與我的要求彙整到後台讓我查看，不需要修改功能」）。
  * 畫面上的規則文字只寫在這裡；之後 Line儲存櫃的規則有變，要同步改這份（以及 docs/rules/line-locker.md）。
- * {fileMax}、{quota}、{minRank} 會換成目前的設定值。
+ * {fileMax}、{minRank} 會換成目前的設定值。
  */
 export type LockerRuleGroup = { title: string; subtitle: string; items: string[] };
 
