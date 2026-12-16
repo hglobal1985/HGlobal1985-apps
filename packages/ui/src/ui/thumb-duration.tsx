@@ -63,7 +63,7 @@ export const thumbDateOf = (x: { eventDate?: string | null; takenAt?: string | n
  * 縮圖左下角的日期（杜杜龍 2026-12-16）：不加圖示，純文字「2026/12/12」，描邊與陰影＝課程列表縮圖上的影片分鐘數（同一個 `ThumbDuration` 模組）。
  * 相簿「全部」、LINE儲存櫃、中心課程 EDM 共用；日期用 `thumbDateOf()` 選（活動日期＞拍攝日期＞上傳日期）。放在縮圖容器（relative、overflow hidden）裡。
  */
-export function ThumbDate({ date, big = false, reserveRight = 0, icon }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number; /** 日期前面的小圖示（LINE儲存櫃：上傳＝push-outline、檔案日期＝time-outline）。 */ icon?: IconName }) {
+export function ThumbDate({ date, big = false, reserveRight = 0, icon }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number; /** 日期前面的小圖示（LINE儲存櫃：上傳＝share-outline、檔案日期＝time-outline）。 */ icon?: IconName }) {
   const text = thumbDateText(date);
   return text ? <ThumbDuration text={text} left big={big} reserveRight={reserveRight} {...(icon ? { icon } : {})} /> : null;
 }

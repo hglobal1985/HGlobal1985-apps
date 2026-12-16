@@ -34,7 +34,7 @@ import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUr
 type SortKey = "up" | "file";
 /** 這次開網頁期間記住選的排序（換資料夾、換儲存櫃不跳回預設）。 */
 let lockerSortPref: SortKey = "up";
-const SORT_ICON: Record<SortKey, "push-outline" | "time-outline"> = { up: "push-outline", file: "time-outline" };
+const SORT_ICON: Record<SortKey, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
