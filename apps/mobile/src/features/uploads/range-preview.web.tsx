@@ -18,6 +18,7 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
   playingRef.current = playing;
   const cb = useRef({ onTime, onStop });
   cb.current = { onTime, onStop };
+  const isVid = kind === "mux" || kind === "odysee"; // 用 <video> 預覽的來源（Mux＝HLS；Odysee＝一般 mp4，杜杜龍 2026-12-15）
   const audioUrl = useMemo(() => (audioFile ? URL.createObjectURL(audioFile) : null), [audioFile]);
   useEffect(() => () => void (audioUrl && URL.revokeObjectURL(audioUrl)), [audioUrl]);
 
@@ -34,13 +35,13 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
   // 使用者拖曳／微調（紅線跟播放位置差很多）→ 跳到那一秒。
   useEffect(() => {
     if (Math.abs(at - lastTime.current) < 1.5 && playing) return;
-    if (Math.abs(at - lastTime.current) < (kind === "mux" && !playing ? 0.001 : 0.5)) return; // Mux 暫停時任何微小移動（逐格微調）都要跳過去
+    if (Math.abs(at - lastTime.current) < (isVid && !playing ? 0.001 : 0.5)) return; // Mux 暫停時任何微小移動（逐格微調）都要跳過去
     const t = setTimeout(() => {
       lastTime.current = at;
       if (kind === "youtube" && loaded.current) {
         send("seekTo", [at, true]);
         if (!playingRef.current) reveal();
-      } else if (kind === "mux" && video.current) video.current.currentTime = at;
+      } else if (isVid && video.current) video.current.currentTime = at;
       else if (audio.current) audio.current.currentTime = at;
     }, 250);
     return () => clearTimeout(t);
@@ -55,7 +56,7 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
         send("seekTo", [at, true]);
         send("playVideo");
       } else send("pauseVideo");
-    } else if (kind === "mux") {
+    } else if (isVid) {
       const v = video.current;
       if (!v) return;
       if (playing) {
@@ -73,13 +74,22 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
   // Mux：用 hls.js 載入（和播放器同一套）；載入後停在紅線那一秒，顯示該格畫面。
   useEffect(() => {
     const el = video.current;
-    if (kind !== "mux" || !hlsUrl || !el) return;
+    if (!isVid || !hlsUrl || !el) return;
     let hls: { destroy(): void } | null = null;
     let dead = false;
     const seek = () => {
       el.currentTime = first.current;
     };
     el.addEventListener("loadedmetadata", seek, { once: true });
+    if (kind === "odysee") {
+      el.src = hlsUrl; // 一般 mp4：直接給網址（支援分段讀取，跳秒不用下載整支）
+      return () => {
+        dead = true;
+        el.removeEventListener("loadedmetadata", seek);
+        el.removeAttribute("src");
+        el.load();
+      };
+    }
     import("hls.js").then(({ default: Hls }) => {
       if (dead) return;
       if (Hls.isSupported()) {
@@ -141,7 +151,7 @@ export function RangePreview({ kind, ytId, audioFile, hlsUrl, onDuration, at, pl
         />
       </div>
     );
-  if (kind === "mux")
+  if (isVid)
     return (
       <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 9", borderRadius: 10, overflow: "hidden", background: "#000" }}>
         <video

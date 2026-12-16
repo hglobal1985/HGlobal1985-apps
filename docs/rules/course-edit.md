@@ -324,3 +324,10 @@
 ## 營之有道併入安麗事業 Amway Business（杜杜龍 2026-12-14）
 - 「營之有道」（課程 135，ccmkjtfs）的 2 部教材已搬進「安麗事業 Amway Business」（課程 65，cbbcqhzfq6），成為它的**第一個區塊「營之有道」**（排在成交百寶箱前面，區塊封面沿用原課程封面）；原本的營之有道卡已刪除（migration 0247，做法同 0083：學習進度、觀看紀錄、開始學習、開啟紀錄一起搬；教材分享編號在新課程分享時重新編）。
 - 舊網址 /course/135 已失效；以後要把一門課併成另一門課的區塊，照 0083／0247 的寫法另寫 migration。
+
+## Odysee 影片來源（杜杜龍 2026-12-15：「新增教材的來源增加 odysee 影片匯入，跟 YouTube 一樣的介面可以裁切」）
+- **用法**：新增教材「或貼上外部連結」貼 Odysee 網址（`odysee.com/@頻道/影片`、`odysee.com/$/download/名稱/編號`、`$/embed/…` 都可以）→ 自動判斷成「Odysee 影片（在 App 內播放）」、勾「使用行動大學播放器」、顯示「✓ 影片標題（全長）」，下方是和 YouTube 一樣的時間軸預覽與開始／結束裁切。影音面板（`MediaUploadModule`）的來源按鈕也多一個「Odysee」。沒勾播放器＝當成外部影片連結（同 Vimeo，不算附件）。
+- **存什麼**：`lessons.media_type = 'odysee'`（migration 0253 重建教材表加進 CHECK；重建前先備份 6 個子表、重建後補回），`media_ref`＝Odysee 的固定播放網址 `https://player.odycdn.com/v6/streams/<40碼影片編號>/<檔案編號>.mp4`（`apps/launch/src/odysee.ts` 的 `isOdyseeStream` 只接受這個格式）。伺服器用 Odysee 公開 API（`api.na-backend.odysee.com` 的 resolve／get）查出播放網址、標題、長度：`GET /admin/odysee/resolve?url=`（課程管理者）、`/admin/link-title` 也會回 Odysee 標題。
+- **播放**：不經過 Mux（不另外付費）。`/courses/:cid/lessons/:lid/playback`：Odysee 把影片轉成通用格式 HLS（`…/<檔案編號>/master.m3u8`）後回 `kind: "hls"`；還沒轉好回 `kind: "video"`＋**有簽章的 mp4 網址**（沒簽章的網址只能讀最前面約 50MB，跳到中段會 401；簽章由 `odysee.com/$/download/…` 轉址取得，約 10 分鐘過期）。播放器（`engine.web.ts` 的 `renewSigned`）讀取失敗時自動要新網址、從原秒數接著播。管理面板的預覽也用簽章網址（resolve 回的 `playUrl`）。
+- **注意**：原始檔的格式由上傳者決定。2026 台中場是 **AV1 1440p**，舊 iPhone（iPhone 15 Pro 以前）的 Safari 播不了 AV1，要等 Odysee 轉好 HLS 才能播；上傳到 Odysee 建議用 H.264（一般 MP4）。Odysee 短時間大量讀取會回 429「Try again later」。封面不會自動截圖（伺服器只會截 YouTube／Mux），可以在「封面」上傳圖片。
+- 新增其他影片平台時照這個做：`link-rules.ts` 加類型、`odysee.ts` 同樣的「查詢＋固定網址＋播放網址」三個函式、`MEDIA_CHANNELS` 加一項、`range-preview.web.tsx` 用 `<video>` 預覽。

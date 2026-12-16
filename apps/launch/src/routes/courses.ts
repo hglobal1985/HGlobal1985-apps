@@ -10,6 +10,7 @@ import { itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
+import { odyseePlayback } from "../odysee.ts";
 import { extraSharersView, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
@@ -112,6 +113,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         if (!url) fail(503, "media_not_ready", "影片授權服務尚未設定，請稍後再試");
         return { kind: "hls", url, ...seg };
       }
+      if (lesson.media_type === "odysee" && lesson.media_ref) return { ...(await odyseePlayback(lesson.media_ref)), ...seg }; // Odysee（杜杜龍 2026-12-15）：轉好的 HLS 優先，否則原始 mp4
       if (lesson.media_type === "audio" && lesson.media_ref) {
         const url = await audioUrl(ctx.env, lesson.media_ref);
         if (!url) fail(503, "media_not_ready", "音檔服務尚未設定，請稍後再試");

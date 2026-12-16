@@ -234,7 +234,7 @@ export function TimeRangePicker({
         onStop={() => setPlaying(false)}
       />
       <View style={styles.readout}>
-        {kind === "youtube" || kind === "audio" || kind === "mux" ? (
+        {kind === "youtube" || kind === "audio" || kind === "mux" || kind === "odysee" ? (
           <Pressable accessibilityRole="button" accessibilityLabel={playing ? "暫停試播" : !playedOnce.current && sSec != null ? "從開始時間試播" : "從紅線位置開始試播"} onPress={togglePlay} style={[styles.play, { backgroundColor: c.accent }]}>
             <Icon name={playing ? "pause" : "play"} size={26} color="#fff" />
           </Pressable>

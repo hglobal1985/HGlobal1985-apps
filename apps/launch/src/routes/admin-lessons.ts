@@ -7,9 +7,23 @@ import { classifyAnyFile, classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName 
 import { loadConfig } from "../ui-config.ts";
 import { sniffImage } from "../media.ts";
 import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
+import { odyseeSigned, resolveOdysee } from "../odysee.ts";
 import { requirePhotoEditor } from "./sharers.ts";
 import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, requireSuperAdmin, rightsOf, sharerNameHints, sharerProfile, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+
+/**
+ * 連結教材勾了「使用行動大學播放器」時，存成 App 內播放的影片來源（沒勾＝外部連結，回 null）：
+ * YouTube＝影片編號；Odysee（杜杜龍 2026-12-15）＝查出固定播放網址，順便帶標題與分鐘數。Odysee 查不到就擋下，不要默默存成外部連結。
+ */
+async function appVideoOf(u: URL, appPlayer: unknown): Promise<{ type: "youtube" | "odysee"; ref: string; title?: string; minutes: number } | null> {
+  if (appPlayer === false) return null;
+  const yt = youtubeId(u.toString());
+  if (yt) return { type: "youtube", ref: yt, minutes: 0 };
+  if (classifyLink(u) !== "odysee") return null;
+  const info = (await resolveOdysee(u.toString())) ?? fail(400, "odysee_not_found", "找不到這支 Odysee 影片，請確認網址（影片要設為公開或不公開，不能是私人）");
+  return { type: "odysee", ref: info.streamUrl, title: info.title, minutes: info.durationSec ? Math.ceil(info.durationSec / 60) : 0 };
+}
 import type { CoverRulesStatus } from "../contract.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
@@ -75,7 +89,23 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         const head = await ctx.env.MEDIA?.head(l.media_ref);
         return head ? { ok: true, message: `音檔正常（${Math.round(head.size / 1024 / 1024)} MB）` } : { ok: false, message: "找不到音檔，請重新上傳" };
       }
+      if (l.media_type === "odysee" && l.media_ref) {
+        const ok = await fetch(l.media_ref, { headers: { range: "bytes=0-1" }, signal: AbortSignal.timeout(10000) }).then((r) => { void r.body?.cancel(); return r.ok; }).catch(() => false);
+        return ok ? { ok: true, message: "Odysee 影片正常" } : { ok: false, message: "Odysee 影片讀不到，請確認影片還在、沒有設為私人" };
+      }
       return { ok: true, message: "這個來源不需要檢查" };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/odysee\/resolve$/,
+    async (ctx) => {
+      // Odysee 匯入（杜杜龍 2026-12-15）：貼網址 → 查出固定播放網址、標題、長度（給影音面板預覽與裁切）。權限同「讀取連結標題」：課程管理者。
+      const s = requireMember(ctx);
+      if (s.role !== "admin" && !(await rightsOf(ctx)).any) return fail(403, "forbidden", "只有課程管理者可以使用");
+      const info = await resolveOdysee(ctx.url.searchParams.get("url") ?? "");
+      if (!info) return fail(404, "odysee_not_found", "找不到這支 Odysee 影片，請確認網址（影片要設為公開或不公開，不能是私人）");
+      return { ...info, playUrl: (await odyseeSigned(info.streamUrl)) ?? info.streamUrl }; // playUrl＝預覽用的簽章網址（約 10 分鐘有效）
     },
   ],
   [
@@ -178,20 +208,21 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
       const u = parseHttpsUrl(body.url);
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
-      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const vid = await appVideoOf(u, body.appPlayer);
+      const title = cleanTitle(body.title) || cleanTitle(vid?.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       const itemDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate); // 項目自己的日期（杜杜龍 2026-11-17：素材可單獨設定日期）
       const course = await ctx.db.prepare("SELECT c.is_list, (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number; is_list: number }>();
       if (!course) return fail(404, "not_found", "找不到這門課程");
       const id = `${courseId}-${randomId(6)}`;
       // 清單卡貼 YouTube 影片：存成影片來源，在 App 內原地播放（計入學習進度）；其他連結照常開外部網頁。
       // 「使用行動大學播放器」（杜杜龍 2026-11-24，預設勾選）：沒勾＝存成外部連結，點了開新網頁到 YouTube。
-      const yt = body.appPlayer === false ? null : youtubeId(u.toString());
+      const yt = vid?.ref ?? null;
       // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
       const slot = await materialSlot(ctx.db, courseId);
       const attId = crypto.randomUUID();
       await ctx.db.batch([
         ...slot.pre,
-        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', 0, ?, ?, ?, 0, 'material')").bind(id, courseId, slot.at, title, yt ? "youtube" : "demo", yt, itemDate),
+        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', ?, ?, ?, ?, 0, 'material')").bind(id, courseId, slot.at, title, vid?.minutes ?? 0, vid?.type ?? "demo", yt, itemDate),
         ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(attId, id, courseId, title, u.toString(), classifyLink(u), admin.sub)]),
         audit(ctx.db, admin.sub, "material.create", "lesson", id, `${classifyLink(u)}:${title}`),
       ]);
@@ -211,16 +242,17 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
       const u = parseHttpsUrl(body.url);
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
-      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const vid = await appVideoOf(u, body.appPlayer);
+      const title = cleanTitle(body.title) || cleanTitle(vid?.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       // 清單卡：YouTube 影片存成影片來源（App 內播放；同一支影片保留原本的分鐘數與區間），其他連結存成外部連結。
-      const yt = body.appPlayer === false ? null : youtubeId(u.toString()); // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
-      const sameVideo = !!yt && lesson.media_type === "youtube" && lesson.media_ref === yt;
+      const yt = vid?.ref ?? null; // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
+      const sameVideo = !!yt && lesson.media_type === vid?.type && lesson.media_ref === yt;
       await ctx.db.batch([
         ctx.db.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(title, id),
         ...(body.eventDate !== undefined ? [ctx.db.prepare("UPDATE lessons SET event_date = ? WHERE id = ?").bind(dayOrNull(body.eventDate), id)] : []),
         ctx.db.prepare("UPDATE lessons SET yt_checked_at = NULL WHERE id = ?").bind(id),
-        ...(yt && !sameVideo ? [ctx.db.prepare("UPDATE lessons SET media_type = 'youtube', media_ref = ?, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(yt, id)] : []),
-        ...(!yt && lesson.media_type === "youtube" ? [ctx.db.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(id)] : []),
+        ...(yt && !sameVideo ? [ctx.db.prepare("UPDATE lessons SET media_type = ?, media_ref = ?, duration_minutes = ?, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(vid!.type, yt, vid!.minutes, id)] : []),
+        ...(!yt && (lesson.media_type === "youtube" || lesson.media_type === "odysee") ? [ctx.db.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(id)] : []),
         ctx.db.prepare("DELETE FROM lesson_attachments WHERE lesson_id = ? AND kind = 'link'").bind(id),
         ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(crypto.randomUUID(), id, lesson.course_id, title, u.toString(), classifyLink(u), admin.sub)]),
         audit(ctx.db, admin.sub, "material.update", "lesson", id, `${classifyLink(u)}:${title}`),
@@ -409,7 +441,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (!lesson) return fail(404, "not_found", "找不到這個章節");
       await requireCourseArt(ctx, s, lesson.course_id);
       // 影片教材（YouTube、Mux）不必勾「章節各自設定封面」也能自訂封面（杜杜龍 2026-12-08 統一）。
-      if (lesson.chapter_covers !== 1 && lesson.kind !== "section" && !["audio", "youtube", "mux"].includes(lesson.media_type ?? "")) fail(409, "chapter_covers_off", "這門課程尚未勾選「章節各自設定封面」");
+      if (lesson.chapter_covers !== 1 && lesson.kind !== "section" && !["audio", "youtube", "mux", "odysee"].includes(lesson.media_type ?? "")) fail(409, "chapter_covers_off", "這門課程尚未勾選「章節各自設定封面」");
       const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
       const data = new Uint8Array(await ctx.req.arrayBuffer());
       if (!data.byteLength || data.byteLength > 3 * 1024 * 1024) fail(413, "invalid_size", "封面大小需在 3MB 以內（上傳時會自動壓縮）");

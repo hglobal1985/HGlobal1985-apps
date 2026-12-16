@@ -14,6 +14,7 @@ import { formatDuration, fromHms, toHms, type Hms } from "@/features/uploads/hms
 import { TimeRangePicker } from "./time-range-picker";
 import { flashText } from "@/ui/flash-notice";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { isOdyseeStream, resolveOdysee, useOdysee } from "./odysee";
 
 /**
  * 【影音上傳模組】全站「設定影音來源＋時間軸區間」的唯一畫面與邏輯（章節編輯、其他教材新增／編輯都用它）。
@@ -30,7 +31,7 @@ export const emptyMediaDraft = (): MediaDraft => ({ kind: "demo", ref: "", start
 
 export const mediaDraftOf = (lesson: Lesson): MediaDraft => ({
   kind: lesson.media?.type ?? "demo",
-  ref: lesson.media?.type === "youtube" ? lesson.media.ref ?? "" : "",
+  ref: lesson.media?.type === "youtube" || lesson.media?.type === "odysee" ? lesson.media.ref ?? "" : "",
   start: toHms(lesson.start),
   end: toHms(lesson.end),
   audio: null,
@@ -50,7 +51,7 @@ export function mediaDraftDirty(d: MediaDraft, lesson?: Lesson): boolean {
   const base = lesson ? mediaDraftOf(lesson) : emptyMediaDraft();
   return (
     d.kind !== base.kind ||
-    (d.kind === "youtube" && d.ref !== base.ref) ||
+    ((d.kind === "youtube" || d.kind === "odysee") && d.ref !== base.ref) ||
     !!d.audio ||
     JSON.stringify(d.start) !== JSON.stringify(base.start) ||
     JSON.stringify(d.end) !== JSON.stringify(base.end)
@@ -60,8 +61,8 @@ export function mediaDraftDirty(d: MediaDraft, lesson?: Lesson): boolean {
 /** 要送給 PATCH /admin/lessons/:id 的影音欄位（示範／YouTube 才送來源；Mux 與音檔各有自己的流程）。 */
 export function mediaDraftBody(d: MediaDraft): Record<string, unknown> {
   const body: Record<string, unknown> = { startSeconds: fromHms(d.start) === "invalid" ? null : fromHms(d.start), endSeconds: fromHms(d.end) === "invalid" ? null : fromHms(d.end) };
-  if (d.kind === "demo" || d.kind === "youtube") body.mediaType = d.kind;
-  if (d.kind === "youtube") body.mediaRef = d.ref;
+  if (d.kind === "demo" || d.kind === "youtube" || d.kind === "odysee") body.mediaType = d.kind;
+  if (d.kind === "youtube" || d.kind === "odysee") body.mediaRef = d.ref; // Odysee：貼的網址查好後換成固定播放網址（伺服器也會再查一次）
   return body;
 }
 
@@ -84,6 +85,7 @@ type ChannelCtx = {
  * action＝放在來源按鈕同一列右邊的動作鈕（杜杜龍 2026-12-04：「更換影片」跟來源按鈕放同一列）。 */
 const MEDIA_CHANNELS: { key: MediaType; label: string; staged: boolean; superAdminOnly?: boolean; render: (ctx: ChannelCtx) => ReactNode; action?: (ctx: ChannelCtx) => ReactNode }[] = [
   { key: "youtube", label: "YouTube", staged: true, render: (ctx) => <YoutubeInput {...ctx} /> },
+  { key: "odysee", label: "Odysee", staged: true, render: (ctx) => <OdyseeInput {...ctx} /> }, // 杜杜龍 2026-12-15
   { key: "mux", label: "Mux", staged: false, superAdminOnly: true, render: (ctx) => <MuxInput {...ctx} />, action: (ctx) => <MuxPickButton {...ctx} /> },
   { key: "audio", label: "音檔", staged: true, render: (ctx) => <AudioInput {...ctx} /> },
 ];
@@ -98,7 +100,8 @@ function youtubeIdOf(ref: string): string | null {
 /** 偵測這個來源的影音長度（秒）：YouTube（網頁版）、剛選好的音檔、已上傳的音檔／Mux（用章節長度估算，approx＝true）。 */
 async function detectLength(draft: MediaDraft, lesson?: Lesson, known?: number | null): Promise<{ sec: number | null; approx: boolean }> {
   let sec: number | null = null;
-  if (draft.kind === "mux" && known && known > 0) return { sec: known, approx: false }; // 預覽讀到的整支影片真正長度（不是這一段的長度）
+  if ((draft.kind === "mux" || draft.kind === "odysee") && known && known > 0) return { sec: known, approx: false };
+  if (draft.kind === "odysee" && isOdyseeStream(draft.ref)) return { sec: (await resolveOdysee(draft.ref).catch(() => null))?.durationSec ?? null, approx: false }; // Odysee 查詢就有整支長度 // 預覽讀到的整支影片真正長度（不是這一段的長度）
   if (draft.kind === "youtube" && youtubeIdOf(draft.ref)) sec = await detectYoutubeSeconds(youtubeIdOf(draft.ref)!);
   else if (draft.kind === "audio" && draft.audio) sec = await audioDuration(draft.audio.file, draft.audio.uri);
   if (sec == null && lesson && lesson.media?.type === draft.kind && lesson.minutes > 0 && draft.kind !== "youtube") return { sec: lesson.minutes * 60, approx: true };
@@ -235,6 +238,18 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       alive = false;
     };
   }, [draft.kind, lesson?.id, muxRef]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Odysee 預覽（杜杜龍 2026-12-15）：要用有簽章的網址才能跳到影片中段。
+  const [odyPlay, setOdyPlay] = useState<string | null>(null);
+  useEffect(() => {
+    if (draft.kind !== "odysee" || !isOdyseeStream(draft.ref)) return setOdyPlay(null);
+    let alive = true;
+    resolveOdysee(draft.ref)
+      .then((i) => alive && setOdyPlay(i.playUrl ?? i.streamUrl))
+      .catch(() => alive && setOdyPlay(draft.ref));
+    return () => {
+      alive = false;
+    };
+  }, [draft.kind, draft.ref]);
   useEffect(() => {
     if (!pickOpen) return;
     let alive = true;
@@ -273,7 +288,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const secOf = (v: number | null | "invalid") => (typeof v === "number" ? v : null); // 時間還沒填好＝當作沒填
   const autoSec = autoFrameSecond(secOf(fromHms(draft.start)), draft.toEnd ? null : secOf(fromHms(draft.end)));
   const coverOk = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
-  const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
+  const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux" || (draft.kind === "odysee" && isOdyseeStream(draft.ref));
   return (
     <View style={{ gap: space.md }}>
       {/* 原本最上面的「時間軸區間（選填；空白＝從頭播到結束）」說明文字已刪除（杜杜龍 2026-12-10）。 */}
@@ -282,7 +297,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           kind={draft.kind}
           ytId={draft.kind === "youtube" ? youtubeIdOf(draft.ref) : null}
           audioFile={draft.kind === "audio" ? (draft.audio?.file ?? null) : null}
-          hlsUrl={hlsUrl}
+          hlsUrl={draft.kind === "odysee" ? odyPlay : hlsUrl}
           duration={videoLen ?? duration}
           onDuration={setVideoLen}
           start={draft.start}
@@ -371,6 +386,41 @@ function YoutubeInput({ draft, set, lesson }: ChannelCtx) {
       />
       {/* 目前的影片連結可以一鍵複製（杜杜龍 2026-12-04） */}
       {id ? <Button variant="secondary" label="複製連結" icon="copy-outline" onPress={() => void Clipboard.setStringAsync(`https://www.youtube.com/watch?v=${id}`).then(() => flashText("已複製影片連結"))} /> : null}
+    </View>
+  );
+}
+
+/** Odysee 網址欄（杜杜龍 2026-12-15）：貼網址自動查影片，查到就換成固定播放網址並顯示標題、長度；下方時間軸可以預覽、裁切。 */
+function OdyseeInput({ draft, set, lesson }: ChannelCtx) {
+  const { c } = useTheme();
+  const [text, setText] = useState(draft.ref);
+  const pasted = text.trim() && text.trim() !== draft.ref ? text : isOdyseeStream(draft.ref) ? draft.ref : null;
+  const { info, loading, error } = useOdysee(pasted);
+  useEffect(() => {
+    if (info && info.streamUrl !== draft.ref) set({ ref: info.streamUrl });
+  }, [info?.streamUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <View style={{ gap: space.xs }}>
+      <TextInput {...NO_AUTOFILL}
+        value={text}
+        onChangeText={(t) => {
+          setText(t);
+          if (!t.trim()) set({ ref: "" });
+        }}
+        placeholder="貼上 Odysee 影片網址"
+        placeholderTextColor={c.textMuted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel={`${lesson?.title ?? "教材"} Odysee 網址`}
+        style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]}
+      />
+      {loading ? (
+        <AppText variant="caption" tone="muted">正在查詢 Odysee 影片…</AppText>
+      ) : error ? (
+        <AppText variant="caption" tone="danger">{error}</AppText>
+      ) : info ? (
+        <AppText variant="caption" tone="accent">✓ {info.title || "Odysee 影片"}{info.durationSec ? `（${formatDuration(Math.round(info.durationSec))}）` : ""}</AppText>
+      ) : null}
     </View>
   );
 }

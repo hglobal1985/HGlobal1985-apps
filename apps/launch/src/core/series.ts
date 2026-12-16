@@ -474,7 +474,7 @@ export async function reviewCsv(ctx: Ctx): Promise<Response> {
 
 
 
-export type MediaType = "demo" | "youtube" | "mux" | "audio";
+export type MediaType = "demo" | "youtube" | "mux" | "audio" | "odysee";
 
 /** 接受 YouTube 網址（watch、youtu.be、shorts、embed）或 11 碼 ID。 */
 export function youtubeId(input: string): string | null {

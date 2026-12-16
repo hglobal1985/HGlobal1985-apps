@@ -11,6 +11,7 @@ import type { AttachmentType } from "./contract.ts";
 export const LINK_TYPES: Record<AttachmentType, { label: string; defaultTitle: string }> = {
   youtube: { label: "YouTube 影片", defaultTitle: "YouTube 影片" },
   vimeo: { label: "Vimeo 影片", defaultTitle: "Vimeo 影片" },
+  odysee: { label: "Odysee 影片", defaultTitle: "Odysee 影片" },
   canva: { label: "Canva 簡報", defaultTitle: "Canva 簡報" },
   google_slides: { label: "Google 簡報", defaultTitle: "Google 簡報" },
   google_docs: { label: "Google 文件", defaultTitle: "Google 文件" },
@@ -45,6 +46,7 @@ export const LINK_RULES: LinkRule[] = [
   { type: "youtube", hosts: ["youtube.com", "youtube-nocookie.com"] },
   { type: "youtube", exact: ["youtu.be"] },
   { type: "vimeo", hosts: ["vimeo.com"] },
+  { type: "odysee", hosts: ["odysee.com", "odycdn.com"] }, // Odysee（杜杜龍 2026-12-15：可在 App 內播放、裁切）
   { type: "canva", hosts: ["canva.com"] },
   { type: "canva", exact: ["canva.link"] },
   { type: "google_slides", exact: ["docs.google.com"], pathStarts: ["/presentation"] },
@@ -83,5 +85,5 @@ export function classifyUrl(u: { hostname: string; pathname: string }): Attachme
 /** 清單項目的圖示類型：外部連結用連結類型；清單裡貼的 YouTube 影片（存成影片來源）也是 YouTube；其餘沒有。 */
 export function itemIconType(linkType: AttachmentType | undefined, mediaType: string | null | undefined, isList: boolean): AttachmentType | undefined {
   if (linkType) return linkType;
-  return isList && mediaType === "youtube" ? "youtube" : undefined;
+  return isList && mediaType === "youtube" ? "youtube" : isList && mediaType === "odysee" ? "odysee" : undefined;
 }

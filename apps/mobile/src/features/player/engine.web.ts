@@ -157,8 +157,39 @@ function wire(el: HTMLMediaElement) {
     emit({ segmentEnded: true });
   });
   el.addEventListener("error", () => {
-    if (mine() && snap.track?.mode !== "youtube" && el.getAttribute("src")) emit({ error: "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
+    if (!mine() || snap.track?.mode === "youtube" || !el.getAttribute("src")) return;
+    if (renewSigned(el)) return; // Odysee 簽章網址過期：換新的接著播
+    emit({ error: "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
   });
+}
+
+/**
+ * Odysee 影片（杜杜龍 2026-12-15）：播放網址的簽章約 10 分鐘就過期，過期後跳秒或繼續緩衝會讀取失敗。
+ * 這時向伺服器要一個新的網址，從原本的秒數接著播（原本在播就繼續播）；20 秒內最多換一次，避免一直重試。
+ */
+let renewedAt = 0;
+function renewSigned(el: HTMLMediaElement): boolean {
+  const t = snap.track;
+  if (!t || t.playback.kind !== "video" || !t.playback.url.includes("rss_sig=") || Date.now() - renewedAt < 20_000) return false;
+  renewedAt = Date.now();
+  const at = el.currentTime;
+  const wasPlaying = intent;
+  const myLoad = snap.loadId;
+  emit({ loading: true });
+  api<{ kind: string; url?: string }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/playback`)
+    .then((r) => {
+      if (snap.loadId !== myLoad || r.kind !== "video" || !r.url) throw new Error("no");
+      const url = r.url;
+      if (snap.track === t && t.playback.kind === "video") emit({ track: { ...t, playback: { ...t.playback, url } } }); // 指紋不看簽章參數，畫面不會重新載入
+      el.addEventListener("loadedmetadata", () => {
+        el.currentTime = at;
+        if (wasPlaying) void el.play().catch(() => undefined);
+      }, { once: true });
+      el.src = url;
+      el.load();
+    })
+    .catch(() => snap.loadId === myLoad && emit({ error: "影片載入失敗，請重新整理頁面或稍後再試", loading: false }));
+  return true;
 }
 
 export function element(): HTMLVideoElement {

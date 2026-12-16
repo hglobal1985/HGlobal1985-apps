@@ -8,6 +8,7 @@ import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
 import { centerKey } from "../central.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
 import { fetchLinkInfo } from "../link-title.ts";
+import { resolveOdysee } from "../odysee.ts";
 import { loadFileSettings, normalizeFileSettings, saveFileSettings } from "../material-files.ts";
 import type { StorageKind } from "../files.ts";
 import { isCoverKey, isKeyInUse, listInUseCards, listUnusedCovers, type InUseCard } from "../cover-library.ts";
@@ -196,6 +197,7 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const u = parseHttpsUrl(ctx.url.searchParams.get("url"));
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
       const type = classifyLink(u);
+      if (type === "odysee") return { type, title: (await resolveOdysee(u.toString()))?.title || null, date: null, defaultTitle: LINK_DEFAULT_TITLE[type] }; // Odysee 影片標題（杜杜龍 2026-12-15）
       const info = await fetchLinkInfo(u, fetch, ctx.env.YOUTUBE_API_KEY);
       return { type, title: info.title, date: info.date, defaultTitle: LINK_DEFAULT_TITLE[type] };
     },
