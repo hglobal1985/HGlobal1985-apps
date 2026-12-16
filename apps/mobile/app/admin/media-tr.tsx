@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
-import { api, DEFAULT_MEDIA_TR, type MediaTrCourse, type MediaTrOverview, type MediaTrSettings, type MediaTrSource, type MediaTrText } from "@/api/client";
+import { Pressable, View } from "react-native";
+import { api, type MediaTrCourse, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { canUseSuperPage } from "@/features/perm/access";
-import { NO_AUTOFILL } from "@/lib/no-autofill";
-import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, Check, EmptyState, Field, Icon, NoticeBox, Screen, Section, SegmentTabs, SettingsFooter } from "@/ui";
+import { space } from "@/theme/tokens";
+import { AppText, Button, Card, EmptyState, Field, Icon, NoticeBox, Screen, Section, SegmentTabs } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 
@@ -28,23 +26,6 @@ function Bar({ pct, tone = "accent" }: { pct: number; tone?: "accent" | "success
   return (
     <View style={{ height: 8, borderRadius: 4, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
       <View style={{ width: `${p}%`, height: 8, borderRadius: 4, backgroundColor: tone === "success" ? c.success : tone === "warning" ? c.warning : c.accent }} />
-    </View>
-  );
-}
-
-/** 一列「說明在左、數字在右」的整數欄。 */
-function NumRow({ title, hint, unit, value, max, onChange }: { title: string; hint: string; unit: string; value: number; max: number; onChange: (n: number) => void }) {
-  const { c } = useTheme();
-  return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <AppText style={{ flex: 1, fontWeight: "700" }}>{title}</AppText>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: radius.md, paddingHorizontal: space.sm, backgroundColor: c.surface, minHeight: minTouch }}>
-          <TextInput {...NO_AUTOFILL} value={String(value)} onChangeText={(t) => onChange(Math.min(max, Number(t.replace(/\D/g, "").slice(0, 4)) || 0))} keyboardType="number-pad" inputMode="numeric" accessibilityLabel={title} style={[type.body, { width: 56, color: c.text, textAlign: "right", minHeight: minTouch }]} />
-          <AppText tone="muted">{unit}</AppText>
-        </View>
-      </View>
-      <AppText variant="caption" tone="muted">{hint}</AppText>
     </View>
   );
 }
@@ -90,7 +71,7 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
 
 /**
  * 設定 › 逐字稿批次（只有超級管理員，杜杜龍 2026-12-17）：把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿。
- * 上面看正在執行的進度（每 3 秒自動更新）；中間選系列／中心／課程開始做，看得出哪些做完、哪些還沒；下面是花費與速度的設定（整頁一個儲存鈕）。
+ * 上面看正在執行的進度（每 3 秒自動更新）；中間選系列／中心／課程開始做，看得出哪些做完、哪些還沒；花費與速度的設定在「YouTube 取得聲音」頁（杜杜龍 2026-12-17 指定搬過去）。
  * 全部在伺服器背景執行，按了就可以離開這一頁。規則見 docs/rules/media-transcribe.md。
  */
 export default function MediaTrScreen() {
@@ -112,31 +93,8 @@ export default function MediaTrScreen() {
     return () => clearInterval(t);
   }, [activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const saved = o?.settings ?? DEFAULT_MEDIA_TR;
-  const [v, setV] = useState<MediaTrSettings>(saved);
-  useEffect(() => setV(saved), [JSON.stringify(saved)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = JSON.stringify(v) !== JSON.stringify(saved);
-  const set = (p: Partial<MediaTrSettings>) => setV((x) => ({ ...x, ...p }));
-  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const fail = (e: unknown) => setMsg({ tone: "danger", text: (e as Error).message });
-  const save = async (): Promise<boolean> => {
-    setSaving(true);
-    setMsg(null);
-    try {
-      await api("PUT", "/admin/media-tr/settings", v);
-      ov.reload();
-      setMsg({ tone: "success", text: "已儲存，馬上照新設定。" });
-      return true;
-    } catch (e) {
-      fail(e);
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
-  const discard = () => setV(saved);
-  useUnsavedPrompt({ dirty, save, discard });
 
   const [group, setGroup] = useState<Group>("series");
   const [q, setQ] = useState("");
@@ -211,7 +169,7 @@ export default function MediaTrScreen() {
   const paused = o?.counts.paused ?? 0;
 
   return (
-    <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
+    <Screen header={false}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       <NoticeBox text="這是做什麼的：把課程裡的聲音檔、影片、YouTube 影片，一個一個交給 AI 聽，轉成文字（逐字稿）。全部在伺服器背景做，按了「開始」就可以離開這一頁，回來再看進度。同一個聲音檔或同一支影片被好幾個章節共用時，只會轉一次。" />
 
@@ -229,7 +187,7 @@ export default function MediaTrScreen() {
                 今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。本月付費 {o.month.paidUsd.toFixed(2)} 美元。
               </AppText>
               {!o.settings.running ? <NoticeBox tone="warning" text="目前是「全部暫停」，排隊的都停在原地。按下面的「繼續執行」就會接著做。" /> : null}
-              {o.settings.running && paused ? <NoticeBox tone="warning" text={`今天分給逐字稿的免費額度用完了，有 ${paused} 個停在一半，明天早上 8 點（台灣時間）額度恢復後會自動接著做，不會重頭來。想要今天就做完，可以到下面「設定」打開「允許超過免費額度」。`} /> : null}
+              {o.settings.running && paused ? <NoticeBox tone="warning" text={`今天分給逐字稿的免費額度用完了，有 ${paused} 個停在一半，明天早上 8 點（台灣時間）額度恢復後會自動接著做，不會重頭來。想要今天就做完，可以到上方分頁「YouTube 聲音」最下面的「逐字稿批次設定」打開「允許超過免費額度」。`} /> : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Mini label={o.settings.running ? "全部暫停" : "繼續執行"} icon={o.settings.running ? "pause-outline" : "play-outline"} onPress={() => run(() => api("PUT", "/admin/media-tr/settings", { ...o.settings, running: !o.settings.running }), () => (o.settings.running ? "已全部暫停" : "已繼續執行"))} />
                 <Mini label="馬上再試" icon="refresh-outline" disabled={!paused} onPress={() => run(() => api("POST", "/admin/media-tr/resume"), () => "已叫回來再試一次")} />
@@ -311,24 +269,8 @@ export default function MediaTrScreen() {
         })}
         <Card>
           <AppText style={{ fontWeight: "700" }}>全站全部開始</AppText>
-          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去{o ? `（還剩大約 ${minText(leftMin)}；全部付費做 ${usdText(leftMin * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「設定」裡指定的支數。</AppText>
+          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去{o ? `（還剩大約 ${minText(leftMin)}；全部付費做 ${usdText(leftMin * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「YouTube 聲音」分頁裡指定的支數。</AppText>
           <Button label="全站還沒做的全部開始" icon="play-outline" variant="secondary" onPress={() => run(() => api("POST", "/admin/media-tr/start", { scope: "all" }), startMsg)} />
-        </Card>
-      </Section>
-
-      <Section title="設定">
-        <Card>
-          <View style={{ gap: space.md }}>
-            <NoticeBox text={`費用怎麼算：轉文字用的是 Cloudflare 的 AI（Whisper）。網站每天有一份免費額度，分給逐字稿的部分一天大約可以轉 ${freeMinPerDay} 分鐘的聲音，不用錢。超過的部分每分鐘大約 ${o ? (o.usdPerMinute * 32).toFixed(3) : "0.016"} 元台幣（1 小時約 1 元），要不要付由下面的開關決定。`} />
-            <Check label="允許超過免費額度（會收費）" value={v.paid} onChange={(paid) => set({ paid })} />
-            <AppText variant="caption" tone="muted">關著（預設）：每天只用免費額度，用完就停，隔天自動接著做，完全不花錢，但比較慢。打開：免費的用完後繼續做，費用算在 Cloudflare 帳單，最多花到下面的每月上限就停。</AppText>
-            <NumRow title="每月最多花多少" hint="打開「允許超過免費額度」才有用。這個月付費累計到這個金額就自動停，下個月再繼續。5 美元大約可以轉 160 小時。" unit="美元" value={v.monthlyUsd} max={500} onChange={(monthlyUsd) => set({ monthlyUsd })} />
-            <NumRow title="免費額度最多用幾成" hint="每天的免費額度是全站 AI 功能共用的（儲存櫃逐字稿、AI 摘要…）。設 70＝逐字稿批次最多用掉 70%，剩下 30% 留給其他功能。可以填 10～100。" unit="%" value={v.freeShare} max={100} onChange={(freeShare) => set({ freeShare })} />
-            <NumRow title="YouTube 每天最多幾支" hint={`YouTube 影片要先請外部服務（RapidAPI）取得聲音，它每個月的免費點數有限（越長的影片扣越多點）。這裡限制一天最多取幾支，0＝不限。${o ? `今天已取 ${o.yt.usedToday} 支；${o.yt.keySet ? "金鑰已設定" : "金鑰還沒設定，YouTube 影片會做不了"}。` : ""}`} unit="支" value={v.ytPerDay} max={500} onChange={(ytPerDay) => set({ ytPerDay })} />
-            <NumRow title="同時轉幾段" hint="聲音會切成一分鐘一段，同時送幾段給 AI。數字大比較快；如果常常失敗就調小。可以填 1～6，建議 3。" unit="段" value={v.parallel} max={6} onChange={(parallel) => set({ parallel })} />
-            <Field label="常出現的專有名詞" value={v.glossary} onChange={(glossary) => set({ glossary })} multiline hint="用頓號分開。AI 聽到發音相近的字時會優先寫成這些詞（例如把「安利」寫成「安麗」）。最多 300 字。" />
-            {o && !o.mux.apiSet ? <NoticeBox tone="warning" text="影片服務（Mux）的金鑰沒有設定，放在 Mux 的影片會做不了；聲音檔與 YouTube 不受影響。" /> : null}
-          </View>
         </Card>
       </Section>
 
