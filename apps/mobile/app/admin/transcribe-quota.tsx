@@ -9,10 +9,10 @@ import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
+import { AppText, Button, Card, Check, EmptyState, Icon, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 
-const KEYS = ["transcribeTiers", "transcribeYearMin"] as const;
+const KEYS = ["transcribeTiers", "transcribeYearMin", "transcribePolish"] as const;
 
 /** 只能打整數的分鐘欄（右邊固定寫「分鐘」）。 */
 function MinInput({ value, onChange, label, max = 1440 }: { value: number; onChange: (n: number) => void; label: string; max?: number }) {
@@ -100,6 +100,12 @@ export default function TranscribeQuotaScreen() {
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       <NoticeBox text="上傳者每天可以轉的分鐘數＝依獎銜的分鐘數＋年資等級 × 每年加碼＋特殊會員加碼。每天台灣時間 0 點重新計算；當天用完，還沒轉完的隔天自動接著做。獎銜沒有對應任何一級＝不能使用（特殊會員除外）。" />
+      <Section title="用 Claude 整理文字">
+        <Card>
+          <Check label="逐字稿轉好後，再請 Claude 改錯字、補標點、分段" value={v.transcribePolish} onChange={(on) => set({ transcribePolish: on })} />
+          <AppText variant="caption" tone="muted">會用到 Claude 額度，而且只有「AI 中心」是 Claude 模式時才有作用。關掉並儲存後，所有逐字稿馬上改回顯示 AI 原始聽寫的文字；再打開又會顯示整理過的版本。</AppText>
+        </Card>
+      </Section>
       <Section title="目前的設定（預覽）">
         <Card style={{ gap: space.sm }}>
           <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, overflow: "hidden" }}>

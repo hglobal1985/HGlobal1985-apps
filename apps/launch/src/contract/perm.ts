@@ -81,7 +81,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-stats", title: "會員空間統計", kind: "open", base: [], api: ["/admin/locker/stats"] },
   { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb"] },
   { route: "admin/locker-quota", title: "儲存櫃資格與容量", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerTiers"] },
-  { route: "admin/transcribe-quota", title: "AI 逐字稿額度", kind: "open", base: [], api: ["/admin/transcribe*"], config: ["app.transcribeTiers", "app.transcribeYearMin"] },
+  { route: "admin/transcribe-quota", title: "AI 逐字稿額度", kind: "open", base: [], api: ["/admin/transcribe*"], config: ["app.transcribeTiers", "app.transcribeYearMin", "app.transcribePolish"] },
   { route: "admin/locker-level-bonus", title: "年資容量獎勵", kind: "open", base: [], api: [], config: ["app.lockerLevelBonus"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },

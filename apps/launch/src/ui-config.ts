@@ -226,6 +226,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     lockerLevelBonus: Array.isArray(r.lockerLevelBonus) ? Array.from({ length: LOCKER_LEVEL_MAX }, (_, i) => { const x = (r.lockerLevelBonus as unknown[])[i]; return typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1048576 ? Math.round(x * 1024) / 1024 : 0; }) : d.lockerLevelBonus,
     transcribeTiers: Array.isArray(r.transcribeTiers) ? (r.transcribeTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; min?: unknown }) : {})).filter((x): x is { rank: string; min: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.min === "number" && Number.isFinite(x.min) && x.min >= 0 && x.min <= 1440).map((x) => ({ rank: x.rank, min: Math.round(x.min) })).slice(0, 60) : d.transcribeTiers,
     transcribeYearMin: num(r.transcribeYearMin, d.transcribeYearMin, 0, 60),
+    transcribePolish: typeof r.transcribePolish === "boolean" ? r.transcribePolish : d.transcribePolish,
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
     payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),

@@ -19,7 +19,7 @@ import { useSyncExternalStore } from "react";
  * 右下角綠色「＋」上傳／新增的共用模組（杜杜龍 2026-12-09 永久：全站上傳一律走右下角＋，不再放長條上傳按鈕）。
  * 同一個對象（中心、系列、課程、區塊相簿）不論在哪一頁打開，＋裡面的選項都一樣、都只看使用者的權限：
  * - 中心：`CenterAddFab`（中心頁與相簿頁的中心 EDM／活動相片／課表資料夾共用）＝新增教材卡、上傳EDM、活動相片、上傳課表、新增公告。
- * - 相簿頁：`AlbumAddFab` 依目前開著的資料夾決定（中心→CenterAddFab；系列／課程／區塊→新增教材卡＋上傳照片或影片；自建相簿→上傳照片或影片）；
+ * - 相簿頁：`AlbumAddFab` 依目前開著的資料夾決定（中心→CenterAddFab；系列／課程／區塊→新增教材卡＋上傳檔案；自建相簿→上傳檔案）；
  *   可以新增相簿的畫面（超級管理員；中心底下＝該中心能管相片的人）一律多一個「新增相簿」（杜杜龍 2026-12-09）。
  * - 上傳面板：`UploadSheet`（標題＋說明＋上傳鈕＋關閉），所有「上傳照片」選項共用。
  */
@@ -107,14 +107,14 @@ export function AlbumAddFab() {
       </>
     );
   }
-  // 自建相簿（杜杜龍 2026-12-09）：上傳照片或影片（照片存在 course 類、owner_key＝alb:編號）＋再往下一層新增相簿。
+  // 自建相簿（杜杜龍 2026-12-09）：上傳檔案（照片存在 course 類、owner_key＝alb:編號）＋再往下一層新增相簿。
   if (cur.kind === "album") {
     const kinds: AddKind[] = [...(cur.canEdit ? (["upload"] as const) : []), ...albumKind];
     if (!kinds.length) return null;
     return (
       <>
         <AddMaterialFab kinds={kinds} onPick={(k) => (k === "album" ? requestNewAlbum() : setOpen(k))} />
-        {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind="course" ownerKey={cur.key} label="上傳照片或影片" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
+        {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind="course" ownerKey={cur.key} label="上傳檔案" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
       </>
     );
   }
@@ -126,7 +126,7 @@ export function AlbumAddFab() {
     <>
       <AddMaterialFab kinds={kinds} onPick={(k) => (k === "album" ? requestNewAlbum() : setOpen(k))} />
       {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} defaultSeries={cur.kind === "series" ? cur.key : undefined} /> : null}
-      {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind={kind} ownerKey={cur.key} folder={cur.sub || undefined} label="上傳照片或影片" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
+      {open === "upload" ? <UploadSheet title={`上傳到「${cur.title}」`} kind={kind} ownerKey={cur.key} folder={cur.sub || undefined} label="上傳檔案" onClose={() => setOpen(null)} onDone={() => undefined} /> : null}
     </>
   );
 }

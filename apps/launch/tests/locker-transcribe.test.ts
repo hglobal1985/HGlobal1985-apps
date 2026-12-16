@@ -87,3 +87,16 @@ test("逐字稿：小音檔整個直接送，不切段；照片不能轉", async
   assert.equal(t.status, "done");
   assert.equal(cuts.length, 0);
 });
+
+test("逐字稿 Claude 整理：開關關掉或不是 Claude 模式就不整理；關掉時改顯示原始聽寫", async () => {
+  const { db, env } = setup();
+  const { polishText } = await import("../src/core/locker-transcribe.ts");
+  assert.equal(await polishText(env, db, "今天我們來分享一個很棒的觀念"), null, "預設是 Cloudflare 模式");
+  await db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, status, parts_total) VALUES ('x1', 'u1', 'u1', 'done', 1)").run();
+  await db.prepare("INSERT INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES ('x1', 0, '整理過的。', '原始聽寫', 1)").run();
+  assert.equal((await transcriptOf(db, "x1"))!.text, "整理過的。");
+  const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+  const cfg = await loadConfig(db);
+  await saveConfig(db, { ...cfg, app: { ...cfg.app, transcribePolish: false } });
+  assert.equal((await transcriptOf(db, "x1"))!.text, "原始聽寫");
+});
