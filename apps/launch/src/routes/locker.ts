@@ -14,11 +14,15 @@ import { isFounder } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { addCoverRow, requireCenterArt } from "../core/media.ts";
-import { ocrEdmImage } from "../edm-vision.ts";
-import { structureEdm } from "../edm-structure.ts";
+import { requireCenterArt } from "../core/media.ts";
+import { forceMenu, MENU_DEF, MENU_VERSION, menuState, type MenuState } from "../line-menu.ts";
+import type { LineMenuStatus } from "../contract/locker.ts";
+import { publishEdm, publishSchedule } from "../core/center-publish.ts";
+import { scheduleYm } from "../core/course-admin.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
+/** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
+const menuStatus = (st: MenuState): LineMenuStatus => ({ ok: st.version === MENU_VERSION && !!st.id && !st.force, pending: !!st.force || st.version !== MENU_VERSION, at: st.at ?? null, error: st.error || null, buttons: MENU_DEF.areas.map((a) => a.action.label), imageUrl: "/line-menu.png" });
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）；舊版畫面送 true／false。 */
 const publicLevel = (v: unknown): number => (v === true ? 1 : v === 1 || v === 2 ? v : 0);
@@ -52,6 +56,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const rowP = lockerRow(ctx.db, s.sub);
   const termsP = ctx.db.prepare("SELECT locker_terms AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: number }>().catch(() => null);
   const reqP = pendingBindRequests(ctx.db, s.sub).catch(() => []);
+  const friendP = ctx.db.prepare("SELECT 1 AS x FROM line_friends WHERE member_sub = ? LIMIT 1").bind(s.sub).first().catch(() => null);
   for (const pr of [linesP, collabP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
   const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
@@ -71,6 +76,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     codeOk: !row || !!row.code_ok || !ctx.env.CENTRAL_SERVICE_SECRET, // 沒接會員中心的測試環境不問
     codePath,
     bindRequests,
+    ...((await friendP) ? { lineFriend: true } : {}),
   };
 }
 
@@ -222,7 +228,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
       const s = requireMember(ctx);
-      await ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub).run();
+      // 記住這些 LINE 已經是好友（杜杜龍 2026-12-16 建議二）：重新綁定時畫面直接跳到「取連結」。
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT OR IGNORE INTO line_friends (member_sub, line_user_id) SELECT member_sub, line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub),
+        ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub),
+      ]);
       return mine(ctx);
     },
   ],
@@ -581,18 +591,28 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const access = await lockerAccess(ctx, row);
       if (!access.view || (access.publicOnly && !it.public)) fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
       const { s, center } = await requireCenterArt(ctx, str((await readJson<{ center?: unknown }>(ctx.req)).center, 100));
-      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
-      const obj = (await bucket.get(r2)) ?? fail(404, "not_found", "找不到這張照片的檔案");
-      const data = await new Response(obj.body).arrayBuffer();
-      const type = obj.httpMetadata?.contentType || it.mime || "image/jpeg";
-      const key = `album/${crypto.randomUUID().slice(0, 8)}/${crypto.randomUUID()}.${(r2.split(".").pop() ?? "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg"}`;
-      await bucket.put(key, data, { httpMetadata: { contentType: type } });
-      const cid = await addCoverRow(ctx.db, { s, kind: "center", centerKey: center.key, ownerKey: "", scope: "edm" }, { kind: "image", r2Key: key, posterKey: null, width: it.width, height: it.height, durationSec: 0, bytes: data.byteLength, by: s.sub });
-      if (it.ocr_text) {
-        await ctx.db.prepare("UPDATE cover_media SET ocr_text = ?, event_date = ?, ocr_status = 'done', ocr_model = 'locker', ocr_fields = '', ocr_fmt = '' WHERE id = ?").bind(it.ocr_text, it.event_date ?? null, cid).run();
-        if (ctx.defer) ctx.defer(structureEdm(ctx.env, ctx.db, cid).catch(() => undefined));
-      } else if (ctx.defer) ctx.defer(ocrEdmImage(ctx.env, ctx.db, cid).catch(() => undefined));
+      const u = await publishEdm(ctx.env, ctx.db, { center, r2, mime: it.mime, width: it.width, height: it.height, ocrText: it.ocr_text, eventDate: it.event_date, by: s, avatarUrl: s.kind === "central" ? s.avatarUrl : null, defer: ctx.defer }).catch((e: Error & { code?: string }) => fail(e.code === "not_found" ? 404 : 503, e.code ?? "error", e.message));
+      const cid = u.coverId;
       return { ok: true, id: cid, center: center.label };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]{1,40})\/to-schedule$/,
+    // 把儲存櫃裡的課表照片上架成中心某個月的課表（杜杜龍 2026-12-16，LINE 沒認出來時的備用做法）：權限和中心頁上傳課表同一套。
+    async (ctx, [id]) => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以上架成課表");
+      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const access = await lockerAccess(ctx, row);
+      if (!access.view || (access.publicOnly && !it.public)) fail(403, "forbidden", access.reason || "沒有權限看這個檔案");
+      const b = await readJson<{ center?: unknown; ym?: unknown }>(ctx.req);
+      const { s, center } = await requireCenterArt(ctx, str(b.center, 100));
+      const ym = scheduleYm(str(b.ym, 7));
+      const obj = (await ctx.env.MEDIA?.get(r2)) ?? fail(404, "not_found", "找不到這張照片的檔案");
+      const data = new Uint8Array(await new Response(obj.body).arrayBuffer());
+      await publishSchedule(ctx.env, ctx.db, { center, ym, data, by: s }).catch((e: Error & { code?: string }) => fail(400, e.code ?? "error", e.message));
+      return { ok: true, center: center.label, ym };
     },
   ],
   [
@@ -749,6 +769,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return { custom: await saveReplies(ctx.db, body.custom), defs: LINE_REPLY_DEFS, rules: LINE_REPLY_RULES };
     },
   ],
+  // ---------- 後台：LINE 聊天室下方選單狀態（杜杜龍 2026-12-16；設定 › LINE 收回設定） ----------
+  ["GET", /^\/admin\/line-menu$/, async (ctx): Promise<LineMenuStatus> => (requireSuperAdmin(ctx), menuStatus(await menuState(ctx.db)))],
+  ["POST", /^\/admin\/line-menu$/, async (ctx): Promise<LineMenuStatus> => (requireSuperAdmin(ctx), await forceMenu(ctx.db), menuStatus(await menuState(ctx.db)))],
   // ---------- 後台：每位會員的空間統計 ----------
   [
     "GET",

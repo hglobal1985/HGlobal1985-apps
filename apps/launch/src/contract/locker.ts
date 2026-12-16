@@ -101,6 +101,8 @@ export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: 
 export type LockerMine = {
   /** 伺服器有沒有設定好 LINE 官方帳號的金鑰（沒有＝功能還沒開通）。 */
   configured: boolean;
+  /** 解除綁定過、而且 LINE 仍是官方帳號好友（杜杜龍 2026-12-16）：綁定畫面直接從第 2 步「取連結」開始。 */
+  lineFriend?: boolean;
   /** 自己的獎銜能不能擁有儲存櫃（預設白金以上）。 */
   eligible: boolean;
   minRankName: string;
@@ -167,3 +169,6 @@ export function extractUrls(text: string): string[] {
 
 /** 設定 › LINE 綁定狀況的一列（杜杜龍 2026-12-15）：numberOwn＝這位會員有沒有自己輸入過會員編號；founder＝創辦人（綁定不能被別人改掉）。 */
 export type LineBindRow = { memberSub: string; memberName: string; lineName: string; boundAt: string; numberOwn: boolean; founder: boolean; items: number; lastAt: string | null };
+
+/** 設定 › LINE 收回設定：聊天室下方選單（圖文選單）的狀態（杜杜龍 2026-12-16）。 */
+export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null; error: string | null; buttons: string[]; imageUrl: string };

@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
+import { saveArtRight } from "../line-actions.ts";
 import { gated, gateText, loadGate } from "../core/content-gate.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
@@ -253,6 +254,12 @@ export const myRoutes: [string, RegExp, Handler][] = [
         loadPermRules(ctx.db).catch(() => undefined), // 先讀好（有 10 秒記憶），下面 memberPermOf 就不用再多一趟（杜杜龍 2026-12-13 優化讀取速度）
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
+      // 記下「可以管理哪個中心的課表／EDM」：LINE 傳課表／EDM 按一下上架要用（LINE 那邊沒有登入，杜杜龍 2026-12-16）。
+      if (s.kind === "central" && !s.viewAs) {
+        const snap = saveArtRight(ctx.db, s, rights).catch(() => undefined);
+        if (ctx.defer) ctx.defer(snap);
+        else await snap;
+      }
       // 頭像資訊卡第二行（年資・會員編號・中心，杜杜龍 2026-12-07）：只回給本人、不保存；換過大頭照就不再顯示相機小圖示。
       if (card) {
         // 記下編號是不是本人自己輸入的（只存是／否；「認識他」頁別人看時才知道要不要顯示，杜杜龍 2026-12-10）。

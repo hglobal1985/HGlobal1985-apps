@@ -337,6 +337,8 @@ export type AppSettings = {
   lockerVideoKbps: number;
   lockerVideoFps: number;
   lockerFileMaxMb: number;
+  /** LINE「收回」的期限（天，杜杜龍 2026-12-16：預設 30 天，在「設定 › LINE 收回設定」改）：存進儲存櫃的檔案、上架的課表／EDM，期限內按 LINE 訊息下面的「收回」就能收回。 */
+  lineUndoDays: number;
   /**
    * 非寰宇（訪客＋不是寰宇夥伴的會員）可以使用的內容（杜杜龍 2026-12-16）：on＝規則有沒有開；
    * 主辦單位 hosts、專區 zones、系列 series 任一符合＝可播放／下載／看大圖（仍照課程自己的獎銜與報名規則）；
@@ -419,6 +421,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   lockerVideoKbps: 2500,
   lockerVideoFps: 30,
   lockerFileMaxMb: 200,
+  lineUndoDays: 30,
   contentGate: DEFAULT_CONTENT_GATE,
   lockerQuotaGb: 2,
   lockerTiers: [{ rank: "Percent_3", gb: 1 }, { rank: "Percent_15", gb: 2 }, { rank: "Platinum", gb: 10 }, { rank: "Diamond", gb: 20 }, { rank: "Crown_Ambassador", gb: 0 }],

@@ -218,6 +218,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     lockerVideoKbps: num(r.lockerVideoKbps, d.lockerVideoKbps, 500, 8000),
     lockerVideoFps: num(r.lockerVideoFps, d.lockerVideoFps, 15, 60),
     lockerFileMaxMb: num(r.lockerFileMaxMb, d.lockerFileMaxMb, 1, 1000),
+    lineUndoDays: num(r.lineUndoDays, d.lineUndoDays, 1, 365),
     contentGate: normalizeGate(r.contentGate),
     lockerQuotaGb: num(r.lockerQuotaGb, d.lockerQuotaGb, 0, 1000),
     lockerTiers: Array.isArray(r.lockerTiers) ? (r.lockerTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; gb?: unknown }) : {})).filter((x): x is { rank: string; gb: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.gb === "number" && Number.isFinite(x.gb) && x.gb >= 0 && x.gb <= 1048576).map((x) => ({ rank: x.rank, gb: Math.round(x.gb * 1024) / 1024 })).slice(0, 20) : d.lockerTiers,

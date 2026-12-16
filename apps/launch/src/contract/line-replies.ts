@@ -3,7 +3,7 @@
  * 範本裡用 {名稱} 代入當下的值（例如 {儲存櫃}、{綁定連結}）；留空＝用預設文字。
  * 存在 ui_settings 的 line_replies 一筆 JSON（只存改過的）。存檔結果、錯誤代碼等依情況組出的回覆不在這裡改，設定頁只列出規則。
  */
-export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindAlready" | "error";
+export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindAlready" | "error" | "help";
 
 export type LineReplyDef = { key: LineReplyKey; title: string; when: string; /** 後台說明（哪些情況、例子；杜杜龍 2026-12-16）。 */ note?: string; vars: string[]; def: string };
 
@@ -67,6 +67,13 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     def: "✅ 這個 LINE 已經綁定好了，照片、影片、網址直接傳來就會存進「{儲存櫃}」。",
   },
   {
+    key: "help",
+    title: "使用說明",
+    when: "傳「說明」時（LINE 聊天室下方選單的「使用說明」）；還沒綁定的人後面會接綁定連結",
+    vars: ["儲存櫃", "儲存櫃連結", "收回天數"],
+    def: "📖 「{儲存櫃}」使用說明\n\n📸 照片、影片、音檔、檔案、網址直接傳來，就會自動存好，永久保存、不會過期。\n↩️ 傳錯了？存好的回覆下面有「收回」，{收回天數} 天內都可以收回。\n🔗 要綁定或換綁別的會員：按下方選單的「綁定」。\n\n打開我的儲存櫃：\n{儲存櫃連結}",
+  },
+  {
     key: "error",
     title: "沒預期到的錯誤",
     when: "處理時發生沒料到的錯誤",
@@ -91,5 +98,8 @@ export const LINE_REPLY_RULES: { title: string; text: string }[] = [
   { title: "大檔案", text: "超過 25MB 的檔案交給每 10 分鐘的排程處理，先回「已收到，大約 10 分鐘內完成」。" },
   { title: "錯誤代碼", text: "沒存成功時附上代碼（例：LK-E03-123456＋中文原因），會員可長按複製給管理員；後 6 碼可在收件匣找到那一則。" },
   { title: "聊天判斷", text: "沒有網址的文字：問句、打招呼、道謝等當成聊天，回「聊天、問問題」那段文字；想存短文字在最前面加「存：」。" },
+  { title: "收回按鈕", text: "存好的回覆下面附一張小卡片和「收回」鈕（杜杜龍 2026-12-16）：在收回期限內（設定 › LINE 收回設定，預設 30 天）按「收回」→「確定收回」，這一批存進儲存櫃的檔案就刪掉。只有傳的那個 LINE 帳號能收回；超過期限要到儲存櫃刪。" },
+  { title: "課表／EDM 按一下上架", text: "中心管理者（會長、音控、可改別人課程的小編、超級管理員）傳的照片，AI 認出像課表或 EDM，卡片上多一顆「上架」鈕，按一下就上架到他的中心（照片一樣先存進儲存櫃，不按也沒關係）；上架後一樣可以收回，課表會換回原本的。AI 沒認出來時，到儲存櫃點照片選「上架成課表」或「放到中心 EDM」。" },
+  { title: "聊天室下方選單", text: "三格：綁定（傳「綁定」）、我的儲存櫃（打開網頁）、使用說明（傳「說明」）。由系統自動設定，狀態在「設定 › LINE 收回設定」。" },
   { title: "綁定方式", text: "一律按綁定連結（杜杜龍 2026-12-15）：官方帳號回覆的連結點下去、登入行動大學就綁好，不再收會員編號。這個 LINE 已經綁在別的會員身上時會先問要不要改綁；創辦人的 LINE 綁定不能被別人改掉。" },
 ];
