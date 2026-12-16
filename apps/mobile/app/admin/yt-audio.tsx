@@ -114,7 +114,7 @@ export default function YtAudioScreen() {
   return (
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      <NoticeBox text="這是做什麼的：YouTube 影片不在我們的系統裡，要轉逐字稿得先拿到它的聲音。按檔案頁的「自動取得聲音」時，系統會把影片編號交給外部服務「YouTube MP3」（RapidAPI 上的 youtube-mp36），它把聲音做成 MP3（128kbps），我們下載回來、轉成文字，轉完就把聲音檔刪掉。影片最長可以到 4 小時。" />
+      <NoticeBox text="這是做什麼的：YouTube 影片不在我們的系統裡，要轉逐字稿得先拿到它的聲音。按檔案頁的「自動取得聲音」時，系統會把影片編號交給外部服務「YouTube MP3」（RapidAPI 上的 youtube-mp36），它把聲音做成 MP3（128kbps），我們下載回來、轉成文字，聲音檔會永久保存並跟這支影片綁定（之後背景播放、再次分析說話人都用同一份，不用再重新取得）。影片最長可以到 4 小時。" />
       <Section title="目前狀態">
         <Card>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>

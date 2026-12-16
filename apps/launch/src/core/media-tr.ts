@@ -12,7 +12,9 @@ import { toBase64 } from "../transcribe.ts";
 import { openAudio } from "./audio-extract.ts";
 import { streamToR2 } from "../material-files.ts";
 import { muxApi, muxStaticUrl } from "../mux.ts";
-import { downloadYoutubeAudio, ytAudioCallsMonth } from "./locker-transcribe.ts";
+import { bindYtAudio, downloadYoutubeAudio, keptYtAudio, ytAudioCallsMonth, ytKeepKey } from "./locker-transcribe.ts";
+import { lockerYoutubeId } from "../contract/locker.ts";
+import { loadConfig } from "../ui-config.ts";
 
 const KEY = "media_tr_settings";
 const PART_SEC = 60;
@@ -172,6 +174,12 @@ async function prepareMux(env: Env, db: D1Database, row: Row): Promise<string | 
 }
 
 async function prepareYoutube(env: Env, db: D1Database, row: Row, st: MediaTrSettings): Promise<string | "wait"> {
+  const url = /^https?:\/\//.test(row.ref) ? row.ref : `https://youtu.be/${row.ref}`;
+  // 以前存過這支影片的聲音檔（永久保存）就直接用，不再向外部服務要、不扣點數；後台開了「只取一段」時拿到的不是完整檔，不保存
+  const cut = (await loadConfig(db)).app.ytAudio.cut;
+  const vid = cut ? null : lockerYoutubeId({ kind: "link", url });
+  const kept = vid ? await keptYtAudio(env, db, vid) : null;
+  if (kept) return kept.key;
   if (st.ytPerDay > 0) {
     const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
     const n = (await db.prepare("SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ? AND item_id LIKE 'youtube:%' AND calls > 0").bind(day).first<{ n: number }>().catch(() => null))?.n ?? 0;
@@ -182,11 +190,12 @@ async function prepareYoutube(env: Env, db: D1Database, row: Row, st: MediaTrSet
       return "wait";
     }
   }
-  const key = tmpKey(row.src);
-  const url = /^https?:\/\//.test(row.ref) ? row.ref : `https://youtu.be/${row.ref}`;
+  const key = vid ? ytKeepKey(vid) : tmpKey(row.src);
   let last = 0;
   const got = await downloadYoutubeAudio(env, db, url, key, { logId: row.src, by: row.by_sub, say: async (p, stage) => void (Date.now() - last > 2000 && ((last = Date.now()), await setStage(db, row.src, "preparing", stage, p))) });
   if (!got.ok) throw new Error(got.message);
+  // 【永久】YouTube 的聲音檔不刪，跟影片編號綁定（背景播放、再次分析說話人都用這一份）
+  if (vid) await bindYtAudio(db, vid, key, got.size);
   return key;
 }
 
@@ -208,7 +217,7 @@ async function workOne(env: Env, db: D1Database, row: Row, st: MediaTrSettings, 
       const got = row.kind === "audio" ? row.ref : row.kind === "mux" ? await prepareMux(env, db, row) : await prepareYoutube(env, db, row, st);
       if (got === "wait") return "ok";
       key = got;
-      await db.prepare("UPDATE media_tr SET file_key = ?, file_tmp = ? WHERE src = ?").bind(key, row.kind === "audio" ? 0 : 1, row.src).run();
+      await db.prepare("UPDATE media_tr SET file_key = ?, file_tmp = ? WHERE src = ?").bind(key, row.kind === "mux" || key.startsWith("tr-media/") ? 1 : 0, row.src).run();
     }
     const head = await bucket.head(key);
     if (!head) throw new Error("找不到聲音檔");
@@ -268,7 +277,7 @@ async function workOne(env: Env, db: D1Database, row: Row, st: MediaTrSettings, 
     }
     const done = (await db.prepare("SELECT COUNT(*) AS n FROM media_tr_parts WHERE src = ?").bind(row.src).first<{ n: number }>())?.n ?? 0;
     if (done >= audio.parts) {
-      if (row.kind !== "audio") await bucket.delete(key).catch(() => undefined);
+      if (row.kind === "mux" || key.startsWith("tr-media/")) await bucket.delete(key).catch(() => undefined);
       await release("done", "", `, done_at = '${iso()}', pct = 100, file_key = '', file_tmp = 0, parts_done = ${done}`);
       return "ok";
     }

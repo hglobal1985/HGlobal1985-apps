@@ -231,15 +231,38 @@ export const AUDIO_PART_MAX_BYTES = 4 * 1024 * 1024;
 export const AUDIO_PART_MAX_SEC = 75;
 const AUDIO_PARTS_MAX = 600;
 
+/**
+ * 【永久・不可誤改】YouTube 影片的聲音檔永遠不刪（杜杜龍 2026-12-17）：存在 R2 `yt-audio/<影片編號>.mp3`，跟影片編號綁定（資料表 yt_audio_files）。
+ * 用途：①逐字稿 ②縮小畫面時 YouTube 不能背景播放，改播這個聲音無縫接續 ③之後再次分析多位說話人。
+ * 任何清理程式遇到這個前綴的檔案一律跳過（isKeptAudio）。
+ */
+export const YT_KEEP_PREFIX = "yt-audio/";
+export const isKeptAudio = (key: string | null | undefined): boolean => !!key && key.startsWith(YT_KEEP_PREFIX);
+export const ytKeepKey = (videoId: string): string => `${YT_KEEP_PREFIX}${videoId}.mp3`;
+/** 這支影片有沒有已經保存的聲音檔（檔案真的還在才算）。 */
+export async function keptYtAudio(env: Env, db: D1Database, videoId: string): Promise<{ key: string; size: number } | null> {
+  const row = await db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(videoId).first<{ r2_key: string }>().catch(() => null);
+  if (!row?.r2_key || !env.MEDIA) return null;
+  const head = await env.MEDIA.head(row.r2_key).catch(() => null);
+  if (!head) return null;
+  await db.prepare("UPDATE yt_audio_files SET used_at = ? WHERE video_id = ?").bind(new Date().toISOString(), videoId).run().catch(() => undefined);
+  return { key: row.r2_key, size: head.size };
+}
+/** 登記：這支影片的聲音檔存在哪裡。 */
+export async function bindYtAudio(db: D1Database, videoId: string, key: string, bytes: number, seconds = 0, mime = "audio/mpeg"): Promise<void> {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) ON CONFLICT(video_id) DO UPDATE SET r2_key = ?2, bytes = ?3, seconds = CASE WHEN ?4 > 0 THEN ?4 ELSE seconds END, mime = ?5, used_at = ?6").bind(videoId, key, bytes, Math.round(seconds), mime, now).run().catch(() => undefined);
+}
+
 /** 刪掉這個檔案所有還留著的聲音段（重新上傳、刪除檔案時）。 */
 export async function clearAudio(env: Env, db: D1Database, itemId: string): Promise<void> {
   const { results } = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
-  if (env.MEDIA) for (const r of results) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
+  if (env.MEDIA) for (const r of results) if (!isKeptAudio(r.r2_key)) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
   await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
   // 伺服器自動取得的整個聲音檔
   const src = await db.prepare("SELECT src_key FROM locker_transcripts WHERE item_id = ?").bind(itemId).first<{ src_key: string }>().catch(() => null);
   if (src?.src_key) {
-    await env.MEDIA?.delete(src.src_key).catch(() => undefined);
+    if (!isKeptAudio(src.src_key)) await env.MEDIA?.delete(src.src_key).catch(() => undefined);
     await db.prepare("UPDATE locker_transcripts SET src_key = '' WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
   }
 }
@@ -453,14 +476,19 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   };
   const say = progressWriter(db, it.id);
   await say(2, "請對方準備聲音", true);
-  const ask = await askAudioLink(env, cfg, it.url, (p) => say(2 + p * 0.38, "對方正在製作聲音檔"));
+  // 這支影片的聲音檔以前存過（永久保存）就直接用，不再向對方要、不扣點數；「只取一段」的不算完整檔，不保存
+  const vid = cfg.cut ? null : lockerYoutubeId({ kind: "link", url: it.url });
+  const kept = vid ? await keptYtAudio(env, db, vid) : null;
+  const ask: AskResult = kept ? { ok: true, link: "", raw: "用以前保存的聲音檔", calls: 0 } as AskResult : await askAudioLink(env, cfg, it.url, (p) => say(2 + p * 0.38, "對方正在製作聲音檔"));
   askCalls = ask.calls;
   if (!ask.ok) return failed(ask.message, ask.raw);
-  await say(40, "下載聲音檔", true);
-  // ② 把聲音檔串流存到 R2
-  const key = `locker/${it.owner_sub.replace(/[^\w-]/g, "_")}/tr-${it.id}/src-${Date.now().toString(36)}.bin`;
-  let size = 0;
-  try {
+  await say(40, kept ? "讀取保存的聲音檔" : "下載聲音檔", true);
+  // ② 把聲音檔串流存到 R2（完整的 YouTube 聲音存到永久位置）
+  const key = kept ? kept.key : vid ? ytKeepKey(vid) : `locker/${it.owner_sub.replace(/[^\w-]/g, "_")}/tr-${it.id}/src-${Date.now().toString(36)}.bin`;
+  let size = kept ? kept.size : 0;
+  // 以前保存的檔不可以因為這次失敗就刪掉
+  const drop = async () => void (kept ? undefined : await bucket.delete(key).catch(() => undefined));
+  if (!kept) try {
     const got = ask.direct ? { res: ask.direct, last: "" } : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db, ask.link!));
     if (!got.res?.body) return failed(`聲音檔下載失敗（最後一次：${got.last || "沒有回應"}）${/^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`, ask.raw);
     // 一邊存一邊數已經下載多少（對方有說總大小才算得出百分比）
@@ -478,7 +506,7 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
     size = await streamToR2(bucket, key, counted, "audio/mpeg", cfg.maxMb * 1024 * 1024);
     await say(88, "切成一分鐘一段", true);
   } catch (e) {
-    await bucket.delete(key).catch(() => undefined);
+    await drop();
     return failed(`聲音檔下載失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）`, ask.raw);
   }
   const read = async (offset: number, length: number) => {
@@ -490,7 +518,7 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   if (track) {
     const plan = audioPlan(track, PART_SEC);
     if (plan.parts > AUDIO_PARTS_MAX) {
-      await bucket.delete(key).catch(() => undefined);
+      await drop();
       return failed("這支影片太長，目前最長可以轉 10 小時", ask.raw);
     }
     await clearAudio(env, db, it.id);
@@ -504,10 +532,11 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
       }
     } catch (e) {
       for (const r of rows) await bucket.delete(r.key).catch(() => undefined);
-      await bucket.delete(key).catch(() => undefined);
+      await drop();
       return failed(`取出聲音時失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）`, ask.raw);
     }
-    await bucket.delete(key).catch(() => undefined);
+    if (vid) await bindYtAudio(db, vid, key, size, plan.seconds, "audio/mp4");
+    else await drop();
     const at = new Date().toISOString();
     await db.batch([
       db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
@@ -516,13 +545,13 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
     ]);
     const total = Math.round(plan.seconds);
     await db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(total, it.id).run().catch(() => undefined);
-    await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: true, note: `成功（M4A）：${(size / 1024 / 1024).toFixed(1)}MB、${Math.round(total / 60)} 分鐘、${rows.length} 段`, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
+    if (!kept) await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: true, note: `成功（M4A）：${(size / 1024 / 1024).toFixed(1)}MB、${Math.round(total / 60)} 分鐘、${rows.length} 段`, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
     return { ok: true };
   }
   // ③-2 MP3：整個檔留著，照格線每 60 秒記一段的位置
   const parts = await mp3Parts(read, size, PART_SEC).catch(() => null);
   if (!parts?.length || parts.length > AUDIO_PARTS_MAX) {
-    await bucket.delete(key).catch(() => undefined);
+    await drop();
     return failed(parts ? "這支影片太長，目前最長可以轉 10 小時" : `下載到的檔案讀不出聲音（${Math.round(size / 1024)}KB，開頭：${await read(0, 12).then((h) => Array.from(h).map((x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : ".")).join("")).catch(() => "?")}）`, ask.raw);
   }
   // ④ 清掉舊的、排進佇列
@@ -534,8 +563,9 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
     ...parts.map((x, i) => db.prepare("INSERT OR REPLACE INTO locker_transcript_audio (item_id, part, r2_key, seconds, bytes, off, len) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(it.id, i, key, x.seconds, x.length, x.offset, x.length)),
   ]);
   const secs = Math.round(parts.reduce((n, x) => n + x.seconds, 0));
+  if (vid) await bindYtAudio(db, vid, key, size, secs);
   await db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(secs, it.id).run().catch(() => undefined);
-  await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: true, note: `成功：${(size / 1024 / 1024).toFixed(1)}MB、${Math.round(secs / 60)} 分鐘、${parts.length} 段`, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
+  if (!kept) await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: true, note: `成功：${(size / 1024 / 1024).toFixed(1)}MB、${Math.round(secs / 60)} 分鐘、${parts.length} 段`, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls });
   return { ok: true };
 }
 

@@ -126,7 +126,7 @@ test("逐字稿摘要：轉完自動寫 200 字以內的摘要；太長會截到
   assert.ok((await transcriptOf(db, "s2"))!.summary.length > 20);
 });
 
-test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 秒一段 → 轉完刪掉整個聲音檔；失敗回看得懂的原因", async () => {
+test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 秒一段 → 聲音檔永久保存；失敗回看得懂的原因", async () => {
   const { db, env, heard } = setup();
   const { fetchYoutubeAudio, findAudioUrl, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
   assert.equal(findAudioUrl({ status: "ok", title: "x", thumb: "https://i.ytimg.com/a.jpg", page: "https://www.youtube.com/watch?v=abc", downloadUrl: "https://cdn.example.com/a.mp3?t=1" }), "https://cdn.example.com/a.mp3?t=1");
@@ -144,6 +144,7 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
       return { body: new Response(part as unknown as BodyInit).body, size: b.length };
     },
     delete: async (k: string) => void store.delete(k),
+    head: async (k: string) => (store.has(k) ? { size: (store.get(k) as { length?: number; byteLength?: number }).byteLength ?? (store.get(k) as { length: number }).length } : null),
     createMultipartUpload: async (k: string) => (pending.set(k, []), { uploadId: "u" }),
     resumeMultipartUpload: (k: string) => ({
       uploadPart: async (n: number, v: ArrayBuffer) => ((pending.get(k)![n - 1] = new Uint8Array(v)), { partNumber: n, etag: `e${n}` }),
@@ -207,7 +208,14 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     t = (await transcriptOf(db, "y2"))!;
     assert.equal(t.status, "done");
     assert.equal(heard.length, 3);
-    assert.equal(store.size, 0, "轉完就刪掉聲音檔");
+    // 【永久】YouTube 的聲音檔轉完不刪，跟影片編號綁定（杜杜龍 2026-12-17）
+    assert.deepEqual([...store.keys()], ["yt-audio/dQw4w9WgXcQ.mp3"], "聲音檔永久保存");
+    assert.equal((await db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = 'dQw4w9WgXcQ'").first<{ r2_key: string }>())?.r2_key, "yt-audio/dQw4w9WgXcQ.mp3");
+    // 同一支影片再取一次：用保存的檔，不再向外部服務要
+    const before = calls.filter((c) => c.includes("rapidapi")).length;
+    assert.deepEqual(await fetchYoutubeAudio(env, db, it, "u1"), { ok: true });
+    assert.equal(calls.filter((c) => c.includes("rapidapi")).length, before, "不再扣點數");
+    assert.equal(store.size, 1, "重新取得也不會刪掉保存的檔");
     const sec = (await db.prepare("SELECT duration_sec AS s FROM locker_items WHERE id = 'y2'").first<{ s: number }>())!.s;
     assert.ok(Math.abs(sec - 131) <= 2, `長度 ${sec}`);
     assert.equal(downloads, 3, "下載失敗會自動再試");
@@ -281,7 +289,7 @@ test("YouTube 取得聲音的設定：只用 youtube-mp36，存過的舊服務�
   assert.deepEqual([1, 30, 31, 60, 61, 120, 180, 240].map(ytAudioCost), [1, 1, 2, 2, 4, 5, 7, 10]);
 });
 
-test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段存起來 → 刪掉整個 M4A → 轉完刪掉每一段", async (t) => {
+test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段存起來 → 整個檔永久保存 → 轉完刪掉每一小段", async (t) => {
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync, readFileSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -307,6 +315,7 @@ test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段�
       return { body: new Response(part as unknown as BodyInit).body, size: b.length };
     },
     delete: async (k: string) => void store.delete(k),
+    head: async (k: string) => (store.has(k) ? { size: (store.get(k) as { length?: number; byteLength?: number }).byteLength ?? (store.get(k) as { length: number }).length } : null),
     createMultipartUpload: async (k: string) => (pending.set(k, []), { uploadId: "u" }),
     resumeMultipartUpload: (k: string) => ({
       uploadPart: async (n: number, v: ArrayBuffer) => ((pending.get(k)![n - 1] = new Uint8Array(v)), { partNumber: n, etag: `e${n}` }),
@@ -329,14 +338,14 @@ test("YouTube 取得聲音（M4A）：下載到 M4A → 每 60 秒切成一段�
   }) as unknown as typeof fetch);
   try {
     assert.deepEqual(await fetchYoutubeAudio(env, db, { id: "y3", owner_sub: "u1", url: "https://youtu.be/dQw4w9WgXcQ" }, "u1"), { ok: true });
-    assert.deepEqual([...store.keys()].map((k) => k.split("/").pop()).sort(), ["0.aac", "1.aac", "2.aac"], "只留三小段，整個 M4A 已刪掉");
+    assert.deepEqual([...store.keys()].map((k) => k.split("/").pop()).sort(), ["0.aac", "1.aac", "2.aac", "dQw4w9WgXcQ.mp3"], "三小段＋永久保存的整個聲音檔");
     let tr = (await transcriptOf(db, "y3"))!;
     assert.equal(tr.partsTotal, 3);
     await processTranscripts(env, db, { itemId: "y3", budgetMs: 5000 });
     tr = (await transcriptOf(db, "y3"))!;
     assert.equal(tr.status, "done");
     assert.equal(heard.length, 3);
-    assert.equal(store.size, 0, "轉完全部刪掉");
+    assert.deepEqual([...store.keys()], ["yt-audio/dQw4w9WgXcQ.mp3"], "小段轉完刪掉，整個聲音檔永久保存");
     const log = await db.prepare("SELECT ok, note FROM yt_audio_log ORDER BY id DESC").first<{ ok: number; note: string }>();
     assert.match(log!.note, /成功（M4A）/);
   } finally {
