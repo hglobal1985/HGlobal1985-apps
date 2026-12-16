@@ -38,7 +38,7 @@ const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelec
  */
 export const ALBUM_PAD_X = 16;
 
-export function LightboxGrid({ list, current, onPick, onClose, heading, extra, actions, embedded = false, parent, onMove, padX = 0 }: { /** 嵌在相簿裡時左右留白（放在捲動區裡面，捲軸貼最右邊；見 ALBUM_PAD_X）。 */ padX?: number; /** 標題上方的小字（區塊相簿的子資料夾：上層區塊名稱）。 */ parent?: string; /** 複選時多一顆「移到資料夾」鈕（有管理權限的區塊相簿用）；回傳選取的照片編號。 */ onMove?: (ids: string[]) => void; /** 標題列右邊的圖示按鈕（例如排序）。 */ actions?: ReactNode; /** 嵌在相簿資料夾檢視裡（不蓋滿畫面、不自帶黑底）：左邊是返回鈕（杜杜龍 2026-11-25）。 */ embedded?: boolean; list: LightboxItem[]; current: number; onPick: (i: number) => void; onClose: () => void; /** 相簿資料夾名稱（從「相簿」進來時顯示在標籤上）。 */ heading?: string; /** 格子上方的額外內容（例如有權限者的「上傳照片」按鈕）。 */ extra?: ReactNode }) {
+export function LightboxGrid({ list, current, onPick, onClose, heading, extra, actions, embedded = false, noHeading = false, parent, onMove, padX = 0 }: { /** 不顯示資料夾名稱那一列（相簿頁：名稱在上方工具列、排序鈕在搜尋列右邊，杜杜龍 2026-12-16）；複選時照樣出現複選工具列。 */ noHeading?: boolean; /** 嵌在相簿裡時左右留白（放在捲動區裡面，捲軸貼最右邊；見 ALBUM_PAD_X）。 */ padX?: number; /** 標題上方的小字（區塊相簿的子資料夾：上層區塊名稱）。 */ parent?: string; /** 複選時多一顆「移到資料夾」鈕（有管理權限的區塊相簿用）；回傳選取的照片編號。 */ onMove?: (ids: string[]) => void; /** 標題列右邊的圖示按鈕（例如排序）。 */ actions?: ReactNode; /** 嵌在相簿資料夾檢視裡（不蓋滿畫面、不自帶黑底）：左邊是返回鈕（杜杜龍 2026-11-25）。 */ embedded?: boolean; list: LightboxItem[]; current: number; onPick: (i: number) => void; onClose: () => void; /** 相簿資料夾名稱（從「相簿」進來時顯示在標籤上）。 */ heading?: string; /** 格子上方的額外內容（例如有權限者的「上傳照片」按鈕）。 */ extra?: ReactNode }) {
   const thumb = useThumb();
   const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx）
   const win = useWindowDimensions();
@@ -153,6 +153,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
   );
   return (
     <View style={embedded ? { flex: 1, minHeight: 0 } : [StyleSheet.absoluteFill, { backgroundColor: ink.bg }]} pointerEvents="auto" onLayout={embedded ? (e) => setBoxW(Math.floor(e.nativeEvent.layout.width)) : undefined}>
+      {noHeading && embedded && !sel ? null : (
       <View style={{ paddingTop: embedded ? 8 : insets.top + 16, paddingHorizontal: embedded ? padX : 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", gap: space.xs }}>
         {/* 資料夾名稱（杜杜龍 2026-11-25）：沒有張數統計、太長自動變兩行；右邊的排序按鈕固定顯示，不會被名稱擠掉。 */}
         <View style={[styles.label, { backgroundColor: ink.soft }, embedded && heading && !sel ? { flex: 1, minWidth: 0, maxWidth: undefined } : null]}>
@@ -176,6 +177,7 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
           btn("回到單張檢視", onClose, <Ionicons name="close" size={26} color={ink.icon} {...UI_ONLY} />)
         )}
       </View>
+      )}
       <ScrollView ref={scroller} {...pinchProps} onLayout={(e) => (setViewH(Math.floor(e.nativeEvent.layout.height)), setScrollW(Math.floor(e.nativeEvent.layout.width)))} style={Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : undefined} contentContainerStyle={{ padding: gap, paddingLeft: embedded ? gap + padX : gap + insets.left, paddingRight: embedded ? gap + padX : gap, paddingBottom: insets.bottom + 24, flexDirection: "row", flexWrap: "wrap", gap }}>
         {/* 格子上方的額外內容（子相簿、提示…）放在捲動區裡面一起捲（杜杜龍 2026-12-15 回報「Line儲存櫃」資料夾很多時整頁卡住拉不動）。
             內嵌時寬度要和捲動區一樣寬、抵掉格子的左右留白，否則一列兩張會被擠成一列一張（杜杜龍 2026-12-15 回報）。 */}

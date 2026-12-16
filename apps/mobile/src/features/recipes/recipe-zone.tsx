@@ -15,9 +15,8 @@ import { useThumb } from "@/lib/thumb";
 import { useApi, useSession } from "@/state/session";
 import { AppText, ErrorView, TopBarButton } from "@/ui";
 import { useHeaderSlot } from "@/ui/header-slot";
-import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
+import { flashText } from "@/ui/flash-notice";
 import { RecipeBody } from "./recipe-body";
-import { AlbumBackHeader, AlbumRoundButton } from "@/features/courses/album-header";
 import { RecipeEditor, RecipeSheet } from "./recipe-editor";
 import { onNewRecipe, takeNewRecipe } from "@/lib/album-memory";
 import { useFeature } from "@/lib/app-mode";
@@ -32,7 +31,7 @@ const UI_ONLY_TEXT = { dataSet: { uiOnly: "" } } as object;
  * 列表（分類標籤、搜尋名稱與整篇文字、右下「＋新增食譜」）→ 單道食譜（可左右滑的照片、文字、影片、複製／分享）。
  * 所有會員都能投稿（進「待審核」）；管理者（超級管理員、總部管理員、相簿齒輪「食譜」上傳獎銜達標者）直接發佈、審核、管理分類。
  */
-export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側邊欄點某個分類進來時預先選好。 */ initialCat?: string; /** 相簿上方共用搜尋列（`AlbumSearchBar`）的字：食譜頁不自己做搜尋框。 */ q: string; onOpenPhotos: (title: string, items: CoverMediaItem[], index: number) => void }) {
+export function RecipeZone({ q, initialCat = "all", initialOpen = null, onOpened, sortDir = null, onOpenPhotos }: { /** 從「全部」搜尋結果點進來：直接打開這一道。 */ initialOpen?: string | null; onOpened?: () => void; /** 上傳時間排序（按鈕在相簿搜尋列右邊，杜杜龍 2026-12-16）；null＝隨機。 */ sortDir?: "asc" | "desc" | null; /** 從側邊欄點某個分類進來時預先選好。 */ initialCat?: string; /** 相簿上方共用搜尋列（`AlbumSearchBar`）的字：食譜頁不自己做搜尋框。 */ q: string; onOpenPhotos: (title: string, items: CoverMediaItem[], index: number) => void }) {
   const ink = useAlbumInk(); // 相簿頁跟著全站配色（album-ink.tsx，杜杜龍 2026-12-09）
   const insets = useInsets();
   const win = useWindowDimensions();
@@ -45,7 +44,10 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
   }, [q]);
   const { data, loading, error, reload } = useApi<RecipesResponse>(`/recipes${qs ? `?q=${encodeURIComponent(qs)}` : ""}`);
   const [cat, setCat] = useState<string>(initialCat);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpen);
+  useEffect(() => {
+    if (initialOpen) onOpened?.();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [edit, setEdit] = useState<{ id: string; isNew: boolean } | null>(null);
   const [catSheet, setCatSheet] = useState(false);
   const [ver, setVer] = useState(0); // 編輯完成後讓還開著的單道食譜重新讀取（不關閉單道畫面，免得返回紀錄錯亂）
@@ -64,20 +66,10 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
     if (v === undefined) randKey.current.set(id, (v = Math.random()));
     return v;
   };
-  const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
   const shown = useMemo(() => {
     const list = recipes.filter((r) => (cat === "all" ? true : cat === "pending" ? r.status === "pending" : cat === "none" ? !r.categoryId : r.categoryId === cat));
     return sortDir ? [...list].sort((a, b) => (sortDir === "desc" ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt))) : [...list].sort((a, b) => rand(a.id) - rand(b.id));
   }, [recipes, cat, sortDir]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 與其他相簿同款的「上傳時間排序」鈕：點一下新到舊，再點舊到新；點了跳出全螢幕文字提示。
-  const sortBtn = (
-    <AlbumRoundButton label={`上傳時間排序${sortDir ? (sortDir === "desc" ? "，目前新到舊" : "，目前舊到新") : ""}`} icon="time-outline" on={!!sortDir} onPress={() => {
-      const dir = sortDir === "desc" ? "asc" : "desc";
-      setSortDir(dir);
-      trackUsage("album_sort", "上傳時間");
-      showFlash({ icon: <Ionicons name="time-outline" size={FLASH_ICON - 3} color="#2E7D32" />, title: "上傳時間排序", body: dir === "desc" ? "新到舊" : "舊到新" });
-    }} />
-  );
   const gap = 12;
   const cols = win.width >= 1000 ? 4 : win.width >= 700 ? 3 : 2;
   const w = Math.min(win.width, 1100) - 32;
@@ -130,8 +122,7 @@ export function RecipeZone({ q, initialCat = "all", onOpenPhotos }: { /** 從側
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      {/* 返回列：與相簿其他類別同一個共用元件（搜尋列在它上面，由相簿統一提供） */}
-      <AlbumBackHeader title="🍳 食譜" meta={`${recipes.length} 道食譜`} right={sortBtn} />
+      {/* 標題「食譜」在上方工具列、排序鈕在搜尋列右邊（由相簿統一提供，杜杜龍 2026-12-16） */}
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 10 }}>
           {chipBtn("all", `全部 ${recipes.length}`)}
