@@ -5,7 +5,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "routes": [{ "pattern": "hglobal-join.hglobal1985.com", "custom_domain": true }],
+  // 正式網址 join.hglobal1985.com（杜杜龍 2026-12-16 改用）；舊網址 hglobal-join.hglobal1985.com 保留，已分享出去的連結照樣能開。
+  "routes": [{ "pattern": "join.hglobal1985.com", "custom_domain": true }, { "pattern": "hglobal-join.hglobal1985.com", "custom_domain": true }],
   "d1_databases": [{ "binding": "DB", "database_name": "hglobal-join", "database_id": "0dabdfaa-8ca9-4ee8-85be-ff6134612ae6", "migrations_dir": "migrations" }],
   "alias": { "hglobal-join:web": "./.generated/web.js" },
   "vars": { "DEV_LOGIN": "off" },
