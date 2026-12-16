@@ -95,16 +95,29 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   // 每一批問「誰看得到」（杜杜龍 2026-12-16）：快速回覆五個按鈕掛在最後一則；先存成「我的團隊」，按了這一批一起改
   assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "白金以上", "私密"]);
   assert.ok((last[1] as { quickReply?: unknown }).quickReply, "快速回覆掛在最後一則");
-  assert.match(last[0]!.text!, /這一批要給誰看/);
+  assert.match(last[0]!.text!, /誰看得到？請點選/);
   const lvOf = async () => (await db.prepare("SELECT level, level_pending AS p FROM locker_items WHERE owner_sub = 'demo-student'").first<{ level: string; p: number }>())!;
   assert.deepEqual({ ...(await lvOf()) }, { level: "team", p: 1 });
   const pick = allBtns(last).find((b) => b.data.startsWith("a=lv&l=private"))!.data;
   await hook([tap("U2", pick)]);
   assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);
   await hook([tap("U1", pick)]);
-  assert.match(replies.at(-1)![0]!.text!, /1 個檔案設定為「私密」/);
+  assert.match(replies.at(-1)![0]!.text!, /1 個檔案：私密/);
   assert.deepEqual({ ...(await lvOf()) }, { level: "private", p: 0 });
   assert.equal(pushes.length, 0, "只用免費的回覆");
+  // 創辦人例外（杜杜龍 2026-12-16）：一律不問，直接「寰宇白金以上」
+  const { clearFounderMemo } = await import("../src/core/founder.ts");
+  await db.prepare("INSERT INTO ui_settings (key, value) VALUES ('founders', '[\"demo-student\"]') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  clearFounderMemo();
+  await hook([img("U1", "mf")]);
+  const fr = replies.at(-1)!;
+  assert.equal(allBtns(fr).some((b) => b.data.startsWith("a=lv")), false, "創辦人不問");
+  assert.match(fr[0]!.text!, /誰看得到：寰宇白金以上/);
+  const fItem = (await db.prepare("SELECT id, level, level_pending AS p FROM locker_items WHERE src_ref = 'mf'").first<{ id: string; level: string; p: number }>())!;
+  assert.deepEqual([fItem.level, fItem.p], ["platinum", 0]);
+  await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(fItem.id).run();
+  await db.prepare("DELETE FROM ui_settings WHERE key = 'founders'").run();
+  clearFounderMemo();
 
   // 別人的 LINE 按不行；按「收回」先確認，「確定收回」才刪
   await hook([tap("U2", undo1)]);

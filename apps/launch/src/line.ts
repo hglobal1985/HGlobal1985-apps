@@ -396,7 +396,7 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
               if (!items.length) return [];
               const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
               const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
-              note = founder ? `\n\n👀 誰看得到：${levelLine(FOUNDER_LOCKER_LEVEL)}（創辦人固定設定）` : "\n\n👀 這一批要給誰看？請按下面的按鈕（沒按＝「我的團隊」）。";
+              note = founder ? `\n\n👀 誰看得到：${levelLine(FOUNDER_LOCKER_LEVEL)}` : "\n\n👀 誰看得到？請點選（預設：我的團隊）";
               const card = savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers });
               return [founder ? card : { ...card, quickReply: levelQuickReply(undoId) }];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));

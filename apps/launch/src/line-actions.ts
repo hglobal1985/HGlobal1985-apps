@@ -159,19 +159,20 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
   };
 }
 
-/** 存好之後附在回覆後面的卡片：「收回」鈕；中心管理者的照片像課表／EDM 時多一顆「上架」。 */
+/**
+ * 存好之後附在回覆後面的卡片：「收回」鈕；中心管理者的照片像課表／EDM 時多一顆「上架」。
+ * 文字只寫重點、正面表述、不加灰色備註小字（杜杜龍 2026-12-16）。
+ */
 export function savedCard(o: { undoId: string; count: number; days: number; offers: Offer[] }): LineMessage {
   const lines: string[] = [];
   const buttons: Btn[] = [];
   if (o.offers.length) {
-    lines.push(o.offers.length === 1 ? `這張看起來像「${offerTitle(o.offers[0]!)}」，要同時上架嗎？` : `有 ${o.offers.length} 張看起來像課表或 EDM，要同時上架嗎？`);
+    lines.push(o.offers.length === 1 ? `要上架「${offerTitle(o.offers[0]!)}」嗎？` : `要上架這 ${o.offers.length} 張嗎？`);
     if (o.offers.length > 1) for (const f of o.offers) lines.push(`・${offerTitle(f)}`);
-    lines.push("照片已經存好了，不上架也沒關係。");
     buttons.push(o.offers.length === 1 ? { label: o.offers[0]!.kind === "schedule" ? `上架成 ${Number(o.offers[0]!.ym.slice(5, 7))} 月課表` : "上架成中心 EDM", data: `a=p&o=${o.offers[0]!.id}`, display: "上架", primary: true } : { label: `全部上架（${o.offers.length} 張）`, data: `a=pa&b=${o.offers[0]!.batch}`, display: "全部上架", primary: true });
-  } else lines.push("傳錯了嗎？");
-  lines.push(`${o.days} 天內可以按「收回」，會從儲存櫃刪除。`);
+  } else lines.push(`${o.days} 天內可以收回`);
   buttons.push({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" });
-  return cardMessage(o.offers.length ? "要同時上架嗎？" : "傳錯了可以收回", lines, buttons);
+  return cardMessage(o.offers.length ? "要上架嗎？" : "可以收回", lines, buttons);
 }
 
 const confirmMessage = (text: string, yes: Btn, no: Btn): LineMessage => ({
@@ -197,7 +198,7 @@ export function levelQuickReply(undoId: string): Record<string, unknown> {
   };
 }
 /** 「誰看得到」的說明文字（回覆用）。 */
-export const levelLine = (l: LockerLevel): string => `「${LOCKER_LEVEL_LABEL[l].title}」：${LOCKER_LEVEL_LABEL[l].sub}`;
+export const levelLine = (l: LockerLevel): string => `${LOCKER_LEVEL_LABEL[l].title}（${LOCKER_LEVEL_LABEL[l].sub}）`;
 
 export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string): Promise<LineMessage[]> {
   const q = new URLSearchParams(raw);
@@ -215,7 +216,7 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;
     const n = r?.meta?.changes ?? 0;
     if (!n) return [textMessage("這一批檔案已經被刪除了。")];
-    return [textMessage(`👀 好的，這一批 ${n} 個檔案設定為${levelLine(level)}。\n之後要改，請到儲存櫃裡點檔案的「⋯」選「誰看得到」。`)];
+    return [textMessage(`✅ ${n} 個檔案：${levelLine(level)}`)];
   }
   if (a === "u" || a === "u!") {
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();
@@ -223,7 +224,7 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     if (rec.line_user_id !== userId) return [textMessage("只有傳這些檔案的 LINE 帳號可以收回。")];
     if (rec.undone_at) return [textMessage(`「${rec.label}」已經收回過了。`)];
     if (Date.now() - Date.parse(rec.created_at) > days * DAY) return [textMessage(`已經超過 ${days} 天，不能從 LINE 收回了。${rec.kind === "save" ? `請到${"儲存櫃"}裡刪除。` : "請到中心頁管理課表或 EDM。"}\n${origin}/learning?tab=locker&openExternalBrowser=1`)];
-    if (a === "u") return [confirmMessage(rec.kind === "save" ? `確定收回「${rec.label}」？收回後會從儲存櫃刪除，不能復原。` : `確定收回剛剛上架的「${rec.label}」？`, { label: "確定收回", data: `a=u!&id=${rec.id}`, display: "確定收回" }, { label: "取消", data: "a=x", display: "取消" })];
+    if (a === "u") return [confirmMessage(rec.kind === "save" ? `確定收回「${rec.label}」？` : `確定收回上架「${rec.label}」？`, { label: "確定收回", data: `a=u!&id=${rec.id}`, display: "確定收回" }, { label: "取消", data: "a=x", display: "取消" })];
     // 先搶下（同一顆按鈕連按兩次只做一次）
     const took = await db.prepare("UPDATE line_undo SET undone_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND undone_at IS NULL").bind(rec.id).run();
     if (!took.meta?.changes) return [textMessage(`「${rec.label}」已經收回過了。`)];
@@ -290,9 +291,11 @@ async function publishOffers(env: Env, db: D1Database, origin: string, userId: s
   const label = pubs.length === 1 ? offerTitle(offers.find((f) => f.id === done[0])!) : `${pubs.length} 張課表／EDM`;
   const undoId = await newUndo(db, { userId, sub: offers[0]!.member_sub, kind: "publish", label, data: { pubs } });
   await db.prepare(`UPDATE line_offers SET status = 'done', undo_id = ? WHERE id IN (${done.map(() => "?").join(",")})`).bind(undoId, ...done).run();
-  const link = `${origin}/courses?center=${encodeURIComponent(offers[0]!.center_label)}&openExternalBrowser=1`;
+  // 中心網址用短網址（例：https://learn.hglobal1985.com/122，杜杜龍 2026-12-16）；沒設短網址才用舊的。
+  const short = await db.prepare("SELECT slug FROM short_links WHERE kind = 'center' AND value = ?").bind(offers[0]!.center_label).first<{ slug: string }>().catch(() => null);
+  const link = short?.slug ? `${origin}/${short.slug}` : `${origin}/courses?center=${encodeURIComponent(offers[0]!.center_label)}`;
   const text = [`✅ 已上架：`, ...offers.filter((f) => done.includes(f.id)).map((f) => `・${offerTitle(f)}`), ...bad, link].join("\n");
-  return [textMessage(text), cardMessage("上架錯了可以收回", ["上架錯了嗎？", `${days} 天內可以按「收回」，課表會換回原本的、EDM 會拿掉。`], [{ label: "收回上架", data: `a=u&id=${undoId}`, display: "收回上架" }])];
+  return [textMessage(text), cardMessage("可以收回上架", [`${days} 天內可以收回上架`], [{ label: "收回上架", data: `a=u&id=${undoId}`, display: "收回上架" }])];
 }
 
 // ---------- 例行清理 ----------
