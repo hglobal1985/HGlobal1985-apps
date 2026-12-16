@@ -14,7 +14,8 @@ import { onAlbumBump } from "@/lib/album-memory";
 import { showUrlAlias } from "@/lib/url-alias";
 import { usePageBack } from "@/lib/page-back";
 import { shareLink } from "@/lib/share";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
+import { lockerRootPath, saveLockerSnap } from "./locker-snap";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -62,6 +63,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const folderId = controlled ?? inner;
   const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
   const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
+  // 最上層記下來，下次秒開（杜杜龍 2026-12-16；只記本人看得到的、不含「不公開連結」）。
+  const { member: me } = useSession();
+  useEffect(() => void (me && data && !folderId && !linkToken && saveLockerSnap(me.sub, lockerRootPath(owner), data)), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<Tab>("all");
   // 排序（杜杜龍 2026-12-16 選第二款膠囊）：上傳時間（預設）／檔案日期（活動日期＞拍攝日期＞上傳日期）；縮圖上的日期跟著換。
   const [sort, setSort] = useState<SortKey>(lockerSortPref);

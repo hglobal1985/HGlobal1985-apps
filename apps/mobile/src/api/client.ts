@@ -301,6 +301,13 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 const GET_CACHE = new Map<string, { data: unknown; at: number; json?: string }>();
 const GET_INFLIGHT = new Map<string, { p: Promise<unknown>; at: number }>();
 export const peekCache = <T>(path: string): T | undefined => GET_CACHE.get(path)?.data as T | undefined;
+/**
+ * 先放一份「上次看到的」資料進快取（杜杜龍 2026-12-16 儲存櫃要立即出現）：只在快取沒有時放，時間記成很久以前，
+ * 所以畫面先用它顯示、同時一定會向伺服器重抓最新的。
+ */
+export function seedCache(path: string, data: unknown) {
+  if (!GET_CACHE.has(path) && data !== undefined && data !== null) GET_CACHE.set(path, { data, at: 0 });
+}
 export function clearApiCache() {
   GET_CACHE.clear();
   GET_INFLIGHT.clear();

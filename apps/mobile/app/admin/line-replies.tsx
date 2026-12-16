@@ -72,6 +72,7 @@ export default function LineRepliesScreen() {
           return (
             <Fold key={d.key} title={d.title} subtitle={d.when}>
               <View style={{ gap: space.sm }}>
+                {d.note ? <NoticeBox text={d.note} /> : null}
                 <TextInput {...NO_AUTOFILL}
                   value={v}
                   onChangeText={(t) => setDraft({ ...draft, [d.key]: t })}

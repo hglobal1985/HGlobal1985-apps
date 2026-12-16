@@ -6,13 +6,14 @@
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
-import { ranks } from "./core/base.ts";
+import { notify, ranks } from "./core/base.ts";
 import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
+import { streamToR2 } from "./material-files.ts";
 import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
@@ -154,11 +155,41 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string): s
   if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
   if (bad.length) {
     lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => splitCode(r.error).msg || "請再傳一次"))].slice(0, 3).join("；")}`);
-    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n可長按複製給管理員`);
+    // 沒預期到的錯誤（E05 一直讀不到、E09 存檔錯誤、E99）已自動回報（杜杜龍 2026-12-16）。
+    const auto = bad.some((r) => AUTO_REPORT_CODES.has(splitCode(r.error).code));
+    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n${auto ? "已自動回報給管理員，我們會盡快處理。" : "可長按複製給管理員"}`);
   }
   if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，大約 10 分鐘內會自動存好。`);
   if (done.length || wait.length) lines.push(link);
   return lines.join("\n");
+}
+
+/**
+ * 沒預期到的錯誤自動回報（杜杜龍 2026-12-16「系統後台自動把情況透過回報系統傳給我」）：
+ * 寫進「設定 › 問題回報」（feedback_reports，類型＝異常回報，內容開頭【LINE 自動回報】），並通知有登記的人。
+ * 同一則訊息只報一次；全站每小時最多 20 筆（避免 LINE 大量出錯時灌爆）。失敗不影響回覆。
+ */
+/** 會自動回報的錯誤代碼（用戶自己能解決的，例如檔案太大、空間滿了、LINE 不保留，不報）。 */
+export const AUTO_REPORT_CODES = new Set(["E05", "E09", "E99"]);
+export async function reportLineError(env: Env, db: D1Database, o: { userId?: string; messageId?: string; code: string; detail: string }): Promise<boolean> {
+  try {
+    const tag = lineErrorTag(o.code, o.messageId);
+    if (o.messageId && (await db.prepare("SELECT 1 AS x FROM feedback_reports WHERE body LIKE ? LIMIT 1").bind(`%${tag}%`).first())) return true;
+    const recent = await db.prepare("SELECT COUNT(*) AS n FROM feedback_reports WHERE body LIKE '【LINE 自動回報】%' AND created_at > ?").bind(new Date(Date.now() - 3_600_000).toISOString()).first<{ n: number }>();
+    if ((recent?.n ?? 0) >= 20) return false;
+    const bind = o.userId ? await bindOf(db, o.userId).catch(() => null) : null;
+    const name = bind ? (await realNameOf(env, db, bind.member_sub).catch(() => "")) || bind.line_name || "LINE 用戶" : "（LINE 用戶，還沒綁定）";
+    const body = `【LINE 自動回報】LINE儲存櫃處理訊息時發生沒預期到的錯誤，已自動通知用戶「已回報」。\n錯誤代碼：${tag}\n原因：${o.detail.slice(0, 500)}${o.messageId ? `\nLINE 訊息編號：${o.messageId}` : ""}`;
+    const watchers = await db.prepare("SELECT sub FROM feedback_watchers WHERE notify = 1").all<{ sub: string }>();
+    await db.batch([
+      db.prepare("INSERT INTO feedback_reports (id, member_sub, member_name, kind, body, page, info) VALUES (?, ?, ?, 'problem', ?, ?, ?)").bind(crypto.randomUUID(), bind?.member_sub ?? "", name.slice(0, 60), body, "/admin/line-binds", JSON.stringify({ platform: "line" })),
+      ...watchers.results.map((w) => notify(db, { sub: w.sub }, "feedback", "LINE儲存櫃自動回報一個錯誤", `錯誤代碼：${tag}`, "/admin/feedback")),
+    ]);
+    return true;
+  } catch (e) {
+    console.error("line report", e instanceof Error ? e.message : "error");
+    return false;
+  }
 }
 
 type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number } };
@@ -236,8 +267,11 @@ ${await T("unbound", { 綁定連結: bindLink(origin, code) })}`;
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
           await reply(env, ev.replyToken, `${await T("unbound", { 綁定連結: bindLink(origin, code) })}${hasContent ? `
 
-${await T("held")}` : ""}`);
+${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : ""}`);
         }
+        // 還沒綁定：照片、影片、音檔、檔案收到就先從 LINE 下載暫存（杜杜龍 2026-12-16：保留 7 天要寫清楚，不能靠 LINE 不確定的保存期限）。
+        // 大檔背景存不完，交給每 10 分鐘的排程 holdLineInbox。
+        if (hasContent && kind !== "text" && (Number(m.fileSize) || 0) <= BIG_FILE_BYTES) jobs.push(holdOne(env, db, m.id!).catch(() => undefined));
         continue;
       }
       // 每一則都回（杜杜龍 2026-12-11：使用者要確定每個檔案都有收到；回覆訊息不扣額度，每則訊息各有自己的回覆權）。
@@ -307,12 +341,14 @@ ${await T("held")}` : ""}`);
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
+          await reportLineError(env, db, { userId, messageId: msgId, code: "E99", detail: e instanceof Error ? e.message : String(e) });
           await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", msgId) })).catch(() => undefined);
         }),
       );
     } catch (e) {
       // 連這裡都出錯也要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
       console.error("line event", e instanceof Error ? e.message : "error");
+      await reportLineError(env, db, { userId, messageId: ev.message?.id, code: "E99", detail: e instanceof Error ? e.message : String(e) });
       await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", ev.message?.id) }).catch(() => "⚠️ 處理時發生錯誤，請稍後再傳一次。")).catch(() => undefined);
     }
   }
@@ -349,7 +385,63 @@ function stampName(prefix: string, iso: string, ext: string): string {
 }
 const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
 
-type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string };
+type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; /** 還沒綁定時先暫存的檔案（R2 鍵；空字串＝沒有暫存，直接向 LINE 拿）。 */ media_ref?: string };
+
+/**
+ * 還沒綁定時傳來的內容保留幾天（杜杜龍 2026-12-16「要寫清楚，不可能無限期」）：
+ * 照片、影片、音檔、檔案收到就先從 LINE 下載暫存到 R2（`line-hold/訊息編號`，影片的預覽圖 `.preview`）；
+ * 期限內綁定就自動存進儲存櫃，存好就刪暫存；超過期限，暫存檔與收件匣紀錄都刪掉（`cleanLineInbox`）。
+ */
+export const HOLD_DAYS = 7;
+const HOLD_SQL = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${HOLD_DAYS} days')`;
+const holdKey = (id: string) => `line-hold/${id.replace(/[^\w-]/g, "_")}`;
+/** 保留到哪一天（台灣時間，例：12月23日）。 */
+export function holdUntilText(now = Date.now()): string {
+  const d = new Date(now + HOLD_DAYS * 86400_000 + 8 * 3600_000);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
+}
+
+/** 把一則還沒綁定的訊息內容從 LINE 下載暫存。已綁定、已暫存、文字或連結就不做。成功回 true。 */
+export async function holdOne(env: Env, db: D1Database, messageId: string): Promise<boolean> {
+  const bucket = env.MEDIA;
+  if (!bucket || !env.LINE_CHANNEL_ACCESS_TOKEN) return false;
+  const row = await db.prepare(`SELECT i.message_id, i.kind, i.tries FROM line_inbox i WHERE i.message_id = ? AND i.media_ref = '' AND i.status = 'pending' AND i.kind IN ('image', 'video', 'audio', 'file') AND i.created_at >= ${HOLD_SQL} AND NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.line_user_id = i.line_user_id)`).bind(messageId).first<{ message_id: string; kind: string; tries: number }>();
+  if (!row) return false;
+  const key = holdKey(row.message_id);
+  const fail = (code: string, msg: string) => db.prepare("UPDATE line_inbox SET status = 'fail', error = ? WHERE message_id = ?").bind(coded(code, msg), row.message_id).run();
+  try {
+    const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
+    if (res.status === 404 || res.status === 410) return void (await fail("E02", "LINE 已經不保留這個檔案了，請重新傳一次")), false;
+    if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
+    const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase() || "application/octet-stream";
+    const maxMb = (await loadConfig(db)).app.lockerFileMaxMb;
+    if ((Number(res.headers.get("content-length")) || 0) > maxMb * 1024 * 1024) return void (await res.body.cancel().catch(() => undefined), await fail("E03", `檔案超過單檔上限 ${maxMb}MB`)), false;
+    await streamToR2(bucket, key, res.body as ReadableStream<Uint8Array>, type, maxMb * 1024 * 1024);
+    if (row.kind === "video") {
+      const p = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content/preview`, { headers: auth(env), signal: AbortSignal.timeout(8000) }).catch(() => null);
+      if (p?.ok) await bucket.put(`${key}.preview`, await p.arrayBuffer(), { httpMetadata: { contentType: "image/jpeg" } }).catch(() => undefined);
+    }
+    await db.prepare("UPDATE line_inbox SET media_ref = ? WHERE message_id = ?").bind(key, row.message_id).run();
+    return true;
+  } catch (e) {
+    await bucket.delete(key).catch(() => undefined);
+    if (e instanceof Error && /too_large|超過/.test(e.message)) await fail("E03", `檔案超過單檔上限`);
+    else await db.prepare("UPDATE line_inbox SET tries = tries + 1 WHERE message_id = ?").bind(row.message_id).run();
+    return false;
+  }
+}
+
+/** 排程：還沒綁定、還沒暫存的檔案（背景沒做完、大檔）補下載暫存。最多試 6 次。 */
+export async function holdLineInbox(env: Env, db: D1Database, budgetSec = 60): Promise<number> {
+  const until = Date.now() + budgetSec * 1000;
+  const { results } = await db.prepare(`SELECT i.message_id FROM line_inbox i WHERE i.media_ref = '' AND i.status = 'pending' AND i.tries < 6 AND i.kind IN ('image', 'video', 'audio', 'file') AND i.created_at >= ${HOLD_SQL} AND NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.line_user_id = i.line_user_id) ORDER BY i.created_at LIMIT 30`).all<{ message_id: string }>();
+  let n = 0;
+  for (const r of results) {
+    if (Date.now() > until) break;
+    if (await holdOne(env, db, r.message_id)) n++;
+  }
+  return n;
+}
 
 /** 存好之後的提醒：別的會員也存過一樣的（寫出本名）。沒有就回空字串。 */
 async function sameNote(db: D1Database, ids: (string | null)[], what: string): Promise<string> {
@@ -389,7 +481,12 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
     const note = await sameNote(db, linkIds, "連結");
     return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。${note ? `\n${note}` : ""}` : doneWith(note);
   }
-  const res = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
+  // 還沒綁定時先暫存過的：從暫存拿（杜杜龍 2026-12-16 保留 7 天）；暫存已被清掉就當成 LINE 不保留。
+  const held = row.media_ref && env.MEDIA ? await env.MEDIA.get(row.media_ref) : null;
+  if (row.media_ref && !held) return `skip:${coded("E02", `已超過 ${HOLD_DAYS} 天保留期限，請重新傳一次`)}`;
+  const res = held
+    ? new Response(held.body as unknown as ReadableStream, { headers: { "content-type": held.httpMetadata?.contentType ?? "application/octet-stream", "content-length": String(held.size) } })
+    : await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content`, { headers: auth(env), signal: AbortSignal.timeout(20_000) });
   if (res.status === 202 || res.status >= 500 || res.status === 429) throw Error(`LINE 內容還沒準備好（${res.status}）`);
   if (res.status === 404 || res.status === 410) return `skip:${coded("E02", "LINE 已經不保留這個檔案了，請重新傳一次")}`;
   if (!res.ok || !res.body) throw Error(`讀取 LINE 內容失敗（${res.status}）`);
@@ -404,7 +501,10 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   }
   // 影片的預覽圖（LINE 提供）：當縮圖用；拿不到就沒有縮圖。
   let thumb: ArrayBuffer | null = null;
-  if (row.kind === "video") {
+  if (row.kind === "video" && held) {
+    const p = await env.MEDIA!.get(`${row.media_ref}.preview`).catch(() => null);
+    thumb = p ? await new Response(p.body as unknown as ReadableStream).arrayBuffer() : null;
+  } else if (row.kind === "video") {
     try {
       const p = await fetcher(`${DATA_API}/v2/bot/message/${encodeURIComponent(row.message_id)}/content/preview`, { headers: auth(env), signal: AbortSignal.timeout(8000) });
       if (p.ok) thumb = await p.arrayBuffer();
@@ -428,7 +528,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
   while (Date.now() < until) {
     const row = await db
-      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 AND i.created_at >= ${HOLD_SQL} ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
       .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []))
       .first<InboxRow>();
     if (!row) break;
@@ -443,6 +543,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
         break;
       }
       const r = await storeOne(env, db, row, bind);
+      if (row.media_ref) await dropHold(env, row.media_ref);
       if (r.startsWith("done")) {
         await mark("done", r.slice(5));
         done++;
@@ -454,8 +555,15 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
       const msg = e instanceof Error ? e.message : "error";
       // 空間滿了、檔案太大：再試也一樣，直接標成失敗；其他（連線、LINE 還在轉檔）留給排程再試。
       if (e instanceof LockerError && e.code === "duplicate") await mark("skip", `dup:${msg}`);
-      else if (e instanceof LockerError) await mark("fail", coded(e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09", msg));
-      else await mark(row.tries + 1 >= 6 ? "fail" : "pending", coded("E05", msg));
+      else if (e instanceof LockerError) {
+        const code = e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09";
+        await (row.media_ref ? dropHold(env, row.media_ref) : Promise.resolve());
+        await mark("fail", coded(code, msg));
+        if (code === "E09") await reportLineError(env, db, { userId: row.line_user_id, messageId: row.message_id, code, detail: msg });
+      } else {
+        await mark(row.tries + 1 >= 6 ? "fail" : "pending", coded("E05", msg));
+        if (row.tries + 1 >= 6) await reportLineError(env, db, { userId: row.line_user_id, messageId: row.message_id, code: "E05", detail: `試了 6 次還是失敗：${msg}` });
+      }
       failed++;
       if (!(e instanceof LockerError)) console.error("line store", msg);
       if (opts.userId && !(e instanceof LockerError)) break; // 背景這一輪先停，交給排程
@@ -464,7 +572,16 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   return { done, failed };
 }
 
-/** 收件匣保留 30 天就清掉（已處理與失敗的紀錄）；沒人點的綁定代碼保留 90 天。每天的例行清理呼叫。 */
-export async function cleanLineInbox(db: D1Database): Promise<void> {
+const dropHold = (env: Env, key: string) => (env.MEDIA ? Promise.all([env.MEDIA.delete(key), env.MEDIA.delete(`${key}.preview`)]).catch(() => undefined) : Promise.resolve());
+
+/**
+ * 收件匣保留 30 天就清掉（已處理與失敗的紀錄）；沒人點的綁定代碼保留 90 天。每天的例行清理呼叫。
+ * 還沒綁定的內容只保留 HOLD_DAYS（7）天（杜杜龍 2026-12-16）：超過就刪暫存檔與那幾則紀錄；已綁定但沒存成功、超過期限的暫存檔也刪。
+ */
+export async function cleanLineInbox(db: D1Database, env?: Env): Promise<void> {
+  const { results: old } = await db.prepare(`SELECT message_id, media_ref FROM line_inbox WHERE media_ref <> '' AND created_at < ${HOLD_SQL} LIMIT 500`).all<{ message_id: string; media_ref: string }>().catch(() => ({ results: [] as { message_id: string; media_ref: string }[] }));
+  if (env) for (const o of old) await dropHold(env, o.media_ref);
+  if (old.length) await db.batch(old.map((o) => db.prepare("UPDATE line_inbox SET media_ref = '' WHERE message_id = ?").bind(o.message_id)));
+  await db.prepare(`DELETE FROM line_inbox WHERE status = 'pending' AND created_at < ${HOLD_SQL} AND NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.line_user_id = line_inbox.line_user_id)`).run();
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')"), db.prepare("DELETE FROM locker_bind_requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days')")]);
 }

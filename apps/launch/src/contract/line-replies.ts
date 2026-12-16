@@ -5,7 +5,7 @@
  */
 export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindAlready" | "error";
 
-export type LineReplyDef = { key: LineReplyKey; title: string; when: string; vars: string[]; def: string };
+export type LineReplyDef = { key: LineReplyKey; title: string; when: string; /** 後台說明（哪些情況、例子；杜杜龍 2026-12-16）。 */ note?: string; vars: string[]; def: string };
 
 export const LINE_REPLY_DEFS: LineReplyDef[] = [
   {
@@ -33,8 +33,9 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     key: "held",
     title: "還沒綁定時，內容先保留",
     when: "接在「還沒綁定就傳東西」後面（傳的是照片、影片、檔案、網址時）",
-    vars: [],
-    def: "📦 剛剛傳的內容已先幫你保留，綁定後自動存進儲存櫃。",
+    note: "還沒綁定時傳來的內容只保留 7 天：照片、影片、音檔、檔案收到就先下載暫存，7 天內完成綁定會自動存進儲存櫃；超過 7 天自動刪除，要重新傳。{保留到}＝今天起算第 7 天（例：12月23日）。",
+    vars: ["保留天數", "保留到"],
+    def: "📦 剛剛傳的內容已先幫你保留 {保留天數} 天（到 {保留到} 為止）。這段時間內完成綁定，就會自動存進儲存櫃；超過就會刪除，要重新傳一次。",
   },
   {
     key: "botOnly",
@@ -54,6 +55,7 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     key: "unsupported",
     title: "不支援的訊息",
     when: "傳貼圖、位置等不能存的訊息時",
+    note: "不支援（不會存，會回這段文字）：LINE 貼圖（含動態、有聲貼圖）、位置資訊。\n可以存：照片、影片、音檔（含語音訊息）、檔案（PDF、Word、Excel…）、網址、文字（較長的文字或最前面加「存：」）。\nLINE 的相簿、記事本、投票、通話、聯絡人分享不會傳給機器人，所以也不會有回覆。",
     vars: ["類型", "儲存櫃", "代碼"],
     def: "這種訊息（{類型}）不會存進「{儲存櫃}」。可以存的有：照片、影片、音檔、檔案、網址、文字。\n代碼：{代碼}",
   },
@@ -68,8 +70,9 @@ export const LINE_REPLY_DEFS: LineReplyDef[] = [
     key: "error",
     title: "沒預期到的錯誤",
     when: "處理時發生沒料到的錯誤",
+    note: "發生這種錯誤時，系統會自動把情況（錯誤代碼、原因、是誰傳的）送到「設定 › 問題回報」並通知你，用戶不用自己回報。",
     vars: ["代碼"],
-    def: "⚠️ 處理時發生錯誤，請稍後再傳一次。\n錯誤代碼：{代碼}\n可長按複製給管理員",
+    def: "⚠️ 處理時發生錯誤，已自動回報給管理員，我們會盡快處理。\n請稍後再傳一次。\n錯誤代碼：{代碼}",
   },
 ];
 
