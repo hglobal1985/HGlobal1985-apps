@@ -132,7 +132,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           {fromAudio ? (
             <>
               <Button label={tr ? "自動取得聲音，再轉一次" : "自動取得聲音，轉成逐字稿"} icon="cloud-download-outline" disabled={ytOff || noQuota || up || running || fetching} onPress={() => void fromYoutube()} fullWidth />
-              <AppText variant="caption" tone="muted">{ytOff ? "自動取得聲音目前關閉中（由杜杜龍在後台開關）。" : "按下去會由系統去拿這支 YouTube 影片的聲音來轉文字。聲音轉完文字就自動刪除。"}</AppText>
+              <AppText variant="caption" tone="muted">{ytOff ? "自動取得聲音目前關閉中（由杜杜龍在後台開關）。" : "按下去會由系統去拿這支 YouTube 影片的聲音來轉文字。聲音檔會保存下來，之後不用再重新取得。"}</AppText>
             </>
           ) : null}
           {fetching ? (

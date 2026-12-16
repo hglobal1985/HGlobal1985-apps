@@ -10,7 +10,7 @@
 - **工作單位是「聲音來源」不是章節**：`src = 種類:編號`（`audio:R2 鍵`、`mux:播放編號`、`youtube:影片編號`）。好幾個章節共用同一個檔案／同一支影片時只轉一次；章節自己的那一段用開始／結束秒數從分鐘段裡取（`lessonTranscript`）。
 - 聲音切成一分鐘一段（`openAudio`），每段交給 Cloudflare Whisper（`@cf/openai/whisper-large-v3-turbo`），文字一段一列存進 `media_tr_parts`；中斷後從沒做的段接著做，不重頭來。
 - **全部在背景佇列跑**（`learn-jobs`，訊息 `type: "media-tr"`；`runMediaTr` 一次最多約 11 分鐘，做不完自己再排一則），每 10 分鐘的排程 `tickMediaTr` 當保險。頁面只是讀進度，離開不影響。
-- 聲音怎麼來：聲音檔直接讀課程原本的 R2 檔（**絕不刪**）；Mux 影片請 Mux 產生純聲音檔（static rendition `audio.m4a`），下載到 R2 `tr-media/` 暫存，轉完刪掉暫存並把 Mux 上那份也刪掉；YouTube 走儲存櫃同一個外部服務（`downloadYoutubeAudio`），受「YouTube 每天最多幾支」限制。
+- 聲音怎麼來：聲音檔直接讀課程原本的 R2 檔（**絕不刪**）；Mux 影片請 Mux 產生純聲音檔（static rendition `audio.m4a`），下載到 R2 `tr-media/` 暫存，轉完刪掉暫存並把 Mux 上那份也刪掉；YouTube 走儲存櫃同一個外部服務（`downloadYoutubeAudio`），受「YouTube 每天最多幾支」限制。**YouTube 的聲音檔永遠不刪、與影片編號綁定（杜杜龍 2026-12-17 永久規定，見 docs/rules/line-locker.md「YouTube 聲音檔永遠不刪」）**；已經保存過的影片直接用，不再扣點數。
 - **不做 Claude 潤稿與摘要**（全站量太大、費用高）；只有 Whisper 原文加專有名詞提示。
 
 ## 花費（預設完全不花錢）
