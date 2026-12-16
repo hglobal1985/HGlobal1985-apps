@@ -7,7 +7,7 @@ import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
 import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, webSsoLogout } from "@/api/central";
-import { api, cachedGet, clearApiCache, loadToken, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
+import { api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
 /**
  * 登入狀態、資料重新整理訊號與（Web 限定的）報名清單。
@@ -91,6 +91,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (raw) setCartState(JSON.parse(raw) as string[]);
       // 主畫面 App 第一次打開：網址帶著一次性通行證（?t=…，加入主畫面時 manifest 帶進來的）就先兌換成登入（串接指令 2026-12-15.4，檢查清單 83）。
       if (Platform.OS === "web") await redeemTransferFromUrl().catch(() => false);
+      // 檢視身份選「訪客」（杜杜龍 2026-12-16）：直接用沒登入的畫面，不做任何登入檢查、不動登入憑證與上次的會員記錄。
+      if (guestViewing()) return void setMember(null);
       const demo = await loadToken();
       const hasCentral = !demo && (await hasCentralSession());
       let optimistic: Member | null = null;
@@ -147,7 +149,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (member) {
       if (!member.viewAs) saveLastMember(member); // 檢視身份時不把別人的資料記成「下次開 App 先顯示的會員」
       endModeLinkForMember(); // 分享網址帶的模式，已登入的人不套用
-    } else if (ready) saveLastMember(null);
+    } else if (ready && !guestViewing()) saveLastMember(null); // 用訪客身份檢視時不清掉本人的記錄
   }, [member, ready]);
   // 換帳號（登入、登出）時清掉讀取快取；開啟網站、登入檢查剛完成那一次不清（預先抓的資料已經帶著憑證）。
   const settledSub = useRef<{ sub: string | undefined } | null>(null);
@@ -200,6 +202,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [isDemo, invalidate]);
   const signInGoogle = useCallback(async (returnTo = "/") => {
+    if (guestViewing()) setViewAs(null); // 用訪客身份檢視時按登入＝結束檢視
     await saveToken(null);
     const result = await signInWithGoogle(returnTo);
     if (result !== "ok") return;
