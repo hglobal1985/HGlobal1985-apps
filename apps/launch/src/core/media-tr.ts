@@ -338,7 +338,7 @@ export async function resumeMediaTr(env: Env, db: D1Database): Promise<void> {
 }
 
 // ---------- 給後台頁面看的 ----------
-const toSource = (r: Row): MediaTrSource => ({ src: r.src, kind: r.kind, label: r.label, status: r.status, stage: r.stage, pct: r.pct, partsDone: r.parts_done, partsTotal: r.parts_total, note: r.note, minutes: r.parts_total, updatedAt: r.updated_at });
+const toSource = (r: Row): MediaTrSource => ({ src: r.src, kind: r.kind, label: r.label, status: r.status, stage: r.stage || (r.status === "working" ? "轉文字中" : ""), pct: r.status === "done" ? 100 : r.parts_total ? Math.max(r.pct, Math.round((r.parts_done / r.parts_total) * 100)) : r.pct, partsDone: r.parts_done, partsTotal: r.parts_total, note: r.note, minutes: r.parts_total, updatedAt: r.updated_at });
 
 type Agg = { cid: string; title: string; series: string; host: string; kind: MediaTrKind; ref: string; secs: number };
 async function sourcesByCourse(db: D1Database, where = "1 = 1", binds: string[] = []): Promise<Agg[]> {
