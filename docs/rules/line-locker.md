@@ -498,3 +498,10 @@
 - **一欄＝放到最大**：一張完整放進一個畫面（高度上限＝視窗高度扣掉上下工具列，圖片完整顯示不裁切，用原圖不用縮圖）。
 - **每次進來都回到預設大小**，不記住上次的縮放。
 - **順暢**：手指開合時整塊用 transform 跟著放大縮小，超過 1.3 倍／0.77 倍就換一級並從目前指距重新算（可連續縮放）；格子寬高有 180ms 動畫；換級時手指下那一張留在原位（`anchor`）。剛縮放完 0.5 秒內的放開不算點擊。
+
+## YouTube 影片的 AI 逐字稿：上傳者只上傳聲音（杜杜龍 2026-12-17 選 A）
+- **原因**：影片檔在 YouTube，我們的系統拿不到聲音；伺服器不可以、也做不到直接從 YouTube 下載聲音（違反 YouTube 使用條款，且會被擋）。
+- **做法**：YouTube 影片的檔案頁「AI 逐字稿」卡，上傳者按「選原始影片，取出聲音轉逐字稿」→ 選手機裡同一支影片的原始檔 → 網頁**只取出聲音**（`features/locker/audio-extract.ts`：照 MP4／MOV／M4A 的索引把 AAC 一格一格讀出來加 ADTS 標頭，不解碼、不重新壓縮、不把整支影片讀進記憶體），每 60 秒一段傳上去（8 分鐘大約 8MB）。
+- **後端**（`core/locker-transcribe.ts`）：`startAudioUpload`（查額度、清掉舊的、`locker_transcripts.src = 'upload'`）→ `putAudioPart`（存到 R2 `locker/<主人>/tr-<檔案>/<段>.aac`，記在 `locker_transcript_audio`；秒數由伺服器自己數 ADTS 的格數，不看前端報的）→ `processUploaded` 一段一段送 Whisper（已實測它吃這個格式），**每段轉完就刪掉那段聲音**，全部轉完逐字稿留在這個 YouTube 檔案上。額度、Claude 整理文字、暫停／隔天接著做都和一般逐字稿相同。migration 0269。
+- 網址：`POST /locker/items/:id/transcript/audio {parts}`、`PUT /locker/items/:id/transcript/audio?part=n`（內容＝那一段聲音）。只有上傳者本人可以。
+- 限制：聲音必須是 AAC（手機錄的影片幾乎都是）；上傳聲音期間要留在那一頁；只有網頁（瀏覽器）可以選檔案。刪除檔案時還沒轉完的聲音一起刪（`deleteItems`）。

@@ -650,6 +650,10 @@ export async function deleteItems(env: Env, db: D1Database, rows: { id: string; 
     await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
     // 逐字稿一起刪（杜杜龍 2026-12-16）
     await db.batch([db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(r.id), db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(r.id)]).catch(() => undefined);
+    // 還沒轉完的聲音段也一起刪（YouTube 影片的逐字稿用；杜杜龍 2026-12-17）
+    const audio = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+    if (env.MEDIA) for (const a of audio.results) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
+    await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).run().catch(() => undefined);
     if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k) await env.MEDIA.delete(k).catch(() => undefined);
   }
 }

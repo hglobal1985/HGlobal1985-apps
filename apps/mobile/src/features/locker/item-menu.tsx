@@ -103,7 +103,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
     open: { icon: yt || audio || item.kind === "video" ? "play" : item.kind === "link" ? "open-outline" : item.kind === "file" ? "download-outline" : "eye-outline", short: yt || media ? "播放" : item.kind === "link" ? "開啟" : item.kind === "file" ? "下載" : "看大圖", title: yt || item.kind === "video" ? "播放影片" : item.kind === "link" ? "開啟連結" : audio ? "播放音檔" : item.kind === "file" ? "下載檔案" : "看大圖", onPress: () => (onClose(), onOpen()) },
     // 檔案頁＝這個檔案對外分享時看到的獨立頁面（分享者名片、詳細資訊、留言板、逐字稿）。
     page: { icon: "reader-outline", short: "檔案頁", title: "開啟檔案頁", onPress: () => (onClose(), router.push(itemHref(item.id) as never)) },
-    transcript: { icon: "document-text-outline", short: "逐字稿", title: "AI 逐字稿", off: media ? undefined : "只有上傳到儲存櫃的影片、音檔可以轉逐字稿", onPress: () => (onClose(), router.push(itemHref(item.id) as never)) },
+    transcript: { icon: "document-text-outline", short: "逐字稿", title: "AI 逐字稿", off: media || yt ? undefined : "只有影片、音檔、YouTube 影片可以轉逐字稿", onPress: () => (onClose(), router.push(itemHref(item.id) as never)) },
     share: { icon: "share-outline", short: "分享", title: "分享這個檔案的連結", onPress: () => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined) },
     list: { icon: "list-outline", short: "最愛", title: "加入我的最愛", onPress: () => setAddList(true) },
     download: { icon: "download-outline", short: "下載", title: "下載", off: item.kind === "link" ? (yt ? "YouTube 影片不能下載" : "連結不能下載") : undefined, onPress: () => (onClose(), openItemFile(item)) },

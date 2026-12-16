@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { audioPlan, extractAudioPart, readAudioTrack } from "../src/features/locker/audio-extract.ts";
+
+const hasFfmpeg = (() => {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test("從影片取出聲音：和 ffmpeg 直接抽出來的 AAC 一模一樣（索引在檔頭、檔尾都可以）", { skip: !hasFfmpeg }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aac-"));
+  for (const flags of [[], ["-movflags", "+faststart"]]) {
+    const mp4 = join(dir, `t${flags.length}.mp4`);
+    const ref = join(dir, `r${flags.length}.aac`);
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=7", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=7", "-c:a", "aac", "-b:a", "64k", "-ar", "44100", "-ac", "2", "-c:v", "mpeg4", ...flags, mp4]);
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", mp4, "-vn", "-c:a", "copy", "-f", "adts", ref]);
+    const file = readFileSync(mp4);
+    const read = async (o: number, l: number) => new Uint8Array(file.subarray(o, o + l));
+    const track = await readAudioTrack(read, file.length);
+    assert.equal(track.rate, 44100);
+    assert.equal(track.channels, 2);
+    const plan = audioPlan(track, 3);
+    assert.equal(plan.parts, 3);
+    assert.ok(Math.abs(plan.seconds - 7) < 0.2);
+    const parts = [];
+    for (let i = 0; i < plan.parts; i++) parts.push(await extractAudioPart(read, track, i, 3));
+    assert.deepEqual(Buffer.concat(parts), readFileSync(ref));
+  }
+});
+
+test("從影片取出聲音：不是影片檔會回看得懂的錯誤", async () => {
+  const junk = new Uint8Array(500).fill(3);
+  await assert.rejects(() => readAudioTrack(async (o, l) => junk.subarray(o, o + l), junk.length), /讀不懂這個檔案/);
+});

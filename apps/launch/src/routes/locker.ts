@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import type { R2ObjectBody, R2Range } from "../d1.ts";
-import { LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
+import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { claimTranscript, isMediaItem, processTranscripts, setTranscript, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
+import { claimTranscript, isMediaItem, processTranscripts, putAudioPart, setTranscript, startAudioUpload, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -609,7 +609,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const [ownerCode, uploaderInvite] = await Promise.all([codeP, upCodeP]);
       // AI 逐字稿（杜杜龍 2026-12-16）：打開的才給看的人文字；上傳者另外拿到狀態與今天的分鐘數。
       const isUp = !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub);
-      const media = isMediaItem(it);
+      const media = isMediaItem(it) || !!lockerYoutubeId(it); // YouTube 影片也可以有逐字稿（聲音由上傳者另外傳，杜杜龍 2026-12-17）
       const tr = media ? await transcriptOf(ctx.db, it.id) : null;
       const transcript = tr && (tr.enabled || isUp) ? tr : null;
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
@@ -637,6 +637,38 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         if (ctx.defer) ctx.defer(work);
       }
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/audio$/,
+    // 開始上傳聲音（YouTube 影片的逐字稿：上傳者在手機上從原始影片取出聲音，杜杜龍 2026-12-17）。parts＝會傳幾段。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      const b = await readJson<{ parts?: unknown }>(ctx.req);
+      const r = await startAudioUpload(ctx.env, ctx.db, it, s.sub, typeof b.parts === "number" ? b.parts : 0);
+      if (!r.ok) fail(400, "transcribe_denied", r.message);
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/items\/([\w-]+)\/transcript\/audio$/,
+    // 傳一段聲音（?part=第幾段，從 0 開始）；傳到就在背景開始轉文字。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      const r = await putAudioPart(ctx.env, ctx.db, it, Number(ctx.url.searchParams.get("part")), new Uint8Array(await ctx.req.arrayBuffer()));
+      if (!r.ok) fail(400, "bad_audio", r.message);
+      // 第一段傳到就馬上開始；之後每傳到一段，如果 20 秒內沒有人在轉就接手（聲音是一段一段陸續傳上來的）。
+      if (Number(ctx.url.searchParams.get("part")) === 0 || (await claimTranscript(ctx.db, it.id, 20_000).catch(() => false))) {
+        const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
+        if (ctx.defer) ctx.defer(work);
+      }
+      return { ok: true };
     },
   ],
   [
