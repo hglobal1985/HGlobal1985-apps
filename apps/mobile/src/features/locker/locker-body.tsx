@@ -176,8 +176,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const roundStyle = { width: roundSize, height: roundSize, borderRadius: roundSize / 2 };
   const sortW = ((w || 390) - 4 * roundSize - 5 * HEAD_GAP - SORT_GAP) / 2;
   // 第一行標題依剩下的寬度盡量放大（杜杜龍 2026-12-16：左右還有空間就放大字），四個中文字粗體約佔 4.1 個字寬。
-  const fs1 = Math.max(11, Math.min(24, Math.floor((sortW - 2) / 4.1)));
-  const fs2 = Math.max(9, Math.min(13, fs1 - 5));
+  // 寬螢幕（平板、電腦橫式）：每顆排序鈕的兩行併成一行「上傳日期 ⌄新到舊」、兩顆之間拉開（杜杜龍 2026-12-16）；手機維持兩行、靠緊。
+  const sortOneLine = sortW >= SORT_ONE_LINE_W;
+  const fs1 = sortOneLine ? 22 : Math.max(11, Math.min(24, Math.floor((sortW - 2) / 4.1)));
+  const fs2 = sortOneLine ? 15 : Math.max(9, Math.min(13, fs1 - 5));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
   const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
@@ -217,14 +219,14 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         <View style={styles.head}>
           {/* 排序拆成兩顆按鈕（杜杜龍 2026-12-16）：「上傳日期」「檔案日期」各一顆，第一行名稱、第二行置中「箭頭＋新到舊／舊到新」（箭頭＝課程首頁分類收起展開同款 chevron）。
               點沒在用的那顆＝改用它（沿用它上次的方向）；點正在用的那顆＝新舊對調。兩顆排序＋右邊三顆圓鈕強制同一列，字級與圓鈕大小跟著螢幕寬度縮放（不跟系統字體放大，才不會擠到換行或「…」）。 */}
-          <View style={styles.sortGroup}>
+          <View style={[styles.sortGroup, sortOneLine && { gap: SORT_GAP_WIDE }]}>
           {(["up", "file"] as const).map((k) => {
             const on = by === k;
             const desc = on ? sortDesc(sort) : lockerSortDir[k];
             const ink = on ? c.accentText : c.textMuted;
             const fade = on ? 1 : 0.45; // 沒選中的更淡，一眼分得出（杜杜龍 2026-12-16）
             return (
-              <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `目前依${SORT_LABEL[k]}・${desc ? "新到舊" : "舊到新"}排序，點一下改成${desc ? "舊到新" : "新到舊"}` : `改依${SORT_LABEL[k]}排序`} hitSlop={4} onPress={() => pickSort(k)} style={[styles.sortBtn, { minHeight: roundSize, opacity: fade }]}>
+              <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `目前依${SORT_LABEL[k]}・${desc ? "新到舊" : "舊到新"}排序，點一下改成${desc ? "舊到新" : "新到舊"}` : `改依${SORT_LABEL[k]}排序`} hitSlop={4} onPress={() => pickSort(k)} style={[styles.sortBtn, sortOneLine && styles.sortBtnRow, { minHeight: roundSize, opacity: fade }]}>
                 <AppText numberOfLines={1} {...NO_SCALE} style={{ color: ink, fontWeight: on ? "800" : "600", fontSize: fs1, lineHeight: fs1 + 4, textAlign: "center" }}>
                   {SORT_LABEL[k]}
                 </AppText>
@@ -438,6 +440,9 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
 const HEAD_GAP = 6;
 const SORT_GAP = 6;
+/** 寬螢幕排序鈕：每顆可用寬度到這個數字就併成一行，兩顆之間的間距改用 SORT_GAP_WIDE。 */
+const SORT_ONE_LINE_W = 190;
+const SORT_GAP_WIDE = 36;
 
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: HEAD_GAP },
@@ -450,6 +455,7 @@ const styles = StyleSheet.create({
   badge: { position: "absolute", left: 6, top: 4, color: "#fff", fontWeight: "700" }, // 影片長度放左上角：日期不必讓位，每格日期字一樣大（杜杜龍 2026-12-16「日期字體有大有小」）
   sortGroup: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: SORT_GAP }, // 兩顆排序鈕靠緊（杜杜龍 2026-12-16 加了＋鈕後：中間與左右靠更緊密，但一定同一列）
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
+  sortBtnRow: { flexDirection: "row", gap: 6 },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
   pubBadge: { position: "absolute", left: 6, top: 4 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },

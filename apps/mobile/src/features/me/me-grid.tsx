@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -31,14 +31,19 @@ export function tileLabel(label: string): string {
   if (en && en.length < label.length) return `${en}\n${label.slice(en.length)}`;
   return [...label].length > 2 ? `${[...label].slice(0, 2).join("")}\n${[...label].slice(2).join("")}` : label;
 }
+/** 每格至少這麼寬，名稱才排成一行（最長的「Line儲存櫃」約 90 點寬）。 */
+const ONE_LINE_TILE_W = 130;
 export function MeGrid({ tiles, value, onChange, cols, trailing, compact }: { /** 小按鈕（「其他功能」展開列用）：矮一點、圖示小一點，文字大小不變。 */ compact?: boolean; tiles: MeTile[]; value: MeTileKey; onChange: (k: MeTileKey) => void; cols: number; /** 第一列最右邊的窄欄（快捷按鈕列的小圖示鈕）。 */ trailing?: ReactNode }) {
   const { c } = useTheme();
   const gap = compact ? space.xs : space.sm;
+  // 寬螢幕（平板、電腦橫式）每格夠寬時，名稱自動排成一行（杜杜龍 2026-12-16「四大按鈕文字自動變一列」）；手機維持兩行。
+  const [rowW, setRowW] = useState(0);
+  const oneLine = rowW > 0 && (rowW - (cols - 1) * gap) / cols >= ONE_LINE_TILE_W;
   // 一列一列排（杜杜龍 2026-12-07 回報格子突然從 4 格跳成 3 格）：不再「量寬度算格子寬」，畫面寬度怎麼變，一列都固定 cols 格。
   const rows: MeTile[][] = [];
   for (let i = 0; i < tiles.length; i += cols) rows.push(tiles.slice(i, i + cols));
   return (
-    <View accessibilityRole="tablist" style={{ gap }}>
+    <View accessibilityRole="tablist" style={{ gap }} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {rows.map((row, ri) => (
         <View key={ri} style={{ flexDirection: "row", gap }}>
           {row.map((t) => {
@@ -69,8 +74,8 @@ export function MeGrid({ tiles, value, onChange, cols, trailing, compact }: { /*
               >
                 <Icon name={t.icon} size={compact ? 20 : 28} color={c.accentText} />
                 {/* 名稱固定兩行、不顯示數量：第一行 2 個中文字、其餘第二行；開頭是英文單字（LINE）就單字自己一行（杜杜龍 2026-12-15，見 tileLabel）。 */}
-                <AppText variant="callout" numberOfLines={2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
-                  {tileLabel(t.label)}
+                <AppText variant="callout" numberOfLines={oneLine ? 1 : 2} style={{ fontWeight: "800", textAlign: "center", lineHeight: 18 }}>
+                  {oneLine ? t.label : tileLabel(t.label)}
                 </AppText>
 
               </Pressable>
