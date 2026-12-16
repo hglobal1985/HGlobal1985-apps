@@ -16,6 +16,7 @@ import type { Session } from "./core/base.ts";
 import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type ScheduleUndo } from "./core/center-publish.ts";
 import { readPoster } from "./edm-vision.ts";
 import { LOCKER_POSTER_MIN_TEXT } from "./locker-ocr.ts";
+import { editorPraise } from "./line-phrases.ts";
 
 export type LineMessage = Record<string, unknown>;
 const GREEN = "#0C603C";
@@ -359,11 +360,12 @@ export async function levelLinks(env: Env, db: D1Database, origin: string, owner
   return out;
 }
 
-export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string): Promise<LineMessage[]> {
+export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string, /** 稱呼（名字去姓＋寶貝），小編專區卡片的讚美用。 */ hello: () => Promise<string> = async () => ""): Promise<LineMessage[]> {
   const q = new URLSearchParams(raw);
   const a = q.get("a") ?? "";
   const days = await undoDaysOf(db);
   if (a === "x") return [textMessage("好的，沒有變動。")];
+  if (a === "ed") return editorPick(db, userId, q, hello);
   if (a === "lv") {
     // 這一批的「誰看得到」（杜杜龍 2026-12-16）：只有傳這批的 LINE 帳號可以設定；收回過的不用設定。
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, data, created_at, undone_at FROM line_undo WHERE id = ? AND kind = 'save'").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; data: string; created_at: string; undone_at: string | null }>();
@@ -419,12 +421,12 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     if (!todo.length) return [textMessage(offers.some((f) => f.status === "done") ? "已經上架過了。" : "這張照片已經收回，不能上架。")];
     const right = await artRightOf(db, todo[0]!.member_sub);
     if (!right || (!right.admin && right.centerKey !== todo[0]!.center_key)) return [textMessage(`目前沒有「${todo[0]!.center_label}」的上架權限（要先打開一次行動大學 App 更新權限）。`)];
-    return publishOffers(env, db, origin, userId, todo, right, days);
+    return publishOffers(env, db, origin, userId, todo, right, days, editorPraise(await hello().catch(() => "")));
   }
   return [textMessage("這個按鈕已經不能用了。")];
 }
 
-async function publishOffers(env: Env, db: D1Database, origin: string, userId: string, offers: Offer[], right: ArtRight, days: number): Promise<LineMessage[]> {
+async function publishOffers(env: Env, db: D1Database, origin: string, userId: string, offers: Offer[], right: ArtRight, days: number, greet = "", extraLines: string[] = []): Promise<LineMessage[]> {
   const by = { sub: offers[0]!.member_sub, name: right.name || "管理者" };
   const pubs: (ScheduleUndo | EdmUndo)[] = [];
   const done: string[] = [];
@@ -457,8 +459,134 @@ async function publishOffers(env: Env, db: D1Database, origin: string, userId: s
   // 中心網址用短網址（例：https://learn.hglobal1985.com/122，杜杜龍 2026-12-16）；沒設短網址才用舊的。
   const short = await db.prepare("SELECT slug FROM short_links WHERE kind = 'center' AND value = ?").bind(offers[0]!.center_label).first<{ slug: string }>().catch(() => null);
   const link = short?.slug ? `${origin}/${short.slug}` : `${origin}/courses?center=${encodeURIComponent(offers[0]!.center_label)}`;
-  const text = [`✅ 已上架：`, ...offers.filter((f) => done.includes(f.id)).map((f) => `・${offerTitle(f)}`), ...bad, link].join("\n");
-  return [textMessage(text), cardMessage("可以收回上架", [`${days} 天內可以收回上架`], [{ label: "收回上架", data: `a=u&id=${undoId}`, display: "收回上架" }])];
+  // 上架成功＝純文字只放中心頁網址（方便轉傳）＋按鈕卡片（讚美、上架了什麼、收回上架；杜杜龍 2026-12-16）。
+  const lines = [...offers.filter((f) => done.includes(f.id)).map((f) => `✅ ${offerTitle(f)}`), ...bad, ...extraLines];
+  return [textMessage(`按此開啟中心頁 👉 ${link}`), pubCard({ undoId, days, greet, lines })];
+}
+
+/** 上架成功的按鈕卡片：綠色標題「✅ 已上架」、讚美、上架了什麼，最下面「收回上架（N天內）」。 */
+export function pubCard(o: { undoId: string; days: number; greet?: string; lines: string[] }): LineMessage {
+  const body: Record<string, unknown>[] = [];
+  if (o.greet) body.push(txt(o.greet, { size: "md", color: "#123B2A" }));
+  for (const t of o.lines) body.push(txt(t, { size: "md", weight: "bold", color: "#123B2A", margin: "sm" }));
+  return {
+    type: "flex",
+    altText: `已上架${o.lines[0] ? `：${o.lines[0].replace(/^✅\s*/, "")}` : ""}`.slice(0, 400),
+    contents: {
+      type: "bubble",
+      size: "mega",
+      header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt("✅ 已上架", { size: "md", weight: "bold", color: "#FFFFFF" })] },
+      ...(body.length ? { body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } } : {}),
+      footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: [postBtn({ label: `收回上架（${o.days}天內）`, data: `a=u&id=${o.undoId}`, display: "收回上架" })] },
+    },
+  };
+}
+
+// ---------- 小編專區（LINE 下方選單第三格，杜杜龍 2026-12-16） ----------
+
+/** 「小編專區」這幾個字（下方選單按了會送出）。 */
+export const isEditorWord = (t: string) => /^\s*小\s*編\s*專\s*區\s*$/.test(t);
+/** 按了「EDM」或選了課表月份後，多久內傳的照片算數（分鐘）。 */
+export const EDITOR_MODE_MIN = 30;
+/** 課表可以選的三個月：上個月、本月、下個月（台灣時間），例 ["2026-11","2026-12","2027-01"]。 */
+export function editorMonths(now = new Date()): string[] {
+  const tw = new Date(now.getTime() + 8 * 3600_000);
+  const base = tw.getUTCFullYear() * 12 + tw.getUTCMonth();
+  return [base - 1, base, base + 1].map((n) => `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`);
+}
+/** 一排一樣大的按鈕格子（圖示在上、名稱在下），和「你要開放給誰看？」同一個樣子。 */
+const tileRow = (tiles: { emoji: string; title: string; data: string; display: string }[]) => ({
+  type: "box",
+  layout: "horizontal",
+  spacing: "sm",
+  margin: "sm",
+  contents: tiles.map((t) => ({
+    type: "box",
+    layout: "vertical",
+    flex: 1,
+    spacing: "xs",
+    paddingTop: "10px",
+    paddingBottom: "10px",
+    cornerRadius: "12px",
+    borderWidth: "1px",
+    borderColor: "#CFE0D6",
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    action: { type: "postback", label: t.title.slice(0, 20), data: t.data.slice(0, 300), displayText: t.display.slice(0, 300) },
+    contents: [txt(t.emoji, { size: "xl", align: "center" }), txt(t.title, { size: "md", weight: "bold", color: "#123B2A", align: "center" })],
+  })),
+});
+/** 小編專區的按鈕卡片：綠色標題、讚美、一個問題、一排按鈕。 */
+function askCard(title: string, greet: string, question: string, tiles: Parameters<typeof tileRow>[0]): LineMessage {
+  const body: Record<string, unknown>[] = [];
+  if (greet) body.push(txt(greet, { size: "md", color: "#123B2A" }));
+  body.push(txt(question, { size: "md", weight: "bold", color: "#123B2A", margin: greet ? "md" : "none" }));
+  body.push(tileRow(tiles));
+  return {
+    type: "flex",
+    altText: question.slice(0, 400),
+    contents: { type: "bubble", size: "mega", header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(title, { size: "md", weight: "bold", color: "#FFFFFF" })] }, body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } },
+  };
+}
+const NO_EDITOR = "你目前沒有中心或團隊管理員身分，無法使用小編專區。";
+const memberOfLine = (db: D1Database, userId: string) => db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(userId).first<{ member_sub: string }>().then((r) => r?.member_sub ?? null);
+
+/** 按了下方選單「小編專區」：沒有管理員身分就說不能用；有的話問要上傳 EDM 還是課表。 */
+export async function editorStart(db: D1Database, sub: string, hello: string): Promise<LineMessage[]> {
+  const right = await artRightOf(db, sub);
+  if (!right) return [textMessage(NO_EDITOR)];
+  return [askCard("✏️ 小編專區", editorPraise(hello), `要上傳「${right.centerLabel}」的？`, [
+    { emoji: "🖼️", title: "EDM", data: "a=ed&k=edm", display: "小編專區：EDM" },
+    { emoji: "📅", title: "課表", data: "a=ed&k=sch", display: "小編專區：課表" },
+  ])];
+}
+
+/** 小編專區的按鈕：課表先問月份；選好了（EDM 或課表月份）就記下來，等他傳照片。 */
+async function editorPick(db: D1Database, userId: string, q: URLSearchParams, hello: () => Promise<string>): Promise<LineMessage[]> {
+  const sub = await memberOfLine(db, userId);
+  const right = sub ? await artRightOf(db, sub) : null;
+  if (!sub || !right) return [textMessage(NO_EDITOR)];
+  const kind = q.get("k") === "edm" ? "edm" : "schedule";
+  const months = editorMonths();
+  const ym = q.get("ym") ?? "";
+  if (kind === "schedule" && !months.includes(ym)) {
+    const greet = editorPraise(await hello().catch(() => ""));
+    return [askCard("📅 課表", greet, "要覆蓋哪一個月？", months.map((m) => ({ emoji: "📅", title: `${Number(m.slice(5))}月`, data: `a=ed&k=sch&ym=${m}`, display: `${Number(m.slice(5))}月課表` })))];
+  }
+  await db
+    .prepare("INSERT INTO line_editor_mode (line_user_id, member_sub, kind, ym, center_key, center_label) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, kind = ?3, ym = ?4, center_key = ?5, center_label = ?6, created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+    .bind(userId, sub, kind, kind === "schedule" ? ym : "", right.centerKey, right.centerLabel)
+    .run();
+  return [textMessage(kind === "edm" ? "📸 好的！請傳 EDM 照片給我" : `📸 好的！請傳 ${Number(ym.slice(5))} 月課表照片給我`)];
+}
+
+export type EditorMode = { kind: "edm" | "schedule"; ym: string; center_key: string; center_label: string; member_sub: string };
+/** 這個 LINE 帳號現在是不是在「小編專區」等照片（按了之後 30 分鐘內）。 */
+export function editorModeOf(db: D1Database, userId: string): Promise<EditorMode | null> {
+  return db
+    .prepare(`SELECT kind, ym, center_key, center_label, member_sub FROM line_editor_mode WHERE line_user_id = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${EDITOR_MODE_MIN} minutes')`)
+    .bind(userId)
+    .first<EditorMode>()
+    .catch(() => null);
+}
+
+/**
+ * 小編專區等照片時傳來的這一批：照片直接上架到他的中心（EDM 全部上架、最多 10 張；課表只用第一張，覆蓋選好的月份），
+ * 上架完就結束小編專區。這一批沒有照片回 null（照一般儲存櫃回覆，小編專區繼續等）。
+ */
+export async function editorPublish(env: Env, db: D1Database, origin: string, o: { userId: string; mode: EditorMode; items: { id: string; kind: string }[]; greet: string }): Promise<LineMessage[] | null> {
+  const imgs = o.items.filter((i) => i.kind === "image");
+  if (!imgs.length) return null;
+  await db.prepare("DELETE FROM line_editor_mode WHERE line_user_id = ?").bind(o.userId).run();
+  const right = await artRightOf(db, o.mode.member_sub);
+  if (!right || (!right.admin && right.centerKey !== o.mode.center_key)) return [textMessage(NO_EDITOR)];
+  const pick = o.mode.kind === "schedule" ? imgs.slice(0, 1) : imgs.slice(0, 10);
+  const batch = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const dates = new Map((await db.prepare(`SELECT id, event_date FROM locker_items WHERE id IN (${pick.map(() => "?").join(",")})`).bind(...pick.map((i) => i.id)).all<{ id: string; event_date: string | null }>()).results.map((r) => [r.id, r.event_date]));
+  const offers: Offer[] = pick.map((i) => ({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 16), batch, item_id: i.id, kind: o.mode.kind, center_key: o.mode.center_key, center_label: o.mode.center_label, ym: o.mode.kind === "schedule" ? o.mode.ym : "", event_date: o.mode.kind === "edm" ? (dates.get(i.id) ?? null) : null, status: "offer", member_sub: o.mode.member_sub, line_user_id: o.userId }));
+  await db.batch(offers.map((f) => db.prepare("INSERT INTO line_offers (id, batch, line_user_id, member_sub, item_id, kind, center_key, center_label, ym, event_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(f.id, f.batch, f.line_user_id, f.member_sub, f.item_id, f.kind, f.center_key, f.center_label, f.ym, f.event_date)));
+  const rest = o.items.length - pick.length;
+  return publishOffers(env, db, origin, o.userId, offers.map((f) => ({ ...f, created_at: new Date().toISOString() })) as Offer[], right, await undoDaysOf(db), o.greet, rest > 0 ? [`另外 ${rest} 個檔案存進儲存櫃`] : []);
 }
 
 // ---------- 例行清理 ----------

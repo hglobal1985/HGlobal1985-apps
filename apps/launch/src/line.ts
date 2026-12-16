@@ -10,14 +10,14 @@ import { notify, ranks } from "./core/base.ts";
 import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
-import { babyName, chatOrSave, politeReply, praiseLine } from "./line-phrases.ts";
+import { babyName, chatOrSave, editorPraise, politeReply, praiseLine } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
 import { streamToR2 } from "./material-files.ts";
 import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
-import { buildOffers, handlePostback, itemsLabel, levelLabelsOf, levelLinks, newUndo, platinumBadgeOf, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
+import { buildOffers, editorModeOf, editorPublish, editorStart, isEditorWord, handlePostback, itemsLabel, levelLabelsOf, levelLinks, newUndo, platinumBadgeOf, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
 import { isFounder } from "./core/founder.ts";
 import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
 
@@ -243,7 +243,11 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
     try {
       // 按了訊息卡片上的按鈕（收回、上架；杜杜龍 2026-12-16）：LINE 給一個新的免費回覆機會。
       if (ev.type === "postback") {
-        await replyMessages(env, ev.replyToken, await handlePostback(env, db, origin, userId, ev.postback?.data ?? ""));
+        const helloOf = async () => {
+          const b = await bindOf(db, userId);
+          return b ? babyName(await realNameOf(env, db, b.member_sub).catch(() => "")) : "";
+        };
+        await replyMessages(env, ev.replyToken, await handlePostback(env, db, origin, userId, ev.postback?.data ?? "", helloOf));
         continue;
       }
       // 封鎖官方帳號：不再是好友，重新綁定時要從「加好友」開始（杜杜龍 2026-12-16 建議二）。
@@ -293,7 +297,16 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
         }
         continue;
       }
-      // 傳「說明」（LINE 下方選單「使用說明」，杜杜龍 2026-12-16）：回使用說明；還沒綁定的人後面接綁定連結。
+      // 下方選單「小編專區」（杜杜龍 2026-12-16）：中心或團隊管理員才能用，問要上傳 EDM 還是課表；沒有管理員身分就說不能用。
+      if (kind === "text" && isEditorWord(text)) {
+        if (bind) await replyMessages(env, ev.replyToken, await editorStart(db, bind.member_sub, babyName(await realNameOf(env, db, bind.member_sub).catch(() => ""))));
+        else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
+        }
+        continue;
+      }
+      // 傳「說明」（打字；下方選單原本的「使用說明」，杜杜龍 2026-12-16）：回使用說明；還沒綁定的人後面接綁定連結。
       if (kind === "text" && isHelpWord(text)) {
         const mine = bind ? await lockerCodePath(env, bind.member_sub).catch(() => null) : null;
         const help = await T("help", { 儲存櫃連結: `${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}`, 收回天數: await undoDaysOf(db) });
@@ -404,10 +417,21 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             // 網址要能複製轉傳才用純文字；只存好 1 個＝那個檔案的專屬網址，多個＝儲存櫃個人首頁；純文字不再放讚美）。
             let textLink = link;
             let single = false;
+            let pubText = "";
             const extra = await (async (): Promise<LineMessage[]> => {
               const ids = results.filter((r) => r.status === "done" && r.message_id).map((r) => r.message_id!);
               const items = ids.length ? await savedItemsOf(db, ids) : [];
               if (!items.length) return [];
+              // 小編專區等照片中（按了 EDM 或課表月份 30 分鐘內）：照片直接上架到他的中心，回「已上架」按鈕卡片（杜杜龍 2026-12-16）。
+              const mode = dest.mine ? await editorModeOf(db, userId) : null;
+              if (mode) {
+                const pub = await editorPublish(env, db, origin, { userId, mode, items, greet: editorPraise(hello) });
+                if (pub) {
+                  const t = pub[0] as { type: string; text?: string };
+                  if (t.type === "text" && t.text) (textLink = ""), (pubText = t.text);
+                  return t.type === "text" ? pub.slice(1) : pub;
+                }
+              }
               const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
               const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
               if (items.length === 1 && dest.owner) {
@@ -418,10 +442,10 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
               const status = [doneSummary(results, where), ...batchReplyText(results, where, "", true).split("\n").filter((t) => t.trim())];
               return [savedCard({ undoId, count: items.length, kinds: items.map((i) => i.kind), days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
-            if (extra.length) {
+            if (extra.length || pubText) {
               bind.last_reply_at = new Date().toISOString();
               await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
-              await reply(env, ev.replyToken, single ? `按此開啟檔案 👉 ${textLink}` : `按此開啟我的儲存櫃 👉 ${link}`, extra);
+              await reply(env, ev.replyToken, pubText || (single ? `按此開啟檔案 👉 ${textLink}` : `按此開啟我的儲存櫃 👉 ${link}`), extra);
             } else if (results.length) await say(batchReplyText(results, where, link));
           }
           await work.catch(() => undefined);

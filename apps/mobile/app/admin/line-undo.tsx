@@ -67,7 +67,7 @@ export default function LineUndoScreen() {
       </Section>
       <Section title="LINE 聊天室下方選單">
         <Card style={{ gap: space.sm }}>
-          <AppText tone="muted">三格：綁定（傳「綁定」）、我的儲存櫃（打開網頁）、使用說明（傳「說明」）。系統自動設定成所有好友的選單，不用登入 LINE 後台，也不花錢。</AppText>
+          <AppText tone="muted">三格：綁定（傳「綁定」）、我的儲存櫃（打開網頁）、小編專區（傳「小編專區」，中心或團隊管理員上傳 EDM／課表）。系統自動設定成所有好友的選單，不用登入 LINE 後台，也不花錢。</AppText>
           <Image source={{ uri: Platform.OS === "web" ? "/line-menu.png" : "https://learn.hglobal1985.com/line-menu.png" }} style={{ width: "100%", aspectRatio: 2500 / 843, borderRadius: 8 }} resizeMode="contain" accessibilityLabel="LINE 選單底圖" />
           {m ? <NoticeBox tone={m.error ? "danger" : m.ok ? "success" : "info"} text={m.error ? `上次設定失敗：${m.error}（6 小時後自動再試，或按下面的按鈕）` : m.ok ? `已設定好（${m.at ? new Date(m.at).toLocaleString("zh-TW") : ""}）` : "等待設定中：10 分鐘內會自動設定好"} /> : null}
           <Button variant="secondary" label="重新設定選單" icon="refresh-outline" onPress={() => void redo()} fullWidth />

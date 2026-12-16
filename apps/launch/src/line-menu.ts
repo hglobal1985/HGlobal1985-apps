@@ -1,12 +1,12 @@
 /**
- * LINE 聊天室下方的選單（圖文選單，杜杜龍 2026-12-16：免費）：三格「綁定」「我的儲存櫃」「使用說明」。
+ * LINE 聊天室下方的選單（圖文選單，杜杜龍 2026-12-16：免費）：三格「綁定」「我的儲存櫃」「小編專區」（2026-12-16 第三格由「使用說明」改成「小編專區」）。
  * 由系統用 Messaging API 自動設定成所有好友的預設選單（不用登入 LINE 後台）；底圖是 apps/mobile/public/line-menu.png（2500×843）。
  * 改了選單內容或底圖就把 MENU_VERSION 換新，下一次排程（每 10 分鐘）會自動重新設定、刪掉舊的。
  * 設定頁「LINE 收回設定」可以看狀態、按「重新設定選單」（排程下一輪就重做）。
  */
 import type { D1Database, Env } from "./d1.ts";
 
-export const MENU_VERSION = "2026-12-16a";
+export const MENU_VERSION = "2026-12-16b";
 const KEY = "line_rich_menu";
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -38,7 +38,7 @@ export const MENU_DEF = {
   areas: [
     { bounds: { x: 0, y: 0, width: 833, height: 843 }, action: { type: "message", label: "綁定", text: "綁定" } },
     { bounds: { x: 833, y: 0, width: 834, height: 843 }, action: { type: "uri", label: "我的儲存櫃", uri: `${SITE}/learning?tab=locker&openExternalBrowser=1` } },
-    { bounds: { x: 1667, y: 0, width: 833, height: 843 }, action: { type: "message", label: "使用說明", text: "說明" } },
+    { bounds: { x: 1667, y: 0, width: 833, height: 843 }, action: { type: "message", label: "小編專區", text: "小編專區" } },
   ],
 };
 
