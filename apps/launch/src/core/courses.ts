@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程資料：課程清單、課程頁、報名狀態（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { gateLinesOf, loadGate } from "./content-gate.ts";
 import { HQ_UNIT, type CourseSummary, type Rank, VIEW_SCOPES, type ViewScope, zoneOf } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { sharerCourseIds } from "./sharers.ts";
@@ -283,6 +284,10 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     // 純教材（materialLike）播放過也算開始學習，列進「學習中」（杜杜龍 2026-12-10）；一般課程照舊（播放超過 1% 或看完一堂）。
     started: state.started.has(row.id) || (state.done.get(row.id) ?? 0) > 0 || (materialLike(row) && state.played.has(row.id)),
     // 只有清單／素材類「符合獎銜就能直接使用」；課程類一律要手動報名（杜杜龍 2026-11-18）。
+    ...(() => {
+      const g = gateLinesOf(ctx.session, row, ctx.gate, state.sharer.has(row.id));
+      return g ? { gateLines: g } : {};
+    })(),
     watchFree: !!ctx.session && materialLike(row) && row.status === "published" && row.price_twd === 0 && row.price_tba !== 1 && (eligibility.get(row.min_rank_code) === true || byPresident(ctx.session, row)),
     diamondFree: row.diamond_free === 1,
     diamondFreeNow: diamondNow,
@@ -384,6 +389,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
   ctx.singleSeries = singleSeries;
   ctx.brands = brands;
   ctx.blocks = blocks;
+  await loadGate(ctx);
   const out = visible.map((r) => {
     const c = summarize(r, ctx, rankMap, state, eligibility);
     return fileCourses.has(r.id) ? { ...c, hasFiles: true } : c;

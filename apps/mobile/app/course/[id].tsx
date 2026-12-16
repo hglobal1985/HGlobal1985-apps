@@ -409,12 +409,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const lockedText = course.isList ? (member ? "獎銜不符，目前無法使用" : "登入並符合獎銜才能使用") : "報名後才能觀看";
   // 報名／審核中的操作固定在頁面下方（底部選單上方），往下看章節、留言時仍然按得到；只是說明文字的（費用未公布、獎銜不符…）留在內容區。
   // 課程類一律手動報名（即使免費或完全公開，登入後都有報名鈕；報名＝訂閱，有更新會通知）；清單／素材類永遠沒有報名鈕（杜杜龍 2026-11-18）。
-  const canRegister = course.enrollment === null && !course.isList; // 訪客也顯示（按下去先登入）；課程類即使免費、完全公開都要先報名（杜杜龍 2026-11-22）
+  const canRegister = course.enrollment === null && !course.isList && !course.gateLines?.length; // 非寰宇限制擋住的課不給報名（報了也不能看，杜杜龍 2026-12-16） // 訪客也顯示（按下去先登入）；課程類即使免費、完全公開都要先報名（杜杜龍 2026-11-22）
   const registerNode = canRegister ? registerButton(course.free, "course") : null;
   const registerIsAction = !!registerNode && ((registerNode as { type?: unknown }).type === Button || (registerNode as { type?: unknown }).type === InviteJoin);
   const stickyAction = course.enrollment === "pending" ? pendingRow() : registerIsAction ? registerNode : null;
   const stickyNotice = registerNode && !registerIsAction ? registerNode : null;
   const needRank = !course.isList ? "請按下方報名按鈕" : !course.eligible && course.minRank.code !== "none" ? `限${course.minRank.name}獎銜以上${course.isList ? "使用" : "報名"}${course.allowPresident ? `（會長也可${course.isList ? "使用" : "報名"}）` : ""}` : null; // 不符合的原因（遮罩上顯示；訪客也看得到門檻，杜杜龍 2026-11-24）
+  // 非寰宇限制最優先（杜杜龍 2026-12-16）：只顯示「請先註冊登入」或「本內容只限寰宇夥伴瀏覽」。
+  const maskLines = course.gateLines ?? [lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])];
 
   // 套裝課程（杜杜龍 2026-11-19）：第一個區塊之前的章節仍在「課程章節」；從第一個區塊起（含放進區塊的章節）都歸區塊管理。
   const nonFull = course.lessons.filter((l) => !l.full);
@@ -700,7 +702,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
             </>
           }
           locked={allLocked}
-          lockedLines={[lockedText, ...(needRank ? [needRank] : [])]}
+          lockedLines={course.gateLines ?? [lockedText, ...(needRank ? [needRank] : [])]}
           albumFocus={album}
           openBlock={block}
           markLesson={mark}
@@ -838,7 +840,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           <View>
           <ChapterList course={chapterView} edit={listEdit} style={allLocked && !editing ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
           {allLocked && !editing ? (
-            <LockMask lines={[lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])]} />
+            <LockMask lines={maskLines} />
           ) : null}
           </View>
         )}
@@ -855,7 +857,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
               {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
-                <LockMask lines={[lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])]} />
+                <LockMask lines={maskLines} />
               ) : null}
             </View>
           </Section>

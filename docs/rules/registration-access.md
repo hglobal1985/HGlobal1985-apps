@@ -45,3 +45,13 @@
 ## 報名留言資料永久刪除、審核頁拿掉「給學員的留言」（杜杜龍 2026-12-14）
 - 舊的報名留言（order_events 的 message 紀錄，共 3 筆）已用 migration 0248 永久刪除；審核紀錄與私人備註保留。
 - 管理者審核頁（app/admin/orders/[id].tsx）拿掉「給學員的留言（選填）」欄位；只有退回／延後／撤銷的原因選「其他」時，才出現「原因說明（必填，學員看得到）」。
+
+## 非寰宇可瀏覽內容（杜杜龍 2026-12-16，全站最優先的瀏覽權限）
+- 瀏覽權限最上層分兩種：**寰宇夥伴**、**非寰宇**（訪客＋登入但不是寰宇夥伴的會員；判斷用中央的 `session.hglobal`，超級管理員不受限）。
+- 非寰宇只能**使用**（播放、下載、點開大圖）符合任一項的內容：主辦單位（預設「安麗公司」）、專區（預設安麗品牌館、安麗官方資源；清單沒設專區算安麗官方資源）、系列（預設寰宇文化、美力之星）。可以用的內容**仍照課程自己的獎銜與報名規則**。
+- 其他內容照樣看得到標題、清單、課程詳細頁，但鎖住並寫原因：訪客「請先註冊登入」、非寰宇會員「本內容只限寰宇夥伴瀏覽」（文字唯一一份：`contract/ui-config.ts` 的 `GATE_GUEST_TEXT`／`GATE_MEMBER_TEXT`）。被擋的課不顯示報名鈕。
+- 中心卡的課表、EDM、中心封面照片：小圖看得到，點了不放大、跳原因；課表圖下方直接寫原因（設定「中心大圖」可關）。
+- 例外：課程管理者、本人分享的課不受限。
+- 設定頁：設定 › 人員與權限 › **非寰宇可瀏覽內容**（`app/admin/content-gate.tsx`，存在 `ui_config.app.contentGate`；上方規則說明、下方可改總開關、主辦單位、專區、系列、中心大圖）。
+- 程式：後端判斷全部在 `apps/launch/src/core/content-gate.ts`（`gateAllows`／`gated`／`gateLinesOf`／`loadGate`），接在 `lockStateOf`、`courseDetail`、`summarize`（清單的 `gateLines`）、`canWatch`（播放擋下回 401/403 並帶原因）、語意搜尋的中心大圖；前端 `lock-reason.ts`（`lockReason`／`canWatchCourse`／`unlockLabel`）、課程頁 `maskLines`、`features/courses/art-gate.ts`（`useArtGate`，中心大圖），共用相簿 `CoverAlbum` 的 `blocked`。
+- **新增任何會播放、下載、放大看內容的地方，都要接上這道門**；測試別的規則時用 `tests/gate-off.ts` 的 `gateOff(db)` 關掉。

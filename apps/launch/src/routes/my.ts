@@ -1,6 +1,7 @@
 /** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { isFounder } from "../core/founder.ts";
 import { saveArtRight } from "../line-actions.ts";
+import { gated, gateText, loadGate } from "../core/content-gate.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
@@ -504,6 +505,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       // 沒有權限的內容也找得到（杜杜龍 2026-11-25）：標上 locked＋原因，畫面在縮圖中央蓋鎖頭；鎖住的圖片不給放大用的圖址。
       const locks = await lockStatesOf(ctx, r.extras.flatMap((h) => (h.courseId ? [h.courseId] : [])));
       const showLocked = (await (await import("../search-settings.ts")).loadSearchSettings(ctx.db)).showLocked !== false;
+      const gate = gated(ctx.session) ? await loadGate(ctx) : null;
+      const artGate = gate?.on && gate.centerArt ? gateText(ctx.session) : null;
       const extras = [];
       for (const h of r.extras) {
         const lk = h.courseId ? locks.get(h.courseId) : undefined;
@@ -511,6 +514,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
           if (!showLocked) continue;
           const { image: _image, ...rest } = h;
           extras.push({ ...rest, locked: true, lockLines: lk.lines });
+        } else if (!h.courseId && h.image && artGate) {
+          // 非寰宇限制（杜杜龍 2026-12-16）：中心 EDM／課表等不屬於課程的大圖，訪客與非寰宇會員不能放大。
+          const { image: _image, ...rest } = h;
+          extras.push({ ...rest, locked: true, lockLines: [artGate] });
         } else extras.push(h);
       }
       return { ...r, extras };

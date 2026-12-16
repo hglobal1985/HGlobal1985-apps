@@ -9,6 +9,7 @@ import { layoutOf } from "@/theme/layout";
 import { space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { EdmLightbox, lightboxItem } from "./edm-viewer";
+import { artBlocked, useArtGate } from "./art-gate";
 import { STAGE_PHONE_H } from "@/ui/stage-frame";
 import { CoverEditButton } from "./cover-edit-button";
 import { CoverBadges, type CoverStats } from "./cover-stats";
@@ -42,6 +43,7 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
   const thumb = useThumb();
   const [open, setOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const gate = useArtGate(); // 非寰宇限制：不能放大的原因（null＝可以，杜杜龍 2026-12-16）
   const [boxW, setBoxW] = useState(0);
   const images = media.filter((x) => x.kind === "image");
   // 至尊模式（inline）也跟課程卡封面同一個高度：手機 STAGE_PHONE_H，其他 16:9（杜杜龍 2026-12-09）。
@@ -54,7 +56,7 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
     <View onLayout={inline ? (e) => setBoxW(Math.round(e.nativeEvent.layout.width)) : undefined} style={[styles.box, url ? { backgroundColor: "#fff" } : null, frame]}>
       {media.length && heroW ? (
         <View style={{ position: "absolute", left: 0, top: 0, width: heroW, height: full }}>
-          <CoverCarousel items={media} width={heroW} height={full} paused={openId !== null} onOpen={setOpenId} />
+          <CoverCarousel items={media} width={heroW} height={full} paused={openId !== null} onOpen={(id) => artBlocked(gate) || setOpenId(id)} />
         </View>
       ) : url ? (
         <Image source={{ uri: thumb(resolveUrl(url), winW) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
@@ -87,7 +89,7 @@ export function CenterHero({ art, media = [], stats, title, onEditCover, inline 
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#shade)" />
       </Svg>
       {/* 點封面任意處放大看原始大圖（杜杜龍 2026-11-17：不再放右上角的放大鈕）；與課程 EDM 放大共用同一個 EdmLightbox（分享、下載、拖曳、放大縮小）。 */}
-      {art && !media.length ? <Pressable accessibilityRole="button" accessibilityLabel="放大中心首頁圖" onPress={() => setOpen(true)} style={StyleSheet.absoluteFill} /> : null}
+      {art && !media.length ? <Pressable accessibilityRole="button" accessibilityLabel={gate ? `中心首頁圖（${gate}）` : "放大中心首頁圖"} onPress={() => artBlocked(gate) || setOpen(true)} style={StyleSheet.absoluteFill} /> : null}
       {/* 訂閱鈕放左上角（杜杜龍 2026-12-16，與課程頁封面一致，原本在左下角）；右下角照舊是點閱次數（共用封面統計模組 cover-stats.tsx）。 */}
       {stats?.subscribe ? (
         <View style={{ position: "absolute", left: 12, top: 10 }} pointerEvents="box-none">

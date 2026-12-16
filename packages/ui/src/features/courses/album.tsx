@@ -27,7 +27,7 @@ const COLS = 3;
  * 與封面輪播是同一份資料（cover_media）：這裡新增的照片與短片，會直接出現在封面輪播；管理者可上傳、整理順序、刪除。
  * 點照片開全螢幕看圖（可左右翻整本相簿）；點影片開播放視窗。
  */
-export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, scope, emptyHint, onMovePhoto }: { /** 區塊相簿：有資料夾管理權限的人，每張照片右上角多一顆「移到資料夾」鈕（杜杜龍 2026-11-26）。 */ onMovePhoto?: (id: string) => void; kind: CoverMediaKind; ownerKey: string; title: string; items: CoverMediaItem[]; canEdit: boolean; onChanged: () => void; /** 中心的儲存區（cover＝封面編輯、edm＝EDM 分頁）；系列、課程不用給。 */ scope?: CoverScope; emptyHint?: string }) {
+export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, scope, emptyHint, onMovePhoto, blocked }: { /** 不能放大看／播放的原因（非寰宇限制，杜杜龍 2026-12-16）：有值時點照片只跳一句話說明，不開大圖。 */ blocked?: string | null; /** 區塊相簿：有資料夾管理權限的人，每張照片右上角多一顆「移到資料夾」鈕（杜杜龍 2026-11-26）。 */ onMovePhoto?: (id: string) => void; kind: CoverMediaKind; ownerKey: string; title: string; items: CoverMediaItem[]; canEdit: boolean; onChanged: () => void; /** 中心的儲存區（cover＝封面編輯、edm＝EDM 分頁）；系列、課程不用給。 */ scope?: CoverScope; emptyHint?: string }) {
   const { c } = useTheme();
   const thumb = useThumb();
   // canEdit＝看的人的權限（兩種模式一樣傳）；要不要顯示排序／刪除等編輯小鈕由模式設定檔決定（至尊模式 adminEdit＝false）。
@@ -74,7 +74,7 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
         {items.map((x, i) => (
           // 已連結教材卡的 EDM 更醒目（杜杜龍 2026-12-09）：整張加粗綠框，下方一條實心綠色「學士帽＋可重播」橫條；點了直接開該課程卡。
           <View key={x.id} style={{ width: tile || "33%", height: tile ? (scope === "edm" ? Math.round((tile * 4) / 3) : tile) : 100, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted, ...(x.courseId ? { borderWidth: 3, borderColor: c.accent } : {}) }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={x.courseId && !editUi ? `開啟課程：${x.courseTitle || ""}` : x.kind === "video" ? "播放影片" : "放大照片"} onPress={() => (x.courseId && !editUi ? router.push(`/course/${x.courseId}` as never) : x.kind === "video" ? setPlay(x) : setView(x.id))} /* 綁定教材卡的 EDM：點了直接開那張課程卡，不放大（杜杜龍 2026-12-09）；編輯狀態仍可放大看 */ style={StyleSheet.absoluteFill}>
+            <Pressable accessibilityRole="button" accessibilityLabel={x.courseId && !editUi ? `開啟課程：${x.courseTitle || ""}` : x.kind === "video" ? "播放影片" : "放大照片"} onPress={() => (x.courseId && !editUi ? router.push(`/course/${x.courseId}` as never) : blocked && !editUi ? flashText(blocked) : x.kind === "video" ? setPlay(x) : setView(x.id))} /* 綁定教材卡的 EDM：點了直接開那張課程卡，不放大（杜杜龍 2026-12-09）；編輯狀態仍可放大看 */ style={StyleSheet.absoluteFill}>
               {x.kind === "image" || x.posterUrl ? <Image source={{ uri: thumb(resolveUrl(x.kind === "video" ? x.posterUrl! : x.url), 480) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: "#222" }]} />}
               {x.kind === "video" ? (
                 <View style={styles.playBadge}>

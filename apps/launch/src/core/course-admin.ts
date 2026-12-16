@@ -1,4 +1,5 @@
 /** 行動大學 API 共用核心：課程管理：管理權限（總部、會長、音控、小編）、教材檔案（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
+import { gateAllows, gated, gateLinesOf, gateText, loadGate } from "./content-gate.ts";
 import { reviewDeskLine } from "./reviewer-rules.ts";
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
@@ -373,6 +374,9 @@ export async function lockStateOf(ctx: Ctx, row: CourseRow, rankMap: Map<string,
   const watchFree = !!s && materialLike(row) && row.status === "published" && row.price_twd === 0 && row.price_tba !== 1 && (row.min_rank_code === "none" || eligibility.get(row.min_rank_code) === true || byPresident(s, row));
   const rankLocked = !manages && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !eligible;
   const scopeBlocked = !manages && !scopeAllows(row.view_scope, s) && !keepsAccess(state, row) && !state.sharer.has(row.id);
+  // 非寰宇可用內容（杜杜龍 2026-12-16）：在獎銜與報名之上；管理者、本人分享的課不受限。
+  const gateLines = gateLinesOf(s, row, await loadGate(ctx), manages || state.sharer.has(row.id));
+  if (gateLines) return { locked: true, manages, lines: gateLines };
   const locked = !state.sharer.has(row.id) && (scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || state.sharer.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree))));
   if (!locked) return { locked: false, manages, lines: [] };
   const need = row.min_rank_code !== "none" ? `限${rankMap.get(row.min_rank_code)?.name ?? row.min_rank_code}獎銜以上使用${row.allow_president === 1 ? "（會長也可）" : ""}` : "";
@@ -565,12 +569,14 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   if (row.block_photos === 1 && ctx.defer) kickFilePhotos(ctx.env, ctx.defer);
   const photosOf = new Map<string, CoverMediaItem[]>();
   for (const r of photoRes.results) photosOf.set(r.owner_key, [...(photosOf.get(r.owner_key) ?? []), coverItem(r)]);
-  const summaryNow = summarize(row, ctx, rankMap, state, eligibility);
+  await loadGate(ctx);
+  const gateLines = gateLinesOf(s, row, ctx.gate, manages || state.sharer.has(id));
+  const summaryNow = { ...summarize(row, ctx, rankMap, state, eligibility), gateLines: gateLines ?? undefined };
   const watchFree = summaryNow.watchFree;
   const admin = manages;
   // 免費課程後來才加上獎銜限制：先前自動完成的報名不算資格，不符合的人看不到章節內容（杜杜龍 2026-11-18）。
   const rankLocked = !admin && row.is_public !== 1 && row.price_twd === 0 && row.price_tba !== 1 && row.invite_only !== 1 && row.min_rank_code !== "none" && !summaryNow.eligible;
-  const lockedAll = !state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree));
+  const lockedAll = !!gateLines || (!state.sharer.has(id) && (!admin || !materialLike(row)) && (rankLocked || !(state.enrolled.has(id) || (row.is_public === 1 && materialLike(row)) || watchFree)));
   const lockOf = (l: { id: string; src?: string }): LockState | undefined => srcLock.get(l.src ?? sourceCourseOf.get(l.id) ?? "");
   // 灰色遮罩上的「審核窗口：…的審核人員是…」（杜杜龍 2026-12-13）：要審核的課（有原價或指定邀請制）、還沒開通的登入會員才查。
   const reviewDesk = lockedAll && s && (row.price_twd > 0 || row.invite_only === 1) ? await reviewDeskLine(ctx, s.sub, s.center?.key ?? null, s.center?.label ?? null).catch(() => "") : "";
@@ -663,8 +669,23 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
 }
 
 /** 能否觀看：管理員可預覽；其他人需已報名並開通該課程（完全公開的課程不用報名）。 */
-export async function canWatch(ctx: Ctx, courseId: string): Promise<boolean> {
+export async function canWatch(ctx: Ctx, courseId: string, opts: { soft?: boolean } = {}): Promise<boolean> {
   const s = ctx.session;
+  // 非寰宇可用內容（杜杜龍 2026-12-16）：不在範圍內的一律不能播放（管理者、本人分享的課除外）。
+  if (gated(s)) {
+    const g = await loadGate(ctx);
+    const c = g.on ? await ctx.db.prepare("SELECT host_unit, zone, is_list, series, host_center_key, created_by_sub FROM courses WHERE id = ?").bind(courseId).first<{ host_unit: string | null; zone: string | null; is_list: number; series: string | null; host_center_key: string | null; created_by_sub: string }>() : null;
+    if (c && !gateAllows(c, g)) {
+      // 擋下時直接告訴原因（訪客「請先註冊登入」、非寰宇「本內容只限寰宇夥伴瀏覽」）；soft＝只回 false。
+      const deny = () => (opts.soft ? false : fail(s ? 403 : 401, "hglobal_only", gateText(s)));
+      if (!s) return deny();
+      if (!(await sharerCourseIds(ctx.db, s.sub)).has(courseId)) {
+        const rights = await rightsOf(ctx);
+        const can = rights.any ? courseCan(rights, s, c) : null;
+        if (!can || !(can.edit || can.remove || can.restore)) return deny();
+      }
+    }
+  }
   if (!s) {
     // 訪客：只有完全公開、已上架的「清單／教材類」可以看；課程類一律要登入並手動報名（杜杜龍 2026-11-22）。
     const pub = await ctx.db.prepare(`SELECT 1 AS ok FROM courses WHERE id = ? AND is_public = 1 AND invite_only = 0 AND status = 'published' AND ${MATERIAL_LIKE_SQL}`).bind(courseId).first();
