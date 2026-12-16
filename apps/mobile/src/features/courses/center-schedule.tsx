@@ -159,7 +159,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   if (!sel) return null;
   // 方案 A（杜杜龍 2026-12-11 從五款挑選）：中間大字月份、左右箭頭換月份；
   // 2026-12-11 杜杜龍再調整：左右互換——左＝下一個月（較新）、右＝上一個月（更早）（items 由新到舊）；點中間月份標題回到本月（預設那一張）。
-  // 下面課表圖（依原比例、寬度撐滿），再下面淡綠地址條（點了開導航）、停車資訊條，最下面「看歷年課表 ›」。
+  // 2026-12-16 杜杜龍：課表圖放最上面，月份與左右箭頭移到課表圖下方；再下面淡綠地址條（點了開導航）、停車資訊條，最下面「看歷年課表 ›」。
   const at = items.findIndex((x) => x.ym === sel.ym);
   const older = items[at + 1];
   const newer = items[at - 1];
@@ -172,6 +172,10 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   );
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      </Pressable>
+      {/* 月份標題與左右切換整塊放在課表圖下方（杜杜龍 2026-12-16）。 */}
       <View style={styles.head}>
         <Arrow to={newer} dir="back" kind="newer" />
         <Pressable accessibilityRole="button" accessibilityLabel={sel.ym === def ? `${ymLabel(sel.ym)}課表` : `${ymLabel(sel.ym)}課表，點一下回到本月`} disabled={sel.ym === def} onPress={() => setPicked(null)} style={{ flex: 1, alignItems: "center", minHeight: 48, justifyContent: "center" }}>
@@ -184,9 +188,6 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
         </Pressable>
         <Arrow to={older} dir="forward" kind="older" />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
-        <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-      </Pressable>
       {/* 交通資訊卡（杜杜龍 2026-12-11 選方案 4）：地址與停車合成一個淡綠框、細線分隔。
           停車每筆＝「名稱｜網址」（有網址右邊「導航 ›」可點）、只有名稱（純文字提醒，i 圖示）、或只有網址（自動叫「停車場 N」）。 */}
       <TrafficBox address={address} addressUrl={addressUrl} parking={parking} />
