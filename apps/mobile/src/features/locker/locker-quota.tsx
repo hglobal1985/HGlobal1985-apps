@@ -66,39 +66,45 @@ export const LOCKER_FOREVER_TEXT = `LINE 聊天室的照片、影片、檔案過
  */
 export function LockerForever() {
   const { c } = useTheme();
-  const [open, setOpen] = useState(false);
-  const [top, setTop] = useState(0);
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [areaH, setAreaH] = useState(0);
+  const [cardH, setCardH] = useState(0);
   const box = useRef<any>(null); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const show = () => box.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => { setTop((y + h) / pageZoom() + 10); setOpen(true); });
-  const close = () => setOpen(false);
-  useBackToClose(close, open);
-  const ic = (
-    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
-      <Icon name="infinite" size={26} color={c.accent} />
-    </View>
+  const show = () => box.current?.measureInWindow((x: number, y: number, w: number, h: number) => { const z = pageZoom(); setCardH(0); setAt({ x: x / z, y: y / z, w: w / z, h: h / z }); });
+  const close = () => setAt(null);
+  useBackToClose(close, !!at);
+  // 說明卡放在橫幅正下方；下面放不下就改放上方；兩邊都放不下就貼齊畫面底部（杜杜龍 2026-12-16 回報：說明卡被畫面底部切掉、看不到「知道了」）。
+  const GAP = 10;
+  const M = 12;
+  const cardTop = !at || !areaH || !cardH ? 0 : at.y + at.h + GAP + cardH <= areaH - M ? at.y + at.h + GAP : at.y - GAP - cardH >= M ? at.y - GAP - cardH : Math.max(M, areaH - M - cardH);
+  const bar = (onPress: () => void, label: string) => (
+    // 整條橫幅都可以點（不只右邊的 i：右下角綠色＋有時會蓋住 i）。
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.sm, backgroundColor: c.accent, borderRadius: 14, paddingVertical: 6, paddingLeft: 10, paddingRight: 4, opacity: pressed ? 0.85 : 1 })}>
+      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+        <Icon name="infinite" size={26} color={c.accent} />
+      </View>
+      <AppText numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "900", color: "#FFFFFF" }}>
+        {LOCKER_FOREVER_TITLE}
+      </AppText>
+      <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="information-circle-outline" size={30} color="#FFFFFF" />
+      </View>
+    </Pressable>
   );
   return (
     <>
-      <View ref={box} accessibilityRole="summary" style={{ flexDirection: "row", alignItems: "center", gap: space.sm, backgroundColor: c.accent, borderRadius: 14, paddingVertical: 8, paddingHorizontal: 10 }}>
-        {ic}
-        <AppText numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "900", color: "#FFFFFF" }}>
-          {LOCKER_FOREVER_TITLE}
-        </AppText>
-        <Pressable accessibilityRole="button" accessibilityLabel="看說明" onPress={show} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="information-circle-outline" size={32} color="#FFFFFF" />
-        </Pressable>
-      </View>
-      <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
-        <Pressable accessibilityLabel="關閉說明" onPress={close} style={[StyleSheet.absoluteFill, dimStyle]} />
-        <View style={{ position: "absolute", top, left: 0, right: 0, alignItems: "center", paddingHorizontal: space.md }}>
-          <View style={{ width: "100%", maxWidth: 520, backgroundColor: c.surface, borderRadius: 16, padding: space.lg, gap: space.sm }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-              <Icon name="infinite" size={26} color={c.accent} />
-              <AppText style={{ flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "900", color: c.accentText }}>{LOCKER_FOREVER_TITLE}</AppText>
+      <View ref={box} collapsable={false}>{bar(show, "看「檔案永久保存」的說明")}</View>
+      <Modal transparent visible={!!at} animationType="fade" onRequestClose={close}>
+        <View style={StyleSheet.absoluteFill} onLayout={(e) => setAreaH(e.nativeEvent.layout.height)}>
+          <Pressable accessibilityLabel="關閉說明" onPress={close} style={[StyleSheet.absoluteFill, dimStyle]} />
+          {/* 被點的那條橫幅浮在暗化背景上面，看得出說明是它的。 */}
+          {at ? <View style={{ position: "absolute", left: at.x, top: at.y, width: at.w }}>{bar(close, "關閉說明")}</View> : null}
+          {at ? (
+            <View onLayout={(e) => setCardH(e.nativeEvent.layout.height)} style={{ position: "absolute", left: at.x, width: at.w, top: cardTop, opacity: cardH && areaH ? 1 : 0, backgroundColor: c.surface, borderRadius: 16, padding: space.lg, gap: space.sm }}>
+              <AppText style={{ fontSize: 16, lineHeight: 26 }}>{LOCKER_FOREVER_TEXT}</AppText>
+              <Button label="知道了" onPress={close} fullWidth />
             </View>
-            <AppText style={{ fontSize: 16, lineHeight: 26 }}>{LOCKER_FOREVER_TEXT}</AppText>
-            <Button label="知道了" onPress={close} fullWidth />
-          </View>
+          ) : null}
         </View>
       </Modal>
     </>
