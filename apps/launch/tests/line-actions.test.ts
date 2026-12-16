@@ -187,3 +187,15 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.match(replies.at(-1)![0]!.text!, /7/, "說明裡帶收回天數");
   assert.deepEqual(pushes, [], "完全不用推播");
 });
+
+test("重複的課表／EDM 說清楚是和哪一張同一張（杜杜龍 2026-12-16）", async () => {
+  const { duplicateTextFor } = await import("../src/core/locker.ts");
+  const db = createTestDb();
+  const ins = (id: string, kind: string, ym: string, ev: string | null, status: string) =>
+    db.prepare("INSERT INTO line_offers (id, batch, line_user_id, member_sub, item_id, kind, center_key, center_label, ym, event_date, status) VALUES (?, 'b', 'U1', 's', ?, ?, 'k', '桃園中心', ?, ?, ?)").bind(id + kind, id, kind, ym, ev, status).run();
+  await ins("i1", "schedule", "2026-12", null, "done");
+  await ins("i2", "edm", "", "2026-12-20", "offer");
+  assert.equal(await duplicateTextFor(db, "image", { id: "i1", name: "LINE照片_1.avif" }), "這張課表和「桃園中心 2026 年 12 月課表」是同一張，所以不重複存。");
+  assert.equal(await duplicateTextFor(db, "image", { id: "i2", name: "x" }), "這張 EDM 和「桃園中心 EDM（活動 12/20）」是同一張，所以不重複存。");
+  assert.match(await duplicateTextFor(db, "image", { id: "i3", name: "LINE照片_3.avif" }), /這個照片已經存過了（「LINE照片_3\.avif」）/);
+});
