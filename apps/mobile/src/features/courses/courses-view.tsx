@@ -422,6 +422,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const centerPage = flat && activeCenter !== ALL;
   // 中心頁三個分頁一律都在（相簿、EDM、清單），不顯示數量（杜杜龍 2026-11-21）；沒點過時才依內容挑預設。
   const [tabPicked, setTabPicked] = useState(false);
+  // 每次進入中心卡（換中心、或離開後再進來）第一頁一律是「課表」（杜杜龍 2026-12-16，全部中心統一）：清掉上一個中心點過的分類標籤。
+  // 從中心卡點進課程再返回（中心沒變）則維持剛才看的分類標籤。
+  useEffect(() => {
+    setTabPicked(false);
+    setKindTab("course");
+  }, [activeCenter]);
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
