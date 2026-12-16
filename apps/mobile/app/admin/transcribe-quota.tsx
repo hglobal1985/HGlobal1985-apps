@@ -41,11 +41,14 @@ export default function TranscribeQuotaScreen() {
   const rankName = (code: string) => list.find((r) => r.code === code)?.name ?? code;
   const pick = () => Object.fromEntries(KEYS.map((k) => [k, config.app[k]])) as Pick<typeof config.app, (typeof KEYS)[number]>;
   const [v, setV] = useState(pick);
-  useEffect(() => setV(pick()), KEYS.map((k) => JSON.stringify(config.app[k]))); // eslint-disable-line react-hooks/exhaustive-deps
+  // touched＝杜杜龍真的動過欄位才算「有修改」。設定從伺服器更新進來的那一瞬間，畫面上的值會短暫和新設定不同；
+  // 以前那一瞬間被當成「有修改」，離開前詢問的機制就多記又退掉一筆瀏覽紀錄，進這一頁會卡成一片白（杜杜龍 2026-12-17 回報）。
+  const [touched, setTouched] = useState(false);
+  useEffect(() => (setV(pick()), setTouched(false)), KEYS.map((k) => JSON.stringify(config.app[k]))); // eslint-disable-line react-hooks/exhaustive-deps
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
-  const dirty = KEYS.some((k) => JSON.stringify(v[k]) !== JSON.stringify(config.app[k]));
-  const set = (p: Partial<typeof v>) => setV((x) => ({ ...x, ...p }));
+  const dirty = touched && KEYS.some((k) => JSON.stringify(v[k]) !== JSON.stringify(config.app[k]));
+  const set = (p: Partial<typeof v>) => (setTouched(true), setV((x) => ({ ...x, ...p })));
   const tiers = v.transcribeTiers;
   const setTier = (i: number, p: Partial<{ rank: string; min: number }>) => set({ transcribeTiers: tiers.map((x, n) => (n === i ? { ...x, ...p } : x)) });
   const dup = new Set(tiers.map((t) => t.rank).filter((r, i, a) => a.indexOf(r) !== i));
@@ -68,7 +71,7 @@ export default function TranscribeQuotaScreen() {
       setSaving(false);
     }
   };
-  const discard = () => setV(pick());
+  const discard = () => (setV(pick()), setTouched(false));
   useUnsavedPrompt({ dirty, save, discard });
 
   // 特殊會員
