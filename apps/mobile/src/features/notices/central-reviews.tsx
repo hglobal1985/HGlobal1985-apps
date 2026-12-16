@@ -58,8 +58,8 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
   const [, setTick] = useState(0);
   const rerender = () => setTick((n) => n + 1);
   const [editing, setEditing] = useState<CentralReview | null>(null);
-  const history = useApi<HistoryRow[]>(data.available ? "/central-reviews/history" : null);
-  if (!data.available) return null;
+  // 已處理紀錄：審核人員看自己處理過的、一般會員看自己的申請（通知頁「審核」標籤，杜杜龍 2026-12-16）。
+  const history = useApi<HistoryRow[]>("/central-reviews/history");
   const rankName = (code: unknown) => ranks.data?.find((r) => r.code === code)?.name ?? text(code);
   const show = (r: CentralReview, v: unknown) => (r.field_key === "rank" ? rankName(v) : text(v));
   const decide = async (r: CentralReview, decision: "approve" | "reject", value?: unknown, valueLabel?: string) => {
@@ -86,6 +86,8 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
   const list = pendingCentral(data);
   return (
     <View style={{ gap: space.sm }}>
+      {data.available ? (
+      <>
       <View style={styles.head}>
         <Icon name="ribbon-outline" size={18} color={c.accentText} />
         <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
@@ -145,6 +147,15 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
           ) : null}
         </Card>
       )}
+      </>
+      ) : !history.loading && !history.data?.length ? (
+        <Card style={{ alignItems: "center", gap: 2 }}>
+          <AppText variant="headline">還沒有審核紀錄</AppText>
+          <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>
+            你在會員資料申請的獎銜、教育中心，審核完成後會列在這裡。
+          </AppText>
+        </Card>
+      ) : null}
       {editing ? <EditApproveSheet review={editing} onClose={() => setEditing(null)} onPick={(v, label) => (setEditing(null), void decide(editing, "approve", v, label))} /> : null}
       {/* 已處理的申請紀錄（杜杜龍 2026-11-19；2026-11-22 改頭像清單、依日期分組）：審核完成後保留在這裡，不會消失。 */}
       {history.data?.length
