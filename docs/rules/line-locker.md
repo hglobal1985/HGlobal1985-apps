@@ -542,3 +542,11 @@
 - **M4A 怎麼變成每分鐘一段**：整個 M4A 先存 R2 → `core/audio-extract.ts`（原本手機端的取聲音程式搬到伺服器；一般 MP4 與分段式 MP4〔moof〕都支援，用 ffmpeg 產生的四種檔實測過）照索引取出 AAC、每 60 秒存成一小段（`tr-檔案編號/N.aac`）→ 刪掉整個 M4A → 之後和以前一樣一段一段轉文字、轉完刪掉。萬一對方回的是 MP3，仍走原本的 MP3 流程。
 - 存過的設定若是前兩家的主機（youtube-mp310、youtubemp3），`normalizeYtAudio` 自動換成新預設；每天上限預設改成 20。金鑰仍是同一個機密 `RAPIDAPI_KEY`（2026-12-17 紀錄曾出現「Invalid API key」，代表後台存的值不對）。
 - 這家還有「字幕」端點（`/api/v2/subtitles`，不扣下載次數）可以直接拿 YouTube 的字幕；目前沒有使用，杜杜龍要的話再接。
+
+## YouTube 取得聲音：唯一使用「YouTube Audio」youtube-audio1（杜杜龍 2026-12-16 指定；前三家全部撤銷）
+- **服務**：RapidAPI `youtube-audio1.p.rapidapi.com`（codefinitive）。`GET /youtube?url=影片網址&hl=語言`（Shorts 網址自動改走 `/shorts`）。回 `STATUS`：`process`＝製作中（隔幾秒再問同一個網址）、`completed`＝做好（`FILES` 有 Mp3、M4a、Wma、Aac、Ogg、Opus 的下載網址）、其他＝失敗（`MESSAGE` 是原因）。影片最長 8 小時。
+- **這款 API 的參數只有 `url` 與 `hl`**；`hl` 只有 21 種語言（`YT_AUDIO_LANGS`，沒有中文），只影響對方回的說明文字。格式我們只拿 M4A 或 MP3（`format`，預設 M4A；其他四種切不成一分鐘一段，所以後台不給選；選的格式沒有就自動拿另一種）。
+- **文件沒寫欄位大小寫與 `FILES` 的形狀**：`askAudioLink` 先把欄位名稱全部轉小寫，`FILES` 是陣列或「格式 → 網址」物件都接。實際回傳看後台紀錄（`yt_audio_log.detail`）。
+- **次數**：免費方案每月 100 次、用完就停；**每問一次（含問進度）都算 1 次**，所以 `yt_audio_log.calls`（migration 0273）記每次操作實際呼叫幾次，後台顯示本月合計（`ytAudioCallsMonth`）。預設每天最多 5 次操作、最多再問 12 次、每次等 10 秒。
+- **設定固定用這一家**：`normalizeYtAudio` 一律把 `host`／`path` 設成這一家（後台不再有「進階：主機與路徑」）；存過的若是舊服務，次數相關設定回到新預設，開關與檔案上限照舊。金鑰仍是 Cloudflare 機密 `RAPIDAPI_KEY`（後台只顯示有沒有設）。
+- 後台頁 `admin/yt-audio`（只有最高管理者）：目前狀態（含本月呼叫次數與收費說明）、總開關、每天上限、檔案上限、「這款 API 的參數」（語言、格式）、「等待與再試」、測試、最近紀錄；每一項都要有白話中文說明（杜杜龍是新手）。
