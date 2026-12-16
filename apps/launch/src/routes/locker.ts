@@ -6,7 +6,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { publicFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
@@ -335,15 +335,19 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const code = codePath ? codePath.replace(/\/LINE$/i, "") : null;
       const evSet = publicFolderIds(folders, 2);
       const withUrl = <T extends { shareNo?: string; folderId: string },>(it: T): T => ({ ...it, ...(code && it.shareNo ? { shareUrl: `/${code}/${it.shareNo}` } : {}), ...(evSet.has(it.folderId) ? { everyone: true } : {}) });
+      // 可以編輯的人：每個檔案的分享網址帶分享碼 ?t=…（杜杜龍 2026-12-16），拿到連結的人（訪客也可以）只看得到那一個檔案。
+      const toks = new Map<string, string>();
+      if (access.edit) await Promise.all([...results, ...(await deepP).results].map(async (r) => { const t = await itemShareToken(ctx.env, r.id); if (t) toks.set(r.id, t); }));
+      const withTok = <T extends { id: string; shareUrl?: string },>(it: T): T => { const t = toks.get(it.id); return t ? { ...it, shareUrl: `${it.shareUrl ?? `/f/${it.id}`}?t=${t}` } : it; };
       const deepRows = (await deepP).results.filter((r) => below.has(r.folder_id) && (!access.publicOnly || (pubSet.has(r.folder_id) && !(pubRoot && r.public))));
       return {
-        deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
+        deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map(withTok).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "", ...(pubSet.has(it.folderId) ? { public: true } : {}) })),
         locker: await infoP,
         folder: cur ? mark({ ...toFolder(cur, counts), path: pathOf(cur.id), ...(access.publicOnly && !pubSet.has(cur.parent_id) ? { parentId: "" } : {}) }) : null,
         crumbs,
         // 只看得到公開內容的人在最上層：列出「最上面一層」的公開資料夾（它的上層不是公開的）。
         folders: (pubRoot ? folders.filter((f) => pubSet.has(f.id) && !pubSet.has(f.parent_id)) : folders.filter((f) => f.parent_id === folderId)).map((f) => mark({ ...toFolder(f, counts), path: pathOf(f.id) })),
-        items: (await Promise.all(results.map((r) => toItem(ctx.env, r)))).map(withUrl).map((it) => (pubSet.has(it.folderId) ? { ...it, public: true } : it)),
+        items: (await Promise.all(results.map((r) => toItem(ctx.env, r)))).map(withUrl).map(withTok).map((it) => (pubSet.has(it.folderId) ? { ...it, public: true } : it)),
         lockerPath,
         byCode: !!codePath,
         lockerSlug: lockerSlugOf(row),
@@ -603,13 +607,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       }
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const codeP = it.share_code ? lockerCodeOf(ctx.env, it.owner_sub).catch(() => null) : Promise.resolve(null);
-      const { access, full } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60));
+      const { access, full, viaShare } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
       const code = await codeP;
       const item = await toItem(ctx.env, it);
-      return { item: code && item.shareNo ? { ...item, shareUrl: `/${code}/${item.shareNo}` } : item, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full };
+      // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
+      const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
+      const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}) };
     },
   ],
   [
