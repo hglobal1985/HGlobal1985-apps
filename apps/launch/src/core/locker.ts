@@ -4,9 +4,9 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * 誰可以看／編輯、存檔（照片收到就壓縮、影片與檔案邊讀邊存）、有期限的讀取網址、列出資料夾與檔案、掛進「檔案與相簿」。
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
-import { FOUNDER_ROLE } from "./founder.ts";
+import { FOUNDER_ROLE, isFounder } from "./founder.ts";
 import { exifTakenDate } from "./exif-date.ts";
-import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
+import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -300,6 +300,7 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     tier: access.tier,
     counts: usage.counts,
     can: { edit: access.edit, manage: access.manage },
+    ...((await isFounder(ctx.db, row.owner_sub).catch(() => false)) ? { fixedLevel: FOUNDER_LOCKER_LEVEL } : {}),
   };
 }
 

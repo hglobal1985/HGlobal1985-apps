@@ -81,8 +81,10 @@ export function LockerTermsSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** 誰看得到（杜杜龍 2026-12-16 五種權限）：放越前面越多人看得到；預設「我的團隊」。 */
-export const LEVEL_TITLE = (l: LockerLevel) => LOCKER_LEVEL_LABEL[l].title;
-export const levelIcon = (l: LockerLevel) => LOCKER_LEVEL_LABEL[l].icon as IconName;
+/** 權限的名稱與說明（資料不完整，例如舊版快取沒有 level，一律當成預設「我的團隊」，不讓畫面壞掉；2026-12-16 修正）。 */
+export const levelInfo = (l: LockerLevel | undefined | null) => LOCKER_LEVEL_LABEL[l && l in LOCKER_LEVEL_LABEL ? l : LOCKER_LEVEL_DEFAULT];
+export const LEVEL_TITLE = (l: LockerLevel) => levelInfo(l).title;
+export const levelIcon = (l: LockerLevel) => levelInfo(l).icon as IconName;
 /** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
 export function LevelSheet({ name, level, folder, title, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; onPick: (l: LockerLevel) => void; onClose: () => void }) {
   const { c } = useTheme();
@@ -177,7 +179,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("edm") : void toEdm(myCenter))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("calendar-outline")} title="上架成中心課表" subtitle={edmOk ? (rights!.all ? "選中心和月份，放到中心頁的課表" : `選月份，放到 ${myCenter} 的課表`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("schedule") : setPickMonth(myCenter))} /> : null}
         {/* 誰看得到（杜杜龍 2026-12-16 五種權限）：不能改的人看得到這一列、灰色。 */}
-        <SheetRow leading={lead(levelIcon(item.level))} title={`誰看得到：${LEVEL_TITLE(item.level)}`} subtitle={canEdit ? LOCKER_LEVEL_LABEL[item.level].sub : "只有儲存櫃的主人可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
+        <SheetRow leading={lead(levelIcon(item.level))} title={`誰看得到：${LEVEL_TITLE(item.level)}`} subtitle={canEdit ? levelInfo(item.level).sub : "只有儲存櫃的主人可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
         {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
