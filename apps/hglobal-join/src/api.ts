@@ -6,7 +6,7 @@
  * - 管理員：見 central.ts 的 isAdmin。
  * 點餐關閉後，一般人不能新增、修改、刪除、復原（伺服器擋，不只前台）。
  */
-import { isAdmin, KeysUnavailable, legalName, memberOf, verifyWebhook } from "./central.ts";
+import { isAdmin, isSuper, KeysUnavailable, legalName, memberOf, verifyWebhook } from "./central.ts";
 import type { D1Database, Env } from "./env.ts";
 import { checkOrder, cleanConfig, type EventRow, parseConfig, publicEvent, type PublicEvent } from "./event.ts";
 
@@ -117,6 +117,11 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
     if (path === "/admin/events" && method === "POST") return await saveEvent(ctx, null, body);
     if ((m = /^\/admin\/events\/([a-z0-9-]+)$/.exec(path)) && method === "PUT") return await saveEvent(ctx, m[1]!, body);
     if ((m = /^\/admin\/events\/([a-z0-9-]+)$/.exec(path)) && method === "DELETE") return await deleteEvent(ctx, m[1]!);
+    if (path === "/admin/admins" && method === "GET") return await listAdmins(ctx);
+    if ((m = /^\/admin\/admins\/([^/]{1,128})$/.exec(path)) && method === "DELETE") return await removeAdmin(ctx, decodeURIComponent(m[1]!));
+    if (path === "/admin/invites" && method === "POST") return await createInvite(ctx);
+    if ((m = /^\/admin-invite\/([a-z0-9]{12,40})$/.exec(path)) && method === "GET") return await inviteInfo(ctx, m[1]!);
+    if ((m = /^\/admin-invite\/([a-z0-9]{12,40})\/accept$/.exec(path)) && method === "POST") return await acceptInvite(ctx, m[1]!);
     return fail(404, "not_found", "找不到這個功能");
   } catch (e) {
     console.error("api error", path, e instanceof Error ? e.message : "unknown");
@@ -295,7 +300,68 @@ async function deleteEvent(c: Ctx, id: string): Promise<Response> {
   return json({ ok: true });
 }
 
-/** 中央 webhook：member.deleted → 解除這位會員和點餐的連結（點餐內容是本人填的、活動統計要用，保留；不再屬於任何會員）。 */
+// ───── 管理員名單與邀請網址（杜杜龍 2026-12-16：管理員一律在 App 內用邀請網址新增，不靠 Cloudflare 變數） ─────
+export const INVITE_MS = 24 * 60 * 60 * 1000;
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(15))].map((b) => b.toString(36).padStart(2, "0")).join("").slice(0, 24);
+
+/** 管理員名單（中央超級管理員不在名單內，永遠是管理員；名單內的管理員與超級管理員都能邀請、刪除）。 */
+async function listAdmins(c: Ctx): Promise<Response> {
+  const no = await adminOnly(c);
+  if (no) return no;
+  const rows = (await c.db.prepare("SELECT member_sub, name, added_at FROM admins ORDER BY added_at").all<{ member_sub: string; name: string; added_at: number }>()).results;
+  const isSup = await isSuper(c.env, c.who!);
+  return json({ ok: true, me: c.who!.sub, meSuper: isSup, admins: rows.map((r) => ({ sub: r.member_sub, name: r.name || "（未填本名）", addedAt: r.added_at, me: r.member_sub === c.who!.sub })) });
+}
+
+async function removeAdmin(c: Ctx, sub: string): Promise<Response> {
+  const no = await adminOnly(c);
+  if (no) return no;
+  const r = await c.db.prepare("DELETE FROM admins WHERE member_sub = ?").bind(sub).run();
+  if (!r.meta?.changes) return fail(404, "not_found", "名單裡沒有這位管理員（超級管理員不在名單內，不能刪除）");
+  return json({ ok: true });
+}
+
+/** 產生邀請網址：24 小時有效、只能一人使用。 */
+async function createInvite(c: Ctx): Promise<Response> {
+  const no = await adminOnly(c);
+  if (no) return no;
+  const code = newCode();
+  const now = Date.now();
+  const name = await legalName(c.who!).catch(() => "");
+  await c.db.prepare("INSERT INTO admin_invites (code, created_by, created_by_name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)").bind(code, c.who!.sub, name, now, now + INVITE_MS).run();
+  return json({ ok: true, code, url: `${new URL(c.req.url).origin}/admin-invite/${code}`, expiresAt: now + INVITE_MS });
+}
+
+type InviteRow = { code: string; created_by: string; created_by_name: string; expires_at: number; used_by: string | null };
+async function inviteInfo(c: Ctx, code: string): Promise<Response> {
+  const inv = await c.db.prepare("SELECT * FROM admin_invites WHERE code = ?").bind(code).first<InviteRow>();
+  if (!inv) return fail(404, "no_invite", "找不到這個邀請，請向邀請人要新的網址");
+  const already = c.who ? await isAdmin(c.env, c.who) : false;
+  const state = inv.used_by ? "used" : inv.expires_at < Date.now() ? "expired" : "ok";
+  return json({ ok: true, state, inviter: inv.created_by_name, expiresAt: inv.expires_at, already });
+}
+
+async function acceptInvite(c: Ctx, code: string): Promise<Response> {
+  if (!c.who) return fail(401, "unauthenticated", "請先用寰宇會員登入");
+  const inv = await c.db.prepare("SELECT * FROM admin_invites WHERE code = ?").bind(code).first<InviteRow>();
+  if (!inv) return fail(404, "no_invite", "找不到這個邀請，請向邀請人要新的網址");
+  if (inv.used_by && inv.used_by !== c.who.sub) return fail(410, "used", "這個邀請網址已經被使用過了，請向邀請人要新的網址");
+  if (!inv.used_by && inv.expires_at < Date.now()) return fail(410, "expired", "這個邀請網址已經超過 24 小時，請向邀請人要新的網址");
+  const now = Date.now();
+  // 搶先標記已使用（只能一人使用：兩個人同時按，只有一個成功）
+  if (!inv.used_by) {
+    const r = await c.db.prepare("UPDATE admin_invites SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL").bind(c.who.sub, now, code).run();
+    if (!r.meta?.changes) return fail(410, "used", "這個邀請網址已經被使用過了，請向邀請人要新的網址");
+  }
+  const name = await legalName(c.who).catch(() => "");
+  await c.db
+    .prepare("INSERT INTO admins (member_sub, name, added_at, added_by) VALUES (?, ?, ?, ?) ON CONFLICT(member_sub) DO UPDATE SET name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE admins.name END")
+    .bind(c.who.sub, name, now, inv.created_by)
+    .run();
+  return json({ ok: true });
+}
+
+/** 中央 webhook：member.deleted → 從管理員名單移除，並解除這位會員和點餐的連結（點餐內容是本人填的、活動統計要用，保留；不再屬於任何會員）。 */
 async function webhook(req: Request, env: Env): Promise<Response> {
   const raw = await req.text();
   if (!env.CENTRAL_WEBHOOK_SECRET) return fail(503, "not_configured", "webhook 尚未設定");
@@ -311,6 +377,9 @@ async function webhook(req: Request, env: Env): Promise<Response> {
   const fresh = await env.DB.prepare("INSERT INTO webhook_events (id) VALUES (?) ON CONFLICT(id) DO NOTHING").bind(id).run();
   if (!fresh.meta?.changes) return json({ ok: true, duplicate: true });
   if (ev.type === "member.deleted" && typeof ev.member_id === "string" && ev.member_id)
-    await env.DB.prepare("UPDATE orders SET member_sub = NULL WHERE member_sub = ?").bind(ev.member_id).run();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE orders SET member_sub = NULL WHERE member_sub = ?").bind(ev.member_id),
+      env.DB.prepare("DELETE FROM admins WHERE member_sub = ?").bind(ev.member_id),
+    ]);
   return json({ ok: true });
 }

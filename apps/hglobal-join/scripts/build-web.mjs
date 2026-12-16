@@ -1,5 +1,5 @@
 // 把 src/web 的網頁（HTML＋CSS＋JS）組成單一檔案、內嵌進 Worker（輕量網頁版 App：不用 Expo、不用 packages/ui，首頁一次傳完）。
-// 產生 .generated/web.js：export const pages = { order, admin, done }。
+// 產生 .generated/web.js：export const pages = { order, admin, done, invite }。
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dir = new URL("../src/web/", import.meta.url);
@@ -18,7 +18,7 @@ const build = (html, js) =>
     .replace("/*CSS*/", () => css)
     .replace("/*AUTH*/", () => auth)
     .replace("/*JS*/", () => (js ? slim(read(js)) : ""));
-const pages = { order: build("order.html", "app.js"), admin: build("admin.html", "admin.js"), done: build("done.html", "") };
+const pages = { order: build("order.html", "app.js"), admin: build("admin.html", "admin.js"), done: build("done.html", ""), invite: build("invite.html", "invite.js") };
 mkdirSync(new URL("../.generated/", import.meta.url), { recursive: true });
 writeFileSync(new URL("../.generated/web.js", import.meta.url), `export const pages = ${JSON.stringify(pages)};\n`);
 for (const [k, v] of Object.entries(pages)) console.log(`${k}: ${(Buffer.byteLength(v) / 1024).toFixed(1)} KiB`);

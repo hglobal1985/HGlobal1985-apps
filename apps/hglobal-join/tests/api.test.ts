@@ -162,3 +162,38 @@ test("設定整理：不合法的菜單、子選項、服務費都會被修正",
   assert.equal(c.upgrade.enabled, true);
   assert.deepEqual(c.upgrade.drinks, ["熱茶", "冰茶"]);
 });
+
+test("管理員邀請網址：24 小時、只能一人使用；接受後成為管理員；名單內的管理員與超級管理員可以刪除", async () => {
+  const { env, call } = setup();
+  assert.equal((await call("POST", "/admin/invites", { who: "amy" })).status, 403, "不是管理員不能邀請");
+  const inv = await call("POST", "/admin/invites", { who: "super1" });
+  assert.equal(inv.status, 200);
+  assert.match(inv.data.url, /^https:\/\/x\/admin-invite\/[a-z0-9]{12,40}$/);
+  const code = inv.data.code;
+  assert.equal((await call("GET", `/admin-invite/${code}`)).data.state, "ok");
+  assert.equal((await call("POST", `/admin-invite/${code}/accept`)).status, 401, "要先登入");
+  assert.equal((await call("GET", "/me", { who: "amy" })).data.admin, false);
+  assert.equal((await call("POST", `/admin-invite/${code}/accept`, { who: "amy" })).status, 200);
+  assert.equal((await call("GET", "/me", { who: "amy" })).data.admin, true);
+  assert.equal((await call("POST", `/admin-invite/${code}/accept`, { who: "amy" })).status, 200, "同一人再按一次沒關係");
+  const used = await call("POST", `/admin-invite/${code}/accept`, { who: "bob" });
+  assert.equal(used.status, 410);
+  assert.equal((await call("GET", `/admin-invite/${code}`, { who: "bob" })).data.state, "used");
+  // 名單內的管理員也能邀請；過期的不能用
+  const inv2 = (await call("POST", "/admin/invites", { who: "amy" })).data.code;
+  await env.DB.prepare("UPDATE admin_invites SET expires_at = 1 WHERE code = ?").bind(inv2).run();
+  assert.equal((await call("POST", `/admin-invite/${inv2}/accept`, { who: "bob" })).data.error.code, "expired");
+  const inv3 = (await call("POST", "/admin/invites", { who: "amy" })).data.code;
+  assert.equal((await call("POST", `/admin-invite/${inv3}/accept`, { who: "bob" })).status, 200);
+  const list = await call("GET", "/admin/admins", { who: "bob" });
+  assert.deepEqual(list.data.admins.map((a: any) => a.sub), ["amy", "bob"]);
+  assert.equal(list.data.admins[1].me, true);
+  assert.equal(list.data.meSuper, false);
+  assert.equal((await call("GET", "/admin/admins", { who: "super1" })).data.meSuper, true);
+  // 刪除：不是管理員不能刪；超級管理員不在名單內刪不到
+  assert.equal((await call("DELETE", "/admin/admins/amy", { who: "carl" })).status, 403);
+  assert.equal((await call("DELETE", "/admin/admins/super1", { who: "bob" })).status, 404);
+  assert.equal((await call("DELETE", "/admin/admins/amy", { who: "bob" })).status, 200);
+  assert.equal((await call("GET", "/me", { who: "amy" })).data.admin, false);
+  assert.equal((await call("GET", "/me", { who: "super1" })).data.admin, true, "超級管理員永遠是管理員");
+});

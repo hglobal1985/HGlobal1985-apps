@@ -2,7 +2,7 @@
  * Cloudflare Worker 進入點（寰宇點餐系統 hglobal-join，輕量網頁版 App）：
  * - /api/* → API（src/api.ts）
  * - / → 首頁顯示「目前的活動」；/e/<代號> → 指定活動。伺服器直接把活動與點餐資料塞進網頁（不用再等第二趟請求，LINE 裡開也快）。
- * - /admin → 活動管理頁；/auth/done → 中央會員登入回傳頁。
+ * - /admin → 活動管理頁（含管理員名單）；/admin-invite/<代碼> → 管理員邀請頁；/auth/done → 中央會員登入回傳頁。
  */
 import { pages } from "hglobal-join:web";
 import { currentEvent, deviceOf, eventState, getEvent, handleApi } from "./api.ts";
@@ -31,6 +31,7 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (path === "/admin" || path.startsWith("/admin/")) return html(pages.admin);
     if (path === "/auth/done") return html(pages.done);
+    if (/^\/admin-invite\/[a-z0-9]{12,40}\/?$/.test(path)) return html(pages.invite);
     if (path === "/favicon.ico") return new Response(null, { status: 204 });
     const m = /^\/e\/([a-z0-9-]+)\/?$/.exec(path);
     if (path !== "/" && !m) return Response.redirect(url.origin + "/", 302);

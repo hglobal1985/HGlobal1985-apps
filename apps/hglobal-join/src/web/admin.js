@@ -6,7 +6,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var root = $("root");
-  var events = [];
+  var events = [], admins = { admins: [], meSuper: false };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   var toastTimer = null;
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = "none"; }, 2400); }
@@ -47,6 +47,8 @@
     dirtyFn = null;
     window.scrollTo(0, 0);
     root.innerHTML = '<div style="display:flex;gap:10px;margin-bottom:12px"><button class="btn" id="new-ev" style="font-size:1.15rem;padding:14px">＋ 新增活動</button></div><div class="card" id="ev-list"></div>';
+    root.insertAdjacentHTML("beforeend", adminsHtml());
+    wireAdmins();
     $("new-ev").onclick = function () { edit(null, null); };
     $("ev-list").innerHTML = events.length ? events.map(function (e) {
       var pills = (e.closed ? '<span class="pill off">已關閉</span>' : '<span class="pill">開放中</span>') + (e.hidden ? ' <span class="pill hid">不在首頁</span>' : "");
@@ -59,8 +61,49 @@
     };
   }
 
+  // ───── 管理員名單（杜杜龍 2026-12-16：管理員一律在 App 內用邀請網址新增，不靠 Cloudflare 變數） ─────
+  function adminsHtml() {
+    var rows = admins.admins.map(function (a) {
+      return '<div class="ev-row"><div class="t"><b>' + esc(a.name) + (a.me ? "（你）" : "") + "</b><small>" + new Date(a.addedAt).toLocaleDateString("zh-TW") + ' 加入</small></div><button class="tbtn red" data-rm="' + esc(a.sub) + '">刪除</button></div>';
+    }).join("");
+    return '<h2 style="margin:24px 0 8px;font-size:1.25rem">管理員名單</h2><div class="card" id="ad-list">' + (rows || '<p class="empty">名單裡還沒有管理員</p>') + "</div>" +
+      '<p style="color:var(--text-muted);font-size:.95rem;margin:8px 4px">' + (admins.meSuper ? "你是中央超級管理員：" : "") + "中央超級管理員不在名單內，永遠都是管理員。</p>" +
+      '<button class="btn" id="invite" style="background:#fff;color:var(--accent);border:2px solid var(--accent);box-shadow:none">＋ 邀請管理員</button>';
+  }
+  function wireAdmins() {
+    $("ad-list").onclick = function (e) {
+      var b = e.target.closest("[data-rm]");
+      if (!b) return;
+      var a = admins.admins.filter(function (x) { return x.sub === b.getAttribute("data-rm"); })[0];
+      if (!a) return;
+      var p = openModal("<h3>移除「" + esc(a.name) + "」的管理員資格？</h3><p class=\"d\">" + (a.me ? "移除自己之後，你就不能再管理活動了。" : "移除後他就不能再管理活動；之後要再加回來，重新傳邀請網址就好。") + '</p><div class="acts"><button class="b-cancel" id="r-no">取消</button><button class="b-danger" id="r-yes">確定移除</button></div>');
+      p.querySelector("#r-no").onclick = closeModal;
+      p.querySelector("#r-yes").onclick = function () {
+        api("DELETE", "/admin/admins/" + encodeURIComponent(a.sub)).then(function () { closeModal(); toast("已移除"); return load(); }, function (err) { toast(err.message); });
+      };
+    };
+    $("invite").onclick = function () {
+      var btn = $("invite");
+      btn.disabled = true;
+      api("POST", "/admin/invites").then(function (d) {
+        btn.disabled = false;
+        var text = "邀請你成為「寰宇點餐系統」的管理員（24 小時內有效，只能一個人使用）：\n" + d.url;
+        var p = openModal('<h3>邀請管理員</h3><p class="d">把這個網址傳給要當管理員的人（例如 LINE）。對方打開、用寰宇會員登入後按「接受」就成為管理員。<b>24 小時內有效，只能一個人使用。</b></p>' +
+          '<p style="word-break:break-all;background:var(--muted);border-radius:12px;padding:12px;font-size:1rem;margin:0">' + esc(d.url) + "</p>" +
+          '<div class="acts">' + (navigator.share ? '<button class="b-save" id="i-share">分享</button>' : "") + '<button class="b-plain" id="i-copy">複製</button></div><div class="acts" style="margin-top:8px"><button class="b-plain" id="i-close">關閉</button></div>');
+        if (p.querySelector("#i-share")) p.querySelector("#i-share").onclick = function () { navigator.share({ text: text }).catch(function () {}); };
+        p.querySelector("#i-copy").onclick = function () {
+          var ok = function () { toast("已複製邀請網址"); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, function () { toast("複製失敗，請長按網址自己複製"); });
+          else toast("請長按網址自己複製");
+        };
+        p.querySelector("#i-close").onclick = closeModal;
+      }, function (err) { btn.disabled = false; toast(err.message); });
+    };
+  }
+
   function load() {
-    return api("GET", "/admin/events").then(function (d) { events = d.events; showList(); }, function (e) {
+    return Promise.all([api("GET", "/admin/events"), api("GET", "/admin/admins")]).then(function (r) { events = r[0].events; admins = r[1]; showList(); }, function (e) {
       if (e.status === 401) loginCard();
       else message('<p style="font-size:1.15rem;font-weight:700;color:var(--danger)">' + esc(e.message) + '</p><p><a class="lnk" href="/">回到點餐頁</a></p>');
     });
@@ -164,7 +207,7 @@
       api(isNew ? "POST" : "PUT", isNew ? "/admin/events" : "/admin/events/" + ev.id, d).then(function () {
         toast("已儲存");
         start = JSON.stringify(collect());
-        return api("GET", "/admin/events").then(function (r) { events = r.events; leave(); });
+        return load().then(leave);
       }, function (e) { $("f-save").disabled = false; err.textContent = e.message; err.classList.remove("hidden"); err.scrollIntoView({ block: "center" }); });
     }
     $("f").addEventListener("submit", function (e) { e.preventDefault(); save(); });
@@ -183,7 +226,8 @@
         p.querySelector("#d-yes").onclick = function () {
           api("DELETE", "/admin/events/" + ev.id).then(function () {
             closeModal(); toast("已刪除活動");
-            return api("GET", "/admin/events").then(function (r) { events = r.events; start = JSON.stringify(collect()); leave(); });
+            start = JSON.stringify(collect());
+            return load().then(leave);
           }, function (e) { toast(e.message); });
         };
       };
