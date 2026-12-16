@@ -197,3 +197,18 @@ test("管理員邀請網址：24 小時、只能一人使用；接受後成為�
   assert.equal((await call("GET", "/me", { who: "amy" })).data.admin, false);
   assert.equal((await call("GET", "/me", { who: "super1" })).data.admin, true, "超級管理員永遠是管理員");
 });
+
+test("中央超級管理員：讀本人職務 eligibility/context 的 super_admin（杜杜龍 2026-12-16 回報已登入卻不是管理員）", async () => {
+  const { isSuper, setCentralFetch } = await import("../src/central.ts");
+  const env: Env = { DB: createTestDb() };
+  const calls: string[] = [];
+  setCentralFetch(async (url) => {
+    calls.push(url);
+    if (url.endsWith("/v1/eligibility/context")) return new Response(JSON.stringify({ member_id: "m_boss", roles: [{ role: "super_admin" }] }), { status: 200 });
+    return new Response("{}", { status: 400 });
+  });
+  assert.equal(await isSuper(env, { sub: "m_boss", token: "t" }), true);
+  setCentralFetch(async (url) => (url.endsWith("/v1/eligibility/context") ? new Response(JSON.stringify({ member_id: "m_x", roles: [{ role: "reviewer" }] }), { status: 200 }) : new Response("{}", { status: 403 })));
+  assert.equal(await isSuper(env, { sub: "m_x", token: "t" }), false);
+  assert.ok(calls.some((u) => u.includes("/v1/eligibility/context")));
+});
