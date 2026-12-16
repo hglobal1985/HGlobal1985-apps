@@ -17,6 +17,7 @@ import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type 
 import { readPoster } from "./edm-vision.ts";
 import { LOCKER_POSTER_MIN_TEXT } from "./locker-ocr.ts";
 import { editorPraise } from "./line-phrases.ts";
+import { loadReplies, replyText } from "./core/line-replies.ts";
 
 export type LineMessage = Record<string, unknown>;
 const GREEN = "#0C603C";
@@ -461,11 +462,12 @@ async function publishOffers(env: Env, db: D1Database, origin: string, userId: s
   const link = short?.slug ? `${origin}/${short.slug}` : `${origin}/courses?center=${encodeURIComponent(offers[0]!.center_label)}`;
   // 上架成功＝純文字只放中心頁網址（方便轉傳）＋按鈕卡片（讚美、上架了什麼、收回上架；杜杜龍 2026-12-16）。
   const lines = [...offers.filter((f) => done.includes(f.id)).map((f) => `✅ ${offerTitle(f)}`), ...bad, ...extraLines];
-  return [textMessage(`按此開啟中心頁 👉 ${link}`), pubCard({ undoId, days, greet, lines })];
+  const title = replyText(await loadReplies(db), "edPubTitle", { 中心: offers[0]!.center_label });
+  return [textMessage(`按此開啟中心頁 👉 ${link}`), pubCard({ undoId, days, greet, lines, title })];
 }
 
 /** 上架成功的按鈕卡片：綠色標題「✅ 已上架」、讚美、上架了什麼，最下面「收回上架（N天內）」。 */
-export function pubCard(o: { undoId: string; days: number; greet?: string; lines: string[] }): LineMessage {
+export function pubCard(o: { undoId: string; days: number; greet?: string; lines: string[]; /** 綠色標題（設定 › LINE 自動回覆，預設「✅ 已上架 | 中心」）。 */ title?: string }): LineMessage {
   const body: Record<string, unknown>[] = [];
   if (o.greet) body.push(txt(o.greet, { size: "md", color: "#123B2A" }));
   for (const t of o.lines) body.push(txt(t, { size: "md", weight: "bold", color: "#123B2A", margin: "sm" }));
@@ -475,7 +477,7 @@ export function pubCard(o: { undoId: string; days: number; greet?: string; lines
     contents: {
       type: "bubble",
       size: "mega",
-      header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt("✅ 已上架", { size: "md", weight: "bold", color: "#FFFFFF" })] },
+      header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(o.title || "✅ 已上架", { size: "md", weight: "bold", color: "#FFFFFF", wrap: true })] },
       ...(body.length ? { body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } } : {}),
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: [postBtn({ label: `收回上架（${o.days}天內）`, data: `a=u&id=${o.undoId}`, display: "收回上架" })] },
     },
@@ -528,6 +530,12 @@ function askCard(title: string, greet: string, question: string, tiles: Paramete
     contents: { type: "bubble", size: "mega", header: { type: "box", layout: "vertical", paddingAll: "14px", backgroundColor: GREEN, contents: [txt(title, { size: "md", weight: "bold", color: "#FFFFFF" })] }, body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: body } },
   };
 }
+/** 「🏓 活動EDM」→ 圖示＋名稱（第一個空格切開；設定 › LINE 自動回覆可改）。 */
+export const splitBtn = (s: string) => {
+  const t = s.trim();
+  const i = t.search(/\s/);
+  return i > 0 ? { emoji: t.slice(0, i), title: t.slice(i).trim() } : { emoji: "", title: t };
+};
 const NO_EDITOR = "你目前沒有中心或團隊管理員身分，無法使用小編專區。";
 const memberOfLine = (db: D1Database, userId: string) => db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(userId).first<{ member_sub: string }>().then((r) => r?.member_sub ?? null);
 
@@ -535,9 +543,12 @@ const memberOfLine = (db: D1Database, userId: string) => db.prepare("SELECT memb
 export async function editorStart(db: D1Database, sub: string, hello: string): Promise<LineMessage[]> {
   const right = await artRightOf(db, sub);
   if (!right) return [textMessage(NO_EDITOR)];
-  return [askCard("✏️ 小編專區", editorPraise(hello), `要上傳「${right.centerLabel}」的？`, [
-    { emoji: "🖼️", title: "EDM", data: "a=ed&k=edm", display: "小編專區：EDM" },
-    { emoji: "📅", title: "課表", data: "a=ed&k=sch", display: "小編專區：課表" },
+  const r = await loadReplies(db);
+  const edm = splitBtn(r.edEdmBtn);
+  const sch = splitBtn(r.edSchBtn);
+  return [askCard(replyText(r, "edStartTitle", { 中心: right.centerLabel }), editorPraise(hello), `要上傳「${right.centerLabel}」的？`, [
+    { ...edm, data: "a=ed&k=edm", display: `小編專區：${edm.title}` },
+    { ...sch, data: "a=ed&k=sch", display: `小編專區：${sch.title}` },
   ])];
 }
 
@@ -549,15 +560,18 @@ async function editorPick(db: D1Database, userId: string, q: URLSearchParams, he
   const kind = q.get("k") === "edm" ? "edm" : "schedule";
   const months = editorMonths();
   const ym = q.get("ym") ?? "";
+  const r = await loadReplies(db);
+  const edm = splitBtn(r.edEdmBtn);
+  const sch = splitBtn(r.edSchBtn);
   if (kind === "schedule" && !months.includes(ym)) {
     const greet = editorPraise(await hello().catch(() => ""));
-    return [askCard("📅 課表", greet, "要覆蓋哪一個月？", months.map((m) => ({ emoji: "📅", title: `${Number(m.slice(5))}月`, data: `a=ed&k=sch&ym=${m}`, display: `${Number(m.slice(5))}月課表` })))];
+    return [askCard(replyText(r, "edMonthTitle", { 中心: right.centerLabel }), greet, "要覆蓋哪一個月？", months.map((m) => ({ emoji: sch.emoji, title: `${Number(m.slice(5))}月`, data: `a=ed&k=sch&ym=${m}`, display: `${Number(m.slice(5))}月${sch.title}` })))];
   }
   await db
     .prepare("INSERT INTO line_editor_mode (line_user_id, member_sub, kind, ym, center_key, center_label) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, kind = ?3, ym = ?4, center_key = ?5, center_label = ?6, created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
     .bind(userId, sub, kind, kind === "schedule" ? ym : "", right.centerKey, right.centerLabel)
     .run();
-  return [textMessage(kind === "edm" ? "📸 好的！請傳 EDM 照片給我" : `📸 好的！請傳 ${Number(ym.slice(5))} 月課表照片給我`)];
+  return [textMessage(kind === "edm" ? `📸 好的！請傳${edm.title}照片給我` : `📸 好的！請傳 ${Number(ym.slice(5))} 月${sch.title}照片給我`)];
 }
 
 export type EditorMode = { kind: "edm" | "schedule"; ym: string; center_key: string; center_label: string; member_sub: string };

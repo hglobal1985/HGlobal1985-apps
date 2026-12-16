@@ -121,7 +121,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   await hook([tap("U1", pick.replace("l=private", "l=link"))]);
   assert.match(replies.at(-1)![0]!.text!, /^\S.*(照片|好東西).*👇\nhttps?:\/\/\S+\?t=[\w-]{12}$/, "可以直接轉貼給朋友的分享語氣＋連結");
   await hook([tap("U1", pick.replace("l=private", "l=team"))]);
-  assert.match(replies.at(-1)![0]!.text!, /夥伴.*👇\nhttps?:\/\/\S+$/, "團隊：轉貼給團隊夥伴的語氣");
+  assert.match(replies.at(-1)![0]!.text!, /團隊.*👇\nhttps?:\/\/\S+$/, "團隊：轉貼給團隊夥伴的語氣");
   assert.doesNotMatch(replies.at(-1)![0]!.text!, /\?t=/, "團隊的連結不帶分享碼");
   await hook([tap("U1", pick)]);
   assert.equal(pushes.length, 0, "只用免費的回覆");
@@ -207,31 +207,32 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.match(replies.at(-1)![0]!.text!, /沒有中心或團隊管理員身分，無法使用小編專區/);
   await hook([say("U1", "e1", "小編專區")]);
   const ask = replies.at(-1)!;
-  assert.match(JSON.stringify(ask), /小編專區.*要上傳「台北中心」的？/);
+  assert.match(JSON.stringify(ask), /✏️ 小編專區 \| 台北中心.*要上傳「台北中心」的？/, "綠色標題加中心名稱");
   const kinds = allBtns(ask).map((b) => b.label);
-  assert.deepEqual(kinds, ["EDM", "課表"]);
+  assert.deepEqual(kinds, ["活動EDM", "中心課表"]);
+  assert.ok(!JSON.stringify(ask).includes("📅"), "圖示不用有日期的");
   await hook([tap("U1", allBtns(ask)[1]!.data)]);
   const months = allBtns(replies.at(-1)!);
   assert.equal(months.length, 3, "上個月、本月、下個月");
   assert.match(months.map((b) => b.label).join(","), /^\d{1,2}月,\d{1,2}月,\d{1,2}月$/);
-  assert.match(JSON.stringify(replies.at(-1)), /要覆蓋哪一個月？/);
+  assert.match(JSON.stringify(replies.at(-1)), /📋 中心課表 \| 台北中心.*要覆蓋哪一個月？/);
   const ym = /ym=(\d{4}-\d{2})/.exec(months[1]!.data)![1]!;
   await hook([tap("U3", months[1]!.data)]);
   assert.match(replies.at(-1)![0]!.text!, /無法使用小編專區/, "別人按也不行");
   await hook([tap("U1", months[1]!.data)]);
-  assert.match(replies.at(-1)![0]!.text!, /請傳 \d{1,2} 月課表照片給我/);
+  assert.match(replies.at(-1)![0]!.text!, /請傳 \d{1,2} 月中心課表照片給我/);
   aiText = "風景照";
   await hook([img("U1", "e2")]);
   last = replies.at(-1)!;
   assert.match(last[0]!.text!, /^按此開啟中心頁 👉/);
-  assert.match(JSON.stringify(last[1]), new RegExp(`✅ 已上架.*台北中心 ${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5))} 月課表`));
+  assert.match(JSON.stringify(last[1]), new RegExp(`✅ 已上架 \\| 台北中心.*台北中心 ${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5))} 月課表`));
   assert.ok(await db.prepare("SELECT 1 FROM center_schedules WHERE center_key = '台北中心' AND ym = ?").bind(ym).first(), "直接覆蓋選好的月份");
   // 上架完就結束：再傳一張回到一般儲存櫃回覆
   await hook([img("U1", "e3")]);
   assert.match(replies.at(-1)![0]!.text!, /按此開啟檔案/);
   // EDM
   await hook([tap("U1", "a=ed&k=edm")]);
-  assert.match(replies.at(-1)![0]!.text!, /請傳 EDM 照片給我/);
+  assert.match(replies.at(-1)![0]!.text!, /請傳活動EDM照片給我/);
   await hook([img("U1", "e4")]);
   assert.match(JSON.stringify(replies.at(-1)![1]), /✅ 已上架.*台北中心 EDM/);
   assert.ok(await db.prepare("SELECT 1 FROM cover_media WHERE center_key = '台北中心' AND scope = 'edm'").first(), "放進中心 EDM");
