@@ -170,13 +170,16 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   const calls: string[] = [];
   let mode: "ok" | "limit" | "bad" = "limit";
   let downloads = 0;
+  let asked = 0;
   setAudioFetch((async (u: string, o?: { headers?: Record<string, string> }) => {
     calls.push(String(u));
     if (String(u).includes("rapidapi.com")) {
       assert.equal(o?.headers?.["x-rapidapi-key"], "k");
       if (mode === "limit") return new Response("{}", { status: 429 });
       if (mode === "bad") return new Response(JSON.stringify({ status: "fail", msg: "Video unavailable" }), { status: 200, headers: { "content-type": "application/json" } });
-      return new Response(JSON.stringify({ title: "t", downloadUrl: "https://cdn.example.com/a.mp3" }), { headers: { "content-type": "application/json" } });
+      // 第一次問先回「處理中」，再問才給網址
+      if (!asked++) return new Response(JSON.stringify({ status: "processing", progress: 40 }), { headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ status: "ok", title: "t", link: "https://cdn.example.com/a.mp3" }), { headers: { "content-type": "application/json" } });
     }
     // 對方還在準備檔案：前兩次回 502，第三次才給聲音檔
     downloads++;
@@ -190,7 +193,7 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable/);
     mode = "ok";
     assert.deepEqual(await fetchYoutubeAudio(env, db, it, "u1"), { ok: true });
-    assert.match(calls.find((c) => c.includes("rapidapi"))!, /download\/mp3\?url=https%3A%2F%2Fyoutu\.be/);
+    assert.match(calls.find((c) => c.includes("rapidapi"))!, /youtubemp3\.p\.rapidapi\.com\/dl\?id=dQw4w9WgXcQ$/);
     let t = (await transcriptOf(db, "y2"))!;
     assert.equal(t.partsTotal, 3);
     assert.equal(store.size, 1, "整個聲音檔只存一份");
@@ -222,4 +225,36 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   } finally {
     setAudioFetch(null);
   }
+});
+
+test("自己讀 HTTP 回應：Content-Length、chunked、讀到關閉為止都讀得對", async () => {
+  const { parseHttp } = await import("../src/core/raw-http.ts");
+  const enc = new TextEncoder();
+  // 把一段文字切成零碎的小塊送出，模擬網路
+  const feed = (text: string, step: number) => {
+    const all = enc.encode(text);
+    let i = 0;
+    return new ReadableStream<Uint8Array>({ pull: (c) => (i >= all.length ? c.close() : (c.enqueue(all.subarray(i, i + step)), void (i += step))) }).getReader();
+  };
+  const read = async (text: string, step: number) => {
+    const r = await parseHttp(feed(text, step));
+    return { status: r.status, body: "body" in r ? await new Response(r.body).text() : "", type: "headers" in r ? r.headers["content-type"] : "" };
+  };
+  for (const step of [1, 7, 4096]) {
+    assert.deepEqual(await read("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: 5\r\n\r\nhelloEXTRA", step), { status: 200, body: "hello", type: "audio/mpeg" });
+    assert.deepEqual(await read("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: audio/mpeg\r\n\r\n5\r\nhello\r\n6;x=1\r\n world\r\n0\r\n\r\n", step), { status: 200, body: "hello world", type: "audio/mpeg" });
+    assert.deepEqual(await read("HTTP/1.0 200 OK\r\ncontent-type: audio/mpeg\r\n\r\nuntil close", step), { status: 200, body: "until close", type: "audio/mpeg" });
+  }
+  assert.equal((await parseHttp(feed("garbage", 3))).status, 0);
+});
+
+test("YouTube 取得聲音的設定：存過的舊服務主機自動換成新的；路徑要有 {id} 或 {url}", async () => {
+  const { normalizeYtAudio, DEFAULT_YT_AUDIO } = await import("../src/contract/transcribe.ts");
+  const old = normalizeYtAudio({ enabled: false, dailyCap: 50, host: "youtube-mp310.p.rapidapi.com", path: "/download/mp3?url={url}" });
+  assert.equal(old.host, "youtubemp3.p.rapidapi.com");
+  assert.equal(old.path, "/dl?id={id}");
+  assert.equal(old.enabled, false);
+  assert.equal(old.dailyCap, 50);
+  assert.equal(normalizeYtAudio({ host: "evil.example.com", path: "/x" }).host, DEFAULT_YT_AUDIO.host);
+  assert.equal(normalizeYtAudio({ host: "other.p.rapidapi.com", path: "/get?u={url}" }).path, "/get?u={url}");
 });

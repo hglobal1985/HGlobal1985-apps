@@ -129,7 +129,7 @@ export async function mp3Parts(read: ByteRangeReader, size: number, partSec = 60
 export type YtAudioSettings = {
   /** 總開關：關掉＝檔案頁的「自動取得聲音」按鈕變灰，只能用「選影片或聲音檔」。 */
   enabled: boolean;
-  /** 我們自己設的每天次數上限（保險用；對方免費方案是每天 220 次）。 */
+  /** 我們自己設的每天次數上限（保險用；對方免費方案是每月 50 萬次、每小時 1000 次）。 */
   dailyCap: number;
   /** 聲音檔大小上限（MB）：超過就不下載。 */
   maxMb: number;
@@ -139,16 +139,19 @@ export type YtAudioSettings = {
   retryWaitSec: number;
   /** 服務的主機名稱（RapidAPI 上每個服務各有一個）。換別家服務時才需要改。 */
   host: string;
-  /** 呼叫的路徑，{url} 會換成 YouTube 網址。換別家服務時才需要改。 */
+  /** 呼叫的路徑，{id} 會換成 YouTube 影片編號、{url} 會換成完整網址（至少要有其中一個）。換別家服務時才需要改。 */
   path: string;
 };
-export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 200, maxMb: 600, retries: 8, retryWaitSec: 8, host: "youtube-mp310.p.rapidapi.com", path: "/download/mp3?url={url}" };
+export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 200, maxMb: 600, retries: 8, retryWaitSec: 8, host: "youtubemp3.p.rapidapi.com", path: "/dl?id={id}" };
+/** 最早用的那一家（下載一律 502，杜杜龍 2026-12-17 指示徹底換掉）：存過的設定還是它就自動換成現在的預設。 */
+const OLD_YT_AUDIO_HOST = "youtube-mp310.p.rapidapi.com";
 export function normalizeYtAudio(v: unknown): YtAudioSettings {
   const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const d = DEFAULT_YT_AUDIO;
   const n = (x: unknown, def: number, min: number, max: number) => (typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(min, Math.round(x))) : def);
+  if (r.host === OLD_YT_AUDIO_HOST) r.host = r.path = undefined;
   const host = typeof r.host === "string" && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.rapidapi\.com$/.test(r.host.trim().toLowerCase()) ? r.host.trim().toLowerCase() : d.host;
-  const path = typeof r.path === "string" && /^\/[\w\-./?=&{}%]{1,150}$/.test(r.path.trim()) && r.path.includes("{url}") ? r.path.trim() : d.path;
+  const path = typeof r.path === "string" && /^\/[\w\-./?=&{}%]{1,150}$/.test(r.path.trim()) && /\{(url|id)\}/.test(r.path) ? r.path.trim() : d.path;
   return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: n(r.dailyCap, d.dailyCap, 0, 5000), maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: n(r.retries, d.retries, 0, 20), retryWaitSec: n(r.retryWaitSec, d.retryWaitSec, 2, 30), host, path };
 }
 /** 後台頁看到的狀態。 */
