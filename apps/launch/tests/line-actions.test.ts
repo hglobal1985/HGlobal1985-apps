@@ -100,7 +100,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 1);
 
   // 每一批問「誰看得到」（杜杜龍 2026-12-16）：快速回覆五個按鈕掛在最後一則；先存成「我的團隊」，按了這一批一起改
-  assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "私密"], "寰宇白金以上是創辦人專屬，不列出");
+  assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊", "私密"], "寰宇白金以上是創辦人專屬，不列出");
   assert.ok(!(last[1] as { quickReply?: unknown }).quickReply, "不再用底下橫排的快速回覆（杜杜龍 2026-12-16 方案 A）");
   assert.match(JSON.stringify(last[1]), /"✅ 已上傳成功".*✅ 1 張照片已上傳成功.*你要開放給誰看？/);
   assert.doesNotMatch(JSON.stringify(last[1]), /打開我的儲存櫃|天內可收回|誰看得到？/);
@@ -231,7 +231,8 @@ test("儲存櫃權限名稱可自訂、白金用徽章圖（杜杜龍 2026-12-16
   assert.equal(L.team.title, "我的夥伴");
   assert.equal(L.public.title, "公開", "空白＝預設");
   const card = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask", labels: L, platinumBadge: "https://id.test/platinum.png" }));
-  assert.match(card, /✓我的夥伴/);
+  assert.match(card, /"text":"我的夥伴"/);
+  assert.doesNotMatch(card, /✓|#E6F2EA/, "四個按鈕一樣、不打勾不框預設");
   assert.doesNotMatch(card, /寰宇白金以上/, "白金不列出");
   const fixed = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "platinum", labels: L, platinumBadge: "https://id.test/platinum.png" }));
   assert.match(fixed, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/, "創辦人固定權限那行用白金徽章圖");
