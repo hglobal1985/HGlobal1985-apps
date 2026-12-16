@@ -14,7 +14,7 @@ const wakers = new Set<() => void>();
 function wakeFloats() {
   wakers.forEach((w) => w());
 }
-/** 右下角＋按鈕的大小與位置（features/course-edit/add-material-fab.tsx：直徑 60、離右下各 space.lg）；這組鈕和＋對齊同一條中線、放在＋原本的位置。 */
+/** 右下角的位置：以前＋直徑 60、離右下各 space.lg，這組鈕對齊它的中線。2026-12-16 起＋也縮成 SIZE（杜杜龍），兩者共用 FLOAT_INSET 這個位置。 */
 const FAB = 60;
 const ALONE = space.lg + (FAB - SIZE) / 2;
 /** 浮動鈕的大小、鈕與鈕的間距（＋往上移時用來算高度）。 */

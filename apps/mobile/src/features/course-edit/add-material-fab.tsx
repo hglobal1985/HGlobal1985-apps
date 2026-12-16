@@ -58,17 +58,17 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
   useRegisterFab(wrapRef);
   // 杜杜龍 2026-12-13 永久：「回到頁首／往下」鈕組固定在右下角，＋往上移到它的正上方（同一條中線）；這一頁沒有那組鈕＝＋留在右下角。全站一致。
   const floatsVer = useFloatVersion();
-  const [pos, setPos] = useState<{ right: number; bottom: number }>({ right: space.lg, bottom: space.lg });
+  const [pos, setPos] = useState<{ right: number; bottom: number }>({ right: FLOAT_INSET, bottom: FLOAT_INSET });
   useLayoutEffect(() => {
     const place = () => {
       const f = visibleFloat();
-      if (f == null) return setPos({ right: space.lg, bottom: space.lg });
-      if (typeof f === "number") return setPos({ right: space.lg, bottom: FLOAT_INSET + f * FLOAT_SIZE + (f - 1) * FLOAT_GAP + FLOAT_GAP });
+      if (f == null) return setPos({ right: FLOAT_INSET, bottom: FLOAT_INSET });
+      if (typeof f === "number") return setPos({ right: FLOAT_INSET, bottom: FLOAT_INSET + f * FLOAT_SIZE + (f - 1) * FLOAT_GAP + FLOAT_GAP });
       // 網頁：量浮動鈕組實際的位置，＋放在它正上方、中線對齊。
       const box = (wrapRef.current as unknown as HTMLElement | null)?.parentElement?.getBoundingClientRect();
       if (!box) return;
       const mid = (f.left + f.right) / 2;
-      setPos({ right: Math.round(box.right - mid - 30), bottom: Math.round(box.bottom - f.top + FLOAT_GAP) });
+      setPos({ right: Math.round(box.right - mid - FLOAT_SIZE / 2), bottom: Math.round(box.bottom - f.top + FLOAT_GAP) });
     };
     place();
     if (Platform.OS !== "web" || typeof window === "undefined") return;
@@ -110,7 +110,7 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
           onPress={() => setOpen((v) => !v)}
           style={[styles.fab, { backgroundColor: c.accent }]}
         >
-          <Ionicons name={open ? "close" : "add"} size={36} color={c.textOnAccent} />
+          <Ionicons name={open ? "close" : "add"} size={30} color={c.textOnAccent} />
         </Pressable>
       </View>
     </>
@@ -119,8 +119,9 @@ function AddMaterialFabInner({ onPick, kinds = ["course"] }: { onPick: (k: AddKi
 
 const styles = StyleSheet.create({
   scrim: { ...dimStyle, zIndex: 20 },
-  wrap: { position: "absolute", right: space.lg, bottom: space.lg, alignItems: "flex-end", gap: space.sm, zIndex: 21 },
+  wrap: { position: "absolute", right: FLOAT_INSET, bottom: FLOAT_INSET, alignItems: "flex-end", gap: space.sm, zIndex: 21 },
   menu: { alignItems: "flex-end", gap: space.sm },
   option: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 52, paddingHorizontal: space.lg, borderRadius: radius.pill, borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  fab: { width: 60, height: 60, alignItems: "center", justifyContent: "center", borderRadius: 30, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
+  // 杜杜龍 2026-12-16：縮小成和「回到頁首／往下」鈕一樣大（FLOAT_SIZE），中線對齊。
+  fab: { width: FLOAT_SIZE, height: FLOAT_SIZE, alignItems: "center", justifyContent: "center", borderRadius: FLOAT_SIZE / 2, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 6 },
 });
