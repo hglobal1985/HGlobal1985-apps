@@ -57,8 +57,9 @@ export function useLockerQuota() {
 }
 
 /** 「永遠不會過期」的完整說明（點橫幅右邊的 i 才浮出來）。 */
-export const LOCKER_FOREVER_TITLE = "檔案永久保存，永遠不會過期";
-export const LOCKER_FOREVER_TEXT = `LINE 聊天室的照片、影片、檔案過一段時間就會過期打不開；傳進${LOCKER_NAME}的永遠都在，隨時找得到、分享得出去。重要的資料，現在就傳進來吧！`;
+/** 一行標題（杜杜龍 2026-12-16：字不可以縮小、要完整顯示，所以寫短）。 */
+export const LOCKER_FOREVER_TITLE = "永久保存，永不過期";
+export const LOCKER_FOREVER_TEXT = `LINE 聊天室的照片、影片、檔案放久了會過期打不開。存進${LOCKER_NAME}就永遠都在，隨時找得到、分享得出去。`;
 
 /**
  * 「永遠不會過期」醒目橫幅（杜杜龍 2026-12-16 改成一行）：深綠底、左邊白底方塊裡的「無限」線條圖示（不用 emoji，每支手機長得一樣）、
@@ -83,7 +84,7 @@ export function LockerForever() {
       <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
         <Icon name="infinite" size={26} color={c.accent} />
       </View>
-      <AppText numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "900", color: "#FFFFFF" }}>
+      <AppText style={{ flex: 1, fontSize: 17, lineHeight: 24, fontWeight: "900", color: "#FFFFFF" }}>
         {LOCKER_FOREVER_TITLE}
       </AppText>
       <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
