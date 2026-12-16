@@ -57,31 +57,37 @@ export async function quotaStatsText(env: Env, db: D1Database, sub: string, hell
     return [`${k.emoji} ${k.name}`, `${r.n}${k.unit}｜${sizeText(r.b)}｜${pct(r.b, base)}`];
   });
   lines.push(...(kindLines.length ? kindLines : ["📭 還沒有任何檔案"]), "");
-  if (q.source === "none") {
-    lines.push("🔒 目前的獎銜還不能使用儲存櫃");
-  } else if (unlimited) {
-    lines.push("💾 總容量：不限", `📦 已使用：${sizeText(used)}`);
-  } else {
-    lines.push(`💾 總容量：${gbText(q.gb)}`, `📦 已使用：${sizeText(used)}（${pct(used, total) || "0%"}）`, `✨ 剩餘：${sizeText(Math.max(0, total - used))}`);
-  }
-  // 容量來源（杜杜龍 2026-12-16）：最高獎銜的應得容量（不逐階列）、年資幾年加多少；特別指定或創辦人多給的放「加碼容量」。
+  // 三段標題（杜杜龍 2026-12-16 第三版）：容量總計／容量來源／下個獎銜；冒號拿掉、數字緊接在名稱後面。
+  lines.push("====容量總計====");
+  if (q.source === "none") lines.push("🔒 目前的獎銜還不能使用儲存櫃");
+  else if (unlimited) lines.push("💾 總容量不限", `📦 已使用${sizeText(used)}`);
+  else lines.push(`💾 總容量${gbText(q.gb)}`, `📦 已使用${sizeText(used)}（${pct(used, total) || "0%"}）`, `✨ 剩餘${sizeText(Math.max(0, total - used))}`);
+  // 容量來源：最高獎銜的應得容量（不逐階列）、年資幾年加多少；特別指定或創辦人多給的放「加碼容量」。
   const rankName = (code?: string) => (code ? (rankMap.get(code)?.name ?? code) : "");
   const tierGb = t.source === "tier" ? t.gb : 0;
-  lines.push("", "🎁 容量來源", "🏅 獎銜", t.source === "tier" ? `${rankName(t.myRank) || rankName(t.rank)}｜${t.baseGb ? gbText(t.baseGb) : "不限"}` : `${rankName(t.myRank) || "未取得"}｜0GB`, "⭐ 年資", `${t.level ?? 0}年｜${gbText(t.source === "tier" ? (t.bonusGb ?? 0) : 0)}`);
+  lines.push("", "====容量來源====", "🏅 獎銜", t.source === "tier" ? `${rankName(t.myRank) || rankName(t.rank)}｜${t.baseGb ? gbText(t.baseGb) : "不限"}` : `${rankName(t.myRank) || "未取得"}｜0GB`, "⭐ 年資", `${t.level ?? 0}年｜${gbText(t.source === "tier" ? (t.bonusGb ?? 0) : 0)}`);
   const extra = founder ? "不限（寰宇創辦人）" : q.source === "override" ? (q.gb === 0 ? "不限（特別指定）" : q.gb > tierGb && tierGb > 0 ? `+${gbText(q.gb - tierGb)}（特別指定）` : `特別指定 ${gbText(q.gb)}`) : "無";
-  lines.push("", "🌟 加碼容量", extra);
-  // 鼓勵：完成下一個獎銜可以多拿多少（依獎銜分級的下一級）
+  lines.push("🎁 加碼容量", extra);
+  // 下個獎銜：完成下一個獎銜可以多拿多少（依獎銜分級的下一級）；鼓勵的話每次隨機組合（杜杜龍 2026-12-16）。
   const tiers = app.lockerTiers.map((x) => ({ ...x, order: rankMap.get(x.rank)?.order, name: rankName(x.rank) })).filter((x): x is typeof x & { order: number } => x.order !== undefined).sort((a, b) => a.order - b.order);
   const curOrder = q.source === "tier" ? rankMap.get(q.rank ?? "")?.order : undefined;
   const next = q.source === "tier" ? tiers.find((x) => curOrder !== undefined && x.order > curOrder) : q.source === "none" ? tiers[0] : undefined;
   if (next && !unlimited) {
-    lines.push("");
-    if (next.gb === 0) lines.push(`🚀 完成下一個獎銜「${next.name}」，容量就變成不限！一起加油 💪`);
-    else {
-      const after = next.gb + (q.bonusGb ?? 0);
-      const more = q.source === "tier" ? next.gb - (q.baseGb ?? 0) : after;
-      lines.push(`🚀 完成下一個獎銜「${next.name}」，容量升級到 ${gbText(after)}（多 ${gbText(more)}）！一起加油 💪`);
-    }
+    const after = next.gb + (q.bonusGb ?? 0);
+    const more = q.source === "tier" ? next.gb - (q.baseGb ?? 0) : after;
+    lines.push("", "====下個獎銜====", nextRankCheer(next.name, next.gb === 0 ? null : { more: gbText(more), after: gbText(after) }));
   }
   return lines.join("\n");
+}
+
+const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]!;
+const CHEER_LEAD = ["🚀", "🌈", "🔥", "✨", "🌟", "💎", "🎯", "🏆"] as const;
+const CHEER_DO = ["完成下一個獎銜", "達成下一個獎銜", "晉升", "衝上", "邁向", "拿下"] as const;
+const CHEER_TAIL = ["一起加油 💪", "我們一起往前衝 🏃", "你一定做得到 👍", "期待你的好消息 🎉", "團隊都在為你加油 📣", "每一步都算數 👣", "夢想就在前面 🌄", "堅持就是勝利 🙌", "相信自己 ❤️", "下一個舞台等你 🎤"] as const;
+/** 下個獎銜的鼓勵：開頭圖示、動詞、結尾鼓勵都隨機，每次查都盡量不一樣（杜杜龍 2026-12-16）。gain＝null 表示下一級容量不限。 */
+export function nextRankCheer(name: string, gain: { more: string; after: string } | null): string {
+  const lead = pick(CHEER_LEAD);
+  const verb = pick(CHEER_DO);
+  const what = gain ? pick([`容量升級+${gain.more}（共${gain.after}）`, `容量再多${gain.more}，變成${gain.after}`, `雲端加碼${gain.more}（共${gain.after}）`, `可以多存${gain.more}（共${gain.after}）`]) : pick(["容量就變成不限", "雲端空間直接不限", "從此容量不限"]);
+  return `${lead} ${verb}「${name}」，${what}，${pick(CHEER_TAIL)}`;
 }

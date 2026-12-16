@@ -291,7 +291,9 @@ test("LINE「容量統計」：各類檔案、總容量、剩餘、容量來源�
   assert.match(t, /📸 照片\n1張｜512MB｜25%/);
   assert.match(t, /🎵 音檔\n1個｜10MB/);
   assert.match(t, /🔗 連結 1 個\n/);
-  assert.match(t, /💾 總容量：2GB\n📦 已使用：522MB（25%）\n✨ 剩餘：1.5GB/);
-  assert.match(t, /🎁 容量來源\n🏅 獎銜\n.+｜0GB\n⭐ 年資\n0年｜0GB/);
-  assert.match(t, /🌟 加碼容量\n特別指定 2GB/);
+  assert.match(t, /====容量總計====\n💾 總容量2GB\n📦 已使用522MB（25%）\n✨ 剩餘1.5GB/);
+  assert.match(t, /====容量來源====\n🏅 獎銜\n.+｜0GB\n⭐ 年資\n0年｜0GB\n🎁 加碼容量\n特別指定 2GB/);
+  const { nextRankCheer } = await import("../src/line-quota.ts");
+  assert.match(nextRankCheer("藍寶石", { more: "20GB", after: "61GB" }), /「藍寶石」，.*20GB.*61GB/);
+  assert.match(nextRankCheer("鑽石", null), /「鑽石」，.*不限/);
 });
