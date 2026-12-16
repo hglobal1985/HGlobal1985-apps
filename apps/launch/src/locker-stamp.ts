@@ -50,7 +50,7 @@ export function parseStampDate(raw: string, uploaded?: Date): string | null {
       /* 不是 JSON：下面從文字找 */
     }
   }
-  for (const m of raw.matchAll(/(\d{4})\s*(?:年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日|[/.\-](\d{1,2})[/.\-](\d{1,2}))/g)) {
+  for (const m of raw.matchAll(/(\d{4})\s*(?:年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日|[/.-](\d{1,2})[/.-](\d{1,2}))/g)) {
     cands.push(real(+m[1]!, +(m[2] ?? m[4])!, +(m[3] ?? m[5])!) ?? "");
   }
   const limit = uploaded ? new Date(uploaded.getTime() + 2 * 86_400_000).toISOString().slice(0, 10) : "9999-12-31";
