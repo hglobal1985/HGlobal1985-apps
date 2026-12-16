@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
-import { useBusyLeavePrompt } from "@/lib/busy-leave";
 import { useUiConfig } from "@/state/ui-config";
-import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
+import { useTheme } from "@/theme/theme";
 import { AppText, Button, Card, Check, NoticeBox } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
@@ -18,6 +17,27 @@ export function quotaText(q: TranscribeQuota | undefined): string {
   if (q.unlimited) return "你的逐字稿分鐘數：不限量";
   if (q.limit <= 0) return "你的獎銜目前還不能使用 AI 逐字稿（15% 以上才有）";
   return `今天可以轉 ${minText(q.limit)} 分鐘，已經用了 ${minText(q.used)} 分鐘（每天 0 點重新計算）`;
+}
+
+/** 伺服器回報的「自動取得聲音」進度（有 error＝已經停下來了）。 */
+type FetchProgress = { pct: number; stage: string; error?: string };
+type TrReply = { transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota; fetchProgress?: FetchProgress | null };
+
+/** 進度條＋百分比（杜杜龍 2026-12-17「可否顯示 % 進度條」）。 */
+function PctBar({ pct, label }: { pct: number; label: string }) {
+  const { c } = useTheme();
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
+        <AppText style={{ flex: 1, fontWeight: "700" }}>{label}</AppText>
+        <AppText style={{ fontWeight: "700" }}>{p}%</AppText>
+      </View>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
+        <View style={{ height: 10, borderRadius: 5, width: `${p}%`, backgroundColor: c.accent }} />
+      </View>
+    </View>
+  );
 }
 
 /** 把逐字稿存成文字檔（網頁直接下載；手機 App 沒有下載，改叫出分享選單）。 */
@@ -49,16 +69,22 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   useEffect(() => setQ(quota), [quota]);
   const running = !!tr && tr.enabled && (tr.status === "queued" || tr.status === "working");
   const path = `/locker/items/${encodeURIComponent(itemId)}/transcript`;
-  // 轉換中：上傳者的畫面每 8 秒問一次進度。
+  const [fp, setFp] = useState<FetchProgress | null>(null);
+  const fetching = !!fp && !fp.error;
+  const take = (r: TrReply) => (setTr(r.transcript), setQ(r.transcribeQuota), setFp(r.fetchProgress ?? null));
+  // YouTube 影片：進這一頁先問一次，背景還在取得聲音的話接著顯示進度條（杜杜龍 2026-12-17：按完可以離開，回來看得到）。
   useEffect(() => {
-    if (!isUploader || !running) return;
-    const t = setInterval(() => {
-      api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("GET", path)
-        .then((r) => (setTr(r.transcript), setQ(r.transcribeQuota)))
-        .catch(() => undefined);
-    }, 8000);
+    if (!isUploader || !fromAudio) return;
+    api<TrReply>("GET", path).then(take).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUploader, fromAudio, path]);
+  // 取得聲音中每 2 秒、轉換中每 8 秒問一次進度（只有上傳者）。
+  useEffect(() => {
+    if (!isUploader || !(running || fetching)) return;
+    const t = setInterval(() => void api<TrReply>("GET", path).then(take).catch(() => undefined), fetching ? 2000 : 8000);
     return () => clearInterval(t);
-  }, [isUploader, running, path]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isUploader, running, fetching, path]);
   const toggle = async (on: boolean) => {
     setBusy(true);
     setErr(null);
@@ -73,21 +99,18 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     }
   };
   const [up, setUp] = useState(false);
-  // YouTube 影片：請伺服器自動取得聲音（杜杜龍 2026-12-17）；失敗會回原因。等待時顯示瓢蟲動畫，誤觸上一頁會先提醒（「選影片或聲音檔」已於同日移除）。
+  // YouTube 影片：請伺服器在背景自動取得聲音（杜杜龍 2026-12-17）。按完馬上回來，之後全部在背景做，可以離開這一頁。
   const fromYoutube = async () => {
     setErr(null);
     setUp(true);
     try {
-      const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", `${path}/fetch`, {});
-      setTr(r.transcript);
-      setQ(r.transcribeQuota);
+      take(await api<TrReply>("POST", `${path}/fetch`, {}));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
       setUp(false);
     }
   };
-  useBusyLeavePrompt(up, "正在自動取得聲音，離開這一頁會中斷，要重新再按一次。");
   const ytOff = !config.app.ytAudio.enabled;
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
   // 看的人：沒打開、或還沒有任何文字＝整張卡不顯示。
@@ -96,7 +119,8 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const noQuota = !!q && !q.unlimited && q.limit <= 0;
   // YouTube 影片還沒有逐字稿時，勾選不能按（要先按「自動取得聲音」）。
   const canTurnOn = fromAudio ? !!tr : !noQuota || done || !!tr?.enabled;
-  const progress = tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
+  const trPct = tr && running && !fetching && tr.partsTotal ? (tr.partsDone / tr.partsTotal) * 100 : null;
+  const progress = fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
   return (
     <Card>
       <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 逐字稿</AppText>
@@ -107,16 +131,22 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           {tr?.status === "failed" && tr.enabled && !fromAudio ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
           {fromAudio ? (
             <>
-              <Button label={tr ? "自動取得聲音，再轉一次" : "自動取得聲音，轉成逐字稿"} icon="cloud-download-outline" disabled={ytOff || noQuota || up || running} onPress={() => void fromYoutube()} fullWidth />
+              <Button label={tr ? "自動取得聲音，再轉一次" : "自動取得聲音，轉成逐字稿"} icon="cloud-download-outline" disabled={ytOff || noQuota || up || running || fetching} onPress={() => void fromYoutube()} fullWidth />
               <AppText variant="caption" tone="muted">{ytOff ? "自動取得聲音目前關閉中（由杜杜龍在後台開關）。" : "按下去會由系統去拿這支 YouTube 影片的聲音來轉文字。聲音轉完文字就自動刪除。"}</AppText>
             </>
           ) : null}
-          {up ? (
-            <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.md }}>
-              <LoadingLadybug size={72} />
-              <AppText style={{ textAlign: "center", fontWeight: "700" }}>正在自動取得聲音，可能要一兩分鐘</AppText>
-              <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>請先不要離開這一頁</AppText>
-            </View>
+          {fetching ? (
+            <>
+              <PctBar pct={fp!.pct} label={`正在取得聲音：${fp!.stage}`} />
+              <AppText variant="caption" tone="muted">全部在背景進行，可以先離開這一頁，做好會留在這裡。</AppText>
+            </>
+          ) : null}
+          {fp?.error && !running ? <NoticeBox tone="danger" text={fp.error} /> : null}
+          {trPct != null ? (
+            <>
+              <PctBar pct={trPct} label={`AI 正在轉成文字（${tr!.partsDone}／${tr!.partsTotal} 分鐘）`} />
+              <AppText variant="caption" tone="muted">可以先離開，轉好會留在這裡。</AppText>
+            </>
           ) : null}
         </>
       ) : null}

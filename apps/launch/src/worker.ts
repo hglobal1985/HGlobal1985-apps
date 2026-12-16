@@ -82,6 +82,15 @@ export function createWorker(staticFiles: StaticFiles) {
       res.headers.set("x-frame-options", "DENY");
       return res;
     },
+    /** 背景工作（佇列 learn-jobs，一次一件、最長可以跑 15 分鐘）：目前只有「YouTube 自動取得聲音 → 轉逐字稿」。 */
+    async queue(batch: { messages: { body: unknown; ack(): void }[] }, env: Env): Promise<void> {
+      setSharedKv(env.SHARED);
+      for (const m of batch.messages) {
+        m.ack(); // 不自動重來：失敗的原因會留在進度列，由上傳者自己再按一次
+        const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string };
+        if (b.type === "yt-audio" && b.itemId && b.by) await import("./core/locker-transcribe.ts").then((x) => x.runFetchJob(env, env.DB, b.itemId!, b.by!, 600_000)).catch((e) => console.error("yt audio job", e instanceof Error ? e.message : "error"));
+      }
+    },
     /** 排程（每 10 分鐘）：開課前一天提醒（台灣時間 20:00 後）、補推還沒推播的通知。 */
     async scheduled(_event: unknown, env: Env, exec?: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
       setSharedKv(env.SHARED);

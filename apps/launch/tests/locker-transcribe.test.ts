@@ -231,6 +231,13 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /次數（4 次）用完了/);
     await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, enabled: false } } });
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /關閉中/);
+    // 背景工作：開始前的檢查馬上回原因；失敗把原因留在進度列（回到檔案頁看得到）
+    const { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob } = await import("../src/core/locker-transcribe.ts");
+    assert.match((await canFetchYoutubeAudio(env, db, "u1")) ?? "", /關閉中/);
+    await queueFetchProgress(db, it.id);
+    assert.deepEqual(await fetchProgressOf(db, it.id), { pct: 1, stage: "排隊中，馬上開始" });
+    await runFetchJob(env, db, it.id, "u1", 1000);
+    assert.match((await fetchProgressOf(db, it.id))?.error ?? "", /關閉中/);
   } finally {
     setAudioFetch(null);
   }
