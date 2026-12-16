@@ -1,7 +1,7 @@
 import { sizeText } from "@/features/format";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_NAME, LOCKER_VIS, LOCKER_VIS_LABEL, type LockerFolder, type LockerInfo, type LockerItem, type LockerVisibility, type ShareParts } from "@/api/client";
+import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerItem, type LockerLevel, type ShareParts } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
@@ -10,7 +10,7 @@ import { useApi, useSession } from "@/state/session";
 import { lockerTerms } from "./locker-terms";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, SheetRow } from "@/ui";
+import { AppText, Button, Field, Icon, type IconName, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
@@ -20,7 +20,7 @@ import { sizeLabel } from "./size-input";
 import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
- * Line儲存櫃的各種上拉面板（杜杜龍 2026-12-11）：單一檔案的選單、命名（新增資料夾／改名／新增連結）、搬到資料夾、瀏覽權限、共同協作者。
+ * Line儲存櫃的各種上拉面板（杜杜龍 2026-12-11）：單一檔案的選單、命名（新增資料夾／改名／新增連結）、搬到資料夾、誰看得到。
  * 全部用共用的 BottomSheet／EditSheet（上一頁＝關閉；打到一半會先問）。
  */
 const run = async (job: () => Promise<unknown>, done: () => void, okText?: string) => {
@@ -32,7 +32,6 @@ const run = async (job: () => Promise<unknown>, done: () => void, okText?: strin
     flashText((e as Error).message);
   }
 };
-const origin = () => (Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : "https://learn.hglobal1985.com");
 
 /** 單一檔案的選單：開啟、分享連結、加入清單、下載；有編輯權的人另外有重新命名、搬資料夾、刪除。 */
 /** 使用規則的內容（第一次使用的卡片、驚嘆號面板共用）：條文跟著後台目前的門檻與容量分級。 */
@@ -81,26 +80,20 @@ export function LockerTermsSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）。 */
-export type PublicLevel = 0 | 1 | 2;
-export const levelOf = (x: { public?: boolean; everyone?: boolean }): PublicLevel => (x.everyone ? 2 : x.public ? 1 : 0);
-const LEVELS: { level: PublicLevel; icon: IconName; title: string; sub: string }[] = [
-  { level: 0, icon: "lock-closed-outline", title: "不公開", sub: "只有你、協作者、你的團隊、同中心會員與白金以上領導人看得到" },
-  { level: 1, icon: "people-outline", title: "公開給所有會員", sub: "登入的會員都看得到；沒登入的人會被請去登入" },
-  { level: 2, icon: "earth", title: "完全公開（訪客也能看）", sub: "不用登入，拿到網址的人都看得到；LINE 預覽會顯示檔案本身" },
-];
-export const PUBLIC_LEVEL_TITLE = (l: PublicLevel) => LEVELS[l]!.title;
-/** 選公開程度的上拉面板（檔案、資料夾共用）。folder＝資料夾：裡面每一層都照這個設定。 */
-export function PublicLevelSheet({ name, level, folder, onPick, onClose }: { name: string; level: PublicLevel; folder?: boolean; onPick: (l: PublicLevel) => void; onClose: () => void }) {
+/** 誰看得到（杜杜龍 2026-12-16 五種權限）：放越前面越多人看得到；預設「我的團隊」。 */
+export const LEVEL_TITLE = (l: LockerLevel) => LOCKER_LEVEL_LABEL[l].title;
+export const levelIcon = (l: LockerLevel) => LOCKER_LEVEL_LABEL[l].icon as IconName;
+/** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
+export function LevelSheet({ name, level, folder, title, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; onPick: (l: LockerLevel) => void; onClose: () => void }) {
   const { c } = useTheme();
   return (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline" numberOfLines={2}>
-        「{name}」誰看得到？
+        {title ?? `「${name}」誰看得到？`}
       </AppText>
-      {folder ? <AppText variant="caption" tone="muted">資料夾的設定會套用到裡面每一層的檔案</AppText> : null}
-      {LEVELS.map((x) => (
-        <SheetRow key={x.level} leading={<Icon name={x.icon} size={22} color={c.accent} />} title={x.level === level ? `✓ ${x.title}（目前）` : x.title} subtitle={x.sub} chevron={false} onPress={() => (onClose(), x.level !== level && onPick(x.level))} />
+      {folder ? <AppText variant="caption" tone="muted">裡面每一層的檔案一起改</AppText> : null}
+      {LOCKER_LEVELS.map((l) => (
+        <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (onClose(), l !== level && onPick(l))} />
       ))}
       <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
     </BottomSheet>
@@ -134,7 +127,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
     await run(() => api("POST", `/locker/items/${item.id}/to-edm`, { center }), () => undefined, `已放到 ${center} 的 EDM`);
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  if (pickLevel) return <PublicLevelSheet name={item.name} level={levelOf(item)} onClose={onClose} onPick={(l) => void run(() => api("PUT", `/locker/items/${item.id}`, { public: l }), onChanged, `已改成「${PUBLIC_LEVEL_TITLE(l)}」`)} />;
+  if (pickLevel) return <LevelSheet name={item.name} level={item.level} onClose={onClose} onPick={(l) => void run(() => api("PUT", `/locker/items/${item.id}`, { level: l }), onChanged, `已改成「${LEVEL_TITLE(l)}」`)} />;
   if (addList) return <AddToListSheet target={{ kind: "locker", ref: item.id }} title={item.name} onClose={onClose} />;
   const del = async () => {
     onClose();
@@ -183,8 +176,8 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("edm") : void toEdm(myCenter))} /> : null}
         {item.kind === "image" ? <SheetRow leading={lead("calendar-outline")} title="上架成中心課表" subtitle={edmOk ? (rights!.all ? "選中心和月份，放到中心頁的課表" : `選月份，放到 ${myCenter} 的課表`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("schedule") : setPickMonth(myCenter))} /> : null}
-        {/* 公開程度三選一（杜杜龍 2026-12-12）：不能改的人看得到這一列、灰色。 */}
-        <SheetRow leading={lead(item.everyone ? "earth" : item.public ? "people-outline" : "lock-closed-outline")} title={`誰看得到：${PUBLIC_LEVEL_TITLE(levelOf(item))}`} subtitle={canEdit ? "點一下改成不公開、所有會員，或完全公開（訪客也能看）" : "只有儲存櫃的主人與協作者可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
+        {/* 誰看得到（杜杜龍 2026-12-16 五種權限）：不能改的人看得到這一列、灰色。 */}
+        <SheetRow leading={lead(levelIcon(item.level))} title={`誰看得到：${LEVEL_TITLE(item.level)}`} subtitle={canEdit ? LOCKER_LEVEL_LABEL[item.level].sub : "只有儲存櫃的主人可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
         {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
         {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
         {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
@@ -250,58 +243,12 @@ export function MoveSheet({ owner, current, onClose, onPick }: { owner: string; 
   );
 }
 
-/** 共同協作者（任何獎銜都可以）：用邀請連結加入；主人可以移除、重設邀請連結。 */
-export function MembersSheet({ locker, onClose, onChanged }: { locker: LockerInfo; onClose: () => void; onChanged: () => void }) {
-  const { c } = useTheme();
-  const [token, setToken] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = (reset = false) => api<{ token: string }>("POST", "/locker/invite", { owner: locker.ownerSub, reset }).then((r) => setToken(r.token), (e: Error) => setError(e.message));
-  useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const url = token ? `${origin()}/locker-join?t=${token}` : "";
-  const members = locker.members ?? [];
-  const remove = async (sub: string, name: string) => {
-    if (!(await confirmSheet({ title: "移除共同協作者？", message: `「${name}」之後不能再上傳或整理這個儲存櫃；他已經上傳的檔案會留著。`, confirmLabel: "移除", danger: true }))) return;
-    await run(() => api("DELETE", `/locker/members/${encodeURIComponent(sub)}?owner=${encodeURIComponent(locker.ownerSub)}`), onChanged, "已移除");
-  };
-  const reset = async () => {
-    if (!(await confirmDanger("重設邀請連結？", "舊的邀請連結會立刻失效（已經加入的人不受影響）。", "重設"))) return;
-    await load(true);
-    flashText("已換成新的邀請連結");
-  };
-  return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="headline">共同協作者（{members.length} 位）</AppText>
-      <AppText variant="caption" tone="muted">
-        協作者可以上傳、新增資料夾、整理與刪除檔案，也可以用 LINE 把東西傳進這個儲存櫃；不能改瀏覽權限。任何獎銜的會員都可以。
-      </AppText>
-      {error ? <NoticeBox tone="danger" text={error} /> : null}
-      <Button label="分享邀請連結" icon="person-add-outline" disabled={!token} onPress={() => void shareLink(`邀請你一起使用「${locker.ownerName}」的${LOCKER_NAME}`, url).then((r) => (r === "copied" ? flashText("已複製邀請連結") : undefined), () => undefined)} fullWidth />
-      <AppText variant="caption" tone="muted">
-        把連結傳給對方，對方登入行動大學後按「加入」就完成。
-      </AppText>
-      <SheetScroll>
-        {members.map((m) => (
-          <SheetRow key={m.sub} leading={<Icon name="person-circle-outline" size={26} color={c.accent} />} title={m.name || "會員"} chevron={false} right={<Button variant="cancel" label="移除" onPress={() => void remove(m.sub, m.name || "這位會員")} />} />
-        ))}
-      </SheetScroll>
-      {members.length ? null : (
-        <AppText variant="callout" tone="muted">
-          還沒有共同協作者。
-        </AppText>
-      )}
-      <Button variant="ghost" label="重設邀請連結（讓舊連結失效）" onPress={() => void reset()} fullWidth />
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-    </BottomSheet>
-  );
-}
-
-/** 儲存櫃設定選單（主人／超級管理員）：瀏覽權限、共同協作者、分享儲存櫃。 */
-export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; /** 可以上傳／整理（看得到已用容量）。 */ canEdit?: boolean; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "members" | "url") => void }) {
+/** 儲存櫃設定選單（主人／超級管理員）：網址名稱、分享儲存櫃。 */
+export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; /** 可以上傳／整理（看得到已用容量）。 */ canEdit?: boolean; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "url") => void }) {
   const { c } = useTheme();
   // 原本標題旁驚嘆號的「使用規則」搬進這裡（杜杜龍 2026-12-16）：預設收起，點一下在面板裡展開。
   const [rules, setRules] = useState(false);
   const manage = !!locker.can.manage;
-  const ownerOnly = "只有儲存櫃主人可以設定";
   const share = () => void shareLink(`${locker.ownerName}的${LOCKER_NAME}`, lockerHref(locker.ownerSub, undefined, path, byCode)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined);
   const group = (label: string) => <AppText variant="caption" tone="muted" style={{ fontWeight: "700", marginTop: space.sm }}>{label}</AppText>;
   return (
@@ -312,19 +259,18 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
         <LockerForever />
         {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} /> : null}
         {/* 原本標題下灰色小字的資訊（杜杜龍 2026-12-16 移到這裡）：所屬中心、你看到的範圍。 */}
-        {locker.centerLabel || locker.publicOnly ? (
+        {locker.centerLabel ? (
           <AppText variant="callout" tone="muted">
-            {[locker.centerLabel ? `所屬中心：${locker.centerLabel}` : "", locker.publicOnly ? "你看到的是公開給所有會員的內容" : ""].filter(Boolean).join("\n")}
+            所屬中心：{locker.centerLabel}
           </AppText>
         ) : null}
         <LockerQuotaInfo locker={locker} mine={!!canEdit} />
         {group("管理")}
-        <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={manage ? `${locker.members?.length ?? 0} 位` : ownerOnly} disabled={!manage} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!manage || !path || byCode} onPress={() => onPick("url")} />
-        <SheetRow leading={<Icon name="share-outline" size={22} color={c.accent} />} title="分享這個儲存櫃" subtitle="拿到連結的人要登入，而且符合瀏覽規則才看得到" chevron={false} onPress={share} />
+        <SheetRow leading={<Icon name="share-outline" size={22} color={c.accent} />} title="分享這個儲存櫃" subtitle="每個檔案照自己的「誰看得到」顯示" chevron={false} onPress={share} />
         {lines ? <SheetRow leading={<Icon name="chatbubble-ellipses-outline" size={22} color={c.danger} />} title="解除 LINE 綁定" subtitle={`已綁定：${lines.join("、")}`} chevron={false} onPress={() => (onClose(), onUnbind?.())} /> : null}
         {group("規則")}
-        <SheetRow leading={<Icon name="information-circle-outline" size={22} color={c.accent} />} title="使用規則與誰可以看" subtitle={rules ? "點一下收起" : "你的團隊、同中心會員與白金以上領導人可以看；點一下看完整規則"} chevron={false} right={<Icon name={rules ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />} onPress={() => setRules((v) => !v)} />
+        <SheetRow leading={<Icon name="information-circle-outline" size={22} color={c.accent} />} title="使用規則與誰可以看" subtitle={rules ? "點一下收起" : "每個檔案自己設定誰看得到；點一下看完整規則"} chevron={false} right={<Icon name={rules ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />} onPress={() => setRules((v) => !v)} />
         {rules ? <View style={{ paddingHorizontal: space.xs, paddingBottom: space.sm }}><LockerTermsText compact /></View> : null}
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />

@@ -18,10 +18,38 @@ export const LOCKER_KIND_LABEL: Record<LockerKind, string> = { image: "照片", 
 export const LOCKER_VIS = ["public", "center", "rank", "link", "private"] as const;
 export type LockerVisibility = (typeof LOCKER_VIS)[number];
 export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完全公開", center: "和我同中心的會員可以看", rank: "指定獎銜以上的會員可以看", link: "不公開，但拿到連結的人都可以看", private: "只有我和共同協作者" };
+/**
+ * 五種瀏覽權限（杜杜龍 2026-12-16，取代上面舊的整櫃權限、固定規則、公開程度三選一與共同協作者）：
+ * 每個檔案、每個資料夾各自設定；排在越前面＝越多人看得到。預設「我的團隊」。每批上傳（LINE、App）都詢問。
+ * public＝行動大學所有人（含訪客）；link＝拿到這個檔案連結的人（含訪客），瀏覽儲存櫃時只有團隊與白金以上看得到；
+ * team＝我的上線＋下線（白金以上也看得到）；platinum＝寰宇白金以上；private＝只有自己（超級管理員、創辦人也看不到）。
+ */
+export const LOCKER_LEVELS = ["public", "link", "team", "platinum", "private"] as const;
+export type LockerLevel = (typeof LOCKER_LEVELS)[number];
+export const LOCKER_LEVEL_DEFAULT: LockerLevel = "team";
+export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = {
+  public: { title: "公開", sub: "行動大學所有人（含訪客）", short: "公開", icon: "earth" },
+  link: { title: "有連結的人", sub: "拿到分享連結的人都能看（含訪客）", short: "有連結", icon: "link" },
+  team: { title: "我的團隊", sub: "我的上線＋下線所有人", short: "團隊", icon: "people" },
+  platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", short: "白金以上", icon: "ribbon" },
+  private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed" },
+};
+/** 權限的順位（0＝最多人看得到）。 */
+/** 創辦人（王儷凱老師）從 LINE 傳來的一律不問、固定這個權限（杜杜龍 2026-12-16 例外清單；設定頁只能查看）。 */
+export const FOUNDER_LOCKER_LEVEL: LockerLevel = "platinum";
+export const levelRank = (l: string | null | undefined): number => {
+  const i = LOCKER_LEVELS.indexOf(l as LockerLevel);
+  return i < 0 ? LOCKER_LEVELS.indexOf(LOCKER_LEVEL_DEFAULT) : i;
+};
+export const toLevel = (l: unknown): LockerLevel => (LOCKER_LEVELS.includes(l as LockerLevel) ? (l as LockerLevel) : LOCKER_LEVEL_DEFAULT);
+/**
+ * 看的人和這個儲存櫃的關係＝看得到哪一順位以內（tier）：其他人與訪客 0（只看公開；有連結另外算）、團隊上下線 2、寰宇白金以上 3、主人 4。
+ */
+export const LOCKER_TIER = { everyone: 0, team: 2, platinum: 3, owner: 4 } as const;
 /** 白金以上的會員一律看得到所有人的 Line儲存櫃（杜杜龍 2026-12-11）。 */
 export const LOCKER_VIEW_ALL_RANK = "Platinum";
 /** 使用規則的版本（規則文字有變就加 1，所有會員會再看一次；文字在 mobile 的 features/locker/locker-terms.ts）。 */
-export const LOCKER_TERMS_VERSION = 2; // 2：加「同中心的所有會員」看得到（杜杜龍 2026-12-12），所有會員再看一次
+export const LOCKER_TERMS_VERSION = 3; // 3：改成五種瀏覽權限、移除共同協作者（杜杜龍 2026-12-16）；2：加「同中心的所有會員」（已撤銷）
 export const LOCKER_FOLDER_NAME_MAX = 30;
 export const LOCKER_ITEM_NAME_MAX = 120;
 export const LOCKER_FOLDER_DEPTH_MAX = 6;
@@ -51,10 +79,8 @@ export type LockerItem = {
   source: "line" | "upload";
   by: string;
   createdAt: string;
-  /** 已設成「公開給所有會員」（自己設的，或所在的資料夾是公開的）。 */
-  public?: boolean;
-  /** 完全公開（訪客也能看；含繼承上層資料夾；杜杜龍 2026-12-12）。 */
-  everyone?: boolean;
+  /** 誰看得到（五種之一，杜杜龍 2026-12-16）。 */
+  level: LockerLevel;
   /** 活動日期（LINE 傳來的照片被 AI 認出是活動海報才有，YYYY-MM-DD）。 */
   eventDate?: string;
   /** 照片的拍攝日期（EXIF，YYYY-MM-DD；存檔時從原始檔讀出，杜杜龍 2026-12-16）。縮圖日期：活動日期 ＞ 拍攝日期 ＞ 上傳日期。 */
@@ -62,7 +88,7 @@ export type LockerItem = {
   /** AI 讀出的圖上文字（最多 400 字）。 */
   text?: string;
 };
-export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 已設成「公開給所有會員」（含繼承上層資料夾）。 */ public?: boolean; /** 已設成「完全公開（訪客也能看）」（含繼承上層資料夾；杜杜龍 2026-12-12）。 */ everyone?: boolean };
+export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 誰看得到（五種之一）。 */ level: LockerLevel; };
 export type LockerMember = { sub: string; name: string; avatar: string };
 export type LockerInfo = {
   ownerSub: string;
@@ -76,14 +102,11 @@ export type LockerInfo = {
   quotaBytes: number;
   /** 容量明細（依獎銜時才有）：獎銜的基本容量＋年資等級獎勵（杜杜龍 2026-12-16）。baseGb＝0 表示不限。 */
   quotaParts?: { baseGb: number; level: number; bonusGb: number };
-  /** 看的人只看得到「公開給所有會員」的內容（不是主人、協作者、白金以上）。 */
-  publicOnly?: boolean;
+  /** 看的人看得到哪一順位以內（LOCKER_TIER；主人＝4）。 */
+  tier: number;
   counts: Record<LockerKind, number>;
-  /** edit＝可以上傳、新增資料夾、整理（擁有者、共同協作者、超級管理員）；manage＝可以改瀏覽權限與協作者（擁有者、超級管理員）。 */
+  /** edit＝可以上傳、新增資料夾、整理、改權限（擁有者、超級管理員）；manage＝同 edit（共同協作者已移除，杜杜龍 2026-12-16）。 */
   can: { edit: boolean; manage: boolean };
-  /** 只給能管理的人：共同協作者名單、「不公開連結」的鑰匙。 */
-  members?: LockerMember[];
-  linkToken?: string;
 };
 export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這一層底下所有子資料夾（不論幾層）裡的檔案，新的在前；照片、影片等分類標籤會一起列出（「全部」不列，杜杜龍 2026-12-12）。folderName＝所在的資料夾。 */ deepItems?: (LockerItem & { folderName?: string })[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; /** true＝lockerPath 是會員編號網址（TW9475831/LINE，前面不加 /finder）。 */ byCode?: boolean; lockerSlug: string; rootPath: string | null };
 /** 儲存櫃搜尋（杜杜龍 2026-12-12）：own＝只搜目前這個儲存櫃（預設）；all＝全網站這個人看得到的儲存櫃。 */
@@ -112,10 +135,6 @@ export type LockerMine = {
   lines: { lineName: string; boundAt: string }[];
   /** 自己的儲存櫃（還沒建立＝null；符合資格的人打開這一格就會自動建立）。 */
   locker: LockerInfo | null;
-  /** 我是共同協作者的儲存櫃。 */
-  collab: { ownerSub: string; ownerName: string }[];
-  /** LINE 傳進來的東西放進誰的儲存櫃（''＝自己的）。 */
-  target: string;
   /** 加官方帳號好友的網址（有設定才有）。 */
   addFriendUrl: string | null;
   /** 會員編號確認過了沒（第一次使用要先確認或填寫；沒有自己的儲存櫃＝不用確認）。 */

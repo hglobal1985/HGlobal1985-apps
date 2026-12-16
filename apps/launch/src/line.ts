@@ -7,7 +7,7 @@
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
 import { notify, ranks } from "./core/base.ts";
-import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, lockerRow, memberCanEdit, memberFacts, sameElsewhere } from "./core/locker.ts";
+import { addLockerFile, addLockerLink, duplicateText, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, politeReply } from "./line-phrases.ts";
@@ -17,7 +17,9 @@ import { streamToR2 } from "./material-files.ts";
 import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
-import { buildOffers, handlePostback, itemsLabel, newUndo, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
+import { buildOffers, handlePostback, itemsLabel, levelLine, levelQuickReply, newUndo, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
+import { isFounder } from "./core/founder.ts";
+import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -56,7 +58,8 @@ async function replyMessages(env: Env, replyToken: string | undefined, messages:
   // 卡片被 LINE 退回時，改成只回第一則文字（LINE 退回的回覆不會用掉這次回覆機會）。
   console.error("line reply failed", res?.status ?? "network", res ? (await res.text().catch(() => "")).slice(0, 300) : "");
   if (res && res.status === 400 && messages.length > 1) {
-    const again = await send(messages.slice(0, 1));
+    const qr = messages[messages.length - 1]?.quickReply;
+    const again = await send([{ ...messages[0]!, ...(qr ? { quickReply: qr } : {}) }]);
     if (!again?.ok) console.error("line reply retry failed", again?.status ?? "network");
   }
 }
@@ -383,15 +386,21 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             const results: BatchRow[] = [];
             for (const r of found) if ((await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ? AND replied = 0").bind(r.message_id).run()).meta?.changes) results.push(r);
             // 存好的附一張「收回」卡片；中心管理者的照片像課表／EDM 時卡片上多一顆「上架」（杜杜龍 2026-12-16）。卡片出錯不影響回覆。
+            // 這一批「誰看得到」（杜杜龍 2026-12-16 五種權限）：最後一則訊息掛快速回覆按鈕，按了這一批一起設定（沒按＝我的團隊）。
+            // 創辦人王儷凱老師一律不問，直接是「寰宇白金以上」（例外清單，設定頁可以查看）。
+            const founder = await isFounder(db, bind.member_sub).catch(() => false);
+            let note = "";
             const extra = await (async (): Promise<LineMessage[]> => {
               const ids = results.filter((r) => r.status === "done" && r.message_id).map((r) => r.message_id!);
               const items = ids.length ? await savedItemsOf(db, ids) : [];
               if (!items.length) return [];
               const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
               const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
-              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers })];
+              note = founder ? `\n\n👀 誰看得到：${levelLine(FOUNDER_LOCKER_LEVEL)}` : "\n\n👀 誰看得到？請點選（預設：我的團隊）";
+              const card = savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers });
+              return [founder ? card : { ...card, quickReply: levelQuickReply(undoId) }];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
-            if (results.length) await say(batchReplyText(results, where, link), extra);
+            if (results.length) await say(`${batchReplyText(results, where, link)}${note}`, extra);
           }
           await work.catch(() => undefined);
         })().catch(async (e) => {
@@ -412,25 +421,18 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
 }
 
 /**
- * 這個 LINE 帳號傳來的東西要放進誰的儲存櫃：
- * 有指定（在「我」頁選的）而且仍有權限→照指定；否則自己符合資格→自己的；否則→自己是共同協作者的第一個儲存櫃；都沒有→不收。
+ * 這個 LINE 帳號傳來的東西放進自己的儲存櫃（共同協作者已於杜杜龍 2026-12-16 永久移除）；自己不符合資格就不收。
  */
-export async function destinationOf(env: Env, db: D1Database, bind: { member_sub: string; target_owner: string }): Promise<{ owner: string | null; ownerName: string; mine: boolean; reason: string }> {
+export async function destinationOf(env: Env, db: D1Database, bind: { member_sub: string }): Promise<{ owner: string | null; ownerName: string; mine: boolean; reason: string }> {
   const me = bind.member_sub;
-  if (bind.target_owner && bind.target_owner !== me) {
-    const row = await lockerRow(db, bind.target_owner);
-    if (row && (await memberCanEdit(db, row.owner_sub, me))) return { owner: row.owner_sub, ownerName: row.owner_name, mine: false, reason: "" };
-  }
   if (await canOwnLocker(env, db, me).catch(() => false)) {
     const row = await ensureLocker(db, me, await memberFacts(env, me));
     return { owner: row.owner_sub, ownerName: row.owner_name, mine: true, reason: "" };
   }
-  const collab = await db.prepare("SELECT l.owner_sub, l.owner_name FROM locker_members m JOIN lockers l ON l.owner_sub = m.owner_sub WHERE m.member_sub = ? ORDER BY m.added_at LIMIT 1").bind(me).first<{ owner_sub: string; owner_name: string }>();
-  if (collab) return { owner: collab.owner_sub, ownerName: collab.owner_name, mine: false, reason: "" };
   const cfg = (await loadConfig(db)).app;
   const rankMap = await ranks(db);
   const rankName = rankMap.get(lockerGateRank(cfg, rankMap))?.name ?? "指定獎銜";
-  return { owner: null, ownerName: "", mine: false, reason: `「${LOCKER_NAME}」目前開放給「${rankName}」以上的會員，或是被加為共同協作者的會員使用。` };
+  return { owner: null, ownerName: "", mine: false, reason: `「${LOCKER_NAME}」目前開放給「${rankName}」以上的會員使用。` };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -511,6 +513,8 @@ const doneWith = (note: string) => (note ? `done:${note}` : "done");
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
   if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
+  // 誰看得到（杜杜龍 2026-12-16）：先存成「我的團隊」，等主人按回覆下面的按鈕；創辦人固定「寰宇白金以上」、不用問。
+  const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { pending: true };
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
@@ -518,7 +522,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
       // 純文字：存成文字檔，檔名＝文字開頭（最多 30 個字），點開就是全文；一模一樣的文字再傳一次算重複。
       const body = row.text.trim();
       const title = (body.split(/\r?\n/)[0] ?? "").replace(/[\\/:*?"<>|]/g, " ").trim().slice(0, 30) || "文字";
-      const id = await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id });
+      const id = await addLockerFile(env, db, { owner: dest.owner, by: who, source: "line", name: `${title}.txt`, mime: "text/plain", data: new TextEncoder().encode(`\uFEFF${body}`).buffer as ArrayBuffer, srcRef: row.message_id, ...lv });
       return doneWith(await sameNote(db, [id], "文字"));
     }
     let saved = 0;
@@ -526,7 +530,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
     const linkIds: (string | null)[] = [];
     for (let i = 0; i < urls.length; i++) {
       try {
-        const id = await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}` });
+        const id = await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}`, ...lv });
         if (id) (saved++, linkIds.push(id));
       } catch (e) {
         if (e instanceof LockerError && e.code === "duplicate") dups++;
@@ -550,7 +554,7 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
   const size = Number(res.headers.get("content-length")) || row.file_size || 0;
   const ext = EXT_OF_TYPE[type] ?? (row.kind === "image" ? "jpg" : row.kind === "video" ? "mp4" : row.kind === "audio" ? "m4a" : "bin");
   const name = row.file_name || stampName(row.kind === "image" ? "LINE照片" : row.kind === "video" ? "LINE影片" : row.kind === "audio" ? "LINE語音" : "LINE檔案", row.created_at, ext);
-  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id };
+  const base = { owner: dest.owner, by: who, source: "line" as const, name, mime: row.kind === "file" && type === "application/octet-stream" ? "" : type, srcRef: row.message_id, ...lv };
   if (row.kind === "image" && size <= 40 * 1024 * 1024) {
     const id = await addLockerFile(env, db, { ...base, mime: type.startsWith("image/") ? type : "image/jpeg", data: await res.arrayBuffer() });
     return doneWith(await sameNote(db, [id], "照片"));

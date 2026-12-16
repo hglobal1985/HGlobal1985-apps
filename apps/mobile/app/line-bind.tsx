@@ -67,9 +67,9 @@ export default function LineBindScreen() {
           <NoticeBox tone="success" text="綁定完成！" />
           <NoticeBox
             text={
-              done.eligible || done.collab.length
+              done.eligible
                 ? "現在回到 LINE，把照片、影片、檔案或網址傳給「寰宇行動大學」官方帳號，就會自動存進儲存櫃。剛剛先傳的內容也會一起存進去。"
-                : `${LOCKER_NAME}目前開放給「${done.minRankName || "白金"}」以上的會員使用；也可以請有儲存櫃的夥伴把你加為共同協作者。`
+                : `${LOCKER_NAME}目前開放給「${done.minRankName || "白金"}」以上的會員使用。`
             }
           />
           <Button label={`打開${LOCKER_NAME}`} icon="file-tray-full-outline" onPress={toLocker} fullWidth />

@@ -116,8 +116,9 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   const hidden = await resolve("line/測試學員", desk);
   assert.equal(hidden.kind, "locker");
   assert.equal(hidden.listed, false);
-  const dv = await call<{ items: unknown[]; folders: unknown[]; locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk });
+  const dv = await call<{ items: unknown[]; folders: unknown[]; locker: { tier: number } }>("GET", "/locker/view?owner=demo-student", { token: desk });
   assert.equal(dv.status, 200);
-  assert.deepEqual([dv.data.locker.publicOnly, dv.data.items.length, dv.data.folders.length], [true, 0, 0]);
-  assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客看不到");
+  assert.deepEqual([dv.data.locker.tier, dv.data.items.length, dv.data.folders.length], [0, 0, 0]);
+  const gv = await call<{ items: unknown[] }>("GET", "/locker/view?owner=demo-student");
+  assert.deepEqual([gv.status, gv.data.items.length], [200, 0], "訪客進得去，但只看得到「公開」的（這裡一個都沒有）");
 });

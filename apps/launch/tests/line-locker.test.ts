@@ -193,36 +193,47 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(sMine.eligible, false);
   assert.equal(sMine.locker, null);
 
-  // 瀏覽權限＝固定規則（杜杜龍 2026-12-12，取代主人自己選的 5 種）：主人、協作者、白金以上、超級管理員看得到全部；
-  // 其他登入會員只看得到「公開給所有會員」的；訪客看不到；放進「我的最愛」的檔案，拿到連結的人（含訪客）都看得到。
-  assert.equal((await call("GET", "/locker/view?owner=demo-student")).status, 403, "訪客看不到儲存櫃");
-  // 同中心的所有會員看得到整個儲存櫃（杜杜龍 2026-12-12）
-  assert.equal((await call<View & { locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk })).data.locker.publicOnly, undefined, "同中心看得到全部");
-  await env.DB.prepare("UPDATE lockers SET center_key = 'other-center' WHERE owner_sub = 'demo-student'").run(); // 下面測不同中心
-  let dv = (await call<View & { locker: { publicOnly?: boolean } }>("GET", "/locker/view?owner=demo-student", { token: desk })).data;
-  assert.equal(dv.locker.publicOnly, true, "金章（不到白金）只看得到公開的");
-  assert.equal(dv.items.length, 0, "還沒有公開的檔案");
-  assert.equal(dv.locker.can.edit, false);
-  assert.ok((await call<View>("GET", "/locker/view?owner=demo-student", { token: president })).data.items.length > 0, "白金以上看得到全部");
-  assert.ok((await call<View>("GET", "/locker/view?owner=demo-student", { token: admin })).data.items.length > 0, "超級管理員看得到全部");
-  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: desk })).status, 403, "沒公開的單一檔案也看不到");
-  // 一鍵公開給所有會員
-  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: desk, body: { public: true } })).status, 403, "別人不能改");
-  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: true } })).status, 200);
-  dv = (await call<View>("GET", "/locker/view?owner=demo-student", { token: desk })).data;
+  // 誰看得到＝每個檔案自己的五種權限（杜杜龍 2026-12-16，取代舊的固定規則與共同協作者）：
+  // 公開（含訪客）→ 有連結的人 → 我的團隊（預設）→ 寰宇白金以上 → 私密（只有自己，超級管理員也看不到）。
+  type LV = View & { locker: { tier: number }; items: (Item & { level: string })[] };
+  const view = async (token?: string) => (await call<LV>("GET", "/locker/view?owner=demo-student", token ? { token } : {})).data;
+  const setLv = (id: string, level: string, token = student) => call("PUT", `/locker/items/${id}`, { token, body: { level } });
+  let gv = await view();
+  assert.deepEqual([gv.locker.tier, gv.items.length], [0, 0], "訪客進得去，但新檔案預設「我的團隊」看不到");
+  let dv = await view(desk);
+  assert.deepEqual([dv.locker.tier, dv.items.length, dv.locker.can.edit], [0, 0, false], "沒有團隊關係、不到白金：只看得到公開的");
+  assert.ok((await view(president)).items.length > 0, "白金以上看得到「我的團隊」");
+  assert.ok((await view(admin)).items.length > 0, "超級管理員看得到「寰宇白金以上」以內");
+  assert.ok((await view(student)).items.every((x: { level?: string }) => x.level === "team"), "LINE 傳來的新檔案預設＝我的團隊");
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: desk })).status, 403, "看不到的單一檔案也擋下");
+  assert.equal((await setLv(img.id, "public", desk)).status, 403, "別人不能改");
+  // 公開：訪客也看得到
+  assert.equal((await setLv(img.id, "public")).status, 200);
+  dv = await view(desk);
   assert.deepEqual(dv.items.map((x) => x.id), [img.id], "只列出公開的那一個");
+  assert.equal(dv.items[0]!.level, "public");
   const page = await call<{ item: Item; canOpenLocker: boolean; ownerName: string }>("GET", `/locker/item/${img.id}`, { token: desk });
   assert.equal(page.status, 200);
-  assert.equal(page.data.canOpenLocker, false, "不能逛整個儲存櫃");
-  assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "公開給所有會員＝要登入，訪客看不到");
-  // 完全公開（訪客也能看；杜杜龍 2026-12-12）：public＝2，沒登入也看得到；改回 1 又要登入。
-  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 2 } })).status, 200);
-  const guest = await call<{ item: Item & { everyone?: boolean; shareNo?: string } }>("GET", `/locker/item/${img.id}`);
-  assert.equal(guest.status, 200, "完全公開的檔案訪客看得到");
-  assert.equal(guest.data.item.everyone, true);
+  const guest = await call<{ item: Item & { shareNo?: string } }>("GET", `/locker/item/${img.id}`);
+  assert.equal(guest.status, 200, "公開的檔案訪客看得到");
   assert.match(guest.data.item.shareNo ?? "", /^\d{4}-[23456789fhkmrtwxy]{3}$/, "檔案網址編號＝年份-3 個亂碼");
-  assert.equal((await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } })).status, 200);
-  assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 403, "改回所有會員＝訪客又看不到");
+  gv = await view();
+  assert.deepEqual(gv.items.map((x) => x.id), [img.id], "訪客逛儲存櫃也看得到公開的");
+  // 有連結的人：不列在清單裡，但直接打開這個檔案（含訪客）看得到
+  assert.equal((await setLv(img.id, "link")).status, 200);
+  assert.equal((await view(desk)).items.length, 0, "有連結的人：清單裡不列");
+  assert.equal((await call("GET", `/locker/item/${img.id}`)).status, 200, "有連結的人：訪客直接打開看得到");
+  // 寰宇白金以上：白金看得到、金章看不到
+  assert.equal((await setLv(img.id, "platinum")).status, 200);
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: desk })).status, 403);
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: president })).status, 200);
+  // 私密：只有自己，超級管理員、白金都看不到
+  assert.equal((await setLv(img.id, "private")).status, 200);
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: president })).status, 403);
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: admin })).status, 403, "私密：超級管理員也看不到");
+  assert.ok(!(await view(admin)).items.some((x) => x.id === img.id), "私密：超級管理員的清單也不列");
+  assert.equal((await call("GET", `/locker/item/${img.id}`, { token: student })).status, 200, "主人自己看得到");
+  assert.equal((await setLv(img.id, "platinum")).status, 200);
   // 單一檔案分享連結（杜杜龍 2026-12-16）：主人拿到的分享網址帶分享碼，拿到連結的訪客只看得到這一個檔案；別人看到的網址不帶。
   const ownPage = await call<{ item: Item & { shareUrl?: string } }>("GET", `/locker/item/${img.id}`, { token: student });
   const tok = /\?t=([\w-]{12})$/.exec(ownPage.data.item.shareUrl ?? "")?.[1];
@@ -231,13 +242,14 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   const viaLink = await call<{ viaShare?: boolean; canOpenLocker: boolean }>("GET", `/locker/item/${img.id}?t=${tok}`);
   assert.equal(viaLink.status, 200, "拿到分享連結的訪客看得到");
   assert.equal(viaLink.data.viaShare, true);
-  assert.equal(viaLink.data.canOpenLocker, false, "不能逛整個儲存櫃");
+  assert.equal(viaLink.data.canOpenLocker, true, "可以進儲存櫃逛，但只看得到公開的（杜杜龍 2026-12-16）");
   assert.equal((await call("GET", `/locker/item/${img.id}?t=AAAAAAAAAAAA`)).status, 403, "分享碼錯了照樣擋下");
   assert.ok((await call<View & { items: (Item & { shareUrl?: string })[] }>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.every((x: { shareUrl?: string }) => /\?t=[\w-]{12}$/.test(x.shareUrl ?? "")), "主人清單裡的檔案分享網址也帶分享碼");
   // 檔案頁留言板（杜杜龍 2026-12-12）：看得到檔案的人才能留言；每一則都通知上傳者；回覆通知被回覆的人；主人可以刪任何留言。
   type Cm = { id: string; body: string; mine: boolean; canDelete?: boolean; parentId?: string };
   const noticesOf = async (sub: string, type: string) => (await env.DB.prepare("SELECT title, link FROM notifications WHERE recipient_sub = ? AND type = ?").bind(sub, type).all<{ title: string; link: string }>()).results;
-  assert.equal((await call("POST", `/locker/items/${img.id}/comments`, { body: { body: "訪客想留言" }, headers: { "x-guest-id": "guest-aaaaaaaaaaaaaaaa" } })).status, 403, "公開給會員的檔案，訪客不能留言");
+  assert.equal((await call("POST", `/locker/items/${img.id}/comments`, { body: { body: "訪客想留言" }, headers: { "x-guest-id": "guest-aaaaaaaaaaaaaaaa" } })).status, 403, "訪客看不到的檔案不能留言");
+  await setLv(img.id, "link"); // 有連結的人：金章直接打開看得到，可以留言
   const c1 = await call<Cm[]>("POST", `/locker/items/${img.id}/comments`, { token: desk, body: { body: "拍得真好" } });
   assert.equal(c1.status, 200);
   assert.equal(c1.data.length, 1);
@@ -255,11 +267,11 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal((await call<{ likes: number }>("POST", `/locker/comments/${c1.data[0]!.id}/like`, { token: student, body: { like: true } })).data.likes, 1);
   assert.equal((await call("DELETE", `/locker/comments/${c1.data[0]!.id}`, { token: student })).status, 200, "主人可以刪任何留言");
   assert.equal((await call<Cm[]>("GET", `/locker/items/${img.id}/comments`, { token: desk })).data.length, 0, "主留言刪掉，回覆一起刪");
-  await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 2 } });
+  await setLv(img.id, "public");
   const g = await call<Cm[]>("POST", `/locker/items/${img.id}/comments`, { body: { body: "訪客來了", guestName: "小明" }, headers: { "x-guest-id": "guest-aaaaaaaaaaaaaaaa" } });
   assert.equal(g.status, 200, "完全公開的檔案訪客也能留言");
   assert.equal((await noticesOf("demo-student", "locker_comment")).length, 2);
-  await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: 1 } });
+  await setLv(img.id, "platinum");
   // 放進我的最愛：拿到連結的人（含訪客）都看得到那個檔案
   await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title, slug, number) VALUES ('L1', 'demo-student', '清單', 'l1', 'TW1')").run().catch(async () => void (await env.DB.prepare("INSERT INTO my_lists (id, owner_sub, title) VALUES ('L1', 'demo-student', '清單')").run()));
   await env.DB.prepare("INSERT INTO my_list_items (id, list_id, kind, ref) VALUES ('LI1', 'L1', 'locker', ?)").bind(video.id).run();
@@ -268,6 +280,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   await env.DB.prepare("DELETE FROM my_list_items WHERE id = 'LI1'").run();
   assert.equal((await call("GET", `/locker/item/${video.id}`, { token: desk })).status, 403, "從清單拿掉就看不到了");
 
+  await setLv(img.id, "public");
   // 「檔案與相簿」：Line儲存櫃底下每位會員一個資料夾；只看得到公開內容的人，數量只算公開的；一個公開的都沒有＝鎖頭
   type Albums = { customs?: { id: string; kind: string; title: string; parent?: string; count: number; locked: boolean }[] };
   const root = (await call<Albums>("GET", "/albums", { token: admin })).data.customs!.find((c) => c.kind === "album" && c.title === "Line儲存櫃")!;
@@ -278,7 +291,7 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.equal(mineFolder.count, 4);
   const deskFolder = (await call<Albums>("GET", "/albums", { token: desk })).data.customs!.find((c) => c.id === "locker:demo-student")!;
   assert.deepEqual([deskFolder.count, deskFolder.locked], [1, false], "金章只看到 1 個公開的");
-  await call("PUT", `/locker/items/${img.id}`, { token: student, body: { public: false } });
+  await setLv(img.id, "team");
   assert.equal((await call<Albums>("GET", "/albums", { token: desk })).data.customs?.some((c) => c.id === "locker:demo-student") ?? false, false, "沒有公開內容：不列出來");
 
   // 資料夾：新增、同名擋下、搬檔案、刪資料夾（檔案回上一層）
@@ -312,22 +325,12 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.match(inList.subtitle, /測試學員的 Line儲存櫃・照片/);
   assert.equal(inList.missing, false);
 
-  // 共同協作者：邀請連結加入（任何獎銜）；協作者可以上傳，不能改權限；他的 LINE 傳進主人的儲存櫃
-  assert.equal((await call("POST", "/locker/invite", { token: silver, body: { owner: "demo-student" } })).status, 403);
-  const t = (await call<{ token: string }>("POST", "/locker/invite", { token: student, body: { owner: "demo-student" } })).data.token;
-  assert.equal((await call<{ ok: boolean; ownerName: string }>("GET", `/locker/join?t=${t}`)).data.ownerName, "測試學員");
-  assert.equal((await call("POST", "/locker/join", { token: silver, body: { t } })).status, 200);
-  assert.deepEqual((await call<Mine>("GET", "/locker/mine", { token: silver })).data.collab, [{ ownerSub: "demo-student", ownerName: "測試學員" }]);
-  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/abc", name: "協作者加的" } })).status, 200);
-  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "javascript:alert(1)" } })).status, 400, "只收 http/https");
-  await hook([msg("U2", "m8", { type: "text", text: "嗨" })]);
-  const code2 = /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]!;
-  await call("POST", "/line/bind", { token: silver, body: { code: code2 } });
-  await hook([msg("U2", "m9", { type: "image" })]);
+  // 共同協作者已永久移除（杜杜龍 2026-12-16）：舊的邀請網址只回「已移除」；不是主人不能上傳到別人的儲存櫃
+  assert.equal((await call("POST", "/locker/invite", { token: student, body: { owner: "demo-student" } })).status, 404);
+  assert.equal((await call<{ removed?: boolean }>("GET", "/locker/join?t=x")).data.removed, true);
+  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/abc" } })).status, 403);
+  assert.equal((await call("POST", "/locker/links", { token: student, body: { owner: "demo-student", url: "javascript:alert(1)" } })).status, 400, "只收 http/https");
   v = (await call<View>("GET", "/locker/view?owner=demo-student", { token: student })).data;
-  assert.equal(v.locker.counts.image, 2, "協作者用 LINE 傳的照片進了主人的儲存櫃");
-  assert.equal(v.locker.members?.length, 1);
-  assert.ok(v.items.some((x) => x.by === "測試學員（銀章）"));
   // 別的會員也存過一樣的：列出本名
   await env.DB.prepare("INSERT INTO lockers (owner_sub, owner_name) VALUES ('demo-x', '王小明')").run();
   await env.DB.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, source) VALUES ('xlink1', 'demo-x', '', 'link', 'x', 'https://example.com/page', 'upload')").run();
@@ -335,16 +338,12 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.deepEqual(await sameElsewhere(env.DB, myLink), ["王小明"]);
   await env.DB.prepare("DELETE FROM locker_items WHERE id = 'xlink1'").run();
   await env.DB.prepare("DELETE FROM lockers WHERE owner_sub = 'demo-x'").run();
-  // 沒資格、也不是協作者的人傳 LINE：不收，回覆原因
+  // 沒資格的人傳 LINE：不收，回覆原因
   await hook([msg("U3", "m10", { type: "text", text: "嗨" })]);
   await call("POST", "/line/bind", { token: desk, body: { code: /line-bind\?c=(\w+)/.exec(replies.at(-1)!)![1]! } });
   await new Promise((r) => setTimeout(r, 5));
   await hook([msg("U3", "m11", { type: "text", text: "https://example.com/z" })]);
   assert.match(replies.at(-1)!, /白金/, "回覆只開放白金以上");
-  // 移除協作者
-  assert.equal((await call("DELETE", "/locker/members/demo-silver?owner=demo-student", { token: student })).status, 200);
-  assert.equal((await call("POST", "/locker/links", { token: silver, body: { owner: "demo-student", url: "https://test.tw/x" } })).status, 403);
-
   // 在行動大學直接上傳、刪除（雲端儲存一起清掉）
   const up = await call<{ id: string }>("PUT", "/locker/upload?owner=demo-student&name=" + encodeURIComponent("手動.jpg") + "&type=image/jpeg", { token: student, bytes: new Uint8Array([...jpeg, 1, 2, 3, 4]), headers: { "content-length": String(jpeg.byteLength + 4) } });
   assert.equal(up.status, 200);
@@ -433,7 +432,7 @@ test("Line儲存櫃搜尋：檔名、文字內容、日期；範圍預設只搜�
   // 全網站：別人的儲存櫃只找得到「公開給所有會員」的檔案（金章不是白金以上）
   r = await find("紐崔萊", "all");
   assert.deepEqual(r.items.map((x) => x.id).sort(), ["a1"], "別人沒公開的不出現");
-  await db.prepare("UPDATE locker_items SET public = 1 WHERE id = 'b1'").run();
+  await db.prepare("UPDATE locker_items SET level = 'public' WHERE id = 'b1'").run();
   r = await find("紐崔萊", "all");
   assert.deepEqual(r.items.map((x) => x.id).sort(), ["a1", "b1"], "公開的才出現");
   assert.equal(r.items.find((x) => x.id === "b1")!.ownerName, "公開人");
@@ -442,8 +441,8 @@ test("Line儲存櫃搜尋：檔名、文字內容、日期；範圍預設只搜�
   assert.equal((await find("紐崔萊")).scope, "all", "記住的範圍");
   assert.equal((await call("PUT", "/locker/search-scope", { token, body: { scope: "x" } })).status, 400);
   assert.equal((await call("PUT", "/locker/search-scope", { body: { scope: "all" } })).status, 401, "訪客不能存");
-  // 訪客看不到儲存櫃，也不能搜尋
-  assert.equal((await call("GET", "/locker/search?owner=demo-desk&q=x")).status, 403);
+  // 訪客也可以搜尋（只找得到公開的；杜杜龍 2026-12-16）
+  assert.equal((await call("GET", "/locker/search?owner=demo-desk&q=x")).status, 200);
   assert.equal((await call("GET", "/locker/search?owner=nobody&q=x", { token })).status, 404);
 });
 
