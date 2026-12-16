@@ -4,6 +4,7 @@ import { unstable_createElement } from "react-native-web";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
+import { NO_SAVE_MEDIA_PROPS } from "@/ui/no-save-media";
 import { registerFileToggle, reportFileState, type FilePlayItem } from "./store";
 
 /**
@@ -37,6 +38,7 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
         {unstable_createElement("video", {
           ref,
           src: item.uri,
+          ...NO_SAVE_MEDIA_PROPS,
           playsInline: true,
           onClick: () => (v()?.paused ? v()?.play() : v()?.pause()),
           style: item.media === "audio" ? { position: "absolute", width: 1, height: 1, opacity: 0 } : { width: "100%", height: "100%", objectFit: STAGE_VIDEO_FIT, backgroundColor: "#000" },

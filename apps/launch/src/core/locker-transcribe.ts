@@ -1,0 +1,192 @@
+/**
+ * Line儲存櫃影片、音檔的 AI 逐字稿（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）。
+ *
+ * - 上傳者本人在檔案頁打開「AI 逐字稿」→ 排進佇列；背景（打開當下＋每 10 分鐘排程）一段一段轉。
+ * - 每段 1 分鐘：影片用 Cloudflare 影片處理（env.VIDEO，mode=audio）取出那 1 分鐘的聲音；小音檔（4MB 以內）整個直接送。
+ * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
+ * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
+ */
+import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
+import type { LockerTranscript, TranscribeQuota, TranscriptStatus } from "../contract/transcribe.ts";
+import type { D1Database, Env } from "../d1.ts";
+import { toBase64 } from "../transcribe.ts";
+import { loadConfig } from "../ui-config.ts";
+import { ranks } from "./base.ts";
+import { isFounder } from "./founder.ts";
+import { tierQuota } from "./locker-quota.ts";
+
+/** 每段長度（秒）。Cloudflare 影片處理一次最多取 60 秒。 */
+export const PART_SEC = 60;
+/** 小音檔整個直接送的上限（和課程逐字稿同一個）。 */
+const SINGLE_MAX = 4 * 1024 * 1024;
+/** Cloudflare 影片處理讀得進去的檔案上限。 */
+const VIDEO_INPUT_MAX = 100 * 1024 * 1024;
+const MAX_TRIES = 5;
+const PROMPT = "以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。";
+
+/** 台灣日期（逐字稿每天分鐘數用台灣時間 0 點換日）。 */
+export const twDay = (now = new Date()) => new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+
+/** 這位會員今天可以轉幾分鐘。 */
+export async function transcribeQuota(env: Env, db: D1Database, sub: string, now = new Date()): Promise<TranscribeQuota> {
+  const used = (await db.prepare("SELECT minutes FROM transcribe_usage WHERE member_sub = ? AND day = ?").bind(sub, twDay(now)).first<{ minutes: number }>().catch(() => null))?.minutes ?? 0;
+  const ov = await db.prepare("SELECT extra_min FROM transcribe_overrides WHERE member_sub = ?").bind(sub).first<{ extra_min: number }>().catch(() => null);
+  const t = await tierQuota(env, db, sub).catch(() => ({ myRank: undefined, level: 0 }) as { myRank?: string; level?: number });
+  const level = t.level ?? 0;
+  if ((ov && ov.extra_min === 0) || (await isFounder(db, sub))) return { limit: 0, used, unlimited: true, base: 0, yearBonus: 0, extra: 0, level };
+  const app = (await loadConfig(db)).app;
+  const rankMap = await ranks(db);
+  const mine = t.myRank ? rankMap.get(t.myRank)?.order : undefined;
+  const tier = mine === undefined ? undefined : app.transcribeTiers.map((x) => ({ ...x, order: rankMap.get(x.rank)?.order })).filter((x): x is typeof x & { order: number } => x.order !== undefined && mine >= x.order).sort((a, b) => b.order - a.order)[0];
+  const base = tier?.min ?? 0;
+  const yearBonus = base > 0 ? level * app.transcribeYearMin : 0;
+  const extra = Math.max(0, ov?.extra_min ?? 0);
+  return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, base, yearBonus, extra, level };
+}
+
+type Row = { item_id: string; owner_sub: string; member_sub: string; enabled: number; status: TranscriptStatus; parts_total: number; model: string; note: string; tries: number; updated_at: string };
+type Item = { id: string; kind: string; mime: string; bytes: number; r2_key: string | null; duration_sec: number };
+
+/** 檔案的逐字稿（沒有＝null）。 */
+export async function transcriptOf(db: D1Database, itemId: string): Promise<LockerTranscript | null> {
+  const row = await db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ?").bind(itemId).first<Row>().catch(() => null);
+  if (!row) return null;
+  const { results } = await db.prepare("SELECT text FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ text: string }>();
+  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, text: results.map((r) => r.text.trim()).filter(Boolean).join("\n"), note: row.note, updatedAt: row.updated_at };
+}
+
+export const isMediaItem = (it: { kind: string; mime: string }) => it.kind === "video" || (it.kind === "file" && it.mime.startsWith("audio/"));
+const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.ceil(durationSec / PART_SEC)) : 0);
+
+/** 上傳者打開／關掉逐字稿。打開時今天沒有分鐘數就不讓開（回錯誤訊息）。durationSec＝畫面量到的長度（檔案沒記長度時補上）。 */
+export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!isMediaItem(it)) return { ok: false, message: "只有影片、音檔可以轉逐字稿" };
+  const now = new Date().toISOString();
+  if (!on) {
+    await db.prepare("UPDATE locker_transcripts SET enabled = 0, updated_at = ? WHERE item_id = ?").bind(now, it.id).run();
+    return { ok: true };
+  }
+  if (!it.duration_sec && durationSec > 0 && durationSec < 24 * 3600) {
+    await db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(Math.round(durationSec), it.id).run();
+    it.duration_sec = Math.round(durationSec);
+  }
+  const row = await db.prepare("SELECT status FROM locker_transcripts WHERE item_id = ?").bind(it.id).first<{ status: TranscriptStatus }>();
+  if (row?.status === "done") {
+    await db.prepare("UPDATE locker_transcripts SET enabled = 1, updated_at = ? WHERE item_id = ?").bind(now, it.id).run();
+    return { ok: true };
+  }
+  const q = await transcribeQuota(env, db, by);
+  if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
+  if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再打開` };
+  if (it.bytes > VIDEO_INPUT_MAX && !(it.kind === "file" && it.bytes <= SINGLE_MAX)) return { ok: false, message: "檔案超過 100MB，暫時不能轉逐字稿" };
+  await db
+    .prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at) VALUES (?1, ?2, ?3, 1, 'queued', ?4, '', 0, ?5) ON CONFLICT(item_id) DO UPDATE SET enabled = 1, member_sub = ?3, status = CASE WHEN status = 'failed' THEN 'queued' ELSE status END, tries = CASE WHEN status = 'failed' THEN 0 ELSE tries END, note = CASE WHEN status = 'failed' THEN '' ELSE note END, parts_total = CASE WHEN parts_total = 0 THEN ?4 ELSE parts_total END, updated_at = ?5")
+    .bind(it.id, it.owner_sub, by, partsOf(it.duration_sec), now)
+    .run();
+  return { ok: true };
+}
+
+const setRow = (db: D1Database, id: string, status: TranscriptStatus, note: string, extra = "") => db.prepare(`UPDATE locker_transcripts SET status = ?, note = ?, updated_at = ?${extra} WHERE item_id = ?`).bind(status, note, new Date().toISOString(), id).run();
+
+/** 轉下一段。回傳 true＝還有下一段可以馬上接著做。 */
+async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> {
+  const it = await db.prepare("SELECT id, kind, mime, bytes, r2_key, duration_sec FROM locker_items WHERE id = ?").bind(row.item_id).first<Item>();
+  if (!it?.r2_key || !env.MEDIA) {
+    await setRow(db, row.item_id, "failed", "找不到這個檔案");
+    return false;
+  }
+  if (!env.AI) {
+    await setRow(db, row.item_id, "paused", "AI 還沒準備好，稍後自動再試");
+    return false;
+  }
+  const done = (await db.prepare("SELECT COUNT(*) AS n FROM locker_transcript_parts WHERE item_id = ?").bind(it.id).first<{ n: number }>())?.n ?? 0;
+  const single = it.kind === "file" && it.bytes <= SINGLE_MAX;
+  const total = single ? 1 : row.parts_total || partsOf(it.duration_sec);
+  if (total && done >= total) {
+    await setRow(db, it.id, "done", "");
+    return false;
+  }
+  // 這一段幾分鐘（最後一段可能不滿 1 分鐘）
+  const minutes = single ? Math.max(0.1, (it.duration_sec || 60) / 60) : it.duration_sec > 0 ? Math.max(0.1, Math.min(1, (it.duration_sec - done * PART_SEC) / 60)) : 1;
+  const q = await transcribeQuota(env, db, row.member_sub);
+  if (!q.unlimited && q.used + minutes > q.limit + 0.001) {
+    await setRow(db, it.id, "paused", `今天的逐字稿分鐘數（${q.limit} 分鐘）用完了，明天自動接著做`);
+    return false;
+  }
+  const model = (await loadSelection(db)).transcribe ?? "@cf/openai/whisper-large-v3-turbo";
+  let est = 0;
+  try {
+    est = await reserveAi(db, model, { minutes });
+  } catch (e) {
+    if (e instanceof AiStopped) {
+      await setRow(db, it.id, "paused", "今天網站的 AI 免費額度用完了，明天自動接著做");
+      return false;
+    }
+    throw e;
+  }
+  let text = "";
+  try {
+    const obj = await env.MEDIA.get(it.r2_key);
+    if (!obj) throw Error("找不到檔案");
+    let audio: Uint8Array;
+    if (single) audio = new Uint8Array(await new Response(obj.body).arrayBuffer());
+    else {
+      if (!env.VIDEO) throw Error("影片處理還沒準備好");
+      const res = await env.VIDEO.input(obj.body as ReadableStream<Uint8Array>).output({ mode: "audio", time: `${done * PART_SEC}s`, duration: `${PART_SEC}s` }).response();
+      audio = res.ok ? new Uint8Array(await res.arrayBuffer()) : new Uint8Array();
+      // 不知道總長度時：取不到聲音＝已經到結尾了
+      if (audio.length < 2000) {
+        await refundAi(db, est);
+        if (!total && done > 0) {
+          await db.prepare("UPDATE locker_transcripts SET parts_total = ? WHERE item_id = ?").bind(done, it.id).run();
+          await setRow(db, it.id, "done", "");
+          return false;
+        }
+        throw Error(res.ok ? "這段沒有聲音" : `取出聲音失敗（${res.status}）`);
+      }
+    }
+    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: PROMPT })) as { text?: string };
+    text = (out?.text ?? "").trim();
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e);
+    if (/3036|daily free allocation/i.test(msg)) {
+      await markExhausted(db);
+      await setRow(db, it.id, "paused", "今天網站的 AI 免費額度用完了，明天自動接著做");
+      return false;
+    }
+    await refundAi(db, est);
+    const tries = row.tries + 1;
+    await setRow(db, it.id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : "", `, tries = ${tries}`);
+    return false;
+  }
+  const day = twDay();
+  await db.batch([
+    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, minutes) VALUES (?, ?, ?, ?)").bind(it.id, done, text, minutes),
+    db.prepare("INSERT INTO transcribe_usage (member_sub, day, minutes) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub, day) DO UPDATE SET minutes = minutes + ?3").bind(row.member_sub, day, minutes),
+    db.prepare("UPDATE locker_transcripts SET model = ?, tries = 0, parts_total = CASE WHEN parts_total = 0 THEN ? ELSE parts_total END WHERE item_id = ?").bind(model, total, it.id),
+  ]);
+  const finished = total > 0 && done + 1 >= total;
+  await setRow(db, it.id, finished ? "done" : "working", "");
+  return !finished;
+}
+
+/**
+ * 背景轉逐字稿：itemId＝只做這一個（打開當下）；不給＝排程挑排隊中的（暫停的過了 30 分鐘才再試）。budgetMs＝最多做多久。
+ */
+export async function processTranscripts(env: Env, db: D1Database, o: { itemId?: string; budgetMs: number }): Promise<void> {
+  const end = Date.now() + o.budgetMs;
+  const pick = async (): Promise<Row | null> =>
+    o.itemId
+      ? db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working')").bind(o.itemId).first<Row>()
+      : db.prepare("SELECT * FROM locker_transcripts WHERE enabled = 1 AND (status IN ('queued', 'working') OR (status = 'paused' AND updated_at < ?)) ORDER BY updated_at LIMIT 1").bind(new Date(Date.now() - 30 * 60_000).toISOString()).first<Row>();
+  let guard = 0;
+  while (Date.now() < end && guard++ < 200) {
+    const row = await pick().catch(() => null);
+    if (!row) return;
+    const more = await processOne(env, db, row).catch(async (e) => {
+      await setRow(db, row.item_id, "failed", `轉換失敗：${String((e as Error)?.message ?? e).slice(0, 120)}`).catch(() => undefined);
+      return false;
+    });
+    if (!more && o.itemId) return;
+  }
+}

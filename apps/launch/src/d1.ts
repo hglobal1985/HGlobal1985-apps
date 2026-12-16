@@ -46,7 +46,11 @@ export interface ImagesBinding {
 
 /** Cloudflare 影片處理綁定（wrangler.jsonc 的 media）：從 R2 的影片擷取一張畫面（浮水印日期用，src/locker-stamp.ts）。 */
 export interface VideoFrameBinding {
-  input(media: ReadableStream<Uint8Array>): { transform(o: { width?: number; height?: number; fit?: "contain" | "cover" | "scale-down" }): { output(o: { mode: "frame"; time?: string; format?: "jpg" | "png" }): { response(): Promise<Response> } } };
+  input(media: ReadableStream<Uint8Array>): {
+    transform(o: { width?: number; height?: number; fit?: "contain" | "cover" | "scale-down" }): { output(o: { mode: "frame"; time?: string; format?: "jpg" | "png" }): { response(): Promise<Response> } };
+    /** 取出聲音（M4A；逐字稿用，杜杜龍 2026-12-16）：time＝從第幾秒、duration＝多長（最多 60 秒）。 */
+    output(o: { mode: "audio"; time?: string; duration?: string }): { response(): Promise<Response> };
+  };
 }
 
 export interface Env {

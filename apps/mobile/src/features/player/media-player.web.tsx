@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { radius } from "@/theme/tokens";
 import { STAGE_VIDEO_FIT, useStageBoxStyle } from "@/ui/stage-frame";
 import { NoticeBox } from "@/ui";
+import { NO_SAVE_MEDIA_PROPS } from "@/ui/no-save-media";
 import type { MediaPlayerProps } from "./media-player";
 
 /**
@@ -89,7 +90,7 @@ export function MediaPlayer({ url, audio, start, end, onSegmentEnd }: MediaPlaye
           controls: true,
           playsInline: true,
           preload: "metadata",
-          controlsList: "nodownload",
+          ...NO_SAVE_MEDIA_PROPS,
           style: audio ? { width: "100%", height: "100%" } : { width: "100%", height: "100%", background: "#000", objectFit: STAGE_VIDEO_FIT },
         })}
       </View>

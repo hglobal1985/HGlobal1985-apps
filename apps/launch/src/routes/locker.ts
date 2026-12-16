@@ -14,6 +14,8 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
+import { isMediaItem, processTranscripts, setTranscript, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
+import type { TranscribeOverride } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
 import type { LineMenuStatus } from "../contract/locker.ts";
@@ -572,12 +574,76 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
       const [ownerCode, uploaderInvite] = await Promise.all([codeP, upCodeP]);
+      // AI 逐字稿（杜杜龍 2026-12-16）：打開的才給看的人文字；上傳者另外拿到狀態與今天的分鐘數。
+      const isUp = !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub);
+      const media = isMediaItem(it);
+      const tr = media ? await transcriptOf(ctx.db, it.id) : null;
+      const transcript = tr && (tr.enabled || isUp) ? tr : null;
+      const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript$/,
+    // 打開／關掉 AI 逐字稿（杜杜龍 2026-12-16）：只有上傳者本人（或儲存櫃主人）可以；打開後馬上在背景開始轉。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      const b = await readJson<{ on?: unknown; durationSec?: unknown }>(ctx.req);
+      const r = await setTranscript(ctx.env, ctx.db, it, s.sub, b.on === true, typeof b.durationSec === "number" && Number.isFinite(b.durationSec) ? b.durationSec : 0);
+      if (!r.ok) fail(400, "transcribe_denied", r.message);
+      if (b.on === true) {
+        const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
+        if (ctx.defer) ctx.defer(work);
+      }
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/items\/([\w-]+)\/transcript$/,
+    // 上傳者看逐字稿進度（轉換中每幾秒問一次；不加瀏覽次數）。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以查看");
+      return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/transcribe\/overrides$/,
+    // AI 逐字稿的特殊會員加碼名單（設定 › AI 逐字稿額度）。
+    async (ctx): Promise<{ overrides: TranscribeOverride[] }> => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT member_sub, name, extra_min, note, updated_at FROM transcribe_overrides ORDER BY updated_at DESC").all<{ member_sub: string; name: string; extra_min: number; note: string; updated_at: string }>();
+      return { overrides: results.map((r) => ({ sub: r.member_sub, name: r.name, extraMin: r.extra_min, note: r.note, updatedAt: r.updated_at })) };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/transcribe\/override$/,
+    // 設定一位特殊會員：extraMin 0＝無限用、正數＝每天多幾分鐘、null＝從名單拿掉。
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ sub?: unknown; name?: unknown; extraMin?: unknown; note?: unknown }>(ctx.req);
+      const sub = str(b.sub, 80) || fail(400, "bad_request", "請先選一位會員");
+      if (b.extraMin === null) await ctx.db.prepare("DELETE FROM transcribe_overrides WHERE member_sub = ?").bind(sub).run();
+      else {
+        const n = typeof b.extraMin === "number" && Number.isFinite(b.extraMin) ? Math.max(0, Math.min(1440, Math.round(b.extraMin))) : fail(400, "bad_request", "請填加碼的分鐘數（0＝無限用）");
+        await ctx.db
+          .prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min, note, set_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(member_sub) DO UPDATE SET name = ?2, extra_min = ?3, note = ?4, set_by = ?5, updated_at = ?6")
+          .bind(sub, str(b.name, 60), n, str(b.note, 100), s.sub, new Date().toISOString())
+          .run();
+      }
+      return { ok: true };
     },
   ],
   [

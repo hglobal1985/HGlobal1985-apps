@@ -1,6 +1,7 @@
 import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
+import { lockMediaSave } from "@/ui/no-save-media";
 import { perfDone, perfMark } from "./perf";
 import { api, autoFrameSecond, resolveUrl } from "@/api/client";
 import { embeddedCover } from "./audio-cover";
@@ -167,7 +168,7 @@ export function element(): HTMLVideoElement {
   // preload 用 auto（杜杜龍 2026-12-04 安卓起播慢）：安卓 Chrome 對 preload=metadata 的影片，讀到影片資訊後會把解碼器先「休眠」，之後要再喚醒；
   // 我們只有在要播放時才接上來源，不會白白多下載。
   v.preload = "auto";
-  v.setAttribute("controlsList", "nodownload");
+  lockMediaSave(v); // 不給右鍵另存（杜杜龍 2026-12-16）
   // 離開瀏覽器時讓系統自動把影片變成浮動視窗（支援的瀏覽器才有效；Mux／直接播放的影片）。
   v.setAttribute("autopictureinpicture", "");
   (v as unknown as { autoPictureInPicture?: boolean }).autoPictureInPicture = true;

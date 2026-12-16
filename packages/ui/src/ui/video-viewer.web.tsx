@@ -8,6 +8,7 @@ import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { useDimLayer } from "@/ui/dim-backdrop";
 import { AppText } from "@/ui/text";
+import { NO_SAVE_MEDIA_PROPS } from "@/ui/no-save-media";
 
 /**
  * 影片檢視（共用元件；杜杜龍 2026-11-27）：全黑全螢幕播放一支影片（例如老師看學員交的短影片），右上 ✕ 關閉。
@@ -34,7 +35,7 @@ export function VideoViewer({ uri, title, onClose }: { uri: string; title?: stri
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: "#000" }} {...({ dataSet: { noPullRefresh: "" } } as object)}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          {unstable_createElement("video", { ref, src: uri, playsInline: true, onClick: () => (v()?.paused ? v()?.play() : v()?.pause()), style: { width: "100%", height: "100%", objectFit: "contain", backgroundColor: "#000" } })}
+          {unstable_createElement("video", { ref, src: uri, ...NO_SAVE_MEDIA_PROPS, playsInline: true, onClick: () => (v()?.paused ? v()?.play() : v()?.pause()), style: { width: "100%", height: "100%", objectFit: "contain", backgroundColor: "#000" } })}
         </View>
         <View style={{ paddingBottom: ins.bottom }}>
           <ControlsBar

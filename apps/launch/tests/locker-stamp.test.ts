@@ -40,7 +40,7 @@ test("浮水印日期：影片只擷取一張畫面、只送畫面下方、讀�
     DB: db,
     MEDIA: bucket,
     AI: { run: async (_m: string, o: { messages: { content: { type: string; text?: string }[] }[] }) => (prompts.push(o.messages[0]!.content[0]!.text ?? ""), { response: answer }) } as unknown as Env["AI"],
-    VIDEO: { input: () => ({ transform: () => ({ output: (o: { time?: string }) => (frames.push(o), { response: async () => new Response(jpeg) }) }) }) },
+    VIDEO: { input: () => ({ transform: () => ({ output: (o: { time?: string }) => (frames.push(o), { response: async () => new Response(jpeg) }) }), output: () => ({ response: async () => new Response(jpeg) }) }) },
     IMAGES: {
       info: async () => ({ width: 1080, height: 1920 }),
       input: () => ({ transform: (o: { trim?: unknown }) => (trims.push(o.trim), { output: async () => ({ response: () => new Response(jpeg) }) }) }),

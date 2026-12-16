@@ -15,6 +15,7 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { VideoViewer } from "@/ui/video-viewer";
 import { PersonCardBySub } from "@/features/people/person-card";
 import { useMediaDuration, minSecText } from "./media-duration";
+import { TranscriptCard } from "./transcript-card";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
@@ -111,6 +112,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
           <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以下載</AppText>
         )}
       </Card>
+      {/* AI 逐字稿（杜杜龍 2026-12-16）：影片、音檔才有；上傳者可以開關，打開後看得到檔案的人都能展開閱讀、下載、分享。 */}
+      {media ? <TranscriptCard itemId={it.id} name={it.name} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} /> : null}
       {/* 檔案留言板（杜杜龍 2026-12-12 選款式一：檔案卡下面直接接留言板）：看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
           只靠分享連結看到的人不顯示留言板（留言屬於儲存櫃裡的討論，杜杜龍 2026-12-16）。 */}
       {data.viaShare ? null : <CommentBoard
