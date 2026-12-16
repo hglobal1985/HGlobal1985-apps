@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { sizeText } from "@/features/format";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -18,7 +19,7 @@ import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota
 import { useUiConfig } from "@/state/ui-config";
 import { sizeLabel } from "./size-input";
 import { UrlField } from "@/ui/paste-button";
-import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
+import { bytesText, itemHref, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
  * Line儲存櫃的各種上拉面板（杜杜龍 2026-12-11）：單一檔案的選單、命名（新增資料夾／改名／新增連結）、搬到資料夾、誰看得到。
@@ -175,6 +176,8 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
         <SheetRow leading={lead(item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
+        {/* AI 逐字稿的入口（杜杜龍 2026-12-16 回報「找不到在哪裡操作」）：影片、音檔才有，點了進這個檔案的頁面，在那裡啟用、閱讀、下載。 */}
+        {item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("document-text-outline")} title="AI 逐字稿" subtitle="把聲音轉成文字：啟用、閱讀、下載都在檔案頁" onPress={() => (onClose(), router.push(itemHref(item.id) as never))} /> : null}
         <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
         <SheetRow leading={lead("list-outline")} title="加入我的最愛" onPress={() => setAddList(true)} />
         {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
