@@ -200,7 +200,7 @@ const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "s
 /**
  * 存好之後的卡片（杜杜龍 2026-12-16 選方案 A「直式清單」，取代底下那排不明顯的快速回覆按鈕）：
  * - 綠色標題「✅ 已上傳成功（N 天內可收回）」＋一行存了什麼。
- * - 「👀 誰看得到？請點一個」：五個選項一行一個（圖示＋名稱＋白話說明），預設「我的團隊」綠底打勾；按了這一批一起改（a=lv）。
+ * - 「👀 誰看得到？」：五個選項排成兩列按鈕格子（上 3 下 2，圖示＋名稱），預設「我的團隊」綠底打勾；按了這一批一起改（a=lv）。
  *   卡片送出後不會變，按了以後以回覆那則為準。創辦人不問，只顯示固定權限。
  * - 中心管理者的照片像課表／EDM 時多「上架」按鈕。
  * - 最下面「打開我的儲存櫃」（取代文字裡的網址，LINE 就不會多冒一張網址預覽卡）＋「收回」。
@@ -218,28 +218,34 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
   if (o.level === "ask") {
     // 不放任何小字說明（杜杜龍 2026-12-16）：只有標題與五個名稱。
     body.push(txt("👀 誰看得到？", { size: "md", weight: "bold", color: "#123B2A", margin: o.offers.length ? "md" : "none" }));
-    for (const l of LOCKER_LEVELS) {
+    // 五個選項排成兩列（上 3 下 2）按鈕格子（杜杜龍 2026-12-16：一行一個太長）：圖示在上、名稱在下，預設的綠框淡綠底、名稱前打勾。
+    const tile = (l: LockerLevel) => {
       const on = l === LOCKER_LEVEL_DEFAULT;
       const lab = L[l];
-      body.push({
+      return {
         type: "box",
-        layout: "horizontal",
-        spacing: "md",
-        paddingAll: "10px",
+        layout: "vertical",
+        flex: 1,
+        spacing: "xs",
+        paddingTop: "8px",
+        paddingBottom: "8px",
+        paddingStart: "4px",
+        paddingEnd: "4px",
         cornerRadius: "12px",
         borderWidth: on ? "2px" : "1px",
         borderColor: on ? GREEN : "#CFE0D6",
         backgroundColor: on ? "#E6F2EA" : "#FFFFFF",
-        alignItems: "center",
+        justifyContent: "center",
         action: { type: "postback", label: `${lab.short}${on ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${o.undoId}`, displayText: `誰看得到：${lab.title}` },
         contents: [
           // 白金：用白金獎銜徽章圖（杜杜龍 2026-12-16）；其他用表情符號。
-          l === "platinum" && o.platinumBadge ? { type: "image", url: o.platinumBadge, size: "28px", aspectMode: "fit", aspectRatio: "1:1", flex: 0, gravity: "center" } : txt(LEVEL_EMOJI[l], { size: "xl", flex: 0, gravity: "center" }),
-          txt(`${lab.title}${on ? "（預設）" : ""}`, { size: "md", weight: "bold", color: "#123B2A", flex: 1, gravity: "center" }),
-          ...(on ? [txt("✓", { size: "lg", weight: "bold", color: GREEN, flex: 0, gravity: "center" })] : []),
+          l === "platinum" && o.platinumBadge ? { type: "image", url: o.platinumBadge, size: "28px", aspectMode: "fit", aspectRatio: "1:1", align: "center" } : txt(LEVEL_EMOJI[l], { size: "xl", align: "center" }),
+          txt(`${on ? "✓ " : ""}${lab.title}`, { size: "sm", weight: "bold", color: on ? GREEN : "#123B2A", align: "center" }),
         ],
-      });
-    }
+      };
+    };
+    const rows: LockerLevel[][] = [LOCKER_LEVELS.slice(0, 3), LOCKER_LEVELS.slice(3)];
+    for (const r of rows) body.push({ type: "box", layout: "horizontal", spacing: "sm", contents: r.map(tile) });
   } else if (o.level) body.push(txt(`👀 誰看得到：${L[o.level].title}`, { size: "sm", color: "#123B2A" }));
   const footer: Record<string, unknown>[] = [];
   if (o.link) footer.push({ type: "button", style: "primary", color: GREEN, height: "sm", action: { type: "uri", label: "打開我的儲存櫃", uri: o.link } });
