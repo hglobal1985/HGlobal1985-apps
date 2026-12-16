@@ -256,8 +256,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
       // 記下白金獎銜的徽章圖網址：LINE 上傳成功卡片「寰宇白金以上」選項的圖示要用（LINE 那邊沒有登入，杜杜龍 2026-12-16）。一天最多更新一次。
-      if (central) {
-        const keep = rememberPlatinumBadge(ctx.db, central.token).catch(() => undefined);
+      if (badgeMap) {
+        const keep = rememberPlatinumBadge(ctx.db, badgeMap.get("Platinum")?.url).catch((e) => console.log("白金徽章記錄失敗", String(e)));
         if (ctx.defer) ctx.defer(keep);
       }
       // 記下「可以管理哪個中心的課表／EDM」：LINE 傳課表／EDM 按一下上架要用（LINE 那邊沒有登入，杜杜龍 2026-12-16）。
