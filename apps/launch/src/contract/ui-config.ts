@@ -1,6 +1,6 @@
 /** 前後端共用的資料格式：畫面設定（課程排序、緞帶、分享、App 設定）（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
 import { DEFAULT_EMAIL_MODES, type EmailMode, type NoticeType } from "./notices.ts";
-import { DEFAULT_TRANSCRIBE_TIERS } from "./transcribe.ts";
+import { DEFAULT_TRANSCRIBE_TIERS, DEFAULT_YT_AUDIO, type YtAudioSettings } from "./transcribe.ts";
 
 // ---------- 畫面設定（課程排序與緞帶）----------
 /** 緞帶可選的顏色：只能用《寰宇生態系固定配色規範》的色（色碼在 App 端的 ribbon 色表）。 */
@@ -369,6 +369,8 @@ export type AppSettings = {
   transcribeYearMin: number;
   /** 逐字稿轉好後再請 Claude 把錯字、標點整理順（杜杜龍 2026-12-16；只在 Claude 模式有作用，關掉＝顯示原始聽寫）。 */
   transcribePolish: boolean;
+  /** YouTube 影片自動取得聲音（設定 › Line儲存櫃 ›「YouTube 取得聲音」，杜杜龍 2026-12-17；說明見 DEFAULT_YT_AUDIO）。 */
+  ytAudio: YtAudioSettings;
   /** Line儲存櫃五種「誰看得到」的自訂名稱（杜杜龍 2026-12-16；空白＝預設名稱），在「設定 › Line儲存櫃 › 誰看得到的名稱」調整。 */
   lockerLevelTitles: Partial<Record<"public" | "link" | "team" | "platinum" | "private", string>>;
   /** 儲存櫃檔案選單的按鈕順序（杜杜龍 2026-12-17；超級管理員在選單右上角齒輪調整）：第 1 個＝最上面的大按鈕、第 2～6 個＝圓形圖示、其餘＝下方小按鈕。 */
@@ -449,6 +451,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   transcribeTiers: DEFAULT_TRANSCRIBE_TIERS,
   transcribeYearMin: 1,
   transcribePolish: true,
+  ytAudio: DEFAULT_YT_AUDIO,
   lockerLevelTitles: {},
   lockerMenuOrder: [...LOCKER_MENU_KEYS],
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },

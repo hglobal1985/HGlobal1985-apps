@@ -14,8 +14,8 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, putAudioPart, setTranscript, startAudioUpload, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
-import type { TranscribeOverride } from "../contract/transcribe.ts";
+import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
 import type { LineMenuStatus } from "../contract/locker.ts";
@@ -641,20 +641,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "POST",
-    /^\/locker\/items\/([\w-]+)\/transcript\/audio$/,
-    // 開始上傳聲音（YouTube 影片的逐字稿：上傳者在手機上從原始影片取出聲音，杜杜龍 2026-12-17）。parts＝會傳幾段。
-    async (ctx, [id]) => {
-      const s = requireMember(ctx);
-      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
-      const b = await readJson<{ parts?: unknown }>(ctx.req);
-      const r = await startAudioUpload(ctx.env, ctx.db, it, s.sub, typeof b.parts === "number" ? b.parts : 0);
-      if (!r.ok) fail(400, "transcribe_denied", r.message);
-      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
-    },
-  ],
-  [
-    "POST",
     /^\/locker\/items\/([\w-]+)\/transcript\/fetch$/,
     // YouTube 影片：伺服器自動取得聲音並開始轉逐字稿（杜杜龍 2026-12-17）。只有上傳者本人；要等聲音下載完才回應（可能一兩分鐘）。
     async (ctx, [id]) => {
@@ -670,21 +656,26 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
-    "PUT",
-    /^\/locker\/items\/([\w-]+)\/transcript\/audio$/,
-    // 傳一段聲音（?part=第幾段，從 0 開始）；傳到就在背景開始轉文字。
-    async (ctx, [id]) => {
-      const s = requireMember(ctx);
-      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
-      const r = await putAudioPart(ctx.env, ctx.db, it, Number(ctx.url.searchParams.get("part")), new Uint8Array(await ctx.req.arrayBuffer()));
-      if (!r.ok) fail(400, "bad_audio", r.message);
-      // 第一段傳到就馬上開始；之後每傳到一段，如果 20 秒內沒有人在轉就接手（聲音是一段一段陸續傳上來的）。
-      if (Number(ctx.url.searchParams.get("part")) === 0 || (await claimTranscript(ctx.db, it.id, 20_000).catch(() => false))) {
-        const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
-        if (ctx.defer) ctx.defer(work);
-      }
-      return { ok: true };
+    "GET",
+    /^\/admin\/yt-audio$/,
+    // 後台「YouTube 取得聲音」頁的狀態：金鑰有沒有設、今天用了幾次、最近 20 筆紀錄（只有杜杜龍）。
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
+      const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
+      return status;
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/yt-audio\/test$/,
+    // 後台測試：貼一個 YouTube 網址，看對方回什麼（不存檔、不轉逐字稿；算一次呼叫）。
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ url?: unknown }>(ctx.req);
+      const url = typeof b.url === "string" ? b.url.trim() : "";
+      if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(url)) fail(400, "bad_request", "請貼上 YouTube 影片的網址");
+      return testYoutubeAudio(ctx.env, ctx.db, url, s.sub);
     },
   ],
   [

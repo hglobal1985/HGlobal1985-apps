@@ -7,7 +7,7 @@
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { mp3Parts, mp3Seconds, TRANSCRIPT_SUMMARY_MAX, type LockerTranscript, type TranscribeQuota, type TranscriptStatus } from "../contract/transcribe.ts";
+import { mp3Parts, TRANSCRIPT_SUMMARY_MAX, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
@@ -88,7 +88,7 @@ const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.cei
 export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0): Promise<{ ok: true } | { ok: false; message: string }> {
   const now = new Date().toISOString();
   if (!isMediaItem(it)) {
-    // YouTube 影片：聲音要另外上傳（startAudioUpload），這裡只能開關已經有的逐字稿。
+    // YouTube 影片：聲音由伺服器自動取得（fetchYoutubeAudio），這裡只能開關已經有的逐字稿。
     const has = await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = ?").bind(it.id).first();
     if (!has) return { ok: false, message: "請先選原始影片，取出聲音來轉逐字稿" };
     await db.prepare("UPDATE locker_transcripts SET enabled = ?, updated_at = ? WHERE item_id = ?").bind(on ? 1 : 0, now, it.id).run();
@@ -208,7 +208,6 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
 // 影片檔在 YouTube、不在我們的系統，所以由上傳者選手機裡的原始影片，網頁只取出聲音、每 60 秒切一段傳上來（ADTS 格式的 AAC）。
 // 每段轉完文字就把那段聲音刪掉；全部轉完，逐字稿就留在這個檔案上。
 
-const audioKey = (owner: string, itemId: string, part: number) => `locker/${owner.replace(/[^\w-]/g, "_")}/tr-${itemId}/${part}.aac`;
 const ADTS_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 /** 數一段聲音有幾秒（一格一格讀標頭；不照上傳的人說的算，才不能少報分鐘數）。不是這種格式回 0。 */
 export function adtsSeconds(b: Uint8Array): number {
@@ -228,31 +227,6 @@ export const AUDIO_PART_MAX_BYTES = 4 * 1024 * 1024;
 export const AUDIO_PART_MAX_SEC = 75;
 const AUDIO_PARTS_MAX = 600;
 
-/** 開始上傳聲音：只有上傳者；先看今天還有沒有分鐘數；清掉上一次的聲音與文字，重新排隊。 */
-export async function startAudioUpload(env: Env, db: D1Database, it: { id: string; owner_sub: string }, by: string, parts: number): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!Number.isInteger(parts) || parts < 1 || parts > AUDIO_PARTS_MAX) return { ok: false, message: "這支影片太長，目前最長可以轉 10 小時" };
-  const q = await transcribeQuota(env, db, by);
-  if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
-  if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再試` };
-  await clearAudio(env, db, it.id);
-  const now = new Date().toISOString();
-  await db.batch([
-    db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
-    db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at, src) VALUES (?1, ?2, ?3, 1, 'queued', ?4, '', 0, ?5, 'upload') ON CONFLICT(item_id) DO UPDATE SET enabled = 1, member_sub = ?3, status = 'queued', parts_total = ?4, note = '', tries = 0, updated_at = ?5, src = 'upload'").bind(it.id, it.owner_sub, by, parts, now),
-  ]);
-  return { ok: true };
-}
-/** 存一段聲音。 */
-export async function putAudioPart(env: Env, db: D1Database, it: { id: string; owner_sub: string }, part: number, data: Uint8Array): Promise<{ ok: true } | { ok: false; message: string }> {
-  const row = await db.prepare("SELECT parts_total, src FROM locker_transcripts WHERE item_id = ?").bind(it.id).first<{ parts_total: number; src: string }>();
-  if (!env.MEDIA || row?.src !== "upload" || !Number.isInteger(part) || part < 0 || part >= row.parts_total) return { ok: false, message: "上傳參數不正確，請重新選一次影片" };
-  const seconds = data.length <= AUDIO_PART_MAX_BYTES ? adtsSeconds(data) || mp3Seconds(data) : 0; // AAC（從影片、m4a 取出的）或 MP3
-  if (!(seconds > 0) || seconds > AUDIO_PART_MAX_SEC) return { ok: false, message: "這一段聲音的格式不正確，請重新選一次影片" };
-  const key = audioKey(it.owner_sub, it.id, part);
-  await env.MEDIA.put(key, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, { httpMetadata: { contentType: "audio/aac" } });
-  await db.prepare("INSERT OR REPLACE INTO locker_transcript_audio (item_id, part, r2_key, seconds, bytes) VALUES (?, ?, ?, ?, ?)").bind(it.id, part, key, seconds, data.length).run();
-  return { ok: true };
-}
 /** 刪掉這個檔案所有還留著的聲音段（重新上傳、刪除檔案時）。 */
 export async function clearAudio(env: Env, db: D1Database, itemId: string): Promise<void> {
   const { results } = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
@@ -268,8 +242,6 @@ export async function clearAudio(env: Env, db: D1Database, itemId: string): Prom
 // ---------- 伺服器自動取得 YouTube 影片的聲音（杜杜龍 2026-12-17 選 RapidAPI 的「YouTube MP3」） ----------
 // 流程：呼叫外部服務拿到 MP3 的下載網址 → 串流存到 R2（不佔記憶體）→ 照 MP3 格線每 60 秒記一段的位置 → 和「上傳的聲音」同一條路轉逐字稿 → 全部轉完刪掉 MP3。
 // 金鑰＝Cloudflare 後台的機密 RAPIDAPI_KEY（程式庫、對話都不放）。這家服務隨時可能改格式或停用，所以失敗時一律回看得懂的原因，上傳者可以改用「選影片或聲音檔」。
-const RAPID_HOST = "youtube-mp310.p.rapidapi.com";
-const SRC_MAX_BYTES = 600 * 1024 * 1024;
 /** 從回傳的資料裡找出音檔的下載網址（各家欄位名稱不同：downloadUrl、link、url…；找第一個 http 開頭、不是 YouTube 頁面的字串）。 */
 export function findAudioUrl(v: unknown, depth = 0): string | null {
   if (typeof v === "string") return /^https?:\/\/\S+$/.test(v) && !/(^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\/)|ytimg\.com|\.(jpg|jpeg|png|webp)(\?|$)/i.test(v) ? v : null;
@@ -286,50 +258,86 @@ export function findAudioUrl(v: unknown, depth = 0): string | null {
   return null;
 }
 let audioFetcher: typeof fetch = (...a) => fetch(...a);
-/** 測試時換掉對外連線。 */
-export const setAudioFetch = (f: typeof fetch | null) => void (audioFetcher = f ?? ((...a) => fetch(...a)));
+let audioSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** 測試時換掉對外連線（與等待）。 */
+export const setAudioFetch = (f: typeof fetch | null) => void ((audioFetcher = f ?? ((...a) => fetch(...a))), (audioSleep = f ? async () => undefined : (ms) => new Promise<void>((r) => setTimeout(r, ms))));
+/** 下載聲音檔時帶的瀏覽器標頭（有些檔案主機不理沒有瀏覽器名稱的請求）。 */
+const DL_HEADERS = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "*/*" };
+/** 紀錄裡不留完整網址的長參數（下載網址常帶一次性的憑證）。 */
+const trimUrls = (t: string) => t.replace(/(https?:\/\/[^\s"\\]{60})[^\s"\\]*/g, "$1…");
+const audioLog = (db: D1Database, o: { itemId?: string; by?: string; kind: "fetch" | "test"; ok: boolean; note: string; detail?: string; ms: number }) =>
+  db.prepare("INSERT INTO yt_audio_log (at, day, item_id, member_sub, kind, ok, note, detail, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(new Date().toISOString(), twDay(), o.itemId ?? "", o.by ?? "", o.kind, o.ok ? 1 : 0, o.note.slice(0, 300), trimUrls(o.detail ?? "").slice(0, 700), o.ms).run().catch(() => undefined);
+/** 今天已經呼叫幾次（含後台測試）。 */
+export const ytAudioUsedToday = async (db: D1Database) => (await db.prepare("SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ?").bind(twDay()).first<{ n: number }>().catch(() => null))?.n ?? 0;
+
+type AskResult = { ok: true; link: string | null; direct: Response | null; status: number; raw: string } | { ok: false; message: string; status: number; raw: string };
+/** ① 向外部服務要下載網址（或它直接回聲音檔）。 */
+async function askAudioLink(env: Env, cfg: YtAudioSettings, url: string): Promise<AskResult> {
+  try {
+    const r = await audioFetcher(`https://${cfg.host}${cfg.path.replace("{url}", encodeURIComponent(url))}`, { headers: { "x-rapidapi-key": env.RAPIDAPI_KEY ?? "", "x-rapidapi-host": cfg.host }, signal: AbortSignal.timeout(90_000) });
+    const type = r.headers.get("content-type") ?? "";
+    if (r.status === 429) return { ok: false, message: "今天自動取得聲音的次數用完了（對方每天的免費次數）", status: 429, raw: "" };
+    if (r.status === 401 || r.status === 403) return { ok: false, message: `金鑰無效或還沒訂閱這個服務（${r.status}）`, status: r.status, raw: (await r.text().catch(() => "")).slice(0, 600) };
+    if (r.ok && /^audio\/|octet-stream/.test(type)) return { ok: true, link: null, direct: r, status: r.status, raw: `（直接回傳聲音檔 ${type}）` };
+    const text = await r.text();
+    let json: unknown = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    const link = r.ok ? findAudioUrl(json) : null;
+    if (!link) return { ok: false, message: `這支影片沒辦法自動取得聲音（${r.status}：${text.replace(/\s+/g, " ").slice(0, 120)}）`, status: r.status, raw: text.slice(0, 600) };
+    return { ok: true, link, direct: null, status: r.status, raw: text.slice(0, 600) };
+  } catch (e) {
+    return { ok: false, message: `連不上自動取得聲音的服務或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, status: 0, raw: "" };
+  }
+}
+/** ② 連下載網址。對方常常要一點時間才把檔案準備好（先回 502／404／網頁），所以照設定多試幾次。 */
+async function openAudio(cfg: YtAudioSettings, link: string, tries: number): Promise<{ res: Response | null; last: string }> {
+  let last = "";
+  for (let i = 0; i <= tries; i++) {
+    if (i) await audioSleep(cfg.retryWaitSec * 1000);
+    try {
+      const res = await audioFetcher(link, { headers: DL_HEADERS, redirect: "follow", signal: AbortSignal.timeout(240_000) });
+      const type = res.headers.get("content-type") ?? "";
+      last = `${res.status} ${type}`.trim();
+      if (res.ok && res.body && !/text\/html|application\/json/.test(type)) return { res, last };
+      await res.body?.cancel().catch(() => undefined);
+    } catch (e) {
+      last = String((e as Error)?.message ?? e).slice(0, 60);
+    }
+  }
+  return { res: null, last };
+}
 
 export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: string; owner_sub: string; url: string | null }, by: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const bucket = env.MEDIA;
-  if (!env.RAPIDAPI_KEY || !bucket) return { ok: false, message: "還沒設定自動取得聲音的金鑰，請改用「選影片或聲音檔」" };
+  const cfg = (await loadConfig(db)).app.ytAudio;
+  if (!cfg.enabled) return { ok: false, message: `自動取得聲音目前關閉中` };
+  if (!env.RAPIDAPI_KEY || !bucket) return { ok: false, message: `還沒設定自動取得聲音的金鑰` };
   if (!it.url) return { ok: false, message: "這個檔案沒有 YouTube 網址" };
   const q = await transcribeQuota(env, db, by);
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再試` };
-  const fallback = "，請改用「選影片或聲音檔」";
-  // ① 向外部服務要下載網址
-  let link: string | null = null;
-  let direct: Response | null = null;
-  try {
-    const r = await audioFetcher(`https://${RAPID_HOST}/download/mp3?url=${encodeURIComponent(it.url)}`, { headers: { "x-rapidapi-key": env.RAPIDAPI_KEY, "x-rapidapi-host": RAPID_HOST }, signal: AbortSignal.timeout(90_000) });
-    const type = r.headers.get("content-type") ?? "";
-    if (r.status === 429) return { ok: false, message: `今天自動取得聲音的次數用完了${fallback}` };
-    if (r.status === 401 || r.status === 403) return { ok: false, message: `自動取得聲音的金鑰無效或還沒訂閱這個服務（${r.status}）${fallback}` };
-    if (r.ok && /^audio\/|octet-stream/.test(type)) direct = r;
-    else {
-      const text = await r.text();
-      let json: unknown = null;
-      try {
-        json = JSON.parse(text);
-      } catch {
-        json = null;
-      }
-      link = r.ok ? findAudioUrl(json) : null;
-      if (!link) return { ok: false, message: `這支影片沒辦法自動取得聲音（${r.status}：${text.replace(/\s+/g, " ").slice(0, 120)}）${fallback}` };
-    }
-  } catch (e) {
-    return { ok: false, message: `自動取得聲音逾時或連不上（${String((e as Error)?.message ?? e).slice(0, 60)}）${fallback}` };
-  }
+  if (cfg.dailyCap > 0 && (await ytAudioUsedToday(db)) >= cfg.dailyCap) return { ok: false, message: `今天自動取得聲音的次數（${cfg.dailyCap} 次）用完了` };
+  const t0 = Date.now();
+  const failed = async (message: string, detail: string) => {
+    await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: false, note: message, detail, ms: Date.now() - t0 });
+    return { ok: false as const, message: `${message}` };
+  };
+  const ask = await askAudioLink(env, cfg, it.url);
+  if (!ask.ok) return failed(ask.message, ask.raw);
   // ② 把聲音檔串流存到 R2
   const key = `locker/${it.owner_sub.replace(/[^\w-]/g, "_")}/tr-${it.id}/src-${Date.now().toString(36)}.mp3`;
   let size = 0;
   try {
-    const res = direct ?? (await audioFetcher(link!, { signal: AbortSignal.timeout(240_000) }));
-    if (!res.ok || !res.body) return { ok: false, message: `聲音檔下載失敗（${res.status}）${fallback}` };
-    size = await streamToR2(bucket, key, res.body as ReadableStream<Uint8Array>, "audio/mpeg", SRC_MAX_BYTES);
+    const got = ask.direct ? { res: ask.direct, last: "" } : await openAudio(cfg, ask.link!, cfg.retries);
+    if (!got.res?.body) return failed(`聲音檔下載失敗（試了 ${cfg.retries + 1} 次，最後一次：${got.last || "沒有回應"}）`, ask.raw);
+    size = await streamToR2(bucket, key, got.res.body as ReadableStream<Uint8Array>, "audio/mpeg", cfg.maxMb * 1024 * 1024);
   } catch (e) {
     await bucket.delete(key).catch(() => undefined);
-    return { ok: false, message: `聲音檔下載失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）${fallback}` };
+    return failed(`聲音檔下載失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）`, ask.raw);
   }
   // ③ 照 MP3 格線每 60 秒記一段
   const read = async (offset: number, length: number) => {
@@ -339,7 +347,7 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   const parts = await mp3Parts(read, size, PART_SEC).catch(() => null);
   if (!parts?.length || parts.length > AUDIO_PARTS_MAX) {
     await bucket.delete(key).catch(() => undefined);
-    return { ok: false, message: `${parts ? "這支影片太長，目前最長可以轉 10 小時" : "下載到的不是 MP3 聲音檔"}${fallback}` };
+    return failed(parts ? "這支影片太長，目前最長可以轉 10 小時" : `下載到的不是 MP3 聲音檔（${Math.round(size / 1024)}KB）`, ask.raw);
   }
   // ④ 清掉舊的、排進佇列
   await clearAudio(env, db, it.id);
@@ -351,7 +359,37 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   ]);
   const secs = Math.round(parts.reduce((n, x) => n + x.seconds, 0));
   await db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(secs, it.id).run().catch(() => undefined);
+  await audioLog(db, { itemId: it.id, by, kind: "fetch", ok: true, note: `成功：${(size / 1024 / 1024).toFixed(1)}MB、${Math.round(secs / 60)} 分鐘、${parts.length} 段`, detail: ask.raw, ms: Date.now() - t0 });
   return { ok: true };
+}
+
+/** 後台「測試」：只問下載網址、連一次看看（不存檔、不轉逐字稿），把對方回傳的內容原樣給杜杜龍看。算一次呼叫。 */
+export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by: string): Promise<YtAudioTest> {
+  const cfg = (await loadConfig(db)).app.ytAudio;
+  const t0 = Date.now();
+  if (!env.RAPIDAPI_KEY) return { ok: false, message: "還沒設定金鑰（Cloudflare 後台的機密 RAPIDAPI_KEY）", status: 0, ms: 0, raw: "", linkHost: "", download: "" };
+  const ask = await askAudioLink(env, cfg, url);
+  let download = "";
+  let linkHost = "";
+  let ok = ask.ok;
+  let message = ask.ok ? "成功拿到下載網址" : ask.message;
+  if (ask.ok && ask.link) {
+    linkHost = (() => {
+      try {
+        return new URL(ask.link!).hostname;
+      } catch {
+        return "";
+      }
+    })();
+    const got = await openAudio(cfg, ask.link, Math.min(2, cfg.retries));
+    const len = Number(got.res?.headers.get("content-length") ?? 0);
+    download = got.res ? `${got.last}${len ? `，${(len / 1024 / 1024).toFixed(1)}MB` : ""}` : `連不上（${got.last || "沒有回應"}）`;
+    await got.res?.body?.cancel().catch(() => undefined);
+    if (!got.res) (ok = false), (message = "拿到下載網址了，但連過去下載失敗（可能對方還在準備檔案，正式使用時會多試幾次）");
+  } else if (ask.ok) await ask.direct?.body?.cancel().catch(() => undefined);
+  const ms = Date.now() - t0;
+  await audioLog(db, { by, kind: "test", ok, note: message, detail: `${ask.raw}${download ? `\n下載：${download}` : ""}`, ms });
+  return { ok, message, status: ask.status, ms, raw: trimUrls(ask.raw), linkHost, download };
 }
 
 /** 轉下一段上傳的聲音；那一段還沒傳到就先等（回 false）。 */

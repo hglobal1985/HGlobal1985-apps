@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { normalizeLockerMenuOrder, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -227,6 +227,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     transcribeTiers: Array.isArray(r.transcribeTiers) ? (r.transcribeTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; min?: unknown }) : {})).filter((x): x is { rank: string; min: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.min === "number" && Number.isFinite(x.min) && x.min >= 0 && x.min <= 1440).map((x) => ({ rank: x.rank, min: Math.round(x.min) })).slice(0, 60) : d.transcribeTiers,
     transcribeYearMin: num(r.transcribeYearMin, d.transcribeYearMin, 0, 60),
     lockerMenuOrder: normalizeLockerMenuOrder(r.lockerMenuOrder),
+    ytAudio: normalizeYtAudio(r.ytAudio),
     transcribePolish: typeof r.transcribePolish === "boolean" ? r.transcribePolish : d.transcribePolish,
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),

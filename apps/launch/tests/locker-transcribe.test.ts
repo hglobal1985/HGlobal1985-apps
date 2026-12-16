@@ -101,40 +101,6 @@ test("逐字稿 Claude 整理：開關關掉或不是 Claude 模式就不整理�
   assert.equal((await transcriptOf(db, "x1"))!.text, "原始聽寫");
 });
 
-test("逐字稿（YouTube 影片）：上傳的聲音段照順序轉，轉完就刪掉聲音；還沒傳到的那一段先等", async () => {
-  const { db, env, heard } = setup();
-  const { adtsSeconds, putAudioPart, startAudioUpload } = await import("../src/core/locker-transcribe.ts");
-  const store = new Map<string, Uint8Array>();
-  env.MEDIA = { put: async (k: string, v: ArrayBuffer) => void store.set(k, new Uint8Array(v)), get: async (k: string) => (store.has(k) ? { body: new Response(store.get(k)! as unknown as BodyInit).body } : null), delete: async (k: string) => void store.delete(k) } as unknown as Bucket;
-  // 一段 ADTS：每格 7 個位元組標頭＋3 個位元組內容，44.1kHz；431 格≈10 秒
-  const frame = [0xff, 0xf1, 0x50, 0x80, 0x01, 0x5f, 0xfc, 1, 2, 3];
-  const clip = new Uint8Array(Array.from({ length: 431 }, () => frame).flat());
-  assert.ok(Math.abs(adtsSeconds(clip) - 10) < 0.1);
-  assert.equal(adtsSeconds(new Uint8Array(50).fill(9)), 0);
-  await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url, created_by) VALUES ('y1', 'u1', 'link', 'YouTube', 'https://youtu.be/dQw4w9WgXcQ', 'u1')").run();
-  const it = { id: "y1", owner_sub: "u1" };
-  assert.equal((await startAudioUpload(env, db, it, "u1", 2)).ok, false, "沒有額度");
-  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
-  assert.equal((await startAudioUpload(env, db, it, "u1", 2)).ok, true);
-  assert.equal((await putAudioPart(env, db, it, 5, clip)).ok, false, "超過段數");
-  assert.equal((await putAudioPart(env, db, it, 0, new Uint8Array(100))).ok, false, "不是聲音");
-  assert.equal((await putAudioPart(env, db, it, 0, clip)).ok, true);
-  await processTranscripts(env, db, { itemId: "y1", budgetMs: 3000 });
-  let t = (await transcriptOf(db, "y1"))!;
-  assert.equal(t.partsDone, 1);
-  assert.equal(t.status, "working");
-  assert.equal(store.size, 0, "轉完的那段聲音已刪掉");
-  assert.equal((await putAudioPart(env, db, it, 1, clip)).ok, true);
-  await processTranscripts(env, db, { itemId: "y1", budgetMs: 3000 });
-  t = (await transcriptOf(db, "y1"))!;
-  assert.equal(t.status, "done");
-  assert.equal(t.text, "第1段\n第2段");
-  assert.equal(store.size, 0);
-  assert.equal(heard.length, 2);
-  const used = await db.prepare("SELECT minutes FROM transcribe_usage").first<{ minutes: number }>();
-  assert.ok(Math.abs(used!.minutes - 20 / 60) < 0.01, "照實際秒數扣");
-});
-
 test("逐字稿摘要：轉完自動寫 200 字以內的摘要；太長會截到句號；內容太少不寫", async () => {
   const { db, env } = setup();
   const { summarizeTranscript, backfillSummaries } = await import("../src/core/locker-transcribe.ts");
@@ -203,6 +169,7 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
   const calls: string[] = [];
   let mode: "ok" | "limit" | "bad" = "limit";
+  let downloads = 0;
   setAudioFetch((async (u: string, o?: { headers?: Record<string, string> }) => {
     calls.push(String(u));
     if (String(u).includes("rapidapi.com")) {
@@ -211,12 +178,16 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
       if (mode === "bad") return new Response(JSON.stringify({ status: "fail", msg: "Video unavailable" }), { status: 200, headers: { "content-type": "application/json" } });
       return new Response(JSON.stringify({ title: "t", downloadUrl: "https://cdn.example.com/a.mp3" }), { headers: { "content-type": "application/json" } });
     }
-    return new Response(mp3);
+    // 對方還在準備檔案：前兩次回 502，第三次才給聲音檔
+    downloads++;
+    if (downloads <= 2) return new Response("Bad Gateway", { status: 502, headers: { "content-type": "text/html" } });
+    assert.match(o?.headers?.["user-agent"] ?? "", /Mozilla/);
+    return new Response(mp3, { headers: { "content-type": "audio/mpeg" } });
   }) as unknown as typeof fetch);
   try {
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /次數用完了/);
     mode = "bad";
-    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable.*選影片或聲音檔/);
+    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable/);
     mode = "ok";
     assert.deepEqual(await fetchYoutubeAudio(env, db, it, "u1"), { ok: true });
     assert.match(calls.find((c) => c.includes("rapidapi"))!, /download\/mp3\?url=https%3A%2F%2Fyoutu\.be/);
@@ -230,6 +201,24 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
     assert.equal(store.size, 0, "轉完就刪掉聲音檔");
     const sec = (await db.prepare("SELECT duration_sec AS s FROM locker_items WHERE id = 'y2'").first<{ s: number }>())!.s;
     assert.ok(Math.abs(sec - 131) <= 2, `長度 ${sec}`);
+    assert.equal(downloads, 3, "下載失敗會自動再試");
+    // 紀錄：2 次失敗＋1 次成功；後台測試也算一次
+    const { testYoutubeAudio, ytAudioUsedToday } = await import("../src/core/locker-transcribe.ts");
+    assert.equal(await ytAudioUsedToday(db), 3);
+    const logs = (await db.prepare("SELECT ok, note FROM yt_audio_log ORDER BY id").all<{ ok: number; note: string }>()).results;
+    assert.deepEqual(logs.map((l) => l.ok), [0, 0, 1]);
+    assert.match(logs[2]!.note, /成功/);
+    const tested = await testYoutubeAudio(env, db, "https://youtu.be/dQw4w9WgXcQ", "u1");
+    assert.equal(tested.ok, true);
+    assert.equal(tested.linkHost, "cdn.example.com");
+    assert.match(tested.download, /200 audio\/mpeg/);
+    // 總開關關掉、每天上限
+    const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+    const cfg = await loadConfig(db);
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, dailyCap: 4 } } });
+    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /次數（4 次）用完了/);
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, enabled: false } } });
+    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /關閉中/);
   } finally {
     setAudioFetch(null);
   }

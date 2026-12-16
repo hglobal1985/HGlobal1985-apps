@@ -501,9 +501,9 @@
 
 ## YouTube 影片的 AI 逐字稿：上傳者只上傳聲音（杜杜龍 2026-12-17 選 A）
 - **原因**：影片檔在 YouTube，我們的系統拿不到聲音；伺服器不可以、也做不到直接從 YouTube 下載聲音（違反 YouTube 使用條款，且會被擋）。
-- **做法**：YouTube 影片的檔案頁「AI 逐字稿」卡，上傳者按「選原始影片，取出聲音轉逐字稿」→ 選手機裡同一支影片的原始檔 → 網頁**只取出聲音**（`features/locker/audio-extract.ts`：照 MP4／MOV／M4A 的索引把 AAC 一格一格讀出來加 ADTS 標頭，不解碼、不重新壓縮、不把整支影片讀進記憶體），每 60 秒一段傳上去（8 分鐘大約 8MB）。
+- **【已於 2026-12-17 移除，見本檔最後一節】** **做法**：YouTube 影片的檔案頁「AI 逐字稿」卡，上傳者按「選原始影片，取出聲音轉逐字稿」→ 選手機裡同一支影片的原始檔 → 網頁**只取出聲音**（`features/locker/audio-extract.ts`：照 MP4／MOV／M4A 的索引把 AAC 一格一格讀出來加 ADTS 標頭，不解碼、不重新壓縮、不把整支影片讀進記憶體），每 60 秒一段傳上去（8 分鐘大約 8MB）。
 - **後端**（`core/locker-transcribe.ts`）：`startAudioUpload`（查額度、清掉舊的、`locker_transcripts.src = 'upload'`）→ `putAudioPart`（存到 R2 `locker/<主人>/tr-<檔案>/<段>.aac`，記在 `locker_transcript_audio`；秒數由伺服器自己數 ADTS 的格數，不看前端報的）→ `processUploaded` 一段一段送 Whisper（已實測它吃這個格式），**每段轉完就刪掉那段聲音**，全部轉完逐字稿留在這個 YouTube 檔案上。額度、Claude 整理文字、暫停／隔天接著做都和一般逐字稿相同。migration 0269。
-- 網址：`POST /locker/items/:id/transcript/audio {parts}`、`PUT /locker/items/:id/transcript/audio?part=n`（內容＝那一段聲音）。只有上傳者本人可以。
+- **【已於 2026-12-17 移除，見本檔最後一節】** 網址：`POST /locker/items/:id/transcript/audio {parts}`、`PUT /locker/items/:id/transcript/audio?part=n`（內容＝那一段聲音）。只有上傳者本人可以。
 - 限制：聲音必須是 AAC（手機錄的影片幾乎都是）；上傳聲音期間要留在那一頁；只有網頁（瀏覽器）可以選檔案。刪除檔案時還沒轉完的聲音一起刪（`deleteItems`）。
 - **也吃 MP3（杜杜龍 2026-12-17）**：選的檔案不是 MP4／MOV／M4A 時當成 MP3，照 MP3 的格線每 60 秒切一段直接上傳（`mp3Parts`、`openAudio`）；後端用 `mp3Seconds` 數秒數。格線規則前後端共用 `contract/transcribe.ts` 的 `mp3FrameAt`。
 
@@ -521,3 +521,11 @@
 - **失敗一律回看得懂的原因**（金鑰無效、次數用完、這支影片拿不到、下載失敗、不是 MP3、逾時），並提示改用選檔案；不可悄悄失敗。
 - **風險（已告知杜杜龍，杜杜龍決定採用）**：這是第三方服務，影片網址會交給對方；用程式下載 YouTube 聲音不符合 YouTube 使用條款；對方隨時可能改格式或停用。真正不能外流的影片請用「選影片或聲音檔」。要換別家服務只改 `RAPID_HOST` 與呼叫那一段。
 - **不做**：用雲端瀏覽器去操作下載網站、繞過人機驗證（2026-12-17 測過近 40 個網站，結論見對話；不要再重做）。
+
+## YouTube 影片的逐字稿：只剩「自動取得聲音」＋後台設定頁（杜杜龍 2026-12-17）
+- **「選影片或聲音檔，轉成逐字稿」已永久移除（杜杜龍 2026-12-17）**：前端的選檔、在手機上取出聲音（`audio-extract.ts`）與後端的 `POST/PUT /locker/items/:id/transcript/audio` 都刪掉了，不要再加回來。YouTube 影片的逐字稿只有「自動取得聲音」一條路。
+- **等待畫面**：按「自動取得聲音」後顯示瓢蟲動畫（`LoadingLadybug`）＋「可能要一兩分鐘，請先不要離開這一頁」；這段時間按上一頁、手機返回手勢、底部選單、關閉網頁都會先問「留在這一頁／仍要離開」（`useBusyLeavePrompt`，`packages/ui/src/lib/busy-leave.ts`；之後任何「等待中離開會中斷」的畫面都用它，不要另寫）。
+- **下載失敗自動再試**：對方要時間把影片轉成 MP3，太早下載會回 502／404／網頁；`openAudio` 照設定等幾秒再試（預設 8 次、每次等 8 秒），下載時帶瀏覽器標頭。再試不會多算對方的次數。
+- **後台頁「YouTube 取得聲音」**（`app/admin/yt-audio.tsx`，設定 › Line儲存櫃，只有超級管理員）：設定存在 `app.ytAudio`（`YtAudioSettings`：總開關、每天次數上限、檔案大小上限、再試次數與等待秒數、服務主機與路徑；`normalizeYtAudio` 會擋掉不是 `.rapidapi.com` 的主機與沒有 `{url}` 的路徑）。頁面上每一格都要有白話中文說明（杜杜龍是新手）。金鑰 `RAPIDAPI_KEY` 只存在 Cloudflare 機密，這一頁只顯示「有沒有設定」，不可顯示或修改金鑰。
+- **紀錄**：每次呼叫（含後台測試）寫一筆 `yt_audio_log`（成功／失敗原因、對方回傳的原始內容前 700 字、花了幾毫秒；網址的長參數會截短）。今天用了幾次＝當天的筆數。後台頁列最近 20 筆；`GET /admin/yt-audio`、`POST /admin/yt-audio/test`（只問網址、試連一次，不存檔不轉逐字稿）。
+- 總開關關掉時，檔案頁的按鈕照樣顯示、灰色、寫明「目前關閉中」。
