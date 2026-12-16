@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { minutesText } from "@/features/format";
 import { AppText } from "@/ui/text";
+
+/** 分鐘數的顯示文字（正本；行動大學 `features/format.ts` 轉出同一份）：60 分鐘以內「45分鐘」，超過「1小時20分鐘」。 */
+export const minutesText = (m: number | null | undefined): string => {
+  if (!m || m <= 0) return "";
+  if (m <= 60) return `${m}分鐘`;
+  const h = Math.floor(m / 60);
+  const r = Math.round(m % 60);
+  return r ? `${h}小時${r}分鐘` : `${h}小時`;
+};
 
 const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
 
@@ -28,6 +36,20 @@ export function ThumbDuration({ minutes, text: given, big = false, left = false,
       </AppText>
     </View>
   );
+}
+
+/** 日期文字：西元年/月/日（2026/12/12）；讀不到日期回空字串。 */
+export const thumbDateText = (d: string | null | undefined): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d ?? "");
+  return m ? `${m[1]}/${m[2]}/${m[3]}` : "";
+};
+/**
+ * 縮圖左下角的日期（杜杜龍 2026-12-16）：不加圖示，純文字「2026/12/12」，描邊與陰影＝課程列表縮圖上的影片分鐘數（同一個 `ThumbDuration` 模組）。
+ * 相簿「全部」、LINE儲存櫃、中心課程 EDM 共用；沒有日期不顯示。放在縮圖容器（relative、overflow hidden）裡。
+ */
+export function ThumbDate({ date, big = false, reserveRight = 0 }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number }) {
+  const text = thumbDateText(date);
+  return text ? <ThumbDuration text={text} left big={big} reserveRight={reserveRight} /> : null;
 }
 
 /** 縮圖上白字／白色圖示共用的描邊＋陰影：正本在共用元件 `ui/thumb-fx.ts`（杜杜龍 2026-12-08 搬過去，相簿等共用元件也要用）。 */

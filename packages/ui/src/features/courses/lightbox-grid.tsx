@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { ThumbDate } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, type GestureResponderEvent, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
@@ -199,6 +200,8 @@ export function LightboxGrid({ list, current, onPick, onClose, heading, extra, a
               style={[{ width: box.w, height: box.h, backgroundColor: ink.tile2, overflow: "hidden" }, NO_SELECT]}
             >
               <Image source={{ uri: src }} onLoad={(e) => onLoaded(it, src, e)} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors />
+              {/* 日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，和縮圖上的影片分鐘數同一個模組；一列一張的大圖用大字。 */}
+              {it.date ? <ThumbDate date={it.date} big={single} /> : null}
               {i === current && !sel ? <View style={[StyleSheet.absoluteFill, { borderWidth: 3, borderColor: ink.themed ? ink.icon : "#fff" }]} pointerEvents="none" /> : null}
               {sel ? (
                 <View style={[styles.mark, on && { backgroundColor: "#2e7d32", borderColor: "#2e7d32" }]} pointerEvents="none">
