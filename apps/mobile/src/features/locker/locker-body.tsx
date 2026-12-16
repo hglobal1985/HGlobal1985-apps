@@ -5,7 +5,7 @@ import { YoutubeLengthFill } from "./youtube-length";
 import { ThumbDate, thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -339,8 +339,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               {/* 左上角同一列：「誰看得到」的小圖示（地球＝公開、鏈條＝有連結的人、獎帶＝白金以上、鎖頭＝只有自己；我的團隊不顯示；只有管理的人看得到。一律用線條圖示、不用表情符號：表情符號每支手機長得不一樣，杜杜龍 2026-12-16）＋影片長度。
                   兩個排在一起、不可重疊（杜杜龍 2026-12-16 回報鐵鍊圖示蓋住長度，只剩「19」）。 */}
               <View style={styles.tileTop} pointerEvents="none">
-                {canEdit && it.level !== LOCKER_LEVEL_DEFAULT ? <Ionicons name={levelIcon(it.level)} size={14} color="#fff" style={THUMB_TEXT_FX} /> : null}
-                {ytId ? <Ionicons name="logo-youtube" size={15} color="#fff" style={THUMB_TEXT_FX} /> : null}
+                {/* 每一種權限都顯示圖示、放大（杜杜龍 2026-12-16）：地球＝公開、兩個人頭＝團隊、鏈條＝有連結、鎖頭＝私密（獎帶＝白金以上）。不再顯示 YouTube 圖示。 */}
+                {canEdit ? <Ionicons name={levelIcon(it.level)} size={LEVEL_ICON_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
                 {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.badge, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
               </View>
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
@@ -456,6 +456,8 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
 /** 「YouTube 影片」面板上的教學（杜杜龍 2026-12-16）。 */
 const YT_STEPS = "① 打開手機的 YouTube App，按下方「＋」上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上。\n也可以在 YouTube 按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
+/** 縮圖左上角「誰看得到」圖示的大小（杜杜龍 2026-12-16「要改成放超大」）。 */
+const LEVEL_ICON_SIZE = 26;
 const HEAD_GAP = 6;
 const SORT_GAP = 6;
 /** 寬螢幕排序鈕：每顆可用寬度到這個數字就併成一行，兩顆之間的間距改用 SORT_GAP_WIDE。 */
@@ -475,7 +477,7 @@ const styles = StyleSheet.create({
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortBtnRow: { flexDirection: "row", gap: 6 },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
-  tileTop: { position: "absolute", left: 6, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 4 },
+  tileTop: { position: "absolute", left: 5, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 5 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
