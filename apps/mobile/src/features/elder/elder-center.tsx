@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useArtGate } from "@/features/courses/art-gate";
 import { View } from "react-native";
 import type { CenterArt, CourseSummary } from "@/api/client";
 import { CenterHero } from "@/features/courses/center-hero";
@@ -30,6 +31,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const { member } = useSession();
   const [open, setOpen] = useState<string | null>(null);
   const cm = useCoverMedia("center", center);
+  const artGate = useArtGate(); // 非寰宇限制：中心 EDM／相簿不能點開大圖的原因（杜杜龍 2026-12-16）
   const { config } = useUiConfig();
   const sch = useCenterSchedules(center);
   const info = useApi<Record<string, string>>(member ? "/center-info" : null);
@@ -50,7 +52,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const byKey: Record<CenterTabKey | "traffic", ElderBlock[]> = {
     // 寰宇總部專屬「交通方式」（杜杜龍 2026-12-11）：地址＋停車資訊，固定排第一個。
     traffic: [{ key: "traffic", title: "交通方式", body: () => (address || addrUrl || park ? <TrafficBox address={address} addressUrl={addrUrl} parking={park} /> : <AppText tone="muted">還沒有地址與停車資訊。</AppText>) }],
-    album: [{ key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="edm" />} /></> }],
+    album: [{ key: "album", title: "EDM", sub: cm.edm.length ? `${cm.edm.length} 張` : undefined, body: () => <><SearchableAlbum blocked={artGate} kind="center" scope="edm" ownerKey={center} title={centerTitle(center)} items={cm.edm} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="edm" />} /></> }],
     schedule: [{
       key: "schedule",
       title: "課表",
@@ -71,7 +73,7 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
       ...(hasAmway ? [{ key: "amway", title: VIEW_TAB_LABEL.amway, body: () => <CenterMaterialsCard courseIds={cardIds} only="amway" /> }] : []),
     ],
     // 相簿（杜杜龍 2026-12-09，與超派模式中心頁同一套）：中心封面照片（活動相片），最下方文字連結到「課程 › 相簿」看完整版。
-    photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
+    photos: [{ key: "photos", title: "相簿", sub: cm.cover.length ? `${cm.cover.length} 張` : undefined, body: () => <><SearchableAlbum blocked={artGate} kind="center" scope="cover" ownerKey={center} title={centerTitle(center)} items={cm.cover} canEdit={canEditCenterArt(member, center)} onChanged={cm.reload} searchRight={<CenterAlbumLink center={center} scope="cover" />} /></> }],
   };
   const tabs = centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(center)); // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09）
   const blocks: ElderBlock[] = [

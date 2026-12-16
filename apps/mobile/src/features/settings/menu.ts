@@ -93,6 +93,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心", "owner"),
       item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員", "roles"),
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯", "roles"),
+      item("admin/content-gate", "非寰宇可瀏覽內容", "非寰宇內容", "eye-off-outline", "訪客與非寰宇會員只能用安麗公司、安麗品牌館與官方資源、寰宇文化、美力之星；其他鎖住並寫原因", sup, "寰宇 非寰宇 訪客 權限 瀏覽 限制 安麗"),
       item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯", "roles"),
       item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
     ],

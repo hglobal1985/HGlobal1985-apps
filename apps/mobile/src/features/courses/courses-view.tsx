@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { useArtGate } from "@/features/courses/art-gate";
 import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
 import { clearCoursesReset, consumeCoursesReset, onCoursesReset, setCoursesHome } from "@/lib/courses-reset";
@@ -431,6 +432,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 杜杜龍 2026-11-21：EDM＝該中心所有卡片的縮圖格；清單＝同樣這批卡片改成清單列表（一列一張）；相簿＝照片。沒有任何卡片時預設相簿。
   // 中心頁沒點過分頁時一律停在第一個「EDM」（照片；杜杜龍 2026-11-23），不再依有沒有卡片挑預設。
   const cm = useCoverMedia("center", activeCenter === ALL ? null : activeCenter);
+  const artGate = useArtGate(); // 非寰宇限制：中心 EDM／相簿不能點開大圖的原因（杜杜龍 2026-12-16）
   // 中心卡分類標籤（杜杜龍 2026-12-09，最後決定：全部中心卡共用）：名稱、順序、隱藏由超級管理員在中心頁「編輯 › 設定 › 分類標籤」設定（畫面設定 centerTabs）。
   // 預設打開「課表」（杜杜龍 2026-12-09，全部中心卡一樣，取代原本預設 EDM）；課表被隱藏（例如寰宇總部）就開 EDM，再沒有就開第一個。
   // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09，centerTabsFor）。
@@ -747,12 +749,12 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {loading && !data ? <LoadingView /> : null}
       {centerPage && tab === "album" ? (
         <>
-          <SearchableAlbum kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} searchRight={<CenterAlbumLink center={activeCenter} scope="edm" />} />
+          <SearchableAlbum blocked={artGate} kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} searchRight={<CenterAlbumLink center={activeCenter} scope="edm" />} />
         </>
       ) : centerPage && tab === "photos" ? (
         // 相簿＝中心封面照片（和「編輯 › 設定 › 封面輪播照片」、相簿頁「中心封面照片」同一份資料；杜杜龍 2026-12-09）。
         <>
-          <SearchableAlbum kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" searchRight={<CenterAlbumLink center={activeCenter} scope="cover" />} />
+          <SearchableAlbum blocked={artGate} kind="center" scope="cover" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={cm.cover} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint="按右下角「＋ › 活動相片」新增。" searchRight={<CenterAlbumLink center={activeCenter} scope="cover" />} />
         </>
       ) : centerPage && tab === "traffic" ? (
         // 寰宇總部專屬「交通方式」（杜杜龍 2026-12-11）：地址＋停車資訊（編輯面板「基本資料」填的同一份）。

@@ -12,6 +12,7 @@ import { AppText, Icon } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { openCenterAlbum } from "./center-album-link";
 import { EdmLightbox } from "./edm-viewer";
+import { artBlocked, useArtGate } from "./art-gate";
 
 /**
  * 中心每月課表（杜杜龍 2026-12-11 從五款設計選方案 A「左右切換月份」，取代 2026-11-21 的月份小鈕版）：中心頁封面與廣播公告下方的課表卡——中間大字月份、左右箭頭換月份、課表圖、淡綠地址條（導航）、「看歷年課表 ›」；
@@ -145,6 +146,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   const thumb = useThumb();
   const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
+  const gate = useArtGate(); // 非寰宇限制：不能放大的原因（null＝可以）
   const now = thisYm();
   // 預設顯示本月；本月沒有就用「不晚於本月」最新的一張，再沒有就用最新的。
   const def = useMemo(() => (items.find((x) => x.ym === now) ?? items.find((x) => x.ym <= now) ?? items[0])?.ym ?? "", [items, now]);
@@ -172,9 +174,15 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   );
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`放大${ymLabel(sel.ym)}課表`} onPress={() => setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={gate ? `${ymLabel(sel.ym)}課表（${gate}）` : `放大${ymLabel(sel.ym)}課表`} onPress={() => artBlocked(gate) || setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
+      {/* 非寰宇限制：不能放大時，圖下方直接寫原因（杜杜龍 2026-12-16）。 */}
+      {gate ? (
+        <AppText variant="caption" tone="danger" style={{ textAlign: "center", fontWeight: "800", marginTop: space.xs }}>
+          {gate}
+        </AppText>
+      ) : null}
       {/* 月份標題與左右切換整塊放在課表圖下方（杜杜龍 2026-12-16）。 */}
       <View style={styles.head}>
         <Arrow to={newer} dir="back" kind="newer" />
@@ -199,7 +207,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
           </AppText>
         </Pressable>
       ) : null}
-      {zoom ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, at)} onClose={() => setZoom(false)} /> : null}
+      {zoom && !gate ? <EdmLightbox album={center ? `schedule:${albumKey(center)}` : undefined} uri={sel.url} title={`${title} ${ymLabel(sel.ym)}課表`} items={items.map((x) => ({ uri: x.url, title: `${title} ${ymLabel(x.ym)}課表` }))} index={Math.max(0, at)} onClose={() => setZoom(false)} /> : null}
     </View>
   );
 }

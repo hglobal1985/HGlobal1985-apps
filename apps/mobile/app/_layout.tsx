@@ -117,6 +117,7 @@ function AppStack() {
             <Stack.Screen name="review-invite/[token]" options={{ title: "審核人員邀請" }} />
             <Stack.Screen name="my-lists" options={{ title: "我的最愛" }} />
             <Stack.Screen name="my-list/[id]" options={{ title: "清單設定" }} />
+            <Stack.Screen name="admin/content-gate" options={{ title: "非寰宇可瀏覽內容" }} />
             <Stack.Screen name="admin/list-unlocks" options={{ title: "清單解鎖設定" }} />
             <Stack.Screen name="[slug]" options={{ title: "課程" }} />
             <Stack.Screen name="series/[name]" options={{ title: "課程" }} />

@@ -130,6 +130,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/list-rules", title: "課程排序與條件", kind: "open", base: [], api: [], config: ["seriesOrder", "ribbons"] },
   // 會員獎勵
   { route: "admin/achievements", title: "徽章任務設定", kind: "open", base: [], api: ["/admin/achievements*", "/admin/achievement-targets"] },
+  { route: "admin/content-gate", title: "非寰宇可瀏覽內容", kind: "open", base: [], api: [], shared: ["GET /admin/series"], config: ["app.contentGate"] },
   { route: "admin/list-unlocks", title: "清單解鎖設定", kind: "open", base: [], api: [], shared: ["GET /admin/achievements"], config: ["app.listBaseQuota", "app.listUnlocks"] },
   // 全站設定
   { route: "admin/app-settings", title: "APP 數值設定", kind: "open", base: [], api: [], config: ["app.*"] },
