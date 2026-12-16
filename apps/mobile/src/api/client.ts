@@ -169,6 +169,13 @@ let viewAs: string | null = (() => {
   }
 })();
 export const viewAsSub = () => viewAs;
+/**
+ * 檢視身份選「訪客」（杜杜龍 2026-12-16）：不帶登入憑證、改用訪客編號送出請求，看到的就是沒登入的人看到的畫面。
+ * 憑證本身完全不動（登入永久維持），按「結束檢視」立刻回到本人；只能看，任何寫入在送出前就擋下。
+ */
+export const GUEST_VIEW = "guest";
+export const guestViewing = () => viewAs === GUEST_VIEW;
+const GUEST_VIEW_READONLY = "目前是用「訪客」身份檢視，只能看、不能修改。要操作請先按上方的「結束檢視」。";
 export function setViewAs(sub: string | null): void {
   viewAs = sub;
   try {
@@ -231,6 +238,7 @@ export { UPGRADING_MSG };
 
 export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: Blob, onProgress: (pct: number) => void, retried = false): Promise<T> {
   await (tokenInit ??= loadToken());
+  if (guestViewing()) throw new RequestError(403, "view_as_readonly", GUEST_VIEW_READONLY);
   const central = token ? null : await centralToken();
   const bearer = token ?? central;
   const done = await new Promise<{ status: number; text: string }>((resolve, reject) => {
@@ -259,8 +267,10 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   const raw = typeof Blob !== "undefined" && body instanceof Blob;
   const headers: Record<string, string> = { "x-client-platform": Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web" };
   await (tokenInit ??= loadToken()); // 第一個請求前先讀好測試登入憑證（開機預先抓資料時才不會漏帶）
-  const central = token ? null : await centralToken();
-  const bearer = token ?? central;
+  const guest = guestViewing();
+  if (guest && method !== "GET") throw new RequestError(403, "view_as_readonly", GUEST_VIEW_READONLY);
+  const central = token || guest ? null : await centralToken();
+  const bearer = guest ? null : (token ?? central);
   if (bearer) headers.authorization = `Bearer ${bearer}`;
   else headers["x-guest-id"] = await loadGuestId();
   if (bearer && viewAs) headers["x-view-as"] = viewAs;
@@ -334,7 +344,7 @@ export function prefetchCommon(pathname: string) {
 
 /** 取得需要登入的圖片（例如 Mux 影片截圖）：回傳 Blob。只在 Web 使用。 */
 export async function apiBlob(path: string): Promise<Blob> {
-  const bearer = token ?? (await centralToken());
+  const bearer = guestViewing() ? null : (token ?? (await centralToken()));
   const res = await fetch(`${API_BASE}/api/v2${path}`, { headers: { "x-client-platform": "web", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) } });
   if (!res.ok) throw new RequestError(res.status, "blob", "取得影片截圖失敗，請稍後再試");
   return res.blob();
@@ -342,7 +352,7 @@ export async function apiBlob(path: string): Promise<Blob> {
 
 /** 下載需要登入的檔案（例如 CSV 報表）；只在 Web 使用。 */
 export async function download(path: string, fileName: string): Promise<void> {
-  const bearer = token ?? (await centralToken());
+  const bearer = guestViewing() ? null : (token ?? (await centralToken()));
   const res = await fetch(`${API_BASE}/api/v2${path}`, { headers: { "x-client-platform": "web", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) } });
   if (!res.ok) throw new RequestError(res.status, "download", "下載失敗，請稍後再試");
   const url = URL.createObjectURL(await res.blob());
