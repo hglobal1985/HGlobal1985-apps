@@ -42,4 +42,9 @@ test("檢視身份：超級管理員換成指定會員的身份（只能讀）�
   assert.equal(list.status, 200, "挑會員的名單用本人身份");
   assert.deepEqual(((await list.json()) as { members: { memberId: string; roles: string[] }[] }).members.map((m) => [m.memberId, m.roles]), [["m_b", ["president"]]]);
   assert.equal((await call("m_x", "GET", "/view-as/members")).status, 403);
+  // 只指定獎銜（杜杜龍 2026-12-16）：組一位該獎銜的示範會員，沒有中心、沒有職務；不存在的獎銜擋下。
+  const byRank = (await (await call("m_boss", "GET", "/me", "rank:Platinum")).json()) as { member: { sub: string; viewAs?: boolean; rank: { code: string } | null; titles: string[] } };
+  assert.deepEqual([byRank.member.sub, byRank.member.viewAs, byRank.member.rank?.code, byRank.member.titles], ["viewas-rank.Platinum", true, "Platinum", []]);
+  assert.equal((await call("m_boss", "GET", "/me", "rank:Nope")).status, 400);
+  assert.equal((await call("m_x", "GET", "/me", "rank:Platinum")).status, 403, "不是超級管理員不能用");
 });

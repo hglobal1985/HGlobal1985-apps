@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, GUEST_VIEW, guestViewing, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail } from "@/api/client";
+import { api, GUEST_VIEW, guestViewing, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail, type Rank } from "@/api/client";
 import { AssistEditSheet } from "@/features/assist/assist-parts";
-import { useSession } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Chips, Icon, LoadingLadybug, NoticeBox, SegmentTabs } from "@/ui";
@@ -62,6 +62,9 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<string>("*");
   const [rank, setRank] = useState<string>("*");
   const [busy, setBusy] = useState(false);
+  // 只指定獎銜（杜杜龍 2026-12-16）：點「獎銜」展開獎銜清單，選一個就用那個獎銜的「示範會員」看（沒有中心、沒有職務）。
+  const [rankOpen, setRankOpen] = useState(false);
+  const allRanks = useApi<Rank[]>(rankOpen ? "/ranks" : null);
 
   const gen = useRef(0); // 切換分頁或搜尋字後，舊的連續載入結果丟掉
   const load = async (cursor: string | null, g = gen.current) => {
@@ -129,6 +132,23 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
           onPress={() => void go(GUEST_VIEW)}
           disabled={busy}
         />
+        <SheetRow
+          leading={<View style={[styles.avatar, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}><Icon name="ribbon-outline" size={22} color={c.accentText} /></View>}
+          title="獎銜（不指定會員）"
+          subtitle={rankOpen ? "選一個獎銜；點一下收起" : "看某個獎銜的會員看到的畫面（沒有中心、沒有職務）"}
+          chevron={false}
+          right={<Icon name={rankOpen ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />}
+          onPress={() => setRankOpen((v) => !v)}
+          disabled={busy}
+        />
+        {rankOpen ? (
+          <View style={{ paddingLeft: space.lg }}>
+            {!allRanks.data ? <LoadingLadybug /> : null}
+            {(allRanks.data ?? []).filter((r) => r.code !== "none").map((r) => (
+              <SheetRow key={r.code} title={r.name} onPress={() => void go(`rank:${r.code}`)} disabled={busy} />
+            ))}
+          </View>
+        ) : null}
         {!rows ? <LoadingLadybug /> : null}
         {rows && !shown.length && !error ? <AppText tone="muted" style={{ textAlign: "center", padding: space.md }}>沒有符合的會員</AppText> : null}
         {shown.map((r) => (
@@ -186,7 +206,7 @@ export function useViewAsEdit(): { open: () => void; element: ReactNode } {
   const { member, reloadMember } = useSession();
   const [editing, setEditing] = useState<AssistMemberDetail | null>(null);
   const open = () => {
-    if (!member?.viewAs) return;
+    if (!member?.viewAs || member.sub.startsWith("viewas-rank.")) return; // 只指定獎銜的示範會員沒有基本資料可以改
     void api<AssistMemberDetail>("GET", `/assist/member/${encodeURIComponent(member.sub)}`)
       .then(setEditing)
       .catch((e: unknown) => flashText(e instanceof Error ? e.message : "讀不到這位會員的資料"));
