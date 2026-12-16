@@ -65,7 +65,7 @@ export function useAlbumSearch() {
   return { q, setQ, key, sem: useAlbumSemantic(key) };
 }
 
-export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placeholder, noTag = false, right }: { /** 不顯示左邊「照片」膠囊。 */ noTag?: boolean; /** 搜尋框右邊同一列的東西（例如「完整版 ›」連結）。 */ right?: ReactNode; q: string; setQ: (v: string) => void; /** 全黑看圖畫面（相簿資料夾檢視）用深色款式。 */ dark?: boolean; /** 有給 onScope 才顯示「此頁／全部」切換（相簿資料夾檢視：預設只搜此頁，可切成全部相簿）。 */ scope?: "page" | "all"; onScope?: (s: "page" | "all") => void; placeholder?: string }) {
+export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placeholder, noTag = false, right, autoFocus }: { /** 一出現就把游標放進去（按搜尋鈕才浮出的搜尋框用）。 */ autoFocus?: boolean; /** 不顯示左邊「照片」膠囊。 */ noTag?: boolean; /** 搜尋框右邊同一列的東西（例如「完整版 ›」連結）。 */ right?: ReactNode; q: string; setQ: (v: string) => void; /** 全黑看圖畫面（相簿資料夾檢視）用深色款式。 */ dark?: boolean; /** 有給 onScope 才顯示「此頁／全部」切換（相簿資料夾檢視：預設只搜此頁，可切成全部相簿）。 */ scope?: "page" | "all"; onScope?: (s: "page" | "all") => void; placeholder?: string }) {
   const { c } = useTheme();
   const elder = useModeProfile().coursePage === "twoTabs";
   const ink = useAlbumInk(); // 深色款的顏色（相簿頁跟著全站主題，杜杜龍 2026-12-09）
@@ -86,6 +86,7 @@ export function AlbumSearchBar({ q, setQ, dark = false, scope, onScope, placehol
           placeholderTextColor={muted}
           accessibilityLabel="搜尋相簿照片"
           returnKeyType="search"
+          autoFocus={autoFocus}
           style={{ flex: 1, minWidth: 0, color: text, ...type.body, outlineStyle: "none" } as never}
         />
         {dark && q ? (
