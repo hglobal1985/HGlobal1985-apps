@@ -126,6 +126,20 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
       setUp(null);
     }
   };
+  // YouTube 影片：請伺服器自動取得聲音（杜杜龍 2026-12-17）；失敗會回原因，可以改用下面的「選影片或聲音檔」。
+  const fromYoutube = async () => {
+    setErr(null);
+    setUp("正在自動取得聲音，可能要一兩分鐘，請先不要離開這一頁");
+    try {
+      const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", `${path}/fetch`, {});
+      setTr(r.transcript);
+      setQ(r.transcribeQuota);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setUp(null);
+    }
+  };
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
   // 看的人：沒打開、或還沒有任何文字＝整張卡不顯示。
   if (!isUploader && !(tr?.enabled && text)) return null;
@@ -144,8 +158,9 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           {tr?.status === "failed" && tr.enabled && !fromAudio ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
           {fromAudio ? (
             <>
+              <Button label={tr ? "自動取得聲音，再轉一次" : "自動取得聲音，轉成逐字稿"} icon="cloud-download-outline" disabled={noQuota || !!up || running} onPress={() => void fromYoutube()} fullWidth />
               <Button variant="secondary" label={tr ? "重新選影片或聲音檔，再轉一次" : "選影片或聲音檔，轉成逐字稿"} icon="musical-notes-outline" disabled={!CAN_PICK || noQuota || !!up || running} onPress={() => void fromFile()} fullWidth />
-              <AppText variant="caption" tone="muted">{!CAN_PICK ? "這個裝置不能選檔案，請用瀏覽器開" : "影片在 YouTube，這裡拿不到聲音。請選手機裡同一支影片的原始檔（MP4、MOV），或它的聲音檔（M4A、MP3）：只會上傳聲音（8 分鐘大約 8MB），不會上傳影片；聲音轉完文字就自動刪除。"}</AppText>
+              <AppText variant="caption" tone="muted">{!CAN_PICK ? "這個裝置不能選檔案，請用瀏覽器開" : "按「自動取得聲音」會由系統去拿這支 YouTube 影片的聲音來轉文字。拿不到的話，請選手機裡同一支影片的原始檔（MP4、MOV）或聲音檔（M4A、MP3），只會上傳聲音、不會上傳影片。聲音轉完文字就自動刪除。"}</AppText>
             </>
           ) : null}
           {up ? <NoticeBox text={up} /> : null}

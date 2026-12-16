@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { claimTranscript, isMediaItem, processTranscripts, putAudioPart, setTranscript, startAudioUpload, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
+import { claimTranscript, fetchYoutubeAudio, isMediaItem, processTranscripts, putAudioPart, setTranscript, startAudioUpload, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -650,6 +650,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ parts?: unknown }>(ctx.req);
       const r = await startAudioUpload(ctx.env, ctx.db, it, s.sub, typeof b.parts === "number" ? b.parts : 0);
       if (!r.ok) fail(400, "transcribe_denied", r.message);
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/fetch$/,
+    // YouTube 影片：伺服器自動取得聲音並開始轉逐字稿（杜杜龍 2026-12-17）。只有上傳者本人；要等聲音下載完才回應（可能一兩分鐘）。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      if (!lockerYoutubeId(it)) fail(400, "bad_request", "只有 YouTube 影片可以自動取得聲音");
+      const r = await fetchYoutubeAudio(ctx.env, ctx.db, it, s.sub);
+      if (!r.ok) fail(400, "fetch_failed", r.message);
+      const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
+      if (ctx.defer) ctx.defer(work);
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
     },
   ],
