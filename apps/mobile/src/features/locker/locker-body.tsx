@@ -1,11 +1,10 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { sizeText } from "@/features/format";
 import { YouTubeViewer } from "./youtube-viewer";
 import { YoutubeLengthFill } from "./youtube-length";
-import { ThumbDate, thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
+import { thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -26,16 +25,15 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, SegmentTabs, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { SafeImage as Image } from "@/ui/safe-image";
-import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
 import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { ItemMenuSheet } from "./item-menu";
+import { LockerGrid } from "./locker-grid";
 import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
-import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
+import { dateOnly, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type SortBy = "up" | "file";
 /** 排序：兩顆按鈕（上傳日期／檔案日期）× 方向（新到舊／舊到新），預設上傳日期・新到舊（杜杜龍 2026-12-16）。 */
@@ -198,8 +196,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
   const open = (it: LockerItem) => (lockerYoutubeId(it) ? setYt({ id: lockerYoutubeId(it)!, name: it.name }) : it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
-  const gap = 4;
-  const tile = w ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
   // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
   const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
   const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it));
@@ -320,37 +316,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       ) : null}
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
-      {media.length && tile ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
-          {media.map((it) => {
-            const ytId = lockerYoutubeId(it);
-            const thumb = ytId ? youtubeThumbUrl(ytId) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
-            const isVideo = it.kind === "video" || !!ytId;
-            return (
-            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}，點一下開啟選單`} onPress={() => setMenu(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
-              {thumb ? <Image source={{ uri: thumb }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={34} color={c.textMuted} /></View>}
-              {isVideo ? (
-                <>
-                  <View style={styles.center} pointerEvents="none">
-                    <Icon name="play-circle" size={Math.min(44, Math.round(tile * 0.4))} color="#fff" />
-                  </View>
-                </>
-              ) : null}
-              {/* 縮圖右上角不再有「⋯」，點縮圖＝開選單（選單第一列才是播放／看大圖；杜杜龍 2026-12-17）。 */}
-              {/* 左上角同一列：「誰看得到」的小圖示（地球＝公開、鏈條＝有連結的人、獎帶＝白金以上、鎖頭＝只有自己；我的團隊不顯示；只有管理的人看得到。一律用線條圖示、不用表情符號：表情符號每支手機長得不一樣，杜杜龍 2026-12-16）＋影片長度。
-                  兩個排在一起、不可重疊（杜杜龍 2026-12-16 回報鐵鍊圖示蓋住長度，只剩「19」）。 */}
-              <View style={styles.tileTop} pointerEvents="none">
-                {/* 每一種權限都顯示圖示、放大（杜杜龍 2026-12-16）：地球＝公開、兩個人頭＝團隊、鏈條＝有連結、鎖頭＝私密（獎帶＝白金以上）。不再顯示 YouTube 圖示。 */}
-                {canEdit ? <Ionicons name={levelIcon(it.level)} size={LEVEL_ICON_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
-                {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.badge, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
-              </View>
-              {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
-              {it.kind === "image" || isVideo ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
-            </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      {/* 縮圖格（兩指縮放、週月年分組、每格的圖示）都在 locker-grid.tsx。 */}
+      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={setMenu} /> : null}
       {rows.length ? (
         <Card style={LIST_CARD}>
           {rows.map((it) => (
@@ -454,8 +421,6 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
 /** 「YouTube 影片」面板上的教學（杜杜龍 2026-12-16）。 */
 const YT_STEPS = "① 打開手機的 YouTube App，按下方「＋」上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上。\n也可以在 YouTube 按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
-/** 縮圖左上角「誰看得到」圖示的大小（杜杜龍 2026-12-16「要改成放超大」）。 */
-const LEVEL_ICON_SIZE = 26;
 const HEAD_GAP = 6;
 const SORT_GAP = 6;
 /** 寬螢幕排序鈕：每顆可用寬度到這個數字就併成一行，兩顆之間的間距改用 SORT_GAP_WIDE。 */

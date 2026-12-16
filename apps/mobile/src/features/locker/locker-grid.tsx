@@ -1,0 +1,214 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type GestureResponderEvent, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { lockerYoutubeId, resolveUrl, youtubeThumbUrl, LOCKER_KIND_LABEL, type LockerItem } from "@/api/client";
+import { useTheme } from "@/theme/theme";
+import { radius } from "@/theme/tokens";
+import { AppText, Icon, type IconName } from "@/ui";
+import { SafeImage as Image } from "@/ui/safe-image";
+import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
+import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
+import { levelIcon } from "./locker-sheets";
+import { durationText } from "./locker-util";
+
+/**
+ * Line儲存櫃的縮圖格（杜杜龍 2026-12-17 獨立成模組）：
+ * - **兩指縮放**（電腦：按住 Ctrl 滾滾輪／觸控板兩指開合）：一共六級。放到最大＝一欄一張，而且一張完整放進一個畫面（不用上下捲就看得到整張）；
+ *   預設＝手機 3 欄；再縮小依序是「週」「月」「年」三級，畫面上會出現分組標題（哪一週、哪個月、哪一年）。
+ * - **每次進來都回到預設大小**（不記住上次縮放）。
+ * - 縮放要順：手指開合時整塊跟著手指放大縮小（transform），跨過門檻就換一級，格子的寬高用動畫過去；換級時手指下那一張留在原位（不會跳走）。
+ * - 每格：左上＝「誰看得到」圖示（只有能管理的人看得到）；右上＝影片長度＋播放三角形（和長度一樣大、靠右）；左下＝日期。格子太小時不顯示這些字。
+ * - 點一格＝開「⋯」選單（選單第一顆才是播放／看大圖）。
+ */
+type Group = "none" | "week" | "month" | "year";
+type Level = { cols: number; group: Group };
+/** 六級：一欄 → 兩欄 → 預設 → 週 → 月 → 年（base＝這個螢幕寬度的預設欄數）。 */
+const levelsOf = (base: number): Level[] => [
+  { cols: 1, group: "none" },
+  { cols: Math.max(2, Math.round(base * 0.67)), group: "none" },
+  { cols: base, group: "none" },
+  { cols: Math.round(base * 1.34), group: "week" },
+  { cols: base * 2, group: "month" },
+  { cols: base * 3, group: "year" },
+];
+const DEFAULT_LEVEL = 2;
+const GAP = 4;
+/** 格子小於這個寬度就不顯示圖示、長度、日期（放不下）。 */
+const INFO_MIN = 84;
+const LEVEL_ICON_SIZE = 26;
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function groupOf(date: string | null | undefined, g: Group): { key: string; label: string } {
+  const d = date ? new Date(date) : null;
+  if (!d || Number.isNaN(d.getTime())) return { key: "?", label: "沒有日期" };
+  const y = d.getFullYear();
+  if (g === "year") return { key: `${y}`, label: `${y} 年` };
+  if (g === "month") return { key: `${y}-${d.getMonth()}`, label: `${y} 年 ${d.getMonth() + 1} 月` };
+  // 週：星期一到星期日
+  const mon = new Date(y, d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return { key: `${mon.getFullYear()}-${mon.getMonth()}-${mon.getDate()}`, label: `${mon.getFullYear()}/${pad(mon.getMonth() + 1)}/${pad(mon.getDate())} ～ ${pad(sun.getMonth() + 1)}/${pad(sun.getDate())}` };
+}
+
+const dist = (e: GestureResponderEvent) => {
+  const t = e.nativeEvent.touches;
+  return t.length >= 2 ? Math.hypot(t[0]!.pageX - t[1]!.pageX, t[0]!.pageY - t[1]!.pageY) : 0;
+};
+const WEB = Platform.OS === "web";
+const SMOOTH = WEB ? ({ transitionProperty: "width, height", transitionDuration: "180ms", transitionTimingFunction: "ease-out" } as object) : null;
+
+export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick }: { items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
+  const { c } = useTheme();
+  const win = useWindowDimensions();
+  const levels = levelsOf(baseCols);
+  const [lv, setLv] = useState(DEFAULT_LEVEL); // 每次進來都是預設（不記住）
+  const lvRef = useRef(lv);
+  lvRef.current = lv;
+  const { cols, group } = levels[lv]!;
+  const tile = Math.floor((width - GAP * (cols - 1)) / cols);
+  // 一欄一張：一張最多佔一個畫面的高度（扣掉上方工具列、分類標籤、底部選單），完整顯示不裁切。
+  const maxH = Math.max(220, Math.round(win.height - 250));
+  const dateOf = (it: LockerItem) => (dateBy === "file" ? thumbDateOf(it) : it.createdAt);
+
+  const grid = useRef<View>(null);
+  const node = () => (WEB ? (grid.current as unknown as HTMLElement | null) : null);
+  const pinch = useRef<{ dist: number } | null>(null);
+  const pinchedAt = useRef(0);
+  /** 換級前記下「手指下那一張」在畫面上的位置，換級後捲回同一個位置。 */
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const remember = (x: number, y: number) => {
+    if (!WEB) return;
+    const el = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-lk]");
+    anchor.current = el ? { id: el.dataset.lk!, top: el.getBoundingClientRect().top } : null;
+  };
+  const step = (d: -1 | 1, x: number, y: number): boolean => {
+    const next = Math.min(levels.length - 1, Math.max(0, lvRef.current + d));
+    if (next === lvRef.current) return false;
+    remember(x, y);
+    lvRef.current = next;
+    setLv(next);
+    return true;
+  };
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    anchor.current = null;
+    const root = node();
+    if (!a || !root) return;
+    const el = root.querySelector<HTMLElement>(`[data-lk="${a.id}"]`);
+    if (!el) return;
+    let sc: HTMLElement | null = root.parentElement;
+    while (sc && !(/(auto|scroll)/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+    const delta = el.getBoundingClientRect().top - a.top;
+    if (sc) sc.scrollTop += delta;
+    else window.scrollBy(0, delta);
+  }, [lv]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setScale = (s: number, smooth = false) => {
+    const el = node();
+    if (!el) return;
+    el.style.transition = smooth ? "transform 160ms ease-out" : "none";
+    el.style.transform = s === 1 ? "" : `scale(${s})`;
+  };
+  const touch = {
+    onTouchStart: (e: GestureResponderEvent) => {
+      const d = dist(e);
+      pinch.current = d ? { dist: d } : null;
+      if (d) pinchedAt.current = Date.now();
+    },
+    onTouchMove: (e: GestureResponderEvent) => {
+      const d = dist(e);
+      if (!d) return;
+      pinchedAt.current = Date.now();
+      if (!pinch.current) pinch.current = { dist: d };
+      const s = d / pinch.current.dist;
+      const t = e.nativeEvent.touches;
+      const cx = (t[0]!.pageX + t[1]!.pageX) / 2 - (WEB ? window.scrollX : 0);
+      const cy = (t[0]!.pageY + t[1]!.pageY) / 2 - (WEB ? window.scrollY : 0);
+      // 手指張開超過 1.3 倍＝放大一級；捏到 0.77 倍以下＝縮小一級。換級後從目前的指距重新算，所以可以一路連續縮放。
+      if (s > 1.3 || s < 0.77) {
+        if (step(s > 1 ? -1 : 1, cx, cy)) setScale(1);
+        pinch.current = { dist: d };
+      } else setScale(Math.min(1.25, Math.max(0.8, s)));
+    },
+    onTouchEnd: (e: GestureResponderEvent) => {
+      if (e.nativeEvent.touches.length < 2) {
+        if (pinch.current) setScale(1, true);
+        pinch.current = null;
+      }
+    },
+  };
+  // 電腦：Ctrl＋滾輪（觸控板兩指開合也是這個事件）。
+  useEffect(() => {
+    const el = node();
+    if (!el) return;
+    let acc = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      acc += e.deltaY;
+      if (Math.abs(acc) < 40) return;
+      step(acc > 0 ? 1 : -1, e.clientX, e.clientY);
+      acc = 0;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 分組（週／月／年）：照目前的排序把連續同一組的排在一起。
+  const sections: { key: string; label: string; items: LockerItem[] }[] = [];
+  for (const it of items) {
+    const g = group === "none" ? { key: "all", label: "" } : groupOf(dateOf(it), group);
+    const last = sections[sections.length - 1];
+    if (last && last.key === g.key) last.items.push(it);
+    else sections.push({ ...g, items: [it] });
+  }
+  const showInfo = tile >= INFO_MIN;
+  const single = cols === 1;
+  return (
+    <View ref={grid as never} {...touch} style={[{ gap: GAP * 2 }, WEB ? ({ touchAction: "pan-y", transformOrigin: "50% 0" } as object) : null]}>
+      {sections.map((sec) => (
+        <View key={sec.key} style={{ gap: GAP }}>
+          {sec.label ? <AppText style={{ fontWeight: "800", color: c.accentText, marginTop: 2 }}>{sec.label}・{sec.items.length} 個</AppText> : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
+            {sec.items.map((it) => {
+              const ytId = lockerYoutubeId(it);
+              const isVideo = it.kind === "video" || !!ytId;
+              // 一欄、兩欄的大圖用原圖（縮圖放大會糊）；影片、YouTube 用預覽圖。
+              const big = cols <= 2 && it.kind === "image" && it.url;
+              const src = ytId ? youtubeThumbUrl(ytId) : big ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
+              const ratio = ytId ? 9 / 16 : it.width && it.height ? it.height / it.width : 1;
+              const h = single ? Math.min(maxH, Math.max(120, Math.round(tile * ratio))) : tile;
+              return (
+                <Pressable key={it.id} {...({ dataSet: { lk: it.id } } as object)} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}，點一下開啟選單`} onPress={() => (Date.now() - pinchedAt.current < 500 ? undefined : onPick(it))} style={[{ width: tile, height: h, borderRadius: single ? radius.md : radius.sm, overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH]}>
+                  {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%" }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} /></View>}
+                  {showInfo ? (
+                    <View style={styles.top} pointerEvents="none">
+                      {canEdit ? <Ionicons name={levelIcon(it.level)} size={LEVEL_ICON_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
+                      <View style={{ flex: 1 }} />
+                      {/* 右上角：影片長度＋播放三角形（和長度的字一樣大、靠右；杜杜龍 2026-12-17）。 */}
+                      {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.dur, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
+                      {isVideo ? <Ionicons name="play" size={PLAY_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
+                    </View>
+                  ) : isVideo ? (
+                    <View style={styles.miniPlay} pointerEvents="none">
+                      <Ionicons name="play" size={10} color="#fff" style={THUMB_TEXT_FX} />
+                    </View>
+                  ) : null}
+                  {showInfo ? <ThumbDate date={dateOf(it)} icon={dateIcon} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** 播放三角形的大小＝影片長度那行字的大小。 */
+const PLAY_SIZE = 14;
+const styles = StyleSheet.create({
+  center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
+  top: { position: "absolute", left: 5, top: 4, right: 6, flexDirection: "row", alignItems: "center", gap: 4 },
+  dur: { color: "#fff", fontWeight: "700", fontSize: PLAY_SIZE, lineHeight: PLAY_SIZE + 4 },
+  miniPlay: { position: "absolute", top: 2, right: 2 },
+});
