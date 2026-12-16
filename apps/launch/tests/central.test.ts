@@ -255,3 +255,14 @@ test("審核紀錄：待審時不存申請內容，審核完成才寫入內容�
   const row = await env.DB.prepare("SELECT status, applicant_name, to_text, from_text FROM review_log WHERE id = 'p1'").first<Record<string, string>>();
   assert.deepEqual(JSON.parse(JSON.stringify(row)), { status: "approved", applicant_name: "王小明", to_text: "Gold_Producer", from_text: "Silver_Producer" }, "對應到待審紀錄，審核後補上內容");
 });
+
+test("審核紀錄：一般會員在通知頁「審核」標籤看得到自己申請的已處理紀錄，看不到別人的（杜杜龍 2026-12-16）", async () => {
+  const env: Env = { DB: createTestDb() };
+  setCentralFetch(fakeCentral);
+  await env.DB.prepare("INSERT INTO review_log (id, field_key, field_label, applicant_sub, applicant_name, to_text, status, decided_by_sub, decided_by_name, decided_at) VALUES ('h1', 'education_center', '教育中心', 'm_alice', '愛麗絲', '台北 100', 'approved', 'm_pres', '會長', '2026-12-16T00:00:00Z'), ('h2', 'education_center', '教育中心', 'm_other', '別人', '台中 136', 'approved', 'm_pres', '會長', '2026-12-16T00:00:01Z')").run();
+  const res = await handleApi(new Request("https://learn.test/api/v2/central-reviews/history", { headers: { authorization: `Bearer ${token({ sub: "m_alice" })}` } }), env);
+  assert.equal(res.status, 200);
+  assert.deepEqual(((await res.json()) as { id: string }[]).map((r) => r.id), ["h1"]);
+  const pres = await handleApi(new Request("https://learn.test/api/v2/central-reviews/history", { headers: { authorization: `Bearer ${token({ sub: "m_pres" })}` } }), env);
+  assert.deepEqual(((await pres.json()) as { id: string }[]).map((r) => r.id).sort(), ["h1", "h2"], "審核人員看自己處理過的");
+});

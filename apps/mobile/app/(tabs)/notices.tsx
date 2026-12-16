@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, NOTICE_GROUPS, type HomeworkNotices, type Notice, type NoticeGroup, type NoticeType } from "@/api/client";
 import { noticeTarget } from "@/features/format";
-import { dayLabel, hhmm, useCentralReviews } from "@/features/notices/central-reviews";
+import { CentralReviewList, dayLabel, hhmm, pendingCentral, useCentralReviews } from "@/features/notices/central-reviews";
 import { NoticeSheet } from "@/features/notices/notice-sheet";
 import { PushInvite } from "@/features/notices/push-invite";
 import { TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
@@ -59,9 +59,12 @@ export default function NoticesScreen() {
   const hwId = (n: Notice) => n.id.slice(3);
   const all = [...(data ?? []), ...homeworkList].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const todo = taskCount(tasks.data, central.data);
-  const [group, setGroup] = useState<NoticeGroup | "all">("all");
+  // 「審核」標籤（杜杜龍 2026-12-16）：和其他分類並排，不另設區塊；有沒有待審申請都顯示，裡面是中央申請（審核人員）與已處理紀錄（每位會員都能查自己的）。
+  const [group, setGroup] = useState<NoticeGroup | "all" | "review">("all");
+  const reviewing = group === "review";
+  const pendingReviews = central.data?.available ? pendingCentral(central.data).length : 0;
 
-  const list = all.filter((n) => elder || group === "all" || n.group === group);
+  const list = reviewing ? [] : all.filter((n) => elder || group === "all" || n.group === group);
   // 課程、成就類：畫面上看得到就自動標為已讀，不必逐則點開（杜杜龍 2026-11-24／11-25 沿用）。
   const seen = useRef(new Set<string>());
   const flush = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,26 +155,34 @@ export default function NoticesScreen() {
 
       {/* 待辦（要你動手的事）放最上面；沒有待辦就不佔位置（杜杜龍 2026-12-15 待辦與通知合併）。 */}
       {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
-      {todo ? <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} /> : null}
+      {todo && !reviewing ? <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} /> : null}
 
       {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
       {loading && !data ? <LoadingView /> : null}
       {!elder ? (
         // 分類一列排完（杜杜龍 2026-12-08：原本的膠囊會折成兩行）。
-        <View style={{ marginTop: todo ? space.md : 0 }}>
-          <SegmentTabs
-            options={NOTICE_GROUPS.map((g) => {
-              const n = groupUnread(g.key);
-              return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
-            })}
+        <View style={{ marginTop: todo && !reviewing ? space.md : 0 }}>
+          <SegmentTabs<NoticeGroup | "all" | "review">
+            options={[
+              ...NOTICE_GROUPS.map((g) => {
+                const n = groupUnread(g.key);
+                return { key: g.key, label: n ? `${g.label} ${n}` : g.label };
+              }),
+              { key: "review" as const, label: pendingReviews ? `審核 ${pendingReviews}` : "審核" },
+            ]}
             value={group}
             onChange={(k) => (trackFeature("notices_filter"), setGroup(k))}
           />
         </View>
       ) : null}
       {/* 「全部已讀」鈕已移除（杜杜龍 2026-12-16）：點開每則通知才算讀過。 */}
-      {data && !list.length && !todo ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有待辦和通知" : "這個分類目前沒有通知"} /> : null}
-      {data && !list.length && todo && group !== "all" ? <EmptyState icon="notifications-outline" title="這個分類目前沒有通知" /> : null}
+      {reviewing ? (
+        <View style={{ marginTop: space.md }}>
+          <CentralReviewList data={central.data ?? { available: false, scope: null, reviews: [] }} onChanged={() => (central.reload(), invalidate())} />
+        </View>
+      ) : null}
+      {data && !list.length && !todo && !reviewing ? <EmptyState icon="notifications-outline" title={group === "all" ? "目前沒有待辦和通知" : "這個分類目前沒有通知"} /> : null}
+      {data && !list.length && todo && group !== "all" && !reviewing ? <EmptyState icon="notifications-outline" title="這個分類目前沒有通知" /> : null}
 
       {days.map((d) => (
         <View key={d.label} style={{ gap: 6, marginTop: space.md }}>
