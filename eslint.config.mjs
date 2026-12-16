@@ -9,5 +9,7 @@ export default [
  {files:['**/*.ts','**/*.tsx'],languageOptions:{globals:{...globals.browser,...globals.node,...globals.serviceworker}}},
  {files:['**/*.ts','**/*.tsx'],rules:{'@typescript-eslint/no-explicit-any':'off','@typescript-eslint/no-unused-vars':['warn',{argsIgnorePattern:'^_',varsIgnorePattern:'^_'}]}},
  {files:['**/*.tsx','**/*.ts'],plugins:{'react-hooks':{rules:{'exhaustive-deps':{create:()=>({})}}}},rules:{'no-control-regex':'off','no-irregular-whitespace':'off','@typescript-eslint/no-require-imports':'off','@typescript-eslint/no-unused-expressions':'off'}},
- {files:['**/*.mjs'],languageOptions:{globals:globals.node}}
+ {files:['**/*.mjs'],languageOptions:{globals:globals.node}},
+ // 輕量網頁版 App 的瀏覽器原生 JS（hglobal-join，杜杜龍 2026-12-16）：瀏覽器環境、ES5 寫法（空 catch、短路呼叫）
+ {files:['apps/hglobal-join/src/web/**/*.js'],languageOptions:{sourceType:'script',globals:{...globals.browser,HJAuth:'readonly'}},rules:{'no-empty':'off','@typescript-eslint/no-unused-vars':'off','@typescript-eslint/no-unused-expressions':'off'}}
 ];

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>活動管理｜寰宇點餐系統</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0C603C">
+<link rel="preconnect" href="https://id.hglobal1985.com" crossorigin>
+<style>/*CSS*/
+.adm .inp{font-size:1.05rem;padding:11px 12px}
+.adm textarea.inp{font-size:1.05rem}
+.adm .f{display:flex;flex-direction:column;gap:6px}
+.adm .f>span{font-weight:800}
+.adm .f small{color:var(--text-muted);font-weight:400}
+.adm .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ev-row{display:flex;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid var(--border)}
+.ev-row:first-child{border-top:0}
+.ev-row .t{flex:1;min-width:0}
+.ev-row .t b{display:block;font-size:1.1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev-row .t small{color:var(--text-muted)}
+.pill{font-size:.8rem;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.pill.off{background:var(--danger-soft);color:var(--danger)}.pill.hid{background:var(--muted);color:var(--text-muted)}
+.mi{border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#FBFAF6}
+.mi .top{display:flex;gap:8px;align-items:center}
+.mi .top .inp{flex:1}
+.mi .price{width:6.5em;flex:0 0 auto}
+.foot{position:sticky;bottom:0;display:flex;gap:10px;padding:12px 0 calc(12px + env(safe-area-inset-bottom));background:var(--bg)}
+.foot button{flex:1;padding:14px;border-radius:12px;font-weight:800;font-size:1.1rem;min-height:52px}
+.lnk{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap adm">
+  <header class="hd"><h1 data-fit>活動管理</h1><p>寰宇點餐系統</p></header>
+  <div id="root"><div class="card pad"><p class="empty">讀取中…</p></div></div>
+  <footer>點餐系統設計：杜杜龍</footer>
+</div>
+<div id="toast" role="status"></div>
+<div id="modal" class="modal hidden"><div id="panel" class="panel"></div></div>
+<script>/*AUTH*/</script>
+<script>/*JS*/</script>
+</body>
+</html>
