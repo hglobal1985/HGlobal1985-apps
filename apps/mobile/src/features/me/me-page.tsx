@@ -11,6 +11,7 @@ import { MeQuickAdminSheet } from "./me-quick-admin";
 import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
 import { LockerAddFab } from "@/features/locker/locker-fab";
 import { LockerPanel } from "@/features/locker/locker-panel";
+import { SectionGuard } from "@/lib/lazy-part";
 import { CardPanel } from "@/features/card/name-card";
 import { useProfileGate, useProfileRedirect } from "@/features/profile-gate";
 import { useModeProfile } from "@/lib/app-mode";
@@ -148,7 +149,8 @@ export function MePage() {
         <>
       {/* 「回到剛才的學習」整組已移除（杜杜龍 2026-12-15）。 */}
       {/* 第一次進來、還不知道這個身份的第一個按鈕時先顯示讀取中，不先打開學習中再跳走（杜杜龍 2026-12-15）。 */}
-      {waiting ? <LoadingView /> : (<>
+      {/* 每個功能區塊各自防護：一塊出錯只影響那一塊，宮格還能換別的功能（杜杜龍 2026-12-16）。 */}
+      {waiting ? <LoadingView /> : (<SectionGuard resetKey={cur}>
       {cur === "orders" ? <OrdersPanel /> : null}
       {cur === "lists" ? <MyListsPanel /> : null}
       {cur === "comments" ? <CommentsPanel p={people} /> : null}
@@ -160,7 +162,7 @@ export function MePage() {
       {cur === "card" ? <CardPanel /> : null}
       {cur === "team" ? <TeamRedirect /> : null}
       {cur === "invite" && member ? <InviteRedirect /> : null}
-      </>)}
+      </SectionGuard>)}
         </>
       )}
     </Screen>
