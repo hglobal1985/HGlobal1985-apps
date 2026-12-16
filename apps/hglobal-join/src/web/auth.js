@@ -9,8 +9,8 @@
 (function () {
   var CENTRAL = "https://id.hglobal1985.com";
   var APP_ID = "hglobal-join";
-  // 中央登記的網頁版來源（其他網址中央不接受登入回傳）
-  var ORIGINS = ["https://hglobal-join.hglobal1985.com", "https://hglobal-join.hglobal1985-static.workers.dev"];
+  // 中央登記的網頁版來源（其他網址中央不接受登入回傳）；正式網址 join.hglobal1985.com（2026-12-16 起）
+  var ORIGINS = ["https://join.hglobal1985.com", "https://hglobal-join.hglobal1985.com", "https://hglobal-join.hglobal1985-static.workers.dev"];
   var K = { access: "hglobal-join.access", accessExp: "hglobal-join.access-exp", refresh: "hglobal-join.refresh", pending: "hglobal-join.pending", ssoWeb: "hglobal-join.sso", ssoCheckAt: "hglobal-join.sso-check-at", back: "hglobal-join.back" };
   var UPGRADING = "網站正在升級中，請3分鐘後再試";
 
