@@ -2,7 +2,7 @@ import { sizeText } from "@/features/format";
 import { ThumbDate, thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_LEVEL_LABEL, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -28,7 +28,7 @@ import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { VideoViewer } from "@/ui/video-viewer";
 import { onLockerAction, setLockerCurrent, takeLockerStart, type LockerAction } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
-import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LEVEL_TITLE, LevelSheet, levelIcon, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, ItemMenuSheet, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
@@ -142,7 +142,11 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 上傳前先問「誰看得到」（杜杜龍 2026-12-16 五種權限）：選了才上傳，按取消就不傳。
   const upload = async () => {
     const files = await pickLockerFiles();
-    if (files.length) setSheet({ t: "uploadLevel", files });
+    if (!files.length) return;
+    // 寰宇創辦人的儲存櫃不問、固定「寰宇白金以上」（杜杜龍 2026-12-16 永久，伺服器也會強制）。
+    const fixed = data?.locker.fixedLevel;
+    if (fixed) void uploadWith(files, fixed);
+    else setSheet({ t: "uploadLevel", files });
   };
   const uploadWith = async (files: File[], level: LockerLevel) => {
     const r = await uploadLockerFiles(owner, folderId, files, config.app.lockerFileMaxMb, setStep, level);
@@ -293,7 +297,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               key={f.id}
               leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name="folder" size={24} color={c.accentText} /></View>}
               title={f.name}
-              meta={<MetaLine text={`${f.count} 個${canEdit ? `・${LOCKER_LEVEL_LABEL[f.level].short}` : ""}`} />}
+              meta={<MetaLine text={`${f.count} 個${canEdit ? `・${levelInfo(f.level).short}` : ""}`} />}
               label={`資料夾 ${f.name}，${f.count} 個`}
               onPress={() => (searching && closeSearch(), go(f.id))}
               actions={
@@ -370,7 +374,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "linkLevel" ? <LevelSheet title="這個連結誰看得到？" onClose={() => setSheet(null)} onPick={(l) => void api("POST", "/locker/links", { owner, folderId, url: sheet.url, name: sheet.name, level: l }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
-      {sheet?.t === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => setSheet({ t: "linkLevel", name, url: url ?? "" }))} /> : null}
+      {sheet?.t === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "renameItem" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), reload())} /> : null}
       {sheet?.t === "move" ? (

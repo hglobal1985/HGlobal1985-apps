@@ -10,7 +10,7 @@ import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFold
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
-import { isFounder } from "../core/founder.ts";
+import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
@@ -481,7 +481,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const mime = str(q.get("type"), 100).toLowerCase() || (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
       const size = Number(ctx.req.headers.get("content-length")) || 0;
       const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
-      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", level: toLevel(q.get("level")) };
+      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
       const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
       const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
       return { id };
@@ -494,7 +494,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ owner?: unknown; folderId?: unknown; url?: unknown; name?: unknown; level?: unknown }>(ctx.req);
       const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
       const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
-      const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level: toLevel(b.level) }));
+      const level = await lockerNewLevel(ctx.db, row.owner_sub, b.level);
+      const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level }));
       return { id };
     },
   ],

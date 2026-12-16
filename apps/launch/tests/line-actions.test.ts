@@ -200,3 +200,15 @@ test("重複的課表／EDM 說清楚是和哪一張同一張（杜杜龍 2026-1
   assert.equal(await duplicateTextFor(db, "image", { id: "i2", name: "x" }), "這張 EDM 和「桃園中心 EDM（活動 12/20）」是同一張，所以不重複存。");
   assert.match(await duplicateTextFor(db, "image", { id: "i3", name: "LINE照片_3.avif" }), /這個照片已經存過了（「LINE照片_3\.avif」）/);
 });
+
+test("寰宇創辦人（王儷凱老師）的儲存櫃：App 上傳、新增連結一律寰宇白金以上，前端送什麼都不能改（杜杜龍 2026-12-16 永久）", async () => {
+  const { lockerNewLevel, clearFounderMemo: clear } = await import("../src/core/founder.ts");
+  const db = createTestDb();
+  await db.prepare("INSERT INTO ui_settings (key, value) VALUES ('founders', '[\"m_founder\"]')").run();
+  clear();
+  assert.equal(await lockerNewLevel(db, "m_founder", "public"), "platinum");
+  assert.equal(await lockerNewLevel(db, "m_founder", undefined), "platinum");
+  assert.equal(await lockerNewLevel(db, "m_other", "public"), "public");
+  assert.equal(await lockerNewLevel(db, "m_other", "壞值"), "team");
+  clear();
+});

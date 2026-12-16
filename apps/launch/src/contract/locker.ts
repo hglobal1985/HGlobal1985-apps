@@ -107,6 +107,8 @@ export type LockerInfo = {
   counts: Record<LockerKind, number>;
   /** edit＝可以上傳、新增資料夾、整理、改權限（擁有者、超級管理員）；manage＝同 edit（共同協作者已移除，杜杜龍 2026-12-16）。 */
   can: { edit: boolean; manage: boolean };
+  /** 寰宇創辦人（王儷凱老師）的儲存櫃：新增的檔案一律是這個權限、不問（杜杜龍 2026-12-16 永久，不可誤改）。 */
+  fixedLevel?: LockerLevel;
 };
 export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這一層底下所有子資料夾（不論幾層）裡的檔案，新的在前；照片、影片等分類標籤會一起列出（「全部」不列，杜杜龍 2026-12-12）。folderName＝所在的資料夾。 */ deepItems?: (LockerItem & { folderName?: string })[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; /** true＝lockerPath 是會員編號網址（TW9475831/LINE，前面不加 /finder）。 */ byCode?: boolean; lockerSlug: string; rootPath: string | null };
 /** 儲存櫃搜尋（杜杜龍 2026-12-12）：own＝只搜目前這個儲存櫃（預設）；all＝全網站這個人看得到的儲存櫃。 */
