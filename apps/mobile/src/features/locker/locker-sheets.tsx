@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { sizeText } from "@/features/format";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, isLockerAudio, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerItem, type LockerLevel, type ShareParts } from "@/api/client";
+import { api, isLockerAudio, lockerYoutubeId, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerItem, type LockerLevel, type ShareParts } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
@@ -172,11 +172,11 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         {item.name}
       </AppText>
       <AppText variant="caption" tone="muted">
-        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.kind === "video" || isLockerAudio(item) ? minSecText(item.durationSec) : "", item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
+        {[lockerYoutubeId(item) ? "YouTube 影片" : item.kind === "link" ? "連結" : sizeText(item.bytes), item.kind === "video" || isLockerAudio(item) || lockerYoutubeId(item) ? minSecText(item.durationSec) : "", item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
       </AppText>
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>
-        <SheetRow leading={lead(item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
+        <SheetRow leading={lead(lockerYoutubeId(item) ? "play-outline" : item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={lockerYoutubeId(item) ? "播放影片" : item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
         {/* AI 逐字稿的入口（杜杜龍 2026-12-16 回報「找不到在哪裡操作」）：影片、音檔才有，點了進這個檔案的頁面，在那裡啟用、閱讀、下載。 */}
         {item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("document-text-outline")} title="AI 逐字稿" subtitle="把聲音轉成文字：啟用、閱讀、下載都在檔案頁" onPress={() => (onClose(), router.push(itemHref(item.id) as never))} /> : null}
         <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
@@ -196,7 +196,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
 }
 
 /** 命名面板：新增資料夾、資料夾／檔案改名（一個欄位），或新增連結（網址＋名稱）。 */
-export function NameSheet({ title, label, initial = "", max, withUrl, saveLabel = "儲存", onClose, onSave }: { title: string; label: string; initial?: string; max: number; withUrl?: boolean; saveLabel?: string; onClose: () => void; onSave: (name: string, url: string) => Promise<unknown> }) {
+export function NameSheet({ title, label, initial = "", max, withUrl, note, saveLabel = "儲存", onClose, onSave }: { title: string; /** 欄位上方的說明（例如 YouTube 影片的操作步驟）。 */ note?: string; label: string; initial?: string; max: number; withUrl?: boolean; saveLabel?: string; onClose: () => void; onSave: (name: string, url: string) => Promise<unknown> }) {
   const [name, setName] = useState(initial);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -215,6 +215,7 @@ export function NameSheet({ title, label, initial = "", max, withUrl, saveLabel 
   };
   return (
     <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={name.trim() !== initial.trim() || !!url.trim()} busy={busy} error={error} saveLabel={saveLabel}>
+      {note ? <NoticeBox text={note} /> : null}
       {withUrl ? <UrlField value={url} onChange={setUrl} /> : null}
       <Field label={label} value={name} onChange={(v) => setName(v.slice(0, max))} placeholder={withUrl ? "不填會自動用網頁的標題" : undefined} hint={withUrl ? undefined : `最多 ${max} 個字`} />
     </EditSheet>

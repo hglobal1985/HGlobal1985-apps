@@ -188,6 +188,26 @@ export function isLockerAudio(it: { kind: string; mime: string; name: string }):
   return it.mime.toLowerCase().startsWith("audio/") || (LOCKER_AUDIO_EXTS as readonly string[]).includes(ext);
 }
 
+/**
+ * 儲存櫃的連結如果是 YouTube 影片，回傳影片編號（杜杜龍 2026-12-16：大影片放自己的 YouTube，連結存進儲存櫃後要像影片一樣有縮圖、可以直接播）。
+ * 認得 youtu.be/編號、youtube.com/watch?v=、/shorts/、/live/、/embed/。不是 YouTube 影片回 null。
+ */
+export function lockerYoutubeId(it: { kind: string; url?: string | null }): string | null {
+  if (it.kind !== "link" || !it.url) return null;
+  try {
+    const u = new URL(it.url);
+    const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+    const ok = (v: string | null | undefined) => (v && /^[\w-]{6,20}$/.test(v) ? v : null);
+    if (host === "youtu.be") return ok(u.pathname.split("/")[1]);
+    if (host !== "youtube.com" && host !== "youtube-nocookie.com") return null;
+    return ok(u.searchParams.get("v")) ?? ok(/\/(?:shorts|embed|live)\/([\w-]{6,20})/.exec(u.pathname)?.[1]);
+  } catch {
+    return null;
+  }
+}
+/** YouTube 影片的縮圖網址。 */
+export const youtubeThumbUrl = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
 /** 從一段文字裡找出網址（LINE 文字訊息）：http(s) 開頭，去掉結尾的標點。最多 10 個。 */
 export function extractUrls(text: string): string[] {
   const out: string[] = [];

@@ -6,7 +6,7 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  */
 import { FOUNDER_ROLE, isFounder } from "./founder.ts";
 import { exifTakenDate } from "./exif-date.ts";
-import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
+import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -605,6 +605,18 @@ export async function finishLockerUpload(env: Env, db: D1Database, f: Omit<NewFi
 let linkFetcher: typeof fetch = (...a) => fetch(...a);
 export const setLockerFetch = (f: typeof fetch | null) => void (linkFetcher = f ?? ((...a) => fetch(...a)));
 
+/** YouTube 影片的標題（官方 oEmbed）與長度（從影片頁讀，YouTube 沒有免金鑰的官方做法，讀不到回 0）。 */
+export async function youtubeInfo(id: string): Promise<{ title: string; seconds: number }> {
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  const opt = { signal: AbortSignal.timeout(6000), headers: { "accept-language": "zh-TW,zh;q=0.9" } };
+  const [meta, page] = await Promise.all([
+    linkFetcher(`https://www.youtube.com/oembed?url=${encodeURIComponent(watch)}&format=json`, opt).then((r) => (r.ok ? (r.json() as Promise<{ title?: string }>) : null)).catch(() => null),
+    linkFetcher(watch, opt).then((r) => (r.ok ? r.text() : "")).catch(() => ""),
+  ]);
+  const sec = Number(/"lengthSeconds":"(\d{1,6})"/.exec(page)?.[1] ?? 0);
+  return { title: typeof meta?.title === "string" ? meta.title : "", seconds: sec > 0 && sec < 48 * 3600 ? sec : 0 };
+}
+
 /** 存一個網址連結。名稱沒給就試著讀網頁標題，讀不到用網域。 */
 export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; url: string; name?: string; srcRef?: string; level?: LockerLevel; pending?: boolean }): Promise<string | null> {
   let u: URL;
@@ -618,12 +630,16 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   const same = await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND kind = 'link' AND url = ? LIMIT 1").bind(o.owner, u.href.slice(0, 2000)).first<{ name: string }>();
   if (same) throw new LockerError("duplicate", `這個連結已經存過了（「${same.name}」），這次不重複存。`);
   let name = cleanName(o.name ?? "");
-  if (!name && isPublicHost(u)) name = cleanName((await fetchLinkTitle(u, linkFetcher).catch(() => null)) ?? "");
+  // YouTube 影片（杜杜龍 2026-12-16）：標題用 YouTube 官方的影片資訊（不公開的影片也讀得到），順便試著讀影片長度（讀不到就不顯示）。
+  const yt = lockerYoutubeId({ kind: "link", url: u.href });
+  const ytInfo = yt ? await youtubeInfo(yt).catch(() => null) : null;
+  if (!name && ytInfo?.title) name = cleanName(ytInfo.title);
+  if (!name && isPublicHost(u)) name = cleanName(((await fetchLinkTitle(u, linkFetcher).catch(() => null)) ?? "").replace(/\s*-\s*YouTube\s*$/i, ""));
   if (!name) name = u.hostname.replace(/^www\./, "");
   const id = lockerId();
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0)
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending, duration_sec) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0, ytInfo?.seconds ?? 0)
     .run();
   return res.meta?.changes ? id : null;
 }

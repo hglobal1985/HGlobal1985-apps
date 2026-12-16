@@ -6,7 +6,7 @@ export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDD
 export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/src/contract";
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
-export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
+export { isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
 export { applyLockerLevelTitles, lockerLevelDefaultTitle, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, FOUNDER_LOCKER_LEVEL, LOCKER_LEVEL_MAX, LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
 export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";

@@ -691,7 +691,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 重新命名、搬到別的資料夾。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown }>(ctx.req);
+      // 補上長度（YouTube 連結存的當下讀不到長度時，由畫面量到後補；只在還沒有長度時寫入，杜杜龍 2026-12-16）。
+      if (typeof b.durationSec === "number" && b.durationSec > 0 && b.durationSec < 48 * 3600) {
+        await ctx.db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(Math.round(b.durationSec), it.id).run();
+        if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };
+      }
       // 改這個檔案的「誰看得到」（杜杜龍 2026-12-16 五種權限）。
       if (b.level !== undefined) await ctx.db.prepare("UPDATE locker_items SET level = ?, level_pending = 0 WHERE id = ?").bind(toLevel(b.level), it.id).run();
       const name = b.name === undefined ? it.name : cleanName(str(b.name, 200));
