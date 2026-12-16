@@ -6,7 +6,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
@@ -501,6 +501,39 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
       const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
       const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
+      return { id };
+    },
+  ],
+  // 大檔分段上傳（杜杜龍 2026-12-16）：超過 40MB 的檔案由網頁切段傳，單檔上限＝Line儲存櫃設定的「單一檔案上限」。
+  [
+    "POST",
+    /^\/locker\/upload\/start$/,
+    async (ctx) => {
+      const b = await readJson<{ owner?: unknown; folderId?: unknown; name?: unknown; type?: unknown; size?: unknown }>(ctx.req);
+      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
+      await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
+      return guard(() => startLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), size: typeof b.size === "number" ? b.size : 0 }));
+    },
+  ],
+  [
+    "PUT",
+    /^\/locker\/upload\/part$/,
+    async (ctx) => {
+      const q = ctx.url.searchParams;
+      const { row } = await requireLockerEdit(ctx, str(q.get("owner"), 80));
+      return putLockerUploadPart(ctx.env, row.owner_sub, str(q.get("key"), 200), str(q.get("uploadId"), 400), Number(q.get("part")), await ctx.req.arrayBuffer());
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/upload\/complete$/,
+    async (ctx) => {
+      const b = await readJson<{ owner?: unknown; folderId?: unknown; name?: unknown; type?: unknown; w?: unknown; h?: unknown; dur?: unknown; level?: unknown; key?: unknown; uploadId?: unknown; parts?: unknown }>(ctx.req);
+      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
+      const n = (v: unknown) => Math.max(0, Math.min(100000, Math.round(Number(v) || 0)));
+      const parts = Array.isArray(b.parts) ? (b.parts as { partNumber: number; etag: string }[]) : [];
+      const id = await guard(async () => finishLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), width: n(b.w), height: n(b.h), durationSec: n(b.dur), level: await lockerNewLevel(ctx.db, row.owner_sub, b.level), key: str(b.key, 200), uploadId: str(b.uploadId, 400), parts }));
       return { id };
     },
   ],

@@ -7,8 +7,8 @@ import { api, apiUpload } from "@/api/client";
  */
 export type UploadStep = { label: string; pct: number | null };
 export const lockerUploadSupported = true;
-/** 一次請求能傳的上限（Cloudflare 限制 100MB，留一點空間）。 */
-const REQUEST_MAX_MB = 95;
+/** 超過這個大小就切成一段一段傳（Cloudflare 一次請求最多 100MB）；單檔上限＝Line儲存櫃設定的「單一檔案上限」（杜杜龍 2026-12-16 加大上限）。 */
+const CHUNK_FROM_MB = 40;
 
 export function pickLockerFiles(): Promise<File[]> {
   return new Promise((resolve) => {
@@ -66,17 +66,40 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
 export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team"): Promise<{ ok: number; errors: string[] }> {
   let ok = 0;
   const errors: string[] = [];
-  const limit = Math.min(maxMb, REQUEST_MAX_MB);
   for (let i = 0; i < files.length; i++) {
     const f = files[i]!;
     const tag = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
     try {
-      if (f.size > limit * 1024 * 1024) throw Error(`「${f.name}」超過 ${limit}MB，網頁一次傳不了這麼大；可以改用 LINE 傳給官方帳號`);
+      if (f.size > maxMb * 1024 * 1024) throw Error(`「${f.name}」超過單檔上限 ${maxMb}MB`);
       const isVideo = f.type.startsWith("video/");
       const info = isVideo ? await probe(f) : { w: 0, h: 0, dur: 0, poster: null };
       onStep({ label: `上傳中${tag}：${f.name}`, pct: 0 });
       const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}`;
-      const up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, (p) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p }));
+      const step = (p: number) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p });
+      let up: { id: string | null };
+      if (f.size <= CHUNK_FROM_MB * 1024 * 1024) up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, step);
+      else {
+        // 大檔：開始 → 一段一段傳（每段失敗自動再試 2 次）→ 完成。
+        const meta = { owner, folderId, name: f.name, type: f.type };
+        const st = await api<{ key: string; uploadId: string; chunkBytes: number }>("POST", "/locker/upload/start", { ...meta, size: f.size });
+        const total = Math.ceil(f.size / st.chunkBytes);
+        const parts: { partNumber: number; etag: string }[] = [];
+        for (let n = 0; n < total; n++) {
+          const blob = f.slice(n * st.chunkBytes, Math.min(f.size, (n + 1) * st.chunkBytes));
+          const path = `/locker/upload/part?owner=${encodeURIComponent(owner)}&key=${encodeURIComponent(st.key)}&uploadId=${encodeURIComponent(st.uploadId)}&part=${n + 1}`;
+          let done: { partNumber: number; etag: string } | null = null;
+          for (let tries = 0; !done; tries++) {
+            try {
+              done = await apiUpload<{ partNumber: number; etag: string }>("PUT", path, blob, (p) => step(Math.round(((n + p / 100) / total) * 100)));
+            } catch (e) {
+              if (tries >= 2) throw e;
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+          }
+          parts.push(done);
+        }
+        up = await api<{ id: string | null }>("POST", "/locker/upload/complete", { ...meta, w: info.w, h: info.h, dur: info.dur, level, key: st.key, uploadId: st.uploadId, parts });
+      }
       if (up.id && info.poster) await api("PUT", `/locker/items/${up.id}/thumb`, info.poster).catch(() => undefined);
       ok++;
     } catch (e) {

@@ -537,6 +537,70 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   return id;
 }
 
+// ---------- 大檔分段上傳（杜杜龍 2026-12-16「可否加大上限？」） ----------
+// Cloudflare 一次請求最多 100MB，所以超過 LOCKER_CHUNK_MB 的檔案由網頁切成一段一段傳：開始 → 每段 → 完成。單檔上限＝「Line儲存櫃設定」的 lockerFileMaxMb。
+export const LOCKER_CHUNK_MB = 40;
+const lockerDir = (owner: string) => `locker/${owner.replace(/[^\w-]/g, "_")}`;
+/** 分段上傳的檔案位置一定要在這個人的儲存櫃資料夾裡（防止寫到別人的檔案）；回傳檔案編號。 */
+function uploadIdOf(owner: string, key: string): string {
+  const m = new RegExp(`^${lockerDir(owner)}/([\\w-]{6,40})\\.\\w{1,8}$`).exec(key);
+  return m?.[1] ?? fail(400, "invalid_upload", "上傳參數不正確");
+}
+async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number }> {
+  const app = (await loadConfig(db)).app;
+  const q = await quotaFor(env, db, owner);
+  if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
+  const quota = Math.round(q.gb * 1024 * MB);
+  const maxBytes = app.lockerFileMaxMb * MB;
+  if (size > maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${app.lockerFileMaxMb}MB`);
+  const used = (await lockerUsage(db, owner)).bytes;
+  if (quota > 0 && used + size > quota) throw new LockerError("quota", `儲存櫃空間已滿（上限 ${q.gb}GB）`);
+  return { maxBytes, maxMb: app.lockerFileMaxMb, quota, quotaGb: q.gb, used };
+}
+/** 開始分段上傳：先檢查單檔上限、剩餘空間、是不是重複，再開一個分段上傳。 */
+export async function startLockerUpload(env: Env, db: D1Database, f: { owner: string; name: string; mime: string; size: number }): Promise<{ key: string; uploadId: string; chunkBytes: number }> {
+  const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+  if (!(f.size > 0)) fail(400, "invalid_upload", "上傳參數不正確");
+  await uploadRoom(env, db, f.owner, f.size);
+  const name = cleanName(f.name) || "未命名";
+  const kind = lockerKindOf(f.mime, name);
+  const dup = await sameSizeItem(db, f.owner, kind, f.size, name);
+  if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind, dup));
+  const mime = f.mime || "application/octet-stream";
+  const key = `${lockerDir(f.owner)}/${lockerId()}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;
+  const up = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: mime } });
+  return { key, uploadId: up.uploadId, chunkBytes: LOCKER_CHUNK_MB * MB };
+}
+export async function putLockerUploadPart(env: Env, owner: string, key: string, uploadId: string, part: number, data: ArrayBuffer): Promise<{ partNumber: number; etag: string }> {
+  const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+  uploadIdOf(owner, key);
+  if (!uploadId || !Number.isInteger(part) || part < 1 || part > 1000 || data.byteLength > 60 * MB) fail(400, "invalid_upload", "上傳參數不正確");
+  return bucket.resumeMultipartUpload(key, uploadId).uploadPart(part, data);
+}
+/** 完成分段上傳：合併各段，用實際大小再檢查一次上限與空間（超過就刪掉），然後登記成儲存櫃的檔案。大檔照片當成一般檔案原樣存。 */
+export async function finishLockerUpload(env: Env, db: D1Database, f: Omit<NewFile, "data" | "stream" | "size" | "thumb" | "srcRef" | "pending"> & { key: string; uploadId: string; parts: { partNumber: number; etag: string }[] }): Promise<string> {
+  const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
+  const id = uploadIdOf(f.owner, f.key);
+  if (!f.uploadId || !f.parts.length || f.parts.length > 1000) fail(400, "invalid_upload", "上傳參數不正確");
+  await bucket.resumeMultipartUpload(f.key, f.uploadId).complete(f.parts.map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) })));
+  try {
+    const bytes = (await bucket.head(f.key))?.size ?? fail(400, "invalid_upload", "上傳沒有完成，請再試一次");
+    await uploadRoom(env, db, f.owner, bytes);
+    const name = cleanName(f.name) || "未命名";
+    const mime = f.mime || "application/octet-stream";
+    const kind0 = lockerKindOf(mime, name);
+    const kind = kind0 === "image" ? "file" : kind0;
+    await db
+      .prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, '', NULL, ?, 0)")
+      .bind(id, f.owner, f.folderId ?? "", kind, name, f.key, mime, bytes, bytes, f.width ?? 0, f.height ?? 0, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.by.sub, f.by.name.slice(0, 50), f.level ?? LOCKER_LEVEL_DEFAULT)
+      .run();
+    return id;
+  } catch (e) {
+    await bucket.delete(f.key).catch(() => undefined);
+    throw e;
+  }
+}
+
 /** 讀網頁標題用的對外連線（測試時可以換掉）。 */
 let linkFetcher: typeof fetch = (...a) => fetch(...a);
 export const setLockerFetch = (f: typeof fetch | null) => void (linkFetcher = f ?? ((...a) => fetch(...a)));
