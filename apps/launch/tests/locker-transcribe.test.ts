@@ -134,3 +134,28 @@ test("逐字稿（YouTube 影片）：上傳的聲音段照順序轉，轉完就
   const used = await db.prepare("SELECT minutes FROM transcribe_usage").first<{ minutes: number }>();
   assert.ok(Math.abs(used!.minutes - 20 / 60) < 0.01, "照實際秒數扣");
 });
+
+test("逐字稿摘要：轉完自動寫 200 字以內的摘要；太長會截到句號；內容太少不寫", async () => {
+  const { db, env } = setup();
+  const { summarizeTranscript, backfillSummaries } = await import("../src/core/locker-transcribe.ts");
+  const long = `${"這是一段很完整的重點說明。".repeat(20)}`; // 260 字
+  env.AI = { run: async (_m: string, o: { messages?: unknown; audio?: string }) => (o.messages ? { response: `摘要：${long}` } : { text: "今天分享健康管理的三個觀念，第一是飲食均衡，第二是規律運動，第三是充足睡眠。" }) } as unknown as Env["AI"];
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  await addItem(db, "s1", { sec: 50 });
+  assert.equal((await setTranscript(env, db, (await item(db, "s1"))!, "u1", true)).ok, true);
+  await processTranscripts(env, db, { itemId: "s1", budgetMs: 5000 });
+  const t = (await transcriptOf(db, "s1"))!;
+  assert.equal(t.status, "done");
+  assert.ok(t.summary.length > 20 && t.summary.length <= 200, `摘要長度 ${t.summary.length}`);
+  assert.ok(t.summary.endsWith("。") && !t.summary.startsWith("摘要"));
+  // 內容太少不寫；排程補寫只挑還沒寫過的
+  await db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, status, parts_total) VALUES ('s2', 'u1', 'u1', 'done', 1)").run();
+  await db.prepare("INSERT INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES ('s2', 0, '嗯。', '嗯。', 1)").run();
+  assert.equal(await summarizeTranscript(env, db, "s2"), false);
+  await db.prepare("UPDATE locker_transcript_parts SET text = ? WHERE item_id = 's2'").bind("今天分享健康管理的三個觀念，第一是飲食均衡，第二是規律運動，第三是充足睡眠，大家一起加油。").run();
+  await backfillSummaries(env, db);
+  assert.equal((await transcriptOf(db, "s2"))!.summary, "", "剛試過，6 小時內不重試");
+  await db.prepare("UPDATE locker_transcripts SET summary_at = '' WHERE item_id = 's2'").run();
+  await backfillSummaries(env, db);
+  assert.ok((await transcriptOf(db, "s2"))!.summary.length > 20);
+});
