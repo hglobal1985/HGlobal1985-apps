@@ -653,3 +653,4 @@
 
 ## 是不是寰宇由中央直接回答（串接指令 2026-12-16.1，三、29、檢查清單 84；杜杜龍 2026-12-16；`INTEGRATED_VERSION`＝2026-12-16.1）
 - 中央 members/lookup 新欄位 `hglobal`（true／false／null）與 `identity`、`/v1/people` 每人的 `hglobal`；行動大學不再自己用身份／中心／系統判斷。存在 `member_hglobal`（migration 0257），更新方式與相簿用法見 `covers-media.md`「人物封面照只列寰宇的人」。中央已替 learn 勾好 hglobal、identity 欄位。
+- **已安裝 App 的手機，程式更新期間重新整理不再跳安裝橫幅（杜杜龍 2026-12-16）**：原因是更新期間瀏覽器問不到「有沒有安裝」就當成沒裝。`lib/install-app.ts`：①確認過已安裝（瀏覽器回答有、裝好當下、從 App 本身開啟）就在這台手機存 `localStorage` 的 `hg_app_installed`，之後一律當已安裝；只有瀏覽器真的送出可以安裝的事件（＝已解除安裝）才清掉。②瀏覽器還沒回答前不顯示橫幅（最多等 2.5 秒）。這個記號不是登入資料，和登入永久維持無關，也不可拿來清其他儲存。

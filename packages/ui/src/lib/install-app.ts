@@ -9,29 +9,66 @@ import { inAppBrowser } from "./in-app-browser";
  */
 type Deferred = { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let deferred: Deferred | null = null;
-let installed = false;
+/**
+ * 已安裝的記號（杜杜龍 2026-12-16 回報：手機早就安裝了，但每次程式更新期間重新整理，又跳出安裝橫幅；更新完再整理就沒有）。
+ * 原因：更新期間瀏覽器向本站問「有沒有安裝」問不到（安裝資訊檔讀不到或回應慢），就當成沒安裝。
+ * 修正：①一旦確認過已安裝（瀏覽器回答有、裝好當下、或從 App 本身開啟），就存在這台手機（localStorage `hg_app_installed`），之後一律當已安裝；
+ * 只有瀏覽器真的送出「可以安裝」的事件（代表已經解除安裝）才清掉。②還沒問完瀏覽器之前先不顯示橫幅（最多等 2.5 秒）。
+ */
+const INSTALLED_KEY = "hg_app_installed";
+const readMark = () => {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(INSTALLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+const writeMark = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(INSTALLED_KEY, "1");
+    else localStorage.removeItem(INSTALLED_KEY);
+  } catch {
+    /* 無痕模式等存不了：照舊判斷 */
+  }
+};
+let installed = Platform.OS === "web" && readMark();
+let checked = Platform.OS !== "web";
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+const markInstalled = () => {
+  installed = true;
+  writeMark(true);
+  emit();
+};
 
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (e) => {
     e.preventDefault();
     deferred = e as unknown as Deferred;
+    // 瀏覽器願意讓你安裝＝這台目前沒裝：清掉已安裝的記號。
+    installed = false;
+    writeMark(false);
+    checked = true;
     emit();
   });
+  const done = () => {
+    if (checked) return;
+    checked = true;
+    emit();
+  };
+  setTimeout(done, 2500);
+  if (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true) markInstalled();
   // 這支手機已經把本站安裝成 App（例如從超派模式裝過）：Chrome 不會再送安裝許可事件，所以先問瀏覽器，已安裝就不再顯示安裝邀請（杜杜龍 2026-11-24 回報按了沒反應）。
   (navigator as unknown as { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps?.()
     .then((apps) => {
-      if (apps.length) {
-        installed = true;
-        emit();
-      }
+      if (apps.length) markInstalled();
+      done();
     })
-    .catch(() => undefined);
+    .catch(() => done());
+  if (!(navigator as unknown as { getInstalledRelatedApps?: unknown }).getInstalledRelatedApps) done();
   window.addEventListener("appinstalled", () => {
-    installed = true;
     deferred = null;
-    emit();
+    markInstalled();
   });
 }
 
@@ -50,7 +87,7 @@ const isMobile = () => typeof navigator !== "undefined" && (/Android|iPhone|iPod
 
 /** 這個瀏覽器能不能（也值得）請使用者加入主畫面：手機或平板網頁（含 iPad）、還沒安裝、不是 App 內建瀏覽器（那裡裝不了，另有紅色警示條）。 */
 export function canSuggestInstall(): boolean {
-  return Platform.OS === "web" && isMobile() && !isStandalone() && !installed && !inAppBrowser();
+  return Platform.OS === "web" && checked && isMobile() && !isStandalone() && !installed && !inAppBrowser();
 }
 
 /** Android：跳出系統安裝視窗；回傳 true＝使用者同意。沒有事件（iPhone 等）回傳 null，呼叫端改顯示教學。 */
