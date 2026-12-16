@@ -452,3 +452,4 @@
 - **縮圖日期強制一定要顯示，三個順位擇一（杜杜龍 2026-12-16）**：相簿「全部」、LINE儲存櫃、中心課程 EDM 的縮圖左下角一律有日期，用 `thumbDateOf()`（`packages/ui/src/ui/thumb-duration.tsx`）選：① AI 辨識出的活動日期（`eventDate`）② 照片的拍攝日期（EXIF，`takenAt`）③ 上傳日期（`createdAt`，換成手機當地日期）。
   - 相簿／EDM 的拍攝日期：上傳時瀏覽器讀出的 EXIF 本來就存在 `cover_media.meta`，查詢時用 `takenAtSql()`（`core/media.ts`）換成台灣的年月日；有讀 `coverItem` 的查詢都要帶 `created_at` 與 `takenAtSql("cm")`。
   - LINE儲存櫃的拍攝日期：存檔時在壓縮前從原始檔讀（`core/exif-date.ts` 的 `exifTakenDate`，不用套件），存進 `locker_items.taken_at`（migration 0258）。LINE 傳來的照片多半被 LINE 拿掉了 EXIF，所以大多會用上傳日期；壓縮後的舊照片補不回拍攝日期。儲存櫃的照片與影片都顯示日期。
+  - **畫面上的日期文字第一優先（杜杜龍 2026-12-16）**：照片或影片畫面上有日期文字（手機自動加的日期浮水印、海報上的活動日期）就以它為準。海報日期本來就是 ① `eventDate`；日期浮水印由 AI 讀出後寫進拍攝日期（`taken_at`，見 docs/rules/line-locker.md「浮水印日期」），所以影片與沒有 EXIF 的照片也會顯示真正的拍攝日。

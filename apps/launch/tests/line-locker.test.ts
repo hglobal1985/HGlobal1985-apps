@@ -466,7 +466,7 @@ test("Line儲存櫃海報辨識：只辨識 LINE 傳來的照片、可用開關�
     await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, mime, bytes, source, created_at) VALUES (?, 'demo-desk', 'image', ?, ?, 'image/jpeg', 64, ?, '2026-12-10T02:00:00.000Z')").bind(id, `${id}.jpg`, `locker/demo-desk/${id}.jpg`, source).run();
   }
   // 開關關掉：不辨識
-  await saveSearchSettings(db, { aiOnEdm: false, photoOcrEnabled: false, aiOnScene: false, aiOnLocker: false });
+  await saveSearchSettings(db, { aiOnEdm: false, photoOcrEnabled: false, aiOnScene: false, aiOnLocker: false, aiOnStamp: false });
   await runAiBatch(env, db, { budgetSec: 30 });
   assert.equal(aiCalls, 0, "開關關掉就不辨識");
   await saveSearchSettings(db, { aiOnLocker: true });
