@@ -172,9 +172,9 @@ export function savedCard(o: { undoId: string; count: number; days: number; offe
     lines.push(o.offers.length === 1 ? `要上架「${offerTitle(o.offers[0]!)}」嗎？` : `要上架這 ${o.offers.length} 張嗎？`);
     if (o.offers.length > 1) for (const f of o.offers) lines.push(`・${offerTitle(f)}`);
     buttons.push(o.offers.length === 1 ? { label: o.offers[0]!.kind === "schedule" ? `上架成 ${Number(o.offers[0]!.ym.slice(5, 7))} 月課表` : "上架成中心 EDM", data: `a=p&o=${o.offers[0]!.id}`, display: "上架", primary: true } : { label: `全部上架（${o.offers.length} 張）`, data: `a=pa&b=${o.offers[0]!.batch}`, display: "全部上架", primary: true });
-  } else lines.push(`${o.days} 天內可以收回`);
+  } else lines.push(`已上傳成功（${o.days} 天內可收回）`); // 杜杜龍 2026-12-16 改標題
   buttons.push({ label: o.count > 1 ? `收回這 ${o.count} 個` : "收回", data: `a=u&id=${o.undoId}`, display: "收回" });
-  return cardMessage(o.offers.length ? "要上架嗎？" : "可以收回", lines, buttons);
+  return cardMessage(o.offers.length ? "要上架嗎？" : "已上傳成功", lines, buttons);
 }
 
 const confirmMessage = (text: string, yes: Btn, no: Btn): LineMessage => ({
