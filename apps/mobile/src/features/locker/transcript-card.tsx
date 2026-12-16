@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
-import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
+import { api, apiUpload, type LockerTranscript, type TranscribeQuota } from "@/api/client";
+import { AudioExtractError, openAudio } from "./audio-extract";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Check, NoticeBox } from "@/ui";
@@ -35,7 +36,29 @@ async function saveText(name: string, text: string) {
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，可以展開閱讀、下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec }: { itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number }) {
+/** 讓使用者選一個影片或聲音檔（只有網頁可以）。 */
+function pickMediaFile(): Promise<File | null> {
+  return new Promise((resolve) => {
+    const el = document.createElement("input");
+    el.type = "file";
+    el.accept = "video/*,audio/*,.mp4,.mov,.m4a,.mp3";
+    el.style.display = "none";
+    let done = false;
+    const finish = (f: File | null) => {
+      if (done) return;
+      done = true;
+      el.remove();
+      resolve(f);
+    };
+    el.addEventListener("change", () => finish(el.files?.[0] ?? null));
+    el.addEventListener("cancel", () => finish(null));
+    document.body.appendChild(el);
+    el.click();
+  });
+}
+const CAN_PICK = Platform.OS === "web" && typeof document !== "undefined";
+
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio }: { itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音要由上傳者選原始影片、在手機上取出來上傳（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [open, setOpen] = useState(false);
@@ -68,12 +91,48 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
       setBusy(false);
     }
   };
+  // YouTube 影片：選原始影片 → 只取出聲音（不解碼、不上傳影片）→ 每 60 秒一段傳上去，伺服器一邊收一邊轉。
+  const [up, setUp] = useState<string | null>(null);
+  const fromFile = async () => {
+    const f = await pickMediaFile();
+    if (!f) return;
+    setErr(null);
+    setUp("讀取影片中…");
+    try {
+      const read = async (o: number, l: number) => new Uint8Array(await f.slice(o, o + l).arrayBuffer());
+      const plan = await openAudio(read, f.size);
+      const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", `${path}/audio`, { parts: plan.parts });
+      setTr(r.transcript);
+      setQ(r.transcribeQuota);
+      for (let i = 0; i < plan.parts; i++) {
+        setUp(`取出聲音並上傳中（${i + 1}／${plan.parts}），請先不要離開這一頁`);
+        const part = await plan.part(i);
+        for (let tries = 0; ; tries++) {
+          try {
+            await apiUpload("PUT", `${path}/audio?part=${i}`, new Blob([part as unknown as BlobPart], { type: "audio/aac" }), () => undefined);
+            break;
+          } catch (e) {
+            if (tries >= 2) throw e;
+            await new Promise((ok) => setTimeout(ok, 1500));
+          }
+        }
+      }
+      const g = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("GET", path);
+      setTr(g.transcript);
+      setQ(g.transcribeQuota);
+    } catch (e) {
+      setErr(e instanceof AudioExtractError ? e.message : (e as Error).message);
+    } finally {
+      setUp(null);
+    }
+  };
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
   // 看的人：沒打開、或還沒有任何文字＝整張卡不顯示。
   if (!isUploader && !(tr?.enabled && text)) return null;
   const done = tr?.status === "done";
   const noQuota = !!q && !q.unlimited && q.limit <= 0;
-  const canTurnOn = !noQuota || done || !!tr?.enabled;
+  // YouTube 影片還沒有逐字稿時，勾選不能按（要先選原始影片取出聲音）。
+  const canTurnOn = fromAudio ? !!tr : !noQuota || done || !!tr?.enabled;
   const progress = tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
   return (
     <Card>
@@ -82,7 +141,14 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
         <>
           <Check label="啟用 AI 逐字稿（把聲音轉成文字，顯示在這一頁）" value={!!tr?.enabled} disabled={busy || !canTurnOn} onChange={(v) => void toggle(v)} />
           <AppText variant="caption" tone="muted">{quotaText(q)}</AppText>
-          {tr?.status === "failed" && tr.enabled ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
+          {tr?.status === "failed" && tr.enabled && !fromAudio ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
+          {fromAudio ? (
+            <>
+              <Button variant="secondary" label={tr ? "重新選影片或聲音檔，再轉一次" : "選影片或聲音檔，轉成逐字稿"} icon="musical-notes-outline" disabled={!CAN_PICK || noQuota || !!up || running} onPress={() => void fromFile()} fullWidth />
+              <AppText variant="caption" tone="muted">{!CAN_PICK ? "這個裝置不能選檔案，請用瀏覽器開" : "影片在 YouTube，這裡拿不到聲音。請選手機裡同一支影片的原始檔（MP4、MOV），或它的聲音檔（M4A、MP3）：只會上傳聲音（8 分鐘大約 8MB），不會上傳影片；聲音轉完文字就自動刪除。"}</AppText>
+            </>
+          ) : null}
+          {up ? <NoticeBox text={up} /> : null}
         </>
       ) : null}
       {err ? <NoticeBox tone="danger" text={err} /> : null}

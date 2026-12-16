@@ -43,3 +43,35 @@ export type LockerTranscript = {
 export type TranscribeQuota = { limit: number; used: number; unlimited: boolean; /** 依獎銜、年資、特殊加碼各多少（畫面說明用）。 */ base: number; yearBonus: number; extra: number; level: number };
 /** 後台：特殊會員加碼（extraMin＝0 表示不限量）。 */
 export type TranscribeOverride = { sub: string; name: string; extraMin: number; note: string; updatedAt: string };
+
+// ---------- MP3 的格線（前端切段、後端數秒數共用；杜杜龍 2026-12-17 加上 mp3 支援） ----------
+const MP3_KBPS_V1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MP3_KBPS_V2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+const MP3_RATES: Record<number, number[]> = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+/** 位置 p 如果是一格 MP3（第三層）：回傳這一格幾個位元組、幾秒；不是回 null。 */
+export function mp3FrameAt(b: Uint8Array, p: number): { len: number; sec: number } | null {
+  if (p + 4 > b.length || b[p] !== 0xff || (b[p + 1]! & 0xe0) !== 0xe0) return null;
+  const ver = (b[p + 1]! >> 3) & 3;
+  if (ver === 1 || ((b[p + 1]! >> 1) & 3) !== 1) return null; // 只認第三層（一般的 mp3）
+  const kbps = (ver === 3 ? MP3_KBPS_V1 : MP3_KBPS_V2)[b[p + 2]! >> 4];
+  const rate = MP3_RATES[ver]?.[(b[p + 2]! >> 2) & 3];
+  if (!kbps || !rate) return null;
+  const samples = ver === 3 ? 1152 : 576;
+  const len = Math.floor(((samples / 8) * kbps * 1000) / rate) + ((b[p + 2]! >> 1) & 1);
+  return len > 4 ? { len, sec: samples / rate } : null;
+}
+/** 檔頭的 ID3 標籤（歌名、封面圖）有幾個位元組；沒有回 0。 */
+export const id3Size = (b: Uint8Array): number => (b.length >= 10 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33 ? 10 + (((b[6]! & 127) << 21) | ((b[7]! & 127) << 14) | ((b[8]! & 127) << 7) | (b[9]! & 127)) : 0);
+/** 一整段 MP3 有幾秒（必須從頭到尾都是完整的格，最後不滿一格的零頭不算）；不是 MP3 回 0。 */
+export function mp3Seconds(b: Uint8Array): number {
+  let sec = 0;
+  let p = 0;
+  for (let n = 0; p < b.length; n++) {
+    const f = mp3FrameAt(b, p);
+    if (!f) return n > 0 && b.length - p < 4 ? sec : 0;
+    if (p + f.len > b.length) break;
+    sec += f.sec;
+    p += f.len;
+  }
+  return sec;
+}

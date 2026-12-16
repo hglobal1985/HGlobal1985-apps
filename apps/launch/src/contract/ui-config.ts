@@ -8,6 +8,15 @@ import { DEFAULT_TRANSCRIBE_TIERS } from "./transcribe.ts";
 export const LOCKER_LEVEL_MAX = 60;
 
 export const RIBBON_PALETTE = ["green", "greenDark", "olive", "orange", "warn", "yellow", "salmon", "danger", "ok", "muted"] as const;
+/** 儲存櫃檔案選單的所有按鈕（預設順序）。新增按鈕要加在這裡，並在 App 的 item-menu.tsx 寫它的內容。 */
+export const LOCKER_MENU_KEYS = ["open", "page", "transcript", "share", "list", "download", "level", "rename", "move", "delete", "edm", "schedule"] as const;
+/** 整理順序：只留認得的、不重複，漏掉的補在最後（之後新增按鈕時舊設定不會少一顆）。 */
+export function normalizeLockerMenuOrder(v: unknown): string[] {
+  const known = LOCKER_MENU_KEYS as readonly string[];
+  const out = Array.isArray(v) ? v.filter((x, i, a): x is string => typeof x === "string" && known.includes(x) && a.indexOf(x) === i) : [];
+  return [...out, ...known.filter((k) => !out.includes(k))];
+}
+
 export type RibbonColor = (typeof RIBBON_PALETTE)[number];
 
 /**
@@ -362,6 +371,8 @@ export type AppSettings = {
   transcribePolish: boolean;
   /** Line儲存櫃五種「誰看得到」的自訂名稱（杜杜龍 2026-12-16；空白＝預設名稱），在「設定 › Line儲存櫃 › 誰看得到的名稱」調整。 */
   lockerLevelTitles: Partial<Record<"public" | "link" | "team" | "platinum" | "private", string>>;
+  /** 儲存櫃檔案選單的按鈕順序（杜杜龍 2026-12-17；超級管理員在選單右上角齒輪調整）：第 1 個＝最上面的大按鈕、第 2～6 個＝圓形圖示、其餘＝下方小按鈕。 */
+  lockerMenuOrder: string[];
   /** Cloudflare 即時縮圖（杜杜龍 2026-11-20 小範圍試用）：封面縮圖的所有選項，在「設定 › Cloudflare即時縮圖」調整。 */
   thumb: ThumbSettings;
   /**
@@ -439,6 +450,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   transcribeYearMin: 1,
   transcribePolish: true,
   lockerLevelTitles: {},
+  lockerMenuOrder: [...LOCKER_MENU_KEYS],
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,

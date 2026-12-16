@@ -7,7 +7,7 @@
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
 import { AiStopped, callClaude, CLAUDE_MODEL, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import type { LockerTranscript, TranscribeQuota, TranscriptStatus } from "../contract/transcribe.ts";
+import { mp3Seconds, type LockerTranscript, type TranscribeQuota, type TranscriptStatus } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { toBase64 } from "../transcribe.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -67,7 +67,7 @@ export async function transcribeQuota(env: Env, db: D1Database, sub: string, now
   return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, base, yearBonus, extra, level };
 }
 
-type Row = { item_id: string; owner_sub: string; member_sub: string; enabled: number; status: TranscriptStatus; parts_total: number; model: string; note: string; tries: number; updated_at: string };
+type Row = { item_id: string; owner_sub: string; member_sub: string; enabled: number; status: TranscriptStatus; parts_total: number; model: string; note: string; tries: number; updated_at: string; /** 'upload'＝聲音是上傳者另外傳上來的（YouTube 影片）。 */ src?: string };
 type Item = { id: string; kind: string; mime: string; bytes: number; r2_key: string | null; duration_sec: number };
 
 /** 檔案的逐字稿（沒有＝null）。 */
@@ -85,8 +85,14 @@ const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.cei
 
 /** 上傳者打開／關掉逐字稿。打開時今天沒有分鐘數就不讓開（回錯誤訊息）。durationSec＝畫面量到的長度（檔案沒記長度時補上）。 */
 export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (!isMediaItem(it)) return { ok: false, message: "只有影片、音檔可以轉逐字稿" };
   const now = new Date().toISOString();
+  if (!isMediaItem(it)) {
+    // YouTube 影片：聲音要另外上傳（startAudioUpload），這裡只能開關已經有的逐字稿。
+    const has = await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = ?").bind(it.id).first();
+    if (!has) return { ok: false, message: "請先選原始影片，取出聲音來轉逐字稿" };
+    await db.prepare("UPDATE locker_transcripts SET enabled = ?, updated_at = ? WHERE item_id = ?").bind(on ? 1 : 0, now, it.id).run();
+    return { ok: true };
+  }
   if (!on) {
     await db.prepare("UPDATE locker_transcripts SET enabled = 0, updated_at = ? WHERE item_id = ?").bind(now, it.id).run();
     return { ok: true };
@@ -115,6 +121,7 @@ const setRow = (db: D1Database, id: string, status: TranscriptStatus, note: stri
 
 /** 轉下一段。回傳 true＝還有下一段可以馬上接著做。 */
 async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> {
+  if (row.src === "upload") return processUploaded(env, db, row);
   const it = await db.prepare("SELECT id, kind, mime, bytes, r2_key, duration_sec FROM locker_items WHERE id = ?").bind(row.item_id).first<Item>();
   if (!it?.r2_key || !env.MEDIA) {
     await setRow(db, row.item_id, "failed", "找不到這個檔案");
@@ -196,12 +203,131 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   return !finished;
 }
 
+// ---------- 上傳者另外傳上來的聲音（YouTube 影片；杜杜龍 2026-12-17） ----------
+// 影片檔在 YouTube、不在我們的系統，所以由上傳者選手機裡的原始影片，網頁只取出聲音、每 60 秒切一段傳上來（ADTS 格式的 AAC）。
+// 每段轉完文字就把那段聲音刪掉；全部轉完，逐字稿就留在這個檔案上。
+
+const audioKey = (owner: string, itemId: string, part: number) => `locker/${owner.replace(/[^\w-]/g, "_")}/tr-${itemId}/${part}.aac`;
+const ADTS_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+/** 數一段聲音有幾秒（一格一格讀標頭；不照上傳的人說的算，才不能少報分鐘數）。不是這種格式回 0。 */
+export function adtsSeconds(b: Uint8Array): number {
+  let frames = 0;
+  let rate = 0;
+  for (let p = 0; p + 7 <= b.length; ) {
+    if (b[p] !== 0xff || (b[p + 1]! & 0xf6) !== 0xf0) return 0;
+    const len = ((b[p + 3]! & 3) << 11) | (b[p + 4]! << 3) | (b[p + 5]! >> 5);
+    if (len < 7) return 0;
+    rate ||= ADTS_RATES[(b[p + 2]! >> 2) & 15] ?? 0;
+    frames++;
+    p += len;
+  }
+  return rate ? (frames * 1024) / rate : 0;
+}
+export const AUDIO_PART_MAX_BYTES = 4 * 1024 * 1024;
+export const AUDIO_PART_MAX_SEC = 75;
+const AUDIO_PARTS_MAX = 600;
+
+/** 開始上傳聲音：只有上傳者；先看今天還有沒有分鐘數；清掉上一次的聲音與文字，重新排隊。 */
+export async function startAudioUpload(env: Env, db: D1Database, it: { id: string; owner_sub: string }, by: string, parts: number): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!Number.isInteger(parts) || parts < 1 || parts > AUDIO_PARTS_MAX) return { ok: false, message: "這支影片太長，目前最長可以轉 10 小時" };
+  const q = await transcribeQuota(env, db, by);
+  if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
+  if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再試` };
+  await clearAudio(env, db, it.id);
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
+    db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at, src) VALUES (?1, ?2, ?3, 1, 'queued', ?4, '', 0, ?5, 'upload') ON CONFLICT(item_id) DO UPDATE SET enabled = 1, member_sub = ?3, status = 'queued', parts_total = ?4, note = '', tries = 0, updated_at = ?5, src = 'upload'").bind(it.id, it.owner_sub, by, parts, now),
+  ]);
+  return { ok: true };
+}
+/** 存一段聲音。 */
+export async function putAudioPart(env: Env, db: D1Database, it: { id: string; owner_sub: string }, part: number, data: Uint8Array): Promise<{ ok: true } | { ok: false; message: string }> {
+  const row = await db.prepare("SELECT parts_total, src FROM locker_transcripts WHERE item_id = ?").bind(it.id).first<{ parts_total: number; src: string }>();
+  if (!env.MEDIA || row?.src !== "upload" || !Number.isInteger(part) || part < 0 || part >= row.parts_total) return { ok: false, message: "上傳參數不正確，請重新選一次影片" };
+  const seconds = data.length <= AUDIO_PART_MAX_BYTES ? adtsSeconds(data) || mp3Seconds(data) : 0; // AAC（從影片、m4a 取出的）或 MP3
+  if (!(seconds > 0) || seconds > AUDIO_PART_MAX_SEC) return { ok: false, message: "這一段聲音的格式不正確，請重新選一次影片" };
+  const key = audioKey(it.owner_sub, it.id, part);
+  await env.MEDIA.put(key, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, { httpMetadata: { contentType: "audio/aac" } });
+  await db.prepare("INSERT OR REPLACE INTO locker_transcript_audio (item_id, part, r2_key, seconds, bytes) VALUES (?, ?, ?, ?, ?)").bind(it.id, part, key, seconds, data.length).run();
+  return { ok: true };
+}
+/** 刪掉這個檔案所有還留著的聲音段（重新上傳、刪除檔案時）。 */
+export async function clearAudio(env: Env, db: D1Database, itemId: string): Promise<void> {
+  const { results } = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+  if (env.MEDIA) for (const r of results) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
+  await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
+}
+/** 轉下一段上傳的聲音；那一段還沒傳到就先等（回 false）。 */
+async function processUploaded(env: Env, db: D1Database, row: Row): Promise<boolean> {
+  if (!env.AI || !env.MEDIA) {
+    await setRow(db, row.item_id, "paused", "AI 還沒準備好，稍後自動再試");
+    return false;
+  }
+  const done = (await db.prepare("SELECT COUNT(*) AS n FROM locker_transcript_parts WHERE item_id = ?").bind(row.item_id).first<{ n: number }>())?.n ?? 0;
+  if (done >= row.parts_total) {
+    await clearAudio(env, db, row.item_id);
+    await setRow(db, row.item_id, "done", "");
+    return false;
+  }
+  const a = await db.prepare("SELECT r2_key, seconds FROM locker_transcript_audio WHERE item_id = ? AND part = ?").bind(row.item_id, done).first<{ r2_key: string; seconds: number }>();
+  if (!a) return false; // 這一段還在上傳
+  const minutes = Math.max(0.05, a.seconds / 60);
+  const q = await transcribeQuota(env, db, row.member_sub);
+  if (!q.unlimited && q.used + minutes > q.limit + 0.001) {
+    await setRow(db, row.item_id, "paused", `今天的逐字稿分鐘數（${q.limit} 分鐘）用完了，明天自動接著做`);
+    return false;
+  }
+  const model = (await loadSelection(db)).transcribe ?? "@cf/openai/whisper-large-v3-turbo";
+  let est = 0;
+  try {
+    est = await reserveAi(db, model, { minutes });
+  } catch (e) {
+    if (e instanceof AiStopped) {
+      await setRow(db, row.item_id, "paused", "今天網站的 AI 免費額度用完了，明天自動接著做");
+      return false;
+    }
+    throw e;
+  }
+  let text = "";
+  try {
+    const obj = (await env.MEDIA.get(a.r2_key)) ?? fail("找不到這一段聲音");
+    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: PROMPT })) as { text?: string };
+    text = (out?.text ?? "").trim();
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e);
+    if (/3036|daily free allocation/i.test(msg)) {
+      await markExhausted(db);
+      await setRow(db, row.item_id, "paused", "今天網站的 AI 免費額度用完了，明天自動接著做");
+      return false;
+    }
+    await refundAi(db, est);
+    const tries = row.tries + 1;
+    await setRow(db, row.item_id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : "", `, tries = ${tries}`);
+    return false;
+  }
+  const polished = text ? await polishText(env, db, text) : null;
+  await db.batch([
+    db.prepare("INSERT OR REPLACE INTO locker_transcript_parts (item_id, part, text, raw, minutes) VALUES (?, ?, ?, ?, ?)").bind(row.item_id, done, polished ?? text, text, minutes),
+    db.prepare("INSERT INTO transcribe_usage (member_sub, day, minutes) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub, day) DO UPDATE SET minutes = minutes + ?3").bind(row.member_sub, twDay(), minutes),
+    db.prepare("UPDATE locker_transcripts SET model = ?, tries = 0 WHERE item_id = ?").bind(model, row.item_id),
+    db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ? AND part = ?").bind(row.item_id, done),
+  ]);
+  await env.MEDIA.delete(a.r2_key).catch(() => undefined); // 轉完就刪掉這段聲音
+  const finished = done + 1 >= row.parts_total;
+  await setRow(db, row.item_id, finished ? "done" : "working", "");
+  return !finished;
+}
+const fail = (m: string): never => {
+  throw Error(m);
+};
+
 /** 幾秒沒有動靜才算「沒有人在轉」（避免兩邊同時轉同一段、重複扣分鐘）。 */
 const STALE_MS = 45_000;
 
 /** 搶下這個檔案的轉換工作：正在排隊／轉換中、而且超過 45 秒沒動靜才搶得到。 */
-export async function claimTranscript(db: D1Database, itemId: string): Promise<boolean> {
-  const r = await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working') AND updated_at < ?").bind(new Date().toISOString(), itemId, new Date(Date.now() - STALE_MS).toISOString()).run();
+export async function claimTranscript(db: D1Database, itemId: string, staleMs = STALE_MS): Promise<boolean> {
+  const r = await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working') AND updated_at < ?").bind(new Date().toISOString(), itemId, new Date(Date.now() - staleMs).toISOString()).run();
   return (r.meta?.changes ?? 0) > 0;
 }
 
