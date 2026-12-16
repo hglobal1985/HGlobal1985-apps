@@ -49,7 +49,16 @@ async function reply(env: Env, replyToken: string | undefined, text: string, ext
 /** 一次回覆最多 5 則（文字＋按鈕卡片；一樣免費）。 */
 async function replyMessages(env: Env, replyToken: string | undefined, messages: LineMessage[]): Promise<void> {
   if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN || !messages.length) return;
-  await fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: messages.slice(0, 5) }), signal: AbortSignal.timeout(5000) }).catch(() => undefined);
+  const send = (m: LineMessage[]) => fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: m.slice(0, 5) }), signal: AbortSignal.timeout(5000) }).catch(() => null);
+  const res = await send(messages);
+  if (res?.ok) return;
+  // 回覆失敗要留下紀錄（杜杜龍 2026-12-16 回報「傳課表完全沒回應」，以前失敗不留痕跡）；
+  // 卡片被 LINE 退回時，改成只回第一則文字（LINE 退回的回覆不會用掉這次回覆機會）。
+  console.error("line reply failed", res?.status ?? "network", res ? (await res.text().catch(() => "")).slice(0, 300) : "");
+  if (res && res.status === 400 && messages.length > 1) {
+    const again = await send(messages.slice(0, 1));
+    if (!again?.ok) console.error("line reply retry failed", again?.status ?? "network");
+  }
 }
 
 async function lineDisplayName(env: Env, userId: string): Promise<string> {
