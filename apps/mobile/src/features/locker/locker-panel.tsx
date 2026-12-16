@@ -35,6 +35,8 @@ export function LockerPanel() {
   const [, setBusy] = useState(false);
   const [wiz, setWiz] = useState(1);
   const linked = (data?.lines.length ?? 0) > 0;
+  // 解除綁定過、仍是好友（杜杜龍 2026-12-16 建議二）：直接從第 2 步「取連結」開始，不用再按加好友。
+  useEffect(() => void (data?.lineFriend && setWiz(2)), [!!data?.lineFriend]); // eslint-disable-line react-hooks/exhaustive-deps
   // 還沒綁定：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換成儲存櫃）。
   useEffect(() => {
     if (!data || linked || !data.configured || !(data.eligible || data.collab.length)) return;
