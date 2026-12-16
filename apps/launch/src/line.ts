@@ -17,7 +17,7 @@ import { streamToR2 } from "./material-files.ts";
 import { parseMemberNumber } from "./core/chat-bind.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
-import { buildOffers, handlePostback, itemsLabel, newUndo, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
+import { buildOffers, handlePostback, itemsLabel, levelLabelsOf, levelLinks, newUndo, platinumBadgeOf, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
 import { isFounder } from "./core/founder.ts";
 import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
 
@@ -169,7 +169,7 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string, ca
   if (rows.length === 1) {
     const r = rows[0]!;
     const what = whatOf(r);
-    if (r.status === "done") return card ? r.error : `✅ ${what}已存進${where}。${r.error ? `\n${r.error}` : ""}\n${link}`;
+    if (r.status === "done") return card ? [r.error, link].filter(Boolean).join("\n") : `✅ ${what}已存進${where}。${r.error ? `\n${r.error}` : ""}\n${link}`;
     if (r.status === "skip" && r.error.startsWith("dup:")) return `ℹ️ ${r.error.slice(4)}`;
     if (r.status === "skip" || r.status === "fail") {
       const e = splitCode(r.error);
@@ -194,7 +194,7 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string, ca
     lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n${auto ? "已自動回報給管理員，我們會盡快處理。" : "可長按複製給管理員"}`);
   }
   if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，大約 10 分鐘內會自動存好。`);
-  if ((done.length && !card) || wait.length) lines.push(link);
+  if (done.length || wait.length) lines.push(link);
   return lines.join("\n");
 }
 
@@ -400,15 +400,19 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             // 這一批「誰看得到」（杜杜龍 2026-12-16 五種權限）：最後一則訊息掛快速回覆按鈕，按了這一批一起設定（沒按＝我的團隊）。
             // 創辦人王儷凱老師一律不問，直接是「寰宇白金以上」（例外清單，設定頁可以查看）。
             const founder = await isFounder(db, bind.member_sub).catch(() => false);
+            // 鼓勵語後面附連結（杜杜龍 2026-12-16）：只存好 1 個＝那個檔案的專屬網址；多個＝儲存櫃個人首頁。
+            let textLink = link;
             const extra = await (async (): Promise<LineMessage[]> => {
               const ids = results.filter((r) => r.status === "done" && r.message_id).map((r) => r.message_id!);
               const items = ids.length ? await savedItemsOf(db, ids) : [];
               if (!items.length) return [];
               const undoId = await newUndo(db, { userId, sub: bind.member_sub, kind: "save", label: itemsLabel(items), data: { items: items.map((i) => i.id) } });
               const offers = dest.mine && items.some((i) => i.kind === "image") ? await buildOffers(env, db, { userId, sub: bind.member_sub, itemIds: items.map((i) => i.id), deadline: started + OFFER_BY_MS }).catch(() => []) : [];
-              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers, summary: doneSummary(results, where), link, level: founder ? FOUNDER_LOCKER_LEVEL : "ask" })];
+              if (items.length === 1 && dest.owner) textLink = (await levelLinks(env, db, origin, dest.owner, [items[0]!.id], false).catch(() => []))[0] ?? link;
+              const [labels, platinumBadge] = await Promise.all([levelLabelsOf(db), platinumBadgeOf(db)]);
+              return [savedCard({ undoId, count: items.length, days: await undoDaysOf(db), offers, summary: doneSummary(results, where), link, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
-            if (results.length) await say(batchReplyText(results, where, link, extra.length > 0), extra);
+            if (results.length) await say(batchReplyText(results, where, extra.length > 0 ? textLink : link, extra.length > 0), extra);
           }
           await work.catch(() => undefined);
         })().catch(async (e) => {

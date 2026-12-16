@@ -6,6 +6,7 @@ import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../home
 import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
+import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
@@ -254,6 +255,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
         loadPermRules(ctx.db).catch(() => undefined), // 先讀好（有 10 秒記憶），下面 memberPermOf 就不用再多一趟（杜杜龍 2026-12-13 優化讀取速度）
       ]);
       const member = memberOf(s, rankMap, { duties: results.map((r) => labels[r.duty]) });
+      // 記下白金獎銜的徽章圖網址：LINE 上傳成功卡片「寰宇白金以上」選項的圖示要用（LINE 那邊沒有登入，杜杜龍 2026-12-16）。一天最多更新一次。
+      if (central) {
+        const keep = rememberPlatinumBadge(ctx.db, central.token).catch(() => undefined);
+        if (ctx.defer) ctx.defer(keep);
+      }
       // 記下「可以管理哪個中心的課表／EDM」：LINE 傳課表／EDM 按一下上架要用（LINE 那邊沒有登入，杜杜龍 2026-12-16）。
       if (s.kind === "central" && !s.viewAs) {
         const snap = saveArtRight(ctx.db, s, rights).catch(() => undefined);

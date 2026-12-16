@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type UiConfig } from "@/api/client";
+import { api, applyLockerLevelTitles, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, type UiConfig } from "@/api/client";
 import { setShareSettings } from "@/lib/share";
 import { setBgBlurDownscale } from "@/features/admin/image-tools";
 import { useSession } from "./session";
@@ -20,6 +20,8 @@ function normalize(c: UiConfig): UiConfig {
 function apply(cfg: UiConfig) {
   setBgBlurDownscale(cfg.app.blurStrength);
   setShareSettings(cfg.share);
+  // 儲存櫃五種「誰看得到」的自訂名稱（杜杜龍 2026-12-16）：全 App 用到的地方一起換。
+  applyLockerLevelTitles(cfg.app.lockerLevelTitles);
 }
 function stored(): { cfg: UiConfig; raw: string } | null {
   try {

@@ -34,6 +34,22 @@ export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: strin
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", short: "白金以上", icon: "ribbon" },
   private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed" },
 };
+/** 五種權限的名稱可在「設定 › Line儲存櫃 › 誰看得到的名稱」自訂（杜杜龍 2026-12-16，app.lockerLevelTitles；空白＝用預設）。 */
+export type LockerLevelTitles = Partial<Record<LockerLevel, string>>;
+const LOCKER_LEVEL_LABEL_DEFAULT: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = Object.fromEntries(LOCKER_LEVELS.map((l) => [l, { ...LOCKER_LEVEL_LABEL[l] }])) as Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
+export const lockerLevelDefaultTitle = (l: LockerLevel): string => LOCKER_LEVEL_LABEL_DEFAULT[l].title;
+/** 套用自訂名稱後的五種權限標籤（後端用：不改共用常數）。 */
+export function lockerLevelLabels(t?: LockerLevelTitles | null): Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> {
+  return Object.fromEntries(LOCKER_LEVELS.map((l) => {
+    const x = (t?.[l] ?? "").trim();
+    return [l, x ? { ...LOCKER_LEVEL_LABEL_DEFAULT[l], title: x, short: x } : { ...LOCKER_LEVEL_LABEL_DEFAULT[l] }];
+  })) as Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
+}
+/** App 讀到設定後呼叫：把自訂名稱套進 LOCKER_LEVEL_LABEL，全 App 用到的地方一起換。 */
+export function applyLockerLevelTitles(t?: LockerLevelTitles | null): void {
+  const m = lockerLevelLabels(t);
+  for (const l of LOCKER_LEVELS) Object.assign(LOCKER_LEVEL_LABEL[l], m[l]);
+}
 /** 權限的順位（0＝最多人看得到）。 */
 /** 創辦人（王儷凱老師）從 LINE 傳來的一律不問、固定這個權限（杜杜龍 2026-12-16 例外清單；設定頁只能查看）。 */
 export const FOUNDER_LOCKER_LEVEL: LockerLevel = "platinum";

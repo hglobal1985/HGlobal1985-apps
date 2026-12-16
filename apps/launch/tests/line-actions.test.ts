@@ -37,6 +37,12 @@ test("課表／EDM 判斷、說明關鍵字、收回卡片按鈕", () => {
   assert.equal(classifyPoster("課程表（沒有月份）", null, up), null, "讀不出月份不問");
   assert.deepEqual(classifyPoster("新竹中心 創業說明會 12月20日 晚上7:30 主講：王大明 鑽石", "2026-12-20", up), { kind: "edm", date: "2026-12-20" });
   assert.equal(classifyPoster("風景照", null, up), null);
+  // 相機壓的拍攝時間不算活動日期（杜杜龍 2026-12-16：晚餐照片被當成 EDM）
+  const food = "91歲彩鑾姐的晚餐\n1斤脫殼蛤蜊肉\n+九層塔蛋炒麵\n先吃該吃的\n再吃愛吃的\n苗栗縣 2026年11月27日 19:19";
+  assert.equal(classifyPoster(food, "2026-11-27", up), null, "拍照時間浮水印不是 EDM");
+  assert.equal(classifyPoster("新竹中心 創業說明會 11月20日 晚上7:30 主講：王大明", "2026-11-20", up), null, "活動早就過了不問");
+  assert.equal(classifyPoster("今天的晚餐好好吃，12月20日 和家人一起吃飯拍照", "2026-12-20", up), null, "沒有活動字眼不問");
+  assert.deepEqual(classifyPoster("與王老師共進晚餐交流\n12/15(二) 5:30\n奕家親餐廳 2F", "2026-12-15", up), { kind: "edm", date: "2026-12-15" });
   for (const t of ["說明", "說明！", "使用說明", "help", "？"]) assert.equal(isHelpWord(t), true, t);
   assert.equal(isHelpWord("請說明一下這個怎麼用好嗎"), false);
   const one = savedCard({ undoId: "u1", count: 1, days: 30, offers: [] });
@@ -95,8 +101,11 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   // 每一批問「誰看得到」（杜杜龍 2026-12-16）：快速回覆五個按鈕掛在最後一則；先存成「我的團隊」，按了這一批一起改
   assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "白金以上", "私密"]);
   assert.ok(!(last[1] as { quickReply?: unknown }).quickReply, "不再用底下橫排的快速回覆（杜杜龍 2026-12-16 方案 A）");
-  assert.match(JSON.stringify(last[1]), /已上傳成功（30 天內可收回）.*誰看得到？請點一個.*打開我的儲存櫃/);
-  assert.doesNotMatch(last[0]!.text!, /https?:\/\//, "網址改成卡片按鈕，文字裡不放（不會多冒網址預覽卡）");
+  assert.match(JSON.stringify(last[1]), /已上傳成功（30 天內可收回）.*誰看得到？.*打開我的儲存櫃/);
+  // 杜杜龍 2026-12-16：卡片不放任何小字（標題下的小字、每個權限的說明）
+  assert.doesNotMatch(JSON.stringify(last[1]!.contents), /行動大學所有人|拿到分享連結|上線＋下線|白金級以上的夥伴|只有自己|照片已存進/);
+  // 鼓勵語附上連結：只存 1 個＝那個檔案的專屬網址
+  assert.match(last[0]!.text!, /https:\/\/learn\.test\/f\/[a-z0-9]+/, "單一檔案附專屬網址");
   const lvOf = async () => (await db.prepare("SELECT level, level_pending AS p FROM locker_items WHERE owner_sub = 'demo-student'").first<{ level: string; p: number }>())!;
   assert.deepEqual({ ...(await lvOf()) }, { level: "team", p: 1 });
   const pick = allBtns(last).find((b) => b.data.startsWith("a=lv&l=private"))!.data;
@@ -211,4 +220,14 @@ test("寰宇創辦人（王儷凱老師）的儲存櫃：App 上傳、新增連�
   assert.equal(await lockerNewLevel(db, "m_other", "public"), "public");
   assert.equal(await lockerNewLevel(db, "m_other", "壞值"), "team");
   clear();
+});
+
+test("儲存櫃權限名稱可自訂、白金用徽章圖（杜杜龍 2026-12-16）", async () => {
+  const { lockerLevelLabels } = await import("../src/contract/locker.ts");
+  const L = lockerLevelLabels({ team: "我的夥伴", public: "  " });
+  assert.equal(L.team.title, "我的夥伴");
+  assert.equal(L.public.title, "公開", "空白＝預設");
+  const card = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask", labels: L, platinumBadge: "https://id.test/platinum.png" }));
+  assert.match(card, /我的夥伴（預設）/);
+  assert.match(card, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/);
 });
