@@ -41,13 +41,20 @@ export interface R2Bucket {
 /** Cloudflare Images 綁定（即時縮圖）。只列用到的部分。 */
 export interface ImagesBinding {
   info?(stream: ReadableStream): Promise<{ format?: string; fileSize?: number; width?: number; height?: number }>;
-  input(stream: ReadableStream | ArrayBuffer): { transform(o: { width?: number; height?: number; fit?: string; background?: string }): { output(o: { format: string; quality?: number }): Promise<{ response(): Response }> } };
+  input(stream: ReadableStream | ArrayBuffer): { transform(o: { width?: number; height?: number; fit?: string; background?: string; trim?: { top?: number; bottom?: number; left?: number; right?: number } }): { output(o: { format: string; quality?: number }): Promise<{ response(): Response }> } };
+}
+
+/** Cloudflare 影片處理綁定（wrangler.jsonc 的 media）：從 R2 的影片擷取一張畫面（浮水印日期用，src/locker-stamp.ts）。 */
+export interface VideoFrameBinding {
+  input(media: ReadableStream<Uint8Array>): { transform(o: { width?: number; height?: number; fit?: "contain" | "cover" | "scale-down" }): { output(o: { mode: "frame"; time?: string; format?: "jpg" | "png" }): { response(): Promise<Response> } } };
 }
 
 export interface Env {
   DB: D1Database;
   /** 即時縮圖綁定（wrangler.jsonc 的 images）；沒有就不縮圖、一律回原圖。 */
   IMAGES?: ImagesBinding;
+  /** 影片擷取畫面（wrangler.jsonc 的 media；不是金鑰）。沒有就不辨識影片的浮水印日期。 */
+  VIDEO?: VideoFrameBinding;
   /** Cloudflare 伺服器端瀏覽器（wrangler.jsonc 的 browser；不是金鑰）：擷取 YouTube 影片指定秒數的畫面當封面（src/yt-frame.ts）。 */
   BROWSER?: { fetch: typeof fetch };
   /** 這次部署的程式版本（git 提交編號，由 scripts/safe-deploy.mjs 部署時寫入）；GET /api/v2/version 回報，部署前用來確認不會蓋掉別人較新的版本。 */
