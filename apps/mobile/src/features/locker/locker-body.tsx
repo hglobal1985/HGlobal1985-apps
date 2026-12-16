@@ -17,7 +17,7 @@ import { shareLink } from "@/lib/share";
 import { useApi } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
-import { minTouch, radius, space } from "@/theme/tokens";
+import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, SegmentTabs, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
@@ -32,17 +32,17 @@ import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
 type SortBy = "up" | "file";
-/** 排序四種循環（杜杜龍 2026-12-16）：上傳↓（預設）→ 上傳↑ → 檔案日期↓ → 檔案日期↑ → 回到第一種。 */
+/** 排序：兩顆按鈕（上傳日期／檔案日期）× 方向（新到舊／舊到新），預設上傳日期・新到舊（杜杜龍 2026-12-16）。 */
 type SortKey = "up-desc" | "up-asc" | "file-desc" | "file-asc";
 /** 這次開網頁期間記住選的排序（換資料夾、換儲存櫃不跳回預設）。 */
 let lockerSortPref: SortKey = "up-desc";
+/** 每顆排序鈕各自記住上次的方向（true＝新到舊）。 */
+const lockerSortDir: Record<SortBy, boolean> = { up: true, file: true };
+const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
 const SORT_ICON: Record<SortBy, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
 const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案日期" };
-const SORT_ORDER: SortKey[] = ["up-desc", "up-asc", "file-desc", "file-asc"];
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
-const sortText = (k: SortKey) => `${SORT_LABEL[sortBy(k)]}・${sortDesc(k) ? "新到舊" : "舊到新"}`;
-const nextSort = (k: SortKey): SortKey => SORT_ORDER[(SORT_ORDER.indexOf(k) + 1) % SORT_ORDER.length]!;
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
@@ -160,6 +160,19 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
   const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? (tab === "all" || !data.deepItems?.length ? data.items : [...data.items, ...data.deepItems].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))).filter((x) => hit(x.name)) : (hits?.items ?? []); // 分類標籤（照片、影片…）連子資料夾裡的一起列，不論幾層；「全部」只列這一層＋資料夾
   const by = sortBy(sort), dir = sortDesc(sort) ? 1 : -1;
+  const pickSort = (k: SortBy) => {
+    const desc = by === k ? !sortDesc(sort) : lockerSortDir[k];
+    lockerSortDir[k] = desc;
+    const next: SortKey = `${k}-${desc ? "desc" : "asc"}`;
+    lockerSortPref = next;
+    setSort(next);
+  };
+  // 一列放兩顆排序＋三顆圓鈕：依寬度算圓鈕大小與字級（杜杜龍 2026-12-16 強制一列）。
+  const roundSize = Math.round(Math.max(30, Math.min(38, (w || 390) * 0.1)));
+  const roundStyle = { width: roundSize, height: roundSize, borderRadius: roundSize / 2 };
+  const sortW = ((w || 390) - 3 * roundSize - 4 * 8) / 2;
+  const fs1 = Math.max(11, Math.min(16, Math.floor((sortW - 8) / 4.3)));
+  const fs2 = Math.max(9, Math.min(13, fs1 - 3));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
   const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
@@ -197,31 +210,35 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
-          {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16）；排序＝低調的「圖示＋純文字」（杜杜龍 2026-12-16 改，取代框線下拉鈕）：點一下換下一種排法，一直點就循環（四種：上傳↓ → 上傳↑ → 檔案日期↓ → 檔案日期↑ → 回到第一種）。 */}
-          <View style={styles.sortCap}>
-            <Pressable accessibilityRole="button" accessibilityLabel={`排序：依${sortText(sort)}，點一下換成依${sortText(nextSort(sort))}`} hitSlop={8} onPress={() => { const k = nextSort(sort); lockerSortPref = k; setSort(k); }} style={styles.sortBtn}>
-              <Icon name={SORT_ICON[by]} size={18} color={c.textMuted} />
-              {/* 兩行（杜杜龍 2026-12-16 小螢幕排版）：第一行排法、第二行小字方向；右邊箭頭＝課程首頁分類收起展開同款（chevron，↓新到舊、↑舊到新）。 */}
-              <View style={{ flexShrink: 1 }}>
-                <AppText numberOfLines={1} style={{ color: c.textMuted, fontWeight: "600", lineHeight: 20 }}>
-                  {SORT_LABEL[by]}
+          {/* 排序拆成兩顆按鈕（杜杜龍 2026-12-16）：「上傳日期」「檔案日期」各一顆，第一行名稱、第二行置中「箭頭＋新到舊／舊到新」（箭頭＝課程首頁分類收起展開同款 chevron）。
+              點沒在用的那顆＝改用它（沿用它上次的方向）；點正在用的那顆＝新舊對調。兩顆排序＋右邊三顆圓鈕強制同一列，字級與圓鈕大小跟著螢幕寬度縮放（不跟系統字體放大，才不會擠到換行或「…」）。 */}
+          {(["up", "file"] as const).map((k) => {
+            const on = by === k;
+            const desc = on ? sortDesc(sort) : lockerSortDir[k];
+            const ink = on ? c.accentText : c.textMuted;
+            return (
+              <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `目前依${SORT_LABEL[k]}・${desc ? "新到舊" : "舊到新"}排序，點一下改成${desc ? "舊到新" : "新到舊"}` : `改依${SORT_LABEL[k]}排序`} hitSlop={4} onPress={() => pickSort(k)} style={[styles.sortBtn, { minHeight: roundSize + 6 }]}>
+                <AppText numberOfLines={1} {...NO_SCALE} style={{ color: ink, fontWeight: on ? "800" : "600", fontSize: fs1, lineHeight: fs1 + 4, textAlign: "center" }}>
+                  {SORT_LABEL[k]}
                 </AppText>
-                <AppText variant="caption" numberOfLines={1} style={{ color: c.textMuted, lineHeight: 16 }}>
-                  {sortDesc(sort) ? "新到舊" : "舊到新"}
-                </AppText>
-              </View>
-              <Icon name={sortDesc(sort) ? "chevron-down" : "chevron-up"} size={20} color={c.textMuted} />
-            </Pressable>
-          </View>
+                <View style={styles.sortSub}>
+                  <Icon name={desc ? "chevron-down" : "chevron-up"} size={fs2 + 2} color={ink} />
+                  <AppText numberOfLines={1} {...NO_SCALE} style={{ color: ink, fontSize: fs2, lineHeight: fs2 + 3 }}>
+                    {desc ? "新到舊" : "舊到新"}
+                  </AppText>
+                </View>
+              </Pressable>
+            );
+          })}
           {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
-          <Pressable accessibilityRole="button" accessibilityLabel={findOpen ? "收起搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: findOpen }} hitSlop={4} onPress={toggleFind} style={[styles.round, { backgroundColor: findOpen ? c.accent : c.accentSoft }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={findOpen ? "收起搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: findOpen }} hitSlop={4} onPress={toggleFind} style={[styles.round, roundStyle, { backgroundColor: findOpen ? c.accent : c.accentSoft }]}>
             <Icon name={findOpen ? "close" : "search"} size={20} color={findOpen ? c.textOnAccent : c.accentText} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" hitSlop={4} disabled={fresh} onPress={() => void refresh()} style={[styles.round, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="重新整理儲存櫃清單" hitSlop={4} disabled={fresh} onPress={() => void refresh()} style={[styles.round, roundStyle, { backgroundColor: c.accentSoft, opacity: fresh ? 0.5 : 1 }]}>
             <Icon name="refresh-outline" size={20} color={c.accentText} />
           </Pressable>
           {/* 設定鈕人人都有（裡面有使用規則）；不是主人時管理項目灰色不能按。 */}
-          <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定與使用規則" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, { backgroundColor: c.accentSoft }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="儲存櫃設定與使用規則" hitSlop={4} onPress={() => setSheet({ t: "menu" })} style={[styles.round, roundStyle, { backgroundColor: c.accentSoft }]}>
             <Icon name="settings-outline" size={20} color={c.accentText} />
           </Pressable>
         </View>
@@ -402,8 +419,8 @@ const styles = StyleSheet.create({
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, top: 4, color: "#fff", fontWeight: "700" }, // 影片長度放左上角：日期不必讓位，每格日期字一樣大（杜杜龍 2026-12-16「日期字體有大有小」）
-  sortCap: { flex: 1, minWidth: 0, alignItems: "flex-start" },
-  sortBtn: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: minTouch, maxWidth: "100%", paddingRight: space.sm },
+  sortBtn: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
+  sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
   pubBadge: { position: "absolute", left: 6, top: 4 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
