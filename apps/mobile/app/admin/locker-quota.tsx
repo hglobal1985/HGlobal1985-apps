@@ -9,7 +9,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, NoticeBox, Screen, Section, Select, SettingsFooter } from "@/ui";
-import { Stepper } from "@/ui/stepper";
+import { SizeInput } from "@/features/locker/size-input";
 
 const KEYS = ["lockerMinRank", "lockerTiers"] as const;
 const TIER_MAX = 20;
@@ -93,12 +93,12 @@ export default function LockerQuotaScreen() {
       </Section>
       <Section title="各獎銜的容量">
         <Card>
-          <NoticeBox text="會員的獎銜達到哪一級，就用那一級的容量（取達到的最高一級）；沒有對應任何一級＝不開放使用。0GB＝不限容量。儲存時會自動依獎銜高低排好。要針對個別會員開放特殊容量，請到「會員空間統計」點那位會員的「容量」。" />
+          <NoticeBox text="會員的獎銜達到哪一級，就用那一級的容量（取達到的最高一級）；沒有對應任何一級＝不開放使用。容量可選 MB、GB、TB，0＝不限容量。儲存時會自動依獎銜高低排好。要針對個別會員開放特殊容量，請到「會員空間統計」點那位會員的「容量」。" />
           {v.lockerTiers.map((t, i) => (
             <View key={i} style={{ gap: 4, borderWidth: dup.has(t.rank) ? 2 : 1, borderColor: dup.has(t.rank) ? c.danger : c.border, borderRadius: 12, padding: 10 }}>
               <Select label={`第 ${i + 1} 級：從哪個獎銜開始`} value={t.rank} options={rankOptions} onChange={(k) => setTier(i, { rank: k })} />
               {dup.has(t.rank) ? <AppText style={{ color: c.danger }}>這個獎銜已經有另一級了</AppText> : null}
-              <Stepper label="容量" value={t.gb} min={0} max={1000} step={1} unit="GB" zero="不限容量" onChange={(n) => setTier(i, { gb: n })} />
+              <SizeInput label="容量" value={t.gb} zero="0＝不限容量" onChange={(n) => setTier(i, { gb: n })} />
               <Button variant="cancel" label="移除這一級" onPress={() => set({ lockerTiers: v.lockerTiers.filter((_, n) => n !== i) })} />
             </View>
           ))}

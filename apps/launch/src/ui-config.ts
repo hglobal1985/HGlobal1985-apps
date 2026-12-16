@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -210,7 +210,8 @@ export function normalizeApp(raw: unknown): AppSettings {
     lockerVideoFps: num(r.lockerVideoFps, d.lockerVideoFps, 15, 60),
     lockerFileMaxMb: num(r.lockerFileMaxMb, d.lockerFileMaxMb, 1, 1000),
     lockerQuotaGb: num(r.lockerQuotaGb, d.lockerQuotaGb, 0, 1000),
-    lockerTiers: Array.isArray(r.lockerTiers) ? (r.lockerTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; gb?: unknown }) : {})).filter((x): x is { rank: string; gb: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.gb === "number" && Number.isFinite(x.gb) && x.gb >= 0 && x.gb <= 100000).map((x) => ({ rank: x.rank, gb: Math.round(x.gb * 10) / 10 })).slice(0, 20) : d.lockerTiers,
+    lockerTiers: Array.isArray(r.lockerTiers) ? (r.lockerTiers as unknown[]).map((x) => (x && typeof x === "object" ? (x as { rank?: unknown; gb?: unknown }) : {})).filter((x): x is { rank: string; gb: number } => typeof x.rank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(x.rank) && typeof x.gb === "number" && Number.isFinite(x.gb) && x.gb >= 0 && x.gb <= 1048576).map((x) => ({ rank: x.rank, gb: Math.round(x.gb * 1024) / 1024 })).slice(0, 20) : d.lockerTiers,
+    lockerLevelBonus: Array.isArray(r.lockerLevelBonus) ? Array.from({ length: LOCKER_LEVEL_MAX }, (_, i) => { const x = (r.lockerLevelBonus as unknown[])[i]; return typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 1048576 ? Math.round(x * 1024) / 1024 : 0; }) : d.lockerLevelBonus,
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
     payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),

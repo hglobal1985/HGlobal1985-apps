@@ -5,6 +5,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Card } from "@/ui";
+import { sizeLabel } from "./size-input";
 
 /**
  * Line儲存櫃的「資格與容量」顯示（杜杜龍 2026-12-16）：
@@ -15,7 +16,7 @@ import { AppText, Card } from "@/ui";
  */
 
 export type LockerQuotaRange = { label: string; gb: number };
-export const lockerGbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限容量");
+export const lockerGbText = (gb: number) => (gb > 0 ? sizeLabel(gb) : "不限容量");
 
 /** 實際門檻：最低獎銜和最低一級容量取較高的（沒有對應任何一級＝不開放，杜杜龍 2026-12-16；和後端 lockerGateRank 同一套）。 */
 export function lockerGateRank(minRank: string, tiers: { rank: string }[], ranks: { code: string }[]): string {
@@ -91,4 +92,43 @@ export function LockerQualify() {
       </AppText>
     </Card>
   );
+}
+
+/**
+ * 年資等級的雲端容量獎勵（杜杜龍 2026-12-16）：首次達到第 N 級＋bonus[N-1] GB，逐級累加（不是區間）。
+ * `levelBonusGroups`：把連續相同獎勵的等級併成一列（第 1～60 級：每升一級＋2GB），畫面才不會列 60 行。
+ */
+export type LevelBonusGroup = { from: number; to: number; gb: number };
+export function levelBonusGroups(bonus: number[]): LevelBonusGroup[] {
+  const out: LevelBonusGroup[] = [];
+  bonus.forEach((gb, i) => {
+    const last = out[out.length - 1];
+    if (last && last.gb === gb && last.to === i) last.to = i + 1;
+    else out.push({ from: i + 1, to: i + 1, gb });
+  });
+  return out;
+}
+/** 等級 1～level 的獎勵合計（和後端 levelBonusGb 同一套）。 */
+export const levelBonusSum = (bonus: number[], level: number) => Math.round(bonus.slice(0, Math.max(0, level)).reduce((n, x) => n + (x || 0), 0) * 1024) / 1024;
+
+/** 一張兩欄小表（左：說明，右：容量），獎銜容量與年資獎勵共用。 */
+export function QuotaTable({ rows }: { rows: { label: string; value: string }[] }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 12, overflow: "hidden" }}>
+      {rows.map((r, i) => (
+        <View key={`${r.label}${i}`} style={{ flexDirection: "row", alignItems: "center", minHeight: 40, paddingHorizontal: space.md, gap: space.sm, borderTopWidth: i ? 1 : 0, borderTopColor: c.border, backgroundColor: i % 2 ? c.surface : c.accentSoft }}>
+          <AppText style={{ flex: 1, fontSize: 15 }}>{r.label}</AppText>
+          <AppText style={{ fontSize: 15, fontWeight: "800", color: c.accentText }}>{r.value}</AppText>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const groupLabel = (g: LevelBonusGroup) => (g.from === g.to ? `首次達到第 ${g.from} 級` : `第 ${g.from}～${g.to} 級（每升一級）`);
+/** 年資獎勵表（儲存櫃設定面板用）：併成區段列出，最後一列寫「最高可累計」。 */
+export function levelBonusRows(bonus: number[]): { label: string; value: string }[] {
+  const rows = levelBonusGroups(bonus).filter((g) => g.gb > 0).map((g) => ({ label: groupLabel(g), value: `＋${sizeLabel(g.gb)}` }));
+  return rows.length ? [...rows, { label: `第 ${bonus.length} 級最多累計`, value: `＋${sizeLabel(levelBonusSum(bonus, bonus.length))}` }] : [];
 }

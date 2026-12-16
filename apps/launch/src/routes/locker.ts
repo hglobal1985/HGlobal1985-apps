@@ -104,7 +104,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (!sub) fail(400, "invalid_request", "請指定會員");
       if (b.gb === null) await ctx.db.prepare("DELETE FROM locker_quota_overrides WHERE member_sub = ?").bind(sub).run();
       else {
-        const gb = typeof b.gb === "number" && Number.isFinite(b.gb) && b.gb >= 0 && b.gb <= 100000 ? Math.round(b.gb * 10) / 10 : fail(400, "invalid_request", "容量要是 0 以上的數字（0＝不限）");
+        const gb = typeof b.gb === "number" && Number.isFinite(b.gb) && b.gb >= 0 && b.gb <= 1048576 ? Math.round(b.gb * 1024) / 1024 : fail(400, "invalid_request", "容量要是 0 以上的數字（0＝不限）");
         await ctx.db.prepare("INSERT INTO locker_quota_overrides (member_sub, gb, note, set_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(member_sub) DO UPDATE SET gb = ?2, note = ?3, set_by = ?4, updated_at = ?5").bind(sub, gb, str(b.note, 100), s.sub, new Date().toISOString()).run();
       }
       clearQuotaMemo();

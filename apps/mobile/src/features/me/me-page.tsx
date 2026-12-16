@@ -138,7 +138,8 @@ export function MePage() {
           <MeGrid compact tiles={q.rest} value={cur} cols={q.rest.length} onChange={pickTab} />
         </View>
       ) : null}
-      <View style={[styles.divider, { backgroundColor: c.border }]} />
+      {/* 分隔線上下間隔一致（杜杜龍 2026-12-16）：Line儲存櫃的上方工具列自己多了 4 的上邊距（釘在頂端用），所以下方少 4，上下看起來一樣。 */}
+      <View style={[styles.divider, { backgroundColor: c.border }, cur === "locker" && !curLock && { marginBottom: 0 }]} />
       {quickAdmin ? <MeQuickAdminSheet onClose={() => setQuickAdmin(false)} /> : null}
       {curLock ? (
         // 不能用的功能：格子照樣顯示，點了在這裡說明原因；訪客附登入鈕。

@@ -15,6 +15,7 @@ import { LockerTermsText } from "./locker-sheets";
 import { LockerNumberGate } from "./locker-number-gate";
 import { LockerForever, LockerQualify } from "./locker-quota";
 import { openExternal } from "./locker-util";
+import { saveLockerSnap, warmLocker } from "./locker-snap";
 
 /**
  * 「我 › Line儲存櫃」（杜杜龍 2026-12-11）：
@@ -26,7 +27,10 @@ import { openExternal } from "./locker-util";
 export function LockerPanel() {
   const { member } = useSession();
   const lay = useLayout();
+  // 秒開（杜杜龍 2026-12-16）：先放上次的資料、同時預先抓自己的儲存櫃內容（一定要在 useApi 之前）。
+  useState(() => member && warmLocker(member.sub));
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
+  useEffect(() => void (member && data && saveLockerSnap(member.sub, "/locker/mine", data)), [data, member?.sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
   const [, setBusy] = useState(false);
   const [wiz, setWiz] = useState(1);

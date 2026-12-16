@@ -14,7 +14,9 @@ import { AppText, Button, Check, Field, Icon, type IconName, NoticeBox, Select, 
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
-import { LockerForever, useLockerQuota } from "./locker-quota";
+import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
+import { useUiConfig } from "@/state/ui-config";
+import { sizeLabel } from "./size-input";
 import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
@@ -293,6 +295,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
             {[locker.centerLabel ? `所屬中心：${locker.centerLabel}` : "", locker.publicOnly ? "你看到的是公開給所有會員的內容" : ""].filter(Boolean).join("\n")}
           </AppText>
         ) : null}
+        <LockerQuotaInfo locker={locker} mine={!!canEdit} />
         {group("管理")}
         <SheetRow leading={<Icon name="people-outline" size={22} color={c.accent} />} title="共同協作者" subtitle={manage ? `${locker.members?.length ?? 0} 位` : ownerOnly} disabled={!manage} onPress={() => onPick("members")} />
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!manage || !path || byCode} onPress={() => onPick("url")} />
@@ -304,6 +307,31 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
+  );
+}
+
+/**
+ * 儲存櫃設定面板的「容量規則」（杜杜龍 2026-12-16）：
+ * 這個儲存櫃的容量怎麼來（獎銜容量＋年資等級獎勵）、各獎銜的容量、每個年資等級首次達到可加多少 GB。
+ * 年資獎勵連續相同的等級併成一列，不會列 60 行；設定在「設定 › Line儲存櫃 › 年資容量獎勵」。
+ */
+function LockerQuotaInfo({ locker, mine }: { locker: LockerInfo; mine: boolean }) {
+  const { config } = useUiConfig();
+  const { ranges } = useLockerQuota();
+  const p = locker.quotaParts;
+  const head = (t: string) => <AppText variant="callout" style={{ fontWeight: "800", marginTop: space.xs }}>{t}</AppText>;
+  const bonus = levelBonusRows(config.app.lockerLevelBonus ?? []);
+  return (
+    <View style={{ gap: space.xs }}>
+      {mine && p && p.baseGb > 0 ? (
+        <NoticeBox text={`這個儲存櫃的容量：獎銜 ${sizeLabel(p.baseGb)} ＋ 年資第 ${p.level} 級累計獎勵 ${sizeLabel(p.bonusGb)} ＝ ${sizeLabel(Math.round((p.baseGb + p.bonusGb) * 1024) / 1024)}`} />
+      ) : null}
+      {head("各獎銜的儲存櫃容量")}
+      {ranges.length ? <QuotaTable rows={ranges.map((r) => ({ label: r.label, value: lockerGbText(r.gb) }))} /> : <AppText tone="muted">讀取中…</AppText>}
+      {head("年資等級的雲端容量獎勵")}
+      <AppText variant="caption" tone="muted">首次達到該等級就加上這些容量，一級一級累加（年資等級＝頭像右下角的數字）；不限容量的獎銜不另外加。</AppText>
+      {bonus.length ? <QuotaTable rows={bonus} /> : <AppText tone="muted">目前沒有年資獎勵</AppText>}
+    </View>
   );
 }
 

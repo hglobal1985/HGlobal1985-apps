@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { api, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, type LockerStats } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { Stepper } from "@/ui/stepper";
+import { SizeInput, sizeLabel } from "@/features/locker/size-input";
 import { bytesText, dateOnly, lockerHref } from "@/features/locker/locker-util";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useApi, useSession } from "@/state/session";
@@ -81,7 +81,7 @@ export default function LockerStatsScreen() {
             {/* 容量上限與來源；點了可以針對這位會員開放特殊容量（杜杜龍 2026-12-12）。 */}
             <Pressable accessibilityRole="button" accessibilityLabel={`調整${r.ownerName}的容量上限`} onPress={() => setQuota({ sub: r.ownerSub, name: r.ownerName, gb: r.quotaGb ?? 0, special: r.quotaSource === "override", note: r.quotaNote ?? "" })} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: c.accent, justifyContent: "center" }}>
               <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>
-                容量：{r.quotaSource === "none" ? "未開放（獎銜沒有對應一級）" : `${r.quotaGb ? `${r.quotaGb}GB` : "不限"}${r.quotaSource === "override" ? "（特殊指定）" : r.quotaSource === "tier" ? "（依獎銜）" : ""}`} ›
+                容量：{r.quotaSource === "none" ? "未開放（獎銜沒有對應一級）" : `${r.quotaGb ? sizeLabel(r.quotaGb) : "不限"}${r.quotaSource === "override" ? "（特殊指定）" : r.quotaSource === "tier" ? "（依獎銜）" : ""}`} ›
               </AppText>
             </Pressable>
             {r.lineBound ? null : <Pill label="還沒綁定 LINE" tone="warning" />}
@@ -117,7 +117,7 @@ function QuotaSheet({ q, onClose, onSaved }: { q: QuotaEdit; onClose: () => void
   return (
     <EditSheet title={`${q.name}的容量上限`} onClose={onClose} onSave={() => void send({ gb, note })} dirty={gb !== q.gb || note !== q.note} busy={busy} error={error}>
       <NoticeBox text={q.special ? "這位會員目前用的是特殊指定的容量。" : "這位會員目前依獎銜分級。設定後會改用你指定的容量，不再跟著獎銜變動。"} />
-      <Stepper label="特殊容量" hint="0＝不限容量" value={gb} min={0} max={1000} step={1} unit="GB" zero="不限容量" onChange={setGb} />
+      <SizeInput label="特殊容量" value={gb} zero="0＝不限容量" onChange={setGb} />
       <Field label="備註（可不填）" value={note} onChange={(t) => setNote(t.slice(0, 100))} placeholder="例：講師資料多，特別開放" />
       {/* 沒有特殊指定時保持顯示、灰色（不能用的功能不隱藏）。 */}
       <Button variant="cancel" label="改回依獎銜分級" disabled={!q.special || busy} onPress={() => void send({ gb: null })} fullWidth />

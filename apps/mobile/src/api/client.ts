@@ -7,7 +7,7 @@ export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
 export { isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_TERMS_VERSION } from "../../../launch/src/contract";
-export { LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
+export { LOCKER_LEVEL_MAX, LOCKER_NAME, LOCKER_KINDS, LOCKER_KIND_LABEL, LOCKER_SEARCH_SCOPE_LABEL, LOCKER_VIS, LOCKER_VIS_LABEL, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX } from "../../../launch/src/contract";
 export type { LineRepliesView, LineReplyKey } from "../../../launch/src/contract";
 export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEEDBACK_KEEP_DAYS, type FeedbackInfo, type FeedbackItem, type FeedbackKind, type FeedbackList, type FeedbackStatus } from "../../../launch/src/contract";
 export type { LineBindRow } from "../../../launch/src/contract";
@@ -301,6 +301,13 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
 const GET_CACHE = new Map<string, { data: unknown; at: number; json?: string }>();
 const GET_INFLIGHT = new Map<string, { p: Promise<unknown>; at: number }>();
 export const peekCache = <T>(path: string): T | undefined => GET_CACHE.get(path)?.data as T | undefined;
+/**
+ * 先放一份「上次看到的」資料進快取（杜杜龍 2026-12-16 儲存櫃要立即出現）：只在快取沒有時放，時間記成很久以前，
+ * 所以畫面先用它顯示、同時一定會向伺服器重抓最新的。
+ */
+export function seedCache(path: string, data: unknown) {
+  if (!GET_CACHE.has(path) && data !== undefined && data !== null) GET_CACHE.set(path, { data, at: 0 });
+}
 export function clearApiCache() {
   GET_CACHE.clear();
   GET_INFLIGHT.clear();
