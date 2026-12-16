@@ -187,8 +187,18 @@ export type MediaTrSettings = {
   parallel: number;
   /** 常出現的專有名詞（提示 AI 用字）。 */
   glossary: string;
+  /** 播放器顯示「CC 字幕」按鈕（有時間軸的逐字稿才有字幕）。 */
+  cc: boolean;
+  /** 有字幕的影片一打開就顯示字幕（使用者自己按過開關後，以他的選擇為準）。 */
+  ccDefaultOn: boolean;
+  /** 字幕字體大小：1 小、2 中、3 大。 */
+  ccSize: number;
+  /** 字幕一行最多幾個字（8～30）：一句話太長會照這個長度切成好幾句。 */
+  ccChars: number;
+  /** YouTube 教材在手機縮小畫面時，改播永久保存的聲音檔（背景播放）。 */
+  bgAudio: boolean;
 };
-export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP" };
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true };
 export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
@@ -201,6 +211,11 @@ export function normalizeMediaTr(raw: unknown): MediaTrSettings {
     ytPerDay: Math.round(num(o.ytPerDay, d.ytPerDay, 0, 500)),
     parallel: Math.round(num(o.parallel, d.parallel, 1, 6)),
     glossary: typeof o.glossary === "string" ? o.glossary.trim().slice(0, 300) : d.glossary,
+    cc: typeof o.cc === "boolean" ? o.cc : d.cc,
+    ccDefaultOn: typeof o.ccDefaultOn === "boolean" ? o.ccDefaultOn : d.ccDefaultOn,
+    ccSize: Math.round(num(o.ccSize, d.ccSize, 1, 3)),
+    ccChars: Math.round(num(o.ccChars, d.ccChars, 8, 30)),
+    bgAudio: typeof o.bgAudio === "boolean" ? o.bgAudio : d.bgAudio,
   };
 }
 /** 一個聲音來源目前的狀況。 */
@@ -224,3 +239,43 @@ export type MediaTrOverview = {
   usdPerMinute: number;
 };
 export type MediaTrText = { src: string; label: string; status: MediaTrStatus; partsDone: number; partsTotal: number; /** 每一段（一分鐘）的文字；m＝第幾分鐘開始。 */ parts: { m: number; text: string }[] };
+
+/** 一句字幕：s／e＝影片本身的開始／結束秒數，t＝文字。 */
+export type CaptionCue = { s: number; e: number; t: string };
+/** 教材的 CC 字幕（GET /courses/…/lessons/…/captions）：enabled＝後台有開放字幕；cues 空＝這支還沒有帶時間軸的逐字稿。 */
+export type LessonCaptions = { enabled: boolean; defaultOn: boolean; size: number; cues: CaptionCue[] };
+/**
+ * 把 Whisper 回傳的時間軸整理成字幕句子（[開始秒, 結束秒, 文字]，秒數從這一段聲音的開頭算起）。
+ * 有逐字時間（words）就照字數與標點切成短句（一句最多 maxChars 個字）；沒有就用整段（segments）。
+ */
+export function whisperCues(out: unknown, maxChars = 18): [number, number, string][] {
+  const segs = ((out as { segments?: unknown })?.segments ?? []) as { start?: number; end?: number; text?: string; words?: { word?: string; start?: number; end?: number }[] }[];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const cues: [number, number, string][] = [];
+  if (!Array.isArray(segs)) return cues;
+  for (const sg of segs) {
+    const words = Array.isArray(sg.words) ? sg.words.filter((w) => typeof w.word === "string" && typeof w.start === "number" && typeof w.end === "number") : [];
+    if (!words.length) {
+      const text = (sg.text ?? "").trim();
+      if (text && typeof sg.start === "number" && typeof sg.end === "number") cues.push([r2(sg.start), r2(sg.end), text]);
+      continue;
+    }
+    let buf = "";
+    let st = words[0].start!;
+    let en = st;
+    const flush = () => {
+      const text = buf.trim().replace(/^[，。、！？,.!?\s]+/, "");
+      if (text) cues.push([r2(st), r2(Math.max(en, st + 0.3)), text]);
+      buf = "";
+    };
+    for (const w of words) {
+      if (!buf) st = w.start!;
+      buf += w.word;
+      en = w.end!;
+      const len = buf.trim().length;
+      if (len >= maxChars || (len >= 6 && /[，。！？,.!?；;]$/.test(w.word!.trim()))) flush();
+    }
+    flush();
+  }
+  return cues;
+}
