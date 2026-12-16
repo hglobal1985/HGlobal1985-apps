@@ -327,7 +327,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             const thumb = ytId ? youtubeThumbUrl(ytId) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
             const isVideo = it.kind === "video" || !!ytId;
             return (
-            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}`} onPress={() => open(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+            <Pressable key={it.id} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}，點一下開啟選單`} onPress={() => setMenu(it)} style={{ width: tile, height: tile, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
               {thumb ? <Image source={{ uri: thumb }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={34} color={c.textMuted} /></View>}
               {isVideo ? (
                 <>
@@ -336,6 +336,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                   </View>
                 </>
               ) : null}
+              {/* 縮圖右上角不再有「⋯」，點縮圖＝開選單（選單第一列才是播放／看大圖；杜杜龍 2026-12-17）。 */}
               {/* 左上角同一列：「誰看得到」的小圖示（地球＝公開、鏈條＝有連結的人、獎帶＝白金以上、鎖頭＝只有自己；我的團隊不顯示；只有管理的人看得到。一律用線條圖示、不用表情符號：表情符號每支手機長得不一樣，杜杜龍 2026-12-16）＋影片長度。
                   兩個排在一起、不可重疊（杜杜龍 2026-12-16 回報鐵鍊圖示蓋住長度，只剩「19」）。 */}
               <View style={styles.tileTop} pointerEvents="none">
@@ -345,9 +346,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               </View>
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
               {it.kind === "image" || isVideo ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
-                <Icon name="ellipsis-horizontal" size={20} color="#fff" />
-              </Pressable>
             </Pressable>
             );
           })}
@@ -477,8 +475,7 @@ const styles = StyleSheet.create({
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortBtnRow: { flexDirection: "row", gap: 6 },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
-  tileTop: { position: "absolute", left: 5, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 5 },
-  tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
+  tileTop: { position: "absolute", left: 5, top: 4, right: 6, flexDirection: "row", alignItems: "center", gap: 5 },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
 });
