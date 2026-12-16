@@ -6,6 +6,8 @@
  * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
+import { lockerYoutubeId } from "../contract/locker.ts";
+import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
 import { mp3Parts, TRANSCRIPT_SUMMARY_MAX, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -239,7 +241,7 @@ export async function clearAudio(env: Env, db: D1Database, itemId: string): Prom
     await db.prepare("UPDATE locker_transcripts SET src_key = '' WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
   }
 }
-// ---------- 伺服器自動取得 YouTube 影片的聲音（杜杜龍 2026-12-17 選 RapidAPI 的「YouTube MP3」） ----------
+// ---------- 伺服器自動取得 YouTube 影片的聲音（杜杜龍 2026-12-17 改用 RapidAPI 的「YoutubeMP3」youtubemp3.p.rapidapi.com；最早的 youtube-mp310 已停用） ----------
 // 流程：呼叫外部服務拿到 MP3 的下載網址 → 串流存到 R2（不佔記憶體）→ 照 MP3 格線每 60 秒記一段的位置 → 和「上傳的聲音」同一條路轉逐字稿 → 全部轉完刪掉 MP3。
 // 金鑰＝Cloudflare 後台的機密 RAPIDAPI_KEY（程式庫、對話都不放）。這家服務隨時可能改格式或停用，所以失敗時一律回看得懂的原因，上傳者可以改用「選影片或聲音檔」。
 /** 從回傳的資料裡找出音檔的下載網址（各家欄位名稱不同：downloadUrl、link、url…；找第一個 http 開頭、不是 YouTube 頁面的字串）。 */
@@ -258,9 +260,10 @@ export function findAudioUrl(v: unknown, depth = 0): string | null {
   return null;
 }
 let audioFetcher: typeof fetch = (...a) => fetch(...a);
+let audioRaw: typeof rawGet | null = rawGet;
 let audioSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 測試時換掉對外連線（與等待）。 */
-export const setAudioFetch = (f: typeof fetch | null) => void ((audioFetcher = f ?? ((...a) => fetch(...a))), (audioSleep = f ? async () => undefined : (ms) => new Promise<void>((r) => setTimeout(r, ms))));
+export const setAudioFetch = (f: typeof fetch | null) => void ((audioFetcher = f ?? ((...a) => fetch(...a))), (audioRaw = f ? null : rawGet), (audioSleep = f ? async () => undefined : (ms) => new Promise<void>((r) => setTimeout(r, ms))));
 /** 下載聲音檔時帶的瀏覽器標頭（有些檔案主機不理沒有瀏覽器名稱的請求）。 */
 const DL_HEADERS = { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "*/*" };
 /** 紀錄裡不留完整網址的長參數（下載網址常帶一次性的憑證）。 */
@@ -273,22 +276,33 @@ export const ytAudioUsedToday = async (db: D1Database) => (await db.prepare("SEL
 type AskResult = { ok: true; link: string | null; direct: Response | null; status: number; raw: string } | { ok: false; message: string; status: number; raw: string };
 /** ① 向外部服務要下載網址（或它直接回聲音檔）。 */
 async function askAudioLink(env: Env, cfg: YtAudioSettings, url: string): Promise<AskResult> {
+  const id = lockerYoutubeId({ kind: "link", url }) ?? "";
+  if (cfg.path.includes("{id}") && !id) return { ok: false, message: "看不出這個網址的 YouTube 影片編號", status: 0, raw: "" };
+  const api = `https://${cfg.host}${cfg.path.replace("{url}", encodeURIComponent(url)).replace("{id}", encodeURIComponent(id))}`;
   try {
-    const r = await audioFetcher(`https://${cfg.host}${cfg.path.replace("{url}", encodeURIComponent(url))}`, { headers: { "x-rapidapi-key": env.RAPIDAPI_KEY ?? "", "x-rapidapi-host": cfg.host }, signal: AbortSignal.timeout(90_000) });
-    const type = r.headers.get("content-type") ?? "";
-    if (r.status === 429) return { ok: false, message: "今天自動取得聲音的次數用完了（對方每天的免費次數）", status: 429, raw: "" };
-    if (r.status === 401 || r.status === 403) return { ok: false, message: `金鑰無效或還沒訂閱這個服務（${r.status}）`, status: r.status, raw: (await r.text().catch(() => "")).slice(0, 600) };
-    if (r.ok && /^audio\/|octet-stream/.test(type)) return { ok: true, link: null, direct: r, status: r.status, raw: `（直接回傳聲音檔 ${type}）` };
-    const text = await r.text();
-    let json: unknown = null;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = null;
+    // 對方常常先回「處理中」，要隔幾秒再問一次（每問一次都算對方的一次呼叫）
+    for (let i = 0; ; i++) {
+      const r = await audioFetcher(api, { headers: { "x-rapidapi-key": env.RAPIDAPI_KEY ?? "", "x-rapidapi-host": cfg.host }, signal: AbortSignal.timeout(90_000) });
+      const type = r.headers.get("content-type") ?? "";
+      if (r.status === 429) return { ok: false, message: "自動取得聲音的次數用完了（對方的次數上限）", status: 429, raw: "" };
+      if (r.status === 401 || r.status === 403) return { ok: false, message: `金鑰無效或還沒訂閱這個服務（${r.status}）`, status: r.status, raw: (await r.text().catch(() => "")).slice(0, 600) };
+      if (r.ok && /^audio\/|octet-stream/.test(type)) return { ok: true, link: null, direct: r, status: r.status, raw: `（直接回傳聲音檔 ${type}）` };
+      const text = await r.text();
+      let json: unknown = null;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = null;
+      }
+      const link = r.ok ? findAudioUrl(json) : null;
+      if (link) return { ok: true, link, direct: null, status: r.status, raw: text.slice(0, 600) };
+      const state = json && typeof json === "object" ? String((json as { status?: unknown }).status ?? "") : "";
+      if (r.ok && /process|progress|queue|wait|convert|pending/i.test(state) && i < cfg.retries) {
+        await audioSleep(cfg.retryWaitSec * 1000);
+        continue;
+      }
+      return { ok: false, message: `這支影片沒辦法自動取得聲音（${r.status}：${text.replace(/\s+/g, " ").slice(0, 120)}）`, status: r.status, raw: text.slice(0, 600) };
     }
-    const link = r.ok ? findAudioUrl(json) : null;
-    if (!link) return { ok: false, message: `這支影片沒辦法自動取得聲音（${r.status}：${text.replace(/\s+/g, " ").slice(0, 120)}）`, status: r.status, raw: text.slice(0, 600) };
-    return { ok: true, link, direct: null, status: r.status, raw: text.slice(0, 600) };
   } catch (e) {
     return { ok: false, message: `連不上自動取得聲音的服務或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, status: 0, raw: "" };
   }
@@ -306,6 +320,17 @@ async function openAudio(cfg: YtAudioSettings, link: string, tries: number): Pro
       // 失敗時把對方說了什麼也記下來（前 160 個字），後台紀錄才看得出原因
       const said = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 160);
       if (said) last = `${last}｜對方說：${said}`;
+      // Cloudflare 內建的下載把對方的回應當成壞掉（error code: 502）時，改用最底層的連線自己讀（raw-http.ts）
+      if (audioRaw && /^error code: 5\d\d/.test(said)) {
+        const raw = await audioRaw(link, DL_HEADERS);
+        const rawType = "headers" in raw ? (raw.headers["content-type"] ?? "") : "";
+        last = `${last}｜直連：${raw.status} ${rawType}`.trim();
+        if ("body" in raw && raw.status >= 200 && raw.status < 300 && !/text\/html|application\/json/.test(rawType)) return { res: new Response(raw.body, { status: 200, headers: { "content-type": rawType || "audio/mpeg", ...(raw.headers["content-length"] ? { "content-length": raw.headers["content-length"] } : {}) } }), last: `直連 ${raw.status} ${rawType}`.trim() };
+        if ("body" in raw) {
+          const t = (await new Response(raw.body).text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 120);
+          last = `${last}｜${t || raw.head.replace(/\s+/g, " ").slice(0, 120)}`;
+        } else last = `${last}｜${raw.head.replace(/\s+/g, " ").slice(0, 120)}`;
+      }
     } catch (e) {
       last = String((e as Error)?.message ?? e).slice(0, 60);
     }

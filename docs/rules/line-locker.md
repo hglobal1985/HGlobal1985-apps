@@ -529,3 +529,9 @@
 - **後台頁「YouTube 取得聲音」**（`app/admin/yt-audio.tsx`，設定 › Line儲存櫃，只有超級管理員）：設定存在 `app.ytAudio`（`YtAudioSettings`：總開關、每天次數上限、檔案大小上限、再試次數與等待秒數、服務主機與路徑；`normalizeYtAudio` 會擋掉不是 `.rapidapi.com` 的主機與沒有 `{url}` 的路徑）。頁面上每一格都要有白話中文說明（杜杜龍是新手）。金鑰 `RAPIDAPI_KEY` 只存在 Cloudflare 機密，這一頁只顯示「有沒有設定」，不可顯示或修改金鑰。
 - **紀錄**：每次呼叫（含後台測試）寫一筆 `yt_audio_log`（成功／失敗原因、對方回傳的原始內容前 700 字、花了幾毫秒；網址的長參數會截短）。今天用了幾次＝當天的筆數。後台頁列最近 20 筆；`GET /admin/yt-audio`、`POST /admin/yt-audio/test`（只問網址、試連一次，不存檔不轉逐字稿）。
 - 總開關關掉時，檔案頁的按鈕照樣顯示、灰色、寫明「目前關閉中」。
+
+## YouTube 取得聲音改用「YoutubeMP3」（杜杜龍 2026-12-17 指示徹底換掉 youtube-mp310）
+- **原因**：youtube-mp310 回的下載網址（robotilab.online）從 Cloudflare 連過去一律得到 `error code: 502`（短影片也一樣），杜杜龍指定改用 RapidAPI 的「YoutubeMP3」（TeteBadag）。
+- **新服務**：主機 `youtubemp3.p.rapidapi.com`、`GET /dl?id=影片編號`（官方頁面沒有寫參數與回傳格式，`id` 是照同類服務推定的；實際回傳看後台紀錄）。金鑰同一把 `RAPIDAPI_KEY`（杜杜龍要在 RapidAPI 訂閱這個服務）。免費方案每月 50 萬次、每小時 1000 次、硬上限；流量每月 10GB 內免費、超過每 MB 0.001 美元。
+- **程式**：預設值 `DEFAULT_YT_AUDIO` 已換；路徑支援 `{id}` 與 `{url}`；存過的設定若還是舊主機，`normalizeYtAudio` 自動換成新預設（不要把舊主機加回來）。對方回 `status: processing` 之類時 `askAudioLink` 會照「再試」設定隔幾秒再問。
+- **下載備援**：Cloudflare 內建下載回 `error code: 5xx` 時，`openAudio` 改用 `core/raw-http.ts`（最底層連線自己讀回應）再試一次，結果會寫進紀錄。
