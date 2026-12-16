@@ -1,32 +1,26 @@
-import { router } from "expo-router";
-import { sizeText } from "@/features/format";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, isLockerAudio, lockerYoutubeId, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerItem, type LockerLevel, type ShareParts } from "@/api/client";
+import { LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { confirmDanger, confirmSheet } from "@/features/confirm";
-import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { shareLink } from "@/lib/share";
-import { useApi, useSession } from "@/state/session";
+import { useApi } from "@/state/session";
 import { lockerTerms } from "./locker-terms";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Field, Icon, type IconName, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
 import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
 import { useUiConfig } from "@/state/ui-config";
 import { sizeLabel } from "./size-input";
 import { UrlField } from "@/ui/paste-button";
-import { minSecText } from "./media-duration";
-import { bytesText, itemHref, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
+import { bytesText, lockerHref, lockerPathUrl } from "./locker-util";
 
 /**
  * Line儲存櫃的各種上拉面板（杜杜龍 2026-12-11）：單一檔案的選單、命名（新增資料夾／改名／新增連結）、搬到資料夾、誰看得到。
  * 全部用共用的 BottomSheet／EditSheet（上一頁＝關閉；打到一半會先問）。
  */
-const run = async (job: () => Promise<unknown>, done: () => void, okText?: string) => {
+export const run = async (job: () => Promise<unknown>, done: () => void, okText?: string) => {
   try {
     await job();
     if (okText) flashText(okText);
@@ -102,95 +96,6 @@ export function LevelSheet({ name, level, folder, title, onPick, onClose }: { na
         <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (onClose(), l !== level && onPick(l))} />
       ))}
       <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
-    </BottomSheet>
-  );
-}
-
-export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onChanged, onRename, onMove }: { item: LockerItem; /** 分享文字的名稱段落（誰的儲存櫃、資料夾、檔名）。 */ shareParts?: ShareParts; canEdit: boolean; onClose: () => void; onOpen: () => void; onChanged: () => void; onRename: () => void; onMove: () => void; }) {
-  const { c } = useTheme();
-  const [addList, setAddList] = useState(false);
-  const [pickLevel, setPickLevel] = useState(false);
-  // 放到中心 EDM（杜杜龍 2026-12-12）：超級管理員可以選任何中心；中心職員／可編輯他人課程的小編只能放自己的中心；其他人看得到但灰色。
-  const { member } = useSession();
-  const rights = member?.courseRights;
-  const myCenter = rights?.center ?? "";
-  const edmOk = !!rights && (rights.all || (!!myCenter && (rights.manageEditors || !!rights.editor?.editOthers)));
-  const [pickCenter, setPickCenter] = useState<false | "edm" | "schedule">(false);
-  // 上架成中心課表（杜杜龍 2026-12-16：LINE 沒認出來時的備用做法）：選中心（超級管理員）→ 選月份 → 確認。
-  const [pickMonth, setPickMonth] = useState<string | null>(null);
-  const centers = useApi<string[]>(pickCenter ? "/centers" : null);
-  const toSchedule = async (center: string, ym: string) => {
-    onClose();
-    await new Promise<void>((r) => afterSheetClose(r));
-    const label = `${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5, 7))} 月`;
-    if (!(await confirmSheet({ title: `上架成「${center}」${label}課表？`, message: `會把「${item.name}」放到 ${center} ${label}的課表；這個月原本有課表的話會換掉。儲存櫃裡的原檔不會動。`, confirmLabel: "上架成課表" }))) return;
-    await run(() => api("POST", `/locker/items/${item.id}/to-schedule`, { center, ym }), () => undefined, `已上架成 ${center} ${label}課表`);
-  };
-  const toEdm = async (center: string) => {
-    onClose();
-    await new Promise<void>((r) => afterSheetClose(r));
-    if (!(await confirmSheet({ title: `放到「${center}」的 EDM？`, message: `會把「${item.name}」複製一份到 ${center} 的 EDM${item.eventDate ? `（活動日期 ${item.eventDate}）` : ""}；儲存櫃裡的原檔不會動。`, confirmLabel: "放到中心 EDM" }))) return;
-    await run(() => api("POST", `/locker/items/${item.id}/to-edm`, { center }), () => undefined, `已放到 ${center} 的 EDM`);
-  };
-  const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  if (pickLevel) return <LevelSheet name={item.name} level={item.level} onClose={onClose} onPick={(l) => void run(() => api("PUT", `/locker/items/${item.id}`, { level: l }), onChanged, `已改成「${LEVEL_TITLE(l)}」`)} />;
-  if (addList) return <AddToListSheet target={{ kind: "locker", ref: item.id }} title={item.name} onClose={onClose} />;
-  const del = async () => {
-    onClose();
-    await new Promise<void>((r) => afterSheetClose(r)); // 等選單面板的瀏覽紀錄退掉再開確認面板，否則會多退一頁（杜杜龍 2026-12-12 回報按壓縮影片跳回上一頁）
-    if (!(await confirmDanger("刪除這個檔案？", `「${item.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
-    await run(() => api("DELETE", `/locker/items/${item.id}`), onChanged, "已刪除");
-  };
-  if (pickMonth !== null)
-    return (
-      <BottomSheet onClose={onClose}>
-        <AppText variant="headline">上架成「{pickMonth}」哪個月的課表？</AppText>
-        <SheetScroll>
-          {monthChoices(item.eventDate).map((m) => (
-            <SheetRow key={m.ym} leading={lead("calendar-outline")} title={m.label} subtitle={m.note} chevron={false} onPress={() => void toSchedule(pickMonth, m.ym)} />
-          ))}
-        </SheetScroll>
-        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-      </BottomSheet>
-    );
-  if (pickCenter)
-    return (
-      <BottomSheet onClose={onClose}>
-        <AppText variant="headline">{pickCenter === "edm" ? "放到哪個中心的 EDM？" : "上架到哪個中心的課表？"}</AppText>
-        <SheetScroll>
-          {(centers.data ?? []).map((x) => (
-            <SheetRow key={x} leading={lead("business-outline")} title={x} subtitle={x === myCenter ? "我的中心" : undefined} chevron={false} onPress={() => (pickCenter === "edm" ? void toEdm(x) : (setPickCenter(false), setPickMonth(x)))} />
-          ))}
-          {!centers.data ? <AppText tone="muted">{centers.error ?? "讀取中心清單…"}</AppText> : null}
-        </SheetScroll>
-        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-      </BottomSheet>
-    );
-  return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="headline" numberOfLines={2}>
-        {item.name}
-      </AppText>
-      <AppText variant="caption" tone="muted">
-        {[lockerYoutubeId(item) ? "YouTube 影片" : item.kind === "link" ? "連結" : sizeText(item.bytes), item.kind === "video" || isLockerAudio(item) || lockerYoutubeId(item) ? minSecText(item.durationSec) : "", item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
-      </AppText>
-      {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
-      <SheetScroll>
-        <SheetRow leading={lead(lockerYoutubeId(item) ? "play-outline" : item.kind === "link" ? "open-outline" : isLockerAudio(item) ? "play-outline" : item.kind === "file" ? "download-outline" : "eye-outline")} title={lockerYoutubeId(item) ? "播放影片" : item.kind === "link" ? "開啟連結" : isLockerAudio(item) ? "播放音檔" : item.kind === "file" ? "下載檔案" : item.kind === "video" ? "播放影片" : "看大圖"} chevron={false} onPress={() => (onClose(), onOpen())} />
-        {/* AI 逐字稿的入口（杜杜龍 2026-12-16 回報「找不到在哪裡操作」）：影片、音檔才有，點了進這個檔案的頁面，在那裡啟用、閱讀、下載。 */}
-        {item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("document-text-outline")} title="AI 逐字稿" subtitle="把聲音轉成文字：啟用、閱讀、下載都在檔案頁" onPress={() => (onClose(), router.push(itemHref(item.id) as never))} /> : null}
-        <SheetRow leading={lead("share-outline")} title="分享這個檔案的連結" subtitle="連結永久有效，搬資料夾、改名都不會變" chevron={false} onPress={() => void shareLink(item.name, itemShareHref(item), shareParts).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} />
-        <SheetRow leading={lead("list-outline")} title="加入我的最愛" onPress={() => setAddList(true)} />
-        {item.kind === "image" || item.kind === "video" || isLockerAudio(item) ? <SheetRow leading={lead("download-outline")} title="下載" chevron={false} onPress={() => (onClose(), openItemFile(item))} /> : null}
-        {item.kind === "image" ? <SheetRow leading={lead("megaphone-outline")} title="放到中心 EDM" subtitle={edmOk ? (rights!.all ? "複製一份到指定中心的 EDM" : `複製一份到 ${myCenter} 的 EDM`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("edm") : void toEdm(myCenter))} /> : null}
-        {item.kind === "image" ? <SheetRow leading={lead("calendar-outline")} title="上架成中心課表" subtitle={edmOk ? (rights!.all ? "選中心和月份，放到中心頁的課表" : `選月份，放到 ${myCenter} 的課表`) : "中心管理者才能使用"} disabled={!edmOk} onPress={() => (rights?.all ? setPickCenter("schedule") : setPickMonth(myCenter))} /> : null}
-        {/* 誰看得到（杜杜龍 2026-12-16 五種權限）：不能改的人看得到這一列、灰色。 */}
-        <SheetRow leading={lead(levelIcon(item.level))} title={`誰看得到：${LEVEL_TITLE(item.level)}`} subtitle={canEdit ? levelInfo(item.level).sub : "只有儲存櫃的主人可以設定"} disabled={!canEdit} onPress={() => setPickLevel(true)} />
-        {canEdit ? <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => (onClose(), afterSheetClose(onRename))} /> : null}
-        {canEdit ? <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" onPress={() => (onClose(), afterSheetClose(onMove))} /> : null}
-        {canEdit ? <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} /> : null}
-      </SheetScroll>
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
 }

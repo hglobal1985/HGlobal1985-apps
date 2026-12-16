@@ -108,7 +108,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
               <Button label="播放影片" icon="play" onPress={() => setPlay(true)} fullWidth />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="到 YouTube 看" icon="logo-youtube" onPress={() => openItemFile(it)} fullWidth />
+              <Button label="到 YouTube" icon="logo-youtube" disabled={!data.isUploader} onPress={() => openItemFile(it)} fullWidth />
             </View>
           </View>
         ) : it.kind === "link" ? (
@@ -126,6 +126,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
             </View>
           </View>
         )}
+        {/* 原始 YouTube 網址只有上傳者本人拿得到（杜杜龍 2026-12-16：設成私密的影片網址不可外流）；其他人按鈕照樣顯示、灰色。 */}
+        {ytId && !data.isUploader ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以到 YouTube 開啟</AppText> : null}
         {it.kind === "file" && !audio ? null : it.kind === "link" || canDownload ? null : (
           <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以下載</AppText>
         )}
