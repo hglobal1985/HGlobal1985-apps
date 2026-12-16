@@ -1,5 +1,7 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
+import type { IconName } from "@/ui/icon";
 import { AppText } from "@/ui/text";
 
 /** 分鐘數的顯示文字（正本；行動大學 `features/format.ts` 轉出同一份）：60 分鐘以內「45分鐘」，超過「1小時20分鐘」。 */
@@ -18,12 +20,13 @@ const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object
  * 強制單行、不可出現「…」：依縮圖寬度自動縮小字體（網頁不支援 adjustsFontSizeToFit，所以自己用字數估寬度算字級；App 另加 adjustsFontSizeToFit）。
  * 搜尋結果的單元列（超派 `ChapterList`、至尊 `ElderChapterRow`）共用；放在縮圖容器（relative、overflow hidden）裡，沒有長度（0）不顯示。
  */
-export function ThumbDuration({ minutes, text: given, big = false, left = false, reserveRight = 0, reserveLeft = 0 }: { minutes?: number | null | undefined; /** 直接給要顯示的字（例如檔案大小 `sizeText`）；給了就不用 minutes。 */ text?: string; /** 至尊模式（縮圖大）用大一點的字。 */ big?: boolean; /** 靠左下角（右下角已有別的標記，例如區塊的教材數膠囊）。 */ left?: boolean; /** 右側要留給別的標記的寬度（px）：靠左時＝右邊留白；置中時＝右邊讓開右下角的小圖示（杜杜龍 2026-12-09）。 */ reserveRight?: number; /** 左側要留給別的標記的寬度（px）：左下角有「已完成」綠勾勾時，字往右讓開不重疊（杜杜龍 2026-12-08）。 */ reserveLeft?: number }) {
+export function ThumbDuration({ minutes, text: given, big = false, left = false, reserveRight = 0, reserveLeft = 0, icon }: { /** 文字前面的小圖示（白色、同樣的描邊陰影；LINE儲存櫃的上傳／檔案日期用，杜杜龍 2026-12-16）。 */ icon?: IconName; minutes?: number | null | undefined; /** 直接給要顯示的字（例如檔案大小 `sizeText`）；給了就不用 minutes。 */ text?: string; /** 至尊模式（縮圖大）用大一點的字。 */ big?: boolean; /** 靠左下角（右下角已有別的標記，例如區塊的教材數膠囊）。 */ left?: boolean; /** 右側要留給別的標記的寬度（px）：靠左時＝右邊留白；置中時＝右邊讓開右下角的小圖示（杜杜龍 2026-12-09）。 */ reserveRight?: number; /** 左側要留給別的標記的寬度（px）：左下角有「已完成」綠勾勾時，字往右讓開不重疊（杜杜龍 2026-12-08）。 */ reserveLeft?: number }) {
   const full = given || minutesText(minutes);
   const [w, setW] = useState(0);
   if (!full) return null;
   const base = big ? 18 : 12;
-  const room = w ? w - 8 - reserveRight - reserveLeft : 0;
+  const iconW = icon ? (big ? 18 : 13) + 3 : 0;
+  const room = w ? w - 8 - reserveRight - reserveLeft - iconW : 0;
   const fit = (t: string) => (room > 0 ? Math.floor(room / textUnits(t)) : base);
   // 檔案大小放不下時改成整數（杜杜龍 2026-12-13：「23.4…」看不完整；數字可以變整數，單位 MB 一定要完整顯示）。
   const whole = full.replace(/(\d+(?:\.\d+)?)MB$/, (_, n: string) => `${Math.max(1, Math.round(Number(n)))}MB`);
@@ -31,9 +34,12 @@ export function ThumbDuration({ minutes, text: given, big = false, left = false,
   const size = Math.max(7, Math.min(base, fit(text)));
   return (
     <View style={[styles.wrap, left && { alignItems: "flex-start", paddingLeft: 6, paddingRight: reserveRight }, reserveLeft > 0 && { paddingLeft: (left ? 6 : 4) + reserveLeft }, !left && reserveRight > 0 && { paddingRight: 4 + reserveRight }]} pointerEvents="none" onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      <AppText numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...NO_SCALE} style={[styles.text, { fontSize: size, lineHeight: size + 4 }]}>
-        {text}
-      </AppText>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" }}>
+        {icon ? <Ionicons name={icon} size={iconW - 3} color="#fff" style={THUMB_TEXT_FX} /> : null}
+        <AppText numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...NO_SCALE} style={[styles.text, { fontSize: size, lineHeight: size + 4, flexShrink: 1 }]}>
+          {text}
+        </AppText>
+      </View>
     </View>
   );
 }
@@ -57,9 +63,9 @@ export const thumbDateOf = (x: { eventDate?: string | null; takenAt?: string | n
  * 縮圖左下角的日期（杜杜龍 2026-12-16）：不加圖示，純文字「2026/12/12」，描邊與陰影＝課程列表縮圖上的影片分鐘數（同一個 `ThumbDuration` 模組）。
  * 相簿「全部」、LINE儲存櫃、中心課程 EDM 共用；日期用 `thumbDateOf()` 選（活動日期＞拍攝日期＞上傳日期）。放在縮圖容器（relative、overflow hidden）裡。
  */
-export function ThumbDate({ date, big = false, reserveRight = 0 }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number }) {
+export function ThumbDate({ date, big = false, reserveRight = 0, icon }: { date: string | null | undefined; big?: boolean; /** 右側要讓開的寬度（例如右下角的小圖示）。 */ reserveRight?: number; /** 日期前面的小圖示（LINE儲存櫃：上傳＝push-outline、檔案日期＝time-outline）。 */ icon?: IconName }) {
   const text = thumbDateText(date);
-  return text ? <ThumbDuration text={text} left big={big} reserveRight={reserveRight} /> : null;
+  return text ? <ThumbDuration text={text} left big={big} reserveRight={reserveRight} {...(icon ? { icon } : {})} /> : null;
 }
 
 /** 縮圖上白字／白色圖示共用的描邊＋陰影：正本在共用元件 `ui/thumb-fx.ts`（杜杜龍 2026-12-08 搬過去，相簿等共用元件也要用）。 */

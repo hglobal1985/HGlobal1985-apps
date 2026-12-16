@@ -1,5 +1,5 @@
 import { sizeText } from "@/features/format";
-import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
+import { ThumbDate, thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, isLockerAudio, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
@@ -14,7 +14,7 @@ import { onAlbumBump } from "@/lib/album-memory";
 import { showUrlAlias } from "@/lib/url-alias";
 import { usePageBack } from "@/lib/page-back";
 import { shareLink } from "@/lib/share";
-import { useApi, useSession } from "@/state/session";
+import { useApi } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -31,6 +31,10 @@ import { pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-up
 import { isTextItem, TextViewSheet } from "./text-sheet";
 import { dateOnly, durationText, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
 
+type SortKey = "up" | "file";
+/** 這次開網頁期間記住選的排序（換資料夾、換儲存櫃不跳回預設）。 */
+let lockerSortPref: SortKey = "up";
+const SORT_ICON: Record<SortKey, "push-outline" | "time-outline"> = { up: "push-outline", file: "time-outline" };
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
 type Sheet = null | { t: "menu" } | { t: "members" } | { t: "newFolder" } | { t: "link" } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
@@ -49,9 +53,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [inner, setInner] = useState(startFolderId ?? start?.folderId ?? "");
   const folderId = controlled ?? inner;
   const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
-  const { member } = useSession();
   const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
   const [tab, setTab] = useState<Tab>("all");
+  // 排序（杜杜龍 2026-12-16 選第二款膠囊）：上傳時間（預設）／檔案日期（活動日期＞拍攝日期＞上傳日期）；縮圖上的日期跟著換。
+  const [sort, setSort] = useState<SortKey>(lockerSortPref);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [menu, setMenu] = useState<LockerItem | null>(null);
   const [photo, setPhoto] = useState<number | null>(null);
@@ -146,7 +151,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const hit = (name: string) => !qk || name.toLowerCase().includes(qk);
   const hits = sKey ? (found && found.key === `${sKey}|${scope}` ? found.res : null) : undefined; // undefined＝沒在搜尋；null＝搜尋中
   const pool: (LockerItem | LockerSearchHit)[] = hits === undefined ? (tab === "all" || !data.deepItems?.length ? data.items : [...data.items, ...data.deepItems].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))).filter((x) => hit(x.name)) : (hits?.items ?? []); // 分類標籤（照片、影片…）連子資料夾裡的一起列，不論幾層；「全部」只列這一層＋資料夾
-  const items = pool.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
+  const dateKey = (x: LockerItem | LockerSearchHit) => (sort === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
+  const sorted = sort === "file" ? [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : -1; }) : pool;
+  const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
   const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "folderName" in it && it.folderName ? `📁 ${it.folderName}` : "");
@@ -181,9 +188,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         <View style={styles.head}>
-          {/* 標題與下一行資訊各自強制一行、放不下自動縮小字（杜杜龍 2026-12-12）；自己的儲存櫃寫「我的LINE儲存櫃」，不顯示全名。 */}
+          {/* 標題「我的LINE儲存櫃」移除（杜杜龍 2026-12-16），改成排序膠囊：上傳（往上的箭頭）／檔案日期（圓形時鐘）。 */}
           <View style={styles.title}>
-            <FitLine text={owner === member?.sub ? "我的LINE儲存櫃" : `${locker.ownerName}的${LOCKER_NAME}`} max={18} min={11} bold />
+            <SegmentTabs options={(["up", "file"] as const).map((k) => ({ key: k, label: k === "up" ? "上傳" : "檔案日期", icon: SORT_ICON[k] }))} value={sort} onChange={(k) => ((lockerSortPref = k), setSort(k))} />
           </View>
           {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
           <Pressable accessibilityRole="button" accessibilityLabel={findOpen ? "收起搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: findOpen }} hitSlop={4} onPress={toggleFind} style={[styles.round, { backgroundColor: findOpen ? c.accent : c.accentSoft }]}>
@@ -271,8 +278,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                 </>
               ) : null}
               {it.public && canEdit ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>🌐</AppText> : null}
-              {/* 活動日期（杜杜龍 2026-12-16）：左下角純文字 2026/12/12，不加圖示，和縮圖上的影片分鐘數同一個模組。 */}
-              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={thumbDateOf(it)} /> : null}
+              {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
+              {it.kind === "image" || it.kind === "video" ? <ThumbDate date={sort === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[sort]} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
                 <Icon name="ellipsis-horizontal" size={20} color="#fff" />
               </Pressable>
@@ -381,21 +388,3 @@ const styles = StyleSheet.create({
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
 });
 
-const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
-/**
- * 強制一行、放不下就自動縮小字（杜杜龍 2026-12-12：儲存櫃標題與資訊各一行）。
- * 網頁不支援 adjustsFontSizeToFit，所以量寬度、依字數估算字級（中日文 1 個字寬、英數約 0.58）；App 另加 adjustsFontSizeToFit。
- */
-function FitLine({ text, max, min, bold = false, muted = false }: { text: string; max: number; min: number; bold?: boolean; muted?: boolean }) {
-  const { c } = useTheme();
-  const [w, setW] = useState(0);
-  const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
-  const size = w ? Math.max(min, Math.min(max, Math.floor((w - 2) / units))) : max;
-  return (
-    <View style={{ flexShrink: 1, flexGrow: 1, minWidth: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-      <AppText numberOfLines={1} ellipsizeMode="clip" adjustsFontSizeToFit minimumFontScale={0.5} {...NO_SCALE} style={{ fontSize: size, lineHeight: Math.round(size * 1.35), fontWeight: bold ? "700" : "500", color: muted ? c.textMuted : c.text }}>
-        {text}
-      </AppText>
-    </View>
-  );
-}
