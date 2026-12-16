@@ -79,3 +79,48 @@ export function mp3Seconds(b: Uint8Array): number {
   }
   return sec;
 }
+
+/** 一段一段讀檔案用的函式（從第幾個位元組開始、讀幾個）。 */
+export type ByteRangeReader = (offset: number, length: number) => Promise<Uint8Array>;
+/** 掃過整個 MP3，照格線每 partSec 秒切一段，回傳每一段在檔案裡的位置與秒數。不是 MP3 回 null。前端（選檔案）與後端（自動取得的聲音）共用。 */
+export async function mp3Parts(read: ByteRangeReader, size: number, partSec = 60): Promise<{ offset: number; length: number; seconds: number }[] | null> {
+  const BLOCK = 2 * 1024 * 1024;
+  let pos = id3Size(await read(0, 10));
+  if (pos >= size) return null;
+  const parts: { offset: number; length: number; seconds: number }[] = [];
+  let start = pos;
+  let sec = 0;
+  let frames = 0;
+  while (pos + 4 <= size) {
+    const buf = await read(pos, Math.min(BLOCK, size - pos));
+    let p = 0;
+    for (;;) {
+      const f = mp3FrameAt(buf, p);
+      if (!f) {
+        // 還沒找到第一格：最多往後找 64KB（有些檔頭有雜訊）；已經在格線上卻對不上＝檔案結尾的標籤，結束。
+        if (frames === 0 && p + 4 <= buf.length && pos + p - start < 65536) {
+          p++;
+          start = pos + p;
+          continue;
+        }
+        break;
+      }
+      if (p + f.len > buf.length) break; // 這一格跨到下一塊，下一輪從這裡重讀
+      p += f.len;
+      frames++;
+      sec += f.sec;
+      if (sec >= partSec) {
+        parts.push({ offset: start, length: pos + p - start, seconds: sec });
+        start = pos + p;
+        sec = 0;
+      }
+    }
+    if (p === 0) break;
+    pos += p;
+    if (pos + 4 > size || (buf.length < BLOCK && p + 4 > buf.length)) break;
+    if (!mp3FrameAt(buf, p) && p + 4 <= buf.length && frames > 0) break;
+  }
+  if (frames < 20) return null;
+  if (pos > start) parts.push({ offset: start, length: pos - start, seconds: sec });
+  return parts;
+}
