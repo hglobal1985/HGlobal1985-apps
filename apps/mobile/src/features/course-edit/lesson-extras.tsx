@@ -1,7 +1,6 @@
-import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { FILE_NO_VIDEO, FILE_TOO_BIG } from "@/features/uploads/file-rules";
@@ -11,6 +10,7 @@ import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon } from "@/ui";
 import { BrandIcon } from "@/ui/brand-icon";
 import { IconButton } from "@/ui/icon-button";
+import { PasteButton } from "@/ui/paste-button";
 import { classifyFile } from "../../../../launch/src/files";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
@@ -149,16 +149,6 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
     };
   }, [href]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const paste = async () => {
-    setErr(null);
-    try {
-      const text = (await Clipboard.getStringAsync()).trim();
-      if (!text) return setErr("剪貼簿裡沒有內容，請先複製連結");
-      onChange({ url: text });
-    } catch {
-      setErr("無法讀取剪貼簿，請長按輸入框手動貼上");
-    }
-  };
   const pick = async () => {
     setErr(null);
     const r = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
@@ -201,12 +191,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
             </AppText>
             <View style={styles.urlRow}>
               <TextInput {...NO_AUTOFILL} value={value.url} onChangeText={(v) => onChange({ url: v })} placeholder="https://…" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} keyboardType="url" accessibilityLabel={`附件 ${n} 網址`} style={[...input, { flex: 1, minWidth: 0 }]} />
-              <Pressable accessibilityRole="button" accessibilityLabel={`貼上附件 ${n} 網址`} onPress={() => void paste()} style={({ pressed }) => [styles.pasteBtn, { backgroundColor: c.accent }, pressed && { opacity: 0.8 }]}>
-                <Icon name="clipboard-outline" size={20} color={c.textOnAccent} />
-                <AppText variant="callout" style={{ color: c.textOnAccent, fontWeight: "700" }}>
-                  貼上
-                </AppText>
-              </Pressable>
+              <PasteButton label={`貼上附件 ${n} 網址`} onPaste={(t) => (setErr(null), onChange({ url: t }))} />
             </View>
             {value.url.trim() && !parsed ? (
               <AppText variant="caption" tone="danger">
@@ -266,6 +251,5 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center" },
   typeRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch },
   urlRow: { flexDirection: "row", gap: space.sm, alignItems: "center" },
-  pasteBtn: { minHeight: minTouch, paddingHorizontal: space.md, borderRadius: radius.md, flexDirection: "row", alignItems: "center", gap: 6 },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });

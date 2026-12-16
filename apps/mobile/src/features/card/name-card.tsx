@@ -11,6 +11,7 @@ import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, Check, ErrorView, Field, Icon, LoadingLadybug, NoticeBox } from "@/ui";
+import { UrlField } from "@/ui/paste-button";
 import { flashText } from "@/ui/flash-notice";
 
 type PersonList = Parameters<typeof PersonListRow>[0]["l"];
@@ -162,7 +163,7 @@ function CardEditSheet({ mine, onClose, onSaved }: { mine: MemberCardMine; onClo
         {v.links.map((l, i) => (
           <View key={i} style={{ gap: space.xs, borderWidth: 1, borderColor: c.border, borderRadius: radius.md, padding: space.sm }}>
             <Field label={`連結 ${i + 1} 的名稱`} value={l.label} onChange={(t) => setLink(i, { label: t.slice(0, CARD_LINK_LABEL_MAX) })} placeholder="例：加我 LINE" />
-            <Field label="網址" value={l.url} onChange={(t) => setLink(i, { url: t.trim() })} placeholder="https://" />
+            <UrlField value={l.url} onChange={(t) => setLink(i, { url: t.trim() })} />
             <Button variant="cancel" label="移除這個連結" onPress={() => setV((x) => ({ ...x, links: x.links.filter((_, n) => n !== i) }))} />
           </View>
         ))}

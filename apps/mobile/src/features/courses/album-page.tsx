@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { Platform, View } from "react-native";
 import { AlbumThemed } from "@/features/courses/album-ink";
 import { AlbumViewer } from "@/features/courses/edm-viewer";
-import { LockerAddFab } from "@/features/locker/locker-fab";
 import { AlbumAddFab } from "@/features/uploads/add-fab";
 import { setAlbumDirect } from "@/lib/album-memory";
 import { ALBUM_ZONE_NAME } from "@/lib/album-open";
@@ -32,8 +31,6 @@ export function AlbumPage() {
       </AlbumThemed>
       {/* 右下角綠色＋（杜杜龍 2026-12-09）：依目前開著的資料夾顯示上傳選項（共用 features/uploads/add-fab.tsx），取代資料夾裡的長條上傳鈕。 */}
       <AlbumAddFab />
-      {/* 打開某位會員的 Line儲存櫃時：＋換成儲存櫃的上傳、新增連結、新增資料夾（杜杜龍 2026-12-11）。 */}
-      <LockerAddFab />
     </View>
   );
 }
