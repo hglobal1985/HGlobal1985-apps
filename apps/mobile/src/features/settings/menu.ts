@@ -149,11 +149,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/line-binds", "LINE 綁定狀況", "LINE 綁定", "link-outline", "每位會員綁了哪個 LINE 帳號、什麼時候綁的、存了幾個檔案；還沒綁定的也列出來", sup, "LINE 綁定 帳號 儲存櫃", "lockerMembers"),
       item("admin/locker-quota", "儲存櫃資格與容量", "資格與容量", "ribbon-outline", "誰可以擁有儲存櫃（最低獎銜）、各獎銜的空間上限，可新增或移除獎銜級距，上方預覽會員看到的資格表", sup, "Line LINE 儲存櫃 資格 容量 空間 上限 獎銜 GB 3% 15% 白金 鑽石"),
       item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端"),
-      item("admin/locker-level-names", "誰看得到的名稱", "權限名稱", "eye-outline", "自訂五種「誰看得到」選項的名稱（公開、有連結的人、我的團隊、寰宇白金以上、私密），LINE 卡片與 App 一起換", sup, "Line LINE 儲存櫃 權限 誰看得到 名稱 自訂 公開 團隊 白金 私密"),
       item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
-      item("admin/line-undo", "LINE 收回設定", "收回設定", "arrow-undo-outline", "LINE 存好的檔案、上架的課表／EDM 幾天內可以按「收回」（預設 30 天），以及聊天室下方選單的狀態", sup, "Line LINE 收回 撤回 期限 天數 上架 課表 EDM 選單 圖文選單 說明"),
+      item("admin/line-undo", "LINE 收回設定", "收回設定", "arrow-undo-outline", "LINE 存好的檔案、上架的課表／EDM 幾天內可以按「收回」（預設 30 天）", sup, "Line LINE 收回 撤回 期限 天數 上架 課表 EDM"),
+      item("admin/line-menu", "LINE 選單", "LINE選單", "grid-outline", "LINE 聊天室下方選單：還沒綁定（綁定／我的儲存櫃／小編專區）與已綁定（容量統計／我的儲存櫃／小編專區）兩張，狀態與重新設定", sup, "Line LINE 選單 圖文選單 下方選單 綁定 容量統計 小編專區 我的儲存櫃"),
     ],
   },
   {

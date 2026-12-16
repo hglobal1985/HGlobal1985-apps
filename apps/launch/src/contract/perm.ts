@@ -85,10 +85,10 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
   { route: "admin/parking-lists", title: "停車場清單", kind: "open", base: [], api: ["/admin/parking-lists"] },
-  { route: "admin/locker-level-names", title: "誰看得到的名稱", kind: "open", base: [], api: [], config: ["app.lockerLevelTitles"] },
   { route: "admin/locker-exceptions", title: "儲存櫃權限例外", kind: "open", base: [], api: ["/admin/locker-exceptions"] },
   { route: "admin/line-replies", title: "LINE 自動回覆", kind: "open", base: [], api: ["/admin/locker/line-replies"] },
-  { route: "admin/line-undo", title: "LINE 收回設定", kind: "open", base: [], api: ["/admin/line-menu"], config: ["app.lineUndoDays"] },
+  { route: "admin/line-undo", title: "LINE 收回設定", kind: "open", base: [], api: [], config: ["app.lineUndoDays"] },
+  { route: "admin/line-menu", title: "LINE 選單", kind: "open", base: [], api: ["/admin/line-menu"], config: [] },
   { route: "admin/schedule-progress", title: "課表上傳進度", kind: "open", base: ["secretary"], api: ["/admin/schedule-progress", "/admin/schedule-reminder*"] },
   // 人員與權限
   { route: "admin/assist", title: "協助窗口管理", kind: "locked", base: [], api: [], why: "這一頁在指定「誰可以代改哪些會員的資料」，牽涉會員個資，固定只有超級管理員可以使用。" },

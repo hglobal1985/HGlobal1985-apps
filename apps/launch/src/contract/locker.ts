@@ -208,4 +208,4 @@ export function extractUrls(text: string): string[] {
 export type LineBindRow = { memberSub: string; memberName: string; lineName: string; boundAt: string; numberOwn: boolean; founder: boolean; items: number; lastAt: string | null };
 
 /** 設定 › LINE 收回設定：聊天室下方選單（圖文選單）的狀態（杜杜龍 2026-12-16）。 */
-export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null; error: string | null; buttons: string[]; imageUrl: string };
+export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null; error: string | null; buttons: string[]; imageUrl: string; /** 已綁定的人看到的選單（第一格容量統計）。 */ boundButtons: string[]; boundImageUrl: string };
