@@ -6,7 +6,7 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  */
 import { FOUNDER_ROLE } from "./founder.ts";
 import { exifTakenDate } from "./exif-date.ts";
-import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_VIEW_ALL_RANK, lockerKindOf, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerVisibility } from "../contract.ts";
+import { DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -20,19 +20,45 @@ import { realImageType, transformableInput } from "../thumb-store.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; share_no?: string | null; share_code?: string | null };
-export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; share_no?: string | null; share_code?: string | null };
+export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string };
 /**
- * 「公開給所有會員」的資料夾（自己設成公開，或上面任何一層是公開的）。
- * min＝2：只算「完全公開（訪客也能看）」的資料夾（杜杜龍 2026-12-12；public 欄位 0 不公開、1 所有會員、2 完全公開）。
+ * 這個人看得到這個權限的東西嗎（杜杜龍 2026-12-16 五種權限）：順位在 tier 以內就看得到；
+ * direct＝直接用連結打開這一個檔案（「有連結的人」不論身分都看得到）。
  */
-export function publicFolderIds(folders: FolderRow[], min = 1): Set<string> {
+export const canSeeLevel = (tier: number, level: string | null | undefined, direct = false): boolean => levelRank(level) <= tier || (direct && toLevel(level) === "link");
+/** 看的人在儲存櫃裡「走得進去」的資料夾：自己看得到，而且上面每一層也都看得到。 */
+export function reachableFolderIds(folders: FolderRow[], tier: number): Set<string> {
   const by = new Map(folders.map((f) => [f.id, f]));
   const out = new Set<string>();
-  for (const f of folders) for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if ((x.public ?? 0) >= min) (out.add(f.id), (i = 99));
+  for (const f of folders) {
+    let ok = true;
+    for (let x: FolderRow | undefined = f, i = 0; x && i < 30; x = by.get(x.parent_id), i++) if (!canSeeLevel(tier, x.level)) (ok = false), (i = 99);
+    if (ok) out.add(f.id);
+  }
   return out;
 }
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, share_no, share_code";
+/** 改資料夾的「誰看得到」：這個資料夾與底下各層的資料夾、檔案一起改（杜杜龍 2026-12-16：同一批一起設定）。 */
+export async function setFolderLevel(db: D1Database, owner: string, folderId: string, level: LockerLevel): Promise<void> {
+  const folders = await foldersOf(db, owner);
+  const ids = new Set([folderId]);
+  for (let grew = true, i = 0; grew && i < 30; i++) {
+    grew = false;
+    for (const f of folders) if (!ids.has(f.id) && ids.has(f.parent_id)) (ids.add(f.id), (grew = true));
+  }
+  const list = [...ids];
+  const stmts = [];
+  for (let i = 0; i < list.length; i += 50) {
+    const ch = list.slice(i, i + 50);
+    const q = ch.map(() => "?").join(",");
+    stmts.push(db.prepare(`UPDATE locker_folders SET level = ? WHERE owner_sub = ? AND id IN (${q})`).bind(level, owner, ...ch));
+    stmts.push(db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND folder_id IN (${q})`).bind(level, owner, ...ch));
+  }
+  await db.batch(stmts);
+}
+/** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
+export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((_, i) => i <= tier).map((l) => `'${l}'`).join(", ") || "''";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, share_no, share_code";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -102,67 +128,58 @@ export async function ensureLocker(db: D1Database, owner: string, facts: MemberF
 
 // ---------- 誰可以看、誰可以改 ----------
 
-export type Access = { view: boolean; edit: boolean; manage: boolean; /** 看不到的原因（給鎖頭顯示）。 */ reason: string; /** 只看得到「公開給所有會員」的內容（登入會員但不是主人、協作者、白金以上）。 */ publicOnly?: boolean };
-const NO = (reason: string): Access => ({ view: false, edit: false, manage: false, reason });
+export type Access = { view: boolean; edit: boolean; manage: boolean; /** 看不到的原因（給鎖頭顯示）。 */ reason: string; /** 看得到哪一順位以內（LOCKER_TIER；主人＝4）。 */ tier: number };
 
 /**
- * 一次算好這個人對很多個儲存櫃的權限：擁有者與超級管理員＝全部；共同協作者＝可看可改；白金以上、團隊上下線、同中心會員＝一律可看；
- * 其他人照儲存櫃的瀏覽權限。linkTokens＝這次請求帶來的連結鑰匙（網址 ?k=）。
+ * 一次算好這個人對很多個儲存櫃的權限（杜杜龍 2026-12-16 五種權限，取代舊的固定規則與共同協作者）：
+ * 主人＝全部（含私密）；寰宇白金以上（中央判斷是寰宇夥伴＋獎銜達白金）、創辦人、超級管理員＝看到「寰宇白金以上」以內；
+ * 團隊上線＋下線＝看到「我的團隊」以內；其他會員與訪客＝只看到「公開」（「有連結的人」用連結直接打開才看得到）。
+ * 私密只有主人自己，超級管理員與創辦人也看不到。可以改的只有主人與超級管理員（超級管理員只能動他看得到的）。
  */
-export async function accessMany(ctx: Ctx, rows: LockerRow[], linkToken = ""): Promise<Map<string, Access>> {
+export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): Promise<Map<string, Access>> {
   const out = new Map<string, Access>();
   if (!rows.length) return out;
   const s = ctx.session;
   const superAdmin = !!s?.roles.includes("super_admin");
   const rankMap = await ranks(ctx.db);
-  const codes = [LOCKER_VIEW_ALL_RANK];
-  const [elig, collab] = await Promise.all([
-    s ? eligibilityFor(s, rankMap, codes).catch(() => new Map<string, boolean>()) : Promise.resolve(new Map<string, boolean>()),
-    s ? ctx.db.prepare("SELECT owner_sub FROM locker_members WHERE member_sub = ?").bind(s.sub).all<{ owner_sub: string }>() : Promise.resolve({ results: [] as { owner_sub: string }[] }),
-  ]);
-  const collabOf = new Set(collab.results.map((r) => r.owner_sub));
-  // 創辦人（core/founder.ts）：所有人的儲存櫃都看得到（杜杜龍 2026-12-12）。
-  const viewAll = elig.get(LOCKER_VIEW_ALL_RANK) === true || !!s?.roles.includes(FOUNDER_ROLE);
-  const myCenter = s?.center ? centerKey(s.center.label) : null;
-  // 自己團隊的上線＋下線看得到整個儲存櫃（串接指令 2026-12-12.2）：白金以上本來就全看得到，不用問；其他人才問中央。
-  const askTeam = s && s.kind === "central" && !viewAll && !superAdmin ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && !collabOf.has(o)) : [];
+  const elig = s ? await eligibilityFor(s, rankMap, [LOCKER_VIEW_ALL_RANK]).catch(() => new Map<string, boolean>()) : new Map<string, boolean>();
+  const platinum = superAdmin || !!s?.roles.includes(FOUNDER_ROLE) || (!!s?.hglobal && elig.get(LOCKER_VIEW_ALL_RANK) === true);
+  // 團隊上線＋下線（串接指令 2026-12-12.2）：白金以上本來就看得比團隊多，不用問；其他人才問中央。
+  const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub) : [];
   const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
   for (const r of rows) {
-    const manage = superAdmin || (!!s && s.sub === r.owner_sub);
-    if (manage || collabOf.has(r.owner_sub)) {
-      out.set(r.owner_sub, { view: true, edit: true, manage, reason: "" });
+    if (s && s.sub === r.owner_sub) {
+      out.set(r.owner_sub, { view: true, edit: true, manage: true, reason: "", tier: LOCKER_TIER.owner });
       continue;
     }
-    // 固定規則（杜杜龍 2026-12-12，取代原本主人自己選的 5 種瀏覽權限）：白金以上＝整個儲存櫃都看得到；
-    // 其他登入的會員＝只看得到主人設成「公開給所有會員」的檔案與資料夾；訪客＝看不到（清單連結另外處理）。
-    // 同中心的所有會員也看得到整個儲存櫃（杜杜龍 2026-12-12）：比對儲存櫃主人的中心與看的人的中心。
-    const sameCenter = !!myCenter && !!r.center_key && r.center_key === myCenter;
-    if (viewAll || team.has(r.owner_sub) || sameCenter) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "" });
-    else if (s) out.set(r.owner_sub, { view: true, edit: false, manage: false, reason: "", publicOnly: true });
-    else out.set(r.owner_sub, NO("登入後才能看這個儲存櫃"));
+    const tier = platinum ? LOCKER_TIER.platinum : team.has(r.owner_sub) ? LOCKER_TIER.team : LOCKER_TIER.everyone;
+    out.set(r.owner_sub, { view: true, edit: superAdmin, manage: superAdmin, reason: s ? "" : "登入後可以看到更多", tier });
   }
   return out;
+}
+/** 看不到某個權限的檔案時給的原因。 */
+export function levelDeniedText(level: string | null | undefined, loggedIn: boolean): string {
+  const l = toLevel(level);
+  if (l === "private") return "這是主人的私密檔案，只有他自己看得到";
+  if (l === "platinum") return "這個檔案只開放給寰宇白金以上的夥伴";
+  if (l === "team") return loggedIn ? "這個檔案只開放給他的團隊上線與下線" : "這個檔案只開放給他的團隊，請先登入";
+  return loggedIn ? "沒有權限看這個檔案" : "請先登入";
 }
 export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Promise<Access> {
   return (await accessMany(ctx, [row], linkToken)).get(row.owner_sub)!;
 }
 /**
- * 誰看得到單一檔案（杜杜龍 2026-12-12；檔案頁與檔案留言板共用）：整個儲存櫃都看得到的人；登入會員＋這個檔案（或它所在的資料夾）已公開給所有會員；
- * 這個檔案被放進任何一份「我的最愛」（清單裡的資料一律公開給拿到連結的人，訪客也看得到）；
- * 完全公開（訪客也能看）：這個檔案或它所在的資料夾設成 2。看不到就擋下（403）。full＝能進整個儲存櫃。
+ * 誰看得到單一檔案（檔案頁與檔案留言板共用；杜杜龍 2026-12-16 五種權限）：權限在看的人的順位以內，或「有連結的人」（直接打開就是有連結）；
+ * 帶正確分享碼 ?t=、或被放進任何一份「我的最愛」的檔案，任何人都能看（私密除外）。看不到就擋下（403）。full＝能進整個儲存櫃。
  */
-export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "public">, linkToken = "", shareToken = ""): Promise<{ access: Access; full: boolean; viaShare?: boolean }> {
+export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "level">, linkToken = "", shareToken = ""): Promise<{ access: Access; full: boolean; viaShare?: boolean }> {
   const access = await lockerAccess(ctx, row, linkToken);
-  const full = access.view && !access.publicOnly;
-  if (full) return { access, full };
-  // 單一檔案分享連結（杜杜龍 2026-12-16）：網址帶正確的分享碼 ?t=…，任何人（訪客也可以）都能看這一個檔案，但進不了整個儲存櫃。
-  if (shareToken && (await checkItemShareToken(ctx.env, it.id, shareToken))) return { access, full: false, viaShare: true };
-  if (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first()) return { access, full };
-  const fold = await foldersOf(ctx.db, it.owner_sub);
-  const isPublic = !!it.public || publicFolderIds(fold).has(it.folder_id);
-  const everyone = it.public === 2 || publicFolderIds(fold, 2).has(it.folder_id);
-  if (!everyone && !(access.view && isPublic)) fail(403, "forbidden", access.view ? "這個檔案只開放給他的團隊、同中心會員與白金以上領導人" : access.reason || "沒有權限看這個檔案");
-  return { access, full };
+  const full = access.view;
+  if (canSeeLevel(access.tier, it.level, true)) return { access, full };
+  const priv = toLevel(it.level) === "private";
+  if (!priv && shareToken && (await checkItemShareToken(ctx.env, it.id, shareToken))) return { access, full, viaShare: true };
+  if (!priv && (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first())) return { access, full };
+  return fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
 }
 /**
  * 單一檔案的分享碼（杜杜龍 2026-12-16）：檔案編號簽名後取前 12 碼，永久有效（搬資料夾、改名都不會變）。
@@ -181,13 +198,8 @@ export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row:
   const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");
   const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
   const access = await lockerAccess(ctx, row);
-  if (!access.edit) fail(403, "forbidden", "只有儲存櫃的主人與共同協作者可以這樣做");
+  if (!access.edit) fail(403, "forbidden", "只有儲存櫃的主人可以這樣做");
   return { row, access, s };
-}
-/** 不靠登入身分：這位會員能不能把東西放進這個儲存櫃（LINE 收訊用）。 */
-export async function memberCanEdit(db: D1Database, owner: string, memberSub: string): Promise<boolean> {
-  if (owner === memberSub) return true;
-  return !!(await db.prepare("SELECT 1 AS x FROM locker_members WHERE owner_sub = ? AND member_sub = ?").bind(owner, memberSub).first());
 }
 
 // ---------- 有期限的讀取網址 ----------
@@ -248,8 +260,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     source: r.source === "upload" ? "upload" : "line",
     by: r.created_name,
     createdAt: r.created_at,
-    ...(r.public ? { public: true } : {}),
-    ...(r.public === 2 ? { everyone: true } : {}),
+    level: toLevel(r.level),
     ...(r.share_code ? { shareNo: r.share_code } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
     ...(r.taken_at ? { takenAt: r.taken_at } : {}),
@@ -272,12 +283,7 @@ export async function lockerUsage(db: D1Database, owner: string): Promise<{ byte
 }
 
 export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Promise<LockerInfo> {
-  const [usage, cfg, rankMap, members] = await Promise.all([
-    lockerUsage(ctx.db, row.owner_sub),
-    loadConfig(ctx.db),
-    ranks(ctx.db),
-    access.manage ? ctx.db.prepare("SELECT member_sub AS sub, member_name AS name, member_avatar AS avatar FROM locker_members WHERE owner_sub = ? ORDER BY added_at").bind(row.owner_sub).all<{ sub: string; name: string; avatar: string }>() : Promise.resolve(null),
-  ]);
+  const [usage, cfg, rankMap] = await Promise.all([lockerUsage(ctx.db, row.owner_sub), loadConfig(ctx.db), ranks(ctx.db)]);
   return {
     ownerSub: row.owner_sub,
     ownerName: row.owner_name,
@@ -291,19 +297,19 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
       // 容量明細（杜杜龍 2026-12-16：設定面板顯示「獎銜容量＋年資等級獎勵」）
       ...(q.source === "tier" ? { quotaParts: { baseGb: q.baseGb ?? 0, level: q.level ?? 0, bonusGb: q.bonusGb ?? 0 } } : {}),
     }))),
-    ...(access.publicOnly ? { publicOnly: true } : {}),
+    tier: access.tier,
     counts: usage.counts,
     can: { edit: access.edit, manage: access.manage },
-    ...(members ? { members: members.results, linkToken: row.link_token } : {}),
   };
 }
 
 export async function foldersOf(db: D1Database, owner: string): Promise<FolderRow[]> {
-  return (await db.prepare("SELECT id, owner_sub, parent_id, name, slug, public FROM locker_folders WHERE owner_sub = ? ORDER BY name").bind(owner).all<FolderRow>()).results;
+  return (await db.prepare("SELECT id, owner_sub, parent_id, name, slug, public, level FROM locker_folders WHERE owner_sub = ? ORDER BY name").bind(owner).all<FolderRow>()).results;
 }
 /** 每個資料夾（含底下各層）有幾個檔案。 */
-export async function folderCounts(db: D1Database, owner: string, folders: FolderRow[]): Promise<Map<string, number>> {
-  const { results } = await db.prepare("SELECT folder_id AS f, COUNT(*) AS n FROM locker_items WHERE owner_sub = ? GROUP BY folder_id").bind(owner).all<{ f: string; n: number }>();
+export async function folderCounts(db: D1Database, owner: string, folders: FolderRow[], tier: number = LOCKER_TIER.owner): Promise<Map<string, number>> {
+  // 只算看的人看得到的檔案（杜杜龍 2026-12-16 五種權限）
+  const { results } = await db.prepare(`SELECT folder_id AS f, COUNT(*) AS n FROM locker_items WHERE owner_sub = ? AND level IN (${levelsUpTo(tier)}) GROUP BY folder_id`).bind(owner).all<{ f: string; n: number }>();
   const own = new Map(results.map((r) => [r.f, r.n]));
   const kids = new Map<string, FolderRow[]>();
   for (const f of folders) kids.set(f.parent_id, [...(kids.get(f.parent_id) ?? []), f]);
@@ -317,7 +323,7 @@ export async function folderCounts(db: D1Database, owner: string, folders: Folde
   for (const f of folders) deep(f.id);
   return out;
 }
-export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, ...(f.public ? { public: true } : {}), ...(f.public === 2 ? { everyone: true } : {}) });
+export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, level: toLevel(f.level) });
 /** 資料夾在第幾層（最上層＝1）。 */
 export function folderDepth(folders: FolderRow[], id: string): number {
   const by = new Map(folders.map((f) => [f.id, f]));
@@ -403,7 +409,7 @@ export async function backfillLockerThumbs(env: Env, limit = 25): Promise<number
   return done;
 }
 
-export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean };
+export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean; /** 誰看得到（杜杜龍 2026-12-16 五種權限；沒給＝我的團隊）。 */ level?: LockerLevel; /** LINE 傳來的、還在等主人按「誰看得到」。 */ pending?: boolean };
 
 export const LOCKER_BODY_MAX = 20000;
 /** 文字檔的內容（給搜尋用，最多 2 萬字）；不是文字檔或太大回空字串。 */
@@ -505,8 +511,8 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     if (thumbKey) bytes += thumb.byteLength;
   }
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "", takenAt)
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, f.owner, f.folderId ?? "", kind, outName, key, thumbKey, mime, bytes, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "", takenAt, f.level ?? LOCKER_LEVEL_DEFAULT, f.pending ? 1 : 0)
     .run();
   if (!res.meta?.changes) {
     // 同一則訊息剛好同時處理兩次：後到的把檔案清掉。
@@ -521,7 +527,7 @@ let linkFetcher: typeof fetch = (...a) => fetch(...a);
 export const setLockerFetch = (f: typeof fetch | null) => void (linkFetcher = f ?? ((...a) => fetch(...a)));
 
 /** 存一個網址連結。名稱沒給就試著讀網頁標題，讀不到用網域。 */
-export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; url: string; name?: string; srcRef?: string }): Promise<string | null> {
+export async function addLockerLink(db: D1Database, o: { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; url: string; name?: string; srcRef?: string; level?: LockerLevel; pending?: boolean }): Promise<string | null> {
   let u: URL;
   try {
     u = new URL(o.url);
@@ -537,8 +543,8 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   if (!name) name = u.hostname.replace(/^www\./, "");
   const id = lockerId();
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?)")
-    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50))
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0)
     .run();
   return res.meta?.changes ? id : null;
 }
@@ -613,20 +619,22 @@ export async function lockerAlbumFolders(ctx: Ctx): Promise<AlbumFolder[]> {
   if (!rows.length) return [];
   const root = await lockerRootAlbum(ctx.db, false);
   if (!root) return [];
-  const PUB = "(i.public >= 1 OR i.folder_id IN (SELECT id FROM locker_folders WHERE public >= 1))";
-  const statSql = (cond: string) => `SELECT owner_sub AS o, COUNT(*) AS n, (SELECT GROUP_CONCAT(k, '|') FROM (SELECT COALESCE(x.thumb_key, x.r2_key) AS k FROM locker_items x WHERE x.owner_sub = i.owner_sub AND x.kind = 'image' ${cond.replace(/i\./g, "x.")} ORDER BY x.created_at DESC LIMIT 4)) AS thumbs FROM locker_items i WHERE 1 = 1 ${cond} GROUP BY owner_sub`;
+  const statSql = (tier: number) => {
+    const cond = `AND i.level IN (${levelsUpTo(tier)})`;
+    return `SELECT owner_sub AS o, COUNT(*) AS n, (SELECT GROUP_CONCAT(k, '|') FROM (SELECT COALESCE(x.thumb_key, x.r2_key) AS k FROM locker_items x WHERE x.owner_sub = i.owner_sub AND x.kind = 'image' ${cond.replace(/i\./g, "x.")} ORDER BY x.created_at DESC LIMIT 4)) AS thumbs FROM locker_items i WHERE 1 = 1 ${cond} GROUP BY owner_sub`;
+  };
   type St = { o: string; n: number; thumbs: string | null };
-  const [access, stats, pubStats] = await Promise.all([accessMany(ctx, rows), ctx.db.prepare(statSql("")).all<St>(), ctx.db.prepare(statSql(`AND ${PUB}`)).all<St>()]);
-  const stat = new Map(stats.results.map((r) => [r.o, r]));
-  const pub = new Map(pubStats.results.map((r) => [r.o, r]));
+  const access = await accessMany(ctx, rows);
+  // 數量與縮圖只算看的人看得到的（杜杜龍 2026-12-16 五種權限）；一個都看不到＝鎖頭。
+  const tiers = [...new Set([...access.values()].map((a) => a.tier))];
+  const byTier = new Map(await Promise.all(tiers.map(async (t) => [t, new Map((await ctx.db.prepare(statSql(t)).all<St>()).results.map((r) => [r.o, r]))] as const)));
   const out: AlbumFolder[] = [];
   for (const r of rows) {
     const a = access.get(r.owner_sub)!;
-    // 只看得到公開內容的人：數量與縮圖只算公開的；一個公開的都沒有＝顯示鎖頭與原因。訪客＝鎖頭。
-    const st = a.publicOnly ? pub.get(r.owner_sub) : stat.get(r.owner_sub);
-    const open = a.view && (!a.publicOnly || !!st?.n);
+    const st = byTier.get(a.tier)?.get(r.owner_sub);
+    const open = a.view && !!st?.n;
     const thumbs = open && st?.thumbs ? (await Promise.all(st.thumbs.split("|").map((k) => rawUrl(ctx.env, k)))).filter((x): x is string => !!x) : [];
-    out.push({ id: `locker:${r.owner_sub}`, kind: "locker", key: r.owner_sub, title: r.owner_name, urlName: r.slug || r.owner_name, subtitle: r.center_label || undefined, groupId: "album", parent: `album:${root}`, count: open ? (st?.n ?? 0) : 0, thumb: thumbs[0] ?? null, thumbs, locked: !open, ...(open ? {} : { lockReason: a.view ? "只開放給他的團隊與白金以上領導人" : a.reason }), canEdit: a.edit });
+    out.push({ id: `locker:${r.owner_sub}`, kind: "locker", key: r.owner_sub, title: r.owner_name, urlName: r.slug || r.owner_name, subtitle: r.center_label || undefined, groupId: "album", parent: `album:${root}`, count: open ? (st?.n ?? 0) : 0, thumb: thumbs[0] ?? null, thumbs, locked: !open, ...(open ? {} : { lockReason: ctx.session ? "目前沒有開放給你看的檔案" : "登入後可以看到更多" }), canEdit: a.edit });
   }
   return out;
 }

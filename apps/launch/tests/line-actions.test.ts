@@ -77,7 +77,8 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   const src = (userId: string) => ({ type: "user", userId });
   const img = (userId: string, id: string) => ({ type: "message", replyToken: `rt-${id}`, source: src(userId), message: { id, type: "image" } });
   const tap = (userId: string, data: string) => ({ type: "postback", replyToken: `rt-pb-${Math.random()}`, source: src(userId), postback: { data } });
-  const btns = (m: Msg[]) => [...JSON.stringify(m).matchAll(/"label":"([^"]+)","data":"([^"]+)"/g)].map((x) => ({ label: x[1]!, data: x[2]! }));
+  const allBtns = (m: Msg[]) => [...JSON.stringify(m).matchAll(/"label":"([^"]+)","data":"([^"]+)"/g)].map((x) => ({ label: x[1]!, data: x[2]! }));
+  const btns = (m: Msg[]) => allBtns(m).filter((b) => !b.data.startsWith("a=lv"));
   const admin = (await call("POST", "/auth/demo", undefined, { sub: "demo-admin" })).data.token as string;
   await call("PUT", "/admin/ui-config", admin, { app: { lockerMinRank: "Platinum" } });
   await db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES ('U1', 'demo-student', '小明')").run();
@@ -90,6 +91,20 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.deepEqual(btns(last).map((b) => b.label), ["收回"]);
   const undo1 = btns(last)[0]!.data;
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'demo-student'").first<{ n: number }>())!.n, 1);
+
+  // 每一批問「誰看得到」（杜杜龍 2026-12-16）：快速回覆五個按鈕掛在最後一則；先存成「我的團隊」，按了這一批一起改
+  assert.deepEqual(allBtns(last).filter((b) => b.data.startsWith("a=lv")).map((b) => b.label), ["公開", "有連結", "團隊（預設）", "白金以上", "私密"]);
+  assert.ok((last[1] as { quickReply?: unknown }).quickReply, "快速回覆掛在最後一則");
+  assert.match(last[0]!.text!, /這一批要給誰看/);
+  const lvOf = async () => (await db.prepare("SELECT level, level_pending AS p FROM locker_items WHERE owner_sub = 'demo-student'").first<{ level: string; p: number }>())!;
+  assert.deepEqual({ ...(await lvOf()) }, { level: "team", p: 1 });
+  const pick = allBtns(last).find((b) => b.data.startsWith("a=lv&l=private"))!.data;
+  await hook([tap("U2", pick)]);
+  assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);
+  await hook([tap("U1", pick)]);
+  assert.match(replies.at(-1)![0]!.text!, /1 個檔案設定為「私密」/);
+  assert.deepEqual({ ...(await lvOf()) }, { level: "private", p: 0 });
+  assert.equal(pushes.length, 0, "只用免費的回覆");
 
   // 別人的 LINE 按不行；按「收回」先確認，「確定收回」才刪
   await hook([tap("U2", undo1)]);

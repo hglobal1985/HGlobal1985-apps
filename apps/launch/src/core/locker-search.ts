@@ -5,7 +5,7 @@
  */
 import type { LockerSearch, LockerSearchHit, LockerSearchScope } from "../contract.ts";
 import { fail, type Ctx } from "./base.ts";
-import { publicFolderIds, ITEM_COLS, accessMany, folderCounts, foldersOf, lockerRow, toFolder, toItem, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
+import { canSeeLevel, reachableFolderIds, ITEM_COLS, accessMany, folderCounts, foldersOf, lockerRow, toFolder, toItem, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
 
 const HIT_MAX = 200;
 const OWNER_CHUNK = 60;
@@ -40,8 +40,8 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   if (!here.get(row.owner_sub)?.view) fail(403, "forbidden", here.get(row.owner_sub)?.reason || "沒有權限看這個儲存櫃");
   if (!terms.length) return { scope, items: [], folders: [], more: false };
   const nameOf = new Map(rows.map((r) => [r.owner_sub, r.owner_name]));
-  // 只看得到公開內容的儲存櫃：只搜「公開給所有會員」的檔案（自己公開，或放在公開的資料夾裡）。
-  const pubOnly = new Set([...(here.get(row.owner_sub)?.publicOnly ? [row.owner_sub] : []), ...rows.filter((r) => others.get(r.owner_sub)?.publicOnly).map((r) => r.owner_sub)]);
+  // 每個儲存櫃只搜看的人看得到的權限（杜杜龍 2026-12-16 五種權限）。
+  const tierOf = (ow: string): number => (ow === row.owner_sub ? here.get(ow)?.tier : others.get(ow)?.tier) ?? 0;
   const owners = [row.owner_sub, ...rows.filter((r) => r.owner_sub !== row.owner_sub && others.get(r.owner_sub)?.view).map((r) => r.owner_sub)];
   const where: string[] = [];
   const binds: string[] = [];
@@ -64,14 +64,7 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
       ),
     )
   ).flatMap((r) => r.results);
-  if (pubOnly.size) {
-    const sets = new Map<string, Set<string>>();
-    for (const ow of new Set(found.filter((x) => pubOnly.has(x.owner_sub)).map((x) => x.owner_sub))) sets.set(ow, publicFolderIds(await foldersOf(ctx.db, ow)));
-    for (let i = found.length - 1; i >= 0; i--) {
-      const x = found[i]!;
-      if (pubOnly.has(x.owner_sub) && !x.public && !sets.get(x.owner_sub)?.has(x.folder_id)) found.splice(i, 1);
-    }
-  }
+  for (let i = found.length - 1; i >= 0; i--) if (!canSeeLevel(tierOf(found[i]!.owner_sub), found[i]!.level)) found.splice(i, 1);
   found.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? -1 : 1));
   const top = found.slice(0, HIT_MAX);
   // 每個命中檔案所在的資料夾名稱；目前這個儲存櫃另外列出名稱符合的資料夾。
@@ -86,9 +79,9 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
     }),
   );
   const low = terms.map((t) => t.toLowerCase());
-  const herePub = pubOnly.has(row.owner_sub) ? publicFolderIds(hereFolders) : null;
-  const hitFolders = hereFolders.filter((f) => (!herePub || herePub.has(f.id)) && low.every((t) => f.name.toLowerCase().includes(t)));
-  const counts = hitFolders.length ? await folderCounts(ctx.db, row.owner_sub, hereFolders) : new Map<string, number>();
+  const hereOk = reachableFolderIds(hereFolders, tierOf(row.owner_sub));
+  const hitFolders = hereFolders.filter((f) => hereOk.has(f.id) && low.every((t) => f.name.toLowerCase().includes(t)));
+  const counts = hitFolders.length ? await folderCounts(ctx.db, row.owner_sub, hereFolders, tierOf(row.owner_sub)) : new Map<string, number>();
   const snippet = (body: string): string | undefined => {
     if (!body) return undefined;
     const b = body.toLowerCase();

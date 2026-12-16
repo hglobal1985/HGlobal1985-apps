@@ -7,7 +7,7 @@
 import { lookupLegalNames, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
 import { sharerPhotos } from "./sharers.ts";
 import { itemIdByShareKey } from "./locker-share-no.ts";
-import { foldersOf, publicFolderIds, rawUrl } from "./locker.ts";
+import { rawUrl } from "./locker.ts";
 import type { D1Database, Env } from "../d1.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
@@ -58,13 +58,14 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   let fileImage = "";
   if (m[2] && !/^line/i.test(m[2])) {
     const id = await itemIdByShareKey(db, sub, m[2]);
-    const it = id ? await db.prepare("SELECT name, kind, mime, r2_key, thumb_key, folder_id, public FROM locker_items WHERE id = ?").bind(id).first<{ name: string; kind: string; mime: string; r2_key: string | null; thumb_key: string | null; folder_id: string; public: number }>() : null;
+    const it = id ? await db.prepare("SELECT name, kind, mime, r2_key, thumb_key, folder_id, level FROM locker_items WHERE id = ?").bind(id).first<{ name: string; kind: string; mime: string; r2_key: string | null; thumb_key: string | null; folder_id: string; level: string }>() : null;
     if (it) {
       // 預覽圖要 JPEG／PNG（LINE 看不懂 AVIF／WebP）：縮圖一律是 JPEG；沒有縮圖的照片原檔是 JPEG／PNG 才用。
       const key = it.thumb_key ?? (it.kind === "image" && /jpe?g|png/i.test(it.mime) ? it.r2_key : null);
-      const img = key ? await rawUrl(env, key).catch(() => null) : null;
+      // 私密檔案：預覽圖也不給（杜杜龍 2026-12-16：私密真的只有自己）。
+      const img = key && it.level !== "private" ? await rawUrl(env, key).catch(() => null) : null;
       fileImage = img ? `${origin}${img}` : "";
-      if (it.public === 2 || publicFolderIds(await foldersOf(db, sub), 2).has(it.folder_id)) return { title: `${it.name.replace(/\.txt$/i, "")} | 寰宇大學🎓`, image: fileImage };
+      if (it.level === "public" || it.level === "link") return { title: `${it.name.replace(/\.txt$/i, "")} | 寰宇大學🎓`, image: fileImage };
     }
   }
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();

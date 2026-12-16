@@ -195,7 +195,7 @@ test("白金以上自動看到自己的團隊（串接指令 2026-12-12.1）：�
   assert.equal((await get("/assist/team-learning?src=team")).status, 403);
 });
 
-test("Line儲存櫃：自己團隊的上線／下線看得到整個儲存櫃（串接指令 2026-12-12.2），沒有關係的只看得到公開的", async () => {
+test("Line儲存櫃：自己團隊的上線／下線看得到「我的團隊」以內（杜杜龍 2026-12-16 五種權限），沒有關係的只看得到公開的", async () => {
   const { clearTeamRelated } = await import("../src/central-team.ts");
   clearTeamRelated();
   let asked = 0;
@@ -220,14 +220,14 @@ test("Line儲存櫃：自己團隊的上線／下線看得到整個儲存櫃（�
   const t = token("m_me");
   const view = async (o: string) => {
     const res = await handleApi(new Request(`https://learn.test/api/v2/locker/view?owner=${o}`, { headers: { authorization: `Bearer ${t}` } }), env);
-    return { status: res.status, data: (await res.json()) as { items: unknown[]; locker: { publicOnly?: boolean } } };
+    return { status: res.status, data: (await res.json()) as { items: unknown[]; locker: { tier: number } } };
   };
   const up = await view("m_up");
-  assert.deepEqual([up.status, up.data.items.length, up.data.locker.publicOnly], [200, 1, undefined], "上線的儲存櫃看得到全部");
+  assert.deepEqual([up.status, up.data.items.length, up.data.locker.tier], [200, 1, 2], "上線的儲存櫃看得到「我的團隊」以內（新檔案預設＝我的團隊）");
   const down = await view("m_down");
-  assert.deepEqual([down.data.items.length, down.data.locker.publicOnly], [1, undefined], "下線的也看得到全部");
+  assert.deepEqual([down.data.items.length, down.data.locker.tier], [1, 2], "下線的也看得到");
   const other = await view("m_other");
-  assert.deepEqual([other.data.items.length, other.data.locker.publicOnly], [0, true], "沒有關係：只看得到公開的");
+  assert.deepEqual([other.data.items.length, other.data.locker.tier], [0, 0], "沒有關係：只看得到公開的");
   const before = asked;
   await view("m_up");
   assert.equal(asked, before, "10 分鐘內不重複問中央");

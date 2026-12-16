@@ -8,6 +8,7 @@
 import type { D1Database, Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
 import { deleteItems } from "./core/locker.ts";
+import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, toLevel, type LockerLevel } from "./contract/locker.ts";
 import type { Rights } from "./core/course-admin.ts";
 import type { Session } from "./core/base.ts";
 import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type ScheduleUndo } from "./core/center-publish.ts";
@@ -183,11 +184,39 @@ const textMessage = (text: string): LineMessage => ({ type: "text", text: text.s
 // ---------- 按下按鈕 ----------
 
 /** LINE 按鈕按下（postback）：回要回覆的訊息。data 格式 a=動作&…（u 收回、u! 確定收回、p 上架一張、pa 全部上架、x 取消）。 */
+/**
+ * 每一批存好後問「誰看得到」的快速回覆按鈕（杜杜龍 2026-12-16 五種權限；快速回覆＋按鈕回傳都是免費的回覆訊息）。
+ * 掛在回覆的最後一則訊息上；按了以後這一批（undoId 記著的檔案）一起改成那個權限。
+ */
+export function levelQuickReply(undoId: string): Record<string, unknown> {
+  return {
+    items: LOCKER_LEVELS.map((l) => ({
+      type: "action",
+      action: { type: "postback", label: `${LOCKER_LEVEL_LABEL[l].short}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${undoId}`, displayText: `誰看得到：${LOCKER_LEVEL_LABEL[l].title}` },
+    })),
+  };
+}
+/** 「誰看得到」的說明文字（回覆用）。 */
+export const levelLine = (l: LockerLevel): string => `「${LOCKER_LEVEL_LABEL[l].title}」：${LOCKER_LEVEL_LABEL[l].sub}`;
+
 export async function handlePostback(env: Env, db: D1Database, origin: string, userId: string, raw: string): Promise<LineMessage[]> {
   const q = new URLSearchParams(raw);
   const a = q.get("a") ?? "";
   const days = await undoDaysOf(db);
   if (a === "x") return [textMessage("好的，沒有變動。")];
+  if (a === "lv") {
+    // 這一批的「誰看得到」（杜杜龍 2026-12-16）：只有傳這批的 LINE 帳號可以設定；收回過的不用設定。
+    const rec = await db.prepare("SELECT id, line_user_id, member_sub, data, created_at, undone_at FROM line_undo WHERE id = ? AND kind = 'save'").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; data: string; created_at: string; undone_at: string | null }>();
+    if (!rec) return [textMessage("找不到這一批檔案，請到儲存櫃裡點檔案設定「誰看得到」。")];
+    if (rec.line_user_id !== userId) return [textMessage("只有傳這些檔案的 LINE 帳號可以設定。")];
+    if (rec.undone_at) return [textMessage("這一批已經收回了，不用設定。")];
+    const level = toLevel(q.get("l"));
+    const ids = ((JSON.parse(rec.data || "{}") as UndoData).items ?? []).slice(0, 100);
+    const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;
+    const n = r?.meta?.changes ?? 0;
+    if (!n) return [textMessage("這一批檔案已經被刪除了。")];
+    return [textMessage(`👀 好的，這一批 ${n} 個檔案設定為${levelLine(level)}。\n之後要改，請到儲存櫃裡點檔案的「⋯」選「誰看得到」。`)];
+  }
   if (a === "u" || a === "u!") {
     const rec = await db.prepare("SELECT id, line_user_id, member_sub, kind, label, data, created_at, undone_at FROM line_undo WHERE id = ?").bind((q.get("id") ?? "").slice(0, 40)).first<{ id: string; line_user_id: string; member_sub: string; kind: string; label: string; data: string; created_at: string; undone_at: string | null }>();
     if (!rec) return [textMessage("找不到這筆紀錄，可能已經超過保存期限。")];
