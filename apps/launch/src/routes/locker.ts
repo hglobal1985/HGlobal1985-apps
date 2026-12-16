@@ -15,14 +15,23 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { requireCenterArt } from "../core/media.ts";
-import { forceMenu, MENU_DEF, MENU_VERSION, menuState, type MenuState } from "../line-menu.ts";
+import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
 import type { LineMenuStatus } from "../contract/locker.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
-const menuStatus = (st: MenuState): LineMenuStatus => ({ ok: st.version === MENU_VERSION && !!st.id && !st.force, pending: !!st.force || st.version !== MENU_VERSION, at: st.at ?? null, error: st.error || null, buttons: MENU_DEF.areas.map((a) => a.action.label), imageUrl: "/line-menu.png" });
+const menuStatus = (st: MenuState): LineMenuStatus => ({
+  ok: st.version === MENU_VERSION && !!st.id && !!st.boundId && !st.force,
+  pending: !!st.force || st.version !== MENU_VERSION,
+  at: st.at ?? null,
+  error: st.error || null,
+  buttons: MENU_DEF.areas.map((a) => a.action.label),
+  imageUrl: MENU_IMAGES.default,
+  boundButtons: MENU_BOUND_DEF.areas.map((a) => a.action.label),
+  boundImageUrl: MENU_IMAGES.bound,
+});
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）；舊版畫面送 true／false。 */
 const itemRow = (ctx: Ctx, id: string) => ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>();
@@ -195,7 +204,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         .bind(row!.line_user_id, s.sub, row!.line_name)
         .run();
       const out = await mine(ctx);
-      const job = processLineInbox(ctx.env, ctx.db, { userId: row!.line_user_id, budgetSec: 25 }).catch(() => undefined);
+      // 綁定成功：LINE 下方選單第一格換成「容量統計」（杜杜龍 2026-12-16）。
+      const job = Promise.all([processLineInbox(ctx.env, ctx.db, { userId: row!.line_user_id, budgetSec: 25 }), linkBoundMenu(ctx.env, ctx.db, row!.line_user_id)]).catch(() => undefined);
       if (ctx.defer) ctx.defer(job);
       else await job;
       return out;
@@ -211,7 +221,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const hit = await decideBindRequest(ctx.db, s.sub, id!, accept);
       if (accept && !hit) fail(404, "not_found", "這個綁定申請已經過期（30 分鐘），請在 LINE 再傳一次會員編號");
       if (hit) {
-        const job = processLineInbox(ctx.env, ctx.db, { userId: hit.chatUserId, budgetSec: 25 }).catch(() => undefined);
+        const job = Promise.all([processLineInbox(ctx.env, ctx.db, { userId: hit.chatUserId, budgetSec: 25 }), linkBoundMenu(ctx.env, ctx.db, hit.chatUserId)]).catch(() => undefined);
         if (ctx.defer) ctx.defer(job);
         else await job;
       }
@@ -224,11 +234,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
       const s = requireMember(ctx);
+      const lines = (await ctx.db.prepare("SELECT line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub).all<{ line_user_id: string }>()).results;
       // 記住這些 LINE 已經是好友（杜杜龍 2026-12-16 建議二）：重新綁定時畫面直接跳到「取連結」。
       await ctx.db.batch([
         ctx.db.prepare("INSERT OR IGNORE INTO line_friends (member_sub, line_user_id) SELECT member_sub, line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub),
         ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub),
       ]);
+      // 下方選單換回預設（第一格「綁定」，杜杜龍 2026-12-16）。
+      const job = Promise.all(lines.map((l) => unlinkBoundMenu(ctx.env, l.line_user_id))).catch(() => undefined);
+      if (ctx.defer) ctx.defer(job);
+      else await job;
       return mine(ctx);
     },
   ],

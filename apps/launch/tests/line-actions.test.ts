@@ -274,3 +274,23 @@ test("儲存櫃權限名稱可自訂、白金用徽章圖（杜杜龍 2026-12-16
   const fixed = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "platinum", labels: L, platinumBadge: "https://id.test/platinum.png" }));
   assert.match(fixed, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/, "創辦人固定權限那行用白金徽章圖");
 });
+
+test("LINE「容量統計」：各類檔案、總容量、剩餘、容量來源（杜杜龍 2026-12-16）", async () => {
+  const { isQuotaWord, quotaStatsText } = await import("../src/line-quota.ts");
+  assert.equal(isQuotaWord("容量統計"), true);
+  assert.equal(isQuotaWord("我想問容量統計怎麼看"), false);
+  const db = createTestDb();
+  const env = { DB: db } as unknown as Env;
+  await db.prepare("INSERT INTO locker_quota_overrides (member_sub, gb) VALUES ('m1', 2)").run();
+  const add = (id: string, kind: string, mime: string, bytes: number) => db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, mime, bytes) VALUES (?, 'm1', ?, ?, ?, ?)").bind(id, kind, id, mime, bytes).run();
+  await add("a", "image", "image/jpeg", 512 * 1024 ** 2);
+  await add("b", "file", "audio/mp4", 10 * 1024 ** 2);
+  await add("c", "link", "", 0);
+  const t = await quotaStatsText(env, db, "m1", "建龍寶貝");
+  assert.match(t, /📊 建龍寶貝的雲端容量統計/);
+  assert.match(t, /📸 照片 1 張｜512 MB｜25%/);
+  assert.match(t, /🎵 音檔 1 個｜10 MB/);
+  assert.match(t, /🔗 連結 1 個\n/);
+  assert.match(t, /💾 總容量：2 GB\n📦 已使用：522 MB（25%）\n✨ 剩餘容量：1.5 GB/);
+  assert.match(t, /🎁 容量來源\n🌟 特別指定容量/);
+});

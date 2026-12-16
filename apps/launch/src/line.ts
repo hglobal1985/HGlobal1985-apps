@@ -19,6 +19,8 @@ import { loadReplies, replyText } from "./core/line-replies.ts";
 import type { LineReplies, LineReplyKey } from "./contract.ts";
 import { buildOffers, editorModeOf, editorPublish, editorStart, isEditorWord, handlePostback, itemsLabel, levelLabelsOf, levelLinks, newUndo, platinumBadgeOf, savedCard, savedItemsOf, undoDaysOf, type LineMessage } from "./line-actions.ts";
 import { isFounder } from "./core/founder.ts";
+import { isQuotaWord, quotaStatsText } from "./line-quota.ts";
+import { linkBoundMenu } from "./line-menu.ts";
 import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
 
 const API = "https://api.line.me";
@@ -75,8 +77,8 @@ async function lineDisplayName(env: Env, userId: string): Promise<string> {
   }
 }
 
-type Bind = { line_user_id: string; member_sub: string; line_name: string; target_owner: string; last_reply_at: string | null };
-const bindOf = (db: D1Database, userId: string) => db.prepare("SELECT line_user_id, member_sub, line_name, target_owner, last_reply_at FROM line_binds WHERE line_user_id = ?").bind(userId).first<Bind>();
+type Bind = { line_user_id: string; member_sub: string; line_name: string; target_owner: string; last_reply_at: string | null; menu_id?: string };
+const bindOf = (db: D1Database, userId: string) => db.prepare("SELECT line_user_id, member_sub, line_name, target_owner, last_reply_at, menu_id FROM line_binds WHERE line_user_id = ?").bind(userId).first<Bind>();
 
 /** 還沒綁定的 LINE 帳號：給它一個綁定代碼（一個帳號固定一個，重複要就回同一個）。 */
 async function bindCodeFor(env: Env, db: D1Database, userId: string): Promise<{ code: string; lastReplyAt: string | null }> {
@@ -289,7 +291,8 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       // 傳「綁定」（App 的「取連結」按鈕會幫忙填好這兩個字）：只回綁定連結，不回「這是機器人、無法回答」那段（杜杜龍 2026-12-16：兩段放一起很矛盾）。
       // 已經綁定的人傳「綁定」＝回「已經綁定好了」。
       if (kind === "text" && isBindWord(text)) {
-        if (bind) await reply(env, ev.replyToken, await T("bindAlready"));
+        // 已綁定卻按到「綁定」＝還是舊選單：順手換成第一格「容量統計」的選單（杜杜龍 2026-12-16）。
+        if (bind) await Promise.all([reply(env, ev.replyToken, await T("bindAlready")), linkBoundMenu(env, db, userId).catch(() => undefined)]);
         else {
           const { code } = await bindCodeFor(env, db, userId);
           await db.prepare("UPDATE line_bind_codes SET last_reply_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE line_user_id = ?").bind(userId).run();
@@ -301,6 +304,18 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       if (kind === "text" && isEditorWord(text)) {
         if (bind) await replyMessages(env, ev.replyToken, await editorStart(db, bind.member_sub, babyName(await realNameOf(env, db, bind.member_sub).catch(() => ""))));
         else {
+          const { code } = await bindCodeFor(env, db, userId);
+          await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
+        }
+        continue;
+      }
+      // 下方選單「容量統計」（已綁定的人第一格，杜杜龍 2026-12-16）：文字＋emoji 排版的雲端容量統計；還沒綁定回綁定連結。
+      if (kind === "text" && isQuotaWord(text)) {
+        if (bind) {
+          await reply(env, ev.replyToken, await quotaStatsText(env, db, bind.member_sub, babyName(await realNameOf(env, db, bind.member_sub).catch(() => ""))));
+          // 已綁定卻還看到舊選單時，順手掛上已綁定選單。
+          if (!bind.menu_id) await linkBoundMenu(env, db, userId).catch(() => undefined);
+        } else {
           const { code } = await bindCodeFor(env, db, userId);
           await reply(env, ev.replyToken, await T("unbound", { 綁定連結: bindLink(origin, code) }));
         }
