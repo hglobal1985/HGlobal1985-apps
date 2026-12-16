@@ -60,11 +60,22 @@ async function callCentral(token: string, path: string): Promise<Response | null
   }
 }
 
-/** 是否為中央超級管理員（GET /v1/apps/hglobal-join/handoff 只有超級管理員能成功；查不到一律當作不是，成功結果快取 10 分鐘）。 */
+/**
+ * 是否為中央超級管理員：讀本人的職務（GET /v1/eligibility/context 的 roles 含 super_admin；和行動大學同一個做法）。
+ * 2026-12-16 杜杜龍回報：已登入卻顯示「還不是管理員」——原本只靠 GET /v1/apps/hglobal-join/handoff 判斷，那支 API 是「標準符合度回報」，
+ * 不能當成身分判斷。職務查不到時才退回 handoff（成功＝超級管理員）。查不到一律當作不是；成功結果快取 10 分鐘。
+ */
 export async function isSuper(env: Env, who: { sub: string; token: string }): Promise<boolean> {
   if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:")) return who.sub.startsWith("super");
   const r = await cached(`super:${who.sub}`, 600_000, async () => {
+    const ctx = await callCentral(who.token, "/v1/eligibility/context");
+    if (ctx?.ok) {
+      const b = (await ctx.json().catch(() => null)) as { member_id?: string; roles?: { role?: string }[] } | null;
+      if (b && (!b.member_id || b.member_id === who.sub)) return (b.roles ?? []).some((x) => x?.role === "super_admin");
+    }
+    console.log("central eligibility/context", ctx?.status ?? "network");
     const res = await callCentral(who.token, `/v1/apps/${APP_ID}/handoff?integrated=${INTEGRATED_VERSION}&standards=${STANDARDS.join(",")}`);
+    console.log("central handoff", res?.status ?? "network");
     if (!res) return undefined;
     if (res.ok) return true;
     if (res.status === 401 || res.status === 403 || res.status === 404) return false;

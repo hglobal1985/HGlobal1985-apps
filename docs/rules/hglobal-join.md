@@ -21,7 +21,7 @@
 - **不登入也能點餐**：裝置編號（前台產生，localStorage `hj.device`＋cookie `hj_dev`，請求帶 `x-hj-device`）認「自己的點餐」。公開資料不含裝置與會員編號。
 - **中央會員**：在任何寰宇 App 登入過就自動登入（共用登入整頁導向；沒登入時一天最多問一次，速度優先）、永久有效。登入後 `POST /api/claim` 把這台裝置之前點的歸到會員名下，換手機也看得到；姓名欄空白時自動帶中央本名（可改）。登入憑證鍵名 `hglobal-join.*`（**不可改**）。
 - **管理員（杜杜龍 2026-12-16：管理員一律在 App 內用邀請網址新增，不靠 Cloudflare 變數）**：
-  - 誰是管理員：管理員名單（D1 `admins`：會員編號、加入當下的本名、加入時間、加入者）裡的人，以及中央超級管理員（`GET /v1/apps/hglobal-join/handoff` 成功；不在名單內，永遠是管理員，刪不掉）。`ADMIN_SUBS` 變數只保留當緊急備用，文件與畫面都不再要求設定。舊版密碼 122 已移除。
+  - 誰是管理員：管理員名單（D1 `admins`：會員編號、加入當下的本名、加入時間、加入者）裡的人，以及中央超級管理員（讀本人職務 `GET /v1/eligibility/context` 的 roles 含 `super_admin`，和行動大學同一做法；2026-12-16 修正：原本只靠 handoff 判斷，杜杜龍已登入卻被當成不是管理員。不在名單內，永遠是管理員，刪不掉）。`ADMIN_SUBS` 變數只保留當緊急備用，文件與畫面都不再要求設定。舊版密碼 122 已移除。
   - 活動管理頁 `/admin` 下方「管理員名單」：列出名單內的管理員（姓名、加入日期），可刪除（先跳確認面板；刪自己也可以，會提醒）。名單內的管理員與超級管理員都能邀請與刪除。
   - 「＋ 邀請管理員」：產生 24 小時有效、只能一人使用的邀請網址 `/admin-invite/<代碼>`（D1 `admin_invites`），用系統分享選單或複製傳 LINE。對方打開：沒登入先「用寰宇會員登入」（回來還是這頁），登入後按「接受」即加入名單；用過或過期顯示「請向邀請人要新的網址」。兩人同時按只有一人成功。
   - API：`GET /api/admin/admins`、`DELETE /api/admin/admins/:sub`、`POST /api/admin/invites`、`GET /api/admin-invite/:code`、`POST /api/admin-invite/:code/accept`。中央 webhook `member.deleted` 也會把人從名單移除。測試在 `tests/api.test.ts`（本機 `DEV_LOGIN` 時 `dev:admin*` 當名單外管理員、`dev:super*` 當超級管理員）。
