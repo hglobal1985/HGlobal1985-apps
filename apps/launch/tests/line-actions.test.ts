@@ -228,6 +228,6 @@ test("儲存櫃權限名稱可自訂、白金用徽章圖（杜杜龍 2026-12-16
   assert.equal(L.team.title, "我的夥伴");
   assert.equal(L.public.title, "公開", "空白＝預設");
   const card = JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask", labels: L, platinumBadge: "https://id.test/platinum.png" }));
-  assert.match(card, /我的夥伴（預設）/);
+  assert.match(card, /✓ 我的夥伴/);
   assert.match(card, /"type":"image","url":"https:\/\/id\.test\/platinum\.png"/);
 });
