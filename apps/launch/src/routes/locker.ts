@@ -14,7 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
-import { isMediaItem, processTranscripts, setTranscript, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
+import { claimTranscript, isMediaItem, processTranscripts, setTranscript, transcribeQuota, transcriptOf } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -614,6 +614,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以查看");
+      // 沒有人在轉（上一輪時間到了）就接手繼續，不必等每 10 分鐘的排程。
+      if (await claimTranscript(ctx.db, it.id).catch(() => false)) {
+        const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
+        if (ctx.defer) ctx.defer(work);
+      }
       return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
     },
   ],

@@ -170,23 +170,48 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   return !finished;
 }
 
+/** 幾秒沒有動靜才算「沒有人在轉」（避免兩邊同時轉同一段、重複扣分鐘）。 */
+const STALE_MS = 45_000;
+
+/** 搶下這個檔案的轉換工作：正在排隊／轉換中、而且超過 45 秒沒動靜才搶得到。 */
+export async function claimTranscript(db: D1Database, itemId: string): Promise<boolean> {
+  const r = await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working') AND updated_at < ?").bind(new Date().toISOString(), itemId, new Date(Date.now() - STALE_MS).toISOString()).run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
 /**
- * 背景轉逐字稿：itemId＝只做這一個（打開當下）；不給＝排程挑排隊中的（暫停的過了 30 分鐘才再試）。budgetMs＝最多做多久。
+ * 背景轉逐字稿：itemId＝只做這一個（打開當下、或上傳者的畫面發現沒人在轉時）；不給＝排程挑一個沒人在轉的（暫停的過了 30 分鐘才再試）。budgetMs＝最多做多久。
  */
 export async function processTranscripts(env: Env, db: D1Database, o: { itemId?: string; budgetMs: number }): Promise<void> {
   const end = Date.now() + o.budgetMs;
-  const pick = async (): Promise<Row | null> =>
-    o.itemId
-      ? db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working')").bind(o.itemId).first<Row>()
-      : db.prepare("SELECT * FROM locker_transcripts WHERE enabled = 1 AND (status IN ('queued', 'working') OR (status = 'paused' AND updated_at < ?)) ORDER BY updated_at LIMIT 1").bind(new Date(Date.now() - 30 * 60_000).toISOString()).first<Row>();
+  const byId = (id: string) => db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working')").bind(id).first<Row>();
+  const next = async (): Promise<Row | null> => {
+    const now = Date.now();
+    const row = await db.prepare("SELECT * FROM locker_transcripts WHERE enabled = 1 AND ((status IN ('queued', 'working') AND updated_at < ?1) OR (status = 'paused' AND updated_at < ?2)) ORDER BY updated_at LIMIT 1").bind(new Date(now - STALE_MS).toISOString(), new Date(now - 30 * 60_000).toISOString()).first<Row>();
+    if (!row) return null;
+    // 搶下來（暫停的先改回轉換中）；沒搶到＝別人剛接手
+    const r = await db.prepare("UPDATE locker_transcripts SET status = CASE WHEN status = 'paused' THEN 'working' ELSE status END, updated_at = ? WHERE item_id = ? AND updated_at = ?").bind(new Date().toISOString(), row.item_id, row.updated_at).run();
+    return (r.meta?.changes ?? 0) > 0 ? row : null;
+  };
+  let current: string | null = o.itemId ?? null;
   let guard = 0;
   while (Date.now() < end && guard++ < 200) {
-    const row = await pick().catch(() => null);
-    if (!row) return;
+    const row = await (current ? byId(current) : next()).catch(() => null);
+    if (!row) {
+      if (current && !o.itemId) {
+        current = null;
+        continue;
+      }
+      return;
+    }
+    current = row.item_id;
     const more = await processOne(env, db, row).catch(async (e) => {
       await setRow(db, row.item_id, "failed", `轉換失敗：${String((e as Error)?.message ?? e).slice(0, 120)}`).catch(() => undefined);
       return false;
     });
-    if (!more && o.itemId) return;
+    if (!more) {
+      if (o.itemId) return;
+      current = null;
+    }
   }
 }
