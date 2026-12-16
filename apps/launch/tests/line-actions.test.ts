@@ -163,7 +163,8 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.match(replies.at(-1)![0]!.text!, /只有傳這張照片的 LINE 帳號/);
   await hook([tap("U1", pub.data)]);
   last = replies.at(-1)!;
-  assert.match(last[0]!.text!, /已上架：\n・台北中心 2027 年 1 月課表/);
+  assert.match(last[0]!.text!, /^按此開啟中心頁 👉 https?:\/\/\S+$/, "純文字只放中心頁網址");
+  assert.match(JSON.stringify(last[1]), /✅ 已上架.*✅ 台北中心 2027 年 1 月課表/, "按鈕卡片寫上架了什麼");
   const row = await db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = '台北中心' AND ym = '2027-01'").first<{ k: string }>();
   assert.notEqual(row!.k, "schedule/old.jpg");
   assert.ok(bucket._keys().includes("schedule/old.jpg"), "舊課表先留著，才能收回");
@@ -171,7 +172,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.match(replies.at(-1)![0]!.text!, /已經上架過了/);
 
   // 收回上架：換回原本的課表、新圖刪掉
-  const undoPub = btns(last).find((b) => b.label === "收回上架")!.data;
+  const undoPub = btns(last).find((b) => b.label === "收回上架（30天內）")!.data;
   await hook([tap("U1", undoPub)]);
   await hook([tap("U1", btns(replies.at(-1)!).find((b) => b.label === "確定收回")!.data)]);
   assert.match(replies.at(-1)![0]!.text!, /已收回：台北中心 2027 年 1 月課表（換回原本的課表）/);
@@ -198,6 +199,42 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   // 說明
   await hook([{ type: "message", replyToken: "rt-h", source: src("U1"), message: { id: "h1", type: "text", text: "說明" } }]);
   assert.match(replies.at(-1)![0]!.text!, /7/, "說明裡帶收回天數");
+
+  // 小編專區（杜杜龍 2026-12-16）：下方選單第三格。沒有管理員身分＝不能用；有＝問 EDM／課表，課表再問月份，接著傳的照片直接上架。
+  const say = (u: string, id: string, text: string) => ({ type: "message", replyToken: `rt-${id}`, source: src(u), message: { id, type: "text", text } });
+  await db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES ('U3', 'demo-other', '小華')").run();
+  await hook([say("U3", "e0", "小編專區")]);
+  assert.match(replies.at(-1)![0]!.text!, /沒有中心或團隊管理員身分，無法使用小編專區/);
+  await hook([say("U1", "e1", "小編專區")]);
+  const ask = replies.at(-1)!;
+  assert.match(JSON.stringify(ask), /小編專區.*要上傳「台北中心」的？/);
+  const kinds = allBtns(ask).map((b) => b.label);
+  assert.deepEqual(kinds, ["EDM", "課表"]);
+  await hook([tap("U1", allBtns(ask)[1]!.data)]);
+  const months = allBtns(replies.at(-1)!);
+  assert.equal(months.length, 3, "上個月、本月、下個月");
+  assert.match(months.map((b) => b.label).join(","), /^\d{1,2}月,\d{1,2}月,\d{1,2}月$/);
+  assert.match(JSON.stringify(replies.at(-1)), /要覆蓋哪一個月？/);
+  const ym = /ym=(\d{4}-\d{2})/.exec(months[1]!.data)![1]!;
+  await hook([tap("U3", months[1]!.data)]);
+  assert.match(replies.at(-1)![0]!.text!, /無法使用小編專區/, "別人按也不行");
+  await hook([tap("U1", months[1]!.data)]);
+  assert.match(replies.at(-1)![0]!.text!, /請傳 \d{1,2} 月課表照片給我/);
+  aiText = "風景照";
+  await hook([img("U1", "e2")]);
+  last = replies.at(-1)!;
+  assert.match(last[0]!.text!, /^按此開啟中心頁 👉/);
+  assert.match(JSON.stringify(last[1]), new RegExp(`✅ 已上架.*台北中心 ${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5))} 月課表`));
+  assert.ok(await db.prepare("SELECT 1 FROM center_schedules WHERE center_key = '台北中心' AND ym = ?").bind(ym).first(), "直接覆蓋選好的月份");
+  // 上架完就結束：再傳一張回到一般儲存櫃回覆
+  await hook([img("U1", "e3")]);
+  assert.match(replies.at(-1)![0]!.text!, /按此開啟檔案/);
+  // EDM
+  await hook([tap("U1", "a=ed&k=edm")]);
+  assert.match(replies.at(-1)![0]!.text!, /請傳 EDM 照片給我/);
+  await hook([img("U1", "e4")]);
+  assert.match(JSON.stringify(replies.at(-1)![1]), /✅ 已上架.*台北中心 EDM/);
+  assert.ok(await db.prepare("SELECT 1 FROM cover_media WHERE center_key = '台北中心' AND scope = 'edm'").first(), "放進中心 EDM");
   assert.deepEqual(pushes, [], "完全不用推播");
 });
 
