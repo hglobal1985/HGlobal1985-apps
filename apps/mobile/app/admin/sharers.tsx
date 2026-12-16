@@ -9,7 +9,6 @@ import { soundsHit, useQuerySound } from "@/features/sharers/name-sound";
 import { SharerBindSheet } from "@/features/sharers/bind-sheet";
 import { useBindFlow } from "@/features/sharers/bind-compare";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
-import { isSuperAdmin } from "@/lib/roles";
 import { PersonPhotoEditor } from "@/features/admin/person-photo";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
