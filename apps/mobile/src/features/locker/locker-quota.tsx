@@ -5,6 +5,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Card } from "@/ui";
+import { sizeLabel } from "./size-input";
 
 /**
  * Line儲存櫃的「資格與容量」顯示（杜杜龍 2026-12-16）：
@@ -15,7 +16,7 @@ import { AppText, Card } from "@/ui";
  */
 
 export type LockerQuotaRange = { label: string; gb: number };
-export const lockerGbText = (gb: number) => (gb > 0 ? `${gb}GB` : "不限容量");
+export const lockerGbText = (gb: number) => (gb > 0 ? sizeLabel(gb) : "不限容量");
 
 /** 實際門檻：最低獎銜和最低一級容量取較高的（沒有對應任何一級＝不開放，杜杜龍 2026-12-16；和後端 lockerGateRank 同一套）。 */
 export function lockerGateRank(minRank: string, tiers: { rank: string }[], ranks: { code: string }[]): string {
@@ -108,7 +109,7 @@ export function levelBonusGroups(bonus: number[]): LevelBonusGroup[] {
   return out;
 }
 /** 等級 1～level 的獎勵合計（和後端 levelBonusGb 同一套）。 */
-export const levelBonusSum = (bonus: number[], level: number) => Math.round(bonus.slice(0, Math.max(0, level)).reduce((n, x) => n + (x || 0), 0) * 10) / 10;
+export const levelBonusSum = (bonus: number[], level: number) => Math.round(bonus.slice(0, Math.max(0, level)).reduce((n, x) => n + (x || 0), 0) * 1024) / 1024;
 
 /** 一張兩欄小表（左：說明，右：容量），獎銜容量與年資獎勵共用。 */
 export function QuotaTable({ rows }: { rows: { label: string; value: string }[] }) {
@@ -128,6 +129,6 @@ export function QuotaTable({ rows }: { rows: { label: string; value: string }[] 
 const groupLabel = (g: LevelBonusGroup) => (g.from === g.to ? `首次達到第 ${g.from} 級` : `第 ${g.from}～${g.to} 級（每升一級）`);
 /** 年資獎勵表（儲存櫃設定面板用）：併成區段列出，最後一列寫「最高可累計」。 */
 export function levelBonusRows(bonus: number[]): { label: string; value: string }[] {
-  const rows = levelBonusGroups(bonus).filter((g) => g.gb > 0).map((g) => ({ label: groupLabel(g), value: `＋${g.gb}GB` }));
-  return rows.length ? [...rows, { label: `第 ${bonus.length} 級最多累計`, value: `＋${levelBonusSum(bonus, bonus.length)}GB` }] : [];
+  const rows = levelBonusGroups(bonus).filter((g) => g.gb > 0).map((g) => ({ label: groupLabel(g), value: `＋${sizeLabel(g.gb)}` }));
+  return rows.length ? [...rows, { label: `第 ${bonus.length} 級最多累計`, value: `＋${sizeLabel(levelBonusSum(bonus, bonus.length))}` }] : [];
 }

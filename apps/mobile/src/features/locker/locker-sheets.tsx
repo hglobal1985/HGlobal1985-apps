@@ -16,6 +16,7 @@ import { afterSheetClose } from "@/lib/sheet-back";
 import { flashText } from "@/ui/flash-notice";
 import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
 import { useUiConfig } from "@/state/ui-config";
+import { sizeLabel } from "./size-input";
 import { bytesText, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
@@ -323,7 +324,7 @@ function LockerQuotaInfo({ locker, mine }: { locker: LockerInfo; mine: boolean }
   return (
     <View style={{ gap: space.xs }}>
       {mine && p && p.baseGb > 0 ? (
-        <NoticeBox text={`這個儲存櫃的容量：獎銜 ${p.baseGb}GB ＋ 年資第 ${p.level} 級累計獎勵 ${p.bonusGb}GB ＝ ${Math.round((p.baseGb + p.bonusGb) * 10) / 10}GB`} />
+        <NoticeBox text={`這個儲存櫃的容量：獎銜 ${sizeLabel(p.baseGb)} ＋ 年資第 ${p.level} 級累計獎勵 ${sizeLabel(p.bonusGb)} ＝ ${sizeLabel(Math.round((p.baseGb + p.bonusGb) * 1024) / 1024)}`} />
       ) : null}
       {head("各獎銜的儲存櫃容量")}
       {ranges.length ? <QuotaTable rows={ranges.map((r) => ({ label: r.label, value: lockerGbText(r.gb) }))} /> : <AppText tone="muted">讀取中…</AppText>}

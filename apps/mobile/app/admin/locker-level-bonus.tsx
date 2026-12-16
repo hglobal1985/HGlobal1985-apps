@@ -9,7 +9,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, NoticeBox, Screen, Section, SettingsFooter } from "@/ui";
-import { Stepper } from "@/ui/stepper";
+import { SizeInput, sizeLabel } from "@/features/locker/size-input";
 
 /**
  * 設定 › Line儲存櫃 › 年資容量獎勵（超級管理員，杜杜龍 2026-12-16）：
@@ -58,8 +58,8 @@ export default function LockerLevelBonusScreen() {
       </Section>
       <Section title="一次設定全部等級">
         <Card>
-          <Stepper label="每一級都設成" value={all} min={0} max={100} unit="GB" onChange={setAll} />
-          <Button variant="secondary" label={`把第 1～${LOCKER_LEVEL_MAX} 級全部改成＋${all}GB`} onPress={() => setV(v.map(() => all))} />
+          <SizeInput label="每一級都設成" value={all} onChange={setAll} />
+          <Button variant="secondary" label={`把第 1～${LOCKER_LEVEL_MAX} 級全部改成＋${sizeLabel(all)}`} onPress={() => setV(v.map(() => all))} />
         </Card>
       </Section>
       <Section title="每一級的容量獎勵">
@@ -67,7 +67,7 @@ export default function LockerLevelBonusScreen() {
           <NoticeBox text="會員「首次達到」這個等級就加上這裡的容量，一級一級累加到獎銜容量上（例如每級＋2GB，第 5 級就是＋10GB）。年資等級＝加入安麗的整數年資，也就是頭像右下角的數字。獎銜容量設成不限的會員不另外加。" />
           {v.map((gb, i) => (
             <View key={i} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.border, paddingTop: i ? space.xs : 0 }}>
-              <Stepper label={`首次達到第 ${i + 1} 級`} hint={`累計＋${levelBonusSum(v, i + 1)}GB`} value={gb} min={0} max={100} unit="GB" onChange={(n) => setV(v.map((x, k) => (k === i ? n : x)))} />
+              <SizeInput label={`首次達到第 ${i + 1} 級`} hint={`累計＋${sizeLabel(levelBonusSum(v, i + 1))}`} value={gb} onChange={(n) => setV(v.map((x, k) => (k === i ? n : x)))} />
             </View>
           ))}
         </Card>

@@ -286,3 +286,8 @@
 - `lockerInfo` 多帶 `quotaParts: { baseGb, level, bonusGb }`（只有依獎銜時才有）。
 - 後台頁：設定 › Line儲存櫃 › 年資容量獎勵（`admin/locker-level-bonus`，超級管理員）：上方預覽會員看到的表、「全部設成 X GB」、每一級一個加減鈕（旁邊顯示累計）；整頁一個儲存鈕。
 - 儲存櫃設定面板（`LockerMenuSheet` 的 `LockerQuotaInfo`）：主人／協作者先看到「這個儲存櫃的容量：獎銜 XGB＋年資第 N 級累計獎勵 YGB＝ZGB」，再列「各獎銜的儲存櫃容量」與「年資等級的雲端容量獎勵」（連續相同獎勵的等級併成一列，最後一列寫最多累計）。共用小表 `QuotaTable`。
+
+### 容量欄改成「整數＋MB／GB／TB」（杜杜龍 2026-12-16）
+- 所有儲存櫃容量的設定欄（資格與容量的各級容量、年資容量獎勵、會員空間統計的特殊容量）一律用 `SizeInput`（`features/locker/size-input.tsx`）：左邊自己打整數、右邊選單位 MB／GB／TB，不再用＋－鈕。
+- 值一律以 GB 存（1GB＝1024MB、1TB＝1024GB），打開時自動挑最適合的單位（1024GB 顯示 1TB、0.5GB 顯示 512MB）；顯示文字一律 `sizeLabel()`／`lockerGbText()`。
+- 後端存到 MB 精度（`Math.round(gb*1024)/1024`），上限 1048576GB（1024TB）；0＝不限容量（年資獎勵的 0＝這一級不加）。

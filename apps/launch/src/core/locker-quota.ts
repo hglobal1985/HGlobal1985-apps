@@ -24,7 +24,7 @@ export function levelFromJoin(join: string | null | undefined, now = Date.now())
   return Math.max(0, y);
 }
 /** 年資等級獎勵合計：等級 1 到 level，每一級「首次達到」的 GB 加起來。 */
-export const levelBonusGb = (bonus: number[], level: number): number => Math.round(bonus.slice(0, Math.max(0, level)).reduce((n, x) => n + (x || 0), 0) * 10) / 10;
+export const levelBonusGb = (bonus: number[], level: number): number => Math.round(bonus.slice(0, Math.max(0, level)).reduce((n, x) => n + (x || 0), 0) * 1024) / 1024; // 精確到 MB（杜杜龍 2026-12-16 容量可用 MB／GB／TB）
 export const clearQuotaMemo = () => memo.clear();
 
 export async function quotaFor(env: Env, db: D1Database, owner: string): Promise<QuotaInfo> {
@@ -50,7 +50,7 @@ export async function quotaFor(env: Env, db: D1Database, owner: string): Promise
     if (tier) {
       const level = levelFromJoin(hit.join);
       const bonusGb = tier.gb > 0 ? levelBonusGb(app.lockerLevelBonus, level) : 0; // 不限容量就不用加
-      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 10) / 10 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb };
+      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 1024) / 1024 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb };
     }
   }
   return { gb: 0, source: "none" };
