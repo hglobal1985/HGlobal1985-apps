@@ -324,12 +324,14 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                   <View style={styles.center} pointerEvents="none">
                     <Icon name="play-circle" size={Math.min(44, Math.round(tile * 0.4))} color="#fff" />
                   </View>
-                  <AppText variant="caption" style={[styles.badge, THUMB_TEXT_FX]}>
-                    {durationText(it.durationSec)}
-                  </AppText>
                 </>
               ) : null}
-              {canEdit && LEVEL_MARK[it.level] ? <AppText variant="caption" style={[styles.pubBadge, THUMB_TEXT_FX]}>{LEVEL_MARK[it.level]}</AppText> : null}
+              {/* 左上角同一列：「誰看得到」的小標記（🌐公開、🔗有連結的人、🎖️白金以上、🔒只有自己；只有管理的人看得到）＋影片長度。
+                  兩個排在一起、不可重疊（杜杜龍 2026-12-16 回報鐵鍊圖示蓋住長度，只剩「19」）。 */}
+              <View style={styles.tileTop} pointerEvents="none">
+                {canEdit && LEVEL_MARK[it.level] ? <AppText variant="caption" style={THUMB_TEXT_FX}>{LEVEL_MARK[it.level]}</AppText> : null}
+                {it.kind === "video" && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.badge, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
+              </View>
               {/* 縮圖日期跟著排序（杜杜龍 2026-12-16）：上傳＝往上的箭頭＋上傳日期；檔案日期＝圓形時鐘＋活動／拍攝日期（沒有就用上傳日期）。和影片分鐘數同一個模組。 */}
               {it.kind === "image" || it.kind === "video" ? <ThumbDate date={by === "file" ? thumbDateOf(it) : it.createdAt} icon={SORT_ICON[by]} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項：分享、加入清單`} hitSlop={6} onPress={() => setMenu(it)} style={styles.tileDots}>
@@ -452,12 +454,12 @@ const styles = StyleSheet.create({
   findPop: { position: "absolute", left: 0, right: 0, top: 64, zIndex: 20, gap: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, ...(Platform.OS === "web" ? ({ boxShadow: "0 6px 18px rgba(0,0,0,0.18)" } as object) : { elevation: 6 }) },
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", left: 6, top: 4, color: "#fff", fontWeight: "700" }, // 影片長度放左上角：日期不必讓位，每格日期字一樣大（杜杜龍 2026-12-16「日期字體有大有小」）
+  badge: { color: "#fff", fontWeight: "700" }, // 影片長度（左上角，和「誰看得到」標記同一列）
   sortGroup: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: SORT_GAP }, // 兩顆排序鈕靠緊（杜杜龍 2026-12-16 加了＋鈕後：中間與左右靠更緊密，但一定同一列）
   sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortBtnRow: { flexDirection: "row", gap: 6 },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
-  pubBadge: { position: "absolute", left: 6, top: 4 },
+  tileTop: { position: "absolute", left: 6, top: 4, right: 42, flexDirection: "row", alignItems: "center", gap: 4 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },

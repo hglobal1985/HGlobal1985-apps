@@ -19,6 +19,7 @@ import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota
 import { useUiConfig } from "@/state/ui-config";
 import { sizeLabel } from "./size-input";
 import { UrlField } from "@/ui/paste-button";
+import { minSecText } from "./media-duration";
 import { bytesText, itemHref, itemShareHref, lockerHref, lockerPathUrl, openItemFile } from "./locker-util";
 
 /**
@@ -171,7 +172,7 @@ export function ItemMenuSheet({ item, shareParts, canEdit, onClose, onOpen, onCh
         {item.name}
       </AppText>
       <AppText variant="caption" tone="muted">
-        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
+        {[item.kind === "link" ? "連結" : sizeText(item.bytes), item.kind === "video" || isLockerAudio(item) ? minSecText(item.durationSec) : "", item.by ? `${item.by} 上傳` : "", item.source === "line" ? "從 LINE 傳入" : ""].filter(Boolean).join("・")}
       </AppText>
       {item.eventDate ? <NoticeBox text={`AI 辨識：活動海報，活動日期 ${item.eventDate}`} /> : null}
       <SheetScroll>

@@ -84,10 +84,10 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
             <Icon name={fileIcon(it)} size={64} color={c.accent} />
           </View>
         )}
-        {/* 檔案名稱和下面兩行灰色小字同一個字級、同一個顏色（杜杜龍 2026-12-12）。影片、音檔顯示長度（幾分幾秒），不顯示檔案大小（杜杜龍 2026-12-16）。 */}
+        {/* 檔案名稱和下面兩行灰色小字同一個字級、同一個顏色（杜杜龍 2026-12-12）。影片、音檔在檔案大小旁邊同一列顯示長度（幾分幾秒）（杜杜龍 2026-12-16 改：大小和長度都要）。 */}
         <AppText variant="callout" tone="muted">{it.name}</AppText>
         <AppText variant="callout" tone="muted">
-          {[audio ? "音檔" : LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : media ? minSecText(duration) : sizeText(it.bytes), dateOnly(it.createdAt)].filter(Boolean).join("・")}
+          {[audio ? "音檔" : LOCKER_KIND_LABEL[it.kind], it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), media ? minSecText(duration) : "", dateOnly(it.createdAt)].filter(Boolean).join("・")}
         </AppText>
         <AppText variant="callout" tone="muted">
           {data.ownerName}的{LOCKER_NAME}
