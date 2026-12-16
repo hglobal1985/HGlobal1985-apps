@@ -64,7 +64,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: Loc
   return (
     <Screen>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader，杜杜龍 2026-12-16）：沒有自己邀請碼的人（沒登入等），邀請網址沿用上傳者的邀請碼。 */}
-      <PageHeader title={shareMode ? "分享的檔案" : LOCKER_NAME} shareTitle={it.name} path={href} shareParts={[`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]} addToList={{ kind: "locker", ref: it.id }} backTo={shareMode ? "/" : "/finder"} inviteFallback={data.uploaderInvite} />
+      <PageHeader title={shareMode ? "分享的檔案" : LOCKER_NAME} shareTitle={it.name} path={href} shareParts={[`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]} addToList={{ kind: "locker", ref: it.id }} backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)} inviteFallback={data.uploaderInvite} />
       {/* 最上面＝分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁看他填的資料，訪客也可以）＋「開啟某某的儲存櫃」（杜杜龍 2026-12-16）。 */}
       <Card>
         <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>分享者</AppText>
