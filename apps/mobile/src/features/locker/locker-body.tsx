@@ -175,8 +175,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const roundSize = Math.round(Math.max(30, Math.min(38, (w || 390) * 0.095)));
   const roundStyle = { width: roundSize, height: roundSize, borderRadius: roundSize / 2 };
   const sortW = ((w || 390) - 4 * roundSize - 5 * HEAD_GAP - SORT_GAP) / 2;
-  const fs1 = Math.max(11, Math.min(16, Math.floor((sortW - 8) / 4.3)));
-  const fs2 = Math.max(9, Math.min(12, fs1 - 4));
+  // 第一行標題依剩下的寬度盡量放大（杜杜龍 2026-12-16：左右還有空間就放大字），四個中文字粗體約佔 4.1 個字寬。
+  const fs1 = Math.max(11, Math.min(24, Math.floor((sortW - 2) / 4.1)));
+  const fs2 = Math.max(9, Math.min(13, fs1 - 5));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
   const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
