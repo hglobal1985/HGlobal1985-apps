@@ -6,7 +6,7 @@
  * 全部在背景佇列 learn-jobs 跑（訊息 type＝"media-tr"，一輪最多約 11 分鐘，做不完自己再排下一輪）；每 10 分鐘的排程是保險（接手卡住的、隔天把「額度用完」的叫回來）。
  */
 import type { D1Database, Env } from "../d1.ts";
-import { DEFAULT_MEDIA_TR, normalizeMediaTr, type MediaTrCourse, type MediaTrKind, type MediaTrOverview, type MediaTrSettings, type MediaTrSource, type MediaTrStatus, type MediaTrText } from "../contract/transcribe.ts";
+import { DEFAULT_MEDIA_TR, normalizeMediaTr, whisperCues, type CaptionCue, type LessonCaptions, type MediaTrCourse, type MediaTrKind, type MediaTrOverview, type MediaTrSettings, type MediaTrSource, type MediaTrStatus, type MediaTrText } from "../contract/transcribe.ts";
 import { AiStopped, estimateNeurons, FREE_DAILY_NEURONS, loadSelection, loadSettings, markExhausted, monthKey, refundAi, reserveAi, todayUsed, usageDay } from "../ai-models.ts";
 import { toBase64 } from "../transcribe.ts";
 import { openAudio } from "./audio-extract.ts";
@@ -249,8 +249,9 @@ async function workOne(env: Env, db: D1Database, row: Row, st: MediaTrSettings, 
         try {
           const bytes = await audio.part(i);
           const out = bytes.length < 400 ? { text: "" } : ((await env.AI!.run(model, { audio: toBase64(bytes), language: "zh", initial_prompt: prompt })) as { text?: string });
+          const segs = whisperCues(out, st.ccChars); // 時間軸（CC 字幕用，杜杜龍 2026-12-16）
           await db.batch([
-            db.prepare("INSERT OR REPLACE INTO media_tr_parts (src, part, text) VALUES (?, ?, ?)").bind(row.src, i, (out?.text ?? "").trim()),
+            db.prepare("INSERT OR REPLACE INTO media_tr_parts (src, part, text, segs) VALUES (?, ?, ?, ?)").bind(row.src, i, (out?.text ?? "").trim(), segs.length ? JSON.stringify(segs) : ""),
             db.prepare("UPDATE media_tr SET parts_done = (SELECT COUNT(*) FROM media_tr_parts WHERE src = ?1), claimed_at = ?2, updated_at = ?2, tries = 0 WHERE src = ?1").bind(row.src, iso()),
           ]);
           await addUsage(db, 1, gate.paid ? gate.est : 0);
@@ -440,6 +441,38 @@ export async function lessonTranscript(db: D1Database, lessonId: string): Promis
   const l = await db.prepare("SELECT media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?").bind(lessonId).first<{ media_type: string; media_ref: string | null; start_seconds: number | null; end_seconds: number | null }>();
   if (!l?.media_ref || !KINDS.includes(l.media_type as MediaTrKind)) return null;
   return mediaTrText(db, srcOf(l.media_type, l.media_ref), l.start_seconds ?? 0, l.end_seconds ?? 0);
+}
+
+/**
+ * 一個教材（章節）的 CC 字幕（杜杜龍 2026-12-16）：逐字稿每一句的起訖秒數（影片本身的時間），只取章節自己的那一段。
+ * 舊的逐字稿沒有時間軸（segs 空）＝沒有字幕，要在「逐字稿批次」頁重做才有。
+ */
+export async function lessonCaptions(db: D1Database, lessonId: string): Promise<LessonCaptions> {
+  const st = await loadMediaTr(db);
+  const base = { enabled: st.cc, defaultOn: st.ccDefaultOn, size: st.ccSize, cues: [] as CaptionCue[] };
+  if (!st.cc) return base;
+  const l = await db.prepare("SELECT media_type, media_ref, start_seconds, end_seconds FROM lessons WHERE id = ?").bind(lessonId).first<{ media_type: string; media_ref: string | null; start_seconds: number | null; end_seconds: number | null }>();
+  if (!l?.media_ref || !KINDS.includes(l.media_type as MediaTrKind)) return base;
+  const from = Math.max(0, l.start_seconds ?? 0);
+  const to = l.end_seconds && l.end_seconds > 0 ? l.end_seconds : 0;
+  const a = Math.floor(from / PART_SEC);
+  const b = to > 0 ? Math.ceil(to / PART_SEC) - 1 : 1e9;
+  const { results } = await db.prepare("SELECT part, segs FROM media_tr_parts WHERE src = ? AND part >= ? AND part <= ? AND segs != '' ORDER BY part").bind(srcOf(l.media_type, l.media_ref), a, b).all<{ part: number; segs: string }>();
+  for (const r of results) {
+    let list: [number, number, string][] = [];
+    try {
+      list = JSON.parse(r.segs);
+    } catch {
+      continue;
+    }
+    for (const [s, e, t] of list) {
+      const cs = r.part * PART_SEC + s;
+      const ce = r.part * PART_SEC + e;
+      if (ce < from || (to > 0 && cs > to)) continue;
+      base.cues.push({ s: Math.round(cs * 100) / 100, e: Math.round(ce * 100) / 100, t });
+    }
+  }
+  return base;
 }
 
 /** 永久刪掉一個來源的逐字稿（回到「還沒做」）。 */
