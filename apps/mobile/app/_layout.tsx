@@ -174,6 +174,7 @@ function AppStack() {
             <Stack.Screen name="admin/transcribe-quota" options={{ title: "AI 逐字稿額度" }} />
             <Stack.Screen name="admin/yt-audio" options={{ title: "YouTube 取得聲音" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
+            <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
             <Stack.Screen name="admin/line-undo" options={{ title: "LINE 收回設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
