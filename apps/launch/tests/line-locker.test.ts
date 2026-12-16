@@ -581,3 +581,18 @@ test("會員編號綁定：哪些文字算會員編號", () => {
   assert.equal(parseMemberNumber("1234"), null, "太短不算");
   assert.equal(parseMemberNumber("TW9475831-3"), null);
 });
+
+// 杜杜龍 2026-12-16：年資等級雲端容量獎勵——首次達到第 N 級加 bonus[N-1] GB，累加。
+test("年資等級：入會滿幾年就是幾級、獎勵逐級累加", async () => {
+  const { levelFromJoin, levelBonusGb } = await import("../src/core/locker-quota.ts");
+  const now = Date.parse("2026-12-16T04:00:00Z");
+  assert.equal(levelFromJoin(null, now), 0);
+  assert.equal(levelFromJoin("2026-01-01", now), 0);
+  assert.equal(levelFromJoin("2025-12-16", now), 1);
+  assert.equal(levelFromJoin("2025-12-17", now), 0);
+  assert.equal(levelFromJoin("2016-03-01", now), 10);
+  assert.equal(levelBonusGb([2, 2, 2], 0), 0);
+  assert.equal(levelBonusGb([2, 2, 2], 2), 4);
+  assert.equal(levelBonusGb([1, 0.5, 3], 3), 4.5);
+  assert.equal(levelBonusGb([2, 2], 9), 4);
+});

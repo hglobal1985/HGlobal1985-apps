@@ -172,7 +172,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const roundStyle = { width: roundSize, height: roundSize, borderRadius: roundSize / 2 };
   const sortW = ((w || 390) - 3 * roundSize - 4 * 8) / 2;
   const fs1 = Math.max(11, Math.min(16, Math.floor((sortW - 8) / 4.3)));
-  const fs2 = Math.max(9, Math.min(13, fs1 - 3));
+  const fs2 = Math.max(9, Math.min(12, fs1 - 4));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
   const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab));
@@ -212,12 +212,14 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         <View style={styles.head}>
           {/* 排序拆成兩顆按鈕（杜杜龍 2026-12-16）：「上傳日期」「檔案日期」各一顆，第一行名稱、第二行置中「箭頭＋新到舊／舊到新」（箭頭＝課程首頁分類收起展開同款 chevron）。
               點沒在用的那顆＝改用它（沿用它上次的方向）；點正在用的那顆＝新舊對調。兩顆排序＋右邊三顆圓鈕強制同一列，字級與圓鈕大小跟著螢幕寬度縮放（不跟系統字體放大，才不會擠到換行或「…」）。 */}
+          <View style={styles.sortGroup}>
           {(["up", "file"] as const).map((k) => {
             const on = by === k;
             const desc = on ? sortDesc(sort) : lockerSortDir[k];
             const ink = on ? c.accentText : c.textMuted;
+            const fade = on ? 1 : 0.45; // 沒選中的更淡，一眼分得出（杜杜龍 2026-12-16）
             return (
-              <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `目前依${SORT_LABEL[k]}・${desc ? "新到舊" : "舊到新"}排序，點一下改成${desc ? "舊到新" : "新到舊"}` : `改依${SORT_LABEL[k]}排序`} hitSlop={4} onPress={() => pickSort(k)} style={[styles.sortBtn, { minHeight: roundSize + 6 }]}>
+              <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `目前依${SORT_LABEL[k]}・${desc ? "新到舊" : "舊到新"}排序，點一下改成${desc ? "舊到新" : "新到舊"}` : `改依${SORT_LABEL[k]}排序`} hitSlop={4} onPress={() => pickSort(k)} style={[styles.sortBtn, { minHeight: roundSize, opacity: fade }]}>
                 <AppText numberOfLines={1} {...NO_SCALE} style={{ color: ink, fontWeight: on ? "800" : "600", fontSize: fs1, lineHeight: fs1 + 4, textAlign: "center" }}>
                   {SORT_LABEL[k]}
                 </AppText>
@@ -230,6 +232,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               </Pressable>
             );
           })}
+          </View>
           {/* 搜尋鈕（杜杜龍 2026-12-16）：放在原本驚嘆號的位置，預設收起；點了才浮出搜尋框，再點一次收起（同時清掉搜尋）。 */}
           <Pressable accessibilityRole="button" accessibilityLabel={findOpen ? "收起搜尋" : "搜尋儲存櫃"} accessibilityState={{ expanded: findOpen }} hitSlop={4} onPress={toggleFind} style={[styles.round, roundStyle, { backgroundColor: findOpen ? c.accent : c.accentSoft }]}>
             <Icon name={findOpen ? "close" : "search"} size={20} color={findOpen ? c.textOnAccent : c.accentText} />
@@ -419,7 +422,8 @@ const styles = StyleSheet.create({
   sticky: { gap: space.sm, paddingVertical: space.xs, ...(Platform.OS === "web" ? ({ position: "sticky", top: 0, zIndex: 5 } as object) : null) },
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", left: 6, top: 4, color: "#fff", fontWeight: "700" }, // 影片長度放左上角：日期不必讓位，每格日期字一樣大（杜杜龍 2026-12-16「日期字體有大有小」）
-  sortBtn: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
+  sortGroup: { flex: 1, minWidth: 0, flexDirection: "row", justifyContent: "space-evenly", alignItems: "center" }, // 兩顆排序鈕：左邊、中間、右邊的空隙一樣大（杜杜龍 2026-12-16）
+  sortBtn: { flexShrink: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
   sortSub: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 1 },
   pubBadge: { position: "absolute", left: 6, top: 4 },
   tileDots: { position: "absolute", top: 4, right: 4, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.45)" },

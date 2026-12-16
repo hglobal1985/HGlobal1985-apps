@@ -286,7 +286,11 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     minRank: row.min_rank,
     minRankName: rankMap.get(row.min_rank)?.name ?? "",
     bytes: usage.bytes,
-    quotaBytes: await quotaFor(ctx.env, ctx.db, row.owner_sub).then((q) => (q.source === "none" ? Math.max(1, usage.bytes) : Math.round(q.gb * 1024 * MB))), // 不開放＝顯示已滿
+    ...(await quotaFor(ctx.env, ctx.db, row.owner_sub).then((q) => ({
+      quotaBytes: q.source === "none" ? Math.max(1, usage.bytes) : Math.round(q.gb * 1024 * MB), // 不開放＝顯示已滿
+      // 容量明細（杜杜龍 2026-12-16：設定面板顯示「獎銜容量＋年資等級獎勵」）
+      ...(q.source === "tier" ? { quotaParts: { baseGb: q.baseGb ?? 0, level: q.level ?? 0, bonusGb: q.bonusGb ?? 0 } } : {}),
+    }))),
     ...(access.publicOnly ? { publicOnly: true } : {}),
     counts: usage.counts,
     can: { edit: access.edit, manage: access.manage },

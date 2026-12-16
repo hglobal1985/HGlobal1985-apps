@@ -74,6 +74,8 @@ export type LockerInfo = {
   /** 已使用的空間（位元組）與上限（0＝不限）。 */
   bytes: number;
   quotaBytes: number;
+  /** 容量明細（依獎銜時才有）：獎銜的基本容量＋年資等級獎勵（杜杜龍 2026-12-16）。baseGb＝0 表示不限。 */
+  quotaParts?: { baseGb: number; level: number; bonusGb: number };
   /** 看的人只看得到「公開給所有會員」的內容（不是主人、協作者、白金以上）。 */
   publicOnly?: boolean;
   counts: Record<LockerKind, number>;
