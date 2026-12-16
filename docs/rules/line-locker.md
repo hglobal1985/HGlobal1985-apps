@@ -564,3 +564,4 @@
 - **進度**：`fetchYoutubeAudio` 一路用 `progressWriter` 寫進度（對方製作 2～40%、下載 40～85%、切段 88%）；`GET …/transcript` 多回 `fetchProgress: { pct, stage, error? } | null`（超過 10 分鐘沒更新的當作沒有）。
 - **畫面**（`transcript-card.tsx`）：上傳者進 YouTube 檔案頁先問一次；取得聲音中每 2 秒、轉文字中每 8 秒更新；兩個階段都顯示 `PctBar`（進度條＋百分比），並寫「可以先離開這一頁」。**不再攔上一頁**（沒有東西會遺失），也不再顯示「請先不要離開」。
 - 以後別的「要跑很久」的工作也可以丟進同一個佇列：訊息加新的 `type`，在 `queue()` 裡分流。
+- **下載通行碼自動帶（杜杜龍 2026-12-17 回報「404 Not Found」）**：對方的下載網址有時一定要帶標頭 `X-RUN`＝RapidAPI 使用者名稱的 MD5，沒帶回 404。使用者名稱就在下載網址的 `uN=`（base64，可以是中文），`dlHeaders(db, link)` 沒有後台填的名稱時自動用 `linkRapidUser(link)` 讀出來；中文名稱不放進 User-Agent。後台的「RapidAPI 使用者名稱」欄可以留空。

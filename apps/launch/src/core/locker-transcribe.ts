@@ -330,10 +330,23 @@ type AskResult = ({ ok: true; link: string | null; direct: Response | null; stat
 /** RapidAPI 使用者名稱：下載聲音檔要靠它通過對方的白名單。只存在資料庫（不放進公開的畫面設定），後台才看得到。 */
 const USER_KEY = "yt_audio_user";
 export const ytAudioUser = async (db: D1Database) => ((await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(USER_KEY).first<{ value: string }>().catch(() => null))?.value ?? "").trim();
-export const setYtAudioUser = (db: D1Database, name: string) => db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(USER_KEY, name.replace(/[^\w.@-]/g, "").slice(0, 60)).run();
+export const setYtAudioUser = (db: D1Database, name: string) => db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(USER_KEY, name.replace(/[^\p{L}\p{N}_.@-]/gu, "").slice(0, 60)).run();
 /** 下載聲音檔時帶的標頭：對方的說明寫兩種白名單做法（User-Agent 後面加使用者名稱、X-RUN＝名稱的 MD5），兩種都帶。 */
-async function dlHeaders(db: D1Database): Promise<Record<string, string>> {
-  const user = await ytAudioUser(db);
+/** 下載網址裡自帶的 RapidAPI 使用者名稱（`uN=`，base64；可以是中文）。沒有就回空字串。 */
+export function linkRapidUser(link: string): string {
+  try {
+    const b = new URL(link).searchParams.get("uN") ?? "";
+    return b ? new TextDecoder().decode(Uint8Array.from(atob(b.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))) : "";
+  } catch {
+    return "";
+  }
+}
+/**
+ * 下載用的標頭：帶上通行碼 X-RUN＝使用者名稱的 MD5（對方規定，沒帶有時會回 404 Not Found）。
+ * 使用者名稱先用後台填的，沒填就**自動從下載網址的 uN 讀出來**（杜杜龍 2026-12-17 回報 404；實測帶了就通）。
+ */
+async function dlHeaders(db: D1Database, link = ""): Promise<Record<string, string>> {
+  const user = (await ytAudioUser(db)) || linkRapidUser(link);
   if (!user) return DL_HEADERS;
   let md5 = "";
   try {
@@ -341,7 +354,9 @@ async function dlHeaders(db: D1Database): Promise<Record<string, string>> {
   } catch {
     md5 = ""; // 這個執行環境不支援 MD5（本機測試）：只帶 User-Agent 那一種
   }
-  return { ...DL_HEADERS, "user-agent": `${DL_HEADERS["user-agent"]} ${user}`, ...(md5 ? { "x-run": md5 } : {}) };
+  // 標頭只能放英數字：中文名稱不加進 User-Agent，只靠 X-RUN
+  const ascii = /^[\x21-\x7e]+$/.test(user);
+  return { ...DL_HEADERS, ...(ascii ? { "user-agent": `${DL_HEADERS["user-agent"]} ${user}` } : {}), ...(md5 ? { "x-run": md5 } : {}) };
 }
 /**
  * ① 向對方要下載網址（youtube-mp36，杜杜龍 2026-12-17 指定唯一使用）：
@@ -446,7 +461,7 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   const key = `locker/${it.owner_sub.replace(/[^\w-]/g, "_")}/tr-${it.id}/src-${Date.now().toString(36)}.bin`;
   let size = 0;
   try {
-    const got = ask.direct ? { res: ask.direct, last: "" } : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db));
+    const got = ask.direct ? { res: ask.direct, last: "" } : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db, ask.link!));
     if (!got.res?.body) return failed(`聲音檔下載失敗（最後一次：${got.last || "沒有回應"}）${/^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`, ask.raw);
     // 一邊存一邊數已經下載多少（對方有說總大小才算得出百分比）
     const total = Number(got.res.headers.get("content-length") ?? 0);
@@ -542,7 +557,7 @@ export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by
         return "";
       }
     })();
-    const got = await openAudio(cfg, ask.link, Math.min(2, cfg.retries), await dlHeaders(db));
+    const got = await openAudio(cfg, ask.link, Math.min(2, cfg.retries), await dlHeaders(db, ask.link));
     const len = Number(got.res?.headers.get("content-length") ?? 0);
     download = got.res ? `${got.last}${len ? `，${(len / 1024 / 1024).toFixed(1)}MB` : ""}` : `連不上（${got.last || "沒有回應"}）`;
     await got.res?.body?.cancel().catch(() => undefined);
