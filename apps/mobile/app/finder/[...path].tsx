@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { LOCKER_NAME, type AlbumResolved } from "@/api/client";
+import { type AlbumResolved } from "@/api/client";
 import { AlbumPage } from "@/features/courses/album-page";
 import { LockerBody } from "@/features/locker/locker-body";
 import { setLockerStart } from "@/features/locker/locker-current";
