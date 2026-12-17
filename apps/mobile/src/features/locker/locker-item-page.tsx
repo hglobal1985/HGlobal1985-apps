@@ -134,8 +134,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         </>
       ) : (
         <>
-          {/* 分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁，訪客也可以）。 */}
-          <PersonCardBySub sub={it.ownerSub} />
+          {/* 分享者的名片卡：分享頁專用的縮小版（高 50；杜杜龍 2026-12-17），點了到「認識他」頁，訪客也可以。 */}
+          <PersonCardBySub sub={it.ownerSub} compact />
           {/* 分頁列往上捲到預覽區下緣就黏住不動（杜杜龍 2026-12-17：捲到這裡就停，標籤永遠看得到）。 */}
           <View style={[{ zIndex: 4, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
             <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
