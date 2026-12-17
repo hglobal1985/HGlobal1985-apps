@@ -36,6 +36,7 @@ export type PersonCardData = {
 export function PersonCard({ data, scale, onAvatarPress, onPress }: { data: PersonCardData; scale?: number; onAvatarPress?: (photo?: string) => void; onPress?: () => void }) {
   const lay = useLayout();
   const header = !!(data.sub || data.sharer);
+  const ch = useChannelParts(data.sub);
   return (
     <View style={{ gap: space.md }}>
       {/* 沒綁定會員的分享者也顯示頁首（人物封面照、獎銜、職稱；杜杜龍 2026-12-07）。 */}
@@ -47,7 +48,8 @@ export function PersonCard({ data, scale, onAvatarPress, onPress }: { data: Pers
           onAvatarPress={onAvatarPress}
           onPress={onPress}
           jobTitle={data.title}
-          below={data.sub ? <ChannelUnder sub={data.sub} /> : undefined}
+          below={ch.button}
+          afterTitle={ch.count}
         />
       ) : null}
       {/* 職稱放在資訊卡名字下一排（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
@@ -138,21 +140,21 @@ function LikePill({ st, onPress }: { st: Channel | null; onPress: () => void }) 
   );
 }
 /**
- * 頭像正下方的訂閱區（杜杜龍 2026-12-17）：訂閱鈕在上，訂閱人數在按鈕正下方分兩行（「678位」／「訂閱者」）。
+ * 資訊卡的訂閱區（杜杜龍 2026-12-17）：訂閱鈕放頭像正下方（button）、訂閱人數「690位訂閱者」一行放職稱正下方（count）。
  * 「認識他」頁與自己的「我」頁共用同一份，排版一致；自己的頻道＝按鈕灰色不能按（按了說明原因）。訪客也看得到人數。
+ * 用法：const ch = useChannelParts(sub) → <MemberHeader below={ch.button} afterTitle={ch.count} />。
  */
-export function ChannelUnder({ sub }: { sub: string }) {
+export function useChannelParts(sub: string | null | undefined) {
   const ch = useChannel(sub);
-  const T = { fontSize: 12, lineHeight: 15, textAlign: "center" as const };
-  return (
-    <View style={{ alignItems: "center", gap: 3 }}>
-      <SubscribePill st={ch.st} onPress={ch.subscribe} small plain />
-      <View accessibilityRole="text" accessibilityLabel={ch.st ? `${ch.st.subs}位訂閱者` : undefined}>
-        <AppText tone="muted" numberOfLines={1} style={T}>{ch.st ? `${ch.st.subs}位` : " "}</AppText>
-        <AppText tone="muted" numberOfLines={1} style={T}>訂閱者</AppText>
-      </View>
-    </View>
-  );
+  if (!sub) return { button: undefined, count: undefined };
+  return {
+    button: <SubscribePill st={ch.st} onPress={ch.subscribe} small plain />,
+    count: (
+      <AppText tone="muted" numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>
+        {ch.st ? `${ch.st.subs}位訂閱者` : " "}
+      </AppText>
+    ),
+  };
 }
 
 /** 依會員編號（sub）讀「認識他」的資料再顯示個人資訊卡；點名字區塊＝到他的「認識他」頁。訪客也看得到。 */

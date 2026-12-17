@@ -1,4 +1,4 @@
-import { splitTitles } from "@/lib/rotate";
+import { pickTitleLine, splitTitles, useRotateTick } from "@/lib/rotate";
 import { useRef, useState, type ReactNode } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { NO_LEGAL_NAME, type Member } from "@/api/client";
@@ -77,7 +77,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
  * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
  */
-export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle, hideInfo = false, below }: { /** 頭像正下方要放的東西（訂閱鈕＋訂閱人數，杜杜龍 2026-12-17；寬度＝頭像寬、置中）。 */ below?: ReactNode; /** 不顯示名字下方的「系統＋中心」那一行（「我」頁下方已有中心膠囊，杜杜龍 2026-12-15）。 */ hideInfo?: boolean; /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
+export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle, hideInfo = false, below, afterTitle }: { /** 職稱正下方要放的一行（訂閱人數，杜杜龍 2026-12-17）。 */ afterTitle?: ReactNode; /** 頭像正下方要放的東西（訂閱鈕＋訂閱人數，杜杜龍 2026-12-17；寬度＝頭像寬、置中）。 */ below?: ReactNode; /** 不顯示名字下方的「系統＋中心」那一行（「我」頁下方已有中心膠囊，杜杜龍 2026-12-15）。 */ hideInfo?: boolean; /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
   const { c, scheme } = useTheme();
   // 換了新大頭照（網址變了）要重新嘗試載入，所以「載入失敗」記的是哪一個網址。
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
@@ -201,16 +201,18 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   ) : null;
   // 第三行：完整列出所有職稱（杜杜龍 2026-12-10）：原本字級，放不下就在「、」之間換行（每個職稱盡量不拆開），不截斷。
   const titleFs = baseFs;
-  const titleText = titleLine ? (
-    <View accessibilityRole="text" accessibilityLabel={titleLine} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: stacked ? "center" : "flex-start" }}>
-      {titleList.map((t, i) => (
-        <AppText key={t} variant="caption" tone="muted" style={{ fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2 }}>
-          {t}
-          {i < titleList.length - 1 ? "、" : ""}
-        </AppText>
-      ))}
-    </View>
-  ) : null;
+  // 職稱不論幾個只顯示一列（杜杜龍 2026-12-17，取代 2026-12-10「寫不下自動換行」）：一列放得下幾個完整職稱就放幾個，
+  // 放不下的每秒隨機輪播（lib/rotate.ts 的 pickTitleLine）。avail＝這一列可用的寬度。
+  const tick = useRotateTick(titleList.length > 1);
+  const titleOne = (avail: number, center: boolean) => {
+    if (!titleLine) return null;
+    const text = avail ? pickTitleLine(titleList, tick, (t) => widthEm(t) * titleFs * k <= avail - 2) : titleList[0]!;
+    return (
+      <AppText accessibilityLabel={titleLine} variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: avail || undefined, fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2, textAlign: center ? "center" : "left" }}>
+        {text}
+      </AppText>
+    );
+  };
   const infoText = info ? (
     <View onLayout={(e) => setLineW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
       <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: infoFs, lineHeight: Math.round(infoFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>
@@ -245,7 +247,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
           </AppText>
           {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
           {infoText}
-          {titleText}
+          {titleOne(rowW, true)}
+          {afterTitle}
         </Pressable>
         {avatarSheet}
       </View>
@@ -265,33 +268,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const titleLH = Math.round(titleFs * 1.35);
   // 一行職稱「字」的上緣（行高上下的空白不算）：字的上緣已經低於圖案底部，這一行就可以寫到最右邊。
   const glyphPad = ((titleLH - titleFs) / 2) * k;
-  const titleRows = (() => {
-    if (!titleList.length || !colW || !topH) return null;
-    const rows: { text: string; w: number }[] = [];
-    let cur = "";
-    for (let i = 0; i < titleList.length; i++) {
-      const piece = titleList[i] + (i < titleList.length - 1 ? "、" : "");
-      const top = topH + 2 + rows.length * titleLH * k;
-      const avail = top + glyphPad < artBottom ? colW - reserve : colW;
-      if (cur && widthEm(cur + piece) * titleFs * k > avail - 2) {
-        rows.push({ text: cur, w: avail });
-        cur = piece;
-      } else cur += piece;
-    }
-    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k + glyphPad < artBottom ? colW - reserve : colW });
-    return rows;
-  })();
-  const titleBlock = titleRows ? (
-    <View accessibilityRole="text" accessibilityLabel={titleLine}>
-      {titleRows.map((r, i) => (
-        <AppText key={i} variant="caption" tone="muted" style={{ maxWidth: r.w, fontSize: titleFs, lineHeight: titleLH, letterSpacing: -0.2 }}>
-          {r.text}
-        </AppText>
-      ))}
-    </View>
-  ) : titleText ? (
-    <View style={{ paddingRight: reserve }}>{titleText}</View>
-  ) : null;
+  // 職稱那一列的上緣還碰得到獎章圖案時讓出獎章寬度，否則用整個文字欄的寬度。
+  const titleBlock = titleOne(colW ? (topH + 2 + glyphPad < artBottom ? colW - reserve : colW) : 0, false);
   return (
     <View style={[styles.who, rowMax ? { maxWidth: rowMax } : null]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {below ? (
@@ -323,6 +301,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
           {infoText}
         </View>
         {titleBlock}
+        {afterTitle}
         {/* 獎章浮在文字欄右上角（杜杜龍 2026-12-07 預覽圖：最右邊）；點了和點名字一樣（編輯基本資料，杜杜龍 2026-12-10）。 */}
         {member.rankBadge ? (
           <View style={[styles.badge, { transform: [{ scale }] }]}>
