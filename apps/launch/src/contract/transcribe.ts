@@ -219,7 +219,9 @@ export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   };
 }
 /** 一個聲音來源目前的狀況。 */
-export type MediaTrSource = { src: string; kind: MediaTrKind; label: string; status: MediaTrStatus; stage: string; pct: number; partsDone: number; partsTotal: number; note: string; minutes: number; updatedAt: string };
+export type MediaTrSource = { src: string; kind: MediaTrKind; label: string; status: MediaTrStatus; stage: string; pct: number; partsDone: number; partsTotal: number; note: string; minutes: number; updatedAt: string; /** 查詢清單才有：所屬課程名稱。 */ course?: string; /** 查詢清單才有：已完成而且有字幕時間軸（CC 字幕可用）。 */ timed?: boolean };
+/** 逐字稿進度查詢（GET /admin/media-tr/list）：counts＝各分類數量（all 全部、done 已完成、doing 進行中、none 還沒做、bad 異常、nocc 已完成但沒有字幕時間軸）。 */
+export type MediaTrList = { counts: Record<string, number>; total: number; items: MediaTrSource[] };
 /** 一堂課程的統計（頁面再依系列、中心加總）。 */
 export type MediaTrCourse = { id: string; title: string; series: string; centers: string[]; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; kinds: MediaTrKind[] };
 export type MediaTrOverview = {
