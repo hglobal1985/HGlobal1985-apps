@@ -134,14 +134,14 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         </>
       ) : (
         <>
-          {/* 分享者的名片卡：分享頁專用的縮小版（高 50；杜杜龍 2026-12-17），點了到「認識他」頁，訪客也可以。 */}
-          <PersonCardBySub sub={it.ownerSub} compact />
-          {/* 分頁列往上捲到預覽區下緣就黏住不動（杜杜龍 2026-12-17：捲到這裡就停，標籤永遠看得到）。 */}
-          <View style={[{ zIndex: 4, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
+          {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
+              名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
+          <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
+            <PersonCardBySub sub={it.ownerSub} compact />
             <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
-          <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 220) }}>
+          <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 280) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
