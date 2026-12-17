@@ -667,3 +667,9 @@
 ### 「自訂」找特定會員：也找得到還沒登入過的會員（杜杜龍 2026-12-17）
 - 原因：`GET /locker/member-search` 原本只查本站的 `member_profiles`（登入用過行動大學才會有），所以「我負責的會員」名單裡、但還沒登入過行動大學的人（例：邱育瑞）找不到。
 - 現在：本站找完不滿 20 位時，再用本人的憑證問中央「我負責的會員」（`assist/members?q=`）；誰看得到誰由中央判斷，不是協助窗口的人中央會拒絕＝照舊只找得到登入過的會員。只即時讀、不保存。
+
+### 連結的預覽圖、Facebook／Instagram 影片站內播放（杜杜龍 2026-12-18）
+- **不用 RapidAPI、不花錢**：只讀對方「不用登入就看得到」的公開網頁（`core/link-preview.ts` 的 `readLinkPreview`）：預覽圖（og:image）、正式網址、影片長度。不登入、不繞過驗證、不下載影片本身。
+- **預覽圖**：新增連結、更換連結時在背景抓，縮成小圖存 R2（`thumb_key`，和照片縮圖同一個欄位）；LINE 傳來的與舊連結由排程補（`backfillLinkPreviews`，每 10 分鐘 8 個，`preview_at` 記「抓過了」不重試）。清單列、單一檔案頁、LINE 分享卡都用這張圖。YouTube 照舊用 YouTube 封面。
+- **Facebook／Instagram 影片**：`embed_url` 存官方嵌入播放器網址（`socialEmbedUrl`；Facebook 的 reel／videos／watch、Instagram 的 reel／tv／影片貼文）。有 `embedUrl` 的連結和 YouTube 一樣排在縮圖格與「影片」分類、右上角標影片長度；單一檔案頁按「播放影片」＝預覽區換成官方播放器（`EmbedFrame`，只有網頁版；App 版照舊「打開連結」）。
+- 限制（要照實告訴杜杜龍）：對方設成不公開、限定朋友、或不允許嵌入的影片抓不到／播不了，照舊顯示「打開連結」；這種影片不走全站播放器，所以沒有背景播放、逐字稿、進度記錄。

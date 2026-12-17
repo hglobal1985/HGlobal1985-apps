@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { useHeaderSlot } from "@/ui/header-slot";
 import { channelTitle } from "./channel-title";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { SafeImage } from "@/ui/safe-image";
+import { api, resolveUrl, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -180,13 +181,13 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const fs2 = sortOneLine ? 15 : Math.max(9, Math.min(13, fs1 - 5));
   const dateKey = (x: LockerItem | LockerSearchHit) => (by === "file" ? thumbDateText(thumbDateOf(x)).replace(/\//g, "-") : x.createdAt);
   const sorted = [...pool].sort((a, b) => { const da = dateKey(a), db = dateKey(b); return (da < db ? 1 : da > db ? -1 : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0) * dir; });
-  const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab || (tab === "video" && !!lockerYoutubeId(x)))); // YouTube 影片連結同時列在「影片」與「連結」
+  const items = sorted.filter((x) => tab === "all" || (tab === "audio" ? isLockerAudio(x) : tab === "file" ? x.kind === "file" && !isLockerAudio(x) : x.kind === tab || (tab === "video" && (!!lockerYoutubeId(x) || !!x.embedUrl)))); // YouTube 影片連結同時列在「影片」與「連結」
   const folders = hits === undefined ? data.folders.filter((f) => hit(f.name)) : (hits?.folders ?? []);
   /** 搜尋結果多帶「在誰的儲存櫃、哪個資料夾」與文字內容片段。 */
   const whereOf = (it: LockerItem | LockerSearchHit) => ("ownerName" in it ? [it.ownerSub !== owner ? `${it.ownerName}的儲存櫃` : "", it.folderName].filter(Boolean).join(" › ") : "folderName" in it && it.folderName ? `📁 ${it.folderName}` : "");
   // YouTube 影片連結（杜杜龍 2026-12-16）和影片一樣排在縮圖格：有縮圖、播放鈕、長度，點了直接在站內播放。
-  const media = items.filter((x) => x.kind === "image" || x.kind === "video" || !!lockerYoutubeId(x));
-  const rows = items.filter((x) => (x.kind === "link" && !lockerYoutubeId(x)) || x.kind === "file");
+  const media = items.filter((x) => x.kind === "image" || x.kind === "video" || !!lockerYoutubeId(x) || !!x.embedUrl); // Facebook／Instagram 影片連結也排在縮圖格（杜杜龍 2026-12-18）
+  const rows = items.filter((x) => (x.kind === "link" && !lockerYoutubeId(x) && !x.embedUrl) || x.kind === "file");
   // 點任何檔案、連結＝直接進它專屬的檔案分享頁（杜杜龍 2026-12-17：不再先跳上拉選單；播放、下載、管理都在那一頁）。
   const open = (it: LockerItem) => router.push(`${itemHref(it.id)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}` as never);
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
@@ -318,7 +319,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
             <CompactRow
               key={it.id}
               titleLines={2}
-              leading={<View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
+              leading={it.kind === "link" && it.thumbUrl ? <SafeImage source={{ uri: resolveUrl(it.thumbUrl) }} style={styles.rowIcon} resizeMode="cover" /> : <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
               title={it.name}
               meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), canEdit ? levelInfo(it.level).short : ""].filter(Boolean).join("・")} />}
               label={`${isLockerAudio(it) ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[it.kind]}：${it.name}`}

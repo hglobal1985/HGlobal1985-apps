@@ -87,6 +87,8 @@ export type LockerItem = {
   url: string;
   /** 縮圖（照片、影片的預覽圖）；沒有為 null。 */
   thumbUrl: string | null;
+  /** Facebook／Instagram 影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
+  embedUrl?: string | null;
   /** 下載用網址（檔名正確）；連結沒有。 */
   downloadUrl: string | null;
   mime: string;

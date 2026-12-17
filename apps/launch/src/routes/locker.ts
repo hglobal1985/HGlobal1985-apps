@@ -10,6 +10,7 @@ import { cleanSlug } from "../core/album-paths.ts";
 import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
+import { fillLinkPreview } from "../core/link-preview.ts";
 import { audioUrl } from "../media.ts";
 import { loadMediaTr } from "../core/media-tr.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
@@ -568,6 +569,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const level = await lockerNewLevel(ctx.db, row.owner_sub, b.level);
       const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level }));
       await saveNewRule(ctx, id, await ruleFor(ctx, level, (b as { rule?: unknown }).rule));
+      // 連結的預覽圖、Facebook／Instagram 站內播放資訊（杜杜龍 2026-12-18）：背景抓，不讓新增變慢；沒抓成排程會補。
+      if (id && ctx.defer) ctx.defer(fillLinkPreview(ctx.env, id).catch(() => undefined));
       return { id };
     },
   ],
@@ -921,6 +924,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           ctx.db.prepare("UPDATE locker_items SET url = ? WHERE id = ?").bind(u.href.slice(0, 2000), it.id),
           ...(oldYt && newYt && oldYt !== newYt ? [ctx.db.prepare("INSERT OR IGNORE INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) SELECT ?1, r2_key, bytes, seconds, mime, created_at, used_at FROM yt_audio_files WHERE video_id = ?2").bind(newYt, oldYt)] : []),
         ]);
+        // 換了連結：預覽圖與站內播放資訊重新抓（抓不到新圖就留著舊圖）。
+        await ctx.db.prepare("UPDATE locker_items SET embed_url = NULL, preview_at = NULL WHERE id = ?").bind(it.id).run();
+        if (ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
         return { ok: true };
       }
       const src = (await itemRow(ctx, str(b.fromId, 60))) ?? fail(404, "not_found", "找不到新上傳的檔案，請再試一次");

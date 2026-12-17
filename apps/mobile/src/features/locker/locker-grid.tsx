@@ -175,7 +175,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: GAP }}>
             {sec.items.map((it) => {
               const ytId = lockerYoutubeId(it);
-              const isVideo = it.kind === "video" || !!ytId;
+              const isVideo = it.kind === "video" || !!ytId || !!it.embedUrl;
               // 一欄、兩欄的大圖用原圖（縮圖放大會糊）；影片、YouTube 用預覽圖。
               const big = cols <= 2 && it.kind === "image" && it.url;
               const src = ytId ? youtubeThumbUrl(ytId) : big ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;

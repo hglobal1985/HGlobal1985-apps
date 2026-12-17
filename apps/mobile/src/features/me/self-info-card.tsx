@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 import { StyleSheet, View } from "react-native";
 import { FOUNDER_TITLE, MemberHeader } from "@/features/member-header";
-import { centerTitle } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { Pill } from "@/ui";
@@ -17,7 +16,7 @@ export function SelfInfoCard({ jobTitle, withPills, ...props }: Omit<ComponentPr
   const prof = useApi<{ jobTitle?: string }>(own ? "/me/central-profile" : null);
   // 檢視身份（杜杜龍 2026-12-15）：被檢視者的職稱由 /me 一起帶回（member.jobTitle），不能讀 /me/central-profile（要本人 Token）。
   const viewAsTitle = jobTitle === undefined && props.member.viewAs ? (props.member.jobTitle ?? null) : undefined;
-  const head = <MemberHeader {...props} hideInfo={withPills ? !!props.member.center || props.hideInfo : props.hideInfo} jobTitle={jobTitle !== undefined ? jobTitle : viewAsTitle !== undefined ? viewAsTitle : (prof.data?.jobTitle ?? null)} />;
+  const head = <MemberHeader {...props} hideInfo={props.hideInfo} jobTitle={jobTitle !== undefined ? jobTitle : viewAsTitle !== undefined ? viewAsTitle : (prof.data?.jobTitle ?? null)} />;
   if (!withPills) return head;
   return (
     <View style={{ width: "100%", alignItems: "center" }}>
@@ -37,7 +36,7 @@ export function SelfPills({ member }: { member: ComponentProps<typeof MemberHead
     <View style={styles.pills}>
       {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
       {titles.some((t) => t !== FOUNDER_TITLE) ? titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
-      {member.center ? <Pill label={centerTitle(member.center)} tone="accent" /> : null}
+      {/* 中心膠囊已移除（杜杜龍 2026-12-17）：中心改寫在名字下方「系統＋中心 · 職稱」那一行。 */}
       {/* 檢視身份不顯示「測試帳號」（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）。 */}
       {member.demo && !member.viewAs ? <Pill label="測試帳號" tone="warning" /> : null}
     </View>

@@ -1,4 +1,4 @@
-import { pickTitleLine, splitTitles, useRotateTick } from "@/lib/rotate";
+import { splitTitles, useRotating } from "@/lib/rotate";
 import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { NO_LEGAL_NAME, type Member } from "@/api/client";
@@ -11,7 +11,7 @@ import { AppText, Icon } from "@/ui";
 import { AvatarManageSheet } from "@/features/avatar/avatar-manage";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { useApi } from "@/state/session";
-import { centerTitle } from "@/features/format";
+import { centerShort } from "@/features/format";
 import { BADGE_COL, BADGE_W, RankBadge, badgeBox } from "./rank-badge";
 
 /** 至尊模式頁獎章放大倍數（杜杜龍 2026-11-26：1.4→1.8，圖案本身只佔畫布約 64% 高，原本太小）。 */
@@ -63,11 +63,10 @@ const DOT = "\uFF65";
  * 中心用完整名稱（centerTitle：只拿掉尾巴的數字代碼），不再縮成四個字；沒有的項目就不顯示，全部沒有＝空字串。
  */
 export function memberInfoLine(m: { joinDate?: string | null; center?: string | null; system?: string | null }): string {
-  const center = (m.center ?? "").trim() ? centerTitle((m.center ?? "").trim()) : "";
+  // 杜杜龍 2026-12-17：中心不顯示「中心」二個字（centerShort：「新竹中心」→「新竹」），和系統相連＝「寰宇新竹」。
+  const center = (m.center ?? "").trim() ? centerShort((m.center ?? "").trim()) : "";
   const sys = (m.system ?? "").trim();
-  const where = `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
-  // 年資改成頭像右下角的等級泡泡（右下角有相機圖示時放左下；以前用 right: undefined 覆蓋，網頁版左右都生效、泡泡被拉成整條，2026-12-13 修正）（杜杜龍 2026-12-13），第二行不再寫「年資X年」。
-  return where;
+  return `${sys && !center.startsWith(sys) ? sys : ""}${center}` || sys;
 }
 /** 估算一行字的寬度（以字級為單位）：中文、全形≈1、數字英文≈0.58、半形點≈0.5（網頁不支援自動縮字，自己算）。 */
 const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFF60\u3000-\u303F\u2026]/.test(ch) ? 1 : ch === DOT ? 0.5 : 0.58), 0);
@@ -107,7 +106,10 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   // 第一行 名字＋獎銜；第二行「年資･會員編號･中心」強制一行（放不下自動縮字）；第三行 所有職稱，寫不下就在職稱之間自動換行，不截斷、不輪播。
   const titleList = splitTitles(jobTitle);
   const titleLine = titleList.join("、");
-  const info = hideInfo ? "" : memberInfoLine(member);
+  // 名字下方只有一行（杜杜龍 2026-12-17）：「系統＋中心 · 職稱」，職稱每秒輪播、一次只顯示一個（useRotating）。
+  const where = hideInfo ? "" : memberInfoLine(member);
+  const oneTitle = useRotating(titleList);
+  const info = [where, oneTitle].filter(Boolean).join(" · ");
   const infoFs = Math.max(9, fitFs(info));
   const cam = Math.max(20, Math.round(av * 0.36));
   // 本人的資訊卡（首頁、「我」、至尊模式頁）也和課程列表的大頭照一樣：有人物照就輪播（杜杜龍 2026-12-10；2026-12-13 起一秒一張、隨機順序）。
@@ -203,16 +205,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const titleFs = baseFs;
   // 職稱不論幾個只顯示一列（杜杜龍 2026-12-17，取代 2026-12-10「寫不下自動換行」）：一列放得下幾個完整職稱就放幾個，
   // 放不下的每秒隨機輪播（lib/rotate.ts 的 pickTitleLine）。avail＝這一列可用的寬度。
-  const tick = useRotateTick(titleList.length > 1);
-  const titleOne = (avail: number, center: boolean) => {
-    if (!titleLine) return null;
-    const text = avail ? pickTitleLine(titleList, tick, (t) => widthEm(t) * titleFs * k <= avail - 2) : titleList[0]!;
-    return (
-      <AppText accessibilityLabel={titleLine} variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: avail || undefined, fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2, textAlign: center ? "center" : "left" }}>
-        {text}
-      </AppText>
-    );
-  };
+  // 職稱已併進名字下方那一行（杜杜龍 2026-12-17「系統＋中心 · 職稱」），不再另起一列。
+  const titleOne = (_avail: number, _center: boolean) => null;
   const infoText = info ? (
     <View onLayout={(e) => setLineW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
       <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: infoFs, lineHeight: Math.round(infoFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>

@@ -21,7 +21,7 @@ import { centerKey } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null };
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
  * 這個人看得到這個權限的東西嗎（杜杜龍 2026-12-16 五種權限）：順位在 tier 以內就看得到；
@@ -68,7 +68,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -252,7 +252,7 @@ export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
 
 export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
   const link = r.kind === "link";
-  const [url, thumbUrl, downloadUrl] = link ? [r.url ?? "", null, null] : await Promise.all([rawUrl(env, r.r2_key), rawUrl(env, r.thumb_key), rawUrl(env, r.r2_key, { name: r.name, download: true })]);
+  const [url, thumbUrl, downloadUrl] = link ? [r.url ?? "", await rawUrl(env, r.thumb_key), null] : await Promise.all([rawUrl(env, r.r2_key), rawUrl(env, r.thumb_key), rawUrl(env, r.r2_key, { name: r.name, download: true })]);
   return {
     id: r.id,
     kind: r.kind,
@@ -267,6 +267,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     width: r.width,
     height: r.height,
     durationSec: r.duration_sec,
+    embedUrl: link ? (r.embed_url ?? null) : null,
     source: r.source === "upload" ? "upload" : "line",
     by: r.created_name,
     createdAt: r.created_at,

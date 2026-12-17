@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { isLockerAudio, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
 import { InlineAudio } from "@/features/player/audio-bar";
 import { engine } from "@/features/player/engine";
@@ -11,6 +12,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { BlurredContain } from "@/ui/stage-frame";
+import { EmbedFrame } from "./embed-frame";
 import { fileIcon, linkHost, openItemFile } from "./locker-util";
 import { LEVEL_TITLE, levelIcon } from "./locker-sheets";
 import { OfficePreview, isOfficeItem, officeAutoPreview, officeOff } from "./office-view";
@@ -32,6 +34,9 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const { c } = useTheme();
   const s = usePlayer();
   const it = data.item;
+  // Facebook／Instagram 影片（杜杜龍 2026-12-18）：按「播放影片」＝預覽區換成官方嵌入播放器，在站內直接播。
+  const embed = Platform.OS === "web" ? (it.embedUrl ?? null) : null;
+  const [embedOn, setEmbedOn] = useState(false);
   const yt = lockerYoutubeId(it);
   const audio = isLockerAudio(it);
   const text = isTextItem(it);
@@ -51,6 +56,14 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
         ) : (
           <PlayerSlot trackKey={track.key} fill />
         )}
+      </View>
+    );
+  }
+
+  if (embed && embedOn) {
+    return (
+      <View style={[box, { backgroundColor: "#000" }]}>
+        <EmbedFrame url={embed} title={it.name} />
       </View>
     );
   }
@@ -78,6 +91,8 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
         ? [play("播放聲音"), dl(ownerOnly)]
         : it.kind === "image"
           ? [{ icon: "expand-outline", label: "放大看圖", onPress: onZoom }, dl(ownerOnly)]
+          : embed
+            ? [{ icon: "play", label: "播放影片", onPress: () => setEmbedOn(true) }, { icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }]
           : it.kind === "link"
             ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
             : text
