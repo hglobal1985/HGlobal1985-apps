@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, createElement, useEffect, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
@@ -54,8 +54,11 @@ export async function saveText(name: string, text: string, /** 檔名結尾（�
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** 摘要與逐字稿內文的行高＝字體大小的 1 倍（杜杜龍 2026-12-17「行高改成 1」；內文字 16）。 */
-export const TEXT_TIGHT = 16;
+/** 摘要與逐字稿內文的行高＝字體大小的 1.1 倍（杜杜龍 2026-12-17「行高改 1.1」；內文字 16 → 18）。 */
+export const TEXT_TIGHT = 18;
+
+/** 網頁用的一般區塊（不是彈性排版）：裡面才能讓按鈕靠右浮著、文字繞著排。 */
+const WebBlock = ({ children }: { children?: ReactNode }) => createElement("div", { style: { display: "block" } }, children);
 
 /** 修改逐字稿某一個段落的面板（上一頁、取消時有沒存的內容會先詢問，EditSheet 內建）。清空再儲存＝刪掉這一段。 */
 export function ParaSheet({ initial, onClose, onSave, title = "修改這一段", label = "這一段的文字", hint = "只改文字，不會重新辨識、不扣分鐘。整段清空再儲存＝刪掉這一段。影片上的 CC 字幕會同步換成改過的文字。", done = "已修改這一段" }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<unknown>; title?: string; label?: string; hint?: string; done?: string }) {
@@ -162,9 +165,12 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const canTurnOn = fromAudio ? !!tr : !noQuota || done || !!tr?.enabled;
   const trPct = tr && running && !fetching && tr.partsTotal ? (tr.partsDone / tr.partsTotal) * 100 : null;
   const progress = fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
+  const floatTools = Platform.OS === "web" && !canEditText;
+  const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>
-      <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 逐字稿</AppText>
+      {/* 「AI 逐字稿」小標只在上傳者的管理卡顯示；一般瀏覽不顯示（杜杜龍 2026-12-17），第一行文字和摘要分頁同一個位置。 */}
+      {isUploader ? <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 逐字稿</AppText> : null}
       {isUploader ? (
         <>
           <Check label="啟用 AI 逐字稿（把聲音轉成文字，顯示在這一頁）" value={!!tr?.enabled} disabled={busy || !canTurnOn} onChange={(v) => void toggle(v)} />
@@ -205,7 +211,9 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           {tr?.enabled ? null : <AppText variant="caption" tone="muted">目前沒有啟用，別人看不到；只有你看得到下面已經轉好的文字。</AppText>}
           {/* 杜杜龍 2026-12-17：下載、分享改成右上角兩個線條圖示（不要中文字的大按鈕）；文字直接全部顯示、沒有展開收起；
               同一段裡行距緊、段與段之間留大空隙才看得出分段。 */}
-          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.xs, marginVertical: -space.xs }}>
+          {/* 網頁：下載、分享兩顆鈕靠右上角「浮」著，文字從第一行開始繞著它排（第一行位置和摘要分頁一樣，不被按鈕往下擠）。 */}
+          <Wrap>
+          <View style={[{ flexDirection: "row", justifyContent: "flex-end", gap: space.xs }, floatTools ? ({ float: "right", marginTop: -10, marginRight: -8, marginLeft: space.sm } as object) : { marginVertical: -space.xs }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="下載逐字稿文字檔" hitSlop={6} onPress={() => void saveText(name, text)} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
               <Icon name="download-outline" size={26} color={c.accent} />
             </Pressable>
@@ -226,12 +234,11 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               </View>
             </>
           ) : (
-            <View style={{ gap: space.xl }}>
-              {paras(text).map((para, i) => (
-                <AppText key={i} selectable style={{ lineHeight: TEXT_TIGHT }}>{para}</AppText>
-              ))}
-            </View>
+            paras(text).map((para, i) => (
+              <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, floatTools ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>{para}</AppText>
+            ))
           )}
+          </Wrap>
           {edit ? <ParaSheet initial={blocks.find((b) => b.n === edit.n && b.j === edit.j)?.para ?? ""} onClose={() => setEdit(null)} onSave={savePara} /> : null}
         </>
       ) : null}
