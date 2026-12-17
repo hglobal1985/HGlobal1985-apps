@@ -71,7 +71,7 @@ export function createWorker(staticFiles: StaticFiles) {
         const base = found ?? (await defaultShareMeta(env.DB, url).catch(() => null));
         // Line儲存櫃網址（/TW9475831/LINE）：標題＝會員暱稱、縮圖＝會員大頭照（杜杜龍 2026-12-12）。
         const lockerCard = await lockerShareCard(env, env.DB, url.pathname, url.origin).catch(() => null);
-        const meta = base && lockerCard ? { ...base, title: lockerCard.title, ...(lockerCard.image ? { image: lockerCard.image } : {}) } : base;
+        const meta = base && lockerCard ? { ...base, title: lockerCard.title, ...(lockerCard.description ? { description: lockerCard.description } : {}), ...(lockerCard.image ? { image: lockerCard.image } : {}) } : base;
         if (meta) {
           const headers = new Headers(res.headers);
           headers.delete("content-length");
