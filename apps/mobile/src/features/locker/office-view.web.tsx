@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BTN, Shell } from "./file-view.web";
 import { openBook, slimOffice, type Book, type Sheet, type SlimProgress } from "./office-zip";
 
@@ -197,7 +197,7 @@ export function OfficePreview({ url, name }: { url: string; name: string }) {
 
 const TAB = { ...BTN, minHeight: 44, borderRadius: 22, padding: "0 16px", font: "700 15px system-ui, sans-serif", whiteSpace: "nowrap", flexShrink: 0 } as const;
 /** 全螢幕看文件：下方「大小」拉桿（10%～400%；簡報縮到 100% 以下＝小縮圖牆），手機可兩指開合；手機返回鍵＝關閉。 */
-export function OfficeViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+export function OfficeViewer({ url, title, onClose, extra }: { url: string; title: string; onClose: () => void; extra?: ReactNode }) {
   const kind = kindOf(title);
   const [zoom, setZoom] = useState(1);
   const [tab, setTab] = useState(0);
@@ -211,6 +211,7 @@ export function OfficeViewer({ url, title, onClose }: { url: string; title: stri
       title={title}
       label="閱讀文件"
       onClose={onClose}
+      extra={extra}
       footer={
         <div style={{ background: "#141716", padding: "8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px)" }}>
           {kind === "xlsx" && bk.book && bk.book.names.length > 1 ? (

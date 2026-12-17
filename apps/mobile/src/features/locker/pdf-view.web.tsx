@@ -153,7 +153,7 @@ function PdfThumb({ url, n, w, onPick }: { url: string; n: number; w: number; on
     </button>
   );
 }
-export function PdfViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+export function PdfViewer({ url, title, onClose, extra }: { url: string; title: string; onClose: () => void; extra?: ReactNode }) {
   const [n, setN] = useState(1);
   // 放大倍數（杜杜龍 2026-12-17）：手機用兩指開合、電腦用下方的橫向拉桿（10%～400%）；放大後可以左右上下拖著看。
   // 縮到 100% 以下＝小縮圖牆（一次看很多頁，越縮越小；點一頁回到 100% 看那一頁）。
@@ -241,6 +241,7 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
     <div role="dialog" aria-label={`閱讀文件：${title}`} style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#1c1f1e", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px", color: "#fff" }}>
         <div style={{ flex: 1, minWidth: 0, font: "700 17px system-ui, sans-serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        {extra}
         <button type="button" aria-label="關閉文件" onClick={onClose} style={{ ...BTN, minWidth: 0, background: "rgba(255,255,255,0.14)", display: "flex", alignItems: "center", gap: 6 }}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           關閉

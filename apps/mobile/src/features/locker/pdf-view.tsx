@@ -5,6 +5,6 @@ export const isPdfItem = (it: { name: string; mime?: string }) => /\.(pdf|ai)$/i
 export function PdfFirstPage(_p: { url: string; fallback: ReactNode }) {
   return <>{_p.fallback}</>;
 }
-export function PdfViewer(_p: { url: string; title: string; onClose: () => void }) {
+export function PdfViewer(_p: { url: string; title: string; onClose: () => void; extra?: ReactNode }) {
   return null;
 }
