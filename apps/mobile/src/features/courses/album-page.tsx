@@ -1,6 +1,6 @@
-import { router } from "expo-router";
+import { leavePage } from "@/lib/nav-trail";
 import { useEffect } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { AlbumThemed } from "@/features/courses/album-ink";
 import { AlbumViewer } from "@/features/courses/edm-viewer";
 import { AlbumAddFab } from "@/features/uploads/add-fab";
@@ -17,11 +17,7 @@ import { HeaderSlotScreen } from "@/ui/header-slot";
 export function AlbumPage() {
   const { c } = useTheme();
   useEffect(() => () => setAlbumDirect(null), []); // 離開相簿頁：清掉「從中心卡直接開」的標記
-  const leave = () => {
-    if (router.canGoBack()) return router.back();
-    if (Platform.OS === "web" && typeof window !== "undefined") return window.location.replace("/courses");
-    router.replace("/courses");
-  };
+  const leave = () => leavePage("/courses", { hard: true });
   return (
     // 相簿頁跟著全站配色（杜杜龍 2026-12-09：預設不要黑色系，系統切暗色才變暗；單張看圖仍是黑底）。
     <View style={{ flex: 1, backgroundColor: c.background }}>

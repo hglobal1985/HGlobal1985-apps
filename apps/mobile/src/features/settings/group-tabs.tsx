@@ -2,7 +2,6 @@ import { router } from "expo-router";
 import { useEffect } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useModeProfile } from "@/lib/app-mode";
-import { noteSwap } from "@/lib/nav-trail";
 import { runGuarded } from "@/lib/unsaved-guard";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
@@ -22,7 +21,6 @@ import { canSeeItem, findSettingsRoute, tabEntries, touchRecent } from "./menu";
  * 這時馬上換頁會被它退回原頁；所以等那一筆退掉（最多等 1 秒）再換。
  */
 function switchTo(path: string): void {
-  noteSwap(); // 切同組分頁＝同一頁裡換標籤：按返回要回到真正的上一頁，不是上一個標籤
   if (Platform.OS !== "web" || typeof window === "undefined") return router.replace(path as never);
   let n = 0;
   const tick = () => {
