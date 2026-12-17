@@ -159,7 +159,8 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
   if (row?.status === "done") {
     await db.batch([
       db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
-      db.prepare("UPDATE locker_transcripts SET enabled = 1, member_sub = ?, status = 'queued', parts_total = ?, note = '', tries = 0, updated_at = ? WHERE item_id = ?").bind(by, partsOf(it.duration_sec), now, it.id),
+      // 上傳的檔案（不是連結）重做時把「已切好段」的記號清掉，讓它重新切段（MP3 直接切段的聲音位置轉完就刪了）。
+      db.prepare(`UPDATE locker_transcripts SET enabled = 1, member_sub = ?, status = 'queued', parts_total = ?, note = '', tries = 0, updated_at = ?${it.kind === "link" ? "" : ", src = ''"} WHERE item_id = ?`).bind(by, partsOf(it.duration_sec), now, it.id),
     ]);
     return { ok: true };
   }
@@ -190,6 +191,27 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   if (total && done >= total) {
     await setRow(db, it.id, "done", "");
     return false;
+  }
+  // 大的 MP3（杜杜龍 2026-12-17 回報 98MB 的 MP3 卡在 0%）：影片處理服務取不出純 MP3 的聲音，改成直接照檔案內容每 60 秒切一段（和 YouTube 聲音檔同一套），
+  // 聲音段的位置指向原始檔本身（不另存、不刪原始檔），之後走「已切好段」的流程。
+  if (!single && (/\.mp3$/i.test(it.r2_key) || /audio\/(mpeg|mp3|mpeg3)/i.test(it.mime))) {
+    const bucket = env.MEDIA;
+    const srcKey = it.r2_key;
+    const read = async (offset: number, length: number) => {
+      const o = await bucket.get(srcKey, { range: { offset, length } });
+      if (!o) throw Error("找不到檔案");
+      return new Uint8Array(await new Response(o.body).arrayBuffer());
+    };
+    const parts = await mp3Parts(read, it.bytes, PART_SEC).catch(() => null);
+    if (parts?.length && parts.length <= AUDIO_PARTS_MAX) {
+      await db.batch([
+        db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(it.id),
+        db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
+        db.prepare("UPDATE locker_transcripts SET src = 'upload', src_key = '', parts_total = ?, tries = 0, note = '', status = 'working', updated_at = ? WHERE item_id = ?").bind(parts.length, new Date().toISOString(), it.id),
+        ...parts.map((x, i) => db.prepare("INSERT OR REPLACE INTO locker_transcript_audio (item_id, part, r2_key, seconds, bytes, off, len) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(it.id, i, srcKey, x.seconds, x.length, x.offset, x.length)),
+      ]);
+      return true;
+    }
   }
   // 這一段幾分鐘（最後一段可能不滿 1 分鐘）
   const minutes = single ? Math.max(0.1, (it.duration_sec || 60) / 60) : it.duration_sec > 0 ? Math.max(0.1, Math.min(1, (it.duration_sec - done * PART_SEC) / 60)) : 1;
@@ -243,7 +265,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
     }
     await refundAi(db, est);
     const tries = row.tries + 1;
-    await setRow(db, it.id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : "", `, tries = ${tries}`);
+    await setRow(db, it.id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : `第 ${tries} 次沒成功（${msg.slice(0, 80)}），自動再試`, `, tries = ${tries}`);
     return false;
   }
   const day = twDay();
@@ -289,6 +311,8 @@ const AUDIO_PARTS_MAX = 600;
  */
 export const YT_KEEP_PREFIX = "yt-audio/";
 export const isKeptAudio = (key: string | null | undefined): boolean => !!key && key.startsWith(YT_KEEP_PREFIX);
+/** 可以刪的暫存聲音：只有逐字稿自己產生的（路徑裡有 `/tr-檔案編號/`）。會員上傳的原始檔、永久保留的 YouTube 聲音檔一律不可刪（MP3 原始檔直接切段時，聲音段的位置指向原始檔本身）。 */
+const isTempAudio = (key: string | null | undefined): boolean => !!key && !isKeptAudio(key) && /\/tr-[^/]+\//.test(key);
 export const ytKeepKey = (videoId: string): string => `${YT_KEEP_PREFIX}${videoId}.mp3`;
 /** 這支影片有沒有已經保存的聲音檔（檔案真的還在才算）。 */
 export async function keptYtAudio(env: Env, db: D1Database, videoId: string): Promise<{ key: string; size: number } | null> {
@@ -308,12 +332,12 @@ export async function bindYtAudio(db: D1Database, videoId: string, key: string, 
 /** 刪掉這個檔案所有還留著的聲音段（重新上傳、刪除檔案時）。 */
 export async function clearAudio(env: Env, db: D1Database, itemId: string): Promise<void> {
   const { results } = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
-  if (env.MEDIA) for (const r of results) if (!isKeptAudio(r.r2_key)) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
+  if (env.MEDIA) for (const r of results) if (isTempAudio(r.r2_key)) await env.MEDIA.delete(r.r2_key).catch(() => undefined);
   await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
   // 伺服器自動取得的整個聲音檔
   const src = await db.prepare("SELECT src_key FROM locker_transcripts WHERE item_id = ?").bind(itemId).first<{ src_key: string }>().catch(() => null);
   if (src?.src_key) {
-    if (!isKeptAudio(src.src_key)) await env.MEDIA?.delete(src.src_key).catch(() => undefined);
+    if (isTempAudio(src.src_key)) await env.MEDIA?.delete(src.src_key).catch(() => undefined);
     await db.prepare("UPDATE locker_transcripts SET src_key = '' WHERE item_id = ?").bind(itemId).run().catch(() => undefined);
   }
 }
@@ -729,7 +753,7 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
     }
     await refundAi(db, est);
     const tries = row.tries + 1;
-    await setRow(db, row.item_id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : "", `, tries = ${tries}`);
+    await setRow(db, row.item_id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `轉換失敗：${msg.slice(0, 120)}` : `第 ${tries} 次沒成功（${msg.slice(0, 80)}），自動再試`, `, tries = ${tries}`);
     return false;
   }
   const polished = text ? await polishText(env, db, text) : null;
@@ -739,7 +763,7 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
     db.prepare("UPDATE locker_transcripts SET model = ?, tries = 0 WHERE item_id = ?").bind(model, row.item_id),
     db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ? AND part = ?").bind(row.item_id, done),
   ]);
-  if (!(a.len > 0)) await env.MEDIA.delete(a.r2_key).catch(() => undefined); // 轉完就刪掉這段聲音
+  if (!(a.len > 0) && isTempAudio(a.r2_key)) await env.MEDIA.delete(a.r2_key).catch(() => undefined); // 轉完就刪掉這段聲音
   const finished = done + 1 >= row.parts_total;
   if (finished) await clearAudio(env, db, row.item_id); // 整個聲音檔（伺服器自動取得的）全部轉完才刪
   await setRow(db, row.item_id, finished ? "done" : "working", "");

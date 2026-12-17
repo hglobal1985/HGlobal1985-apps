@@ -1,10 +1,11 @@
-import { View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, View } from "react-native";
 import type { TrAudioStats } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, Section } from "@/ui";
+import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, Section } from "@/ui";
 
 /**
  * 設定 › 逐字稿音檔容量（杜杜龍 2026-12-17，只有超級管理員；只能看）：逐字稿用到的聲音檔佔多少雲端空間。
@@ -51,8 +52,31 @@ export default function TrAudioScreen() {
   const perHour = knownHours > 0 ? knownBytes / knownHours : 0;
   const maxMonth = Math.max(1, ...kept.byMonth.map((m) => m.bytes));
   const diff = r2 ? Math.abs(r2.keptBytes - kept.bytes) > 1024 * 1024 || r2.keptCount !== kept.count : false;
+  const JOB: Record<string, string> = { queued: "排隊中", working: "轉換中", paused: "暫停（之後自動接著做）", failed: "失敗", done: "已完成" };
   return (
     <Screen header={false}>
+      {/* Line儲存櫃逐字稿進度（杜杜龍 2026-12-17：後台要看得到哪個檔案正在轉、轉到哪） */}
+      <Section title="Line儲存櫃逐字稿進度">
+        <Card>
+          {data.jobs?.length ? (
+            data.jobs.map((j) => (
+              <Pressable key={j.itemId} accessibilityRole="link" accessibilityLabel={`打開 ${j.name}`} onPress={() => router.push(`/f/${j.itemId}` as never)} style={{ gap: 4, paddingVertical: 6 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
+                  <AppText numberOfLines={1} style={{ flex: 1, fontWeight: "700" }}>{j.name || j.itemId}</AppText>
+                  <AppText style={{ fontWeight: "700", color: j.status === "failed" ? c.danger : j.status === "done" ? c.textMuted : c.accentText }}>{JOB[j.status] ?? j.status}</AppText>
+                </View>
+                {j.status === "done" ? null : <Bar value={j.done} total={Math.max(1, j.total)} color={j.status === "failed" ? c.danger : c.accent} />}
+                <AppText variant="caption" tone="muted">{[j.owner, `${j.done} / ${j.total || "?"} 分鐘`, j.tries ? `已重試 ${j.tries} 次` : "", `最後動靜 ${j.updatedAt.slice(5, 16).replace("T", " ")}（世界標準時間）`].filter(Boolean).join("・")}</AppText>
+                {j.note ? <AppText variant="caption" style={{ color: j.status === "failed" ? c.danger : c.textMuted }}>{j.note}</AppText> : null}
+              </Pressable>
+            ))
+          ) : (
+            <AppText tone="muted">目前沒有儲存櫃的逐字稿工作。</AppText>
+          )}
+          <Button variant="secondary" label="重新整理進度" icon="refresh-outline" onPress={reload} fullWidth />
+        </Card>
+      </Section>
+
       <Section title="目前佔用">
         <Card>
           <AppText variant="display">{size(total)}</AppText>
