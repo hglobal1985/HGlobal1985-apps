@@ -33,10 +33,24 @@ const write = (t: string[]) => {
     /* 存不進去就算了，退回預設上一層 */
   }
 };
+/**
+ * 下一次換頁是「同一頁裡切標籤」（例如設定功能頁上方的同組分頁），不是真的去下一頁（杜杜龍 2026-12-17 回報：
+ * 切了幾個標籤後按返回，一直在標籤之間來回、永遠回不到上一頁）：新網址取代紀錄裡目前這一筆，不多記一步。
+ */
+let swapNext = false;
+export function noteSwap(): void {
+  swapNext = true;
+  setTimeout(() => (swapNext = false), 3000); // 換頁沒有發生（被未儲存提醒擋下…）就作廢，不影響之後真的換頁
+}
 /** 記下現在這個網址。 */
 export function noteNav(url: string): void {
   if (!web || /^\/preview(\/|$)/.test(url)) return;
-  write(trailPush(read(), url));
+  const t = read();
+  if (swapNext && t.length && t[t.length - 1] !== url) {
+    swapNext = false;
+    t.pop();
+  }
+  write(trailPush(t, url));
 }
 /** 沒有上一頁可回時：回傳這個分頁實際走過的上一個網址（並把目前這一頁從紀錄拿掉）；沒有紀錄回 null。 */
 export function trailBack(current: string): string | null {
@@ -51,7 +65,10 @@ export function NavTrailRecorder(): null {
   const params = useGlobalSearchParams();
   const key = JSON.stringify(params);
   useEffect(() => {
-    if (web && typeof location !== "undefined") noteNav(location.pathname + location.search);
+    if (!web || typeof location === "undefined") return;
+    // 晚一點點再讀網址：畫面換頁的當下，瀏覽器網址列還沒更新（原本會記到上一頁的網址、慢一步，杜杜龍 2026-12-17 回報返回在兩頁之間來回的原因）。
+    const id = setTimeout(() => noteNav(location.pathname + location.search), 80);
+    return () => clearTimeout(id);
   }, [path, key]);
   return null;
 }
