@@ -248,36 +248,80 @@ export type CaptionCue = { s: number; e: number; t: string };
 export type LessonCaptions = { enabled: boolean; defaultOn: boolean; size: number; cues: CaptionCue[] };
 /**
  * 把 Whisper 回傳的時間軸整理成字幕句子（[開始秒, 結束秒, 文字]，秒數從這一段聲音的開頭算起）。
- * 有逐字時間（words）就照字數與標點切成短句（一句最多 maxChars 個字）；沒有就用整段（segments）。
+ * 有逐字時間（words）就照「語意」切成短句（杜杜龍 2026-12-17 回報：原本湊滿字數就硬切，句子被切在中間）：
+ * 1. 句號、問號、驚嘆號＝一定切；2. 逗號、頓號＝夠長（5 個字以上）就切；3. 講話停頓（兩個字之間隔 0.45 秒以上）＝切；
+ * 4. 都沒有而快超過字數時：往後多看幾個字（最多超出 CC_OVER 個字）找標點或停頓；還是沒有，就退回這一句裡「停頓最長」的地方切。
+ * 沒有逐字時間就用整段（segments）。
  */
+export const CC_OVER = 5;
 export function whisperCues(out: unknown, maxChars = 18): [number, number, string][] {
   const segs = ((out as { segments?: unknown })?.segments ?? []) as { start?: number; end?: number; text?: string; words?: { word?: string; start?: number; end?: number }[] }[];
   const r2 = (n: number) => Math.round(n * 100) / 100;
   const cues: [number, number, string][] = [];
   if (!Array.isArray(segs)) return cues;
+  type W = { word: string; start: number; end: number };
+  let run: W[] = [];
+  const END = /[。！？!?]$/;
+  const SOFT = /[，、；：,;:]$/;
+  const emit = (ws: W[]) => {
+    const text = ws.map((w) => w.word).join("").trim().replace(/^[，。、！？,.!?\s]+/, "");
+    if (text && ws.length) cues.push([r2(ws[0]!.start), r2(Math.max(ws[ws.length - 1]!.end, ws[0]!.start + 0.3)), text]);
+  };
+  const cut = () => {
+    let i = 0;
+    while (i < run.length) {
+      let len = 0;
+      let pick = -1; // 在第幾個字後面切
+      let softAt = -1;
+      let gapAt = -1;
+      let gapBest = 0.2;
+      let j = i;
+      for (; j < run.length; j++) {
+        const w = run[j]!;
+        const word = w.word.trim();
+        len += word.length;
+        if (len > maxChars + CC_OVER && j > i) break;
+        const gap = j + 1 < run.length ? run[j + 1]!.start - w.end : 0;
+        if (END.test(word) && len >= 2) {
+          pick = j;
+          break;
+        }
+        if (len >= 5 && (SOFT.test(word) || gap >= 0.45)) {
+          softAt = j;
+          if (len >= maxChars * 0.5) break; // 夠長了，就在這個逗號／停頓切
+        }
+        if (len >= maxChars * 0.4 && len <= maxChars && gap > gapBest) (gapBest = gap), (gapAt = j);
+      }
+      if (pick < 0) {
+        if (j >= run.length && len <= maxChars + CC_OVER) pick = run.length - 1; // 剩下的整句放得下
+        else if (softAt >= 0) pick = softAt;
+        else if (gapAt >= 0) pick = gapAt;
+        else {
+          // 完全沒有標點與停頓：在字數上限切
+          let l2 = 0;
+          pick = i;
+          for (let k = i; k < run.length; k++) {
+            l2 += run[k]!.word.trim().length;
+            if (l2 > maxChars && k > i) break;
+            pick = k;
+          }
+        }
+      }
+      emit(run.slice(i, pick + 1));
+      i = pick + 1;
+    }
+    run = [];
+  };
   for (const sg of segs) {
-    const words = Array.isArray(sg.words) ? sg.words.filter((w) => typeof w.word === "string" && typeof w.start === "number" && typeof w.end === "number") : [];
+    const words = (Array.isArray(sg.words) ? sg.words.filter((w) => typeof w.word === "string" && typeof w.start === "number" && typeof w.end === "number") : []) as W[];
     if (!words.length) {
+      cut();
       const text = (sg.text ?? "").trim();
       if (text && typeof sg.start === "number" && typeof sg.end === "number") cues.push([r2(sg.start), r2(sg.end), text]);
       continue;
     }
-    let buf = "";
-    let st = words[0].start!;
-    let en = st;
-    const flush = () => {
-      const text = buf.trim().replace(/^[，。、！？,.!?\s]+/, "");
-      if (text) cues.push([r2(st), r2(Math.max(en, st + 0.3)), text]);
-      buf = "";
-    };
-    for (const w of words) {
-      if (!buf) st = w.start!;
-      buf += w.word;
-      en = w.end!;
-      const len = buf.trim().length;
-      if (len >= maxChars || (len >= 6 && /[，。！？,.!?；;]$/.test(w.word!.trim()))) flush();
-    }
-    flush();
+    run.push(...words); // 跨段落接起來一起切（Whisper 的段落邊界常常不在句子結尾）
   }
+  cut();
   return cues;
 }
