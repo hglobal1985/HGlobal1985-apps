@@ -51,22 +51,29 @@ function usePdfPage(url: string, n: number, fit: "width" | "contain", zoom = 1) 
       .then(async (doc) => {
         const page = await doc.getPage(Math.min(Math.max(1, n), doc.numPages));
         const cv = ref.current;
-        const box = cv?.parentElement;
+        // 量「外框」的寬度：閱讀器要量可捲動的那一層（標了 data-pdf-box），不能量緊貼畫布的那層——那層會跟著畫布變寬，倍數會越乘越大、最後整片白（杜杜龍 2026-12-17 回報）。
+        const box = (cv?.closest("[data-pdf-box]") as HTMLElement | null) ?? cv?.parentElement;
         if (dead || !cv || !box) return;
         const base = page.getViewport({ scale: 1 });
         const bw = box.clientWidth || 360;
         const bh = box.clientHeight || 480;
         const css = (fit === "contain" ? Math.min(bw / base.width, bh / base.height) : bw / base.width) * zoom;
-        // 放大時畫得更細，但畫布最寬 4096 點，避免手機記憶體不夠。
-        const dpr = Math.min(3, window.devicePixelRatio || 1, 4096 / (base.width * css));
+        // 放大時畫得更細，但畫布最寬 4096 點、總點數最多 1200 萬（超過手機會畫不出來變白）。
+        const dpr = Math.min(3, window.devicePixelRatio || 1, 4096 / (base.width * css), Math.sqrt(12e6 / (base.width * base.height * css * css)));
         const vp = page.getViewport({ scale: css * dpr });
-        cv.width = Math.round(vp.width);
-        cv.height = Math.round(vp.height);
-        cv.style.width = `${Math.round(vp.width / dpr)}px`;
-        cv.style.height = `${Math.round(vp.height / dpr)}px`;
-        const t = page.render({ canvasContext: cv.getContext("2d"), viewport: vp });
+        // 先畫在看不到的暫存畫布，畫好才一次換上去：重畫的過程畫面不會先變白。
+        const tmp = document.createElement("canvas");
+        tmp.width = Math.round(vp.width);
+        tmp.height = Math.round(vp.height);
+        const t = page.render({ canvasContext: tmp.getContext("2d"), viewport: vp });
         task = t;
         await t.promise;
+        if (dead) return;
+        cv.width = tmp.width;
+        cv.height = tmp.height;
+        cv.style.width = `${Math.round(vp.width / dpr)}px`;
+        cv.style.height = `${Math.round(vp.height / dpr)}px`;
+        cv.getContext("2d")?.drawImage(tmp, 0, 0);
         if (!dead) setState({ pages: doc.numPages, error: false, busy: false });
       })
       .catch((e: { name?: string }) => {
@@ -111,6 +118,11 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
     let live = 1;
     let w0 = 0;
     let h0 = 0;
+    // 兩指中間那一點在文件上的位置（比例）與在畫面上的位置：縮放時讓那一點留在手指下。
+    let fx = 0;
+    let fy = 0;
+    let mx = 0;
+    let my = 0;
     const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     const down = (e: TouchEvent) => {
       const cv = p.ref.current;
@@ -119,6 +131,12 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
       from = live = zoomRef.current;
       w0 = cv.clientWidth;
       h0 = cv.clientHeight;
+      const box = el.getBoundingClientRect();
+      const r = cv.getBoundingClientRect();
+      mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - box.left;
+      my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - box.top;
+      fx = (mx + box.left - r.left) / (w0 || 1);
+      fy = (my + box.top - r.top) / (h0 || 1);
     };
     const move = (e: TouchEvent) => {
       const cv = p.ref.current;
@@ -127,6 +145,8 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
       live = Math.min(ZOOM_MAX, Math.max(1, from * (dist(e) / start)));
       cv.style.width = `${Math.round((w0 * live) / from)}px`;
       cv.style.height = `${Math.round((h0 * live) / from)}px`;
+      el.scrollLeft = Math.max(0, (fx * w0 * live) / from - mx);
+      el.scrollTop = Math.max(0, (fy * h0 * live) / from - my);
     };
     const up = () => {
       if (!start) return;
@@ -159,8 +179,8 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
           關閉
         </button>
       </div>
-      <div ref={scroller} style={{ flex: 1, overflow: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-x pan-y" }}>
-        <div style={{ minWidth: "100%", minHeight: "100%", width: "max-content", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
+      <div ref={scroller} data-pdf-box="1" style={{ flex: 1, minHeight: 0, overflow: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-x pan-y", overscrollBehavior: "contain" }}>
+        <div style={{ minWidth: "100%", width: "max-content", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
           <canvas ref={p.ref} style={{ background: "#fff", display: "block" }} />
         </div>
         {p.error ? <div style={{ color: "#fff", padding: 24, textAlign: "center", font: "16px system-ui, sans-serif" }}>這份文件讀不出來，請改按「下載」。</div> : null}
@@ -188,6 +208,12 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
  * 注意：這代表檔案內容會經過微軟的伺服器（杜杜龍已知情並決定採用）；PDF 不走這裡，仍用 App 自己的閱讀器。
  */
 export const isOfficeItem = (it: { name: string }) => /\.(docx?|pptx?|xlsx?)$/i.test(it.name);
+/**
+ * 微軟線上檢視器的檔案大小上限：Word、PowerPoint 10MB，Excel 5MB（微軟的規定，超過它會顯示「File not found」，杜杜龍 2026-12-17 回報 144MB 的簡報打不開）。
+ * 超過的不交給微軟，畫面直接說明、請使用者按下載。
+ */
+export const officeLimitMb = (it: { name: string }) => (/\.xlsx?$/i.test(it.name) ? 5 : 10);
+export const officeTooBig = (it: { name: string; bytes?: number | null }) => (it.bytes ?? 0) > officeLimitMb(it) * 1024 * 1024;
 const officeSrc = (url: string, name: string) => {
   const abs = new URL(url, window.location.origin);
   if (abs.hostname === "localhost" || abs.hostname === "127.0.0.1") return null; // 本機網址微軟讀不到

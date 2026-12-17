@@ -15,3 +15,5 @@ export function OfficePreview(_p: { url: string; name: string }) {
 export function OfficeViewer(_p: { url: string; title: string; onClose: () => void }) {
   return null;
 }
+export const officeLimitMb = (it: { name: string }) => (/\.xlsx?$/i.test(it.name) ? 5 : 10);
+export const officeTooBig = (it: { name: string; bytes?: number | null }) => (it.bytes ?? 0) > officeLimitMb(it) * 1024 * 1024;
