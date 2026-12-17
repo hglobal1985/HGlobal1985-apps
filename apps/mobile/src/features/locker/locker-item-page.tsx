@@ -1,7 +1,7 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmDanger } from "@/features/confirm";
@@ -16,7 +16,8 @@ import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
-import { ItemPreview } from "./item-preview";
+import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
+import { useStageHeight } from "@/ui/stage-frame";
 import { lockerTrack } from "./item-track";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
@@ -55,6 +56,8 @@ type Tab = "comments" | "summary" | "transcript" | "info";
 /** 檔案頁內容（拆出來才能放「量影片長度」這類 hook）。 */
 function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { data: LockerItemPage; linkToken?: string; shareToken?: string; shareMode: boolean; focus?: string; reload: () => void }) {
   const { c } = useTheme();
+  const stageMin = useStageHeight();
+  const { height: winH } = useWindowDimensions();
   const { member } = useSession();
   const [zoom, setZoom] = useState(false);
   const [readText, setReadText] = useState(false);
@@ -94,7 +97,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`],
   ];
   return (
-    <Screen stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} />} tight gap={space.md}>
+    <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
       <PageHeader
         title={shareMode ? "分享的檔案" : LOCKER_NAME}

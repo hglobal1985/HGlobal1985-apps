@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { isLockerAudio, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
 import { InlineAudio } from "@/features/player/audio-bar";
 import { engine } from "@/features/player/engine";
@@ -17,8 +17,8 @@ import { saveText } from "./transcript-card";
 
 /**
  * 檔案分享頁上半部的預覽區（杜杜龍 2026-12-17 定案）：
- * - 不論哪一種檔案，高度一律＝螢幕的一半，固定在上面不跟著捲動（Screen 的 stage）。
- * - 「開啟」鈕依檔案類型疊在正中間（播放影片／播放聲音／放大看圖／打開文件／打開連結／看全文）；可以下載的檔案，「下載」鈕同款綠色、並排在旁邊。
+ * - 不論哪一種檔案，一開始高度＝螢幕的一半；頁面往上捲時跟著縮小，縮到和課程教材封面一樣高（useStageHeight）就停住固定（杜杜龍 2026-12-17）。
+ * - 「開啟」鈕依檔案類型疊在預覽區下緣（靠下對齊）（播放影片／播放聲音／放大看圖／打開文件／打開連結／看全文）；可以下載的檔案，「下載」鈕同款綠色、並排在旁邊。
  * - 下載規則：照片、影片、聲音檔只有上傳者本人可以下載（別人看得到按鈕、灰色）；YouTube 影片沒有下載、也不提供 YouTube 連結；
  *   文件大家都能下載；連結、純文字按下載＝存成 .txt 文字檔。
  * - 影片、YouTube 按播放＝交給全站播放器（和課程教材同一個，離開頁面自動縮成小視窗、小圓圖）；
@@ -26,7 +26,6 @@ import { saveText } from "./transcript-card";
  */
 export function ItemPreview({ data, track, onZoom, onReadText }: { data: LockerItemPage; /** 可以播放的檔案才有。 */ track: Track | null; onZoom: () => void; onReadText: () => void }) {
   const { c } = useTheme();
-  const { height } = useWindowDimensions();
   const s = usePlayer();
   const it = data.item;
   const yt = lockerYoutubeId(it);
@@ -34,7 +33,7 @@ export function ItemPreview({ data, track, onZoom, onReadText }: { data: LockerI
   const text = isTextItem(it);
   const active = !!track && s.track?.key === track.key;
   const excerpt = useItemText(text ? it : null);
-  const box = { height: Math.round(height * PREVIEW_RATIO), backgroundColor: c.surfaceMuted };
+  const box = { height: "100%" as const, backgroundColor: c.surfaceMuted }; // 高度由外框決定（Screen 的 stageCollapse：一開始半個螢幕，往上捲縮到課程封面的高度）
 
   if (active && track) {
     return (
@@ -83,7 +82,7 @@ export function ItemPreview({ data, track, onZoom, onReadText }: { data: LockerI
           <AppText tone="muted" style={{ lineHeight: 26, opacity: 0.75 }} numberOfLines={12}>{excerpt.text ?? excerpt.error ?? ""}</AppText>
         </View>
       ) : (
-        <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 96, paddingHorizontal: space.lg }]}>
+        <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 76, paddingHorizontal: space.lg }]}>
           <Icon name={audio ? "musical-notes-outline" : fileIcon(it)} size={72} color={c.accent} />
           {it.kind === "link" ? <AppText tone="muted" numberOfLines={1}>{linkHost(it.url)}</AppText> : null}
         </View>
@@ -106,6 +105,6 @@ type Pill = { icon: IconName; label: string; /** 有值＝灰色，點了跳出�
 
 const styles = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
-  pills: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md, maxWidth: "100%" },
+  pills: { position: "absolute", left: 0, right: 0, bottom: space.md, justifyContent: "center", flexDirection: "row", gap: space.sm, paddingHorizontal: space.md, maxWidth: "100%" },
   pill: { minHeight: 52, borderRadius: 26, paddingHorizontal: 22, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, flexShrink: 1, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
 });
