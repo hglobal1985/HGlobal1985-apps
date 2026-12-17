@@ -93,11 +93,20 @@ export const materialLike = (r: { invite_only: number; is_list: number; price_tw
 /** 同一個判斷的 SQL 版（FROM courses 的查詢用）。 */
 export const MATERIAL_LIKE_SQL = `(invite_only = 0 AND (is_list = 1 OR (price_twd = 0 AND price_tba <> 1 AND COALESCE(event_start, '') = '' AND COALESCE(event_end, '') = '')))`;
 
-/** 這一堂課唯一的網址（杜杜龍 2026-12-07）：系列有短網址＝系列縮寫/編號；沒有但有主辦中心＝中心縮寫/編號；都沒有＝null（用 /course/流水號）。 */
-function pagePathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string> }): string | null {
-  if (row.mat_url && row.series && ctx.seriesSlugs?.get(row.series)) return `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}`;
+/**
+ * 這一堂課唯一的網址（杜杜龍 2026-12-17 改：有主辦中心一律用中心網址）：
+ * ① 有主辦中心（中心有縮寫、課程有中心編號）＝中心縮寫/編號（例 /122/5），不管有沒有掛系列；
+ * ② 沒有主辦中心但系列有短網址＝系列縮寫/編號；③ 都沒有＝null（用 /course/流水號）。
+ * 舊的系列網址（例 /other/27）照常打得開（short-links 解析兩種都認），進到頁面後網址列換成這裡的網址。
+ */
+function centerPathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string> }): string | null {
   const cs = row.url_name && row.host_center_key ? ctx.centerSlugs?.get(row.host_center_key) : null;
   return cs ? `${cs}/${row.url_name}` : null;
+}
+function pagePathOf(row: CourseRow, ctx: { centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string> }): string | null {
+  const center = centerPathOf(row, ctx);
+  if (center) return center;
+  return row.mat_url && row.series && ctx.seriesSlugs?.get(row.series) ? `${ctx.seriesSlugs.get(row.series)}/${row.mat_url}` : null;
 }
 /**
  * 短網址只有一層（杜杜龍 2026-12-06）：清單卡維持「系列縮寫/卡片名稱」；課程卡＝有勾「指導單位：寰宇總部」且有系列短網址 → 系列縮寫，
@@ -131,7 +140,8 @@ export async function singleSeriesSet(db: D1Database): Promise<Set<string>> {
   const r = await db.prepare("SELECT series FROM courses WHERE series <> '' GROUP BY series HAVING COUNT(*) = 1").all<{ series: string }>().catch(() => ({ results: [] as { series: string }[] }));
   return new Set(r.results.map((x) => x.series));
 }
-function invitePathOf(row: CourseRow, ctx: { singleSeries?: Set<string>; seriesSlugs?: Map<string, string> }): string | null {
+function invitePathOf(row: CourseRow, ctx: { singleSeries?: Set<string>; seriesSlugs?: Map<string, string>; centerSlugs?: Map<string, string> }): string | null {
+  if (centerPathOf(row, ctx)) return null; // 有中心網址的課，邀請也用中心網址（杜杜龍 2026-12-17）
   const slug = row.series ? ctx.seriesSlugs?.get(row.series) : null;
   return slug && ctx.singleSeries?.has(row.series) ? slug : null;
 }

@@ -266,7 +266,7 @@ export async function ensureCourseNo(db: D1Database, courseId: string): Promise<
 
 /**
  * 課程網址（杜杜龍 2026-12-07，取代舊的羅馬拼音命名：已撤銷，不再用主講人或課程名稱產生網址）：
- * ① 系列有短網址 → /系列縮寫/編號（mat_url，見 ensureMatUrl）；② 沒有系列短網址但有主辦中心 → /中心縮寫/編號（url_name＝數字，每個中心各自從 1 起）；
+ * （2026-12-17 改順序：有主辦中心一律用中心網址，見 courses.ts 的 pagePathOf）① 有主辦中心 → /中心縮寫/編號（url_name＝數字，每個中心各自從 1 起）；② 沒有主辦中心但系列有短網址 → /系列縮寫/編號（mat_url，見 ensureMatUrl）；
  * ③ 都沒有（孤兒）→ /course/編號（course_no）。舊網址（羅馬拼音、/hq/…）存成別名，永遠打得開。
  */
 export async function ensureCourseUrl(ctx: Ctx, courseId: string): Promise<void> {
@@ -306,7 +306,7 @@ export async function applySeriesGuidanceAll(db: D1Database, series: string): Pr
 /**
  * 補齊、轉換課程網址（排程每 10 分鐘跑；一次最多 60 門）：
  * ① 舊的羅馬拼音網址（url_name 不是純數字）→ 存成別名，中心課程改成中心內的數字；沒有中心的（hq/…）只留別名、改走 /course/編號；
- * ② 有主辦中心但還沒網址的補數字；③ 補課程流水號。
+ * ② 有主辦中心但還沒中心編號的補數字（杜杜龍 2026-12-17：不管有沒有掛系列都補，中心網址優先）；③ 補課程流水號。
  */
 export async function backfillCourseUrls(db: D1Database): Promise<number> {
   let n = 0;
@@ -320,7 +320,7 @@ export async function backfillCourseUrls(db: D1Database): Promise<number> {
     n++;
   }
   const slugs = await centerSlugMap(db);
-  const need = await db.prepare("SELECT id, host_center_key FROM courses WHERE url_name IS NULL AND host_center_key IS NOT NULL AND (mat_url IS NULL OR series = '' OR series NOT IN (SELECT value FROM short_links WHERE kind = 'series')) ORDER BY created_at, id LIMIT 60").all<{ id: string; host_center_key: string }>();
+  const need = await db.prepare("SELECT id, host_center_key FROM courses WHERE url_name IS NULL AND host_center_key IS NOT NULL ORDER BY created_at, id LIMIT 60").all<{ id: string; host_center_key: string }>();
   for (const r of need.results) if (slugs.has(r.host_center_key)) { await numberCenterCourse(db, r.id, r.host_center_key); n++; }
   const noNo = await db.prepare("SELECT id FROM courses WHERE course_no IS NULL ORDER BY created_at, id LIMIT 60").all<{ id: string }>();
   for (const r of noNo.results) { await ensureCourseNo(db, r.id); n++; }

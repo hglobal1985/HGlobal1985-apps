@@ -54,6 +54,18 @@ test("課程網址（不用羅馬拼音）：有主辦中心＝中心縮寫/數�
   await call("PATCH", `/admin/courses/${c2.id}`, admin, { hostUnit: "台北 001" });
   assert.equal((await call<CourseDetail>("GET", `/courses/${c2.id}`, admin)).data.pagePath, null, "換到沒有縮寫的中心＝沒有網址");
   assert.equal((await call<{ courseId: string }>("GET", "/short-links/nj/3")).data.courseId, c2.id, "舊網址仍然有效");
+  // 杜杜龍 2026-12-17：有主辦中心的課，就算掛了有短網址的系列，也一律用中心網址；舊的系列網址照常打得開；沒有中心的課維持系列網址
+  assert.equal((await call("PUT", "/admin/short-links", admin, { kind: "series", value: "未分類", slug: "other" })).status, 200);
+  await call("PATCH", `/admin/courses/${c1.id}`, admin, { series: "未分類" });
+  await call("PATCH", `/admin/courses/${hq.id}`, admin, { series: "未分類" });
+  const c1s = (await call<CourseDetail>("GET", `/courses/${c1.id}`, admin)).data;
+  assert.equal(c1s.pagePath, "NJ/2", "掛了系列仍用中心網址");
+  assert.equal(c1s.invitePath ?? null, null, "邀請也用中心網址");
+  assert.ok(c1s.matUrl, "系列編號照樣有（舊網址用）");
+  assert.equal((await call<{ courseId: string }>("GET", `/short-links/other/${c1s.matUrl}`, admin)).data.courseId, c1.id, "舊的系列網址照常打得開");
+  assert.equal((await call<{ courseId: string }>("GET", "/short-links/NJ/2", admin)).data.courseId, c1.id);
+  const hqs = (await call<CourseDetail>("GET", `/courses/${hq.id}`, admin)).data;
+  assert.equal(hqs.pagePath, `other/${hqs.matUrl}`, "沒有主辦中心＝維持系列網址");
 });
 
 test("有上傳教材（hasMaterial）：任何一堂設了影音來源或有附件才算；沒有的不算（中心清單排序只計算這樣的課程）", async () => {
