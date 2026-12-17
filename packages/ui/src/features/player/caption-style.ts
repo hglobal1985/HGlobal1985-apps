@@ -32,8 +32,8 @@ export const CAPTION_COLORS: { key: string; label: string }[] = [
 ];
 export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> = {
   hei: { label: "黑體", css: 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif' },
-  yuan: { label: "圓體", css: '"Yuanti TC", "jf-openhuninn-2.0", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Varela Round", "PingFang TC", "Noto Sans TC", sans-serif' },
-  ming: { label: "細明體", css: '"Songti TC", "LiSong Pro", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", serif' },
+  yuan: { label: "圓體", css: '"HG Huninn", "Yuanti TC", "jf-openhuninn-2.0", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Varela Round", "PingFang TC", "Noto Sans TC", sans-serif' },
+  ming: { label: "細明體", css: '"HG Noto Serif TC", "Songti TC", "LiSong Pro", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", serif' },
 };
 export const CAPTION_DEFAULT: CaptionStyle = { size: null, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
 /** 三種範本（一按套用）。 */

@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { captionFontLabel, ensureCaptionFont, useCaptionFont } from "@/features/player/caption-fonts";
 import { CaptionText } from "@/features/player/caption-text";
 import { CAPTION_COLORS, CAPTION_DEFAULT, CAPTION_FONTS, CAPTION_PRESETS, getCaptionStyle, sameCaptionStyle, setCaptionStyle, useCaptionStyle, type CaptionFont, type CaptionStyle } from "@/features/player/caption-style";
 import { useTheme } from "@/theme/theme";
@@ -37,6 +38,30 @@ function Preview({ st, height, scale = 1, text = SAMPLE }: { st: CaptionStyle; h
       <CaptionText text={text} style={st} scale={scale} />
     </View>
   );
+}
+
+/** 字體下面那一行：裝置有內建就直接用；沒有就自動下載免費開源字型，顯示下載進度（杜杜龍 2026-12-17）。 */
+function FontNote({ font }: { font: CaptionFont }) {
+  const { c } = useTheme();
+  const f = useCaptionFont(font);
+  if (font === "hei") return <AppText variant="caption" tone="muted">黑體用的是這台裝置內建的字。</AppText>;
+  const name = `${CAPTION_FONTS[font].label}（${captionFontLabel(font)}）`;
+  if (f.state === "error")
+    return (
+      <Pressable accessibilityRole="button" onPress={() => ensureCaptionFont(font)}>
+        <AppText variant="caption" style={{ color: c.danger }}>字型下載失敗，可能是網路不穩。點這裡再試一次。</AppText>
+      </Pressable>
+    );
+  if (f.state === "loading" || f.state === "idle")
+    return (
+      <View style={{ gap: 4 }}>
+        <AppText variant="caption" tone="muted">這台裝置沒有這種字，正在下載免費字型 {name}… {f.pct}%</AppText>
+        <View accessibilityRole="progressbar" style={{ height: 8, borderRadius: 4, backgroundColor: c.surfaceMuted, overflow: "hidden" }}>
+          <View style={{ width: `${f.pct}%`, height: "100%", backgroundColor: c.accent }} />
+        </View>
+      </View>
+    );
+  return <AppText variant="caption" tone="muted">{f.state === "local" ? "這台裝置有內建這種字，直接使用。" : `已下載免費字型 ${name}，存在這台裝置，之後不用再下載。`}</AppText>;
 }
 
 export default function CaptionSettingsScreen() {
@@ -92,7 +117,7 @@ export default function CaptionSettingsScreen() {
         </View>
         <AppText variant="headline">字體</AppText>
         <SegmentTabs options={(Object.keys(CAPTION_FONTS) as CaptionFont[]).map((k) => ({ key: k, label: CAPTION_FONTS[k].label }))} value={st.font} onChange={(k) => put({ font: k })} />
-        <AppText variant="caption" tone="muted">圓體、細明體用的是你這台手機或電腦裡內建的字；裝置裡沒有那種字時，會自動用最接近的字代替。</AppText>
+        <FontNote font={st.font} />
         <Check label="粗體" value={st.bold} onChange={(v) => put({ bold: v })} />
         <Check label="字距加寬（字和字之間鬆一點）" value={!!st.spacing} onChange={(v) => put({ spacing: v ? 1 : 0 })} />
       </Card>

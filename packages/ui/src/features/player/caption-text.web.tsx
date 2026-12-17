@@ -1,9 +1,11 @@
+import { useCaptionFont } from "./caption-fonts";
 import { CAPTION_FONTS, captionBg, captionPx, captionTextShadow, useCaptionStyle, type CaptionStyle } from "./caption-style";
 
 /** 一句 CC 字幕（網頁版）。樣式一律讀「字幕設定」；style＝設定頁預覽用（不讀存檔）。 */
 export function CaptionText({ text, adminSize = 2, style, scale = 1 }: { text: string; adminSize?: number; style?: CaptionStyle; /** 預覽圖縮小時用。 */ scale?: number }) {
   const saved = useCaptionStyle();
   const st = style ?? saved;
+  useCaptionFont(st.font); // 裝置沒有這種字就自動下載（下載好自動換上）
   const px = captionPx(st, adminSize) * scale;
   const bg = captionBg(st);
   return (
