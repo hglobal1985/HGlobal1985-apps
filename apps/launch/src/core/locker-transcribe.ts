@@ -141,6 +141,11 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
     if (r.segs) {
       try {
         const shown = (polish ? r.text : r.raw || r.text).trim();
+        // 這一段的文字被上傳者整段刪掉＝這段時間沒有字幕（不可以退回顯示原始聽寫，刪掉的字會又跑出來）。
+        if (!shown) {
+          off += (r.minutes || 1) * 60;
+          continue;
+        }
         const orig = JSON.parse(r.segs) as [number, number, string][];
         for (const [s, e, t] of shown && hasPunctuation(shown) ? retimeCues(orig, shown, st.ccChars) : orig) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
       } catch {

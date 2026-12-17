@@ -389,3 +389,26 @@ test("逐字稿搜尋：命中文字的前後文", async () => {
   const s = snippetOf("一二三四五六七八九十一二三四五六七八九十他原本只有用淨水器但是因為他的關係", ["淨水器"]);
   assert.ok(s.startsWith("…") && s.includes("淨水器"));
 });
+
+test("刪掉幾句逐字稿後，剩下的句子時間不變（杜杜龍 2026-12-17 緊急修正：不可以照比例攤到整段）", async () => {
+  const { retimeCues } = await import("../src/core/locker-transcribe.ts");
+  const old: [number, number, string][] = [
+    [0, 5, "大家好我是包翠英"],
+    [5, 10, "今天要分享健管四十五"],
+    [10, 20, "中間這一大段我等一下會刪掉不要了"],
+    [20, 25, "那個改善了我整個的消化系統"],
+    [25, 30, "謝謝大家"],
+  ];
+  const full = retimeCues(old, "大家好，我是包翠英。今天要分享健管四十五。中間這一大段我等一下會刪掉不要了。那個改善了我整個的消化系統。謝謝大家。", 18);
+  const cut = retimeCues(old, "大家好，我是包翠英。今天要分享健管四十五。那個改善了我整個的消化系統。謝謝大家。", 18);
+  const at = (cues: [number, number, string][], key: string) => cues.find((c) => c[2].includes(key))!;
+  for (const key of ["大家好", "健管四十五", "消化系統", "謝謝大家"]) assert.equal(at(cut, key)[0], at(full, key)[0], key);
+  assert.equal(at(cut, "消化系統")[0], 20);
+  assert.equal(at(cut, "謝謝大家")[0], 25);
+  assert.ok(!cut.some((c) => c[2].includes("刪掉")));
+  // AI 改過錯字的句子仍然對得上
+  assert.equal(at(retimeCues(old, "那個改善了我整個的消化系桶。謝謝大家。", 18), "謝謝大家")[0], 25);
+  // 自己新加的一句排在前後兩句之間
+  const add = retimeCues(old, "大家好，我是包翠英。現場掌聲鼓勵鼓勵。謝謝大家。", 18);
+  assert.ok(at(add, "掌聲")[0] >= 5 && at(add, "掌聲")[1] <= 25);
+});

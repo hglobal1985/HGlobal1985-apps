@@ -370,32 +370,105 @@ export function splitSentences(text: string, maxChars = 18): string[] {
 }
 
 /**
- * 把（整理過、或手動改過的）文字套回原本的字幕時間軸：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」；
- * 新文字用 splitSentences 切成完整的句子，每一句依它在整段文字裡的位置比例對回原本的時間。
+ * 把（整理過、或手動改過的）文字套回原本的字幕時間軸：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」。
+ * 新文字用 splitSentences 切成完整的句子，再**逐字比對**原本的字幕文字，找出每一句實際對到原本的哪幾個字、那幾個字在第幾秒。
+ * （杜杜龍 2026-12-17 緊急修正：以前是照「這一句在整段文字的位置比例」換算時間，刪掉幾句之後剩下的句子會被拉長攤到整段時間，
+ * 時間軸就全部錯位。現在刪掉的句子那段時間直接空著，沒刪的句子時間不變。）
+ * 對不到任何字的句子（自己新加的話）排在前後兩句之間；整段幾乎都對不上（例如整段重寫）才退回照位置比例換算。
  */
 export function retimeCues(old: [number, number, string][], text: string, maxChars: number): [number, number, string][] {
   const lines = splitSentences(text, maxChars);
-  const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
   const all = lines.reduce((n, l) => n + l.length, 0);
   if (!old.length || !all) return [];
-  const timeAt = (frac: number) => {
-    let pos = Math.min(1, Math.max(0, frac)) * total;
-    for (const [s, e, t] of old) {
-      const len = Math.max(1, t.length);
-      if (pos <= len) return s + (pos / len) * (e - s);
-      pos -= len;
-    }
-    return old[old.length - 1]![1];
-  };
   const r2 = (x: number) => Math.round(x * 100) / 100;
-  let at = 0;
-  return lines
-    .map((l) => {
-      const a = at / all;
-      at += l.length;
-      return [r2(timeAt(a)), r2(timeAt(at / all)), l.replace(/[，,、；;：:。]+$/, "").trim()] as [number, number, string];
-    })
-    .filter((c) => c[2]);
+  const clean = (l: string) => l.replace(/[，,、；;：:。]+$/, "").trim();
+  const skip = /[\s\p{P}\p{S}]/u;
+  // 原本字幕的每一個字（不含空白標點）和它的起訖秒數
+  const oc: string[] = [];
+  const os: number[] = [];
+  const oe: number[] = [];
+  for (const [s, e, t] of old) {
+    const chars = [...t].filter((ch) => !skip.test(ch));
+    chars.forEach((ch, i) => {
+      oc.push(ch.toLowerCase());
+      os.push(s + ((e - s) * i) / chars.length);
+      oe.push(s + ((e - s) * (i + 1)) / chars.length);
+    });
+  }
+  // 新文字的每一個字，和它屬於第幾句
+  const nc: string[] = [];
+  const nl: number[] = [];
+  lines.forEach((l, li) => {
+    for (const ch of l) if (!skip.test(ch)) (nc.push(ch.toLowerCase()), nl.push(li));
+  });
+  const N = nc.length;
+  const M = oc.length;
+  const first = new Array<number>(lines.length).fill(-1);
+  const last = new Array<number>(lines.length).fill(-1);
+  let matched = 0;
+  if (N && M && N * M <= 16_000_000) {
+    // 最長共同子序列：新文字的字依序對到原本的字
+    const W = M + 1;
+    const dp = new Uint16Array((N + 1) * W);
+    for (let i = N - 1; i >= 0; i--) for (let j = M - 1; j >= 0; j--) dp[i * W + j] = nc[i] === oc[j] ? dp[(i + 1) * W + j + 1]! + 1 : Math.max(dp[(i + 1) * W + j]!, dp[i * W + j + 1]!);
+    let i = 0;
+    let j = 0;
+    while (i < N && j < M) {
+      if (nc[i] === oc[j]) {
+        const li = nl[i]!;
+        if (first[li]! < 0) first[li] = j;
+        last[li] = j;
+        matched++;
+        i++;
+        j++;
+      } else if (dp[(i + 1) * W + j]! >= dp[i * W + j + 1]!) i++;
+      else j++;
+    }
+  }
+  if (matched < Math.max(1, N * 0.3)) {
+    // 幾乎對不上（整段重寫）：照位置比例換算
+    const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
+    const timeAt = (frac: number) => {
+      let pos = Math.min(1, Math.max(0, frac)) * total;
+      for (const [s, e, t] of old) {
+        const len = Math.max(1, t.length);
+        if (pos <= len) return s + (pos / len) * (e - s);
+        pos -= len;
+      }
+      return old[old.length - 1]![1];
+    };
+    let at = 0;
+    return lines
+      .map((l) => {
+        const a = at / all;
+        at += l.length;
+        return [r2(timeAt(a)), r2(timeAt(at / all)), clean(l)] as [number, number, string];
+      })
+      .filter((c) => c[2]);
+  }
+  const begin = old[0]![0];
+  const end = old[old.length - 1]![1];
+  const out: [number, number, string][] = [];
+  let prevEnd = begin;
+  for (let li = 0; li < lines.length; li++) {
+    let s: number;
+    let e: number;
+    if (first[li]! >= 0) {
+      s = Math.max(prevEnd, os[first[li]!]!);
+      e = Math.max(s, oe[last[li]!]!);
+    } else {
+      // 這一句對不到原本的字：放在前一句結束到下一句對得到的開始之間（連續幾句都對不到就平分）
+      let k = li + 1;
+      while (k < lines.length && first[k]! < 0) k++;
+      const nextStart = k < lines.length ? Math.max(prevEnd, os[first[k]!]!) : Math.max(prevEnd, end);
+      s = prevEnd;
+      e = prevEnd + (nextStart - prevEnd) / (k - li);
+    }
+    prevEnd = e;
+    const t = clean(lines[li]!);
+    if (t) out.push([r2(s), r2(e), t]);
+  }
+  return out;
 }
 /** 這段文字的標點夠不夠多（夠＝可以照標點切成完整句子；不夠＝只能照講話停頓切）。 */
 export const hasPunctuation = (text: string) => (text.match(/[。！？!?，,、；;]/g)?.length ?? 0) >= Math.max(1, text.length / 45);
