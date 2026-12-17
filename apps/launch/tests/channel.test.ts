@@ -70,13 +70,15 @@ test("更換內容：連結換網址、檔案換成另一個檔案；編號不�
   await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, level) VALUES ('F1', 'demo-student', '', 'file', '簡報.pdf', 'locker/demo-student/old.pdf', NULL, 'application/pdf', 10, 'team'), ('F2', 'demo-student', '', 'file', '新版.pptx', 'locker/demo-student/new.pptx', NULL, 'application/vnd.ms-powerpoint', 20, 'private')").run();
   await db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at) VALUES ('L1', 'demo-student', 'demo-student', 1, 'done', 1, '', 0, '2026-12-17T00:00:00Z')").run();
 
+  await db.prepare("INSERT INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) VALUES ('aaaaaaaaaaa', 'yt-audio/aaaaaaaaaaa.mp3', 1, 99, 'audio/mpeg', '2026-12-17T00:00:00Z', '2026-12-17T00:00:00Z')").run();
   assert.equal((await call("POST", "/locker/items/L1/replace", { token: desk, body: { url: "https://youtu.be/bbbbbbbbbbb" } })).status, 403, "別人不能換");
   assert.equal((await call("POST", "/locker/items/L1/replace", { token: student, body: { url: "javascript:alert(1)" } })).status, 400);
   assert.equal((await call("POST", "/locker/items/L1/replace", { token: student, body: { url: "https://youtu.be/bbbbbbbbbbb" } })).status, 200);
   const l = await db.prepare("SELECT url, duration_sec FROM locker_items WHERE id = 'L1'").first<{ url: string; duration_sec: number }>();
   assert.equal(l!.url, "https://youtu.be/bbbbbbbbbbb");
-  assert.equal(l!.duration_sec, 0);
-  assert.equal(await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = 'L1'").first(), null, "舊逐字稿清掉");
+  assert.equal(l!.duration_sec, 99, "影片長度保留");
+  assert.ok(await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = 'L1'").first(), "逐字稿與摘要絕不刪（杜杜龍 2026-12-17 永久）");
+  assert.equal((await db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = 'bbbbbbbbbbb'").first<{ r2_key: string }>())?.r2_key, "yt-audio/aaaaaaaaaaa.mp3", "舊影片綁定的聲音檔跟著登記到新影片");
 
   assert.equal((await call("POST", "/locker/items/F1/replace", { token: student, body: { fromId: "F2" } })).status, 200);
   const f = await db.prepare("SELECT name, r2_key, bytes, level FROM locker_items WHERE id = 'F1'").first<{ name: string; r2_key: string; bytes: number; level: string }>();

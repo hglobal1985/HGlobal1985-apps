@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
+import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
 import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
@@ -840,11 +841,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     /^\/locker\/items\/([\w-]+)\/replace$/,
     async (ctx, [id]) => {
       // 更換內容（杜杜龍 2026-12-17）：連結換網址（{url}）、檔案換成剛上傳的另一個檔案（{fromId}）。
-      // 檔案編號、分享網址、留言、讚、所在資料夾、誰看得到都不變；舊的逐字稿對不上新內容，一併清掉（不會自動重做）。
+      // 檔案編號、分享網址、留言、讚、所在資料夾、誰看得到、**逐字稿與摘要**都不變（絕不刪，杜杜龍 2026-12-17）；要重做逐字稿由主人自己按。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       await requireLockerEdit(ctx, it.owner_sub);
       const b = await readJson<{ url?: unknown; fromId?: unknown }>(ctx.req);
-      const dropTr = [ctx.db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(it.id), ctx.db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id), ctx.db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(it.id)];
       if (it.kind === "link") {
         let u: URL | null = null;
         try {
@@ -854,8 +854,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         }
         if (!u || !/^https?:$/.test(u.protocol)) return fail(400, "bad_url", "只能填 http 或 https 開頭的網址");
         if (u.href === it.url) return { ok: true };
-        // 從 YouTube 轉好的聲音檔永久保留（杜杜龍 2026-12-17），這裡只清掉這個檔案自己的逐字稿紀錄。
-        await ctx.db.batch([ctx.db.prepare("UPDATE locker_items SET url = ?, duration_sec = 0 WHERE id = ?").bind(u.href.slice(0, 2000), it.id), ...dropTr]);
+        // 【永久・不可誤改】更換連結絕不刪逐字稿、摘要與綁定的聲音檔（杜杜龍 2026-12-17 回報換網址後全部不見）：
+        // 逐字稿紀錄原封不動、影片長度保留；舊影片綁定的聲音檔（yt_audio_files）同時登記到新影片編號，背景播放照樣接得上。
+        const oldYt = youtubeId(it.url ?? ""), newYt = youtubeId(u.href);
+        await ctx.db.batch([
+          ctx.db.prepare("UPDATE locker_items SET url = ? WHERE id = ?").bind(u.href.slice(0, 2000), it.id),
+          ...(oldYt && newYt && oldYt !== newYt ? [ctx.db.prepare("INSERT OR IGNORE INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) SELECT ?1, r2_key, bytes, seconds, mime, created_at, used_at FROM yt_audio_files WHERE video_id = ?2").bind(newYt, oldYt)] : []),
+        ]);
         return { ok: true };
       }
       const src = (await itemRow(ctx, str(b.fromId, 60))) ?? fail(404, "not_found", "找不到新上傳的檔案，請再試一次");
@@ -869,7 +874,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         ctx.db
           .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '' WHERE id = ?1")
           .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress),
-        ...dropTr,
       ]);
       // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。
       if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
