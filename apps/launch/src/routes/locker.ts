@@ -14,6 +14,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
+import { trAudioStats } from "../core/tr-audio-stats.ts";
 import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
@@ -683,6 +684,15 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
       const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), callsMonth: await ytAudioCallsMonth(ctx.db), rapidUser: await ytAudioUser(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
       return status;
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/tr-audio$/,
+    // 後台「逐字稿音檔容量」（杜杜龍 2026-12-17）：逐字稿用到的聲音檔佔多少雲端空間（只有超級管理員；只讀不改）。
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      return trAudioStats(ctx.env, ctx.db);
     },
   ],
   [

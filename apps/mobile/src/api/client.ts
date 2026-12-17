@@ -19,7 +19,7 @@ export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from 
 export type { LockerTranscript, TranscribeQuota, TranscribeOverride, TranscriptStatus } from "../../../launch/src/contract";
 export { normalizeLockerMenuOrder } from "../../../launch/src/contract";
 export { TRANSCRIBE_TIER_MAX, DEFAULT_YT_AUDIO, YT_AUDIO_COST, DEFAULT_MEDIA_TR } from "../../../launch/src/contract";
-export type { YtAudioSettings, YtAudioStatus, YtAudioTest } from "../../../launch/src/contract";
+export type { TrAudioStats, YtAudioSettings, YtAudioStatus, YtAudioTest } from "../../../launch/src/contract";
 export type { CaptionCue, LessonCaptions, MediaTrCourse, MediaTrList, MediaTrOverview, MediaTrSettings, MediaTrSource, MediaTrText } from "../../../launch/src/contract";
 export type { LockerLevel, LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow, LineMenuStatus } from "../../../launch/src/contract";
 export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMergeSuggestion, AliasMergeResult } from "../../../launch/src/contract";
