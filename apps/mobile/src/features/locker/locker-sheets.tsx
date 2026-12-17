@@ -87,7 +87,7 @@ export const LEVEL_TITLE = (l: LockerLevel) => levelInfo(l).title;
  * **圖示名稱一定要寫在 App 這邊的程式裡**（杜杜龍 2026-12-16 回報縮圖上「公開」沒有圖示）：部署時圖示字型只保留 App 原始碼裡出現過的名稱（apps/launch/scripts/subset-icons.mjs），
  * 原本名稱只寫在後端共用檔，「earth」「ribbon」沒被保留，畫面上就是空白。
  */
-const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed", custom: "options" };
+const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed", custom: "key" };
 export const levelIcon = (l: LockerLevel): IconName => LEVEL_ICONS[l] ?? LEVEL_ICONS[LOCKER_LEVEL_DEFAULT];
 /** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
 export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {

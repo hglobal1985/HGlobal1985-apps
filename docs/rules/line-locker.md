@@ -661,3 +661,4 @@
 - **LINE 不提供**：上傳成功卡片（`CARD_LEVELS`）與快速回覆不列「自訂」；postback 送 `l=custom` 會回「只能在網頁或 App 設定」。
 - 創辦人例外不變：`lockerNewLevel` 仍強制「寰宇白金以上」，不會存自訂條件。
 - 測試：`tests/locker-custom-level.test.ts`。
+- **「自訂」的圖示＝鑰匙**（`key`；杜杜龍 2026-12-17 從 20 款裡選 7 號）：面板與縮圖左上角都用這個。
