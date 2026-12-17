@@ -183,7 +183,7 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
 }
 
 /** 「誰看得到」選項前面的小圖示（LINE 卡片用表情符號）。 */
-const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒" };
+const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒", custom: "⚙️" };
 type LevelLabels = Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
 /** 五種權限的名稱（套用「設定 › 誰看得到的名稱」的自訂名稱，杜杜龍 2026-12-16）。 */
 export async function levelLabelsOf(db: D1Database): Promise<LevelLabels> {
@@ -216,7 +216,7 @@ export function undoWhat(kinds: string[] | undefined, count: number): string {
   const n = kinds?.length || count;
   return `${n}${set.length === 1 ? (UNDO_KIND[set[0]!] ?? "個檔案") : "個檔案"}`;
 }
-export const CARD_LEVELS: LockerLevel[] = LOCKER_LEVELS.filter((l) => l !== "platinum");
+export const CARD_LEVELS: LockerLevel[] = LOCKER_LEVELS.filter((l) => l !== "platinum" && l !== "custom"); // 「自訂」只有網頁／App 可以設定，LINE 不提供（杜杜龍 2026-12-17）
 export function savedCard(o: { undoId: string; count: number; /** 這一批每個檔案的類型（收回按鈕寫「收回2張照片」用）。 */ kinds?: string[]; days: number; offers: Offer[]; greet?: string; status?: string[]; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
   const L = o.labels ?? LOCKER_LEVEL_LABEL;
   const body: Record<string, unknown>[] = [];
@@ -331,7 +331,7 @@ export function levelShareText(level: LockerLevel, kinds: string[]): string {
  */
 export function levelQuickReply(undoId: string): Record<string, unknown> {
   return {
-    items: LOCKER_LEVELS.map((l) => ({
+    items: LOCKER_LEVELS.filter((l) => l !== "custom").map((l) => ({
       type: "action",
       action: { type: "postback", label: `${LOCKER_LEVEL_LABEL[l].short}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`.slice(0, 20), data: `a=lv&l=${l}&id=${undoId}`, displayText: `誰看得到：${LOCKER_LEVEL_LABEL[l].title}` },
     })),
@@ -372,6 +372,7 @@ export async function handlePostback(env: Env, db: D1Database, origin: string, u
     if (!rec) return [textMessage("找不到這一批檔案，請到儲存櫃裡點檔案設定「誰看得到」。")];
     if (rec.line_user_id !== userId) return [textMessage("只有傳這些檔案的 LINE 帳號可以設定。")];
     if (rec.undone_at) return [textMessage("這一批已經收回了，不用設定。")];
+    if (q.get("l") === "custom") return [textMessage("「自訂」只能在網頁或 App 設定，請到儲存櫃裡點檔案設定「誰看得到」。")];
     const level = toLevel(q.get("l"));
     const ids = ((JSON.parse(rec.data || "{}") as UndoData).items ?? []).slice(0, 100);
     const r = ids.length ? await db.prepare(`UPDATE locker_items SET level = ?, level_pending = 0 WHERE owner_sub = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(level, rec.member_sub, ...ids).run() : null;

@@ -648,3 +648,16 @@
 - 檔案內頁「逐字稿」分頁在**檢視模式**下，直接點文字，播放器就跳到那一句的時間；還沒開始播就從那一秒開始播（`locker-item-page.tsx` 的 `seekTo`：同一個檔案用 `engine.seek`，否則 `engine.request` 帶 `resumeAt`）。
 - 每一句的秒數來自字幕網址（`/locker/item/:id/captions`，和 CC 字幕同一份），切段唯一一份在 `features/locker/transcript-seek.ts` 的 `seekSegments`（拿掉空白標點後依序比對；對不上的句子跟著前一句）。抓不到字幕＝一般文字、不能點。
 - 反白選字（要複製）時不跳。編輯模式維持「點段落＝修改文字」，不跳時間。
+
+## 「誰看得到」新增「自訂」（杜杜龍 2026-12-17；只有網頁／App，LINE 不提供）
+- 權限多一種 `custom`「自訂」（`LOCKER_LEVELS` 最後一個）：主人自己指定條件，**符合任何一項的人就看得到**（都要先登入）；全部沒選＝只有自己。條件（`LockerRule`，存在 `locker_items.level_rule`／`locker_folders.level_rule`，migration `0283`）：
+  - `members` 所有寰宇行動大學會員（登入就算）
+  - `minRank` 某獎銜以上（獎銜清單讀 `/ranks`，資格問中央）
+  - `centers` 指定中心（可多個；名稱必須在中央中心清單裡，`assertCentralCenters`）
+  - `people` 指定會員（可多位，最多 50；用姓名找：`GET /locker/member-search`，只找本站 `member_profiles`、登入會員才能用）
+- **判斷全站只有一份**：`core/locker.ts` 的 `canSeeRow(看的人, 檔案或資料夾, 直接打開)`＝先照順位（`canSeeLevel`），`custom` 另外 `ruleAllows`。照順位「自訂」只有主人看得到（`levelRank('custom')`＝私密那一級），所以**超級管理員、創辦人、白金以上也要符合條件才看得到**；訪客一律看不到；放進我的最愛也不會放行（和私密一樣）。`accessMany` 會算好看的人的 `viewer`（中心、符合哪些獎銜）。新增任何列出儲存櫃檔案的地方，一律用 `canSeeRow`，SQL 先撈 `level IN (...) OR level = 'custom'` 再逐筆過濾。
+- 已知限制：「檔案與相簿 › Line儲存櫃」各會員資料夾上的數量與四張縮圖（`lockerAlbumFolders`）不算「自訂」的檔案（進去之後看得到）。
+- 畫面：`LevelSheet` 多一列「自訂」→ `CustomLevelSheet`（`custom-level-sheet.tsx`，`EditSheet`，上一頁會問要不要存）；檔案、資料夾（裡面每一層一起改）、上傳前、新增連結都能選。已存的條件用 `GET /locker/level-rule?item=|folder=` 讀（只有能管理的人讀得到，因為裡面有會員名字）。
+- **LINE 不提供**：上傳成功卡片（`CARD_LEVELS`）與快速回覆不列「自訂」；postback 送 `l=custom` 會回「只能在網頁或 App 設定」。
+- 創辦人例外不變：`lockerNewLevel` 仍強制「寰宇白金以上」，不會存自訂條件。
+- 測試：`tests/locker-custom-level.test.ts`。
