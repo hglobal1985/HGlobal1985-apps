@@ -34,6 +34,20 @@ test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（�
   assert.equal(liked.subscribed, true);
   assert.equal((await call<St>("POST", "/locker/items/p1/like", { token: desk })).data.likes, 0, "再按一次＝收回");
 
+  // 訪客也可以按讚（杜杜龍 2026-12-17）：公開與有連結的檔案可以；只累計人數；其他權限要登入
+  const g1 = (await call<St>("POST", "/locker/items/p1/like", { body: { on: true } })).data;
+  assert.deepEqual([g1.likes, g1.liked], [1, true]);
+  assert.equal((await call<St>("POST", "/locker/items/p1/like", { token: desk })).data.likes, 2, "會員的讚和訪客的讚加在一起");
+  assert.equal((await call<St>("GET", "/channel/demo-student?item=p1")).data.likes, 2);
+  const g0 = (await call<St>("POST", "/locker/items/p1/like", { body: { on: false } })).data;
+  assert.deepEqual([g0.likes, g0.liked], [1, false]);
+  await call("POST", "/locker/items/p1/like", { body: { on: false } });
+  assert.equal((await call<St>("GET", "/channel/demo-student?item=p1")).data.likes, 1, "訪客的讚不會扣成負的");
+  await call("POST", "/locker/items/p1/like", { token: desk });
+  await add("t1", "team");
+  assert.equal((await call("POST", "/locker/items/t1/like", { body: { on: true } })).status, 401);
+  await db.prepare("DELETE FROM locker_items WHERE id = 't1'").run();
+
   // 通知：公開寫檔名並連到檔案；等選權限的、私密的不通知；白金的不寫檔名、連到頻道
   await add("w1", "public", 1);
   await add("x1", "private");
