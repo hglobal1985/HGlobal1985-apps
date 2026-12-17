@@ -141,7 +141,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
-          <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 280) }}>
+          {/* 摘要分頁例外（杜杜龍 2026-12-17）：直式手機一頁放得下就不要出現上下捲軸，所以不撐高。 */}
+          <View style={{ gap: space.md, minHeight: tab === "summary" ? undefined : Math.max(0, winH - stageMin - 280) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
