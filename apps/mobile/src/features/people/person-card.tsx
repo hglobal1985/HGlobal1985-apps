@@ -133,6 +133,7 @@ const COMPACT_H = 50;
  * 檔案分享頁（頻道）專用的縮小版名片卡，高 50。只有分享頁用；其他頁的資訊卡一律用上面的 PersonCard（全站統一），不要拿這個去取代。
  * 杜杜龍 2026-12-17 定案（取代同日較早的兩行版）：頭像（40，含等級泡泡）｜文字三行、行高最緊密（＝字的大小）：
  * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）。右邊不放獎章圖（杜杜龍 2026-12-17 移除）；年資等級泡泡縮成 0.8 倍。
+ * 杜杜龍 2026-12-17 再改成兩行：第一行「名字・系統＋中心」（放大加粗、不寫「中心」兩個字、不顯示獎銜）、第二行「N位訂閱者」。
  * 點頭像或文字＝到「認識他」頁；職稱不在這張卡顯示（在「認識他」頁）。
  */
 export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardData; onPress?: () => void; itemId?: string }) {
@@ -141,7 +142,7 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
   const name = data.legalName || data.name || "會員";
   const DOT = "・";
   // 中心名稱不顯示後面的數字代碼（「新竹中心 122」→「新竹中心」）
-  const center = (data.card?.center ?? "").replace(/\s*\d+\s*$/, "");
+  const center = (data.card?.center ?? "").replace(/\s*\d+\s*$/, "").replace(/中心$/, ""); // 一律不顯示「中心」兩個字（杜杜龍 2026-12-17）
   const line1 = [data.card?.system ?? "", center].filter(Boolean).join("");
   const photos = [...new Set([...(data.avatar ? [data.avatar] : []), ...(data.photos ?? [])])];
   const av = 40;
@@ -160,9 +161,8 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
           )}
           {data.sub ? <LevelBubble scale={0.8} level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
         </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-          {line1 ? <AppText tone="muted" numberOfLines={1} style={TXT}>{line1}</AppText> : null}
-          <AppText tone="muted" numberOfLines={1} style={TXT}>{[name, data.rank?.rankLabel?.replace(/\s+/g, "")].filter(Boolean).join(DOT)}</AppText>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <AppText numberOfLines={1} style={{ fontSize: 15, lineHeight: 17, fontWeight: "700" }}>{[name, line1].filter(Boolean).join(DOT)}</AppText>
           {data.sub ? <AppText tone="muted" numberOfLines={1} style={TXT}>{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText> : null}
         </View>
       </Pressable>
