@@ -138,6 +138,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <View style={[{ zIndex: 4, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
             <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
+          {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
+          <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 220) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
@@ -160,6 +162,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               {data.canOpenLocker ? null : <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}</AppText>}
             </Card>
           )}
+          </View>
         </>
       )}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
