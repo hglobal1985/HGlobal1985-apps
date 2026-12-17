@@ -33,9 +33,10 @@ const levelsOf = (base: number): Level[] => [
 ];
 const DEFAULT_LEVEL = 2;
 const GAP = 4;
-/** 格子小於這個寬度就不顯示圖示、長度、日期（放不下）。 */
+/** 格子小於這個寬度就不顯示長度、日期（放不下）；權限圖示與播放三角形每一級都顯示。 */
 const INFO_MIN = 84;
-const LEVEL_ICON_SIZE = 26;
+const LEVEL_ICON_MIN = 11;
+const LEVEL_ICON_MAX = 30;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function groupOf(date: string | null | undefined, g: Group): { key: string; label: string } {
@@ -163,6 +164,9 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   }
   const showInfo = tile >= INFO_MIN;
   const single = cols === 1;
+  // 圖示大小跟著格子大小等比例調整（杜杜龍 2026-12-17）：權限圖示約格子的 30%（11～30）、小格的播放三角形約 20%（9～16）。
+  const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.3)));
+  const miniPlay = Math.max(9, Math.min(16, Math.round(tile * 0.2)));
   return (
     <View ref={grid as never} {...touch} style={[{ gap: GAP * 2 }, WEB ? ({ touchAction: "pan-y", transformOrigin: "50% 0" } as object) : null]}>
       {sections.map((sec) => (
@@ -182,7 +186,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                   {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%" }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} /></View>}
                   {showInfo ? (
                     <View style={styles.top} pointerEvents="none">
-                      {canEdit ? <Ionicons name={levelIcon(it.level)} size={LEVEL_ICON_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
+                      {canEdit ? <Ionicons name={levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} /> : null}
                       <View style={{ flex: 1 }} />
                       {/* 右上角：影片長度＋播放三角形（和長度的字一樣大、靠右；杜杜龍 2026-12-17）。 */}
                       {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.dur, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
@@ -190,7 +194,13 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                     </View>
                   ) : isVideo ? (
                     <View style={styles.miniPlay} pointerEvents="none">
-                      <Ionicons name="play" size={10} color="#fff" style={THUMB_TEXT_FX} />
+                      <Ionicons name="play" size={miniPlay} color="#fff" style={THUMB_TEXT_FX} />
+                    </View>
+                  ) : null}
+                  {/* 格子很小（不顯示長度與日期）時，左上角的權限圖示照樣顯示（杜杜龍 2026-12-17：不論縮放到哪一級都要有）。 */}
+                  {!showInfo && canEdit ? (
+                    <View style={styles.miniLevel} pointerEvents="none">
+                      <Ionicons name={levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} />
                     </View>
                   ) : null}
                   {showInfo ? <ThumbDate date={dateOf(it)} icon={dateIcon} /> : null}
@@ -211,4 +221,5 @@ const styles = StyleSheet.create({
   top: { position: "absolute", left: 5, top: 4, right: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   dur: { color: "#fff", fontWeight: "700", fontSize: PLAY_SIZE, lineHeight: PLAY_SIZE + 4 },
   miniPlay: { position: "absolute", top: 2, right: 2 },
+  miniLevel: { position: "absolute", top: 2, left: 2 },
 });

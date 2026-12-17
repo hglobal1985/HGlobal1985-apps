@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, type MediaTrCourse, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
+import { api, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useApi, useSession } from "@/state/session";
@@ -14,6 +14,7 @@ type Group = "series" | "center" | "course";
 type Row = { key: string; scope: Group; name: string; sub: string; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; courses: MediaTrCourse[] };
 
 const STATUS: Record<string, string> = { none: "還沒做", queued: "排隊中", preparing: "準備聲音", working: "轉文字中", done: "已完成", paused: "額度用完，等明天", failed: "失敗", stopped: "已停止" };
+const LIST_GROUPS = [{ key: "all", label: "全部" }, { key: "done", label: "已完成" }, { key: "doing", label: "進行中" }, { key: "none", label: "還沒做" }, { key: "bad", label: "異常" }, { key: "nocc", label: "沒有字幕" }];
 const KIND: Record<string, string> = { audio: "聲音檔", mux: "影片", youtube: "YouTube" };
 const minText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} 小時 ${Math.round(m % 60)} 分` : `${Math.round(m)} 分鐘`);
 const usdText = (n: number) => `約 ${n < 0.1 ? n.toFixed(3) : n.toFixed(2)} 美元（約台幣 ${Math.max(1, Math.round(n * 32))} 元）`;
@@ -49,10 +50,12 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
   const has = s.partsDone > 0;
   return (
     <View style={{ gap: 6, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: c.border }}>
+      {s.course ? <AppText variant="caption" tone="muted" numberOfLines={1}>{s.course}</AppText> : null}
       <AppText style={{ fontWeight: "700" }} numberOfLines={2}>{s.label || s.src}</AppText>
       <AppText variant="caption" tone="muted">
         {KIND[s.kind] ?? s.kind}・約 {minText(s.minutes)}・{STATUS[s.status] ?? s.status}
         {s.partsTotal ? `・${s.partsDone}／${s.partsTotal} 段` : ""}
+        {s.status === "done" && s.timed === false ? "・沒有字幕時間軸（按「重做」才有 CC 字幕）" : ""}
       </AppText>
       {busy || (s.status !== "done" && has) ? <Bar pct={s.pct} tone={s.status === "paused" ? "warning" : "accent"} /> : null}
       {busy && s.stage ? <AppText variant="caption" tone="muted">{s.stage}（{Math.round(s.pct)}%）</AppText> : null}
@@ -107,6 +110,15 @@ export default function MediaTrScreen() {
     return () => clearInterval(t);
   }, [openCourse, activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState<MediaTrText | null>(null);
+  // 查詢每個教材的進度（杜杜龍 2026-12-17）：分類＋搜尋，一次 50 筆
+  const [lg, setLg] = useState("all");
+  const [lq, setLq] = useState("");
+  const [lpage, setLpage] = useState(0);
+  const list = useApi<MediaTrList>(`/admin/media-tr/list?group=${lg}&q=${encodeURIComponent(lq.trim())}&offset=${lpage * 50}`);
+  const [listKeep, setListKeep] = useState<MediaTrList | null>(null);
+  useEffect(() => {
+    if (list.data) setListKeep(list.data);
+  }, [list.data]);
 
   const rows = useMemo<Row[]>(() => {
     const list = cs.data?.courses ?? [];
@@ -134,7 +146,7 @@ export default function MediaTrScreen() {
       .slice(0, 80);
   }, [cs.data, group, q]);
 
-  const reloadAll = () => (ov.reload(), cs.reload(), src.reload());
+  const reloadAll = () => (ov.reload(), cs.reload(), src.reload(), list.reload());
   const run = async (fn: () => Promise<unknown>, okText?: (r: unknown) => string) => {
     setMsg(null);
     try {
@@ -214,6 +226,28 @@ export default function MediaTrScreen() {
           </Card>
         </Section>
       ) : null}
+
+      <Section title="查詢每個教材的進度">
+        <Card>
+          <AppText variant="caption" tone="muted">全站每一個可以轉逐字稿的教材都列在這裡。先選分類，也可以輸入課程或章節名稱來找。「沒有字幕」＝逐字稿做完了，但是舊版做的、沒有時間軸，播放時開不了 CC 字幕，按「重做」就會有。</AppText>
+          <SegmentTabs
+            options={LIST_GROUPS.map((g) => ({ key: g.key, label: `${g.label}${listKeep ? ` ${listKeep.counts[g.key] ?? 0}` : ""}` }))}
+            value={lg}
+            onChange={(g) => (setLg(g), setLpage(0))}
+          />
+          <Field label="搜尋" value={lq} onChange={(v) => (setLq(v), setLpage(0))} placeholder="輸入課程或章節名稱" />
+          {!listKeep ? <AppText tone="muted">讀取中…</AppText> : null}
+          {listKeep && !listKeep.items.length ? <AppText tone="muted">這個分類目前沒有教材。</AppText> : null}
+          {listKeep?.items.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+          {listKeep && listKeep.total > 50 ? (
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: space.sm }}>
+              <Mini label="上一頁" icon="chevron-back-outline" disabled={lpage === 0} onPress={() => setLpage(lpage - 1)} />
+              <AppText variant="caption" tone="muted">第 {lpage * 50 + 1}～{Math.min(listKeep.total, lpage * 50 + 50)} 筆，共 {listKeep.total} 筆</AppText>
+              <Mini label="下一頁" icon="chevron-forward-outline" disabled={(lpage + 1) * 50 >= listKeep.total} onPress={() => setLpage(lpage + 1)} />
+            </View>
+          ) : null}
+        </Card>
+      </Section>
 
       <Section title="選擇要做的對象">
         <SegmentTabs options={[{ key: "series", label: "系列" }, { key: "center", label: "中心" }, { key: "course", label: "課程" }]} value={group} onChange={(g) => (setGroup(g), setOpen(null), setOpenCourse(null))} />

@@ -5,6 +5,7 @@ import { unstable_createElement } from "react-native-web";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
+import { useViewerCaptions, type ViewerCaptions } from "@/features/player/viewer-captions";
 import { useBackToClose } from "@/lib/back-close";
 import { useDimLayer } from "@/ui/dim-backdrop";
 import { AppText } from "@/ui/text";
@@ -17,7 +18,7 @@ import { AppText } from "@/ui/text";
  * - 全螢幕是把「影片＋控制列」整塊放大，不是 YouTube 自己的全螢幕（那會把它的介面帶回來）。
  * 右上 ✕ 關閉；瀏覽器／手機「上一頁」＝關閉。
  */
-export function YouTubeViewer({ videoId, title, onClose }: { videoId: string; title?: string; onClose: () => void }) {
+export function YouTubeViewer({ videoId, title, onClose, captions }: { videoId: string; title?: string; onClose: () => void; /** CC 字幕（杜杜龍 2026-12-17）。 */ captions?: ViewerCaptions | null }) {
   useDimLayer();
   useBackToClose(onClose);
   const ins = useSafeAreaInsets();
@@ -49,6 +50,7 @@ export function YouTubeViewer({ videoId, title, onClose }: { videoId: string; ti
     return () => window.removeEventListener("message", onMsg);
   }, []);
 
+  const cap = useViewerCaptions(captions, s.position);
   const toggle = () => send(s.playing ? "pauseVideo" : "playVideo");
   const seek = (sec: number) => {
     const t = Math.max(0, s.total ? Math.min(s.total - 1, sec) : sec);
@@ -84,9 +86,10 @@ export function YouTubeViewer({ videoId, title, onClose }: { videoId: string; ti
             <Pressable accessibilityRole="button" accessibilityLabel={s.playing ? "暫停" : "播放"} onPress={toggle} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
               {s.playing ? null : <Ionicons name="play-circle" size={84} color="rgba(255,255,255,0.92)" />}
             </Pressable>
+            {cap.overlay}
           </View>,
           <View style={{ paddingBottom: ins.bottom }}>
-            <ControlsBar playing={s.playing} loading={s.loading} position={s.position} total={s.total} rate={s.rate} onToggle={toggle} onSeek={seek} onRate={() => send("setPlaybackRate", [nextRate(s.rate)])} onSkip={(d) => seek(s.position + d)} onFullscreen={fullscreen} />
+            <ControlsBar playing={s.playing} loading={s.loading} position={s.position} total={s.total} rate={s.rate} onToggle={toggle} onSeek={seek} onRate={() => send("setPlaybackRate", [nextRate(s.rate)])} onSkip={(d) => seek(s.position + d)} onFullscreen={fullscreen} cc={cap.cc} />
           </View>,
         )}
         <View style={{ position: "absolute", top: ins.top + 12, left: 16, right: 16, flexDirection: "row", alignItems: "center", gap: 10 }} pointerEvents="box-none">

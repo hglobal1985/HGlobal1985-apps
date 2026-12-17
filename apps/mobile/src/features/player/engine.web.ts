@@ -55,6 +55,8 @@ let lastSession = 0;
 let intent = false;
 /** 這一支是「<audio> 主播放、<video> 靜音只顯示畫面」模式（Mux／HLS 影片）。 */
 let dual = false;
+/** YouTube 影片目前改由「永久保存的聲音檔」出聲（手機縮小畫面時，杜杜龍 2026-12-16）：這時主播放器＝<audio>，YouTube 內嵌影片暫停。 */
+let ytBg = false;
 let coverUrl: string | null = null;
 let fsTarget: HTMLElement | null = null;
 
@@ -85,7 +87,7 @@ function applyRate() {
 let pipActive = false;
 
 /** 主播放器：決定「播放中／位置／結束」的那一個元件。 */
-const active = (): HTMLMediaElement | null => (dual ? audio : video);
+const active = (): HTMLMediaElement | null => (dual || ytBg ? audio : video);
 
 /** 通知欄／鎖定畫面的播放狀態一律明確設定（不靠瀏覽器自己猜；杜杜龍 2026-12-04：縮小瀏覽器後通知欄看不到控制器）。 */
 function setSessionState(st: "playing" | "paused") {
@@ -157,6 +159,13 @@ function wire(el: HTMLMediaElement) {
     emit({ segmentEnded: true });
   });
   el.addEventListener("error", () => {
+    if (ytBg && el === audio) {
+      // 背景聲音檔讀不到（例如網址過期）：放棄改播，回到畫面時 YouTube 從原本的秒數繼續
+      ytBg = false;
+      intent = false;
+      emit({ playing: false, loading: false });
+      return;
+    }
     if (mine() && snap.track?.mode !== "youtube" && el.getAttribute("src")) emit({ error: "影片載入失敗，請重新整理頁面或稍後再試", loading: false });
   });
 }
@@ -437,6 +446,91 @@ function ytKeepPlaying() {
     }, ms);
   }
 }
+/**
+ * YouTube 影片縮小畫面時改播聲音檔（杜杜龍 2026-12-16）：YouTube 內嵌影片在手機縮小瀏覽器後會被 YouTube 自己暫停，
+ * 所以這支影片有「永久保存的聲音檔」（playback.bgAudio）時，縮小的那一刻把 YouTube 暫停，改由 <audio> 從同一秒接著播
+ * （通知欄可以暫停、播放、拖時間）；回到畫面時再把 YouTube 跳到聲音播到的秒數接著播。
+ * 只在手機、平板（觸控裝置）做：電腦縮小分頁時 YouTube 自己會繼續播。直播、沒有聲音檔的影片維持原本的做法（ytKeepPlaying）。
+ */
+const bgAudioOf = (t: Track | null) => (t && t.mode === "youtube" && t.playback.kind === "youtube" && t.playback.bgAudio ? resolveUrl(t.playback.bgAudio) : null);
+const touchDevice = () => typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches || navigator.maxTouchPoints > 0);
+/** 載入 YouTube 影片時先把聲音檔接上（只讀檔頭，不下載整個檔），縮小時才能馬上接著播。 */
+function prepareBgAudio(t: Track) {
+  const url = bgAudioOf(t);
+  if (!url || !touchDevice()) return;
+  const a = audioElement();
+  a.preload = "metadata";
+  a.muted = false;
+  a.src = url;
+}
+/** iPhone 規定聲音元件要在「使用者親手按」的當下播過一次，之後程式才能自己叫它播：使用者按播放時，靜音播一下馬上停。 */
+let bgUnlocked: HTMLAudioElement | null = null;
+function unlockBgAudio() {
+  const a = audio;
+  if (!a || ytBg || bgUnlocked === a || !bgAudioOf(snap.track) || !a.getAttribute("src")) return;
+  a.muted = true;
+  void a
+    .play()
+    .then(() => {
+      if (ytBg) return; // 這時已經真的改用聲音檔了，不要把它停掉
+      a.pause();
+      bgUnlocked = a;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      a.muted = false;
+    });
+}
+/** YouTube 最近一次自己回報「暫停」的時間：安卓縮小瀏覽器時，YouTube 常常比「畫面被縮小」的通知更早把自己暫停（杜杜龍 2026-12-17 回報縮小後沒有聲音）。 */
+let ytPausedAt = 0;
+function ytToBackground(): boolean {
+  const t = snap.track;
+  const a = audio;
+  // 剛剛（3 秒內）才被 YouTube 自己暫停、而且不是使用者按的暫停，也算「正在播」
+  const wasPlaying = snap.playing || (Date.now() - ytPausedAt < 3000 && userPausedLoad !== snap.loadId);
+  if (ytBg || !t || !a || !bgAudioOf(t) || !a.getAttribute("src") || !wasPlaying || !intent || ytLiveLoad === snap.loadId) return false;
+  ytBg = true;
+  ytCommand("pauseVideo");
+  a.muted = false;
+  try {
+    a.currentTime = snap.position;
+  } catch {
+    /* 還沒讀到檔頭：播放後會再對一次 */
+  }
+  a.playbackRate = rateNow();
+  setupSession(t);
+  setSessionState("playing");
+  const pos = snap.position;
+  void a
+    .play()
+    .then(() => {
+      if (ytBg && Math.abs(a.currentTime - pos) > 3) a.currentTime = pos;
+    })
+    .catch(() => {
+      // 瀏覽器不准（多半是 iPhone 還沒親手按過播放）：退回原本的做法
+      if (!ytBg) return;
+      ytBg = false;
+      emit({ playing: false, loading: false });
+    });
+  return true;
+}
+function ytToForeground() {
+  const a = audio;
+  if (!ytBg || !a) return;
+  const pos = a.currentTime;
+  const was = !a.paused;
+  ytBg = false; // 先切回去：接下來 <audio> 的暫停事件就不算主播放器的暫停
+  a.pause();
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+  ytWasPlayingOnHide = false;
+  emit({ position: pos, playing: false, loading: was });
+  ytCommand("seekTo", [pos, true]);
+  if (was) {
+    intent = true;
+    ytCommand("playVideo");
+    ytStopLoadingLater();
+  } else ytCommand("pauseVideo");
+}
 /** 縮小瀏覽器時，影片播放中就嘗試進入手機的浮動小視窗（杜杜龍 2026-11-25）；被拒絕（多半是手機沒開授權）就記下來，回來時教使用者開。 */
 function tryAutoPip() {
   const t = snap.track;
@@ -449,8 +543,9 @@ if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       tryAutoPip();
-      ytKeepPlaying();
+      if (!ytToBackground()) ytKeepPlaying();
     } else {
+      ytToForeground();
       // 回到瀏覽器：影片還在系統浮動視窗（子母畫面）裡就收回頁面，否則畫面會一片黑、只剩「在子母畫面中播放」（杜杜龍 2026-12-04 回報）。
       if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
       syncSlave(true); // 畫面（<video>）在背景被暫停，回來馬上對齊聲音的秒數
@@ -462,6 +557,7 @@ if (typeof document !== "undefined") {
   // iOS Safari 切換 App 時比較常觸發 pagehide／pageshow
   window.addEventListener("pageshow", () => {
     if (document.hidden) return;
+    ytToForeground();
     if (video && document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => undefined);
     syncSlave(true);
   });
@@ -574,6 +670,7 @@ if (typeof window !== "undefined") {
     if (!/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin) || snap.track?.mode !== "youtube") return;
     // 只接受「目前這個 iframe」送來的訊息：換章節時舊 iframe 殘留的位置、長度、狀態不能寫進新的一堂。
     if (!ytFrame || e.source !== ytFrame.contentWindow) return;
+    if (ytBg) return; // 目前由聲音檔出聲（縮小畫面中）：YouTube 這時回報的暫停、秒數都不採用
     let d: { event?: string; info?: { playerState?: number; currentTime?: number; duration?: number; videoData?: { isLive?: boolean; video_id?: string }; progressState?: { seekableEnd?: number; isAtLiveHead?: boolean } } | number };
     try {
       d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
@@ -586,7 +683,12 @@ if (typeof window !== "undefined") {
       if (rateNow() !== 1) ytCommand("setPlaybackRate", [ytRate(rateNow())]);
     }
     else if (state === 3) emit({ loading: true }); // 緩衝中：播放鈕顯示小瓢蟲
-    else if (state === 2) emit({ playing: false, loading: false });
+    else if (state === 2) {
+      ytPausedAt = Date.now();
+      emit({ playing: false, loading: false });
+      // 畫面已經縮小才收到 YouTube 的暫停：這時再改由聲音檔接著播
+      if (document.hidden && ytToBackground()) return;
+    }
     else if (state === 5 || state === -1) ytStopLoadingLater();
     else if (state === 0) emit({ playing: false, segmentEnded: true });
     if (d.event === "infoDelivery" && typeof d.info === "object") {
@@ -761,6 +863,8 @@ export const engine = {
   load(t: Track) {
     teardownMedia();
     dual = false;
+    ytBg = false;
+    if (audio) audio.preload = "auto";
     endedFlag = false;
     intent = false; // 等真的開始播放（play 事件）才算「想播放」
     emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1 });
@@ -788,12 +892,15 @@ export const engine = {
     } else {
       ytStopLoadingLater();
       if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+      prepareBgAudio(t);
     }
   },
   play() {
     intent = true;
     userPausedLoad = -1; // 使用者又按了播放：之前的「使用者暫停」記號作廢（否則起播重試會被它擋住）
+    if (ytBg) return void audio?.play().catch(() => undefined);
     if (snap.track?.mode === "youtube") {
+      unlockBgAudio();
       ytCommand("playVideo");
       if (!snap.playing) {
         emit({ loading: true });
@@ -809,7 +916,7 @@ export const engine = {
   pause() {
     intent = false;
     userPausedLoad = snap.loadId;
-    if (snap.track?.mode === "youtube") ytCommand("pauseVideo");
+    if (snap.track?.mode === "youtube" && !ytBg) ytCommand("pauseVideo");
     else active()?.pause();
   },
   toggle() {
@@ -828,7 +935,7 @@ export const engine = {
     const to = Math.min(max, Math.max(start, sec));
     endedFlag = false;
     emit({ position: to, segmentEnded: false });
-    if (t.mode === "youtube") ytCommand("seekTo", [to, true]);
+    if (t.mode === "youtube" && !ytBg) ytCommand("seekTo", [to, true]);
     else {
       const el = active();
       if (el) el.currentTime = to;
@@ -839,6 +946,7 @@ export const engine = {
   },
   close() {
     intent = false;
+    ytBg = false;
     teardownMedia();
     endedFlag = false;
     if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;

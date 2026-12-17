@@ -388,6 +388,38 @@ export async function mediaTrCourseSources(db: D1Database, courseId: string): Pr
   return out;
 }
 
+/** 查詢清單的分類（杜杜龍 2026-12-17「分類查詢：已完成、未完成、異常」）：done 已完成、doing 排隊或進行中、none 還沒做、bad 異常（失敗、已停止）、nocc 已完成但沒有字幕時間軸。 */
+export const MEDIA_TR_LIST_GROUPS = ["all", "done", "doing", "none", "bad", "nocc"] as const;
+export type MediaTrListGroup = (typeof MEDIA_TR_LIST_GROUPS)[number];
+const listGroupOf = (status: string): Exclude<MediaTrListGroup, "all" | "nocc"> => (status === "done" ? "done" : status === "failed" || status === "stopped" ? "bad" : status === "none" || !status ? "none" : "doing");
+/** 全站每一個聲音來源（教材）的逐字稿進度：可依分類與關鍵字（課程、章節名稱）查詢，一次回 50 筆。counts 是套用關鍵字之後各分類的數量。 */
+export async function mediaTrList(db: D1Database, opt: { group: MediaTrListGroup; q: string; offset: number }): Promise<{ counts: Record<MediaTrListGroup, number>; total: number; items: MediaTrSource[] }> {
+  const { results } = await db
+    .prepare(
+      `WITH s AS (SELECT l.media_type AS kind, l.media_ref AS ref, MIN(c.title) AS course, MIN(l.title) AS lesson, COUNT(*) AS n, MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) AS secs ${LESSON_FROM} GROUP BY l.media_type, l.media_ref)
+       SELECT s.kind, s.ref, s.course, s.lesson, s.n, s.secs, t.status, t.stage, t.pct, t.parts_total, t.parts_done, t.note, t.updated_at,
+         CASE WHEN t.status = 'done' THEN EXISTS(SELECT 1 FROM media_tr_parts p WHERE p.src = t.src AND p.segs <> '') ELSE 0 END AS timed
+       FROM s LEFT JOIN media_tr t ON t.src = s.kind || ':' || s.ref ORDER BY s.course, s.lesson`,
+    )
+    .all<{ kind: MediaTrKind; ref: string; course: string; lesson: string; n: number; secs: number; status: MediaTrStatus | null; stage: string | null; pct: number | null; parts_total: number | null; parts_done: number | null; note: string | null; updated_at: string | null; timed: number }>();
+  const k = opt.q.trim().toLowerCase();
+  const counts: Record<MediaTrListGroup, number> = { all: 0, done: 0, doing: 0, none: 0, bad: 0, nocc: 0 };
+  const hit: MediaTrSource[] = [];
+  for (const r of results) {
+    if (k && !`${r.course} ${r.lesson}`.toLowerCase().includes(k)) continue;
+    const status = r.status ?? "none";
+    const g = listGroupOf(status);
+    const nocc = status === "done" && !r.timed;
+    counts.all++;
+    counts[g]++;
+    if (nocc) counts.nocc++;
+    if (opt.group !== "all" && opt.group !== g && !(opt.group === "nocc" && nocc)) continue;
+    hit.push({ src: srcOf(r.kind, r.ref), kind: r.kind, label: r.n > 1 ? `${r.lesson} 等 ${r.n} 個章節（同一支影片）` : r.lesson, status, stage: r.stage ?? "", pct: r.pct ?? 0, partsDone: r.parts_done ?? 0, partsTotal: r.parts_total ?? 0, note: r.note ?? "", minutes: r.parts_total || Math.ceil(r.secs / 60), updatedAt: r.updated_at ?? "", course: r.course, timed: !!r.timed });
+  }
+  const offset = Math.max(0, Math.floor(opt.offset) || 0);
+  return { counts, total: hit.length, items: hit.slice(offset, offset + 50) };
+}
+
 export async function mediaTrOverview(env: Env, db: D1Database): Promise<MediaTrOverview> {
   const settings = await loadMediaTr(db);
   const all = await db.prepare(`SELECT l.media_type AS kind, l.media_ref AS ref, MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) AS secs ${LESSON_FROM} GROUP BY l.media_type, l.media_ref`).all<{ kind: string; ref: string; secs: number }>();

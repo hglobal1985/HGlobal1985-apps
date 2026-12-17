@@ -22,3 +22,28 @@
 - 進度每 3 秒自動更新（沒東西在做時 15 秒）。**設定獨立成自己的分類頁「逐字稿批次設定」（杜杜龍 2026-12-16 指定：先從逐字稿批次頁搬到 YouTube 取得聲音頁，再獨立出來；`app/admin/media-tr-settings.tsx`，排在「逐字稿批次」與「YouTube 取得聲音」之間，自己一個儲存鈕；不要再併回其他頁）**；逐字稿批次頁本身沒有儲存鈕；「開始／停止／優先做／重做」按了就生效不再確認；只有「刪除逐字稿」用 `confirmDanger()`。
 - 不能按的鈕保持顯示、灰色，下面小字寫原因。圖示一律線條圖示，不用 emoji。
 - 目前逐字稿只有後台看得到；要顯示給學員（課程頁）或拿來搜尋，是下一步，做之前先問杜杜龍。
+
+## 逐字稿時間軸與 CC 字幕（杜杜龍 2026-12-16）
+- **Whisper Large v3 Turbo 有時間軸**（實測：回傳 `segments`＝每一句的起訖秒數、`words`＝每個字的起訖秒數、`vtt`）。批次轉文字時用 `whisperCues()`（`contract/transcribe.ts`）整理成短句存進 `media_tr_parts.segs`（migration 0277；JSON `[[開始秒, 結束秒, 文字]]`，秒數從那一分鐘段的開頭算起）。**2026-12-16 以前轉好的沒有時間軸，要「重做」才有。**
+- 字幕網址：`GET /courses/:課程/lessons/:教材/captions`（看得到這一堂的人才拿得到；`lessonCaptions()` 換算成影片本身的秒數，只取章節自己的那一段），回 `{ enabled, defaultOn, size, cues }`。
+- 播放器：`features/player/captions.ts`（讀字幕、開關記在瀏覽器 `hglobal:learn:cc`、`cueAt` 找當下那一句）；共用控制列 `ControlsBar` 的 `cc` 鈕（沒有字幕＝灰色、按了說明）；字幕疊在影片下緣、控制列上方（`player-layer.web.tsx`）。純音檔不顯示字幕。
+- 設定都在「逐字稿批次設定」頁（`MediaTrSettings`）：`cc` 顯示 CC 鈕、`ccDefaultOn` 預設開、`ccSize` 字體大小、`ccChars` 一句最多幾個字、`bgAudio` YouTube 縮小畫面改播聲音檔（關掉＝播放資料不再附 `bgAudio`）。新增播放／逐字稿相關的開關一律加進這一頁。
+- 還沒做：儲存櫃檔案的逐字稿（`locker_transcript_parts`）沒有時間軸與字幕；App（非網頁版）沒有字幕。
+
+## 設定頁分類（杜杜龍 2026-12-16「逐字稿批次不應該放在 Line儲存櫃」全盤重新分類）
+- 設定的功能總表（`features/settings/menu.ts`）新增兩組：**「逐字稿與字幕」**（逐字稿批次、逐字稿批次設定、YouTube 取得聲音、AI 逐字稿額度）與 **「LINE 官方帳號」**（自動回覆、收回設定、LINE 選單）。
+- **「Line儲存櫃」只放儲存櫃本身的設定**：儲存櫃會員（空間統計＋LINE 綁定）、儲存櫃資格與容量（家族 `lockerQuota`：資格與容量＋年資容量獎勵＋權限例外，同一格、進去後上方分頁切換）、壓縮設定。
+- 「預覽版與功能開關」從「人員與權限」搬到「全站設定」。
+- 以後新增逐字稿、字幕、聲音相關的後台頁放「逐字稿與字幕」；LINE 聊天室相關放「LINE 官方帳號」；不要再塞進「Line儲存櫃」。
+
+## 儲存櫃影音的 CC 字幕（杜杜龍 2026-12-17）
+- 儲存櫃的影片、聲音檔、YouTube 連結，逐字稿轉文字時一樣存下每一句的起訖時間（`locker_transcript_parts.segs`，migration 0278）；每段起點＝前面各段分鐘數加總。
+- 字幕網址 `GET /locker/item/:id/captions`（帶 `k`／`t` 鑰匙，權限同檔案頁；逐字稿沒開放給別人時只有上傳者拿得到）。
+- 畫面：`VideoViewer` 與儲存櫃的 `YouTubeViewer` 給 `captions` 就會在控制列出現 CC 鈕、字幕疊在影片下緣；共用模組 `packages/ui/src/features/player/viewer-captions.tsx`（`useViewerCaptions`、`cueAt`，課程播放器也用同一份 `cueAt`）。開關記在瀏覽器同一個鍵，課程與儲存櫃共用。
+- 設定沿用「逐字稿批次設定」頁的 CC 字幕區塊（開放、預設開、字體大小、每句字數），不另做一份。
+- 舊的儲存櫃逐字稿沒有時間軸，要上傳者把逐字稿關掉再打開重做才有字幕。iOS／Android App 版的檢視視窗還沒有字幕（只有網頁版）。
+- 背景轉文字跑的是正式站程式：存時間軸的後端一定要先上正式站，只放預覽版存不到。
+
+## 查詢每個教材的進度（杜杜龍 2026-12-17「分類查詢：已完成、未完成、異常」）
+- 在「逐字稿批次」頁的「查詢每個教材的進度」區塊（不另開一頁）：分類 全部／已完成／進行中／還沒做／異常（失敗、已停止）／沒有字幕（已完成但沒有時間軸，CC 開不了），可搜尋課程或章節名稱，一次 50 筆、上一頁／下一頁。
+- 後端 `GET /admin/media-tr/list?group=&q=&offset=`（`mediaTrList`，`core/media-tr.ts`）；每一列沿用 `SourceRow`（開始／優先做／停止／看逐字稿／重做／刪除），不另做一套列。新增狀態時要同時歸進 `listGroupOf` 的分類。

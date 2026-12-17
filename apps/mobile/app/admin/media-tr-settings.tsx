@@ -74,6 +74,19 @@ export default function MediaTrSettingsScreen() {
             <NumRow title="YouTube 每天最多幾支" hint={`YouTube 影片要先請外部服務（RapidAPI）取得聲音，它每個月的免費點數有限（越長的影片扣越多點）。這裡限制一天最多取幾支，0＝不限。${mo ? `今天已取 ${mo.yt.usedToday} 支；${mo.yt.keySet ? "金鑰已設定" : "金鑰還沒設定，YouTube 影片會做不了"}。` : ""}`} unit="支" value={tr.ytPerDay} max={500} onChange={(ytPerDay) => setT({ ytPerDay })} />
             <NumRow title="同時轉幾段" hint="聲音會切成一分鐘一段，同時送幾段給 AI。數字大比較快；如果常常失敗就調小。可以填 1～6，建議 3。" unit="段" value={tr.parallel} max={6} onChange={(parallel) => setT({ parallel })} />
             <Field label="常出現的專有名詞" value={tr.glossary} onChange={(glossary) => setT({ glossary })} multiline hint="用頓號分開。AI 聽到發音相近的字時會優先寫成這些詞（例如把「安利」寫成「安麗」）。最多 300 字。" />
+            <AppText style={{ fontWeight: "800" }}>CC 字幕（照逐字稿的時間軸顯示）</AppText>
+            <NoticeBox text="轉逐字稿時，AI 會順便記下每一句話是第幾秒講的（時間軸）。教材影片播放時，控制列的「CC」鈕可以開關字幕，字幕會跟著影片的時間顯示。2026-12-16 以前轉好的逐字稿沒有時間軸，要到「逐字稿批次」頁按「重做」才會有字幕。" />
+            <Check label="播放器顯示「CC 字幕」按鈕" value={tr.cc} onChange={(cc) => setT({ cc })} />
+            <AppText variant="caption" tone="muted">關掉＝全站的影片都不顯示 CC 鈕、也不顯示字幕。打開時，沒有字幕的影片 CC 鈕是灰色的。</AppText>
+            <View style={{ opacity: tr.cc ? 1 : 0.5, gap: space.md }}>
+              <Check label="有字幕的影片一打開就顯示字幕" value={tr.ccDefaultOn} onChange={(ccDefaultOn) => setT({ ccDefaultOn })} />
+              <AppText variant="caption" tone="muted">關著（預設）＝要自己按 CC 才出現字幕。會員自己按過 CC 之後，就一直照他自己的選擇，不再照這裡。</AppText>
+              <NumRow title="字幕字體大小" hint="1＝小、2＝中（預設）、3＝大。儲存後馬上生效。" unit="級" value={tr.ccSize} max={3} onChange={(ccSize) => setT({ ccSize: Math.max(1, ccSize) })} />
+              <NumRow title="字幕一句最多幾個字" hint="一句話太長時，照這個字數切成好幾句輪流顯示，可以填 8～30，預設 18。只對之後新轉（或重做）的逐字稿有效。" unit="字" value={tr.ccChars} max={30} onChange={(ccChars) => setT({ ccChars })} />
+            </View>
+            <AppText style={{ fontWeight: "800" }}>YouTube 背景播放</AppText>
+            <Check label="手機縮小畫面時改播聲音檔" value={tr.bgAudio} onChange={(bgAudio) => setT({ bgAudio })} />
+            <AppText variant="caption" tone="muted">YouTube 影片在手機縮小瀏覽器後會被 YouTube 暫停。打開這個：有保存聲音檔的 YouTube 教材，縮小的那一刻改由聲音檔從同一秒接著播，回到畫面再接回影片。只有取得過聲音的影片（按過「自動取得聲音」或做過逐字稿批次）才有聲音檔；沒有的影片維持原樣。</AppText>
             {mo && !mo.mux.apiSet ? <NoticeBox tone="warning" text="影片服務（Mux）的金鑰沒有設定，放在 Mux 的影片會做不了；聲音檔與 YouTube 不受影響。" /> : null}
           </View>
         </Card>

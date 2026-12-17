@@ -1,7 +1,7 @@
 /** 行動大學 API 路由：教材逐字稿批次（杜杜龍 2026-12-17，後台「逐字稿批次」頁；規則見 docs/rules/media-transcribe.md）。只有杜杜龍（超級管理員）。 */
 import type { Handler } from "../api-core.ts";
 import { fail, readJson, requireSuperAdmin } from "../core/base.ts";
-import { bumpMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
+import { bumpMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrList, MEDIA_TR_LIST_GROUPS, type MediaTrListGroup, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
 
 const SCOPES = ["course", "series", "center", "all", "src"];
 function scopeOf(b: { scope?: unknown; id?: unknown }): MediaTrScope {
@@ -14,6 +14,17 @@ function scopeOf(b: { scope?: unknown; id?: unknown }): MediaTrScope {
 export const mediaTrRoutes: [string, RegExp, Handler][] = [
   // 總覽：設定、全站進度、正在做的、失敗的、今天與本月用量（頁面每幾秒問一次）
   ["GET", /^\/admin\/media-tr$/, async (ctx) => (requireSuperAdmin(ctx), mediaTrOverview(ctx.env, ctx.db))],
+  // 每個教材的進度查詢（分類：已完成／進行中／還沒做／異常／沒有字幕時間軸；可搜尋課程、章節名稱）
+  [
+    "GET",
+    /^\/admin\/media-tr\/list$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const p = new URL(ctx.req.url).searchParams;
+      const g = p.get("group") ?? "all";
+      return mediaTrList(ctx.db, { group: (MEDIA_TR_LIST_GROUPS as readonly string[]).includes(g) ? (g as MediaTrListGroup) : "all", q: (p.get("q") ?? "").slice(0, 80), offset: Number(p.get("offset")) || 0 });
+    },
+  ],
   // 全部課程的統計（頁面依系列、中心加總）
   ["GET", /^\/admin\/media-tr\/courses$/, async (ctx) => (requireSuperAdmin(ctx), { courses: await mediaTrCourses(ctx.db) })],
   // 一堂課程底下每個聲音來源的狀況
