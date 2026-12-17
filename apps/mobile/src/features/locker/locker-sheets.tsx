@@ -128,7 +128,8 @@ export function NameSheet({ title, label, initial = "", max, withUrl, note, save
     <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={name.trim() !== initial.trim() || !!url.trim()} busy={busy} error={error} saveLabel={saveLabel}>
       {note ? <NoticeBox text={note} /> : null}
       {withUrl ? <UrlField value={url} onChange={setUrl} /> : null}
-      <Field label={label} value={name} onChange={(v) => setName(v.slice(0, max))} placeholder={withUrl ? "不填會自動用網頁的標題" : undefined} hint={withUrl ? undefined : `最多 ${max} 個字`} />
+      {/* 名稱常常很長：輸入框加高、可以換行顯示看到整串（杜杜龍 2026-12-17）；存的時候不留換行。 */}
+      <Field label={label} value={name} multiline onChange={(v) => setName(v.replace(/[\r\n]+/g, " ").slice(0, max))} placeholder={withUrl ? "不填會自動用網頁的標題" : undefined} hint={withUrl ? undefined : `最多 ${max} 個字`} />
     </EditSheet>
   );
 }
