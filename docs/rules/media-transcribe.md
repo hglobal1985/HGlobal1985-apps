@@ -123,13 +123,14 @@
 
 ## 站內看 Office 文件：開源元件、不經過第三方（杜杜龍 2026-12-17「撤銷微軟的外掛，改用其他的開源外掛」）
 - 程式：`apps/mobile/src/features/locker/office-view.web.tsx`（畫面）、`office-zip.ts`（分段讀取、瘦身、讀 Excel）、`apps/launch/scripts/office-frame/frame.mjs`（隔離小框裡的繪製程式，打包成 `apps/launch/big-static/office/office.min.mjs`，網址 `/office/…`，由 `big-static.ts` 從儲存空間送出）。
-- Word（.docx）用 docx-preview（Apache-2.0）、PowerPoint（.pptx）用 pptx-preview（npm 上標 ISC、可免費商用，但作者沒有公開原始碼）、Excel（.xlsx）自己讀格子內容不靠套件。舊版 .doc／.ppt／.xls 讀不了：「打開文件」灰色並說明。
+- Word（.docx）用 docx-preview（Apache-2.0）、PowerPoint（.pptx）用**自己寫的簡報顯示程式** `apps/launch/scripts/office-frame/pptx-render.mjs`（杜杜龍 2026-12-17 回報「簡報完全無法打開當機」後改寫；原本的 pptx-preview 沒有公開原始碼、遇到大檔會卡在「正在排版…」修不了，已完全移除，**不可再裝回來**）、Excel（.xlsx）自己讀格子內容不靠套件。舊版 .doc／.ppt／.xls 讀不了：「打開文件」灰色並說明。
 - **安全做法不可拿掉**：Word／PPT 的元件跑在 `sandbox` 的小框裡（沒有網站身分、拿不到登入資料），小框的內容安全政策只准載入自己網站的 `/office/` 程式、不准連任何網路；文件裡的連結只留 http(s)。檔案內容只在自己的網站和使用者瀏覽器之間傳。
 - **大檔（杜杜龍：Office 檔平均 50～150MB）**：docx／pptx 本身是 zip，只抓目錄再分段讀；影片聲音不抓（留空位、畫面下方說明）；整份超過 24MB 時，400KB 以上的圖逐張抓下來縮到最長邊 1920 再放回；最後在瀏覽器組成瘦身版交給元件。畫面顯示下載進度（MB 與 %）。
 - 預覽區：20MB 以下自動顯示第一個畫面；更大的顯示圖示與「按『打開文件』才開始讀取」（省流量）。
 - 全螢幕檢視：下方「大小」拉桿 50%～400%、手機兩指開合；Excel 多張工作表用下方標籤切換，最多顯示 2000 列、60 欄。
 - 更新元件：照 `apps/launch/scripts/build-office-frame.mjs` 檔頭的步驟打包，再跑 `node apps/launch/scripts/upload-big-static.mjs office/`。
-- 已知限制：pptx-preview 對某些工具產生的簡報會畫不出來（實測 pptxgenjs 產生的多頁檔畫不出、PowerPoint／LibreOffice 的可以）；畫不出時顯示「請改按下載」。動畫、內嵌影片不支援。
+- **自己寫的簡報顯示程式（`pptx-render.mjs`）**：只靠 jszip 解開檔案，自己讀投影片大小、每一頁、版面配置、母片與主題色。支援：背景（純色、漸層、圖片）、圖片（含裁切、圓形）、文字方塊（字級、粗斜體、底線、顏色、對齊、行距、項目符號與編號、連結）、基本圖形（方形、圓角、橢圓、線條）、群組、表格、版面與母片上的裝飾圖形、標題／內文從版面母片繼承位置與字級。**一頁一頁畫、每頁畫完讓出執行緒**（不會卡死畫面），第一頁畫好就先顯示，並用 `progress` 訊息回報「第 N／總頁數 頁」；圖片延後載入；某一頁出錯只顯示「第 N 頁無法顯示」，其他頁照常；小預覽只畫前 2 頁。
+- 已知限制（簡報）：圖表、SmartArt、內嵌影片與聲音、動畫與轉場、藝術字特效、陰影、特殊造型圖形（箭頭、星形等以方形代替）、emf／wmf 舊格式圖片不顯示；符號字型的項目符號一律畫成圓點；字型用裝置上有的字，換行位置可能和 PowerPoint 略有不同。看不懂的內容一律略過不畫，不可讓整份打不開。
 
 ## 逐字稿分頁的排版（杜杜龍 2026-12-17）
 - 「下載」「分享」是右上角兩個線條圖示（不要有中文字的大按鈕）；文字直接全部顯示，沒有展開／收起；同一段行距緊（23），段與段之間留大空隙（24）。程式：`features/locker/transcript-card.tsx`。
@@ -145,7 +146,7 @@
 
 ## 字幕大小：設定頁＝橫式全螢幕一樣大，只有直式手機才縮小；行距很緊（杜杜龍 2026-12-17，第二次說明後定案）
 - 「字幕設定」選的字體大小（26／31／36／42／48）與設定頁的預覽，要和**手機橫式全螢幕**實際看到的一模一樣大（比例 1）；平板、電腦也照設定大小，不放大。
-- **只有直式手機的小播放畫面才縮小**：播放畫面寬度小於 `CAPTION_NARROW`（600）時，固定縮成 75%（`CAPTION_NARROW_SCALE`；杜杜龍 2026-12-17：縮一半太小）。算法唯一一份：`caption-style.ts` 的 `captionScale(寬度)`。
+- **只有「直式手機＋播放器縮到最矮的小視窗」才縮小成 75%**（杜杜龍 2026-12-17 第三次說明：頁面往上滑到頂、播放器縮小的狀態才縮；一開始比較大的播放器照設定大小不縮）：寬度小於 `CAPTION_NARROW`（600）而且高度小於 `CAPTION_SHORT`（240）時乘 `CAPTION_NARROW_SCALE`（0.75）。算法唯一一份：`caption-style.ts` 的 `captionScale(寬, 高)`；`CaptionText` 要給 `boxWidth` 與 `boxHeight`。
 - 字幕文字一律 `textSizeAdjust: 100%`（不讓手機瀏覽器自己放大字，否則設定頁預覽會比全螢幕大）。
 - 行距 `CAPTION_LINE_HEIGHT`＝1.15（兩行字幕上下要很緊密）。
 - 用法：`CaptionText` 給 `boxWidth`（播放畫面目前寬度）；全站播放器 `player-layer.web.tsx` 與影片檢視 `viewer-captions.tsx` 都已帶入。設定頁的預覽不帶。新增任何會疊字幕的播放器都要帶 `boxWidth`。

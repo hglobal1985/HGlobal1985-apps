@@ -416,7 +416,7 @@ export function PlayerLayer() {
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
         <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
-          <CaptionText text={capText} adminSize={cap.size} boxWidth={boxW} />
+          <CaptionText text={capText} adminSize={cap.size} boxWidth={boxW} boxHeight={boxH} />
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
