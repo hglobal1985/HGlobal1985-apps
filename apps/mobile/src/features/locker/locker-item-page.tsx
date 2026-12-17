@@ -128,8 +128,9 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         }
       />
       {/* 編輯模式和瀏覽時下面的內容一模一樣（杜杜龍 2026-12-17）：只是標題、每個欄位旁邊多一顆小編輯鈕；管理功能收在上方工具列「設定」。 */}
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
-        <AppText variant="headline" selectable style={{ flex: 1 }}>{it.name.replace(/\.txt$/i, "")}</AppText>
+      {/* 檔名（杜杜龍 2026-12-17）：左右、上下都置中，全站同款綠色，最多兩行，超過用…。 */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }}>
+        <AppText variant="headline" selectable numberOfLines={2} style={{ flex: 1, textAlign: "center", color: c.accent }}>{it.name.replace(/\.txt$/i, "")}</AppText>
         {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
       </View>
       {(
@@ -137,7 +138,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
-            <PersonCardBySub sub={it.ownerSub} compact />
+            <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />
             <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}

@@ -490,6 +490,8 @@ export async function purgeMember(db: D1Database, sub: string, actor: string, ac
     db.prepare("DELETE FROM member_hglobal WHERE member_sub = ?").bind(sub), // 是不是寰宇（串接指令 2026-12-16.1）
     db.prepare("DELETE FROM course_comments WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM locker_comments WHERE member_sub = ?").bind(sub),
+    db.prepare("DELETE FROM channel_subs WHERE member_sub = ? OR owner_sub = ?").bind(sub, sub), // 頻道訂閱（杜杜龍 2026-12-17）
+    db.prepare("DELETE FROM locker_item_likes WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM comment_blocks WHERE member_sub = ? OR blocked_sub = ?").bind(sub, sub),
     db.prepare("DELETE FROM comment_reports WHERE reporter_sub = ?").bind(sub),
     db.prepare("DELETE FROM lesson_progress WHERE member_sub = ?").bind(sub),

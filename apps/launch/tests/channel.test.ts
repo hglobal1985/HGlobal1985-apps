@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import type { Env } from "../src/d1.ts";
+import { notifyChannels } from "../src/routes/channel.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+// 杜杜龍 2026-12-17：頻道訂閱、檔案按讚、作者有新內容時站內通知訂閱者。
+test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（公開寫檔名、白金不寫檔名、私密不通知）", async () => {
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on" };
+  const db = env.DB;
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  type St = { subs: number; subscribed: boolean; self: boolean; likes?: number; liked?: boolean };
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const [desk, student] = await Promise.all([login("demo-desk"), login("demo-student")]);
+  await db.prepare("INSERT INTO lockers (owner_sub, owner_name, visibility) VALUES ('demo-student', '小學生', 'public')").run();
+  const add = (id: string, level: string, pending = 0) => db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, level, level_pending) VALUES (?, 'demo-student', '', 'link', ?, 'https://example.com/x', ?, ?)").bind(id, `檔案${id}`, level, pending).run();
+  await add("p1", "public");
+
+  // 訪客看得到人數；訪客不能訂閱
+  assert.deepEqual((await call<St>("GET", "/channel/demo-student?item=p1")).data, { subs: 0, subscribed: false, self: false, likes: 0, liked: false });
+  assert.equal((await call("POST", "/channel/demo-student/subscribe")).status, 401);
+  // 不能訂閱自己
+  assert.equal((await call("POST", "/channel/demo-student/subscribe", { token: student })).status, 400);
+  assert.equal((await call<St>("GET", "/channel/demo-student", { token: student })).data.self, true);
+  // 訂閱、按讚
+  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 1, subscribed: true, self: false });
+  const liked = (await call<St>("POST", "/locker/items/p1/like", { token: desk })).data;
+  assert.equal(liked.likes, 1);
+  assert.equal(liked.liked, true);
+  assert.equal(liked.subscribed, true);
+  assert.equal((await call<St>("POST", "/locker/items/p1/like", { token: desk })).data.likes, 0, "再按一次＝收回");
+
+  // 通知：公開寫檔名並連到檔案；等選權限的、私密的不通知；白金的不寫檔名、連到頻道
+  await add("w1", "public", 1);
+  await add("x1", "private");
+  await notifyChannels(db);
+  const notes = async () => (await db.prepare("SELECT title, body, link, cnt, type FROM notifications WHERE recipient_sub = 'demo-desk' AND type = 'channel_new'").all<{ title: string; body: string; link: string; cnt: number }>()).results;
+  let n = await notes();
+  assert.equal(n.length, 1);
+  assert.match(n[0]!.body, /檔案p1/);
+  assert.equal(n[0]!.link, "/f/p1");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_sub = 'demo-student'").first<{ n: number }>())!.n, 0, "不通知作者自己");
+  await add("g1", "platinum");
+  await notifyChannels(db);
+  n = await notes();
+  assert.equal(n.length, 1, "12 小時內併成一則");
+  assert.doesNotMatch(n[0]!.body, /檔案g1/, "非公開的不寫檔名");
+  assert.equal(n[0]!.link, "/people?sub=demo-student");
+  assert.equal(await notifyChannels(db), 0, "通知過的不重發");
+  // 取消訂閱
+  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 0, subscribed: false, self: false });
+});
