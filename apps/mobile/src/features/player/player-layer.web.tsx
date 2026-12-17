@@ -529,7 +529,7 @@ export function PlayerLayer() {
           </div>
         }
         label={s.playing ? "暫停（按住可拖曳移動）" : "播放（按住可拖曳移動）"}
-        maximizeLabel="最大化（進入課程頁）"
+        maximizeLabel="最大化（回到播放頁）"
         onMaximize={() => !justSwitched() && maximize()}
         onClose={() => !justSwitched() && engine.close()}
         onTap={() => !justSwitched() && engine.toggle()}
