@@ -100,6 +100,12 @@ export async function editTranscriptPart(db: D1Database, itemId: string, part: n
   return true;
 }
 
+/** 手動修改 AI 摘要（只改文字；之後不會被自動重新產生的摘要蓋掉，因為只有空白的摘要才會補產生）。 */
+export async function editTranscriptSummary(db: D1Database, itemId: string, text: string): Promise<boolean> {
+  const r = await db.prepare("UPDATE locker_transcripts SET summary = ? WHERE item_id = ?").bind(text, itemId).run();
+  return (r.meta?.changes ?? 0) > 0;
+}
+
 // ---------- CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有，和課程教材同一套設定） ----------
 const MEDIA_TR_KEY = "media_tr_settings"; // 設定存在「逐字稿批次設定」頁（core/media-tr.ts 的 loadMediaTr 同一筆；這裡自己讀，避免兩個檔互相引用）
 const ccSettings = async (db: D1Database) => {

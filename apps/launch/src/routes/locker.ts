@@ -17,7 +17,7 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
-import { editTranscriptPart, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -674,6 +674,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
       if (!(await editTranscriptPart(ctx.db, it.id, part, text))) fail(404, "not_found", "找不到這一段，請重新整理後再試");
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/summary$/,
+    // 手動修改 AI 摘要（杜杜龍 2026-12-17：編輯模式每個欄位都可以改）：只有上傳者本人（或儲存櫃主人）；只改文字，不重新產生。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改摘要");
+      const b = await readJson<{ text?: unknown }>(ctx.req);
+      const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").trim() : "";
+      if (!text) fail(400, "bad_request", "摘要不可以是空白");
+      if (text.length > 5000) fail(400, "bad_request", "摘要太長了（最多 5000 字）");
+      if (!(await editTranscriptSummary(ctx.db, it.id, text))) fail(404, "not_found", "這個檔案還沒有逐字稿");
+      return { ok: true };
     },
   ],
   [

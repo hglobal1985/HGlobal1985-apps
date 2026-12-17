@@ -54,8 +54,11 @@ export async function saveText(name: string, text: string, /** 檔名結尾（�
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+/** 摘要與逐字稿內文的行高＝字體大小的 1 倍（杜杜龍 2026-12-17「行高改成 1」；內文字 16）。 */
+export const TEXT_TIGHT = 16;
+
 /** 修改逐字稿某一個段落的面板（上一頁、取消時有沒存的內容會先詢問，EditSheet 內建）。清空再儲存＝刪掉這一段。 */
-function ParaSheet({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<unknown> }) {
+export function ParaSheet({ initial, onClose, onSave, title = "修改這一段", label = "這一段的文字", hint = "只改文字，不會重新辨識、不扣分鐘。整段清空再儲存＝刪掉這一段。影片上的 CC 字幕會同步換成改過的文字。", done = "已修改這一段" }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<unknown>; title?: string; label?: string; hint?: string; done?: string }) {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +67,7 @@ function ParaSheet({ initial, onClose, onSave }: { initial: string; onClose: () 
     setError(null);
     try {
       await onSave(v.trim());
-      flashText("已修改這一段");
+      flashText(done);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -72,8 +75,8 @@ function ParaSheet({ initial, onClose, onSave }: { initial: string; onClose: () 
     }
   };
   return (
-    <EditSheet title="修改這一段" onClose={onClose} onSave={() => void save()} dirty={v.trim() !== initial.trim()} busy={busy} error={error}>
-      <Field label="這一段的文字" value={v} onChange={setV} multiline hint="只改文字，不會重新辨識、不扣分鐘。整段清空再儲存＝刪掉這一段。影片上的 CC 字幕會同步換成改過的文字。" />
+    <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={v.trim() !== initial.trim()} busy={busy} error={error}>
+      <Field label={label} value={v} onChange={setV} multiline hint={hint} />
     </EditSheet>
   );
 }
@@ -216,7 +219,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               <View style={{ gap: space.md }}>
                 {blocks.map((b) => (
                   <Pressable key={`${b.n}-${b.j}`} accessibilityRole="button" accessibilityLabel="修改這一段" onPress={() => setEdit({ n: b.n, j: b.j })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-                    <AppText style={{ flex: 1, lineHeight: 23 }}>{b.para}</AppText>
+                    <AppText style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{b.para}</AppText>
                     <Icon name="create-outline" size={20} color={c.accent} />
                   </Pressable>
                 ))}
@@ -225,7 +228,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           ) : (
             <View style={{ gap: space.xl }}>
               {paras(text).map((para, i) => (
-                <AppText key={i} selectable style={{ lineHeight: 23 }}>{para}</AppText>
+                <AppText key={i} selectable style={{ lineHeight: TEXT_TIGHT }}>{para}</AppText>
               ))}
             </View>
           )}
