@@ -69,14 +69,14 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
       // YouTube 連結沒有自己的縮圖檔：預覽圖用這支影片在 YouTube 的封面（杜杜龍 2026-12-17；換了連結就跟著換）。私密照舊不給。
       const yt = !fileImage && it.level !== "private" && it.url ? youtubeId(it.url) : null;
       if (yt) fileImage = `https://i.ytimg.com/vi/${encodeURIComponent(yt)}/hqdefault.jpg`;
-      // 完全公開／知道連結的檔案（杜杜龍 2026-12-17）：第一行＝標題（檔名），第二行＝「XXX的頻道 | 寰宇大學」（XXX＝本名；頻道＝Line儲存櫃）。
+      // 完全公開／知道連結的檔案（杜杜龍 2026-12-17）：第一行＝標題（檔名），第二行＝「XXX的頻道 | 寰宇行動大學 🎓」（杜杜龍 2026-12-17 再改）（XXX＝本名；頻道＝Line儲存櫃）。
       if (it.level === "public" || it.level === "link") {
         const [legal, lk] = await Promise.all([
           lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).then((m) => m.get(sub) ?? "").catch(() => ""),
           db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>().catch(() => null),
         ]);
         const who = legal || lk?.owner_name || "";
-        return { title: it.name.replace(/\.txt$/i, ""), image: fileImage, description: `${who ? `${who}的頻道 | ` : ""}寰宇大學` };
+        return { title: it.name.replace(/\.txt$/i, ""), image: fileImage, description: `${who ? `${who}的頻道 | ` : ""}寰宇行動大學 🎓` };
       }
     }
   }
