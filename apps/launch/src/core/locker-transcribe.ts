@@ -6,6 +6,7 @@
  * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
+import { glossaryFixer, glossaryPrompt } from "./glossary.ts";
 import { audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
@@ -27,6 +28,11 @@ const SINGLE_MAX = 4 * 1024 * 1024;
 const VIDEO_INPUT_MAX = 100 * 1024 * 1024;
 const MAX_TRIES = 5;
 const PROMPT = "以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。";
+/** 加上詞庫（後台「逐字稿詞庫」頁）勾了「提示 AI」的詞。 */
+const whisperPrompt = async (db: D1Database) => {
+  const hint = await glossaryPrompt(db);
+  return hint ? `${PROMPT}常出現的詞：${hint}。` : PROMPT;
+};
 
 const POLISH_SYSTEM = `你是逐字稿校對員。使用者會給你一段語音辨識出來的中文逐字稿（放在 <transcript> 標籤裡），請只做這些事：
 1. 改正明顯的同音錯字、辨識錯誤的詞。
@@ -81,7 +87,8 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
   const { results } = await db.prepare("SELECT part, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ part: number; text: string; raw: string }>();
   // Claude 整理關掉時，馬上改顯示原始聽寫（已經整理過的也一樣，方便杜杜龍比較、隨時切回）。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
-  const parts = results.map((r) => ({ n: r.part, text: (polish ? r.text : r.raw || r.text).trim() })).filter((x) => x.text);
+  const fix = await glossaryFixer(db); // 顯示時套詞庫（原始辨識文字不動，杜杜龍 2026-12-17）
+  const parts = results.map((r) => ({ n: r.part, text: fix((polish ? r.text : r.raw || r.text).trim()) })).filter((x) => x.text);
   return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
 }
 
@@ -136,18 +143,19 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   // 斷句規則（杜杜龍 2026-12-17 永久）：不用固定字數切。畫面上顯示的那份文字（AI 整理過、或手動改過）有標點，就照它的完整句子切，
   // 再套回辨識當下的時間軸；文字沒有標點（AI 整理關掉、又是沒標點的原始聽寫）才用辨識當下照停頓切好的句子。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
+  const fix = await glossaryFixer(db);
   let off = 0;
   for (const r of results) {
     if (r.segs) {
       try {
-        const shown = (polish ? r.text : r.raw || r.text).trim();
+        const shown = fix((polish ? r.text : r.raw || r.text).trim());
         // 這一段的文字被上傳者整段刪掉＝這段時間沒有字幕（不可以退回顯示原始聽寫，刪掉的字會又跑出來）。
         if (!shown) {
           off += (r.minutes || 1) * 60;
           continue;
         }
         const orig = JSON.parse(r.segs) as [number, number, string][];
-        for (const [s, e, t] of shown && hasPunctuation(shown) ? retimeCues(orig, shown, st.ccChars) : orig) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
+        for (const [s, e, t] of shown && hasPunctuation(shown) ? retimeCues(orig, shown, st.ccChars) : orig) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t: fix(t) });
       } catch {
         /* 這一段的時間軸壞了就跳過 */
       }
@@ -286,7 +294,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
         throw Error(res.ok ? "這段沒有聲音" : `取出聲音失敗（${res.status}）`);
       }
     }
-    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: PROMPT })) as { text?: string };
+    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: await whisperPrompt(db) })) as { text?: string };
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {
@@ -774,7 +782,7 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
   try {
     // len > 0＝這一段是整個聲音檔裡的一小段（伺服器自動取得的），只讀那一段。
     const obj = (await env.MEDIA.get(a.r2_key, a.len > 0 ? { range: { offset: a.off, length: a.len } } : undefined)) ?? fail("找不到這一段聲音");
-    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: PROMPT })) as { text?: string };
+    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: await whisperPrompt(db) })) as { text?: string };
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {

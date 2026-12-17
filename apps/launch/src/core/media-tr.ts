@@ -5,6 +5,7 @@
  * 流程：排隊 → 準備聲音（音檔＝直接用；Mux＝請 Mux 產生只有聲音的檔再下載；YouTube＝外部服務下載）→ 每 60 秒一段送 AI → 完成後刪掉暫存的聲音檔。
  * 全部在背景佇列 learn-jobs 跑（訊息 type＝"media-tr"，一輪最多約 11 分鐘，做不完自己再排下一輪）；每 10 分鐘的排程是保險（接手卡住的、隔天把「額度用完」的叫回來）。
  */
+import { glossaryFixer, glossaryPrompt } from "./glossary.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { DEFAULT_MEDIA_TR, normalizeMediaTr, whisperCues, type CaptionCue, type LessonCaptions, type MediaTrCourse, type MediaTrKind, type MediaTrOverview, type MediaTrSettings, type MediaTrSource, type MediaTrStatus, type MediaTrText } from "../contract/transcribe.ts";
 import { AiStopped, estimateNeurons, FREE_DAILY_NEURONS, loadSelection, loadSettings, markExhausted, monthKey, refundAi, reserveAi, todayUsed, usageDay } from "../ai-models.ts";
@@ -200,7 +201,11 @@ async function prepareYoutube(env: Env, db: D1Database, row: Row, st: MediaTrSet
 }
 
 // ---------- 轉文字 ----------
-const promptOf = (st: MediaTrSettings) => `以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。${st.glossary ? `常出現的詞：${st.glossary}。` : ""}`;
+/** 詞庫（後台「逐字稿詞庫」頁）勾了「提示 AI」的詞排前面，設定頁舊的那一欄接在後面。 */
+const promptOf = (st: MediaTrSettings, hint = "") => {
+  const words = [hint, st.glossary].filter(Boolean).join("、");
+  return `以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。${words ? `常出現的詞：${words}。` : ""}`;
+};
 
 /** 做一個來源，做到完成、時間到、或被擋下。回傳 "halt"＝額度用完，整輪都該停。 */
 async function workOne(env: Env, db: D1Database, row: Row, st: MediaTrSettings, deadline: number): Promise<"halt" | "ok"> {
@@ -236,7 +241,7 @@ async function workOne(env: Env, db: D1Database, row: Row, st: MediaTrSettings, 
     let errors = 0;
     let lastError = "";
     let stopped = false;
-    const prompt = promptOf(st);
+    const prompt = promptOf(st, await glossaryPrompt(db));
     const worker = async () => {
       while (todo.length && !halt && !stopped && errors < 3 && Date.now() < deadline) {
         const i = todo.shift()!;
@@ -465,7 +470,8 @@ export async function mediaTrText(db: D1Database, src: string, from = 0, to = 0)
   const a = Math.floor(Math.max(0, from) / PART_SEC);
   const b = to > 0 ? Math.ceil(to / PART_SEC) - 1 : 1e9;
   const { results } = await db.prepare("SELECT part, text FROM media_tr_parts WHERE src = ? AND part >= ? AND part <= ? ORDER BY part").bind(src, a, b).all<{ part: number; text: string }>();
-  return { src, label: row.label, status: row.status, partsDone: row.parts_done, partsTotal: row.parts_total, parts: results.map((r) => ({ m: r.part, text: r.text })) };
+  const fix = await glossaryFixer(db); // 顯示時套詞庫（原始辨識文字不動）
+  return { src, label: row.label, status: row.status, partsDone: row.parts_done, partsTotal: row.parts_total, parts: results.map((r) => ({ m: r.part, text: fix(r.text) })) };
 }
 
 /** 一個教材（章節）的逐字稿：找到它的聲音來源，取出自己的起訖那一段。沒有＝null。 */
@@ -490,6 +496,7 @@ export async function lessonCaptions(db: D1Database, lessonId: string): Promise<
   const a = Math.floor(from / PART_SEC);
   const b = to > 0 ? Math.ceil(to / PART_SEC) - 1 : 1e9;
   const { results } = await db.prepare("SELECT part, segs FROM media_tr_parts WHERE src = ? AND part >= ? AND part <= ? AND segs != '' ORDER BY part").bind(srcOf(l.media_type, l.media_ref), a, b).all<{ part: number; segs: string }>();
+  const fix = await glossaryFixer(db);
   for (const r of results) {
     let list: [number, number, string][] = [];
     try {
@@ -501,7 +508,7 @@ export async function lessonCaptions(db: D1Database, lessonId: string): Promise<
       const cs = r.part * PART_SEC + s;
       const ce = r.part * PART_SEC + e;
       if (ce < from || (to > 0 && cs > to)) continue;
-      base.cues.push({ s: Math.round(cs * 100) / 100, e: Math.round(ce * 100) / 100, t });
+      base.cues.push({ s: Math.round(cs * 100) / 100, e: Math.round(ce * 100) / 100, t: fix(t) });
     }
   }
   return base;

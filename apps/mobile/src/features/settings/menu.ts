@@ -199,6 +199,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度", "trBatch"),
       item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
+      item("admin/glossary", "逐字稿詞庫", "詞庫", "book-outline", "專有名詞、人名、產品、品牌的標準寫法與常見錯字：逐字稿與字幕自動換成標準寫法，新增後已轉好的逐字稿馬上套用。", sup, "逐字稿 詞庫 專有名詞 錯字 人名 產品 品牌 健康 校正 字幕"),
       item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
       item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數", "trAudio"),
       item("admin/tr-audio", "逐字稿音檔容量", "音檔容量", "pie-chart-outline", "逐字稿用到的聲音檔佔多少雲端空間：永久保存的 YouTube 聲音檔、暫存檔、每月新增、最大的檔案、每小時約佔多少", sup, "逐字稿 音檔 聲音 容量 空間 統計 YouTube 佔用 儲存", "trAudio"),

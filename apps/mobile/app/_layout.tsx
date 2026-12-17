@@ -176,6 +176,7 @@ function AppStack() {
             <Stack.Screen name="admin/yt-audio" options={{ title: "YouTube 取得聲音" }} />
             <Stack.Screen name="admin/tr-audio" options={{ title: "逐字稿音檔容量" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
+            <Stack.Screen name="admin/glossary" options={{ title: "逐字稿詞庫" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
             <Stack.Screen name="admin/line-undo" options={{ title: "LINE 收回設定" }} />
