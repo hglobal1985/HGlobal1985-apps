@@ -49,6 +49,39 @@ export function ViewAsButton() {
   );
 }
 
+/**
+ * 訪客檢視（杜杜龍 2026-12-17，所有會員都有；訪客沒有）：「我」頁工具列的「訪客檢視」，按了不出現任何選單，
+ * 整頁直接變成「沒登入的人看我的頁面」的樣子（我的個人資訊卡＋訪客看得到的儲存櫃內容）；按鈕變成「復原檢視」，再按回到原狀。
+ * 只限「我」頁：離開「我」頁就自動復原（me-page.tsx 的離開處理）。做法沿用檢視身份的「訪客」（不帶登入憑證、只能看、登入憑證完全不動）。
+ * 超級管理員不用這顆，照舊用上面的 `ViewAsButton`（有選單、可跨頁）。
+ */
+let previewOf: string | null = null;
+/** 正在用訪客檢視看「誰的」我頁（沒有＝null）。 */
+export const guestPreviewOf = () => (guestViewing() ? previewOf : null);
+export function endGuestPreview(reload: () => Promise<void>): void {
+  if (!previewOf) return;
+  previewOf = null;
+  setViewAs(null);
+  void reload();
+}
+export function GuestPreviewButton() {
+  const { member, reloadMember } = useSession();
+  const on = !!guestPreviewOf();
+  if (!on && (!member || member.viewAs || isSuperAdmin(member))) return null;
+  return (
+    <TopBarButton
+      label={on ? "復原檢視" : "訪客檢視"}
+      iconName="eye-outline"
+      accessibilityLabel={on ? "回到我自己看到的畫面" : "看看訪客看到的我的頁面"}
+      onPress={() => {
+        if (on) return endGuestPreview(reloadMember);
+        previewOf = member!.sub;
+        void startViewAs(GUEST_VIEW, reloadMember);
+      }}
+    />
+  );
+}
+
 export function ViewAsSheet({ onClose }: { onClose: () => void }) {
   const { c } = useTheme();
   const { reloadMember } = useSession();
@@ -182,7 +215,7 @@ export function ViewAsBanner() {
       <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>
         {guest ? "正在用「訪客（沒有登入）」的身份檢視，只能看" : `正在用「${member!.name}」${member!.rankLabel ? `（${member!.rankLabel}）` : ""}的身份檢視，只能看`}
       </AppText>
-      <Pressable accessibilityRole="button" onPress={() => (setViewAs(null), void reloadMember())} style={[styles.endBtn, { backgroundColor: c.warning }]}>
+      <Pressable accessibilityRole="button" onPress={() => ((previewOf = null), setViewAs(null), void reloadMember())} style={[styles.endBtn, { backgroundColor: c.warning }]}>
         <AppText style={{ color: "#fff", fontWeight: "800" }}>結束檢視</AppText>
       </Pressable>
     </View>

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { cleanClickPath } from "../src/core/invite.ts";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { claimInvite } from "../src/core/invite.ts";
@@ -62,6 +63,14 @@ test("邀請碼：訪客記裝置、查邀請人（第一個算數、自己不�
   assert.equal(st.data.joined, 1);
   assert.equal(st.data.done, 0);
   assert.equal(st.data.people[0]?.name, "李大華");
+  // 逐連結統計（杜杜龍 2026-12-17）：同一個網址合併，三種身份與訪客分開數；舊紀錄（沒有網址）算訪客。
+  await env.DB.prepare("INSERT INTO invite_clicks (inviter_sub, device_id, path, title, identity) VALUES ('demo-student', 'd3', '/TW1/2026-67k', '影片', 'amway'), ('demo-student', 'd4', '/TW1/2026-67k', '影片', 'newcomer'), ('demo-student', 'd5', '/TW1/2026-67k', '影片', 'non'), ('demo-student', 'd6', '/TW1/2026-67k', '影片', 'guest')").run();
+  const ls = (await call<{ links: { path: string; title: string; clicks: number; amway: number; newcomer: number; non: number; guest: number }[] }>("GET", "/me/invites", { token: student })).data.links;
+  const one = ls.find((l) => l.path === "/TW1/2026-67k")!;
+  assert.deepEqual({ title: one.title, clicks: one.clicks, amway: one.amway, newcomer: one.newcomer, non: one.non, guest: one.guest }, { title: "影片", clicks: 4, amway: 1, newcomer: 1, non: 1, guest: 1 });
+  assert.equal(ls.find((l) => l.path === "")?.guest, 3);
+  assert.equal(cleanClickPath("/TW1/2026-67k?t=abc&r=TW1&b=2"), "/TW1/2026-67k?b=2");
+  assert.equal(cleanClickPath("//evil.example/x"), "");
   // 歡迎頁：邀請碼格式不對回空。
   assert.equal((await call<{ name: null }>("GET", "/invite/info?code=xx")).data.name, null);
 });

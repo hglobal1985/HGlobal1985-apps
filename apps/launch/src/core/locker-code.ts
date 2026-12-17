@@ -44,10 +44,10 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
  * 儲存櫃網址的分享預覽卡（杜杜龍 2026-12-12）：標題＝「會員暱稱 | 寰宇大學🎓」（字少才不會被截斷）、
  * 縮圖＝這位會員**自己上傳到行動大學的照片**（設定頁的人物照＋在行動大學換過的大頭照），每次開網址隨機一張；
  * **不用 Google 帳號預設的大頭照**，沒有上傳過照片就用全站預設圖。
- * 單一檔案的網址（/TW9475831/2026-k7m）：預覽圖一律是檔案本身的圖（不論公開程度）；完全公開的標題用檔名。
+ * 單一檔案的網址（/TW9475831/2026-k7m）：預覽圖一律是檔案本身的圖（不論公開程度）；完全公開／知道連結的：第一行＝檔名、第二行＝「XXX的頻道 | 寰宇大學」（杜杜龍 2026-12-17）。
  * 不是儲存櫃網址、找不到會員就回 null（用全站預設卡）。
  */
-export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string } | null> {
+export async function lockerShareCard(env: Env, db: D1Database, path: string, origin: string): Promise<{ title: string; image: string; description?: string } | null> {
   // 儲存櫃網址，或裡面單一檔案的網址 /TW9475831/2026-k7m4x（舊的 /TW9475831/2026a001 也認）。
   const m = /^\/([A-Za-z]{2}\d{3,20}(?:-\d)?)\/(line(?:\/.*)?|\d{4}-[0-9a-z]{3,8}|\d{4}[a-z]{1,3}\d{3})$/i.exec(path);
   if (!m) return null;
@@ -65,7 +65,15 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
       // 私密檔案：預覽圖也不給（杜杜龍 2026-12-16：私密真的只有自己）。
       const img = key && it.level !== "private" ? await rawUrl(env, key).catch(() => null) : null;
       fileImage = img ? `${origin}${img}` : "";
-      if (it.level === "public" || it.level === "link") return { title: `${it.name.replace(/\.txt$/i, "")} | 寰宇大學🎓`, image: fileImage };
+      // 完全公開／知道連結的檔案（杜杜龍 2026-12-17）：第一行＝標題（檔名），第二行＝「XXX的頻道 | 寰宇大學」（XXX＝本名；頻道＝Line儲存櫃）。
+      if (it.level === "public" || it.level === "link") {
+        const [legal, lk] = await Promise.all([
+          lookupLegalNames(env.CENTRAL_SERVICE_SECRET, [sub]).then((m) => m.get(sub) ?? "").catch(() => ""),
+          db.prepare("SELECT owner_name FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string }>().catch(() => null),
+        ]);
+        const who = legal || lk?.owner_name || "";
+        return { title: it.name.replace(/\.txt$/i, ""), image: fileImage, description: `${who ? `${who}的頻道 | ` : ""}寰宇大學` };
+      }
     }
   }
   const row = await db.prepare("SELECT owner_name, visibility FROM lockers WHERE owner_sub = ?").bind(sub).first<{ owner_name: string; visibility: string }>();

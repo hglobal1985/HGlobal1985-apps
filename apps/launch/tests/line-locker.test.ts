@@ -234,17 +234,11 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   assert.ok(!(await view(admin)).items.some((x) => x.id === img.id), "私密：超級管理員的清單也不列");
   assert.equal((await call("GET", `/locker/item/${img.id}`, { token: student })).status, 200, "主人自己看得到");
   assert.equal((await setLv(img.id, "platinum")).status, 200);
-  // 單一檔案分享連結（杜杜龍 2026-12-16）：主人拿到的分享網址帶分享碼，拿到連結的訪客只看得到這一個檔案；別人看到的網址不帶。
+  // 分享碼已取消（杜杜龍 2026-12-17）：網址不帶 ?t=，看不看得到完全照「誰看得到」；舊網址後面的 ?t= 直接忽略。
   const ownPage = await call<{ item: Item & { shareUrl?: string } }>("GET", `/locker/item/${img.id}`, { token: student });
-  const tok = /\?t=([\w-]{12})$/.exec(ownPage.data.item.shareUrl ?? "")?.[1];
-  assert.ok(tok, "主人的分享網址帶分享碼");
-  assert.ok(!(page.data.item as Item & { shareUrl?: string }).shareUrl?.includes("?t="), "別人的分享網址不帶分享碼");
-  const viaLink = await call<{ viaShare?: boolean; canOpenLocker: boolean }>("GET", `/locker/item/${img.id}?t=${tok}`);
-  assert.equal(viaLink.status, 200, "拿到分享連結的訪客看得到");
-  assert.equal(viaLink.data.viaShare, true);
-  assert.equal(viaLink.data.canOpenLocker, true, "可以進儲存櫃逛，但只看得到公開的（杜杜龍 2026-12-16）");
-  assert.equal((await call("GET", `/locker/item/${img.id}?t=AAAAAAAAAAAA`)).status, 403, "分享碼錯了照樣擋下");
-  assert.ok((await call<View & { items: (Item & { shareUrl?: string })[] }>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.every((x: { shareUrl?: string }) => /\?t=[\w-]{12}$/.test(x.shareUrl ?? "")), "主人清單裡的檔案分享網址也帶分享碼");
+  assert.ok(!(ownPage.data.item.shareUrl ?? "").includes("?t="), "主人的分享網址不帶分享碼");
+  assert.equal((await call("GET", `/locker/item/${img.id}?t=AAAAAAAAAAAA`)).status, 403, "白金以上的檔案：訪客帶任何分享碼都看不到");
+  assert.ok((await call<View & { items: (Item & { shareUrl?: string })[] }>("GET", "/locker/view?owner=demo-student", { token: student })).data.items.every((x: { shareUrl?: string }) => !(x.shareUrl ?? "").includes("?t=")), "主人清單裡的分享網址也不帶分享碼");
   // 檔案頁留言板（杜杜龍 2026-12-12）：看得到檔案的人才能留言；每一則都通知上傳者；回覆通知被回覆的人；主人可以刪任何留言。
   type Cm = { id: string; body: string; mine: boolean; canDelete?: boolean; parentId?: string };
   const noticesOf = async (sub: string, type: string) => (await env.DB.prepare("SELECT title, link FROM notifications WHERE recipient_sub = ? AND type = ?").bind(sub, type).all<{ title: string; link: string }>()).results;

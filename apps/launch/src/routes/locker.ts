@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
+import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
 import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
@@ -6,7 +7,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { audioUrl } from "../media.ts";
 import { loadMediaTr } from "../core/media-tr.ts";
@@ -350,7 +351,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const deepRows = all.filter((r) => below.has(effFolder(r.folder_id)));
       // 可以編輯的人：每個檔案的分享網址帶分享碼 ?t=…（杜杜龍 2026-12-16），拿到連結的人（訪客也可以）只看得到那一個檔案。
       const toks = new Map<string, string>();
-      if (access.edit) await Promise.all([...results, ...deepRows].map(async (r) => { const t = await itemShareToken(ctx.env, r.id); if (t) toks.set(r.id, t); }));
       const withTok = <T extends { id: string; shareUrl?: string },>(it: T): T => { const t = toks.get(it.id); return t ? { ...it, shareUrl: `${it.shareUrl ?? `/f/${it.id}`}?t=${t}` } : it; };
       return {
         deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map(withTok).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "" })),
@@ -637,7 +637,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
       const bgAudio = keptAudio?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, keptAudio.r2_key, 24 * 3600) : null;
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
-      const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
+      const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
       return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
@@ -833,6 +833,50 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
       const ids = (Array.isArray(b.ids) ? b.ids : []).filter((x): x is string => typeof x === "string").slice(0, 200);
       for (const id of ids) await ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE id = ? AND owner_sub = ?").bind(folderId, id, row.owner_sub).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/replace$/,
+    async (ctx, [id]) => {
+      // 更換內容（杜杜龍 2026-12-17）：連結換網址（{url}）、檔案換成剛上傳的另一個檔案（{fromId}）。
+      // 檔案編號、分享網址、留言、讚、所在資料夾、誰看得到、**逐字稿與摘要**都不變（絕不刪，杜杜龍 2026-12-17）；要重做逐字稿由主人自己按。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      const b = await readJson<{ url?: unknown; fromId?: unknown }>(ctx.req);
+      if (it.kind === "link") {
+        let u: URL | null = null;
+        try {
+          u = new URL(str(b.url, 2000).trim());
+        } catch {
+          u = null;
+        }
+        if (!u || !/^https?:$/.test(u.protocol)) return fail(400, "bad_url", "只能填 http 或 https 開頭的網址");
+        if (u.href === it.url) return { ok: true };
+        // 【永久・不可誤改】更換連結絕不刪逐字稿、摘要與綁定的聲音檔（杜杜龍 2026-12-17 回報換網址後全部不見）：
+        // 逐字稿紀錄原封不動、影片長度保留；舊影片綁定的聲音檔（yt_audio_files）同時登記到新影片編號，背景播放照樣接得上。
+        const oldYt = youtubeId(it.url ?? ""), newYt = youtubeId(u.href);
+        await ctx.db.batch([
+          ctx.db.prepare("UPDATE locker_items SET url = ? WHERE id = ?").bind(u.href.slice(0, 2000), it.id),
+          ...(oldYt && newYt && oldYt !== newYt ? [ctx.db.prepare("INSERT OR IGNORE INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) SELECT ?1, r2_key, bytes, seconds, mime, created_at, used_at FROM yt_audio_files WHERE video_id = ?2").bind(newYt, oldYt)] : []),
+        ]);
+        return { ok: true };
+      }
+      const src = (await itemRow(ctx, str(b.fromId, 60))) ?? fail(404, "not_found", "找不到新上傳的檔案，請再試一次");
+      if (src.owner_sub !== it.owner_sub || src.id === it.id || src.kind === "link" || !src.r2_key) fail(400, "invalid_request", "不能用這個檔案更換");
+      // 檔名：保留原本的名稱，副檔名跟著新檔案（檔案類型靠副檔名判斷怎麼打開）。
+      const ext = /\.[A-Za-z0-9]{1,5}$/.exec(src.name)?.[0] ?? "";
+      const name = `${it.name.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${ext}`;
+      const audio = await ctx.db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ? AND len = 0").bind(it.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+      await ctx.db.batch([
+        ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
+        ctx.db
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '' WHERE id = ?1")
+          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress),
+      ]);
+      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。
+      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
       return { ok: true };
     },
   ],
