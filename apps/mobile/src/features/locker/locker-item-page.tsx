@@ -146,11 +146,11 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
             <Card>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <AppText variant="caption" tone="muted" style={{ flex: 1, fontWeight: "700" }}>AI 摘要</AppText>
+              {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
+                <AppText selectable style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{data.transcriptSummary}</AppText>
                 {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : null}
               </View>
-              <AppText selectable style={{ lineHeight: TEXT_TIGHT }}>{data.transcriptSummary}</AppText>
             </Card>
           ) : tab === "transcript" ? (
             <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={editing && !!data.isUploader} transcript={data.transcript ?? null} quota={editing ? data.transcribeQuota : undefined} durationSec={duration} fromAudio={!!ytId} />
