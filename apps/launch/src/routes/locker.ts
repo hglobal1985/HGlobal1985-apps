@@ -6,7 +6,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { audioUrl } from "../media.ts";
 import { loadMediaTr } from "../core/media-tr.ts";
@@ -350,7 +350,6 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const deepRows = all.filter((r) => below.has(effFolder(r.folder_id)));
       // 可以編輯的人：每個檔案的分享網址帶分享碼 ?t=…（杜杜龍 2026-12-16），拿到連結的人（訪客也可以）只看得到那一個檔案。
       const toks = new Map<string, string>();
-      if (access.edit) await Promise.all([...results, ...deepRows].map(async (r) => { const t = await itemShareToken(ctx.env, r.id); if (t) toks.set(r.id, t); }));
       const withTok = <T extends { id: string; shareUrl?: string },>(it: T): T => { const t = toks.get(it.id); return t ? { ...it, shareUrl: `${it.shareUrl ?? `/f/${it.id}`}?t=${t}` } : it; };
       return {
         deepItems: (await Promise.all(deepRows.map((r) => toItem(ctx.env, r)))).map(withUrl).map(withTok).map((it) => ({ ...it, folderName: nameOfFolder.get(it.folderId) ?? "" })),
@@ -637,7 +636,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
       const bgAudio = keptAudio?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, keptAudio.r2_key, 24 * 3600) : null;
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
-      const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
+      const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
       return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },

@@ -7,7 +7,7 @@
  */
 import type { D1Database, Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
-import { deleteItems, itemShareToken } from "./core/locker.ts";
+import { deleteItems } from "./core/locker.ts";
 import { lockerCodeOf } from "./core/locker-code.ts";
 import { ensureShareNos } from "./core/locker-share-no.ts";
 import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, lockerLevelLabels, toLevel, type LockerLevel } from "./contract/locker.ts";
@@ -341,7 +341,7 @@ export function levelQuickReply(undoId: string): Record<string, unknown> {
 export const levelLine = (l: LockerLevel): string => `${LOCKER_LEVEL_LABEL[l].title}（${LOCKER_LEVEL_LABEL[l].sub}）`;
 
 /** 這一批檔案的網址（最多 10 個；有會員網址代碼就用 /TW9475831/2026-k7m4x，否則 /f/檔案編號）。 */
-export async function levelLinks(env: Env, db: D1Database, origin: string, owner: string, ids: string[], withToken: boolean): Promise<string[]> {
+export async function levelLinks(env: Env, db: D1Database, origin: string, owner: string, ids: string[], _withToken = false): Promise<string[]> {
   const pick = ids.slice(0, 10);
   if (!pick.length) return [];
   await ensureShareNos(db, owner).catch(() => undefined);
@@ -355,8 +355,7 @@ export async function levelLinks(env: Env, db: D1Database, origin: string, owner
     const r = byId.get(id);
     if (!r) continue;
     const base = code && r.share_code ? `${origin}/${code}/${r.share_code}` : `${origin}/f/${id}`;
-    const tok = withToken ? await itemShareToken(env, id) : null;
-    out.push(tok ? `${base}?t=${tok}` : base);
+    out.push(base); // 分享碼 ?t= 已取消（杜杜龍 2026-12-17）：網址一律不帶，看不看得到照「誰看得到」
   }
   return out;
 }

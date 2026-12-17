@@ -119,7 +119,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.deepEqual({ ...(await lvOf()) }, { level: "private", p: 0 });
   // 選「有連結的人」：回覆附上可以直接分享的連結（帶分享碼）（杜杜龍 2026-12-16）
   await hook([tap("U1", pick.replace("l=private", "l=link"))]);
-  assert.match(replies.at(-1)![0]!.text!, /^\S.*(照片|好東西).*👇\nhttps?:\/\/\S+\?t=[\w-]{12}$/, "可以直接轉貼給朋友的分享語氣＋連結");
+  assert.match(replies.at(-1)![0]!.text!, /^\S.*(照片|好東西).*👇\nhttps?:\/\/[^\s?]+$/, "可以直接轉貼給朋友的分享語氣＋連結");
   await hook([tap("U1", pick.replace("l=private", "l=team"))]);
   assert.match(replies.at(-1)![0]!.text!, /團隊.*👇\nhttps?:\/\/\S+$/, "團隊：轉貼給團隊夥伴的語氣");
   assert.doesNotMatch(replies.at(-1)![0]!.text!, /\?t=/, "團隊的連結不帶分享碼");

@@ -177,7 +177,8 @@ export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow,
   const full = access.view;
   if (canSeeLevel(access.tier, it.level, true)) return { access, full };
   const priv = toLevel(it.level) === "private";
-  if (!priv && shareToken && (await checkItemShareToken(ctx.env, it.id, shareToken))) return { access, full, viaShare: true };
+  // 分享碼 ?t= 已取消（杜杜龍 2026-12-17）：網址不再帶、也不再放行，看不看得到完全照檔案的「誰看得到」；舊網址後面的 ?t= 直接忽略。
+  void shareToken;
   if (!priv && (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first())) return { access, full };
   return fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
 }
@@ -188,10 +189,6 @@ export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow,
 export async function itemShareToken(env: Env, itemId: string): Promise<string | null> {
   const secret = urlSecret(env);
   return secret ? (await hmac(secret, `share|${itemId}`)).slice(0, 12) : null;
-}
-async function checkItemShareToken(env: Env, itemId: string, token: string): Promise<boolean> {
-  const want = await itemShareToken(env, itemId);
-  return !!want && /^[\w-]{12}$/.test(token) && want === token;
 }
 /** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
 export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row: LockerRow; access: Access; s: Session }> {
