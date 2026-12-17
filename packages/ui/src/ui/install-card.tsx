@@ -5,7 +5,7 @@ import Svg, { Circle, Rect } from "react-native-svg";
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { InstallIllustration, type InstallIllKind } from "./install-illustrations";
 import { APP_NAME } from "@/lib/app-assets";
-import { deviceNoun, installNative, isIos, isIpad, likelyInstalledAndroid, useInstallState } from "@/lib/install-app";
+import { deviceNoun, installNative, isIos, isIpad, likelyInstalledAndroid, markIosInstallDone, useInstallState } from "@/lib/install-app";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText } from "./text";
@@ -63,7 +63,15 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
 
 /** 「加入主畫面」手動教學面板（iPhone、iPad、或 Android 等不到一鍵安裝時）：邀請卡與上方安裝橫幅共用（杜杜龍 2026-12-15）。 */
 export function InstallSteps({ onClose }: { onClose: () => void }) {
-  if (isIos()) return <IosCarousel onClose={onClose} />;
+  if (isIos())
+    return (
+      <IosCarousel
+        onClose={() => {
+          markIosInstallDone(); // 蘋果裝置看完教學＝當作已安裝，之後不再一直跳安裝橫幅（杜杜龍 2026-12-17）
+          onClose();
+        }}
+      />
+    );
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm }}>
