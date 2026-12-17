@@ -23,7 +23,7 @@ export type SettingsItem = {
   fam?: string;
   show: (x: SettingsCtx) => boolean;
 };
-export type SettingsGroup = { key: string; title: string; icon: IconName; items: SettingsItem[] };
+export type SettingsGroup = { key: string; /** 屬於哪一個大類（SETTINGS_SECTIONS 的鍵）。 */ section: string; title: string; icon: IconName; items: SettingsItem[] };
 
 const sup = (x: SettingsCtx) => x.member.titles.includes("超級管理員");
 /** 總部：超級管理員與總部秘書。 */
@@ -40,6 +40,8 @@ export const FAMILIES: Record<string, { title: string; short: string; icon: Icon
   owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
   roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
   lockerQuota: { title: "儲存櫃資格與容量", short: "資格與容量", icon: "ribbon-outline" },
+  trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
+  trAudio: { title: "逐字稿聲音檔", short: "聲音檔", icon: "logo-youtube" },
   lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
 };
 export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
@@ -64,9 +66,23 @@ export function tabEntries(items: SettingsItem[]): TabEntry[] {
   return out.map((e) => (e.items.length === 1 ? { ...e, key: e.items[0]!.path, title: e.items[0]!.title, short: e.items[0]!.short, icon: e.items[0]!.icon } : e));
 }
 
+/**
+ * 大類（杜杜龍 2026-12-17「設定愈來愈亂，請優化、整合、分類」）：設定頁的「全部功能」先分成六大類，每一類底下再列各組。
+ * 順序＝使用頻率：每天要處理的在最上面，系統設定與只能看的規則在最下面。
+ */
+export const SETTINGS_SECTIONS: { key: string; title: string }[] = [
+  { key: "daily", title: "日常處理" },
+  { key: "people", title: "會員與人員" },
+  { key: "content", title: "課程內容" },
+  { key: "ai", title: "AI 與逐字稿" },
+  { key: "line", title: "LINE 與儲存櫃" },
+  { key: "system", title: "系統與統計" },
+];
+
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "pay",
+    section: "daily",
     title: "報名與審核",
     icon: "receipt-outline",
     items: [
@@ -75,18 +91,27 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    key: "stats",
-    title: "統計",
-    icon: "stats-chart-outline",
+    key: "inbox",
+    section: "daily",
+    title: "回報與檢舉",
+    icon: "chatbox-ellipses-outline",
     items: [
-      item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
-      item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
-      item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
-      item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
+      item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug"),
+      item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉"),
+    ],
+  },
+  {
+    key: "assist",
+    section: "daily",
+    title: "我負責的會員",
+    icon: "people-outline",
+    items: [
+      item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改"),
     ],
   },
   {
     key: "people",
+    section: "people",
     title: "人員與權限",
     icon: "people-outline",
     items: [
@@ -94,17 +119,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/reviewer-rules", "審核人員", "審核人員", "shield-checkmark-outline", "依相同中心、會後會小組、上手白金、上手鑽石指定誰審核報名，每組可以多位", sup, "審核 審核員 窗口 上手 會後會 中心", "owner"),
       item("admin/staff-roles", "會員職務指派", "職務指派", "key-outline", "依中心或姓名找會員，直接修改會員中心的職務", (x) => x.staff, "職務 權限 會長 秘書 審核員", "roles"),
       item("admin/editors", "小編管理", "小編管理", "people-circle-outline", "指派同中心的會員協助編輯課程與章節", (x) => !!x.member.courseRights?.manageEditors /* 同 lib/roles 的 canManageEditors */, "小編 編輯", "roles"),
-      item("admin/content-gate", "非寰宇可瀏覽內容", "非寰宇內容", "eye-off-outline", "訪客與非寰宇會員只能用安麗公司、安麗品牌館與官方資源、寰宇文化、美力之星；其他鎖住並寫原因", sup, "寰宇 非寰宇 訪客 權限 瀏覽 限制 安麗"),
       item("admin/perms", "功能權限設定", "功能權限", "shield-checkmark-outline", "總覽每個設定功能頁開放給誰、哪些元素被隱藏；實際設定在各頁右上角的「編輯」", sup, "權限 分配 身分 開放 隱藏 編輯", "roles"),
+      item("admin/content-gate", "非寰宇可瀏覽內容", "非寰宇內容", "eye-off-outline", "訪客與非寰宇會員只能用安麗公司、安麗品牌館與官方資源、寰宇文化、美力之星；其他鎖住並寫原因", sup, "寰宇 非寰宇 訪客 權限 瀏覽 限制 安麗"),
     ],
   },
   {
     key: "sharers",
-    // 人名簿（杜杜龍 2026-12-16 後台整併 B）：人名簿、分享者綁定、夫妻、人名關聯放在同一組，上方分頁切換。
+    section: "people",
     title: "人名簿",
-    icon: "ribbon-outline",
+    icon: "id-card-outline",
     items: [
-      // 人名簿（杜杜龍 2026-12-16）：所有上台者、上手的基本資料與大頭照集中管理，資料存在中央人名簿；可用試算表匯出匯入。
       item("admin/people-book", "人名簿", "人名簿", "id-card-outline", "所有人的名字、職稱、獎銜、中心、大頭照集中管理；可搜尋、篩選缺資料的人，也能用試算表批次匯出匯入", sup, "人名簿 人名 名字 職稱 大頭照 照片 上台者 上手 基本資料 試算表 匯入 匯出 Excel"),
       item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"),
       item("admin/couples", "夫妻管理", "夫妻管理", "heart-outline", "上手白金、上手鑽石自動顯示夫妻二人；綁定、解除、名字先後、簡稱", sup, "夫妻 配偶 上手 白金 鑽石 簡稱"),
@@ -112,38 +136,31 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    key: "search",
-    title: "搜尋",
-    icon: "search-outline",
+    key: "reward",
+    section: "people",
+    title: "會員獎勵",
+    icon: "trophy-outline",
     items: [
-      item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+      item("admin/achievements", "徽章任務設定", "徽章任務", "trophy-outline", "依分類新增、修改所有徽章任務", sup, "徽章 成就 任務"),
+      item("admin/list-unlocks", "清單解鎖設定", "清單解鎖", "list-outline", "每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份", sup, "清單 解鎖"),
     ],
   },
   {
-    // AI 中心（杜杜龍 2026-12-16）：AI 相關的頁面合成一組，上方分頁切換；搜尋設定與人名關聯規則留在「搜尋」。
-    key: "ai",
-    title: "AI 中心",
-    icon: "sparkles-outline",
+    key: "tags",
+    section: "content",
+    title: "課程與分類",
+    icon: "pricetags-outline",
     items: [
-      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
-      item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
-    ],
-  },
-  {
-    // 逐字稿與字幕（杜杜龍 2026-12-16「逐字稿批次不應該放在 Line儲存櫃」全盤重新分類）：課程教材的逐字稿、字幕、YouTube 聲音、額度集中在這一組。
-    key: "transcribe",
-    title: "逐字稿與字幕",
-    icon: "mic-outline",
-    items: [
-      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度"),
-      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper"),
-      item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數"),
-      item("admin/tr-audio", "逐字稿音檔容量", "音檔容量", "pie-chart-outline", "逐字稿用到的聲音檔佔多少雲端空間：永久保存的 YouTube 聲音檔、暫存檔、每月新增、最大的檔案、每小時約佔多少", sup, "逐字稿 音檔 聲音 容量 空間 統計 YouTube 佔用 儲存"),
-      item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
+      item("admin/keywords", "關鍵字管理", "關鍵字", "pricetags-outline", "集中新增、改名、刪除課程的分類、系列、場地", sup, "分類 系列 場地 關鍵字"),
+      item("admin/series-cards", "系列卡", "系列卡", "albums-outline", "列出所有系列卡（含只有一張卡、首頁會直接打開那張卡的系列），點進系列頁管理設定，或直接改封面", sup, "系列 系列卡 封面 EDM 輪播 相簿 單卡"),
+      item("admin/list-rules", "課程排序與條件", "課程排序", "swap-vertical-outline", "全部課程的排序優先順位、卡片緞帶文字與顏色", sup, "排序 緞帶 順序"),
+      item("admin/short-rules", "教材自動分類規則", "自動分類", "git-branch-outline", "短片自動判斷（片長門檻、重新掃描）、短片類／主題類清單", sup, "短片 分類 規則"),
+      item("admin/short-links", "短網址", "短網址", "link-outline", "集中設定分類、系列、中心的短網址與課程專屬網址", sup, "網址 連結"),
     ],
   },
   {
     key: "sync",
+    section: "content",
     title: "匯入同步",
     icon: "sync-outline",
     items: [
@@ -153,8 +170,43 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    // Line儲存櫃（杜杜龍 2026-12-11）：每位會員用了多少空間（可點進他的儲存櫃）、只對 Line儲存櫃生效的壓縮設定。
+    key: "look",
+    section: "content",
+    title: "圖片與外觀",
+    icon: "images-outline",
+    items: [
+      item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
+      item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
+      item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
+    ],
+  },
+  {
+    key: "ai",
+    section: "ai",
+    title: "AI 與搜尋",
+    icon: "sparkles-outline",
+    items: [
+      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
+      item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
+      item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+    ],
+  },
+  {
+    key: "transcribe",
+    section: "ai",
+    title: "逐字稿與字幕",
+    icon: "mic-outline",
+    items: [
+      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度", "trBatch"),
+      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
+      item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
+      item("admin/yt-audio", "YouTube 取得聲音", "YouTube 聲音", "logo-youtube", "YouTube 影片的逐字稿：自動取得聲音的外部服務設定（總開關、每天次數上限、檔案大小、下載通行名稱、只取一段、等待再試），可貼網址測試並查看最近的成功與失敗紀錄", sup, "Line LINE 儲存櫃 YouTube 聲音 音檔 MP3 逐字稿 RapidAPI API 金鑰 下載 測試 紀錄 次數", "trAudio"),
+      item("admin/tr-audio", "逐字稿音檔容量", "音檔容量", "pie-chart-outline", "逐字稿用到的聲音檔佔多少雲端空間：永久保存的 YouTube 聲音檔、暫存檔、每月新增、最大的檔案、每小時約佔多少", sup, "逐字稿 音檔 聲音 容量 空間 統計 YouTube 佔用 儲存", "trAudio"),
+    ],
+  },
+  {
     key: "locker",
+    section: "line",
     title: "Line儲存櫃",
     icon: "file-tray-full-outline",
     items: [
@@ -167,8 +219,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    // LINE 官方帳號（杜杜龍 2026-12-16 全盤重新分類）：LINE 聊天室裡的回覆、收回、選單，和儲存櫃本身的設定分開。
     key: "line",
+    section: "line",
     title: "LINE 官方帳號",
     icon: "chatbubbles-outline",
     items: [
@@ -178,18 +230,43 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     ],
   },
   {
-    key: "look",
-    title: "圖片與外觀",
-    icon: "images-outline",
+    key: "stats",
+    section: "system",
+    title: "統計與容量",
+    icon: "stats-chart-outline",
     items: [
-      item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
-      item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
-      item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
+      item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
+      item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
+      item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
+      item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
   },
   {
-    // 規則總覽（杜杜龍 2026-12-16 後台整併 D）：只能看的規則頁集中成一組，上方分頁切換。
+    key: "share",
+    section: "system",
+    title: "分享與通知",
+    icon: "share-social-outline",
+    items: [
+      item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
+      item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
+      item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
+    ],
+  },
+  {
+    key: "site",
+    section: "system",
+    title: "全站設定",
+    icon: "options-outline",
+    items: [
+      item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
+      item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
+      item("admin/parking-lists", "停車場清單", "停車場", "car-outline", "附近中心共用的停車場打包成清單；中心編輯停車資訊時選清單帶入，步行分鐘各中心自己填", sup, "停車 停車場 交通 中心 步行 清單 民權西路"),
+      item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原"),
+    ],
+  },
+  {
     key: "rules",
+    section: "system",
     title: "規則總覽",
     icon: "book-outline",
     items: [
@@ -200,45 +277,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-rules", "Line儲存櫃規則", "儲存櫃規則", "document-text-outline", "彙整 Line儲存櫃所有規則：誰可以用、綁定、LINE 收什麼、重複檔案、回覆方式、網址、預覽卡片、瀏覽權限，只能看", sup, "Line LINE 儲存櫃 規則 回覆 綁定 重複 網址 會員編號"),
     ],
   },
-  {
-    key: "tags",
-    title: "分類與網址",
-    icon: "pricetags-outline",
-    items: [
-      item("admin/keywords", "關鍵字管理", "關鍵字", "pricetags-outline", "集中新增、改名、刪除課程的分類、系列、場地", sup, "分類 系列 場地 關鍵字"),
-      item("admin/series-cards", "系列卡", "系列卡", "albums-outline", "列出所有系列卡（含只有一張卡、首頁會直接打開那張卡的系列），點進系列頁管理設定，或直接改封面", sup, "系列 系列卡 封面 EDM 輪播 相簿 單卡"),
-      item("admin/short-links", "短網址", "短網址", "link-outline", "集中設定分類、系列、中心的短網址與課程專屬網址", sup, "網址 連結"),
-      item("admin/short-rules", "教材自動分類規則", "自動分類", "git-branch-outline", "短片自動判斷（片長門檻、重新掃描）、短片類／主題類清單", sup, "短片 分類 規則"),
-      item("admin/list-rules", "課程排序與條件", "課程排序", "swap-vertical-outline", "全部課程的排序優先順位、卡片緞帶文字與顏色", sup, "排序 緞帶 順序"),
-    ],
-  },
-  {
-    key: "reward",
-    title: "會員獎勵",
-    icon: "trophy-outline",
-    items: [
-      item("admin/achievements", "徽章任務設定", "徽章任務", "trophy-outline", "依分類新增、修改所有徽章任務", sup, "徽章 成就 任務"),
-      item("admin/list-unlocks", "清單解鎖設定", "清單解鎖", "list-outline", "每位會員一開始能建幾份清單，完成指定成就再多解鎖幾份", sup, "清單 解鎖"),
-    ],
-  },
-  {
-    key: "site",
-    title: "全站設定",
-    icon: "options-outline",
-    items: [
-      item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
-      item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
-      item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
-      item("admin/share-defaults", "分享預設值", "分享預設", "share-social-outline", "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
-      item("admin/parking-lists", "停車場清單", "停車場", "car-outline", "附近中心共用的停車場打包成清單；中心編輯停車資訊時選清單帶入，步行分鐘各中心自己填", sup, "停車 停車場 交通 中心 步行 清單 民權西路"),
-      item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
-    ],
-  },
-  // 問題回報（杜杜龍 2026-12-15：放在人員與權限裡找不到，改成自己一組）。
-  { key: "feedback", title: "問題回報", icon: "warning-outline", items: [item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug")] },
-  { key: "comments", title: "留言檢舉", icon: "flag-outline", items: [item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉")] },
-  { key: "assist", title: "我負責的會員", icon: "people-outline", items: [item("admin/assist-members", "我負責的會員", "負責會員", "people-outline", "協助窗口：查看並代為修改負責範圍內會員的基本資料", (x) => x.isHelper, "會員 資料 代改")] },
-  { key: "backup", title: "備份還原", icon: "cloud-download-outline", items: [item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原")] },
 ];
 
 /**

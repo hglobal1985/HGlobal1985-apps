@@ -5,7 +5,7 @@ import { SuggestField } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Card, Icon, ListRow, Section } from "@/ui";
-import { recentItems, searchSettings, tabEntries, type SettingsGroup, type SettingsItem } from "./menu";
+import { SETTINGS_SECTIONS, recentItems, searchSettings, tabEntries, type SettingsGroup, type SettingsItem } from "./menu";
 
 /**
  * 設定頁的管理功能區（杜杜龍 2026-12-08 選定款 5）：最上面「找功能」搜尋框 → 「常用」（自動記住最近用過的 4 個）→ 「全部功能」分組清單。
@@ -72,17 +72,20 @@ export function SettingsMenu({ groups }: { groups: SettingsGroup[] }) {
               </View>
             </Section>
           ) : null}
-          <Section title={total > 6 ? "全部功能" : "管理"}>
-            <Card style={{ paddingVertical: 0 }}>
-              {groups.map((g) =>
+          {/* 功能多的人（超級管理員）：照六大類分區，每一類一張卡（杜杜龍 2026-12-17）；功能少的人維持一張「管理」。 */}
+          {(total > 6 ? SETTINGS_SECTIONS.map((s) => ({ title: s.title, list: groups.filter((g) => g.section === s.key) })).filter((s) => s.list.length) : [{ title: "管理", list: groups }]).map((sec) => (
+            <Section key={sec.title} title={sec.title}>
+              <Card style={{ paddingVertical: 0 }}>
+                {sec.list.map((g) =>
                 g.items.length > 1 ? (
-                  <ListRow key={g.key} icon={g.icon} title={g.title} subtitle={tabEntries(g.items).map((e) => e.short).join("・")} onPress={() => open(g.items[0]!)} />
-                ) : (
-                  <ListRow key={g.key} icon={g.items[0]!.icon} title={g.items[0]!.title} subtitle={g.items[0]!.subtitle} onPress={() => open(g.items[0]!)} />
-                ),
-              )}
-            </Card>
-          </Section>
+                    <ListRow key={g.key} icon={g.icon} title={g.title} subtitle={tabEntries(g.items).map((e) => e.short).join("・")} onPress={() => open(g.items[0]!)} />
+                  ) : (
+                    <ListRow key={g.key} icon={g.items[0]!.icon} title={g.items[0]!.title} subtitle={g.items[0]!.subtitle} onPress={() => open(g.items[0]!)} />
+                  ),
+                )}
+              </Card>
+            </Section>
+          ))}
         </>
       )}
     </>
