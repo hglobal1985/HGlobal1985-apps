@@ -9,6 +9,7 @@ import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, t
 import { cleanSlug } from "../core/album-paths.ts";
 import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
+import { assistCall, toAssistMember } from "../central-assist.ts";
 import { audioUrl } from "../media.ts";
 import { loadMediaTr } from "../core/media-tr.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
@@ -580,7 +581,21 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (!q) return { members: [] };
       const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
       const { results } = await ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE sub NOT LIKE 'demo-%' AND sub <> ? AND name LIKE ? ESCAPE '\\' ORDER BY name LIMIT 20").bind(s.sub, like).all<{ sub: string; name: string; avatar: string }>();
-      return { members: results.map((r) => ({ sub: r.sub, name: r.name, avatarUrl: /^(https?:)?\//.test(r.avatar) ? r.avatar : null })) };
+      const members = results.map((r) => ({ sub: r.sub, name: r.name, avatarUrl: /^(https?:)?\//.test(r.avatar) ? r.avatar : null }));
+      // 還沒登入用過行動大學的會員（本站沒有他的資料；杜杜龍 2026-12-17 回報找不到「我負責的會員」名單裡的人）：
+      // 再用本人的憑證問中央「我負責的會員」（assist/members，中央判斷誰看得到誰；不是協助窗口＝非 200，當作沒有）。只即時讀、不保存。
+      if (members.length < 20 && s.kind === "central" && !s.viewAs) {
+        const r = await assistCall(s.token, `assist/members?${new URLSearchParams({ limit: "50", order: "newest", q })}`).catch(() => null);
+        const rows = r?.status === 200 && Array.isArray(r.body?.members) ? (r.body.members as Record<string, unknown>[]) : [];
+        const have = new Set(members.map((m) => m.sub));
+        for (const m of rows.map(toAssistMember)) {
+          const name = m?.legalName || m?.name || "";
+          if (!m || m.memberId === s.sub || have.has(m.memberId) || !name.includes(q) || members.length >= 20) continue;
+          have.add(m.memberId);
+          members.push({ sub: m.memberId, name, avatarUrl: m.avatarUrl });
+        }
+      }
+      return { members };
     },
   ],
   [
