@@ -103,7 +103,7 @@ export const captionBg = (st: CaptionStyle) => (st.bg > 0 ? `rgba(${captionDark(
  */
 export function captionStroke(st: CaptionStyle, px: number): Record<string, string> | null {
   if (!st.outline) return null;
-  const w = st.outline === 1 ? Math.max(2, px / 9) : Math.max(3.5, px / 4.5);
+  const w = st.outline === 1 ? Math.max(2, px / 10) : Math.max(3, px / 5.5);
   return { WebkitTextStroke: `${w.toFixed(1)}px ${captionDark(st) ? "#fff" : "#000"}`, paintOrder: "stroke fill", strokeLinejoin: "round" };
 }
 /** 陰影（網頁用的 text-shadow，只有一層）。 */
