@@ -481,10 +481,14 @@ function unlockBgAudio() {
       a.muted = false;
     });
 }
+/** YouTube 最近一次自己回報「暫停」的時間：安卓縮小瀏覽器時，YouTube 常常比「畫面被縮小」的通知更早把自己暫停（杜杜龍 2026-12-17 回報縮小後沒有聲音）。 */
+let ytPausedAt = 0;
 function ytToBackground(): boolean {
   const t = snap.track;
   const a = audio;
-  if (ytBg || !t || !a || !bgAudioOf(t) || !a.getAttribute("src") || !snap.playing || !intent || ytLiveLoad === snap.loadId) return false;
+  // 剛剛（3 秒內）才被 YouTube 自己暫停、而且不是使用者按的暫停，也算「正在播」
+  const wasPlaying = snap.playing || (Date.now() - ytPausedAt < 3000 && userPausedLoad !== snap.loadId);
+  if (ytBg || !t || !a || !bgAudioOf(t) || !a.getAttribute("src") || !wasPlaying || !intent || ytLiveLoad === snap.loadId) return false;
   ytBg = true;
   ytCommand("pauseVideo");
   a.muted = false;
@@ -679,7 +683,12 @@ if (typeof window !== "undefined") {
       if (rateNow() !== 1) ytCommand("setPlaybackRate", [ytRate(rateNow())]);
     }
     else if (state === 3) emit({ loading: true }); // 緩衝中：播放鈕顯示小瓢蟲
-    else if (state === 2) emit({ playing: false, loading: false });
+    else if (state === 2) {
+      ytPausedAt = Date.now();
+      emit({ playing: false, loading: false });
+      // 畫面已經縮小才收到 YouTube 的暫停：這時再改由聲音檔接著播
+      if (document.hidden && ytToBackground()) return;
+    }
     else if (state === 5 || state === -1) ytStopLoadingLater();
     else if (state === 0) emit({ playing: false, segmentEnded: true });
     if (d.event === "infoDelivery" && typeof d.info === "object") {

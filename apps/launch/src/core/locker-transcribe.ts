@@ -85,7 +85,7 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
 }
 
 // ---------- CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有，和課程教材同一套設定） ----------
-const MEDIA_TR_KEY = "media_tr"; // 設定存在「逐字稿批次設定」頁（core/media-tr.ts 的 loadMediaTr 同一筆；這裡自己讀，避免兩個檔互相引用）
+const MEDIA_TR_KEY = "media_tr_settings"; // 設定存在「逐字稿批次設定」頁（core/media-tr.ts 的 loadMediaTr 同一筆；這裡自己讀，避免兩個檔互相引用）
 const ccSettings = async (db: D1Database) => {
   const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(MEDIA_TR_KEY).first<{ value: string }>().catch(() => null);
   let v: unknown = null;
