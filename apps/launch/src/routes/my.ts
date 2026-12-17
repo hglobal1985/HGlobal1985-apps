@@ -72,6 +72,27 @@ export const myRoutes: [string, RegExp, Handler][] = [
     await ctx.db.prepare("INSERT INTO member_prefs (member_sub, me_quick) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET me_quick = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, JSON.stringify(keys)).run();
     return { keys };
   }],
+  // 字幕設定（杜杜龍 2026-12-17：同一個帳號在不同裝置登入要一樣）：存每位會員自己的字幕樣式（原樣存 JSON，格式由 App 的 caption-style.ts 檢查）。沒存過回 null。
+  ["GET", /^\/me\/cc-style$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const row = await ctx.db.prepare("SELECT cc_style AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: string }>().catch(() => null);
+    let style: unknown = null;
+    try {
+      style = row?.v ? JSON.parse(row.v) : null;
+    } catch {
+      style = null;
+    }
+    return { style };
+  }],
+  ["PUT", /^\/me\/cc-style$/, async (ctx) => {
+    const s = requireMember(ctx);
+    const b = await readJson<{ style?: unknown }>(ctx.req);
+    if (!b.style || typeof b.style !== "object" || Array.isArray(b.style)) fail(400, "bad_request", "字幕設定格式不對");
+    const json = JSON.stringify(b.style);
+    if (json.length > 2000) fail(400, "bad_request", "字幕設定太長了");
+    await ctx.db.prepare("INSERT INTO member_prefs (member_sub, cc_style) VALUES (?1, ?2) ON CONFLICT(member_sub) DO UPDATE SET cc_style = ?2, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, json).run();
+    return { ok: true };
+  }],
   // ----- 加入我的最愛 -----
   ["GET", /^\/my-lists$/, (ctx) => listGuard(async () => {
     const s = requireMember(ctx);

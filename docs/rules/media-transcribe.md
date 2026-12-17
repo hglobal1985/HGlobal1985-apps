@@ -55,6 +55,7 @@
 ## 字幕設定（每個人自己調 CC 字幕的樣子，杜杜龍 2026-12-17）
 - 入口：底部選單「設定」頁 ›「顯示」›「字幕設定」（`app/settings/captions.tsx`）。**會員與訪客都看得到、都可以用**，設定記在這台裝置的瀏覽器（鍵 `hglobal:learn:cc-style`），不存伺服器。
 - 可以調：字體大小（照網站預設＋6 級）、字的顏色（6 色）、字體（黑體／圓體／細明體；裝置沒有內建圓體或細明體時，**自動下載免費開源字型並顯示下載進度**：圓體＝jf open 粉圓 Huninn、細明體＝思源宋體 Noto Serif TC，都是 SIL OFL 授權，檔案在 `apps/mobile/public/fonts/`（各約 1.3MB、常用字，授權文字放在旁邊），下載一次存在裝置的 Cache Storage；做法在 `caption-fonts.web.ts`，`CaptionText` 會自動觸發，所以播放時也會自己載入）、粗體、字距、底色深淺（5 級；黑字自動配白底）、框線（無／細／粗）、陰影、位置（影片下方／上方）。三種範本（經典黑底、電影黃字、大字清晰）一按套用；頁面最上方固定一張即時預覽圖。
+- **字幕設定跟著帳號走（杜杜龍 2026-12-17）**：登入的會員另存一份在伺服器（`member_prefs.cc_style`，`GET／PUT /me/cc-style`），同一個帳號在每台裝置都一樣；同步只在 `apps/mobile/src/features/caption-style-sync.tsx`（根版面掛一次：登入與回到分頁時以伺服器為準，改了 0.8 秒後自動上傳）。訪客只記在這台裝置。
 - **按了就生效，沒有儲存鈕**（App 最高原則：減少打擾），所以不需要未儲存提醒。
 - 樣式的定義、存放、範本只有一份：`packages/ui/src/features/player/caption-style.ts`；畫字幕一律用 `CaptionText`（`caption-text.web.tsx`／`caption-text.tsx`）。課程與儲存櫃播放器（`player-layer.web.tsx`）、全螢幕檢視視窗（`viewer-captions.tsx`）、設定頁預覽都用它，**不可在別處另寫字幕樣式**。新增樣式選項＝改 `CaptionStyle`、`clean()`、`CaptionText` 與設定頁四處。
 - 沒調過大小的人，大小照後台「逐字稿批次設定」的字幕大小（1～3 對應 15／18／22px）。

@@ -43,6 +43,7 @@ import { restoreScroll, trackScroll } from "@/lib/keep-scroll";
 import { useLayout } from "@/theme/layout";
 import { UpdateNotice } from "@/features/update-notice";
 import { InviteCodeSync } from "@/features/invite-code-sync";
+import { CaptionStyleSync } from "@/features/caption-style-sync";
 import { InstallBanner } from "@/ui/install-banner";
 import { FirstOpenPush } from "@/features/notices/first-open-push";
 import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
@@ -289,6 +290,7 @@ export default function RootLayout() {
           <KeyboardBarHost />
           <StatusBarCover />
           <InviteCodeSync />
+          <CaptionStyleSync />
           {/* 上方浮動「安裝」橫幅（每換一頁滑下來，直到安裝）＋安裝後第一次開啟請開手機通知（杜杜龍 2026-12-15）。 */}
           <InstallBanner />
           <FirstOpenPush />

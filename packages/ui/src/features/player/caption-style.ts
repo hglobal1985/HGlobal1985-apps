@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器。
+ * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器；
+ * 登入的會員另外存一份在伺服器（`/me/cc-style`），同一個帳號在每台裝置都一樣（杜杜龍 2026-12-17，同步在 apps/mobile 的 `CaptionStyleSync`）。
  * 全站所有畫字幕的地方（課程與儲存櫃播放器、全螢幕檢視視窗、設定頁的即時預覽）都用 `CaptionText` 讀這一份，不可另寫樣式。
  * 沒調過的人：大小照後台「逐字稿批次設定」的字幕大小，其他用 CAPTION_DEFAULT（原本的黑底白字）。
  */
@@ -88,6 +89,8 @@ export function setCaptionStyle(next: CaptionStyle) {
   }
   listeners.forEach((l) => l());
 }
+/** 樣式變了就通知（帳號同步用：apps/mobile 的 CaptionStyleSync）。回傳取消訂閱。 */
+export const onCaptionStyleChange = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 export function useCaptionStyle(): CaptionStyle {
   return useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), get, () => CAPTION_DEFAULT);
 }
