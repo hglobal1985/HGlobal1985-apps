@@ -9,7 +9,7 @@ export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: stri
 /** 所有格子的代碼與名稱（設定頁「『我』頁按鈕順序」、快捷按鈕共用；新增格子要加在這裡）。 */
 export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
   { key: "team", label: "我的團隊" },
-  { key: "locker", label: "Line儲存櫃" },
+  { key: "locker", label: "LINE雲頻道" },
   { key: "lists", label: "我的最愛" },
   { key: "learning", label: "學習中" },
   { key: "comments", label: "留言" },
@@ -18,7 +18,7 @@ export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
   { key: "stage", label: "上台" },
   { key: "badges", label: "成就" },
   { key: "card", label: "我的名片" },
-  { key: "invite", label: "邀請註冊" },
+  { key: "invite", label: "邀請成果" },
 ];
 
 /**
@@ -27,7 +27,7 @@ export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
  */
 /** 宮格按鈕名稱換行（杜杜龍 2026-12-15）：開頭是英文單字（Line儲存櫃）＝單字一行、其餘第二行；否則第一行 2 個中文字、其餘第二行（報名／紀錄）。 */
 export function tileLabel(label: string): string {
-  const en = /^[A-Za-z]+/.exec(label)?.[0];
+  const en = /^[A-Za-z]+雲?/.exec(label)?.[0]; // 「LINE雲頻道」＝LINE雲／頻道（杜杜龍 2026-12-17）
   if (en && en.length < label.length) return `${en}\n${label.slice(en.length)}`;
   return [...label].length > 2 ? `${[...label].slice(0, 2).join("")}\n${[...label].slice(2).join("")}` : label;
 }

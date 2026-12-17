@@ -1,3 +1,4 @@
+import type { ElementType } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { QrCode } from "@/features/invite-button";
@@ -46,7 +47,7 @@ const IDENTITY_LABEL: Record<string, string> = { amway: "事業經營者", newco
  * ③ 名單：誰透過你的連結註冊、哪一天、有沒有填好基本資料。
  * 安麗會員還沒填會員編號：先填（寫回會員中心）才有連結；非安麗會員沒有專屬連結。
  */
-export function InviteStatsBody() {
+export function InviteStatsBody({ inline }: { /** 嵌在「我」頁分隔線下方（杜杜龍 2026-12-17）：不再包一層整頁外框。 */ inline?: boolean } = {}) {
   const { c } = useTheme();
   const { data, error, reload } = useApi<InviteData>("/me/invites");
   const gate = useMemberNumberGate(() => reload(), INVITE_GATE_TEXT);
@@ -74,8 +75,10 @@ export function InviteStatsBody() {
       {note ? <AppText variant="caption" tone="muted">{note}</AppText> : null}
     </View>
   );
+  const Wrap: ElementType = inline ? View : Screen;
+  const wrapProps = inline ? { style: { gap: space.lg } } : { wide: true, header: false };
   return (
-    <Screen wide header={false}>
+    <Wrap {...wrapProps}>
       {gate.sheet}
       <Card>
         <View style={{ gap: space.md }}>
@@ -192,7 +195,7 @@ export function InviteStatsBody() {
           <AppText tone="muted">還沒有人透過你的連結註冊。按上面的按鈕分享給朋友吧！</AppText>
         )}
       </View>
-    </Screen>
+    </Wrap>
   );
 }
 
