@@ -24,7 +24,7 @@ test("邀請碼：訪客記裝置、查邀請人（第一個算數、自己不�
   const guest = await call<{ ok: boolean }>("POST", "/invite/visit", { body: { code: "TW9475831", path: "/x" } });
   assert.equal(guest.cookie, null, "不發裝置代號 cookie");
   assert.equal((await call<{ ok: boolean }>("POST", "/invite/visit", { token: student, body: { code: "TW9475831" } })).cookie, null);
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM invite_devices").first<{ n: number }>())?.n, 0, "不再寫入裝置對照表");
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'invite_devices'").first<{ n: number }>())?.n, 0, "裝置對照表已永久刪除");
 
   await env.DB.prepare("INSERT INTO member_profiles (sub, name) VALUES ('inviter-a', '王小明'), ('inviter-b', '李大華')").run();
   type Ref = { referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string } } | null };
