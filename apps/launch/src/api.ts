@@ -55,6 +55,19 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
         }
       : {};
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  // 儲存櫃檔案網址也接受 HEAD（微軟線上檢視器讀檔前會先用 HEAD 問一次，以前回 405 它就顯示「File not found」；杜杜龍 2026-12-17）：
+  // 當成只要第一個位元組的 GET 處理，回同樣的標頭、不回內容。
+  if (req.method === "HEAD" && url.pathname === "/api/v2/locker/raw") {
+    const h = new Headers(req.headers);
+    h.set("range", "bytes=0-0");
+    const r = await handleApi(new Request(req.url, { method: "GET", headers: h }), env, exec);
+    const out = new Headers(r.headers);
+    const total = /\/(\d+)$/.exec(out.get("content-range") ?? "")?.[1];
+    if (total) out.set("content-length", total);
+    out.delete("content-range");
+    void r.body?.cancel();
+    return new Response(null, { status: r.status === 206 ? 200 : r.status, headers: out });
+  }
   const path = url.pathname.replace(/^\/api\/v2/, "") || "/";
   const started = Date.now();
   let res: Response;
