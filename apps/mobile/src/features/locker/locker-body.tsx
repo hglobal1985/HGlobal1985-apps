@@ -186,8 +186,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 點任何檔案、連結＝直接進它專屬的檔案分享頁（杜杜龍 2026-12-17：不再先跳上拉選單；播放、下載、管理都在那一頁）。
   const open = (it: LockerItem) => router.push(`${itemHref(it.id)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}` as never);
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
-  // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
-  const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
+  // 分享文字統一格式（杜杜龍 2026-12-12）：只有「檔名（寰宇行動大學）」，不加「誰的Line儲存櫃」與資料夾（杜杜龍 2026-12-17 改）
+  const shareParts = (it: LockerItem) => [it.name.replace(/\.txt$/i, "")];
   const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it));
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
