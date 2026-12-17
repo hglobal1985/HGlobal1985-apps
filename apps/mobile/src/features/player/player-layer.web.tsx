@@ -8,6 +8,8 @@ import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
 import { cueAt, useCaptions } from "./captions";
+import { CaptionText } from "@/features/player/caption-text";
+import { useCaptionStyle } from "@/features/player/caption-style";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
@@ -400,6 +402,7 @@ export function PlayerLayer() {
   if (!yt) ytSrc.current = null;
   else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
+  const capStyle = useCaptionStyle();
   const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
   return createPortal(
     <>
@@ -417,8 +420,8 @@ export function PlayerLayer() {
       ) : null}
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
-        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, bottom: barOn ? 66 : 10, zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s" }}>
-          <span style={{ maxWidth: "100%", padding: "3px 10px", borderRadius: 6, background: "rgba(0,0,0,0.72)", color: "#fff", font: `600 ${[15, 18, 22][cap.size - 1] ?? 18}px/1.4 system-ui, sans-serif`, textAlign: "center", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{capText}</span>
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: pFull && barOn ? 62 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
+          <CaptionText text={capText} adminSize={cap.size} />
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (

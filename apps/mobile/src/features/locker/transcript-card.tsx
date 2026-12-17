@@ -85,11 +85,11 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isUploader, running, fetching, path]);
-  const toggle = async (on: boolean) => {
+  const toggle = async (on: boolean, redo = false) => {
     setBusy(true);
     setErr(null);
     try {
-      const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", path, { on, durationSec: durationSec || 0 });
+      const r = await api<{ transcript: LockerTranscript | null; transcribeQuota: TranscribeQuota }>("POST", path, { on, durationSec: durationSec || 0, ...(redo ? { redo: true } : {}) });
       setTr(r.transcript);
       setQ(r.transcribeQuota);
     } catch (e) {
@@ -129,6 +129,13 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           <Check label="啟用 AI 逐字稿（把聲音轉成文字，顯示在這一頁）" value={!!tr?.enabled} disabled={busy || !canTurnOn} onChange={(v) => void toggle(v)} />
           <AppText variant="caption" tone="muted">{quotaText(q)}</AppText>
           {tr?.status === "failed" && tr.enabled && !fromAudio ? <Button variant="secondary" label="再試一次" icon="refresh-outline" disabled={busy} onPress={() => void toggle(true)} fullWidth /> : null}
+          {/* 重新辨識（杜杜龍 2026-12-17）：已經轉好的整份重做——舊的逐字稿沒有時間軸就沒有 CC 字幕，重做後才有；YouTube 用下面的「再轉一次」。 */}
+          {done && !fromAudio ? (
+            <>
+              <Button variant="secondary" label="重新辨識（更新 CC 字幕）" icon="refresh-outline" disabled={busy || noQuota} onPress={() => void toggle(true, true)} fullWidth />
+              <AppText variant="caption" tone="muted">會整份重新轉一次（會用到今天的分鐘數）。之前轉的逐字稿沒有時間軸、CC 按鈕是灰色的，重新辨識後就有字幕。</AppText>
+            </>
+          ) : null}
           {fromAudio ? (
             <>
               <Button label={tr ? "自動取得聲音，再轉一次" : "自動取得聲音，轉成逐字稿"} icon="cloud-download-outline" disabled={ytOff || noQuota || up || running || fetching} onPress={() => void fromYoutube()} fullWidth />

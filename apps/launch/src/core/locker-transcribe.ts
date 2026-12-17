@@ -104,7 +104,7 @@ const cuesJson = (out: unknown, maxChars: number) => {
 
 /**
  * 儲存櫃檔案的 CC 字幕：每一句的起訖秒數。每一段的起點＝前面各段分鐘數加總（上傳的聲音每段長度不一定剛好一分鐘）。
- * 舊的逐字稿沒有時間軸（segs 空）＝沒有字幕，要關掉再打開逐字稿重做才有。
+ * 舊的逐字稿沒有時間軸（segs 空）＝沒有字幕，上傳者要按逐字稿卡的「重新辨識」（YouTube 按「自動取得聲音，再轉一次」）重做才有。
  */
 export async function lockerCaptions(db: D1Database, itemId: string): Promise<LessonCaptions> {
   const st = await ccSettings(db);
@@ -129,7 +129,7 @@ export const isMediaItem = (it: { kind: string; mime: string }) => it.kind === "
 const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.ceil(durationSec / PART_SEC)) : 0);
 
 /** 上傳者打開／關掉逐字稿。打開時今天沒有分鐘數就不讓開（回錯誤訊息）。durationSec＝畫面量到的長度（檔案沒記長度時補上）。 */
-export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0, redo = false): Promise<{ ok: true } | { ok: false; message: string }> {
   const now = new Date().toISOString();
   if (!isMediaItem(it)) {
     // YouTube 影片：聲音由伺服器自動取得（fetchYoutubeAudio），這裡只能開關已經有的逐字稿。
@@ -147,7 +147,8 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
     it.duration_sec = Math.round(durationSec);
   }
   const row = await db.prepare("SELECT status FROM locker_transcripts WHERE item_id = ?").bind(it.id).first<{ status: TranscriptStatus }>();
-  if (row?.status === "done") {
+  // redo＝上傳者按「重新辨識」（杜杜龍 2026-12-17）：已經轉好的也整份重做（舊的逐字稿沒有時間軸、或想套用新的字幕斷句）。
+  if (row?.status === "done" && !redo) {
     await db.prepare("UPDATE locker_transcripts SET enabled = 1, updated_at = ? WHERE item_id = ?").bind(now, it.id).run();
     return { ok: true };
   }
@@ -155,6 +156,13 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再打開` };
   if (it.bytes > VIDEO_INPUT_MAX && !(it.kind === "file" && it.bytes <= SINGLE_MAX)) return { ok: false, message: "檔案超過 100MB，暫時不能轉逐字稿" };
+  if (row?.status === "done") {
+    await db.batch([
+      db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
+      db.prepare("UPDATE locker_transcripts SET enabled = 1, member_sub = ?, status = 'queued', parts_total = ?, note = '', tries = 0, updated_at = ? WHERE item_id = ?").bind(by, partsOf(it.duration_sec), now, it.id),
+    ]);
+    return { ok: true };
+  }
   await db
     .prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at) VALUES (?1, ?2, ?3, 1, 'queued', ?4, '', 0, ?5) ON CONFLICT(item_id) DO UPDATE SET enabled = 1, member_sub = ?3, status = CASE WHEN status = 'failed' THEN 'queued' ELSE status END, tries = CASE WHEN status = 'failed' THEN 0 ELSE tries END, note = CASE WHEN status = 'failed' THEN '' ELSE note END, parts_total = CASE WHEN parts_total = 0 THEN ?4 ELSE parts_total END, updated_at = ?5")
     .bind(it.id, it.owner_sub, by, partsOf(it.duration_sec), now)

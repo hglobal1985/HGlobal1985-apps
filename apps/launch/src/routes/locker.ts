@@ -643,8 +643,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
-      const b = await readJson<{ on?: unknown; durationSec?: unknown }>(ctx.req);
-      const r = await setTranscript(ctx.env, ctx.db, it, s.sub, b.on === true, typeof b.durationSec === "number" && Number.isFinite(b.durationSec) ? b.durationSec : 0);
+      const b = await readJson<{ on?: unknown; durationSec?: unknown; redo?: unknown }>(ctx.req);
+      const r = await setTranscript(ctx.env, ctx.db, it, s.sub, b.on === true, typeof b.durationSec === "number" && Number.isFinite(b.durationSec) ? b.durationSec : 0, b.redo === true);
       if (!r.ok) fail(400, "transcribe_denied", r.message);
       if (b.on === true) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);

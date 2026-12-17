@@ -1,0 +1,107 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器。
+ * 全站所有畫字幕的地方（課程與儲存櫃播放器、全螢幕檢視視窗、設定頁的即時預覽）都用 `CaptionText` 讀這一份，不可另寫樣式。
+ * 沒調過的人：大小照後台「逐字稿批次設定」的字幕大小，其他用 CAPTION_DEFAULT（原本的黑底白字）。
+ */
+export type CaptionFont = "hei" | "yuan" | "ming";
+export type CaptionStyle = {
+  /** 字體大小 0～5（CAPTION_SIZES 的第幾個）；null＝照後台設定。 */
+  size: number | null;
+  color: string;
+  bold: boolean;
+  font: CaptionFont;
+  /** 底色的不透明度 0～100（0＝沒有底）。 */
+  bg: number;
+  /** 框線：0 無、1 細、2 粗。 */
+  outline: 0 | 1 | 2;
+  shadow: boolean;
+  /** 字距：0 正常、1 寬。 */
+  spacing: 0 | 1;
+  pos: "bottom" | "top";
+};
+export const CAPTION_SIZES = [13, 15, 18, 22, 26, 31];
+export const CAPTION_COLORS: { key: string; label: string }[] = [
+  { key: "#ffffff", label: "白" },
+  { key: "#ffe14d", label: "黃" },
+  { key: "#7ee0ff", label: "淺藍" },
+  { key: "#8cf09a", label: "淺綠" },
+  { key: "#ffb3d1", label: "粉紅" },
+  { key: "#111111", label: "黑" },
+];
+export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> = {
+  hei: { label: "黑體", css: 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif' },
+  yuan: { label: "圓體", css: '"Yuanti TC", "jf-openhuninn-2.0", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Varela Round", "PingFang TC", "Noto Sans TC", sans-serif' },
+  ming: { label: "細明體", css: '"Songti TC", "LiSong Pro", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", serif' },
+};
+export const CAPTION_DEFAULT: CaptionStyle = { size: null, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
+/** 三種範本（一按套用）。 */
+export const CAPTION_PRESETS: { key: string; label: string; note: string; style: CaptionStyle }[] = [
+  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 2 } },
+  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 3, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
+  { key: "big", label: "大字清晰", note: "特大白字、全黑底", style: { size: 5, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
+];
+
+const KEY = "hglobal:learn:cc-style";
+const clean = (v: unknown): CaptionStyle => {
+  const o = (v && typeof v === "object" ? v : {}) as Partial<CaptionStyle>;
+  const d = CAPTION_DEFAULT;
+  return {
+    size: typeof o.size === "number" && o.size >= 0 && o.size < CAPTION_SIZES.length ? Math.round(o.size) : null,
+    color: CAPTION_COLORS.some((c) => c.key === o.color) ? o.color! : d.color,
+    bold: typeof o.bold === "boolean" ? o.bold : d.bold,
+    font: o.font === "yuan" || o.font === "ming" ? o.font : "hei",
+    bg: typeof o.bg === "number" ? Math.min(100, Math.max(0, Math.round(o.bg))) : d.bg,
+    outline: o.outline === 1 || o.outline === 2 ? o.outline : 0,
+    shadow: o.shadow === true,
+    spacing: o.spacing === 1 ? 1 : 0,
+    pos: o.pos === "top" ? "top" : "bottom",
+  };
+};
+const read = (): CaptionStyle => {
+  try {
+    const raw = globalThis.localStorage?.getItem(KEY);
+    return raw ? clean(JSON.parse(raw)) : CAPTION_DEFAULT;
+  } catch {
+    return CAPTION_DEFAULT;
+  }
+};
+let current: CaptionStyle | null = null;
+const listeners = new Set<() => void>();
+const get = () => (current ??= read());
+
+export function setCaptionStyle(next: CaptionStyle) {
+  current = clean(next);
+  try {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify(current));
+  } catch {
+    /* 存不了就只在這次有效 */
+  }
+  listeners.forEach((l) => l());
+}
+export function useCaptionStyle(): CaptionStyle {
+  return useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), get, () => CAPTION_DEFAULT);
+}
+export const sameCaptionStyle = (a: CaptionStyle, b: CaptionStyle) => JSON.stringify(a) === JSON.stringify(b);
+
+/** 字是深色（黑字）嗎：底色與框線要反過來用白色。 */
+export const captionDark = (st: CaptionStyle) => st.color === "#111111";
+/** 實際字體大小（px）。adminSize＝後台設定的 1～3。 */
+export const captionPx = (st: CaptionStyle, adminSize: number) => CAPTION_SIZES[st.size ?? Math.min(3, Math.max(1, adminSize))] ?? 18;
+/** 底色（沒有底＝undefined）。 */
+export const captionBg = (st: CaptionStyle) => (st.bg > 0 ? `rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},${st.bg / 100})` : undefined);
+/** 框線＋陰影（網頁用的 text-shadow）。 */
+export function captionTextShadow(st: CaptionStyle, px: number): string | undefined {
+  const edge = captionDark(st) ? "#fff" : "#000";
+  const parts: string[] = [];
+  if (st.outline) {
+    const w = st.outline === 1 ? Math.max(1, px / 18) : Math.max(1.6, px / 10);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      parts.push(`${(Math.cos(a) * w).toFixed(2)}px ${(Math.sin(a) * w).toFixed(2)}px 0 ${edge}`);
+    }
+  }
+  if (st.shadow) parts.push(`0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)`);
+  return parts.length ? parts.join(", ") : undefined;
+}
