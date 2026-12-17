@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel } from "@/api/client";
+import { LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel, type LockerRule } from "@/api/client";
+import { CustomLevelSheet } from "./custom-level-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { shareLink } from "@/lib/share";
 import { useApi } from "@/state/session";
@@ -86,11 +87,14 @@ export const LEVEL_TITLE = (l: LockerLevel) => levelInfo(l).title;
  * **圖示名稱一定要寫在 App 這邊的程式裡**（杜杜龍 2026-12-16 回報縮圖上「公開」沒有圖示）：部署時圖示字型只保留 App 原始碼裡出現過的名稱（apps/launch/scripts/subset-icons.mjs），
  * 原本名稱只寫在後端共用檔，「earth」「ribbon」沒被保留，畫面上就是空白。
  */
-const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed" };
+const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed", custom: "options" };
 export const levelIcon = (l: LockerLevel): IconName => LEVEL_ICONS[l] ?? LEVEL_ICONS[LOCKER_LEVEL_DEFAULT];
 /** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
-export function LevelSheet({ name, level, folder, title, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; onPick: (l: LockerLevel) => void; onClose: () => void }) {
+export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {
   const { c } = useTheme();
+  // 「自訂」（杜杜龍 2026-12-17）：再開一個面板選獎銜、中心、會員；存了才算選好。
+  const [custom, setCustom] = useState(false);
+  if (custom) return <CustomLevelSheet title={title ?? `「${name}」自訂誰看得到`} loadFrom={level === "custom" ? ruleFrom : undefined} onClose={onClose} onSave={(rule) => onPick("custom", rule)} />;
   return (
     <BottomSheet onClose={onClose}>
       <AppText variant="headline" numberOfLines={2}>
@@ -99,7 +103,7 @@ export function LevelSheet({ name, level, folder, title, onPick, onClose }: { na
       {folder ? <AppText variant="caption" tone="muted">裡面每一層的檔案一起改</AppText> : null}
       {/* 「寰宇白金以上」是寰宇創辦人王儷凱專屬（杜杜龍 2026-12-16）：一般會員不列出；已經是白金以上的檔案才顯示，讓他看得到目前的設定。 */}
       {LOCKER_LEVELS.filter((l) => l !== "platinum" || level === "platinum").map((l) => (
-        <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (onClose(), l !== level && onPick(l))} />
+        <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (l === "custom" ? setCustom(true) : (onClose(), l !== level && onPick(l)))} />
       ))}
       <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
     </BottomSheet>

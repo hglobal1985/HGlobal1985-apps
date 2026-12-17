@@ -6,7 +6,7 @@
 import { lockerTranscriptMatch } from "./transcript-search.ts";
 import type { LockerSearch, LockerSearchHit, LockerSearchScope } from "../contract.ts";
 import { fail, type Ctx } from "./base.ts";
-import { canSeeLevel, reachableFolderIds, ITEM_COLS, accessMany, folderCounts, foldersOf, lockerRow, toFolder, toItem, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
+import { canSeeRow, type Seer, reachableFolderIds, ITEM_COLS, accessMany, folderCounts, foldersOf, lockerRow, toFolder, toItem, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
 
 const HIT_MAX = 200;
 const OWNER_CHUNK = 60;
@@ -42,7 +42,7 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   if (!terms.length) return { scope, items: [], folders: [], more: false };
   const nameOf = new Map(rows.map((r) => [r.owner_sub, r.owner_name]));
   // 每個儲存櫃只搜看的人看得到的權限（杜杜龍 2026-12-16 五種權限）。
-  const tierOf = (ow: string): number => (ow === row.owner_sub ? here.get(ow)?.tier : others.get(ow)?.tier) ?? 0;
+  const tierOf = (ow: string): Seer => (ow === row.owner_sub ? here.get(ow) : others.get(ow)) ?? 0;
   const owners = [row.owner_sub, ...rows.filter((r) => r.owner_sub !== row.owner_sub && others.get(r.owner_sub)?.view).map((r) => r.owner_sub)];
   const where: string[] = [];
   const binds: string[] = [];
@@ -72,7 +72,7 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
     const ch = extraIds.slice(i, i + 40);
     found.push(...(await ctx.db.prepare(`SELECT ${ITEM_COLS}, body FROM locker_items WHERE id IN (${ch.map(() => "?").join(",")})`).bind(...ch).all<Hit>()).results);
   }
-  for (let i = found.length - 1; i >= 0; i--) if (!canSeeLevel(tierOf(found[i]!.owner_sub), found[i]!.level)) found.splice(i, 1);
+  for (let i = found.length - 1; i >= 0; i--) if (!canSeeRow(tierOf(found[i]!.owner_sub), found[i]!)) found.splice(i, 1);
   found.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? -1 : 1));
   const top = found.slice(0, HIT_MAX);
   // 每個命中檔案所在的資料夾名稱；目前這個儲存櫃另外列出名稱符合的資料夾。

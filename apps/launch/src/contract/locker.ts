@@ -24,7 +24,7 @@ export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完
  * public＝行動大學所有人（含訪客）；link＝拿到這個檔案連結的人（含訪客），瀏覽儲存櫃時只有團隊與白金以上看得到；
  * team＝我的上線＋下線（白金以上也看得到）；platinum＝寰宇白金以上；private＝只有自己（超級管理員、創辦人也看不到）。
  */
-export const LOCKER_LEVELS = ["public", "link", "team", "platinum", "private"] as const;
+export const LOCKER_LEVELS = ["public", "link", "team", "platinum", "private", "custom"] as const;
 export type LockerLevel = (typeof LOCKER_LEVELS)[number];
 export const LOCKER_LEVEL_DEFAULT: LockerLevel = "team";
 export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = {
@@ -33,6 +33,7 @@ export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: strin
   team: { title: "我的團隊上線下線", sub: "我的上線＋下線所有人", short: "團隊", icon: "people" },
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", short: "白金以上", icon: "ribbon" },
   private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed" },
+  custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", short: "自訂", icon: "options" },
 };
 /** 五種權限的名稱可在「設定 › Line儲存櫃 › 誰看得到的名稱」自訂（杜杜龍 2026-12-16，app.lockerLevelTitles；空白＝用預設）。 */
 export type LockerLevelTitles = Partial<Record<LockerLevel, string>>;
@@ -54,6 +55,7 @@ export function applyLockerLevelTitles(t?: LockerLevelTitles | null): void {
 /** 創辦人（王儷凱老師）從 LINE 傳來的一律不問、固定這個權限（杜杜龍 2026-12-16 例外清單；設定頁只能查看）。 */
 export const FOUNDER_LOCKER_LEVEL: LockerLevel = "platinum";
 export const levelRank = (l: string | null | undefined): number => {
+  if (l === "custom") return LOCKER_LEVELS.indexOf("private"); // 自訂：照順位只有主人看得到，其他人另外看自訂條件（ruleAllows）
   const i = LOCKER_LEVELS.indexOf(l as LockerLevel);
   return i < 0 ? LOCKER_LEVELS.indexOf(LOCKER_LEVEL_DEFAULT) : i;
 };
@@ -229,3 +231,60 @@ export type LineBindRow = { memberSub: string; memberName: string; lineName: str
 
 /** 設定 › LINE 收回設定：聊天室下方選單（圖文選單）的狀態（杜杜龍 2026-12-16）。 */
 export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null; error: string | null; buttons: string[]; imageUrl: string; /** 已綁定的人看到的選單（第一格容量統計）。 */ boundButtons: string[]; boundImageUrl: string };
+
+/**
+ * 「自訂」權限的條件（杜杜龍 2026-12-17；只有網頁／App 可以設定，LINE 不提供）：符合任何一項就看得到。
+ * members＝所有寰宇行動大學會員（登入就算）；minRank＝這個獎銜以上；centers＝這些中心的會員（中心名稱以中央清單為準）；people＝指定的會員。
+ */
+export type LockerRule = { members?: boolean; minRank?: string; centers?: string[]; people?: { sub: string; name: string }[] };
+export const LOCKER_RULE_MAX_CENTERS = 30;
+export const LOCKER_RULE_MAX_PEOPLE = 50;
+/** 整理使用者送來或資料庫裡的自訂條件（格式不對的欄位直接丟掉）。 */
+export function cleanLockerRule(v: unknown): LockerRule {
+  let o: unknown = v;
+  if (typeof v === "string") {
+    try {
+      o = JSON.parse(v);
+    } catch {
+      o = null;
+    }
+  }
+  if (!o || typeof o !== "object") return {};
+  const r = o as Record<string, unknown>;
+  const out: LockerRule = {};
+  if (r.members === true) out.members = true;
+  if (typeof r.minRank === "string" && r.minRank.trim() && r.minRank !== "none") out.minRank = r.minRank.trim().slice(0, 40);
+  const centers = [...new Set((Array.isArray(r.centers) ? r.centers : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, LOCKER_RULE_MAX_CENTERS);
+  if (centers.length) out.centers = centers;
+  const seen = new Set<string>();
+  const people: { sub: string; name: string }[] = [];
+  for (const x of Array.isArray(r.people) ? r.people : []) {
+    const sub = typeof (x as { sub?: unknown })?.sub === "string" ? (x as { sub: string }).sub.trim().slice(0, 80) : "";
+    if (!sub || seen.has(sub) || people.length >= LOCKER_RULE_MAX_PEOPLE) continue;
+    seen.add(sub);
+    people.push({ sub, name: String((x as { name?: unknown }).name ?? "").trim().slice(0, 40) });
+  }
+  if (people.length) out.people = people;
+  return out;
+}
+export const lockerRuleEmpty = (r: LockerRule): boolean => !r.members && !r.minRank && !r.centers?.length && !r.people?.length;
+/** 看的人的身分（伺服器算好）：sub、所屬中心（整理過的鍵）、符合哪些獎銜門檻。 */
+export type LockerViewer = { sub: string; centers: string[]; ranks: string[] };
+const ruleCenterKey = (label: string) => label.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+/** 這個人符合自訂條件嗎（符合任何一項就算；沒登入一律不符合）。 */
+export function ruleAllows(rule: LockerRule, who: LockerViewer | null | undefined): boolean {
+  if (!who) return false;
+  if (rule.members) return true;
+  if (rule.minRank && who.ranks.includes(rule.minRank)) return true;
+  if (rule.centers?.some((c) => who.centers.includes(ruleCenterKey(c)))) return true;
+  return !!rule.people?.some((p) => p.sub === who.sub);
+}
+/** 自訂條件的一句話說明（rankName＝獎銜代碼換成名稱）。 */
+export function lockerRuleText(rule: LockerRule, rankName: (code: string) => string = (c) => c): string {
+  const parts: string[] = [];
+  if (rule.members) parts.push("所有會員");
+  if (rule.minRank) parts.push(`${rankName(rule.minRank)}以上`);
+  if (rule.centers?.length) parts.push(rule.centers.length > 2 ? `${rule.centers.slice(0, 2).join("、")}等 ${rule.centers.length} 個中心` : rule.centers.join("、"));
+  if (rule.people?.length) parts.push(`指定 ${rule.people.length} 位會員`);
+  return parts.join("、") || "還沒有指定任何人（只有自己）";
+}

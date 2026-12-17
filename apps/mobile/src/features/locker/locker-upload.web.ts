@@ -63,7 +63,7 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
   }
 }
 
-export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team"): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
+export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team", /** 「自訂」權限的條件（杜杜龍 2026-12-17）。 */ rule?: object): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
   let ok = 0;
   const errors: string[] = [];
   const ids: string[] = [];
@@ -75,7 +75,7 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
       const isVideo = f.type.startsWith("video/");
       const info = isVideo ? await probe(f) : { w: 0, h: 0, dur: 0, poster: null };
       onStep({ label: `上傳中${tag}：${f.name}`, pct: 0 });
-      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}`;
+      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}${rule && level === "custom" ? `&rule=${encodeURIComponent(JSON.stringify(rule))}` : ""}`;
       const step = (p: number) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p });
       let up: { id: string | null };
       if (f.size <= CHUNK_FROM_MB * 1024 * 1024) up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, step);
@@ -99,7 +99,7 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
           }
           parts.push(done);
         }
-        up = await api<{ id: string | null }>("POST", "/locker/upload/complete", { ...meta, w: info.w, h: info.h, dur: info.dur, level, key: st.key, uploadId: st.uploadId, parts });
+        up = await api<{ id: string | null }>("POST", "/locker/upload/complete", { ...meta, w: info.w, h: info.h, dur: info.dur, level, rule, key: st.key, uploadId: st.uploadId, parts });
       }
       if (up.id && info.poster) await api("PUT", `/locker/items/${up.id}/thumb`, info.poster).catch(() => undefined);
       if (up.id) ids.push(up.id);

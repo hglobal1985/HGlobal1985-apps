@@ -7,7 +7,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { audioUrl } from "../media.ts";
 import { loadMediaTr } from "../core/media-tr.ts";
@@ -23,6 +23,8 @@ import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.t
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
 import type { LineMenuStatus } from "../contract/locker.ts";
+import { cleanLockerRule } from "../contract/locker.ts";
+import { assertCentralCenters } from "../core/course-fields.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
@@ -98,6 +100,18 @@ const edgeCacheOf = (): Cache | null => {
     return null;
   }
 };
+
+/** 「自訂」權限要存的條件（杜杜龍 2026-12-17）：不是自訂＝不存；中心名稱必須在中央清單裡（資料正本規則）。 */
+async function ruleFor(ctx: Ctx, level: unknown, raw: unknown): Promise<string | null> {
+  if (toLevel(level) !== "custom") return null;
+  const rule = cleanLockerRule(raw);
+  if (rule.centers?.length) await assertCentralCenters(ctx, rule.centers);
+  return JSON.stringify(rule);
+}
+/** 剛新增的檔案／連結補上自訂條件。 */
+async function saveNewRule(ctx: Ctx, id: string | null | undefined, rule: string | null): Promise<void> {
+  if (id && rule) await ctx.db.prepare("UPDATE locker_items SET level_rule = ? WHERE id = ? AND level = 'custom'").bind(rule, id).run();
+}
 
 export const lockerRoutes: [string, RegExp, Handler][] = [
   [
@@ -317,12 +331,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await ensureShareNos(ctx.db, owner).catch(() => undefined); // 還沒有會員編號網址編號（2026a001）的檔案先配號
       const pathsP = Promise.all([lockerRootPath(ctx.db), lockerCodePath(ctx.env, owner).catch(() => null)]);
       // 杜杜龍 2026-12-16 五種權限：只讀看的人看得到的檔案（權限在他的順位以內）；整櫃一次讀出來，下面再分這一層與更下面各層。
-      const itemsP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND level IN (${levelsUpTo(access.tier)}) ORDER BY created_at DESC, id LIMIT 4000`).bind(owner).all<ItemRow>();
+      const itemsP = ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE owner_sub = ? AND (level IN (${levelsUpTo(access.tier)}) OR level = 'custom') ORDER BY created_at DESC, id LIMIT 4000`).bind(owner).all<ItemRow>().then((r) => ({ ...r, results: r.results.filter((x) => canSeeRow(access, x)) })); // 「自訂」逐筆看條件（杜杜龍 2026-12-17）
       const infoP = lockerInfo(ctx, row, access);
       for (const pr of [pathsP, itemsP, infoP]) pr.catch(() => undefined); // 下面「找不到這個資料夾」提早結束時，不留下沒人接的錯誤
       const folders = await foldersOf(ctx.db, owner);
-      const counts = await folderCounts(ctx.db, owner, folders, access.tier);
-      const vis = new Set(folders.filter((f) => canSeeLevel(access.tier, f.level)).map((f) => f.id));
+      const counts = await folderCounts(ctx.db, owner, folders, access);
+      const vis = new Set(folders.filter((f) => canSeeRow(access, f)).map((f) => f.id));
       const cur = folderId ? (folders.find((f) => f.id === folderId) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
       if (cur && !vis.has(cur.id)) fail(403, "forbidden", levelDeniedText(cur.level, !!ctx.session));
       // 看得到的資料夾，上一層看不到時就放到最上層；看得到的檔案，所在資料夾看不到時也放到最上層。
@@ -391,9 +405,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const access = await lockerAccess(ctx, row, str(ctx.url.searchParams.get("k"), 60));
       if (!access.view) fail(403, "forbidden", access.reason || "沒有權限看這個儲存櫃");
       const all = await foldersOf(ctx.db, owner);
-      const ok = reachableFolderIds(all, access.tier);
+      const ok = reachableFolderIds(all, access);
       const folders = all.filter((f) => ok.has(f.id));
-      const counts = await folderCounts(ctx.db, owner, all, access.tier);
+      const counts = await folderCounts(ctx.db, owner, all, access);
       return { folders: folders.map((f) => toFolder(f, counts)) };
     },
   ],
@@ -423,7 +437,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await requireLockerEdit(ctx, f.owner_sub);
       const b = await readJson<{ name?: unknown; parentId?: unknown; level?: unknown }>(ctx.req);
       // 改資料夾的「誰看得到」（杜杜龍 2026-12-16 五種權限）：裡面各層的資料夾與檔案一起改成同一個權限。
-      if (b.level !== undefined) await setFolderLevel(ctx.db, f.owner_sub, f.id, toLevel(b.level));
+      if (b.level !== undefined) await setFolderLevel(ctx.db, f.owner_sub, f.id, toLevel(b.level), await ruleFor(ctx, b.level, (b as { rule?: unknown }).rule));
       const name = b.name === undefined ? f.name : cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
       if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
       const folders = await foldersOf(ctx.db, f.owner_sub);
@@ -503,7 +517,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
       const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
       const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
+      const rule = await ruleFor(ctx, base.level, q.get("rule"));
       const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
+      await saveNewRule(ctx, id, rule);
       return { id };
     },
   ],
@@ -537,6 +553,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const n = (v: unknown) => Math.max(0, Math.min(100000, Math.round(Number(v) || 0)));
       const parts = Array.isArray(b.parts) ? (b.parts as { partNumber: number; etag: string }[]) : [];
       const id = await guard(async () => finishLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), width: n(b.w), height: n(b.h), durationSec: n(b.dur), level: await lockerNewLevel(ctx.db, row.owner_sub, b.level), key: str(b.key, 200), uploadId: str(b.uploadId, 400), parts }));
+      await saveNewRule(ctx, id, await ruleFor(ctx, await lockerNewLevel(ctx.db, row.owner_sub, b.level), (b as { rule?: unknown }).rule));
       return { id };
     },
   ],
@@ -549,7 +566,35 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
       const level = await lockerNewLevel(ctx.db, row.owner_sub, b.level);
       const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level }));
+      await saveNewRule(ctx, id, await ruleFor(ctx, level, (b as { rule?: unknown }).rule));
       return { id };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/member-search$/,
+    async (ctx) => {
+      // 「自訂」權限挑指定會員用（杜杜龍 2026-12-17）：登入的會員用姓名找用過行動大學的會員（本站的 member_profiles，不問中央）；最多 20 位，不記錄搜尋字。
+      const s = requireMember(ctx);
+      const q = str(ctx.url.searchParams.get("q"), 30).trim();
+      if (!q) return { members: [] };
+      const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+      const { results } = await ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE sub NOT LIKE 'demo-%' AND sub <> ? AND name LIKE ? ESCAPE '\\' ORDER BY name LIMIT 20").bind(s.sub, like).all<{ sub: string; name: string; avatar: string }>();
+      return { members: results.map((r) => ({ sub: r.sub, name: r.name, avatarUrl: /^(https?:)?\//.test(r.avatar) ? r.avatar : null })) };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/level-rule$/,
+    async (ctx) => {
+      // 讀「自訂」的條件（杜杜龍 2026-12-17）：只有能管理這個儲存櫃的人讀得到（裡面有指定會員的名字）。
+      const itemId = str(ctx.url.searchParams.get("item"), 40);
+      const folderId = str(ctx.url.searchParams.get("folder"), 40);
+      const r = (itemId
+        ? await ctx.db.prepare("SELECT owner_sub, level, level_rule FROM locker_items WHERE id = ?").bind(itemId).first<{ owner_sub: string; level: string; level_rule: string | null }>()
+        : await ctx.db.prepare("SELECT owner_sub, level, level_rule FROM locker_folders WHERE id = ?").bind(folderId).first<{ owner_sub: string; level: string; level_rule: string | null }>()) ?? fail(404, "not_found", "找不到這個檔案或資料夾");
+      await requireLockerEdit(ctx, r.owner_sub);
+      return { rule: r.level === "custom" ? cleanLockerRule(r.level_rule) : {} };
     },
   ],
   // ---------- 單一檔案 ----------
@@ -563,7 +608,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以放到中心 EDM");
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
-      if (!access.view || !canSeeLevel(access.tier, it.level, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
+      if (!access.view || !canSeeRow(access, it, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
       const { s, center } = await requireCenterArt(ctx, str((await readJson<{ center?: unknown }>(ctx.req)).center, 100));
       const u = await publishEdm(ctx.env, ctx.db, { center, r2, mime: it.mime, width: it.width, height: it.height, ocrText: it.ocr_text, eventDate: it.event_date, by: s, avatarUrl: s.kind === "central" ? s.avatarUrl : null, defer: ctx.defer }).catch((e: Error & { code?: string }) => fail(e.code === "not_found" ? 404 : 503, e.code ?? "error", e.message));
       const cid = u.coverId;
@@ -579,7 +624,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以上架成課表");
       const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
-      if (!access.view || !canSeeLevel(access.tier, it.level, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
+      if (!access.view || !canSeeRow(access, it, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
       const b = await readJson<{ center?: unknown; ym?: unknown }>(ctx.req);
       const { s, center } = await requireCenterArt(ctx, str(b.center, 100));
       const ym = scheduleYm(str(b.ym, 7));
@@ -815,7 +860,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };
       }
       // 改這個檔案的「誰看得到」（杜杜龍 2026-12-16 五種權限）。
-      if (b.level !== undefined) await ctx.db.prepare("UPDATE locker_items SET level = ?, level_pending = 0 WHERE id = ?").bind(toLevel(b.level), it.id).run();
+      if (b.level !== undefined) await ctx.db.prepare("UPDATE locker_items SET level = ?, level_rule = ?, level_pending = 0 WHERE id = ?").bind(toLevel(b.level), await ruleFor(ctx, b.level, (b as { rule?: unknown }).rule), it.id).run();
       const name = b.name === undefined ? it.name : cleanName(str(b.name, 200));
       if (!name) fail(400, "invalid_request", "請輸入名稱");
       const folderId = b.folderId === undefined ? it.folder_id : await checkFolder(ctx, it.owner_sub, str(b.folderId, 40));
