@@ -1,6 +1,6 @@
 // 打包「App 內看 Word／PowerPoint」的元件 → apps/launch/big-static/office/office.min.mjs
 // 平常不用跑；要更新套件版本時：
-//   1. 在任一個暫存資料夾：npm i docx-preview@0.4.1 pptx-preview@1.0.7 jszip@3.10.1 esbuild
+//   1. 在任一個暫存資料夾：npm i docx-preview@0.4.1 jszip@3.10.1 esbuild（簡報是自己寫的 office-frame/pptx-render.mjs，不用套件）
 //   2. NODE_PATH=那個資料夾/node_modules node apps/launch/scripts/build-office-frame.mjs
 //   3. node apps/launch/scripts/upload-big-static.mjs office/
 import { createRequire } from "node:module";

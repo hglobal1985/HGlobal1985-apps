@@ -1,14 +1,15 @@
 /* global document, window, parent */
 // 寰宇行動大學：App 內看 Word／PowerPoint（杜杜龍 2026-12-17「撤銷微軟的外掛，改用其他的開源外掛」）。
 // 這支程式跑在「隔離的小框」裡（沒有登入資料、不能連任何網路），由外面的頁面把檔案內容傳進來畫出來。
-// 用到的套件：docx-preview（Apache-2.0）、pptx-preview（ISC）、jszip（MIT）。打包方式見 ../build-office-frame.mjs。
+// Word 用套件 docx-preview（Apache-2.0）；簡報（PowerPoint）是自己寫的顯示程式 ./pptx-render.mjs（只用 jszip（MIT）解壓縮）。打包方式見 ../build-office-frame.mjs。
 import { renderAsync } from "docx-preview";
-import { init } from "pptx-preview";
+import { renderPptx } from "./pptx-render.mjs";
 
 const root = document.getElementById("root");
 let zoom = 1; // 使用者選的倍數
 let base = 1; // 讓文件寬度剛好貼齊畫面的倍數
 let preview = false;
+let freeLast = null; // 釋放上一份簡報佔用的圖片記憶體
 const tell = (m) => parent.postMessage({ hgOffice: 1, ...m }, "*");
 const apply = () => {
   root.style.zoom = String(base * zoom);
@@ -34,13 +35,24 @@ async function render(m) {
   preview = !!m.preview;
   if (preview) document.documentElement.style.overflow = "hidden";
   root.innerHTML = "";
+  freeLast?.();
+  freeLast = null;
   root.setAttribute("inert", "");
   if (m.kind === "docx") {
     await renderAsync(m.buf, root, undefined, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false, renderComments: false, renderChanges: false, useBase64URL: true });
   } else {
-    const width = Math.max(280, Math.min(window.innerWidth, 1280));
-    const p = init(root, { width, height: Math.round((width * 9) / 16), mode: "list" });
-    await p.preview(m.buf);
+    // 簡報：一頁一頁畫（每頁之間讓出執行緒，不會卡住）；第一頁畫好就先讓外面顯示，其餘繼續往下畫。小預覽只畫前 2 頁。
+    const r = await renderPptx(m.buf, root, {
+      limit: preview ? 2 : Infinity,
+      onProgress: (page, pages) => tell({ type: "progress", page, pages }),
+      onFirst: () => {
+        clean();
+        root.removeAttribute("inert");
+        fit();
+        tell({ type: "done" });
+      },
+    });
+    freeLast = r.free;
   }
   clean();
   root.removeAttribute("inert");
@@ -76,4 +88,5 @@ window.addEventListener("touchmove", (e) => {
 window.addEventListener("touchend", () => {
   pinch = null;
 });
+window.addEventListener("pagehide", () => freeLast?.());
 tell({ type: "ready" });

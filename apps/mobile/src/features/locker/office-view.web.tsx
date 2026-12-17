@@ -60,13 +60,14 @@ const listeners = new WeakMap<Promise<Doc>, { report: (p: SlimProgress) => void 
 
 const frameDoc = (preview: boolean) => {
   const o = window.location.origin;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}.pptx-preview-wrapper{height:auto!important;overflow:visible!important;background:#e9ecea!important}.pptx-preview-wrapper>*{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office.min.mjs"></script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office.min.mjs"></script></body></html>`;
 };
-type FrameMsg = { hgOffice?: number; type?: string; zoom?: number; message?: string };
+type FrameMsg = { hgOffice?: number; type?: string; zoom?: number; message?: string; page?: number; pages?: number };
 /** 隔離的小框：把瘦身後的檔案內容傳進去畫。 */
 function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "docx" | "pptx"; preview: boolean; zoom: number; onZoom?: (z: number) => void; title: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const [st, setSt] = useState<"draw" | "done" | "error">("draw");
+  const [pg, setPg] = useState(""); // 簡報排版進度（第幾頁／共幾頁）
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const cb = useRef(onZoom);
@@ -80,7 +81,8 @@ function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "d
       else if (m.type === "done") {
         setSt("done");
         w.postMessage({ hgOffice: 1, type: "zoom", zoom: zoomRef.current }, "*");
-      } else if (m.type === "error") setSt("error");
+      } else if (m.type === "progress" && m.page && m.pages) setPg(`第 ${m.page}／${m.pages} 頁`);
+      else if (m.type === "error") setSt((v) => (v === "done" ? v : "error")); // 已經畫出前面幾頁就不蓋掉
       else if (m.type === "zoom" && typeof m.zoom === "number") cb.current?.(m.zoom);
     };
     window.addEventListener("message", on);
@@ -93,7 +95,7 @@ function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "d
     <div style={{ position: "relative", flex: 1, minHeight: 0, width: "100%", height: "100%", background: "#e9ecea" }}>
       <iframe ref={ref} title={title} sandbox={preview ? "allow-scripts" : "allow-scripts allow-popups allow-popups-to-escape-sandbox"} srcDoc={frameDoc(preview)} tabIndex={preview ? -1 : undefined} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: preview ? "none" : undefined }} />
       {st === "done" ? null : (
-        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#3c4541", font: "16px system-ui, sans-serif", background: "#e9ecea" }}>{st === "draw" ? "正在排版…" : "這份文件畫不出來，請改按「下載」。"}</div>
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: "#3c4541", font: "16px system-ui, sans-serif", background: "#e9ecea" }}>{st === "draw" ? `正在排版…${pg ? ` ${pg}` : ""}` : "這份文件畫不出來，請改按「下載」。"}</div>
       )}
     </div>
   );
