@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Image, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { resolveUrl, type MemberCardView } from "@/api/client";
 import { NameCardView } from "@/features/card/name-card";
 import { LevelBubble, MemberHeader, seniorityYears } from "@/features/member-header";
 import { RankBadge } from "@/features/rank-badge";
-import { splitTitles } from "@/lib/rotate";
+import { PersonAvatar } from "@/features/sharers/person-avatar";
+import { splitTitles, useRotating } from "@/lib/rotate";
 import { useTheme } from "@/theme/theme";
 import { useApi } from "@/state/session";
 import { useLayout } from "@/theme/layout";
@@ -76,23 +76,21 @@ const COMPACT_H = 50;
 export function PersonCardCompact({ data, onPress }: { data: PersonCardData; onPress?: () => void }) {
   const { c } = useTheme();
   const name = data.legalName || data.name || "會員";
-  const titles = splitTitles(data.title);
-  const n = titles.length;
-  // 職稱一次只顯示一個，多個就每 2.5 秒輪播
-  const [ti, setTi] = useState(0);
-  useEffect(() => {
-    if (n < 2) return;
-    const t = setInterval(() => setTi((v) => v + 1), 2500);
-    return () => clearInterval(t);
-  }, [n]);
-  const line2 = [data.card?.center, n ? titles[ti % n] : ""].filter(Boolean).join("　");
+  // 職稱一次只顯示一個，多個就輪播（全站共用的一秒一個，lib/rotate）
+  const title = useRotating(splitTitles(data.title));
+  const DOT = "・";
+  // 中心名稱不顯示後面的數字代碼（「新竹中心 122」→「新竹中心」）
+  const center = (data.card?.center ?? "").replace(/\s*\d+\s*$/, "");
+  const line2 = [center, title].filter(Boolean).join(DOT);
+  const photos = [...new Set([...(data.avatar ? [data.avatar] : []), ...(data.photos ?? [])])];
   const av = 44;
   const TXT = { fontSize: 13, lineHeight: 20 } as const;
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={`分享者 ${name}，點了認識他`} style={{ height: COMPACT_H, flexDirection: "row", alignItems: "center", gap: space.sm }}>
       <View style={{ width: av, height: av }}>
-        {data.avatar ? (
-          <Image source={{ uri: resolveUrl(data.avatar) }} style={{ width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted }} accessibilityIgnoresInvertColors />
+        {/* 大頭照：有多張就輪播（一秒一張、順序隨機，和「認識他」頁同一個元件） */}
+        {photos.length ? (
+          <PersonAvatar url={photos[0]!} urls={photos} size={av} name={name} />
         ) : (
           <View style={{ width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
             <AppText style={{ fontWeight: "800" }}>{name.slice(0, 1)}</AppText>
@@ -101,7 +99,7 @@ export function PersonCardCompact({ data, onPress }: { data: PersonCardData; onP
         {data.sub ? <LevelBubble level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <AppText tone="muted" numberOfLines={1} style={TXT}>{[name, data.rank?.rankLabel?.replace(/\s+/g, "・")].filter(Boolean).join("　")}</AppText>
+        <AppText tone="muted" numberOfLines={1} style={TXT}>{[name, data.rank?.rankLabel?.replace(/\s+/g, "")].filter(Boolean).join(DOT)}</AppText>
         {line2 ? <AppText tone="muted" numberOfLines={1} style={TXT}>{line2}</AppText> : null}
       </View>
       {data.rank?.rankBadge ? (
