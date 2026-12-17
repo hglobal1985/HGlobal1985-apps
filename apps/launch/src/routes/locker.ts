@@ -17,7 +17,7 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
-import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { editTranscriptPart, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -658,6 +658,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         if (ctx.defer) ctx.defer(work);
       }
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/part$/,
+    // 手動修改逐字稿的某一段（杜杜龍 2026-12-17）：只有上傳者本人（或儲存櫃主人）；只改文字，不重新辨識、不扣分鐘。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改逐字稿");
+      const b = await readJson<{ part?: unknown; text?: unknown }>(ctx.req);
+      const part = typeof b.part === "number" && Number.isInteger(b.part) && b.part >= 0 ? b.part : fail(400, "bad_request", "找不到這一段");
+      const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim() : "";
+      if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
+      if (!(await editTranscriptPart(ctx.db, it.id, part, text))) fail(404, "not_found", "找不到這一段，請重新整理後再試");
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id) };
     },
   ],
   [

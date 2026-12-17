@@ -358,3 +358,16 @@ test("下載網址自帶的 RapidAPI 使用者名稱（uN）讀得出來，中�
   assert.equal(linkRapidUser("https://x.example.com/a.mp3?uT=R&uN=" + Buffer.from("測試名稱").toString("base64")), "測試名稱");
   assert.equal(linkRapidUser("https://x.example.com/a.mp3"), "");
 });
+
+test("手動修改逐字稿：字幕時間軸跟著換成改過的文字，時間照原本的比例", async () => {
+  const { retimeCues } = await import("../src/core/locker-transcribe.ts");
+  const old: [number, number, string][] = [[0, 2, "我要感謝我的媽媽"], [2, 5, "幫我生得還可以"]];
+  const out = retimeCues(old, "我要感謝我的媽媽，幫我生的還可以。", 18);
+  assert.equal(out.map((c) => c[2]).join(""), "我要感謝我的媽媽，幫我生的還可以");
+  assert.equal(out[0]![0], 0);
+  assert.equal(out[out.length - 1]![1], 5);
+  for (let i = 1; i < out.length; i++) assert.ok(out[i]![0] >= out[i - 1]![0]);
+  assert.deepEqual(retimeCues(old, "", 18), []);
+  const long = retimeCues(old, "一二三四五六七八九十一二三四五六七八九十一二三四五", 10);
+  assert.ok(long.every((c) => c[2].length <= 10));
+});

@@ -5,7 +5,8 @@ import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme";
-import { AppText, Button, Card, Check, Icon, NoticeBox } from "@/ui";
+import { AppText, Button, Card, Check, Field, Icon, NoticeBox } from "@/ui";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { flashText } from "@/ui/flash-notice";
 
 /** 幾分鐘的寫法：整數不帶小數，其餘留一位。 */
@@ -53,12 +54,36 @@ export async function saveText(name: string, text: string, /** 檔名結尾（�
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+/** 修改逐字稿某一個段落的面板（上一頁、取消時有沒存的內容會先詢問，EditSheet 內建）。清空再儲存＝刪掉這一段。 */
+function ParaSheet({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<unknown> }) {
+  const [v, setV] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(v.trim());
+      flashText("已修改這一段");
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <EditSheet title="修改這一段" onClose={onClose} onSave={() => void save()} dirty={v.trim() !== initial.trim()} busy={busy} error={error}>
+      <Field label="這一段的文字" value={v} onChange={setV} multiline hint="只改文字，不會重新辨識、不扣分鐘。整段清空再儲存＝刪掉這一段。影片上的 CC 字幕會同步換成改過的文字。" />
+    </EditSheet>
+  );
+}
+
 /**
  * 檔案頁的「AI 逐字稿」卡（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）：
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio }: { itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable }: { /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [busy, setBusy] = useState(false);
@@ -110,6 +135,19 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     } finally {
       setUp(false);
     }
+  };
+  // 編輯模式：點哪一段就改哪一段（n＝伺服器的第幾段、j＝這一段裡的第幾個小段落）。
+  const [edit, setEdit] = useState<{ n: number; j: number } | null>(null);
+  const canEditText = !!editable && isUploader && !!tr?.parts?.length;
+  const paras = (s: string) => s.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  const blocks = canEditText ? tr!.parts!.flatMap((p) => paras(p.text).map((para, j) => ({ n: p.n, j, para }))) : [];
+  const savePara = async (v: string) => {
+    const p = tr?.parts?.find((x) => x.n === edit?.n);
+    if (!p || !edit) return;
+    const list = paras(p.text);
+    list[edit.j] = v;
+    const r = await api<{ transcript: LockerTranscript | null }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
+    setTr(r.transcript);
   };
   const ytOff = !config.app.ytAudio.enabled;
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
@@ -172,11 +210,26 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               <Icon name="share-outline" size={26} color={c.accent} />
             </Pressable>
           </View>
-          <View style={{ gap: space.xl }}>
-            {text.split(/\n+/).map((para) => para.trim()).filter(Boolean).map((para, i) => (
-              <AppText key={i} selectable style={{ lineHeight: 23 }}>{para}</AppText>
-            ))}
-          </View>
+          {canEditText ? (
+            <>
+              <AppText variant="caption" tone="muted">點任何一段就可以直接修改那一段的文字。</AppText>
+              <View style={{ gap: space.md }}>
+                {blocks.map((b) => (
+                  <Pressable key={`${b.n}-${b.j}`} accessibilityRole="button" accessibilityLabel="修改這一段" onPress={() => setEdit({ n: b.n, j: b.j })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                    <AppText style={{ flex: 1, lineHeight: 23 }}>{b.para}</AppText>
+                    <Icon name="create-outline" size={20} color={c.accent} />
+                  </Pressable>
+                ))}
+              </View>
+            </>
+          ) : (
+            <View style={{ gap: space.xl }}>
+              {paras(text).map((para, i) => (
+                <AppText key={i} selectable style={{ lineHeight: 23 }}>{para}</AppText>
+              ))}
+            </View>
+          )}
+          {edit ? <ParaSheet initial={blocks.find((b) => b.n === edit.n && b.j === edit.j)?.para ?? ""} onClose={() => setEdit(null)} onSave={savePara} /> : null}
         </>
       ) : null}
     </Card>

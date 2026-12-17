@@ -78,10 +78,74 @@ type Item = { id: string; kind: string; mime: string; bytes: number; r2_key: str
 export async function transcriptOf(db: D1Database, itemId: string): Promise<LockerTranscript | null> {
   const row = await db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ?").bind(itemId).first<Row>().catch(() => null);
   if (!row) return null;
-  const { results } = await db.prepare("SELECT text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ text: string; raw: string }>();
+  const { results } = await db.prepare("SELECT part, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ part: number; text: string; raw: string }>();
   // Claude 整理關掉時，馬上改顯示原始聽寫（已經整理過的也一樣，方便杜杜龍比較、隨時切回）。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
-  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, text: results.map((r) => (polish ? r.text : r.raw || r.text).trim()).filter(Boolean).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+  const parts = results.map((r) => ({ n: r.part, text: (polish ? r.text : r.raw || r.text).trim() })).filter((x) => x.text);
+  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+}
+
+/**
+ * 把修改後的文字套回原本的字幕時間軸（杜杜龍 2026-12-17「修改的逐字稿也要同步到影片的時間軸字幕」）。
+ * 做法：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」；新文字照標點切成一句一句（每句最多 maxChars 個字），
+ * 每一句依它在整段文字裡的位置比例，對回原本的時間。只改幾個錯字時時間幾乎不變；大幅增刪時是按比例估計的。
+ */
+export function retimeCues(old: [number, number, string][], text: string, maxChars: number): [number, number, string][] {
+  const flat = text.replace(/\s*\n+\s*/g, "").trim();
+  const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
+  if (!old.length || !flat) return [];
+  const timeAt = (frac: number) => {
+    let pos = Math.min(1, Math.max(0, frac)) * total;
+    for (const [s, e, t] of old) {
+      const len = Math.max(1, t.length);
+      if (pos <= len) return s + (pos / len) * (e - s);
+      pos -= len;
+    }
+    return old[old.length - 1]![1];
+  };
+  const max = Math.max(6, maxChars || 18);
+  // 先照標點切成小句，再把太短的併在一起、太長的硬切。
+  const bits = flat.match(/[^。！？!?，,；;、]+[。！？!?，,；;、]*/g) ?? [flat];
+  const lines: string[] = [];
+  let cur = "";
+  for (const b of bits) {
+    if (cur && cur.length + b.length > max) (lines.push(cur), (cur = ""));
+    cur += b;
+    while (cur.length > max) (lines.push(cur.slice(0, max)), (cur = cur.slice(max)));
+    if (/[。！？!?]$/.test(cur)) (lines.push(cur), (cur = ""));
+  }
+  if (cur) lines.push(cur);
+  const all = lines.reduce((n, l) => n + l.length, 0);
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  let at = 0;
+  return lines.map((l) => {
+    const a = at / all;
+    at += l.length;
+    return [r2(timeAt(a)), r2(timeAt(at / all)), l.replace(/[，,、；;。]+$/, "").trim()] as [number, number, string];
+  }).filter((c) => c[2]);
+}
+
+/**
+ * 手動修改逐字稿的某一段（杜杜龍 2026-12-17「編輯模式每個段落可以直接點擊修改」）：改的是畫面上正在顯示的那一份
+ * （Claude 整理開著＝整理後的文字；關著＝原始聽寫）。不重新辨識、不扣分鐘。
+ * 這一段有字幕時間軸的話，影片上的 CC 字幕同時換成改過的文字（retimeCues）；AI 摘要不會跟著變。
+ */
+export async function editTranscriptPart(db: D1Database, itemId: string, part: number, text: string): Promise<boolean> {
+  const row = await db.prepare("SELECT raw, segs FROM locker_transcript_parts WHERE item_id = ? AND part = ?").bind(itemId, part).first<{ raw: string; segs: string | null }>();
+  if (!row) return false;
+  const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
+  const col = polish || !row.raw ? "text" : "raw";
+  let segs = row.segs ?? "";
+  if (segs) {
+    try {
+      segs = JSON.stringify(retimeCues(JSON.parse(segs) as [number, number, string][], text, await ccChars(db)));
+    } catch {
+      /* 時間軸資料壞了就不動它 */
+    }
+  }
+  await db.prepare(`UPDATE locker_transcript_parts SET ${col} = ?, segs = ? WHERE item_id = ? AND part = ?`).bind(text, segs, itemId, part).run();
+  await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ?").bind(new Date().toISOString(), itemId).run();
+  return true;
 }
 
 // ---------- CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有，和課程教材同一套設定） ----------

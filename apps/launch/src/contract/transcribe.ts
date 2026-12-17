@@ -30,6 +30,8 @@ export const TRANSCRIPT_SUMMARY_MAX = 200;
 /** 逐字稿的狀態：排隊中、轉換中、今天額度用完（明天自動接著做）、完成、失敗。 */
 export type TranscriptStatus = "queued" | "working" | "paused" | "done" | "failed";
 export type LockerTranscript = {
+  /** 一段一段的文字（n＝第幾段，修改某一段時要帶回來；杜杜龍 2026-12-17「編輯模式每個段落可以直接點擊修改」）。 */
+  parts?: { n: number; text: string }[];
   /** 上傳者有沒有打開（關掉＝分享頁不顯示，已轉好的文字留著，再打開不用重轉、不扣分鐘）。 */
   enabled: boolean;
   status: TranscriptStatus;

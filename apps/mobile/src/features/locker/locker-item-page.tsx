@@ -127,7 +127,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} />
           </Card>
           {media || ytId ? (
-            <TranscriptCard itemId={it.id} name={it.name} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard itemId={it.id} name={it.name} editable isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
               <SheetRow leading={<Icon name="document-text-outline" size={22} color={c.textMuted} />} title="AI 逐字稿" subtitle="只有影片、聲音檔、YouTube 影片可以轉逐字稿" chevron={false} disabled onPress={() => undefined} />
