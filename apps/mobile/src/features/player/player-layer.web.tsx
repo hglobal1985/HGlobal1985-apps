@@ -1,4 +1,3 @@
-import { lessonHref } from "@/lib/lesson-href";
 import { MiniWindow } from "@/ui/mini-window";
 import { getMiniPref } from "@/ui/mini-pref";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
@@ -14,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
 import { FRAME_KEYFRAMES, FRAME_PAD, frameBoxStyle } from "@/ui/gradient-frame.web";
 import { engine, lessonThumb } from "./engine.web";
+import { trackHref } from "./engine.types";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { PipHelp } from "./pip-help";
@@ -336,7 +336,7 @@ export function PlayerLayer() {
   const maximize = () => {
     // 已在課程頁、只是被滑動縮成迷你：回到頁面最上方就會自動還原。
     setStayMini(false); // 最大化＝回到整頁播放
-    if (t) router.push(lessonHref(t.courseId, t.lessonId) as never);
+    if (t) router.push(trackHref(t) as never);
   };
 
   // YouTube 的 iframe 在「連續播放 YouTube」期間固定不重建：第一次載入用網址，之後換章節用 loadVideoById 在原 iframe 內切換。
@@ -529,7 +529,7 @@ export function PlayerLayer() {
           </div>
         }
         label={s.playing ? "暫停（按住可拖曳移動）" : "播放（按住可拖曳移動）"}
-        maximizeLabel="最大化（進入課程頁）"
+        maximizeLabel="最大化（回到播放頁）"
         onMaximize={() => !justSwitched() && maximize()}
         onClose={() => !justSwitched() && engine.close()}
         onTap={() => !justSwitched() && engine.toggle()}

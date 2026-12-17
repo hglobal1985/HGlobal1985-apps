@@ -1,4 +1,3 @@
-import { lessonHref } from "@/lib/lesson-href";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { VideoView } from "expo-video";
@@ -8,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { resolveUrl } from "@/api/client";
 import { useSession } from "@/state/session";
 import { engine } from "./engine";
+import { trackHref } from "./engine.types";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { notePipStarted } from "./pip-help-store";
@@ -80,7 +80,7 @@ function MiniLayer() {
         if (Math.hypot(g.dx, g.dy) < 6) {
           const sn = engine.getSnapshot();
           if (sn.collapsed) resizeRef.current(false);
-          else if (sn.track) (setStayMini(false), router.push(lessonHref(sn.track.courseId, sn.track.lessonId) as never));
+          else if (sn.track) (setStayMini(false), router.push(trackHref(sn.track) as never));
           return;
         }
         placeRef.current(cur.current.x + g.dx, cur.current.y + g.dy);

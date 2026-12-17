@@ -41,12 +41,12 @@ function PctBar({ pct, label }: { pct: number; label: string }) {
 }
 
 /** 把逐字稿存成文字檔（網頁直接下載；手機 App 沒有下載，改叫出分享選單）。 */
-async function saveText(name: string, text: string) {
+export async function saveText(name: string, text: string, /** 檔名結尾（連結、純文字存成文字檔時給空字串）。 */ suffix = "-逐字稿") {
   if (Platform.OS !== "web" || typeof document === "undefined") return void (await shareText(name, text));
   const url = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/plain;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${name.replace(/\.[a-z0-9]{2,5}$/i, "")}-逐字稿.txt`;
+  a.download = `${name.replace(/\.[a-z0-9]{2,5}$/i, "")}${suffix}.txt`;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -1,4 +1,3 @@
-import { lessonHref } from "@/lib/lesson-href";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
@@ -8,11 +7,10 @@ import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, LoadingLadybug } from "@/ui";
 import { engine } from "./engine";
 import { PlayerControls } from "./player-controls";
-import { remainingText, segmentOf } from "./engine.types";
+import { remainingText, segmentOf, trackHref } from "./engine.types";
 import { SeekBar } from "@/features/player/seek-bar";
 import { usePlayer } from "./use-player";
 
-const back = (courseId: string, lessonId: string) => router.push(lessonHref(courseId, lessonId) as never);
 
 /**
  * 音檔播放控制：課程頁內嵌（完整版）與離開課程頁後的底部迷你列（compact）共用。
@@ -35,7 +33,7 @@ export function AudioBar({ compact }: { compact?: boolean }) {
         <Pressable accessibilityRole="button" accessibilityLabel={s.playing ? "暫停" : "播放"} onPress={() => !engine.recentlySwitched() && engine.toggle()} style={[styles.play, { backgroundColor: c.accent }]}>
           {s.loading ? <LoadingLadybug size={34} /> : <Ionicons name={icon} size={26} color={c.textOnAccent} />}
         </Pressable>
-        <Pressable style={styles.info} disabled={!compact} onPress={() => back(t.courseId, t.lessonId)} accessibilityLabel="回到課程頁">
+        <Pressable style={styles.info} disabled={!compact} onPress={() => router.push(trackHref(t) as never)} accessibilityLabel="回到播放頁">
           <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "600" }}>
             {t.title}
           </AppText>
