@@ -66,14 +66,44 @@ function useChannel(sub: string | null | undefined, itemId?: string) {
   const { data } = useApi<Channel>(sub ? `/channel/${encodeURIComponent(sub)}${itemId ? `?item=${encodeURIComponent(itemId)}` : ""}` : null);
   const [st, setSt] = useState<Channel | null>(null);
   useEffect(() => setSt(data ?? null), [data]);
+  // 訪客按讚（杜杜龍 2026-12-17）：伺服器只累計人數、不記是誰；「我按過了」只記在這支裝置的瀏覽器。
+  const guestKey = itemId ? `locker.guestLike.${itemId}` : "";
+  const guestLiked = () => {
+    try {
+      return !!guestKey && globalThis.localStorage?.getItem(guestKey) === "1";
+    } catch {
+      return false;
+    }
+  };
+  useEffect(() => {
+    if (!member && guestLiked()) setSt((p) => (p ? { ...p, liked: true } : p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, member]);
+  const done = (r: Channel) => setSt((p) => ({ ...p, ...r }));
+  const oops = (e: Error) => flashText(e.message || "沒有成功，請再試一次");
   const act = (path: string) => {
     if (!member) return flashText("請先登入");
-    api<Channel>("POST", path).then((r) => setSt((p) => ({ ...p, ...r })), (e: Error) => flashText(e.message || "沒有成功，請再試一次"));
+    api<Channel>("POST", path).then(done, oops);
+  };
+  const like = () => {
+    if (!itemId) return;
+    const path = `/locker/items/${encodeURIComponent(itemId)}/like`;
+    if (member) return act(path);
+    const on = !(st?.liked ?? guestLiked());
+    api<Channel>("POST", path, { on }).then((r) => {
+      try {
+        if (on) globalThis.localStorage?.setItem(guestKey, "1");
+        else globalThis.localStorage?.removeItem(guestKey);
+      } catch {
+        /* 無痕模式存不了就只記在這次開啟期間 */
+      }
+      done({ ...r, liked: on });
+    }, oops);
   };
   return {
     st,
     subscribe: () => (st?.self ? flashText("這是你自己的頻道") : sub ? act(`/channel/${encodeURIComponent(sub)}/subscribe`) : undefined),
-    like: () => (itemId ? act(`/locker/items/${encodeURIComponent(itemId)}/like`) : undefined),
+    like,
   };
 }
 /** 訂閱鈕（膠囊）：還沒訂閱＝實心深色「訂閱」；已訂閱＝淡灰底＋鈴鐺「已訂閱」；自己的頻道＝灰色不能按（按了說明原因）。 */
