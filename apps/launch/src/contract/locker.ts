@@ -33,7 +33,7 @@ export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: strin
   team: { title: "我的團隊上線下線", sub: "我的上線＋下線所有人", short: "團隊", icon: "people" },
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", short: "白金以上", icon: "ribbon" },
   private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed" },
-  custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", short: "自訂", icon: "options" },
+  custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", short: "自訂", icon: "key" },
 };
 /** 五種權限的名稱可在「設定 › Line儲存櫃 › 誰看得到的名稱」自訂（杜杜龍 2026-12-16，app.lockerLevelTitles；空白＝用預設）。 */
 export type LockerLevelTitles = Partial<Record<LockerLevel, string>>;

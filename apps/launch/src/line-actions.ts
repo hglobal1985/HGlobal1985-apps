@@ -183,7 +183,7 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
 }
 
 /** 「誰看得到」選項前面的小圖示（LINE 卡片用表情符號）。 */
-const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒", custom: "⚙️" };
+const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒", custom: "🔑" };
 type LevelLabels = Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
 /** 五種權限的名稱（套用「設定 › 誰看得到的名稱」的自訂名稱，杜杜龍 2026-12-16）。 */
 export async function levelLabelsOf(db: D1Database): Promise<LevelLabels> {
