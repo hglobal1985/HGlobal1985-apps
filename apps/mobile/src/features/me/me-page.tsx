@@ -1,9 +1,11 @@
 import { SelfInfoCard } from "@/features/me/self-info-card";
-import { ViewAsButton, useViewAsEdit } from "@/features/view-as/view-as";
+import { GuestPreviewButton, ViewAsButton, endGuestPreview, guestPreviewOf, useViewAsEdit } from "@/features/view-as/view-as";
+import { PersonCardBySub } from "@/features/people/person-card";
+import { LockerBody } from "@/features/locker/locker-body";
 import { isSuperAdmin } from "@/lib/roles";
 import { TopBar, TopBarButton } from "@/ui/top-bar";
-import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { splitQuick, useQuickPicked } from "./me-quick";
@@ -35,7 +37,12 @@ import { CommentsPanel, OrdersPanel, StagePanel, type MyPeople } from "./me-misc
  * 至尊模式沿用同一頁：沒有開放的功能（清單、留言、成就）格子自動不出現；報名紀錄只在網頁版（Apple／Google 規範）。
  */
 export function MePage() {
-  const { member, ready } = useSession();
+  const { member, ready, reloadMember } = useSession();
+  // 訪客檢視（杜杜龍 2026-12-17）：會員按「訪客檢視」＝整頁變成訪客看到的我的頁面；離開「我」頁就自動復原。
+  const previewSub = guestPreviewOf();
+  const reloadRef = useRef(reloadMember);
+  reloadRef.current = reloadMember;
+  useFocusEffect(useCallback(() => () => endGuestPreview(reloadRef.current), []));
   const { features, bigLayout, key: modeKey } = useModeProfile();
   const lay = useLayout();
   // 資料不全的提醒只在進「我」頁時出現（杜杜龍 2026-12-10，撤銷首頁提醒）：超派模式彈出上拉面板；至尊模式不用面板，改帶到模式頁填寫。
@@ -66,9 +73,24 @@ export function MePage() {
       {canEditQuick ? <TopBarButton label="編輯" iconName="create-outline" onPress={() => setQuickAdmin(true)} /> : null}
       {canViewAs ? <ViewAsButton /> : null}
     </View>
+  ) : member || previewSub ? (
+    <GuestPreviewButton />
   ) : undefined;
   const topBar = <TopBar safeTop shadow title="我" backTo="/" right={right} />;
   if (!ready) return <Screen topBar={topBar}><LoadingView /></Screen>;
+  // 訪客檢視中：我的個人資訊卡＋訪客看得到的儲存櫃內容（和訪客打開我的頻道看到的一樣）。
+  if (previewSub && !member)
+    return (
+      <Screen wide header={false} topBar={topBar}>
+        <View style={styles.head}>
+          <PersonCardBySub sub={previewSub} />
+        </View>
+        <View style={[styles.divider, { backgroundColor: c.border }]} />
+        <SectionGuard resetKey={previewSub}>
+          <LockerBody owner={previewSub} key={previewSub} />
+        </SectionGuard>
+      </Screen>
+    );
   const earned = (ach.data ?? []).filter((a) => a.earned).length;
   const pendingOrders = (orders.data ?? []).filter((o) => o.status === "pending").length;
   const n = (v: number | undefined, unit: string) => (v === undefined ? "" : `${v} ${unit}`);
