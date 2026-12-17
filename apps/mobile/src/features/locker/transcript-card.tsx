@@ -214,7 +214,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               同一段裡行距緊、段與段之間留大空隙才看得出分段。 */}
           {/* 網頁：下載、分享兩顆鈕靠右上角「浮」著，文字從第一行開始繞著它排（第一行位置和摘要分頁一樣，不被按鈕往下擠）。 */}
           <Wrap>
-          <View style={[{ flexDirection: "row", justifyContent: "flex-end", gap: space.xs }, floatTools ? ({ float: "right", marginTop: -10, marginRight: -8, marginLeft: space.sm } as object) : { marginVertical: -space.xs }]}>
+          <View style={[{ flexDirection: "row", justifyContent: "flex-end", gap: space.xs }, floatTools ? ({ float: "right", position: "relative", zIndex: 1, marginTop: -10, marginRight: -8, marginLeft: space.sm } as object) : { marginVertical: -space.xs }]}>
             <Pressable accessibilityRole="button" accessibilityLabel="下載逐字稿文字檔" hitSlop={6} onPress={() => void saveText(name, text)} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
               <Icon name="download-outline" size={26} color={c.accent} />
             </Pressable>
