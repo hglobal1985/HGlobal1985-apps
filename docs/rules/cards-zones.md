@@ -453,3 +453,7 @@
   - 相簿／EDM 的拍攝日期：上傳時瀏覽器讀出的 EXIF 本來就存在 `cover_media.meta`，查詢時用 `takenAtSql()`（`core/media.ts`）換成台灣的年月日；有讀 `coverItem` 的查詢都要帶 `created_at` 與 `takenAtSql("cm")`。
   - LINE儲存櫃的拍攝日期：存檔時在壓縮前從原始檔讀（`core/exif-date.ts` 的 `exifTakenDate`，不用套件），存進 `locker_items.taken_at`（migration 0258）。LINE 傳來的照片多半被 LINE 拿掉了 EXIF，所以大多會用上傳日期；壓縮後的舊照片補不回拍攝日期。儲存櫃的照片與影片都顯示日期。
   - **畫面上的日期文字第一優先（杜杜龍 2026-12-16）**：照片或影片畫面上有日期文字（手機自動加的日期浮水印、海報上的活動日期）就以它為準。海報日期本來就是 ① `eventDate`；日期浮水印由 AI 讀出後寫進拍攝日期（`taken_at`，見 docs/rules/line-locker.md「浮水印日期」），所以影片與沒有 EXIF 的照片也會顯示真正的拍攝日。
+
+### 課程頁「中心」快捷鈕：中心還在審核中也要顯示（杜杜龍 2026-12-17 回報新會員張宇舜沒有這顆鈕）
+- 原因：登入資料的 `member.center` 只有「審核通過」的中心，新會員的中心還在審核時是空的，按鈕就不見了。
+- 做法（`courses-view.tsx`）：`member.center` 是空的才另外讀本人的 `/me/central-profile`，用他填的中心（審核中的值優先）；一樣要在中央中心清單裡才顯示。不是寰宇體系的自訂中心、沒填中心仍然不顯示。
