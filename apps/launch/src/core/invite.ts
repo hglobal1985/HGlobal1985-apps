@@ -5,7 +5,7 @@
  * - 對方登入、填會員資料時，「如何得知本App？」自動選「朋友介紹」、朋友名字帶入邀請人的真實本名（沒有本名用暱稱），對方可以改。
  * - 對方存好會員資料、朋友名字沒改 → 記一筆並通知邀請人（每位會員只通知一次）。
  */
-import { lookupCenterLabels, lookupEducationSystem, lookupLegalNames, lookupUplines } from "../central-lookups.ts";
+import { lookupAfterMeeting, lookupCenterLabels, lookupEducationSystem, lookupLegalNames, lookupUplines } from "../central-lookups.ts";
 import { lockerCodeOf, ownersByCode } from "./locker-code.ts";
 import { notify } from "./base.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -38,17 +38,18 @@ export async function recordInviteVisit(db: D1Database, env: Env, code: string, 
   return true;
 }
 
-/** 邀請人的「系統、中心、上手白金、上手鑽石」（新會員的基本資料自動複製這四欄，杜杜龍 2026-12-15）；讀不到的欄位是空字串。 */
-export type InviteFields = { system: string; center: string; plat: string; diam: string };
+/** 邀請人的「系統、中心、上手白金、上手鑽石、會後會小組白金」（新會員的基本資料自動複製，杜杜龍 2026-12-15；會後會 2026-12-17 加）。每次都即時向會員中心讀＝邀請人當下最新的內容；讀不到的欄位是空字串。 */
+export type InviteFields = { system: string; center: string; plat: string; diam: string; amg: string };
 export async function inviterFields(env: Env, sub: string): Promise<InviteFields> {
   const secret = env.CENTRAL_SERVICE_SECRET;
-  const [system, centers, ups] = await Promise.all([
+  const [system, centers, ups, amgs] = await Promise.all([
     lookupEducationSystem(secret, sub).catch(() => ""),
     lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()),
     lookupUplines(secret, [sub]).catch(() => undefined),
+    lookupAfterMeeting(secret, [sub]).catch(() => new Map<string, string | null>()),
   ]);
   const up = ups?.get(sub);
-  return { system: system.trim(), center: (centers.get(sub) ?? "").trim(), plat: (up?.platinum ?? "").trim(), diam: (up?.diamond ?? "").trim() };
+  return { system: system.trim(), center: (centers.get(sub) ?? "").trim(), plat: (up?.platinum ?? "").trim(), diam: (up?.diamond ?? "").trim(), amg: (amgs.get(sub) ?? "").trim() };
 }
 
 /** 顯示用名字：真實本名優先，沒有就用在行動大學的名字。 */
@@ -80,18 +81,23 @@ export async function claimInvite(db: D1Database, env: Env, me: string, myName: 
 /** 我的邀請註冊頁的統計與名單。 */
 /** 一個被打開過的連結：標題、路徑、總點擊與三種身份＋訪客各幾次。 */
 export type InviteLink = { path: string; title: string; clicks: number; amway: number; newcomer: number; non: number; guest: number; lastAt: string };
-export type InviteStats = { links: InviteLink[]; clicks: number; clicks30: number; devices: number; joined: number; done: number; people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[] };
+/** 點擊明細的一列（杜杜龍 2026-12-17）：每一次點擊各一列，新的在上面。 */
+export type InviteClick = { path: string; title: string; identity: string; at: string };
+export type InviteStats = { recent: InviteClick[]; links: InviteLink[]; clicks: number; clicks30: number; devices: number; joined: number; done: number; people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[] };
 export async function inviteStats(db: D1Database, env: Env, me: string): Promise<InviteStats> {
-  const [c, linkRows, rows] = await db.batch([
+  const [c, linkRows, rows, recentRows] = await db.batch([
     db.prepare("SELECT COUNT(*) AS n, 0 AS d, SUM(CASE WHEN created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days') THEN 1 ELSE 0 END) AS m FROM invite_clicks WHERE inviter_sub = ?").bind(me),
     db.prepare("SELECT path, MAX(title) AS title, COUNT(*) AS n, SUM(identity = 'amway') AS a, SUM(identity = 'newcomer') AS w, SUM(identity = 'non') AS x, SUM(identity = 'guest' OR identity = '') AS g, MAX(created_at) AS at FROM invite_clicks WHERE inviter_sub = ? GROUP BY path ORDER BY n DESC, at DESC LIMIT 200").bind(me),
     db.prepare("SELECT ic.member_sub AS sub, ic.created_at AS at, ic.done_at AS done, COALESCE(mp.name, '') AS name, COALESCE(mp.avatar, '') AS avatar FROM invite_claims ic LEFT JOIN member_profiles mp ON mp.sub = ic.member_sub WHERE ic.inviter_sub = ? ORDER BY ic.created_at DESC LIMIT 500").bind(me),
+    db.prepare("SELECT path, title, identity, created_at AS at FROM invite_clicks WHERE inviter_sub = ? ORDER BY created_at DESC, id DESC LIMIT 200").bind(me),
   ]);
   const cnt = (c!.results[0] ?? {}) as { n?: number; d?: number; m?: number };
   const list = rows!.results as { sub: string; at: string; done: string | null; name: string; avatar: string }[];
   const legal = list.length ? await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, list.map((r) => r.sub)).catch(() => new Map<string, string>()) : new Map<string, string>();
   const links = (linkRows!.results as { path: string; title: string; n: number; a: number; w: number; x: number; g: number; at: string }[]).map((r) => ({ path: r.path, title: r.title || "", clicks: Number(r.n) || 0, amway: Number(r.a) || 0, newcomer: Number(r.w) || 0, non: Number(r.x) || 0, guest: Number(r.g) || 0, lastAt: r.at }));
+  const recent = (recentRows!.results as InviteClick[]).map((r) => ({ path: r.path || "", title: r.title || "", identity: r.identity || "guest", at: r.at }));
   return {
+    recent,
     links,
     clicks: Number(cnt.n) || 0,
     clicks30: Number(cnt.m) || 0,

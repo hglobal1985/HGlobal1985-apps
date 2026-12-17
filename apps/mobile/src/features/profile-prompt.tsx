@@ -231,14 +231,14 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     inviteAsked.current = true;
     if (formComplete(data)) return;
     const code = storedInviteCode();
-    void api<{ referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string } } | null }>("POST", "/me/invite-start", { code })
+    void api<{ referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string; amg?: string } } | null }>("POST", "/me/invite-start", { code })
       .then((r) => {
         const ref = r.referrer;
         if (!ref) return;
         setInvite({ code: ref.code, name: ref.name });
         setVals((st) => {
           const fill = (cur: string, v: string) => (cur ? cur : v);
-          const next = { ...st, education_system: fill(st.education_system, ref.fields.system), education_center: fill(st.education_center, ref.fields.center), upline_platinum: fill(st.upline_platinum, ref.fields.plat), upline_diamond: fill(st.upline_diamond, ref.fields.diam) };
+          const next = { ...st, education_system: fill(st.education_system, ref.fields.system), education_center: fill(st.education_center, ref.fields.center), upline_platinum: fill(st.upline_platinum, ref.fields.plat), upline_diamond: fill(st.upline_diamond, ref.fields.diam), after_meeting_group: fill(st.after_meeting_group, ref.fields.amg ?? "") };
           return friendOpt && !st.app_referral && !st.app_referral_detail ? { ...next, app_referral: friendOpt, app_referral_detail: ref.name } : next;
         });
       })
