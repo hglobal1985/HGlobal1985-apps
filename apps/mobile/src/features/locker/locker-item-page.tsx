@@ -26,6 +26,7 @@ import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
+import { engine } from "@/features/player/engine";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles } from "./locker-upload";
 import { useUiConfig } from "@/state/ui-config";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
@@ -87,6 +88,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   // 全站播放器的播放軌（影片、聲音檔、YouTube 才有）：小視窗按「放大」回到這一頁時帶著原本的分享碼。
   const query = [linkToken ? `k=${encodeURIComponent(linkToken)}` : "", shareToken ? `t=${encodeURIComponent(shareToken)}` : ""].filter(Boolean).join("&");
   const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 逐字稿檢視模式點文字＝跳到那一句的時間（杜杜龍 2026-12-17）：已經在播這一個就直接跳，還沒播就從那一秒開始播。
+  const seekTo = (sec: number) => {
+    if (!track) return;
+    const cur = engine.getSnapshot().track;
+    if (cur?.key === track.key && cur.fp === track.fp) engine.seek(sec);
+    else void engine.request({ ...track, playback: { ...track.playback, resumeAt: sec } });
+  };
   const canEdit = data.can.edit;
   const trText = data.transcript?.enabled ? (data.transcript.text ?? "") : "";
   // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
@@ -179,7 +187,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               </View>
             </Card>
           ) : tab === "transcript" ? (
-            <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard key={editing ? "edit" : "view"} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
               {info.map(([k, v, on]) => (

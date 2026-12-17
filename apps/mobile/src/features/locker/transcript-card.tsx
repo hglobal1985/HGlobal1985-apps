@@ -1,5 +1,6 @@
-import { Fragment, createElement, useEffect, useState, type ReactNode } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { Fragment, createElement, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Platform, Pressable, Text, View } from "react-native";
+import { seekSegments, type SeekCue } from "./transcript-seek";
 import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
@@ -89,7 +90,7 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto" }: { /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek }: { /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [busy, setBusy] = useState(false);
@@ -167,6 +168,21 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const progress = fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
   const showCtl = isUploader && (manage === "only" || !(tr?.enabled && done));
   const floatTools = Platform.OS === "web" && !canEditText;
+  // 檢視模式：點文字跳到那一句的時間（杜杜龍 2026-12-17）。每一句的秒數來自字幕（和 CC 字幕同一份），抓不到就只是一般文字。
+  const [cues, setCues] = useState<SeekCue[]>([]);
+  const wantCues = !!captionsPath && !!onSeek && !canEditText && !!text;
+  useEffect(() => {
+    if (!wantCues) return;
+    let alive = true;
+    api<{ cues?: SeekCue[] }>("GET", captionsPath!).then((r) => alive && setCues(r.cues ?? [])).catch(() => undefined);
+    return () => { alive = false; };
+  }, [wantCues, captionsPath, text]);
+  const seekParas = useMemo(() => seekSegments(text, wantCues ? cues : []), [text, cues, wantCues]);
+  const tapSeek = (sec: number) => {
+    // 正在反白選字（要複製）就不跳
+    if (Platform.OS === "web" && typeof window !== "undefined" && String(window.getSelection?.() ?? "")) return;
+    onSeek?.(sec);
+  };
   const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>
@@ -235,8 +251,10 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               </View>
             </>
           ) : (
-            paras(text).map((para, i) => (
-              <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, floatTools ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>{para}</AppText>
+            seekParas.map((segs, i) => (
+              <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, floatTools ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>
+                {segs.map((g, k) => (g.at == null || !onSeek ? g.text : <Text key={k} onPress={() => tapSeek(g.at!)} style={Platform.OS === "web" ? ({ cursor: "pointer" } as object) : undefined}>{g.text}</Text>))}
+              </AppText>
             ))
           )}
           </Wrap>
