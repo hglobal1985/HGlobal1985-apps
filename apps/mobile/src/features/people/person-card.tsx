@@ -5,7 +5,6 @@ import Svg, { Path } from "react-native-svg";
 import { api, resolveUrl, type MemberCardView } from "@/api/client";
 import { NameCardView } from "@/features/card/name-card";
 import { LevelBubble, MemberHeader, seniorityYears } from "@/features/member-header";
-import { RankBadge } from "@/features/rank-badge";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { useTheme } from "@/theme/theme";
 import { useApi, useSession } from "@/state/session";
@@ -133,7 +132,7 @@ const COMPACT_H = 50;
 /**
  * 檔案分享頁（頻道）專用的縮小版名片卡，高 50。只有分享頁用；其他頁的資訊卡一律用上面的 PersonCard（全站統一），不要拿這個去取代。
  * 杜杜龍 2026-12-17 定案（取代同日較早的兩行版）：頭像（40，含等級泡泡）｜文字三行、行高最緊密（＝字的大小）：
- * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）｜獎章。
+ * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）。右邊不放獎章圖（杜杜龍 2026-12-17 移除）；年資等級泡泡縮成 0.8 倍。
  * 點頭像或文字＝到「認識他」頁；職稱不在這張卡顯示（在「認識他」頁）。
  */
 export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardData; onPress?: () => void; itemId?: string }) {
@@ -159,7 +158,7 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
               <AppText style={{ fontWeight: "800" }}>{name.slice(0, 1)}</AppText>
             </View>
           )}
-          {data.sub ? <LevelBubble level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
+          {data.sub ? <LevelBubble scale={0.8} level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
           {line1 ? <AppText tone="muted" numberOfLines={1} style={TXT}>{line1}</AppText> : null}
@@ -169,13 +168,6 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
       </Pressable>
       {data.sub ? <SubscribePill small st={ch.st} onPress={ch.subscribe} /> : null}
       {itemId ? <LikePill st={ch.st} onPress={ch.like} /> : null}
-      {data.rank?.rankBadge ? (
-        <View pointerEvents="none" style={{ width: 36, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <View style={{ transform: [{ scale: 0.72 }] }}>
-            <RankBadge url={data.rank.rankBadge} label={data.rank.rankLabel} art={data.rank.rankBadgeArt} layoutHeight={44} />
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
