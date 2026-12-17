@@ -11,7 +11,7 @@ import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail
 import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
-import { type ClickIdentity, cleanClickPath, claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
+import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
@@ -1034,7 +1034,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     return { code: has ? await myInviteCode(ctx.env, s.sub) : null, amway, business: amway && view?.newcomer?.on !== true, needNumber: !has };
   }],
   // 打開帶邀請碼的網址（?r= 或 /join/邀請碼）：每次都記一筆點擊（哪個網址、標題、點的人的身份；邀請成果逐連結統計，杜杜龍 2026-12-17）。
-  // 還沒登入的人另外記下這台裝置是誰邀請的（第一個算數）；已登入的會員只記點擊、不綁裝置；自己點自己的不算。
+  // 不記錄對方的裝置（杜杜龍 2026-12-17 永久撤銷）；自己點自己的不算。
   ["POST", /^\/invite\/visit$/, async (ctx) => {
     const body = await readJson<{ code?: unknown; path?: unknown }>(ctx.req);
     if (!validInviteCode(body.code)) return { ok: false };
@@ -1052,14 +1052,10 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const card = await lockerShareCard(ctx.env, ctx.db, u.pathname, u.origin).catch(() => null);
       title = (card?.title ?? (await resolveShareMeta(ctx.db, u).catch(() => null))?.title ?? "").replace(/\s*[|｜]\s*寰宇.*$/, "").trim();
     }
-    const had = deviceIdOf(ctx.req);
-    const id = had ?? crypto.randomUUID();
-    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim(), { path, title, identity, visitor: s?.sub }, !s).catch(() => false);
-    const res = json({ ok });
-    if (!had && !s) res.headers.append("set-cookie", deviceCookie(id));
-    return res;
+    // 不記錄對方的裝置、不發 cookie（杜杜龍 2026-12-17 永久撤銷）。
+    return { ok: await recordInviteVisit(ctx.db, ctx.env, body.code.trim(), { path, title, identity, visitor: s?.sub }).catch(() => false) };
   }],
-  // 新會員第一次打開基本資料時查「是誰邀請我的」：裝置 cookie 優先，沒有就用瀏覽器記住的邀請碼（code）。
+  // 新會員第一次打開基本資料時查「是誰邀請我的」：用對方瀏覽器記住的邀請碼（code）；不靠裝置紀錄（已永久撤銷）。
   // 找到＝記一筆註冊並通知邀請人（只一次），並回傳邀請人的系統、中心、上手白金、上手鑽石（畫面預先填好，會員可以改）。
   ["POST", /^\/me\/invite-start$/, async (ctx) => {
     const s = requireMember(ctx);
@@ -1069,7 +1065,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     let inviter = claim?.inviter_sub ?? null;
     let code = "";
     if (!inviter) {
-      const r = await referrerFor(ctx.db, ctx.env, s.sub, deviceIdOf(ctx.req), validInviteCode(body.code) ? body.code.trim() : null);
+      const r = await referrerFor(ctx.db, ctx.env, s.sub, validInviteCode(body.code) ? body.code.trim() : null);
       if (!r) return { referrer: null };
       inviter = r.sub;
       code = r.code;
