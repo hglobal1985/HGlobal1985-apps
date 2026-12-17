@@ -54,12 +54,13 @@ export function SvgPreview({ url, fallback }: { url: string; fallback: ReactNode
 }
 
 export const BTN = { minHeight: 52, padding: "0 18px", borderRadius: 26, border: 0, background: "rgba(255,255,255,0.14)", color: "#fff", font: "800 17px system-ui, sans-serif", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 } as const;
-export function Shell({ title, label, onClose, children, footer }: { title: string; label: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Shell({ title, label, onClose, children, footer, extra }: { title: string; label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; /** 標題列「關閉」左邊多放的按鈕（例如下載）。 */ extra?: ReactNode }) {
   useBackToClose(onClose);
   return createPortal(
     <div role="dialog" aria-label={`${label}：${title}`} style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#1c1f1e", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px", color: "#fff" }}>
         <div style={{ flex: 1, minWidth: 0, font: "700 17px system-ui, sans-serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        {extra}
         <button type="button" aria-label="關閉" onClick={onClose} style={BTN}>
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           關閉
