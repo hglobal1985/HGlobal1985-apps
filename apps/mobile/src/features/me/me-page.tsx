@@ -1,3 +1,4 @@
+import { ChannelUnder } from "@/features/people/person-card";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { GuestPreviewButton, ViewAsButton, endGuestPreview, guestPreviewOf, useViewAsEdit } from "@/features/view-as/view-as";
 import { PersonCardBySub } from "@/features/people/person-card";
@@ -137,7 +138,7 @@ export function MePage() {
       {member ? (
       <View style={styles.head}>
         {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用名片下方的中心膠囊顯示；膠囊列和首頁共用 SelfPills。 */}
-        <SelfInfoCard member={member} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
+        <SelfInfoCard member={member} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills below={!member.demo || member.viewAs ? <ChannelUnder sub={member.sub} /> : undefined} />
       </View>
       ) : null}
       {/* 4 個快捷按鈕同一列，最右邊一欄小圖示＝展開其他功能（「自訂快捷按鈕」已移除，杜杜龍 2026-12-15）。 */}
