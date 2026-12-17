@@ -86,9 +86,9 @@ export const deviceNoun = (): "平板" | "手機" =>
 const isMobile = () => typeof navigator !== "undefined" && (/Android|iPhone|iPod/i.test(navigator.userAgent) || isIpad());
 
 /**
- * iPhone／iPad 看完「加入主畫面」教學＝當作已安裝（杜杜龍 2026-12-17 回報：iPad 明明裝了三次，Safari 還是每頁跳安裝橫幅）。
+ * iPhone／iPad 在教學第一個畫面按「我已經安裝，不要再提醒」＝當作已安裝（同日改：原本是關掉教學就算，改成由使用者自己按大按鈕）（杜杜龍 2026-12-17 回報：iPad 明明裝了三次，Safari 還是每頁跳安裝橫幅）。
  * 原因：蘋果不讓 Safari 知道主畫面有沒有裝過（Safari 和主畫面的 App 各存各的），所以在 Safari 永遠判斷成「還沒裝」。
- * 做法：在 iPhone／iPad 按過「安裝」、看完教學關掉，就在這個瀏覽器記下已安裝，之後不再跳橫幅與邀請卡。Android 不受影響（瀏覽器自己會回答）。
+ * 做法：使用者按了那顆大按鈕，就在這個瀏覽器記下已安裝，之後不再跳橫幅與邀請卡。Android 不受影響（瀏覽器自己會回答）。
  */
 export function markIosInstallDone(): void {
   if (Platform.OS === "web" && isIos()) markInstalled();

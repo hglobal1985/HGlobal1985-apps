@@ -63,15 +63,7 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
 
 /** 「加入主畫面」手動教學面板（iPhone、iPad、或 Android 等不到一鍵安裝時）：邀請卡與上方安裝橫幅共用（杜杜龍 2026-12-15）。 */
 export function InstallSteps({ onClose }: { onClose: () => void }) {
-  if (isIos())
-    return (
-      <IosCarousel
-        onClose={() => {
-          markIosInstallDone(); // 蘋果裝置看完教學＝當作已安裝，之後不再一直跳安裝橫幅（杜杜龍 2026-12-17）
-          onClose();
-        }}
-      />
-    );
+  if (isIos()) return <IosCarousel onClose={onClose} />;
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ gap: space.sm }}>
@@ -156,6 +148,21 @@ function IosCarousel({ onClose }: { onClose: () => void }) {
                   <InstallIllustration key={kind} kind={kind} name={APP_NAME} />
                 ))}
                 {p.mark !== "✓" ? <SwipeHint big={big} /> : null}
+                {/* 第一個畫面的大按鈕（杜杜龍 2026-12-17）：蘋果裝置的 Safari 沒辦法知道主畫面有沒有裝過，由使用者自己按「我已經安裝」，這個瀏覽器之後就不再跳安裝提醒。 */}
+                {p.mark === "1" ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="我已經安裝，不要再提醒"
+                    onPress={() => {
+                      markIosInstallDone();
+                      flashText("好的，不會再提醒安裝");
+                      onClose();
+                    }}
+                    style={{ alignSelf: "center", minHeight: big ? 76 : 60, paddingHorizontal: space.lg, borderRadius: 999, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", marginTop: space.sm }}
+                  >
+                    <AppText style={{ color: "#fff", fontWeight: "900", fontSize: big ? 30 : 22, textAlign: "center" }}>我已經安裝，不要再提醒</AppText>
+                  </Pressable>
+                ) : null}
               </View>
             ))}
           </ScrollView>
