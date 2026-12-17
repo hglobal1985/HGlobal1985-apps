@@ -230,3 +230,6 @@
 - 資料：`parking_lists`（migration 0263，`entries`＝換行分隔「名稱｜網址」）、`center_info.parking_list`（用哪份；空白＝自己編輯）。`GET /parking-lists`（登入會員）、`PUT /admin/parking-lists`（整份取代）、`PUT /admin/center-info {parking, parkingList}`。
 - 清單改了：用它的中心自動更新名稱與網址，步行分鐘依名稱（再依網址）對回去保留（`applyList`，`core/parking-lists.ts`）。清單刪掉：中心保留目前的停車資訊、改成自己編輯。
 - 同地址中心共用停車資訊的規則不變（連用哪份清單一起同步）。
+
+### 課表縮圖可以左右滑動換月份（杜杜龍 2026-12-17）
+- 課表卡的縮圖除了下面的左右箭頭，也能直接左右滑：方向和箭頭一致。橫向滑超過 40 點、而且明顯比直向多才算（上下捲動不會誤換）；滑完那一下不算「點一下放大」。做法在 `center-schedule.tsx` 的 `onSwipeStart`／`onSwipeEnd`。

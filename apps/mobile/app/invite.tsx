@@ -9,7 +9,7 @@ import { HeaderSlotScreen } from "@/ui/header-slot";
 export default function InviteRoute() {
   return (
     <View style={styles.fill}>
-      <HeaderSlotScreen title="邀請註冊" backTo="/learning" />
+      <HeaderSlotScreen title="邀請成果" backTo="/learning" />
       <InviteStatsBody />
     </View>
   );

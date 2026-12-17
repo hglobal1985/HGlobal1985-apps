@@ -1,3 +1,5 @@
+import { InviteStatsBody } from "@/features/invite/invite-page";
+import { ChannelBlock } from "@/features/people/person-card";
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { GuestPreviewButton, ViewAsButton, endGuestPreview, guestPreviewOf, useViewAsEdit } from "@/features/view-as/view-as";
 import { PersonCardBySub } from "@/features/people/person-card";
@@ -10,7 +12,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { splitQuick, useQuickPicked } from "./me-quick";
 import { MeQuickAdminSheet } from "./me-quick-admin";
-import { LOCKER_NAME, type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
+import { type AssistMe, type Achievement, type LockerMine, type Order } from "@/api/client";
 import { LockerPanel } from "@/features/locker/locker-panel";
 import { SectionGuard } from "@/lib/lazy-part";
 import { CardPanel } from "@/features/card/name-card";
@@ -108,24 +110,24 @@ export function MePage() {
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") }, // 個人上台的數量＝上台的教材堂數，和課程頁「我的上台」標題數字一樣（杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
     // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
-    { key: "locker", label: LOCKER_NAME, icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : "未開通") : "" },
+    { key: "locker", label: "LINE雲頻道", icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : "未開通") : "" },
     // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
-    // 邀請註冊（杜杜龍 2026-12-15）：專屬註冊連結、點擊次數、註冊名單；按了另開一頁（/invite）。
-    { key: "invite", label: "邀請註冊", icon: "person-add-outline", note: "" },
+    // 邀請註冊（杜杜龍 2026-12-15）：專屬註冊連結、點擊次數、註冊名單。2026-12-17 改名「邀請成果」、不再另開一頁，和其他格子一樣顯示在分隔線下方。
+    { key: "invite", label: "邀請成果", icon: "person-add-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
   const q0 = splitQuick(tiles, [], quickDefaults);
   // 至尊模式只顯示前 3 個快捷按鈕（杜杜龍 2026-12-15）：字放大後第 4 個會擠到第二列；第 4 個改收進「其他功能」。
   const q = bigLayout ? { ...q0, quick: q0.quick.slice(0, 3), rest: [...q0.quick.slice(3), ...q0.rest] } : q0;
   // 沒指定格子時，預設打開「第一個快捷按鈕」的功能（杜杜龍 2026-12-15：三種身份的第一個按鈕不同，各自依自己的第一個按鈕）。
-  // 第一個是會另開一頁的（我的團隊、邀請註冊）就跳過、用下一個，免得一進「我」就被帶離開。
-  const firstTile = q.quick.find((t) => t.key !== "team" && t.key !== "invite")?.key ?? "learning";
+  // 第一個是會另開一頁的（我的團隊）就跳過、用下一個，免得一進「我」就被帶離開。
+  const firstTile = q.quick.find((t) => t.key !== "team")?.key ?? "learning";
   const waiting = !tab && !quickReady;
   const cur: MeTileKey = tiles.some((t) => t.key === tab) ? (tab as MeTileKey) : firstTile;
   const curLock = tiles.find((t) => t.key === cur)?.lock;
   // 我的團隊（杜杜龍 2026-12-12）：可以用的人按了另開一頁（/team）；還不能用的照樣在下方說明原因。
-  const pickTab = (k: MeTileKey) => (k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : k === "invite" && member ? router.push("/invite") : router.setParams({ tab: k }));
+  const pickTab = (k: MeTileKey) => (k === "team" && !tiles.find((t) => t.key === "team")?.lock ? router.push("/team") : router.setParams({ tab: k }));
   const restOpen = more ?? false; // 每次進入一律收起（杜杜龍 2026-12-13）
   // 只顯示 4 個快捷按鈕，其他收在「其他功能」（杜杜龍 2026-12-11，me-quick.tsx）；每次進入一律收起，不因正在看的格子在裡面就自動展開（杜杜龍 2026-12-13）。
   const cols = lay.size === "compact" && bigLayout ? 3 : 4;
@@ -138,6 +140,8 @@ export function MePage() {
       <View style={styles.head}>
         {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用名片下方的中心膠囊顯示；膠囊列和首頁共用 SelfPills。 */}
         <SelfInfoCard member={member} onPress={member.viewAs ? viewAsEdit.open : member.demo ? undefined : gate.open} editAvatar withPills />
+        {/* 訂閱區塊（杜杜龍 2026-12-17）：和公開資訊頁同一份，整組置中。 */}
+        {!member.demo || member.viewAs ? <ChannelBlock sub={member.sub} /> : null}
       </View>
       ) : null}
       {/* 4 個快捷按鈕同一列，最右邊一欄小圖示＝展開其他功能（「自訂快捷按鈕」已移除，杜杜龍 2026-12-15）。 */}
@@ -182,7 +186,7 @@ export function MePage() {
       {cur === "locker" ? <LockerPanel /> : null}
       {cur === "card" ? <CardPanel /> : null}
       {cur === "team" ? <TeamRedirect /> : null}
-      {cur === "invite" && member ? <InviteRedirect /> : null}
+      {cur === "invite" && member ? <InviteStatsBody inline /> : null}
       </SectionGuard>)}
         </>
       )}
@@ -200,10 +204,6 @@ const styles = StyleSheet.create({
 });
 
 /** 舊網址 ?tab=team：換成我的團隊整頁（/team）。 */
-function InviteRedirect() {
-  useEffect(() => void router.replace("/invite"), []);
-  return null;
-}
 function TeamRedirect() {
   useEffect(() => void router.replace("/team"), []);
   return null;

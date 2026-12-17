@@ -1,7 +1,7 @@
 import { albumKey } from "@/lib/album-open";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { type GestureResponderEvent, Linking, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { resolveUrl } from "@/api/client";
 import { useThumb } from "@/lib/thumb";
@@ -146,6 +146,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   const thumb = useThumb();
   const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
+  const swipe = useRef({ x: 0, y: 0, done: false });
   const gate = useArtGate(); // 非寰宇限制：不能放大的原因（null＝可以）
   const now = thisYm();
   // 預設顯示本月；本月沒有就用「不晚於本月」最新的一張，再沒有就用最新的。
@@ -172,9 +173,26 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
       <Icon name={dir === "back" ? "chevron-back" : "chevron-forward"} size={26} color={c.accentText} />
     </Pressable>
   );
+  // 課表縮圖左右滑動換月份（杜杜龍 2026-12-17）：方向和下面的箭頭一致——往右滑＝左箭頭（較新）、往左滑＝右箭頭（更早）；
+  // 橫向滑超過 40 點、而且明顯比直向多才算（上下捲動頁面不會誤換）；滑完那一下不算「點一下放大」。
+  const onSwipeStart = (e: GestureResponderEvent) => {
+    swipe.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, done: false };
+  };
+  const onSwipeEnd = (e: GestureResponderEvent) => {
+    const dx = e.nativeEvent.pageX - swipe.current.x;
+    const dy = e.nativeEvent.pageY - swipe.current.y;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    swipe.current.done = true;
+    const to = dx > 0 ? newer : older;
+    if (to) setPicked(to.ym);
+  };
+  const tapImg = () => {
+    if (swipe.current.done) return void (swipe.current.done = false);
+    if (!artBlocked(gate)) setZoom(true);
+  };
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={gate ? `${ymLabel(sel.ym)}課表（${gate}）` : `放大${ymLabel(sel.ym)}課表`} onPress={() => artBlocked(gate) || setZoom(true)} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={gate ? `${ymLabel(sel.ym)}課表（${gate}）` : `放大${ymLabel(sel.ym)}課表，左右滑動換月份`} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} onPress={tapImg} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
       {/* 非寰宇限制：不能放大時，圖下方直接寫原因（杜杜龍 2026-12-16）。 */}

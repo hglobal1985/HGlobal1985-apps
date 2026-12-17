@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { api, resolveUrl, type MemberCardView } from "@/api/client";
 import { NameCardView } from "@/features/card/name-card";
@@ -10,7 +10,9 @@ import { useTheme } from "@/theme/theme";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { AppText, LoadingLadybug } from "@/ui";
+import { AppText, Icon, LoadingLadybug } from "@/ui";
+import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { centerTitle } from "@/features/format";
 import { flashText } from "@/ui/flash-notice";
 
 /** 「認識他」頁（/people）回傳的資料裡，個人資訊卡用到的欄位。 */
@@ -52,15 +54,15 @@ export function PersonCard({ data, scale, onAvatarPress, onPress }: { data: Pers
       {/* 職稱放在資訊卡名字下一排（杜杜龍 2026-12-10）；沒有資訊卡時才單獨顯示。 */}
       {data.title && !header ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {/* 個人名片（杜杜龍 2026-12-12）：會員沒寫就不顯示。 */}
-      {/* 頻道訂閱（杜杜龍 2026-12-17）：頻道＝這位會員的 Line儲存櫃／個人資訊頁；顯示訂閱人數與訂閱鈕。 */}
-      {data.sub ? <ChannelBar sub={data.sub} /> : null}
+      {/* 頻道訂閱（杜杜龍 2026-12-17）：頻道＝這位會員的 Line儲存櫃／個人資訊頁；整組置中的訂閱區塊（ChannelBlock）。 */}
+      {data.sub ? <ChannelBlock sub={data.sub} /> : null}
       {data.nameCard ? <NameCardView card={data.nameCard} lists={(data.lists ?? []) as never} /> : null}
     </View>
   );
 }
 
 /** 頻道狀態（杜杜龍 2026-12-17）：訂閱人數、我有沒有訂閱；帶 itemId 時一起有這個檔案的讚數。按鈕按了就生效（不再確認）。 */
-type Channel = { subs: number; subscribed: boolean; self: boolean; likes?: number; liked?: boolean };
+type Channel = { subs: number; subscribed: boolean; self: boolean; faces?: { avatar: string; name: string }[]; likes?: number; liked?: boolean };
 function useChannel(sub: string | null | undefined, itemId?: string) {
   const { member } = useSession();
   const { data } = useApi<Channel>(sub ? `/channel/${encodeURIComponent(sub)}${itemId ? `?item=${encodeURIComponent(itemId)}` : ""}` : null);
@@ -102,25 +104,25 @@ function useChannel(sub: string | null | undefined, itemId?: string) {
   };
   return {
     st,
-    subscribe: () => (st?.self ? flashText("這是你自己的頻道") : sub ? act(`/channel/${encodeURIComponent(sub)}/subscribe`) : undefined),
+    subscribe: () => (sub ? act(`/channel/${encodeURIComponent(sub)}/subscribe`) : undefined), // 自己可以訂閱自己（杜杜龍 2026-12-17）
     like,
   };
 }
-/** 訂閱鈕（膠囊）：還沒訂閱＝實心深色「訂閱」；已訂閱＝淡灰底＋鈴鐺「已訂閱」；自己的頻道＝灰色不能按（按了說明原因）。 */
-function SubscribePill({ st, onPress, small }: { st: Channel | null; onPress: () => void; small?: boolean }) {
+/** 訂閱鈕（膠囊）：還沒訂閱＝實心深色「訂閱」；已訂閱＝淡灰底＋鈴鐺「已訂閱」。自己的頻道也可以訂閱（杜杜龍 2026-12-17）。 */
+function SubscribePill({ st, onPress, small, big }: { st: Channel | null; onPress: () => void; small?: boolean; /** 資訊卡下方置中的大按鈕。 */ big?: boolean }) {
   const { c } = useTheme();
   const on = !!st?.subscribed;
-  const off = !!st?.self;
-  const fg = off ? c.textMuted : on ? c.text : c.background;
-  const h = small ? 30 : 36;
+  const fg = on ? c.text : c.background;
+  const h = big ? 44 : small ? 30 : 36;
+  const fs = big ? 17 : small ? 12 : 14;
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={on ? "已訂閱，按一下取消訂閱" : "訂閱這個頻道"} style={{ height: h, paddingHorizontal: small ? 10 : 14, borderRadius: h / 2, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: off || on ? c.surfaceMuted : c.text, opacity: off ? 0.6 : 1 }}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={on ? "已訂閱，按一下取消訂閱" : "訂閱這個頻道"} style={{ height: h, paddingHorizontal: big ? 22 : small ? 10 : 14, borderRadius: h / 2, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: on ? c.surfaceMuted : c.text }}>
       {on ? (
-        <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <Svg width={fs + 1} height={fs + 1} viewBox="0 0 24 24" fill="none" stroke={fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </Svg>
       ) : null}
-      <AppText style={{ color: fg, fontSize: small ? 12 : 14, lineHeight: small ? 14 : 16, fontWeight: "700" }}>{on ? "已訂閱" : "訂閱"}</AppText>
+      <AppText style={{ color: fg, fontSize: fs, lineHeight: fs + 2, fontWeight: "700" }}>{on ? "已訂閱" : "訂閱"}</AppText>
     </Pressable>
   );
 }
@@ -137,13 +139,78 @@ function LikePill({ st, onPress }: { st: Channel | null; onPress: () => void }) 
     </Pressable>
   );
 }
-/** 「認識他」頁資訊卡下面的一列：訂閱人數＋訂閱鈕。 */
-function ChannelBar({ sub }: { sub: string }) {
-  const ch = useChannel(sub);
+type Subscriber = { sub: string; name: string; avatar: string | null; rankLabel: string | null; center: string | null; subscribed: boolean; self: boolean };
+/** 訂閱者名單裡的一列：頭像＋本名＋獎銜，換行 中心；右邊可以直接訂閱他。點名字那一塊＝到他的公開資訊頁。 */
+function SubscriberRow({ p, onGo }: { p: Subscriber; onGo: () => void }) {
+  const { c } = useTheme();
+  const { member } = useSession();
+  const [on, setOn] = useState(p.subscribed);
+  const toggle = () => {
+    if (!member) return flashText("請先登入");
+    api<Channel>("POST", `/channel/${encodeURIComponent(p.sub)}/subscribe`).then((r) => setOn(r.subscribed), (e: Error) => flashText(e.message || "沒有成功，請再試一次"));
+  };
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm }}>
-      <AppText tone="muted" variant="callout">{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText>
-      <SubscribePill st={ch.st} onPress={ch.subscribe} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 60, paddingVertical: space.xs }}>
+      <Pressable onPress={onGo} accessibilityRole="link" accessibilityLabel={`看${p.name}的資訊頁`} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.md }}>
+        <PersonAvatar url={p.avatar ? resolveUrl(p.avatar) : null} size={48} name={p.name} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+            <AppText numberOfLines={1} style={{ flexShrink: 1, fontSize: 17, lineHeight: 22, fontWeight: "700" }}>{p.name}</AppText>
+            {p.rankLabel ? <AppText numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: "#cc6c0c" }}>{p.rankLabel}</AppText> : null}
+          </View>
+          {p.center ? <AppText tone="muted" numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{centerTitle(p.center)}</AppText> : null}
+        </View>
+      </Pressable>
+      <SubscribePill st={{ subs: 0, subscribed: on, self: p.self, faces: [] }} onPress={toggle} />
+      <View style={{ position: "absolute", left: 60, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: c.border }} />
+    </View>
+  );
+}
+/** 訂閱者名單（上拉面板）：只列出真的按過訂閱的會員，最新的在前。 */
+function SubscribersSheet({ sub, onClose }: { sub: string; onClose: () => void }) {
+  const { data } = useApi<{ list: Subscriber[] }>(`/channel/${encodeURIComponent(sub)}/subscribers`);
+  const go = (s: string) => (onClose(), router.push({ pathname: "/people", params: { sub: s } } as never));
+  return (
+    <BottomSheet onClose={onClose}>
+      <AppText variant="headline">訂閱者</AppText>
+      {!data ? <LoadingLadybug /> : data.list.length ? (
+        <SheetScroll>
+          {data.list.map((p) => <SubscriberRow key={p.sub} p={p} onGo={() => go(p.sub)} />)}
+        </SheetScroll>
+      ) : (
+        <AppText tone="muted">還沒有會員按訂閱。</AppText>
+      )}
+    </BottomSheet>
+  );
+}
+/**
+ * 資訊卡下方的訂閱區塊（杜杜龍 2026-12-17，參考 YouTube 頻道頁）：整組左右置中、字與按鈕放大。
+ * 第一行＝訂閱鈕（左）＋「690位訂閱者」（右）；第二行＝最新幾位訂閱者的小頭像，點了彈出訂閱者名單（頭像＋本名＋獎銜／中心，右邊可以訂閱他們）。
+ * 「認識他」頁與自己的「我」頁共用同一份；自己可以訂閱自己。訪客也看得到人數與名單，按訂閱會提示先登入。
+ */
+export function ChannelBlock({ sub }: { sub: string }) {
+  const ch = useChannel(sub);
+  const { c } = useTheme();
+  const [open, setOpen] = useState(false);
+  const faces = ch.st?.faces ?? [];
+  const F = 30;
+  return (
+    <View style={{ alignSelf: "stretch", alignItems: "center", gap: space.sm }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md }}>
+        <SubscribePill st={ch.st} onPress={ch.subscribe} big />
+        <AppText numberOfLines={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: "700" }}>{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText>
+      </View>
+      {faces.length ? (
+        <Pressable onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="看訂閱者名單" style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+          {faces.map((f, i) => (
+            <View key={i} style={{ marginLeft: i ? -8 : 0, borderWidth: 2, borderColor: c.background, borderRadius: F / 2 + 2 }}>
+              <PersonAvatar url={f.avatar ? resolveUrl(f.avatar) : null} size={F} name={f.name || "會員"} />
+            </View>
+          ))}
+          <Icon name="chevron-forward" size={18} color={c.textMuted} />
+        </Pressable>
+      ) : null}
+      {open ? <SubscribersSheet sub={sub} onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }

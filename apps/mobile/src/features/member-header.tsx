@@ -1,4 +1,4 @@
-import { splitTitles } from "@/lib/rotate";
+import { pickTitleLine, splitTitles, useRotateTick } from "@/lib/rotate";
 import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { NO_LEGAL_NAME, type Member } from "@/api/client";
@@ -201,16 +201,18 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   ) : null;
   // 第三行：完整列出所有職稱（杜杜龍 2026-12-10）：原本字級，放不下就在「、」之間換行（每個職稱盡量不拆開），不截斷。
   const titleFs = baseFs;
-  const titleText = titleLine ? (
-    <View accessibilityRole="text" accessibilityLabel={titleLine} style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: stacked ? "center" : "flex-start" }}>
-      {titleList.map((t, i) => (
-        <AppText key={t} variant="caption" tone="muted" style={{ fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2 }}>
-          {t}
-          {i < titleList.length - 1 ? "、" : ""}
-        </AppText>
-      ))}
-    </View>
-  ) : null;
+  // 職稱不論幾個只顯示一列（杜杜龍 2026-12-17，取代 2026-12-10「寫不下自動換行」）：一列放得下幾個完整職稱就放幾個，
+  // 放不下的每秒隨機輪播（lib/rotate.ts 的 pickTitleLine）。avail＝這一列可用的寬度。
+  const tick = useRotateTick(titleList.length > 1);
+  const titleOne = (avail: number, center: boolean) => {
+    if (!titleLine) return null;
+    const text = avail ? pickTitleLine(titleList, tick, (t) => widthEm(t) * titleFs * k <= avail - 2) : titleList[0]!;
+    return (
+      <AppText accessibilityLabel={titleLine} variant="caption" tone="muted" numberOfLines={1} style={{ maxWidth: avail || undefined, fontSize: titleFs, lineHeight: Math.round(titleFs * 1.35), letterSpacing: -0.2, textAlign: center ? "center" : "left" }}>
+        {text}
+      </AppText>
+    );
+  };
   const infoText = info ? (
     <View onLayout={(e) => setLineW(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: "stretch" }}>
       <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: infoFs, lineHeight: Math.round(infoFs * 1.35), letterSpacing: -0.2, textAlign: stacked ? "center" : "left" }}>
@@ -245,7 +247,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
           </AppText>
           {rankTag ? <View style={styles.stackRank}>{rankTag}</View> : null}
           {infoText}
-          {titleText}
+          {titleOne(rowW, true)}
         </Pressable>
         {avatarSheet}
       </View>
@@ -265,33 +267,8 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const titleLH = Math.round(titleFs * 1.35);
   // 一行職稱「字」的上緣（行高上下的空白不算）：字的上緣已經低於圖案底部，這一行就可以寫到最右邊。
   const glyphPad = ((titleLH - titleFs) / 2) * k;
-  const titleRows = (() => {
-    if (!titleList.length || !colW || !topH) return null;
-    const rows: { text: string; w: number }[] = [];
-    let cur = "";
-    for (let i = 0; i < titleList.length; i++) {
-      const piece = titleList[i] + (i < titleList.length - 1 ? "、" : "");
-      const top = topH + 2 + rows.length * titleLH * k;
-      const avail = top + glyphPad < artBottom ? colW - reserve : colW;
-      if (cur && widthEm(cur + piece) * titleFs * k > avail - 2) {
-        rows.push({ text: cur, w: avail });
-        cur = piece;
-      } else cur += piece;
-    }
-    if (cur) rows.push({ text: cur, w: topH + 2 + rows.length * titleLH * k + glyphPad < artBottom ? colW - reserve : colW });
-    return rows;
-  })();
-  const titleBlock = titleRows ? (
-    <View accessibilityRole="text" accessibilityLabel={titleLine}>
-      {titleRows.map((r, i) => (
-        <AppText key={i} variant="caption" tone="muted" style={{ maxWidth: r.w, fontSize: titleFs, lineHeight: titleLH, letterSpacing: -0.2 }}>
-          {r.text}
-        </AppText>
-      ))}
-    </View>
-  ) : titleText ? (
-    <View style={{ paddingRight: reserve }}>{titleText}</View>
-  ) : null;
+  // 職稱那一列的上緣還碰得到獎章圖案時讓出獎章寬度，否則用整個文字欄的寬度。
+  const titleBlock = titleOne(colW ? (topH + 2 + glyphPad < artBottom ? colW - reserve : colW) : 0, false);
   return (
     <View style={[styles.who, rowMax ? { maxWidth: rowMax } : null]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {avatar}
