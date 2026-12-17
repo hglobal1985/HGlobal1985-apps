@@ -126,3 +126,45 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
     document.body,
   );
 }
+
+/**
+ * Word／PowerPoint／Excel：用微軟的線上檢視器在 App 裡看（杜杜龍 2026-12-17 決定「做微軟的線上檢視器」）。
+ * 做法：把檔案的「限時簽章網址」（2 天內有效、不用登入）交給微軟的檢視器，它讀取後把畫面顯示在框裡。
+ * 注意：這代表檔案內容會經過微軟的伺服器（杜杜龍已知情並決定採用）；PDF 不走這裡，仍用 App 自己的閱讀器。
+ */
+export const isOfficeItem = (it: { name: string }) => /\.(docx?|pptx?|xlsx?)$/i.test(it.name);
+const officeSrc = (url: string, name: string) => {
+  const abs = new URL(url, window.location.origin);
+  if (abs.hostname === "localhost" || abs.hostname === "127.0.0.1") return null; // 本機網址微軟讀不到
+  abs.searchParams.set("x", name.replace(/^.*(\.[a-z0-9]+)$/i, "$1").toLowerCase()); // 網址結尾帶副檔名，檢視器才認得檔案類型
+  return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(abs.toString())}`;
+};
+
+/** 分享頁預覽區：顯示文件第一個畫面（不能操作，手指在上面仍然是滑動頁面）。 */
+export function OfficePreview({ url, name }: { url: string; name: string }) {
+  const src = officeSrc(url, name);
+  if (!src) return null;
+  return (
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "#fff" }}>
+      <iframe title={`文件預覽：${name}`} src={src} tabIndex={-1} style={{ width: "100%", height: "100%", border: 0, pointerEvents: "none" }} />
+    </div>
+  );
+}
+
+export function OfficeViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+  useBackToClose(onClose);
+  const src = officeSrc(url, title);
+  return createPortal(
+    <div role="dialog" aria-label={`閱讀文件：${title}`} style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#1c1f1e", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px", color: "#fff" }}>
+        <div style={{ flex: 1, minWidth: 0, font: "700 17px system-ui, sans-serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        <button type="button" aria-label="關閉文件" onClick={onClose} style={{ ...BTN, minWidth: 0, background: "rgba(255,255,255,0.14)", display: "flex", alignItems: "center", gap: 6 }}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          關閉
+        </button>
+      </div>
+      {src ? <iframe title={title} src={src} style={{ flex: 1, width: "100%", border: 0, background: "#fff" }} /> : <div style={{ color: "#fff", padding: 24, textAlign: "center", font: "16px system-ui, sans-serif" }}>這份文件在這裡打不開，請改按「下載」。</div>}
+    </div>,
+    document.body,
+  );
+}

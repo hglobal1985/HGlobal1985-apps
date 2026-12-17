@@ -13,7 +13,7 @@ import { flashText } from "@/ui/flash-notice";
 import { BlurredContain } from "@/ui/stage-frame";
 import { fileIcon, linkHost, openItemFile } from "./locker-util";
 import { LEVEL_TITLE, levelIcon } from "./locker-sheets";
-import { PdfFirstPage, isPdfItem } from "./pdf-view";
+import { OfficePreview, PdfFirstPage, isOfficeItem, isPdfItem } from "./pdf-view";
 import { isTextItem, useItemText } from "./text-sheet";
 import { saveText } from "./transcript-card";
 
@@ -26,7 +26,7 @@ import { saveText } from "./transcript-card";
  * - 影片、YouTube 按播放＝交給全站播放器（和課程教材同一個，離開頁面自動縮成小視窗、小圓圖）；
  *   聲音檔按播放＝預覽區變成跟著時間走的逐字稿（右下角可放大、縮小字體），下面是播放控制列。
  */
-export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { data: LockerItemPage; /** 可以播放的檔案才有。 */ track: Track | null; onZoom: () => void; onReadText: () => void; /** PDF：在 App 裡打開閱讀。 */ onReadPdf: () => void }) {
+export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { data: LockerItemPage; /** 可以播放的檔案才有。 */ track: Track | null; onZoom: () => void; onReadText: () => void; /** PDF、Word、PPT、Excel：在 App 裡打開閱讀。 */ onReadPdf: () => void }) {
   const { c } = useTheme();
   const s = usePlayer();
   const it = data.item;
@@ -55,6 +55,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
 
   const mine = !!data.isUploader;
   const pdf = it.kind === "file" && isPdfItem(it) && !!fileUrl0; // PDF 在 App 裡直接看（杜杜龍 2026-12-17）；其他文件開外部 App
+  const office = it.kind === "file" && isOfficeItem(it) && !!fileUrl0; // Word／PPT／Excel：微軟線上檢視器（杜杜龍 2026-12-17 決定）
   const ownerOnly = mine ? undefined : "只有上傳者本人可以下載";
   const fileUrl = it.downloadUrl ?? it.url;
   const dl = (off?: string): Pill => ({ icon: "download-outline", label: "下載", off: off ?? (fileUrl ? undefined : "這個檔案不能下載"), onPress: () => openItemFile(it) });
@@ -72,7 +73,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
             ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
-              : [{ icon: "open-outline", label: "打開文件", onPress: () => (pdf ? onReadPdf() : openItemFile(it)) }, dl()];
+              : [{ icon: "open-outline", label: "打開文件", onPress: () => (pdf || office ? onReadPdf() : openItemFile(it)) }, dl()];
   const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
@@ -87,6 +88,11 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
         </View>
       ) : pdf ? (
         <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={<View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>} />
+      ) : office ? (
+        <>
+          <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>
+          <OfficePreview url={resolveUrl(it.url)} name={it.name} />
+        </>
       ) : (
         <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 76, paddingHorizontal: space.lg }]}>
           <Icon name={audio ? "musical-notes-outline" : fileIcon(it)} size={72} color={c.accent} />

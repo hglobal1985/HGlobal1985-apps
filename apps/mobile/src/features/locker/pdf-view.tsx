@@ -8,3 +8,10 @@ export function PdfFirstPage(_p: { url: string; fallback: ReactNode }) {
 export function PdfViewer(_p: { url: string; title: string; onClose: () => void }) {
   return null;
 }
+export const isOfficeItem = (it: { name: string }) => /\.(docx?|pptx?|xlsx?)$/i.test(it.name);
+export function OfficePreview(_p: { url: string; name: string }) {
+  return null;
+}
+export function OfficeViewer(_p: { url: string; title: string; onClose: () => void }) {
+  return null;
+}

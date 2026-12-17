@@ -3,7 +3,7 @@ import type { CaptionFont } from "./caption-style";
 
 /**
  * 字幕字體自動下載（杜杜龍 2026-12-17）：選了圓體／細明體，而這台裝置沒有內建那種字，就自動下載免費開源字型（SIL OFL 授權）：
- * 圓體＝jf open 粉圓（Huninn）、細明體＝Noto Serif TC（思源宋體）、楷體＝霞鶩文楷、手寫體＝芫荽、海報體＝WDXL 潤飾字體。檔案放在網站自己的 /fonts/（各約 1.3～2MB，常用字），
+ * 圓體＝jf open 粉圓（Huninn）、細明體＝Noto Serif TC（思源宋體）、楷體＝霞鶩文楷、像素體＝俐方體11號、海報體＝WDXL 潤飾字體。檔案放在網站自己的 /fonts/（存在雲端儲存空間，見 apps/launch/big-static）（各約 1.3～2MB，常用字），
  * 下載一次後存在這台裝置（Cache Storage），之後不用再下載。黑體用系統字，不下載。
  */
 export type FontStatus = { state: "idle" | "local" | "loading" | "ready" | "error"; pct: number };
@@ -11,7 +11,7 @@ const WEB: Record<Exclude<CaptionFont, "hei">, { family: string; url: string; lo
   yuan: { family: "HG Huninn", url: "/fonts/huninn-tc.woff2", local: ["Yuanti TC", "jf-openhuninn-2.0", "jf-openhuninn-2.1", "Huninn"], label: "jf open 粉圓" },
   ming: { family: "HG Noto Serif TC", url: "/fonts/noto-serif-tc.woff2", local: ["Songti TC", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC"], label: "思源宋體" },
   kai: { family: "HG WenKai TC", url: "/fonts/lxgw-wenkai-tc.woff2", local: ["LXGW WenKai TC", "Kaiti TC", "BiauKai", "DFKai-SB"], label: "霞鶩文楷", size: 1_952_032 },
-  hand: { family: "HG Iansui", url: "/fonts/iansui-tc.woff2", local: ["Iansui"], label: "芫荽", size: 1_750_524 },
+  pixel: { family: "HG Cubic 11", url: "/fonts/cubic-11.woff2", local: ["Cubic 11"], label: "俐方體11號", size: 400_228 },
   poster: { family: "HG Lubrifont TC", url: "/fonts/wdxl-lubrifont-tc.woff2", local: ["WDXL Lubrifont TC"], label: "潤飾字體", size: 1_380_340 },
 };
 export const captionFontLabel = (f: CaptionFont) => (f === "hei" ? "" : WEB[f].label);
