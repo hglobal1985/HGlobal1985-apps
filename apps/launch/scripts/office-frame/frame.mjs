@@ -1,4 +1,4 @@
-/* global document, window, parent */
+/* global document, window, parent, ResizeObserver */
 // 寰宇行動大學：App 內看 Word／PowerPoint（杜杜龍 2026-12-17「撤銷微軟的外掛，改用其他的開源外掛」）。
 // 這支程式跑在「隔離的小框」裡（沒有登入資料、不能連任何網路），由外面的頁面把檔案內容傳進來畫出來。
 // Word 用套件 docx-preview（Apache-2.0）；簡報（PowerPoint）是自己寫的顯示程式 ./pptx-render.mjs（只用 jszip（MIT）解壓縮）。打包方式見 ../build-office-frame.mjs。
@@ -19,6 +19,33 @@ const resetDeck = (deck) => {
   const pw = deck && deck.firstElementChild ? deck.firstElementChild.offsetWidth : 0;
   if (pw) deck.style.cssText = `width:${pw}px;padding:8px;box-sizing:content-box;`;
 };
+// 放大縮小一律用 transform（杜杜龍 2026-12-17 回報 iPad 放大又縮小後版面亂掉）：
+// iPad／iPhone 的瀏覽器用 CSS zoom 時，文字不會跟著框一起縮，字就跑出投影片外面；transform 是整塊一起縮放，各家瀏覽器都一致。
+// transform 不會改變版面佔的大小，所以外面包一層「尺寸框」，大小＝縮放後的實際大小，捲動範圍才會剛好。
+const sizer = document.createElement("div");
+sizer.style.cssText = "overflow:hidden;";
+root.parentNode.insertBefore(sizer, root);
+sizer.appendChild(root);
+let scale = 1;
+const pad = () => {
+  if (scale === 1) {
+    sizer.style.width = "";
+    sizer.style.height = "";
+    return;
+  }
+  sizer.style.width = `${Math.ceil(root.scrollWidth * scale)}px`;
+  sizer.style.height = `${Math.ceil(root.offsetHeight * scale)}px`;
+};
+const setScale = (s) => {
+  scale = s > 0 && Number.isFinite(s) ? s : 1;
+  root.style.transformOrigin = "0 0";
+  root.style.transform = scale === 1 ? "" : `scale(${scale})`;
+  root.style.width = scale === 1 ? "" : `${window.innerWidth / scale}px`;
+  pad();
+};
+document.documentElement.style.setProperty("-webkit-text-size-adjust", "100%");
+document.documentElement.style.setProperty("text-size-adjust", "100%");
+if (typeof ResizeObserver === "function") new ResizeObserver(pad).observe(root);
 const apply = () => {
   const deck = root.querySelector(".hg-pptx");
   const n = deck && !preview ? cols() : 1;
@@ -27,12 +54,12 @@ const apply = () => {
     if (pw) {
       const w = n * pw + (n - 1) * GAP;
       deck.style.cssText = `display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:${GAP}px;width:${w}px;padding:${GAP}px;box-sizing:content-box;cursor:pointer;`;
-      root.style.zoom = String(window.innerWidth / (w + GAP * 2));
+      setScale(window.innerWidth / (w + GAP * 2));
       return;
     }
   }
   resetDeck(deck);
-  root.style.zoom = String(base * zoom);
+  setScale(base * zoom);
 };
 /** 文件裡的連結只留一般網址，其他（會執行程式的）一律拿掉；多餘的可執行元素也移除。 */
 function clean() {
@@ -47,7 +74,7 @@ function clean() {
 }
 function fit() {
   resetDeck(root.querySelector(".hg-pptx"));
-  root.style.zoom = "1";
+  setScale(1);
   const w = root.scrollWidth;
   base = w > window.innerWidth ? window.innerWidth / w : 1;
   apply();
@@ -122,5 +149,12 @@ root.addEventListener("click", (e) => {
   tell({ type: "zoom", zoom });
   page.scrollIntoView({ block: "start" });
 }, true);
+// 轉向或視窗變寬變窄：重新貼齊畫面寬度
+let lastW = window.innerWidth;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === lastW) return;
+  lastW = window.innerWidth;
+  fit();
+});
 window.addEventListener("pagehide", () => freeLast?.());
 tell({ type: "ready" });

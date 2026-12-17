@@ -60,7 +60,7 @@ const listeners = new WeakMap<Promise<Doc>, { report: (p: SlimProgress) => void 
 
 const frameDoc = (preview: boolean) => {
   const o = window.location.origin;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office.min.mjs"></script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office.min.mjs?v=3"></script></body></html>`;
 };
 type FrameMsg = { hgOffice?: number; type?: string; zoom?: number; message?: string; page?: number; pages?: number };
 /** 隔離的小框：把瘦身後的檔案內容傳進去畫。 */
