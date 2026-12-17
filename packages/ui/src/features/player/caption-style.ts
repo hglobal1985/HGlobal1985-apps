@@ -97,17 +97,16 @@ export const captionDark = (st: CaptionStyle) => st.color === "#111111";
 export const captionPx = (st: CaptionStyle, adminSize: number) => CAPTION_SIZES[st.size ?? Math.min(3, Math.max(1, adminSize))] ?? 18;
 /** 底色（沒有底＝undefined）。 */
 export const captionBg = (st: CaptionStyle) => (st.bg > 0 ? `rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},${st.bg / 100})` : undefined);
-/** 框線＋陰影（網頁用的 text-shadow）。 */
+/**
+ * 框線（網頁）：一條實心的外框線（杜杜龍 2026-12-17：原本用 12 層影子疊出來的框線邊緣有刺刺的毛邊、又吃效能，改成最單純的一條實線）。
+ * 用瀏覽器內建的文字描邊，先畫框線再畫字（paint-order），字本身不會被框線吃細。
+ */
+export function captionStroke(st: CaptionStyle, px: number): Record<string, string> | null {
+  if (!st.outline) return null;
+  const w = st.outline === 1 ? Math.max(2, px / 9) : Math.max(3.5, px / 4.5);
+  return { WebkitTextStroke: `${w.toFixed(1)}px ${captionDark(st) ? "#fff" : "#000"}`, paintOrder: "stroke fill", strokeLinejoin: "round" };
+}
+/** 陰影（網頁用的 text-shadow，只有一層）。 */
 export function captionTextShadow(st: CaptionStyle, px: number): string | undefined {
-  const edge = captionDark(st) ? "#fff" : "#000";
-  const parts: string[] = [];
-  if (st.outline) {
-    const w = st.outline === 1 ? Math.max(1, px / 18) : Math.max(1.6, px / 10);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      parts.push(`${(Math.cos(a) * w).toFixed(2)}px ${(Math.sin(a) * w).toFixed(2)}px 0 ${edge}`);
-    }
-  }
-  if (st.shadow) parts.push(`0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)`);
-  return parts.length ? parts.join(", ") : undefined;
+  return st.shadow ? `0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)` : undefined;
 }

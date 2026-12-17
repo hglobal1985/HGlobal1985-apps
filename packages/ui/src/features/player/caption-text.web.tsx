@@ -1,5 +1,5 @@
 import { useCaptionFont } from "./caption-fonts";
-import { CAPTION_FONTS, captionBg, captionPx, captionTextShadow, useCaptionStyle, type CaptionStyle } from "./caption-style";
+import { CAPTION_FONTS, captionBg, captionPx, captionStroke, captionTextShadow, useCaptionStyle, type CaptionStyle } from "./caption-style";
 
 /** 一句 CC 字幕（網頁版）。樣式一律讀「字幕設定」；style＝設定頁預覽用（不讀存檔）。 */
 export function CaptionText({ text, adminSize = 2, style, scale = 1 }: { text: string; adminSize?: number; style?: CaptionStyle; /** 預覽圖縮小時用。 */ scale?: number }) {
@@ -9,7 +9,7 @@ export function CaptionText({ text, adminSize = 2, style, scale = 1 }: { text: s
   const px = captionPx(st, adminSize) * scale;
   const bg = captionBg(st);
   return (
-    <span style={{ display: "inline-block", maxWidth: "100%", padding: bg ? `${Math.round(px * 0.17)}px ${Math.round(px * 0.55)}px` : 0, borderRadius: Math.round(px / 3), background: bg, color: st.color, fontFamily: CAPTION_FONTS[st.font].css, fontWeight: st.bold ? 700 : 400, fontSize: px, lineHeight: 1.4, letterSpacing: st.spacing ? "0.08em" : undefined, textShadow: captionTextShadow(st, px), textAlign: "center", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+    <span style={{ display: "inline-block", maxWidth: "100%", padding: bg ? `${Math.round(px * 0.17)}px ${Math.round(px * 0.55)}px` : 0, borderRadius: Math.round(px / 3), background: bg, color: st.color, fontFamily: CAPTION_FONTS[st.font].css, fontWeight: st.bold ? 700 : 400, fontSize: px, lineHeight: 1.4, letterSpacing: st.spacing ? "0.08em" : undefined, textShadow: captionTextShadow(st, px), ...captionStroke(st, px), textAlign: "center", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
       {text}
     </span>
   );
