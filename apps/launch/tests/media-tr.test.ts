@@ -106,7 +106,7 @@ test("whisperCues：照逐字時間切成短句；沒有逐字時間就用整段
   assert.ok(cues.length >= 2);
   assert.equal(cues.map((c) => c[2]).join(""), "大家好，今天要分享的是安麗的事業機會");
   for (const [s, e, t] of cues) assert.ok(e > s && t.length <= 15);
-  assert.equal(cues[0]![2], "大家好，今天要分享的"); // 第一個逗號太短不切，湊到夠長、沒有別的斷點就在上限切
+  assert.ok(cues[0]![2].startsWith("大家好，今天")); // 第一個逗號太短不切；沒有別的斷點時平均分，不是湊滿上限才切（杜杜龍 2026-12-17 永久規則）
   // 杜杜龍 2026-12-17 回報的句子：不可以切成「…健康需｜求之後」；要在逗號切。
   const said = "在我們鎖定了調理氣血這個重要的健康需求之後,我們就去傳統的中醫理論和我們的臨床經驗裡面找答案。";
   const ws = said.split("").map((w, i) => ({ word: w, start: i * 0.25, end: i * 0.25 + 0.25 }));

@@ -519,7 +519,8 @@ export const myRoutes: [string, RegExp, Handler][] = [
         if (lk && lk.locked && !lk.manages) {
           if (!showLocked) continue;
           const { image: _image, ...rest } = h;
-          extras.push({ ...rest, locked: true, lockLines: lk.lines });
+          // 沒有權限的課程：逐字稿的內文不給看（只知道有這支教材）。
+          extras.push({ ...rest, ...(h.kind === "transcript" ? { sub: "" } : {}), locked: true, lockLines: lk.lines });
         } else if (!h.courseId && h.image && artGate) {
           // 非寰宇限制（杜杜龍 2026-12-16）：中心 EDM／課表等不屬於課程的大圖，訪客與非寰宇會員不能放大。
           const { image: _image, ...rest } = h;

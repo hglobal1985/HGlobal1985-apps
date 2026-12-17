@@ -9,17 +9,19 @@ import { usePlayer } from "./use-player";
 
 /**
  * 跟著播放時間走的逐字稿（杜杜龍 2026-12-17：聲音檔按播放後，預覽區變成同步逐字稿）。
- * 讀全站播放器目前這一軌的字幕（captions.ts，和 CC 字幕同一份資料）：正在唸的那一句變亮並自動捲到中間；點任何一句＝跳到那裡播。
+ * 讀全站播放器目前這一軌的字幕（captions.ts，和 CC 字幕同一份資料）：正在唸的那一句變亮並自動捲到中間；點任何一句＝跳到那裡並開始播放（暫停中也會直接播）。文字置中。
  * 右下角「A−／A＋」放大、縮小字體（記在瀏覽器，下次沿用）。放在有固定高度的框裡使用。
  */
-const SIZES = [15, 18, 22, 26, 31];
-const KEY = "hglobal:learn:synced-font";
+// 杜杜龍 2026-12-17：預設大小＝31（他截圖的大小），文字置中；往下可以縮三級、往上可以再放大兩級。
+const SIZES = [18, 22, 26, 31, 36, 42];
+const DEFAULT_SIZE = 3;
+const KEY = "hglobal:learn:synced-font-px"; // 存的是字體大小本身（舊的鍵存第幾級，級距改過就不沿用）
 const savedSize = (): number => {
   try {
-    const v = Number(globalThis.localStorage?.getItem(KEY));
-    return v >= 0 && v < SIZES.length && Number.isInteger(v) ? v : 1;
+    const i = SIZES.indexOf(Number(globalThis.localStorage?.getItem(KEY)));
+    return i >= 0 ? i : DEFAULT_SIZE;
   } catch {
-    return 1;
+    return DEFAULT_SIZE;
   }
 };
 
@@ -52,7 +54,7 @@ export function SyncedTranscript({ trackKey, empty }: { trackKey: string; /** �
     setSize((v) => {
       const n = Math.min(SIZES.length - 1, Math.max(0, v + d));
       try {
-        globalThis.localStorage?.setItem(KEY, String(n));
+        globalThis.localStorage?.setItem(KEY, String(SIZES[n]));
       } catch {
         /* 存不了就只在這次有效 */
       }
@@ -64,8 +66,8 @@ export function SyncedTranscript({ trackKey, empty }: { trackKey: string; /** �
       {cues.length ? (
         <ScrollView ref={scroller} contentContainerStyle={{ padding: space.md, paddingBottom: 64, gap: 6 }}>
           {cues.map((q, i) => (
-            <Pressable key={i} accessibilityRole="button" accessibilityLabel={`跳到這一句：${q.t}`} onLayout={(e) => (ys.current[i] = e.nativeEvent.layout.y)} onPress={() => engine.seek(q.s)}>
-              <AppText style={{ fontSize: font, lineHeight: font * 1.5, fontWeight: i === now ? "800" : "500", color: i === now ? c.accentText : c.textMuted }}>{q.t}</AppText>
+            <Pressable key={i} accessibilityRole="button" accessibilityLabel={`跳到這一句：${q.t}`} onLayout={(e) => (ys.current[i] = e.nativeEvent.layout.y)} onPress={() => (engine.seek(q.s), s.playing || engine.play())}>
+              <AppText style={{ fontSize: font, lineHeight: font * 1.5, textAlign: "center", fontWeight: i === now ? "800" : "500", color: i === now ? c.accentText : c.textMuted }}>{q.t}</AppText>
             </Pressable>
           ))}
         </ScrollView>

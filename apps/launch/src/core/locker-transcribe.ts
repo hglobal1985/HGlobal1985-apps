@@ -9,7 +9,7 @@
 import { audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { mp3Parts, normalizeMediaTr, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
+import { hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
@@ -86,64 +86,16 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
 }
 
 /**
- * 把修改後的文字套回原本的字幕時間軸（杜杜龍 2026-12-17「修改的逐字稿也要同步到影片的時間軸字幕」）。
- * 做法：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」；新文字照標點切成一句一句（每句最多 maxChars 個字），
- * 每一句依它在整段文字裡的位置比例，對回原本的時間。只改幾個錯字時時間幾乎不變；大幅增刪時是按比例估計的。
- */
-export function retimeCues(old: [number, number, string][], text: string, maxChars: number): [number, number, string][] {
-  const flat = text.replace(/\s*\n+\s*/g, "").trim();
-  const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
-  if (!old.length || !flat) return [];
-  const timeAt = (frac: number) => {
-    let pos = Math.min(1, Math.max(0, frac)) * total;
-    for (const [s, e, t] of old) {
-      const len = Math.max(1, t.length);
-      if (pos <= len) return s + (pos / len) * (e - s);
-      pos -= len;
-    }
-    return old[old.length - 1]![1];
-  };
-  const max = Math.max(6, maxChars || 18);
-  // 先照標點切成小句，再把太短的併在一起、太長的硬切。
-  const bits = flat.match(/[^。！？!?，,；;、]+[。！？!?，,；;、]*/g) ?? [flat];
-  const lines: string[] = [];
-  let cur = "";
-  for (const b of bits) {
-    if (cur && cur.length + b.length > max) (lines.push(cur), (cur = ""));
-    cur += b;
-    while (cur.length > max) (lines.push(cur.slice(0, max)), (cur = cur.slice(max)));
-    if (/[。！？!?]$/.test(cur)) (lines.push(cur), (cur = ""));
-  }
-  if (cur) lines.push(cur);
-  const all = lines.reduce((n, l) => n + l.length, 0);
-  const r2 = (x: number) => Math.round(x * 100) / 100;
-  let at = 0;
-  return lines.map((l) => {
-    const a = at / all;
-    at += l.length;
-    return [r2(timeAt(a)), r2(timeAt(at / all)), l.replace(/[，,、；;。]+$/, "").trim()] as [number, number, string];
-  }).filter((c) => c[2]);
-}
-
-/**
  * 手動修改逐字稿的某一段（杜杜龍 2026-12-17「編輯模式每個段落可以直接點擊修改」）：改的是畫面上正在顯示的那一份
  * （Claude 整理開著＝整理後的文字；關著＝原始聽寫）。不重新辨識、不扣分鐘。
- * 這一段有字幕時間軸的話，影片上的 CC 字幕同時換成改過的文字（retimeCues）；AI 摘要不會跟著變。
+ * 字幕（lockerCaptions）每次都是拿「目前顯示的文字」套回原始時間軸算出來的，所以改完字幕自動同步；原始時間軸（segs）不動。AI 摘要不會跟著變。
  */
 export async function editTranscriptPart(db: D1Database, itemId: string, part: number, text: string): Promise<boolean> {
-  const row = await db.prepare("SELECT raw, segs FROM locker_transcript_parts WHERE item_id = ? AND part = ?").bind(itemId, part).first<{ raw: string; segs: string | null }>();
+  const row = await db.prepare("SELECT raw FROM locker_transcript_parts WHERE item_id = ? AND part = ?").bind(itemId, part).first<{ raw: string }>();
   if (!row) return false;
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
   const col = polish || !row.raw ? "text" : "raw";
-  let segs = row.segs ?? "";
-  if (segs) {
-    try {
-      segs = JSON.stringify(retimeCues(JSON.parse(segs) as [number, number, string][], text, await ccChars(db)));
-    } catch {
-      /* 時間軸資料壞了就不動它 */
-    }
-  }
-  await db.prepare(`UPDATE locker_transcript_parts SET ${col} = ?, segs = ? WHERE item_id = ? AND part = ?`).bind(text, segs, itemId, part).run();
+  await db.prepare(`UPDATE locker_transcript_parts SET ${col} = ? WHERE item_id = ? AND part = ?`).bind(text, itemId, part).run();
   await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ?").bind(new Date().toISOString(), itemId).run();
   return true;
 }
@@ -174,12 +126,17 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   const st = await ccSettings(db);
   const base = { enabled: st.cc, defaultOn: st.ccDefaultOn, size: st.ccSize, cues: [] as CaptionCue[] };
   if (!st.cc) return base;
-  const { results } = await db.prepare("SELECT minutes, segs FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ minutes: number; segs: string }>();
+  const { results } = await db.prepare("SELECT minutes, segs, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ minutes: number; segs: string; text: string; raw: string }>();
+  // 斷句規則（杜杜龍 2026-12-17 永久）：不用固定字數切。畫面上顯示的那份文字（AI 整理過、或手動改過）有標點，就照它的完整句子切，
+  // 再套回辨識當下的時間軸；文字沒有標點（AI 整理關掉、又是沒標點的原始聽寫）才用辨識當下照停頓切好的句子。
+  const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
   let off = 0;
   for (const r of results) {
     if (r.segs) {
       try {
-        for (const [s, e, t] of JSON.parse(r.segs) as [number, number, string][]) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
+        const shown = (polish ? r.text : r.raw || r.text).trim();
+        const orig = JSON.parse(r.segs) as [number, number, string][];
+        for (const [s, e, t] of shown && hasPunctuation(shown) ? retimeCues(orig, shown, st.ccChars) : orig) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
       } catch {
         /* 這一段的時間軸壞了就跳過 */
       }
@@ -189,6 +146,7 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   return base;
 }
 
+export { retimeCues };
 export const isMediaItem = (it: { kind: string; mime: string }) => it.kind === "video" || (it.kind === "file" && it.mime.startsWith("audio/"));
 const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.ceil(durationSec / PART_SEC)) : 0);
 

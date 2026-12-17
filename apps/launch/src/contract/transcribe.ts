@@ -277,6 +277,8 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
       let softAt = -1;
       let gapAt = -1;
       let gapBest = 0.2;
+      let anyAt = -1; // 沒有明顯停頓時的備案：這一帶「相對最長」的小停頓
+      let anyBest = 0.02;
       let j = i;
       for (; j < run.length; j++) {
         const w = run[j]!;
@@ -293,19 +295,24 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
           if (len >= maxChars * 0.5) break; // 夠長了，就在這個逗號／停頓切
         }
         if (len >= maxChars * 0.4 && len <= maxChars && gap > gapBest) (gapBest = gap), (gapAt = j);
+        if (len >= maxChars * 0.3 && gap > anyBest) (anyBest = gap), (anyAt = j);
       }
       if (pick < 0) {
         if (j >= run.length && len <= maxChars + CC_OVER) pick = run.length - 1; // 剩下的整句放得下
         else if (softAt >= 0) pick = softAt;
         else if (gapAt >= 0) pick = gapAt;
+        else if (anyAt >= 0) pick = anyAt; // 沒有明顯停頓：切在這一帶相對最長的小停頓（杜杜龍 2026-12-17：不可以湊滿固定字數就切）
         else {
-          // 完全沒有標點與停頓：在字數上限切
+          // 連一點點停頓都沒有（很少見）：把剩下的字平均分成幾句，不是「湊滿上限再切」
+          let rest = 0;
+          for (let k = i; k < run.length; k++) rest += run[k]!.word.trim().length;
+          const want = Math.ceil(rest / Math.ceil(rest / maxChars));
           let l2 = 0;
           pick = i;
           for (let k = i; k < run.length; k++) {
             l2 += run[k]!.word.trim().length;
-            if (l2 > maxChars && k > i) break;
             pick = k;
+            if (l2 >= want) break;
           }
         }
       }
@@ -327,6 +334,71 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
   cut();
   return cues;
 }
+
+/**
+ * 【永久規則・杜杜龍 2026-12-17】逐字稿／字幕的斷句：**不可以用固定字數切**，要照「停頓點」與「合理、完整的句子」切。
+ * 全站只有這一套（教材、Line儲存櫃、純音檔、影片字幕、同步逐字稿都用它）：
+ * - 有標點的文字（AI 整理過的逐字稿）→ `splitSentences`：句號、問號、驚嘆號、換行＝一定切；逗號、頓號＝這一句夠長才切；
+ * - 沒有標點、只有逐字時間 → `whisperCues`：照講話停頓切；
+ * - maxChars（後台「每句最多幾個字」）只是「一句太長時要不要在逗號或停頓分開」的上限，不是切點。
+ */
+export function splitSentences(text: string, maxChars = 18): string[] {
+  const max = Math.max(6, maxChars || 18);
+  const out: string[] = [];
+  for (const para of text.split(/\n+/)) {
+    const flat = para.trim();
+    if (!flat) continue;
+    const bits = flat.match(/[^。！？!?…，,；;、：:]+[。！？!?…，,；;、：:」』）)]*/g) ?? [flat];
+    let cur = "";
+    const push = () => {
+      if (!cur) return;
+      // 一整句沒有任何標點又太長：平均分成幾句（不是湊滿上限再切）
+      if (cur.length > max + CC_OVER) {
+        const n = Math.ceil(cur.length / max);
+        for (let k = 0; k < n; k++) out.push(cur.slice(Math.round((k * cur.length) / n), Math.round(((k + 1) * cur.length) / n)));
+      } else out.push(cur);
+      cur = "";
+    };
+    for (const b of bits) {
+      if (cur && cur.length >= 5 && cur.length + b.length > max) push();
+      cur += b;
+      if (/[。！？!?…][」』）)]*$/.test(cur)) push();
+    }
+    push();
+  }
+  return out;
+}
+
+/**
+ * 把（整理過、或手動改過的）文字套回原本的字幕時間軸：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」；
+ * 新文字用 splitSentences 切成完整的句子，每一句依它在整段文字裡的位置比例對回原本的時間。
+ */
+export function retimeCues(old: [number, number, string][], text: string, maxChars: number): [number, number, string][] {
+  const lines = splitSentences(text, maxChars);
+  const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
+  const all = lines.reduce((n, l) => n + l.length, 0);
+  if (!old.length || !all) return [];
+  const timeAt = (frac: number) => {
+    let pos = Math.min(1, Math.max(0, frac)) * total;
+    for (const [s, e, t] of old) {
+      const len = Math.max(1, t.length);
+      if (pos <= len) return s + (pos / len) * (e - s);
+      pos -= len;
+    }
+    return old[old.length - 1]![1];
+  };
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  let at = 0;
+  return lines
+    .map((l) => {
+      const a = at / all;
+      at += l.length;
+      return [r2(timeAt(a)), r2(timeAt(at / all)), l.replace(/[，,、；;：:。]+$/, "").trim()] as [number, number, string];
+    })
+    .filter((c) => c[2]);
+}
+/** 這段文字的標點夠不夠多（夠＝可以照標點切成完整句子；不夠＝只能照講話停頓切）。 */
+export const hasPunctuation = (text: string) => (text.match(/[。！？!?，,、；;]/g)?.length ?? 0) >= Math.max(1, text.length / 45);
 
 // ---------- 逐字稿音檔容量（杜杜龍 2026-12-17；後台「逐字稿音檔容量」頁） ----------
 /** 一支永久保存的 YouTube 聲音檔。 */

@@ -370,4 +370,22 @@ test("手動修改逐字稿：字幕時間軸跟著換成改過的文字，時�
   assert.deepEqual(retimeCues(old, "", 18), []);
   const long = retimeCues(old, "一二三四五六七八九十一二三四五六七八九十一二三四五", 10);
   assert.ok(long.every((c) => c[2].length <= 10));
+  // 永久規則：不可以湊滿固定字數就切——沒有標點的長句要平均分，不是「滿 10 個字切一刀、剩下零頭」
+  assert.ok(Math.max(...long.map((c) => c[2].length)) - Math.min(...long.map((c) => c[2].length)) <= 1);
+});
+
+test("斷句永久規則：照標點切成完整句子，不照固定字數", async () => {
+  const { splitSentences, hasPunctuation } = await import("../src/contract/transcribe.ts");
+  const out = splitSentences("大銷售與服務。對，我們邀請到陳鴻文創辦人白金，他跟我們分享。因為其實鴻文哥在踏入這個環境之後，他一開始只是因為對料理有興趣才進來。", 18);
+  assert.equal(out[0], "大銷售與服務。");
+  assert.ok(out.every((l) => /[。！？，、]$/.test(l)), JSON.stringify(out)); // 每一句都停在標點，不會切在句子中間
+  assert.ok(hasPunctuation("好，謝謝。"));
+  assert.ok(!hasPunctuation("運勤進機那代表他的服務做得很好那甚至呢他把我們的把他的能力複製給他的夥伴"));
+});
+
+test("逐字稿搜尋：命中文字的前後文", async () => {
+  const { snippetOf, searchTerms } = await import("../src/core/transcript-search.ts");
+  assert.deepEqual(searchTerms("  淨水器  健管 "), ["淨水器", "健管"]);
+  const s = snippetOf("一二三四五六七八九十一二三四五六七八九十他原本只有用淨水器但是因為他的關係", ["淨水器"]);
+  assert.ok(s.startsWith("…") && s.includes("淨水器"));
 });

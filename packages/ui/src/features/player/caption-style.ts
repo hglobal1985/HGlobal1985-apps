@@ -97,15 +97,15 @@ export const sameCaptionStyle = (a: CaptionStyle, b: CaptionStyle) => JSON.strin
 export const captionDark = (st: CaptionStyle) => st.color === "#111111";
 /** 實際字體大小（px）。後台的「字幕字體大小 1～3 級」已不再使用（杜杜龍 2026-12-17：預設就是 26），參數留著只是相容舊呼叫。 */
 export const captionPx = (st: CaptionStyle, _adminSize?: number) => st.size ?? CAPTION_SIZES[0];
-/** 直式手機縮小字幕時用的比例基準（像素）：畫面寬度 ÷ 這個數字＝縮小比例。 */
-export const CAPTION_BASE_WIDTH = 800;
 /** 播放畫面比這個寬度窄＝直式手機的小畫面，才縮小字幕；其餘（手機橫式、平板、電腦）一律照設定的大小，不放大也不縮小。 */
 export const CAPTION_NARROW = 600;
+/** 直式手機小畫面的字幕縮成設定大小的幾倍（杜杜龍 2026-12-17：縮一半太小，改 75%）。 */
+export const CAPTION_NARROW_SCALE = 0.75;
 /**
- * 字幕縮放比例（杜杜龍 2026-12-17 第二次說明）：設定頁選的大小＝手機橫式全螢幕實際看到的大小，兩邊要一模一樣大（比例 1）。
- * 只有直式手機的小播放畫面才縮小：比例＝畫面寬度 ÷ 800，最小 0.5（一般手機直式寬約 390～412，等於縮成約一半）。寬度不知道（0）＝不縮放。
+ * 字幕縮放比例（杜杜龍 2026-12-17）：設定頁選的大小＝手機橫式全螢幕實際看到的大小，兩邊一模一樣大（比例 1）。
+ * 只有直式手機的小播放畫面才縮小，固定縮成 75%。寬度不知道（0）＝不縮放。
  */
-export const captionScale = (boxWidth: number) => (boxWidth > 0 && boxWidth < CAPTION_NARROW ? Math.max(0.5, boxWidth / CAPTION_BASE_WIDTH) : 1);
+export const captionScale = (boxWidth: number) => (boxWidth > 0 && boxWidth < CAPTION_NARROW ? CAPTION_NARROW_SCALE : 1);
 /** 字幕上下兩行的行距（字體大小的倍數）：要很緊密（杜杜龍 2026-12-17）。 */
 export const CAPTION_LINE_HEIGHT = 1.15;
 /** 底色（沒有底＝undefined）。 */
