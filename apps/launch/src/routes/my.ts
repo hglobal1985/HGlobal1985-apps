@@ -1023,12 +1023,13 @@ export const myRoutes: [string, RegExp, Handler][] = [
   // 我的邀請碼：安麗會員填過自己的會員編號才有（TW9475831）；安麗會員還沒填 → needNumber（按邀請時先請他填）；非安麗會員分享一般網址。
   ["GET", /^\/me\/invite-code$/, async (ctx) => {
     const s = requireMember(ctx);
-    if (s.kind !== "central") return { code: null, amway: false, needNumber: false };
+    if (s.kind !== "central") return { code: null, amway: false, business: false, needNumber: false };
     const view = await centralProfileView(s.sub, s.token).catch(() => null);
     const amway = view?.enabled === true;
     // 會員編號新規則（2026-12-15.1）：本人輸入的、或系統自動編號（非安麗會員、勾了不知道編號的消費者）都算有可用的編號。
     const has = !!view?.memberNumber || view?.numberAuto === true;
-    return { code: has ? await myInviteCode(ctx.env, s.sub) : null, amway, needNumber: !has };
+    // business＝安麗事業經營者（不是消費者）：邀請面板的「讓對方與我綁定」勾選只給他們（杜杜龍 2026-12-17）。
+    return { code: has ? await myInviteCode(ctx.env, s.sub) : null, amway, business: amway && view?.newcomer?.on !== true, needNumber: !has };
   }],
   // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
   ["POST", /^\/invite\/visit$/, async (ctx) => {

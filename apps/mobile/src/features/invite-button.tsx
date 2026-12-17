@@ -6,7 +6,7 @@ import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, sha
 import type { ShareParts } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
-import { AppText, Button, ShareIcon, TopBarButton } from "@/ui";
+import { AppText, Button, Check, ShareIcon, TopBarButton } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { useQrBright } from "@/lib/qr-bright";
 import { flashText } from "@/ui/flash-notice";
@@ -22,20 +22,19 @@ import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/membe
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
 /** beforeOpen＝打開面板前先做的檢查（例如我的最愛第一次分享要先填會員編號）；回 false 就不打開。 */
-export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen, inviteFallback }: { /** 我自己沒有邀請碼（沒登入等）時網址沿用的邀請碼（例：儲存櫃檔案頁沿用上傳者的，杜杜龍 2026-12-16）。 */ inviteFallback?: string | null; title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
+export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen }: { /** （2026-12-17 起不再使用：網址預設不帶邀請碼）我自己沒有邀請碼（沒登入等）時網址沿用的邀請碼（例：儲存櫃檔案頁沿用上傳者的，杜杜龍 2026-12-16）。 */ inviteFallback?: string | null; title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
-  // 安麗會員還沒填會員編號：先請他填（網址要帶邀請碼，杜杜龍 2026-12-15）；按取消就不分享。非安麗會員照常分享一般網址。
+  // 還沒填會員編號的安麗事業經營者：勾「讓對方與我綁定」時才請他填（杜杜龍 2026-12-17：網址預設不帶邀請碼，打開面板不再先問）。
   const numberGate = useMemberNumberGate(refreshMyInvite, INVITE_GATE_TEXT);
   const press = async () => {
     if (beforeOpen && !(await beforeOpen())) return;
-    if (myInvite().needNumber && !(await numberGate.check())) return;
     setOpen(true);
   };
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
-      {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} inviteFallback={inviteFallback} onClose={() => setOpen(false)} /> : null}
+      {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} onClose={() => setOpen(false)} canBind={async () => !myInvite().needNumber || (await numberGate.check())} /> : null}
       {numberGate.sheet}
     </>
   );
@@ -73,14 +72,17 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
   );
 }
 
-function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose, inviteFallback }: { inviteFallback?: string | null; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
+function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose, canBind }: { /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
   // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
   const path = perm && permPath ? permPath : mainPath;
   const permanent = perm && !!permPath;
-  // 永久網址（印在海報、QR Code）不帶邀請碼（杜杜龍 2026-12-15）：一般網址才帶 ?r=。
-  const mode = permanent ? false : inviteFallback ? { fallback: inviteFallback } : true;
+  // 網址預設不帶邀請碼（杜杜龍 2026-12-17）；安麗事業經營者勾了「讓對方與我綁定」才加 ?r=（QR Code、網址、複製、分享一起變）。每次打開都是沒勾；永久網址一律不帶。
+  const [bind, setBind] = useState(false);
+  const business = !!myInvite().business;
+  const mode = bind && !permanent;
+  const toggleBind = async (v: boolean) => setBind(v && (await canBind()));
   const url = shareUrl(path, mode);
   const copy = async () => {
     try {
@@ -119,6 +121,12 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose, 
             </Pressable>
           </View>
         </View>
+        {business ? (
+          <View style={{ alignSelf: "stretch", paddingHorizontal: space.md }}>
+            <Check label="讓對方與我綁定" value={mode} disabled={permanent} onChange={(v) => void toggleBind(v)} />
+            <AppText variant="caption" tone="muted">{permanent ? "永久網址不帶綁定，請先回到一般網址。" : "如果對方要註冊行動大學 App 會員時，安麗相關的欄位系統會自動帶入跟你填的一樣"}</AppText>
+          </View>
+        ) : null}
         {permPath && permPath !== mainPath ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: perm }} onPress={() => setPerm((v) => !v)} style={{ minHeight: 44, justifyContent: "center", alignSelf: "stretch" }}>
             <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{perm ? "▼ 永久網址（備用）：永遠不會變，適合印在海報、QR Code。再按一次回到一般網址" : "▶ 永久網址（備用）"}</AppText>

@@ -58,10 +58,10 @@ export const MODE_PARAM = "m=XL";
 /** 顯示用：網址只在「/」之後換行（杜杜龍 2026-12-07）；複製、分享仍用原網址。 */
 export const breakAtSlash = (url: string): string => url.replace(/\//g, "/\u200B");
 export const URL_WRAP_STYLE = { wordBreak: "normal", overflowWrap: "break-word" } as object;
-/** 分享網址要不要帶邀請碼：true＝帶我的；false＝不帶（永久網址）；{ fallback }＝帶我的，我沒有就帶 fallback（例：儲存櫃檔案沿用上傳者的，杜杜龍 2026-12-16）。 */
+/** 分享網址要不要帶邀請碼（預設不帶，杜杜龍 2026-12-17；只有邀請面板勾了「讓對方與我綁定」才傳 true）：true＝帶我的；false＝不帶（永久網址）；{ fallback }＝帶我的，我沒有就帶 fallback（例：儲存櫃檔案沿用上傳者的，杜杜龍 2026-12-16）。 */
 export type InviteMode = boolean | { fallback?: string | null };
-export function shareUrl(path: string, invite: InviteMode = true): string {
-  // 已登入的安麗會員：網址帶自己的邀請碼 ?r=TW9475831（杜杜龍 2026-12-15，lib/invite-link.ts）；永久網址不帶（invite＝false，杜杜龍 2026-12-15）。
+export function shareUrl(path: string, invite: InviteMode = false): string {
+  // 預設不帶邀請碼（杜杜龍 2026-12-17）；invite＝true 才加自己的邀請碼 ?r=TW9475831（lib/invite-link.ts）。
   const u = invite ? withInvite(absolute(path), typeof invite === "object" ? invite.fallback : null) : absolute(path);
   if (currentModeKey() !== "elder" || (typeof location !== "undefined" && !u.startsWith(location.origin))) return u; // 只加在自己網站的網址
   const [base = "", hash = ""] = u.split(/(?=#)/);
@@ -80,7 +80,7 @@ export const setShareSettings = (s: UiConfig["share"]) => {
  * parts＝名稱段落（依序系列、卡片、區塊、教材；空白略過、重複只留一個）；沒傳就只用 title 一段，傳空陣列＝沒有名稱（首頁邀請）。
  * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含文字）。
  */
-export async function shareLink(title: string, url: string, parts?: ShareParts, invite: InviteMode = true): Promise<"shared" | "copied" | "cancelled"> {
+export async function shareLink(title: string, url: string, parts?: ShareParts, invite: InviteMode = false): Promise<"shared" | "copied" | "cancelled"> {
   return shareText(title, shareMessage(shareSettings, shareUrl(url, invite), parts ?? [title]));
 }
 
