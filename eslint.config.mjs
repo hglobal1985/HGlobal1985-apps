@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import globals from 'globals';
 export default [
- {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
+ {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/launch/big-static/**' /* 字體與 PDF 閱讀元件（第三方壓縮檔），不檢查 */,'apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
  {linterOptions:{reportUnusedDisableDirectives:'off'}},
  js.configs.recommended,
  ...tseslint.configs.recommended,
