@@ -1,7 +1,7 @@
 /**
  * 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，規則見 docs/rules/member-central.md「邀請連結自動綁定介紹人」）：
  * - 邀請碼＝發送連結那位會員的「國碼兩碼＋安麗會員編號」（夫妻共用編號加 -1／-2），和 Line儲存櫃網址同一套（core/locker-code.ts）。
- * - 對方還沒登入時打開帶 ?r= 的網址：伺服器發一個裝置代號 cookie（最長 400 天），記下「這台裝置是誰邀請的」；第一個邀請的人算數。
+ * - 對方打開帶 ?r= 的網址：對方的瀏覽器自己記住第一個邀請碼；伺服器只記一筆點擊，**不記錄對方的裝置**（杜杜龍 2026-12-17 永久撤銷）。
  * - 對方登入、填會員資料時，「如何得知本App？」自動選「朋友介紹」、朋友名字帶入邀請人的真實本名（沒有本名用暱稱），對方可以改。
  * - 對方存好會員資料、朋友名字沒改 → 記一筆並通知邀請人（每位會員只通知一次）。
  */
@@ -10,17 +10,11 @@ import { lockerCodeOf, ownersByCode } from "./locker-code.ts";
 import { notify } from "./base.ts";
 import type { D1Database, Env } from "../d1.ts";
 
-export const INVITE_COOKIE = "hg_ivd";
 const CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
 export const validInviteCode = (v: unknown): v is string => typeof v === "string" && CODE_RE.test(v.trim());
 
-/** 請求裡的裝置代號（沒有回 null）。 */
-export function deviceIdOf(req: Request): string | null {
-  const m = /(?:^|;\s*)hg_ivd=([A-Za-z0-9-]{20,60})/.exec(req.headers.get("cookie") ?? "");
-  return m ? m[1]! : null;
-}
-/** 發給裝置的 cookie（只有伺服器讀得到，400 天＝瀏覽器允許的上限）。 */
-export const deviceCookie = (id: string) => `${INVITE_COOKIE}=${id}; Path=/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax`;
+// 【永久・不可誤改】不記錄對方的裝置（杜杜龍 2026-12-17 永久撤銷）：不發裝置代號 cookie、不存任何裝置識別；
+// 「是誰邀請的」只靠對方自己瀏覽器記住的邀請碼（前端 lib/invite-link.ts 的 hg:invite:ref），由畫面帶給伺服器。
 
 /** 邀請碼 → 邀請人（查不到、夫妻沒寫 -1／-2 分不出是誰回 null）。 */
 export async function inviterOf(env: Env, code: string): Promise<string | null> {
@@ -36,17 +30,11 @@ export function cleanClickPath(raw: unknown): string {
   const keep = query.split("&").filter((p) => p && !/^(r|t|v|m)=/.test(p));
   return `${path}${keep.length ? `?${keep.join("&")}` : ""}`.slice(0, 200);
 }
-/**
- * 記下這台裝置是誰邀請的：已經有紀錄就不動（第一個邀請的人算數）；每一次打開都記一筆點擊（邀請註冊頁的點擊次數）。
- * click＝這次打開的網址、標題與點的人的身份（逐連結統計）；bindDevice＝false（已登入的會員）只記點擊、不綁裝置。
- */
-export async function recordInviteVisit(db: D1Database, env: Env, deviceId: string, code: string, click: { path?: string; title?: string; identity?: ClickIdentity; visitor?: string } = {}, bindDevice = true): Promise<boolean> {
+/** 記一筆點擊（邀請成果統計）：打開的網址、標題與點的人的身份；不記裝置。自己點自己的不算。 */
+export async function recordInviteVisit(db: D1Database, env: Env, code: string, click: { path?: string; title?: string; identity?: ClickIdentity; visitor?: string } = {}): Promise<boolean> {
   const sub = await inviterOf(env, code);
-  if (!sub || sub === click.visitor) return false; // 自己點自己的連結不算
-  await db.batch([
-    ...(bindDevice ? [db.prepare("INSERT OR IGNORE INTO invite_devices (device_id, inviter_sub, code) VALUES (?, ?, ?)").bind(deviceId, sub, code.toUpperCase())] : []),
-    db.prepare("INSERT INTO invite_clicks (inviter_sub, device_id, path, title, identity) VALUES (?, ?, ?, ?, ?)").bind(sub, deviceId, click.path ?? "", (click.title ?? "").slice(0, 120), click.identity ?? "guest"),
-  ]);
+  if (!sub || sub === click.visitor) return false;
+  await db.prepare("INSERT INTO invite_clicks (inviter_sub, device_id, path, title, identity) VALUES (?, '', ?, ?, ?)").bind(sub, click.path ?? "", (click.title ?? "").slice(0, 120), click.identity ?? "guest").run();
   return true;
 }
 
@@ -70,16 +58,13 @@ export async function inviteNameOf(db: D1Database, env: Env, sub: string): Promi
   return ((await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string }>().catch(() => null))?.name ?? "").trim();
 }
 
-/** 這位會員是誰邀請的：先看裝置 cookie，沒有再用畫面帶來的邀請碼（瀏覽器記住的）；自己邀請自己不算。 */
-export async function referrerFor(db: D1Database, env: Env, me: string, deviceId: string | null, code: string | null): Promise<{ sub: string; code: string; name: string } | null> {
-  let row = deviceId ? await db.prepare("SELECT inviter_sub AS sub, code FROM invite_devices WHERE device_id = ?").bind(deviceId).first<{ sub: string; code: string }>().catch(() => null) : null;
-  if (!row && code && validInviteCode(code)) {
-    const sub = await inviterOf(env, code);
-    row = sub ? { sub, code: code.toUpperCase() } : null;
-  }
-  if (!row || row.sub === me) return null;
-  const name = await inviteNameOf(db, env, row.sub);
-  return name ? { sub: row.sub, code: row.code, name } : null;
+/** 這位會員是誰邀請的：用畫面帶來的邀請碼（對方瀏覽器自己記住的）；自己邀請自己不算。 */
+export async function referrerFor(db: D1Database, env: Env, me: string, code: string | null): Promise<{ sub: string; code: string; name: string } | null> {
+  if (!code || !validInviteCode(code)) return null;
+  const sub = await inviterOf(env, code);
+  if (!sub || sub === me) return null;
+  const name = await inviteNameOf(db, env, sub);
+  return name ? { sub, code: code.toUpperCase(), name } : null;
 }
 
 /** 對方用邀請連結註冊（第一次打開基本資料）：記一筆、通知邀請人（同一位會員只記一次、只通知一次）。 */
@@ -98,7 +83,7 @@ export type InviteLink = { path: string; title: string; clicks: number; amway: n
 export type InviteStats = { links: InviteLink[]; clicks: number; clicks30: number; devices: number; joined: number; done: number; people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[] };
 export async function inviteStats(db: D1Database, env: Env, me: string): Promise<InviteStats> {
   const [c, linkRows, rows] = await db.batch([
-    db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT device_id) AS d, SUM(CASE WHEN created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days') THEN 1 ELSE 0 END) AS m FROM invite_clicks WHERE inviter_sub = ?").bind(me),
+    db.prepare("SELECT COUNT(*) AS n, 0 AS d, SUM(CASE WHEN created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days') THEN 1 ELSE 0 END) AS m FROM invite_clicks WHERE inviter_sub = ?").bind(me),
     db.prepare("SELECT path, MAX(title) AS title, COUNT(*) AS n, SUM(identity = 'amway') AS a, SUM(identity = 'newcomer') AS w, SUM(identity = 'non') AS x, SUM(identity = 'guest' OR identity = '') AS g, MAX(created_at) AS at FROM invite_clicks WHERE inviter_sub = ? GROUP BY path ORDER BY n DESC, at DESC LIMIT 200").bind(me),
     db.prepare("SELECT ic.member_sub AS sub, ic.created_at AS at, ic.done_at AS done, COALESCE(mp.name, '') AS name, COALESCE(mp.avatar, '') AS avatar FROM invite_claims ic LEFT JOIN member_profiles mp ON mp.sub = ic.member_sub WHERE ic.inviter_sub = ? ORDER BY ic.created_at DESC LIMIT 500").bind(me),
   ]);

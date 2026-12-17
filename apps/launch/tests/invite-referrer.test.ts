@@ -19,47 +19,37 @@ test("邀請碼：訪客記裝置、查邀請人（第一個算數、自己不�
   const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
   const student = await login("demo-student");
 
-  // 格式不對、已登入：不記、不發 cookie。
+  // 不記錄對方的裝置（杜杜龍 2026-12-17 永久撤銷）：任何情況都不發 cookie、裝置對照表已刪除。
   assert.equal((await call<{ ok: boolean }>("POST", "/invite/visit", { body: { code: "abc" } })).data.ok, false);
-  const logged = await call<{ ok: boolean }>("POST", "/invite/visit", { token: student, body: { code: "TW9475831" } });
-  assert.equal(logged.data.ok, false);
-  assert.equal(logged.cookie, null);
-  // 訪客、格式正確：發裝置代號 cookie（400 天、只有伺服器讀得到）；測試環境查不到會員中心，所以不記。
-  const guest = await call<{ ok: boolean }>("POST", "/invite/visit", { body: { code: "TW9475831" } });
-  assert.match(guest.cookie ?? "", /^hg_ivd=[A-Za-z0-9-]{20,60}; Path=\/; Max-Age=34560000; HttpOnly; Secure; SameSite=Lax$/);
-  const cookie = guest.cookie!.split(";")[0]!;
-  const device = cookie.split("=")[1]!;
+  const guest = await call<{ ok: boolean }>("POST", "/invite/visit", { body: { code: "TW9475831", path: "/x" } });
+  assert.equal(guest.cookie, null, "不發裝置代號 cookie");
+  assert.equal((await call<{ ok: boolean }>("POST", "/invite/visit", { token: student, body: { code: "TW9475831" } })).cookie, null);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM invite_devices").first<{ n: number }>())?.n, 0, "不再寫入裝置對照表");
 
-  // 這台裝置已記下邀請人甲（第一個）；之後再記乙不會蓋掉。
   await env.DB.prepare("INSERT INTO member_profiles (sub, name) VALUES ('inviter-a', '王小明'), ('inviter-b', '李大華')").run();
-  await env.DB.prepare("INSERT OR IGNORE INTO invite_devices (device_id, inviter_sub, code) VALUES (?, 'inviter-a', 'TW111111')").bind(device).run();
-  await env.DB.prepare("INSERT OR IGNORE INTO invite_devices (device_id, inviter_sub, code) VALUES (?, 'inviter-b', 'TW222222')").bind(device).run();
   type Ref = { referrer: { code: string; name: string; fields: { system: string; center: string; plat: string; diam: string } } | null };
-  // 沒有 cookie、也沒帶邀請碼：查不到；訪客不能查。
+  // 沒帶邀請碼：查不到；訪客不能查。
   assert.equal((await call<Ref>("POST", "/me/invite-start", { token: student, body: {} })).data.referrer, null);
-  assert.equal((await call("POST", "/me/invite-start", { cookie, body: {} })).status, 401);
-  // 新會員第一次打開基本資料：找到邀請人甲（第一個），記一筆註冊並通知甲；回傳甲的四個欄位（測試環境查不到會員中心＝空字串）。
-  const ref = await call<Ref>("POST", "/me/invite-start", { token: student, cookie, body: {} });
-  assert.deepEqual(ref.data.referrer, { code: "TW111111", name: "王小明", fields: { system: "", center: "", plat: "", diam: "" } });
+  assert.equal((await call("POST", "/me/invite-start", { body: {} })).status, 401);
+  // 用邀請連結註冊：記一筆並通知邀請人甲（只一次）；之後打開基本資料帶入甲，別人的邀請不會蓋掉。
+  assert.equal(await claimInvite(env.DB, env, "demo-student", "小學員", "inviter-a"), true);
   const n = await env.DB.prepare("SELECT COUNT(*) AS n, MAX(body) AS body, MAX(link) AS link FROM notifications WHERE recipient_sub = 'inviter-a' AND type = 'invite'").first<{ n: number; body: string; link: string }>();
   assert.equal(n?.n, 1);
   assert.match(n?.body ?? "", /透過你的邀請連結註冊寰宇行動大學/);
   assert.equal(n?.link, "/invite");
-  // 再打開一次（還沒填完）：仍帶入同一位邀請人，不重複通知；別人的邀請不會蓋掉。
-  assert.equal((await call<Ref>("POST", "/me/invite-start", { token: student, cookie, body: {} })).data.referrer?.name, "王小明");
+  assert.equal((await call<Ref>("POST", "/me/invite-start", { token: student, body: {} })).data.referrer?.name, "王小明");
   assert.equal(await claimInvite(env.DB, env, "demo-student", "小學員", "inviter-b"), false);
   assert.equal(await claimInvite(env.DB, env, "inviter-a", "王小明", "inviter-a"), false);
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_sub = 'inviter-a' AND type = 'invite'").first<{ n: number }>())?.n, 1);
   // 填好基本資料後（done_at）不再自動帶入。
   await env.DB.prepare("UPDATE invite_claims SET done_at = '2026-12-15T00:00:00Z' WHERE member_sub = 'demo-student'").run();
-  assert.equal((await call<Ref>("POST", "/me/invite-start", { token: student, cookie, body: {} })).data.referrer, null);
+  assert.equal((await call<Ref>("POST", "/me/invite-start", { token: student, body: {} })).data.referrer, null);
 
   // 邀請註冊頁：點擊次數、不同裝置、註冊人數、完成人數與名單。
   await env.DB.prepare("INSERT INTO invite_clicks (inviter_sub, device_id) VALUES ('demo-student', 'd1'), ('demo-student', 'd1'), ('demo-student', 'd2')").run();
   await env.DB.prepare("INSERT INTO invite_claims (member_sub, inviter_sub) VALUES ('inviter-b', 'demo-student')").run();
   const st = await call<{ clicks: number; devices: number; joined: number; done: number; people: { name: string; doneAt: string | null }[] }>("GET", "/me/invites", { token: student });
   assert.equal(st.data.clicks, 3);
-  assert.equal(st.data.devices, 2);
   assert.equal(st.data.joined, 1);
   assert.equal(st.data.done, 0);
   assert.equal(st.data.people[0]?.name, "李大華");

@@ -99,7 +99,6 @@ export function InviteStatsBody() {
         <AppText variant="caption" tone="muted">包含你有史以來所有帶個人邀請碼的網址：專屬註冊連結，以及勾了「讓對方與我綁定」分享出去的每一個連結，全部合併計算。</AppText>
         <View style={styles.grid}>
           {stat("點擊次數", data.clicks, `最近 30 天 ${data.clicks30} 次`)}
-          {stat("打開的裝置", data.devices)}
           {stat("註冊人數", data.joined)}
           {stat("填好基本資料", data.done)}
         </View>
