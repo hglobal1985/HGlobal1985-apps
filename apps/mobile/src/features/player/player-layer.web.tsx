@@ -7,7 +7,7 @@ import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
-import { CENTER_PLAY_SIZE, CenterPlayButton } from "@/features/player/center-play-button";
+import { CENTER_PLAY_HIDE_MS, CENTER_PLAY_SIZE, CenterPlayButton } from "@/features/player/center-play-button";
 import { cueAt, useCaptions } from "./captions";
 import { CaptionText } from "@/features/player/caption-text";
 import { useCaptionStyle } from "@/features/player/caption-style";
@@ -32,10 +32,8 @@ function bottomEdge() {
   return bar ? bar.getBoundingClientRect().top / pageZoom() : window.innerHeight / pageZoom();
 }
 // 迷你播放器的按鈕：實心黑底白字（杜杜龍 2026-11-17：取消半透明）。
-/** 控制列與正中間特大播放／暫停鈕：播放中沒動作多久自動淡出（毫秒；杜杜龍 2026-12-17 由 2 秒改 2.5 秒）。 */
-const BAR_HIDE_MS = 2500;
-/** 疊在影片下緣的控制列大約多高（像素）：特大播放／暫停鈕要放在它上面的範圍正中間，不可以和它重疊。 */
-const BAR_SPACE = 62;
+/** 控制列與正中間播放／暫停鈕：播放中沒動作多久自動淡出（毫秒；杜杜龍 2026-12-17：跟 YouTube 自己的按鈕同步，約 3 秒）。 */
+const BAR_HIDE_MS = CENTER_PLAY_HIDE_MS;
 
 /**
  * Web 全站播放畫面層（只有一份、永遠存在）：
@@ -85,6 +83,7 @@ export function PlayerLayer() {
   const bigOnRef = useRef(false);
   const bigRef = useRef<HTMLDivElement>(null);
   const [boxH, setBoxH] = useState(0); // 播放框目前的高度：決定特大鈕放不放得下標準大小
+  const [boxW, setBoxW] = useState(0); // 播放框目前的寬度：字幕照它自動縮放（設定的大小以橫式全螢幕為準）
   const setBig = useCallback((v: boolean) => {
     bigOnRef.current = v;
     setBigOn(v);
@@ -140,11 +139,13 @@ export function PlayerLayer() {
       if (barTimer.current) clearTimeout(barTimer.current);
     };
   }, [pFull, fsOn, wakeBar]);
-  // 播放／暫停改變時重新計時：暫停＝控制列一直顯示，開始播放＝2.5 秒後隱藏。
+  // 播放／暫停改變時重新計時：暫停＝控制列一直顯示，開始播放＝約 3 秒後隱藏。
   useEffect(() => {
     playingRef.current = s.playing;
+    // YouTube 每次播放／暫停都會自己跳出它那顆藏不掉的按鈕（約 3 秒）：我們的實心黑色鈕同時出現、同時消失，把它蓋住（杜杜龍 2026-12-17）。
+    if (s.track?.mode === "youtube") setBig(true);
     wakeBar();
-  }, [s.playing, wakeBar]);
+  }, [s.playing, s.track?.mode, setBig, wakeBar]);
   const exitRef = useRef<(() => void) | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   // YouTube 影片上的點擊一律擋掉（杜杜龍永久指示：不讓使用者點到 YouTube 自己的按鈕與連結，播放暫停只用下方控制列）。
@@ -301,6 +302,8 @@ export function PlayerLayer() {
       {
         const hNow = Math.round(Number(css.split("|")[3]) || 0);
         setBoxH((v) => (v === hNow ? v : hNow));
+        const wNow = Math.round(Number(css.split("|")[2]) || 0);
+        setBoxW((v) => (v === wNow ? v : wNow));
       }
       box.style.clipPath = clip;
       if (css === last) return;
@@ -413,18 +416,18 @@ export function PlayerLayer() {
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
         <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
-          <CaptionText text={capText} adminSize={cap.size} />
+          <CaptionText text={capText} adminSize={cap.size} boxWidth={boxW} />
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
-        // 正中間的特大播放／暫停鈕（杜杜龍 2026-12-17）：放在控制列上方那一塊的正中間；外層不收觸控（上下滑照常捲動頁面），只有按鈕本身可以按。
+        // 正中間的播放／暫停鈕（杜杜龍 2026-12-17 第二次調整）：放在「整個畫面」的正中間（和 YouTube 自己那顆同一個位置，實心黑色把它整顆蓋住）；外層不收觸控（上下滑照常捲動頁面），只有按鈕本身可以按。
         // 讀取中（瓢蟲）與「轉橫式會自動全螢幕」提示出現時先不顯示，免得疊在一起。
-        <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: BAR_SPACE, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
           <div ref={bigRef} style={{ display: "flex" }}>
             <CenterPlayButton
               playing={s.playing}
               visible={barOn && !s.loading && !rotateHint && (bigOn || !s.playing)}
-              size={Math.max(56, Math.min(pFull || fsOn ? 128 : CENTER_PLAY_SIZE, (boxH || 999) - BAR_SPACE - 12))}
+              size={Math.max(56, Math.min(CENTER_PLAY_SIZE, (boxH || 999) - 12))}
               onPress={() => (engine.toggle(), setBig(true), wakeBar())}
             />
           </div>

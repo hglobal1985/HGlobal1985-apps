@@ -49,7 +49,7 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
         })}
         {item.media === "video" ? (
           <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="box-none">
-            <CenterPlayButton playing={s.playing} visible={big.visible && !s.loading} size={96} onPress={toggle} />
+            <CenterPlayButton playing={s.playing} visible={big.visible && !s.loading} onPress={toggle} />
           </View>
         ) : null}
       </StageFrame>

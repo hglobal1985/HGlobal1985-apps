@@ -60,9 +60,10 @@ export function useViewerCaptions(cap: ViewerCaptions | null | undefined, positi
 /** 疊在影片上的那一句字幕（位置與樣式照每個人的「字幕設定」）。 */
 function ViewerCaptionLine({ text, size }: { text: string; size: number }) {
   const st = useCaptionStyle();
+  const [w, setW] = useState(0);
   return (
-    <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, alignItems: "center", paddingHorizontal: 10 }, st.pos === "top" ? { top: 14 } : { bottom: 10 }]}>
-      <CaptionText text={text} adminSize={size} />
+    <View pointerEvents="none" onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))} style={[{ position: "absolute", left: 0, right: 0, alignItems: "center", paddingHorizontal: 10 }, st.pos === "top" ? { top: 14 } : { bottom: 10 }]}>
+      <CaptionText text={text} adminSize={size} boxWidth={w} />
     </View>
   );
 }
