@@ -11,6 +11,8 @@ import type { Handler } from "../api-core.ts";
 import { fail, notifyMerged, requireMember, type Ctx } from "../core/base.ts";
 import type { D1Database } from "../d1.ts";
 
+/** 訂閱人數的起始值（杜杜龍 2026-12-17：每個頻道一律從 688 起算，顯示＝688＋實際訂閱人數）。 */
+export const CHANNEL_SUBS_BASE = 688;
 export type ChannelState = { subs: number; subscribed: boolean; self: boolean; likes?: number; liked?: boolean };
 
 async function channelState(ctx: Ctx, owner: string, itemId = ""): Promise<ChannelState> {
@@ -21,7 +23,7 @@ async function channelState(ctx: Ctx, owner: string, itemId = ""): Promise<Chann
     itemId ? ctx.db.prepare("SELECT COUNT(*) AS n FROM locker_item_likes WHERE item_id = ?").bind(itemId).first<{ n: number }>() : null,
     itemId && me ? ctx.db.prepare("SELECT 1 AS ok FROM locker_item_likes WHERE item_id = ? AND member_sub = ?").bind(itemId, me).first() : null,
   ]);
-  return { subs: n?.n ?? 0, subscribed: !!mine, self: !!me && me === owner, ...(itemId ? { likes: likes?.n ?? 0, liked: !!liked } : {}) };
+  return { subs: CHANNEL_SUBS_BASE + (n?.n ?? 0), subscribed: !!mine, self: !!me && me === owner, ...(itemId ? { likes: likes?.n ?? 0, liked: !!liked } : {}) };
 }
 
 export const channelRoutes: [string, RegExp, Handler][] = [

@@ -21,13 +21,13 @@ test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（�
   await add("p1", "public");
 
   // 訪客看得到人數；訪客不能訂閱
-  assert.deepEqual((await call<St>("GET", "/channel/demo-student?item=p1")).data, { subs: 0, subscribed: false, self: false, likes: 0, liked: false });
+  assert.deepEqual((await call<St>("GET", "/channel/demo-student?item=p1")).data, { subs: 688, subscribed: false, self: false, likes: 0, liked: false });
   assert.equal((await call("POST", "/channel/demo-student/subscribe")).status, 401);
   // 不能訂閱自己
   assert.equal((await call("POST", "/channel/demo-student/subscribe", { token: student })).status, 400);
   assert.equal((await call<St>("GET", "/channel/demo-student", { token: student })).data.self, true);
   // 訂閱、按讚
-  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 1, subscribed: true, self: false });
+  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 689, subscribed: true, self: false });
   const liked = (await call<St>("POST", "/locker/items/p1/like", { token: desk })).data;
   assert.equal(liked.likes, 1);
   assert.equal(liked.liked, true);
@@ -52,7 +52,7 @@ test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（�
   assert.equal(n[0]!.link, "/people?sub=demo-student");
   assert.equal(await notifyChannels(db), 0, "通知過的不重發");
   // 取消訂閱
-  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 0, subscribed: false, self: false });
+  assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 688, subscribed: false, self: false });
 });
 
 test("更換內容：連結換網址、檔案換成另一個檔案；編號不變、逐字稿清掉、別人不能換", async () => {

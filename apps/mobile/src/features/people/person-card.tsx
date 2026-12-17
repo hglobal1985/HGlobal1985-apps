@@ -133,7 +133,7 @@ const COMPACT_H = 50;
  * 檔案分享頁（頻道）專用的縮小版名片卡，高 50。只有分享頁用；其他頁的資訊卡一律用上面的 PersonCard（全站統一），不要拿這個去取代。
  * 杜杜龍 2026-12-17 定案（取代同日較早的兩行版）：頭像（40，含等級泡泡）｜文字三行、行高最緊密（＝字的大小）：
  * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）。右邊不放獎章圖（杜杜龍 2026-12-17 移除）；年資等級泡泡縮成 0.8 倍。
- * 杜杜龍 2026-12-17 再改成兩行：第一行「名字・系統＋中心」（放大加粗、不寫「中心」兩個字、不顯示獎銜）、第二行「N位訂閱者」。
+ * 杜杜龍 2026-12-17 再改成兩行：第一行「名字・系統＋中心」（不寫「中心」兩個字、不顯示獎銜）、第二行「N位訂閱者」；兩行同顏色同大小（12 級灰字、不加粗不放大，杜杜龍 2026-12-17）。訂閱人數由後端從 688 起算。
  * 點頭像或文字＝到「認識他」頁；職稱不在這張卡顯示（在「認識他」頁）。
  */
 export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardData; onPress?: () => void; itemId?: string }) {
@@ -162,7 +162,7 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
           {data.sub ? <LevelBubble scale={0.8} level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <AppText numberOfLines={1} style={{ fontSize: 15, lineHeight: 17, fontWeight: "700" }}>{[name, line1].filter(Boolean).join(DOT)}</AppText>
+          <AppText tone="muted" numberOfLines={1} style={TXT}>{[name, line1].filter(Boolean).join(DOT)}</AppText>
           {data.sub ? <AppText tone="muted" numberOfLines={1} style={TXT}>{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText> : null}
         </View>
       </Pressable>
