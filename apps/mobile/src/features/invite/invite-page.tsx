@@ -22,6 +22,8 @@ type InviteData = {
   done: number;
   /** 被打開過的連結（逐連結統計，杜杜龍 2026-12-17）。 */
   links?: { path: string; title: string; clicks: number; amway: number; newcomer: number; non: number; guest: number; lastAt: string }[];
+  /** 點擊明細：每一次點擊各一列（杜杜龍 2026-12-17）。 */
+  recent?: { path: string; title: string; identity: string; at: string }[];
   people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[];
 };
 
@@ -29,6 +31,12 @@ const day = (iso: string) => {
   const d = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
   return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 };
+const dayTime = (iso: string) => {
+  const d = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const IDENTITY_LABEL: Record<string, string> = { amway: "事業經營者", newcomer: "會員消費者", non: "非安麗會員", guest: "訪客" };
 
 /**
  * 「邀請註冊」頁內容（杜杜龍 2026-12-15）：
@@ -135,6 +143,30 @@ export function InviteStatsBody() {
           <AppText tone="muted">還沒有人打開過你帶邀請碼的連結。</AppText>
         )}
         <AppText variant="caption" tone="muted">點標題可以直接打開那一頁。「訪客」＝還沒登入、分不出身份的人；自己點自己的連結不算。</AppText>
+      </View>
+      <View style={{ gap: space.sm }}>
+        <AppText variant="headline">點擊明細（最近 {(data.recent ?? []).length} 筆）</AppText>
+        {(data.recent ?? []).length ? (
+          <View style={[styles.link, { backgroundColor: c.surface, borderColor: c.border, gap: 0 }]}>
+            <View style={{ flexDirection: "row", gap: space.sm, paddingBottom: space.xs, borderBottomWidth: 1, borderColor: c.border }}>
+              <AppText variant="caption" tone="muted" style={{ width: 78 }}>時間</AppText>
+              <AppText variant="caption" tone="muted" style={{ flex: 1 }}>標題</AppText>
+              <AppText variant="caption" tone="muted" style={{ width: 70, textAlign: "right" }}>身份</AppText>
+            </View>
+            {(data.recent ?? []).map((r, i) => {
+              const name = r.path.startsWith("/join/") ? "專屬註冊連結" : r.title || r.path || "較早的紀錄";
+              return (
+                <Pressable key={i} accessibilityRole="link" accessibilityLabel={`打開：${name}`} disabled={!r.path} onPress={() => router.push(r.path as never)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: i ? 1 : 0, borderColor: c.border }}>
+                  <AppText variant="caption" tone="muted" style={{ width: 78 }}>{dayTime(r.at)}</AppText>
+                  <AppText numberOfLines={2} style={{ flex: 1, color: r.path ? c.accent : c.textMuted }}>{name}</AppText>
+                  <AppText variant="caption" tone="muted" style={{ width: 70, textAlign: "right" }}>{IDENTITY_LABEL[r.identity] ?? "訪客"}</AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <AppText tone="muted">還沒有點擊紀錄。</AppText>
+        )}
       </View>
       <View style={{ gap: space.sm }}>
         <AppText variant="headline">註冊名單（{data.people.length} 位）</AppText>

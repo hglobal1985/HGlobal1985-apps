@@ -8,6 +8,7 @@ import { lookupLegalNames, lookupPublicCodes, resolvePublicCode } from "../centr
 import { sharerPhotos } from "./sharers.ts";
 import { itemIdByShareKey } from "./locker-share-no.ts";
 import { rawUrl } from "./locker.ts";
+import { youtubeId } from "./series.ts";
 import type { D1Database, Env } from "../d1.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
@@ -58,13 +59,16 @@ export async function lockerShareCard(env: Env, db: D1Database, path: string, or
   let fileImage = "";
   if (m[2] && !/^line/i.test(m[2])) {
     const id = await itemIdByShareKey(db, sub, m[2]);
-    const it = id ? await db.prepare("SELECT name, kind, mime, r2_key, thumb_key, folder_id, level FROM locker_items WHERE id = ?").bind(id).first<{ name: string; kind: string; mime: string; r2_key: string | null; thumb_key: string | null; folder_id: string; level: string }>() : null;
+    const it = id ? await db.prepare("SELECT name, kind, mime, r2_key, thumb_key, folder_id, level, url FROM locker_items WHERE id = ?").bind(id).first<{ url: string | null; name: string; kind: string; mime: string; r2_key: string | null; thumb_key: string | null; folder_id: string; level: string }>() : null;
     if (it) {
       // 預覽圖要 JPEG／PNG（LINE 看不懂 AVIF／WebP）：縮圖一律是 JPEG；沒有縮圖的照片原檔是 JPEG／PNG 才用。
       const key = it.thumb_key ?? (it.kind === "image" && /jpe?g|png/i.test(it.mime) ? it.r2_key : null);
       // 私密檔案：預覽圖也不給（杜杜龍 2026-12-16：私密真的只有自己）。
       const img = key && it.level !== "private" ? await rawUrl(env, key).catch(() => null) : null;
       fileImage = img ? `${origin}${img}` : "";
+      // YouTube 連結沒有自己的縮圖檔：預覽圖用這支影片在 YouTube 的封面（杜杜龍 2026-12-17；換了連結就跟著換）。私密照舊不給。
+      const yt = !fileImage && it.level !== "private" && it.url ? youtubeId(it.url) : null;
+      if (yt) fileImage = `https://i.ytimg.com/vi/${encodeURIComponent(yt)}/hqdefault.jpg`;
       // 完全公開／知道連結的檔案（杜杜龍 2026-12-17）：第一行＝標題（檔名），第二行＝「XXX的頻道 | 寰宇大學」（XXX＝本名；頻道＝Line儲存櫃）。
       if (it.level === "public" || it.level === "link") {
         const [legal, lk] = await Promise.all([
