@@ -18,6 +18,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
+import { channelTitle } from "./channel-title";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
 import { BottomSheet } from "@/ui/bottom-sheet";
@@ -47,7 +48,7 @@ export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; li
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   // 分享專用展示頁（杜杜龍 2026-12-16）：拿分享連結進來、或進不了整個儲存櫃的人＝只看這一個檔案，標題改「分享的檔案」，返回回首頁。
   const shareMode = !!data && (!!data.viaShare || !data.canOpenLocker);
-  const head = <HeaderSlotScreen title={shareMode ? "分享的檔案" : LOCKER_NAME} backTo={shareMode ? "/" : "/finder"} />;
+  const head = <HeaderSlotScreen title={shareMode ? "分享的檔案" : channelTitle(data?.ownerName)} backTo={shareMode ? "/" : "/finder"} />;
   if (error && !data)
     return (
       <Screen>
@@ -123,7 +124,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
       <PageHeader
-        title={shareMode ? "分享的檔案" : LOCKER_NAME}
+        title={shareMode ? "分享的檔案" : channelTitle(data.ownerName)}
         shareTitle={it.name}
         path={href}
         shareParts={[it.name.replace(/\.txt$/i, "")]}

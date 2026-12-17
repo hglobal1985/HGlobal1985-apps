@@ -23,7 +23,7 @@ export function LockerCodeScreen({ code, path = "" }: { code: string; path?: str
   if (!data.owner)
     return (
       <View style={{ flex: 1 }}>
-        <HeaderSlotScreen title={LOCKER_NAME} backTo={personHref} />
+        <HeaderSlotScreen title="頻道" backTo={personHref} />
         <Screen wide>
           <EmptyState icon="file-tray-outline" title={data.choose.length ? "這個會員編號有兩位會員" : "找不到這個儲存櫃"} />
         </Screen>
@@ -39,7 +39,7 @@ export function LockerCodeScreen({ code, path = "" }: { code: string; path?: str
     );
   return (
     <View style={{ flex: 1 }}>
-      <HeaderSlotScreen title={LOCKER_NAME} backTo={personHref} />
+      <HeaderSlotScreen title="頻道" backTo={personHref} />
       <Screen wide>
         <LockerBody owner={data.owner} linkToken={k} startFolderId={data.folderId} alias key={`${data.owner}:${data.folderId}`} />
       </Screen>

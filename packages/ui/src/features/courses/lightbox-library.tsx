@@ -414,7 +414,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const showSettings = admin && view?.folder.kind !== "person" && view?.folder.kind !== "schedule" && view?.folder.kind !== "album" && view?.folder.kind !== "locker";
   const showUrl = !!data?.canEditUrl && !!urlNode;
   // 工具列標題＝目前這一層的名稱（杜杜龍 2026-12-16：相簿名稱不再放照片上方的膠囊，改顯示在上方工具列；每一層一致）。
-  const levelTitle = scope === "all" && key ? `搜尋「${q.trim()}」` : view ? (hasSubs && sub !== null ? subName : folderName(view.folder)) : inRecipe ? "食譜" : cur ? cur.label : undefined;
+  const levelTitle = scope === "all" && key ? `搜尋「${q.trim()}」` : view ? (hasSubs && sub !== null ? subName : view.folder.kind === "locker" ? `${folderName(view.folder)}的頻道` : folderName(view.folder)) : inRecipe ? "食譜" : cur ? cur.label : undefined;
   useHeaderSlot(
     1,
     showSettings || showUrl ? (

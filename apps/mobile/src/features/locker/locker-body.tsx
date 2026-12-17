@@ -3,6 +3,8 @@ import { sizeText } from "@/features/format";
 import { YoutubeLengthFill } from "./youtube-length";
 import { thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
+import { useHeaderSlot } from "@/ui/header-slot";
+import { channelTitle } from "./channel-title";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
@@ -61,7 +63,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const [inner, setInner] = useState(startFolderId ?? start?.folderId ?? "");
   const folderId = controlled ?? inner;
   const go = (id: string) => (onFolder ? onFolder(id) : setInner(id));
+  // 上方工具列標題＝「XXX的頻道」（杜杜龍 2026-12-17；頻道＝Line儲存櫃）。只有獨立的儲存櫃頁（alias）才改，「我」頁的工具列與按鈕照舊。
   const { data, error, loading, reload } = useApi<LockerView>(`/locker/view?owner=${encodeURIComponent(owner)}${folderId ? `&folder=${encodeURIComponent(folderId)}` : ""}${linkToken ? `&k=${encodeURIComponent(linkToken)}` : ""}`);
+  useHeaderSlot(-1, null, alias && data ? channelTitle(data.locker.ownerName) : undefined);
   // 最上層記下來，下次秒開（杜杜龍 2026-12-16；只記本人看得到的、不含「不公開連結」）。
   const { member: me } = useSession();
   useEffect(() => void (me && data && !folderId && !linkToken && saveLockerSnap(me.sub, lockerRootPath(owner), data)), [data]); // eslint-disable-line react-hooks/exhaustive-deps

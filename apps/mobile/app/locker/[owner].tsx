@@ -1,6 +1,5 @@
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
-import { LOCKER_NAME } from "@/api/client";
 import { LockerBody } from "@/features/locker/locker-body";
 import { Screen } from "@/ui";
 import { HeaderSlotScreen } from "@/ui/header-slot";
@@ -10,7 +9,7 @@ export default function LockerRoute() {
   const { owner, k } = useLocalSearchParams<{ owner: string; k?: string }>();
   return (
     <View style={{ flex: 1 }}>
-      <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />
+      <HeaderSlotScreen title="頻道" backTo="/finder" />
       <Screen wide>
         <LockerBody owner={String(owner ?? "")} linkToken={k} alias />
       </Screen>
