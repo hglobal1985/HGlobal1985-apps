@@ -338,4 +338,7 @@ export type TrAudioStats = {
   r2: { keptCount: number; keptBytes: number; truncated: boolean } | null;
   /** 全站雲端儲存每月免費額度（GB）與超過後每 GB 每月美金。 */
   price: { freeGb: number; usdPerGb: number };
+  /** Line儲存櫃逐字稿的進度（杜杜龍 2026-12-17：後台要看得到正在轉的檔案）：還沒轉完的全部＋最近轉好的 10 個。 */
+  jobs?: TrLockerJob[];
 };
+export type TrLockerJob = { itemId: string; name: string; owner: string; status: string; done: number; total: number; note: string; tries: number; updatedAt: string };
