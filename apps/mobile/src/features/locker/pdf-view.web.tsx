@@ -9,7 +9,7 @@ import { useBackToClose } from "@/lib/back-close";
  * - PdfViewer：全螢幕閱讀，下方「上一頁／下一頁」，手機返回鍵＝關閉。
  * 目前只支援 PDF；Word、PPT、Excel 還是開外部 App（之後要做再轉成 PDF）。
  */
-export const isPdfItem = (it: { name: string; mime?: string }) => /\.pdf$/i.test(it.name) || it.mime === "application/pdf";
+export const isPdfItem = (it: { name: string; mime?: string }) => /\.(pdf|ai)$/i.test(it.name) || it.mime === "application/pdf";
 
 type PdfPage = { getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: object) => { promise: Promise<void>; cancel: () => void } };
 type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage>; destroy: () => void };
