@@ -42,6 +42,7 @@ export function Screen({
   footer,
   top,
   topBar,
+  stage,
   hero,
   heroFooter,
   lead,
@@ -63,6 +64,8 @@ export function Screen({
   top?: ReactNode;
   /** 最上方的返回工具列（TopBar）：滿版、不受頁面左右留白影響，放在 top 功能列之前。 */
   topBar?: ReactNode;
+  /** 固定在頁面最上方的滿版區塊（例如 Line儲存櫃檔案頁上半部的預覽區，杜杜龍 2026-12-17）：不跟著內容捲動，下面的內容往上捲時會被它蓋住。 */
+  stage?: ReactNode;
   /** 頁面最上方的滿版封面（例如中心頁、系列頁的照片）：放在捲動內容最前面、跟著頁面一起上下捲動（杜杜龍 2026-12-06 永久：不再縮小、不再釘住）。 */
   hero?: ReactNode;
   /** 接在 hero 正下方的區塊（例如中心頁、系列頁的黃色公告列），同樣跟著捲動。 */
@@ -99,6 +102,7 @@ export function Screen({
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
     {topBar ? <View style={{ zIndex: 6 }}>{topBar}</View> : null}
+    {stage && !closed ? <View style={{ zIndex: 5 }}>{stage}</View> : null}
     {top && !closed ? (
       <View style={[styles.top, gutter, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: (header ? insets.top : 0) + space.sm }]}>
         <View style={[styles.topInner, maxW]}>{top}</View>

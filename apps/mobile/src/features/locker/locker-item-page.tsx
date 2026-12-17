@@ -1,28 +1,34 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
+import { useMemo, useState } from "react";
+import { View } from "react-native";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
+import { confirmDanger } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { PageHeader } from "@/features/page-header";
+import { PersonCardBySub } from "@/features/people/person-card";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen } from "@/ui";
+import { space } from "@/theme/tokens";
+import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, type IconName } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
-import { SafeImage as Image } from "@/ui/safe-image";
-import { VideoViewer } from "@/ui/video-viewer";
-import { PersonCardBySub } from "@/features/people/person-card";
-import { useMediaDuration, minSecText } from "./media-duration";
+import { SegmentTabs } from "@/ui/segment-tabs";
+import { TopBarButton } from "@/ui/top-bar";
+import { ItemPreview } from "./item-preview";
+import { lockerTrack } from "./item-track";
+import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
+import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
+import { minSecText, useMediaDuration } from "./media-duration";
+import { TextViewSheet, isTextItem } from "./text-sheet";
 import { TranscriptCard } from "./transcript-card";
-import { YouTubeViewer } from "./youtube-viewer";
-import { useLockerCaptions } from "./use-locker-captions";
-import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerHref, openItemFile } from "./locker-util";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的最愛」裡的儲存櫃檔案也連到這裡。
- * 版面（杜杜龍 2026-12-16）：上方工具列右邊＝「清單」「邀請」（PageHeader）；最上面分享者名片＋「開啟某某的儲存櫃」；檔案卡（照片、影片、音檔＝播放＋下載同一列，只有上傳者能下載）；留言板。
+ * 版面（杜杜龍 2026-12-17 定案，規則見 docs/rules/line-locker.md「檔案分享頁」）：
+ * 上半部＝預覽區（ItemPreview，固定佔螢幕一半、不跟著捲動）；下半部往上捲＝檔名 → 分享者名片 → 四個分頁「留言｜摘要｜逐字稿｜資訊」→ 內容。
+ * 上傳者的管理工具只在「編輯模式」出現（上方工具列右邊的「編輯／完成」）。
  */
 export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; linkToken?: string; /** 單一檔案分享連結的分享碼（網址 ?t=…，杜杜龍 2026-12-16）。 */ shareToken?: string }) {
   const { member } = useSession();
@@ -41,117 +47,118 @@ export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; li
       </Screen>
     );
   if (!data) return <Screen>{head}{loading ? <LoadingView /> : null}</Screen>;
-  return <ItemBody data={data} linkToken={linkToken} shareToken={shareToken} shareMode={shareMode} focus={typeof focus === "string" ? focus : undefined} />;
+  return <ItemBody data={data} linkToken={linkToken} shareToken={shareToken} shareMode={shareMode} focus={typeof focus === "string" ? focus : undefined} reload={reload} />;
 }
 
+type Tab = "comments" | "summary" | "transcript" | "info";
+
 /** 檔案頁內容（拆出來才能放「量影片長度」這類 hook）。 */
-function ItemBody({ data, linkToken, shareToken, shareMode, focus }: { data: LockerItemPage; linkToken?: string; shareToken?: string; shareMode: boolean; focus?: string }) {
+function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { data: LockerItemPage; linkToken?: string; shareToken?: string; shareMode: boolean; focus?: string; reload: () => void }) {
   const { c } = useTheme();
   const { member } = useSession();
   const [zoom, setZoom] = useState(false);
-  const [play, setPlay] = useState(false);
-  const it0 = data.item;
-  const captions = useLockerCaptions(play ? it0.id : null, linkToken, shareToken); // CC 字幕：按播放才抓
-  const duration = useMediaDuration(resolveUrl(it0.url), it0.durationSec, it0.kind === "video" || (it0.kind === "file" && it0.mime.startsWith("audio/")));
+  const [readText, setReadText] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [sheet, setSheet] = useState<null | "level" | "rename" | "move">(null);
   const it = data.item;
+  const ytId = lockerYoutubeId(it);
+  const audio = isLockerAudio(it);
+  const media = it.kind === "video" || audio;
+  const duration = useMediaDuration(resolveUrl(it.url), it.durationSec, media);
   // 靠分享碼進來的人再分享出去：沿用同一個分享碼，對方一樣看得到（杜杜龍 2026-12-16：拿到連結的人都可以看）。
   const href = data.viaShare && shareToken && !itemShareHref(it).includes("?t=") ? `${itemShareHref(it)}?t=${shareToken}` : itemShareHref(it);
-  const ratio = it.width && it.height ? Math.min(1.6, Math.max(0.5, it.height / it.width)) : 0.66;
-  const audio = it.kind === "file" && it.mime.startsWith("audio/");
-  const media = it.kind === "video" || audio;
-  // YouTube 影片連結（杜杜龍 2026-12-16）：像影片一樣有縮圖，直接在站內播放。
-  const ytId = lockerYoutubeId(it);
-  // 只有上傳者本人可以下載照片、影片、音檔（杜杜龍 2026-12-16）；不能下載時按鈕照樣顯示、灰色。
-  const canDownload = !!data.isUploader && !!(it.downloadUrl ?? it.url);
+  // 全站播放器的播放軌（影片、聲音檔、YouTube 才有）：小視窗按「放大」回到這一頁時帶著原本的分享碼。
+  const query = [linkToken ? `k=${encodeURIComponent(linkToken)}` : "", shareToken ? `t=${encodeURIComponent(shareToken)}` : ""].filter(Boolean).join("&");
+  const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const canEdit = data.can.edit;
+  const trText = data.transcript?.enabled ? (data.transcript.text ?? "") : "";
+  // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
+  const tabs: { key: Tab; label: string; off?: string }[] = [
+    { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
+    { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
+    { key: "transcript", label: "逐字稿", off: trText ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
+    { key: "info", label: "資訊" },
+  ];
+  const [picked, setPicked] = useState<Tab | null>(focus ? "comments" : null);
+  const tab = picked && !tabs.find((t) => t.key === picked)?.off ? picked : tabs.find((t) => !t.off)!.key;
+  const del = async () => {
+    if (!(await confirmDanger("刪除這個檔案？", `「${it.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
+    await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已刪除");
+  };
+  const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
+  const info: [string, string][] = [
+    ["類型", ytId ? "YouTube 影片" : audio ? "聲音檔" : isTextItem(it) ? "純文字" : LOCKER_KIND_LABEL[it.kind]],
+    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
+    ...(media || ytId ? ([["長度", minSecText(media ? duration : it.durationSec) || "—"]] as [string, string][]) : []),
+    ["日期", dateOnly(it.createdAt)],
+    ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`],
+  ];
   return (
-    <Screen>
-      {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader，杜杜龍 2026-12-16）：沒有自己邀請碼的人（沒登入等），邀請網址沿用上傳者的邀請碼。 */}
-      <PageHeader title={shareMode ? "分享的檔案" : LOCKER_NAME} shareTitle={it.name} path={href} shareParts={[`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]} addToList={{ kind: "locker", ref: it.id }} backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)} inviteFallback={data.uploaderInvite} />
-      {/* 最上面＝分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁看他填的資料，訪客也可以）＋「開啟某某的儲存櫃」（杜杜龍 2026-12-16）。 */}
-      <Card>
-        <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>分享者</AppText>
-        <PersonCardBySub sub={it.ownerSub} />
-        <Button variant="secondary" label={`開啟${data.ownerName}的儲存櫃`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
-        {data.canOpenLocker ? null : (
-          <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>
-            {data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}
-          </AppText>
-        )}
-      </Card>
-      <Card>
-        {ytId ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="播放影片" onPress={() => setPlay(true)} style={{ width: "100%", aspectRatio: 16 / 9, borderRadius: radius.md, overflow: "hidden", backgroundColor: "#000", alignItems: "center", justifyContent: "center" }}>
-            <Image source={{ uri: youtubeThumbUrl(ytId) }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" accessibilityIgnoresInvertColors />
-            <Icon name="play-circle" size={72} color="#fff" />
-          </Pressable>
-        ) : it.kind === "image" || it.kind === "video" ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={it.kind === "image" ? "看大圖" : "播放影片"} onPress={() => (it.kind === "image" ? setZoom(true) : setPlay(true))} style={{ width: "100%", aspectRatio: 1 / ratio, borderRadius: radius.md, overflow: "hidden", backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
-            {(it.kind === "image" ? it.url : it.thumbUrl) ? <Image source={{ uri: resolveUrl((it.kind === "image" ? it.url : it.thumbUrl)!) }} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
-            {it.kind === "video" ? <Icon name="play-circle" size={72} color="#fff" /> : null}
-          </Pressable>
-        ) : (
-          <View style={{ alignItems: "center", paddingVertical: space.lg }}>
-            <Icon name={fileIcon(it)} size={64} color={c.accent} />
-          </View>
-        )}
-        {/* 檔案名稱和下面兩行灰色小字同一個字級、同一個顏色（杜杜龍 2026-12-12）。影片、音檔在檔案大小旁邊同一列顯示長度（幾分幾秒）（杜杜龍 2026-12-16 改：大小和長度都要）。 */}
-        <AppText variant="callout" tone="muted">{it.name}</AppText>
-        <AppText variant="callout" tone="muted">
-          {[ytId ? "YouTube 影片" : audio ? "音檔" : LOCKER_KIND_LABEL[it.kind], ytId ? "" : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), media ? minSecText(duration) : ytId ? minSecText(it.durationSec) : "", dateOnly(it.createdAt)].filter(Boolean).join("・")}
-        </AppText>
-        <AppText variant="callout" tone="muted">
-          {data.ownerName}的{LOCKER_NAME}
-          {data.folderName ? ` › ${data.folderName}` : ""}
-        </AppText>
-        {/* AI 摘要（杜杜龍 2026-12-17）：逐字稿完成後自動寫的 200 字摘要，不用展開、看得到這一頁的人（含訪客）都看得到。 */}
-        {data.transcriptSummary ? (
-          <View style={{ gap: 2, borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: space.sm }}>
-            <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 摘要</AppText>
-            <AppText selectable style={{ lineHeight: 24 }}>{data.transcriptSummary}</AppText>
-          </View>
-        ) : null}
-        {ytId ? (
-          // YouTube 影片：站內播放＋到 YouTube 開啟，同一列左右各半。
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            <View style={{ flex: 1 }}>
-              <Button label="播放影片" icon="play" onPress={() => setPlay(true)} fullWidth />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button label="到 YouTube" icon="logo-youtube" disabled={!data.isUploader} onPress={() => openItemFile(it)} fullWidth />
-            </View>
-          </View>
-        ) : it.kind === "link" ? (
-          <Button label="開啟連結" icon="open-outline" onPress={() => openItemFile(it)} fullWidth />
-        ) : it.kind === "file" && !audio ? (
-          <Button label="下載檔案" icon="download-outline" onPress={() => openItemFile(it)} fullWidth />
-        ) : (
-          // 照片、影片、音檔：播放（看大圖）和下載同一個樣式、強制同一列左右各半（杜杜龍 2026-12-16）。
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            <View style={{ flex: 1 }}>
-              <Button label={it.kind === "image" ? "看大圖" : it.kind === "video" ? "播放影片" : "播放音檔"} icon={it.kind === "image" ? "expand-outline" : "play"} onPress={() => (it.kind === "image" ? setZoom(true) : setPlay(true))} fullWidth />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button label="下載" icon="download-outline" disabled={!canDownload} onPress={() => openItemFile(it)} fullWidth />
-            </View>
-          </View>
-        )}
-        {/* 原始 YouTube 網址只有上傳者本人拿得到（杜杜龍 2026-12-16：設成私密的影片網址不可外流）；其他人按鈕照樣顯示、灰色。 */}
-        {ytId && !data.isUploader ? <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以到 YouTube 開啟</AppText> : null}
-        {it.kind === "file" && !audio ? null : it.kind === "link" || canDownload ? null : (
-          <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>只有上傳者本人可以下載</AppText>
-        )}
-      </Card>
-      {/* AI 逐字稿（杜杜龍 2026-12-16）：影片、音檔才有；上傳者可以開關，打開後看得到檔案的人都能展開閱讀、下載、分享。 */}
-      {media || ytId ? <TranscriptCard itemId={it.id} name={it.name} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} /> : null}
-      {/* 檔案留言板（杜杜龍 2026-12-12 選款式一：檔案卡下面直接接留言板）：看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
-          只靠分享連結看到的人不顯示留言板（留言屬於儲存櫃裡的討論，杜杜龍 2026-12-16）。 */}
-      {data.viaShare ? null : <CommentBoard
-        courseId={`locker-${it.id}`}
-        focusId={focus}
-        board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }}
-      />}
+    <Screen stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} />} tight gap={space.md}>
+      {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
+      <PageHeader
+        title={shareMode ? "分享的檔案" : LOCKER_NAME}
+        shareTitle={it.name}
+        path={href}
+        shareParts={[`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]}
+        addToList={{ kind: "locker", ref: it.id }}
+        backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
+        inviteFallback={data.uploaderInvite}
+        editing={editing}
+        extra={canEdit ? <TopBarButton label={editing ? "完成" : "編輯"} onPress={() => setEditing((x) => !x)} /> : undefined}
+      />
+      <AppText variant="headline" selectable>{it.name.replace(/\.txt$/i, "")}</AppText>
+      {editing ? (
+        <>
+          {/* 編輯模式：上傳者的管理工具都在這裡（按了就生效；只有刪除要打字確認）。 */}
+          <Card>
+            <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />
+            <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
+            <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
+            <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} />
+          </Card>
+          {media || ytId ? (
+            <TranscriptCard itemId={it.id} name={it.name} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
+          ) : (
+            <Card>
+              <SheetRow leading={<Icon name="document-text-outline" size={22} color={c.textMuted} />} title="AI 逐字稿" subtitle="只有影片、聲音檔、YouTube 影片可以轉逐字稿" chevron={false} disabled onPress={() => undefined} />
+            </Card>
+          )}
+        </>
+      ) : (
+        <>
+          {/* 分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁，訪客也可以）。 */}
+          <PersonCardBySub sub={it.ownerSub} />
+          <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+          {tab === "comments" ? (
+            // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
+            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
+          ) : tab === "summary" ? (
+            <Card>
+              <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 摘要</AppText>
+              <AppText selectable style={{ lineHeight: 26 }}>{data.transcriptSummary}</AppText>
+            </Card>
+          ) : tab === "transcript" ? (
+            <TranscriptCard itemId={it.id} name={it.name} isUploader={false} transcript={data.transcript ?? null} durationSec={duration} fromAudio={!!ytId} />
+          ) : (
+            <Card>
+              {info.map(([k, v]) => (
+                <View key={k} style={{ flexDirection: "row", gap: space.md }}>
+                  <AppText tone="muted" style={{ width: 48 }}>{k}</AppText>
+                  <AppText selectable style={{ flex: 1 }}>{v}</AppText>
+                </View>
+              ))}
+              <Button variant="secondary" label={`開啟${data.ownerName}的儲存櫃`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
+              {data.canOpenLocker ? null : <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}</AppText>}
+            </Card>
+          )}
+        </>
+      )}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
-      {play ? ytId ? <YouTubeViewer videoId={ytId} title={it.name} captions={captions} onClose={() => setPlay(false)} /> : <VideoViewer uri={resolveUrl(it.url)} title={it.name} captions={captions} onClose={() => setPlay(false)} /> : null}
+      {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
+      {sheet === "level" ? <LevelSheet name={it.name} level={it.level} onClose={() => setSheet(null)} onPick={(l) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
+      {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}
+      {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api, type CaptionCue, type LessonCaptions } from "@/api/client";
-import type { Track } from "./engine.types";
+import { trackCaptionsPath, type Track } from "./engine.types";
 
 /**
  * CC 字幕（杜杜龍 2026-12-16）：教材的逐字稿有時間軸時，播放器可以開關字幕，照播放秒數顯示當下那一句。
@@ -27,7 +27,9 @@ const userChoice = (): boolean | null => {
 function load(t: Track) {
   if (state.key === t.key) return;
   set({ key: t.key, data: null });
-  api<LessonCaptions>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/captions`)
+  const path = trackCaptionsPath(t);
+  if (!path) return;
+  api<LessonCaptions>("GET", path)
     .then((data) => {
       if (state.key !== t.key) return;
       set({ data, on: userChoice() ?? data.defaultOn });

@@ -1,15 +1,13 @@
+import { router } from "expo-router";
 import { sizeText } from "@/features/format";
-import { YouTubeViewer } from "./youtube-viewer";
-import { useLockerCaptions } from "./use-locker-captions";
 import { YoutubeLengthFill } from "./youtube-length";
 import { thumbDateOf, thumbDateText } from "@/ui/thumb-duration";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { api, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, resolveUrl, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
-import { EdmLightbox, type LightboxItem } from "@/features/courses/edm-viewer";
 import { RowShare } from "@/features/courses/material-rows";
 import { confirmSheet } from "@/features/confirm";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
@@ -26,15 +24,12 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingLadybug, NoticeBox, SegmentTabs, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { VideoViewer } from "@/ui/video-viewer";
 import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
-import { ItemMenuSheet } from "./item-menu";
 import { LockerGrid } from "./locker-grid";
-import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, NameSheet } from "./locker-sheets";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
-import { isTextItem, TextViewSheet } from "./text-sheet";
-import { dateOnly, fileIcon, itemShareHref, linkHost, lockerPathUrl, openItemFile } from "./locker-util";
+import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerPathUrl } from "./locker-util";
 
 type SortBy = "up" | "file";
 /** 排序：兩顆按鈕（上傳日期／檔案日期）× 方向（新到舊／舊到新），預設上傳日期・新到舊（杜杜龍 2026-12-16）。 */
@@ -49,7 +44,7 @@ const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案�
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "renameItem"; it: LockerItem } | { t: "move"; it: LockerItem } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -74,12 +69,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 排序（杜杜龍 2026-12-16 選第二款膠囊）：上傳時間（預設）／檔案日期（活動日期＞拍攝日期＞上傳日期）；縮圖上的日期跟著換。
   const [sort, setSort] = useState<SortKey>(lockerSortPref);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [menu, setMenu] = useState<LockerItem | null>(null);
-  const [photo, setPhoto] = useState<number | null>(null);
-  const [video, setVideo] = useState<LockerItem | null>(null);
-  const [yt, setYt] = useState<{ id: string; name: string; itemId: string } | null>(null);
-  const captions = useLockerCaptions(video?.id ?? yt?.itemId, linkToken); // CC 字幕：打開播放視窗才抓
-  const [textItem, setTextItem] = useState<LockerItem | null>(null);
   const [fresh, setFresh] = useState(false);
   // 只重新讀儲存櫃清單，不重新整理整個頁面（杜杜龍 2026-12-12）。
   const refresh = async () => {
@@ -194,9 +183,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // YouTube 影片連結（杜杜龍 2026-12-16）和影片一樣排在縮圖格：有縮圖、播放鈕、長度，點了直接在站內播放。
   const media = items.filter((x) => x.kind === "image" || x.kind === "video" || !!lockerYoutubeId(x));
   const rows = items.filter((x) => (x.kind === "link" && !lockerYoutubeId(x)) || x.kind === "file");
-  const photos = media.filter((x) => x.kind === "image");
-  const lightbox: LightboxItem[] = photos.map((x) => ({ uri: x.url, title: x.name, ...(x.by ? { uploader: { name: x.by } } : {}), details: [{ label: "名稱", value: x.name }, { label: "大小", value: sizeText(x.bytes) }, ...(x.width ? [{ label: "尺寸", value: `${x.width} × ${x.height}` }] : []), { label: "日期", value: dateOnly(x.createdAt) }, ...(x.eventDate ? [{ label: "活動日期（AI 辨識）", value: x.eventDate }] : []), ...(x.text ? [{ label: "圖上的文字（AI 辨識）", value: x.text }] : [])] }));
-  const open = (it: LockerItem) => (lockerYoutubeId(it) ? setYt({ id: lockerYoutubeId(it)!, name: it.name, itemId: it.id }) : it.kind === "image" ? setPhoto(photos.findIndex((p) => p.id === it.id)) : it.kind === "video" || isLockerAudio(it) ? setVideo(it) : isTextItem(it) ? setTextItem(it) : openItemFile(it)); // 文字檔直接在面板看內容，不下載
+  // 點任何檔案、連結＝直接進它專屬的檔案分享頁（杜杜龍 2026-12-17：不再先跳上拉選單；播放、下載、管理都在那一頁）。
+  const open = (it: LockerItem) => router.push(`${itemHref(it.id)}${linkToken ? `?k=${encodeURIComponent(linkToken)}` : ""}` as never);
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   // 分享文字統一格式（杜杜龍 2026-12-12）：誰的Line儲存櫃 - 資料夾 - 檔名（寰宇行動大學）
   const shareParts = (it: LockerItem) => [data ? `${data.locker.ownerName}的${LOCKER_NAME}` : "", (it as LockerItem & { folderName?: string }).folderName ?? data?.folder?.name, it.name.replace(/\.txt$/i, "")];
@@ -319,7 +307,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
       {/* 縮圖格（兩指縮放、週月年分組、每格的圖示）都在 locker-grid.tsx。 */}
-      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={setMenu} /> : null}
+      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={open} /> : null}
       {rows.length ? (
         <Card style={LIST_CARD}>
           {rows.map((it) => (
@@ -335,9 +323,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
                 <RowButtons>
                   <RowAddToList target={{ kind: "locker", ref: it.id }} title={it.name} />
                   <RowShare label={`分享：${it.name}`} onShare={() => share(it)} />
-                  <Pressable accessibilityRole="button" accessibilityLabel={`「${it.name}」的選項`} hitSlop={6} onPress={() => setMenu(it)} style={styles.rowDots}>
-                    <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
-                  </Pressable>
                 </RowButtons>
               }
             />
@@ -345,8 +330,6 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </Card>
       ) : null}
 
-      {menu ? <ItemMenuSheet item={menu} shareParts={shareParts(menu)} canEdit={canEdit && menu.ownerSub === owner} onClose={() => setMenu(null)} onOpen={() => open(menu)} onChanged={reload} onRename={() => setSheet({ t: "renameItem", it: menu })} onMove={() => setSheet({ t: "move", it: menu })} /> : null}
-      {textItem ? <TextViewSheet item={textItem} onClose={() => setTextItem(null)} /> : null}
       {sheet?.t === "add" ? (
         <BottomSheet onClose={() => setSheet(null)}>
           <AppText variant="headline">新增到「{data.folder?.name ?? `${locker.ownerName}的${LOCKER_NAME}`}」</AppText>
@@ -366,24 +349,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
       {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增 YouTube 影片" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
-      {sheet?.t === "renameItem" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), reload())} /> : null}
-      {sheet?.t === "move" ? (
-        <MoveSheet
-          owner={owner}
-          current={sheet.it.folderId}
-          onClose={() => setSheet(null)}
-          onPick={(fid) => {
-            const it = sheet.it;
-            setSheet(null);
-            api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message));
-          }}
-        />
-      ) : null}
       {sheet?.t === "folderLevel" ? <LevelSheet name={sheet.f.name} folder level={sheet.f.level} onClose={() => setSheet(null)} onPick={(l) => void api("PUT", `/locker/folders/${sheet.f.id}`, { level: l }).then(() => (flashText(`已改成「${LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
-      {photo !== null && lightbox[photo] ? <EdmLightbox uri={lightbox[photo]!.uri} title={lightbox[photo]!.title} items={lightbox} index={photo} onClose={() => setPhoto(null)} /> : null}
-      {video ? <VideoViewer uri={resolveUrl(video.url)} title={video.name} captions={captions} onClose={() => setVideo(null)} /> : null}
-      {yt ? <YouTubeViewer videoId={yt.id} title={yt.name} captions={captions} onClose={() => setYt(null)} /> : null}
       {canEdit ? <YoutubeLengthFill items={data.items} onDone={reload} /> : null}
     </View>
   );

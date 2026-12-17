@@ -1,3 +1,4 @@
+import { lessonHref } from "@/lib/lesson-href";
 import type { Playback } from "@/api/client";
 
 export type TrackMode = "audio" | "video" | "youtube";
@@ -28,6 +29,11 @@ export type Track = {
   faces?: string[];
   /** 教材自己的封面圖（不含自動截圖、不含課程 EDM；小圓圖第二順位）。 */
   cover?: string | null;
+  /**
+   * 不是課程教材的播放來源（杜杜龍 2026-12-17：Line儲存櫃檔案分享頁也用全站同一個播放器）：
+   * href＝迷你播放器「放大」要回到哪一頁；captions＝CC 字幕去哪裡抓（null＝沒有字幕）。沒有 origin＝課程教材。
+   */
+  origin?: { href: string; captions: string | null };
 };
 
 export type Snapshot = {
@@ -66,7 +72,7 @@ export const trackMode = (p: Playback): TrackMode => (p.kind === "youtube" ? "yo
 /** 內容指紋：同一堂的播放內容沒變就相同（Mux 的簽章網址每次都不同，所以只看網址路徑）。 */
 export const playbackFingerprint = (p: Playback): string => `${p.kind}|${p.kind === "youtube" ? p.videoId : p.url.split("?")[0]}|${p.start ?? ""}|${p.end ?? ""}`;
 
-export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null; ownArt?: boolean; thumbSecond?: number; frame?: string; faces?: string[]; cover?: string | null }): Track {
+export function buildTrack(p: Playback, meta: { courseId: string; lessonId: string; title: string; subtitle: string; artwork: string | null; ownArt?: boolean; thumbSecond?: number; frame?: string; faces?: string[]; cover?: string | null; origin?: Track["origin"] }): Track {
   return { key: `${meta.courseId}:${meta.lessonId}`, fp: playbackFingerprint(p), ...meta, mode: trackMode(p), playback: p };
 }
 
@@ -77,3 +83,8 @@ export const resumeOf = (t: Track): number => t.playback.resumeAt ?? segmentOf(t
 
 
 
+
+/** 迷你播放器「放大」、音檔迷你列點標題要回到哪一頁：課程教材＝課程頁那一堂；其他來源（儲存櫃檔案）＝它自己的頁面。 */
+export const trackHref = (t: Track): string => t.origin?.href ?? lessonHref(t.courseId, t.lessonId);
+/** 這個播放軌的 CC 字幕網址（API 路徑）；null＝沒有字幕可抓。 */
+export const trackCaptionsPath = (t: Track): string | null => (t.origin ? t.origin.captions : `/courses/${t.courseId}/lessons/${t.lessonId}/captions`);
