@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
-import { ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Animated, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
 import { useFabVersion, visibleFab } from "@/lib/fab-registry";
@@ -43,6 +43,7 @@ export function Screen({
   top,
   topBar,
   stage,
+  stageCollapse,
   hero,
   heroFooter,
   lead,
@@ -66,6 +67,11 @@ export function Screen({
   topBar?: ReactNode;
   /** 固定在頁面最上方的滿版區塊（例如 Line儲存櫃檔案頁上半部的預覽區，杜杜龍 2026-12-17）：不跟著內容捲動，下面的內容往上捲時會被它蓋住。 */
   stage?: ReactNode;
+  /**
+   * 讓 stage 跟著往上捲慢慢縮小（杜杜龍 2026-12-17 檔案分享頁）：一開始高度 full，內容往上捲多少它就縮多少，縮到 min 就停住、固定在最上面。
+   * 給了這個，stage 的內容要自己撐滿外框（高度 100%）。
+   */
+  stageCollapse?: { full: number; min: number };
   /** 頁面最上方的滿版封面（例如中心頁、系列頁的照片）：放在捲動內容最前面、跟著頁面一起上下捲動（杜杜龍 2026-12-06 永久：不再縮小、不再釘住）。 */
   hero?: ReactNode;
   /** 接在 hero 正下方的區塊（例如中心頁、系列頁的黃色公告列），同樣跟著捲動。 */
@@ -97,12 +103,16 @@ export function Screen({
   const fabVer = useFabVersion();
   const [fabOn, setFabOn] = useState(false);
   useLayoutEffect(() => setFabOn(!!visibleFab()), [fabVer]);
+  // 會縮小的 stage：疊在捲動區上面，高度＝full − 捲動距離（最小 min）；捲動內容最前面留 full 的空白，所以畫面上 stage 的下緣永遠貼著內容。
+  const collapse = stage && stageCollapse && !closed ? stageCollapse : null;
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const span = collapse ? Math.max(1, collapse.full - collapse.min) : 1;
   const floatClear = scrollTop && fabOn ? 120 : scrollTop || fabOn ? 60 : 0;
   return (
     <FooterSlot.Provider value={setSlot}>
     <View style={{ flex: 1 }}>
     {topBar ? <View style={{ zIndex: 6 }}>{topBar}</View> : null}
-    {stage && !closed ? <View style={{ zIndex: 5 }}>{stage}</View> : null}
+    {stage && !closed && !collapse ? <View style={{ zIndex: 5 }}>{stage}</View> : null}
     {top && !closed ? (
       <View style={[styles.top, gutter, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: (header ? insets.top : 0) + space.sm }]}>
         <View style={[styles.topInner, maxW]}>{top}</View>
@@ -111,19 +121,26 @@ export function Screen({
     <View style={{ flex: 1 }}>
     <Scroller
       scrollRef={scrollRef}
-      onScroll={onScroll}
+      onScroll={collapse ? (e) => { scrollY.setValue(e.nativeEvent.contentOffset.y); onScroll(e); } : onScroll}
       onContentSizeChange={onContentSizeChange}
       onLayout={onScrollerLayout}
-      scrollEventThrottle={100}
+      scrollEventThrottle={collapse ? 16 : 100}
       refreshControl={refreshControl}
       style={{ flex: 1, backgroundColor: c.background }}
       contentContainerStyle={[
         styles.content,
         gutter,
-        { paddingTop: hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg), paddingBottom: space.xxl + floatClear },
+        { paddingTop: collapse ? 0 : (hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg)), paddingBottom: space.xxl + floatClear },
       ]}
       contentInsetAdjustmentBehavior="automatic"
     >
+      {collapse ? (
+        // 會縮小的 stage（杜杜龍 2026-12-17）：放在捲動內容裡、用「黏住」的方式——跟著頁面自然往上捲（所以在它上面滑也能捲動頁面），
+        // 捲到只剩 min 高就黏在最上面；裡面那層貼著下緣、高度＝full − 捲動距離，所以看起來是整塊慢慢縮小。
+        <View style={[{ alignSelf: "stretch", marginHorizontal: -(gutterOverride ?? lay.gutter), height: collapse.full, zIndex: 5, marginBottom: tight ? space.xs : space.lg }, Platform.OS === "web" ? ({ position: "sticky", top: -span } as object) : null]}>
+          <Animated.View style={{ position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden", height: scrollY.interpolate({ inputRange: [0, span], outputRange: [collapse.full, collapse.min], extrapolate: "clamp" }) }}>{stage}</Animated.View>
+        </View>
+      ) : null}
       {hasLead ? (
         <View style={{ alignSelf: "stretch", marginHorizontal: -(gutterOverride ?? lay.gutter), marginBottom: space.lg }}>
           {lead}

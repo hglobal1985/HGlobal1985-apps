@@ -325,3 +325,17 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
   cut();
   return cues;
 }
+
+// ---------- 逐字稿音檔容量（杜杜龍 2026-12-17；後台「逐字稿音檔容量」頁） ----------
+/** 一支永久保存的 YouTube 聲音檔。 */
+export type TrAudioFile = { videoId: string; bytes: number; /** 長度（秒；不知道＝0）。 */ seconds: number; createdAt: string; usedAt: string; /** 用在哪個教材／儲存櫃檔案（找不到＝空字串）。 */ title: string; /** 所屬課程（儲存櫃的＝「Line儲存櫃」；找不到＝空字串）。 */ where: string };
+export type TrAudioStats = {
+  /** 永久保存的 YouTube 聲音檔（永遠不刪）。 */
+  kept: { count: number; bytes: number; seconds: number; files: TrAudioFile[]; byMonth: { month: string; count: number; bytes: number }[] };
+  /** 轉文字時的暫存檔（轉完就刪）：儲存櫃上傳的聲音段、批次下載的暫存。正常接近 0。 */
+  temp: { partCount: number; partBytes: number; batchCount: number; batchBytes: number };
+  /** 雲端實際掃到的檔案（和上面的紀錄對帳；掃不完＝truncated）。 */
+  r2: { keptCount: number; keptBytes: number; truncated: boolean } | null;
+  /** 全站雲端儲存每月免費額度（GB）與超過後每 GB 每月美金。 */
+  price: { freeGb: number; usdPerGb: number };
+};

@@ -130,6 +130,13 @@ export default function MeScreen() {
       {features.manageSection ? <PreviewEntry member={member} /> : null}
       <SettingsMenu groups={groups} />
 
+      {/* 字幕設定（杜杜龍 2026-12-17）：會員與訪客都看得到、都可以用（記在這台裝置）。 */}
+      <Section title="顯示">
+        <Card style={{ paddingVertical: 0 }}>
+          <ListRow icon="chatbox-ellipses-outline" title="字幕設定" subtitle="CC 字幕的大小、顏色、字體、底色、框線，三種範本一按套用" onPress={() => router.push("/settings/captions")} />
+        </Card>
+      </Section>
+
       {member ? (
         <Section title="帳號">
           <Card style={{ paddingVertical: 0 }}>

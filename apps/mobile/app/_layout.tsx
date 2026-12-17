@@ -173,6 +173,7 @@ function AppStack() {
             <Stack.Screen name="admin/locker-level-bonus" options={{ title: "年資容量獎勵" }} />
             <Stack.Screen name="admin/transcribe-quota" options={{ title: "AI 逐字稿額度" }} />
             <Stack.Screen name="admin/yt-audio" options={{ title: "YouTube 取得聲音" }} />
+            <Stack.Screen name="admin/tr-audio" options={{ title: "逐字稿音檔容量" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
@@ -186,6 +187,7 @@ function AppStack() {
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />
             <Stack.Screen name="settings/notifications" options={{ title: "通知設定" }} />
+            <Stack.Screen name="settings/captions" options={{ title: "字幕設定" }} />
             <Stack.Screen name="settings/badge-set" options={{ title: "我的獎章樣式" }} />
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />

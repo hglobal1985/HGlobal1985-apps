@@ -8,6 +8,8 @@ import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
 import { cueAt, useCaptions } from "./captions";
+import { CaptionText } from "@/features/player/caption-text";
+import { useCaptionStyle } from "@/features/player/caption-style";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
@@ -400,13 +402,16 @@ export function PlayerLayer() {
   if (!yt) ytSrc.current = null;
   else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
+  const capStyle = useCaptionStyle();
   const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
   return createPortal(
     <>
     <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; endHold(); wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
       <style>{`@keyframes hg-spin{to{transform:rotate(360deg)}}${FRAME_KEYFRAMES}`}</style>
-      {pFull ? (
-        <button type="button" aria-label="縮小回原本大小" onClick={() => exitRef.current?.()} style={{ position: "absolute", top: 10, left: 10, zIndex: 5, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", minHeight: 44, padding: "0 16px", borderRadius: 22, border: 0, background: "rgba(0,0,0,0.55)", color: "#fff", font: "700 15px system-ui, sans-serif" }}>
+      {pFull || fsOn ? (
+        // 縮小鈕（杜杜龍 2026-12-17）：放右上角、有 X 圖案、比較大；data-fs-exit 讓「點一下升級真正全螢幕」不會搶走這一下。
+        <button type="button" data-fs-exit="1" aria-label="縮小回原本大小" onClick={() => exitRef.current?.()} style={{ position: "absolute", top: 12, right: 12, zIndex: 6, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", display: "flex", alignItems: "center", gap: 8, minHeight: 56, padding: "0 22px 0 16px", borderRadius: 28, border: "2px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.6)", color: "#fff", font: "700 19px system-ui, sans-serif", cursor: "pointer" }}>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           縮小
         </button>
       ) : null}
@@ -417,8 +422,8 @@ export function PlayerLayer() {
       ) : null}
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
-        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, bottom: barOn ? 66 : 10, zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s" }}>
-          <span style={{ maxWidth: "100%", padding: "3px 10px", borderRadius: 6, background: "rgba(0,0,0,0.72)", color: "#fff", font: `600 ${[15, 18, 22][cap.size - 1] ?? 18}px/1.4 system-ui, sans-serif`, textAlign: "center", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{capText}</span>
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
+          <CaptionText text={capText} adminSize={cap.size} />
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (

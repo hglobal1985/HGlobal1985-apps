@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { flashText } from "@/ui/flash-notice";
-import { AppText } from "@/ui/text";
+import { CaptionText } from "./caption-text";
+import { useCaptionStyle } from "./caption-style";
 
 /**
  * 全螢幕檢視視窗（VideoViewer、儲存櫃的 YouTubeViewer）用的 CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有字幕）。
@@ -52,10 +53,16 @@ export function useViewerCaptions(cap: ViewerCaptions | null | undefined, positi
   };
   return {
     cc: { on, available: has, onPress: () => (has ? toggle() : flashText("這支影片還沒有字幕")) },
-    overlay: text ? (
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 10, alignItems: "center", paddingHorizontal: 10 }}>
-        <AppText style={{ maxWidth: "100%", paddingVertical: 3, paddingHorizontal: 10, borderRadius: 6, overflow: "hidden", backgroundColor: "rgba(0,0,0,0.72)", color: "#fff", fontWeight: "600", fontSize: [15, 18, 22][cap.size - 1] ?? 18, lineHeight: ([15, 18, 22][cap.size - 1] ?? 18) * 1.4, textAlign: "center" }}>{text}</AppText>
-      </View>
-    ) : null,
+    overlay: text ? <ViewerCaptionLine text={text} size={cap.size} /> : null,
   };
+}
+
+/** 疊在影片上的那一句字幕（位置與樣式照每個人的「字幕設定」）。 */
+function ViewerCaptionLine({ text, size }: { text: string; size: number }) {
+  const st = useCaptionStyle();
+  return (
+    <View pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, alignItems: "center", paddingHorizontal: 10 }, st.pos === "top" ? { top: 14 } : { bottom: 10 }]}>
+      <CaptionText text={text} adminSize={size} />
+    </View>
+  );
 }

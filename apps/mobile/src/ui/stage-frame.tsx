@@ -1,5 +1,5 @@
 import { createContext, forwardRef, useContext, type ElementRef, type ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useLayout } from "@/theme/layout";
 import { SoftBackdrop, useSoftInfo } from "@/ui/soft-backdrop";
 
@@ -34,6 +34,17 @@ export const StageFrame = forwardRef<ElementRef<typeof View>, { children?: React
     </View>
   );
 });
+
+/**
+ * 舞台實際的高度（px）：手機 STAGE_PHONE_H、其他＝寬度的 16:9（最寬 useStageMax）。
+ * 檔案分享頁的預覽區縮到最小時就是這個高度（杜杜龍 2026-12-17：兩邊永遠一致，以後改課程封面高度這裡自動跟著變）。
+ */
+export function useStageHeight(): number {
+  const { size } = useLayout();
+  const { width } = useWindowDimensions();
+  const max = useStageMax();
+  return size === "compact" ? STAGE_PHONE_H : Math.round((Math.min(width, max ?? width) * 9) / 16);
+}
 
 /** 舞台的外框樣式（手機固定高度、其他 16:9）：舊版播放器等不走 StageFrame 的地方用它，比例只在這個檔案決定（杜杜龍 2026-12-05）。 */
 export function useStageBoxStyle(): { width: "100%"; aspectRatio?: number; height?: number } {

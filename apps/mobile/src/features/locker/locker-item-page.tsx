@@ -1,11 +1,12 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmDanger } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
+import { OfficeViewer, PdfViewer, isOfficeItem } from "./pdf-view";
 import { PageHeader } from "@/features/page-header";
 import { PersonCardBySub } from "@/features/people/person-card";
 import { useApi, useSession } from "@/state/session";
@@ -16,7 +17,9 @@ import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
-import { ItemPreview } from "./item-preview";
+import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
+import { useStageHeight } from "@/ui/stage-frame";
+import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
@@ -55,8 +58,12 @@ type Tab = "comments" | "summary" | "transcript" | "info";
 /** 檔案頁內容（拆出來才能放「量影片長度」這類 hook）。 */
 function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { data: LockerItemPage; linkToken?: string; shareToken?: string; shareMode: boolean; focus?: string; reload: () => void }) {
   const { c } = useTheme();
+  const stageMin = useStageHeight();
+  const { gutter } = useLayout();
+  const { height: winH } = useWindowDimensions();
   const { member } = useSession();
   const [zoom, setZoom] = useState(false);
+  const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sheet, setSheet] = useState<null | "level" | "rename" | "move">(null);
@@ -94,7 +101,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`],
   ];
   return (
-    <Screen stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} />} tight gap={space.md}>
+    <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
       <PageHeader
         title={shareMode ? "分享的檔案" : LOCKER_NAME}
@@ -127,9 +134,14 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         </>
       ) : (
         <>
-          {/* 分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁，訪客也可以）。 */}
-          <PersonCardBySub sub={it.ownerSub} />
-          <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+          {/* 分享者的名片卡：分享頁專用的縮小版（高 50；杜杜龍 2026-12-17），點了到「認識他」頁，訪客也可以。 */}
+          <PersonCardBySub sub={it.ownerSub} compact />
+          {/* 分頁列往上捲到預覽區下緣就黏住不動（杜杜龍 2026-12-17：捲到這裡就停，標籤永遠看得到）。 */}
+          <View style={[{ zIndex: 4, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
+            <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+          </View>
+          {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
+          <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 220) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
@@ -152,8 +164,10 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               {data.canOpenLocker ? null : <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}</AppText>}
             </Card>
           )}
+          </View>
         </>
       )}
+      {readPdf ? isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} onClose={() => setSheet(null)} onPick={(l) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
