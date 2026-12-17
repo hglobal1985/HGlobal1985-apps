@@ -70,6 +70,8 @@ const read = (): CaptionStyle => {
 let current: CaptionStyle | null = null;
 const listeners = new Set<() => void>();
 const get = () => (current ??= read());
+/** 目前的樣式（連續快按時用它當基準，才不會蓋掉上一下的修改）。 */
+export const getCaptionStyle = get;
 
 export function setCaptionStyle(next: CaptionStyle) {
   current = clean(next);

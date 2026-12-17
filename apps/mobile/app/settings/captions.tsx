@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 import { CaptionText } from "@/features/player/caption-text";
-import { CAPTION_COLORS, CAPTION_DEFAULT, CAPTION_FONTS, CAPTION_PRESETS, sameCaptionStyle, setCaptionStyle, useCaptionStyle, type CaptionFont, type CaptionStyle } from "@/features/player/caption-style";
+import { CAPTION_COLORS, CAPTION_DEFAULT, CAPTION_FONTS, CAPTION_PRESETS, getCaptionStyle, sameCaptionStyle, setCaptionStyle, useCaptionStyle, type CaptionFont, type CaptionStyle } from "@/features/player/caption-style";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
@@ -42,7 +42,7 @@ function Preview({ st, height, scale = 1, text = SAMPLE }: { st: CaptionStyle; h
 export default function CaptionSettingsScreen() {
   const { c } = useTheme();
   const st = useCaptionStyle();
-  const put = (p: Partial<CaptionStyle>) => setCaptionStyle({ ...st, ...p });
+  const put = (p: Partial<CaptionStyle>) => setCaptionStyle({ ...getCaptionStyle(), ...p });
   return (
     <Screen
       header={false}
