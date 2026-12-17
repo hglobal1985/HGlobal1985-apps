@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { LOCKER_NAME, type AlbumResolved } from "@/api/client";
+import { type AlbumResolved } from "@/api/client";
 import { AlbumPage } from "@/features/courses/album-page";
 import { LockerBody } from "@/features/locker/locker-body";
 import { setLockerStart } from "@/features/locker/locker-current";
@@ -38,7 +38,7 @@ export default function AlbumPathRoute() {
   if (solo)
     return (
       <View style={{ flex: 1 }}>
-        <HeaderSlotScreen title={LOCKER_NAME} backTo="/finder" />
+        <HeaderSlotScreen title="頻道" backTo="/finder" />
         <Screen wide>
           <LockerBody owner={data.owner!} linkToken={k} folderId={undefined} alias key={`${data.owner}:${data.lockerFolderId ?? ""}`} />
         </Screen>

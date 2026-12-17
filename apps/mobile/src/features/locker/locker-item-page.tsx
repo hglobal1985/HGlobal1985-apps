@@ -18,6 +18,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
+import { channelTitle } from "./channel-title";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
 import { BottomSheet } from "@/ui/bottom-sheet";
@@ -25,6 +26,7 @@ import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
+import { engine } from "@/features/player/engine";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles } from "./locker-upload";
 import { useUiConfig } from "@/state/ui-config";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
@@ -47,7 +49,7 @@ export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; li
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   // 分享專用展示頁（杜杜龍 2026-12-16）：拿分享連結進來、或進不了整個儲存櫃的人＝只看這一個檔案，標題改「分享的檔案」，返回回首頁。
   const shareMode = !!data && (!!data.viaShare || !data.canOpenLocker);
-  const head = <HeaderSlotScreen title={shareMode ? "分享的檔案" : LOCKER_NAME} backTo={shareMode ? "/" : "/finder"} />;
+  const head = <HeaderSlotScreen title={shareMode ? "分享的檔案" : channelTitle(data?.ownerName)} backTo={shareMode ? "/" : "/finder"} />;
   if (error && !data)
     return (
       <Screen>
@@ -86,6 +88,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   // 全站播放器的播放軌（影片、聲音檔、YouTube 才有）：小視窗按「放大」回到這一頁時帶著原本的分享碼。
   const query = [linkToken ? `k=${encodeURIComponent(linkToken)}` : "", shareToken ? `t=${encodeURIComponent(shareToken)}` : ""].filter(Boolean).join("&");
   const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 逐字稿檢視模式點文字＝跳到那一句的時間（杜杜龍 2026-12-17）：已經在播這一個就直接跳，還沒播就從那一秒開始播。
+  const seekTo = (sec: number) => {
+    if (!track) return;
+    const cur = engine.getSnapshot().track;
+    if (cur?.key === track.key && cur.fp === track.fp) engine.seek(sec);
+    else void engine.request({ ...track, playback: { ...track.playback, resumeAt: sec } });
+  };
   const canEdit = data.can.edit;
   const trText = data.transcript?.enabled ? (data.transcript.text ?? "") : "";
   // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
@@ -123,7 +132,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
       <PageHeader
-        title={shareMode ? "分享的檔案" : LOCKER_NAME}
+        title={shareMode ? "分享的檔案" : channelTitle(data.ownerName)}
         shareTitle={it.name}
         path={href}
         shareParts={[it.name.replace(/\.txt$/i, "")]}
@@ -164,18 +173,21 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           ) : tab === "summary" ? (
             <Card>
               {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
-              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
-                <AppText selectable style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{data.transcriptSummary}</AppText>
+              {/* 文字繞著右上角的按鈕排（杜杜龍 2026-12-17）：按鈕靠右浮動、放在文字前面，前幾行讓開按鈕，下面的行排滿整個寬度（網頁用 float；App 版維持左右並排）。 */}
+              <View style={Platform.OS === "web" ? ({ display: "block" } as object) : { flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm }}>
+                <View style={Platform.OS === "web" ? ({ float: "right", marginLeft: space.sm, marginBottom: 2 } as object) : null}>
                 {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : (
                   // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
                   <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(data.transcriptSummary ?? "").then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
                     <Icon name="copy-outline" size={26} color={c.accent} />
                   </Pressable>
                 )}
+                </View>
+                <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{data.transcriptSummary}</AppText>
               </View>
             </Card>
           ) : tab === "transcript" ? (
-            <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard key={editing ? "edit" : "view"} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
               {info.map(([k, v, on]) => (
