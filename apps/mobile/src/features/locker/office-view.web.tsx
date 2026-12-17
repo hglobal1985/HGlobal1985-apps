@@ -196,7 +196,7 @@ export function OfficePreview({ url, name }: { url: string; name: string }) {
 }
 
 const TAB = { ...BTN, minHeight: 44, borderRadius: 22, padding: "0 16px", font: "700 15px system-ui, sans-serif", whiteSpace: "nowrap", flexShrink: 0 } as const;
-/** 全螢幕看文件：下方「大小」拉桿（50%～400%），手機可兩指開合；手機返回鍵＝關閉。 */
+/** 全螢幕看文件：下方「大小」拉桿（10%～400%；簡報縮到 100% 以下＝小縮圖牆），手機可兩指開合；手機返回鍵＝關閉。 */
 export function OfficeViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const kind = kindOf(title);
   const [zoom, setZoom] = useState(1);
@@ -221,7 +221,7 @@ export function OfficeViewer({ url, title, onClose }: { url: string; title: stri
           {notes.length || sh.sheet?.cut ? <div style={{ color: "#c9d1cd", font: "13px system-ui, sans-serif", paddingBottom: 6 }}>{sh.sheet?.cut ? "表格很大，只顯示前 2000 列、60 欄；" : ""}{notes.join("、")}{notes.length || sh.sheet?.cut ? "，要看完整內容請按「下載」。" : ""}</div> : null}
           <label style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", font: "700 15px system-ui, sans-serif" }}>
             <span style={{ whiteSpace: "nowrap" }}>大小</span>
-            <input type="range" aria-label="放大縮小" min={50} max={400} step={10} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} style={{ flex: 1, height: 32, accentColor: "#2e8b57" }} />
+            <input type="range" aria-label="放大縮小" min={10} max={400} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} style={{ flex: 1, height: 32, accentColor: "#2e8b57" }} />
             <span style={{ width: 52, textAlign: "right" }}>{Math.round(zoom * 100)}%</span>
           </label>
         </div>

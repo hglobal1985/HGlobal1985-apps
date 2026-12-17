@@ -11,7 +11,27 @@ let base = 1; // 讓文件寬度剛好貼齊畫面的倍數
 let preview = false;
 let freeLast = null; // 釋放上一份簡報佔用的圖片記憶體
 const tell = (m) => parent.postMessage({ hgOffice: 1, ...m }, "*");
+const ZMIN = 0.1;
+const GAP = 8;
+/** 簡報縮到 100% 以下＝小縮圖牆：一列放幾張（50%＝2 張、25%＝4 張、10%＝10 張）。 */
+const cols = () => (zoom >= 0.95 ? 1 : Math.min(10, Math.max(2, Math.round(1 / zoom))));
+const resetDeck = (deck) => {
+  const pw = deck && deck.firstElementChild ? deck.firstElementChild.offsetWidth : 0;
+  if (pw) deck.style.cssText = `width:${pw}px;padding:8px;box-sizing:content-box;`;
+};
 const apply = () => {
+  const deck = root.querySelector(".hg-pptx");
+  const n = deck && !preview ? cols() : 1;
+  if (deck && n > 1) {
+    const pw = deck.firstElementChild ? deck.firstElementChild.offsetWidth : 0;
+    if (pw) {
+      const w = n * pw + (n - 1) * GAP;
+      deck.style.cssText = `display:flex;flex-wrap:wrap;align-content:flex-start;column-gap:${GAP}px;width:${w}px;padding:${GAP}px;box-sizing:content-box;cursor:pointer;`;
+      root.style.zoom = String(window.innerWidth / (w + GAP * 2));
+      return;
+    }
+  }
+  resetDeck(deck);
   root.style.zoom = String(base * zoom);
 };
 /** 文件裡的連結只留一般網址，其他（會執行程式的）一律拿掉；多餘的可執行元素也移除。 */
@@ -26,6 +46,7 @@ function clean() {
   });
 }
 function fit() {
+  resetDeck(root.querySelector(".hg-pptx"));
   root.style.zoom = "1";
   const w = root.scrollWidth;
   base = w > window.innerWidth ? window.innerWidth / w : 1;
@@ -63,7 +84,7 @@ window.addEventListener("message", (ev) => {
   const m = ev.data;
   if (!m || m.hgOffice !== 1) return;
   if (m.type === "zoom") {
-    zoom = Math.min(4, Math.max(0.5, Number(m.zoom) || 1));
+    zoom = Math.min(4, Math.max(ZMIN, Number(m.zoom) || 1));
     apply();
   } else if (m.type === "render") {
     render(m).then(
@@ -81,12 +102,25 @@ window.addEventListener("touchstart", (e) => {
 window.addEventListener("touchmove", (e) => {
   if (!pinch || e.touches.length !== 2) return;
   e.preventDefault();
-  zoom = Math.min(4, Math.max(0.5, (pinch.z * dist(e.touches)) / pinch.d));
+  zoom = Math.min(4, Math.max(ZMIN, (pinch.z * dist(e.touches)) / pinch.d));
   apply();
   tell({ type: "zoom", zoom });
 }, { passive: false });
 window.addEventListener("touchend", () => {
   pinch = null;
 });
+// 縮圖牆裡點一頁＝回到 100% 並捲到那一頁
+root.addEventListener("click", (e) => {
+  const deck = root.querySelector(".hg-pptx");
+  if (!deck || preview || cols() < 2) return;
+  let page = e.target;
+  while (page && page.parentElement !== deck) page = page.parentElement;
+  if (!page) return;
+  e.preventDefault();
+  zoom = 1;
+  apply();
+  tell({ type: "zoom", zoom });
+  page.scrollIntoView({ block: "start" });
+}, true);
 window.addEventListener("pagehide", () => freeLast?.());
 tell({ type: "ready" });
