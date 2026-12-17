@@ -40,7 +40,7 @@ const openDoc = (url: string) => {
 };
 
 /** 把第 n 頁畫進畫布（寬度配合外框，高解析度）。回傳總頁數。 */
-function usePdfPage(url: string, n: number, fit: "width" | "contain") {
+function usePdfPage(url: string, n: number, fit: "width" | "contain", zoom = 1) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const [state, setState] = useState<{ pages: number; error: boolean; busy: boolean }>({ pages: 0, error: false, busy: true });
   useEffect(() => {
@@ -56,8 +56,9 @@ function usePdfPage(url: string, n: number, fit: "width" | "contain") {
         const base = page.getViewport({ scale: 1 });
         const bw = box.clientWidth || 360;
         const bh = box.clientHeight || 480;
-        const css = fit === "contain" ? Math.min(bw / base.width, bh / base.height) : bw / base.width;
-        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        const css = (fit === "contain" ? Math.min(bw / base.width, bh / base.height) : bw / base.width) * zoom;
+        // 放大時畫得更細，但畫布最寬 4096 點，避免手機記憶體不夠。
+        const dpr = Math.min(3, window.devicePixelRatio || 1, 4096 / (base.width * css));
         const vp = page.getViewport({ scale: css * dpr });
         cv.width = Math.round(vp.width);
         cv.height = Math.round(vp.height);
@@ -75,7 +76,7 @@ function usePdfPage(url: string, n: number, fit: "width" | "contain") {
       dead = true;
       task?.cancel();
     };
-  }, [url, n, fit]);
+  }, [url, n, fit, zoom]);
   return { ref, ...state };
 }
 
@@ -91,14 +92,61 @@ export function PdfFirstPage({ url, fallback }: { url: string; /** 讀不出來�
 }
 
 const BTN = { minHeight: 52, minWidth: 104, padding: "0 18px", borderRadius: 26, border: 0, background: "#2e8b57", color: "#fff", font: "800 17px system-ui, sans-serif", cursor: "pointer" } as const;
+const ZOOM_MAX = 4;
 export function PdfViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const [n, setN] = useState(1);
-  const p = usePdfPage(url, n, "width");
+  // 放大倍數（杜杜龍 2026-12-17）：手機用兩指開合、電腦用下方的橫向拉桿（100%～400%）；放大後可以左右上下拖著看。
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
+  zoomRef.current = zoom;
+  const p = usePdfPage(url, n, "width", zoom);
   const scroller = useRef<HTMLDivElement | null>(null);
   useBackToClose(onClose);
+  // 兩指開合：過程中先直接拉大／縮小畫面（順），手指放開才用新的倍數重畫清楚。
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let start = 0;
+    let from = 1;
+    let live = 1;
+    let w0 = 0;
+    let h0 = 0;
+    const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const down = (e: TouchEvent) => {
+      const cv = p.ref.current;
+      if (e.touches.length !== 2 || !cv) return;
+      start = dist(e);
+      from = live = zoomRef.current;
+      w0 = cv.clientWidth;
+      h0 = cv.clientHeight;
+    };
+    const move = (e: TouchEvent) => {
+      const cv = p.ref.current;
+      if (e.touches.length !== 2 || !start || !cv) return;
+      e.preventDefault();
+      live = Math.min(ZOOM_MAX, Math.max(1, from * (dist(e) / start)));
+      cv.style.width = `${Math.round((w0 * live) / from)}px`;
+      cv.style.height = `${Math.round((h0 * live) / from)}px`;
+    };
+    const up = () => {
+      if (!start) return;
+      start = 0;
+      setZoom(Math.round(live * 20) / 20);
+    };
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", up);
+    el.addEventListener("touchcancel", up);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", up);
+      el.removeEventListener("touchcancel", up);
+    };
+  }, [p.ref]);
   const go = (d: number) => {
     setN((v) => Math.min(Math.max(1, v + d), p.pages || 1));
-    scroller.current?.scrollTo({ top: 0 });
+    scroller.current?.scrollTo({ top: 0, left: 0 });
   };
   const first = n <= 1;
   const last = !!p.pages && n >= p.pages;
@@ -111,16 +159,23 @@ export function PdfViewer({ url, title, onClose }: { url: string; title: string;
           關閉
         </button>
       </div>
-      <div ref={scroller} style={{ flex: 1, overflow: "auto", WebkitOverflowScrolling: "touch" }}>
-        <div style={{ width: "100%", minHeight: "100%", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
+      <div ref={scroller} style={{ flex: 1, overflow: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-x pan-y" }}>
+        <div style={{ minWidth: "100%", minHeight: "100%", width: "max-content", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
           <canvas ref={p.ref} style={{ background: "#fff", display: "block" }} />
         </div>
         {p.error ? <div style={{ color: "#fff", padding: 24, textAlign: "center", font: "16px system-ui, sans-serif" }}>這份文件讀不出來，請改按「下載」。</div> : null}
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px)", background: "#141716" }}>
-        <button type="button" onClick={() => go(-1)} disabled={first} style={{ ...BTN, opacity: first ? 0.4 : 1 }}>上一頁</button>
-        <div aria-live="polite" style={{ color: "#fff", font: "700 17px system-ui, sans-serif" }}>{p.pages ? `${n} / ${p.pages}` : "讀取中…"}</div>
-        <button type="button" onClick={() => go(1)} disabled={last} style={{ ...BTN, opacity: last ? 0.4 : 1 }}>下一頁</button>
+      <div style={{ padding: "8px 12px calc(env(safe-area-inset-bottom, 0px) + 10px)", background: "#141716", display: "flex", flexDirection: "column", gap: 8 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", font: "700 15px system-ui, sans-serif" }}>
+          <span style={{ whiteSpace: "nowrap" }}>大小</span>
+          <input type="range" aria-label="放大縮小" min={100} max={ZOOM_MAX * 100} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} style={{ flex: 1, height: 32, accentColor: "#2e8b57" }} />
+          <span style={{ width: 52, textAlign: "right" }}>{Math.round(zoom * 100)}%</span>
+        </label>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <button type="button" onClick={() => go(-1)} disabled={first} style={{ ...BTN, opacity: first ? 0.4 : 1 }}>上一頁</button>
+          <div aria-live="polite" style={{ color: "#fff", font: "700 17px system-ui, sans-serif" }}>{p.pages ? `${n} / ${p.pages}` : "讀取中…"}</div>
+          <button type="button" onClick={() => go(1)} disabled={last} style={{ ...BTN, opacity: last ? 0.4 : 1 }}>下一頁</button>
+        </div>
       </div>
     </div>,
     document.body,
