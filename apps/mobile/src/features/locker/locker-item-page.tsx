@@ -1,22 +1,25 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Platform, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmDanger } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
-import { OfficeViewer, PdfViewer, isOfficeItem } from "./pdf-view";
+import { OfficeViewer, isOfficeItem } from "./office-view";
+import { PdfViewer } from "./pdf-view";
+import { SvgViewer, ZipViewer, isSvgItem, isZipItem } from "./file-view";
 import { PageHeader } from "@/features/page-header";
 import { PersonCardBySub } from "@/features/people/person-card";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, type IconName } from "@/ui";
+import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
+import { BottomSheet } from "@/ui/bottom-sheet";
 import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
@@ -25,13 +28,14 @@ import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
 import { minSecText, useMediaDuration } from "./media-duration";
 import { TextViewSheet, isTextItem } from "./text-sheet";
-import { TranscriptCard } from "./transcript-card";
+import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的最愛」裡的儲存櫃檔案也連到這裡。
  * 版面（杜杜龍 2026-12-17 定案，規則見 docs/rules/line-locker.md「檔案分享頁」）：
  * 上半部＝預覽區（ItemPreview，固定佔螢幕一半、不跟著捲動）；下半部往上捲＝檔名 → 分享者名片 → 四個分頁「留言｜摘要｜逐字稿｜資訊」→ 內容。
- * 上傳者的管理工具只在「編輯模式」出現（上方工具列右邊的「編輯／完成」）。
+ * 編輯模式（上方工具列右邊的「編輯／完成」，杜杜龍 2026-12-17 改）：下面的內容和瀏覽時一模一樣，只多出每個欄位旁的小編輯鈕；
+ * 管理功能（誰看得到、重新命名、搬資料夾、刪除）收在工具列「設定」的上拉選單。
  */
 export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; linkToken?: string; /** 單一檔案分享連結的分享碼（網址 ?t=…，杜杜龍 2026-12-16）。 */ shareToken?: string }) {
   const { member } = useSession();
@@ -66,7 +70,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "level" | "rename" | "move">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "summary" | "level" | "rename" | "move">(null);
   const it = data.item;
   const ytId = lockerYoutubeId(it);
   const audio = isLockerAudio(it);
@@ -83,7 +87,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
     { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: trText ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
+    { key: "transcript", label: "逐字稿", off: trText || (editing && !!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
   const [picked, setPicked] = useState<Tab | null>(focus ? "comments" : null);
@@ -93,12 +97,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已刪除");
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  const info: [string, string][] = [
+  const info: [string, string, (() => void)?][] = [
+    ...(canEdit ? ([["權限", LEVEL_TITLE(it.level), () => setSheet("level")]] as [string, string, () => void][]) : []),
     ["類型", ytId ? "YouTube 影片" : audio ? "聲音檔" : isTextItem(it) ? "純文字" : LOCKER_KIND_LABEL[it.kind]],
     ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
     ...(media || ytId ? ([["長度", minSecText(media ? duration : it.durationSec) || "—"]] as [string, string][]) : []),
     ["日期", dateOnly(it.createdAt)],
-    ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`],
+    ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`, () => setSheet("move")],
   ];
   return (
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
@@ -112,33 +117,27 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
         inviteFallback={data.uploaderInvite}
         editing={editing}
-        extra={canEdit ? <TopBarButton label={editing ? "完成" : "編輯"} onPress={() => setEditing((x) => !x)} /> : undefined}
+        extra={
+          canEdit ? (
+            <>
+              {editing ? <TopBarButton label="設定" onPress={() => setSheet("menu")} /> : null}
+              <TopBarButton label={editing ? "完成" : "編輯"} onPress={() => setEditing((x) => !x)} />
+            </>
+          ) : undefined
+        }
       />
-      <AppText variant="headline" selectable>{it.name.replace(/\.txt$/i, "")}</AppText>
-      {editing ? (
-        <>
-          {/* 編輯模式：上傳者的管理工具都在這裡（按了就生效；只有刪除要打字確認）。 */}
-          <Card>
-            <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />
-            <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
-            <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
-            <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => void del()} />
-          </Card>
-          {media || ytId ? (
-            <TranscriptCard itemId={it.id} name={it.name} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
-          ) : (
-            <Card>
-              <SheetRow leading={<Icon name="document-text-outline" size={22} color={c.textMuted} />} title="AI 逐字稿" subtitle="只有影片、聲音檔、YouTube 影片可以轉逐字稿" chevron={false} disabled onPress={() => undefined} />
-            </Card>
-          )}
-        </>
-      ) : (
+      {/* 編輯模式和瀏覽時下面的內容一模一樣（杜杜龍 2026-12-17）：只是標題、每個欄位旁邊多一顆小編輯鈕；管理功能收在上方工具列「設定」。 */}
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
+        <AppText variant="headline" selectable style={{ flex: 1 }}>{it.name.replace(/\.txt$/i, "")}</AppText>
+        {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
+      </View>
+      {(
         <>
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
             <PersonCardBySub sub={it.ownerSub} compact />
-            <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+            <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
           <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 280) }}>
@@ -147,17 +146,22 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
             <Card>
-              <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 摘要</AppText>
-              <AppText selectable style={{ lineHeight: 26 }}>{data.transcriptSummary}</AppText>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                <AppText variant="caption" tone="muted" style={{ flex: 1, fontWeight: "700" }}>AI 摘要</AppText>
+                {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : null}
+              </View>
+              <AppText selectable style={{ lineHeight: TEXT_TIGHT }}>{data.transcriptSummary}</AppText>
             </Card>
           ) : tab === "transcript" ? (
-            <TranscriptCard itemId={it.id} name={it.name} isUploader={false} transcript={data.transcript ?? null} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={editing && !!data.isUploader} transcript={data.transcript ?? null} quota={editing ? data.transcribeQuota : undefined} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
-              {info.map(([k, v]) => (
-                <View key={k} style={{ flexDirection: "row", gap: space.md }}>
+              {info.map(([k, v, on]) => (
+                <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                   <AppText tone="muted" style={{ width: 48 }}>{k}</AppText>
                   <AppText selectable style={{ flex: 1 }}>{v}</AppText>
+                  {/* 編輯模式：每個欄位一顆小編輯鈕；系統自動算出來的欄位改不了＝灰色，點了說明原因（不能用的保持顯示、灰色）。 */}
+                  {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(`「${k}」是系統自動算出來的，不能修改`))} /> : null}
                 </View>
               ))}
               <Button variant="secondary" label={`開啟${data.ownerName}的儲存櫃`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
@@ -167,12 +171,39 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           </View>
         </>
       )}
-      {readPdf ? isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
+      {sheet === "menu" ? (
+        <BottomSheet onClose={() => setSheet(null)}>
+          <AppText variant="headline">設定</AppText>
+          <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />
+          <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
+          <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
+          <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => (setSheet(null), void del())} />
+        </BottomSheet>
+      ) : null}
+      {sheet === "summary" ? <ParaSheet title="修改摘要" label="摘要" hint="只改文字，不會重新產生摘要。" done="已修改摘要" initial={data.transcriptSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("POST", `/locker/items/${it.id}/transcript/summary`, { text: v }), reload())} /> : null}
+      {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} onClose={() => setSheet(null)} onPick={(l) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
       {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}
       {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>
+  );
+}
+
+/** 標籤列跟著預覽區一起變矮（杜杜龍 2026-12-17）：預覽區全開時 46 高，往上捲、預覽區縮到最小時 32 高，中間照捲動距離慢慢變。 */
+function ShrinkTabs<T extends string>(p: { options: { key: T; label: string; off?: string }[]; value: T; onChange: (k: T) => void }) {
+  const progress = useStageProgress();
+  const height = useMemo(() => progress?.interpolate({ inputRange: [0, 1], outputRange: [46, 32] }), [progress]);
+  return <SegmentTabs {...p} height={height} />;
+}
+
+/** 編輯模式每個欄位旁的小編輯鈕（和逐字稿段落同一個圖示）；off＝這個欄位改不了，灰色、點了說明原因。 */
+function EditDot({ label, onPress, off }: { label: string; onPress: () => void; off?: boolean }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={10} onPress={onPress} style={({ pressed }) => ({ width: 32, height: 32, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+      <Icon name="create-outline" size={20} color={off ? c.textMuted : c.accent} />
+    </Pressable>
   );
 }

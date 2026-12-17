@@ -3,6 +3,7 @@
  * 用檔名、網址、文字檔內容、日期找檔案。範圍二選一：own＝只搜目前這個儲存櫃（預設）；all＝全網站「這個人看得到的」儲存櫃。
  * 每位會員的範圍選擇存在 member_prefs.locker_scope（所有裝置同步）；訪客只在當下畫面記著。
  */
+import { lockerTranscriptMatch } from "./transcript-search.ts";
 import type { LockerSearch, LockerSearchHit, LockerSearchScope } from "../contract.ts";
 import { fail, type Ctx } from "./base.ts";
 import { canSeeLevel, reachableFolderIds, ITEM_COLS, accessMany, folderCounts, foldersOf, lockerRow, toFolder, toItem, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
@@ -64,6 +65,13 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
       ),
     )
   ).flatMap((r) => r.results);
+  // 逐字稿裡有關鍵字的檔案也算命中（杜杜龍 2026-12-17「所有的逐字稿都要可被搜尋」；只找已啟用的逐字稿，權限照下面同一套過濾）。
+  const trHit = await lockerTranscriptMatch(ctx.db, owners, terms);
+  const extraIds = [...trHit.keys()].filter((id) => !found.some((f) => f.id === id)).slice(0, HIT_MAX);
+  for (let i = 0; i < extraIds.length; i += 40) {
+    const ch = extraIds.slice(i, i + 40);
+    found.push(...(await ctx.db.prepare(`SELECT ${ITEM_COLS}, body FROM locker_items WHERE id IN (${ch.map(() => "?").join(",")})`).bind(...ch).all<Hit>()).results);
+  }
   for (let i = found.length - 1; i >= 0; i--) if (!canSeeLevel(tierOf(found[i]!.owner_sub), found[i]!.level)) found.splice(i, 1);
   found.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.id < b.id ? -1 : 1));
   const top = found.slice(0, HIT_MAX);
@@ -92,7 +100,7 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   };
   const items: LockerSearchHit[] = await Promise.all(
     top.map(async (r) => {
-      const s = snippet(r.body) ?? snippet(r.ocr_text ?? "");
+      const s = snippet(r.body) ?? snippet(r.ocr_text ?? "") ?? trHit.get(r.id);
       return { ...(await toItem(ctx.env, r)), ownerName: nameOf.get(r.owner_sub) ?? row.owner_name, folderName: folderRows.get(r.folder_id)?.name ?? "", ...(s ? { snippet: s } : {}) };
     }),
   );

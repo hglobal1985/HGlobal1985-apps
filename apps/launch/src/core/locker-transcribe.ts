@@ -9,7 +9,7 @@
 import { audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { mp3Parts, normalizeMediaTr, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
+import { hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
@@ -78,10 +78,32 @@ type Item = { id: string; kind: string; mime: string; bytes: number; r2_key: str
 export async function transcriptOf(db: D1Database, itemId: string): Promise<LockerTranscript | null> {
   const row = await db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ?").bind(itemId).first<Row>().catch(() => null);
   if (!row) return null;
-  const { results } = await db.prepare("SELECT text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ text: string; raw: string }>();
+  const { results } = await db.prepare("SELECT part, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ part: number; text: string; raw: string }>();
   // Claude 整理關掉時，馬上改顯示原始聽寫（已經整理過的也一樣，方便杜杜龍比較、隨時切回）。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
-  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, text: results.map((r) => (polish ? r.text : r.raw || r.text).trim()).filter(Boolean).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+  const parts = results.map((r) => ({ n: r.part, text: (polish ? r.text : r.raw || r.text).trim() })).filter((x) => x.text);
+  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+}
+
+/**
+ * 手動修改逐字稿的某一段（杜杜龍 2026-12-17「編輯模式每個段落可以直接點擊修改」）：改的是畫面上正在顯示的那一份
+ * （Claude 整理開著＝整理後的文字；關著＝原始聽寫）。不重新辨識、不扣分鐘。
+ * 字幕（lockerCaptions）每次都是拿「目前顯示的文字」套回原始時間軸算出來的，所以改完字幕自動同步；原始時間軸（segs）不動。AI 摘要不會跟著變。
+ */
+export async function editTranscriptPart(db: D1Database, itemId: string, part: number, text: string): Promise<boolean> {
+  const row = await db.prepare("SELECT raw FROM locker_transcript_parts WHERE item_id = ? AND part = ?").bind(itemId, part).first<{ raw: string }>();
+  if (!row) return false;
+  const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
+  const col = polish || !row.raw ? "text" : "raw";
+  await db.prepare(`UPDATE locker_transcript_parts SET ${col} = ? WHERE item_id = ? AND part = ?`).bind(text, itemId, part).run();
+  await db.prepare("UPDATE locker_transcripts SET updated_at = ? WHERE item_id = ?").bind(new Date().toISOString(), itemId).run();
+  return true;
+}
+
+/** 手動修改 AI 摘要（只改文字；之後不會被自動重新產生的摘要蓋掉，因為只有空白的摘要才會補產生）。 */
+export async function editTranscriptSummary(db: D1Database, itemId: string, text: string): Promise<boolean> {
+  const r = await db.prepare("UPDATE locker_transcripts SET summary = ? WHERE item_id = ?").bind(text, itemId).run();
+  return (r.meta?.changes ?? 0) > 0;
 }
 
 // ---------- CC 字幕（杜杜龍 2026-12-17：儲存櫃的影音也要有，和課程教材同一套設定） ----------
@@ -110,12 +132,17 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   const st = await ccSettings(db);
   const base = { enabled: st.cc, defaultOn: st.ccDefaultOn, size: st.ccSize, cues: [] as CaptionCue[] };
   if (!st.cc) return base;
-  const { results } = await db.prepare("SELECT minutes, segs FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ minutes: number; segs: string }>();
+  const { results } = await db.prepare("SELECT minutes, segs, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ minutes: number; segs: string; text: string; raw: string }>();
+  // 斷句規則（杜杜龍 2026-12-17 永久）：不用固定字數切。畫面上顯示的那份文字（AI 整理過、或手動改過）有標點，就照它的完整句子切，
+  // 再套回辨識當下的時間軸；文字沒有標點（AI 整理關掉、又是沒標點的原始聽寫）才用辨識當下照停頓切好的句子。
+  const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
   let off = 0;
   for (const r of results) {
     if (r.segs) {
       try {
-        for (const [s, e, t] of JSON.parse(r.segs) as [number, number, string][]) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
+        const shown = (polish ? r.text : r.raw || r.text).trim();
+        const orig = JSON.parse(r.segs) as [number, number, string][];
+        for (const [s, e, t] of shown && hasPunctuation(shown) ? retimeCues(orig, shown, st.ccChars) : orig) base.cues.push({ s: Math.round((off + s) * 100) / 100, e: Math.round((off + e) * 100) / 100, t });
       } catch {
         /* 這一段的時間軸壞了就跳過 */
       }
@@ -125,6 +152,7 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   return base;
 }
 
+export { retimeCues };
 export const isMediaItem = (it: { kind: string; mime: string }) => it.kind === "video" || (it.kind === "file" && it.mime.startsWith("audio/"));
 const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.ceil(durationSec / PART_SEC)) : 0);
 

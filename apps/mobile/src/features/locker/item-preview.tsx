@@ -13,7 +13,9 @@ import { flashText } from "@/ui/flash-notice";
 import { BlurredContain } from "@/ui/stage-frame";
 import { fileIcon, linkHost, openItemFile } from "./locker-util";
 import { LEVEL_TITLE, levelIcon } from "./locker-sheets";
-import { OfficePreview, PdfFirstPage, isOfficeItem, isPdfItem } from "./pdf-view";
+import { OfficePreview, isOfficeItem, officeAutoPreview, officeOff } from "./office-view";
+import { PdfFirstPage, isPdfItem } from "./pdf-view";
+import { SvgPreview, ZipPreview, isSvgItem, isZipItem } from "./file-view";
 import { isTextItem, useItemText } from "./text-sheet";
 import { saveText } from "./transcript-card";
 
@@ -55,7 +57,14 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
 
   const mine = !!data.isUploader;
   const pdf = it.kind === "file" && isPdfItem(it) && !!fileUrl0; // PDF 在 App 裡直接看（杜杜龍 2026-12-17）；其他文件開外部 App
-  const office = it.kind === "file" && isOfficeItem(it) && !!fileUrl0; // Word／PPT／Excel：微軟線上檢視器（杜杜龍 2026-12-17 決定）
+  // Word／PPT／Excel：開源元件在 App 裡直接看，不經過第三方（杜杜龍 2026-12-17 撤銷微軟檢視器）
+  const office = it.kind === "file" && isOfficeItem(it) && !!fileUrl0;
+  const officeNo = office ? officeOff(it) : undefined; // 舊版格式看不了：按鈕灰色＋說明
+  const officeAuto = office && officeAutoPreview(it); // 不大的檔才自動顯示第一個畫面
+  // SVG 向量圖、zip 壓縮檔清單、AI 檔（當 PDF 看）：也在 App 裡直接看（杜杜龍 2026-12-17）
+  const svg = it.kind === "file" && isSvgItem(it) && !!fileUrl0;
+  const zip = it.kind === "file" && isZipItem(it) && !!fileUrl0;
+  const fallbackIcon = <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>;
   const ownerOnly = mine ? undefined : "只有上傳者本人可以下載";
   const fileUrl = it.downloadUrl ?? it.url;
   const dl = (off?: string): Pill => ({ icon: "download-outline", label: "下載", off: off ?? (fileUrl ? undefined : "這個檔案不能下載"), onPress: () => openItemFile(it) });
@@ -73,7 +82,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
             ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
-              : [{ icon: "open-outline", label: "打開文件", onPress: () => (pdf || office ? onReadPdf() : openItemFile(it)) }, dl()];
+              : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
   const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
@@ -88,15 +97,20 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
         </View>
       ) : pdf ? (
         <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={<View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>} />
-      ) : office ? (
+      ) : svg ? (
+        <SvgPreview url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+      ) : zip ? (
+        <ZipPreview url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+      ) : officeAuto ? (
         <>
           <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>
-          <OfficePreview url={resolveUrl(it.url)} name={it.name} />
+          <OfficePreview url={resolveUrl(fileUrl0)} name={it.name} />
         </>
       ) : (
         <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 76, paddingHorizontal: space.lg }]}>
           <Icon name={audio ? "musical-notes-outline" : fileIcon(it)} size={72} color={c.accent} />
           {it.kind === "link" ? <AppText tone="muted" numberOfLines={1}>{linkHost(it.url)}</AppText> : null}
+          {office ? <AppText tone="muted" style={{ textAlign: "center" }}>{officeNo ?? "檔案比較大，按「打開文件」才開始讀取"}</AppText> : null}
         </View>
       )}
       {/* 左上角「誰看得到」：和儲存櫃縮圖同一個圖示，旁邊加中文說明（杜杜龍 2026-12-17）；和縮圖一樣只給能管理這個檔案的人看。 */}

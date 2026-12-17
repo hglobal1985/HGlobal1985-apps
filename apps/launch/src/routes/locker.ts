@@ -8,6 +8,8 @@ import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, t
 import { cleanSlug } from "../core/album-paths.ts";
 import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
+import { audioUrl } from "../media.ts";
+import { loadMediaTr } from "../core/media-tr.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
 import { isFounder, lockerNewLevel } from "../core/founder.ts";
@@ -15,7 +17,7 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
-import { canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -630,10 +632,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
+      // 縮小畫面時改播聲音檔（杜杜龍 2026-12-17：分享頁也要和課程教材一樣）：這支 YouTube 影片有永久保存的聲音檔就附上網址。
+      const ytId = lockerYoutubeId(it);
+      const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
+      const bgAudio = keptAudio?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, keptAudio.r2_key, 24 * 3600) : null;
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [
@@ -652,6 +658,38 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         if (ctx.defer) ctx.defer(work);
       }
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/part$/,
+    // 手動修改逐字稿的某一段（杜杜龍 2026-12-17）：只有上傳者本人（或儲存櫃主人）；只改文字，不重新辨識、不扣分鐘。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改逐字稿");
+      const b = await readJson<{ part?: unknown; text?: unknown }>(ctx.req);
+      const part = typeof b.part === "number" && Number.isInteger(b.part) && b.part >= 0 ? b.part : fail(400, "bad_request", "找不到這一段");
+      const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim() : "";
+      if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
+      if (!(await editTranscriptPart(ctx.db, it.id, part, text))) fail(404, "not_found", "找不到這一段，請重新整理後再試");
+      return { ok: true, transcript: await transcriptOf(ctx.db, it.id) };
+    },
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/transcript\/summary$/,
+    // 手動修改 AI 摘要（杜杜龍 2026-12-17：編輯模式每個欄位都可以改）：只有上傳者本人（或儲存櫃主人）；只改文字，不重新產生。
+    async (ctx, [id]) => {
+      const s = requireMember(ctx);
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改摘要");
+      const b = await readJson<{ text?: unknown }>(ctx.req);
+      const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").trim() : "";
+      if (!text) fail(400, "bad_request", "摘要不可以是空白");
+      if (text.length > 5000) fail(400, "bad_request", "摘要太長了（最多 5000 字）");
+      if (!(await editTranscriptSummary(ctx.db, it.id, text))) fail(404, "not_found", "這個檔案還沒有逐字稿");
+      return { ok: true };
     },
   ],
   [

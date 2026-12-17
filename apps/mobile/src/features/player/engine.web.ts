@@ -71,9 +71,8 @@ let userRate = (() => {
   }
 })();
 /** YouTube 內嵌播放器只支援固定檔位（1.25、1.75…），1.2、1.8 用最接近的檔位。 */
-/** 長按快轉暫時用的倍數（不存檔；放開就還原成使用者選的倍數）。 */
-let heldRate: number | null = null;
-const rateNow = () => heldRate ?? userRate;
+// 「長按畫面暫時 2 倍速」已移除（杜杜龍 2026-12-17）：倍數只有使用者在控制列選的那一個。
+const rateNow = () => userRate;
 const ytRate = (r: number) => ({ 1.2: 1.25, 1.8: 1.75 } as Record<number, number>)[r] ?? r;
 function applyRate() {
   for (const el of [video, audio]) {
@@ -953,11 +952,6 @@ export const engine = {
     emit({ ...EMPTY, slotKey: snap.slotKey, rate: userRate, loadId: snap.loadId + 1 }); // 編號只增不減：舊的非同步回呼一律作廢
   },
   /** 切換到下一個倍數（1 → 1.2 → 1.5 → 1.8 → 2 → 1）。 */
-  /** 長按快轉：r＝暫時倍數；null＝還原。YouTube 內嵌播放器最高只有 2 倍。 */
-  holdRate(r: number | null) {
-    heldRate = r;
-    applyRate();
-  },
   cycleRate() {
     userRate = nextRate(userRate);
     try {

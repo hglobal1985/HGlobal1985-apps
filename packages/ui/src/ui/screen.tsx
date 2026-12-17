@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
@@ -13,6 +13,9 @@ import { useScrollTop } from "./scroll-top";
 import { AppText } from "./text";
 
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
+const StageProgress = createContext<Animated.AnimatedInterpolation<number> | null>(null);
+/** 會縮小的 stage（stageCollapse）目前收合到哪：0＝全開、1＝縮到最小（會動的數值，可直接拿去算高度）；頁面沒有會縮小的 stage＝null。 */
+export const useStageProgress = () => useContext(StageProgress);
 
 /**
  * 頁面下方固定的操作列（貼在底部主選單上方，內容捲動時不會跟著跑）。
@@ -107,9 +110,12 @@ export function Screen({
   const collapse = stage && stageCollapse && !closed ? stageCollapse : null;
   const scrollY = useRef(new Animated.Value(0)).current;
   const span = collapse ? Math.max(1, collapse.full - collapse.min) : 1;
+  // 收合進度 0（全開）～1（縮到最小），給頁面裡要跟著一起變的東西用（useStageProgress）。
+  const progress = useMemo(() => (collapse ? scrollY.interpolate({ inputRange: [0, span], outputRange: [0, 1], extrapolate: "clamp" }) : null), [!!collapse, scrollY, span]); // eslint-disable-line react-hooks/exhaustive-deps
   const floatClear = scrollTop && fabOn ? 120 : scrollTop || fabOn ? 60 : 0;
   return (
     <FooterSlot.Provider value={setSlot}>
+    <StageProgress.Provider value={progress}>
     <View style={{ flex: 1 }}>
     {topBar ? <View style={{ zIndex: 6 }}>{topBar}</View> : null}
     {stage && !closed && !collapse ? <View style={{ zIndex: 5 }}>{stage}</View> : null}
@@ -177,6 +183,7 @@ export function Screen({
       </View>
     ) : null}
     </View>
+    </StageProgress.Provider>
     </FooterSlot.Provider>
   );
 }

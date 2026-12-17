@@ -7,9 +7,11 @@ import type { D1Database } from "./d1.ts";
 import { nameKey, sharerPhotos } from "./core/sharers.ts";
 
 export type SourceKind = "course" | "lesson" | "section" | "series" | "center" | "intro" | "edm" | "photo";
+/** 命中的種類：語意搜尋的各來源，加上「逐字稿」全文搜尋（字面比對，不建向量；core/transcript-search.ts）。 */
+export type HitKind = SourceKind | "transcript";
 export type Candidate = { kind: SourceKind; ref: string; txt: string };
 /** thumb＝左邊縮圖（沒有就由畫面顯示預設圖）；image＝要「直接放大看」的原圖（EDM、相片），有它就不跳頁；link＝要前往的頁面。 */
-export type Hit = { kind: SourceKind; tag: string; prio: number; id: string; title: string; sub: string; link: string; thumb: string | null; image?: string; score: number; /** 所屬課程（要鎖頭標記與原因的命中才有）。 */ courseId?: string; /** 目前這位使用者沒有權限（API 層依權限補上）。 */ locked?: boolean; lockLines?: string[] };
+export type Hit = { kind: HitKind; tag: string; prio: number; id: string; title: string; sub: string; link: string; thumb: string | null; image?: string; score: number; /** 所屬課程（要鎖頭標記與原因的命中才有）。 */ courseId?: string; /** 目前這位使用者沒有權限（API 層依權限補上）。 */ locked?: boolean; lockLines?: string[] };
 
 export const SOURCES: { kind: SourceKind; param: string; tag: string; label: string; fields: string }[] = [
   { kind: "course", param: "semSrcCourse", tag: "教材卡", label: "教材卡", fields: "courses.title（教材卡名稱）" },

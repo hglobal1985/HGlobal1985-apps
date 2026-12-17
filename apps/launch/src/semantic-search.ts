@@ -112,7 +112,13 @@ export function lexAdjust(query: string, txt: string, kind: string, bonus = 0.3,
 }
 
 /** 查詢文字 → 意思最接近的課程、教材編號（前端依自己的索引過濾）＋其他類別的命中（系列、中心、區塊、課程介紹、EDM、相片；已附標題、連結與膠囊標籤）。依相似度由高到低，各最多 limit 個。額度用完或沒有向量回空。 */
+/** 全站搜尋的伺服器部分：語意搜尋（AI）＋逐字稿全文搜尋（字面比對；杜杜龍 2026-12-17）。語意搜尋關掉或 AI 沒回應時，逐字稿照樣找得到。 */
 export async function semanticSearch(env: Env, db: D1Database, q: string, limitArg?: number): Promise<{ courses: string[]; lessons: string[]; extras: Hit[]; coursePrio: number }> {
+  const { transcriptHits } = await import("./core/transcript-search.ts");
+  const [sem, tr] = await Promise.all([semanticCore(env, db, q, limitArg), transcriptHits(db, q).catch(() => [] as Hit[])]);
+  return tr.length ? { ...sem, extras: [...sem.extras, ...tr] } : sem;
+}
+async function semanticCore(env: Env, db: D1Database, q: string, limitArg?: number): Promise<{ courses: string[]; lessons: string[]; extras: Hit[]; coursePrio: number }> {
   const none = { courses: [], lessons: [], extras: [], coursePrio: 9 };
   const text = q.trim().slice(0, 100);
   if (text.length < 2) return none;

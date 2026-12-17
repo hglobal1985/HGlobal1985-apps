@@ -4,6 +4,7 @@ import { Modal, Pressable, View } from "react-native";
 import { unstable_createElement } from "react-native-web";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBackToClose } from "@/lib/back-close";
+import { CenterPlayButton, useCenterPlayButton } from "@/features/player/center-play-button";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { useViewerCaptions, type ViewerCaptions } from "@/features/player/viewer-captions";
@@ -33,11 +34,16 @@ export function VideoViewer({ uri, title, onClose, captions }: { uri: string; ti
   }, [uri]);
   const v = () => ref.current;
   const cap = useViewerCaptions(captions, s.position);
+  // 點畫面＝叫出正中間的特大播放／暫停鈕（杜杜龍 2026-12-17，全站播放器同一顆 CenterPlayButton）；不再是「點畫面直接暫停」。
+  const big = useCenterPlayButton(s.playing);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: "#000" }} {...({ dataSet: { noPullRefresh: "" } } as object)}>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          {unstable_createElement("video", { ref, src: uri, ...NO_SAVE_MEDIA_PROPS, playsInline: true, onClick: () => (v()?.paused ? v()?.play() : v()?.pause()), style: { width: "100%", height: "100%", objectFit: "contain", backgroundColor: "#000" } })}
+          {unstable_createElement("video", { ref, src: uri, ...NO_SAVE_MEDIA_PROPS, playsInline: true, onClick: big.onTap, style: { width: "100%", height: "100%", objectFit: "contain", backgroundColor: "#000" } })}
+          <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }} pointerEvents="box-none">
+            <CenterPlayButton playing={s.playing} visible={big.visible && !s.loading} onPress={() => (v()?.paused ? void v()?.play() : v()?.pause())} />
+          </View>
           {cap.overlay}
         </View>
         <View style={{ paddingBottom: ins.bottom }}>

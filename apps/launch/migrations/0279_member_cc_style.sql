@@ -1,0 +1,1 @@
+ALTER TABLE member_prefs ADD COLUMN cc_style TEXT NOT NULL DEFAULT '';

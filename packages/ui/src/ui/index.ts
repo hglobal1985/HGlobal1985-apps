@@ -2,7 +2,7 @@
 export { AppText } from "./text";
 export { Check } from "./check";
 export { Icon, type IconName } from "./icon";
-export { Screen } from "./screen";
+export { Screen, useStageProgress } from "./screen";
 export { Card } from "./card";
 export { Button } from "./button";
 export { Pill, type PillTone } from "./pill";

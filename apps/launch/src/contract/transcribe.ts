@@ -30,6 +30,8 @@ export const TRANSCRIPT_SUMMARY_MAX = 200;
 /** 逐字稿的狀態：排隊中、轉換中、今天額度用完（明天自動接著做）、完成、失敗。 */
 export type TranscriptStatus = "queued" | "working" | "paused" | "done" | "failed";
 export type LockerTranscript = {
+  /** 一段一段的文字（n＝第幾段，修改某一段時要帶回來；杜杜龍 2026-12-17「編輯模式每個段落可以直接點擊修改」）。 */
+  parts?: { n: number; text: string }[];
   /** 上傳者有沒有打開（關掉＝分享頁不顯示，已轉好的文字留著，再打開不用重轉、不扣分鐘）。 */
   enabled: boolean;
   status: TranscriptStatus;
@@ -275,6 +277,8 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
       let softAt = -1;
       let gapAt = -1;
       let gapBest = 0.2;
+      let anyAt = -1; // 沒有明顯停頓時的備案：這一帶「相對最長」的小停頓
+      let anyBest = 0.02;
       let j = i;
       for (; j < run.length; j++) {
         const w = run[j]!;
@@ -291,19 +295,24 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
           if (len >= maxChars * 0.5) break; // 夠長了，就在這個逗號／停頓切
         }
         if (len >= maxChars * 0.4 && len <= maxChars && gap > gapBest) (gapBest = gap), (gapAt = j);
+        if (len >= maxChars * 0.3 && gap > anyBest) (anyBest = gap), (anyAt = j);
       }
       if (pick < 0) {
         if (j >= run.length && len <= maxChars + CC_OVER) pick = run.length - 1; // 剩下的整句放得下
         else if (softAt >= 0) pick = softAt;
         else if (gapAt >= 0) pick = gapAt;
+        else if (anyAt >= 0) pick = anyAt; // 沒有明顯停頓：切在這一帶相對最長的小停頓（杜杜龍 2026-12-17：不可以湊滿固定字數就切）
         else {
-          // 完全沒有標點與停頓：在字數上限切
+          // 連一點點停頓都沒有（很少見）：把剩下的字平均分成幾句，不是「湊滿上限再切」
+          let rest = 0;
+          for (let k = i; k < run.length; k++) rest += run[k]!.word.trim().length;
+          const want = Math.ceil(rest / Math.ceil(rest / maxChars));
           let l2 = 0;
           pick = i;
           for (let k = i; k < run.length; k++) {
             l2 += run[k]!.word.trim().length;
-            if (l2 > maxChars && k > i) break;
             pick = k;
+            if (l2 >= want) break;
           }
         }
       }
@@ -326,6 +335,71 @@ export function whisperCues(out: unknown, maxChars = 18): [number, number, strin
   return cues;
 }
 
+/**
+ * 【永久規則・杜杜龍 2026-12-17】逐字稿／字幕的斷句：**不可以用固定字數切**，要照「停頓點」與「合理、完整的句子」切。
+ * 全站只有這一套（教材、Line儲存櫃、純音檔、影片字幕、同步逐字稿都用它）：
+ * - 有標點的文字（AI 整理過的逐字稿）→ `splitSentences`：句號、問號、驚嘆號、換行＝一定切；逗號、頓號＝這一句夠長才切；
+ * - 沒有標點、只有逐字時間 → `whisperCues`：照講話停頓切；
+ * - maxChars（後台「每句最多幾個字」）只是「一句太長時要不要在逗號或停頓分開」的上限，不是切點。
+ */
+export function splitSentences(text: string, maxChars = 18): string[] {
+  const max = Math.max(6, maxChars || 18);
+  const out: string[] = [];
+  for (const para of text.split(/\n+/)) {
+    const flat = para.trim();
+    if (!flat) continue;
+    const bits = flat.match(/[^。！？!?…，,；;、：:]+[。！？!?…，,；;、：:」』）)]*/g) ?? [flat];
+    let cur = "";
+    const push = () => {
+      if (!cur) return;
+      // 一整句沒有任何標點又太長：平均分成幾句（不是湊滿上限再切）
+      if (cur.length > max + CC_OVER) {
+        const n = Math.ceil(cur.length / max);
+        for (let k = 0; k < n; k++) out.push(cur.slice(Math.round((k * cur.length) / n), Math.round(((k + 1) * cur.length) / n)));
+      } else out.push(cur);
+      cur = "";
+    };
+    for (const b of bits) {
+      if (cur && cur.length >= 5 && cur.length + b.length > max) push();
+      cur += b;
+      if (/[。！？!?…][」』）)]*$/.test(cur)) push();
+    }
+    push();
+  }
+  return out;
+}
+
+/**
+ * 把（整理過、或手動改過的）文字套回原本的字幕時間軸：原本每一句字幕有起訖秒數，等於知道「第幾個字大約在第幾秒」；
+ * 新文字用 splitSentences 切成完整的句子，每一句依它在整段文字裡的位置比例對回原本的時間。
+ */
+export function retimeCues(old: [number, number, string][], text: string, maxChars: number): [number, number, string][] {
+  const lines = splitSentences(text, maxChars);
+  const total = old.reduce((n, c) => n + Math.max(1, c[2].length), 0);
+  const all = lines.reduce((n, l) => n + l.length, 0);
+  if (!old.length || !all) return [];
+  const timeAt = (frac: number) => {
+    let pos = Math.min(1, Math.max(0, frac)) * total;
+    for (const [s, e, t] of old) {
+      const len = Math.max(1, t.length);
+      if (pos <= len) return s + (pos / len) * (e - s);
+      pos -= len;
+    }
+    return old[old.length - 1]![1];
+  };
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  let at = 0;
+  return lines
+    .map((l) => {
+      const a = at / all;
+      at += l.length;
+      return [r2(timeAt(a)), r2(timeAt(at / all)), l.replace(/[，,、；;：:。]+$/, "").trim()] as [number, number, string];
+    })
+    .filter((c) => c[2]);
+}
+/** 這段文字的標點夠不夠多（夠＝可以照標點切成完整句子；不夠＝只能照講話停頓切）。 */
+export const hasPunctuation = (text: string) => (text.match(/[。！？!?，,、；;]/g)?.length ?? 0) >= Math.max(1, text.length / 45);
+
 // ---------- 逐字稿音檔容量（杜杜龍 2026-12-17；後台「逐字稿音檔容量」頁） ----------
 /** 一支永久保存的 YouTube 聲音檔。 */
 export type TrAudioFile = { videoId: string; bytes: number; /** 長度（秒；不知道＝0）。 */ seconds: number; createdAt: string; usedAt: string; /** 用在哪個教材／儲存櫃檔案（找不到＝空字串）。 */ title: string; /** 所屬課程（儲存櫃的＝「Line儲存櫃」；找不到＝空字串）。 */ where: string };
@@ -339,6 +413,6 @@ export type TrAudioStats = {
   /** 全站雲端儲存每月免費額度（GB）與超過後每 GB 每月美金。 */
   price: { freeGb: number; usdPerGb: number };
   /** Line儲存櫃逐字稿的進度（杜杜龍 2026-12-17：後台要看得到正在轉的檔案）：還沒轉完的全部＋最近轉好的 10 個。 */
-  jobs?: TrLockerJob[];
+  /** 儲存櫃逐字稿總計：已完成、進行中、失敗或暫停的筆數，與已轉好的分鐘數。 */ jobSum?: { done: number; running: number; failed: number; minutes: number }; jobs?: TrLockerJob[];
 };
 export type TrLockerJob = { itemId: string; name: string; owner: string; status: string; done: number; total: number; note: string; tries: number; updatedAt: string };

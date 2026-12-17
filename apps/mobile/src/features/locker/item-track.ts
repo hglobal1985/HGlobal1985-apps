@@ -9,7 +9,7 @@ import { playbackFingerprint, trackMode, type Track } from "@/features/player/en
 export function lockerTrack(data: LockerItemPage, href: string, query: string): Track | null {
   const it = data.item;
   const yt = lockerYoutubeId(it);
-  const playback: Playback | null = yt ? { kind: "youtube", videoId: yt, start: null, end: null } : it.kind === "video" ? { kind: "video", url: resolveUrl(it.url), start: null, end: null } : isLockerAudio(it) ? { kind: "audio", url: it.url, start: null, end: null } : null;
+  const playback: Playback | null = yt ? { kind: "youtube", videoId: yt, ...(data.bgAudio ? { bgAudio: data.bgAudio } : {}), start: null, end: null } : it.kind === "video" ? { kind: "video", url: resolveUrl(it.url), start: null, end: null } : isLockerAudio(it) ? { kind: "audio", url: it.url, start: null, end: null } : null;
   if (!playback) return null;
   const art = yt ? youtubeThumbUrl(yt) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return {

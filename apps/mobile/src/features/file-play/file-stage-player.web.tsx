@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { unstable_createElement } from "react-native-web";
+import { CenterPlayButton, useCenterPlayButton } from "@/features/player/center-play-button";
 import { ControlsBar } from "@/features/player/controls-bar";
 import { nextRate } from "@/features/player/time-format";
 import { BlurredContain, STAGE_VIDEO_FIT, StageFrame, useStageMax } from "@/ui/stage-frame";
@@ -29,6 +30,9 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
     };
   }, [item.uri]);
   const v = () => ref.current;
+  const toggle = () => (v()?.paused ? void v()?.play() : v()?.pause());
+  // 點畫面＝叫出正中間的特大播放／暫停鈕（杜杜龍 2026-12-17，全站播放器同一顆 CenterPlayButton）；不再是「點畫面直接暫停」。
+  const big = useCenterPlayButton(s.playing);
   useEffect(() => reportFileState(s.playing, s.loading), [s.playing, s.loading]);
   useEffect(() => (registerFileToggle(() => (v()?.paused ? void v()?.play() : v()?.pause())), () => registerFileToggle(null)), []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -40,9 +44,14 @@ export function FileStagePlayer({ item, cover }: { item: FilePlayItem; cover?: s
           src: item.uri,
           ...NO_SAVE_MEDIA_PROPS,
           playsInline: true,
-          onClick: () => (v()?.paused ? v()?.play() : v()?.pause()),
+          onClick: big.onTap,
           style: item.media === "audio" ? { position: "absolute", width: 1, height: 1, opacity: 0 } : { width: "100%", height: "100%", objectFit: STAGE_VIDEO_FIT, backgroundColor: "#000" },
         })}
+        {item.media === "video" ? (
+          <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="box-none">
+            <CenterPlayButton playing={s.playing} visible={big.visible && !s.loading} onPress={toggle} />
+          </View>
+        ) : null}
       </StageFrame>
       <ControlsBar
         maxWidth={max}

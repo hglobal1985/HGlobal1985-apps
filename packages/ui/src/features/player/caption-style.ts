@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器。
+ * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器；
+ * 登入的會員另外存一份在伺服器（`/me/cc-style`），同一個帳號在每台裝置都一樣（杜杜龍 2026-12-17，同步在 apps/mobile 的 `CaptionStyleSync`）。
  * 全站所有畫字幕的地方（課程與儲存櫃播放器、全螢幕檢視視窗、設定頁的即時預覽）都用 `CaptionText` 讀這一份，不可另寫樣式。
  * 沒調過的人：大小照後台「逐字稿批次設定」的字幕大小，其他用 CAPTION_DEFAULT（原本的黑底白字）。
  */
 export type CaptionFont = "hei" | "yuan" | "ming" | "kai" | "pixel" | "poster";
 export type CaptionStyle = {
-  /** 字體大小 0～5（CAPTION_SIZES 的第幾個）；null＝照後台設定。 */
+  /** 字體大小（px，CAPTION_SIZES 其中一個）；null＝預設（CAPTION_SIZES 第一個）。 */
   size: number | null;
   color: string;
   bold: boolean;
@@ -21,7 +22,8 @@ export type CaptionStyle = {
   spacing: 0 | 1;
   pos: "bottom" | "top";
 };
-export const CAPTION_SIZES = [13, 15, 18, 22, 26, 31];
+/** 字幕字體大小五級（px）。杜杜龍 2026-12-17：從原本的「特大」起跳、更小的全部刪除，預設＝第一級；畫面上的選項直接顯示數字。 */
+export const CAPTION_SIZES = [26, 31, 36, 42, 48];
 export const CAPTION_COLORS: { key: string; label: string }[] = [
   { key: "#ffffff", label: "白" },
   { key: "#ffe14d", label: "黃" },
@@ -39,12 +41,12 @@ export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> 
   pixel: { label: "像素體", css: '"HG Cubic 11", "Cubic 11", "PingFang TC", "Noto Sans TC", sans-serif' },
   poster: { label: "海報體", css: '"HG Lubrifont TC", "WDXL Lubrifont TC", "PingFang TC", "Noto Sans TC", sans-serif' },
 };
-export const CAPTION_DEFAULT: CaptionStyle = { size: null, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
+export const CAPTION_DEFAULT: CaptionStyle = { size: 26, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
 /** 三種範本（一按套用）。 */
 export const CAPTION_PRESETS: { key: string; label: string; note: string; style: CaptionStyle }[] = [
-  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 2 } },
-  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 3, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
-  { key: "big", label: "大字清晰", note: "特大白字、全黑底", style: { size: 5, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
+  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 26 } },
+  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 31, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
+  { key: "big", label: "大字清晰", note: "36 級白字、全黑底", style: { size: 36, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
 ];
 
 const KEY = "hglobal:learn:cc-style";
@@ -52,7 +54,8 @@ const clean = (v: unknown): CaptionStyle => {
   const o = (v && typeof v === "object" ? v : {}) as Partial<CaptionStyle>;
   const d = CAPTION_DEFAULT;
   return {
-    size: typeof o.size === "number" && o.size >= 0 && o.size < CAPTION_SIZES.length ? Math.round(o.size) : null,
+    // 以前存的是「第幾級」（0～5），那些級距已經刪除：一律回到預設
+    size: typeof o.size === "number" && CAPTION_SIZES.includes(o.size) ? o.size : d.size,
     color: CAPTION_COLORS.some((c) => c.key === o.color) ? o.color! : d.color,
     bold: typeof o.bold === "boolean" ? o.bold : d.bold,
     font: typeof o.font === "string" && o.font in CAPTION_FONTS ? (o.font as CaptionFont) : "hei",
@@ -86,6 +89,8 @@ export function setCaptionStyle(next: CaptionStyle) {
   }
   listeners.forEach((l) => l());
 }
+/** 樣式變了就通知（帳號同步用：apps/mobile 的 CaptionStyleSync）。回傳取消訂閱。 */
+export const onCaptionStyleChange = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 export function useCaptionStyle(): CaptionStyle {
   return useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), get, () => CAPTION_DEFAULT);
 }
@@ -93,21 +98,33 @@ export const sameCaptionStyle = (a: CaptionStyle, b: CaptionStyle) => JSON.strin
 
 /** 字是深色（黑字）嗎：底色與框線要反過來用白色。 */
 export const captionDark = (st: CaptionStyle) => st.color === "#111111";
-/** 實際字體大小（px）。adminSize＝後台設定的 1～3。 */
-export const captionPx = (st: CaptionStyle, adminSize: number) => CAPTION_SIZES[st.size ?? Math.min(3, Math.max(1, adminSize))] ?? 18;
+/** 實際字體大小（px）。後台的「字幕字體大小 1～3 級」已不再使用（杜杜龍 2026-12-17：預設就是 26），參數留著只是相容舊呼叫。 */
+export const captionPx = (st: CaptionStyle, _adminSize?: number) => st.size ?? CAPTION_SIZES[0];
+/** 播放畫面比這個寬度窄＝直式手機。 */
+export const CAPTION_NARROW = 600;
+/** 播放畫面比這個高度矮＝縮小狀態的小播放視窗（頁面往上滑到頂時播放器縮到最矮，約 150）。 */
+export const CAPTION_SHORT = 240;
+/** 小播放視窗的字幕縮成設定大小的幾倍（杜杜龍 2026-12-17：縮一半太小，改 75%）。 */
+export const CAPTION_NARROW_SCALE = 0.75;
+/**
+ * 字幕縮放比例（杜杜龍 2026-12-17 第三次說明後定案）：一律照設定的字體大小（比例 1），包含一開始比較大的播放器、橫式全螢幕、平板、電腦；
+ * 只有「直式手機＋播放器縮到最矮的小視窗」（頁面往上滑到頂的狀態）才縮成 75%。寬高不知道（0）＝不縮放。
+ */
+export const captionScale = (boxWidth: number, boxHeight = 0) => (boxWidth > 0 && boxWidth < CAPTION_NARROW && boxHeight > 0 && boxHeight < CAPTION_SHORT ? CAPTION_NARROW_SCALE : 1);
+/** 字幕上下兩行的行距（字體大小的倍數）：要很緊密（杜杜龍 2026-12-17）。 */
+export const CAPTION_LINE_HEIGHT = 1.15;
 /** 底色（沒有底＝undefined）。 */
 export const captionBg = (st: CaptionStyle) => (st.bg > 0 ? `rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},${st.bg / 100})` : undefined);
-/** 框線＋陰影（網頁用的 text-shadow）。 */
+/**
+ * 框線（網頁）：一條實心的外框線（杜杜龍 2026-12-17：原本用 12 層影子疊出來的框線邊緣有刺刺的毛邊、又吃效能，改成最單純的一條實線）。
+ * 用瀏覽器內建的文字描邊，先畫框線再畫字（paint-order），字本身不會被框線吃細。
+ */
+export function captionStroke(st: CaptionStyle, px: number): Record<string, string> | null {
+  if (!st.outline) return null;
+  const w = st.outline === 1 ? Math.max(2, px / 10) : Math.max(3, px / 5.5);
+  return { WebkitTextStroke: `${w.toFixed(1)}px ${captionDark(st) ? "#fff" : "#000"}`, paintOrder: "stroke fill", strokeLinejoin: "round" };
+}
+/** 陰影（網頁用的 text-shadow，只有一層）。 */
 export function captionTextShadow(st: CaptionStyle, px: number): string | undefined {
-  const edge = captionDark(st) ? "#fff" : "#000";
-  const parts: string[] = [];
-  if (st.outline) {
-    const w = st.outline === 1 ? Math.max(1, px / 18) : Math.max(1.6, px / 10);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      parts.push(`${(Math.cos(a) * w).toFixed(2)}px ${(Math.sin(a) * w).toFixed(2)}px 0 ${edge}`);
-    }
-  }
-  if (st.shadow) parts.push(`0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)`);
-  return parts.length ? parts.join(", ") : undefined;
+  return st.shadow ? `0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)` : undefined;
 }
