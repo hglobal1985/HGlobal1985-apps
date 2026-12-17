@@ -1,7 +1,7 @@
-import { trailBack } from "@/lib/nav-trail";
+import { leavePage } from "@/lib/nav-trail";
 import { consumeFromSearch } from "@/lib/search-memory";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -34,12 +34,8 @@ export function TopBar({ title, onBack, right, safeTop = false, shadow = !safeTo
   const back = onBack ?? (() => {
     if (runPageBack()) return; // 頁面裡還有一層可以退（相簿的資料夾、單道食譜…），先退那一層
     const fromSearch = consumeFromSearch(); // 從搜尋結果點進來：返回一定回到搜尋結果那一頁（杜杜龍 2026-11-25）
-    if ((!backAlways || fromSearch) && router.canGoBack()) router.back();
-    else {
-      // 沒有上一頁可回（分享網址直接進來，或分頁放太久被瀏覽器重新載入）：先回這個分頁實際走過的上一頁，沒有紀錄才去預設的上一層（杜杜龍 2026-12-17）。
-      const prev = backAlways || typeof location === "undefined" ? null : trailBack(location.pathname + location.search);
-      router.replace((prev ?? backTo ?? fallback) as never);
-    }
+    // 回上一頁全站只有一個做法（leavePage）：真的從別頁走進來就回那一頁；直接開網址、被瀏覽器重新載入、底部選單的頁面就回實際走過的上一頁，都沒有才去預設的上一層（杜杜龍 2026-12-17）。
+    leavePage(backTo ?? fallback, { skipHistory: !!backAlways && !fromSearch });
   });
   const top = safeTop ? insets.top : 0;
   // 標題完整顯示不出現「…」（杜杜龍 2026-12-10）：量出標題可用寬度，字太多就自動縮小字級。

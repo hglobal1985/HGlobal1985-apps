@@ -1,4 +1,5 @@
 import { trackFeature } from "@/lib/feature-track";
+import { leavePage } from "@/lib/nav-trail";
 import { useArtGate } from "@/features/courses/art-gate";
 import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
@@ -666,7 +667,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const backFromCenter = () => {
     if (Platform.OS === "web" && pushedRef.current && typeof window !== "undefined") window.history.back();
     // 中心短網址（獨立頁面）直接從分享網址進來：返回寰宇大學（杜杜龍 2026-12-05，原本是所有中心清單，已移除）。
-    else if (inStack) (router.canGoBack() ? router.back() : router.replace("/courses"));
+    else if (inStack) leavePage("/courses");
     else leaveCenter();
   };
   // Android 實體返回鍵：只在這個畫面是目前畫面（焦點）、而且選了中心時才攔截；課程頁蓋在上面時不攔，讓它正常返回。

@@ -1,6 +1,6 @@
-import { router } from "expo-router";
+import { leavePage } from "@/lib/nav-trail";
 import { useState } from "react";
-import { Platform, View } from "react-native";
+import { View } from "react-native";
 import { type CoverMediaItem, type RecipesResponse } from "@/api/client";
 import { EdmLightbox, lightboxItem } from "@/features/courses/edm-viewer";
 import { RecipeDetailView, RecipeEditor } from "@/features/courses/lightbox-parts";
@@ -20,11 +20,7 @@ export function RecipePage({ id: rid }: { id: string }) {
   const [ver, setVer] = useState(0); // 修改完成後重新讀取這道食譜
   // 沒有上一頁（從 LINE 連結直接開啟）時前往課程頁：網頁用「整頁換成課程頁」，不靠導覽套件的 replace——
   // 杜杜龍 2026-11-26 手機實測 replace 後會立刻又退回食譜頁（有東西在背景呼叫 history.back()），整頁重新載入就不受影響。
-  const leave = () => {
-    if (router.canGoBack()) return router.back();
-    if (Platform.OS === "web" && typeof window !== "undefined") return window.location.replace("/courses");
-    router.replace("/courses");
-  };
+  const leave = () => leavePage("/courses", { hard: true });
   usePageBack(() => (leave(), true), 1); // 上方工具列的返回鍵（沒有上一頁就回課程頁，見上面 leave）
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
