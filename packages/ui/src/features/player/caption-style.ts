@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * 全站所有畫字幕的地方（課程與儲存櫃播放器、全螢幕檢視視窗、設定頁的即時預覽）都用 `CaptionText` 讀這一份，不可另寫樣式。
  * 沒調過的人：大小照後台「逐字稿批次設定」的字幕大小，其他用 CAPTION_DEFAULT（原本的黑底白字）。
  */
-export type CaptionFont = "hei" | "yuan" | "ming";
+export type CaptionFont = "hei" | "yuan" | "ming" | "kai" | "hand" | "poster";
 export type CaptionStyle = {
   /** 字體大小 0～5（CAPTION_SIZES 的第幾個）；null＝照後台設定。 */
   size: number | null;
@@ -34,6 +34,10 @@ export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> 
   hei: { label: "黑體", css: 'system-ui, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif' },
   yuan: { label: "圓體", css: '"HG Huninn", "Yuanti TC", "jf-openhuninn-2.0", "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Varela Round", "PingFang TC", "Noto Sans TC", sans-serif' },
   ming: { label: "細明體", css: '"HG Noto Serif TC", "Songti TC", "LiSong Pro", "PMingLiU", "MingLiU", "Noto Serif TC", "Noto Serif CJK TC", "Source Han Serif TC", serif' },
+  // 杜杜龍 2026-12-17 加到六款，風格要差很多：楷書、手寫、窄長海報字（都是 SIL OFL 開源字，裝置沒有就自動下載）。
+  kai: { label: "楷體", css: '"HG WenKai TC", "LXGW WenKai TC", "Kaiti TC", "BiauKai", "DFKai-SB", "PingFang TC", "Noto Sans TC", serif' },
+  hand: { label: "手寫體", css: '"HG Iansui", "Iansui", "PingFang TC", "Noto Sans TC", sans-serif' },
+  poster: { label: "海報體", css: '"HG Lubrifont TC", "WDXL Lubrifont TC", "PingFang TC", "Noto Sans TC", sans-serif' },
 };
 export const CAPTION_DEFAULT: CaptionStyle = { size: null, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
 /** 三種範本（一按套用）。 */
@@ -51,7 +55,7 @@ const clean = (v: unknown): CaptionStyle => {
     size: typeof o.size === "number" && o.size >= 0 && o.size < CAPTION_SIZES.length ? Math.round(o.size) : null,
     color: CAPTION_COLORS.some((c) => c.key === o.color) ? o.color! : d.color,
     bold: typeof o.bold === "boolean" ? o.bold : d.bold,
-    font: o.font === "yuan" || o.font === "ming" ? o.font : "hei",
+    font: typeof o.font === "string" && o.font in CAPTION_FONTS ? (o.font as CaptionFont) : "hei",
     bg: typeof o.bg === "number" ? Math.min(100, Math.max(0, Math.round(o.bg))) : d.bg,
     outline: o.outline === 1 || o.outline === 2 ? o.outline : 0,
     shadow: o.shadow === true,

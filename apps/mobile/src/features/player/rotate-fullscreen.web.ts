@@ -43,7 +43,9 @@ export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRe
       fullRef.current = false;
       setPFull(false);
       setFsHint(false);
-      if (realFs.current && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      // 只要這個播放框還在瀏覽器全螢幕就一定退出（杜杜龍 2026-12-17「按縮小沒縮小、畫面卡住剩一半」：
+      // 全螢幕要求還在等結果時 realFs 還是 false，以前就漏掉沒退出）。
+      if (document.fullscreenElement && (realFs.current || document.fullscreenElement === boxRef.current)) void document.exitFullscreen().catch(() => undefined);
       realFs.current = false;
       engine.element().controls = false;
     };
@@ -58,16 +60,25 @@ export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRe
       const box = boxRef.current;
       if (document.fullscreenEnabled && box && !document.fullscreenElement) {
         if (fsPending) return; // 轉動手機那一刻已經在要求全螢幕了
-        box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); setFsHint(false); }).catch(() => !document.fullscreenElement && setFsHint(true)); // 被拒絕就維持鋪滿視窗，並提示點一下
+        box.requestFullscreen({ navigationUI: "hide" }).then(() => { if (!landed()) return; realFs.current = true; setPFull(false); setFsHint(false); }).catch(() => !document.fullscreenElement && setFsHint(true)); // 被拒絕就維持鋪滿視窗，並提示點一下
       }
     };
     // 手機瀏覽器（安卓 Chrome）不准「轉橫放」自己進全螢幕，只能先鋪滿視窗（網址列、狀態列還在）；
     // 杜杜龍 2026-12-04：之後手指在畫面上點第一下，就趁這次點擊升級成真正的全螢幕（收起網址列與狀態列）。
-    const upgrade = () => {
+    // 全螢幕要求成功時，使用者可能已經按了縮小（fullRef 已是 false）：那就馬上退出，不可留在「進了全螢幕卻沒鋪滿」的卡住狀態。
+    const landed = () => {
+      if (fullRef.current) return true;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      return false;
+    };
+    const upgrade = (e?: Event) => {
+      // 點的是「縮小」鈕（data-fs-exit）：這一下是要離開，不可以又升級成真正全螢幕（杜杜龍 2026-12-17 卡住剩一半的原因）。
+      const el = e?.target as Element | null | undefined;
+      if (el && typeof el.closest === "function" && el.closest("[data-fs-exit]")) return;
       setFsHint(false);
       const box = boxRef.current;
       if (!fullRef.current || realFs.current || document.fullscreenElement || !box || !document.fullscreenEnabled) return;
-      box.requestFullscreen({ navigationUI: "hide" }).then(() => { realFs.current = true; setPFull(false); }).catch(() => undefined);
+      box.requestFullscreen({ navigationUI: "hide" }).then(() => { if (!landed()) return; realFs.current = true; setPFull(false); }).catch(() => undefined);
     };
     document.addEventListener("pointerup", upgrade, true);
     // 轉成橫放的「那一刻」直接要求真正的全螢幕（杜杜龍 2026-12-05：打橫還要再點一下，不要分兩步）：
@@ -96,6 +107,7 @@ export function useRotateFullscreen({ boxRef, fullRef, realFs, dismissed, exitRe
       box
         .requestFullscreen({ navigationUI: "hide" })
         .then(() => {
+          if (!landed()) return;
           realFs.current = true;
           setPFull(false);
           setFsHint(false);

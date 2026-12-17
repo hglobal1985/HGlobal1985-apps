@@ -408,8 +408,10 @@ export function PlayerLayer() {
     <>
     <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; endHold(); wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
       <style>{`@keyframes hg-spin{to{transform:rotate(360deg)}}${FRAME_KEYFRAMES}`}</style>
-      {pFull ? (
-        <button type="button" aria-label="縮小回原本大小" onClick={() => exitRef.current?.()} style={{ position: "absolute", top: 10, left: 10, zIndex: 5, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", minHeight: 44, padding: "0 16px", borderRadius: 22, border: 0, background: "rgba(0,0,0,0.55)", color: "#fff", font: "700 15px system-ui, sans-serif" }}>
+      {pFull || fsOn ? (
+        // 縮小鈕（杜杜龍 2026-12-17）：放右上角、有 X 圖案、比較大；data-fs-exit 讓「點一下升級真正全螢幕」不會搶走這一下。
+        <button type="button" data-fs-exit="1" aria-label="縮小回原本大小" onClick={() => exitRef.current?.()} style={{ position: "absolute", top: 12, right: 12, zIndex: 6, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", display: "flex", alignItems: "center", gap: 8, minHeight: 56, padding: "0 22px 0 16px", borderRadius: 28, border: "2px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.6)", color: "#fff", font: "700 19px system-ui, sans-serif", cursor: "pointer" }}>
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           縮小
         </button>
       ) : null}
@@ -420,7 +422,7 @@ export function PlayerLayer() {
       ) : null}
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
-        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: pFull && barOn ? 62 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
           <CaptionText text={capText} adminSize={cap.size} />
         </div>
       ) : null}

@@ -116,7 +116,17 @@ export default function CaptionSettingsScreen() {
           })}
         </View>
         <AppText variant="headline">字體</AppText>
-        <SegmentTabs options={(Object.keys(CAPTION_FONTS) as CaptionFont[]).map((k) => ({ key: k, label: CAPTION_FONTS[k].label }))} value={st.font} onChange={(k) => put({ font: k })} />
+        {/* 六款字體一列三個、共兩列（杜杜龍 2026-12-17）；六個擠不進一列切換鈕，所以用格子。 */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+          {(Object.keys(CAPTION_FONTS) as CaptionFont[]).map((k) => {
+            const on = st.font === k;
+            return (
+              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`字體：${CAPTION_FONTS[k].label}`} onPress={() => put({ font: k })} style={{ flexBasis: "30%", flexGrow: 1, minHeight: 48, borderRadius: 12, borderWidth: 2, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : "transparent", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 }}>
+                <AppText numberOfLines={1} style={{ fontWeight: on ? "700" : "400" }}>{CAPTION_FONTS[k].label}</AppText>
+              </Pressable>
+            );
+          })}
+        </View>
         <FontNote font={st.font} />
         <Check label="粗體" value={st.bold} onChange={(v) => put({ bold: v })} />
         <Check label="字距加寬（字和字之間鬆一點）" value={!!st.spacing} onChange={(v) => put({ spacing: v ? 1 : 0 })} />
