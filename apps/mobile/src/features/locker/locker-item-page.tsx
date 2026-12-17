@@ -6,7 +6,8 @@ import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, re
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmDanger } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
-import { OfficeViewer, PdfViewer, isOfficeItem } from "./pdf-view";
+import { OfficeViewer, isOfficeItem } from "./office-view";
+import { PdfViewer } from "./pdf-view";
 import { SvgViewer, ZipViewer, isSvgItem, isZipItem } from "./file-view";
 import { PageHeader } from "@/features/page-header";
 import { PersonCardBySub } from "@/features/people/person-card";
@@ -168,7 +169,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           </View>
         </>
       )}
-      {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
+      {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} onClose={() => setSheet(null)} onPick={(l) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}

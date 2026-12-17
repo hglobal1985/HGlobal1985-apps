@@ -8,6 +8,8 @@ import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, t
 import { cleanSlug } from "../core/album-paths.ts";
 import { canSeeLevel, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemShareToken, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
+import { audioUrl } from "../media.ts";
+import { loadMediaTr } from "../core/media-tr.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
 import { isFounder, lockerNewLevel } from "../core/founder.ts";
@@ -630,10 +632,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
+      // 縮小畫面時改播聲音檔（杜杜龍 2026-12-17：分享頁也要和課程教材一樣）：這支 YouTube 影片有永久保存的聲音檔就附上網址。
+      const ytId = lockerYoutubeId(it);
+      const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
+      const bgAudio = keptAudio?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, keptAudio.r2_key, 24 * 3600) : null;
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok = access.edit ? await itemShareToken(ctx.env, it.id) : null;
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [

@@ -7,6 +7,7 @@ import { PersonAvatar } from "@/features/sharers/person-avatar";
 import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
+import { CENTER_PLAY_SIZE, CenterPlayButton } from "@/features/player/center-play-button";
 import { cueAt, useCaptions } from "./captions";
 import { CaptionText } from "@/features/player/caption-text";
 import { useCaptionStyle } from "@/features/player/caption-style";
@@ -31,8 +32,10 @@ function bottomEdge() {
   return bar ? bar.getBoundingClientRect().top / pageZoom() : window.innerHeight / pageZoom();
 }
 // 迷你播放器的按鈕：實心黑底白字（杜杜龍 2026-11-17：取消半透明）。
-/** 長按快轉的最高倍數：YouTube 內嵌播放器最高 2 倍（不分會員、免費，Premium 不影響內嵌播放速度）。 */
-const MAX_RATE = 2;
+/** 控制列與正中間特大播放／暫停鈕：播放中沒動作多久自動淡出（毫秒；杜杜龍 2026-12-17 由 2 秒改 2.5 秒）。 */
+const BAR_HIDE_MS = 2500;
+/** 疊在影片下緣的控制列大約多高（像素）：特大播放／暫停鈕要放在它上面的範圍正中間，不可以和它重疊。 */
+const BAR_SPACE = 62;
 
 /**
  * Web 全站播放畫面層（只有一份、永遠存在）：
@@ -69,94 +72,66 @@ export function PlayerLayer() {
   // 影片跟著頁面一起上下捲動，不縮小成迷你播放器（杜杜龍 2026-12-06 永久）；只有離開這一頁才由迷你播放器接手。
   const prefApplied = useRef(false); // 離開頁面後的迷你狀態，已套用「最後一次的縮小狀態」
   const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
-  const [barOn, setBarOn] = useState(true); // 全螢幕控制列：2 秒沒動作自動隱藏，點畫面任意處再顯示
+  const [barOn, setBarOn] = useState(true); // 控制列：播放中 2.5 秒沒動作自動隱藏，點畫面任意處再顯示
   const barTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const barHold = useRef(false);
   const barOnRef = useRef(true);
   const barRef = useRef<HTMLDivElement>(null);
   const playingRef = useRef(false);
-  const tap = useRef<{ x: number; y: number; t: number; onBar: boolean; wasOn: boolean } | null>(null);
+  const tap = useRef<{ x: number; y: number; t: number; onBar: boolean } | null>(null);
+  // 正中間的特大「播放／暫停」鈕（杜杜龍 2026-12-17，共用元件 CenterPlayButton）：點畫面任何地方就和控制列一起出現，
+  // 播放中 2.5 秒沒動作一起淡出，暫停時一直顯示。取代舊的「點左右快轉／倒退、長按 2 倍速、畫面分左中右三個區域」（已全部移除）。
+  const [bigOn, setBigOn] = useState(false);
+  const bigOnRef = useRef(false);
+  const bigRef = useRef<HTMLDivElement>(null);
+  const [boxH, setBoxH] = useState(0); // 播放框目前的高度：決定特大鈕放不放得下標準大小
+  const setBig = useCallback((v: boolean) => {
+    bigOnRef.current = v;
+    setBigOn(v);
+  }, []);
   const wakeBar = useCallback(() => {
     barOnRef.current = true;
     setBarOn(true);
     if (barTimer.current) clearTimeout(barTimer.current);
-    // 暫停時控制列一直顯示（和 YouTube 一樣），播放中才 2 秒沒動作自動隱藏。
+    // 暫停時控制列一直顯示（和 YouTube 一樣），播放中才 2.5 秒沒動作自動隱藏（特大鈕跟著一起收）。
     if (!barHold.current) barTimer.current = setTimeout(() => {
       if (playingRef.current) {
         barOnRef.current = false;
         setBarOn(false);
+        setBig(false);
       }
-    }, 2000);
-  }, []);
-  // 全螢幕手勢（杜杜龍 2026-11-24）：點左半邊＝倒退 10 秒、點右半邊＝快轉 10 秒；連續點（每次間隔不到 0.7 秒）每下 30 秒；
-  // 長按＝用最快速度（2 倍）播放，放開還原。每次都在畫面上顯示簡短提示。控制列：碰一下畫面就顯示，2 秒沒動作自動隱藏。
-  const [gHint, setGHint] = useState<{ text: string; side: "l" | "r" | "c"; n: number } | null>(null);
-  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const showHint = (text: string, side: "l" | "r" | "c", hold = false, ms = 800) => {
-    if (hintTimer.current) clearTimeout(hintTimer.current);
-    setGHint((h) => ({ text, side, n: (h?.n ?? 0) + 1 }));
-    if (!hold) hintTimer.current = setTimeout(() => setGHint(null), ms);
-  };
-  // 點左右兩邊要「點兩次」才動作（杜杜龍 2026-12-05）：第一次只顯示文字提示（2.5 秒），同一邊再點一次才倒退／快轉；之後 2.5 秒內繼續點都算數。
-  const armed = useRef<{ side: "l" | "r"; at: number } | null>(null);
-  const combo = useRef<{ side: "l" | "r"; total: number; at: number } | null>(null);
-  const press = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const holding = useRef(false);
-  const hideBar = () => {
+    }, BAR_HIDE_MS);
+  }, [setBig]);
+  const hideBar = useCallback(() => {
     if (barTimer.current) clearTimeout(barTimer.current);
     barOnRef.current = false;
     setBarOn(false);
-  };
+    setBig(false);
+  }, [setBig]);
+  /**
+   * 點一下影片畫面（不是控制列、不是按鈕；杜杜龍 2026-12-17）：整個畫面只有這一種反應，不再分左中右。
+   * 控制列與特大鈕都已經在畫面上、而且播放中＝一起收起（保留「全螢幕點一下畫面切換控制列」）；其餘＝一起顯示。
+   */
+  const tapPicture = useCallback(() => {
+    if (barOnRef.current && bigOnRef.current && playingRef.current) return void hideBar();
+    setBig(true);
+    wakeBar();
+  }, [hideBar, setBig, wakeBar]);
+  const inFullNow = () => fullRef.current || document.fullscreenElement === boxRef.current;
   const barDown = (e: PointerEvent<HTMLDivElement>) => {
     barHold.current = true;
     if (barTimer.current) clearTimeout(barTimer.current);
-    tap.current = { x: e.clientX, y: e.clientY, t: Date.now(), onBar: !!barRef.current?.contains(e.target as Node), wasOn: barOnRef.current };
-    if (!(fullRef.current || document.fullscreenElement === boxRef.current) || tap.current.onBar) return;
-    if (press.current) clearTimeout(press.current);
-    press.current = setTimeout(() => {
-      holding.current = true;
-      engine.holdRate(MAX_RATE);
-      showHint(`${MAX_RATE}× 快轉中`, "c", true);
-    }, 400);
-  };
-  const endHold = () => {
-    if (press.current) clearTimeout(press.current);
-    press.current = null;
-    if (holding.current) {
-      holding.current = false;
-      engine.holdRate(null);
-      setGHint(null);
-    }
+    const el = e.target as Element;
+    tap.current = { x: e.clientX, y: e.clientY, t: Date.now(), onBar: !!barRef.current?.contains(el) || !!bigRef.current?.contains(el) || !!el.closest?.("button") };
   };
   const barUp = (e: PointerEvent<HTMLDivElement>) => {
     barHold.current = false;
     const d = tap.current;
     tap.current = null;
-    const wasHolding = holding.current;
-    endHold();
-    const inFull = fullRef.current || document.fullscreenElement === boxRef.current;
-    const isTap = !!d && !wasHolding && !d.onBar && Date.now() - d.t < 400 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12;
-    if (!isTap || !inFull) return void wakeBar();
-    // 畫面分三塊各 33%：左＝倒退、中間＝顯示／隱藏控制列、右＝快轉（杜杜龍 2026-11-24）
-    const r = boxRef.current?.getBoundingClientRect();
-    const frac = (e.clientX - (r?.left ?? 0)) / (r?.width || window.innerWidth);
-    if (frac >= 1 / 3 && frac < 2 / 3) return void (d.wasOn ? hideBar() : wakeBar());
+    // 全螢幕：播放框自己收觸控，在這裡判斷「點一下」。非全螢幕：播放框不收觸控（讓頁面可以上下捲動），點一下由下面的佔位格 click 處理。
+    const isTap = !!d && !d.onBar && Date.now() - d.t < 500 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12;
+    if (isTap && inFullNow()) return void tapPicture();
     wakeBar();
-    const side: "l" | "r" = frac < 1 / 3 ? "l" : "r";
-    const now = Date.now();
-    const c = combo.current;
-    const chain = !!c && c.side === side && now - c.at < 700;
-    const a = armed.current;
-    if (!chain && !(a && a.side === side && now - a.at < 2500)) {
-      armed.current = { side, at: now };
-      return void showHint(side === "l" ? "再點一次：倒退 10 秒" : "再點一次：快轉 10 秒", side, false, 2500);
-    }
-    armed.current = { side, at: now };
-    const step = chain ? 30 : 10;
-    const total = chain ? c!.total + step : step;
-    combo.current = { side, total, at: now };
-    engine.skip(side === "l" ? -step : step);
-    showHint(side === "l" ? `⏪ 倒退 ${total} 秒` : `快轉 ${total} 秒 ⏩`, side);
   };
   const [fsOn, setFsOn] = useState(false); // 這個播放框正處於瀏覽器全螢幕
   useEffect(() => {
@@ -165,7 +140,7 @@ export function PlayerLayer() {
       if (barTimer.current) clearTimeout(barTimer.current);
     };
   }, [pFull, fsOn, wakeBar]);
-  // 播放／暫停改變時重新計時：暫停＝控制列一直顯示，開始播放＝2 秒後隱藏。
+  // 播放／暫停改變時重新計時：暫停＝控制列一直顯示，開始播放＝2.5 秒後隱藏。
   useEffect(() => {
     playingRef.current = s.playing;
     wakeBar();
@@ -201,6 +176,17 @@ export function PlayerLayer() {
 
   // 影片區的點擊擋板（只擋 YouTube 自己的按鈕與連結；播放暫停只用下方控制列）。已移除雙指放大與拖曳（杜杜龍 2026-11-24）。
   const canBlock = inline && (t?.mode === "video" || t?.mode === "youtube");
+
+  // 非全螢幕時播放框「不收觸控」（見對齊迴圈裡的 pointerEvents），手指其實是碰到頁面上的播放區佔位格（PlayerSlot）：
+  // 上下滑＝瀏覽器照常捲動頁面；點一下＝在這裡叫出控制列與特大播放／暫停鈕（杜杜龍 2026-12-17）。
+  useEffect(() => {
+    if (!inline) return;
+    const slot = engine.slotElement();
+    if (!slot) return;
+    slot.addEventListener("click", tapPicture);
+    slot.setAttribute("data-no-pull-refresh", ""); // 在影片上往下拉不觸發「下拉重新整理」（重新整理會中斷播放）；頁面照常捲動
+    return () => slot.removeEventListener("click", tapPicture);
+  }, [inline, s.slotKey, tapPicture]);
 
   // 播放／暫停時，外框的反光流動跟著動或停。
   useEffect(() => {
@@ -306,7 +292,16 @@ export function PlayerLayer() {
         }
       }
       box.style.opacity = sn.switching || (flNow === "5" && !live) ? "0" : "1";
-      box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" ? "none" : "auto"; // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）
+      // 迷你時觸摸交給 MiniWindow（拖曳、按鈕、點一下暫停）。
+      // 內嵌在頁面裡（非全螢幕）也不收觸控（杜杜龍 2026-12-17「影片播放後，在影片上滑不動整個網頁」）：這個播放框是釘在視窗上的獨立一層（position: fixed、掛在 body），
+      // 不在頁面捲動區裡面，手指落在它上面時瀏覽器找不到可以捲的東西，頁面就不動。改成讓觸控穿過去、落在頁面上的播放區佔位格，瀏覽器就照常捲動頁面；
+      // 控制列、特大播放鈕、「不再提醒」鈕自己另外設成可以按。全螢幕才由播放框自己收觸控。
+      const fullNow = fullRef.current || document.fullscreenElement === box;
+      box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" || !fullNow ? "none" : "auto";
+      {
+        const hNow = Math.round(Number(css.split("|")[3]) || 0);
+        setBoxH((v) => (v === hNow ? v : hNow));
+      }
       box.style.clipPath = clip;
       if (css === last) return;
       last = css;
@@ -406,7 +401,7 @@ export function PlayerLayer() {
   const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
   return createPortal(
     <>
-    <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; endHold(); wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
+    <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
       <style>{`@keyframes hg-spin{to{transform:rotate(360deg)}}${FRAME_KEYFRAMES}`}</style>
       {pFull || fsOn ? (
         // 縮小鈕（杜杜龍 2026-12-17）：放右上角、有 X 圖案、比較大；data-fs-exit 讓「點一下升級真正全螢幕」不會搶走這一下。
@@ -415,15 +410,24 @@ export function PlayerLayer() {
           縮小
         </button>
       ) : null}
-      {gHint && (pFull || fsOn) ? (
-        <div key={gHint.n} style={{ position: "absolute", top: "42%", zIndex: 7, pointerEvents: "none", ...(gHint.side === "l" ? { left: "4%" } : gHint.side === "r" ? { right: "4%" } : { left: "50%", transform: "translateX(-50%)" }), padding: "14px 30px", borderRadius: 48, background: "rgba(0,0,0,0.6)", color: "#fff", font: "800 50px/1.25 system-ui, sans-serif", whiteSpace: "nowrap" }}>
-          {gHint.text}
-        </div>
-      ) : null}
       {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
         <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
           <CaptionText text={capText} adminSize={cap.size} />
+        </div>
+      ) : null}
+      {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
+        // 正中間的特大播放／暫停鈕（杜杜龍 2026-12-17）：放在控制列上方那一塊的正中間；外層不收觸控（上下滑照常捲動頁面），只有按鈕本身可以按。
+        // 讀取中（瓢蟲）與「轉橫式會自動全螢幕」提示出現時先不顯示，免得疊在一起。
+        <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: BAR_SPACE, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+          <div ref={bigRef} style={{ display: "flex" }}>
+            <CenterPlayButton
+              playing={s.playing}
+              visible={barOn && !s.loading && !rotateHint && (bigOn || !s.playing)}
+              size={Math.max(56, Math.min(pFull || fsOn ? 128 : CENTER_PLAY_SIZE, (boxH || 999) - BAR_SPACE - 12))}
+              onPress={() => (engine.toggle(), setBig(true), wakeBar())}
+            />
+          </div>
         </div>
       ) : null}
       {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
@@ -472,8 +476,9 @@ export function PlayerLayer() {
           <div aria-hidden style={{ position: "absolute", left: 0, right: 0, top: 0, height: "clamp(36px, 30%, 96px)", pointerEvents: "none", opacity: ytTop ? 1 : 0, transition: ytTop ? "none" : "opacity 0.5s", background: "linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0))", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", maskImage: "linear-gradient(#000 60%, transparent)", WebkitMaskImage: "linear-gradient(#000 60%, transparent)" }} />
         ) : null}
       </div>
-      {/* 影片上的點擊一律擋掉（只用下方控制列）；僅 App 內建瀏覽器第一次播放前放行，見上面 everPlayed 的說明。 */}
-      {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: "auto" }} aria-hidden /> : null}
+      {/* 影片上的點擊一律擋掉（不讓人點到 YouTube 自己的按鈕與連結）。全螢幕＝這片擋板收觸控（不必捲頁面）；
+          非全螢幕＝整個播放框都不收觸控（pointer-events 跟著外框是 none，YouTube 的 iframe 也一樣點不到），上下滑由頁面自己捲動（杜杜龍 2026-12-17）。 */}
+      {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: pFull || fsOn ? "auto" : "none" }} aria-hidden /> : null}
       {fsHint && pFull ? (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 18, display: "flex", justifyContent: "center", pointerEvents: "none" }} role="status">
           <div style={{ color: "#fff", font: "800 18px/1.3 sans-serif", background: "rgba(0,0,0,0.6)", borderRadius: 999, padding: "8px 18px" }}>點一下畫面，隱藏網址列</div>

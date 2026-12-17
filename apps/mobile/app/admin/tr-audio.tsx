@@ -56,8 +56,9 @@ export default function TrAudioScreen() {
   return (
     <Screen header={false}>
       {/* Line儲存櫃逐字稿進度（杜杜龍 2026-12-17：後台要看得到哪個檔案正在轉、轉到哪） */}
-      <Section title="Line儲存櫃逐字稿進度">
+      <Section title="Line儲存櫃逐字稿（統計與清單）">
         <Card>
+          {data.jobSum ? <AppText tone="muted">已完成 {data.jobSum.done} 個・進行中 {data.jobSum.running} 個・失敗或暫停 {data.jobSum.failed} 個・共轉好 {data.jobSum.minutes} 分鐘</AppText> : null}
           {data.jobs?.length ? (
             data.jobs.map((j) => (
               <Pressable key={j.itemId} accessibilityRole="link" accessibilityLabel={`打開 ${j.name}`} onPress={() => router.push(`/f/${j.itemId}` as never)} style={{ gap: 4, paddingVertical: 6 }}>

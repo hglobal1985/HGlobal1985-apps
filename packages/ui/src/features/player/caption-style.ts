@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
  */
 export type CaptionFont = "hei" | "yuan" | "ming" | "kai" | "pixel" | "poster";
 export type CaptionStyle = {
-  /** 字體大小 0～5（CAPTION_SIZES 的第幾個）；null＝照後台設定。 */
+  /** 字體大小（px，CAPTION_SIZES 其中一個）；null＝預設（CAPTION_SIZES 第一個）。 */
   size: number | null;
   color: string;
   bold: boolean;
@@ -21,7 +21,8 @@ export type CaptionStyle = {
   spacing: 0 | 1;
   pos: "bottom" | "top";
 };
-export const CAPTION_SIZES = [13, 15, 18, 22, 26, 31];
+/** 字幕字體大小五級（px）。杜杜龍 2026-12-17：從原本的「特大」起跳、更小的全部刪除，預設＝第一級；畫面上的選項直接顯示數字。 */
+export const CAPTION_SIZES = [26, 31, 36, 42, 48];
 export const CAPTION_COLORS: { key: string; label: string }[] = [
   { key: "#ffffff", label: "白" },
   { key: "#ffe14d", label: "黃" },
@@ -39,12 +40,12 @@ export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> 
   pixel: { label: "像素體", css: '"HG Cubic 11", "Cubic 11", "PingFang TC", "Noto Sans TC", sans-serif' },
   poster: { label: "海報體", css: '"HG Lubrifont TC", "WDXL Lubrifont TC", "PingFang TC", "Noto Sans TC", sans-serif' },
 };
-export const CAPTION_DEFAULT: CaptionStyle = { size: null, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
+export const CAPTION_DEFAULT: CaptionStyle = { size: 26, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
 /** 三種範本（一按套用）。 */
 export const CAPTION_PRESETS: { key: string; label: string; note: string; style: CaptionStyle }[] = [
-  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 2 } },
-  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 3, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
-  { key: "big", label: "大字清晰", note: "特大白字、全黑底", style: { size: 5, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
+  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 26 } },
+  { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 31, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
+  { key: "big", label: "大字清晰", note: "36 級白字、全黑底", style: { size: 36, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
 ];
 
 const KEY = "hglobal:learn:cc-style";
@@ -52,7 +53,8 @@ const clean = (v: unknown): CaptionStyle => {
   const o = (v && typeof v === "object" ? v : {}) as Partial<CaptionStyle>;
   const d = CAPTION_DEFAULT;
   return {
-    size: typeof o.size === "number" && o.size >= 0 && o.size < CAPTION_SIZES.length ? Math.round(o.size) : null,
+    // 以前存的是「第幾級」（0～5），那些級距已經刪除：一律回到預設
+    size: typeof o.size === "number" && CAPTION_SIZES.includes(o.size) ? o.size : d.size,
     color: CAPTION_COLORS.some((c) => c.key === o.color) ? o.color! : d.color,
     bold: typeof o.bold === "boolean" ? o.bold : d.bold,
     font: typeof o.font === "string" && o.font in CAPTION_FONTS ? (o.font as CaptionFont) : "hei",
@@ -93,8 +95,8 @@ export const sameCaptionStyle = (a: CaptionStyle, b: CaptionStyle) => JSON.strin
 
 /** 字是深色（黑字）嗎：底色與框線要反過來用白色。 */
 export const captionDark = (st: CaptionStyle) => st.color === "#111111";
-/** 實際字體大小（px）。adminSize＝後台設定的 1～3。 */
-export const captionPx = (st: CaptionStyle, adminSize: number) => CAPTION_SIZES[st.size ?? Math.min(3, Math.max(1, adminSize))] ?? 18;
+/** 實際字體大小（px）。後台的「字幕字體大小 1～3 級」已不再使用（杜杜龍 2026-12-17：預設就是 26），參數留著只是相容舊呼叫。 */
+export const captionPx = (st: CaptionStyle, _adminSize?: number) => st.size ?? CAPTION_SIZES[0];
 /** 底色（沒有底＝undefined）。 */
 export const captionBg = (st: CaptionStyle) => (st.bg > 0 ? `rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},${st.bg / 100})` : undefined);
 /**

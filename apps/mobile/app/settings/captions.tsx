@@ -4,7 +4,7 @@ import { Pressable, View } from "react-native";
 import { useBlockOrder } from "@/lib/block-order";
 import { captionFontLabel, ensureCaptionFont, useCaptionFont } from "@/features/player/caption-fonts";
 import { CaptionText } from "@/features/player/caption-text";
-import { CAPTION_COLORS, CAPTION_DEFAULT, CAPTION_FONTS, CAPTION_PRESETS, getCaptionStyle, sameCaptionStyle, setCaptionStyle, useCaptionStyle, type CaptionFont, type CaptionStyle } from "@/features/player/caption-style";
+import { CAPTION_COLORS, CAPTION_DEFAULT, CAPTION_SIZES, CAPTION_FONTS, CAPTION_PRESETS, getCaptionStyle, sameCaptionStyle, setCaptionStyle, useCaptionStyle, type CaptionFont, type CaptionStyle } from "@/features/player/caption-style";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
@@ -16,15 +16,8 @@ import { AppText, Button, Card, Check, Chips, Icon, Screen, SegmentTabs, TopBarB
  * 樣式的定義與存放只有一份：packages/ui/src/features/player/caption-style.ts。
  */
 const SAMPLE = "大家好，今天要分享的是";
-const SIZE_OPTS = [
-  { key: "auto", label: "照網站預設" },
-  { key: "0", label: "特小" },
-  { key: "1", label: "小" },
-  { key: "2", label: "中" },
-  { key: "3", label: "大" },
-  { key: "4", label: "特大" },
-  { key: "5", label: "超大" },
-];
+// 字體大小直接用數字表示（杜杜龍 2026-12-17：「大、特大」太抽象）
+const SIZE_OPTS = CAPTION_SIZES.map((n) => ({ key: String(n), label: String(n) }));
 const BG_OPTS = [
   { key: "0", label: "沒有底" },
   { key: "35", label: "很淡" },
@@ -145,7 +138,7 @@ export default function CaptionSettingsScreen() {
       </Card>)}
 
       {block(BLOCKS[1], <Card>
-        <Chips title="字體大小" options={SIZE_OPTS} value={st.size == null ? "auto" : String(st.size)} onChange={(k) => put({ size: k === "auto" ? null : Number(k) })} />
+        <Chips title="字體大小" options={SIZE_OPTS} value={String(st.size ?? CAPTION_SIZES[0])} onChange={(k) => put({ size: Number(k) })} />
         <AppText variant="headline">字的顏色</AppText>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
           {CAPTION_COLORS.map((o) => {

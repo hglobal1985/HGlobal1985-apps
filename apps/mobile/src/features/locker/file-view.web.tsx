@@ -53,8 +53,8 @@ export function SvgPreview({ url, fallback }: { url: string; fallback: ReactNode
   );
 }
 
-const BTN = { minHeight: 52, padding: "0 18px", borderRadius: 26, border: 0, background: "rgba(255,255,255,0.14)", color: "#fff", font: "800 17px system-ui, sans-serif", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 } as const;
-function Shell({ title, label, onClose, children, footer }: { title: string; label: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export const BTN = { minHeight: 52, padding: "0 18px", borderRadius: 26, border: 0, background: "rgba(255,255,255,0.14)", color: "#fff", font: "800 17px system-ui, sans-serif", cursor: "pointer", display: "flex", alignItems: "center", gap: 6 } as const;
+export function Shell({ title, label, onClose, children, footer }: { title: string; label: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   useBackToClose(onClose);
   return createPortal(
     <div role="dialog" aria-label={`${label}：${title}`} style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#1c1f1e", display: "flex", flexDirection: "column" }}>

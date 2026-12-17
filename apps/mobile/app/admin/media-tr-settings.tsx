@@ -81,7 +81,7 @@ export default function MediaTrSettingsScreen() {
             <View style={{ opacity: tr.cc ? 1 : 0.5, gap: space.md }}>
               <Check label="有字幕的影片一打開就顯示字幕" value={tr.ccDefaultOn} onChange={(ccDefaultOn) => setT({ ccDefaultOn })} />
               <AppText variant="caption" tone="muted">關著（預設）＝要自己按 CC 才出現字幕。會員自己按過 CC 之後，就一直照他自己的選擇，不再照這裡。</AppText>
-              <NumRow title="字幕字體大小" hint="1＝小、2＝中（預設）、3＝大。儲存後馬上生效。" unit="級" value={tr.ccSize} max={3} onChange={(ccSize) => setT({ ccSize: Math.max(1, ccSize) })} />
+              <NumRow title="字幕字體大小" hint="已不再使用（杜杜龍 2026-12-17）：字幕預設固定 26，每個人可以在「字幕設定」自己選 26～48。" unit="級" value={tr.ccSize} max={3} onChange={(ccSize) => setT({ ccSize: Math.max(1, ccSize) })} />
               <NumRow title="字幕一句最多幾個字" hint="一句話太長時，照這個字數切成好幾句輪流顯示，可以填 8～30，預設 18。只對之後新轉（或重做）的逐字稿有效。" unit="字" value={tr.ccChars} max={30} onChange={(ccChars) => setT({ ccChars })} />
             </View>
             <AppText style={{ fontWeight: "800" }}>YouTube 背景播放</AppText>

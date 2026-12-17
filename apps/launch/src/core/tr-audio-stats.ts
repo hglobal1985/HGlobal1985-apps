@@ -56,13 +56,21 @@ export async function trAudioStats(env: Env, db: D1Database): Promise<TrAudioSta
       `SELECT t.item_id, t.status, t.parts_total, t.note, t.tries, t.updated_at, COALESCE(i.name, '') AS name, COALESCE((SELECT k.owner_name FROM lockers k WHERE k.owner_sub = t.owner_sub), '') AS owner,
          (SELECT COUNT(*) FROM locker_transcript_parts p WHERE p.item_id = t.item_id) AS done
        FROM locker_transcripts t LEFT JOIN locker_items i ON i.id = t.item_id
-       WHERE t.enabled = 1 ORDER BY CASE WHEN t.status = 'done' THEN 1 ELSE 0 END, t.updated_at DESC LIMIT 40`,
+       WHERE t.enabled = 1 ORDER BY CASE WHEN t.status = 'done' THEN 1 ELSE 0 END, t.updated_at DESC LIMIT 300`,
     )
     .all<{ item_id: string; status: string; parts_total: number; note: string; tries: number; updated_at: string; name: string; owner: string; done: number }>()
     .catch(() => ({ results: [] }));
-  let doneSeen = 0;
+  // 儲存櫃逐字稿總計（杜杜龍 2026-12-17「查看 LINE 儲存櫃的逐字稿統計和清單」）：清單列出全部（最多 300 筆，沒完成的排前面）。
+  const sum = { done: 0, running: 0, failed: 0, minutes: 0 };
+  for (const r of jobs.results) {
+    if (r.status === "done") sum.done++;
+    else if (r.status === "failed" || r.status === "paused") sum.failed++;
+    else sum.running++;
+    sum.minutes += r.done;
+  }
   return {
-    jobs: jobs.results.filter((r) => r.status !== "done" || doneSeen++ < 10).map((r) => ({ itemId: r.item_id, name: r.name, owner: r.owner, status: r.status, done: r.done, total: r.parts_total, note: r.note, tries: r.tries, updatedAt: r.updated_at })),
+    jobSum: sum,
+    jobs: jobs.results.map((r) => ({ itemId: r.item_id, name: r.name, owner: r.owner, status: r.status, done: r.done, total: r.parts_total, note: r.note, tries: r.tries, updatedAt: r.updated_at })),
     kept: { count: list.length, bytes: list.reduce((a, f) => a + f.bytes, 0), seconds: list.reduce((a, f) => a + f.seconds, 0), files: list, byMonth: [...months].map(([month, v]) => ({ month, ...v })).sort((a, b) => a.month.localeCompare(b.month)) },
     temp: { partCount: parts?.n ?? 0, partBytes: parts?.b ?? 0, batchCount: batch?.count ?? 0, batchBytes: batch?.bytes ?? 0 },
     r2: kept ? { keptCount: kept.count, keptBytes: kept.bytes, truncated: kept.truncated } : null,
