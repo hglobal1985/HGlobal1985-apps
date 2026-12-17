@@ -13,7 +13,7 @@ import { PersonCardBySub } from "@/features/people/person-card";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, type IconName } from "@/ui";
+import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { SegmentTabs } from "@/ui/segment-tabs";
@@ -139,7 +139,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
             <PersonCardBySub sub={it.ownerSub} compact />
-            <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+            <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
           <View style={{ gap: space.md, minHeight: Math.max(0, winH - stageMin - 280) }}>
@@ -176,4 +176,11 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>
   );
+}
+
+/** 標籤列跟著預覽區一起變矮（杜杜龍 2026-12-17）：預覽區全開時 46 高，往上捲、預覽區縮到最小時 32 高，中間照捲動距離慢慢變。 */
+function ShrinkTabs<T extends string>(p: { options: { key: T; label: string; off?: string }[]; value: T; onChange: (k: T) => void }) {
+  const progress = useStageProgress();
+  const height = useMemo(() => progress?.interpolate({ inputRange: [0, 1], outputRange: [46, 32] }), [progress]);
+  return <SegmentTabs {...p} height={height} />;
 }
