@@ -24,6 +24,8 @@ import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
+import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles } from "./locker-upload";
+import { useUiConfig } from "@/state/ui-config";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
 import { minSecText, useMediaDuration } from "./media-duration";
@@ -70,7 +72,9 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url">(null);
+  const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
+  const { config } = useUiConfig();
   const it = data.item;
   const ytId = lockerYoutubeId(it);
   const audio = isLockerAudio(it);
@@ -93,6 +97,14 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const trCan = !!data.isUploader && (media || !!ytId);
   const [picked, setPicked] = useState<Tab | null>(focus ? "comments" : null);
   const tab = picked && !tabs.find((t) => t.key === picked)?.off ? picked : tabs.find((t) => !t.off)!.key;
+  // 更換檔案（杜杜龍 2026-12-17）：選新檔 → 先照一般上傳存成私密的暫存檔 → 換進這個檔案（編號、分享網址、留言都不變）。
+  const swapFile = async () => {
+    const f = (await pickLockerFiles())[0];
+    if (!f) return;
+    const up = await uploadLockerFiles(it.ownerSub, it.folderId, [f], config.app.lockerFileMaxMb, (s) => setSwap(s ? `${s.label}${s.pct == null ? "" : `（${s.pct}%）`}` : null), "private");
+    if (!up.ids[0]) return flashText(up.errors[0] ?? "上傳沒有成功，請再試一次");
+    await api("POST", `/locker/items/${it.id}/replace`, { fromId: up.ids[0] }).then(() => (flashText("已更換檔案"), reload()), (e: Error) => flashText(e.message));
+  };
   const del = async () => {
     if (!(await confirmDanger("刪除這個檔案？", `「${it.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
     await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已刪除");
@@ -133,6 +145,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         <AppText variant="headline" selectable numberOfLines={2} style={{ flex: 1, textAlign: "center", color: c.accent }}>{it.name.replace(/\.txt$/i, "")}</AppText>
         {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
       </View>
+      {swap ? <AppText tone="muted" style={{ textAlign: "center" }}>{swap}</AppText> : null}
       {(
         <>
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
@@ -182,6 +195,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
           {/* AI 逐字稿的管理（啟用、取得聲音、重新辨識）：設定完成後瀏覽時不再顯示，要改從這裡進（杜杜龍 2026-12-17）。不能用的保持顯示、灰色。 */}
           <SheetRow leading={<Icon name="document-text-outline" size={22} color={trCan ? c.accent : c.textMuted} />} title="AI 逐字稿" subtitle={trCan ? undefined : data.isUploader ? "只有影片、聲音檔、YouTube 影片可以轉逐字稿" : "只有上傳者本人可以設定"} disabled={!trCan} onPress={() => setSheet("tr")} />
+          {/* 更換內容（杜杜龍 2026-12-17）：連結換網址、檔案換成另一個檔案；分享網址、留言、讚都不變。 */}
+          {it.kind === "link" ? (
+            <SheetRow leading={lead("swap-horizontal-outline")} title={ytId ? "更換 YouTube 連結" : "更換連結"} subtitle="分享網址、留言都不變" onPress={() => setSheet("url")} />
+          ) : (
+            <SheetRow leading={<Icon name="swap-horizontal-outline" size={22} color={lockerUploadSupported ? c.accent : c.textMuted} />} title="更換檔案" subtitle={lockerUploadSupported ? "分享網址、留言都不變" : "請用網頁版更換檔案"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void swapFile())} />
+          )}
           <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => (setSheet(null), void del())} />
         </BottomSheet>
       ) : null}
@@ -195,6 +214,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} onClose={() => setSheet(null)} onPick={(l) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
+      {sheet === "url" ? <NameSheet title={ytId ? "更換 YouTube 連結" : "更換連結"} label="網址" initial={it.url ?? ""} max={2000} onClose={() => setSheet(null)} onSave={async (url) => (await api("POST", `/locker/items/${it.id}/replace`, { url }), flashText("已更換連結"), reload())} /> : null}
       {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}
       {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>

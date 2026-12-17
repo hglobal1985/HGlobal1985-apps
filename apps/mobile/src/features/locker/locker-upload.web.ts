@@ -63,9 +63,10 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
   }
 }
 
-export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team"): Promise<{ ok: number; errors: string[] }> {
+export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team"): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
   let ok = 0;
   const errors: string[] = [];
+  const ids: string[] = [];
   for (let i = 0; i < files.length; i++) {
     const f = files[i]!;
     const tag = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
@@ -101,11 +102,12 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
         up = await api<{ id: string | null }>("POST", "/locker/upload/complete", { ...meta, w: info.w, h: info.h, dur: info.dur, level, key: st.key, uploadId: st.uploadId, parts });
       }
       if (up.id && info.poster) await api("PUT", `/locker/items/${up.id}/thumb`, info.poster).catch(() => undefined);
+      if (up.id) ids.push(up.id);
       ok++;
     } catch (e) {
       errors.push((e as Error).message);
     }
   }
   onStep(null);
-  return { ok, errors };
+  return { ok, errors, ids };
 }

@@ -54,3 +54,33 @@ test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（�
   // 取消訂閱
   assert.deepEqual((await call<St>("POST", "/channel/demo-student/subscribe", { token: desk })).data, { subs: 0, subscribed: false, self: false });
 });
+
+test("更換內容：連結換網址、檔案換成另一個檔案；編號不變、逐字稿清掉、別人不能換", async () => {
+  const deleted: string[] = [];
+  const env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: { delete: async (k: string) => void deleted.push(k) } } as unknown as Env;
+  const db = env.DB;
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const [desk, student] = await Promise.all([login("demo-desk"), login("demo-student")]);
+  await db.prepare("INSERT INTO lockers (owner_sub, owner_name, visibility) VALUES ('demo-student', '小學生', 'public')").run();
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, level, duration_sec) VALUES ('L1', 'demo-student', '', 'link', '影片', 'https://youtu.be/aaaaaaaaaaa', 'public', 99)").run();
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, level) VALUES ('F1', 'demo-student', '', 'file', '簡報.pdf', 'locker/demo-student/old.pdf', NULL, 'application/pdf', 10, 'team'), ('F2', 'demo-student', '', 'file', '新版.pptx', 'locker/demo-student/new.pptx', NULL, 'application/vnd.ms-powerpoint', 20, 'private')").run();
+  await db.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, enabled, status, parts_total, note, tries, updated_at) VALUES ('L1', 'demo-student', 'demo-student', 1, 'done', 1, '', 0, '2026-12-17T00:00:00Z')").run();
+
+  assert.equal((await call("POST", "/locker/items/L1/replace", { token: desk, body: { url: "https://youtu.be/bbbbbbbbbbb" } })).status, 403, "別人不能換");
+  assert.equal((await call("POST", "/locker/items/L1/replace", { token: student, body: { url: "javascript:alert(1)" } })).status, 400);
+  assert.equal((await call("POST", "/locker/items/L1/replace", { token: student, body: { url: "https://youtu.be/bbbbbbbbbbb" } })).status, 200);
+  const l = await db.prepare("SELECT url, duration_sec FROM locker_items WHERE id = 'L1'").first<{ url: string; duration_sec: number }>();
+  assert.equal(l!.url, "https://youtu.be/bbbbbbbbbbb");
+  assert.equal(l!.duration_sec, 0);
+  assert.equal(await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = 'L1'").first(), null, "舊逐字稿清掉");
+
+  assert.equal((await call("POST", "/locker/items/F1/replace", { token: student, body: { fromId: "F2" } })).status, 200);
+  const f = await db.prepare("SELECT name, r2_key, bytes, level FROM locker_items WHERE id = 'F1'").first<{ name: string; r2_key: string; bytes: number; level: string }>();
+  assert.deepEqual({ ...f }, { name: "簡報.pptx", r2_key: "locker/demo-student/new.pptx", bytes: 20, level: "team" });
+  assert.equal(await db.prepare("SELECT 1 AS x FROM locker_items WHERE id = 'F2'").first(), null, "暫存的新檔案那一列不留");
+  assert.deepEqual(deleted, ["locker/demo-student/old.pdf"]);
+});

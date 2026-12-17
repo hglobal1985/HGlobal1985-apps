@@ -837,6 +837,47 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/replace$/,
+    async (ctx, [id]) => {
+      // 更換內容（杜杜龍 2026-12-17）：連結換網址（{url}）、檔案換成剛上傳的另一個檔案（{fromId}）。
+      // 檔案編號、分享網址、留言、讚、所在資料夾、誰看得到都不變；舊的逐字稿對不上新內容，一併清掉（不會自動重做）。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      const b = await readJson<{ url?: unknown; fromId?: unknown }>(ctx.req);
+      const dropTr = [ctx.db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(it.id), ctx.db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id), ctx.db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(it.id)];
+      if (it.kind === "link") {
+        let u: URL | null = null;
+        try {
+          u = new URL(str(b.url, 2000).trim());
+        } catch {
+          u = null;
+        }
+        if (!u || !/^https?:$/.test(u.protocol)) return fail(400, "bad_url", "只能填 http 或 https 開頭的網址");
+        if (u.href === it.url) return { ok: true };
+        // 從 YouTube 轉好的聲音檔永久保留（杜杜龍 2026-12-17），這裡只清掉這個檔案自己的逐字稿紀錄。
+        await ctx.db.batch([ctx.db.prepare("UPDATE locker_items SET url = ?, duration_sec = 0 WHERE id = ?").bind(u.href.slice(0, 2000), it.id), ...dropTr]);
+        return { ok: true };
+      }
+      const src = (await itemRow(ctx, str(b.fromId, 60))) ?? fail(404, "not_found", "找不到新上傳的檔案，請再試一次");
+      if (src.owner_sub !== it.owner_sub || src.id === it.id || src.kind === "link" || !src.r2_key) fail(400, "invalid_request", "不能用這個檔案更換");
+      // 檔名：保留原本的名稱，副檔名跟著新檔案（檔案類型靠副檔名判斷怎麼打開）。
+      const ext = /\.[A-Za-z0-9]{1,5}$/.exec(src.name)?.[0] ?? "";
+      const name = `${it.name.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${ext}`;
+      const audio = await ctx.db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ? AND len = 0").bind(it.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+      await ctx.db.batch([
+        ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
+        ctx.db
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '' WHERE id = ?1")
+          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress),
+        ...dropTr,
+      ]);
+      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。
+      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
+      return { ok: true };
+    },
+  ],
+  [
     "DELETE",
     /^\/locker\/items\/([\w-]+)$/,
     async (ctx, [id]) => {
