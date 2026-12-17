@@ -345,7 +345,11 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 中心圖、EDM 與相簿的修改仍只給 canEditArt（下面都寫成 canEditArt && centerEditing）。
   const centerAddKinds = useCenterAddKinds(activeCenter);
   // 「中心」鈕（杜杜龍 2026-12-06）：進入「我所屬的中心」卡首頁；會員沒設定中心、或不是會員中心（中央）清單裡的中心（非寰宇體系的自訂中心）＝不顯示。
-  const myCenter = member?.center ? centers.find((n) => normCenter(n) === normCenter(member.center ?? "")) : undefined;
+  // 中心還在審核中的新會員（杜杜龍 2026-12-17 回報張宇舜沒有「中心」鈕）：member.center 只有「審核通過」的中心，審核中是空的；
+  // 這時改讀本人會員資料裡填的中心（審核中的值優先），一樣要在中央清單裡才顯示。
+  const myProf = useApi<{ fields?: { education_center?: { value?: string; pending?: string | null } } }>(member && !member.center && !member.demo ? "/me/central-profile" : null);
+  const myCenterText = member?.center || myProf.data?.fields?.education_center?.pending || myProf.data?.fields?.education_center?.value || "";
+  const myCenter = myCenterText ? centers.find((n) => normCenter(n) === normCenter(myCenterText)) : undefined;
   const goMyCenter = myCenter ? () => openCenter(myCenter) : undefined;
   const inCategory = (x: CourseSummary) => matchesCats(x, selCats) && (!brandSel || (x.brandIds ?? []).includes(brandSel) || x.brandId === brandSel);
   // 「人物」頁的篩選（杜杜龍 2026-12-11：篩選結果留在人物頁）：分類／品牌＝在符合的課程裡上過台的人；獎銜／職稱＝那個人自己的獎銜、職稱。
