@@ -5,7 +5,7 @@
  * - 對方登入、填會員資料時，「如何得知本App？」自動選「朋友介紹」、朋友名字帶入邀請人的真實本名（沒有本名用暱稱），對方可以改。
  * - 對方存好會員資料、朋友名字沒改 → 記一筆並通知邀請人（每位會員只通知一次）。
  */
-import { lookupCenterLabels, lookupEducationSystem, lookupLegalNames, lookupUplines } from "../central-lookups.ts";
+import { lookupAfterMeeting, lookupCenterLabels, lookupEducationSystem, lookupLegalNames, lookupUplines } from "../central-lookups.ts";
 import { lockerCodeOf, ownersByCode } from "./locker-code.ts";
 import { notify } from "./base.ts";
 import type { D1Database, Env } from "../d1.ts";
@@ -38,17 +38,18 @@ export async function recordInviteVisit(db: D1Database, env: Env, code: string, 
   return true;
 }
 
-/** 邀請人的「系統、中心、上手白金、上手鑽石」（新會員的基本資料自動複製這四欄，杜杜龍 2026-12-15）；讀不到的欄位是空字串。 */
-export type InviteFields = { system: string; center: string; plat: string; diam: string };
+/** 邀請人的「系統、中心、上手白金、上手鑽石、會後會小組白金」（新會員的基本資料自動複製，杜杜龍 2026-12-15；會後會 2026-12-17 加）。每次都即時向會員中心讀＝邀請人當下最新的內容；讀不到的欄位是空字串。 */
+export type InviteFields = { system: string; center: string; plat: string; diam: string; amg: string };
 export async function inviterFields(env: Env, sub: string): Promise<InviteFields> {
   const secret = env.CENTRAL_SERVICE_SECRET;
-  const [system, centers, ups] = await Promise.all([
+  const [system, centers, ups, amgs] = await Promise.all([
     lookupEducationSystem(secret, sub).catch(() => ""),
     lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()),
     lookupUplines(secret, [sub]).catch(() => undefined),
+    lookupAfterMeeting(secret, [sub]).catch(() => new Map<string, string | null>()),
   ]);
   const up = ups?.get(sub);
-  return { system: system.trim(), center: (centers.get(sub) ?? "").trim(), plat: (up?.platinum ?? "").trim(), diam: (up?.diamond ?? "").trim() };
+  return { system: system.trim(), center: (centers.get(sub) ?? "").trim(), plat: (up?.platinum ?? "").trim(), diam: (up?.diamond ?? "").trim(), amg: (amgs.get(sub) ?? "").trim() };
 }
 
 /** 顯示用名字：真實本名優先，沒有就用在行動大學的名字。 */

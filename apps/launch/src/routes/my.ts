@@ -787,11 +787,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
       // 邀請註冊的中心免審核（串接指令 2026-12-15.3，三、27）：新會員第一次存中心時帶上邀請人的中央會員代號（伺服器依邀請紀錄查，不相信前端），
       // 中心和邀請人相同就由中央直接通過；通不通過一律看中央回的 status，這裡不自己判斷。資料填完（done_at）之後就不再帶。
       centerReferrer = claimRow && !claimRow.done_at ? claimRow.inviter_sub : undefined;
-      const inviteExtras: { key: "education_system" | "education_center" | "upline_platinum" | "upline_diamond"; value: string }[] = [];
+      const inviteExtras: { key: "education_system" | "education_center" | "upline_platinum" | "upline_diamond" | "after_meeting_group"; value: string }[] = [];
       if (claim && !claim.done_at) {
         const [f, cur] = await Promise.all([inviterFields(ctx.env, claim.inviter_sub), centralProfileView(s.sub, s.token).catch(() => null)]);
-        const empty = (k: "education_system" | "education_center" | "upline_platinum" | "upline_diamond") => !cur || (!cur.fields[k].value && !cur.fields[k].pending);
-        const pairs = [["education_system", f.system], ["education_center", f.center], ["upline_platinum", f.plat], ["upline_diamond", f.diam]] as const;
+        const empty = (k: "education_system" | "education_center" | "upline_platinum" | "upline_diamond" | "after_meeting_group") => !cur || (!cur.fields[k].value && !cur.fields[k].pending);
+        const pairs = [["education_system", f.system], ["education_center", f.center], ["upline_platinum", f.plat], ["upline_diamond", f.diam], ["after_meeting_group", f.amg]] as const;
         const willBeAmway = setAmway !== null ? true : cur?.enabled === true; // 這次要關 Amway 的，先寫再關
         if (willBeAmway) for (const [k, v] of pairs) if (v && !changes.some((c) => c.key === k) && empty(k)) inviteExtras.push({ key: k, value: v });
       }

@@ -606,6 +606,7 @@
 - **專屬註冊連結固定不變**：`/join/邀請碼`（`app/join/[code].tsx` 歡迎頁：「X 邀請你加入寰宇行動大學」＋免費註冊／登入＋先逛逛；`GET /invite/info?code=` 只回名字與頭像）。每次打開都記一筆點擊（`invite_clicks`，migration 0250）。
 - **永久網址不帶邀請碼**（杜杜龍 2026-12-15「永久網址不需要邀請碼」）：「＋邀請」面板裡的永久網址不加 `?r=`；一般分享網址照舊加。
 - 新會員第一次填基本資料：`POST /me/invite-start` 找邀請人並記一筆註冊（立刻通知邀請人「你邀請的朋友註冊了」，點了到 `/invite`），回傳邀請人的系統、中心、上手白金、上手鑽石；畫面把空的欄位預先填上（**都可以改**），「如何得知本App？」自動選朋友介紹＋邀請人本名。三種身份照舊讓會員自己選。
+- **綁定帶入的欄位加「會後會小組白金」（杜杜龍 2026-12-17）**：`inviterFields` 多回 `amg`（`lookupAfterMeeting`），畫面預填、存檔補寫都比照另外四欄。專屬註冊連結 `/join/邀請碼` 與邀請面板勾「讓對方與我綁定」是同一個作用。帶入的是邀請人**當下最新**的內容（每次都即時向會員中心讀，不存副本）；新人資料填完之後就不再同步，已註冊的會員不會被改。中心沒改＝中央直接通過（下一條）。
 - 存檔帶 `invite: true`：畫面沒送到的這四欄（例如選了非安麗會員、欄位被藏起來）由伺服器補寫進中央（中央是空的才寫）。存好後 `invite_claims.done_at` 記完成，之後不再預填。
 - **中心「和邀請人相同就免審核」已接上（串接指令 2026-12-15.3，三、27、檢查清單 82；`INTEGRATED_VERSION` 2026-12-15.3）**：新會員存中心時，伺服器查 `invite_claims` 找到邀請人、且資料還沒填完（`done_at` 是空的），就在 `PUT …/fields/education_center` 帶 `referrer_member_id`（`centralWriteField` 第四個參數；不相信前端、不看網址參數）。通不通過由中央判斷，畫面一律照回應的 `status`（approved＝已通過、pending＝審核中），不可自己先顯示已通過。資料填完後就不再帶。
 - 程式：後端 `core/invite.ts`（`inviteStats`、`inviterFields`）、`routes/my.ts`；前端 `features/invite/invite-page.tsx`、`app/invite.tsx`、`app/join/[code].tsx`、`lib/invite-link.ts`（`rememberInvite`）、`profile-prompt.tsx`。
