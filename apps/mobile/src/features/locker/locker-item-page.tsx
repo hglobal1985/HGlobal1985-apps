@@ -70,7 +70,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "summary" | "level" | "rename" | "move">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move">(null);
   const it = data.item;
   const ytId = lockerYoutubeId(it);
   const audio = isLockerAudio(it);
@@ -87,9 +87,10 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
     { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: trText || (editing && !!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
+    { key: "transcript", label: "逐字稿", off: trText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
+  const trCan = !!data.isUploader && (media || !!ytId);
   const [picked, setPicked] = useState<Tab | null>(focus ? "comments" : null);
   const tab = picked && !tabs.find((t) => t.key === picked)?.off ? picked : tabs.find((t) => !t.off)!.key;
   const del = async () => {
@@ -153,7 +154,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               </View>
             </Card>
           ) : tab === "transcript" ? (
-            <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={editing && !!data.isUploader} transcript={data.transcript ?? null} quota={editing ? data.transcribeQuota : undefined} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard key={editing ? "edit" : "view"} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
               {info.map(([k, v, on]) => (
@@ -177,7 +178,14 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />
           <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
           <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
+          {/* AI 逐字稿的管理（啟用、取得聲音、重新辨識）：設定完成後瀏覽時不再顯示，要改從這裡進（杜杜龍 2026-12-17）。不能用的保持顯示、灰色。 */}
+          <SheetRow leading={<Icon name="document-text-outline" size={22} color={trCan ? c.accent : c.textMuted} />} title="AI 逐字稿" subtitle={trCan ? undefined : data.isUploader ? "只有影片、聲音檔、YouTube 影片可以轉逐字稿" : "只有上傳者本人可以設定"} disabled={!trCan} onPress={() => setSheet("tr")} />
           <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => (setSheet(null), void del())} />
+        </BottomSheet>
+      ) : null}
+      {sheet === "tr" ? (
+        <BottomSheet onClose={() => (setSheet(null), reload())}>
+          <TranscriptCard itemId={it.id} name={it.name} manage="only" isUploader transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
         </BottomSheet>
       ) : null}
       {sheet === "summary" ? <ParaSheet title="修改摘要" label="摘要" hint="只改文字，不會重新產生摘要。" done="已修改摘要" initial={data.transcriptSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("POST", `/locker/items/${it.id}/transcript/summary`, { text: v }), reload())} /> : null}

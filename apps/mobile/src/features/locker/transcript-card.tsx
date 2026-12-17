@@ -89,7 +89,7 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable }: { /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto" }: { /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [busy, setBusy] = useState(false);
@@ -165,13 +165,14 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const canTurnOn = fromAudio ? !!tr : !noQuota || done || !!tr?.enabled;
   const trPct = tr && running && !fetching && tr.partsTotal ? (tr.partsDone / tr.partsTotal) * 100 : null;
   const progress = fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
+  const showCtl = isUploader && (manage === "only" || !(tr?.enabled && done));
   const floatTools = Platform.OS === "web" && !canEditText;
   const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>
       {/* 「AI 逐字稿」小標只在上傳者的管理卡顯示；一般瀏覽不顯示（杜杜龍 2026-12-17），第一行文字和摘要分頁同一個位置。 */}
-      {isUploader ? <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 逐字稿</AppText> : null}
-      {isUploader ? (
+      {showCtl ? <AppText variant="caption" tone="muted" style={{ fontWeight: "700" }}>AI 逐字稿</AppText> : null}
+      {showCtl ? (
         <>
           <Check label="啟用 AI 逐字稿（把聲音轉成文字，顯示在這一頁）" value={!!tr?.enabled} disabled={busy || !canTurnOn} onChange={(v) => void toggle(v)} />
           <AppText variant="caption" tone="muted">{quotaText(q)}</AppText>
@@ -206,7 +207,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
       ) : null}
       {err ? <NoticeBox tone="danger" text={err} /> : null}
       {progress ? <NoticeBox tone={tr?.status === "failed" ? "danger" : tr?.status === "paused" ? "warning" : undefined} text={progress} /> : null}
-      {text ? (
+      {text && manage !== "only" ? (
         <>
           {tr?.enabled ? null : <AppText variant="caption" tone="muted">目前沒有啟用，別人看不到；只有你看得到下面已經轉好的文字。</AppText>}
           {/* 杜杜龍 2026-12-17：下載、分享改成右上角兩個線條圖示（不要中文字的大按鈕）；文字直接全部顯示、沒有展開收起；
