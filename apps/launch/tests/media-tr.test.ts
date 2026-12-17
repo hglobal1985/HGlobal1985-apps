@@ -105,7 +105,17 @@ test("whisperCues：照逐字時間切成短句；沒有逐字時間就用整段
   const cues = whisperCues({ segments: [{ start: 0, end: 6, text: "x", words }] }, 10);
   assert.ok(cues.length >= 2);
   assert.equal(cues.map((c) => c[2]).join(""), "大家好，今天要分享的是安麗的事業機會");
-  for (const [s, e, t] of cues) assert.ok(e > s && t.length <= 10);
+  for (const [s, e, t] of cues) assert.ok(e > s && t.length <= 15);
+  assert.equal(cues[0]![2], "大家好，今天要分享的"); // 第一個逗號太短不切，湊到夠長、沒有別的斷點就在上限切
+  // 杜杜龍 2026-12-17 回報的句子：不可以切成「…健康需｜求之後」；要在逗號切。
+  const said = "在我們鎖定了調理氣血這個重要的健康需求之後,我們就去傳統的中醫理論和我們的臨床經驗裡面找答案。";
+  const ws = said.split("").map((w, i) => ({ word: w, start: i * 0.25, end: i * 0.25 + 0.25 }));
+  const got = whisperCues({ segments: [{ start: 0, end: 5, text: "x", words: ws.slice(0, 20) }, { start: 5, end: 13, text: "y", words: ws.slice(20) }] }, 18).map((c) => c[2]);
+  assert.equal(got[0], "在我們鎖定了調理氣血這個重要的健康需求之後,");
+  assert.equal(got.join(""), said);
+  // 沒有標點但有停頓：在停頓的地方切。
+  const pause = "今天很高興來到這裡跟大家分享我的故事".split("").map((w, i) => ({ word: w, start: i * 0.2 + (i >= 9 ? 0.8 : 0), end: i * 0.2 + 0.2 + (i >= 9 ? 0.8 : 0) }));
+  assert.deepEqual(whisperCues({ segments: [{ start: 0, end: 5, text: "z", words: pause }] }, 12).map((c) => c[2]), ["今天很高興來到這裡", "跟大家分享我的故事"]);
   assert.deepEqual(whisperCues({ segments: [{ start: 1.234, end: 3, text: " 你好 " }] }), [[1.23, 3, "你好"]]);
   assert.deepEqual(whisperCues({ text: "沒有時間軸" }), []);
 });
