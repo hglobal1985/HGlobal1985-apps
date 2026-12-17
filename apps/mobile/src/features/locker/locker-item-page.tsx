@@ -1,7 +1,7 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { confirmDanger } from "@/features/confirm";
@@ -18,6 +18,7 @@ import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
 import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
 import { useStageHeight } from "@/ui/stage-frame";
+import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
@@ -57,6 +58,7 @@ type Tab = "comments" | "summary" | "transcript" | "info";
 function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { data: LockerItemPage; linkToken?: string; shareToken?: string; shareMode: boolean; focus?: string; reload: () => void }) {
   const { c } = useTheme();
   const stageMin = useStageHeight();
+  const { gutter } = useLayout();
   const { height: winH } = useWindowDimensions();
   const { member } = useSession();
   const [zoom, setZoom] = useState(false);
@@ -132,7 +134,10 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         <>
           {/* 分享者的個人名片資訊卡（共用 PersonCard，點了到「認識他」頁，訪客也可以）。 */}
           <PersonCardBySub sub={it.ownerSub} />
-          <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+          {/* 分頁列往上捲到預覽區下緣就黏住不動（杜杜龍 2026-12-17：捲到這裡就停，標籤永遠看得到）。 */}
+          <View style={[{ zIndex: 4, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
+            <SegmentTabs options={tabs} value={tab} onChange={setPicked} />
+          </View>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />

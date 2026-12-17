@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Animated, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { Animated, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
 import { useFabVersion, visibleFab } from "@/lib/fab-registry";
@@ -119,9 +119,6 @@ export function Screen({
       </View>
     ) : null}
     <View style={{ flex: 1 }}>
-    {collapse ? (
-      <Animated.View style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 5, overflow: "hidden", height: scrollY.interpolate({ inputRange: [0, span], outputRange: [collapse.full, collapse.min], extrapolate: "clamp" }) }}>{stage}</Animated.View>
-    ) : null}
     <Scroller
       scrollRef={scrollRef}
       onScroll={collapse ? (e) => { scrollY.setValue(e.nativeEvent.contentOffset.y); onScroll(e); } : onScroll}
@@ -133,10 +130,17 @@ export function Screen({
       contentContainerStyle={[
         styles.content,
         gutter,
-        { paddingTop: (collapse ? collapse.full : 0) + (hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg)), paddingBottom: space.xxl + floatClear },
+        { paddingTop: collapse ? 0 : (hasLead ? 0 : top ? space.md : (header ? insets.top : 0) + (tight ? space.xs : space.lg)), paddingBottom: space.xxl + floatClear },
       ]}
       contentInsetAdjustmentBehavior="automatic"
     >
+      {collapse ? (
+        // 會縮小的 stage（杜杜龍 2026-12-17）：放在捲動內容裡、用「黏住」的方式——跟著頁面自然往上捲（所以在它上面滑也能捲動頁面），
+        // 捲到只剩 min 高就黏在最上面；裡面那層貼著下緣、高度＝full − 捲動距離，所以看起來是整塊慢慢縮小。
+        <View style={[{ alignSelf: "stretch", marginHorizontal: -(gutterOverride ?? lay.gutter), height: collapse.full, zIndex: 5, marginBottom: tight ? space.xs : space.lg }, Platform.OS === "web" ? ({ position: "sticky", top: -span } as object) : null]}>
+          <Animated.View style={{ position: "absolute", left: 0, right: 0, bottom: 0, overflow: "hidden", height: scrollY.interpolate({ inputRange: [0, span], outputRange: [collapse.full, collapse.min], extrapolate: "clamp" }) }}>{stage}</Animated.View>
+        </View>
+      ) : null}
       {hasLead ? (
         <View style={{ alignSelf: "stretch", marginHorizontal: -(gutterOverride ?? lay.gutter), marginBottom: space.lg }}>
           {lead}
