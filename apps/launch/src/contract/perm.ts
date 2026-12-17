@@ -83,6 +83,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-quota", title: "儲存櫃資格與容量", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerTiers"] },
   { route: "admin/transcribe-quota", title: "AI 逐字稿額度", kind: "open", base: [], api: ["/admin/transcribe*"], config: ["app.transcribeTiers", "app.transcribeYearMin", "app.transcribePolish"] },
   { route: "admin/media-tr", title: "逐字稿批次", kind: "open", base: [], api: ["/admin/media-tr*"] },
+  { route: "admin/glossary", title: "逐字稿詞庫", kind: "open", base: [], api: ["/admin/glossary*"] },
   { route: "admin/media-tr-settings", title: "逐字稿批次設定", kind: "open", base: [], api: [], shared: ["GET /admin/media-tr", "PUT /admin/media-tr/settings"] },
   { route: "admin/yt-audio", title: "YouTube 取得聲音", kind: "open", base: [], api: ["/admin/yt-audio*"], config: ["app.ytAudio"] },
   { route: "admin/tr-audio", title: "逐字稿音檔容量", kind: "open", base: [], api: ["/admin/tr-audio"] },
