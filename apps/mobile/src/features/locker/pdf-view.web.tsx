@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useBackToClose } from "@/lib/back-close";
+
+/**
+ * App 內看 PDF（杜杜龍 2026-12-17：文件不要跳去下載，要能在 App 裡直接看、按上下頁）。
+ * 用開源的 pdf.js（檔案放網站自己的 /pdfjs/，用到才下載，不經過任何第三方網站——儲存櫃有「勿外流」的檔案）。
+ * - PdfFirstPage：分享頁預覽區顯示第一頁。
+ * - PdfViewer：全螢幕閱讀，下方「上一頁／下一頁」，手機返回鍵＝關閉。
+ * 目前只支援 PDF；Word、PPT、Excel 還是開外部 App（之後要做再轉成 PDF）。
+ */
+export const isPdfItem = (it: { name: string; mime?: string }) => /\.pdf$/i.test(it.name) || it.mime === "application/pdf";
+
+type PdfPage = { getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: object) => { promise: Promise<void>; cancel: () => void } };
+type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage>; destroy: () => void };
+type PdfLib = { getDocument: (o: object) => { promise: Promise<PdfDoc> } };
+const W = () => window as unknown as { __hgPdf?: PdfLib };
+let libP: Promise<PdfLib> | null = null;
+function loadLib(): Promise<PdfLib> {
+  libP ??= new Promise<PdfLib>((ok, fail) => {
+    if (W().__hgPdf) return ok(W().__hgPdf!);
+    window.addEventListener("hg-pdf-ready", () => ok(W().__hgPdf!), { once: true });
+    const s = document.createElement("script");
+    s.type = "module";
+    s.src = "/pdfjs/loader.mjs";
+    s.onerror = () => { libP = null; fail(new Error("load")); };
+    document.head.appendChild(s);
+  });
+  return libP;
+}
+const docs = new Map<string, Promise<PdfDoc>>();
+const openDoc = (url: string) => {
+  let d = docs.get(url);
+  if (!d) {
+    d = loadLib().then((lib) => lib.getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true }).promise);
+    d.catch(() => docs.delete(url));
+    docs.set(url, d);
+  }
+  return d;
+};
+
+/** 把第 n 頁畫進畫布（寬度配合外框，高解析度）。回傳總頁數。 */
+function usePdfPage(url: string, n: number, fit: "width" | "contain") {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const [state, setState] = useState<{ pages: number; error: boolean; busy: boolean }>({ pages: 0, error: false, busy: true });
+  useEffect(() => {
+    let dead = false;
+    let task: { cancel: () => void } | null = null;
+    setState((s) => ({ ...s, busy: true, error: false }));
+    openDoc(url)
+      .then(async (doc) => {
+        const page = await doc.getPage(Math.min(Math.max(1, n), doc.numPages));
+        const cv = ref.current;
+        const box = cv?.parentElement;
+        if (dead || !cv || !box) return;
+        const base = page.getViewport({ scale: 1 });
+        const bw = box.clientWidth || 360;
+        const bh = box.clientHeight || 480;
+        const css = fit === "contain" ? Math.min(bw / base.width, bh / base.height) : bw / base.width;
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        const vp = page.getViewport({ scale: css * dpr });
+        cv.width = Math.round(vp.width);
+        cv.height = Math.round(vp.height);
+        cv.style.width = `${Math.round(vp.width / dpr)}px`;
+        cv.style.height = `${Math.round(vp.height / dpr)}px`;
+        const t = page.render({ canvasContext: cv.getContext("2d"), viewport: vp });
+        task = t;
+        await t.promise;
+        if (!dead) setState({ pages: doc.numPages, error: false, busy: false });
+      })
+      .catch((e: { name?: string }) => {
+        if (!dead && e?.name !== "RenderingCancelledException") setState((s) => ({ ...s, error: true, busy: false }));
+      });
+    return () => {
+      dead = true;
+      task?.cancel();
+    };
+  }, [url, n, fit]);
+  return { ref, ...state };
+}
+
+export function PdfFirstPage({ url, fallback }: { url: string; /** 讀不出來時顯示的畫面（文件圖示）。 */ fallback: ReactNode }) {
+  const p = usePdfPage(url, 1, "contain");
+  if (p.error) return <>{fallback}</>;
+  return (
+    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "#2a2d2c", overflow: "hidden" }}>
+      <canvas ref={p.ref} style={{ background: "#fff", opacity: p.busy ? 0 : 1, transition: "opacity 0.2s" }} />
+      {p.busy ? <div style={{ position: "absolute", color: "#cfd6d2", font: "15px system-ui, sans-serif" }}>文件讀取中…</div> : null}
+    </div>
+  );
+}
+
+const BTN = { minHeight: 52, minWidth: 104, padding: "0 18px", borderRadius: 26, border: 0, background: "#2e8b57", color: "#fff", font: "800 17px system-ui, sans-serif", cursor: "pointer" } as const;
+export function PdfViewer({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+  const [n, setN] = useState(1);
+  const p = usePdfPage(url, n, "width");
+  const scroller = useRef<HTMLDivElement | null>(null);
+  useBackToClose(onClose);
+  const go = (d: number) => {
+    setN((v) => Math.min(Math.max(1, v + d), p.pages || 1));
+    scroller.current?.scrollTo({ top: 0 });
+  };
+  const first = n <= 1;
+  const last = !!p.pages && n >= p.pages;
+  return createPortal(
+    <div role="dialog" aria-label={`閱讀文件：${title}`} style={{ position: "fixed", inset: 0, zIndex: 3000, background: "#1c1f1e", display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px", color: "#fff" }}>
+        <div style={{ flex: 1, minWidth: 0, font: "700 17px system-ui, sans-serif", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+        <button type="button" aria-label="關閉文件" onClick={onClose} style={{ ...BTN, minWidth: 0, background: "rgba(255,255,255,0.14)", display: "flex", alignItems: "center", gap: 6 }}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          關閉
+        </button>
+      </div>
+      <div ref={scroller} style={{ flex: 1, overflow: "auto", WebkitOverflowScrolling: "touch" }}>
+        <div style={{ width: "100%", minHeight: "100%", display: "flex", justifyContent: "center", alignItems: "flex-start" }}>
+          <canvas ref={p.ref} style={{ background: "#fff", display: "block" }} />
+        </div>
+        {p.error ? <div style={{ color: "#fff", padding: 24, textAlign: "center", font: "16px system-ui, sans-serif" }}>這份文件讀不出來，請改按「下載」。</div> : null}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px calc(env(safe-area-inset-bottom, 0px) + 10px)", background: "#141716" }}>
+        <button type="button" onClick={() => go(-1)} disabled={first} style={{ ...BTN, opacity: first ? 0.4 : 1 }}>上一頁</button>
+        <div aria-live="polite" style={{ color: "#fff", font: "700 17px system-ui, sans-serif" }}>{p.pages ? `${n} / ${p.pages}` : "讀取中…"}</div>
+        <button type="button" onClick={() => go(1)} disabled={last} style={{ ...BTN, opacity: last ? 0.4 : 1 }}>下一頁</button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
