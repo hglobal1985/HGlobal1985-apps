@@ -126,7 +126,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         title={shareMode ? "分享的檔案" : LOCKER_NAME}
         shareTitle={it.name}
         path={href}
-        shareParts={[`${data.ownerName}的${LOCKER_NAME}`, data.folderName, it.name.replace(/\.txt$/i, "")]}
+        shareParts={[it.name.replace(/\.txt$/i, "")]}
         addToList={{ kind: "locker", ref: it.id }}
         backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
         inviteFallback={data.uploaderInvite}
