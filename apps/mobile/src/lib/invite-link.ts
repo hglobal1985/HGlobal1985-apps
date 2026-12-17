@@ -25,12 +25,14 @@ export function storedInviteCode(): string | null {
 export function rememberInvite(raw: string): void {
   const code = raw.trim().toUpperCase();
   if (!CODE_RE.test(code)) return;
+  // 這次打開的是哪個網址（邀請成果逐連結統計，杜杜龍 2026-12-17）：要在網址上的 r= 被拿掉、畫面跳轉之前先記下。
+  const path = typeof location === "undefined" ? "" : `${location.pathname}${location.search}`;
   try {
     if (typeof localStorage !== "undefined" && !localStorage.getItem(KEY)) localStorage.setItem(KEY, code);
   } catch {
     /* 無痕模式存不了：伺服器那份仍會記 */
   }
-  setTimeout(() => void api("POST", "/invite/visit", { code }).catch(() => undefined), 0);
+  setTimeout(() => void api("POST", "/invite/visit", { code, path }).catch(() => undefined), 0);
 }
 
 if (Platform.OS === "web" && typeof window !== "undefined") {

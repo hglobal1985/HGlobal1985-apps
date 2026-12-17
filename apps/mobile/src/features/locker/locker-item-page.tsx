@@ -1,6 +1,7 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
@@ -165,7 +166,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: space.sm }}>
                 <AppText selectable style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{data.transcriptSummary}</AppText>
-                {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : null}
+                {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : (
+                  // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
+                  <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(data.transcriptSummary ?? "").then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+                    <Icon name="copy-outline" size={26} color={c.accent} />
+                  </Pressable>
+                )}
               </View>
             </Card>
           ) : tab === "transcript" ? (

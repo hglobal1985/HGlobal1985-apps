@@ -27,13 +27,25 @@ export async function inviterOf(env: Env, code: string): Promise<string | null> 
   return (await ownersByCode(env, code).catch(() => null))?.sub ?? null;
 }
 
-/** 記下這台裝置是誰邀請的：已經有紀錄就不動（第一個邀請的人算數）；每一次打開都記一筆點擊（邀請註冊頁的點擊次數）。 */
-export async function recordInviteVisit(db: D1Database, env: Env, deviceId: string, code: string): Promise<boolean> {
+/** 點擊的人是哪種身份（邀請成果逐連結統計，杜杜龍 2026-12-17）：guest＝還沒登入。 */
+export type ClickIdentity = "amway" | "newcomer" | "non" | "guest";
+/** 只留本站的路徑（最長 200 字），不合法回空字串。邀請碼參數 r 拿掉，同一個連結才會算在一起。 */
+export function cleanClickPath(raw: unknown): string {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "";
+  const [path = "", query = ""] = raw.split("#")[0]!.split("?");
+  const keep = query.split("&").filter((p) => p && !/^(r|t|v|m)=/.test(p));
+  return `${path}${keep.length ? `?${keep.join("&")}` : ""}`.slice(0, 200);
+}
+/**
+ * 記下這台裝置是誰邀請的：已經有紀錄就不動（第一個邀請的人算數）；每一次打開都記一筆點擊（邀請註冊頁的點擊次數）。
+ * click＝這次打開的網址、標題與點的人的身份（逐連結統計）；bindDevice＝false（已登入的會員）只記點擊、不綁裝置。
+ */
+export async function recordInviteVisit(db: D1Database, env: Env, deviceId: string, code: string, click: { path?: string; title?: string; identity?: ClickIdentity; visitor?: string } = {}, bindDevice = true): Promise<boolean> {
   const sub = await inviterOf(env, code);
-  if (!sub) return false;
+  if (!sub || sub === click.visitor) return false; // 自己點自己的連結不算
   await db.batch([
-    db.prepare("INSERT OR IGNORE INTO invite_devices (device_id, inviter_sub, code) VALUES (?, ?, ?)").bind(deviceId, sub, code.toUpperCase()),
-    db.prepare("INSERT INTO invite_clicks (inviter_sub, device_id) VALUES (?, ?)").bind(sub, deviceId),
+    ...(bindDevice ? [db.prepare("INSERT OR IGNORE INTO invite_devices (device_id, inviter_sub, code) VALUES (?, ?, ?)").bind(deviceId, sub, code.toUpperCase())] : []),
+    db.prepare("INSERT INTO invite_clicks (inviter_sub, device_id, path, title, identity) VALUES (?, ?, ?, ?, ?)").bind(sub, deviceId, click.path ?? "", (click.title ?? "").slice(0, 120), click.identity ?? "guest"),
   ]);
   return true;
 }
@@ -81,16 +93,21 @@ export async function claimInvite(db: D1Database, env: Env, me: string, myName: 
 }
 
 /** 我的邀請註冊頁的統計與名單。 */
-export type InviteStats = { clicks: number; clicks30: number; devices: number; joined: number; done: number; people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[] };
+/** 一個被打開過的連結：標題、路徑、總點擊與三種身份＋訪客各幾次。 */
+export type InviteLink = { path: string; title: string; clicks: number; amway: number; newcomer: number; non: number; guest: number; lastAt: string };
+export type InviteStats = { links: InviteLink[]; clicks: number; clicks30: number; devices: number; joined: number; done: number; people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[] };
 export async function inviteStats(db: D1Database, env: Env, me: string): Promise<InviteStats> {
-  const [c, rows] = await db.batch([
+  const [c, linkRows, rows] = await db.batch([
     db.prepare("SELECT COUNT(*) AS n, COUNT(DISTINCT device_id) AS d, SUM(CASE WHEN created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days') THEN 1 ELSE 0 END) AS m FROM invite_clicks WHERE inviter_sub = ?").bind(me),
+    db.prepare("SELECT path, MAX(title) AS title, COUNT(*) AS n, SUM(identity = 'amway') AS a, SUM(identity = 'newcomer') AS w, SUM(identity = 'non') AS x, SUM(identity = 'guest' OR identity = '') AS g, MAX(created_at) AS at FROM invite_clicks WHERE inviter_sub = ? GROUP BY path ORDER BY n DESC, at DESC LIMIT 200").bind(me),
     db.prepare("SELECT ic.member_sub AS sub, ic.created_at AS at, ic.done_at AS done, COALESCE(mp.name, '') AS name, COALESCE(mp.avatar, '') AS avatar FROM invite_claims ic LEFT JOIN member_profiles mp ON mp.sub = ic.member_sub WHERE ic.inviter_sub = ? ORDER BY ic.created_at DESC LIMIT 500").bind(me),
   ]);
   const cnt = (c!.results[0] ?? {}) as { n?: number; d?: number; m?: number };
   const list = rows!.results as { sub: string; at: string; done: string | null; name: string; avatar: string }[];
   const legal = list.length ? await lookupLegalNames(env.CENTRAL_SERVICE_SECRET, list.map((r) => r.sub)).catch(() => new Map<string, string>()) : new Map<string, string>();
+  const links = (linkRows!.results as { path: string; title: string; n: number; a: number; w: number; x: number; g: number; at: string }[]).map((r) => ({ path: r.path, title: r.title || "", clicks: Number(r.n) || 0, amway: Number(r.a) || 0, newcomer: Number(r.w) || 0, non: Number(r.x) || 0, guest: Number(r.g) || 0, lastAt: r.at }));
   return {
+    links,
     clicks: Number(cnt.n) || 0,
     clicks30: Number(cnt.m) || 0,
     devices: Number(cnt.d) || 0,

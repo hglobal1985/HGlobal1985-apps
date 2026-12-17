@@ -1,4 +1,6 @@
 /** 行動大學 API 路由：我的：會員資料、我的最愛、通知、推播、搜尋（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+import { lockerShareCard } from "../core/locker-code.ts";
+import { resolveShareMeta } from "../og.ts";
 import { isFounder } from "../core/founder.ts";
 import { saveArtRight } from "../line-actions.ts";
 import { gated, gateText, loadGate } from "../core/content-gate.ts";
@@ -9,7 +11,7 @@ import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail
 import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
-import { claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
+import { type ClickIdentity, cleanClickPath, claimInvite, deviceCookie, deviceIdOf, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
@@ -1031,15 +1033,30 @@ export const myRoutes: [string, RegExp, Handler][] = [
     // business＝安麗事業經營者（不是消費者）：邀請面板的「讓對方與我綁定」勾選只給他們（杜杜龍 2026-12-17）。
     return { code: has ? await myInviteCode(ctx.env, s.sub) : null, amway, business: amway && view?.newcomer?.on !== true, needNumber: !has };
   }],
-  // 還沒登入的人打開帶 ?r= 的網址：記下這台裝置是誰邀請的（第一個算數）；已登入的會員不記。
+  // 打開帶邀請碼的網址（?r= 或 /join/邀請碼）：每次都記一筆點擊（哪個網址、標題、點的人的身份；邀請成果逐連結統計，杜杜龍 2026-12-17）。
+  // 還沒登入的人另外記下這台裝置是誰邀請的（第一個算數）；已登入的會員只記點擊、不綁裝置；自己點自己的不算。
   ["POST", /^\/invite\/visit$/, async (ctx) => {
-    const body = await readJson<{ code?: unknown }>(ctx.req);
-    if (ctx.session || !validInviteCode(body.code)) return { ok: false };
+    const body = await readJson<{ code?: unknown; path?: unknown }>(ctx.req);
+    if (!validInviteCode(body.code)) return { ok: false };
+    const s = ctx.session;
+    const path = cleanClickPath(body.path);
+    let identity: ClickIdentity = "guest";
+    if (s) {
+      const view = s.kind === "central" ? await centralProfileView(s.sub, s.token).catch(() => null) : null;
+      identity = view?.enabled === true ? (view.newcomer?.on === true ? "newcomer" : "amway") : "non";
+    }
+    // 標題：和 LINE 預覽卡同一套（只會拿到公開看得到的名稱）；拿不到就留空白，畫面顯示網址。
+    let title = "";
+    if (path) {
+      const u = new URL(path, ctx.url.origin);
+      const card = await lockerShareCard(ctx.env, ctx.db, u.pathname, u.origin).catch(() => null);
+      title = (card?.title ?? (await resolveShareMeta(ctx.db, u).catch(() => null))?.title ?? "").replace(/\s*[|｜]\s*寰宇.*$/, "").trim();
+    }
     const had = deviceIdOf(ctx.req);
     const id = had ?? crypto.randomUUID();
-    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim()).catch(() => false);
+    const ok = await recordInviteVisit(ctx.db, ctx.env, id, body.code.trim(), { path, title, identity, visitor: s?.sub }, !s).catch(() => false);
     const res = json({ ok });
-    if (!had) res.headers.append("set-cookie", deviceCookie(id));
+    if (!had && !s) res.headers.append("set-cookie", deviceCookie(id));
     return res;
   }],
   // 新會員第一次打開基本資料時查「是誰邀請我的」：裝置 cookie 優先，沒有就用瀏覽器記住的邀請碼（code）。

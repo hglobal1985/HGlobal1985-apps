@@ -1,4 +1,5 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
 import { QrCode } from "@/features/invite-button";
 import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/member-number-gate";
 import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
@@ -19,6 +20,8 @@ type InviteData = {
   devices: number;
   joined: number;
   done: number;
+  /** 被打開過的連結（逐連結統計，杜杜龍 2026-12-17）。 */
+  links?: { path: string; title: string; clicks: number; amway: number; newcomer: number; non: number; guest: number; lastAt: string }[];
   people: { name: string; avatar: string; joinedAt: string; doneAt: string | null }[];
 };
 
@@ -102,6 +105,39 @@ export function InviteStatsBody() {
         </View>
       </View>
       <View style={{ gap: space.sm }}>
+        <AppText variant="headline">被打開過的連結（{(data.links ?? []).length} 個）</AppText>
+        {(data.links ?? []).length ? (
+          (data.links ?? []).map((l) => {
+            const name = l.path.startsWith("/join/") ? "專屬註冊連結" : l.title || l.path || "較早的紀錄（當時沒有記下是哪個連結）";
+            const cell = (label: string, n: number) => (
+              <View style={{ flex: 1, alignItems: "center" }}>
+                <AppText style={{ fontWeight: "800", color: c.accent }}>{n}</AppText>
+                <AppText variant="caption" tone="muted" numberOfLines={1}>{label}</AppText>
+              </View>
+            );
+            return (
+              <View key={l.path || "old"} style={[styles.link, { backgroundColor: c.surface, borderColor: c.border }]}>
+                <Pressable accessibilityRole="link" accessibilityLabel={`打開：${name}`} disabled={!l.path} onPress={() => router.push(l.path as never)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                  <AppText numberOfLines={2} style={{ flex: 1, fontWeight: "700", color: l.path ? c.accent : c.textMuted }}>{name}</AppText>
+                  {l.path ? <Icon name="chevron-forward" size={18} color={c.accent} /> : null}
+                </Pressable>
+                <View style={{ flexDirection: "row" }}>
+                  {cell("總點擊", l.clicks)}
+                  {cell("事業經營者", l.amway)}
+                  {cell("會員消費者", l.newcomer)}
+                  {cell("非安麗會員", l.non)}
+                  {cell("訪客", l.guest)}
+                </View>
+                <AppText variant="caption" tone="muted">最近一次：{day(l.lastAt)}</AppText>
+              </View>
+            );
+          })
+        ) : (
+          <AppText tone="muted">還沒有人打開過你帶邀請碼的連結。</AppText>
+        )}
+        <AppText variant="caption" tone="muted">點標題可以直接打開那一頁。「訪客」＝還沒登入、分不出身份的人；自己點自己的連結不算。</AppText>
+      </View>
+      <View style={{ gap: space.sm }}>
         <AppText variant="headline">註冊名單（{data.people.length} 位）</AppText>
         {data.people.length ? (
           data.people.map((p, i) => (
@@ -132,6 +168,7 @@ export function InviteStatsBody() {
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   stat: { flexGrow: 1, flexBasis: "45%", minWidth: 140, borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
+  link: { borderWidth: 1, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, gap: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md },
   av: { width: 40, height: 40, borderRadius: 20 },
   tag: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
