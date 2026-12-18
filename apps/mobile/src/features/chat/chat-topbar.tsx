@@ -6,12 +6,11 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { Icon } from "@/ui";
-import { flashText } from "@/ui/flash-notice";
 import { CountDot } from "./chat-ui";
 
 /**
  * 聊天的上方工具列（杜杜龍 2026-12-18）：不論在聊天首頁、還是點進任何一位好友（包含留言、系統、LINE助理）的聊天室，
- * 上方工具列都固定一樣（右邊放大鏡、群發、重新整理、加好友；下面一排分類膠囊）；只有左邊「聊天▾」換成那一位的名字＋獎銜徽章圖。
+ * 上方工具列都固定一樣（右邊放大鏡、群發（有權限才有）、加好友；下面一排分類膠囊）；只有左邊「聊天▾」換成那一位的名字＋獎銜徽章圖。
  * 分類、中心／會後會、未讀數、能不能群發放在這裡共用（聊天首頁和聊天室看到的是同一份）。
  */
 export const STRIP_TABS: ChatTab[] = ["all", "friend", "center", "up", "down"];
@@ -45,7 +44,7 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
   const { c } = useTheme();
   const { member } = useSession();
   const { slot, unread, bc } = useChatNav();
-  // 右上角群發（任何人都看得到；不能用的人灰色，按了說明原因）。
+  // 右上角群發：只有能群發的人才出現這個圖示（杜杜龍 2026-12-18 更正：沒權限的人不顯示，讓標題列有更多空間；這是全站「灰色保持顯示」的特例）。
   useFocusEffect(
     useCallback(() => {
       if (!member) return;
@@ -61,9 +60,11 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
         <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={onSearch} hitSlop={8} style={btn}>
           <Icon name="search-outline" size={26} color={c.text} />
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={bc?.ok ? "群發訊息" : `群發訊息（目前不能用：${bc?.why ?? "讀取中"}）`} onPress={() => (bc?.ok ? router.push("/chat/broadcast" as never) : flashText(bc?.why ?? "正在確認你能不能群發，請稍等一下再按"))} hitSlop={8} style={[btn, { opacity: bc?.ok ? 1 : 0.35 }]}>
-          <Icon name="megaphone-outline" size={26} color={c.text} />
-        </Pressable>
+        {bc?.ok ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="群發訊息" onPress={() => router.push("/chat/broadcast" as never)} hitSlop={8} style={btn}>
+            <Icon name="megaphone-outline" size={26} color={c.text} />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="加好友" onPress={() => router.push("/chat/add" as never)} hitSlop={8} style={btn}>
           <Icon name="person-add-outline" size={26} color={c.text} />
         </Pressable>
