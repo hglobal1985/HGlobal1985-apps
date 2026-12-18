@@ -145,7 +145,7 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
               </View>
             </View>
             <View style={{ paddingHorizontal: 10, marginTop: 8 }}>
-              <TaskList tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
+              <TaskList chat={{ fs }} tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
             </View>
           </>
         ) : null}

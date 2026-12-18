@@ -15,8 +15,8 @@ import { fail, notifyMerged, readJson, requireMember, type Ctx } from "../core/b
 import type { D1Database } from "../d1.ts";
 import { lookupCenterLabels, lookupLegalNames, lookupSharerRank } from "../central.ts";
 
-/** 訂閱人數的起始值（杜杜龍 2026-12-17：每個頻道一律從 688 起算，顯示＝688＋實際訂閱人數）。 */
-export const CHANNEL_SUBS_BASE = 688;
+/** 個人頻道訂閱人數的起始值：杜杜龍 2026-12-18 撤銷原本「從 688 起算」，改成顯示真正的訂閱人數（中心訂閱的 688 不變，見 core/course-admin.ts SUBSCRIBER_BASE）。 */
+export const CHANNEL_SUBS_BASE = 0;
 export type ChannelState = { subs: number; subscribed: boolean; self: boolean; /** 最新幾位訂閱者的頭像（最多 5 個，訂閱人數那一行下面的小頭像；沒有頭像的給空字串，畫面用名字第一個字）。 */ faces: { avatar: string; name: string }[]; likes?: number; liked?: boolean };
 export type ChannelSubscriber = { sub: string; name: string; avatar: string | null; rankLabel: string | null; center: string | null; subscribed: boolean; self: boolean };
 

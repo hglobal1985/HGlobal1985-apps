@@ -27,6 +27,12 @@ async function chatAs(ctx: Ctx) {
   if (sec && (c.s.viewAs || (await secretaryOf(c.db)).sub !== c.s.sub)) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以看秘書信箱`);
   return { ...c, sec, act: sec ? secretaryMe() : c.me };
 }
+/** 目前擔任秘書的會員本人（群發用）；其他人一律擋下。 */
+async function secHolder(ctx: Ctx) {
+  const c = await chatCtx(ctx);
+  if (c.s.viewAs || (await secretaryOf(c.db)).sub !== c.s.sub) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以群發`);
+  return c;
+}
 /**
  * 把訊息裡的檔案編號換成可以看的檔案資料（簽過名的短期網址）。檔案只存在傳送者的 LINE雲頻道，這裡用「他是這個聊天室的成員」放行，
  * 不看雲頻道的「誰看得到」。一頁訊息最多查一次主資料庫（用編號直接取，不掃表）。傳送者已經刪掉的檔案標成 gone。
@@ -231,6 +237,38 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const p = await ctx.db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null }>().catch(() => null);
       await setSecretary(chatDb(ctx.env), sub, (p?.name || (typeof b.name === "string" ? b.name : "")).slice(0, 50));
       return { ok: true };
+    },
+  ],
+  // ── 秘書群發（杜杜龍 2026-12-18）：只有目前擔任秘書的會員。core/chat-broadcast.ts ──
+  [
+    "GET",
+    /^\/chat\/broadcast$/,
+    async (ctx) => {
+      const { db } = await secHolder(ctx);
+      return (await import("../core/chat-broadcast.ts")).broadcastInfo(db);
+    },
+  ],
+  [
+    "POST",
+    /^\/chat\/broadcast\/count$/,
+    async (ctx) => {
+      const { db } = await secHolder(ctx);
+      const m = await import("../core/chat-broadcast.ts");
+      return { n: await m.broadcastCount(db, m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown }>(ctx.req))) };
+    },
+  ],
+  [
+    "POST",
+    /^\/chat\/broadcast$/,
+    async (ctx) => {
+      const { db, s } = await secHolder(ctx);
+      const m = await import("../core/chat-broadcast.ts");
+      const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown }>(ctx.req);
+      const r = await m.startBroadcast(db, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b));
+      // 背景分批送；本機沒有佇列就先送一段，其餘由排程接著送。
+      if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "chat-bc", id: r.id });
+      else await m.runBroadcast(db, r.id, 20_000);
+      return r;
     },
   ],
 ];

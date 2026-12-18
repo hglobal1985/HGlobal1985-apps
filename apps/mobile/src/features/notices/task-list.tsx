@@ -58,7 +58,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function TaskList({ tasks, central, onCentralChanged, onChanged }: { tasks: MyTasks | null | undefined; central: CentralReviews | null | undefined; onCentralChanged: () => void; onChanged: () => void }) {
+export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: { tasks: MyTasks | null | undefined; central: CentralReviews | null | undefined; onCentralChanged: () => void; onChanged: () => void; /** 聊天頁「系統」分類：中央申請與已處理改成聊天泡泡（杜杜龍 2026-12-18）。 */ chat?: { fs: number } }) {
   const mine = tasks?.mine ?? [];
   const reviews = tasks?.reviews ?? [];
   const recipes = tasks?.recipes ?? [];
@@ -120,7 +120,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged }: { task
           })}
         </Section>
       ) : null}
-      {centralOn ? (
+      {centralOn && chat ? <CentralReviewList data={central!} onChanged={onCentralChanged} chat={chat} /> : centralOn ? (
         <Section title={`中央申請（${pendingCentral(central).length}）`}>
           <CentralReviewList data={central!} onChanged={onCentralChanged} />
         </Section>

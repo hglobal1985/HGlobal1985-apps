@@ -1,3 +1,4 @@
+import { usePathname } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import { FEEDBACK_FLAG, type FeedbackInfo } from "@/api/client";
@@ -40,7 +41,10 @@ export function FeedbackButton() {
   const size = big ? 68 : SIZE;
   const [open, setOpen] = useState<{ shot: Promise<Blob | null>; page: string; info: Promise<FeedbackInfo> } | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!on || !knownMember || member?.viewAs) return null;
+  // 聊天（底部選單「聊天」＝/notices，以及聊天室、好友、秘書信箱等 /chat/…）不顯示（杜杜龍 2026-12-18）：會蓋住聊天室左下角的「＋」。
+  const path = usePathname();
+  const inChat = path === "/notices" || path.startsWith("/notices/") || path === "/chat" || path.startsWith("/chat/");
+  if (!on || !knownMember || member?.viewAs || inChat) return null;
   const press = async () => {
     if (busy) return;
     setBusy(true);

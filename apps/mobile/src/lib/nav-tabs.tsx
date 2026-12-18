@@ -50,7 +50,12 @@ export const NAV_TABS: NavTab[] = [
     },
   },
   // 搜尋（杜杜龍 2026-12-18）：大搜尋框＋大麥克風，可以先選搜尋類型（features/search/search-tab.tsx）。
-  { key: "search", href: "/search", title: "搜尋", a11y: "搜尋（打字或用說的）", icon: "search-outline", active: "search", match: (p) => p === "/search" },
+  // 主選單「搜尋、聊天、我、設定」也和「課程」一樣：人已經在這個分頁，再按一次＝回到該分頁的首頁（杜杜龍 2026-12-18，lib/home-reset）。
+  { key: "search", href: "/search", title: "搜尋", a11y: "搜尋（打字或用說的）", icon: "search-outline", active: "search", match: (p) => p === "/search",
+    onPress: (on) => {
+      if (on) requestHomeReset("search");
+      router.navigate("/search");
+    } },
   {
     key: "courses",
     href: "/courses",
@@ -70,9 +75,16 @@ export const NAV_TABS: NavTab[] = [
   { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、報名紀錄、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p === "/team" || p.startsWith("/learn/") || p.startsWith("/orders") || p.startsWith("/my-list"),
     // 點底部「我」（或在「我」頁再點一次）一律回到預設的那一格（杜杜龍 2026-12-12 回報：每次進來都停在上次的 Line儲存櫃）。
     // 明確帶空的 tab，蓋掉上次留在網址的 ?tab=…；其他頁面要直接開某一格，照樣用 /learning?tab=… 連過來。
-    onPress: () => router.navigate({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never) },
+    onPress: (on) => {
+      if (on) requestHomeReset("learning");
+      router.navigate({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never);
+    } },
   // 「通知」改成「聊天」（杜杜龍 2026-12-18）：分頁代號與網址沿用 notices／/notices（舊通知連結、推播都還連得到）；原本的通知在聊天頁的「系統」分類。
-  { key: "notices", href: "/notices", title: "聊天", a11y: "聊天（好友、訊息、系統通知）", icon: "chatbubble-ellipses-outline", active: "chatbubble-ellipses", match: (p) => p === "/notices" || p.startsWith("/chat/") },
+  { key: "notices", href: "/notices", title: "聊天", a11y: "聊天（好友、訊息、系統通知）", icon: "chatbubble-ellipses-outline", active: "chatbubble-ellipses", match: (p) => p === "/notices" || p.startsWith("/chat/"),
+    onPress: (on) => {
+      if (on) requestHomeReset("chat"); // 聊天首頁切回「全部」、捲回最上面
+      router.navigate("/notices");
+    } },
   // 設定：超派模式＝設定頁（/me）；至尊模式＝至尊的設定頁（/mode：字體大小、會員資料、換回超派）。模式切換鍵已從主選單移到這兩頁裡（杜杜龍 2026-12-18）。
   {
     key: "settings",
@@ -81,7 +93,10 @@ export const NAV_TABS: NavTab[] = [
     icon: "settings-outline",
     active: "settings",
     match: (p) => p === "/me" || p === MODE_PAGE || p.startsWith("/admin") || p.startsWith("/settings"),
-    onPress: () => router.navigate(MODE_PROFILES[currentModeKey()].modeKey === "page" ? MODE_PAGE : "/me"),
+    onPress: (on) => {
+      if (on) requestHomeReset("settings");
+      router.navigate(MODE_PROFILES[currentModeKey()].modeKey === "page" ? MODE_PAGE : "/me");
+    },
   },
 ];
 

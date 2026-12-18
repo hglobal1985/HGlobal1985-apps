@@ -1,7 +1,9 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ElementRef } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TAB_LABEL, CHAT_TABS, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
+import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { onHomeReset } from "@/lib/home-reset";
+import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, CHAT_TABS, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
@@ -35,17 +37,18 @@ function PushReminder() {
   );
 }
 
-export function ConvRow({ v, onOpen, onMenu }: { v: ChatConv; onOpen: () => void; onMenu?: () => void }) {
+export function ConvRow({ v, onOpen, onMenu, rowRef }: { v: ChatConv; onOpen: () => void; onMenu?: () => void; rowRef?: (r: ConvRowEl | null) => void }) {
   const { c } = useTheme();
   const sec = v.peer.sub === CHAT_SECRETARY;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`和${v.peer.name}的聊天${v.unread ? `，${v.unread} 則未讀` : ""}`} onPress={onOpen} onLongPress={onMenu} delayLongPress={350} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, backgroundColor: pressed ? c.border : "transparent" })}>
+    <Pressable ref={rowRef} nativeID={v.id ? convRowId(v.id) : undefined} accessibilityRole="button" accessibilityLabel={`和${v.peer.name}的聊天${v.unread ? `，${v.unread} 則未讀` : ""}`} onPress={onOpen} onLongPress={onMenu} delayLongPress={350} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, backgroundColor: pressed ? c.border : "transparent" })}>
       <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: "700", color: c.text }}>{v.peer.name}</Text>
-          {sec ? <Text style={{ fontSize: 11, fontWeight: "700", color: CHAT_COLOR.green, borderWidth: 1, borderColor: CHAT_COLOR.green, borderRadius: 4, paddingHorizontal: 4 }}>官方</Text> : null}
-          {v.pinned ? <Icon name="pin" size={13} color={c.textMuted} /> : null}
+          {/* 「官方」小標籤不可被擠成兩行（杜杜龍 2026-12-18 回報秘書那一列沒對齊）。 */}
+          {sec ? <Text numberOfLines={1} style={{ flexShrink: 0, fontSize: 11, lineHeight: 15, fontWeight: "700", color: CHAT_COLOR.green, borderWidth: 1, borderColor: CHAT_COLOR.green, borderRadius: 4, paddingHorizontal: 4 }}>官方</Text> : null}
+          {v.pinned ? <View style={{ flexShrink: 0 }}><Icon name="pin" size={13} color={c.textMuted} /></View> : null}
         </View>
         <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{v.lastText || (sec ? "有任何問題，都可以在這裡問秘書" : "")}</Text>
       </View>
@@ -103,6 +106,38 @@ export function ChatHome() {
     const t = setTimeout(() => x > 0 && strip.current?.scrollTo({ x, animated: false }), 0);
     return () => clearTimeout(t);
   }, [tab]);
+  // 從聊天室按左上角返回（features/chat/chat-return.ts，杜杜龍 2026-12-18）：切回「全部」，讀完清單後捲到剛剛聊天的那一位。
+  const [backTo, setBackTo] = useState<number | null>(null);
+  const rows = useRef(new Map<number, ConvRowEl>());
+  const scroller = useRef<ScrollViewInstance | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const id = takeChatReturn();
+      if (id == null) return;
+      setTab("all");
+      stripX.current = 0;
+      strip.current?.scrollTo({ x: 0, animated: false });
+      setBackTo(id);
+    }, []),
+  );
+  // 人已經在聊天分頁，再按一次底部「聊天」＝回到聊天首頁「全部」（杜杜龍 2026-12-18）；捲回最上面由共用 Screen 處理。
+  useEffect(
+    () =>
+      onHomeReset(() => {
+        setTab("all");
+        stripX.current = 0;
+        strip.current?.scrollTo({ x: 0, animated: false });
+      }, "chat"),
+    [],
+  );
+  useEffect(() => {
+    if (backTo == null || tab !== "all" || !home) return;
+    const t = setTimeout(() => {
+      scrollToConv(backTo, rows.current.get(backTo), scroller.current);
+      setBackTo(null);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [backTo, tab, home]);
   const key = `${tab}|${filter}`;
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -235,25 +270,27 @@ export function ChatHome() {
   if (tab === "system" || tab === "comment") return <><SystemChat key={tab} kind={tab} top={top} banner={<PushReminder />} />{sheets}</>;
   return (
     <>
-      <Screen noPull top={top} gutter={0} gap={0}>
+      <Screen noPull scrollerRef={scroller} top={top} gutter={0} gap={0}>
         <PushReminder />
         {tab === "line" ? (
-          <EmptyState icon="chatbox-ellipses-outline" title="LINE助理的紀錄還沒開始同步" body="之後你和行動大學 LINE 官方帳號互傳的紀錄會顯示在這裡。" />
+          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}><EmptyState icon="chatbox-ellipses-outline" title="LINE助理的紀錄還沒開始同步" body="之後你和行動大學 LINE 官方帳號互傳的紀錄會顯示在這裡。" /></View>
         ) : !home ? (
           error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />
         ) : (
           <>
             {/* 「全部」最上面固定是寰宇總部秘書（不能取消）；我就是秘書時換成「秘書信箱」。 */}
             {home.secretary ? <ConvRow v={home.secretary} onOpen={() => void openSecretary(home.secretary!)} /> : null}
-            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: `${CHAT_SECRETARY_NAME}（秘書信箱）`, avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書：會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
-            {convs.map((v) => <ConvRow key={v.id} v={v} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)}
+            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: "秘書信箱", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
+            {convs.map((v) => <ConvRow key={v.id} v={v} rowRef={(r) => { if (r) rows.current.set(v.id, r); else rows.current.delete(v.id); }} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)}
             {rest.map((p) => <ConvRow key={p.sub} v={{ id: 0, peer: p, lastAt: "", lastText: [p.rankLabel, p.center].filter(Boolean).join("・") || "點一下開始聊天", lastMine: false, unread: 0, pinned: false }} onOpen={() => void openPerson(p)} />)}
             {convs.length === 0 && rest.length === 0 && !(listTab && filter === "time" && !people) ? (
+              <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
               <EmptyState
                 icon="chatbubbles-outline"
                 title={filter === "unread" ? "沒有未讀的訊息" : tab === "center" ? "還沒有同中心的夥伴" : tab === "up" ? "還沒有上線的資料" : tab === "down" ? "還沒有下線的資料" : "還沒有聊天"}
                 body={filter !== "time" ? undefined : tab === "center" ? "同中心的夥伴打開過新版行動大學之後，會自動出現在這裡。" : tab === "up" ? "你的上線打開過新版行動大學之後，會自動出現在這裡。" : tab === "down" ? "白金以上的夥伴，團隊名單會自動出現在這裡。" : "按上面的「好友」找人聊天，或按右上角加好友。"}
               />
+              </View>
             ) : null}
           </>
         )}

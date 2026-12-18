@@ -9,6 +9,7 @@ import { CHAT_COLOR, ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } f
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { uploadLockerFiles, type UploadStep } from "@/features/locker/locker-upload";
 import { leavePage } from "@/lib/nav-trail";
+import { backToChatHome } from "@/features/chat/chat-return";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
@@ -195,7 +196,8 @@ export default function ChatRoomScreen() {
     toEnd(true);
     if (up.errors.length) flashText(up.errors[0]!);
   };
-  const back = () => leavePage(sec ? "/chat/secretary" : "/notices");
+  // 左上角返回：秘書代回的對話回秘書信箱；其他一律回聊天首頁「全部」並捲到這一位（杜杜龍 2026-12-18，features/chat/chat-return.ts）。
+  const back = () => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id)));
   const peer = room?.peer;
   const peerIsSec = peer?.sub === CHAT_SECRETARY;
   return (

@@ -45,3 +45,9 @@ export function chatCodeOf(scanned: string): string {
   const m = /[?&]c=([A-Za-z0-9]{6,20})/.exec(s);
   return m ? m[1]! : /^[A-Za-z0-9]{6,20}$/.test(s) ? s : "";
 }
+
+/** 秘書群發（杜杜龍 2026-12-18）：篩選條件（空的＝不限）。獎銜、中心都選了＝兩個條件都要符合。 */
+export type ChatBroadcastFilter = { ranks: string[]; centers: string[] };
+export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
+/** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
+export type ChatBroadcastInfo = { total: number; ranks: Record<string, number>; centers: Record<string, number>; list: ChatBroadcastRow[] };

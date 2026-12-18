@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ChatAvatar, useChatColors } from "@/features/chat/chat-ui";
 import { api, applicantLabel, type CentralReview, type CentralReviews, type Rank } from "@/api/client";
 import { confirmAsk } from "@/features/confirm";
 import { dateTime } from "@/features/format";
@@ -52,8 +53,9 @@ const handled = new Set<string>();
 /** 扣掉本次已處理的申請（標題列數字、是否顯示區塊都用這個）。 */
 export const pendingCentral = (data: CentralReviews | null | undefined): CentralReview[] => (data?.reviews ?? []).filter((r) => !handled.has(r.id));
 
-export function CentralReviewList({ data, onChanged }: { data: CentralReviews; onChanged: () => void }) {
+export function CentralReviewList({ data, onChanged, chat }: { data: CentralReviews; onChanged: () => void; /** 聊天頁「系統」分類用：每一筆改成聊天泡泡（杜杜龍 2026-12-18，同 LINE 的確認訊息：文字在上、按鈕在泡泡下方一排）。 */ chat?: { fs: number } }) {
   const { c } = useTheme();
+  const cc = useChatColors();
   const ranks = useApi<Rank[]>("/ranks");
   const [, setTick] = useState(0);
   const rerender = () => setTick((n) => n + 1);
@@ -84,6 +86,71 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
     }
   };
   const list = pendingCentral(data);
+  if (chat) {
+    const fs = chat.fs;
+    const T = (p: { children: ReactNode; bold?: boolean; sub?: boolean; color?: string }) => <Text selectable style={{ fontSize: p.sub ? fs - 3 : fs, lineHeight: (p.sub ? fs - 3 : fs) + 6, fontWeight: p.bold ? "700" : "400", color: p.color ?? (p.sub ? cc.cardSub : cc.ink) }}>{p.children}</Text>;
+    const row = (key: string, bubble: ReactNode, time: string) => (
+      <View key={key} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, marginTop: 8 }}>
+        <View style={{ width: 36, alignSelf: "flex-start" }}><ChatAvatar url={null} name="系統" size={36} system /></View>
+        {bubble}
+        <Text style={{ fontSize: 11, color: cc.meta, paddingBottom: 2 }}>{time}</Text>
+      </View>
+    );
+    const line = { borderColor: cc.dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)" };
+    const btn = (label: string, onPress: () => void, first: boolean, strong?: boolean) => (
+      <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [{ flex: 1, minHeight: 50, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 }, !first && { borderLeftWidth: StyleSheet.hairlineWidth, ...line }]}>
+        <Text style={{ fontSize: fs - 1, fontWeight: strong ? "800" : "600", color: cc.link, textAlign: "center" }}>{label}</Text>
+      </Pressable>
+    );
+    const hist = history.data ?? [];
+    return (
+      <View>
+        {list.map((r) => {
+          const canEdit = r.field_key === "rank" || r.field_key === "education_center" || r.field_key === "education_system";
+          return row(
+            r.id,
+            <View style={{ maxWidth: "82%", flexShrink: 1, borderRadius: 18, overflow: "hidden", backgroundColor: cc.theirs }}>
+              <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 2 }}>
+                <T bold>{applicantLabel(r.legal_name, r.display_name) || "會員"} 申請{r.field_label}</T>
+                {r.award_synced_with ? <T sub>夫妻二人同步：通過後配偶的獎銜也會一起改成同一個</T> : null}
+                <T>{show(r, r.current_value)} → <Text style={{ fontWeight: "800" }}>{show(r, r.requested_value)}</Text></T>
+                <T sub>{[r.center ? `中心：${r.center}` : "", dateTime(r.created_at)].filter(Boolean).join("　")}</T>
+                {r.member_id ? <T sub>上手白金：{r.upline_platinum ?? "未提供"}　上手鑽石：{r.upline_diamond ?? "未提供"}</T> : null}
+              </View>
+              <View style={[{ flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth }, line]}>
+                {btn("不通過", () => void decide(r, "reject"), true)}
+                {canEdit ? btn("修改後通過", () => setEditing(r), false) : null}
+                {btn("通過", () => void decide(r, "approve"), false, true)}
+              </View>
+            </View>,
+            hhmm(r.created_at),
+          );
+        })}
+        {hist.length ? (
+          <>
+            <View style={{ alignSelf: "center", marginTop: 14, marginBottom: 2, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
+              <Text style={{ color: "#FFFFFF", fontSize: 12 }}>已處理</Text>
+            </View>
+            {hist.map((h) => {
+              const ok = h.status === "approved";
+              const name = applicantLabel(h.legal_name, h.applicant_name) || "會員";
+              return row(
+                h.id,
+                <View style={{ maxWidth: "82%", flexShrink: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 2, backgroundColor: cc.theirs }}>
+                  <T bold>{name} 申請{h.field_label}</T>
+                  <T>{h.final_text ? `${h.final_text}（審核者修改）` : h.to_text}</T>
+                  {h.has_member ? <T sub>上手白金：{h.upline_platinum ?? "未提供"}　上手鑽石：{h.upline_diamond ?? "未提供"}</T> : null}
+                  <T sub color={ok ? (cc.dark ? "#7FD39A" : c.accentText) : c.danger}>{`${ok ? "已通過" : "不通過"}${h.decided_by_name ? `・審核 ${h.decided_by_name}` : ""}`}</T>
+                </View>,
+                `${dayLabel(h.decided_at)} ${hhmm(h.decided_at)}`,
+              );
+            })}
+          </>
+        ) : null}
+        {editing ? <EditApproveSheet review={editing} onClose={() => setEditing(null)} onPick={(v, label) => (setEditing(null), void decide(editing, "approve", v, label))} /> : null}
+      </View>
+    );
+  }
   return (
     <View style={{ gap: space.sm }}>
       {data.available ? (

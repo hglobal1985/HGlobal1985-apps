@@ -51,6 +51,10 @@ export default function ChatSecretaryBox() {
   const convs = home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : [];
   return (
     <Screen noPull gutter={0} gap={0}>
+      {/* 秘書群發（杜杜龍 2026-12-18）：一鍵發同一則訊息給全體或篩選的會員。 */}
+      <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
+        <Button variant="secondary" icon="megaphone-outline" label="群發訊息給會員" onPress={() => router.push("/chat/broadcast" as never)} fullWidth />
+      </View>
       {!home ? (
         error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />
       ) : convs.length === 0 ? (

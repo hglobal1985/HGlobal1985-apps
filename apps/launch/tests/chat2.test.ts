@@ -110,3 +110,31 @@ test("個人頁按「加好友」：按了就互相是好友；對方還沒開�
   await assert.rejects(addFriendBySub(db, a, { sub: "a", name: "", avatar: "" }), /自己/);
   await assert.rejects(addFriendBySub(db, a, { sub: CHAT_SECRETARY, name: "", avatar: "" }), /找不到/);
 });
+
+test("秘書群發：依獎銜／中心篩選人數、分批送進每個人和秘書的對話、送完標記完成；角色本身不算", async () => {
+  const { broadcastCount, broadcastFilter, broadcastInfo, runBroadcast, startBroadcast } = await import("../src/core/chat-broadcast.ts");
+  const p = (sub: string, rank: string, center: string): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: center, rankLabel: rank });
+  const db = await setup(p("a", "鑽石", "新竹中心"), p("b", "鑽石", "台北中心"), p("c", "白金", "新竹中心"));
+  await setSecretary(db, "c", "會員c");
+  assert.equal(await broadcastCount(db, broadcastFilter({})), 3, "全體");
+  assert.equal(await broadcastCount(db, broadcastFilter({ ranks: ["鑽石"] })), 2, "全體鑽石");
+  assert.equal(await broadcastCount(db, broadcastFilter({ centers: ["新竹中心"] })), 2, "全體新竹中心");
+  assert.equal(await broadcastCount(db, broadcastFilter({ ranks: ["鑽石"], centers: ["新竹中心"] })), 1, "兩個都選＝都要符合");
+  await assert.rejects(startBroadcast(db, { sub: "c", name: "會員c" }, "  ", broadcastFilter({})), /訊息/);
+  const r = await startBroadcast(db, { sub: "c", name: "會員c" }, "下週課表已公告", broadcastFilter({ ranks: ["鑽石"] }));
+  assert.equal(r.total, 2);
+  assert.equal(await runBroadcast(db, r.id, 10_000), true, "送完");
+  for (const sub of ["a", "b"]) {
+    const h = await chatHome(db, p(sub, "鑽石", ""), "all", "time", "");
+    assert.equal(h.secretary?.lastText, "下週課表已公告", `${sub} 收到秘書的訊息`);
+  }
+  const hc = await chatHome(db, p("c", "白金", "新竹中心"), "all", "time", "");
+  assert.notEqual(hc.secretary?.lastText, "下週課表已公告", "沒選到的人沒收到");
+  const info = await broadcastInfo(db);
+  assert.equal(info.list[0]?.status, "done");
+  assert.equal(info.list[0]?.sent, 2);
+  assert.equal(info.ranks["鑽石"], 2);
+  assert.equal(await runBroadcast(db, r.id, 10_000), true, "重跑不會重複發");
+  const room = await chatRoom(db, p("a", "鑽石", ""), (await chatHome(db, p("a", "鑽石", ""), "all", "time", "")).secretary!.id);
+  assert.equal(room.msgs.length, 1);
+});

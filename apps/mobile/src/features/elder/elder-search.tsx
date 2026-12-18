@@ -90,7 +90,7 @@ export function ElderSearch({ mode, top, off }: { /** search＝底部選單「�
         setHeard(null);
         setZone(null);
         setSub(null);
-      }),
+      }, mode === "search" ? "search" : "home"),
     [mode], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // 至尊首頁同步超派首頁的兩樣東西（杜杜龍 2026-12-15）：公告跑馬燈、「我的中心活動」入口（超派＝推薦課程只顯示同中心 EDM）。
