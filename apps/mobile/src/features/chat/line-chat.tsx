@@ -59,7 +59,7 @@ export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }
         {data && !msgs.length
           ? theirs(
               <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>
-                {data.bound ? "我是 LINE助理。從現在開始，你在 LINE 官方帳號「寰宇行動大學」傳的訊息和我的回覆，都會同步顯示在這裡。" : "你還沒有綁定 LINE。到 LINE 加「寰宇行動大學」官方帳號為好友並完成綁定後，你們的對話就會同步顯示在這裡。"}
+                {data.bound ? "我是 AI助理(LINE)。從現在開始，你在 LINE 官方帳號「寰宇行動大學」傳的訊息和我的回覆，都會同步顯示在這裡。" : "你還沒有綁定 LINE。到 LINE 加「寰宇行動大學」官方帳號為好友並完成綁定後，你們的對話就會同步顯示在這裡。"}
               </Text>,
               true,
             )
@@ -85,7 +85,7 @@ export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }
         })}
       </ScrollView>
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
-        <Text style={{ fontSize: 13, color: cc.hint }}>要跟 LINE助理說話，請到 LINE 官方帳號「寰宇行動大學」</Text>
+        <Text style={{ fontSize: 13, color: cc.hint }}>要跟 AI助理(LINE) 說話，請到 LINE 官方帳號「寰宇行動大學」</Text>
       </View>
     </View>
   );

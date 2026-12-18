@@ -5,6 +5,8 @@ import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview
 import { fail, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
+import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
+import { lookupRankCenter, lookupUplines } from "../central.ts";
 import { ITEM_COLS, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
@@ -48,6 +50,28 @@ async function withFiles(ctx: Ctx, msgs: ChatMsgRef[]): Promise<ChatMsg[]> {
     }
   }
   return msgs.map(({ ref, ...m }) => (ref ? { ...m, file: files.get(ref) ?? { kind: m.kind === "image" || m.kind === "video" ? m.kind : "file", name: m.body, mime: "", bytes: 0, width: 0, height: 0, durationSec: 0, url: "", thumbUrl: null, downloadUrl: null, gone: true } } : m));
+}
+/**
+ * 全體已註冊會員裡，誰是我的同中心、上線、下線（對方沒用過聊天也算；杜杜龍 2026-12-18）。順便把他們放進聊天名錄（只放名字、頭像）。
+ * 網址帶 fresh=1（右上角重新整理）且名冊超過 30 秒：重新向中央讀一次。讀不到中央就回空的，不影響聊天。
+ */
+let lastFresh = 0;
+async function liveOf(ctx: Ctx, db: ReturnType<typeof chatDb>, me: ChatMe) {
+  if (me.sub === CHAT_SECRETARY) return { center: [], up: [], down: [] };
+  if (ctx.url.searchParams.get("fresh") === "1" && Date.now() - lastFresh > 30_000) (lastFresh = Date.now()), clearChatDirectory();
+  const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+  const dir = await chatDirectory({
+    main: ctx.db,
+    members: async () => (await ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE sub NOT LIKE '@%' AND sub NOT LIKE 'demo-%' ORDER BY sub LIMIT 20000").all<{ sub: string; name: string; avatar: string }>()).results,
+    centers: async (subs) => {
+      const r = await lookupRankCenter(secret, subs);
+      return r && new Map([...r].map(([k, v]) => [k, v.center]));
+    },
+    uplines: (subs) => lookupUplines(secret, subs),
+  }).catch(() => null);
+  const live = liveFor(dir, me);
+  await ensurePeople(db, dir, [...live.center, ...live.up, ...live.down]).catch(() => undefined);
+  return live;
 }
 const convId = (v: string | undefined) => {
   const n = Number(v);
@@ -97,7 +121,9 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const filter: ChatFilter = f === "unread" || f === "read" ? f : "time";
       // 上線／下線名單在背景同步（每 6 小時最多一次），不用先進好友頁。
       if (!sec && ctx.defer) ctx.defer(syncTeam(ctx, db, act).catch(() => undefined));
-      const home = await chatHome(db, act, sec || tab === "system" || tab === "line" ? "all" : tab, filter, (sp.get("cursor") ?? "").slice(0, 40));
+      const realTab = sec || tab === "system" || tab === "line" ? "all" : tab;
+      const live = sec ? undefined : await liveOf(ctx, db, act);
+      const home = await chatHome(db, act, realTab, filter, (sp.get("cursor") ?? "").slice(0, 40), live);
       // 我就是秘書：最上面那一列換成「秘書信箱」（所有會員寫給秘書的訊息），不是自己和自己聊。
       if (!sec && home.secretary && !s.viewAs && (await secretaryOf(db)).sub === s.sub) {
         delete home.secretary;
@@ -115,7 +141,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 第一次（還沒同步過）等它做完，名單才完整；之後在背景更新。
       if ((await teamAge(db, me.sub)) === Infinity) await sync;
       else if (ctx.defer) ctx.defer(sync);
-      return chatFriends(db, me, code);
+      return chatFriends(db, me, code, await liveOf(ctx, db, me));
     },
   ],
   [
@@ -151,7 +177,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ sub?: unknown }>(ctx.req);
       const peer = typeof b.sub === "string" ? b.sub : "";
       if (!sec && peer === CHAT_SECRETARY && (await secretaryOf(db)).sub === s.sub) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
-      return { convId: await openConv(db, act, peer) };
+      return { convId: await openConv(db, act, peer, sec ? undefined : await liveOf(ctx, db, act)) };
     },
   ],
   [

@@ -92,6 +92,9 @@ export function ChatHome() {
   const systemUnread = useSystemUnread() - commentUnread;
   // 好友／中心／上線／下線：點開分類就自動列出這一類的所有人（還沒聊過的也列，點了直接聊天，不用再加好友；杜杜龍 2026-12-18）。
   const [people, setPeople] = useState<ChatFriends | null>(null);
+  // 右上角重新整理（杜杜龍 2026-12-18）：清單、名單都重讀，伺服器也重新向會員中心讀一次全體會員的中心與上手。
+  const [refreshed, setRefreshed] = useState(0);
+  const [spin, setSpin] = useState(false);
   const listTab = tab === "friend" || tab === "center" || tab === "up" || tab === "down";
   useFocusEffect(
     useCallback(() => {
@@ -101,7 +104,7 @@ export function ChatHome() {
       return () => {
         alive = false;
       };
-    }, [member, listTab]),
+    }, [member, listTab, refreshed]),
   );
   const isChat = tab !== "system" && tab !== "comment" && tab !== "line";
   // 從聊天室按左上角返回（features/chat/chat-return.ts，杜杜龍 2026-12-18）：切回「全部」，讀完清單後捲到剛剛聊天的那一位。
@@ -133,11 +136,11 @@ export function ChatHome() {
   const key = `${tab}|${filter}`;
   const keyRef = useRef(key);
   keyRef.current = key;
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh = false) => {
     if (!member || !isChat) return;
     const k = `${tab}|${filter}`;
     try {
-      const r = await api<Home>("GET", `/chat/home?tab=${tab}&filter=${filter}`);
+      const r = await api<Home>("GET", `/chat/home?tab=${tab}&filter=${filter}${fresh ? "&fresh=1" : ""}`);
       if (keyRef.current !== k) return;
       setHome(r);
       setNext((old) => old || r.next);
@@ -159,6 +162,18 @@ export function ChatHome() {
       return () => clearInterval(t);
     }, [load]),
   );
+  const refresh = async () => {
+    setSpin(true);
+    try {
+      setMore([]);
+      setNext("");
+      await load(true);
+      setRefreshed((n) => n + 1);
+      flashText("已重新整理");
+    } finally {
+      setSpin(false);
+    }
+  };
   const loadMore = async () => {
     if (!next || busy) return;
     setBusy(true);
@@ -222,10 +237,10 @@ export function ChatHome() {
           <Icon name="caret-down" size={14} color={c.text} />
           {filter !== "time" ? <Text style={{ fontSize: 12, color: CHAT_COLOR.green, fontWeight: "700", marginLeft: 4 }}>{filter === "unread" ? "未讀" : "已讀"}</Text> : null}
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="好友名單" onPress={() => router.push("/chat/friends" as never)} hitSlop={8}>
-          <Text style={{ fontSize: 22, fontWeight: "800", color: c.textMuted }}>好友</Text>
-        </Pressable>
         <View style={{ flex: 1 }} />
+        <Pressable accessibilityRole="button" accessibilityLabel="重新整理" disabled={spin} onPress={() => void refresh()} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: spin ? 0.4 : 1 }}>
+          <Icon name="refresh-outline" size={26} color={c.text} />
+        </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="加好友" onPress={() => router.push("/chat/add" as never)} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
           <Icon name="person-add-outline" size={26} color={c.text} />
         </Pressable>

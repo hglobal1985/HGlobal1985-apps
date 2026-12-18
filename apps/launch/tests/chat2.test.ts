@@ -180,3 +180,38 @@ test("上手名字 → 上線／下線：不論審核，填了上手名字就連
   await sweepUplines(chat, main, async (subs) => new Map(subs.map((s) => [s, { platinum: s === "kid" ? "杜杜龍" : null, diamond: null }])));
   assert.deepEqual((await chatFriends(chat, who("up1", "c1"), "")).down.map((p) => p.sub), ["kid"]);
 });
+
+test("全體會員名冊：沒用過聊天的同中心、上線、下線也列出來", async () => {
+  const { clearChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
+  const { chatFriends, chatHome, touchChatPerson, clearChatMemo } = await import("../src/core/chat.ts");
+  const { createTestDb } = await import("./sqlite-d1.ts");
+  clearChatMemo();
+  clearChatDirectory();
+  const main = createTestDb();
+  const chat = createTestDb({ chat: true });
+  for (const [sub, name] of [["me", "杜杜龍"], ["c1", "同中心甲"], ["d1", "下線乙"], ["u1", "上手丙"], ["x", "別中心丁"]]) await main.prepare("INSERT INTO member_profiles (sub, name, avatar) VALUES (?, ?, '')").bind(sub, name).run();
+  const dir = await chatDirectory({
+    main,
+    members: async () => (await main.prepare("SELECT sub, name, avatar FROM member_profiles").all<{ sub: string; name: string; avatar: string }>()).results,
+    centers: async (subs) => new Map(subs.map((s) => [s, s === "x" ? "台北中心" : "新竹中心"])),
+    uplines: async (subs) => new Map(subs.map((s) => [s, { platinum: s === "d1" ? "杜杜龍" : s === "me" ? "上手丙" : null, diamond: null }])),
+  });
+  const me = { sub: "me", name: "杜杜龍", avatar: "", centerKey: "新竹中心", centerLabel: "新竹中心", rankLabel: "" };
+  const live = liveFor(dir, me);
+  assert.deepEqual(live.center.sort(), ["c1", "d1", "u1"]);
+  assert.deepEqual(live.up, ["u1"]);
+  assert.deepEqual(live.down, ["d1"]);
+  const code = await touchChatPerson(chat, me);
+  await ensurePeople(chat, dir, [...live.center, ...live.up, ...live.down]);
+  const f = await chatFriends(chat, me, code, live);
+  assert.deepEqual(f.center.map((p) => p.sub).sort(), ["c1", "d1", "u1"]);
+  assert.deepEqual(f.up.map((p) => p.sub), ["u1"]);
+  assert.deepEqual(f.down.map((p) => p.sub), ["d1"]);
+  assert.ok(!f.friends.some((p) => p.sub === "x"));
+  const { openConv, sendMsg } = await import("../src/core/chat.ts");
+  const conv = await openConv(chat, me, "d1", live);
+  await sendMsg(chat, me, conv, { body: "你好" });
+  assert.deepEqual((await chatHome(chat, me, "down", "time", "", live)).convs.map((v) => v.peer.sub), ["d1"]);
+  assert.deepEqual((await chatHome(chat, me, "center", "time", "", live)).convs.map((v) => v.peer.sub), ["d1"]);
+  assert.equal((await chatHome(chat, me, "up", "time", "", live)).convs.length, 0);
+});
