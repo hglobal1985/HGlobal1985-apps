@@ -257,7 +257,7 @@ export default function ChatRoomScreen() {
           </View>
         </View>
       ) : null}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8), backgroundColor: cc.bar }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
         <Pressable accessibilityRole="button" accessibilityLabel={canFile && !canFile.ok ? `傳照片、影片或檔案（目前不能用：${canFile.why}）` : "傳照片、影片或檔案"} disabled={!room || !!step} onPress={() => void attach()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room || step || (canFile && !canFile.ok) ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
         </Pressable>

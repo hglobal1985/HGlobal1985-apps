@@ -13,7 +13,7 @@ export const chatDb = (env: Env): D1Database => env.CHAT ?? fail(503, "chat_off"
 export type ChatMe = { sub: string; name: string; avatar: string; centerKey: string; centerLabel: string; rankLabel: string };
 
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
+export const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 /** 同一台伺服器 10 分鐘內同一個人資料沒變就不重寫名錄。 */
 const seen = new Map<string, { sig: string; at: number; code: string }>();
 export const clearChatMemo = () => (seen.clear(), (secMemo = null));

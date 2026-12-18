@@ -12,8 +12,8 @@ import { flashText } from "@/ui/flash-notice";
 /**
  * 秘書群發（杜杜龍 2026-12-18）：目前擔任秘書的會員，一鍵把同一則訊息用「寰宇總部秘書」的身分發給全體會員，
  * 或依獎銜（例如全體鑽石）、中心（例如新竹中心）篩選的會員。訊息進到每個人和秘書的對話裡（永久保留、不能刪），
- * 後端分批在背景送完（core/chat-broadcast.ts），這一頁可以看進度。不另外推播。
- * 對象＝聊天名錄裡的會員（打開過新版行動大學、或在團隊名單裡的人）。
+ * 後端分批在背景送完（core/chat-broadcast.ts），這一頁可以看進度。每位收件人一律推播到手機（杜杜龍 2026-12-18）。
+ * 對象＝全部已註冊會員（在行動大學登入過的會員，不論有沒有打開過聊天）；獎銜、中心以中央會員資料為準。
  */
 let draft = ""; // 離開時選「儲存後離開」：先把寫到一半的訊息留著，下次進來還在
 
@@ -103,7 +103,7 @@ export default function ChatBroadcastPage() {
   const ready = !!text.trim() && !!n && !busy;
   return (
     <Screen noPull>
-      <Text style={{ ...type.callout, color: c.textMuted }}>用「{CHAT_SECRETARY_NAME}」的身分，把同一則訊息發到每位會員和秘書的對話裡（永久保留、不能收回）。對象是聊天名錄裡的 {info.total} 位會員；不另外推播。</Text>
+      <Text style={{ ...type.callout, color: c.textMuted }}>用「{CHAT_SECRETARY_NAME}」的身分，把同一則訊息發到每位會員和秘書的對話裡（永久保留、不能收回）。對象是全部已註冊的 {info.total} 位會員（沒打開過聊天的也收得到），每一位都會收到手機推播。</Text>
       <TextInput
         value={text}
         onChangeText={setText}

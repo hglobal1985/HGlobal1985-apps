@@ -18,7 +18,7 @@ export function useChatColors() {
 }
 
 /** 圓形頭像；沒有照片顯示名字第一個字。 */
-export function ChatAvatar({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部秘書」這個角色：固定用綠底耳機圖示（不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
+export function ChatAvatar({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部秘書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
   const { c } = useTheme();
   if (system)
     return (
@@ -28,8 +28,8 @@ export function ChatAvatar({ url, name, size, secretary, system }: { url: string
     );
   if (secretary)
     return (
-      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CHAT_COLOR.green, alignItems: "center", justifyContent: "center" }}>
-        <Icon name="headset-outline" size={size * 0.56} color="#FFFFFF" />
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E3E6EA", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部秘書" />
       </View>
     );
   if (url) return <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />;

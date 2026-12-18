@@ -111,30 +111,51 @@ test("個人頁按「加好友」：按了就互相是好友；對方還沒開�
   await assert.rejects(addFriendBySub(db, a, { sub: CHAT_SECRETARY, name: "", avatar: "" }), /找不到/);
 });
 
-test("秘書群發：依獎銜／中心篩選人數、分批送進每個人和秘書的對話、送完標記完成；角色本身不算", async () => {
+test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得到）、依獎銜／中心篩選、每人一則秘書訊息＋強制推播、重跑不重複", async () => {
   const { broadcastCount, broadcastFilter, broadcastInfo, runBroadcast, startBroadcast } = await import("../src/core/chat-broadcast.ts");
   const p = (sub: string, rank: string, center: string): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: center, rankLabel: rank });
-  const db = await setup(p("a", "鑽石", "新竹中心"), p("b", "鑽石", "台北中心"), p("c", "白金", "新竹中心"));
+  const db = await setup(p("c", "白金", "新竹中心")); // 只有 c 開過聊天；a、b 只是已註冊會員
   await setSecretary(db, "c", "會員c");
-  assert.equal(await broadcastCount(db, broadcastFilter({})), 3, "全體");
-  assert.equal(await broadcastCount(db, broadcastFilter({ ranks: ["鑽石"] })), 2, "全體鑽石");
-  assert.equal(await broadcastCount(db, broadcastFilter({ centers: ["新竹中心"] })), 2, "全體新竹中心");
-  assert.equal(await broadcastCount(db, broadcastFilter({ ranks: ["鑽石"], centers: ["新竹中心"] })), 1, "兩個都選＝都要符合");
-  await assert.rejects(startBroadcast(db, { sub: "c", name: "會員c" }, "  ", broadcastFilter({})), /訊息/);
-  const r = await startBroadcast(db, { sub: "c", name: "會員c" }, "下週課表已公告", broadcastFilter({ ranks: ["鑽石"] }));
+  const roster = [
+    { sub: "a", name: "會員a", avatar: "", rank: "鑽石", center: "新竹中心" },
+    { sub: "b", name: "會員b", avatar: "", rank: "鑽石", center: "台北中心" },
+    { sub: "c", name: "會員c", avatar: "", rank: "白金", center: "新竹中心" },
+  ];
+  const pushed: { sub: string; link: string }[] = [];
+  const d = {
+    chat: db,
+    members: async (after: string, limit: number) => roster.filter((m) => m.sub > after).slice(0, limit),
+    classify: async (subs: string[]) => new Map(roster.filter((m) => subs.includes(m.sub)).map((m) => [m.sub, { rank: m.rank, center: m.center }])),
+    push: async (sub: string, msg: { link: string }) => void pushed.push({ sub, link: msg.link }),
+  };
+  assert.equal(await broadcastCount(d, broadcastFilter({})), 3, "全體");
+  assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"] })), 2, "全體鑽石");
+  assert.equal(await broadcastCount(d, broadcastFilter({ centers: ["新竹中心"] })), 2, "全體新竹中心");
+  assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"], centers: ["新竹中心"] })), 1, "兩個都選＝都要符合");
+  await assert.rejects(startBroadcast(d, { sub: "c", name: "會員c" }, "  ", broadcastFilter({})), /訊息/);
+  const r = await startBroadcast(d, { sub: "c", name: "會員c" }, "下週課表已公告", broadcastFilter({ ranks: ["鑽石"] }));
   assert.equal(r.total, 2);
-  assert.equal(await runBroadcast(db, r.id, 10_000), true, "送完");
+  assert.equal(await runBroadcast(d, r.id, 10_000), true, "送完");
   for (const sub of ["a", "b"]) {
     const h = await chatHome(db, p(sub, "鑽石", ""), "all", "time", "");
-    assert.equal(h.secretary?.lastText, "下週課表已公告", `${sub} 收到秘書的訊息`);
+    assert.equal(h.secretary?.lastText, "下週課表已公告", `${sub} 沒開過聊天也收到秘書的訊息`);
   }
+  assert.deepEqual(pushed.map((x) => x.sub), ["a", "b"], "每位都推播到手機");
+  assert.match(pushed[0]!.link, /^\/chat\/\d+$/);
   const hc = await chatHome(db, p("c", "白金", "新竹中心"), "all", "time", "");
   assert.notEqual(hc.secretary?.lastText, "下週課表已公告", "沒選到的人沒收到");
-  const info = await broadcastInfo(db);
+  const info = await broadcastInfo(d);
+  assert.equal(info.total, 3);
   assert.equal(info.list[0]?.status, "done");
   assert.equal(info.list[0]?.sent, 2);
   assert.equal(info.ranks["鑽石"], 2);
-  assert.equal(await runBroadcast(db, r.id, 10_000), true, "重跑不會重複發");
+  assert.equal(await runBroadcast(d, r.id, 10_000), true, "重跑不會重複發");
+  assert.equal(pushed.length, 2);
   const room = await chatRoom(db, p("a", "鑽石", ""), (await chatHome(db, p("a", "鑽石", ""), "all", "time", "")).secretary!.id);
   assert.equal(room.msgs.length, 1);
+  // 中央讀不到獎銜：這一批不跳過，稍後再送
+  const r2 = await startBroadcast(d, { sub: "c", name: "會員c" }, "第二則", broadcastFilter({ ranks: ["鑽石"] }));
+  assert.equal(await runBroadcast({ ...d, classify: async () => undefined }, r2.id, 10_000), false);
+  assert.equal(await runBroadcast(d, r2.id, 10_000), true);
+  assert.equal(pushed.length, 4);
 });

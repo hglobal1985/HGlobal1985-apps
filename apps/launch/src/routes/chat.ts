@@ -244,30 +244,32 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      const { db } = await secHolder(ctx);
-      return (await import("../core/chat-broadcast.ts")).broadcastInfo(db);
+      await secHolder(ctx);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      return m.broadcastInfo(e.bcDeps(ctx.env));
     },
   ],
   [
     "POST",
     /^\/chat\/broadcast\/count$/,
     async (ctx) => {
-      const { db } = await secHolder(ctx);
-      const m = await import("../core/chat-broadcast.ts");
-      return { n: await m.broadcastCount(db, m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown }>(ctx.req))) };
+      await secHolder(ctx);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      return { n: await m.broadcastCount(e.bcDeps(ctx.env), m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown }>(ctx.req))) };
     },
   ],
   [
     "POST",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      const { db, s } = await secHolder(ctx);
-      const m = await import("../core/chat-broadcast.ts");
+      const { s } = await secHolder(ctx);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      const d = e.bcDeps(ctx.env);
       const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown }>(ctx.req);
-      const r = await m.startBroadcast(db, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b));
+      const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b));
       // 背景分批送；本機沒有佇列就先送一段，其餘由排程接著送。
       if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "chat-bc", id: r.id });
-      else await m.runBroadcast(db, r.id, 20_000);
+      else await m.runBroadcast(d, r.id, 20_000);
       return r;
     },
   ],

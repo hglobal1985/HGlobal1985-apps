@@ -91,7 +91,7 @@ export function createWorker(staticFiles: StaticFiles) {
         m.ack(); // 不自動重來：失敗的原因會留在進度列，由上傳者自己再按一次
         const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string; id?: number };
         // 秘書群發（杜杜龍 2026-12-18）：一次送 10 分鐘，沒送完就再排一次接著送。
-        if (b.type === "chat-bc" && b.id && env.CHAT) await import("./core/chat-broadcast.ts").then(async (x) => { if (!(await x.runBroadcast(env.CHAT!, b.id!, 600_000)) && env.JOBS) await env.JOBS.send({ type: "chat-bc", id: b.id }); }).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
+        if (b.type === "chat-bc" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(async ([x, e]) => { if (!(await x.runBroadcast(e.bcDeps(env), b.id!, 600_000)) && env.JOBS) await env.JOBS.send({ type: "chat-bc", id: b.id }); }).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
         if (b.type === "media-tr") await import("./core/media-tr.ts").then((x) => x.runMediaTr(env, env.DB, 660_000)).catch((e) => console.error("media tr job", e instanceof Error ? e.message : "error")); // 教材逐字稿批次（杜杜龍 2026-12-17）
         if (b.type === "yt-audio" && b.itemId && b.by) await import("./core/locker-transcribe.ts").then((x) => x.runFetchJob(env, env.DB, b.itemId!, b.by!, 600_000)).catch((e) => console.error("yt audio job", e instanceof Error ? e.message : "error"));
       }
@@ -106,7 +106,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/sharers.ts").then((m) => m.fillLessonRanksOnce(env)).catch((e) => console.error("lesson ranks once", e instanceof Error ? e.message : "error")); // 舊教材沒填獎銜的：一次寫入分享者現在的獎銜當起點（杜杜龍 2026-12-11，做過就不再做）
         await import("./core/base.ts").then((m) => m.refreshProfileNames(env)).catch((e) => console.error("profile names", e instanceof Error ? e.message : "error")); // 本站記的會員名稱＝會員中心的本名，每天核對一次（杜杜龍 2026-12-12 全站只用本名）
         await import("./core/member-hglobal.ts").then((m) => m.dailyHglobal(env)).catch((e) => console.error("hglobal daily", e instanceof Error ? e.message : "error")); // 是不是寰宇：每天凌晨台北 03:00 整批重查全部會員（串接指令 2026-12-16.1，每批 100 人）
-        if (env.CHAT) await import("./core/chat-broadcast.ts").then((m) => m.tickBroadcasts(env.CHAT!, 60_000)).catch((e) => console.error("chat broadcast tick", e instanceof Error ? e.message : "error")); // 秘書群發：佇列沒接著送的，排程補送一段（杜杜龍 2026-12-18）
+        if (env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([m, e]) => m.tickBroadcasts(e.bcDeps(env), 60_000)).catch((e) => console.error("chat broadcast tick", e instanceof Error ? e.message : "error")); // 秘書群發：佇列沒接著送的，排程補送一段（杜杜龍 2026-12-18）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.holdLineInbox(env, env.DB, 60), await m.cleanLineInbox(env.DB, env))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）
         await import("./routes/channel.ts").then((m) => m.notifyChannels(env.DB)).catch((e) => console.error("channel notify", e instanceof Error ? e.message : "error")); // 頻道訂閱：作者有新內容時站內通知訂閱者（杜杜龍 2026-12-17）
