@@ -4,6 +4,7 @@ import { Icon, shareIconName } from "@/ui";
 import type { IconName } from "@/ui/icon";
 import { flashText } from "@/ui/flash-notice";
 import { useBackToClose } from "@/lib/back-close";
+import { CHAT_MENU_ID } from "./chat-no-select";
 
 export type MsgAction = "copy" | "recall" | "reply" | "share";
 
@@ -19,14 +20,15 @@ export function MsgMenu({ m, y, onPick, onClose }: { m: ChatMsg; /** 按住的�
     { a: "copy", label: "複製", icon: "copy-outline", why: text ? undefined : "照片、影片、檔案不能複製文字" },
     { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: m.mine ? undefined : "只能收回自己傳的訊息" },
     { a: "reply", label: "回覆", icon: "return-up-back-outline" },
-    { a: "share", label: "分享", icon: shareIconName(), why: text ? undefined : "檔案只存在傳送者自己的 LINE雲頻道，不能分享出去" },
+    // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）。
+    { a: "share", label: "分享", icon: shareIconName() },
   ];
   const W = Math.min(width - 24, 360);
   const H = 92;
   const top = y - H - 24 > 60 ? y - H - 24 : Math.min(y + 24, height - H - 20);
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="關閉選單" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
+      <Pressable nativeID={CHAT_MENU_ID} accessibilityLabel="關閉選單" onPress={onClose} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.25)" }}>
         <View style={{ position: "absolute", top, left: (width - W) / 2, width: W, height: H, borderRadius: 14, backgroundColor: "#2B2B2B", flexDirection: "row", overflow: "hidden" }}>
           {items.map((it, i) => (
             <Pressable

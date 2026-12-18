@@ -7,7 +7,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { CHAT_FOLDER_LOCKED, ensureChatFolder, isChatFolder, canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
 import { fillLinkPreview } from "../core/link-preview.ts";
@@ -419,6 +419,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "POST",
+    /^\/locker\/chat-folder$/,
+    // 聊天要傳檔案：拿到（沒有就建立）自己 LINE雲頻道裡的「聊天檔案」資料夾（固定私密）。
+    async (ctx) => {
+      const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");
+      const { row } = await requireLockerEdit(ctx, s.sub);
+      return { id: await ensureChatFolder(ctx.db, row.owner_sub) };
+    },
+  ],
+  [
+    "POST",
     /^\/locker\/folders$/,
     async (ctx) => {
       const b = await readJson<{ owner?: unknown; parentId?: unknown; name?: unknown }>(ctx.req);
@@ -443,6 +453,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await requireLockerEdit(ctx, f.owner_sub);
       const b = await readJson<{ name?: unknown; parentId?: unknown; level?: unknown }>(ctx.req);
       // 改資料夾的「誰看得到」（杜杜龍 2026-12-16 五種權限）：裡面各層的資料夾與檔案一起改成同一個權限。
+      if (b.level !== undefined && isChatFolder(f.id)) fail(400, "chat_folder_locked", CHAT_FOLDER_LOCKED);
       if (b.level !== undefined) await setFolderLevel(ctx.db, f.owner_sub, f.id, toLevel(b.level), await ruleFor(ctx, b.level, (b as { rule?: unknown }).rule));
       const name = b.name === undefined ? f.name : cleanName(str(b.name, 60)).slice(0, LOCKER_FOLDER_NAME_MAX);
       if (!name) fail(400, "invalid_request", "請輸入資料夾名稱");
@@ -463,6 +474,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       // 刪除資料夾：裡面的檔案與下一層資料夾不會被刪，往上搬一層。
       const f = (await ctx.db.prepare("SELECT id, owner_sub, parent_id FROM locker_folders WHERE id = ?").bind(id!).first<{ id: string; owner_sub: string; parent_id: string }>()) ?? fail(404, "not_found", "找不到這個資料夾");
+      if (isChatFolder(f.id)) fail(400, "chat_folder_locked", CHAT_FOLDER_LOCKED);
       await requireLockerEdit(ctx, f.owner_sub);
       // 往上搬時遇到同名的下一層資料夾：名稱後面加上（2）避免撞名。
       const folders = await foldersOf(ctx.db, f.owner_sub);

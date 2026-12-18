@@ -218,6 +218,23 @@ export async function itemShareToken(env: Env, itemId: string): Promise<string |
   return secret ? (await hmac(secret, `share|${itemId}`)).slice(0, 12) : null;
 }
 /** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
+// ---------- 聊天檔案資料夾（杜杜龍 2026-12-18） ----------
+/** 聊天傳的檔案一律放進 LINE雲頻道最上層的「聊天檔案」資料夾；資料夾固定「私密」、不能改權限、不能刪除。
+ *  以編號開頭 chat- 認出它（不靠名稱，會員把別的資料夾取同名也不會混）。裡面的檔案各自有權限：會員單獨改權限、分享或搬出來，就照手動設定的為準。 */
+export const CHAT_FOLDER_NAME = "聊天檔案";
+export const isChatFolder = (id: string | null | undefined): boolean => !!id && id.startsWith("chat-");
+export const CHAT_FOLDER_LOCKED = "「聊天檔案」資料夾固定是「私密」，不能修改權限，也不能刪除；裡面的檔案可以單獨改權限、分享或搬出來。";
+export async function ensureChatFolder(db: D1Database, owner: string): Promise<string> {
+  const hit = await db.prepare("SELECT id FROM locker_folders WHERE owner_sub = ? AND id LIKE 'chat-%' LIMIT 1").bind(owner).first<{ id: string }>();
+  if (hit) return hit.id;
+  const taken = new Set((await db.prepare("SELECT name FROM locker_folders WHERE owner_sub = ? AND parent_id = ''").bind(owner).all<{ name: string }>()).results.map((r) => r.name));
+  let name = CHAT_FOLDER_NAME;
+  for (let n = 2; taken.has(name) && n < 50; n++) name = `${CHAT_FOLDER_NAME}（${n}）`;
+  const id = `chat-${lockerId(10)}`;
+  await db.prepare("INSERT OR IGNORE INTO locker_folders (id, owner_sub, parent_id, name, created_by, level) VALUES (?, ?, '', ?, ?, 'private')").bind(id, owner, name, owner).run();
+  return id;
+}
+
 export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row: LockerRow; access: Access; s: Session }> {
   const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");
   const row = (await lockerRow(ctx.db, owner)) ?? fail(404, "not_found", "找不到這個儲存櫃");
@@ -355,7 +372,7 @@ export async function folderCounts(db: D1Database, owner: string, folders: Folde
   for (const f of folders) deep(f.id);
   return out;
 }
-export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, level: toLevel(f.level) });
+export const toFolder = (f: FolderRow, counts: Map<string, number>): LockerFolder => ({ id: f.id, parentId: f.parent_id, name: f.name, count: counts.get(f.id) ?? 0, slug: f.slug || f.name, level: toLevel(f.level), ...(isChatFolder(f.id) ? { chat: true } : {}) });
 /** 資料夾在第幾層（最上層＝1）。 */
 export function folderDepth(folders: FolderRow[], id: string): number {
   const by = new Map(folders.map((f) => [f.id, f]));

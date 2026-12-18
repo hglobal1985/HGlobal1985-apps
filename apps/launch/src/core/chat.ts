@@ -263,7 +263,7 @@ const NOT_RECALLED = `(meta IS NULL OR meta NOT LIKE '%"recalled"%')`;
  * 聊天室的一頁訊息，並把這個對話標成已讀。
  * before＝往上翻更舊的一頁；after＝只拿這一則之後的新訊息（開著聊天室時定時問）；都沒給＝最新的一頁。訊息一律舊的在前、最新的在下面。
  */
-export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
+export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number; /** false＝畫面沒有真的在看（App 縮到背景、切到別的分頁）：只讀訊息、不算已讀（杜杜龍 2026-12-18）。 */ seen?: boolean } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
   const mine = await myRow(db, me.sub, convId);
   const span = o.after == null && o.from != null;
   const sql = o.after != null ? "SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq > ? ORDER BY seq LIMIT 200" : span ? "SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq < ? AND seq >= ? ORDER BY seq DESC LIMIT 3000" : `SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq < ? ORDER BY seq DESC LIMIT ${CHAT_MSG_PAGE + 1}`;
@@ -273,7 +273,7 @@ export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { 
     db.prepare("SELECT read_seq FROM chat_members WHERE sub = ? AND conv_id = ?").bind(mine.peer_sub, convId).first<{ read_seq: number }>(),
     personFor(db, me, mine.peer_sub),
   ]);
-  if (mine.unread > 0 && !o.before) await db.prepare("UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND conv_id = ?").bind(me.sub, convId).run();
+  if (mine.unread > 0 && !o.before && o.seen !== false) await db.prepare("UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND conv_id = ?").bind(me.sub, convId).run();
   const rows = o.after != null ? msgs.results : span ? [...msgs.results].reverse() : msgs.results.slice(0, CHAT_MSG_PAGE).reverse();
   const more = o.after == null && (span ? (rows[0]?.seq ?? 0) > 1 : msgs.results.length > CHAT_MSG_PAGE);
   // 開著聊天室定時問新訊息時，也告訴前端最近被收回的（畫面上已經有的那幾則要改成「已收回訊息」）。
@@ -359,7 +359,7 @@ export const CHAT_FWD_MAX = { msgs: 20, people: 500 };
  * 分享訊息給其他聊天好友（杜杜龍 2026-12-18，仿 LINE「選擇訊息 › 分享」）：把選的訊息用我的名義一則一則傳到每一位的對話。
  * 檔案訊息只轉傳檔案編號（檔案仍只在原傳送者的 LINE雲頻道，不存第二份）；收回的不轉。回傳實際送到的人（不能聊的人略過）。
  */
-export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, seqs: number[], to: string[], live: ChatLive = NO_LIVE): Promise<string[]> {
+export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, seqs: number[], to: string[], live: ChatLive = NO_LIVE, /** 分享時另外打的一句話（接在分享的訊息後面送）。 */ note = ""): Promise<string[]> {
   await myRow(db, me.sub, fromConv);
   const want = [...new Set(seqs.filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, CHAT_FWD_MAX.msgs);
   if (!want.length) fail(400, "bad_request", "請先選要分享的訊息");
@@ -370,6 +370,7 @@ export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, 
     const conv = await openConv(db, me, sub, live).catch(() => 0);
     if (!conv) continue;
     for (const r of results) await sendMsg(db, me, conv, { kind: r.kind, body: r.body, ref: r.ref });
+    if (note.trim()) await sendMsg(db, me, conv, { kind: "text", body: note.trim() });
     done.push(sub);
   }
   return done;

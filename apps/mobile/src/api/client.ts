@@ -245,7 +245,10 @@ export class RequestError extends Error {
 /** 伺服器暫時回不出正常結果（部署更新、系統忙碌…）時，全站統一顯示的白話提示「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07 定稿；唯一一份在 packages/server-shared/src/upgrading.ts）。畫面用 UpgradingView／ErrorView。 */
 export { UPGRADING_MSG };
 
-export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: Blob, onProgress: (pct: number) => void, retried = false): Promise<T> {
+/** 使用者按 ✕ 取消上傳時的錯誤訊息（呼叫端看到這個就不必再跳錯誤提示）。 */
+export const UPLOAD_CANCELLED = "已取消上傳";
+
+export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: Blob, onProgress: (pct: number) => void, /** 按 ✕ 取消上傳用。 */ signal?: AbortSignal, retried = false): Promise<T> {
   await (tokenInit ??= loadToken());
   if (guestViewing()) throw new RequestError(403, "view_as_readonly", GUEST_VIEW_READONLY);
   const central = token ? null : await centralToken();
@@ -259,9 +262,12 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
     xhr.upload.onprogress = (e) => e.lengthComputable && e.total > 0 && onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
     xhr.onerror = () => reject(new RequestError(0, "network", networkFailMessage()));
     xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+    xhr.onabort = () => reject(new RequestError(0, "aborted", UPLOAD_CANCELLED));
+    if (signal?.aborted) return reject(new RequestError(0, "aborted", UPLOAD_CANCELLED));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(body);
   });
-  if (done.status === 401 && central && !retried && (await refreshCentral())) return apiUpload<T>(method, path, body, onProgress, true);
+  if (done.status === 401 && central && !retried && (await refreshCentral())) return apiUpload<T>(method, path, body, onProgress, signal, true);
   let data: (T & ApiError) | null = null;
   try {
     data = JSON.parse(done.text) as T & ApiError;

@@ -1,3 +1,4 @@
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
@@ -65,7 +66,7 @@ export function ConvRow({ v, onOpen, onMenu, rowRef, avatar }: { v: ChatConv; on
         {avatar ?? <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} badge={v.peer.badge} />}
         {v.pinned ? (
           <View accessibilityLabel="已釘選" style={{ position: "absolute", right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.background, backgroundColor: PIN_BLUE, alignItems: "center", justifyContent: "center" }}>
-            <View style={{ transform: [{ rotate: "45deg" }] }}><Icon name="pin" size={11} color="#FFFFFF" /></View>
+            <View style={{ transform: [{ rotate: "45deg" }] }}><MaterialCommunityIcons name="pin" size={13} color="#FFFFFF" /></View>
           </View>
         ) : null}
       </View>
@@ -267,7 +268,7 @@ export function ChatHome() {
         </BottomSheet>
       ) : menu ? (
         <BottomSheet onClose={() => setMenu(null)}>
-          <SheetRow title={menu.pinned ? "取消釘選" : `釘選在最上面（最多 ${CHAT_PIN_MAX} 個）`} chevron={false} leading={<Icon name="pin-outline" size={22} color={c.text} />} onPress={() => void pin(menu)} />
+          <SheetRow title={menu.pinned ? "取消釘選" : `釘選在最上面（最多 ${CHAT_PIN_MAX} 個）`} chevron={false} leading={<MaterialCommunityIcons name="pin-outline" size={22} color={c.text} />} onPress={() => void pin(menu)} />
         </BottomSheet>
       ) : null}
     </>

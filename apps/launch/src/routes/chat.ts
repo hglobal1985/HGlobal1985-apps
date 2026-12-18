@@ -255,7 +255,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act } = await chatAs(ctx);
       const sp = ctx.url.searchParams;
       const num = (k: string) => (sp.has(k) && Number.isSafeInteger(Number(sp.get(k))) ? Number(sp.get(k)) : undefined);
-      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from") });
+      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from"), seen: ctx.url.searchParams.get("seen") !== "0" });
       // 第一次打開：上方工具列「對方名字＋獎銜徽章圖」（杜杜龍 2026-12-18）。獎銜向中央查（記憶體 10 分鐘），徽章用看的人自己選的樣式。
       const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
       const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;
@@ -317,14 +317,15 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     /^\/chat\/convs\/(\d+)\/forward$/,
     async (ctx, [id]) => {
       const { db, act, sec } = await chatAs(ctx);
-      const b = await readJson<{ seqs?: unknown; to?: unknown }>(ctx.req);
+      const b = await readJson<{ seqs?: unknown; to?: unknown; note?: unknown }>(ctx.req);
+      const note = typeof b.note === "string" ? b.note.slice(0, 2000) : "";
       const seqs = Array.isArray(b.seqs) ? b.seqs.filter((x): x is number => typeof x === "number") : [];
       const to = Array.isArray(b.to) ? b.to.filter((x): x is string => typeof x === "string").slice(0, CHAT_FWD_MAX.people) : [];
       if (!seqs.length) fail(400, "bad_request", "請先選要分享的訊息");
       if (!to.length) fail(400, "bad_request", "請先勾選要分享給誰");
       const live = sec ? undefined : await liveOf(ctx, db, act);
       const job = (async () => {
-        const done = await forwardMsgs(db, act, convId(id), seqs, to, live);
+        const done = await forwardMsgs(db, act, convId(id), seqs, to, live, note);
         for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`).catch(() => undefined);
         return done.length;
       })();

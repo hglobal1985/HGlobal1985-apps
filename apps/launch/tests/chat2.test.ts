@@ -319,3 +319,26 @@ test("長按訊息：回覆帶出原訊息、收回後兩邊顯示已收回但�
   const raw = await db.prepare("SELECT body FROM chat_msgs WHERE conv_id = ? AND seq = ?").bind(conv, m1.seq).first<{ body: string }>();
   assert.equal(raw?.body, "明天上課", "資料庫原文永久保留");
 });
+
+test("分享（轉傳）：選的訊息依序送給勾選的好友，附帶的一句話接在後面；收回的不轉；搜尋以出現次數計；背景時不算已讀", async () => {
+  const { forwardMsgs, recallMsg, findInConv } = await import("../src/core/chat.ts");
+  const a = who("fa"), b = who("fb"), c = who("fc");
+  const db = await setup(a, b, c);
+  await addFriendBySub(db, a, { sub: "fb", name: b.name, avatar: "" });
+  await addFriendBySub(db, a, { sub: "fc", name: c.name, avatar: "" });
+  const conv = await openConv(db, a, "fb");
+  const m1 = (await sendMsg(db, a, conv, { body: "深耕深耕" })).msg;
+  const m2 = (await sendMsg(db, b, conv, { body: "第二則" })).msg;
+  const m3 = (await sendMsg(db, a, conv, { body: "收回的" })).msg;
+  await recallMsg(db, a, conv, m3.seq);
+  assert.deepEqual(await findInConv(db, a, conv, "深耕"), [m1.seq, m1.seq], "同一則出現兩次算兩筆");
+  const done = await forwardMsgs(db, a, conv, [m1.seq, m2.seq, m3.seq], ["fc"], undefined, "給你看");
+  assert.deepEqual(done, ["fc"]);
+  const to = await openConv(db, a, "fc");
+  const room = await chatRoom(db, c, to, { seen: false });
+  assert.deepEqual(room.msgs.map((m) => m.body), ["深耕深耕", "第二則", "給你看"]);
+  const peer = await chatRoom(db, a, to);
+  assert.equal(peer.peerRead, 0, "對方畫面在背景（seen=false）不算已讀");
+  await chatRoom(db, c, to);
+  assert.equal((await chatRoom(db, a, to)).peerRead, 3, "真的打開才算已讀");
+});

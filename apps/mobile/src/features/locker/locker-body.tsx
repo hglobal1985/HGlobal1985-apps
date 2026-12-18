@@ -480,6 +480,8 @@ function Crumb({ label, current, onPress }: { label: string; current?: boolean; 
   );
 }
 
+const CHAT_FOLDER_WHY = "「聊天檔案」資料夾固定是「私密」，不能修改權限，也不能刪除；裡面的檔案可以單獨改權限、分享或搬出來。";
+
 function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete, onUrl }: { byCode?: boolean; f: LockerFolder; onClose: () => void; onRename: () => void; onNewSub: () => void; onPublic: () => void; onDelete: () => void; onUrl?: () => void }) {
   const { c } = useTheme();
   return (
@@ -488,11 +490,16 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
         資料夾「{f.name}」
       </AppText>
       <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增子資料夾" subtitle="在這個資料夾裡面再分類（最多 6 層）" onPress={onNewSub} />
-      <SheetRow leading={<Icon name={levelIcon(f.level)} size={22} color={c.accent} />} title={`誰看得到：${LEVEL_TITLE(f.level)}`} subtitle="裡面每一層一起改" onPress={onPublic} />
+      {/* 「聊天檔案」資料夾固定私密：權限與刪除保持顯示、灰色，按了說明原因（杜杜龍 2026-12-18）。 */}
+      <View style={f.chat ? { opacity: 0.4 } : undefined}>
+        <SheetRow leading={<Icon name={levelIcon(f.level)} size={22} color={c.accent} />} title={`誰看得到：${LEVEL_TITLE(f.level)}`} subtitle={f.chat ? "聊天檔案資料夾固定私密，不能修改" : "裡面每一層一起改"} onPress={f.chat ? () => flashText(CHAT_FOLDER_WHY) : onPublic} />
+      </View>
       <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="重新命名" onPress={onRename} />
       {/* 網址名稱：算不出網址時（Line儲存櫃相簿放在特殊位置）保持顯示、灰色。 */}
       <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="網址名稱" subtitle={f.path ? decodeURI(lockerPathUrl(f.path, byCode)) : "目前沒有可以自訂的網址"} disabled={!onUrl} onPress={onUrl} />
-      <SheetRow leading={<Icon name="trash-outline" size={22} color={c.danger} />} title="刪除資料夾" subtitle="裡面的檔案不會被刪，會往上搬一層" chevron={false} onPress={onDelete} />
+      <View style={f.chat ? { opacity: 0.4 } : undefined}>
+        <SheetRow leading={<Icon name="trash-outline" size={22} color={c.danger} />} title="刪除資料夾" subtitle={f.chat ? "聊天檔案資料夾不能刪除" : "裡面的檔案不會被刪，會往上搬一層"} chevron={false} onPress={f.chat ? () => flashText(CHAT_FOLDER_WHY) : onDelete} />
+      </View>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );

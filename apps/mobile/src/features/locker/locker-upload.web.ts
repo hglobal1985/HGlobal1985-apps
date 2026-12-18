@@ -1,4 +1,4 @@
-import { api, apiUpload } from "@/api/client";
+import { api, apiUpload, UPLOAD_CANCELLED } from "@/api/client";
 
 /**
  * Line儲存櫃在網頁上直接上傳（杜杜龍 2026-12-11）：照片交給伺服器依「Line儲存櫃專屬設定」壓縮；
@@ -63,11 +63,12 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
   }
 }
 
-export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team", /** 「自訂」權限的條件（杜杜龍 2026-12-17）。 */ rule?: object, /** 已經存過同一個檔案時不報錯、直接用那一個（聊天室傳檔案用）。 */ reuse = false): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
+export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team", /** 「自訂」權限的條件（杜杜龍 2026-12-17）。 */ rule?: object, /** 已經存過同一個檔案時不報錯、直接用那一個（聊天室傳檔案用）。 */ reuse = false, /** 按 ✕ 取消：正在傳的那個中斷，後面的不傳。 */ signal?: AbortSignal): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
   let ok = 0;
   const errors: string[] = [];
   const ids: string[] = [];
   for (let i = 0; i < files.length; i++) {
+    if (signal?.aborted) break;
     const f = files[i]!;
     const tag = files.length > 1 ? `（${i + 1}/${files.length}）` : "";
     try {
@@ -78,7 +79,7 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
       const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}${rule && level === "custom" ? `&rule=${encodeURIComponent(JSON.stringify(rule))}` : ""}${reuse ? "&reuse=1" : ""}`;
       const step = (p: number) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p });
       let up: { id: string | null };
-      if (f.size <= CHUNK_FROM_MB * 1024 * 1024) up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, step);
+      if (f.size <= CHUNK_FROM_MB * 1024 * 1024) up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, step, signal);
       else {
         // 大檔：開始 → 一段一段傳（每段失敗自動再試 2 次）→ 完成。
         const meta = { owner, folderId, name: f.name, type: f.type };
@@ -96,9 +97,9 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
           let done: { partNumber: number; etag: string } | null = null;
           for (let tries = 0; !done; tries++) {
             try {
-              done = await apiUpload<{ partNumber: number; etag: string }>("PUT", path, blob, (p) => step(Math.round(((n + p / 100) / total) * 100)));
+              done = await apiUpload<{ partNumber: number; etag: string }>("PUT", path, blob, (p) => step(Math.round(((n + p / 100) / total) * 100)), signal);
             } catch (e) {
-              if (tries >= 2) throw e;
+              if (tries >= 2 || signal?.aborted) throw e;
               await new Promise((r) => setTimeout(r, 1500));
             }
           }
@@ -110,6 +111,8 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
       if (up.id) ids.push(up.id);
       ok++;
     } catch (e) {
+      // 按 ✕ 取消的不算錯誤，也不再傳後面的檔案。
+      if (signal?.aborted || (e as Error).message === UPLOAD_CANCELLED) break;
       errors.push((e as Error).message);
     }
   }

@@ -53,6 +53,7 @@ import "@/features/perm/driver"; // 功能權限模組：把「這個元素要�
 import { permPageOf } from "@/features/perm/contract";
 import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
 import { PermHost } from "@/features/perm/perm-host";
+import { UploadStatusBar } from "@/features/upload/upload-status-bar";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -280,6 +281,8 @@ export default function RootLayout() {
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />
+          {/* 全站上傳狀態列：上方工具列正下方、每一頁都看得到，離開聊天室也繼續傳（杜杜龍 2026-12-18）。 */}
+          <UploadStatusBar />
           {/* 教材檔案（PPT、PDF…）站內檢視視窗，全站只有一個（杜杜龍 2026-12-18）。 */}
           <MaterialViewerHost />
           {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
