@@ -17,7 +17,7 @@ import { loadConfig } from "../ui-config.ts";
 import { quotaFor } from "./locker-quota.ts";
 import { teamRelated } from "../central-team.ts";
 import { realImageType, transformableInput } from "../thumb-store.ts";
-import { centerKey } from "../central.ts";
+import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
@@ -107,6 +107,20 @@ export async function canOwnLocker(env: Env, db: D1Database, sub: string, sessio
   const mine = code ? rankMap.get(code)?.order : undefined;
   const need = rankMap.get(min)?.order;
   return mine !== undefined && need !== undefined && mine >= need;
+}
+
+/**
+ * 「我 › 儲存櫃」用的資格判斷，三種答案（杜杜龍 2026-12-18）：yes＝可以、no＝會員中心明確說不符合、unknown＝會員中心這次沒回應。
+ * 以前問不到一律當成「不符合」，符合資格的人會看到資格表、看不到「加好友」；現在問不到就回 unknown，畫面稍後自動再問。
+ * 快取裡的「不符合」超過 15 秒就重新問一次（剛補好獎銜的人不用等 10 分鐘；畫面每幾秒自動再問，也不會每次都打擾會員中心）。LINE 收訊那邊照舊用 canOwnLocker（問不到就不收）。
+ */
+export async function lockerEligibility(env: Env, db: D1Database, sub: string, session: Session): Promise<"yes" | "no" | "unknown"> {
+  if (session.sub !== sub || session.kind !== "central") return (await canOwnLocker(env, db, sub, session)) ? "yes" : "no";
+  if (session.roles.includes("super_admin")) return "yes";
+  const rankMap = await ranks(db);
+  const min = lockerGateRank((await loadConfig(db)).app, rankMap);
+  const got = await rankEligibilityChecked(sub, session.token, min, 15_000);
+  return got === null ? "unknown" : got ? "yes" : "no";
 }
 
 // ---------- 儲存櫃 ----------

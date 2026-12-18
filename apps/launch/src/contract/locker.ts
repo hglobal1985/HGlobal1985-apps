@@ -150,6 +150,8 @@ export type LockerMine = {
   lineFriend?: boolean;
   /** 自己的獎銜能不能擁有儲存櫃（預設白金以上）。 */
   eligible: boolean;
+  /** 會員中心這次沒回應、還不知道資格（杜杜龍 2026-12-18）：這時 eligible 是 false，但畫面不可以顯示「不符合資格」，要顯示讀取中並自動再問。 */
+  eligibleUnsure?: boolean;
   minRankName: string;
   /** 已經看過目前這一版的使用規則（沒看過＝先顯示規則）。 */
   termsOk?: boolean;
