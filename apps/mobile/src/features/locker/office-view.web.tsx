@@ -58,13 +58,16 @@ function useSlim(url: string, on: boolean) {
 }
 const listeners = new WeakMap<Promise<Doc>, { report: (p: SlimProgress) => void }>();
 
+/** 小框裡那支程式的版本號＝/office/office-<版本號>.min.mjs。要跟 apps/launch/scripts/build-office-frame.mjs 的 VER 一樣；
+ *  檔名帶版本號，預覽版的新程式才不會蓋到正式站正在用的那一份。 */
+const OFFICE_VER = 4;
 const frameDoc = (preview: boolean) => {
   const o = window.location.origin;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office.min.mjs?v=3"></script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${OFFICE_VER}.min.mjs"></script></body></html>`;
 };
-type FrameMsg = { hgOffice?: number; type?: string; zoom?: number; message?: string; page?: number; pages?: number };
+type FrameMsg = { hgOffice?: number; type?: string; zoom?: number; zmin?: number; message?: string; page?: number; pages?: number };
 /** 隔離的小框：把瘦身後的檔案內容傳進去畫。 */
-function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "docx" | "pptx"; preview: boolean; zoom: number; onZoom?: (z: number) => void; title: string }) {
+function Frame({ doc, kind, preview, zoom, onZoom, onZmin, title }: { doc: Doc; kind: "docx" | "pptx"; preview: boolean; zoom: number; onZoom?: (z: number) => void; onZmin?: (z: number) => void; title: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const [st, setSt] = useState<"draw" | "done" | "error">("draw");
   const [pg, setPg] = useState(""); // 簡報排版進度（第幾頁／共幾頁）
@@ -72,6 +75,8 @@ function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "d
   zoomRef.current = zoom;
   const cb = useRef(onZoom);
   cb.current = onZoom;
+  const cbMin = useRef(onZmin);
+  cbMin.current = onZmin;
   useEffect(() => {
     const on = (ev: MessageEvent) => {
       const w = ref.current?.contentWindow;
@@ -84,6 +89,7 @@ function Frame({ doc, kind, preview, zoom, onZoom, title }: { doc: Doc; kind: "d
       } else if (m.type === "progress" && m.page && m.pages) setPg(`第 ${m.page}／${m.pages} 頁`);
       else if (m.type === "error") setSt((v) => (v === "done" ? v : "error")); // 已經畫出前面幾頁就不蓋掉
       else if (m.type === "zoom" && typeof m.zoom === "number") cb.current?.(m.zoom);
+      else if (m.type === "zmin" && typeof m.zmin === "number" && m.zmin >= 0.1 && m.zmin <= 1) cbMin.current?.(m.zmin);
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
@@ -196,10 +202,11 @@ export function OfficePreview({ url, name }: { url: string; name: string }) {
 }
 
 const TAB = { ...BTN, minHeight: 44, borderRadius: 22, padding: "0 16px", font: "700 15px system-ui, sans-serif", whiteSpace: "nowrap", flexShrink: 0 } as const;
-/** 全螢幕看文件：下方「大小」拉桿（10%～400%；簡報縮到 100% 以下＝小縮圖牆），手機可兩指開合；手機返回鍵＝關閉。 */
+/** 全螢幕看文件：下方「大小」拉桿（最大 400%；簡報縮到 100% 以下＝小縮圖牆，最小＝手機直放一排 3 頁的程度，由小框依螢幕寬度回報；Word／Excel 最小 10%），手機可兩指開合；手機返回鍵＝關閉。 */
 export function OfficeViewer({ url, title, onClose, extra }: { url: string; title: string; onClose: () => void; extra?: ReactNode }) {
   const kind = kindOf(title);
   const [zoom, setZoom] = useState(1);
+  const [zmin, setZmin] = useState(0.1); // 拉桿最左邊：簡報由小框回報（手機直放＝30%）
   const [tab, setTab] = useState(0);
   const slim = useSlim(url, kind === "docx" || kind === "pptx");
   const bk = useBook(url, kind === "xlsx");
@@ -222,7 +229,7 @@ export function OfficeViewer({ url, title, onClose, extra }: { url: string; titl
           {notes.length || sh.sheet?.cut ? <div style={{ color: "#c9d1cd", font: "13px system-ui, sans-serif", paddingBottom: 6 }}>{sh.sheet?.cut ? "表格很大，只顯示前 2000 列、60 欄；" : ""}{notes.join("、")}{notes.length || sh.sheet?.cut ? "，要看完整內容請按「下載」。" : ""}</div> : null}
           <label style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", font: "700 15px system-ui, sans-serif" }}>
             <span style={{ whiteSpace: "nowrap" }}>大小</span>
-            <input type="range" aria-label="放大縮小" min={10} max={400} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} style={{ flex: 1, height: 32, accentColor: "#2e8b57" }} />
+            <input type="range" aria-label="放大縮小" min={Math.round(zmin * 100)} max={400} step={5} value={Math.round(zoom * 100)} onChange={(e) => setZoom(Number(e.target.value) / 100)} style={{ flex: 1, height: 32, accentColor: "#2e8b57" }} />
             <span style={{ width: 52, textAlign: "right" }}>{Math.round(zoom * 100)}%</span>
           </label>
         </div>
@@ -235,7 +242,7 @@ export function OfficeViewer({ url, title, onClose, extra }: { url: string; titl
           {sh.error ? <div style={{ padding: 24, textAlign: "center", color: "#3c4541", font: "16px system-ui, sans-serif" }}>{sh.error}</div> : sh.sheet ? <Grid sheet={sh.sheet} max={2000} zoom={zoom} /> : <Loading prog={{ got: 0, all: 0, note: "正在讀取試算表…" }} dark={false} />}
         </div>
       ) : slim.doc ? (
-        <Frame doc={slim.doc} kind={kind} preview={false} zoom={zoom} onZoom={setZoom} title={title} />
+        <Frame doc={slim.doc} kind={kind} preview={false} zoom={zoom} onZoom={setZoom} onZmin={setZmin} title={title} />
       ) : (
         <Loading prog={slim.prog} dark />
       )}
