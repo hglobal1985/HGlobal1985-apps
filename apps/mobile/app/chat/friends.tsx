@@ -32,8 +32,8 @@ export default function ChatFriendsScreen() {
   const key = q.trim().toLowerCase();
   const lists = useMemo(() => GROUPS.map((g) => ({ ...g, people: (data?.[g.key] ?? []).filter((p) => !key || p.name.toLowerCase().includes(key) || p.center.toLowerCase().includes(key)) })), [data, key]);
   const head = <HeaderSlotScreen title="好友" backTo="/notices" />;
-  if (!member) return <Screen header={false}>{head}<EmptyState icon="people-outline" title="登入後才能看好友" /></Screen>;
-  if (!data) return <Screen header={false}>{head}{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
+  if (!member) return <Screen noPull header={false}>{head}<EmptyState icon="people-outline" title="登入後才能看好友" /></Screen>;
+  if (!data) return <Screen noPull header={false}>{head}{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
   const open = async (p: ChatPerson) => {
     if (busy) return;
     setBusy(true);
@@ -47,7 +47,7 @@ export default function ChatFriendsScreen() {
     }
   };
   return (
-    <Screen header={false} gap={space.md}>
+    <Screen noPull header={false} gap={space.md}>
       {head}
       <Button label="加好友（我的行動條碼／掃描）" icon="person-add-outline" onPress={() => router.push("/chat/add" as never)} fullWidth />
       <Field label="搜尋" value={q} onChange={setQ} placeholder="名字或中心" />

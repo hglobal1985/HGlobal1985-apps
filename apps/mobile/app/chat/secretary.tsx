@@ -50,7 +50,7 @@ export default function ChatSecretaryBox() {
   const first = new Set(home?.convs.map((v) => v.id));
   const convs = home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : [];
   return (
-    <Screen gutter={0} gap={0}>
+    <Screen noPull gutter={0} gap={0}>
       {!home ? (
         error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />
       ) : convs.length === 0 ? (

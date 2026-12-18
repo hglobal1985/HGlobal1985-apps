@@ -13,6 +13,7 @@ import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView } from "@/ui";
+import { NO_PULL } from "@/ui/screen";
 import { flashText } from "@/ui/flash-notice";
 
 const URL_RE = /(https?:\/\/[^\s]+)/g;
@@ -198,7 +199,8 @@ export default function ChatRoomScreen() {
   const peer = room?.peer;
   const peerIsSec = peer?.sub === CHAT_SECRETARY;
   return (
-    <View style={{ flex: 1, backgroundColor: cc.room }}>
+    // 聊天室不要「往下拉就重新整理」（杜杜龍 2026-12-18）：往上翻舊訊息時很容易誤觸。
+    <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={{ paddingTop: insets.top, backgroundColor: cc.room }}>
         <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, gap: 4 }}>

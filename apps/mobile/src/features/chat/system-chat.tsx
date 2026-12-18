@@ -11,6 +11,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
+import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 
@@ -84,7 +85,7 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
   const bubbleStyle = { maxWidth: "72%" as const, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.theirs, gap: 2 };
 
   return (
-    <View style={{ flex: 1, backgroundColor: cc.room }}>
+    <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
       <View style={[styles.top, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: insets.top + space.sm }]}>{top}</View>
       <ScrollView
         ref={scroller}

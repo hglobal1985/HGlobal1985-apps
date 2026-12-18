@@ -147,7 +147,7 @@ export function ChatHome() {
   };
   if (!member)
     return (
-      <Screen>
+      <Screen noPull>
         <GuestGate icon="chatbubble-ellipses-outline" body="登入後可以在這裡和好友、同中心的夥伴聊天，也會收到開課、報名結果等系統通知。" />
       </Screen>
     );
@@ -235,7 +235,7 @@ export function ChatHome() {
   if (tab === "system" || tab === "comment") return <><SystemChat key={tab} kind={tab} top={top} banner={<PushReminder />} />{sheets}</>;
   return (
     <>
-      <Screen top={top} gutter={0} gap={0}>
+      <Screen noPull top={top} gutter={0} gap={0}>
         <PushReminder />
         {tab === "line" ? (
           <EmptyState icon="chatbox-ellipses-outline" title="LINE助理的紀錄還沒開始同步" body="之後你和行動大學 LINE 官方帳號互傳的紀錄會顯示在這裡。" />

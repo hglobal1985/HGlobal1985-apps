@@ -47,10 +47,10 @@ export default function ChatAddScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!member, fromLink]);
   const head = <HeaderSlotScreen title="加好友" backTo="/notices" />;
-  if (!member) return <Screen header={false}>{head}<EmptyState icon="person-add-outline" title="登入後才能加好友" /></Screen>;
-  if (!data) return <Screen header={false}>{head}{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
+  if (!member) return <Screen noPull header={false}>{head}<EmptyState icon="person-add-outline" title="登入後才能加好友" /></Screen>;
+  if (!data) return <Screen noPull header={false}>{head}{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
   return (
-    <Screen header={false}>
+    <Screen noPull header={false}>
       {head}
       <SegmentTabs options={[{ key: "mine", label: "我的行動條碼" }, { key: "scan", label: "掃描行動條碼" }]} value={mode} onChange={setMode} />
       {err ? <NoticeBox tone="danger" text={err} /> : null}
