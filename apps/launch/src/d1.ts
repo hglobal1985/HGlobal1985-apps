@@ -55,6 +55,8 @@ export interface VideoFrameBinding {
 
 export interface Env {
   DB: D1Database;
+  /** 聊天專用資料庫（learn-chat；資料表在 migrations-chat/）。 */
+  CHAT?: D1Database;
   /** 即時縮圖綁定（wrangler.jsonc 的 images）；沒有就不縮圖、一律回原圖。 */
   IMAGES?: ImagesBinding;
   /** 影片擷取畫面（wrangler.jsonc 的 media；不是金鑰）。沒有就不辨識影片的浮水印日期。 */

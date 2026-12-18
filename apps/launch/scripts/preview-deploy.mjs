@@ -49,6 +49,8 @@ buildAll();
 run("node ../mobile/scripts/check-login-clear.mjs");
 run("node scripts/login-persist-check.mjs");
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
+// 聊天專用資料庫（migrations-chat/）。
+run("npx --yes wrangler@4 d1 migrations apply learn-chat --remote");
 
 // 目前正式版（流量最高的那個版本）。
 const status = JSON.parse(wrangler(["deployments", "status", "--json"]));
