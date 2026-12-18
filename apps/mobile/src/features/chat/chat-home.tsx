@@ -1,9 +1,9 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState, type ElementRef } from "react";
-import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset } from "@/lib/home-reset";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
-import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, CHAT_TABS, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
@@ -18,6 +18,8 @@ import { SystemChat } from "./system-chat";
 import { RoleAvatar } from "./role-avatars";
 import { LineChat } from "./line-chat";
 
+// 上方膠囊只放真人的分類；留言／系統／LINE助理在「全部」最上面的三列（杜杜龍 2026-12-18）。
+const STRIP_TABS: ChatTab[] = ["all", "friend", "center", "up", "down"];
 const FILTER_LABEL: Record<ChatFilter, string> = { time: "依時間排序（最新的在上面）", unread: "只看未讀", read: "只看已讀" };
 
 /**
@@ -102,19 +104,6 @@ export function ChatHome() {
     }, [member, listTab]),
   );
   const isChat = tab !== "system" && tab !== "comment" && tab !== "line";
-  // 分類膠囊列的左右捲動位置要記住（杜杜龍 2026-12-18 回報：點最後兩個「系統／LINE助理」後，膠囊列跳回最前面的「全部」）：
-  // 換到「系統」時整頁換了一種外框，膠囊列會重新建立、捲動位置歸零，所以每次重建或換分類後都放回原本的位置。
-  const strip = useRef<ElementRef<typeof ScrollView>>(null);
-  const stripX = useRef(0);
-  const keepStrip = useCallback(() => {
-    const x = stripX.current;
-    if (x > 0) strip.current?.scrollTo({ x, animated: false });
-  }, []);
-  useEffect(() => {
-    const x = stripX.current;
-    const t = setTimeout(() => x > 0 && strip.current?.scrollTo({ x, animated: false }), 0);
-    return () => clearTimeout(t);
-  }, [tab]);
   // 從聊天室按左上角返回（features/chat/chat-return.ts，杜杜龍 2026-12-18）：切回「全部」，讀完清單後捲到剛剛聊天的那一位。
   const [backTo, setBackTo] = useState<number | null>(null);
   const rows = useRef(new Map<number, ConvRowEl>());
@@ -124,19 +113,13 @@ export function ChatHome() {
       const id = takeChatReturn();
       if (id == null) return;
       setTab("all");
-      stripX.current = 0;
-      strip.current?.scrollTo({ x: 0, animated: false });
       setBackTo(id);
     }, []),
   );
   // 人已經在聊天分頁，再按一次底部「聊天」＝回到聊天首頁「全部」（杜杜龍 2026-12-18）；捲回最上面由共用 Screen 處理。
   useEffect(
     () =>
-      onHomeReset(() => {
-        setTab("all");
-        stripX.current = 0;
-        strip.current?.scrollTo({ x: 0, animated: false });
-      }, "chat"),
+      onHomeReset(() => setTab("all"), "chat"),
     [],
   );
   useEffect(() => {
@@ -247,17 +230,18 @@ export function ChatHome() {
           <Icon name="person-add-outline" size={26} color={c.text} />
         </Pressable>
       </View>
-      <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={50} onScroll={(e) => { stripX.current = e.nativeEvent.contentOffset.x; }} onLayout={keepStrip} onContentSizeChange={keepStrip} contentContainerStyle={{ paddingHorizontal: pad, gap: space.sm, paddingTop: 6, paddingBottom: 2 }}>
-        {CHAT_TABS.map((t) => {
+      {/* 分類膠囊強制同一列、不能左右滑（杜杜龍 2026-12-18）：螢幕窄就一起縮小；「留言／系統／LINE助理」已在「全部」最上面，不另放膠囊。 */}
+      <View style={{ flexDirection: "row", paddingHorizontal: pad, gap: 6, paddingTop: 6, paddingBottom: 2 }}>
+        {STRIP_TABS.map((t) => {
           const on = t === tab;
           return (
-            <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${CHAT_TAB_LABEL[t]}${unreadOf(t) ? `，${unreadOf(t)} 則未讀` : ""}`} onPress={() => setTab(t)} style={{ paddingHorizontal: 14, height: 34, borderRadius: 17, justifyContent: "center", backgroundColor: on ? c.text : "transparent", borderWidth: 1, borderColor: on ? c.text : c.border }}>
-              <Text style={{ fontSize: 14, fontWeight: "600", color: on ? c.background : c.text }}>{CHAT_TAB_LABEL[t]}</Text>
-              <View style={{ position: "absolute", top: -6, right: -4 }}><CountDot n={unreadOf(t)} /></View>
+            <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${CHAT_TAB_LABEL[t]}${unreadOf(t) ? `，${unreadOf(t)} 則未讀` : ""}`} onPress={() => setTab(t)} style={{ flex: 1, minWidth: 0, paddingHorizontal: 4, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.text : "transparent", borderWidth: 1, borderColor: on ? c.text : c.border }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14, fontWeight: "600", color: on ? c.background : c.text }}>{CHAT_TAB_LABEL[t]}</Text>
+              <View style={{ position: "absolute", top: -6, right: -2 }}><CountDot n={unreadOf(t)} /></View>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
     </View>
   );
   const sheets = (
