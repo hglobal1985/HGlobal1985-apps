@@ -18,11 +18,11 @@ const ORIGIN = Platform.OS === "web" && typeof location !== "undefined" ? locati
 /**
  * 加好友（杜杜龍 2026-12-18；聊天頁右上角的＋）：「我的行動條碼」給對方掃、「掃描行動條碼」掃對方的，兩個可以切換。
  * 條碼內容是行動大學的網址，所以用手機內建相機掃也會打開這一頁、自動加好友。
- * 網址＝`/chat/add?TW9475831`（後面直接接會員編號代碼，杜杜龍 2026-12-18）；還沒有可用編號的會員，打開「我的行動條碼」先請他填
+ * 網址＝`/chat/TW9475831`（chat/ 後面直接接會員編號代碼，杜杜龍 2026-12-18；由 app/chat/[id].tsx 認出是會員編號後顯示這一頁；舊的 `/chat/add?TW9475831` 也有效）；還沒有可用編號的會員，打開「我的行動條碼」先請他填
  * （共用 useMemberNumberGate：安麗事業經營者一定要填、消費者可勾「不知道編號」改用系統自動編號、非安麗會員本來就有系統編號）。
  * 舊的 `/chat/add?c=短碼` 網址仍然有效。
  */
-const GATE_TEXT = { title: "先填會員編號", body: "你的加好友網址會用你的會員編號（例如 learn.hglobal1985.com/chat/add?TW9475831），也會同步存到會員中心。" };
+const GATE_TEXT = { title: "先填會員編號", body: "你的加好友網址會用你的會員編號（例如 learn.hglobal1985.com/chat/TW9475831），也會同步存到會員中心。" };
 /** 網址 `/chat/add?TW9475831` 的代碼（沒有等號的參數）。 */
 const memberCodeInUrl = (params: Record<string, string | string[] | undefined>): string => {
   const k = Object.keys(params).find((x) => CHAT_MEMBER_CODE_RE.test(x));
@@ -31,8 +31,12 @@ const memberCodeInUrl = (params: Record<string, string | string[] | undefined>):
   return "";
 };
 export default function ChatAddScreen() {
+  return <ChatAdd />;
+}
+/** code：從 `/chat/TW9475831` 進來時的會員編號代碼。 */
+export function ChatAdd({ code }: { code?: string }) {
   const params = useLocalSearchParams<Record<string, string>>();
-  const fromLink = params.c || memberCodeInUrl(params);
+  const fromLink = code || params.c || memberCodeInUrl(params);
   const { member } = useSession();
   const [mode, setMode] = useState<Mode>("mine");
   const { data, error, reload } = useApi<ChatFriends>(member ? "/chat/friends" : null);

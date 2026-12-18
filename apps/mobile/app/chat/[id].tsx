@@ -3,7 +3,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } f
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
+import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
 import { CHAT_COLOR, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
@@ -24,6 +24,7 @@ import { ChatForward, Check } from "@/features/chat/chat-forward";
 import { useBackToClose } from "@/lib/back-close";
 import { CHAT_MSGS_ID, useNoBrowserLongPress } from "@/features/chat/chat-no-select";
 import { NO_PULL } from "@/ui/screen";
+import { ChatAdd } from "./add";
 import { flashText } from "@/ui/flash-notice";
 
 const URL_RE = /(https?:\/\/[^\s]+)/g;
@@ -102,6 +103,11 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
  * 一次只讀一頁（40 則），往上按「看更早的訊息」再讀一頁；開著的時候每 3 秒只問「有沒有新的」。訊息不能刪除。
  */
 export default function ChatRoomScreen() {
+  // `/chat/TW9475831`＝加好友網址（chat/ 後面是會員編號代碼，不是聊天室編號；杜杜龍 2026-12-18）。
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return CHAT_MEMBER_CODE_RE.test(id ?? "") ? <ChatAdd code={id!.toUpperCase()} /> : <ChatRoom />;
+}
+function ChatRoom() {
   // as=sec＝用「寰宇總部祕書」的身分（秘書信箱；只有目前擔任秘書的會員進得來）。
   // find／seq：從聊天首頁的搜尋結果點進來＝直接進入搜尋、跳到那一則（杜杜龍 2026-12-18）。
   const { id, as, find, seq: seqParam } = useLocalSearchParams<{ id: string; as?: string; find?: string; seq?: string }>();

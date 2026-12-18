@@ -21,7 +21,9 @@ test("短碼：掃到網址或短碼都讀得出來；清單預覽文字", () =>
   assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/add?TW9475831"), "TW9475831");
   assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/add?tw9475831-2"), "TW9475831-2");
   assert.equal(chatCodeOf("TW9475831"), "TW9475831");
-  assert.equal(chatAddUrl("https://x.com", "TW9475831"), "https://x.com/chat/add?TW9475831");
+  assert.equal(chatAddUrl("https://x.com", "TW9475831"), "https://x.com/chat/TW9475831");
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/TW9475831-1"), "TW9475831-1");
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/123"), "");
   assert.equal(chatAddUrl("https://x.com", "ABCD2345XY"), "https://x.com/chat/add?c=ABCD2345XY");
   assert.equal(chatPreview("text", "你好\n  今天上課嗎"), "你好 今天上課嗎");
   assert.equal(chatPreview("image", ""), "傳送了照片");

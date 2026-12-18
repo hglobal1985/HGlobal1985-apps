@@ -60,7 +60,7 @@ export async function touchChatPerson(db: D1Database, me: ChatMe): Promise<strin
   return code;
 }
 
-type PersonRow = { sub: string; name: string | null; avatar: string | null; center_key: string | null; center_label: string | null; rank_label: string | null; is_friend?: number | null; link_rel?: number | null };
+type PersonRow = { sub: string; name: string | null; avatar: string | null; center_key: string | null; center_label: string | null; rank_label: string | null; is_friend?: number | null; link_rel?: number | null; friend_at?: string | null };
 /**
  * 從全體已註冊會員名冊即時算出來的關係（core/chat-directory.ts；杜杜龍 2026-12-18：對方沒用過聊天也要列出）。
  * 中心、上手名字只在記憶體，不寫進聊天資料庫。
@@ -75,7 +75,7 @@ const liveRelOf = (live: ChatLive): LiveRel => {
   return m;
 };
 const relOf = (r: PersonRow, myCenter: string, lr?: LiveRel) => (r.is_friend ? CHAT_REL.friend : 0) | (myCenter && r.center_key === myCenter ? CHAT_REL.center : 0) | (r.link_rel ?? 0) | (lr?.get(r.sub) ?? 0);
-const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => ({ sub: r.sub, name: r.name || "會員", avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: relOf(r, myCenter, lr) });
+const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => ({ sub: r.sub, name: r.name || "會員", avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: relOf(r, myCenter, lr), ...(r.friend_at ? { friendAt: r.friend_at } : {}) });
 
 /** 某個人對我來說是誰（名字、頭像、關係）。名錄裡沒有這個人回 null。 */
 export async function personFor(db: D1Database, me: ChatMe, sub: string): Promise<ChatPerson | null> {
@@ -92,7 +92,7 @@ export async function chatFriends(db: D1Database, me: ChatMe, code: string, live
   const joins = "LEFT JOIN chat_friends f ON f.sub = ?1 AND f.friend_sub = p.sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub";
   const lr = liveRelOf(live);
   const [friends, center, links, extra] = await Promise.all([
-    db.prepare(`SELECT ${cols}, 1 AS is_friend, l.rel AS link_rel FROM chat_friends f JOIN chat_people p ON p.sub = f.friend_sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub WHERE f.sub = ?1 ORDER BY p.name LIMIT 2000`).bind(me.sub).all<PersonRow>(),
+    db.prepare(`SELECT ${cols}, 1 AS is_friend, l.rel AS link_rel, f.at AS friend_at FROM chat_friends f JOIN chat_people p ON p.sub = f.friend_sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub WHERE f.sub = ?1 ORDER BY p.name LIMIT 2000`).bind(me.sub).all<PersonRow>(),
     me.centerKey ? db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel FROM chat_people p ${joins} WHERE p.center_key = ?2 AND p.sub <> ?1 ORDER BY p.name LIMIT 500`).bind(me.sub, me.centerKey).all<PersonRow>() : Promise.resolve({ results: [] as PersonRow[] }),
     db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, k.rel AS link_rel FROM chat_links k JOIN chat_people p ON p.sub = k.other_sub LEFT JOIN chat_friends f ON f.sub = ?1 AND f.friend_sub = p.sub WHERE k.sub = ?1 ORDER BY p.name LIMIT 2000`).bind(me.sub).all<PersonRow>(),
     lr.size ? db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel FROM chat_people p ${joins} WHERE p.sub IN (SELECT value FROM json_each(?2)) AND p.sub <> ?1 LIMIT 5000`).bind(me.sub, JSON.stringify([...lr.keys()])).all<PersonRow>() : Promise.resolve({ results: [] as PersonRow[] }),

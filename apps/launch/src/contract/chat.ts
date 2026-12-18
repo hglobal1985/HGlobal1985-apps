@@ -16,7 +16,7 @@ export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
 export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean; /** 加好友的時間（只有好友名單帶；聊天清單裡還沒聊過的新好友照這個時間排，杜杜龍 2026-12-18）。 */ friendAt?: string };
 /** 頭像右上角的獎銜獎章圖。 */
 export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
@@ -49,11 +49,11 @@ export const CHAT_MEMBER_CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
  * 加好友網址（杜杜龍 2026-12-18）：`/chat/add?TW9475831`（後面直接接會員編號代碼）。
  * 舊的短碼網址 `/chat/add?c=短碼` 仍然有效（已經印出去、分享出去的條碼不會失效）。
  */
-export const chatAddUrl = (origin: string, code: string) => (CHAT_MEMBER_CODE_RE.test(code) ? `${origin}/chat/add?${code.toUpperCase()}` : `${origin}/chat/add?c=${encodeURIComponent(code)}`);
+export const chatAddUrl = (origin: string, code: string) => (CHAT_MEMBER_CODE_RE.test(code) ? `${origin}/chat/${code.toUpperCase()}` : `${origin}/chat/add?c=${encodeURIComponent(code)}`);
 /** 從掃到的內容取出代碼（整個網址或只有代碼都可以）：會員編號代碼（TW9475831）或舊的短碼。 */
 export function chatCodeOf(scanned: string): string {
   const s = scanned.trim();
-  const pub = /\/chat\/add\?([A-Za-z]{2}\d{3,20}(?:-\d)?)(?=$|[&#=])/.exec(s);
+  const pub = /\/chat\/(?:add\?)?([A-Za-z]{2}\d{3,20}(?:-\d)?)(?=$|[&#=?/])/.exec(s);
   if (pub) return pub[1]!.toUpperCase();
   const m = /[?&]c=([A-Za-z0-9]{6,20})/.exec(s);
   return m ? m[1]! : CHAT_MEMBER_CODE_RE.test(s) ? s.toUpperCase() : /^[A-Za-z0-9]{6,20}$/.test(s) ? s : "";
