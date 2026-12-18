@@ -1,6 +1,7 @@
-import { Fragment, createElement, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { seekSegments, type SeekCue } from "./transcript-seek";
+import { activeAt, seekSegments, type SeekCue, type SeekSeg } from "./transcript-seek";
+import { usePlayer } from "@/features/player/use-player";
 import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
@@ -86,11 +87,65 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
 }
 
 /**
+ * 檢視模式的逐字稿內文（杜杜龍 2026-12-18）：
+ * ①正在講的那一句醒目顯示（淡綠底＋粗體，跟著播放時間走）；②手指點哪一句，那一句閃一下深綠底白字再跳過去。
+ * 播放位置一秒變好幾次，所以只有「換到下一句」時才重畫文字（ParasView 用 memo 包起來）。
+ */
+const ParasView = memo(function ParasView({ paras, nowAt, tapAt, onTap, block }: { paras: SeekSeg[][]; nowAt: number | null; tapAt: number | null; onTap?: (sec: number) => void; block: boolean }) {
+  const { c } = useTheme();
+  return (
+    <>
+      {paras.map((segs, i) => (
+        <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, block ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>
+          {segs.map((g, k) => {
+            if (g.at == null || !onTap) return g.text;
+            const tapped = tapAt === g.at;
+            const live = !tapped && nowAt === g.at;
+            return (
+              <Text key={k} onPress={() => onTap(g.at!)} style={[Platform.OS === "web" ? ({ cursor: "pointer", transitionProperty: "background-color, color", transitionDuration: "180ms", borderRadius: 4 } as object) : null, tapped ? { backgroundColor: c.accent, color: "#FFFFFF" } : live ? { backgroundColor: c.accentSoft, fontWeight: "700" } : null]}>
+                {g.text}
+              </Text>
+            );
+          })}
+        </AppText>
+      ))}
+    </>
+  );
+});
+
+function SeekParas({ paras, trackKey, onSeek, block }: { paras: SeekSeg[][]; /** 這個檔案在播放器裡的編號：正在播的是它，才標出講到哪一句。 */ trackKey?: string; onSeek?: (sec: number) => void; block: boolean }) {
+  const s = usePlayer();
+  const here = !!trackKey && s.track?.key === trackKey;
+  const marks = useMemo(() => [...new Set(paras.flatMap((p) => p.map((g) => g.at)).filter((x): x is number => x != null))].sort((a, b) => a - b), [paras]);
+  const nowAt = here ? activeAt(marks, s.position) : null;
+  const [tapAt, setTapAt] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const seekRef = useRef(onSeek);
+  seekRef.current = onSeek;
+  const onTap = useMemo(
+    () =>
+      onSeek
+        ? (sec: number) => {
+            // 正在反白選字（要複製）就不跳
+            if (Platform.OS === "web" && typeof window !== "undefined" && String(window.getSelection?.() ?? "")) return;
+            setTapAt(sec);
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => setTapAt(null), 700);
+            seekRef.current?.(sec);
+          }
+        : undefined,
+    [!!onSeek], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return <ParasView paras={paras} nowAt={nowAt} tapAt={tapAt} onTap={onTap} block={block} />;
+}
+
+/**
  * 檔案頁的「AI 逐字稿」卡（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）：
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek }: { /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek, trackKey }: { /** 這個檔案在播放器裡的編號（正在講的那一句醒目顯示用）。 */ trackKey?: string; /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [busy, setBusy] = useState(false);
@@ -178,11 +233,6 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     return () => { alive = false; };
   }, [wantCues, captionsPath, text]);
   const seekParas = useMemo(() => seekSegments(text, wantCues ? cues : []), [text, cues, wantCues]);
-  const tapSeek = (sec: number) => {
-    // 正在反白選字（要複製）就不跳
-    if (Platform.OS === "web" && typeof window !== "undefined" && String(window.getSelection?.() ?? "")) return;
-    onSeek?.(sec);
-  };
   const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>
@@ -251,11 +301,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               </View>
             </>
           ) : (
-            seekParas.map((segs, i) => (
-              <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, floatTools ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>
-                {segs.map((g, k) => (g.at == null || !onSeek ? g.text : <Text key={k} onPress={() => tapSeek(g.at!)} style={Platform.OS === "web" ? ({ cursor: "pointer" } as object) : undefined}>{g.text}</Text>))}
-              </AppText>
-            ))
+            <SeekParas paras={seekParas} trackKey={trackKey} onSeek={onSeek} block={floatTools} />
           )}
           </Wrap>
           {edit ? <ParaSheet initial={blocks.find((b) => b.n === edit.n && b.j === edit.j)?.para ?? ""} onClose={() => setEdit(null)} onSave={savePara} /> : null}
