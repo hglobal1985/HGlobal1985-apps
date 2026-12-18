@@ -9,7 +9,7 @@ import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
-import { ITEM_COLS, toItem, type ItemRow } from "../core/locker.ts";
+import { ITEM_COLS, addLockerLink, ensureChatFolder, lockerRow, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
 /** 登入的人＋聊天資料庫；順便把自己登記進名錄。 */
@@ -44,16 +44,49 @@ async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url
   return b?.url ? { url: b.url, art: badgeArtOf(b), label } : null;
 }
 /** 聊天裡每個頭像右上角的獎銜獎章圖（杜杜龍 2026-12-18：比照留言板）：用看的人自己選的獎章樣式，一次查好整批。 */
+/** 一批人的獎銜（每 100 位問一次會員中心，同時問）。 */
+async function rankOfMany(ctx: Ctx, subs: string[]): Promise<Map<string, { rank?: string }>> {
+  const out = new Map<string, { rank?: string }>();
+  const parts: string[][] = [];
+  for (let i = 0; i < subs.length && i < 1000; i += 100) parts.push(subs.slice(i, i + 100));
+  const got = await Promise.all(parts.map((p) => lookupRankCenter(ctx.env.CENTRAL_SERVICE_SECRET, p).catch(() => undefined)));
+  for (const m of got) m?.forEach((v, k) => out.set(k, v));
+  return out;
+}
 async function withBadges(ctx: Ctx, people: (ChatPerson | undefined | null)[]): Promise<void> {
   const s = ctx.session;
   if (!s || s.kind !== "central") return;
-  const list = people.filter((p): p is ChatPerson => !!p && !!p.rankLabel && !p.sub.startsWith("@"));
+  const list = people.filter((p): p is ChatPerson => !!p && !p.sub.startsWith("@"));
   if (!list.length) return;
-  const f = await viewerBadgeLookup(s.token, s.sub).catch(() => null);
+  // 聊天名錄多半沒有存獎銜（只有本人登入時才記），所以一律向會員中心即時查（一次最多 100 位，有短暫快取；不存進資料庫）。
+  // 2026-12-18 杜杜龍回報名單頭像都沒有獎章：原本只看名錄裡的獎銜，幾乎都是空的。
+  const [f, attrs] = await Promise.all([viewerBadgeLookup(s.token, s.sub).catch(() => null), rankOfMany(ctx, [...new Set(list.map((p) => p.sub))])]);
   if (!f) return;
   for (const p of list) {
-    const b = f(null, p.rankLabel);
+    const label = attrs.get(p.sub)?.rank || p.rankLabel;
+    if (!label) continue;
+    const b = f(null, label);
     if (b?.url) p.badge = { url: b.url, art: badgeArtOf(b) };
+  }
+}
+/**
+ * 聊天傳的東西一律自動存進自己 LINE雲頻道的「聊天檔案」資料夾（杜杜龍 2026-12-18：照片、影片、音檔、檔案、網址連結全部；
+ * 只有純文字不用存，但文字裡的網址要挑出來存成連結）。沒有 LINE雲頻道的人不存。不另存檔案副本：
+ * 檔案本來就在自己的雲頻道，只是放錯地方（例如同一個檔案以前存過、放在最外層）就搬進「聊天檔案」；已經被主人放進別的資料夾的不動。
+ */
+const CHAT_URL_RE = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
+async function archiveToChatFolder(ctx: Ctx, owner: { sub: string; name: string }, o: { itemId?: string; texts?: string[] }): Promise<void> {
+  if (!(await lockerRow(ctx.db, owner.sub))) return;
+  const folder = await ensureChatFolder(ctx.db, owner.sub);
+  if (o.itemId) await ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE id = ? AND owner_sub = ? AND folder_id = ''").bind(folder, o.itemId, owner.sub).run();
+  const urls = [...new Set((o.texts ?? []).flatMap((t) => t.match(CHAT_URL_RE) ?? []).map((u) => u.replace(/[.,;:!?)\]]+$/, "")))].slice(0, 10);
+  for (const url of urls) {
+    try {
+      await addLockerLink(ctx.db, { owner: owner.sub, folderId: folder, by: owner, source: "upload", url, level: "private" });
+    } catch {
+      // 已經存過同一個連結：放在最外層的就搬進「聊天檔案」，其他不動。
+      await ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE owner_sub = ? AND kind = 'link' AND url = ? AND folder_id = ''").bind(folder, owner.sub, url.slice(0, 2000)).run().catch(() => undefined);
+    }
   }
 }
 async function chatAs(ctx: Ctx) {
@@ -298,6 +331,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 用秘書身分回覆時記下實際是誰回的（之後換人擔任也查得到）。
       const sent = await sendMsg(db, act, convId(id), { ...o, meta: sec ? JSON.stringify({ by: me.sub, name: me.name }) : null, replyTo: typeof b.replyTo === "number" && b.replyTo > 0 ? Math.floor(b.replyTo) : undefined });
       const to = sent.to;
+      // 自動存進 LINE雲頻道「聊天檔案」：檔案馬上搬（很快）；網址要讀網頁標題，放背景做。
+      const owner = { sub: s.sub, name: me.name };
+      if (o.ref) await archiveToChatFolder(ctx, owner, { itemId: o.ref }).catch(() => undefined);
+      else if (CHAT_URL_RE.test(o.body)) {
+        CHAT_URL_RE.lastIndex = 0;
+        const job = archiveToChatFolder(ctx, owner, { texts: [o.body] }).catch(() => undefined);
+        if (ctx.defer) ctx.defer(job);
+        else await job;
+      }
+      CHAT_URL_RE.lastIndex = 0;
       const [msg] = await withFiles(ctx, [sent.msg]);
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
       const push = (async () => {
@@ -324,8 +367,13 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (!seqs.length) fail(400, "bad_request", "請先選要分享的訊息");
       if (!to.length) fail(400, "bad_request", "請先勾選要分享給誰");
       const live = sec ? undefined : await liveOf(ctx, db, act);
+      const s0 = requireMember(ctx);
       const job = (async () => {
         const done = await forwardMsgs(db, act, convId(id), seqs, to, live, note);
+        // 分享出去的文字（含那一句話）裡的網址也存進自己的「聊天檔案」；別人的檔案不存（不另存副本）。
+        const qs = seqs.slice(0, 50).map(() => "?").join(",");
+        const texts = (await db.prepare(`SELECT body FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND seq IN (${qs})`).bind(convId(id), ...seqs.slice(0, 50)).all<{ body: string }>()).results.map((r) => r.body);
+        await archiveToChatFolder(ctx, { sub: s0.sub, name: s0.name }, { texts: [...texts, note] }).catch(() => undefined);
         for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`).catch(() => undefined);
         return done.length;
       })();
