@@ -113,7 +113,7 @@ test("清單分頁、分類與釘選：釘選最多 5 個、排最前面；上�
   assert.deepEqual((await chatHome(db, me, "down", "time", "")).convs.map((c) => c.peer.sub), ["far"]);
   assert.deepEqual((await chatHome(db, far, "up", "time", "")).convs.map((c) => c.peer.sub), ["me"]);
   assert.equal((await chatHome(db, me, "center", "time", "")).convs.length, CHAT_PAGE, "同中心的第一頁");
-  assert.deepEqual([p1.unread.all, p1.unread.down, p1.unread.center, p1.unread.friend], [CHAT_PAGE + 9, 1, CHAT_PAGE + 8, 0]);
+  assert.deepEqual([p1.unread.all, p1.unread.down, p1.unread.center, p1.unread.friend], [CHAT_PAGE + 9, 1, CHAT_PAGE + 8, CHAT_PAGE + 9], "好友＝同中心＋上線＋下線＋自己加的");
   const fr = await chatFriends(db, me, codes.get("me")!);
   assert.deepEqual(fr.down.map((x) => x.sub).sort(), ["far", "new1"]);
   for (let i = 0; i < 5; i++) await pinConv(db, "me", ids[i]!, true);

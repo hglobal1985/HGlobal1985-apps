@@ -13,15 +13,16 @@ import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
+import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
+import { RoleAvatar } from "./role-avatars";
 
 /**
  * 聊天頁的「系統」分類（杜杜龍 2026-12-18，取代原本的通知頁卡片介面）：
  * 畫面和真人聊天室一模一樣——想像有一位叫「系統」的人在跟你對話：每一則通知＝他傳來的一個泡泡（在左邊、旁邊是時間），
- * 依日期分隔、最新的在最上面（杜杜龍 2026-12-18），深色模式配色也跟聊天室同一份（useChatColors）。
+ * 依日期分隔、最新的在最下面（杜杜龍 2026-12-18 更正：系統、留言、LINE助理都和真人聊天室一樣最新在下），深色模式配色也跟聊天室同一份（useChatColors）。
  * - 不再有「點開看詳細」的面板：內容直接完整顯示在泡泡裡；有對應頁面的通知，泡泡最後一行是「前往查看」，點泡泡直接過去。
  * - 不再分「全部／報名／課程／成就／其他／審核」：全部混在一起。打開這一頁＝全部已讀（和聊天室一樣）。
- * - 要你動手的待辦（審核報名、中央申請…）排在最上面，處理完自動消失；已處理的審核紀錄從最上面的「審核紀錄」看。
+ * - 要你動手的待辦（審核報名、中央申請…）排在最下面（最新的位置），處理完自動消失；已處理的審核紀錄從最上面的「審核紀錄」看。
  * - 系統不能回覆，所以下方沒有輸入列。
  * - 「留言」分類（kind="comment"，杜杜龍 2026-12-18）用同一個畫面：只集中顯示留言類的通知（有人回覆、@ 標記、在你的檔案留言…），
  *   這幾種不會在「系統」分類重複出現；一樣不能回覆、打開＝已讀。待辦與審核紀錄只在「系統」。
@@ -41,8 +42,8 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
   const hw = useApi<HomeworkNotices>("/notifications/homework");
   const isHw = (n: Notice) => n.id.startsWith("hw:");
   const hwList: Notice[] = (hw.data?.notices ?? []).map((n) => ({ ...n, id: `hw:${n.id}`, type: "system", group: "other", count: 1 }));
-  // 最新的在最上面（杜杜龍 2026-12-18：聊天頁每個分類的第一個畫面都是最新在上；只有和會員聊天的聊天室是最新在下）。
-  const all = [...(data ?? []).filter((n) => isCommentNotice(n) !== sys), ...(sys ? hwList : [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // 舊的在上、最新的在下（和聊天室一樣）。
+  const all = [...(data ?? []).filter((n) => isCommentNotice(n) !== sys), ...(sys ? hwList : [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const todo = sys ? taskCount(tasks.data, central.data) : 0;
   const [history, setHistory] = useState(false);
 
@@ -62,7 +63,9 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
     }
   }, [hw.data, invalidate, sys]);
 
+  // 最新的在最下面：內容變長時，如果原本就在底部（或第一次載入）就捲到最底。
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
+  const stick = useRef(true);
 
   const go = (n: Notice) => {
     if (!n.link) return;
@@ -79,7 +82,7 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
       <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
     </View>
   );
-  const avatar = (show: boolean) => <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <ChatAvatar url={null} name={who} size={36} system={sys ? true : "comment"} /> : null}</View>;
+  const avatar = (show: boolean) => <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <RoleAvatar kind={sys ? "system" : "comment"} size={36} /> : null}</View>;
   const bubbleStyle = { maxWidth: "72%" as const, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.theirs, gap: 2 };
 
   return (
@@ -89,6 +92,12 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
         ref={scroller}
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingVertical: space.md }}
+        scrollEventThrottle={100}
+        onScroll={(e) => {
+          const n = e.nativeEvent;
+          stick.current = n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 80;
+        }}
+        onContentSizeChange={() => stick.current && scroller.current?.scrollToEnd({ animated: false })}
       >
         {banner}
         {sys ? (
@@ -105,23 +114,6 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
               <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{sys ? "目前沒有新的通知。有報名結果、開課提醒、要你處理的事，我會在這裡告訴你。" : "目前沒有留言通知。有人回覆你的留言、標記你，或在你的檔案留言，都會集中在這裡。"}</Text>
             </View>
           </View>
-        ) : null}
-        {/* 待辦（要你動手的事）：排在最上面（最新的位置）；處理完自動消失。 */}
-        {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
-        {todo ? (
-          <>
-            {chip("待處理")}
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-              {avatar(true)}
-              <View style={bubbleStyle}>
-                <Text style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>有 {todo} 件事等你處理</Text>
-                <Text style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>直接在下面處理就可以，處理完會自動消失。</Text>
-              </View>
-            </View>
-            <View style={{ paddingHorizontal: 10, marginTop: 8 }}>
-              <TaskList chat={{ fs }} tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
-            </View>
-          </>
         ) : null}
         {all.map((n, i) => {
           const prev = all[i - 1];
@@ -141,6 +133,23 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
             </Fragment>
           );
         })}
+        {/* 待辦（要你動手的事）：排在最下面＝最新的位置；處理完自動消失。 */}
+        {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
+        {todo ? (
+          <>
+            {chip("待處理")}
+            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+              {avatar(true)}
+              <View style={bubbleStyle}>
+                <Text style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>有 {todo} 件事等你處理</Text>
+                <Text style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>直接在下面處理就可以，處理完會自動消失。</Text>
+              </View>
+            </View>
+            <View style={{ paddingHorizontal: 10, marginTop: 8 }}>
+              <TaskList chat={{ fs }} tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
+            </View>
+          </>
+        ) : null}
       </ScrollView>
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
         <Text style={{ fontSize: 13, color: cc.hint }}>{sys ? "這是系統通知，不能回覆" : "這裡集中顯示留言通知，不能回覆；要回覆請按「前往查看」"}</Text>

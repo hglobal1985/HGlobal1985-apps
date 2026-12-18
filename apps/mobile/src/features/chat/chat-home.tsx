@@ -15,6 +15,8 @@ import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
 import { CHAT_COLOR, ChatAvatar, CountDot, listTimeLabel } from "./chat-ui";
 import { SystemChat } from "./system-chat";
+import { RoleAvatar } from "./role-avatars";
+import { LineChat } from "./line-chat";
 
 const FILTER_LABEL: Record<ChatFilter, string> = { time: "依時間排序（最新的在上面）", unread: "只看未讀", read: "只看已讀" };
 
@@ -37,12 +39,19 @@ function PushReminder() {
   );
 }
 
-export function ConvRow({ v, onOpen, onMenu, rowRef }: { v: ChatConv; onOpen: () => void; onMenu?: () => void; rowRef?: (r: ConvRowEl | null) => void }) {
+/** 「全部」裡的三個角色列（順序＝分類標籤的順序）。 */
+const ROLE_ROWS: { tab: "comment" | "system" | "line"; text: string }[] = [
+  { tab: "comment", text: "留言回覆、有人 @ 標記你" },
+  { tab: "system", text: "報名、審核、課程與成就的通知" },
+  { tab: "line", text: "你和行動大學 LINE 官方帳號的紀錄" },
+];
+
+export function ConvRow({ v, onOpen, onMenu, rowRef, avatar }: { v: ChatConv; onOpen: () => void; onMenu?: () => void; rowRef?: (r: ConvRowEl | null) => void; /** 換掉頭像（「全部」裡的留言／系統／LINE助理三個角色）。 */ avatar?: React.ReactNode }) {
   const { c } = useTheme();
   const sec = v.peer.sub === CHAT_SECRETARY;
   return (
     <Pressable ref={rowRef} nativeID={v.id ? convRowId(v.id) : undefined} accessibilityRole="button" accessibilityLabel={`和${v.peer.name}的聊天${v.unread ? `，${v.unread} 則未讀` : ""}`} onPress={onOpen} onLongPress={onMenu} delayLongPress={350} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, backgroundColor: pressed ? c.border : "transparent" })}>
-      <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} />
+      {avatar ?? <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} />}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: "700", color: c.text }}>{v.peer.name}</Text>
@@ -268,19 +277,25 @@ export function ChatHome() {
   );
   // 「系統」分類＝和「系統」這個人的聊天室（features/chat/system-chat.tsx，杜杜龍 2026-12-18）。
   if (tab === "system" || tab === "comment") return <><SystemChat key={tab} kind={tab} top={top} banner={<PushReminder />} />{sheets}</>;
+  // 「LINE助理」＝和 LINE 官方帳號的對話紀錄（features/chat/line-chat.tsx，杜杜龍 2026-12-18）。
+  if (tab === "line") return <><LineChat top={top} banner={<PushReminder />} />{sheets}</>;
   return (
     <>
       <Screen noPull scrollerRef={scroller} top={top} gutter={0} gap={0}>
         <PushReminder />
-        {tab === "line" ? (
-          <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}><EmptyState icon="chatbox-ellipses-outline" title="LINE助理的紀錄還沒開始同步" body="之後你和行動大學 LINE 官方帳號互傳的紀錄會顯示在這裡。" /></View>
-        ) : !home ? (
+        {!home ? (
           error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />
         ) : (
           <>
             {/* 「全部」最上面固定是寰宇總部秘書（不能取消）；我就是秘書時換成「秘書信箱」。 */}
             {home.secretary ? <ConvRow v={home.secretary} onOpen={() => void openSecretary(home.secretary!)} /> : null}
             {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: "秘書信箱", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
+            {/* 「全部」＝真的全部（杜杜龍 2026-12-18）：留言、系統、LINE助理三個分類也像三個人一樣列在這裡（專屬人像頭像），點了直接切到那個分類。 */}
+            {tab === "all"
+              ? ROLE_ROWS.filter((r) => filter === "time" || (filter === "unread" ? unreadOf(r.tab) > 0 : unreadOf(r.tab) === 0)).map((r) => (
+                  <ConvRow key={r.tab} avatar={<RoleAvatar kind={r.tab} size={54} />} v={{ id: 0, peer: { sub: `@${r.tab}`, name: CHAT_TAB_LABEL[r.tab], avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: r.text, lastMine: false, unread: unreadOf(r.tab), pinned: false }} onOpen={() => setTab(r.tab)} />
+                ))
+              : null}
             {convs.map((v) => <ConvRow key={v.id} v={v} rowRef={(r) => { if (r) rows.current.set(v.id, r); else rows.current.delete(v.id); }} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)}
             {rest.map((p) => <ConvRow key={p.sub} v={{ id: 0, peer: p, lastAt: "", lastText: [p.rankLabel, p.center].filter(Boolean).join("・") || "點一下開始聊天", lastMine: false, unread: 0, pinned: false }} onOpen={() => void openPerson(p)} />)}
             {convs.length === 0 && rest.length === 0 && !(listTab && filter === "time" && !people) ? (

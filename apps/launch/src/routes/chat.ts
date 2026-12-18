@@ -239,6 +239,17 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { ok: true };
     },
   ],
+  // ── LINE助理（杜杜龍 2026-12-18）：我和 LINE 官方帳號互傳的紀錄。core/chat-line.ts ──
+  [
+    "GET",
+    /^\/chat\/line$/,
+    async (ctx) => {
+      const s = requireMember(ctx);
+      const { results } = await ctx.db.prepare("SELECT line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub).all<{ line_user_id: string }>();
+      const ids = results.map((r) => r.line_user_id);
+      return { bound: ids.length > 0, msgs: ctx.env.CHAT ? await (await import("../core/chat-line.ts")).lineLogOf(ctx.env.CHAT, ids) : [] };
+    },
+  ],
   // ── 秘書群發（杜杜龍 2026-12-18）：只有目前擔任秘書的會員。core/chat-broadcast.ts ──
   [
     "GET",
@@ -255,7 +266,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
-      return { n: await m.broadcastCount(e.bcDeps(ctx.env), m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown }>(ctx.req))) };
+      return { n: await m.broadcastCount(e.bcDeps(ctx.env), m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown; systems?: unknown; years?: unknown }>(ctx.req))) };
     },
   ],
   [
@@ -265,7 +276,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { s } = await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
       const d = e.bcDeps(ctx.env);
-      const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown }>(ctx.req);
+      const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown; systems?: unknown; years?: unknown }>(ctx.req);
       const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b));
       // 背景分批送；本機沒有佇列就先送一段，其餘由排程接著送。
       if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "chat-bc", id: r.id });

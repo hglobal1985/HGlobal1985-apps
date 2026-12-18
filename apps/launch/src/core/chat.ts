@@ -84,7 +84,12 @@ export async function chatFriends(db: D1Database, me: ChatMe, code: string): Pro
   ]);
   const map = (rows: PersonRow[]) => rows.map((r) => toPerson(r, me.centerKey));
   const linked = map(links.results);
-  return { me: { code, name: me.name, avatarUrl: me.avatar || null }, friends: map(friends.results), center: map(center.results), up: linked.filter((p) => p.rel & CHAT_REL.up), down: linked.filter((p) => p.rel & CHAT_REL.down) };
+  const centerList = map(center.results);
+  // 「好友」＝所有有關係的人（杜杜龍 2026-12-18）：自己加的好友＋同中心＋上線＋下線，同一人只列一次、依名字排。
+  const all = new Map<string, ChatPerson>();
+  for (const p of [...map(friends.results), ...centerList, ...linked]) all.set(p.sub, all.get(p.sub) ?? p);
+  const friendList = [...all.values()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+  return { me: { code, name: me.name, avatarUrl: me.avatar || null }, friends: friendList, center: centerList, up: linked.filter((p) => p.rel & CHAT_REL.up), down: linked.filter((p) => p.rel & CHAT_REL.down) };
 }
 
 /** 用短碼加好友（互相加）。回傳對方。 */
@@ -125,8 +130,8 @@ export async function saveDownline(db: D1Database, me: ChatMe, members: { sub: s
   const stmts = members
     .filter((m) => m.sub && m.sub !== me.sub)
     .flatMap((m) => [
-      db.prepare("INSERT INTO chat_links (sub, other_sub, rel, at) VALUES (?, ?, ?, ?) ON CONFLICT(sub, other_sub) DO UPDATE SET rel = excluded.rel, at = excluded.at").bind(me.sub, m.sub, CHAT_REL.down, at),
-      db.prepare("INSERT INTO chat_links (sub, other_sub, rel, at) VALUES (?, ?, ?, ?) ON CONFLICT(sub, other_sub) DO UPDATE SET rel = excluded.rel, at = excluded.at").bind(m.sub, me.sub, CHAT_REL.up, at),
+      db.prepare("INSERT INTO chat_links (sub, other_sub, rel, at) VALUES (?, ?, ?, ?) ON CONFLICT(sub, other_sub) DO UPDATE SET rel = chat_links.rel | excluded.rel, at = excluded.at, named = 0").bind(me.sub, m.sub, CHAT_REL.down, at),
+      db.prepare("INSERT INTO chat_links (sub, other_sub, rel, at) VALUES (?, ?, ?, ?) ON CONFLICT(sub, other_sub) DO UPDATE SET rel = chat_links.rel | excluded.rel, at = excluded.at, named = 0").bind(m.sub, me.sub, CHAT_REL.up, at),
       db.prepare("INSERT OR IGNORE INTO chat_people (sub, name, avatar, center_label, rank_label, code, seen_at) VALUES (?, ?, ?, ?, ?, ?, '')").bind(m.sub, m.name, m.avatar, m.centerLabel, m.rankLabel, newCode()),
     ]);
   for (let i = 0; i < stmts.length; i += 90) await db.batch(stmts.slice(i, i + 90));
@@ -144,7 +149,8 @@ const LIST_SQL = `SELECT m.conv_id, m.unread, m.last_at, m.last_text, m.last_min
   FROM chat_members m LEFT JOIN chat_people p ON p.sub = m.peer_sub LEFT JOIN chat_friends f ON f.sub = m.sub AND f.friend_sub = m.peer_sub LEFT JOIN chat_links l ON l.sub = m.sub AND l.other_sub = m.peer_sub`;
 const toConv = (r: ConvRow, myCenter: string): ChatConv => ({ id: r.conv_id, peer: toPerson(r, myCenter), lastAt: r.last_at, lastText: r.last_text, lastMine: !!r.last_mine, unread: r.unread, pinned: !!r.pinned_at });
 /** 分類的條件。中心要帶我的中心（放在 ?2）；其他分類不需要多帶參數。 */
-const tabWhere = (tab: ChatTab): string => (tab === "friend" ? "AND f.friend_sub IS NOT NULL" : tab === "center" ? "AND p.center_key = ?2" : tab === "up" ? `AND (l.rel & ${CHAT_REL.up}) <> 0` : tab === "down" ? `AND (l.rel & ${CHAT_REL.down}) <> 0` : "");
+// 「好友」分類＝自己加的好友＋同中心＋上線＋下線（杜杜龍 2026-12-18）；同中心要帶我的中心（?2），沒有中心時 ?2 是空字串、不算同中心。
+const tabWhere = (tab: ChatTab): string => (tab === "friend" ? "AND (f.friend_sub IS NOT NULL OR (?2 <> '' AND p.center_key = ?2) OR COALESCE(l.rel, 0) <> 0)" : tab === "center" ? "AND p.center_key = ?2" : tab === "up" ? `AND (l.rel & ${CHAT_REL.up}) <> 0` : tab === "down" ? `AND (l.rel & ${CHAT_REL.down}) <> 0` : "");
 
 /**
  * 聊天清單的一頁（新的在前；cursor＝上一頁最後一列的時間）。第一頁最前面另外放釘選的對話（最多 5 個）。
@@ -152,7 +158,7 @@ const tabWhere = (tab: ChatTab): string => (tab === "friend" ? "AND f.friend_sub
  */
 export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter: ChatFilter, cursor: string): Promise<ChatHome> {
   if (tab === "center" && !me.centerKey) tab = "all", (filter = "time"), (cursor = "~none"); // 沒有中心：中心分類是空的
-  const base: unknown[] = tab === "center" ? [me.sub, me.centerKey] : [me.sub];
+  const base: unknown[] = tab === "center" || tab === "friend" ? [me.sub, me.centerKey] : [me.sub];
   // 「寰宇總部秘書」那一列另外放最前面（下面），一般清單與釘選都不含它。
   const where = `WHERE m.sub = ?1 AND m.last_at <> '' AND m.peer_sub <> '${CHAT_SECRETARY}' ${tabWhere(tab)} ${filter === "unread" ? "AND m.unread > 0" : filter === "read" ? "AND m.unread = 0" : ""}`;
   const none = cursor === "~none";
@@ -168,7 +174,7 @@ export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter:
   for (const r of unreadRows.results) {
     const rel = relOf(r, me.centerKey);
     unread.all += r.unread;
-    if (rel & CHAT_REL.friend) unread.friend += r.unread;
+    if (rel) unread.friend += r.unread; // 好友＝所有有關係的人
     if (rel & CHAT_REL.center) unread.center += r.unread;
     if (rel & CHAT_REL.up) unread.up += r.unread;
     if (rel & CHAT_REL.down) unread.down += r.unread;

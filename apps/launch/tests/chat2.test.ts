@@ -117,7 +117,7 @@ test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得�
   const db = await setup(p("c", "白金", "新竹中心")); // 只有 c 開過聊天；a、b 只是已註冊會員
   await setSecretary(db, "c", "會員c");
   const roster = [
-    { sub: "a", name: "會員a", avatar: "", rank: "鑽石", center: "新竹中心" },
+    { sub: "a", name: "會員a", avatar: "", rank: "鑽石", center: "新竹中心", system: "寰宇", year: "2019" },
     { sub: "b", name: "會員b", avatar: "", rank: "鑽石", center: "台北中心" },
     { sub: "c", name: "會員c", avatar: "", rank: "白金", center: "新竹中心" },
   ];
@@ -125,13 +125,14 @@ test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得�
   const d = {
     chat: db,
     members: async (after: string, limit: number) => roster.filter((m) => m.sub > after).slice(0, limit),
-    classify: async (subs: string[]) => new Map(roster.filter((m) => subs.includes(m.sub)).map((m) => [m.sub, { rank: m.rank, center: m.center }])),
+    classify: async (subs: string[]) => new Map(roster.filter((m) => subs.includes(m.sub)).map((m) => [m.sub, { rank: m.rank, center: m.center, system: "system" in m ? m.system : "", year: "year" in m ? m.year : "" }])),
     push: async (sub: string, msg: { link: string }) => void pushed.push({ sub, link: msg.link }),
   };
   assert.equal(await broadcastCount(d, broadcastFilter({})), 3, "全體");
   assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"] })), 2, "全體鑽石");
   assert.equal(await broadcastCount(d, broadcastFilter({ centers: ["新竹中心"] })), 2, "全體新竹中心");
   assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"], centers: ["新竹中心"] })), 1, "兩個都選＝都要符合");
+  assert.equal(await broadcastCount(d, broadcastFilter({ systems: ["寰宇"], years: ["2019"] })), 1, "培訓系統＋加入年份");
   await assert.rejects(startBroadcast(d, { sub: "c", name: "會員c" }, "  ", broadcastFilter({})), /訊息/);
   const r = await startBroadcast(d, { sub: "c", name: "會員c" }, "下週課表已公告", broadcastFilter({ ranks: ["鑽石"] }));
   assert.equal(r.total, 2);
@@ -158,4 +159,24 @@ test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得�
   assert.equal(await runBroadcast({ ...d, classify: async () => undefined }, r2.id, 10_000), false);
   assert.equal(await runBroadcast(d, r2.id, 10_000), true);
   assert.equal(pushed.length, 4);
+});
+
+test("上手名字 → 上線／下線：不論審核，填了上手名字就連；同名多位不連；改名字會拿掉舊的；好友包含中心／上線／下線", async () => {
+  const { nameIndex, uplineSubs, setNamedUplines, sweepUplines } = await import("../src/core/chat-uplinks.ts");
+  const main = createTestDb();
+  for (const [sub, name] of [["up1", "杜杜龍"], ["up2", "王 大明"], ["dup1", "同名"], ["dup2", "同名"], ["kid", "測試杜杜龍"]] as const)
+    await main.prepare("INSERT INTO member_profiles (sub, name, avatar) VALUES (?, ?, '')").bind(sub, name).run();
+  const chat = await setup(who("up1", "c1"));
+  const idx = await nameIndex(main);
+  assert.deepEqual(uplineSubs(["杜杜龍", "同名"], idx, "kid"), ["up1"], "同名多位不連");
+  assert.deepEqual(uplineSubs(["王大明/林小美"], idx, "kid"), ["up2"], "夫妻名字拆開、空白不計較");
+  await setNamedUplines(chat, "kid", ["up1"], new Map([["kid", { name: "測試杜杜龍", avatar: "" }]]));
+  const f = await chatFriends(chat, who("up1", "c1"), "");
+  assert.deepEqual(f.down.map((p) => p.name), ["測試杜杜龍"], "沒開過聊天也列進下線");
+  assert.ok(f.friends.some((p) => p.sub === "kid"), "好友包含下線");
+  await setNamedUplines(chat, "kid", ["up2"]);
+  assert.deepEqual((await chatFriends(chat, who("up1", "c1"), "")).down, [], "改了上手：舊的拿掉");
+  // 排程：中央回上手名字就連
+  await sweepUplines(chat, main, async (subs) => new Map(subs.map((s) => [s, { platinum: s === "kid" ? "杜杜龍" : null, diamond: null }])));
+  assert.deepEqual((await chatFriends(chat, who("up1", "c1"), "")).down.map((p) => p.sub), ["kid"]);
 });

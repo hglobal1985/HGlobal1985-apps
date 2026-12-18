@@ -47,7 +47,8 @@ export function chatCodeOf(scanned: string): string {
 }
 
 /** 秘書群發（杜杜龍 2026-12-18）：篩選條件（空的＝不限）。獎銜、中心都選了＝兩個條件都要符合。 */
-export type ChatBroadcastFilter = { ranks: string[]; centers: string[] };
-export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
+/** 群發的篩選（杜杜龍 2026-12-18）：中心、獎銜、培訓系統、加入年份；同一類複選＝符合其中一個，不同類都選＝每一類都要符合。 */
+export type ChatBroadcastFilter = { ranks: string[]; centers: string[]; systems: string[]; years: string[] };
+export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
 /** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
-export type ChatBroadcastInfo = { total: number; ranks: Record<string, number>; centers: Record<string, number>; list: ChatBroadcastRow[] };
+export type ChatBroadcastInfo = { total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };
