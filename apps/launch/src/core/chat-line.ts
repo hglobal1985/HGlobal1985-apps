@@ -29,9 +29,23 @@ export async function logLine(chat: D1Database | undefined, userId: string, dir:
   await chat.batch(list.map((b) => chat.prepare("INSERT INTO chat_line_log (line_user_id, dir, body, at) VALUES (?, ?, ?, ?)").bind(userId, dir, b, at))).catch((e) => console.error("line log", e instanceof Error ? e.message : "error"));
 }
 
-/** 一位會員（可能綁過不只一個 LINE）的紀錄，最近 300 則，舊的在前。 */
+/**
+ * 一位會員（可能綁過不只一個 LINE）的紀錄，舊的在前。
+ * 杜杜龍 2026-12-18：App 的「LINE助理」**只顯示上傳成功的每一筆網址**，其他（我打的字、機器人的說明、[照片] 標示、卡片）一律不顯示；
+ * 所以只挑 LINE助理回覆裡含網址的那幾則，內容只留網址本身（一則有多個網址就一行一個）。
+ */
+const LINK_RE = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
+export function lineLinksOnly(rows: LineLogRow[]): LineLogRow[] {
+  const out: LineLogRow[] = [];
+  for (const r of rows) {
+    if (r.dir !== "out") continue;
+    const urls = [...new Set(r.body.match(LINK_RE) ?? [])];
+    if (urls.length) out.push({ dir: "out", body: urls.join("\n"), at: r.at });
+  }
+  return out;
+}
 export async function lineLogOf(chat: D1Database, userIds: string[]): Promise<LineLogRow[]> {
   if (!userIds.length) return [];
-  const { results } = await chat.prepare(`SELECT dir, body, at FROM chat_line_log WHERE line_user_id IN (${userIds.map(() => "?").join(", ")}) ORDER BY id DESC LIMIT 300`).bind(...userIds).all<LineLogRow>();
-  return results.reverse();
+  const { results } = await chat.prepare(`SELECT dir, body, at FROM chat_line_log WHERE line_user_id IN (${userIds.map(() => "?").join(", ")}) AND dir = 'out' AND body LIKE '%http%' ORDER BY id DESC LIMIT 300`).bind(...userIds).all<LineLogRow>();
+  return lineLinksOnly(results.reverse());
 }
