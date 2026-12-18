@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CHAT_SECRETARY, CHAT_SECRETARY_NAME } from "../src/contract/chat.ts";
+import { addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretaryOf, sendMsg, setSecretary, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
+import { chatLinkOg, setChatLinkFetch } from "../src/core/chat-link.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+const who = (sub: string, center = "hsinchu"): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: "新竹中心", rankLabel: "白金" });
+async function setup(...people: ChatMe[]) {
+  clearChatMemo();
+  const db = createTestDb({ chat: true });
+  for (const p of people) await touchChatPerson(db, p);
+  return db;
+}
+
+test("秘書：每個人「全部」第一列固定是寰宇總部秘書（還沒聊過也有）；不用加好友就能找秘書；不能釘選、取消", async () => {
+  const a = who("a", "c1");
+  const db = await setup(a);
+  const h0 = await chatHome(db, a, "all", "time", "");
+  assert.equal(h0.secretary?.id, 0, "還沒聊過＝編號 0，點了才建立");
+  assert.equal(h0.secretary?.peer.name, CHAT_SECRETARY_NAME);
+  assert.equal((await chatHome(db, a, "friend", "time", "")).secretary, undefined, "只有「全部」有");
+  const id = await openConv(db, a, CHAT_SECRETARY);
+  await sendMsg(db, a, id, { body: "請問下週課表" });
+  const h1 = await chatHome(db, a, "all", "time", "");
+  assert.equal(h1.secretary?.id, id);
+  assert.equal(h1.secretary?.lastText, "請問下週課表");
+  assert.equal(h1.convs.length, 0, "秘書那一列不會在一般清單重複出現");
+  await assert.rejects(pinConv(db, a.sub, id, true), /固定在最上面/);
+  await assert.rejects(addFriendByCode(db, a, "SECRETARY0"), /找不到/, "角色不是會員，不能加好友");
+});
+
+test("秘書：對話跟著角色走——換人擔任，新秘書看得到全部紀錄、可以接著回；會員那邊看到的都是「寰宇總部秘書」", async () => {
+  const a = who("a");
+  const b = who("b");
+  const db = await setup(a, b, who("s1"), who("s2"));
+  assert.equal((await secretaryOf(db)).sub, "", "還沒指定");
+  await setSecretary(db, "s1", "會員s1");
+  assert.equal((await secretaryOf(db)).sub, "s1");
+  const ida = await openConv(db, a, CHAT_SECRETARY);
+  const idb = await openConv(db, b, CHAT_SECRETARY);
+  await sendMsg(db, a, ida, { body: "A 的問題" });
+  await sendMsg(db, b, idb, { body: "B 的問題" });
+  const sec = secretaryMe();
+  assert.equal(await chatUnreadTotal(db, CHAT_SECRETARY), 2, "秘書信箱未讀 2 則");
+  const box = await chatHome(db, sec, "all", "time", "");
+  assert.deepEqual(box.convs.map((v) => v.peer.sub).sort(), ["a", "b"], "秘書信箱＝所有寫給秘書的會員");
+  assert.equal(box.secretary, undefined);
+  // 第一位秘書回覆（記下實際是誰回的）
+  const r1 = await sendMsg(db, sec, ida, { body: "課表已公告", meta: JSON.stringify({ by: "s1" }) });
+  assert.equal(r1.to, "a");
+  // 換人
+  await setSecretary(db, "s2", "會員s2");
+  assert.equal((await secretaryOf(db)).sub, "s2");
+  const room = await chatRoom(db, sec, ida);
+  assert.deepEqual(room.msgs.map((m) => [m.body, m.mine]), [["A 的問題", false], ["課表已公告", true]], "新秘書看得到前一位的紀錄，秘書回的都算「我方」");
+  await sendMsg(db, sec, ida, { body: "還有問題再問我", meta: JSON.stringify({ by: "s2" }) });
+  const mine = await chatRoom(db, a, ida);
+  assert.equal(mine.peer.name, CHAT_SECRETARY_NAME);
+  assert.deepEqual(mine.msgs.map((m) => m.mine), [true, false, false]);
+  assert.equal((await db.prepare("SELECT meta FROM chat_msgs WHERE conv_id = ? AND seq = 3").bind(ida).first<{ meta: string }>())!.meta, '{"by":"s2"}');
+});
+
+test("傳檔案：訊息只記檔案編號（ref），清單預覽顯示「傳送了照片」", async () => {
+  const a = who("a");
+  const b = who("b");
+  const db = await setup(a, b);
+  const id = await openConv(db, a, "b");
+  const { msg } = await sendMsg(db, a, id, { kind: "image", body: "聚餐.jpg", ref: "item123" });
+  assert.equal(msg.ref, "item123");
+  assert.equal(msg.kind, "image");
+  const h = await chatHome(db, b, "all", "time", "");
+  assert.equal(h.convs[0]!.lastText, "傳送了照片");
+  assert.equal((await chatRoom(db, b, id)).msgs[0]!.ref, "item123");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM chat_msgs").first<{ n: number }>())!.n, 1, "聊天資料庫只有一列訊息，沒有檔案內容");
+});
+
+test("連結預覽：同一個網址只抓一次；內部網址不抓", async () => {
+  const db = await setup();
+  let calls = 0;
+  setChatLinkFetch((async () => {
+    calls++;
+    return new Response('<html><head><title>寰宇課表</title><meta property="og:image" content="https://img.example.com/a.jpg"></head></html>', { headers: { "content-type": "text/html; charset=utf-8" } });
+  }) as typeof fetch);
+  try {
+    const og = await chatLinkOg(db, "https://example.com/page");
+    assert.equal(og?.title, "寰宇課表");
+    assert.equal(og?.image, "https://img.example.com/a.jpg");
+    assert.equal(og?.host, "example.com");
+    const n = calls;
+    assert.equal((await chatLinkOg(db, "https://example.com/page"))?.title, "寰宇課表");
+    assert.equal(calls, n, "第二次讀快取，不再連出去");
+    assert.equal(await chatLinkOg(db, "https://127.0.0.1/x"), null);
+    assert.equal(await chatLinkOg(db, "不是網址"), null);
+  } finally {
+    setChatLinkFetch(null);
+  }
+});
+
+test("個人頁按「加好友」：按了就互相是好友；對方還沒開過聊天也可以加；不能加自己、不能加角色", async () => {
+  const a = who("a", "c1");
+  const db = await setup(a);
+  assert.equal(await isFriend(db, "a", "z"), false);
+  await addFriendBySub(db, a, { sub: "z", name: "還沒開過聊天的人", avatar: "" });
+  await addFriendBySub(db, a, { sub: "z", name: "還沒開過聊天的人", avatar: "" }); // 按兩次不會出錯
+  assert.equal(await isFriend(db, "a", "z"), true);
+  assert.equal(await isFriend(db, "z", "a"), true, "互相加");
+  assert.deepEqual((await chatFriends(db, a, "")).friends.map((p) => p.name), ["還沒開過聊天的人"]);
+  assert.ok(await openConv(db, a, "z"), "加了就可以聊天");
+  await assert.rejects(addFriendBySub(db, a, { sub: "a", name: "", avatar: "" }), /自己/);
+  await assert.rejects(addFriendBySub(db, a, { sub: CHAT_SECRETARY, name: "", avatar: "" }), /找不到/);
+});

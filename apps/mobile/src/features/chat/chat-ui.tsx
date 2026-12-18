@@ -1,13 +1,37 @@
 import { Image, Text, View } from "react-native";
 import { resolveUrl } from "@/api/client";
 import { useTheme } from "@/theme/theme";
+import { Icon } from "@/ui";
 
 /** 聊天畫面固定用的顏色（仿 LINE：綠色未讀數、藍灰色聊天室、自己的訊息是綠色泡泡；杜杜龍 2026-12-18）。 */
 export const CHAT_COLOR = { green: "#06C755", room: "#8CABD9", mine: "#8DE055", theirs: "#FFFFFF", meta: "#3F4E6B", red: "#FF334B", ink: "#111111" };
 
+/**
+ * 聊天室的配色，跟著淺色／深色模式（杜杜龍 2026-12-18 給 LINE 深色模式截圖）：
+ * 淺色＝藍灰背景、對方白色泡泡；深色＝近黑背景、對方深灰泡泡白字；自己的泡泡兩種模式都是綠底黑字。
+ */
+export function useChatColors() {
+  const dark = useTheme().scheme === "dark";
+  return dark
+    ? { dark, room: "#161618", mine: "#9BE38F", mineInk: "#111111", theirs: "#2B2B2E", ink: "#FFFFFF", meta: "#8E8E93", bar: "#1C1C1E", field: "#2C2C2E", hint: "#7C7C80", link: "#7DB4FF", chip: "rgba(255,255,255,0.14)", card: "#2B2B2E", cardSub: "#A0A0A5" }
+    : { dark, room: CHAT_COLOR.room, mine: CHAT_COLOR.mine, mineInk: "#111111", theirs: "#FFFFFF", ink: "#111111", meta: CHAT_COLOR.meta, bar: "#FFFFFF", field: "#F1F3F5", hint: "#9AA0A6", link: "#1155CC", chip: "rgba(0,0,0,0.22)", card: "#FFFFFF", cardSub: "#6B7280" };
+}
+
 /** 圓形頭像；沒有照片顯示名字第一個字。 */
-export function ChatAvatar({ url, name, size }: { url: string | null; name: string; size: number }) {
+export function ChatAvatar({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部秘書」這個角色：固定用綠底耳機圖示（不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
   const { c } = useTheme();
+  if (system)
+    return (
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#5B6B7A", alignItems: "center", justifyContent: "center" }}>
+        <Icon name={system === "comment" ? "chatbubbles-outline" : "notifications-outline"} size={size * 0.56} color="#FFFFFF" />
+      </View>
+    );
+  if (secretary)
+    return (
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: CHAT_COLOR.green, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="headset-outline" size={size * 0.56} color="#FFFFFF" />
+      </View>
+    );
   if (url) return <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>

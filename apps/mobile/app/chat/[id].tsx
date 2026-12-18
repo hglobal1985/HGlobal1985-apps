@@ -2,39 +2,57 @@ import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router
 import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, CHAT_TEXT_MAX, type ChatMsg, type ChatRoom } from "@/api/client";
-import { CHAT_COLOR, ChatAvatar, clockLabel, dayKey, dayLabel } from "@/features/chat/chat-ui";
+import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
+import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
+import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
+import { CHAT_COLOR, ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { ChatViewer } from "@/features/chat/chat-viewer";
+import { uploadLockerFiles, type UploadStep } from "@/features/locker/locker-upload";
 import { leavePage } from "@/lib/nav-trail";
+import { useSession } from "@/state/session";
+import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 const URL_RE = /(https?:\/\/[^\s]+)/g;
 /** 訊息文字：只有網址會變成可以點的連結（日期、時間、電話都不會，杜杜龍 2026-12-18）。 */
-function MsgText({ text }: { text: string }) {
+function MsgText({ text, mine }: { text: string; mine: boolean }) {
+  const cc = useChatColors();
   const parts = text.split(URL_RE);
   return (
-    <Text selectable style={{ fontSize: 16, lineHeight: 22, color: CHAT_COLOR.ink }}>
-      {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: "#1155CC", textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : p))}
+    <Text selectable style={{ fontSize: 16, lineHeight: 22, color: mine ? cc.mineInk : cc.ink }}>
+      {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: mine ? "#1155CC" : cc.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : p))}
     </Text>
   );
 }
 
-function Bubble({ m, read, peerName, peerAvatar, showAvatar }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; showAvatar: boolean }) {
+// 我能不能傳檔案（有沒有自己的 LINE雲頻道）：這次開 App 只問一次。
+let mineOnce: Promise<LockerMine> | null = null;
+const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
+
+function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void }) {
+  const cc = useChatColors();
   const meta = (
     <View style={{ alignItems: m.mine ? "flex-end" : "flex-start", justifyContent: "flex-end", paddingBottom: 2 }}>
-      {m.mine && read ? <Text style={{ fontSize: 11, color: CHAT_COLOR.meta }}>已讀</Text> : null}
-      <Text style={{ fontSize: 11, color: CHAT_COLOR.meta }}>{clockLabel(m.at)}</Text>
+      {m.mine && read ? <Text style={{ fontSize: 11, color: cc.meta }}>已讀</Text> : null}
+      <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
     </View>
   );
-  const bubble = (
-    <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? CHAT_COLOR.mine : CHAT_COLOR.theirs }}>
-      <MsgText text={m.body} />
+  const link = m.file ? null : firstUrl(m.body);
+  const bubble = m.file ? (
+    <FileBubble file={m.file} mine={m.mine} onView={onView} />
+  ) : (
+    <View style={{ maxWidth: "72%", alignItems: m.mine ? "flex-end" : "flex-start" }}>
+      <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs }}>
+        <MsgText text={m.body} mine={m.mine} />
+      </View>
+      {link ? <LinkCard url={link} /> : null}
     </View>
   );
   return (
     <View style={{ flexDirection: "row", justifyContent: m.mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar url={peerAvatar} name={peerName} size={36} /> : null}</View>{bubble}{meta}</>}
+      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar url={peerAvatar} name={peerName} size={36} secretary={secretary} /> : null}</View>{bubble}{meta}</>}
     </View>
   );
 }
@@ -44,8 +62,17 @@ function Bubble({ m, read, peerName, peerAvatar, showAvatar }: { m: ChatMsg; rea
  * 一次只讀一頁（40 則），往上按「看更早的訊息」再讀一頁；開著的時候每 3 秒只問「有沒有新的」。訊息不能刪除。
  */
 export default function ChatRoomScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // as=sec＝用「寰宇總部秘書」的身分（秘書信箱；只有目前擔任秘書的會員進得來）。
+  const { id, as } = useLocalSearchParams<{ id: string; as?: string }>();
+  const sec = as === "sec";
+  const q = sec ? "as=sec" : "";
   const insets = useSafeAreaInsets();
+  const cc = useChatColors();
+  const { member } = useSession();
+  const { config } = useUiConfig();
+  const [view, setView] = useState<ChatFile | null>(null);
+  const [step, setStep] = useState<UploadStep | null>(null);
+  const [canFile, setCanFile] = useState<{ ok: boolean; why: string } | null>(null);
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [more, setMore] = useState(false);
@@ -73,7 +100,7 @@ export default function ChatRoomScreen() {
     setRoom(null);
     setMsgs([]);
     lastSeq.current = 0;
-    api<ChatRoom>("GET", path)
+    api<ChatRoom>("GET", q ? `${path}?${q}` : path)
       .then((r) => {
         if (!alive) return;
         setRoom(r);
@@ -94,7 +121,7 @@ export default function ChatRoomScreen() {
       const t = setInterval(() => {
         if (!lastSeq.current && !room) return;
         if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-        api<ChatRoom>("GET", `${path}?after=${lastSeq.current}`)
+        api<ChatRoom>("GET", `${path}?after=${lastSeq.current}${q ? `&${q}` : ""}`)
           .then((r) => {
             setPeerRead(r.peerRead);
             if (r.msgs.length) {
@@ -112,7 +139,7 @@ export default function ChatRoomScreen() {
     if (older || !msgs.length) return;
     setOlder(true);
     try {
-      const r = await api<ChatRoom>("GET", `${path}?before=${msgs[0]!.seq}`);
+      const r = await api<ChatRoom>("GET", `${path}?before=${msgs[0]!.seq}${q ? `&${q}` : ""}`);
       setMore(r.more);
       merge(r.msgs);
     } catch (e) {
@@ -126,7 +153,7 @@ export default function ChatRoomScreen() {
     if (!body || sending) return;
     setSending(true);
     try {
-      const r = await api<{ msg: ChatMsg }>("POST", `${path}/send`, { text: body });
+      const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { text: body });
       setText("");
       merge([r.msg]);
       stick.current = true;
@@ -137,23 +164,54 @@ export default function ChatRoomScreen() {
       setSending(false);
     }
   };
-  const back = () => leavePage("/notices");
+  // 能不能傳檔案：檔案只存在自己的 LINE雲頻道，所以要先有雲頻道（還沒有的人按鈕是灰色的，按了說明原因）。
+  useEffect(() => {
+    if (!chatPickSupported) return setCanFile({ ok: false, why: "手機 App 版還不能傳檔案，請用瀏覽器打開行動大學" });
+    let alive = true;
+    lockerMine()
+      .then((m) => alive && setCanFile(m.locker?.can.edit ? { ok: true, why: "" } : { ok: false, why: m.eligibleUnsure ? "還在確認你的 LINE雲頻道資格，請稍後再試" : `傳送的檔案會存進你自己的 LINE雲頻道。你目前還沒有 LINE雲頻道（${m.minRankName || "指定獎銜"}以上才有），所以暫時不能傳檔案` }))
+      .catch(() => alive && setCanFile(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const attach = async () => {
+    if (!room || step || !member) return;
+    if (canFile && !canFile.ok) return flashText(canFile.why);
+    const files = await pickChatFiles();
+    if (!files.length) return;
+    // 先存進自己的 LINE雲頻道（只有自己看得到；同一個檔案已經存過就直接用那一個），再把檔案編號傳進聊天室。
+    const up = await uploadLockerFiles(member.sub, "", files, config.app.lockerFileMaxMb, setStep, "private", undefined, true);
+    for (const itemId of up.ids) {
+      try {
+        const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { itemId });
+        merge([r.msg]);
+      } catch (e) {
+        up.errors.push((e as Error).message);
+      }
+    }
+    stick.current = true;
+    toEnd(true);
+    if (up.errors.length) flashText(up.errors[0]!);
+  };
+  const back = () => leavePage(sec ? "/chat/secretary" : "/notices");
   const peer = room?.peer;
+  const peerIsSec = peer?.sub === CHAT_SECRETARY;
   return (
-    <View style={{ flex: 1, backgroundColor: CHAT_COLOR.room }}>
+    <View style={{ flex: 1, backgroundColor: cc.room }}>
       <Stack.Screen options={{ headerShown: false }} />
-      <View style={{ paddingTop: insets.top, backgroundColor: CHAT_COLOR.room }}>
+      <View style={{ paddingTop: insets.top, backgroundColor: cc.room }}>
         <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, gap: 4 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chevron-back" size={28} color={CHAT_COLOR.ink} />
+            <Icon name="chevron-back" size={28} color={cc.ink} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={peer ? `看${peer.name}的個人頁` : "對方"} disabled={!peer} onPress={() => peer && router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never)} style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "700", color: CHAT_COLOR.ink }}>{peer?.name ?? ""}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={peer ? `看${peer.name}的個人頁` : "對方"} disabled={!peer || peerIsSec} onPress={() => peer && router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never)} style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "700", color: cc.ink }}>{peer?.name ?? ""}{sec && peer ? "（秘書信箱）" : ""}</Text>
           </Pressable>
         </View>
       </View>
       {!room ? (
-        <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>{error ? <ErrorView message={error} onRetry={back} /> : <LoadingView />}</View>
+        <View style={{ flex: 1, backgroundColor: cc.dark ? cc.room : "#FFFFFF" }}>{error ? <ErrorView message={error} onRetry={back} /> : <LoadingView />}</View>
       ) : (
         <ScrollView
           ref={scroller}
@@ -167,7 +225,7 @@ export default function ChatRoomScreen() {
           }}
         >
           {more ? (
-            <Pressable accessibilityRole="button" onPress={() => void loadOlder()} disabled={older} style={{ alignSelf: "center", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.25)" }}>
+            <Pressable accessibilityRole="button" onPress={() => void loadOlder()} disabled={older} style={{ alignSelf: "center", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 14, backgroundColor: cc.chip }}>
               <Text style={{ color: "#FFFFFF", fontSize: 13 }}>{older ? "載入中…" : "看更早的訊息"}</Text>
             </Pressable>
           ) : null}
@@ -177,23 +235,34 @@ export default function ChatRoomScreen() {
             return (
               <Fragment key={m.seq}>
                 {newDay ? (
-                  <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.22)" }}>
+                  <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
                     <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{dayLabel(m.at)}</Text>
                   </View>
                 ) : null}
-                <Bubble m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} showAvatar={newDay || !prev || prev.mine !== m.mine} />
+                <Bubble m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
               </Fragment>
             );
           })}
         </ScrollView>
       )}
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 10, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8), backgroundColor: "#FFFFFF" }}>
+      {step ? (
+        <View style={{ paddingHorizontal: 12, paddingVertical: 6, backgroundColor: cc.bar, gap: 4 }}>
+          <Text numberOfLines={1} style={{ fontSize: 13, color: cc.meta }}>{step.label}{step.pct != null ? `　${step.pct}%` : ""}</Text>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: cc.field, overflow: "hidden" }}>
+            <View style={{ width: `${step.pct ?? 5}%`, height: 4, backgroundColor: CHAT_COLOR.green }} />
+          </View>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8), backgroundColor: cc.bar }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={canFile && !canFile.ok ? `傳照片、影片或檔案（目前不能用：${canFile.why}）` : "傳照片、影片或檔案"} disabled={!room || !!step} onPress={() => void attach()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room || step || (canFile && !canFile.ok) ? 0.35 : 1 }}>
+          <Icon name="add" size={30} color={cc.ink} />
+        </Pressable>
         <TextInput
           accessibilityLabel="輸入訊息"
           value={text}
           onChangeText={setText}
           placeholder="輸入訊息"
-          placeholderTextColor="#9AA0A6"
+          placeholderTextColor={cc.hint}
           multiline
           maxLength={CHAT_TEXT_MAX}
           editable={!!room}
@@ -205,12 +274,13 @@ export default function ChatRoomScreen() {
               void send();
             }
           }}
-          style={[{ flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 16, lineHeight: 22, backgroundColor: "#F1F3F5", color: CHAT_COLOR.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+          style={[{ flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 16, lineHeight: 22, backgroundColor: cc.field, color: cc.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="傳送" disabled={!text.trim() || sending} onPress={() => void send()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !text.trim() || sending ? 0.35 : 1 }}>
           <Icon name="send" size={26} color="#3478F6" />
         </Pressable>
       </View>
+      {view ? <ChatViewer file={view} onClose={() => setView(null)} /> : null}
     </View>
   );
 }

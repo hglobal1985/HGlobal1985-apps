@@ -1,18 +1,18 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ElementRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { api, CHAT_PIN_MAX, CHAT_TAB_LABEL, CHAT_TABS, type ChatConv, type ChatFilter, type ChatHome as Home, type ChatTab } from "@/api/client";
-import NoticesScreen from "@/features/notices/notices-screen";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TAB_LABEL, CHAT_TABS, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
-import { useSystemUnread } from "@/state/unread";
+import { useCommentUnread, useSystemUnread } from "@/state/unread";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, EmptyState, ErrorView, Icon, LoadingView, Screen } from "@/ui";
+import { AppText, Button, EmptyState, ErrorView, GuestGate, Icon, LoadingView, Screen } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
 import { CHAT_COLOR, ChatAvatar, CountDot, listTimeLabel } from "./chat-ui";
+import { SystemChat } from "./system-chat";
 
 const FILTER_LABEL: Record<ChatFilter, string> = { time: "依時間排序（最新的在上面）", unread: "只看未讀", read: "只看已讀" };
 
@@ -35,17 +35,19 @@ function PushReminder() {
   );
 }
 
-function ConvRow({ v, onOpen, onMenu }: { v: ChatConv; onOpen: () => void; onMenu: () => void }) {
+export function ConvRow({ v, onOpen, onMenu }: { v: ChatConv; onOpen: () => void; onMenu?: () => void }) {
   const { c } = useTheme();
+  const sec = v.peer.sub === CHAT_SECRETARY;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`和${v.peer.name}的聊天${v.unread ? `，${v.unread} 則未讀` : ""}`} onPress={onOpen} onLongPress={onMenu} delayLongPress={350} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, backgroundColor: pressed ? c.border : "transparent" })}>
-      <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} />
+      <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} />
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: "700", color: c.text }}>{v.peer.name}</Text>
+          {sec ? <Text style={{ fontSize: 11, fontWeight: "700", color: CHAT_COLOR.green, borderWidth: 1, borderColor: CHAT_COLOR.green, borderRadius: 4, paddingHorizontal: 4 }}>官方</Text> : null}
           {v.pinned ? <Icon name="pin" size={13} color={c.textMuted} /> : null}
         </View>
-        <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{v.lastText}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{v.lastText || (sec ? "有任何問題，都可以在這裡問秘書" : "")}</Text>
       </View>
       <View style={{ alignItems: "flex-end", gap: 5, minWidth: 44 }}>
         <Text style={{ fontSize: 11, color: c.textMuted }}>{listTimeLabel(v.lastAt)}</Text>
@@ -72,8 +74,35 @@ export function ChatHome() {
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<"filter" | ChatConv | null>(null);
   const [busy, setBusy] = useState(false);
-  const systemUnread = useSystemUnread();
-  const isChat = tab !== "system" && tab !== "line";
+  const commentUnread = useCommentUnread();
+  const systemUnread = useSystemUnread() - commentUnread;
+  // 好友／中心／上線／下線：點開分類就自動列出這一類的所有人（還沒聊過的也列，點了直接聊天，不用再加好友；杜杜龍 2026-12-18）。
+  const [people, setPeople] = useState<ChatFriends | null>(null);
+  const listTab = tab === "friend" || tab === "center" || tab === "up" || tab === "down";
+  useFocusEffect(
+    useCallback(() => {
+      if (!member || !listTab) return;
+      let alive = true;
+      api<ChatFriends>("GET", "/chat/friends").then((r) => alive && setPeople(r)).catch(() => undefined);
+      return () => {
+        alive = false;
+      };
+    }, [member, listTab]),
+  );
+  const isChat = tab !== "system" && tab !== "comment" && tab !== "line";
+  // 分類膠囊列的左右捲動位置要記住（杜杜龍 2026-12-18 回報：點最後兩個「系統／LINE助理」後，膠囊列跳回最前面的「全部」）：
+  // 換到「系統」時整頁換了一種外框，膠囊列會重新建立、捲動位置歸零，所以每次重建或換分類後都放回原本的位置。
+  const strip = useRef<ElementRef<typeof ScrollView>>(null);
+  const stripX = useRef(0);
+  const keepStrip = useCallback(() => {
+    const x = stripX.current;
+    if (x > 0) strip.current?.scrollTo({ x, animated: false });
+  }, []);
+  useEffect(() => {
+    const x = stripX.current;
+    const t = setTimeout(() => x > 0 && strip.current?.scrollTo({ x, animated: false }), 0);
+    return () => clearTimeout(t);
+  }, [tab]);
   const key = `${tab}|${filter}`;
   const keyRef = useRef(key);
   keyRef.current = key;
@@ -116,11 +145,37 @@ export function ChatHome() {
       setBusy(false);
     }
   };
-  if (!member) return <NoticesScreen />;
+  if (!member)
+    return (
+      <Screen>
+        <GuestGate icon="chatbubble-ellipses-outline" body="登入後可以在這裡和好友、同中心的夥伴聊天，也會收到開課、報名結果等系統通知。" />
+      </Screen>
+    );
 
-  const unreadOf = (t: ChatTab) => (t === "system" ? systemUnread : t === "line" ? 0 : (home?.unread[t] ?? 0));
+  const unreadOf = (t: ChatTab) => (t === "system" ? systemUnread : t === "comment" ? commentUnread : t === "line" ? 0 : (home?.unread[t] ?? 0));
   const firstIds = new Set(home?.convs.map((v) => v.id));
   const convs = home ? [...home.convs, ...more.filter((v) => !firstIds.has(v.id))] : [];
+  // 「寰宇總部秘書」：還沒聊過（編號 0）就先建立對話再進去。
+  const openSecretary = async (v: ChatConv) => {
+    if (v.id) return router.push(`/chat/${v.id}` as never);
+    try {
+      const r = await api<{ convId: number }>("POST", "/chat/open", { sub: CHAT_SECRETARY });
+      router.push(`/chat/${r.convId}` as never);
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  const openPerson = async (p: ChatPerson) => {
+    try {
+      const r = await api<{ convId: number }>("POST", "/chat/open", { sub: p.sub });
+      router.push(`/chat/${r.convId}` as never);
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  // 這個分類裡還沒聊過的人（已經有聊天的在上面，不重複列）；只在「依時間」時列，篩選未讀／已讀時不列。
+  const talked = new Set(convs.map((v) => v.peer.sub));
+  const rest: ChatPerson[] = listTab && filter === "time" && people && !next ? (tab === "friend" ? people.friends : tab === "center" ? people.center : tab === "up" ? people.up : people.down).filter((p) => !talked.has(p.sub)) : [];
   const pin = async (v: ChatConv) => {
     setMenu(null);
     try {
@@ -130,8 +185,8 @@ export function ChatHome() {
       flashText((e as Error).message);
     }
   };
-  // 聊天清單那幾個分類整頁滿版（左右留白自己加）；「系統」沿用通知頁原本的左右留白。
-  const pad = tab === "system" ? 0 : space.lg;
+  // 每個分類都整頁滿版（左右留白自己加）。
+  const pad = space.lg;
   const top = (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: space.lg }}>
@@ -148,7 +203,7 @@ export function ChatHome() {
           <Icon name="person-add-outline" size={26} color={c.text} />
         </Pressable>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: pad, gap: space.sm, paddingTop: 6, paddingBottom: 2 }}>
+      <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={50} onScroll={(e) => { stripX.current = e.nativeEvent.contentOffset.x; }} onLayout={keepStrip} onContentSizeChange={keepStrip} contentContainerStyle={{ paddingHorizontal: pad, gap: space.sm, paddingTop: 6, paddingBottom: 2 }}>
         {CHAT_TABS.map((t) => {
           const on = t === tab;
           return (
@@ -176,7 +231,8 @@ export function ChatHome() {
       ) : null}
     </>
   );
-  if (tab === "system") return <><NoticesScreen top={top} />{sheets}</>;
+  // 「系統」分類＝和「系統」這個人的聊天室（features/chat/system-chat.tsx，杜杜龍 2026-12-18）。
+  if (tab === "system" || tab === "comment") return <><SystemChat key={tab} kind={tab} top={top} banner={<PushReminder />} />{sheets}</>;
   return (
     <>
       <Screen top={top} gutter={0} gap={0}>
@@ -185,10 +241,21 @@ export function ChatHome() {
           <EmptyState icon="chatbox-ellipses-outline" title="LINE助理的紀錄還沒開始同步" body="之後你和行動大學 LINE 官方帳號互傳的紀錄會顯示在這裡。" />
         ) : !home ? (
           error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />
-        ) : convs.length === 0 ? (
-          <EmptyState icon="chatbubbles-outline" title={filter === "unread" ? "沒有未讀的訊息" : "還沒有聊天"} body={filter === "time" ? "按上面的「好友」找人聊天，或按右上角加好友。" : undefined} />
         ) : (
-          convs.map((v) => <ConvRow key={v.id} v={v} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)
+          <>
+            {/* 「全部」最上面固定是寰宇總部秘書（不能取消）；我就是秘書時換成「秘書信箱」。 */}
+            {home.secretary ? <ConvRow v={home.secretary} onOpen={() => void openSecretary(home.secretary!)} /> : null}
+            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: `${CHAT_SECRETARY_NAME}（秘書信箱）`, avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書：會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
+            {convs.map((v) => <ConvRow key={v.id} v={v} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)}
+            {rest.map((p) => <ConvRow key={p.sub} v={{ id: 0, peer: p, lastAt: "", lastText: [p.rankLabel, p.center].filter(Boolean).join("・") || "點一下開始聊天", lastMine: false, unread: 0, pinned: false }} onOpen={() => void openPerson(p)} />)}
+            {convs.length === 0 && rest.length === 0 && !(listTab && filter === "time" && !people) ? (
+              <EmptyState
+                icon="chatbubbles-outline"
+                title={filter === "unread" ? "沒有未讀的訊息" : tab === "center" ? "還沒有同中心的夥伴" : tab === "up" ? "還沒有上線的資料" : tab === "down" ? "還沒有下線的資料" : "還沒有聊天"}
+                body={filter !== "time" ? undefined : tab === "center" ? "同中心的夥伴打開過新版行動大學之後，會自動出現在這裡。" : tab === "up" ? "你的上線打開過新版行動大學之後，會自動出現在這裡。" : tab === "down" ? "白金以上的夥伴，團隊名單會自動出現在這裡。" : "按上面的「好友」找人聊天，或按右上角加好友。"}
+              />
+            ) : null}
+          </>
         )}
         {isChat && home && next ? <View style={{ padding: space.lg }}><Button variant="secondary" label={busy ? "載入中…" : "載入更多"} disabled={busy} onPress={() => void loadMore()} fullWidth /></View> : null}
       </Screen>

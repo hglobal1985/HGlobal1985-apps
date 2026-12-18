@@ -3,9 +3,9 @@
  * 資料放在獨立資料庫 learn-chat（migrations-chat/），清單與聊天室都是「一次只讀一頁」。
  */
 /** 第二列的分類（順序固定，杜杜龍指定）。 */
-export const CHAT_TABS = ["all", "friend", "center", "up", "down", "system", "line"] as const;
+export const CHAT_TABS = ["all", "friend", "center", "up", "down", "comment", "system", "line"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
-export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", up: "上線", down: "下線", system: "系統", line: "LINE助理" };
+export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", up: "上線", down: "下線", comment: "留言", system: "系統", line: "LINE助理" };
 /** 對方和我的關係（可以同時好幾種）：1 好友、2 同中心、4 上線、8 下線。 */
 export const CHAT_REL = { friend: 1, center: 2, up: 4, down: 8 } as const;
 export const CHAT_TEXT_MAX = 5000;
@@ -18,10 +18,20 @@ export type ChatFilter = "time" | "unread" | "read";
 
 export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
-export type ChatUnread = Record<Exclude<ChatTab, "system" | "line">, number>;
-export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread };
+export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">, number>;
+/** 聊天首頁。secretary＝「寰宇總部秘書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
+export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number } };
 export type ChatMsgKind = "text" | "image" | "video" | "file" | "link";
-export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string };
+/** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
+export type ChatFile = { kind: "image" | "video" | "file"; name: string; mime: string; bytes: number; width: number; height: number; durationSec: number; url: string; thumbUrl: string | null; downloadUrl: string | null; gone?: boolean };
+export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile };
+/** 連結預覽（標題、預覽圖網址、網域）。 */
+export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
+/** 「寰宇總部秘書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
+export const CHAT_SECRETARY = "@secretary";
+export const CHAT_SECRETARY_NAME = "寰宇總部秘書";
+/** 後台「聊天秘書」設定頁。 */
+export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
 export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean };
 export type ChatFriends = { me: { code: string; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 

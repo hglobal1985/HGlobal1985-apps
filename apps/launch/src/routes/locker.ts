@@ -521,7 +521,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const mime = str(q.get("type"), 100).toLowerCase() || (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
       const size = Number(ctx.req.headers.get("content-length")) || 0;
       const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
-      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
+      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", reuse: q.get("reuse") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
       const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
       const rule = await ruleFor(ctx, base.level, q.get("rule"));
       const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
@@ -534,10 +534,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/locker\/upload\/start$/,
     async (ctx) => {
-      const b = await readJson<{ owner?: unknown; folderId?: unknown; name?: unknown; type?: unknown; size?: unknown }>(ctx.req);
+      const b = await readJson<{ owner?: unknown; folderId?: unknown; name?: unknown; type?: unknown; size?: unknown; reuse?: unknown }>(ctx.req);
       const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
       await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
-      return guard(() => startLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), size: typeof b.size === "number" ? b.size : 0 }));
+      return guard(() => startLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), size: typeof b.size === "number" ? b.size : 0, reuse: b.reuse === true }));
     },
   ],
   [

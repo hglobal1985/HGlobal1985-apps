@@ -63,7 +63,7 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; p
   }
 }
 
-export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team", /** 「自訂」權限的條件（杜杜龍 2026-12-17）。 */ rule?: object): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
+export async function uploadLockerFiles(owner: string, folderId: string, files: File[], maxMb: number, onStep: (s: UploadStep | null) => void, level = "team", /** 「自訂」權限的條件（杜杜龍 2026-12-17）。 */ rule?: object, /** 已經存過同一個檔案時不報錯、直接用那一個（聊天室傳檔案用）。 */ reuse = false): Promise<{ ok: number; errors: string[]; /** 存好的檔案編號（更換檔案用）。 */ ids: string[] }> {
   let ok = 0;
   const errors: string[] = [];
   const ids: string[] = [];
@@ -75,14 +75,19 @@ export async function uploadLockerFiles(owner: string, folderId: string, files: 
       const isVideo = f.type.startsWith("video/");
       const info = isVideo ? await probe(f) : { w: 0, h: 0, dur: 0, poster: null };
       onStep({ label: `上傳中${tag}：${f.name}`, pct: 0 });
-      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}${rule && level === "custom" ? `&rule=${encodeURIComponent(JSON.stringify(rule))}` : ""}`;
+      const q = `owner=${encodeURIComponent(owner)}&folder=${encodeURIComponent(folderId)}&name=${encodeURIComponent(f.name)}&type=${encodeURIComponent(f.type)}&w=${info.w}&h=${info.h}&dur=${info.dur}&level=${encodeURIComponent(level)}${rule && level === "custom" ? `&rule=${encodeURIComponent(JSON.stringify(rule))}` : ""}${reuse ? "&reuse=1" : ""}`;
       const step = (p: number) => onStep({ label: `上傳中${tag}：${f.name}`, pct: p });
       let up: { id: string | null };
       if (f.size <= CHUNK_FROM_MB * 1024 * 1024) up = await apiUpload<{ id: string | null }>("PUT", `/locker/upload?${q}`, f, step);
       else {
         // 大檔：開始 → 一段一段傳（每段失敗自動再試 2 次）→ 完成。
         const meta = { owner, folderId, name: f.name, type: f.type };
-        const st = await api<{ key: string; uploadId: string; chunkBytes: number }>("POST", "/locker/upload/start", { ...meta, size: f.size });
+        const st = await api<{ key: string; uploadId: string; chunkBytes: number; id?: string }>("POST", "/locker/upload/start", { ...meta, size: f.size, reuse });
+        if (st.id) {
+          ids.push(st.id);
+          ok++;
+          continue;
+        }
         const total = Math.ceil(f.size / st.chunkBytes);
         const parts: { partNumber: number; etag: string }[] = [];
         for (let n = 0; n < total; n++) {

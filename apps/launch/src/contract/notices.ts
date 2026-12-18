@@ -68,6 +68,10 @@ export const DEFAULT_EMAIL_MODES = Object.fromEntries(Object.entries(NOTICE_TYPE
 export const isNoticeType = (v: unknown): v is NoticeType => typeof v === "string" && v in NOTICE_TYPES;
 
 /** 通知清單的一則。count＞1＝合併了幾次（徽章、同一門課的更新）。 */
+/** 留言類的通知（聊天頁「留言」分類集中顯示這幾種，「系統」分類不再重複顯示；杜杜龍 2026-12-18）。 */
+export const NOTICE_COMMENT_TYPES: readonly NoticeType[] = ["comment", "locker_comment", "order_msg"];
+export const isCommentNotice = (n: { type: NoticeType }): boolean => NOTICE_COMMENT_TYPES.includes(n.type);
+
 export type Notice = { id: string; type: NoticeType; group: NoticeGroup; title: string; body: string; link: string; read: boolean; createdAt: string; count: number };
 
 /**
