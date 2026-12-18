@@ -45,7 +45,7 @@ function MsgText({ text, mine, q, cur }: { text: string; mine: boolean; /** 搜�
 let mineOnce: Promise<LockerMine> | null = null;
 const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
 
-function Bubble({ m, read, peerName, peerAvatar, peerBadge, showAvatar, secretary, onView, q, cur, onLayout, onMenu, onQuote, onShare, sel, onToggle }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; /** 對方頭像右上角的獎章。 */ peerBadge?: ChatBadge | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; /** 搜尋：這一則裡第幾個是目前這一筆。 */ cur?: number; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void; /** 旁邊的分享圓鈕（非純文字才有）。 */ onShare?: () => void; /** 分享選取模式：這一則有沒有勾（undefined＝不在選取模式）。 */ sel?: boolean; onToggle?: () => void }) {
+function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar, secretary, onView, q, cur, onLayout, onMenu, onQuote, onShare, sel, onToggle }: { m: ChatMsg; read: boolean; peerName: string; peerSub?: string; peerAvatar: string | null; /** 對方頭像右上角的獎章。 */ peerBadge?: ChatBadge | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; /** 搜尋：這一則裡第幾個是目前這一筆。 */ cur?: number; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void; /** 旁邊的分享圓鈕（非純文字才有）。 */ onShare?: () => void; /** 分享選取模式：這一則有沒有勾（undefined＝不在選取模式）。 */ sel?: boolean; onToggle?: () => void }) {
   const cc = useChatColors();
   const link = m.file || m.recalled ? null : firstUrl(m.body);
   // 照片、影片、檔案、連結（純文字以外）旁邊都有分享圓鈕，對方傳的在右邊、自己傳的在左邊，垂直置中；圖示跟著手機系統（杜杜龍 2026-12-18，照 LINE）。
@@ -85,7 +85,7 @@ function Bubble({ m, read, peerName, peerAvatar, peerBadge, showAvatar, secretar
   );
   const row = (
     <View onLayout={sel === undefined ? onLayout : undefined} pointerEvents={sel === undefined ? "auto" : "none"} style={{ flex: sel === undefined ? undefined : 1, flexDirection: "row", justifyContent: m.mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar url={peerAvatar} name={peerName} size={36} secretary={secretary} badge={peerBadge} /> : null}</View>{bubble}{meta}</>}
+      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar sub={peerSub} url={peerAvatar} name={peerName} size={36} secretary={secretary} badge={peerBadge} /> : null}</View>{bubble}{meta}</>}
     </View>
   );
   if (sel === undefined) return row;
@@ -432,7 +432,7 @@ export default function ChatRoomScreen() {
                     <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{dayLabel(m.at)}</Text>
                   </View>
                 ) : null}
-                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} cur={finding && curHit && curHit.seq === m.seq ? curHit.n : undefined} onMenu={finding || sel || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onShare={finding ? undefined : () => startShare(m.seq)} sel={sel ? sel.has(m.seq) : undefined} onToggle={() => toggleSel(m.seq)} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} peerBadge={room.peerBadge} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
+                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} cur={finding && curHit && curHit.seq === m.seq ? curHit.n : undefined} onMenu={finding || sel || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onShare={finding ? undefined : () => startShare(m.seq)} sel={sel ? sel.has(m.seq) : undefined} onToggle={() => toggleSel(m.seq)} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerSub={room.peer.sub} peerAvatar={room.peer.avatarUrl} peerBadge={room.peerBadge} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
               </Fragment>
             );
           })}

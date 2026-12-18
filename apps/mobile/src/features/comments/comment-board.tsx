@@ -1,3 +1,4 @@
+import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useFeature } from "@/lib/app-mode";
 import { useKeyboardOwner } from "@/lib/keyboard";
 import { KeyboardDismissButton } from "@/ui/keyboard-bar";
@@ -342,7 +343,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         {/* 獎銜獎章放在照片內部的右上角，可以突出照片外約 20%（杜杜龍 2026-12-10）。 */}
         {/* 往下留出獎章突出的那 20%，才不會蓋到中心的字。 */}
         <View style={{ marginTop: isReply ? 6 : 7 }}>
-          <Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />
+          <MemberAvatar sub={cm.authorSub} size={isReply ? 48 : 58} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />} />
           {cm.authorBadge ? (
             <View pointerEvents="none" style={{ position: "absolute", top: -Math.round((isReply ? 22 : 26) * 0.2), right: -Math.round((isReply ? 22 : 26) * 0.2) }}>
               <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 22 : 26} maxHeight={isReply ? 30 : 36} />

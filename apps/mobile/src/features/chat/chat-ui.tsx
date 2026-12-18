@@ -1,6 +1,7 @@
 import { Image, Text, View } from "react-native";
 import { resolveUrl, type ChatBadge } from "@/api/client";
 import { StaticRankBadge } from "@/features/rank-badge";
+import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
 import { Icon } from "@/ui";
 
@@ -48,7 +49,7 @@ export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Param
   );
 }
 
-function ChatFace({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部祕書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
+function ChatFace({ url, name, size, secretary, system, sub }: { url: string | null; name: string; size: number; /** 會員編號：有手動上傳的頭像庫就優先用它輪播（全站統一頭像，杜杜龍 2026-12-18）。 */ sub?: string | null; /** 「寰宇總部祕書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
   const { c } = useTheme();
   if (system)
     return (
@@ -62,12 +63,14 @@ function ChatFace({ url, name, size, secretary, system }: { url: string | null; 
         <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部祕書" />
       </View>
     );
-  if (url) return <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />;
-  return (
+  const fallback = url ? (
+    <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />
+  ) : (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
       <Text style={{ fontSize: size * 0.42, fontWeight: "700", color: c.accentText }}>{[...name][0] ?? "?"}</Text>
     </View>
   );
+  return <MemberAvatar sub={sub} size={size} name={name} fallback={fallback} />;
 }
 
 /** 小紅泡泡＋數字（分類膠囊右上角）；size="row"＝清單列右邊的綠色未讀數。 */

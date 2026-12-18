@@ -80,7 +80,7 @@ export function HomeFindResults({ q, tab, people, roles, onRole, onPerson }: { q
           {msgs.map((h) =>
             row(
               `${h.convId}-${h.seq}`,
-              <ChatAvatar url={h.peer.avatarUrl} name={h.peer.name} size={54} badge={h.peer.badge} />,
+              <ChatAvatar sub={h.peer.sub} url={h.peer.avatarUrl} name={h.peer.name} size={54} badge={h.peer.badge} />,
               h.peer.name,
               shortDay(h.at),
               <Text numberOfLines={2} style={{ fontSize: 15, lineHeight: 21, color: c.textMuted }}><Hl text={h.body.replace(/\s+/g, " ")} q={k} mode="list" /></Text>,
@@ -94,7 +94,7 @@ export function HomeFindResults({ q, tab, people, roles, onRole, onPerson }: { q
         <>
           <Text style={{ fontSize: 17, fontWeight: "700", color: c.text, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.sm }}>聯絡人 {nPeople}</Text>
           {rl.map((r) => row(r.tab, <RoleAvatar kind={r.tab} size={54} />, r.name, "", null, () => onRole(r.tab)))}
-          {ppl.map((p) => row(p.sub, <ChatAvatar url={p.avatarUrl} name={p.name} size={54} badge={p.badge} />, p.name, "", <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{[p.rankLabel, p.center].filter(Boolean).join("・")}</Text>, () => onPerson(p)))}
+          {ppl.map((p) => row(p.sub, <ChatAvatar sub={p.sub} url={p.avatarUrl} name={p.name} size={54} badge={p.badge} />, p.name, "", <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{[p.rankLabel, p.center].filter(Boolean).join("・")}</Text>, () => onPerson(p)))}
         </>
       ) : null}
     </View>

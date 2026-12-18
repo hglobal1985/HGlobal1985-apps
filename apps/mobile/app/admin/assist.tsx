@@ -99,7 +99,7 @@ function HelpersTab({ helpers, onOpen, onAdd, onReload }: { helpers: AssistHelpe
       {!helpers.length ? <EmptyState icon="people-outline" title="還沒有指定任何窗口" body="中心審核員會自動負責自己的中心。" /> : null}
       {helpers.map((h) => (
         <Pressable key={h.memberId} accessibilityRole="button" accessibilityLabel={`修改${h.legalName || h.name}負責的範圍`} onPress={() => onOpen(h)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-          <PersonLine name={h.name} legalName={h.legalName} avatarUrl={h.avatarUrl} center={h.center} extra={<AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{h.scopes.map(scopeText).join("\n") || "沒有範圍"}</AppText>} />
+          <PersonLine memberSub={h.memberId} name={h.name} legalName={h.legalName} avatarUrl={h.avatarUrl} center={h.center} extra={<AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{h.scopes.map(scopeText).join("\n") || "沒有範圍"}</AppText>} />
           <Icon name="create-outline" size={22} color={c.accentText} />
         </Pressable>
       ))}
@@ -277,7 +277,7 @@ function HelperSheet({ person, initial, start, onPickMember, onClose, onSaved }:
   };
   return (
     <EditSheet title={`${who}負責的範圍`} onClose={onClose} onSave={save} dirty={dirty} busy={busy} error={error} saveLabel="儲存">
-      <PersonLine name={person.name} legalName={person.legalName} avatarUrl={person.avatarUrl} center={person.center} />
+      <PersonLine memberSub={person.memberId} name={person.name} legalName={person.legalName} avatarUrl={person.avatarUrl} center={person.center} />
       {!scopes.length ? <AppText tone="muted">還沒有負責範圍（儲存＝不是窗口）。</AppText> : null}
       {scopes.map((s) => (
         <View key={key(s)} style={[styles.scope, { borderColor: c.border }]}>

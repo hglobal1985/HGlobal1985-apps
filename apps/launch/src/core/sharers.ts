@@ -544,3 +544,24 @@ export async function lessonCouples(env: Env, lists: { name: string; shown?: str
   });
   return out;
 }
+
+/**
+ * 全站統一頭像（杜杜龍 2026-12-18 永久）：會員 → 他手動上傳的頭像庫（人物封面照，和課程「人物」同一份 sharerPhotos），
+ * 以「分享者與會員綁定」（sharer_links）對到會員。沒有上傳過的會員不在結果裡（畫面就用註冊時的預設頭像）。
+ * 整張對照表放記憶體 3 分鐘（照片池要掃音檔教材，不能每次都算）。
+ */
+let memberPhotoMemo: { at: number; map: Map<string, string[]> } | null = null;
+export async function memberPhotoMap(db: D1Database): Promise<Map<string, string[]>> {
+  if (memberPhotoMemo && Date.now() - memberPhotoMemo.at < 3 * 60_000) return memberPhotoMemo.map;
+  const links = await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>();
+  const photos = await sharerPhotos(db, links.results.map((l) => l.name_key));
+  const map = new Map<string, string[]>();
+  for (const l of links.results) {
+    const urls = photos.get(l.name_key)?.urls;
+    if (!urls?.length || !l.member_sub) continue;
+    map.set(l.member_sub, [...new Set([...(map.get(l.member_sub) ?? []), ...urls])]);
+  }
+  memberPhotoMemo = { at: Date.now(), map };
+  return map;
+}
+export const memberPhotoReset = () => void (memberPhotoMemo = null);

@@ -63,7 +63,7 @@ export function SharerBindSheet({ name, onClose, onDone }: { name: string; onClo
       {hits && !hits.length ? <AppText tone="muted">找不到符合的會員</AppText> : null}
       {(hits ?? []).map((m) => (
         <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`綁定 ${m.name}`} onPress={() => void pick(m)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-          <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} />
+          <PersonLine memberSub={m.sub} name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} />
         </Pressable>
       ))}
       {flow.sheet}

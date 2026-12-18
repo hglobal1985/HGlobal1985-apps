@@ -353,7 +353,7 @@ function MemberDetailSheet({ person, roleText, onClose, onEditRoles, onChanged }
     <>
       <BottomSheet onClose={onClose}>
         <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
-        <PersonLine name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
+        <PersonLine memberSub={person.memberId} name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
         {d.loading && !d.data ? <LoadingLadybug /> : null}
         {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
         {d.data ? (

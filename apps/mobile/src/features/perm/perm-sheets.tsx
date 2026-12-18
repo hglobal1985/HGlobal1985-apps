@@ -291,7 +291,7 @@ function MemberPicker({ title, onClose, onPick }: { title: string; onClose: () =
       <SheetScroll gap={space.xs}>
         {list.map((m) => (
           <Pressable key={m.memberId} accessibilityRole="button" accessibilityLabel={`選擇${m.legalName || m.name}`} onPress={() => onPick({ id: m.memberId, name: m.legalName || m.name })} style={{ minHeight: minTouch, flexDirection: "row", alignItems: "center", padding: space.sm, borderWidth: 1, borderRadius: radius.md, borderColor: c.border, backgroundColor: c.surface }}>
-            <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} />
+            <PersonLine memberSub={m.memberId} name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} />
           </Pressable>
         ))}
       </SheetScroll>

@@ -157,6 +157,8 @@ export type CourseComment = {
   mentions?: string[];
   /** 留言者頭像、獎銜、中心（獎銜與中心向中央會員系統讀，只放記憶體、不存資料庫；讀不到就沒有）。 */
   authorAvatar?: string;
+  /** 留言者會員編號（全站統一頭像：有手動上傳的頭像庫就輪播，杜杜龍 2026-12-18）。 */
+  authorSub?: string;
   authorRank?: string;
   authorCenter?: string;
   /** 留言者獎銜的獎章圖與尺寸（中央提供；杜杜龍 2026-12-10 顯示在頭像正下方）。 */

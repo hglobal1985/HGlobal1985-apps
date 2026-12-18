@@ -1,3 +1,4 @@
+import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { ChannelBlock } from "@/features/people/person-card";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image as RNImage, Modal, PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
@@ -502,7 +503,10 @@ function PersonPlaceholder({ size, color, bg }: { size: number; color: string; b
   );
 }
 /** 頭像：讀不到圖也換成人頭代表圖（不用 App 圖示）。 */
-function Face({ uri, size, c }: { uri: string | null | undefined; size: number; c: ReturnType<typeof useTheme>["c"] }) {
+function Face({ uri, size, c, sub, name = "" }: { uri: string | null | undefined; size: number; c: ReturnType<typeof useTheme>["c"]; /** 全站統一頭像：有手動上傳的頭像庫就輪播。 */ sub?: string; name?: string }) {
+  return <MemberAvatar sub={sub} size={size} name={name} fallback={<RegFace uri={uri} size={size} c={c} />} />;
+}
+function RegFace({ uri, size, c }: { uri: string | null | undefined; size: number; c: ReturnType<typeof useTheme>["c"] }) {
   const [bad, setBad] = useState(false);
   if (!uri || bad) return <PersonPlaceholder size={size} color="#B7C0BA" bg={c.surfaceMuted} />;
   return <RNImage source={{ uri: resolveUrl(uri) }} onError={() => setBad(true)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surfaceMuted }} accessibilityIgnoresInvertColors />;
@@ -535,7 +539,7 @@ const Bubble = memo(function Bubble({ p, level, lit, onOpen, onToggle }: { p: Pl
           </View>
         ) : (
           <View style={[styles.face, { top: AV_TOP, left: (CELL_W - AV) / 2, backgroundColor: n.company ? "#fff" : c.surface }, ring]}>
-            {n.company ? <AmwayIcon size={38} color="#1d1d1b" noScale /> : <Face uri={n.avatar} size={inner} c={c} />}
+            {n.company ? <AmwayIcon size={38} color="#1d1d1b" noScale /> : <Face uri={n.avatar} size={inner} c={c} sub={n.id} name={n.name} />}
           </View>
         )}
         {level === 2 && badge && !asBadge ? (
@@ -603,7 +607,7 @@ function TeamMemberSheet({ row, onClose }: { row: TeamLearningRow; onClose: () =
   return (
     <BottomSheet onClose={onClose}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Face uri={avatar} size={64} c={c} />
+        <Face uri={avatar} size={64} c={c} sub={row.memberId} name={row.name} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <AppText variant="headline" numberOfLines={1}>{row.name}</AppText>
           <AppText variant="callout" numberOfLines={1} style={{ color: c.accentText, fontWeight: "700" }}>{data?.rank?.rankLabel || row.rankLabel || "（未填獎銜）"}</AppText>
