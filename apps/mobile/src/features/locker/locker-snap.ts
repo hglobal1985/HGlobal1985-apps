@@ -19,7 +19,12 @@ export function warmLocker(sub: string) {
   try {
     const raw = store()?.getItem(KEY(sub));
     const snap = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
-    if (snap) for (const [p, d] of Object.entries(snap)) seedCache(p, d);
+    if (snap)
+      for (const [p, d] of Object.entries(snap)) {
+        // 上次記的是「資格不符／還不知道資格」就不先拿出來顯示（杜杜龍 2026-12-18：還沒綁定的人一進來先閃出舊的資格表、看不到「加好友」）。
+        if (p === "/locker/mine" && (d as { eligible?: unknown } | null)?.eligible !== true) continue;
+        seedCache(p, d);
+      }
   } catch {
     /* 壞掉的舊資料就不用 */
   }

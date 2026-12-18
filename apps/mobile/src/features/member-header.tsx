@@ -41,15 +41,16 @@ export function seniorityText(joinDate: string | null | undefined, now = Date.no
  * 等級泡泡（杜杜龍 2026-12-13 從十款選 E 款，不要頭像外圈）：頭像右下角的數字＝加入安麗的整數年資；
  * 沒填加入年份或未滿 1 年顯示 0（杜杜龍 2026-12-13「顯示0」）。人物清單、全站會員資訊卡（首頁、「我」、「認識他」、至尊模式）共用這一個。
  * scale＝跟著頭像放大的倍數。
+ * 位置永遠固定在頭像右下角（杜杜龍 2026-12-18 永久：不論什麼畫面都在右下角）；不可以為了讓位給別的圖示而移到別的角落，要讓的是別的圖示。
  */
 /** 等級泡泡統一灰色、縮小（杜杜龍 2026-12-13 晚上，取代依段位五種顏色）。 */
 const LEVEL_BG = "#7A807C";
-export function LevelBubble({ level, scale = 1, style, left }: { level: number; scale?: number; style?: object; /** 放左下角（右下角有相機圖示時）。 */ left?: boolean }) {
+export function LevelBubble({ level, scale = 1, style }: { level: number; scale?: number; style?: object }) {
   const r = (n: number) => Math.round(n * scale);
   return (
     <View
       accessibilityLabel={`等級 ${level}`}
-      style={[{ position: "absolute", ...(left ? { left: r(-3) } : { right: r(-3) }), bottom: r(-1), minWidth: r(17), height: r(15), paddingHorizontal: r(4), borderRadius: r(8), borderWidth: 1.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: LEVEL_BG }, style]}
+      style={[{ position: "absolute", right: r(-3), bottom: r(-1), minWidth: r(17), height: r(15), paddingHorizontal: r(4), borderRadius: r(8), borderWidth: 1.5, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: LEVEL_BG }, style]}
     >
       <Text style={{ color: "#fff", fontSize: r(10), fontWeight: "800", lineHeight: r(12) }}>{level}</Text>
     </View>
@@ -74,7 +75,7 @@ const widthEm = (t: string) => [...t].reduce((n, ch) => n + (/[\u2E80-\u9FFF\uF9
 /**
  * 會員頭像資訊卡（全站共用，杜杜龍 2026-12-07 改版）：頭像在左；右邊第一行「名字＋獎銜」、第二行「年資・會員編號・中心」；獎章在最右邊。
  * 要改外觀只改這個檔案。有傳 onPress 才可點（點名字那一塊：開啟資料編輯）。
- * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像右下角有相機小圖示，換過一次就不再顯示（功能照常、可無限次更換）。
+ * editAvatar（本人的資訊卡：首頁、「我」、至尊模式頁）：點頭像＝更換大頭照（拍照／相簿＋裁切）；還沒在行動大學換過的人，頭像左下角有相機小圖示（右下角固定留給等級泡泡，杜杜龍 2026-12-18），換過一次就不再顯示（功能照常、可無限次更換）。
  */
 export function MemberHeader({ member, onPress, scale = 1, stacked = false, editAvatar = false, photos, onAvatarPress, avatarA11y, jobTitle, hideInfo = false }: { /** 不顯示名字下方的「系統＋中心」那一行（「我」頁下方已有中心膠囊，杜杜龍 2026-12-15）。 */ hideInfo?: boolean; /** 點頭像的無障礙說明（超級管理員點了是「幫他改基本資料」）。 */ avatarA11y?: string; member: Member; /** 職稱（杜杜龍 2026-12-10）：第三行，全部列出、寫不下自動換行，不加「職稱：」。 */ jobTitle?: string | null; onPress?: () => void; scale?: number; /** 姓名一列、獎銜＋獎章一列（至尊模式頁，杜杜龍 2026-11-24）。 */ stacked?: boolean; /** 本人：點頭像可更換大頭照。 */ editAvatar?: boolean; /** 「認識他」頁首用人物封面照時（杜杜龍 2026-12-08）：這個人全部的人物照（還沒加網域的原始網址，第一張＝先顯示的）；用小縮圖、多張自動輪播。 */ photos?: string[]; /** 別人的資訊卡（「認識他」頁）：點頭像要做的事；photo＝點下去那一刻輪播顯示的那張（photos 裡的原始網址）。 */ onAvatarPress?: (photo?: string) => void }) {
   const { c, scheme } = useTheme();
@@ -146,14 +147,13 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
     face
   );
   // 頭像右下角的等級泡泡（杜杜龍 2026-12-13：「我」頁、「認識他」頁也要；沒填年份＝0）。
-  // 本人還沒換過大頭照時右下角是相機小圖示，泡泡就改放左下角，兩個不重疊。
-  const camShown = canEdit && !member.avatarChanged;
+  // 泡泡永遠在右下角（杜杜龍 2026-12-18）；本人還沒換過大頭照時的相機小圖示放左下角，兩個不重疊。
   const lvScale = av / 54;
   const avatar = (
     <View style={{ width: av, height: av }}>
       {avatarCore}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} left={camShown} />
+        <LevelBubble level={seniorityYears(member.joinDate) ?? 0} scale={lvScale} />
       </View>
     </View>
   );
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
   rank: { borderWidth: 1, borderColor: "#e6c48c", backgroundColor: "#fdf0e3", borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2 },
-  cam: { position: "absolute", right: -2, bottom: -2, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  cam: { position: "absolute", left: -2, bottom: -2, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   stack: { flexDirection: "row", alignItems: "center", gap: space.md },
   stackCol: { alignItems: "center", gap: space.sm },
   stackTop: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.lg },

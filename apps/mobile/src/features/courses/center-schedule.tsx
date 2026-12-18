@@ -13,6 +13,7 @@ import { flashText } from "@/ui/flash-notice";
 import { openCenterAlbum } from "./center-album-link";
 import { EdmLightbox } from "./edm-viewer";
 import { artBlocked, useArtGate } from "./art-gate";
+import { swipeSide, touchPoint, type TouchPoint } from "./schedule-swipe";
 
 /**
  * 中心每月課表（杜杜龍 2026-12-11 從五款設計選方案 A「左右切換月份」，取代 2026-11-21 的月份小鈕版）：中心頁封面與廣播公告下方的課表卡——中間大字月份、左右箭頭換月份、課表圖、淡綠地址條（導航）、「看歷年課表 ›」；
@@ -146,7 +147,7 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   const thumb = useThumb();
   const [picked, setPicked] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
-  const swipe = useRef({ x: 0, y: 0, done: false });
+  const swipe = useRef<{ start: TouchPoint | null; swipedAt: number }>({ start: null, swipedAt: 0 });
   const gate = useArtGate(); // 非寰宇限制：不能放大的原因（null＝可以）
   const now = thisYm();
   // 預設顯示本月；本月沒有就用「不晚於本月」最新的一張，再沒有就用最新的。
@@ -175,24 +176,27 @@ export function ScheduleCard({ items, title, address, addressUrl, parking, cente
   );
   // 課表縮圖左右滑動換月份（杜杜龍 2026-12-17）：方向和下面的箭頭一致——往右滑＝左箭頭（較新）、往左滑＝右箭頭（更早）；
   // 橫向滑超過 40 點、而且明顯比直向多才算（上下捲動頁面不會誤換）；滑完那一下不算「點一下放大」。
+  // 2026-12-18 杜杜龍回報「不小心點到課表圖就變成上一個月」：手機網頁版的觸控事件沒有 pageX，原本算出來不是數字、每點一下都被當成往左滑。
+  // 現在手指位置一律用 touchPoint() 讀（App 版、網頁版都讀得到），讀不到就當成「不是滑動」；只有真的左右滑才換月份，點一下＝全螢幕放大（EdmLightbox）。
   const onSwipeStart = (e: GestureResponderEvent) => {
-    swipe.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY, done: false };
+    swipe.current.start = touchPoint(e.nativeEvent);
   };
   const onSwipeEnd = (e: GestureResponderEvent) => {
-    const dx = e.nativeEvent.pageX - swipe.current.x;
-    const dy = e.nativeEvent.pageY - swipe.current.y;
-    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    swipe.current.done = true;
-    const to = dx > 0 ? newer : older;
+    const side = swipeSide(swipe.current.start, touchPoint(e.nativeEvent));
+    swipe.current.start = null;
+    if (!side) return;
+    swipe.current.swipedAt = Date.now();
+    const to = side === "right" ? newer : older;
     if (to) setPicked(to.ym);
   };
   const tapImg = () => {
-    if (swipe.current.done) return void (swipe.current.done = false);
+    // 剛滑完換月份的那一下（半秒內）不算「點一下放大」。
+    if (Date.now() - swipe.current.swipedAt < 500) return;
     if (!artBlocked(gate)) setZoom(true);
   };
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={gate ? `${ymLabel(sel.ym)}課表（${gate}）` : `放大${ymLabel(sel.ym)}課表，左右滑動換月份`} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} onPress={tapImg} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={gate ? `${ymLabel(sel.ym)}課表（${gate}）` : `點一下全螢幕放大${ymLabel(sel.ym)}課表，左右滑動換月份`} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} onPress={tapImg} style={[styles.img, { borderColor: c.border }, ratio[src] ? { aspectRatio: ratio[src] } : null]}>
         <Image source={{ uri: src }} style={StyleSheet.absoluteFill} resizeMode="contain" />
       </Pressable>
       {/* 非寰宇限制：不能放大時，圖下方直接寫原因（杜杜龍 2026-12-16）。 */}

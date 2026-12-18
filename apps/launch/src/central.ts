@@ -50,6 +50,8 @@ export async function isAdmin(sub: string, token: string, extraAdmins = ""): Pro
   return extraAdmins.split(",").map((x) => x.trim()).filter(Boolean).includes(sub);
 }
 
+/** 獎銜資格答案在記憶體裡記多久（10 分鐘）。 */
+const ELIG_MEMO_MS = 600_000;
 /** 獎銜資格（批次）：min_rank 為 none 的課程只需登入；其餘向中央查詢，失敗一律不符合。 */
 async function askEligibility(sub: string, token: string, rules: string[]): Promise<Map<string, boolean> | null> {
   const res = await callCentral(token, "/v1/eligibility/check-batch", {
@@ -64,7 +66,7 @@ async function askEligibility(sub: string, token: string, rules: string[]): Prom
     const allowed = results[i]?.allowed === true;
     out.set(r, allowed);
     // 只快取成功的結果 10 分鐘（規範上限 1 日）；失敗不快取，下次重試。
-    memo.set(`elig:${sub}:${r}`, { value: allowed, until: Date.now() + 600_000 });
+    memo.set(`elig:${sub}:${r}`, { value: allowed, until: Date.now() + ELIG_MEMO_MS });
   });
   return out;
 }
@@ -97,6 +99,22 @@ export async function rankEligibility(sub: string, token: string, minRanks: stri
   const got = await askEligibility(sub, token, missing);
   for (const r of missing) out.set(r, got?.get(r) === true);
   return out;
+}
+
+/**
+ * 單一獎銜資格，分清楚「不符合」和「問不到」（杜杜龍 2026-12-18 回報：還沒綁定 LINE 的人進儲存櫃卡在「誰可以擁有」資格表）：
+ * true／false＝會員中心的答案；null＝會員中心這次沒回應（逾時、斷線、錯誤）——呼叫端不可以把它當成「不符合」顯示給會員。
+ * noMaxAgeMs：快取裡記的「不符合」超過這麼久就不採用、重新問一次（會員剛補好獎銜或剛通過審核，不必等 10 分鐘快取過期才看得到）；
+ *   不給＝照常用快取。「符合」一律照常用快取。儲存櫃頁會每幾秒自動再問，所以給 15 秒，不會每次都打擾會員中心。
+ * 其他地方的獎銜判斷（課程、報名）不受影響，照舊用上面的 rankEligibility。
+ */
+export async function rankEligibilityChecked(sub: string, token: string, minRank: string, noMaxAgeMs = Infinity): Promise<boolean | null> {
+  if (minRank === "none") return true;
+  const hit = memo.get(`elig:${sub}:${minRank}`);
+  // 快取存 10 分鐘（ELIG_MEMO_MS），所以「已經存了多久」＝10 分鐘 −（到期時間 − 現在）。
+  if (hit && hit.until > Date.now() && (hit.value === true || ELIG_MEMO_MS - (hit.until - Date.now()) < noMaxAgeMs)) return hit.value as boolean;
+  const got = await askEligibility(sub, token, [minRank]).catch(() => null);
+  return got ? got.get(minRank) === true : null;
 }
 
 /** 會員在會員中心的第一組會員編號（安麗會員編號，用來當「我的最愛」網址前綴）；查不到回 null。 */

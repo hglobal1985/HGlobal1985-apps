@@ -225,7 +225,8 @@
 ## 相簿資料夾一列幾個自動調整（杜杜龍 2026-12-15）
 - 手機直式一列 2 個；手機橫式、平板、電腦依寬度自動增加（420 起 3 個、640 起 4 個、900 起 5 個，`colsFor`）。
 - 資料夾裡的下一層（例如 Line儲存櫃 裡每位會員的資料夾）用**實際量到的寬度**算（`stripW`），不靠視窗寬度，避免放在照片格裡時被擠成一列一個。
-- **播放控制列改成 YouTube 樣式（杜杜龍 2026-12-15）**：`packages/ui/src/features/player/controls-bar.tsx`＋`seek-bar.tsx`（`youtube` 模式）：黑色半透明底、最上面一條 3px 細時間軸（紅色已播放 `#ff0033`、13px 紅點，拖曳時變粗變大），下一列左邊播放／暫停＋「目前時間 / 總長」，右邊倒退 10 秒、快轉 10 秒、播放速度（測速表）、（小視窗）、全螢幕，圖示用 YouTube 同款造型（react-native-svg 畫）。位置不變：一般在影片正下方、全螢幕疊在影片上。
+- **播放控制列改成 YouTube 樣式（杜杜龍 2026-12-15）**：`packages/ui/src/features/player/controls-bar.tsx`＋`seek-bar.tsx`（`youtube` 模式）：黑色半透明底、最上面一條 3px 細時間軸（紅色已播放 `#ff0033`、13px 紅點，拖曳時變粗變大），下一列左邊播放／暫停＋「目前時間 / 總長」，右邊倒退 10 秒、快轉 10 秒、播放速度（測速表）、（字幕 CC）、全螢幕，圖示用 YouTube 同款造型（react-native-svg 畫）。位置不變：一般在影片正下方、全螢幕疊在影片上。
+- **播放控制列不放「浮動小視窗」按鈕（杜杜龍 2026-12-18 指定移除「不需要它」，不可加回）**：`ControlsBar` 的 `pip` 參數、圖示與 `PlayerControls` 的接線、`engine.canPip()` 都已刪除，所以用這條控制列的每個地方（課程頁、頻道影片頁、教材／儲存櫃影片、繳作業系統）都不會有這顆按鈕。**沒有動到的**：縮小瀏覽器／離開 App 時由系統自動浮出的行為（`engine.web.ts` 的 `autopictureinpicture`、Media Session 的 `enterpictureinpicture`、`togglePip()`／`isPip()`，App 版 `startsPictureInPictureAutomatically`）、授權教學 `PipHelp`、頁面內的迷你播放器（`MiniWindow`）。
 - **相簿資料夾欄數用實際寬度（杜杜龍 2026-12-15）**：`lightbox-library.tsx` 量格子實際寬度（扣掉電腦捲軸）算欄數，直式視窗一列 2 個不再被擠成 1 個。
 
 ## 縮圖做一次就存起來、AVIF 也能縮（杜杜龍 2026-12-15「縮圖優化，直接幫我做最佳的設計」）

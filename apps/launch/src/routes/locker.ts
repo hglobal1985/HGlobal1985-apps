@@ -7,7 +7,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, canOwnLocker, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
 import { fillLinkPreview } from "../core/link-preview.ts";
@@ -75,7 +75,9 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const reqP = pendingBindRequests(ctx.db, s.sub).catch(() => []);
   const friendP = ctx.db.prepare("SELECT 1 AS x FROM line_friends WHERE member_sub = ? LIMIT 1").bind(s.sub).first().catch(() => null);
   for (const pr of [linesP, rowP]) pr.catch(() => undefined); // 前面的步驟提早失敗時，不留下沒人接的錯誤
-  const [eligible, cfg, rankMap] = await Promise.all([canOwnLocker(ctx.env, ctx.db, s.sub, s).catch(() => false), loadConfig(ctx.db), ranks(ctx.db)]);
+  // 資格分三種（杜杜龍 2026-12-18）：會員中心這次沒回應＝還不知道（eligibleUnsure），不可以當成「不符合」——畫面會顯示讀取中並自動再問。
+  const [elig, cfg, rankMap] = await Promise.all([lockerEligibility(ctx.env, ctx.db, s.sub, s).catch(() => "unknown" as const), loadConfig(ctx.db), ranks(ctx.db)]);
+  const eligible = elig === "yes";
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
   let row = await rowP;
   if (eligible && !s.viewAs) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
@@ -83,6 +85,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   return {
     configured: lineConfigured(ctx.env),
     eligible,
+    ...(elig === "unknown" ? { eligibleUnsure: true } : {}),
     minRankName: rankMap.get(lockerGateRank(cfg.app, rankMap))?.name ?? "",
     termsOk: ((await termsP)?.v ?? 0) >= LOCKER_TERMS_VERSION,
     lines: lines.results.map((l) => ({ lineName: l.line_name, boundAt: l.bound_at })),
