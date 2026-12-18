@@ -14,7 +14,7 @@ export const CHAT_PIN_MAX = 5;
 export const CHAT_PAGE = 30;
 export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
-export type ChatFilter = "time" | "unread" | "read";
+export type ChatFilter = "time" | "old" | "unread" | "read";
 
 export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
@@ -51,4 +51,8 @@ export function chatCodeOf(scanned: string): string {
 export type ChatBroadcastFilter = { ranks: string[]; centers: string[]; systems: string[]; years: string[] };
 export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
 /** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
-export type ChatBroadcastInfo = { total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };
+/** 誰能群發（聊天首頁右上角的群發圖示；不能用的人圖示灰色，按了顯示 why）。 */
+export type ChatBroadcastAccess = { ok: boolean; asSec: boolean; why: string };
+/** 聊天首頁搜尋結果：一則含有關鍵字的訊息。 */
+export type ChatSearchHit = { convId: number; seq: number; body: string; at: string; peer: ChatPerson };
+export type ChatBroadcastInfo = { /** true＝用「寰宇總部秘書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };

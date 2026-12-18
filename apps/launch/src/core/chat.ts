@@ -2,7 +2,7 @@
  * 聊天的資料存取（杜杜龍 2026-12-18）。資料庫是獨立的 learn-chat（env.CHAT），規則見 docs/rules/chat.md。
  * 速度原則：清單讀 chat_members 的一頁（未讀數、最後一則都記在那一列）、聊天室讀 chat_msgs 的一頁；任何查詢都不可以掃整個對話的歷史。
  */
-import { CHAT_MSG_PAGE, CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatRoom, type ChatTab, type ChatUnread } from "../contract/chat.ts";
+import { CHAT_MSG_PAGE, CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fail } from "./base.ts";
 
@@ -189,9 +189,11 @@ export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter:
   // 「寰宇總部秘書」那一列另外放最前面（下面），一般清單與釘選都不含它。
   const where = `WHERE m.sub = ?1 AND m.last_at <> '' AND m.peer_sub <> '${CHAT_SECRETARY}' ${tabWhere(tab)} ${filter === "unread" ? "AND m.unread > 0" : filter === "read" ? "AND m.unread = 0" : ""}`;
   const none = cursor === "~none";
+  // 「依時間排序（最舊的在上面）」（杜杜龍 2026-12-18）：同一份清單倒過來排。
+  const old = filter === "old";
   const wantSec = tab === "all" && !cursor && me.sub !== CHAT_SECRETARY;
   const [page, pins, unreadRows, secRow] = await Promise.all([
-    none ? Promise.resolve({ results: [] as ConvRow[] }) : db.prepare(`${LIST_SQL} ${where} AND m.pinned_at IS NULL ${cursor ? `AND m.last_at < ?${base.length + 1}` : ""} ORDER BY m.last_at DESC LIMIT ${CHAT_PAGE + 1}`).bind(...base, ...(cursor ? [cursor] : [])).all<ConvRow>(),
+    none ? Promise.resolve({ results: [] as ConvRow[] }) : db.prepare(`${LIST_SQL} ${where} AND m.pinned_at IS NULL ${cursor ? `AND m.last_at ${old ? ">" : "<"} ?${base.length + 1}` : ""} ORDER BY m.last_at ${old ? "ASC" : "DESC"} LIMIT ${CHAT_PAGE + 1}`).bind(...base, ...(cursor ? [cursor] : [])).all<ConvRow>(),
     cursor ? Promise.resolve({ results: [] as ConvRow[] }) : db.prepare(`${LIST_SQL} ${where} AND m.pinned_at IS NOT NULL ORDER BY m.pinned_at DESC LIMIT ${CHAT_PIN_MAX}`).bind(...base).all<ConvRow>(),
     db.prepare(`${LIST_SQL} WHERE m.sub = ?1 AND m.unread > 0 LIMIT 2000`).bind(me.sub).all<ConvRow>(),
     wantSec ? db.prepare(`${LIST_SQL} WHERE m.sub = ?1 AND m.peer_sub = '${CHAT_SECRETARY}'`).bind(me.sub).first<ConvRow>() : Promise.resolve(null),
@@ -218,7 +220,7 @@ export async function chatUnreadTotal(db: D1Database, sub: string): Promise<numb
  * 打開和某個人的對話（沒有就建立）。只能找「有關係的人」：好友、同中心、上線、下線，或已經聊過的人；
  * 其他人要先掃行動條碼加好友（避免陌生人亂傳訊息）。
  */
-export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live: ChatLive = NO_LIVE): Promise<number> {
+export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live: ChatLive = NO_LIVE, /** 群發（有中心職務的夥伴發給符合條件的會員，杜杜龍 2026-12-18）：不必先是好友。 */ force = false): Promise<number> {
   if (!peerSub || peerSub === me.sub) fail(400, "bad_request", "不能和自己聊天");
   const [a, b] = me.sub < peerSub ? [me.sub, peerSub] : [peerSub, me.sub];
   const old = await db.prepare("SELECT id FROM chat_convs WHERE a_sub = ? AND b_sub = ?").bind(a, b).first<{ id: number }>();
@@ -227,7 +229,7 @@ export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live
   // 任何會員都可以找「寰宇總部秘書」；秘書（角色）也可以主動找任何會員。
   // 全體會員名冊算出來的同中心／上線／下線（對方沒用過聊天）也可以直接聊（杜杜龍 2026-12-18）。
   const liveRel = live.center.includes(peerSub) || live.up.includes(peerSub) || live.down.includes(peerSub);
-  if (!p.rel && !liveRel && peerSub !== CHAT_SECRETARY && me.sub !== CHAT_SECRETARY) fail(403, "not_related", "要先加好友才能聊天");
+  if (!force && !p.rel && !liveRel && peerSub !== CHAT_SECRETARY && me.sub !== CHAT_SECRETARY) fail(403, "not_related", "要先加好友才能聊天");
   const at = iso();
   await db.prepare("INSERT OR IGNORE INTO chat_convs (a_sub, b_sub, created_at) VALUES (?, ?, ?)").bind(a, b, at).run();
   const id = (await db.prepare("SELECT id FROM chat_convs WHERE a_sub = ? AND b_sub = ?").bind(a, b).first<{ id: number }>())!.id;
@@ -246,17 +248,52 @@ const toMsg = (r: MsgRow, me: string): ChatMsgRef => ({ seq: r.seq, mine: r.by_s
  * 聊天室的一頁訊息，並把這個對話標成已讀。
  * before＝往上翻更舊的一頁；after＝只拿這一則之後的新訊息（開著聊天室時定時問）；都沒給＝最新的一頁。訊息一律舊的在前、最新的在下面。
  */
-export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
+export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
   const mine = await myRow(db, me.sub, convId);
-  const sql = o.after != null ? "SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq > ? ORDER BY seq LIMIT 200" : `SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq < ? ORDER BY seq DESC LIMIT ${CHAT_MSG_PAGE + 1}`;
+  const span = o.after == null && o.from != null;
+  const sql = o.after != null ? "SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq > ? ORDER BY seq LIMIT 200" : span ? "SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq < ? AND seq >= ? ORDER BY seq DESC LIMIT 3000" : `SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq < ? ORDER BY seq DESC LIMIT ${CHAT_MSG_PAGE + 1}`;
+  const binds: (string | number)[] = [convId, o.after ?? o.before ?? Number.MAX_SAFE_INTEGER, ...(span ? [Math.max(0, o.from! - 3)] : [])];
   const [msgs, peerRow, peer] = await Promise.all([
-    db.prepare(sql).bind(convId, o.after ?? o.before ?? Number.MAX_SAFE_INTEGER).all<MsgRow>(),
+    db.prepare(sql).bind(...binds).all<MsgRow>(),
     db.prepare("SELECT read_seq FROM chat_members WHERE sub = ? AND conv_id = ?").bind(mine.peer_sub, convId).first<{ read_seq: number }>(),
     personFor(db, me, mine.peer_sub),
   ]);
   if (mine.unread > 0 && !o.before) await db.prepare("UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND conv_id = ?").bind(me.sub, convId).run();
-  const rows = o.after != null ? msgs.results : msgs.results.slice(0, CHAT_MSG_PAGE).reverse();
-  return { id: convId, peer: peer ?? { sub: mine.peer_sub, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: rows.map((r) => toMsg(r, me.sub)), peerRead: peerRow?.read_seq ?? 0, more: o.after == null && msgs.results.length > CHAT_MSG_PAGE };
+  const rows = o.after != null ? msgs.results : span ? [...msgs.results].reverse() : msgs.results.slice(0, CHAT_MSG_PAGE).reverse();
+  const more = o.after == null && (span ? (rows[0]?.seq ?? 0) > 1 : msgs.results.length > CHAT_MSG_PAGE);
+  return { id: convId, peer: peer ?? { sub: mine.peer_sub, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: rows.map((r) => toMsg(r, me.sub)), peerRead: peerRow?.read_seq ?? 0, more };
+}
+
+// ---------- 搜尋（杜杜龍 2026-12-18：右上角放大鏡只搜尋目前這一頁的內容，操作仿 LINE） ----------
+const likeOf = (q: string) => `%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+const cleanQ = (q: string) => q.replace(/\s+/g, " ").trim().slice(0, 50);
+/** 這個聊天室裡含有關鍵字的訊息（只找文字訊息），舊的在前；最多 1000 則。 */
+export async function findInConv(db: D1Database, me: ChatMe, convId: number, q: string): Promise<number[]> {
+  await myRow(db, me.sub, convId);
+  const k = cleanQ(q);
+  if (!k) return [];
+  const { results } = await db.prepare("SELECT seq FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND body LIKE ? ESCAPE '\\' ORDER BY seq LIMIT 1000").bind(convId, likeOf(k)).all<{ seq: number }>();
+  return results.map((r) => r.seq);
+}
+/** 日曆跳日期：這一天（台灣時間）以後的第一則訊息；沒有就跳最後一則之前的最近一則。 */
+export async function seqOnDate(db: D1Database, me: ChatMe, convId: number, ymd: string): Promise<number | null> {
+  await myRow(db, me.sub, convId);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) fail(400, "bad_request", "日期格式不對");
+  const from = new Date(`${ymd}T00:00:00+08:00`).toISOString();
+  const r = (await db.prepare("SELECT seq FROM chat_msgs WHERE conv_id = ? AND at >= ? ORDER BY seq LIMIT 1").bind(convId, from).first<{ seq: number }>()) ?? (await db.prepare("SELECT seq FROM chat_msgs WHERE conv_id = ? ORDER BY seq DESC LIMIT 1").bind(convId).first<{ seq: number }>());
+  return r?.seq ?? null;
+}
+/** 聊天首頁搜尋：我所有對話裡含有關鍵字的文字訊息（新的在前，最多 100 則）。 */
+export async function searchMyMsgs(db: D1Database, me: ChatMe, q: string): Promise<ChatSearchHit[]> {
+  const k = cleanQ(q);
+  if (!k) return [];
+  const { results } = await db
+    .prepare("SELECT m.conv_id, m.seq, m.body, m.at, cm.peer_sub FROM chat_members cm JOIN chat_msgs m ON m.conv_id = cm.conv_id WHERE cm.sub = ? AND m.kind = 'text' AND m.body LIKE ? ESCAPE '\\' ORDER BY m.at DESC LIMIT 100")
+    .bind(me.sub, likeOf(k))
+    .all<{ conv_id: number; seq: number; body: string; at: string; peer_sub: string }>();
+  const people = new Map<string, ChatPerson | null>();
+  for (const sub of new Set(results.map((r) => r.peer_sub))) people.set(sub, await personFor(db, me, sub));
+  return results.map((r) => ({ convId: r.conv_id, seq: r.seq, body: r.body, at: r.at, peer: people.get(r.peer_sub) ?? { sub: r.peer_sub, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 } }));
 }
 
 /**

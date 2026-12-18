@@ -15,6 +15,7 @@ import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
+import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
 /**
  * 聊天頁的「系統」分類（杜杜龍 2026-12-18，取代原本的通知頁卡片介面）：
@@ -27,7 +28,7 @@ import { RoleAvatar } from "./role-avatars";
  * - 「留言」分類（kind="comment"，杜杜龍 2026-12-18）用同一個畫面：只集中顯示留言類的通知（有人回覆、@ 標記、在你的檔案留言…），
  *   這幾種不會在「系統」分類重複出現；一樣不能回覆、打開＝已讀。待辦與審核紀錄只在「系統」。
  */
-export function SystemChat({ kind, top, banner }: { /** system＝系統通知；comment＝留言類通知。 */ kind: "system" | "comment"; /** 聊天頁上方的工具列與分類膠囊。 */ top: ReactNode; /** 開啟手機通知的提醒（聊天頁共用）。 */ banner?: ReactNode }) {
+export function SystemChat({ kind, top, banner, find = null }: { /** system＝系統通知；comment＝留言類通知。 */ kind: "system" | "comment"; /** 聊天頁上方的工具列與分類膠囊。 */ top: ReactNode; /** 開啟手機通知的提醒（聊天頁共用）。 */ banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
   const { c } = useTheme();
   const cc = useChatColors();
   const insets = useSafeAreaInsets();
@@ -66,6 +67,10 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
   // 最新的在最下面：內容變長時，如果原本就在底部（或第一次載入）就捲到最底。
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const stick = useRef(true);
+  // 放大鏡：只在這一位 AI助理的訊息裡找（標題＋內容），下方換成 ︿﹀、第幾筆、日曆。
+  const { place, go: goRow } = useRowScroll(scroller as never);
+  const lf = useLocalFind(all.map((n) => ({ key: n.id, text: `${n.title}\n${n.body ?? ""}`, at: n.createdAt })), find, goRow, stick);
+  const [dateSheet, setDateSheet] = useState(false);
 
   const go = (n: Notice) => {
     if (!n.link) return;
@@ -121,11 +126,11 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
           return (
             <Fragment key={n.id}>
               {newDay ? chip(dayLabel(n.createdAt)) : null}
-              <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+              <View onLayout={place(n.id)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
                 {avatar(newDay)}
                 <Pressable accessibilityRole={n.link ? "button" : "text"} accessibilityLabel={`${who}：${n.title}${n.link ? "，按一下前往查看" : ""}`} disabled={!n.link} onPress={() => go(n)} style={({ pressed }) => [bubbleStyle, { opacity: pressed ? 0.7 : 1 }]}>
-                  <Text selectable style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>{n.title}</Text>
-                  {n.body ? <Text selectable style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>{n.body}</Text> : null}
+                  <Text selectable style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>{lf.k ? <Hl text={n.title} q={lf.k} /> : n.title}</Text>
+                  {n.body ? <Text selectable style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>{lf.k ? <Hl text={n.body} q={lf.k} /> : n.body}</Text> : null}
                   {n.link ? <Text style={{ fontSize: fs - 2, lineHeight: fs + 4, color: cc.link, fontWeight: "600" }}>前往查看 ›</Text> : null}
                 </Pressable>
                 <Text style={{ fontSize: 11, color: cc.meta, paddingBottom: 2 }}>{clockLabel(n.createdAt)}</Text>
@@ -151,9 +156,14 @@ export function SystemChat({ kind, top, banner }: { /** system＝系統通知；
           </>
         ) : null}
       </ScrollView>
+      {find != null ? (
+        <FindBar pos={lf.pos} total={lf.total} onOlder={() => lf.hop(1)} onNewer={() => lf.hop(-1)} onDate={() => setDateSheet(true)} />
+      ) : (
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
         <Text style={{ fontSize: 13, color: cc.hint }}>{sys ? "這是系統通知，不能回覆" : "這裡集中顯示留言通知，不能回覆；要回覆請按「前往查看」"}</Text>
       </View>
+      )}
+      {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={lf.toDate} /> : null}
       {history ? (
         <BottomSheet onClose={() => setHistory(false)}>
           <SheetScroll>

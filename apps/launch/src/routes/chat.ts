@@ -4,7 +4,7 @@ import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { lookupRankCenter, lookupUplines } from "../central.ts";
@@ -31,10 +31,25 @@ async function chatAs(ctx: Ctx) {
   return { ...c, sec, act: sec ? secretaryMe() : c.me };
 }
 /** 目前擔任秘書的會員本人（群發用）；其他人一律擋下。 */
+/**
+ * 誰能群發（杜杜龍 2026-12-18）：目前擔任「寰宇總部秘書」的會員（用秘書身分發），以及**已經設定中心職務的所有夥伴**
+ * （會員中心指派的職務，例如超級管理員、秘書、審核員、會長；或行動大學審核人員裡的會長、音控、小編），用自己的身分發。
+ * 聊天首頁右上角的群發圖示任何人都看得到，不能用的人是灰色，按了顯示 why。
+ */
+const BC_NO_ROLE = "群發只開放給已經設定「中心職務」的夥伴（例如會長、秘書、審核員、音控、小編）。你目前還沒有被設定中心職務，所以不能使用；需要的話請洽你的中心會長或總部秘書幫你設定。";
+async function bcAccess(ctx: Ctx): Promise<{ ok: boolean; asSec: boolean; why: string }> {
+  const s = requireMember(ctx);
+  if (s.viewAs) return { ok: false, asSec: false, why: "「檢視身份」模式只能看，不能群發" };
+  if (ctx.env.CHAT && (await secretaryOf(chatDb(ctx.env))).sub === s.sub) return { ok: true, asSec: true, why: "" };
+  if (s.roles.some((r) => r !== FOUNDER_ROLE)) return { ok: true, asSec: false, why: "" };
+  const duty = await ctx.db.prepare("SELECT 1 AS x FROM review_group_members WHERE member_sub = ? LIMIT 1").bind(s.sub).first<{ x: number }>().catch(() => null);
+  return duty ? { ok: true, asSec: false, why: "" } : { ok: false, asSec: false, why: BC_NO_ROLE };
+}
 async function secHolder(ctx: Ctx) {
   const c = await chatCtx(ctx);
-  if (c.s.viewAs || (await secretaryOf(c.db)).sub !== c.s.sub) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以群發`);
-  return c;
+  const a = await bcAccess(ctx);
+  if (!a.ok) fail(403, "forbidden", a.why);
+  return { ...c, sender: a.asSec ? "" : c.s.sub };
 }
 /**
  * 把訊息裡的檔案編號換成可以看的檔案資料（簽過名的短期網址）。檔案只存在傳送者的 LINE雲頻道，這裡用「他是這個聊天室的成員」放行，
@@ -131,7 +146,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const sp = ctx.url.searchParams;
       const tab = (CHAT_TABS as readonly string[]).includes(sp.get("tab") ?? "") ? (sp.get("tab") as ChatTab) : "all";
       const f = sp.get("filter");
-      const filter: ChatFilter = f === "unread" || f === "read" ? f : "time";
+      const filter: ChatFilter = f === "unread" || f === "read" || f === "old" ? f : "time";
       // 上線／下線名單在背景同步（每 6 小時最多一次），不用先進好友頁。
       if (!sec && ctx.defer) ctx.defer(syncTeam(ctx, db, act).catch(() => undefined));
       const realTab = sec || tab === "system" || tab === "line" ? "all" : tab;
@@ -203,8 +218,27 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act } = await chatAs(ctx);
       const sp = ctx.url.searchParams;
       const num = (k: string) => (sp.has(k) && Number.isSafeInteger(Number(sp.get(k))) ? Number(sp.get(k)) : undefined);
-      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after") });
+      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from") });
       return { ...room, msgs: await withFiles(ctx, room.msgs) };
+    },
+  ],
+  // ── 搜尋（杜杜龍 2026-12-18：只搜尋目前這一頁；聊天室＝這個對話的紀錄，date＝日曆跳到那一天） ──
+  [
+    "GET",
+    /^\/chat\/convs\/(\d+)\/find$/,
+    async (ctx, [id]) => {
+      const { db, act } = await chatAs(ctx);
+      const sp = ctx.url.searchParams;
+      if (sp.has("date")) return { seq: await seqOnDate(db, act, convId(id), sp.get("date") ?? "") };
+      return { seqs: await findInConv(db, act, convId(id), sp.get("q") ?? "") };
+    },
+  ],
+  [
+    "GET",
+    /^\/chat\/search$/,
+    async (ctx) => {
+      const { db, me } = await chatCtx(ctx);
+      return { hits: await searchMyMsgs(db, me, ctx.url.searchParams.get("q") ?? "") };
     },
   ],
   [
@@ -295,11 +329,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
   // ── 秘書群發（杜杜龍 2026-12-18）：只有目前擔任秘書的會員。core/chat-broadcast.ts ──
   [
     "GET",
+    /^\/chat\/broadcast\/access$/,
+    async (ctx) => bcAccess(ctx),
+  ],
+  [
+    "GET",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      await secHolder(ctx);
+      const { sender } = await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
-      return m.broadcastInfo(e.bcDeps(ctx.env));
+      return { ...(await m.broadcastInfo(e.bcDeps(ctx.env), sender)), asSec: !sender };
     },
   ],
   [
@@ -315,11 +354,11 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      const { s } = await secHolder(ctx);
+      const { s, sender } = await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
       const d = e.bcDeps(ctx.env);
       const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown; systems?: unknown; years?: unknown }>(ctx.req);
-      const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b));
+      const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b), sender);
       // 背景分批送；本機沒有佇列就先送一段，其餘由排程接著送。
       if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "chat-bc", id: r.id });
       else await m.runBroadcast(d, r.id, 20_000);

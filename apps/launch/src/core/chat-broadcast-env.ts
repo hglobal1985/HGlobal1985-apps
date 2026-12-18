@@ -10,6 +10,7 @@ export function bcDeps(env: Env): BcDeps {
     chat: env.CHAT!,
     members: async (after, limit) => (await main.prepare("SELECT sub, name, avatar FROM member_profiles WHERE sub > ? AND sub NOT LIKE '@%' AND sub NOT LIKE 'demo-%' ORDER BY sub LIMIT ?").bind(after, limit).all<{ sub: string; name: string; avatar: string }>()).results,
     classify: (subs) => lookupRankCenter(env.CENTRAL_SERVICE_SECRET, subs),
+    skip: async () => (await import("./founder.ts")).founderSubs(main),
     push: async (sub, msg) => {
       const { results } = await main.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(sub).all<{ endpoint: string; p256dh: string; auth: string }>();
       for (const d of results) if ((await sendPush(env, d, msg)) === "gone") await main.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
