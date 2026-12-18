@@ -84,6 +84,8 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
           return (
             <Pressable key={t0} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${CHAT_TAB_LABEL[t]}${n ? `，${n} 則未讀` : ""}${t0 === "center" && on ? `，再按一下切換成${slot === "center" ? "會後會" : "中心"}` : ""}`} onPress={press} style={{ flex: 1, minWidth: 0, paddingHorizontal: 4, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.text : "transparent", borderWidth: 1, borderColor: on ? c.text : c.border }}>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14, fontWeight: "600", color: on ? c.background : c.text }}>{CHAT_TAB_LABEL[t]}</Text>
+              {/* 超迷你三角形：告訴大家這顆可以再按一下切換中心／會後會（杜杜龍 2026-12-18；疊在下緣，不改膠囊高度與字級）。 */}
+              {t0 === "center" ? <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, right: 0, alignItems: "center" }}><Icon name={slot === "center" ? "caret-down" : "caret-up"} size={8} color={on ? c.background : c.textMuted} /></View> : null}
               <View style={{ position: "absolute", top: -6, right: -2 }}><CountDot n={n} /></View>
             </Pressable>
           );
