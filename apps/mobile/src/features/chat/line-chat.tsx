@@ -9,6 +9,7 @@ import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
+import { LinkCard } from "./chat-file";
 import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
 /**
@@ -79,10 +80,14 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
               {m.dir === "out" ? (
                 theirs(
                   <View style={{ gap: 4 }}>
+                    {/* 每一筆網址：可點的連結＋下面一張預覽圖卡（和真人聊天室的 LinkCard 同一個，杜杜龍 2026-12-18 參考 LINE）。 */}
                     {m.body.split("\n").map((u, j) => (
-                      <Text key={j} accessibilityRole="link" onPress={() => void Linking.openURL(u)} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.link, textDecorationLine: "underline" }}>
-                        {hl(u, i)}
-                      </Text>
+                      <View key={j} style={{ gap: 2 }}>
+                        <Text accessibilityRole="link" onPress={() => void Linking.openURL(u)} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.link, textDecorationLine: "underline" }}>
+                          {hl(u, i)}
+                        </Text>
+                        <LinkCard url={u} />
+                      </View>
                     ))}
                   </View>,
                   newDay || prev?.dir !== "out",

@@ -388,7 +388,7 @@ export default function ChatRoomScreen() {
         title={
           <>
           {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts） */}
-          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 36, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 30, height: 44, marginLeft: -6, alignItems: "center", justifyContent: "center" }}>
             <Icon name="chevron-back" size={28} color={c.text} />
           </Pressable>
           <TopTitle

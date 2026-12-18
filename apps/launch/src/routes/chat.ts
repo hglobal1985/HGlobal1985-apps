@@ -10,6 +10,8 @@ import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../cor
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
 import { knownMember } from "../core/sharers.ts";
+import { defaultShareMeta, resolveShareMeta } from "../og.ts";
+import { lockerShareCard } from "../core/locker-code.ts";
 import { ITEM_COLS, addLockerLink, ensureChatFolder, lockerRow, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
@@ -431,7 +433,18 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     // 訊息裡網址的預覽（標題、預覽圖）：同一個網址全站只抓一次；抓不到回 og: null。
     async (ctx) => {
       requireMember(ctx);
-      return { og: await chatLinkOg(chatDb(ctx.env), ctx.url.searchParams.get("u") ?? "").catch(() => null) };
+      // 本站網址：直接算和 LINE 一樣的分享卡（標題、預覽圖；儲存櫃檔案＝會員名字＋檔案縮圖），見 worker.ts。
+      const self = {
+        host: ctx.url.hostname,
+        og: async (u: URL) => {
+          const base = (await resolveShareMeta(ctx.db, u).catch(() => null)) ?? (await defaultShareMeta(ctx.db, u).catch(() => null));
+          const lk = await lockerShareCard(ctx.env, ctx.db, u.pathname, u.origin).catch(() => null);
+          const title = lk?.title || base?.title || "";
+          const image = lk?.image || base?.image || null;
+          return title || image ? { title, image } : null;
+        },
+      };
+      return { og: await chatLinkOg(chatDb(ctx.env), ctx.url.searchParams.get("u") ?? "", self).catch(() => null) };
     },
   ],
   // ---------- 後台：指定誰擔任「寰宇總部祕書」（只有杜杜龍；秘書只有一位、可以換人，對話紀錄跟著角色走） ----------
