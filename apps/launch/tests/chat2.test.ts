@@ -13,7 +13,7 @@ async function setup(...people: ChatMe[]) {
   return db;
 }
 
-test("秘書：每個人「全部」第一列固定是寰宇總部秘書（還沒聊過也有）；不用加好友就能找秘書；不能釘選、取消", async () => {
+test("秘書：每個人「全部」第一列固定是寰宇總部祕書（還沒聊過也有）；不用加好友就能找秘書；不能釘選、取消", async () => {
   const a = who("a", "c1");
   const db = await setup(a);
   const h0 = await chatHome(db, a, "all", "time", "");
@@ -30,7 +30,7 @@ test("秘書：每個人「全部」第一列固定是寰宇總部秘書（還�
   await assert.rejects(addFriendByCode(db, a, "SECRETARY0"), /找不到/, "角色不是會員，不能加好友");
 });
 
-test("秘書：對話跟著角色走——換人擔任，新秘書看得到全部紀錄、可以接著回；會員那邊看到的都是「寰宇總部秘書」", async () => {
+test("秘書：對話跟著角色走——換人擔任，新秘書看得到全部紀錄、可以接著回；會員那邊看到的都是「寰宇總部祕書」", async () => {
   const a = who("a");
   const b = who("b");
   const db = await setup(a, b, who("s1"), who("s2"));

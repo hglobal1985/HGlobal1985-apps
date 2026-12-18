@@ -1,6 +1,6 @@
 import { Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { ChatMsg } from "@/api/client";
-import { Icon } from "@/ui";
+import { Icon, shareIconName } from "@/ui";
 import type { IconName } from "@/ui/icon";
 import { flashText } from "@/ui/flash-notice";
 import { useBackToClose } from "@/lib/back-close";
@@ -19,7 +19,7 @@ export function MsgMenu({ m, y, onPick, onClose }: { m: ChatMsg; /** 按住的�
     { a: "copy", label: "複製", icon: "copy-outline", why: text ? undefined : "照片、影片、檔案不能複製文字" },
     { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: m.mine ? undefined : "只能收回自己傳的訊息" },
     { a: "reply", label: "回覆", icon: "return-up-back-outline" },
-    { a: "share", label: "分享", icon: "share-social-outline", why: text ? undefined : "檔案只存在傳送者自己的 LINE雲頻道，不能分享出去" },
+    { a: "share", label: "分享", icon: shareIconName(), why: text ? undefined : "檔案只存在傳送者自己的 LINE雲頻道，不能分享出去" },
   ];
   const W = Math.min(width - 24, 360);
   const H = 92;

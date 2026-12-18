@@ -29,7 +29,7 @@ export { Dropdown } from "./dropdown";
 export { ELDER_FIELD, ElderTabs } from "./elder-controls";
 export { Select, type SelectBadge, type SelectOption } from "./select";
 export { DateSelect, todayStr } from "./date-select";
-export { ShareIcon, isApplePlatform } from "./share-icon";
+export { ShareIcon, isApplePlatform, shareIconName } from "./share-icon";
 export { FlashHost, showFlash, type FlashContent } from "./flash-notice";
 export { InstallCard } from "./install-card";
 export { InAppBrowserBanner } from "./in-app-banner";

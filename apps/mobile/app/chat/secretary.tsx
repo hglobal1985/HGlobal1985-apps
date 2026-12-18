@@ -8,7 +8,7 @@ import { Button, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 秘書信箱（杜杜龍 2026-12-18，聊天第二階段）：所有會員寫給「寰宇總部秘書」的對話，只有目前擔任秘書的會員進得來。
+ * 秘書信箱（杜杜龍 2026-12-18，聊天第二階段）：所有會員寫給「寰宇總部祕書」的對話，只有目前擔任秘書的會員進得來。
  * 這裡是用「秘書」這個角色的身分看、回（對話跟著角色走，換人擔任紀錄都還在）。一次讀一頁，開著每 10 秒更新第一頁。
  */
 export default function ChatSecretaryBox() {

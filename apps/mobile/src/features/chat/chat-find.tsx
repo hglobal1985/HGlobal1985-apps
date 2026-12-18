@@ -89,18 +89,36 @@ const norm = (s: string) => s.toLowerCase();
 /** 文字裡有沒有關鍵字（不分大小寫）。 */
 export const hasWord = (text: string, q: string) => !!q.trim() && norm(text).includes(norm(q.trim()));
 
-/** 把關鍵字標出來：bubble＝黃色底（聊天泡泡）；list＝綠色字（搜尋結果清單）。 */
-export function Hl({ text, q, mode = "bubble" }: { text: string; q: string; mode?: "bubble" | "list" }): ReactNode {
+/** 關鍵字在文字裡出現幾次（不分大小寫；搜尋「第幾筆 / 共幾筆」以出現次數計，不是以訊息則數計，杜杜龍 2026-12-18）。 */
+export function countWord(text: string, q: string): number {
+  const k = norm(q.trim());
+  if (!k) return 0;
+  const low = norm(text);
+  let n = 0;
+  for (let at = low.indexOf(k); at >= 0; at = low.indexOf(k, at + k.length)) n++;
+  return n;
+}
+
+/** 目前這一筆（橘色那一個）在網頁上的元素編號：︿﹀ 跳的時候直接把它捲到畫面正中間。 */
+export const FIND_CUR_ID = "chat-find-cur";
+
+/**
+ * 把關鍵字標出來：bubble＝黃色底（聊天泡泡）；list＝綠色字（搜尋結果清單）。
+ * cur＝這段文字裡第幾個（0 起算）是「目前這一筆」：橘色底，︿﹀ 跳的就是它。
+ */
+export function Hl({ text, q, mode = "bubble", cur }: { text: string; q: string; mode?: "bubble" | "list"; cur?: number }): ReactNode {
   const k = q.trim();
   if (!k) return text;
   const low = norm(text);
   const kl = norm(k);
   const out: ReactNode[] = [];
   let i = 0;
+  let n = 0;
   for (let at = low.indexOf(kl); at >= 0; at = low.indexOf(kl, i)) {
     if (at > i) out.push(text.slice(i, at));
+    const on = cur === n++;
     out.push(
-      <Text key={at} style={mode === "bubble" ? { backgroundColor: "#FFF27A", color: "#111111" } : { color: CHAT_COLOR.green }}>
+      <Text key={at} nativeID={on ? FIND_CUR_ID : undefined} style={mode === "bubble" ? { backgroundColor: on ? "#FF9F1C" : "#FFF27A", color: "#111111" } : { color: CHAT_COLOR.green }}>
         {text.slice(at, at + k.length)}
       </Text>,
     );
@@ -108,6 +126,23 @@ export function Hl({ text, q, mode = "bubble" }: { text: string; q: string; mode
   }
   if (i < text.length) out.push(text.slice(i));
   return out;
+}
+
+/**
+ * 把「目前這一筆」精準捲到畫面正中間（網頁：直接找橘色那一個字；找不到或在手機 App 上，才用那一則的位置大略捲過去）。
+ */
+export function scrollToCur(fallback: () => void) {
+  if (Platform.OS !== "web" || typeof document === "undefined") return fallback();
+  // 畫面還沒換成新的那一筆以前，舊的橘色字還在：等到換成新的那一個才捲（最多等約半秒）。
+  const stale = document.getElementById(FIND_CUR_ID);
+  let tries = 8;
+  const tick = () => {
+    const el = document.getElementById(FIND_CUR_ID);
+    if (el && (el !== stale || tries <= 0)) return el.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (tries-- > 0) return void setTimeout(tick, 60);
+    fallback();
+  };
+  setTimeout(tick, 30);
 }
 
 /** 輸入停手 0.3 秒後才用（問伺服器用）。 */
@@ -147,22 +182,26 @@ export const useInsets = () => useSafeAreaInsets();
  */
 export function useLocalFind(items: { key: string | number; text: string; at: string }[], find: string | null, go: (key: string | number) => void, stick: { current: boolean }) {
   const k = useSettled(find ?? "").trim();
-  const hits = find == null || !k ? [] : items.filter((i) => hasWord(i.text, k)).map((i) => i.key);
-  const sig = hits.join(",");
+  // 一個「出現的地方」算一筆：同一則出現兩次就是兩筆（key＋這一則裡第幾個）。
+  const hits: { key: string | number; n: number }[] = [];
+  if (find != null && k) for (const i of items) for (let n = 0, c = countWord(i.text, k); n < c; n++) hits.push({ key: i.key, n });
+  const sig = hits.map((h) => `${h.key}:${h.n}`).join(",");
   const [pos, setPos] = useState(0);
+  const show = (h: { key: string | number }) => {
+    stick.current = false;
+    scrollToCur(() => go(h.key));
+  };
   useEffect(() => {
     if (!hits.length) return setPos(0);
     setPos(1);
-    stick.current = false;
-    go(hits[hits.length - 1]!);
+    show(hits[hits.length - 1]!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
   const hop = (d: 1 | -1) => {
     const p = pos + d;
     if (p < 1 || p > hits.length) return;
     setPos(p);
-    stick.current = false;
-    go(hits[hits.length - p]!);
+    show(hits[hits.length - p]!);
   };
   const toDate = (ymd: string) => {
     const from = new Date(`${ymd}T00:00:00+08:00`).getTime();
@@ -171,5 +210,9 @@ export function useLocalFind(items: { key: string | number; text: string; at: st
     stick.current = false;
     go(it.key);
   };
-  return { k: find == null ? "" : k, pos, total: hits.length, hop, toDate };
+  /** 目前這一筆：哪一則、那一則裡第幾個（給 Hl 的 cur）。 */
+  const cur = pos > 0 ? hits[hits.length - pos] ?? null : null;
+  /** 某一則的某段文字要標第幾個：before＝同一則前面幾段文字已經有幾個（例如標題裡的）。 */
+  const curIn = (key: string | number, before = 0) => (cur && cur.key === key ? cur.n - before : undefined);
+  return { k: find == null ? "" : k, pos, total: hits.length, hop, toDate, curIn };
 }

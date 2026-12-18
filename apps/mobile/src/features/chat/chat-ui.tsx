@@ -1,5 +1,6 @@
 import { Image, Text, View } from "react-native";
-import { resolveUrl } from "@/api/client";
+import { resolveUrl, type ChatBadge } from "@/api/client";
+import { StaticRankBadge } from "@/features/rank-badge";
 import { useTheme } from "@/theme/theme";
 import { Icon } from "@/ui";
 
@@ -18,7 +19,24 @@ export function useChatColors() {
 }
 
 /** 圓形頭像；沒有照片顯示名字第一個字。 */
-export function ChatAvatar({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部秘書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
+/**
+ * 聊天裡所有頭像：獎銜獎章圖疊在照片內部的右上角、突出照片外約 20%（杜杜龍 2026-12-18：比照留言板 features/comments/comment-board.tsx）。
+ * 獎章寬＝頭像的 48%（54 的頭像約 26，和留言板主留言一樣）。
+ */
+export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Parameters<typeof ChatFace>[0]) {
+  if (!badge?.url) return <ChatFace {...p} />;
+  const w = Math.max(16, Math.round(p.size * 0.48));
+  return (
+    <View style={{ width: p.size, height: p.size }}>
+      <ChatFace {...p} />
+      <View pointerEvents="none" style={{ position: "absolute", top: -Math.round(w * 0.2), right: -Math.round(w * 0.2) }}>
+        <StaticRankBadge url={badge.url} art={badge.art} width={w} maxHeight={Math.round(w * 1.4)} />
+      </View>
+    </View>
+  );
+}
+
+function ChatFace({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部祕書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
   const { c } = useTheme();
   if (system)
     return (
@@ -29,7 +47,7 @@ export function ChatAvatar({ url, name, size, secretary, system }: { url: string
   if (secretary)
     return (
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E3E6EA", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部秘書" />
+        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部祕書" />
       </View>
     );
   if (url) return <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />;

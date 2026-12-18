@@ -18,7 +18,7 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map
 const seen = new Map<string, { sig: string; at: number; code: string }>();
 export const clearChatMemo = () => (seen.clear(), (secMemo = null));
 
-// ---------- 寰宇總部秘書（一個角色；由杜杜龍在後台指定哪位會員擔任） ----------
+// ---------- 寰宇總部祕書（一個角色；由杜杜龍在後台指定哪位會員擔任） ----------
 let secMemo: { sub: string; name: string; at: number } | null = null;
 /** 目前擔任秘書的會員（沒設定＝空字串）。同一台伺服器 60 秒內不重查。 */
 export async function secretaryOf(db: D1Database): Promise<{ sub: string; name: string }> {
@@ -187,7 +187,7 @@ export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter:
   const lr = liveRelOf(live);
   const tabLive = tab === "center" ? live.center : tab === "amg" ? (live.amg ?? []) : tab === "up" ? live.up : tab === "down" ? live.down : [...lr.keys()];
   const base: unknown[] = tab === "all" ? [me.sub] : [me.sub, me.centerKey, JSON.stringify(tabLive)];
-  // 「寰宇總部秘書」那一列另外放最前面（下面），一般清單與釘選都不含它。
+  // 「寰宇總部祕書」那一列另外放最前面（下面），一般清單與釘選都不含它。
   const where = `WHERE m.sub = ?1 AND m.last_at <> '' AND m.peer_sub <> '${CHAT_SECRETARY}' ${tabWhere(tab)} ${filter === "unread" ? "AND m.unread > 0" : filter === "read" ? "AND m.unread = 0" : ""}`;
   const none = cursor === "~none";
   // 「依時間排序（最舊的在上面）」（杜杜龍 2026-12-18）：同一份清單倒過來排。
@@ -228,7 +228,7 @@ export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live
   const old = await db.prepare("SELECT id FROM chat_convs WHERE a_sub = ? AND b_sub = ?").bind(a, b).first<{ id: number }>();
   if (old) return old.id;
   const p = (await personFor(db, me, peerSub)) ?? fail(404, "not_found", "找不到這位會員");
-  // 任何會員都可以找「寰宇總部秘書」；秘書（角色）也可以主動找任何會員。
+  // 任何會員都可以找「寰宇總部祕書」；秘書（角色）也可以主動找任何會員。
   // 全體會員名冊算出來的同中心／上線／下線（對方沒用過聊天）也可以直接聊（杜杜龍 2026-12-18）。
   const liveRel = live.center.includes(peerSub) || live.up.includes(peerSub) || live.down.includes(peerSub) || !!live.amg?.includes(peerSub);
   if (!force && !p.rel && !liveRel && peerSub !== CHAT_SECRETARY && me.sub !== CHAT_SECRETARY) fail(403, "not_related", "要先加好友才能聊天");
@@ -290,8 +290,17 @@ export async function findInConv(db: D1Database, me: ChatMe, convId: number, q: 
   await myRow(db, me.sub, convId);
   const k = cleanQ(q);
   if (!k) return [];
-  const { results } = await db.prepare(`SELECT seq FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND ${NOT_RECALLED} AND body LIKE ? ESCAPE '\\' ORDER BY seq LIMIT 1000`).bind(convId, likeOf(k)).all<{ seq: number }>();
-  return results.map((r) => r.seq);
+  const { results } = await db.prepare(`SELECT seq, body FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND ${NOT_RECALLED} AND body LIKE ? ESCAPE '\\' ORDER BY seq LIMIT 1000`).bind(convId, likeOf(k)).all<{ seq: number; body: string }>();
+  // 一個「出現的地方」算一筆（杜杜龍 2026-12-18：同一則出現兩次要算 2）：同一則出現幾次，編號就重複幾次。
+  const kl = k.toLowerCase();
+  const out: number[] = [];
+  for (const r of results) {
+    const low = r.body.toLowerCase();
+    let n = 0;
+    for (let at = low.indexOf(kl); at >= 0; at = low.indexOf(kl, at + kl.length)) n++;
+    for (let i = 0; i < Math.max(1, n); i++) out.push(r.seq);
+  }
+  return out;
 }
 /** 日曆跳日期：這一天（台灣時間）以後的第一則訊息；沒有就跳最後一則之前的最近一則。 */
 export async function seqOnDate(db: D1Database, me: ChatMe, convId: number, ymd: string): Promise<number | null> {
@@ -342,6 +351,28 @@ export async function sendMsg(db: D1Database, me: ChatMe, convId: number, o: { k
   ]);
   const row = (await db.prepare("SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND by_sub = ? AND at = ? ORDER BY seq DESC LIMIT 1").bind(convId, me.sub, at).first<MsgRow>())!;
   return { msg: toMsg(row, me.sub), to: mine.peer_sub };
+}
+
+/** 分享（轉傳）訊息一次最多幾則、給幾位。 */
+export const CHAT_FWD_MAX = { msgs: 20, people: 500 };
+/**
+ * 分享訊息給其他聊天好友（杜杜龍 2026-12-18，仿 LINE「選擇訊息 › 分享」）：把選的訊息用我的名義一則一則傳到每一位的對話。
+ * 檔案訊息只轉傳檔案編號（檔案仍只在原傳送者的 LINE雲頻道，不存第二份）；收回的不轉。回傳實際送到的人（不能聊的人略過）。
+ */
+export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, seqs: number[], to: string[], live: ChatLive = NO_LIVE): Promise<string[]> {
+  await myRow(db, me.sub, fromConv);
+  const want = [...new Set(seqs.filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, CHAT_FWD_MAX.msgs);
+  if (!want.length) fail(400, "bad_request", "請先選要分享的訊息");
+  const { results } = await db.prepare(`SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq IN (SELECT value FROM json_each(?)) AND ${NOT_RECALLED} ORDER BY seq`).bind(fromConv, JSON.stringify(want)).all<MsgRow>();
+  if (!results.length) fail(400, "bad_request", "選的訊息已經收回了");
+  const done: string[] = [];
+  for (const sub of [...new Set(to)].filter((x) => x && x !== me.sub).slice(0, CHAT_FWD_MAX.people)) {
+    const conv = await openConv(db, me, sub, live).catch(() => 0);
+    if (!conv) continue;
+    for (const r of results) await sendMsg(db, me, conv, { kind: r.kind, body: r.body, ref: r.ref });
+    done.push(sub);
+  }
+  return done;
 }
 
 /**

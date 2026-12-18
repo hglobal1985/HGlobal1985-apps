@@ -1,10 +1,10 @@
 /** 行動大學 API 路由：聊天（杜杜龍 2026-12-18；規則見 docs/rules/chat.md）。 */
 import type { Handler } from "../api-core.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
+import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -22,9 +22,16 @@ async function chatCtx(ctx: Ctx) {
   return { s, db, me, code };
 }
 /**
- * 同上，但網址帶 as=sec 時改用「寰宇總部秘書」這個角色的身分（秘書信箱）：只有目前擔任秘書的會員可以，其他人一律擋下。
+ * 同上，但網址帶 as=sec 時改用「寰宇總部祕書」這個角色的身分（秘書信箱）：只有目前擔任秘書的會員可以，其他人一律擋下。
  * act＝實際要用的身分（一般＝自己）；sec＝是不是用秘書身分。
  */
+/** 推播給一位會員（寫給秘書的＝推給目前擔任秘書的會員）；沒有開通知的裝置就沒有。 */
+async function pushTo(ctx: Ctx, db: ReturnType<typeof chatDb>, to: string, title: string, body: string, link = "/notices"): Promise<void> {
+  const target = to === CHAT_SECRETARY ? (await secretaryOf(db)).sub : to;
+  if (!target) return;
+  const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
+  for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+}
 /** 對方的獎銜徽章圖（角色、訪客、查不到就沒有）。 */
 async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url: string; art: ReturnType<typeof badgeArtOf>; label: string } | null> {
   const s = ctx.session;
@@ -36,6 +43,19 @@ async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url
   const b = f?.(null, label);
   return b?.url ? { url: b.url, art: badgeArtOf(b), label } : null;
 }
+/** 聊天裡每個頭像右上角的獎銜獎章圖（杜杜龍 2026-12-18：比照留言板）：用看的人自己選的獎章樣式，一次查好整批。 */
+async function withBadges(ctx: Ctx, people: (ChatPerson | undefined | null)[]): Promise<void> {
+  const s = ctx.session;
+  if (!s || s.kind !== "central") return;
+  const list = people.filter((p): p is ChatPerson => !!p && !!p.rankLabel && !p.sub.startsWith("@"));
+  if (!list.length) return;
+  const f = await viewerBadgeLookup(s.token, s.sub).catch(() => null);
+  if (!f) return;
+  for (const p of list) {
+    const b = f(null, p.rankLabel);
+    if (b?.url) p.badge = { url: b.url, art: badgeArtOf(b) };
+  }
+}
 async function chatAs(ctx: Ctx) {
   const c = await chatCtx(ctx);
   const sec = ctx.url.searchParams.get("as") === "sec";
@@ -44,7 +64,7 @@ async function chatAs(ctx: Ctx) {
 }
 /** 目前擔任秘書的會員本人（群發用）；其他人一律擋下。 */
 /**
- * 誰能群發（杜杜龍 2026-12-18）：目前擔任「寰宇總部秘書」的會員（用秘書身分發），以及**已經設定中心職務的所有夥伴**
+ * 誰能群發（杜杜龍 2026-12-18）：目前擔任「寰宇總部祕書」的會員（用秘書身分發），以及**已經設定中心職務的所有夥伴**
  * （會員中心指派的職務，例如超級管理員、秘書、審核員、會長；或行動大學審核人員裡的會長、音控、小編），用自己的身分發。
  * 聊天首頁右上角的群發圖示任何人都看得到，不能用的人是灰色，按了顯示 why。
  */
@@ -171,6 +191,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         delete home.secretary;
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }
+      await withBadges(ctx, home.convs.map((v) => v.peer));
       return home;
     },
   ],
@@ -183,7 +204,9 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 第一次（還沒同步過）等它做完，名單才完整；之後在背景更新。
       if ((await teamAge(db, me.sub)) === Infinity) await sync;
       else if (ctx.defer) ctx.defer(sync);
-      return chatFriends(db, me, code, await liveOf(ctx, db, me));
+      const r = await chatFriends(db, me, code, await liveOf(ctx, db, me));
+      await withBadges(ctx, [...r.friends, ...r.center, ...r.amg, ...r.up, ...r.down]);
+      return r;
     },
   ],
   [
@@ -288,6 +311,31 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { msg };
     },
   ],
+  // 選擇訊息 › 分享給聊天好友（杜杜龍 2026-12-18，仿 LINE）：可以複選訊息、複選很多位；人多時在背景慢慢送。
+  [
+    "POST",
+    /^\/chat\/convs\/(\d+)\/forward$/,
+    async (ctx, [id]) => {
+      const { db, act, sec } = await chatAs(ctx);
+      const b = await readJson<{ seqs?: unknown; to?: unknown }>(ctx.req);
+      const seqs = Array.isArray(b.seqs) ? b.seqs.filter((x): x is number => typeof x === "number") : [];
+      const to = Array.isArray(b.to) ? b.to.filter((x): x is string => typeof x === "string").slice(0, CHAT_FWD_MAX.people) : [];
+      if (!seqs.length) fail(400, "bad_request", "請先選要分享的訊息");
+      if (!to.length) fail(400, "bad_request", "請先勾選要分享給誰");
+      const live = sec ? undefined : await liveOf(ctx, db, act);
+      const job = (async () => {
+        const done = await forwardMsgs(db, act, convId(id), seqs, to, live);
+        for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`).catch(() => undefined);
+        return done.length;
+      })();
+      // 人少就等送完再回（失敗看得到）；人多就背景送。
+      if (to.length * seqs.length > 40 && ctx.defer) {
+        ctx.defer(job.catch(() => undefined));
+        return { sent: to.length, background: true };
+      }
+      return { sent: await job, background: false };
+    },
+  ],
   // 長按訊息 › 收回（只能收回自己的；資料庫原文永久保留，畫面顯示「已收回訊息」）
   [
     "POST",
@@ -317,7 +365,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { og: await chatLinkOg(chatDb(ctx.env), ctx.url.searchParams.get("u") ?? "").catch(() => null) };
     },
   ],
-  // ---------- 後台：指定誰擔任「寰宇總部秘書」（只有杜杜龍；秘書只有一位、可以換人，對話紀錄跟著角色走） ----------
+  // ---------- 後台：指定誰擔任「寰宇總部祕書」（只有杜杜龍；秘書只有一位、可以換人，對話紀錄跟著角色走） ----------
   [
     "GET",
     /^\/admin\/chat-secretary$/,

@@ -4,7 +4,7 @@ import { fail, iso } from "./base.ts";
 import { newCode, openConv, secretaryMe, sendMsg } from "./chat.ts";
 
 /**
- * 秘書群發（杜杜龍 2026-12-18）：秘書一鍵把同一則訊息，以「寰宇總部秘書」的身分發給全體會員，或依獎銜、中心篩選的會員。
+ * 秘書群發（杜杜龍 2026-12-18）：秘書一鍵把同一則訊息，以「寰宇總部祕書」的身分發給全體會員，或依獎銜、中心篩選的會員。
  * 收件人＝**所有已註冊的會員**（在行動大學登入過的會員，名冊是主資料庫的 member_profiles；不論有沒有打開過聊天），符合篩選身分的一律收到。
  * 獎銜、中心、培訓系統、加入年份每次向中央讀（members/lookup，記憶體快取 10 分鐘，不寫資料庫）。
  * 每位收件人收到的是他和秘書那個對話裡的一則訊息（會員可以直接回覆秘書），**並且一律推播到手機**（杜杜龍 2026-12-18：強制推播）。
@@ -95,7 +95,7 @@ export async function runBroadcast(d: BcDeps, id: number, budgetMs: number): Pro
   const b = await db.prepare("SELECT id, body, ranks, centers, systems, years, cursor, status, by_sub, by_name, sender FROM chat_broadcasts WHERE id = ?").bind(id).first<{ id: number; body: string; ranks: string; centers: string; systems: string; years: string; cursor: string; status: string; by_sub: string; by_name: string; sender: string }>();
   if (!b || b.status === "done") return true;
   const f: ChatBroadcastFilter = { ranks: JSON.parse(b.ranks) as string[], centers: JSON.parse(b.centers) as string[], systems: JSON.parse(b.systems || "[]") as string[], years: JSON.parse(b.years || "[]") as string[] };
-  // 秘書群發用「寰宇總部秘書」；有中心職務的夥伴用自己的身分（對方回覆就是回給他本人）。
+  // 秘書群發用「寰宇總部祕書」；有中心職務的夥伴用自己的身分（對方回覆就是回給他本人）。
   const self = b.sender ? await db.prepare("SELECT name, avatar, center_key, center_label, rank_label FROM chat_people WHERE sub = ?").bind(b.sender).first<{ name: string; avatar: string; center_key: string; center_label: string; rank_label: string }>() : null;
   const sec = b.sender ? { sub: b.sender, name: self?.name || b.by_name, avatar: self?.avatar ?? "", centerKey: self?.center_key ?? "", centerLabel: self?.center_label ?? "", rankLabel: self?.rank_label ?? "" } : secretaryMe();
   const skip = b.sender ? ((await d.skip?.()) ?? new Set<string>()) : new Set<string>();

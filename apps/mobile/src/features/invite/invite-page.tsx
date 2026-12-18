@@ -7,7 +7,7 @@ import { breakAtSlash, shareLink, URL_WRAP_STYLE } from "@/lib/share";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, Icon, LoadingView, Screen } from "@/ui";
+import { AppText, Button, Card, ErrorView, Icon, LoadingView, Screen, shareIconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
 /** GET /me/invites 的回應（launch core/invite.ts 的 inviteStats＋專屬連結）。 */
@@ -85,7 +85,7 @@ export function InviteStatsBody({ inline }: { /** 嵌在「我」頁分隔線下
           <AppText variant="headline">我的專屬註冊連結</AppText>
           {url ? (
             <>
-              <Button label="分享我的專屬註冊連結" icon="share-social-outline" onPress={() => void share()} fullWidth />
+              <Button label="分享我的專屬註冊連結" icon={shareIconName()} onPress={() => void share()} fullWidth />
               <View style={{ alignItems: "center" }}>
                 <QrCode value={url} size={200} />
               </View>

@@ -16,10 +16,12 @@ export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
 export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge };
+/** 頭像右上角的獎銜獎章圖。 */
+export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
 export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">, number>;
-/** 聊天首頁。secretary＝「寰宇總部秘書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
+/** 聊天首頁。secretary＝「寰宇總部祕書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
 export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean };
 export type ChatMsgKind = "text" | "image" | "video" | "file" | "link";
 /** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
@@ -30,9 +32,9 @@ export type ChatReply = { seq: number; name: string; text: string };
 export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean };
 /** 連結預覽（標題、預覽圖網址、網域）。 */
 export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
-/** 「寰宇總部秘書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
+/** 「寰宇總部祕書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
 export const CHAT_SECRETARY = "@secretary";
-export const CHAT_SECRETARY_NAME = "寰宇總部秘書";
+export const CHAT_SECRETARY_NAME = "寰宇總部祕書";
 /** 後台「聊天秘書」設定頁。 */
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
 export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
@@ -58,4 +60,4 @@ export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; cent
 export type ChatBroadcastAccess = { ok: boolean; asSec: boolean; why: string };
 /** 聊天首頁搜尋結果：一則含有關鍵字的訊息。 */
 export type ChatSearchHit = { convId: number; seq: number; body: string; at: string; peer: ChatPerson };
-export type ChatBroadcastInfo = { /** true＝用「寰宇總部秘書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };
+export type ChatBroadcastInfo = { /** true＝用「寰宇總部祕書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };

@@ -33,15 +33,13 @@ export function useChatNav(): NavState {
   );
 }
 
-export function ChatTopBar({ title, current, onTab, onSearch, onRefresh, spin, top = 0 }: {
+export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
   /** 左邊：聊天首頁＝「聊天▾」，聊天室＝對方名字＋獎銜徽章圖。 */
   title: ReactNode;
   /** 目前選中的分類（聊天室裡沒有選中的）。 */
   current: ChatTab | null;
   onTab: (t: ChatTab) => void;
   onSearch: () => void;
-  onRefresh: () => void;
-  spin?: boolean;
   top?: number;
 }) {
   const { c } = useTheme();
@@ -65,9 +63,6 @@ export function ChatTopBar({ title, current, onTab, onSearch, onRefresh, spin, t
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={bc?.ok ? "群發訊息" : `群發訊息（目前不能用：${bc?.why ?? "讀取中"}）`} onPress={() => (bc?.ok ? router.push("/chat/broadcast" as never) : flashText(bc?.why ?? "正在確認你能不能群發，請稍等一下再按"))} hitSlop={8} style={[btn, { opacity: bc?.ok ? 1 : 0.35 }]}>
           <Icon name="megaphone-outline" size={26} color={c.text} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="重新整理" disabled={spin} onPress={onRefresh} hitSlop={8} style={[btn, { opacity: spin ? 0.4 : 1 }]}>
-          <Icon name="refresh-outline" size={26} color={c.text} />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="加好友" onPress={() => router.push("/chat/add" as never)} hitSlop={8} style={btn}>
           <Icon name="person-add-outline" size={26} color={c.text} />
@@ -102,8 +97,9 @@ export function TopTitle({ name, badge, onPress, label }: { name: string; badge?
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
-      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
+      {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
       {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
+      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
     </Pressable>
   );
 }

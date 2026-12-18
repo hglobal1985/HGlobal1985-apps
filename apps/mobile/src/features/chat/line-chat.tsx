@@ -31,7 +31,7 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   const { place, go } = useRowScroll(scroller as never);
   const lf = useLocalFind(msgs.map((m, i) => ({ key: i, text: m.body, at: m.at })), find, go, stick);
   const [dateSheet, setDateSheet] = useState(false);
-  const hl = (t: string) => (lf.k ? <Hl text={t} q={lf.k} /> : t);
+  const hl = (t: string, i: number) => (lf.k ? <Hl text={t} q={lf.k} cur={lf.curIn(i)} /> : t);
   const chip = (label: string) => (
     <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
       <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
@@ -76,12 +76,12 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
             <Fragment key={i}>
               {newDay ? chip(dayLabel(m.at)) : null}
               {m.dir === "out" ? (
-                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{hl(m.body)}</Text>, newDay || prev?.dir !== "out", m.at, i)
+                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{hl(m.body, i)}</Text>, newDay || prev?.dir !== "out", m.at, i)
               ) : (
                 <View onLayout={place(i)} style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
                   <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
                   <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.mine }}>
-                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{hl(m.body)}</Text>
+                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{hl(m.body, i)}</Text>
                   </View>
                 </View>
               )}

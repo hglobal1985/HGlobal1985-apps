@@ -4,7 +4,7 @@ import { shareLink } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { itemShareHref } from "./locker-util";
 import { resolveUrl, type LockerItem } from "@/api/client";
-import { AppText, Button, LoadingLadybug, NoticeBox } from "@/ui";
+import { AppText, Button, LoadingLadybug, NoticeBox, shareIconName } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 
@@ -58,7 +58,7 @@ export function TextViewSheet({ item, onClose }: { item: LockerItem; onClose: ()
           <Button variant="secondary" label="複製全文" icon="copy-outline" disabled={text === null} onPress={() => void copy()} fullWidth />
         </View>
         <View style={{ flex: 1 }}>
-          <Button variant="secondary" label="分享" icon="share-outline" onPress={() => void shareLink(item.name.replace(/\.txt$/i, ""), itemShareHref(item)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} fullWidth />
+          <Button variant="secondary" label="分享" icon={shareIconName()} onPress={() => void shareLink(item.name.replace(/\.txt$/i, ""), itemShareHref(item)).then((r) => (r === "copied" ? flashText("已複製連結") : undefined), () => undefined)} fullWidth />
         </View>
       </View>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />

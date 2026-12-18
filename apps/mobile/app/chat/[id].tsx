@@ -3,12 +3,12 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } f
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
+import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
 import { CHAT_COLOR, ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
-import { DateJumpSheet, FindBar, FindHeader, Hl, useRowScroll, useSettled } from "@/features/chat/chat-find";
+import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles, type UploadStep } from "@/features/locker/locker-upload";
 import { leavePage } from "@/lib/nav-trail";
 import { backToChatHome } from "@/features/chat/chat-return";
@@ -26,12 +26,14 @@ import { flashText } from "@/ui/flash-notice";
 
 const URL_RE = /(https?:\/\/[^\s]+)/g;
 /** 訊息文字：只有網址會變成可以點的連結（日期、時間、電話都不會，杜杜龍 2026-12-18）。 */
-function MsgText({ text, mine, q }: { text: string; mine: boolean; /** 搜尋中：關鍵字黃色底。 */ q?: string }) {
+function MsgText({ text, mine, q, cur }: { text: string; mine: boolean; /** 搜尋中：關鍵字黃色底。 */ q?: string; /** 這一則裡第幾個是「目前這一筆」（橘色）。 */ cur?: number }) {
   const cc = useChatColors();
   const parts = text.split(URL_RE);
+  // 每一段前面已經有幾個關鍵字（網址那一段也算，和伺服器的計數一致）。
+  const before = parts.map((_, i) => (q ? parts.slice(0, i).reduce((a, p) => a + countWord(p, q), 0) : 0));
   return (
     <Text style={{ fontSize: 16, lineHeight: 22, color: mine ? cc.mineInk : cc.ink }}>
-      {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: mine ? "#1155CC" : cc.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : <Fragment key={i}>{q ? <Hl text={p} q={q} /> : p}</Fragment>))}
+      {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: mine ? "#1155CC" : cc.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : <Fragment key={i}>{q ? <Hl text={p} q={q} cur={cur == null ? undefined : cur - before[i]!} /> : p}</Fragment>))}
     </Text>
   );
 }
@@ -40,7 +42,7 @@ function MsgText({ text, mine, q }: { text: string; mine: boolean; /** 搜尋中
 let mineOnce: Promise<LockerMine> | null = null;
 const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
 
-function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, q, onLayout, onMenu, onQuote }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void }) {
+function Bubble({ m, read, peerName, peerAvatar, peerBadge, showAvatar, secretary, onView, q, cur, onLayout, onMenu, onQuote }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; /** 對方頭像右上角的獎章。 */ peerBadge?: ChatBadge | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; /** 搜尋：這一則裡第幾個是目前這一筆。 */ cur?: number; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void }) {
   const cc = useChatColors();
   const meta = (
     <View style={{ alignItems: m.mine ? "flex-end" : "flex-start", justifyContent: "flex-end", paddingBottom: 2 }}>
@@ -66,14 +68,14 @@ function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, 
             <Text numberOfLines={2} style={{ fontSize: 13, color: ink, opacity: 0.7 }}>{m.reply.text}</Text>
           </Pressable>
         ) : null}
-        <MsgText text={m.body} mine={m.mine} q={q} />
+        <MsgText text={m.body} mine={m.mine} q={q} cur={cur} />
       </View>
       {link ? <LinkCard url={link} /> : null}
     </Pressable>
   );
   return (
     <View onLayout={onLayout} style={{ flexDirection: "row", justifyContent: m.mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar url={peerAvatar} name={peerName} size={36} secretary={secretary} /> : null}</View>{bubble}{meta}</>}
+      {m.mine ? <>{meta}{bubble}</> : <><View style={{ width: 36, alignSelf: "flex-start" }}>{showAvatar ? <ChatAvatar url={peerAvatar} name={peerName} size={36} secretary={secretary} badge={peerBadge} /> : null}</View>{bubble}{meta}</>}
     </View>
   );
 }
@@ -83,7 +85,7 @@ function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, 
  * 一次只讀一頁（40 則），往上按「看更早的訊息」再讀一頁；開著的時候每 3 秒只問「有沒有新的」。訊息不能刪除。
  */
 export default function ChatRoomScreen() {
-  // as=sec＝用「寰宇總部秘書」的身分（秘書信箱；只有目前擔任秘書的會員進得來）。
+  // as=sec＝用「寰宇總部祕書」的身分（秘書信箱；只有目前擔任秘書的會員進得來）。
   // find／seq：從聊天首頁的搜尋結果點進來＝直接進入搜尋、跳到那一則（杜杜龍 2026-12-18）。
   const { id, as, find, seq: seqParam } = useLocalSearchParams<{ id: string; as?: string; find?: string; seq?: string }>();
   const sec = as === "sec";
@@ -192,7 +194,7 @@ export default function ChatRoomScreen() {
     }
   };
   /** 捲到某一則；還沒讀進來（太舊）就先把中間的訊息一次讀進來。 */
-  const jump = async (seq: number) => {
+  const jump = async (seq: number, exact = false) => {
     stick.current = false;
     const first = msgsRef.current[0]?.seq;
     if (first != null && seq < first) {
@@ -204,7 +206,8 @@ export default function ChatRoomScreen() {
         return flashText((e as Error).message);
       }
     }
-    go(seq);
+    if (exact) scrollToCur(() => go(seq));
+    else go(seq);
   };
   // 打字停 0.3 秒就搜尋；預設跳到最新的那一則（從首頁點進來的就跳到點的那一則）。
   useEffect(() => {
@@ -221,7 +224,7 @@ export default function ChatRoomScreen() {
         want.current = null;
         const idx = w != null && r.seqs.includes(w) ? r.seqs.indexOf(w) : r.seqs.length - 1;
         setPos(r.seqs.length - idx);
-        void jump(r.seqs[idx]!);
+        void jump(r.seqs[idx]!, true);
       })
       .catch((e: Error) => alive && flashText(e.message));
     return () => {
@@ -233,8 +236,11 @@ export default function ChatRoomScreen() {
     const p = pos + d;
     if (p < 1 || p > hits.length) return;
     setPos(p);
-    void jump(hits[hits.length - p]!);
+    void jump(hits[hits.length - p]!, true);
   };
+  // 目前這一筆：哪一則、那一則裡第幾個（同一則出現兩次＝兩筆，伺服器把編號重複給）。
+  const curIdx = pos > 0 ? hits.length - pos : -1;
+  const curHit = curIdx >= 0 && hits[curIdx] != null ? { seq: hits[curIdx]!, n: hits.slice(0, curIdx).filter((x) => x === hits[curIdx]).length } : null;
   const toDate = async (ymd: string) => {
     try {
       const r = await api<{ seq: number | null }>("GET", `${path}/find?date=${ymd}${q ? `&${q}` : ""}`);
@@ -317,28 +323,6 @@ export default function ChatRoomScreen() {
       flashText((e as Error).message);
     }
   };
-  // 重新整理：重新讀這個對話（最新一頁）。
-  const [spin, setSpin] = useState(false);
-  const reload = async () => {
-    setSpin(true);
-    try {
-      const from = Math.max(0, (msgsRef.current[0]?.seq ?? 1) - 1);
-      const r = await api<ChatRoom>("GET", `${path}?after=${from}${q ? `&${q}` : ""}`);
-      setPeerRead(r.peerRead);
-      setMsgs((old) => {
-        const fresh = new Map(r.msgs.map((m) => [m.seq, m]));
-        const all = [...old.filter((m) => !fresh.has(m.seq)), ...r.msgs].sort((x, y) => x.seq - y.seq);
-        msgsRef.current = all;
-        if (all.length) lastSeq.current = all[all.length - 1]!.seq;
-        return all;
-      });
-      flashText("已重新整理");
-    } catch (e) {
-      flashText((e as Error).message);
-    } finally {
-      setSpin(false);
-    }
-  };
   // 左上角返回：秘書代回的對話回秘書信箱；其他一律回聊天首頁「全部」並捲到這一位（杜杜龍 2026-12-18，features/chat/chat-return.ts）。
   const back = () => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id)));
   const peer = room?.peer;
@@ -354,8 +338,6 @@ export default function ChatRoomScreen() {
         current={null}
         onTab={(t) => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id), t))}
         onSearch={() => room && setFinding(true)}
-        onRefresh={() => void reload()}
-        spin={spin || !room}
         title={
           <>
           {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts） */}
@@ -363,7 +345,7 @@ export default function ChatRoomScreen() {
             <Icon name="chevron-back" size={28} color={c.text} />
           </Pressable>
           <TopTitle
-            name={`${peer?.name ?? ""}${sec && peer ? "（秘書信箱）" : ""}`}
+            name={`${peer?.name ?? ""}${sec && peer ? "（祕書代回）" : ""}`}
             label={peer ? `看${peer.name}的個人頁` : "對方"}
             onPress={peer && !peerIsSec ? () => router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never) : undefined}
             badge={room?.peerBadge ? <StaticRankBadge url={room.peerBadge.url} art={room.peerBadge.art} label={room.peerBadge.label} width={26} maxHeight={40} /> : undefined}
@@ -401,7 +383,7 @@ export default function ChatRoomScreen() {
                     <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{dayLabel(m.at)}</Text>
                   </View>
                 ) : null}
-                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} onMenu={finding || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
+                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} cur={finding && curHit && curHit.seq === m.seq ? curHit.n : undefined} onMenu={finding || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} peerBadge={room.peerBadge} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
               </Fragment>
             );
           })}
