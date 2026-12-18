@@ -1,10 +1,10 @@
-/* global document, window, parent, ResizeObserver */
+/* global document, window, parent, navigator, screen, ResizeObserver */
 // 寰宇行動大學：App 內看 Word／PowerPoint（杜杜龍 2026-12-17「撤銷微軟的外掛，改用其他的開源外掛」）。
 // 這支程式跑在「隔離的小框」裡（沒有登入資料、不能連任何網路），由外面的頁面把檔案內容傳進來畫出來。
 // Word 用套件 docx-preview（Apache-2.0）；簡報（PowerPoint）是自己寫的顯示程式 ./pptx-render.mjs（只用 jszip（MIT）解壓縮）。打包方式見 ../build-office-frame.mjs。
 import { renderAsync } from "docx-preview";
 import { renderPptx } from "./pptx-render.mjs";
-import { ZMAX, colsFor, minZoom, pinchStep } from "./zoom-logic.mjs";
+import { ZMAX, colsFor, minZoom, pinchStep, tabletMode } from "./zoom-logic.mjs";
 
 const root = document.getElementById("root");
 let zoom = 1; // 使用者選的倍數
@@ -15,10 +15,13 @@ const tell = (m) => parent.postMessage({ hgOffice: 1, ...m }, "*");
 const ZMIN = 0.1; // Word 的最小倍數；簡報的最小倍數看螢幕寬度（zmin）
 const GAP = 8;
 const deckOf = () => (preview ? null : root.querySelector(".hg-pptx"));
-/** 簡報縮到 100% 以下＝小縮圖牆：一列放幾張（50%＝2 張、30%＝3 張…；手機直放最多 3 張，規則在 zoom-logic.mjs）。 */
-const cols = () => (deckOf() ? colsFor(zoom, window.innerWidth) : 1);
-/** 目前這份文件能縮到的最小倍數：簡報＝手機直放一排 3 頁的程度（杜杜龍 2026-12-18）；Word 維持 10%。 */
-const zmin = () => (deckOf() ? minZoom(window.innerWidth) : ZMIN);
+const TOUCH = (navigator.maxTouchPoints ?? 0) > 0 || "ontouchstart" in window;
+/** 平板直放／橫放（不是平板＝空字串）：平板一排最多 5／6 頁（杜杜龍 2026-12-18），規則在 zoom-logic.mjs。 */
+const tab = () => tabletMode({ touch: TOUCH, sw: screen.width, sh: screen.height, vw: window.innerWidth, vh: window.innerHeight });
+/** 簡報縮到 100% 以下＝小縮圖牆：一列放幾張（50%＝2 張、30%＝3 張…；手機直放最多 3 張、平板直放 5 張、橫放 6 張，規則在 zoom-logic.mjs）。 */
+const cols = () => (deckOf() ? colsFor(zoom, window.innerWidth, tab()) : 1);
+/** 目前這份文件能縮到的最小倍數：簡報＝手機直放一排 3 頁、平板直放 5 頁、橫放 6 頁的程度（杜杜龍 2026-12-18）；Word 維持 10%。 */
+const zmin = () => (deckOf() ? minZoom(window.innerWidth, tab()) : ZMIN);
 const resetDeck = (deck) => {
   const pw = deck && deck.firstElementChild ? deck.firstElementChild.offsetWidth : 0;
   if (pw) deck.style.cssText = `width:${pw}px;padding:8px;box-sizing:content-box;`;
@@ -177,7 +180,7 @@ window.addEventListener("touchmove", (e) => {
     pinch.d = d;
     return;
   }
-  const r = pinchStep(pinch, d / pinch.d, { vw: window.innerWidth, wall: !!deckOf(), zmin: zmin() });
+  const r = pinchStep(pinch, d / pinch.d, { vw: window.innerWidth, tab: tab(), wall: !!deckOf(), zmin: zmin() });
   if (!r) return;
   if (r.rebase) pinch.d = d;
   if (r.rebase) pinch.z = r.z;

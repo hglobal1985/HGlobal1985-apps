@@ -1,12 +1,12 @@
-// 文件檢視器「放大縮小」的規則（杜杜龍 2026-12-18：最小＝手機直放一排 3 頁；兩指開合不要輕輕一動就跳 2～3 級）。
+// 文件檢視器「放大縮小」的規則（杜杜龍 2026-12-18：最小＝手機直放一排 3 頁；平板直放 5 頁、橫放 6 頁；兩指開合不要輕輕一動就跳 2～3 級）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-expect-error 這支是給瀏覽器小框用的 .mjs，沒有型別檔
-import { STEP, STEP_NEXT, colsFor, maxCols, minZoom, pinchStep } from "../scripts/office-frame/zoom-logic.mjs";
+import { STEP, STEP_NEXT, THUMB_MIN, colsFor, maxCols, minZoom, pinchStep, tabletMode } from "../scripts/office-frame/zoom-logic.mjs";
 
 type P = { z: number; live: boolean; stepped: boolean };
 type R = { z: number; rebase: boolean; live: boolean; stepped: boolean } | null;
-const step = pinchStep as (p: P, r: number, o: { vw: number; wall: boolean; zmin: number }) => R;
+const step = pinchStep as (p: P, r: number, o: { vw: number; tab?: string; wall: boolean; zmin: number }) => R;
 const phone = { vw: 390, wall: true, zmin: 0.3 };
 
 test("手機直放（360～440 寬）最小就是一排 3 頁、拉桿最左邊 30%", () => {
@@ -18,13 +18,60 @@ test("手機直放（360～440 寬）最小就是一排 3 頁、拉桿最左邊 
   }
 });
 
-test("螢幕越寬一排放越多（縮圖大小跟手機差不多），最多 10 頁", () => {
-  assert.equal(maxCols(820), 6); // iPad 直放
-  assert.equal(maxCols(1180), 9); // iPad 橫放
+test("不是平板（手機橫放、電腦）：螢幕越寬一排放越多（縮圖大小跟手機差不多），最多 10 頁", () => {
+  assert.equal(maxCols(820), 6);
+  assert.equal(maxCols(1180), 9);
   assert.equal(maxCols(2400), 10);
   for (const vw of [820, 1180, 2400]) assert.equal(colsFor(minZoom(vw), vw), maxCols(vw), `寬 ${vw} 拉桿最左邊＝一排最多頁`);
   // 兩指換級用的倍數（1÷頁數）一定不小於拉桿最小值
   for (let vw = 300; vw <= 2600; vw += 10) assert.ok(1 / maxCols(vw) >= minZoom(vw), `寬 ${vw}`);
+});
+
+test("平板的判斷跟全站一樣：觸控而且螢幕短邊 ≥600；直放橫放看目前畫面", () => {
+  assert.equal(tabletMode({ touch: true, sw: 820, sh: 1180, vw: 820, vh: 1000 }), "port"); // iPad 直放
+  assert.equal(tabletMode({ touch: true, sw: 820, sh: 1180, vw: 1180, vh: 640 }), "land"); // iPad 橫放（iPad 的螢幕寬高不跟著轉）
+  assert.equal(tabletMode({ touch: true, sw: 1280, sh: 800, vw: 1280, vh: 620 }), "land"); // 安卓平板橫放
+  assert.equal(tabletMode({ touch: true, sw: 390, sh: 844, vw: 390, vh: 700 }), "", "手機直放不是平板");
+  assert.equal(tabletMode({ touch: true, sw: 844, sh: 390, vw: 844, vh: 300 }), "", "手機橫放不算平板");
+  assert.equal(tabletMode({ touch: false, sw: 1920, sh: 1080, vw: 1400, vh: 800 }), "", "電腦（非觸控）不是平板");
+  assert.equal(tabletMode(undefined), "");
+});
+
+test("平板直放最小一排 5 頁（拉桿最左邊 20%）、橫放 6 頁（15%），每頁都比手機的縮圖大", () => {
+  for (const vw of [744, 768, 810, 820, 834, 1024]) {
+    assert.equal(maxCols(vw, "port"), 5, `直放寬 ${vw}`);
+    assert.equal(minZoom(vw, "port"), 0.2, `直放寬 ${vw}`);
+    assert.equal(colsFor(minZoom(vw, "port"), vw, "port"), 5);
+    assert.equal(colsFor(0.1, vw, "port"), 5, "就算收到更小的倍數也不會超過 5 頁");
+    assert.ok(vw / 5 > THUMB_MIN, `直放寬 ${vw} 每頁比手機的縮圖大`);
+  }
+  for (const vw of [1024, 1080, 1133, 1180, 1194, 1280, 1366]) {
+    assert.equal(maxCols(vw, "land"), 6, `橫放寬 ${vw}`);
+    assert.equal(minZoom(vw, "land"), 0.15, `橫放寬 ${vw}`);
+    assert.equal(colsFor(minZoom(vw, "land"), vw, "land"), 6);
+    assert.equal(colsFor(0.2, vw, "land"), 5);
+    assert.ok(vw / 6 > THUMB_MIN, `橫放寬 ${vw} 每頁比手機的縮圖大`);
+  }
+  // 兩指換級用的倍數（1÷頁數）一定不小於拉桿最小值
+  for (const tab of ["port", "land"]) for (let vw = 300; vw <= 1600; vw += 10) assert.ok(1 / maxCols(vw, tab) >= minZoom(vw, tab), `${tab} 寬 ${vw}`);
+});
+
+test("平板畫面很窄（分割畫面、小平板）：照寬度算，縮圖不會比手機的還小", () => {
+  assert.equal(maxCols(320, "port"), 3);
+  assert.equal(maxCols(507, "port"), 4);
+  assert.equal(maxCols(600, "port"), 5);
+  assert.equal(maxCols(590, "land"), 5);
+  assert.equal(maxCols(700, "land"), 5);
+});
+
+test("平板兩指捏小：一次換一級，到這個方向的上限就停", () => {
+  const port = { vw: 820, tab: "port", wall: true, zmin: 0.2 };
+  assert.deepEqual(step({ z: 1 / 4, live: false, stepped: false }, 1 / STEP, port), { z: 1 / 5, rebase: true, live: false, stepped: true });
+  assert.equal(step({ z: 1 / 5, live: false, stepped: false }, 0.3, port), null, "直放 5 頁就是最小");
+  const land = { vw: 1180, tab: "land", wall: true, zmin: 0.15 };
+  assert.deepEqual(step({ z: 1 / 5, live: false, stepped: false }, 1 / STEP, land), { z: 1 / 6, rebase: true, live: false, stepped: true });
+  assert.equal(step({ z: 1 / 6, live: false, stepped: false }, 0.3, land), null, "橫放 6 頁就是最小");
+  assert.equal(step({ z: 0.15, live: false, stepped: false }, 0.3, land), null);
 });
 
 test("拉桿倍數對應的頁數：95% 以上是一頁一頁看，以下是縮圖牆", () => {
