@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState, type ElementRef, type ReactNode } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi } from "@/state/session";
@@ -12,6 +12,7 @@ import { RoleAvatar } from "./role-avatars";
 import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
 /**
+ * 2026-12-18 杜杜龍更正：這裡**只顯示上傳成功的每一筆網址**（可以點開），我打的字、機器人的說明、[照片] 標示都不顯示（後端 lineLinksOnly 先挑好）。
  * 聊天頁的「LINE助理」分類（杜杜龍 2026-12-18）：我和 LINE 官方帳號「寰宇行動大學」互傳的紀錄，畫面和真人聊天室一樣：
  * 我傳的在右邊（綠色）、LINE助理回的在左邊（人像頭像）、依日期分隔、最新的在最下面（打開自動捲到最底）。
  * 紀錄從 2026-12-18 開始記（以前的 LINE 沒有留紀錄）；照片、影片、檔案只顯示「[照片]」這類標示，檔案在 LINE雲頻道。
@@ -64,7 +65,7 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
         {data && !msgs.length
           ? theirs(
               <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>
-                {data.bound ? "我是 AI助理(LINE)。從現在開始，你在 LINE 官方帳號「寰宇行動大學」傳的訊息和我的回覆，都會同步顯示在這裡。" : "你還沒有綁定 LINE。到 LINE 加「寰宇行動大學」官方帳號為好友並完成綁定後，你們的對話就會同步顯示在這裡。"}
+                {data.bound ? "我是 AI助理(LINE)。你在 LINE 官方帳號「寰宇行動大學」上傳成功的每一個檔案，網址都會列在這裡。" : "你還沒有綁定 LINE。到 LINE 加「寰宇行動大學」官方帳號為好友並完成綁定後，你們的對話就會同步顯示在這裡。"}
               </Text>,
               true,
             )
@@ -76,7 +77,18 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
             <Fragment key={i}>
               {newDay ? chip(dayLabel(m.at)) : null}
               {m.dir === "out" ? (
-                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{hl(m.body, i)}</Text>, newDay || prev?.dir !== "out", m.at, i)
+                theirs(
+                  <View style={{ gap: 4 }}>
+                    {m.body.split("\n").map((u, j) => (
+                      <Text key={j} accessibilityRole="link" onPress={() => void Linking.openURL(u)} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.link, textDecorationLine: "underline" }}>
+                        {hl(u, i)}
+                      </Text>
+                    ))}
+                  </View>,
+                  newDay || prev?.dir !== "out",
+                  m.at,
+                  i,
+                )
               ) : (
                 <View onLayout={place(i)} style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
                   <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>

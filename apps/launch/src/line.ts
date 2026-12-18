@@ -469,6 +469,8 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
             if (extra.length || pubText) {
               bind.last_reply_at = new Date().toISOString();
               await db.prepare("UPDATE line_binds SET last_reply_at = ? WHERE line_user_id = ?").bind(bind.last_reply_at, userId).run();
+              // 聊天「LINE助理」要記下這則網址（杜杜龍 2026-12-18：那裡只顯示上傳成功的網址）；整批上傳可能在別的執行個體回覆，這裡再登記一次回覆對象。
+              if (ev.replyToken) replyUser.set(ev.replyToken, userId);
               await reply(env, ev.replyToken, pubText || (single ? `按此開啟檔案 👉 ${textLink}` : `按此開啟我的儲存櫃 👉 ${link}`), extra);
             } else if (results.length) await say(batchReplyText(results, where, link));
           }
