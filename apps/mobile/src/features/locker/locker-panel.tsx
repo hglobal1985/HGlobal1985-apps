@@ -18,11 +18,13 @@ import { saveLockerSnap, warmLocker } from "./locker-snap";
 
 /**
  * 「我 › Line儲存櫃」（杜杜龍 2026-12-11）：
- * ①還沒綁定 LINE：兩個步驟一次只顯示一步（加官方帳號好友 → 在 LINE 點官方帳號回覆的綁定連結；杜杜龍 2026-12-15：會員、非會員一律按連結綁定，不再傳會員編號）；綁好後這裡幾秒內自動換成儲存櫃。
+ * ①還沒綁定 LINE（不論獎銜夠不夠、也不論問不問得到資格；杜杜龍 2026-12-18：「還沒綁定的人一進來第一個看到的就是加好友的紅色按鈕」）：
+ *   兩個步驟一次只顯示一步（加官方帳號好友 → 在 LINE 點官方帳號回覆的綁定連結；杜杜龍 2026-12-15：會員、非會員一律按連結綁定，不再傳會員編號）；
+ *   綁好後這裡幾秒內自動換成②或③。獎銜還沒到門檻的人，綁定步驟「下面」才接著說明獎銜到了才開始存檔＋資格表。
  * ②自己的儲存櫃（白金以上自動有）；LINE 傳進來一律放自己的（共同協作者 2026-12-16 已永久移除）。
- * ③不符合資格：說明怎麼才能用。
- * ④還不知道資格（杜杜龍 2026-12-18，`eligibleUnsure`＝會員中心一時沒回應）：不可以顯示③的資格表（以前會，符合資格的人就卡在那裡、
- *   看不到「加好友」）；顯示讀取中、每 4 秒自動再問，問到就換成①或③。超過 12 秒還問不到才顯示「網站正在升級中」。
+ * ③已綁定、但獎銜還沒到門檻：顯示「LINE 已綁定」＋資格表＋「解除 LINE 綁定」（他們沒有儲存櫃設定 ⚙ 可以解除）。
+ * ④已綁定、還不知道資格（`eligibleUnsure`＝會員中心一時沒回應）：不可以顯示資格表；顯示讀取中、每 4 秒自動再問，問到就換成②或③。
+ *   超過 12 秒還問不到才顯示「網站正在升級中」。
  * 目前看哪個儲存櫃、哪個資料夾記在網址（?lo=、?lf=），瀏覽器上一頁可以退回上一層。
  */
 export function LockerPanel() {
@@ -44,9 +46,9 @@ export function LockerPanel() {
   const configured = !!data?.configured;
   // 自動再看一次（畫面不用離開再回來）：
   // ①還不知道資格（會員中心一時沒回應）：每 4 秒再問，問到就換成正確的畫面（杜杜龍 2026-12-18）。
-  // ②還沒綁定：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換成儲存櫃）。
-  // ③資格不符：每 20 秒再問一次（剛補好獎銜、剛通過審核的人，不用離開這一頁就會換成「加好友」）。
-  const pollMs = !data ? 0 : unsure ? 4000 : !eligible ? 20_000 : linked || !configured ? 0 : 4000;
+  // ②還沒綁定（不論獎銜）：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換畫面）。
+  // ③已綁定、獎銜還沒到門檻：每 20 秒再問一次（剛補好獎銜、剛通過審核的人，不用離開這一頁就會換成儲存櫃）。
+  const pollMs = !data ? 0 : unsure || (!linked && configured) ? 4000 : !eligible ? 20_000 : 0;
   useEffect(() => {
     if (!pollMs) return;
     const t = setInterval(reload, pollMs);
@@ -95,35 +97,36 @@ export function LockerPanel() {
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
-      {unsure ? (
-        // 還不知道資格（杜杜龍 2026-12-18）：不顯示資格表；已經有儲存櫃的人照常看下面的儲存櫃，其他人先看讀取中。
+      {!bound ? (
+        // 還沒綁定（杜杜龍 2026-12-18）：不論獎銜夠不夠、問不問得到資格，第一個看到的都是綁定步驟（紅色「加好友」）。
+        <>
+          {/* 還沒綁定的介紹（杜杜龍 2026-12-16）：綁定精靈上面先強調「永遠不會過期」。 */}
+          <LockerForever />
+          <Card style={{ paddingVertical: space.md }}>
+            {/* 綁定兩步驟，一次只顯示一步（杜杜龍 2026-12-15）：①加好友 ②在 LINE 點綁定連結。 */}
+            <BindWizard step={wiz} setStep={setWiz} configured={data.configured} addFriendUrl={data.addFriendUrl} qr={Platform.OS === "web" && lay.size !== "compact"} onAsk={askLink} />
+          </Card>
+          {/* 確定獎銜還沒到門檻（問不到資格時不顯示）：可以先綁，但要老實說獎銜到了才開始存；資格表放在綁定步驟下面。 */}
+          {!unsure && !data.eligible ? (
+            <>
+              <NoticeBox text={`可以先綁定 LINE。獎銜達到「${data.minRankName || "指定獎銜"}」以上，用 LINE 傳的東西才會開始存進${LOCKER_NAME}。`} />
+              <LockerQualify />
+            </>
+          ) : null}
+        </>
+      ) : unsure ? (
+        // 已綁定、還不知道資格（杜杜龍 2026-12-18）：不顯示資格表；已經有儲存櫃的人照常看下面的儲存櫃，其他人先看讀取中。
         owner ? null : unsureLong ? <UpgradingView compact onRetry={reload} /> : <LoadingLadybug />
       ) : !data.eligible ? (
-        // 不符合資格（杜杜龍 2026-12-16）：先大大強調「永遠不會過期」鼓勵使用，再列出資格與各獎銜容量。
+        // 已綁定、獎銜還沒到門檻：先大大強調「永遠不會過期」，再列出資格與各獎銜容量（杜杜龍 2026-12-16）。
+        // 沒有儲存櫃的人（先綁定、獎銜還沒到）另外說明「已經綁好、獎銜到了自動開始存」，並把解除綁定放這裡（他們沒有儲存櫃設定 ⚙）。
         <>
+          {owner ? null : <NoticeBox tone="success" text={`LINE 已綁定。獎銜達到「${data.minRankName || "指定獎銜"}」以上，用 LINE 傳的東西就會自動存進${LOCKER_NAME}。`} />}
           <LockerForever />
           <LockerQualify />
+          {owner ? null : <Button variant="secondary" label="解除 LINE 綁定" onPress={() => void unbind()} fullWidth />}
         </>
-      ) : (
-        // 綁定成功後整個綁定區塊隱藏（杜杜龍 2026-12-11）；解除綁定移到儲存櫃設定（⚙）。
-        bound ? null : (
-        <>
-        {/* 還沒綁定的介紹（杜杜龍 2026-12-16）：綁定精靈上面先強調「永遠不會過期」。 */}
-        <LockerForever />
-        <Card style={{ paddingVertical: space.md }}>
-          {bound ? (
-            <>
-            </>
-          ) : (
-            <>
-              {/* 綁定兩步驟，一次只顯示一步（杜杜龍 2026-12-15）：①加好友 ②在 LINE 點綁定連結。 */}
-              <BindWizard step={wiz} setStep={setWiz} configured={data.configured} addFriendUrl={data.addFriendUrl} qr={Platform.OS === "web" && lay.size !== "compact"} onAsk={askLink} />
-            </>
-          )}
-        </Card>
-        </>
-        )
-      )}
+      ) : null}
       {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
     </View>
   );

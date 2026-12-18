@@ -6,7 +6,7 @@ import { rankEligibility, rankEligibilityChecked, setCentralFetch } from "../src
 // 原因：會員中心一時沒回應時，資格被當成「不符合」。現在分三種：符合／不符合／問不到（null）；問不到不可以當成不符合。
 const ISS = "https://id.hglobal1985.com";
 
-test("儲存櫃資格：會員中心沒回應＝問不到（null），不是不符合；快取裡的「不符合」會重新問", async () => {
+test("儲存櫃資格：會員中心沒回應＝問不到（null），不是不符合；快取裡的「不符合」過期就重新問", async () => {
   let mode: "down" | "throw" | "no" | "yes" = "down";
   let asked = 0;
   setCentralFetch(async (url) => {
@@ -18,30 +18,33 @@ test("儲存櫃資格：會員中心沒回應＝問不到（null），不是不�
   });
 
   // 會員中心回錯誤、或連線逾時：回 null（還不知道），而且不記進快取。
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", true), null);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 0), null);
   mode = "throw";
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", true), null);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 0), null);
   assert.equal(asked, 2, "失敗不快取，每次都重問");
 
   // 會員中心明確說不符合：false。
   mode = "no";
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", true), false);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 0), false);
   assert.equal(asked, 3);
   // 其他地方（課程、報名）照舊用快取：10 分鐘內不重問。
   assert.equal((await rankEligibility("m_new", "tok", ["Percent_3"])).get("Percent_3"), false);
   assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3"), false);
   assert.equal(asked, 3, "沒有要求重問時用快取");
 
-  // 會員剛補好獎銜：儲存櫃頁（recheckNo）不採用快取裡的「不符合」，重新問就拿到「符合」。
+  // 會員剛補好獎銜：儲存櫃頁每幾秒自動再問，剛問到的「不符合」15 秒內先用快取（不必每次都打擾會員中心）…
   mode = "yes";
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", true), true);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 15_000), false);
+  assert.equal(asked, 3, "「不符合」還很新，先用快取");
+  // …超過時間就不採用、重新問，拿到「符合」（這裡用 0 代表已經超過）。
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 0), true);
   assert.equal(asked, 4);
   // 「符合」照常用快取，不再打擾會員中心；之後會員中心斷線也不影響。
   mode = "down";
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", true), true);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "Percent_3", 0), true);
   assert.equal(asked, 4);
 
   // 不設門檻（none）不用問。
-  assert.equal(await rankEligibilityChecked("m_new", "tok", "none", true), true);
+  assert.equal(await rankEligibilityChecked("m_new", "tok", "none", 0), true);
   assert.equal(asked, 4);
 });
