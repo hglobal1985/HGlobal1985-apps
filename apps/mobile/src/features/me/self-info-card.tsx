@@ -4,6 +4,7 @@ import { FOUNDER_TITLE, MemberHeader } from "@/features/member-header";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { Pill } from "@/ui";
+import { selfPillLabels } from "./self-pill-labels";
 
 /**
  * 本人的個人資訊卡（套件元件，杜杜龍 2026-12-10）：「我」頁、我的最愛（主人頁與分享出去的公開頁）、首頁、至尊模式頁共用。
@@ -31,11 +32,11 @@ export function SelfInfoCard({ jobTitle, withPills, ...props }: Omit<ComponentPr
  * 有中心時名片列不再寫中心文字，中心只用這裡的中心膠囊顯示。
  */
 export function SelfPills({ member }: { member: ComponentProps<typeof MemberHeader>["member"] }) {
-  const titles = member.titles ?? [];
   return (
     <View style={styles.pills}>
       {/* 「寰宇創辦人」金黃色膠囊已移除（杜杜龍 2026-12-15）；創辦人的特殊權限不變。 */}
-      {titles.some((t) => t !== FOUNDER_TITLE) ? titles.filter((t) => t !== FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />) : titles.includes(FOUNDER_TITLE) ? null : <Pill label={member.role === "admin" ? "管理員" : "學員"} />}
+      {/* 「學員」膠囊已移除（杜杜龍 2026-12-18）：一般學員不顯示身份膠囊；職務膠囊與「管理員」照舊（規則在 self-pill-labels.ts）。 */}
+      {selfPillLabels(member, FOUNDER_TITLE).map((t) => <Pill key={t} label={t} />)}
       {/* 中心膠囊已移除（杜杜龍 2026-12-17）：中心改寫在名字下方「系統＋中心 · 職稱」那一行。 */}
       {/* 檢視身份不顯示「測試帳號」（杜杜龍 2026-12-15：要和會員實際登入看到的一模一樣）。 */}
       {member.demo && !member.viewAs ? <Pill label="測試帳號" tone="warning" /> : null}
