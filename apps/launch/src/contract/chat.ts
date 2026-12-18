@@ -16,7 +16,7 @@ export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
 export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean };
 /** 頭像右上角的獎銜獎章圖。 */
 export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };

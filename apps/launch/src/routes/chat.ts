@@ -53,11 +53,30 @@ async function rankOfMany(ctx: Ctx, subs: string[]): Promise<Map<string, { rank?
   for (const m of got) m?.forEach((v, k) => out.set(k, v));
   return out;
 }
+/**
+ * 哪些會員至少有一台裝置開著推播（杜杜龍 2026-12-18：名字右邊的推播圓圈）。
+ * 推播失敗 3 次以上的裝置（多半已關掉通知或刪掉 App）不算。只讀本站的推播訂閱表，不碰中央。
+ */
+async function pushOnMany(ctx: Ctx, subs: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const list = [...new Set(subs.filter((s) => s && !s.startsWith("@")))];
+  for (let i = 0; i < list.length; i += 90) {
+    const part = list.slice(i, i + 90);
+    const r = await ctx.db
+      .prepare(`SELECT DISTINCT member_sub AS s FROM push_subscriptions WHERE failures < 3 AND member_sub IN (${part.map(() => "?").join(",")})`)
+      .bind(...part)
+      .all<{ s: string }>();
+    for (const x of r.results ?? []) out.add(x.s);
+  }
+  return out;
+}
 async function withBadges(ctx: Ctx, people: (ChatPerson | undefined | null)[]): Promise<void> {
-  const s = ctx.session;
-  if (!s || s.kind !== "central") return;
   const list = people.filter((p): p is ChatPerson => !!p && !p.sub.startsWith("@"));
   if (!list.length) return;
+  const on = await pushOnMany(ctx, list.map((p) => p.sub)).catch(() => null);
+  if (on) for (const p of list) p.push = on.has(p.sub);
+  const s = ctx.session;
+  if (!s || s.kind !== "central") return;
   // 聊天名錄多半沒有存獎銜（只有本人登入時才記），所以一律向會員中心即時查（一次最多 100 位，有短暫快取；不存進資料庫）。
   // 2026-12-18 杜杜龍回報名單頭像都沒有獎章：原本只看名錄裡的獎銜，幾乎都是空的。
   const [f, attrs] = await Promise.all([viewerBadgeLookup(s.token, s.sub).catch(() => null), rankOfMany(ctx, [...new Set(list.map((p) => p.sub))])]);
@@ -292,6 +311,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 第一次打開：上方工具列「對方名字＋獎銜徽章圖」（杜杜龍 2026-12-18）。獎銜向中央查（記憶體 10 分鐘），徽章用看的人自己選的樣式。
       const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
       const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;
+      if (first && !room.peer.sub.startsWith("@")) room.peer.push = (await pushOnMany(ctx, [room.peer.sub]).catch(() => new Set<string>())).has(room.peer.sub);
       return { ...room, msgs: await withFiles(ctx, room.msgs), ...(badge ? { peerBadge: badge } : {}) };
     },
   ],

@@ -96,13 +96,14 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
 }
 
 /** 聊天室、留言、系統、LINE助理的左上角：名字（＋獎銜徽章圖）。 */
-export function TopTitle({ name, badge, onPress, label }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string }) {
+export function TopTitle({ name, badge, onPress, label, after }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode }) {
   const { c } = useTheme();
   return (
     <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
       {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
       {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
       <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
+      {after}
     </Pressable>
   );
 }
