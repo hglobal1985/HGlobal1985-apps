@@ -8,7 +8,7 @@ import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox } from "@/ui";
+import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox, UpgradingView } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
 import { LockerNumberGate } from "./locker-number-gate";
@@ -21,6 +21,8 @@ import { saveLockerSnap, warmLocker } from "./locker-snap";
  * ①還沒綁定 LINE：兩個步驟一次只顯示一步（加官方帳號好友 → 在 LINE 點官方帳號回覆的綁定連結；杜杜龍 2026-12-15：會員、非會員一律按連結綁定，不再傳會員編號）；綁好後這裡幾秒內自動換成儲存櫃。
  * ②自己的儲存櫃（白金以上自動有）；LINE 傳進來一律放自己的（共同協作者 2026-12-16 已永久移除）。
  * ③不符合資格：說明怎麼才能用。
+ * ④還不知道資格（杜杜龍 2026-12-18，`eligibleUnsure`＝會員中心一時沒回應）：不可以顯示③的資格表（以前會，符合資格的人就卡在那裡、
+ *   看不到「加好友」）；顯示讀取中、每 4 秒自動再問，問到就換成①或③。超過 12 秒還問不到才顯示「網站正在升級中」。
  * 目前看哪個儲存櫃、哪個資料夾記在網址（?lo=、?lf=），瀏覽器上一頁可以退回上一層。
  */
 export function LockerPanel() {
@@ -29,19 +31,37 @@ export function LockerPanel() {
   // 秒開（杜杜龍 2026-12-16）：先放上次的資料、同時預先抓自己的儲存櫃內容（一定要在 useApi 之前）。
   useState(() => member && warmLocker(member.sub));
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
-  useEffect(() => void (member && data && saveLockerSnap(member.sub, "/locker/mine", data)), [data, member?.sub]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 只記「確定符合資格」的狀態（杜杜龍 2026-12-18）：資格不符或還不知道的不記，下次進來才不會先閃出舊的資格表。
+  useEffect(() => void (member && data?.eligible && saveLockerSnap(member.sub, "/locker/mine", data)), [data, member?.sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const { lf } = useLocalSearchParams<{ lf?: string }>();
   const [, setBusy] = useState(false);
   const [wiz, setWiz] = useState(1);
   const linked = (data?.lines.length ?? 0) > 0;
   // 解除綁定過、仍是好友（杜杜龍 2026-12-16 建議二）：直接從第 2 步「取連結」開始，不用再按加好友。
   useEffect(() => void (data?.lineFriend && setWiz(2)), [!!data?.lineFriend]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 還沒綁定：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換成儲存櫃）。
+  const unsure = !!data?.eligibleUnsure;
+  const eligible = !!data?.eligible;
+  const configured = !!data?.configured;
+  // 自動再看一次（畫面不用離開再回來）：
+  // ①還不知道資格（會員中心一時沒回應）：每 4 秒再問，問到就換成正確的畫面（杜杜龍 2026-12-18）。
+  // ②還沒綁定：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換成儲存櫃）。
+  // ③資格不符：每 20 秒再問一次（剛補好獎銜、剛通過審核的人，不用離開這一頁就會換成「加好友」）。
+  const pollMs = !data ? 0 : unsure ? 4000 : !eligible ? 20_000 : linked || !configured ? 0 : 4000;
   useEffect(() => {
-    if (!data || linked || !data.configured || !data.eligible) return;
-    const t = setInterval(reload, 4000);
+    if (!pollMs) return;
+    const t = setInterval(reload, pollMs);
     return () => clearInterval(t);
-  }, [!!data, linked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pollMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 還不知道資格超過 12 秒：改顯示「網站正在升級中」（仍然每 4 秒自動再問）。
+  const [unsureLong, setUnsureLong] = useState(false);
+  useEffect(() => {
+    if (!unsure) {
+      setUnsureLong(false);
+      return;
+    }
+    const t = setTimeout(() => setUnsureLong(true), 12_000);
+    return () => clearTimeout(t);
+  }, [unsure]);
   // 打開和官方帳號的聊天室，訊息框先填好「綁定」：按送出，官方帳號就會回綁定連結（回覆訊息不花額度）。
   const askLink = () => {
     const id = (data?.addFriendUrl ?? "").split("/").pop() ?? "";
@@ -75,7 +95,10 @@ export function LockerPanel() {
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
-      {!data.eligible ? (
+      {unsure ? (
+        // 還不知道資格（杜杜龍 2026-12-18）：不顯示資格表；已經有儲存櫃的人照常看下面的儲存櫃，其他人先看讀取中。
+        owner ? null : unsureLong ? <UpgradingView compact onRetry={reload} /> : <LoadingLadybug />
+      ) : !data.eligible ? (
         // 不符合資格（杜杜龍 2026-12-16）：先大大強調「永遠不會過期」鼓勵使用，再列出資格與各獎銜容量。
         <>
           <LockerForever />

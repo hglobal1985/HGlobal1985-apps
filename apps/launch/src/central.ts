@@ -99,6 +99,20 @@ export async function rankEligibility(sub: string, token: string, minRanks: stri
   return out;
 }
 
+/**
+ * 單一獎銜資格，分清楚「不符合」和「問不到」（杜杜龍 2026-12-18 回報：還沒綁定 LINE 的人進儲存櫃卡在「誰可以擁有」資格表）：
+ * true／false＝會員中心的答案；null＝會員中心這次沒回應（逾時、斷線、錯誤）——呼叫端不可以把它當成「不符合」顯示給會員。
+ * recheckNo：快取裡記的是「不符合」就不採用、重新問一次（會員剛補好獎銜或剛通過審核，不必等快取過期才看得到）；「符合」照常用快取。
+ * 其他地方的獎銜判斷（課程、報名）不受影響，照舊用上面的 rankEligibility。
+ */
+export async function rankEligibilityChecked(sub: string, token: string, minRank: string, recheckNo = false): Promise<boolean | null> {
+  if (minRank === "none") return true;
+  const hit = memo.get(`elig:${sub}:${minRank}`);
+  if (hit && hit.until > Date.now() && (hit.value === true || !recheckNo)) return hit.value as boolean;
+  const got = await askEligibility(sub, token, [minRank]).catch(() => null);
+  return got ? got.get(minRank) === true : null;
+}
+
 /** 會員在會員中心的第一組會員編號（安麗會員編號，用來當「我的最愛」網址前綴）；查不到回 null。 */
 export async function memberNumberOf(sub: string, token: string): Promise<string | null> {
   const doc = await profileDoc(sub, token);
