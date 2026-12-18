@@ -408,6 +408,33 @@ function drawLine(b, line) {
   return svg;
 }
 
+/**
+ * 圓角類圖形的圓角大小（CSS border-radius；不用圓角就回傳 ""）。
+ * 杜杜龍 2026-12-18「移除圓角矩形的每一頁的外框…直接呈現一般正常的矩形框」：
+ * 1. 蓋滿整頁（寬高都佔投影片九成以上）的圖或框＝每一頁的外框，一律畫成直角。
+ * 2. 其他圓角圖形照檔案裡設定的圓角大小（adj）畫；以前不管檔案怎麼設都畫成很圓（短邊的 16.67%）。
+ * others＝名稱裡有 round 但不在下面清單的圖形（例如圓角對話框）要不要也給預設圓角。
+ */
+function roundCss(spPr, geom, b, host, others) {
+  if (!geom || !/round/i.test(geom)) return "";
+  const W = parseFloat(host?.style?.width) || 0;
+  const H = parseFloat(host?.style?.height) || 0;
+  if (W && H && b.w >= W * 0.9 && b.h >= H * 0.9) return "";
+  const gd = new Map(kids(kid(spPr, "prstGeom", "avLst"), "gd").map((g) => [g.getAttribute("name"), Number((g.getAttribute("fmla") ?? "").replace(/^val\s+/, ""))]));
+  const side = Math.min(b.w, b.h);
+  const adj = (name, dflt) => {
+    const v = gd.get(name);
+    return `${Math.round((clamp(Number.isFinite(v) ? v : dflt, 0, 50000) / 100000) * side * 100) / 100}px`;
+  };
+  // 四個值的順序：左上、右上、右下、左下
+  if (geom === "roundRect") return adj("adj", 16667);
+  if (geom === "round1Rect") return `0 ${adj("adj", 16667)} 0 0`;
+  if (geom === "round2SameRect") return `${adj("adj1", 16667)} ${adj("adj1", 16667)} ${adj("adj2", 0)} ${adj("adj2", 0)}`;
+  if (geom === "round2DiagRect") return `${adj("adj1", 16667)} ${adj("adj2", 0)} ${adj("adj1", 16667)} ${adj("adj2", 0)}`;
+  if (geom === "snipRoundRect") return `${adj("adj1", 16667)} 0 0 0`;
+  return others ? `${side * 0.1667}px` : "";
+}
+
 async function drawPic(deck, host, pic, map, rels, inheritBox) {
   const b = boxOf(kid(pic, "spPr", "xfrm"), map) ?? inheritBox;
   if (!b) return;
@@ -420,7 +447,7 @@ async function drawPic(deck, host, pic, map, rels, inheritBox) {
   place(wrap, b);
   const geom = kid(pic, "spPr", "prstGeom")?.getAttribute("prst");
   if (geom === "ellipse") wrap.style.borderRadius = "50%";
-  else if (geom === "roundRect") wrap.style.borderRadius = `${Math.min(b.w, b.h) * 0.1667}px`;
+  else wrap.style.borderRadius = roundCss(kid(pic, "spPr"), geom, b, host, false);
   const img = document.createElement("img");
   img.src = url;
   img.alt = "";
@@ -472,7 +499,7 @@ async function drawShape(deck, host, sp, map, ctx, layer) {
   }
   if (line) el.style.border = `${line.w}px ${line.style} ${line.color}`;
   if (geom === "ellipse") el.style.borderRadius = "50%";
-  else if (/round/i.test(geom)) el.style.borderRadius = `${Math.min(b.w, b.h) * 0.1667}px`;
+  else el.style.borderRadius = roundCss(spPr, geom, b, host, true);
   const type = ph?.getAttribute("type") ?? (ph ? "body" : null);
   const kind = !ph ? "other" : phKind(type) === "title" ? "title" : phKind(type) === "body" ? "body" : "other";
   const fontRef = kid(style, "fontRef");
