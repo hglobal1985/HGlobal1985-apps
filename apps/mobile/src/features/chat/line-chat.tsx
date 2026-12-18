@@ -1,4 +1,4 @@
-import { Fragment, useRef, type ElementRef, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useModeProfile } from "@/lib/app-mode";
@@ -9,6 +9,7 @@ import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
+import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
 /**
  * 聊天頁的「LINE助理」分類（杜杜龍 2026-12-18）：我和 LINE 官方帳號「寰宇行動大學」互傳的紀錄，畫面和真人聊天室一樣：
@@ -18,7 +19,7 @@ import { RoleAvatar } from "./role-avatars";
  */
 type LineLog = { bound: boolean; msgs: { dir: "in" | "out"; body: string; at: string }[] };
 
-export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }) {
+export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
   const { c } = useTheme();
   const cc = useChatColors();
   const insets = useSafeAreaInsets();
@@ -27,13 +28,17 @@ export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const stick = useRef(true);
   const msgs = data?.msgs ?? [];
+  const { place, go } = useRowScroll(scroller as never);
+  const lf = useLocalFind(msgs.map((m, i) => ({ key: i, text: m.body, at: m.at })), find, go, stick);
+  const [dateSheet, setDateSheet] = useState(false);
+  const hl = (t: string, i: number) => (lf.k ? <Hl text={t} q={lf.k} cur={lf.curIn(i)} /> : t);
   const chip = (label: string) => (
     <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
       <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
     </View>
   );
-  const theirs = (body: ReactNode, show: boolean, at?: string) => (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+  const theirs = (body: ReactNode, show: boolean, at?: string, key?: number) => (
+    <View onLayout={key != null ? place(key) : undefined} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
       <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <RoleAvatar kind="line" size={36} /> : null}</View>
       <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.theirs }}>{body}</View>
       {at ? <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(at)}</Text> : null}
@@ -71,12 +76,12 @@ export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }
             <Fragment key={i}>
               {newDay ? chip(dayLabel(m.at)) : null}
               {m.dir === "out" ? (
-                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{m.body}</Text>, newDay || prev?.dir !== "out", m.at)
+                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{hl(m.body, i)}</Text>, newDay || prev?.dir !== "out", m.at, i)
               ) : (
-                <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+                <View onLayout={place(i)} style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
                   <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
                   <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.mine }}>
-                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{m.body}</Text>
+                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{hl(m.body, i)}</Text>
                   </View>
                 </View>
               )}
@@ -84,9 +89,14 @@ export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }
           );
         })}
       </ScrollView>
+      {find != null ? (
+        <FindBar pos={lf.pos} total={lf.total} onOlder={() => lf.hop(1)} onNewer={() => lf.hop(-1)} onDate={() => setDateSheet(true)} />
+      ) : (
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
         <Text style={{ fontSize: 13, color: cc.hint }}>要跟 AI助理(LINE) 說話，請到 LINE 官方帳號「寰宇行動大學」</Text>
       </View>
+      )}
+      {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={lf.toDate} /> : null}
     </View>
   );
 }

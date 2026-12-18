@@ -4,7 +4,7 @@ import { fail, iso } from "./base.ts";
 import { newCode, openConv, secretaryMe, sendMsg } from "./chat.ts";
 
 /**
- * 秘書群發（杜杜龍 2026-12-18）：秘書一鍵把同一則訊息，以「寰宇總部秘書」的身分發給全體會員，或依獎銜、中心篩選的會員。
+ * 秘書群發（杜杜龍 2026-12-18）：秘書一鍵把同一則訊息，以「寰宇總部祕書」的身分發給全體會員，或依獎銜、中心篩選的會員。
  * 收件人＝**所有已註冊的會員**（在行動大學登入過的會員，名冊是主資料庫的 member_profiles；不論有沒有打開過聊天），符合篩選身分的一律收到。
  * 獎銜、中心、培訓系統、加入年份每次向中央讀（members/lookup，記憶體快取 10 分鐘，不寫資料庫）。
  * 每位收件人收到的是他和秘書那個對話裡的一則訊息（會員可以直接回覆秘書），**並且一律推播到手機**（杜杜龍 2026-12-18：強制推播）。
@@ -21,6 +21,8 @@ export type BcDeps = {
   classify: (subs: string[]) => Promise<Map<string, Attrs> | undefined>;
   /** 推播給這位會員的所有裝置。 */
   push: (sub: string, msg: { title: string; body: string; link: string }) => Promise<void>;
+  /** 用自己身分群發時不發給的人（寰宇創辦人：只有鑽石以上能主動加他好友，群發也不可繞過；杜杜龍 2026-12-18）。 */
+  skip?: () => Promise<Set<string>>;
 };
 
 const clean = (a: unknown): string[] => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 50) : []);
@@ -63,8 +65,9 @@ export async function broadcastCount(d: BcDeps, f: ChatBroadcastFilter): Promise
 type Row = { id: number; body: string; ranks: string; centers: string; systems: string; years: string; total: number; sent: number; status: string; created_at: string; by_name: string };
 const toRow = (r: Row): ChatBroadcastRow => ({ id: r.id, body: r.body, ranks: JSON.parse(r.ranks || "[]") as string[], centers: JSON.parse(r.centers || "[]") as string[], systems: JSON.parse(r.systems || "[]") as string[], years: JSON.parse(r.years || "[]") as string[], total: r.total, sent: r.sent, status: r.status === "done" ? "done" : "running", createdAt: r.created_at, byName: r.by_name });
 
-export async function broadcastInfo(d: BcDeps): Promise<ChatBroadcastInfo> {
-  const [all, list] = await Promise.all([everyone(d), d.chat.prepare("SELECT id, body, ranks, centers, systems, years, total, sent, status, created_at, by_name FROM chat_broadcasts ORDER BY id DESC LIMIT 20").all<Row>()]);
+/** sender＝空字串：秘書群發的紀錄；會員 sub：這位夥伴自己發的紀錄（各看各的）。 */
+export async function broadcastInfo(d: BcDeps, sender = ""): Promise<ChatBroadcastInfo> {
+  const [all, list] = await Promise.all([everyone(d), d.chat.prepare("SELECT id, body, ranks, centers, systems, years, total, sent, status, created_at, by_name FROM chat_broadcasts WHERE sender = ? ORDER BY id DESC LIMIT 20").bind(sender).all<Row>()]);
   const ranks: Record<string, number> = {};
   const centers: Record<string, number> = {};
   const systems: Record<string, number> = {};
@@ -75,13 +78,13 @@ export async function broadcastInfo(d: BcDeps): Promise<ChatBroadcastInfo> {
 }
 
 /** 建立一次群發（還沒送）。回傳編號與人數。 */
-export async function startBroadcast(d: BcDeps, by: { sub: string; name: string }, body: string, f: ChatBroadcastFilter): Promise<{ id: number; total: number }> {
+export async function startBroadcast(d: BcDeps, by: { sub: string; name: string }, body: string, f: ChatBroadcastFilter, /** 空字串＝用秘書身分；by.sub＝用自己的身分。 */ sender = ""): Promise<{ id: number; total: number }> {
   const text = body.replace(/\r/g, "").trim();
   if (!text) fail(400, "bad_request", "請輸入要群發的訊息");
   if (text.length > CHAT_TEXT_MAX) fail(400, "bad_request", `訊息太長了（最多 ${CHAT_TEXT_MAX} 字）`);
   const total = await broadcastCount(d, f);
   if (!total) fail(400, "no_one", "沒有符合條件的會員");
-  const r = await d.chat.prepare("INSERT INTO chat_broadcasts (by_sub, by_name, body, ranks, centers, systems, years, total, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(by.sub, by.name, text, JSON.stringify(f.ranks), JSON.stringify(f.centers), JSON.stringify(f.systems), JSON.stringify(f.years), total, iso()).first<{ id: number }>();
+  const r = await d.chat.prepare("INSERT INTO chat_broadcasts (by_sub, by_name, body, ranks, centers, systems, years, total, created_at, sender) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").bind(by.sub, by.name, text, JSON.stringify(f.ranks), JSON.stringify(f.centers), JSON.stringify(f.systems), JSON.stringify(f.years), total, iso(), sender).first<{ id: number }>();
   return { id: r!.id, total };
 }
 
@@ -89,10 +92,13 @@ export async function startBroadcast(d: BcDeps, by: { sub: string; name: string 
 export async function runBroadcast(d: BcDeps, id: number, budgetMs: number): Promise<boolean> {
   const t0 = Date.now();
   const db = d.chat;
-  const b = await db.prepare("SELECT id, body, ranks, centers, systems, years, cursor, status, by_sub, by_name FROM chat_broadcasts WHERE id = ?").bind(id).first<{ id: number; body: string; ranks: string; centers: string; systems: string; years: string; cursor: string; status: string; by_sub: string; by_name: string }>();
+  const b = await db.prepare("SELECT id, body, ranks, centers, systems, years, cursor, status, by_sub, by_name, sender FROM chat_broadcasts WHERE id = ?").bind(id).first<{ id: number; body: string; ranks: string; centers: string; systems: string; years: string; cursor: string; status: string; by_sub: string; by_name: string; sender: string }>();
   if (!b || b.status === "done") return true;
   const f: ChatBroadcastFilter = { ranks: JSON.parse(b.ranks) as string[], centers: JSON.parse(b.centers) as string[], systems: JSON.parse(b.systems || "[]") as string[], years: JSON.parse(b.years || "[]") as string[] };
-  const sec = secretaryMe();
+  // 秘書群發用「寰宇總部祕書」；有中心職務的夥伴用自己的身分（對方回覆就是回給他本人）。
+  const self = b.sender ? await db.prepare("SELECT name, avatar, center_key, center_label, rank_label FROM chat_people WHERE sub = ?").bind(b.sender).first<{ name: string; avatar: string; center_key: string; center_label: string; rank_label: string }>() : null;
+  const sec = b.sender ? { sub: b.sender, name: self?.name || b.by_name, avatar: self?.avatar ?? "", centerKey: self?.center_key ?? "", centerLabel: self?.center_label ?? "", rankLabel: self?.rank_label ?? "" } : secretaryMe();
+  const skip = b.sender ? ((await d.skip?.()) ?? new Set<string>()) : new Set<string>();
   const meta = JSON.stringify({ by: b.by_sub, name: b.by_name, bc: b.id });
   let cursor = b.cursor;
   while (Date.now() - t0 < budgetMs) {
@@ -108,14 +114,14 @@ export async function runBroadcast(d: BcDeps, id: number, budgetMs: number): Pro
     for (const p of page) {
       if (Date.now() - t0 >= budgetMs) break;
       const v = cls?.get(p.sub);
-      if (match(f, v)) {
+      if (match(f, v) && p.sub !== sec.sub && !skip.has(p.sub)) {
         try {
           // 還沒打開過聊天的會員：先放進聊天名錄（才能建立和秘書的對話）。中央讀來的獎銜、中心只放記憶體，不寫進名錄（他自己開 App 時會用自己的登入資料更新）。
           await db.prepare("INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '')").bind(p.sub, p.name, p.avatar, newCode()).run();
-          const conv = await openConv(db, sec, p.sub);
+          const conv = await openConv(db, sec, p.sub, undefined, true);
           await sendMsg(db, sec, conv, { body: b.body, meta });
           n++;
-          await d.push(p.sub, { title: CHAT_SECRETARY_NAME, body: b.body.slice(0, 120), link: `/chat/${conv}` }).catch(() => undefined);
+          await d.push(p.sub, { title: b.sender ? sec.name : CHAT_SECRETARY_NAME, body: b.body.slice(0, 120), link: `/chat/${conv}` }).catch(() => undefined);
         } catch (e) {
           console.error("chat broadcast", p.sub.slice(0, 8), e instanceof Error ? e.message : "error"); // 一位失敗不影響其他人
         }

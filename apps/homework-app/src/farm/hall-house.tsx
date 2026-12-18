@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { type ActivityView, type GroupView, type PeopleView, type Person } from "@homework/contract";
 import { api } from "@/api/client";
 import { courseLabel, joinText, shareLink } from "@/features/share";
+import { shareIconName } from "@/ui/share-icon";
 import { FarmPanel, GameText } from "@/farm/ui";
 import { useData } from "@/state/session";
 import { Avatar, Btn, Chip, flashError, Loading, Note, RoleTag, T, LoadFail } from "@/kit";
@@ -89,10 +90,10 @@ function ShareSection({ id, v, people }: { id: string; v: ActivityView; people: 
   return (
     <FarmPanel gap={8}>
       <GameText size={18}>分享連結</GameText>
-      {p.canManage && joinCode ? <Btn flex={false} icon="share-social-outline" label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, joinText("學員", courseLabel(v.activity))))} /> : null}
+      {p.canManage && joinCode ? <Btn flex={false} icon={shareIconName()} label="分享作業加入連結" onPress={() => run(() => shareLink(`/join/${joinCode}`, joinText("學員", courseLabel(v.activity))))} /> : null}
       {groups.map((g) => (
         <View key={g.id} style={{ gap: 6 }}>
-          {g.joinCode ? <Btn flex={false} kind="grey" icon="share-social-outline" label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, joinText("學員", courseLabel(v.activity, g.name))))} /> : null}
+          {g.joinCode ? <Btn flex={false} kind="grey" icon={shareIconName()} label={`分享「${g.name}」加入連結`} onPress={() => run(() => shareLink(`/join/${g.joinCode}`, joinText("學員", courseLabel(v.activity, g.name))))} /> : null}
           {p.canManage ? (
             <Btn
               flex={false}

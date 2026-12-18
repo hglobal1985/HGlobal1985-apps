@@ -10,7 +10,7 @@ import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, NoticeBox, S
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 聊天秘書（杜杜龍 2026-12-18，聊天第二階段）：指定哪一位會員擔任「寰宇總部秘書」。
+ * 聊天秘書（杜杜龍 2026-12-18，聊天第二階段）：指定哪一位會員擔任「寰宇總部祕書」。
  * 秘書只有一位，可以隨時換人；會員和秘書的對話是跟著「秘書」這個角色，換人之後新秘書看得到全部紀錄、可以接著回。
  * 選了就生效（不用另外按儲存）。
  */

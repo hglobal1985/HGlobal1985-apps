@@ -3,37 +3,42 @@
  * 資料放在獨立資料庫 learn-chat（migrations-chat/），清單與聊天室都是「一次只讀一頁」。
  */
 /** 第二列的分類（順序固定，杜杜龍指定）。 */
-export const CHAT_TABS = ["all", "friend", "center", "up", "down", "comment", "system", "line"] as const;
+export const CHAT_TABS = ["all", "friend", "center", "amg", "up", "down", "comment", "system", "line"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
-export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", up: "上線", down: "下線", comment: "AI助理(網友留言)", system: "AI助理(系統功能)", line: "AI助理(LINE)" };
+export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", up: "上線", down: "下線", comment: "AI助理(網友留言)", system: "AI助理(系統功能)", line: "AI助理(LINE)" };
 /** 對方和我的關係（可以同時好幾種）：1 好友、2 同中心、4 上線、8 下線。 */
-export const CHAT_REL = { friend: 1, center: 2, up: 4, down: 8 } as const;
+export const CHAT_REL = { friend: 1, center: 2, up: 4, down: 8, /** 同一個會後會小組（杜杜龍 2026-12-18；只從會員中心即時算，不存）。 */ amg: 16 } as const;
 export const CHAT_TEXT_MAX = 5000;
 /** 釘選最多 5 個（杜杜龍指定）。 */
 export const CHAT_PIN_MAX = 5;
 export const CHAT_PAGE = 30;
 export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
-export type ChatFilter = "time" | "unread" | "read";
+export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge };
+/** 頭像右上角的獎銜獎章圖。 */
+export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
 export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">, number>;
-/** 聊天首頁。secretary＝「寰宇總部秘書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
-export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number } };
+/** 聊天首頁。secretary＝「寰宇總部祕書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
+export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean };
 export type ChatMsgKind = "text" | "image" | "video" | "file" | "link";
 /** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
 export type ChatFile = { kind: "image" | "video" | "file"; name: string; mime: string; bytes: number; width: number; height: number; durationSec: number; url: string; thumbUrl: string | null; downloadUrl: string | null; gone?: boolean };
-export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile };
+/** 回覆的是哪一則（送出當下的快照：誰傳的、內容預覽）。 */
+export type ChatReply = { seq: number; name: string; text: string };
+/** recalled＝傳送者收回了（畫面顯示「已收回訊息」；資料庫原文永久保留）。 */
+export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean };
 /** 連結預覽（標題、預覽圖網址、網域）。 */
 export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
-/** 「寰宇總部秘書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
+/** 「寰宇總部祕書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
 export const CHAT_SECRETARY = "@secretary";
-export const CHAT_SECRETARY_NAME = "寰宇總部秘書";
+export const CHAT_SECRETARY_NAME = "寰宇總部祕書";
 /** 後台「聊天秘書」設定頁。 */
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
-export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean };
-export type ChatFriends = { me: { code: string; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
+export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
+export type ChatFriends = { me: { code: string; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 
 /** 清單上的最後一則預覽（一行、最多 60 字）。 */
 export const chatPreview = (kind: ChatMsgKind, body: string): string => (kind === "image" ? "傳送了照片" : kind === "video" ? "傳送了影片" : kind === "file" ? "傳送了檔案" : body.replace(/\s+/g, " ").trim().slice(0, 60));
@@ -51,4 +56,8 @@ export function chatCodeOf(scanned: string): string {
 export type ChatBroadcastFilter = { ranks: string[]; centers: string[]; systems: string[]; years: string[] };
 export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
 /** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
-export type ChatBroadcastInfo = { total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };
+/** 誰能群發（聊天首頁右上角的群發圖示；不能用的人圖示灰色，按了顯示 why）。 */
+export type ChatBroadcastAccess = { ok: boolean; asSec: boolean; why: string };
+/** 聊天首頁搜尋結果：一則含有關鍵字的訊息。 */
+export type ChatSearchHit = { convId: number; seq: number; body: string; at: string; peer: ChatPerson };
+export type ChatBroadcastInfo = { /** true＝用「寰宇總部祕書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };

@@ -53,6 +53,7 @@ import "@/features/perm/driver"; // 功能權限模組：把「這個元素要�
 import { permPageOf } from "@/features/perm/contract";
 import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
 import { PermHost } from "@/features/perm/perm-host";
+import { UploadStatusBar } from "@/features/upload/upload-status-bar";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -180,7 +181,8 @@ function AppStack() {
             <Stack.Screen name="admin/glossary" options={{ title: "逐字稿詞庫" }} />
             <Stack.Screen name="admin/tr-edits" options={{ title: "逐字稿改錯字審核" }} />
             <Stack.Screen name="admin/chat-secretary" options={{ title: "聊天秘書" }} />
-            <Stack.Screen name="chat/secretary" options={{ title: "秘書信箱" }} />
+            <Stack.Screen name="admin/chat-amg-centers" options={{ title: "會後會優先的中心" }} />
+            <Stack.Screen name="chat/secretary" options={{ title: "寰宇總部祕書" }} />
             <Stack.Screen name="chat/broadcast" options={{ title: "群發訊息" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
@@ -279,6 +281,8 @@ export default function RootLayout() {
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />
+          {/* 全站上傳狀態列：上方工具列正下方、每一頁都看得到，離開聊天室也繼續傳（杜杜龍 2026-12-18）。 */}
+          <UploadStatusBar />
           {/* 教材檔案（PPT、PDF…）站內檢視視窗，全站只有一個（杜杜龍 2026-12-18）。 */}
           <MaterialViewerHost />
           {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}

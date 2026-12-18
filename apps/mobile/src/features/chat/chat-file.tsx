@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Image, Linking, Pressable, Text, View } from "react-native";
+import { Image, Linking, Pressable, Text, View, type GestureResponderEvent } from "react-native";
 import { api, resolveUrl, type ChatFile, type ChatLinkOg } from "@/api/client";
 import { bytesText, durationText, fileIcon, openExternal } from "@/features/locker/locker-util";
 import { Icon } from "@/ui";
@@ -13,7 +13,7 @@ export const viewsInChat = (f: ChatFile) => !f.gone && (f.kind !== "file" || isA
  * 訊息裡的檔案（杜杜龍 2026-12-18，聊天第二階段）：照片、影片顯示縮圖，其他檔案顯示檔名與大小。
  * 檔案只存在傳送者自己的 LINE雲頻道；他刪掉之後這裡顯示「已刪除」（訊息本身還在）。
  */
-export function FileBubble({ file, mine, onView }: { file: ChatFile; mine: boolean; onView: (f: ChatFile) => void }) {
+export function FileBubble({ file, mine, onView, onLongPress }: { file: ChatFile; mine: boolean; onView: (f: ChatFile) => void; /** 長按＝訊息選單（複製、收回、回覆、分享）。 */ onLongPress?: (e: GestureResponderEvent) => void }) {
   const cc = useChatColors();
   const ink = mine ? cc.mineInk : cc.ink;
   if (file.gone)
@@ -29,7 +29,7 @@ export function FileBubble({ file, mine, onView }: { file: ChatFile; mine: boole
     const h = Math.max(110, Math.min(300, Math.round(w / ratio)));
     const thumb = file.thumbUrl ?? (file.kind === "image" ? file.url : null);
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={file.kind === "image" ? `照片：${file.name}，點一下放大` : `影片：${file.name}，點一下播放`} onPress={() => onView(file)} style={{ width: w, height: h, borderRadius: 14, overflow: "hidden", backgroundColor: "#22262E" }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={file.kind === "image" ? `照片：${file.name}，點一下放大` : `影片：${file.name}，點一下播放`} onPress={() => onView(file)} onLongPress={onLongPress} delayLongPress={400} style={{ width: w, height: h, borderRadius: 14, overflow: "hidden", backgroundColor: "#22262E" }}>
         {thumb ? <Image source={{ uri: resolveUrl(thumb) }} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityIgnoresInvertColors /> : null}
         {file.kind === "video" ? (
           <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
@@ -47,6 +47,8 @@ export function FileBubble({ file, mine, onView }: { file: ChatFile; mine: boole
       accessibilityRole="button"
       accessibilityLabel={`檔案：${file.name}，點一下打開`}
       onPress={() => (viewsInChat(file) ? onView(file) : openExternal(resolveUrl(file.downloadUrl ?? file.url)))}
+      onLongPress={onLongPress}
+      delayLongPress={400}
       style={{ maxWidth: "72%", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: mine ? cc.mine : cc.theirs }}
     >
       <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: mine || !cc.dark ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" }}>

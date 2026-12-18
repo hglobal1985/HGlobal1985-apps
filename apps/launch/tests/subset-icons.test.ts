@@ -19,7 +19,7 @@ test("圖示字型瘦身：保留用到的圖示、字型變小、表格校驗�
 });
 
 test("圖示字型瘦身：掃描 App 原始碼找到用到的圖示（含實心／外框兩版）", () => {
-  const used: Set<string> = usedIconNames([new URL("../../mobile/src", import.meta.url).pathname, new URL("../../mobile/app", import.meta.url).pathname], map);
+  const used: Set<string> = usedIconNames([new URL("../../mobile/src", import.meta.url).pathname, new URL("../../mobile/app", import.meta.url).pathname, new URL("../../../packages/ui/src", import.meta.url).pathname], map); // 和部署（embed-static.mjs）掃同樣的三個資料夾
   for (const n of ["play", "chevron-back", "share-outline", "share-social-outline", "close"]) assert.ok(used.has(n), n);
   assert.ok(!used.has("logo-tiktok"));
 });

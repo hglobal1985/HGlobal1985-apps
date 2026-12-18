@@ -9,7 +9,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme";
-import { AppText, Button, Card, Check, Field, Icon, NoticeBox } from "@/ui";
+import { AppText, Button, Card, Check, Field, Icon, NoticeBox, ShareIcon } from "@/ui";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { flashText } from "@/ui/flash-notice";
 
@@ -320,7 +320,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
               <Icon name="download-outline" size={26} color={c.accent} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="分享逐字稿" hitSlop={6} onPress={() => void shareText(name, `${name} 逐字稿\n\n${text}`).then((r) => r === "copied" && flashText("已複製逐字稿"))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-              <Icon name="share-outline" size={26} color={c.accent} />
+              <ShareIcon size={26} color={c.accent} />
             </Pressable>
             {/* 幫忙改錯字：沒登入照樣顯示、灰色，按了說明原因（不能用的功能保持顯示）。 */}
             {canEditText ? null : (

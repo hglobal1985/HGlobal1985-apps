@@ -217,3 +217,7 @@
 - 底部選單的頁面（我、通知…）在網頁版用瀏覽器的上一頁，不用 `router.back()`（它會跳回首頁）。
 - 自動檢查：`apps/mobile/tests/back-rule.test.ts`（有人自己寫 `canGoBack`、或把目前這一頁 push 一次就會測試失敗）。
 - 2026-12-17 本機實測通過：設定功能頁同組分頁、「我」頁六格、相簿、團隊、成就、報名紀錄、設定頁；各測「直接返回」與「重新載入後返回」。
+
+### 分享圖示全站跟著手機系統（杜杜龍 2026-12-18）
+- 所有「分享」圖示一律用 `ShareIcon`（蘋果裝置＝方框向上箭頭 `share-outline`、安卓與其他＝三點相連 `share-social-outline`）。只收圖示名稱的地方（`Button icon`、選單項目）用 `shareIconName()`；設定頁功能總表這種要在測試裡直接跑的純檔案用 `packages/ui/src/ui/share-icon-name.ts` 的 `shareIconNameByUa()`。不可再寫死 `"share-social-outline"`。
+- 例外（不是「分享」的意思）：儲存櫃排序「上傳」用的 `share-outline`（杜杜龍指定）。

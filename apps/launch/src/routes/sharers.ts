@@ -1,4 +1,5 @@
 import { lockerCodePath } from "../core/locker-code.ts";
+import { memberFaces } from "../core/member-faces.ts";
 import { founderSubs, isFounder } from "../core/founder.ts";
 import { cardView } from "../core/member-card.ts";
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
@@ -68,6 +69,8 @@ export async function followMoves(db: import("../d1.ts").D1Database, key: string
 }
 
 export const sharersRoutes: [string, RegExp, Handler][] = [
+  // 全站會員頭像（杜杜龍 2026-12-18 永久）：一批會員的手動上傳頭像庫（人物照），畫面有就輪播、沒有才用預設頭像。人物照本來就公開，訪客也可以讀。
+  ["GET", /^\/faces$/, async (ctx) => ({ faces: await memberFaces(ctx.db, (ctx.url.searchParams.get("subs") ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 200)) })],
   [
     "GET",
     /^\/people$/,
