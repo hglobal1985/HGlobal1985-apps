@@ -52,15 +52,16 @@ function lastCourse(courses: CourseSummary[]): CourseSummary | null {
  * home＝首頁：上方大搜尋框，中間一顆大麥克風（按一下用說的），下面「繼續上課」；打字或說完就原地列出結果。
  * browse＝「課程」分頁：同一個大搜尋框，沒打字時列出全部課程（大字、一列一堂課）。
  */
-export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
+export function ElderSearch({ mode, top, off }: { /** search＝底部選單「搜尋」分頁（杜杜龍 2026-12-18）：和至尊首頁同一個大搜尋框＋大麥克風，但不顯示公告、繼續上課、我的中心活動。 */ mode: "home" | "browse" | "search"; /** 放在搜尋框正下方的內容（搜尋分頁的「搜尋類型」膠囊）。 */ top?: ReactNode; /** 目前選的搜尋類型還不能用時的說明文字（有給就不搜尋、只顯示這句話）。 */ off?: string | null }) {
+  const homeLike = mode !== "browse"; // 有搜尋框的畫面（首頁、搜尋分頁）
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { member } = useSession();
   const courses = useApi<CourseSummary[]>("/courses");
   // 搜尋字只有首頁記住（返回時回到剛剛的搜尋結果）；課程分頁沒有搜尋，不套用記憶（杜杜龍 2026-11-25：搜尋結果不應出現在課程頁）。
-  const mem = useRememberedQuery("elder");
+  const mem = useRememberedQuery(mode === "search" ? "search-tab" : "elder");
   const plain = useState("");
-  const [q, setQ] = mode === "home" ? mem : plain;
+  const [q, setQ] = homeLike ? mem : plain;
   const [heard, setHeard] = useState<string | null>(null);
   // 課程分頁的四大分類（杜杜龍 2026-11-24，D 款）：null＝顯示四張大卡；選了一區＝列出該區課程。
   const [zone, setZone] = useState<ElderZone | null>(null);
@@ -83,7 +84,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   useEffect(
     () =>
       onHomeReset(() => {
-        if (mode !== "home") return;
+        if (!homeLike) return;
         voice.stop();
         setQ("");
         setHeard(null);
@@ -134,7 +135,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
           ref={input as never}
           value={q}
           onChangeText={(t) => (setQ(t), setHeard(null))}
-          placeholder={mode === "home" ? "打字找課程" : "找課程"}
+          placeholder={homeLike ? "打字找課程" : "找課程"}
           placeholderTextColor={c.textMuted}
           returnKeyType="search"
           accessibilityLabel="找課程"
@@ -159,13 +160,18 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   );
 
   const body =
-    voice.listening ? (
+    off ? (
+      <View style={styles.center}>
+        <Ionicons name="construct-outline" size={48} color={c.textMuted} />
+        <AppText variant="headline" style={{ textAlign: "center" }}>{off}</AppText>
+      </View>
+    ) : voice.listening ? (
       <Listening heard={heard} levels={voice.levels} onStop={voice.stop} />
     ) : courses.error && !courses.data ? (
       <ErrorView message={courses.error} onRetry={courses.reload} />
     ) : !courses.data ? (
       <LoadingView />
-    ) : mode === "home" && !searching ? (
+    ) : homeLike && !searching ? (
       <View style={styles.center}>
         <Pressable accessibilityRole="button" accessibilityLabel="按一下，用說的找課程" onPress={mic} style={({ pressed }) => [styles.micWrap, { backgroundColor: c.accentSoft, opacity: pressed ? 0.85 : 1 }]}>
           <View style={[styles.mic, { backgroundColor: c.accent }]}>
@@ -206,7 +212,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   const centerPage = inZone && zone === "centers" && !!sub;
   // 進入「系列」之後（杜杜龍 2026-11-24：與中心卡統一）：上方封面＋訂閱＋點閱、公告，標題區右上角邀請。
   const seriesName = inZone && !centerPage && sub?.series ? sub.rep.series || null : null;
-  const listMode = !body && !(!searching && mode === "home");
+  const listMode = !body && !(!searching && homeLike);
   const listHeader: ReactNode = seriesName ? (
               <ElderSeriesHead key={seriesName} series={seriesName} title={sub!.title} />
             ) : mode === "browse" && !searching && !zone ? (
@@ -238,7 +244,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
   return (
     <View style={[styles.fill, { backgroundColor: c.background }]}>
       {/* 課程分頁不再有搜尋框（杜杜龍 2026-11-24：移除置頂搜尋）；搜尋只在首頁。 */}
-      {mode === "home" ? <View style={[styles.inner, pad, { paddingTop: insets.top + space.md, paddingBottom: space.sm }]}>{header}</View> : <View style={{ height: insets.top + space.md }} />}
+      {homeLike ? <View style={[styles.inner, pad, { paddingTop: insets.top + space.md, paddingBottom: space.sm, gap: space.md }]}>{header}{top}</View> : <View style={{ height: insets.top + space.md }} />}
       {inZone ? (
         <View style={[styles.inner, pad, { paddingBottom: space.sm }]}>
           <ElderZoneHeader
@@ -310,7 +316,7 @@ export function ElderSearch({ mode }: { mode: "home" | "browse" }) {
             </Pressable>
           ) : null}
           {/* 我的中心活動：一顆大按鈕進自己中心的頁面（EDM、課程都在裡面）；沒有設定中心就不顯示。 */}
-          {myCenter && !voice.listening && !searching ? (
+          {mode === "home" && myCenter && !voice.listening && !searching ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`看${centerTitle(myCenter)}的活動`} onPress={() => router.push({ pathname: "/courses", params: { center: myCenter } })} style={({ pressed }) => [styles.cont, { backgroundColor: c.surface, borderWidth: 2, borderColor: c.accent, opacity: pressed ? 0.85 : 1 }]}>
               <Ionicons name="calendar" size={26} color={c.accent} />
               <View style={{ flex: 1 }}>

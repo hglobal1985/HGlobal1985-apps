@@ -51,7 +51,7 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; where: string; wh
 };
 
 /** 底部主選單的分頁（模式鍵固定在最右邊，不在這裡）。 */
-export type TabKey = "home" | "courses" | "learning" | "notices" | "settings";
+export type TabKey = "home" | "search" | "courses" | "learning" | "notices" | "settings";
 
 export type ModeProfile = {
   key: "elder" | "super";
@@ -87,7 +87,8 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
   elder: {
     key: "elder",
     name: "至尊",
-    tabs: ["home", "courses", "learning", "notices"],
+    // 主選單順序兩個模式一樣（杜杜龍 2026-12-18）：首頁、搜尋、課程、聊天、我、設定；模式切換鍵已移進「設定」。
+    tabs: ["home", "search", "courses", "notices", "learning", "settings"],
     home: "voice",
     courses: "bigList",
     coursePage: "twoTabs",
@@ -107,7 +108,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
   super: {
     key: "super",
     name: "超派",
-    tabs: ["home", "courses", "learning", "notices", "settings"],
+    tabs: ["home", "search", "courses", "notices", "learning", "settings"],
     home: "classic",
     courses: "classic",
     coursePage: "classic",

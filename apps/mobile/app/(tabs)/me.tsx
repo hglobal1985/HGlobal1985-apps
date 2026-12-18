@@ -9,7 +9,8 @@ import type { AppConfig, Member } from "@/api/client";
 import { visibleGroups } from "@/features/settings/menu";
 import { SettingsMenu } from "@/features/settings/settings-menu";
 import { PreviewEntry } from "@/features/preview-entry";
-import { useModeProfile } from "@/lib/app-mode";
+import { MODE_PROFILES, useModeProfile } from "@/lib/app-mode";
+import { askSwitchToMaker, switchToElder } from "@/features/elder/mode-actions";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { GuestGate, AppText, Button, Card, ListRow, LoadingView, NoticeBox, SandboxBanner, Screen, Section } from "@/ui";
@@ -52,7 +53,7 @@ export default function MeScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   // 至尊模式（杜杜龍 2026-11-24）：這頁只從模式面板的「帳號」進來；不顯示我的最愛與管理功能。
-  const { features } = useModeProfile();
+  const { features, key: modeKey } = useModeProfile();
   const isWeb = Platform.OS === "web";
 
   const run = async (key: string, fn: () => Promise<void>, done?: string) => {
@@ -133,6 +134,12 @@ export default function MeScreen() {
       {/* 字幕設定（杜杜龍 2026-12-17）：會員與訪客都看得到、都可以用（記在這台裝置）。 */}
       <Section title="顯示">
         <Card style={{ paddingVertical: 0 }}>
+          {/* 超派／至尊模式切換（杜杜龍 2026-12-18：從主選單最右邊的模式鍵移到設定頁）。按了直接切換、不再確認。 */}
+          {modeKey === "super" ? (
+            <ListRow icon="text-outline" title={`切換到${MODE_PROFILES.elder.name}模式`} subtitle="長輩大字簡易版：字體放大、畫面簡化、可以用說的找課程" onPress={() => (switchToElder(), router.replace("/mode" as Href))} />
+          ) : (
+            <ListRow icon="text-outline" title={`回${MODE_PROFILES.super.name}模式`} subtitle="正常字體的完整版" onPress={() => void askSwitchToMaker()} />
+          )}
           <ListRow icon="chatbox-ellipses-outline" title="字幕設定" subtitle="CC 字幕的大小、顏色、字體、底色、框線，三種範本一按套用" onPress={() => router.push("/settings/captions")} />
         </Card>
       </Section>
