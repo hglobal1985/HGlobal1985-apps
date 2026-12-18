@@ -129,6 +129,7 @@
 - `docs/rules/feedback.md`：**問題回報**（左下角「回報」鈕、背景截圖與錄音、設定 › 問題回報、已解決感謝通知、功能開關 `feedback_report` 一鍵拿掉）
 - `docs/rules/ai-center.md`：**AI 中心與 AI 模式**（Claude／Cloudflare 一鍵切換、Claude 一律 Sonnet 最新版、額度用光自動切回並每天試一次、呼叫 Claude 一律 `callClaude`）
 - `docs/rules/media-transcribe.md`：**教材逐字稿批次**（後台「逐字稿批次」頁：全站聲音檔／影片／YouTube 整批轉文字、背景佇列、免費額度與付費上限、Mux 純聲音檔）
+- `docs/rules/chat.md`：**聊天**（底部選單「通知」改「聊天」、獨立資料庫 learn-chat、速度原則、好友與行動條碼、訊息永久保留、分階段進度）
 - `docs/rules/permissions.md`：**功能權限模組**（設定功能頁右上角「編輯」分配誰可以用；新增設定功能頁、後端網址、子分頁／標籤時必讀）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。
 - 舊版完整 CLAUDE.md 在 git 歷史（2026-11-22 瘦身前最後一版），所有內容已原文搬進上面的分檔。

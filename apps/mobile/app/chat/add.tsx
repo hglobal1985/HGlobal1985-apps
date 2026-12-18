@@ -1,0 +1,71 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Platform, View } from "react-native";
+import { api, chatAddUrl, chatCodeOf, type ChatFriends, type ChatPerson } from "@/api/client";
+import { ChatAvatar } from "@/features/chat/chat-ui";
+import { QrScanner } from "@/features/chat/qr-scanner";
+import { QrCode } from "@/features/invite-button";
+import { useApi, useSession } from "@/state/session";
+import { space } from "@/theme/tokens";
+import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Screen, SegmentTabs } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
+import { HeaderSlotScreen } from "@/ui/header-slot";
+
+type Mode = "mine" | "scan";
+const ORIGIN = Platform.OS === "web" && typeof location !== "undefined" ? location.origin : "https://learn.hglobal1985.com";
+
+/**
+ * 加好友（杜杜龍 2026-12-18；聊天頁右上角的＋）：「我的行動條碼」給對方掃、「掃描行動條碼」掃對方的，兩個可以切換。
+ * 條碼內容是行動大學的網址（/chat/add?c=短碼），所以用手機內建相機掃也會打開這一頁、自動加好友。
+ */
+export default function ChatAddScreen() {
+  const { c: fromLink } = useLocalSearchParams<{ c?: string }>();
+  const { member } = useSession();
+  const [mode, setMode] = useState<Mode>("mine");
+  const { data, error, reload } = useApi<ChatFriends>(member ? "/chat/friends" : null);
+  const [err, setErr] = useState<string | null>(null);
+  const busy = useRef(false);
+  const add = async (scanned: string) => {
+    const code = chatCodeOf(scanned);
+    if (!code) return setErr("這不是行動大學的加好友行動條碼。");
+    if (busy.current) return;
+    busy.current = true;
+    setErr(null);
+    try {
+      const r = await api<{ person: ChatPerson; convId: number }>("POST", "/chat/friends", { code });
+      flashText(`已經和${r.person.name}成為好友`);
+      router.replace(`/chat/${r.convId}` as never);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      busy.current = false;
+    }
+  };
+  // 從別人的條碼網址進來：登入後自動加好友。
+  useEffect(() => {
+    if (member && fromLink) void add(String(fromLink));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!member, fromLink]);
+  const head = <HeaderSlotScreen title="加好友" backTo="/notices" />;
+  if (!member) return <Screen header={false}>{head}<EmptyState icon="person-add-outline" title="登入後才能加好友" /></Screen>;
+  if (!data) return <Screen header={false}>{head}{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
+  return (
+    <Screen header={false}>
+      {head}
+      <SegmentTabs options={[{ key: "mine", label: "我的行動條碼" }, { key: "scan", label: "掃描行動條碼" }]} value={mode} onChange={setMode} />
+      {err ? <NoticeBox tone="danger" text={err} /> : null}
+      {mode === "mine" ? (
+        <Card>
+          <View style={{ alignItems: "center", gap: space.md, paddingVertical: space.md }}>
+            <ChatAvatar url={data.me.avatarUrl} name={data.me.name} size={64} />
+            <AppText style={{ fontSize: 18, fontWeight: "700" }}>{data.me.name}</AppText>
+            <QrCode value={chatAddUrl(ORIGIN, data.me.code)} size={240} />
+            <AppText tone="muted" style={{ textAlign: "center" }}>請對方打開行動大學「聊天 › 右上角加好友 › 掃描行動條碼」來掃，或直接用手機相機掃。掃到就互相成為好友。</AppText>
+          </View>
+        </Card>
+      ) : (
+        <QrScanner onCode={(t) => void add(t)} />
+      )}
+    </Screen>
+  );
+}
