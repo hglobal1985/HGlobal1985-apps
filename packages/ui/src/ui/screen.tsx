@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { NavigationContext } from "expo-router/react-navigation";
+import { onAnyTabReset } from "@/lib/home-reset";
 import { useModeProfile } from "@/lib/app-mode";
 import { useFabVersion, visibleFab } from "@/lib/fab-registry";
 import { usePermClosed } from "@/lib/perm-point";
@@ -34,6 +36,9 @@ export function useScreenFooter(node: ReactNode): void {
  * 分頁頁面的外框：處理安全區、背景色、網頁最大寬度與大標題。
  * 推入的詳情頁使用系統導覽列，傳入 `header={false}`。
  */
+/** 網頁版下拉重新整理（lib/web-pull-refresh.ts）認得這個標記：在它裡面往下拉不會重新整理。 */
+export const NO_PULL = { dataSet: { noPullRefresh: "" } } as object;
+
 export function Screen({
   title,
   subtitle,
@@ -52,6 +57,8 @@ export function Screen({
   lead,
   wide = false,
   gutter: gutterOverride,
+  noPull,
+  scrollerRef,
 }: {
   title?: string;
   subtitle?: string;
@@ -85,11 +92,16 @@ export function Screen({
   wide?: boolean;
   /** 指定左右留白（例如課程頁大螢幕右欄比較窄，用小一點的留白）；預設依畫面寬度（theme/layout.ts）。 */
   gutter?: number;
+  /** 這一頁不要「往下拉就重新整理」的手勢（聊天頁，杜杜龍 2026-12-18）：網頁版與 App 都關掉。 */
+  noPull?: boolean;
+  /** 要從外面捲動這一頁時給（聊天首頁返回後捲到剛剛那位，杜杜龍 2026-12-18）：會拿到這一頁的捲動框。 */
+  scrollerRef?: { current: ScrollViewInstance | null };
 }) {
   const { c } = useTheme();
   const stackHeader = useModeProfile().stackHeaders;
   const insets = useSafeAreaInsets();
-  const refreshControl = usePullRefresh();
+  const pullControl = usePullRefresh();
+  const refreshControl = noPull ? undefined : pullControl;
   const [slot, setSlot] = useState<ReactNode>(null);
   // 功能權限模組（lib/perm-point）：超級管理員把這一頁對這個人「關閉」時，整頁內容換成一句說明（設定功能頁才會發生；每一頁不用各自寫）。
   const closed = usePermClosed();
@@ -101,6 +113,15 @@ export function Screen({
   const hasLead = !!(lead || hero);
   // 全站「回到頁首」浮動鈕（杜杜龍 2026-12-10，ui/scroll-top.tsx）：往下捲一段才出現，按了捲回最上面。
   const { scrollRef, onScroll, onContentSizeChange, onLayout: onScrollerLayout, button: scrollTop } = useScrollTop();
+  useEffect(() => {
+    if (scrollerRef) scrollerRef.current = scrollRef.current;
+  });
+  // 底部主選單「再按一次同一顆」回到分頁首頁（lib/home-reset，杜杜龍 2026-12-18）：目前看得到的這一頁捲回最上面。
+  const nav = useContext(NavigationContext);
+  useEffect(() => onAnyTabReset(() => {
+    if (nav && !nav.isFocused()) return;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }), [nav, scrollRef]);
   // 頁尾多留一段空白，讓最後幾列可以捲到右下角浮動鈕（＋、回到頁首）的上方（杜杜龍 2026-12-12 健康檢查：
   // 儲存櫃清單捲到最底時，最後兩個檔案右邊的「⋯」被浮動鈕蓋住、按不到）。＋直徑 60、離底 16；回到頁首疊在它上方（頂端離底 136）。
   const fabVer = useFabVersion();
@@ -116,7 +137,7 @@ export function Screen({
   return (
     <FooterSlot.Provider value={setSlot}>
     <StageProgress.Provider value={progress}>
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} {...(noPull ? NO_PULL : null)}>
     {topBar ? <View style={{ zIndex: 6 }}>{topBar}</View> : null}
     {stage && !closed && !collapse ? <View style={{ zIndex: 5 }}>{stage}</View> : null}
     {top && !closed ? (

@@ -12,6 +12,8 @@ buildAll();
 run("node ../mobile/scripts/check-login-clear.mjs");
 run("node scripts/login-persist-check.mjs");
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
+// 聊天專用資料庫（migrations-chat/）。
+run("npx --yes wrangler@4 d1 migrations apply learn-chat --remote");
 // PREVIEW:0＝明確標成正式版（keep_vars 會沿用上一個版本的變數，預覽版的 PREVIEW:1 不可以帶進正式版）。
 const PROD_VARS = `--var GIT_SHA:${head} --var PREVIEW:0 --var PREVIEW_BRANCH:- --var PREVIEW_NOTE:- --var PREVIEW_CHANGES:-`;
 const clearPreview = () => {

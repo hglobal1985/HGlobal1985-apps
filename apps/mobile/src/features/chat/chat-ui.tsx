@@ -1,0 +1,82 @@
+import { Image, Text, View } from "react-native";
+import { resolveUrl } from "@/api/client";
+import { useTheme } from "@/theme/theme";
+import { Icon } from "@/ui";
+
+/** 聊天畫面固定用的顏色（仿 LINE：綠色未讀數、藍灰色聊天室、自己的訊息是綠色泡泡；杜杜龍 2026-12-18）。 */
+export const CHAT_COLOR = { green: "#06C755", room: "#8CABD9", mine: "#8DE055", theirs: "#FFFFFF", meta: "#3F4E6B", red: "#FF334B", ink: "#111111" };
+
+/**
+ * 聊天室的配色，跟著淺色／深色模式（杜杜龍 2026-12-18 給 LINE 深色模式截圖）：
+ * 淺色＝藍灰背景、對方白色泡泡；深色＝近黑背景、對方深灰泡泡白字；自己的泡泡兩種模式都是綠底黑字。
+ */
+export function useChatColors() {
+  const dark = useTheme().scheme === "dark";
+  return dark
+    ? { dark, room: "#161618", mine: "#9BE38F", mineInk: "#111111", theirs: "#2B2B2E", ink: "#FFFFFF", meta: "#8E8E93", bar: "#1C1C1E", field: "#2C2C2E", hint: "#7C7C80", link: "#7DB4FF", chip: "rgba(255,255,255,0.14)", card: "#2B2B2E", cardSub: "#A0A0A5" }
+    : { dark, room: CHAT_COLOR.room, mine: CHAT_COLOR.mine, mineInk: "#111111", theirs: "#FFFFFF", ink: "#111111", meta: CHAT_COLOR.meta, bar: "#FFFFFF", field: "#F1F3F5", hint: "#9AA0A6", link: "#1155CC", chip: "rgba(0,0,0,0.22)", card: "#FFFFFF", cardSub: "#6B7280" };
+}
+
+/** 圓形頭像；沒有照片顯示名字第一個字。 */
+export function ChatAvatar({ url, name, size, secretary, system }: { url: string | null; name: string; size: number; /** 「寰宇總部秘書」這個角色：固定用寰宇 Logo（和首頁標題同一張圖，杜杜龍 2026-12-18；不顯示擔任者本人的頭像）。 */ secretary?: boolean; /** 「系統」這個角色（聊天頁「系統」分類的通知）：灰藍底鈴鐺圖示。 */ system?: boolean | "comment" }) {
+  const { c } = useTheme();
+  if (system)
+    return (
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#5B6B7A", alignItems: "center", justifyContent: "center" }}>
+        <Icon name={system === "comment" ? "chatbubbles-outline" : "notifications-outline"} size={size * 0.56} color="#FFFFFF" />
+      </View>
+    );
+  if (secretary)
+    return (
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E3E6EA", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部秘書" />
+      </View>
+    );
+  if (url) return <Image source={{ uri: resolveUrl(url) }} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.border }} accessibilityIgnoresInvertColors />;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: size * 0.42, fontWeight: "700", color: c.accentText }}>{[...name][0] ?? "?"}</Text>
+    </View>
+  );
+}
+
+/** 小紅泡泡＋數字（分類膠囊右上角）；size="row"＝清單列右邊的綠色未讀數。 */
+export function CountDot({ n, tone = "red" }: { n: number; tone?: "red" | "green" }) {
+  if (n <= 0) return null;
+  const small = tone === "red";
+  const h = small ? 16 : 20;
+  return (
+    <View style={{ minWidth: h, height: h, borderRadius: h / 2, paddingHorizontal: small ? 4 : 6, backgroundColor: small ? CHAT_COLOR.red : CHAT_COLOR.green, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: "#FFFFFF", fontSize: small ? 10 : 12, fontWeight: "700", lineHeight: h }}>{n > 999 ? "999+" : n}</Text>
+    </View>
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** 訊息旁邊的時間：上午 10:05。 */
+export function clockLabel(iso: string): string {
+  const d = new Date(iso);
+  const h = d.getHours();
+  return `${h < 12 ? "上午" : "下午"} ${h % 12 === 0 ? 12 : h % 12}:${pad(d.getMinutes())}`;
+}
+/** 清單列右上角的時間：今天顯示幾點、昨天、今年顯示月/日、更早顯示年/月/日。 */
+export function listTimeLabel(iso: string, now = new Date()): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (sameDay(d, now)) return clockLabel(iso);
+  if (sameDay(d, new Date(now.getTime() - 86_400_000))) return "昨天";
+  return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+/** 聊天室裡的日期分隔：今天、昨天、12/18（五）。 */
+export function dayLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (sameDay(d, now)) return "今天";
+  if (sameDay(d, new Date(now.getTime() - 86_400_000))) return "昨天";
+  const md = `${d.getMonth() + 1}/${d.getDate()}（${"日一二三四五六"[d.getDay()]}）`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}/${md}`;
+}
+export const dayKey = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};

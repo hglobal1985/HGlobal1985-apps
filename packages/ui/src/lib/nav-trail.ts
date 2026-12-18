@@ -83,6 +83,11 @@ export function trailBack(current: string): string | null {
   write(r.trail);
   return r.prev;
 }
+/** 網頁版：這次載入之後、走進目前這一頁之前的那一頁（沒有或不是網頁版回 null）。聊天室返回用來判斷能不能直接用瀏覽器上一頁（杜杜龍 2026-12-18）。 */
+export function livePrev(): string | null {
+  if (!web || typeof location === "undefined") return null;
+  return trailPrev(live, location.pathname + location.search).prev;
+}
 /**
  * 全站「離開這一頁、回上一頁」的唯一做法（杜杜龍 2026-12-17：返回＝回到真正的上一頁，不要每一頁各寫各的）。
  * ①這次載入之後真的從別頁走進來 → 用 App 的上一頁（畫面位置都還在）；

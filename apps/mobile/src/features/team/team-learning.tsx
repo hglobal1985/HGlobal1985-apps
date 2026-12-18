@@ -1,3 +1,4 @@
+import { ChannelBlock } from "@/features/people/person-card";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image as RNImage, Modal, PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { router } from "expo-router";
@@ -609,6 +610,8 @@ function TeamMemberSheet({ row, onClose }: { row: TeamLearningRow; onClose: () =
         </View>
         {data?.rank?.rankBadge || row.rankBadge ? <StaticRankBadge url={(data?.rank?.rankBadge || row.rankBadge)!} art={data?.rank?.rankBadge ? data.rank.rankBadgeArt : row.rankBadgeArt} label={data?.rank?.rankLabel || row.rankLabel} /> : null}
       </View>
+      {/* 加好友＋訂閱＋訂閱數：全站共用同一份（杜杜龍 2026-12-18）。 */}
+      <ChannelBlock sub={row.memberId} onLeave={onClose} />
       <SheetScroll>
         <View style={{ gap: space.md }}>
           <View style={{ flexDirection: "row", gap: space.sm }}>

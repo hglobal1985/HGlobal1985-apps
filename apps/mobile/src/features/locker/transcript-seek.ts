@@ -56,3 +56,16 @@ export function seekSegments(text: string, cues: SeekCue[]): SeekSeg[][] {
     return out;
   });
 }
+
+/** 現在播到第幾秒 → 正在講的是哪一句（回那一句的開始秒數；還沒到第一句回 null）。marks＝每一句的開始秒數，由小到大。 */
+export function activeAt(marks: number[], position: number): number | null {
+  let lo = 0;
+  let hi = marks.length - 1;
+  let now: number | null = null;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (marks[mid]! <= position + 0.05) (now = marks[mid]!), (lo = mid + 1);
+    else hi = mid - 1;
+  }
+  return now;
+}

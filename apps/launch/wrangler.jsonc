@@ -7,7 +7,9 @@
   "routes": [{ "pattern": "learn.hglobal1985.com", "custom_domain": true }],
   "alias": { "learn:static": "./.generated/static-files.js" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "learn-v2", "database_id": "f1283fdd-94f1-4a43-97b4-3072d1876ced", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "learn-v2", "database_id": "f1283fdd-94f1-4a43-97b4-3072d1876ced", "migrations_dir": "migrations" },
+    // 聊天專用資料庫（杜杜龍 2026-12-18）：訊息量大，獨立一個資料庫；資料表在 migrations-chat/。
+    { "binding": "CHAT", "database_name": "learn-chat", "database_id": "00ee5a91-45e0-4638-9922-b794dac726ec", "migrations_dir": "migrations-chat" }
   ],
   // Workers AI 綁定（逐字稿、關鍵字、語意搜尋）；用量由程式依「AI 模型」頁設定的每日上限控管。
   "ai": { "binding": "AI" },

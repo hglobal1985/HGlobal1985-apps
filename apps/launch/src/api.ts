@@ -27,6 +27,8 @@ import { permRoutes } from "./routes/perm.ts";
 import { lockerRoutes } from "./routes/locker.ts";
 import { mediaTrRoutes } from "./routes/media-tr.ts";
 import { glossaryRoutes } from "./routes/glossary.ts";
+import { trEditRoutes } from "./routes/tr-edits.ts";
+import { chatRoutes } from "./routes/chat.ts";
 import { lockerCommentRoutes } from "./routes/locker-comments.ts";
 import { lockerBatchRoutes } from "./routes/locker-batch.ts";
 import { channelRoutes } from "./routes/channel.ts";
@@ -38,7 +40,7 @@ import { feedbackRoutes } from "./routes/feedback.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -119,7 +121,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
 }
 
 /** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補寄 Email／補推播）。新增「會發通知」的功能不要放進來。 */
-const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|my-lists\/view\/.*|cover-media\/[^/]+\/view|invite\/visit)$/;
+const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|my-lists\/view\/.*|cover-media\/[^/]+\/view|invite\/visit|chat\/.*)$/;
 
 /** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（首頁的公告、金句、設定每次都會打）。 */
 // 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定、公告…）完全不看登入身分，

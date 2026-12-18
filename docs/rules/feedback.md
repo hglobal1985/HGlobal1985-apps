@@ -27,3 +27,5 @@
 
 ## 程式
 - 後端 `apps/launch/src/routes/feedback.ts`（`POST /feedback`、`PUT /feedback/:id/shot|audio`、`/admin/feedback…`）；資料表 migration 0252；共用格式 `contract/feedback.ts`；測試 `tests/feedback.test.ts`。
+
+- **聊天頁不顯示回報鈕（杜杜龍 2026-12-18）**：底部選單「聊天」（`/notices`）與所有 `/chat/…` 頁面隱藏左下角回報鈕（會蓋住聊天室左下角的「＋」）。判斷在 `feedback-button.tsx` 的 `inChat`。

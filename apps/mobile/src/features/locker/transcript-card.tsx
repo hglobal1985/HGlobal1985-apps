@@ -1,7 +1,10 @@
-import { Fragment, createElement, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, createElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { seekSegments, type SeekCue } from "./transcript-seek";
-import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
+import { activeAt, seekSegments, type SeekCue, type SeekSeg } from "./transcript-seek";
+import { usePlayer } from "@/features/player/use-player";
+import { api, type LockerTranscript, type TranscribeQuota, type TrTerm } from "@/api/client";
+import { canUseSuperPage } from "@/features/perm/access";
+import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
@@ -71,7 +74,7 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
     setError(null);
     try {
       await onSave(v.trim());
-      flashText(done);
+      if (done) flashText(done);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -86,11 +89,81 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
 }
 
 /**
+ * 改完之後，等 AI 在背景比對完，告訴杜杜龍「哪些詞已經加進詞庫」（杜杜龍 2026-12-18：改過的錯字自動納入詞庫）。
+ * 最多等 15 秒；沒有找到詞就不打擾。
+ */
+async function reportLearned(editId: string) {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const r = await api<{ ai: string; added: TrTerm[] }>("GET", `/locker/tr-edits/${encodeURIComponent(editId)}`).catch(() => null);
+    if (!r) return;
+    if (r.ai === "done" || r.ai === "fail") {
+      if (r.added.length) flashText(`已加入詞庫：${r.added.map((t) => `${t.wrong}→${t.right}`).join("、")}`);
+      return;
+    }
+  }
+}
+
+/**
+ * 檢視模式的逐字稿內文（杜杜龍 2026-12-18）：
+ * ①正在講的那一句醒目顯示（淡綠底＋粗體，跟著播放時間走）；②手指點哪一句，那一句閃一下深綠底白字再跳過去。
+ * 播放位置一秒變好幾次，所以只有「換到下一句」時才重畫文字（ParasView 用 memo 包起來）。
+ */
+const ParasView = memo(function ParasView({ paras, nowAt, tapAt, onTap, block }: { paras: SeekSeg[][]; nowAt: number | null; tapAt: number | null; onTap?: (sec: number) => void; block: boolean }) {
+  const { c } = useTheme();
+  return (
+    <>
+      {paras.map((segs, i) => (
+        <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, block ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>
+          {segs.map((g, k) => {
+            if (g.at == null || !onTap) return g.text;
+            const tapped = tapAt === g.at;
+            const live = !tapped && nowAt === g.at;
+            return (
+              <Text key={k} onPress={() => onTap(g.at!)} style={[Platform.OS === "web" ? ({ cursor: "pointer", transitionProperty: "background-color, color", transitionDuration: "180ms", borderRadius: 4 } as object) : null, tapped ? { backgroundColor: c.accent, color: "#FFFFFF" } : live ? { backgroundColor: c.accentSoft, fontWeight: "700" } : null]}>
+                {g.text}
+              </Text>
+            );
+          })}
+        </AppText>
+      ))}
+    </>
+  );
+});
+
+function SeekParas({ paras, trackKey, onSeek, block }: { paras: SeekSeg[][]; /** 這個檔案在播放器裡的編號：正在播的是它，才標出講到哪一句。 */ trackKey?: string; onSeek?: (sec: number) => void; block: boolean }) {
+  const s = usePlayer();
+  const here = !!trackKey && s.track?.key === trackKey;
+  const marks = useMemo(() => [...new Set(paras.flatMap((p) => p.map((g) => g.at)).filter((x): x is number => x != null))].sort((a, b) => a - b), [paras]);
+  const nowAt = here ? activeAt(marks, s.position) : null;
+  const [tapAt, setTapAt] = useState<number | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const seekRef = useRef(onSeek);
+  seekRef.current = onSeek;
+  const onTap = useMemo(
+    () =>
+      onSeek
+        ? (sec: number) => {
+            // 正在反白選字（要複製）就不跳
+            if (Platform.OS === "web" && typeof window !== "undefined" && String(window.getSelection?.() ?? "")) return;
+            setTapAt(sec);
+            if (timer.current) clearTimeout(timer.current);
+            timer.current = setTimeout(() => setTapAt(null), 700);
+            seekRef.current?.(sec);
+          }
+        : undefined,
+    [!!onSeek], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return <ParasView paras={paras} nowAt={nowAt} tapAt={tapAt} onTap={onTap} block={block} />;
+}
+
+/**
  * 檔案頁的「AI 逐字稿」卡（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）：
  * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
-export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek }: { /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
+export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek, trackKey }: { /** 這個檔案在播放器裡的編號（正在講的那一句醒目顯示用）。 */ trackKey?: string; /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
   const [tr, setTr] = useState(transcript);
   const [q, setQ] = useState(quota);
   const [busy, setBusy] = useState(false);
@@ -153,8 +226,25 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     if (!p || !edit) return;
     const list = paras(p.text);
     list[edit.j] = v;
-    const r = await api<{ transcript: LockerTranscript | null }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
+    const r = await api<{ transcript: LockerTranscript | null; editId?: string }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
     setTr(r.transcript);
+    if (r.editId) void reportLearned(r.editId);
+  };
+  // 幫忙改錯字（杜杜龍 2026-12-18）：登入會員在檢視模式按右上角的筆，點有錯字的那一段改好送出。
+  // 超級管理員、上傳者本人＝直接更新；其他會員＝只是建議，AI 先分析、杜杜龍審核通過才更新（不會馬上生效）。
+  const { member } = useSession();
+  const boss = canUseSuperPage(member, "admin/tr-edits");
+  const [fixing, setFixing] = useState(false);
+  const [fix, setFix] = useState<{ n: number; para: string } | null>(null);
+  const fixBlocks = fixing && tr?.parts ? tr.parts.flatMap((p) => paras(p.text).map((para, j) => ({ n: p.n, j, para }))) : [];
+  const sendFix = async (v: string) => {
+    if (!fix) return;
+    const r = await api<{ applied: boolean; editId?: string; transcript?: LockerTranscript | null }>("POST", `${path}/suggest`, { part: fix.n, before: fix.para, after: v });
+    if (r.applied) {
+      if (r.transcript) setTr(r.transcript);
+      flashText("已修改這一段");
+      if (r.editId) void reportLearned(r.editId);
+    } else flashText("已送出，審核通過後才會更新");
   };
   const ytOff = !config.app.ytAudio.enabled;
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
@@ -178,11 +268,6 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     return () => { alive = false; };
   }, [wantCues, captionsPath, text]);
   const seekParas = useMemo(() => seekSegments(text, wantCues ? cues : []), [text, cues, wantCues]);
-  const tapSeek = (sec: number) => {
-    // 正在反白選字（要複製）就不跳
-    if (Platform.OS === "web" && typeof window !== "undefined" && String(window.getSelection?.() ?? "")) return;
-    onSeek?.(sec);
-  };
   const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>
@@ -237,6 +322,12 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
             <Pressable accessibilityRole="button" accessibilityLabel="分享逐字稿" hitSlop={6} onPress={() => void shareText(name, `${name} 逐字稿\n\n${text}`).then((r) => r === "copied" && flashText("已複製逐字稿"))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
               <Icon name="share-outline" size={26} color={c.accent} />
             </Pressable>
+            {/* 幫忙改錯字：沒登入照樣顯示、灰色，按了說明原因（不能用的功能保持顯示）。 */}
+            {canEditText ? null : (
+              <Pressable accessibilityRole="button" accessibilityLabel={fixing ? "結束改錯字" : "幫忙改錯字"} hitSlop={6} onPress={() => (member ? setFixing((x) => !x) : flashText("登入後才能幫忙改錯字"))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: fixing ? c.accentSoft : "transparent", opacity: pressed ? 0.5 : 1 })}>
+                <Icon name={fixing ? "checkmark-outline" : "create-outline"} size={26} color={member ? c.accent : c.textMuted} />
+              </Pressable>
+            )}
           </View>
           {canEditText ? (
             <>
@@ -250,14 +341,23 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
                 ))}
               </View>
             </>
+          ) : fixing ? (
+            <>
+              <AppText variant="caption" tone="muted">{boss || isUploader ? "點有錯字的那一段，改好儲存就會更新。" : "點有錯字的那一段，改好送出。送出後不會馬上更新，審核通過才會換上去。"}</AppText>
+              <View style={{ gap: space.md }}>
+                {fixBlocks.map((b) => (
+                  <Pressable key={`${b.n}-${b.j}`} accessibilityRole="button" accessibilityLabel="改這一段的錯字" onPress={() => setFix({ n: b.n, para: b.para })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                    <AppText style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{b.para}</AppText>
+                    <Icon name="create-outline" size={20} color={c.accent} />
+                  </Pressable>
+                ))}
+              </View>
+            </>
           ) : (
-            seekParas.map((segs, i) => (
-              <AppText key={i} selectable style={[{ lineHeight: TEXT_TIGHT }, floatTools ? ({ display: "block", marginTop: i ? space.xl : 0 } as object) : { marginTop: i ? space.md : 0 }]}>
-                {segs.map((g, k) => (g.at == null || !onSeek ? g.text : <Text key={k} onPress={() => tapSeek(g.at!)} style={Platform.OS === "web" ? ({ cursor: "pointer" } as object) : undefined}>{g.text}</Text>))}
-              </AppText>
-            ))
+            <SeekParas paras={seekParas} trackKey={trackKey} onSeek={onSeek} block={floatTools} />
           )}
           </Wrap>
+          {fix ? <ParaSheet initial={fix.para} onClose={() => setFix(null)} onSave={sendFix} title="幫忙改錯字" done="" hint={boss || isUploader ? "只改錯字，儲存後直接更新。" : "只改錯字就好。送出後不會馬上更新：AI 會先分析，審核通過才會換上去。"} /> : null}
           {edit ? <ParaSheet initial={blocks.find((b) => b.n === edit.n && b.j === edit.j)?.para ?? ""} onClose={() => setEdit(null)} onSave={savePara} /> : null}
         </>
       ) : null}

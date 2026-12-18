@@ -789,3 +789,54 @@ export async function lookupAfterMeeting(secret: string | undefined, subs: strin
   }
   return out;
 }
+
+/**
+ * 秘書群發篩選用（杜杜龍 2026-12-18）：一批會員（最多 100）的獎銜名稱與教育中心，用服務 Token 呼叫 members/lookup（fields＝rank、education_center，use＝process）。
+ * 只放記憶體 10 分鐘（不寫資料庫、不寫日誌）。整批失敗回 undefined（呼叫端這批稍後重試）；查不到的會員給空字串。
+ */
+export type BroadcastAttrs = { rank: string; center: string; /** 培訓系統 */ system: string; /** 加入年份（四位數字，沒有就空字串） */ year: string };
+export async function lookupRankCenter(secret: string | undefined, subs: string[]): Promise<Map<string, BroadcastAttrs> | undefined> {
+  const out = new Map<string, BroadcastAttrs>();
+  const need: string[] = [];
+  for (const id of [...new Set(subs)].filter(Boolean).slice(0, 100)) {
+    const hit = memo.get(`brc2:${id}`);
+    if (hit && hit.until > Date.now()) out.set(id, hit.value as BroadcastAttrs);
+    else need.push(id);
+  }
+  if (!need.length) return out;
+  if (!secret) return undefined;
+  const token = await serviceToken(secret);
+  if (!token) return undefined;
+  try {
+    const t0 = Date.now();
+    const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ member_ids: need, fields: ["rank", "education_center", "education_system", "join_date"], use: "process" }),
+      signal: AbortSignal.timeout(8000),
+    });
+    logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
+    if (res.status === 401) svc.forget();
+    if (!res.ok) return undefined;
+    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
+    const str = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" ? (([(v as Record<string, unknown>).label, (v as Record<string, unknown>).name, (v as Record<string, unknown>).option, (v as Record<string, unknown>).value].find((x) => typeof x === "string" && x) as string | undefined) ?? "") : "").trim().slice(0, 60);
+    for (const raw of b?.members ?? []) {
+      const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; rank_label?: unknown };
+      const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
+      if (!id) continue;
+      const jd = m.fields?.join_date;
+      const year = /\b(19|20)\d{2}\b/.exec(typeof jd === "number" ? String(jd) : str(jd))?.[0] ?? "";
+      const val: BroadcastAttrs = { rank: str(m.rank_label ?? m.fields?.rank_label), center: str(m.fields?.education_center), system: str(m.fields?.education_system), year };
+      out.set(id, val);
+      memo.set(`brc2:${id}`, { value: val, until: Date.now() + 600_000 });
+    }
+    for (const id of need) if (!out.has(id)) out.set(id, { rank: "", center: "", system: "", year: "" });
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+/** 會員剛改了上手白金／上手鑽石：清掉記憶體裡他的舊上手，下次查詢讀最新的（聊天上下線自動連結用，杜杜龍 2026-12-18）。 */
+export function forgetUpline(sub: string): void {
+  memo.delete(`upl:${sub}`);
+}

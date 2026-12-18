@@ -77,6 +77,7 @@ export function BottomBar() {
   }, [hint]);
   // 網頁（加到主畫面的 App）：選單下方若有沒被畫面蓋到的區塊，底色與選單同色，不會露出白色。
   const barBg = skin ? skin.bg : c.navBar;
+  // 聊天室、好友、加好友頁（/chat/…）也一律顯示底部選單（杜杜龍 2026-12-18：和會員聊天打字的畫面，主選單不可隱藏）；輸入列在選單上面。
   const hidden = pathname.startsWith("/auth") || keyboard;
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined" || hidden) return;

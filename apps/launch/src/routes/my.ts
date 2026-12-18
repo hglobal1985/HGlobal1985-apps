@@ -840,6 +840,16 @@ export const myRoutes: [string, RegExp, Handler][] = [
       forgetMember(s.sub);
       // 把最新的欄位狀態一起回傳，畫面不用再多問一趟。
       const form = await centralProfileView(s.sub, s.token).catch(() => null);
+      // 上手名字 → 聊天的上線／下線（杜杜龍 2026-12-18：不論審核是否通過，存好就連；core/chat-uplinks.ts）。
+      if (form && ctx.env.CHAT) {
+        const up = (k: "upline_platinum" | "upline_diamond") => form.fields[k].pending || form.fields[k].value || null;
+        await import("../core/chat-uplinks.ts")
+          .then(async (m) => {
+            (await import("../central-lookups.ts")).forgetUpline(s.sub);
+            await m.setNamedUplines(ctx.env.CHAT!, s.sub, m.uplineSubs([up("upline_platinum"), up("upline_diamond")], await m.nameIndex(ctx.db), s.sub), await m.profilesOf(ctx.db));
+          })
+          .catch((e) => console.error("chat uplines", e instanceof Error ? e.message : "error"));
+      }
       return { ok: errors.length === 0 && !systemNotice, errors, pending, form, systemNotice };
     },
   ],

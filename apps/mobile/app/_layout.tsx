@@ -178,6 +178,10 @@ function AppStack() {
             <Stack.Screen name="admin/tr-audio" options={{ title: "逐字稿音檔容量" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
             <Stack.Screen name="admin/glossary" options={{ title: "逐字稿詞庫" }} />
+            <Stack.Screen name="admin/tr-edits" options={{ title: "逐字稿改錯字審核" }} />
+            <Stack.Screen name="admin/chat-secretary" options={{ title: "聊天秘書" }} />
+            <Stack.Screen name="chat/secretary" options={{ title: "秘書信箱" }} />
+            <Stack.Screen name="chat/broadcast" options={{ title: "群發訊息" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
             <Stack.Screen name="admin/line-undo" options={{ title: "LINE 收回設定" }} />

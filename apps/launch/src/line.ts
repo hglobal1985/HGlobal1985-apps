@@ -22,6 +22,7 @@ import { isFounder } from "./core/founder.ts";
 import { isQuotaWord, quotaStatsText } from "./line-quota.ts";
 import { linkBoundMenu } from "./line-menu.ts";
 import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
+import { lineInText, lineOutText, logLine } from "./core/chat-line.ts";
 
 const API = "https://api.line.me";
 const DATA_API = "https://api-data.line.me";
@@ -51,8 +52,12 @@ async function reply(env: Env, replyToken: string | undefined, text: string, ext
   await replyMessages(env, replyToken, [{ type: "text", text: text.slice(0, 4500) }, ...extra]);
 }
 /** 一次回覆最多 5 則（文字＋按鈕卡片；一樣免費）。 */
+/** 這一批回覆是回給誰（replyToken → LINE 使用者），聊天「LINE助理」記錄用（杜杜龍 2026-12-18）。 */
+const replyUser = new Map<string, string>();
 async function replyMessages(env: Env, replyToken: string | undefined, messages: LineMessage[]): Promise<void> {
   if (!replyToken || !env.LINE_CHANNEL_ACCESS_TOKEN || !messages.length) return;
+  const who = replyUser.get(replyToken);
+  if (who) await logLine(env.CHAT, who, "out", messages.slice(0, 5).map(lineOutText));
   const send = (m: LineMessage[]) => fetcher(`${API}/v2/bot/message/reply`, { method: "POST", headers: { ...auth(env), "content-type": "application/json" }, body: JSON.stringify({ replyToken, messages: m.slice(0, 5) }), signal: AbortSignal.timeout(5000) }).catch(() => null);
   const res = await send(messages);
   if (res?.ok) return void console.log("line reply ok");
@@ -242,6 +247,10 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
   for (const ev of events) {
     const userId = ev.source?.type === "user" ? ev.source.userId : undefined;
     if (!userId) continue;
+    if (ev.replyToken) replyUser.set(ev.replyToken, userId);
+    if (replyUser.size > 500) replyUser.delete(replyUser.keys().next().value!);
+    // 會員傳來的訊息記進聊天「LINE助理」（杜杜龍 2026-12-18）。
+    if (ev.type === "message" && ev.message) await logLine(env.CHAT, userId, "in", [lineInText(ev.message as { type?: string; text?: string; fileName?: string })]);
     try {
       // 按了訊息卡片上的按鈕（收回、上架；杜杜龍 2026-12-16）：LINE 給一個新的免費回覆機會。
       if (ev.type === "postback") {

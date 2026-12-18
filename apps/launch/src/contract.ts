@@ -16,3 +16,5 @@ export * from "./contract/line-replies.ts";
 export * from "./contract/feedback.ts";
 export * from "./contract/transcribe.ts";
 export * from "./contract/glossary.ts";
+export * from "./contract/tr-edits.ts";
+export * from "./contract/chat.ts";

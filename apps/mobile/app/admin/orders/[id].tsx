@@ -22,7 +22,6 @@ function Review() {
   const [mode, setMode] = useState<"reject" | "defer" | "revoke" | null>(null);
   const [reason, setReason] = useState<ReviewReason | null>(null);
   const [message, setMessage] = useState("");
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState<ReviewAction | null>(null);
   const [result, setResult] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
 
@@ -35,13 +34,11 @@ function Review() {
         action,
         reasonCode: reason,
         message: reason === "other" ? message : "",
-        note,
       });
       setResult({ tone: "success", text: done[action] });
       setMode(null);
       setReason(null);
       setMessage("");
-      setNote("");
       invalidate();
     } catch (e) {
       setResult({ tone: "danger", text: (e as Error).message });
@@ -88,11 +85,11 @@ function Review() {
           {mode === "revoke" ? <Chips title="原因" label="原因" options={reasons} value={reason} onChange={setReason} /> : <Button variant="secondary" label="我要撤銷這筆開通" onPress={() => (setMode("revoke"), setReason(null))} />}
         </Card>
       ) : null}
-      {pending || mode === "revoke" ? (
+      {/* 私人備註欄已移除（杜杜龍 2026-12-18）。 */}
+      {(pending || mode === "revoke") && (mode || reason === "other") ? (
         <Card>
           {/* 「給學員的留言（選填）」已拿掉（杜杜龍 2026-12-14：報名不再有留言功能）；只有原因選「其他」時要寫原因說明。 */}
           {reason === "other" ? <Field label="原因說明（必填，學員看得到）" value={message} onChange={setMessage} multiline /> : null}
-          <Field label="私人備註（選填，只有審核人員看得到）" value={note} onChange={setNote} multiline />
           {mode ? (
             <Button
               variant="danger"
@@ -106,7 +103,7 @@ function Review() {
           ) : null}
         </Card>
       ) : null}
-      <OrderTimeline order={data} reviewer />
+      <OrderTimeline order={data} />
     </Screen>
   );
 }

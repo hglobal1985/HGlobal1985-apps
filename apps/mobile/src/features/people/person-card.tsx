@@ -1,6 +1,7 @@
+import { afterSheetClose } from "@/lib/sheet-back";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { api, resolveUrl, type MemberCardView } from "@/api/client";
 import { NameCardView } from "@/features/card/name-card";
@@ -55,7 +56,7 @@ export function PersonCard({ data, scale, onAvatarPress, onPress }: { data: Pers
       {data.title && !header ? <AppText variant="callout" tone="muted">{data.title}</AppText> : null}
       {/* 個人名片（杜杜龍 2026-12-12）：會員沒寫就不顯示。 */}
       {/* 頻道訂閱（杜杜龍 2026-12-17）：頻道＝這位會員的 Line儲存櫃／個人資訊頁；整組置中的訂閱區塊（ChannelBlock）。 */}
-      {data.sub ? <ChannelBlock sub={data.sub} /> : null}
+      {header ? <ChannelBlock sub={data.sub} /> : null}
       {data.nameCard ? <NameCardView card={data.nameCard} lists={(data.lists ?? []) as never} /> : null}
     </View>
   );
@@ -109,20 +110,66 @@ function useChannel(sub: string | null | undefined, itemId?: string) {
   };
 }
 /** 訂閱鈕（膠囊）：還沒訂閱＝實心深色「訂閱」；已訂閱＝淡灰底＋鈴鐺「已訂閱」。自己的頻道也可以訂閱（杜杜龍 2026-12-17）。 */
-function SubscribePill({ st, onPress, small, big }: { st: Channel | null; onPress: () => void; small?: boolean; /** 資訊卡下方置中的大按鈕。 */ big?: boolean }) {
+function SubscribePill({ st, onPress, small, big, off }: { st: Channel | null; onPress: () => void; small?: boolean; /** 資訊卡下方置中的大按鈕。 */ big?: boolean; /** 不能用（保持顯示、灰色）。 */ off?: boolean }) {
   const { c } = useTheme();
   const on = !!st?.subscribed;
   const fg = on ? c.text : c.background;
   const h = big ? 44 : small ? 30 : 36;
   const fs = big ? 17 : small ? 12 : 14;
   return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={on ? "已訂閱，按一下取消訂閱" : "訂閱這個頻道"} style={{ height: h, paddingHorizontal: big ? 22 : small ? 10 : 14, borderRadius: h / 2, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: on ? c.surfaceMuted : c.text }}>
+    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button" accessibilityLabel={on ? "已訂閱，按一下取消訂閱" : "訂閱這個頻道"} style={{ height: h, paddingHorizontal: big ? 16 : small ? 10 : 14, borderRadius: h / 2, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: on ? c.surfaceMuted : c.text, opacity: off ? 0.35 : 1 }}>
       {on ? (
         <Svg width={fs + 1} height={fs + 1} viewBox="0 0 24 24" fill="none" stroke={fg} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
           <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />
         </Svg>
       ) : null}
       <AppText style={{ color: fg, fontSize: fs, lineHeight: fs + 2, fontWeight: "700" }}>{on ? "已訂閱" : "訂閱"}</AppText>
+    </Pressable>
+  );
+}
+/**
+ * 加好友鈕（膠囊，杜杜龍 2026-12-18）：還不是好友＝「加好友」，按了就生效（互相加）並變成「聊天」；已經是好友＝「聊天」，按了進和他的聊天室。
+ * 不能用的時候（自己、對方不是會員）保持顯示、灰色，按了說明原因。
+ */
+function FriendPill({ sub, onLeave }: { sub: string | null; onLeave?: () => void }) {
+  const { c } = useTheme();
+  const { member } = useSession();
+  const self = !!sub && member?.sub === sub;
+  const { data } = useApi<{ friend: boolean }>(sub && member && !self ? `/chat/friend/${encodeURIComponent(sub)}` : null);
+  const [friend, setFriend] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setFriend(!!data?.friend), [data]);
+  const off = !sub || self;
+  const press = async () => {
+    if (!sub) return flashText("他還不是行動大學的會員，還不能加好友");
+    if (self) return flashText("這是你自己，不用加好友");
+    if (!member) return flashText("請先登入");
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (friend) {
+        const r = await api<{ convId: number }>("POST", "/chat/open", { sub });
+        // 在上拉面板裡（例如團隊成員面板）按「聊天」：先關面板、等它收起再進聊天室，面板才不會蓋在聊天室上面（杜杜龍 2026-12-18）。
+        if (onLeave) {
+          onLeave();
+          afterSheetClose(() => router.push(`/chat/${r.convId}` as never));
+        } else router.push(`/chat/${r.convId}` as never);
+      } else {
+        await api("POST", "/chat/friends", { sub });
+        setFriend(true);
+        flashText("已加為好友，再按一次就可以聊天");
+      }
+    } catch (e) {
+      flashText((e as Error).message || "沒有成功，請再試一次");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fg = friend ? c.text : c.background;
+  return (
+    <Pressable onPress={() => void press()} hitSlop={8} accessibilityRole="button" accessibilityLabel={friend ? "已經是好友，按一下和他聊天" : off ? "加好友（目前不能用）" : "加好友"} style={{ height: 44, paddingHorizontal: 16, borderRadius: 22, flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: friend ? c.surfaceMuted : c.text, opacity: off ? 0.35 : 1 }}>
+      <Icon name={friend ? "chatbubble-ellipses-outline" : "person-add-outline"} size={18} color={fg} />
+      <AppText style={{ color: fg, fontSize: 17, lineHeight: 19, fontWeight: "700" }}>{friend ? "聊天" : "加好友"}</AppText>
     </Pressable>
   );
 }
@@ -184,21 +231,40 @@ function SubscribersSheet({ sub, onClose }: { sub: string; onClose: () => void }
   );
 }
 /**
- * 資訊卡下方的訂閱區塊（杜杜龍 2026-12-17，參考 YouTube 頻道頁）：整組左右置中、字與按鈕放大。
- * 第一行＝訂閱鈕（左）＋「690位訂閱者」（右）；第二行＝最新幾位訂閱者的小頭像，點了彈出訂閱者名單（頭像＋本名＋獎銜／中心，右邊可以訂閱他們）。
- * 「認識他」頁與自己的「我」頁共用同一份；自己可以訂閱自己。訪客也看得到人數與名單，按訂閱會提示先登入。
+ * 加好友＋訂閱＋訂閱數（共用模組，杜杜龍 2026-12-18；原本是 2026-12-17 的訂閱區塊，參考 YouTube 頻道頁）：整組左右置中。
+ * 第一行＝「加好友」鈕＋訂閱鈕＋「N位訂閱者」，強制同一列（直式手機人數兩行「N位／訂閱者」，還放不下整列等比縮小）；第二行＝最新幾位訂閱者的小頭像，點了彈出訂閱者名單。
+ * 凡是顯示某個人的畫面都用這一份（「認識他」頁、「我」頁、我的團隊的夥伴資料卡…），不可以另外做。
+ * 對方不是會員（sub 是空的）、或是自己：按鈕保持顯示、灰色，按了說明原因（不能用的功能不隱藏）。訪客也看得到，按了提示先登入。
  */
-export function ChannelBlock({ sub }: { sub: string }) {
-  const ch = useChannel(sub);
+export function ChannelBlock({ sub, onLeave }: { sub: string | null | undefined; /** 放在上拉面板裡時傳「關閉面板」：按「聊天」會先關面板再進聊天室。 */ onLeave?: () => void }) {
+  const id = sub || null;
+  const ch = useChannel(id);
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const faces = ch.st?.faces ?? [];
   const F = 30;
+  const { width: winW } = useWindowDimensions();
+  const twoLine = winW < 600; // 直式手機
+  const n = id ? (ch.st ? `${ch.st.subs}` : "") : "0";
+  const subsText = n ? (twoLine ? `${n}位\n訂閱者` : `${n}位訂閱者`) : " ";
+  const [rowW, setRowW] = useState(0);
+  // 三塊各自的原本寬度（不縮），加起來＋間距＝這一列需要的寬度。
+  const [parts, setParts] = useState([0, 0, 0]);
+  const setPartW = (i: number, w: number) => setParts((p) => (Math.abs(p[i]! - w) < 0.5 ? p : p.map((x, j) => (j === i ? w : x))));
+  const needW = parts[0]! + parts[1]! + parts[2]! + space.sm * 2;
+  const fit = rowW && parts.every((w) => w > 0) && needW > rowW ? rowW / needW : 1;
   return (
     <View style={{ alignSelf: "stretch", alignItems: "center", gap: space.sm }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.md }}>
-        <SubscribePill st={ch.st} onPress={ch.subscribe} big />
-        <AppText numberOfLines={1} style={{ fontSize: 20, lineHeight: 26, fontWeight: "700" }}>{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText>
+      {/* 這一列強制同一列、文字完整顯示（杜杜龍 2026-12-18）：按鈕維持原本大小；直式手機（窄螢幕）訂閱數改兩行「N位／訂閱者」；
+          真的還放不下（很小的螢幕、至尊模式大字）才把整列等比例縮小，不會切掉字或變成「692…」。 */}
+      <View onLayout={(e) => setRowW(e.nativeEvent.layout.width)} style={{ alignSelf: "stretch", alignItems: "center" }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, transform: [{ scale: fit }] }}>
+          <View onLayout={(e) => setPartW(0, e.nativeEvent.layout.width)} style={{ flexShrink: 0 }}><FriendPill sub={id} onLeave={onLeave} /></View>
+          <View onLayout={(e) => setPartW(1, e.nativeEvent.layout.width)} style={{ flexShrink: 0 }}><SubscribePill st={ch.st} onPress={id ? ch.subscribe : () => flashText("他還不是行動大學的會員，還不能訂閱")} big off={!id} /></View>
+          <View onLayout={(e) => setPartW(2, e.nativeEvent.layout.width)} style={{ flexShrink: 0 }}>
+            <AppText style={{ fontSize: 17, lineHeight: twoLine ? 20 : 24, fontWeight: "700", textAlign: twoLine ? "center" : "left" }}>{subsText}</AppText>
+          </View>
+        </View>
       </View>
       {faces.length ? (
         <Pressable onPress={() => setOpen(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="看訂閱者名單" style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
@@ -210,7 +276,7 @@ export function ChannelBlock({ sub }: { sub: string }) {
           <Icon name="chevron-forward" size={18} color={c.textMuted} />
         </Pressable>
       ) : null}
-      {open ? <SubscribersSheet sub={sub} onClose={() => setOpen(false)} /> : null}
+      {open && id ? <SubscribersSheet sub={id} onClose={() => setOpen(false)} /> : null}
     </View>
   );
 }
@@ -230,7 +296,7 @@ const COMPACT_H = 50;
  * 檔案分享頁（頻道）專用的縮小版名片卡，高 50。只有分享頁用；其他頁的資訊卡一律用上面的 PersonCard（全站統一），不要拿這個去取代。
  * 杜杜龍 2026-12-17 定案（取代同日較早的兩行版）：頭像（40，含等級泡泡）｜文字三行、行高最緊密（＝字的大小）：
  * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）。右邊不放獎章圖（杜杜龍 2026-12-17 移除）；年資等級泡泡縮成 0.8 倍。
- * 杜杜龍 2026-12-17 再改成兩行：第一行「名字・系統＋中心」（不寫「中心」兩個字、不顯示獎銜）、第二行「N位訂閱者」；兩行同顏色同大小（12 級灰字、不加粗不放大，杜杜龍 2026-12-17）。訂閱人數由後端從 688 起算。
+ * 杜杜龍 2026-12-17 再改成兩行：第一行「名字・系統＋中心」（不寫「中心」兩個字、不顯示獎銜）、第二行「N位訂閱者」；兩行同顏色同大小（12 級灰字、不加粗不放大，杜杜龍 2026-12-17）。訂閱人數＝真正的訂閱人數（2026-12-18 撤銷從 688 起算）。
  * 點頭像或文字＝到「認識他」頁；職稱不在這張卡顯示（在「認識他」頁）。
  */
 export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardData; onPress?: () => void; itemId?: string }) {

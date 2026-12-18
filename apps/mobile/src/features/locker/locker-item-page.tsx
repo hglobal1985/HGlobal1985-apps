@@ -187,7 +187,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
               </View>
             </Card>
           ) : tab === "transcript" ? (
-            <TranscriptCard key={editing ? "edit" : "view"} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
+            <TranscriptCard key={editing ? "edit" : "view"} trackKey={track?.key} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
             <Card>
               {info.map(([k, v, on]) => (

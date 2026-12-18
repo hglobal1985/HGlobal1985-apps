@@ -441,7 +441,7 @@ export async function backfillLockerThumbs(env: Env, limit = 25): Promise<number
   return done;
 }
 
-export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean; /** 誰看得到（杜杜龍 2026-12-16 五種權限；沒給＝我的團隊）。 */ level?: LockerLevel; /** LINE 傳來的、還在等主人按「誰看得到」。 */ pending?: boolean };
+export type NewFile = { owner: string; folderId?: string; by: { sub: string; name: string }; source: "line" | "upload"; name: string; mime: string; /** 整個檔案（照片一定要給這個才能壓縮）或資料串流（影片、大檔）二選一。 */ data?: ArrayBuffer; stream?: ReadableStream<Uint8Array>; /** 已知大小（串流時用來先檢查空間）。 */ size?: number; thumb?: ArrayBuffer | null; width?: number; height?: number; durationSec?: number; srcRef?: string; /** 影片已經照規格壓過了（網頁上傳時在瀏覽器壓好）。 */ compressed?: boolean; /** 誰看得到（杜杜龍 2026-12-16 五種權限；沒給＝我的團隊）。 */ level?: LockerLevel; /** LINE 傳來的、還在等主人按「誰看得到」。 */ pending?: boolean; /** 已經存過同一個檔案時不報錯，直接回那個檔案的編號（聊天室傳檔案用：同一個檔案傳給好幾個人只存一份）。 */ reuse?: boolean };
 
 export const LOCKER_BODY_MAX = 20000;
 /** 文字檔的內容（給搜尋用，最多 2 萬字）；不是文字檔或太大回空字串。 */
@@ -504,6 +504,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   const dup = hash
     ? await db.prepare("SELECT id, name FROM locker_items WHERE owner_sub = ? AND content_hash = ? LIMIT 1").bind(f.owner, hash).first<{ id: string; name: string }>()
     : await sameSizeItem(db, f.owner, kind0, known, name0);
+  if (dup && f.reuse) return dup.id;
   if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind0, dup));
   const id = lockerId();
   const name = name0;
@@ -589,13 +590,14 @@ async function uploadRoom(env: Env, db: D1Database, owner: string, size: number)
   return { maxBytes, maxMb: app.lockerFileMaxMb, quota, quotaGb: q.gb, used };
 }
 /** 開始分段上傳：先檢查單檔上限、剩餘空間、是不是重複，再開一個分段上傳。 */
-export async function startLockerUpload(env: Env, db: D1Database, f: { owner: string; name: string; mime: string; size: number }): Promise<{ key: string; uploadId: string; chunkBytes: number }> {
+export async function startLockerUpload(env: Env, db: D1Database, f: { owner: string; name: string; mime: string; size: number; /** 已經存過就回那個檔案的編號（id），不開新的上傳。 */ reuse?: boolean }): Promise<{ key: string; uploadId: string; chunkBytes: number; id?: string }> {
   const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
   if (!(f.size > 0)) fail(400, "invalid_upload", "上傳參數不正確");
   await uploadRoom(env, db, f.owner, f.size);
   const name = cleanName(f.name) || "未命名";
   const kind = lockerKindOf(f.mime, name);
   const dup = await sameSizeItem(db, f.owner, kind, f.size, name);
+  if (dup && f.reuse) return { key: "", uploadId: "", chunkBytes: 0, id: dup.id };
   if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind, dup));
   const mime = f.mime || "application/octet-stream";
   const key = `${lockerDir(f.owner)}/${lockerId()}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;

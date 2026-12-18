@@ -1,0 +1,96 @@
+import { Fragment, useRef, type ElementRef, type ReactNode } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useModeProfile } from "@/lib/app-mode";
+import { useApi } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { space } from "@/theme/tokens";
+import { ErrorView, LoadingView } from "@/ui";
+import { NO_PULL } from "@/ui/screen";
+import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
+import { RoleAvatar } from "./role-avatars";
+
+/**
+ * 聊天頁的「LINE助理」分類（杜杜龍 2026-12-18）：我和 LINE 官方帳號「寰宇行動大學」互傳的紀錄，畫面和真人聊天室一樣：
+ * 我傳的在右邊（綠色）、LINE助理回的在左邊（人像頭像）、依日期分隔、最新的在最下面（打開自動捲到最底）。
+ * 紀錄從 2026-12-18 開始記（以前的 LINE 沒有留紀錄）；照片、影片、檔案只顯示「[照片]」這類標示，檔案在 LINE雲頻道。
+ * 這裡不能打字；要跟 LINE助理說話請到 LINE。後端：GET /chat/line（core/chat-line.ts）。
+ */
+type LineLog = { bound: boolean; msgs: { dir: "in" | "out"; body: string; at: string }[] };
+
+export function LineChat({ top, banner }: { top: ReactNode; banner?: ReactNode }) {
+  const { c } = useTheme();
+  const cc = useChatColors();
+  const insets = useSafeAreaInsets();
+  const fs = useModeProfile().bigLayout ? 20 : 16;
+  const { data, error, loading, reload } = useApi<LineLog>("/chat/line");
+  const scroller = useRef<ElementRef<typeof ScrollView>>(null);
+  const stick = useRef(true);
+  const msgs = data?.msgs ?? [];
+  const chip = (label: string) => (
+    <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
+      <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
+    </View>
+  );
+  const theirs = (body: ReactNode, show: boolean, at?: string) => (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+      <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <RoleAvatar kind="line" size={36} /> : null}</View>
+      <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.theirs }}>{body}</View>
+      {at ? <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(at)}</Text> : null}
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
+      <View style={[styles.top, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: insets.top + space.sm }]}>{top}</View>
+      <ScrollView
+        ref={scroller}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingVertical: space.md }}
+        scrollEventThrottle={100}
+        onScroll={(e) => {
+          const n = e.nativeEvent;
+          stick.current = n.contentOffset.y + n.layoutMeasurement.height >= n.contentSize.height - 80;
+        }}
+        onContentSizeChange={() => stick.current && scroller.current?.scrollToEnd({ animated: false })}
+      >
+        {banner}
+        {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
+        {loading && !data ? <LoadingView /> : null}
+        {data && !msgs.length
+          ? theirs(
+              <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>
+                {data.bound ? "我是 AI助理(LINE)。從現在開始，你在 LINE 官方帳號「寰宇行動大學」傳的訊息和我的回覆，都會同步顯示在這裡。" : "你還沒有綁定 LINE。到 LINE 加「寰宇行動大學」官方帳號為好友並完成綁定後，你們的對話就會同步顯示在這裡。"}
+              </Text>,
+              true,
+            )
+          : null}
+        {msgs.map((m, i) => {
+          const prev = msgs[i - 1];
+          const newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
+          return (
+            <Fragment key={i}>
+              {newDay ? chip(dayLabel(m.at)) : null}
+              {m.dir === "out" ? (
+                theirs(<Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{m.body}</Text>, newDay || prev?.dir !== "out", m.at)
+              ) : (
+                <View style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+                  <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
+                  <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.mine }}>
+                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{m.body}</Text>
+                  </View>
+                </View>
+              )}
+            </Fragment>
+          );
+        })}
+      </ScrollView>
+      <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
+        <Text style={{ fontSize: 13, color: cc.hint }}>要跟 AI助理(LINE) 說話，請到 LINE 官方帳號「寰宇行動大學」</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  top: { paddingBottom: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 5 },
+});

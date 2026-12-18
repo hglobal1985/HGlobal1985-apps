@@ -1,0 +1,83 @@
+import type { D1Database } from "../d1.ts";
+import { centerKey } from "../central.ts";
+import type { ChatLive, ChatMe } from "./chat.ts";
+import { newCode } from "./chat.ts";
+import { nameIndex, uplineSubs } from "./chat-uplinks.ts";
+
+/**
+ * 聊天的「全體已註冊會員名冊」（杜杜龍 2026-12-18：中心、上線、下線不論對方有沒有用過聊天，只要已註冊就一律列出）。
+ * 會員名冊＝主資料庫 member_profiles；每個人的中心、上手名字向中央查（lookup），**只放記憶體 5 分鐘、不寫資料庫、不寫日誌**。
+ * 從上手名字比對出「誰是誰的上線」（同名多位的不連）。中央這次讀不到：沿用上一次成功的結果（還沒成功過就當作沒有）。
+ */
+export type ChatDirectory = { people: Map<string, { name: string; avatar: string }>; centerOf: Map<string, string>; upsOf: Map<string, string[]> };
+export type DirDeps = {
+  members: () => Promise<{ sub: string; name: string; avatar: string }[]>;
+  centers: (subs: string[]) => Promise<Map<string, string> | undefined>;
+  uplines: (subs: string[]) => Promise<Map<string, { platinum: string | null; diamond: string | null }> | undefined>;
+  main: D1Database;
+};
+
+let cache: { at: number; dir: ChatDirectory } | null = null;
+let building: Promise<ChatDirectory | null> | null = null;
+export const clearChatDirectory = () => ((cache = null), (building = null));
+
+async function build(d: DirDeps): Promise<ChatDirectory | null> {
+  const list = await d.members();
+  const subs = list.map((m) => m.sub);
+  const centerOf = new Map<string, string>();
+  const ups = new Map<string, { platinum: string | null; diamond: string | null }>();
+  let ok = false;
+  for (let i = 0; i < subs.length; i += 100) {
+    const chunk = subs.slice(i, i + 100);
+    const [c, u] = await Promise.all([d.centers(chunk).catch(() => undefined), d.uplines(chunk).catch(() => undefined)]);
+    if (c || u) ok = true;
+    for (const [k, v] of c ?? []) if (v) centerOf.set(k, v);
+    for (const [k, v] of u ?? []) ups.set(k, v);
+  }
+  if (subs.length && !ok) return null;
+  const index = await nameIndex(d.main);
+  const upsOf = new Map<string, string[]>();
+  for (const [sub, u] of ups) {
+    const s = uplineSubs([u.platinum, u.diamond], index, sub);
+    if (s.length) upsOf.set(sub, s);
+  }
+  return { people: new Map(list.map((m) => [m.sub, { name: m.name, avatar: m.avatar ?? "" }])), centerOf, upsOf };
+}
+
+/** 取得名冊（5 分鐘內用記憶體的；同時很多人要只查一次）。 */
+export async function chatDirectory(d: DirDeps): Promise<ChatDirectory | null> {
+  if (cache && Date.now() - cache.at < 300_000) return cache.dir;
+  building ??= build(d)
+    .then((dir) => {
+      if (dir) cache = { at: Date.now(), dir };
+      else if (cache) cache.at = Date.now() - 240_000; // 中央失敗：舊的再用 1 分鐘後重試
+      return dir ?? cache?.dir ?? null;
+    })
+    .catch(() => cache?.dir ?? null)
+    .finally(() => (building = null));
+  return building;
+}
+
+/** 對我來說，名冊裡誰是同中心、誰是上線、誰是下線。 */
+export function liveFor(dir: ChatDirectory | null, me: ChatMe): ChatLive {
+  const out: ChatLive = { center: [], up: [], down: [] };
+  if (!dir) return out;
+  const keys = new Set([me.centerKey, me.centerLabel].filter(Boolean).map(centerKey));
+  if (keys.size)
+    for (const [sub, label] of dir.centerOf) if (sub !== me.sub && keys.has(centerKey(label))) out.center.push(sub);
+  out.up = (dir.upsOf.get(me.sub) ?? []).filter((s) => s !== me.sub);
+  for (const [sub, ups] of dir.upsOf) if (sub !== me.sub && ups.includes(me.sub)) out.down.push(sub);
+  return out;
+}
+
+/** 名冊裡的人還沒進聊天名錄的，先放名字、頭像（不放中心），清單才列得出來、點了才能聊。 */
+export async function ensurePeople(chat: D1Database, dir: ChatDirectory | null, subs: string[]): Promise<void> {
+  if (!dir || !subs.length) return;
+  const uniq = [...new Set(subs)];
+  const { results } = await chat.prepare("SELECT sub FROM chat_people WHERE sub IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(uniq)).all<{ sub: string }>();
+  const have = new Set(results.map((r) => r.sub));
+  const stmts = uniq
+    .filter((s) => !have.has(s) && dir.people.has(s))
+    .map((s) => chat.prepare("INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '')").bind(s, dir.people.get(s)!.name, dir.people.get(s)!.avatar, newCode()));
+  for (let i = 0; i < stmts.length; i += 90) await chat.batch(stmts.slice(i, i + 90));
+}

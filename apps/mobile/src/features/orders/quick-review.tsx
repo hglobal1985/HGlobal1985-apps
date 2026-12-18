@@ -46,7 +46,7 @@ function ReasonSheet({ order, mode, onClose, onDone }: { order: Order; mode: "de
 }
 
 /**
- * 待辦卡片上的一鍵審核（杜杜龍 2026-12-06；2026-12-13 全站取消繳費）：「通過審核」一鍵開通；另有「需補件」「退回」「詳細」（留言與備註請到詳細審核）。
+ * 待辦卡片上的一鍵審核（杜杜龍 2026-12-06；2026-12-13 全站取消繳費）：「通過審核」一鍵開通；另有「需補件」「退回」「詳細」。
  */
 export function QuickReview({ order, onDone }: { order: Order; onDone: () => void }) {
   const [sheet, setSheet] = useState<"defer" | "reject" | null>(null);
