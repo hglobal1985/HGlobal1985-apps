@@ -27,10 +27,13 @@ export function UploadStatusBar() {
         <Text numberOfLines={2} ellipsizeMode="middle" style={{ fontSize: 16, lineHeight: 21, color: c.text, fontWeight: "600" }}>
           {first.label}
           {more}
-          <Text style={{ color: GREEN, fontWeight: "800" }}>{`　${pct}%`}</Text>
         </Text>
-        <View style={{ height: 8, borderRadius: 4, backgroundColor: c.border, overflow: "hidden" }}>
-          <View style={{ width: `${Math.max(3, pct)}%`, height: 8, borderRadius: 4, backgroundColor: GREEN }} />
+        {/* 百分比放在進度條右邊，永遠看得到（檔名再長也不會被擠掉，杜杜龍 2026-12-18） */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: c.border, overflow: "hidden" }}>
+            <View style={{ width: `${Math.max(3, pct)}%`, height: 8, borderRadius: 4, backgroundColor: GREEN }} />
+          </View>
+          <Text style={{ minWidth: 48, textAlign: "right", fontSize: 17, fontWeight: "800", color: GREEN, fontVariant: ["tabular-nums"] }}>{`${pct}%`}</Text>
         </View>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={list.length > 1 ? `取消全部 ${list.length} 個上傳` : "取消上傳"} hitSlop={6} onPress={cancelAllUploads} style={{ width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: c.background }}>
