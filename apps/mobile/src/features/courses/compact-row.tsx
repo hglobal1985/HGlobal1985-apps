@@ -2,12 +2,15 @@ import { splitTitles, useRotating } from "@/lib/rotate";
 import { useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, NARROW, narrowDate } from "@/ui";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { fadedStyle } from "@/ui/fade-style";
+
+/** 可以長按的列：手機瀏覽器長按不要選到字、不要跳出系統選單。 */
+const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as object) : null;
 
 /**
  * 全站「清單列」模組（杜杜龍 2026-11-21：所有「清單」模式一律照中心頁清單的樣子，改一次全站一起變）：
@@ -17,7 +20,7 @@ import { fadedStyle } from "@/ui/fade-style";
  * - `ListSection`＝區塊標題列（區塊名稱＋教材數量），內容是 0 就淡化。
  * 用在：中心頁「清單」、系列頁「清單」（`CenterListCard`）、教材卡頁「清單」（`MaterialRow`、`FullVersionList`）。要改清單的樣子只改這個檔案。
  */
-export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, highlight, faded, label, anchor, kicker }: { /** 標題上方的第一行小字（例如「系列 › 課程」，杜杜龍 2026-12-13 選 G 款）。 */ kicker?: ReactNode; /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
+export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, onLongPress, highlight, faded, label, anchor, kicker }: { /** 長按這一列（儲存櫃的多選編輯用，杜杜龍 2026-12-18）；有給的時候手機瀏覽器長按不會選到字。 */ onLongPress?: () => void; /** 標題上方的第一行小字（例如「系列 › 課程」，杜杜龍 2026-12-13 選 G 款）。 */ kicker?: ReactNode; /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
   const { c } = useTheme();
   return (
     <View nativeID={anchor} style={faded ? fadedStyle : undefined}>
@@ -26,7 +29,9 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
         accessibilityLabel={label}
         disabled={!onPress}
         onPress={onPress}
-        style={({ pressed }) => [styles.row, { borderBottomColor: c.border }, highlight && { backgroundColor: c.accentSoft, borderRadius: radius.md }, pressed && { opacity: 0.7 }]}
+        onLongPress={onLongPress}
+        delayLongPress={350}
+        style={({ pressed }) => [styles.row, { borderBottomColor: c.border }, highlight && { backgroundColor: c.accentSoft, borderRadius: radius.md }, pressed && { opacity: 0.7 }, onLongPress ? NO_SELECT : null]}
       >
         {leading}
         <View style={{ flex: 1, minWidth: 0 }}>
