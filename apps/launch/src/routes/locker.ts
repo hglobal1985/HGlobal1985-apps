@@ -782,7 +782,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     // 後台「YouTube 取得聲音」頁的狀態：金鑰有沒有設、今天用了幾次、最近 20 筆紀錄（只有杜杜龍）。
     async (ctx) => {
       requireSuperAdmin(ctx);
-      const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
+      const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, m.label, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id LEFT JOIN media_tr m ON m.src = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
       const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), callsMonth: await ytAudioCallsMonth(ctx.db), rapidUser: await ytAudioUser(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
       return status;
     },

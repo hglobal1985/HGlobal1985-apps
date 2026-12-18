@@ -191,7 +191,7 @@ export default function YtAudioScreen() {
             <View key={i} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: c.border, paddingTop: i ? space.sm : 0, gap: 2 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Icon name={l.ok ? "checkmark-circle" : "close-circle"} size={20} color={l.ok ? c.success : c.danger} />
-                <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{l.kind === "test" ? "後台測試" : l.itemName || "（檔案已刪除）"}</AppText>
+                <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{l.kind === "test" ? "後台測試" : l.itemName || "（找不到對應的檔案名稱）"}</AppText>
                 <AppText variant="caption" tone="muted">{timeText(l.at)}・{Math.round(l.ms / 1000)} 秒</AppText>
               </View>
               <AppText variant="caption" style={{ color: l.ok ? c.textMuted : c.danger }}>{l.note}</AppText>
