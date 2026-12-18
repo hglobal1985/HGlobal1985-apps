@@ -33,7 +33,6 @@ export function PlayerControls() {
       onRate={() => (trackFeature("player_speed"), engine.cycleRate())}
       onSkip={(d) => engine.seek(Math.min(start + total, Math.max(start, s.position + d)))}
       cc={cap.enabled && t.mode !== "audio" ? { on: cap.on, available: cap.has, onPress: () => (cap.has ? toggleCaptions() : flashText("這支影片還沒有字幕")) } : undefined}
-      pip={t.mode === "video" && engine.canPip() ? { active: engine.isPip(), onPress: () => engine.togglePip() } : undefined}
       onFullscreen={t.mode !== "audio" && engine.canFullscreen() ? () => engine.toggleFullscreen() : undefined}
     />
   );

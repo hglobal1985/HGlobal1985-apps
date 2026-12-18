@@ -799,8 +799,7 @@ export const engine = {
     // iPhone Safari 只允許 <video> 全螢幕（YouTube 的 iframe 不行）。
     return snap.track.mode === "video" && !!video && typeof (video as unknown as { webkitEnterFullscreen?: unknown }).webkitEnterFullscreen === "function";
   },
-  /** 浮動小視窗（子母畫面）：只有影片模式、瀏覽器支援才可用。 */
-  canPip: () => typeof document !== "undefined" && !!snap.track && snap.track.mode === "video" && !!video && (!!document.pictureInPictureEnabled || iosPipOk()),
+  /** 浮動小視窗（子母畫面）：控制列的按鈕已移除（杜杜龍 2026-12-18）；這兩個只給「縮小瀏覽器時系統自動浮出」與迷你播放器判斷用。 */
   isPip: () => typeof document !== "undefined" && !!video && (document.pictureInPictureElement === video || iosPresentation() === "picture-in-picture"),
   togglePip() {
     if (!video) return;
