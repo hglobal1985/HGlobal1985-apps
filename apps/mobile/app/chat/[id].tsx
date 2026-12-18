@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { CHAT_COLOR, ChatAvatar, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { CHAT_COLOR, ChatAvatar, chatBadgeWidth, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -394,7 +394,7 @@ export default function ChatRoomScreen() {
             name={`${peer?.name ?? ""}${sec && peer ? "（祕書代回）" : ""}`}
             label={peer ? `看${peer.name}的個人頁` : "對方"}
             onPress={peer && !peerIsSec ? () => router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never) : undefined}
-            badge={room?.peerBadge ? <StaticRankBadge url={room.peerBadge.url} art={room.peerBadge.art} label={room.peerBadge.label} width={26} maxHeight={40} /> : undefined}
+            badge={room?.peerBadge ? <StaticRankBadge url={room.peerBadge.url} art={room.peerBadge.art} label={room.peerBadge.label} width={chatBadgeWidth(26, room.peerBadge.art)} maxHeight={40} /> : undefined}
           />
           </>
         }

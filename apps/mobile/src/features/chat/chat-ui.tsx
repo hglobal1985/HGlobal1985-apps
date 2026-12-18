@@ -23,6 +23,18 @@ export function useChatColors() {
  * 聊天裡所有頭像：獎銜獎章圖疊在照片內部的右上角、突出照片外約 20%（杜杜龍 2026-12-18：比照留言板 features/comments/comment-board.tsx）。
  * 獎章寬＝頭像的 48%（54 的頭像約 26，和留言板主留言一樣）。
  */
+/**
+ * 聊天裡的獎章寬度：扁長形的獎章（例如銅章，寬比高大很多）看起來特別小，只在聊天放大（杜杜龍 2026-12-18；
+ * 課程 › 人物列表的尺寸不動）。直的獎章照原本寬度。
+ */
+export function chatBadgeWidth(base: number, art: ChatBadge["art"] | null | undefined): number {
+  if (!art || !(art.height > 0)) return base;
+  const okY = art.bottom > art.top;
+  const okX = typeof art.left === "number" && typeof art.right === "number" && art.right > art.left;
+  const ratio = (okX ? art.right! - art.left! : art.width) / (okY ? art.bottom - art.top : art.height);
+  return ratio > 1.3 ? Math.round(base * 1.7) : base;
+}
+
 export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Parameters<typeof ChatFace>[0]) {
   if (!badge?.url) return <ChatFace {...p} />;
   const w = Math.max(16, Math.round(p.size * 0.48));
@@ -30,7 +42,7 @@ export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Param
     <View style={{ width: p.size, height: p.size }}>
       <ChatFace {...p} />
       <View pointerEvents="none" style={{ position: "absolute", top: -Math.round(w * 0.2), right: -Math.round(w * 0.2) }}>
-        <StaticRankBadge url={badge.url} art={badge.art} width={w} maxHeight={Math.round(w * 1.4)} />
+        <StaticRankBadge url={badge.url} art={badge.art} width={chatBadgeWidth(w, badge.art)} maxHeight={Math.round(w * 1.4)} />
       </View>
     </View>
   );
