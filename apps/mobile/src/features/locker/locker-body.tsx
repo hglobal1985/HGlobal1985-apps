@@ -12,13 +12,13 @@ import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { RowShare } from "@/features/courses/material-rows";
-import { confirmSheet } from "@/features/confirm";
+import { confirmDanger, confirmSheet } from "@/features/confirm";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { onAlbumBump } from "@/lib/album-memory";
 import { showUrlAlias } from "@/lib/url-alias";
 import { usePageBack } from "@/lib/page-back";
-import { shareLink } from "@/lib/share";
+import { shareLink, shareText, shareUrl } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
 import { lockerRootPath, saveLockerSnap } from "./locker-snap";
 import { useUiConfig } from "@/state/ui-config";
@@ -30,7 +30,9 @@ import { flashText } from "@/ui/flash-notice";
 import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { LockerGrid } from "./locker-grid";
-import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, NameSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { allPicked, chunks, commonFolder, keepKnown, pasteState, pickAll, setLockerClip, shareLines, toggleId, SHARE_MAX } from "./locker-select";
+import { PasteBar, SelectBar, useLockerClip, type SelectAct } from "./locker-select-bar";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerPathUrl } from "./locker-util";
 
@@ -47,13 +49,15 @@ const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案�
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder };
+type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder } | { t: "batchLevel" } | { t: "batchMove" } | { t: "pickRename"; it: LockerItem };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
  * 標題（誰的儲存櫃、誰可以看）→ 目前位置 → 這一層的資料夾 → 分類（全部／照片／影片／連結／檔案）→ 內容。
  * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的最愛。
  * 上傳、新增連結、新增資料夾：上方工具列齒輪右邊的＋（杜杜龍 2026-12-16 移除右下角＋，改放這裡）。
+ * 長按縮圖或清單列＝進入多選編輯（杜杜龍 2026-12-18；只有能管理的人）：上方那一列換成操作列（`locker-select-bar.tsx`），
+ * 可以整批改誰看得到、搬移、剪下貼上、分享、改名、刪除（刪除要打字確認）；純邏輯在 `locker-select.ts`。
  */
 export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
   const { c } = useTheme();
@@ -148,6 +152,19 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     if (r.errors.length) flashText(r.errors[0]!);
     reloadRef.current();
   };
+  // 長按進入多選編輯（杜杜龍 2026-12-18）：null＝一般模式；Set＝多選中（點一下＝勾選／取消）。換資料夾就離開多選。
+  const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const clip = useLockerClip();
+  useEffect(() => setSel(null), [folderId, owner]);
+  // 清單重新讀取後，已經不在的檔案從勾選裡拿掉。
+  useEffect(() => {
+    if (!data) return;
+    const ids = new Set([...data.items, ...(data.deepItems ?? []), ...(found?.res.items ?? [])].map((x) => x.id));
+    setSel((x) => (x ? keepKnown(x, (id) => ids.has(id)) : x));
+  }, [data, found]);
+  // 上方工具列的返回鍵：多選中先離開多選（比「退一層資料夾」優先）。
+  usePageBack(() => (sel ? (setSel(null), true) : false), 4, !!sel);
   // 上方工具列的返回鍵（檔案與相簿頁、儲存櫃頁）：在子資料夾裡先退一層。「我」頁由網址記位置，不用這個。
   usePageBack(() => {
     if (!folderId) return false;
@@ -194,6 +211,74 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 分享文字統一格式（杜杜龍 2026-12-12）：只有「檔名（寰宇行動大學）」，不加「誰的Line儲存櫃」與資料夾（杜杜龍 2026-12-17 改）
   const shareParts = (it: LockerItem) => [it.name.replace(/\.txt$/i, "")];
   const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it));
+  // ── 多選編輯（杜杜龍 2026-12-18）──
+  // 只能選這個儲存櫃自己的檔案（搜尋「全網站」時會列出別人的，那些不能在這裡整理）。
+  const canPick = (it: LockerItem) => canEdit && it.ownerSub === owner;
+  const NOT_MINE = `這個檔案在別人的${LOCKER_NAME}，不能在這裡整理`;
+  const startPick = (it: LockerItem) => (canPick(it) ? setSel((x) => (x ? toggleId(x, it.id) : new Set([it.id]))) : flashText(NOT_MINE));
+  const tap = (it: LockerItem) => (sel ? (canPick(it) ? setSel(toggleId(sel, it.id)) : flashText(NOT_MINE)) : open(it));
+  const known = new Map<string, LockerItem>([...data.items, ...(data.deepItems ?? []), ...(hits?.items ?? [])].map((x) => [x.id, x]));
+  const picked = sel ? [...sel].flatMap((id) => (known.has(id) && canPick(known.get(id)!) ? [known.get(id)!] : [])) : [];
+  const n = picked.length;
+  const listedIds = items.filter(canPick).map((x) => x.id);
+  const cutSet = clip && clip.owner === owner ? new Set(clip.ids) : null;
+  const paste = pasteState(clip, owner, folderId);
+  /** 整批送伺服器（一次最多 200 個，多的分批送）；成功就離開多選。 */
+  const batch = async (path: string, body: Record<string, unknown>, okText: string, ids: string[] = picked.map((x) => x.id)): Promise<boolean> => {
+    if (busy || !ids.length) return false;
+    setBusy(true);
+    try {
+      for (const part of chunks(ids)) await api("POST", path, { owner, ids: part, ...body });
+      flashText(okText);
+      setSel(null);
+      return true;
+    } catch (e) {
+      flashText((e as Error).message);
+      return false;
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  };
+  const delPicked = async () => {
+    const ids = picked.map((x) => x.id);
+    if (!(await confirmDanger(`刪除這 ${n} 個檔案？`, `${n === 1 ? `「${picked[0]!.name}」` : `「${picked[0]!.name}」等 ${n} 個檔案`}會從${LOCKER_NAME}永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
+    // 刪掉的檔案如果還在「已剪下」裡，一起拿掉。
+    if ((await batch("/locker/items/delete", {}, `已刪除 ${n} 個`, ids)) && clip) setLockerClip({ ...clip, ids: clip.ids.filter((id) => !ids.includes(id)), folders: clip.folders.filter((_, i) => !ids.includes(clip.ids[i]!)) });
+  };
+  const cutPicked = () => {
+    setLockerClip({ owner, ids: picked.map((x) => x.id), folders: picked.map((x) => x.folderId) });
+    setSel(null);
+    flashText(`已剪下 ${n} 個，進到要放的資料夾再按「貼到這裡」`);
+  };
+  const pasteHere = async () => {
+    if (!clip || busy) return;
+    setBusy(true);
+    try {
+      for (const part of chunks(clip.ids)) await api("POST", "/locker/items/move", { owner, ids: part, folderId });
+      flashText(`已貼上 ${clip.ids.length} 個`);
+      setLockerClip(null);
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  };
+  const sharePicked = async () => {
+    const r = n === 1 ? await share(picked[0]!) : await shareText(`${n} 個檔案`, shareLines(picked.map((x) => ({ name: x.name, url: shareUrl(itemShareHref(x)) }))));
+    if (r === "copied") flashText(n === 1 ? "已複製連結" : `已複製 ${n} 個連結`);
+  };
+  // 多選操作列的按鈕（順序＝畫面上由左到右）；不能用的給 off（原因），按鈕變灰、點了跳出原因。
+  const acts: SelectAct[] = [
+    // 寰宇創辦人的儲存櫃固定「寰宇白金以上」（杜杜龍 2026-12-16 永久），不能整批改；伺服器也會擋。
+    { key: "level", label: "誰看得到", icon: "eye-outline", off: locker.fixedLevel ? `這個${LOCKER_NAME}固定「${LEVEL_TITLE(locker.fixedLevel)}」，不能改` : undefined, onPress: () => setSheet({ t: "batchLevel" }) },
+    { key: "move", label: "搬移", icon: "folder-open-outline", onPress: () => setSheet({ t: "batchMove" }) },
+    { key: "cut", label: "剪下", icon: "cut-outline", onPress: cutPicked },
+    { key: "share", label: "分享", icon: "share", off: n > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined, onPress: () => void sharePicked() },
+    { key: "rename", label: "改名", icon: "create-outline", off: n > 1 ? "一次只能改一個檔案的名稱" : undefined, onPress: () => setSheet({ t: "pickRename", it: picked[0]! }) },
+    { key: "delete", label: "刪除", icon: "trash-outline", danger: true, onPress: () => void delPicked() },
+  ];
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
     if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;
@@ -213,7 +298,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           搜尋框預設收起，按搜尋鈕才浮出（蓋在內容上面）；使用規則搬進設定面板。這一塊連同目前位置、分類標籤，往下滑時永久釘在頂端（網頁 position: sticky）。 */}
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
-        <View style={styles.head}>
+        {/* 多選編輯中（長按縮圖進來，杜杜龍 2026-12-18）：這一列換成操作列；離開多選就換回來。 */}
+        {sel ? <SelectBar count={n} allOn={allPicked(sel, listedIds)} canAll={listedIds.length > 0} busy={busy} acts={acts} onAll={() => setSel(pickAll(sel, listedIds))} onCancel={() => setSel(null)} /> : null}
+        <View style={[styles.head, sel ? { display: "none" } : null]}>
           {/* 排序拆成兩顆按鈕（杜杜龍 2026-12-16）：「上傳日期」「檔案日期」各一顆，第一行名稱、第二行置中「箭頭＋新到舊／舊到新」（箭頭＝課程首頁分類收起展開同款 chevron）。
               點沒在用的那顆＝改用它（沿用它上次的方向）；點正在用的那顆＝新舊對調。兩顆排序＋右邊三顆圓鈕強制同一列，字級與圓鈕大小跟著螢幕寬度縮放（不跟系統字體放大，才不會擠到換行或「…」）。 */}
           <View style={[styles.sortGroup, sortOneLine && { gap: SORT_GAP_WIDE }]}>
@@ -270,6 +357,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           ) : null}
         </View>
       ) : null}
+      {/* 剪下之後（杜杜龍 2026-12-18）：走到要放的資料夾，按「貼到這裡」。只有同一個儲存櫃、能管理的人看得到。 */}
+      {!sel && canEdit && clip && paste !== "none" ? <PasteBar count={clip.ids.length} sameHere={paste === "same"} busy={busy} onPaste={() => void pasteHere()} onCancel={() => setLockerClip(null)} /> : null}
       {/* 目前位置：在子資料夾裡才顯示，每一段都可以點回去。 */}
       {data.crumbs.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 2 }}>
@@ -295,9 +384,11 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               title={f.name}
               meta={<MetaLine text={`${f.count} 個${canEdit ? `・${levelInfo(f.level).short}` : ""}`} />}
               label={`資料夾 ${f.name}，${f.count} 個`}
-              onPress={() => (searching && closeSearch(), go(f.id))}
+              // 多選中不進資料夾（不小心點到會丟掉勾選）：變淡，點了提醒用「搬移」。
+              faded={!!sel}
+              onPress={() => (sel ? flashText("正在選取檔案；要放進這個資料夾請按上方「搬移」") : (searching && closeSearch(), go(f.id)))}
               actions={
-                canEdit ? (
+                canEdit && !sel ? (
                   <RowButtons>
                     <Pressable accessibilityRole="button" accessibilityLabel={`資料夾「${f.name}」的選項`} hitSlop={6} onPress={() => setSheet({ t: "folder", f })} style={styles.rowDots}>
                       <Icon name="ellipsis-horizontal" size={20} color={c.textMuted} />
@@ -312,23 +403,34 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
       {/* 縮圖格（兩指縮放、週月年分組、每格的圖示）都在 locker-grid.tsx。 */}
-      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={open} /> : null}
+      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={tap} onLongPick={canEdit ? startPick : undefined} picked={sel} cut={cutSet} /> : null}
       {rows.length ? (
         <Card style={LIST_CARD}>
           {rows.map((it) => (
             <CompactRow
               key={it.id}
               titleLines={2}
-              leading={it.kind === "link" && it.thumbUrl ? <SafeImage source={{ uri: resolveUrl(it.thumbUrl) }} style={styles.rowIcon} resizeMode="cover" /> : <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
+              leading={
+                <View>
+                  {it.kind === "link" && it.thumbUrl ? <SafeImage source={{ uri: resolveUrl(it.thumbUrl) }} style={styles.rowIcon} resizeMode="cover" /> : <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
+                  {/* 多選中：圖示右下角的勾選圈（和縮圖格同一種）。 */}
+                  {sel ? <View style={[styles.rowMark, sel.has(it.id) && styles.rowMarkOn]} pointerEvents="none">{sel.has(it.id) ? <Icon name="checkmark" size={13} color="#fff" /> : null}</View> : null}
+                </View>
+              }
+              highlight={!!sel?.has(it.id)}
+              faded={!!cutSet?.has(it.id)}
+              onLongPress={canEdit ? () => startPick(it) : undefined}
               title={it.name}
               meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), canEdit ? levelInfo(it.level).short : ""].filter(Boolean).join("・")} />}
               label={`${isLockerAudio(it) ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
-              onPress={() => open(it)}
+              onPress={() => tap(it)}
               actions={
-                <RowButtons>
-                  <RowAddToList target={{ kind: "locker", ref: it.id }} title={it.name} />
-                  <RowShare label={`分享：${it.name}`} onShare={() => share(it)} />
-                </RowButtons>
+                sel ? undefined : (
+                  <RowButtons>
+                    <RowAddToList target={{ kind: "locker", ref: it.id }} title={it.name} />
+                    <RowShare label={`分享：${it.name}`} onShare={() => share(it)} />
+                  </RowButtons>
+                )
               }
             />
           ))}
@@ -356,6 +458,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "folderLevel" ? <LevelSheet name={sheet.f.name} folder level={sheet.f.level} ruleFrom={`folder=${sheet.f.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => void api("PUT", `/locker/folders/${sheet.f.id}`, { level: l, rule }).then(() => (flashText(`已改成「${LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
+      {/* 多選編輯的面板（杜杜龍 2026-12-18）：整批改誰看得到、整批搬移、改名（只選一個時）。 */}
+      {sheet?.t === "batchLevel" ? <LevelSheet title={`這 ${n} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(l, rule) => (setSheet(null), void batch("/locker/items/level", { level: l, rule }, `已把 ${n} 個改成「${LEVEL_TITLE(l)}」`))} /> : null}
+      {sheet?.t === "batchMove" ? <MoveSheet owner={owner} current={commonFolder(picked) ?? NO_FOLDER} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void batch("/locker/items/move", { folderId: fid }, `已搬移 ${n} 個`))} /> : null}
+      {sheet?.t === "pickRename" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), flashText("已改名"), setSel(null), reload())} /> : null}
       {canEdit ? <YoutubeLengthFill items={data.items} onDone={reload} /> : null}
     </View>
   );
@@ -395,6 +501,8 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
 /** 「YouTube 影片」面板上的教學（杜杜龍 2026-12-16）。 */
 const YT_STEPS = "① 打開手機的 YouTube App，按下方「＋」上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上。\n也可以在 YouTube 按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
+/** 整批搬移時，勾選的檔案不在同一個資料夾：沒有「目前在這裡」那一列（給一個不可能存在的資料夾編號）。 */
+const NO_FOLDER = "\u0000";
 const HEAD_GAP = 6;
 const SORT_GAP = 6;
 /** 寬螢幕排序鈕：每顆可用寬度到這個數字就併成一行，兩顆之間的間距改用 SORT_GAP_WIDE。 */
@@ -417,5 +525,8 @@ const styles = StyleSheet.create({
   tileTop: { position: "absolute", left: 5, top: 4, right: 6, flexDirection: "row", alignItems: "center", gap: 5 },
   rowIcon: { width: 44, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   rowDots: { width: 30, height: 28, alignItems: "center", justifyContent: "center" },
+  // 多選中清單列圖示右下角的勾選圈（顏色和縮圖格、相簿複選一樣）。
+  rowMark: { position: "absolute", right: -4, bottom: -4, width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: "#fff", backgroundColor: "rgba(0,0,0,0.3)", alignItems: "center", justifyContent: "center" },
+  rowMarkOn: { backgroundColor: "#2e7d32", borderColor: "#2e7d32" },
 });
 

@@ -19,6 +19,8 @@ import { durationText } from "./locker-util";
  * - 縮放要順：手指開合時整塊跟著手指放大縮小（transform），跨過門檻就換一級，格子的寬高用動畫過去；換級時手指下那一張留在原位（不會跳走）。
  * - 每格：左上＝「誰看得到」圖示（只有能管理的人看得到）；右上＝影片長度＋播放三角形（和長度一樣大、靠右）；左下＝日期。格子太小時不顯示這些字。
  * - 點一格＝開「⋯」選單（選單第一顆才是播放／看大圖）。
+ * - **長按一格＝進入多選編輯**（杜杜龍 2026-12-18；只有能管理的人）：之後點一下就是勾選／取消，右下角出現勾選圈；
+ *   被「剪下」的檔案變淡。勾選了哪些、上方的操作列都在 `locker-body.tsx`／`locker-select-bar.tsx`，這裡只負責畫與回報。
  */
 type Group = "none" | "week" | "month" | "year";
 type Level = { cols: number; group: Group };
@@ -57,8 +59,12 @@ const dist = (e: GestureResponderEvent) => {
 };
 const WEB = Platform.OS === "web";
 const SMOOTH = WEB ? ({ transitionProperty: "width, height", transitionDuration: "180ms", transitionTimingFunction: "ease-out" } as object) : null;
+/** 可以長按的格子：手機瀏覽器長按不要選到字、不要跳出「儲存圖片」選單（和相簿複選同一招）。 */
+const NO_SELECT = WEB ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" } as object) : null;
+/** 長按多久算長按（毫秒；和相簿複選一樣）。 */
+const LONG_PRESS_MS = 350;
 
-export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick }: { items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
+export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick, onLongPick, picked, cut }: { /** 長按一格（沒給＝不能長按）。 */ onLongPick?: (it: LockerItem) => void; /** 多選編輯中勾了哪些（null／沒給＝一般模式）。 */ picked?: ReadonlySet<string> | null; /** 被「剪下」、等著貼到別的資料夾的檔案（變淡）。 */ cut?: ReadonlySet<string> | null; items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
   const { c } = useTheme();
   const win = useWindowDimensions();
   const levels = levelsOf(baseCols);
@@ -167,6 +173,8 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   // 圖示大小跟著格子大小等比例調整（杜杜龍 2026-12-17）：權限圖示約格子的 30%（11～30）、小格的播放三角形約 20%（9～16）。
   const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.3)));
   const miniPlay = Math.max(9, Math.min(16, Math.round(tile * 0.2)));
+  // 多選的勾選圈：跟著格子大小（14～26），放右下角（左上是權限、右上是影片長度、左下是日期）。
+  const markSize = Math.max(14, Math.min(26, Math.round(tile * 0.24)));
   return (
     <View ref={grid as never} {...touch} style={[{ gap: GAP * 2 }, WEB ? ({ touchAction: "pan-y", transformOrigin: "50% 0" } as object) : null]}>
       {sections.map((sec) => (
@@ -181,9 +189,21 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
               const src = ytId ? youtubeThumbUrl(ytId) : big ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
               const ratio = ytId ? 9 / 16 : it.width && it.height ? it.height / it.width : 1;
               const h = single ? Math.min(maxH, Math.max(120, Math.round(tile * ratio))) : tile;
+              const on = !!picked?.has(it.id);
               return (
-                <Pressable key={it.id} {...({ dataSet: { lk: it.id } } as object)} accessibilityRole="button" accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}，點一下開啟選單`} onPress={() => (Date.now() - pinchedAt.current < 500 ? undefined : onPick(it))} style={[{ width: tile, height: h, borderRadius: single ? radius.md : radius.sm, overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH]}>
-                  {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%" }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={styles.center}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} /></View>}
+                <Pressable
+                  key={it.id}
+                  {...({ dataSet: { lk: it.id } } as object)}
+                  accessibilityRole="button"
+                  accessibilityState={picked ? { selected: on } : undefined}
+                  accessibilityLabel={`${ytId ? "YouTube 影片" : LOCKER_KIND_LABEL[it.kind]}：${it.name}${picked ? (on ? "，已選取，點一下取消" : "，點一下選取") : onLongPick ? "，點一下開啟，長按可以選取" : "，點一下開啟"}`}
+                  onPress={() => (Date.now() - pinchedAt.current < 500 ? undefined : onPick(it))}
+                  // 剛做完兩指縮放、或兩指還在畫面上：不算長按。
+                  onLongPress={onLongPick ? () => (Date.now() - pinchedAt.current < 600 || pinch.current ? undefined : onLongPick(it)) : undefined}
+                  delayLongPress={LONG_PRESS_MS}
+                  style={[{ width: tile, height: h, borderRadius: single ? radius.md : radius.sm, overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH, onLongPick ? NO_SELECT : null]}
+                >
+                  {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : cut?.has(it.id) ? 0.3 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={[styles.center, cut?.has(it.id) && { opacity: 0.3 }]}><Icon name={isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} /></View>}
                   {showInfo ? (
                     <View style={styles.top} pointerEvents="none">
                       {canEdit ? <Ionicons name={levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} /> : null}
@@ -204,6 +224,15 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                     </View>
                   ) : null}
                   {showInfo ? <ThumbDate date={dateOf(it)} icon={dateIcon} /> : null}
+                  {/* 多選編輯（杜杜龍 2026-12-18）：每格右下角一個勾選圈，勾了的變綠色打勾、外面加一圈框。 */}
+                  {picked ? (
+                    <>
+                      {on ? <View style={[StyleSheet.absoluteFill, { borderWidth: Math.max(2, Math.round(markSize / 8)), borderColor: PICK_COLOR, borderRadius: single ? radius.md : radius.sm }]} pointerEvents="none" /> : null}
+                      <View style={[styles.mark, { width: markSize, height: markSize, borderRadius: markSize / 2, right: Math.round(markSize / 5), bottom: Math.round(markSize / 5) }, on && { backgroundColor: PICK_COLOR, borderColor: PICK_COLOR }]} pointerEvents="none">
+                        {on ? <Ionicons name="checkmark" size={Math.round(markSize * 0.7)} color="#fff" /> : null}
+                      </View>
+                    </>
+                  ) : null}
                 </Pressable>
               );
             })}
@@ -216,10 +245,13 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
 
 /** 播放三角形的大小＝影片長度那行字的大小。 */
 const PLAY_SIZE = 14;
+/** 勾選圈的綠色（和相簿複選同一個顏色）。 */
+const PICK_COLOR = "#2e7d32";
 const styles = StyleSheet.create({
   center: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   top: { position: "absolute", left: 5, top: 4, right: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   dur: { color: "#fff", fontWeight: "700", fontSize: PLAY_SIZE, lineHeight: PLAY_SIZE + 4 },
   miniPlay: { position: "absolute", top: 2, right: 2 },
   miniLevel: { position: "absolute", top: 2, left: 2 },
+  mark: { position: "absolute", borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.3)" },
 });
