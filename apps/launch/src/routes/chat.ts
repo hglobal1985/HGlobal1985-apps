@@ -2,7 +2,8 @@
 import type { Handler } from "../api-core.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
-import { fail, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
+import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
+import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
 import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
@@ -72,6 +73,18 @@ async function liveOf(ctx: Ctx, db: ReturnType<typeof chatDb>, me: ChatMe) {
   const live = liveFor(dir, me);
   await ensurePeople(db, dir, [...live.center, ...live.up, ...live.down]).catch(() => undefined);
   return live;
+}
+/**
+ * 寰宇創辦人（王儷凱）帳號特別設定（杜杜龍 2026-12-18）：只有鑽石以上獎銜的會員可以主動加他好友；不夠的人按加好友會看到原因。
+ * 超級管理員、創辦人本人不受限。獎銜由中央判斷（eligibilityFor，和課程瀏覽權限同一套）。
+ */
+export const FOUNDER_FRIEND_RANK = "Diamond";
+async function founderFriendGate(ctx: Ctx, target: string, name: string): Promise<void> {
+  if (!(await isFounder(ctx.db, target))) return;
+  const s = ctx.session!;
+  if (s.roles.includes("super_admin") || s.roles.includes(FOUNDER_ROLE)) return;
+  const ok = (await eligibilityFor(s, await ranks(ctx.db), [FOUNDER_FRIEND_RANK]).catch(() => new Map<string, boolean>())).get(FOUNDER_FRIEND_RANK) === true;
+  if (!ok) fail(403, "founder_diamond_only", `${name || "寰宇創辦人"}是寰宇創辦人，只開放「鑽石」以上獎銜的夥伴主動加好友；你目前的獎銜還沒達到鑽石，所以不能加好友。`);
 }
 const convId = (v: string | undefined) => {
   const n = Number(v);
@@ -159,10 +172,13 @@ export const chatRoutes: [string, RegExp, Handler][] = [
           (await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>()) ??
           (await db.prepare("SELECT name, avatar FROM chat_people WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>()) ??
           fail(404, "not_found", "找不到這位會員");
+        await founderFriendGate(ctx, sub, p!.name ?? "");
         await addFriendBySub(db, me, { sub, name: p!.name || "會員", avatar: p!.avatar ?? "" });
         return { friend: true, convId: await openConv(db, me, sub) };
       }
       const code = chatCodeOf(typeof b.code === "string" ? b.code : "") || fail(400, "bad_code", "這不是行動大學的加好友行動條碼");
+      const target = await db.prepare("SELECT sub, name FROM chat_people WHERE code = ?").bind(code.toUpperCase()).first<{ sub: string; name: string }>();
+      if (target) await founderFriendGate(ctx, target.sub, target.name);
       const person = await addFriendByCode(db, me, code);
       return { person, convId: await openConv(db, me, person.sub) };
     },
