@@ -4,10 +4,11 @@ import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
-import { lookupRankCenter, lookupUplines } from "../central.ts";
+import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
+import { assertCentralCenters } from "../core/course-fields.ts";
 import { ITEM_COLS, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
@@ -24,6 +25,17 @@ async function chatCtx(ctx: Ctx) {
  * 同上，但網址帶 as=sec 時改用「寰宇總部秘書」這個角色的身分（秘書信箱）：只有目前擔任秘書的會員可以，其他人一律擋下。
  * act＝實際要用的身分（一般＝自己）；sec＝是不是用秘書身分。
  */
+/** 對方的獎銜徽章圖（角色、訪客、查不到就沒有）。 */
+async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url: string; art: ReturnType<typeof badgeArtOf>; label: string } | null> {
+  const s = ctx.session;
+  if (!s || s.kind !== "central" || sub.startsWith("@")) return null;
+  const attrs = await lookupRankCenter(ctx.env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => undefined);
+  const label = attrs?.get(sub)?.rank || fallback;
+  if (!label) return null;
+  const f = await viewerBadgeLookup(s.token, s.sub).catch(() => null);
+  const b = f?.(null, label);
+  return b?.url ? { url: b.url, art: badgeArtOf(b), label } : null;
+}
 async function chatAs(ctx: Ctx) {
   const c = await chatCtx(ctx);
   const sec = ctx.url.searchParams.get("as") === "sec";
@@ -84,9 +96,10 @@ async function liveOf(ctx: Ctx, db: ReturnType<typeof chatDb>, me: ChatMe) {
       return r && new Map([...r].map(([k, v]) => [k, v.center]));
     },
     uplines: (subs) => lookupUplines(secret, subs),
+    afterMeeting: (subs) => lookupAfterMeeting(secret, subs),
   }).catch(() => null);
   const live = liveFor(dir, me);
-  await ensurePeople(db, dir, [...live.center, ...live.up, ...live.down]).catch(() => undefined);
+  await ensurePeople(db, dir, [...live.center, ...live.up, ...live.down, ...(live.amg ?? [])]).catch(() => undefined);
   return live;
 }
 /**
@@ -152,6 +165,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const realTab = sec || tab === "system" || tab === "line" ? "all" : tab;
       const live = sec ? undefined : await liveOf(ctx, db, act);
       const home = await chatHome(db, act, realTab, filter, (sp.get("cursor") ?? "").slice(0, 40), live);
+      if (!sec && (await (await import("../core/chat-amg-centers.ts")).amgFirst(ctx.db, act.centerLabel))) home.amgFirst = true;
       // 我就是秘書：最上面那一列換成「秘書信箱」（所有會員寫給秘書的訊息），不是自己和自己聊。
       if (!sec && home.secretary && !s.viewAs && (await secretaryOf(db)).sub === s.sub) {
         delete home.secretary;
@@ -219,7 +233,10 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const sp = ctx.url.searchParams;
       const num = (k: string) => (sp.has(k) && Number.isSafeInteger(Number(sp.get(k))) ? Number(sp.get(k)) : undefined);
       const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from") });
-      return { ...room, msgs: await withFiles(ctx, room.msgs) };
+      // 第一次打開：上方工具列「對方名字＋獎銜徽章圖」（杜杜龍 2026-12-18）。獎銜向中央查（記憶體 10 分鐘），徽章用看的人自己選的樣式。
+      const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
+      const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;
+      return { ...room, msgs: await withFiles(ctx, room.msgs), ...(badge ? { peerBadge: badge } : {}) };
     },
   ],
   // ── 搜尋（杜杜龍 2026-12-18：只搜尋目前這一頁；聊天室＝這個對話的紀錄，date＝日曆跳到那一天） ──
@@ -246,7 +263,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     /^\/chat\/convs\/(\d+)\/send$/,
     async (ctx, [id]) => {
       const { db, s, me, act, sec } = await chatAs(ctx);
-      const b = await readJson<{ text?: unknown; itemId?: unknown }>(ctx.req);
+      const b = await readJson<{ text?: unknown; itemId?: unknown; replyTo?: unknown }>(ctx.req);
       let o: { kind?: ChatMsgKind; body: string; ref?: string | null } = { body: typeof b.text === "string" ? b.text : "" };
       if (typeof b.itemId === "string" && b.itemId) {
         // 傳檔案：檔案一定是「我自己 LINE雲頻道裡的」（先用儲存櫃的上傳存進去），訊息只記檔案編號，不存第二份。
@@ -256,7 +273,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         o = { kind: it!.kind === "image" || it!.kind === "video" ? it!.kind : "file", body: it!.name, ref: it!.id };
       }
       // 用秘書身分回覆時記下實際是誰回的（之後換人擔任也查得到）。
-      const sent = await sendMsg(db, act, convId(id), { ...o, meta: sec ? JSON.stringify({ by: me.sub, name: me.name }) : null });
+      const sent = await sendMsg(db, act, convId(id), { ...o, meta: sec ? JSON.stringify({ by: me.sub, name: me.name }) : null, replyTo: typeof b.replyTo === "number" && b.replyTo > 0 ? Math.floor(b.replyTo) : undefined });
       const to = sent.to;
       const [msg] = await withFiles(ctx, [sent.msg]);
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
@@ -269,6 +286,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       })().catch(() => undefined);
       if (ctx.defer) ctx.defer(push);
       return { msg };
+    },
+  ],
+  // 長按訊息 › 收回（只能收回自己的；資料庫原文永久保留，畫面顯示「已收回訊息」）
+  [
+    "POST",
+    /^\/chat\/convs\/(\d+)\/msgs\/(\d+)\/recall$/,
+    async (ctx, [id, seq]) => {
+      const { db, act } = await chatAs(ctx);
+      await recallMsg(db, act, convId(id), Number(seq));
+      return { ok: true };
     },
   ],
   [
@@ -312,6 +339,30 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (!sub || sub.startsWith("@")) fail(400, "bad_request", "請選一位會員");
       const p = await ctx.db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null }>().catch(() => null);
       await setSecretary(chatDb(ctx.env), sub, (p?.name || (typeof b.name === "string" ? b.name : "")).slice(0, 50));
+      return { ok: true };
+    },
+  ],
+  // ── 後台「聊天：會後會優先的中心」（杜杜龍 2026-12-18）：core/chat-amg-centers.ts ──
+  [
+    "GET",
+    /^\/admin\/chat-amg-centers$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const m = await import("../core/chat-amg-centers.ts");
+      const all = s.kind === "central" ? await centerList(s.token).catch(() => [] as string[]) : [];
+      const stored = await m.storedAmgCenters(ctx.db);
+      return { centers: stored ?? m.defaultAmgCenters(all), all, isDefault: !stored };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/chat-amg-centers$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ centers?: unknown }>(ctx.req);
+      const list = Array.isArray(b.centers) ? b.centers.filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean) : [];
+      await assertCentralCenters(ctx, list); // 中心只能用會員中心的正式名稱（資料正本規則）
+      await (await import("../core/chat-amg-centers.ts")).saveAmgCenters(ctx.db, list);
       return { ok: true };
     },
   ],

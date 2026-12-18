@@ -2,7 +2,7 @@
  * 聊天的資料存取（杜杜龍 2026-12-18）。資料庫是獨立的 learn-chat（env.CHAT），規則見 docs/rules/chat.md。
  * 速度原則：清單讀 chat_members 的一頁（未讀數、最後一則都記在那一列）、聊天室讀 chat_msgs 的一頁；任何查詢都不可以掃整個對話的歷史。
  */
-import { CHAT_MSG_PAGE, CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
+import { CHAT_MSG_PAGE, CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatReply, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fail } from "./base.ts";
 
@@ -65,13 +65,13 @@ type PersonRow = { sub: string; name: string | null; avatar: string | null; cent
  * 從全體已註冊會員名冊即時算出來的關係（core/chat-directory.ts；杜杜龍 2026-12-18：對方沒用過聊天也要列出）。
  * 中心、上手名字只在記憶體，不寫進聊天資料庫。
  */
-export type ChatLive = { center: string[]; up: string[]; down: string[] };
-export const NO_LIVE: ChatLive = { center: [], up: [], down: [] };
+export type ChatLive = { center: string[]; up: string[]; down: string[]; /** 同一個會後會小組（會後會小組白金領導人填同一位，含領導人本人）。 */ amg?: string[] };
+export const NO_LIVE: ChatLive = { center: [], up: [], down: [], amg: [] };
 type LiveRel = Map<string, number>;
 const liveRelOf = (live: ChatLive): LiveRel => {
   const m: LiveRel = new Map();
   const add = (subs: string[], bit: number) => subs.forEach((s) => m.set(s, (m.get(s) ?? 0) | bit));
-  add(live.center, CHAT_REL.center), add(live.up, CHAT_REL.up), add(live.down, CHAT_REL.down);
+  add(live.center, CHAT_REL.center), add(live.up, CHAT_REL.up), add(live.down, CHAT_REL.down), add(live.amg ?? [], CHAT_REL.amg);
   return m;
 };
 const relOf = (r: PersonRow, myCenter: string, lr?: LiveRel) => (r.is_friend ? CHAT_REL.friend : 0) | (myCenter && r.center_key === myCenter ? CHAT_REL.center : 0) | (r.link_rel ?? 0) | (lr?.get(r.sub) ?? 0);
@@ -107,7 +107,7 @@ export async function chatFriends(db: D1Database, me: ChatMe, code: string, live
   const all = new Map<string, ChatPerson>();
   for (const p of [...map(friends.results), ...centerList, ...linked]) all.set(p.sub, all.get(p.sub) ?? p);
   const friendList = [...all.values()].sort(byName);
-  return { me: { code, name: me.name, avatarUrl: me.avatar || null }, friends: friendList, center: centerList, up: linked.filter((p) => p.rel & CHAT_REL.up), down: linked.filter((p) => p.rel & CHAT_REL.down) };
+  return { me: { code, name: me.name, avatarUrl: me.avatar || null }, friends: friendList, center: centerList, amg: extraList.filter((p) => p.rel & CHAT_REL.amg), up: linked.filter((p) => p.rel & CHAT_REL.up), down: linked.filter((p) => p.rel & CHAT_REL.down) };
 }
 
 /** 用短碼加好友（互相加）。回傳對方。 */
@@ -173,6 +173,7 @@ const IN_LIVE = "m.peer_sub IN (SELECT value FROM json_each(?3))";
 const tabWhere = (tab: ChatTab): string =>
   tab === "friend" ? `AND (f.friend_sub IS NOT NULL OR (?2 <> '' AND p.center_key = ?2) OR COALESCE(l.rel, 0) <> 0 OR ${IN_LIVE})`
   : tab === "center" ? `AND ((?2 <> '' AND p.center_key = ?2) OR ${IN_LIVE})`
+  : tab === "amg" ? `AND ${IN_LIVE}`
   : tab === "up" ? `AND ((COALESCE(l.rel, 0) & ${CHAT_REL.up}) <> 0 OR ${IN_LIVE})`
   : tab === "down" ? `AND ((COALESCE(l.rel, 0) & ${CHAT_REL.down}) <> 0 OR ${IN_LIVE})`
   : "";
@@ -184,7 +185,7 @@ const tabWhere = (tab: ChatTab): string =>
 export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter: ChatFilter, cursor: string, live: ChatLive = NO_LIVE): Promise<ChatHome> {
   if (tab === "center" && !me.centerKey && !live.center.length) tab = "all", (filter = "time"), (cursor = "~none"); // 沒有中心：中心分類是空的
   const lr = liveRelOf(live);
-  const tabLive = tab === "center" ? live.center : tab === "up" ? live.up : tab === "down" ? live.down : [...lr.keys()];
+  const tabLive = tab === "center" ? live.center : tab === "amg" ? (live.amg ?? []) : tab === "up" ? live.up : tab === "down" ? live.down : [...lr.keys()];
   const base: unknown[] = tab === "all" ? [me.sub] : [me.sub, me.centerKey, JSON.stringify(tabLive)];
   // 「寰宇總部秘書」那一列另外放最前面（下面），一般清單與釘選都不含它。
   const where = `WHERE m.sub = ?1 AND m.last_at <> '' AND m.peer_sub <> '${CHAT_SECRETARY}' ${tabWhere(tab)} ${filter === "unread" ? "AND m.unread > 0" : filter === "read" ? "AND m.unread = 0" : ""}`;
@@ -199,12 +200,13 @@ export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter:
     wantSec ? db.prepare(`${LIST_SQL} WHERE m.sub = ?1 AND m.peer_sub = '${CHAT_SECRETARY}'`).bind(me.sub).first<ConvRow>() : Promise.resolve(null),
   ]);
   const rows = page.results.slice(0, CHAT_PAGE);
-  const unread: ChatUnread = { all: 0, friend: 0, center: 0, up: 0, down: 0 };
+  const unread: ChatUnread = { all: 0, friend: 0, center: 0, amg: 0, up: 0, down: 0 };
   for (const r of unreadRows.results) {
     const rel = relOf(r, me.centerKey, lr);
     unread.all += r.unread;
     if (rel) unread.friend += r.unread; // 好友＝所有有關係的人
     if (rel & CHAT_REL.center) unread.center += r.unread;
+    if (rel & CHAT_REL.amg) unread.amg += r.unread;
     if (rel & CHAT_REL.up) unread.up += r.unread;
     if (rel & CHAT_REL.down) unread.down += r.unread;
   }
@@ -228,7 +230,7 @@ export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live
   const p = (await personFor(db, me, peerSub)) ?? fail(404, "not_found", "找不到這位會員");
   // 任何會員都可以找「寰宇總部秘書」；秘書（角色）也可以主動找任何會員。
   // 全體會員名冊算出來的同中心／上線／下線（對方沒用過聊天）也可以直接聊（杜杜龍 2026-12-18）。
-  const liveRel = live.center.includes(peerSub) || live.up.includes(peerSub) || live.down.includes(peerSub);
+  const liveRel = live.center.includes(peerSub) || live.up.includes(peerSub) || live.down.includes(peerSub) || !!live.amg?.includes(peerSub);
   if (!force && !p.rel && !liveRel && peerSub !== CHAT_SECRETARY && me.sub !== CHAT_SECRETARY) fail(403, "not_related", "要先加好友才能聊天");
   const at = iso();
   await db.prepare("INSERT OR IGNORE INTO chat_convs (a_sub, b_sub, created_at) VALUES (?, ?, ?)").bind(a, b, at).run();
@@ -239,10 +241,23 @@ export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live
 
 type MemberRow = { peer_sub: string; unread: number; read_seq: number };
 const myRow = async (db: D1Database, sub: string, convId: number) => (await db.prepare("SELECT peer_sub, unread, read_seq FROM chat_members WHERE sub = ? AND conv_id = ?").bind(sub, convId).first<MemberRow>()) ?? fail(404, "not_found", "找不到這個聊天室");
-type MsgRow = { seq: number; by_sub: string; kind: ChatMsgKind; body: string; ref: string | null; at: string };
+type MsgRow = { seq: number; by_sub: string; kind: ChatMsgKind; body: string; ref: string | null; at: string; meta?: string | null };
 /** 訊息＋它的檔案編號（傳送者 LINE雲頻道裡的檔案；網址層再換成可以看的檔案資料，不直接給前端）。 */
 export type ChatMsgRef = ChatMsg & { ref?: string };
-const toMsg = (r: MsgRow, me: string): ChatMsgRef => ({ seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}) });
+const metaOf = (m: string | null | undefined): { reply?: ChatReply; recalled?: string; bc?: number } => {
+  try {
+    return m ? JSON.parse(m) : {};
+  } catch {
+    return {};
+  }
+};
+/** 收回的訊息：資料庫原文永久保留（杜杜龍「所有留言都無法刪除」），只是兩邊畫面都不再顯示內容。 */
+const toMsg = (r: MsgRow, me: string): ChatMsgRef => {
+  const m = metaOf(r.meta);
+  if (m.recalled) return { seq: r.seq, mine: r.by_sub === me, kind: "text", body: "", at: r.at, recalled: true };
+  return { seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}), ...(m.reply ? { reply: m.reply } : {}) };
+};
+const NOT_RECALLED = `(meta IS NULL OR meta NOT LIKE '%"recalled"%')`;
 
 /**
  * 聊天室的一頁訊息，並把這個對話標成已讀。
@@ -251,7 +266,7 @@ const toMsg = (r: MsgRow, me: string): ChatMsgRef => ({ seq: r.seq, mine: r.by_s
 export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
   const mine = await myRow(db, me.sub, convId);
   const span = o.after == null && o.from != null;
-  const sql = o.after != null ? "SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq > ? ORDER BY seq LIMIT 200" : span ? "SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq < ? AND seq >= ? ORDER BY seq DESC LIMIT 3000" : `SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND seq < ? ORDER BY seq DESC LIMIT ${CHAT_MSG_PAGE + 1}`;
+  const sql = o.after != null ? "SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq > ? ORDER BY seq LIMIT 200" : span ? "SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq < ? AND seq >= ? ORDER BY seq DESC LIMIT 3000" : `SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq < ? ORDER BY seq DESC LIMIT ${CHAT_MSG_PAGE + 1}`;
   const binds: (string | number)[] = [convId, o.after ?? o.before ?? Number.MAX_SAFE_INTEGER, ...(span ? [Math.max(0, o.from! - 3)] : [])];
   const [msgs, peerRow, peer] = await Promise.all([
     db.prepare(sql).bind(...binds).all<MsgRow>(),
@@ -261,7 +276,10 @@ export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { 
   if (mine.unread > 0 && !o.before) await db.prepare("UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND conv_id = ?").bind(me.sub, convId).run();
   const rows = o.after != null ? msgs.results : span ? [...msgs.results].reverse() : msgs.results.slice(0, CHAT_MSG_PAGE).reverse();
   const more = o.after == null && (span ? (rows[0]?.seq ?? 0) > 1 : msgs.results.length > CHAT_MSG_PAGE);
-  return { id: convId, peer: peer ?? { sub: mine.peer_sub, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: rows.map((r) => toMsg(r, me.sub)), peerRead: peerRow?.read_seq ?? 0, more };
+  // 開著聊天室定時問新訊息時，也告訴前端最近被收回的（畫面上已經有的那幾則要改成「已收回訊息」）。
+  const recalled =
+    o.after != null ? (await db.prepare(`SELECT seq FROM chat_msgs WHERE conv_id = ? AND seq > ? AND seq <= ? AND NOT ${NOT_RECALLED}`).bind(convId, Math.max(0, o.after - 300), o.after).all<{ seq: number }>()).results.map((r) => r.seq) : undefined;
+  return { id: convId, peer: peer ?? { sub: mine.peer_sub, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: rows.map((r) => toMsg(r, me.sub)), peerRead: peerRow?.read_seq ?? 0, more, ...(recalled?.length ? { recalled } : {}) };
 }
 
 // ---------- 搜尋（杜杜龍 2026-12-18：右上角放大鏡只搜尋目前這一頁的內容，操作仿 LINE） ----------
@@ -272,7 +290,7 @@ export async function findInConv(db: D1Database, me: ChatMe, convId: number, q: 
   await myRow(db, me.sub, convId);
   const k = cleanQ(q);
   if (!k) return [];
-  const { results } = await db.prepare("SELECT seq FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND body LIKE ? ESCAPE '\\' ORDER BY seq LIMIT 1000").bind(convId, likeOf(k)).all<{ seq: number }>();
+  const { results } = await db.prepare(`SELECT seq FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND ${NOT_RECALLED} AND body LIKE ? ESCAPE '\\' ORDER BY seq LIMIT 1000`).bind(convId, likeOf(k)).all<{ seq: number }>();
   return results.map((r) => r.seq);
 }
 /** 日曆跳日期：這一天（台灣時間）以後的第一則訊息；沒有就跳最後一則之前的最近一則。 */
@@ -288,7 +306,7 @@ export async function searchMyMsgs(db: D1Database, me: ChatMe, q: string): Promi
   const k = cleanQ(q);
   if (!k) return [];
   const { results } = await db
-    .prepare("SELECT m.conv_id, m.seq, m.body, m.at, cm.peer_sub FROM chat_members cm JOIN chat_msgs m ON m.conv_id = cm.conv_id WHERE cm.sub = ? AND m.kind = 'text' AND m.body LIKE ? ESCAPE '\\' ORDER BY m.at DESC LIMIT 100")
+    .prepare("SELECT m.conv_id, m.seq, m.body, m.at, cm.peer_sub FROM chat_members cm JOIN chat_msgs m ON m.conv_id = cm.conv_id WHERE cm.sub = ? AND m.kind = 'text' AND (m.meta IS NULL OR m.meta NOT LIKE '%\"recalled\"%') AND m.body LIKE ? ESCAPE '\\' ORDER BY m.at DESC LIMIT 100")
     .bind(me.sub, likeOf(k))
     .all<{ conv_id: number; seq: number; body: string; at: string; peer_sub: string }>();
   const people = new Map<string, ChatPerson | null>();
@@ -300,8 +318,15 @@ export async function searchMyMsgs(db: D1Database, me: ChatMe, q: string): Promi
  * 傳一則訊息。同一個 batch（要嘛全成功、要嘛全沒有）：對話的編號＋1 → 寫訊息 → 更新兩個人的清單列（對方未讀＋1）。
  * 回傳這一則與收件人（用來推播）。
  */
-export async function sendMsg(db: D1Database, me: ChatMe, convId: number, o: { kind?: ChatMsgKind; body: string; ref?: string | null; meta?: string | null }): Promise<{ msg: ChatMsgRef; to: string }> {
+export async function sendMsg(db: D1Database, me: ChatMe, convId: number, o: { kind?: ChatMsgKind; body: string; ref?: string | null; meta?: string | null; /** 回覆哪一則（長按 › 回覆）。 */ replyTo?: number }): Promise<{ msg: ChatMsgRef; to: string }> {
   const mine = await myRow(db, me.sub, convId);
+  if (o.replyTo) {
+    const t = await db.prepare("SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND seq = ?").bind(convId, o.replyTo).first<MsgRow>();
+    if (t && !metaOf(t.meta).recalled) {
+      const name = t.by_sub === me.sub ? me.name : ((await personFor(db, me, t.by_sub))?.name ?? "會員");
+      o = { ...o, meta: JSON.stringify({ ...metaOf(o.meta), reply: { seq: t.seq, name, text: chatPreview(t.kind, t.body) } }) };
+    }
+  }
   const kind = o.kind ?? "text";
   const body = o.body.replace(/\r/g, "").trim();
   if (kind === "text" && !body) fail(400, "bad_request", "請輸入訊息");
@@ -315,8 +340,28 @@ export async function sendMsg(db: D1Database, me: ChatMe, convId: number, o: { k
     db.prepare(`UPDATE chat_members SET last_seq = ${seq}, read_seq = ${seq}, unread = 0, last_at = ?, last_text = ?, last_mine = 1 WHERE sub = ? AND conv_id = ?`).bind(convId, convId, at, preview, me.sub, convId),
     db.prepare(`UPDATE chat_members SET last_seq = ${seq}, unread = unread + 1, last_at = ?, last_text = ?, last_mine = 0 WHERE sub = ? AND conv_id = ?`).bind(convId, at, preview, mine.peer_sub, convId),
   ]);
-  const row = (await db.prepare("SELECT seq, by_sub, kind, body, ref, at FROM chat_msgs WHERE conv_id = ? AND by_sub = ? AND at = ? ORDER BY seq DESC LIMIT 1").bind(convId, me.sub, at).first<MsgRow>())!;
+  const row = (await db.prepare("SELECT seq, by_sub, kind, body, ref, at, meta FROM chat_msgs WHERE conv_id = ? AND by_sub = ? AND at = ? ORDER BY seq DESC LIMIT 1").bind(convId, me.sub, at).first<MsgRow>())!;
   return { msg: toMsg(row, me.sub), to: mine.peer_sub };
+}
+
+/**
+ * 收回自己傳的訊息（杜杜龍 2026-12-18 長按選單保留「收回」）：兩邊畫面改成「已收回訊息」，
+ * 但資料庫的原文永久保留、不刪除（「所有留言都無法刪除，永久保留對話紀錄」）。群發的訊息不能收回。
+ */
+export async function recallMsg(db: D1Database, me: ChatMe, convId: number, seq: number): Promise<void> {
+  const mine = await myRow(db, me.sub, convId);
+  const r = await db.prepare("SELECT by_sub, meta FROM chat_msgs WHERE conv_id = ? AND seq = ?").bind(convId, seq).first<{ by_sub: string; meta: string | null }>();
+  if (!r) fail(404, "not_found", "找不到這則訊息");
+  if (r!.by_sub !== me.sub) fail(403, "forbidden", "只能收回自己傳的訊息");
+  const m = metaOf(r!.meta);
+  if (m.bc) fail(400, "bad_request", "群發的訊息不能收回");
+  if (m.recalled) return;
+  const at = iso();
+  await db.batch([
+    db.prepare("UPDATE chat_msgs SET meta = ? WHERE conv_id = ? AND seq = ?").bind(JSON.stringify({ ...m, recalled: at }), convId, seq),
+    // 收回的是最後一則：清單上的預覽也改掉
+    db.prepare("UPDATE chat_members SET last_text = ? WHERE conv_id = ? AND last_seq = ? AND sub IN (?, ?)").bind(`${me.name}已收回訊息`, convId, seq, me.sub, mine.peer_sub),
+  ]);
 }
 
 /** 釘選／取消釘選（最多 5 個）。 */

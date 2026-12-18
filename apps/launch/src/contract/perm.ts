@@ -86,6 +86,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/glossary", title: "逐字稿詞庫", kind: "open", base: [], api: ["/admin/glossary*"] },
   { route: "admin/tr-edits", title: "逐字稿改錯字審核", kind: "open", base: [], api: ["/admin/tr-edits*"] },
   { route: "admin/chat-secretary", title: "聊天秘書", kind: "open", base: [], api: ["/admin/chat-secretary*"] },
+  { route: "admin/chat-amg-centers", title: "聊天：會後會優先的中心", kind: "open", base: [], api: ["/admin/chat-amg-centers*"] },
   { route: "admin/media-tr-settings", title: "逐字稿批次設定", kind: "open", base: [], api: [], shared: ["GET /admin/media-tr", "PUT /admin/media-tr/settings"] },
   { route: "admin/yt-audio", title: "YouTube 取得聲音", kind: "open", base: [], api: ["/admin/yt-audio*"], config: ["app.ytAudio"] },
   { route: "admin/tr-audio", title: "逐字稿音檔容量", kind: "open", base: [], api: ["/admin/tr-audio"] },

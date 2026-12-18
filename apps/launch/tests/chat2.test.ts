@@ -269,3 +269,53 @@ test("群發：有中心職務的夥伴用自己的身分發（不必是好友�
   assert.equal((await broadcastInfo(d, "p")).list.length, 1);
   assert.equal((await broadcastInfo(d, "")).list.length, 0, "秘書的紀錄看不到夥伴自己發的");
 });
+
+test("會後會：填同一位白金領導人的人＝同一組（含領導人），可以聊天、分頁列得出來", async () => {
+  const { clearChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
+  const { amgFirst } = await import("../src/core/chat-amg-centers.ts");
+  clearChatMemo();
+  clearChatDirectory();
+  const main = createTestDb();
+  const chat = createTestDb({ chat: true });
+  for (const [sub, name] of [["me", "杜杜龍"], ["L", "領導人甲"], ["a", "組員乙"], ["b", "別組丙"], ["n", "沒填丁"]]) await main.prepare("INSERT INTO member_profiles (sub, name, avatar) VALUES (?, ?, '')").bind(sub, name).run();
+  const amg: Record<string, string | null> = { me: "領導人甲", a: "領導人甲", b: "某某人", n: "無" };
+  const dir = await chatDirectory({
+    main,
+    members: async () => (await main.prepare("SELECT sub, name, avatar FROM member_profiles").all<{ sub: string; name: string; avatar: string }>()).results,
+    centers: async (subs) => new Map(subs.map((s) => [s, "台北中心"])),
+    uplines: async (subs) => new Map(subs.map((s) => [s, { platinum: null, diamond: null }])),
+    afterMeeting: async (subs) => new Map(subs.map((s) => [s, amg[s] ?? null])),
+  });
+  const me = { sub: "me", name: "杜杜龍", avatar: "", centerKey: "台北中心", centerLabel: "台北中心", rankLabel: "" };
+  const live = liveFor(dir, me);
+  assert.deepEqual(live.amg?.sort(), ["L", "a"], "同組的人＋領導人，不含別組、沒填的");
+  assert.deepEqual(liveFor(dir, { ...me, sub: "L", name: "領導人甲" }).amg?.sort(), ["a", "me"], "領導人看得到自己帶的小組");
+  const code = await touchChatPerson(chat, me);
+  await ensurePeople(chat, dir, live.amg ?? []);
+  assert.deepEqual((await chatFriends(chat, me, code, live)).amg.map((p) => p.sub).sort(), ["L", "a"]);
+  const conv = await openConv(chat, me, "a", live);
+  await sendMsg(chat, me, conv, { body: "會後見" });
+  assert.deepEqual((await chatHome(chat, me, "amg", "time", "", live)).convs.map((v) => v.peer.sub), ["a"]);
+  assert.equal(await amgFirst(main, "台中中心"), true, "預設：台中、高雄、民權開頭是會後會");
+  assert.equal(await amgFirst(main, "新竹中心"), false);
+});
+
+test("長按訊息：回覆帶出原訊息、收回後兩邊顯示已收回但資料庫原文保留", async () => {
+  const { recallMsg, findInConv } = await import("../src/core/chat.ts");
+  const a = who("ra"), b = who("rb");
+  const db = await setup(a, b);
+  await addFriendBySub(db, a, { sub: "rb", name: b.name, avatar: "" });
+  const conv = await openConv(db, a, "rb");
+  const m1 = (await sendMsg(db, a, conv, { body: "明天上課" })).msg;
+  const m2 = (await sendMsg(db, b, conv, { body: "好的", replyTo: m1.seq })).msg;
+  assert.deepEqual(m2.reply, { seq: m1.seq, name: a.name, text: "明天上課" });
+  await assert.rejects(recallMsg(db, b, conv, m1.seq), /只能收回自己/);
+  await recallMsg(db, a, conv, m1.seq);
+  const room = await chatRoom(db, b, conv);
+  assert.equal(room.msgs[0]?.recalled, true);
+  assert.equal(room.msgs[0]?.body, "");
+  assert.deepEqual((await chatRoom(db, b, conv, { after: m2.seq })).recalled, [m1.seq], "定時更新也知道被收回");
+  assert.deepEqual(await findInConv(db, b, conv, "上課"), [], "搜尋不到收回的");
+  const raw = await db.prepare("SELECT body FROM chat_msgs WHERE conv_id = ? AND seq = ?").bind(conv, m1.seq).first<{ body: string }>();
+  assert.equal(raw?.body, "明天上課", "資料庫原文永久保留");
+});

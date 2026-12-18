@@ -1,6 +1,7 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } from "react";
-import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type LayoutChangeEvent } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
@@ -11,9 +12,14 @@ import { DateJumpSheet, FindBar, FindHeader, Hl, useRowScroll, useSettled } from
 import { uploadLockerFiles, type UploadStep } from "@/features/locker/locker-upload";
 import { leavePage } from "@/lib/nav-trail";
 import { backToChatHome } from "@/features/chat/chat-return";
+import { ChatTopBar, TopTitle } from "@/features/chat/chat-topbar";
+import { MsgMenu, type MsgAction } from "@/features/chat/chat-msg-menu";
+import { StaticRankBadge } from "@/features/rank-badge";
+import { shareText } from "@/lib/share";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
+import { useTheme } from "@/theme/theme";
 import { ErrorView, Icon, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { flashText } from "@/ui/flash-notice";
@@ -24,7 +30,7 @@ function MsgText({ text, mine, q }: { text: string; mine: boolean; /** 搜尋中
   const cc = useChatColors();
   const parts = text.split(URL_RE);
   return (
-    <Text selectable style={{ fontSize: 16, lineHeight: 22, color: mine ? cc.mineInk : cc.ink }}>
+    <Text style={{ fontSize: 16, lineHeight: 22, color: mine ? cc.mineInk : cc.ink }}>
       {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: mine ? "#1155CC" : cc.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : <Fragment key={i}>{q ? <Hl text={p} q={q} /> : p}</Fragment>))}
     </Text>
   );
@@ -34,7 +40,7 @@ function MsgText({ text, mine, q }: { text: string; mine: boolean; /** 搜尋中
 let mineOnce: Promise<LockerMine> | null = null;
 const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
 
-function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, q, onLayout }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; onLayout?: (e: LayoutChangeEvent) => void }) {
+function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, q, onLayout, onMenu, onQuote }: { m: ChatMsg; read: boolean; peerName: string; peerAvatar: string | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void }) {
   const cc = useChatColors();
   const meta = (
     <View style={{ alignItems: m.mine ? "flex-end" : "flex-start", justifyContent: "flex-end", paddingBottom: 2 }}>
@@ -42,16 +48,28 @@ function Bubble({ m, read, peerName, peerAvatar, showAvatar, secretary, onView, 
       <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
     </View>
   );
-  const link = m.file ? null : firstUrl(m.body);
-  const bubble = m.file ? (
-    <FileBubble file={m.file} mine={m.mine} onView={onView} />
+  const link = m.file || m.recalled ? null : firstUrl(m.body);
+  const ink = m.mine ? cc.mineInk : cc.ink;
+  const bubble = m.recalled ? (
+    // 收回的訊息：兩邊都只顯示「已收回訊息」（資料庫原文永久保留）
+    <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: cc.meta }}>
+      <Text style={{ fontSize: 14, color: cc.meta }}>{m.mine ? "你已收回訊息" : `${peerName}已收回訊息`}</Text>
+    </View>
+  ) : m.file ? (
+    <FileBubble file={m.file} mine={m.mine} onView={onView} onLongPress={onMenu} />
   ) : (
-    <View style={{ maxWidth: "72%", alignItems: m.mine ? "flex-end" : "flex-start" }}>
-      <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs }}>
+    <Pressable onLongPress={onMenu} delayLongPress={400} accessibilityHint="長按可以複製、收回、回覆、分享" style={{ maxWidth: "72%", alignItems: m.mine ? "flex-end" : "flex-start" }}>
+      <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs, gap: 6 }}>
+        {m.reply ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`回覆${m.reply.name}：${m.reply.text}，點一下跳到原訊息`} onPress={() => onQuote?.(m.reply!.seq)} style={{ borderLeftWidth: 3, borderLeftColor: m.mine ? "rgba(0,0,0,0.3)" : cc.meta, paddingLeft: 8 }}>
+            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", color: ink, opacity: 0.8 }}>{m.reply.name}</Text>
+            <Text numberOfLines={2} style={{ fontSize: 13, color: ink, opacity: 0.7 }}>{m.reply.text}</Text>
+          </Pressable>
+        ) : null}
         <MsgText text={m.body} mine={m.mine} q={q} />
       </View>
       {link ? <LinkCard url={link} /> : null}
-    </View>
+    </Pressable>
   );
   return (
     <View onLayout={onLayout} style={{ flexDirection: "row", justifyContent: m.mine ? "flex-end" : "flex-start", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
@@ -72,6 +90,7 @@ export default function ChatRoomScreen() {
   const q = sec ? "as=sec" : "";
   const insets = useSafeAreaInsets();
   const cc = useChatColors();
+  const { c } = useTheme();
   const { member } = useSession();
   const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
@@ -85,6 +104,10 @@ export default function ChatRoomScreen() {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [older, setOlder] = useState(false);
+  // ── 長按訊息的選單（杜杜龍 2026-12-18：只留複製、收回、回覆、分享，不要貼圖） ──
+  const [act, setAct] = useState<{ m: ChatMsg; y: number } | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
+  const input = useRef<ElementRef<typeof TextInput>>(null);
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const lastSeq = useRef(0);
   const stick = useRef(true); // 目前停在最下面：有新訊息就自動捲到最下面
@@ -140,6 +163,10 @@ export default function ChatRoomScreen() {
         api<ChatRoom>("GET", `${path}?after=${lastSeq.current}${q ? `&${q}` : ""}`)
           .then((r) => {
             setPeerRead(r.peerRead);
+            if (r.recalled?.length) {
+              const gone = new Set(r.recalled);
+              setMsgs((old) => (old.some((m) => gone.has(m.seq) && !m.recalled) ? old.map((m) => (gone.has(m.seq) ? { seq: m.seq, mine: m.mine, kind: "text", body: "", at: m.at, recalled: true } : m)) : old));
+            }
             if (r.msgs.length) {
               merge(r.msgs);
               if (stick.current) toEnd(true);
@@ -228,8 +255,9 @@ export default function ChatRoomScreen() {
     if (!body || sending) return;
     setSending(true);
     try {
-      const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { text: body });
+      const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { text: body, ...(replyTo ? { replyTo: replyTo.seq } : {}) });
       setText("");
+      setReplyTo(null);
       merge([r.msg]);
       stick.current = true;
       toEnd(true);
@@ -269,6 +297,48 @@ export default function ChatRoomScreen() {
     toEnd(true);
     if (up.errors.length) flashText(up.errors[0]!);
   };
+  const pick = async (a: MsgAction) => {
+    const m = act?.m;
+    setAct(null);
+    if (!m) return;
+    if (a === "copy") return void Clipboard.setStringAsync(m.body).then(() => flashText("已複製"), () => flashText("無法複製"));
+    if (a === "share") return void shareText(room?.peer.name ?? "訊息", m.body);
+    if (a === "reply") {
+      setReplyTo(m);
+      setTimeout(() => input.current?.focus(), 50);
+      return;
+    }
+    // 收回：按了就收回（不再多問，App 最高原則：盡量減少打擾）
+    try {
+      await api("POST", `${path}/msgs/${m.seq}/recall${q ? `?${q}` : ""}`);
+      setMsgs((old) => old.map((x) => (x.seq === m.seq ? { seq: x.seq, mine: x.mine, kind: "text", body: "", at: x.at, recalled: true } : x)));
+      if (replyTo?.seq === m.seq) setReplyTo(null);
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  // 重新整理：重新讀這個對話（最新一頁）。
+  const [spin, setSpin] = useState(false);
+  const reload = async () => {
+    setSpin(true);
+    try {
+      const from = Math.max(0, (msgsRef.current[0]?.seq ?? 1) - 1);
+      const r = await api<ChatRoom>("GET", `${path}?after=${from}${q ? `&${q}` : ""}`);
+      setPeerRead(r.peerRead);
+      setMsgs((old) => {
+        const fresh = new Map(r.msgs.map((m) => [m.seq, m]));
+        const all = [...old.filter((m) => !fresh.has(m.seq)), ...r.msgs].sort((x, y) => x.seq - y.seq);
+        msgsRef.current = all;
+        if (all.length) lastSeq.current = all[all.length - 1]!.seq;
+        return all;
+      });
+      flashText("已重新整理");
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setSpin(false);
+    }
+  };
   // 左上角返回：秘書代回的對話回秘書信箱；其他一律回聊天首頁「全部」並捲到這一位（杜杜龍 2026-12-18，features/chat/chat-return.ts）。
   const back = () => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id)));
   const peer = room?.peer;
@@ -278,19 +348,29 @@ export default function ChatRoomScreen() {
     <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
       <Stack.Screen options={{ headerShown: false }} />
       {finding ? <FindHeader value={fq} onChange={setFq} onBack={endFind} top={insets.top} /> : (
-      <View style={{ paddingTop: insets.top, backgroundColor: cc.room }}>
-        <View style={{ height: 52, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, gap: 4 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chevron-back" size={28} color={cc.ink} />
+      // 上方工具列和聊天首頁一模一樣（杜杜龍 2026-12-18），只有左邊「聊天▾」換成對方的名字＋獎銜徽章圖；按分類膠囊＝回聊天首頁那個分類。
+      <ChatTopBar
+        top={insets.top}
+        current={null}
+        onTab={(t) => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id), t))}
+        onSearch={() => room && setFinding(true)}
+        onRefresh={() => void reload()}
+        spin={spin || !room}
+        title={
+          <>
+          {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts） */}
+          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 36, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="chevron-back" size={28} color={c.text} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={peer ? `看${peer.name}的個人頁` : "對方"} disabled={!peer || peerIsSec} onPress={() => peer && router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never)} style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: "700", color: cc.ink }}>{peer?.name ?? ""}{sec && peer ? "（秘書信箱）" : ""}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="搜尋這個對話的訊息" disabled={!room} onPress={() => setFinding(true)} hitSlop={6} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: room ? 1 : 0.4 }}>
-            <Icon name="search" size={24} color={cc.ink} />
-          </Pressable>
-        </View>
-      </View>
+          <TopTitle
+            name={`${peer?.name ?? ""}${sec && peer ? "（秘書信箱）" : ""}`}
+            label={peer ? `看${peer.name}的個人頁` : "對方"}
+            onPress={peer && !peerIsSec ? () => router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never) : undefined}
+            badge={room?.peerBadge ? <StaticRankBadge url={room.peerBadge.url} art={room.peerBadge.art} label={room.peerBadge.label} width={26} maxHeight={40} /> : undefined}
+          />
+          </>
+        }
+      />
       )}
       {!room ? (
         <View style={{ flex: 1, backgroundColor: cc.dark ? cc.room : "#FFFFFF" }}>{error ? <ErrorView message={error} onRetry={back} /> : <LoadingView />}</View>
@@ -321,7 +401,7 @@ export default function ChatRoomScreen() {
                     <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{dayLabel(m.at)}</Text>
                   </View>
                 ) : null}
-                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
+                <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} onMenu={finding || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerAvatar={room.peer.avatarUrl} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
               </Fragment>
             );
           })}
@@ -337,12 +417,26 @@ export default function ChatRoomScreen() {
           </View>
         </View>
       ) : null}
+      {finding || !replyTo ? null : (
+        // 回覆中：輸入框上方顯示要回覆的那一則，✕ 取消
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingRight: 4, paddingTop: 6, backgroundColor: cc.bar }}>
+          <Icon name="return-up-back-outline" size={20} color={cc.meta} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", color: cc.ink }}>回覆 {replyTo.mine ? (member?.name ?? "自己") : (room?.peer.name ?? "")}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 13, color: cc.meta }}>{replyTo.file ? replyTo.file.name : replyTo.body}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="取消回覆" onPress={() => setReplyTo(null)} hitSlop={6} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="close" size={22} color={cc.meta} />
+          </Pressable>
+        </View>
+      )}
       {finding ? null : (
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
         <Pressable accessibilityRole="button" accessibilityLabel={canFile && !canFile.ok ? `傳照片、影片或檔案（目前不能用：${canFile.why}）` : "傳照片、影片或檔案"} disabled={!room || !!step} onPress={() => void attach()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room || step || (canFile && !canFile.ok) ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
         </Pressable>
         <TextInput
+          ref={input}
           accessibilityLabel="輸入訊息"
           value={text}
           onChangeText={setText}
@@ -367,6 +461,7 @@ export default function ChatRoomScreen() {
       </View>
       )}
       {view ? <ChatViewer file={view} onClose={() => setView(null)} /> : null}
+      {act ? <MsgMenu m={act.m} y={act.y} onPick={(a) => void pick(a)} onClose={() => setAct(null)} /> : null}
     </View>
   );
 }

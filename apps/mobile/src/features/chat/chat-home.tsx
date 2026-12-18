@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset } from "@/lib/home-reset";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
-import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab, type ChatBroadcastAccess } from "@/api/client";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
@@ -19,9 +19,11 @@ import { RoleAvatar } from "./role-avatars";
 import { LineChat } from "./line-chat";
 import { FindBar, FindHeader } from "./chat-find";
 import { HomeFindResults } from "./chat-home-find";
+import { ChatTopBar, TopTitle, chatNav, useChatNav } from "./chat-topbar";
+import { takeReturnTab } from "./chat-return";
 
-// 上方膠囊只放真人的分類；留言／系統／LINE助理在「全部」最上面的三列（杜杜龍 2026-12-18）。
-const STRIP_TABS: ChatTab[] = ["all", "friend", "center", "up", "down"];
+// 分類、中心／會後會、未讀數放在共用工具列（chat-topbar.tsx），聊天室也看得到同一份。
+const setTab = (t: ChatTab) => chatNav.set({ tab: t });
 const FILTER_LABEL: Record<ChatFilter, string> = { time: "依時間排序（最新的在上面）", old: "依時間排序（最舊的在上面）", unread: "只看未讀", read: "只看已讀" };
 
 /**
@@ -82,7 +84,7 @@ export function ConvRow({ v, onOpen, onMenu, rowRef, avatar }: { v: ChatConv; on
 export function ChatHome() {
   const { c } = useTheme();
   const { member } = useSession();
-  const [tab, setTab] = useState<ChatTab>("all");
+  const { tab } = useChatNav();
   const [filter, setFilter] = useState<ChatFilter>("time");
   const [home, setHome] = useState<Home | null>(null);
   const [more, setMore] = useState<ChatConv[]>([]);
@@ -97,23 +99,13 @@ export function ChatHome() {
   // 右上角重新整理（杜杜龍 2026-12-18）：清單、名單都重讀，伺服器也重新向會員中心讀一次全體會員的中心與上手。
   const [refreshed, setRefreshed] = useState(0);
   const [spin, setSpin] = useState(false);
-  const listTab = tab === "friend" || tab === "center" || tab === "up" || tab === "down";
+  const listTab = tab === "friend" || tab === "center" || tab === "amg" || tab === "up" || tab === "down";
+  // 第三顆膠囊「中心」原地再按一下＝「會後會」（同一個會後會小組；杜杜龍 2026-12-18）。後台名單裡的中心一開始就是「會後會」。
+  const slotSet = useRef(false);
   const byTime = filter === "time" || filter === "old";
   // ── 右上角放大鏡（杜杜龍 2026-12-18，照 LINE）：只搜尋目前這一頁（這個分類的人和訊息；AI助理＝那一位的訊息）。 ──
   const [finding, setFinding] = useState(false);
   const [fq, setFq] = useState("");
-  // ── 右上角群發（杜杜龍 2026-12-18）：任何人都看得到；沒有中心職務的人灰色，按了說明原因。 ──
-  const [bc, setBc] = useState<ChatBroadcastAccess | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      if (!member) return;
-      let alive = true;
-      api<ChatBroadcastAccess>("GET", "/chat/broadcast/access").then((r) => alive && setBc(r)).catch(() => undefined);
-      return () => {
-        alive = false;
-      };
-    }, [member]),
-  );
   useFocusEffect(
     useCallback(() => {
       if (!member || !listTab) return;
@@ -133,7 +125,7 @@ export function ChatHome() {
     useCallback(() => {
       const id = takeChatReturn();
       if (id == null) return;
-      setTab("all");
+      setTab(takeReturnTab());
       setBackTo(id);
     }, []),
   );
@@ -161,6 +153,8 @@ export function ChatHome() {
       const r = await api<Home>("GET", `/chat/home?tab=${tab}&filter=${filter}${fresh ? "&fresh=1" : ""}`);
       if (keyRef.current !== k) return;
       setHome(r);
+      if (!slotSet.current) (slotSet.current = true), r.amgFirst && chatNav.set({ slot: "amg" });
+      chatNav.set({ unread: r.unread });
       setNext((old) => old || r.next);
       setError(null);
     } catch (e) {
@@ -235,7 +229,7 @@ export function ChatHome() {
   };
   // 這個分類裡還沒聊過的人（已經有聊天的在上面，不重複列）；只在「依時間」時列，篩選未讀／已讀時不列。
   const talked = new Set(convs.map((v) => v.peer.sub));
-  const rest: ChatPerson[] = listTab && byTime && people && !next ? (tab === "friend" ? people.friends : tab === "center" ? people.center : tab === "up" ? people.up : people.down).filter((p) => !talked.has(p.sub)) : [];
+  const rest: ChatPerson[] = listTab && byTime && people && !next ? (tab === "friend" ? people.friends : tab === "center" ? people.center : tab === "amg" ? (people.amg ?? []) : tab === "up" ? people.up : people.down).filter((p) => !talked.has(p.sub)) : [];
   const pin = async (v: ChatConv) => {
     setMenu(null);
     try {
@@ -245,43 +239,26 @@ export function ChatHome() {
       flashText((e as Error).message);
     }
   };
-  // 每個分類都整頁滿版（左右留白自己加）。
-  const pad = space.lg;
   const top = (
-    <View style={{ gap: space.sm }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 2 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="聊天：篩選與排序" onPress={() => setMenu("filter")} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-          <Text style={{ fontSize: 22, fontWeight: "800", color: c.text }}>聊天</Text>
-          <Icon name="caret-down" size={14} color={c.text} />
-          {filter !== "time" ? <Text style={{ fontSize: 12, color: CHAT_COLOR.green, fontWeight: "700", marginLeft: 4 }}>{filter === "unread" ? "未讀" : filter === "old" ? "舊→新" : "已讀"}</Text> : null}
-        </Pressable>
-        <View style={{ flex: 1 }} />
-        <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={() => setFinding(true)} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="search-outline" size={26} color={c.text} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={bc?.ok ? "群發訊息" : `群發訊息（目前不能用：${bc?.why ?? "讀取中"}）`} onPress={() => (bc?.ok ? router.push("/chat/broadcast" as never) : flashText(bc?.why ?? "正在確認你能不能群發，請稍等一下再按"))} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: bc?.ok ? 1 : 0.35 }}>
-          <Icon name="megaphone-outline" size={26} color={c.text} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="重新整理" disabled={spin} onPress={() => void refresh()} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: spin ? 0.4 : 1 }}>
-          <Icon name="refresh-outline" size={26} color={c.text} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="加好友" onPress={() => router.push("/chat/add" as never)} hitSlop={8} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="person-add-outline" size={26} color={c.text} />
-        </Pressable>
-      </View>
-      {/* 分類膠囊強制同一列、不能左右滑（杜杜龍 2026-12-18）：螢幕窄就一起縮小；「留言／系統／LINE助理」已在「全部」最上面，不另放膠囊。 */}
-      <View style={{ flexDirection: "row", paddingHorizontal: pad, gap: 6, paddingTop: 6, paddingBottom: 2 }}>
-        {STRIP_TABS.map((t) => {
-          const on = t === tab;
-          return (
-            <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${CHAT_TAB_LABEL[t]}${unreadOf(t) ? `，${unreadOf(t)} 則未讀` : ""}`} onPress={() => setTab(t)} style={{ flex: 1, minWidth: 0, paddingHorizontal: 4, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.text : "transparent", borderWidth: 1, borderColor: on ? c.text : c.border }}>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14, fontWeight: "600", color: on ? c.background : c.text }}>{CHAT_TAB_LABEL[t]}</Text>
-              <View style={{ position: "absolute", top: -6, right: -2 }}><CountDot n={unreadOf(t)} /></View>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
+    <ChatTopBar
+      current={tab}
+      onTab={setTab}
+      onSearch={() => setFinding(true)}
+      onRefresh={() => void refresh()}
+      spin={spin}
+      title={
+        isChat ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="聊天：篩選與排序" onPress={() => setMenu("filter")} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+            <Text style={{ fontSize: 22, fontWeight: "800", color: c.text }}>聊天</Text>
+            <Icon name="caret-down" size={14} color={c.text} />
+            {filter !== "time" ? <Text style={{ fontSize: 12, color: CHAT_COLOR.green, fontWeight: "700", marginLeft: 4 }}>{filter === "unread" ? "未讀" : filter === "old" ? "舊→新" : "已讀"}</Text> : null}
+          </Pressable>
+        ) : (
+          // 留言／系統／LINE助理：左邊換成那一位的名字（杜杜龍 2026-12-18）
+          <TopTitle name={CHAT_TAB_LABEL[tab]} />
+        )
+      }
+    />
   );
   const endFind = () => (setFinding(false), setFq(""));
   const findTop = <FindHeader value={fq} onChange={setFq} onBack={endFind} />;
@@ -337,8 +314,8 @@ export function ChatHome() {
               <View style={{ paddingHorizontal: space.lg, paddingTop: space.md }}>
               <EmptyState
                 icon="chatbubbles-outline"
-                title={filter === "unread" ? "沒有未讀的訊息" : tab === "center" ? "還沒有同中心的夥伴" : tab === "up" ? "還沒有上線的資料" : tab === "down" ? "還沒有下線的資料" : "還沒有聊天"}
-                body={!byTime ? undefined : tab === "center" ? "同中心的夥伴打開過新版行動大學之後，會自動出現在這裡。" : tab === "up" ? "你的上線打開過新版行動大學之後，會自動出現在這裡。" : tab === "down" ? "白金以上的夥伴，團隊名單會自動出現在這裡。" : "按上面的「好友」找人聊天，或按右上角加好友。"}
+                title={filter === "unread" ? "沒有未讀的訊息" : tab === "amg" ? "還沒有會後會小組的夥伴" : tab === "center" ? "還沒有同中心的夥伴" : tab === "up" ? "還沒有上線的資料" : tab === "down" ? "還沒有下線的資料" : "還沒有聊天"}
+                body={!byTime ? undefined : tab === "amg" ? "會員資料裡「會後會小組白金領導人」填同一位的夥伴（和那位領導人）會自動出現在這裡。" : tab === "center" ? "同中心的夥伴打開過新版行動大學之後，會自動出現在這裡。" : tab === "up" ? "你的上線打開過新版行動大學之後，會自動出現在這裡。" : tab === "down" ? "白金以上的夥伴，團隊名單會自動出現在這裡。" : "按上面的「好友」找人聊天，或按右上角加好友。"}
               />
               </View>
             ) : null}
