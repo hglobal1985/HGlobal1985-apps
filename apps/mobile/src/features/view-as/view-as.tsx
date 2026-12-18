@@ -1,3 +1,4 @@
+import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, GUEST_VIEW, guestViewing, resolveUrl, setViewAs, viewAsSub, type AssistMemberDetail, type Rank } from "@/api/client";
@@ -189,7 +190,7 @@ export function ViewAsSheet({ onClose }: { onClose: () => void }) {
             key={r.memberId}
             fitTitle
             fitSubtitle
-            leading={r.avatarUrl ? <Image source={{ uri: resolveUrl(r.avatarUrl) }} style={styles.avatar} accessibilityIgnoresInvertColors /> : <View style={[styles.avatar, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}><AppText style={{ color: c.accentText, fontWeight: "800" }}>{(r.name || "?").slice(0, 1)}</AppText></View>}
+            leading={<MemberAvatar sub={r.memberId} size={40} name={r.name} fallback={r.avatarUrl ? <Image source={{ uri: resolveUrl(r.avatarUrl) }} style={styles.avatar} accessibilityIgnoresInvertColors /> : <View style={[styles.avatar, { backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }]}><AppText style={{ color: c.accentText, fontWeight: "800" }}>{(r.name || "?").slice(0, 1)}</AppText></View>} />}
             title={r.name || r.memberId}
             subtitle={[r.rankLabel, r.center, r.roles.map(roleLabel).join("、")].filter(Boolean).join("・")}
             onPress={() => void go(r.memberId)}

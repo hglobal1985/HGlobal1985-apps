@@ -43,7 +43,7 @@ export function MemberPicker({ title, onClose, onPick }: { title: string; onClos
       <View style={{ gap: space.xs }}>
         {list.map((m) => (
           <Pressable key={m.memberId} accessibilityRole="button" accessibilityLabel={`選擇${m.legalName || m.name}`} onPress={() => onPick(m)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-            <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} />
+            <PersonLine memberSub={m.memberId} name={m.name} legalName={m.legalName} avatarUrl={m.avatarUrl} center={m.center} />
           </Pressable>
         ))}
       </View>

@@ -63,7 +63,7 @@ export function ConvRow({ v, onOpen, onMenu, rowRef, avatar }: { v: ChatConv; on
     <Pressable ref={rowRef} nativeID={v.id ? convRowId(v.id) : undefined} accessibilityRole="button" accessibilityLabel={`和${v.peer.name}的聊天${v.unread ? `，${v.unread} 則未讀` : ""}`} onPress={onOpen} onLongPress={onMenu} delayLongPress={350} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: 10, backgroundColor: pressed ? c.border : "transparent" })}>
       {/* 釘選＝頭像右下角藍色圓形白色圖釘（照 LINE 一模一樣，杜杜龍 2026-12-18）；名字旁不再放小圖釘。 */}
       <View style={{ width: 54, height: 54 }}>
-        {avatar ?? <ChatAvatar url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} badge={v.peer.badge} />}
+        {avatar ?? <ChatAvatar sub={v.peer.sub} url={v.peer.avatarUrl} name={v.peer.name} size={54} secretary={sec} badge={v.peer.badge} />}
         {v.pinned ? (
           <View accessibilityLabel="已釘選" style={{ position: "absolute", right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.background, backgroundColor: PIN_BLUE, alignItems: "center", justifyContent: "center" }}>
             <View style={{ transform: [{ rotate: "45deg" }] }}><MaterialCommunityIcons name="pin" size={13} color="#FFFFFF" /></View>

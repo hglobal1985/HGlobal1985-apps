@@ -511,6 +511,7 @@ export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: Au
   ...(r.edited_at ? { editedAt: r.edited_at } : {}),
   ...(r.mentions && r.mentions !== "[]" ? { mentions: parseMentions(r.mentions) } : {}),
   ...(r.avatar ? { authorAvatar: r.avatar } : {}),
+  ...(r.member_sub && !isGuestSub(r.member_sub) ? { authorSub: r.member_sub } : {}),
   ...(r.lesson_id && r.lesson_title ? { lessonId: r.lesson_id, lessonTitle: r.lesson_title } : {}),
   ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
   ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),

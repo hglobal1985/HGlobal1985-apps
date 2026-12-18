@@ -104,7 +104,7 @@ export function ChatForward({ convPath, seqs, onClose, onDone }: { /** 例：/ch
             return (
               <Pressable key={p.sub} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={p.name} onPress={() => toggle(p.sub)} style={{ width: "25%", alignItems: "center", paddingVertical: 10, gap: 6 }}>
                 <View>
-                  <ChatAvatar url={p.avatarUrl} name={p.name} size={58} badge={p.badge} />
+                  <ChatAvatar sub={p.sub} url={p.avatarUrl} name={p.name} size={58} badge={p.badge} />
                   <View style={{ position: "absolute", right: -2, bottom: -2 }}>
                     <Check on={on} />
                   </View>

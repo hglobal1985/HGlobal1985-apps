@@ -7,7 +7,7 @@ import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBad
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
-import { autoSharerInfo, hglobalPeople, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
+import { autoSharerInfo, hglobalPeople, personPhotoAlbumIds, uplineNameIndex, emptySharerDefaults, isStageLesson, parseSharerDefaults, rememberPerson, SHARER_DEFAULT_KEYS, sharerDefaultsOf, sharerPersonOf, soundCacheReset, memberPhotoMap, memberPhotoReset, stageLessonSql, type SharerDefaults } from "../core/sharers.ts";
 import { changedFields, cleanAliases, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
@@ -217,6 +217,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const manualBadge = manual?.rankLabel && viewer ? viewer(null, manual.rankLabel) : null;
       const rankOut = rank ?? (manual?.rankLabel ? { rankLabel: manual.rankLabel, rankBadge: manualBadge?.url ?? null, rankBadgeArt: badgeArtOf(manualBadge) } : null);
       return { rank: rankOut ? { rankLabel: rankOut.rankLabel, rankBadge: rankOut.rankBadge, rankBadgeArt: rankOut.rankBadgeArt } : null, title: (info?.title && sub ? await lookupSharerTitles(secret, sub).catch(() => "") : "") || info?.title || manual?.title || "", /* 寰宇創辦人（金黃色膠囊，杜杜龍 2026-12-12） */ founder: await isFounder(ctx.db, sub), name, /* 非會員上台者的真實姓名（預設基本資料，杜杜龍 2026-12-10：改了名字重新整理要立刻看到） */ legalName: defs?.legal.trim() || null, sub: sub || null, avatar: avatar || photo || null, photos, avatarPhotos, albumFolder, albumPhotoOf, card: card ? { ...card, memberNo: profile?.number_own === 1 ? card.memberNo : null } : defs && (defs.join || defs.system || (defs.center && defs.center !== "無")) ? { joinDate: defs.join || null, memberNo: null, center: defs.center && defs.center !== "無" ? defs.center : null, system: defs.system && defs.system !== "無" ? defs.system : null } : card, self: !!me && sub === me.sub, bound: !!sub && links.some((l) => l.member_sub === sub) /* 已註冊且已綁定上台者名字（杜杜龍 2026-12-10：面板上方顯示狀態） */, code: shownCode, lists, lockerPath, sharer, learner, nameCard: card0 };
+    },
+  ],
+  [
+    "GET",
+    /^\/people\/photos$/,
+    async (ctx) => {
+      // 全站統一頭像（杜杜龍 2026-12-18 永久）：一次查最多 100 位會員手動上傳的頭像庫；前端 MemberAvatar 用它輪播（每秒一張），沒有就用註冊頭像。照片本來就公開，訪客也能查。
+      const subs = [...new Set((ctx.url.searchParams.get("subs") ?? "").split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 100);
+      const map = await memberPhotoMap(ctx.db);
+      return { photos: Object.fromEntries(subs.map((x) => [x, map.get(x) ?? []])) };
     },
   ],
   [
@@ -469,6 +479,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         // 人名簿的人已經併進會員：名字對照改指向會員編號（2026-12-14：陳秋玲合併後對照還留著舊的人名簿編號）。
         ...(person?.personId ? [ctx.db.prepare("UPDATE sharer_people SET person_id = ?1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE name_key = ?2").bind(sub, k)] : []),
       ]);
+      memberPhotoReset();
       return { ok: true, merged: !!person?.personId };
     },
   ],
@@ -513,6 +524,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
           : ctx.db.prepare(`INSERT INTO sharer_photos (id, name_key, sharer_name, photo_key, photo_crop, updated_by) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, k, name, key, crop, s.sub),
         audit(ctx.db, s.sub, `sharer.photo_${part}`, "sharer", k, key),
       ]);
+      memberPhotoReset(); // 頭像庫改了：全站統一頭像馬上換
       const old = part === "original" ? cur?.photo_key : cur?.cover_key;
       if (old) await bucket.delete(old).catch(() => undefined);
       return { ok: true, id, url: pubUrl(key, 0) };
@@ -530,6 +542,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       const { results } = await (id ? ctx.db.prepare("SELECT id, photo_key, cover_key FROM sharer_photos WHERE name_key = ? AND id = ?").bind(k, id) : ctx.db.prepare("SELECT id, photo_key, cover_key FROM sharer_photos WHERE name_key = ?").bind(k)).all<{ id: string; photo_key: string | null; cover_key: string | null }>();
       if (!results.length) return { ok: true };
       await ctx.db.batch([...results.map((r) => ctx.db.prepare("DELETE FROM sharer_photos WHERE id = ?").bind(r.id)), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k, id || "all")]);
+      memberPhotoReset(); // 頭像庫改了：全站統一頭像馬上換
       for (const r of results) for (const key of [r.photo_key, r.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
       return { ok: true };
     },
@@ -683,6 +696,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!name) fail(400, "invalid_input", "請選擇上台者");
       await ctx.db.prepare("DELETE FROM sharer_links WHERE name_key = ?").bind(nameKey(name)).run();
       await audit(ctx.db, s.sub, "sharer.unlink", "sharer", nameKey(name)).run();
+      memberPhotoReset(); // 頭像庫改了：全站統一頭像馬上換
       return { ok: true };
     },
   ],

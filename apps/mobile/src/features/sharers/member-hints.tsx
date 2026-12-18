@@ -53,7 +53,7 @@ export function SharerMemberHints({ q, active, onPick, onLinked, bind }: { q: st
       <ScrollView style={{ maxHeight: 264 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
         {hits.map((m, i) => (
           <Pressable key={m.sub} accessibilityRole="button" accessibilityLabel={`選用會員 ${m.legalName || m.name}`} onPress={() => void choose(m)} style={[styles.row, i > 0 && { borderTopColor: c.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
-            <PersonLine name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} size={36} />
+            <PersonLine memberSub={m.sub} name={m.name} legalName={m.legalName} avatarUrl={m.avatar} center={m.center} size={36} />
           </Pressable>
         ))}
       </ScrollView>
