@@ -14,6 +14,7 @@ import type { Handler } from "../api-core.ts";
 import { fail, notifyMerged, readJson, requireMember, type Ctx } from "../core/base.ts";
 import type { D1Database } from "../d1.ts";
 import { lookupCenterLabels, lookupLegalNames, lookupSharerRank } from "../central.ts";
+import { knownMember } from "../core/sharers.ts";
 
 /** 個人頻道訂閱人數的起始值：杜杜龍 2026-12-18 撤銷原本「從 688 起算」，改成顯示真正的訂閱人數（中心訂閱的 688 不變，見 core/course-admin.ts SUBSCRIBER_BASE）。 */
 export const CHANNEL_SUBS_BASE = 0;
@@ -60,7 +61,8 @@ export const channelRoutes: [string, RegExp, Handler][] = [
     async (ctx, [sub]) => {
       const s = requireMember(ctx);
       const owner = sub!;
-      if (!(await ctx.db.prepare("SELECT 1 AS ok FROM member_profiles WHERE sub = ?1 UNION ALL SELECT 1 FROM lockers WHERE owner_sub = ?1 LIMIT 1").bind(owner).first())) fail(404, "not_found", "找不到這位會員");
+      // 還沒登入過行動大學的會員也可以訂閱（杜杜龍 2026-12-18）：共用 knownMember，再加上有儲存櫃的人。
+      if (!(await ctx.db.prepare("SELECT 1 AS ok FROM lockers WHERE owner_sub = ? LIMIT 1").bind(owner).first()) && !(await knownMember(ctx.db, ctx.env.CENTRAL_SERVICE_SECRET, owner, ctx.env.CHAT))) fail(404, "not_found", "找不到這位會員");
       const had = await ctx.db.prepare("DELETE FROM channel_subs WHERE owner_sub = ? AND member_sub = ?").bind(owner, s.sub).run();
       if (!had.meta?.changes) await ctx.db.prepare("INSERT OR IGNORE INTO channel_subs (owner_sub, member_sub) VALUES (?, ?)").bind(owner, s.sub).run();
       return channelState(ctx, owner);

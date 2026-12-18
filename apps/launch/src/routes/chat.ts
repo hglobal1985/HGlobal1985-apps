@@ -9,6 +9,7 @@ import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
+import { knownMember } from "../core/sharers.ts";
 import { ITEM_COLS, addLockerLink, ensureChatFolder, lockerRow, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
@@ -272,10 +273,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (typeof b.sub === "string" && b.sub) {
         const sub = b.sub.slice(0, 80);
         // 會員資料表沒有（他還沒登入過新版）就看聊天名錄；兩邊都沒有才算找不到。
-        const p =
-          (await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>()) ??
-          (await db.prepare("SELECT name, avatar FROM chat_people WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>()) ??
-          fail(404, "not_found", "找不到這位會員");
+        // 還沒登入過行動大學的會員（例如已綁定上台者的馬文修，杜杜龍 2026-12-18）也要找得到：共用 knownMember。
+        const p = (await knownMember(ctx.db, ctx.env.CENTRAL_SERVICE_SECRET, sub, db)) ?? fail(404, "not_found", "找不到這位會員");
         await founderFriendGate(ctx, sub, p!.name ?? "");
         await addFriendBySub(db, me, { sub, name: p!.name || "會員", avatar: p!.avatar ?? "" });
         return { friend: true, convId: await openConv(db, me, sub) };
