@@ -32,7 +32,7 @@ export function chatBadgeWidth(base: number, art: ChatBadge["art"] | null | unde
   const okY = art.bottom > art.top;
   const okX = typeof art.left === "number" && typeof art.right === "number" && art.right > art.left;
   const ratio = (okX ? art.right! - art.left! : art.width) / (okY ? art.bottom - art.top : art.height);
-  return ratio > 1.3 ? Math.round(base * 1.7) : base;
+  return ratio > 1.3 ? Math.round(base * 1.45) : base;
 }
 
 export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Parameters<typeof ChatFace>[0]) {
@@ -110,3 +110,18 @@ export const dayKey = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 };
+
+/**
+ * 名字右邊的推播圓圈（杜杜龍 2026-12-18）：這位會員有裝置開著推播＝綠色細框圓圈＋小鈴鐺（和秘書「官方」標籤同色同線條、不寫字）；
+ * 沒開＝很淡的灰色。不知道（例如 AI助理、系統）就不顯示。
+ */
+export function PushDot({ on, size = 16 }: { on: boolean | undefined; size?: number }) {
+  const { c } = useTheme();
+  if (on === undefined) return null;
+  const col = on ? CHAT_COLOR.green : c.border;
+  return (
+    <View accessibilityLabel={on ? "已開啟推播，會收到通知" : "沒有開啟推播"} style={{ flexShrink: 0, width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: col, alignItems: "center", justifyContent: "center", opacity: on ? 1 : 0.6 }}>
+      <Icon name="notifications" size={Math.round(size * 0.6)} color={col} />
+    </View>
+  );
+}

@@ -14,7 +14,7 @@ import { AppText, Button, EmptyState, ErrorView, GuestGate, Icon, LoadingView, S
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
-import { CHAT_COLOR, ChatAvatar, CountDot, listTimeLabel } from "./chat-ui";
+import { CHAT_COLOR, ChatAvatar, CountDot, PushDot, listTimeLabel } from "./chat-ui";
 import { SystemChat } from "./system-chat";
 import { RoleAvatar } from "./role-avatars";
 import { LineChat } from "./line-chat";
@@ -75,6 +75,7 @@ export function ConvRow({ v, onOpen, onMenu, rowRef, avatar }: { v: ChatConv; on
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: "700", color: c.text }}>{v.peer.name}</Text>
           {/* 「官方」小標籤不可被擠成兩行（杜杜龍 2026-12-18 回報秘書那一列沒對齊）。 */}
           {sec ? <Text numberOfLines={1} style={{ flexShrink: 0, fontSize: 11, lineHeight: 15, fontWeight: "700", color: CHAT_COLOR.green, borderWidth: 1, borderColor: CHAT_COLOR.green, borderRadius: 4, paddingHorizontal: 4 }}>官方</Text> : null}
+          {!sec ? <PushDot on={v.peer.push} /> : null}
         </View>
         <Text numberOfLines={1} style={{ fontSize: 13, color: c.textMuted }}>{v.lastText || (sec ? "有任何問題，都可以在這裡問秘書" : "")}</Text>
       </View>
