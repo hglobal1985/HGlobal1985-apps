@@ -46,6 +46,29 @@ export async function deleteGlossary(db: D1Database, id: string): Promise<void> 
   await db.prepare("DELETE FROM tr_glossary WHERE id = ?").bind(id).run();
   clearGlossaryCache();
 }
+/**
+ * 改錯字時自動加進詞庫（杜杜龍 2026-12-18）：標準寫法已經在詞庫＝只把錯字加進去（原本的分類、提示、備註都不動）；
+ * 沒有＝新增一條（不勾「提示 AI」，提示字數有限，由杜杜龍自己決定）。錯字剛好是詞庫裡某個標準寫法就不收（會把對的字改掉）。
+ * 回傳真的加進去的詞。
+ */
+export async function addGlossaryTerms(db: D1Database, terms: { wrong: string; right: string; kind: GlossaryKind }[], by: string): Promise<{ wrong: string; right: string; kind: GlossaryKind }[]> {
+  const added: { wrong: string; right: string; kind: GlossaryKind }[] = [];
+  for (const t of terms) {
+    if ([...t.wrong].length < 2 || t.wrong === t.right) continue;
+    if (await db.prepare("SELECT 1 AS x FROM tr_glossary WHERE term = ?").bind(t.wrong).first()) continue;
+    const same = await db.prepare("SELECT * FROM tr_glossary WHERE term = ?").bind(t.right).first<Row>();
+    if (same) {
+      const aliases = toEntry(same).aliases;
+      if (aliases.includes(t.wrong)) continue;
+      await db.prepare("UPDATE tr_glossary SET aliases = ?, updated_by = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify([...aliases, t.wrong]), by, iso(), same.id).run();
+    } else {
+      await db.prepare("INSERT INTO tr_glossary (id, term, kind, aliases, hint, note, updated_by, updated_at) VALUES (?, ?, ?, ?, 0, '改錯字時自動加入', ?, ?)").bind(crypto.randomUUID(), t.right, t.kind, JSON.stringify([t.wrong]), by, iso()).run();
+    }
+    added.push(t);
+  }
+  if (added.length) clearGlossaryCache();
+  return added;
+}
 /** 整批貼上（一行一個「標準寫法=錯字1、錯字2」）：已經有的詞把錯字加進去，沒有的新增。回傳處理了幾條。 */
 export async function importGlossary(db: D1Database, text: string, kind: unknown, by: string): Promise<number> {
   const lines = parseGlossaryLines(text).slice(0, 500);

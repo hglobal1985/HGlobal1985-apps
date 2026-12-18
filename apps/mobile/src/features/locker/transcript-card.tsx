@@ -2,7 +2,9 @@ import { Fragment, createElement, memo, useEffect, useMemo, useRef, useState, ty
 import { Platform, Pressable, Text, View } from "react-native";
 import { activeAt, seekSegments, type SeekCue, type SeekSeg } from "./transcript-seek";
 import { usePlayer } from "@/features/player/use-player";
-import { api, type LockerTranscript, type TranscribeQuota } from "@/api/client";
+import { api, type LockerTranscript, type TranscribeQuota, type TrTerm } from "@/api/client";
+import { canUseSuperPage } from "@/features/perm/access";
+import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
@@ -72,7 +74,7 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
     setError(null);
     try {
       await onSave(v.trim());
-      flashText(done);
+      if (done) flashText(done);
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -84,6 +86,22 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
       <Field label={label} value={v} onChange={setV} multiline hint={hint} />
     </EditSheet>
   );
+}
+
+/**
+ * 改完之後，等 AI 在背景比對完，告訴杜杜龍「哪些詞已經加進詞庫」（杜杜龍 2026-12-18：改過的錯字自動納入詞庫）。
+ * 最多等 15 秒；沒有找到詞就不打擾。
+ */
+async function reportLearned(editId: string) {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const r = await api<{ ai: string; added: TrTerm[] }>("GET", `/locker/tr-edits/${encodeURIComponent(editId)}`).catch(() => null);
+    if (!r) return;
+    if (r.ai === "done" || r.ai === "fail") {
+      if (r.added.length) flashText(`已加入詞庫：${r.added.map((t) => `${t.wrong}→${t.right}`).join("、")}`);
+      return;
+    }
+  }
 }
 
 /**
@@ -208,8 +226,25 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     if (!p || !edit) return;
     const list = paras(p.text);
     list[edit.j] = v;
-    const r = await api<{ transcript: LockerTranscript | null }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
+    const r = await api<{ transcript: LockerTranscript | null; editId?: string }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
     setTr(r.transcript);
+    if (r.editId) void reportLearned(r.editId);
+  };
+  // 幫忙改錯字（杜杜龍 2026-12-18）：登入會員在檢視模式按右上角的筆，點有錯字的那一段改好送出。
+  // 超級管理員、上傳者本人＝直接更新；其他會員＝只是建議，AI 先分析、杜杜龍審核通過才更新（不會馬上生效）。
+  const { member } = useSession();
+  const boss = canUseSuperPage(member, "admin/tr-edits");
+  const [fixing, setFixing] = useState(false);
+  const [fix, setFix] = useState<{ n: number; para: string } | null>(null);
+  const fixBlocks = fixing && tr?.parts ? tr.parts.flatMap((p) => paras(p.text).map((para, j) => ({ n: p.n, j, para }))) : [];
+  const sendFix = async (v: string) => {
+    if (!fix) return;
+    const r = await api<{ applied: boolean; editId?: string; transcript?: LockerTranscript | null }>("POST", `${path}/suggest`, { part: fix.n, before: fix.para, after: v });
+    if (r.applied) {
+      if (r.transcript) setTr(r.transcript);
+      flashText("已修改這一段");
+      if (r.editId) void reportLearned(r.editId);
+    } else flashText("已送出，審核通過後才會更新");
   };
   const ytOff = !config.app.ytAudio.enabled;
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
@@ -287,6 +322,12 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
             <Pressable accessibilityRole="button" accessibilityLabel="分享逐字稿" hitSlop={6} onPress={() => void shareText(name, `${name} 逐字稿\n\n${text}`).then((r) => r === "copied" && flashText("已複製逐字稿"))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
               <Icon name="share-outline" size={26} color={c.accent} />
             </Pressable>
+            {/* 幫忙改錯字：沒登入照樣顯示、灰色，按了說明原因（不能用的功能保持顯示）。 */}
+            {canEditText ? null : (
+              <Pressable accessibilityRole="button" accessibilityLabel={fixing ? "結束改錯字" : "幫忙改錯字"} hitSlop={6} onPress={() => (member ? setFixing((x) => !x) : flashText("登入後才能幫忙改錯字"))} style={({ pressed }) => ({ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22, backgroundColor: fixing ? c.accentSoft : "transparent", opacity: pressed ? 0.5 : 1 })}>
+                <Icon name={fixing ? "checkmark-outline" : "create-outline"} size={26} color={member ? c.accent : c.textMuted} />
+              </Pressable>
+            )}
           </View>
           {canEditText ? (
             <>
@@ -300,10 +341,23 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
                 ))}
               </View>
             </>
+          ) : fixing ? (
+            <>
+              <AppText variant="caption" tone="muted">{boss || isUploader ? "點有錯字的那一段，改好儲存就會更新。" : "點有錯字的那一段，改好送出。送出後不會馬上更新，審核通過才會換上去。"}</AppText>
+              <View style={{ gap: space.md }}>
+                {fixBlocks.map((b) => (
+                  <Pressable key={`${b.n}-${b.j}`} accessibilityRole="button" accessibilityLabel="改這一段的錯字" onPress={() => setFix({ n: b.n, para: b.para })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: 12, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                    <AppText style={{ flex: 1, lineHeight: TEXT_TIGHT }}>{b.para}</AppText>
+                    <Icon name="create-outline" size={20} color={c.accent} />
+                  </Pressable>
+                ))}
+              </View>
+            </>
           ) : (
             <SeekParas paras={seekParas} trackKey={trackKey} onSeek={onSeek} block={floatTools} />
           )}
           </Wrap>
+          {fix ? <ParaSheet initial={fix.para} onClose={() => setFix(null)} onSave={sendFix} title="幫忙改錯字" done="" hint={boss || isUploader ? "只改錯字，儲存後直接更新。" : "只改錯字就好。送出後不會馬上更新：AI 會先分析，審核通過才會換上去。"} /> : null}
           {edit ? <ParaSheet initial={blocks.find((b) => b.n === edit.n && b.j === edit.j)?.para ?? ""} onClose={() => setEdit(null)} onSave={savePara} /> : null}
         </>
       ) : null}

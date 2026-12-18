@@ -27,6 +27,7 @@ import { permRoutes } from "./routes/perm.ts";
 import { lockerRoutes } from "./routes/locker.ts";
 import { mediaTrRoutes } from "./routes/media-tr.ts";
 import { glossaryRoutes } from "./routes/glossary.ts";
+import { trEditRoutes } from "./routes/tr-edits.ts";
 import { lockerCommentRoutes } from "./routes/locker-comments.ts";
 import { lockerBatchRoutes } from "./routes/locker-batch.ts";
 import { channelRoutes } from "./routes/channel.ts";
@@ -38,7 +39,7 @@ import { feedbackRoutes } from "./routes/feedback.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
