@@ -19,7 +19,6 @@ import { StaticRankBadge } from "@/features/rank-badge";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
-import { useTheme } from "@/theme/theme";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
 import { ChatForward, Check } from "@/features/chat/chat-forward";
 import { useBackToClose } from "@/lib/back-close";
@@ -110,7 +109,6 @@ export default function ChatRoomScreen() {
   const q = sec ? "as=sec" : "";
   const insets = useSafeAreaInsets();
   const cc = useChatColors();
-  const { c } = useTheme();
   const { member } = useSession();
   const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
@@ -387,11 +385,9 @@ export default function ChatRoomScreen() {
         onSearch={() => room && setFinding(true)}
         title={
           <>
-          {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts） */}
-          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 30, height: 44, marginLeft: -6, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chevron-back" size={28} color={c.text} />
-          </Pressable>
+          {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts）；返回鈕是共用的 ChatBackButton（TopTitle 的 onBack）。 */}
           <TopTitle
+            onBack={back}
             name={`${peer?.name ?? ""}${sec && peer ? "（祕書代回）" : ""}`}
             label={peer ? `看${peer.name}的個人頁` : "對方"}
             after={peer && !peerIsSec ? <PushDot on={peer.push} size={18} /> : undefined}

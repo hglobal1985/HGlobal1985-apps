@@ -1,17 +1,17 @@
 /** 行動大學 API 路由：聊天（杜杜龍 2026-12-18；規則見 docs/rules/chat.md）。 */
 import type { Handler } from "../api-core.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
+import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
 import { knownMember } from "../core/sharers.ts";
 import { defaultShareMeta, resolveShareMeta } from "../og.ts";
-import { lockerShareCard } from "../core/locker-code.ts";
+import { lockerCodeOf, lockerShareCard, ownersByCode } from "../core/locker-code.ts";
 import { ITEM_COLS, addLockerLink, ensureChatFolder, lockerRow, toItem, type ItemRow } from "../core/locker.ts";
 import { sendPush } from "../push.ts";
 
@@ -259,7 +259,9 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 第一次（還沒同步過）等它做完，名單才完整；之後在背景更新。
       if ((await teamAge(db, me.sub)) === Infinity) await sync;
       else if (ctx.defer) ctx.defer(sync);
-      const r = await chatFriends(db, me, code, await liveOf(ctx, db, me));
+      // 我的加好友網址用會員編號代碼（/chat/add?TW9475831，杜杜龍 2026-12-18）；和會員中心查不到就 null（畫面先請他填編號）。
+      const [r, publicCode] = await Promise.all([chatFriends(db, me, code, await liveOf(ctx, db, me)), lockerCodeOf(ctx.env, me.sub).catch(() => null)]);
+      r.me.publicCode = publicCode;
       await withBadges(ctx, [...r.friends, ...r.center, ...r.amg, ...r.up, ...r.down]);
       return r;
     },
@@ -282,6 +284,19 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         return { friend: true, convId: await openConv(db, me, sub) };
       }
       const code = chatCodeOf(typeof b.code === "string" ? b.code : "") || fail(400, "bad_code", "這不是行動大學的加好友行動條碼");
+      // 會員編號代碼（/chat/add?TW9475831）：向會員中心找人；夫妻共用編號沒寫 -1／-2 時請對方用自己的網址。
+      if (CHAT_MEMBER_CODE_RE.test(code)) {
+        const own = await ownersByCode(ctx.env, code);
+        if (own.sub) {
+          if (own.sub === me.sub) fail(400, "self", "這是你自己的加好友網址");
+          const p = (await knownMember(ctx.db, ctx.env.CENTRAL_SERVICE_SECRET, own.sub, db)) ?? fail(404, "not_found", "找不到這位會員");
+          await founderFriendGate(ctx, own.sub, p!.name ?? "");
+          await addFriendBySub(db, me, { sub: own.sub, name: p!.name || "會員", avatar: p!.avatar ?? "" });
+          return { person: (await personFor(db, me, own.sub))!, convId: await openConv(db, me, own.sub) };
+        }
+        if (own.subs.length > 1) fail(409, "couple", "這是夫妻共用的會員編號，請對方給你他自己的加好友網址（編號後面有 -1 或 -2）");
+        // 查不到就當成舊的短碼再試一次（極少數短碼剛好長得像會員編號）。
+      }
       const target = await db.prepare("SELECT sub, name FROM chat_people WHERE code = ?").bind(code.toUpperCase()).first<{ sub: string; name: string }>();
       if (target) await founderFriendGate(ctx, target.sub, target.name);
       const person = await addFriendByCode(db, me, code);

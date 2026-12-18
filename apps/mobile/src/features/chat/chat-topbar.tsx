@@ -96,15 +96,30 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
   );
 }
 
-/** 聊天室、留言、系統、LINE助理的左上角：名字（＋獎銜徽章圖）。 */
-export function TopTitle({ name, badge, onPress, label, after }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode }) {
+/**
+ * 聊天各畫面左上角的返回鈕（杜杜龍 2026-12-18「聊天不論哪一個畫面都要統一一致」）：聊天室、留言、系統、LINE助理、秘書信箱都用這一顆。
+ */
+export function ChatBackButton({ onPress }: { onPress: () => void }) {
   const { c } = useTheme();
   return (
+    <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={onPress} hitSlop={6} style={{ width: 30, height: 44, marginLeft: -6, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="chevron-back" size={28} color={c.text} />
+    </Pressable>
+  );
+}
+
+/** 聊天室、留言、系統、LINE助理、秘書信箱的左上角：返回鈕（給 onBack 才有）＋名字（＋獎銜徽章圖）。 */
+export function TopTitle({ name, badge, onPress, label, after, onBack }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode; onBack?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <>
+    {onBack ? <ChatBackButton onPress={onBack} /> : null}
     <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" }}>
       {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
       {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
       <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
       {after}
     </Pressable>
+    </>
   );
 }

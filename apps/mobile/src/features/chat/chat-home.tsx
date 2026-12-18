@@ -251,8 +251,8 @@ export function ChatHome() {
             {filter !== "time" ? <Text style={{ fontSize: 12, color: CHAT_COLOR.green, fontWeight: "700", marginLeft: 4 }}>{filter === "unread" ? "未讀" : filter === "old" ? "舊→新" : "已讀"}</Text> : null}
           </Pressable>
         ) : (
-          // 留言／系統／LINE助理：左邊換成那一位的名字（杜杜龍 2026-12-18）
-          <TopTitle name={CHAT_TAB_LABEL[tab]} />
+          // 留言／系統／LINE助理：左邊換成那一位的名字＋返回鈕（回「全部」；杜杜龍 2026-12-18 和聊天室一致）
+          <TopTitle name={CHAT_TAB_LABEL[tab]} onBack={() => setTab("all")} />
         )
       }
     />
