@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { allPeople, resolveCoupleKnown, lookupAvatar, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
+import { allPeople, resolveCoupleKnown, lookupAvatar, lookupLegalNames, lookupPeople, lookupUplines, lookupSharerRank, lookupSharerTitles, personKey, prefetchMemberFields, type Person } from "../central.ts";
 import { hglobalOf } from "./member-hglobal.ts";
 import type { Env } from "../d1.ts";
 import { parseExtraSharers } from "./course-fields.ts";
@@ -565,3 +565,20 @@ export async function memberPhotoMap(db: D1Database): Promise<Map<string, string
   return map;
 }
 export const memberPhotoReset = () => void (memberPhotoMemo = null);
+
+/**
+ * 確認某個會員編號真的是會員，回他的名字與頭像（杜杜龍 2026-12-18 回報：馬文修已綁定上台者，卻「找不到這位會員」不能加好友）。
+ * 依序找：本站會員資料（登入過行動大學）→ 聊天名錄 → 上台者綁定（已綁定就一定是會員）→ 中央會員系統的本名。
+ * 都找不到才回 null。凡是「按某人的加好友／訂閱」都用這一份，不可以只查本站會員資料表（還沒登入過的會員會被誤判）。
+ */
+export async function knownMember(db: D1Database, secret: string | undefined, sub: string, chat?: D1Database): Promise<{ name: string; avatar: string } | null> {
+  if (!sub || sub.startsWith("@")) return null;
+  const prof = await db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>();
+  if (prof) return { name: prof.name ?? "", avatar: prof.avatar ?? "" };
+  const cp = chat ? await chat.prepare("SELECT name, avatar FROM chat_people WHERE sub = ?").bind(sub).first<{ name: string | null; avatar: string | null }>().catch(() => null) : null;
+  if (cp) return { name: cp.name ?? "", avatar: cp.avatar ?? "" };
+  const lk = await db.prepare("SELECT sharer_name FROM sharer_links WHERE member_sub = ? LIMIT 1").bind(sub).first<{ sharer_name: string }>();
+  const legal = (await lookupLegalNames(secret, [sub]).catch(() => new Map<string, string>())).get(sub) ?? "";
+  if (legal || lk) return { name: legal || lk!.sharer_name, avatar: (await lookupAvatar(secret, sub).catch(() => "")) || "" };
+  return null;
+}
