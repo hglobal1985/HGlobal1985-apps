@@ -307,7 +307,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act } = await chatAs(ctx);
       const sp = ctx.url.searchParams;
       const num = (k: string) => (sp.has(k) && Number.isSafeInteger(Number(sp.get(k))) ? Number(sp.get(k)) : undefined);
-      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from"), seen: ctx.url.searchParams.get("seen") !== "0" });
+      // 只有 App 明確說「畫面在前景、真的在看」（seen=1）才算已讀（杜杜龍 2026-12-18：瀏覽器縮到背景也跳已讀）；舊版畫面不帶就一律不算。
+      const room = await chatRoom(db, act, convId(id), { before: num("before"), after: num("after"), from: num("from"), seen: ctx.url.searchParams.get("seen") === "1" });
       // 第一次打開：上方工具列「對方名字＋獎銜徽章圖」（杜杜龍 2026-12-18）。獎銜向中央查（記憶體 10 分鐘），徽章用看的人自己選的樣式。
       const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
       const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;

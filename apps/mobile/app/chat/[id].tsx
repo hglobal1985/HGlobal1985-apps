@@ -169,13 +169,15 @@ export default function ChatRoomScreen() {
       msgsRef.current = all;
       return all;
     });
+  /** 真的在看：畫面在前景、而且這個視窗有焦點（瀏覽器縮到背景、切到別的 App 或分頁都不算）。只有這時候才讓伺服器算已讀。 */
+  const lookingNow = () => typeof document === "undefined" || (document.visibilityState === "visible" && document.hasFocus());
   const toEnd = (animated = false) => setTimeout(() => scroller.current?.scrollToEnd({ animated }), 30);
   useEffect(() => {
     let alive = true;
     setRoom(null);
     setMsgs([]);
     lastSeq.current = 0;
-    api<ChatRoom>("GET", q ? `${path}?${q}` : path)
+    api<ChatRoom>("GET", `${path}?${[lookingNow() ? "seen=1" : "", q].filter(Boolean).join("&")}`)
       .then((r) => {
         if (!alive) return;
         setRoom(r);
@@ -197,8 +199,7 @@ export default function ChatRoomScreen() {
         if (!lastSeq.current && !room) return;
         if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
         // 真的在看（畫面在前景、而且這個視窗有焦點）才算已讀；App 縮到背景時照樣收新訊息，但不讓對方看到「已讀」（杜杜龍 2026-12-18）。
-        const seen = typeof document === "undefined" || (document.visibilityState === "visible" && document.hasFocus());
-        api<ChatRoom>("GET", `${path}?after=${lastSeq.current}${seen ? "" : "&seen=0"}${q ? `&${q}` : ""}`)
+        api<ChatRoom>("GET", `${path}?after=${lastSeq.current}${lookingNow() ? "&seen=1" : ""}${q ? `&${q}` : ""}`)
           .then((r) => {
             setPeerRead(r.peerRead);
             if (r.recalled?.length) {
