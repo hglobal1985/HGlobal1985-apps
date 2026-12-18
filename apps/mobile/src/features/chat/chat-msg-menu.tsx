@@ -62,7 +62,7 @@ export function MsgMenu({ m, why: whyIn, y, onPick, onClose }: { m?: ChatMsg; /*
 
 /**
  * 只能看、不能打字的聊天畫面（AI助理(LINE)、系統、留言）共用的長按選單（杜杜龍 2026-12-18：要和真人聊天室同一個選單）：
- * 複製＝複製這則的文字；分享＝系統分享選單（這則有網址才能分享）；收回、回覆保持顯示、灰色，按了說明原因。
+ * 複製＝複製這則的文字；分享＝系統分享選單，送出的就是畫面上這則的內容（不套分享範本）；收回、回覆保持顯示、灰色，按了說明原因。
  * 用法：const mm = useReadOnlyMsgMenu("…不能回覆的原因"); 泡泡加 onLongPress={mm.open(文字, 網址)}；畫面最後放 {mm.menu}。
  */
 export function useReadOnlyMsgMenu(replyWhy: string): { open: (text: string, url?: string) => (e: GestureResponderEvent) => void; menu: ReactNode } {
@@ -73,10 +73,11 @@ export function useReadOnlyMsgMenu(replyWhy: string): { open: (text: string, url
     setAct(null);
     if (!cur) return;
     if (a === "copy") void Clipboard.setStringAsync(cur.text).then(() => flashText("已複製"), () => flashText("無法複製"));
-    else if (a === "share" && cur.url) void import("@/lib/share").then(({ shareLink }) => shareLink(cur.text.split("\n")[0]!.slice(0, 60), cur.url!));
+    // 分享＝畫面上看到的這則內容原封不動送出（杜杜龍 2026-12-18：不套分享範本、不加其他文字）；通知的「前往查看」網址不在文字裡才接在最後。
+    else if (a === "share") void import("@/lib/share").then(({ shareText }) => shareText("", cur.url && !cur.text.includes(cur.url) ? `${cur.text}\n${cur.url}` : cur.text));
   };
   const menu = act ? (
-    <MsgMenu why={{ recall: "這裡的訊息不能收回", reply: replyWhy, share: act.url ? undefined : "這則沒有網址可以分享" }} y={act.y} onPick={pick} onClose={() => setAct(null)} />
+    <MsgMenu why={{ recall: "這裡的訊息不能收回", reply: replyWhy }} y={act.y} onPick={pick} onClose={() => setAct(null)} />
   ) : null;
   return { open, menu };
 }
