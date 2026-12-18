@@ -1,4 +1,6 @@
-import { Modal, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Modal, Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import type { ChatMsg } from "@/api/client";
 import { Icon, shareIconName } from "@/ui";
 import type { IconName } from "@/ui/icon";
@@ -7,21 +9,31 @@ import { useBackToClose } from "@/lib/back-close";
 import { CHAT_MENU_ID } from "./chat-no-select";
 
 export type MsgAction = "copy" | "recall" | "reply" | "share";
+/** 每個動作「目前不能用」的原因（沒寫＝可以用）。 */
+export type MsgMenuWhy = Partial<Record<MsgAction, string>>;
+/** 真人聊天室的一則訊息：哪些動作不能用。 */
+export const msgWhy = (m: ChatMsg): MsgMenuWhy => ({
+  copy: !m.file && m.kind !== "image" && m.kind !== "video" && m.kind !== "file" ? undefined : "照片、影片、檔案不能複製文字",
+  recall: m.mine ? undefined : "只能收回自己傳的訊息",
+});
 
 /**
  * 長按聊天室裡的訊息跳出的選單（杜杜龍 2026-12-18，仿 LINE 的深色小視窗）：只保留「複製、收回、回覆、分享」四個，**不要貼圖／表情列**。
  * 不能用的保持顯示、灰色，按了說明原因（全站規則）。出現在按住的那一則旁邊（上面放不下就放下面）。
+ *
+ * 共用模組（杜杜龍 2026-12-18：AI助理、系統、留言、秘書…不論哪一個聊天畫面，長按都是這同一個選單）：
+ * 真人聊天室傳 m（自動算哪些不能用）；只能看的聊天畫面用下面的 useReadOnlyMsgMenu。
  */
-export function MsgMenu({ m, y, onPick, onClose }: { m: ChatMsg; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
+export function MsgMenu({ m, why: whyIn, y, onPick, onClose }: { m?: ChatMsg; /** 直接指定哪些不能用（沒給 m 時用）。 */ why?: MsgMenuWhy; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   useBackToClose(onClose);
-  const text = !m.file && m.kind !== "image" && m.kind !== "video" && m.kind !== "file";
+  const why = { ...(m ? msgWhy(m) : {}), ...whyIn };
   const items: { a: MsgAction; label: string; icon: IconName; why?: string }[] = [
-    { a: "copy", label: "複製", icon: "copy-outline", why: text ? undefined : "照片、影片、檔案不能複製文字" },
-    { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: m.mine ? undefined : "只能收回自己傳的訊息" },
-    { a: "reply", label: "回覆", icon: "return-up-back-outline" },
-    // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）。
-    { a: "share", label: "分享", icon: shareIconName() },
+    { a: "copy", label: "複製", icon: "copy-outline", why: why.copy },
+    { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: why.recall },
+    { a: "reply", label: "回覆", icon: "return-up-back-outline", why: why.reply },
+    // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）；只能看的聊天畫面＝系統分享選單。
+    { a: "share", label: "分享", icon: shareIconName(), why: why.share },
   ];
   const W = Math.min(width - 24, 360);
   const H = 92;
@@ -46,4 +58,25 @@ export function MsgMenu({ m, y, onPick, onClose }: { m: ChatMsg; /** 按住的�
       </Pressable>
     </Modal>
   );
+}
+
+/**
+ * 只能看、不能打字的聊天畫面（AI助理(LINE)、系統、留言）共用的長按選單（杜杜龍 2026-12-18：要和真人聊天室同一個選單）：
+ * 複製＝複製這則的文字；分享＝系統分享選單（這則有網址才能分享）；收回、回覆保持顯示、灰色，按了說明原因。
+ * 用法：const mm = useReadOnlyMsgMenu("…不能回覆的原因"); 泡泡加 onLongPress={mm.open(文字, 網址)}；畫面最後放 {mm.menu}。
+ */
+export function useReadOnlyMsgMenu(replyWhy: string): { open: (text: string, url?: string) => (e: GestureResponderEvent) => void; menu: ReactNode } {
+  const [act, setAct] = useState<{ text: string; url?: string; y: number } | null>(null);
+  const open = (text: string, url?: string) => (e: GestureResponderEvent) => setAct({ text, url, y: e.nativeEvent.pageY });
+  const pick = (a: MsgAction) => {
+    const cur = act;
+    setAct(null);
+    if (!cur) return;
+    if (a === "copy") void Clipboard.setStringAsync(cur.text).then(() => flashText("已複製"), () => flashText("無法複製"));
+    else if (a === "share" && cur.url) void import("@/lib/share").then(({ shareLink }) => shareLink(cur.text.split("\n")[0]!.slice(0, 60), cur.url!));
+  };
+  const menu = act ? (
+    <MsgMenu why={{ recall: "這裡的訊息不能收回", reply: replyWhy, share: act.url ? undefined : "這則沒有網址可以分享" }} y={act.y} onPick={pick} onClose={() => setAct(null)} />
+  ) : null;
+  return { open, menu };
 }
