@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { D1Database, D1PreparedStatement, D1Result } from "../src/d1.ts";
+import type { RoomSql } from "../src/core/chat-room-core.ts";
+import { memoryRooms } from "../src/core/chat-rooms.ts";
 
 /** 以 node:sqlite 模擬 D1（測試用），並套用 migrations。 */
 /**
@@ -15,8 +17,13 @@ export function createTestDb(opts: { firstLesson?: boolean; /** 聊天專用資�
   const dir = new URL(opts.chat ? "../migrations-chat/" : "../migrations/", import.meta.url);
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
   if (!opts.chat) seedFix(db, opts);
+  // 聊天的訊息存在各聊天室的小房間（杜杜龍 2026-12-19）：測試用同一份房間邏輯，每間一個記憶體 SQLite。
+  if (opts.chat) return Object.assign(wrap(db), { rooms: memoryRooms(() => roomSql(new DatabaseSync(":memory:"))) });
   return wrap(db);
 }
+const roomSql = (d: DatabaseSync): RoomSql => ({ all: <T,>(q: string, ...b: unknown[]) => d.prepare(q).all(...(b as never[])) as T[], run: (q, ...b) => void d.prepare(q).run(...(b as never[])) });
+/** 測試直接看某個聊天室房間裡的原始資料（例如收回的原文永久保留）。 */
+export const testRoom = (db: D1Database, convId: number) => ((db as unknown as { rooms: ReturnType<typeof memoryRooms> }).rooms).core(convId);
 function seedFix(db: DatabaseSync, opts: { firstLesson?: boolean }) {
   // 章節與教材已統一（杜杜龍 2026-12-11）：免費、沒日期的卡＝純教材卡（不用報名）。種子資料的免費課程補上活動日期，維持「要報名的一般課程」。
   db.exec("UPDATE courses SET event_start = '2030-01-05' WHERE is_list = 0 AND price_twd = 0 AND COALESCE(event_start, '') = ''");

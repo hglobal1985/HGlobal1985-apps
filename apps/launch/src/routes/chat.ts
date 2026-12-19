@@ -5,7 +5,7 @@ import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -226,13 +226,18 @@ export const chatRoutes: [string, RegExp, Handler][] = [
   // 底部選單的未讀數（很輕：只加有未讀的那幾列）。
   ["GET", /^\/chat\/unread$/, async (ctx) => {
     if (!ctx.session || !ctx.env.CHAT) return { n: 0 };
-    const db = ctx.env.CHAT;
+    const db = chatDb(ctx.env);
     // 每位登入的會員打開 App 都會問未讀數：順便登記進聊天名錄（名字、頭像、中心），同中心的夥伴才會自動出現在彼此的「中心」分類
     // （不用等他點進聊天頁；杜杜龍 2026-12-18）。資料沒變時 10 分鐘內不碰資料庫。
     if (!ctx.session.viewAs) await touchChatPerson(db, meOf(ctx.session)).catch(() => undefined);
     // 目前擔任秘書的會員：秘書信箱的未讀也算進來。
-    const [n, sec] = await Promise.all([chatUnreadTotal(db, ctx.session.sub), secretaryOf(db).catch(() => ({ sub: "" }))]);
-    return { n: n + (sec.sub && sec.sub === ctx.session.sub && !ctx.session.viewAs ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0) };
+    const sec = await secretaryOf(db).catch(() => ({ sub: "" }));
+    const isSec = !!sec.sub && sec.sub === ctx.session.sub && !ctx.session.viewAs;
+    // 省力詢問（杜杜龍 2026-12-19）：先讀信箱旗子的版本（一定要在算數字之前讀），和畫面帶來的一樣＝沒變，不碰資料庫。
+    const v = await chatVer(db, isSec ? [ctx.session.sub, CHAT_SECRETARY] : [ctx.session.sub]);
+    if (v && ctx.url.searchParams.get("v") === v) return { same: true, v };
+    const n = await chatUnreadTotal(db, ctx.session.sub);
+    return { n: n + (isSec ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0), v };
   }],
   [
     "GET",
@@ -243,6 +248,10 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const tab = (CHAT_TABS as readonly string[]).includes(sp.get("tab") ?? "") ? (sp.get("tab") as ChatTab) : "all";
       const f = sp.get("filter");
       const filter: ChatFilter = f === "unread" || f === "read" || f === "old" ? f : "time";
+      // 省力詢問（杜杜龍 2026-12-19）：定時更新第一頁時帶上次的版本；我的（和秘書信箱的）旗子都沒變＝清單沒變，直接回「沒變」。
+      const isSecPerson = !sec && !s.viewAs && (await secretaryOf(db)).sub === s.sub;
+      const v = sp.has("cursor") ? "" : await chatVer(db, sec ? [CHAT_SECRETARY] : isSecPerson ? [act.sub, CHAT_SECRETARY] : [act.sub]);
+      if (v && sp.get("v") === v) return { same: true, v };
       // 上線／下線名單在背景同步（每 6 小時最多一次），不用先進好友頁。
       if (!sec && ctx.defer) ctx.defer(syncTeam(ctx, db, act).catch(() => undefined));
       const realTab = sec || tab === "system" || tab === "line" ? "all" : tab;
@@ -254,8 +263,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         delete home.secretary;
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }
-      await withBadges(ctx, home.convs.map((v) => v.peer));
-      return home;
+      await withBadges(ctx, home.convs.map((x) => x.peer));
+      return { ...home, ...(v ? { v } : {}) };
     },
   ],
   [
@@ -312,7 +321,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     },
   ],
   // 個人頁的「加好友」鈕要顯示哪一種：他是不是我的好友（沒登入、聊天還沒開通＝不是）。
-  ["GET", /^\/chat\/friend\/([^/]+)$/, async (ctx, [sub]) => ({ friend: !!ctx.session && !!ctx.env.CHAT && (await isFriend(ctx.env.CHAT, ctx.session.sub, decodeURIComponent(sub!))) })],
+  ["GET", /^\/chat\/friend\/([^/]+)$/, async (ctx, [sub]) => ({ friend: !!ctx.session && !!ctx.env.CHAT && (await isFriend(chatDb(ctx.env), ctx.session.sub, decodeURIComponent(sub!))) })],
   [
     "POST",
     /^\/chat\/open$/,
@@ -422,8 +431,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const job = (async () => {
         const done = await forwardMsgs(db, act, convId(id), seqs, to, live, note);
         // 分享出去的文字（含那一句話）裡的網址也存進自己的「聊天檔案」；別人的檔案不存（不另存副本）。
-        const qs = seqs.slice(0, 50).map(() => "?").join(",");
-        const texts = (await db.prepare(`SELECT body FROM chat_msgs WHERE conv_id = ? AND kind = 'text' AND seq IN (${qs})`).bind(convId(id), ...seqs.slice(0, 50)).all<{ body: string }>()).results.map((r) => r.body);
+        const texts = await chatTexts(db, act, convId(id), seqs);
         await archiveToChatFolder(ctx, { sub: s0.sub, name: s0.name }, { texts: [...texts, note] }).catch(() => undefined);
         for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`).catch(() => undefined);
         return done.length;

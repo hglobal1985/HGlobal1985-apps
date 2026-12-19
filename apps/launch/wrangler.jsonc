@@ -11,6 +11,10 @@
     // 聊天專用資料庫（杜杜龍 2026-12-18）：訊息量大，獨立一個資料庫；資料表在 migrations-chat/。
     { "binding": "CHAT", "database_name": "learn-chat", "database_id": "00ee5a91-45e0-4638-9922-b794dac726ec", "migrations_dir": "migrations-chat" }
   ],
+  // 聊天擴充到 20 萬人（杜杜龍 2026-12-19，第一優先是穩定）：每個對話一個「小房間」存訊息（各自 10 GB、數量沒有上限），
+  // 每個人一個「信箱旗子」記版本號（定時詢問版本沒變就不碰資料庫）。程式在 src/chat-do.ts，規則見 docs/rules/chat.md。
+  "durable_objects": { "bindings": [{ "name": "CHAT_ROOM", "class_name": "ChatRoom" }, { "name": "CHAT_INBOX", "class_name": "ChatInbox" }] },
+  "migrations": [{ "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom", "ChatInbox"] }],
   // Workers AI 綁定（逐字稿、關鍵字、語意搜尋）；用量由程式依「AI 模型」頁設定的每日上限控管。
   "ai": { "binding": "AI" },
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "learn" }],

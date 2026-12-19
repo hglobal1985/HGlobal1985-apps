@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME } from "../src/contract/chat.ts";
 import { addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretaryOf, sendMsg, setSecretary, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { chatLinkOg, setChatLinkFetch } from "../src/core/chat-link.ts";
-import { createTestDb } from "./sqlite-d1.ts";
+import { createTestDb, testRoom } from "./sqlite-d1.ts";
 
 const who = (sub: string, center = "hsinchu"): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: "新竹中心", rankLabel: "白金" });
 async function setup(...people: ChatMe[]) {
@@ -58,7 +58,7 @@ test("秘書：對話跟著角色走——換人擔任，新秘書看得到全�
   const mine = await chatRoom(db, a, ida);
   assert.equal(mine.peer.name, CHAT_SECRETARY_NAME);
   assert.deepEqual(mine.msgs.map((m) => m.mine), [true, false, false]);
-  assert.equal((await db.prepare("SELECT meta FROM chat_msgs WHERE conv_id = ? AND seq = 3").bind(ida).first<{ meta: string }>())!.meta, '{"by":"s2"}');
+  assert.equal((testRoom(db, ida).handle("raw", { sub: a.sub, seq: 3 }) as { meta: string }).meta, '{"by":"s2"}');
 });
 
 test("傳檔案：訊息只記檔案編號（ref），清單預覽顯示「傳送了照片」", async () => {
@@ -72,7 +72,8 @@ test("傳檔案：訊息只記檔案編號（ref），清單預覽顯示「傳�
   const h = await chatHome(db, b, "all", "time", "");
   assert.equal(h.convs[0]!.lastText, "傳送了照片");
   assert.equal((await chatRoom(db, b, id)).msgs[0]!.ref, "item123");
-  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM chat_msgs").first<{ n: number }>())!.n, 1, "聊天資料庫只有一列訊息，沒有檔案內容");
+  assert.equal(testRoom(db, id).handle("count", { sub: a.sub }), 1, "聊天室只有一則訊息，沒有檔案內容");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM chat_msgs").first<{ n: number }>())!.n, 0, "訊息不再存進聊天資料庫（存在聊天室小房間）");
 });
 
 test("連結預覽：同一個網址只抓一次；內部網址不抓", async () => {
@@ -316,7 +317,7 @@ test("長按訊息：回覆帶出原訊息、收回後兩邊顯示已收回但�
   assert.equal(room.msgs[0]?.body, "");
   assert.deepEqual((await chatRoom(db, b, conv, { after: m2.seq })).recalled, [m1.seq], "定時更新也知道被收回");
   assert.deepEqual(await findInConv(db, b, conv, "上課"), [], "搜尋不到收回的");
-  const raw = await db.prepare("SELECT body FROM chat_msgs WHERE conv_id = ? AND seq = ?").bind(conv, m1.seq).first<{ body: string }>();
+  const raw = testRoom(db, conv).handle("raw", { sub: a.sub, seq: m1.seq }) as { body: string } | null;
   assert.equal(raw?.body, "明天上課", "資料庫原文永久保留");
 });
 
