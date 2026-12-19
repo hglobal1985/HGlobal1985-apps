@@ -32,7 +32,7 @@ import { UrlNameSheet } from "./url-sheet";
 import { LockerGrid } from "./locker-grid";
 import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { allPicked, chunks, commonFolder, keepKnown, pasteState, pickAll, setLockerClip, shareLines, toggleId, SHARE_MAX } from "./locker-select";
-import { PasteBar, SelectBar, useLockerClip, type SelectAct } from "./locker-select-bar";
+import { PasteBar, SelectBar, selectActs, useLockerClip } from "./locker-select-bar";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerPathUrl } from "./locker-util";
 
@@ -270,15 +270,19 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     if (r === "copied") flashText(n === 1 ? "已複製連結" : `已複製 ${n} 個連結`);
   };
   // 多選操作列的按鈕（順序＝畫面上由左到右）；不能用的給 off（原因），按鈕變灰、點了跳出原因。
-  const acts: SelectAct[] = [
+  const acts = selectActs({
+    count: n,
+    shareMax: SHARE_MAX,
     // 寰宇創辦人的儲存櫃固定「寰宇白金以上」（杜杜龍 2026-12-16 永久），不能整批改；伺服器也會擋。
-    { key: "level", label: "誰看得到", icon: "eye-outline", off: locker.fixedLevel ? `這個${LOCKER_NAME}固定「${LEVEL_TITLE(locker.fixedLevel)}」，不能改` : undefined, onPress: () => setSheet({ t: "batchLevel" }) },
-    { key: "move", label: "搬移", icon: "folder-open-outline", onPress: () => setSheet({ t: "batchMove" }) },
-    { key: "cut", label: "剪下", icon: "cut-outline", onPress: cutPicked },
-    { key: "share", label: "分享", icon: "share", off: n > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined, onPress: () => void sharePicked() },
-    { key: "rename", label: "改名", icon: "create-outline", off: n > 1 ? "一次只能改一個檔案的名稱" : undefined, onPress: () => setSheet({ t: "pickRename", it: picked[0]! }) },
-    { key: "delete", label: "刪除", icon: "trash-outline", danger: true, onPress: () => void delPicked() },
-  ];
+    levelOff: locker.fixedLevel ? `這個${LOCKER_NAME}固定「${LEVEL_TITLE(locker.fixedLevel)}」，不能改` : undefined,
+    extra: { key: "cut", label: "剪下", icon: "cut-outline", onPress: cutPicked },
+    at: 2,
+    onLevel: () => setSheet({ t: "batchLevel" }),
+    onMove: () => setSheet({ t: "batchMove" }),
+    onShare: () => void sharePicked(),
+    onRename: () => setSheet({ t: "pickRename", it: picked[0]! }),
+    onDelete: () => void delPicked(),
+  });
   const delFolder = async (f: LockerFolder) => {
     // danger-ok: 只刪資料夾這個分類本身，裡面的檔案與下一層資料夾都留著（往上搬一層），沒有東西會遺失
     if (!(await confirmSheet({ title: `刪除資料夾「${f.name}」？`, message: "裡面的檔案與下一層資料夾不會被刪除，會往上搬一層。", confirmLabel: "刪除資料夾", danger: true }))) return;

@@ -7,7 +7,7 @@ import { addFileLink, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fil
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
 import type { FileExpiring, FileFolder, FileOfExtra, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
-import { expiringFiles, fileLogs, fileUsage, similarFiles } from "../core/file-stats.ts";
+import { fileLogs, fileUsage, similarFiles } from "../core/file-stats.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -124,7 +124,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     // 多選批次：加上／拿掉品牌、改誰看得到。
     async (ctx) => {
       const s = await requireFileManager(ctx);
-      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown; expireOn?: unknown }>(ctx.req);
+      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown }>(ctx.req);
       // folder＝搬進這個資料夾（空字串＝移出資料夾）；權限不變。
       if (typeof b.folder === "string") return { ok: true, count: await moveFiles(ctx.db, idsOf(b.ids), str(b.folder, 40), s) };
       return { ok: true, count: await batchUpdateFiles(ctx, idsOf(b.ids), b) };
@@ -205,7 +205,6 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       return fileLogs(ctx.db, { itemId: str(p.get("item"), 60) || undefined, before: Number(p.get("before")) || undefined });
     },
   ],
-  ["GET", /^\/files\/admin\/expiring$/, async (ctx): Promise<{ rows: FileExpiring[] }> => (await requireFileManager(ctx), { rows: await expiringFiles(ctx.db) })],
   // 第六批：用量統計、疑似重複（只提醒，不自動處理）。
   ["GET", /^\/files\/admin\/usage$/, async (ctx): Promise<FileUsage> => (await requireFileManager(ctx), fileUsage(ctx.db))],
   ["GET", /^\/files\/admin\/similar$/, async (ctx): Promise<{ groups: FileSimilarGroup[] }> => (await requireFileManager(ctx), { groups: await similarFiles(ctx.db) })],

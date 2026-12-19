@@ -119,9 +119,11 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const infoRef = useRef(info);
   infoRef.current = info;
   const dateTouched = useRef(false); // 自己動過日期（勾／取消「同課程」或選日期）：之後貼連結不再自動帶入連結的日期
+  const openTouched = useRef(false); // 自己選過「顯示在 列表／附件」：之後換連結不再自動改，上傳的檔案也照選的放（杜杜龍 2026-12-19）
   const setInfo = (v: LessonInfo) => {
     const cur = infoRef.current;
     if (v.follow !== cur.follow || v.eventDate !== cur.eventDate) dateTouched.current = true;
+    if (v.openNew !== cur.openNew) openTouched.current = true;
     infoRef.current = v;
     setInfoState(v);
   };
@@ -161,7 +163,16 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const driveMode = driveFolder && driveSync;
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
-  const showOpenNew = !(ytId && appPlayer); // 影片在 App 內播放的不需要這個勾選
+  const showOpenNew = true; // 「顯示在 列表／附件」二選一：YouTube 也可以選（杜杜龍 2026-12-19）
+  // 新增連結：沒自己選過時，YouTube／Vimeo 預設放列表，其他連結預設放附件。
+  useEffect(() => {
+    if (lesson || openTouched.current || !fileType) return;
+    const want = fileType !== "youtube" && fileType !== "vimeo";
+    if (infoRef.current.openNew !== want) {
+      infoRef.current = { ...infoRef.current, openNew: want };
+      setInfoState(infoRef.current);
+    }
+  }, [fileType, lesson]);
   const dirty = extrasDirty(extras, lesson) || (lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course));
 
   // 連結一變（貼上或手動輸入，停下來 0.6 秒後），請伺服器代為讀取網頁標題。
@@ -230,6 +241,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     const fresh = d.lessons.filter((l) => l.material && !l.full && !before.current.has(l.id));
     // 上傳的檔案也套用上面填的基本資料（分享者、獎銜、職稱、日期；主題／總結只在一次上傳一個檔案時套用）；名稱用檔名。
     const extra = lessonInfoBody(info, course, undefined, ["title"], true);
+    if (!openTouched.current) delete extra.openNew; // 沒選「顯示在」：影片／音檔自動放列表、其他檔案放附件（伺服器判斷）
     if (fresh.length !== 1) {
       delete extra.isSpeaker;
       delete extra.isSummary;
@@ -357,7 +369,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {!lesson ? (
-        <FormBlock collapsible title="上傳檔案" hint="所有檔案類型都可以上傳（圖片、文件、壓縮檔、影片…）；用這裡上傳的影片，學員點了會直接下載儲存，不會在播放器裡播放（要線上播放請用 YouTube 或 Mux 影片）。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
+        <FormBlock collapsible title="上傳檔案" hint="所有檔案類型都可以上傳（圖片、文件、壓縮檔、影片…）；上傳的影片、音檔預設放在「列表」直接播放，其他檔案放在「附件」（上面「顯示在」可以自己選）。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
           <FileUploadModule courseId={course.id} onUploaded={onFiles} onBusyChange={setBusy} />
         </FormBlock>
       ) : null}

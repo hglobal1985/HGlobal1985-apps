@@ -35,7 +35,7 @@ export type FileType = (typeof FILE_TYPES)[number];
 export const FILE_TYPE_LABEL: Record<FileType, string> = { video: "影片", audio: "音檔", slide: "簡報", doc: "文件", image: "圖片", other: "其他" };
 const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").toLowerCase();
 export const VIDEO_EXT = ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"];
-export const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba"];
+export const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba", "mid", "midi"];
 export const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif", "svg", "bmp", "tif", "tiff"];
 export const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
 /**
@@ -122,6 +122,23 @@ export function fileTypeOf(name: string, mime = ""): FileType {
   if (DOC_EXT.includes(e) || DOC_MIME.some((x) => m.includes(x))) return "doc";
   return "other";
 }
+/**
+ * 課程檔案下載與 LINE 雲頻道共用同一套分類（杜杜龍 2026-12-19「兩邊的規則統一共用一套，不要設定二套，唯一不同是課程檔案下載沒有音訊」）：
+ * 檔案照副檔名（fileTypeOf）；連結照 linkStart 先分，社群與 Canva 再由背景看內容（core/link-type.ts）；手動改過或背景判斷過的記在 locker_items.ftype。
+ * 兩邊的分類標籤、清單、檔案頁一律用這個函式，不可以另寫一套。
+ */
+export function itemTypeOf(it: { kind: string; name: string; mime: string; url?: string | null; ftype?: string | null }): FileType {
+  if (it.ftype && (FILE_TYPES as readonly string[]).includes(it.ftype)) return it.ftype as FileType;
+  if (it.kind === "link") return linkStart(it.url).ftype;
+  return fileTypeOf(it.name, it.mime);
+}
+/** 連結剛存進來時的分類與要不要背景再看（chk 0＝要看內容）。 */
+export function linkStart(url: string | null | undefined): { ftype: FileType; chk: 0 | 1 } {
+  const g = linkGuess(url);
+  return { ftype: g === "video" ? "video" : "other", chk: g === "check" || g === "canva" ? 0 : 1 };
+}
+/** 雲頻道的分類標籤（和課程檔案下載同一份，只多「音檔」）。 */
+export const LOCKER_TYPE_TABS: FileType[] = [...FILE_TYPES];
 /** Apple 的 Keynote／Pages／Numbers：不能線上看內容，只顯示第一頁封面，請使用者下載後用對應的 App 開啟（杜杜龍 2026-12-19）。 */
 export const IWORK_APPS: Record<string, string> = { key: "Keynote", pages: "Pages", numbers: "Numbers" };
 export const iworkAppOf = (name: string): string | null => IWORK_APPS[extOf(name)] ?? null;

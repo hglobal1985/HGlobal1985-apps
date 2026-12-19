@@ -6,11 +6,11 @@ import { api, FILE_SORT_LABEL, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
-import { SelectBar, type SelectAct } from "@/features/locker/locker-select-bar";
+import { SelectBar, selectActs } from "@/features/locker/locker-select-bar";
 import { allPicked, pickAll, shareLines, toggleId, SHARE_MAX } from "@/features/locker/locker-select";
 import { lockerUploadSupported, pickLockerFiles } from "@/features/locker/locker-upload";
 import { dateOnly, durationText, itemHref } from "@/features/locker/locker-util";
-import { NameSheet } from "@/features/locker/locker-sheets";
+import { ITEM_MAX, NameSheet } from "@/features/locker/locker-sheets";
 import { PageHeader } from "@/features/page-header";
 import { shareLink } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
@@ -20,7 +20,6 @@ import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingLadybug, Loa
 import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { AudSheet, BrandSheet, FileUploadSheet, audIcon, audTitle } from "./file-sheets";
-import { ExpireSheet } from "./file-detail";
 import { FolderCrumbs, FolderHead, FolderMenu, FolderPickSheet, FolderRows, folderHref } from "./file-folders";
 import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./file-util";
 
@@ -118,7 +117,7 @@ export function FilesScreen() {
   // 多選（只有管理員）
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo" | "expire">(null);
+  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo" | "rename">(null);
   const fview = folderKey && !qNow ? list.folder : null;
   const [files, setFiles] = useState<File[] | null>(null);
   useEffect(() => setSel(null), [listKey]);
@@ -138,36 +137,28 @@ export function FilesScreen() {
     }
     setBusy(false);
   };
-  const acts: SelectAct[] = [
-    { key: "brand", label: "品牌", icon: "pricetags-outline", onPress: () => setSheet("brand") },
-    { key: "aud", label: "權限", icon: "eye-outline", onPress: () => setSheet("aud") },
-    { key: "folder", label: "資料夾", icon: "folder-outline", onPress: () => setSheet("moveTo") },
-    { key: "expire", label: "到期日", icon: "hourglass-outline", onPress: () => setSheet("expire") },
-    {
-      key: "share",
-      label: "分享",
-      icon: "share",
-      off: picked.length > SHARE_MAX ? `一次最多分享 ${SHARE_MAX} 個` : undefined,
-      onPress: () => {
-        const origin = WEB ? window.location.origin : "https://learn.hglobal1985.com";
-        const text = shareLines(picked.map((x) => ({ name: x.name, url: `${origin}${itemHref(x.id)}` })));
-        if (picked.length === 1) void shareLink(picked[0]!.name, `${origin}${itemHref(picked[0]!.id)}`);
-        else void Clipboard.setStringAsync(text).then(() => flashText(`已複製 ${picked.length} 個檔案的名稱與連結`), () => flashText("無法複製"));
-      },
+  // 多選按鈕和 LINE 雲頻道同一套（locker-select-bar 的 selectActs，杜杜龍 2026-12-19）；課程檔案下載多一顆「品牌」。
+  const acts = selectActs({
+    count: picked.length,
+    shareMax: SHARE_MAX,
+    extra: { key: "brand", label: "品牌", icon: "pricetags-outline", onPress: () => setSheet("brand") },
+    at: 0,
+    onLevel: () => setSheet("aud"),
+    onMove: () => setSheet("moveTo"),
+    onShare: () => {
+      const origin = WEB ? window.location.origin : "https://learn.hglobal1985.com";
+      const text = shareLines(picked.map((x) => ({ name: x.name, url: `${origin}${itemHref(x.id)}` })));
+      if (picked.length === 1) void shareLink(picked[0]!.name, `${origin}${itemHref(picked[0]!.id)}`);
+      else void Clipboard.setStringAsync(text).then(() => flashText(`已複製 ${picked.length} 個檔案的名稱與連結`), () => flashText("無法複製"));
     },
-    {
-      key: "del",
-      label: "刪除",
-      icon: "trash-outline",
-      danger: true,
-      // 丟進回收桶可以還原，所以不再多問一次（App 最高原則：減少打擾）；救不回來的「永久刪除」在回收桶裡才要打 ok。
-      onPress: async () => {
-        setBusy(true);
-        await api("POST", "/files/trash", { ids: picked.map((x) => x.id) }).then(() => (flashText(`已把 ${picked.length} 個檔案丟進回收桶（30 天內可以還原）`), setSel(null), refresh()), (e: Error) => flashText(e.message));
-        setBusy(false);
-      },
+    onRename: () => setSheet("rename"),
+    // 丟進回收桶可以還原，所以不再多問一次（App 最高原則：減少打擾）；救不回來的「永久刪除」在回收桶裡才要打 ok。
+    onDelete: async () => {
+      setBusy(true);
+      await api("POST", "/files/trash", { ids: picked.map((x) => x.id) }).then(() => (flashText(`已把 ${picked.length} 個檔案丟進回收桶（30 天內可以還原）`), setSel(null), refresh()), (e: Error) => flashText(e.message));
+      setBusy(false);
     },
-  ];
+  });
   const tap = (it: LockerItem) => (sel ? setSel(toggleId(sel, it.id)) : router.push(itemHref(it.id) as never));
   const longTap = manage ? (it: LockerItem) => setSel(toggleId(sel ?? new Set(), it.id)) : undefined;
   const pick = async () => {
@@ -245,7 +236,7 @@ export function FilesScreen() {
               }
               meta={
                 <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {[it.expired ? "已過期" : "", it.inText ? "內容符合" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
+                  {[it.inText ? "內容符合" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
                 </AppText>
               }
               actions={manage ? <Icon name={audIcon(it.aud) as never} size={18} color={c.textMuted} /> : undefined}
@@ -345,7 +336,7 @@ export function FilesScreen() {
       {sheet === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={200} withUrl note="YouTube 影片、網頁都可以；同一個網址只會存一次。" saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/files/links", { url, name, brands: curBrand ? [curBrand.id] : [], ...(fview ? { folder: fview.self.id } : {}) }), flashText("已新增連結"), refresh())} /> : null}
       {sheet === "newFolder" ? <NameSheet title={fview ? `在「${fview.self.name}」裡新增資料夾` : "新增資料夾"} label="資料夾名稱" max={40} note={fview ? "誰看得到，預設跟這個資料夾一樣。" : "預設全部會員看得到；建立後可以在資料夾的「設定」裡改。"} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/files/folders", { name, parent: fview?.self.id ?? "" }), flashText("已新增資料夾"), refresh())} /> : null}
       {sheet === "folderMenu" && fview ? <FolderMenu view={fview} onClose={() => setSheet(null)} onChanged={refresh} /> : null}
-      {sheet === "expire" ? <ExpireSheet batch name={`${picked.length} 個檔案`} initial="" onClose={() => setSheet(null)} onSave={(d) => (setSheet(null), void doBatch({ expireOn: d }, d ? `已把 ${picked.length} 個檔案的到期日設成 ${d}` : `已取消 ${picked.length} 個檔案的到期日`))} /> : null}
+      {sheet === "rename" && picked[0] ? <NameSheet title="重新命名" label="名稱" initial={picked[0].name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${picked[0]!.id}`, { name }), flashText("已改名"), setSel(null), refresh())} /> : null}
       {sheet === "moveTo" ? <FolderPickSheet title={`${picked.length} 個檔案搬到哪個資料夾？`} rootLabel="不放在資料夾裡" onClose={() => setSheet(null)} onPick={(id, path) => void doBatch({ folder: id }, id ? `已搬到「${path}」` : "已移出資料夾")} /> : null}
       {sheet === "aud" ? <AudSheet title={`${picked.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(a, rule) => (setSheet(null), void doBatch({ aud: a, rule }, `已把 ${picked.length} 個檔案改成「${audTitle(a)}」`))} /> : null}
       {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上品牌`} brands={brands} initial={[]} hint="勾的品牌會加到選取的檔案上（原本的品牌不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上品牌")} /> : null}

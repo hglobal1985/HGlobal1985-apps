@@ -1,3 +1,4 @@
+import { fileTypeOf } from "./files.ts";
 /**
  * Line儲存櫃（杜杜龍 2026-12-11）：前後端共用的資料格式與常數。規則見 docs/rules/line-locker.md。
  * 會員把照片、影片、網址連結、其他檔案傳給官方 LINE 帳號，自動存進自己的儲存櫃；
@@ -89,6 +90,10 @@ export type LockerItem = {
   thumbUrl: string | null;
   /** 封面是雲端瀏覽器照原本排版畫好的第一頁（PowerPoint／Word／PDF）：檔案頁直接顯示這張圖，不再現場讀檔（杜杜龍 2026-12-19）。 */
   coverReady?: boolean;
+  /** 分類（影片／音檔／簡報／文件／圖片／其他；兩邊共用 itemTypeOf，杜杜龍 2026-12-19）。 */
+  ftype?: import("./files.ts").FileType;
+  /** 連結的分類怎麼來的（能編輯的人才拿得到）：auto 系統判斷、pending 判斷中、manual 手動指定。 */
+  typeBy?: "auto" | "pending" | "manual";
   /** Facebook／Instagram 影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
   embedUrl?: string | null;
   /** 下載用網址（檔名正確）；連結沒有。 */
@@ -188,12 +193,11 @@ export function lockerKindOf(mime: string, name: string): Exclude<LockerKind, "l
  * 音檔（杜杜龍 2026-12-12）：儲存櫃的「音檔」分類標籤用。資料庫裡音檔仍存成「檔案」（kind＝file），畫面依類型／副檔名分出來。
  * 副檔名：mp3、m4a、aac、wav、flac、ogg、oga、opus、wma、amr、aiff、aif、caf、weba、mid、midi（或類型是 audio/ 開頭）。
  */
-export const LOCKER_AUDIO_EXTS = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba", "mid", "midi"] as const;
+
 export const LOCKER_AUDIO_LABEL = "音檔";
 export function isLockerAudio(it: { kind: string; mime: string; name: string }): boolean {
   if (it.kind !== "file") return false;
-  const ext = (/\.([a-z0-9]{2,5})$/i.exec(it.name)?.[1] ?? "").toLowerCase();
-  return it.mime.toLowerCase().startsWith("audio/") || (LOCKER_AUDIO_EXTS as readonly string[]).includes(ext);
+  return fileTypeOf(it.name, it.mime) === "audio"; // 和課程檔案下載同一份副檔名（contract/files.ts）
 }
 
 /**

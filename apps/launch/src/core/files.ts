@@ -4,16 +4,17 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, FM_NO_AUDIO_MSG, isAudioFile, linkGuess, LINK_TYPES, FILE_TYPE_LABEL, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
-import { cleanLockerRule, lockerKindOf, lockerYoutubeId, type LockerRule } from "../contract/locker.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
 import { assertCentralCenters } from "./course-fields.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
+import { manualTypeStmts, typeByOf } from "./item-type.ts";
 import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
 
-import { LIVE_SQL, cleanExpireOn, fileLogs, fileStats, isExpired, logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
+import { LIVE_SQL, fileLogs, fileStats, isExpired, logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
 import { FILE_AUD_LABEL as AUD_TXT } from "../contract/files.ts";
 const MB = 1024 * 1024;
 const nowIso = () => new Date().toISOString();
@@ -355,12 +356,10 @@ export async function addFileLink(ctx: Ctx, s: Session, url: string, name: strin
   const id = (await addLockerLink(ctx.db, { owner: FM_OWNER, by: { sub: s.sub, name: s.name }, source: "upload", url, name, level: meta.level as never })) ?? fail(500, "save_failed", "沒有存成功，請再試一次");
   const it = (await fileRow(ctx.db, id))!;
   const at = nowIso();
-  // 網址看得出是影片的直接歸影片；社群媒體其他網址、Canva 先放「其他」，背景再看內容判斷（core/link-type.ts，杜杜龍 2026-12-19）。
-  const guess = lockerYoutubeId(it) ? "video" : linkGuess(it.url);
-  const video = guess === "video";
+  // 分類由 addLockerLink 用兩邊共用的規則寫好（core/item-type.ts）；file_meta.ftype 跟著抄一份給清單篩選。
   await ctx.db.batch([
     ctx.db.prepare("UPDATE locker_items SET level_rule = ?, channel_told = 1, stamp_status = 'skip' WHERE id = ?").bind(meta.rule, id),
-    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id, link_chk) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "other", meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? "", guess === "check" || guess === "canva" ? 0 : 1),
+    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, itemTypeOf(it), meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? ""),
     ...brandStmts(ctx.db, id, meta.brands, it.created_at),
   ]);
   forgetFileCounts();
@@ -371,7 +370,7 @@ export async function addFileLink(ctx: Ctx, s: Session, url: string, name: strin
 // ---------- 修改 ----------
 
 /** 改名稱、品牌、誰看得到、備註、來源（給了哪幾項就改哪幾項）。 */
-export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { ftype?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; note?: unknown; source?: unknown; pages?: unknown; durationSec?: unknown; expireOn?: unknown }): Promise<void> {
+export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { ftype?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; note?: unknown; source?: unknown; pages?: unknown; durationSec?: unknown }): Promise<void> {
   const db = ctx.db;
   const stmts: D1PreparedStatement[] = [];
   const logs: LogEntry[] = [];
@@ -391,26 +390,15 @@ export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { ftype?: unknown
   }
   // 連結的類型可以手動改（杜杜龍 2026-12-19）；"auto"＝交還給系統自動判斷。檔案的類型跟著副檔名，不能改。
   if (b.ftype !== undefined) {
-    if (it.kind !== "link") fail(400, "invalid_request", "檔案的類型跟著副檔名，不能手動改");
-    if (b.ftype === "auto") {
-      stmts.push(db.prepare("UPDATE file_meta SET ftype_lock = 0, link_chk = 0 WHERE item_id = ?").bind(it.id));
-      log("ftype", "交給系統自動判斷");
-    } else {
-      const t = (LINK_TYPES as unknown[]).includes(b.ftype) ? (b.ftype as FileType) : fail(400, "invalid_request", "沒有這個類型");
-      stmts.push(db.prepare("UPDATE file_meta SET ftype = ?, ftype_lock = 1 WHERE item_id = ?").bind(t, it.id));
-      log("ftype", `改成「${FILE_TYPE_LABEL[t]}」`);
-    }
+    const m = manualTypeStmts(db, it, b.ftype); // 兩邊共用（core/item-type.ts）
+    stmts.push(...m.stmts);
+    log("ftype", m.text);
   }
   if (b.brands !== undefined) {
     const ids = await cleanBrandIds(db, b.brands);
     stmts.push(...brandStmts(db, it.id, ids, it.created_at));
     const names = new Map((await allBrands(db)).map((x) => [x.id, x.name]));
     log("brands", ids.map((x) => names.get(x) ?? x).join("、") || "未分類");
-  }
-  if (b.expireOn !== undefined) {
-    const d = cleanExpireOn(b.expireOn) ?? fail(400, "invalid_request", "到期日的格式不對");
-    stmts.push(db.prepare("UPDATE file_meta SET expire_on = ?, expire_by = ? WHERE item_id = ?").bind(d, ctx.session?.sub ?? "", it.id));
-    log("expire", d ? `到期日 ${d}` : "取消到期日");
   }
   if (b.note !== undefined) log("note");
   if (b.source !== undefined) log("source");
@@ -424,14 +412,13 @@ export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { ftype?: unknown
   forgetFileCounts();
   await logFiles(db, ctx.session, logs);
 }
-/** 整批加上／拿掉品牌，或整批改誰看得到、到期日。 */
-export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; expireOn?: unknown }): Promise<number> {
+/** 整批加上／拿掉品牌，或整批改誰看得到。（到期日功能杜杜龍 2026-12-19 移除） */
+export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown }): Promise<number> {
   const db = ctx.db;
   const list = ids.slice(0, FM_BATCH_MAX);
   if (!list.length) return 0;
   const { results } = await db.prepare(`SELECT id, created_at, name FROM locker_items WHERE owner_sub = ? AND id IN (${inMarks(list.length)})`).bind(FM_OWNER, ...list).all<{ id: string; created_at: string; name: string }>();
   const add = await cleanBrandIds(db, b.addBrands);
-  const exp = b.expireOn !== undefined ? (cleanExpireOn(b.expireOn) ?? fail(400, "invalid_request", "到期日的格式不對")) : null;
   const bnames = new Map((await allBrands(db)).map((x) => [x.id, x.name]));
   const logs: LogEntry[] = [];
   const drop = (Array.isArray(b.removeBrands) ? b.removeBrands : []).filter((x): x is string => typeof x === "string").slice(0, 20);
@@ -447,10 +434,6 @@ export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?:
       stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ?, level_pending = 0 WHERE id = ?").bind(lv.level, lv.rule, r.id));
       stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(lv.aud, r.id));
       logs.push({ itemId: r.id, name: r.name, action: "aud", detail: `改成「${AUD_TXT[lv.aud].title}」` });
-    }
-    if (exp !== null) {
-      stmts.push(db.prepare("UPDATE file_meta SET expire_on = ?, expire_by = ? WHERE item_id = ?").bind(exp, ctx.session?.sub ?? "", r.id));
-      logs.push({ itemId: r.id, name: r.name, action: "expire", detail: exp ? `到期日 ${exp}` : "取消到期日" });
     }
     if (add.length || drop.length) logs.push({ itemId: r.id, name: r.name, action: "brands", detail: [add.length ? `加上 ${add.map((x) => bnames.get(x) ?? x).join("、")}` : "", drop.length ? `拿掉 ${drop.map((x) => bnames.get(x) ?? x).join("、")}` : ""].filter(Boolean).join("；") });
   }
@@ -690,7 +673,7 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
   return {
     ...(names.length ? { folder: { id: folderId, path: names.join(" › ") } } : {}),
     aud: fileAudOf(it.level, cleanLockerRule(it.level_rule)),
-    ftype: (FILE_TYPES as readonly string[]).includes(meta?.ftype ?? "") ? (meta!.ftype as FileType) : fileTypeOf(it.name, it.mime),
+    ftype: itemTypeOf({ ...it, ftype: it.kind === "link" ? it.ftype : (meta?.ftype ?? null) }),
     brands: ids.flatMap((id) => {
       const b = brands.find((x) => x.id === id);
       return b ? [{ id, name: b.name, subscribed: !!subOf.get(id)?.mine, subs: subOf.get(id)?.n ?? 0 }] : [];
@@ -703,8 +686,8 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     versions: vers,
     can: { manage },
     iwork: iworkAppOf(it.name),
-    ...(manage && it.kind === "link" ? { typeBy: (meta as { ftype_lock?: number } | null)?.ftype_lock ? ("manual" as const) : ((meta as { link_chk?: number } | null)?.link_chk ?? 1) < 1 ? ("pending" as const) : ("auto" as const) } : {}),
-    ...(manage ? { expireOn: (meta as { expire_on?: string } | null)?.expire_on ?? "", expired: isExpired((meta as { expire_on?: string } | null)?.expire_on), ...(extra ? { stats: extra[0], log: extra[1].rows } : {}) } : {}),
+    ...(manage && it.kind === "link" ? { typeBy: typeByOf(it) } : {}),
+    ...(manage && extra ? { stats: extra[0], log: extra[1].rows } : {}),
   };
 }
 

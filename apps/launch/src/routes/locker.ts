@@ -35,6 +35,7 @@ import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
 import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
+import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerRowOf } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
@@ -729,6 +730,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const item = await toItem(ctx.env, it);
       // 雲端瀏覽器已照原本排版畫好第一頁（杜杜龍 2026-12-19「只有這份是真正的圖檔」）：檔案頁直接顯示這張封面，不再現場讀檔重畫。
       if (it.blob_hash && it.thumb_key && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>().catch(() => null))?.cover_srv === 1) item.coverReady = true;
+      // 連結的分類怎麼來的（能編輯的人看；兩邊同一套）。
+      if (access.edit && it.kind === "link") item.typeBy = typeByOf(it);
       // 縮小畫面時改播聲音檔（杜杜龍 2026-12-17：分享頁也要和課程教材一樣）：這支 YouTube 影片有永久保存的聲音檔就附上網址。
       const ytId = lockerYoutubeId(it);
       const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
@@ -923,7 +926,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return { ok: true };
       }
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown }>(ctx.req);
+      // 連結的類型手動改（和課程檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
+      if (b.ftype !== undefined) {
+        await ctx.db.batch(manualTypeStmts(ctx.db, it, b.ftype).stmts);
+        if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };
+      }
       // 補上長度（YouTube 連結存的當下讀不到長度時，由畫面量到後補；只在還沒有長度時寫入，杜杜龍 2026-12-16）。
       if (typeof b.durationSec === "number" && b.durationSec > 0 && b.durationSec < 48 * 3600) {
         await ctx.db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(Math.round(b.durationSec), it.id).run();
@@ -982,13 +990,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         ]);
         // 換了連結：預覽圖與站內播放資訊重新抓（抓不到新圖就留著舊圖）。
         await ctx.db.prepare("UPDATE locker_items SET embed_url = NULL, preview_at = NULL WHERE id = ?").bind(it.id).run();
-        // 課程檔案下載的連結：換了網址，類型重新判斷（手動改過的不動；core/link-type.ts）。
-        if (it.owner_sub === FM_OWNER) {
-          const { linkGuess } = await import("../contract/files.ts");
-          const g = linkGuess(u.href);
-          await ctx.db.prepare("UPDATE file_meta SET ftype = CASE WHEN ? = 'video' THEN 'video' ELSE 'other' END, link_chk = 0 WHERE item_id = ? AND ftype_lock = 0").bind(youtubeId(u.href) ? "video" : g, it.id).run();
-          await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
-        }
+        // 換了網址，類型重新判斷（兩邊同一套；手動改過的不動；core/link-type.ts）。
+        await ctx.db.batch(linkStartStmts(ctx.db, it.id, u.href));
+        await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
         return { ok: true };
       }

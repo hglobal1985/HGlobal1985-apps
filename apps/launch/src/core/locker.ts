@@ -5,7 +5,8 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
 import { FOUNDER_ROLE, isFounder } from "./founder.ts";
-import { FM_NAME, FM_OWNER } from "../contract/files.ts";
+import { FM_NAME, FM_OWNER, itemTypeOf } from "../contract/files.ts";
+import { linkStartStmts } from "./item-type.ts";
 import { BLOB_KEY_RE, type BlobRow, adoptBlob, blobRow, blobTempDir, dropSpare, putBlobData, releaseBlob, reviveBlob, setBlobThumb } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
@@ -24,7 +25,7 @@ import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
 /** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
@@ -72,7 +73,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -333,6 +334,8 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     by: r.created_name,
     createdAt: r.created_at,
     level: toLevel(r.level),
+    ftype: itemTypeOf(r),
+    ...(r.cover_srv === 1 && !r.blob_hash ? { coverReady: true } : {}),
     ...(r.share_code ? { shareNo: r.share_code } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
     ...(r.taken_at ? { takenAt: r.taken_at } : {}),
@@ -842,7 +845,10 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
     .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending, duration_sec) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0, ytInfo?.seconds ?? 0)
     .run();
-  return res.meta?.changes ? id : null;
+  if (!res.meta?.changes) return null;
+  // 分類（兩邊共用，杜杜龍 2026-12-19）：網址看得出來的直接定；社群媒體、Canva 交給背景看內容（core/link-type.ts）。
+  await db.batch(linkStartStmts(db, id, u.href)).catch(() => undefined);
+  return id;
 }
 
 /** 刪除檔案（連同雲端儲存裡的主檔與縮圖）。 */

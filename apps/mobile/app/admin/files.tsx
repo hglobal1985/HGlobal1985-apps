@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileCoverStatus, type FileExpiring, type FileHome, type FileLogRow, type FileNoCover, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileCoverStatus, type FileHome, type FileLogRow, type FileNoCover, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { coverFrom, remoteSrc } from "@/features/files/file-cover";
 import { FileLogList } from "@/features/files/file-log";
@@ -28,7 +28,6 @@ export default function FilesAdminScreen() {
   const trash = useApi<{ rows: FileTrashRow[] }>(ok ? "/files/admin/trash" : null);
   const scan = useApi<FileScan>(ok ? "/files/admin/scan" : null);
   // 第五批：快到期與已到期、操作紀錄（這兩塊讀不到不擋整頁）。
-  const expiring = useApi<{ rows: FileExpiring[] }>(ok ? "/files/admin/expiring" : null);
   const log = useApi<{ rows: FileLogRow[]; next: number | null }>(ok ? "/files/admin/log" : null);
   // 第六批：用量統計、疑似重複（讀不到不擋整頁）。
   const usage = useApi<FileUsage>(ok ? "/files/admin/usage" : null);
@@ -45,7 +44,7 @@ export default function FilesAdminScreen() {
   if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
   const st = run ?? scan.data;
   const stats = home.data.stats;
-  const reloadAll = () => (home.reload(), trash.reload(), scan.reload(), expiring.reload(), log.reload(), usage.reload(), similar.reload());
+  const reloadAll = () => (home.reload(), trash.reload(), scan.reload(), log.reload(), usage.reload(), similar.reload());
   // 舊檔盤點：一批一批做（每批最多約 20 秒），做到沒有剩下為止；中途離開也沒關係，下次接著做。
   const startScan = async (retry = false) => {
     setBusy(true);
@@ -201,30 +200,11 @@ export default function FilesAdminScreen() {
       </Section>
       <Section title={`補做封面（${noCover.data?.rows.length ?? 0}）`}>
         <Card>
-          <AppText tone="muted">PowerPoint、Word、PDF 以外的格式（影片、圖片、Keynote 等）：新上傳的會自動做封面；之前收進來、還沒有封面的，按一下就用這台電腦／手機的瀏覽器補做（只讀需要的那一小段，不用整個下載）。舊版 Office（.doc、.xls、.ppt）和瀏覽器讀不了的影片做不出來，會維持類型圖示。</AppText>
+          <AppText tone="muted">PowerPoint、Word、PDF 以外的格式（影片、圖片、Keynote 等）：新上傳的會自動做封面；之前收進來、還沒有封面的，按一下就用這台電腦／手機的瀏覽器補做（只讀需要的那一小段，不用整個下載）。舊版 Office（.doc、.xls、.ppt）由雲端轉檔容器在背景自動做；瀏覽器讀不了的影片做不出來，會維持類型圖示。</AppText>
           {Platform.OS !== "web" ? <NoticeBox text="補做封面要在網頁版（瀏覽器）操作，App 裡沒辦法做。" /> : null}
           {cov && busy ? <UploadProgress label={`補做封面中…（${cov.at + 1}/${cov.total}，請留在這一頁）`} pct={Math.round((cov.at / cov.total) * 100)} /> : null}
           {cov && !busy ? <AppText>上次補好 {cov.made} 個{cov.miss ? `，${cov.miss} 個做不出來` : ""}。</AppText> : null}
           <Button label={noCover.data?.rows.length ? `補做 ${noCover.data.rows.length} 個封面` : "全部都有封面了"} icon="image-outline" disabled={busy || Platform.OS !== "web" || !noCover.data?.rows.length} onPress={() => void makeCovers()} fullWidth />
-        </Card>
-      </Section>
-      <Section title={`快到期與已到期（${expiring.data?.rows.length ?? 0}）`}>
-        <Card>
-          <AppText tone="muted">有設到期日的素材：已經過期的，和 30 天內會到期的。過期後一般會員就看不到（管理員照樣看得到）；點一下可以打開檔案，在「設定 › 到期日」延長或取消。</AppText>
-          {expiring.data?.rows.length ? (
-            expiring.data.rows.map((r) => (
-              <Pressable key={r.id} accessibilityRole="link" accessibilityLabel={`打開 ${r.name}`} onPress={() => router.push(`/f/${r.id}` as never)} style={({ pressed }) => ({ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}>
-                <Icon name={r.expired ? "hourglass" : "hourglass-outline"} size={22} color={r.expired ? c.danger : c.accent} />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <AppText numberOfLines={1} style={{ fontWeight: "600" }}>{r.name}</AppText>
-                  <AppText variant="caption" numberOfLines={1} style={{ color: r.expired ? c.danger : c.textMuted }}>{r.expired ? `已過期 ${-r.daysLeft} 天（${r.expireOn}）` : r.daysLeft === 0 ? `今天到期（${r.expireOn}）` : `還有 ${r.daysLeft} 天到期（${r.expireOn}）`}</AppText>
-                </View>
-                <Icon name="chevron-forward" size={18} color={c.textMuted} />
-              </Pressable>
-            ))
-          ) : (
-            <AppText tone="muted">{expiring.error ? "讀不到，請重新整理再試。" : "目前沒有快到期或已過期的素材。"}</AppText>
-          )}
         </Card>
       </Section>
       <Section title={`回收桶（${trash.data.rows.length}）`}>
