@@ -163,3 +163,8 @@
 - 部署本身對使用者的影響：新版上線瞬間，還開著舊網頁的人切到沒載過的頁面會找不到舊程式檔，已有自動重新載入（`error-report.ts` 的 `reloadIfStaleChunk`，2 分鐘內最多一次）；放預覽版不會動到正式站（部署腳本前後比對首頁程式檔）。
 
 - **預覽版上線後一定要「清掉預覽版」（杜杜龍 2026-12-17 回報「已經讓你把預覽版上線，為何仍顯示預覽版 13 項修改」）**：原因＝合併進 main 時標題不同（一個 PR 合併好幾個提交），預覽分支上的舊提交仍被算成「還沒上線的修改」，而且杜杜龍的瀏覽器還停在預覽模式。**每次把預覽版的內容正式部署後，緊接著做**：①把 `claude/preview-combo` 重設成和 `origin/main` 一樣（`git checkout -B claude/preview-combo origin/main`、`git push --force-with-lease`）；②`npm run preview -- --note "已全部上線"`。橫條（`preview-banner.tsx`）看到備註是「已全部上線」且沒有修改項目，就自動離開預覽模式回到正式版（`/preview/off`），杜杜龍不用自己按「離開」。備註這五個字不可改。
+
+## iPhone 加到主畫面的圖示（杜杜龍 2026-12-19 回報 iPhone 變成綠底「寰」字）
+- 網頁每一頁都帶 `apple-touch-icon`（`embed-static.mjs` 補上），圖檔在 `apps/mobile/public/apple-touch-icon.png`。
+- 另外放一份 `apple-touch-icon-precomposed.png`（內容相同）：iPhone 抓不到標籤指定的圖時，會改抓這兩個固定網址；兩個都抓不到才自己用標題第一個字（「寰」）做圖示。
+- 綠底「寰」字＝加入當下 iPhone 沒抓到圖（多半是網路不穩），刪掉重新加入即可；換圖示時兩個檔案要一起換。
