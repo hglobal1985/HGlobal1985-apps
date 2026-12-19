@@ -501,7 +501,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const self = {
         host: ctx.url.hostname,
         og: async (u: URL) => {
-          const base = (await resolveShareMeta(ctx.db, u).catch(() => null)) ?? (await defaultShareMeta(ctx.db, u).catch(() => null));
+          const base = (await resolveShareMeta(ctx.db, u, ctx.env).catch(() => null)) ?? (await defaultShareMeta(ctx.db, u).catch(() => null));
           const lk = await lockerShareCard(ctx.env, ctx.db, u.pathname, u.origin).catch(() => null);
           const title = lk?.title || base?.title || "";
           const image = lk?.image || base?.image || null;
