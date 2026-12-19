@@ -34,6 +34,14 @@ export function pickLockerFiles(): Promise<File[]> {
 export async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; poster: Blob | null }> {
   const url = URL.createObjectURL(file);
   try {
+    return await probeAt(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+/** 同上，但讀網址（補做封面用：雲端上的影片，瀏覽器只讀開頭一段就能擷取畫面）。 */
+export async function probeAt(url: string): Promise<{ w: number; h: number; dur: number; poster: Blob | null }> {
+  try {
     const v = document.createElement("video");
     v.preload = "auto";
     v.muted = true;
@@ -55,11 +63,11 @@ export async function probe(file: Blob): Promise<{ w: number; h: number; dur: nu
     c.height = Math.max(2, Math.round(v.videoHeight * s));
     c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
     const poster = await new Promise<Blob | null>((r) => c.toBlob((b) => r(b), "image/jpeg", 0.8));
+    v.removeAttribute("src");
+    v.load();
     return { w: v.videoWidth, h: v.videoHeight, dur: Number.isFinite(v.duration) ? Math.round(v.duration) : 0, poster };
   } catch {
     return { w: 0, h: 0, dur: 0, poster: null };
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 

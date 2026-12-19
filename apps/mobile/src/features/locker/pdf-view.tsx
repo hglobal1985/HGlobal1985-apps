@@ -12,6 +12,9 @@ export function PdfViewer(_p: { url: string; title: string; onClose: () => void;
 export async function pdfCoverOf(_file: Blob): Promise<{ cover: Blob | null; pages: number }> {
   return { cover: null, pages: 0 };
 }
+export async function pdfCoverAt(_url: string): Promise<{ cover: Blob | null; pages: number }> {
+  return { cover: null, pages: 0 };
+}
 export async function pdfTextOf(_file: Blob, _maxPages: number, _maxChars: number): Promise<string[]> {
   return [];
 }

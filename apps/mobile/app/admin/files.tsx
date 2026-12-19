@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
+import { Platform, Pressable, View } from "react-native";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileNoCover, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
+import { coverFrom, remoteSrc } from "@/features/files/file-cover";
 import { FileLogList } from "@/features/files/file-log";
 import { sizeOf } from "@/features/files/file-util";
 import { dateOnly } from "@/features/locker/locker-util";
@@ -32,6 +33,9 @@ export default function FilesAdminScreen() {
   // 第六批：用量統計、疑似重複（讀不到不擋整頁）。
   const usage = useApi<FileUsage>(ok ? "/files/admin/usage" : null);
   const similar = useApi<{ groups: FileSimilarGroup[] }>(ok ? "/files/admin/similar" : null);
+  // 補做封面（杜杜龍 2026-12-19「做得到的先做」）：已經在課程檔案下載、但還沒有封面的檔案。
+  const noCover = useApi<{ rows: FileNoCover[] }>(ok ? "/files/admin/no-cover" : null);
+  const [cov, setCov] = useState<{ at: number; total: number; made: number; miss: number } | null>(null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
   if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有課程檔案下載的管理員可以使用" /></Screen>;
@@ -57,6 +61,33 @@ export default function FilesAdminScreen() {
     }
     setBusy(false);
     reloadAll();
+  };
+  // 一個一個做：在這台瀏覽器裡分段讀檔（簡報只讀預覽圖那一小段，PDF、影片只讀開頭），做好就存回去；做不出來的（舊版 Office、瀏覽器讀不了的影片）跳過。
+  const makeCovers = async () => {
+    const rows = noCover.data?.rows ?? [];
+    if (!rows.length) return;
+    setBusy(true);
+    let made = 0;
+    let miss = 0;
+    for (let i = 0; i < rows.length; i++) {
+      setCov({ at: i, total: rows.length, made, miss });
+      const r = rows[i]!;
+      try {
+        const url = resolveUrl(r.url);
+        const info = await coverFrom(remoteSrc(url, r.bytes), r.name, r.mime, url);
+        if (!info.cover) throw Error("做不出來");
+        await api("PUT", `/locker/items/${r.id}/thumb`, info.cover);
+        if (info.pages || info.durationSec) await api("PUT", `/locker/items/${r.id}`, { pages: info.pages || undefined, durationSec: info.durationSec || undefined }).catch(() => undefined);
+        made++;
+      } catch {
+        miss++;
+      }
+    }
+    setCov({ at: rows.length, total: rows.length, made, miss });
+    flashText(`補好 ${made} 個封面${miss ? `，${miss} 個做不出來（維持類型圖示）` : ""}`);
+    setBusy(false);
+    noCover.reload();
+    home.reload();
   };
   const restore = (ids: string[]) => api("POST", "/files/admin/trash/restore", { ids }).then(() => (flashText(`已還原 ${ids.length} 個檔案`), reloadAll()), (e: Error) => flashText(e.message));
   const purge = async (rows: FileTrashRow[]) => {
@@ -129,6 +160,15 @@ export default function FilesAdminScreen() {
           <Button label={st.left ? (st.done ? "接著盤點" : "開始盤點") : "已全部盤點完"} icon="search-outline" disabled={busy || !st.left} onPress={() => void startScan()} fullWidth />
           {/* 不能用的保持顯示、灰色：沒有失敗的檔案時「重試」是灰的。 */}
           <Button variant="secondary" label="把沒成功的再試一次" icon="refresh-outline" disabled={busy || !st.failed} onPress={() => void startScan(true)} fullWidth />
+        </Card>
+      </Section>
+      <Section title={`補做封面（${noCover.data?.rows.length ?? 0}）`}>
+        <Card>
+          <AppText tone="muted">新上傳的檔案會自動做封面。之前收進來、還沒有封面的檔案，按一下就用這台電腦／手機的瀏覽器補做（只讀需要的那一小段，不用整個下載）。舊版 Office（.doc、.xls、.ppt）和瀏覽器讀不了的影片做不出來，會維持類型圖示。</AppText>
+          {Platform.OS !== "web" ? <NoticeBox text="補做封面要在網頁版（瀏覽器）操作，App 裡沒辦法做。" /> : null}
+          {cov && busy ? <UploadProgress label={`補做封面中…（${cov.at + 1}/${cov.total}，請留在這一頁）`} pct={Math.round((cov.at / cov.total) * 100)} /> : null}
+          {cov && !busy ? <AppText>上次補好 {cov.made} 個{cov.miss ? `，${cov.miss} 個做不出來` : ""}。</AppText> : null}
+          <Button label={noCover.data?.rows.length ? `補做 ${noCover.data.rows.length} 個封面` : "全部都有封面了"} icon="image-outline" disabled={busy || Platform.OS !== "web" || !noCover.data?.rows.length} onPress={() => void makeCovers()} fullWidth />
         </Card>
       </Section>
       <Section title={`快到期與已到期（${expiring.data?.rows.length ?? 0}）`}>

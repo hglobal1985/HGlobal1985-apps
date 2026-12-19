@@ -51,13 +51,14 @@ const DOC_MIME = ["application/pdf", "text/plain", "text/csv", "text/markdown", 
 /**
  * 設定 › 規則總覽 › 課程檔案下載格式（杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，寫入設定頁讓我可查詢」）。
  * 說明頁只讀這份；上面的副檔名清單改了，說明頁自動跟著變。
- */
-export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string[]; more?: string; view: string[]; download: string[] }[] = [
-  { type: "video", exts: VIDEO_EXT, more: "其他影片類型（video/…）也算影片", view: ["mp4", "mov", "m4v", "webm"], download: ["avi", "mkv", "3gp"] },
-  { type: "slide", exts: SLIDE_EXT, view: ["pptx"], download: ["ppt", "pps", "ppsx", "odp", "key"] },
-  { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], download: ["doc", "xls", "rtf", "pages", "numbers", "odt", "ods"] },
-  { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], download: ["tif", "tiff"] },
-  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結（影音平台、社群媒體的連結算影片），都算其他", view: ["zip"], download: ["其他所有格式"] },
+ *
+ * view＝可以直接線上看；cover＝會顯示第一頁當封面、要下載才能完整看（杜杜龍 2026-12-19「做得到的先做」）；download＝只有類型圖示、要下載才能看。 */
+export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string[]; more?: string; view: string[]; cover: string[]; download: string[] }[] = [
+  { type: "video", exts: VIDEO_EXT, more: "其他影片類型（video/…）也算影片；.mkv、.3gp 是瀏覽器讀得了才會擷取畫面", view: ["mp4", "mov", "m4v", "webm"], cover: ["mkv", "3gp"], download: ["avi"] },
+  { type: "slide", exts: SLIDE_EXT, view: ["pptx"], cover: ["ppsx", "odp", "key"], download: ["ppt", "pps"] },
+  { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], cover: ["rtf", "pages", "numbers", "odt", "ods"], download: ["doc", "xls"] },
+  { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], cover: ["tif", "tiff"], download: [] },
+  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結（影音平台、社群媒體的連結算影片），都算其他", view: ["zip"], cover: [], download: ["其他所有格式"] },
 ];
 /**
  * 算「影片」的網址（杜杜龍 2026-12-19「如果是其他的社群媒體網址，也要算入影片。例如：FB、IG、脆、X、抖音...等等你幫我補齊」）：
@@ -256,4 +257,6 @@ export type FileUploadStart =
   | { state: "instant"; id: string }
   | { state: "upload"; uploadId: string; chunkBytes: number; /** 已經傳完的段（從 1 開始）。 */ done: number[] };
 /** 舊檔盤點（課程附件、教材聲音檔登記進檔案總管）的進度。 */
+/** 還沒有封面的檔案（設定 › 課程檔案下載管理「補做封面」用；url＝可以分段讀取的檔案網址）。 */
+export type FileNoCover = { id: string; name: string; mime: string; bytes: number; url: string };
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };

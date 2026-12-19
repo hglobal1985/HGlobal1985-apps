@@ -43,6 +43,14 @@ const openDoc = (url: string) => {
 export async function pdfCoverOf(file: Blob): Promise<{ cover: Blob | null; pages: number }> {
   const url = URL.createObjectURL(file);
   try {
+    return await pdfCoverAt(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+/** 同上，但讀網址（補做封面用：pdf.js 會分段讀，只抓第一頁需要的部分）。 */
+export async function pdfCoverAt(url: string): Promise<{ cover: Blob | null; pages: number }> {
+  try {
     const doc = await (await loadLib()).getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true }).promise;
     try {
       const page = await doc.getPage(1);
@@ -61,8 +69,6 @@ export async function pdfCoverOf(file: Blob): Promise<{ cover: Blob | null; page
     }
   } catch {
     return { cover: null, pages: 0 };
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
 

@@ -112,5 +112,21 @@
 
 - 「其他」分類（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：只有 `DOC_EXT`（pdf、docx、doc、xlsx、xls、csv、txt、md、rtf、pages、numbers、odt、ods）或對應的文件類型才算「文件」；不是影片、音檔、簡報、圖片、文件的檔案（壓縮檔、程式檔、沒有副檔名…）和一般網頁連結一律算「其他」。**影音平台與社群媒體的連結一律算「影片」**（杜杜龍 2026-12-19「如果是其他的社群媒體網址，也要算入影片。例如：FB、IG、脆、X、抖音...等等你幫我補齊」）：網域清單只寫在 `contract/files.ts` 的 `VIDEO_SITE_HOSTS`（`isVideoSiteUrl`），含 YouTube、Vimeo、Bilibili、FB、IG、Threads、X、TikTok、抖音、快手、小紅書、微博、LINE VOOM、LinkedIn、Pinterest、Reddit、Bluesky、Dcard 等；要加網站只改那份清單（已存在的連結由 migration 0294 轉換）。分類標籤：全部、影片、簡報、文件、圖片、其他。舊資料由 migration 0293 轉換。
 
+## 六之九、第一頁封面與「只讀第一頁」預覽（杜杜龍 2026-12-19「做得到的先做」「在還沒按下打開文件之前，預覽只需要第一張即可」）
+- **封面做法（全部在瀏覽器裡做，`features/files/file-cover.web.ts` 的 `coverFrom`，上傳與補做共用同一份）**：
+  - 影片：照副檔名判斷（`.mkv .3gp` 類型空白也試），瀏覽器讀得了就擷取畫面；`.avi` 多半讀不了，維持圖示。
+  - `.tif .tiff`：用 utif（MIT）解第一頁再縮成封面；分享頁預覽改顯示這張封面（瀏覽器畫不出原檔）。
+  - Keynote、Pages、Numbers、OpenOffice（.odp .odt .ods）、.pptx .ppsx .docx .xlsx：用檔案裡附的預覽圖；
+    Office 檔沒附預覽圖時，把開頭的文字畫成「文字頁」（簡報＝第一張投影片的字，第一段當標題）。`.rtf .txt .csv .md` 也畫成文字頁。
+  - 舊版 Office（.doc .xls .ppt .pps）做不到（要付費轉檔），維持類型圖示，格式頁寫「存成新版就能看」。
+- **補做封面**：設定 › 課程檔案下載管理 ›「補做封面」（`GET /files/admin/no-cover` 列出沒有封面、不是連結、不是舊版 Office 的檔案；
+  按鈕在瀏覽器裡一個一個做、存回 `PUT /locker/items/:id/thumb`，有頁數或長度一起補）。只有網頁版能做，App 裡灰色並說明。
+- **雲端檔案只讀需要的那一段**：`remoteSrc(url, size)` 用 Range 分段讀（簡報只讀最後面的目錄和那張預覽圖；PDF 用 pdf.js 只抓第一頁；影片只讀開頭）。
+- **分享頁預覽區（`ItemPreview`）按「打開文件」之前一律只看第一頁**：還沒有封面的多頁文件用 `FirstPageCover`（`features/locker/first-page.web.tsx`）只讀第一頁；
+  看的人能管理這個檔案時順手存成封面（下次和清單縮圖都直接秀圖）。讀不到附的預覽圖時：PDF 畫第一頁；簡報／Word 小檔用文件小框排版，
+  **小框預覽只畫第 1 頁**（`office-frame` 第 5 版：簡報 limit 1、Word 只顯示第一頁；檔名 `office-5.min.mjs`，舊的第 4 版留著）。
+- **LINE 雲頻道和課程檔案下載共用同一個分享頁與預覽區**（`/f/編號`＝`LockerItemScreen` → `ItemPreview`），改一次兩邊一起變。
+- 格式頁（設定 › 課程檔案下載格式）多一欄「顯示第一頁當封面（完整內容要下載）」，讀 `FILE_FORMAT_GUIDE.cover`。
+
 ## 七、還沒做（之後各批，做完先放預覽版）
 課程上傳的檔案自動改存檔案總管、並把舊檔真的合併（「從檔案總管挑」已完成，見六之一）；雲頻道舊檔搬進底層檔案庫、網頁上傳秒傳；舊檔補讀文件內文、用 AI 看內容建議品牌（現在只看檔名，杜杜龍要再做）；每週自動盤點（排程只在正式站跑，要上線後才能做、才能驗）。

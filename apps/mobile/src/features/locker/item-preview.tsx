@@ -14,6 +14,7 @@ import { AppText, Icon, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { BlurredContain } from "@/ui/stage-frame";
 import { EmbedFrame } from "./embed-frame";
+import { FirstPageCover } from "./first-page";
 import { fileIcon, linkHost, openItemFile } from "./locker-util";
 import { LEVEL_TITLE, levelIcon } from "./locker-sheets";
 import { OfficePreview, isOfficeItem, officeAutoPreview, officeOff } from "./office-view";
@@ -103,7 +104,10 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
               : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: iwork ? `請按「下載」後用 ${iwork} 開啟` : officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
-  const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
+  // 還沒有封面的多頁文件（杜杜龍 2026-12-19）：按「打開文件」之前只讀第一頁（檔案裡附的預覽圖、PDF 第一頁），不整份下載；看的人能管理就順手存成封面。
+  const firstPage = it.kind === "file" && !it.thumbUrl && !!fileUrl0 && (pdf || office || !!iwork || /\.(odp|odt|ods|ppsx)$/i.test(it.name));
+  // .tif 瀏覽器畫不出來，改用做好的封面。
+  const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(/\.tiff?$/i.test(it.name) && it.thumbUrl ? it.thumbUrl : it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
       {picture ? (
@@ -115,6 +119,31 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
         <View style={[StyleSheet.absoluteFill, { padding: space.lg, backgroundColor: c.surface }]}>
           <AppText tone="muted" style={{ lineHeight: 26, opacity: 0.75 }} numberOfLines={12}>{excerpt.text ?? excerpt.error ?? ""}</AppText>
         </View>
+      ) : firstPage ? (
+        <FirstPageCover
+          id={it.id}
+          url={resolveUrl(fileUrl0)}
+          name={it.name}
+          mime={it.mime}
+          bytes={it.bytes}
+          text={!officeAuto && !pdf}
+          save={!!(data.can.edit || mine)}
+          fallback={
+            pdf ? (
+              <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+            ) : officeAuto ? (
+              <>
+                {fallbackIcon}
+                <OfficePreview url={resolveUrl(fileUrl0)} name={it.name} />
+              </>
+            ) : (
+              <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 76, paddingHorizontal: space.lg }]}>
+                <Icon name={fileIcon(it)} size={72} color={c.accent} />
+                {office ? <AppText tone="muted" style={{ textAlign: "center" }}>{officeNo ?? "檔案比較大，按「打開文件」才開始讀取"}</AppText> : null}
+              </View>
+            )
+          }
+        />
       ) : pdf ? (
         <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={<View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>} />
       ) : svg ? (

@@ -1,8 +1,8 @@
 /** 行動大學 API 路由：檔案總管（杜杜龍 2026-12-19 第一階段，規則見 docs/rules/file-manager.md）。單一檔案頁、留言、讚、逐字稿沿用 /locker/item… 那一套（routes/locker.ts）。 */
 import type { Handler } from "../api-core.ts";
-import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
+import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
 import { fail, readJson, type Ctx } from "../core/base.ts";
-import { runScan, scanStatus } from "../core/files-scan.ts";
+import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
 import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
@@ -187,6 +187,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   // 第六批：用量統計、疑似重複（只提醒，不自動處理）。
   ["GET", /^\/files\/admin\/usage$/, async (ctx): Promise<FileUsage> => (await requireFileManager(ctx), fileUsage(ctx.db))],
   ["GET", /^\/files\/admin\/similar$/, async (ctx): Promise<{ groups: FileSimilarGroup[] }> => (await requireFileManager(ctx), { groups: await similarFiles(ctx.db) })],
+  ["GET", /^\/files\/admin\/no-cover$/, async (ctx): Promise<{ rows: FileNoCover[] }> => (await requireFileManager(ctx), { rows: await noCoverFiles(ctx.env, ctx.db) })],
   ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],
   [
     "POST",

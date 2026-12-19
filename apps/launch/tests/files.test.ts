@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { FileHome, FileList, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
+import type { FileHome, FileList, FileNoCover, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
 import { fileTypeOf, isVideoSiteUrl } from "../src/contract/files.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
@@ -580,4 +580,20 @@ test("檔案總管第七批：文件裡一小段一小段的字，中文直接�
   assert.equal(glueText(["益", "生", "菌", "的", " ", "好處"]), "益生菌的 好處");
   assert.equal(glueText(["Probiotic", "benefits", "2026", "新品"]), "Probiotic benefits 2026新品");
   assert.equal(glueText(["", "獎金", "制度"]), "獎金制度");
+});
+
+test("補做封面：列出課程檔案下載裡還沒有封面的檔案（不含連結、舊版 Office），補好就不再列（杜杜龍 2026-12-19）", async () => {
+  const { call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  const a = (await upload(admin, bytes("簡報本體"), { name: "說明會.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
+  await upload(admin, bytes("舊簡報"), { name: "舊的.ppt", mime: "application/vnd.ms-powerpoint" });
+  assert.equal((await call("GET", "/files/admin/no-cover", student)).status, 403);
+  let rows = (await call<{ rows: FileNoCover[] }>("GET", "/files/admin/no-cover", admin)).data.rows;
+  assert.deepEqual(rows.map((r) => r.name), ["說明會.pptx"], "舊版 .ppt 做不出封面，不列");
+  assert.match(rows[0]!.url, /\/locker\/raw\?/);
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 0xff, 0xd9]);
+  assert.equal((await call("PUT", `/locker/items/${a.id}/thumb`, admin, jpg)).status, 200);
+  rows = (await call<{ rows: FileNoCover[] }>("GET", "/files/admin/no-cover", admin)).data.rows;
+  assert.equal(rows.length, 0);
 });

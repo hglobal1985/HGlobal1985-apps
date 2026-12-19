@@ -8,7 +8,8 @@
  */
 import { blobKey, blobRow, addBlob, hashOfObject } from "./file-blobs.ts";
 import { createFileItem, forgetFileCounts } from "./files.ts";
-import { AUDIO_EXT, FM_FILE_MAX_MB, FM_OWNER, type FileScan } from "../contract/files.ts";
+import { AUDIO_EXT, FM_FILE_MAX_MB, FM_OWNER, type FileNoCover, type FileScan } from "../contract/files.ts";
+import { rawUrl } from "./locker.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 
@@ -22,6 +23,24 @@ const SRC_SQL = `
   SELECT 'extra', e.id, e.r2_key, e.name, e.content_type, e.course_id, e.lesson_id, COALESCE(NULLIF(l.brand_ids, ''), c.brand_ids, ''), COALESCE(c.title, '')
     FROM lesson_extras e LEFT JOIN lessons l ON l.id = e.lesson_id LEFT JOIN courses c ON c.id = e.course_id WHERE e.kind = 'file' AND e.r2_key IS NOT NULL AND ${notAudio('e')}`;
 
+/**
+ * 還沒有封面的檔案（杜杜龍 2026-12-19「做得到的先做」：補做封面）。封面是在瀏覽器裡做的（讀檔案裡附的預覽圖、PDF 第一頁、影片一格、文字頁），
+ * 伺服器只負責列出還沒有封面的檔案與可以分段讀取的網址；做好的封面照舊用 PUT /locker/items/:id/thumb 存。連結不列。
+ */
+export async function noCoverFiles(env: Env, db: D1Database, limit = 300): Promise<FileNoCover[]> {
+  const { results } = await db
+    .prepare("SELECT i.id, i.name, i.mime, i.bytes, COALESCE(b.r2_key, i.r2_key) AS key FROM locker_items i LEFT JOIN file_blobs b ON b.hash = i.blob_hash WHERE i.owner_sub = ? AND i.kind != 'link' AND i.thumb_key IS NULL AND b.thumb_key IS NULL ORDER BY i.created_at DESC LIMIT ?")
+    .bind(FM_OWNER, limit)
+    .all<{ id: string; name: string; mime: string; bytes: number; key: string | null }>();
+  const out: FileNoCover[] = [];
+  for (const r of results) {
+    // 舊版 Office（.doc .xls .ppt .pps）在瀏覽器裡做不出封面，不列（免得每次都算在「還沒補」裡）。
+    if (/\.(doc|xls|ppt|pps)$/i.test(r.name)) continue;
+    const url = await rawUrl(env, r.key, { name: r.name });
+    if (url) out.push({ id: r.id, name: r.name, mime: r.mime, bytes: r.bytes, url });
+  }
+  return out;
+}
 export async function scanStatus(db: D1Database): Promise<FileScan> {
   const [total, done] = await Promise.all([
     db.prepare(`SELECT COUNT(*) AS n FROM (${SRC_SQL})`).first<{ n: number }>(),
