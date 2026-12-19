@@ -47,13 +47,14 @@ export async function touchChatPerson(db: D1Database, me: ChatMe): Promise<strin
   // 10 分鐘內資料沒變：完全不碰資料庫（底部選單的未讀數每 30 秒會經過這裡）。
   if (memo && memo.sig === sig && Date.now() - memo.at < 600_000) return memo.code;
   const row = await db.prepare("SELECT code, name, avatar, center_key, center_label, rank_label FROM chat_people WHERE sub = ?").bind(me.sub).first<{ code: string; name: string; avatar: string; center_key: string; center_label: string; rank_label: string }>();
-  if (row && [row.name, row.avatar, row.center_key, row.center_label, row.rank_label].join("|") === sig) {
+  if (row && [row.name, me.avatar ? row.avatar : me.avatar, row.center_key, row.center_label, row.rank_label].join("|") === sig) {
     seen.set(me.sub, { sig, at: Date.now(), code: row.code });
     return row.code;
   }
   const code = row?.code ?? newCode();
+  // 這次登入沒帶到頭像（會員中心偶爾沒給）就保留原本的，不可把頭像洗成空白（杜杜龍 2026-12-19 回報陳泰榮頭像變成「陳」字）。
   await db
-    .prepare("INSERT INTO chat_people (sub, name, avatar, center_key, center_label, rank_label, code, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sub) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, center_key = excluded.center_key, center_label = excluded.center_label, rank_label = excluded.rank_label, seen_at = excluded.seen_at")
+    .prepare("INSERT INTO chat_people (sub, name, avatar, center_key, center_label, rank_label, code, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sub) DO UPDATE SET name = excluded.name, avatar = CASE WHEN excluded.avatar = '' THEN chat_people.avatar ELSE excluded.avatar END, center_key = excluded.center_key, center_label = excluded.center_label, rank_label = excluded.rank_label, seen_at = excluded.seen_at")
     .bind(me.sub, me.name, me.avatar, me.centerKey, me.centerLabel, me.rankLabel, code, iso())
     .run();
   seen.set(me.sub, { sig, at: Date.now(), code });
