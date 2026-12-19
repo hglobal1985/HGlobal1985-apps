@@ -7,6 +7,7 @@ import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
+import { CHAT_FILE_ACCEPT, ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
 import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
@@ -141,6 +142,11 @@ function ChatRoom() {
   const [fwd, setFwd] = useState(false);
   // 傳聯絡人名片（杜杜龍 2026-12-19，仿 LINE）：輸入列的名片鈕 → 選好友（可以複選）→ 一人一張名片。
   const [contactPick, setContactPick] = useState(false);
+  // 左下角「＋」＝上拉選單五顆按鈕（杜杜龍 2026-12-19）：照片、檔案、好友名片、課程教材、雲頻道。
+  const [plus, setPlus] = useState(false);
+  const [lockerPick, setLockerPick] = useState(false);
+  const [coursePick, setCoursePick] = useState(false);
+  const [stagePick, setStagePick] = useState(false);
   useBackToClose(() => setSel(null), !!sel && !fwd);
   const startShare = (seq: number) => {
     setReplyTo(null);
@@ -338,10 +344,10 @@ function ChatRoom() {
       alive = false;
     };
   }, []);
-  const attach = async () => {
+  const attach = async (accept?: string) => {
     if (!room || !member) return;
     if (canFile && !canFile.ok) return flashText(canFile.why);
-    const files = await pickChatFiles();
+    const files = await pickChatFiles(accept);
     if (!files.length) return;
     // 先存進自己的 LINE雲頻道（只有自己看得到；同一個檔案已經存過就直接用那一個），再把檔案編號傳進聊天室。
     // 放進 LINE雲頻道的「聊天檔案」資料夾（固定私密，杜杜龍 2026-12-18）。
@@ -366,6 +372,41 @@ function ChatRoom() {
     stick.current = true;
     toEnd(true);
     if (up.errors.length) flashText(up.errors[0]!);
+  };
+  // 雲頻道裡已經存好的檔案直接傳（不重新上傳、不多存一份）。
+  const sendItems = async (ids: string[]) => {
+    const errs: string[] = [];
+    for (const itemId of ids) {
+      try {
+        const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { itemId });
+        merge([r.msg]);
+      } catch (e) {
+        errs.push((e as Error).message);
+      }
+    }
+    stick.current = true;
+    toEnd(true);
+    if (errs.length) flashText(errs[0]!);
+  };
+  // 課程教材：傳「名稱＋網址」，聊天裡自動長出連結小卡。
+  const sendText = async (body: string) => {
+    lastActive.current = Date.now();
+    const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { text: body });
+    merge([r.msg]);
+    stick.current = true;
+    toEnd(true);
+  };
+  const onPlus = (k: ChatPlusPick) => {
+    setPlus(false);
+    // 照片、影片直接打開手機的照片／影片挑選（不出現「檔案」等其他選項）。
+    if (k === "photo") void attach("image/*");
+    else if (k === "video") void attach("video/*");
+    // 檔案：只列文件類（不給相機、攝影機選項，直接進手機的檔案選擇頁）。
+    else if (k === "file") void attach(CHAT_FILE_ACCEPT);
+    else if (k === "contact") setContactPick(true);
+    else if (k === "course") setCoursePick(true);
+    else if (k === "stage") setStagePick(true);
+    else setLockerPick(true);
   };
   const sendContacts = async (subs: string[]) => {
     for (const contact of subs) {
@@ -469,6 +510,10 @@ function ChatRoom() {
         // 選取模式：輸入框換成「取消／站內／其他App」（共用 ShareChoiceBar，杜杜龍 2026-12-18）
         <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(msgs.filter((m) => sel.has(m.seq) && !m.recalled).sort((a, b) => a.seq - b.seq).map((m) => (m.file ? absoluteUrl(m.file.url) : m.body))); setSel(null); }} />
       ) : null}
+      {plus ? <ChatPlusSheet canFile={canFile} onPick={onPlus} onClose={() => setPlus(false)} /> : null}
+      {lockerPick && member ? <ChatLockerPick owner={member.sub} onSend={sendItems} onClose={() => setLockerPick(false)} /> : null}
+      {stagePick && member ? <ChatStagePick me={member.sub} onSend={sendText} onClose={() => setStagePick(false)} /> : null}
+      {coursePick ? <ChatCoursePick onSend={sendText} onClose={() => setCoursePick(false)} /> : null}
       {contactPick ? <ChatForward pickOnly={{ title: "選擇要傳的聯絡人", button: "傳送", onPick: sendContacts }} onClose={() => setContactPick(false)} onDone={() => setContactPick(false)} /> : null}
       {sel && fwd ? <ChatForward convPath={`${path}${q ? `?${q}` : ""}`} seqs={[...sel].sort((a, b) => a - b)} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
       {finding || sel || !replyTo ? null : (
@@ -486,11 +531,8 @@ function ChatRoom() {
       )}
       {finding || sel ? null : (
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={canFile && !canFile.ok ? `傳照片、影片或檔案（目前不能用：${canFile.why}）` : "傳照片、影片或檔案"} disabled={!room} onPress={() => void attach()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room || (canFile && !canFile.ok) ? 0.35 : 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="傳照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片" disabled={!room} onPress={() => setPlus(true)} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="傳聯絡人名片" disabled={!room} onPress={() => setContactPick(true)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
-          <Icon name="person-circle-outline" size={28} color={cc.ink} />
         </Pressable>
         <TextInput
           ref={input}

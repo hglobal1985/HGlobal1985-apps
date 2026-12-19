@@ -31,7 +31,7 @@ export type PersonLesson = { coverUrl?: string | null; block: string | null; id:
  * 全站「教材列」模組（杜杜龍 2026-12-15：課程 › 列表每一列也套用「我」頁上台同一個模組）。
  * thumb：縮圖上的額外狀態（鎖頭、檔案大小、已完成勾勾、已算好的小圖示）；onPress：換掉點一列的動作。
  */
-export function PersonLessonRow({ l, meta, thumb, onPress }: { l: PersonLesson; meta?: React.ReactNode; thumb?: { locked?: boolean; lockLabel?: string; fileBytes?: number | null; completed?: boolean; marks?: ReturnType<typeof lessonMarks> }; onPress?: () => void }) {
+export function PersonLessonRow({ l, meta, thumb, onPress, bare }: { l: PersonLesson; meta?: React.ReactNode; thumb?: { locked?: boolean; lockLabel?: string; fileBytes?: number | null; completed?: boolean; marks?: ReturnType<typeof lessonMarks> }; onPress?: () => void; /** 只當選項用（例：聊天 ＋ › 課程教材）：不顯示加入最愛、分享鈕。 */ bare?: boolean }) {
   return (
     <CompactRow
       kicker={crumbOf(l) ? <SeriesCrumb series={crumbOf(l)} course={l.courseTitle} /> : null}
@@ -40,7 +40,7 @@ export function PersonLessonRow({ l, meta, thumb, onPress }: { l: PersonLesson; 
       titleLines={2}
       meta={meta ?? <MetaLine date={l.eventDate ? eventDays(l.eventDate, null) : undefined} text={crumbOf(l) ? undefined : l.courseTitle} />}
       actions={
-        <RowButtons>
+        bare ? undefined : <RowButtons>
           <RowAddToList target={{ kind: "lesson", ref: l.id, ref2: l.courseId }} title={l.title} />
           <RowShare label={`分享：${l.title}`} onShare={() => shareLink(l.title, `${ORIGIN}${lessonHref(l.courseId, l.id)}`, [l.courseTitle, l.title])} />
         </RowButtons>
@@ -50,7 +50,9 @@ export function PersonLessonRow({ l, meta, thumb, onPress }: { l: PersonLesson; 
   );
 }
 
-export function PersonCourseRow({ course, tile, meta, href }: {
+export function PersonCourseRow({ course, tile, meta, href, onPress, bare }: {
+  /** 換掉點一列的動作。 */ onPress?: () => void;
+  /** 只當選項用：不顯示加入最愛、分享鈕。 */ bare?: boolean;
   course: { id: string; title: string; coverUrl?: string | null; /** 課程總長度（分鐘）：有就在縮圖右下角顯示時間。 */ minutes?: number };
   /** 有完整課程資料時：縮圖改用課程頁卡片同一張封面（`TileCover`：自己的封面＞系列封面＞EDM），各處同一門課長得一樣（杜杜龍 2026-12-10）。 */
   tile?: CourseSummary;
@@ -74,12 +76,12 @@ export function PersonCourseRow({ course, tile, meta, href }: {
       titleLines={2}
       meta={meta ? <MetaLine text={meta} /> : undefined}
       actions={
-        <RowButtons>
+        bare ? undefined : <RowButtons>
           <RowAddToList target={{ kind: "course", ref: course.id }} title={course.title} />
           <RowShare label={`分享：${course.title}`} onShare={() => shareLink(course.title, `${ORIGIN}/course/${course.id}`)} />
         </RowButtons>
       }
-      onPress={() => router.push(href ?? (`/course/${course.id}` as never))}
+      onPress={onPress ?? (() => router.push(href ?? (`/course/${course.id}` as never)))}
     />
   );
 }

@@ -83,11 +83,11 @@ export function ChatAdd({ code }: { code?: string }) {
       {err ? <NoticeBox tone="danger" text={err} /> : null}
       {mode === "mine" ? (
         <Card>
-          <View style={{ alignItems: "center", gap: space.md, paddingVertical: space.md }}>
-            <ChatAvatar url={data.me.avatarUrl} name={data.me.name} size={64} />
+          {/* 下方說明小字已移除、間距縮小，手機一個畫面放得下、盡量不用捲（杜杜龍 2026-12-19）。 */}
+          <View style={{ alignItems: "center", gap: space.sm, paddingVertical: space.xs }}>
+            <ChatAvatar url={data.me.avatarUrl} name={data.me.name} size={60} />
             <AppText style={{ fontSize: 18, fontWeight: "700" }}>{data.me.name}</AppText>
-            <QrCode value={chatAddUrl(ORIGIN, data.me.publicCode || data.me.code)} size={240} />
-            <AppText tone="muted" style={{ textAlign: "center" }}>請對方打開行動大學「聊天 › 右上角加好友 › 掃描行動條碼」來掃，或直接用手機相機掃。掃到就互相成為好友。</AppText>
+            <QrCode value={chatAddUrl(ORIGIN, data.me.publicCode || data.me.code)} size={220} />
           </View>
         </Card>
       ) : (
