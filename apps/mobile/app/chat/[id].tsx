@@ -122,6 +122,9 @@ function ChatRoom() {
   const insets = useSafeAreaInsets();
   const cc = useChatColors();
   const chatFs = useChatFont();
+  // 輸入框：平常一列高，打到第二列才長高，最高 120（杜杜龍 2026-12-19：只要一列的高度）。
+  const oneLine = chatFs + 6 + 18;
+  const [inH, setInH] = useState(0);
   const { member } = useSession();
   const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
@@ -544,6 +547,8 @@ function ChatRoom() {
           placeholder="輸入訊息"
           placeholderTextColor={cc.hint}
           multiline
+          rows={1}
+          onContentSizeChange={(e) => setInH(Math.round(e.nativeEvent.contentSize.height))}
           maxLength={CHAT_TEXT_MAX}
           editable={!!room}
           onKeyPress={(e) => {
@@ -554,7 +559,7 @@ function ChatRoom() {
               void send();
             }
           }}
-          style={[{ flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: chatFs, lineHeight: chatFs + 6, backgroundColor: cc.field, color: cc.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+          style={[{ flex: 1, height: text ? Math.min(120, Math.max(oneLine, inH)) : oneLine, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: chatFs, lineHeight: chatFs + 6, backgroundColor: cc.field, color: cc.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="傳送" disabled={!text.trim() || sending} onPress={() => void send()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !text.trim() || sending ? 0.35 : 1 }}>
           <Icon name="send" size={26} color="#3478F6" />
