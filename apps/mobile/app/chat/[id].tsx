@@ -83,8 +83,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
           </Pressable>
         ) : null}
         <MsgText text={m.body} mine={m.mine} q={q} cur={cur} />
+        {link ? <LinkCard url={link} ink={ink} /> : null}
       </View>
-      {link ? <LinkCard url={link} /> : null}
     </Pressable>
   );
   const row = (

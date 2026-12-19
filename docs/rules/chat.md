@@ -173,3 +173,7 @@
 - 聊天首頁（各分類）、聊天室、系統、留言、LINE助理、秘書信箱、放大鏡搜尋列，上方一律 `<ChatTopFrame>`（`features/chat/chat-topbar.tsx`）包 `ChatTopBar`／`FindHeader`：頂端＝狀態列高度＋8、頁面底色、下緣一條細線、**沒有陰影**。
 - 不可再自己寫外框，也不可用 `Screen` 的 `top`（那個有陰影）；用 `Screen` 的頁面改傳 `header={false} topBar={<ChatTopFrame>…</ChatTopFrame>}`。
 - 全站堆疊標題列的陰影 `TopBarShadow`（packages/ui top-bar.tsx）不疊在自己畫工具列的頁面（`NO_STACK_HEADER`：聊天室、秘書信箱、食譜）；新增 `headerShown:false` 的頁面要加進去。
+
+## 【永久】連結預覽卡＝LINE 那樣的小卡（杜杜龍 2026-12-19「太巨大了，調整成小小的」）
+- `LinkCard`（`features/chat/chat-file.tsx`）是全部聊天室（真人聊天、AI助理(LINE)）唯一的連結預覽卡：放在**泡泡裡面**、文字下方；左邊 3px 綠色細線＋標題最多兩行＋網域一行，預覽圖縮成**右邊 56×56 小方圖**（圓角 8）。不可再做成上方大圖的大卡。
+- 放在泡泡裡時傳 `ink`（泡泡的字色），自己傳的綠泡泡用深色字。
