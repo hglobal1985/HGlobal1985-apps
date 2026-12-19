@@ -8,7 +8,7 @@ import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
 import { CHAT_FILE_ACCEPT, ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
-import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -37,8 +37,9 @@ function MsgText({ text, mine, q, cur }: { text: string; mine: boolean; /** 搜�
   const parts = text.split(URL_RE);
   // 每一段前面已經有幾個關鍵字（網址那一段也算，和伺服器的計數一致）。
   const before = parts.map((_, i) => (q ? parts.slice(0, i).reduce((a, p) => a + countWord(p, q), 0) : 0));
+  const fs = useChatFont();
   return (
-    <Text style={{ fontSize: 16, lineHeight: 22, color: mine ? cc.mineInk : cc.ink }}>
+    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: mine ? cc.mineInk : cc.ink }}>
       {parts.map((p, i) => (i % 2 ? <Text key={i} style={{ color: mine ? "#1155CC" : cc.link, textDecorationLine: "underline" }} onPress={() => void Linking.openURL(p)}>{p}</Text> : <Fragment key={i}>{q ? <Hl text={p} q={q} cur={cur == null ? undefined : cur - before[i]!} /> : p}</Fragment>))}
     </Text>
   );
@@ -68,7 +69,7 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
   const bubble = m.recalled ? (
     // 收回的訊息：兩邊都只顯示「已收回訊息」（資料庫原文永久保留）
     <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: cc.meta }}>
-      <Text style={{ fontSize: 14, color: cc.meta }}>{m.mine ? "你已收回訊息" : `${peerName}已收回訊息`}</Text>
+      <Text style={{ fontSize: 16, color: cc.meta }}>{m.mine ? "你已收回訊息" : `${peerName}已收回訊息`}</Text>
     </View>
   ) : m.kind === "contact" ? (
     <ContactCard m={m} onLongPress={onMenu} />
@@ -79,8 +80,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
       <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs, gap: 6 }}>
         {m.reply ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`回覆${m.reply.name}：${m.reply.text}，點一下跳到原訊息`} onPress={() => onQuote?.(m.reply!.seq)} style={{ borderLeftWidth: 3, borderLeftColor: m.mine ? "rgba(0,0,0,0.3)" : cc.meta, paddingLeft: 8 }}>
-            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", color: ink, opacity: 0.8 }}>{m.reply.name}</Text>
-            <Text numberOfLines={2} style={{ fontSize: 13, color: ink, opacity: 0.7 }}>{m.reply.text}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "700", color: ink, opacity: 0.8 }}>{m.reply.name}</Text>
+            <Text numberOfLines={2} style={{ fontSize: 15, color: ink, opacity: 0.7 }}>{m.reply.text}</Text>
           </Pressable>
         ) : null}
         <MsgText text={m.body} mine={m.mine} q={q} cur={cur} />
@@ -120,6 +121,7 @@ function ChatRoom() {
   const q = sec ? "as=sec" : "";
   const insets = useSafeAreaInsets();
   const cc = useChatColors();
+  const chatFs = useChatFont();
   const { member } = useSession();
   const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
@@ -552,7 +554,7 @@ function ChatRoom() {
               void send();
             }
           }}
-          style={[{ flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 16, lineHeight: 22, backgroundColor: cc.field, color: cc.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
+          style={[{ flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: chatFs, lineHeight: chatFs + 6, backgroundColor: cc.field, color: cc.ink }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="傳送" disabled={!text.trim() || sending} onPress={() => void send()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !text.trim() || sending ? 0.35 : 1 }}>
           <Icon name="send" size={26} color="#3478F6" />

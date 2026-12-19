@@ -6,13 +6,12 @@ import { noticeTarget } from "@/features/format";
 import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
 import { useMyTasks } from "@/features/notices/task-list";
 import { useTaskChatItems } from "./task-bubbles";
-import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
+import { clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
 import { ChatTopFrame } from "./chat-topbar";
@@ -33,8 +32,7 @@ import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } fro
  */
 export function SystemChat({ kind, top, banner, find = null }: { /** system＝系統通知；comment＝留言類通知。 */ kind: "system" | "comment"; /** 聊天頁上方的工具列與分類膠囊。 */ top: ReactNode; /** 開啟手機通知的提醒（聊天頁共用）。 */ banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
   const cc = useChatColors();
-  const big = useModeProfile().bigLayout; // 至尊模式：字放大
-  const fs = big ? 20 : 16;
+  const fs = useChatFont();
   const { invalidate } = useSession();
   const { data, error, loading, reload } = useApi<Notice[]>("/notifications");
   const sys = kind === "system";

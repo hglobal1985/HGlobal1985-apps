@@ -3,6 +3,7 @@ import { resolveUrl, type ChatBadge } from "@/api/client";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
+import { useModeProfile } from "@/lib/app-mode";
 import { Icon } from "@/ui";
 
 /**
@@ -145,4 +146,10 @@ export function PushDot({ on, size = 16 }: { on: boolean | undefined; size?: num
       <Icon name="notifications" size={Math.round(size * 0.6)} color={col} />
     </View>
   );
+}
+
+/** 聊天訊息的字體大小：一般 18、至尊模式 22（杜杜龍 2026-12-19 再放大一級；聊天室、輸入框、AI助理、系統通知共用這一份，不要各寫各的）。 */
+export const CHAT_FONT = { normal: 18, big: 22 } as const;
+export function useChatFont(): number {
+  return useModeProfile().bigLayout ? CHAT_FONT.big : CHAT_FONT.normal;
 }
