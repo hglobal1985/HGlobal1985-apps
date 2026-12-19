@@ -1,61 +1,12 @@
 -- 課程檔案下載：影音平台與社群媒體的連結算「影片」（杜杜龍 2026-12-19「如果是其他的社群媒體網址，也要算入影片」）。
--- 網域清單與 contract/files.ts 的 VIDEO_SITE_HOSTS 相同；這裡只轉換已經存在的連結。
+-- 網域清單與 contract/files.ts 的 VIDEO_SITE_HOSTS 相同；這裡只轉換已經存在的連結（網域相同或是它的子網域）。
 UPDATE file_meta SET ftype = 'video'
  WHERE ftype != 'video' AND item_id IN (
-   SELECT i.id FROM locker_items i WHERE i.owner_sub = 'fm-library' AND i.kind = 'link' AND (
-     lower(i.url) LIKE '%://youtube.com/%' OR lower(i.url) LIKE '%.youtube.com/%' OR lower(i.url) LIKE '%://youtube.com' OR lower(i.url) LIKE '%.youtube.com'
-     OR lower(i.url) LIKE '%://youtu.be/%' OR lower(i.url) LIKE '%.youtu.be/%' OR lower(i.url) LIKE '%://youtu.be' OR lower(i.url) LIKE '%.youtu.be'
-     OR lower(i.url) LIKE '%://youtube-nocookie.com/%' OR lower(i.url) LIKE '%.youtube-nocookie.com/%' OR lower(i.url) LIKE '%://youtube-nocookie.com' OR lower(i.url) LIKE '%.youtube-nocookie.com'
-     OR lower(i.url) LIKE '%://vimeo.com/%' OR lower(i.url) LIKE '%.vimeo.com/%' OR lower(i.url) LIKE '%://vimeo.com' OR lower(i.url) LIKE '%.vimeo.com'
-     OR lower(i.url) LIKE '%://dailymotion.com/%' OR lower(i.url) LIKE '%.dailymotion.com/%' OR lower(i.url) LIKE '%://dailymotion.com' OR lower(i.url) LIKE '%.dailymotion.com'
-     OR lower(i.url) LIKE '%://dai.ly/%' OR lower(i.url) LIKE '%.dai.ly/%' OR lower(i.url) LIKE '%://dai.ly' OR lower(i.url) LIKE '%.dai.ly'
-     OR lower(i.url) LIKE '%://twitch.tv/%' OR lower(i.url) LIKE '%.twitch.tv/%' OR lower(i.url) LIKE '%://twitch.tv' OR lower(i.url) LIKE '%.twitch.tv'
-     OR lower(i.url) LIKE '%://rumble.com/%' OR lower(i.url) LIKE '%.rumble.com/%' OR lower(i.url) LIKE '%://rumble.com' OR lower(i.url) LIKE '%.rumble.com'
-     OR lower(i.url) LIKE '%://odysee.com/%' OR lower(i.url) LIKE '%.odysee.com/%' OR lower(i.url) LIKE '%://odysee.com' OR lower(i.url) LIKE '%.odysee.com'
-     OR lower(i.url) LIKE '%://bilibili.com/%' OR lower(i.url) LIKE '%.bilibili.com/%' OR lower(i.url) LIKE '%://bilibili.com' OR lower(i.url) LIKE '%.bilibili.com'
-     OR lower(i.url) LIKE '%://b23.tv/%' OR lower(i.url) LIKE '%.b23.tv/%' OR lower(i.url) LIKE '%://b23.tv' OR lower(i.url) LIKE '%.b23.tv'
-     OR lower(i.url) LIKE '%://nicovideo.jp/%' OR lower(i.url) LIKE '%.nicovideo.jp/%' OR lower(i.url) LIKE '%://nicovideo.jp' OR lower(i.url) LIKE '%.nicovideo.jp'
-     OR lower(i.url) LIKE '%://nico.ms/%' OR lower(i.url) LIKE '%.nico.ms/%' OR lower(i.url) LIKE '%://nico.ms' OR lower(i.url) LIKE '%.nico.ms'
-     OR lower(i.url) LIKE '%://youku.com/%' OR lower(i.url) LIKE '%.youku.com/%' OR lower(i.url) LIKE '%://youku.com' OR lower(i.url) LIKE '%.youku.com'
-     OR lower(i.url) LIKE '%://iqiyi.com/%' OR lower(i.url) LIKE '%.iqiyi.com/%' OR lower(i.url) LIKE '%://iqiyi.com' OR lower(i.url) LIKE '%.iqiyi.com'
-     OR lower(i.url) LIKE '%://ixigua.com/%' OR lower(i.url) LIKE '%.ixigua.com/%' OR lower(i.url) LIKE '%://ixigua.com' OR lower(i.url) LIKE '%.ixigua.com'
-     OR lower(i.url) LIKE '%://v.qq.com/%' OR lower(i.url) LIKE '%.v.qq.com/%' OR lower(i.url) LIKE '%://v.qq.com' OR lower(i.url) LIKE '%.v.qq.com'
-     OR lower(i.url) LIKE '%://loom.com/%' OR lower(i.url) LIKE '%.loom.com/%' OR lower(i.url) LIKE '%://loom.com' OR lower(i.url) LIKE '%.loom.com'
-     OR lower(i.url) LIKE '%://streamable.com/%' OR lower(i.url) LIKE '%.streamable.com/%' OR lower(i.url) LIKE '%://streamable.com' OR lower(i.url) LIKE '%.streamable.com'
-     OR lower(i.url) LIKE '%://wistia.com/%' OR lower(i.url) LIKE '%.wistia.com/%' OR lower(i.url) LIKE '%://wistia.com' OR lower(i.url) LIKE '%.wistia.com'
-     OR lower(i.url) LIKE '%://mux.com/%' OR lower(i.url) LIKE '%.mux.com/%' OR lower(i.url) LIKE '%://mux.com' OR lower(i.url) LIKE '%.mux.com'
-     OR lower(i.url) LIKE '%://cloudflarestream.com/%' OR lower(i.url) LIKE '%.cloudflarestream.com/%' OR lower(i.url) LIKE '%://cloudflarestream.com' OR lower(i.url) LIKE '%.cloudflarestream.com'
-     OR lower(i.url) LIKE '%://videos.cloudflarestream.com/%' OR lower(i.url) LIKE '%.videos.cloudflarestream.com/%' OR lower(i.url) LIKE '%://videos.cloudflarestream.com' OR lower(i.url) LIKE '%.videos.cloudflarestream.com'
-     OR lower(i.url) LIKE '%://facebook.com/%' OR lower(i.url) LIKE '%.facebook.com/%' OR lower(i.url) LIKE '%://facebook.com' OR lower(i.url) LIKE '%.facebook.com'
-     OR lower(i.url) LIKE '%://fb.com/%' OR lower(i.url) LIKE '%.fb.com/%' OR lower(i.url) LIKE '%://fb.com' OR lower(i.url) LIKE '%.fb.com'
-     OR lower(i.url) LIKE '%://fb.watch/%' OR lower(i.url) LIKE '%.fb.watch/%' OR lower(i.url) LIKE '%://fb.watch' OR lower(i.url) LIKE '%.fb.watch'
-     OR lower(i.url) LIKE '%://fb.me/%' OR lower(i.url) LIKE '%.fb.me/%' OR lower(i.url) LIKE '%://fb.me' OR lower(i.url) LIKE '%.fb.me'
-     OR lower(i.url) LIKE '%://instagram.com/%' OR lower(i.url) LIKE '%.instagram.com/%' OR lower(i.url) LIKE '%://instagram.com' OR lower(i.url) LIKE '%.instagram.com'
-     OR lower(i.url) LIKE '%://instagr.am/%' OR lower(i.url) LIKE '%.instagr.am/%' OR lower(i.url) LIKE '%://instagr.am' OR lower(i.url) LIKE '%.instagr.am'
-     OR lower(i.url) LIKE '%://threads.net/%' OR lower(i.url) LIKE '%.threads.net/%' OR lower(i.url) LIKE '%://threads.net' OR lower(i.url) LIKE '%.threads.net'
-     OR lower(i.url) LIKE '%://threads.com/%' OR lower(i.url) LIKE '%.threads.com/%' OR lower(i.url) LIKE '%://threads.com' OR lower(i.url) LIKE '%.threads.com'
-     OR lower(i.url) LIKE '%://x.com/%' OR lower(i.url) LIKE '%.x.com/%' OR lower(i.url) LIKE '%://x.com' OR lower(i.url) LIKE '%.x.com'
-     OR lower(i.url) LIKE '%://twitter.com/%' OR lower(i.url) LIKE '%.twitter.com/%' OR lower(i.url) LIKE '%://twitter.com' OR lower(i.url) LIKE '%.twitter.com'
-     OR lower(i.url) LIKE '%://t.co/%' OR lower(i.url) LIKE '%.t.co/%' OR lower(i.url) LIKE '%://t.co' OR lower(i.url) LIKE '%.t.co'
-     OR lower(i.url) LIKE '%://tiktok.com/%' OR lower(i.url) LIKE '%.tiktok.com/%' OR lower(i.url) LIKE '%://tiktok.com' OR lower(i.url) LIKE '%.tiktok.com'
-     OR lower(i.url) LIKE '%://douyin.com/%' OR lower(i.url) LIKE '%.douyin.com/%' OR lower(i.url) LIKE '%://douyin.com' OR lower(i.url) LIKE '%.douyin.com'
-     OR lower(i.url) LIKE '%://iesdouyin.com/%' OR lower(i.url) LIKE '%.iesdouyin.com/%' OR lower(i.url) LIKE '%://iesdouyin.com' OR lower(i.url) LIKE '%.iesdouyin.com'
-     OR lower(i.url) LIKE '%://kuaishou.com/%' OR lower(i.url) LIKE '%.kuaishou.com/%' OR lower(i.url) LIKE '%://kuaishou.com' OR lower(i.url) LIKE '%.kuaishou.com'
-     OR lower(i.url) LIKE '%://xiaohongshu.com/%' OR lower(i.url) LIKE '%.xiaohongshu.com/%' OR lower(i.url) LIKE '%://xiaohongshu.com' OR lower(i.url) LIKE '%.xiaohongshu.com'
-     OR lower(i.url) LIKE '%://xhslink.com/%' OR lower(i.url) LIKE '%.xhslink.com/%' OR lower(i.url) LIKE '%://xhslink.com' OR lower(i.url) LIKE '%.xhslink.com'
-     OR lower(i.url) LIKE '%://weibo.com/%' OR lower(i.url) LIKE '%.weibo.com/%' OR lower(i.url) LIKE '%://weibo.com' OR lower(i.url) LIKE '%.weibo.com'
-     OR lower(i.url) LIKE '%://weibo.cn/%' OR lower(i.url) LIKE '%.weibo.cn/%' OR lower(i.url) LIKE '%://weibo.cn' OR lower(i.url) LIKE '%.weibo.cn'
-     OR lower(i.url) LIKE '%://snapchat.com/%' OR lower(i.url) LIKE '%.snapchat.com/%' OR lower(i.url) LIKE '%://snapchat.com' OR lower(i.url) LIKE '%.snapchat.com'
-     OR lower(i.url) LIKE '%://linkedin.com/%' OR lower(i.url) LIKE '%.linkedin.com/%' OR lower(i.url) LIKE '%://linkedin.com' OR lower(i.url) LIKE '%.linkedin.com'
-     OR lower(i.url) LIKE '%://lnkd.in/%' OR lower(i.url) LIKE '%.lnkd.in/%' OR lower(i.url) LIKE '%://lnkd.in' OR lower(i.url) LIKE '%.lnkd.in'
-     OR lower(i.url) LIKE '%://voom.line.me/%' OR lower(i.url) LIKE '%.voom.line.me/%' OR lower(i.url) LIKE '%://voom.line.me' OR lower(i.url) LIKE '%.voom.line.me'
-     OR lower(i.url) LIKE '%://linevoom.line.me/%' OR lower(i.url) LIKE '%.linevoom.line.me/%' OR lower(i.url) LIKE '%://linevoom.line.me' OR lower(i.url) LIKE '%.linevoom.line.me'
-     OR lower(i.url) LIKE '%://pinterest.com/%' OR lower(i.url) LIKE '%.pinterest.com/%' OR lower(i.url) LIKE '%://pinterest.com' OR lower(i.url) LIKE '%.pinterest.com'
-     OR lower(i.url) LIKE '%://pin.it/%' OR lower(i.url) LIKE '%.pin.it/%' OR lower(i.url) LIKE '%://pin.it' OR lower(i.url) LIKE '%.pin.it'
-     OR lower(i.url) LIKE '%://reddit.com/%' OR lower(i.url) LIKE '%.reddit.com/%' OR lower(i.url) LIKE '%://reddit.com' OR lower(i.url) LIKE '%.reddit.com'
-     OR lower(i.url) LIKE '%://redd.it/%' OR lower(i.url) LIKE '%.redd.it/%' OR lower(i.url) LIKE '%://redd.it' OR lower(i.url) LIKE '%.redd.it'
-     OR lower(i.url) LIKE '%://bsky.app/%' OR lower(i.url) LIKE '%.bsky.app/%' OR lower(i.url) LIKE '%://bsky.app' OR lower(i.url) LIKE '%.bsky.app'
-     OR lower(i.url) LIKE '%://dcard.tw/%' OR lower(i.url) LIKE '%.dcard.tw/%' OR lower(i.url) LIKE '%://dcard.tw' OR lower(i.url) LIKE '%.dcard.tw'
-     OR lower(i.url) LIKE '%://lemon8-app.com/%' OR lower(i.url) LIKE '%.lemon8-app.com/%' OR lower(i.url) LIKE '%://lemon8-app.com' OR lower(i.url) LIKE '%.lemon8-app.com'
-   )
+   WITH sites(h) AS (VALUES ('youtube.com'), ('youtu.be'), ('youtube-nocookie.com'), ('vimeo.com'), ('dailymotion.com'), ('dai.ly'), ('twitch.tv'), ('rumble.com'), ('odysee.com'), ('bilibili.com'), ('b23.tv'), ('nicovideo.jp'), ('nico.ms'), ('youku.com'), ('iqiyi.com'), ('ixigua.com'), ('v.qq.com'), ('loom.com'), ('streamable.com'), ('wistia.com'), ('mux.com'), ('cloudflarestream.com'), ('videos.cloudflarestream.com'), ('facebook.com'), ('fb.com'), ('fb.watch'), ('fb.me'), ('instagram.com'), ('instagr.am'), ('threads.net'), ('threads.com'), ('x.com'), ('twitter.com'), ('t.co'), ('tiktok.com'), ('douyin.com'), ('iesdouyin.com'), ('kuaishou.com'), ('xiaohongshu.com'), ('xhslink.com'), ('weibo.com'), ('weibo.cn'), ('snapchat.com'), ('linkedin.com'), ('lnkd.in'), ('voom.line.me'), ('linevoom.line.me'), ('pinterest.com'), ('pin.it'), ('reddit.com'), ('redd.it'), ('bsky.app'), ('dcard.tw'), ('lemon8-app.com')),
+   links AS (
+     SELECT id, lower(substr(url, instr(url, '://') + 3)) AS rest FROM locker_items
+      WHERE owner_sub = 'fm-library' AND kind = 'link' AND url IS NOT NULL AND instr(url, '://') > 0
+   ),
+   hosts AS (SELECT id, CASE WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1) ELSE rest END AS host FROM links)
+   SELECT hosts.id FROM hosts JOIN sites ON hosts.host = sites.h OR hosts.host LIKE '%.' || sites.h
  );
