@@ -1,5 +1,6 @@
 /** 行動大學 API 路由：聊天（杜杜龍 2026-12-18；規則見 docs/rules/chat.md）。 */
 import type { Handler } from "../api-core.ts";
+import type { D1Database } from "../d1.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
@@ -142,7 +143,14 @@ async function secHolder(ctx: Ctx) {
  * 把訊息裡的檔案編號換成可以看的檔案資料（簽過名的短期網址）。檔案只存在傳送者的 LINE雲頻道，這裡用「他是這個聊天室的成員」放行，
  * 不看雲頻道的「誰看得到」。一頁訊息最多查一次主資料庫（用編號直接取，不掃表）。傳送者已經刪掉的檔案標成 gone。
  */
-async function withFiles(ctx: Ctx, msgs: ChatMsgRef[]): Promise<ChatMsg[]> {
+async function withFiles(ctx: Ctx, msgs: ChatMsgRef[], who?: { db: D1Database; me: ChatMe }): Promise<ChatMsg[]> {
+  // 聯絡人名片：ref 是那位會員的編號，換成他目前的資料（頭像、名字、中心、獎銜），不是檔案。
+  const people = new Map<string, ChatPerson>();
+  if (who) for (const sub of new Set(msgs.filter((m) => m.kind === "contact" && m.ref).map((m) => m.ref!))) {
+    const p = await personFor(who.db, who.me, sub).catch(() => null);
+    if (p) people.set(sub, p);
+  }
+  msgs = msgs.map((m) => (m.kind === "contact" ? (({ ref, ...x }) => (ref && people.has(ref) ? { ...x, contact: people.get(ref)! } : x))(m) : m));
   const ids = [...new Set(msgs.map((m) => m.ref).filter((x): x is string => !!x))];
   const files = new Map<string, ChatFile>();
   if (ids.length) {
@@ -329,7 +337,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
       const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;
       if (first && !room.peer.sub.startsWith("@")) room.peer.push = (await pushOnMany(ctx, [room.peer.sub]).catch(() => new Set<string>())).has(room.peer.sub);
-      return { ...room, msgs: await withFiles(ctx, room.msgs), ...(badge ? { peerBadge: badge } : {}) };
+      return { ...room, msgs: await withFiles(ctx, room.msgs, { db, me: act }), ...(badge ? { peerBadge: badge } : {}) };
     },
   ],
   // ── 搜尋（杜杜龍 2026-12-18：只搜尋目前這一頁；聊天室＝這個對話的紀錄，date＝日曆跳到那一天） ──
@@ -356,8 +364,14 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     /^\/chat\/convs\/(\d+)\/send$/,
     async (ctx, [id]) => {
       const { db, s, me, act, sec } = await chatAs(ctx);
-      const b = await readJson<{ text?: unknown; itemId?: unknown; replyTo?: unknown }>(ctx.req);
+      const b = await readJson<{ text?: unknown; itemId?: unknown; replyTo?: unknown; contact?: unknown }>(ctx.req);
       let o: { kind?: ChatMsgKind; body: string; ref?: string | null } = { body: typeof b.text === "string" ? b.text : "" };
+      if (typeof b.contact === "string" && b.contact) {
+        // 傳聯絡人名片（杜杜龍 2026-12-19）：只能傳聊天名錄裡有的會員（好友、同中心、上下線、聊過的人），不能傳秘書等特殊帳號。
+        const p = b.contact.startsWith("@") ? null : await personFor(db, act, b.contact.slice(0, 80));
+        if (!p) fail(404, "not_found", "找不到這位會員");
+        o = { kind: "contact", body: p!.name || "會員", ref: p!.sub };
+      }
       if (typeof b.itemId === "string" && b.itemId) {
         // 傳檔案：檔案一定是「我自己 LINE雲頻道裡的」（先用儲存櫃的上傳存進去），訊息只記檔案編號，不存第二份。
         const it = await ctx.db.prepare("SELECT id, owner_sub, kind, name FROM locker_items WHERE id = ?").bind(b.itemId.slice(0, 40)).first<{ id: string; owner_sub: string; kind: string; name: string }>();
@@ -370,7 +384,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const to = sent.to;
       // 自動存進 LINE雲頻道「聊天檔案」：檔案馬上搬（很快）；網址要讀網頁標題，放背景做。
       const owner = { sub: s.sub, name: me.name };
-      if (o.ref) await archiveToChatFolder(ctx, owner, { itemId: o.ref }).catch(() => undefined);
+      if (o.ref && o.kind !== "contact") await archiveToChatFolder(ctx, owner, { itemId: o.ref }).catch(() => undefined);
       else if (CHAT_URL_RE.test(o.body)) {
         CHAT_URL_RE.lastIndex = 0;
         const job = archiveToChatFolder(ctx, owner, { texts: [o.body] }).catch(() => undefined);
@@ -378,7 +392,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         else await job;
       }
       CHAT_URL_RE.lastIndex = 0;
-      const [msg] = await withFiles(ctx, [sent.msg]);
+      const [msg] = await withFiles(ctx, [sent.msg], { db, me: act });
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
       const push = (async () => {
         const target = to === CHAT_SECRETARY ? (await secretaryOf(db)).sub : to;

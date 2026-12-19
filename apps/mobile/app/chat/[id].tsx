@@ -5,6 +5,7 @@ import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
+import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
 import { ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
@@ -68,6 +69,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
     <View style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: cc.meta }}>
       <Text style={{ fontSize: 14, color: cc.meta }}>{m.mine ? "你已收回訊息" : `${peerName}已收回訊息`}</Text>
     </View>
+  ) : m.kind === "contact" ? (
+    <ContactCard m={m} onLongPress={onMenu} />
   ) : m.file ? (
     <FileBubble file={m.file} mine={m.mine} onView={onView} onLongPress={onMenu} />
   ) : (
@@ -136,6 +139,8 @@ function ChatRoom() {
   useNoBrowserLongPress();
   const [sel, setSel] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState(false);
+  // 傳聯絡人名片（杜杜龍 2026-12-19，仿 LINE）：輸入列的名片鈕 → 選好友（可以複選）→ 一人一張名片。
+  const [contactPick, setContactPick] = useState(false);
   useBackToClose(() => setSel(null), !!sel && !fwd);
   const startShare = (seq: number) => {
     setReplyTo(null);
@@ -355,6 +360,14 @@ function ChatRoom() {
     toEnd(true);
     if (up.errors.length) flashText(up.errors[0]!);
   };
+  const sendContacts = async (subs: string[]) => {
+    for (const contact of subs) {
+      const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { contact });
+      merge([r.msg]);
+    }
+    stick.current = true;
+    toEnd(true);
+  };
   const pick = async (a: MsgAction) => {
     const m = act?.m;
     setAct(null);
@@ -447,6 +460,7 @@ function ChatRoom() {
         // 選取模式：輸入框換成「取消／站內／其他App」（共用 ShareChoiceBar，杜杜龍 2026-12-18）
         <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(msgs.filter((m) => sel.has(m.seq) && !m.recalled).sort((a, b) => a.seq - b.seq).map((m) => (m.file ? absoluteUrl(m.file.url) : m.body))); setSel(null); }} />
       ) : null}
+      {contactPick ? <ChatForward pickOnly={{ title: "選擇要傳的聯絡人", button: "傳送", onPick: sendContacts }} onClose={() => setContactPick(false)} onDone={() => setContactPick(false)} /> : null}
       {sel && fwd ? <ChatForward convPath={`${path}${q ? `?${q}` : ""}`} seqs={[...sel].sort((a, b) => a - b)} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
       {finding || sel || !replyTo ? null : (
         // 回覆中：輸入框上方顯示要回覆的那一則，✕ 取消
@@ -465,6 +479,9 @@ function ChatRoom() {
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
         <Pressable accessibilityRole="button" accessibilityLabel={canFile && !canFile.ok ? `傳照片、影片或檔案（目前不能用：${canFile.why}）` : "傳照片、影片或檔案"} disabled={!room} onPress={() => void attach()} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room || (canFile && !canFile.ok) ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="傳聯絡人名片" disabled={!room} onPress={() => setContactPick(true)} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
+          <Icon name="person-circle-outline" size={28} color={cc.ink} />
         </Pressable>
         <TextInput
           ref={input}
