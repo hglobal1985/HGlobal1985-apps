@@ -13,7 +13,7 @@ import { forgetUpdated } from "./central-profile.ts";
  * 改成同一個人 60 秒內重複開只問一次（只放記憶體、不落地）；處理審核、指派職務後立刻清掉，畫面馬上看到最新結果。
  */
 const LIST_TTL_MS = 60_000;
-const listCache = new Map<string, { until: number; value: unknown }>();
+const listCache = new Map<string, { until: number; value: unknown; stamp: string }>();
 const subOfToken = (token: string): string => {
   try {
     const p = token.split(".")[1] ?? "";
@@ -22,15 +22,16 @@ const subOfToken = (token: string): string => {
     return "";
   }
 };
-async function listCached<T extends { available: boolean }>(kind: string, token: string, load: () => Promise<T>): Promise<T> {
+async function listCached<T extends { available: boolean }>(kind: string, token: string, load: () => Promise<T>, stamp = ""): Promise<T> {
   const sub = subOfToken(token);
   const key = `${kind}:${sub}`;
   const hit = sub ? listCache.get(key) : undefined;
-  if (hit && hit.until > Date.now()) return hit.value as T;
+  // stamp：別人處理過或有新申請時會變（審核紀錄的最新時間），變了就不用快取，另一位審核人員馬上看到（杜杜龍 2026-12-19）。
+  if (hit && hit.until > Date.now() && hit.stamp === stamp) return hit.value as T;
   const value = await load();
   if (sub && value.available) {
     if (listCache.size > 2000) listCache.clear();
-    listCache.set(key, { until: Date.now() + LIST_TTL_MS, value });
+    listCache.set(key, { until: Date.now() + LIST_TTL_MS, value, stamp });
   }
   return value;
 }
@@ -47,8 +48,8 @@ const forgetLists = (token: string) => {
 export const mayReview = (roles: readonly string[]): boolean => roles.some((r) => r === "super_admin" || r === "secretary" || r === "reviewer" || r === "president");
 export const mayManageStaff = (roles: readonly string[]): boolean => roles.includes("super_admin");
 
-export async function centralReviews(token: string): Promise<CentralReviews> {
-  return listCached("reviews", token, () => loadCentralReviews(token));
+export async function centralReviews(token: string, stamp = ""): Promise<CentralReviews> {
+  return listCached("reviews", token, () => loadCentralReviews(token), stamp);
 }
 async function loadCentralReviews(token: string): Promise<CentralReviews> {
   const none: CentralReviews = { available: false, scope: null, reviews: [] };
