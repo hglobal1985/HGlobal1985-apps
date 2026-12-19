@@ -1,7 +1,7 @@
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { ChannelBlock } from "@/features/people/person-card";
 import { useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { LOCKER_NAME, resolveUrl, type AssistMemberDetail, type TeamLearningRow } from "@/api/client";
 import { centerTitle } from "@/features/format";
@@ -11,7 +11,7 @@ import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, NoticeBox } from "@/ui";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { BottomSheet } from "@/ui/bottom-sheet";
 
 /** 會員基本資料（畫面已經有的就傳進來，省一次讀取；全部可省略）。 */
 export type MemberInfo = Partial<Pick<TeamLearningRow, "center" | "system" | "uplinePlatinum" | "uplineDiamond" | "afterMeetingGroup" | "joinDate" | "jobTitle" | "roles" | "rankLabel" | "rankBadge" | "rankBadgeArt">>;
@@ -47,6 +47,7 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
   onClose: () => void;
 }) {
   const { c } = useTheme();
+  const winH = useWindowDimensions().height;
   const q = encodeURIComponent(sub);
   const { data, error } = useApi<PersonLite>(`/people?sub=${q}`);
   // 沒權限讀中央資料時不顯示錯誤（改用「認識他」的資料補）。
@@ -79,6 +80,8 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
   );
   return (
     <BottomSheet onClose={onClose}>
+      {/* 整個內容可以捲動、只有「關閉」固定在最下面（杜杜龍 2026-12-19：至尊模式字大時面板太長，看不到完整內容）。 */}
+      <ScrollView style={{ maxHeight: Math.round(winH * 0.78), flexGrow: 0 }} contentContainerStyle={{ gap: space.md }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
         <Face sub={sub} uri={avatar} size={64} name={name} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -89,7 +92,7 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
       </View>
       {/* 加好友＋訂閱＋訂閱數：全站共用同一份（杜杜龍 2026-12-18）。 */}
       <ChannelBlock sub={sub} onLeave={onClose} />
-      <SheetScroll>
+      <View>
         <View style={{ gap: space.md }}>
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {stat("學習中", n(data?.learner?.learning))}
@@ -110,7 +113,7 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
             </View>
           ) : null}
         </View>
-      </SheetScroll>
+      </View>
       {actions}
       <View style={{ flexDirection: "row", gap: space.sm }}>
         <View style={{ flex: 1 }}>
@@ -122,6 +125,7 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
         </View>
       </View>
       <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>上台記錄、留言與學習清單在「個人頁」；檔案庫＝他的{LOCKER_NAME}{data && !data.lockerPath ? "（他還沒有儲存櫃）" : ""}。</AppText>
+      </ScrollView>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>
   );
