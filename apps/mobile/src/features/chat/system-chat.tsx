@@ -53,6 +53,21 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const cr = useCentralChatItems(sys ? central.data : null, () => (central.reload(), invalidate()), fs);
   // 待辦（報名審核、我的報名、留言檢舉、食譜投稿）也做成和中央申請一樣的泡泡，照時間排進對話（杜杜龍 2026-12-19「對話介面要一致」），處理完自動消失。
   const tk = useTaskChatItems(sys ? tasks.data : null, () => (tasks.reload(), invalidate()), fs);
+  // 即時同步（杜杜龍 2026-12-19：超級管理員按了通過，秘書畫面也要自動變成已通過，不用手動重新整理）：
+  // 開著「系統」這一頁時每 8 秒更新一次中央申請、已處理紀錄、待辦（切到別頁、手機關螢幕就停）；伺服器發現審核紀錄有變動就不用舊快取。
+  const live = useRef({ central, tasks, cr });
+  live.current = { central, tasks, cr };
+  useEffect(() => {
+    if (!sys) return;
+    const t = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const l = live.current;
+      l.central.reload();
+      l.cr.reloadHistory();
+      l.tasks.reload();
+    }, 8_000);
+    return () => clearInterval(t);
+  }, [sys]);
   type Entry = { key: string; at: string; n?: Notice; node?: ReactNode };
   const timeline: Entry[] = [...all.map((n) => ({ key: n.id, at: n.createdAt, n })), ...(sys ? [...cr.items, ...tk.items] : [])].sort((a, b) => a.at.localeCompare(b.at));
   const [history, setHistory] = useState(false);

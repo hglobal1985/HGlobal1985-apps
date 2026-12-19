@@ -173,7 +173,9 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 通知頁「審核」分類：中央的獎銜、中心新申請（即時讀取、不保存）。非中央會員或沒有權限＝available:false。
       const s = requireMember(ctx);
       if (s.kind !== "central" || !mayReview(s.roles)) return { available: false, scope: null, reviews: [] };
-      const res = await centralReviews(s.token);
+      // 審核紀錄最新的變動時間（任何一位審核人員處理過、或有新申請都會變）：變了就重新向中央讀，多位審核人員之間即時同步（杜杜龍 2026-12-19）。
+      const st = await ctx.db.prepare("SELECT COALESCE(MAX(decided_at), '') || '|' || COALESCE(MAX(created_at), '') || '|' || COUNT(*) AS v FROM review_log").first<{ v: string }>().catch(() => null);
+      const res = { ...(await centralReviews(s.token, st?.v ?? "")) };
       // 自己提出的申請不會出現在自己的審核清單（杜杜龍 2026-12-19：測試帳號換教育中心，自己也收到要審核的卡片）；任何人都不能審核自己的申請。
       res.reviews = res.reviews.filter((r) => r.member_id !== s.sub);
       // 申請人的本名與上手白金／鑽石（中央即時提供、不保存；任何一項讀不到就不顯示那一項）。

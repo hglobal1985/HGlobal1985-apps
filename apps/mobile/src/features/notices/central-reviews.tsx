@@ -91,7 +91,7 @@ function useCentralCore(onChanged: () => void) {
  * 每一筆中央申請（待審核的照申請時間、已處理的照處理時間）變成一個聊天泡泡，交給系統聊天畫面和其他通知一起依時間排列。
  * 待審核的泡泡下方一排「退回／通過」（同 LINE 的確認訊息）。
  */
-export function useCentralChatItems(data: CentralReviews | null | undefined, onChanged: () => void, fs: number): { items: { key: string; at: string; node: ReactNode }[] } {
+export function useCentralChatItems(data: CentralReviews | null | undefined, onChanged: () => void, fs: number): { items: { key: string; at: string; node: ReactNode }[]; reloadHistory: () => void } {
   const { c, cc, history, decide, show } = useCentralCore(onChanged);
   const T = (p: { children: ReactNode; bold?: boolean; sub?: boolean; color?: string }) => <Text style={{ fontSize: p.sub ? fs - 3 : fs, lineHeight: (p.sub ? fs - 3 : fs) + 6, fontWeight: p.bold ? "700" : "400", color: p.color ?? (p.sub ? cc.cardSub : cc.ink) }}>{p.children}</Text>;
   const row = (key: string, bubble: ReactNode, time: string) => (
@@ -151,7 +151,7 @@ export function useCentralChatItems(data: CentralReviews | null | undefined, onC
       };
     }),
   ];
-  return { items };
+  return { items, reloadHistory: history.reload };
 }
 
 export function CentralReviewList({ data, onChanged }: { data: CentralReviews; onChanged: () => void }) {

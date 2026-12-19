@@ -16,6 +16,10 @@ self.addEventListener("push", (event) => {
       icon: "/icon-192.png?v=2",
       badge: "/badge-96.png",
       tag: msg.link,
+      // 同一個聊天室（同一個連結）的新訊息也要再跳出來、再響一次（杜杜龍 2026-12-19 回報電腦 Mac Chrome 不跳通知：
+      // 以前同一個 tag 會「安靜地」取代舊通知，Mac 不會再跳出橫幅）。
+      renotify: true,
+      timestamp: Date.now(),
       data: { link: msg.link },
     }),
   );
