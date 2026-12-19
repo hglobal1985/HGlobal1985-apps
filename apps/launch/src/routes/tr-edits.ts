@@ -2,7 +2,8 @@
 import type { Handler } from "../api-core.ts";
 import { TR_SUGGEST_PENDING_MAX } from "../contract/tr-edits.ts";
 import { fail, readJson, requireMember, requireSuperAdmin } from "../core/base.ts";
-import { canSeeRow, ITEM_COLS, levelDeniedText, lockerAccess, lockerRow } from "../core/locker.ts";
+import { FM_OWNER } from "../contract/files.ts";
+import { canSeeRow, ITEM_COLS, levelDeniedText, lockerAccess, lockerRowOf } from "../core/locker.ts";
 import { transcriptOf } from "../core/locker-transcribe.ts";
 import { analyzeEdit, applyPara, decideEdit, editOf, listEdits, notifyWatchers, recordEdit, watchEdits } from "../core/tr-edits.ts";
 
@@ -18,7 +19,7 @@ export const trEditRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>()) ?? fail(404, "not_found", "找不到這個檔案");
-      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
       if (!access.view || !canSeeRow(access, it, true)) fail(403, "forbidden", levelDeniedText(it.level, true));
       const b = await readJson<{ part?: unknown; before?: unknown; after?: unknown }>(ctx.req);
@@ -29,7 +30,7 @@ export const trEditRoutes: [string, RegExp, Handler][] = [
       if (after.length > 5000) fail(400, "bad_request", "這一段太長了（最多 5000 字）");
       if (before === after) fail(400, "bad_request", "文字沒有改變");
       const tr = (await transcriptOf(ctx.db, it.id)) ?? fail(404, "not_found", "這個檔案沒有逐字稿");
-      const mine = s.sub === (it.created_by || it.owner_sub) || s.sub === it.owner_sub;
+      const mine = it.owner_sub === FM_OWNER ? access.edit : s.sub === (it.created_by || it.owner_sub) || s.sub === it.owner_sub;
       if (!tr.enabled && !mine) fail(404, "not_found", "這個檔案沒有逐字稿");
       const cur = tr.parts?.find((p) => p.n === part)?.text ?? "";
       if (!cur.split(/\n+/).some((x) => x.trim() === before)) fail(409, "changed", "這一段已經被改過了，請重新整理後再試");

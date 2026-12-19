@@ -5,6 +5,9 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
 import { FOUNDER_ROLE, isFounder } from "./founder.ts";
+import { FM_NAME, FM_OWNER } from "../contract/files.ts";
+import { BLOB_KEY_RE, releaseBlob } from "./file-blobs.ts";
+import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
 import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
@@ -21,7 +24,8 @@ import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null };
+/** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
  * 這個人看得到這個權限的東西嗎（杜杜龍 2026-12-16 五種權限）：順位在 tier 以內就看得到；
@@ -68,7 +72,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -126,6 +130,14 @@ export async function lockerEligibility(env: Env, db: D1Database, sub: string, s
 // ---------- 儲存櫃 ----------
 
 export const lockerRow = (db: D1Database, owner: string) => db.prepare("SELECT * FROM lockers WHERE owner_sub = ?").bind(owner).first<LockerRow>();
+/** 檔案總管（杜杜龍 2026-12-19）不是會員的儲存櫃，lockers 表沒有它；以「單一檔案」為中心的地方（檔案頁、留言、讚）用這一份假的列來算權限。 */
+export const fmRow = (): LockerRow => ({ owner_sub: FM_OWNER, owner_name: FM_NAME, slug: "", center_key: null, center_label: "", visibility: "public", min_rank: "", link_token: "", invite_token: "", created_at: "" });
+/**
+ * 讀檔案所在的儲存櫃：一般會員＝lockers 那一列；檔案總管的檔案＝fmRow。
+ * **只給「以單一檔案為中心」的地方用**（檔案頁、留言板、逐字稿）；帶 owner 參數的網址（上傳、資料夾、整櫃清單）一律用 lockerRow，
+ * 所以檔案總管不會被當成某個人的儲存櫃來操作（那些網址對它一律回「找不到這個儲存櫃」）。
+ */
+export const lockerRowOf = (db: D1Database, owner: string): Promise<LockerRow | null> => (owner === FM_OWNER ? Promise.resolve(fmRow()) : lockerRow(db, owner));
 
 /** 沒有就建立（資料夾名稱＝真實姓名）；有的話，姓名或中心變了就跟著更新。 */
 export async function ensureLocker(db: D1Database, owner: string, facts: MemberFacts): Promise<LockerRow> {
@@ -169,11 +181,18 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): 
   const elig = s ? await eligibilityFor(s, rankMap, [...new Set([LOCKER_VIEW_ALL_RANK, ...rankMap.keys()])]).catch(() => new Map<string, boolean>()) : new Map<string, boolean>();
   const platinum = superAdmin || !!s?.roles.includes(FOUNDER_ROLE) || (!!s?.hglobal && elig.get(LOCKER_VIEW_ALL_RANK) === true);
   // 團隊上線＋下線（串接指令 2026-12-12.2）：白金以上本來就看得比團隊多，不用問；其他人才問中央。
-  const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub) : [];
+  const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && o !== FM_OWNER) : [];
   const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
   // 自訂權限用的身分（杜杜龍 2026-12-17）：所屬中心、符合哪些獎銜門檻。
   const viewer: LockerViewer | null = s ? { sub: s.sub, centers: s.center ? [...new Set([centerKey(s.center.label), centerKey(s.center.key)])] : [], ranks: [...elig].filter(([, ok]) => ok).map(([c]) => c) } : null;
   for (const r of rows) {
+    // 檔案總管（杜杜龍 2026-12-19）：沒有「主人」；管理員（超級管理員或被開放「檔案總管管理」的人）＝全部看得到、可以改，
+    // 寰宇白金以上看到「寰宇白金以上」以內，其他人只看到「公開」；「全部會員」「自訂」另外照條件（canSeeRow）。
+    if (r.owner_sub === FM_OWNER) {
+      const mgr = await isFileManager(ctx);
+      out.set(r.owner_sub, { view: true, edit: mgr, manage: mgr, reason: "", tier: mgr ? LOCKER_TIER.owner : platinum ? LOCKER_TIER.platinum : LOCKER_TIER.everyone, viewer });
+      continue;
+    }
     if (s && s.sub === r.owner_sub) {
       out.set(r.owner_sub, { view: true, edit: true, manage: true, reason: "", tier: LOCKER_TIER.owner, viewer });
       continue;
@@ -192,6 +211,13 @@ export function levelDeniedText(level: string | null | undefined, loggedIn: bool
   if (l === "team") return loggedIn ? "這個檔案只開放給他的團隊上線與下線" : "這個檔案只開放給他的團隊，請先登入";
   return loggedIn ? "沒有權限看這個檔案" : "請先登入";
 }
+/** 看不到檔案總管某個檔案時給的原因。 */
+export function fmDeniedText(level: string | null | undefined, loggedIn: boolean): string {
+  const l = toLevel(level);
+  if (l === "private") return "這個檔案只有檔案總管的管理員看得到";
+  if (l === "platinum" || l === "team") return "這個檔案只開放給寰宇白金以上的夥伴";
+  return loggedIn ? "這個檔案只開放給指定的對象" : "這個檔案要登入後才看得到";
+}
 export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Promise<Access> {
   return (await accessMany(ctx, [row], linkToken)).get(row.owner_sub)!;
 }
@@ -206,6 +232,8 @@ export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow,
   const priv = toLevel(it.level) === "private" || it.level === "custom"; // 自訂和私密一樣：放進我的最愛也不會放行
   // 分享碼 ?t= 已取消（杜杜龍 2026-12-17）：網址不再帶、也不再放行，看不看得到完全照檔案的「誰看得到」；舊網址後面的 ?t= 直接忽略。
   void shareToken;
+  // 檔案總管的檔案不走「放進我的最愛就放行」（杜杜龍 2026-12-19）：素材看不看得到只照它自己的「誰看得到」。
+  if (it.owner_sub === FM_OWNER) return fail(403, "forbidden", fmDeniedText(it.level, !!ctx.session));
   if (!priv && (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first())) return { access, full };
   return fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
 }
@@ -273,7 +301,7 @@ export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
   const key = url.searchParams.get("k") ?? "";
   const exp = Number(url.searchParams.get("e"));
   const sig = url.searchParams.get("s") ?? "";
-  if (!secret || !/^locker\/[\w-]+\/[\w.-]+$/.test(key) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
+  if (!secret || !(/^locker\/[\w-]+\/[\w.-]+$/.test(key) || BLOB_KEY_RE.test(key)) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
   const expected = await hmac(secret, `${key}|${exp}`);
   if (expected.length !== sig.length) return null;
   let diff = 0;
@@ -697,6 +725,8 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
 /** 刪除檔案（連同雲端儲存裡的主檔與縮圖）。 */
 export async function deleteItems(env: Env, db: D1Database, rows: { id: string; r2_key: string | null; thumb_key: string | null }[]): Promise<void> {
   for (const r of rows) {
+    // 檔案本體放在底層檔案庫的（blob_hash 有值，杜杜龍 2026-12-19）：可能還有別的項目、舊版、回收桶在用，只能「放掉」，數到沒人用才會真的刪。
+    const blob = (await db.prepare("SELECT blob_hash FROM locker_items WHERE id = ?").bind(r.id).first<{ blob_hash: string | null }>().catch(() => null))?.blob_hash ?? null;
     await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
     // 逐字稿一起刪（杜杜龍 2026-12-16）
     await db.batch([db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(r.id), db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(r.id)]).catch(() => undefined);
@@ -704,7 +734,8 @@ export async function deleteItems(env: Env, db: D1Database, rows: { id: string; 
     const audio = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
     if (env.MEDIA) for (const a of audio.results) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
     await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).run().catch(() => undefined);
-    if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k) await env.MEDIA.delete(k).catch(() => undefined);
+    if (blob) await releaseBlob(env, db, blob);
+    else if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k && !k.startsWith("blob/")) await env.MEDIA.delete(k).catch(() => undefined);
   }
 }
 

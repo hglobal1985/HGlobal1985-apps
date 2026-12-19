@@ -37,6 +37,12 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   // Line儲存櫃（杜杜龍 2026-12-11）：誰的儲存櫃、資料夾、每個檔案放在哪、共同協作者、LINE 綁定（檔案本體在雲端儲存，不在這份備份裡）。
   lockers: ["owner_sub", "owner_name", "slug", "center_key", "center_label", "visibility", "min_rank", "created_at"], // 連結鑰匙、邀請鑰匙不備份（還原後由主人重新產生）
   locker_members: ["owner_sub", "member_sub", "member_name", "member_avatar", "added_at"],
+  // 檔案總管（杜杜龍 2026-12-19）：檔案本體在 R2 的 blob/，這裡備份「哪個指紋是哪個檔」與品牌、版本、哪裡在用。
+  file_blobs: ["hash", "r2_key", "thumb_key", "bytes", "mime", "created_at"],
+  file_meta: ["item_id", "ftype", "aud", "ver", "pages", "note", "source", "ver_name", "ver_at", "updated_at"],
+  file_brands: ["item_id", "brand_id", "sort_at"],
+  file_versions: ["id", "item_id", "ver", "blob_hash", "name", "mime", "bytes", "by_name", "uploaded_at", "replaced_at"],
+  file_uses: ["item_id", "kind", "ref_id", "course_id", "lesson_id", "created_at"],
   locker_folders: ["id", "owner_sub", "parent_id", "name", "slug", "created_by", "created_at"],
   locker_items: ["id", "owner_sub", "folder_id", "kind", "name", "r2_key", "thumb_key", "url", "mime", "bytes", "bytes_before", "width", "height", "duration_sec", "compress", "source", "src_ref", "created_by", "created_name", "views", "created_at"],
   line_binds: ["line_user_id", "member_sub", "line_name", "target_owner", "bound_at"],

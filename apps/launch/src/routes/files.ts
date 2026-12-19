@@ -1,0 +1,141 @@
+/** 行動大學 API 路由：檔案總管（杜杜龍 2026-12-19 第一階段，規則見 docs/rules/file-manager.md）。單一檔案頁、留言、讚、逐字稿沿用 /locker/item… 那一套（routes/locker.ts）。 */
+import type { Handler } from "../api-core.ts";
+import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileList, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
+import { fail, readJson, type Ctx } from "../core/base.ts";
+import { runScan, scanStatus } from "../core/files-scan.ts";
+import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
+import { requireMember } from "../core/base.ts";
+
+const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+const idsOf = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))].slice(0, FM_BATCH_MAX);
+type UploadBody = { hash?: unknown; size?: unknown; uploadId?: unknown; name?: unknown; mime?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; width?: unknown; height?: unknown; durationSec?: unknown; pages?: unknown; note?: unknown; source?: unknown; replace?: unknown };
+async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
+  const lv = await levelFromBody(ctx, b.aud, b.rule);
+  return { name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
+}
+
+export const filesRoutes: [string, RegExp, Handler][] = [
+  ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => fileHome(ctx)],
+  [
+    "GET",
+    /^\/files\/list$/,
+    // 檔案清單：brand＝品牌編號（none＝未分類；不給＝全部）、type＝分類、q＝搜尋、sort＝排序、cursor＝下一頁。只回這個人看得到的。
+    async (ctx): Promise<FileList> => {
+      const p = ctx.url.searchParams;
+      const brandRaw = str(p.get("brand"), 40);
+      const brand = brandRaw === FM_NO_BRAND ? "" : brandRaw || null;
+      const type = (FILE_TYPES as readonly string[]).includes(p.get("type") ?? "") ? (p.get("type") as FileType) : null;
+      const sort = (["new", "old", "name", "big"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
+      const { rows, next, access } = await listFiles(ctx, { brand, type, q: str(p.get("q"), 60), sort, cursor: p.get("cursor") });
+      // 未分類只給管理員整理用。
+      if (brand === "" && !access.edit) return { items: [], next: null, can: { manage: false }, brand: null };
+      return { items: await toFileItems(ctx, rows), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/upload\/start$/,
+    // 開始上傳：先用內容指紋比對，已經有的就不用再傳（見 core/files.ts 的 startFileUpload）。
+    async (ctx): Promise<FileUploadStart> => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<UploadBody>(ctx.req);
+      return startFileUpload(ctx, s, str(b.hash, 64).toLowerCase(), num(b.size), await metaOf(ctx, b));
+    },
+  ],
+  [
+    "PUT",
+    /^\/files\/upload\/part$/,
+    async (ctx) => {
+      const s = await requireFileManager(ctx);
+      return putFilePart(ctx, s, str(ctx.url.searchParams.get("u"), 40), Number(ctx.url.searchParams.get("n")), await ctx.req.arrayBuffer());
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/upload\/complete$/,
+    async (ctx) => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<UploadBody>(ctx.req);
+      return finishFileUpload(ctx, s, str(b.uploadId, 40), await metaOf(ctx, b));
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/links$/,
+    // 新增連結（YouTube、網頁）。
+    async (ctx) => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<{ url?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown }>(ctx.req);
+      const lv = await levelFromBody(ctx, b.aud, b.rule);
+      const id = await addFileLink(ctx, s, str(b.url, 2000), str(b.name, 200), { brands: await cleanBrandIds(ctx.db, b.brands), ...lv }).catch((e: Error & { code?: string }) => fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 500, e.code ?? "error", e.message));
+      return { id };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/batch$/,
+    // 多選批次：加上／拿掉品牌、改誰看得到。
+    async (ctx) => {
+      await requireFileManager(ctx);
+      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown }>(ctx.req);
+      return { ok: true, count: await batchUpdateFiles(ctx, idsOf(b.ids), b) };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/trash$/,
+    // 丟進回收桶（30 天內可還原）。
+    async (ctx) => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<{ ids?: unknown }>(ctx.req);
+      return { ok: true, count: await trashFiles(ctx.db, idsOf(b.ids), { sub: s.sub, name: s.name }) };
+    },
+  ],
+  ["GET", /^\/files\/admin\/trash$/, async (ctx): Promise<{ rows: FileTrashRow[] }> => (await requireFileManager(ctx), { rows: await listTrash(ctx) })],
+  [
+    "POST",
+    /^\/files\/admin\/trash\/restore$/,
+    async (ctx) => {
+      await requireFileManager(ctx);
+      return { ok: true, count: await restoreFiles(ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids)) };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/admin\/trash\/purge$/,
+    // 永久刪除（救不回來；畫面用 confirmDanger 要打 ok）。
+    async (ctx) => {
+      await requireFileManager(ctx);
+      return { ok: true, count: await purgeTrash(ctx.env, ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids)) };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/items\/([\w-]{1,40})\/versions\/([\w-]{1,40})\/restore$/,
+    // 回復成某一個舊版。
+    async (ctx, [id, vid]) => {
+      const s = await requireFileManager(ctx);
+      const it = (await fileRow(ctx.db, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await restoreVersion(ctx.env, ctx.db, it, vid!, { sub: s.sub, name: s.name });
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/files\/brands\/([\w-]{1,40})\/subscribe$/,
+    // 訂閱／取消訂閱品牌（登入會員；按了就生效）。
+    async (ctx, [id]) => toggleBrandSub(ctx, requireMember(ctx), id!),
+  ],
+  ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],
+  [
+    "POST",
+    /^\/files\/admin\/scan$/,
+    // 舊檔盤點做一批（畫面會一直叫到做完）。
+    async (ctx): Promise<FileScan> => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<{ retry?: unknown }>(ctx.req).catch(() => ({ retry: false }));
+      return runScan(ctx.env, ctx.db, { sub: s.sub, name: s.name }, { retry: b.retry === true });
+    },
+  ],
+];

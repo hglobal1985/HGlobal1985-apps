@@ -1,0 +1,139 @@
+/**
+ * 檔案總管（杜杜龍 2026-12-19 核准第一階段；規則見 docs/rules/file-manager.md）：前後端共用的資料格式與常數。
+ * - 全站素材的唯一存放處：同一份內容（內容指紋 SHA-256）全站只存一份；之後課程教材、附件都改成「引用」這裡的檔案。
+ * - 項目存在 locker_items（owner_sub＝FM_OWNER），所以檔案頁、留言、按讚、逐字稿、AI 摘要和 LINE 雲頻道是同一套。
+ * - 依「品牌」分類（可複選；品牌清單＝品牌 Logo 庫），檔案不屬於特定中心或個人，「誰看得到」逐檔設定。
+ */
+import type { LockerItem, LockerLevel, LockerRule } from "./locker.ts";
+
+/** 檔案總管在 locker_items 裡的擁有者代號（不是會員；lockers 表沒有這一列）。 */
+export const FM_OWNER = "fm-library";
+export const FM_NAME = "檔案總管";
+/** 大檔切成每段這麼大上傳（Cloudflare 一次請求最多 100MB）。 */
+export const FM_CHUNK_MB = 40;
+/** 單一檔案上限（MB）。 */
+export const FM_FILE_MAX_MB = 4096;
+/** 回收桶保留天數。 */
+export const FM_TRASH_DAYS = 30;
+/** 舊版最多留幾版。 */
+export const FM_KEEP_VERSIONS = 3;
+/** 一次批次操作最多幾個（畫面超過會分批送）。 */
+export const FM_BATCH_MAX = 200;
+/** 清單一頁幾個。 */
+export const FM_PAGE = 60;
+/** 「未分類」的品牌代號（file_brands.brand_id＝''）。網址上用 none。 */
+export const FM_NO_BRAND = "none";
+export const FM_NO_BRAND_NAME = "未分類";
+export const FM_NOTE_MAX = 500;
+
+/** 分類標籤：全部／影片／音檔／簡報／文件／圖片（連結算文件）。 */
+export const FILE_TYPES = ["video", "audio", "slide", "doc", "image"] as const;
+export type FileType = (typeof FILE_TYPES)[number];
+export const FILE_TYPE_LABEL: Record<FileType, string> = { video: "影片", audio: "音檔", slide: "簡報", doc: "文件", image: "圖片" };
+const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").toLowerCase();
+const VIDEO_EXT = ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"];
+const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba"];
+const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif", "svg", "bmp", "tif", "tiff"];
+const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
+/** 檔名／類型 → 分類標籤。 */
+export function fileTypeOf(name: string, mime = ""): FileType {
+  const e = extOf(name);
+  const m = mime.toLowerCase();
+  if (m.startsWith("video/") || VIDEO_EXT.includes(e)) return "video";
+  if (m.startsWith("audio/") || AUDIO_EXT.includes(e)) return "audio";
+  if (SLIDE_EXT.includes(e) || m.includes("presentation") || m.includes("keynote")) return "slide";
+  if (m.startsWith("image/") || IMAGE_EXT.includes(e)) return "image";
+  return "doc";
+}
+/** Apple 的 Keynote／Pages／Numbers：不能線上看內容，只顯示第一頁封面，請使用者下載後用對應的 App 開啟（杜杜龍 2026-12-19）。 */
+export const IWORK_APPS: Record<string, string> = { key: "Keynote", pages: "Pages", numbers: "Numbers" };
+export const iworkAppOf = (name: string): string | null => IWORK_APPS[extOf(name)] ?? null;
+/** 縮圖右上角的檔案類型小標（副檔名大寫，最多 4 個字）；影片不用（右上角已經是長度）。 */
+export const fileBadgeOf = (name: string): string => extOf(name).toUpperCase().slice(0, 4);
+
+/**
+ * 誰看得到的分類（清單篩選與數量用；存在 file_meta.aud，跟著 locker_items.level／level_rule 同步）：
+ * public＝所有人（含訪客；level public 或 link）；members＝全部會員（level custom、條件只有「所有會員」）；
+ * platinum＝寰宇白金以上；admin＝只有檔案總管的管理員（level private）；custom＝自訂條件（獎銜／中心／指定會員）。
+ */
+export const FILE_AUDS = ["public", "members", "platinum", "admin", "custom"] as const;
+export type FileAud = (typeof FILE_AUDS)[number];
+export const FILE_AUD_DEFAULT: FileAud = "members";
+export const FILE_AUD_LABEL: Record<FileAud, { title: string; sub: string; icon: string }> = {
+  public: { title: "公開", sub: "所有人（含沒登入的訪客）", icon: "earth" },
+  members: { title: "全部會員", sub: "登入的會員都看得到", icon: "people" },
+  platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", icon: "ribbon" },
+  custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", icon: "key" },
+  admin: { title: "只有管理員", sub: "只有檔案總管的管理員看得到（備用素材）", icon: "lock-closed" },
+};
+/** 畫面上選項的順序（由多到少，最後是只有管理員）。 */
+export const FILE_AUD_ORDER: FileAud[] = ["public", "members", "platinum", "custom", "admin"];
+/** 雲頻道的權限＋條件 → 檔案總管的分類。 */
+export function fileAudOf(level: string | null | undefined, rule: LockerRule | null | undefined): FileAud {
+  if (level === "public" || level === "link") return "public";
+  if (level === "platinum" || level === "team") return "platinum";
+  if (level === "custom") return rule?.members ? "members" : "custom";
+  return "admin";
+}
+/** 檔案總管的分類 → 要存的權限＋條件（custom 的條件由呼叫端另外給）。 */
+export function fileLevelOf(aud: FileAud, rule?: LockerRule | null): { level: LockerLevel; rule: LockerRule | null } {
+  if (aud === "public") return { level: "public", rule: null };
+  if (aud === "members") return { level: "custom", rule: { members: true } };
+  if (aud === "platinum") return { level: "platinum", rule: null };
+  if (aud === "custom") return { level: "custom", rule: { ...(rule ?? {}), members: undefined } };
+  return { level: "private", rule: null };
+}
+export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly string[]).includes(v as string);
+
+export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean };
+/** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
+export type FileItem = LockerItem & {
+  aud: FileAud;
+  ftype: FileType;
+  brandIds: string[];
+  ver: number;
+  pages: number;
+  /** 被幾個地方引用（課程教材、附件）。 */
+  uses: number;
+};
+export type FileSort = "new" | "old" | "name" | "big";
+export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小" };
+export type FileHome = {
+  can: { manage: boolean };
+  brands: FileBrand[];
+  /** 未分類有幾個（只給管理員）。 */
+  unfiled: number;
+  recent: FileItem[];
+  /** 整體統計（只給管理員）：檔案數、實際佔用的空間、不重複儲存省下的空間、回收桶幾個。 */
+  stats?: { files: number; bytes: number; saved: number; trash: number };
+  maxMb: number;
+};
+export type FileList = { items: FileItem[]; /** 下一頁的游標（沒有下一頁＝null）。 */ next: string | null; can: { manage: boolean }; brand?: FileBrand | null };
+/** 哪裡在用的一列。 */
+export type FileUse = { kind: string; refId: string; courseId: string; title: string; where: string; href: string | null };
+export type FileVersion = { id: string; ver: number; name: string; bytes: number; byName: string; uploadedAt: string; replacedAt: string; url: string | null };
+/** 檔案頁多帶的資料（LockerItemPage.library）。 */
+export type FileDetail = {
+  aud: FileAud;
+  ftype: FileType;
+  brands: { id: string; name: string; subscribed: boolean; subs: number }[];
+  ver: number;
+  pages: number;
+  note: string;
+  source: string;
+  uses: FileUse[];
+  versions: FileVersion[];
+  can: { manage: boolean };
+  /** Keynote／Pages／Numbers：要用哪個 App 開（不能線上看）。 */
+  iwork?: string | null;
+};
+export type FileTrashRow = { id: string; name: string; bytes: number; byName: string; deletedAt: string; purgeAt: string; thumbUrl: string | null; brands: string[] };
+/** 開始上傳的回覆：四種其中一種。 */
+export type FileUploadStart =
+  | { state: "dup"; id: string; name: string; /** 這次幫它多加了哪些品牌。 */ added: string[] }
+  | { state: "restored"; id: string; name: string }
+  | { state: "same"; id: string }
+  | { state: "instant"; id: string }
+  | { state: "upload"; uploadId: string; chunkBytes: number; /** 已經傳完的段（從 1 開始）。 */ done: number[] };
+/** 舊檔盤點（課程附件、教材聲音檔登記進檔案總管）的進度。 */
+export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };
