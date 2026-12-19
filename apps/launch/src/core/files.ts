@@ -4,7 +4,7 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
 import { cleanLockerRule, lockerKindOf, lockerYoutubeId, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
@@ -253,6 +253,7 @@ export async function startFileUpload(ctx: Ctx, s: Session, hash: string, size: 
   const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
   if (!isHash(hash) || !(size > 0)) fail(400, "invalid_upload", "上傳參數不正確");
   if (size > FM_FILE_MAX_MB * MB) fail(413, "too_large", `檔案超過單檔上限 ${FM_FILE_MAX_MB >= 1024 ? `${Math.round(FM_FILE_MAX_MB / 1024)}GB` : `${FM_FILE_MAX_MB}MB`}`);
+  if (isAudioFile(meta.name, meta.mime)) fail(400, "no_audio", FM_NO_AUDIO_MSG);
   const db = ctx.db;
   if (meta.replace) {
     const cur = (await fileRow(db, meta.replace)) ?? fail(404, "not_found", "找不到要更換的檔案");

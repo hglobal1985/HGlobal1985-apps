@@ -1,5 +1,6 @@
 /**
- * 檔案總管「舊檔盤點」（杜杜龍 2026-12-19 第一階段）：把課程裡已經上傳過的附件、教材檔案、聲音教材收進檔案總管。
+ * 檔案總管「舊檔盤點」（杜杜龍 2026-12-19 第一階段）：把課程裡已經上傳過的附件、教材檔案收進檔案總管。
+ * - **音檔不收**（杜杜龍 2026-12-19：音檔和 Mux／YouTube 影片一樣，只在課程頁、教材清單看得到）：聲音教材、音檔附件都不列入。
  * - 每個檔案算出內容指紋；**內容一樣的只留一份**（第二個起只登記「哪裡在用」，不再佔空間）。
  * - 收進來的檔案預設「只有管理員」看得到（不會因為盤點而讓原本要報名才看得到的檔案外流），品牌照課程／教材的品牌帶入。
  * - **不動課程本身**：課程還是讀原本的檔案，原本的檔案不刪（之後「課程改成引用檔案總管」那一批才會合併）。
@@ -7,20 +8,19 @@
  */
 import { blobKey, blobRow, addBlob, hashOfObject } from "./file-blobs.ts";
 import { createFileItem, forgetFileCounts } from "./files.ts";
-import { FM_FILE_MAX_MB, FM_OWNER, type FileScan } from "../contract/files.ts";
+import { AUDIO_EXT, FM_FILE_MAX_MB, FM_OWNER, type FileScan } from "../contract/files.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 
-type Src = { kind: "attachment" | "extra" | "lesson"; ref_id: string; r2_key: string; name: string; mime: string; course_id: string; lesson_id: string; brands: string; course: string };
+type Src = { kind: "attachment" | "extra"; ref_id: string; r2_key: string; name: string; mime: string; course_id: string; lesson_id: string; brands: string; course: string };
+/** 不是音檔（類型或副檔名）。 */
+const notAudio = (t: string) => `NOT (COALESCE(${t}.content_type, '') LIKE 'audio/%' OR ${AUDIO_EXT.map((x) => `lower(${t}.name) LIKE '%.${x}'`).join(" OR ")})`;
 const SRC_SQL = `
   SELECT 'attachment' AS kind, a.id AS ref_id, a.r2_key, a.name, a.content_type AS mime, a.course_id, a.lesson_id, COALESCE(NULLIF(l.brand_ids, ''), c.brand_ids, '') AS brands, COALESCE(c.title, '') AS course
-    FROM lesson_attachments a LEFT JOIN lessons l ON l.id = a.lesson_id LEFT JOIN courses c ON c.id = a.course_id WHERE a.kind = 'file' AND a.r2_key IS NOT NULL
+    FROM lesson_attachments a LEFT JOIN lessons l ON l.id = a.lesson_id LEFT JOIN courses c ON c.id = a.course_id WHERE a.kind = 'file' AND a.r2_key IS NOT NULL AND ${notAudio('a')}
   UNION ALL
   SELECT 'extra', e.id, e.r2_key, e.name, e.content_type, e.course_id, e.lesson_id, COALESCE(NULLIF(l.brand_ids, ''), c.brand_ids, ''), COALESCE(c.title, '')
-    FROM lesson_extras e LEFT JOIN lessons l ON l.id = e.lesson_id LEFT JOIN courses c ON c.id = e.course_id WHERE e.kind = 'file' AND e.r2_key IS NOT NULL
-  UNION ALL
-  SELECT 'lesson', l.id, l.media_ref, l.title, 'audio/mpeg', l.course_id, l.id, COALESCE(NULLIF(l.brand_ids, ''), c.brand_ids, ''), COALESCE(c.title, '')
-    FROM lessons l LEFT JOIN courses c ON c.id = l.course_id WHERE l.media_type = 'audio' AND l.media_ref IS NOT NULL AND l.media_ref != '' AND l.media_ref NOT LIKE 'http%'`;
+    FROM lesson_extras e LEFT JOIN lessons l ON l.id = e.lesson_id LEFT JOIN courses c ON c.id = e.course_id WHERE e.kind = 'file' AND e.r2_key IS NOT NULL AND ${notAudio('e')}`;
 
 export async function scanStatus(db: D1Database): Promise<FileScan> {
   const [total, done] = await Promise.all([
@@ -30,7 +30,6 @@ export async function scanStatus(db: D1Database): Promise<FileScan> {
   const t = total?.n ?? 0;
   return { total: t, done: Math.min(t, done?.done ?? 0), added: done?.added ?? 0, dups: done?.dups ?? 0, savedBytes: done?.saved ?? 0, left: Math.max(0, t - (done?.done ?? 0)), failed: done?.failed ?? 0 };
 }
-const audioMime = (name: string, key: string) => (/\.m4a$/i.test(name + key) ? "audio/mp4" : /\.wav$/i.test(name + key) ? "audio/wav" : "audio/mpeg");
 /** 做一批（最多 budgetMs 毫秒）。retry＝把上次失敗的再試一次。 */
 export async function runScan(env: Env, db: D1Database, by: { sub: string; name: string }, o: { budgetMs?: number; retry?: boolean } = {}): Promise<FileScan> {
   const bucket = env.MEDIA;
@@ -48,8 +47,8 @@ export async function runScan(env: Env, db: D1Database, by: { sub: string; name:
         await mark("missing", null, 0, "找不到原本的檔案");
         continue;
       }
-      const mime = f.kind === "lesson" ? audioMime(f.name, f.r2_key) : f.mime || "application/octet-stream";
-      const name = f.kind === "lesson" && !/\.[A-Za-z0-9]{2,5}$/.test(f.name) ? `${f.name}${/\.[A-Za-z0-9]{2,5}$/.exec(f.r2_key)?.[0] ?? ".mp3"}` : f.name;
+      const mime = f.mime || "application/octet-stream";
+      const name = f.name;
       let itemId = (await db.prepare("SELECT id FROM locker_items WHERE owner_sub = ? AND blob_hash = ? LIMIT 1").bind(FM_OWNER, got.hash).first<{ id: string }>())?.id ?? null;
       const dup = !!itemId;
       if (!itemId) {

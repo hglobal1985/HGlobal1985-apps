@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { api, FILE_SORT_LABEL, FILE_TYPE_LABEL, FILE_TYPES, FM_NAME, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileType, type LockerItem } from "@/api/client";
+import { api, FILE_SORT_LABEL, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileType, type LockerItem } from "@/api/client";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
@@ -33,7 +33,7 @@ import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./fil
  * - 右下角＋（只有管理員）：上傳檔案、新增連結。
  */
 type View_ = "grid" | "list";
-const TYPE_TABS: { key: "all" | FileType; label: string }[] = [{ key: "all", label: "全部" }, ...FILE_TYPES.map((t) => ({ key: t, label: FILE_TYPE_LABEL[t] }))];
+const TYPE_TABS: { key: "all" | FileType; label: string }[] = [{ key: "all", label: "全部" }, ...FILE_TABS.map((t) => ({ key: t, label: FILE_TYPE_LABEL[t] }))];
 const SORTS: FileSort[] = ["new", "hot", "old", "name", "big"];
 const WEB = Platform.OS === "web";
 
@@ -172,7 +172,10 @@ export function FilesScreen() {
   const longTap = manage ? (it: LockerItem) => setSel(toggleId(sel ?? new Set(), it.id)) : undefined;
   const pick = async () => {
     if (!lockerUploadSupported) return flashText("請用網頁版上傳檔案");
-    const fs = await pickLockerFiles();
+    const all = await pickLockerFiles();
+    // 音檔不收（杜杜龍 2026-12-19）：挑到的音檔直接略過並說明，其他照常上傳。
+    const fs = all.filter((f) => !isAudioFile(f.name, f.type));
+    if (fs.length < all.length) flashText(fs.length ? `已略過 ${all.length - fs.length} 個音檔：${FM_NO_AUDIO_MSG}` : FM_NO_AUDIO_MSG);
     if (fs.length) setFiles(fs);
   };
   const toggleSub = async (b: FileBrand) => {

@@ -218,6 +218,25 @@ test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份�
   assert.equal(await notifyBrands(env.DB), 0);
 });
 
+test("課程檔案下載不收音檔：盤點略過聲音教材與音檔附件、上傳音檔被擋（杜杜龍 2026-12-19）", async () => {
+  const { env, r2, call, login } = setup();
+  const admin = await login("demo-admin");
+  const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "音檔課", priceTwd: 0, viewScope: "all" })).data;
+  const lesson = (await env.DB.prepare("SELECT id FROM lessons WHERE course_id = ? LIMIT 1").bind(course.id).first<{ id: string }>())!.id;
+  r2.objects.set("aud/1.m4a", bytes("voice"));
+  r2.objects.set("att/9.pdf", bytes("pdf body"));
+  await env.DB.prepare("UPDATE lessons SET media_type = 'audio', media_ref = 'aud/1.m4a' WHERE id = ?").bind(lesson).run();
+  await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES ('m1', ?, ?, '錄音.m4a', 'aud/1.m4a', 5, 'audio/mp4', 'file', 'file', 'demo-admin'), ('p1', ?, ?, '講義.pdf', 'att/9.pdf', 8, 'application/pdf', 'file', 'pdf', 'demo-admin')").bind(lesson, course.id, lesson, course.id).run();
+  const st = await runScan(env, env.DB, { sub: "demo-admin", name: "管理員" });
+  assert.deepEqual({ total: st.total, added: st.added, left: st.left }, { total: 1, added: 1, left: 0 });
+  const list = (await call<FileList>("GET", "/files/list", admin)).data;
+  assert.deepEqual(list.items.map((x) => x.name), ["講義.pdf"]);
+  const up = await call<{ message?: string }>("POST", "/files/upload/start", admin, { hash: "b".repeat(64), size: 5, name: "演講.mp3", mime: "audio/mpeg" });
+  assert.equal(up.status, 400);
+  const up2 = await call("POST", "/files/upload/start", admin, { hash: "c".repeat(64), size: 5, name: "演講.M4A", mime: "" });
+  assert.equal(up2.status, 400);
+});
+
 test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {
   const { env, r2, call, login, upload } = setup();
   const admin = await login("demo-admin");
@@ -502,7 +521,7 @@ test("檔案總管第七批：搜尋涵蓋文件內文與逐字稿、照檔名�
   const admin = await login("demo-admin");
   const student = await login("demo-student");
   const a = (await upload(admin, bytes("簡報檔本體"), { name: "說明會.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
-  const b = (await upload(admin, bytes("錄音檔本體"), { name: "分享.mp3", mime: "audio/mpeg" })) as { id: string };
+  const b = (await upload(admin, bytes("影片本體"), { name: "分享.mp4", mime: "video/mp4" })) as { id: string };
   const find = async (q: string, token = student) => (await call<FileList>("GET", `/files/list?q=${encodeURIComponent(q)}`, token)).data.items.map((i) => [i.name, !!i.inText]);
 
   // 文件內文：只有管理員能存；存了就搜得到，而且標示「內容符合」
@@ -519,8 +538,8 @@ test("檔案總管第七批：搜尋涵蓋文件內文與逐字稿、照檔名�
     env.DB.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, status, summary) VALUES (?, 'fm-library', 'demo-admin', 'done', '談事業願景')").bind(b.id),
     env.DB.prepare("INSERT INTO locker_transcript_parts (item_id, part, text) VALUES (?, 1, '今天要分享的是紐崔萊蛋白素')").bind(b.id),
   ]);
-  assert.deepEqual(await find("蛋白素"), [["分享.mp3", true]]);
-  assert.deepEqual(await find("事業願景"), [["分享.mp3", true]]);
+  assert.deepEqual(await find("蛋白素"), [["分享.mp4", true]]);
+  assert.deepEqual(await find("事業願景"), [["分享.mp4", true]]);
   await env.DB.prepare("UPDATE locker_transcripts SET enabled = 0 WHERE item_id = ?").bind(b.id).run();
   assert.deepEqual(await find("蛋白素"), [], "逐字稿關掉就不找");
 

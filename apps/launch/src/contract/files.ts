@@ -31,10 +31,29 @@ export const FILE_TYPES = ["video", "audio", "slide", "doc", "image"] as const;
 export type FileType = (typeof FILE_TYPES)[number];
 export const FILE_TYPE_LABEL: Record<FileType, string> = { video: "影片", audio: "音檔", slide: "簡報", doc: "文件", image: "圖片" };
 const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").toLowerCase();
-const VIDEO_EXT = ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"];
-const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba"];
-const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif", "svg", "bmp", "tif", "tiff"];
-const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
+export const VIDEO_EXT = ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"];
+export const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba"];
+export const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif", "svg", "bmp", "tif", "tiff"];
+export const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
+/**
+ * 課程檔案下載不收音檔（杜杜龍 2026-12-19：「音檔不要歸入這個 課程檔案下載 專區。移除音檔的分類標籤。教材頁的音檔作法跟MUX和youtube連結影片一樣，只有透過 課程頁或教材清單頁，才能看到的」）。
+ * 畫面上的分類標籤用這份（沒有「音檔」）；上傳、盤點遇到音檔一律不收。
+ */
+export const FILE_TABS = FILE_TYPES.filter((t) => t !== "audio");
+export const FM_NO_AUDIO_MSG = "音檔不放在課程檔案下載；請到課程編輯把它加成教材（和影片一樣，只在課程頁、教材清單看得到）";
+export const isAudioFile = (name: string, mime = ""): boolean => fileTypeOf(name, mime) === "audio";
+/** 文件裡常見的格式（只是給說明頁列出來；判斷時「不是影片、音檔、簡報、圖片」的一律算文件）。 */
+export const DOC_EXT_COMMON = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "txt", "md", "rtf", "pages", "numbers", "odt", "ods", "zip"];
+/**
+ * 設定 › 規則總覽 › 課程檔案下載格式（杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，寫入設定頁讓我可查詢」）。
+ * 說明頁只讀這份；上面的副檔名清單改了，說明頁自動跟著變。
+ */
+export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string[]; more?: string; view: string[]; download: string[] }[] = [
+  { type: "video", exts: VIDEO_EXT, more: "其他影片類型（video/…）也算影片", view: ["mp4", "mov", "m4v", "webm"], download: ["avi", "mkv", "3gp"] },
+  { type: "slide", exts: SLIDE_EXT, view: ["pptx"], download: ["ppt", "pps", "ppsx", "odp", "key"] },
+  { type: "doc", exts: DOC_EXT_COMMON, more: "不屬於影片、音檔、簡報、圖片的其他格式，一律算文件", view: ["pdf", "docx", "xlsx", "txt", "csv", "md", "zip"], download: ["doc", "xls", "rtf", "pages", "numbers", "odt", "ods"] },
+  { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], download: ["tif", "tiff"] },
+];
 /** 檔名／類型 → 分類標籤。 */
 export function fileTypeOf(name: string, mime = ""): FileType {
   const e = extOf(name);
