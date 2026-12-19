@@ -11,22 +11,23 @@ import { useBackToClose } from "@/lib/back-close";
 import { lessonHref } from "@/lib/lesson-href";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { Card, Icon, SafeImage } from "@/ui";
+import { Button, Card, Icon, SafeImage } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 聊天室左下角「＋」（杜杜龍 2026-12-19，仿 LINE）：按了先跳出上拉選單，五顆按鈕「強制同一列」（不可以換成兩列）：
- * 照片、檔案、好友名片、課程教材、雲頻道。
- * 照片／檔案／雲頻道要有自己的 LINE雲頻道才能用（檔案只存在傳送者的雲頻道）；不能用時維持顯示、灰色不能按，下面小字說明原因。
+ * 聊天室左下角「＋」（杜杜龍 2026-12-19，仿 LINE）：按了先跳出上拉選單，六顆按鈕「強制同一列」（不可以換成兩列），
+ * 按鈕文字兩行顯示：照片、影片、我的雲端、我的上台、課程教材、好友名片。最下方固定「關閉」鈕（上拉選單共用規則）。
+ * 照片／影片／我的雲端要有自己的 LINE雲頻道才能用（檔案只存在傳送者的雲頻道）；不能用時維持顯示、灰色不能按，下面小字說明原因。
  */
-export type ChatPlusPick = "photo" | "file" | "contact" | "course" | "locker";
+export type ChatPlusPick = "photo" | "video" | "locker" | "stage" | "course" | "contact";
 const PLUS_BTNS: { key: ChatPlusPick; icon: string; label: string; needFile: boolean }[] = [
   { key: "photo", icon: "image-outline", label: "照片", needFile: true },
-  { key: "file", icon: "folder-outline", label: "檔案", needFile: true },
-  { key: "contact", icon: "person-circle-outline", label: "好友名片", needFile: false },
-  { key: "course", icon: "book-outline", label: "課程教材", needFile: false },
-  { key: "locker", icon: "cloud-outline", label: "雲頻道", needFile: true },
+  { key: "video", icon: "videocam-outline", label: "影片", needFile: true },
+  { key: "locker", icon: "cloud-outline", label: "我的\n雲端", needFile: true },
+  { key: "stage", icon: "mic-outline", label: "我的\n上台", needFile: false },
+  { key: "course", icon: "book-outline", label: "課程\n教材", needFile: false },
+  { key: "contact", icon: "person-circle-outline", label: "好友\n名片", needFile: false },
 ];
 
 export function ChatPlusSheet({ canFile, onPick, onClose }: { /** null＝還在確認；ok＝可以傳檔案。 */ canFile: { ok: boolean; why: string } | null; onPick: (k: ChatPlusPick) => void; onClose: () => void }) {
@@ -37,25 +38,29 @@ export function ChatPlusSheet({ canFile, onPick, onClose }: { /** null＝還在�
       <View style={{ flexDirection: "row", paddingVertical: 8 }}>
         {PLUS_BTNS.map((b) => {
           const off = b.needFile && fileOff;
+          const name = b.label.replace("\n", "");
           return (
             <Pressable
               key={b.key}
               accessibilityRole="button"
-              accessibilityLabel={off ? `${b.label}（目前不能用）` : b.label}
+              accessibilityLabel={off ? `${name}（目前不能用）` : name}
               accessibilityState={{ disabled: off }}
               disabled={off}
               onPress={() => onPick(b.key)}
               style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, paddingVertical: 8, opacity: off ? 0.35 : 1 }}
             >
-              <View style={{ width: 54, height: 54, borderRadius: 16, borderWidth: 1.5, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
-                <Icon name={b.icon as never} size={28} color={c.text} />
+              <View style={{ width: 50, height: 50, borderRadius: 15, borderWidth: 1.5, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
+                <Icon name={b.icon as never} size={26} color={c.text} />
               </View>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 14, color: c.text, maxWidth: "96%" }}>{b.label}</Text>
+              <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 18, minHeight: 36, color: c.text, textAlign: "center" }}>{b.label}</Text>
             </Pressable>
           );
         })}
       </View>
-      {fileOff ? <Text style={{ fontSize: 13, lineHeight: 19, color: c.textMuted, paddingHorizontal: 12, paddingBottom: 8 }}>{`照片、檔案、雲頻道目前不能用：${canFile!.why}`}</Text> : null}
+      {fileOff ? <Text style={{ fontSize: 13, lineHeight: 19, color: c.textMuted, paddingHorizontal: 12, paddingBottom: 8 }}>{`照片、影片、我的雲端目前不能用：${canFile!.why}`}</Text> : null}
+      <View style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 }}>
+        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+      </View>
     </BottomSheet>
   );
 }
@@ -119,7 +124,7 @@ function Pills<T extends string>({ list, on, onPick }: { list: { key: T; label: 
 }
 
 /**
- * 雲頻道（杜杜龍 2026-12-19）：從自己 LINE雲頻道裡已經存好的照片、影片、檔案直接挑來傳（可以複選，最多 10 個），
+ * 我的雲端（杜杜龍 2026-12-19）：從自己 LINE雲頻道裡已經存好的照片、影片、檔案直接挑來傳（可以複選，最多 10 個），
  * 不用重新上傳，也不會多存一份（訊息只記檔案編號）。連結不列（連結請直接貼在訊息裡）。
  */
 type LockerTab = "all" | Exclude<LockerKind, "link">;
@@ -175,7 +180,7 @@ export function ChatLockerPick({ owner, onSend, onClose }: { owner: string; onSe
     }
   };
   return (
-    <PickFrame title={picked.length ? `已選（${picked.length}）` : "從雲頻道挑選"} button={{ label: busy ? "傳送中…" : "傳送", disabled: !picked.length || busy, onPress: () => void go() }} onClose={onClose}>
+    <PickFrame title={picked.length ? `已選（${picked.length}）` : "從我的雲端挑選"} button={{ label: busy ? "傳送中…" : "傳送", disabled: !picked.length || busy, onPress: () => void go() }} onClose={onClose}>
       <SearchBox value={q} onChange={setQ} placeholder="搜尋檔名" />
       <Pills list={LOCKER_TABS} on={tab} onPick={setTab} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 4, paddingBottom: 16 }}>
@@ -278,6 +283,36 @@ export function ChatCoursePick({ onSend, onClose }: { onSend: (text: string) => 
               </>
             ) : null}
           </>
+        )}
+      </ScrollView>
+    </PickFrame>
+  );
+}
+
+/**
+ * 我的上台（杜杜龍 2026-12-19）：列出自己上台的每一堂（和「我」頁上台同一份資料 `/people?sub=自己`），點一堂就傳出「名稱＋網址」小卡。
+ */
+export function ChatStagePick({ me, onSend, onClose }: { me: string; onSend: (text: string) => Promise<void>; onClose: () => void }) {
+  const { c } = useTheme();
+  const [busy, setBusy] = useState(false);
+  const p = useApi<{ sharer: { lessons: PersonLesson[] } | null }>(`/people?sub=${encodeURIComponent(me)}`);
+  const rows = p.data?.sharer?.lessons ?? [];
+  const send = async (l: PersonLesson) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onSend(`${l.courseTitle} › ${l.title}\n${ORIGIN}${lessonHref(l.courseId, l.id)}`);
+      onClose();
+    } catch (e) {
+      flashText((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <PickFrame title={busy ? "傳送中…" : "傳我的上台"} onClose={onClose}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 8, paddingBottom: 16 }}>
+        {!p.data ? <Text style={{ padding: 16, color: c.textMuted }}>{p.error ?? "讀取中…"}</Text> : !rows.length ? <Text style={{ padding: 16, color: c.textMuted }}>還沒有上台紀錄。管理員把你綁定為上台者後，你上台的教材會出現在這裡。</Text> : (
+          <Card style={LIST_CARD}>{rows.map((l) => <PersonLessonRow key={l.id} l={l} bare onPress={() => void send(l)} />)}</Card>
         )}
       </ScrollView>
     </PickFrame>
