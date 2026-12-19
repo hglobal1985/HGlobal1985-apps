@@ -20,6 +20,8 @@ const REFRESH_KEY = "hglobal.learn.refresh";
 const ACCESS_KEY = "hglobal.learn.access";
 const ACCESS_EXP_KEY = "hglobal.learn.access-expiry";
 const PENDING_KEY = "hglobal.learn.pending";
+/** 加入主畫面用的通行證暫存（杜杜龍 2026-12-19 iPhone 主畫面一直要重新登入）：網頁開頭的小程式（embed-static.mjs 的 hg-mf）讀這個鍵。鍵名不可改。 */
+const INSTALL_KEY = "hglobal.learn.install-pass";
 
 /**
  * 「登入進行中」的暫存（杜杜龍 2026-11-21 回報：登出後再登入常出現「登入狀態已失效」）：
@@ -154,6 +156,12 @@ export async function clearCentral(reason: "signout" | "invalid_refresh"): Promi
   await Promise.all([storage.set(REFRESH_KEY, null), storage.set(ACCESS_KEY, null), storage.set(ACCESS_EXP_KEY, null)]);
   // 會員自己手動登出：清掉「快速登入已經問過」的記號，下次手動登入後重新判斷、再問一次（串接指令 2026-12-15.6）。
   if (reason === "signout") setPasskeyAsked(false);
+  // 加入主畫面用的通行證也一起作廢（它能讓主畫面 App 以這位會員登入）。
+  try {
+    ls()?.removeItem(INSTALL_KEY);
+  } catch {
+    /* 沒關係 */
+  }
 }
 
 export async function hasCentralSession(): Promise<boolean> {
@@ -428,7 +436,8 @@ export async function webSsoAdopt(next: string): Promise<boolean> {
   try {
     const token = await centralToken();
     if (!token) return false;
-    const { sso_token } = await central<{ sso_token: string }>("/v1/auth/sso/start", "POST", {}, token);
+    // 先存好加入主畫面用的通行證（整頁跳轉會中斷還沒完成的請求），登入後第一次載入網頁就帶著（2026-12-19）。
+    const [{ sso_token }] = await Promise.all([central<{ sso_token: string }>("/v1/auth/sso/start", "POST", {}, token), refreshInstallPass().catch(() => null)]);
     const { code } = await central<{ code: string }>("/v1/auth/sso/web-code", "POST", { sso_token }, token);
     putTemp(SSO_NEXT, safePath(next));
     ss()?.setItem(SSO_CHECKED, String(Date.now()));
@@ -501,6 +510,26 @@ export async function createInstallTransfer(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * iPhone 主畫面 App 一直要重新登入（杜杜龍 2026-12-19 回報，正式站日誌查證）：
+ * iPhone 只在網頁「載入當下」讀 manifest，之後用程式把 manifest 換成帶通行證的網址它不會再讀（7 天內 iPhone 從沒讀過 ?t= 的 manifest），
+ * 所以主畫面 App 的起始網址永遠沒有通行證，裝好打開都是未登入。
+ * 做法：每次拿到新通行證就存在 localStorage（INSTALL_KEY）；網頁下次載入時，開頭的小程式（embed-static.mjs 的 hg-mf）
+ * 在 iPhone 讀 manifest 之前就把 manifest 網址帶上這張通行證。Android／電腦照舊立刻換網址。
+ * 登入完成要整頁跳轉前（webSsoAdopt）也先拿一張存好，讓登入後的第一次載入就帶著。
+ */
+export async function refreshInstallPass(): Promise<string | null> {
+  if (!web || isStandalone()) return null;
+  const code = await createInstallTransfer();
+  if (!code) return null;
+  try {
+    ls()?.setItem(INSTALL_KEY, JSON.stringify({ code, at: Date.now() }));
+  } catch {
+    /* 存不了就算了 */
+  }
+  return code;
 }
 
 /**

@@ -73,7 +73,10 @@ if (files["/index.html"]) {
   const tags = [
     '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2"/>',
     '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"/>',
-    '<link rel="manifest" href="/manifest.webmanifest"/>',
+    // manifest 由開頭小程式產生（杜杜龍 2026-12-19 iPhone 主畫面一直要重新登入）：iPhone 只在載入當下讀 manifest，
+    // 所以已登入的網頁要在這一刻就帶上上次存好的「加入主畫面」通行證（api/central.ts 的 refreshInstallPass，20 小時內的才用），
+    // 主畫面 App 第一次打開就兌換成登入。主畫面 App 自己不帶。通行證只放在 manifest 網址，不寫進其他地方。
+    '<script id="hg-mf">(function(){var h="/manifest.webmanifest";try{var n=navigator,s=n.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);var c=JSON.parse(localStorage.getItem("hglobal.learn.install-pass")||"null");if(!s&&c&&typeof c.code==="string"&&/^[\\w.-]{8,200}$/.test(c.code)&&Date.now()-c.at<72e6)h+="?t="+encodeURIComponent(c.code)}catch(e){}var l=document.createElement("link");l.rel="manifest";l.href=h;document.head.appendChild(l)})()</script>',
     '<meta name="theme-color" content="#2F5D3A"/>',
     '<meta name="apple-mobile-web-app-capable" content="yes"/>',
     '<meta name="apple-mobile-web-app-title" content="寰宇大學"/>',

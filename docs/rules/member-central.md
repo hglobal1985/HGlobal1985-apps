@@ -655,6 +655,12 @@
 - **實機測試**：AI 的雲端環境沒有 iPhone／Android，passkey 建立與登入、主畫面 App 帶登入要杜杜龍用真手機測。
 - **繳作業系統（`apps/homework-app/src/central/auth.ts`）還沒跟進**，下次要照同樣四件事做。
 
+### 【永久】iPhone 主畫面 App 帶著登入（杜杜龍 2026-12-19 回報「安裝到桌面後一直要重新登入」）
+- **查到的原因（正式站日誌）**：iPhone 只在網頁「載入當下」讀 manifest；原本登入後才用程式把 manifest 換成 `?t=通行證`，iPhone 不會再讀（7 天內 iPhone 讀 `?t=` manifest 的次數＝0，Android／電腦正常），所以 iPhone 主畫面 App 的起始網址從來沒有通行證，**每次加到主畫面（或刪掉重加）打開都是未登入**；主畫面 App、Safari、LINE 內建瀏覽器的儲存空間彼此分開，各要登入一次。會員中心沒有問題（iPhone 換發憑證都成功），不必改中央。
+- **做法**：`refreshInstallPass()`（`api/central.ts`）每次拿到新通行證就存進 localStorage `hglobal.learn.install-pass`（{code, at}，鍵名不可改）；網頁開頭的小程式 `hg-mf`（`apps/launch/scripts/embed-static.mjs`，取代原本固定的 `<link rel="manifest">`）在 iPhone 讀 manifest 之前就產生 manifest 連結，20 小時內的通行證直接帶上 `?t=`。主畫面 App 本身不帶。Google 登入完成、整頁跳去會員中心前（`webSsoAdopt`）先拿一張存好，登入後第一次載入就帶著。Android／電腦照舊另外立刻換網址（`InstallManifest`）。
+- 登出（`clearCentral`）時一併刪掉這張通行證。不可以把通行證寫進網址列、分享連結或其他儲存。
+- 測試：手機 Safari 用 Google 登入（用 Face ID 登入的先重新整理一次）→ 加入主畫面 → 打開主畫面 App 應該直接是已登入。
+
 ## 是不是寰宇由中央直接回答（串接指令 2026-12-16.1，三、29、檢查清單 84；杜杜龍 2026-12-16；`INTEGRATED_VERSION`＝2026-12-16.1）
 - 中央 members/lookup 新欄位 `hglobal`（true／false／null）與 `identity`、`/v1/people` 每人的 `hglobal`；行動大學不再自己用身份／中心／系統判斷。存在 `member_hglobal`（migration 0257），更新方式與相簿用法見 `covers-media.md`「人物封面照只列寰宇的人」。中央已替 learn 勾好 hglobal、identity 欄位。
 - **已安裝 App 的手機，程式更新期間重新整理不再跳安裝橫幅（杜杜龍 2026-12-16）**：原因是更新期間瀏覽器問不到「有沒有安裝」就當成沒裝。`lib/install-app.ts`：①確認過已安裝（瀏覽器回答有、裝好當下、從 App 本身開啟）就在這台手機存 `localStorage` 的 `hg_app_installed`，之後一律當已安裝；只有瀏覽器真的送出可以安裝的事件（＝已解除安裝）才清掉。②瀏覽器還沒回答前不顯示橫幅（最多等 2.5 秒）。這個記號不是登入資料，和登入永久維持無關，也不可拿來清其他儲存。
