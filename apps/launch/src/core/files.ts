@@ -379,7 +379,7 @@ export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { name?: unknown;
   }
   if (b.expireOn !== undefined) {
     const d = cleanExpireOn(b.expireOn) ?? fail(400, "invalid_request", "到期日的格式不對");
-    stmts.push(db.prepare("UPDATE file_meta SET expire_on = ? WHERE item_id = ?").bind(d, it.id));
+    stmts.push(db.prepare("UPDATE file_meta SET expire_on = ?, expire_by = ? WHERE item_id = ?").bind(d, ctx.session?.sub ?? "", it.id));
     log("expire", d ? `到期日 ${d}` : "取消到期日");
   }
   if (b.note !== undefined) log("note");
@@ -419,7 +419,7 @@ export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?:
       logs.push({ itemId: r.id, name: r.name, action: "aud", detail: `改成「${AUD_TXT[lv.aud].title}」` });
     }
     if (exp !== null) {
-      stmts.push(db.prepare("UPDATE file_meta SET expire_on = ? WHERE item_id = ?").bind(exp, r.id));
+      stmts.push(db.prepare("UPDATE file_meta SET expire_on = ?, expire_by = ? WHERE item_id = ?").bind(exp, ctx.session?.sub ?? "", r.id));
       logs.push({ itemId: r.id, name: r.name, action: "expire", detail: exp ? `到期日 ${exp}` : "取消到期日" });
     }
     if (add.length || drop.length) logs.push({ itemId: r.id, name: r.name, action: "brands", detail: [add.length ? `加上 ${add.map((x) => bnames.get(x) ?? x).join("、")}` : "", drop.length ? `拿掉 ${drop.map((x) => bnames.get(x) ?? x).join("、")}` : ""].filter(Boolean).join("；") });

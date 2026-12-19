@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { FileHome, FileList, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
+import type { FileHome, FileList, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
@@ -444,4 +444,55 @@ test("檔案總管第五批：到期日（過期只有管理員看得到）、�
   assert.equal((await call("POST", "/files/trash", admin, { ids: [b.id] })).status, 200);
   assert.equal((await call("POST", "/files/admin/trash/purge", admin, { ids: [b.id] })).status, 200);
   assert.equal((await call<{ rows: { action: string }[] }>("GET", `/files/admin/log?item=${b.id}`, admin)).data.rows[0]!.action, "purge");
+});
+
+test("檔案總管第六批：到期前通知設定的人（只通知一次、改日期再通知）、用量統計、疑似重複", async () => {
+  const { env, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  const tw = (shift: number) => new Date(Date.now() + 8 * 3600_000 + shift * 86400_000).toISOString().slice(0, 10);
+  const a = (await upload(admin, bytes("第一版簡報"), { name: "說明會.pdf", mime: "application/pdf" })) as { id: string };
+  const b = (await upload(admin, bytes("第二版簡報，內容不同"), { name: "說明會.PDF", mime: "application/pdf" })) as { id: string };
+  const c = (await upload(admin, bytes("另一個檔"), { name: "別的.pdf", mime: "application/pdf" })) as { id: string };
+  const { notifyExpiring } = await import("../src/core/file-stats.ts");
+
+  // 到期前通知：30 天後到期的不通知；5 天後到期的通知設定的人一次
+  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(30) });
+  assert.equal(await notifyExpiring(env.DB), 0);
+  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(5) });
+  await call("POST", "/files/batch", admin, { ids: [c.id], expireOn: tw(-1) });
+  assert.equal(await notifyExpiring(env.DB), 2);
+  const notes = async () => (await env.DB.prepare("SELECT recipient_sub, title, body, link, cnt FROM notifications WHERE group_key LIKE 'fm-expire:%'").all<{ recipient_sub: string; title: string; body: string; link: string; cnt: number }>()).results;
+  let ns = await notes();
+  assert.equal(ns.length, 1, "同一個人同一天併成一則");
+  assert.equal(ns[0]!.recipient_sub, "demo-admin");
+  assert.match(ns[0]!.body, /說明會\.pdf/);
+  assert.match(ns[0]!.body, /別的\.pdf（已過期）/);
+  assert.equal(ns[0]!.link, "/admin/files");
+  assert.equal(await notifyExpiring(env.DB), 0, "通知過就不再通知");
+  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(3) });
+  assert.equal(await notifyExpiring(env.DB), 1, "改了到期日會再通知一次");
+  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "" });
+  await call("PUT", `/locker/items/${c.id}`, admin, { expireOn: "" });
+  assert.equal(await notifyExpiring(env.DB), 0);
+  ns = await notes();
+  assert.equal(ns.length, 1);
+
+  // 用量統計：只有管理員
+  assert.equal((await call("GET", "/files/admin/usage", student)).status, 403);
+  await call("GET", `/locker/item/${a.id}`, student);
+  const u = (await call<FileUsage>("GET", "/files/admin/usage", admin)).data;
+  const docs = u.types.find((t) => t.key === "doc")!;
+  assert.equal(docs.files, 3);
+  assert.ok(docs.bytes > 0);
+  assert.equal(u.brands.find((x) => x.key === "")?.name, "未分類");
+  assert.equal(u.top[0]?.id, a.id);
+  assert.ok(u.top[0]!.views30 >= 1);
+
+  // 疑似重複：檔名一樣（不分大小寫）、內容不同
+  assert.equal((await call("GET", "/files/admin/similar", student)).status, 403);
+  const sim = (await call<{ groups: FileSimilarGroup[] }>("GET", "/files/admin/similar", admin)).data.groups;
+  assert.equal(sim.length, 1);
+  assert.equal(sim[0]!.why, "name");
+  assert.deepEqual(sim[0]!.items.map((x) => x.id).sort(), [a.id, b.id].sort());
 });

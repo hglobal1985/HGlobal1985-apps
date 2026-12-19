@@ -20,6 +20,7 @@ import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingLadybug, Loa
 import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { AudSheet, BrandSheet, FileUploadSheet, audIcon, audTitle } from "./file-sheets";
+import { ExpireSheet } from "./file-detail";
 import { FolderCrumbs, FolderHead, FolderMenu, FolderPickSheet, FolderRows, folderHref } from "./file-folders";
 import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./file-util";
 
@@ -117,7 +118,7 @@ export function FilesScreen() {
   // 多選（只有管理員）
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo">(null);
+  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo" | "expire">(null);
   const fview = folderKey && !qNow ? list.folder : null;
   const [files, setFiles] = useState<File[] | null>(null);
   useEffect(() => setSel(null), [listKey]);
@@ -141,6 +142,7 @@ export function FilesScreen() {
     { key: "brand", label: "品牌", icon: "pricetags-outline", onPress: () => setSheet("brand") },
     { key: "aud", label: "權限", icon: "eye-outline", onPress: () => setSheet("aud") },
     { key: "folder", label: "資料夾", icon: "folder-outline", onPress: () => setSheet("moveTo") },
+    { key: "expire", label: "到期日", icon: "hourglass-outline", onPress: () => setSheet("expire") },
     {
       key: "share",
       label: "分享",
@@ -340,6 +342,7 @@ export function FilesScreen() {
       {sheet === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={200} withUrl note="YouTube 影片、網頁都可以；同一個網址只會存一次。" saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/files/links", { url, name, brands: curBrand ? [curBrand.id] : [], ...(fview ? { folder: fview.self.id } : {}) }), flashText("已新增連結"), refresh())} /> : null}
       {sheet === "newFolder" ? <NameSheet title={fview ? `在「${fview.self.name}」裡新增資料夾` : "新增資料夾"} label="資料夾名稱" max={40} note={fview ? "誰看得到，預設跟這個資料夾一樣。" : "預設全部會員看得到；建立後可以在資料夾的「設定」裡改。"} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/files/folders", { name, parent: fview?.self.id ?? "" }), flashText("已新增資料夾"), refresh())} /> : null}
       {sheet === "folderMenu" && fview ? <FolderMenu view={fview} onClose={() => setSheet(null)} onChanged={refresh} /> : null}
+      {sheet === "expire" ? <ExpireSheet batch name={`${picked.length} 個檔案`} initial="" onClose={() => setSheet(null)} onSave={(d) => (setSheet(null), void doBatch({ expireOn: d }, d ? `已把 ${picked.length} 個檔案的到期日設成 ${d}` : `已取消 ${picked.length} 個檔案的到期日`))} /> : null}
       {sheet === "moveTo" ? <FolderPickSheet title={`${picked.length} 個檔案搬到哪個資料夾？`} rootLabel="不放在資料夾裡" onClose={() => setSheet(null)} onPick={(id, path) => void doBatch({ folder: id }, id ? `已搬到「${path}」` : "已移出資料夾")} /> : null}
       {sheet === "aud" ? <AudSheet title={`${picked.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(a, rule) => (setSheet(null), void doBatch({ aud: a, rule }, `已把 ${picked.length} 個檔案改成「${audTitle(a)}」`))} /> : null}
       {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上品牌`} brands={brands} initial={[]} hint="勾的品牌會加到選取的檔案上（原本的品牌不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上品牌")} /> : null}

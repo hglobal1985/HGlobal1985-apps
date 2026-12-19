@@ -165,12 +165,13 @@ export function LibraryMenuRows({ lib, isLink, canUpload, open, onReplace }: { l
 }
 
 /** 設定到期日（第五批）：過了這一天，一般會員就看不到；「誰看得到」不會被改掉，延長或取消就恢復。按「儲存」才生效。 */
-function ExpireSheet({ name, initial, onClose, onSave }: { name: string; initial: string; onClose: () => void; onSave: (day: string) => void }) {
+export function ExpireSheet({ name, initial, batch, onClose, onSave }: { name: string; initial: string; /** 多選整批設定：不知道每個檔案原本的日期，所以沒選日期就是「取消到期日」。 */ batch?: boolean; onClose: () => void; onSave: (day: string) => void }) {
   const [day, setDay] = useState(initial);
   // 用 EditSheet：有改沒存就按上一頁／關閉時會問要不要儲存。
   return (
-    <EditSheet title={`「${name}」的到期日`} onClose={onClose} onSave={() => onSave(day)} dirty={day !== initial} saveLabel={!day && initial ? "取消到期日" : "儲存"}>
+    <EditSheet title={`「${name}」的到期日`} onClose={onClose} onSave={() => onSave(day)} dirty={batch ? (day ? true : undefined) : day !== initial} saveLabel={!day && (initial || batch) ? "取消到期日" : "儲存"}>
       <NoticeBox text="過了到期日，一般會員就看不到這個素材（清單、搜尋、分享連結、課程裡的引用都打不開），管理員照樣看得到。到期日當天還看得到。「誰看得到」的設定不會被改掉，之後延長或取消到期日就恢復。" />
+      {batch ? <AppText variant="caption" tone="muted">選一個日期按「儲存」，選取的檔案都會改成這個到期日；不選日期直接按「取消到期日」，就是把它們的到期日都拿掉。</AppText> : null}
       <DateSelect label="到期日" value={day} onChange={setDay} />
     </EditSheet>
   );

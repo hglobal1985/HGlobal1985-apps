@@ -6,8 +6,8 @@ import { runScan, scanStatus } from "../core/files-scan.ts";
 import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
-import type { FileExpiring, FileFolder, FileLogRow } from "../contract/files.ts";
-import { expiringFiles, fileLogs } from "../core/file-stats.ts";
+import type { FileExpiring, FileFolder, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
+import { expiringFiles, fileLogs, fileUsage, similarFiles } from "../core/file-stats.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -163,6 +163,9 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     },
   ],
   ["GET", /^\/files\/admin\/expiring$/, async (ctx): Promise<{ rows: FileExpiring[] }> => (await requireFileManager(ctx), { rows: await expiringFiles(ctx.db) })],
+  // 第六批：用量統計、疑似重複（只提醒，不自動處理）。
+  ["GET", /^\/files\/admin\/usage$/, async (ctx): Promise<FileUsage> => (await requireFileManager(ctx), fileUsage(ctx.db))],
+  ["GET", /^\/files\/admin\/similar$/, async (ctx): Promise<{ groups: FileSimilarGroup[] }> => (await requireFileManager(ctx), { groups: await similarFiles(ctx.db) })],
   ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],
   [
     "POST",

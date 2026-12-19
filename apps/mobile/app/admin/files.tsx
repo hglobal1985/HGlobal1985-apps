@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileScan, type FileTrashRow } from "@/api/client";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { FileLogList } from "@/features/files/file-log";
 import { sizeOf } from "@/features/files/file-util";
@@ -29,13 +29,16 @@ export default function FilesAdminScreen() {
   // 第五批：快到期與已到期、操作紀錄（這兩塊讀不到不擋整頁）。
   const expiring = useApi<{ rows: FileExpiring[] }>(ok ? "/files/admin/expiring" : null);
   const log = useApi<{ rows: FileLogRow[]; next: number | null }>(ok ? "/files/admin/log" : null);
+  // 第六批：用量統計、疑似重複（讀不到不擋整頁）。
+  const usage = useApi<FileUsage>(ok ? "/files/admin/usage" : null);
+  const similar = useApi<{ groups: FileSimilarGroup[] }>(ok ? "/files/admin/similar" : null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
   if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有檔案總管的管理員可以使用" /></Screen>;
   if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
   const st = run ?? scan.data;
   const stats = home.data.stats;
-  const reloadAll = () => (home.reload(), trash.reload(), scan.reload(), expiring.reload(), log.reload());
+  const reloadAll = () => (home.reload(), trash.reload(), scan.reload(), expiring.reload(), log.reload(), usage.reload(), similar.reload());
   // 舊檔盤點：一批一批做（每批最多約 20 秒），做到沒有剩下為止；中途離開也沒關係，下次接著做。
   const startScan = async (retry = false) => {
     setBusy(true);
@@ -67,6 +70,54 @@ export default function FilesAdminScreen() {
           <AppText>共 <AppText style={{ fontWeight: "800" }}>{stats?.files ?? 0}</AppText> 個檔案，實際佔用 <AppText style={{ fontWeight: "800" }}>{sizeOf(stats?.bytes ?? 0) || "0"}</AppText>。</AppText>
           <AppText tone="muted">同一份內容只存一份：{stats?.saved ? `舊檔盤點發現的重複檔案共 ${sizeOf(stats.saved)}，收進來時沒有多佔空間。` : "目前還沒有發現重複的檔案。"}</AppText>
           <Button variant="secondary" label={`打開${FM_NAME}`} icon="folder-open-outline" onPress={() => router.push("/files" as never)} fullWidth />
+        </Card>
+      </Section>
+      <Section title="用量統計">
+        <Card>
+          {usage.data ? (
+            <>
+              <AppText tone="muted">各分類、各品牌有幾個檔案、佔多少空間、被看了幾次。一個檔案掛好幾個品牌時，每個品牌都會算到；連結不佔空間。</AppText>
+              <UsageTable title="分類" rows={usage.data.types} />
+              <UsageTable title="品牌" rows={usage.data.brands} onOpen={(r) => router.push(`/files?brand=${encodeURIComponent(r.key || "none")}` as never)} />
+              <AppText style={{ fontWeight: "700", marginTop: space.sm }}>近 30 天最多人看</AppText>
+              {usage.data.top.length ? (
+                usage.data.top.map((r, i) => (
+                  <Pressable key={r.id} accessibilityRole="link" accessibilityLabel={`打開 ${r.name}`} onPress={() => router.push(`/f/${r.id}` as never)} style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm, borderTopWidth: 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                    <AppText tone="muted" style={{ width: 22, textAlign: "center" }}>{i + 1}</AppText>
+                    <AppText numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{r.name}</AppText>
+                    <AppText variant="caption" tone="muted" numberOfLines={1}>看 {r.views30} · 下載 {r.downloads30}</AppText>
+                  </Pressable>
+                ))
+              ) : (
+                <AppText tone="muted">近 30 天還沒有人看過檔案。</AppText>
+              )}
+            </>
+          ) : (
+            <AppText tone="muted">{usage.error ? "讀不到，請重新整理再試。" : "讀取中…"}</AppText>
+          )}
+        </Card>
+      </Section>
+      <Section title={`疑似重複（${similar.data?.groups.length ?? 0} 組）`}>
+        <Card>
+          <AppText tone="muted">內容完全一樣的檔案，上傳時就已經自動擋下、不會存第二份。這裡列的是內容不一樣、但看起來像同一份的：檔名一樣，或影片／聲音的長度一樣（常見於同一支影片轉檔過）。只是提醒，不會自動處理；點一下打開檔案，確認多餘的再自己刪除（會進回收桶）。</AppText>
+          {similar.data?.groups.length ? (
+            similar.data.groups.map((g, gi) => (
+              <View key={gi} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 6 }}>
+                <AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{g.label}</AppText>
+                {g.items.map((r) => (
+                  <Pressable key={r.id} accessibilityRole="link" accessibilityLabel={`打開 ${r.name}`} onPress={() => router.push(`/f/${r.id}` as never)} style={({ pressed }) => ({ minHeight: 48, flexDirection: "row", alignItems: "center", gap: space.sm, opacity: pressed ? 0.6 : 1 })}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <AppText numberOfLines={1} style={{ fontWeight: "600" }}>{r.name}</AppText>
+                      <AppText variant="caption" tone="muted" numberOfLines={1}>{[sizeOf(r.bytes), dateOnly(r.createdAt), r.byName ? `${r.byName} 上傳` : ""].filter(Boolean).join(" · ")}</AppText>
+                    </View>
+                    <Icon name="chevron-forward" size={18} color={c.textMuted} />
+                  </Pressable>
+                ))}
+              </View>
+            ))
+          ) : (
+            <AppText tone="muted">{similar.error ? "讀不到，請重新整理再試。" : similar.data ? "目前沒有看起來重複的檔案。" : "讀取中…"}</AppText>
+          )}
         </Card>
       </Section>
       <Section title="舊檔盤點">
@@ -131,5 +182,41 @@ export default function FilesAdminScreen() {
         </Card>
       </Section>
     </Screen>
+  );
+}
+
+/** 用量統計的一張小表：名稱｜幾個｜大小｜觀看。onOpen 有給＝整列可以點。 */
+function UsageTable({ title, rows, onOpen }: { title: string; rows: FileUsageRow[]; onOpen?: (r: FileUsageRow) => void }) {
+  const { c } = useTheme();
+  const cell = { width: 64, textAlign: "right" as const };
+  return (
+    <View style={{ marginTop: space.sm }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingBottom: 4 }}>
+        <AppText style={{ flex: 1, fontWeight: "700" }}>{title}</AppText>
+        <AppText variant="caption" tone="muted" style={{ width: 44, textAlign: "right" }}>個數</AppText>
+        <AppText variant="caption" tone="muted" style={cell}>大小</AppText>
+        <AppText variant="caption" tone="muted" style={cell}>觀看</AppText>
+      </View>
+      {rows.length ? (
+        rows.map((r) => {
+          const row = (
+            <>
+              <AppText numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>{r.name}</AppText>
+              <AppText variant="caption" numberOfLines={1} style={{ width: 44, textAlign: "right" }}>{r.files}</AppText>
+              <AppText variant="caption" numberOfLines={1} style={cell}>{sizeOf(r.bytes) || "0"}</AppText>
+              <AppText variant="caption" numberOfLines={1} style={cell}>{r.views}</AppText>
+            </>
+          );
+          const st = { minHeight: 40, flexDirection: "row" as const, alignItems: "center" as const, gap: space.sm, borderTopWidth: 1, borderTopColor: c.border };
+          return onOpen ? (
+            <Pressable key={r.key || "none"} accessibilityRole="link" accessibilityLabel={`打開 ${r.name}`} onPress={() => onOpen(r)} style={({ pressed }) => [st, { opacity: pressed ? 0.6 : 1 }]}>{row}</Pressable>
+          ) : (
+            <View key={r.key} style={st}>{row}</View>
+          );
+        })
+      ) : (
+        <AppText tone="muted">還沒有檔案。</AppText>
+      )}
+    </View>
   );
 }
