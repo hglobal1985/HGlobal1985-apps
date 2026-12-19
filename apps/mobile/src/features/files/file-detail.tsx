@@ -2,15 +2,17 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { api, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { dateOnly, openExternal } from "@/features/locker/locker-util";
 import { ParaSheet } from "@/features/locker/transcript-card";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Icon, SheetRow } from "@/ui";
+import { AppText, Button, DateSelect, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { AudSheet, BrandSheet, FileUploadSheet, audTitle } from "./file-sheets";
+import { FileLogSheet } from "./file-log";
 import { filesHref, sizeOf } from "./file-util";
 
 /**
@@ -53,7 +55,9 @@ export function LibraryBrandBar({ lib, itemId, onChanged }: { lib: Lib; itemId: 
   );
 }
 
-export type LibSheet = "aud" | "brand" | "note" | "source" | "versions" | "replace";
+export type LibSheet = "aud" | "brand" | "note" | "source" | "versions" | "replace" | "expire" | "log";
+/** 到期日顯示的文字（管理員用）。 */
+const expireText = (lib: Lib) => (lib.expireOn ? `${lib.expireOn}${lib.expired ? "（已過期，會員看不到）" : ""}` : "不會到期");
 /** 「資訊」分頁的列（[欄位, 內容, 編輯時按了做什麼]）。 */
 export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibSheet) => void): [string, string, (() => void)?][] {
   const it = data.item;
@@ -69,6 +73,9 @@ export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibShe
     ["日期", dateOnly(it.createdAt)],
     ...(lib.note || can ? ([["備註", lib.note || "—", can ? () => open("note") : undefined]] as [string, string, (() => void)?][]) : []),
     ...(lib.source || can ? ([["來源", lib.source || "—", can ? () => open("source") : undefined]] as [string, string, (() => void)?][]) : []),
+    // 以下只有管理員看得到（第五批）：到期日、觀看與下載次數。
+    ...(can ? ([["到期日", expireText(lib), () => open("expire")]] as [string, string, () => void][]) : []),
+    ...(can && lib.stats ? ([["觀看", `${lib.stats.views} 次（近 30 天 ${lib.stats.views30} 次）`], ...(it.kind === "link" ? [] : [["下載", `${lib.stats.downloads} 次（近 30 天 ${lib.stats.downloads30} 次）`]])] as [string, string][]) : []),
   ];
 }
 
@@ -111,6 +118,8 @@ export function LibrarySheets({ data, lib, sheet, files, onClose, reload }: { da
   if (sheet === "note") return <ParaSheet title="備註" label="備註" hint="給找檔案的人看的說明（搜尋也找得到）。" done="已更新備註" initial={lib.note} onClose={onClose} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { note: v }), reload())} />;
   if (sheet === "source") return <ParaSheet title="來源" label="來源" hint="這個素材是哪裡來的（例如：安麗公司 2026 新品發表）。" done="已更新來源" initial={lib.source} onClose={onClose} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { source: v }), reload())} />;
   if (sheet === "replace" && files) return <FileUploadSheet files={files} brands={[]} defaultBrands={[]} replace={{ id: it.id, name: it.name }} onClose={onClose} onDone={reload} />;
+  if (sheet === "expire") return <ExpireSheet name={it.name} initial={lib.expireOn ?? ""} onClose={onClose} onSave={(d) => (onClose(), void put({ expireOn: d }, d ? `到期日設成 ${d}` : "已取消到期日"))} />;
+  if (sheet === "log") return <FileLogSheet itemId={it.id} name={it.name} rows={lib.log ?? []} onClose={onClose} />;
   if (sheet === "versions")
     return (
       <BottomSheet onClose={onClose}>
@@ -149,6 +158,20 @@ export function LibraryMenuRows({ lib, isLink, canUpload, open, onReplace }: { l
       {/* 不能用的保持顯示、灰色：連結沒有版本。 */}
       <SheetRow leading={lead("cloud-upload-outline", !isLink && canUpload)} title="換新版" subtitle={isLink ? "連結請用「更換連結」" : canUpload ? "分享網址、留言、品牌都不變；舊版會留著" : "請用網頁版換新版"} disabled={isLink || !canUpload} onPress={onReplace} />
       <SheetRow leading={lead("time-outline", !isLink)} title="版本紀錄" subtitle={isLink ? "連結沒有版本" : `現在是第 ${lib.ver} 版`} disabled={isLink} onPress={() => open("versions")} />
+      <SheetRow leading={lead("hourglass-outline")} title="到期日" subtitle={expireText(lib)} onPress={() => open("expire")} />
+      <SheetRow leading={lead("list-outline")} title="操作紀錄" subtitle="誰在什麼時候改了什麼" onPress={() => open("log")} />
     </>
+  );
+}
+
+/** 設定到期日（第五批）：過了這一天，一般會員就看不到；「誰看得到」不會被改掉，延長或取消就恢復。按「儲存」才生效。 */
+function ExpireSheet({ name, initial, onClose, onSave }: { name: string; initial: string; onClose: () => void; onSave: (day: string) => void }) {
+  const [day, setDay] = useState(initial);
+  // 用 EditSheet：有改沒存就按上一頁／關閉時會問要不要儲存。
+  return (
+    <EditSheet title={`「${name}」的到期日`} onClose={onClose} onSave={() => onSave(day)} dirty={day !== initial} saveLabel={!day && initial ? "取消到期日" : "儲存"}>
+      <NoticeBox text="過了到期日，一般會員就看不到這個素材（清單、搜尋、分享連結、課程裡的引用都打不開），管理員照樣看得到。到期日當天還看得到。「誰看得到」的設定不會被改掉，之後延長或取消到期日就恢復。" />
+      <DateSelect label="到期日" value={day} onChange={setDay} />
+    </EditSheet>
   );
 }

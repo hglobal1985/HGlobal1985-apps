@@ -13,10 +13,12 @@ import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobTh
 import { isFileManager } from "./files-access.ts";
 import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
 
+import { LIVE_SQL, cleanExpireOn, fileLogs, fileStats, isExpired, logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
+import { FILE_AUD_LABEL as AUD_TXT } from "../contract/files.ts";
 const MB = 1024 * 1024;
 const nowIso = () => new Date().toISOString();
 const I_COLS = ITEM_COLS.split(", ").map((c) => `i.${c}`).join(", ");
-export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number; fm_folder?: string };
+export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number; fm_folder?: string; expire_on?: string };
 type MetaRow = { item_id: string; ftype: string; aud: string; ver: number; pages: number; note: string; source: string; told: number; ver_by: string | null; ver_name: string; ver_at: string | null; updated_at: string };
 
 // ---------- 誰可以做什麼 ----------
@@ -59,16 +61,19 @@ const brandStmts = (db: D1Database, itemId: string, ids: string[], sortAt: strin
   db.prepare("DELETE FROM file_brands WHERE item_id = ?").bind(itemId),
   ...(ids.length ? ids : [""]).map((b) => db.prepare("INSERT OR IGNORE INTO file_brands (item_id, brand_id, sort_at) VALUES (?, ?, ?)").bind(itemId, b, sortAt)),
 ];
+/** 過期的素材（到期日已過）一律當成「只有管理員」來數（一般會員看不到）。 */
+const AUD_NOW = "CASE WHEN m.expire_on != '' AND m.expire_on < ? THEN 'admin' ELSE m.aud END";
 /** 每個品牌、每種「誰看得到」各有幾個檔案（整站一份，30 秒內共用；有寫入就清掉）。 */
 let countMemo: { at: number; db: D1Database; v: Map<string, Partial<Record<FileAud, number>>> } | null = null;
 export const forgetFileCounts = () => void (countMemo = null);
 async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<FileAud, number>>>> {
   if (countMemo && countMemo.db === db && Date.now() - countMemo.at < 30_000) return countMemo.v;
-  const { results } = await db.prepare("SELECT b.brand_id AS b, m.aud AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, m.aud").all<{ b: string; a: FileAud; n: number }>();
+  const today = todayTw();
+  const { results } = await db.prepare(`SELECT b.brand_id AS b, ${AUD_NOW} AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, a`).bind(today).all<{ b: string; a: FileAud; n: number }>();
   const v = new Map<string, Partial<Record<FileAud, number>>>();
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
   // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
-  const all = await db.prepare("SELECT aud AS a, COUNT(*) AS n FROM file_meta GROUP BY aud").all<{ a: FileAud; n: number }>();
+  const all = await db.prepare(`SELECT ${AUD_NOW} AS a, COUNT(*) AS n FROM file_meta m GROUP BY a`).bind(today).all<{ a: FileAud; n: number }>();
   v.set("*", Object.fromEntries(all.results.map((r) => [r.a, r.n])));
   countMemo = { at: Date.now(), db, v };
   return v;
@@ -100,13 +105,14 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   const where: string[] = [byBrand ? "b.brand_id = ?" : "i.owner_sub = ?"];
   const args: unknown[] = [byBrand ? o.brand : FM_OWNER];
   if (!acc.edit) where.push(`m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")})`);
+  if (!acc.edit) (where.push(LIVE_SQL), args.push(todayTw())); // 過期的素材只有管理員看得到
   if (o.folder) (where.push("m.folder_id = ?"), args.push(o.folder));
   if (o.type) (where.push("m.ftype = ?"), args.push(o.type));
   const q = o.q.trim().slice(0, 60);
   if (q) (where.push("(i.name LIKE ? ESCAPE '\\' OR m.note LIKE ? ESCAPE '\\' OR m.source LIKE ? ESCAPE '\\')"), args.push(likeArg(q), likeArg(q), likeArg(q)));
   const tcol = byBrand ? "b.sort_at" : "i.created_at";
   const keyset = o.sort === "new" || o.sort === "old";
-  const order = o.sort === "new" ? `${tcol} DESC, i.id DESC` : o.sort === "old" ? `${tcol} ASC, i.id ASC` : o.sort === "name" ? "i.name COLLATE NOCASE ASC, i.id ASC" : "i.bytes DESC, i.id ASC";
+  const order = o.sort === "new" ? `${tcol} DESC, i.id DESC` : o.sort === "old" ? `${tcol} ASC, i.id ASC` : o.sort === "name" ? "i.name COLLATE NOCASE ASC, i.id ASC" : o.sort === "hot" ? "i.views DESC, i.id ASC" : "i.bytes DESC, i.id ASC";
   let after: { t: string; id: string } | null = null;
   let offset = 0;
   if (o.cursor) {
@@ -121,7 +127,7 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
     const a = [...args];
     if (after) (w.push(o.sort === "new" ? `(${tcol} < ? OR (${tcol} = ? AND i.id < ?))` : `(${tcol} > ? OR (${tcol} = ? AND i.id > ?))`), a.push(after.t, after.t, after.id));
     const take = Math.min(200, limit * 2);
-    const sql = `SELECT ${I_COLS}, m.ftype, m.aud, m.ver, m.pages, m.folder_id AS fm_folder, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
+    const sql = `SELECT ${I_COLS}, m.ftype, m.aud, m.ver, m.pages, m.folder_id AS fm_folder, m.expire_on, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
     const { results } = await ctx.db.prepare(sql).bind(...a).all<FileRow & { sort_t: string }>();
     more = results.length === take;
     for (const r of results) {
@@ -139,8 +145,9 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
 }
 const inMarks = (n: number) => Array.from({ length: n }, () => "?").join(", ");
 /** 資料列 → 畫面用的檔案（讀取網址、品牌、被幾個地方引用）。 */
-export async function toFileItems(ctx: Ctx, rows: FileRow[]): Promise<FileItem[]> {
+export async function toFileItems(ctx: Ctx, rows: FileRow[], manage = false): Promise<FileItem[]> {
   if (!rows.length) return [];
+  const today = todayTw();
   const ids = rows.map((r) => r.id);
   const brands = new Map<string, string[]>();
   const uses = new Map<string, number>();
@@ -153,7 +160,7 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[]): Promise<FileItem[]
     for (const r of b.results) brands.set(r.item_id, [...(brands.get(r.item_id) ?? []), r.brand_id]);
     for (const r of u.results) uses.set(r.item_id, r.n);
   }
-  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "" })));
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */
@@ -174,7 +181,7 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
         .prepare("SELECT (SELECT COUNT(*) FROM file_meta) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM file_blobs) AS bytes, (SELECT COALESCE(SUM(bytes), 0) FROM file_scan WHERE status = 'dup') AS saved, (SELECT COUNT(*) FROM file_trash) AS trash")
         .first<{ files: number; bytes: number; saved: number; trash: number }>()
     : null;
-  return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows), folders: [], ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
+  return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows, access.edit), folders: [], ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
 }
 /** 單一品牌（給品牌頁的標題、訂閱鈕）。 */
 export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<FileBrand | null> {
@@ -212,6 +219,7 @@ export async function createFileItem(db: D1Database, o: NewFileItem): Promise<st
     ...brandStmts(db, id, o.brands, at),
   ]);
   forgetFileCounts();
+  if (!o.told) await logFiles(db, o.by, [{ itemId: id, name, action: "upload", detail: AUD_TXT[o.aud].title }]); // 舊檔盤點收進來的（told）不記，量太大
   return id;
 }
 
@@ -338,27 +346,44 @@ export async function addFileLink(ctx: Ctx, s: Session, url: string, name: strin
     ...brandStmts(ctx.db, id, meta.brands, it.created_at),
   ]);
   forgetFileCounts();
+  await logFiles(ctx.db, s, [{ itemId: id, name: it.name, action: "link", detail: AUD_TXT[meta.aud].title }]);
   return id;
 }
 
 // ---------- 修改 ----------
 
 /** 改名稱、品牌、誰看得到、備註、來源（給了哪幾項就改哪幾項）。 */
-export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; note?: unknown; source?: unknown; pages?: unknown; durationSec?: unknown }): Promise<void> {
+export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; note?: unknown; source?: unknown; pages?: unknown; durationSec?: unknown; expireOn?: unknown }): Promise<void> {
   const db = ctx.db;
   const stmts: D1PreparedStatement[] = [];
+  const logs: LogEntry[] = [];
+  const log = (action: LogEntry["action"], detail = "") => logs.push({ itemId: it.id, name: it.name, action, detail });
   if (b.name !== undefined) {
     const name = cleanName(typeof b.name === "string" ? b.name : "");
     if (!name) fail(400, "invalid_request", "請輸入名稱");
     stmts.push(db.prepare("UPDATE locker_items SET name = ? WHERE id = ?").bind(name, it.id));
     stmts.push(db.prepare("UPDATE file_meta SET ftype = ? WHERE item_id = ? AND ? != 'link'").bind(fileTypeOf(name, it.mime), it.id, it.kind));
+    if (name !== it.name) log("rename", `改成「${name}」`);
   }
   if (b.aud !== undefined) {
     const lv = await levelFromBody(ctx, b.aud, b.rule);
     stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ?, level_pending = 0 WHERE id = ?").bind(lv.level, lv.rule, it.id));
     stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(lv.aud, it.id));
+    log("aud", `改成「${AUD_TXT[lv.aud].title}」`);
   }
-  if (b.brands !== undefined) stmts.push(...brandStmts(db, it.id, await cleanBrandIds(db, b.brands), it.created_at));
+  if (b.brands !== undefined) {
+    const ids = await cleanBrandIds(db, b.brands);
+    stmts.push(...brandStmts(db, it.id, ids, it.created_at));
+    const names = new Map((await allBrands(db)).map((x) => [x.id, x.name]));
+    log("brands", ids.map((x) => names.get(x) ?? x).join("、") || "未分類");
+  }
+  if (b.expireOn !== undefined) {
+    const d = cleanExpireOn(b.expireOn) ?? fail(400, "invalid_request", "到期日的格式不對");
+    stmts.push(db.prepare("UPDATE file_meta SET expire_on = ? WHERE item_id = ?").bind(d, it.id));
+    log("expire", d ? `到期日 ${d}` : "取消到期日");
+  }
+  if (b.note !== undefined) log("note");
+  if (b.source !== undefined) log("source");
   if (b.note !== undefined) stmts.push(db.prepare("UPDATE file_meta SET note = ? WHERE item_id = ?").bind(String(b.note ?? "").trim().slice(0, FM_NOTE_MAX), it.id));
   if (b.source !== undefined) stmts.push(db.prepare("UPDATE file_meta SET source = ? WHERE item_id = ?").bind(String(b.source ?? "").trim().slice(0, 200), it.id));
   if (b.pages !== undefined) stmts.push(db.prepare("UPDATE file_meta SET pages = ? WHERE item_id = ? AND pages = 0").bind(int(b.pages, 100000), it.id));
@@ -367,14 +392,18 @@ export async function updateFileItem(ctx: Ctx, it: ItemRow, b: { name?: unknown;
   stmts.push(db.prepare("UPDATE file_meta SET updated_at = ? WHERE item_id = ?").bind(nowIso(), it.id));
   await db.batch(stmts);
   forgetFileCounts();
+  await logFiles(db, ctx.session, logs);
 }
-/** 整批加上／拿掉品牌，或整批改誰看得到。 */
-export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown }): Promise<number> {
+/** 整批加上／拿掉品牌，或整批改誰看得到、到期日。 */
+export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; expireOn?: unknown }): Promise<number> {
   const db = ctx.db;
   const list = ids.slice(0, FM_BATCH_MAX);
   if (!list.length) return 0;
-  const { results } = await db.prepare(`SELECT id, created_at FROM locker_items WHERE owner_sub = ? AND id IN (${inMarks(list.length)})`).bind(FM_OWNER, ...list).all<{ id: string; created_at: string }>();
+  const { results } = await db.prepare(`SELECT id, created_at, name FROM locker_items WHERE owner_sub = ? AND id IN (${inMarks(list.length)})`).bind(FM_OWNER, ...list).all<{ id: string; created_at: string; name: string }>();
   const add = await cleanBrandIds(db, b.addBrands);
+  const exp = b.expireOn !== undefined ? (cleanExpireOn(b.expireOn) ?? fail(400, "invalid_request", "到期日的格式不對")) : null;
+  const bnames = new Map((await allBrands(db)).map((x) => [x.id, x.name]));
+  const logs: LogEntry[] = [];
   const drop = (Array.isArray(b.removeBrands) ? b.removeBrands : []).filter((x): x is string => typeof x === "string").slice(0, 20);
   const lv = b.aud !== undefined ? await levelFromBody(ctx, b.aud, b.rule) : null;
   const stmts: D1PreparedStatement[] = [];
@@ -387,10 +416,17 @@ export async function batchUpdateFiles(ctx: Ctx, ids: string[], b: { addBrands?:
     if (lv) {
       stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ?, level_pending = 0 WHERE id = ?").bind(lv.level, lv.rule, r.id));
       stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(lv.aud, r.id));
+      logs.push({ itemId: r.id, name: r.name, action: "aud", detail: `改成「${AUD_TXT[lv.aud].title}」` });
     }
+    if (exp !== null) {
+      stmts.push(db.prepare("UPDATE file_meta SET expire_on = ? WHERE item_id = ?").bind(exp, r.id));
+      logs.push({ itemId: r.id, name: r.name, action: "expire", detail: exp ? `到期日 ${exp}` : "取消到期日" });
+    }
+    if (add.length || drop.length) logs.push({ itemId: r.id, name: r.name, action: "brands", detail: [add.length ? `加上 ${add.map((x) => bnames.get(x) ?? x).join("、")}` : "", drop.length ? `拿掉 ${drop.map((x) => bnames.get(x) ?? x).join("、")}` : ""].filter(Boolean).join("；") });
   }
   for (let i = 0; i < stmts.length; i += 60) await db.batch(stmts.slice(i, i + 60));
   forgetFileCounts();
+  await logFiles(db, ctx.session, logs);
   return results.length;
 }
 
@@ -420,6 +456,7 @@ export async function replaceVersion(env: Env, db: D1Database, cur: ItemRow, blo
     await db.prepare("DELETE FROM file_versions WHERE id = ?").bind(v.id).run();
     await releaseBlob(env, db, v.blob_hash);
   }
+  await logFiles(db, by, [{ itemId: cur.id, name, action: "version", detail: `第 ${meta.ver + 1} 版` }]);
 }
 /** 回復成某一個舊版：等於用那一版的內容再「換新版」一次（版本號往上加，現在這一版也會留在紀錄裡）。 */
 export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, versionId: string, by: { sub: string; name: string }): Promise<void> {
@@ -428,6 +465,7 @@ export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, ver
   // 先把這一列拿掉（內容馬上會被項目接手，不會被當成沒人用）；順序＝先換、再刪紀錄。
   await replaceVersion(env, db, cur, blob, { name: v.name, mime: v.mime, width: v.width, height: v.height, durationSec: v.duration_sec, pages: v.pages }, by);
   await db.prepare("DELETE FROM file_versions WHERE id = ?").bind(v.id).run();
+  await logFiles(db, by, [{ itemId: cur.id, name: cur.name, action: "revert", detail: `用回「${v.name}」那一版` }]);
 }
 
 // ---------- 回收桶 ----------
@@ -435,6 +473,7 @@ export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, ver
 /** 丟進回收桶：整列搬到 file_trash（30 天內可還原；編號、留言、讚、逐字稿都還在）。回傳丟了幾個。 */
 export async function trashFiles(db: D1Database, ids: string[], by: { sub: string; name: string }): Promise<number> {
   let n = 0;
+  const logs: LogEntry[] = [];
   const purgeAt = new Date(Date.now() + FM_TRASH_DAYS * 86400_000).toISOString();
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
     const row = await db.prepare("SELECT * FROM locker_items WHERE id = ? AND owner_sub = ?").bind(id, FM_OWNER).first<Record<string, unknown>>();
@@ -447,9 +486,11 @@ export async function trashFiles(db: D1Database, ids: string[], by: { sub: strin
       db.prepare("DELETE FROM file_meta WHERE item_id = ?").bind(id),
       db.prepare("DELETE FROM file_brands WHERE item_id = ?").bind(id),
     ]);
+    logs.push({ itemId: id, name: String(row.name ?? ""), action: "trash" });
     n++;
   }
   if (n) forgetFileCounts();
+  await logFiles(db, by, logs);
   return n;
 }
 const colsMemo = new Map<string, Promise<Set<string>>>();
@@ -461,8 +502,9 @@ function insertOf(db: D1Database, table: "locker_items" | "file_meta", row: Reco
   return db.prepare(`INSERT OR IGNORE INTO ${table} (${keys.join(", ")}) VALUES (${inMarks(keys.length)})`).bind(...keys.map((k) => row[k] ?? null));
 }
 /** 從回收桶還原（回傳還原了幾個）。 */
-export async function restoreFiles(db: D1Database, ids: string[]): Promise<number> {
+export async function restoreFiles(db: D1Database, ids: string[], by?: LogBy): Promise<number> {
   let n = 0;
+  const logs: LogEntry[] = [];
   void colsMemo;
   const [itemCols, metaCols] = await Promise.all([colsOf(db, "locker_items"), colsOf(db, "file_meta")]);
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
@@ -479,14 +521,24 @@ export async function restoreFiles(db: D1Database, ids: string[]): Promise<numbe
     if (!a) continue;
     const b = insertOf(db, "file_meta", { ...meta, item_id: id }, metaCols);
     await db.batch([a, ...(b ? [b] : []), ...brandStmts(db, id, t.brands ? t.brands.split(",") : [], String(row.created_at ?? nowIso())), db.prepare("DELETE FROM file_trash WHERE item_id = ?").bind(id)]);
+    logs.push({ itemId: id, name: String(row.name ?? ""), action: "restore" });
     n++;
   }
   if (n) forgetFileCounts();
+  await logFiles(db, by, logs);
   return n;
 }
 /** 永久刪除回收桶裡的項目：連同留言、讚、逐字稿、舊版一起清掉；檔案本體沒有別人在用才真的刪。 */
-export async function purgeTrash(env: Env, db: D1Database, ids: string[]): Promise<number> {
+export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: LogBy): Promise<number> {
   let n = 0;
+  const logs: LogEntry[] = [];
+  const nameOf = (row: string) => {
+    try {
+      return String((JSON.parse(row) as { name?: unknown }).name ?? "");
+    } catch {
+      return "";
+    }
+  };
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
     const t = await db.prepare("SELECT blob_hash, row FROM file_trash WHERE item_id = ?").bind(id).first<{ blob_hash: string | null; row: string }>();
     if (!t) continue;
@@ -503,8 +555,12 @@ export async function purgeTrash(env: Env, db: D1Database, ids: string[]): Promi
     // 逐字稿用的暫存聲音小段（永久保存的 YouTube 聲音檔 yt-audio/ 不刪）。
     if (env.MEDIA) for (const a of audio.results) if (!a.r2_key.startsWith("yt-audio/") && !a.r2_key.startsWith("blob/")) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
     for (const h of new Set([t.blob_hash, ...versions.map((v) => v.blob_hash)])) await releaseBlob(env, db, h);
+    // 每天的統計跟著刪；操作紀錄留著（誰在什麼時候永久刪了什麼，查得到）。
+    await db.prepare("DELETE FROM file_stat_days WHERE item_id = ?").bind(id).run().catch(() => undefined);
+    logs.push({ itemId: id, name: nameOf(t.row), action: "purge", detail: by ? "" : "回收桶滿 30 天自動清除" });
     n++;
   }
+  await logFiles(db, by ?? { sub: "", name: "系統" }, logs);
   return n;
 }
 /** 排程：回收桶裡過期（超過 30 天）的自動清掉，一輪最多 20 個。 */
@@ -579,6 +635,7 @@ export async function fileUses(db: D1Database, itemId: string): Promise<FileUse[
 export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promise<FileDetail> {
   const db = ctx.db;
   const me = ctx.session?.sub ?? "";
+  const extra = manage ? await Promise.all([fileStats(db, it.id), fileLogs(db, { itemId: it.id, limit: 15 })]).catch(() => null) : null;
   const [meta, brandIds, brands, uses, versions] = await Promise.all([
     metaRow(db, it.id),
     db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(it.id).all<{ brand_id: string }>(),
@@ -615,6 +672,7 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     versions: vers,
     can: { manage },
     iwork: iworkAppOf(it.name),
+    ...(manage ? { expireOn: (meta as { expire_on?: string } | null)?.expire_on ?? "", expired: isExpired((meta as { expire_on?: string } | null)?.expire_on), ...(extra ? { stats: extra[0], log: extra[1].rows } : {}) } : {}),
   };
 }
 

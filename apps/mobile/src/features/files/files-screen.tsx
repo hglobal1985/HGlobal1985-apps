@@ -33,7 +33,7 @@ import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./fil
  */
 type View_ = "grid" | "list";
 const TYPE_TABS: { key: "all" | FileType; label: string }[] = [{ key: "all", label: "全部" }, ...FILE_TYPES.map((t) => ({ key: t, label: FILE_TYPE_LABEL[t] }))];
-const SORTS: FileSort[] = ["new", "old", "name", "big"];
+const SORTS: FileSort[] = ["new", "hot", "old", "name", "big"];
 const WEB = Platform.OS === "web";
 
 /** 一頁一頁讀清單；key 變了就從頭讀。快到底時會先把下一批讀好（操作要絲滑）。 */
@@ -240,7 +240,7 @@ export function FilesScreen() {
               }
               meta={
                 <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {[fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
+                  {[it.expired ? "已過期" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
                 </AppText>
               }
               actions={manage ? <Icon name={audIcon(it.aud) as never} size={18} color={c.textMuted} /> : undefined}

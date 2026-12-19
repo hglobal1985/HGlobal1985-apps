@@ -10,6 +10,8 @@ import { FM_FOLDER_DEPTH, FM_FOLDER_MAX, FM_FOLDER_NAME_MAX, FM_OWNER, type File
 import { cleanLockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { type Ctx, type Session, fail } from "./base.ts";
+import { logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
+import { FILE_AUD_LABEL as AUD_TXT } from "../contract/files.ts";
 import { audsFor, fmAccess, forgetFileCounts, levelFromBody } from "./files.ts";
 import { type Access, canSeeRow, cleanName, lockerId } from "./locker.ts";
 
@@ -55,7 +57,7 @@ async function toFolders(ctx: Ctx, acc: Access, rows: FolderRow[], all: FolderRo
   const counts = new Map<string, number>();
   for (let i = 0; i < rows.length; i += 80) {
     const ch = rows.slice(i, i + 80).map((r) => r.id);
-    const { results } = await ctx.db.prepare(`SELECT folder_id, aud, COUNT(*) AS n FROM file_meta WHERE folder_id IN (${ch.map(() => "?").join(", ")}) GROUP BY folder_id, aud`).bind(...ch).all<{ folder_id: string; aud: FileAud; n: number }>();
+    const { results } = await ctx.db.prepare(`SELECT folder_id, CASE WHEN expire_on != '' AND expire_on < ? THEN 'admin' ELSE aud END AS aud, COUNT(*) AS n FROM file_meta WHERE folder_id IN (${ch.map(() => "?").join(", ")}) GROUP BY folder_id, 2`).bind(todayTw(), ...ch).all<{ folder_id: string; aud: FileAud; n: number }>();
     for (const r of results) if (auds.includes(r.aud)) counts.set(r.folder_id, (counts.get(r.folder_id) ?? 0) + r.n);
   }
   return rows.map((f) => ({ id: f.id, name: f.name, parentId: f.parent_id, aud: f.aud, ...(acc.edit && f.aud === "custom" ? { rule: cleanLockerRule(f.level_rule) } : {}), count: counts.get(f.id) ?? 0, subs: all.filter((x) => x.parent_id === f.id && seen(acc, x)).length }));
@@ -109,6 +111,7 @@ export async function createFolder(ctx: Ctx, s: Session, b: { name?: unknown; pa
   const id = lockerId();
   await db.prepare("INSERT INTO file_folders (id, parent_id, name, aud, level, level_rule, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, parentId, name, lv.aud, lv.level, lv.rule, s.sub).run();
   forgetFolders();
+  await logFiles(db, s, [{ itemId: `folder:${id}`, name, action: "folder_new", detail: AUD_TXT[lv.aud].title }]);
   return { id };
 }
 /** 改名、搬到別的資料夾、改誰看得到（＝套用到裡面含子資料夾的全部檔案與子資料夾）。 */
@@ -144,10 +147,11 @@ export async function updateFolder(ctx: Ctx, id: string, b: { name?: unknown; pa
   for (let i = 0; i < stmts.length; i += 40) await db.batch(stmts.slice(i, i + 40));
   forgetFolders();
   forgetFileCounts();
+  await logFiles(db, ctx.session, [{ itemId: `folder:${id}`, name, action: "folder_edit", detail: [name !== cur.name ? `改名（原本「${cur.name}」）` : "", parentId !== cur.parent_id ? "搬到別的資料夾" : "", b.aud !== undefined ? `誰看得到改成「${AUD_TXT[(await folderRow(db, id))?.aud ?? cur.aud].title}」，套用到裡面 ${files} 個檔案` : ""].filter(Boolean).join("；") }]);
   return { ok: true, files };
 }
 /** 刪除資料夾：裡面的檔案和子資料夾移到上一層（不刪任何檔案）。 */
-export async function deleteFolder(db: D1Database, id: string): Promise<{ ok: true; moved: number }> {
+export async function deleteFolder(db: D1Database, id: string, by?: LogBy): Promise<{ ok: true; moved: number }> {
   const cur = (await folderRow(db, id)) ?? fail(404, "not_found", "找不到這個資料夾");
   const moved = (await db.prepare("SELECT COUNT(*) AS n FROM file_meta WHERE folder_id = ?").bind(id).first<{ n: number }>())?.n ?? 0;
   // 子資料夾移上去後撞名：加上原資料夾的名稱。
@@ -163,15 +167,20 @@ export async function deleteFolder(db: D1Database, id: string): Promise<{ ok: tr
   stmts.push(db.prepare("DELETE FROM file_folders WHERE id = ?").bind(id));
   await db.batch(stmts);
   forgetFolders();
+  await logFiles(db, by, [{ itemId: `folder:${id}`, name: cur.name, action: "folder_del", detail: `裡面 ${moved} 個檔案移到上一層` }]);
   return { ok: true, moved };
 }
 /** 把檔案搬進資料夾（''＝移出資料夾）。權限不變。 */
-export async function moveFiles(db: D1Database, ids: string[], folderId: string): Promise<number> {
-  if (folderId && !(await folderRow(db, folderId))) fail(404, "not_found", "找不到這個資料夾");
+export async function moveFiles(db: D1Database, ids: string[], folderId: string, by?: LogBy): Promise<number> {
+  const dest = folderId ? ((await folderRow(db, folderId)) ?? fail(404, "not_found", "找不到這個資料夾")) : null;
   let n = 0;
+  const logs: LogEntry[] = [];
   for (let i = 0; i < ids.length; i += 80) {
     const ch = ids.slice(i, i + 80);
     n += (await db.prepare(`UPDATE file_meta SET folder_id = ? WHERE item_id IN (${ch.map(() => "?").join(", ")})`).bind(folderId, ...ch).run()).meta?.changes ?? 0;
+    const names = await db.prepare(`SELECT id, name FROM locker_items WHERE owner_sub = ? AND id IN (${ch.map(() => "?").join(", ")})`).bind(FM_OWNER, ...ch).all<{ id: string; name: string }>();
+    for (const r of names.results) logs.push({ itemId: r.id, name: r.name, action: "move", detail: dest ? `搬到「${dest.name}」` : "移出資料夾" });
   }
+  await logFiles(db, by, logs);
   return n;
 }

@@ -371,3 +371,77 @@ test("預覽版：會員雲頻道照舊存在自己的位置（正式站的舊�
   assert.ok(r2.objects.has(row.r2_key));
   assert.match((await startLockerUpload(env, env.DB, { owner: "m-a", name: "b.mp4", mime: "video/mp4", size: 10 })).key, /^locker\/m-a\//);
 });
+
+test("檔案總管第五批：到期日（過期只有管理員看得到）、觀看與下載次數、操作紀錄", async () => {
+  const { env, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  const a = (await upload(admin, bytes("會到期的活動簡報"), { name: "活動.pdf", mime: "application/pdf" })) as { id: string };
+  const b = (await upload(admin, bytes("長期素材"), { name: "長期.pdf", mime: "application/pdf" })) as { id: string };
+  const names = async (token?: string, q = "") => (await call<FileList>("GET", `/files/list${q}`, token)).data.items.map((i) => i.name).sort();
+  assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"]);
+
+  // 到期日：格式不對擋下；設成昨天＝已過期
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "2026-02-30" })).status, 400);
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, student, { expireOn: "2030-01-01" })).status, 403);
+  const tw = (shift: number) => new Date(Date.now() + 8 * 3600_000 + shift * 86400_000).toISOString().slice(0, 10);
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(0) })).status, 200);
+  assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"], "到期日當天還看得到");
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(-1) })).status, 200);
+  assert.deepEqual(await names(student), ["長期.pdf"], "過期：一般會員的清單沒有");
+  assert.equal((await call("GET", `/locker/item/${a.id}`, student)).status, 404, "過期：檔案頁也打不開");
+  const mine = (await call<FileList>("GET", "/files/list", admin)).data.items.find((i) => i.id === a.id)!;
+  assert.equal(mine.expired, true, "管理員照樣看得到，而且標示已過期");
+  const { forgetFileCounts } = await import("../src/core/files.ts");
+  forgetFileCounts();
+  assert.equal((await call<FileHome>("GET", "/files/home", student)).data.total, 1, "數量也不算過期的");
+  assert.equal((await call<FileHome>("GET", "/files/home", admin)).data.total, 2);
+  const exp = await call<{ rows: { id: string; expired: boolean; daysLeft: number }[] }>("GET", "/files/admin/expiring", admin);
+  assert.deepEqual(exp.data.rows.map((r) => [r.id, r.expired, r.daysLeft]), [[a.id, true, -1]]);
+  assert.equal((await call("GET", "/files/admin/expiring", student)).status, 403);
+  // 延長就恢復（誰看得到沒有被改掉）
+  assert.equal((await call("POST", "/files/batch", admin, { ids: [a.id], expireOn: tw(20) })).status, 200);
+  assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"]);
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "" })).status, 200);
+  assert.equal((await call<{ rows: unknown[] }>("GET", "/files/admin/expiring", admin)).data.rows.length, 0);
+
+  // 觀看與下載次數
+  for (let i = 0; i < 3; i++) assert.equal((await call("GET", `/locker/item/${b.id}`, student)).status, 200);
+  const page = (await call<LockerItemPage>("GET", `/locker/item/${b.id}`, student)).data;
+  assert.equal(page.library!.stats, undefined, "統計只給管理員");
+  assert.equal(page.library!.log, undefined);
+  const dlUrl = `${page.item.url}&dl=1`;
+  assert.ok(page.item.url);
+  for (const range of [undefined, "bytes=0-3", "bytes=4-"]) {
+    const res = await handleApi(new Request(`https://learn.test${dlUrl}`, { headers: range ? { range } : {} }), env);
+    assert.ok(res.status === 200 || res.status === 206, String(res.status));
+    await res.arrayBuffer();
+  }
+  await new Promise((r) => setTimeout(r, 30));
+  const lib = (await call<LockerItemPage>("GET", `/locker/item/${b.id}`, admin)).data.library!;
+  assert.equal(lib.stats!.views >= 4, true);
+  assert.equal(lib.stats!.views30 >= 4, true);
+  assert.equal(lib.stats!.downloads, 2, "從頭開始的才算（續傳的後段不重複算）");
+  assert.deepEqual((await names(student, "?sort=hot"))[0] !== undefined, true);
+  assert.equal((await call<FileList>("GET", "/files/list?sort=hot", student)).data.items[0]!.id, b.id, "最多人看排最前面");
+
+  // 操作紀錄
+  assert.equal((await call("PUT", `/locker/items/${b.id}`, admin, { name: "長期素材.pdf", aud: "platinum" })).status, 200);
+  const f = await call<{ id: string }>("POST", "/files/folders", admin, { name: "活動" });
+  assert.equal((await call("POST", "/files/batch", admin, { ids: [b.id], folder: f.data.id })).status, 200);
+  assert.equal((await call("POST", "/files/trash", admin, { ids: [b.id] })).status, 200);
+  assert.equal((await call("POST", "/files/admin/trash/restore", admin, { ids: [b.id] })).status, 200);
+  const log = await call<{ rows: { action: string; name: string; detail: string; byName: string }[]; next: number | null }>("GET", `/files/admin/log?item=${b.id}`, admin);
+  assert.deepEqual(log.data.rows.map((r) => r.action), ["restore", "trash", "move", "aud", "rename", "upload"]);
+  assert.match(log.data.rows[3]!.detail, /寰宇白金以上/);
+  assert.match(log.data.rows[2]!.detail, /活動/);
+  assert.ok(log.data.rows[0]!.byName);
+  const all = await call<{ rows: { action: string }[] }>("GET", "/files/admin/log", admin);
+  assert.ok(all.data.rows.some((r) => r.action === "folder_new") && all.data.rows.some((r) => r.action === "expire"));
+  assert.equal((await call("GET", "/files/admin/log", student)).status, 403);
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${b.id}`, admin)).data.library!.log!.length, 6);
+  // 永久刪除：紀錄留著
+  assert.equal((await call("POST", "/files/trash", admin, { ids: [b.id] })).status, 200);
+  assert.equal((await call("POST", "/files/admin/trash/purge", admin, { ids: [b.id] })).status, 200);
+  assert.equal((await call<{ rows: { action: string }[] }>("GET", `/files/admin/log?item=${b.id}`, admin)).data.rows[0]!.action, "purge");
+});

@@ -1,8 +1,9 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
-import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileHome, type FileScan, type FileTrashRow } from "@/api/client";
+import { Pressable, View } from "react-native";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileScan, type FileTrashRow } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
+import { FileLogList } from "@/features/files/file-log";
 import { sizeOf } from "@/features/files/file-util";
 import { dateOnly } from "@/features/locker/locker-util";
 import { canUseSuperPage } from "@/features/perm/access";
@@ -25,13 +26,16 @@ export default function FilesAdminScreen() {
   const home = useApi<FileHome>(ok ? "/files/home" : null);
   const trash = useApi<{ rows: FileTrashRow[] }>(ok ? "/files/admin/trash" : null);
   const scan = useApi<FileScan>(ok ? "/files/admin/scan" : null);
+  // 第五批：快到期與已到期、操作紀錄（這兩塊讀不到不擋整頁）。
+  const expiring = useApi<{ rows: FileExpiring[] }>(ok ? "/files/admin/expiring" : null);
+  const log = useApi<{ rows: FileLogRow[]; next: number | null }>(ok ? "/files/admin/log" : null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
   if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有檔案總管的管理員可以使用" /></Screen>;
   if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
   const st = run ?? scan.data;
   const stats = home.data.stats;
-  const reloadAll = () => (home.reload(), trash.reload(), scan.reload());
+  const reloadAll = () => (home.reload(), trash.reload(), scan.reload(), expiring.reload(), log.reload());
   // 舊檔盤點：一批一批做（每批最多約 20 秒），做到沒有剩下為止；中途離開也沒關係，下次接著做。
   const startScan = async (retry = false) => {
     setBusy(true);
@@ -76,6 +80,25 @@ export default function FilesAdminScreen() {
           <Button variant="secondary" label="把沒成功的再試一次" icon="refresh-outline" disabled={busy || !st.failed} onPress={() => void startScan(true)} fullWidth />
         </Card>
       </Section>
+      <Section title={`快到期與已到期（${expiring.data?.rows.length ?? 0}）`}>
+        <Card>
+          <AppText tone="muted">有設到期日的素材：已經過期的，和 30 天內會到期的。過期後一般會員就看不到（管理員照樣看得到）；點一下可以打開檔案，在「設定 › 到期日」延長或取消。</AppText>
+          {expiring.data?.rows.length ? (
+            expiring.data.rows.map((r) => (
+              <Pressable key={r.id} accessibilityRole="link" accessibilityLabel={`打開 ${r.name}`} onPress={() => router.push(`/f/${r.id}` as never)} style={({ pressed }) => ({ minHeight: 52, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border, opacity: pressed ? 0.6 : 1 })}>
+                <Icon name={r.expired ? "hourglass" : "hourglass-outline"} size={22} color={r.expired ? c.danger : c.accent} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <AppText numberOfLines={1} style={{ fontWeight: "600" }}>{r.name}</AppText>
+                  <AppText variant="caption" numberOfLines={1} style={{ color: r.expired ? c.danger : c.textMuted }}>{r.expired ? `已過期 ${-r.daysLeft} 天（${r.expireOn}）` : r.daysLeft === 0 ? `今天到期（${r.expireOn}）` : `還有 ${r.daysLeft} 天到期（${r.expireOn}）`}</AppText>
+                </View>
+                <Icon name="chevron-forward" size={18} color={c.textMuted} />
+              </Pressable>
+            ))
+          ) : (
+            <AppText tone="muted">{expiring.error ? "讀不到，請重新整理再試。" : "目前沒有快到期或已過期的素材。"}</AppText>
+          )}
+        </Card>
+      </Section>
       <Section title={`回收桶（${trash.data.rows.length}）`}>
         <Card>
           <AppText tone="muted">刪除的檔案會先放在這裡 {FM_TRASH_DAYS} 天，期間可以還原（編號、分享網址、留言、逐字稿都還在）；時間到了自動永久刪除。</AppText>
@@ -99,6 +122,12 @@ export default function FilesAdminScreen() {
           ) : (
             <AppText tone="muted">回收桶是空的。</AppText>
           )}
+        </Card>
+      </Section>
+      <Section title="操作紀錄">
+        <Card>
+          <AppText tone="muted">誰在什麼時候上傳、改名、改誰看得到、換新版、刪除、還原。紀錄只能看，不能修改或刪除（檔案被永久刪除後紀錄仍然留著）。</AppText>
+          {log.data ? <FileLogList key={log.data.rows[0]?.id ?? 0} initial={log.data} /> : <AppText tone="muted">{log.error ? "讀不到，請重新整理再試。" : "讀取中…"}</AppText>}
         </Card>
       </Section>
     </Screen>

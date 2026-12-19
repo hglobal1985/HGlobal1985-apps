@@ -97,9 +97,13 @@ export type FileItem = LockerItem & {
   uses: number;
   /** 所在的資料夾（沒有＝空字串）。 */
   folderId: string;
+  /** 到期日（台灣日期 YYYY-MM-DD；只給管理員；沒有設＝不帶）。 */
+  expireOn?: string;
+  /** 已經過期（只有管理員會看到過期的檔案）。 */
+  expired?: boolean;
 };
-export type FileSort = "new" | "old" | "name" | "big";
-export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小" };
+export type FileSort = "new" | "old" | "name" | "big" | "hot";
+export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小", hot: "最多人看" };
 export type FileHome = {
   /** 這個人看得到的檔案總數（自訂條件的只算給管理員）。 */
   total: number;
@@ -141,7 +145,21 @@ export type FileDetail = {
   can: { manage: boolean };
   /** Keynote／Pages／Numbers：要用哪個 App 開（不能線上看）。 */
   iwork?: string | null;
+  /** 以下只給管理員：到期日（''＝不會到期）、是不是已經過期、觀看與下載統計、最近的操作紀錄。 */
+  expireOn?: string;
+  expired?: boolean;
+  stats?: FileStats;
+  log?: FileLogRow[];
 };
+/** 觀看與下載統計（第五批）：總數與近 30 天。觀看＝檔案頁被打開的次數。 */
+export type FileStats = { views: number; downloads: number; views30: number; downloads30: number };
+/** 操作紀錄（第五批）。 */
+export const FILE_LOG_ACTIONS = ["upload", "link", "rename", "aud", "brands", "note", "source", "expire", "version", "revert", "trash", "restore", "purge", "move", "folder_new", "folder_edit", "folder_del"] as const;
+export type FileLogAction = (typeof FILE_LOG_ACTIONS)[number];
+export const FILE_LOG_LABEL: Record<FileLogAction, string> = { upload: "上傳", link: "新增連結", rename: "改名", aud: "改誰看得到", brands: "改品牌", note: "改備註", source: "改來源", expire: "改到期日", version: "換新版", revert: "回復舊版", trash: "丟進回收桶", restore: "從回收桶還原", purge: "永久刪除", move: "搬到資料夾", folder_new: "新增資料夾", folder_edit: "修改資料夾", folder_del: "刪除資料夾" };
+export type FileLogRow = { id: number; itemId: string; name: string; action: FileLogAction; detail: string; byName: string; at: string };
+/** 快到期／已到期的檔案（管理頁）。daysLeft＝還有幾天（負的＝過期幾天）。 */
+export type FileExpiring = { id: string; name: string; expireOn: string; expired: boolean; daysLeft: number };
 export type FileTrashRow = { id: string; name: string; bytes: number; byName: string; deletedAt: string; purgeAt: string; thumbUrl: string | null; brands: string[] };
 /** 開始上傳的回覆：四種其中一種。 */
 export type FileUploadStart =

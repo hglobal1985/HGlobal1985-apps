@@ -31,6 +31,7 @@ import { assertCentralCenters } from "../core/course-fields.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
 import { FM_OWNER } from "../contract/files.ts";
+import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
 import { blobRow, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
@@ -709,8 +710,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const viewer = ctx.session;
       const { access, full, viaShare } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
+      // 檔案總管的素材過了到期日：一般會員看不到（管理員照樣看得到；杜杜龍 2026-12-19 第五批）。
+      if (lib && !access.edit && isExpired((await ctx.db.prepare("SELECT expire_on FROM file_meta WHERE item_id = ?").bind(it.id).first<{ expire_on: string }>().catch(() => null))?.expire_on)) fail(404, "expired", "這個素材已經過了使用期限，不再提供");
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
+      if (lib) {
+        const day = bumpViewDay(ctx.db, it.id);
+        if (ctx.defer) ctx.defer(day);
+      }
       const [ownerCode, uploaderInvite] = await Promise.all([codeP, upCodeP]);
       // AI 逐字稿（杜杜龍 2026-12-16）：打開的才給看的人文字；上傳者另外拿到狀態與今天的分鐘數。
       const isUp = lib ? access.edit : !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub);
@@ -1067,6 +1074,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 只有照片、影片、聲音可以直接在頁面上顯示；其他類型（含 HTML、SVG）一律當成下載，不讓瀏覽器執行，避免有人上傳帶程式碼的檔案。
       const inline = /^(image\/(jpeg|png|webp|avif|gif)|video\/(mp4|webm|quicktime)|audio\/(mp4|mpeg|aac|x-m4a|ogg|wav))$/.test(stored);
       const dl = ctx.url.searchParams.get("dl") === "1" || !inline;
+      // 下載次數（檔案總管的檔案；只算明確按下載的、從頭開始的那一次請求，續傳的後面幾段不重複算）。
+      if (ctx.url.searchParams.get("dl") === "1" && key.startsWith("blob/") && !/\.t\.jpg$/.test(key) && (!ranged || m?.[1] === "0")) {
+        const count = bumpDownload(ctx.db, key);
+        if (ctx.defer) ctx.defer(count);
+      }
       const name = (ctx.url.searchParams.get("n") ?? "").replace(/[\r\n"]/g, "").slice(0, 200) || key.split("/").pop()!;
       const base: Record<string, string> = {
         "content-type": inline ? stored : "application/octet-stream",

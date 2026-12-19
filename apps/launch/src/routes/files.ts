@@ -6,7 +6,8 @@ import { runScan, scanStatus } from "../core/files-scan.ts";
 import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
-import type { FileFolder } from "../contract/files.ts";
+import type { FileExpiring, FileFolder, FileLogRow } from "../contract/files.ts";
+import { expiringFiles, fileLogs } from "../core/file-stats.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
@@ -30,18 +31,18 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const brandRaw = str(p.get("brand"), 40);
       const brand = brandRaw === FM_NO_BRAND ? "" : brandRaw || null;
       const type = (FILE_TYPES as readonly string[]).includes(p.get("type") ?? "") ? (p.get("type") as FileType) : null;
-      const sort = (["new", "old", "name", "big"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
+      const sort = (["new", "old", "name", "big", "hot"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
       const folderId = str(p.get("folder"), 40);
       const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q: str(p.get("q"), 60), sort, cursor: p.get("cursor") });
       if (folderId) {
         // 資料夾頁：看不到這個資料夾（或上面某一層）＝找不到。
         const view = await folderView(ctx, folderId, access);
         if (!view) return fail(404, "not_found", "找不到這個資料夾，或你沒有權限看");
-        return { items: await toFileItems(ctx, rows), next, can: { manage: access.edit }, ...(p.get("cursor") ? {} : { folder: view }) };
+        return { items: await toFileItems(ctx, rows, access.edit), next, can: { manage: access.edit }, ...(p.get("cursor") ? {} : { folder: view }) };
       }
       // 未分類只給管理員整理用。
       if (brand === "" && !access.edit) return { items: [], next: null, can: { manage: false }, brand: null };
-      return { items: await toFileItems(ctx, rows), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
+      return { items: await toFileItems(ctx, rows, access.edit), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
     },
   ],
   [
@@ -89,10 +90,10 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     /^\/files\/batch$/,
     // 多選批次：加上／拿掉品牌、改誰看得到。
     async (ctx) => {
-      await requireFileManager(ctx);
-      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown }>(ctx.req);
+      const s = await requireFileManager(ctx);
+      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown; expireOn?: unknown }>(ctx.req);
       // folder＝搬進這個資料夾（空字串＝移出資料夾）；權限不變。
-      if (typeof b.folder === "string") return { ok: true, count: await moveFiles(ctx.db, idsOf(b.ids), str(b.folder, 40)) };
+      if (typeof b.folder === "string") return { ok: true, count: await moveFiles(ctx.db, idsOf(b.ids), str(b.folder, 40), s) };
       return { ok: true, count: await batchUpdateFiles(ctx, idsOf(b.ids), b) };
     },
   ],
@@ -114,14 +115,14 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   // 改名、搬移、改誰看得到（改權限＝套用到裡面含子資料夾的全部檔案）。
   ["PUT", /^\/files\/folders\/([\w-]{1,40})$/, async (ctx, [id]) => (await requireFileManager(ctx), updateFolder(ctx, id!, await readJson(ctx.req)))],
   // 刪除資料夾：不刪檔案，裡面的東西移到上一層。
-  ["DELETE", /^\/files\/folders\/([\w-]{1,40})$/, async (ctx, [id]) => (await requireFileManager(ctx), deleteFolder(ctx.db, id!))],
+  ["DELETE", /^\/files\/folders\/([\w-]{1,40})$/, async (ctx, [id]) => deleteFolder(ctx.db, id!, await requireFileManager(ctx))],
   ["GET", /^\/files\/admin\/trash$/, async (ctx): Promise<{ rows: FileTrashRow[] }> => (await requireFileManager(ctx), { rows: await listTrash(ctx) })],
   [
     "POST",
     /^\/files\/admin\/trash\/restore$/,
     async (ctx) => {
-      await requireFileManager(ctx);
-      return { ok: true, count: await restoreFiles(ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids)) };
+      const s = await requireFileManager(ctx);
+      return { ok: true, count: await restoreFiles(ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids), s) };
     },
   ],
   [
@@ -129,8 +130,8 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     /^\/files\/admin\/trash\/purge$/,
     // 永久刪除（救不回來；畫面用 confirmDanger 要打 ok）。
     async (ctx) => {
-      await requireFileManager(ctx);
-      return { ok: true, count: await purgeTrash(ctx.env, ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids)) };
+      const s = await requireFileManager(ctx);
+      return { ok: true, count: await purgeTrash(ctx.env, ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids), s) };
     },
   ],
   [
@@ -150,6 +151,18 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     // 訂閱／取消訂閱品牌（登入會員；按了就生效）。
     async (ctx, [id]) => toggleBrandSub(ctx, requireMember(ctx), id!),
   ],
+  // ---------- 第五批：操作紀錄、快到期與已到期（core/file-stats.ts） ----------
+  [
+    "GET",
+    /^\/files\/admin\/log$/,
+    // 操作紀錄（新到舊）：item＝只看某一個檔案；before＝上一頁最後一筆的編號。
+    async (ctx): Promise<{ rows: FileLogRow[]; next: number | null }> => {
+      await requireFileManager(ctx);
+      const p = ctx.url.searchParams;
+      return fileLogs(ctx.db, { itemId: str(p.get("item"), 60) || undefined, before: Number(p.get("before")) || undefined });
+    },
+  ],
+  ["GET", /^\/files\/admin\/expiring$/, async (ctx): Promise<{ rows: FileExpiring[] }> => (await requireFileManager(ctx), { rows: await expiringFiles(ctx.db) })],
   ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],
   [
     "POST",

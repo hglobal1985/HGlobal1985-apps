@@ -39,7 +39,8 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   locker_members: ["owner_sub", "member_sub", "member_name", "member_avatar", "added_at"],
   // 檔案總管（杜杜龍 2026-12-19）：檔案本體在 R2 的 blob/，這裡備份「哪個指紋是哪個檔」與品牌、版本、哪裡在用。
   file_blobs: ["hash", "r2_key", "thumb_key", "bytes", "mime", "created_at"],
-  file_meta: ["item_id", "ftype", "aud", "ver", "pages", "note", "source", "ver_name", "ver_at", "updated_at", "folder_id"],
+  file_meta: ["item_id", "ftype", "aud", "ver", "pages", "note", "source", "ver_name", "ver_at", "updated_at", "folder_id", "expire_on", "downloads"],
+  file_log: ["id", "item_id", "name", "action", "detail", "by_sub", "by_name", "at"],
   file_folders: ["id", "parent_id", "name", "aud", "level", "level_rule", "created_by", "created_at"],
   file_brands: ["item_id", "brand_id", "sort_at"],
   file_versions: ["id", "item_id", "ver", "blob_hash", "name", "mime", "bytes", "by_name", "uploaded_at", "replaced_at"],
