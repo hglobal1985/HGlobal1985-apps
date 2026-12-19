@@ -242,6 +242,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <SheetRow leading={<Icon name="swap-horizontal-outline" size={22} color={lockerUploadSupported ? c.accent : c.textMuted} />} title="更換檔案" subtitle={lockerUploadSupported ? "分享網址、留言都不變" : "請用網頁版更換檔案"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void swapFile())} />
           )}
           <SheetRow leading={lead("trash-outline", true)} title={lib ? "刪除（丟進回收桶）" : "刪除"} subtitle={lib ? "30 天內可以還原" : undefined} chevron={false} onPress={() => (setSheet(null), void del())} />
+          {/* 所有上拉選單一致：底部固定「關閉」鈕。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
         </BottomSheet>
       ) : null}
       {sheet === "tr" ? (
