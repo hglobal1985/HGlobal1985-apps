@@ -294,7 +294,9 @@ export async function rawUrl(env: Env, key: string | null, opts: { name?: string
   if (!key || !secret) return null;
   const exp = Math.floor(Date.now() / 1000 / DAY) * DAY + 2 * DAY;
   const sig = await hmac(secret, `${key}|${exp}`);
-  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${exp}&s=${sig}${opts.name ? `&n=${encodeURIComponent(opts.name)}` : ""}${opts.download ? "&dl=1" : ""}`;
+  // 舊的封面檔名（沒有版本段）多帶 v=2：2026-12-19 以前同檔名蓋掉新封面、舊圖被快取住，網址變了才會拿到新圖（新封面一律換新檔名，見 freshThumbKey）。
+  const v = /^blob\/[0-9a-f]{2}\/[0-9a-f]{64}\.t\.jpg$/.test(key) ? "&v=2" : "";
+  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${exp}&s=${sig}${v}${opts.name ? `&n=${encodeURIComponent(opts.name)}` : ""}${opts.download ? "&dl=1" : ""}`;
 }
 export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
   const secret = urlSecret(env);

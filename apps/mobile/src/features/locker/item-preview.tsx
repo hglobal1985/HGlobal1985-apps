@@ -125,7 +125,8 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
       ) : picture ? (
         <>
           <BlurredContain uri={picture} label={it.name} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />
+          {/* 雲端畫好的第一頁封面不加暗色（杜杜龍 2026-12-19：白底簡報被蓋成灰色，看起來跟原本不一樣）。 */}
+          {it.coverReady ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />}
         </>
       ) : text ? (
         <View style={[StyleSheet.absoluteFill, { padding: space.lg, backgroundColor: c.surface }]}>

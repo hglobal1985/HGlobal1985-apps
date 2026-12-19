@@ -32,7 +32,7 @@ import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
 import { FM_OWNER } from "../contract/files.ts";
 import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
-import { blobRow, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
+import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { lockerRowOf } from "../core/locker.ts";
@@ -1045,10 +1045,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // auto=1＝瀏覽器自動做的小縮圖：雲端瀏覽器已經照原本排版做好封面（core/doc-cover.ts）就不蓋掉。
       if (it.blob_hash && ctx.url.searchParams.get("auto") === "1" && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>())?.cover_srv === 1) return { ok: true };
       if (it.blob_hash) return (await setBlobThumb(ctx.env, ctx.db, it.blob_hash, data)), { ok: true };
-      const key = it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`;
+      // 換封面一律用新檔名（freshThumbKey）：舊網址被快取住，同檔名蓋掉大家還是看到舊圖。
+      const key = freshThumbKey(it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`);
       const old = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
       await bucket.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
       await ctx.db.prepare("UPDATE locker_items SET thumb_key = ?, bytes = MAX(0, bytes - ? + ?) WHERE id = ?").bind(key, old, data.byteLength, it.id).run();
+      if (it.thumb_key && it.thumb_key !== key && it.thumb_key.startsWith("locker/")) await bucket.delete(it.thumb_key).catch(() => undefined);
       return { ok: true };
     },
   ],
@@ -1066,7 +1068,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const want: R2Range | undefined = !ranged ? undefined : m![1] ? (m![2] ? { offset: Number(m![1]), length: Math.max(1, Number(m![2]) - Number(m![1]) + 1) } : { offset: Number(m![1]) }) : { suffix: Number(m![2]) };
       // 縮圖放機房快取（杜杜龍 2026-12-15 進 Line儲存櫃比其他相簿慢）：網址本身含簽名，拿得到網址的人本來就看得到；只放小縮圖。
       const thumbCache = !ranged && /\.t\.jpg$/.test(key) ? edgeCacheOf() : null;
-      const cacheKey = thumbCache ? new Request(`${ctx.url.origin}/__locker_thumb/${encodeURIComponent(key)}?e=${ctx.url.searchParams.get("e") ?? ""}`) : null;
+      const cacheKey = thumbCache ? new Request(`${ctx.url.origin}/__locker_thumb/${encodeURIComponent(key)}?e=${ctx.url.searchParams.get("e") ?? ""}&v=${ctx.url.searchParams.get("v") ?? ""}`) : null;
       if (thumbCache && cacheKey) {
         const hit = await thumbCache.match(cacheKey).catch(() => undefined);
         if (hit) return new Response(hit.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });

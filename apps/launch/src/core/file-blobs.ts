@@ -11,8 +11,13 @@ export type BlobRow = { hash: string; r2_key: string; thumb_key: string | null; 
 export const isHash = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 export const blobKey = (hash: string) => `blob/${hash.slice(0, 2)}/${hash}`;
 export const blobThumbKey = (hash: string) => `${blobKey(hash)}.t.jpg`;
+/**
+ * 每次換封面都用新檔名（杜杜龍 2026-12-19「很多簡報封面圖跟實際不符」）：縮圖網址在機房快取 2 天、瀏覽器快取 1 天，
+ * 同一個檔名蓋掉新內容，大家看到的還是舊圖。檔名多一段版本（時間），網址跟著變，舊快取自然不會再被用到。
+ */
+export const freshThumbKey = (base: string) => `${base.replace(/(?:\.[0-9a-z]{1,12})?\.t\.jpg$/, "")}.${Date.now().toString(36)}.t.jpg`;
 /** 讀取網址允許的路徑（routes/locker.ts 的 /locker/raw 驗簽名時用）。 */
-export const BLOB_KEY_RE = /^blob\/(?:[0-9a-f]{2}\/[0-9a-f]{64}(\.t\.jpg)?|up\/[\w-]{1,80}\/[\w-]{6,40}\.\w{1,8})$/;
+export const BLOB_KEY_RE = /^blob\/(?:[0-9a-f]{2}\/[0-9a-f]{64}(?:\.[0-9a-z]{1,12})?(\.t\.jpg)?|up\/[\w-]{1,80}\/[\w-]{6,40}\.\w{1,8})$/;
 /**
  * 還不知道指紋時的暫存位置（LINE 傳來的大檔、網頁分段上傳；杜杜龍 2026-12-19 第四批「會員雲頻道也共用底層檔案庫」）：
  * 先傳到 `blob/up/會員/編號.副檔名`，傳完算指紋再用 adoptBlob 收進檔案庫。路徑帶會員是為了分段上傳時擋住寫到別人的檔案。
@@ -102,8 +107,10 @@ export async function dropSpare(bucket: R2Bucket, db: D1Database, key: string): 
 /** 存這份內容的縮圖（JPEG），所有用到它的項目一起換上。 */
 export async function setBlobThumb(env: Env, db: D1Database, hash: string, data: ArrayBuffer): Promise<string | null> {
   if (!env.MEDIA || !data.byteLength) return null;
-  const key = blobThumbKey(hash);
+  const old = (await db.prepare("SELECT thumb_key FROM file_blobs WHERE hash = ?").bind(hash).first<{ thumb_key: string | null }>())?.thumb_key ?? null;
+  const key = freshThumbKey(blobThumbKey(hash));
   await env.MEDIA.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
   await db.batch([db.prepare("UPDATE file_blobs SET thumb_key = ? WHERE hash = ?").bind(key, hash), db.prepare("UPDATE locker_items SET thumb_key = ? WHERE blob_hash = ?").bind(key, hash)]);
+  if (old && old !== key && old.startsWith("blob/")) await env.MEDIA.delete(old).catch(() => undefined);
   return key;
 }
