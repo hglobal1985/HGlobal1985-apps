@@ -75,8 +75,12 @@ const ogOf = (url: string) => {
 /** 訊息文字裡第一個 https 網址（預覽用）。 */
 export const firstUrl = (text: string): string | null => /https:\/\/[^\s]+/.exec(text)?.[0] ?? null;
 
-/** 連結預覽卡（標題、預覽圖、網域）：讀得到才顯示，讀不到就只有文字裡的連結。 */
-export function LinkCard({ url }: { url: string }) {
+/**
+ * 連結預覽卡（標題、網域、右邊小縮圖）：讀得到才顯示，讀不到就只有文字裡的連結。
+ * 杜杜龍 2026-12-19「太巨大了，調整成像 LINE 那樣小小的」：左邊一條綠色細線＋標題兩行＋網域，預覽圖縮成右邊 56 的小方圖。
+ */
+/** ink：放在泡泡裡時跟泡泡的字同色（自己傳的綠泡泡用深色字）。 */
+export function LinkCard({ url, ink }: { url: string; ink?: string }) {
   const cc = useChatColors();
   const [og, setOg] = useState<ChatLinkOg | null>(null);
   useEffect(() => {
@@ -88,12 +92,13 @@ export function LinkCard({ url }: { url: string }) {
   }, [url]);
   if (!og) return null;
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`打開連結：${og.title || og.host}`} onPress={() => void Linking.openURL(url)} style={{ width: 240, maxWidth: "100%", borderRadius: 12, overflow: "hidden", backgroundColor: cc.card, marginTop: 4 }}>
-      {og.image ? <Image source={{ uri: og.image }} resizeMode="cover" style={{ width: "100%", height: 126, backgroundColor: "#E9ECEF" }} accessibilityIgnoresInvertColors /> : null}
-      <View style={{ paddingHorizontal: 10, paddingVertical: 8, gap: 2 }}>
-        {og.title ? <Text numberOfLines={2} style={{ fontSize: 14, fontWeight: "700", color: cc.ink }}>{og.title}</Text> : null}
-        <Text numberOfLines={1} style={{ fontSize: 12, color: cc.cardSub }}>{og.host}</Text>
+    <Pressable accessibilityRole="link" accessibilityLabel={`打開連結：${og.title || og.host}`} onPress={() => void Linking.openURL(url)} style={{ width: 240, maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2, paddingLeft: 8, borderLeftWidth: 3, borderLeftColor: "#3FA45B" }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        {og.title ? <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 19, fontWeight: "700", color: ink ?? cc.ink }}>{og.title}</Text> : null}
+        <Text numberOfLines={1} style={{ fontSize: 12, color: ink ?? cc.cardSub, opacity: ink ? 0.6 : 1 }}>{og.host}</Text>
       </View>
+      {og.image ? <Image source={{ uri: og.image }} resizeMode="cover" style={{ width: 56, height: 56, borderRadius: 8, backgroundColor: "#E9ECEF" }} accessibilityIgnoresInvertColors /> : null}
     </Pressable>
   );
 }
+
