@@ -67,6 +67,9 @@ async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<F
   const { results } = await db.prepare("SELECT b.brand_id AS b, m.aud AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, m.aud").all<{ b: string; a: FileAud; n: number }>();
   const v = new Map<string, Partial<Record<FileAud, number>>>();
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
+  // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
+  const all = await db.prepare("SELECT aud AS a, COUNT(*) AS n FROM file_meta GROUP BY aud").all<{ a: FileAud; n: number }>();
+  v.set("*", Object.fromEntries(all.results.map((r) => [r.a, r.n])));
   countMemo = { at: Date.now(), db, v };
   return v;
 }
@@ -170,7 +173,7 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
         .prepare("SELECT (SELECT COUNT(*) FROM file_meta) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM file_blobs) AS bytes, (SELECT COALESCE(SUM(bytes), 0) FROM file_scan WHERE status = 'dup') AS saved, (SELECT COUNT(*) FROM file_trash) AS trash")
         .first<{ files: number; bytes: number; saved: number; trash: number }>()
     : null;
-  return { can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows), ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
+  return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows), ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
 }
 /** 單一品牌（給品牌頁的標題、訂閱鈕）。 */
 export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<FileBrand | null> {

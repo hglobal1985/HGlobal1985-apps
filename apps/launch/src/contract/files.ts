@@ -99,6 +99,8 @@ export type FileItem = LockerItem & {
 export type FileSort = "new" | "old" | "name" | "big";
 export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小" };
 export type FileHome = {
+  /** 這個人看得到的檔案總數（自訂條件的只算給管理員）。 */
+  total: number;
   can: { manage: boolean };
   brands: FileBrand[];
   /** 未分類有幾個（只給管理員）。 */

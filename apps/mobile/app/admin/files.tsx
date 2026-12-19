@@ -1,0 +1,106 @@
+import { router } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileHome, type FileScan, type FileTrashRow } from "@/api/client";
+import { confirmDanger } from "@/features/confirm";
+import { sizeOf } from "@/features/files/file-util";
+import { dateOnly } from "@/features/locker/locker-util";
+import { canUseSuperPage } from "@/features/perm/access";
+import { UploadProgress } from "@/features/uploads/upload-progress";
+import { useApi, useSession } from "@/state/session";
+import { useTheme } from "@/theme/theme";
+import { radius, space } from "@/theme/tokens";
+import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingView, NoticeBox, Screen, Section } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
+import { SafeImage as Image } from "@/ui/safe-image";
+
+/**
+ * 設定 › 檔案總管管理（杜杜龍 2026-12-19；超級管理員，或被分配「可以用」的人＝檔案總管的管理員）。
+ * 三塊：統計（幾個檔案、佔多少、省多少）、舊檔盤點（把課程裡傳過的檔案收進來，內容一樣的只留一份）、回收桶（30 天內可還原；永久刪除要打 ok）。
+ */
+export default function FilesAdminScreen() {
+  const { c } = useTheme();
+  const { member } = useSession();
+  const ok = canUseSuperPage(member, "admin/files");
+  const home = useApi<FileHome>(ok ? "/files/home" : null);
+  const trash = useApi<{ rows: FileTrashRow[] }>(ok ? "/files/admin/trash" : null);
+  const scan = useApi<FileScan>(ok ? "/files/admin/scan" : null);
+  const [run, setRun] = useState<FileScan | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有檔案總管的管理員可以使用" /></Screen>;
+  if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
+  const st = run ?? scan.data;
+  const stats = home.data.stats;
+  const reloadAll = () => (home.reload(), trash.reload(), scan.reload());
+  // 舊檔盤點：一批一批做（每批最多約 20 秒），做到沒有剩下為止；中途離開也沒關係，下次接著做。
+  const startScan = async (retry = false) => {
+    setBusy(true);
+    try {
+      let cur = await api<FileScan>("POST", "/files/admin/scan", { retry });
+      setRun(cur);
+      for (let guard = 0; cur.left > 0 && guard < 400; guard++) {
+        const next = await api<FileScan>("POST", "/files/admin/scan", {});
+        if (next.done === cur.done) break; // 沒有進展就停（避免空轉）
+        cur = next;
+        setRun(cur);
+      }
+      flashText(cur.left ? `先做到這裡，還有 ${cur.left} 個，請再按一次` : "舊檔盤點完成");
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+    setBusy(false);
+    reloadAll();
+  };
+  const restore = (ids: string[]) => api("POST", "/files/admin/trash/restore", { ids }).then(() => (flashText(`已還原 ${ids.length} 個檔案`), reloadAll()), (e: Error) => flashText(e.message));
+  const purge = async (rows: FileTrashRow[]) => {
+    if (!(await confirmDanger(rows.length === 1 ? `永久刪除「${rows[0]!.name}」？` : `永久刪除回收桶裡的 ${rows.length} 個檔案？`, "檔案本體、留言、讚、逐字稿與舊版本會一起刪除，分享出去的連結也會失效，無法復原。", "永久刪除"))) return;
+    await api("POST", "/files/admin/trash/purge", { ids: rows.map((r) => r.id) }).then(() => (flashText("已永久刪除"), reloadAll()), (e: Error) => flashText(e.message));
+  };
+  return (
+    <Screen header={false}>
+      <Section title="統計">
+        <Card>
+          <AppText>共 <AppText style={{ fontWeight: "800" }}>{stats?.files ?? 0}</AppText> 個檔案，實際佔用 <AppText style={{ fontWeight: "800" }}>{sizeOf(stats?.bytes ?? 0) || "0"}</AppText>。</AppText>
+          <AppText tone="muted">同一份內容只存一份：{stats?.saved ? `舊檔盤點發現的重複檔案共 ${sizeOf(stats.saved)}，收進來時沒有多佔空間。` : "目前還沒有發現重複的檔案。"}</AppText>
+          <Button variant="secondary" label={`打開${FM_NAME}`} icon="folder-open-outline" onPress={() => router.push("/files" as never)} fullWidth />
+        </Card>
+      </Section>
+      <Section title="舊檔盤點">
+        <Card>
+          <AppText tone="muted">把課程裡已經上傳過的附件、教材檔案、聲音教材收進{FM_NAME}：內容一模一樣的只留一份，並記下每個檔案是哪些課程在用。</AppText>
+          <NoticeBox text="不會動到課程：課程照常讀原本的檔案，原本的檔案也不會刪。收進來的檔案先設成「只有管理員」看得到，品牌照課程的品牌帶入，之後可以整批改。" />
+          <AppText>課程裡共 <AppText style={{ fontWeight: "800" }}>{st.total}</AppText> 個檔案：已盤點 {st.done} 個（新收進來 {st.added} 個、重複 {st.dups} 個{st.savedBytes ? `，省下 ${sizeOf(st.savedBytes)}` : ""}），還沒盤點 {st.left} 個{st.failed ? `，${st.failed} 個沒有成功` : ""}。</AppText>
+          {busy ? <UploadProgress label="盤點中…（可以離開這一頁，下次接著做）" pct={st.total ? Math.round((st.done / st.total) * 100) : null} /> : null}
+          <Button label={st.left ? (st.done ? "接著盤點" : "開始盤點") : "已全部盤點完"} icon="search-outline" disabled={busy || !st.left} onPress={() => void startScan()} fullWidth />
+          {/* 不能用的保持顯示、灰色：沒有失敗的檔案時「重試」是灰的。 */}
+          <Button variant="secondary" label="把沒成功的再試一次" icon="refresh-outline" disabled={busy || !st.failed} onPress={() => void startScan(true)} fullWidth />
+        </Card>
+      </Section>
+      <Section title={`回收桶（${trash.data.rows.length}）`}>
+        <Card>
+          <AppText tone="muted">刪除的檔案會先放在這裡 {FM_TRASH_DAYS} 天，期間可以還原（編號、分享網址、留言、逐字稿都還在）；時間到了自動永久刪除。</AppText>
+          {trash.data.rows.length ? (
+            <>
+              {trash.data.rows.map((r) => (
+                <View key={r.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: 6, borderTopWidth: 1, borderTopColor: c.border }}>
+                  <View style={{ width: 48, height: 48, borderRadius: radius.sm, overflow: "hidden", backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+                    {r.thumbUrl ? <Image source={{ uri: resolveUrl(r.thumbUrl) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" /> : <Icon name="document-outline" size={22} color={c.textMuted} />}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <AppText numberOfLines={1} style={{ fontWeight: "600" }}>{r.name}</AppText>
+                    <AppText variant="caption" tone="muted" numberOfLines={1}>{[sizeOf(r.bytes), `${r.byName} 刪除`, `${dateOnly(r.purgeAt)} 自動清除`].filter(Boolean).join(" · ")}</AppText>
+                  </View>
+                  <Button variant="secondary" label="還原" onPress={() => void restore([r.id])} />
+                  <Button variant="cancel" label="刪除" onPress={() => void purge([r])} />
+                </View>
+              ))}
+              <Button variant="cancel" label="清空回收桶（永久刪除）" icon="trash-outline" onPress={() => void purge(trash.data!.rows)} fullWidth />
+            </>
+          ) : (
+            <AppText tone="muted">回收桶是空的。</AppText>
+          )}
+        </Card>
+      </Section>
+    </Screen>
+  );
+}
