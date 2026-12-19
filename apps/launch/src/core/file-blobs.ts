@@ -12,7 +12,12 @@ export const isHash = (v: unknown): v is string => typeof v === "string" && /^[0
 export const blobKey = (hash: string) => `blob/${hash.slice(0, 2)}/${hash}`;
 export const blobThumbKey = (hash: string) => `${blobKey(hash)}.t.jpg`;
 /** 讀取網址允許的路徑（routes/locker.ts 的 /locker/raw 驗簽名時用）。 */
-export const BLOB_KEY_RE = /^blob\/[0-9a-f]{2}\/[0-9a-f]{64}(\.t\.jpg)?$/;
+export const BLOB_KEY_RE = /^blob\/(?:[0-9a-f]{2}\/[0-9a-f]{64}(\.t\.jpg)?|up\/[\w-]{1,80}\/[\w-]{6,40}\.\w{1,8})$/;
+/**
+ * 還不知道指紋時的暫存位置（LINE 傳來的大檔、網頁分段上傳；杜杜龍 2026-12-19 第四批「會員雲頻道也共用底層檔案庫」）：
+ * 先傳到 `blob/up/會員/編號.副檔名`，傳完算指紋再用 adoptBlob 收進檔案庫。路徑帶會員是為了分段上傳時擋住寫到別人的檔案。
+ */
+export const blobTempDir = (owner: string) => `blob/up/${owner.replace(/[^\w-]/g, "_").slice(0, 80)}`;
 export const blobRow = (db: D1Database, hash: string) => db.prepare("SELECT * FROM file_blobs WHERE hash = ?").bind(hash).first<BlobRow>();
 
 const REFS = "(SELECT COUNT(*) FROM locker_items WHERE blob_hash = ?1) + (SELECT COUNT(*) FROM file_versions WHERE blob_hash = ?1) + (SELECT COUNT(*) FROM file_trash WHERE blob_hash = ?1)";
@@ -49,6 +54,50 @@ export async function hashOfObject(bucket: R2Bucket, key: string): Promise<{ has
 /** 登記一份內容（已經有就不動）。 */
 export async function addBlob(db: D1Database, b: { hash: string; r2Key: string; bytes: number; mime: string; by: string | null }): Promise<void> {
   await db.prepare("INSERT OR IGNORE INTO file_blobs (hash, r2_key, bytes, mime, created_by) VALUES (?, ?, ?, ?, ?)").bind(b.hash, b.r2Key, b.bytes, b.mime, b.by).run();
+}
+const sha256Hex = async (data: ArrayBuffer) => hex(await crypto.subtle.digest("SHA-256", data));
+/** 把已經在記憶體裡的內容存進檔案庫：全站已經有同一份就不再存，直接用那一份。 */
+export async function putBlobData(bucket: R2Bucket, db: D1Database, data: ArrayBuffer, mime: string, by: string | null): Promise<BlobRow> {
+  const hash = await sha256Hex(data);
+  const had = await blobRow(db, hash);
+  if (had && (await bucket.head(had.r2_key).catch(() => null))) return had;
+  await bucket.put(blobKey(hash), data, { httpMetadata: { contentType: mime } });
+  // 有登記但雲端檔案不見了（不應該發生）：用手上的內容補回去，登記改指到新的位置。
+  if (had) await db.prepare("UPDATE file_blobs SET r2_key = ?, bytes = ? WHERE hash = ?").bind(blobKey(hash), data.byteLength, hash).run();
+  else await addBlob(db, { hash, r2Key: blobKey(hash), bytes: data.byteLength, mime, by });
+  if (had) await db.prepare("UPDATE locker_items SET r2_key = ? WHERE blob_hash = ?").bind(blobKey(hash), hash).run();
+  return (await blobRow(db, hash))!;
+}
+/**
+ * 把剛傳到暫存位置的檔案收進檔案庫：算指紋，全站已經有同一份 → 用原本那一份；沒有 → 就地登記（不搬動，大檔不用再複製一次）。
+ * 回傳的 spare＝「剛傳的這份用不到了」的位置（已經有同一份時）：**呼叫端把項目登記成功之後才刪**（dropSpare），
+ * 萬一原本那一份剛好在這一瞬間被刪掉，還能用 reviveBlob 把剛傳的這份補登記回去，不會弄丟。找不到檔案回 null。只接受 `blob/up/` 底下的位置。
+ */
+export async function adoptBlob(bucket: R2Bucket, db: D1Database, key: string, mime: string, by: string | null): Promise<{ row: BlobRow; spare: string } | null> {
+  if (!key.startsWith("blob/up/")) return null;
+  const got = await hashOfObject(bucket, key);
+  if (!got) return null;
+  await addBlob(db, { hash: got.hash, r2Key: key, bytes: got.bytes, mime, by });
+  let row = await blobRow(db, got.hash);
+  if (row && row.r2_key !== key && !(await bucket.head(row.r2_key).catch(() => null))) {
+    // 有登記但雲端檔案不見了（不應該發生）：改用剛傳的這一份。
+    await db.batch([db.prepare("UPDATE file_blobs SET r2_key = ?, bytes = ? WHERE hash = ?").bind(key, got.bytes, got.hash), db.prepare("UPDATE locker_items SET r2_key = ? WHERE blob_hash = ?").bind(key, got.hash)]);
+    row = await blobRow(db, got.hash);
+  }
+  return row ? { row, spare: row.r2_key === key ? "" : key } : null;
+}
+/** 原本那一份剛好被刪掉了：把手上這份（spare）補登記回去。 */
+export async function reviveBlob(db: D1Database, b: { hash: string; spare: string; bytes: number; mime: string; by: string | null }): Promise<BlobRow | null> {
+  if (!b.spare.startsWith("blob/up/")) return null;
+  await addBlob(db, { hash: b.hash, r2Key: b.spare, bytes: b.bytes, mime: b.mime, by: b.by });
+  const row = await blobRow(db, b.hash);
+  return row && row.r2_key === b.spare ? row : null;
+}
+/** 用不到的暫存檔刪掉（只刪 `blob/up/` 底下、而且確定沒有登記成任何一份內容的）。 */
+export async function dropSpare(bucket: R2Bucket, db: D1Database, key: string): Promise<void> {
+  if (!key.startsWith("blob/up/")) return;
+  if (await db.prepare("SELECT 1 AS x FROM file_blobs WHERE r2_key = ? LIMIT 1").bind(key).first()) return;
+  await bucket.delete(key).catch(() => undefined);
 }
 /** 存這份內容的縮圖（JPEG），所有用到它的項目一起換上。 */
 export async function setBlobThumb(env: Env, db: D1Database, hash: string, data: ArrayBuffer): Promise<string | null> {

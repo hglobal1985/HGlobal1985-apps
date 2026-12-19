@@ -286,3 +286,88 @@ test("檔案總管：資料夾——多層、看不到的進不去、改資料�
   assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_meta WHERE folder_id != ''").first<{ n: number }>())!.n, 0);
   void b;
 });
+
+test("會員雲頻道共用底層檔案庫：不同會員傳一樣的檔案只存一份、刪到沒人用才真的刪、分段上傳與更換檔案也一樣", async () => {
+  const { addLockerFile, deleteItems, startLockerUpload, putLockerUploadPart, finishLockerUpload } = await import("../src/core/locker.ts");
+  const { env, r2 } = setup();
+  const db = env.DB;
+  for (const o of ["m-a", "m-b"]) await db.prepare("INSERT INTO locker_quota_overrides (member_sub, gb) VALUES (?, 5)").bind(o).run();
+  const by = (sub: string) => ({ sub, name: sub });
+  const rowOf = (id: string) => db.prepare("SELECT id, r2_key, thumb_key, blob_hash, content_hash, bytes FROM locker_items WHERE id = ?").bind(id).first<{ id: string; r2_key: string; thumb_key: string | null; blob_hash: string; content_hash: string; bytes: number }>();
+  const blobs = () => [...r2.objects.keys()].filter((k) => k.startsWith("blob/")).sort();
+  const stream = (b: Uint8Array) => new Response(b as Uint8Array<ArrayBuffer>).body as ReadableStream<Uint8Array>;
+
+  // 一、記憶體內容（LINE 小檔、網頁小檔）：兩位會員傳同一個檔，雲端只有一份
+  const doc = bytes("一份講義 PDF 的內容");
+  const a1 = (await addLockerFile(env, db, { owner: "m-a", by: by("m-a"), source: "line", name: "講義.pdf", mime: "application/pdf", data: doc.buffer as ArrayBuffer }))!;
+  const b1 = (await addLockerFile(env, db, { owner: "m-b", by: by("m-b"), source: "upload", name: "同一份.pdf", mime: "application/pdf", data: doc.buffer as ArrayBuffer }))!;
+  const [ra, rb] = [(await rowOf(a1))!, (await rowOf(b1))!];
+  assert.equal(ra.blob_hash, sha(doc));
+  assert.equal(ra.r2_key, rb.r2_key, "兩位會員指到同一份");
+  assert.deepEqual(blobs(), [ra.r2_key], "雲端只存一份");
+  assert.equal(rb.bytes, doc.byteLength, "各自的空間照算");
+  // 同一位會員再傳一次：照舊說「已經存過了」
+  await assert.rejects(() => addLockerFile(env, db, { owner: "m-a", by: by("m-a"), source: "line", name: "講義.pdf", mime: "application/pdf", data: doc.buffer as ArrayBuffer }), /已經存過/);
+  // 甲刪掉：乙還在用，檔案要留著；乙也刪掉才真的刪
+  await deleteItems(env, db, [ra]);
+  assert.deepEqual(blobs(), [rb.r2_key], "還有人在用，不可以刪");
+  await deleteItems(env, db, [rb]);
+  assert.deepEqual(blobs(), [], "沒有人用了才刪");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM file_blobs").first<{ n: number }>())!.n, 0);
+
+  // 二、串流（LINE 大檔）：先到暫存位置，算出指紋；全站已經有同一份就用舊的、剛傳的不留
+  const video = bytes("很大的影片".repeat(50));
+  const a2 = (await addLockerFile(env, db, { owner: "m-a", by: by("m-a"), source: "line", name: "v.mp4", mime: "video/mp4", stream: stream(video), size: video.byteLength, thumb: new Uint8Array([0xff, 0xd8, 1, 2, 3]).buffer as ArrayBuffer }))!;
+  const r2a = (await rowOf(a2))!;
+  assert.match(r2a.r2_key, /^blob\/up\/m-a\//, "第一份就地登記，不再複製");
+  assert.equal(r2a.blob_hash, sha(video));
+  assert.equal(r2a.content_hash, sha(video));
+  assert.ok(r2a.thumb_key?.startsWith("blob/"), "縮圖跟著內容走");
+  const b2 = (await addLockerFile(env, db, { owner: "m-b", by: by("m-b"), source: "line", name: "另一個檔名.mp4", mime: "video/mp4", stream: stream(video), size: video.byteLength }))!;
+  const r2b = (await rowOf(b2))!;
+  assert.equal(r2b.r2_key, r2a.r2_key);
+  assert.equal(r2b.thumb_key, r2a.thumb_key, "第二位直接有縮圖");
+  assert.deepEqual(blobs(), [r2a.r2_key, r2a.thumb_key].sort(), "乙剛傳的那份暫存檔沒有留下來");
+  // 讀取網址簽得出來、驗得過
+  const { rawUrl, verifyRawUrl } = await import("../src/core/locker.ts");
+  assert.equal(await verifyRawUrl(env, new URL(`https://learn.test${await rawUrl(env, r2b.r2_key)}`)), r2b.r2_key);
+
+  // 三、網頁分段上傳：傳到 blob/up/自己/…，別人的位置寫不進去；完成後和全站比對
+  const st = await startLockerUpload(env, db, { owner: "m-b", name: "big.mp4", mime: "video/mp4", size: video.byteLength + 1 });
+  assert.match(st.key, /^blob\/up\/m-b\//);
+  await assert.rejects(() => putLockerUploadPart(env, "m-a", st.key, st.uploadId, 1, video.buffer as ArrayBuffer));
+  const other = bytes("另一支影片");
+  const st2 = await startLockerUpload(env, db, { owner: "m-b", name: "c.mp4", mime: "video/mp4", size: other.byteLength });
+  const part = await putLockerUploadPart(env, "m-b", st2.key, st2.uploadId, 1, other.buffer as ArrayBuffer);
+  const b3 = await finishLockerUpload(env, db, { owner: "m-b", by: by("m-b"), source: "upload", name: "c.mp4", mime: "video/mp4", key: st2.key, uploadId: st2.uploadId, parts: [part] });
+  const r3 = (await rowOf(b3))!;
+  assert.equal(r3.blob_hash, sha(other));
+  assert.equal(r3.r2_key, st2.key);
+  // 甲用分段上傳傳同一支：用乙那一份，甲剛傳的刪掉
+  const st3 = await startLockerUpload(env, db, { owner: "m-a", name: "c2.mp4", mime: "video/mp4", size: other.byteLength });
+  const part3 = await putLockerUploadPart(env, "m-a", st3.key, st3.uploadId, 1, other.buffer as ArrayBuffer);
+  const a3 = await finishLockerUpload(env, db, { owner: "m-a", by: by("m-a"), source: "upload", name: "c2.mp4", mime: "video/mp4", key: st3.key, uploadId: st3.uploadId, parts: [part3] });
+  assert.equal((await rowOf(a3))!.r2_key, st2.key);
+  assert.equal(r2.objects.has(st3.key), false);
+
+  // 四、甲刪掉第二段的影片：乙還看得到；檔案總管傳同一份也共用
+  await deleteItems(env, db, [r2a]);
+  assert.ok(r2.objects.has(r2b.r2_key));
+  assert.ok(r2.objects.has(r2b.thumb_key!), "縮圖也還在");
+  await deleteItems(env, db, [r2b]);
+  assert.equal(r2.objects.has(r2b.r2_key), false);
+  assert.equal(r2.objects.has(r2b.thumb_key!), false, "沒人用了，縮圖一起刪");
+});
+
+test("預覽版：會員雲頻道照舊存在自己的位置（正式站的舊程式才讀得到）", async () => {
+  const { addLockerFile, startLockerUpload } = await import("../src/core/locker.ts");
+  const { env, r2 } = setup();
+  env.PREVIEW = "1";
+  await env.DB.prepare("INSERT INTO locker_quota_overrides (member_sub, gb) VALUES ('m-a', 5)").run();
+  const id = (await addLockerFile(env, env.DB, { owner: "m-a", by: { sub: "m-a", name: "甲" }, source: "upload", name: "a.pdf", mime: "application/pdf", data: bytes("內容").buffer as ArrayBuffer }))!;
+  const row = (await env.DB.prepare("SELECT r2_key, blob_hash FROM locker_items WHERE id = ?").bind(id).first<{ r2_key: string; blob_hash: string | null }>())!;
+  assert.match(row.r2_key, /^locker\/m-a\//);
+  assert.equal(row.blob_hash, null);
+  assert.ok(r2.objects.has(row.r2_key));
+  assert.match((await startLockerUpload(env, env.DB, { owner: "m-a", name: "b.mp4", mime: "video/mp4", size: 10 })).key, /^locker\/m-a\//);
+});

@@ -31,7 +31,7 @@ import { assertCentralCenters } from "../core/course-fields.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
 import { FM_OWNER } from "../contract/files.ts";
-import { setBlobThumb } from "../core/file-blobs.ts";
+import { blobRow, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { lockerRowOf } from "../core/locker.ts";
@@ -982,14 +982,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const ext = /\.[A-Za-z0-9]{1,5}$/.exec(src.name)?.[0] ?? "";
       const name = `${it.name.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${ext}`;
       const audio = await ctx.db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ? AND len = 0").bind(it.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+      // 新檔案的本體在底層檔案庫時 blob_hash 一起帶過來（同一批寫入：先刪新上傳的那一列、再把這一列指過去，那份內容的使用次數不會掉到 0）。
       await ctx.db.batch([
         ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
         ctx.db
-          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '' WHERE id = ?1")
-          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress),
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '', blob_hash = ?13 WHERE id = ?1")
+          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress, src.blob_hash ?? null),
       ]);
-      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。
-      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
+      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。底層檔案庫裡的（blob/ 開頭）絕不直接刪：放掉就好，沒有別人在用才會真的刪。
+      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/") && !k.startsWith("blob/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
+      if (it.blob_hash && it.blob_hash !== src.blob_hash) await releaseBlob(ctx.env, ctx.db, it.blob_hash);
       return { ok: true };
     },
   ],
@@ -1022,6 +1024,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const b = new Uint8Array(data);
       if (!(b.length > 12 && b[0] === 0xff && b[1] === 0xd8) || data.byteLength > 2 * 1024 * 1024) fail(400, "invalid_request", "預覽圖要是 2MB 以內的 JPEG");
       // 存在底層檔案庫的檔案：縮圖跟著內容走（同一份內容共用一張，不算進任何人的空間）。
+      // 會員雲頻道的檔案：同一份內容可能別人（或檔案總管）也在用，已經有縮圖就不換（不讓一個人改到大家的縮圖）；檔案總管由管理員決定，可以換。
+      if (it.blob_hash && it.owner_sub !== FM_OWNER && (await blobRow(ctx.db, it.blob_hash))?.thumb_key) return { ok: true };
       if (it.blob_hash) return (await setBlobThumb(ctx.env, ctx.db, it.blob_hash, data)), { ok: true };
       const key = it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`;
       const old = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
