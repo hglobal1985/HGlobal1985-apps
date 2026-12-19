@@ -63,7 +63,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
   const reviews = tasks?.reviews ?? [];
   const recipes = tasks?.recipes ?? [];
   const comments = tasks?.comments ?? 0;
-  const centralOn = !!central?.available && pendingCentral(central).length > 0;
+  const centralOn = !!central?.available && pendingCentral(central).length > 0 && !chat;
   const empty = !mine.length && !reviews.length && !recipes.length && !comments && !centralOn;
   if (tasks && empty)
     return (
@@ -120,7 +120,8 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
           })}
         </Section>
       ) : null}
-      {centralOn && chat ? <CentralReviewList data={central!} onChanged={onCentralChanged} chat={chat} /> : centralOn ? (
+      {/* 聊天頁「系統」分類：中央申請改由系統聊天畫面和其他通知一起照時間排（useCentralChatItems，杜杜龍 2026-12-19），這裡不列。 */}
+      {centralOn && !chat ? (
         <Section title={`中央申請（${pendingCentral(central).length}）`}>
           <CentralReviewList data={central!} onChanged={onCentralChanged} />
         </Section>
