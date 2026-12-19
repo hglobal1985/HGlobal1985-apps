@@ -1,11 +1,12 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { api, CHAT_SECRETARY_NAME, type ChatConv, type ChatHome } from "@/api/client";
 import { ConvRow } from "@/features/chat/chat-home";
 import { FindHeader } from "@/features/chat/chat-find";
 import { backToChatHome } from "@/features/chat/chat-return";
 import { ChatTopBar, ChatTopFrame, TopTitle } from "@/features/chat/chat-topbar";
+import { verQuery, verTake, type ChatVer } from "@/features/chat/chat-ui";
 import { space } from "@/theme/tokens";
 import { Button, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -23,9 +24,13 @@ export default function ChatSecretaryBox() {
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
   const [fq, setFq] = useState("");
-  const load = useCallback(async () => {
+  const ver = useRef<ChatVer>({ v: "", at: 0 });
+  const load = useCallback(async (tick = false) => {
     try {
-      const r = await api<ChatHome>("GET", "/chat/home?as=sec");
+      // 定時更新帶版本：沒變伺服器只回「沒變」（省力詢問，杜杜龍 2026-12-19）。
+      const vq = tick ? verQuery(ver.current) : "";
+      const r = await api<ChatHome & { v?: string; same?: boolean }>("GET", `/chat/home?as=sec${vq ? `&${vq}` : ""}`);
+      if (!verTake(ver.current, r)) return;
       setHome(r);
       setNext((old) => old || r.next);
       setError(null);
@@ -36,7 +41,7 @@ export default function ChatSecretaryBox() {
   useFocusEffect(
     useCallback(() => {
       void load();
-      const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && void load(), 10_000);
+      const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && void load(true), 10_000);
       return () => clearInterval(t);
     }, [load]),
   );

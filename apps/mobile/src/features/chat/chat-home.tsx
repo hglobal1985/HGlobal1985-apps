@@ -14,7 +14,7 @@ import { AppText, Button, EmptyState, ErrorView, GuestGate, Icon, LoadingView, S
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
-import { CHAT_COLOR, ChatAvatar, CountDot, PushDot, listTimeLabel } from "./chat-ui";
+import { CHAT_COLOR, ChatAvatar, CountDot, PushDot, listTimeLabel, verQuery, verTake, type ChatVer } from "./chat-ui";
 import { SystemChat } from "./system-chat";
 import { RoleAvatar } from "./role-avatars";
 import { LineChat } from "./line-chat";
@@ -155,12 +155,16 @@ export function ChatHome() {
   const key = `${tab}|${filter}`;
   const keyRef = useRef(key);
   keyRef.current = key;
-  const load = useCallback(async (fresh = false) => {
+  const ver = useRef<ChatVer>({ v: "", at: 0 });
+  const load = useCallback(async (fresh = false, tick = false) => {
     if (!member || !isChat) return;
     const k = `${tab}|${filter}`;
+    // 定時更新帶版本：清單沒變伺服器只回「沒變」（省力詢問，杜杜龍 2026-12-19）。
+    const vq = tick ? verQuery(ver.current) : "";
     try {
-      const r = await api<Home>("GET", `/chat/home?tab=${tab}&filter=${filter}${fresh ? "&fresh=1" : ""}`);
+      const r = await api<Home & { v?: string; same?: boolean }>("GET", `/chat/home?tab=${tab}&filter=${filter}${fresh ? "&fresh=1" : ""}${vq ? `&${vq}` : ""}`);
       if (keyRef.current !== k) return;
+      if (!verTake(ver.current, r)) return;
       setHome(r);
       if (!slotSet.current) (slotSet.current = true), r.amgFirst && chatNav.set({ slot: "amg" });
       chatNav.set({ unread: r.unread });
@@ -174,12 +178,13 @@ export function ChatHome() {
     setHome(null);
     setMore([]);
     setNext("");
+    ver.current = { v: "", at: 0 };
   }, [key]);
   // 在這一頁時：馬上讀一次，之後每 10 秒更新第一頁（切到別頁或手機關螢幕就停）。
   useFocusEffect(
     useCallback(() => {
       void load();
-      const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && void load(), 10_000);
+      const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && void load(false, true), 10_000);
       return () => clearInterval(t);
     }, [load]),
   );

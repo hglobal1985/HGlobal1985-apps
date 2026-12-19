@@ -7,7 +7,7 @@ import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -156,6 +156,9 @@ function ChatRoom() {
   const input = useRef<ElementRef<typeof TextInput>>(null);
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const lastSeq = useRef(0);
+  // 省力詢問（杜杜龍 2026-12-19，聊天擴充到 20 萬人、穩定第一）：最近 1 分鐘有人說話或在打字＝每 3 秒問一次；安靜下來＝每 10 秒問一次。
+  const lastActive = useRef(Date.now());
+  const lastPoll = useRef(0);
   const stick = useRef(true); // 目前停在最下面：有新訊息就自動捲到最下面
   const path = `/chat/convs/${id}`;
   // ── 放大鏡搜尋（杜杜龍 2026-12-18，照 LINE）：只搜尋這個對話的紀錄；︿＝更舊的、﹀＝更新的；日曆跳到某一天。 ──
@@ -208,6 +211,8 @@ function ChatRoom() {
       const t = setInterval(() => {
         if (!lastSeq.current && !room) return;
         if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+        if (Date.now() - lastActive.current > CHAT_IDLE_MS && Date.now() - lastPoll.current < CHAT_IDLE_POLL_MS) return;
+        lastPoll.current = Date.now();
         // 真的在看（畫面在前景、而且這個視窗有焦點）才算已讀；App 縮到背景時照樣收新訊息，但不讓對方看到「已讀」（杜杜龍 2026-12-18）。
         api<ChatRoom>("GET", `${path}?after=${lastSeq.current}${lookingNow() ? "&seen=1" : ""}${q ? `&${q}` : ""}`)
           .then((r) => {
@@ -217,6 +222,7 @@ function ChatRoom() {
               setMsgs((old) => (old.some((m) => gone.has(m.seq) && !m.recalled) ? old.map((m) => (gone.has(m.seq) ? { seq: m.seq, mine: m.mine, kind: "text", body: "", at: m.at, recalled: true } : m)) : old));
             }
             if (r.msgs.length) {
+              lastActive.current = Date.now();
               merge(r.msgs);
               if (stick.current) toEnd(true);
             }
@@ -304,6 +310,7 @@ function ChatRoom() {
     setPos(0);
   };
   const send = async () => {
+    lastActive.current = Date.now();
     const body = text.trim();
     if (!body || sending) return;
     setSending(true);
@@ -489,7 +496,7 @@ function ChatRoom() {
           ref={input}
           accessibilityLabel="輸入訊息"
           value={text}
-          onChangeText={setText}
+          onChangeText={(t) => ((lastActive.current = Date.now()), setText(t))}
           placeholder="輸入訊息"
           placeholderTextColor={cc.hint}
           multiline
