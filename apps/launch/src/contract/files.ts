@@ -292,3 +292,6 @@ export type FileNoCover = { id: string; name: string; mime: string; bytes: numbe
 /** 背景封面（雲端瀏覽器畫第一頁）：做好幾份、排隊幾份、失敗兩次不再試幾份（以檔案內容計，同一份內容只算一次）。 */
 export type FileCoverStatus = { done: number; queued: number; failed: number; /** 連結類型還在等系統判斷的。 */ links?: number };
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };
+
+/** 課程編輯的附件對應課程檔案下載的哪個檔案、分到哪些品牌（品牌名稱）；還沒收進課程檔案下載 itemId＝null。 */
+export type FileOfExtra = { itemId: string | null; brands: string[] };

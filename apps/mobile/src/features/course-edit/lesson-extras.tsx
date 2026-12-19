@@ -1,7 +1,8 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
-import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type Lesson } from "@/api/client";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type FileOfExtra, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { FILE_NO_VIDEO, FILE_TOO_BIG } from "@/features/uploads/file-rules";
 import { useUiConfig } from "@/state/ui-config";
@@ -98,6 +99,39 @@ export function ExtrasEditor({ value, onChange }: { value: ExtraDraft[]; onChang
   );
 }
 
+/**
+ * 附件卡片的「品牌」那一行（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件收在課程檔案下載的哪個檔案、分到哪些品牌；
+ * 點了打開那個檔案頁去設定品牌。只有能管理課程檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
+ */
+function BrandLine({ id }: { id: string }) {
+  const { c } = useTheme();
+  const [info, setInfo] = useState<FileOfExtra | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<FileOfExtra>("GET", `/files/of-extra/${id}`).then((r) => live && setInfo(r)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  if (!info) return null;
+  if (!info.itemId)
+    return (
+      <AppText variant="caption" tone="muted">
+        品牌：這個附件還沒收進「課程檔案下載」，暫時不能分類
+      </AppText>
+    );
+  const itemId = info.itemId;
+  const text = info.brands.length ? `品牌：${info.brands.join("、")}（點了去改）` : "品牌：還沒分類（點了去設定）";
+  return (
+    <Pressable accessibilityRole="link" accessibilityLabel={text} onPress={() => router.push(`/f/${itemId}`)} style={{ minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: space.xs }}>
+      <Icon name="pricetag-outline" size={20} color={info.brands.length ? c.accent : c.textMuted} />
+      <AppText variant="callout" style={{ flex: 1, color: c.accent, fontWeight: "600" }} numberOfLines={2}>
+        {text}
+      </AppText>
+    </Pressable>
+  );
+}
+
 function TypeLine({ t, text }: { t?: Attachment["type"]; text: string }) {
   const info = t ? TYPE_INFO[t] : null;
   const { c } = useTheme();
@@ -177,7 +211,10 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
         <IconButton icon="trash-outline" label={`刪除附件 ${n}`} onPress={onRemove} danger />
       </View>
       {value.id ? (
-        <TypeLine t={value.type} text={`${value.type ? TYPE_INFO[value.type].label : "附件"}・${value.kind === "file" ? "點了下載" : "點了開新視窗"}`} />
+        <>
+          <TypeLine t={value.type} text={`${value.type ? TYPE_INFO[value.type].label : "附件"}・${value.kind === "file" ? "點了下載" : "點了開新視窗"}`} />
+          <BrandLine id={value.id} />
+        </>
       ) : value.file ? (
         <>
           <TypeLine t={value.type} text={`${value.file.name}（${(value.file.size / 1024 ** 2).toFixed(1)} MB）`} />

@@ -1,12 +1,12 @@
 /** 行動大學 API 路由：檔案總管（杜杜龍 2026-12-19 第一階段，規則見 docs/rules/file-manager.md）。單一檔案頁、留言、讚、逐字稿沿用 /locker/item… 那一套（routes/locker.ts）。 */
 import type { Handler } from "../api-core.ts";
-import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileCoverStatus, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
+import { FILE_TYPES, FM_BATCH_MAX, FM_OWNER, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileCoverStatus, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
 import { fail, readJson, type Ctx } from "../core/base.ts";
 import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
-import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
+import { addFileLink, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
-import type { FileExpiring, FileFolder, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
+import type { FileExpiring, FileFolder, FileOfExtra, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
 import { expiringFiles, fileLogs, fileUsage, similarFiles } from "../core/file-stats.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -21,6 +21,25 @@ async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
 }
 
 export const filesRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/files\/of-extra\/([\w-]{1,40})$/,
+    // 課程編輯的附件卡片顯示「品牌」（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件對應課程檔案下載的哪個檔案、分到哪些品牌。
+    async (ctx, [id]): Promise<FileOfExtra> => {
+      await requireFileManager(ctx);
+      // 先看「哪裡在用」的對應；盤點之後才上傳的附件沒有對應，改用「同檔名、同大小」找（只找到一個才算）。
+      const use =
+        (await ctx.db.prepare("SELECT u.item_id FROM file_uses u JOIN locker_items i ON i.id = u.item_id WHERE u.ref_id = ? AND u.kind IN ('extra', 'xlink') LIMIT 1").bind(id!).first<{ item_id: string }>()) ??
+        (await ctx.db
+          .prepare("SELECT MIN(i.id) AS item_id FROM lesson_extras e JOIN locker_items i ON i.owner_sub = ? AND i.kind != 'link' AND i.name = e.name AND i.bytes = e.size WHERE e.id = ? AND e.kind = 'file' HAVING COUNT(*) = 1")
+          .bind(FM_OWNER, id!)
+          .first<{ item_id: string }>());
+      if (!use) return { itemId: null, brands: [] };
+      const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(use.item_id).all<{ brand_id: string }>(), allBrands(ctx.db)]);
+      const names = new Map(brands.map((b) => [b.id, b.name]));
+      return { itemId: use.item_id, brands: results.map((r) => names.get(r.brand_id) ?? "").filter(Boolean) };
+    },
+  ],
   ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => ({ ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],
   [
     "GET",
