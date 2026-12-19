@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_TAB_LABEL, type ChatBroadcastAccess, type ChatTab } from "@/api/client";
@@ -56,7 +56,7 @@ export function ChatTopBar({ title, current, onTab, onSearch }: {
   const btn = { width: 36, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <View style={{ gap: space.sm, backgroundColor: c.background }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, minHeight: 44 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, height: CHAT_BAR_H }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{title}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={onSearch} hitSlop={8} style={btn}>
           <Icon name="search-outline" size={26} color={c.text} />
@@ -119,18 +119,44 @@ export function ChatBackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** 聊天上方工具列（名字那一列）的固定高度：每一頁都一樣，不會因為名字長而變高（杜杜龍 2026-12-19）。 */
+export const CHAT_BAR_H = 44;
+const NAME_FS = 22;
+/** 名字的字級與行數：一行放得下＝22；放不下就縮小字體＋兩行（行高＝字高，兩行剛好塞進 44 高），最小 11。 */
+function fitChatTitle(name: string, w: number): { fs: number; lines: number } {
+  const units = [...name].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? (ch === " " ? 0.3 : 0.62) : 1), 0);
+  if (!w || !units) return { fs: NAME_FS, lines: 1 };
+  const one = Math.floor((w - 2) / (units * 1.15)); // 粗體英文較寬，多留 15%，寧可小一點也不要被截成「…」
+  if (one >= 18) return { fs: Math.min(NAME_FS, one), lines: 1 };
+  const two = Math.floor(((w - 2) * 2 * 0.86) / (units * 1.15));
+  return { fs: Math.max(11, Math.min(Math.floor(CHAT_BAR_H / 2), two)), lines: 2 };
+}
+
 /** 聊天室、留言、系統、LINE助理、秘書信箱的左上角：返回鈕（給 onBack 才有）＋名字（＋獎銜徽章圖）。 */
 export function TopTitle({ name, badge, onPress, label, after, onBack }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode; onBack?: () => void }) {
   const { c } = useTheme();
+  // 量「名字可以用的寬度」＝整塊寬度 − 獎章 − 鈴鐺 − 間距（不量名字本身，否則字越縮越小）。
+  const [box, setBox] = useState({ all: 0, badge: 0, after: 0 });
+  const put = (k: keyof typeof box) => (e: { nativeEvent: { layout: { width: number } } }) => {
+    const v = Math.floor(e.nativeEvent.layout.width);
+    setBox((b) => (Math.abs(b[k] - v) > 1 ? { ...b, [k]: v } : b));
+  };
+  const room = box.all ? box.all - box.badge - box.after - (badge ? 3 : 0) - (after ? 3 : 0) : 0;
+  const t = fitChatTitle(name, room);
   return (
     <>
     {onBack ? <ChatBackButton onPress={onBack} /> : null}
-    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}>
+    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} onLayout={put("all")} style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1, minWidth: 0 }}>
       {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
-      {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
-      {/* 名字太長＝改兩行顯示（杜杜龍 2026-12-19）；名字會縮，右邊的通知鈴鐺不縮，所以不會蓋到放大鏡。 */}
-      <Text numberOfLines={2} style={{ flexShrink: 1, minWidth: 0, fontSize: 22, lineHeight: 27, fontWeight: "800", color: c.text }}>{name}</Text>
-      {after ? <View style={{ flexShrink: 0 }}>{after}</View> : null}
+      {badge ? <View onLayout={put("badge")} style={{ flexShrink: 0 }}>{badge}</View> : null}
+      {/* 名字太長＝自動縮小字體、改兩行（行高＝字高，最緊密），工具列高度永遠不變（杜杜龍 2026-12-19）；名字會縮，右邊的通知鈴鐺不縮，所以不會蓋到放大鏡。 */}
+      <Text
+        numberOfLines={t.lines}
+        style={{ flexShrink: 1, minWidth: 0, fontSize: t.fs, lineHeight: t.lines > 1 ? t.fs : Math.round(t.fs * 1.2), fontWeight: "800", color: c.text }}
+      >
+        {name}
+      </Text>
+      {after ? <View onLayout={put("after")} style={{ flexShrink: 0 }}>{after}</View> : null}
     </Pressable>
     </>
   );
