@@ -1,7 +1,8 @@
+import { openLinkUrl } from "@/lib/open-link";
 import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { type CourseDetail, type Lesson, type ShareParts } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
@@ -101,7 +102,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
               ? () => playFileItem(lesson.id, link.linkUrl!, lesson.title, fm)
               : isDownloadUrl(link.linkUrl)
               ? () => (trackFeature("open_material"), void downloadMaterial(link.linkUrl!))
-              : () => (trackFeature("open_material"), void Linking.openURL(link.linkUrl!).catch(() => flashText("無法開啟連結")))
+              : () => (trackFeature("open_material"), void openLinkUrl(link.linkUrl!).catch(() => flashText("無法開啟連結")))
             : undefined
           : lesson.locked
             ? undefined

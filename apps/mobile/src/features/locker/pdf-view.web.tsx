@@ -39,6 +39,33 @@ const openDoc = (url: string) => {
   return d;
 };
 
+/** 檔案總管上傳時用（杜杜龍 2026-12-19）：把還在電腦裡的 PDF 第一頁畫成封面圖（JPEG，長邊 640），順便回報總頁數；畫不出來就給 null，不擋上傳。 */
+export async function pdfCoverOf(file: Blob): Promise<{ cover: Blob | null; pages: number }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const doc = await (await loadLib()).getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true }).promise;
+    try {
+      const page = await doc.getPage(1);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 640 / Math.max(base.width, base.height) });
+      const cv = document.createElement("canvas");
+      cv.width = Math.max(2, Math.round(viewport.width));
+      cv.height = Math.max(2, Math.round(viewport.height));
+      const ctx = cv.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return { cover: await new Promise<Blob | null>((r) => cv.toBlob((b) => r(b), "image/jpeg", 0.8)), pages: doc.numPages };
+    } finally {
+      doc.destroy();
+    }
+  } catch {
+    return { cover: null, pages: 0 };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** 把第 n 頁畫進畫布（寬度配合外框，高解析度）。回傳總頁數。 */
 function usePdfPage(url: string, n: number, fit: "width" | "contain", zoom = 1) {
   const ref = useRef<HTMLCanvasElement | null>(null);

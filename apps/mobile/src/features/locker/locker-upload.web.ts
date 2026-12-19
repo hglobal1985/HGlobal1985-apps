@@ -31,7 +31,7 @@ export function pickLockerFiles(): Promise<File[]> {
 }
 
 /** 影片的尺寸、長度與一格預覽圖（讀不到就都給空的，不擋上傳）。 */
-async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; poster: Blob | null }> {
+export async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; poster: Blob | null }> {
   const url = URL.createObjectURL(file);
   try {
     const v = document.createElement("video");

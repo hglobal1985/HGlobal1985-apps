@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FILE_AUD_LABEL, iworkAppOf } from "@/api/client";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { isLockerAudio, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
 import { InlineAudio } from "@/features/player/audio-bar";
@@ -78,7 +79,11 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const svg = it.kind === "file" && isSvgItem(it) && !!fileUrl0;
   const zip = it.kind === "file" && isZipItem(it) && !!fileUrl0;
   const fallbackIcon = <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>;
-  const ownerOnly = mine ? undefined : "只有上傳者本人可以下載";
+  // 檔案總管的素材：看得到的人都可以下載（杜杜龍 2026-12-19）；LINE 雲頻道維持只有上傳者本人。
+  const lib = data.library;
+  const ownerOnly = mine || lib ? undefined : "只有上傳者本人可以下載";
+  // Keynote／Pages／Numbers：不能線上看，只顯示第一頁封面，按鈕說明要下載後用原本的 App 開。
+  const iwork = iworkAppOf(it.name);
   const fileUrl = it.downloadUrl ?? it.url;
   const dl = (off?: string): Pill => ({ icon: "download-outline", label: "下載", off: off ?? (fileUrl ? undefined : "這個檔案不能下載"), onPress: () => openItemFile(it) });
   const play = (label: string): Pill => ({ icon: "play", label, onPress: () => void (track && engine.request(track)) });
@@ -97,7 +102,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
             ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
-              : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
+              : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: iwork ? `請按「下載」後用 ${iwork} 開啟` : officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
   const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
@@ -131,8 +136,8 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
       {/* 左上角「誰看得到」：和儲存櫃縮圖同一個圖示，旁邊加中文說明（杜杜龍 2026-12-17）；和縮圖一樣只給能管理這個檔案的人看。 */}
       {data.can.edit || mine ? (
         <View pointerEvents="none" style={styles.level}>
-          <Icon name={levelIcon(it.level)} size={20} color="#fff" />
-          <AppText numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{LEVEL_TITLE(it.level)}</AppText>
+          <Icon name={lib ? (FILE_AUD_LABEL[lib.aud].icon as IconName) : levelIcon(it.level)} size={20} color="#fff" />
+          <AppText numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{lib ? FILE_AUD_LABEL[lib.aud].title : LEVEL_TITLE(it.level)}</AppText>
         </View>
       ) : null}
       <View style={styles.pills}>

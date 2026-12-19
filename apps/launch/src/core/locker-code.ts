@@ -10,6 +10,7 @@ import { itemIdByShareKey } from "./locker-share-no.ts";
 import { rawUrl } from "./locker.ts";
 import { youtubeId } from "./series.ts";
 import type { D1Database, Env } from "../d1.ts";
+import { FM_OWNER } from "../contract/files.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
 export const LOCKER_URL_WORD = "LINE";
@@ -20,6 +21,7 @@ const ordered = (subs: string[]) => [...subs].sort();
 
 /** 會員 → 網址代碼（TW9475831 或夫妻的 TW9475831-1）；會員中心查不到回 null。 */
 export async function lockerCodeOf(env: Env, sub: string): Promise<string | null> {
+  if (sub === FM_OWNER) return null; // 檔案總管不是會員，沒有會員編號網址
   const code = (await lookupPublicCodes(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
   if (!code) return null;
   const subs = ordered(await resolvePublicCode(env.CENTRAL_SERVICE_SECRET, code).catch(() => []));

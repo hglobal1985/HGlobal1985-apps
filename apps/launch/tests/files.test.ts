@@ -1,0 +1,288 @@
+// 檔案總管第一階段（杜杜龍 2026-12-19）：指紋比對不重複存、分段續傳、誰看得到、品牌、回收桶、版本、訂閱通知、和會員儲存櫃互不干擾。
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { handleApi } from "../src/api.ts";
+import type { FileHome, FileList, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
+import type { LockerItemPage } from "../src/contract/locker.ts";
+import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
+import { runScan } from "../src/core/files-scan.ts";
+import type { Env } from "../src/d1.ts";
+import { createTestDb } from "./sqlite-d1.ts";
+
+function fakeR2() {
+  const objects = new Map<string, Uint8Array>();
+  const uploads = new Map<string, { key: string; parts: Map<number, Uint8Array> }>();
+  const bucket = {
+    async head(k: string) { const o = objects.get(k); return o ? { size: o.byteLength } : null; },
+    async get(k: string) { const o = objects.get(k); return o ? { size: o.byteLength, httpMetadata: {}, body: new Response(o as Uint8Array<ArrayBuffer>).body! } : null; },
+    async delete(k: string) { objects.delete(k); },
+    async put(k: string, v: ArrayBuffer) { objects.set(k, new Uint8Array(v)); },
+    async list() { return { objects: [], truncated: false }; },
+    async createMultipartUpload(key: string) { const id = `u${uploads.size + 1}`; uploads.set(id, { key, parts: new Map() }); return { uploadId: id }; },
+    resumeMultipartUpload(key: string, id: string) {
+      const u = uploads.get(id)!;
+      return {
+        async uploadPart(n: number, v: ArrayBuffer) { u.parts.set(n, new Uint8Array(v)); return { partNumber: n, etag: `e${n}` }; },
+        async complete(parts: { partNumber: number }[]) {
+          const chunks = parts.sort((a, b) => a.partNumber - b.partNumber).map((p) => u.parts.get(p.partNumber)!);
+          const data = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+          let off = 0;
+          for (const c of chunks) (data.set(c, off), (off += c.byteLength));
+          objects.set(key, data);
+        },
+        async abort() { uploads.delete(id); },
+      };
+    },
+  };
+  return { bucket: bucket as never, objects };
+}
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+const bytes = (s: string) => new TextEncoder().encode(s);
+
+function setup() {
+  const r2 = fakeR2();
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: r2.bucket, MEDIA_URL_SECRET: "s" };
+  const call = async <T = unknown>(method: string, path: string, token?: string, body?: unknown) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body instanceof Uint8Array ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }), env);
+    return { status: res.status, data: ((res.headers.get("content-type") ?? "").includes("json") ? await res.json() : null) as T };
+  };
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", undefined, { sub })).data.token;
+  /** 走完整的上傳流程，回傳最後的狀態。 */
+  const upload = async (token: string, data: Uint8Array, meta: Record<string, unknown>) => {
+    const start = await call<FileUploadStart>("POST", "/files/upload/start", token, { hash: sha(data), size: data.byteLength, ...meta });
+    assert.equal(start.status, 200, JSON.stringify(start.data));
+    if (start.data.state !== "upload") return start.data;
+    assert.equal((await call("PUT", `/files/upload/part?u=${start.data.uploadId}&n=1`, token, data)).status, 200);
+    const done = await call<{ id: string }>("POST", "/files/upload/complete", token, { uploadId: start.data.uploadId, ...meta });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    return { state: "uploaded" as const, id: done.data.id };
+  };
+  return { env, r2, call, login, upload };
+}
+
+test("檔案總管：同一份內容只存一份、第二次上傳只加品牌；誰看得到；品牌數量", async () => {
+  const { env, r2, call, login, upload } = setup();
+  await env.DB.prepare("INSERT INTO brand_logos (id, name) VALUES ('b1', '紐崔萊'), ('b2', '雅姿')").run();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  // 一般會員不能上傳
+  assert.equal((await call("POST", "/files/upload/start", student, { hash: "a".repeat(64), size: 3, name: "x.pdf" })).status, 403);
+  assert.equal((await call("POST", "/files/upload/start", undefined, { hash: "a".repeat(64), size: 3, name: "x.pdf" })).status, 401);
+
+  const pdf = bytes("%PDF-1.4 hello");
+  const a = await upload(admin, pdf, { name: "產品簡報.pdf", mime: "application/pdf", brands: ["b1", "nope"], aud: "members" });
+  assert.equal(a.state, "uploaded");
+  const id = (a as { id: string }).id;
+  assert.ok(r2.objects.has(`blob/${sha(pdf).slice(0, 2)}/${sha(pdf)}`));
+  assert.equal(r2.objects.size, 1);
+
+  // 同一個檔案再傳一次（換了檔名、勾另一個品牌）：不再存、不再上傳，只把品牌加上去
+  const again = await upload(admin, pdf, { name: "另一個名字.pdf", mime: "application/pdf", brands: ["b2"], aud: "public" });
+  assert.deepEqual(again, { state: "dup", id, name: "產品簡報.pdf", added: ["b2"] });
+  assert.equal(r2.objects.size, 1);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = 'fm-library'").first<{ n: number }>())!.n, 1);
+
+  // 內容和指紋對不上：作廢
+  const bad = await call<FileUploadStart>("POST", "/files/upload/start", admin, { hash: "b".repeat(64), size: 3, name: "bad.pdf" });
+  assert.equal(bad.data.state, "upload");
+  if (bad.data.state === "upload") {
+    await call("PUT", `/files/upload/part?u=${bad.data.uploadId}&n=1`, admin, bytes("abc"));
+    const r = await call<{ error: { code: string } }>("POST", "/files/upload/complete", admin, { uploadId: bad.data.uploadId, name: "bad.pdf" });
+    assert.equal(r.status, 400);
+  }
+  assert.equal(r2.objects.size, 1);
+
+  // 只有管理員看得到的檔案
+  const secret = await upload(admin, bytes("secret"), { name: "內部.docx", brands: ["b1"], aud: "admin" });
+  const sid = (secret as { id: string }).id;
+
+  const home = (await call<FileHome>("GET", "/files/home", student)).data;
+  assert.equal(home.can.manage, false);
+  assert.equal(home.brands.find((b) => b.id === "b1")!.count, 1);
+  assert.deepEqual(home.recent.map((x) => x.id), [id]);
+  const homeA = (await call<FileHome>("GET", "/files/home", admin)).data;
+  assert.equal(homeA.can.manage, true);
+  assert.equal(homeA.brands.find((b) => b.id === "b1")!.count, 2);
+
+  const list = (await call<FileList>("GET", "/files/list?brand=b1", student)).data;
+  assert.deepEqual(list.items.map((x) => x.id), [id]);
+  assert.equal(list.items[0]!.ftype, "doc");
+  assert.deepEqual(list.items[0]!.brandIds.sort(), ["b1", "b2"]);
+  assert.equal(list.brand?.name, "紐崔萊");
+  // 訪客：全部會員的檔案看不到
+  assert.equal((await call<FileList>("GET", "/files/list?brand=b1")).data.items.length, 0);
+  assert.equal((await call<FileList>("GET", "/files/list?q=" + encodeURIComponent("內部"), admin)).data.items.length, 1);
+  assert.equal((await call<FileList>("GET", "/files/list?q=" + encodeURIComponent("內部"), student)).data.items.length, 0);
+
+  // 單一檔案頁：共用雲頻道那一頁，多帶品牌；看不到的 403
+  const page = await call<LockerItemPage>("GET", `/locker/item/${id}`, student);
+  assert.equal(page.status, 200);
+  assert.equal(page.data.ownerName, "檔案總管");
+  assert.deepEqual(page.data.library!.brands.map((b) => b.id).sort(), ["b1", "b2"]);
+  assert.equal(page.data.can.edit, false);
+  assert.equal((await call("GET", `/locker/item/${sid}`, student)).status, 403);
+  assert.equal((await call("GET", `/locker/item/${id}`)).status, 403);
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${sid}`, admin)).data.can.edit, true);
+  // 會員不能改、不能刪；也不能把檔案總管當成一個儲存櫃打開
+  assert.equal((await call("PUT", `/locker/items/${id}`, student, { name: "x" })).status, 403);
+  assert.equal((await call("DELETE", `/locker/items/${id}`, student)).status, 403);
+  assert.equal((await call("GET", "/locker/view?owner=fm-library", admin)).status, 404);
+  // 留言與讚照常
+  assert.equal((await call("POST", `/locker/items/${id}/like`, student)).status, 200);
+
+  // 批次：改成公開 → 訪客看得到
+  assert.equal((await call("POST", "/files/batch", admin, { ids: [id], aud: "public", removeBrands: ["b2"] })).status, 200);
+  assert.equal((await call<FileList>("GET", "/files/list?brand=b1")).data.items.length, 1);
+  assert.equal((await call<FileList>("GET", "/files/list?brand=b2", admin)).data.items.length, 0);
+  assert.equal((await call("GET", `/locker/item/${id}`)).status, 200);
+});
+
+test("檔案總管：續傳、換新版與回復、回收桶與永久刪除、訂閱通知", async () => {
+  const { env, r2, call, login, upload } = setup();
+  await env.DB.prepare("INSERT INTO brand_logos (id, name) VALUES ('b1', '紐崔萊')").run();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  assert.equal((await call<{ subscribed: boolean }>("POST", "/files/brands/b1/subscribe", student)).data.subscribed, true);
+
+  // 續傳：傳了一段後重新開始，伺服器回報已經傳過
+  const v1 = bytes("version one");
+  const s1 = await call<FileUploadStart>("POST", "/files/upload/start", admin, { hash: sha(v1), size: v1.byteLength, name: "a.pdf" });
+  assert.equal(s1.data.state, "upload");
+  const up = s1.data as Extract<FileUploadStart, { state: "upload" }>;
+  await call("PUT", `/files/upload/part?u=${up.uploadId}&n=1`, admin, v1);
+  const s2 = await call<FileUploadStart>("POST", "/files/upload/start", admin, { hash: sha(v1), size: v1.byteLength, name: "a.pdf" });
+  assert.deepEqual(s2.data, { state: "upload", uploadId: up.uploadId, chunkBytes: up.chunkBytes, done: [1] });
+  const id = (await call<{ id: string }>("POST", "/files/upload/complete", admin, { uploadId: up.uploadId, name: "a.pdf", mime: "application/pdf", brands: ["b1"], aud: "members" })).data.id;
+  assert.ok(id);
+
+  // 訂閱者收到一則通知；上傳者自己不會
+  assert.equal(await notifyBrands(env.DB), 1);
+  assert.equal(await notifyBrands(env.DB), 0);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE type = 'brand_new'").first<{ n: number }>())!.n, 1);
+
+  // 換新版：編號不變、舊版留在紀錄；回復舊版
+  const v2 = bytes("version two!!");
+  const rep = await upload(admin, v2, { name: "b.pdf", mime: "application/pdf", replace: id });
+  assert.equal((rep as { id: string }).id, id);
+  let page = (await call<LockerItemPage>("GET", `/locker/item/${id}`, admin)).data;
+  assert.equal(page.library!.ver, 2);
+  assert.equal(page.library!.versions.length, 1);
+  assert.equal(page.item.bytes, v2.byteLength);
+  assert.equal(r2.objects.size, 2);
+  assert.equal((await call("POST", `/files/items/${id}/versions/${page.library!.versions[0]!.id}/restore`, admin)).status, 200);
+  page = (await call<LockerItemPage>("GET", `/locker/item/${id}`, admin)).data;
+  assert.equal(page.library!.ver, 3);
+  assert.equal(page.item.bytes, v1.byteLength);
+  assert.equal(page.library!.versions.length, 1);
+  assert.equal(r2.objects.size, 2); // 兩版的內容都還在
+
+  // 丟進回收桶 → 清單看不到、檔案還在；同一個檔案再上傳＝直接還原
+  assert.equal((await call("DELETE", `/locker/items/${id}`, admin)).status, 200);
+  assert.equal((await call<FileList>("GET", "/files/list", admin)).data.items.length, 0);
+  assert.equal((await call("GET", `/locker/item/${id}`, admin)).status, 404);
+  assert.equal(r2.objects.size, 2);
+  assert.equal((await call<{ rows: FileTrashRow[] }>("GET", "/files/admin/trash", admin)).data.rows.length, 1);
+  assert.equal((await call("GET", "/files/admin/trash", student)).status, 403);
+  assert.deepEqual(await upload(admin, v1, { name: "a.pdf" }), { state: "restored", id, name: "a.pdf" });
+  assert.equal((await call<FileList>("GET", "/files/list?brand=b1", admin)).data.items.length, 1);
+
+  // 永久刪除：檔案本體與舊版一起清掉
+  await call("POST", "/files/trash", admin, { ids: [id] });
+  await env.DB.prepare("UPDATE file_trash SET purge_at = '2000-01-01'").run();
+  assert.equal(await purgeExpiredTrash(env, env.DB), 1);
+  assert.equal(r2.objects.size, 0);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_blobs").first<{ n: number }>())!.n, 0);
+});
+
+test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份，記下哪裡在用，不動課程", async () => {
+  const { env, r2, call, login } = setup();
+  const admin = await login("demo-admin");
+  const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "盤點課", priceTwd: 0, viewScope: "all" })).data;
+  const lesson = (await env.DB.prepare("SELECT id FROM lessons WHERE course_id = ? LIMIT 1").bind(course.id).first<{ id: string }>())!.id;
+  const data = bytes("same file");
+  r2.objects.set("att/1.pdf", data);
+  r2.objects.set("att/2.pdf", data);
+  for (const n of [1, 2]) await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES (?, ?, ?, ?, ?, ?, 'application/pdf', 'file', 'pdf', 'demo-admin')").bind(`a${n}`, lesson, course.id, `講義${n}.pdf`, `att/${n}.pdf`, data.byteLength).run();
+  const st = await runScan(env, env.DB, { sub: "demo-admin", name: "管理員" });
+  assert.deepEqual({ total: st.total, added: st.added, dups: st.dups, left: st.left, savedBytes: st.savedBytes }, { total: 2, added: 1, dups: 1, left: 0, savedBytes: data.byteLength });
+  assert.ok(r2.objects.has("att/1.pdf") && r2.objects.has("att/2.pdf")); // 課程原本的檔案不動
+  const list = (await call<FileList>("GET", "/files/list", admin)).data;
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0]!.aud, "admin");
+  assert.equal(list.items[0]!.uses, 2);
+  const page = (await call<LockerItemPage>("GET", `/locker/item/${list.items[0]!.id}`, admin)).data;
+  assert.equal(page.library!.uses.length, 2);
+  assert.equal(page.library!.uses[0]!.href, `/course/${course.id}?lesson=${lesson}`);
+  // 盤點進來的不通知訂閱者
+  assert.equal(await notifyBrands(env.DB), 0);
+});
+
+test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {
+  const { env, r2, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const a = await upload(admin, bytes("%PDF-1.4 library"), { name: "產品簡報.pdf", mime: "application/pdf", aud: "members" });
+  assert.equal(a.state, "uploaded");
+  const fileId = (a as { id: string }).id;
+  const stored = r2.objects.size;
+  const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "引用課", priceTwd: 0, viewScope: "all" })).data;
+  const lesson = (await env.DB.prepare("SELECT id FROM lessons WHERE course_id = ? LIMIT 1").bind(course.id).first<{ id: string }>())!.id;
+  // 附件：名稱空白＝自動帶入檔案總管的檔名
+  const ex = await call<{ id: string }>("POST", `/admin/lessons/${lesson}/extras`, admin, { url: `https://learn.test/f/${fileId}` });
+  assert.equal(ex.status, 200, JSON.stringify(ex.data));
+  assert.equal((await env.DB.prepare("SELECT name FROM lesson_extras WHERE id = ?").bind(ex.data.id).first<{ name: string }>())!.name, "產品簡報.pdf");
+  // 教材：整個教材就是這個檔案的連結
+  const mat = await call("POST", `/admin/courses/${course.id}/materials`, admin, { url: `https://learn.test/f/${fileId}` });
+  assert.equal(mat.status, 200, JSON.stringify(mat.data));
+  assert.equal(r2.objects.size, stored); // 沒有多存任何檔案
+  let page = (await call<LockerItemPage>("GET", `/locker/item/${fileId}`, admin)).data;
+  assert.deepEqual(page.library!.uses.map((u) => u.where.split(" · ").pop()).sort(), ["教材", "附件"]);
+  assert.equal((await call<FileList>("GET", "/files/list", admin)).data.items[0]!.uses, 2);
+  // 別的網站的網址、不是檔案總管的檔案：不記
+  await call("POST", `/admin/lessons/${lesson}/extras`, admin, { url: "https://example.com/f/abcdef", name: "外站" });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_uses").first<{ n: number }>())!.n, 2);
+  // 附件刪掉：打開檔案頁時就不再列出
+  assert.equal((await call("DELETE", `/admin/lesson-extras/${ex.data.id}`, admin)).status, 200);
+  page = (await call<LockerItemPage>("GET", `/locker/item/${fileId}`, admin)).data;
+  assert.deepEqual(page.library!.uses.map((u) => u.where.split(" · ").pop()), ["教材"]);
+});
+
+test("檔案總管：資料夾——多層、看不到的進不去、改資料夾權限套用到裡面全部檔案、刪資料夾不刪檔案", async () => {
+  const { env, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  assert.equal((await call("POST", "/files/folders", student, { name: "x" })).status, 403);
+  const top = (await call<{ id: string }>("POST", "/files/folders", admin, { name: "產品" })).data.id;
+  const sub = (await call<{ id: string }>("POST", "/files/folders", admin, { name: "簡報", parent: top })).data.id;
+  assert.equal((await call("POST", "/files/folders", admin, { name: "簡報", parent: top })).status, 409); // 同一層不能同名
+  assert.equal((await call("PUT", `/files/folders/${top}`, admin, { parent: sub })).status, 400); // 不能搬進自己裡面
+  // 上傳進資料夾：沒指定權限就跟資料夾一樣（預設全部會員）
+  const a = (await upload(admin, bytes("in sub"), { name: "a.pdf", mime: "application/pdf", folder: sub })) as { id: string };
+  const b = (await upload(admin, bytes("in top"), { name: "b.pdf", mime: "application/pdf", folder: top })) as { id: string };
+  const c = (await upload(admin, bytes("no folder"), { name: "c.pdf", mime: "application/pdf" })) as { id: string };
+  let home = (await call<FileHome>("GET", "/files/home", student)).data;
+  assert.deepEqual(home.folders.map((f) => [f.name, f.count, f.subs]), [["產品", 1, 1]]);
+  let page = (await call<FileList>("GET", `/files/list?folder=${sub}`, student)).data;
+  assert.deepEqual(page.items.map((x) => x.name), ["a.pdf"]);
+  assert.deepEqual(page.folder!.path.map((x) => x.name), ["產品"]);
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${a.id}`, student)).data.library!.folder!.path, "產品 › 簡報");
+  // 把上層改成「只有管理員」：裡面（含子資料夾）的檔案一起變，會員看不到資料夾也看不到檔案；不在資料夾裡的不受影響
+  const put = await call<{ files: number }>("PUT", `/files/folders/${top}`, admin, { aud: "admin" });
+  assert.equal(put.data.files, 2);
+  home = (await call<FileHome>("GET", "/files/home", student)).data;
+  assert.equal(home.folders.length, 0);
+  assert.equal((await call("GET", `/files/list?folder=${sub}`, student)).status, 404);
+  assert.equal((await call("GET", `/locker/item/${a.id}`, student)).status, 403);
+  assert.deepEqual((await call<FileList>("GET", "/files/list", student)).data.items.map((x) => x.name), ["c.pdf"]);
+  // 搬檔案進資料夾（權限不變）、再刪掉資料夾：檔案與子資料夾移到上一層，檔案都還在
+  assert.equal((await call<{ count: number }>("POST", "/files/batch", admin, { ids: [c.id], folder: sub })).data.count, 1);
+  assert.equal((await call<FileList>("GET", `/files/list?folder=${sub}`, admin)).data.items.length, 2);
+  assert.equal((await call("DELETE", `/files/folders/${sub}`, admin)).status, 200);
+  page = (await call<FileList>("GET", `/files/list?folder=${top}`, admin)).data;
+  assert.deepEqual(page.items.map((x) => x.name).sort(), ["a.pdf", "b.pdf", "c.pdf"]);
+  assert.equal(page.folder!.children.length, 0);
+  assert.equal((await call("DELETE", `/files/folders/${top}`, admin)).status, 200);
+  assert.equal((await call<FileList>("GET", "/files/list", admin)).data.items.length, 3);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_meta WHERE folder_id != ''").first<{ n: number }>())!.n, 0);
+  void b;
+});

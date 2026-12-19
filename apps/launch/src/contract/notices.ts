@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "invite" | "feedback" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "feedback" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -56,6 +56,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   locker_comment: { label: "儲存櫃檔案留言", desc: "有人在你的 Line儲存櫃檔案頁留言（每一則都通知儲存櫃主人與傳檔的人）", group: "other", push: true, mail: "digest", bridge: "comment" },
   // 頻道訂閱（杜杜龍 2026-12-17）：你訂閱的會員頻道（＝他的 Line儲存櫃）有新內容；只在站內通知、不寄 Email。
   channel_new: { label: "訂閱的頻道有新內容", desc: "你訂閱的會員頻道（Line儲存櫃）有新內容（同一位作者 12 小時內併成一則；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
+  // 檔案總管的品牌訂閱（杜杜龍 2026-12-19）：同一個品牌同一天的新素材併成一則；只通知訂閱者看得到的檔案。
+  brand_new: { label: "訂閱的品牌有新素材", desc: "你在檔案總管訂閱的品牌有新素材（同一個品牌一天併成一則；只通知你看得到的檔案；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
   // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
   invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, mail: "digest", bridge: "other" },
   // 問題回報（杜杜龍 2026-12-15）：回報處理好時感謝回報人（附當時的頁面連結）；有新回報時通知超級管理員。

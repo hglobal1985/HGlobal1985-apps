@@ -8,3 +8,7 @@ export function PdfFirstPage(_p: { url: string; fallback: ReactNode }) {
 export function PdfViewer(_p: { url: string; title: string; onClose: () => void; extra?: ReactNode }) {
   return null;
 }
+/** 網頁版才畫得出 PDF 封面；App 版回空的。 */
+export async function pdfCoverOf(_file: Blob): Promise<{ cover: Blob | null; pages: number }> {
+  return { cover: null, pages: 0 };
+}

@@ -177,6 +177,7 @@ function AppStack() {
             <Stack.Screen name="admin/transcribe-quota" options={{ title: "AI 逐字稿額度" }} />
             <Stack.Screen name="admin/yt-audio" options={{ title: "YouTube 取得聲音" }} />
             <Stack.Screen name="admin/tr-audio" options={{ title: "逐字稿音檔容量" }} />
+            <Stack.Screen name="admin/files" options={{ title: "檔案總管管理" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
             <Stack.Screen name="admin/glossary" options={{ title: "逐字稿詞庫" }} />
             <Stack.Screen name="admin/tr-edits" options={{ title: "逐字稿改錯字審核" }} />
