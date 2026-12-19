@@ -94,7 +94,8 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ url?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown }>(ctx.req);
       const folder = await folderRow(ctx.db, str(b.folder, 40));
       const lv = folder && b.aud === undefined ? { level: folder.level, rule: folder.level_rule, aud: folder.aud } : await levelFromBody(ctx, b.aud, b.rule);
-      const id = await addFileLink(ctx, s, str(b.url, 2000), str(b.name, 200), { brands: await cleanBrandIds(ctx.db, b.brands), ...lv, ...(folder ? { folder: folder.id } : {}) }).catch((e: Error & { code?: string }) => fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 500, e.code ?? "error", e.message));
+      const id: string = await addFileLink(ctx, s, str(b.url, 2000), str(b.name, 200), { brands: await cleanBrandIds(ctx.db, b.brands), ...lv, ...(folder ? { folder: folder.id } : {}) }).catch((e: Error & { code?: string }) => fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 500, e.code ?? "error", e.message));
+      await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
       return { id };
     },
   ],
@@ -191,7 +192,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/files\/admin\/similar$/, async (ctx): Promise<{ groups: FileSimilarGroup[] }> => (await requireFileManager(ctx), { groups: await similarFiles(ctx.db) })],
   ["GET", /^\/files\/admin\/no-cover$/, async (ctx): Promise<{ rows: FileNoCover[] }> => (await requireFileManager(ctx), { rows: await noCoverFiles(ctx.env, ctx.db) })],
   // 背景封面（core/doc-cover.ts）：狀態；按「現在就做」＝這次請求裡做一小批（約 25 秒，畫面會一直叫到做完）；retry＝失敗的再試一次。
-  ["GET", /^\/files\/admin\/covers$/, async (ctx): Promise<FileCoverStatus> => (await requireFileManager(ctx), import("../core/doc-cover.ts").then((m) => m.coverStatus(ctx.db)))],
+  ["GET", /^\/files\/admin\/covers$/, async (ctx): Promise<FileCoverStatus> => (await requireFileManager(ctx), { ...(await import("../core/doc-cover.ts").then((m) => m.coverStatus(ctx.db))), links: await import("../core/link-type.ts").then((m) => m.pendingLinkCount(ctx.db)) })],
   [
     "POST",
     /^\/files\/admin\/covers$/,
@@ -200,8 +201,10 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ retry?: unknown }>(ctx.req).catch(() => ({ retry: false }));
       const m = await import("../core/doc-cover.ts");
       if (b.retry === true) await m.retryFailedCovers(ctx.db);
-      const r = await m.renderDocCovers(ctx.env, { limit: 3, budgetMs: 20_000 });
-      return { ...(await m.coverStatus(ctx.db)), made: r.done, err: r.failed };
+      const lt = await import("../core/link-type.ts");
+      const l = await lt.classifyLinks(ctx.env, { limit: 3, budgetMs: 12_000 });
+      const r = await m.renderDocCovers(ctx.env, { limit: 3, budgetMs: 15_000 });
+      return { ...(await m.coverStatus(ctx.db)), links: await lt.pendingLinkCount(ctx.db), made: r.done + l.done, err: r.failed + l.failed };
     },
   ],
   ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],

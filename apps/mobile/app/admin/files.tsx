@@ -103,7 +103,7 @@ export default function FilesAdminScreen() {
         made += r.made;
         err += r.err;
         setSrv(r);
-        if (!r.queued || (!r.made && !r.err)) break;
+        if ((!r.queued && !r.links) || (!r.made && !r.err)) break;
       }
       flashText(`背景封面做好 ${made} 份${err ? `，${err} 份沒成功` : ""}`);
     } catch (e) {
@@ -188,13 +188,13 @@ export default function FilesAdminScreen() {
       </Section>
       <Section title="背景封面">
         <Card>
-          <AppText tone="muted">PowerPoint（.pptx .ppsx）、Word（.docx）、PDF 上傳後，系統會在背景用雲端瀏覽器照原本排版畫第一頁當封面，不用手動按；舊檔案每 10 分鐘自動補幾份。想馬上做可以按下面的按鈕。</AppText>
+          <AppText tone="muted">PowerPoint（.pptx .ppsx）、Word（.docx）、PDF 上傳後，系統會在背景用雲端瀏覽器照原本排版畫第一頁當封面，不用手動按；舊檔案每 10 分鐘自動補幾份。新增的社群媒體、Canva 連結也在背景看內容分類。想馬上做可以按下面的按鈕。</AppText>
           {(() => {
             const v = srv ?? covers.data;
-            return v ? <AppText>已做好 <AppText style={{ fontWeight: "800" }}>{v.done}</AppText> 份，排隊中 {v.queued} 份{v.failed ? `，${v.failed} 份做不出來` : ""}。</AppText> : <AppText tone="muted">{covers.error ? "讀不到，請重新整理再試。" : "讀取中…"}</AppText>;
+            return v ? <AppText>已做好 <AppText style={{ fontWeight: "800" }}>{v.done}</AppText> 份，排隊中 {v.queued} 份{v.failed ? `，${v.failed} 份做不出來` : ""}{v.links ? `；連結類型判斷中 ${v.links} 個` : ""}。</AppText> : <AppText tone="muted">{covers.error ? "讀不到，請重新整理再試。" : "讀取中…"}</AppText>;
           })()}
           {busy && srv ? <UploadProgress label="背景封面製作中…（可以離開這一頁，排程會接著做）" pct={null} /> : null}
-          <Button label={(srv ?? covers.data)?.queued ? "現在就做" : "全部都做好了"} icon="image-outline" disabled={busy || !(srv ?? covers.data)?.queued} onPress={() => void runSrvCovers()} fullWidth />
+          <Button label={(srv ?? covers.data)?.queued || (srv ?? covers.data)?.links ? "現在就做" : "全部都做好了"} icon="image-outline" disabled={busy || !((srv ?? covers.data)?.queued || (srv ?? covers.data)?.links)} onPress={() => void runSrvCovers()} fullWidth />
           {/* 不能用的保持顯示、灰色：沒有失敗的時候是灰的。 */}
           <Button variant="secondary" label="失敗的再試一次" icon="refresh-outline" disabled={busy || !(srv ?? covers.data)?.failed} onPress={() => void runSrvCovers(true)} fullWidth />
         </Card>

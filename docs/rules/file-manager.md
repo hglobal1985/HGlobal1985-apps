@@ -144,5 +144,17 @@
 - 「補做封面」（瀏覽器做）不再列 PowerPoint／Word／PDF。規則寫在設定 › 課程檔案下載格式 ›「封面規則」給杜杜龍查看。
 - 費用：雲端瀏覽器每月 10 小時內不另收費，一份約 5～15 秒。
 
+## 六之十一、連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章」→「是」；「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷」）
+- **先看網址**（`contract/files.ts` 的 `linkGuess`）：純影音平台、社群網址本身是影片（FB `/reel/ /videos/ /watch /share/v/`、IG `/reel/ /tv/`、fb.watch、v.redd.it…）→ video；
+  社群媒體其他網址（`SOCIAL_HOSTS`）→ check；canva.com、canva.link → canva；canva.site 與一般網頁 → other。
+- **背景判斷**（`core/link-type.ts` 的 `classifyLinks`）：check＝讀網頁公開資訊（`readLinkPreview` 的 `ok/video`：og:type video、og:video、FB 影片長度），標明是影片才算，其餘＝其他；
+  canva＝雲端瀏覽器（BROWSER）打開分享頁：有 `<video>`→影片、頁碼「1 / N」N≥2 且橫的→簡報、直的→文件、一頁→圖片（`canvaType`）；要登入／讀不到＝失敗。og:image 順便存成連結縮圖。
+- **記錄**：`file_meta.link_chk`（migration 0296）0 待判斷、1 完成、-1 失敗一次、-2 不再試；判斷前與失敗時先放「其他」。上線時把全部舊連結設成 0 重判一次。
+- **時機**：新增連結、更換連結（`routes/locker.ts`，手動改過的不動）丟佇列 `{type:"link-type"}`；每 10 分鐘排程最多 8 個；後台「背景封面 › 現在就做」也會一起做（預覽版測試用）。
+- **手動改類型**：檔案頁 › 設定 ›「類型」（只有連結能改；檔案灰色，類型跟著副檔名）。`PUT /locker/items/:id {ftype}`，`ftype_lock=1` 後系統不再自動改；`ftype:"auto"` 交還系統。
+  「資訊」分頁顯示「系統判斷／系統判斷中…／手動指定」（`FileDetail.typeBy`，只給管理員）。操作紀錄 action `ftype`。
+- 規則給杜杜龍看：設定 › 課程檔案下載格式 ›「連結怎麼分類」。
+- **還沒用真的 Canva 分享頁驗過**（2026-12-19 手上沒有公開的 Canva 連結）：頁碼、圖片比例的抓法是依 Canva 分享頁的一般長相寫的，第一次有真的連結時要看判斷結果，不對就調 `defaultDeps().canva`。
+
 ## 七、還沒做（之後各批，做完先放預覽版）
 課程上傳的檔案自動改存檔案總管、並把舊檔真的合併（「從檔案總管挑」已完成，見六之一）；雲頻道舊檔搬進底層檔案庫、網頁上傳秒傳；舊檔補讀文件內文、用 AI 看內容建議品牌（現在只看檔名，杜杜龍要再做）；每週自動盤點（排程只在正式站跑，要上線後才能做、才能驗）。

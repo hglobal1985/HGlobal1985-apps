@@ -980,6 +980,13 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         ]);
         // 換了連結：預覽圖與站內播放資訊重新抓（抓不到新圖就留著舊圖）。
         await ctx.db.prepare("UPDATE locker_items SET embed_url = NULL, preview_at = NULL WHERE id = ?").bind(it.id).run();
+        // 課程檔案下載的連結：換了網址，類型重新判斷（手動改過的不動；core/link-type.ts）。
+        if (it.owner_sub === FM_OWNER) {
+          const { linkGuess } = await import("../contract/files.ts");
+          const g = linkGuess(u.href);
+          await ctx.db.prepare("UPDATE file_meta SET ftype = CASE WHEN ? = 'video' THEN 'video' ELSE 'other' END, link_chk = 0 WHERE item_id = ? AND ftype_lock = 0").bind(youtubeId(u.href) ? "video" : g, it.id).run();
+          await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
+        }
         if (ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
         return { ok: true };
       }

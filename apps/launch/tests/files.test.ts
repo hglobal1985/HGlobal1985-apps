@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { FileCoverStatus, FileHome, FileList, FileNoCover, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
-import { fileTypeOf, isVideoSiteUrl } from "../src/contract/files.ts";
+import { fileTypeOf, isVideoSiteUrl, linkGuess } from "../src/contract/files.ts";
+import { canvaType, classifyLinks, type LinkDeps } from "../src/core/link-type.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
@@ -251,6 +252,54 @@ test("課程檔案下載分類：文件只認文件格式，其餘算「其他�
   // 影音平台、社群媒體連結算影片
   for (const u of ["https://www.youtube.com/watch?v=abc", "https://m.facebook.com/x/videos/1", "https://www.instagram.com/reel/abc", "https://www.threads.net/@a/post/1", "https://x.com/a/status/1", "https://www.tiktok.com/@a/video/1", "https://v.douyin.com/abc/", "https://www.bilibili.com/video/BV1"]) assert.ok(isVideoSiteUrl(u), u);
   for (const u of ["https://www.amway.com.tw/", "https://notyoutube.com/x", "不是網址"]) assert.ok(!isVideoSiteUrl(u), u);
+  // 先看網址：看得出是影片的直接定；社群其他網址要看內容；Canva 用雲端瀏覽器看（杜杜龍 2026-12-19）
+  for (const u of ["https://www.youtube.com/watch?v=abc", "https://m.facebook.com/x/videos/1", "https://www.facebook.com/reel/123", "https://fb.watch/abc/", "https://www.instagram.com/reel/abc", "https://www.tiktok.com/@a/video/1", "https://v.douyin.com/abc/"]) assert.equal(linkGuess(u), "video", u);
+  for (const u of ["https://www.instagram.com/p/abc", "https://www.facebook.com/someone/posts/1", "https://www.threads.net/@a/post/1", "https://x.com/a/status/1", "https://www.xiaohongshu.com/explore/1", "https://www.dcard.tw/f/a/p/1"]) assert.equal(linkGuess(u), "check", u);
+  for (const u of ["https://www.canva.com/design/DAF1/abc/view", "https://canva.link/abc"]) assert.equal(linkGuess(u), "canva", u);
+  for (const u of ["https://abc.canva.site/", "https://www.amway.com.tw/", "不是網址"]) assert.equal(linkGuess(u), "other", u);
+  assert.equal(canvaType({ video: true, pages: 1, w: 1920, h: 1080, image: null }), "video");
+  assert.equal(canvaType({ video: false, pages: 12, w: 1920, h: 1080, image: null }), "slide");
+  assert.equal(canvaType({ video: false, pages: 3, w: 794, h: 1123, image: null }), "doc");
+  assert.equal(canvaType({ video: false, pages: 1, w: 1080, h: 1350, image: null }), "image");
+});
+
+test("連結類型先看內容：社群貼文不是影片就歸其他、Canva 照內容分；手動改過就不再自動改（杜杜龍 2026-12-19）", async () => {
+  const { env, call, login } = setup();
+  const sent: unknown[] = [];
+  env.JOBS = { send: async (b) => void sent.push(b) };
+  const admin = await login("demo-admin");
+  const add = async (url: string) => (await call<{ id: string }>("POST", "/files/links", admin, { url, name: url.slice(8, 40) })).data.id;
+  const reel = await add("https://www.facebook.com/reel/123");
+  const post = await add("https://www.instagram.com/p/photo1");
+  const clip = await add("https://www.instagram.com/p/clip1");
+  const deck = await add("https://www.canva.com/design/DAF1/abc/view");
+  const priv = await add("https://www.canva.com/design/DAF2/xyz/view");
+  assert.ok(sent.some((b) => (b as { type?: string }).type === "link-type"), "新增連結丟進背景佇列");
+  const typeOf = async (id: string) => ({ ...(await env.DB.prepare("SELECT ftype, link_chk FROM file_meta WHERE item_id = ?").bind(id).first<{ ftype: string; link_chk: number }>())! });
+  assert.deepEqual(await typeOf(reel), { ftype: "video", link_chk: 1 }, "網址看得出是影片：直接定");
+  assert.deepEqual(await typeOf(post), { ftype: "other", link_chk: 0 }, "還沒看內容：先放其他");
+  const deps: LinkDeps = {
+    social: async (u) => u.includes("clip"),
+    canva: async (u) => {
+      if (u.includes("DAF2")) throw Error("要登入才看得到");
+      return { video: false, pages: 8, w: 1920, h: 1080, image: null };
+    },
+  };
+  assert.deepEqual(await classifyLinks(env, { deps }), { done: 3, failed: 1 });
+  assert.equal((await typeOf(post)).ftype, "other", "照片貼文不是影片");
+  assert.equal((await typeOf(clip)).ftype, "video", "網頁標明是影片才算影片");
+  assert.equal((await typeOf(deck)).ftype, "slide", "Canva 多頁橫的＝簡報");
+  assert.deepEqual(await typeOf(priv), { ftype: "other", link_chk: -1 }, "打不開：先放其他，下次再試");
+  // 手動改類型：系統不再自動改
+  assert.equal((await call("PUT", `/locker/items/${priv}`, admin, { ftype: "doc" })).status, 200);
+  assert.deepEqual(await typeOf(priv), { ftype: "doc", link_chk: -1 });
+  assert.deepEqual(await classifyLinks(env, { deps }), { done: 0, failed: 0 }, "手動改過的不再判斷");
+  const page = await call<LockerItemPage>("GET", `/locker/item/${priv}`, admin);
+  assert.equal(page.data.library?.typeBy, "manual");
+  assert.equal((await call("PUT", `/locker/items/${priv}`, admin, { ftype: "audio" })).status, 400, "連結不能改成音檔");
+  // 交還給系統判斷
+  assert.equal((await call("PUT", `/locker/items/${priv}`, admin, { ftype: "auto" })).status, 200);
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${priv}`, admin)).data.library?.typeBy, "pending");
 });
 
 test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {
@@ -611,7 +660,7 @@ test("背景封面：上傳 PowerPoint／Word／PDF 後排進佇列，雲端瀏�
   await upload(admin, bytes("照片C"), { name: "合照.jpg", mime: "image/jpeg" });
   assert.ok(sent.some((b) => (b as { type?: string }).type === "doc-cover"), "上傳完成丟進背景佇列");
   assert.equal((await call("GET", "/files/admin/covers", student)).status, 403);
-  assert.deepEqual((await call<FileCoverStatus>("GET", "/files/admin/covers", admin)).data, { done: 0, queued: 2, failed: 0 }, "只算簡報、Word、PDF");
+  assert.deepEqual((await call<FileCoverStatus>("GET", "/files/admin/covers", admin)).data, { done: 0, queued: 2, failed: 0, links: 0 }, "只算簡報、Word、PDF");
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 0xff, 0xd9]);
   const kinds: string[] = [];
   const ok: CoverShot = async (job) => (kinds.push(job.kind), assert.match(job.url, /^\/api\/v2\/locker\/raw\?/), { bytes: jpg.slice(), pages: job.kind === "pptx" ? 12 : undefined });

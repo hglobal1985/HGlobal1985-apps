@@ -43,6 +43,13 @@ export default function FileFormatsScreen() {
         <Line label="其他格式" body="影片、圖片、TIFF、Keynote、Pages、Numbers、OpenDocument 由上傳的瀏覽器做（影片抓開頭畫面、iWork／OpenDocument 用檔案裡附的預覽圖）；還沒有封面的可到「補做封面」按一下。舊版 Office（.doc .ppt .xls .pps）做不出封面。" />
         <Line label="費用" body="雲端瀏覽器每月 10 小時內不另收費；一份約 5～15 秒，一般用量不會超過。" />
       </Fold>
+      <Fold title="連結怎麼分類" subtitle="確定是影片才歸影片；Canva 用雲端瀏覽器看">
+        <Line label="直接看網址" body="YouTube、Vimeo、TikTok、抖音、快手、Bilibili 等影音平台，以及社群網址本身就是影片的（例如 Facebook 的 reel、videos、watch，Instagram 的 reel、tv，fb.watch）→ 影片。一般網頁、Canva 網站（canva.site）→ 其他。" />
+        <Line label="社群媒體的其他網址" body="Facebook、Instagram、Threads、X、小紅書、微博、LINE VOOM、LinkedIn、Pinterest、Reddit、Bluesky、Dcard、Lemon8、Snapchat 的貼文：系統在背景讀網頁公開的資訊，標明是影片才歸「影片」；照片、文章、讀不到的 → 其他。" />
+        <Line label="Canva" body="系統在背景用雲端瀏覽器打開分享頁：有影片播放器 → 影片；多頁、橫的 → 簡報；多頁、直的 → 文件；只有一頁 → 圖片；要登入才看得到（私人設計）→ 其他，下次排程再試一次。有預覽圖會順便存成封面。" />
+        <Line label="判斷前" body="新增後先放在「其他」，大約幾秒到 10 分鐘內換到正確的分類。" />
+        <Line label="分錯了" body="打開連結 › 設定 ›「類型」手動改；改過之後系統不再自動改。選「交給系統自動判斷」可以還回去。" />
+      </Fold>
       <Fold title="特別說明" subtitle="預覽只讀第一頁、舊版 Office 與音檔">
         <Line label="預覽只讀第一頁" body="打開檔案頁時，還沒按「打開文件」之前一律只讀第一頁，比較快。" />
         <Line label="Keynote、Pages、Numbers" body="顯示檔案裡附的第一頁當封面，內容請下載後用 Keynote、Pages、Numbers 開啟。" />

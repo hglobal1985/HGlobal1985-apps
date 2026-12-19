@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
+import { api, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, LINK_TYPES, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { dateOnly, openExternal } from "@/features/locker/locker-util";
 import { ParaSheet } from "@/features/locker/transcript-card";
@@ -55,8 +55,11 @@ export function LibraryBrandBar({ lib, itemId, onChanged }: { lib: Lib; itemId: 
   );
 }
 
-export type LibSheet = "aud" | "brand" | "note" | "source" | "versions" | "replace" | "expire" | "log";
+export type LibSheet = "aud" | "brand" | "note" | "source" | "versions" | "replace" | "expire" | "log" | "ftype";
 /** 到期日顯示的文字（管理員用）。 */
+/** 連結的類型怎麼來的（管理員看）。 */
+const TYPE_BY: Record<NonNullable<Lib["typeBy"]>, string> = { auto: "系統判斷", pending: "系統判斷中…", manual: "手動指定" };
+const typeText = (lib: Lib, link: boolean) => `${FILE_TYPE_LABEL[lib.ftype]}${link ? `（連結${lib.typeBy ? `・${TYPE_BY[lib.typeBy]}` : ""}）` : ""}`;
 const expireText = (lib: Lib) => (lib.expireOn ? `${lib.expireOn}${lib.expired ? "（已過期，會員看不到）" : ""}` : "不會到期");
 /** 「資訊」分頁的列（[欄位, 內容, 編輯時按了做什麼]）。 */
 export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibSheet) => void): [string, string, (() => void)?][] {
@@ -66,7 +69,7 @@ export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibShe
     ...(can ? ([["權限", audTitle(lib.aud), () => open("aud")]] as [string, string, () => void][]) : []),
     ["品牌", lib.brands.map((b) => b.name).join("、") || "未分類", can ? () => open("brand") : undefined],
     ...(lib.folder ? ([["資料夾", lib.folder.path, () => router.push(`/files?folder=${lib.folder!.id}` as never)]] as [string, string, () => void][]) : []),
-    ["類型", `${FILE_TYPE_LABEL[lib.ftype]}${it.kind === "link" ? "（連結）" : ""}`],
+    ["類型", typeText(lib, it.kind === "link"), can && it.kind === "link" ? () => open("ftype") : undefined],
     ...(it.kind === "link" ? [] : ([["大小", sizeOf(it.bytes) || "—"]] as [string, string][])),
     ...(lib.pages ? ([["頁數", `${lib.pages} 頁`]] as [string, string][]) : []),
     ...(it.kind === "link" ? [] : ([["版本", `第 ${lib.ver} 版${can && lib.versions.length ? `（可換回前 ${lib.versions.length} 版）` : ""}`, can ? () => open("versions") : undefined]] as [string, string, (() => void)?][])),
@@ -119,6 +122,21 @@ export function LibrarySheets({ data, lib, sheet, files, onClose, reload }: { da
   if (sheet === "source") return <ParaSheet title="來源" label="來源" hint="這個素材是哪裡來的（例如：安麗公司 2026 新品發表）。" done="已更新來源" initial={lib.source} onClose={onClose} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { source: v }), reload())} />;
   if (sheet === "replace" && files) return <FileUploadSheet files={files} brands={[]} defaultBrands={[]} replace={{ id: it.id, name: it.name }} onClose={onClose} onDone={reload} />;
   if (sheet === "expire") return <ExpireSheet name={it.name} initial={lib.expireOn ?? ""} onClose={onClose} onSave={(d) => (onClose(), void put({ expireOn: d }, d ? `到期日設成 ${d}` : "已取消到期日"))} />;
+  // 連結的類型手動改（杜杜龍 2026-12-19）：點了就生效；改過系統就不再自動改，選「交給系統自動判斷」可以還回去。
+  if (sheet === "ftype")
+    return (
+      <BottomSheet onClose={onClose}>
+        <AppText variant="headline">這個連結屬於哪一類？</AppText>
+        <AppText variant="caption" tone="muted">系統會先看連結的內容自動分類；分錯了在這裡改，改過之後系統就不再自動改。</AppText>
+        <SheetScroll>
+          {LINK_TYPES.map((t) => (
+            <SheetRow key={t} title={FILE_TYPE_LABEL[t]} right={lib.typeBy === "manual" && lib.ftype === t ? <Icon name="checkmark" size={22} color={c.accent} /> : undefined} chevron={false} onPress={() => (onClose(), void put({ ftype: t }, `已改成「${FILE_TYPE_LABEL[t]}」`))} />
+          ))}
+          <SheetRow leading={<Icon name="sparkles-outline" size={22} color={c.accent} />} title="交給系統自動判斷" subtitle="社群貼文看是不是影片、Canva 用雲端瀏覽器看內容" right={lib.typeBy !== "manual" ? <Icon name="checkmark" size={22} color={c.accent} /> : undefined} chevron={false} onPress={() => (onClose(), void put({ ftype: "auto" }, "已交給系統自動判斷"))} />
+        </SheetScroll>
+        <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+      </BottomSheet>
+    );
   if (sheet === "log") return <FileLogSheet itemId={it.id} name={it.name} rows={lib.log ?? []} onClose={onClose} />;
   if (sheet === "versions")
     return (
@@ -154,6 +172,8 @@ export function LibraryMenuRows({ lib, isLink, canUpload, open, onReplace }: { l
   return (
     <>
       <SheetRow leading={lead("pricetags-outline")} title="品牌" subtitle={lib.brands.map((b) => b.name).join("、") || "未分類"} onPress={() => open("brand")} />
+      {/* 不能用的保持顯示、灰色：檔案的類型跟著副檔名。 */}
+      <SheetRow leading={lead("albums-outline", isLink)} title="類型" subtitle={isLink ? typeText(lib, true) : `${FILE_TYPE_LABEL[lib.ftype]}（檔案的類型跟著副檔名，不能改）`} disabled={!isLink} onPress={() => open("ftype")} />
       <SheetRow leading={lead("chatbox-ellipses-outline")} title="備註" subtitle={lib.note || undefined} onPress={() => open("note")} />
       {/* 不能用的保持顯示、灰色：連結沒有版本。 */}
       <SheetRow leading={lead("cloud-upload-outline", !isLink && canUpload)} title="換新版" subtitle={isLink ? "連結請用「更換連結」" : canUpload ? "分享網址、留言、品牌都不變；舊版會留著" : "請用網頁版換新版"} disabled={isLink || !canUpload} onPress={onReplace} />

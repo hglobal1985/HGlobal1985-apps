@@ -28,7 +28,7 @@ export const FM_NOTE_MAX = 500;
 
 /**
  * 分類標籤：全部／影片／音檔／簡報／文件／圖片／其他。
- * 「其他」（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：不在下面文件清單裡的檔案（壓縮檔、程式檔…）和一般網頁連結；YouTube、FB、IG、Threads、X、抖音等影音平台與社群媒體連結算影片（VIDEO_SITE_HOSTS）。
+ * 「其他」（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：不在下面文件清單裡的檔案（壓縮檔、程式檔…）和一般網頁連結；連結：影音平台算影片，社群媒體與 Canva 先看內容再分（linkGuess＋core/link-type.ts）。
  */
 export const FILE_TYPES = ["video", "audio", "slide", "doc", "image", "other"] as const;
 export type FileType = (typeof FILE_TYPES)[number];
@@ -58,7 +58,7 @@ export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string
   { type: "slide", exts: SLIDE_EXT, view: ["pptx"], cover: ["ppsx", "odp", "key"], download: ["ppt", "pps"] },
   { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], cover: ["pages", "numbers", "odt", "ods"], download: ["doc", "xls", "rtf"] },
   { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], cover: ["tif", "tiff"], download: [] },
-  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結（影音平台、社群媒體的連結算影片），都算其他", view: ["zip"], cover: [], download: ["其他所有格式"] },
+  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結，都算其他（連結的分類規則見「連結怎麼分類」）", view: ["zip"], cover: [], download: ["其他所有格式"] },
 ];
 /**
  * 算「影片」的網址（杜杜龍 2026-12-19「如果是其他的社群媒體網址，也要算入影片。例如：FB、IG、脆、X、抖音...等等你幫我補齊」）：
@@ -83,6 +83,34 @@ export function isVideoSiteUrl(url: string | null | undefined): boolean {
   }
   return VIDEO_SITE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
+/**
+ * 連結先看網址怎麼分（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章」→「是」：先看內容，確定是影片才歸影片）：
+ * - video：純影音平台（YouTube、TikTok、抖音…），或社群網址本身就是影片（FB 的 /reel/ /videos/ /watch、IG 的 /reel/ /tv/…）。
+ * - check：社群媒體的其他網址（可能是照片、文章）→ 背景讀網頁公開資訊，標明是影片才歸影片，其餘歸「其他」（core/link-type.ts）。
+ * - canva：Canva 設計 → 背景用雲端瀏覽器打開看是影片、簡報、文件還是圖片（core/link-type.ts）。
+ * - other：一般網頁（含 Canva 網站 canva.site）。
+ */
+export type LinkGuess = "video" | "check" | "canva" | "other";
+export const SOCIAL_HOSTS = ["facebook.com", "fb.com", "fb.me", "instagram.com", "instagr.am", "threads.net", "threads.com", "x.com", "twitter.com", "t.co", "xiaohongshu.com", "xhslink.com", "weibo.com", "weibo.cn", "snapchat.com", "linkedin.com", "lnkd.in", "voom.line.me", "linevoom.line.me", "pinterest.com", "pin.it", "reddit.com", "redd.it", "bsky.app", "dcard.tw", "lemon8-app.com"];
+const hostIn = (host: string, list: readonly string[]) => list.some((h) => host === h || host.endsWith(`.${h}`));
+/** 社群網址本身就看得出是影片的路徑。 */
+const SOCIAL_VIDEO_PATH = /^\/(?:reels?|videos?|watch|tv|share\/[vr]|spotlight|i\/broadcasts)(?:\/|$)|\/(?:videos?|reels?)\//i;
+export function linkGuess(url: string | null | undefined): LinkGuess {
+  let u: URL;
+  try {
+    u = new URL(String(url ?? "").trim());
+  } catch {
+    return "other";
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (hostIn(host, ["canva.site"])) return "other";
+  if (hostIn(host, ["canva.com", "canva.link"])) return "canva";
+  if (hostIn(host, ["fb.watch", "v.redd.it", "video.weibo.com"])) return "video";
+  if (hostIn(host, SOCIAL_HOSTS)) return SOCIAL_VIDEO_PATH.test(u.pathname) ? "video" : "check";
+  return hostIn(host, VIDEO_SITE_HOSTS) ? "video" : "other";
+}
+/** 連結可以手動改成的分類（管理員在檔案「設定 › 類型」改；改過的系統不再自動判斷）。音檔不收。 */
+export const LINK_TYPES: FileType[] = ["video", "slide", "doc", "image", "other"];
 /** 檔名／類型 → 分類標籤。 */
 export function fileTypeOf(name: string, mime = ""): FileType {
   const e = extOf(name);
@@ -184,6 +212,8 @@ export type FileVersion = { id: string; ver: number; name: string; bytes: number
 export type FileDetail = {
   aud: FileAud;
   ftype: FileType;
+  /** 連結的類型怎麼來的（管理員才有）：auto 系統判斷、pending 系統還在判斷、manual 手動改的。 */
+  typeBy?: "auto" | "pending" | "manual";
   brands: { id: string; name: string; subscribed: boolean; subs: number }[];
   ver: number;
   pages: number;
@@ -205,9 +235,9 @@ export type FileDetail = {
 /** 觀看與下載統計（第五批）：總數與近 30 天。觀看＝檔案頁被打開的次數。 */
 export type FileStats = { views: number; downloads: number; views30: number; downloads30: number };
 /** 操作紀錄（第五批）。 */
-export const FILE_LOG_ACTIONS = ["upload", "link", "rename", "aud", "brands", "note", "source", "expire", "version", "revert", "trash", "restore", "purge", "move", "folder_new", "folder_edit", "folder_del"] as const;
+export const FILE_LOG_ACTIONS = ["upload", "link", "ftype", "rename", "aud", "brands", "note", "source", "expire", "version", "revert", "trash", "restore", "purge", "move", "folder_new", "folder_edit", "folder_del"] as const;
 export type FileLogAction = (typeof FILE_LOG_ACTIONS)[number];
-export const FILE_LOG_LABEL: Record<FileLogAction, string> = { upload: "上傳", link: "新增連結", rename: "改名", aud: "改誰看得到", brands: "改品牌", note: "改備註", source: "改來源", expire: "改到期日", version: "換新版", revert: "回復舊版", trash: "丟進回收桶", restore: "從回收桶還原", purge: "永久刪除", move: "搬到資料夾", folder_new: "新增資料夾", folder_edit: "修改資料夾", folder_del: "刪除資料夾" };
+export const FILE_LOG_LABEL: Record<FileLogAction, string> = { upload: "上傳", link: "新增連結", ftype: "改類型", rename: "改名", aud: "改誰看得到", brands: "改品牌", note: "改備註", source: "改來源", expire: "改到期日", version: "換新版", revert: "回復舊版", trash: "丟進回收桶", restore: "從回收桶還原", purge: "永久刪除", move: "搬到資料夾", folder_new: "新增資料夾", folder_edit: "修改資料夾", folder_del: "刪除資料夾" };
 export type FileLogRow = { id: number; itemId: string; name: string; action: FileLogAction; detail: string; byName: string; at: string };
 /** 快到期／已到期的檔案（管理頁）。daysLeft＝還有幾天（負的＝過期幾天）。 */
 export type FileExpiring = { id: string; name: string; expireOn: string; expired: boolean; daysLeft: number };
@@ -260,5 +290,5 @@ export type FileUploadStart =
 /** 還沒有封面的檔案（設定 › 課程檔案下載管理「補做封面」用；url＝可以分段讀取的檔案網址）。 */
 export type FileNoCover = { id: string; name: string; mime: string; bytes: number; url: string };
 /** 背景封面（雲端瀏覽器畫第一頁）：做好幾份、排隊幾份、失敗兩次不再試幾份（以檔案內容計，同一份內容只算一次）。 */
-export type FileCoverStatus = { done: number; queued: number; failed: number };
+export type FileCoverStatus = { done: number; queued: number; failed: number; /** 連結類型還在等系統判斷的。 */ links?: number };
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };
