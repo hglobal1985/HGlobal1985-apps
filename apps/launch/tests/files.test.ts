@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { FileHome, FileList, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
-import { fileTypeOf } from "../src/contract/files.ts";
+import { fileTypeOf, isVideoSiteUrl } from "../src/contract/files.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
@@ -247,6 +247,9 @@ test("課程檔案下載分類：文件只認文件格式，其餘算「其他�
   assert.equal(fileTypeOf("沒有副檔名"), "other");
   assert.equal(fileTypeOf("簡報.key"), "slide");
   assert.equal(fileTypeOf("照片.HEIC"), "image");
+  // 影音平台、社群媒體連結算影片
+  for (const u of ["https://www.youtube.com/watch?v=abc", "https://m.facebook.com/x/videos/1", "https://www.instagram.com/reel/abc", "https://www.threads.net/@a/post/1", "https://x.com/a/status/1", "https://www.tiktok.com/@a/video/1", "https://v.douyin.com/abc/", "https://www.bilibili.com/video/BV1"]) assert.ok(isVideoSiteUrl(u), u);
+  for (const u of ["https://www.amway.com.tw/", "https://notyoutube.com/x", "不是網址"]) assert.ok(!isVideoSiteUrl(u), u);
 });
 
 test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {

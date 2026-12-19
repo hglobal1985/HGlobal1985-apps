@@ -4,7 +4,7 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, FM_NO_AUDIO_MSG, isAudioFile, isVideoSiteUrl, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
 import { cleanLockerRule, lockerKindOf, lockerYoutubeId, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
@@ -355,7 +355,7 @@ export async function addFileLink(ctx: Ctx, s: Session, url: string, name: strin
   const id = (await addLockerLink(ctx.db, { owner: FM_OWNER, by: { sub: s.sub, name: s.name }, source: "upload", url, name, level: meta.level as never })) ?? fail(500, "save_failed", "沒有存成功，請再試一次");
   const it = (await fileRow(ctx.db, id))!;
   const at = nowIso();
-  const video = !!lockerYoutubeId(it) || /(facebook\.com|fb\.watch|instagram\.com)/i.test(it.url ?? "");
+  const video = !!lockerYoutubeId(it) || isVideoSiteUrl(it.url); // 影音平台、社群媒體連結算影片（杜杜龍 2026-12-19）
   await ctx.db.batch([
     ctx.db.prepare("UPDATE locker_items SET level_rule = ?, channel_told = 1, stamp_status = 'skip' WHERE id = ?").bind(meta.rule, id),
     ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "other", meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? ""),

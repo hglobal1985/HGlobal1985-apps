@@ -28,7 +28,7 @@ export const FM_NOTE_MAX = 500;
 
 /**
  * 分類標籤：全部／影片／音檔／簡報／文件／圖片／其他。
- * 「其他」（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：不在下面文件清單裡的檔案（壓縮檔、程式檔…）和一般網頁連結；YouTube 連結算影片。
+ * 「其他」（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：不在下面文件清單裡的檔案（壓縮檔、程式檔…）和一般網頁連結；YouTube、FB、IG、Threads、X、抖音等影音平台與社群媒體連結算影片（VIDEO_SITE_HOSTS）。
  */
 export const FILE_TYPES = ["video", "audio", "slide", "doc", "image", "other"] as const;
 export type FileType = (typeof FILE_TYPES)[number];
@@ -57,8 +57,31 @@ export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string
   { type: "slide", exts: SLIDE_EXT, view: ["pptx"], download: ["ppt", "pps", "ppsx", "odp", "key"] },
   { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], download: ["doc", "xls", "rtf", "pages", "numbers", "odt", "ods"] },
   { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], download: ["tif", "tiff"] },
-  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結，都算其他", view: ["zip"], download: ["其他所有格式"] },
+  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結（影音平台、社群媒體的連結算影片），都算其他", view: ["zip"], download: ["其他所有格式"] },
 ];
+/**
+ * 算「影片」的網址（杜杜龍 2026-12-19「如果是其他的社群媒體網址，也要算入影片。例如：FB、IG、脆、X、抖音...等等你幫我補齊」）：
+ * 影音平台與社群媒體的連結一律歸「影片」；其餘一般網頁連結歸「其他」。網域（含子網域，例如 m.facebook.com）比對。
+ */
+export const VIDEO_SITE_HOSTS = [
+  // 影音平台
+  "youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "dailymotion.com", "dai.ly", "twitch.tv", "rumble.com", "odysee.com", "bilibili.com", "b23.tv", "nicovideo.jp", "nico.ms",
+  "youku.com", "iqiyi.com", "ixigua.com", "v.qq.com", "loom.com", "streamable.com", "wistia.com", "mux.com", "cloudflarestream.com", "videos.cloudflarestream.com",
+  // 社群媒體
+  "facebook.com", "fb.com", "fb.watch", "fb.me", "instagram.com", "instagr.am", "threads.net", "threads.com", "x.com", "twitter.com", "t.co",
+  "tiktok.com", "douyin.com", "iesdouyin.com", "kuaishou.com", "xiaohongshu.com", "xhslink.com", "weibo.com", "weibo.cn", "snapchat.com", "linkedin.com", "lnkd.in",
+  "voom.line.me", "linevoom.line.me", "pinterest.com", "pin.it", "reddit.com", "redd.it", "bsky.app", "dcard.tw", "lemon8-app.com",
+];
+/** 這個網址是不是影音平台或社群媒體（算「影片」）。 */
+export function isVideoSiteUrl(url: string | null | undefined): boolean {
+  let host = "";
+  try {
+    host = new URL(String(url ?? "").trim()).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return false;
+  }
+  return VIDEO_SITE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}
 /** 檔名／類型 → 分類標籤。 */
 export function fileTypeOf(name: string, mime = ""): FileType {
   const e = extOf(name);
