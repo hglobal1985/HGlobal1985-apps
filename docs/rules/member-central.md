@@ -670,3 +670,8 @@
 ## 三張一次性搬家卡已永久刪除（杜杜龍 2026-12-16「全部一次開發執行到位」整併 A）
 - 「非會員人名簿（搬家）」（`people-migrate.tsx`、`/admin/sharers/people-migration`、`people-import`、`people-clear-local`）、「全部設成系統寰宇」（`hg-system-once`）、「不在人名簿的上台者搬進人名簿」（`import-rest`）三張卡片與後端網址、`core/hg-system-once.ts`、`core/people-import-rest.ts` 都已刪除：三件事都已做完（`ui_settings` 的 `people_migration`、`hg_system_once`、`people_import_rest` 留作紀錄，本地 `sharer_defaults` 已清空 0 筆）。上面相關段落只剩歷史參考。
 - `peopleMigration()`（讀 `people_migration` 紀錄）保留，職稱同步仍用它判斷「搬家已完成」。
+
+## 孤兒審核通知（中央串接指令 2026-12-19.1、檢查清單 88；杜杜龍 2026-12-19）
+- 同中心沒有審核員也沒有會長、申請沒有實際中心、或系統不是寰宇＝孤兒審核：中央通知所有總部秘書＋所有超級管理員（同一人只通知一次）；任何一位處理後，所有人的「等待審核」通知由中央標成已完成；重送、取消、夫妻同步、後台調整讓舊申請失效時也一樣。
+- 行動大學已符合，不必改程式：待審列表一律即時讀中央 `GET /v1/eligibility/reviews`（`/central-reviews`），不存待審副本、不自己判斷誰該收到、不自己補發審核通知；只過濾掉「自己提出的申請」（任何人都不能審核自己的申請）。`review_log` 的 pending 列只用來對應處理後的紀錄，不會顯示成待辦。
+- 多位審核人員同步：伺服器看審核紀錄有變動就不用 60 秒快取；聊天「系統」頁開著時每 8 秒自動更新（2026-12-19）。在中央直接被取代或取消的申請，最晚 60 秒內從列表消失。
