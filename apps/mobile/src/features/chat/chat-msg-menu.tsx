@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Modal, Pressable, Text, View, useWindowDimensions, type GestureResponderEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ChatMsg } from "@/api/client";
@@ -7,6 +8,8 @@ import type { IconName } from "@/ui/icon";
 import { flashText } from "@/ui/flash-notice";
 import { useBackToClose } from "@/lib/back-close";
 import { CHAT_MENU_ID } from "./chat-no-select";
+import { useChatColors } from "./chat-ui";
+import { ChatForward, Check, ShareChoiceBar, shareOut } from "./chat-forward";
 
 export type MsgAction = "copy" | "recall" | "reply" | "share";
 /** 每個動作「目前不能用」的原因（沒寫＝可以用）。 */
@@ -61,23 +64,60 @@ export function MsgMenu({ m, why: whyIn, y, onPick, onClose }: { m?: ChatMsg; /*
 }
 
 /**
- * 只能看、不能打字的聊天畫面（AI助理(LINE)、系統、留言）共用的長按選單（杜杜龍 2026-12-18：要和真人聊天室同一個選單）：
- * 複製＝複製這則的文字；分享＝系統分享選單，送出的就是畫面上這則的內容（不套分享範本）；收回、回覆保持顯示、灰色，按了說明原因。
- * 用法：const mm = useReadOnlyMsgMenu("…不能回覆的原因"); 泡泡加 onLongPress={mm.open(文字, 網址)}；畫面最後放 {mm.menu}。
+ * 只能看、不能打字的聊天畫面（AI助理(LINE)、系統、留言）共用的長按選單與分享（杜杜龍 2026-12-18：要和真人聊天室同一套）：
+ * 長按＝同一個四鈕選單：複製＝這則的文字；收回、回覆灰色、按了說原因；分享＝進入勾選模式（可以再勾別則），
+ * 底部換成共用 ShareChoiceBar「取消｜站內｜其他App」：站內＝分享給聊天好友（POST /chat/forward-text），其他App＝手機的分享選單；
+ * 兩種送出的都是畫面上看到的原文（通知的「前往查看」網址不在文字裡才接在最後），不套分享範本、不加其他文字。
+ * 用法：const mm = useReadOnlyMsgMenu("不能回覆的原因")；每一則用 mm.wrap(鍵, 文字, 網址, 那一列)；
+ * 勾選中（mm.selecting）把自己的底部列換成 mm.bar；畫面最後放 {mm.menu}。
  */
-export function useReadOnlyMsgMenu(replyWhy: string): { open: (text: string, url?: string) => (e: GestureResponderEvent) => void; menu: ReactNode } {
-  const [act, setAct] = useState<{ text: string; url?: string; y: number } | null>(null);
-  const open = (text: string, url?: string) => (e: GestureResponderEvent) => setAct({ text, url, y: e.nativeEvent.pageY });
+export function useReadOnlyMsgMenu(replyWhy: string) {
+  const cc = useChatColors();
+  const insets = useSafeAreaInsets();
+  const [act, setAct] = useState<{ key: string; y: number } | null>(null);
+  const [sel, setSel] = useState<Set<string> | null>(null);
+  const [fwd, setFwd] = useState(false);
+  useBackToClose(() => setSel(null), !!sel && !fwd);
+  const items = useRef(new Map<string, { text: string; order: number }>());
+  const order = useRef(0);
+  const full = (text: string, url?: string) => (url && !text.includes(url) ? `${text}\n${url}` : text);
+  const picked = () => [...(sel ?? [])].map((k) => items.current.get(k)).filter((x): x is { text: string; order: number } => !!x).sort((a, b) => a.order - b.order).map((x) => x.text);
+  const toggle = (key: string) =>
+    setSel((o) => {
+      const n = new Set(o ?? []);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   const pick = (a: MsgAction) => {
     const cur = act;
     setAct(null);
     if (!cur) return;
-    if (a === "copy") void Clipboard.setStringAsync(cur.text).then(() => flashText("已複製"), () => flashText("無法複製"));
-    // 分享＝畫面上看到的這則內容原封不動送出（杜杜龍 2026-12-18：不套分享範本、不加其他文字）；通知的「前往查看」網址不在文字裡才接在最後。
-    else if (a === "share") void import("@/lib/share").then(({ shareText }) => shareText("", cur.url && !cur.text.includes(cur.url) ? `${cur.text}\n${cur.url}` : cur.text));
+    const text = items.current.get(cur.key)?.text ?? "";
+    if (a === "copy") void Clipboard.setStringAsync(text).then(() => flashText("已複製"), () => flashText("無法複製"));
+    else if (a === "share") setSel(new Set([cur.key]));
   };
-  const menu = act ? (
-    <MsgMenu why={{ recall: "這裡的訊息不能收回", reply: replyWhy }} y={act.y} onPick={pick} onClose={() => setAct(null)} />
+  if (order.current > 100000) order.current = 0;
+  /** 包住一則訊息：記下原文、長按跳選單；勾選模式時左邊加勾選圓圈，點整列就勾／取消。 */
+  const wrap = (key: string, text: string, url: string | undefined, row: (onLong?: (e: GestureResponderEvent) => void) => ReactNode): ReactNode => {
+    items.current.set(key, { text: full(text, url), order: order.current++ });
+    if (!sel) return row((e) => setAct({ key, y: e.nativeEvent.pageY }));
+    const on = sel.has(key);
+    return (
+      <Pressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggle(key)} style={{ flexDirection: "row", alignItems: "center", paddingLeft: 10, backgroundColor: on ? "rgba(6,199,85,0.12)" : "transparent" }}>
+        <Check on={on} />
+        <View pointerEvents="none" style={{ flex: 1 }}>{row()}</View>
+      </Pressable>
+    );
+  };
+  const bar = sel ? (
+    <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(picked()); setSel(null); }} />
   ) : null;
-  return { open, menu };
+  const menu = (
+    <>
+      {act ? <MsgMenu why={{ recall: "這裡的訊息不能收回", reply: replyWhy }} y={act.y} onPick={pick} onClose={() => setAct(null)} /> : null}
+      {sel && fwd ? <ChatForward texts={picked()} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
+    </>
+  );
+  return { wrap, menu, bar, selecting: !!sel };
 }

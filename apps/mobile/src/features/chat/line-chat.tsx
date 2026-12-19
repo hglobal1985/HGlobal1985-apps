@@ -83,37 +83,39 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
           return (
             <Fragment key={i}>
               {newDay ? chip(dayLabel(m.at)) : null}
-              {m.dir === "out" ? (
-                theirs(
-                  <View style={{ gap: 4 }}>
-                    {/* 每一筆網址：可點的連結＋下面一張預覽圖卡（和真人聊天室的 LinkCard 同一個，杜杜龍 2026-12-18 參考 LINE）。 */}
-                    {m.body.split("\n").map((u, j) => (
-                      <View key={j} style={{ gap: 2 }}>
-                        <Text accessibilityRole="link" onPress={() => void Linking.openURL(u)} onLongPress={mm.open(m.body, m.body.split("\n")[0])} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.link, textDecorationLine: "underline" }}>
-                          {hl(u, i)}
-                        </Text>
-                        <LinkCard url={u} />
-                      </View>
-                    ))}
-                  </View>,
-                  newDay || prev?.dir !== "out",
-                  m.at,
-                  i,
-                  mm.open(m.body, m.body.split("\n")[0]),
-                )
-              ) : (
-                <View onLayout={place(i)} style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-                  <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
-                  <Pressable onLongPress={mm.open(m.body)} delayLongPress={400} accessibilityHint="長按可以複製" style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.mine }}>
-                    <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{hl(m.body, i)}</Text>
-                  </Pressable>
-                </View>
+              {mm.wrap(String(i), m.body, undefined, (onLong) =>
+                m.dir === "out" ? (
+                  theirs(
+                    <View style={{ gap: 4 }}>
+                      {/* 每一筆網址：可點的連結＋下面一張預覽圖卡（和真人聊天室的 LinkCard 同一個，杜杜龍 2026-12-18 參考 LINE）。 */}
+                      {m.body.split("\n").map((u, j) => (
+                        <View key={j} style={{ gap: 2 }}>
+                          <Text accessibilityRole="link" onPress={() => void Linking.openURL(u)} onLongPress={onLong} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.link, textDecorationLine: "underline" }}>
+                            {hl(u, i)}
+                          </Text>
+                          <LinkCard url={u} />
+                        </View>
+                      ))}
+                    </View>,
+                    newDay || prev?.dir !== "out",
+                    m.at,
+                    i,
+                    onLong,
+                  )
+                ) : (
+                  <View onLayout={place(i)} style={{ flexDirection: "row", justifyContent: "flex-end", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+                    <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
+                    <Pressable onLongPress={onLong} disabled={!onLong} delayLongPress={400} accessibilityHint="長按可以複製、分享" style={{ maxWidth: "72%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.mine }}>
+                      <Text style={{ fontSize: fs, lineHeight: fs + 6, color: cc.mineInk }}>{hl(m.body, i)}</Text>
+                    </Pressable>
+                  </View>
+                ),
               )}
             </Fragment>
           );
         })}
       </ScrollView>
-      {find != null ? (
+      {mm.selecting ? mm.bar : find != null ? (
         <FindBar pos={lf.pos} total={lf.total} onOlder={() => lf.hop(1)} onNewer={() => lf.hop(-1)} onDate={() => setDateSheet(true)} />
       ) : (
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>

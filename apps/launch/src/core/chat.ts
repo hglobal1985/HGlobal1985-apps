@@ -377,6 +377,24 @@ export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, 
 }
 
 /**
+ * 把一段段文字分享給聊天好友（杜杜龍 2026-12-18：AI助理(LINE)、系統、留言這些「只能看」的畫面，分享「站內」用這個；
+ * 內容就是畫面上看到的那則原文，不加其他文字）。每段當一則文字訊息送出。
+ */
+export async function forwardTexts(db: D1Database, me: ChatMe, texts: string[], to: string[], live: ChatLive = NO_LIVE, note = ""): Promise<string[]> {
+  const want = texts.map((t) => t.trim().slice(0, CHAT_TEXT_MAX)).filter(Boolean).slice(0, CHAT_FWD_MAX.msgs);
+  if (!want.length) fail(400, "bad_request", "請先選要分享的訊息");
+  const done: string[] = [];
+  for (const sub of [...new Set(to)].filter((x) => x && x !== me.sub && !x.startsWith("@")).slice(0, CHAT_FWD_MAX.people)) {
+    const conv = await openConv(db, me, sub, live).catch(() => 0);
+    if (!conv) continue;
+    for (const body of want) await sendMsg(db, me, conv, { kind: "text", body });
+    if (note.trim()) await sendMsg(db, me, conv, { kind: "text", body: note.trim() });
+    done.push(sub);
+  }
+  return done;
+}
+
+/**
  * 收回自己傳的訊息（杜杜龍 2026-12-18 長按選單保留「收回」）：兩邊畫面改成「已收回訊息」，
  * 但資料庫的原文永久保留、不刪除（「所有留言都無法刪除，永久保留對話紀錄」）。群發的訊息不能收回。
  */

@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { CHAT_COLOR, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -20,7 +20,8 @@ import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
-import { ChatForward, Check } from "@/features/chat/chat-forward";
+import { ChatForward, Check, ShareChoiceBar, shareOut } from "@/features/chat/chat-forward";
+import { absoluteUrl } from "@/lib/share";
 import { useBackToClose } from "@/lib/back-close";
 import { CHAT_MSGS_ID, useNoBrowserLongPress } from "@/features/chat/chat-no-select";
 import { NO_PULL } from "@/ui/screen";
@@ -443,15 +444,8 @@ function ChatRoom() {
       {finding ? <FindBar pos={pos} total={hits.length} onOlder={() => hop(1)} onNewer={() => hop(-1)} onDate={() => setDateSheet(true)} bottom={insets.bottom} /> : null}
       {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={(d) => void toDate(d)} /> : null}
       {sel ? (
-        // 選取模式：輸入框換成「取消／分享（N）」
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: cc.bar }}>
-          <Pressable accessibilityRole="button" onPress={() => setSel(null)} style={{ flex: 1, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: cc.meta }}>
-            <Text style={{ fontSize: 17, color: cc.ink }}>取消</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" disabled={!sel.size} onPress={() => setFwd(true)} style={{ flex: 2, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: CHAT_COLOR.green, opacity: sel.size ? 1 : 0.4 }}>
-            <Text style={{ fontSize: 17, fontWeight: "700", color: "#FFFFFF" }}>{`分享（${sel.size}）`}</Text>
-          </Pressable>
-        </View>
+        // 選取模式：輸入框換成「取消／站內／其他App」（共用 ShareChoiceBar，杜杜龍 2026-12-18）
+        <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(msgs.filter((m) => sel.has(m.seq) && !m.recalled).sort((a, b) => a.seq - b.seq).map((m) => (m.file ? absoluteUrl(m.file.url) : m.body))); setSel(null); }} />
       ) : null}
       {sel && fwd ? <ChatForward convPath={`${path}${q ? `?${q}` : ""}`} seqs={[...sel].sort((a, b) => a - b)} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
       {finding || sel || !replyTo ? null : (

@@ -4,7 +4,7 @@ import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -416,6 +416,33 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       })();
       // 人少就等送完再回（失敗看得到）；人多就背景送。
       if (to.length * seqs.length > 40 && ctx.defer) {
+        ctx.defer(job.catch(() => undefined));
+        return { sent: to.length, background: true };
+      }
+      return { sent: await job, background: false };
+    },
+  ],
+  // 只能看的聊天畫面（AI助理(LINE)、系統、留言）分享「站內」：把畫面上的原文當文字訊息送給好友（杜杜龍 2026-12-18）。
+  [
+    "POST",
+    /^\/chat\/forward-text$/,
+    async (ctx) => {
+      const { db, me } = await chatCtx(ctx);
+      const b = await readJson<{ texts?: unknown; to?: unknown; note?: unknown }>(ctx.req);
+      const note = typeof b.note === "string" ? b.note.slice(0, 2000) : "";
+      const texts = Array.isArray(b.texts) ? b.texts.filter((x): x is string => typeof x === "string") : [];
+      const to = Array.isArray(b.to) ? b.to.filter((x): x is string => typeof x === "string").slice(0, CHAT_FWD_MAX.people) : [];
+      if (!texts.length) fail(400, "bad_request", "請先選要分享的訊息");
+      if (!to.length) fail(400, "bad_request", "請先勾選要分享給誰");
+      const live = await liveOf(ctx, db, me);
+      const s0 = requireMember(ctx);
+      const job = (async () => {
+        const done = await forwardTexts(db, me, texts, to, live, note);
+        await archiveToChatFolder(ctx, { sub: s0.sub, name: s0.name }, { texts: [...texts, note] }).catch(() => undefined);
+        for (const sub of done) await pushTo(ctx, db, sub, me.name, `分享了 ${texts.length} 則訊息給你`).catch(() => undefined);
+        return done.length;
+      })();
+      if (to.length * texts.length > 40 && ctx.defer) {
         ctx.defer(job.catch(() => undefined));
         return { sent: to.length, background: true };
       }
