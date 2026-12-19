@@ -87,6 +87,8 @@ export type LockerItem = {
   url: string;
   /** 縮圖（照片、影片的預覽圖）；沒有為 null。 */
   thumbUrl: string | null;
+  /** 封面是雲端瀏覽器照原本排版畫好的第一頁（PowerPoint／Word／PDF）：檔案頁直接顯示這張圖，不再現場讀檔（杜杜龍 2026-12-19）。 */
+  coverReady?: boolean;
   /** Facebook／Instagram 影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
   embedUrl?: string | null;
   /** 下載用網址（檔名正確）；連結沒有。 */

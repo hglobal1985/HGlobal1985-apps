@@ -144,6 +144,8 @@
 - 「補做封面」（瀏覽器做）不再列 PowerPoint／Word／PDF。規則寫在設定 › 課程檔案下載格式 ›「封面規則」給杜杜龍查看。
 - 費用：雲端瀏覽器每月 10 小時內不另收費，一份約 5～15 秒。
 
+- **檔案頁直接顯示雲端畫好的封面**（杜杜龍 2026-12-19「只有這份的封面是真正的圖檔…其他還要等他跑讀取」）：`GET /locker/item/:id` 在底層檔案 `cover_srv=1` 時帶 `item.coverReady`，檔案頁（`item-preview.tsx`）就直接顯示封面圖，不再現場讀檔重畫第一頁；按「打開文件」才讀整份。
+
 ## 六之十一、連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章」→「是」；「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷」）
 - **先看網址**（`contract/files.ts` 的 `linkGuess`）：純影音平台、社群網址本身是影片（FB `/reel/ /videos/ /watch /share/v/`、IG `/reel/ /tv/`、fb.watch、v.redd.it…）→ video；
   社群媒體其他網址（`SOCIAL_HOSTS`）→ check；canva.com、canva.link → canva；canva.site 與一般網頁 → other。
