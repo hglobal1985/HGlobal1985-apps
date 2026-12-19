@@ -167,3 +167,9 @@
 - 訊息種類 `kind='contact'`：`body`＝傳送當下的名字、`ref`＝那位會員的編號（不是檔案）。`POST /chat/convs/:id/send` 帶 `{contact: sub}`；只能傳聊天名錄（`chat_people`）裡有的會員，不能傳秘書等 `@` 特殊帳號。
 - 讀訊息時（`withFiles` 帶 `{db, me}`）把 `ref` 換成那位會員**目前**的資料 `contact: ChatPerson`（頭像照全站頭像規則、名字、中心、獎銜、獎章），不是快照；讀不到就只顯示名字、按鈕灰色「找不到這位會員」。
 - 名片泡泡：`features/chat/contact-card.tsx` 的 `ContactCard`（頭像、名字、中心・獎銜、「查看個人檔案」→ `/people?sub=`）。聊天清單與推播文字＝「傳送了聯絡資訊：名字」（`chatPreview`）。分享（轉傳）名片會照樣轉成名片。
+
+## 【永久】聊天上方工具列＝同一個外框 ChatTopFrame（杜杜龍 2026-12-19）
+- 杜杜龍：「Topbar 怎麼又不同套？請把他製作成共用的元件模組，我不要有陰影的效果，我要 AI助理(網友留言) 那樣的設計，其他地方都要同一套。」
+- 聊天首頁（各分類）、聊天室、系統、留言、LINE助理、秘書信箱、放大鏡搜尋列，上方一律 `<ChatTopFrame>`（`features/chat/chat-topbar.tsx`）包 `ChatTopBar`／`FindHeader`：頂端＝狀態列高度＋8、頁面底色、下緣一條細線、**沒有陰影**。
+- 不可再自己寫外框，也不可用 `Screen` 的 `top`（那個有陰影）；用 `Screen` 的頁面改傳 `header={false} topBar={<ChatTopFrame>…</ChatTopFrame>}`。
+- 全站堆疊標題列的陰影 `TopBarShadow`（packages/ui top-bar.tsx）不疊在自己畫工具列的頁面（`NO_STACK_HEADER`：聊天室、秘書信箱、食譜）；新增 `headerShown:false` 的頁面要加進去。

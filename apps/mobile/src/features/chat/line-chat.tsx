@@ -1,9 +1,7 @@
 import { Fragment, useRef, useState, type ElementRef, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Linking, Pressable, ScrollView, Text, View, type GestureResponderEvent } from "react-native";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi } from "@/state/session";
-import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
@@ -11,6 +9,7 @@ import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { LinkCard } from "./chat-file";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
+import { ChatTopFrame } from "./chat-topbar";
 import { CHAT_MSGS_ID, useNoBrowserLongPress } from "./chat-no-select";
 import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
@@ -24,9 +23,7 @@ import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-f
 type LineLog = { bound: boolean; msgs: { dir: "in" | "out"; body: string; at: string }[] };
 
 export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
-  const { c } = useTheme();
   const cc = useChatColors();
-  const insets = useSafeAreaInsets();
   const fs = useModeProfile().bigLayout ? 20 : 16;
   const { data, error, loading, reload } = useApi<LineLog>("/chat/line");
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
@@ -53,7 +50,7 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   );
   return (
     <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
-      <View style={[styles.top, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: insets.top + space.sm }]}>{top}</View>
+      <ChatTopFrame>{top}</ChatTopFrame>
       <ScrollView
         ref={scroller}
         nativeID={CHAT_MSGS_ID}
@@ -128,6 +125,3 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   );
 }
 
-const styles = StyleSheet.create({
-  top: { paddingBottom: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 5 },
-});

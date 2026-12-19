@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useSyncExternalStore, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_TAB_LABEL, type ChatBroadcastAccess, type ChatTab } from "@/api/client";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -32,14 +33,13 @@ export function useChatNav(): NavState {
   );
 }
 
-export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
+export function ChatTopBar({ title, current, onTab, onSearch }: {
   /** 左邊：聊天首頁＝「聊天▾」，聊天室＝對方名字＋獎銜徽章圖。 */
   title: ReactNode;
   /** 目前選中的分類（聊天室裡沒有選中的）。 */
   current: ChatTab | null;
   onTab: (t: ChatTab) => void;
   onSearch: () => void;
-  top?: number;
 }) {
   const { c } = useTheme();
   const { member } = useSession();
@@ -55,7 +55,7 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
   const pad = space.sm;
   const btn = { width: 36, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
   return (
-    <View style={{ gap: space.sm, paddingTop: top, backgroundColor: c.background }}>
+    <View style={{ gap: space.sm, backgroundColor: c.background }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, minHeight: 44 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{title}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={onSearch} hitSlop={8} style={btn}>
@@ -94,6 +94,17 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
       </View>
     </View>
   );
+}
+
+/**
+ * 聊天所有畫面上方工具列的外框（杜杜龍 2026-12-19「Topbar 怎麼又不同套？做成共用模組、不要陰影，要 AI助理(網友留言) 那樣」）：
+ * 聊天首頁、聊天室、系統、留言、LINE助理、秘書信箱、搜尋列都包在這一個外框裡：
+ * 頂端留手機狀態列高度＋8、底色＝頁面底色、下緣一條細線，沒有任何陰影。不要再自己寫外框或用 Screen 的 top（那個有陰影）。
+ */
+export function ChatTopFrame({ children }: { children: ReactNode }) {
+  const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  return <View style={{ paddingTop: insets.top + space.sm, paddingBottom: space.sm, backgroundColor: c.background, borderBottomColor: c.border, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 5 }}>{children}</View>;
 }
 
 /**
