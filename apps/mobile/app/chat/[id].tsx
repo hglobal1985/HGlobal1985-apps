@@ -7,7 +7,7 @@ import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
+import { CHAT_FILE_ACCEPT, ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
 import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
@@ -401,6 +401,8 @@ function ChatRoom() {
     // 照片、影片直接打開手機的照片／影片挑選（不出現「檔案」等其他選項）。
     if (k === "photo") void attach("image/*");
     else if (k === "video") void attach("video/*");
+    // 檔案：只列文件類（不給相機、攝影機選項，直接進手機的檔案選擇頁）。
+    else if (k === "file") void attach(CHAT_FILE_ACCEPT);
     else if (k === "contact") setContactPick(true);
     else if (k === "course") setCoursePick(true);
     else if (k === "stage") setStagePick(true);
@@ -529,7 +531,7 @@ function ChatRoom() {
       )}
       {finding || sel ? null : (
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="傳照片、影片、我的雲端、我的上台、課程教材、好友名片" disabled={!room} onPress={() => setPlus(true)} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="傳照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片" disabled={!room} onPress={() => setPlus(true)} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
         </Pressable>
         <TextInput

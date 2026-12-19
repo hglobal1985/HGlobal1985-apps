@@ -16,18 +16,26 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 
 /**
- * 聊天室左下角「＋」（杜杜龍 2026-12-19，仿 LINE）：按了先跳出上拉選單，六顆按鈕「強制同一列」（不可以換成兩列），
- * 按鈕文字兩行顯示：照片、影片、我的雲端、我的上台、課程教材、好友名片。最下方固定「關閉」鈕（上拉選單共用規則）。
- * 照片／影片／我的雲端要有自己的 LINE雲頻道才能用（檔案只存在傳送者的雲頻道）；不能用時維持顯示、灰色不能按，下面小字說明原因。
+ * 聊天室左下角「＋」（杜杜龍 2026-12-19，仿 LINE）：按了先跳出上拉選單，按鈕排兩列（每列四格對齊）：
+ * 第一列 照片、影片、檔案；第二列 我的雲端、我的上台、課程教材、好友名片。最下方固定「關閉」鈕（上拉選單共用規則）。
+ * 照片／影片／檔案／我的雲端要有自己的 LINE雲頻道才能用（檔案只存在傳送者的雲頻道）；不能用時維持顯示、灰色不能按，下面小字說明原因。
  */
-export type ChatPlusPick = "photo" | "video" | "locker" | "stage" | "course" | "contact";
-const PLUS_BTNS: { key: ChatPlusPick; icon: string; label: string; needFile: boolean }[] = [
-  { key: "photo", icon: "image-outline", label: "照片", needFile: true },
-  { key: "video", icon: "videocam-outline", label: "影片", needFile: true },
-  { key: "locker", icon: "cloud-outline", label: "我的\n雲端", needFile: true },
-  { key: "stage", icon: "mic-outline", label: "我的\n上台", needFile: false },
-  { key: "course", icon: "book-outline", label: "課程\n教材", needFile: false },
-  { key: "contact", icon: "person-circle-outline", label: "好友\n名片", needFile: false },
+export type ChatPlusPick = "photo" | "video" | "file" | "locker" | "stage" | "course" | "contact";
+/** 「檔案」只列文件類：手機不會再跳出相機、攝影機，直接進檔案選擇頁。 */
+export const CHAT_FILE_ACCEPT = "application/*,text/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.key,.pages,.numbers";
+type PlusBtn = { key: ChatPlusPick; icon: string; label: string; needFile: boolean };
+const PLUS_ROWS: PlusBtn[][] = [
+  [
+    { key: "photo", icon: "image-outline", label: "照片", needFile: true },
+    { key: "video", icon: "videocam-outline", label: "影片", needFile: true },
+    { key: "file", icon: "folder-outline", label: "檔案", needFile: true },
+  ],
+  [
+    { key: "locker", icon: "cloud-outline", label: "我的雲端", needFile: true },
+    { key: "stage", icon: "mic-outline", label: "我的上台", needFile: false },
+    { key: "course", icon: "book-outline", label: "課程教材", needFile: false },
+    { key: "contact", icon: "person-circle-outline", label: "好友名片", needFile: false },
+  ],
 ];
 
 export function ChatPlusSheet({ canFile, onPick, onClose }: { /** null＝還在確認；ok＝可以傳檔案。 */ canFile: { ok: boolean; why: string } | null; onPick: (k: ChatPlusPick) => void; onClose: () => void }) {
@@ -35,29 +43,30 @@ export function ChatPlusSheet({ canFile, onPick, onClose }: { /** null＝還在�
   const fileOff = !!canFile && !canFile.ok;
   return (
     <BottomSheet onClose={onClose}>
-      <View style={{ flexDirection: "row", paddingVertical: 8 }}>
-        {PLUS_BTNS.map((b) => {
-          const off = b.needFile && fileOff;
-          const name = b.label.replace("\n", "");
-          return (
-            <Pressable
-              key={b.key}
-              accessibilityRole="button"
-              accessibilityLabel={off ? `${name}（目前不能用）` : name}
-              accessibilityState={{ disabled: off }}
-              disabled={off}
-              onPress={() => onPick(b.key)}
-              style={{ flex: 1, minWidth: 0, alignItems: "center", gap: 6, paddingVertical: 8, opacity: off ? 0.35 : 1 }}
-            >
-              <View style={{ width: 50, height: 50, borderRadius: 15, borderWidth: 1.5, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
-                <Icon name={b.icon as never} size={26} color={c.text} />
-              </View>
-              <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 18, minHeight: 36, color: c.text, textAlign: "center" }}>{b.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {fileOff ? <Text style={{ fontSize: 13, lineHeight: 19, color: c.textMuted, paddingHorizontal: 12, paddingBottom: 8 }}>{`照片、影片、我的雲端目前不能用：${canFile!.why}`}</Text> : null}
+      {PLUS_ROWS.map((row, i) => (
+        <View key={i} style={{ flexDirection: "row", paddingTop: i ? 0 : 8 }}>
+          {row.map((b) => {
+            const off = b.needFile && fileOff;
+            return (
+              <Pressable
+                key={b.key}
+                accessibilityRole="button"
+                accessibilityLabel={off ? `${b.label}（目前不能用）` : b.label}
+                accessibilityState={{ disabled: off }}
+                disabled={off}
+                onPress={() => onPick(b.key)}
+                style={{ width: "25%", alignItems: "center", gap: 6, paddingVertical: 8, opacity: off ? 0.35 : 1 }}
+              >
+                <View style={{ width: 54, height: 54, borderRadius: 16, borderWidth: 1.5, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name={b.icon as never} size={28} color={c.text} />
+                </View>
+                <Text numberOfLines={2} style={{ fontSize: 14, lineHeight: 18, color: c.text, textAlign: "center", maxWidth: "96%" }}>{b.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+      {fileOff ? <Text style={{ fontSize: 13, lineHeight: 19, color: c.textMuted, paddingHorizontal: 12, paddingBottom: 8 }}>{`照片、影片、檔案、我的雲端目前不能用：${canFile!.why}`}</Text> : null}
       <View style={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 }}>
         <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
       </View>
