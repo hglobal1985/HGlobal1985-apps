@@ -5,6 +5,24 @@ import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
 import { Icon } from "@/ui";
 
+/**
+ * 省力詢問（杜杜龍 2026-12-19：聊天要撐 2 萬～20 萬人，第一優先是穩定，不一定要即時）：
+ * - 聊天室：最近 1 分鐘有人說話或在打字＝每 3 秒問一次新訊息；安靜下來＝每 10 秒問一次。
+ * - 聊天首頁、底部未讀數：帶上次拿到的「版本」去問，沒變伺服器只回「沒變」（不碰資料庫）；每隔一段時間一定整份重讀一次（萬一版本沒更新到也不會卡住）。
+ */
+export const CHAT_IDLE_MS = 60_000;
+export const CHAT_IDLE_POLL_MS = 10_000;
+export type ChatVer = { v: string; at: number };
+/** 這次詢問要不要帶版本（離上次整份重讀不到 full 毫秒才帶）。 */
+export const verQuery = (r: ChatVer, full = 60_000): string => (r.v && Date.now() - r.at < full ? `v=${encodeURIComponent(r.v)}` : "");
+/** 收到回應：沒變回 false（畫面不用更新）；有變就記下新版本、回 true。 */
+export function verTake(r: ChatVer, res: { v?: string; same?: boolean }): boolean {
+  if (res.same) return false;
+  r.v = res.v ?? "";
+  r.at = Date.now();
+  return true;
+}
+
 /** 聊天畫面固定用的顏色（仿 LINE：綠色未讀數、藍灰色聊天室、自己的訊息是綠色泡泡；杜杜龍 2026-12-18）。 */
 export const CHAT_COLOR = { green: "#06C755", room: "#8CABD9", mine: "#8DE055", theirs: "#FFFFFF", meta: "#3F4E6B", red: "#FF334B", ink: "#111111" };
 

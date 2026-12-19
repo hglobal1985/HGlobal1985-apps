@@ -1,15 +1,29 @@
-import { isCommentNotice, type CentralReviews, type Notice } from "@/api/client";
+import { api, isCommentNotice, type CentralReviews, type Notice } from "@/api/client";
+import { verQuery, verTake, type ChatVer } from "@/features/chat/chat-ui";
 import { taskCount, useMyTasks } from "@/features/notices/task-list";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useApi, useSession } from "./session";
 
-/** 聊天未讀訊息數（很輕的一個查詢；每 30 秒問一次，回到畫面時也會問）。 */
+/**
+ * 聊天未讀訊息數（每 30 秒問一次，回到畫面時也會問）。
+ * 省力詢問（杜杜龍 2026-12-19，聊天要撐 20 萬人、穩定第一）：定時問的時候帶上次的版本，沒變伺服器只回「沒變」、完全不碰資料庫；
+ * 有變才重讀數字。每 2 分鐘一定整份問一次（萬一版本沒更新到也不會卡住）。
+ */
 export function useChatUnread(): number {
   const { member } = useSession();
-  const { data, reload } = useApi<{ n: number }>(member ? "/chat/unread" : null);
+  const { data, reload } = useApi<{ n: number; v?: string }>(member ? "/chat/unread" : null);
+  const ver = useRef<ChatVer>({ v: "", at: 0 });
+  const cur = useRef(0);
+  cur.current = data?.n ?? 0;
   useEffect(() => {
     if (!member) return;
-    const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && reload(), 30_000);
+    const t = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const vq = verQuery(ver.current, 120_000);
+      void api<{ n?: number; v?: string; same?: boolean }>("GET", `/chat/unread${vq ? `?${vq}` : ""}`)
+        .then((r) => verTake(ver.current, r) && (r.n ?? 0) !== cur.current && reload())
+        .catch(() => undefined);
+    }, 30_000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!member]);
