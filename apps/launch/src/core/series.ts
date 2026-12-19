@@ -342,22 +342,19 @@ export async function dutyOf(ctx: Ctx, s: Session): Promise<string | undefined> 
   return r?.duty;
 }
 
-/** 審核：已繳費／VIP 免繳費／退回／延後再審／撤銷開通（撤銷限秘書與超級管理員）。 */
+/** 審核：只有「通過」與「退回」兩種（杜杜龍 2026-12-19：需補件、延後再審、撤銷開通與審核詳細頁都已永久移除）。舊畫面送 paid 也當作通過。 */
 export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unknown>): Promise<Order> {
   const s = requireMember(ctx);
   // 審核開放在 App 裡做（杜杜龍 2026-12-06 第 7 題）。
   const action = body.action as ReviewAction;
-  if (!["paid", "vip", "reject", "defer", "revoke"].includes(action)) fail(400, "invalid_action", "審核動作不正確");
+  if (!["paid", "vip", "reject"].includes(action)) fail(400, "invalid_action", "審核動作不正確");
   const order = await ctx.db.prepare("SELECT id, member_sub, status, total_twd, center_key FROM orders WHERE id = ?").bind(id).first<{ id: string; member_sub: string; status: string; total_twd: number; center_key: string | null }>();
   if (!order || !(await canReviewOrder(ctx, s, id))) return fail(404, "not_found", "找不到這筆報名");
-  if (action === "revoke") {
-    if (s.role !== "admin") fail(403, "forbidden", "只有總部秘書與超級管理員可以撤銷開通");
-    if (order.status !== "opened") fail(409, "not_opened", "這筆報名尚未開通");
-  } else if (order.status !== "pending") fail(409, "already_reviewed", "這筆報名已審核過");
+  if (order.status !== "pending") fail(409, "already_reviewed", "這筆報名已審核過");
 
   const message = text(body.message, 500) ?? "";
   const note = text(body.note, 500) ?? "";
-  const needsReason = action === "reject" || action === "defer" || action === "revoke";
+  const needsReason = action === "reject";
   const code = typeof body.reasonCode === "string" && body.reasonCode in REVIEW_REASONS ? (body.reasonCode as ReviewReason) : null;
   if (needsReason && !code) fail(400, "reason_required", "請選擇原因");
   if (needsReason && code === "other" && !message) fail(400, "reason_required", "請填寫原因");
@@ -368,7 +365,7 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   // 通知點了直接到課程頁（報名明細頁已永久移除，杜杜龍 2026-12-14）。
   const courseLink = `/course/${(await ctx.db.prepare("SELECT course_id FROM order_items WHERE order_id = ? LIMIT 1").bind(id).first<{ course_id: string }>())?.course_id ?? ""}`;
   const statements: D1PreparedStatement[] = [];
-  const guard = action === "revoke" ? "status = 'opened'" : "status = 'pending'";
+  const guard = "status = 'pending'";
   if (action === "paid" || action === "vip") {
     // 全站取消收費（杜杜龍 2026-12-13）：通過＝直接開通，不記收款。舊畫面送 paid 也當作通過。
     const method = "free";
@@ -383,39 +380,15 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
         .bind(id),
       notify(ctx.db, { sub: order.member_sub }, "order", "報名審核通過，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, courseLink),
     );
-  } else if (action === "reject" || action === "revoke") {
-    statements.push(
-      ctx.db
-        .prepare(`UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ?${action === "revoke" ? ", revoked_at = ?" : ""} WHERE id = ? AND ${guard}`)
-        .bind(reasonText, s.sub, now, ...(action === "revoke" ? [now] : []), id),
-      ...(action === "revoke" ? [ctx.db.prepare("DELETE FROM enrollments WHERE source_order_id = ?").bind(id)] : []),
-      notify(ctx.db, { sub: order.member_sub }, "order", action === "revoke" ? "課程開通已撤銷" : "報名已退回", `原因：${reasonText}\n審核人員：${by}`, courseLink),
-    );
   } else {
     statements.push(
-      ctx.db.prepare(`UPDATE orders SET deferred = 1, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ? WHERE id = ? AND ${guard}`).bind(reasonText, s.sub, now, id),
-      notify(ctx.db, { sub: order.member_sub }, "order", "報名延後審核", `原因：${reasonText}\n審核人員：${by}`, courseLink),
+      ctx.db.prepare(`UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ? WHERE id = ? AND ${guard}`).bind(reasonText, s.sub, now, id),
+      notify(ctx.db, { sub: order.member_sub }, "order", "報名已退回", `原因：${reasonText}\n審核人員：${by}`, courseLink),
     );
   }
   statements.push(event(ctx.db, id, actor, action, { reason: code, message, note }), audit(ctx.db, s.sub, `order.${action}`, "order", id, code ?? ""));
   const [update] = await ctx.db.batch(statements);
   if (update.meta?.changes === 0) fail(409, "already_reviewed", "這筆報名已由其他人處理");
-  return orderDetail(ctx, id);
-}
-
-/** 私人備註（只有審核人員可見）；留言功能已永久移除（杜杜龍 2026-12-14）。 */
-export async function addOrderEvent(ctx: Ctx, id: string, body: Record<string, unknown>): Promise<Order> {
-  const s = requireMember(ctx);
-  const order = await ctx.db.prepare("SELECT member_sub FROM orders WHERE id = ?").bind(id).first<{ member_sub: string }>();
-  const reviewer = !!order && order.member_sub !== s.sub && (await canReviewOrder(ctx, s, id));
-  if (!order || (order.member_sub !== s.sub && !reviewer)) return fail(404, "not_found", "找不到這筆報名");
-  // 報名留言功能已永久移除（杜杜龍 2026-12-14）：只收審核人員的私人備註，不再收留言、不再發「報名有新留言」通知。
-  if (!reviewer) fail(403, "forbidden", "報名留言功能已關閉");
-  const note = text(body.note, 500) ?? "";
-  if (!note) fail(400, "empty", "請輸入私人備註");
-  const actor = { sub: s.sub, name: s.name, title: titleOf(s, await dutyOf(ctx, s)) };
-  const statements = [event(ctx.db, id, actor, "note", { message: "", note })];
-  await ctx.db.batch(statements);
   return orderDetail(ctx, id);
 }
 
@@ -432,9 +405,7 @@ export async function reviewList(ctx: Ctx): Promise<{ rows: OrderRow[]; scope: R
     args.push(...values);
   };
   const status = q.get("status");
-  if (status === "pending") add("o.status = 'pending' AND o.deferred = 0");
-  else if (status === "deferred") add("o.status = 'pending' AND o.deferred = 1");
-  else if (status === "opened" || status === "rejected") add("o.status = ?", status);
+  if (status === "pending" || status === "opened" || status === "rejected") add("o.status = ?", status);
   if (q.get("courseId")) add("EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.course_id = ?)", q.get("courseId"));
   if (q.get("center")) add("o.center_key = ?", centerKey(q.get("center")!));
   if (q.get("hglobal") === "0") add("o.hglobal = 0");
@@ -461,7 +432,7 @@ export async function reviewCsv(ctx: Ctx): Promise<Response> {
       .all<{ order_id: string; actor_title: string; actor_name: string }>();
     for (const r of results) reviewers.set(r.order_id, `${r.actor_title} ${r.actor_name}`.trim());
   }
-  const statusLabel = (o: Order) => (o.revoked ? "已撤銷" : o.status === "opened" ? "已開通" : o.status === "rejected" ? "已退回" : o.deferred ? "延後再審" : "待審核");
+  const statusLabel = (o: Order) => (o.revoked ? "已撤銷" : o.status === "opened" ? "已開通" : o.status === "rejected" ? "已退回" : "待審核");
   const lines = [
     ["報名編號", "會員 ID", "報名時間", "課程", "姓名", "真實姓名", "中心", "寰宇系統", "狀態", "審核人員", "審核時間", "原因"],
     ...orders.map((o) => [o.id, o.memberSub ?? "", o.createdAt, o.items.map((i) => i.title).join("、"), o.memberName, o.legalName ?? "", o.centerLabel, o.hglobal ? "是" : "否", statusLabel(o), reviewers.get(o.id) ?? "", o.reviewedAt ?? "", o.rejectReason ?? ""]),

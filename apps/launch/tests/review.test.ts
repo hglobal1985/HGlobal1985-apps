@@ -64,25 +64,17 @@ test("審核群組：依中心通知窗口與會長；只能審核自己中心�
   assert.equal((await call("GET", "/admin/orders", { token: taipei })).status, 403);
   assert.equal((await call("POST", `/admin/orders/${o2.id}/review`, { token: desk, body: { action: "paid" } })).status, 404, "不能審核別的中心");
 
-  // 學員看得到收費窗口；延後再審＋私人備註；學員看不到備註
-  let mine = (await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data;
+  // 學員看得到收費窗口
+  const mine = (await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data;
   assert.deepEqual(mine.collectors, ["測試窗口"]);
   assert.deepEqual(mine.reviewers, [], "這個群組沒有審核員");
-  const deferred = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "defer", reasonCode: "wrong_amount", note: "少 100", message: "請補差額" } })).data;
-  assert.deepEqual([deferred.status, deferred.deferred, deferred.events!.at(-1)!.note], ["pending", true, "少 100"]);
-  mine = (await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data;
-  const last = mine.events!.at(-1)!;
-  assert.deepEqual([last.actorName, last.actorTitle, last.reason, last.message, last.note], ["測試窗口", "收費窗口", "款項金額不正確", "請補差額", undefined]);
-  assert.deepEqual((await call<Order[]>("GET", "/admin/orders?status=deferred", { token: desk })).data.map((o) => o.id), [o1.id]);
-  // 報名留言功能已永久移除（杜杜龍 2026-12-14）：學員不能留言；窗口私人備註不通知學員、學員看不到
-  assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taipei, body: { message: "已補繳" } })).status, 403);
-  await call("POST", `/orders/${o1.id}/events`, { token: desk, body: { note: "已收現金" } });
-  assert.equal((await call<Order>("GET", `/orders/${o1.id}`, { token: taipei })).data.events!.some((e) => e.action === "note"), false);
-  assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: taichung, body: { message: "x" } })).status, 404);
+  // 需補件（延後再審）、私人備註、撤銷開通已永久移除（杜杜龍 2026-12-19）：只剩通過、退回
+  assert.equal((await call("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "defer", reasonCode: "wrong_amount" } })).status, 400);
+  assert.equal((await call("POST", `/orders/${o1.id}/events`, { token: desk, body: { note: "已收現金" } })).status, 404);
   // 開通
   const paid = (await call<Order>("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "vip" } })).data;
-  assert.deepEqual([paid.status, paid.deferred, paid.paidTwd, paid.payMethod], ["opened", false, 0, "free"]);
-  assert.equal((await call("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "revoke", reasonCode: "unpaid" } })).status, 403);
+  assert.deepEqual([paid.status, paid.paidTwd, paid.payMethod], ["opened", 0, "free"]);
+  assert.equal((await call("POST", `/admin/orders/${o1.id}/review`, { token: desk, body: { action: "revoke", reasonCode: "unpaid" } })).status, 400);
 
   // 指導單位為寰宇總部 → 不能改用中心自辦群組
   const own = (await call<ReviewGroup[]>("POST", "/admin/review-groups", { token: pres, body: { name: "台北自辦", ownerCenter: "台北中心" } })).data;

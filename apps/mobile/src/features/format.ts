@@ -22,14 +22,12 @@ export function plainDate(ymd: string): string {
 }
 
 type Tone = "warning" | "success" | "danger" | "neutral";
-export function orderStatus(o: { status: OrderStatus; deferred?: boolean; revoked?: boolean }): { label: string; tone: Tone } {
+export function orderStatus(o: { status: OrderStatus; revoked?: boolean }): { label: string; tone: Tone } {
   if (o.revoked) return { label: "已撤銷", tone: "danger" };
   if (o.status === "opened") return { label: "已開通", tone: "success" };
   if (o.status === "rejected") return { label: "已退回", tone: "danger" };
-  return o.deferred ? { label: "延後再審", tone: "neutral" } : { label: "待審核", tone: "warning" };
+  return { label: "待審核", tone: "warning" };
 }
-export const payMethodLabel: Record<string, string> = { cash: "現金", transfer: "轉帳", vip: "VIP 免繳費", online: "LINE Pay", free: "免費" };
-export const eventLabel: Record<string, string> = { submit: "送出報名", paid: "審核通過，開通", vip: "審核通過，開通", reject: "退回", defer: "延後再審", revoke: "撤銷開通", message: "留言", note: "私人備註" };
 
 /** 通知連結在 App 上若指向 Web 限定頁面（報名、審核），改帶到我的課程。 */
 export function noticeTarget(link: string): string {

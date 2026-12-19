@@ -433,7 +433,8 @@ export type CourseDetail = CourseSummary & {
 };
 
 export type OrderStatus = "pending" | "opened" | "rejected";
-export type ReviewAction = "paid" | "vip" | "reject" | "defer" | "revoke";
+/** 審核只有通過（paid／vip）與退回（杜杜龍 2026-12-19 移除需補件、延後再審、撤銷開通）。 */
+export type ReviewAction = "paid" | "vip" | "reject";
 export const REVIEW_REASONS = {
   unpaid: "款項未入帳",
   wrong_amount: "款項金額不正確",
@@ -501,7 +502,6 @@ export type InviteInfo = { inviteOnly: boolean; code: string };
 export type Order = {
   id: string;
   status: OrderStatus;
-  deferred: boolean;
   revoked: boolean;
   totalTwd: number;
   paidTwd: number | null;

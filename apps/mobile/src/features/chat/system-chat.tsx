@@ -169,7 +169,6 @@ export function SystemChat({ kind, top, banner, find = null }: { /** systemÔºùÁ≥
       )}
       {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={lf.toDate} /> : null}
       {mm.menu}
-      {cr.sheet}
       {tk.sheet}
       {history ? (
         <BottomSheet onClose={() => setHistory(false)}>

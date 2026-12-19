@@ -56,3 +56,9 @@
 - 設定頁：設定 › 人員與權限 › **非寰宇可瀏覽內容**（`app/admin/content-gate.tsx`，存在 `ui_config.app.contentGate`；上方規則說明、下方可改總開關、主辦單位、專區、系列、中心大圖）。
 - 程式：後端判斷全部在 `apps/launch/src/core/content-gate.ts`（`gateAllows`／`gated`／`gateLinesOf`／`loadGate`），接在 `lockStateOf`、`courseDetail`、`summarize`（清單的 `gateLines`）、`canWatch`（播放擋下回 401/403 並帶原因）、語意搜尋的中心大圖；前端 `lock-reason.ts`（`lockReason`／`canWatchCourse`／`unlockLabel`）、課程頁 `maskLines`、`features/courses/art-gate.ts`（`useArtGate`，中心大圖），共用相簿 `CoverAlbum` 的 `blocked`。
 - **新增任何會播放、下載、放大看內容的地方，都要接上這道門**；測試別的規則時用 `tests/gate-off.ts` 的 `gateOff(db)` 關掉。
+
+## 【永久】審核只有「退回」「通過」兩個按鈕（杜杜龍 2026-12-19，取代前面所有需補件／延後再審／詳細／修改後通過的描述）
+- 全站所有審核（報名審核、獎銜／教育中心／系統等中央申請…）一律只有兩個按鈕：**退回（左）、通過（右）**。
+- 已永久移除、程式已清乾淨，不要加回來：需補件（延後再審，報名的 `defer` 動作、`deferred` 欄位與「延後再審」篩選）、「詳細」按鈕與審核詳細頁（`/admin/orders/[id]` 只剩轉址到報名審核清單，給舊推播／Email 連結用）、私人備註（`POST /orders/:id/events`）、審核裡的撤銷開通（要取消已開通的資格改用報名名單的「移除資格」）、中央申請的「修改後通過」。
+- 共用元件：報名用 `QuickReview`／`ReasonSheet`／`approveOrder`（`features/orders/quick-review.tsx`）；聊天泡泡、報名審核清單、課程報名名單、待辦卡片都用同一套。退回要選原因（會通知學員）。
+- 資料庫的 `orders.deferred` 欄位留著不用（舊資料一律當作待審核）。

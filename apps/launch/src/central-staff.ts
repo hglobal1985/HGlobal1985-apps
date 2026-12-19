@@ -60,9 +60,9 @@ async function loadCentralReviews(token: string): Promise<CentralReviews> {
 }
 
 /** 處理一筆申請；回傳中央的狀態碼（200 成功；403 不是你的中心；404 已被處理過）。 */
-export async function centralDecide(token: string, id: string, decision: "approve" | "reject", value?: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> {
+export async function centralDecide(token: string, id: string, decision: "approve" | "reject"): Promise<{ status: number; body: Record<string, unknown> | null }> {
   forgetLists(token);
-  const res = await callCentral(token, `/v1/eligibility/reviews/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify(value === undefined ? { decision } : { decision, value }) });
+  const res = await callCentral(token, `/v1/eligibility/reviews/${encodeURIComponent(id)}/decision`, { method: "POST", body: JSON.stringify({ decision }) });
   const body = res ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
   // 夫妻獎銜同步（2026-12-11.3）：通過後連配偶一起改，清掉所有被改到的會員快取。
   if (res?.ok) forgetUpdated(body?.updated_members);

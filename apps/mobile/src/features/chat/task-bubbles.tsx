@@ -49,14 +49,13 @@ const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(is
  * 系統對話的待辦泡泡（杜杜龍 2026-12-19）：照時間排進對話（報名審核＝報名時間、我的報名＝報名時間；留言檢舉、食譜投稿沒有時間＝放最新），處理完自動消失。
  */
 export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: () => void, fs: number): { items: { key: string; at: string; node: ReactNode }[]; sheet: ReactNode } {
-  const { c } = useTheme();
-  const [sheet, setSheet] = useState<{ order: Order; mode: "defer" | "reject" } | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const now = new Date().toISOString();
   const items: { key: string; at: string; node: ReactNode }[] = [];
   for (const o of tasks?.reviews ?? []) {
     const d = days(o.createdAt);
-    const tag = o.deferred ? "延後再審（已請學員補件）" : o.joinMethod === "invite_request" ? "指定邀請制申請" : d ? `等待審核・已 ${d} 天` : "等待審核";
+    const tag = o.joinMethod === "invite_request" ? "指定邀請制申請" : d ? `等待審核・已 ${d} 天` : "等待審核";
     items.push({
       key: `rv:${o.id}`,
       at: o.createdAt,
@@ -68,10 +67,9 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: (
           lines={[titleOf(o)]}
           sub={[[o.centerLabel ? `中心：${o.centerLabel}` : "", !o.hglobal ? "非寰宇系統" : ""].filter(Boolean).join("　"), tag].filter(Boolean)}
           buttons={[
-            { label: "需補件", onPress: () => setSheet({ order: o, mode: "defer" }), disabled: busy === o.id },
-            { label: "退回", onPress: () => setSheet({ order: o, mode: "reject" }), danger: true, disabled: busy === o.id },
-            { label: "詳細", onPress: () => router.push(`/admin/orders/${o.id}` as Href) },
-            { label: "通過", onPress: () => void approveOrder(o, onChanged, (b) => setBusy(b ? o.id : null)), strong: true, disabled: busy === o.id },
+            // 審核只有「退回」「通過」兩個按鈕（杜杜龍 2026-12-19：需補件、詳細已永久移除）。
+            { label: "退回", onPress: () => setSheet(o.id), danger: true, disabled: busy === o.id },
+            { label: "通過", onPress: () => void approveOrder(o.id, onChanged, (b) => setBusy(b ? o.id : null)), strong: true, disabled: busy === o.id },
           ]}
         />
       ),
@@ -85,9 +83,9 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: (
         <SysBubble
           fs={fs}
           at={o.createdAt}
-          title={o.deferred ? "你的報名需要補件" : "你的報名等待審核中"}
+          title="你的報名等待審核中"
           lines={[titleOf(o)]}
-          sub={o.deferred && o.rejectReason ? [{ text: `原因：${o.rejectReason}`, color: c.danger }] : ["免費報名"]}
+          sub={["免費報名"]}
           buttons={[{ label: "查看課程", onPress: () => router.push(noticeTarget(`/course/${o.items[0]?.courseId ?? ""}`) as Href), strong: true }]}
         />
       ),
@@ -99,5 +97,5 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: (
   for (const r of tasks?.recipes ?? []) {
     items.push({ key: `rc:${r.id}`, at: now, node: <SysBubble fs={fs} at={now} title="食譜投稿待審核" lines={[r.title]} sub={r.authorName ? [`${r.authorName} 投稿`] : []} buttons={[{ label: "前往審核", onPress: () => router.push(`/recipe/${r.id}` as Href), strong: true }]} /> });
   }
-  return { items, sheet: sheet ? <ReasonSheet order={sheet.order} mode={sheet.mode} onClose={() => setSheet(null)} onDone={onChanged} /> : null };
+  return { items, sheet: sheet ? <ReasonSheet orderId={sheet} onClose={() => setSheet(null)} onDone={onChanged} /> : null };
 }

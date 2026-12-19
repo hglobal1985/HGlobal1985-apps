@@ -1,17 +1,16 @@
-import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { canUsePage } from "@/features/perm/access";
 import { download, type CourseSummary, type Order } from "@/api/client";
 import { OrderCard } from "@/features/orders/order-card";
+import { QuickReview } from "@/features/orders/quick-review";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
 
-type Status = "pending" | "deferred" | "opened" | "rejected" | "all";
+type Status = "pending" | "opened" | "rejected" | "all";
 const statuses: { key: Status; label: string }[] = [
   { key: "pending", label: "待審核" },
-  { key: "deferred", label: "延後再審" },
   { key: "opened", label: "已開通" },
   { key: "rejected", label: "已退回" },
   { key: "all", label: "全部" },
@@ -74,7 +73,13 @@ function ReviewList() {
       {orders.loading && !orders.data ? <LoadingView /> : null}
       {orders.error && !orders.data ? <ErrorView message={orders.error} onRetry={orders.reload} /> : null}
       {orders.data && !orders.data.length ? <EmptyState icon="checkmark-done-outline" title="沒有符合的報名" /> : null}
-      {orders.data?.map((o) => <OrderCard key={o.id} order={o} showMember onPress={() => router.push(`/admin/orders/${o.id}`)} />)}
+      {/* 審核詳細頁已移除（杜杜龍 2026-12-19）：待審核的在卡片下面直接按「退回」「通過」。 */}
+      {orders.data?.map((o) => (
+        <View key={o.id} style={{ gap: space.xs }}>
+          <OrderCard order={o} showMember />
+          {o.status === "pending" ? <QuickReview orderId={o.id} onDone={orders.reload} /> : null}
+        </View>
+      ))}
     </Screen>
   );
 }
