@@ -6,6 +6,7 @@
  * - **不動課程本身**：課程還是讀原本的檔案，原本的檔案不刪（之後「課程改成引用檔案總管」那一批才會合併）。
  * - 分批做（每次最多約 20 秒），做過的記在 file_scan，重按只會接著做沒做過的。
  */
+import { SERVER_COVER_RE } from "./doc-cover.ts";
 import { blobKey, blobRow, addBlob, hashOfObject } from "./file-blobs.ts";
 import { createFileItem, forgetFileCounts } from "./files.ts";
 import { AUDIO_EXT, FM_FILE_MAX_MB, FM_OWNER, type FileNoCover, type FileScan } from "../contract/files.ts";
@@ -36,6 +37,8 @@ export async function noCoverFiles(env: Env, db: D1Database, limit = 300): Promi
   for (const r of results) {
     // 舊版 Office（.doc .xls .ppt .pps）在瀏覽器裡做不出封面，不列（免得每次都算在「還沒補」裡）。
     if (/\.(doc|xls|ppt|pps)$/i.test(r.name)) continue;
+    // PowerPoint（.pptx .ppsx）、Word（.docx）、PDF 由雲端瀏覽器在背景自動做（core/doc-cover.ts），不用在瀏覽器補。
+    if (SERVER_COVER_RE.test(r.name)) continue;
     const url = await rawUrl(env, r.key, { name: r.name });
     if (url) out.push({ id: r.id, name: r.name, mime: r.mime, bytes: r.bytes, url });
   }

@@ -23,7 +23,7 @@ export function FirstPageCover({ id, url, name, mime, bytes, text, save, fallbac
           made = URL.createObjectURL(info.cover);
           setSt({ src: made, done: true });
           if (save) {
-            void api("PUT", `/locker/items/${id}/thumb`, info.cover).catch(() => undefined);
+            void api("PUT", `/locker/items/${id}/thumb?auto=1`, info.cover).catch(() => undefined);
             if (info.pages) void api("PUT", `/locker/items/${id}`, { pages: info.pages }).catch(() => undefined);
           }
         } else setSt({ src: null, done: true });

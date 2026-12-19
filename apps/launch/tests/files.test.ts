@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { FileHome, FileList, FileNoCover, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
+import type { FileCoverStatus, FileHome, FileList, FileNoCover, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
 import { fileTypeOf, isVideoSiteUrl } from "../src/contract/files.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
+import { coverStatus, renderDocCovers, type CoverShot } from "../src/core/doc-cover.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -586,14 +587,56 @@ test("補做封面：列出課程檔案下載裡還沒有封面的檔案（不�
   const { call, login, upload } = setup();
   const admin = await login("demo-admin");
   const student = await login("demo-student");
-  const a = (await upload(admin, bytes("簡報本體"), { name: "說明會.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
+  const a = (await upload(admin, bytes("簡報本體"), { name: "說明會.key", mime: "application/x-iwork-keynote-sffkey" })) as { id: string };
   await upload(admin, bytes("舊簡報"), { name: "舊的.ppt", mime: "application/vnd.ms-powerpoint" });
+  await upload(admin, bytes("新簡報"), { name: "新的.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
   assert.equal((await call("GET", "/files/admin/no-cover", student)).status, 403);
   let rows = (await call<{ rows: FileNoCover[] }>("GET", "/files/admin/no-cover", admin)).data.rows;
-  assert.deepEqual(rows.map((r) => r.name), ["說明會.pptx"], "舊版 .ppt 做不出封面，不列");
+  assert.deepEqual(rows.map((r) => r.name), ["說明會.key"], "舊版 .ppt 做不出封面不列；.pptx 由雲端瀏覽器背景做，不列");
   assert.match(rows[0]!.url, /\/locker\/raw\?/);
   const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 0xff, 0xd9]);
   assert.equal((await call("PUT", `/locker/items/${a.id}/thumb`, admin, jpg)).status, 200);
   rows = (await call<{ rows: FileNoCover[] }>("GET", "/files/admin/no-cover", admin)).data.rows;
   assert.equal(rows.length, 0);
+});
+
+test("背景封面：上傳 PowerPoint／Word／PDF 後排進佇列，雲端瀏覽器做好存成封面；瀏覽器自動小縮圖不蓋掉；失敗兩次停、可重試（杜杜龍 2026-12-19）", async () => {
+  const { env, r2, call, login, upload } = setup();
+  const sent: unknown[] = [];
+  env.JOBS = { send: async (b) => void sent.push(b) };
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  const p = (await upload(admin, bytes("簡報A"), { name: "說明會.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
+  await upload(admin, bytes("文件B"), { name: "規章.docx", mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+  await upload(admin, bytes("照片C"), { name: "合照.jpg", mime: "image/jpeg" });
+  assert.ok(sent.some((b) => (b as { type?: string }).type === "doc-cover"), "上傳完成丟進背景佇列");
+  assert.equal((await call("GET", "/files/admin/covers", student)).status, 403);
+  assert.deepEqual((await call<FileCoverStatus>("GET", "/files/admin/covers", admin)).data, { done: 0, queued: 2, failed: 0 }, "只算簡報、Word、PDF");
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 0xff, 0xd9]);
+  const kinds: string[] = [];
+  const ok: CoverShot = async (job) => (kinds.push(job.kind), assert.match(job.url, /^\/api\/v2\/locker\/raw\?/), { bytes: jpg.slice(), pages: job.kind === "pptx" ? 12 : undefined });
+  assert.deepEqual(await renderDocCovers(env, { shot: ok }), { done: 2, failed: 0 });
+  assert.deepEqual(kinds.sort(), ["docx", "pptx"]);
+  assert.deepEqual(await coverStatus(env.DB), { done: 2, queued: 0, failed: 0 });
+  const it = await env.DB.prepare("SELECT i.thumb_key, m.pages FROM locker_items i JOIN file_meta m ON m.item_id = i.id WHERE i.id = ?").bind(p.id).first<{ thumb_key: string; pages: number }>();
+  assert.ok(it?.thumb_key && r2.objects.has(it.thumb_key), "封面存進去了");
+  assert.equal(it.pages, 12, "順便補上頁數");
+  // 瀏覽器上傳時自動做的小縮圖（auto=1）：雲端已做好就不蓋掉
+  const small = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 9, 0xff, 0xd9]);
+  assert.equal((await call("PUT", `/locker/items/${p.id}/thumb?auto=1`, admin, small)).status, 200);
+  assert.equal(r2.objects.get(it.thumb_key)!.byteLength, jpg.byteLength);
+  assert.deepEqual(new Uint8Array(r2.objects.get(it.thumb_key)!), jpg, "雲端封面沒被小縮圖蓋掉");
+  // 失敗：第一次 -1（下次再試）、第二次 -2（不再自動試）；按「失敗的再試一次」改回排隊
+  await upload(admin, bytes("%PDF 壞掉"), { name: "壞掉.pdf", mime: "application/pdf" });
+  const bad: CoverShot = async () => { throw Error("畫不出第一頁"); };
+  assert.deepEqual(await renderDocCovers(env, { shot: bad }), { done: 0, failed: 1 });
+  assert.deepEqual(await coverStatus(env.DB), { done: 2, queued: 1, failed: 0 });
+  await renderDocCovers(env, { shot: bad });
+  assert.deepEqual(await coverStatus(env.DB), { done: 2, queued: 0, failed: 1 });
+  assert.deepEqual(await renderDocCovers(env, { shot: ok }), { done: 0, failed: 0 }, "失敗兩次的不再自動做");
+  // 瀏覽器開不起來：整批停下、不算檔案失敗
+  await env.DB.prepare("UPDATE file_blobs SET cover_srv = 0 WHERE cover_srv = -2").run();
+  const down: CoverShot = async () => { throw Object.assign(Error("too many"), { code: "launch" }); };
+  assert.deepEqual(await renderDocCovers(env, { shot: down }), { done: 0, failed: 0 });
+  assert.deepEqual(await coverStatus(env.DB), { done: 2, queued: 1, failed: 0 });
 });

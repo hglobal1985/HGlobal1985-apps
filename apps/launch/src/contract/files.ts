@@ -259,4 +259,6 @@ export type FileUploadStart =
 /** 舊檔盤點（課程附件、教材聲音檔登記進檔案總管）的進度。 */
 /** 還沒有封面的檔案（設定 › 課程檔案下載管理「補做封面」用；url＝可以分段讀取的檔案網址）。 */
 export type FileNoCover = { id: string; name: string; mime: string; bytes: number; url: string };
+/** 背景封面（雲端瀏覽器畫第一頁）：做好幾份、排隊幾份、失敗兩次不再試幾份（以檔案內容計，同一份內容只算一次）。 */
+export type FileCoverStatus = { done: number; queued: number; failed: number };
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };

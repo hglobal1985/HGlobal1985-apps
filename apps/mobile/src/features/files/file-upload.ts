@@ -60,7 +60,7 @@ export async function uploadLibraryFiles(files: File[], meta: FileUploadMeta, on
           id = (await api<{ id: string }>("POST", "/files/upload/complete", { ...base, ...extra, uploadId: st.uploadId })).id;
         }
         if (st.state === "instant" && (extra.pages || extra.durationSec)) await api("PUT", `/locker/items/${id}`, extra).catch(() => undefined);
-        if (info.cover) await api("PUT", `/locker/items/${id}/thumb`, info.cover).catch(() => undefined);
+        if (info.cover) await api("PUT", `/locker/items/${id}/thumb?auto=1`, info.cover).catch(() => undefined);
         // 第七批：把文件內文（PDF、PowerPoint、Word、Excel、純文字）讀出來存給搜尋用；讀不出來或存不進去都不擋上傳。換新版時也重讀（沒有文字就清掉舊的）。
         const text = await textOf(f);
         if (text || meta.replace) await api("PUT", `/files/items/${id}/text`, { text }).catch(() => undefined);

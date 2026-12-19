@@ -1033,6 +1033,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 存在底層檔案庫的檔案：縮圖跟著內容走（同一份內容共用一張，不算進任何人的空間）。
       // 會員雲頻道的檔案：同一份內容可能別人（或檔案總管）也在用，已經有縮圖就不換（不讓一個人改到大家的縮圖）；檔案總管由管理員決定，可以換。
       if (it.blob_hash && it.owner_sub !== FM_OWNER && (await blobRow(ctx.db, it.blob_hash))?.thumb_key) return { ok: true };
+      // auto=1＝瀏覽器自動做的小縮圖：雲端瀏覽器已經照原本排版做好封面（core/doc-cover.ts）就不蓋掉。
+      if (it.blob_hash && ctx.url.searchParams.get("auto") === "1" && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>())?.cover_srv === 1) return { ok: true };
       if (it.blob_hash) return (await setBlobThumb(ctx.env, ctx.db, it.blob_hash, data)), { ok: true };
       const key = it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`;
       const old = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;

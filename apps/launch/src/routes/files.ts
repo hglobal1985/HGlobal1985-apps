@@ -1,6 +1,6 @@
 /** 行動大學 API 路由：檔案總管（杜杜龍 2026-12-19 第一階段，規則見 docs/rules/file-manager.md）。單一檔案頁、留言、讚、逐字稿沿用 /locker/item… 那一套（routes/locker.ts）。 */
 import type { Handler } from "../api-core.ts";
-import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
+import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileCoverStatus, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
 import { fail, readJson, type Ctx } from "../core/base.ts";
 import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
 import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
@@ -80,7 +80,9 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const s = await requireFileManager(ctx);
       const b = await readJson<UploadBody>(ctx.req);
-      return finishFileUpload(ctx, s, str(b.uploadId, 40), await metaOf(ctx, b));
+      const r = await finishFileUpload(ctx, s, str(b.uploadId, 40), await metaOf(ctx, b));
+      await queueDocCover(ctx);
+      return r;
     },
   ],
   [
@@ -188,6 +190,20 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/files\/admin\/usage$/, async (ctx): Promise<FileUsage> => (await requireFileManager(ctx), fileUsage(ctx.db))],
   ["GET", /^\/files\/admin\/similar$/, async (ctx): Promise<{ groups: FileSimilarGroup[] }> => (await requireFileManager(ctx), { groups: await similarFiles(ctx.db) })],
   ["GET", /^\/files\/admin\/no-cover$/, async (ctx): Promise<{ rows: FileNoCover[] }> => (await requireFileManager(ctx), { rows: await noCoverFiles(ctx.env, ctx.db) })],
+  // 背景封面（core/doc-cover.ts）：狀態；按「現在就做」＝這次請求裡做一小批（約 25 秒，畫面會一直叫到做完）；retry＝失敗的再試一次。
+  ["GET", /^\/files\/admin\/covers$/, async (ctx): Promise<FileCoverStatus> => (await requireFileManager(ctx), import("../core/doc-cover.ts").then((m) => m.coverStatus(ctx.db)))],
+  [
+    "POST",
+    /^\/files\/admin\/covers$/,
+    async (ctx): Promise<FileCoverStatus & { made: number; err: number }> => {
+      await requireFileManager(ctx);
+      const b = await readJson<{ retry?: unknown }>(ctx.req).catch(() => ({ retry: false }));
+      const m = await import("../core/doc-cover.ts");
+      if (b.retry === true) await m.retryFailedCovers(ctx.db);
+      const r = await m.renderDocCovers(ctx.env, { limit: 3, budgetMs: 20_000 });
+      return { ...(await m.coverStatus(ctx.db)), made: r.done, err: r.failed };
+    },
+  ],
   ["GET", /^\/files\/admin\/scan$/, async (ctx): Promise<FileScan> => (await requireFileManager(ctx), scanStatus(ctx.db))],
   [
     "POST",
@@ -200,3 +216,8 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/** 上傳完成：丟進背景佇列做封面（佇列由正式版處理；沒有佇列的環境就等每 10 分鐘的排程）。 */
+async function queueDocCover(ctx: Ctx): Promise<void> {
+  await ctx.env.JOBS?.send({ type: "doc-cover" }, { delaySeconds: 5 }).catch(() => undefined);
+}

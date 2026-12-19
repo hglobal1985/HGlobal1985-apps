@@ -34,10 +34,18 @@ export default function FileFormatsScreen() {
           {g.more ? <Line label="另外" body={g.more} /> : null}
         </Fold>
       ))}
-      <Fold title="特別說明" subtitle="第一頁封面、舊版 Office 與音檔">
-        <Line label="第一頁封面" body="上傳時自動做；之前收進來還沒有封面的，到「課程檔案下載管理 › 補做封面」按一下。打開檔案頁時，還沒按「打開文件」之前一律只讀第一頁，比較快。" />
+      <Fold title="封面規則" subtitle="上傳後系統在背景自動做，不用手動按">
+        <Line label="PowerPoint（.pptx .ppsx）、Word（.docx）、PDF" body="上傳完成後，系統在背景用 Cloudflare 的雲端瀏覽器照原本的排版畫出第一頁，截圖存成封面（約 5～15 秒後出現）。不用留在頁面上、也不用手動按。" />
+        <Line label="上傳當下的小縮圖" body="上傳時瀏覽器會先做一張小縮圖（檔案有附預覽圖才有）；雲端封面做好後會換成比較清楚的那張，之後瀏覽器的小縮圖不會再蓋掉它。" />
+        <Line label="舊檔案" body="之前已經收進來的檔案，每 10 分鐘的排程會自動補做（每次最多 6 份），做完就停；也可以到「課程檔案下載管理 › 背景封面」按「現在就做」。" />
+        <Line label="同一份內容只做一次" body="內容一模一樣的檔案共用同一張封面；換新版本時會自動重做一次。" />
+        <Line label="做不出來時" body="失敗會在下一次排程再試一次；連續兩次都失敗就不再自動試（維持類型圖示），可到「背景封面」按「失敗的再試一次」。" />
+        <Line label="其他格式" body="影片、圖片、TIFF、Keynote、Pages、Numbers、OpenDocument 由上傳的瀏覽器做（影片抓開頭畫面、iWork／OpenDocument 用檔案裡附的預覽圖）；還沒有封面的可到「補做封面」按一下。舊版 Office（.doc .ppt .xls .pps）做不出封面。" />
+        <Line label="費用" body="雲端瀏覽器每月 10 小時內不另收費；一份約 5～15 秒，一般用量不會超過。" />
+      </Fold>
+      <Fold title="特別說明" subtitle="預覽只讀第一頁、舊版 Office 與音檔">
+        <Line label="預覽只讀第一頁" body="打開檔案頁時，還沒按「打開文件」之前一律只讀第一頁，比較快。" />
         <Line label="Keynote、Pages、Numbers" body="顯示檔案裡附的第一頁當封面，內容請下載後用 Keynote、Pages、Numbers 開啟。" />
-        <Line label="沒附預覽圖的 Word、Excel、PowerPoint" body="清單裡顯示類型圖示（不自己畫，免得排版跟原本不一樣）；打開檔案頁時，預覽區照原本的排版只畫第一頁。" />
         <Line label="舊版 Office（.doc .ppt .xls .pps）" body="做不出封面也不能線上看，請下載；存成新版（.docx .pptx .xlsx）就能看。" />
         <Line label="音檔（不收）" body={`${extText(AUDIO_EXT)} 不放在「${FM_NAME}」；請到課程編輯把它加成教材，和 Mux、YouTube 影片一樣，只在課程頁、教材清單看得到。會員的 LINE 雲頻道照常收音檔。`} />
       </Fold>

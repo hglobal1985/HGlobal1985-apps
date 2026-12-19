@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileExpiring, type FileHome, type FileLogRow, type FileNoCover, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
+import { api, FM_NAME, FM_TRASH_DAYS, resolveUrl, type FileCoverStatus, type FileExpiring, type FileHome, type FileLogRow, type FileNoCover, type FileScan, type FileSimilarGroup, type FileTrashRow, type FileUsage, type FileUsageRow } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { coverFrom, remoteSrc } from "@/features/files/file-cover";
 import { FileLogList } from "@/features/files/file-log";
@@ -35,6 +35,9 @@ export default function FilesAdminScreen() {
   const similar = useApi<{ groups: FileSimilarGroup[] }>(ok ? "/files/admin/similar" : null);
   // 補做封面（杜杜龍 2026-12-19「做得到的先做」）：已經在課程檔案下載、但還沒有封面的檔案。
   const noCover = useApi<{ rows: FileNoCover[] }>(ok ? "/files/admin/no-cover" : null);
+  // 背景封面（杜杜龍 2026-12-19「上傳後由系統在背景自動讀第一頁當封面」）：PowerPoint／Word／PDF 由雲端瀏覽器做，這裡看進度、可以叫它現在就做。
+  const covers = useApi<FileCoverStatus>(ok ? "/files/admin/covers" : null);
+  const [srv, setSrv] = useState<FileCoverStatus | null>(null);
   const [cov, setCov] = useState<{ at: number; total: number; made: number; miss: number } | null>(null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +79,7 @@ export default function FilesAdminScreen() {
         const url = resolveUrl(r.url);
         const info = await coverFrom(remoteSrc(url, r.bytes), r.name, r.mime, url);
         if (!info.cover) throw Error("做不出來");
-        await api("PUT", `/locker/items/${r.id}/thumb`, info.cover);
+        await api("PUT", `/locker/items/${r.id}/thumb?auto=1`, info.cover);
         if (info.pages || info.durationSec) await api("PUT", `/locker/items/${r.id}`, { pages: info.pages || undefined, durationSec: info.durationSec || undefined }).catch(() => undefined);
         made++;
       } catch {
@@ -87,6 +90,27 @@ export default function FilesAdminScreen() {
     flashText(`補好 ${made} 個封面${miss ? `，${miss} 個做不出來（維持類型圖示）` : ""}`);
     setBusy(false);
     noCover.reload();
+    home.reload();
+  };
+  // 現在就做：一批一批叫（每批約 20 秒、最多 3 份），做到沒有排隊或沒有進展為止；離開這頁也沒關係，排程會接著做。
+  const runSrvCovers = async (retry = false) => {
+    setBusy(true);
+    let made = 0;
+    let err = 0;
+    try {
+      for (let guard = 0, first = true; guard < 100; guard++, first = false) {
+        const r = await api<FileCoverStatus & { made: number; err: number }>("POST", "/files/admin/covers", { retry: retry && first });
+        made += r.made;
+        err += r.err;
+        setSrv(r);
+        if (!r.queued || (!r.made && !r.err)) break;
+      }
+      flashText(`背景封面做好 ${made} 份${err ? `，${err} 份沒成功` : ""}`);
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+    setBusy(false);
+    covers.reload();
     home.reload();
   };
   const restore = (ids: string[]) => api("POST", "/files/admin/trash/restore", { ids }).then(() => (flashText(`已還原 ${ids.length} 個檔案`), reloadAll()), (e: Error) => flashText(e.message));
@@ -162,9 +186,22 @@ export default function FilesAdminScreen() {
           <Button variant="secondary" label="把沒成功的再試一次" icon="refresh-outline" disabled={busy || !st.failed} onPress={() => void startScan(true)} fullWidth />
         </Card>
       </Section>
+      <Section title="背景封面">
+        <Card>
+          <AppText tone="muted">PowerPoint（.pptx .ppsx）、Word（.docx）、PDF 上傳後，系統會在背景用雲端瀏覽器照原本排版畫第一頁當封面，不用手動按；舊檔案每 10 分鐘自動補幾份。想馬上做可以按下面的按鈕。</AppText>
+          {(() => {
+            const v = srv ?? covers.data;
+            return v ? <AppText>已做好 <AppText style={{ fontWeight: "800" }}>{v.done}</AppText> 份，排隊中 {v.queued} 份{v.failed ? `，${v.failed} 份做不出來` : ""}。</AppText> : <AppText tone="muted">{covers.error ? "讀不到，請重新整理再試。" : "讀取中…"}</AppText>;
+          })()}
+          {busy && srv ? <UploadProgress label="背景封面製作中…（可以離開這一頁，排程會接著做）" pct={null} /> : null}
+          <Button label={(srv ?? covers.data)?.queued ? "現在就做" : "全部都做好了"} icon="image-outline" disabled={busy || !(srv ?? covers.data)?.queued} onPress={() => void runSrvCovers()} fullWidth />
+          {/* 不能用的保持顯示、灰色：沒有失敗的時候是灰的。 */}
+          <Button variant="secondary" label="失敗的再試一次" icon="refresh-outline" disabled={busy || !(srv ?? covers.data)?.failed} onPress={() => void runSrvCovers(true)} fullWidth />
+        </Card>
+      </Section>
       <Section title={`補做封面（${noCover.data?.rows.length ?? 0}）`}>
         <Card>
-          <AppText tone="muted">新上傳的檔案會自動做封面。之前收進來、還沒有封面的檔案，按一下就用這台電腦／手機的瀏覽器補做（只讀需要的那一小段，不用整個下載）。舊版 Office（.doc、.xls、.ppt）和瀏覽器讀不了的影片做不出來，會維持類型圖示。</AppText>
+          <AppText tone="muted">PowerPoint、Word、PDF 以外的格式（影片、圖片、Keynote 等）：新上傳的會自動做封面；之前收進來、還沒有封面的，按一下就用這台電腦／手機的瀏覽器補做（只讀需要的那一小段，不用整個下載）。舊版 Office（.doc、.xls、.ppt）和瀏覽器讀不了的影片做不出來，會維持類型圖示。</AppText>
           {Platform.OS !== "web" ? <NoticeBox text="補做封面要在網頁版（瀏覽器）操作，App 裡沒辦法做。" /> : null}
           {cov && busy ? <UploadProgress label={`補做封面中…（${cov.at + 1}/${cov.total}，請留在這一頁）`} pct={Math.round((cov.at / cov.total) * 100)} /> : null}
           {cov && !busy ? <AppText>上次補好 {cov.made} 個{cov.miss ? `，${cov.miss} 個做不出來` : ""}。</AppText> : null}

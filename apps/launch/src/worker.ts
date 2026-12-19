@@ -63,6 +63,7 @@ export function createWorker(staticFiles: StaticFiles) {
         const m = (await base.json().catch(() => null)) as Record<string, unknown> | null;
         if (m) return new Response(JSON.stringify({ ...m, start_url: `/?t=${encodeURIComponent(tcode)}` }), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" } });
       }
+      if (url.pathname === "/office/cover") return import("./core/doc-cover.ts").then((m) => m.coverPage()); // 雲端瀏覽器畫第一頁封面用（core/doc-cover.ts）
       if (isBigStatic(url.pathname)) return serveBigStatic(req, env, url.pathname);
       let res = serveStatic(req, staticFiles);
       // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到（首頁、草稿課程…）就用 defaultShareMeta：「寰宇行動大學 🎓」＋隨機學習金句（杜杜龍 2026-12-08 全站統一）。
@@ -93,6 +94,7 @@ export function createWorker(staticFiles: StaticFiles) {
         // 秘書群發（杜杜龍 2026-12-18）：一次送 10 分鐘，沒送完就再排一次接著送。
         if (b.type === "chat-bc" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(async ([x, e]) => { if (!(await x.runBroadcast(e.bcDeps(env), b.id!, 600_000)) && env.JOBS) await env.JOBS.send({ type: "chat-bc", id: b.id }); }).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
         if (b.type === "media-tr") await import("./core/media-tr.ts").then((x) => x.runMediaTr(env, env.DB, 660_000)).catch((e) => console.error("media tr job", e instanceof Error ? e.message : "error")); // 教材逐字稿批次（杜杜龍 2026-12-17）
+        if (b.type === "doc-cover") await import("./core/doc-cover.ts").then((x) => x.renderDocCovers(env, { limit: 30, budgetMs: 600_000 })).catch((e) => console.error("doc cover job", e instanceof Error ? e.message : "error")); // 課程檔案下載：上傳後背景做第一頁封面（杜杜龍 2026-12-19）
         if (b.type === "yt-audio" && b.itemId && b.by) await import("./core/locker-transcribe.ts").then((x) => x.runFetchJob(env, env.DB, b.itemId!, b.by!, 600_000)).catch((e) => console.error("yt audio job", e instanceof Error ? e.message : "error"));
       }
     },
@@ -140,6 +142,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await pruneAuditLog(env.DB).catch((e) => console.error("audit prune", e instanceof Error ? e.message : "error")); // 稽核紀錄保存 3 個月；付費相關與留言永久保留（杜杜龍 2026-11-27）
         await runLaunchBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
         await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知保存 90 天、「新的待辦」推播列 7 天（杜杜龍 2026-12-06 通知重新規劃）
+        await import("./core/doc-cover.ts").then((m) => m.renderDocCovers(env, { limit: 6, budgetMs: 90_000 })).catch((e) => console.error("doc cover", e instanceof Error ? e.message : "error")); // 課程檔案下載：PowerPoint／Word／PDF 第一頁封面（佇列沒做到的、舊檔，每次最多 6 份；杜杜龍 2026-12-19）
         await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: FRAME_CRON.perRun, retry: true, budgetMs: FRAME_CRON.budgetMin * 60 * 1000, stopOnFail: true })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：每支 YouTube／Mux 影片抓你指定的那一格，沒指定就抓「開始時間＋20 秒」（杜杜龍 2026-12-10 三個順位）；最慢的工作放最後、最多 6 分鐘，不拖到其他工作
       })();
       if (exec) exec.waitUntil(job);
