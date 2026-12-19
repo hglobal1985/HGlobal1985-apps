@@ -23,6 +23,7 @@ import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
+import { DocTextCard } from "./doc-text-card";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
@@ -114,7 +115,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
     { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: trText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
+    { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
   const trCan = !!data.isUploader && (media || !!ytId);
@@ -201,6 +202,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
                 <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{data.transcriptSummary}</AppText>
               </View>
             </Card>
+          ) : tab === "transcript" && data.docText ? (
+            <DocTextCard name={it.name} doc={data.docText} />
           ) : tab === "transcript" ? (
             <TranscriptCard key={editing ? "edit" : "view"} trackKey={track?.key} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (

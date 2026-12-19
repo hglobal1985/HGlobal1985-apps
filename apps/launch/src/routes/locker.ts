@@ -20,6 +20,7 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
+import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
 import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import { analyzeEdit, recordEdit, watchEdits } from "../core/tr-edits.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
@@ -725,6 +726,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const media = isMediaItem(it) || !!lockerYoutubeId(it); // YouTube 影片也可以有逐字稿（聲音由上傳者另外傳，杜杜龍 2026-12-17）
       const tr = media ? await transcriptOf(ctx.db, it.id) : null;
       const transcript = tr && (tr.enabled || isUp) ? tr : null;
+      // 文件每一頁的文字＋插圖讀出的字（杜杜龍 2026-12-19「辨識結果要列入預覽頁的逐字稿分頁中」；core/doc-text.ts）
+      const docText = it.kind === "file" && DOC_TEXT_RE.test(it.name) ? await docTextOf(ctx.db, it.id).catch(() => null) : null;
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
@@ -739,7 +742,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : {}), ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : {}), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [

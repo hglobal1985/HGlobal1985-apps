@@ -9,6 +9,8 @@ import { canvaType, classifyLinks, type LinkDeps } from "../src/core/link-type.t
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
+import { saveSearchSettings } from "../src/search-settings.ts";
+import { readDocImages, readDocPages, type DocReader } from "../src/core/doc-text.ts";
 import { coverStatus, renderDocCovers, type CoverShot } from "../src/core/doc-cover.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
@@ -646,4 +648,50 @@ test("背景封面：上傳 PowerPoint／Word／PDF 後排進佇列，雲端瀏�
   const down: CoverShot = async () => { throw Object.assign(Error("too many"), { code: "launch" }); };
   assert.deepEqual(await renderDocCovers(env, { shot: down }), { done: 0, failed: 0 });
   assert.deepEqual(await coverStatus(env.DB), { done: 2, queued: 1, failed: 0 });
+});
+
+test("文件內容讀字：每一頁的字＋插圖讀字（同一張圖只讀一次），存進搜尋文字、預覽頁逐字稿分頁看得到；可關閉、失敗兩次停（杜杜龍 2026-12-19）", async () => {
+  const { env, r2, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const p = (await upload(admin, bytes("簡報內容"), { name: "事業說明.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
+  const q = (await upload(admin, bytes("另一份"), { name: "產品.pdf", mime: "application/pdf" })) as { id: string };
+  await upload(admin, bytes("照片"), { name: "合照.jpg", mime: "image/jpeg" });
+  const before = await call<LockerItemPage>("GET", `/locker/item/${p.id}`, admin);
+  assert.equal(before.data.docText?.status, "queued", "還沒讀：顯示排隊中");
+  const img = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64");
+  const exts: string[] = [];
+  const reader: DocReader = async (_b, _s, ext) => {
+    exts.push(ext);
+    return { pages: 3, items: [{ n: 1, text: "寰宇事業 說明會", imgs: [{ h: "logo1", b64: img }] }, { n: 2, text: "", imgs: [{ h: "pic2", b64: img, page: true }] }, { n: 3, text: "結語", imgs: [{ h: "logo1" }] }] };
+  };
+  assert.deepEqual(await readDocPages(env, { limit: 5, reader }), { done: 2, failed: 0 });
+  assert.deepEqual(exts.sort(), ["pdf", "pptx"], "照片不讀");
+  assert.ok(r2.objects.has("docimg/logo1.jpg") && r2.objects.has("docimg/pic2.jpg"), "插圖暫存等讀字");
+  let doc = (await call<LockerItemPage>("GET", `/locker/item/${p.id}`, admin)).data.docText!;
+  assert.equal(doc.status, "done");
+  assert.equal(doc.total, 3);
+  assert.equal(doc.pending, 3);
+  assert.deepEqual(doc.pages.map((x) => x.n), [1, 3], "沒字的頁先不列");
+  // 讀圖：跟著 AI 設定（這裡是免費模型）；同一張 Logo 兩份檔案共用，只讀一次
+  const asked: number[] = [];
+  env.AI = { run: async () => (asked.push(1), { response: "插圖裡的字：寰宇鑽石" }) } as never;
+  assert.deepEqual(await readDocImages(env, { limit: 10 }), { done: 2, failed: 0 });
+  assert.equal(asked.length, 2, "兩張不同的圖各讀一次");
+  assert.ok(!r2.objects.has("docimg/logo1.jpg"), "讀完刪掉暫存圖");
+  doc = (await call<LockerItemPage>("GET", `/locker/item/${p.id}`, admin)).data.docText!;
+  assert.equal(doc.pending, 0);
+  assert.deepEqual(doc.pages.map((x) => [x.n, x.ocr]), [[1, ["插圖裡的字：寰宇鑽石"]], [2, ["插圖裡的字：寰宇鑽石"]], [3, ["插圖裡的字：寰宇鑽石"]]]);
+  const body = (await env.DB.prepare("SELECT body FROM file_text WHERE item_id = ?").bind(q.id).first<{ body: string }>())!.body;
+  assert.match(body, /寰宇事業 說明會/);
+  assert.match(body, /寰宇鑽石/);
+  // 關掉插圖讀字：不再呼叫 AI
+  await env.DB.prepare("INSERT INTO ocr_cache (hash, r2_key) VALUES ('x9', 'docimg/x9.jpg')").run();
+  await saveSearchSettings(env.DB, { docOcrEnabled: false });
+  assert.deepEqual(await readDocImages(env, { limit: 10 }), { done: 0, failed: 0 });
+  // 讀不出來：第一次 -1、第二次停下顯示失敗
+  const bad: DocReader = async () => { throw Error("壞掉"); };
+  await env.DB.prepare("UPDATE locker_items SET dtext = 0 WHERE id = ?").bind(q.id).run();
+  await readDocPages(env, { reader: bad });
+  await readDocPages(env, { reader: bad });
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${q.id}`, admin)).data.docText?.status, "failed");
 });

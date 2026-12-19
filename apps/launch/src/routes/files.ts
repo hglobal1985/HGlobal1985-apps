@@ -241,4 +241,5 @@ export const filesRoutes: [string, RegExp, Handler][] = [
 /** 上傳完成：丟進背景佇列做封面（佇列由正式版處理；沒有佇列的環境就等每 10 分鐘的排程）。 */
 async function queueDocCover(ctx: Ctx): Promise<void> {
   await ctx.env.JOBS?.send({ type: "doc-cover" }, { delaySeconds: 5 }).catch(() => undefined);
+  await ctx.env.JOBS?.send({ type: "doc-text" }, { delaySeconds: 20 }).catch(() => undefined); // 每一頁文字＋插圖讀字（杜杜龍 2026-12-19）
 }

@@ -49,8 +49,8 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   for (const t of terms) {
     const like = `%${likeEsc(t)}%`;
     const date = lockerDateLike(t);
-    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR ocr_text LIKE ? ESCAPE '\\'${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ? OR COALESCE(event_date, '') LIKE ?" : ""})`);
-    binds.push(like, like, like, like, ...(date ? [date, date] : []));
+    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR ocr_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM file_text ft WHERE ft.item_id = locker_items.id AND ft.body LIKE ? ESCAPE '\\')${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ? OR COALESCE(event_date, '') LIKE ?" : ""})`);
+    binds.push(like, like, like, like, like, ...(date ? [date, date] : [])); // 第五個：文件內容（每一頁文字＋插圖讀出的字，杜杜龍 2026-12-19）
   }
   type Hit = ItemRow & { body: string };
   const chunks: string[][] = [];

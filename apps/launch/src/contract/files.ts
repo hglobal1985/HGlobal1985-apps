@@ -259,7 +259,9 @@ export type FileLogRow = { id: number; itemId: string; name: string; action: Fil
 /** 快到期／已到期的檔案（管理頁）。daysLeft＝還有幾天（負的＝過期幾天）。 */
 export type FileExpiring = { id: string; name: string; expireOn: string; expired: boolean; daysLeft: number };
 /** 第七批：文件內文最多存幾個字；搜尋要幾個字以上才找內容。 */
-export const FM_TEXT_MAX = 20_000;
+export const FM_TEXT_MAX = 60_000; // 每一頁文字＋插圖讀出的字都放進來（杜杜龍 2026-12-19），由 2 萬字放寬
+/** 文件每一頁的文字（預覽頁「逐字稿」分頁；core/doc-text.ts）：status queued＝排隊讀頁、failed＝讀不出來、done＝好了；pending＝還在排隊讀字的插圖數。 */
+export type DocText = { status: "queued" | "failed" | "done"; total: number; pending: number; pages: { n: number; text: string; ocr: string[] }[] };
 export const FM_SEARCH_TEXT_MIN = 2;
 /**
  * 照文字（檔名、內文）建議品牌（第七批）：品牌名稱拆成一個一個詞（「紐崔萊 Nutrilite」→ 紐崔萊、Nutrilite），文字裡出現其中一個就建議。

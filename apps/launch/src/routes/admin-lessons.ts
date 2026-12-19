@@ -11,6 +11,15 @@ import { checkMuxPlayback, muxThumbnail } from "../mux.ts";
 import { requirePhotoEditor } from "./sharers.ts";
 import { MB, attachmentKeys, nameKey, sharerPhotos, audit, cleanTitle, courseDetail, createAudioMaterial, createFileMaterial, dayOrNull, deleteR2Files, fail, iso, managerVia, materialImageOverride, materialSlot, notifyNewContent, pubUrl, randomId, readJson, renumber, requireAdmin, requireCourseArt, requireCourseManager, requireLessonManager, requireMember, requireSuperAdmin, rightsOf, sharerNameHints, sharerProfile, updateLesson, youtubeId } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+
+/**
+ * 課程編輯上傳的教材／附件，上傳完丟進背景佇列收進「課程檔案下載」（杜杜龍 2026-12-19「我在課程頁傳了一堆影片附件，課程檔案下載頁面竟然都沒有出現」）。
+ * 收的方式＝舊檔盤點（core/files-scan.ts 的 runScan：比對內容指紋、一樣的只收一份、記下哪堂課在用、預設只有管理員看得到）；音檔不收。
+ * 佇列沒接到的，10 分鐘排程也會補。延遲 5 秒：同一次連續上傳好幾個檔案時併成一批。
+ */
+async function queueLibraryScan(ctx: { env: { JOBS?: { send(b: unknown, o?: { delaySeconds?: number }): Promise<unknown> } } }): Promise<void> {
+  await ctx.env.JOBS?.send({ type: "file-scan" }, { delaySeconds: 5 }).catch(() => undefined);
+}
 import type { CoverRulesStatus } from "../contract.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
@@ -254,6 +263,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const key = `file/${courseId}/${crypto.randomUUID()}/${safeFileName(finalName)}`;
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       const id = await createFileMaterial(ctx, admin, courseId, { name: finalName, key, size: shrunk.size, contentType: shrunk.type, attType: kind.type, audit: "material.file_upload" });
+      await queueLibraryScan(ctx); // 上傳完馬上收進「課程檔案下載」（杜杜龍 2026-12-19）
       return ctx.url.searchParams.get("lite") === "1" ? { id } : courseDetail(ctx, courseId);
     },
   ],
@@ -322,6 +332,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
           }
         }
         const id = await createFileMaterial(ctx, admin, courseId, { name: finalName, key, size, contentType: finalType, attType: kind.type, audit: "material.drive_import" });
+        await queueLibraryScan(ctx);
         return { id };
       } catch (e) {
         if (e instanceof ImportError) return fail(e.status, e.code, e.message);
@@ -611,6 +622,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, r2_key, att_type, size, content_type, position, created_by) VALUES (?, ?, ?, ?, 'file', ?, ?, ?, ?, ?, ?)").bind(id, lessonId, lesson.course_id, finalName, key, kind.type, shrunk.size, shrunk.type, lesson.pos + 1, admin.sub),
         audit(ctx.db, admin.sub, "lesson.extra_file", "lesson", lessonId, `${kind.type}:${finalName}:${shrunk.size}`),
       ]);
+      await queueLibraryScan(ctx); // 上傳完馬上收進「課程檔案下載」（杜杜龍 2026-12-19）
       return { id };
     },
   ],

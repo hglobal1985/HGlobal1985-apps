@@ -127,6 +127,8 @@ export interface Env {
   APP_BRIDGE_SECRET?: string;
   /** 寰宇繳作業系統 Worker 的內部通道（services 綁定；沒有就改走公開網址）。 */
   HOMEWORK?: { fetch(input: string, init?: RequestInit): Promise<Response> };
+  /** 轉檔容器（apps/convert，Worker learn-convert）：舊版 Office 封面、文件每頁文字與插圖（杜杜龍 2026-12-19）。 */
+  CONVERT?: { fetch(input: string, init?: RequestInit): Promise<Response> };
   /** 中央會員「服務金鑰」（Secret）：寄信時向中央查詢聯絡信箱。沒設定就不寄 Email。 */
   CENTRAL_SERVICE_SECRET?: string;
 }

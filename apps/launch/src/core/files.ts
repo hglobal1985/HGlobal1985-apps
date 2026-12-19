@@ -5,6 +5,7 @@
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
 import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { forgetDocText } from "./doc-text.ts";
 import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
@@ -459,7 +460,7 @@ export async function replaceVersion(env: Env, db: D1Database, cur: ItemRow, blo
       .prepare("INSERT INTO file_versions (id, item_id, ver, blob_hash, name, mime, bytes, width, height, duration_sec, pages, by_sub, by_name, uploaded_at, replaced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(lockerId(14), cur.id, meta.ver, cur.blob_hash, cur.name, cur.mime, cur.bytes, cur.width, cur.height, cur.duration_sec, meta.pages, meta.ver_by ?? cur.created_by ?? null, meta.ver_name || cur.created_name || "", meta.ver_at ?? cur.created_at, at),
     db
-      .prepare("UPDATE locker_items SET kind = ?, name = ?, r2_key = ?, thumb_key = ?, mime = ?, bytes = ?, bytes_before = ?, width = ?, height = ?, duration_sec = ?, content_hash = ?, blob_hash = ?, ocr_text = '', body = '' WHERE id = ?")
+      .prepare("UPDATE locker_items SET kind = ?, name = ?, r2_key = ?, thumb_key = ?, mime = ?, bytes = ?, bytes_before = ?, width = ?, height = ?, duration_sec = ?, content_hash = ?, blob_hash = ?, ocr_text = '', body = '', dtext = 0, dtext_pages = 0 WHERE id = ?")
       .bind(lockerKindOf(mime, name), name, blob.r2_key, blob.thumb_key, mime, blob.bytes, blob.bytes, int(info.width, 100000), int(info.height, 100000), int(info.durationSec, 172800), blob.hash, blob.hash, cur.id),
     db.prepare("UPDATE file_meta SET ver = ver + 1, pages = ?, ftype = ?, ver_by = ?, ver_name = ?, ver_at = ?, updated_at = ? WHERE item_id = ?").bind(int(info.pages, 100000), fileTypeOf(name, mime), by.sub, by.name.slice(0, 50), at, at, cur.id),
   ]);
@@ -571,6 +572,7 @@ export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: L
     // 每天的統計跟著刪；操作紀錄留著（誰在什麼時候永久刪了什麼，查得到）。
     await db.prepare("DELETE FROM file_stat_days WHERE item_id = ?").bind(id).run().catch(() => undefined);
     await db.prepare("DELETE FROM file_text WHERE item_id = ?").bind(id).run().catch(() => undefined);
+    await db.batch(forgetDocText(db, [id])).catch(() => undefined);
     logs.push({ itemId: id, name: nameOf(t.row), action: "purge", detail: by ? "" : "回收桶滿 30 天自動清除" });
     n++;
   }
