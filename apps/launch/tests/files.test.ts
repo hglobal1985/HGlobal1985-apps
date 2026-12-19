@@ -275,7 +275,7 @@ test("連結類型先看內容：社群貼文不是影片就歸其他、Canva �
   const deck = await add("https://www.canva.com/design/DAF1/abc/view");
   const priv = await add("https://www.canva.com/design/DAF2/xyz/view");
   assert.ok(sent.some((b) => (b as { type?: string }).type === "link-type"), "新增連結丟進背景佇列");
-  const typeOf = async (id: string) => ({ ...(await env.DB.prepare("SELECT ftype, link_chk FROM file_meta WHERE item_id = ?").bind(id).first<{ ftype: string; link_chk: number }>())! });
+  const typeOf = async (id: string) => ({ ...(await env.DB.prepare("SELECT ftype, link_chk FROM locker_items WHERE id = ?").bind(id).first<{ ftype: string; link_chk: number }>())! });
   assert.deepEqual(await typeOf(reel), { ftype: "video", link_chk: 1 }, "網址看得出是影片：直接定");
   assert.deepEqual(await typeOf(post), { ftype: "other", link_chk: 0 }, "還沒看內容：先放其他");
   const deps: LinkDeps = {
@@ -292,7 +292,8 @@ test("連結類型先看內容：社群貼文不是影片就歸其他、Canva �
   assert.deepEqual(await typeOf(priv), { ftype: "other", link_chk: -1 }, "打不開：先放其他，下次再試");
   // 手動改類型：系統不再自動改
   assert.equal((await call("PUT", `/locker/items/${priv}`, admin, { ftype: "doc" })).status, 200);
-  assert.deepEqual(await typeOf(priv), { ftype: "doc", link_chk: -1 });
+  assert.deepEqual(await typeOf(priv), { ftype: "doc", link_chk: 1 });
+  assert.equal((await env.DB.prepare("SELECT ftype FROM file_meta WHERE item_id = ?").bind(priv).first<{ ftype: string }>())!.ftype, "doc", "清單篩選用的 file_meta 一起改");
   assert.deepEqual(await classifyLinks(env, { deps }), { done: 0, failed: 0 }, "手動改過的不再判斷");
   const page = await call<LockerItemPage>("GET", `/locker/item/${priv}`, admin);
   assert.equal(page.data.library?.typeBy, "manual");
@@ -456,7 +457,7 @@ test("預覽版：會員雲頻道照舊存在自己的位置（正式站的舊�
   assert.match((await startLockerUpload(env, env.DB, { owner: "m-a", name: "b.mp4", mime: "video/mp4", size: 10 })).key, /^locker\/m-a\//);
 });
 
-test("檔案總管第五批：到期日（過期只有管理員看得到）、觀看與下載次數、操作紀錄", async () => {
+test("檔案總管第五批：觀看與下載次數、操作紀錄（到期日已移除）", async () => {
   const { env, call, login, upload } = setup();
   const admin = await login("demo-admin");
   const student = await login("demo-student");
@@ -465,29 +466,10 @@ test("檔案總管第五批：到期日（過期只有管理員看得到）、�
   const names = async (token?: string, q = "") => (await call<FileList>("GET", `/files/list${q}`, token)).data.items.map((i) => i.name).sort();
   assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"]);
 
-  // 到期日：格式不對擋下；設成昨天＝已過期
-  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "2026-02-30" })).status, 400);
-  assert.equal((await call("PUT", `/locker/items/${a.id}`, student, { expireOn: "2030-01-01" })).status, 403);
-  const tw = (shift: number) => new Date(Date.now() + 8 * 3600_000 + shift * 86400_000).toISOString().slice(0, 10);
-  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(0) })).status, 200);
-  assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"], "到期日當天還看得到");
-  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(-1) })).status, 200);
-  assert.deepEqual(await names(student), ["長期.pdf"], "過期：一般會員的清單沒有");
-  assert.equal((await call("GET", `/locker/item/${a.id}`, student)).status, 404, "過期：檔案頁也打不開");
-  const mine = (await call<FileList>("GET", "/files/list", admin)).data.items.find((i) => i.id === a.id)!;
-  assert.equal(mine.expired, true, "管理員照樣看得到，而且標示已過期");
-  const { forgetFileCounts } = await import("../src/core/files.ts");
-  forgetFileCounts();
-  assert.equal((await call<FileHome>("GET", "/files/home", student)).data.total, 1, "數量也不算過期的");
-  assert.equal((await call<FileHome>("GET", "/files/home", admin)).data.total, 2);
-  const exp = await call<{ rows: { id: string; expired: boolean; daysLeft: number }[] }>("GET", "/files/admin/expiring", admin);
-  assert.deepEqual(exp.data.rows.map((r) => [r.id, r.expired, r.daysLeft]), [[a.id, true, -1]]);
-  assert.equal((await call("GET", "/files/admin/expiring", student)).status, 403);
-  // 延長就恢復（誰看得到沒有被改掉）
-  assert.equal((await call("POST", "/files/batch", admin, { ids: [a.id], expireOn: tw(20) })).status, 200);
+  // 到期日功能已移除（杜杜龍 2026-12-19「移除到期日功能，改回原本有的重新命名」）：送了也不會存
+  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "2020-01-01" })).status, 200);
   assert.deepEqual(await names(student), ["活動.pdf", "長期.pdf"]);
-  assert.equal((await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "" })).status, 200);
-  assert.equal((await call<{ rows: unknown[] }>("GET", "/files/admin/expiring", admin)).data.rows.length, 0);
+  assert.equal((await call("GET", "/files/admin/expiring", admin)).status, 404, "到期清單網址已拿掉");
 
   // 觀看與下載次數
   for (let i = 0; i < 3; i++) assert.equal((await call("GET", `/locker/item/${b.id}`, student)).status, 200);
@@ -521,7 +503,7 @@ test("檔案總管第五批：到期日（過期只有管理員看得到）、�
   assert.match(log.data.rows[2]!.detail, /活動/);
   assert.ok(log.data.rows[0]!.byName);
   const all = await call<{ rows: { action: string }[] }>("GET", "/files/admin/log", admin);
-  assert.ok(all.data.rows.some((r) => r.action === "folder_new") && all.data.rows.some((r) => r.action === "expire"));
+  assert.ok(all.data.rows.some((r) => r.action === "folder_new"));
   assert.equal((await call("GET", "/files/admin/log", student)).status, 403);
   assert.equal((await call<LockerItemPage>("GET", `/locker/item/${b.id}`, admin)).data.library!.log!.length, 6);
   // 永久刪除：紀錄留著
@@ -530,7 +512,7 @@ test("檔案總管第五批：到期日（過期只有管理員看得到）、�
   assert.equal((await call<{ rows: { action: string }[] }>("GET", `/files/admin/log?item=${b.id}`, admin)).data.rows[0]!.action, "purge");
 });
 
-test("檔案總管第六批：到期前通知設定的人（只通知一次、改日期再通知）、用量統計、疑似重複", async () => {
+test("檔案總管第六批：用量統計、疑似重複（到期通知已移除）", async () => {
   const { env, call, login, upload } = setup();
   const admin = await login("demo-admin");
   const student = await login("demo-student");
@@ -538,30 +520,6 @@ test("檔案總管第六批：到期前通知設定的人（只通知一次、�
   const a = (await upload(admin, bytes("第一版簡報"), { name: "說明會.pdf", mime: "application/pdf" })) as { id: string };
   const b = (await upload(admin, bytes("第二版簡報，內容不同"), { name: "說明會.PDF", mime: "application/pdf" })) as { id: string };
   const c = (await upload(admin, bytes("另一個檔"), { name: "別的.pdf", mime: "application/pdf" })) as { id: string };
-  const { notifyExpiring } = await import("../src/core/file-stats.ts");
-
-  // 到期前通知：30 天後到期的不通知；5 天後到期的通知設定的人一次
-  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(30) });
-  assert.equal(await notifyExpiring(env.DB), 0);
-  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(5) });
-  await call("POST", "/files/batch", admin, { ids: [c.id], expireOn: tw(-1) });
-  assert.equal(await notifyExpiring(env.DB), 2);
-  const notes = async () => (await env.DB.prepare("SELECT recipient_sub, title, body, link, cnt FROM notifications WHERE group_key LIKE 'fm-expire:%'").all<{ recipient_sub: string; title: string; body: string; link: string; cnt: number }>()).results;
-  let ns = await notes();
-  assert.equal(ns.length, 1, "同一個人同一天併成一則");
-  assert.equal(ns[0]!.recipient_sub, "demo-admin");
-  assert.match(ns[0]!.body, /說明會\.pdf/);
-  assert.match(ns[0]!.body, /別的\.pdf（已過期）/);
-  assert.equal(ns[0]!.link, "/admin/files");
-  assert.equal(await notifyExpiring(env.DB), 0, "通知過就不再通知");
-  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: tw(3) });
-  assert.equal(await notifyExpiring(env.DB), 1, "改了到期日會再通知一次");
-  await call("PUT", `/locker/items/${a.id}`, admin, { expireOn: "" });
-  await call("PUT", `/locker/items/${c.id}`, admin, { expireOn: "" });
-  assert.equal(await notifyExpiring(env.DB), 0);
-  ns = await notes();
-  assert.equal(ns.length, 1);
-
   // 用量統計：只有管理員
   assert.equal((await call("GET", "/files/admin/usage", student)).status, 403);
   await call("GET", `/locker/item/${a.id}`, student);

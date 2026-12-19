@@ -1,10 +1,11 @@
-import { FM_OWNER, linkGuess, type FileType } from "../contract/files.ts";
+import { linkGuess, type FileType } from "../contract/files.ts";
 import type { Env } from "../d1.ts";
 import { readLinkPreview } from "./link-preview.ts";
+import { typeStmts } from "./item-type.ts";
 
 /**
  * 連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章，系統會不會誤判？」→「是」：確定是影片才歸影片；
- * 「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷呢？」）。只處理課程檔案下載的連結（file_meta.link_chk）。
+ * 「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷呢？」）。課程檔案下載與 LINE 雲頻道共用（locker_items.link_chk／ftype_lock，item-type.ts）。
  * - 網址看得出來的（YouTube、FB 的 /reel/…）直接定；一般網頁＝其他（contract/files.ts 的 linkGuess）。
  * - 社群媒體其他網址：讀網頁公開資訊（og:type／og:video），標明是影片才歸「影片」，讀不到或不是＝「其他」。
  * - Canva：雲端瀏覽器（BROWSER）打開分享頁看：有影片播放器＝影片；多頁橫的＝簡報、多頁直的＝文件；只有一頁＝圖片；打不開（要登入、私人設計）＝其他。
@@ -27,7 +28,7 @@ export function canvaType(l: CanvaLook): FileType {
 }
 
 export async function pendingLinkCount(db: Env["DB"]): Promise<number> {
-  const r = await db.prepare("SELECT COUNT(*) AS n FROM file_meta m JOIN locker_items i ON i.id = m.item_id WHERE i.owner_sub = ? AND i.kind = 'link' AND m.link_chk IN (0, -1) AND m.ftype_lock = 0").bind(FM_OWNER).first<{ n: number }>();
+  const r = await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE kind = 'link' AND link_chk IN (0, -1) AND ftype_lock = 0").first<{ n: number }>();
   return r?.n ?? 0;
 }
 
@@ -36,12 +37,11 @@ export async function classifyLinks(env: Env, o: { limit?: number; budgetMs?: nu
   const deps = o.deps ?? defaultDeps(env);
   const until = Date.now() + (o.budgetMs ?? 60_000);
   const { results } = await db
-    .prepare("SELECT i.id, i.url, i.thumb_key FROM locker_items i JOIN file_meta m ON m.item_id = i.id WHERE i.owner_sub = ? AND i.kind = 'link' AND m.link_chk IN (0, -1) AND m.ftype_lock = 0 ORDER BY m.link_chk DESC, i.created_at DESC LIMIT ?")
-    .bind(FM_OWNER, o.limit ?? 8)
-    .all<{ id: string; url: string | null; thumb_key: string | null }>();
+    .prepare("SELECT id, owner_sub, url, thumb_key FROM locker_items WHERE kind = 'link' AND link_chk IN (0, -1) AND ftype_lock = 0 ORDER BY link_chk DESC, created_at DESC LIMIT ?")
+    .bind(o.limit ?? 8)
+    .all<{ id: string; owner_sub: string; url: string | null; thumb_key: string | null }>();
   const shared: { browser?: { close(): Promise<void> } } = {};
-  const set = (id: string, t: FileType, chk: "ok" | "fail") =>
-    db.prepare(`UPDATE file_meta SET ftype = ?, link_chk = ${chk === "ok" ? "1" : "link_chk - 1"} WHERE item_id = ? AND ftype_lock = 0`).bind(t, id).run();
+  const set = (id: string, t: FileType, chk: "ok" | "fail") => db.batch(typeStmts(db, id, t, { chk, onlyAuto: true }));
   let done = 0;
   let failed = 0;
   try {
@@ -71,7 +71,7 @@ export async function classifyLinks(env: Env, o: { limit?: number; budgetMs?: nu
         continue;
       }
       await set(r.id, canvaType(look), "ok");
-      if (look.image && !r.thumb_key) await saveLinkThumb(env, r.id, look.image).catch(() => undefined);
+      if (look.image && !r.thumb_key) await saveLinkThumb(env, r.owner_sub, r.id, look.image).catch(() => undefined);
       done++;
     }
   } finally {
@@ -81,7 +81,7 @@ export async function classifyLinks(env: Env, o: { limit?: number; budgetMs?: nu
 }
 
 /** Canva 的預覽圖存成連結的縮圖（和一般連結預覽同一個位置）。 */
-async function saveLinkThumb(env: Env, id: string, image: string): Promise<void> {
+async function saveLinkThumb(env: Env, owner: string, id: string, image: string): Promise<void> {
   if (!env.MEDIA || !/^https:\/\/[\w.-]+\.canva\.com\//i.test(image)) return;
   const res = await fetch(image, { headers: { accept: "image/*" } });
   if (!res.ok || !/^image\//i.test(res.headers.get("content-type") ?? "")) return;
@@ -90,7 +90,7 @@ async function saveLinkThumb(env: Env, id: string, image: string): Promise<void>
   const { lockerThumbOf } = await import("./locker.ts");
   const thumb = await lockerThumbOf(env, data);
   if (!thumb) return;
-  const key = `locker/${FM_OWNER}/${id}.t.jpg`;
+  const key = `locker/${owner}/${id}.t.jpg`;
   await env.MEDIA.put(key, thumb, { httpMetadata: { contentType: "image/jpeg" } });
   await env.DB.prepare("UPDATE locker_items SET thumb_key = ? WHERE id = ? AND thumb_key IS NULL").bind(key, id).run();
 }
