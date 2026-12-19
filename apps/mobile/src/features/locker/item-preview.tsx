@@ -105,12 +105,23 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
               : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: iwork ? `請按「下載」後用 ${iwork} 開啟` : officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
   // 還沒有封面的多頁文件（杜杜龍 2026-12-19）：按「打開文件」之前只讀第一頁（檔案裡附的預覽圖、PDF 第一頁），不整份下載；看的人能管理就順手存成封面。
-  const firstPage = it.kind === "file" && !it.thumbUrl && !!fileUrl0 && (pdf || office || !!iwork || /\.(odp|odt|ods|ppsx)$/i.test(it.name));
+  // 清楚優先（杜杜龍 2026-12-19）：PDF 和不大的 Word／PPT／Excel 一律照原本排版畫第一頁（不用檔案附的小預覽圖，放大會糊）。
+  const realFirst = pdf || officeAuto;
+  const firstPage = !realFirst && it.kind === "file" && !it.thumbUrl && !!fileUrl0 && (office || !!iwork || /\.(odp|odt|ods|ppsx)$/i.test(it.name));
   // .tif 瀏覽器畫不出來，改用做好的封面。
   const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(/\.tiff?$/i.test(it.name) && it.thumbUrl ? it.thumbUrl : it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
-      {picture ? (
+      {realFirst ? (
+        pdf ? (
+          <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+        ) : (
+          <>
+            {fallbackIcon}
+            <OfficePreview url={resolveUrl(fileUrl0)} name={it.name} />
+          </>
+        )
+      ) : picture ? (
         <>
           <BlurredContain uri={picture} label={it.name} />
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />
