@@ -26,10 +26,13 @@ export const FM_NO_BRAND = "none";
 export const FM_NO_BRAND_NAME = "未分類";
 export const FM_NOTE_MAX = 500;
 
-/** 分類標籤：全部／影片／音檔／簡報／文件／圖片（連結算文件）。 */
-export const FILE_TYPES = ["video", "audio", "slide", "doc", "image"] as const;
+/**
+ * 分類標籤：全部／影片／音檔／簡報／文件／圖片／其他。
+ * 「其他」（杜杜龍 2026-12-19「不屬於文件類，要分類到「其他」」）：不在下面文件清單裡的檔案（壓縮檔、程式檔…）和一般網頁連結；YouTube 連結算影片。
+ */
+export const FILE_TYPES = ["video", "audio", "slide", "doc", "image", "other"] as const;
 export type FileType = (typeof FILE_TYPES)[number];
-export const FILE_TYPE_LABEL: Record<FileType, string> = { video: "影片", audio: "音檔", slide: "簡報", doc: "文件", image: "圖片" };
+export const FILE_TYPE_LABEL: Record<FileType, string> = { video: "影片", audio: "音檔", slide: "簡報", doc: "文件", image: "圖片", other: "其他" };
 const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").toLowerCase();
 export const VIDEO_EXT = ["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"];
 export const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "amr", "aiff", "aif", "caf", "weba"];
@@ -42,8 +45,9 @@ export const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
 export const FILE_TABS = FILE_TYPES.filter((t) => t !== "audio");
 export const FM_NO_AUDIO_MSG = "音檔不放在課程檔案下載；請到課程編輯把它加成教材（和影片一樣，只在課程頁、教材清單看得到）";
 export const isAudioFile = (name: string, mime = ""): boolean => fileTypeOf(name, mime) === "audio";
-/** 文件裡常見的格式（只是給說明頁列出來；判斷時「不是影片、音檔、簡報、圖片」的一律算文件）。 */
-export const DOC_EXT_COMMON = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "txt", "md", "rtf", "pages", "numbers", "odt", "ods", "zip"];
+/** 算「文件」的副檔名（只有這些才算文件；其餘不是影片、音檔、簡報、圖片的都算「其他」）。 */
+export const DOC_EXT = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "txt", "md", "rtf", "pages", "numbers", "odt", "ods"];
+const DOC_MIME = ["application/pdf", "text/plain", "text/csv", "text/markdown", "application/msword", "application/vnd.ms-excel", "application/rtf", "text/rtf", "wordprocessingml", "spreadsheetml", "opendocument.text", "opendocument.spreadsheet"];
 /**
  * 設定 › 規則總覽 › 課程檔案下載格式（杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，寫入設定頁讓我可查詢」）。
  * 說明頁只讀這份；上面的副檔名清單改了，說明頁自動跟著變。
@@ -51,8 +55,9 @@ export const DOC_EXT_COMMON = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "txt"
 export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string[]; more?: string; view: string[]; download: string[] }[] = [
   { type: "video", exts: VIDEO_EXT, more: "其他影片類型（video/…）也算影片", view: ["mp4", "mov", "m4v", "webm"], download: ["avi", "mkv", "3gp"] },
   { type: "slide", exts: SLIDE_EXT, view: ["pptx"], download: ["ppt", "pps", "ppsx", "odp", "key"] },
-  { type: "doc", exts: DOC_EXT_COMMON, more: "不屬於影片、音檔、簡報、圖片的其他格式，一律算文件", view: ["pdf", "docx", "xlsx", "txt", "csv", "md", "zip"], download: ["doc", "xls", "rtf", "pages", "numbers", "odt", "ods"] },
+  { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], download: ["doc", "xls", "rtf", "pages", "numbers", "odt", "ods"] },
   { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], download: ["tif", "tiff"] },
+  { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結，都算其他", view: ["zip"], download: ["其他所有格式"] },
 ];
 /** 檔名／類型 → 分類標籤。 */
 export function fileTypeOf(name: string, mime = ""): FileType {
@@ -62,7 +67,8 @@ export function fileTypeOf(name: string, mime = ""): FileType {
   if (m.startsWith("audio/") || AUDIO_EXT.includes(e)) return "audio";
   if (SLIDE_EXT.includes(e) || m.includes("presentation") || m.includes("keynote")) return "slide";
   if (m.startsWith("image/") || IMAGE_EXT.includes(e)) return "image";
-  return "doc";
+  if (DOC_EXT.includes(e) || DOC_MIME.some((x) => m.includes(x))) return "doc";
+  return "other";
 }
 /** Apple 的 Keynote／Pages／Numbers：不能線上看內容，只顯示第一頁封面，請使用者下載後用對應的 App 開啟（杜杜龍 2026-12-19）。 */
 export const IWORK_APPS: Record<string, string> = { key: "Keynote", pages: "Pages", numbers: "Numbers" };

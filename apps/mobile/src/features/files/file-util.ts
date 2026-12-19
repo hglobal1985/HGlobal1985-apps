@@ -3,7 +3,7 @@ import type { IconName } from "@/ui";
 import { audIcon, type IonName } from "./file-sheets";
 
 /** 檔案總管畫面共用的小工具（杜杜龍 2026-12-19）。 */
-export const TYPE_ICON: Record<FileType, IconName> = { video: "videocam-outline", audio: "musical-notes-outline", slide: "easel-outline", doc: "document-text-outline", image: "image-outline" };
+export const TYPE_ICON: Record<FileType, IconName> = { video: "videocam-outline", audio: "musical-notes-outline", slide: "easel-outline", doc: "document-text-outline", image: "image-outline", other: "archive-outline" };
 const asFile = (it: LockerItem) => it as FileItem;
 /** 縮圖右上角的類型小標：副檔名（PDF、KEY、PPTX…）；YouTube＝YT；一般連結＝連結；照片與影片不用標（看縮圖就知道）。 */
 export const fileBadge = (it: LockerItem): string | null => (lockerYoutubeId(it) ? "YT" : it.kind === "link" ? "連結" : it.kind === "image" || it.kind === "video" ? null : fileBadgeOf(it.name) || null);

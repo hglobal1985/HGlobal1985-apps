@@ -358,7 +358,7 @@ export async function addFileLink(ctx: Ctx, s: Session, url: string, name: strin
   const video = !!lockerYoutubeId(it) || /(facebook\.com|fb\.watch|instagram\.com)/i.test(it.url ?? "");
   await ctx.db.batch([
     ctx.db.prepare("UPDATE locker_items SET level_rule = ?, channel_told = 1, stamp_status = 'skip' WHERE id = ?").bind(meta.rule, id),
-    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "doc", meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? ""),
+    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "other", meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? ""),
     ...brandStmts(ctx.db, id, meta.brands, it.created_at),
   ]);
   forgetFileCounts();

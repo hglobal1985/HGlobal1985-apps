@@ -23,13 +23,13 @@ export default function FileFormatsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="caption" tone="muted">
-        這一頁只能看、不能改。「{FM_NAME}」上傳檔案時，依副檔名自動分到下面四個分類標籤；單一檔案最大 {sizeText}。
+        這一頁只能看、不能改。「{FM_NAME}」上傳檔案時，依副檔名自動分到下面五個分類標籤；單一檔案最大 {sizeText}。
       </AppText>
       {FILE_FORMAT_GUIDE.map((g) => (
-        <Fold key={g.type} title={FILE_TYPE_LABEL[g.type]} subtitle={`${g.exts.length} 種副檔名`}>
-          <Line label="支援的副檔名" body={extText(g.exts)} />
-          <Line label="可以直接線上看" body={extText(g.view)} />
-          <Line label="要下載後才能看" body={extText(g.download)} />
+        <Fold key={g.type} title={FILE_TYPE_LABEL[g.type]} subtitle={g.exts.length ? `${g.exts.length} 種副檔名` : "其餘所有格式"}>
+          {g.exts.length ? <Line label="支援的副檔名" body={extText(g.exts)} /> : null}
+          <Line label="可以直接線上看" body={g.type === "other" ? ".zip（列出裡面有哪些檔案）" : extText(g.view)} />
+          <Line label="要下載後才能看" body={g.type === "other" ? "其他所有格式" : extText(g.download)} />
           {g.more ? <Line label="另外" body={g.more} /> : null}
         </Fold>
       ))}

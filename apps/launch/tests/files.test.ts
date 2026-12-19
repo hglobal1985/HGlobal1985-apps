@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { FileHome, FileList, FileSimilarGroup, FileUsage, FileTrashRow, FileUploadStart } from "../src/contract/files.ts";
+import { fileTypeOf } from "../src/contract/files.ts";
 import type { LockerItemPage } from "../src/contract/locker.ts";
 import { notifyBrands, purgeExpiredTrash } from "../src/core/files.ts";
 import { runScan } from "../src/core/files-scan.ts";
@@ -235,6 +236,17 @@ test("課程檔案下載不收音檔：盤點略過聲音教材與音檔附件�
   assert.equal(up.status, 400);
   const up2 = await call("POST", "/files/upload/start", admin, { hash: "c".repeat(64), size: 5, name: "演講.M4A", mime: "" });
   assert.equal(up2.status, 400);
+});
+
+test("課程檔案下載分類：文件只認文件格式，其餘算「其他」（杜杜龍 2026-12-19）", () => {
+  assert.equal(fileTypeOf("講義.pdf"), "doc");
+  assert.equal(fileTypeOf("報表.XLSX"), "doc");
+  assert.equal(fileTypeOf("未知", "application/pdf"), "doc");
+  assert.equal(fileTypeOf("素材包.zip"), "other");
+  assert.equal(fileTypeOf("安裝檔.exe"), "other");
+  assert.equal(fileTypeOf("沒有副檔名"), "other");
+  assert.equal(fileTypeOf("簡報.key"), "slide");
+  assert.equal(fileTypeOf("照片.HEIC"), "image");
 });
 
 test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {
