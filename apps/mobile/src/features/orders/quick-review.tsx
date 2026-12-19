@@ -11,7 +11,7 @@ import { flashText } from "@/ui/flash-notice";
 const reasons = (Object.keys(REVIEW_REASONS) as ReviewReason[]).map((key) => ({ key, label: REVIEW_REASONS[key] }));
 
 /** 送出審核動作，成功後一句話回饋並重新整理。 */
-async function review(id: string, body: Record<string, unknown>, done: string, onDone: () => void): Promise<string | null> {
+export async function review(id: string, body: Record<string, unknown>, done: string, onDone: () => void): Promise<string | null> {
   try {
     await api<Order>("POST", `/admin/orders/${id}/review`, body);
     flashText(done);
@@ -23,7 +23,7 @@ async function review(id: string, body: Record<string, unknown>, done: string, o
 }
 
 /** 需補件（延後再審）／退回：選原因（會通知學員），「其他」要寫說明。 */
-function ReasonSheet({ order, mode, onClose, onDone }: { order: Order; mode: "defer" | "reject"; onClose: () => void; onDone: () => void }) {
+export function ReasonSheet({ order, mode, onClose, onDone }: { order: Order; mode: "defer" | "reject"; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState<ReviewReason | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,16 +48,19 @@ function ReasonSheet({ order, mode, onClose, onDone }: { order: Order; mode: "de
 /**
  * 待辦卡片上的一鍵審核（杜杜龍 2026-12-06；2026-12-13 全站取消繳費）：「通過審核」一鍵開通；另有「需補件」「退回」「詳細」。
  */
+/** 「通過審核」一鍵開通（待辦卡片與聊天泡泡共用）。 */
+export async function approveOrder(order: Order, onDone: () => void, setBusy: (b: boolean) => void): Promise<void> {
+  if (!(await confirmSheet({ title: "通過這筆報名", message: "通過後課程立即開通，並通知學員。", confirmLabel: "通過", cancelLabel: "先不要" }))) return;
+  setBusy(true);
+  const e = await review(order.id, { action: "paid" }, "已通過，已通知學員", onDone);
+  setBusy(false);
+  if (e) flashText(e);
+}
+
 export function QuickReview({ order, onDone }: { order: Order; onDone: () => void }) {
   const [sheet, setSheet] = useState<"defer" | "reject" | null>(null);
   const [busy, setBusy] = useState(false);
-  const approve = async () => {
-    if (!(await confirmSheet({ title: "通過這筆報名", message: "通過後課程立即開通，並通知學員。", confirmLabel: "通過", cancelLabel: "先不要" }))) return;
-    setBusy(true);
-    const e = await review(order.id, { action: "paid" }, "已通過，已通知學員", onDone);
-    setBusy(false);
-    if (e) flashText(e);
-  };
+  const approve = () => approveOrder(order, onDone, setBusy);
   const primary = { label: "通過審核", onPress: approve };
   return (
     <View style={{ gap: space.sm }}>

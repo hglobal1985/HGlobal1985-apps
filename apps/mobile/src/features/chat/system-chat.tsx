@@ -4,8 +4,9 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, isCommentNotice, type HomeworkNotices, type Notice } from "@/api/client";
 import { noticeTarget } from "@/features/format";
-import { CentralReviewList, pendingCentral, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
-import { ReviewCard, TaskList, taskCount, useMyTasks } from "@/features/notices/task-list";
+import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
+import { useMyTasks } from "@/features/notices/task-list";
+import { useTaskChatItems } from "./task-bubbles";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -26,7 +27,7 @@ import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } fro
  * - 不再有「點開看詳細」的面板：內容直接完整顯示在泡泡裡；有對應頁面的通知，泡泡最後一行是「前往查看」，點泡泡直接過去。
  * - 不再分「全部／報名／課程／成就／其他／審核」：全部混在一起。打開這一頁＝全部已讀（和聊天室一樣）。
  * - 不分「待處理／已處理」（杜杜龍 2026-12-19）：中央申請（獎銜、教育中心）待審核的照申請時間、已處理的照處理時間，和其他通知一起照時間排（useCentralChatItems）；
- *   報名審核卡片照報名時間排進對話（審核完自動消失）；其他待辦（留言檢舉、食譜投稿）放在最下面，處理完自動消失。
+ *   待辦（報名審核、我的報名、留言檢舉、食譜投稿）也是同一種泡泡（task-bubbles.tsx），照時間排進對話，處理完自動消失；不再用另一種卡片樣式。
  * - 系統不能回覆，所以下方沒有輸入列。
  * - 「留言」分類（kind="comment"，杜杜龍 2026-12-18）用同一個畫面：只集中顯示留言類的通知（有人回覆、@ 標記、在你的檔案留言…），
  *   這幾種不會在「系統」分類重複出現；一樣不能回覆、打開＝已讀。待辦與審核紀錄只在「系統」。
@@ -50,23 +51,10 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const all = [...(data ?? []).filter((n) => isCommentNotice(n) !== sys), ...(sys ? hwList : [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   // 中央申請（待審核＋已處理）和其他通知一起照時間排，不分「待處理／已處理」（杜杜龍 2026-12-19）。
   const cr = useCentralChatItems(sys ? central.data : null, () => (central.reload(), invalidate()), fs);
-  // 報名審核卡片也照「報名時間」排進對話（杜杜龍 2026-12-19）：審核完自動消失。
-  const reviews = sys ? (tasks.data?.reviews ?? []) : [];
-  const reviewItems = reviews.map((o) => ({
-    key: `rv:${o.id}`,
-    at: o.createdAt,
-    node: (
-      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, marginTop: 6, paddingHorizontal: 10 }}>
-        <View style={{ width: 36, alignSelf: "flex-start" }}><RoleAvatar kind="system" size={36} /></View>
-        <View style={{ maxWidth: "82%", flexShrink: 1 }}><ReviewCard o={o} onChanged={() => (tasks.reload(), invalidate())} /></View>
-        <Text style={{ fontSize: 11, color: cc.meta, paddingBottom: 2 }}>{clockLabel(o.createdAt)}</Text>
-      </View>
-    ),
-  }));
-  // 其他待辦（留言檢舉、食譜投稿…）沒有併進時間軸，仍放在最下面（最新的位置）。
-  const todo = sys ? taskCount(tasks.data, central.data) - (central.data?.available ? pendingCentral(central.data).length : 0) - reviews.length : 0;
+  // 待辦（報名審核、我的報名、留言檢舉、食譜投稿）也做成和中央申請一樣的泡泡，照時間排進對話（杜杜龍 2026-12-19「對話介面要一致」），處理完自動消失。
+  const tk = useTaskChatItems(sys ? tasks.data : null, () => (tasks.reload(), invalidate()), fs);
   type Entry = { key: string; at: string; n?: Notice; node?: ReactNode };
-  const timeline: Entry[] = [...all.map((n) => ({ key: n.id, at: n.createdAt, n })), ...(sys ? [...cr.items, ...reviewItems] : [])].sort((a, b) => a.at.localeCompare(b.at));
+  const timeline: Entry[] = [...all.map((n) => ({ key: n.id, at: n.createdAt, n })), ...(sys ? [...cr.items, ...tk.items] : [])].sort((a, b) => a.at.localeCompare(b.at));
   const [history, setHistory] = useState(false);
 
   // 打開這一頁＝全部已讀（和打開聊天室一樣）；每種只送一次。
@@ -139,7 +127,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
         ) : null}
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {loading && !data ? <LoadingView /> : null}
-        {data && !timeline.length && !todo ? (
+        {data && !timeline.length ? (
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 12 }}>
             {avatar(true)}
             <View style={bubbleStyle}>
@@ -170,16 +158,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
             </Fragment>
           );
         })}
-        {/* 待辦（要你動手的事）：排在最下面＝最新的位置；處理完自動消失。 */}
         {tasks.error && !tasks.data ? <ErrorView message={tasks.error} onRetry={tasks.reload} /> : null}
-        {/* 其他待辦（留言檢舉、食譜投稿等）：放在最下面＝最新的位置；處理完自動消失。不再加「待處理」分段標題（杜杜龍 2026-12-19）。 */}
-        {todo > 0 ? (
-          <>
-            <View style={{ paddingHorizontal: 10, marginTop: 8 }}>
-              <TaskList chat={{ fs }} tasks={tasks.data} central={central.data} onCentralChanged={central.reload} onChanged={() => (tasks.reload(), invalidate())} />
-            </View>
-          </>
-        ) : null}
       </ScrollView>
       {mm.selecting ? mm.bar : find != null ? (
         <FindBar pos={lf.pos} total={lf.total} onOlder={() => lf.hop(1)} onNewer={() => lf.hop(-1)} onDate={() => setDateSheet(true)} />
@@ -191,6 +170,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
       {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={lf.toDate} /> : null}
       {mm.menu}
       {cr.sheet}
+      {tk.sheet}
       {history ? (
         <BottomSheet onClose={() => setHistory(false)}>
           <SheetScroll>
