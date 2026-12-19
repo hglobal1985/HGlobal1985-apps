@@ -44,7 +44,6 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
   return rows.map((r) => ({
     id: r.id,
     status: r.status,
-    deferred: r.status === "pending" && r.deferred === 1,
     revoked: !!r.revoked_at,
     totalTwd: r.total_twd,
     paidTwd: r.paid_twd,

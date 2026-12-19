@@ -200,9 +200,8 @@ test("中央職務與中心：秘書是管理員；會長只看得到自己中�
   assert.equal(done.data.status, "opened");
   assert.equal(done.data.payMethod, "free");
   assert.equal(done.data.events!.at(-1)!.actorTitle, "會長");
-  assert.equal((await call("POST", `/admin/orders/${order.id}/review`, { token: pres, body: { action: "revoke", reasonCode: "unpaid" } })).status, 403, "撤銷限秘書與超級管理員");
-  assert.equal((await call<Order>("POST", `/admin/orders/${order.id}/review`, { token: sec, body: { action: "revoke", reasonCode: "unpaid" } })).data.revoked, true);
-  assert.equal((await call<CourseDetail>("GET", "/courses/share", { token: alice })).data.enrollment, null);
+  // 撤銷開通已從審核移除（杜杜龍 2026-12-19：審核只剩通過、退回）；要取消資格改用報名名單的「移除資格」。
+  assert.equal((await call("POST", `/admin/orders/${order.id}/review`, { token: sec, body: { action: "revoke", reasonCode: "unpaid" } })).status, 400);
 });
 
 

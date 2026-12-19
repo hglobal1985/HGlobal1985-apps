@@ -11,7 +11,7 @@ import { AppText, Button, Card, Pill, type PillTone } from "@/ui";
 
 /**
  * 「待辦」分頁（杜杜龍 2026-12-06 通知重新規劃）：要你動手的事，直接看資料現況；不管誰處理完，所有人這裡都會自動消失。
- * 學員：自己的報名（等待審核、需補件；2026-12-13 全站取消繳費）。審核人員：待審的報名、中央申請（獎銜／中心／系統）。
+ * 學員：自己的報名（等待審核；2026-12-13 全站取消繳費，2026-12-19 移除需補件）。審核人員：待審的報名、中央申請（獎銜／中心／系統）。
  * 總部：被檢舉的留言、待審核的食譜投稿。
  */
 export function useMyTasks() {
@@ -19,12 +19,9 @@ export function useMyTasks() {
   return useApi<MyTasks>(member ? "/my/tasks" : null);
 }
 
-/** 需要學員自己動手的報名：被要求補件（延後再審）。等待審核中的只顯示、不算待辦數（2026-12-13 全站取消繳費）。 */
-export const mineNeedsAction = (o: Order) => !!o.deferred;
-
 /** 待辦件數（通知分頁上的紅色數字、底部選單的數字都用這個）。 */
 export function taskCount(t: MyTasks | null | undefined, central: CentralReviews | null | undefined): number {
-  return (t ? t.reviews.length + t.mine.filter(mineNeedsAction).length + t.comments + t.recipes.length : 0) + (central?.available ? pendingCentral(central).length : 0);
+  return (t ? t.reviews.length + t.comments + t.recipes.length : 0) + (central?.available ? pendingCentral(central).length : 0);
 }
 
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
@@ -36,14 +33,12 @@ const titleOf = (o: Order) => o.items.map((i) => i.title).join("、");
 
 /** 審核人員看到的報名卡片狀態。 */
 function reviewTag(o: Order): { label: string; tone: PillTone } {
-  if (o.deferred) return { label: "延後再審", tone: "neutral" };
   if (o.joinMethod === "invite_request") return { label: "邀請制申請", tone: "accent" };
   const d = days(o.createdAt);
   return { label: d ? `等待審核・${d} 天` : "等待審核", tone: "warning" };
 }
-/** 學員自己的報名卡片狀態。 */
-function mineTag(o: Order): { label: string; tone: PillTone } {
-  if (o.deferred) return { label: "需補件", tone: "danger" };
+/** 學員自己的報名卡片狀態（需補件已永久移除，杜杜龍 2026-12-19）。 */
+function mineTag(): { label: string; tone: PillTone } {
   return { label: "等待審核", tone: "neutral" };
 }
 
@@ -75,7 +70,7 @@ export function ReviewCard({ o, onChanged }: { o: MyTasks["reviews"][number]; on
       <AppText variant="callout" tone="muted">
         免費報名｜報名 {md(o.createdAt)}
       </AppText>
-      <QuickReview order={o} onDone={onChanged} />
+      <QuickReview orderId={o.id} onDone={onChanged} />
     </Card>
   );
 }
@@ -92,7 +87,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
       <Card style={{ alignItems: "center", gap: space.xs, paddingVertical: space.lg }}>
         <AppText variant="headline">目前沒有待辦</AppText>
         <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
-          需要你處理的事（例如審核報名、補件）會出現在這裡，處理完會自動消失。
+          需要你處理的事（例如審核報名）會出現在這裡，處理完會自動消失。
         </AppText>
       </Card>
     );
@@ -101,7 +96,7 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
       {mine.length ? (
         <Section title={`我的報名（${mine.length}）`}>
           {mine.map((o) => {
-            const tag = mineTag(o);
+            const tag = mineTag();
             return (
               <Card key={o.id} style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row" }}>
@@ -111,7 +106,6 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
                 <AppText variant="callout" tone="muted">
                   免費報名
                 </AppText>
-                {o.deferred && o.rejectReason ? <AppText tone="danger">原因：{o.rejectReason}</AppText> : null}
                 <Button label="查看課程" onPress={() => router.push(noticeTarget(`/course/${o.items[0]?.courseId ?? ""}`) as Href)} fullWidth />{/* 報名明細頁已永久移除（杜杜龍 2026-12-14），改到課程頁看審核狀態 */}
               </Card>
             );
