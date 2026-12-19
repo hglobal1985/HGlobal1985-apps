@@ -189,6 +189,8 @@ export async function reviewerSubs(db: D1Database, o: { centerKey: string | null
   const to = new Set(desk);
   if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
   if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);
+  // 報名人自己不能審核自己的報名，也不要收到「有新的報名待審核」（杜杜龍 2026-12-19 發現自己報名也收到通知）。
+  if (o.memberSub) to.delete(o.memberSub);
   return to;
 }
 
