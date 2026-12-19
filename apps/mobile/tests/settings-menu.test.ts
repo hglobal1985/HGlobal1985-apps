@@ -111,7 +111,7 @@ test("後台整併（2026-12-16）：家族在同組分頁只佔一格，只看�
   const locker = sup.find((g) => g.key === "locker")!;
   assert.equal(tabEntries(locker.items)[0]!.title, "儲存櫃會員");
   // 2026-12-16 全盤重新分類：Line儲存櫃只剩儲存櫃本身的設定；逐字稿、LINE 官方帳號各自一組
-  assert.deepEqual(tabEntries(locker.items).map((e) => e.short), ["儲存櫃會員", "資格與容量", "壓縮設定", "檔案總管"]); // 2026-12-19 加：檔案總管管理
+  assert.deepEqual(tabEntries(locker.items).map((e) => e.short), ["儲存櫃會員", "資格與容量", "壓縮設定", "課程檔案下載"]); // 2026-12-19 加：檔案總管管理
   assert.deepEqual(tabEntries(sup.find((g) => g.key === "transcribe")!.items).map((e) => e.short), ["逐字稿批次", "詞庫", "改錯字審核", "逐字稿額度", "聲音檔"]); // 2026-12-17：批次＋批次設定、YouTube 聲音＋音檔容量各合成一格
   // 2026-12-17 六大類：每一組都屬於某一類，順序照大類排
   assert.ok(SETTINGS_GROUPS.every((g) => SETTINGS_SECTIONS.some((x) => x.key === g.section)));
