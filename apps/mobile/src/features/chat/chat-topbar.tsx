@@ -51,11 +51,12 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
       api<ChatBroadcastAccess>("GET", "/chat/broadcast/access").then((r) => chatNav.set({ bc: r })).catch(() => undefined);
     }, [member]),
   );
-  const pad = space.lg;
-  const btn = { width: 44, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
+  // 上方工具列緊密排列（杜杜龍 2026-12-18「圖案文字左右都太寬」）：左右邊距 8、圖示鈕寬 36（高度 44、hitSlop 保持好按）。
+  const pad = space.sm;
+  const btn = { width: 36, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <View style={{ gap: space.sm, paddingTop: top, backgroundColor: c.background }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 2, minHeight: 44 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, minHeight: 44 }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{title}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={onSearch} hitSlop={8} style={btn}>
           <Icon name="search-outline" size={26} color={c.text} />
@@ -70,7 +71,7 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
         </Pressable>
       </View>
       {/* 分類膠囊強制同一列、不能左右滑（杜杜龍 2026-12-18）：螢幕窄就一起縮小。第三顆「中心」原地再按一下＝「會後會」。 */}
-      <View style={{ flexDirection: "row", paddingHorizontal: pad, gap: 6, paddingTop: 6, paddingBottom: space.sm }}>
+      <View style={{ flexDirection: "row", paddingHorizontal: space.lg, gap: 6, paddingTop: 6, paddingBottom: space.sm }}>
         {STRIP_TABS.map((t0) => {
           const t: ChatTab = t0 === "center" ? slot : t0;
           const on = t === current;
@@ -95,15 +96,30 @@ export function ChatTopBar({ title, current, onTab, onSearch, top = 0 }: {
   );
 }
 
-/** 聊天室、留言、系統、LINE助理的左上角：名字（＋獎銜徽章圖）。 */
-export function TopTitle({ name, badge, onPress, label, after }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode }) {
+/**
+ * 聊天各畫面左上角的返回鈕（杜杜龍 2026-12-18「聊天不論哪一個畫面都要統一一致」）：聊天室、留言、系統、LINE助理、秘書信箱都用這一顆。
+ */
+export function ChatBackButton({ onPress }: { onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={onPress} hitSlop={6} style={{ width: 30, height: 44, marginLeft: -6, alignItems: "center", justifyContent: "center" }}>
+      <Icon name="chevron-back" size={28} color={c.text} />
+    </Pressable>
+  );
+}
+
+/** 聊天室、留言、系統、LINE助理、秘書信箱的左上角：返回鈕（給 onBack 才有）＋名字（＋獎銜徽章圖）。 */
+export function TopTitle({ name, badge, onPress, label, after, onBack }: { name: string; badge?: ReactNode; onPress?: () => void; label?: string; after?: ReactNode; onBack?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <>
+    {onBack ? <ChatBackButton onPress={onBack} /> : null}
+    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" }}>
       {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
       {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
       <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
       {after}
     </Pressable>
+    </>
   );
 }

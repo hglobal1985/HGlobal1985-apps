@@ -3,10 +3,10 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } f
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
+import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { CHAT_COLOR, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
+import { ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -19,12 +19,13 @@ import { StaticRankBadge } from "@/features/rank-badge";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
-import { useTheme } from "@/theme/theme";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
-import { ChatForward, Check } from "@/features/chat/chat-forward";
+import { ChatForward, Check, ShareChoiceBar, shareOut } from "@/features/chat/chat-forward";
+import { absoluteUrl } from "@/lib/share";
 import { useBackToClose } from "@/lib/back-close";
 import { CHAT_MSGS_ID, useNoBrowserLongPress } from "@/features/chat/chat-no-select";
 import { NO_PULL } from "@/ui/screen";
+import { ChatAdd } from "./add";
 import { flashText } from "@/ui/flash-notice";
 
 const URL_RE = /(https?:\/\/[^\s]+)/g;
@@ -103,6 +104,11 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
  * 一次只讀一頁（40 則），往上按「看更早的訊息」再讀一頁；開著的時候每 3 秒只問「有沒有新的」。訊息不能刪除。
  */
 export default function ChatRoomScreen() {
+  // `/chat/TW9475831`＝加好友網址（chat/ 後面是會員編號代碼，不是聊天室編號；杜杜龍 2026-12-18）。
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return CHAT_MEMBER_CODE_RE.test(id ?? "") ? <ChatAdd code={id!.toUpperCase()} /> : <ChatRoom />;
+}
+function ChatRoom() {
   // as=sec＝用「寰宇總部祕書」的身分（秘書信箱；只有目前擔任秘書的會員進得來）。
   // find／seq：從聊天首頁的搜尋結果點進來＝直接進入搜尋、跳到那一則（杜杜龍 2026-12-18）。
   const { id, as, find, seq: seqParam } = useLocalSearchParams<{ id: string; as?: string; find?: string; seq?: string }>();
@@ -110,7 +116,6 @@ export default function ChatRoomScreen() {
   const q = sec ? "as=sec" : "";
   const insets = useSafeAreaInsets();
   const cc = useChatColors();
-  const { c } = useTheme();
   const { member } = useSession();
   const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
@@ -387,11 +392,9 @@ export default function ChatRoomScreen() {
         onSearch={() => room && setFinding(true)}
         title={
           <>
-          {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts） */}
-          <Pressable accessibilityRole="button" accessibilityLabel="返回" onPress={back} hitSlop={6} style={{ width: 36, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }}>
-            <Icon name="chevron-back" size={28} color={c.text} />
-          </Pressable>
+          {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts）；返回鈕是共用的 ChatBackButton（TopTitle 的 onBack）。 */}
           <TopTitle
+            onBack={back}
             name={`${peer?.name ?? ""}${sec && peer ? "（祕書代回）" : ""}`}
             label={peer ? `看${peer.name}的個人頁` : "對方"}
             after={peer && !peerIsSec ? <PushDot on={peer.push} size={18} /> : undefined}
@@ -441,15 +444,8 @@ export default function ChatRoomScreen() {
       {finding ? <FindBar pos={pos} total={hits.length} onOlder={() => hop(1)} onNewer={() => hop(-1)} onDate={() => setDateSheet(true)} bottom={insets.bottom} /> : null}
       {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={(d) => void toDate(d)} /> : null}
       {sel ? (
-        // 選取模式：輸入框換成「取消／分享（N）」
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8 + insets.bottom, backgroundColor: cc.bar }}>
-          <Pressable accessibilityRole="button" onPress={() => setSel(null)} style={{ flex: 1, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: cc.meta }}>
-            <Text style={{ fontSize: 17, color: cc.ink }}>取消</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" disabled={!sel.size} onPress={() => setFwd(true)} style={{ flex: 2, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: CHAT_COLOR.green, opacity: sel.size ? 1 : 0.4 }}>
-            <Text style={{ fontSize: 17, fontWeight: "700", color: "#FFFFFF" }}>{`分享（${sel.size}）`}</Text>
-          </Pressable>
-        </View>
+        // 選取模式：輸入框換成「取消／站內／其他App」（共用 ShareChoiceBar，杜杜龍 2026-12-18）
+        <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(msgs.filter((m) => sel.has(m.seq) && !m.recalled).sort((a, b) => a.seq - b.seq).map((m) => (m.file ? absoluteUrl(m.file.url) : m.body))); setSel(null); }} />
       ) : null}
       {sel && fwd ? <ChatForward convPath={`${path}${q ? `?${q}` : ""}`} seqs={[...sel].sort((a, b) => a - b)} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
       {finding || sel || !replyTo ? null : (

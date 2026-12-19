@@ -26,6 +26,10 @@ export function QrScanner({ onCode }: { onCode: (text: string) => void }) {
         return setErr("沒有相機權限。請允許行動大學使用相機，或改用手機的相機 App 直接掃對方的行動條碼。");
       }
       if (!alive) return stream.getTracks().forEach((t) => t.stop());
+      // 鏡頭用標準一倍、不放大（杜杜龍 2026-12-18）：手機支援變焦就設回 1 倍（最小值大於 1 就用最小值）；畫面完整顯示不裁切（objectFit contain）。
+      const track = stream.getVideoTracks()[0];
+      const zc = (track?.getCapabilities?.() as { zoom?: { min: number } } | undefined)?.zoom;
+      if (track && zc) await track.applyConstraints({ advanced: [{ zoom: Math.max(zc.min, 1) } as MediaTrackConstraintSet] }).catch(() => undefined);
       const v = video.current;
       if (!v) return;
       v.srcObject = stream;
@@ -64,7 +68,7 @@ export function QrScanner({ onCode }: { onCode: (text: string) => void }) {
   return (
     <View style={{ alignItems: "center", gap: 12 }}>
       <View style={{ width: "100%", maxWidth: 360, aspectRatio: 1, borderRadius: 16, overflow: "hidden", backgroundColor: "#000000" }}>
-        {createElement("video", { ref: video, playsInline: true, muted: true, style: { width: "100%", height: "100%", objectFit: "cover" } })}
+        {createElement("video", { ref: video, playsInline: true, muted: true, style: { width: "100%", height: "100%", objectFit: "contain" } })}
         <View pointerEvents="none" style={{ position: "absolute", left: "15%", top: "15%", width: "70%", height: "70%", borderWidth: 3, borderColor: "#FFFFFF", borderRadius: 16 }} />
       </View>
       <AppText tone="muted" style={{ textAlign: "center" }}>把對方的行動條碼放進白色框裡，掃到會自動加好友。</AppText>

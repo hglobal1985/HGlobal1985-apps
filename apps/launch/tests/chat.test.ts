@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHAT_PAGE, CHAT_REL, chatCodeOf, chatPreview } from "../src/contract/chat.ts";
+import { CHAT_PAGE, CHAT_REL, chatAddUrl, chatCodeOf, chatPreview } from "../src/contract/chat.ts";
 import { addFriendByCode, chatFriends, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, saveDownline, sendMsg, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -17,6 +17,14 @@ test("短碼：掃到網址或短碼都讀得出來；清單預覽文字", () =>
   assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/add?c=ABCD2345XY"), "ABCD2345XY");
   assert.equal(chatCodeOf(" ABCD2345XY "), "ABCD2345XY");
   assert.equal(chatCodeOf("https://example.com/"), "");
+  // 會員編號加好友網址（杜杜龍 2026-12-18）
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/add?TW9475831"), "TW9475831");
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/add?tw9475831-2"), "TW9475831-2");
+  assert.equal(chatCodeOf("TW9475831"), "TW9475831");
+  assert.equal(chatAddUrl("https://x.com", "TW9475831"), "https://x.com/chat/TW9475831");
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/TW9475831-1"), "TW9475831-1");
+  assert.equal(chatCodeOf("https://learn.hglobal1985.com/chat/123"), "");
+  assert.equal(chatAddUrl("https://x.com", "ABCD2345XY"), "https://x.com/chat/add?c=ABCD2345XY");
   assert.equal(chatPreview("text", "你好\n  今天上課嗎"), "你好 今天上課嗎");
   assert.equal(chatPreview("image", ""), "傳送了照片");
 });

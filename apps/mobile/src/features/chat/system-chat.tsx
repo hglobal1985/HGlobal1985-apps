@@ -15,6 +15,8 @@ import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
+import { useReadOnlyMsgMenu } from "./chat-msg-menu";
+import { CHAT_MSGS_ID, useNoBrowserLongPress } from "./chat-no-select";
 import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
 /**
@@ -72,6 +74,11 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const lf = useLocalFind(all.map((n) => ({ key: n.id, text: `${n.title}\n${n.body ?? ""}`, at: n.createdAt })), find, goRow, stick);
   const [dateSheet, setDateSheet] = useState(false);
 
+  // 長按＝和真人聊天室同一個選單（共用 useReadOnlyMsgMenu，杜杜龍 2026-12-18）；分享的網址＝這則「前往查看」的網址。
+  const mm = useReadOnlyMsgMenu(`這是${who}自動傳來的通知，不能回覆`);
+  useNoBrowserLongPress();
+  const site = Platform.OS === "web" && typeof location !== "undefined" ? location.origin : "https://learn.hglobal1985.com";
+  const urlOf = (n: Notice) => (!n.link ? undefined : isHw(n) ? `${hw.data?.origin ?? "https://homework.hglobal1985.com"}${n.link}` : `${site}${noticeTarget(n.link)}`);
   const go = (n: Notice) => {
     if (!n.link) return;
     if (isHw(n)) {
@@ -95,6 +102,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
       <View style={[styles.top, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: insets.top + space.sm }]}>{top}</View>
       <ScrollView
         ref={scroller}
+        nativeID={CHAT_MSGS_ID}
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingVertical: space.md }}
         scrollEventThrottle={100}
@@ -126,15 +134,17 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
           return (
             <Fragment key={n.id}>
               {newDay ? chip(dayLabel(n.createdAt)) : null}
-              <View onLayout={place(n.id)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
-                {avatar(newDay)}
-                <Pressable accessibilityRole={n.link ? "button" : "text"} accessibilityLabel={`${who}：${n.title}${n.link ? "，按一下前往查看" : ""}`} disabled={!n.link} onPress={() => go(n)} style={({ pressed }) => [bubbleStyle, { opacity: pressed ? 0.7 : 1 }]}>
-                  <Text selectable style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>{lf.k ? <Hl text={n.title} q={lf.k} cur={lf.curIn(n.id)} /> : n.title}</Text>
-                  {n.body ? <Text selectable style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>{lf.k ? <Hl text={n.body} q={lf.k} cur={lf.curIn(n.id, countWord(`${n.title}\n`, lf.k))} /> : n.body}</Text> : null}
-                  {n.link ? <Text style={{ fontSize: fs - 2, lineHeight: fs + 4, color: cc.link, fontWeight: "600" }}>前往查看 ›</Text> : null}
-                </Pressable>
-                <Text style={{ fontSize: 11, color: cc.meta, paddingBottom: 2 }}>{clockLabel(n.createdAt)}</Text>
-              </View>
+              {mm.wrap(n.id, [n.title, n.body].filter(Boolean).join("\n"), urlOf(n), (onLong) => (
+                <View onLayout={place(n.id)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
+                  {avatar(newDay)}
+                  <Pressable accessibilityRole={n.link ? "button" : "text"} accessibilityLabel={`${who}：${n.title}${n.link ? "，按一下前往查看" : ""}`} onPress={() => go(n)} onLongPress={onLong} disabled={!onLong} delayLongPress={400} style={({ pressed }) => [bubbleStyle, { opacity: pressed ? 0.7 : 1 }]}>
+                    <Text style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>{lf.k ? <Hl text={n.title} q={lf.k} cur={lf.curIn(n.id)} /> : n.title}</Text>
+                    {n.body ? <Text style={{ fontSize: fs - 1, lineHeight: fs + 5, color: cc.ink }}>{lf.k ? <Hl text={n.body} q={lf.k} cur={lf.curIn(n.id, countWord(`${n.title}\n`, lf.k))} /> : n.body}</Text> : null}
+                    {n.link ? <Text style={{ fontSize: fs - 2, lineHeight: fs + 4, color: cc.link, fontWeight: "600" }}>前往查看 ›</Text> : null}
+                  </Pressable>
+                  <Text style={{ fontSize: 11, color: cc.meta, paddingBottom: 2 }}>{clockLabel(n.createdAt)}</Text>
+                </View>
+              ))}
             </Fragment>
           );
         })}
@@ -156,7 +166,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
           </>
         ) : null}
       </ScrollView>
-      {find != null ? (
+      {mm.selecting ? mm.bar : find != null ? (
         <FindBar pos={lf.pos} total={lf.total} onOlder={() => lf.hop(1)} onNewer={() => lf.hop(-1)} onDate={() => setDateSheet(true)} />
       ) : (
       <View style={{ paddingVertical: 10, alignItems: "center", backgroundColor: cc.bar }}>
@@ -164,6 +174,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
       </View>
       )}
       {dateSheet ? <DateJumpSheet onClose={() => setDateSheet(false)} onPick={lf.toDate} /> : null}
+      {mm.menu}
       {history ? (
         <BottomSheet onClose={() => setHistory(false)}>
           <SheetScroll>

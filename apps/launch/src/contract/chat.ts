@@ -16,7 +16,7 @@ export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
 export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean; /** 加好友的時間（只有好友名單帶；聊天清單裡還沒聊過的新好友照這個時間排，杜杜龍 2026-12-18）。 */ friendAt?: string };
 /** 頭像右上角的獎銜獎章圖。 */
 export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
@@ -38,17 +38,25 @@ export const CHAT_SECRETARY_NAME = "寰宇總部祕書";
 /** 後台「聊天秘書」設定頁。 */
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
 export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
-export type ChatFriends = { me: { code: string; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
+export type ChatFriends = { me: { code: string; /** 加好友網址用的會員編號代碼（TW9475831，夫妻 TW9475831-1；杜杜龍 2026-12-18）。沒有可用編號＝null，畫面先請他填。 */ publicCode?: string | null; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 
 /** 清單上的最後一則預覽（一行、最多 60 字）。 */
 export const chatPreview = (kind: ChatMsgKind, body: string): string => (kind === "image" ? "傳送了照片" : kind === "video" ? "傳送了影片" : kind === "file" ? "傳送了檔案" : body.replace(/\s+/g, " ").trim().slice(0, 60));
 /** 加好友 QR 的內容：行動大學網址＋短碼（用手機相機掃也會打開 App）。 */
-export const chatAddUrl = (origin: string, code: string) => `${origin}/chat/add?c=${encodeURIComponent(code)}`;
-/** 從掃到的內容取出短碼（整個網址或只有短碼都可以）。 */
+/** 會員編號代碼（國碼二碼＋數字，夫妻加 -1／-2）。 */
+export const CHAT_MEMBER_CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;
+/**
+ * 加好友網址（杜杜龍 2026-12-18）：`/chat/add?TW9475831`（後面直接接會員編號代碼）。
+ * 舊的短碼網址 `/chat/add?c=短碼` 仍然有效（已經印出去、分享出去的條碼不會失效）。
+ */
+export const chatAddUrl = (origin: string, code: string) => (CHAT_MEMBER_CODE_RE.test(code) ? `${origin}/chat/${code.toUpperCase()}` : `${origin}/chat/add?c=${encodeURIComponent(code)}`);
+/** 從掃到的內容取出代碼（整個網址或只有代碼都可以）：會員編號代碼（TW9475831）或舊的短碼。 */
 export function chatCodeOf(scanned: string): string {
   const s = scanned.trim();
+  const pub = /\/chat\/(?:add\?)?([A-Za-z]{2}\d{3,20}(?:-\d)?)(?=$|[&#=?/])/.exec(s);
+  if (pub) return pub[1]!.toUpperCase();
   const m = /[?&]c=([A-Za-z0-9]{6,20})/.exec(s);
-  return m ? m[1]! : /^[A-Za-z0-9]{6,20}$/.test(s) ? s : "";
+  return m ? m[1]! : CHAT_MEMBER_CODE_RE.test(s) ? s.toUpperCase() : /^[A-Za-z0-9]{6,20}$/.test(s) ? s : "";
 }
 
 /** 秘書群發（杜杜龍 2026-12-18）：篩選條件（空的＝不限）。獎銜、中心都選了＝兩個條件都要符合。 */

@@ -3,6 +3,9 @@ import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { api, CHAT_SECRETARY_NAME, type ChatConv, type ChatHome } from "@/api/client";
 import { ConvRow } from "@/features/chat/chat-home";
+import { FindHeader } from "@/features/chat/chat-find";
+import { backToChatHome } from "@/features/chat/chat-return";
+import { ChatTopBar, TopTitle } from "@/features/chat/chat-topbar";
 import { space } from "@/theme/tokens";
 import { Button, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -10,6 +13,7 @@ import { flashText } from "@/ui/flash-notice";
 /**
  * 秘書信箱（杜杜龍 2026-12-18，聊天第二階段）：所有會員寫給「寰宇總部祕書」的對話，只有目前擔任秘書的會員進得來。
  * 這裡是用「秘書」這個角色的身分看、回（對話跟著角色走，換人擔任紀錄都還在）。一次讀一頁，開著每 10 秒更新第一頁。
+ * 上方工具列和聊天其他畫面同一個 ChatTopBar（杜杜龍 2026-12-18「聊天不論哪一個畫面都要統一一致」）：返回＋「秘書信箱」、搜尋（依名字篩選）、分類膠囊（按了回聊天首頁那一類）。
  */
 export default function ChatSecretaryBox() {
   const [home, setHome] = useState<ChatHome | null>(null);
@@ -17,6 +21,8 @@ export default function ChatSecretaryBox() {
   const [next, setNext] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [fq, setFq] = useState("");
   const load = useCallback(async () => {
     try {
       const r = await api<ChatHome>("GET", "/chat/home?as=sec");
@@ -48,9 +54,16 @@ export default function ChatSecretaryBox() {
     }
   };
   const first = new Set(home?.convs.map((v) => v.id));
-  const convs = home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : [];
+  const all = home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : [];
+  const q = fq.trim().toLowerCase();
+  const convs = finding && q ? all.filter((v) => v.peer.name.toLowerCase().includes(q) || v.lastText.toLowerCase().includes(q)) : all;
+  const top = finding ? (
+    <FindHeader value={fq} onChange={setFq} onBack={() => (setFinding(false), setFq(""))} placeholder="名字或訊息" />
+  ) : (
+    <ChatTopBar current={null} onTab={(t) => backToChatHome(0, t)} onSearch={() => setFinding(true)} title={<TopTitle name="秘書信箱" onBack={() => backToChatHome(0)} />} />
+  );
   return (
-    <Screen noPull gutter={0} gap={0}>
+    <Screen noPull top={top} gutter={0} gap={0}>
       {/* 秘書群發（杜杜龍 2026-12-18）：一鍵發同一則訊息給全體或篩選的會員。 */}
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
         <Button variant="secondary" icon="megaphone-outline" label="群發訊息給會員" onPress={() => router.push("/chat/broadcast" as never)} fullWidth />

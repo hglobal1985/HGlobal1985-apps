@@ -227,6 +227,21 @@ export function ChatHome() {
   // 這個分類裡還沒聊過的人（已經有聊天的在上面，不重複列）；只在「依時間」時列，篩選未讀／已讀時不列。
   const talked = new Set(convs.map((v) => v.peer.sub));
   const rest: ChatPerson[] = listTab && byTime && people && !next ? (tab === "friend" ? people.friends : tab === "center" ? people.center : tab === "amg" ? (people.amg ?? []) : tab === "up" ? people.up : people.down).filter((p) => !talked.has(p.sub)) : [];
+  // 還沒聊過的好友照「加好友的時間」和聊天一起排（杜杜龍 2026-12-18：剛加的新好友要在最上面）；沒加過好友的（只是同中心、上下線）照舊列在最後、依名字。
+  const friendAt = new Map((people?.friends ?? []).flatMap((p) => (p.friendAt ? [[p.sub, p.friendAt] as const] : [])));
+  const fresh = rest.filter((p) => friendAt.has(p.sub)).sort((a, b) => friendAt.get(b.sub)!.localeCompare(friendAt.get(a.sub)!));
+  const others = rest.filter((p) => !friendAt.has(p.sub));
+  type ListRow = { conv: ChatConv } | { person: ChatPerson };
+  const listRows: ListRow[] = [...convs.filter((v) => v.pinned).map((conv) => ({ conv }))];
+  {
+    const open = convs.filter((v) => !v.pinned);
+    let i = 0, j = 0;
+    while (i < open.length || j < fresh.length) {
+      if (j >= fresh.length || (i < open.length && open[i].lastAt >= friendAt.get(fresh[j].sub)!)) listRows.push({ conv: open[i++] });
+      else listRows.push({ person: fresh[j++] });
+    }
+  }
+  for (const person of others) listRows.push({ person });
   const pin = async (v: ChatConv) => {
     setMenu(null);
     try {
@@ -251,8 +266,8 @@ export function ChatHome() {
             {filter !== "time" ? <Text style={{ fontSize: 12, color: CHAT_COLOR.green, fontWeight: "700", marginLeft: 4 }}>{filter === "unread" ? "未讀" : filter === "old" ? "舊→新" : "已讀"}</Text> : null}
           </Pressable>
         ) : (
-          // 留言／系統／LINE助理：左邊換成那一位的名字（杜杜龍 2026-12-18）
-          <TopTitle name={CHAT_TAB_LABEL[tab]} />
+          // 留言／系統／LINE助理：左邊換成那一位的名字＋返回鈕（回「全部」；杜杜龍 2026-12-18 和聊天室一致）
+          <TopTitle name={CHAT_TAB_LABEL[tab]} onBack={() => setTab("all")} />
         )
       }
     />
@@ -305,8 +320,12 @@ export function ChatHome() {
                   <ConvRow key={r.tab} avatar={<RoleAvatar kind={r.tab} size={54} />} v={{ id: 0, peer: { sub: `@${r.tab}`, name: CHAT_TAB_LABEL[r.tab], avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: r.text, lastMine: false, unread: unreadOf(r.tab), pinned: false }} onOpen={() => setTab(r.tab)} />
                 ))
               : null}
-            {convs.map((v) => <ConvRow key={v.id} v={v} rowRef={(r) => { if (r) rows.current.set(v.id, r); else rows.current.delete(v.id); }} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />)}
-            {rest.map((p) => {
+            {listRows.map((row) => {
+              if ("conv" in row) {
+                const v = row.conv;
+                return <ConvRow key={v.id} v={v} rowRef={(r) => { if (r) rows.current.set(v.id, r); else rows.current.delete(v.id); }} onOpen={() => router.push(`/chat/${v.id}` as never)} onMenu={() => setMenu(v)} />;
+              }
+              const p = row.person;
               const v: ChatConv = { id: 0, peer: p, lastAt: "", lastText: [p.rankLabel, p.center].filter(Boolean).join("・") || "點一下開始聊天", lastMine: false, unread: 0, pinned: false };
               return <ConvRow key={p.sub} v={v} onOpen={() => void openPerson(p)} onMenu={() => setMenu(v)} />;
             })}
