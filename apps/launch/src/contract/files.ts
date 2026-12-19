@@ -56,7 +56,7 @@ const DOC_MIME = ["application/pdf", "text/plain", "text/csv", "text/markdown", 
 export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string[]; more?: string; view: string[]; cover: string[]; download: string[] }[] = [
   { type: "video", exts: VIDEO_EXT, more: "其他影片類型（video/…）也算影片；.mkv、.3gp 是瀏覽器讀得了才會擷取畫面", view: ["mp4", "mov", "m4v", "webm"], cover: ["mkv", "3gp"], download: ["avi"] },
   { type: "slide", exts: SLIDE_EXT, view: ["pptx"], cover: ["ppsx", "odp", "key"], download: ["ppt", "pps"] },
-  { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], cover: ["rtf", "pages", "numbers", "odt", "ods"], download: ["doc", "xls"] },
+  { type: "doc", exts: DOC_EXT, view: ["pdf", "docx", "xlsx", "txt", "csv", "md"], cover: ["pages", "numbers", "odt", "ods"], download: ["doc", "xls", "rtf"] },
   { type: "image", exts: IMAGE_EXT, more: "其他圖片類型（image/…）也算圖片", view: ["jpg", "jpeg", "png", "webp", "avif", "gif", "svg", "bmp", "heic", "heif"], cover: ["tif", "tiff"], download: [] },
   { type: "other", exts: [], more: "不屬於影片、簡報、文件、圖片的檔案（例如壓縮檔、程式檔）和一般網頁連結（影音平台、社群媒體的連結算影片），都算其他", view: ["zip"], cover: [], download: ["其他所有格式"] },
 ];

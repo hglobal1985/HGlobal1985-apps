@@ -8,7 +8,7 @@ import { probe, probeAt } from "@/features/locker/locker-upload.web";
  * - PowerPoint／Word／Excel：有附縮圖（docProps/thumbnail.jpeg）就用；簡報順便讀出總頁數。
  * - PDF：把第一頁畫成封面，順便讀出總頁數。
  * - 影片：擷取一格畫面，順便讀出尺寸與長度。照片：縮成小圖。
- * - 杜杜龍 2026-12-19「做得到的先做」補上：沒附縮圖的 Word／Excel／PowerPoint、.rtf .txt .csv .md 畫成「文字頁」封面；.tif 用 utif 解讀；
+ * - 杜杜龍 2026-12-19「做得到的先做」補上：.txt .csv .md 畫成「文字頁」封面（Office 與 .rtf 沒附預覽圖就不做：自己畫的排版跟原本差太多）；.tif 用 utif 解讀；
  *   .mkv .3gp .avi 等照副檔名也試著擷取畫面（瀏覽器讀不了就算了）。舊版 .doc .xls .ppt 做不到，維持類型圖示。
  * - 同一套也用在「補做封面」（設定 › 課程檔案下載管理）：檔案已經在雲端時用分段讀取（ByteSrc），簡報只讀最後面的目錄和那張預覽圖，不用整個下載。
  * 任何一步做不出來都不擋上傳（回空的，縮圖格會顯示檔案類型圖示）。
@@ -122,16 +122,6 @@ function textCover(text: string, landscape: boolean): Promise<Blob | null> {
   }
   return out();
 }
-/** Office 的 XML：每一段（a:p／w:p；Excel 是每一格 si）一行，段裡的字（a:t／w:t／t）接起來。 */
-const xmlText = (xml: string, tag: string) => {
-  const unesc = (x: string) => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
-  const words = (x: string) => [...x.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>`, "g"))].map((m) => unesc(m[1]!)).join("");
-  const pt = tag === "t" ? "si" : `${tag.split(":")[0]}:p`;
-  const ps = [...xml.matchAll(new RegExp(`<${pt}[\\s>][\\s\\S]*?</${pt}>`, "g"))].map((m) => words(m[0]));
-  return (ps.length ? ps : [words(xml)]).filter(Boolean).join("\n");
-};
-/** .rtf 的內文（拿掉控制字）。 */
-const rtfText = (raw: string) => raw.replace(/\{\\(fonttbl|colortbl|stylesheet|info)[^{}]*(\{[^{}]*\}[^{}]*)*\}/g, "").replace(/\\pard?\b/g, "\n").replace(/\\'([0-9a-f]{2})/gi, " ").replace(/\\u(-?\d+)\??/g, (_, n: string) => String.fromCharCode((Number(n) + 65536) % 65536)).replace(/\{\\\*[^{}]*\}/g, "").replace(/\\[a-z]+-?\d* ?/gi, "").replace(/[{}]/g, "");
 /** .tif：瀏覽器多半不能直接畫，用 utif 解出第一頁再縮成封面。 */
 async function tiffCover(buf: ArrayBuffer): Promise<{ blob: Blob | null; w: number; h: number }> {
   const UTIF = (await import("utif")).default;
@@ -183,23 +173,18 @@ export async function coverFrom(src: ByteSrc, name: string, mime: string, url?: 
       const list = await zipEntries(src);
       const hit = COVER_NAMES.map((x) => list.find((e) => e.name === x)).find(Boolean);
       const img = hit ? await zipRead(src, hit) : null;
-      let s = img ? await shrink(img) : { blob: null as Blob | null, w: 0, h: 0 };
+      const s = img ? await shrink(img) : { blob: null as Blob | null, w: 0, h: 0 };
       // 簡報頁數：PowerPoint 記在 docProps/app.xml；Keynote 沒有記，不顯示。
       let pages = 0;
       const app = /\.(pptx|ppsx)$/.test(n) ? list.find((e) => e.name === "docProps/app.xml") : null;
       if (app) pages = Number(/<Slides>(\d+)<\/Slides>/.exec((await (await zipRead(src, app))?.text()) ?? "")?.[1] ?? 0);
-      // 沒附預覽圖：Office 檔把開頭的文字畫成文字頁（簡報＝第一張投影片的字）。
-      if (text && !s.blob && /\.(pptx|ppsx|docx|xlsx)$/.test(n)) {
-        const pick = /\.(pptx|ppsx)$/.test(n) ? ["ppt/slides/slide1.xml", "a:t"] : /\.docx$/.test(n) ? ["word/document.xml", "w:t"] : ["xl/sharedStrings.xml", "t"];
-        const en = list.find((e) => e.name === pick[0]);
-        const xml = en ? await (await zipRead(src, en))?.text() : "";
-        s = { blob: await textCover(xmlText(xml ?? "", pick[1]!), /\.(pptx|ppsx)$/.test(n)), w: 0, h: 0 };
-      }
+      // 沒附預覽圖就不做封面（杜杜龍 2026-12-19：自己畫的文字頁排版跟原本差太多，不要）；分享頁預覽區改用真正排版的第一頁。
       return { ...NONE, cover: s.blob, pages };
     }
-    if (text && (/\.(rtf|txt|csv|md)$/.test(n) || /^text\//.test(mime))) {
+    // 純文字（.txt .csv .md）本來就沒有排版，畫成文字頁＝原本的樣子；.rtf 有排版，不畫。
+    if (text && (/\.(txt|csv|md)$/.test(n) || /^text\/(plain|csv|markdown)/.test(mime))) {
       const head = await (await src.read(0, Math.min(src.size, 200_000))).text();
-      return { ...NONE, cover: await textCover(/\.rtf$/.test(n) ? rtfText(head) : head, false) };
+      return { ...NONE, cover: await textCover(head, false) };
     }
   } catch {
     // 做不出封面不擋上傳
