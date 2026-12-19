@@ -22,7 +22,23 @@ import { flashText } from "@/ui/flash-notice";
  */
 export type ChatPlusPick = "photo" | "video" | "file" | "locker" | "stage" | "course" | "contact";
 /** 「檔案」只列文件類：手機不會再跳出相機、攝影機，直接進檔案選擇頁。 */
-export const CHAT_FILE_ACCEPT = "application/*,text/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.key,.pages,.numbers";
+/**
+ * 「檔案」只挑文件（杜杜龍 2026-12-19：安卓按了會跳出一大堆相片的「最近」）。
+ * 一律寫明確的檔案類型，不可以寫 application/*、text/* 或手機認不得的副檔名（.key、.pages…）：
+ * 安卓瀏覽器只要有一個認不得就改成「全部檔案」，選擇器就會先列出照片。
+ */
+export const CHAT_FILE_ACCEPT = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain",
+  "text/csv",
+  "application/zip",
+].join(",");
 type PlusBtn = { key: ChatPlusPick; icon: string; label: string; needFile: boolean };
 const PLUS_ROWS: PlusBtn[][] = [
   [

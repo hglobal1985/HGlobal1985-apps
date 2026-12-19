@@ -1,11 +1,10 @@
 import { Fragment, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, Text, View, type GestureResponderEvent } from "react-native";
-import { useModeProfile } from "@/lib/app-mode";
 import { useApi } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
-import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
+import { clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { LinkCard } from "./chat-file";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
@@ -24,7 +23,7 @@ type LineLog = { bound: boolean; msgs: { dir: "in" | "out"; body: string; at: st
 
 export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
   const cc = useChatColors();
-  const fs = useModeProfile().bigLayout ? 20 : 16;
+  const fs = useChatFont();
   const { data, error, loading, reload } = useApi<LineLog>("/chat/line");
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const stick = useRef(true);
