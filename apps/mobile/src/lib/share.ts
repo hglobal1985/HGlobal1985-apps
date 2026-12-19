@@ -2,7 +2,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
 import { withInvite } from "@/lib/invite-link";
 import { Platform, Share } from "react-native";
-import { DEFAULT_SHARE_SETTINGS, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type UiConfig } from "@/api/client";
+import { DEFAULT_SHARE_SETTINGS, lessonShareLine, lessonShareMessage, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type ShareSharer, type UiConfig } from "@/api/client";
 
 /**
  * 分享、下載到手機的圖片一律是 JPEG（杜杜龍 2026-11-25）：相簿照片可能存成 AVIF／WebP（省空間），
@@ -102,6 +102,16 @@ export const lessonShareParts = (course: { series?: string | null; title: string
   course.lessons ? blockTitleOf(course.lessons, lesson.id) : "",
   lesson.title,
 ];
+
+/**
+ * 教材（影片、音檔、章節）分享（杜杜龍 2026-12-19 統一格式）：第一行「課程名稱 – 教材名稱 – 上台者獎銜」、空一行、「按此開啟網址 👉」、網址。
+ * 第一行和 LINE 預覽卡的標題是同一個函式（contract 的 lessonShareLine）；全站分享教材一律用這個，不要再用 shareLink＋lessonShareParts。
+ */
+type SharedLesson = { title: string; sharer?: string; sharerShown?: string; sharerRankName?: string; autoRankName?: string; extraSharers?: ShareSharer[] };
+export const lessonSharers = (l: SharedLesson): ShareSharer[] => [{ name: l.sharer, shown: l.sharerShown, rankName: l.sharerRankName || l.autoRankName }, ...(l.extraSharers ?? [])];
+export function shareLesson(courseTitle: string, lesson: SharedLesson, url: string): Promise<"shared" | "copied" | "cancelled"> {
+  return shareText(lesson.title, lessonShareMessage(shareSettings, shareUrl(url), lessonShareLine(courseTitle, lesson.title, lessonSharers(lesson))));
+}
 
 /** 邀請特定會員擔任課程審核人員：文字範本在「設定 > 分享預設值」的 reviewerInviteText。 */
 export function shareReviewerInvite(courseTitle: string, path: string): Promise<"shared" | "copied" | "cancelled"> {

@@ -12,7 +12,7 @@ import { minutesText } from "@/features/format";
 import { uniqueMinutes } from "./unique-minutes";
 import { engine } from "@/features/player/engine";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
-import { courseShareParts, lessonShareParts, shareLink } from "@/lib/share";
+import { courseShareParts, shareLesson } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { CourseCover } from "@/ui/course-cover";
@@ -246,7 +246,7 @@ function ChapterShare({ course, lesson }: { course: CourseDetail; lesson: Lesson
   return (
     <RowShare
       label={`分享章節：${lesson.title}`}
-      onShare={() => shareLink(lesson.title, lessonShareHref(course, lesson), lessonShareParts(course, lesson))}
+      onShare={() => shareLesson(course.title, lesson, lessonShareHref(course, lesson))}
     />
   );
 }
