@@ -15,7 +15,7 @@ const CATS: Cat[] = ["all", "friend", "center", "amg", "up", "down"];
  * 分享（轉傳）給聊天好友（杜杜龍 2026-12-18，仿 LINE）：上方分類膠囊（和聊天首頁一樣）、「勾選全部」、頭像格子可以複選，
  * 下面可以打一句話一起送出；按「分享」就把選的訊息依序送給每一位（檔案不另存，對方看的還是傳送者 LINE雲頻道的同一個檔）。
  */
-export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** 例：/chat/convs/12（秘書身分要帶 ?as=sec，放在 query）。 */ convPath?: string; seqs?: number[]; /** 只能看的聊天畫面（AI助理等）：直接分享這幾段原文（POST /chat/forward-text）。 */ texts?: string[]; onClose: () => void; onDone: () => void }) {
+export function ChatForward({ convPath, seqs, texts, pickOnly, onClose, onDone }: { /** 例：/chat/convs/12（秘書身分要帶 ?as=sec，放在 query）。 */ convPath?: string; seqs?: number[]; /** 只能看的聊天畫面（AI助理等）：直接分享這幾段原文（POST /chat/forward-text）。 */ texts?: string[]; /** 只選人（例：傳聯絡人名片，杜杜龍 2026-12-19）：同一個選人畫面，按右上角按鈕把選到的人交給 onPick；沒有「勾選全部」和打字欄。 */ pickOnly?: { title: string; button: string; onPick: (subs: string[]) => Promise<void> }; onClose: () => void; onDone: () => void }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   useBackToClose(onClose);
@@ -60,6 +60,11 @@ export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** �
     if (!picked.size || busy) return;
     setBusy(true);
     try {
+      if (pickOnly) {
+        await pickOnly.onPick([...picked]);
+        onDone();
+        return;
+      }
       const [base, query] = (convPath ?? "").split("?");
       const r = texts
         ? await api<{ sent: number; background: boolean }>("POST", "/chat/forward-text", { texts, to: [...picked], note: note.trim() })
@@ -79,9 +84,9 @@ export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** �
           <Pressable accessibilityRole="button" accessibilityLabel="關閉" onPress={onClose} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
             <Icon name="close" size={28} color={c.text} />
           </Pressable>
-          <Text style={{ flex: 1, fontSize: 18, fontWeight: "700", color: c.text }}>{picked.size ? `已選（${picked.size}）` : "選擇分享對象"}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={`分享給 ${picked.size} 位`} disabled={!picked.size || busy} onPress={() => void go()} style={{ minWidth: 72, height: 40, marginRight: 8, borderRadius: 20, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: CHAT_COLOR.green, opacity: !picked.size || busy ? 0.4 : 1 }}>
-            <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>{busy ? "分享中…" : "分享"}</Text>
+          <Text style={{ flex: 1, fontSize: 18, fontWeight: "700", color: c.text }}>{picked.size ? `已選（${picked.size}）` : (pickOnly?.title ?? "選擇分享對象")}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${pickOnly?.button ?? "分享"}給 ${picked.size} 位`} disabled={!picked.size || busy} onPress={() => void go()} style={{ minWidth: 72, height: 40, marginRight: 8, borderRadius: 20, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: CHAT_COLOR.green, opacity: !picked.size || busy ? 0.4 : 1 }}>
+            <Text style={{ color: "#FFFFFF", fontSize: 16, fontWeight: "700" }}>{busy ? `${pickOnly?.button ?? "分享"}中…` : (pickOnly?.button ?? "分享")}</Text>
           </Pressable>
         </View>
         {/* 分類膠囊：和聊天首頁一樣（同一列，放不下就縮） */}
@@ -95,10 +100,12 @@ export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** �
             );
           })}
         </View>
+        {pickOnly ? null : (
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: allOn, disabled: !shown.length }} disabled={!shown.length} onPress={toggleAll} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 16, opacity: shown.length ? 1 : 0.4 }}>
           <Check on={allOn} />
           <Text style={{ fontSize: 16, color: c.text }}>勾選全部{shown.length ? `（${shown.length}）` : ""}</Text>
         </Pressable>
+        )}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 6, paddingBottom: 16 }}>
           {!lists ? <Text style={{ padding: 16, color: c.textMuted }}>讀取中…</Text> : !shown.length ? <Text style={{ padding: 16, color: c.textMuted }}>這一類還沒有人</Text> : null}
           {shown.map((p) => {
@@ -116,6 +123,7 @@ export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** �
             );
           })}
         </ScrollView>
+        {pickOnly ? <View style={{ height: insets.bottom }} /> : (
         <View style={{ paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8 + insets.bottom, borderTopWidth: 1, borderTopColor: c.border }}>
           <TextInput
             accessibilityLabel="可以打字在這裡，會和分享的內容一起送出"
@@ -128,6 +136,7 @@ export function ChatForward({ convPath, seqs, texts, onClose, onDone }: { /** �
             style={[{ minHeight: 44, maxHeight: 110, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 16, backgroundColor: c.surface, color: c.text, borderWidth: 1, borderColor: c.border }, Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null]}
           />
         </View>
+        )}
       </View>
     </Modal>
   );

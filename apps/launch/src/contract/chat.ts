@@ -23,13 +23,14 @@ export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText:
 export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">, number>;
 /** 聊天首頁。secretary＝「寰宇總部祕書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
 export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean };
-export type ChatMsgKind = "text" | "image" | "video" | "file" | "link";
+/** contact＝聯絡人名片（杜杜龍 2026-12-19，仿 LINE「聯絡資訊」）：body＝傳送當下的名字，ref＝那位會員的編號。 */
+export type ChatMsgKind = "text" | "image" | "video" | "file" | "link" | "contact";
 /** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
 export type ChatFile = { kind: "image" | "video" | "file"; name: string; mime: string; bytes: number; width: number; height: number; durationSec: number; url: string; thumbUrl: string | null; downloadUrl: string | null; gone?: boolean };
 /** 回覆的是哪一則（送出當下的快照：誰傳的、內容預覽）。 */
 export type ChatReply = { seq: number; name: string; text: string };
 /** recalled＝傳送者收回了（畫面顯示「已收回訊息」；資料庫原文永久保留）。 */
-export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean };
+export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean; /** 聯絡人名片的那位會員（頭像、名字、中心、獎銜即時讀，不是傳送當下的快照；讀不到＝只有 body 的名字）。 */ contact?: ChatPerson };
 /** 連結預覽（標題、預覽圖網址、網域）。 */
 export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
 /** 「寰宇總部祕書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
@@ -41,7 +42,7 @@ export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對�
 export type ChatFriends = { me: { code: string; /** 加好友網址用的會員編號代碼（TW9475831，夫妻 TW9475831-1；杜杜龍 2026-12-18）。沒有可用編號＝null，畫面先請他填。 */ publicCode?: string | null; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 
 /** 清單上的最後一則預覽（一行、最多 60 字）。 */
-export const chatPreview = (kind: ChatMsgKind, body: string): string => (kind === "image" ? "傳送了照片" : kind === "video" ? "傳送了影片" : kind === "file" ? "傳送了檔案" : body.replace(/\s+/g, " ").trim().slice(0, 60));
+export const chatPreview = (kind: ChatMsgKind, body: string): string => (kind === "image" ? "傳送了照片" : kind === "video" ? "傳送了影片" : kind === "file" ? "傳送了檔案" : kind === "contact" ? `傳送了聯絡資訊：${body}` : body.replace(/\s+/g, " ").trim().slice(0, 60));
 /** 加好友 QR 的內容：行動大學網址＋短碼（用手機相機掃也會打開 App）。 */
 /** 會員編號代碼（國碼二碼＋數字，夫妻加 -1／-2）。 */
 export const CHAT_MEMBER_CODE_RE = /^[A-Za-z]{2}\d{3,20}(?:-\d)?$/;

@@ -161,3 +161,9 @@
 - 有人報名時仍照舊推播「有新的報名待審核」給審核人員（`reviewerNotices`，`type='task'`）。
 - **任何人都不能審核自己**：`reviewerSubs`（`core/orders.ts`）排除報名人自己（自己報名不會收到「有新的報名待審核」）；`GET /central-reviews` 濾掉自己提出的中央申請（換中心、改獎銜），自己的申請不會出現在自己的審核卡片。
 - 注意：中央職務「總部秘書」（secretary）在行動大學等同超級管理員（`core/base.ts`），所以看得到全部審核紀錄。
+
+### 傳聯絡人名片（杜杜龍 2026-12-19，仿 LINE「聯絡資訊」）
+- 聊天室輸入列「＋」右邊的人像鈕＝傳聯絡人名片：打開和「分享」同一個選人畫面（`ChatForward` 的 `pickOnly` 模式：分類膠囊、頭像格子可複選，沒有「勾選全部」和打字欄），按「傳送」一人一張名片。
+- 訊息種類 `kind='contact'`：`body`＝傳送當下的名字、`ref`＝那位會員的編號（不是檔案）。`POST /chat/convs/:id/send` 帶 `{contact: sub}`；只能傳聊天名錄（`chat_people`）裡有的會員，不能傳秘書等 `@` 特殊帳號。
+- 讀訊息時（`withFiles` 帶 `{db, me}`）把 `ref` 換成那位會員**目前**的資料 `contact: ChatPerson`（頭像照全站頭像規則、名字、中心、獎銜、獎章），不是快照；讀不到就只顯示名字、按鈕灰色「找不到這位會員」。
+- 名片泡泡：`features/chat/contact-card.tsx` 的 `ContactCard`（頭像、名字、中心・獎銜、「查看個人檔案」→ `/people?sub=`）。聊天清單與推播文字＝「傳送了聯絡資訊：名字」（`chatPreview`）。分享（轉傳）名片會照樣轉成名片。
