@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { afterSheetClose } from "@/lib/sheet-back";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type StaffMember, type StaffRole, type StaffSearch } from "@/api/client";
@@ -7,6 +6,7 @@ import { confirmSheet } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { centerTitle } from "@/features/format";
 import { PersonLine } from "@/features/people/person-line";
+import { MemberSheet } from "@/features/people/member-sheet";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
@@ -14,7 +14,6 @@ import { AppText, Button, EmptyState, Icon, LoadingView, LoadingLadybug, NoticeB
 import { Check } from "@/ui/check";
 import { SegmentTabs } from "@/ui/segment-tabs";
 import { flashText } from "@/ui/flash-notice";
-import { BottomSheet } from "@/ui/bottom-sheet";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 type Person = { memberId: string; name: string; center: string; legalName?: string; avatarUrl?: string | null };
@@ -339,37 +338,24 @@ type Detail = { memberId: string; legalName: string; center: string; system: str
 function MemberDetailSheet({ person, roleText, onClose, onEditRoles, onChanged }: { person: Person; roleText: string; onClose: () => void; onEditRoles: () => void; onChanged: () => void }) {
   const d = useApi<Detail>(`/staff-roles/member/${encodeURIComponent(person.memberId)}`);
   const [editing, setEditing] = useState(false);
-  const line = (label: string, value: string) => (
-    <View key={label} style={{ gap: 2 }}>
-      <AppText variant="caption" tone="muted">
-        {label}
-      </AppText>
-      <AppText variant="body" style={{ fontWeight: "700" }}>
-        {value || "（未填寫）"}
-      </AppText>
-    </View>
-  );
   return (
     <>
-      <BottomSheet onClose={onClose}>
-        <AppText variant="title" style={{ fontWeight: "800" }}>會員資料</AppText>
-        <PersonLine memberSub={person.memberId} name={person.name} legalName={d.data?.legalName || person.legalName} avatarUrl={d.data?.avatarUrl || person.avatarUrl} center={d.data?.center || person.center} size={56} />
-        {d.loading && !d.data ? <LoadingLadybug /> : null}
-        {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
-        {d.data ? (
+      {/* 第一個畫面＝共用的會員資訊面板（杜杜龍 2026-12-19）；這頁自己的動作放在 actions。 */}
+      <MemberSheet
+        sub={person.memberId}
+        name={d.data?.legalName || person.legalName || person.name}
+        avatarUrl={d.data?.avatarUrl || person.avatarUrl}
+        info={{ roles: roleText ? roleText.split("、") : [] }}
+        fetchInfo
+        onClose={onClose}
+        actions={
           <>
-            {line("本名", d.data.legalName)}
-            {line("教育系統", d.data.system)}
-            {line("中心", d.data.center || person.center)}
-            {line("獎銜", d.data.rank)}
-            {line("職稱", d.data.title)}
+            {d.error ? <NoticeBox tone="danger" text={d.error} /> : null}
+            <Button label="修改資料（獎銜、職稱、系統、中心）" icon="create-outline" disabled={!d.data} onPress={() => setEditing(true)} fullWidth />
+            <Button label="修改職務" icon="ribbon-outline" variant="secondary" onPress={onEditRoles} fullWidth />
           </>
-        ) : null}
-        {line("職務", roleText)}
-        {d.data ? <Button label="修改資料（獎銜、職稱、系統、中心）" icon="create-outline" onPress={() => setEditing(true)} fullWidth /> : null}
-        <Button label="修改職務" icon="ribbon-outline" variant="secondary" onPress={onEditRoles} fullWidth />
-        <Button label="前往個人頁" icon="person-circle-outline" variant="secondary" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/people", params: { sub: person.memberId } })); }} fullWidth />
-      </BottomSheet>
+        }
+      />
       {editing && d.data ? (
         <ProfileEditSheet
           person={person}

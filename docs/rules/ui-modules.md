@@ -221,3 +221,11 @@
 ### 分享圖示全站跟著手機系統（杜杜龍 2026-12-18）
 - 所有「分享」圖示一律用 `ShareIcon`（蘋果裝置＝方框向上箭頭 `share-outline`、安卓與其他＝三點相連 `share-social-outline`）。只收圖示名稱的地方（`Button icon`、選單項目）用 `shareIconName()`；設定頁功能總表這種要在測試裡直接跑的純檔案用 `packages/ui/src/ui/share-icon-name.ts` 的 `shareIconNameByUa()`。不可再寫死 `"share-social-outline"`。
 - 例外（不是「分享」的意思）：儲存櫃排序「上傳」用的 `share-outline`（杜杜龍指定）。
+
+## 會員資訊面板 MemberSheet（杜杜龍 2026-12-19，全站共用）
+- 後台／管理員查得到會員的地方，點會員頭像（或那一列）**第一個畫面一律是 `MemberSheet`**（`apps/mobile/src/features/people/member-sheet.tsx`），原本是「我的團隊」組織圖點頭像的面板，搬出來共用；要改長相只改這個檔。
+- 內容：頭像、名字、獎銜＋獎章、加好友／訂閱（`ChannelBlock`）、學習中／已完成／上台／留言總數、會員基本資料（中心、系統、上手白金、上手鑽石、會後會小組、加入、職稱、職務）、個人頁／檔案庫（沒有儲存櫃＝灰色）、關閉。
+- 基本資料：畫面已有就傳 `info`；沒傳就向中央即時讀 `/assist/member/:id`（只在記憶體、不保存）；沒權限就用 `/people` 資料卡補中心、系統、加入年份。
+- 各管理頁自己的動作（修改職務、協助修改資料…）放在 `actions`，排在個人頁／檔案庫上面。
+- 清單裡的頭像要點了開面板：`PersonLine tapInfo` 或 `MemberFaceButton` 包住頭像。
+- 已套用：我的團隊組織圖、職務指派、我負責的會員表格、協助窗口清單（點頭像）、LINE 綁定清單（看這位會員）。人名簿／分享者綁定的頭像維持「改大頭照」（有相機小圖示）。
