@@ -118,7 +118,7 @@ test("檔案總管：同一份內容只存一份、第二次上傳只加品牌�
   // 單一檔案頁：共用雲頻道那一頁，多帶品牌；看不到的 403
   const page = await call<LockerItemPage>("GET", `/locker/item/${id}`, student);
   assert.equal(page.status, 200);
-  assert.equal(page.data.ownerName, "檔案總管");
+  assert.equal(page.data.ownerName, "課程檔案下載");
   assert.deepEqual(page.data.library!.brands.map((b) => b.id).sort(), ["b1", "b2"]);
   assert.equal(page.data.can.edit, false);
   assert.equal((await call("GET", `/locker/item/${sid}`, student)).status, 403);

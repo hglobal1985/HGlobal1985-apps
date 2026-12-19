@@ -324,7 +324,7 @@ export function FilesScreen() {
                   {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={fileLevelIcon} iconOf={fileTileIcon} showName /> : null}
                 </>
               ) : (
-                <EmptyState icon="folder-open-outline" title="檔案總管還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 檔案總管管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
+                <EmptyState icon="folder-open-outline" title="課程檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 課程檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
               )}
               {manage && home.data.stats ? (
                 <Card>

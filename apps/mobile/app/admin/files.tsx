@@ -34,7 +34,7 @@ export default function FilesAdminScreen() {
   const similar = useApi<{ groups: FileSimilarGroup[] }>(ok ? "/files/admin/similar" : null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有檔案總管的管理員可以使用" /></Screen>;
+  if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有課程檔案下載的管理員可以使用" /></Screen>;
   if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
   const st = run ?? scan.data;
   const stats = home.data.stats;

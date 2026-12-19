@@ -214,7 +214,7 @@ export function levelDeniedText(level: string | null | undefined, loggedIn: bool
 /** 看不到檔案總管某個檔案時給的原因。 */
 export function fmDeniedText(level: string | null | undefined, loggedIn: boolean): string {
   const l = toLevel(level);
-  if (l === "private") return "這個檔案只有檔案總管的管理員看得到";
+  if (l === "private") return "這個檔案只有課程檔案下載的管理員看得到";
   if (l === "platinum" || l === "team") return "這個檔案只開放給寰宇白金以上的夥伴";
   return loggedIn ? "這個檔案只開放給指定的對象" : "這個檔案要登入後才看得到";
 }

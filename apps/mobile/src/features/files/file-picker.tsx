@@ -37,9 +37,9 @@ export function FilePickerSheet({ onPick, onClose }: { onPick: (file: { id: stri
   }, [q]);
   return (
     <BottomSheet onClose={onClose}>
-      <AppText variant="headline">從{FM_NAME}挑選</AppText>
+      <AppText variant="headline">從「{FM_NAME}」挑選</AppText>
       <AppText variant="caption" tone="muted">
-        選到的檔案不會再存一份：課程裡放的是它的連結，點了會打開檔案頁（可以預覽、下載）。誰看得到，照這個檔案在{FM_NAME}的設定。
+        選到的檔案不會再存一份：課程裡放的是它的連結，點了會打開檔案頁（可以預覽、下載）。誰看得到，照這個檔案在「{FM_NAME}」的設定。
       </AppText>
       <TextInput {...NO_AUTOFILL} value={q} onChangeText={setQ} placeholder="搜尋檔名" placeholderTextColor={c.textMuted} autoCapitalize="none" autoCorrect={false} accessibilityLabel={`搜尋${FM_NAME}`} style={[type.body, { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
       <SheetScroll>
@@ -48,7 +48,7 @@ export function FilePickerSheet({ onPick, onClose }: { onPick: (file: { id: stri
         ) : state.loading && !state.items.length ? (
           <AppText variant="callout" tone="muted">讀取中…</AppText>
         ) : !state.items.length ? (
-          <AppText variant="callout" tone="muted">{q.trim() ? "找不到符合的檔案" : `${FM_NAME}還沒有檔案；請先到「${FM_NAME}」上傳。`}</AppText>
+          <AppText variant="callout" tone="muted">{q.trim() ? "找不到符合的檔案" : `「${FM_NAME}」還沒有檔案；請先到「${FM_NAME}」上傳。`}</AppText>
         ) : (
           state.items.map((it) => (
             <SheetRow

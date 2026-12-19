@@ -184,7 +184,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <View style={{ gap: space.md, minHeight: tab === "summary" ? undefined : Math.max(0, winH - stageMin - 280) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
-            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是檔案總管的管理員" : "你可以管理這個儲存櫃" }} />
+            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是課程檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
             <Card>
               {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}

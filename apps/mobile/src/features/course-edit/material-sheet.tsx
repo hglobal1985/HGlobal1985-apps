@@ -388,7 +388,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           <PasteButton onPaste={(t) => (setError(null), setUrl(t))} />
         </View>
         {/* 從檔案總管挑（杜杜龍 2026-12-19）：教材＝那個檔案的連結，不再存一份。 */}
-        <Button variant="secondary" icon="folder-open-outline" label="從檔案總管挑選" onPress={() => setLibrary(true)} fullWidth />
+        <Button variant="secondary" icon="folder-open-outline" label="從「課程檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
         {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setError(null), setUrl(f.url), pickedTitle(f.name))} /> : null}
         {parsed ? (
           // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。

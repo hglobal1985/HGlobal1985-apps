@@ -209,7 +209,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
                 或
               </AppText>
               {/* 從檔案總管挑（杜杜龍 2026-12-19）：不再存一份，附件＝那個檔案的連結。 */}
-              <Button variant="secondary" icon="folder-open-outline" label="從檔案總管挑選" onPress={() => setLibrary(true)} fullWidth />
+              <Button variant="secondary" icon="folder-open-outline" label="從「課程檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
               <Button variant="secondary" icon="cloud-upload-outline" label="選擇檔案上傳" onPress={() => void pick()} fullWidth />
               <AppText variant="caption" tone="muted">
                 圖片、PDF、Word、PowerPoint、Excel、文字檔（不能是影片，單檔最大 {maxMb}MB）；前台點了直接下載。

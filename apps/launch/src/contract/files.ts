@@ -8,7 +8,7 @@ import type { LockerItem, LockerLevel, LockerRule } from "./locker.ts";
 
 /** 檔案總管在 locker_items 裡的擁有者代號（不是會員；lockers 表沒有這一列）。 */
 export const FM_OWNER = "fm-library";
-export const FM_NAME = "檔案總管";
+export const FM_NAME = "課程檔案下載";
 /** 大檔切成每段這麼大上傳（Cloudflare 一次請求最多 100MB）。 */
 export const FM_CHUNK_MB = 40;
 /** 單一檔案上限（MB）。 */
@@ -64,7 +64,7 @@ export const FILE_AUD_LABEL: Record<FileAud, { title: string; sub: string; icon:
   members: { title: "全部會員", sub: "登入的會員都看得到", icon: "people" },
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", icon: "ribbon" },
   custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", icon: "key" },
-  admin: { title: "只有管理員", sub: "只有檔案總管的管理員看得到（備用素材）", icon: "lock-closed" },
+  admin: { title: "只有管理員", sub: "只有課程檔案下載的管理員看得到（備用素材）", icon: "lock-closed" },
 };
 /** 畫面上選項的順序（由多到少，最後是只有管理員）。 */
 export const FILE_AUD_ORDER: FileAud[] = ["public", "members", "platinum", "custom", "admin"];
