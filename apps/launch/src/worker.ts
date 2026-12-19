@@ -67,7 +67,7 @@ export function createWorker(staticFiles: StaticFiles) {
       let res = serveStatic(req, staticFiles);
       // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到（首頁、草稿課程…）就用 defaultShareMeta：「寰宇行動大學 🎓」＋隨機學習金句（杜杜龍 2026-12-08 全站統一）。
       if (req.method === "GET" && res.status === 200 && (res.headers.get("content-type") ?? "").includes("text/html")) {
-        const found = await resolveShareMeta(env.DB, url).catch(() => null);
+        const found = await resolveShareMeta(env.DB, url, env).catch(() => null);
         const base = found ?? (await defaultShareMeta(env.DB, url).catch(() => null));
         // Line儲存櫃網址（/TW9475831/LINE）：標題＝會員暱稱、縮圖＝會員大頭照（杜杜龍 2026-12-12）。
         const lockerCard = await lockerShareCard(env, env.DB, url.pathname, url.origin).catch(() => null);

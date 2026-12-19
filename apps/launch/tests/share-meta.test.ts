@@ -163,3 +163,31 @@ test("中心分享預覽圖＝中心封面照片（封面輪播第一張）；�
   assert.equal(await img("/061"), want, "短網址");
   assert.equal(await img("/courses?center=%E8%87%AA%E5%BC%B7%E4%B8%AD%E5%BF%83%20061"), want, "中心網址");
 });
+
+test("教材分享網址（課程網址?編號）：標題＝課程 – 教材 – 上台者獎銜，圖＝教材自己的封面（杜杜龍 2026-12-19）", async () => {
+  const db = createTestDb();
+  const env: Env = { DB: db, DEMO_LOGIN: "on" };
+  await db.prepare("INSERT INTO short_links (slug, kind, value) VALUES ('15-Percent', 'series', '銅章會議')").run();
+  await db.prepare("INSERT INTO courses (id, title, status, series, mat_url, cover_key) VALUES ('cc1', '銅章會議2026年12月', 'published', '銅章會議', '202612', 'cover/cc1/a.jpg')").run();
+  const rank = (await db.prepare("SELECT code, name FROM ranks ORDER BY sort_order DESC LIMIT 1").first<{ code: string; name: string }>())!;
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, media_type, media_ref, frame_key) VALUES ('la', 'cc1', 1, '第一段', '甲', '', 'youtube', 'abc', NULL), ('lb', 'cc1', 2, '如何分享與結單', '盧映臻', ?, 'youtube', 'abc', 'lesson/frame/lb.jpg')").bind(rank.code).run();
+  await db.prepare("INSERT INTO lesson_share_nos (course_id, lesson_id, no) VALUES ('cc1', 'la', 1), ('cc1', 'lb', 3)").run();
+  const w = createWorker(files);
+  const get = async (path: string) => (await w.fetch(new Request(`https://learn.test${path}`), env)).text();
+  const pg = await get("/15-Percent/202612?3");
+  assert.ok(pg.includes(`property="og:title" content="銅章會議2026年12月 – 如何分享與結單 – 盧映臻${rank.name}"`));
+  assert.match(pg, /property="og:image" content="https:\/\/learn\.test\/api\/v2\/media\/pub\?k=lesson%2Fframe%2Flb\.jpg&amp;v=0&amp;og=1"/);
+  assert.match(pg, /property="og:url" content="https:\/\/learn\.test\/15-Percent\/202612\?3"/);
+  // 沒有固定縮圖的 YouTube 教材：用 YouTube 縮圖；帶其他參數（邀請碼、模式）也認得
+  const p1 = await get("/15-Percent/202612?1&m=XL");
+  assert.match(p1, /property="og:title" content="銅章會議2026年12月 – 第一段 – 甲"/);
+  assert.match(p1, /property="og:image" content="https:\/\/i\.ytimg\.com\/vi\/abc\/hqdefault\.jpg"/);
+  // 沒帶編號、編號不存在：照課程的預覽卡
+  for (const u of ["/15-Percent/202612", "/15-Percent/202612?9"]) {
+    const c = await get(u);
+    assert.match(c, /property="og:title" content="銅章會議2026年12月 \| 寰宇行動大學 🎓"/);
+    assert.match(c, /k=cover%2Fcc1%2Fa\.jpg/);
+  }
+  // /course/課程?lesson=教材 也一樣
+  assert.match(await get("/course/cc1?lesson=lb"), /property="og:title" content="銅章會議2026年12月 – 如何分享與結單 – 盧映臻/);
+});

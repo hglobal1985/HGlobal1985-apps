@@ -16,7 +16,7 @@ export { FEEDBACK_FLAG, FEEDBACK_KINDS, FEEDBACK_STATUS, FEEDBACK_AUDIO_SEC, FEE
 export type { LineBindRow } from "../../../launch/src/contract";
 export { DEFAULT_CONTENT_GATE, GATE_GUEST_TEXT, GATE_MEMBER_TEXT, type ContentGate } from "../../../launch/src/contract";
 export type { AlbumResolved } from "../../../launch/src/contract";
-export type { ShareParts } from "../../../launch/src/contract";
+export type { ShareParts, ShareSharer } from "../../../launch/src/contract";
 export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } from "../../../launch/src/contract";
 export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from "../../../launch/src/contract";
 export type { LockerTranscript, TranscribeQuota, TranscribeOverride, TranscriptStatus } from "../../../launch/src/contract";
@@ -29,7 +29,7 @@ export type { RegStats, ReviewerRules, ReviewerRuleKind, NameMergePage, NameMerg
 export type { CenterTabKey, CenterTabSetting } from "../../../launch/src/contract";
 export { NOTICE_GROUPS, NOTICE_TYPES, NOTICE_COMMENT_TYPES, isCommentNotice, EMAIL_MODES, CONFIRM_METHODS, REPORT_TO_CONFIRM } from "../../../launch/src/contract";
 export { AUTO_FRAME_OFFSET, autoFrameSecond, FRAME_CRON, FRAME_RETRY_HOURS, type CoverRulesStatus, type CoverRuleFailed } from "../../../launch/src/contract";
-export { LIST_COVER_COLORS, SERIES_APPLY_GROUPS, THUMB_WIDTH_CHOICES, THUMB_AVATAR_WIDTH, ZONES, VIEW_SCOPES, VIEW_SCOPE_LABEL, PAYMENT_METHODS, KEYWORD_INFO, ACHIEVEMENT_TYPES, ACHIEVEMENT_CATEGORIES, ACH_VERBS, ACH_TIMES, ACH_UNITS, ACH_ICON_POOL, achTypeOf, achRecipeOf, achDefaultIcon, isImageIcon, textCoverLines, UNCATEGORIZED, FEATURES, applicantLabel, reviewerInviteMessage, REVIEW_ROLES, REVIEW_ROLE_LABEL, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, shareMessage, shareTitleLine, shareSeries, DUTY_LABELS, HQ_UNIT, TREASURE_COURSE_ID, TREASURE_TITLE, REVIEW_REASONS, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUP_INFO, SORT_GROUPS, STATS_ROLE_OPTIONS } from "../../../launch/src/contract";
+export { LIST_COVER_COLORS, SERIES_APPLY_GROUPS, THUMB_WIDTH_CHOICES, THUMB_AVATAR_WIDTH, ZONES, VIEW_SCOPES, VIEW_SCOPE_LABEL, PAYMENT_METHODS, KEYWORD_INFO, ACHIEVEMENT_TYPES, ACHIEVEMENT_CATEGORIES, ACH_VERBS, ACH_TIMES, ACH_UNITS, ACH_ICON_POOL, achTypeOf, achRecipeOf, achDefaultIcon, isImageIcon, textCoverLines, UNCATEGORIZED, FEATURES, applicantLabel, reviewerInviteMessage, REVIEW_ROLES, REVIEW_ROLE_LABEL, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, shareMessage, lessonShareLine, lessonShareMessage, shareTitleLine, shareSeries, DUTY_LABELS, HQ_UNIT, TREASURE_COURSE_ID, TREASURE_TITLE, REVIEW_REASONS, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUP_INFO, SORT_GROUPS, STATS_ROLE_OPTIONS } from "../../../launch/src/contract";
 import { centralToken, refresh as refreshCentral } from "./central";
 
 export type {
