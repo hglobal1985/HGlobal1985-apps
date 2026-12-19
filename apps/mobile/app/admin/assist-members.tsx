@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { api, type AssistMe, type AssistMember, type AssistMembersAll } from "@/api/client";
 import { AssistEditSheet, scopeText } from "@/features/assist/assist-parts";
+import { MemberSheet } from "@/features/people/member-sheet";
 import { AssistTable, cellText, sortMembers, type Sort } from "@/features/assist/assist-table";
 import { useApi } from "@/state/session";
 import { useTheme } from "@/theme/theme";
@@ -38,6 +39,8 @@ export default function AssistMembersScreen() {
   const [rankGte, setRankGte] = useState(false);
   const [picking, setPicking] = useState<FKey | null>(null);
   const [open, setOpen] = useState<AssistMember | null>(null);
+  // 點一列先看共用的會員資訊面板（杜杜龍 2026-12-19），按「協助修改資料」才打開修改面板。
+  const [info, setInfo] = useState<AssistMember | null>(null);
   const [shown, setShown] = useState(PAGE);
   const seq = useRef(0);
   const scopes = me.data?.scopes ?? [];
@@ -161,7 +164,7 @@ export default function AssistMembersScreen() {
       ) : null}
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       {loading && data?.next ? <NoticeBox text={`已讀取 ${all.length} 位，還在繼續讀取其他會員…（讀完前排序、篩選只算已讀到的）`} /> : null}
-      {rows.length ? <AssistTable rows={rows.slice(0, shown)} sort={sort} onSort={setSort} onOpen={setOpen} /> : null}
+      {rows.length ? <AssistTable rows={rows.slice(0, shown)} sort={sort} onSort={setSort} onOpen={setInfo} /> : null}
       {rows.length > shown ? <Button variant="secondary" label={`再顯示 ${Math.min(PAGE, rows.length - shown)} 位`} onPress={() => setShown((n) => n + PAGE)} fullWidth /> : null}
       {loading ? <LoadingLadybug /> : null}
       {!loading && data && !rows.length ? <EmptyState icon="people-outline" title={all.length ? "沒有符合條件的會員" : "目前沒有負責的會員"} /> : null}
@@ -177,6 +180,16 @@ export default function AssistMembersScreen() {
             setPicking(null);
           }}
           onClose={() => setPicking(null)}
+        />
+      ) : null}
+      {info ? (
+        <MemberSheet
+          sub={info.memberId}
+          name={info.legalName || info.name}
+          avatarUrl={info.avatarUrl}
+          info={info}
+          onClose={() => setInfo(null)}
+          actions={<Button label="協助修改資料" icon="create-outline" onPress={() => (setOpen(info), setInfo(null))} fullWidth />}
         />
       ) : null}
       {open ? (

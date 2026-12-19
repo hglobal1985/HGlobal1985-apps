@@ -1,4 +1,5 @@
-import { router } from "expo-router";
+import { useState } from "react";
+import { MemberSheet } from "@/features/people/member-sheet";
 import { View } from "react-native";
 import { LOCKER_NAME, type LineBindRow } from "@/api/client";
 import { dateTime } from "@/features/format";
@@ -14,10 +15,10 @@ import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen
 export default function AdminLineBindsScreen() {
   const { member } = useSession();
   const ok = canUseSuperPage(member, "admin/line-binds");
+  const [see, setSee] = useState<{ sub: string; name: string } | null>(null);
   const { data, error, reload } = useApi<{ binds: LineBindRow[]; unbound: { memberSub: string; memberName: string }[] }>(ok ? "/admin/line-binds" : null);
   if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以使用" /></Screen>;
   if (!data) return <Screen header={false}>{error ? <ErrorView message={error} onRetry={reload} /> : <LoadingView />}</Screen>;
-  const open = (sub: string) => router.push({ pathname: "/people", params: { sub } });
   return (
     <Screen header={false}>
       <AppText variant="headline">已綁定 LINE（{data.binds.length}）</AppText>
@@ -33,7 +34,7 @@ export default function AdminLineBindsScreen() {
           <AppText>LINE 名稱：{b.lineName || "（沒有名稱）"}</AppText>
           <AppText variant="caption" tone="muted">綁定時間：{dateTime(b.boundAt)}・用 LINE 存了 {b.items} 個檔案{b.lastAt ? `・最近一次 ${dateTime(b.lastAt)}` : ""}</AppText>
           <View style={{ flexDirection: "row" }}>
-            <Button variant="ghost" label="看這位會員" icon="person-outline" onPress={() => open(b.memberSub)} />
+            <Button variant="ghost" label="看這位會員" icon="person-outline" onPress={() => setSee({ sub: b.memberSub, name: b.memberName })} />
           </View>
         </Card>
       ))}
@@ -42,10 +43,11 @@ export default function AdminLineBindsScreen() {
         <Card key={u.memberSub}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
             <AppText style={{ flex: 1 }} numberOfLines={1}>{u.memberName}</AppText>
-            <Button variant="ghost" label="看這位會員" onPress={() => open(u.memberSub)} />
+            <Button variant="ghost" label="看這位會員" onPress={() => setSee({ sub: u.memberSub, name: u.memberName })} />
           </View>
         </Card>
       ))}
+      {see ? <MemberSheet sub={see.sub} name={see.name} onClose={() => setSee(null)} /> : null}
     </Screen>
   );
 }

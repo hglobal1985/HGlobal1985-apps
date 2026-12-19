@@ -1,10 +1,9 @@
 import { MemberAvatar } from "@/features/avatar/member-avatar";
-import { ChannelBlock } from "@/features/people/person-card";
+import { MemberSheet } from "@/features/people/member-sheet";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, Image as RNImage, Modal, PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
-import { router } from "expo-router";
 import Svg, { Circle, Path } from "react-native-svg";
-import { api, LOCKER_NAME, resolveUrl, type AssistMe, type TeamLearning, type TeamLearningRow } from "@/api/client";
+import { api, resolveUrl, type AssistMe, type TeamLearning, type TeamLearningRow } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { useBackToClose } from "@/lib/back-close";
@@ -12,9 +11,8 @@ import { enterFullscreen, exitFullscreen } from "@/lib/fullscreen";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, EmptyState, Icon, LoadingLadybug, NoticeBox } from "@/ui";
+import { AppText, EmptyState, Icon, LoadingLadybug, NoticeBox } from "@/ui";
 import { AmwayIcon } from "@/ui/brand-icons";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { AV, AV_TOP, CELL_H, CELL_W, FOLD_H, FOLD_TOP, TEXT_TOP, buildTree, count, layout, pathTo, topRole, type Placed, type TreeNode } from "./team-tree";
 
@@ -462,12 +460,12 @@ export function TeamLearningBody() {
         <Modal visible animationType="none" onRequestClose={() => setFull(false)} statusBarTranslucent>
           <FullBack onClose={() => setFull(false)} />
           <View style={{ flex: 1, backgroundColor: c.background }}>{chart}</View>
-          {pick ? <TeamMemberSheet row={pick} onClose={() => setPick(null)} /> : null}
+          {pick ? <MemberSheet sub={pick.memberId} name={pick.name} avatarUrl={pick.avatarUrl} info={pick} onClose={() => setPick(null)} /> : null}
         </Modal>
       ) : (
         chart
       )}
-      {pick && !full ? <TeamMemberSheet row={pick} onClose={() => setPick(null)} /> : null}
+      {pick && !full ? <MemberSheet sub={pick.memberId} name={pick.name} avatarUrl={pick.avatarUrl} info={pick} onClose={() => setPick(null)} /> : null}
     </View>
   );
 }
@@ -581,78 +579,6 @@ const Bubble = memo(function Bubble({ p, level, lit, onOpen, onToggle }: { p: Pl
   );
 });
 
-type PersonLite = { avatar: string | null; rank: { rankLabel: string; rankBadge: string | null; rankBadgeArt?: TeamLearningRow["rankBadgeArt"] } | null; title?: string; code?: string | null; lockerPath?: string | null; sharer: { lessons: unknown[] } | null; learner: { learning: unknown[]; completed: unknown[]; comments: unknown[] } | null };
-/** 點圈圈：這位夥伴的資料卡（徽章、基本資料、各項總數、入口）。只顯示總數，不列清單；要看細節進個人頁。 */
-function TeamMemberSheet({ row, onClose }: { row: TeamLearningRow; onClose: () => void }) {
-  const { c } = useTheme();
-  const { data, error } = useApi<PersonLite>(`/people?sub=${encodeURIComponent(row.memberId)}`);
-  const avatar = data?.avatar || row.avatarUrl || "";
-  const go = (path: string) => (onClose(), router.push(path as never));
-  const info: [string, string][] = ([
-    ["中心", row.center ? centerTitle(row.center) : ""],
-    ["系統", row.system ?? ""],
-    ["上手白金", row.uplinePlatinum],
-    ["上手鑽石", row.uplineDiamond ?? ""],
-    ["會後會小組", row.afterMeetingGroup ?? ""],
-    ["加入", row.joinDate ? row.joinDate.slice(0, 4) + " 年" : ""],
-    ["職稱", (row.jobTitle ?? []).join("、")],
-    ["職務", (row.roles ?? []).join("、")],
-  ] as [string, string][]).filter((x) => x[1]);
-  const stat = (label: string, n: number | undefined) => (
-    <View style={[styles.stat, { borderColor: c.border }]}>
-      <AppText variant="headline" style={{ fontWeight: "800" }}>{n ?? "…"}</AppText>
-      <AppText variant="caption" tone="muted">{label}</AppText>
-    </View>
-  );
-  return (
-    <BottomSheet onClose={onClose}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-        <Face uri={avatar} size={64} c={c} sub={row.memberId} name={row.name} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText variant="headline" numberOfLines={1}>{row.name}</AppText>
-          <AppText variant="callout" numberOfLines={1} style={{ color: c.accentText, fontWeight: "700" }}>{data?.rank?.rankLabel || row.rankLabel || "（未填獎銜）"}</AppText>
-        </View>
-        {data?.rank?.rankBadge || row.rankBadge ? <StaticRankBadge url={(data?.rank?.rankBadge || row.rankBadge)!} art={data?.rank?.rankBadge ? data.rank.rankBadgeArt : row.rankBadgeArt} label={data?.rank?.rankLabel || row.rankLabel} /> : null}
-      </View>
-      {/* 加好友＋訂閱＋訂閱數：全站共用同一份（杜杜龍 2026-12-18）。 */}
-      <ChannelBlock sub={row.memberId} onLeave={onClose} />
-      <SheetScroll>
-        <View style={{ gap: space.md }}>
-          <View style={{ flexDirection: "row", gap: space.sm }}>
-            {stat("學習中", data?.learner?.learning.length ?? (data ? 0 : undefined))}
-            {stat("已完成", data?.learner?.completed.length ?? (data ? 0 : undefined))}
-            {stat("上台", data?.sharer?.lessons.length ?? (data ? 0 : undefined))}
-            {stat("留言", data?.learner?.comments.length ?? (data ? 0 : undefined))}
-          </View>
-          {error && !data ? <NoticeBox tone="warning" text={error} /> : null}
-          {info.length ? (
-            <View style={[styles.infoBox, { borderColor: c.border }]}>
-              <AppText variant="callout" style={{ fontWeight: "800" }}>會員基本資料</AppText>
-              {info.map(([k, v]) => (
-                <View key={k} style={{ flexDirection: "row", gap: space.sm }}>
-                  <AppText tone="muted" style={{ width: 92 }}>{k}</AppText>
-                  <AppText style={{ flex: 1 }}>{v}</AppText>
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </View>
-      </SheetScroll>
-      <View style={{ flexDirection: "row", gap: space.sm }}>
-        <View style={{ flex: 1 }}>
-          <Button label="個人頁" icon="person-outline" onPress={() => go(`/people?sub=${encodeURIComponent(row.memberId)}`)} fullWidth />
-        </View>
-        {/* 沒有儲存櫃的人：按鈕保持顯示、灰色（不能用的功能不隱藏）。 */}
-        <View style={{ flex: 1 }}>
-          <Button variant="secondary" label={`檔案庫`} icon="file-tray-full-outline" disabled={!data?.lockerPath} onPress={() => go(`/${data!.lockerPath}`)} fullWidth />
-        </View>
-      </View>
-      <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>上台記錄、留言與學習清單在「個人頁」；檔案庫＝他的{LOCKER_NAME}{data && !data.lockerPath ? "（他還沒有儲存櫃）" : ""}。</AppText>
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
-    </BottomSheet>
-  );
-}
-
 const styles = StyleSheet.create({
   // 組織圖沒有外框、和頁面同底色，整頁剩下的高度都是圖（杜杜龍 2026-12-12）。
   view: { flex: 1, overflow: "hidden" },
@@ -666,6 +592,4 @@ const styles = StyleSheet.create({
   // 右下角工具：圖示＋小字說明（看得懂每一顆是做什麼的）。
   tools: { position: "absolute", right: space.sm, bottom: space.sm, gap: 6 },
   tool: { width: 58, height: 46, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center", gap: 1 },
-  stat: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: radius.md, paddingVertical: space.sm, alignItems: "center", gap: 2 },
-  infoBox: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 6 },
 });

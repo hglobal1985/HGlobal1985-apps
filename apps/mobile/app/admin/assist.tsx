@@ -99,7 +99,7 @@ function HelpersTab({ helpers, onOpen, onAdd, onReload }: { helpers: AssistHelpe
       {!helpers.length ? <EmptyState icon="people-outline" title="還沒有指定任何窗口" body="中心審核員會自動負責自己的中心。" /> : null}
       {helpers.map((h) => (
         <Pressable key={h.memberId} accessibilityRole="button" accessibilityLabel={`修改${h.legalName || h.name}負責的範圍`} onPress={() => onOpen(h)} style={[styles.row, { borderColor: c.border, backgroundColor: c.surface }]}>
-          <PersonLine memberSub={h.memberId} name={h.name} legalName={h.legalName} avatarUrl={h.avatarUrl} center={h.center} extra={<AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{h.scopes.map(scopeText).join("\n") || "沒有範圍"}</AppText>} />
+          <PersonLine tapInfo memberSub={h.memberId} name={h.name} legalName={h.legalName} avatarUrl={h.avatarUrl} center={h.center} extra={<AppText variant="caption" style={{ color: c.accentText, fontWeight: "700" }}>{h.scopes.map(scopeText).join("\n") || "沒有範圍"}</AppText>} />
           <Icon name="create-outline" size={22} color={c.accentText} />
         </Pressable>
       ))}
