@@ -20,7 +20,7 @@ import { RoleAvatar } from "./role-avatars";
 import { LineChat } from "./line-chat";
 import { FindBar, FindHeader } from "./chat-find";
 import { HomeFindResults } from "./chat-home-find";
-import { ChatTopBar, TopTitle, chatNav, useChatNav } from "./chat-topbar";
+import { ChatTopBar, ChatTopFrame, TopTitle, chatNav, useChatNav } from "./chat-topbar";
 import { takeReturnTab } from "./chat-return";
 
 // 分類、中心／會後會、未讀數放在共用工具列（chat-topbar.tsx），聊天室也看得到同一份。
@@ -297,7 +297,7 @@ export function ChatHome() {
   if (finding)
     return (
       <View style={{ flex: 1 }}>
-        <Screen noPull top={findTop} gutter={0} gap={0}>
+        <Screen noPull header={false} topBar={<ChatTopFrame>{findTop}</ChatTopFrame>} gutter={0} gap={0}>
           <HomeFindResults q={fq} tab={tab} people={[...convs.map((v) => v.peer), ...rest]} roles={tab === "all" ? ROLE_ROWS.map((r) => ({ tab: r.tab, name: CHAT_TAB_LABEL[r.tab] })) : []} onRole={(t) => (endFind(), setTab(t))} onPerson={(p) => { const v = convs.find((x) => x.peer.sub === p.sub); if (v) router.push(`/chat/${v.id}` as never); else void openPerson(p); }} />
         </Screen>
         <FindBar pos={0} total={0} onOlder={() => undefined} onNewer={() => undefined} />
@@ -305,7 +305,7 @@ export function ChatHome() {
     );
   return (
     <>
-      <Screen noPull scrollerRef={scroller} top={top} gutter={0} gap={0}>
+      <Screen noPull header={false} scrollerRef={scroller} topBar={<ChatTopFrame>{top}</ChatTopFrame>} gutter={0} gap={0}>
         <PushReminder />
         {!home ? (
           error ? <ErrorView message={error} onRetry={() => void load()} /> : <LoadingView />

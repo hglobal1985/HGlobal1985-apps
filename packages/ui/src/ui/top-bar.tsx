@@ -85,12 +85,17 @@ function ShadowStrips() {
 }
 
 const TAB_ROOTS = new Set(["/", "/courses", "/learning", "/notices", "/me"]);
+/**
+ * 自己畫上方工具列、沒有堆疊標題列的頁面（Stack.Screen headerShown:false）：不疊這條陰影。
+ * 杜杜龍 2026-12-19 回報聊天室工具列中間多一條陰影（就是這條陰影疊在聊天室自己的工具列上）。新增 headerShown:false 的頁面要加進來。
+ */
+const NO_STACK_HEADER = /^\/(chat\/(\d+|secretary)|recipe\/)/;
 
 /** 全站頁面堆疊標題列的下緣陰影（放在根版面，疊在所有頁面內容上）。五個主分頁與登入中繼頁沒有堆疊標題列，不顯示。 */
 export function TopBarShadow() {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  if (TAB_ROOTS.has(path) || path.startsWith("/auth")) return null;
+  if (TAB_ROOTS.has(path) || path.startsWith("/auth") || NO_STACK_HEADER.test(path)) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + barHeight, zIndex: 20 }}>
       <ShadowStrips />

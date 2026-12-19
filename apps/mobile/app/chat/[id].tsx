@@ -14,7 +14,7 @@ import { uploadLockerFiles } from "@/features/locker/locker-upload";
 import { startUploadTask } from "@/features/upload/upload-tasks";
 import { leavePage } from "@/lib/nav-trail";
 import { backToChatHome } from "@/features/chat/chat-return";
-import { ChatTopBar, TopTitle } from "@/features/chat/chat-topbar";
+import { ChatTopBar, ChatTopFrame, TopTitle } from "@/features/chat/chat-topbar";
 import { MsgMenu, type MsgAction } from "@/features/chat/chat-msg-menu";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { useSession } from "@/state/session";
@@ -396,10 +396,11 @@ function ChatRoom() {
     // 聊天室不要「往下拉就重新整理」（杜杜龍 2026-12-18）：往上翻舊訊息時很容易誤觸。
     <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
       <Stack.Screen options={{ headerShown: false }} />
-      {finding ? <FindHeader value={fq} onChange={setFq} onBack={endFind} top={insets.top} /> : (
+      {/* 上方工具列外框和聊天其他畫面同一個 ChatTopFrame（杜杜龍 2026-12-19：不要陰影，和「AI助理(網友留言)」一樣）。 */}
+      <ChatTopFrame>
+      {finding ? <FindHeader value={fq} onChange={setFq} onBack={endFind} /> : (
       // 上方工具列和聊天首頁一模一樣（杜杜龍 2026-12-18），只有左邊「聊天▾」換成對方的名字＋獎銜徽章圖；按分類膠囊＝回聊天首頁那個分類。
       <ChatTopBar
-        top={insets.top}
         current={null}
         onTab={(t) => (sec ? leavePage("/chat/secretary") : backToChatHome(Number(id), t))}
         onSearch={() => room && setFinding(true)}
@@ -418,6 +419,7 @@ function ChatRoom() {
         }
       />
       )}
+      </ChatTopFrame>
       {!room ? (
         <View style={{ flex: 1, backgroundColor: cc.dark ? cc.room : "#FFFFFF" }}>{error ? <ErrorView message={error} onRetry={back} /> : <LoadingView />}</View>
       ) : (

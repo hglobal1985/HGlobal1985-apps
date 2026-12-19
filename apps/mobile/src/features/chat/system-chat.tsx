@@ -1,7 +1,6 @@
 import { router, type Href } from "expo-router";
 import { Fragment, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { api, isCommentNotice, type HomeworkNotices, type Notice } from "@/api/client";
 import { noticeTarget } from "@/features/format";
 import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
@@ -9,7 +8,6 @@ import { useMyTasks } from "@/features/notices/task-list";
 import { useTaskChatItems } from "./task-bubbles";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
-import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
@@ -17,6 +15,7 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { clockLabel, dayKey, dayLabel, useChatColors } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
+import { ChatTopFrame } from "./chat-topbar";
 import { CHAT_MSGS_ID, useNoBrowserLongPress } from "./chat-no-select";
 import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-find";
 
@@ -33,9 +32,7 @@ import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } fro
  *   這幾種不會在「系統」分類重複出現；一樣不能回覆、打開＝已讀。待辦與審核紀錄只在「系統」。
  */
 export function SystemChat({ kind, top, banner, find = null }: { /** system＝系統通知；comment＝留言類通知。 */ kind: "system" | "comment"; /** 聊天頁上方的工具列與分類膠囊。 */ top: ReactNode; /** 開啟手機通知的提醒（聊天頁共用）。 */ banner?: ReactNode; /** 放大鏡搜尋中的文字（null＝沒在搜尋；杜杜龍 2026-12-18）。 */ find?: string | null }) {
-  const { c } = useTheme();
   const cc = useChatColors();
-  const insets = useSafeAreaInsets();
   const big = useModeProfile().bigLayout; // 至尊模式：字放大
   const fs = big ? 20 : 16;
   const { invalidate } = useSession();
@@ -121,7 +118,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
 
   return (
     <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
-      <View style={[styles.top, { backgroundColor: c.background, borderBottomColor: c.border, paddingTop: insets.top + space.sm }]}>{top}</View>
+      <ChatTopFrame>{top}</ChatTopFrame>
       <ScrollView
         ref={scroller}
         nativeID={CHAT_MSGS_ID}
@@ -196,6 +193,3 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   );
 }
 
-const styles = StyleSheet.create({
-  top: { paddingBottom: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 5 },
-});

@@ -5,7 +5,7 @@ import { api, CHAT_SECRETARY_NAME, type ChatConv, type ChatHome } from "@/api/cl
 import { ConvRow } from "@/features/chat/chat-home";
 import { FindHeader } from "@/features/chat/chat-find";
 import { backToChatHome } from "@/features/chat/chat-return";
-import { ChatTopBar, TopTitle } from "@/features/chat/chat-topbar";
+import { ChatTopBar, ChatTopFrame, TopTitle } from "@/features/chat/chat-topbar";
 import { space } from "@/theme/tokens";
 import { Button, EmptyState, ErrorView, LoadingView, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -63,7 +63,7 @@ export default function ChatSecretaryBox() {
     <ChatTopBar current={null} onTab={(t) => backToChatHome(0, t)} onSearch={() => setFinding(true)} title={<TopTitle name="秘書信箱" onBack={() => backToChatHome(0)} />} />
   );
   return (
-    <Screen noPull top={top} gutter={0} gap={0}>
+    <Screen noPull header={false} topBar={<ChatTopFrame>{top}</ChatTopFrame>} gutter={0} gap={0}>
       {/* 秘書群發（杜杜龍 2026-12-18）：一鍵發同一則訊息給全體或篩選的會員。 */}
       <View style={{ paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm }}>
         <Button variant="secondary" icon="megaphone-outline" label="群發訊息給會員" onPress={() => router.push("/chat/broadcast" as never)} fullWidth />
