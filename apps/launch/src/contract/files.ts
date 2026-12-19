@@ -101,6 +101,8 @@ export type FileItem = LockerItem & {
   expireOn?: string;
   /** 已經過期（只有管理員會看到過期的檔案）。 */
   expired?: boolean;
+  /** 搜尋時：檔名、備註、來源都沒有這個詞，是「內容」（逐字稿、摘要、文件內文、圖片裡的字）符合。 */
+  inText?: boolean;
 };
 export type FileSort = "new" | "old" | "name" | "big" | "hot";
 export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小", hot: "最多人看" };
@@ -160,6 +162,36 @@ export const FILE_LOG_LABEL: Record<FileLogAction, string> = { upload: "上傳",
 export type FileLogRow = { id: number; itemId: string; name: string; action: FileLogAction; detail: string; byName: string; at: string };
 /** 快到期／已到期的檔案（管理頁）。daysLeft＝還有幾天（負的＝過期幾天）。 */
 export type FileExpiring = { id: string; name: string; expireOn: string; expired: boolean; daysLeft: number };
+/** 第七批：文件內文最多存幾個字；搜尋要幾個字以上才找內容。 */
+export const FM_TEXT_MAX = 20_000;
+export const FM_SEARCH_TEXT_MIN = 2;
+/**
+ * 照文字（檔名、內文）建議品牌（第七批）：品牌名稱拆成一個一個詞（「紐崔萊 Nutrilite」→ 紐崔萊、Nutrilite），文字裡出現其中一個就建議。
+ * 中文詞兩個字以上、英文數字三個字以上才算（太短容易誤中）；不分大小寫；最多建議 3 個。不用 AI：不花額度、同樣的檔名永遠同樣的結果。
+ */
+export function suggestBrands(brands: readonly { id: string; name: string }[], text: string): string[] {
+  const hay = text.toLowerCase();
+  const out: string[] = [];
+  for (const b of brands) {
+    const words = b.name.toLowerCase().split(/[\s/／、，,()（）｜|·・\-–—_]+/).filter((w) => (/^[\x00-\x7f]+$/.test(w) ? w.length >= 3 : [...w].length >= 2));
+    if (words.some((w) => hay.includes(w))) out.push(b.id);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+/**
+ * 把文件裡一小段一小段的字接起來（第七批）。PDF 常常「一個字一段」、簡報同一句話也會因為字型不同被切成好幾段：
+ * 中文之間**直接相連**（不然「益 生 菌」會搜不到「益生菌」），只有前後都是英文或數字時才補一個空白（不然英文單字會黏在一起）。
+ */
+export function glueText(parts: readonly string[]): string {
+  let out = "";
+  for (const p of parts) {
+    if (!p) continue;
+    if (/[A-Za-z0-9]$/.test(out) && /^[A-Za-z0-9]/.test(p)) out += " ";
+    out += p;
+  }
+  return out;
+}
 /** 到期前幾天通知設定到期日的人（第六批）。 */
 export const FM_EXPIRE_NOTICE_DAYS = 7;
 /** 用量統計（管理頁，第六批）：各分類、各品牌的檔案數、大小、觀看；近 30 天最多人看的檔案。一個檔案掛好幾個品牌時每個品牌都算。 */

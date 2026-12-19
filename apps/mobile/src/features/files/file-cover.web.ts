@@ -12,11 +12,11 @@ import { probe } from "@/features/locker/locker-upload.web";
 export type CoverInfo = { cover: Blob | null; width: number; height: number; durationSec: number; pages: number };
 const NONE: CoverInfo = { cover: null, width: 0, height: 0, durationSec: 0, pages: 0 };
 
-type Entry = { name: string; method: number; csize: number; off: number };
+export type Entry = { name: string; method: number; csize: number; off: number };
 const u16 = (d: DataView, o: number) => d.getUint16(o, true);
 const u32 = (d: DataView, o: number) => d.getUint32(o, true);
 /** 讀壓縮檔的目錄（只讀檔案最後面那一小段，幾 GB 的 .key 也只讀幾百 KB）。 */
-async function zipEntries(file: Blob): Promise<Entry[]> {
+export async function zipEntries(file: Blob): Promise<Entry[]> {
   const tailLen = Math.min(file.size, 66_000);
   const tail = new DataView(await file.slice(file.size - tailLen).arrayBuffer());
   let e = -1;
@@ -34,7 +34,7 @@ async function zipEntries(file: Blob): Promise<Entry[]> {
   }
   return out;
 }
-async function zipRead(file: Blob, en: Entry): Promise<Blob | null> {
+export async function zipRead(file: Blob, en: Entry): Promise<Blob | null> {
   if (en.csize > 40_000_000) return null;
   const head = new DataView(await file.slice(en.off, en.off + 30).arrayBuffer());
   if (head.byteLength < 30 || u32(head, 0) !== 0x04034b50) return null;

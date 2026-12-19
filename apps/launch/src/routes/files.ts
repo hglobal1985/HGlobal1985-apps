@@ -1,9 +1,9 @@
 /** 行動大學 API 路由：檔案總管（杜杜龍 2026-12-19 第一階段，規則見 docs/rules/file-manager.md）。單一檔案頁、留言、讚、逐字稿沿用 /locker/item… 那一套（routes/locker.ts）。 */
 import type { Handler } from "../api-core.ts";
-import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileList, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
+import { FILE_TYPES, FM_BATCH_MAX, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
 import { fail, readJson, type Ctx } from "../core/base.ts";
 import { runScan, scanStatus } from "../core/files-scan.ts";
-import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
+import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
 import type { FileExpiring, FileFolder, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
@@ -33,16 +33,27 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const type = (FILE_TYPES as readonly string[]).includes(p.get("type") ?? "") ? (p.get("type") as FileType) : null;
       const sort = (["new", "old", "name", "big", "hot"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
       const folderId = str(p.get("folder"), 40);
-      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q: str(p.get("q"), 60), sort, cursor: p.get("cursor") });
+      const q = str(p.get("q"), 60);
+      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q, sort, cursor: p.get("cursor") });
+      // 搜尋：標出「檔名沒有這個詞、是內容符合」的檔案（畫面會寫「內容符合」）。管理員另外把備註與來源也算成看得到的字。
+      const ql = q.toLowerCase();
+      const noteOf = new Map<string, string>();
+      if (ql && access.edit && rows.length) {
+        for (let i = 0; i < rows.length; i += 80) {
+          const ch = rows.slice(i, i + 80).map((r) => r.id);
+          for (const r of (await ctx.db.prepare(`SELECT item_id, note || ' ' || source AS t FROM file_meta WHERE item_id IN (${ch.map(() => "?").join(", ")})`).bind(...ch).all<{ item_id: string; t: string }>()).results) noteOf.set(r.item_id, r.t.toLowerCase());
+        }
+      }
+      const mark = (items: FileItem[]): FileItem[] => (ql ? items.map((it) => (it.name.toLowerCase().includes(ql) || (noteOf.get(it.id) ?? "").includes(ql) ? it : { ...it, inText: true })) : items);
       if (folderId) {
         // 資料夾頁：看不到這個資料夾（或上面某一層）＝找不到。
         const view = await folderView(ctx, folderId, access);
         if (!view) return fail(404, "not_found", "找不到這個資料夾，或你沒有權限看");
-        return { items: await toFileItems(ctx, rows, access.edit), next, can: { manage: access.edit }, ...(p.get("cursor") ? {} : { folder: view }) };
+        return { items: mark(await toFileItems(ctx, rows, access.edit)), next, can: { manage: access.edit }, ...(p.get("cursor") ? {} : { folder: view }) };
       }
       // 未分類只給管理員整理用。
       if (brand === "" && !access.edit) return { items: [], next: null, can: { manage: false }, brand: null };
-      return { items: await toFileItems(ctx, rows, access.edit), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
+      return { items: mark(await toFileItems(ctx, rows, access.edit)), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
     },
   ],
   [
@@ -143,6 +154,16 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const it = (await fileRow(ctx.db, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       await restoreVersion(ctx.env, ctx.db, it, vid!, { sub: s.sub, name: s.name });
       return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/files\/items\/([\w-]{1,40})\/text$/,
+    // 第七批：存文件內文（上傳時瀏覽器讀出來的，給搜尋用）。
+    async (ctx, [id]) => {
+      await requireFileManager(ctx);
+      const it = (await fileRow(ctx.db, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      return { ok: true, chars: await saveFileText(ctx.db, it.id, (await readJson<{ text?: unknown }>(ctx.req)).text) };
     },
   ],
   [

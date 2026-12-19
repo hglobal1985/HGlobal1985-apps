@@ -496,3 +496,54 @@ test("檔案總管第六批：到期前通知設定的人（只通知一次、�
   assert.equal(sim[0]!.why, "name");
   assert.deepEqual(sim[0]!.items.map((x) => x.id).sort(), [a.id, b.id].sort());
 });
+
+test("檔案總管第七批：搜尋涵蓋文件內文與逐字稿、照檔名建議品牌", async () => {
+  const { env, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  const a = (await upload(admin, bytes("簡報檔本體"), { name: "說明會.pptx", mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" })) as { id: string };
+  const b = (await upload(admin, bytes("錄音檔本體"), { name: "分享.mp3", mime: "audio/mpeg" })) as { id: string };
+  const find = async (q: string, token = student) => (await call<FileList>("GET", `/files/list?q=${encodeURIComponent(q)}`, token)).data.items.map((i) => [i.name, !!i.inText]);
+
+  // 文件內文：只有管理員能存；存了就搜得到，而且標示「內容符合」
+  assert.equal((await call("PUT", `/files/items/${a.id}/text`, student, { text: "偷改" })).status, 403);
+  const saved = await call<{ chars: number }>("PUT", `/files/items/${a.id}/text`, admin, { text: "  益生菌\n\n的 三大   好處  " });
+  assert.equal(saved.data.chars, "益生菌 的 三大 好處".length, "空白收成一格");
+  assert.deepEqual(await find("益生菌"), [["說明會.pptx", true]]);
+  assert.deepEqual(await find("說明會"), [["說明會.pptx", false]], "檔名符合的不標");
+  assert.deepEqual(await find("菌"), [], "一個字不找內文");
+  assert.deepEqual(await find("100%"), [], "萬用字元當成一般的字");
+
+  // 逐字稿與摘要
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO locker_transcripts (item_id, owner_sub, member_sub, status, summary) VALUES (?, 'fm-library', 'demo-admin', 'done', '談事業願景')").bind(b.id),
+    env.DB.prepare("INSERT INTO locker_transcript_parts (item_id, part, text) VALUES (?, 1, '今天要分享的是紐崔萊蛋白素')").bind(b.id),
+  ]);
+  assert.deepEqual(await find("蛋白素"), [["分享.mp3", true]]);
+  assert.deepEqual(await find("事業願景"), [["分享.mp3", true]]);
+  await env.DB.prepare("UPDATE locker_transcripts SET enabled = 0 WHERE item_id = ?").bind(b.id).run();
+  assert.deepEqual(await find("蛋白素"), [], "逐字稿關掉就不找");
+
+  // 清掉內文；永久刪除時一起清
+  await call("PUT", `/files/items/${a.id}/text`, admin, { text: "" });
+  assert.deepEqual(await find("益生菌"), []);
+  await call("PUT", `/files/items/${a.id}/text`, admin, { text: "益生菌" });
+  await call("POST", "/files/trash", admin, { ids: [a.id] });
+  await call("POST", "/files/admin/trash/purge", admin, { ids: [a.id] });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_text").first<{ n: number }>())!.n, 0);
+
+  // 照檔名建議品牌
+  const { suggestBrands } = await import("../src/contract/files.ts");
+  const brands = [{ id: "n", name: "紐崔萊 Nutrilite" }, { id: "a", name: "雅芝 Artistry" }, { id: "x", name: "XS" }];
+  assert.deepEqual(suggestBrands(brands, "2026 nutrilite 新品.pdf"), ["n"]);
+  assert.deepEqual(suggestBrands(brands, "雅芝保養＋紐崔萊.key"), ["n", "a"]);
+  assert.deepEqual(suggestBrands(brands, "xs 能量飲.mp4"), [], "太短的詞不算，避免誤中");
+  assert.deepEqual(suggestBrands(brands, "會議紀錄.docx"), []);
+});
+
+test("檔案總管第七批：文件裡一小段一小段的字，中文直接相連、英文之間補空白", async () => {
+  const { glueText } = await import("../src/contract/files.ts");
+  assert.equal(glueText(["益", "生", "菌", "的", " ", "好處"]), "益生菌的 好處");
+  assert.equal(glueText(["Probiotic", "benefits", "2026", "新品"]), "Probiotic benefits 2026新品");
+  assert.equal(glueText(["", "獎金", "制度"]), "獎金制度");
+});

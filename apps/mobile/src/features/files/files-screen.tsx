@@ -186,7 +186,7 @@ export function FilesScreen() {
   const search = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 46, borderRadius: radius.pill, borderWidth: 2, borderColor: c.accent, backgroundColor: c.surface, paddingHorizontal: 14 }}>
       <Icon name="search-outline" size={20} color={c.accent} />
-      <TextInput accessibilityLabel="搜尋檔案" value={q} onChangeText={setQ} placeholder={brandKey && brandKey !== "all" ? `在「${brandName}」裡找檔名、備註` : "搜尋全部品牌的檔名、備註"} placeholderTextColor={c.textMuted} returnKeyType="search" style={[{ flex: 1, minWidth: 0, fontSize: 16, color: c.text, paddingVertical: 8 }, WEB ? ({ outlineStyle: "none" } as object) : null]} />
+      <TextInput accessibilityLabel="搜尋檔案" value={q} onChangeText={setQ} placeholder={brandKey && brandKey !== "all" ? `在「${brandName}」裡找檔名、內文、逐字稿` : "搜尋檔名、內文、逐字稿"} placeholderTextColor={c.textMuted} returnKeyType="search" style={[{ flex: 1, minWidth: 0, fontSize: 16, color: c.text, paddingVertical: 8 }, WEB ? ({ outlineStyle: "none" } as object) : null]} />
       {q ? (
         <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋" hitSlop={10} onPress={() => setQ("")}>
           <Icon name="close-circle" size={20} color={c.textMuted} />
@@ -242,7 +242,7 @@ export function FilesScreen() {
               }
               meta={
                 <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {[it.expired ? "已過期" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
+                  {[it.expired ? "已過期" : "", it.inText ? "內容符合" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
                 </AppText>
               }
               actions={manage ? <Icon name={audIcon(it.aud) as never} size={18} color={c.textMuted} /> : undefined}

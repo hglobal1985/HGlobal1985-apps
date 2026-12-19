@@ -11,7 +11,7 @@ import { useBackToClose } from "@/lib/back-close";
  */
 export const isPdfItem = (it: { name: string; mime?: string }) => /\.(pdf|ai)$/i.test(it.name) || it.mime === "application/pdf";
 
-type PdfPage = { getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: object) => { promise: Promise<void>; cancel: () => void } };
+type PdfPage = { getViewport: (o: { scale: number }) => { width: number; height: number }; render: (o: object) => { promise: Promise<void>; cancel: () => void }; getTextContent: () => Promise<{ items: { str?: string; hasEOL?: boolean }[] }> };
 type PdfDoc = { numPages: number; getPage: (n: number) => Promise<PdfPage>; destroy: () => void };
 type PdfLib = { getDocument: (o: object) => { promise: Promise<PdfDoc> } };
 const W = () => window as unknown as { __hgPdf?: PdfLib };
@@ -61,6 +61,32 @@ export async function pdfCoverOf(file: Blob): Promise<{ cover: Blob | null; page
     }
   } catch {
     return { cover: null, pages: 0 };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** 檔案總管上傳時用（第七批）：讀出還在電腦裡的 PDF 前幾頁的文字（給搜尋用），回傳一小段一小段的字（PDF 常常一個字一段，由呼叫端接起來）；讀不出來回空的。 */
+export async function pdfTextOf(file: Blob, maxPages: number, maxChars: number): Promise<string[]> {
+  const url = URL.createObjectURL(file);
+  try {
+    const doc = await (await loadLib()).getDocument({ url, cMapUrl: "/pdfjs/cmaps/", cMapPacked: true }).promise;
+    try {
+      const out: string[] = [];
+      let n = 0;
+      for (let pg = 1; pg <= Math.min(doc.numPages, maxPages) && n < maxChars; pg++) {
+        for (const it of (await (await doc.getPage(pg)).getTextContent()).items) {
+          if (it.str) (out.push(it.str), (n += it.str.length));
+          if (it.hasEOL) out.push(" ");
+        }
+        out.push(" ");
+      }
+      return out;
+    } finally {
+      doc.destroy();
+    }
+  } catch {
+    return [];
   } finally {
     URL.revokeObjectURL(url);
   }

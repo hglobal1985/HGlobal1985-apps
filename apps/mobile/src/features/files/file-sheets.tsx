@@ -1,13 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_AUD_ORDER, FM_NO_BRAND_NAME, type FileAud, type FileBrand, type LockerRule } from "@/api/client";
+import { FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_AUD_ORDER, FM_NO_BRAND_NAME, suggestBrands, type FileAud, type FileBrand, type LockerRule } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { CustomLevelSheet } from "@/features/locker/custom-level-sheet";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Button, Icon, NoticeBox, SheetRow } from "@/ui";
+import { AppText, Button, Check, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { uploadLibraryFiles, uploadSummary, type FileUploadStep } from "./file-upload";
@@ -85,6 +85,9 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { 
 export function FileUploadSheet({ files, brands, defaultBrands, replace, folder, onClose, onDone }: { files: File[]; brands: FileBrand[]; defaultBrands: string[]; replace?: { id: string; name: string }; /** 上傳到這個資料夾：誰看得到預設跟資料夾一樣。 */ folder?: { id: string; aud: FileAud; rule?: LockerRule | null }; onClose: () => void; onDone: (ids: string[]) => void }) {
   const { c } = useTheme();
   const [ids, setIds] = useState(defaultBrands);
+  // 第七批：檔名裡有品牌名稱的，那個檔案自動加上那個品牌（每個檔案各看各的檔名；可以關掉）。換新版不動品牌。
+  const [auto, setAuto] = useState(true);
+  const [hints] = useState(() => (replace ? [] : files.map((f) => ({ file: f.name, names: suggestBrands(brands, f.name).map((x) => brands.find((b) => b.id === x)?.name ?? "").filter(Boolean) })).filter((h) => h.names.length)));
   const [aud, setAud] = useState<{ a: FileAud; rule?: LockerRule }>(folder ? { a: folder.aud, rule: folder.rule ?? undefined } : { a: FILE_AUD_DEFAULT });
   const [pickAud, setPickAud] = useState(false);
   const [step, setStep] = useState<FileUploadStep | null>(null);
@@ -93,7 +96,7 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, folder,
     const ac = new AbortController();
     setCtl(ac);
     setStep({ label: "準備中…", pct: null });
-    const r = await uploadLibraryFiles(replace ? files.slice(0, 1) : files, { brands: ids, aud: aud.a, rule: aud.rule, replace: replace?.id, folder: folder?.id }, setStep, ac.signal);
+    const r = await uploadLibraryFiles(replace ? files.slice(0, 1) : files, { brands: ids, aud: aud.a, rule: aud.rule, replace: replace?.id, folder: folder?.id, ...(auto && hints.length ? { autoBrands: brands } : {}) }, setStep, ac.signal);
     setCtl(null);
     if (ac.signal.aborted) return flashText("已取消上傳（已經傳完的部分會保留，下次選同一個檔案會接著傳）"), onClose();
     flashText(uploadSummary(r, !!replace));
@@ -116,6 +119,9 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, folder,
             <BrandChecks brands={brands} value={ids} onChange={setIds} />
           </SheetScroll>
           <SheetRow leading={<Icon name={audIcon(aud.a) as never} size={22} color={c.accent} />} title={`誰看得到：${audTitle(aud.a)}`} subtitle={FILE_AUD_LABEL[aud.a].sub} onPress={() => setPickAud(true)} />
+          {/* 不能用的保持顯示、灰色：檔名裡都沒有品牌名稱時這一格是灰的。 */}
+          <Check label="照檔名自動加上品牌" value={auto && hints.length > 0} disabled={!hints.length} onChange={setAuto} />
+          <AppText variant="caption" tone="muted" numberOfLines={3}>{hints.length ? hints.slice(0, 3).map((h) => `${h.file} → ${h.names.join("、")}`).join("；") + (hints.length > 3 ? `…等 ${hints.length} 個` : "") : "這批檔案的檔名裡沒有品牌名稱。"}</AppText>
           <AppText variant="caption" tone="muted">已經在檔案總管裡的檔案不會重複儲存（只會把上面勾的品牌加上去）。</AppText>
         </>
       )}

@@ -4,7 +4,7 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_TYPES, fileAudOf, fileLevelOf, fileTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
 import { cleanLockerRule, lockerKindOf, lockerYoutubeId, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
@@ -91,6 +91,15 @@ const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand =
 // ---------- 清單 ----------
 
 export type ListOpts = { /** 資料夾編號（只列這一層的檔案）；不給＝不限。 */ folder?: string | null; /** 品牌編號；''＝未分類；null＝全部。 */ brand: string | null; type: FileType | null; q: string; sort: FileSort; cursor: string | null; limit?: number };
+/** 內容符合搜尋（四個 ?：圖片辨識的字、文件內文、AI 摘要、逐字稿）。 */
+const TEXT_HIT_SQL = `i.ocr_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM file_text ft WHERE ft.item_id = i.id AND ft.body LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcripts lt WHERE lt.item_id = i.id AND lt.enabled = 1 AND lt.summary LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcripts lt JOIN locker_transcript_parts lp ON lp.item_id = lt.item_id WHERE lt.item_id = i.id AND lt.enabled = 1 AND lp.text LIKE ? ESCAPE '\\')`;
+/** 存文件內文（上傳時瀏覽器讀出來的）：空白收成一格、最多 FM_TEXT_MAX 字；空的＝清掉。 */
+export async function saveFileText(db: D1Database, itemId: string, raw: unknown): Promise<number> {
+  const body = (typeof raw === "string" ? raw : "").replace(/\s+/g, " ").trim().slice(0, FM_TEXT_MAX);
+  if (!body) return (await db.prepare("DELETE FROM file_text WHERE item_id = ?").bind(itemId).run(), 0);
+  await db.prepare("INSERT INTO file_text (item_id, body, at) VALUES (?, ?, ?) ON CONFLICT(item_id) DO UPDATE SET body = excluded.body, at = excluded.at").bind(itemId, body, nowIso()).run();
+  return body.length;
+}
 const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 /**
  * 列出檔案：照品牌／分類／搜尋字過濾、排序、翻頁，並且只回這個人看得到的。
@@ -109,7 +118,13 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   if (o.folder) (where.push("m.folder_id = ?"), args.push(o.folder));
   if (o.type) (where.push("m.ftype = ?"), args.push(o.type));
   const q = o.q.trim().slice(0, 60);
-  if (q) (where.push("(i.name LIKE ? ESCAPE '\\' OR m.note LIKE ? ESCAPE '\\' OR m.source LIKE ? ESCAPE '\\')"), args.push(likeArg(q), likeArg(q), likeArg(q)));
+  if (q) {
+    const l = likeArg(q);
+    // 第七批：兩個字以上也找內容——圖片辨識出來的字、文件內文（file_text）、AI 摘要與逐字稿（逐字稿被關掉的不找）。一個字只找檔名／備註／來源（一個字去掃全部內文太慢、結果也太雜）。
+    const deep = [...q].length >= FM_SEARCH_TEXT_MIN;
+    where.push(`(i.name LIKE ? ESCAPE '\\' OR m.note LIKE ? ESCAPE '\\' OR m.source LIKE ? ESCAPE '\\'${deep ? ` OR ${TEXT_HIT_SQL}` : ""})`);
+    args.push(l, l, l, ...(deep ? [l, l, l, l] : []));
+  }
   const tcol = byBrand ? "b.sort_at" : "i.created_at";
   const keyset = o.sort === "new" || o.sort === "old";
   const order = o.sort === "new" ? `${tcol} DESC, i.id DESC` : o.sort === "old" ? `${tcol} ASC, i.id ASC` : o.sort === "name" ? "i.name COLLATE NOCASE ASC, i.id ASC" : o.sort === "hot" ? "i.views DESC, i.id ASC" : "i.bytes DESC, i.id ASC";
@@ -557,6 +572,7 @@ export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: L
     for (const h of new Set([t.blob_hash, ...versions.map((v) => v.blob_hash)])) await releaseBlob(env, db, h);
     // 每天的統計跟著刪；操作紀錄留著（誰在什麼時候永久刪了什麼，查得到）。
     await db.prepare("DELETE FROM file_stat_days WHERE item_id = ?").bind(id).run().catch(() => undefined);
+    await db.prepare("DELETE FROM file_text WHERE item_id = ?").bind(id).run().catch(() => undefined);
     logs.push({ itemId: id, name: nameOf(t.row), action: "purge", detail: by ? "" : "回收桶滿 30 天自動清除" });
     n++;
   }

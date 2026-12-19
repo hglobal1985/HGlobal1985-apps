@@ -1,6 +1,7 @@
-import { api, apiUpload, FM_FILE_MAX_MB, UPLOAD_CANCELLED, type FileAud, type FileUploadStart } from "@/api/client";
+import { api, apiUpload, FM_FILE_MAX_MB, suggestBrands, UPLOAD_CANCELLED, type FileAud, type FileUploadStart } from "@/api/client";
 import type { LockerRule } from "@/api/client";
 import { coverOf } from "./file-cover";
+import { textOf } from "./file-text";
 import { hashFile } from "./sha256";
 
 /**
@@ -8,9 +9,9 @@ import { hashFile } from "./sha256";
  * 1. 先在瀏覽器算出「內容指紋」→ 問伺服器有沒有這個檔案。**已經有的不用再傳**（只把這次勾的品牌加上去）；在回收桶的直接還原。
  * 2. 沒有的才上傳：切成一段一段傳，每段失敗自動再試；**中斷了（斷線、關掉頁面）下次再選同一個檔案會從上次那一段接著傳**。
  * 3. 傳完伺服器自己再算一次指紋核對，對不上就作廢。
- * 4. 最後補上封面圖（影片擷取一格、PDF 第一頁、Keynote／簡報的預覽圖）。
+ * 4. 最後補上封面圖（影片擷取一格、PDF 第一頁、Keynote／簡報的預覽圖），以及文件內文（給搜尋用，見 file-text.web.ts）。
  */
-export type FileUploadMeta = { brands: string[]; aud: FileAud; rule?: LockerRule; /** 換新版：要換掉的那個檔案編號。 */ replace?: string; /** 放進哪個資料夾。 */ folder?: string };
+export type FileUploadMeta = { brands: string[]; aud: FileAud; rule?: LockerRule; /** 換新版：要換掉的那個檔案編號。 */ replace?: string; /** 放進哪個資料夾。 */ folder?: string; /** 有給＝每個檔案照自己的檔名再加上品牌（檔名裡有品牌名稱的）；給全部品牌。 */ autoBrands?: readonly { id: string; name: string }[] };
 export type FileUploadStep = { label: string; pct: number | null };
 export type FileUploadResult = { added: number; dup: number; restored: number; same: number; errors: string[]; ids: string[] };
 
@@ -25,7 +26,7 @@ export async function uploadLibraryFiles(files: File[], meta: FileUploadMeta, on
       if (f.size > FM_FILE_MAX_MB * 1024 * 1024) throw Error(`「${f.name}」超過單檔上限 ${Math.round(FM_FILE_MAX_MB / 1024)}GB`);
       onStep({ label: `比對中${tag}：${f.name}`, pct: 0 });
       const hash = await hashFile(f, (p) => onStep({ label: `比對中${tag}：${f.name}`, pct: p }), signal);
-      const base = { hash, size: f.size, name: f.name, mime: f.type, brands: meta.brands, aud: meta.aud, rule: meta.rule, ...(meta.replace ? { replace: meta.replace } : {}), ...(meta.folder ? { folder: meta.folder } : {}) };
+      const base = { hash, size: f.size, name: f.name, mime: f.type, brands: meta.autoBrands && !meta.replace ? [...new Set([...meta.brands, ...suggestBrands(meta.autoBrands, f.name)])] : meta.brands, aud: meta.aud, rule: meta.rule, ...(meta.replace ? { replace: meta.replace } : {}), ...(meta.folder ? { folder: meta.folder } : {}) };
       const st = await api<FileUploadStart>("POST", "/files/upload/start", base);
       if (st.state === "dup") (out.dup++, out.ids.push(st.id));
       else if (st.state === "restored") (out.restored++, out.ids.push(st.id));
@@ -60,6 +61,9 @@ export async function uploadLibraryFiles(files: File[], meta: FileUploadMeta, on
         }
         if (st.state === "instant" && (extra.pages || extra.durationSec)) await api("PUT", `/locker/items/${id}`, extra).catch(() => undefined);
         if (info.cover) await api("PUT", `/locker/items/${id}/thumb`, info.cover).catch(() => undefined);
+        // 第七批：把文件內文（PDF、PowerPoint、Word、Excel、純文字）讀出來存給搜尋用；讀不出來或存不進去都不擋上傳。換新版時也重讀（沒有文字就清掉舊的）。
+        const text = await textOf(f);
+        if (text || meta.replace) await api("PUT", `/files/items/${id}/text`, { text }).catch(() => undefined);
         out.added++;
         out.ids.push(id);
       }
