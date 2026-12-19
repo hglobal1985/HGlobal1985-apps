@@ -58,13 +58,35 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** 一張報名審核卡片（待辦頁與聊天頁「系統」分類共用；聊天頁照報名時間排進對話，杜杜龍 2026-12-19）。 */
+export function ReviewCard({ o, onChanged }: { o: MyTasks["reviews"][number]; onChanged: () => void }) {
+  const tag = reviewTag(o);
+  return (
+    <Card style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+        <Pill label={tag.label} tone={tag.tone} />
+        {o.centerLabel ? <Pill label={o.centerLabel} tone="accent" /> : null}
+        {!o.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        <PersonLine name={o.memberName} legalName={o.legalName} avatarUrl={o.memberAvatar} center={o.centerLabel} size={40} />
+      </View>
+      <AppText variant="headline">{titleOf(o)}</AppText>
+      <AppText variant="callout" tone="muted">
+        免費報名｜報名 {md(o.createdAt)}
+      </AppText>
+      <QuickReview order={o} onDone={onChanged} />
+    </Card>
+  );
+}
+
 export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: { tasks: MyTasks | null | undefined; central: CentralReviews | null | undefined; onCentralChanged: () => void; onChanged: () => void; /** 聊天頁「系統」分類：中央申請與已處理改成聊天泡泡（杜杜龍 2026-12-18）。 */ chat?: { fs: number } }) {
   const mine = tasks?.mine ?? [];
   const reviews = tasks?.reviews ?? [];
   const recipes = tasks?.recipes ?? [];
   const comments = tasks?.comments ?? 0;
   const centralOn = !!central?.available && pendingCentral(central).length > 0 && !chat;
-  const empty = !mine.length && !reviews.length && !recipes.length && !comments && !centralOn;
+  const empty = !mine.length && !(reviews.length && !chat) && !recipes.length && !comments && !centralOn;
   if (tasks && empty)
     return (
       <Card style={{ alignItems: "center", gap: space.xs, paddingVertical: space.lg }}>
@@ -96,28 +118,10 @@ export function TaskList({ tasks, central, onCentralChanged, onChanged, chat }: 
           })}
         </Section>
       ) : null}
-      {reviews.length ? (
+      {/* 聊天頁「系統」分類：報名審核卡片改由系統聊天畫面照報名時間排進對話（杜杜龍 2026-12-19），這裡不列。 */}
+      {reviews.length && !chat ? (
         <Section title={`報名審核（${reviews.length}）`}>
-          {reviews.map((o) => {
-            const tag = reviewTag(o);
-            return (
-              <Card key={o.id} style={{ gap: 6 }}>
-                <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                  <Pill label={tag.label} tone={tag.tone} />
-                  {o.centerLabel ? <Pill label={o.centerLabel} tone="accent" /> : null}
-                  {!o.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
-                </View>
-                <View style={{ flexDirection: "row" }}>
-                  <PersonLine name={o.memberName} legalName={o.legalName} avatarUrl={o.memberAvatar} center={o.centerLabel} size={40} />
-                </View>
-                <AppText variant="headline">{titleOf(o)}</AppText>
-                <AppText variant="callout" tone="muted">
-                  免費報名｜報名 {md(o.createdAt)}
-                </AppText>
-                <QuickReview order={o} onDone={onChanged} />
-              </Card>
-            );
-          })}
+          {reviews.map((o) => <ReviewCard key={o.id} o={o} onChanged={onChanged} />)}
         </Section>
       ) : null}
       {/* 聊天頁「系統」分類：中央申請改由系統聊天畫面和其他通知一起照時間排（useCentralChatItems，杜杜龍 2026-12-19），這裡不列。 */}

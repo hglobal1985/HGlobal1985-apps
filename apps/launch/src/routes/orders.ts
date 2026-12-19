@@ -175,6 +175,8 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central" || !mayReview(s.roles)) return { available: false, scope: null, reviews: [] };
       const res = await centralReviews(s.token);
+      // 自己提出的申請不會出現在自己的審核清單（杜杜龍 2026-12-19：測試帳號換教育中心，自己也收到要審核的卡片）；任何人都不能審核自己的申請。
+      res.reviews = res.reviews.filter((r) => r.member_id !== s.sub);
       // 申請人的本名與上手白金／鑽石（中央即時提供、不保存；任何一項讀不到就不顯示那一項）。
       const subs = res.reviews.map((r) => r.member_id).filter((x): x is string => !!x);
       if (subs.length) {
