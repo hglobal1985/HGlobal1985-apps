@@ -16,7 +16,7 @@ import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSee
 const MB = 1024 * 1024;
 const nowIso = () => new Date().toISOString();
 const I_COLS = ITEM_COLS.split(", ").map((c) => `i.${c}`).join(", ");
-export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number };
+export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number; fm_folder?: string };
 type MetaRow = { item_id: string; ftype: string; aud: string; ver: number; pages: number; note: string; source: string; told: number; ver_by: string | null; ver_name: string; ver_at: string | null; updated_at: string };
 
 // ---------- 誰可以做什麼 ----------
@@ -74,7 +74,7 @@ async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<F
   return v;
 }
 /** 這個人「照分類」看得到哪幾種（自訂條件的要逐筆看，這裡只算給管理員）。 */
-function audsFor(ctx: Ctx, access: Access): FileAud[] {
+export function audsFor(ctx: Ctx, access: Access): FileAud[] {
   if (access.edit) return ["public", "members", "platinum", "custom", "admin"];
   const out: FileAud[] = ["public"];
   if (ctx.session) out.push("members");
@@ -85,7 +85,7 @@ const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand =
 
 // ---------- 清單 ----------
 
-export type ListOpts = { /** 品牌編號；''＝未分類；null＝全部。 */ brand: string | null; type: FileType | null; q: string; sort: FileSort; cursor: string | null; limit?: number };
+export type ListOpts = { /** 資料夾編號（只列這一層的檔案）；不給＝不限。 */ folder?: string | null; /** 品牌編號；''＝未分類；null＝全部。 */ brand: string | null; type: FileType | null; q: string; sort: FileSort; cursor: string | null; limit?: number };
 const likeArg = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 /**
  * 列出檔案：照品牌／分類／搜尋字過濾、排序、翻頁，並且只回這個人看得到的。
@@ -100,6 +100,7 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   const where: string[] = [byBrand ? "b.brand_id = ?" : "i.owner_sub = ?"];
   const args: unknown[] = [byBrand ? o.brand : FM_OWNER];
   if (!acc.edit) where.push(`m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")})`);
+  if (o.folder) (where.push("m.folder_id = ?"), args.push(o.folder));
   if (o.type) (where.push("m.ftype = ?"), args.push(o.type));
   const q = o.q.trim().slice(0, 60);
   if (q) (where.push("(i.name LIKE ? ESCAPE '\\' OR m.note LIKE ? ESCAPE '\\' OR m.source LIKE ? ESCAPE '\\')"), args.push(likeArg(q), likeArg(q), likeArg(q)));
@@ -120,7 +121,7 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
     const a = [...args];
     if (after) (w.push(o.sort === "new" ? `(${tcol} < ? OR (${tcol} = ? AND i.id < ?))` : `(${tcol} > ? OR (${tcol} = ? AND i.id > ?))`), a.push(after.t, after.t, after.id));
     const take = Math.min(200, limit * 2);
-    const sql = `SELECT ${I_COLS}, m.ftype, m.aud, m.ver, m.pages, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
+    const sql = `SELECT ${I_COLS}, m.ftype, m.aud, m.ver, m.pages, m.folder_id AS fm_folder, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
     const { results } = await ctx.db.prepare(sql).bind(...a).all<FileRow & { sort_t: string }>();
     more = results.length === take;
     for (const r of results) {
@@ -152,7 +153,7 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[]): Promise<FileItem[]
     for (const r of b.results) brands.set(r.item_id, [...(brands.get(r.item_id) ?? []), r.brand_id]);
     for (const r of u.results) uses.set(r.item_id, r.n);
   }
-  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0 })));
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "" })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */
@@ -173,7 +174,7 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
         .prepare("SELECT (SELECT COUNT(*) FROM file_meta) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM file_blobs) AS bytes, (SELECT COALESCE(SUM(bytes), 0) FROM file_scan WHERE status = 'dup') AS saved, (SELECT COUNT(*) FROM file_trash) AS trash")
         .first<{ files: number; bytes: number; saved: number; trash: number }>()
     : null;
-  return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows), ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
+  return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows), folders: [], ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
 }
 /** 單一品牌（給品牌頁的標題、訂閱鈕）。 */
 export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<FileBrand | null> {
@@ -186,7 +187,7 @@ export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<F
 
 // ---------- 新增項目 ----------
 
-export type NewFileItem = { blob: BlobRow; name: string; mime: string; by: { sub: string; name: string }; brands: string[]; level: string; rule: string | null; aud: FileAud; width?: number; height?: number; durationSec?: number; pages?: number; note?: string; source?: string; /** 已經通知過（盤點舊檔進來的不通知訂閱者）。 */ told?: boolean };
+export type NewFileItem = { blob: BlobRow; name: string; mime: string; by: { sub: string; name: string }; brands: string[]; level: string; rule: string | null; aud: FileAud; width?: number; height?: number; durationSec?: number; pages?: number; note?: string; source?: string; /** 已經通知過（盤點舊檔進來的不通知訂閱者）。 */ told?: boolean; /** 放進哪個資料夾。 */ folder?: string };
 const int = (v: unknown, max = 1_000_000) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
 /**
  * 新增一個項目，檔案本體指向底層檔案庫的那一份。用一句「這份內容還在才新增」的 SQL，避免剛好同時被清掉。
@@ -207,7 +208,7 @@ export async function createFileItem(db: D1Database, o: NewFileItem): Promise<st
     .run();
   if (!res.meta?.changes) return null;
   await db.batch([
-    db.prepare("INSERT INTO file_meta (item_id, ftype, aud, pages, note, source, told, ver_by, ver_name, ver_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, fileTypeOf(name, mime), o.aud, int(o.pages, 100000), (o.note ?? "").slice(0, FM_NOTE_MAX), (o.source ?? "").slice(0, 200), o.told ? 1 : 0, o.by.sub, o.by.name.slice(0, 50), at),
+    db.prepare("INSERT INTO file_meta (item_id, ftype, aud, pages, note, source, told, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, fileTypeOf(name, mime), o.aud, int(o.pages, 100000), (o.note ?? "").slice(0, FM_NOTE_MAX), (o.source ?? "").slice(0, 200), o.told ? 1 : 0, o.by.sub, o.by.name.slice(0, 50), at, o.folder ?? ""),
     ...brandStmts(db, id, o.brands, at),
   ]);
   forgetFileCounts();
@@ -217,7 +218,7 @@ export async function createFileItem(db: D1Database, o: NewFileItem): Promise<st
 // ---------- 上傳：指紋比對＋分段續傳 ----------
 
 type UploadRow = { id: string; hash: string; r2_key: string; upload_id: string; size: number; chunk: number; mime: string; by_sub: string };
-export type UploadMeta = { name: string; mime: string; brands: string[]; level: string; rule: string | null; aud: FileAud; width?: number; height?: number; durationSec?: number; pages?: number; note?: string; source?: string; /** 換新版：要換掉的那個項目。 */ replace?: string };
+export type UploadMeta = { name: string; mime: string; brands: string[]; level: string; rule: string | null; aud: FileAud; width?: number; height?: number; durationSec?: number; pages?: number; note?: string; source?: string; /** 換新版：要換掉的那個項目。 */ replace?: string; /** 放進哪個資料夾。 */ folder?: string };
 /**
  * 開始上傳：先用瀏覽器算好的內容指紋比對——
  * 1. 檔案總管已經有這個檔案 → 不再存一份，把這次勾的品牌加上去（dup）。
@@ -323,17 +324,17 @@ async function finishWithBlob(ctx: Ctx, s: Session, blob: BlobRow, meta: UploadM
     await replaceVersion(ctx.env, ctx.db, cur, blob, meta, { sub: s.sub, name: s.name });
     return cur.id;
   }
-  return createFileItem(ctx.db, { blob, name: meta.name, mime: meta.mime, by: { sub: s.sub, name: s.name }, brands: meta.brands, level: meta.level, rule: meta.rule, aud: meta.aud, width: meta.width, height: meta.height, durationSec: meta.durationSec, pages: meta.pages, note: meta.note, source: meta.source });
+  return createFileItem(ctx.db, { blob, name: meta.name, mime: meta.mime, by: { sub: s.sub, name: s.name }, brands: meta.brands, level: meta.level, rule: meta.rule, aud: meta.aud, width: meta.width, height: meta.height, durationSec: meta.durationSec, pages: meta.pages, note: meta.note, source: meta.source , folder: meta.folder });
 }
 /** 新增連結（YouTube、網頁）：不佔空間，同一個網址只存一次。 */
-export async function addFileLink(ctx: Ctx, s: Session, url: string, name: string, meta: Pick<UploadMeta, "brands" | "level" | "rule" | "aud">): Promise<string> {
+export async function addFileLink(ctx: Ctx, s: Session, url: string, name: string, meta: Pick<UploadMeta, "brands" | "level" | "rule" | "aud" | "folder">): Promise<string> {
   const id = (await addLockerLink(ctx.db, { owner: FM_OWNER, by: { sub: s.sub, name: s.name }, source: "upload", url, name, level: meta.level as never })) ?? fail(500, "save_failed", "沒有存成功，請再試一次");
   const it = (await fileRow(ctx.db, id))!;
   const at = nowIso();
   const video = !!lockerYoutubeId(it) || /(facebook\.com|fb\.watch|instagram\.com)/i.test(it.url ?? "");
   await ctx.db.batch([
     ctx.db.prepare("UPDATE locker_items SET level_rule = ?, channel_told = 1, stamp_status = 'skip' WHERE id = ?").bind(meta.rule, id),
-    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "doc", meta.aud, s.sub, s.name.slice(0, 50), at),
+    ctx.db.prepare("INSERT INTO file_meta (item_id, ftype, aud, ver_by, ver_name, ver_at, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, video ? "video" : "doc", meta.aud, s.sub, s.name.slice(0, 50), at, meta.folder ?? ""),
     ...brandStmts(ctx.db, id, meta.brands, it.created_at),
   ]);
   forgetFileCounts();
@@ -589,7 +590,17 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
   const subRows = ids.length ? (await db.prepare(`SELECT brand_id, COUNT(*) AS n, SUM(member_sub = ?) AS mine FROM brand_subs WHERE brand_id IN (${inMarks(ids.length)}) GROUP BY brand_id`).bind(me, ...ids).all<{ brand_id: string; n: number; mine: number }>()).results : [];
   const subOf = new Map(subRows.map((r) => [r.brand_id, r]));
   const vers: FileVersion[] = await Promise.all((versions?.results ?? []).map(async (v) => ({ id: v.id, ver: v.ver, name: v.name, bytes: v.bytes, byName: v.by_name, uploadedAt: v.uploaded_at, replacedAt: v.replaced_at, url: await rawUrl(ctx.env, v.r2_key, { name: v.name, download: true }) })));
+  // 所在的資料夾（由外到內的名稱；最多往上找 8 層）。
+  const folderId = (meta as { folder_id?: string } | null)?.folder_id ?? "";
+  const names: string[] = [];
+  for (let id = folderId, i = 0; id && i < 8; i++) {
+    const f = await db.prepare("SELECT name, parent_id FROM file_folders WHERE id = ?").bind(id).first<{ name: string; parent_id: string }>().catch(() => null);
+    if (!f) break;
+    names.unshift(f.name);
+    id = f.parent_id;
+  }
   return {
+    ...(names.length ? { folder: { id: folderId, path: names.join(" › ") } } : {}),
     aud: fileAudOf(it.level, cleanLockerRule(it.level_rule)),
     ftype: (FILE_TYPES as readonly string[]).includes(meta?.ftype ?? "") ? (meta!.ftype as FileType) : fileTypeOf(it.name, it.mime),
     brands: ids.flatMap((id) => {

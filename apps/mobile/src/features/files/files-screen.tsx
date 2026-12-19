@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { api, FILE_SORT_LABEL, FILE_TYPE_LABEL, FILE_TYPES, FM_NAME, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileHome, type FileItem, type FileList, type FileSort, type FileType, type LockerItem } from "@/api/client";
+import { api, FILE_SORT_LABEL, FILE_TYPE_LABEL, FILE_TYPES, FM_NAME, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileType, type LockerItem } from "@/api/client";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
@@ -20,6 +20,7 @@ import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingLadybug, Loa
 import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { AudSheet, BrandSheet, FileUploadSheet, audIcon, audTitle } from "./file-sheets";
+import { FolderCrumbs, FolderHead, FolderMenu, FolderPickSheet, FolderRows, folderHref } from "./file-folders";
 import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./file-util";
 
 /**
@@ -37,7 +38,7 @@ const WEB = Platform.OS === "web";
 
 /** 一頁一頁讀清單；key 變了就從頭讀。快到底時會先把下一批讀好（操作要絲滑）。 */
 function useFileList(key: string | null) {
-  const [state, setState] = useState<{ key: string | null; items: FileItem[]; next: string | null; brand: FileBrand | null; manage: boolean; loading: boolean; error: string | null }>({ key: null, items: [], next: null, brand: null, manage: false, loading: false, error: null });
+  const [state, setState] = useState<{ key: string | null; items: FileItem[]; next: string | null; brand: FileBrand | null; folder: FileFolderView | null; manage: boolean; loading: boolean; error: string | null }>({ key: null, items: [], next: null, brand: null, folder: null, manage: false, loading: false, error: null });
   const seq = useRef(0);
   const busy = useRef(false);
   const load = useCallback(
@@ -45,12 +46,12 @@ function useFileList(key: string | null) {
       if (!key) return;
       const id = ++seq.current;
       busy.current = true;
-      setState((s) => (cursor ? { ...s, loading: true } : { ...s, key, loading: true, error: null, ...(s.key === key ? {} : { items: [], next: null }) }));
+      setState((s) => (cursor ? { ...s, loading: true } : { ...s, key, loading: true, error: null, ...(s.key === key ? {} : { items: [], next: null, folder: null }) }));
       api<FileList>("GET", `/files/list?${key}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`).then(
         (r) => {
           if (id !== seq.current) return;
           busy.current = false;
-          setState((s) => ({ key, items: cursor ? [...s.items, ...r.items.filter((x) => !s.items.some((y) => y.id === x.id))] : r.items, next: r.next, brand: cursor ? s.brand : (r.brand ?? null), manage: r.can.manage, loading: false, error: null }));
+          setState((s) => ({ key, items: cursor ? [...s.items, ...r.items.filter((x) => !s.items.some((y) => y.id === x.id))] : r.items, next: r.next, brand: cursor ? s.brand : (r.brand ?? null), folder: cursor ? s.folder : (r.folder ?? null), manage: r.can.manage, loading: false, error: null }));
         },
         (e: Error) => {
           if (id !== seq.current) return;
@@ -89,8 +90,9 @@ function NearEnd({ onNear, active }: { onNear: () => void; active: boolean }) {
 export function FilesScreen() {
   const { c } = useTheme();
   const { member } = useSession();
-  const p = useLocalSearchParams<{ brand?: string }>();
+  const p = useLocalSearchParams<{ brand?: string; folder?: string }>();
   const brandKey = typeof p.brand === "string" && p.brand ? p.brand : null; // null＝首頁；"all"＝全部檔案；"none"＝未分類
+  const folderKey = typeof p.folder === "string" && p.folder ? p.folder : null; // 資料夾頁（第三批）
   const home = useApi<FileHome>("/files/home");
   const [q, setQ] = useState("");
   const [qNow, setQNow] = useState(""); // 停下來 300 毫秒才送出搜尋
@@ -104,8 +106,8 @@ export function FilesScreen() {
   const [w, setW] = useState(0);
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3;
   // 清單：品牌頁，或首頁有搜尋字（搜尋全部品牌）。
-  const listing = !!brandKey || !!qNow;
-  const listKey = listing ? [brandKey && brandKey !== "all" ? `brand=${encodeURIComponent(brandKey)}` : "", type === "all" ? "" : `type=${type}`, qNow ? `q=${encodeURIComponent(qNow)}` : "", `sort=${sort}`].filter(Boolean).join("&") : null;
+  const listing = !!brandKey || !!folderKey || !!qNow;
+  const listKey = listing ? [folderKey && !qNow ? `folder=${encodeURIComponent(folderKey)}` : "", brandKey && brandKey !== "all" ? `brand=${encodeURIComponent(brandKey)}` : "", type === "all" ? "" : `type=${type}`, qNow ? `q=${encodeURIComponent(qNow)}` : "", `sort=${sort}`].filter(Boolean).join("&") : null;
   const list = useFileList(listKey);
   const manage = !!home.data?.can.manage;
   const brands = home.data?.brands ?? [];
@@ -115,7 +117,8 @@ export function FilesScreen() {
   // 多選（只有管理員）
   const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort">(null);
+  const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo">(null);
+  const fview = folderKey && !qNow ? list.folder : null;
   const [files, setFiles] = useState<File[] | null>(null);
   useEffect(() => setSel(null), [listKey]);
   const items = listing ? list.items : (home.data?.recent ?? []);
@@ -137,6 +140,7 @@ export function FilesScreen() {
   const acts: SelectAct[] = [
     { key: "brand", label: "品牌", icon: "pricetags-outline", onPress: () => setSheet("brand") },
     { key: "aud", label: "權限", icon: "eye-outline", onPress: () => setSheet("aud") },
+    { key: "folder", label: "資料夾", icon: "folder-outline", onPress: () => setSheet("moveTo") },
     {
       key: "share",
       label: "分享",
@@ -174,7 +178,7 @@ export function FilesScreen() {
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), refresh()), (e: Error) => flashText(e.message));
   };
 
-  const header = <PageHeader title={brandKey ? brandName || FM_NAME : FM_NAME} path={filesHref(brandKey)} backTo={brandKey ? "/files" : "/courses"} />;
+  const header = folderKey ? <PageHeader title={list.folder?.self.name || FM_NAME} path={folderHref(folderKey)} backTo={folderHref(list.folder?.self.parentId)} /> : <PageHeader title={brandKey ? brandName || FM_NAME : FM_NAME} path={filesHref(brandKey)} backTo={brandKey ? "/files" : "/courses"} />;
   if (!home.data) return <Screen>{header}{home.error ? <ErrorView message={home.error} onRetry={home.reload} /> : <LoadingView />}</Screen>;
 
   const search = (
@@ -268,10 +272,18 @@ export function FilesScreen() {
                   </Pressable>
                 </View>
               ) : null}
+              {/* 資料夾頁（第三批）：路徑、資料夾名稱與設定、子資料夾。 */}
+              {fview ? (
+                <>
+                  <FolderCrumbs view={fview} />
+                  <FolderHead view={fview} manage={manage} onMenu={() => setSheet("folderMenu")} />
+                  <FolderRows folders={fview.children} manage={manage} />
+                </>
+              ) : null}
               {tools}
               {list.error && !list.items.length ? <ErrorView message={list.error} onRetry={list.reload} /> : null}
               {!list.fresh || (list.loading && !list.items.length) ? <LoadingLadybug /> : null}
-              {list.fresh && !list.loading && !list.items.length && !list.error ? <EmptyState icon="folder-open-outline" title={qNow ? `找不到「${qNow}」` : type === "all" ? "這裡還沒有檔案" : `還沒有${FILE_TYPE_LABEL[type]}`} body={manage && !qNow ? "按右下角的＋上傳檔案。" : undefined} /> : null}
+              {list.fresh && !list.loading && !list.items.length && !list.error ? <EmptyState icon="folder-open-outline" title={qNow ? `找不到「${qNow}」` : type === "all" ? (fview?.children.length ? "這一層沒有檔案，請點上面的資料夾" : "這裡還沒有檔案") : `還沒有${FILE_TYPE_LABEL[type]}`} body={manage && !qNow ? "按右下角的＋上傳檔案。" : undefined} /> : null}
               {list.fresh && list.items.length ? body(list.items) : null}
               <NearEnd onNear={list.more} active={!!list.next} />
               {list.next ? list.loading ? <LoadingLadybug /> : WEB ? null : <Button variant="secondary" label="載入更多" onPress={list.more} fullWidth /> : null}
@@ -298,6 +310,12 @@ export function FilesScreen() {
                     : null;
                 })()}
               </View>
+              {home.data.folders?.length ? (
+                <>
+                  <AppText variant="headline">資料夾</AppText>
+                  <FolderRows folders={home.data.folders} manage={manage} />
+                </>
+              ) : null}
               {home.data.recent.length ? (
                 <>
                   <AppText variant="headline">最近上傳</AppText>
@@ -317,9 +335,12 @@ export function FilesScreen() {
           )}
         </View>
       </Screen>
-      {manage && !sel ? <AddMaterialFab kinds={["upload", "link"]} onPick={(k) => (k === "upload" ? void pick() : setSheet("link"))} /> : null}
-      {files ? <FileUploadSheet files={files} brands={brands} defaultBrands={curBrand ? [curBrand.id] : []} onClose={() => setFiles(null)} onDone={refresh} /> : null}
-      {sheet === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={200} withUrl note="YouTube 影片、網頁都可以；同一個網址只會存一次。" saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/files/links", { url, name, brands: curBrand ? [curBrand.id] : [] }), flashText("已新增連結"), refresh())} /> : null}
+      {manage && !sel ? <AddMaterialFab kinds={brandKey ? ["upload", "link"] : ["upload", "link", "folder"]} onPick={(k) => (k === "upload" ? void pick() : k === "folder" ? setSheet("newFolder") : setSheet("link"))} /> : null}
+      {files ? <FileUploadSheet files={files} brands={brands} defaultBrands={curBrand ? [curBrand.id] : []} folder={fview ? { id: fview.self.id, aud: fview.self.aud, rule: fview.self.rule } : undefined} onClose={() => setFiles(null)} onDone={refresh} /> : null}
+      {sheet === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={200} withUrl note="YouTube 影片、網頁都可以；同一個網址只會存一次。" saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/files/links", { url, name, brands: curBrand ? [curBrand.id] : [], ...(fview ? { folder: fview.self.id } : {}) }), flashText("已新增連結"), refresh())} /> : null}
+      {sheet === "newFolder" ? <NameSheet title={fview ? `在「${fview.self.name}」裡新增資料夾` : "新增資料夾"} label="資料夾名稱" max={40} note={fview ? "誰看得到，預設跟這個資料夾一樣。" : "預設全部會員看得到；建立後可以在資料夾的「設定」裡改。"} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/files/folders", { name, parent: fview?.self.id ?? "" }), flashText("已新增資料夾"), refresh())} /> : null}
+      {sheet === "folderMenu" && fview ? <FolderMenu view={fview} onClose={() => setSheet(null)} onChanged={refresh} /> : null}
+      {sheet === "moveTo" ? <FolderPickSheet title={`${picked.length} 個檔案搬到哪個資料夾？`} rootLabel="不放在資料夾裡" onClose={() => setSheet(null)} onPick={(id, path) => void doBatch({ folder: id }, id ? `已搬到「${path}」` : "已移出資料夾")} /> : null}
       {sheet === "aud" ? <AudSheet title={`${picked.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(a, rule) => (setSheet(null), void doBatch({ aud: a, rule }, `已把 ${picked.length} 個檔案改成「${audTitle(a)}」`))} /> : null}
       {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上品牌`} brands={brands} initial={[]} hint="勾的品牌會加到選取的檔案上（原本的品牌不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上品牌")} /> : null}
     </View>

@@ -246,3 +246,43 @@ test("檔案總管：課程的教材／附件用連結引用檔案（不再存�
   page = (await call<LockerItemPage>("GET", `/locker/item/${fileId}`, admin)).data;
   assert.deepEqual(page.library!.uses.map((u) => u.where.split(" · ").pop()), ["教材"]);
 });
+
+test("檔案總管：資料夾——多層、看不到的進不去、改資料夾權限套用到裡面全部檔案、刪資料夾不刪檔案", async () => {
+  const { env, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  assert.equal((await call("POST", "/files/folders", student, { name: "x" })).status, 403);
+  const top = (await call<{ id: string }>("POST", "/files/folders", admin, { name: "產品" })).data.id;
+  const sub = (await call<{ id: string }>("POST", "/files/folders", admin, { name: "簡報", parent: top })).data.id;
+  assert.equal((await call("POST", "/files/folders", admin, { name: "簡報", parent: top })).status, 409); // 同一層不能同名
+  assert.equal((await call("PUT", `/files/folders/${top}`, admin, { parent: sub })).status, 400); // 不能搬進自己裡面
+  // 上傳進資料夾：沒指定權限就跟資料夾一樣（預設全部會員）
+  const a = (await upload(admin, bytes("in sub"), { name: "a.pdf", mime: "application/pdf", folder: sub })) as { id: string };
+  const b = (await upload(admin, bytes("in top"), { name: "b.pdf", mime: "application/pdf", folder: top })) as { id: string };
+  const c = (await upload(admin, bytes("no folder"), { name: "c.pdf", mime: "application/pdf" })) as { id: string };
+  let home = (await call<FileHome>("GET", "/files/home", student)).data;
+  assert.deepEqual(home.folders.map((f) => [f.name, f.count, f.subs]), [["產品", 1, 1]]);
+  let page = (await call<FileList>("GET", `/files/list?folder=${sub}`, student)).data;
+  assert.deepEqual(page.items.map((x) => x.name), ["a.pdf"]);
+  assert.deepEqual(page.folder!.path.map((x) => x.name), ["產品"]);
+  assert.equal((await call<LockerItemPage>("GET", `/locker/item/${a.id}`, student)).data.library!.folder!.path, "產品 › 簡報");
+  // 把上層改成「只有管理員」：裡面（含子資料夾）的檔案一起變，會員看不到資料夾也看不到檔案；不在資料夾裡的不受影響
+  const put = await call<{ files: number }>("PUT", `/files/folders/${top}`, admin, { aud: "admin" });
+  assert.equal(put.data.files, 2);
+  home = (await call<FileHome>("GET", "/files/home", student)).data;
+  assert.equal(home.folders.length, 0);
+  assert.equal((await call("GET", `/files/list?folder=${sub}`, student)).status, 404);
+  assert.equal((await call("GET", `/locker/item/${a.id}`, student)).status, 403);
+  assert.deepEqual((await call<FileList>("GET", "/files/list", student)).data.items.map((x) => x.name), ["c.pdf"]);
+  // 搬檔案進資料夾（權限不變）、再刪掉資料夾：檔案與子資料夾移到上一層，檔案都還在
+  assert.equal((await call<{ count: number }>("POST", "/files/batch", admin, { ids: [c.id], folder: sub })).data.count, 1);
+  assert.equal((await call<FileList>("GET", `/files/list?folder=${sub}`, admin)).data.items.length, 2);
+  assert.equal((await call("DELETE", `/files/folders/${sub}`, admin)).status, 200);
+  page = (await call<FileList>("GET", `/files/list?folder=${top}`, admin)).data;
+  assert.deepEqual(page.items.map((x) => x.name).sort(), ["a.pdf", "b.pdf", "c.pdf"]);
+  assert.equal(page.folder!.children.length, 0);
+  assert.equal((await call("DELETE", `/files/folders/${top}`, admin)).status, 200);
+  assert.equal((await call<FileList>("GET", "/files/list", admin)).data.items.length, 3);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_meta WHERE folder_id != ''").first<{ n: number }>())!.n, 0);
+  void b;
+});

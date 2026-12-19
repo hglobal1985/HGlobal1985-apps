@@ -95,6 +95,8 @@ export type FileItem = LockerItem & {
   pages: number;
   /** 被幾個地方引用（課程教材、附件）。 */
   uses: number;
+  /** 所在的資料夾（沒有＝空字串）。 */
+  folderId: string;
 };
 export type FileSort = "new" | "old" | "name" | "big";
 export const FILE_SORT_LABEL: Record<FileSort, string> = { new: "新到舊", old: "舊到新", name: "名稱", big: "大到小" };
@@ -106,11 +108,20 @@ export type FileHome = {
   /** 未分類有幾個（只給管理員）。 */
   unfiled: number;
   recent: FileItem[];
+  /** 最上層的資料夾（這個人看得到的）。 */
+  folders: FileFolder[];
   /** 整體統計（只給管理員）：檔案數、實際佔用的空間、不重複儲存省下的空間、回收桶幾個。 */
   stats?: { files: number; bytes: number; saved: number; trash: number };
   maxMb: number;
 };
-export type FileList = { items: FileItem[]; /** 下一頁的游標（沒有下一頁＝null）。 */ next: string | null; can: { manage: boolean }; brand?: FileBrand | null };
+/** 資料夾（杜杜龍 2026-12-19 第三批）：可以多層；count＝這個人在裡面（只算這一層）看得到幾個檔案，subs＝有幾個子資料夾。 */
+export type FileFolder = { id: string; name: string; parentId: string; aud: FileAud; rule?: LockerRule | null; count: number; subs: number };
+/** 資料夾頁多帶的資料：自己、上面每一層（由外到內，不含自己）、子資料夾。 */
+export type FileFolderView = { self: FileFolder; path: { id: string; name: string }[]; children: FileFolder[] };
+export const FM_FOLDER_DEPTH = 5;
+export const FM_FOLDER_NAME_MAX = 40;
+export const FM_FOLDER_MAX = 2000;
+export type FileList = { items: FileItem[]; /** 下一頁的游標（沒有下一頁＝null）。 */ next: string | null; can: { manage: boolean }; brand?: FileBrand | null; folder?: FileFolderView | null };
 /** 哪裡在用的一列。 */
 export type FileUse = { kind: string; refId: string; courseId: string; title: string; where: string; href: string | null };
 export type FileVersion = { id: string; ver: number; name: string; bytes: number; byName: string; uploadedAt: string; replacedAt: string; url: string | null };
@@ -123,6 +134,8 @@ export type FileDetail = {
   pages: number;
   note: string;
   source: string;
+  /** 所在的資料夾（完整路徑名稱）；不在資料夾裡就沒有。 */
+  folder?: { id: string; path: string };
   uses: FileUse[];
   versions: FileVersion[];
   can: { manage: boolean };

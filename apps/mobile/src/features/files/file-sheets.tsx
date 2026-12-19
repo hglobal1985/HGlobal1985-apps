@@ -82,10 +82,10 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { 
  * 上傳前的設定：這批檔案屬於哪些品牌、誰看得到 → 開始上傳（顯示比對、上傳、核對的進度，可以取消）。
  * replace＝換新版（不問品牌與權限，沿用原本的）。
  */
-export function FileUploadSheet({ files, brands, defaultBrands, replace, onClose, onDone }: { files: File[]; brands: FileBrand[]; defaultBrands: string[]; replace?: { id: string; name: string }; onClose: () => void; onDone: (ids: string[]) => void }) {
+export function FileUploadSheet({ files, brands, defaultBrands, replace, folder, onClose, onDone }: { files: File[]; brands: FileBrand[]; defaultBrands: string[]; replace?: { id: string; name: string }; /** 上傳到這個資料夾：誰看得到預設跟資料夾一樣。 */ folder?: { id: string; aud: FileAud; rule?: LockerRule | null }; onClose: () => void; onDone: (ids: string[]) => void }) {
   const { c } = useTheme();
   const [ids, setIds] = useState(defaultBrands);
-  const [aud, setAud] = useState<{ a: FileAud; rule?: LockerRule }>({ a: FILE_AUD_DEFAULT });
+  const [aud, setAud] = useState<{ a: FileAud; rule?: LockerRule }>(folder ? { a: folder.aud, rule: folder.rule ?? undefined } : { a: FILE_AUD_DEFAULT });
   const [pickAud, setPickAud] = useState(false);
   const [step, setStep] = useState<FileUploadStep | null>(null);
   const [ctl, setCtl] = useState<AbortController | null>(null);
@@ -93,7 +93,7 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, onClose
     const ac = new AbortController();
     setCtl(ac);
     setStep({ label: "準備中…", pct: null });
-    const r = await uploadLibraryFiles(replace ? files.slice(0, 1) : files, { brands: ids, aud: aud.a, rule: aud.rule, replace: replace?.id }, setStep, ac.signal);
+    const r = await uploadLibraryFiles(replace ? files.slice(0, 1) : files, { brands: ids, aud: aud.a, rule: aud.rule, replace: replace?.id, folder: folder?.id }, setStep, ac.signal);
     setCtl(null);
     if (ac.signal.aborted) return flashText("已取消上傳（已經傳完的部分會保留，下次選同一個檔案會接著傳）"), onClose();
     flashText(uploadSummary(r, !!replace));

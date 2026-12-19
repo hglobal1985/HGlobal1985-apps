@@ -10,7 +10,7 @@ import { hashFile } from "./sha256";
  * 3. 傳完伺服器自己再算一次指紋核對，對不上就作廢。
  * 4. 最後補上封面圖（影片擷取一格、PDF 第一頁、Keynote／簡報的預覽圖）。
  */
-export type FileUploadMeta = { brands: string[]; aud: FileAud; rule?: LockerRule; /** 換新版：要換掉的那個檔案編號。 */ replace?: string };
+export type FileUploadMeta = { brands: string[]; aud: FileAud; rule?: LockerRule; /** 換新版：要換掉的那個檔案編號。 */ replace?: string; /** 放進哪個資料夾。 */ folder?: string };
 export type FileUploadStep = { label: string; pct: number | null };
 export type FileUploadResult = { added: number; dup: number; restored: number; same: number; errors: string[]; ids: string[] };
 
@@ -25,7 +25,7 @@ export async function uploadLibraryFiles(files: File[], meta: FileUploadMeta, on
       if (f.size > FM_FILE_MAX_MB * 1024 * 1024) throw Error(`「${f.name}」超過單檔上限 ${Math.round(FM_FILE_MAX_MB / 1024)}GB`);
       onStep({ label: `比對中${tag}：${f.name}`, pct: 0 });
       const hash = await hashFile(f, (p) => onStep({ label: `比對中${tag}：${f.name}`, pct: p }), signal);
-      const base = { hash, size: f.size, name: f.name, mime: f.type, brands: meta.brands, aud: meta.aud, rule: meta.rule, ...(meta.replace ? { replace: meta.replace } : {}) };
+      const base = { hash, size: f.size, name: f.name, mime: f.type, brands: meta.brands, aud: meta.aud, rule: meta.rule, ...(meta.replace ? { replace: meta.replace } : {}), ...(meta.folder ? { folder: meta.folder } : {}) };
       const st = await api<FileUploadStart>("POST", "/files/upload/start", base);
       if (st.state === "dup") (out.dup++, out.ids.push(st.id));
       else if (st.state === "restored") (out.restored++, out.ids.push(st.id));

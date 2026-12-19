@@ -5,18 +5,22 @@ import { fail, readJson, type Ctx } from "../core/base.ts";
 import { runScan, scanStatus } from "../core/files-scan.ts";
 import { addFileLink, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
+import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
+import type { FileFolder } from "../contract/files.ts";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 const idsOf = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)))].slice(0, FM_BATCH_MAX);
-type UploadBody = { hash?: unknown; size?: unknown; uploadId?: unknown; name?: unknown; mime?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; width?: unknown; height?: unknown; durationSec?: unknown; pages?: unknown; note?: unknown; source?: unknown; replace?: unknown };
+type UploadBody = { hash?: unknown; size?: unknown; uploadId?: unknown; name?: unknown; mime?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; width?: unknown; height?: unknown; durationSec?: unknown; pages?: unknown; note?: unknown; source?: unknown; replace?: unknown; folder?: unknown };
 async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
-  const lv = await levelFromBody(ctx, b.aud, b.rule);
-  return { name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
+  // 放進資料夾：沒指定「誰看得到」就跟資料夾一樣。
+  const folder = await folderRow(ctx.db, str(b.folder, 40));
+  const lv = folder && b.aud === undefined ? { level: folder.level, rule: folder.level_rule, aud: folder.aud } : await levelFromBody(ctx, b.aud, b.rule);
+  return { ...(folder ? { folder: folder.id } : {}), name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
 }
 
 export const filesRoutes: [string, RegExp, Handler][] = [
-  ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => fileHome(ctx)],
+  ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => ({ ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],
   [
     "GET",
     /^\/files\/list$/,
@@ -27,7 +31,14 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const brand = brandRaw === FM_NO_BRAND ? "" : brandRaw || null;
       const type = (FILE_TYPES as readonly string[]).includes(p.get("type") ?? "") ? (p.get("type") as FileType) : null;
       const sort = (["new", "old", "name", "big"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
-      const { rows, next, access } = await listFiles(ctx, { brand, type, q: str(p.get("q"), 60), sort, cursor: p.get("cursor") });
+      const folderId = str(p.get("folder"), 40);
+      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q: str(p.get("q"), 60), sort, cursor: p.get("cursor") });
+      if (folderId) {
+        // 資料夾頁：看不到這個資料夾（或上面某一層）＝找不到。
+        const view = await folderView(ctx, folderId, access);
+        if (!view) return fail(404, "not_found", "找不到這個資料夾，或你沒有權限看");
+        return { items: await toFileItems(ctx, rows), next, can: { manage: access.edit }, ...(p.get("cursor") ? {} : { folder: view }) };
+      }
       // 未分類只給管理員整理用。
       if (brand === "" && !access.edit) return { items: [], next: null, can: { manage: false }, brand: null };
       return { items: await toFileItems(ctx, rows), next, can: { manage: access.edit }, ...(brand && !p.get("cursor") ? { brand: await brandInfo(ctx, brand, access) } : {}) };
@@ -66,9 +77,10 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     // 新增連結（YouTube、網頁）。
     async (ctx) => {
       const s = await requireFileManager(ctx);
-      const b = await readJson<{ url?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown }>(ctx.req);
-      const lv = await levelFromBody(ctx, b.aud, b.rule);
-      const id = await addFileLink(ctx, s, str(b.url, 2000), str(b.name, 200), { brands: await cleanBrandIds(ctx.db, b.brands), ...lv }).catch((e: Error & { code?: string }) => fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 500, e.code ?? "error", e.message));
+      const b = await readJson<{ url?: unknown; name?: unknown; brands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown }>(ctx.req);
+      const folder = await folderRow(ctx.db, str(b.folder, 40));
+      const lv = folder && b.aud === undefined ? { level: folder.level, rule: folder.level_rule, aud: folder.aud } : await levelFromBody(ctx, b.aud, b.rule);
+      const id = await addFileLink(ctx, s, str(b.url, 2000), str(b.name, 200), { brands: await cleanBrandIds(ctx.db, b.brands), ...lv, ...(folder ? { folder: folder.id } : {}) }).catch((e: Error & { code?: string }) => fail(e.code === "bad_url" ? 400 : e.code === "duplicate" ? 409 : 500, e.code ?? "error", e.message));
       return { id };
     },
   ],
@@ -78,7 +90,9 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     // 多選批次：加上／拿掉品牌、改誰看得到。
     async (ctx) => {
       await requireFileManager(ctx);
-      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown }>(ctx.req);
+      const b = await readJson<{ ids?: unknown; addBrands?: unknown; removeBrands?: unknown; aud?: unknown; rule?: unknown; folder?: unknown }>(ctx.req);
+      // folder＝搬進這個資料夾（空字串＝移出資料夾）；權限不變。
+      if (typeof b.folder === "string") return { ok: true, count: await moveFiles(ctx.db, idsOf(b.ids), str(b.folder, 40)) };
       return { ok: true, count: await batchUpdateFiles(ctx, idsOf(b.ids), b) };
     },
   ],
@@ -92,6 +106,15 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       return { ok: true, count: await trashFiles(ctx.db, idsOf(b.ids), { sub: s.sub, name: s.name }) };
     },
   ],
+  // ---------- 資料夾（第三批，core/file-folders.ts） ----------
+  ["GET", /^\/files\/folders$/, async (ctx): Promise<{ folders: FileFolder[] }> => ({ folders: await listFolders(ctx, str(ctx.url.searchParams.get("parent"), 40)) })],
+  // 管理員搬檔案時挑資料夾：全部資料夾與完整路徑。
+  ["GET", /^\/files\/folders\/all$/, async (ctx) => (await requireFileManager(ctx), { folders: await folderChoices(ctx.db) })],
+  ["POST", /^\/files\/folders$/, async (ctx) => createFolder(ctx, await requireFileManager(ctx), await readJson(ctx.req))],
+  // 改名、搬移、改誰看得到（改權限＝套用到裡面含子資料夾的全部檔案）。
+  ["PUT", /^\/files\/folders\/([\w-]{1,40})$/, async (ctx, [id]) => (await requireFileManager(ctx), updateFolder(ctx, id!, await readJson(ctx.req)))],
+  // 刪除資料夾：不刪檔案，裡面的東西移到上一層。
+  ["DELETE", /^\/files\/folders\/([\w-]{1,40})$/, async (ctx, [id]) => (await requireFileManager(ctx), deleteFolder(ctx.db, id!))],
   ["GET", /^\/files\/admin\/trash$/, async (ctx): Promise<{ rows: FileTrashRow[] }> => (await requireFileManager(ctx), { rows: await listTrash(ctx) })],
   [
     "POST",

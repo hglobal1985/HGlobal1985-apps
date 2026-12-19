@@ -61,6 +61,7 @@ export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibShe
   return [
     ...(can ? ([["權限", audTitle(lib.aud), () => open("aud")]] as [string, string, () => void][]) : []),
     ["品牌", lib.brands.map((b) => b.name).join("、") || "未分類", can ? () => open("brand") : undefined],
+    ...(lib.folder ? ([["資料夾", lib.folder.path, () => router.push(`/files?folder=${lib.folder!.id}` as never)]] as [string, string, () => void][]) : []),
     ["類型", `${FILE_TYPE_LABEL[lib.ftype]}${it.kind === "link" ? "（連結）" : ""}`],
     ...(it.kind === "link" ? [] : ([["大小", sizeOf(it.bytes) || "—"]] as [string, string][])),
     ...(lib.pages ? ([["頁數", `${lib.pages} 頁`]] as [string, string][]) : []),
