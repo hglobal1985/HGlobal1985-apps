@@ -125,11 +125,12 @@ export function TopTitle({ name, badge, onPress, label, after, onBack }: { name:
   return (
     <>
     {onBack ? <ChatBackButton onPress={onBack} /> : null}
-    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 3, maxWidth: "100%" }}>
+    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityLabel={label ?? name} disabled={!onPress} onPress={onPress} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1, minWidth: 0 }}>
       {/* 獎章圖放在名字左邊（杜杜龍 2026-12-18）。 */}
       {badge ? <View style={{ flexShrink: 0 }}>{badge}</View> : null}
-      <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 22, fontWeight: "800", color: c.text }}>{name}</Text>
-      {after}
+      {/* 名字太長＝改兩行顯示（杜杜龍 2026-12-19）；名字會縮，右邊的通知鈴鐺不縮，所以不會蓋到放大鏡。 */}
+      <Text numberOfLines={2} style={{ flexShrink: 1, minWidth: 0, fontSize: 22, lineHeight: 27, fontWeight: "800", color: c.text }}>{name}</Text>
+      {after ? <View style={{ flexShrink: 0 }}>{after}</View> : null}
     </Pressable>
     </>
   );
