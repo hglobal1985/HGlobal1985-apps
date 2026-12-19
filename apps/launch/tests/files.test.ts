@@ -217,3 +217,32 @@ test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份�
   // 盤點進來的不通知訂閱者
   assert.equal(await notifyBrands(env.DB), 0);
 });
+
+test("檔案總管：課程的教材／附件用連結引用檔案（不再存一份），記下哪裡在用；附件刪掉就不算", async () => {
+  const { env, r2, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const a = await upload(admin, bytes("%PDF-1.4 library"), { name: "產品簡報.pdf", mime: "application/pdf", aud: "members" });
+  assert.equal(a.state, "uploaded");
+  const fileId = (a as { id: string }).id;
+  const stored = r2.objects.size;
+  const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "引用課", priceTwd: 0, viewScope: "all" })).data;
+  const lesson = (await env.DB.prepare("SELECT id FROM lessons WHERE course_id = ? LIMIT 1").bind(course.id).first<{ id: string }>())!.id;
+  // 附件：名稱空白＝自動帶入檔案總管的檔名
+  const ex = await call<{ id: string }>("POST", `/admin/lessons/${lesson}/extras`, admin, { url: `https://learn.test/f/${fileId}` });
+  assert.equal(ex.status, 200, JSON.stringify(ex.data));
+  assert.equal((await env.DB.prepare("SELECT name FROM lesson_extras WHERE id = ?").bind(ex.data.id).first<{ name: string }>())!.name, "產品簡報.pdf");
+  // 教材：整個教材就是這個檔案的連結
+  const mat = await call("POST", `/admin/courses/${course.id}/materials`, admin, { url: `https://learn.test/f/${fileId}` });
+  assert.equal(mat.status, 200, JSON.stringify(mat.data));
+  assert.equal(r2.objects.size, stored); // 沒有多存任何檔案
+  let page = (await call<LockerItemPage>("GET", `/locker/item/${fileId}`, admin)).data;
+  assert.deepEqual(page.library!.uses.map((u) => u.where.split(" · ").pop()).sort(), ["教材", "附件"]);
+  assert.equal((await call<FileList>("GET", "/files/list", admin)).data.items[0]!.uses, 2);
+  // 別的網站的網址、不是檔案總管的檔案：不記
+  await call("POST", `/admin/lessons/${lesson}/extras`, admin, { url: "https://example.com/f/abcdef", name: "外站" });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM file_uses").first<{ n: number }>())!.n, 2);
+  // 附件刪掉：打開檔案頁時就不再列出
+  assert.equal((await call("DELETE", `/admin/lesson-extras/${ex.data.id}`, admin)).status, 200);
+  page = (await call<LockerItemPage>("GET", `/locker/item/${fileId}`, admin)).data;
+  assert.deepEqual(page.library!.uses.map((u) => u.where.split(" · ").pop()), ["教材"]);
+});

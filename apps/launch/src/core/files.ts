@@ -519,7 +519,46 @@ export async function listTrash(ctx: Ctx): Promise<FileTrashRow[]> {
 // ---------- 檔案頁多帶的資料 ----------
 
 /** 哪裡在用：課程附件／教材，帶課程與教材名稱和連結。 */
+/**
+ * 課程引用檔案總管（杜杜龍 2026-12-19 第二批「課程新增教材／附件從檔案總管挑」）：
+ * 做法＝**用連結引用**——教材或附件存的是檔案的永久網址（本站 /f/編號），不複製檔案；點了開檔案頁（預覽、下載、留言都在那裡），
+ * 誰看得到照檔案總管自己的設定。這裡只負責記「哪裡在用」（file_uses：xlink＝教材附件、mlink＝教材本身的連結）。
+ */
+export const libraryIdOfUrl = (u: URL | string | null | undefined, origin: string): string | null => {
+  try {
+    const url = typeof u === "string" ? new URL(u) : u;
+    if (!url || url.origin !== origin) return null;
+    return /^\/f\/([A-Za-z0-9_-]{4,40})$/.exec(url.pathname)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+};
+/** 這個網址是不是檔案總管的檔案；是的話回它的名稱（當教材／附件的預設名稱）。 */
+export async function libraryItemOfUrl(db: D1Database, u: URL, origin: string): Promise<{ id: string; name: string } | null> {
+  const id = libraryIdOfUrl(u, origin);
+  if (!id) return null;
+  return (await db.prepare("SELECT id, name FROM locker_items WHERE id = ? AND owner_sub = ?").bind(id, FM_OWNER).first<{ id: string; name: string }>().catch(() => null)) ?? null;
+}
+/** 記下（或更新）一筆引用；網址不是檔案總管的檔案就只清掉舊的那筆。kind：xlink＝附件（ref＝附件編號）、mlink＝教材連結（ref＝教材編號）。 */
+export async function syncLinkUse(db: D1Database, kind: "xlink" | "mlink", refId: string, u: URL | null, origin: string, courseId: string, lessonId: string): Promise<void> {
+  try {
+    const it = u ? await libraryItemOfUrl(db, u, origin) : null;
+    await db.prepare("DELETE FROM file_uses WHERE kind = ? AND ref_id = ?").bind(kind, refId).run();
+    if (it) await db.prepare("INSERT OR IGNORE INTO file_uses (item_id, kind, ref_id, course_id, lesson_id) VALUES (?, ?, ?, ?, ?)").bind(it.id, kind, refId, courseId, lessonId).run();
+  } catch {
+    /* 資料表還沒建好（migration 未套用）：不影響新增教材 */
+  }
+}
+/** 連結式的引用：教材或附件被刪掉、網址被換掉後就不算了（刪除的地方很多，所以讀的時候順手核對、清掉失效的）。 */
+async function pruneLinkUses(db: D1Database, itemId: string): Promise<void> {
+  const like = `%/f/${itemId}`;
+  await db.batch([
+    db.prepare("DELETE FROM file_uses WHERE item_id = ? AND kind = 'xlink' AND NOT EXISTS (SELECT 1 FROM lesson_extras e WHERE e.id = file_uses.ref_id AND e.link_url LIKE ?)").bind(itemId, like),
+    db.prepare("DELETE FROM file_uses WHERE item_id = ? AND kind = 'mlink' AND NOT EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = file_uses.ref_id AND a.kind = 'link' AND a.link_url LIKE ?)").bind(itemId, like),
+  ]).catch(() => undefined);
+}
 export async function fileUses(db: D1Database, itemId: string): Promise<FileUse[]> {
+  await pruneLinkUses(db, itemId);
   const { results } = await db
     .prepare(
       `SELECT u.kind, u.ref_id, u.course_id, u.lesson_id, COALESCE(c.title, '') AS course, COALESCE(l.title, '') AS lesson, COALESCE(c.host_center_key, '') AS center
@@ -532,7 +571,7 @@ export async function fileUses(db: D1Database, itemId: string): Promise<FileUse[
     refId: r.ref_id,
     courseId: r.course_id,
     title: (r.course || "（課程已刪除）").replace(/\n/g, ""),
-    where: [r.lesson.replace(/\n/g, ""), r.kind === "lesson" ? "教材" : "附件"].filter(Boolean).join(" · "),
+    where: [r.lesson.replace(/\n/g, ""), r.kind === "lesson" || r.kind === "mlink" ? "教材" : "附件"].filter(Boolean).join(" · "),
     href: r.course ? `/course/${r.course_id}${r.lesson_id ? `?lesson=${r.lesson_id}` : ""}` : null,
   }));
 }

@@ -2,6 +2,7 @@
 import { renameForType, shrinkImage, shrinkStored } from "../image-store.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
 import { fetchLinkTitle } from "../link-title.ts";
+import { libraryItemOfUrl, syncLinkUse } from "../core/files.ts";
 import { ImportError, loadFileSettings, openUserDriveFile, streamToR2 } from "../material-files.ts";
 import { classifyAnyFile, classifyFile, fileTooBig, FILE_NO_VIDEO, safeFileName } from "../files.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -178,7 +179,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
       const u = parseHttpsUrl(body.url);
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
-      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const title = cleanTitle(body.title) || cleanTitle((await libraryItemOfUrl(ctx.db, u, ctx.url.origin))?.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       const itemDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate); // 項目自己的日期（杜杜龍 2026-11-17：素材可單獨設定日期）
       const course = await ctx.db.prepare("SELECT c.is_list, (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number; is_list: number }>();
       if (!course) return fail(404, "not_found", "找不到這門課程");
@@ -195,6 +196,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(attId, id, courseId, title, u.toString(), classifyLink(u), admin.sub)]),
         audit(ctx.db, admin.sub, "material.create", "lesson", id, `${classifyLink(u)}:${title}`),
       ]);
+      if (!yt) await syncLinkUse(ctx.db, "mlink", id, u, ctx.url.origin, courseId, id);
       await notifyNewContent(ctx, courseId, "教材");
       return courseDetail(ctx, courseId);
     },
@@ -211,7 +213,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ url?: unknown; title?: unknown; eventDate?: unknown; appPlayer?: unknown }>(ctx.req);
       const u = parseHttpsUrl(body.url);
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
-      const title = cleanTitle(body.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const title = cleanTitle(body.title) || cleanTitle((await libraryItemOfUrl(ctx.db, u, ctx.url.origin))?.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       // 清單卡：YouTube 影片存成影片來源（App 內播放；同一支影片保留原本的分鐘數與區間），其他連結存成外部連結。
       const yt = body.appPlayer === false ? null : youtubeId(u.toString()); // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
       const sameVideo = !!yt && lesson.media_type === "youtube" && lesson.media_ref === yt;
@@ -225,6 +227,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(crypto.randomUUID(), id, lesson.course_id, title, u.toString(), classifyLink(u), admin.sub)]),
         audit(ctx.db, admin.sub, "material.update", "lesson", id, `${classifyLink(u)}:${title}`),
       ]);
+      await syncLinkUse(ctx.db, "mlink", id, yt ? null : u, ctx.url.origin, lesson.course_id, id);
       return courseDetail(ctx, lesson.course_id);
     },
   ],
@@ -568,12 +571,13 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const lesson = await ctx.db.prepare("SELECT course_id, (SELECT COUNT(*) FROM lesson_extras WHERE lesson_id = lessons.id) AS n, (SELECT COALESCE(MAX(position), 0) FROM lesson_extras WHERE lesson_id = lessons.id) AS pos FROM lessons WHERE id = ?").bind(lessonId).first<{ course_id: string; n: number; pos: number }>();
       if (!lesson) return fail(404, "not_found", "找不到這個教材");
       if (lesson.n >= EXTRA_MAX) return fail(400, "too_many_extras", `每個教材最多 ${EXTRA_MAX} 個附件`);
-      const name = cleanTitle(body.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const name = cleanTitle(body.name) || cleanTitle((await libraryItemOfUrl(ctx.db, u, ctx.url.origin))?.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       const id = crypto.randomUUID();
       await ctx.db.batch([
         ctx.db.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, link_url, att_type, position, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?, ?)").bind(id, lessonId, lesson.course_id, name, u.toString(), classifyLink(u), lesson.pos + 1, admin.sub),
         audit(ctx.db, admin.sub, "lesson.extra_link", "lesson", lessonId, `${classifyLink(u)}:${name}`),
       ]);
+      await syncLinkUse(ctx.db, "xlink", id, u, ctx.url.origin, lesson.course_id, lessonId);
       return { id };
     },
   ],

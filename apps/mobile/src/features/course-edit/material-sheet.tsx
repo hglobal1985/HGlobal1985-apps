@@ -19,6 +19,7 @@ import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
 import { PasteButton } from "@/ui/paste-button";
+import { FilePickerSheet } from "@/features/files/file-picker";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
@@ -108,6 +109,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   // 清單卡的影片教材存的是影片來源（不是外部連結）：編輯時把它還原成 YouTube 網址顯示。
   const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : "");
   const [url, setUrl] = useState(baseLink);
+  const [library, setLibrary] = useState(false); // 從檔案總管挑選（杜杜龍 2026-12-19）
   // 使用行動大學播放器（杜杜龍 2026-11-24，預設勾選）：新增一律先勾；編輯時，存成影片來源的＝勾、存成外部連結的＝不勾。
   const baseApp = lesson ? lesson.media?.type === "youtube" || !lesson.linkUrl : true;
   const [appPlayer, setAppPlayer] = useState(baseApp);
@@ -127,6 +129,10 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const lastAuto = useRef<string>(lesson?.title ?? ""); // 最近一次自動填入的名稱：名稱還是這個（或空白）時，換連結才會自動換名稱；自己改過的不會被蓋掉
   const [fetching, setFetching] = useState<Fetch>("idle");
   // 名稱用「檔案上傳日期」（杜杜龍 2026-12-06）：依連結類型（YouTube、網頁…）由伺服器讀到上傳／發布日期，勾了就拿它當教材名稱，例如「2026年11月16日」。
+  // 從檔案總管挑了檔案：名稱還沒填就帶入檔名。
+  const pickedTitle = (name: string) => {
+    if (!infoRef.current.title.trim()) setInfo({ ...infoRef.current, title: name.replace(/\.[A-Za-z0-9]{2,5}$/, "").slice(0, 80) });
+  };
   const [nameByDate, setNameByDate] = useState(false);
   const fetched = useRef<{ title: string; date: string | null }>({ title: "", date: null });
   const dateName = (d: string) => {
@@ -381,6 +387,9 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           />
           <PasteButton onPaste={(t) => (setError(null), setUrl(t))} />
         </View>
+        {/* 從檔案總管挑（杜杜龍 2026-12-19）：教材＝那個檔案的連結，不再存一份。 */}
+        <Button variant="secondary" icon="folder-open-outline" label="從檔案總管挑選" onPress={() => setLibrary(true)} fullWidth />
+        {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setError(null), setUrl(f.url), pickedTitle(f.name))} /> : null}
         {parsed ? (
           // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。
           <View style={{ alignSelf: "flex-start" }}>

@@ -13,6 +13,7 @@ import { IconButton } from "@/ui/icon-button";
 import { PasteButton } from "@/ui/paste-button";
 import { classifyFile } from "../../../../launch/src/files";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { FilePickerSheet } from "@/features/files/file-picker";
 
 /**
  * 【教材附件模組】（杜杜龍 2026-12-10）：編輯教材面板的「附件」欄，操作比照「新增上台者」——每個附件一張卡片（右上角刪除），
@@ -116,6 +117,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
   const { config } = useUiConfig();
   const maxMb = config.app.fileMaxMb;
   const [err, setErr] = useState<string | null>(null);
+  const [library, setLibrary] = useState(false);
   const input = [styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }];
   const parsed = value.url.trim() ? parseHttpsUrl(value.url.trim()) : null;
   const linkType = parsed ? classifyLink(parsed) : undefined;
@@ -206,6 +208,8 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
               <AppText variant="callout" tone="muted" style={{ textAlign: "center" }}>
                 或
               </AppText>
+              {/* 從檔案總管挑（杜杜龍 2026-12-19）：不再存一份，附件＝那個檔案的連結。 */}
+              <Button variant="secondary" icon="folder-open-outline" label="從檔案總管挑選" onPress={() => setLibrary(true)} fullWidth />
               <Button variant="secondary" icon="cloud-upload-outline" label="選擇檔案上傳" onPress={() => void pick()} fullWidth />
               <AppText variant="caption" tone="muted">
                 圖片、PDF、Word、PowerPoint、Excel、文字檔（不能是影片，單檔最大 {maxMb}MB）；前台點了直接下載。
@@ -214,6 +218,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
           )}
         </>
       )}
+      {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setErr(null), onChange({ url: f.url, name: f.name }))} /> : null}
       {err ? (
         <AppText variant="caption" tone="danger">
           {err}
