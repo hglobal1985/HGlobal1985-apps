@@ -2,6 +2,7 @@ import { Fragment, createElement, memo, useEffect, useMemo, useRef, useState, ty
 import { Platform, Pressable, Text, View } from "react-native";
 import { activeAt, seekSegments, type SeekCue, type SeekSeg } from "./transcript-seek";
 import { usePlayer } from "@/features/player/use-player";
+import { reloadCaptions } from "@/features/player/captions";
 import { api, type LockerTranscript, type TranscribeQuota, type TrTerm } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useSession } from "@/state/session";
@@ -280,6 +281,15 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     api<{ cues?: SeekCue[] }>("GET", captionsPath!).then((r) => alive && setCues(r.cues ?? [])).catch(() => undefined);
     return () => { alive = false; };
   }, [wantCues, captionsPath, text]);
+  // 逐字稿文字一改（修改、刪段、別人改過重新載入），播放器上的 CC 字幕也馬上重讀，不必重新整理頁面（杜杜龍 2026-12-20）。
+  const firstText = useRef(true);
+  useEffect(() => {
+    if (firstText.current) {
+      firstText.current = false;
+      return;
+    }
+    reloadCaptions(trackKey);
+  }, [text, trackKey]);
   const seekParas = useMemo(() => seekSegments(text, wantCues ? cues : []), [text, cues, wantCues]);
   const Wrap = floatTools ? WebBlock : Fragment;
   return (

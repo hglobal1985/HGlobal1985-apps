@@ -103,3 +103,25 @@ test("AI 失敗時還回預扣；回報額度用完時當天停止", async () =>
   env.AI = { run: async () => ({ text: "x" }) };
   await assert.rejects(() => transcribeNext(env, db, id, { now }), AiStopped); // 當天不再送出
 });
+
+test("防幻覺：拿掉重複句、沒人講話的句子、照抄提示與片尾字幕，文字重新組", async () => {
+  const { dropWhisperHallucinations, whisperGuardOpts } = await import("../src/contract/transcribe.ts");
+  const out = {
+    text: "原本",
+    segments: [
+      { text: "我覺得最重要的是，因為在這裡真的可以看到。" },
+      { text: "我覺得最重要的是，因為在這裡真的可以看到。" },
+      { text: "其實我們是一個人的", no_speech_prob: 0.9, avg_logprob: -1.2 },
+      { text: "以下是台灣繁體中文的逐字稿" },
+      { text: "字幕由Amara.org社區提供" },
+      { text: "所以大家剛剛都有聽到，人生沒有如果。" },
+    ],
+  };
+  const r = dropWhisperHallucinations(out, "以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。");
+  assert.equal(r.segments.length, 2);
+  assert.equal(r.text, "我覺得最重要的是，因為在這裡真的可以看到。所以大家剛剛都有聽到，人生沒有如果。");
+  const clean = { text: "好", segments: [{ text: "好的我們開始" }] };
+  assert.equal(dropWhisperHallucinations(clean), clean);
+  assert.equal(whisperGuardOpts("@cf/openai/whisper-large-v3-turbo").vad_filter, true);
+  assert.deepEqual(whisperGuardOpts("@cf/openai/whisper"), {});
+});
