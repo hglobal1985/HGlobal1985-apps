@@ -17,6 +17,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { sendableKey, type ProfileKey } from "@/features/profile/identity-keys";
+import { realEmail } from "../../../launch/src/contract/email";
 import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals, type MissKey } from "@/features/profile/member-fields";
 
 type FieldView = { value: string; pending: string | null; status: string };
@@ -56,6 +57,8 @@ const NONE_TERM = "無";
 /** 會後會小組白金領導人的兩個專用勾選（杜杜龍 2026-12-08）：存的就是這兩個字。 */
 /** 欄位要顯示的內容：有等待審核的新值就顯示新值（使用者剛填的），沒有才顯示目前生效的值。 */
 const shown = (f: { value: string; pending: string | null }) => f.pending ?? f.value;
+/** 系統已經拿到的真 Email（杜杜龍 2026-12-20）：先看已存的聯絡信箱，再看登入帶來的信箱；Apple 代轉信箱不算。 */
+const knownEmail = (d: View_ | null): string => (d ? (realEmail(d.email) ? d.email.trim() : realEmail(d.googleEmail) ? (d.googleEmail ?? "").trim() : "") : "");
 const formVals = (d: View_): Record<Key, string> => ({ job_title: d.jobTitle ?? "", member_number: d.memberNumber ?? "", legal_name: d.legalName, display_name: d.nickname, contact_email: d.email || d.googleEmail || "", education_system: shown(d.fields.education_system), education_center: shown(d.fields.education_center), rank: shown(d.fields.rank), upline_platinum: shown(d.fields.upline_platinum), upline_diamond: shown(d.fields.upline_diamond), after_meeting_group: d.fields.after_meeting_group ? shown(d.fields.after_meeting_group) : "", join_date: shown(d.fields.join_date ?? { value: "", pending: null }), app_referral: d.appReferral?.value ?? "", app_referral_detail: d.appReferral?.detail ?? "" });
 const norm = (s: string) => s.trim().toLowerCase();
 /** 共用欄位模組的欄位代號 ↔ 中央欄位代號。 */
@@ -111,7 +114,7 @@ export function AccountCenterLink() {
 /** 已儲存的資料是否「全部填完」（與畫面上的必填規則相同）：至尊頁用它決定進頁是編輯狀態還是檢視狀態（杜杜龍 2026-11-25）。 */
 function formComplete(d: View_ | null): boolean {
   if (!d) return false;
-  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? ""), refDetail: refDetailOpts(d, d.enabled, d.appReferral?.value ?? "", d.appReferral?.detail ?? "") }).length;
+  return !memberMissing(toMV(formVals(d)), { amway: d.enabled, hglobalSystems: d.hglobalSystems, newcomer: ncOpts(d, d.enabled && !!d.newcomer?.on, d.appReferral?.value ?? ""), refDetail: refDetailOpts(d, d.enabled, d.appReferral?.value ?? "", d.appReferral?.detail ?? ""), email: d.email || d.googleEmail || "" }).length;
 }
 /** 必填規則的安麗新朋友參數：中央有定義而且勾了才有。 */
 function ncOpts(d: View_ | null, on: boolean, referral: string): { unknown: string; referral: string } | null {
@@ -316,7 +319,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const sysVal = vals.education_system.trim();
   const systemHg = !!data && !!sysVal && sysVal !== NONE_TERM && data.hglobalSystems.some((t) => norm(t) === norm(sysVal));
   // 必填規則一律用模組的 memberMissing（杜杜龍 2026-12-10：除了職稱全部必填；非 Amway 會員只剩真實姓名）。
-  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral), refDetail: refDetailOpts(data, amway, vals.app_referral, vals.app_referral_detail) }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : KEY_OF[k])) : [];
+  const missing: Key[] = data ? memberMissing(toMV(vals), { amway, hglobalSystems: data.hglobalSystems, newcomer: ncOpts(data, newcomerOn, vals.app_referral), refDetail: refDetailOpts(data, amway, vals.app_referral, vals.app_referral_detail), email: vals.contact_email }).map((k) => (k === "ref" ? "app_referral" : k === "refDetail" ? "app_referral_detail" : k === "email" ? "contact_email" : KEY_OF[k])) : [];
 
   /** 三欄窄版用的短標籤：審核通過→通過、審核中...→審核中。 */
   const shortTag = (t: string | undefined) => (t === "審核通過" ? "通過" : t === "審核中..." ? "審核中" : t);
@@ -376,7 +379,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (missing.length) {
       setShowBad(true);
       // 紅字寫出是哪幾個欄位沒填（杜杜龍 2026-12-12）。
-      const names = missing.map((k) => (k === "app_referral" ? MEMBER_KEY_LABEL.ref : k === "app_referral_detail" ? MEMBER_KEY_LABEL.refDetail : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
+      const names = missing.map((k) => (k === "contact_email" ? MEMBER_KEY_LABEL.email : k === "app_referral" ? MEMBER_KEY_LABEL.ref : k === "app_referral_detail" ? MEMBER_KEY_LABEL.refDetail : MV_OF[k] === "amg" ? data?.amgLabel ?? MEMBER_KEY_LABEL.amg : MV_OF[k] ? MEMBER_KEY_LABEL[MV_OF[k]!] : "")).filter(Boolean);
       setMsg({ ok: false, text: `還沒填：${names.join("、")}` });
       // 「如何得知此 App？」在面板最下面，手機上常被擋住看不到（杜杜龍 2026-12-14）：沒填就自動捲到它。
       if (Platform.OS === "web" && typeof document !== "undefined" && missing.some((k) => k === "app_referral" || k === "app_referral_detail")) setTimeout(() => document.getElementById("mf-ref")?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
@@ -422,7 +425,9 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     hglobalSystems: data?.hglobalSystems ?? [],
     amgLabel: data?.amgLabel ?? "會後會小組白金領導人",
     showAmway: amway,
-    bad: showBad ? (missing.map((k) => (k === "app_referral" ? "ref" : k === "app_referral_detail" ? "refDetail" : MV_OF[k])).filter(Boolean) as MissKey[]) : [],
+    bad: showBad ? (missing.map((k) => (k === "contact_email" ? "email" : k === "app_referral" ? "ref" : k === "app_referral_detail" ? "refDetail" : MV_OF[k])).filter(Boolean) as MissKey[]) : [],
+    // Email（杜杜龍 2026-12-20）：系統已拿到真 Email＝反灰、按「修改」才能改；沒拿到＝「請輸入 Email」。安麗事業經營者必填。
+    email: data ? { value: vals.contact_email, known: knownEmail(data), onChange: (x) => (setVals((o) => ({ ...o, contact_email: x })), setMsg(null)), required: amway && !newcomerOn } : undefined,
     tags: { rank: noteFor("rank") ?? shortTag(tagFor("rank", true)) ?? (data?.awardSyncedWith ? "與配偶同步" : undefined), center: noteFor("education_center") ?? shortTag(tagFor("education_center", true)) },
     sysWarn: sysWords,
     readOnly,
@@ -540,7 +545,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
           )
         ) : (
           <View style={{ flex: 1 }}>
-            <Button variant="cancel" label="關閉" icon="close" onPress={tryClose} fullWidth />
+            <Button variant="cancel" label="下次再填" icon="time-outline" onPress={tryClose} fullWidth />
           </View>
         )}
         <View style={{ flex: 1 }}>

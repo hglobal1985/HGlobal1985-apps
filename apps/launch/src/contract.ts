@@ -20,3 +20,4 @@ export * from "./contract/tr-edits.ts";
 export * from "./contract/chat.ts";
 export * from "./contract/files.ts";
 export * from "./contract/storage.ts";
+export * from "./contract/email.ts";
