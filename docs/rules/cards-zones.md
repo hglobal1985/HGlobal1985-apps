@@ -468,3 +468,7 @@
 - 唯一一份在 `contract/ui-config.ts` 的 `lessonShareLine`：分享選單的第一行（`lib/share.ts` 的 `shareLesson`）和 LINE 預覽卡標題（`og.ts` 的 `lessonCard`）都用它，不可另寫。分享教材一律呼叫 `shareLesson`，不要再用 `shareLink`＋`lessonShareParts`。
 - **教材分享網址（課程網址?教材永久編號，舊的 `?lesson=` 也認得）的 LINE 預覽縮圖＝這個教材自己的封面**（手動上傳＞影片固定縮圖＞YouTube 縮圖），都沒有才用課程封面；網址沒帶編號或編號不存在＝照課程的預覽卡（「課程 | 寰宇行動大學 🎓」）。
 - 課程、系列、中心、清單的分享文字與預覽卡照舊（設定 › 分享預設值）。
+
+### 相簿改回「相簿」、隱藏 Line儲存櫃（杜杜龍 2026-12-20）
+- 課程內的分類名稱「檔案與相簿」改回「相簿」（`packages/ui/src/lib/album-open.ts` 的 `ALBUM_ZONE_NAME`，色帶、至尊大卡、頁面標題都讀它）。
+- 相簿裡不再列出「Line儲存櫃」：後端 `core/media.ts` 把「Line儲存櫃」自建相簿與底下會員資料夾標 `hidden: true`（不算進總張數）；前端 `lightbox-library.tsx` 首頁與搜尋略過 `hidden`。資料不動，`/album/Line儲存櫃/…` 網址直接打開、「我 › LINE雲頻道」照常可用。

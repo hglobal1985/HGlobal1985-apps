@@ -83,6 +83,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const customs = data?.customs ?? [];
   const kidsOf = (pid: string) => customs.filter((c) => (c.parent ?? "") === pid);
   const allFolders = [...groups.flatMap((g) => g.folders), ...customs];
+  // 搜尋與首頁不列「Line儲存櫃」（hidden，杜杜龍 2026-12-20）；網址直接打開仍找得到（allFolders 照舊）。
+  const listable = allFolders.filter((f) => !f.hidden);
   const [csheet, setCsheet] = useState<CustomAlbumSheetState>(null);
   const [recipeCat, setRecipeCat] = useState<string>("all"); // 從側邊欄點食譜的某個分類進來
   const order = data?.order ?? [...groups.map((g) => g.id), "recipe"]; // 類別順序（含食譜專區，超級管理員可調）
@@ -157,7 +159,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const thirdW = Math.floor((mainW - 4 * (cols * 2 - 1)) / (cols * 2));
   const catCustoms = cur ? kidsOf(`group:${cur.id}`) : [];
   const folders = [...catCustoms, ...(cur?.folders ?? [])].filter((f) => !key || `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)); // 類別裡：自建相簿排在前面
-  const allFolderHits = scope === "all" && key ? allFolders.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
+  const allFolderHits = scope === "all" && key ? listable.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
 
   const card = (f: AlbumFolder, w = cardW) => {
     const half = Math.floor((w - 6) / 2);
@@ -224,7 +226,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       ) : null}
     </>
   );
-  const homeFolderHits = key ? allFolders.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
+  const homeFolderHits = key ? listable.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
   const catCard = (g: (typeof groups)[number]) => {
     const half = Math.floor((cardW - 6) / 2);
     const photos = g.folders.reduce((n, f) => n + f.count, 0);
@@ -527,7 +529,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           ) : (
             <>
               {/* 相簿首頁：每個「類別」就是一個資料夾（有新類別會自動出現）；進去才是該類別的資料夾 */}
-              {!cur ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{order.map((oid) => (oid === "recipe" ? (!key || "食譜".includes(key) ? recipeCard() : null) : homeCats.filter((g) => g.id === oid).map(catCard)))}{key ? null : kidsOf("").map((f) => card(f))}</View> : null}
+              {!cur ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{order.map((oid) => (oid === "recipe" ? (!key || "食譜".includes(key) ? recipeCard() : null) : homeCats.filter((g) => g.id === oid).map(catCard)))}{key ? null : kidsOf("").filter((f) => !f.hidden).map((f) => card(f))}</View> : null}
               {!cur && key ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{homeFolderHits.map((f) => card(f))}</View> : null}
               {cur ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{folders.map((f) => card(f))}</View> : null}
               {data && ((cur && !folders.length) || (!cur && !homeCats.length && !homeFolderHits.length && !(!key || "食譜".includes(key)))) && !(key && pageFound?.length) ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{key ? (pageFound === null && key.length >= 2 ? "搜尋中…" : "沒有符合的資料夾或照片") : "還沒有相簿照片"}</AppText> : null}

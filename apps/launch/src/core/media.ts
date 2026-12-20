@@ -1,6 +1,7 @@
 /** 行動大學 API 共用核心：封面輪播與相簿（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { albumSlugMap, withPaths } from "./album-paths.ts";
 import { lockerAlbumFolders } from "./locker.ts";
+import { LOCKER_NAME } from "../contract/locker.ts";
 import { treasureCourseId } from "../treasure-box.ts";
 import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
@@ -134,7 +135,10 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     return { id: `album:${a.id}`, kind: "album", key: CUSTOM_ALBUM_PREFIX + a.id, title: a.name, groupId: "album", parent: customParentId(a), count: st?.count ?? 0, thumb: st?.thumb ?? null, thumbs: st?.thumbs ?? [], locked: false, canEdit: m, ...(m ? { canAddAlbum: true } : {}) };
   });
   // Line儲存櫃（杜杜龍 2026-12-11）：每位會員的儲存櫃是「Line儲存櫃」相簿底下的一個資料夾（名稱＝真實姓名；內容與權限在 core/locker.ts）。
-  customs.push(...lockerFolders);
+  // 杜杜龍 2026-12-20「隱藏相簿裡面的 Line儲存櫃」：整個「Line儲存櫃」相簿與底下會員資料夾標成 hidden（相簿畫面不列、不搜尋、不算張數）；資料照舊，網址直接打開仍可用。
+  const lockerRoot = customs.find((c) => c.parent === "" && c.title === LOCKER_NAME);
+  if (lockerRoot) lockerRoot.hidden = true;
+  customs.push(...lockerFolders.map((f) => ({ ...f, hidden: true })));
   if (superAdmin && nonHgFolders.length) {
     nonHgFolders.sort((a, b) => b.count - a.count);
     const thumbs = nonHgFolders.flatMap((f) => f.thumbs.slice(0, 1)).slice(0, 4);
@@ -164,7 +168,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     .filter((g) => g.folders.length || shown.some((c) => c.parent === `group:${g.id}`))
     .sort((a, b) => pos(a.id) - pos(b.id));
   const orderAll = [...out.map((g) => g.id), "recipe"].sort((a, b) => pos(a) - pos(b)); // 食譜專區不是照片資料夾，但和其他類別一起排順序
-  const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + c.count, 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
+  const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + (c.hidden ? 0 : c.count), 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
   // 每個類別、資料夾、相簿、會員儲存櫃的網址路徑（杜杜龍 2026-12-11，core/album-paths.ts）。
   withPaths(res, slugMap);
   return res;
