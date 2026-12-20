@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Linking, ScrollView, Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { resolveUrl, type AlbumsResponse, type Announcement, type CourseSummary } from "@/api/client";
+import { resolveUrl, type AlbumsResponse, type RecipesResponse, type Announcement, type CourseSummary } from "@/api/client";
 import { HomeBroadcastSheet } from "@/features/broadcast/broadcast-zone";
 import { useUiConfig } from "@/state/ui-config";
 import { SceneHits, useSceneSearch } from "@/features/courses/scene-hits";
@@ -27,7 +27,7 @@ import { ElderCenterPage } from "./elder-center";
 import { ElderInvite, ElderSeriesHead } from "./elder-heads";
 import { centerKeyOf, centerTitle, eventDays } from "@/features/format";
 import type { ChapterItem } from "@/features/courses/chapter-list";
-import { ELDER_ALBUM_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
+import { ELDER_ALBUM_ZONE, ELDER_RECIPE_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
 import { onHomeReset } from "@/lib/home-reset";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
@@ -222,6 +222,7 @@ export function ElderSearch({ mode, top, off }: { /** search＝底部選單「�
                   <ElderZoneCard key={z.id} zone={z} count={itemsOf(z.id).reduce((n, x) => n + x.count, 0)} onPress={() => (setSub(null), setZone(z.id))} />
                 ))}
                 <ElderAlbumCard />
+                <ElderRecipeCard />
                 <ElderHomeworkCard />
               </View>
             ) : key ? (
@@ -548,6 +549,12 @@ function ElderHomeworkCard() {
   };
   const { data } = useApi<{ total: number | null }>("/homework/total"); // 全站作業總數（不是個人的）
   return <ElderZoneCard zone={ELDER_HOMEWORK_ZONE} count={data?.total ?? 0} sub={data?.total ? `${data.total} 個作業` : "在新視窗開啟"} external onPress={open} />;
+}
+
+/** 「皇后鍋食譜」卡（杜杜龍 2026-12-20）：放在相簿下面，點開前往 /recipes。 */
+function ElderRecipeCard() {
+  const { data } = useApi<RecipesResponse>("/recipes");
+  return <ElderZoneCard zone={ELDER_RECIPE_ZONE} count={data?.recipes.filter((r) => r.status === "published").length ?? 0} onPress={() => router.push("/recipes" as never)} />;
 }
 
 /** 第五大分類「相簿」卡（杜杜龍 2026-11-25）：與四個分類同款，點開前往相簿專區（/albums）。 */

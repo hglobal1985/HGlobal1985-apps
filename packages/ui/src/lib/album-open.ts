@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import { saveAlbumPos, setAlbumDirect } from "./album-memory";
 
 /** 第五大分類的名稱（杜杜龍 2026-12-11「相簿」改名「檔案與相簿」：除了照片，也放 Line儲存櫃的影片、連結、檔案）。課程首頁色帶、至尊大卡、頁面標題、上一層名稱都讀這一份。 */
-export const ALBUM_ZONE_NAME = "檔案與相簿";
+export const ALBUM_ZONE_NAME = "相簿"; // 杜杜龍 2026-12-20 改回「相簿」（Line儲存櫃已從相簿隱藏）
 
 /** 資料夾的網址（杜杜龍 2026-12-11 根目錄改名 /finder；舊的 /album 自動轉過來）（杜杜龍 2026-12-11：每一層都有自己的網址名稱，繼承上一層）：/album/上一層…/這一層；path＝伺服器給的路徑（AlbumFolder.path、類別的 path）。 */
 export const albumUrl = (path?: string | null): string => `/finder${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
@@ -29,6 +29,24 @@ export function openAlbumFolder(folder: string, afterOverlay = false): void {
     setAlbumDirect(folder);
     router.push("/finder");
   };
+  if (!afterOverlay || Platform.OS !== "web" || typeof window === "undefined") return go();
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("popstate", once);
+    setTimeout(go, 0);
+  };
+  window.addEventListener("popstate", once);
+  setTimeout(once, 700);
+}
+
+/** 食譜獨立專區的名稱（杜杜龍 2026-12-20：食譜搬出相簿、更名「皇后鍋食譜」）；網址 /recipes。 */
+export const RECIPE_ZONE_NAME = "皇后鍋食譜";
+
+/** 從看圖畫面（可能蓋滿全螢幕、多記一筆瀏覽紀錄）前往別頁：先等看圖畫面關好再換頁，免得換頁被它的「退一頁」吃掉（同 openAlbumFolder）。 */
+export function goAfterOverlay(href: string, afterOverlay = false): void {
+  const go = () => router.push(href as never);
   if (!afterOverlay || Platform.OS !== "web" || typeof window === "undefined") return go();
   let done = false;
   const once = () => {

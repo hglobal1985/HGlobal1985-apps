@@ -10,7 +10,7 @@ const GUARDED = {
   "lightbox-library": ["lightbox-bundle.ts"],
   "edm-info": ["lightbox-bundle.ts"],
   "recipe-editor": ["lightbox-bundle.ts", "recipe-zone.tsx"],
-  "recipe-zone": ["lightbox-bundle.ts", "lightbox-library.tsx"],
+  "recipe-zone": ["lightbox-bundle.ts"],
   "profile-prompt": ["profile-prompt-parts.tsx"],
   "assist-edit": ["assist-parts.tsx"],
   "short-link-sheet": ["admin-bundle.ts", "course-sections.tsx"],

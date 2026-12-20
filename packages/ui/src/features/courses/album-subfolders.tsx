@@ -195,7 +195,7 @@ function SheetBody({ sheet, setSheet, blockKey, subs, selIds, dark, onChanged, o
  * 區塊相簿的資料夾總覽（相簿瀏覽器用，深色）：兩欄資料夾卡（4 格預覽、名稱、張數；有管理權限的有 ⋯ 選項）＋「＋新增資料夾」＋「未分類」。
  * 資料夾已由伺服器按張數多到少排，「未分類」固定最後。
  */
-export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad, padX = 0 }: { /** 左右留白（放在捲動區裡面，捲軸貼最右邊）。 */ padX?: number; subs: AlbumSubfolders; onOpen: (id: string) => void; onNew: () => void; onMenu: (id: string) => void; bottomPad: number }) {
+export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad, padX = 0 }: { /** 左右留白（放在捲動區裡面，捲軸貼最右邊）。 */ padX?: number; subs: AlbumSubfolders; onOpen: (id: string) => void; /** 沒給＝唯讀（相簿頁，杜杜龍 2026-12-20）：不顯示新增資料夾、資料夾選單。 */ onNew?: () => void; onMenu?: (id: string) => void; bottomPad: number }) {
   const [w, setW] = useState(0);
   const ink = useAlbumInk();
   const gap = 12;
@@ -220,8 +220,8 @@ export function SubfolderHome({ subs, onOpen, onNew, onMenu, bottomPad, padX = 0
     <View style={{ flex: 1, minHeight: 0 }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
       {cw ? (
         <ScrollView contentContainerStyle={{ flexDirection: "row", flexWrap: "wrap", gap, paddingHorizontal: padX, paddingBottom: bottomPad }}>
-          {subs.folders.map((f) => card(f.id, f.name, f.count, f.thumbs, () => onOpen(f.id), subs.canManage ? () => onMenu(f.id) : undefined))}
-          {subs.canManage ? (
+          {subs.folders.map((f) => card(f.id, f.name, f.count, f.thumbs, () => onOpen(f.id), subs.canManage && onMenu ? () => onMenu(f.id) : undefined))}
+          {subs.canManage && onNew ? (
             <Pressable accessibilityRole="button" accessibilityLabel="新增資料夾" onPress={onNew} style={{ width: cw, minHeight: 150, borderRadius: 14, borderWidth: 2, borderStyle: "dashed", borderColor: ink.dashed, alignItems: "center", justifyContent: "center", gap: 6 }}>
               <Ionicons name="add-circle-outline" size={34} color={ink.muted} {...UI_ONLY} />
               <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontWeight: "800", fontSize: 15 }}>新增資料夾</AppText>

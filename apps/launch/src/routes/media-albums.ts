@@ -13,7 +13,7 @@ import { ocrEdmImage, ocrPending } from "../edm-vision.ts";
 import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRow, FOLDER_NAME_MAX, CUSTOM_ALBUM_NAME_MAX, CUSTOM_ALBUM_PREFIX, customAlbumIdOfKey, customParentOf, requireCustomAlbumEdit, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, takenAtSql, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
+import { type CoverRow, ALBUM_READONLY_TEXT, FOLDER_NAME_MAX, CUSTOM_ALBUM_NAME_MAX, CUSTOM_ALBUM_PREFIX, customAlbumIdOfKey, customParentOf, requireCustomAlbumEdit, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, takenAtSql, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 /** 相簿第一層的網址名稱不能用這些（以後可能有別的用途）。 */
@@ -200,6 +200,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // parent＝目前所在的畫面：''＝相簿首頁、group:類別代碼、或資料夾 id（含 album:編號）。
       const s = requireMember(ctx);
+      if (s) fail(403, "album_readonly", ALBUM_READONLY_TEXT); // 相簿改唯讀（杜杜龍 2026-12-20）：不能再新增相簿
       const b = await readJson<{ parent?: unknown; name?: unknown }>(ctx.req);
       const ref = typeof b.parent === "string" ? b.parent.slice(0, 200) : "";
       const name = typeof b.name === "string" ? b.name.trim().replace(/\s+/g, " ") : "";
@@ -367,6 +368,27 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
         items.push({ ...coverItem(r), folderId: f.id, folderTitle: f.title });
       }
       return { items: items.slice(0, 300) };
+    },
+  ],
+  [
+    "GET",
+    /^\/albums\/recent$/,
+    async (ctx) => {
+      // 相簿首頁「最新上架」（杜杜龍 2026-12-20）：全站最新的照片（不含自建相簿、食譜），沒有權限（鎖定）的相簿不列。
+      const { results } = await ctx.db
+        .prepare(`SELECT cm.id, cm.scope, cm.kind, cm.r2_key, cm.poster_key, cm.width, cm.height, cm.duration_sec, cm.scene_text, cm.ocr_text, cm.event_date, cm.created_at, ${takenAtSql("cm")}, COALESCE(NULLIF(mp.name, ''), cm.uploader_name) AS uploader_name, COALESCE(NULLIF(mp.avatar, ''), cm.uploader_avatar) AS uploader_avatar, cm.owner_kind, cm.center_key, cm.owner_key FROM cover_media cm LEFT JOIN member_profiles mp ON mp.sub = cm.created_by WHERE cm.kind = 'image' AND cm.owner_key NOT LIKE 'alb:%' AND cm.owner_key NOT LIKE 'rcp:%' ORDER BY cm.created_at DESC LIMIT 80`)
+        .all<{ id: string; scope: CoverScope; kind: "image"; r2_key: string; poster_key: string | null; width: number; height: number; duration_sec: number; scene_text: string; ocr_text: string; event_date: string | null; uploader_name: string | null; uploader_avatar: string | null; owner_kind: string; center_key: string | null; owner_key: string }>();
+      const idx = await albumsIndex(ctx);
+      const folders = new Map(idx.groups.flatMap((g) => g.folders).map((f) => [f.id, f]));
+      const items = [];
+      for (const r of results) {
+        const fid = r.owner_kind === "center" ? `center:${r.center_key}:${r.scope === "edm" ? "edm" : "cover"}` : r.owner_kind === "series" ? `series:${r.owner_key}` : folders.has(`course:${r.owner_key}`) ? `course:${r.owner_key}` : `block:${r.owner_key}`;
+        const f = folders.get(fid);
+        if (!f || f.locked) continue;
+        items.push({ ...coverItem(r), folderId: f.id, folderTitle: f.title });
+        if (items.length >= 24) break;
+      }
+      return { items };
     },
   ],
   [
