@@ -22,7 +22,7 @@ import { LightboxGrid } from "./lightbox-grid";
 import { albumDirect, loadAlbumPos, saveAlbumPos } from "@/lib/album-memory";
 import { space } from "@/theme/tokens";
 import { flashText } from "@/ui/flash-notice";
-import { confirmDanger } from "@/features/confirm";
+import { confirmAsk } from "@/features/confirm";
 import { AppText } from "@/ui/text";
 import { ShareIcon } from "@/ui/share-icon";
 import { useDimLayer } from "@/ui/dim-backdrop";
@@ -290,7 +290,8 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
   const remove = async () => {
     const id = cur.id;
     if (!id) return;
-    if (!(await confirmDanger("刪除照片", "確定刪除這張照片？刪除後無法復原。", "刪除"))) return;
+    // danger-ok: 刪除單張照片只用一般確認、不必打字輸入 ok（杜杜龍 2026-12-20 指定取消這裡的高危險驗證）。
+    if (!(await confirmAsk("刪除照片", "確定刪除這張照片？刪除後無法復原。", "刪除"))) return;
     try {
       await api("DELETE", `/admin/cover-media/${encodeURIComponent(id)}`);
       trackUsage("album_delete", "單張");
