@@ -223,3 +223,8 @@
 - **全網共用詞庫仍要杜杜龍手動審核**：同一筆修改照舊留在「逐字稿改錯字審核」頁（`admin/tr-edits`），杜杜龍按「採用」勾選的詞才進全網共用詞庫（`tr_glossary`）；不採用不影響他自己的關鍵字庫。審核通過不另外通知上傳者（同一件事只通知一次）。
 - 資料表 `tr_glossary_mine`（migration 0301）；程式 `core/glossary.ts` 的 `listMyGlossary`／`saveMyGlossary`／`deleteMyGlossary`／`addMyGlossaryTerms`；`core/tr-edits.ts` 的 `analyzeEdit`（owner 那一支）。
 - 用語：畫面上方綠色勾勾、一兩秒就消失的小卡＝「一句話提示」（程式 `flashText()`／`showFlash()`，`ui/flash-notice.tsx`，全站共用一個）。
+
+## 兩個人同時改同一份逐字稿（杜杜龍 2026-12-20）
+- 逐字稿全站只有一份。編輯模式儲存某一小段時，畫面會附上「打開時看到的那一段內容」（`base`）、第幾小段（`j`）、原文（`para`）、新文字（`value`）給 `POST /locker/items/:id/transcript/part`。
+- 伺服器發現這段之後被別人改過：你改的那一小段別人沒動＝只把你那一小段套進最新內容（兩人的修改都保留）；別人剛好也改了同一小段＝回 409 `changed`，畫面跳一句話提示「這一段剛被別人改過，已幫你載入最新內容，請重新再改一次」並自動載入最新內容，**不可以蓋掉對方的修改**。
+- 「幫忙改錯字」（`/suggest`）原本就用原文比對（`applyPara`），同一小段被改過一樣擋下。沒送 `base` 的舊版畫面照舊直接存。

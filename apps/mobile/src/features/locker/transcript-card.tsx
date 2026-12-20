@@ -225,8 +225,21 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     const p = tr?.parts?.find((x) => x.n === edit?.n);
     if (!p || !edit) return;
     const list = paras(p.text);
+    const para = list[edit.j] ?? "";
     list[edit.j] = v;
-    const r = await api<{ transcript: LockerTranscript | null; editId?: string }>("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n") });
+    // 同時有人改同一份逐字稿（杜杜龍 2026-12-20）：附上打開時看到的內容，伺服器會合併；同一小段被別人改了就擋下、載入最新內容。
+    let r: { transcript: LockerTranscript | null; editId?: string };
+    try {
+      r = await api("POST", `${path}/part`, { part: p.n, text: list.filter(Boolean).join("\n"), base: p.text, j: edit.j, para, value: v });
+    } catch (e) {
+      if ((e as { code?: string }).code === "changed") {
+        setEdit(null);
+        flashText((e as Error).message);
+        api<TrReply>("GET", path).then(take).catch(() => undefined);
+        return;
+      }
+      throw e;
+    }
     setTr(r.transcript);
     if (r.editId) void reportLearned(r.editId);
   };
