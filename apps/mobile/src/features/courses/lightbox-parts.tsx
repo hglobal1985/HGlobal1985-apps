@@ -6,3 +6,4 @@ export const LightboxLibrary = lazyPart(bundle, "LightboxLibrary");
 export const EdmInfoPanel = lazyPart(bundle, "EdmInfoPanel");
 export const RecipeEditor = lazyPart(bundle, "RecipeEditor");
 export const RecipeDetailView = lazyPart(bundle, "RecipeDetailView");
+export const RecipeZone = lazyPart(bundle, "RecipeZone");

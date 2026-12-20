@@ -6,7 +6,7 @@ import { AlbumThemed, useAlbumInk } from "@/features/courses/album-ink";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { EdmLightbox, lightboxItem } from "@/features/courses/edm-viewer";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
-import { RecipeZone } from "@/features/recipes/recipe-zone";
+import { RecipeZone } from "@/features/courses/lightbox-parts";
 import { useFeature } from "@/lib/app-mode";
 import { requestNewRecipe } from "@/lib/album-memory";
 import { RECIPE_ZONE_NAME } from "@/lib/album-open";
