@@ -262,3 +262,6 @@
 - 後端 `GET /people/photos?subs=a,b`（一次最多 100 位、訪客可查）→ `memberPhotoMap`（`core/sharers.ts`，記憶體 3 分鐘；上傳／刪除人物照、綁定、解除綁定時 `memberPhotoReset()` 立刻清掉）。前端同一畫面 50 毫秒內要查的人併成一次、記住 3 分鐘。
 - 已套用：聊天（名單、搜尋結果、聊天室對方頭像、分享對象）、課程留言板（`authorSub`）、`PersonLine`（選會員、職務指派、協助管理、綁定…，傳 `memberSub`）、檢視身份名單、我的團隊組織圖與名片。本人資訊卡／認識他頁本來就用人物照輪播。
 - **新增任何顯示會員頭像的地方，一律用 `MemberAvatar`，不可直接放 `<Image>`**；資料裡沒有會員編號的，要先在後端補上會員編號。
+
+## 刪圖一律經過安全檢查＋同內容只存一份（杜杜龍 2026-12-20）
+- 換圖、刪圖一律呼叫 `dropImage`（`core/image-store.ts`），不可直接 `MEDIA.delete`：還有地方在用就不刪，沒人用的進圖片回收桶 30 天。圖片欄位清單唯一一份在 `cover-library.ts` 的 `IMAGE_REFS`（取代原本 `usedImageKeys` 裡寫死的清單），新增存圖欄位要加進去。同內容圖片每天自動合併成一份。細節見 file-manager.md 六之十三。

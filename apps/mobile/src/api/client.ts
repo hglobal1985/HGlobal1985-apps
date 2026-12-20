@@ -6,6 +6,7 @@ export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDD
 export { SYNC_DAY_OPTIONS, WEEKDAY_NAMES, syncDaysLabel } from "../../../launch/src/contract";
 export { NO_LEGAL_NAME } from "../../../launch/src/contract";
 export * from "../../../launch/src/contract/files";
+export * from "../../../launch/src/contract/storage";
 export { FEATURE_FLAGS, FEATURE_FLAG_MODES, type FeatureFlagMode, type FeatureFlagRow } from "../../../launch/src/contract";
 export { GLOSSARY_KIND_LABEL, GLOSSARY_KINDS, type GlossaryEntry, type GlossaryKind } from "../../../launch/src/contract";
 export { type TrEdit, type TrTerm } from "../../../launch/src/contract";

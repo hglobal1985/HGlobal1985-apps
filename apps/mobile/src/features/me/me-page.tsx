@@ -29,6 +29,7 @@ import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
 import { FinishedPanel, LearningPanel, useMyLearning } from "./me-learning";
 import { MyListsPanel } from "./me-lists";
 import { StagePanel, type MyPeople } from "./me-misc";
+import { SpacePanel } from "./me-space";
 
 /**
  * 「我」（底部主選單第三格，杜杜龍 2026-12-07 選方案 3「宮格入口式」）：
@@ -109,6 +110,8 @@ export function MePage() {
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
     // 邀請註冊（杜杜龍 2026-12-15）：專屬註冊連結、點擊次數、註冊名單。2026-12-17 改名「邀請成果」、不再另開一頁，和其他格子一樣顯示在分隔線下方。
     { key: "invite", label: "邀請成果", icon: "person-add-outline", note: "" },
+    // 我的空間（杜杜龍 2026-12-20 檔案儲存統一）：統一搜尋＋空間總覽＋回收桶。
+    { key: "space", label: "我的空間", icon: "pie-chart-outline", note: "" },
   ];
   const tiles: MeTile[] = tiles0.filter((t): t is MeTile => !!t).map((t) => (guestLock ? { ...t, note: "", lock: guestLock } : t));
   const q0 = splitQuick(tiles, [], quickDefaults);
@@ -176,6 +179,7 @@ export function MePage() {
       {cur === "locker" ? <LockerPanel /> : null}
       {cur === "card" ? <CardPanel /> : null}
       {cur === "invite" && member ? <InviteStatsBody inline /> : null}
+      {cur === "space" && member ? <SpacePanel /> : null}
       </SectionGuard>)}
         </>
       )}

@@ -67,5 +67,7 @@ test("Line儲存櫃整批操作：改誰看得到、刪除；只有管理的人�
   assert.equal(del.status, 200, JSON.stringify(del.data));
   assert.equal(del.data.deleted, 2);
   assert.deepEqual([await levelOf("a1"), await levelOf("a2"), await levelOf("a3"), await levelOf("s1")], [null, null, "team", "team"], "只刪選到的、別人櫃裡的不動");
-  assert.deepEqual(bucket._keys().sort(), ["locker/demo-desk/a3.jpg", "locker/demo-silver/s1.jpg"], "檔案本體一起刪，沒選到的留著");
+  // 共用回收桶（杜杜龍 2026-12-20）：刪除＝進回收桶，30 天內救得回來，檔案本體先留著。
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM file_trash WHERE owner_sub = 'demo-desk'").first<{ n: number }>())!.n, 2, "進回收桶");
+  assert.equal(bucket._keys().length, 4, "檔案本體還在（永久刪除才刪）");
 });

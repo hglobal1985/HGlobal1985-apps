@@ -13,7 +13,8 @@ import { fail, readJson, type Ctx } from "../core/base.ts";
 import { cleanLockerRule, LOCKER_LEVELS, type LockerLevel } from "../contract/locker.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
 import { isFounder } from "../core/founder.ts";
-import { deleteItems, requireLockerEdit } from "../core/locker.ts";
+import { requireLockerEdit } from "../core/locker.ts";
+import { trashFiles } from "../core/files.ts";
 
 export const BATCH_MAX = 200;
 
@@ -60,17 +61,11 @@ export const lockerBatchRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/locker\/items\/delete$/,
     async (ctx) => {
-      // 整批刪除（畫面要先打字確認）：連檔案本體、縮圖、逐字稿一起刪（deleteItems，和單一檔案刪除同一套）。
+      // 整批刪除＝整批丟進回收桶（杜杜龍 2026-12-20 共用回收桶：30 天內可以救回，所以畫面不再要打字確認）。
       const b = await readJson<{ owner?: unknown; ids?: unknown }>(ctx.req);
-      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
-      const ids = idsOf(b.ids);
-      const rows: { id: string; r2_key: string | null; thumb_key: string | null }[] = [];
-      for (const id of ids) {
-        const it = await ctx.db.prepare("SELECT id, r2_key, thumb_key FROM locker_items WHERE id = ? AND owner_sub = ?").bind(id, row.owner_sub).first<{ id: string; r2_key: string | null; thumb_key: string | null }>();
-        if (it) rows.push(it);
-      }
-      await deleteItems(ctx.env, ctx.db, rows);
-      return { ok: true, deleted: rows.length };
+      const { row, s } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const n = await trashFiles(ctx.db, idsOf(b.ids), { sub: s.sub, name: s.name }, row.owner_sub);
+      return { ok: true, deleted: n, trashed: true };
     },
   ],
 ];

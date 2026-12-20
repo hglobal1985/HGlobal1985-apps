@@ -18,6 +18,7 @@ import { readPoster } from "./edm-vision.ts";
 import { LOCKER_POSTER_MIN_TEXT } from "./locker-ocr.ts";
 import { editorPraise } from "./line-phrases.ts";
 import { loadReplies, replyText } from "./core/line-replies.ts";
+import { dropImage } from "./core/image-store.ts";
 
 export type LineMessage = Record<string, unknown>;
 const GREEN = "#0C603C";
@@ -616,7 +617,7 @@ export async function cleanLineActions(env: Env, db: D1Database): Promise<void> 
     for (const p of pubs) {
       if (p.kind !== "schedule" || !p.oldKey) continue;
       const used = await db.prepare("SELECT 1 AS x FROM center_schedules WHERE image_key = ? LIMIT 1").bind(p.oldKey).first();
-      if (!used) await env.MEDIA?.delete(p.oldKey).catch(() => undefined);
+      if (!used) await dropImage(env, p.oldKey);
     }
     await db.prepare("UPDATE line_undo SET purged = 1 WHERE id = ?").bind(r.id).run();
   }

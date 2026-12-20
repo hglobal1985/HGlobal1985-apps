@@ -185,7 +185,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
     // 永久刪除（救不回來；畫面用 confirmDanger 要打 ok）。
     async (ctx) => {
       const s = await requireFileManager(ctx);
-      return { ok: true, count: await purgeTrash(ctx.env, ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids), s) };
+      return { ok: true, count: await purgeTrash(ctx.env, ctx.db, idsOf((await readJson<{ ids?: unknown }>(ctx.req)).ids), s, FM_OWNER) };
     },
   ],
   [

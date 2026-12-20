@@ -19,3 +19,4 @@ export * from "./contract/glossary.ts";
 export * from "./contract/tr-edits.ts";
 export * from "./contract/chat.ts";
 export * from "./contract/files.ts";
+export * from "./contract/storage.ts";

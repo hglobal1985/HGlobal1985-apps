@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 // 杜杜龍 2026-11-21：封面輪播與相簿（照片、短片）。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
@@ -74,6 +75,7 @@ test("封面輪播與相簿：上傳照片與影片、排序、Range 播放、�
   const before = (bucket as unknown as { _keys: () => string[] })._keys().length;
   const del = await call<{ items: Item[] }>("DELETE", `/admin/cover-media/${ids[0]}`, { token: admin });
   assert.equal(del.data.items.length, 2);
+  await flushTrash(env);
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before - 1, "雲端檔案一起刪掉");
   // 誰可以刪（杜杜龍 2026-12-07）：上傳者本人、管理這個相簿的人或超級管理員；看圖畫面先問 can-delete 決定要不要顯示刪除鈕
   assert.deepEqual((await call("GET", `/cover-media/${ids[1]}/can-delete`)).data, { canDelete: false }, "訪客不能刪");
@@ -167,6 +169,7 @@ test("課程 EDM 併入中心 EDM 空間：已上傳與未來上傳的自動綁�
   const course = await db.prepare("SELECT edm_key FROM courses WHERE id = 'start'").first<{ edm_key: string }>();
   assert.notEqual(course!.edm_key, "edm/c-a/old.jpg");
   assert.ok(course!.edm_key.startsWith("edm/start/"), "新檔仍放在這堂課自己的路徑");
+  await flushTrash(env);
   assert.equal((await bucket.head("edm/c-a/old.jpg")), null, "舊檔已刪");
   items = await list();
   assert.equal(items.filter((x) => x.courseId).length, 1);

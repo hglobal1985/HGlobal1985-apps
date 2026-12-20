@@ -7,7 +7,7 @@ import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../cont
 import type { Handler } from "../api-core.ts";
 import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
-import { CHAT_FOLDER_LOCKED, ensureChatFolder, isChatFolder, canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, deleteItems, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
+import { CHAT_FOLDER_LOCKED, ensureChatFolder, isChatFolder, canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
 import { fillLinkPreview } from "../core/link-preview.ts";
@@ -1029,9 +1029,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         await trashFiles(ctx.db, [it.id], { sub: s.sub, name: s.name });
         return { ok: true, trashed: true };
       }
-      await requireLockerEdit(ctx, it.owner_sub);
-      await deleteItems(ctx.env, ctx.db, [it]);
-      return { ok: true };
+      // 雲頻道也一樣先進回收桶，30 天內可以救回（杜杜龍 2026-12-20 共用回收桶；LINE 上的「復原」與刪帳號才是立刻刪）。
+      const { s } = await requireLockerEdit(ctx, it.owner_sub);
+      await trashFiles(ctx.db, [it.id], { sub: s.sub, name: s.name }, it.owner_sub);
+      return { ok: true, trashed: true };
     },
   ],
   [

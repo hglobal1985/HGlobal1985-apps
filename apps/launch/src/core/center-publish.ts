@@ -13,6 +13,7 @@ import { notifySubscribers } from "./course-admin.ts";
 import { addCoverRow } from "./media.ts";
 import { ocrEdmImage } from "../edm-vision.ts";
 import { structureEdm } from "../edm-structure.ts";
+import { dropImage } from "./image-store.ts";
 
 export type Publisher = { sub: string; name: string };
 export type ScheduleUndo = { kind: "schedule"; centerKey: string; centerLabel: string; ym: string; newKey: string; oldKey: string | null; oldVersion: number | null };
@@ -35,7 +36,7 @@ export async function publishSchedule(env: Env, db: D1Database, o: { center: { k
       .bind(o.center.key, o.ym, o.center.label, key, o.by.sub),
     audit(db, o.by.sub, "center.schedule_upload", "center", o.center.key, o.ym),
   ]);
-  if (old?.k && !o.keepOld) await bucket.delete(old.k).catch(() => undefined);
+  if (old?.k && !o.keepOld) await dropImage(env, old.k);
   // 新月份才通知訂閱者（更換同月的圖不重複通知）；上傳的人自己不再收到確認通知，改寫進發送紀錄（杜杜龍 2026-12-06）。
   if (!old) {
     const link = `/courses?center=${encodeURIComponent(o.center.label)}`;
@@ -86,6 +87,6 @@ export async function undoEdm(env: Env, db: D1Database, u: EdmUndo, by: string):
   if (row.course_id) return false;
   await db.batch([db.prepare("DELETE FROM cover_media WHERE id = ?").bind(u.coverId), audit(db, by, "cover_media.undo", "center", u.centerKey, u.coverId)]);
   const shared = await db.prepare("SELECT 1 AS ok FROM center_art WHERE edm_key = ? OR cover_key = ?").bind(row.r2_key, row.r2_key).first();
-  if (!shared) await env.MEDIA?.delete(row.r2_key).catch(() => undefined);
+  if (!shared) await dropImage(env, row.r2_key);
   return true;
 }

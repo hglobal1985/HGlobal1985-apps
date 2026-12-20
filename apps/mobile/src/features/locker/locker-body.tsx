@@ -12,7 +12,7 @@ import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
 import { RowShare } from "@/features/courses/material-rows";
-import { confirmDanger, confirmSheet } from "@/features/confirm";
+import { confirmSheet } from "@/features/confirm";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { UploadProgress } from "@/features/uploads/upload-progress";
 import { onAlbumBump } from "@/lib/album-memory";
@@ -242,9 +242,9 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   };
   const delPicked = async () => {
     const ids = picked.map((x) => x.id);
-    if (!(await confirmDanger(`刪除這 ${n} 個檔案？`, `${n === 1 ? `「${picked[0]!.name}」` : `「${picked[0]!.name}」等 ${n} 個檔案`}會從${LOCKER_NAME}永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
+    // 刪除＝移到回收桶（杜杜龍 2026-12-20 共用回收桶：30 天內可以在「我的空間」救回），所以不用再打字確認。
     // 刪掉的檔案如果還在「已剪下」裡，一起拿掉。
-    if ((await batch("/locker/items/delete", {}, `已刪除 ${n} 個`, ids)) && clip) setLockerClip({ ...clip, ids: clip.ids.filter((id) => !ids.includes(id)), folders: clip.folders.filter((_, i) => !ids.includes(clip.ids[i]!)) });
+    if ((await batch("/locker/items/delete", {}, `已移到回收桶 ${n} 個，30 天內可以在「我的空間」救回`, ids)) && clip) setLockerClip({ ...clip, ids: clip.ids.filter((id) => !ids.includes(id)), folders: clip.folders.filter((_, i) => !ids.includes(clip.ids[i]!)) });
   };
   const cutPicked = () => {
     setLockerClip({ owner, ids: picked.map((x) => x.id), folders: picked.map((x) => x.folderId) });

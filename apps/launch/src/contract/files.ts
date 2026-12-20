@@ -297,7 +297,7 @@ export type FileUsageRow = { key: string; name: string; files: number; bytes: nu
 export type FileUsage = { types: FileUsageRow[]; brands: FileUsageRow[]; top: { id: string; name: string; views30: number; downloads30: number }[] };
 /** 疑似重複（管理頁，第六批）：內容不一樣（所以沒有自動合併）、但看起來像同一份的檔案。why＝name 檔名一樣、length 影片或聲音長度與類型一樣。 */
 export type FileSimilarGroup = { why: "name" | "length"; label: string; items: { id: string; name: string; bytes: number; createdAt: string; byName: string }[] };
-export type FileTrashRow = { id: string; name: string; bytes: number; byName: string; deletedAt: string; purgeAt: string; thumbUrl: string | null; brands: string[] };
+export type FileTrashRow = { id: string; name: string; bytes: number; byName: string; deletedAt: string; purgeAt: string; thumbUrl: string | null; brands: string[]; /** 雲頻道項目的種類（image／video／file／link…），畫面挑圖示用。 */ kind?: string };
 /** 開始上傳的回覆：四種其中一種。 */
 export type FileUploadStart =
   | { state: "dup"; id: string; name: string; /** 這次幫它多加了哪些品牌。 */ added: string[] }
