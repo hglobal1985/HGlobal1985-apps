@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef } from "react";
-import { Animated, Easing, View } from "react-native";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Animated, Easing, StyleSheet, View } from "react-native";
 import { usePlayer } from "@/features/player/use-player";
 import { useTheme } from "@/theme/theme";
 import { LoadingLadybug } from "./loading-ladybug";
@@ -12,7 +12,7 @@ import { LoadingLadybug } from "./loading-ladybug";
  * - 沒在播（暫停、載入中、手機瀏覽器擋掉自動播放、播放器還在換上一堂）：靜止的播放三角形，點一下＝播放。
  * lessonId＝這一列的章節編號；播放器的目前章節不是它時，一律當作「還沒開始」。
  */
-export function NowPlayingIcon({ size = 36, lessonId, color, state }: { size?: number; lessonId?: string; /** 預設主題強調色；放在深色底（正在播放整列變色）時給白色。 */ color?: string; /** 不是全站播放器播的（附件影音，杜杜龍 2026-12-12）：直接給播放狀態，動畫與顏色完全相同。 */ state?: { playing: boolean; loading: boolean } }) {
+export function NowPlayingIcon({ size = 36, lessonId, color, state, face }: { /** 底下照常顯示的左側圖示（分享者大頭照等，杜杜龍 2026-12-21 全站）：有給就保留它，播放／暫停改成疊在正中間、沒有實心圓底。 */ face?: ReactNode; size?: number; lessonId?: string; /** 預設主題強調色；放在深色底（正在播放整列變色）時給白色。 */ color?: string; /** 不是全站播放器播的（附件影音，杜杜龍 2026-12-12）：直接給播放狀態，動畫與顏色完全相同。 */ state?: { playing: boolean; loading: boolean } }) {
   const { c } = useTheme();
   const s = usePlayer();
   const mine = !lessonId || s.track?.lessonId === lessonId;
@@ -33,6 +33,26 @@ export function NowPlayingIcon({ size = 36, lessonId, color, state }: { size?: n
   // 0 → 0.5 → 1：縮放 1 → 1.14 → 1、透明度 1 → 0.6 → 1（只有一個小圖示，用 JS 驅動；網頁上 useNativeDriver:true 實測不會動）
   const scale = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.14, 1] });
   const opacity = t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.6, 1] });
+  if (face) {
+    // 2026-12-21 杜杜龍：播放中、暫停都維持原本的大頭照，中間疊一個沒有圓底的播放／暫停符號（白色加陰影，在照片上也看得清楚），一樣有呼吸動畫。
+    const glyph = Math.round(size * 0.55);
+    return (
+      <View accessibilityLabel={loading ? "讀取中" : live ? "正在播放" : "已暫停"}>
+        {face}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "flex-start" }]}>
+          <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+            {loading ? (
+              <LoadingLadybug size={glyph} />
+            ) : (
+              <Animated.View style={{ transform: [{ scale }], opacity }}>
+                <Ionicons name={live ? "pause" : "play"} size={glyph} color="#fff" style={{ textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } } as object} />
+              </Animated.View>
+            )}
+          </View>
+        </View>
+      </View>
+    );
+  }
   if (loading) {
     return (
       <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }} accessibilityLabel="讀取中">

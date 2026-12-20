@@ -62,6 +62,9 @@ type Props = {
 export const COMMENTS_ANCHOR = "course-comments";
 
 /** 捲到留言板（網頁）。 */
+/** 留言頭像和頻道版主名片的頭像一樣大（杜杜龍 2026-12-21；版主名片 person-card.tsx 的 av＝40），回覆也一樣。 */
+const COMMENT_AVATAR = 40;
+
 export function scrollToComments(): void {
   if (Platform.OS !== "web" || typeof document === "undefined") return;
   // 網頁版上一頁還留在畫面底下（被藏起來）時也有同名錨點：挑目前看得到的那一個。
@@ -343,7 +346,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         {/* 獎銜獎章放在照片內部的右上角，可以突出照片外約 20%（杜杜龍 2026-12-10）。 */}
         {/* 往下留出獎章突出的那 20%，才不會蓋到中心的字。 */}
         <View style={{ marginTop: isReply ? 6 : 7 }}>
-          <MemberAvatar sub={cm.authorSub} size={isReply ? 48 : 58} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />} />
+          <MemberAvatar sub={cm.authorSub} size={COMMENT_AVATAR} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={COMMENT_AVATAR} />} />
           {cm.authorBadge ? (
             <View pointerEvents="none" style={{ position: "absolute", top: -Math.round((isReply ? 22 : 26) * 0.2), right: -Math.round((isReply ? 22 : 26) * 0.2) }}>
               <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={capOverlayBadgeWidth(isReply ? 22 : 26, isReply ? 22 : 26, cm.authorBadgeArt)} maxHeight={isReply ? 30 : 36} />
