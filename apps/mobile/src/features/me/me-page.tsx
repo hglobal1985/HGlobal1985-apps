@@ -21,7 +21,7 @@ import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
 import { space } from "@/theme/tokens";
-import { EmptyState, GuestGate, Icon, LoadingView, Screen } from "@/ui";
+import { EmptyState, Icon, LoadingView, LoginPrompt, Screen } from "@/ui";
 import { useUiConfig } from "@/state/ui-config";
 import { openChatTab } from "@/features/chat/chat-topbar";
 import { AchievementsPanel } from "./me-achievements";
@@ -131,6 +131,8 @@ export function MePage() {
     <Screen wide header={false} topBar={topBar}>
       {gate.element}
     {viewAsEdit.element}
+      {/* 訪客：最上面放全站同一顆登入鈕（和首頁、課程、搜尋一樣，杜杜龍 2026-12-21），宮格與內容照常顯示。 */}
+      <LoginPrompt />
       {member ? (
       <View style={styles.head}>
         {/* 名字下方不再寫中心（杜杜龍 2026-12-15）：中心只用名片下方的中心膠囊顯示；膠囊列和首頁共用 SelfPills。 */}
@@ -164,7 +166,7 @@ export function MePage() {
       {quickAdmin ? <MeQuickAdminSheet onClose={() => setQuickAdmin(false)} /> : null}
       {curLock ? (
         // 不能用的功能：格子照樣顯示，點了在這裡說明原因；訪客附登入鈕。
-        member ? <EmptyState icon="lock-closed-outline" title="目前還不能使用" body={curLock} /> : <GuestGate body={curLock} />
+        member ? <EmptyState icon="lock-closed-outline" title="目前還不能使用" body={curLock} /> : <EmptyState icon="person-circle-outline" title="登入後就能使用" body={curLock} />
       ) : (
         <>
       {/* 「回到剛才的學習」整組已移除（杜杜龍 2026-12-15）。 */}
