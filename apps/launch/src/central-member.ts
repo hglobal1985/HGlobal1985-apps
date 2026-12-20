@@ -1,4 +1,4 @@
-import { NO_LEGAL_NAME } from "./contract.ts";
+import { NO_LEGAL_NAME, realEmail } from "./contract.ts";
 /** 中央會員串接：會員資料（顯示名稱、頭像、獎銜、資料完整度、欄位定義、獎銜選項）（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import { CENTRAL, cached, callCentral } from "./central-base.ts";
 
@@ -59,7 +59,7 @@ export async function profileGaps(sub: string, token: string, email: string | nu
   // 會員中心暫時查不到（例如剛註冊、資料還沒建好）時回 undefined：不快取，下次進來再問，才不會把「沒有缺漏」記住。
   return cached(`gaps:${sub}:${email ? 1 : 0}`, 60_000, async (): Promise<string[] | undefined> => {
     const gaps: string[] = [];
-    // Email 不列入提醒（杜杜龍 2026-11-23：Email 自動帶入 Google 信箱、非必填）：會員用 Google 登入，信箱由會員中心預設帶入。
+    // Email：只有安麗事業經營者必填（杜杜龍 2026-12-20，取代 2026-11-23「不列入提醒」），在下面職稱旁一起檢查。
     void email;
     {
       const [b, doc] = await Promise.all([amwayMe(sub, token), profileDoc(sub, token)]);
@@ -90,6 +90,11 @@ export async function profileGaps(sub: string, token: string, email: string | nu
           const jt = doc.fields?.job_title?.value;
           const filled = Array.isArray(jt) ? jt.some((x) => typeof x === "string" && x.trim()) : typeof jt === "string" && !!jt.trim();
           if (!filled) gaps.push("職業/職稱");
+          // Email（杜杜龍 2026-12-20）：安麗事業經營者必填。聯絡信箱或登入帶來的信箱有一個是「真的 Email」就算有（Apple 代轉信箱不算）；
+          // 和畫面的 memberMissing（email 參數）一致。
+          const ce = doc.fields?.contact_email?.value;
+          const ge = doc.info?.google_email;
+          if (!realEmail(typeof ce === "string" ? ce : "") && !realEmail(typeof ge === "string" ? ge : "")) gaps.push("Email");
         }
         // 「如何得知此 App？」（三種身份都必填，杜杜龍 2026-12-14）：中央有定義才檢查；選了要補充的選項（朋友介紹、Line群組）補充說明也要填。
         // 已經是非安麗會員的人中央不讓寫這個欄位（403 amway_disabled），所以只在 Amway 開著時提醒。

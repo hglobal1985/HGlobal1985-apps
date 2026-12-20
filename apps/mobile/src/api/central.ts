@@ -249,6 +249,16 @@ async function finish(params: URLSearchParams, pending: Pending): Promise<void> 
   const data = await central<SignIn>("/v1/auth/google", "POST", { app_id: APP_ID, id_token: idToken, nonce: pending.nonce });
   if (data.user.status !== "active") throw new CentralError(403, "inactive", "此帳號尚未啟用"); // 不存這次的登入（原本的登入照舊保留）
   await remember(data);
+  signedInAt = Date.now();
+}
+
+/**
+ * 剛登入／剛註冊（杜杜龍 2026-12-20）：登入完成的那一刻不要馬上彈出「完善個人資料」，
+ * 等會員之後自己點進「我」頁才提醒。回傳「是不是剛在 15 秒內登入完成」。
+ */
+let signedInAt = 0;
+export function justSignedIn(): boolean {
+  return Date.now() - signedInAt < 15_000;
 }
 
 /** Web：在 /auth/done 讀取 fragment 完成登入，回傳登入前的頁面。 */
