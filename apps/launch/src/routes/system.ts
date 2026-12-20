@@ -87,7 +87,14 @@ export const systemRoutes: [string, RegExp, Handler][] = [
       if (typeof ev.id !== "string" || typeof ev.type !== "string" || (ev.app_id !== undefined && ev.app_id !== APP_ID)) return fail(400, "invalid_request", "內容格式不正確");
       const seen = await ctx.db.prepare("SELECT 1 AS x FROM central_events WHERE id = ?").bind(ev.id).first();
       if (seen) return { ok: true, duplicate: true };
-      if (ev.type === "member.deleted" && typeof ev.member_id === "string") await purgeMember(ctx.db, ev.member_id, "central", "member.deleted_by_central");
+      if (ev.type === "member.merged") {
+        // 帳號合併（串接指令 2026-12-20.1，三、30）：把被併掉那位在行動大學的資料搬到保留的那位；可重複執行。
+        const { kept, dropped } = ev as { kept?: unknown; dropped?: unknown };
+        if (typeof kept === "string" && typeof dropped === "string") {
+          const moved = await (await import("../core/member-merge.ts")).applyMerge(ctx.env, kept, dropped);
+          await audit(ctx.db, "central", "member.merged", "member", kept, `dropped=${dropped} moved=${moved}`).run();
+        }
+      } else if (ev.type === "member.deleted" && typeof ev.member_id === "string") await purgeMember(ctx.db, ev.member_id, "central", "member.deleted_by_central");
       else if (ev.type === "member.profile_changed" && typeof ev.member_id === "string") {
         forgetMember(ev.member_id);
         // 獎銜、中心、系統被核准或改變時，通知本人。事件內容的欄位清單格式未確認，所以寬鬆讀取 fields／changed_fields／keys；

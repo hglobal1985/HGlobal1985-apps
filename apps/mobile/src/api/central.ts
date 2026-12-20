@@ -15,7 +15,6 @@ export const CENTRAL_URL = "https://id.hglobal1985.com";
 export const APP_ID = "learn";
 export const ACCOUNT_URL = `${CENTRAL_URL}/my/edit`;
 const WEB_RETURN = "https://learn.hglobal1985.com/auth/done";
-const NATIVE_RETURN = "learn://auth/google";
 const REFRESH_KEY = "hglobal.learn.refresh";
 const ACCESS_KEY = "hglobal.learn.access";
 const ACCESS_EXP_KEY = "hglobal.learn.access-expiry";
@@ -63,7 +62,41 @@ type TokenPair = { access_token: string; refresh_token: string; expires_in: numb
 type SignIn = TokenPair & { user: { member_id: string; status: string } };
 type Restore = { restored: boolean } & Partial<SignIn>;
 export type AppStatus = { status: "active" | "paused" | "killed"; min_version: string };
-type Pending = { nonce: string; state: string; created: number; returnTo: string };
+type Pending = { nonce: string; state: string; created: number; returnTo: string; /** 這次用哪一種登入方式（2026-12-20.1；沒有＝Google）。 */ provider?: AuthProvider; /** 這次是「連結登入方式」不是登入。 */ link?: boolean };
+/** 登入方式（串接指令 2026-12-20.1，三、30）：Google、LINE、Apple 走同一套流程，App 不自己接 LINE／Apple。 */
+export type AuthProvider = "google" | "line" | "apple";
+const isProvider = (x: unknown): x is AuthProvider => x === "google" || x === "line" || x === "apple";
+export const PROVIDER_LABEL: Record<AuthProvider, string> = { google: "Google", line: "LINE", apple: "Apple" };
+/** 上次用哪一種登入方式（只是記住排第一，不是登入憑證）。 */
+const LAST_PROVIDER_KEY = "hglobal.learn.last-provider";
+export function lastProvider(): AuthProvider | null {
+  try {
+    const v = ls()?.getItem(LAST_PROVIDER_KEY);
+    return isProvider(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+let providersMemo: { at: number; list: AuthProvider[] } | null = null;
+/** 目前開通的登入方式（GET /v1/auth/providers，公開；快取 5 分鐘）。讀不到＝只有 Google（原本的登入一定在）。 */
+export async function authProviders(): Promise<AuthProvider[]> {
+  if (providersMemo && Date.now() - providersMemo.at < 300_000) return providersMemo.list;
+  try {
+    const r = await central<{ providers?: { id?: unknown }[] }>(`/v1/auth/providers?app_id=${APP_ID}`);
+    const list = (r.providers ?? []).map((x) => x.id).filter(isProvider);
+    providersMemo = { at: Date.now(), list: list.length ? list : ["google"] };
+    return providersMemo.list;
+  } catch {
+    return ["google"];
+  }
+}
+/** 登入完成後要顯示的一句話（例如「已連結到你原本的帳號」）；讀一次就清掉。 */
+let signInNote: string | null = null;
+export function takeSignInNote(): string | null {
+  const n = signInNote;
+  signInNote = null;
+  return n;
+}
 
 let access: string | null = null;
 let expiry = 0;
@@ -293,27 +326,30 @@ export async function centralToken(): Promise<string | null> {
 const randomHex = () => Array.from(Crypto.getRandomBytes(24), (b) => b.toString(16).padStart(2, "0")).join("");
 const safePath = (p: string) => (p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : "/");
 
-/** 開始 Google 登入。Web 會整頁導向（回傳 "redirecting"）；App 開系統登入視窗。 */
-export async function signInWithGoogle(returnTo = "/me"): Promise<"ok" | "cancelled" | "redirecting"> {
+/** 開始 Google 登入（原本的入口，照舊）。 */
+export const signInWithGoogle = (returnTo = "/me") => signInWith("google", returnTo);
+/** 開始登入（Google／LINE／Apple 同一套流程）。Web 會整頁導向（回傳 "redirecting"）；App 開系統登入視窗。 */
+export async function signInWith(provider: AuthProvider, returnTo = "/me"): Promise<"ok" | "cancelled" | "redirecting"> {
   const status = await appStatus();
   if (status.status !== "active") throw new CentralError(503, "app_unavailable", UPGRADING_MSG);
   const { nonce } = await central<{ nonce: string }>("/v1/auth/nonce", "POST", { app_id: APP_ID });
-  const pending: Pending = { nonce, state: randomHex(), created: Date.now(), returnTo: safePath(returnTo) };
+  const pending: Pending = { nonce, state: randomHex(), created: Date.now(), returnTo: safePath(returnTo), provider };
+  const nativeReturn = `learn://auth/${provider}`;
   const digest = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce)).toLowerCase();
-  const url = new URL(`${CENTRAL_URL}/auth/google/start`);
+  const url = new URL(`${CENTRAL_URL}/auth/${provider}/start`);
   url.searchParams.set("app_id", APP_ID);
   url.searchParams.set("nonce", digest);
-  url.searchParams.set("return", web ? WEB_RETURN : NATIVE_RETURN);
+  url.searchParams.set("return", web ? WEB_RETURN : nativeReturn);
   url.searchParams.set("state", pending.state);
   if (web) {
     putTemp(PENDING_KEY, JSON.stringify(pending));
     globalThis.location.assign(url.toString());
     return "redirecting";
   }
-  const result = await WebBrowser.openAuthSessionAsync(url.toString(), NATIVE_RETURN);
+  const result = await WebBrowser.openAuthSessionAsync(url.toString(), nativeReturn);
   if (result.type !== "success") return "cancelled";
   const back = new URL(result.url);
-  if (back.protocol !== "learn:" || back.hostname !== "auth" || back.pathname !== "/google") throw new CentralError(400, "bad_return", "登入回傳網址無效");
+  if (back.protocol !== "learn:" || back.hostname !== "auth" || back.pathname !== `/${provider}`) throw new CentralError(400, "bad_return", "登入回傳網址無效");
   await finish(back.searchParams, pending);
   await nativeSsoStart();
   return "ok";
@@ -325,21 +361,107 @@ async function finish(params: URLSearchParams, pending: Pending): Promise<void> 
   if (params.get("error")) throw new CentralError(400, "cancelled", "登入已取消");
   const idToken = params.get("id_token");
   if (!idToken) throw new CentralError(400, "no_token", "沒有取得登入資料，請重新登入");
-  const data = await central<SignIn>("/v1/auth/google", "POST", { app_id: APP_ID, id_token: idToken, nonce: pending.nonce, device_label: web ? deviceLabelWeb() : deviceLabel() });
+  // 用哪一種登入方式換：以開始時記的為準（回傳網址的 provider 只是參考）；id_token 原樣送回、不解析。
+  const provider: AuthProvider = pending.provider ?? "google";
+  const data = await central<SignIn & { linked?: boolean }>(`/v1/auth/${provider}`, "POST", { app_id: APP_ID, id_token: idToken, nonce: pending.nonce, device_label: web ? deviceLabelWeb() : deviceLabel() });
   if (data.user.status !== "active") throw new CentralError(403, "inactive", "此帳號尚未啟用"); // 不存這次的登入（原本的登入照舊保留）
   await remember(data);
+  if (data.linked) signInNote = "已連結到你原本的帳號";
+  try {
+    ls()?.setItem(LAST_PROVIDER_KEY, provider);
+  } catch {
+    /* 記不住就算了 */
+  }
 }
 
 /** Web：在 /auth/done 讀取 fragment 完成登入，回傳登入前的頁面。 */
 export async function finishWebReturn(): Promise<string> {
   const fragment = globalThis.location.hash.slice(1);
+  const query = globalThis.location.search.slice(1);
   globalThis.history.replaceState(null, "", globalThis.location.pathname);
   const raw = takeTemp(PENDING_KEY);
   if (!raw) throw new CentralError(400, "no_pending", "登入狀態已失效，請重新登入");
   const pending = JSON.parse(raw) as Pending;
-  await finish(new URLSearchParams(fragment), pending);
+  // 回傳的資料可能在 # 後面或 ? 後面，兩邊都讀
+  const params = new URLSearchParams(fragment);
+  new URLSearchParams(query).forEach((v, k) => !params.has(k) && params.set(k, v));
+  if (pending.link) finishLink(params, pending);
+  else await finish(params, pending);
   return safePath(pending.returnTo);
 }
+
+// ---------- 連結登入方式（我 › 設定 › 帳號；串接指令 2026-12-20.1，三、30）----------
+export type Identity = { provider: AuthProvider; label: string; email: string | null; subject?: string; linked_at?: string };
+export type Identities = { identities: Identity[]; available: AuthProvider[]; can_unlink: boolean };
+/** 這位會員已連結的登入方式（讀不到回 null）。 */
+export async function listIdentities(): Promise<Identities | null> {
+  const token = await centralToken();
+  if (!token) return null;
+  try {
+    const r = await central<{ identities?: Identity[]; available?: unknown[]; can_unlink?: boolean }>("/v1/me/identities", "GET", undefined, token);
+    return { identities: (r.identities ?? []).filter((x) => isProvider(x.provider)), available: (r.available ?? []).filter(isProvider), can_unlink: r.can_unlink !== false };
+  } catch {
+    return null;
+  }
+}
+function finishLink(params: URLSearchParams, pending: Pending): void {
+  if (params.get("state") !== pending.state) throw new CentralError(400, "link_state", "連結驗證失敗，請再試一次");
+  const err = params.get("error");
+  if (err === "identity_in_use") throw new CentralError(409, "link_identity_in_use", "這個帳號已經是另一位會員的登入方式，請聯絡管理員合併");
+  if (err || !params.get("linked")) throw new CentralError(400, "link_failed", "沒有連結成功，請再試一次");
+  const p = params.get("linked");
+  signInNote = `已連結 ${isProvider(p) ? PROVIDER_LABEL[p] : ""} 登入`;
+}
+/** 連結一種新的登入方式：拿一次性連結碼 → 開會員中心的登入中繼。Web 整頁導向；App 開系統登入視窗（完成回 "ok"）。 */
+export async function linkIdentity(provider: AuthProvider, returnTo = "/me"): Promise<"ok" | "cancelled" | "redirecting"> {
+  const token = await centralToken();
+  if (!token) throw new CentralError(401, "unauthorized", "請先登入");
+  const { code } = await central<{ code: string }>("/v1/me/identities/link-code", "POST", {}, token);
+  const pending: Pending = { nonce: "", state: randomHex(), created: Date.now(), returnTo: safePath(returnTo), provider, link: true };
+  const nativeReturn = `learn://auth/${provider}`;
+  const url = new URL(`${CENTRAL_URL}/auth/${provider}/start`);
+  url.searchParams.set("app_id", APP_ID);
+  url.searchParams.set("link", code);
+  url.searchParams.set("return", web ? WEB_RETURN : nativeReturn);
+  url.searchParams.set("state", pending.state);
+  if (web) {
+    putTemp(PENDING_KEY, JSON.stringify(pending));
+    globalThis.location.assign(url.toString());
+    return "redirecting";
+  }
+  const result = await WebBrowser.openAuthSessionAsync(url.toString(), nativeReturn);
+  if (result.type !== "success") return "cancelled";
+  const back = new URL(result.url);
+  const params = new URLSearchParams(back.hash.slice(1));
+  back.searchParams.forEach((v, k) => !params.has(k) && params.set(k, v));
+  finishLink(params, pending);
+  return "ok";
+}
+/** 取消連結一種登入方式。只剩一種時中央回 409 last_identity。 */
+export async function unlinkIdentity(provider: AuthProvider): Promise<void> {
+  const token = await centralToken();
+  if (!token) throw new CentralError(401, "unauthorized", "請先登入");
+  try {
+    await central(`/v1/me/identities/${provider}`, "DELETE", undefined, token);
+  } catch (e) {
+    if (e instanceof CentralError && e.code === "last_identity") throw new CentralError(409, e.code, "這是你唯一的登入方式，不能取消連結");
+    throw e;
+  }
+}
+
+// ---------- 會員帳號合併（後台，超級管理員本人的登入；串接指令 2026-12-20.1，三、30）----------
+export type MergeMember = { member_id: string; display_name: string | null; legal_name: string | null; avatar_url: string | null; providers?: string[]; status?: string; created_at?: string; last_login_at?: string | null };
+export type MergeSuggestion = { a: MergeMember; b: MergeMember; reasons: string[] };
+export type MergeField = { key: string; group: string; label: string; keep: unknown; drop: unknown; differs: boolean; takeable: boolean };
+export type MergePreview = { keep: MergeMember; drop: MergeMember; fields: MergeField[]; blockers: { code: string; message: string }[] };
+async function adminCall<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const token = await centralToken();
+  if (!token) throw new CentralError(401, "unauthorized", "請先登入");
+  return central<T>(path, method, body, token);
+}
+export const mergeSuggestions = () => adminCall<{ suggestions?: MergeSuggestion[]; members?: MergeMember[] }>(`/v1/members/merge-suggestions?app_id=${APP_ID}&include_members=1`);
+export const mergePreview = (keep: string, drop: string) => adminCall<MergePreview>(`/v1/members/merge-preview?keep=${encodeURIComponent(keep)}&drop=${encodeURIComponent(drop)}`);
+export const mergeMembers = (keep: string, drop: string, take: Record<string, "drop">) => adminCall<{ merge_id: string; kept: string; dropped: string; taken?: string[] }>("/v1/members/merge", "POST", { keep, drop, take });
 
 
 /** 登出。all＝true：登出所有 App、所有裝置與會員中心網站（POST /v1/auth/logout-all）；否則只登出這個 App 的這次登入。 */

@@ -1,4 +1,5 @@
 import { PasskeySettingRow, PasskeySignInButton } from "@/features/login/passkey";
+import { IdentitySettingRow, OtherProviderButtons } from "@/features/login/identities";
 import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -103,6 +104,14 @@ export default function MeScreen() {
               router.replace((back ?? "/") as Href); // 登入後預設回首頁
             })}
           />
+          {/* Google 以外的登入方式（LINE、Apple）：會員中心開通後才會出現（串接指令 2026-12-20.1）。 */}
+          <OtherProviderButtons
+            busy={busy === "google"}
+            onLogin={(p) => void run("google", async () => {
+              await signInGoogle(back ?? "/", p);
+              router.replace((back ?? "/") as Href);
+            })}
+          />
           {config.data?.demoLogin ? (
             <>
               <SandboxBanner text="內部測試：也可以用以下測試身分登入（資料為示範用）。" />
@@ -153,6 +162,7 @@ export default function MeScreen() {
               <ListRow icon="person-circle-outline" title="完整版會員中心" subtitle="修改基本資料" onPress={openAccountCenter} />
             ) : null}
             {!member.demo ? <PasskeySettingRow /> : null}
+            {!member.demo ? <IdentitySettingRow /> : null}
             {/* 通知設定（杜杜龍 2026-12-15：從通知頁右上角的齒輪搬到這裡）。 */}
             <ListRow icon="notifications-outline" title="通知設定" subtitle="手機通知與 Email" onPress={() => router.push("/settings/notifications")} />
             {!member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇你看到的獎章圖版本（只有自己看得到）" onPress={() => router.push("/settings/badge-set")} /> : null}

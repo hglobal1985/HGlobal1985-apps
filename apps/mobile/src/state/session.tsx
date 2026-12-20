@@ -6,7 +6,7 @@ import { AppState, Platform } from "react-native";
 import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
-import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, onCentralMemberChanged } from "@/api/central";
+import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWith, type AuthProvider, signOutCentral, webSsoCheck, webSsoCheckDue, onCentralMemberChanged } from "@/api/central";
 import { api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
 /**
@@ -18,7 +18,8 @@ type Session = {
   ready: boolean;
   member: Member | null;
   /** returnTo：登入完成後要回到的頁面。 */
-  signInGoogle: (returnTo?: string) => Promise<void>;
+  /** 登入（預設 Google；LINE／Apple 走同一套流程，串接指令 2026-12-20.1）。 */
+  signInGoogle: (returnTo?: string, provider?: AuthProvider) => Promise<void>;
   signInDemo: (sub: string) => Promise<void>;
   /** Web 登入回來後（/auth/done）重新載入會員。 */
   reloadMember: () => Promise<void>;
@@ -208,10 +209,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     return () => sub.remove();
   }, [isDemo, invalidate]);
-  const signInGoogle = useCallback(async (returnTo = "/") => {
+  const signInGoogle = useCallback(async (returnTo = "/", provider: AuthProvider = "google") => {
     if (guestViewing()) setViewAs(null); // 用訪客身份檢視時按登入＝結束檢視
     await saveToken(null);
-    const result = await signInWithGoogle(returnTo);
+    const result = await signInWith(provider, returnTo);
     if (result !== "ok") return;
     const m = known(await fetchMember());
     if (!m) throw Error("登入沒有成功，請再試一次");

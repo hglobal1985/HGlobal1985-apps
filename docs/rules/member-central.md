@@ -708,4 +708,13 @@
 - 登入、restore、共用登入交換都帶 `device_label`（`deviceLabelWeb()`：「iPhone Safari」「Android 主畫面 App」「iPhone LINE 內建瀏覽器」…）。
 - 登出只呼叫 `POST /v1/auth/logout(-all)`（帶 Cookie），不再整頁跳去 `/auth/sso/logout`。
 - 帳號合併（2026-12-20.2）：換 Token 的回應帶 `member_id`，和本機記的（`hglobal.learn.member-id`）不同就 `onCentralMemberChanged` → 重新讀會員資料，不登出。
-- 還沒做（第三部分）：LINE／Apple 登入按鈕（`/v1/auth/providers`）、登入方式管理頁、合併帳號管理頁（照「分享者與會員綁定」模組）、`member.merged` 事件把本站資料從舊會員改到新會員。
+
+## 串接指令 2026-12-20.1：LINE／Apple 登入、連結登入方式、會員帳號合併（三、30，檢查清單 89；杜杜龍 2026-12-20「一次到位全部完成」）
+- **登入按鈕**：登入畫面每次讀 `GET /v1/auth/providers`（`authProviders()`，快取 5 分鐘），只顯示中央列出的；Google 以外的按鈕在 `features/login/identities.tsx` 的 `OtherProviderButtons`。中央還沒開通 LINE／Apple 時只有 Google，畫面和以前一樣，**開通後不用改程式就會出現**。
+- 三種登入方式同一套流程：`signInWith(provider)` → `/auth/{provider}/start` → 回到 App → `POST /v1/auth/{provider}`（id_token 原樣送回、不解析）。手機 App 回傳網址 `learn://auth/{provider}`（`app/auth/line.tsx`、`apple.tsx`）。回應 `linked:true` 時顯示「已連結到你原本的帳號」。上次用哪一種記在 `hglobal.learn.last-provider`（不是登入憑證）。App 不自己接 LINE／Apple。
+- **連結登入方式**：設定 › 帳號 ›「登入方式」（`IdentitySettingRow`）。`listIdentities`／`linkIdentity`（先拿 link-code）／`unlinkIdentity`；`identity_in_use` 顯示「這個帳號已經是另一位會員的登入方式，請聯絡管理員合併」；只剩一種時取消連結灰色不能按並說明。
+- **會員帳號合併頁**：設定 › 人名簿 ›「會員帳號合併」（`app/admin/account-merge.tsx`，固定只有超級管理員，用本人的登入呼叫中央 `/v1/members/merge-suggestions`、`merge-preview`、`merge`）。**照「分享者與會員綁定」同一套模組、不可另做**：`PersonAvatar`、`SuggestField`／`SuggestList`、`name-sound`、逐欄比對 `CompareRows`（從 `bind-compare.tsx` 抽出來，綁定比對與帳號合併共用）、`confirmDanger`（打字 ok）。中央不比同音字，行動大學用全站人名規則補建議（`POST /admin/account-merge/related`，只比對不存）。中央回 blockers 時顯示原因並可改成保留另一個。
+- **合併後搬資料**（`apps/launch/src/core/member-merge.ts`）：收到事件 `member.merged`（kept、dropped）就把行動大學與聊天資料庫裡 dropped 的資料換成 kept。做法是執行時掃每一張表「存會員編號的欄位」（名稱以 `sub` 結尾、以 `_by` 結尾，另加 `owner_key`、`target_owner`），**新增資料表不用回來改**；欄位取別的名字才要加進 `EXTRA`。兩邊都有的留 kept 那一筆（觀看進度取多的；雲頻道檔案全部留下、分享編號撞號的清掉被併掉那邊的）。可重複執行。操作紀錄（audit_log）不改。
+- **補抓**：排程每小時用服務 Token 呼叫 `GET /v1/apps/learn/members/merged?since=`（進度記在 `member_merge_state`），並把最近 3 天的合併再搬一次（合併後舊憑證最多還能用 15 分鐘）。紀錄在 `member_merges`（只記誰併進誰）。
+- 已知限制：兩個帳號都和同一個人聊過天，合併後會看到兩個對話；通知連結裡若帶舊會員編號不會改。LINE 登入的 userId 可以用來自動綁定雲頻道，**還沒做**（王儷凱的 LINE 綁定永久不可改，要做之前先問杜杜龍）。
+- 檢查清單 88（孤兒審核通知，2026-12-19.1）：已符合——審核列表用會員本人的 Token 即時讀中央（`central-staff.ts`），行動大學不過濾身分、不補發通知。

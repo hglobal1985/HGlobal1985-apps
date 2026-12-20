@@ -133,6 +133,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/people-book", "人名簿", "人名簿", "id-card-outline", "所有人的名字、職稱、獎銜、中心、大頭照集中管理；可搜尋、篩選缺資料的人，也能用試算表批次匯出匯入", sup, "人名簿 人名 名字 職稱 大頭照 照片 上台者 上手 基本資料 試算表 匯入 匯出 Excel"),
       item("admin/sharers", "分享者與會員綁定", "分享者綁定", "ribbon-outline", "講師綁定會員後：本人免審核看自己的課、課程頁出現「我的上台」", sup, "講師 分享者 人物 照片 改名 上台"),
+      item("admin/account-merge", "會員帳號合併", "帳號合併", "git-merge-outline", "同一個人有兩個帳號（例如先用 Google、後來用 LINE）時併成一個；合併後不能復原", sup, "合併 帳號 重複 兩個帳號 LINE Google Apple 登入方式 同一個人"),
       item("admin/couples", "夫妻管理", "夫妻管理", "heart-outline", "上手白金、上手鑽石自動顯示夫妻二人；綁定、解除、名字先後、簡稱", sup, "夫妻 配偶 上手 白金 鑽石 簡稱"),
       item("admin/name-rules", "人名關聯規則", "人名關聯", "finger-print-outline", "輸入人名時跳出關聯詞的判斷規則（字面、同音字、錯字，只能看），以及手動設定的特殊關聯詞（例：王老師＝王儷凱＝Tracy）", sup, "人名 名字 關聯詞 同音 錯字 諧音 別名 暱稱 英文名 例外 特殊"),
     ],
