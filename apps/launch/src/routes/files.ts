@@ -20,6 +20,14 @@ async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
   return { ...(folder ? { folder: folder.id } : {}), name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
 }
 
+/** 課程檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
+async function brandsOfItem(ctx: Ctx, itemId: string | null): Promise<FileOfExtra> {
+  if (!itemId) return { itemId: null, brands: [] };
+  const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(itemId).all<{ brand_id: string }>(), allBrands(ctx.db)]);
+  const names = new Map(brands.map((b) => [b.id, b.name]));
+  return { itemId, brands: results.map((r) => names.get(r.brand_id) ?? "").filter(Boolean) };
+}
+
 export const filesRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
@@ -34,10 +42,22 @@ export const filesRoutes: [string, RegExp, Handler][] = [
           .prepare("SELECT MIN(i.id) AS item_id FROM lesson_extras e JOIN locker_items i ON i.owner_sub = ? AND i.kind != 'link' AND i.name = e.name AND i.bytes = e.size WHERE e.id = ? AND e.kind = 'file' HAVING COUNT(*) = 1")
           .bind(FM_OWNER, id!)
           .first<{ item_id: string }>());
-      if (!use) return { itemId: null, brands: [] };
-      const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(use.item_id).all<{ brand_id: string }>(), allBrands(ctx.db)]);
-      const names = new Map(brands.map((b) => [b.id, b.name]));
-      return { itemId: use.item_id, brands: results.map((r) => names.get(r.brand_id) ?? "").filter(Boolean) };
+      return brandsOfItem(ctx, use?.item_id ?? null);
+    },
+  ],
+  [
+    "GET",
+    /^\/files\/of-attachment\/([\w-]{1,40})$/,
+    // 教材本身的檔案（編輯教材面板的「檔案」分欄）顯示「品牌」（杜杜龍 2026-12-20「在編輯教材檔案的視窗裡找不到品牌分類」）：和附件卡片同一套。
+    async (ctx, [id]): Promise<FileOfExtra> => {
+      await requireFileManager(ctx);
+      const use =
+        (await ctx.db.prepare("SELECT u.item_id FROM file_uses u JOIN locker_items i ON i.id = u.item_id WHERE u.ref_id = ? AND u.kind = 'attachment' LIMIT 1").bind(id!).first<{ item_id: string }>()) ??
+        (await ctx.db
+          .prepare("SELECT MIN(i.id) AS item_id FROM lesson_attachments a JOIN locker_items i ON i.owner_sub = ? AND i.kind != 'link' AND i.name = a.name AND i.bytes = a.size WHERE a.id = ? AND a.kind = 'file' HAVING COUNT(*) = 1")
+          .bind(FM_OWNER, id!)
+          .first<{ item_id: string }>());
+      return brandsOfItem(ctx, use?.item_id ?? null);
     },
   ],
   ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => ({ ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],

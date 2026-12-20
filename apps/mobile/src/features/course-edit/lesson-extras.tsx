@@ -103,21 +103,21 @@ export function ExtrasEditor({ value, onChange }: { value: ExtraDraft[]; onChang
  * 附件卡片的「品牌」那一行（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件收在課程檔案下載的哪個檔案、分到哪些品牌；
  * 點了打開那個檔案頁去設定品牌。只有能管理課程檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
  */
-function BrandLine({ id }: { id: string }) {
+export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件；attachment＝教材本身的檔案（杜杜龍 2026-12-20） */ of?: "extra" | "attachment" }) {
   const { c } = useTheme();
   const [info, setInfo] = useState<FileOfExtra | null>(null);
   useEffect(() => {
     let live = true;
-    api<FileOfExtra>("GET", `/files/of-extra/${id}`).then((r) => live && setInfo(r)).catch(() => undefined);
+    api<FileOfExtra>("GET", `/files/of-${of}/${id}`).then((r) => live && setInfo(r)).catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, of]);
   if (!info) return null;
   if (!info.itemId)
     return (
       <AppText variant="caption" tone="muted">
-        品牌：這個附件還沒收進「課程檔案下載」，暫時不能分類
+        品牌：這個{of === "extra" ? "附件" : "檔案"}還沒收進「課程檔案下載」，暫時不能分類
       </AppText>
     );
   const itemId = info.itemId;
