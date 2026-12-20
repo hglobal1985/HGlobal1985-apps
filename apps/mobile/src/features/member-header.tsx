@@ -266,7 +266,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   return (
     <View style={[styles.who, rowMax ? { maxWidth: rowMax } : null]} onLayout={(e) => setRowW(Math.floor(e.nativeEvent.layout.width))}>
       {avatar}
-      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={[styles.textCol, { minHeight: badgeColH * scale }]}>
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={onPress ? `${label}，完善與編輯會員基本資料` : label} style={[styles.textCol, lay.size !== "compact" && styles.textColFit, { minHeight: badgeColH * scale }]}>
         <View style={{ paddingRight: reserve, gap: 2 }} onLayout={(e) => setTopH(Math.ceil(e.nativeEvent.layout.height))}>
           <View style={[styles.nameRow, rankOwnLine && { flexWrap: "wrap" }]}>
             {/* 名字＝本名、粗體、字級 25（杜杜龍 2026-12-10 指定），獎銜不粗體；完整顯示不省略；名字太長時是獎銜框變 2～3 行並縮小字體，不縮名字。 */}
@@ -304,6 +304,8 @@ const styles = StyleSheet.create({
   // 頭像、文字、獎章都靠上對齊名字（杜杜龍 2026-12-11：原本上下置中，職稱多行時頭像和獎章會掉到中間）。
   who: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: space.md, minHeight: 64, width: "100%", maxWidth: 560, alignSelf: "center" }, // 實際最寬另外照 rowMax（每頁一樣寬）
   textCol: { flex: 1, minWidth: 0, gap: 2 },
+  // 平板、電腦（杜杜龍 2026-12-21 iPad「個人資訊卡要置中對齊」）：文字欄只佔內容寬度，頭像＋名字＋獎章整組置中，獎章緊跟在文字右邊。
+  textColFit: { flexGrow: 0, flexShrink: 1, flexBasis: "auto" },
   badge: { position: "absolute", right: 0, top: 0 },
   ruler: { position: "absolute", left: 0, top: 0, width: 0, height: 0, overflow: "hidden", opacity: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.sm, minWidth: 0 },
