@@ -53,12 +53,14 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   // 影音檔：小字顯示時間長度，不顯示檔案大小（杜杜龍 2026-12-21，file-play/duration.ts 量長度）。
   const fileMin = useFileMinutes(lesson.id, lesson.linkUrl, media);
   const sizeOrLen = media ? (fileMin > 0 ? minutesText(fileMin) : "") : sizeText(lesson.fileBytes);
+  // 有大頭照才把播放符號疊在照片上；沒有照片（播放三角形圖示）就照舊換成播放中圖示，避免兩個符號疊在一起。
+  const hasFace = !!(leadLesson.sharerFace || leadLesson.sharerFaceUrls?.length);
   const lead = <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeOrLen) : ""} />;
   // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
       {/* 播放中／暫停：保留大頭照，播放符號疊在中間（杜杜龍 2026-12-21，NowPlayingIcon face）。 */}
-      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} face={lead} /> : filePlaying ? <FileNowPlaying size={LEAD_FACE} face={lead} /> : lead}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} face={hasFace ? lead : undefined} /> : filePlaying ? <FileNowPlaying size={LEAD_FACE} face={hasFace ? lead : undefined} /> : lead}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
@@ -82,7 +84,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo");
   const typeBox = (
     <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
-      {filePlaying ? <FileNowPlaying size={LEAD_FACE} face={<LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />}
+      {filePlaying ? <FileNowPlaying size={LEAD_FACE} face={!hasFace ? undefined : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />}
     </View>
   );
   const leading = thumbLead ? (typeOnly ? typeBox : thumbBox) : iconLead;

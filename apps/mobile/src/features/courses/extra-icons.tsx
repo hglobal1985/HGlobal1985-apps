@@ -66,7 +66,7 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
       highlight={playing}
       leading={
         <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-          {playing ? <FileNowPlaying size={LEAD_FACE} face={<LessonLead lesson={{ kind: fm ?? "video", sharer: "" }} />} /> : fm ? <LessonLead lesson={{ kind: fm, sharer: "" }} /> : <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />}
+          {playing ? <FileNowPlaying size={LEAD_FACE} /> : fm ? <LessonLead lesson={{ kind: fm, sharer: "" }} /> : <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />}
         </View>
       }
       actions={fm ? <RowButtons><DownloadButton url={extra.url!} title={extra.name} /></RowButtons> : undefined}

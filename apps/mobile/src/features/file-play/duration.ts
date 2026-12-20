@@ -68,5 +68,5 @@ export function useFileMinutes(id: string, url: string | null | undefined, media
     queue.push({ id, url, media });
     void pump();
   }, [id, url, media, sec]);
-  return sec / 60;
+  return sec > 0 ? Math.max(1, Math.round(sec / 60)) : 0; // 整數分鐘（杜杜龍 2026-12-21「14.625分鐘」亂掉）
 }
