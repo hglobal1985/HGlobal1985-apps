@@ -928,7 +928,9 @@ export const engine = {
     intent = false; // 等真的開始播放（play 事件）才算「想播放」
     emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1 });
     if (t.mode !== "youtube") {
-      dual = t.mode === "video" && t.playback.kind === "hls";
+      // 雙軌（聲音由 <audio> 播、畫面跟著）：Mux 一律；裝到主畫面的 App 連一般影片檔（上傳的附件影片）也用，
+      // 縮小 App 時瀏覽器會暫停 <video>，但 <audio> 可以在背景繼續播（杜杜龍 2026-12-21：主畫面 App 不再自動開浮動視窗後，縮小就暫停）。
+      dual = t.mode === "video" && (t.playback.kind === "hls" || standaloneApp());
       const v = element();
       v.muted = dual; // 兩個元件同時存在時，聲音只由 <audio> 出
       // Mux：畫面元件不要被瀏覽器自動變成浮動視窗；其他影片維持原本行為
@@ -939,7 +941,7 @@ export const engine = {
         const myLoad = snap.loadId;
         const master = urlOf(t);
         // 主播放器：聲音（只載入純聲音串流；找不到才用整份主清單）
-        void audioRendition(master).then((url) => {
+        void (t.playback.kind === "hls" ? audioRendition(master) : Promise.resolve(null)).then((url) => {
           if (snap.loadId !== myLoad) return;
           perfMark(url ? "純聲音串流" : "無純聲音串流");
           attach(audioElement(), url && t.playback.kind === "hls" ? { ...t, playback: { ...t.playback, url } } : t, resumeOf(t), true, (h) => (hlsAudio = h), true);
