@@ -181,3 +181,9 @@
 ## 雲頻道 YouTube 縮小改播聲音檔：聲音檔晚到也要接上（杜杜龍 2026-12-20）
 - 雲頻道 YouTube 做過逐字稿的，伺服器取得的聲音檔永久保存在 `yt_audio_files`（`locker-transcribe.ts` 的 `bindYtAudio`，不刪），檔案頁回傳 `bgAudio`，縮小時播放器改播它（和課程教材同一套 `ytToBackground`）。不是 YouTube 的影片照舊用自己的通知欄背景播放。
 - 修正：`locker-item-page.tsx` 的播放軌要跟著 `data.bgAudio` 更新；正在播同一支時拿到聲音檔，交給 `engine.request` 補上（`engine.web.ts` 同一支不重新載入，只補 `bgAudio` 並 `prepareBgAudio`）。以前頁面先用舊資料畫出、或逐字稿剛做好時，播放器拿不到聲音檔，縮小就沒聲音。
+
+## 縮小再回來：長期記憶（杜杜龍 2026-12-20 錄影回報後指示「不管縮小過多久都要回到同一頁、同位置、同狀態」）
+- 安卓的主畫面 App 常常不是被「回收」，而是整個重新開啟（出現大圖示、從首頁開始），分頁暫存（sessionStorage）會不見。
+- 所以縮小時另外存一份**沒有期限**的長期記憶：`localStorage` 的 `hg-resume-app`（網址、捲動位置、播放器，很小）＋ IndexedDB `hg-resume-cache`（資料快取）。
+- 只有「裝到主畫面的 App、從首頁全新開啟」才用它：直接換到縮小時那一頁（首頁留在上一頁），放回位置與播放器（停在原秒數、不自動播放）。瀏覽器分頁與分享連結照網址開。
+- 程式唯一一份：`apps/mobile/src/lib/resume-snapshot.web.ts`。不可把登入憑證放進這份記憶，也不可用 `.clear()` 清它。
