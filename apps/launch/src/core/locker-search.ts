@@ -49,8 +49,8 @@ export async function searchLockers(ctx: Ctx, o: { q: string; owner: string; sco
   for (const t of terms) {
     const like = `%${likeEsc(t)}%`;
     const date = lockerDateLike(t);
-    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR ocr_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM file_text ft WHERE ft.item_id = locker_items.id AND ft.body LIKE ? ESCAPE '\\')${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ? OR COALESCE(event_date, '') LIKE ?" : ""})`);
-    binds.push(like, like, like, like, like, ...(date ? [date, date] : [])); // 第五個：文件內容（每一頁文字＋插圖讀出的字，杜杜龍 2026-12-19）
+    where.push(`(name LIKE ? ESCAPE '\\' OR COALESCE(url, '') LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\' OR ocr_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM file_text ft WHERE ft.item_id = locker_items.id AND ft.body LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcripts lt WHERE lt.item_id = locker_items.id AND lt.enabled = 1 AND lt.summary LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcript_parts lp JOIN locker_transcripts lt ON lt.item_id = lp.item_id WHERE lp.item_id = locker_items.id AND lt.enabled = 1 AND lp.text LIKE ? ESCAPE '\\')${date ? " OR substr(datetime(created_at, '+8 hours'), 1, 10) LIKE ? OR COALESCE(event_date, '') LIKE ?" : ""})`);
+    binds.push(like, like, like, like, like, like, like, ...(date ? [date, date] : [])); // 第五個：文件內容（每一頁文字＋插圖讀出的字，杜杜龍 2026-12-19）；第六、七個：逐字稿摘要與內容（杜杜龍 2026-12-20 統一搜尋，和課程檔案下載同一套）
   }
   type Hit = ItemRow & { body: string };
   const chunks: string[][] = [];

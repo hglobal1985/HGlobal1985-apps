@@ -8,6 +8,7 @@ import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
 import { parseMemberNumber } from "../src/core/chat-bind.ts";
 import { sameElsewhere } from "../src/core/locker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 // 杜杜龍 2026-12-11：Line儲存櫃——LINE 收訊、綁定、存檔、瀏覽權限、共同協作者、資料夾。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
@@ -341,9 +342,11 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   // 在行動大學直接上傳、刪除（雲端儲存一起清掉）
   const up = await call<{ id: string }>("PUT", "/locker/upload?owner=demo-student&name=" + encodeURIComponent("手動.jpg") + "&type=image/jpeg", { token: student, bytes: new Uint8Array([...jpeg, 1, 2, 3, 4]), headers: { "content-length": String(jpeg.byteLength + 4) } });
   assert.equal(up.status, 200);
+  await flushTrash(env);
   const keysBefore = bucket._keys().length;
   assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: silver })).status, 403);
   assert.equal((await call("DELETE", `/locker/items/${up.data.id}`, { token: student })).status, 200);
+  await flushTrash(env);
   assert.equal(bucket._keys().length, keysBefore - 1, "檔案從雲端儲存刪掉");
 
   // 後台統計
@@ -484,6 +487,7 @@ test("Line儲存櫃海報辨識：只辨識 LINE 傳來的照片、可用開關�
   const cm = await db.prepare("SELECT scope, owner_kind AS k, ocr_text AS t, event_date AS d, ocr_status AS s, r2_key FROM cover_media WHERE id = ?").bind(put.data.id).first<{ scope: string; k: string; t: string; d: string; s: string; r2_key: string }>();
   assert.deepEqual([cm!.scope, cm!.k, cm!.d, cm!.s], ["edm", "center", "2026-12-20", "done"]);
   assert.match(cm!.t, /創業說明會/);
+  await flushTrash(env);
   assert.ok(bucket._keys().includes(cm!.r2_key) && cm!.r2_key !== "locker/demo-desk/p1.jpg", "是複製一份，不是共用原檔");
   assert.equal(aiCalls <= 2, true, "已辨識的文字直接帶過去");
   await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, url) VALUES ('l1', 'demo-desk', 'link', '連結', 'https://example.com')").run();

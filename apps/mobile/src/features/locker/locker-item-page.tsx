@@ -5,7 +5,6 @@ import * as Clipboard from "expo-clipboard";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
-import { confirmDanger } from "@/features/confirm";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
 import { PdfViewer } from "./pdf-view";
@@ -130,10 +129,9 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     await api("POST", `/locker/items/${it.id}/replace`, { fromId: up.ids[0] }).then(() => (flashText("已更換檔案"), reload()), (e: Error) => flashText(e.message));
   };
   const del = async () => {
-    // 檔案總管：刪除＝丟進回收桶，30 天內可以還原，所以不用再打字確認（減少打擾）；永久刪除在回收桶裡才要。
+    // 刪除＝丟進回收桶，30 天內可以救回（檔案總管 2026-12-19；雲頻道也一樣，杜杜龍 2026-12-20 共用回收桶），所以不用再打字確認；永久刪除在回收桶裡才要。
     if (lib) return void run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace("/files" as never), "已丟進回收桶（30 天內可以還原）");
-    if (!(await confirmDanger("刪除這個檔案？", `「${it.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
-    await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已刪除");
+    await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已移到回收桶，30 天內可以在「我的空間」救回");
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
   const info: [string, string, (() => void)?][] = lib ? libraryInfoRows(data, lib, openLib).flatMap((r) => (r[0] === "類型" && (media || ytId) ? [r, ["長度", minSecText(media ? duration : it.durationSec) || "—"] as [string, string]] : [r])) : [

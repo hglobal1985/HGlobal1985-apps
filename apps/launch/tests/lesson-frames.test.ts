@@ -5,6 +5,7 @@ import type { Env, R2Bucket } from "../src/d1.ts";
 import { autoFrameSecond, type CoverRulesStatus } from "../src/contract.ts";
 import { refreshFrames } from "../src/lesson-frames.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 function memR2() {
   const store = new Map<string, Uint8Array>();
@@ -84,6 +85,7 @@ test("影片封面三個順位：指定的那一格＞開始＋20 秒自動抓�
   const yt1 = await frameOf("yt1");
   assert.match(yt1.frame_key ?? "", /^lesson\/frame\/yt1-[0-9a-z]+\.jpg$/);
   assert.equal(yt1.frame_src, "youtube:vidA@5991");
+  await flushTrash(env);
   assert.ok(r2.store.has(yt1.frame_key!));
   assert.equal((await frameOf("au1")).frame_key, null);
   assert.equal((await frameOf("sec")).frame_key, null);
@@ -117,7 +119,9 @@ test("影片封面三個順位：指定的那一格＞開始＋20 秒自動抓�
   const yt1b = await frameOf("yt1");
   assert.equal(yt1b.frame_src, "youtube:vidA@7682");
   assert.notEqual(yt1b.frame_key, yt1.frame_key);
+  await flushTrash(env);
   assert.ok(!r2.store.has(yt1.frame_key!));
+  await flushTrash(env);
   assert.ok(r2.store.has(yt1b.frame_key!));
 
   // 指定那一格 → 改抓那一格；恢復自動 → 回到開始＋20 秒
@@ -133,6 +137,7 @@ test("影片封面三個順位：指定的那一格＞開始＋20 秒自動抓�
   await db.prepare("UPDATE lessons SET media_type = 'audio', media_ref = 'audio/y.mp3' WHERE id = 'yt3'").run();
   await refreshFrames(env, { capture });
   assert.deepEqual({ ...(await frameOf("yt3")) }, { frame_key: null, frame_src: null });
+  await flushTrash(env);
   assert.ok(!r2.store.has(k2));
 
   // 擷取失敗：記下來（第 1 次），1 小時內同一個來源不重試；改了時間就馬上重試
@@ -183,5 +188,6 @@ test("影片封面三個順位：指定的那一格＞開始＋20 秒自動抓�
   // 刪除章節：固定封面一起從儲存空間刪掉
   const key = (await frameOf("yt1")).frame_key!;
   assert.equal((await handleApi(new Request("https://learn.test/api/v2/admin/lessons/yt1", { method: "DELETE", headers: { authorization: `Bearer ${admin}` } }), env)).status, 200);
+  await flushTrash(env);
   assert.ok(!r2.store.has(key));
 });

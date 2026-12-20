@@ -26,7 +26,7 @@ export async function dropImage(env: Env, key: string | null | undefined, reason
   }
   const db = env.DB;
   if ((await imageRefCount(db, key).catch(() => 1)) > 0) return;
-  const bytes = (await env.MEDIA.head(key).catch(() => null))?.size ?? 0;
+  const bytes = (await Promise.resolve().then(() => env.MEDIA!.head(key)).catch(() => null))?.size ?? 0;
   const purgeAt = new Date(Date.now() + IMAGE_TRASH_DAYS * 86400_000).toISOString();
   await db.prepare("INSERT OR IGNORE INTO image_trash (r2_key, bytes, reason, purge_at) VALUES (?, ?, ?, ?)").bind(key, bytes, reason.slice(0, 40), purgeAt).run().catch(() => undefined);
 }

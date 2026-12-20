@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 // 最簡單的假 R2：只記得放進去的東西。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
@@ -54,6 +55,7 @@ test("中心每月課表：上傳、更換、查詢、刪除、權限與通知",
   const before = (bucket as unknown as { _keys: () => string[] })._keys().length;
   await call("PUT", `/admin/center-schedules?center=${C}&ym=2026-11`, { token: admin, bytes: jpeg });
   assert.equal((await titles(a)).filter((n) => n.title.includes("課表上架")).length, 2, "更換同一個月不再通知");
+  await flushTrash(env);
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before, "更換後舊檔被刪掉，不留殘檔");
 
   // 課表上傳進度（杜杜龍 2026-12-08）：只有超級管理員與總部秘書能看；中心清單以中央為準，沒上傳的中心也要列出來
@@ -76,6 +78,7 @@ test("中心每月課表：上傳、更換、查詢、刪除、權限與通知",
   assert.equal((await call("DELETE", `/admin/center-schedules?center=${C}&ym=2026-10`, { token: a })).status, 403);
   const del = await call<Sch>("DELETE", `/admin/center-schedules?center=${C}&ym=2026-10`, { token: admin });
   assert.deepEqual(del.data.items.map((x) => x.ym), ["2026-11"]);
+  await flushTrash(env);
   assert.equal((bucket as unknown as { _keys: () => string[] })._keys().length, before - 1, "刪除時連雲端檔案一起清掉");
 });
 
@@ -113,7 +116,9 @@ test("課表存檔格式套用相簿設定（杜杜龍 2026-12-09）：上傳存
   assert.equal(await convertSchedules(env), 2);
   const { results } = await env.DB.prepare("SELECT ym, image_key AS k, version FROM center_schedules WHERE ym IN ('2026-04', '2026-05') ORDER BY ym").all<{ ym: string; k: string; version: number }>();
   assert.ok(results.every((r) => r.k.endsWith(".avif") && r.version === 2), "換成 AVIF 新檔名、版本 +1");
+  await flushTrash(env);
   assert.ok(!keys().includes("schedule/a/old1.jpg") && !keys().includes("schedule/a/old2.jpg"), "舊檔刪掉");
+  await flushTrash(env);
   assert.ok(results.every((r) => keys().includes(r.k)), "新檔有存進去");
   const before = calls;
   assert.equal(await convertSchedules(env), 0, "都轉好了就不再處理");

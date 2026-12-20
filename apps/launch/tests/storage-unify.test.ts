@@ -144,3 +144,34 @@ test("共用回收桶：雲頻道刪除先進回收桶、救回、資料夾不�
   assert.equal(await purgeTrash(env, db, ["p1"], undefined, "u1"), 1);
   assert.ok(!objects.has("locker/u1/p.jpg"));
 });
+
+test("我的空間：總覽（用量、重複、很久沒打開、回收桶）、救回只救自己的、別人的空間看不到", async () => {
+  const { handleApi } = await import("../src/api.ts");
+  const { bucket } = fakeR2();
+  const env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket } as Env;
+  const db = env.DB;
+  const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
+    const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
+    return { status: res.status, data: (await res.json()) as T };
+  };
+  const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
+  const [desk, silver] = await Promise.all([login("demo-desk"), login("demo-silver")]);
+  await db.prepare("INSERT INTO lockers (owner_sub, owner_name) VALUES ('demo-desk', '櫃檯'), ('demo-silver', '銀章')").run();
+  const add = (id: string, hash: string | null, bytes: number, at: string, views = 0) =>
+    db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, blob_hash, mime, bytes, created_at, views) VALUES (?, 'demo-desk', 'image', ?, ?, ?, 'image/jpeg', ?, ?, ?)").bind(id, id, `blob/x/${id}`, hash, bytes, at, views).run();
+  await add("d1", "h1", 100, "2026-12-01T00:00:00Z", 3);
+  await add("d2", "h1", 100, "2026-12-02T00:00:00Z", 1);
+  await add("old", "h2", 500, "2020-01-01T00:00:00Z", 0);
+  const o = await call<{ used: number; dupBytes: number; dups: unknown[]; stale: { id: string }[]; trash: { count: number } }>("GET", "/storage/overview", { token: desk });
+  assert.equal(o.status, 200, JSON.stringify(o.data));
+  assert.equal(o.data.used, 700);
+  assert.equal(o.data.dups.length, 1);
+  assert.equal(o.data.dupBytes, 100);
+  assert.deepEqual(o.data.stale.map((x) => x.id), ["old"]);
+  assert.equal((await call("GET", "/storage/overview?owner=demo-desk", { token: silver })).status, 403, "別人的空間看不到");
+  assert.equal((await call("DELETE", "/locker/items/d2", { token: desk })).status, 200);
+  assert.equal((await call<{ trash: { count: number } }>("GET", "/storage/overview", { token: desk })).data.trash.count, 1);
+  assert.equal((await call<{ count: number }>("POST", "/storage/trash/restore", { token: silver, body: { ids: ["d2"] } })).data.count, 0, "別人救不回");
+  assert.equal((await call<{ count: number }>("POST", "/storage/trash/restore", { token: desk, body: { ids: ["d2"] } })).data.count, 1);
+  assert.equal((await call("GET", "/storage/admin/image-trash", { token: desk })).status, 403, "圖片回收桶只有超級管理員");
+});

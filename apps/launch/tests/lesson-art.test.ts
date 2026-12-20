@@ -4,6 +4,7 @@ import { handleApi } from "../src/api.ts";
 import type { CourseDetail } from "../src/contract.ts";
 import type { Env, R2Bucket } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 function fakeR2(): R2Bucket & { objects: Map<string, Uint8Array> } {
   const objects = new Map<string, Uint8Array>();
@@ -62,6 +63,7 @@ test("章節封面：課程要先勾選；上傳橫式／直式、顯示、換�
 
   const before = bucket.objects.size;
   await call("PUT", `/admin/lessons/${lessonId}/art?part=cover`, admin, JPEG); // 換新圖：舊檔刪除
+  await flushTrash(env);
   assert.equal(bucket.objects.size, before);
   await call("DELETE", `/admin/lessons/${lessonId}/art?part=poster`, admin);
   l = (await call<CourseDetail>("GET", `/courses/${course.id}`, student)).data.lessons[0]!;
@@ -76,5 +78,6 @@ test("章節封面：課程要先勾選；上傳橫式／直式、顯示、換�
 
   // 刪章節：圖檔一併清除
   assert.equal((await call("DELETE", `/admin/lessons/${lessonId}`, admin)).status, 200);
+  await flushTrash(env);
   assert.equal([...bucket.objects.keys()].filter((k) => k.startsWith("lesson/")).length, 0);
 });
