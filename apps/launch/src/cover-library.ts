@@ -34,6 +34,7 @@ export const IMAGE_REFS: readonly { table: string; cols: readonly string[] }[] =
   { table: "center_art", cols: ["edm_key", "cover_key"] },
   { table: "lessons", cols: ["cover_key", "poster_key", "photo_key", "frame_key"] }, // frame_key＝影片固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）
   { table: "brand_logos", cols: ["logo_key", "bg_key"] },
+  { table: "file_cats", cols: ["logo_key", "bg_key"] }, // 課程檔案下載的分類圖片（杜杜龍 2026-12-20）
   { table: "sharer_photos", cols: ["photo_key", "cover_key"] }, // 分享者的正式人物照（2026-12-07）
   { table: "cover_media", cols: ["r2_key", "poster_key"] }, // 相簿照片、中心 EDM／封面照片、區塊相簿（2026-12-20：之前漏算，中心照片會被誤列為沒在用）
   { table: "center_schedules", cols: ["image_key"] }, // 中心課表

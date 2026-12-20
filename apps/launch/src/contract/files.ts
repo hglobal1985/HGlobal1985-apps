@@ -179,7 +179,7 @@ export function fileLevelOf(aud: FileAud, rule?: LockerRule | null): { level: Lo
 }
 export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly string[]).includes(v as string);
 
-export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean };
+export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" };
 /** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
 export type FileItem = LockerItem & {
   aud: FileAud;

@@ -292,25 +292,32 @@ export function FilesScreen() {
           ) : (
             <>
               {/* 品牌磚：一列 2 個（平板電腦依寬度增加），每個顯示 logo、名稱、看得到幾個檔案。 */}
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-                {(() => {
-                  const n = w >= 1000 ? 5 : w >= 760 ? 4 : w >= 520 ? 3 : 2;
-                  const tw = w ? Math.floor((w - space.sm * (n - 1)) / n) : 0;
-                  const tile = (key: string, name: string, count: number, logo: React.ReactNode) => (
-                    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}，${count} 個檔案`} onPress={() => router.push(filesHref(key) as never)} style={({ pressed }) => ({ width: tw, minHeight: 64, flexDirection: "row", alignItems: "center", gap: space.sm, padding: 10, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
-                      {logo}
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <AppText numberOfLines={2} style={{ fontWeight: "700", lineHeight: 19 }}>{name}</AppText>
-                        <AppText variant="caption" tone="muted">{count} 個</AppText>
-                      </View>
-                    </Pressable>
-                  );
-                  const round = (icon: "albums-outline" | "help-circle-outline") => <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={24} color={c.accentText} /></View>;
-                  return tw
-                    ? [tile("all", "全部檔案", home.data.total, round("albums-outline")), ...brands.map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />)), ...(manage ? [tile(FM_NO_BRAND, FM_NO_BRAND_NAME, home.data.unfiled, round("help-circle-outline"))] : [])]
-                    : null;
-                })()}
-              </View>
+              {(() => {
+                // 品牌與分類兩大類（杜杜龍 2026-12-20）：沒有任何檔案的標籤不顯示（管理員也一樣；要貼標籤到檔案頁或上傳時貼）。
+                const n = w >= 1000 ? 5 : w >= 760 ? 4 : w >= 520 ? 3 : 2;
+                const tw = w ? Math.floor((w - space.sm * (n - 1)) / n) : 0;
+                if (!tw) return null;
+                const tile = (key: string, name: string, count: number, logo: React.ReactNode) => (
+                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}，${count} 個檔案`} onPress={() => router.push(filesHref(key) as never)} style={({ pressed }) => ({ width: tw, minHeight: 64, flexDirection: "row", alignItems: "center", gap: space.sm, padding: 10, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+                    {logo}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <AppText numberOfLines={2} style={{ fontWeight: "700", lineHeight: 19 }}>{name}</AppText>
+                      <AppText variant="caption" tone="muted">{count} 個</AppText>
+                    </View>
+                  </Pressable>
+                );
+                const round = (icon: "albums-outline" | "help-circle-outline") => <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}><Icon name={icon} size={24} color={c.accentText} /></View>;
+                const grid = (items: React.ReactNode[]) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{items}</View>;
+                const used = brands.filter((b) => b.count > 0);
+                const cats = used.filter((b) => b.kind === "cat");
+                return (
+                  <>
+                    {grid([tile("all", "全部檔案", home.data.total, round("albums-outline")), ...used.filter((b) => b.kind !== "cat").map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />)), ...(manage && home.data.unfiled ? [tile(FM_NO_BRAND, FM_NO_BRAND_NAME, home.data.unfiled, round("help-circle-outline"))] : [])])}
+                    {cats.length ? <AppText variant="headline">分類</AppText> : null}
+                    {cats.length ? grid(cats.map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />))) : null}
+                  </>
+                );
+              })()}
               {home.data.folders?.length ? (
                 <>
                   <AppText variant="headline">資料夾</AppText>
@@ -344,7 +351,7 @@ export function FilesScreen() {
       {sheet === "rename" && picked[0] ? <NameSheet title="重新命名" label="名稱" initial={picked[0].name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${picked[0]!.id}`, { name }), flashText("已改名"), exitPick(), refresh())} /> : null}
       {sheet === "moveTo" ? <FolderPickSheet title={`${picked.length} 個檔案搬到哪個資料夾？`} rootLabel="不放在資料夾裡" onClose={() => setSheet(null)} onPick={(id, path) => void doBatch({ folder: id }, id ? `已搬到「${path}」` : "已移出資料夾")} /> : null}
       {sheet === "aud" ? <AudSheet title={`${picked.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(a, rule) => (setSheet(null), void doBatch({ aud: a, rule }, `已把 ${picked.length} 個檔案改成「${audTitle(a)}」`))} /> : null}
-      {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上品牌`} brands={brands} initial={[]} hint="勾的品牌會加到選取的檔案上（原本的品牌不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上品牌")} /> : null}
+      {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上標籤`} brands={brands} initial={[]} hint="選的品牌、分類會加到選取的檔案上（原本的標籤不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上標籤")} /> : null}
     </View>
   );
 }

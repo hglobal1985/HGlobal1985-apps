@@ -133,6 +133,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/page-syncs", title: "同步網頁檔案", kind: "open", base: [], api: ["/admin/page-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   // 圖片與外觀（縮圖符號在課程、中心的編輯面板也能改，所以只有總覽清單算這一頁專用）
   { route: "admin/brand-logos", title: "品牌 Logo", kind: "open", base: [], api: ["/admin/brand-logos*"] },
+  { route: "admin/file-cats", title: "分類圖片", kind: "open", base: [], api: ["/admin/file-cats*"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
   { route: "admin/file-formats", title: "課程檔案下載格式", kind: "open", base: [], api: [] },
   { route: "admin/unused-images", title: "沒人在用的圖", kind: "open", base: [], api: [] }, // 用 /admin/cover-library（超級管理員，伺服器端 requireSuperAdmin）

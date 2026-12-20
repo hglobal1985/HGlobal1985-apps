@@ -49,8 +49,30 @@ export async function levelFromBody(ctx: Ctx, audRaw: unknown, ruleRaw: unknown)
 
 // ---------- 品牌 ----------
 
-type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number };
-export const allBrands = async (db: D1Database): Promise<BrandLite[]> => (await db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandLite>()).results;
+type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" | null };
+/**
+ * 檔案可以貼的所有標籤＝品牌（brand_logos）＋分類（file_cats，杜杜龍 2026-12-20）。
+ * 兩種都存在 file_brands（分類的編號是 c 開頭），所以計數、訂閱、品牌頁、通知全部共用同一套。
+ */
+export const allBrands = async (db: D1Database): Promise<BrandLite[]> => {
+  const [b, c] = await Promise.all([
+    db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandLite>(),
+    db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version, 'cat' AS kind FROM file_cats ORDER BY name").all<BrandLite>().catch(() => ({ results: [] as BrandLite[] })),
+  ]);
+  return [...b.results, ...c.results];
+};
+/**
+ * 分類標籤和課程的分類詞庫同步（杜杜龍 2026-12-20「有新增新的標籤也會同步顯示」）：詞庫有、這裡還沒有的自動補上。
+ * 詞庫改名或刪掉的分類不在這裡刪（已經貼在檔案上的標籤不會不見）；一分鐘內只同步一次。
+ */
+let catSyncAt = 0;
+export async function syncFileCats(db: D1Database, names: string[], force = false): Promise<void> {
+  if (!force && Date.now() - catSyncAt < 60_000) return;
+  catSyncAt = Date.now();
+  const have = new Set((await db.prepare("SELECT name FROM file_cats").all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] }))).results.map((r) => r.name));
+  const add = [...new Set(names.map((n) => n.trim().slice(0, 40)).filter((n) => n && !have.has(n)))];
+  if (add.length) await db.batch(add.map((n) => db.prepare("INSERT OR IGNORE INTO file_cats (id, name) VALUES (?, ?)").bind(`c${crypto.randomUUID().replace(/-/g, "").slice(0, 9)}`, n)));
+}
 /** 只留真的存在的品牌編號（最多 10 個，保留勾選順序）。 */
 export async function cleanBrandIds(db: D1Database, raw: unknown): Promise<string[]> {
   const want = [...new Set((Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 10);
@@ -88,7 +110,7 @@ export function audsFor(ctx: Ctx, access: Access): FileAud[] {
   if (access.tier >= 3) out.push("platinum");
   return out;
 }
-const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(subscribed === undefined ? {} : { subscribed }) });
+const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(b.kind === "cat" ? { kind: "cat" as const } : {}), ...(subscribed === undefined ? {} : { subscribed }) });
 
 // ---------- 清單 ----------
 

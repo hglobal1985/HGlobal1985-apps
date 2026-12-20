@@ -77,14 +77,14 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
   const info2 = lesson.linkType ? TYPE_INFO[lesson.linkType] : null;
   return (
     <EditSheet title="" onClose={onClose} onSave={submit} dirty={lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)} busy={busy} error={error}>
+      {/* 標籤（品牌＋分類，杜杜龍 2026-12-20）放最上面；只有能管理課程檔案下載的人看得到。 */}
+      <BrandLine id={lesson.linkUrl!.slice("dl://".length)} of="attachment" />
       <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} showOpenNew extras={{ value: extras, onChange: setExtras }} />
       <FormBlock collapsible title="檔案" hint="要換檔案，請刪除這個教材後重新上傳">
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           {lesson.linkType ? <BrandIcon type={lesson.linkType} fallback={info2!.icon as never} size={32} /> : null}
           <AppText variant="body">{info2?.label ?? "檔案"}</AppText>
         </View>
-        {/* 品牌分類（杜杜龍 2026-12-20）：和附件卡片同一行，點了到課程檔案下載的檔案頁設定；只有能管理課程檔案下載的人看得到。 */}
-        <BrandLine id={lesson.linkUrl!.slice("dl://".length)} of="attachment" />
       </FormBlock>
     </EditSheet>
   );
