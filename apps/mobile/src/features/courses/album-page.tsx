@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import { AlbumThemed } from "@/features/courses/album-ink";
 import { AlbumViewer } from "@/features/courses/edm-viewer";
-import { AlbumAddFab } from "@/features/uploads/add-fab";
 import { setAlbumDirect } from "@/lib/album-memory";
 import { ALBUM_ZONE_NAME } from "@/lib/album-open";
 import { useTheme } from "@/theme/theme";
@@ -25,8 +24,7 @@ export function AlbumPage() {
       <AlbumThemed>
         <AlbumViewer inline onClose={leave} />
       </AlbumThemed>
-      {/* 右下角綠色＋（杜杜龍 2026-12-09）：依目前開著的資料夾顯示上傳選項（共用 features/uploads/add-fab.tsx），取代資料夾裡的長條上傳鈕。 */}
-      <AlbumAddFab />
+      {/* 相簿改唯讀（杜杜龍 2026-12-20）：沒有右下角＋，照片一律在原本的地方（中心頁、課程頁、系列）上傳。 */}
     </View>
   );
 }

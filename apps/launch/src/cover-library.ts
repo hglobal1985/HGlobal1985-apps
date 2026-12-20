@@ -6,8 +6,9 @@
 import type { D1Database, R2Bucket } from "./d1.ts";
 
 /** 封面類圖片放在這幾個資料夾（brand／file／bg／system 等不是封面，不列入也不會被刪）。 */
-export const COVER_PREFIXES = ["edm/", "cover/", "series/", "center/", "lesson/"] as const;
-const KEY_RE = /^(edm|cover|series|center|lesson)\/[\w-]+\/[\w.-]+\.(jpg|jpeg|png|webp)$/i;
+// album／schedule：相簿照片與中心課表（杜杜龍 2026-12-20 相簿改唯讀後，「沒人在用的圖」一起列；資料庫 cover_media、center_schedules 有引用的都算使用中）。
+export const COVER_PREFIXES = ["edm/", "cover/", "series/", "center/", "lesson/", "album/", "schedule/"] as const;
+const KEY_RE = /^(edm|cover|series|center|lesson|album|schedule)\/[\w-]+\/[\w.-]+\.(jpg|jpeg|png|webp|avif)$/i;
 export const isCoverKey = (key: string) => KEY_RE.test(key);
 
 /** 這個檔案屬於哪一種封面（畫面上標示用）。 */
@@ -18,6 +19,8 @@ export function coverKindLabel(key: string): string {
   if (head === "cover") return "課程／清單封面";
   if (head === "series") return base.startsWith("cover-") ? "系列封面" : "系列 EDM";
   if (head === "center") return base.startsWith("cover-") ? "中心封面" : "中心首頁圖";
+  if (head === "album") return "相簿照片";
+  if (head === "schedule") return "中心課表";
   return "章節／區塊封面";
 }
 
@@ -31,6 +34,8 @@ export async function usedImageKeys(db: D1Database): Promise<Set<string>> {
     db.prepare("SELECT photo_key AS a, frame_key AS b FROM lessons"), // frame_key＝影片固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）
     db.prepare("SELECT logo_key AS a, bg_key AS b FROM brand_logos"),
     db.prepare("SELECT photo_key AS a, cover_key AS b FROM sharer_photos"), // 分享者的正式人物照（2026-12-07）
+    db.prepare("SELECT r2_key AS a, poster_key AS b FROM cover_media"), // 相簿照片、中心 EDM／封面照片、區塊相簿（2026-12-20：之前漏算，中心照片會被誤列為沒在用）
+    db.prepare("SELECT image_key AS a, NULL AS b FROM center_schedules"), // 中心課表
   ]);
   const used = new Set<string>();
   for (const r of rows) for (const x of r.results as { a: string | null; b: string | null }[]) for (const k of [x.a, x.b]) if (k) used.add(k);

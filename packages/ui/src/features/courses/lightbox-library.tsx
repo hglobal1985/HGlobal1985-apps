@@ -15,7 +15,7 @@ import { CustomAlbumSheet, type CustomAlbumSheetState } from "./album-custom";
 import { useAlbumInk } from "./album-ink";
 import { AlbumSearchBar, matchAlbumItem, useAlbumSemantic } from "./album-search";
 import { trackUsage } from "@/lib/usage";
-import { albumDirect, onAlbumBump, onNewAlbum, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
+import { albumDirect, onAlbumBump, saveAlbumPos, setAlbumCurrent } from "@/lib/album-memory";
 import { ALBUM_ZONE_NAME, albumUrl } from "@/lib/album-open";
 import { showUrlAlias } from "@/lib/url-alias";
 import { UrlNameSheet } from "@/features/locker/url-sheet";
@@ -53,6 +53,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const { member } = useSession();
   const admin = isSuperAdmin(member);
   const { data, loading, error, reload } = useApi<AlbumsResponse>("/albums");
+  const recent = useApi<{ items: Found[] }>("/albums/recent"); // 首頁「最新上架」（杜杜龍 2026-12-20）
   const [group, setGroup] = useState<string | null>(null);
   const ink = useAlbumInk(); // 相簿頁跟著全站配色、全螢幕看圖裡維持全黑（album-ink.tsx，杜杜龍 2026-12-09）
   // 目前打開的資料夾（null＝資料夾總覽）：搜尋列、類別標籤、側邊欄在資料夾裡一樣永遠顯示（杜杜龍 2026-11-25）。
@@ -236,11 +237,6 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       </Pressable>
     );
   };
-  const btn = (label: string, onPress: () => void, icon: string, on = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.tool, { backgroundColor: ink.soft }, on && { backgroundColor: "#2e7d32" }]}>
-      <Ionicons name={icon as never} size={20} color={on ? "#fff" : ink.icon} {...UI_ONLY} />
-    </Pressable>
-  );
 
 
   // 資料夾裡的照片（此頁搜尋會過濾）
@@ -286,7 +282,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
       </ScrollView>
     )
   ) : null;
-  const emptyHint = view?.folder.kind === "album" && !view.items.length && !kidsOf(view.folder.id).length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{view.folder.canEdit ? "這個相簿還沒有照片，按右下角綠色＋上傳照片或新增相簿。" : "這個相簿還沒有照片。"}</AppText> : null;
+  const emptyHint = view?.folder.kind === "album" && !view.items.length && !kidsOf(view.folder.id).length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>這個相簿還沒有照片。</AppText> : null;
   const reloadView = async () => {
     if (!view) return void reload(); // 相簿首頁／類別：重新讀資料夾清單（例如剛新增了相簿）
     if (view.folder.kind === "locker") return void reload(); // 儲存櫃的內容由 LockerBody 自己重讀，這裡只更新資料夾清單的數量
@@ -316,7 +312,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   // 右下角＋「新增相簿」：新增在目前畫面（打開的相簿裡、類別裡，或相簿首頁）。
   const placeRef = useRef({ parent: "", where: `${ALBUM_ZONE_NAME}首頁` });
   placeRef.current = view ? { parent: view.folder.id, where: folderName(view.folder) } : cur ? { parent: `group:${cur.id}`, where: cur.label } : { parent: "", where: `${ALBUM_ZONE_NAME}首頁` };
-  useEffect(() => onNewAlbum(() => setCsheet({ t: "new", ...placeRef.current })), []);
+
   /** 往上一層（杜杜龍 2026-12-09 多層相簿）：自建相簿回到它所在的畫面（上一層相簿、資料夾、類別或首頁）；其他資料夾回到類別。 */
   const goUp = () => {
     if (!view) return;
@@ -402,10 +398,9 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const searching = scope === "all" && !!key;
   const gridView = !!view && !(hasSubs && sub === null && !key && sf.subs) && view.folder.kind !== "locker";
   const searchRight = searching ? null : view && hasSubs && sub === null && !key && sf.subs ? (
-    sf.subs.canManage ? btn("管理資料夾", () => setFsheet({ t: "manage" }), "folder-open-outline") : null
+    null
   ) : gridView && view ? (
     <View style={{ flexDirection: "row", gap: 6 }}>
-      {view.folder.kind === "album" && view.folder.canEdit ? btn("相簿選項（重新命名、刪除）", () => setCsheet({ t: "menu", folder: view.folder, empty: !view.items.length && !viewKids.length }), "ellipsis-horizontal") : null}
       {hasDateSort ? sortBtn("date", "calendar-outline", "活動日期排序") : null}
       {sortBtn("upload", "time-outline", "上傳時間排序")}
     </View>
@@ -421,7 +416,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         {view && hasSubs && sub === null && !key && sf.subs ? (
           <View style={{ flex: 1, minHeight: 0, paddingTop: 6, gap: 8 }}>
             {kidStrip ? <View style={{ paddingHorizontal: ALBUM_PAD_X }}>{kidStrip}</View> : null}
-            <SubfolderHome padX={ALBUM_PAD_X} subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} onNew={() => setFsheet({ t: "new", move: false })} onMenu={(id) => setFsheet({ t: "menu", id })} />
+            <SubfolderHome padX={ALBUM_PAD_X} subs={sf.subs} bottomPad={insets.bottom + 32} onOpen={(id) => setSub(id)} />
           </View>
         ) : view && view.folder.kind === "locker" && !(scope === "all" && key) ? (
           // Line儲存櫃：某位會員的資料夾——用儲存櫃自己的畫面（資料夾、照片／影片／連結／檔案分類；上傳走右下角＋）。
@@ -438,12 +433,10 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
               current={focusId ? shown.findIndex((x) => x.id === focusId) : -1}
               heading={hasSubs && sub !== null ? subName : folderName(view.folder)}
               parent={hasSubs && sub !== null ? folderName(view.folder) : view.folder.kind === "album" ? parentName(view.folder) : undefined}
-              onMove={isBlock && sf.subs?.canManage ? (ids) => (setMoveIds(ids), setFsheet({ t: "move" })) : undefined}
-              // 上傳一律走相簿頁右下角綠色＋（杜杜龍 2026-12-09，移除長條上傳鈕）；這裡只留區塊相簿的「新增資料夾」（不是上傳），以及這個相簿裡的下一層自建相簿。
+              // 相簿已改唯讀（杜杜龍 2026-12-20）：不上傳、不新增資料夾、不移動照片；只列這個相簿裡的下一層。
               extra={
-                (isBlock && !hasSubs && !key && sf.subs?.canManage) || kidStrip || emptyHint ? (
+                kidStrip || emptyHint ? (
                   <View style={{ gap: 8 }}>
-                    {isBlock && !hasSubs && !key && sf.subs?.canManage ? <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>{btn("新增資料夾", () => setFsheet({ t: "new", move: false }), "folder-open-outline")}</View> : null}
                     {kidStrip}
                     {emptyHint}
                   </View>
@@ -467,6 +460,18 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           ) : (
             <>
               {/* 相簿首頁：每個「類別」就是一個資料夾（有新類別會自動出現）；進去才是該類別的資料夾 */}
+              {!cur && !key && recent.data?.items.length ? (
+                <View style={{ gap: 6 }}>
+                  <AppText variant="callout" {...UI_ONLY_TEXT} style={{ color: ink.muted, fontWeight: "700" }}>最新上架</AppText>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {recent.data.items.map((p, i, all) => (
+                      <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.folderTitle} 的照片`} onPress={() => onPick({ folder: null, title: "最新上架", items: all, index: i })} style={{ width: 104, height: 104, borderRadius: 10, overflow: "hidden", backgroundColor: ink.card }}>
+                        <Image source={{ uri: thumb(resolveUrl(p.url), 240) }} style={{ width: "100%", height: "100%" }} resizeMode="cover" accessibilityIgnoresInvertColors />
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
               {!cur ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{order.map((oid) => homeCats.filter((g) => g.id === oid).map(catCard))}{key ? null : kidsOf("").filter((f) => !f.hidden).map((f) => card(f))}</View> : null}
               {!cur && key ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{homeFolderHits.map((f) => card(f))}</View> : null}
               {cur ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{folders.map((f) => card(f))}</View> : null}

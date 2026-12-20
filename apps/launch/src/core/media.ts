@@ -414,6 +414,8 @@ export async function recipeDetail(ctx: Ctx, row: RecipeRow): Promise<RecipeDeta
  * 誰能新增、改名、刪除、上傳：只有超級管理員；中心底下的相簿（parent 是中心的 EDM／封面照片／課表，或它們底下的自建相簿）另外開放給該中心能管理相片的人
  * （總部、自己中心的會長與音控、可改別人課程的小編＝和中心 EDM、封面照片同一批人）。相簿「上傳權限」的獎銜設定不套用在自建相簿。
  */
+/** 相簿改唯讀（杜杜龍 2026-12-20）：擋下新增／修改自建相簿時的說明（唯一一份）。 */
+export const ALBUM_READONLY_TEXT = "相簿已改成只能瀏覽，照片請到原本的中心頁、課程頁或系列上傳與管理";
 export const CUSTOM_ALBUM_PREFIX = "alb:";
 export const CUSTOM_ALBUM_NAME_MAX = 30;
 export const customAlbumIdOfKey = (k: string | null | undefined): string | null => (k && k.startsWith(CUSTOM_ALBUM_PREFIX) ? k.slice(CUSTOM_ALBUM_PREFIX.length) : null);
@@ -454,6 +456,7 @@ export async function customParentOf(db: D1Database, ref: string): Promise<{ par
 export async function requireCustomAlbumEdit(ctx: Ctx, id: string): Promise<{ s: Session; row: CustomAlbumRow }> {
   const s = requireMember(ctx);
   const row = (await ctx.db.prepare("SELECT id, parent, name, center_key, created_at FROM custom_albums WHERE id = ?").bind(id).first<CustomAlbumRow>()) ?? fail(404, "not_found", "找不到這個相簿");
+  fail(403, "album_readonly", ALBUM_READONLY_TEXT); // 相簿改唯讀（杜杜龍 2026-12-20）：自建相簿不能再上傳、改名、刪除
   if (!customAlbumManages(s.roles.includes("super_admin"), await rightsOf(ctx), row.center_key)) fail(403, "forbidden", row.center_key ? "只有這個中心能管理相片的人可以修改這個相簿" : "只有超級管理員可以修改這個相簿");
   return { s, row };
 }

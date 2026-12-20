@@ -43,3 +43,18 @@ export function openAlbumFolder(folder: string, afterOverlay = false): void {
 
 /** 食譜獨立專區的名稱（杜杜龍 2026-12-20：食譜搬出相簿、更名「皇后鍋食譜」）；網址 /recipes。 */
 export const RECIPE_ZONE_NAME = "皇后鍋食譜";
+
+/** 從看圖畫面（可能蓋滿全螢幕、多記一筆瀏覽紀錄）前往別頁：先等看圖畫面關好再換頁，免得換頁被它的「退一頁」吃掉（同 openAlbumFolder）。 */
+export function goAfterOverlay(href: string, afterOverlay = false): void {
+  const go = () => router.push(href as never);
+  if (!afterOverlay || Platform.OS !== "web" || typeof window === "undefined") return go();
+  let done = false;
+  const once = () => {
+    if (done) return;
+    done = true;
+    window.removeEventListener("popstate", once);
+    setTimeout(go, 0);
+  };
+  window.addEventListener("popstate", once);
+  setTimeout(once, 700);
+}
