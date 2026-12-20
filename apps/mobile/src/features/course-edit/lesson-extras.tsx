@@ -1,8 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { router } from "expo-router";
-import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type FileOfExtra, type Lesson } from "@/api/client";
+import { api, apiUpload, classifyLink, parseHttpsUrl, type Attachment, type FileHome, type FileOfExtra, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { FILE_NO_VIDEO, FILE_TOO_BIG } from "@/features/uploads/file-rules";
 import { useUiConfig } from "@/state/ui-config";
@@ -15,6 +14,8 @@ import { PasteButton } from "@/ui/paste-button";
 import { classifyFile } from "../../../../launch/src/files";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { FilePickerSheet } from "@/features/files/file-picker";
+import { BrandSheet } from "@/features/files/file-sheets";
+import { flashText } from "@/ui/flash-notice";
 
 /**
  * 【教材附件模組】（杜杜龍 2026-12-10）：編輯教材面板的「附件」欄，操作比照「新增上台者」——每個附件一張卡片（右上角刪除），
@@ -101,11 +102,14 @@ export function ExtrasEditor({ value, onChange }: { value: ExtraDraft[]; onChang
 
 /**
  * 附件卡片的「品牌」那一行（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件收在課程檔案下載的哪個檔案、分到哪些品牌；
- * 點了打開那個檔案頁去設定品牌。只有能管理課程檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
+ * 點了直接在這裡跳出品牌勾選面板改（杜杜龍 2026-12-20：原本跳去檔案頁，被編輯面板蓋住、還要關掉才看得到，太麻煩）。
+ * 只有能管理課程檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
  */
 export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件；attachment＝教材本身的檔案（杜杜龍 2026-12-20） */ of?: "extra" | "attachment" }) {
   const { c } = useTheme();
   const [info, setInfo] = useState<FileOfExtra | null>(null);
+  const [open, setOpen] = useState(false);
+  const [home, setHome] = useState<FileHome | null>(null);
   useEffect(() => {
     let live = true;
     api<FileOfExtra>("GET", `/files/of-${of}/${id}`).then((r) => live && setInfo(r)).catch(() => undefined);
@@ -113,6 +117,9 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
       live = false;
     };
   }, [id, of]);
+  useEffect(() => {
+    if (open && !home) api<FileHome>("GET", "/files/home").then(setHome, (e: Error) => (flashText(e.message), setOpen(false)));
+  }, [open, home]);
   if (!info) return null;
   if (!info.itemId)
     return (
@@ -121,14 +128,23 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
       </AppText>
     );
   const itemId = info.itemId;
-  const text = info.brands.length ? `品牌：${info.brands.join("、")}（點了去改）` : "品牌：還沒分類（點了去設定）";
+  const text = info.brands.length ? `品牌：${info.brands.join("、")}（點了修改）` : "品牌：還沒分類（點了設定）";
+  const save = async (ids: string[]) => {
+    await api("PUT", `/locker/items/${itemId}`, { brands: ids });
+    const names = new Map((home?.brands ?? []).map((b) => [b.id, b.name]));
+    setInfo({ itemId, brandIds: ids, brands: ids.map((x) => names.get(x) ?? "").filter(Boolean) });
+    flashText("已更新品牌");
+  };
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={text} onPress={() => router.push(`/f/${itemId}`)} style={{ minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: space.xs }}>
-      <Icon name="pricetag-outline" size={20} color={info.brands.length ? c.accent : c.textMuted} />
-      <AppText variant="callout" style={{ flex: 1, color: c.accent, fontWeight: "600" }} numberOfLines={2}>
-        {text}
-      </AppText>
-    </Pressable>
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={text} onPress={() => setOpen(true)} style={{ minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: space.xs }}>
+        <Icon name="pricetag-outline" size={20} color={info.brands.length ? c.accent : c.textMuted} />
+        <AppText variant="callout" style={{ flex: 1, color: c.accent, fontWeight: "600" }} numberOfLines={2}>
+          {text}
+        </AppText>
+      </Pressable>
+      {open && home ? <BrandSheet title="這個檔案屬於哪些品牌？" brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
+    </>
   );
 }
 

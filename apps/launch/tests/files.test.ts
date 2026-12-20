@@ -221,8 +221,8 @@ test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份�
   assert.equal(page.library!.uses[0]!.href, `/course/${course.id}?lesson=${lesson}`);
   // 編輯教材面板的「檔案」分欄：查得到收在哪個檔案、品牌（杜杜龍 2026-12-20）；不存在的檔案回「還沒收進」
   const of = (await call<{ itemId: string | null; brands: string[] }>("GET", "/files/of-attachment/a2", admin)).data;
-  assert.deepEqual(of, { itemId: list.items[0]!.id, brands: [] });
-  assert.deepEqual((await call("GET", "/files/of-attachment/nope", admin)).data, { itemId: null, brands: [] });
+  assert.deepEqual(of, { itemId: list.items[0]!.id, brands: [], brandIds: [] });
+  assert.deepEqual((await call("GET", "/files/of-attachment/nope", admin)).data, { itemId: null, brands: [], brandIds: [] });
   // 盤點進來的不通知訂閱者
   assert.equal(await notifyBrands(env.DB), 0);
 });

@@ -177,7 +177,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
-            {lib ? <LibraryBrandBar lib={lib} itemId={it.id} onChanged={reload} /> : <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />}
+            {lib ? <LibraryBrandBar lib={lib} itemId={it.id} onChanged={reload} onEdit={lib.can.manage ? () => openLib("brand") : undefined} /> : <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />}
             <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
