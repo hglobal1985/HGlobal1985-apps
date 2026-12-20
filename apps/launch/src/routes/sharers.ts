@@ -16,6 +16,7 @@ import type { PersonCard } from "../contract.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import type { Ctx, Handler, Session } from "../api-core.ts";
+import { dropImage } from "../core/image-store.ts";
 
 /** 人物照可以由誰上傳／修改／移除：超級管理員、能編輯課程的人（音檔編輯頁上傳人物照＝同一個功能），以及**已綁定這個分享者名字的會員本人**（杜杜龍 2026-12-07）。 */
 export async function requirePhotoEditor(ctx: Ctx, nameKeyOf: string): Promise<Session> {
@@ -526,7 +527,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       ]);
       memberPhotoReset(); // 頭像庫改了：全站統一頭像馬上換
       const old = part === "original" ? cur?.photo_key : cur?.cover_key;
-      if (old) await bucket.delete(old).catch(() => undefined);
+      if (old) await dropImage(ctx.env, old);
       return { ok: true, id, url: pubUrl(key, 0) };
     },
   ],
@@ -543,7 +544,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       if (!results.length) return { ok: true };
       await ctx.db.batch([...results.map((r) => ctx.db.prepare("DELETE FROM sharer_photos WHERE id = ?").bind(r.id)), audit(ctx.db, s.sub, "sharer.photo_remove", "sharer", k, id || "all")]);
       memberPhotoReset(); // 頭像庫改了：全站統一頭像馬上換
-      for (const r of results) for (const key of [r.photo_key, r.cover_key]) if (key) await ctx.env.MEDIA?.delete(key).catch(() => undefined);
+      for (const r of results) for (const key of [r.photo_key, r.cover_key]) if (key) await dropImage(ctx.env, key);
       return { ok: true };
     },
   ],

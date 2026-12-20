@@ -195,7 +195,7 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
   const on = new Set((subs?.results ?? []).map((r) => r.brand_id));
   const stats = access.edit
     ? await ctx.db
-        .prepare("SELECT (SELECT COUNT(*) FROM file_meta) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM file_blobs) AS bytes, (SELECT COALESCE(SUM(bytes), 0) FROM file_scan WHERE status = 'dup') AS saved, (SELECT COUNT(*) FROM file_trash) AS trash")
+        .prepare("SELECT (SELECT COUNT(*) FROM file_meta) AS files, (SELECT COALESCE(SUM(bytes), 0) FROM file_blobs) AS bytes, (SELECT COALESCE(SUM(bytes), 0) FROM file_scan WHERE status = 'dup') AS saved, (SELECT COUNT(*) FROM file_trash WHERE owner_sub = 'fm-library') AS trash")
         .first<{ files: number; bytes: number; saved: number; trash: number }>()
     : null;
   return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows, access.edit), folders: [], ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
@@ -271,7 +271,7 @@ export async function startFileUpload(ctx: Ctx, s: Session, hash: string, size: 
       }
       return { state: "dup", id: live.id, name: live.name, added: add };
     }
-    const trashed = await db.prepare("SELECT item_id, name FROM file_trash WHERE blob_hash = ? ORDER BY deleted_at DESC LIMIT 1").bind(hash).first<{ item_id: string; name: string }>();
+    const trashed = await db.prepare("SELECT item_id, name FROM file_trash WHERE blob_hash = ? AND owner_sub = 'fm-library' ORDER BY deleted_at DESC LIMIT 1").bind(hash).first<{ item_id: string; name: string }>();
     if (trashed && (await restoreFiles(db, [trashed.item_id]))) return { state: "restored", id: trashed.item_id, name: trashed.name };
   }
   const blob = await blobRow(db, hash);
@@ -484,18 +484,22 @@ export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, ver
 
 // ---------- 回收桶 ----------
 
-/** 丟進回收桶：整列搬到 file_trash（30 天內可還原；編號、留言、讚、逐字稿都還在）。回傳丟了幾個。 */
-export async function trashFiles(db: D1Database, ids: string[], by: { sub: string; name: string }): Promise<number> {
+/**
+ * 丟進回收桶：整列搬到 file_trash（30 天內可還原；編號、留言、讚、逐字稿都還在）。回傳丟了幾個。
+ * 共用回收桶（杜杜龍 2026-12-20 檔案儲存統一第六項）：課程檔案下載（owner＝FM_OWNER）和會員的 LINE 雲頻道（owner＝會員）用同一個回收桶，
+ * file_trash.owner_sub 分開記是誰的；會員只看得到、救得回自己的。
+ */
+export async function trashFiles(db: D1Database, ids: string[], by: { sub: string; name: string }, owner: string = FM_OWNER): Promise<number> {
   let n = 0;
   const logs: LogEntry[] = [];
   const purgeAt = new Date(Date.now() + FM_TRASH_DAYS * 86400_000).toISOString();
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
-    const row = await db.prepare("SELECT * FROM locker_items WHERE id = ? AND owner_sub = ?").bind(id, FM_OWNER).first<Record<string, unknown>>();
+    const row = await db.prepare("SELECT * FROM locker_items WHERE id = ? AND owner_sub = ?").bind(id, owner).first<Record<string, unknown>>();
     if (!row) continue;
     const meta = (await db.prepare("SELECT * FROM file_meta WHERE item_id = ?").bind(id).first<Record<string, unknown>>()) ?? {};
     const brands = (await db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(id).all<{ brand_id: string }>()).results.map((r) => r.brand_id);
     await db.batch([
-      db.prepare("INSERT OR REPLACE INTO file_trash (item_id, row, meta, brands, blob_hash, name, bytes, by_sub, by_name, purge_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, JSON.stringify(row), JSON.stringify(meta), brands.join(","), (row.blob_hash as string | null) ?? null, String(row.name ?? ""), Number(row.bytes) || 0, by.sub, by.name.slice(0, 50), purgeAt),
+      db.prepare("INSERT OR REPLACE INTO file_trash (item_id, row, meta, brands, blob_hash, name, bytes, by_sub, by_name, purge_at, owner_sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, JSON.stringify(row), JSON.stringify(meta), brands.join(","), (row.blob_hash as string | null) ?? null, String(row.name ?? ""), Number(row.bytes) || 0, by.sub, by.name.slice(0, 50), purgeAt, owner),
       db.prepare("DELETE FROM locker_items WHERE id = ?").bind(id),
       db.prepare("DELETE FROM file_meta WHERE item_id = ?").bind(id),
       db.prepare("DELETE FROM file_brands WHERE item_id = ?").bind(id),
@@ -503,8 +507,7 @@ export async function trashFiles(db: D1Database, ids: string[], by: { sub: strin
     logs.push({ itemId: id, name: String(row.name ?? ""), action: "trash" });
     n++;
   }
-  if (n) forgetFileCounts();
-  await logFiles(db, by, logs);
+  if (n && owner === FM_OWNER) (forgetFileCounts(), await logFiles(db, by, logs));
   return n;
 }
 const colsMemo = new Map<string, Promise<Set<string>>>();
@@ -515,14 +518,14 @@ function insertOf(db: D1Database, table: "locker_items" | "file_meta", row: Reco
   if (!keys.length) return null;
   return db.prepare(`INSERT OR IGNORE INTO ${table} (${keys.join(", ")}) VALUES (${inMarks(keys.length)})`).bind(...keys.map((k) => row[k] ?? null));
 }
-/** 從回收桶還原（回傳還原了幾個）。 */
-export async function restoreFiles(db: D1Database, ids: string[], by?: LogBy): Promise<number> {
+/** 從回收桶還原（回傳還原了幾個；只還原 owner 自己的）。原本的資料夾已經刪掉的，放回最上層。 */
+export async function restoreFiles(db: D1Database, ids: string[], by?: LogBy, owner: string = FM_OWNER): Promise<number> {
   let n = 0;
   const logs: LogEntry[] = [];
   void colsMemo;
   const [itemCols, metaCols] = await Promise.all([colsOf(db, "locker_items"), colsOf(db, "file_meta")]);
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
-    const t = await db.prepare("SELECT row, meta, brands FROM file_trash WHERE item_id = ?").bind(id).first<{ row: string; meta: string; brands: string }>();
+    const t = await db.prepare("SELECT row, meta, brands FROM file_trash WHERE item_id = ? AND owner_sub = ?").bind(id, owner).first<{ row: string; meta: string; brands: string }>();
     if (!t) continue;
     let row: Record<string, unknown>, meta: Record<string, unknown>;
     try {
@@ -531,19 +534,19 @@ export async function restoreFiles(db: D1Database, ids: string[], by?: LogBy): P
     } catch {
       continue;
     }
+    if (row.folder_id && !(await db.prepare("SELECT 1 FROM locker_folders WHERE id = ? AND owner_sub = ?").bind(row.folder_id, owner).first().catch(() => null))) row.folder_id = "";
     const a = insertOf(db, "locker_items", row, itemCols);
     if (!a) continue;
-    const b = insertOf(db, "file_meta", { ...meta, item_id: id }, metaCols);
+    const b = Object.keys(meta).length || owner === FM_OWNER ? insertOf(db, "file_meta", { ...meta, item_id: id }, metaCols) : null;
     await db.batch([a, ...(b ? [b] : []), ...brandStmts(db, id, t.brands ? t.brands.split(",") : [], String(row.created_at ?? nowIso())), db.prepare("DELETE FROM file_trash WHERE item_id = ?").bind(id)]);
     logs.push({ itemId: id, name: String(row.name ?? ""), action: "restore" });
     n++;
   }
-  if (n) forgetFileCounts();
-  await logFiles(db, by, logs);
+  if (n && owner === FM_OWNER) (forgetFileCounts(), await logFiles(db, by, logs));
   return n;
 }
 /** 永久刪除回收桶裡的項目：連同留言、讚、逐字稿、舊版一起清掉；檔案本體沒有別人在用才真的刪。 */
-export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: LogBy): Promise<number> {
+export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: LogBy, owner?: string): Promise<number> {
   let n = 0;
   const logs: LogEntry[] = [];
   const nameOf = (row: string) => {
@@ -554,8 +557,8 @@ export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: L
     }
   };
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
-    const t = await db.prepare("SELECT blob_hash, row FROM file_trash WHERE item_id = ?").bind(id).first<{ blob_hash: string | null; row: string }>();
-    if (!t) continue;
+    const t = await db.prepare("SELECT blob_hash, row, owner_sub FROM file_trash WHERE item_id = ?").bind(id).first<{ blob_hash: string | null; row: string; owner_sub: string }>();
+    if (!t || (owner && t.owner_sub !== owner)) continue;
     const versions = (await db.prepare("SELECT blob_hash FROM file_versions WHERE item_id = ?").bind(id).all<{ blob_hash: string }>()).results;
     const audio = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
     await db.batch([
@@ -569,11 +572,13 @@ export async function purgeTrash(env: Env, db: D1Database, ids: string[], by?: L
     // 逐字稿用的暫存聲音小段（永久保存的 YouTube 聲音檔 yt-audio/ 不刪）。
     if (env.MEDIA) for (const a of audio.results) if (!a.r2_key.startsWith("yt-audio/") && !a.r2_key.startsWith("blob/")) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
     for (const h of new Set([t.blob_hash, ...versions.map((v) => v.blob_hash)])) await releaseBlob(env, db, h);
+    // 還沒搬進底層檔案庫的雲頻道舊檔（locker/ 開頭）：沒有別的地方在用才刪。
+    if (env.MEDIA && !t.blob_hash) await dropRawKeys(env, db, t.row);
     // 每天的統計跟著刪；操作紀錄留著（誰在什麼時候永久刪了什麼，查得到）。
     await db.prepare("DELETE FROM file_stat_days WHERE item_id = ?").bind(id).run().catch(() => undefined);
     await db.prepare("DELETE FROM file_text WHERE item_id = ?").bind(id).run().catch(() => undefined);
     await db.batch(forgetDocText(db, [id])).catch(() => undefined);
-    logs.push({ itemId: id, name: nameOf(t.row), action: "purge", detail: by ? "" : "回收桶滿 30 天自動清除" });
+    if (t.owner_sub === FM_OWNER) logs.push({ itemId: id, name: nameOf(t.row), action: "purge", detail: by ? "" : "回收桶滿 30 天自動清除" });
     n++;
   }
   await logFiles(db, by ?? { sub: "", name: "系統" }, logs);
@@ -584,9 +589,31 @@ export async function purgeExpiredTrash(env: Env, db: D1Database): Promise<numbe
   const { results } = await db.prepare("SELECT item_id FROM file_trash WHERE purge_at < ? ORDER BY purge_at LIMIT 20").bind(nowIso()).all<{ item_id: string }>();
   return results.length ? purgeTrash(env, db, results.map((r) => r.item_id)) : 0;
 }
-export async function listTrash(ctx: Ctx): Promise<FileTrashRow[]> {
-  const { results } = await ctx.db.prepare("SELECT t.item_id, t.name, t.bytes, t.by_name, t.deleted_at, t.purge_at, t.brands, b.thumb_key FROM file_trash t LEFT JOIN file_blobs b ON b.hash = t.blob_hash ORDER BY t.deleted_at DESC LIMIT 300").all<{ item_id: string; name: string; bytes: number; by_name: string; deleted_at: string; purge_at: string; brands: string; thumb_key: string | null }>();
-  return Promise.all(results.map(async (r) => ({ id: r.item_id, name: r.name, bytes: r.bytes, byName: r.by_name, deletedAt: r.deleted_at, purgeAt: r.purge_at, thumbUrl: await rawUrl(ctx.env, r.thumb_key), brands: r.brands ? r.brands.split(",") : [] })));
+export async function listTrash(ctx: Ctx, owner: string = FM_OWNER): Promise<FileTrashRow[]> {
+  const { results } = await ctx.db.prepare("SELECT t.item_id, t.name, t.bytes, t.by_name, t.deleted_at, t.purge_at, t.brands, t.row, b.thumb_key FROM file_trash t LEFT JOIN file_blobs b ON b.hash = t.blob_hash WHERE t.owner_sub = ? ORDER BY t.deleted_at DESC LIMIT 300").bind(owner).all<{ item_id: string; name: string; bytes: number; by_name: string; deleted_at: string; purge_at: string; brands: string; row: string; thumb_key: string | null }>();
+  return Promise.all(
+    results.map(async (r) => {
+      const row = parseRow(r.row);
+      const thumb = r.thumb_key ?? (typeof row.thumb_key === "string" ? row.thumb_key : null);
+      return { id: r.item_id, name: r.name, bytes: r.bytes, byName: r.by_name, deletedAt: r.deleted_at, purgeAt: r.purge_at, thumbUrl: await rawUrl(ctx.env, thumb), brands: r.brands ? r.brands.split(",") : [], kind: typeof row.kind === "string" ? row.kind : undefined };
+    }),
+  );
+}
+const parseRow = (raw: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+};
+/** 永久刪除時：舊位置的主檔與縮圖（不是 blob/ 也不是永久保存的 YouTube 聲音檔），沒有別的項目或回收桶在用才刪。 */
+async function dropRawKeys(env: Env, db: D1Database, raw: string): Promise<void> {
+  const row = parseRow(raw);
+  for (const k of new Set([row.r2_key, row.thumb_key])) {
+    if (typeof k !== "string" || !k || k.startsWith("blob/") || k.startsWith("yt-audio/")) continue;
+    const used = await db.prepare("SELECT (SELECT COUNT(*) FROM locker_items WHERE r2_key = ?1 OR thumb_key = ?1) + (SELECT COUNT(*) FROM file_trash WHERE instr(row, ?2) > 0) AS n").bind(k, JSON.stringify(k)).first<{ n: number }>();
+    if (!used?.n) await env.MEDIA!.delete(k).catch(() => undefined);
+  }
 }
 
 // ---------- 檔案頁多帶的資料 ----------

@@ -8,6 +8,7 @@ import { type BrandRow, audit, brandUrl, fail, randomId, readJson, requireSuperA
 import type { Handler } from "../api-core.ts";
 import { applyChildMode, applySeriesGuidanceAll } from "../core/course-admin.ts";
 import { applySeriesHostAll, seriesHostValue } from "../core/series.ts";
+import { dropImage } from "../core/image-store.ts";
 
 export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
   [
@@ -84,7 +85,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general", true); // 品牌 logo 不轉格式（透明背景要保留）
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       await ctx.db.batch([ctx.db.prepare(`UPDATE brand_logos SET ${col} = ?, art_version = art_version + 1 WHERE id = ?`).bind(key, id), audit(ctx.db, s.sub, `brand.${part}_upload`, "brand", id, key)]);
-      if (old.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -95,7 +96,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const old = await ctx.db.prepare("SELECT bg_key AS k FROM brand_logos WHERE id = ?").bind(id).first<{ k: string | null }>();
       await ctx.db.prepare("UPDATE brand_logos SET bg_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id).run();
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -110,7 +111,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
           ctx.db.prepare(`UPDATE ${t} SET brand_ids = TRIM(REPLACE(',' || brand_ids || ',', ',' || ?1 || ',', ','), ',') WHERE instr(',' || brand_ids || ',', ',' || ?1 || ',') > 0`).bind(id),
           ctx.db.prepare(`UPDATE ${t} SET brand_id = CASE WHEN instr(brand_ids, ',') > 0 THEN substr(brand_ids, 1, instr(brand_ids, ',') - 1) ELSE NULLIF(brand_ids, '') END WHERE brand_id = ?1`).bind(id),
         ]), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
-      for (const k of [old?.logo_key, old?.bg_key]) if (k) await ctx.env.MEDIA?.delete(k).catch(() => undefined);
+      for (const k of [old?.logo_key, old?.bg_key]) if (k) await dropImage(ctx.env, k);
       return { ok: true };
     },
   ],

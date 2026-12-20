@@ -2,6 +2,7 @@ import type { Env } from "./d1.ts";
 import { muxThumbnail } from "./mux.ts";
 import { shrinkImage } from "./image-store.ts";
 import { FRAME_RETRY_HOURS } from "./contract/media-misc.ts";
+import { dropImage } from "./core/image-store.ts";
 
 /**
  * 影片固定縮圖（封面）：伺服器擷取影片某一秒的畫面存起來，課程頁、清單、播放器載入前都共用這一張。
@@ -63,7 +64,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   const stale = await db.prepare(`SELECT id, frame_key FROM lessons WHERE frame_src IS NOT NULL AND (${WANT}) IS NULL${only}`).bind(...ids).all<{ id: string; frame_key: string | null }>();
   for (const r of stale.results) {
     await db.prepare("UPDATE lessons SET frame_key = NULL, frame_src = NULL WHERE id = ?").bind(r.id).run();
-    if (r.frame_key) await bucket.delete(r.frame_key).catch(() => undefined);
+    if (r.frame_key) await dropImage(env, r.frame_key);
   }
   const rows = await db
     .prepare(`SELECT id, media_type, media_ref, ${FRAME_SEC} AS sec, (${WANT}) AS want, frame_src, frame_key FROM lessons WHERE (${WANT}) IS NOT NULL AND (frame_src IS NULL OR frame_src <> (${WANT}))${only} ORDER BY COALESCE(frame_src LIKE '!%', 0), (thumb_second IS NULL), id LIMIT 2000`)
@@ -93,7 +94,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
         // 擷取期間影片或時間又被改了，或別的工作已經存好同一張：這張作廢（時間改了就下一輪用新的時間重抓）。
         const res = await db.prepare(`UPDATE lessons SET frame_key = ?, frame_src = ? WHERE id = ? AND (${WANT}) = ? AND (frame_src IS NULL OR frame_src <> ?)`).bind(key, r.want, r.id, r.want, r.want).run();
         if (!res.meta?.changes) await bucket.delete(key).catch(() => undefined);
-        else if (r.frame_key) await bucket.delete(r.frame_key).catch(() => undefined);
+        else if (r.frame_key) await dropImage(env, r.frame_key);
         done++;
       } catch (e) {
         console.error("lesson frame", r.id, e instanceof Error ? e.message : "error");

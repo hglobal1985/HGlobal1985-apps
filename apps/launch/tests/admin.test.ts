@@ -4,6 +4,7 @@ import { handleApi } from "../src/api.ts";
 import type { CourseDetail, CourseSummary, Playback } from "../src/contract.ts";
 import type { Env, R2Bucket } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 /** 記憶體版 R2（測試用）。 */
 function fakeR2(): R2Bucket & { objects: Map<string, { data: Uint8Array; type?: string }> } {
@@ -275,11 +276,13 @@ test("EDM 與 16:9 封面（從 EDM 裁切）：公開網址、權限依中心�
   assert.deepEqual([img.status, img.headers.get("content-type"), img.headers.get("cache-control")?.includes("immutable")], [200, "image/jpeg", true]);
   assert.equal((await raw("GET", "/api/v2/media/pub?k=edm/start/not-used.jpg")).status, 404, "沒在使用的檔案不提供");
   await put(pres, "/admin/courses/start/edm", jpeg(120));
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("edm/start/")).length, 1, "舊 EDM 已刪");
   // 16:9 封面（從 EDM 裁切）：權限同 EDM、換圖刪舊檔、課程摘要帶網址；EDM 預設位置 0～1
   assert.equal((await put(student, "/admin/courses/start/cover", jpeg(10))).status, 403);
   assert.equal((await put(pres, "/admin/courses/start/cover", jpeg(40))).status, 200);
   await put(pres, "/admin/courses/start/cover", jpeg(50));
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("cover/start/")).length, 1, "舊封面已刪");
   assert.equal((await call("PATCH", "/admin/courses/start", { token: admin, body: { edmViewY: 0.35 } })).status, 200);
   assert.equal((await call("PATCH", "/admin/courses/start", { token: admin, body: { edmViewY: 2 } })).status, 400);
@@ -301,13 +304,16 @@ test("EDM 與 16:9 封面（從 EDM 裁切）：公開網址、權限依中心�
   assert.equal((await raw("GET", sum2.coverUrl!)).status, 200);
   assert.equal((await call("DELETE", "/admin/courses/start/cover", { token: pres })).status, 200);
   assert.equal((await call("DELETE", "/admin/courses/start/edm", { token: pres })).status, 200);
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("edm/start/")).length, 0);
 
   // 刪除課程時一併刪 EDM
   const created = (await call<{ id: string }>("POST", "/admin/courses", { token: admin, body: { title: "有海報的課" } })).data.id;
   await put(admin, `/admin/courses/${created}/edm`, jpeg(30));
+  await flushTrash(env);
   assert.ok([...r2.objects.keys()].some((k) => k.startsWith(`edm/${created}/`)));
   await call("DELETE", `/admin/courses/${created}`, { token: admin });
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].some((k) => k.startsWith(`edm/${created}/`)), false);
   void env;
 });
@@ -362,7 +368,7 @@ test("學習金句：內建 20 句、隨機取一則、只有超級管理員可�
 
 test("系列專屬 EDM：只有超級管理員上傳、課程摘要帶網址、換圖刪舊檔、改名跟著走、刪除系列清檔", async () => {
   const r2 = fakeR2();
-  const { call, raw, login } = setup({ MEDIA: r2, MEDIA_URL_SECRET: "s" });
+  const { env, call, raw, login } = setup({ MEDIA: r2, MEDIA_URL_SECRET: "s" });
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   const jpeg = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: n + 10 }, (_, i) => i % 256)]);
   const put = (token: string, series: string, bytes: Uint8Array) => call<Record<string, unknown>>("PUT", `/admin/series/edm?series=${encodeURIComponent(series)}`, { token, bytes });
@@ -371,6 +377,7 @@ test("系列專屬 EDM：只有超級管理員上傳、課程摘要帶網址、�
   assert.equal((await put(admin, "新手系列", new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]))).status, 400, "不是圖片");
   assert.equal((await put(admin, "新手系列", jpeg(100))).status, 200);
   await put(admin, "新手系列", jpeg(120));
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("series/")).length, 1, "舊圖已刪");
   const sum = (await call<{ id: string; seriesEdmUrl: string | null }[]>("GET", "/courses", { token: student })).data.find((c) => c.id === "start")!;
   assert.ok(decodeURIComponent(sum.seriesEdmUrl ?? "").startsWith("/api/v2/media/pub?k=series/"));
@@ -384,17 +391,19 @@ test("系列專屬 EDM：只有超級管理員上傳、課程摘要帶網址、�
   assert.ok(kw.series.find((k) => k.value === "新手入門系列")?.edmUrl);
   // 刪除系列：圖也刪
   await call("POST", "/admin/keywords/remove", { token: admin, body: { kind: "series", value: "新手入門系列" } });
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("series/")).length, 0);
   // 只移除圖
   await call("PATCH", "/admin/courses/start", { token: admin, body: { series: "A 系列" } });
   await put(admin, "A 系列", jpeg(30));
   assert.equal((await call("DELETE", `/admin/series/edm?series=${encodeURIComponent("A 系列")}`, { token: admin })).status, 200);
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("series/")).length, 0);
 });
 
 test("系列封面（比照中心）：先有 EDM 才能上傳封面、裁切框存進去、/series-art 帶出、封面圖讀得到；瀏覽次數每進入一次 +1；刪除一併清檔", async () => {
   const r2 = fakeR2();
-  const { call, raw, login } = setup({ MEDIA: r2, MEDIA_URL_SECRET: "s" });
+  const { env, call, raw, login } = setup({ MEDIA: r2, MEDIA_URL_SECRET: "s" });
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   const jpeg = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: n + 10 }, (_, i) => i % 256)]);
   const q = `?series=${encodeURIComponent("封面系列")}`;
@@ -414,5 +423,6 @@ test("系列封面（比照中心）：先有 EDM 才能上傳封面、裁切框
   assert.equal(v2.data.total, 688 + 2, "每進入一次就 +1（同一人也算）；所有封面的點閱數都加 688");
   assert.equal((await call<{ total: number }>("POST", "/series-views", { token: admin, body: { series: "封面系列" } })).data.total, 688 + 3);
   await call("DELETE", `/admin/series/edm${q}`, { token: admin });
+  await flushTrash(env);
   assert.equal([...r2.objects.keys()].filter((k) => k.startsWith("series/")).length, 0, "EDM 與封面都清掉");
 });

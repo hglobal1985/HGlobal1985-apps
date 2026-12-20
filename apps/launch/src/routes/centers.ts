@@ -10,6 +10,7 @@ import { applyList } from "../core/parking-lists.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import { dropImage } from "../core/image-store.ts";
 
 /** 超級管理員與總部秘書（課表上傳進度、課表上傳提醒；杜杜龍 2026-12-08）。 */
 const requireHq = (ctx: Parameters<Handler>[0]) => {
@@ -184,7 +185,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       const ym = scheduleYm(ctx.url.searchParams.get("ym"));
       const old = await ctx.db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = ? AND ym = ?").bind(center.key, ym).first<{ k: string }>();
       await ctx.db.batch([ctx.db.prepare("DELETE FROM center_schedules WHERE center_key = ? AND ym = ?").bind(center.key, ym), audit(ctx.db, s.sub, "center.schedule_remove", "center", center.key, ym)]);
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return schedulesOf(ctx.db, center.key);
     },
   ],
@@ -385,7 +386,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
           .bind(center.key, center.label, key),
         audit(ctx.db, s.sub, "center.edm_upload", "center", center.key, key),
       ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -523,7 +524,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("UPDATE center_art SET cover_key = ?, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE center_key = ?").bind(key, center.key),
         audit(ctx.db, s.sub, "center.cover_upload", "center", center.key, key),
       ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -551,8 +552,8 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       const { s, center } = await requireCenterArt(ctx, ctx.url.searchParams.get("center"));
       const old = await ctx.db.prepare("SELECT edm_key AS k, cover_key AS c FROM center_art WHERE center_key = ?").bind(center.key).first<{ k: string; c: string | null }>();
       await ctx.db.batch([ctx.db.prepare("DELETE FROM center_art WHERE center_key = ?").bind(center.key), audit(ctx.db, s.sub, "center.edm_remove", "center", center.key)]);
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
-      if (old?.c) await ctx.env.MEDIA?.delete(old.c).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
+      if (old?.c) await dropImage(ctx.env, old.c);
       return { ok: true };
     },
   ],

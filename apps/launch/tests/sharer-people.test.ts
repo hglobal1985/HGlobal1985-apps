@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { flushTrash } from "./trash-helper.ts";
 
 // 杜杜龍 2026-12-07：課程頁「人物」名片、分享者人物封面照、相簿「人物封面照」。
 type R2Bucket = NonNullable<Env["MEDIA"]>;
@@ -103,6 +104,7 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=original&crop=0,0,40,40&id=${pid}`, admin, new Uint8Array())).status, 200);
   assert.equal((await db.prepare("SELECT photo_key FROM sharer_photos WHERE name_key = '照片甲'").first<{ photo_key: string }>())!.photo_key, row.photo_key);
   assert.equal((await call("PUT", `/admin/sharers/photo?name=照片甲&part=cover&id=${pid}`, admin, jpeg)).status, 200);
+  await flushTrash(env);
   assert.ok(!bucket._keys().includes(row.cover_key), "舊的封面檔要刪掉");
 
   // 音檔封面：有自己上傳的封面＝固定用它（杜杜龍 2026-12-11）；沒有＝每次從照片池隨機（2026-12-07）；自己的封面另外回 ownCoverUrl 給編輯畫面
@@ -159,6 +161,7 @@ test("分享者人物封面照：設定頁上傳原圖與裁切封面、取代�
 
   // 移除全部：檔案一起刪，退回最近一堂音檔的封面
   assert.equal((await call("DELETE", "/admin/sharers/photo?name=照片甲", admin)).status, 200);
+  await flushTrash(env);
   assert.ok(!bucket._keys().some((k) => k.startsWith("lesson/sharer/")));
   list = (await call("GET", "/admin/sharers", admin)).data.sharers;
   assert.equal(list.find((x) => x.key === "照片甲")!.photo!.official, false);

@@ -1,4 +1,5 @@
 import type { D1Database, Env } from "./d1.ts";
+import { dropImage } from "./core/image-store.ts";
 
 /**
  * 區塊照片（杜杜龍 2026-11-24）：開放區塊照片的課程（courses.block_photos = 1），區塊裡「以教材檔案上傳的圖片」自動搬進相簿——
@@ -46,7 +47,7 @@ export async function migrateFilePhotos(env: Env): Promise<number> {
       await restore();
       throw e;
     });
-    await bucket.delete(r.r2_key).catch(() => undefined);
+    await dropImage(env, r.r2_key);
     done++;
   }
   return done;
