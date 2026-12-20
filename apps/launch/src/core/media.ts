@@ -546,6 +546,31 @@ export async function storedInfo(env: Env, key: string, fallbackBytes: number): 
   const head = key && env.MEDIA ? await env.MEDIA.head(key).catch(() => null) : null;
   return { type: head?.httpMetadata?.contentType ?? "", ext: (/\.([A-Za-z0-9]{2,5})$/.exec(key)?.[1] ?? "").toLowerCase(), bytes: head?.size ?? fallbackBytes };
 }
+/**
+ * 「用在哪裡」（杜杜龍 2026-12-20 相簿改唯讀）：這張圖在網站的哪個頁面；href＝App 內網址，點了過去（有權限的人在那裡修改）。
+ * r＝cover_media 的一列（owner_kind、center_key、owner_key、scope、course_id、course_title）。
+ */
+export type UsedAt = { label: string; href: string };
+export async function usedAtOfCover(db: D1Database, r: Record<string, unknown>): Promise<UsedAt[]> {
+  const out: UsedAt[] = [];
+  const kind = String(r.owner_kind ?? "");
+  const key = String(r.owner_key ?? "");
+  if (kind === "center") {
+    const ck = String(r.center_key ?? "");
+    const label = (await db.prepare("SELECT center_label FROM center_art WHERE center_key = ?").bind(ck).first<{ center_label: string }>())?.center_label || ck;
+    out.push({ label: `中心頁：${label} › ${r.scope === "edm" ? "EDM" : "封面照片"}`, href: `/courses?center=${encodeURIComponent(label)}` });
+    if (r.course_id) out.push({ label: `課程：${String(r.course_title ?? "") || "（課程）"}`, href: `/course/${encodeURIComponent(String(r.course_id))}` });
+  } else if (kind === "series") out.push({ label: `系列：${key}`, href: `/series/${encodeURIComponent(key)}` });
+  else if (kind === "course" && key && !key.startsWith(CUSTOM_ALBUM_PREFIX)) {
+    const c = await db.prepare("SELECT title FROM courses WHERE id = ?").bind(key).first<{ title: string }>();
+    if (c) out.push({ label: `課程封面：${c.title}`, href: `/course/${encodeURIComponent(key)}` });
+    else {
+      const b = await db.prepare("SELECT l.course_id, REPLACE(l.title, char(10), ' ') AS block, c.title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?").bind(key).first<{ course_id: string; block: string; title: string }>();
+      if (b) out.push({ label: `課程相簿：${b.title} › ${b.block}`, href: `/course/${encodeURIComponent(b.course_id)}?lesson=${encodeURIComponent(key)}` });
+    }
+  }
+  return out;
+}
 export async function coverMediaInfo(ctx: Ctx, id: string) {
   // 圖片資訊面板（杜杜龍 2026-11-24；2026-11-25 開放給所有人含訪客）：管理這個相簿的人看完整內容；
   // 其他人看到同樣的面板，但 EXIF 的 GPS 位置（緯度、經度、海拔）與上傳者帳號編號會拿掉，沒權限看的課程照片也不給。
@@ -613,6 +638,8 @@ export async function coverMediaInfo(ctx: Ctx, id: string) {
     stored: await storedInfo(ctx.env, String(r.r2_key ?? ""), Number(r.bytes) || 0),
     file: meta.file ?? {},
     exif: manager ? meta.exif ?? {} : Object.fromEntries(Object.entries(meta.exif ?? {}).filter(([k]) => !/^(latitude|longitude|GPS)/i.test(k))),
+    usedAt: await usedAtOfCover(ctx.db, r),
+    canEdit: manager,
   };
 }
 
@@ -667,7 +694,21 @@ export async function imageInfoByKey(ctx: Ctx) {
     file: { type: head?.httpMetadata?.contentType ?? "", bytes: head?.size ?? 0 },
     exif: {},
     basic: true,
+    usedAt: await usedAtOfOwner(ctx.db, owner, sc),
   };
+}
+
+/** 非相簿照片的「用在哪裡」（課程封面、系列、中心封面、課表）。 */
+async function usedAtOfOwner(db: D1Database, owner: { kind: "center" | "series" | "course"; key: string; label: string; courseId?: string } | null, sc: { a: string | null; b: string | null } | null): Promise<UsedAt[]> {
+  if (!owner) return [];
+  if (owner.courseId) return [{ label: `課程：${owner.label}`, href: `/course/${encodeURIComponent(owner.courseId)}` }];
+  if (owner.kind === "series") return [{ label: `系列：${owner.key}`, href: `/series/${encodeURIComponent(owner.key)}` }];
+  if (owner.kind === "center") {
+    const ck = sc?.a ?? owner.label;
+    const label = (await db.prepare("SELECT center_label FROM center_art WHERE center_key = ?").bind(ck).first<{ center_label: string }>())?.center_label || (await db.prepare("SELECT MAX(center_label) AS l FROM center_schedules WHERE center_key = ?").bind(ck).first<{ l: string | null }>())?.l || ck;
+    return [{ label: sc ? `中心頁：${label} › 課表` : `中心頁：${label}`, href: `/courses?center=${encodeURIComponent(label)}` }];
+  }
+  return [];
 }
 
 /**
