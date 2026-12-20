@@ -44,7 +44,7 @@ export default function MeScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const back = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
   const config = useApi<AppConfig>("/config");
-  const gate = useProfileGate(member);
+  const gate = useProfileGate(member, false); // 只有「我」頁自動彈出（杜杜龍 2026-12-20）；這裡只保留點名片手動打開
   // 「會員職務指派」入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）。
   const staffAccess = useApi<{ available: boolean }>(member ? "/staff-roles/access" : null);
   // 「我負責的會員」入口：先問中央自己是不是協助窗口（串接指令 2026-12-09.1；任何非 200 都當不是）。

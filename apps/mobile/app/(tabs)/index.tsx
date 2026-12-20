@@ -76,7 +76,7 @@ function HomeScreen() {
     const stage = Math.min(...hs);
     setTight((prev) => (prev ? stage - HOME_INFO_SPACE < HOME_MIN_POSTER + 12 : stage < HOME_MIN_POSTER));
   };
-  const gate = useProfileGate(member);
+  const gate = useProfileGate(member, false); // 只有「我」頁自動彈出（杜杜龍 2026-12-20）；這裡只保留點名片手動打開
   const viewAsEdit = useViewAsEdit(); // 檢視身份時點名片＝幫他改基本資料（杜杜龍 2026-12-15）
   const refreshControl = usePullRefresh(); // 首頁也能下拉：立刻更新名字旁的獎銜標籤
   // 每次進入首頁換一組隨機。首頁兩邊 EDM 上方的小字（學習金句、「顯示您中心的活動」）已移除（杜杜龍 2026-12-15）；
