@@ -24,7 +24,7 @@ import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
 import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
-import { commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
+import { BrandLine, commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
 /**
@@ -83,6 +83,8 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
           {lesson.linkType ? <BrandIcon type={lesson.linkType} fallback={info2!.icon as never} size={32} /> : null}
           <AppText variant="body">{info2?.label ?? "檔案"}</AppText>
         </View>
+        {/* 品牌分類（杜杜龍 2026-12-20）：和附件卡片同一行，點了到課程檔案下載的檔案頁設定；只有能管理課程檔案下載的人看得到。 */}
+        <BrandLine id={lesson.linkUrl!.slice("dl://".length)} of="attachment" />
       </FormBlock>
     </EditSheet>
   );
