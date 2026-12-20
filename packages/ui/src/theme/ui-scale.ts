@@ -10,11 +10,18 @@ import { Platform } from "react-native";
 export const TABLET_UI_SCALE = 1.3;
 export const DESKTOP_UI_SCALE = 1; // 電腦不再逐元件放大（杜杜龍 2026-12-07），改由 lib/narrow-zoom.ts 整頁等比例放大
 
+/** 這台是觸控平板嗎（螢幕短邊 ≥ 600，例如 iPad；手機橫放不算）。開啟網站時決定一次。 */
+function tablet(): boolean {
+  if (Platform.OS !== "web" || typeof window === "undefined" || typeof screen === "undefined") return false;
+  const touch = (navigator.maxTouchPoints ?? 0) > 0 || "ontouchstart" in window;
+  return touch && Math.min(screen.width, screen.height) >= 600;
+}
+export const IS_TABLET = tablet();
+
 function decide(): number {
   if (Platform.OS !== "web" || typeof window === "undefined" || typeof screen === "undefined") return 1;
   const touch = (navigator.maxTouchPoints ?? 0) > 0 || "ontouchstart" in window;
-  const shortSide = Math.min(screen.width, screen.height);
-  if (touch) return shortSide >= 600 ? TABLET_UI_SCALE : 1;
+  if (touch) return IS_TABLET ? TABLET_UI_SCALE : 1;
   return window.innerWidth >= 900 ? DESKTOP_UI_SCALE : 1;
 }
 export const UI_SCALE = decide();
