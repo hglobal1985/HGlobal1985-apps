@@ -313,4 +313,4 @@ export type FileCoverStatus = { done: number; queued: number; failed: number; /*
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };
 
 /** 課程編輯的附件對應課程檔案下載的哪個檔案、分到哪些品牌（品牌名稱）；還沒收進課程檔案下載 itemId＝null。 */
-export type FileOfExtra = { itemId: string | null; brands: string[] };
+export type FileOfExtra = { itemId: string | null; brands: string[]; /** 品牌編號（附件卡片直接在原地改品牌用，杜杜龍 2026-12-20） */ brandIds: string[] };

@@ -732,7 +732,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
       // 雲端瀏覽器已照原本排版畫好第一頁（杜杜龍 2026-12-19「只有這份是真正的圖檔」）：檔案頁直接顯示這張封面，不再現場讀檔重畫。
-      if (it.blob_hash && it.thumb_key && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>().catch(() => null))?.cover_srv === 1) item.coverReady = true;
+      if (it.blob_hash && it.thumb_key && it.kind !== "video" && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>().catch(() => null))?.cover_srv === 1) item.coverReady = true;
       // 連結的分類怎麼來的（能編輯的人看；兩邊同一套）。
       if (access.edit && it.kind === "link") item.typeBy = typeByOf(it);
       // 縮小畫面時改播聲音檔（杜杜龍 2026-12-17：分享頁也要和課程教材一樣）：這支 YouTube 影片有永久保存的聲音檔就附上網址。
