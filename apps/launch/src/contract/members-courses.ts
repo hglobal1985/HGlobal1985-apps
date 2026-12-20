@@ -315,8 +315,10 @@ export type Lesson = {
   autoRankName?: string;
   autoTitle?: string;
   sharerTitle: string;
+  /** 第 1 位上台者是主持人（lessons.sharer_role＝host，杜杜龍 2026-12-21）。 */
+  sharerHost?: boolean;
   /** 其他分享者（第 2～5 位；每位姓名、獎銜、職稱一組）。 */
-  extraSharers?: { name: string; rank: string; rankName: string; title: string; /** 真實姓名（同 sharerShown）。 */ shown?: string }[];
+  extraSharers?: { name: string; rank: string; rankName: string; title: string; /** 主持人。 */ host?: boolean; /** 真實姓名（同 sharerShown）。 */ shown?: string }[];
   /** 內容已準備好（已上傳影片／音檔或設定好來源）；false＝敬請期待。 */
   ready: boolean;
   /** 時間軸分段（秒）：同一支影片切成多堂時使用；null 表示從頭／播到結束。 */

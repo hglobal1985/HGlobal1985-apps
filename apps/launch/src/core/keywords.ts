@@ -285,7 +285,7 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
     .map(([a, b]) => db.prepare("INSERT INTO sharer_key_moves (old_key, new_key) VALUES (?1, ?2) ON CONFLICT(old_key) DO UPDATE SET new_key = ?2, moved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(a, b));
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
-  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; fullMark?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
+  const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; sharerHost?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; fullMark?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
   if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
@@ -365,18 +365,20 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     await assertCentralRank(ctx, sharerRank);
     sets.push(["sharer_rank", sharerRank]);
   }
+  // 主持人（杜杜龍 2026-12-21）：每位上台者都可以勾；第 1 位記在 sharer_role，其他位記在 extra_sharers 的 host。
+  if (body.sharerHost !== undefined) sets.push(["sharer_role", body.sharerHost === true ? "host" : ""]);
   if (body.extraSharers !== undefined) {
     // 其他分享者（最多 4 位，加上第 1 位共 5 位）：每位姓名、獎銜、職稱一組；沒填姓名的整組略過。
     const list = Array.isArray(body.extraSharers) ? body.extraSharers : [];
-    const out: { name: string; rank: string; title: string }[] = [];
-    for (const x of list as { name?: unknown; rank?: unknown; title?: unknown }[]) {
+    const out: { name: string; rank: string; title: string; host?: boolean }[] = [];
+    for (const x of list as { name?: unknown; rank?: unknown; title?: unknown; host?: unknown }[]) {
       const name = text(x?.name, 60) ?? "";
       if (!name) continue;
       const rank = currentRankCode(text(x?.rank, 40) ?? "");
       const title = profiled.has(sharerKey(name)) ? "" : (text(x?.title, 50) ?? "");
       await assertCentralRank(ctx, rank);
       if (title) await noteJobTitle(ctx, title);
-      out.push({ name, rank, title });
+      out.push({ name, rank, title, ...(x?.host === true ? { host: true } : {}) });
     }
     sets.push(["extra_sharers", JSON.stringify(out)]);
   }
@@ -437,8 +439,6 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   }
   // 獎銜沒填：存檔當下寫入分享者目前的獎銜，之後升階也不再變（杜杜龍 2026-12-11，core/sharers.ts fillLessonRanks）。失敗不影響存檔。
   if (cur.kind !== "section") await import("./sharers.ts").then((m) => m.fillLessonRanks(ctx.db, ctx.env, [id])).catch(() => 0);
-  // 完整版影片的上台者＝主持人（杜杜龍 2026-12-21，lessons.sharer_role＝'host'，以後可篩選主持人）。
-  await ctx.db.prepare("UPDATE lessons SET sharer_role = 'host' WHERE id = ? AND is_full = 1 AND sharer_role IS NOT 'host'").bind(id).run();
   const row = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
   return { ok: true, mediaType: row?.media_type, mediaRef: row?.media_ref };
 }

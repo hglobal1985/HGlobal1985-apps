@@ -424,9 +424,9 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     ranks(ctx.db),
     memberCourseState(ctx.db, s?.sub),
     ctx.db
-      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, frame_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, full_mark, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
+      .prepare("SELECT id, position, title, sharer, sharer_rank, sharer_title, sharer_role, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, frame_key, poster_key, photo_key, photo_crop, thumb_second, art_version, auto_cover, kind, is_full, full_mark, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? ORDER BY position")
       .bind(id)
-      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; extra_sharers: string; is_lead: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; frame_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; full_mark: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
+      .all<{ id: string; position: number; title: string; sharer: string; sharer_rank: string; sharer_title: string; sharer_role: string | null; extra_sharers: string; is_lead: number; duration_minutes: number; media_type: MediaType; media_ref: string | null; start_seconds: number | null; end_seconds: number | null; event_date: string | null; cover_key: string | null; frame_key: string | null; poster_key: string | null; photo_key: string | null; photo_crop: string | null; thumb_second: number | null; art_version: number; auto_cover: number; kind: string; is_full: number; full_mark: number; is_speaker: number; is_summary: number; is_short: number; short_manual: number; brand_id: string | null; brand_ids: string; categories: string; in_sheet: number; link_block_id: string | null; open_new: number | null }>(),
     s ? ctx.db.prepare("SELECT lesson_id FROM lesson_progress WHERE member_sub = ? AND course_id = ?").bind(s.sub, id).all<{ lesson_id: string }>() : Promise.resolve({ results: [] as { lesson_id: string }[] }),
     linkRowsOf(ctx.db, [id]),
     centerSlugMap(ctx.db),
@@ -619,6 +619,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       sharerShown: autoInfo.get(sharerKey(l.sharer.trim()))?.legal || undefined, // 非會員上台者的真實姓名：前台顯示它，連結與編輯仍用 sharer（杜杜龍 2026-12-10）
       sharerRank: l.sharer_rank,
       sharerRankName: rankMap.get(l.sharer_rank)?.name ?? "",
+      ...(l.sharer_role === "host" ? { sharerHost: true } : {}),
       sharerTitle: autoInfo.get(sharerKey(l.sharer.trim()))?.linked ? "" : l.sharer_title, // 已綁定會員：職稱以會員資料為準（autoTitle），教材自己存的不顯示、編輯畫面鎖住（杜杜龍 2026-12-10）
       ...(pickSharerFace([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 多位分享者：依名單順序輪播每人的照片（杜杜龍 2026-12-09）
       ...(allSharerFaces([{ name: l.sharer }, ...parseExtraSharers(l.extra_sharers)], faces) ?? {}), // 迷你播放器小圓圖：所有分享者的全部照片輪播（杜杜龍 2026-12-11）

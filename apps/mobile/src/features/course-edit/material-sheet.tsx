@@ -488,8 +488,8 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
   };
   return (
     <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (lesson.full ? Object.keys(sharerOnlyBody(info, course, lesson)).length > 0 : lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson))} busy={busy} error={error}>
-      {/* 完整版影片：只多一個上台者區塊，名稱「上台者（主持人）」（杜杜龍 2026-12-21；後端記成主持人 sharer_role='host'）。 */}
-      {lesson.full ? <SharerFields value={info} onChange={setInfo} label="上台者（主持人）" /> : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
+      {/* 完整版影片：只多一個上台者區塊；每位可以勾「這位是主持人」（杜杜龍 2026-12-21）。 */}
+      {lesson.full ? <SharerFields value={info} onChange={setInfo} /> : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
       {/* 音檔也叫「封面」（杜杜龍 2026-12-11，取代 12-07 的「人物照」欄）：可上傳這堂自己的封面，沒上傳就從分享者的人物照隨機挑一張。 */}
       {lesson.media?.type === "audio" && !lesson.full ? (
         <FormBlock collapsible title="封面">
