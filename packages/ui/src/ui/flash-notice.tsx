@@ -47,16 +47,16 @@ export function flashText(text: string): void {
 
 /**
  * 所有提醒視窗固定同一個寬高（杜杜龍 2026-11-16：比原本 3 倍版再縮小 50％；之後再把整體縮成 80%：寬度不變、高度 230→184，圖示與文字一起縮成 80%）；
- * 文字依字數自動換行、自動縮小；點一下立刻關閉。
+ * 文字固定字級、自動換行，字多時卡片往下長高（杜杜龍 2026-12-20 取消自動縮小）；點一下立刻關閉。
  */
 export const FLASH_W = 190;
 /** 卡片最矮的高度；內容多（字被放大、文字換行）時卡片會自動長高。 */
 export const FLASH_H = 184;
 /** 圖示區高度（原本 64 的 80%）；呼叫端的圖示請用 FLASH_ICON 當尺寸。 */
 export const FLASH_ICON = 51;
-/** 依字數挑字級（網頁不支援自動縮小字體，所以用字數判斷）；都是原本的 80%。 */
-const titleSize = (t: string) => (t.length <= 4 ? 22 : t.length <= 8 ? 18 : t.length <= 14 ? 14 : 11);
-const bodySize = (t: string) => (t.length <= 12 ? 13 : t.length <= 24 ? 11 : t.length <= 40 ? 10 : 9);
+/** 字級固定、不再依字數自動縮小（杜杜龍 2026-12-20）：寬度不變，字多就換行、卡片往下長高。 */
+const titleSize = (_t: string) => 18;
+const bodySize = (_t: string) => 13;
 
 function dismiss() {
   current = null;

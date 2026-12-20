@@ -699,3 +699,20 @@
   - 合併不能復原：一律用 `confirmDanger()`，要打字輸入 ok。
   - 這一頁放進設定頁功能總表 `features/settings/menu.ts`，並登記權限總表 `PERM_PAGES`；建議和「人名簿／分享者綁定」放在同一組分頁。
 - 會員帳號本身的合併（登入方式掛到同一個會員）在中央會員系統做；行動大學負責把自己資料庫裡的內容搬到保留下來的那個帳號。
+
+## 註冊流程簡化第一階段（杜杜龍 2026-12-20，取代以前所有「基本資料面板自動彈出」的時機規則）
+- **只有進「我」頁才自動彈出「完善個人資料」**：首頁、設定頁不再自動彈出（`useProfileGate(member, false)`，只保留點名片手動打開）。必填欄位沒填完，**每次點進「我」頁都再彈一次**（`features/profile-gate.tsx`）。
+- **剛註冊／剛登入完成的那一刻不彈**：`api/central.ts` 的 `justSignedIn()`（登入完成後 15 秒內為真），`useProfileGate` 與至尊模式的 `useProfileRedirect` 都先看它；之後會員自己再點進「我」頁才提醒。至尊模式仍是每次開 App 第一次進「我」頁帶到模式頁一次（每次都帶會讓「我」頁永遠進不去）。
+- **表單維持一頁全部顯示**（杜杜龍明確不要分段、不要「需要時才問」），關閉鈕文字改成「**下次再填**」。「我」頁的資料完成度進度圈不做（杜杜龍取消）。
+- **Email 欄位**（放在真實姓名下面，`member-fields.tsx` 的 `EmailField`，會員自己的面板才有，代填面板不顯示）：
+  - 系統已經拿到真的 Email（已存的聯絡信箱，或 Google 登入信箱）→ 反灰顯示，按右邊「修改」才能改。
+  - 還沒拿到（Apple 隱藏信箱 `@privaterelay.appleid.com`、LINE 沒給 Email）→ 直接顯示「請輸入 Email」輸入框。
+  - **安麗事業經營者必填**（欄名「Email」），安麗會員消費者、非安麗會員選填（欄名「Email（選填）」）；有填但格式錯的三種身份都擋下。
+  - 打錯常見網域（gmial.com、gmail.con…）下面出現「你是不是要輸入 …？」，點一下改好。
+  - 判斷規則前後端共用 `apps/launch/src/contract/email.ts`（`realEmail`、`emailFormatOk`、`emailTypoHint`）；後端 `profileGaps` 對安麗事業經營者多一項「Email」，和畫面的 `memberMissing({ email })` 一致。Email 三種身份都可以送出（`identity-keys.ts`）。
+- **第二階段（等中央做完）**：LINE 登入、Apple 登入、登入方式連結、帳號合併。要給中央的指令在 `docs/central-request-multi-login.md`（杜杜龍 2026-12-20 已拿去轉貼）。中央的串接指令出現新版本、`GET /v1/auth/providers` 列出 line／apple 後，行動大學再做：
+  1. 登入按鈕依裝置排順序（在 LINE 裡：LINE 第一；iPhone／iPad／Mac：Apple 第一；安卓與電腦：LINE 第一），其他收進「其他登入方式」；記住上次用哪一種並標示「你上次用這個登入」；至尊模式只放一顆大按鈕。
+  2. 在 LINE 內建瀏覽器有 LINE 登入可用時，不再要求換瀏覽器（`packages/ui/src/lib/in-app-browser.ts`）。
+  3. LINE 登入的會員用 `GET /v1/me/identities` 的 LINE userId 自動綁定 LINE 雲頻道，不用輸入綁定碼；歡迎訊息只發一次。
+  4. 「我 › 帳號設定 › 連結登入方式」；舊會員下次登入時問一次要不要加上 LINE／Apple（按「不用」就永遠不再問）。
+  5. 後台「會員帳號合併」頁（見本檔上方【待開發】段落），收到中央 webhook `member.merged` 時把本地資料搬到留下的帳號。
