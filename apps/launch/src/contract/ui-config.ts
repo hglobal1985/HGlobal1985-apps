@@ -381,7 +381,7 @@ export type AppSettings = {
   /**
    * 非寰宇（訪客＋不是寰宇夥伴的會員）可以使用的內容（杜杜龍 2026-12-16）：on＝規則有沒有開；
    * 主辦單位 hosts、專區 zones、系列 series 任一符合＝可播放／下載／看大圖（仍照課程自己的獎銜與報名規則）；
-   * 其餘內容看得到標題、清單、課程頁，但不能播放、下載、放大看圖。centerArt＝中心頁的課表與 EDM 也只限寰宇夥伴放大看。
+   * 其餘內容看得到標題、清單、課程頁，但不能播放、下載、放大看圖。centerArt：中心頁的課表、EDM、封面照片大圖已於 2026-12-20 開放所有人（含訪客）自由瀏覽，一律 false。
    */
   contentGate: ContentGate;
   lockerQuotaGb: number;
@@ -425,7 +425,7 @@ export type AppSettings = {
   taskDigest: boolean;
 };
 export type ContentGate = { on: boolean; hosts: string[]; zones: string[]; series: string[]; centerArt: boolean };
-export const DEFAULT_CONTENT_GATE: ContentGate = { on: true, hosts: ["安麗公司"], zones: ["amway_brand", "amway_material"], series: ["寰宇文化", "美力之星"], centerArt: true };
+export const DEFAULT_CONTENT_GATE: ContentGate = { on: true, hosts: ["安麗公司"], zones: ["amway_brand", "amway_material"], series: ["寰宇文化", "美力之星"], centerArt: false };
 /** 非寰宇看到的原因（杜杜龍 2026-12-16 指定文字）。 */
 export const GATE_GUEST_TEXT = "請先註冊登入";
 export const GATE_MEMBER_TEXT = "本內容只限寰宇夥伴瀏覽";

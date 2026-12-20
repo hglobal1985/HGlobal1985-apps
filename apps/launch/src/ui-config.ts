@@ -159,7 +159,7 @@ function normalizeGate(raw: unknown): ContentGate {
   if (!raw || typeof raw !== "object") return structuredClone(d);
   const r = raw as Record<string, unknown>;
   const list = (v: unknown, def: string[], ok?: (x: string) => boolean) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string").map((x) => x.normalize("NFKC").trim().slice(0, 60)).filter((x) => x && (!ok || ok(x))))].slice(0, 50) : [...def]);
-  return { on: typeof r.on === "boolean" ? r.on : d.on, hosts: list(r.hosts, d.hosts), zones: list(r.zones, d.zones, (x) => ZONES.some((z) => z.id === x)), series: list(r.series, d.series), centerArt: typeof r.centerArt === "boolean" ? r.centerArt : d.centerArt };
+  return { on: typeof r.on === "boolean" ? r.on : d.on, hosts: list(r.hosts, d.hosts), zones: list(r.zones, d.zones, (x) => ZONES.some((z) => z.id === x)), series: list(r.series, d.series), centerArt: false }; // 中心課表／EDM／封面照片大圖：杜杜龍 2026-12-20 撤銷限制，訪客也能自由放大瀏覽（舊設定值一律不採用）
 }
 
 export function normalizeApp(raw: unknown): AppSettings {
