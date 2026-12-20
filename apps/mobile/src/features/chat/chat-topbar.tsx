@@ -6,6 +6,7 @@ import { api, CHAT_TAB_LABEL, type ChatBroadcastAccess, type ChatTab } from "@/a
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
+import { iconPx } from "@/lib/icon-px";
 import { Icon } from "@/ui";
 import { CountDot } from "./chat-ui";
 
@@ -59,10 +60,12 @@ export function ChatTopBar({ title, current, onTab, onSearch }: {
   );
   // 上方工具列緊密排列（杜杜龍 2026-12-18「圖案文字左右都太寬」）：左右邊距 8、圖示鈕寬 36（高度 44、hitSlop 保持好按）。
   const pad = space.sm;
-  const btn = { width: 36, height: 44, alignItems: "center" as const, justifyContent: "center" as const };
+  // 平板的圖示實際比 26 大很多（lib/icon-px.ts）：按鈕寬高跟著圖示實際大小，三顆才不會擠在一起（杜杜龍 2026-12-21 iPad 回報）。
+  const ip = iconPx(26);
+  const btn = { width: Math.max(36, ip + 12), height: Math.max(CHAT_BAR_H, ip + 8), alignItems: "center" as const, justifyContent: "center" as const };
   return (
     <View style={{ gap: space.sm, backgroundColor: c.background }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, height: CHAT_BAR_H }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: pad, gap: 0, height: btn.height }}>
         <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>{title}</View>
         <Pressable accessibilityRole="button" accessibilityLabel="搜尋這一頁" onPress={onSearch} hitSlop={8} style={btn}>
           <Icon name="search-outline" size={26} color={c.text} />
