@@ -754,7 +754,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
       {loading && !data ? <LoadingView /> : null}
       {centerPage && tab === "album" ? (
         <>
-          <SearchableAlbum blocked={artGate} kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} searchRight={<CenterAlbumLink center={activeCenter} scope="edm" />} />
+          <SearchableAlbum blocked={artGate} kind="center" scope="edm" ownerKey={activeCenter} title={centerTitle(activeCenter)} items={edmShown} canEdit={canEditArt && centerEditing} canSelect={canEditArt /* 長按一張 EDM＝進入全站共用的多選工具列（杜杜龍 2026-12-20；不必先按「編輯」） */} onChanged={cm.reload} emptyHint={q.trim() ? "找不到符合的 EDM" : undefined} searchRight={<CenterAlbumLink center={activeCenter} scope="edm" />} />
         </>
       ) : centerPage && tab === "photos" ? (
         // 相簿＝中心封面照片（和「編輯 › 設定 › 封面輪播照片」、相簿頁「中心封面照片」同一份資料；杜杜龍 2026-12-09）。

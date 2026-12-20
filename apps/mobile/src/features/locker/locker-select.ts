@@ -1,6 +1,6 @@
 /**
  * 儲存櫃「長按進入多選編輯」的純邏輯（杜杜龍 2026-12-18「長按縮圖就可以編輯」）：
- * 勾選／全選的計算、剪下貼上的暫存、整批送伺服器前的分批。畫面在 `locker-select-bar.tsx`，由 `locker-body.tsx` 接起來。
+ * 剪下貼上的暫存、整批送伺服器前的分批。畫面在 `locker-select-bar.tsx`，由 `locker-body.tsx` 接起來。
  * 這個檔案不引用任何畫面套件，才能直接用 node 跑測試（`tests/locker-select.test.ts`）。
  */
 
@@ -9,29 +9,7 @@ export const BATCH_MAX = 200;
 /** 一次最多分享幾個連結（太多對方也看不完，訊息也會被通訊軟體截斷）。 */
 export const SHARE_MAX = 20;
 
-/** 勾選或取消一個。 */
-export function toggleId(sel: ReadonlySet<string>, id: string): Set<string> {
-  const next = new Set(sel);
-  if (!next.delete(id)) next.add(id);
-  return next;
-}
-
-/** 目前列出來的是不是全部都勾了（一個都沒有列＝不算）。 */
-export const allPicked = (sel: ReadonlySet<string>, ids: readonly string[]): boolean => ids.length > 0 && ids.every((id) => sel.has(id));
-
-/** 「全選」鈕：還沒全勾＝把列出來的全部勾起來（原本勾的留著）；已經全勾＝把列出來的全部取消。 */
-export function pickAll(sel: ReadonlySet<string>, ids: readonly string[]): Set<string> {
-  const next = new Set(sel);
-  if (allPicked(sel, ids)) for (const id of ids) next.delete(id);
-  else for (const id of ids) next.add(id);
-  return next;
-}
-
-/** 清單重新讀取後：已經不存在（被刪掉、搬走看不到）的從勾選裡拿掉。沒有變動就回傳原本那一份。 */
-export function keepKnown(sel: ReadonlySet<string>, known: (id: string) => boolean): ReadonlySet<string> {
-  const next = new Set([...sel].filter(known));
-  return next.size === sel.size ? sel : next;
-}
+// 勾選／全選的計算（toggleId、allPicked、pickAll、keepKnown）已搬到全站共用：`packages/ui/src/lib/select-set.ts`（杜杜龍 2026-12-20 多選工具列共用模組）。
 
 /** 分批：一次最多 BATCH_MAX 個。 */
 export function chunks<T>(list: readonly T[], size = BATCH_MAX): T[][] {

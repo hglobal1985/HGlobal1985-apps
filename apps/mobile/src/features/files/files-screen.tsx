@@ -6,8 +6,10 @@ import { api, FILE_SORT_LABEL, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
-import { SelectBar, selectActs } from "@/features/locker/locker-select-bar";
-import { allPicked, pickAll, shareLines, toggleId, SHARE_MAX } from "@/features/locker/locker-select";
+import { selectActs } from "@/features/locker/locker-select-bar";
+import { useSelectMode } from "@/lib/select-mode";
+import { SelectToolbar } from "@/ui/select-toolbar";
+import { shareLines, SHARE_MAX } from "@/features/locker/locker-select";
 import { lockerUploadSupported, pickLockerFiles } from "@/features/locker/locker-upload";
 import { dateOnly, durationText, itemHref } from "@/features/locker/locker-util";
 import { ITEM_MAX, NameSheet } from "@/features/locker/locker-sheets";
@@ -115,12 +117,15 @@ export function FilesScreen() {
   const curBrand = brandKey && brandKey !== "all" && brandKey !== FM_NO_BRAND ? (list.brand ?? brands.find((b) => b.id === brandKey) ?? null) : null;
 
   // 多選（只有管理員）
-  const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
+  // 選取狀態與工具列＝全站共用模組（useSelectMode＋SelectToolbar，杜杜龍 2026-12-20；和 LINE 雲頻道、中心 EDM 同一套）。
+  const picker = useSelectMode();
+  const sel = picker.sel;
+  const exitPick = picker.exit;
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<null | "aud" | "brand" | "link" | "sort" | "newFolder" | "folderMenu" | "moveTo" | "rename">(null);
   const fview = folderKey && !qNow ? list.folder : null;
   const [files, setFiles] = useState<File[] | null>(null);
-  useEffect(() => setSel(null), [listKey]);
+  useEffect(() => exitPick(), [listKey, exitPick]);
   const items = listing ? list.items : (home.data?.recent ?? []);
   const ids = useMemo(() => items.map((x) => x.id), [items]);
   const picked = sel ? items.filter((x) => sel.has(x.id)) : [];
@@ -130,7 +135,7 @@ export function FilesScreen() {
     try {
       await api("POST", "/files/batch", { ids: picked.map((x) => x.id), ...body });
       flashText(done);
-      setSel(null);
+      exitPick();
       refresh();
     } catch (e) {
       flashText((e as Error).message);
@@ -155,12 +160,12 @@ export function FilesScreen() {
     // 丟進回收桶可以還原，所以不再多問一次（App 最高原則：減少打擾）；救不回來的「永久刪除」在回收桶裡才要打 ok。
     onDelete: async () => {
       setBusy(true);
-      await api("POST", "/files/trash", { ids: picked.map((x) => x.id) }).then(() => (flashText(`已把 ${picked.length} 個檔案丟進回收桶（30 天內可以還原）`), setSel(null), refresh()), (e: Error) => flashText(e.message));
+      await api("POST", "/files/trash", { ids: picked.map((x) => x.id) }).then(() => (flashText(`已把 ${picked.length} 個檔案丟進回收桶（30 天內可以還原）`), exitPick(), refresh()), (e: Error) => flashText(e.message));
       setBusy(false);
     },
   });
-  const tap = (it: LockerItem) => (sel ? setSel(toggleId(sel, it.id)) : router.push(itemHref(it.id) as never));
-  const longTap = manage ? (it: LockerItem) => setSel(toggleId(sel ?? new Set(), it.id)) : undefined;
+  const tap = (it: LockerItem) => (sel ? picker.toggle(it.id) : router.push(itemHref(it.id) as never));
+  const longTap = manage ? (it: LockerItem) => picker.start(it.id) : undefined;
   const pick = async () => {
     if (!lockerUploadSupported) return flashText("請用網頁版上傳檔案");
     const all = await pickLockerFiles();
@@ -251,7 +256,7 @@ export function FilesScreen() {
       <Screen gap={space.md}>
         {header}
         <View style={{ gap: space.md }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}>
-          {sel ? <SelectBar count={picked.length} allOn={allPicked(sel, ids)} canAll={ids.length > 0} busy={busy} acts={acts} onAll={() => setSel(allPicked(sel, ids) ? new Set() : pickAll(sel, ids))} onCancel={() => setSel(null)} /> : search}
+          {sel ? <SelectToolbar count={picked.length} allOn={picker.allOn(ids)} canAll={ids.length > 0} busy={busy} acts={acts} onAll={() => picker.all(ids)} onCancel={exitPick} /> : search}
           {listing ? (
             <>
               {/* 品牌頁的標題列：品牌名稱＋幾個檔案＋訂閱鈕（訂閱＝這個品牌有新素材時通知我，同一天併成一則）。 */}
@@ -336,7 +341,7 @@ export function FilesScreen() {
       {sheet === "link" ? <NameSheet title="新增連結" label="名稱（可不填）" max={200} withUrl note="YouTube 影片、網頁都可以；同一個網址只會存一次。" saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => (await api("POST", "/files/links", { url, name, brands: curBrand ? [curBrand.id] : [], ...(fview ? { folder: fview.self.id } : {}) }), flashText("已新增連結"), refresh())} /> : null}
       {sheet === "newFolder" ? <NameSheet title={fview ? `在「${fview.self.name}」裡新增資料夾` : "新增資料夾"} label="資料夾名稱" max={40} note={fview ? "誰看得到，預設跟這個資料夾一樣。" : "預設全部會員看得到；建立後可以在資料夾的「設定」裡改。"} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/files/folders", { name, parent: fview?.self.id ?? "" }), flashText("已新增資料夾"), refresh())} /> : null}
       {sheet === "folderMenu" && fview ? <FolderMenu view={fview} onClose={() => setSheet(null)} onChanged={refresh} /> : null}
-      {sheet === "rename" && picked[0] ? <NameSheet title="重新命名" label="名稱" initial={picked[0].name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${picked[0]!.id}`, { name }), flashText("已改名"), setSel(null), refresh())} /> : null}
+      {sheet === "rename" && picked[0] ? <NameSheet title="重新命名" label="名稱" initial={picked[0].name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${picked[0]!.id}`, { name }), flashText("已改名"), exitPick(), refresh())} /> : null}
       {sheet === "moveTo" ? <FolderPickSheet title={`${picked.length} 個檔案搬到哪個資料夾？`} rootLabel="不放在資料夾裡" onClose={() => setSheet(null)} onPick={(id, path) => void doBatch({ folder: id }, id ? `已搬到「${path}」` : "已移出資料夾")} /> : null}
       {sheet === "aud" ? <AudSheet title={`${picked.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(a, rule) => (setSheet(null), void doBatch({ aud: a, rule }, `已把 ${picked.length} 個檔案改成「${audTitle(a)}」`))} /> : null}
       {sheet === "brand" ? <BrandSheet title={`${picked.length} 個檔案加上品牌`} brands={brands} initial={[]} hint="勾的品牌會加到選取的檔案上（原本的品牌不變）。" onClose={() => setSheet(null)} onSave={async (b) => doBatch({ addBrands: b }, "已加上品牌")} /> : null}
