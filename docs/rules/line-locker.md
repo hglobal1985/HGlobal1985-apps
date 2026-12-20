@@ -731,3 +731,8 @@
 - 打開這個網址（`features/locker/line-wait.tsx`）：還在存就顯示「正在存進雲頻道…」，每 5 秒問一次 `GET /locker/line-wait/:訊息編號`；存好就**自動換成那個檔案的頁面**；失敗／重複／找不到就說明原因並給「打開我的雲頻道」。
 - 後端判斷：`locker_items` 有 `source='line' AND src_ref=訊息編號` 就是存好了；否則看 `line_inbox` 的狀態。檔案編號是 10 個小寫字，`L＋數字` 不會撞到。
 - **存好後不再另外推播或發通知**（杜杜龍 2026-12-20：同一件事只通知一次，見 CLAUDE.md）。
+
+## LINE 登入自動綁定雲頻道（杜杜龍 2026-12-20，中央串接 2026-12-20.3）
+- 會員用 LINE 登入（或在「我 › 登入方式」連結 LINE）後，App 每天最多一次（`features/login/line-auto-bind.ts` 的 `autoBindLine`，`localStorage` 鍵 `hg-line-auto-bind`）呼叫 `POST /api/v2/line/auto-bind`：伺服器向會員中心讀 `/v1/me/identities`，拿到 LINE 的 userId 就直接寫進 `line_binds`，**不必再按綁定連結**。剛連結 LINE 時立刻做一次，成功顯示「LINE 雲頻道也自動綁定好了」。
+- 只「新增」不「改」：這個 LINE 已經綁給任何人（包含別人）就完全不動；王儷凱（`isFounder`）永遠略過，他的綁定永久不可改。代看（viewAs）、測試身分也略過。
+- 會員中心還沒開放 LINE 登入時（`authProviders()` 沒有 line）App 不會呼叫，不浪費流量。

@@ -247,6 +247,28 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return out;
     },
   ],
+  [
+    "POST",
+    /^\/line\/auto-bind$/,
+    async (ctx) => {
+      // 用 LINE 登入（或在帳號設定連結了 LINE）的會員：自動把他的 LINE 綁到雲頻道，不用再傳會員編號（杜杜龍 2026-12-20；串接指令 2026-12-20.1，三、30）。
+      // LINE userId 一律向會員中心讀（GET /v1/me/identities 的 subject，和寰宇官方帳號收到的 userId 相同），不相信畫面送來的值。
+      // 不動任何既有綁定：這個 LINE 已經綁在別人身上（包括寰宇創辦人）就不換；寰宇創辦人自己也不自動綁（他的 LINE 綁定永久不可改，杜杜龍 2026-12-16）。
+      const s = requireMember(ctx);
+      if (s.kind !== "central" || s.viewAs || (await isFounder(ctx.db, s.sub))) return { bound: false };
+      const { callCentral } = await import("../central-base.ts");
+      const res = await callCentral(s.token, "/v1/me/identities");
+      const data = res?.ok ? ((await res.json().catch(() => null)) as { identities?: { provider?: unknown; subject?: unknown }[] } | null) : null;
+      const lineId = data?.identities?.find((x) => x.provider === "line" && typeof x.subject === "string" && /^U[0-9a-f]{32}$/.test(x.subject))?.subject as string | undefined;
+      if (!lineId) return { bound: false };
+      const cur = await ctx.db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(lineId).first<{ member_sub: string }>();
+      if (cur) return { bound: cur.member_sub === s.sub };
+      await ctx.db.prepare("INSERT OR IGNORE INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, '')").bind(lineId, s.sub).run();
+      const job = Promise.all([processLineInbox(ctx.env, ctx.db, { userId: lineId, budgetSec: 25 }), linkBoundMenu(ctx.env, ctx.db, lineId)]).catch(() => undefined);
+      if (ctx.defer) ctx.defer(job);
+      return { bound: true, fresh: true };
+    },
+  ],
   // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE／微信傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
   [
     "POST",

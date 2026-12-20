@@ -152,6 +152,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => onCentralMemberChanged(() => void reloadMember()), [reloadMember]);
   const memberSub = member?.sub;
   setFeatureTrackSignedIn(!!memberSub);
+  // 用 LINE 登入（或連結了 LINE）的會員：自動綁定 LINE 雲頻道，不用再傳會員編號（杜杜龍 2026-12-20）。一天最多問一次；測試身分、檢視身份不做。
+  const autoBindable = !!memberSub && !member?.demo && !member?.viewAs;
+  useEffect(() => {
+    if (autoBindable && memberSub) void import("@/features/login/line-auto-bind").then((m) => m.autoBindLine(memberSub));
+  }, [autoBindable, memberSub]);
   // 記住這次的會員（下次開 App 先顯示）；登入檢查確定沒登入才清掉。
   useEffect(() => {
     if (member) {

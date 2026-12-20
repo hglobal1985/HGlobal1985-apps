@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { type AuthProvider, type Identities, PROVIDER_LABEL, authProviders, lastProvider, linkIdentity, listIdentities, unlinkIdentity } from "@/api/central";
 import { confirmSheet } from "@/features/confirm";
+import { autoBindLine } from "@/features/login/line-auto-bind";
 import { useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Icon, ListRow } from "@/ui";
@@ -63,7 +64,8 @@ export function IdentitySettingRow() {
     try {
       const r = await linkIdentity(p, "/me");
       if (r === "ok") {
-        flashText(`已連結 ${PROVIDER_LABEL[p]} 登入`);
+        const lineBound = p === "line" && sub ? await autoBindLine(sub, true) : false;
+        flashText(`已連結 ${PROVIDER_LABEL[p]} 登入${lineBound ? "，LINE 雲頻道也自動綁定好了" : ""}`);
         await load();
       }
     } catch (e) {
