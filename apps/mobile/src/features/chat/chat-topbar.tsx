@@ -25,6 +25,12 @@ export const chatNav = {
     subs.forEach((f) => f());
   },
 };
+/** 從別的頁面直接打開聊天的某一個分類（例如「AI助理(報名與審核)」；杜杜龍 2026-12-20 報名紀錄、留言從「我」頁搬到聊天）。replace＝取代目前這一頁（舊網址轉址用）。 */
+export function openChatTab(tab: ChatTab, replace = false) {
+  chatNav.set({ tab });
+  if (replace) router.replace("/notices");
+  else router.push("/notices");
+}
 export function useChatNav(): NavState {
   return useSyncExternalStore(
     (cb) => (subs.add(cb), () => void subs.delete(cb)),

@@ -36,7 +36,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const { invalidate } = useSession();
   const { data, error, loading, reload } = useApi<Notice[]>("/notifications");
   const sys = kind === "system";
-  const who = sys ? "AI助理(系統功能)" : "AI助理(網友留言)";
+  const who = sys ? "AI助理(報名與審核)" : "AI助理(網友留言)";
   const tasks = useMyTasks();
   const central = useCentralReviews();
   const hw = useApi<HomeworkNotices>("/notifications/homework");

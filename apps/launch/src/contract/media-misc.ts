@@ -89,17 +89,14 @@ export type AssistScopeType = "center" | "upline_diamond" | "upline_platinum" | 
 export type AssistGroupType = Exclude<AssistScopeType, "member">;
 /** 一個負責範圍；source：auto＝中心審核員自動帶的自己中心、assigned＝超級管理員指定。label＝畫面顯示用（個別會員是姓名）。 */
 export type AssistScope = { type: AssistScopeType; value: string; source: "assigned" | "auto"; label: string };
-export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[]; /** 白金以上、自動可以查看自己的團隊（中央 team/me 判斷）。 */ isLeader?: boolean; /** 團隊不重複的人數。 */ teamCount?: number };
+export type AssistMe = { isHelper: boolean; all: boolean; scopes: AssistScope[]; };
 /** 窗口看得到的會員基本資料（沒有信箱、電話、會員編號；沒開 Amway 專區的會員 Amway 欄位是空的）。只即時回給窗口本人，不保存。 */
 export type AssistMember = { memberId: string; name: string; legalName: string; avatarUrl: string | null; joinedAt: string | null; center: string; rank: string; rankLabel: string; system: string; uplinePlatinum: string; uplineDiamond: string; afterMeetingGroup: string; joinDate: string; jobTitle: string[]; /** 職務名稱（審核員、會長…；中央有提供才有）。 */ roles: string[]; /** 夫妻獎銜同步（串接指令 2026-12-11.3）：配偶的會員 id 或名字；沒有夫妻是 null。 */ awardSyncedWith?: string | null; /** 安麗新朋友（串接指令 2026-12-14.1）。 */ amwayNewcomer?: boolean; /** 如何得知此 App？（選項代碼）與補充說明。 */ appReferral?: string; appReferralDetail?: string };
 export type AssistMembersPage = { members: AssistMember[]; next: string | null };
 /** 我負責的會員「全部」（表格排序與篩選用；不設上限，杜杜龍 2026-12-07）：每次最多讀 1000 位，next 有值＝還有，畫面帶 cursor 接著讀到讀完。rankOptions 只有第一批有。 */
 export type AssistMembersAll = { members: AssistMember[]; next: string | null; rankOptions: { value: string; label: string }[] };
-/** 團隊學習看板（杜杜龍 2026-12-12）：「最近有學習」＝這麼多天內有完成教材。 */
-export const TEAM_RECENT_DAYS = 30;
-/** 看板上的一位夥伴：lessons＝完成的教材堂數；courses＝上過幾門課；recent＝最近 30 天完成幾堂；last＝最近一次完成教材的時間（沒學過＝null）。 */
-export type TeamLearningRow = { memberId: string; name: string; /** 顯示名稱（暱稱）；組織圖比對上手欄位時，本名和暱稱都算。 */ nick?: string; avatarUrl?: string | null; system?: string; uplineDiamond?: string; afterMeetingGroup?: string; joinDate?: string; jobTitle?: string[]; rankLabel: string; /** 獎銜獎章圖（用「看的人」自己選的獎章版本；沒有徽章為 null，杜杜龍 2026-12-12 組織圖頭像右上角）。 */ rankBadge?: string | null; rankBadgeArt?: RankBadgeArt | null; /** 職務（超級管理員、總部秘書、會長、審核員…；中央給的名稱，組織圖只顯示最高的一個、點頭像看全部）。 */ roles?: string[]; center: string; uplinePlatinum: string; lessons: number; courses: number; recent: number; last: string | null };
-export type TeamLearning = { members: TeamLearningRow[]; next: string | null; recentDays: number };
+/** 會員基本資料小卡用的欄位（成員面板 member-sheet；原團隊看板的那一份，2026-12-20 我的團隊整個移除後只留這些欄位）。 */
+export type MemberInfoRow = { center?: string; system?: string; uplinePlatinum?: string; uplineDiamond?: string; afterMeetingGroup?: string; joinDate?: string; jobTitle?: string[]; roles?: string[]; rankLabel?: string; rankBadge?: string | null; rankBadgeArt?: RankBadgeArt | null };
 export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; label: string }[] };
 export type AssistGroup = { name: string; aliases: string[]; memberCount: number };
 export type AssistGroupsPage = { groups: AssistGroup[]; next: string | null };

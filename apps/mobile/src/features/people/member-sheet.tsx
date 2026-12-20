@@ -3,7 +3,7 @@ import { ChannelBlock } from "@/features/people/person-card";
 import { useState, type ReactNode } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
-import { LOCKER_NAME, resolveUrl, type AssistMemberDetail, type TeamLearningRow } from "@/api/client";
+import { LOCKER_NAME, resolveUrl, type AssistMemberDetail, type MemberInfoRow } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { afterSheetClose } from "@/lib/sheet-back";
@@ -14,11 +14,11 @@ import { AppText, Button, NoticeBox } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 
 /** 會員基本資料（畫面已經有的就傳進來，省一次讀取；全部可省略）。 */
-export type MemberInfo = Partial<Pick<TeamLearningRow, "center" | "system" | "uplinePlatinum" | "uplineDiamond" | "afterMeetingGroup" | "joinDate" | "jobTitle" | "roles" | "rankLabel" | "rankBadge" | "rankBadgeArt">>;
+export type MemberInfo = MemberInfoRow;
 
 type PersonLite = {
   avatar: string | null;
-  rank: { rankLabel: string; rankBadge: string | null; rankBadgeArt?: TeamLearningRow["rankBadgeArt"] } | null;
+  rank: { rankLabel: string; rankBadge: string | null; rankBadgeArt?: MemberInfoRow["rankBadgeArt"] } | null;
   title?: string;
   lockerPath?: string | null;
   card?: { joinDate: string | null; center: string | null; system?: string | null } | null;
@@ -32,7 +32,7 @@ const list = (...v: (string[] | null | undefined)[]) => v.find((x) => !!x?.lengt
 /**
  * 會員資訊面板（共用模組，杜杜龍 2026-12-19）：後台／管理員查得到會員的地方，點會員頭像（或那一列）第一個畫面一律是這個。
  * 內容：頭像、名字、獎銜＋獎章、加好友／訂閱（ChannelBlock）、學習中／已完成／上台／留言總數、會員基本資料、個人頁／檔案庫、關閉。
- * 原本是「我的團隊」組織圖點頭像的面板，搬來這裡讓全站共用；要改長相只改這個檔案。
+ * 全站共用的會員資料面板；要改長相只改這個檔案。
  * 基本資料：畫面有就用傳進來的（info）；沒有就向中央即時讀（/assist/member，只在記憶體、不保存）；讀不到（沒權限）就用「認識他」的資料卡補中心、系統、加入年份。
  * actions：各管理頁自己的動作按鈕（例如「修改職務」「協助修改資料」），放在個人頁／檔案庫上面。
  */

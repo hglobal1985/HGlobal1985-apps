@@ -173,7 +173,7 @@ test("會員刪除帳號：作業檔案與資料一併刪除；排程截止提�
   await scheduled(env);
   const notes = (await call<{ title: string }[]>("bob", "GET", "/notices")).data;
   assert.ok(notes.some((n) => n.title === "作業 24 小時內截止"), "沒送出的人收到提醒");
-  assert.equal(bucket.keys().length, 0, "保存期限到了自動刪檔");
+  assert.equal(bucket.keys().filter((k) => !k.startsWith("backups/")).length, 0, "保存期限到了自動刪檔（每週備份檔不算）");
   await scheduled(env);
   assert.equal((await call<{ title: string }[]>("bob", "GET", "/notices")).data.filter((n) => n.title === "作業 24 小時內截止").length, 1, "不重複提醒");
 });

@@ -1,4 +1,5 @@
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { openLinkUrl } from "@/lib/open-link";
+import { Pressable, StyleSheet, View } from "react-native";
 import type { Attachment, CourseDetail, Lesson } from "@/api/client";
 import { eventDays } from "@/features/format";
 import { TYPE_INFO } from "@/features/link-types";
@@ -25,7 +26,7 @@ export function openExtra(x: Attachment, lockedHint = "報名或取得權限後�
   if (fm) return playFileItem(x.id, x.url, x.name, fm); // 影片／音檔：在上方封面處直接播放（杜杜龍 2026-12-12）
   trackFeature("open_material");
   if (isDownloadUrl(x.url)) return void downloadMaterial(x.url);
-  void Linking.openURL(x.url).catch(() => flashText("無法開啟連結"));
+  void openLinkUrl(x.url).catch(() => flashText("無法開啟連結"));
 }
 
 /** 附件圖示的「高度」（杜杜龍 2026-12-10：全部高度一致、不是寬度一致；iShare 不再特別大）。 */

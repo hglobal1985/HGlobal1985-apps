@@ -10,7 +10,7 @@
 import { createRequire } from "node:module";
 const require = createRequire(`${process.env.NODE_PATH ?? process.cwd()}/`);
 const esbuild = require("esbuild");
-const VER = 4;
+const VER = 5;
 await esbuild.build({
   entryPoints: [new URL("./office-frame/frame.mjs", import.meta.url).pathname],
   outfile: new URL(`../big-static/office/office-${VER}.min.mjs`, import.meta.url).pathname,

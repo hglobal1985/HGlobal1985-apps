@@ -15,3 +15,11 @@ export function fileMediaOf(name: string | null | undefined, contentType: string
   if (AUDIO_EXT.has(ext)) return "audio";
   return undefined;
 }
+
+/**
+ * 上傳的影片／音檔教材預設放「列表」（杜杜龍 2026-12-19）：沒設定過（open_new 是 NULL）就不算附件，
+ * 只有在編輯面板選了「附件」（open_new = 1）才進附件分頁。SQL 版（給清單統計用），和 fileMediaOf 同一套副檔名。
+ */
+const extList = (s: Set<string>) => [...s].map((e) => `'%.${e}'`);
+export const notMediaFileSql = (a: string): string =>
+  `NOT (${a}.kind = 'file' AND (LOWER(COALESCE(${a}.content_type, '')) LIKE 'video/%' OR LOWER(COALESCE(${a}.content_type, '')) LIKE 'audio/%' OR ${[...extList(VIDEO_EXT), ...extList(AUDIO_EXT)].map((p) => `LOWER(${a}.name) LIKE ${p}`).join(" OR ")}))`;

@@ -94,7 +94,13 @@ function fit() {
 }
 async function render(m) {
   preview = !!m.preview;
-  if (preview) document.documentElement.style.overflow = "hidden";
+  if (preview) {
+    document.documentElement.style.overflow = "hidden";
+    // 小預覽只看第一頁（杜杜龍 2026-12-19：按「打開文件」之前只要第一張，比較快）：Word 只顯示第一頁。
+    const st = document.createElement("style");
+    st.textContent = ".docx-wrapper>section.docx~section.docx{display:none!important}";
+    document.head.appendChild(st);
+  }
   root.innerHTML = "";
   freeLast?.();
   freeLast = null;
@@ -102,9 +108,9 @@ async function render(m) {
   if (m.kind === "docx") {
     await renderAsync(m.buf, root, undefined, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false, renderComments: false, renderChanges: false, useBase64URL: true });
   } else {
-    // 簡報：一頁一頁畫（每頁之間讓出執行緒，不會卡住）；第一頁畫好就先讓外面顯示，其餘繼續往下畫。小預覽只畫前 2 頁。
+    // 簡報：一頁一頁畫（每頁之間讓出執行緒，不會卡住）；第一頁畫好就先讓外面顯示，其餘繼續往下畫。小預覽只畫第 1 頁（杜杜龍 2026-12-19）。
     const r = await renderPptx(m.buf, root, {
-      limit: preview ? 2 : Infinity,
+      limit: preview ? 1 : Infinity,
       onProgress: (page, pages) => tell({ type: "progress", page, pages }),
       onFirst: () => {
         clean();

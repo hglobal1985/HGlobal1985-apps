@@ -1,39 +1,17 @@
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import type { CourseSummary, Order } from "@/api/client";
+import { View } from "react-native";
+import type { CourseSummary } from "@/api/client";
 import { LIST_CARD } from "@/features/courses/compact-row";
-import { OrderCard } from "@/features/orders/order-card";
-import { OrderSheet } from "@/features/orders/order-sheet";
 import { PersonLessonRow, type PersonLesson } from "@/features/people/people-rows";
 import type { SuccessCourse } from "@/features/courses/share-mark";
-import { trackFeature } from "@/lib/feature-track";
 import { useApi } from "@/state/session";
-import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Card, EmptyState, ErrorView, LoadingView } from "@/ui";
+import { Card, EmptyState, ErrorView, LoadingView } from "@/ui";
 
-/** 自己的個人頁資料（/people?sub=自己）：「我」頁的上台、留言兩格讀這一份。 */
+/** 自己的個人頁資料（/people?sub=自己）：「我」頁的上台格讀這一份。 */
 export type MyPeople = {
   sharer: { lessons: PersonLesson[]; courses: number } | null;
   learner: { comments: { id: string; courseId: string; courseTitle: string; body: string; at: string }[] } | null;
 };
-
-/** 報名紀錄格（原設定 › 訂單紀錄頁，杜杜龍 2026-12-07 更名並併入「我」、舊頁永久移除；只在網頁版，Apple／Google 規範）。 */
-export function OrdersPanel() {
-  useEffect(() => trackFeature("orders_view"), []);
-  const { data, error, loading, reload } = useApi<Order[]>("/orders");
-  const [preview, setPreview] = useState<Order | null>(null);
-  if (error && !data) return <ErrorView message={error} onRetry={reload} />;
-  if (loading && !data) return <LoadingView />;
-  return (
-    <View style={{ gap: space.md }}>
-      {data && !data.length ? <EmptyState icon="receipt-outline" title="還沒有報名紀錄" /> : null}
-      {data?.length ? <Card style={LIST_CARD}>{data.map((o) => <OrderCard key={o.id} order={o} plain onPress={() => setPreview(o)} />)}</Card> : null}
-      {preview ? <OrderSheet order={preview} onClose={() => setPreview(null)} /> : null}
-    </View>
-  );
-}
 
 /**
  * 上台格（杜杜龍 2026-12-10：和課程頁「我的上台」兩邊要同步；同日再改「不要縮排、不顯示上一層的課程名稱，直接平鋪全展開」）：
@@ -67,26 +45,3 @@ function stageGroups(courses: SuccessCourse[], lessons: PersonLesson[]) {
   }
   return out;
 }
-
-/** 留言格：自己在課程留過的言，點一則進那門課。 */
-export function CommentsPanel({ p }: { p: { data?: MyPeople; error: string | null; loading: boolean; reload: () => void } }) {
-  const { c } = useTheme();
-  if (p.error && !p.data) return <ErrorView message={p.error} onRetry={p.reload} />;
-  if (p.loading && !p.data) return <LoadingView />;
-  const list = p.data?.learner?.comments ?? [];
-  if (!list.length) return <EmptyState icon="chatbubble-outline" title="還沒有留言" />;
-  return (
-    <Card style={LIST_CARD}>
-      {list.map((m) => (
-        <Pressable key={m.id} accessibilityRole="button" onPress={() => router.push(`/course/${m.courseId}`)} style={[styles.row, { borderColor: c.border }]}>
-          <AppText>{m.body}</AppText>
-          <AppText variant="caption" tone="muted">{`${m.courseTitle}·${m.at.slice(0, 10)}`}</AppText>
-        </Pressable>
-      ))}
-    </Card>
-  );
-}
-
-const styles = StyleSheet.create({
-  row: { paddingVertical: space.sm, minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
-});

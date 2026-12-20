@@ -5,6 +5,10 @@ import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
  * LINE 收訊與綁定在 ../line.ts；網址在 ../routes/locker.ts。
  */
 import { FOUNDER_ROLE, isFounder } from "./founder.ts";
+import { FM_NAME, FM_OWNER, itemTypeOf } from "../contract/files.ts";
+import { linkStartStmts } from "./item-type.ts";
+import { BLOB_KEY_RE, type BlobRow, adoptBlob, blobRow, blobTempDir, dropSpare, putBlobData, releaseBlob, reviveBlob, setBlobThumb } from "./file-blobs.ts";
+import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
 import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
@@ -21,7 +25,8 @@ import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
+/** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
  * 這個人看得到這個權限的東西嗎（杜杜龍 2026-12-16 五種權限）：順位在 tier 以內就看得到；
@@ -68,7 +73,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -126,6 +131,14 @@ export async function lockerEligibility(env: Env, db: D1Database, sub: string, s
 // ---------- 儲存櫃 ----------
 
 export const lockerRow = (db: D1Database, owner: string) => db.prepare("SELECT * FROM lockers WHERE owner_sub = ?").bind(owner).first<LockerRow>();
+/** 檔案總管（杜杜龍 2026-12-19）不是會員的儲存櫃，lockers 表沒有它；以「單一檔案」為中心的地方（檔案頁、留言、讚）用這一份假的列來算權限。 */
+export const fmRow = (): LockerRow => ({ owner_sub: FM_OWNER, owner_name: FM_NAME, slug: "", center_key: null, center_label: "", visibility: "public", min_rank: "", link_token: "", invite_token: "", created_at: "" });
+/**
+ * 讀檔案所在的儲存櫃：一般會員＝lockers 那一列；檔案總管的檔案＝fmRow。
+ * **只給「以單一檔案為中心」的地方用**（檔案頁、留言板、逐字稿）；帶 owner 參數的網址（上傳、資料夾、整櫃清單）一律用 lockerRow，
+ * 所以檔案總管不會被當成某個人的儲存櫃來操作（那些網址對它一律回「找不到這個儲存櫃」）。
+ */
+export const lockerRowOf = (db: D1Database, owner: string): Promise<LockerRow | null> => (owner === FM_OWNER ? Promise.resolve(fmRow()) : lockerRow(db, owner));
 
 /** 沒有就建立（資料夾名稱＝真實姓名）；有的話，姓名或中心變了就跟著更新。 */
 export async function ensureLocker(db: D1Database, owner: string, facts: MemberFacts): Promise<LockerRow> {
@@ -169,11 +182,18 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): 
   const elig = s ? await eligibilityFor(s, rankMap, [...new Set([LOCKER_VIEW_ALL_RANK, ...rankMap.keys()])]).catch(() => new Map<string, boolean>()) : new Map<string, boolean>();
   const platinum = superAdmin || !!s?.roles.includes(FOUNDER_ROLE) || (!!s?.hglobal && elig.get(LOCKER_VIEW_ALL_RANK) === true);
   // 團隊上線＋下線（串接指令 2026-12-12.2）：白金以上本來就看得比團隊多，不用問；其他人才問中央。
-  const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub) : [];
+  const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && o !== FM_OWNER) : [];
   const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
   // 自訂權限用的身分（杜杜龍 2026-12-17）：所屬中心、符合哪些獎銜門檻。
   const viewer: LockerViewer | null = s ? { sub: s.sub, centers: s.center ? [...new Set([centerKey(s.center.label), centerKey(s.center.key)])] : [], ranks: [...elig].filter(([, ok]) => ok).map(([c]) => c) } : null;
   for (const r of rows) {
+    // 檔案總管（杜杜龍 2026-12-19）：沒有「主人」；管理員（超級管理員或被開放「檔案總管管理」的人）＝全部看得到、可以改，
+    // 寰宇白金以上看到「寰宇白金以上」以內，其他人只看到「公開」；「全部會員」「自訂」另外照條件（canSeeRow）。
+    if (r.owner_sub === FM_OWNER) {
+      const mgr = await isFileManager(ctx);
+      out.set(r.owner_sub, { view: true, edit: mgr, manage: mgr, reason: "", tier: mgr ? LOCKER_TIER.owner : platinum ? LOCKER_TIER.platinum : LOCKER_TIER.everyone, viewer });
+      continue;
+    }
     if (s && s.sub === r.owner_sub) {
       out.set(r.owner_sub, { view: true, edit: true, manage: true, reason: "", tier: LOCKER_TIER.owner, viewer });
       continue;
@@ -192,6 +212,13 @@ export function levelDeniedText(level: string | null | undefined, loggedIn: bool
   if (l === "team") return loggedIn ? "這個檔案只開放給他的團隊上線與下線" : "這個檔案只開放給他的團隊，請先登入";
   return loggedIn ? "沒有權限看這個檔案" : "請先登入";
 }
+/** 看不到檔案總管某個檔案時給的原因。 */
+export function fmDeniedText(level: string | null | undefined, loggedIn: boolean): string {
+  const l = toLevel(level);
+  if (l === "private") return "這個檔案只有課程檔案下載的管理員看得到";
+  if (l === "platinum" || l === "team") return "這個檔案只開放給寰宇白金以上的夥伴";
+  return loggedIn ? "這個檔案只開放給指定的對象" : "這個檔案要登入後才看得到";
+}
 export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Promise<Access> {
   return (await accessMany(ctx, [row], linkToken)).get(row.owner_sub)!;
 }
@@ -206,6 +233,8 @@ export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow,
   const priv = toLevel(it.level) === "private" || it.level === "custom"; // 自訂和私密一樣：放進我的最愛也不會放行
   // 分享碼 ?t= 已取消（杜杜龍 2026-12-17）：網址不再帶、也不再放行，看不看得到完全照檔案的「誰看得到」；舊網址後面的 ?t= 直接忽略。
   void shareToken;
+  // 檔案總管的檔案不走「放進我的最愛就放行」（杜杜龍 2026-12-19）：素材看不看得到只照它自己的「誰看得到」。
+  if (it.owner_sub === FM_OWNER) return fail(403, "forbidden", fmDeniedText(it.level, !!ctx.session));
   if (!priv && (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first())) return { access, full };
   return fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
 }
@@ -266,14 +295,16 @@ export async function rawUrl(env: Env, key: string | null, opts: { name?: string
   if (!key || !secret) return null;
   const exp = Math.floor(Date.now() / 1000 / DAY) * DAY + 2 * DAY;
   const sig = await hmac(secret, `${key}|${exp}`);
-  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${exp}&s=${sig}${opts.name ? `&n=${encodeURIComponent(opts.name)}` : ""}${opts.download ? "&dl=1" : ""}`;
+  // 舊的封面檔名（沒有版本段）多帶 v=2：2026-12-19 以前同檔名蓋掉新封面、舊圖被快取住，網址變了才會拿到新圖（新封面一律換新檔名，見 freshThumbKey）。
+  const v = /^blob\/[0-9a-f]{2}\/[0-9a-f]{64}\.t\.jpg$/.test(key) ? "&v=2" : "";
+  return `/api/v2/locker/raw?k=${encodeURIComponent(key)}&e=${exp}&s=${sig}${v}${opts.name ? `&n=${encodeURIComponent(opts.name)}` : ""}${opts.download ? "&dl=1" : ""}`;
 }
 export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
   const secret = urlSecret(env);
   const key = url.searchParams.get("k") ?? "";
   const exp = Number(url.searchParams.get("e"));
   const sig = url.searchParams.get("s") ?? "";
-  if (!secret || !/^locker\/[\w-]+\/[\w.-]+$/.test(key) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
+  if (!secret || !(/^locker\/[\w-]+\/[\w.-]+$/.test(key) || BLOB_KEY_RE.test(key)) || !Number.isInteger(exp) || exp < Date.now() / 1000) return null;
   const expected = await hmac(secret, `${key}|${exp}`);
   if (expected.length !== sig.length) return null;
   let diff = 0;
@@ -303,6 +334,8 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     by: r.created_name,
     createdAt: r.created_at,
     level: toLevel(r.level),
+    ftype: itemTypeOf(r),
+    ...(r.cover_srv === 1 && !r.blob_hash ? { coverReady: true } : {}),
     ...(r.share_code ? { shareNo: r.share_code } : {}),
     ...(r.event_date ? { eventDate: r.event_date } : {}),
     ...(r.taken_at ? { takenAt: r.taken_at } : {}),
@@ -438,13 +471,18 @@ export async function lockerThumbOf(env: Env, data: ArrayBuffer): Promise<ArrayB
 export async function backfillLockerThumbs(env: Env, limit = 25): Promise<number> {
   const bucket = env.MEDIA;
   if (!bucket || !env.IMAGES) return 0;
-  const { results } = await env.DB.prepare("SELECT id, r2_key FROM locker_items WHERE kind = 'image' AND thumb_key IS NULL AND r2_key IS NOT NULL ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string; r2_key: string }>();
+  const { results } = await env.DB.prepare("SELECT id, r2_key, blob_hash FROM locker_items WHERE kind = 'image' AND thumb_key IS NULL AND r2_key IS NOT NULL ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string; r2_key: string; blob_hash: string | null }>();
   let done = 0;
   for (const r of results) {
     let thumbKey = r.r2_key;
     try {
       const obj = await bucket.get(r.r2_key);
       const thumb = obj && obj.size <= 12 * 1024 * 1024 ? await lockerThumbOf(env, await new Response(obj.body).arrayBuffer()) : null;
+      if (thumb && r.blob_hash) {
+        // 本體在底層檔案庫：縮圖跟著內容走（用到同一份內容的項目一起補上）。
+        if (await setBlobThumb(env, env.DB, r.blob_hash, thumb)) done++;
+        continue;
+      }
       if (thumb) {
         thumbKey = `${r.r2_key.replace(/\.[^./]+$/, "")}.t.jpg`;
         await bucket.put(thumbKey, thumb, { httpMetadata: { contentType: "image/jpeg" } });
@@ -523,6 +561,102 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     : await sameSizeItem(db, f.owner, kind0, known, name0);
   if (dup && f.reuse) return dup.id;
   if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind0, dup));
+  // 預覽版先照舊存（存在會員自己的位置）：預覽版和正式站共用資料，正式站的舊程式還讀不到底層檔案庫裡的會員檔案。正式上線後這一段就不會再走到。
+  if (env.PREVIEW === "1") return storeOldWay(env, db, f, { bucket, hash, name0, kind0, maxBytes, quota, used, fileMaxMb: app.lockerFileMaxMb, img: { format: app.lockerImgFormat, quality: app.lockerImgQuality, side: app.lockerImgMaxSide } });
+  const id = lockerId();
+  const name = name0;
+  let kind = kind0;
+  let mime = f.mime || "application/octet-stream";
+  let before = 0;
+  let width = f.width ?? 0;
+  let height = f.height ?? 0;
+  let thumb: ArrayBuffer | null = f.thumb ?? null;
+  let outName = name;
+  // 照片的拍攝日期：壓縮前從原始檔讀（杜杜龍 2026-12-16，縮圖日期第二順位）。
+  const takenAt = kind0 === "image" && f.data ? exifTakenDate(f.data) : null;
+  // 檔案本體一律存進底層檔案庫（杜杜龍 2026-12-19 第四批）：同一份內容全站只存一份，不同會員傳一樣的東西共用同一份（各自的空間照算）。
+  // stored＝這次要存的內容（記憶體）；spare＝剛傳完但全站已經有同一份、用不到的暫存檔（登記成功後才刪）。
+  let blob: BlobRow | null = null;
+  let stored: ArrayBuffer | null = null;
+  let spare = "";
+  let tempKey = "";
+  try {
+    if (kind === "image" && f.data && f.data.byteLength <= IMAGE_MEM_MAX) {
+      before = f.data.byteLength;
+      // 別的會員存過一模一樣的原圖：直接用壓好的那一份，不用再壓一次。（檔案總管的原檔不拿來用：那是沒壓過的。）
+      const twin = hash ? await db.prepare("SELECT i.mime, i.width, i.height, i.blob_hash FROM locker_items i JOIN file_blobs b ON b.hash = i.blob_hash WHERE i.content_hash = ? AND i.kind = 'image' AND i.owner_sub != ? LIMIT 1").bind(hash, FM_OWNER).first<{ mime: string; width: number; height: number; blob_hash: string }>() : null;
+      if (twin) {
+        blob = await blobRow(db, twin.blob_hash);
+        if (blob) [mime, width, height] = [twin.mime, twin.width || width, twin.height || height];
+      }
+      if (!blob) {
+        const p = await processImage(env, f.data, mime, { format: app.lockerImgFormat, quality: app.lockerImgQuality, side: app.lockerImgMaxSide });
+        // 壓完沒有比較小、格式也沒變就維持原檔。
+        const use = p.mime !== mime || p.data.byteLength < f.data.byteLength ? p : { ...p, data: f.data, mime };
+        mime = use.mime;
+        width = use.width || width;
+        height = use.height || height;
+        thumb = p.thumb ?? thumb;
+        stored = use.data;
+        blob = await putBlobData(bucket, db, stored, mime, f.by.sub);
+      }
+      const ext = IMG_EXT[mime.replace("image/", "")] ?? extOf(name, mime);
+      outName = /\.[A-Za-z0-9]{2,5}$/.test(name) ? name.replace(/\.[A-Za-z0-9]{2,5}$/, `.${ext}`) : `${name}.${ext}`;
+    } else {
+      if (kind === "image") kind = "file"; // 太大、放不進記憶體的照片：當成一般檔案原樣存
+      if (f.data) {
+        stored = f.data;
+        blob = await putBlobData(bucket, db, stored, mime, f.by.sub);
+      } else if (f.stream) {
+        tempKey = `${blobTempDir(f.owner)}/${id}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;
+        await streamToR2(bucket, tempKey, f.stream, mime, Math.min(maxBytes, quota > 0 ? Math.max(0, quota - used) : maxBytes));
+        const got = (await adoptBlob(bucket, db, tempKey, mime, f.by.sub)) ?? fail(400, "invalid_request", "檔案沒有存好，請再傳一次");
+        blob = got.row;
+        spare = got.spare;
+        hash = blob.hash;
+      } else fail(400, "invalid_request", "沒有檔案內容");
+      before = blob!.bytes;
+    }
+  } catch (e) {
+    if (tempKey) await dropSpare(bucket, db, tempKey);
+    if (blob) await releaseBlob(env, db, blob.hash);
+    if (e instanceof ImportError) throw new LockerError(e.code === "file_too_large" ? "too_large" : e.code, e.code === "file_too_large" ? `檔案超過上限（單檔 ${app.lockerFileMaxMb}MB，或儲存櫃空間已滿）` : e.message);
+    throw e;
+  }
+  let cur: BlobRow = blob!;
+  // 縮圖跟著內容走（同一份內容共用一張）；這份內容還沒有縮圖才存。
+  if (thumb && thumb.byteLength && kind !== "file" && !cur.thumb_key) await setBlobThumb(env, db, cur.hash, thumb).catch(() => null);
+  // 「從檔案庫那一列帶出來再寫入」是同一句 SQL：那份內容剛好在這一瞬間被刪掉的話，這句不會寫入（下面補救），不會出現指到不存在檔案的項目。
+  const insert = () =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending, blob_hash)
+         SELECT ?1, ?2, ?3, ?4, ?5, b.r2_key, b.thumb_key, ?6, b.bytes, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, b.hash FROM file_blobs b WHERE b.hash = ?21`,
+      )
+      .bind(id, f.owner, f.folderId ?? "", kind, outName, mime, before, width, height, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.srcRef ?? null, f.by.sub, f.by.name.slice(0, 50), hash, kind === "file" ? lockerBodyOf(mime, outName, f.data) : "", takenAt, f.level ?? LOCKER_LEVEL_DEFAULT, f.pending ? 1 : 0, cur.hash)
+      .run();
+  let res = await insert();
+  if (!res.meta?.changes && !(await blobRow(db, cur.hash))) {
+    // 極少見：別人剛好在這一瞬間刪掉了全站最後一份。用手上的內容補回去再寫一次。
+    const again = stored ? await putBlobData(bucket, db, stored, mime, f.by.sub) : spare ? await reviveBlob(db, { hash: cur.hash, spare, bytes: cur.bytes, mime, by: f.by.sub }) : null;
+    if (!again) throw new LockerError("retry", "檔案沒有存好，請再傳一次");
+    cur = again;
+    if (thumb && thumb.byteLength && kind !== "file" && !cur.thumb_key) await setBlobThumb(env, db, cur.hash, thumb).catch(() => null);
+    res = await insert();
+  }
+  if (spare) await dropSpare(bucket, db, spare);
+  if (!res.meta?.changes) {
+    // 同一則訊息剛好同時處理兩次：後到的不留（那份內容沒有別人在用才會真的刪）。
+    await releaseBlob(env, db, cur.hash);
+    return null;
+  }
+  return id;
+}
+
+/** 舊的存法（檔案存在會員自己的位置 `locker/會員/…`，不進底層檔案庫）。只有預覽版用，見 addLockerFile 裡的說明；檔案總管與雲頻道共用檔案庫正式上線、確認沒問題後可以刪掉。 */
+async function storeOldWay(env: Env, db: D1Database, f: NewFile, c: { bucket: NonNullable<Env["MEDIA"]>; hash: string | null; name0: string; kind0: LockerKind; maxBytes: number; quota: number; used: number; fileMaxMb: number; img: { format: "avif" | "webp" | "jpeg"; quality: number; side: number } }): Promise<string | null> {
+  const { bucket, hash, name0, kind0, maxBytes, quota, used } = c;
+  const app = { lockerFileMaxMb: c.fileMaxMb, lockerImgFormat: c.img.format, lockerImgQuality: c.img.quality, lockerImgMaxSide: c.img.side };
   const id = lockerId();
   const name = name0;
   let kind = kind0;
@@ -583,8 +717,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
     await Promise.all([bucket.delete(key).catch(() => undefined), thumbKey ? bucket.delete(thumbKey).catch(() => undefined) : null]);
     return null;
   }
-  return id;
-}
+  return id;}
 
 // ---------- 大檔分段上傳（杜杜龍 2026-12-16「可否加大上限？」） ----------
 // Cloudflare 一次請求最多 100MB，所以超過 LOCKER_CHUNK_MB 的檔案由網頁切成一段一段傳：開始 → 每段 → 完成。單檔上限＝「Line儲存櫃設定」的 lockerFileMaxMb。
@@ -592,7 +725,8 @@ export const LOCKER_CHUNK_MB = 40;
 const lockerDir = (owner: string) => `locker/${owner.replace(/[^\w-]/g, "_")}`;
 /** 分段上傳的檔案位置一定要在這個人的儲存櫃資料夾裡（防止寫到別人的檔案）；回傳檔案編號。 */
 function uploadIdOf(owner: string, key: string): string {
-  const m = new RegExp(`^${lockerDir(owner)}/([\\w-]{6,40})\\.\\w{1,8}$`).exec(key);
+  // 新的上傳傳到底層檔案庫的暫存位置（blob/up/會員/…）；舊的位置（locker/會員/…）留著，更新當下正在傳的檔案才接得完。
+  const m = new RegExp(`^(?:${lockerDir(owner)}|${blobTempDir(owner)})/([\\w-]{6,40})\\.\\w{1,8}$`).exec(key);
   return m?.[1] ?? fail(400, "invalid_upload", "上傳參數不正確");
 }
 async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number }> {
@@ -617,7 +751,7 @@ export async function startLockerUpload(env: Env, db: D1Database, f: { owner: st
   if (dup && f.reuse) return { key: "", uploadId: "", chunkBytes: 0, id: dup.id };
   if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind, dup));
   const mime = f.mime || "application/octet-stream";
-  const key = `${lockerDir(f.owner)}/${lockerId()}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;
+  const key = `${env.PREVIEW === "1" ? lockerDir(f.owner) : blobTempDir(f.owner)}/${lockerId()}.${extOf(name, mime).replace(/[^\w]/g, "") || "bin"}`;
   const up = await bucket.createMultipartUpload(key, { httpMetadata: { contentType: mime } });
   return { key, uploadId: up.uploadId, chunkBytes: LOCKER_CHUNK_MB * MB };
 }
@@ -640,13 +774,33 @@ export async function finishLockerUpload(env: Env, db: D1Database, f: Omit<NewFi
     const mime = f.mime || "application/octet-stream";
     const kind0 = lockerKindOf(mime, name);
     const kind = kind0 === "image" ? "file" : kind0;
-    await db
-      .prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, '', NULL, ?, 0)")
-      .bind(id, f.owner, f.folderId ?? "", kind, name, f.key, mime, bytes, bytes, f.width ?? 0, f.height ?? 0, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.by.sub, f.by.name.slice(0, 50), f.level ?? LOCKER_LEVEL_DEFAULT)
-      .run();
+    const cols = [id, f.owner, f.folderId ?? "", kind, name, mime, f.width ?? 0, f.height ?? 0, Math.max(0, Math.round(f.durationSec ?? 0)), kind === "video" && !f.compressed ? "pending" : "", f.source, f.by.sub, f.by.name.slice(0, 50), f.level ?? LOCKER_LEVEL_DEFAULT] as const;
+    if (!f.key.startsWith("blob/up/")) {
+      // 更新前就開始傳的檔案：照舊存在會員自己的位置。
+      await db
+        .prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending) VALUES (?1, ?2, ?3, ?4, ?5, ?15, NULL, ?6, ?16, ?16, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, NULL, '', NULL, ?14, 0)")
+        .bind(...cols, f.key, bytes)
+        .run();
+      return id;
+    }
+    // 收進底層檔案庫（杜杜龍 2026-12-19 第四批）：全站已經有同一份內容就共用那一份，剛傳的這份登記成功後刪掉。
+    const got = (await adoptBlob(bucket, db, f.key, mime, f.by.sub)) ?? fail(400, "invalid_upload", "上傳沒有完成，請再試一次");
+    const insert = (hash: string) =>
+      db
+        .prepare(
+          `INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes, bytes_before, width, height, duration_sec, compress, source, src_ref, created_by, created_name, content_hash, body, taken_at, level, level_pending, blob_hash)
+           SELECT ?1, ?2, ?3, ?4, ?5, b.r2_key, b.thumb_key, ?6, b.bytes, b.bytes, ?7, ?8, ?9, ?10, ?11, NULL, ?12, ?13, b.hash, '', NULL, ?14, 0, b.hash FROM file_blobs b WHERE b.hash = ?15`,
+        )
+        .bind(...cols, hash)
+        .run();
+    let res = await insert(got.row.hash);
+    if (!res.meta?.changes && got.spare && (await reviveBlob(db, { hash: got.row.hash, spare: got.spare, bytes: bytes, mime, by: f.by.sub }))) res = await insert(got.row.hash); // 極少見：全站最後一份剛好在這一瞬間被刪掉，用剛傳的這份補回去
+    if (got.spare) await dropSpare(bucket, db, got.spare);
+    if (!res.meta?.changes) fail(400, "invalid_upload", "上傳沒有完成，請再試一次");
     return id;
   } catch (e) {
-    await bucket.delete(f.key).catch(() => undefined);
+    if (f.key.startsWith("blob/up/")) await dropSpare(bucket, db, f.key);
+    else await bucket.delete(f.key).catch(() => undefined);
     throw e;
   }
 }
@@ -691,20 +845,30 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
     .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending, duration_sec) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0, ytInfo?.seconds ?? 0)
     .run();
-  return res.meta?.changes ? id : null;
+  if (!res.meta?.changes) return null;
+  // 分類（兩邊共用，杜杜龍 2026-12-19）：網址看得出來的直接定；社群媒體、Canva 交給背景看內容（core/link-type.ts）。
+  await db.batch(linkStartStmts(db, id, u.href)).catch(() => undefined);
+  return id;
 }
 
 /** 刪除檔案（連同雲端儲存裡的主檔與縮圖）。 */
 export async function deleteItems(env: Env, db: D1Database, rows: { id: string; r2_key: string | null; thumb_key: string | null }[]): Promise<void> {
   for (const r of rows) {
+    // 檔案本體放在底層檔案庫的（blob_hash 有值，杜杜龍 2026-12-19）：可能還有別的項目、舊版、回收桶在用，只能「放掉」，數到沒人用才會真的刪。
+    const blob = (await db.prepare("SELECT blob_hash FROM locker_items WHERE id = ?").bind(r.id).first<{ blob_hash: string | null }>().catch(() => null))?.blob_hash ?? null;
     await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
     // 逐字稿一起刪（杜杜龍 2026-12-16）
     await db.batch([db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(r.id), db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(r.id)]).catch(() => undefined);
     // 還沒轉完的聲音段也一起刪（YouTube 影片的逐字稿用；杜杜龍 2026-12-17）
     const audio = await db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
-    if (env.MEDIA) for (const a of audio.results) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
+    // 聲音段可能直接指著檔案本體（MP3 不另外切檔）；本體在底層檔案庫的絕不在這裡刪（交給下面的 releaseBlob）。
+    if (env.MEDIA) for (const a of audio.results) if (!a.r2_key.startsWith("blob/")) await env.MEDIA.delete(a.r2_key).catch(() => undefined);
     await db.prepare("DELETE FROM locker_transcript_audio WHERE item_id = ?").bind(r.id).run().catch(() => undefined);
-    if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k) await env.MEDIA.delete(k).catch(() => undefined);
+    if (blob) {
+      await releaseBlob(env, db, blob);
+      // 以前另外存在會員位置的縮圖（不是跟著內容走的那一張）一起刪。
+      if (env.MEDIA && r.thumb_key && !r.thumb_key.startsWith("blob/")) await env.MEDIA.delete(r.thumb_key).catch(() => undefined);
+    } else if (env.MEDIA) for (const k of [r.r2_key, r.thumb_key]) if (k && !k.startsWith("blob/")) await env.MEDIA.delete(k).catch(() => undefined);
   }
 }
 

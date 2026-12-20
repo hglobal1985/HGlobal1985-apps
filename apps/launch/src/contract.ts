@@ -18,3 +18,4 @@ export * from "./contract/transcribe.ts";
 export * from "./contract/glossary.ts";
 export * from "./contract/tr-edits.ts";
 export * from "./contract/chat.ts";
+export * from "./contract/files.ts";

@@ -10,6 +10,8 @@
  *   公開的檔案通知裡寫檔名；「團隊」「寰宇白金以上」的只說「有新內容」、不寫檔名（不洩漏看不到的人不該知道的名稱）；
  *   「私密」「有連結的人」不通知。同一位作者 12 小時內的新內容併成一則。
  */
+import { FM_OWNER } from "../contract/files.ts";
+import { isFileManager } from "../core/files-access.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, notifyMerged, readJson, requireMember, type Ctx } from "../core/base.ts";
 import type { D1Database } from "../d1.ts";
@@ -81,7 +83,7 @@ export const channelRoutes: [string, RegExp, Handler][] = [
         return { ...(await channelState(ctx, it.owner_sub, it.id)), liked: on };
       }
       const s = requireMember(ctx);
-      if (it.level === "private" && it.owner_sub !== s.sub) fail(403, "forbidden", "這是主人的私密檔案");
+      if (it.level === "private" && it.owner_sub !== s.sub && !(it.owner_sub === FM_OWNER && (await isFileManager(ctx)))) fail(403, "forbidden", "這是主人的私密檔案");
       const had = await ctx.db.prepare("DELETE FROM locker_item_likes WHERE item_id = ? AND member_sub = ?").bind(it.id, s.sub).run();
       if (!had.meta?.changes) await ctx.db.prepare("INSERT OR IGNORE INTO locker_item_likes (item_id, member_sub) VALUES (?, ?)").bind(it.id, s.sub).run();
       return channelState(ctx, it.owner_sub, it.id);
