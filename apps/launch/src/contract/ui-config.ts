@@ -213,6 +213,35 @@ export function shareMessage(s: ShareSettings, url: string, parts: ShareParts = 
   return `${shareTitleLine(s, parts)}\n\n${s.linkLead}\n${url}`;
 }
 
+/**
+ * 教材（影片、音檔、章節）的分享標題（杜杜龍 2026-12-19 統一格式）：「課程名稱 – 教材名稱 – 上台者獎銜」，例：
+ * 「銅章會議2026年12月 – 如何分享與結單空氣清淨機＆淨水器 – 盧映臻創辦人白金」。
+ * 分享選單的第一行、LINE 預覽卡的標題都用這一個（og.ts 的 lessonCard、lib/share.ts 的 shareLesson），不可另寫。
+ * 不加系列、區塊、站名；空白的段落略過、重複的只留一個；多位上台者用「、」接。
+ */
+export const LESSON_SHARE_SEP = " – ";
+export type ShareSharer = { name?: string | null; shown?: string | null; rankName?: string | null };
+export function shareSharersText(list: ShareSharer[]): string {
+  const out: string[] = [];
+  for (const x of list) {
+    const n = ((x.shown ?? "").trim() || (x.name ?? "").trim());
+    if (!n) continue;
+    const t = `${n}${(x.rankName ?? "").trim()}`;
+    if (!out.includes(t)) out.push(t);
+  }
+  return out.join("、");
+}
+export function lessonShareLine(courseTitle: string, lessonTitle: string, sharers: ShareSharer[] = []): string {
+  const names: string[] = [];
+  for (const p of [courseTitle, lessonTitle, shareSharersText(sharers)]) {
+    const t = (p ?? "").trim();
+    if (t && !names.includes(t)) names.push(t);
+  }
+  return names.join(LESSON_SHARE_SEP);
+}
+/** 教材分享選單的整段文字：第一行（lessonShareLine）、空一行、引導文字、網址。 */
+export const lessonShareMessage = (s: ShareSettings, url: string, line: string): string => `${line || s.emptyLine}\n\n${s.linkLead}\n${url}`;
+
 /** 首頁「推薦課程」的規則。 */
 export type RecommendRules = {
   /** myCenter＝只推薦我的中心（總部主辦的另依 includeHq）；all＝不分中心。 */

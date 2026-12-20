@@ -1,6 +1,10 @@
 import { centerKey } from "./central.ts";
-import type { D1Database } from "./d1.ts";
-import { DEFAULT_SHARE_SETTINGS, type ShareSettings } from "./contract.ts";
+import type { D1Database, Env } from "./d1.ts";
+import { DEFAULT_SHARE_SETTINGS, lessonShareLine, type ShareSettings } from "./contract.ts";
+import { ytThumbOf } from "./core/course-admin.ts";
+import { autoSharerInfo, nameKey as sharerKey } from "./core/sharers.ts";
+import { parseExtraSharers } from "./core/course-fields.ts";
+import { ranks } from "./core/base.ts";
 import { HQ_SLUG, RESERVED_SLUGS, urlNameVariants } from "./short-links.ts";
 import { loadConfig } from "./ui-config.ts";
 import { recipeByShortPath } from "./recipes.ts";
@@ -113,6 +117,41 @@ async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ s
   return cur ? { slug: cur.slug, kind: old.kind, value: old.value } : null;
 }
 
+/**
+ * 教材分享網址（課程網址?教材永久編號，例 /15-Percent/202612?3；舊的 ?lesson=教材id 也認得）的預覽卡（杜杜龍 2026-12-19）：
+ * 標題＝「課程 – 教材 – 上台者獎銜」（contract 的 lessonShareLine，和分享文字第一行同一個）；
+ * 圖＝這一個教材的封面（和畫面同一套順位：手動上傳＞影片固定縮圖（指定的那一格或自動截圖）＞YouTube 縮圖），都沒有才用課程封面。
+ * 網址沒帶教材編號、找不到教材、是區塊標題：回 null＝照課程的預覽卡。
+ */
+async function lessonCard(db: D1Database, env: Env | undefined, courseId: string, courseTitle: string, url: URL): Promise<{ title: string; image: string | null; query: string } | null> {
+  const first = url.search.slice(1).split("&")[0] ?? "";
+  const byId = url.searchParams.get("lesson");
+  const no = /^\d{1,6}$/.test(first) ? Number(first) : 0;
+  if (!no && !byId) return null;
+  const cols = "l.id, l.title, l.kind, l.sharer, l.sharer_rank, l.extra_sharers, l.media_type, l.media_ref, l.cover_key, l.frame_key, l.art_version";
+  type L = { id: string; title: string; kind: string; sharer: string; sharer_rank: string; extra_sharers: string; media_type: string; media_ref: string | null; cover_key: string | null; frame_key: string | null; art_version: number };
+  let l: L | null = null;
+  if (no) {
+    l = await db.prepare(`SELECT ${cols} FROM lesson_share_nos n JOIN lessons l ON l.id = n.lesson_id WHERE n.course_id = ? AND n.no = ? AND l.course_id = ?`).bind(courseId, no, courseId).first<L>().catch(() => null);
+    // 還沒配過永久編號的課：編號＝畫面上的序號（不含區塊標題），和 share-nos.ts 第一次配號的規則一樣。
+    if (!l && !(await db.prepare("SELECT 1 AS x FROM lesson_share_nos WHERE course_id = ? LIMIT 1").bind(courseId).first().catch(() => null)))
+      l = await db.prepare(`SELECT ${cols} FROM lessons l WHERE l.course_id = ? AND l.kind <> 'section' AND l.is_full = 0 ORDER BY l.position LIMIT 1 OFFSET ?`).bind(courseId, no - 1).first<L>().catch(() => null);
+  } else l = await db.prepare(`SELECT ${cols} FROM lessons l WHERE l.id = ? AND l.course_id = ?`).bind(byId, courseId).first<L>().catch(() => null);
+  if (!l || l.kind === "section") return null;
+  const people = [{ name: l.sharer, rank: l.sharer_rank }, ...parseExtraSharers(l.extra_sharers).map((x) => ({ name: x.name, rank: x.rank }))].filter((x) => x.name.trim());
+  // 獎銜：教材手動指定的優先；沒指定就用已綁定會員／預設基本資料的（和畫面同一套，autoSharerInfo）。讀不到就只寫名字。
+  const [rankMap, auto] = await Promise.all([ranks(db).catch(() => new Map<string, { name: string }>()), env && people.length ? autoSharerInfo(db, env, people.map((x) => x.name)).catch(() => new Map<string, { rankName: string; legal?: string }>()) : Promise.resolve(new Map<string, { rankName: string; legal?: string }>())]);
+  const sharers = people.map((x) => ((a) => ({ name: x.name, shown: a?.legal, rankName: rankMap.get(x.rank)?.name || (!x.rank && a?.rankName) || "" }))(auto.get(sharerKey(x.name.trim()))));
+  const yt = ytThumbOf(l.media_type, l.media_ref);
+  const image = l.cover_key ? pubImage(url.origin, l.cover_key, l.art_version) : l.frame_key ? pubImage(url.origin, l.frame_key, 0) : yt ? yt.replace("/mqdefault.jpg", "/hqdefault.jpg") : null;
+  return { title: lessonShareLine(courseTitle, l.title, sharers), image, query: no ? `?${no}` : `?lesson=${encodeURIComponent(l.id)}` };
+}
+/** 課程的預覽卡套上教材（有的話）：標題、圖、網址換成教材的。 */
+async function withLesson(db: D1Database, env: Env | undefined, m: ShareMeta, courseId: string, courseTitle: string, url: URL | undefined): Promise<ShareMeta> {
+  const lc = url ? await lessonCard(db, env, courseId, courseTitle, url).catch(() => null) : null;
+  return lc ? { ...m, title: lc.title, url: `${m.url}${lc.query}`, image: lc.image ?? m.image } : m;
+}
+
 /** 短網址的分享預覽：中心＝中心的預覽卡片；分類／系列＝標題 {名稱}＋站名、備註是隨機學習金句。找不到短網址回 null。 */
 export async function shortLinkMeta(db: D1Database, slug: string, origin: string): Promise<ShareMeta | null> {
   const row = await slugRow(db, slug);
@@ -135,39 +174,39 @@ export async function shortLinkMeta(db: D1Database, slug: string, origin: string
 }
 
 /** 課程專屬網址（/中心縮寫或 hq/編號）的分享預覽：標題與備註跟「主辦中心」的預覽卡片一致（總部主辦用總部名稱），圖用課程封面。找不到回 null。 */
-export async function courseUrlMeta(db: D1Database, slug: string, name: string, origin: string): Promise<ShareMeta | null> {
+export async function courseUrlMeta(db: D1Database, slug: string, name: string, origin: string, url?: URL, env?: Env): Promise<ShareMeta | null> {
   // 中心縮寫（照設定的大小寫顯示、輸入不分大小寫）或總部的 hq。
   const hq = slug.toLowerCase() === HQ_SLUG;
   // 素材的第二層網址：/系列縮寫/素材名稱（改名前的舊名稱也認得）。
   const serRow = hq ? null : await slugRow(db, slug, "series");
   if (serRow) {
     const m =
-      (await db.prepare("SELECT mat_url AS n, title AS t, host_unit AS h, host_center_key AS hk, COALESCE(cover_key, edm_key) AS k, art_version AS v FROM courses WHERE series = ? AND mat_url = ? COLLATE NOCASE AND status = 'published'").bind(serRow.value, name).first<{ n: string; t: string; h: string; hk: string | null; k: string | null; v: number }>()) ??
-      (await db.prepare("SELECT c.mat_url AS n, c.title AS t, c.host_unit AS h, c.host_center_key AS hk, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM material_url_aliases a JOIN courses c ON c.id = a.course_id WHERE a.series = ? AND a.name = ? COLLATE NOCASE AND c.status = 'published'").bind(serRow.value, name).first<{ n: string; t: string; h: string; hk: string | null; k: string | null; v: number }>());
+      (await db.prepare("SELECT id, mat_url AS n, title AS t, host_unit AS h, host_center_key AS hk, COALESCE(cover_key, edm_key) AS k, art_version AS v FROM courses WHERE series = ? AND mat_url = ? COLLATE NOCASE AND status = 'published'").bind(serRow.value, name).first<{ id: string; n: string; t: string; h: string; hk: string | null; k: string | null; v: number }>()) ??
+      (await db.prepare("SELECT c.id AS id, c.mat_url AS n, c.title AS t, c.host_unit AS h, c.host_center_key AS hk, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM material_url_aliases a JOIN courses c ON c.id = a.course_id WHERE a.series = ? AND a.name = ? COLLATE NOCASE AND c.status = 'published'").bind(serRow.value, name).first<{ id: string; n: string; t: string; h: string; hk: string | null; k: string | null; v: number }>());
     if (!m) return null;
     const S = await shareCfg(db);
-    return { title: titleOf(S, m.t), description: await describe(db, S), url: `${origin}/${serRow.slug}/${m.n}`, image: pubImage(origin, m.k, m.v) };
+    return withLesson(db, env, { title: titleOf(S, m.t), description: await describe(db, S), url: `${origin}/${serRow.slug}/${m.n}`, image: pubImage(origin, m.k, m.v) }, m.id, m.t, url);
   }
   const center = hq ? null : await slugRow(db, slug, "center");
   if (!hq && !center) return null;
   const vs = urlNameVariants(name);
-  const cols = "SELECT url_name AS n, title AS t, COALESCE(cover_key, edm_key) AS k, art_version AS v FROM courses WHERE";
+  const cols = "SELECT id, url_name AS n, title AS t, COALESCE(cover_key, edm_key) AS k, art_version AS v FROM courses WHERE";
   const c = await (center
     ? db.prepare(`${cols} host_center_key = ? AND url_name COLLATE NOCASE IN (${vs.map(() => "?").join(",")}) AND status = 'published'`).bind(centerKey(center.value), ...vs)
     : db.prepare(`${cols} host_center_key IS NULL AND url_name COLLATE NOCASE IN (${vs.map(() => "?").join(",")}) AND status = 'published'`).bind(...vs)
-  ).first<{ n: string; t: string; k: string | null; v: number }>();
+  ).first<{ id: string; n: string; t: string; k: string | null; v: number }>();
   let hit = c;
   if (!hit) {
     // 改名前的舊網址（別名）：預覽照常給，網址用目前的新網址。
     hit = await db
-      .prepare(`SELECT c.url_name AS n, c.title AS t, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM course_url_aliases a JOIN courses c ON c.id = a.course_id WHERE a.scope = ? AND a.url_name COLLATE NOCASE IN (${vs.map(() => "?").join(",")}) AND c.status = 'published' AND c.url_name IS NOT NULL`)
+      .prepare(`SELECT c.id AS id, c.url_name AS n, c.title AS t, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM course_url_aliases a JOIN courses c ON c.id = a.course_id WHERE a.scope = ? AND a.url_name COLLATE NOCASE IN (${vs.map(() => "?").join(",")}) AND c.status = 'published' AND c.url_name IS NOT NULL`)
       .bind(center ? centerKey(center.value) : "", ...vs)
-      .first<{ n: string; t: string; k: string | null; v: number }>()
+      .first<{ id: string; n: string; t: string; k: string | null; v: number }>()
       .catch(() => null);
   }
   if (!hit) return null;
   const S = await shareCfg(db);
-  return { title: titleOf(S, hit.t), description: await describe(db, S), url: `${origin}/${center ? center.slug : HQ_SLUG}/${hit.n}`, image: pubImage(origin, hit.k, hit.v) };
+  return withLesson(db, env, { title: titleOf(S, hit.t), description: await describe(db, S), url: `${origin}/${center ? center.slug : HQ_SLUG}/${hit.n}`, image: pubImage(origin, hit.k, hit.v) }, hit.id, hit.t, url);
 }
 
 /**
@@ -200,7 +239,7 @@ export async function defaultShareMeta(db: D1Database, url: URL): Promise<ShareM
   return { title, description: await describe(db, S), url: `${url.origin}${url.pathname}${url.search}`, image: pubImage(url.origin, null, null) };
 }
 
-export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareMeta | null> {
+export async function resolveShareMeta(db: D1Database, url: URL, env?: Env): Promise<ShareMeta | null> {
   const origin = url.origin;
   const path = url.pathname;
   const rcp = /^\/recipe\/([a-z0-9]{6,16})$/.exec(path);
@@ -214,7 +253,7 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
   if (short && (short[1]!.toLowerCase() === HQ_SLUG || !RESERVED_SLUGS.has(short[1]!.toLowerCase()))) return shortLinkMeta(db, short[1]!, origin); // /hq＝寰宇總部中心頁（杜杜龍 2026-12-09）
   const courseUrl = /^\/([A-Za-z0-9-]{2,30})\/([A-Za-z0-9-]{1,80})$/.exec(path);
   const first = courseUrl?.[1]?.toLowerCase() ?? "";
-  if (courseUrl && (first === HQ_SLUG || !RESERVED_SLUGS.has(first)) && first !== "series") return courseUrlMeta(db, courseUrl[1]!, courseUrl[2]!, origin);
+  if (courseUrl && (first === HQ_SLUG || !RESERVED_SLUGS.has(first)) && first !== "series") return courseUrlMeta(db, courseUrl[1]!, courseUrl[2]!, origin, url, env);
 
   if (path === "/courses") {
     const center = clip(url.searchParams.get("center"));
@@ -257,7 +296,8 @@ export async function resolveShareMeta(db: D1Database, url: URL): Promise<ShareM
     if (lesson && !l) return null;
     const S = await shareCfg(db);
     // 單堂課程與章節的預覽：標題用「課程名稱」（杜杜龍 2026-11-26），不再用主辦中心名稱。
-    return { title: titleOf(S, c.t), description: await describe(db, S), url: `${origin}${path}`, image: pubImage(origin, c.k, c.v) };
+    const meta = { title: titleOf(S, c.t), description: await describe(db, S), url: `${origin}${path}`, image: pubImage(origin, c.k, c.v) };
+    return course ? withLesson(db, env, meta, courseId, c.t, url) : meta;
   }
   return null;
 }
