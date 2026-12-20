@@ -19,7 +19,7 @@ import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, Button, NoticeBox, Pill, Section, SheetRow } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
-import { StaticRankBadge } from "@/features/rank-badge";
+import { StaticRankBadge, capOverlayBadgeWidth } from "@/features/rank-badge";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
@@ -346,7 +346,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
           <MemberAvatar sub={cm.authorSub} size={isReply ? 48 : 58} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={isReply ? 48 : 58} />} />
           {cm.authorBadge ? (
             <View pointerEvents="none" style={{ position: "absolute", top: -Math.round((isReply ? 22 : 26) * 0.2), right: -Math.round((isReply ? 22 : 26) * 0.2) }}>
-              <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={isReply ? 22 : 26} maxHeight={isReply ? 30 : 36} />
+              <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={capOverlayBadgeWidth(isReply ? 22 : 26, isReply ? 22 : 26, cm.authorBadgeArt)} maxHeight={isReply ? 30 : 36} />
             </View>
           ) : null}
         </View>

@@ -14,6 +14,7 @@ import { AppText, Button, Icon, OutlinePill, PillRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { emailFormatOk, emailTypoHint, realEmail } from "../../../../launch/src/contract/email";
 
 /**
  * 會員基本資料欄位模組（杜杜龍 2026-12-10：「代填會員資料」面板做成模組，會員自己的「會員基本資料」也共用這一份）。
@@ -37,8 +38,11 @@ export type MemberKey = keyof MemberVals;
  * 後端 central-member.ts 的 profileGaps（自動彈出提醒）要跟這裡一致。
  * 中心只有系統是寰宇才需要填（非寰宇會自動「無」）。hglobalSystems 讀不到時中心一律要填。
  */
-export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string; /** 「如何得知此 App？」本身必填（杜杜龍 2026-12-14：三種身份都必填）＋目前的選項。 */ required?: boolean; value?: string } | null }): MissKey[] {
+export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSystems: string[]; /** 勾了「安麗新朋友」（串接指令 2026-12-14.1）：unknown＝專用值「不知道」、referral＝「如何得知此 App？」目前的選項。 */ newcomer?: { unknown: string; referral: string } | null; /** 選的選項要補充說明（朋友介紹、Line群組）時：needed＝要填、detail＝目前內容。 */ refDetail?: { needed: boolean; detail: string; /** 「如何得知此 App？」本身必填（杜杜龍 2026-12-14：三種身份都必填）＋目前的選項。 */ required?: boolean; value?: string } | null; /** 目前的 Email（表單上的值）；不給＝這個表單沒有 Email 欄（例如代填面板），不檢查。 */ email?: string | null }): MissKey[] {
   const out: MissKey[] = [];
+  // Email 有填但格式不對：三種身份都擋下（選填也不能存錯的）。
+  const badFormat = opts.email !== undefined && !!(opts.email ?? "").trim() && !emailFormatOk(opts.email ?? "");
+  if (badFormat) out.push("email");
   // 非安麗會員：全部選填（杜杜龍 2026-12-14），什麼都不必填。
   if (!opts.amway) return out;
   if (!v.legal.trim()) out.push("legal");
@@ -52,6 +56,8 @@ export function memberMissing(v: MemberVals, opts: { amway: boolean; hglobalSyst
   // 安麗會員消費者：加入年份、上手白金、上手鑽石（系統、中心已隱藏，杜杜龍 2026-12-14）；安麗事業經營者：全部必填，職業/職稱也是。
   for (const k of (nc ? ["join", "plat", "diam"] : ["title", "join", "rank", "system", "plat", "diam", "amg"]) as MemberKey[]) if (!v[k].trim()) out.push(k);
   if (!nc && hg && !v.center.trim()) out.push("center");
+  // Email（杜杜龍 2026-12-20）：安麗事業經營者必填，格式要對、不能是 Apple 代轉信箱；其他兩種身份選填。後端 profileGaps 一致。
+  if (!nc && !badFormat && opts.email !== undefined && !realEmail(opts.email)) out.push("email");
   // 「如何得知此 App？」本身只有安麗新朋友必填（中央 newcomer.fields）；其他狀態和職稱一樣可不填。
   if (nc && !nc.referral.trim() && !refMiss) out.push("ref");
   return out;
@@ -61,10 +67,10 @@ export type Identity = "amway" | "newcomer" | "non";
 // 身份名稱（杜杜龍 2026-12-14 改名：安麗會員→安麗事業經營者、安麗新朋友→安麗會員消費者；程式代號 amway／newcomer 不變）。
 const ID_LABEL: Record<Identity, string> = { amway: "安麗事業經營者", newcomer: "安麗會員消費者", non: "非安麗會員" };
 /** 必填沒填的欄位代號：會員資料欄位＋「如何得知此 App？」（ref）。 */
-export type MissKey = MemberKey | "ref" | "refDetail";
+export type MissKey = MemberKey | "ref" | "refDetail" | "email";
 
 /** 欄位中文名稱（儲存時紅字列出哪些沒填，杜杜龍 2026-12-12）。amg 的名稱以中央給的為準，呼叫端可覆蓋。 */
-export const MEMBER_KEY_LABEL: Record<MissKey, string> = { ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "我的獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
+export const MEMBER_KEY_LABEL: Record<MissKey, string> = { email: "Email", ref: "如何得知此 App？", refDetail: "哪一位朋友／哪一個群組", legal: "真實姓名", title: "職業/職稱", rank: "我的獎銜", system: "系統", center: "中心", plat: "上手白金", diam: "上手鑽石", amg: "會後會小組白金領導人", join: "加入安麗年份" };
 
 const NONE = "無";
 /** 專用值「不知道」（安麗新朋友用；以中央 newcomer.unknown_value 為準，這只是讀不到時的備用）。 */
@@ -563,6 +569,72 @@ function NameSug({ value, pool, label, onPick, center = "" }: { value: string; p
   );
 }
 
+/** Email 欄位的參數（杜杜龍 2026-12-20）：value＝表單上的值；known＝系統已經拿到的真 Email（登入帶來的或已存的），有就先反灰鎖住。 */
+export type EmailProps = { value: string; known: string; onChange: (v: string) => void; required: boolean };
+
+/**
+ * Email 欄位（杜杜龍 2026-12-20）：
+ * - 系統已經拿到真的 Email（Google 登入信箱、已存的聯絡信箱）：反灰顯示，要按右邊「修改」才能改。
+ * - 還沒拿到（Apple 隱藏信箱、LINE 沒給 Email）：直接顯示「請輸入 Email」輸入框。
+ * - 安麗事業經營者必填（欄名「Email」），其他兩種身份選填（欄名「Email（選填）」）。
+ * - 打錯常見網域（gmial.com…）時下面出現「你是不是要輸入 …？」，點一下就改好。
+ */
+function EmailField({ e, bad, onFocusChange }: { e: EmailProps; bad?: boolean; onFocusChange?: (on: boolean) => void }) {
+  const { c } = useTheme();
+  const filled = useFilledStyle();
+  const [editing, setEditing] = useState(false);
+  const locked = !editing && !!e.known && e.value.trim().toLowerCase() === e.known.trim().toLowerCase();
+  const v = e.value.trim();
+  const hint = !locked && v ? emailTypoHint(v) : null;
+  const wrong = !locked && !!v && !emailFormatOk(v);
+  const label = e.required ? "Email" : "Email（選填）";
+  return (
+    <View style={{ gap: 4 }}>
+      <FieldBox
+        label={label}
+        bad={bad || wrong}
+        corner={
+          locked ? (
+            <Pressable onPress={() => setEditing(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="修改 Email" style={[styles.reselect, { minHeight: 22, paddingHorizontal: 8, borderColor: c.accent, backgroundColor: c.surface }]}>
+              <Icon name="create-outline" size={14} color={c.accentText} />
+              <Text style={{ fontWeight: "800", fontSize: 13, lineHeight: 16, color: c.accentText }}>修改</Text>
+            </Pressable>
+          ) : null
+        }
+      >
+        {locked ? (
+          <Text numberOfLines={1} style={[type.body, styles.input, { color: c.textMuted, lineHeight: 30 }]} accessibilityState={{ disabled: true }}>
+            {e.value}
+          </Text>
+        ) : (
+          <TextInput
+            {...NO_AUTOFILL}
+            value={e.value}
+            onChangeText={(x) => e.onChange(x.replace(/\s+/g, "").slice(0, 254))}
+            onFocus={() => onFocusChange?.(true)}
+            onBlur={() => onFocusChange?.(false)}
+            autoFocus={editing}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            inputMode="email"
+            placeholder="請輸入 Email"
+            placeholderTextColor={c.textMuted}
+            accessibilityLabel={label}
+            style={[type.body, styles.input, { ...(e.value ? filled : null), outlineStyle: "none" } as never]}
+          />
+        )}
+      </FieldBox>
+      {wrong ? <AppText variant="caption" style={{ color: c.warning, fontWeight: "800" }}>Email 格式不正確</AppText> : null}
+      {hint ? (
+        <Pressable onPress={() => e.onChange(hint)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`改成 ${hint}`}>
+          <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>你是不是要輸入 {hint}？（點一下改好）</AppText>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function MemberFields({
   vals: v,
   start,
@@ -583,6 +655,7 @@ export function MemberFields({
   nonAmwayLabel = "非安麗會員",
   newcomer,
   identity,
+  email,
 }: {
   vals: MemberVals;
   /** 原本（已儲存）的值：判斷會後會是否跟著上手白金、取消「無」時的還原。 */
@@ -621,6 +694,8 @@ export function MemberFields({
    * ask＝一打開先顯示三選一（安麗會員／安麗新朋友／非安麗會員），選了才出現對應的欄位；nonLocked＝「非安麗會員」灰色不能選（代填時）。
    */
   identity?: { ask: boolean; onPick: (id: Identity) => void; nonLocked?: boolean };
+  /** Email 欄位（杜杜龍 2026-12-20，會員自己的面板才給；代填面板不給＝不顯示）。放在真實姓名下面。 */
+  email?: EmailProps;
 }) {
   const { c } = useTheme();
   const filledStyle = useFilledStyle();
@@ -881,6 +956,7 @@ export function MemberFields({
         {identity || stack ? null : nonAmwayBox}
       </View>
       {!identity && stack ? nonAmwayBox : null}
+      {email ? <EmailField e={email} bad={isBad("email")} /> : null}
       {referral}
       {nc ? (
         // 安麗新朋友：基本資料（加入年份、系統、中心強制同一列）＋帶我認識安麗的人；獎銜、會後會隱藏；職業/職稱在最下面。

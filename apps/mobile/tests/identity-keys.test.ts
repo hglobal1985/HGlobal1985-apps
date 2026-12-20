@@ -9,12 +9,12 @@ const sent = (o: { amway: boolean; newcomer: boolean; refOpen: boolean }) => ALL
 test("安麗會員消費者：獎銜、會後會、會員編號、系統、中心不送（保留原值）", () => {
   const s = sent({ amway: true, newcomer: true, refOpen: true });
   for (const k of ["rank", "after_meeting_group", "member_number", "education_system", "education_center"] as ProfileKey[]) assert.ok(!s.includes(k), k);
-  for (const k of ["job_title", "join_date", "upline_platinum", "upline_diamond", "app_referral"] as ProfileKey[]) assert.ok(s.includes(k), k);
+  for (const k of ["job_title", "contact_email", "join_date", "upline_platinum", "upline_diamond", "app_referral"] as ProfileKey[]) assert.ok(s.includes(k), k);
 });
 
 test("非安麗會員：所有安麗欄位都不送（保留原值）", () => {
   const s = sent({ amway: false, newcomer: false, refOpen: false });
-  assert.deepEqual(s.sort(), ["display_name", "job_title", "legal_name"]);
+  assert.deepEqual(s.sort(), ["contact_email", "display_name", "job_title", "legal_name"]);
 });
 
 test("安麗事業經營者：全部欄位都可以送", () => {
