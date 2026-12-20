@@ -463,9 +463,9 @@
 - **每天分鐘數**＝依獎銜（取達到的最高一級）＋年資等級 × 每年加碼＋特殊會員加碼（`transcribeQuota`，`core/locker-transcribe.ts`）。預設：15% 以上 1 分鐘，每多一階 +2，白金以上每多一階 +5；每多一年（等級 +1）+1 分鐘。獎銜沒有對應任何一級＝不能用（年資不會單獨開通）。台灣時間 0 點換日。
 - **特殊會員加碼**：資料表 `transcribe_overrides`，`extra_min` 0＝無限量使用、正數＝每天多幾分鐘。寰宇創辦人（`isFounder`）固定無限量。杜杜龍與王儷凱已設為無限量（直接寫在資料庫，不放進公開程式庫）。
 - **後台**：設定 › Line儲存櫃 › 「AI 逐字稿額度」（`app/admin/transcribe-quota.tsx`，超級管理員）：各獎銜分鐘數（可新增、移除）、每多一年加幾分鐘（存在畫面設定 `app.transcribeTiers`、`app.transcribeYearMin`，整頁一個儲存鈕）、特殊會員名單（每一位按儲存就生效）。
-- **怎麼轉**：一段 1 分鐘。影片與大音檔用 Cloudflare 影片處理（`env.VIDEO`，`mode: "audio"`）取出那 1 分鐘的聲音；4MB 以內的音檔整個直接送。轉文字用 Workers AI 的 Whisper（「AI 中心」的逐字稿模型，預設 `whisper-large-v3-turbo`），帶提示讓它寫繁體中文。**Claude 不能聽聲音，所以這裡不走 Claude。**
+- **怎麼轉**：一段 1 分鐘。**影片先用自己的取聲音程式**（`core/audio-extract.ts` 的 `ownAudioPart`：照影片目錄把 AAC 聲音直接搬出來，免費、不限大小、不重新壓縮；段數照影片真正的長度，杜杜龍 2026-12-20「雲頻道逐字稿改用自己的程式」），讀不懂的格式（聲音不是 AAC 等）才退回 Cloudflare 影片處理（`env.VIDEO`，`mode: "audio"`）；大 MP3 照檔案內容直接切段；4MB 以內的音檔整個直接送。轉文字用 Workers AI 的 Whisper（「AI 中心」的逐字稿模型，預設 `whisper-large-v3-turbo`），帶提示讓它寫繁體中文。**Claude 不能聽聲音，所以這裡不走 Claude。**
 - **扣分鐘**：轉好一段才扣一段（最後一段不滿 1 分鐘只扣實際秒數），不看前端送來的長度。當天分鐘數用完或網站 AI 免費額度用完＝狀態「暫停」，排程（每 10 分鐘）隔天自動接著做；同一段連續失敗 5 次＝「失敗」，上傳者可按「再試一次」。
-- **限制**：檔案超過 100MB 不能轉（Cloudflare 影片處理的上限）。刪除檔案時逐字稿一起刪（`deleteItems`）。
+- **限制**：超過 100MB 的檔案，只要自己的程式讀得懂（AAC 的 MP4／MOV／M4A、MP3）就能轉（杜杜龍 2026-12-20 取消 100MB 限制）；讀不懂又超過 100MB 才不能轉（Cloudflare 影片處理的上限）。刪除檔案時逐字稿一起刪（`deleteItems`）。
 - 資料表（migration 0267）：`locker_transcripts`（每個檔案一筆）、`locker_transcript_parts`（每段一列）、`transcribe_usage`（每人每天用量）、`transcribe_overrides`。網址：`POST／GET /locker/items/:id/transcript`、`GET /admin/transcribe/overrides`、`PUT /admin/transcribe/override`。
 - **用 Claude 整理文字（杜杜龍 2026-12-16「好 試試看 若不OK要讓我可以方便切換關閉」）**：每段聽寫完，再請 Claude（`CLAUDE_MODEL`，走 `callClaude`）改錯字、補標點、分段，不增刪內容（`polishText`）。開關在「AI 逐字稿額度」頁最上面（`app.transcribePolish`，預設開）；只有 AI 中心是 Claude 模式才有作用。原始聽寫另存在 `locker_transcript_parts.raw`（migration 0268）：**開關關掉＝所有逐字稿馬上改顯示原始聽寫**，再打開又顯示整理過的。整理失敗（額度用完、連線失敗、回來的長度差太多）一律用原始聽寫，不影響進度、不多扣分鐘。
 - 相簿「＋」的「上傳照片或影片」改名「上傳檔案」（杜杜龍 2026-12-16 同意；封面輪播照片的上傳鈕不變）。

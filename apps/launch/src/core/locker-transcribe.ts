@@ -2,12 +2,12 @@
  * Line儲存櫃影片、音檔的 AI 逐字稿（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）。
  *
  * - 上傳者本人在檔案頁打開「AI 逐字稿」→ 排進佇列；背景（打開當下＋每 10 分鐘排程）一段一段轉。
- * - 每段 1 分鐘：影片用 Cloudflare 影片處理（env.VIDEO，mode=audio）取出那 1 分鐘的聲音；小音檔（4MB 以內）整個直接送。
+ * - 每段 1 分鐘：影片先用自己的取聲音程式（audio-extract.ts，免費、不限大小），讀不懂的格式才用 Cloudflare 影片處理（env.VIDEO，mode=audio）；小音檔（4MB 以內）整個直接送。
  * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
 import { glossaryFixer, glossaryPrompt } from "./glossary.ts";
-import { audioPlan, extractAudioPart, readAudioTrack } from "./audio-extract.ts";
+import { audioPlan, extractAudioPart, openAudio as openLocalAudio, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
 import { hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
@@ -196,7 +196,8 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
   const q = await transcribeQuota(env, db, by);
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再打開` };
-  if (it.bytes > VIDEO_INPUT_MAX && !(it.kind === "file" && it.bytes <= SINGLE_MAX)) return { ok: false, message: "檔案超過 100MB，暫時不能轉逐字稿" };
+  // 超過 100MB：Cloudflare 影片處理讀不進去，但自己的取聲音程式（AAC 影片、MP3）沒有大小限制，讀得懂就放行（杜杜龍 2026-12-20）。
+  if (it.bytes > VIDEO_INPUT_MAX && !(it.kind === "file" && it.bytes <= SINGLE_MAX) && !(await ownReadable(env, it))) return { ok: false, message: "這個檔案超過 100MB，格式又不是一般的 MP4／MOV／MP3，暫時不能轉逐字稿" };
   if (row?.status === "done") {
     await db.batch([
       db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
@@ -214,6 +215,39 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
 
 const setRow = (db: D1Database, id: string, status: TranscriptStatus, note: string, extra = "") => db.prepare(`UPDATE locker_transcripts SET status = ?, note = ?, updated_at = ?${extra} WHERE item_id = ?`).bind(status, note, new Date().toISOString(), id).run();
 
+/**
+ * 用自己的程式從影片取出第 part 段（每段 PART_SEC 秒）的聲音（杜杜龍 2026-12-20「雲頻道逐字稿改用自己的程式」）。
+ * 讀不懂這個檔（不是 MP4／MOV，或聲音不是 AAC）回 null，交給 Cloudflare 影片處理；已經超過最後一段回 { end: true }。
+ */
+export async function ownAudioPart(bucket: NonNullable<Env["MEDIA"]>, it: { r2_key: string; bytes: number }, part: number): Promise<{ parts: number; audio?: Uint8Array; end?: boolean } | null> {
+  const size = it.bytes || (await bucket.head(it.r2_key))?.size || 0;
+  if (!size) return null;
+  const read = async (offset: number, length: number) => {
+    const o = await bucket.get(it.r2_key, { range: { offset, length: Math.max(1, Math.min(length, size - offset)) } });
+    return o ? new Uint8Array(await new Response(o.body).arrayBuffer()) : new Uint8Array();
+  };
+  const track = await readAudioTrack(read, size).catch(() => null);
+  if (!track) return null;
+  const { parts } = audioPlan(track, PART_SEC);
+  if (part >= parts) return { parts, end: true };
+  return { parts, audio: await extractAudioPart(read, track, part, PART_SEC) };
+}
+
+/** 自己的取聲音程式讀不讀得懂這個檔（AAC 的 MP4／MOV／M4A，或 MP3）。 */
+async function ownReadable(env: Env, it: { r2_key: string | null; bytes: number }): Promise<boolean> {
+  const bucket = env.MEDIA;
+  if (!bucket || !it.r2_key) return false;
+  const key = it.r2_key;
+  const read = async (offset: number, length: number) => {
+    const o = await bucket.get(key, { range: { offset, length: Math.max(1, Math.min(length, it.bytes - offset)) } });
+    return o ? new Uint8Array(await new Response(o.body).arrayBuffer()) : new Uint8Array();
+  };
+  return openLocalAudio(read, it.bytes).then(
+    () => true,
+    () => false,
+  );
+}
+
 /** 轉下一段。回傳 true＝還有下一段可以馬上接著做。 */
 async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> {
   if (row.src === "upload") return processUploaded(env, db, row);
@@ -228,7 +262,7 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   }
   const done = (await db.prepare("SELECT COUNT(*) AS n FROM locker_transcript_parts WHERE item_id = ?").bind(it.id).first<{ n: number }>())?.n ?? 0;
   const single = it.kind === "file" && it.bytes <= SINGLE_MAX;
-  const total = single ? 1 : row.parts_total || partsOf(it.duration_sec);
+  let total = single ? 1 : row.parts_total || partsOf(it.duration_sec);
   if (total && done >= total) {
     await setRow(db, it.id, "done", "");
     return false;
@@ -275,13 +309,27 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
   let text = "";
   let segs = "";
   try {
-    const obj = await env.MEDIA.get(it.r2_key);
-    if (!obj) throw Error("找不到檔案");
     let audio: Uint8Array;
-    if (single) audio = new Uint8Array(await new Response(obj.body).arrayBuffer());
+    // 影片先用我們自己的取聲音程式（core/audio-extract.ts，杜杜龍 2026-12-20）：照影片的目錄直接把 AAC 聲音搬出來，
+    // 免費、沒有 100MB／10 分鐘的限制、不重新壓縮。讀不懂的格式（聲音不是 AAC 等）才退回 Cloudflare 影片處理。
+    const own = single ? null : await ownAudioPart(env.MEDIA, { r2_key: it.r2_key!, bytes: it.bytes }, done);
+    if (own?.end) {
+      await refundAi(db, est);
+      await db.prepare("UPDATE locker_transcripts SET parts_total = ? WHERE item_id = ?").bind(done, it.id).run();
+      await setRow(db, it.id, "done", "");
+      return false;
+    }
+    if (own && own.parts !== total) {
+      total = own.parts;
+      await db.prepare("UPDATE locker_transcripts SET parts_total = ? WHERE item_id = ?").bind(total, it.id).run();
+    }
+    const obj = own ? null : await env.MEDIA.get(it.r2_key);
+    if (!own && !obj) throw Error("找不到檔案");
+    if (own) audio = own.audio!;
+    else if (single) audio = new Uint8Array(await new Response(obj!.body).arrayBuffer());
     else {
       if (!env.VIDEO) throw Error("影片處理還沒準備好");
-      const res = await env.VIDEO.input(obj.body as ReadableStream<Uint8Array>).output({ mode: "audio", time: `${done * PART_SEC}s`, duration: `${PART_SEC}s` }).response();
+      const res = await env.VIDEO.input(obj!.body as ReadableStream<Uint8Array>).output({ mode: "audio", time: `${done * PART_SEC}s`, duration: `${PART_SEC}s` }).response();
       audio = res.ok ? new Uint8Array(await res.arrayBuffer()) : new Uint8Array();
       // 不知道總長度時：取不到聲音＝已經到結尾了
       if (audio.length < 2000) {

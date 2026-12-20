@@ -412,3 +412,32 @@ test("刪掉幾句逐字稿後，剩下的句子時間不變（杜杜龍 2026-12
   const add = retimeCues(old, "大家好，我是包翠英。現場掌聲鼓勵鼓勵。謝謝大家。", 18);
   assert.ok(at(add, "掌聲")[0] >= 5 && at(add, "掌聲")[1] <= 25);
 });
+
+test("雲頻道影片逐字稿：先用自己的取聲音程式（不叫 Cloudflare 影片處理），段數照影片真正的長度（杜杜龍 2026-12-20）", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    return t.skip("沒有 ffmpeg");
+  }
+  const mp4 = join(mkdtempSync(join(tmpdir(), "own-")), "v.mp4");
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=130", "-f", "lavfi", "-i", "color=size=64x48:rate=2:duration=130", "-c:a", "aac", "-b:a", "32k", "-c:v", "mpeg4", mp4]);
+  const file = new Uint8Array(readFileSync(mp4));
+  const { db, env, cuts, heard } = setup();
+  const sent: Uint8Array[] = [];
+  env.MEDIA = { get: async (_k: string, o?: { range?: { offset: number; length: number } }) => ({ body: new Response(o?.range ? file.subarray(o.range.offset, o.range.offset + o.range.length) : file).body, size: file.length }), head: async () => ({ size: file.length }) } as unknown as Bucket;
+  env.AI = { run: async (_m: string, o: { audio: string }) => (sent.push(Uint8Array.from(atob(o.audio), (ch) => ch.charCodeAt(0))), heard.push({}), { text: `第${sent.length}段` }) } as unknown as Env["AI"];
+  await addItem(db, "v9", { bytes: file.length, sec: 0 });
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  assert.equal((await setTranscript(env, db, (await item(db, "v9"))!, "u1", true)).ok, true);
+  await processTranscripts(env, db, { itemId: "v9", budgetMs: 10000 });
+  const tr = (await transcriptOf(db, "v9"))!;
+  assert.equal(tr.status, "done");
+  assert.equal(tr.partsTotal, 3, "130 秒＝3 段");
+  assert.equal(cuts.length, 0, "沒有用到 Cloudflare 影片處理");
+  assert.equal(sent.length, 3);
+  assert.ok(sent.every((a) => a[0] === 0xff && (a[1]! & 0xf6) === 0xf0), "送給 AI 的是 AAC 聲音");
+});
