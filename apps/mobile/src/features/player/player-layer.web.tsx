@@ -12,6 +12,7 @@ import { cueAt, forceCaptionsOn, useCaptions } from "./captions";
 import { CaptionText } from "@/features/player/caption-text";
 import { useCaptionStyle } from "@/features/player/caption-style";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { ytAspect, ytAspectNow } from "@/ui/soft-backdrop";
 import { createPortal } from "react-dom";
 import { useSession } from "@/state/session";
 import { FRAME_KEYFRAMES, FRAME_PAD, frameBoxStyle } from "@/ui/gradient-frame.web";
@@ -406,8 +407,22 @@ export function PlayerLayer() {
     const b = setTimeout(() => setYtTop(false), YT_TOP_HOLD);
     return () => clearTimeout(b);
   }, [ytPlaying]);
+  // 直式拍攝的 YouTube（杜杜龍 2026-12-20）：全螢幕或鋪滿時嵌入框改成整個播放框，直式畫面才會鋪滿直向螢幕（iPhone 的鋪滿、iPad、安卓都一樣）；
+  // 平常仍是 16:9 置中（兩側露出模糊背景）。比例用縮圖判斷（ui/soft-backdrop 的 ytAspect），換片時先算好，按全螢幕當下就能鎖直向。
+  const [ytTall, setYtTall] = useState(false);
+  const ytVid = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback.videoId : "";
+  useEffect(() => {
+    let alive = true;
+    setYtTall((ytVid && (ytAspectNow(ytVid) ?? 2) < 1) || false);
+    if (ytVid) void ytAspect(ytVid).then((a) => alive && setYtTall(a < 1));
+    return () => {
+      alive = false;
+    };
+  }, [ytVid]);
   if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
+  const ytFill = ytTall && (filled || fsOn);
+  const ytBox = ytFill ? { position: "absolute" as const, inset: 0, width: "100%", height: "100%", border: 0 } : { position: "absolute" as const, top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", border: 0 };
   // 影片黑邊的背景＝同一支影片的固定縮圖，超級模糊（杜杜龍 2026-12-05，Mux 與 YouTube 統一）：有存好的固定縮圖（開始時間那一秒，杜杜龍 2026-12-10）優先；YouTube＝YouTube 縮圖；Mux＝指定秒數（預設起點）的截圖；都沒有就用這一堂的封面。
   const [muxBg, setMuxBg] = useState<{ key: string; url: string } | null>(null);
   const bgKey = t && t.mode === "video" && t.playback.kind === "hls" ? t.key : null;
@@ -479,7 +494,7 @@ export function PlayerLayer() {
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
-            style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", border: 0 }} // 影片原始比例置中（左右露出模糊背景）；iframe 自己不再留黑邊
+            style={ytBox} // 影片原始比例置中（左右露出模糊背景）；iframe 自己不再留黑邊
           />
         ) : null}
         {yt && !circleLive ? (
@@ -496,7 +511,7 @@ export function PlayerLayer() {
                 el.dataset.fb = "1";
                 el.src = `https://i.ytimg.com/vi/${encodeURIComponent(yt.videoId)}/mqdefault.jpg`;
               }}
-              style={{ position: "absolute", top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", objectFit: "contain" }}
+              style={{ ...ytBox, objectFit: "contain" }}
             />
           </div>
         ) : null}
