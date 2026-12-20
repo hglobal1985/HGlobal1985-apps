@@ -2,10 +2,10 @@
  * 行動大學 API 路由：會員資料協助窗口（杜杜龍 2026-12-08；中央串接指令 2026-12-09.1，三、17、檢查清單第 56 項）。
  * 全部轉給中央（本人 Token、權限由中央判斷、任何非 200 當沒有權限）；名單、搜尋字與範圍不保存、不寫日誌。
  */
-import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope, TeamLearning } from "../contract.ts";
-import { TEAM_RECENT_DAYS, UPGRADING_MSG } from "../contract.ts";
+import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
+import { UPGRADING_MSG } from "../contract.ts";
 import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult, CoupleSuggestionSide, CoupleSuggestionsPage } from "../contract.ts";
-import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, viewerBadgeLookup, badgeArtOf, type AssistResult } from "../central.ts";
+import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
 import { fail, nameKey, readJson, requireMember, requireSuperAdmin } from "../api-core.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lookupPeople, personKey, type Person } from "../central.ts";
@@ -34,16 +34,6 @@ function central(ctx: Ctx) {
   if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
   return s;
 }
-/**
- * 讀團隊名單用誰的身份：平常是本人；超級管理員「檢視身份」時，用超級管理員本人的 Token 帶 as_member_id 代看那位會員的團隊
- * （串接指令 2026-12-12.3，第 78 項；只有 team/me、team/members 可以，協助窗口名單不行）。名單只放記憶體、不保存、不寫日誌。
- */
-function teamCaller(ctx: Ctx, path: string): { token: string; sub: string; as: string | null } {
-  const s = requireMember(ctx);
-  if (s.viewAs?.token && path.startsWith("team/")) return { token: s.viewAs.token, sub: s.viewAs.by, as: s.sub };
-  const c = central(ctx);
-  return { token: c.token, sub: c.sub, as: null };
-}
 /** 個別會員範圍（value＝會員 ID）的顯示名稱：用本名（讀不到就寫「指定會員」）。 */
 async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope[]> {
   const ids = [...new Set(scopes.filter((x) => x.type === "member").map((x) => x.value))];
@@ -53,12 +43,11 @@ async function labelScopes(ctx: Ctx, scopes: AssistScope[]): Promise<AssistScope
 }
 const clip = (v: string | null, n: number) => (v ?? "").trim().slice(0, n);
 
-/** 把自己負責的會員讀出來（中央每頁 50 位，這裡一次最多讀 20 頁＝1000 位；next 有值＝還有，帶 cursor 接著讀）。「我負責的會員」與「團隊學習看板」共用。 */
-async function readAssistMembers(ctx: Ctx, /** assist/members＝協助窗口負責的會員；team/members＝白金以上自己的團隊（串接指令 2026-12-12.1，欄位相同）。 */ path: "assist/members" | "team/members" = "assist/members"): Promise<{ s: { token: string; sub: string; as: string | null }; first: boolean; members: AssistMember[]; next: string | null }> {
-  const s = teamCaller(ctx, path);
+/** 把自己負責的會員讀出來（中央每頁 50 位，這裡一次最多讀 20 頁＝1000 位；next 有值＝還有，帶 cursor 接著讀）。 */
+async function readAssistMembers(ctx: Ctx): Promise<{ s: { token: string; sub: string }; first: boolean; members: AssistMember[]; next: string | null }> {
+  const s = central(ctx);
   const sp = ctx.url.searchParams;
   const qs = new URLSearchParams({ limit: "50", order: "newest" });
-  if (s.as) qs.set("as_member_id", s.as);
   const q = clip(sp.get("q"), 31);
   if (q.length > 30) return fail(422, "invalid_query", "搜尋字最多 30 個字");
   if (q) qs.set("q", q);
@@ -73,8 +62,8 @@ async function readAssistMembers(ctx: Ctx, /** assist/members＝協助窗口負�
   const out: AssistMember[] = [];
   for (let page = 0; page < 20; page++) {
     if (cursor) qs.set("cursor", cursor);
-    const r = await assistCall(s.token, `${path}?${qs}`);
-    if (r.status !== 200 || !r.body) return deny(r, path === "team/members" ? "獎銜白金以上才能查看自己的團隊" : undefined);
+    const r = await assistCall(s.token, `assist/members?${qs}`);
+    if (r.status !== 200 || !r.body) return deny(r);
     const rows = Array.isArray(r.body.members) ? (r.body.members as Record<string, unknown>[]) : [];
     for (const m of rows.map(toAssistMember)) if (m) out.push(m);
     const nextCursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
@@ -95,17 +84,11 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       // 入口判斷：先問中央自己是不是窗口；非中央會員或任何非 200 都當不是。
       const s = requireMember(ctx);
       const none: AssistMe = { isHelper: false, all: false, scopes: [] };
-      // 檢視身份：只代看團隊（team/me 帶 as_member_id），協助窗口身份不代看。
-      if (s.viewAs?.token) {
-        const t = await assistCall(s.viewAs.token, `team/me?as_member_id=${encodeURIComponent(s.sub)}`).catch(() => null);
-        return t && t.status === 200 && t.body?.is_leader === true ? { ...none, isLeader: true, teamCount: typeof t.body.member_count === "number" ? t.body.member_count : 0 } : none;
-      }
-      if (s.kind !== "central") return none;
-      // 白金以上自動看到自己的團隊（串接指令 2026-12-12.1，三、24）：資格全由中央判斷（team/me），這裡不自己比獎銜；非 200 當作沒有。
-      const [r, t] = await Promise.all([assistCall(s.token, "assist/me"), assistCall(s.token, "team/me").catch(() => null)]);
-      const team = t && t.status === 200 && t.body?.is_leader === true ? { isLeader: true, teamCount: typeof t.body.member_count === "number" ? t.body.member_count : 0 } : {};
-      if (r.status !== 200 || !r.body) return { ...none, ...team };
-      return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)), ...team };
+      // 檢視身份：協助窗口身份不代看（「我的團隊」已於 2026-12-20 永久移除，不再問中央 team/me）。
+      if (s.viewAs || s.kind !== "central") return none;
+      const r = await assistCall(s.token, "assist/me");
+      if (r.status !== 200 || !r.body) return none;
+      return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)) };
     },
   ],
   [
@@ -116,44 +99,6 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       // 不設上限（杜杜龍 2026-12-07：會員至少 1000 位以上）：中央每頁最多 50 位，這裡每次讀 20 頁（1000 位）就先回傳，next 有值時畫面帶 cursor 接著讀。
       const r = await readAssistMembers(ctx);
       return { members: r.members, next: r.next, rankOptions: r.first ? await rankOptionList(r.s.token).catch(() => []) : [] };
-    },
-  ],
-  [
-    "GET",
-    /^\/assist\/team-learning$/,
-    async (ctx): Promise<TeamLearning> => {
-      // 團隊學習看板（杜杜龍 2026-12-12）：自己負責的會員（名單與權限全由中央判斷，和「我負責的會員」同一份）各自的學習狀況。
-      // 學習紀錄是行動大學自己的資料；名單只在這次請求的記憶體裡對照，不保存、不寫日誌。
-      // src=team＝白金以上自己的團隊（中央 team/members，只能看）；沒給＝協助窗口負責的會員。兩種都有的人，畫面分別讀再合併（同一位只列一次）。
-      const r = await readAssistMembers(ctx, ctx.url.searchParams.get("src") === "team" ? "team/members" : "assist/members");
-      // 獎章圖（杜杜龍 2026-12-12 組織圖）：用「看的人」自己選的獎章版本對照（和其他顯示別人獎章的地方同一套）；讀不到就不給圖。
-      const badgeOf = await viewerBadgeLookup(r.s.token, r.s.sub).catch(() => null);
-      const since = new Date(Date.now() - TEAM_RECENT_DAYS * 86400_000).toISOString();
-      const stat = new Map<string, { lessons: number; courses: number; recent: number; last: string | null }>();
-      const ids = r.members.map((m) => m.memberId);
-      const chunks: string[][] = [];
-      for (let i = 0; i < ids.length; i += 90) chunks.push(ids.slice(i, i + 90));
-      await Promise.all(
-        chunks.map(async (ch) => {
-          const { results } = await ctx.db
-            .prepare(`SELECT member_sub AS sub, COUNT(*) AS lessons, COUNT(DISTINCT course_id) AS courses, SUM(completed_at >= ?) AS recent, MAX(completed_at) AS last FROM lesson_progress WHERE member_sub IN (${ch.map(() => "?").join(",")}) GROUP BY member_sub`)
-            .bind(since, ...ch)
-            .all<{ sub: string; lessons: number; courses: number; recent: number | null; last: string | null }>();
-          for (const x of results) stat.set(x.sub, { lessons: x.lessons, courses: x.courses, recent: x.recent ?? 0, last: x.last });
-        }),
-      );
-      const badge = (m: AssistMember) => {
-        const b = badgeOf ? badgeOf(m.rank, m.rankLabel) : null;
-        return { rankBadge: b?.url ?? null, rankBadgeArt: badgeArtOf(b) };
-      };
-      return {
-        members: r.members.map((m) => {
-          const st = stat.get(m.memberId);
-          return { memberId: m.memberId, name: m.legalName || m.name, nick: m.name, avatarUrl: m.avatarUrl, system: m.system, uplineDiamond: m.uplineDiamond, afterMeetingGroup: m.afterMeetingGroup, joinDate: m.joinDate, jobTitle: m.jobTitle, rankLabel: m.rankLabel, ...badge(m), roles: m.roles, center: m.center, uplinePlatinum: m.uplinePlatinum, lessons: st?.lessons ?? 0, courses: st?.courses ?? 0, recent: st?.recent ?? 0, last: st?.last ?? null };
-        }),
-        next: r.next,
-        recentDays: TEAM_RECENT_DAYS,
-      };
     },
   ],
   [

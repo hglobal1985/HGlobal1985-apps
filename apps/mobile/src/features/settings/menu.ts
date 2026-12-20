@@ -9,7 +9,7 @@ import { canUsePage } from "../perm/access.ts";
  * 設定頁的分組清單、搜尋、常用，以及各功能頁上方的「同組分頁」都讀這一份；**新增管理功能頁一律加在這裡**（不要再把入口直接寫進設定頁）。
  * 每一項誰看得到（show）照原本的規則，一個字都沒放寬；後端每個請求仍會再檢查權限。
  */
-export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 白金以上、可以查看自己的團隊（GET /assist/me 的 isLeader，中央判斷）。 */ isLeader?: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
+export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
 export type SettingsItem = {
   /** 頁面堆疊的路由名稱（app/_layout.tsx 的 Stack.Screen name）。 */
   route: string;

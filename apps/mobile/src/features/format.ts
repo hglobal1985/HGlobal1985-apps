@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import type { OrderStatus } from "@/api/client";
 
 export const ntd = (n: number) => `NT$${n.toLocaleString()}`;
@@ -29,10 +28,8 @@ export function orderStatus(o: { status: OrderStatus; revoked?: boolean }): { la
   return { label: "待審核", tone: "warning" };
 }
 
-/** 通知連結在 App 上若指向 Web 限定頁面（報名、審核），改帶到我的課程。 */
+/** 通知連結（舊的 /orders 報名紀錄連結由 app/orders 轉到聊天 › AI助理(報名與審核)，杜杜龍 2026-12-20）。 */
 export function noticeTarget(link: string): string {
-  // 學員的報名紀錄（含付費報名）只在網頁版；審核頁 App 也能用（杜杜龍 2026-12-06 第 7 題）。
-  if (Platform.OS !== "web" && link.startsWith("/orders")) return "/learning";
   return link;
 }
 

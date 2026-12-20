@@ -35,7 +35,7 @@ export async function startViewAs(sub: string, reload: () => Promise<void>): Pro
 }
 
 /**
- * 上方工具列的「檢視身份」按鈕（全站共用一顆，杜杜龍 2026-12-12：「我」頁、我的團隊頁都要有）：
+ * 上方工具列的「檢視身份」按鈕（全站共用一顆，杜杜龍 2026-12-12）：
  * 只有超級管理員（或正在檢視別人的身份時）才出現；按了打開 `ViewAsSheet`。沒權限回 null。
  */
 export function ViewAsButton() {

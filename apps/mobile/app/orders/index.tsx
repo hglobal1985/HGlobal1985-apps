@@ -1,6 +1,9 @@
-import { Redirect } from "expo-router";
+import { useEffect } from "react";
+import { openChatTab } from "@/features/chat/chat-topbar";
+import { LoadingView } from "@/ui";
 
-/** 「訂單紀錄」舊頁已永久移除（杜杜龍 2026-12-07 併入「我」）；舊網址與舊通知轉到「我」的對應格子。 */
+/** 報名紀錄已搬到聊天 › AI助理(報名與審核)（杜杜龍 2026-12-20：「我」頁不再有報名紀錄格）；舊網址與舊通知直接轉過去。 */
 export default function Moved() {
-  return <Redirect href={{ pathname: "/learning", params: { tab: "orders" } }} />;
+  useEffect(() => openChatTab("system", true), []);
+  return <LoadingView />;
 }

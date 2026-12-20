@@ -3,12 +3,12 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Line, LinearGradient, Path, Ra
 
 /**
  * 聊天首頁「全部」裡的三位 AI 助理頭像（杜杜龍 2026-12-18 從 10 款科幻風格挑了 3、7、10，三位風格各不相同）：
- * AI助理(網友留言)＝③霓虹賽博（粉紅）、AI助理(系統功能)＝⑦銀河太空人（藍紫）、AI助理(LINE)＝⑩量子萌系機器人（綠）。
+ * AI助理(網友留言)＝③霓虹賽博（粉紅）、AI助理(報名與審核)＝⑦銀河太空人（藍紫）、AI助理(LINE)＝⑩量子萌系機器人（綠）。
  * 只用漸層與基本圖形畫（不用圖片檔、不用模糊濾鏡）；要改長相只改這個檔。右上角／胸前的小徽章：對話泡泡、齒輪、LINE。
  */
 export type RoleAvatarKind = "comment" | "system" | "line";
 
-const LABEL: Record<RoleAvatarKind, string> = { comment: "AI助理(網友留言)", system: "AI助理(系統功能)", line: "AI助理(LINE)" };
+const LABEL: Record<RoleAvatarKind, string> = { comment: "AI助理(網友留言)", system: "AI助理(報名與審核)", line: "AI助理(LINE)" };
 let seq = 0;
 
 /** 固定位置的星星（每次畫都一樣）。 */

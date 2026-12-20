@@ -86,8 +86,10 @@ function learnPct(r: Record<string, unknown>, d: AppSettings): { learnStartPct: 
 }
 
 /** 「我」頁快捷按鈕代碼清單：小寫英文、去重、最多 4 個；空的用預設。 */
+/** 已移除的「我」頁格子（杜杜龍 2026-12-20：我的團隊永久刪除；報名紀錄、留言搬到聊天的 AI 助理）：存過的設定讀出來時自動拿掉。 */
+const GONE_TILES = new Set(["team", "orders", "comments"]);
 const quickKeys = (v: unknown, def: string[]): string[] => {
-  const a = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z]{2,20}$/.test(x)))].slice(0, 4) : [];
+  const a = Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && /^[a-z]{2,20}$/.test(x) && !GONE_TILES.has(x)))].slice(0, 4) : [];
   return a.length ? a : def;
 };
 const pick = <T extends string | number>(v: unknown, allowed: readonly T[], def: T): T => (allowed.includes(v as T) ? (v as T) : def);
