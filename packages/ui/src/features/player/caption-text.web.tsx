@@ -6,7 +6,8 @@ export function CaptionText({ text, adminSize = 2, style, scale = 1, boxWidth = 
   const saved = useCaptionStyle();
   const st = style ?? saved;
   useCaptionFont(st.font); // 裝置沒有這種字就自動下載（下載好自動換上）
-  const px = Math.round(captionPx(st, adminSize) * scale * captionScale(boxWidth, boxHeight));
+  const base = captionPx(st, adminSize);
+  const px = Math.round(base * scale * captionScale(boxWidth, boxHeight, base));
   // textSizeAdjust 100%：不讓手機瀏覽器自己把字放大（直式頁面會被放大、全螢幕不會，造成設定頁預覽和橫式全螢幕不一樣大；杜杜龍 2026-12-17 回報）。
   const bg = captionBg(st);
   return (

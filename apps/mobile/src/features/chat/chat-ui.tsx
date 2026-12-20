@@ -4,6 +4,7 @@ import { StaticRankBadge, capOverlayBadgeWidth } from "@/features/rank-badge";
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
 import { useModeProfile } from "@/lib/app-mode";
+import { iconScale } from "@/lib/icon-px";
 import { Icon } from "@/ui";
 
 /**
@@ -142,8 +143,10 @@ export function PushDot({ on, size = 16 }: { on: boolean | undefined; size?: num
   const { c } = useTheme();
   if (on === undefined) return null;
   const col = on ? CHAT_COLOR.green : c.border;
+  // 圓圈跟著圖示實際大小放大（平板的圖示比寫的 size 大，lib/icon-px.ts）：不然鈴鐺會塞滿整個圓圈、線條黏在一起（杜杜龍 2026-12-21 iPad 回報）。
+  const box = Math.round(size * iconScale());
   return (
-    <View accessibilityLabel={on ? "已開啟推播，會收到通知" : "沒有開啟推播"} style={{ flexShrink: 0, width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: col, alignItems: "center", justifyContent: "center", opacity: on ? 1 : 0.6 }}>
+    <View accessibilityLabel={on ? "已開啟推播，會收到通知" : "沒有開啟推播"} style={{ flexShrink: 0, width: box, height: box, borderRadius: box / 2, borderWidth: Math.max(1, Math.round(iconScale() * 0.8)), borderColor: col, alignItems: "center", justifyContent: "center", opacity: on ? 1 : 0.6 }}>
       <Icon name="notifications" size={Math.round(size * 0.6)} color={col} />
     </View>
   );

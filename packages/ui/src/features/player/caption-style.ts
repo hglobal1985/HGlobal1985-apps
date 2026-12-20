@@ -1,3 +1,4 @@
+import { IS_TABLET } from "@/theme/ui-scale";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -108,10 +109,24 @@ export const CAPTION_SHORT = 240;
 /** 小播放視窗的字幕縮成設定大小的幾倍（杜杜龍 2026-12-17：縮一半太小，改 75%）。 */
 export const CAPTION_NARROW_SCALE = 0.75;
 /**
- * 字幕縮放比例（杜杜龍 2026-12-17 第三次說明後定案）：一律照設定的字體大小（比例 1），包含一開始比較大的播放器、橫式全螢幕、平板、電腦；
+ * 字幕縮放比例（杜杜龍 2026-12-17 第三次說明後定案）：手機、電腦一律照設定的字體大小（比例 1），包含一開始比較大的播放器、橫式全螢幕；
  * 只有「直式手機＋播放器縮到最矮的小視窗」（頁面往上滑到頂的狀態）才縮成 75%。寬高不知道（0）＝不縮放。
+ *
+ * 平板另外放大（杜杜龍 2026-12-21 iPad 回報「字幕預設的字體大小要再放大三倍」，取代上面「平板也是比例 1」）：
+ * iPad 的畫面大、人離得遠，設定的字級（預設 36）顯得太小。目標是設定字級的 CAPTION_TABLET_MAX（3）倍，
+ * 但字幕不可以蓋掉整個畫面，所以再照播放畫面的大小封頂：最長的一句（後台設定每句最多 18 個字）最多排成兩行、
+ * 兩行加起來不超過畫面高度的 34%。實際結果：iPad 直式約 2.3 倍、橫式分欄約 1.5 倍、橫式全螢幕 3 倍。px＝設定的字級。
  */
-export const captionScale = (boxWidth: number, boxHeight = 0) => (boxWidth > 0 && boxWidth < CAPTION_NARROW && boxHeight > 0 && boxHeight < CAPTION_SHORT ? CAPTION_NARROW_SCALE : 1);
+export const CAPTION_TABLET_MAX = 3;
+const CAPTION_TABLET_LINE_CHARS = 9; // 18 個字排成兩行，一行 9 個字
+export function captionScale(boxWidth: number, boxHeight = 0, px = 0): number {
+  if (IS_TABLET && boxWidth > 0 && px > 0) {
+    const byWidth = (boxWidth - 40) / (CAPTION_TABLET_LINE_CHARS * px * 1.06); // 1.06＝字距與框線的餘裕
+    const byHeight = boxHeight > 0 ? (boxHeight * 0.34) / (2 * CAPTION_LINE_HEIGHT * px) : CAPTION_TABLET_MAX;
+    return Math.max(1, Math.min(CAPTION_TABLET_MAX, byWidth, byHeight));
+  }
+  return boxWidth > 0 && boxWidth < CAPTION_NARROW && boxHeight > 0 && boxHeight < CAPTION_SHORT ? CAPTION_NARROW_SCALE : 1;
+}
 /** 字幕上下兩行的行距（字體大小的倍數）：要很緊密（杜杜龍 2026-12-17）。 */
 export const CAPTION_LINE_HEIGHT = 1.15;
 /** 底色（沒有底＝undefined）。 */
@@ -125,7 +140,10 @@ export function captionStroke(st: CaptionStyle, px: number): Record<string, stri
   const w = st.outline === 1 ? Math.max(2, px / 10) : Math.max(3, px / 5.5);
   return { WebkitTextStroke: `${w.toFixed(1)}px ${captionDark(st) ? "#fff" : "#000"}`, paintOrder: "stroke fill", strokeLinejoin: "round" };
 }
-/** 陰影（網頁用的 text-shadow，只有一層）。 */
+/**
+ * 陰影（網頁用的 text-shadow，只有一層）。邊緣一律清楚、不暈開（杜杜龍 2026-12-21 iPad 回報「字幕外框不要模糊」）：
+ * 原本陰影有一圈字級 1/5 的模糊，疊在框線外面看起來像外框糊掉；改成不模糊的實心陰影（往下位移一點點），框線與陰影的邊都是利的。
+ */
 export function captionTextShadow(st: CaptionStyle, px: number): string | undefined {
-  return st.shadow ? `0 ${Math.max(2, Math.round(px / 9))}px ${Math.max(3, Math.round(px / 5))}px rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)` : undefined;
+  return st.shadow ? `0 ${Math.max(2, Math.round(px / 14))}px 0 rgba(${captionDark(st) ? "255,255,255" : "0,0,0"},0.9)` : undefined;
 }

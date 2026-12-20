@@ -31,7 +31,7 @@ const sharedStart = files.length;
 walk(shared);
 
 // 規則 2 的白名單：模式本身的設定與切換。
-const MODE_ALLOW = [/^lib\/app-mode\.tsx$/, /^lib\/elder-mode\.ts$/, /^lib\/global-scale\.ts$/, /^ui\/bottom-bar\.tsx$/, /^features\/elder\//];
+const MODE_ALLOW = [/^lib\/app-mode\.tsx$/, /^lib\/elder-mode\.ts$/, /^lib\/global-scale\.ts$/, /^lib\/text-scale\.ts$/ /* 全站文字倍數：和 global-scale 同一層（杜杜龍 2026-12-21 平板文字放大） */, /^ui\/bottom-bar\.tsx$/, /^features\/elder\//];
 const PERM_PROP = /\b((?:can|show|allow|hide)[A-Z]\w*|canEdit|editable|readOnly)=\{(true|false)\}/g;
 const MODE_CHECK = /\bkey\s*[!=]==\s*"(elder|super)"|\buseElderOn\s*\(|\bgetElder\(\)\.on\b/g;
 

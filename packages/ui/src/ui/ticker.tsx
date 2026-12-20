@@ -1,8 +1,8 @@
+import { textScale } from "@/lib/text-scale";
 import { useEffect, useRef, useState } from "react";
 import { NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { elderTextScale } from "@/lib/elder-mode";
 import { useTheme } from "@/theme/theme";
-import { UI_SCALE } from "@/theme/ui-scale";
 import { radius, space } from "@/theme/tokens";
 import { Icon } from "./icon";
 import { AppText } from "./text";
@@ -56,7 +56,7 @@ export function Ticker({ items, onClose, onPress, everyMs = DEFAULT_EVERY, pause
   const pausedUntil = useRef(0);
   const [, force] = useState(0);
   const [w, setW] = useState(0); // 文字區的寬度（量到才算自動縮字）
-  const k = UI_SCALE * elderTextScale();
+  const k = textScale();
   // 至尊模式（杜杜龍 2026-12-15）：一格的高度跟著至尊字體倍數加高（最多兩倍），公告字才不會為了塞進固定高度而縮得比其他字小。
   const ROW = Math.round(ROW_BASE * Math.min(2, Math.max(1, elderTextScale())));
   const loop = items.length > 1;

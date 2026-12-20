@@ -10,11 +10,37 @@ import { Platform } from "react-native";
 export const TABLET_UI_SCALE = 1.3;
 export const DESKTOP_UI_SCALE = 1; // 電腦不再逐元件放大（杜杜龍 2026-12-07），改由 lib/narrow-zoom.ts 整頁等比例放大
 
+/** 這台是觸控平板嗎（螢幕短邊 ≥ 600，例如 iPad；手機橫放不算）。開啟網站時決定一次。 */
+function tablet(): boolean {
+  if (Platform.OS !== "web" || typeof window === "undefined" || typeof screen === "undefined") return false;
+  const touch = (navigator.maxTouchPoints ?? 0) > 0 || "ontouchstart" in window;
+  return touch && Math.min(screen.width, screen.height) >= 600;
+}
+export const IS_TABLET = tablet();
+
 function decide(): number {
   if (Platform.OS !== "web" || typeof window === "undefined" || typeof screen === "undefined") return 1;
   const touch = (navigator.maxTouchPoints ?? 0) > 0 || "ontouchstart" in window;
-  const shortSide = Math.min(screen.width, screen.height);
-  if (touch) return shortSide >= 600 ? TABLET_UI_SCALE : 1;
+  if (touch) return IS_TABLET ? TABLET_UI_SCALE : 1;
   return window.innerWidth >= 900 ? DESKTOP_UI_SCALE : 1;
 }
 export const UI_SCALE = decide();
+
+/**
+ * 平板的「文字」倍數（杜杜龍 2026-12-21 用 iPad 回報「整體字體太小，請放大」）：文字另外用比較大的倍數，
+ * 圖示、按鈕與工具列高度維持 TABLET_UI_SCALE（圖示在平板實際已經是 1.69 倍，再放大會把按鈕撐爆）。
+ * 手機、電腦的文字倍數和 UI_SCALE 一樣（不變）。至尊模式不吃這個倍數（它有自己的字體倍數與大字版面，見 lib/text-scale.ts）。
+ * 要調平板字體大小只改 TABLET_TEXT_SCALE 這一個數字；改完一定要用 iPad 直式 820×1180、橫式 1180×820 截圖檢查有沒有字被切掉或擠出去。
+ */
+export const TABLET_TEXT_SCALE = 1.6;
+/** 本機巡檢用：在本機測試站（localhost）可以用 sessionStorage 的 hg-text-scale 暫時換一個文字倍數來截圖比較；正式站不會讀。 */
+function localOverride(): number | null {
+  try {
+    if (typeof location === "undefined" || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return null;
+    const v = Number(sessionStorage.getItem("hg-text-scale"));
+    return v >= 1 && v <= 3 ? v : null;
+  } catch {
+    return null;
+  }
+}
+export const TEXT_SCALE = IS_TABLET ? (localOverride() ?? TABLET_TEXT_SCALE) : UI_SCALE;

@@ -91,6 +91,7 @@ export function PlayerLayer() {
   const bigRef = useRef<HTMLDivElement>(null);
   const [boxH, setBoxH] = useState(0); // 播放框目前的高度：決定特大鈕放不放得下標準大小
   const [boxW, setBoxW] = useState(0); // 播放框目前的寬度：字幕照它自動縮放（設定的大小以橫式全螢幕為準）
+  const [barH, setBarH] = useState(0); // 疊在影片下緣的控制列（時間軸＋按鈕）實際高度：字幕要排在它上面，不可以壓到時間軸（杜杜龍 2026-12-21 iPad 回報）
   const setBig = useCallback((v: boolean) => {
     bigOnRef.current = v;
     setBigOn(v);
@@ -331,6 +332,9 @@ export function PlayerLayer() {
         setBoxH((v) => (v === hNow ? v : hNow));
         const wNow = Math.round(Number(css.split("|")[2]) || 0);
         setBoxW((v) => (v === wNow ? v : wNow));
+        // 控制列的高度每台裝置不一樣（平板的按鈕比較大），用量的，不寫死。
+        const bNow = barRef.current?.offsetHeight ?? 0;
+        setBarH((v) => (v === bNow ? v : bNow));
       }
       box.style.clipPath = clip;
       if (css === last) return;
@@ -456,7 +460,7 @@ export function PlayerLayer() {
       ) : null}
       {capText && (filled || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
-        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (filled || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (filled || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? Math.max(66, barH + 10) : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
           <CaptionText text={capText} adminSize={cap.size} boxWidth={boxW} boxHeight={boxH} />
         </div>
       ) : null}

@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { StyleSheet, Text, TextInput } from "react-native";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { elderTextScale, getElder } from "./elder-mode";
+import { textScale } from "./text-scale";
 
 /**
  * 全站字體與圖示統一放大（倍數見 theme/ui-scale.ts）：在 Text、TextInput、Ionicons 這三個最底層元件上，
@@ -15,7 +16,9 @@ type AnyFn = (...a: never[]) => unknown;
 for (const C of [Text, TextInput] as unknown as { defaultProps?: Record<string, unknown> }[]) C.defaultProps = { ...C.defaultProps, allowFontScaling: false, maxFontSizeMultiplier: 1 };
 {
   /** 全部倍數＝平板／電腦倍數 × 至尊模式倍數（每次畫字時讀，切換模式後重建畫面就會用新倍數）。 */
-  const full = () => UI_SCALE * elderTextScale();
+  const full = () => textScale();
+  /** 字型圖示裡面的字：維持「平板／電腦倍數 × 至尊倍數」，不跟著平板的文字倍數再變大（圖示在平板已經夠大，theme/ui-scale.ts）。 */
+  const iconInner = () => UI_SCALE * elderTextScale();
   const scaled = (style: unknown, k: number, bold = false, light = false) => {
     if (k === 1 && !bold && !light) return style;
     const f = StyleSheet.flatten(style as never) as Record<string, unknown> | undefined;
@@ -35,14 +38,14 @@ for (const C of [Text, TextInput] as unknown as { defaultProps?: Record<string, 
     if (typeof o.lineHeight === "number") o.lineHeight = Math.round(o.lineHeight * k);
     return o;
   };
-  type P = { style?: unknown; dataSet?: { noScale?: unknown; uiOnly?: unknown } };
+  type P = { style?: unknown; dataSet?: { noScale?: unknown; uiOnly?: unknown; hgIcon?: unknown } };
   for (const C of [Text, TextInput] as unknown as { render?: AnyFn }[]) {
     const orig = C.render as unknown as (p: P, r: unknown) => unknown;
     if (typeof orig === "function")
       C.render = ((p: P, r: unknown) => {
         if (p.dataSet && p.dataSet.noScale !== undefined) return orig(p, r);
         const ui = p.dataSet && p.dataSet.uiOnly !== undefined;
-        const k = ui ? UI_SCALE : full();
+        const k = ui ? UI_SCALE : p.dataSet && p.dataSet.hgIcon !== undefined ? iconInner() : full();
         const bold = !ui && getElder().on && getElder().bold;
         const light = !ui && getElder().on && !getElder().bold;
         return orig(k === 1 && !bold && !light ? p : { ...p, style: scaled(p.style, k, bold, light) }, r);
@@ -56,7 +59,7 @@ for (const C of [Text, TextInput] as unknown as { defaultProps?: Record<string, 
     if (UI_SCALE === 1 && !this.props.uiOnly) return origIcon.call(this);
     const self = Object.create(this);
     const { uiOnly, ...rest } = this.props;
-    Object.defineProperty(self, "props", { value: { ...rest, size: Math.round((this.props.size ?? 12) * UI_SCALE), ...(uiOnly ? { dataSet: { uiOnly: "" } } : null) } });
+    Object.defineProperty(self, "props", { value: { ...rest, size: Math.round((this.props.size ?? 12) * UI_SCALE), dataSet: uiOnly ? { uiOnly: "" } : { hgIcon: "" } } });
     return origIcon.call(self);
   };
 }
