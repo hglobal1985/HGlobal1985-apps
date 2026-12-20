@@ -288,7 +288,7 @@
 - 中央的獎章圖改成三套：**2019 A60 實拍版（2019_A60_PHOTO，預設）**、2019 A60 平面版（原本那套）、2016 版。原圖不壓縮、每張尺寸都不同（2016 版還有橫式的圖，例如鑽石 365×220）。版本清單一律讀中央，不寫死。
 - **大小**（`features/rank-badge.tsx` 的 `badgeBox`，全站唯一一份）：同一個版本用同一個比例——顯示高度＝92×`height`÷`ref`（`ref`＝中央的 `badge.ref_height`，那個版本最高那張圖的高度），寬度照這張圖的比例，不拉長、不裁切；太寬（超過 110，依基準高度等比例）就整張等比例縮小，免得擠掉姓名。`RankBadge`（會員抬頭，閃光球仍用 art_top／art_bottom 定位）、`StaticRankBadge`（課程頁人物清單，可給 `maxWidth`）都用它。後端把 `ref_height` 轉成 `rankBadgeArt.ref`（`central-profile.ts`、`central-lookups.ts` 的 `badgeRef`），中央沒給就等於圖高。
 - **徽章不能用全站共用的快取**：field-definitions 的 `badge_url` 是「這位會員選的版本」，所以 `rankBadges(token, sub)` 給 sub 時依會員另外快取 5 分鐘（`fdefs:<sub>`）；獎銜名稱與選項仍用全站那一份。別人的獎章（清單分享者名片）用 members/lookup 的 `rank_badge`，已經是對方選的版本。
-- **選擇畫面**：設定頁「帳號」區的「我的獎章樣式」（`app/settings/badge-set.tsx`）。三個版本並排（手機一列三格），每格顯示這位會員目前獎銜在那個版本的圖（沒有獎銜就用鑽石示意並註明），目前用的標「使用中」。**點一下就存**（沒有儲存鈕，所以不需要攔上一頁）；失敗退回原本的選擇並用 `flashText` 提示；成功後 `reloadMember()`，個人資訊卡立刻換新版本。選預設版本時送 `null`（之後杜杜龍換預設就跟著換）。
+- **選擇畫面**：設定頁「顯示」區的「我的獎章樣式」（杜杜龍 2026-12-20 從「帳號」區搬過來）（`app/settings/badge-set.tsx`）。三個版本並排（手機一列三格），每格顯示這位會員目前獎銜在那個版本的圖（沒有獎銜就用鑽石示意並註明），目前用的標「使用中」。**點一下就存**（沒有儲存鈕，所以不需要攔上一頁）；失敗退回原本的選擇並用 `flashText` 提示；成功後 `reloadMember()`，個人資訊卡立刻換新版本。選預設版本時送 `null`（之後杜杜龍換預設就跟著換）。
 - 後端：`GET /api/v2/me/badge-set`（中央 GET /v1/me/badge-set＋field-definitions 的 `badges` 陣列組成示意圖；某版本沒有這個獎銜的圖時用預設版本的圖）、`PUT /api/v2/me/badge-set` body `{set: 版本代碼 | null}`（中央 PUT /v1/me/badge-set，需要 amway.write；成功清掉這位會員的徽章快取；中央 422 原文回畫面）。只限中央會員。
 
 ## 獎章只顯示本體、樣式只有自己看得到（串接指令 2026-12-09.13，杜杜龍 2026-12-09，取代上一段的「大小」與「別人看到的版本」）
