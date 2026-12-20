@@ -1034,3 +1034,51 @@ export async function processTranscripts(env: Env, db: D1Database, o: { itemId?:
     }
   }
 }
+
+/**
+ * 逐字稿背景工作（杜杜龍 2026-12-20「三小時內傳一大堆，逐字稿都卡一半」）：
+ * 原本只靠每 10 分鐘排程轉 20 秒＋打開頁面時轉 25 秒，一次傳很多支影片就要排好幾個小時。
+ * 改成佇列 learn-jobs 的「locker-tr」工作：一次連續轉 10 分鐘、同時轉 3 個檔案，還有沒轉完的就自己再排下一輪，
+ * 直到全部轉完。上傳者打開逐字稿、排程發現有排隊中的都會叫它（kickTranscriptJob）；同一時間只會有一個在跑（ui_settings 的 locker_tr_job 記下開始時間，12 分鐘內不重複叫）。
+ */
+const TR_JOB_KEY = "locker_tr_job";
+const TR_JOB_LEASE_MS = 12 * 60_000;
+const TR_JOB_LANES = 3;
+
+const pendingTranscripts = async (db: D1Database) =>
+  ((await db.prepare("SELECT COUNT(*) AS n FROM locker_transcripts WHERE enabled = 1 AND (status IN ('queued', 'working') OR (status = 'paused' AND updated_at < ?))").bind(new Date(Date.now() - 30 * 60_000).toISOString()).first<{ n: number }>().catch(() => null))?.n ?? 0);
+
+/** 叫背景工作來轉逐字稿：已經有一個在跑（12 分鐘內叫過）就不重複叫；force＝工作自己接下一輪。 */
+export async function kickTranscriptJob(env: Env, db: D1Database, force = false): Promise<boolean> {
+  if (!env.JOBS) return false;
+  const now = new Date().toISOString();
+  if (!force) {
+    if ((await pendingTranscripts(db)) === 0) return false;
+    const r = await db
+      .prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?1, ?2, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE ui_settings.value < ?3")
+      .bind(TR_JOB_KEY, now, new Date(Date.now() - TR_JOB_LEASE_MS).toISOString())
+      .run();
+    if ((r.meta?.changes ?? 0) === 0) return false;
+  } else {
+    await db.prepare("INSERT INTO ui_settings (key, value, updated_at) VALUES (?1, ?2, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(TR_JOB_KEY, now).run();
+  }
+  await env.JOBS.send({ type: "locker-tr" });
+  return true;
+}
+
+/** 背景工作本體：同時開 3 條線各自挑沒人在轉的檔案，最多跑 budgetMs；還有沒轉完的就再排下一輪。 */
+export async function runTranscriptJob(env: Env, db: D1Database, budgetMs = 600_000): Promise<void> {
+  const end = Date.now() + budgetMs;
+  while (Date.now() < end - 5_000) {
+    await Promise.all(Array.from({ length: TR_JOB_LANES }, () => processTranscripts(env, db, { budgetMs: end - Date.now(), slow: true }).catch(() => undefined)));
+    if ((await pendingTranscripts(db)) === 0) {
+      // 全部轉完：放掉「正在跑」的記號，下次有新的馬上就能叫
+      await db.prepare("UPDATE ui_settings SET value = '' WHERE key = ?").bind(TR_JOB_KEY).run().catch(() => undefined);
+      return;
+    }
+    // 還有排隊的，但正被別人轉（打開頁面那 25 秒、或轉檔伺服器正在抽聲音）：等一下再看
+    if (Date.now() < end - 20_000) await new Promise((r) => setTimeout(r, 15_000));
+    else break;
+  }
+  await kickTranscriptJob(env, db, true).catch(() => false);
+}
