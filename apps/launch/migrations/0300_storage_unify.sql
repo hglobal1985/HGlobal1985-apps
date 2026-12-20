@@ -23,3 +23,5 @@ CREATE TABLE IF NOT EXISTS image_hashes (
   checked_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS image_hashes_hash ON image_hashes(hash);
+-- 同內容只存一份的紀錄（哪一張併到哪一張、省了多少；「我的空間」管理區顯示）。
+CREATE TABLE IF NOT EXISTS image_dedupe_log (r2_key TEXT NOT NULL, kept_key TEXT NOT NULL, bytes INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')));

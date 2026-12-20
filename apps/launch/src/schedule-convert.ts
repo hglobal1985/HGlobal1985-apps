@@ -10,6 +10,7 @@
 import type { Env } from "./d1.ts";
 import { renameForType, shrinkImage } from "./image-store.ts";
 import { loadConfig } from "./ui-config.ts";
+import { dropImage } from "./core/image-store.ts";
 
 type Fmt = "jpeg" | "webp" | "avif";
 export const scheduleOverride = (app: { albumScope: "off" | "treasure" | "all"; albumFormat: Fmt; albumQuality: number }): { format: Fmt; quality: number } | undefined =>
@@ -50,7 +51,7 @@ export async function convertSchedules(env: Env, budgetSec = 120): Promise<numbe
       // 轉檔期間有人換了同月課表：不覆蓋，丟掉這次轉好的檔
       const res = await db.prepare("UPDATE center_schedules SET image_key = ?, version = version + 1 WHERE center_key = ? AND ym = ? AND image_key = ?").bind(key, r.ck, r.ym, r.k).run();
       if (res.meta?.changes) {
-        await bucket.delete(r.k).catch(() => undefined);
+        await dropImage(env, r.k);
         done++;
       } else await bucket.delete(key).catch(() => undefined);
     } catch (e) {

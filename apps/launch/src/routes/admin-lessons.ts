@@ -21,6 +21,7 @@ async function queueLibraryScan(ctx: { env: { JOBS?: { send(b: unknown, o?: { de
   await ctx.env.JOBS?.send({ type: "file-scan" }, { delaySeconds: 5 }).catch(() => undefined);
 }
 import type { CoverRulesStatus } from "../contract.ts";
+import { dropImage } from "../core/image-store.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
 const EXTRA_MAX = 20;
@@ -360,7 +361,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("UPDATE courses SET edm_key = ?, cover_rect = NULL, art_version = art_version + 1 WHERE id = ?").bind(key, id),
         audit(ctx.db, s.sub, "course.edm_upload", "course", id, key),
       ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true, url: pubUrl(key, 0) };
     },
   ],
@@ -375,7 +376,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("UPDATE courses SET edm_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id),
         audit(ctx.db, s.sub, "course.edm_remove", "course", id),
       ]);
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -395,7 +396,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general");
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       await ctx.db.batch([ctx.db.prepare("UPDATE courses SET cover_key = ?, art_version = art_version + 1 WHERE id = ?").bind(key, id), audit(ctx.db, s.sub, "course.cover_upload", "course", id, key)]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true, url: pubUrl(key, 0) };
     },
   ],
@@ -407,7 +408,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       await requireCourseArt(ctx, s, id);
       const old = await ctx.db.prepare("SELECT cover_key AS k FROM courses WHERE id = ?").bind(id).first<{ k: string | null }>();
       await ctx.db.batch([ctx.db.prepare("UPDATE courses SET cover_key = NULL, art_version = art_version + 1 WHERE id = ?").bind(id), audit(ctx.db, s.sub, "course.cover_remove", "course", id)]);
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -434,7 +435,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const col = part === "cover" ? "cover_key" : "poster_key";
       const old = part === "cover" ? lesson.cover_key : lesson.poster_key;
       await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = ?, art_version = art_version + 1 WHERE id = ?`).bind(key, id), audit(ctx.db, s.sub, `lesson.${part}_upload`, "lesson", id, key)]);
-      if (old) await bucket.delete(old).catch(() => undefined);
+      if (old) await dropImage(ctx.env, old);
       return { ok: true, url: pubUrl(key, 0) };
     },
   ],
@@ -464,7 +465,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const key = `lesson/${id}/orig-${crypto.randomUUID()}.${shrunk.type === img.type ? img.ext : "jpg"}`;
       await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
       await ctx.db.batch([ctx.db.prepare("UPDATE lessons SET photo_key = ?, photo_crop = ?, art_version = art_version + 1 WHERE id = ?").bind(key, crop, id), audit(ctx.db, s.sub, "lesson.photo_upload", "lesson", id, key)]);
-      if (lesson.photo_key) await bucket.delete(lesson.photo_key).catch(() => undefined);
+      if (lesson.photo_key) await dropImage(ctx.env, lesson.photo_key);
       return { ok: true, url: pubUrl(key, 0) };
     },
   ],
@@ -482,8 +483,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const old = part === "cover" ? lesson.cover_key : lesson.poster_key;
       const dropPhoto = part === "cover" && !!lesson.photo_key; // 音檔人物照：移除封面時連原始照片與裁切範圍一起清掉
       await ctx.db.batch([ctx.db.prepare(`UPDATE lessons SET ${col} = NULL, ${dropPhoto ? "photo_key = NULL, photo_crop = NULL, " : ""}art_version = art_version + 1 WHERE id = ?`).bind(id), audit(ctx.db, s.sub, `lesson.${part}_remove`, "lesson", id)]);
-      if (old) await ctx.env.MEDIA?.delete(old).catch(() => undefined);
-      if (dropPhoto) await ctx.env.MEDIA?.delete(lesson.photo_key!).catch(() => undefined);
+      if (old) await dropImage(ctx.env, old);
+      if (dropPhoto) await dropImage(ctx.env, lesson.photo_key!);
       return { ok: true };
     },
   ],

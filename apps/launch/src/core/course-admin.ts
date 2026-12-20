@@ -1025,8 +1025,14 @@ export const MB = 1024 * 1024;
 export async function deleteR2Files(env: Env, keys: (string | null | undefined)[]): Promise<void> {
   const bucket = env.MEDIA;
   if (!bucket) return;
+  const { dropImage } = await import("./image-store.ts");
   for (const k of keys) {
     if (!k) continue;
+    // 封面類圖片可能和別的課程共用同一份（同內容只存一份，杜杜龍 2026-12-20）：交給 dropImage 檢查，沒人用才進圖片回收桶。
+    if (/^(edm|cover|series|center|lesson|album|schedule)\//.test(k)) {
+      await dropImage(env, k, "deleted");
+      continue;
+    }
     for (let i = 0; i < 2; i++) {
       try {
         await bucket.delete(k);

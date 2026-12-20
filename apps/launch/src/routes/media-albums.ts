@@ -15,6 +15,7 @@ import { imageSize } from "../image-size.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRow, ALBUM_READONLY_TEXT, FOLDER_NAME_MAX, CUSTOM_ALBUM_NAME_MAX, CUSTOM_ALBUM_PREFIX, customAlbumIdOfKey, customParentOf, requireCustomAlbumEdit, addCoverRow, mayDeleteCover, personItems, scheduleItems, albumPermMap, albumRefOf, albumsIndex, audit, coverItem, takenAtSql, coverItems, coverKindOf, coverMediaInfo, coverRoom, dim, fail, fillImageDims, imageInfoByKey, isBlockKey, pubUrl, putInFolder, ranks, readJson, reconcileCenterEdm, requireCoverOwner, requireCoverRowOwner, requireFolderManage, requireMember, requireSuperAdmin, subfoldersOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import { dropImage } from "../core/image-store.ts";
 
 /** 相簿第一層的網址名稱不能用這些（以後可能有別的用途）。 */
 const RESERVED_ALBUM_TOP = new Set(["search", "new", "edit", "admin", "api"]);
@@ -490,7 +491,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       const key = `album/${crypto.randomUUID().slice(0, 8)}/${crypto.randomUUID()}.${img.type === "image/png" ? "png" : "jpg"}`;
       await bucket.put(key, data.buffer as ArrayBuffer, { httpMetadata: { contentType: img.type } });
       await ctx.db.prepare("UPDATE cover_media SET poster_key = ? WHERE id = ?").bind(key, id).run();
-      if (row.poster_key) await bucket.delete(row.poster_key).catch(() => undefined);
+      if (row.poster_key) await dropImage(ctx.env, row.poster_key);
       void s;
       return { ok: true };
     },
@@ -558,7 +559,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
         audit(ctx.db, s.sub, "cover_media.replace", row.owner_kind, row.center_key ?? row.owner_key, id),
       ]);
       const shared = await ctx.db.prepare("SELECT 1 AS ok FROM center_art WHERE edm_key = ? OR cover_key = ?").bind(row.r2_key, row.r2_key).first();
-      if (!shared) await bucket.delete(row.r2_key).catch(() => undefined);
+      if (!shared) await dropImage(ctx.env, row.r2_key);
       const kind = row.owner_kind as CoverMediaKind;
       return { id, items: await coverItems(ctx.db, kind, kind === "center" ? row.center_key ?? "" : row.owner_key) };
     },
@@ -616,7 +617,7 @@ export const mediaAlbumRoutes: [string, RegExp, Handler][] = [
       for (const k of [row.r2_key, row.poster_key]) {
         if (!k) continue;
         const shared = await ctx.db.prepare("SELECT 1 AS ok FROM center_art WHERE edm_key = ? OR cover_key = ?").bind(k, k).first();
-        if (!shared) await ctx.env.MEDIA?.delete(k).catch(() => undefined);
+        if (!shared) await dropImage(ctx.env, k);
       }
       const kind = row.owner_kind as CoverMediaKind;
       return { items: await coverItems(ctx.db, kind, kind === "center" ? row.center_key ?? "" : row.owner_key) };

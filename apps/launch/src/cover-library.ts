@@ -24,27 +24,37 @@ export function coverKindLabel(key: string): string {
   return "章節／區塊封面";
 }
 
+/**
+ * 全站「存圖片位置」的欄位總表（唯一一份；杜杜龍 2026-12-20 檔案儲存統一）：
+ * 「哪些圖在用」「同內容只存一份時要改哪些地方」「刪圖前的安全檢查」都讀這張表。新增任何存封面／照片位置的欄位，一定要加進來。
+ */
+export const IMAGE_REFS: readonly { table: string; cols: readonly string[] }[] = [
+  { table: "courses", cols: ["edm_key", "cover_key"] },
+  { table: "series_art", cols: ["edm_key", "cover_key"] },
+  { table: "center_art", cols: ["edm_key", "cover_key"] },
+  { table: "lessons", cols: ["cover_key", "poster_key", "photo_key", "frame_key"] }, // frame_key＝影片固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）
+  { table: "brand_logos", cols: ["logo_key", "bg_key"] },
+  { table: "sharer_photos", cols: ["photo_key", "cover_key"] }, // 分享者的正式人物照（2026-12-07）
+  { table: "cover_media", cols: ["r2_key", "poster_key"] }, // 相簿照片、中心 EDM／封面照片、區塊相簿（2026-12-20：之前漏算，中心照片會被誤列為沒在用）
+  { table: "center_schedules", cols: ["image_key"] }, // 中心課表
+];
+
 /** 資料庫裡所有還在引用的圖片檔（任何一個地方在用就算使用中）。 */
 export async function usedImageKeys(db: D1Database): Promise<Set<string>> {
-  const rows = await db.batch([
-    db.prepare("SELECT edm_key AS a, cover_key AS b FROM courses"),
-    db.prepare("SELECT edm_key AS a, cover_key AS b FROM series_art"),
-    db.prepare("SELECT edm_key AS a, cover_key AS b FROM center_art"),
-    db.prepare("SELECT cover_key AS a, poster_key AS b FROM lessons"),
-    db.prepare("SELECT photo_key AS a, frame_key AS b FROM lessons"), // frame_key＝影片固定縮圖（lesson-frames.ts，杜杜龍 2026-12-10）
-    db.prepare("SELECT logo_key AS a, bg_key AS b FROM brand_logos"),
-    db.prepare("SELECT photo_key AS a, cover_key AS b FROM sharer_photos"), // 分享者的正式人物照（2026-12-07）
-    db.prepare("SELECT r2_key AS a, poster_key AS b FROM cover_media"), // 相簿照片、中心 EDM／封面照片、區塊相簿（2026-12-20：之前漏算，中心照片會被誤列為沒在用）
-    db.prepare("SELECT image_key AS a, NULL AS b FROM center_schedules"), // 中心課表
-  ]);
+  const rows = await db.batch(IMAGE_REFS.map((r) => db.prepare(`SELECT ${r.cols.map((c, i) => `${c} AS c${i}`).join(", ")} FROM ${r.table}`)));
   const used = new Set<string>();
-  for (const r of rows) for (const x of r.results as { a: string | null; b: string | null }[]) for (const k of [x.a, x.b]) if (k) used.add(k);
+  for (const r of rows) for (const x of r.results as Record<string, string | null>[]) for (const k of Object.values(x)) if (k) used.add(k);
   return used;
+}
+/** 單一檔案有幾個地方在用（只查這一個，比整份清單快）。 */
+export async function imageRefCount(db: D1Database, key: string): Promise<number> {
+  const sql = IMAGE_REFS.map((r) => `(SELECT COUNT(*) FROM ${r.table} WHERE ${r.cols.map((c) => `${c} = ?1`).join(" OR ")})`).join(" + ");
+  return (await db.prepare(`SELECT ${sql} AS n`).bind(key).first<{ n: number }>())?.n ?? 0;
 }
 
 /** 單一檔案現在有沒有在用（刪除前的最後確認）。 */
 export async function isKeyInUse(db: D1Database, key: string): Promise<boolean> {
-  return (await usedImageKeys(db)).has(key);
+  return (await imageRefCount(db, key)) > 0;
 }
 
 export type UnusedCover = { key: string; label: string; size: number; uploadedAt: string | null };

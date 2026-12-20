@@ -6,6 +6,7 @@
 import type { D1Database, Env } from "./d1.ts";
 import type { RecipeCard, RecipeCategory } from "./contract.ts";
 import { loadConfig } from "./ui-config.ts";
+import { dropImage } from "./core/image-store.ts";
 
 export const RECIPE_KEY = "rcp:";
 export const TITLE_MAX = 60;
@@ -101,7 +102,7 @@ export async function listRecipes(db: D1Database, o: { me: string | null; manage
 export async function deleteRecipe(db: D1Database, env: Env, id: string): Promise<void> {
   const photos = await db.prepare("SELECT r2_key, poster_key FROM cover_media WHERE owner_kind = 'course' AND owner_key = ?").bind(recipeKey(id)).all<{ r2_key: string; poster_key: string | null }>();
   await db.batch([db.prepare("DELETE FROM cover_media WHERE owner_kind = 'course' AND owner_key = ?").bind(recipeKey(id)), db.prepare("DELETE FROM recipes WHERE id = ?").bind(id)]);
-  for (const p of photos.results) for (const k of [p.r2_key, p.poster_key]) if (k) await env.MEDIA?.delete(k).catch(() => undefined);
+  for (const p of photos.results) for (const k of [p.r2_key, p.poster_key]) if (k) await dropImage(env, k);
 }
 
 /** 超過兩天還沒按儲存的草稿（編輯到一半關掉）順手清掉，每次最多 5 筆。 */

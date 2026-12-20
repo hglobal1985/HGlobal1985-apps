@@ -4,6 +4,7 @@ import { type InviteInfo, REVIEW_ROLES, type ReviewRole } from "../contract.ts";
 import { sniffImage } from "../media.ts";
 import { type CoverRect, KEYWORD_COLUMN, audit, fail, joinCats, keywordKind, keywordText, listKeywords, readJson, requireCourseManager, requireSuperAdmin, reviewDesk, rewriteCategories, rosterCsv, rosterOf, rosterRemove, subscribersCsv, subscribersOfCourse, seriesApply, seriesRosterJoin, sha256 } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import { dropImage } from "../core/image-store.ts";
 
 export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/admin\/keywords$/, async (ctx) => (requireSuperAdmin(ctx), listKeywords(ctx))],
@@ -54,9 +55,9 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
       const catUpdates = kind === "category" ? await rewriteCategories(ctx, (list) => joinCats(list.filter((x) => x !== value))) : [];
       const artRow = kind === "series" ? await ctx.db.prepare("SELECT edm_key AS k, cover_key AS c FROM series_art WHERE series = ?").bind(value).first<{ k: string; c: string | null }>() : null;
       const artKey = artRow?.k;
-      if (artRow?.c) await ctx.env.MEDIA?.delete(artRow.c).catch(() => undefined);
+      if (artRow?.c) await dropImage(ctx.env, artRow.c);
       if (kind === "series") await ctx.db.prepare("DELETE FROM series_art WHERE series = ?").bind(value).run();
-      if (artKey) await ctx.env.MEDIA?.delete(artKey).catch(() => undefined);
+      if (artKey) await dropImage(ctx.env, artKey);
       await ctx.db.batch([
         ...(kind === "category" ? catUpdates : [ctx.db.prepare(`UPDATE courses SET ${col} = '' WHERE ${col} = ?`).bind(value)]),
         ctx.db.prepare("DELETE FROM keywords WHERE kind = ? AND value = ?").bind(kind, value),
@@ -89,7 +90,7 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("INSERT OR IGNORE INTO keywords (kind, value) VALUES ('series', ?)").bind(series),
         audit(ctx.db, s.sub, "series.edm_upload", "series", series, key),
       ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -113,7 +114,7 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
         ctx.db.prepare("UPDATE series_art SET cover_key = ?, art_version = art_version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE series = ?").bind(key, series),
         audit(ctx.db, s.sub, "series.cover_upload", "series", series, key),
       ]);
-      if (old?.k) await bucket.delete(old.k).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],
@@ -229,8 +230,8 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
       const series = keywordText(ctx.url.searchParams.get("series"));
       const old = await ctx.db.prepare("SELECT edm_key AS k, cover_key AS c FROM series_art WHERE series = ?").bind(series).first<{ k: string; c: string | null }>();
       await ctx.db.batch([ctx.db.prepare("DELETE FROM series_art WHERE series = ?").bind(series), audit(ctx.db, s.sub, "series.edm_remove", "series", series)]);
-      if (old?.k) await ctx.env.MEDIA?.delete(old.k).catch(() => undefined);
-      if (old?.c) await ctx.env.MEDIA?.delete(old.c).catch(() => undefined);
+      if (old?.k) await dropImage(ctx.env, old.k);
+      if (old?.c) await dropImage(ctx.env, old.c);
       return { ok: true };
     },
   ],

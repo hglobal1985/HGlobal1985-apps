@@ -82,3 +82,65 @@ test("雲頻道舊檔搬家：別的項目還指著舊位置時不刪舊檔", as
   await migrateLockerBlobs(env, db, { limit: 5 });
   assert.ok(!objects.has("locker/u1/x.jpg"), "兩個都搬好才刪");
 });
+
+test("刪圖安全檢查：還有地方在用的不刪、沒人用的進圖片回收桶、其他位置照舊直接刪", async () => {
+  const { dropImage, purgeImageTrash } = await import("../src/core/image-store.ts");
+  const db = createTestDb();
+  const { bucket, objects } = fakeR2();
+  const env = { DB: db, MEDIA: bucket } as Env;
+  for (const k of ["cover/c1/a.jpg", "cover/c1/b.jpg", "listcover/x.jpg"]) objects.set(k, bytes(k));
+  await db.prepare("INSERT INTO courses (id, title, cover_key) VALUES ('c1', '課', 'cover/c1/a.jpg'), ('c2', '課2', 'cover/c1/a.jpg')").run();
+  await dropImage(env, "cover/c1/a.jpg");
+  await dropImage(env, "cover/c1/b.jpg");
+  await dropImage(env, "listcover/x.jpg");
+  assert.ok(objects.has("cover/c1/a.jpg") && objects.has("cover/c1/b.jpg"));
+  assert.ok(!objects.has("listcover/x.jpg"));
+  const t = (await db.prepare("SELECT r2_key FROM image_trash").all<{ r2_key: string }>()).results.map((r) => r.r2_key);
+  assert.deepEqual(t, ["cover/c1/b.jpg"]);
+  await db.prepare("UPDATE image_trash SET purge_at = '2000-01-01'").run();
+  assert.equal(await purgeImageTrash(env, db), 1);
+  assert.ok(!objects.has("cover/c1/b.jpg"), "滿 30 天才真的刪");
+});
+
+test("圖片同內容只存一份：所有引用改指向同一份，多的進回收桶；只是大小一樣的不合併", async () => {
+  const { dedupeImages, imageStoreStatus } = await import("../src/core/image-store.ts");
+  const db = createTestDb();
+  const { bucket, objects } = fakeR2();
+  const env = { DB: db, MEDIA: bucket } as Env;
+  objects.set("cover/c1/a.jpg", bytes("同一張圖"));
+  objects.set("lesson/l1/b.jpg", bytes("同一張圖"));
+  objects.set("edm/c2/z.jpg", bytes("同一張圖"));
+  await db.prepare("INSERT INTO courses (id, title, cover_key, edm_key) VALUES ('c1', '課', 'cover/c1/a.jpg', 'edm/c2/z.jpg')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, cover_key) VALUES ('l1', 'c1', 1, '章', 'lesson/l1/b.jpg')").run();
+  const r = await dedupeImages(env, db);
+  assert.equal(r.merged, 2);
+  const c = await db.prepare("SELECT cover_key, edm_key FROM courses WHERE id = 'c1'").first<{ cover_key: string; edm_key: string }>();
+  const l = await db.prepare("SELECT cover_key FROM lessons WHERE id = 'l1'").first<{ cover_key: string }>();
+  assert.equal(c!.edm_key, c!.cover_key);
+  assert.equal(l!.cover_key, c!.cover_key);
+  assert.equal((await imageStoreStatus(db)).trash, 2);
+  assert.equal((await dedupeImages(env, db)).merged, 0, "再跑一次沒有東西要合併");
+});
+
+test("共用回收桶：雲頻道刪除先進回收桶、救回、資料夾不見放最上層、永久刪除連舊位置檔案一起刪", async () => {
+  const { trashFiles, restoreFiles, purgeTrash, listTrash } = await import("../src/core/files.ts");
+  const db = createTestDb();
+  const { bucket, objects } = fakeR2();
+  const env = { DB: db, MEDIA: bucket } as Env;
+  objects.set("locker/u1/p.jpg", bytes("照片"));
+  await db.prepare("INSERT INTO locker_folders (id, owner_sub, name) VALUES ('f1', 'u1', '旅遊')").run();
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, r2_key, thumb_key, mime, bytes) VALUES ('p1', 'u1', 'f1', 'image', '照片', 'locker/u1/p.jpg', 'locker/u1/p.jpg', 'image/jpeg', 6)").run();
+  assert.equal(await trashFiles(db, ["p1"], { sub: "u1", name: "會員" }, "u2"), 0, "別人的不能丟");
+  assert.equal(await trashFiles(db, ["p1"], { sub: "u1", name: "會員" }, "u1"), 1);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM locker_items").first<{ n: number }>().then((r) => r!.n), 0);
+  const ctx = { db, env } as never;
+  assert.equal((await listTrash(ctx, "u1")).length, 1);
+  assert.equal((await listTrash(ctx)).length, 0, "後台課程檔案回收桶看不到會員的");
+  await db.prepare("DELETE FROM locker_folders WHERE id = 'f1'").run();
+  assert.equal(await restoreFiles(db, ["p1"], undefined, "u1"), 1);
+  assert.equal((await db.prepare("SELECT folder_id FROM locker_items WHERE id = 'p1'").first<{ folder_id: string }>())!.folder_id, "");
+  await trashFiles(db, ["p1"], { sub: "u1", name: "會員" }, "u1");
+  assert.equal(await purgeTrash(env, db, ["p1"], undefined, "u2"), 0, "別人的不能永久刪");
+  assert.equal(await purgeTrash(env, db, ["p1"], undefined, "u1"), 1);
+  assert.ok(!objects.has("locker/u1/p.jpg"));
+});
