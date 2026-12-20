@@ -71,7 +71,8 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       courseId={course.id}
       locked={lesson.locked}
       lockLabel={unlockLabel(course)}
-      minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
+      // 縮圖一律同一個模組（杜杜龍 2026-12-21「不要做補丁」）：上傳的影音、完整版影片也和其他影片一樣顯示縮圖＋長度。
+      minutes={(!link || media) && lesson.ready && !lesson.locked ? (media ? fileMin : lesson.minutes) : 0}
       fileBytes={!lesson.full && lesson.ready && !media ? lesson.fileBytes : 0}
       marks={lessonMarks({ ...lesson, isFile: !!link, isAudio: lesson.kind === "audio" }, course)}
       style={{ alignSelf: "flex-start", marginTop: 2 }}
@@ -81,7 +82,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
   // 「縮圖」分頁的非影片教材（網頁、PDF、Google 文件…連結或檔案）：一律只顯示教材類別的圖示，不用封面圖（杜杜龍 2026-12-10）；
   // 外框和縮圖同寬同高（96、16:9），標題才和其他列對齊；YouTube、Vimeo 連結算影片，照樣用縮圖。
-  const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo");
+  const typeOnly = !media && !!link && link.linkType !== "youtube" && link.linkType !== "vimeo"; // 上傳的影音檔和其他影片同一個縮圖模組（杜杜龍 2026-12-21）
   const typeBox = (
     <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
       {filePlaying ? <FileNowPlaying size={LEAD_FACE} face={!hasFace ? undefined : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />}
