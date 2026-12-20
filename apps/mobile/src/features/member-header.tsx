@@ -1,3 +1,4 @@
+import { textScale } from "@/lib/text-scale";
 import { splitTitles, useRotating } from "@/lib/rotate";
 import { useRef, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
@@ -5,8 +6,6 @@ import { NO_LEGAL_NAME, type Member } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { useLayout } from "@/theme/layout";
-import { elderTextScale } from "@/lib/elder-mode";
-import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText, Icon } from "@/ui";
 import { AvatarManageSheet } from "@/features/avatar/avatar-manage";
 import { PersonAvatar } from "@/features/sharers/person-avatar";
@@ -100,7 +99,7 @@ export function MemberHeader({ member, onPress, scale = 1, stacked = false, edit
   const rowMax = Math.max(0, Math.min(560, lay.width - lay.gutter * 2));
   const baseFs = fs(stacked ? 15 : 13);
   // 畫字時全站還會再乘「平板倍數 × 至尊字體倍數」（lib/global-scale.ts），所以先除掉再算。
-  const k = UI_SCALE * elderTextScale();
+  const k = textScale();
   const fitFs = (t: string) => (lineW ? Math.min(baseFs, Math.floor(((lineW - 2) / (widthEm(t) * k)) * 10) / 10) : baseFs);
   // 中心名稱一律只留前四個字，超過加「…」（杜杜龍 2026-12-07）。
   // 三行排版（杜杜龍 2026-12-10，全站統一：「我」頁、我的最愛、首頁、至尊模式、「認識他」頁都一樣）：

@@ -1,3 +1,4 @@
+import { textScale } from "@/lib/text-scale";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ElementRef, type ReactNode } from "react";
 import { CoupleTag, SelfCoupleTag } from "@/features/couples/couple-tag";
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type HostInstance, type ViewStyle } from "react-native";
@@ -6,8 +7,6 @@ import { centerTitle } from "@/features/format";
 import { shortRank } from "@/features/rank-short";
 import { useApi } from "@/state/session";
 import { useDesktopHScroll } from "@/lib/desktop-hscroll";
-import { elderTextScale } from "@/lib/elder-mode";
-import { UI_SCALE } from "@/theme/ui-scale";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, OutlinePill, PillRow } from "@/ui";
@@ -163,7 +162,7 @@ function TermCheck({ text, on, onToggle, disabled, small }: { text: string; on: 
 const FIT_NO_SCALE = { dataSet: { noScale: "" } } as object;
 function FitPickText({ text, color, bold }: { text: string; color: string; bold?: boolean }) {
   const [w, setW] = useState(0);
-  const max = Math.round(type.body.fontSize * UI_SCALE * elderTextScale());
+  const max = Math.round(type.body.fontSize * textScale());
   const units = [...text].reduce((n, ch) => n + (/[⺀-鿿＀-￯]/.test(ch) ? 1 : 0.58), 0) || 1;
   // 放不下時先縮小字級維持一行（最小 12）；縮到 12 還放不下才換兩行，兩行的字級同時受「每行字數」與欄位高度限制（最大 13），
   // 不會把欄位撐高（杜杜龍 2026-12-13：換兩行之外也要自動縮小）。

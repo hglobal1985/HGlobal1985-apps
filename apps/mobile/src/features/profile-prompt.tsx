@@ -1,3 +1,4 @@
+import { textScale } from "@/lib/text-scale";
 import { Button } from "@/ui/button";
 import { useModeProfile } from "@/lib/app-mode";
 import { useBorderW } from "@/lib/elder-mode";
@@ -11,8 +12,6 @@ import { openAccountCenter } from "@/features/account-link";
 import { hasUnsaved, runGuarded, setUnsavedGuard } from "@/lib/unsaved-guard";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { UI_SCALE } from "@/theme/ui-scale";
-import { elderTextScale } from "@/lib/elder-mode";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
@@ -87,7 +86,7 @@ export function AccountCenterLink() {
   const [w, setW] = useState(0);
   const chars = [...text].length;
   // 畫字時會再乘「平板倍數 × 至尊倍數」（lib/global-scale.ts），圖示也一樣：所以先在「放大前」的尺寸上算，剛好塞滿一行。
-  const k = UI_SCALE * elderTextScale();
+  const k = textScale();
   const size = w ? Math.max(9, Math.min(17, Math.floor(((w - 8) / k - 20) / (chars * 1.06)))) : 17;
   return (
     <Pressable onPress={onPress} accessibilityRole="link" style={styles.more} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
