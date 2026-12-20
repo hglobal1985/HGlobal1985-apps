@@ -825,9 +825,11 @@ export const engine = {
     if (document.fullscreenElement) return void document.exitFullscreen();
     if (document.fullscreenEnabled && fsTarget) {
       // 直式按全螢幕要強制轉成橫式（杜杜龍 2026-12-05）：進入全螢幕後鎖定橫向；退出全螢幕時 fullscreenchange 會解除（見下方 unlockOnExit）。不支援鎖定的瀏覽器（例如 iPhone Safari）自動略過。
+      // 但原始檔是直式的影片（高比寬大），全螢幕也維持直式（杜杜龍 2026-12-20）。YouTube 量不到影片尺寸，照舊轉橫式。
+      const tall = snap.track?.mode === "video" && !!video && video.videoHeight > video.videoWidth;
       return void fsTarget
         .requestFullscreen()
-        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape")?.catch(() => undefined))
+        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(tall ? "portrait" : "landscape")?.catch(() => undefined))
         .catch(() => undefined);
     }
     if (fillToggle) return void fillToggle(); // iPhone：鋪滿整個畫面（保留字幕與控制列），不交給系統播放器
