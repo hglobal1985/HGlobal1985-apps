@@ -21,14 +21,13 @@ import { OfficePreview, isOfficeItem, officeAutoPreview, officeOff } from "./off
 import { PdfFirstPage, isPdfItem } from "./pdf-view";
 import { SvgPreview, ZipPreview, isSvgItem, isZipItem } from "./file-view";
 import { isTextItem, useItemText } from "./text-sheet";
-import { saveText } from "./transcript-card";
 
 /**
  * 檔案分享頁上半部的預覽區（杜杜龍 2026-12-17 定案）：
  * - 不論哪一種檔案，一開始高度＝螢幕的一半；頁面往上捲時跟著縮小，縮到和課程教材封面一樣高（useStageHeight）就停住固定（杜杜龍 2026-12-17）。
  * - 「開啟」鈕依檔案類型疊在預覽區下緣（靠下對齊）（播放影片／播放聲音／放大看圖／打開文件／打開連結／看全文）；可以下載的檔案，「下載」鈕同款綠色、並排在旁邊。
  * - 下載規則：照片、影片、聲音檔只有上傳者本人可以下載（別人看得到按鈕、灰色）；YouTube 影片沒有下載、也不提供 YouTube 連結；
- *   文件大家都能下載；連結、純文字按下載＝存成 .txt 文字檔。
+ *   文件大家都能下載；純文字按下載＝存成 .txt 文字檔；連結一律沒有下載鈕（杜杜龍 2026-12-21）。
  * - 影片、YouTube 按播放＝交給全站播放器（和課程教材同一個，離開頁面自動縮成小視窗、小圓圖）；
  *   聲音檔按播放＝預覽區變成跟著時間走的逐字稿（右下角可放大、縮小字體），下面是播放控制列。
  */
@@ -100,7 +99,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
           : embed
             ? [{ icon: "play", label: "播放影片", onPress: () => setEmbedOn(true) }, { icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }]
           : it.kind === "link"
-            ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
+            ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }] /* 連結一律不提供下載鈕（杜杜龍 2026-12-21） */
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
               : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: iwork ? `請按「下載」後用 ${iwork} 開啟` : officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
