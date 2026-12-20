@@ -23,7 +23,7 @@ import { filesHref, sizeOf } from "./file-util";
 type Lib = NonNullable<LockerItemPage["library"]>;
 
 /** 品牌＋訂閱（取代名片卡；高度和縮小版名片卡差不多）。點品牌名稱＝到那個品牌的檔案清單；鈴鐺＝訂閱／取消。 */
-export function LibraryBrandBar({ lib, itemId, onChanged }: { lib: Lib; itemId: string; onChanged: () => void }) {
+export function LibraryBrandBar({ lib, itemId, onChanged, onEdit }: { lib: Lib; itemId: string; onChanged: () => void; /** 管理員：還沒分類時點了直接跳出品牌勾選面板（杜杜龍 2026-12-20）。 */ onEdit?: () => void }) {
   const { c } = useTheme();
   const { member } = useSession();
   const toggle = async (b: Lib["brands"][number]) => {
@@ -31,7 +31,12 @@ export function LibraryBrandBar({ lib, itemId, onChanged }: { lib: Lib; itemId: 
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), onChanged()), (e: Error) => flashText(e.message));
   };
   if (!lib.brands.length)
-    return (
+    return onEdit ? (
+      <Pressable accessibilityRole="button" accessibilityLabel="還沒有分類到品牌，點了設定" onPress={onEdit} style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: space.sm }}>
+        <Icon name="pricetags-outline" size={20} color={c.accent} />
+        <AppText style={{ color: c.accent, fontWeight: "700" }}>還沒有分類到品牌（點了設定）</AppText>
+      </Pressable>
+    ) : (
       <View style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: space.sm }}>
         <Icon name="pricetags-outline" size={20} color={c.textMuted} />
         <AppText tone="muted">還沒有分類到品牌</AppText>

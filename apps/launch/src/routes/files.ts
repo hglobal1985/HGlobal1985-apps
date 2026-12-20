@@ -22,10 +22,11 @@ async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
 
 /** 課程檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
 async function brandsOfItem(ctx: Ctx, itemId: string | null): Promise<FileOfExtra> {
-  if (!itemId) return { itemId: null, brands: [] };
+  if (!itemId) return { itemId: null, brands: [], brandIds: [] };
   const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(itemId).all<{ brand_id: string }>(), allBrands(ctx.db)]);
   const names = new Map(brands.map((b) => [b.id, b.name]));
-  return { itemId, brands: results.map((r) => names.get(r.brand_id) ?? "").filter(Boolean) };
+  const ids = results.map((r) => r.brand_id).filter((x) => names.has(x));
+  return { itemId, brands: ids.map((x) => names.get(x) ?? ""), brandIds: ids };
 }
 
 export const filesRoutes: [string, RegExp, Handler][] = [
