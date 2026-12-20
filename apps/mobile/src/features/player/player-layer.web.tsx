@@ -23,6 +23,7 @@ import { PipHelp } from "./pip-help";
 import { useRotateFullscreen } from "./rotate-fullscreen.web";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { pageZoom } from "@/lib/page-zoom";
+import { useBackToClose } from "@/lib/back-close";
 
 const ROTATE_HINT_OFF = "hglobal:learn:rotate-hint-off";
 
@@ -63,6 +64,11 @@ export function PlayerLayer() {
   const dismissed = useRef(false); // 使用者在橫放時自己按了縮小／退出全螢幕：這次橫放不再自動進入
   const realFs = useRef(false);
   const [pFull, setPFull] = useState(false);
+  // 按全螢幕鈕「鋪滿整個畫面」（杜杜龍 2026-12-20：iPhone 按全螢幕後逐字稿字幕、時間軸都不見）：iPhone 不准整塊全螢幕，
+  // 改成播放框自己鋪滿視窗，字幕、控制列照樣在。直式、橫式都維持鋪滿，按「縮小」、全螢幕鈕或上一頁才離開（和打橫自動全螢幕分開記，不受轉回直式影響）。
+  const manRef = useRef(false);
+  const [manFull, setManFull] = useState(false);
+  const filled = pFull || manFull;
   const [fsHint, setFsHint] = useState(false); // 橫放時只能鋪滿視窗（網址列還在）：提示「點一下」升級成真正全螢幕
   // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。
   const [rotateHint, setRotateHint] = useState(false);
@@ -116,7 +122,7 @@ export function PlayerLayer() {
     setBig(true);
     wakeBar();
   }, [hideBar, setBig, wakeBar]);
-  const inFullNow = () => fullRef.current || document.fullscreenElement === boxRef.current;
+  const inFullNow = () => fullRef.current || manRef.current || document.fullscreenElement === boxRef.current;
   const barDown = (e: PointerEvent<HTMLDivElement>) => {
     barHold.current = true;
     if (barTimer.current) clearTimeout(barTimer.current);
@@ -147,6 +153,12 @@ export function PlayerLayer() {
     wakeBar();
   }, [s.playing, s.track?.mode, setBig, wakeBar]);
   const exitRef = useRef<(() => void) | null>(null);
+  /** 離開全螢幕（打橫自動的、按鈕鋪滿的一起退出）。 */
+  const exitAll = useCallback(() => {
+    manRef.current = false;
+    setManFull(false);
+    exitRef.current?.();
+  }, []);
   const hostRef = useRef<HTMLDivElement>(null);
   // YouTube 影片上的點擊一律擋掉（杜杜龍永久指示：不讓使用者點到 YouTube 自己的按鈕與連結，播放暫停只用下方控制列）。
   // 杜杜龍 2026-11-17：LINE 等 App 內建瀏覽器也一律封鎖（不再有「第一次播放前放行」的例外），使用者要改用系統瀏覽器開啟才能播放（見紅色警示條）。
@@ -160,7 +172,7 @@ export function PlayerLayer() {
     } catch {
       /* 讀不到就照常提醒 */
     }
-    if (!window.matchMedia?.("(pointer: coarse)").matches || window.matchMedia("(orientation: landscape)").matches || fullRef.current) return;
+    if (!window.matchMedia?.("(pointer: coarse)").matches || window.matchMedia("(orientation: landscape)").matches || fullRef.current || manRef.current) return;
     setRotateHint(true);
   }, [s.playing, t?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -197,7 +209,17 @@ export function PlayerLayer() {
   useEffect(() => {
     hostRef.current?.appendChild(engine.element());
     engine.setFullscreenTarget(boxRef.current);
-  }, []);
+    engine.setFillToggle(() => {
+      if (manRef.current || fullRef.current) return exitAll();
+      manRef.current = true;
+      setManFull(true);
+    });
+    return () => engine.setFillToggle(null);
+  }, [exitAll]);
+  // 鋪滿中換成純音檔或關掉播放：自動退出鋪滿。
+  useEffect(() => {
+    if (manRef.current && (!t || t.mode === "audio")) exitAll();
+  }, [t, exitAll]);
 
   // 登出就關閉播放（不留下上一位會員的聲音）。
   useEffect(() => {
@@ -245,7 +267,7 @@ export function PlayerLayer() {
       let nextMini: "off" | "fade" | "on" = "off";
       if (tr) {
         const slot = sn.slotKey === tr.key ? engine.slotElement() : null;
-        if (fullRef.current && tr.mode !== "audio") {
+        if ((fullRef.current || manRef.current) && tr.mode !== "audio") {
           css = `0|0|${window.innerWidth / pz}|${window.innerHeight / pz}|0`; // 橫放全螢幕：鋪滿整個視窗
         } else if (tr.mode !== "audio" && slot && slot.isConnected) {
           const r = slot.getBoundingClientRect();
@@ -297,7 +319,7 @@ export function PlayerLayer() {
       // 內嵌在頁面裡（非全螢幕）也不收觸控（杜杜龍 2026-12-17「影片播放後，在影片上滑不動整個網頁」）：這個播放框是釘在視窗上的獨立一層（position: fixed、掛在 body），
       // 不在頁面捲動區裡面，手指落在它上面時瀏覽器找不到可以捲的東西，頁面就不動。改成讓觸控穿過去、落在頁面上的播放區佔位格，瀏覽器就照常捲動頁面；
       // 控制列、特大播放鈕、「不再提醒」鈕自己另外設成可以按。全螢幕才由播放框自己收觸控。
-      const fullNow = fullRef.current || document.fullscreenElement === box;
+      const fullNow = fullRef.current || manRef.current || document.fullscreenElement === box;
       box.style.pointerEvents = sn.switching || flNow === "3" || flNow === "4" || flNow === "5" || flNow === "6" || !fullNow ? "none" : "auto";
       {
         const hNow = Math.round(Number(css.split("|")[3]) || 0);
@@ -406,20 +428,20 @@ export function PlayerLayer() {
     <>
     <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
       <style>{`@keyframes hg-spin{to{transform:rotate(360deg)}}${FRAME_KEYFRAMES}`}</style>
-      {pFull || fsOn ? (
+      {filled || fsOn ? (
         // 縮小鈕（杜杜龍 2026-12-17）：放右上角、有 X 圖案、比較大；data-fs-exit 讓「點一下升級真正全螢幕」不會搶走這一下。
-        <button type="button" data-fs-exit="1" aria-label="縮小回原本大小" onClick={() => exitRef.current?.()} style={{ position: "absolute", top: 12, right: 12, zIndex: 6, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", display: "flex", alignItems: "center", gap: 8, minHeight: 56, padding: "0 22px 0 16px", borderRadius: 28, border: "2px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.6)", color: "#fff", font: "700 19px system-ui, sans-serif", cursor: "pointer" }}>
+        <button type="button" data-fs-exit="1" aria-label="縮小回原本大小" onClick={exitAll} style={{ position: "absolute", top: 12, right: 12, zIndex: 6, opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s", display: "flex", alignItems: "center", gap: 8, minHeight: 56, padding: "0 22px 0 16px", borderRadius: 28, border: "2px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.6)", color: "#fff", font: "700 19px system-ui, sans-serif", cursor: "pointer" }}>
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           縮小
         </button>
       ) : null}
-      {capText && (pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
+      {capText && (filled || fsOn || (inlineSlot && mini === "off" && !s.collapsed)) ? (
         // CC 字幕（杜杜龍 2026-12-16）：疊在影片下緣、控制列上方（控制列收起時往下靠），不擋操作。
-        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (pFull || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
+        <div aria-live="off" style={{ position: "absolute", left: 0, right: 0, ...(capStyle.pos === "top" ? { top: (filled || fsOn) && barOn ? 78 : 12 } : { bottom: barOn ? 66 : 10 }), zIndex: 5, display: "flex", justifyContent: "center", padding: "0 10px", pointerEvents: "none", transition: "bottom 0.25s, top 0.25s" }}>
           <CaptionText text={capText} adminSize={cap.size} boxWidth={boxW} boxHeight={boxH} />
         </div>
       ) : null}
-      {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
+      {filled || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
         // 正中間的播放／暫停鈕（杜杜龍 2026-12-17 第二次調整）：放在「整個畫面」的正中間（和 YouTube 自己那顆同一個位置，實心黑色把它整顆蓋住）；外層不收觸控（上下滑照常捲動頁面），只有按鈕本身可以按。
         // 讀取中（瓢蟲）與「轉橫式會自動全螢幕」提示出現時先不顯示，免得疊在一起。
         <div style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, zIndex: 5, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
@@ -433,7 +455,7 @@ export function PlayerLayer() {
           </div>
         </div>
       ) : null}
-      {pFull || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
+      {filled || fsOn || (inlineSlot && mini === "off" && !s.collapsed && !!t && t.mode !== "audio") ? (
         // 控制列一律疊在影片下緣（杜杜龍 2026-12-16：和 YouTube 一樣半透明疊在影片上，不再放在影片外面下方，播放區高度回到原本設定的舞台高度）。
         // 全螢幕裡看不到頁面下方的播放控制列，所以在播放框內放同一個控制列（時間軸、播放／暫停、倍速…；杜杜龍 2026-11-24 回報時間軸不見了）
         <div ref={barRef} style={{ position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 6, paddingBottom: "env(safe-area-inset-bottom, 0px)", opacity: barOn ? 1 : 0, pointerEvents: barOn ? "auto" : "none", transition: "opacity 0.25s" }}>
@@ -481,13 +503,13 @@ export function PlayerLayer() {
       </div>
       {/* 影片上的點擊一律擋掉（不讓人點到 YouTube 自己的按鈕與連結）。全螢幕＝這片擋板收觸控（不必捲頁面）；
           非全螢幕＝整個播放框都不收觸控（pointer-events 跟著外框是 none，YouTube 的 iframe 也一樣點不到），上下滑由頁面自己捲動（杜杜龍 2026-12-17）。 */}
-      {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: pFull || fsOn ? "auto" : "none" }} aria-hidden /> : null}
+      {canBlock ? <div data-no-pull-refresh="" style={{ position: "absolute", inset: 0, touchAction: "pan-y", pointerEvents: filled || fsOn ? "auto" : "none" }} aria-hidden /> : null}
       {fsHint && pFull ? (
         <div style={{ position: "absolute", left: 0, right: 0, bottom: 18, display: "flex", justifyContent: "center", pointerEvents: "none" }} role="status">
           <div style={{ color: "#fff", font: "800 18px/1.3 sans-serif", background: "rgba(0,0,0,0.6)", borderRadius: 999, padding: "8px 18px" }}>點一下畫面，隱藏網址列</div>
         </div>
       ) : null}
-      {rotateHint && mini === "off" && !pFull ? (
+      {rotateHint && mini === "off" && !filled ? (
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(0,0,0,0.55)", pointerEvents: "none" }} role="status">
           <div style={{ color: "#fff", font: "800 22px/1.25 sans-serif", textAlign: "center", textShadow: "0 1px 4px rgba(0,0,0,0.9)", padding: "0 12px" }}>轉橫式會自動全螢幕</div>
           <button
@@ -518,11 +540,12 @@ export function PlayerLayer() {
       </div>
     </div>
     <PipHelp />
+    {manFull ? <FillBack onClose={exitAll} /> : null}
     {/* 迷你小視窗＝全站同一個元件（ui/mini-window.tsx，封面迷你小視窗也用它）：按鈕列、拖曳、位置記憶、小圓圖都由它負責；這裡只提供畫面格（影片疊在上面）與動作 */}
     <div style={{ position: "fixed", inset: 0, zIndex: 999, pointerEvents: "none" }}>
       <MiniWindow
         prefKind={isAudio ? "audio" : "other"}
-        visible={mini !== "off" && !pFull && !fsOn}
+        visible={mini !== "off" && !filled && !fsOn}
         opacity={mini === "on" ? 1 : 0}
         windowContent={isAudio ? (
           <div style={{ position: "relative", width: "100%", height: "100%", background: "#000" }}>
@@ -557,4 +580,10 @@ export function PlayerLayer() {
     </>,
     document.body,
   );
+}
+
+/** 鋪滿畫面時，瀏覽器上一頁／手機返回手勢＝縮小回原本大小（不離開這一頁）。 */
+function FillBack({ onClose }: { onClose: () => void }) {
+  useBackToClose(onClose);
+  return null;
 }
