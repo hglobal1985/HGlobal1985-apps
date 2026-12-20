@@ -734,5 +734,11 @@
 
 ## LINE 登入自動綁定雲頻道（杜杜龍 2026-12-20，中央串接 2026-12-20.3）
 - 會員用 LINE 登入（或在「我 › 登入方式」連結 LINE）後，App 每天最多一次（`features/login/line-auto-bind.ts` 的 `autoBindLine`，`localStorage` 鍵 `hg-line-auto-bind`）呼叫 `POST /api/v2/line/auto-bind`：伺服器向會員中心讀 `/v1/me/identities`，拿到 LINE 的 userId 就直接寫進 `line_binds`，**不必再按綁定連結**。剛連結 LINE 時立刻做一次，成功顯示「LINE 雲頻道也自動綁定好了」。
-- 只「新增」不「改」：這個 LINE 已經綁給任何人（包含別人）就完全不動；王儷凱（`isFounder`）永遠略過，他的綁定永久不可改。代看（viewAs）、測試身分也略過。
+- 只「新增」不「改」：這個 LINE 已經綁給任何人（包含別人）就完全不動；會員自己或管理員解除過的（`line_unbound`）也不再自動綁回去，要綁請自己按綁定連結（按連結綁定時清掉這筆紀錄）；王儷凱（`isFounder`）永遠略過，他的綁定永久不可改。代看（viewAs）、測試身分也略過。
 - 會員中心還沒開放 LINE 登入時（`authProviders()` 沒有 line）App 不會呼叫，不浪費流量。
+
+## 解除 LINE 綁定：會員自己、或管理員代為解除（杜杜龍 2026-12-20）
+- 會員自己：儲存櫃設定 ⚙ 選單「解除 LINE 綁定」（沒有儲存櫃的人在綁定頁下方的按鈕），`DELETE /api/v2/line/bind`。
+- 超級管理員代為解除：設定 › LINE 綁定狀況，每一列「代為解除綁定」，`DELETE /api/v2/admin/line-binds/:會員編號`，記操作紀錄 `line.unbind`。
+- 兩邊共用 `core/line-unbind.ts` 的 `unbindLines`：已存的檔案不受影響；記進 `line_unbound`（自動綁定不再綁回去）與 `line_friends`（重新綁定直接從「取連結」開始）；LINE 下方選單換回預設。
+- 寰宇創辦人（王儷凱）的綁定永久不可改：伺服器一律拒絕；畫面上的解除按鈕保持顯示、灰色不能按，並寫明原因（`LockerMine.bindLocked`、`LineBindRow.founder`）。

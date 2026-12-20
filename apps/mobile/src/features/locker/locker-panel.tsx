@@ -124,10 +124,10 @@ export function LockerPanel() {
           {owner ? null : <NoticeBox tone="success" text={`LINE 已綁定。獎銜達到「${data.minRankName || "指定獎銜"}」以上，用 LINE 傳的東西就會自動存進${LOCKER_NAME}。`} />}
           <LockerForever />
           <LockerQualify />
-          {owner ? null : <Button variant="secondary" label="解除 LINE 綁定" onPress={() => void unbind()} fullWidth />}
+          {owner ? null : <Button variant="secondary" label="解除 LINE 綁定" onPress={() => void unbind()} disabled={!!data.bindLocked} fullWidth />}
         </>
       ) : null}
-      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
+      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound && !data.bindLocked ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
     </View>
   );
 }
