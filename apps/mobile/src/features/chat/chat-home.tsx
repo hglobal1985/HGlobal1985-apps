@@ -10,7 +10,7 @@ import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, EmptyState, ErrorView, GuestGate, Icon, LoadingView, Screen } from "@/ui";
+import { AppText, Button, EmptyState, ErrorView, Icon, LoadingView, LoginPrompt, Screen } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
 import { flashText } from "@/ui/flash-notice";
@@ -204,12 +204,21 @@ export function ChatHome() {
   // AI助理(LINE)：這次打開過就先把紅色泡泡歸零（下面 unreadOf 用）。一定要放在「沒登入就提早 return」之前：
   // hook 放在提早 return 後面，登入／登出的瞬間 hook 數量會變，整頁閃「這個畫面暫時出了點問題」（杜杜龍 2026-12-21 回報）。
   const lineSeen = useRef(false);
-  if (!member)
+  // 訪客（杜杜龍 2026-12-21）：照樣顯示聊天頁原本的樣子（上方工具列、分類、留言／系統／LINE助理三列），
+  // 最上面放全站同一顆登入鈕（LoginPrompt，和首頁、課程、搜尋一樣）；點任何一處都先去登入。
+  if (!member) {
+    const goLogin = () => router.push({ pathname: "/me", params: { next: typeof window !== "undefined" ? window.location.pathname : "/chat" } } as never);
     return (
-      <Screen noPull>
-        <GuestGate icon="chatbubble-ellipses-outline" body="登入後可以在這裡和好友、同中心的夥伴聊天，也會收到開課、報名結果等系統通知。" />
+      <Screen noPull header={false} gutter={0} gap={0} topBar={<ChatTopFrame><ChatTopBar current="all" onTab={goLogin} onSearch={goLogin} title={<Text style={{ fontSize: 22, fontWeight: "800", color: c.text }}>聊天</Text>} /></ChatTopFrame>}>
+        <View style={{ padding: space.md }}>
+          <LoginPrompt />
+        </View>
+        {ROLE_ROWS.map((r) => (
+          <ConvRow key={r.tab} avatar={<RoleAvatar kind={r.tab} size={54} />} v={{ id: 0, peer: { sub: `@${r.tab}`, name: CHAT_TAB_LABEL[r.tab], avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: r.text, lastMine: false, unread: 0, pinned: false }} onOpen={goLogin} />
+        ))}
       </Screen>
     );
+  }
 
   // AI助理(LINE)：後端帶回沒看過的網址則數（杜杜龍 2026-12-20 紅色泡泡）；這次打開過就先歸零，等清單下次更新再以伺服器為準。
   if (tab === "line") lineSeen.current = true;
