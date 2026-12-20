@@ -171,6 +171,12 @@ export function installWebPullRefresh(): () => void {
     }
     if (Date.now() - last < MIN_GAP_MS) return;
     show(1, 190, "更新中…");
+    // 下拉重新整理＝要全新的：清掉「縮小前的樣子」（apps/mobile/src/lib/resume-snapshot.web.ts，杜杜龍 2026-12-20），不要放回舊資料與舊捲動位置。
+    try {
+      sessionStorage.removeItem("hg-resume");
+    } catch {
+      /* 沒有 sessionStorage */
+    }
     window.location.reload();
   }
   const onHidden = () => document.visibilityState === "hidden" && reset();

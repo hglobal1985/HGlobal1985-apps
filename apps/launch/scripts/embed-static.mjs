@@ -77,6 +77,9 @@ if (files["/index.html"]) {
     // 所以已登入的網頁要在這一刻就帶上上次存好的「加入主畫面」通行證（api/central.ts 的 refreshInstallPass，20 小時內的才用），
     // 主畫面 App 第一次打開就兌換成登入。主畫面 App 自己不帶。通行證只放在 manifest 網址，不寫進其他地方。
     '<script id="hg-mf">(function(){var h="/manifest.webmanifest";try{var n=navigator,s=n.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);var c=JSON.parse(localStorage.getItem("hglobal.learn.install-pass")||"null");if(!s&&c&&typeof c.code==="string"&&/^[\\w.-]{8,200}$/.test(c.code)&&Date.now()-c.at<72e6)h+="?t="+encodeURIComponent(c.code)}catch(e){}var l=document.createElement("link");l.rel="manifest";l.href=h;document.head.appendChild(l)})()</script>',
+    // 縮小再回來的長期記憶（杜杜龍 2026-12-20）：主畫面 App 從首頁全新開啟時，在路由讀網址「之前」就換到縮小時那一頁（首頁留在上一頁）。
+    // 一定要放在網頁最開頭：等 App 程式載入後才換，路由已經照首頁畫好了、會把網址改回去。位置與播放器由 lib/resume-snapshot.web.ts 放回。
+    '<script id="hg-resume-go">(function(){try{var s=navigator.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);if(!s||location.pathname!=="/"||(location.search&&!/^\\?t=[^&]*$/.test(location.search)))return;var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0];if(n&&n.type!=="navigate")return;var j=JSON.parse(localStorage.getItem("hg-resume-app")||"null");var h=j&&j.href;if(typeof h!=="string"||h==="/"||h.charAt(0)!=="/"||h.charAt(1)==="/"||h.indexOf("\\\\")>=0)return;history.replaceState(null,"","/");history.pushState(null,"",h);window.__hgResumed=h}catch(e){}})()</script>',
     '<meta name="theme-color" content="#2F5D3A"/>',
     '<meta name="apple-mobile-web-app-capable" content="yes"/>',
     '<meta name="apple-mobile-web-app-title" content="寰宇大學"/>',

@@ -439,7 +439,7 @@ export function PlayerLayer() {
   const ytBegin = yt ? Math.floor(yt.resumeAt ?? yt.start ?? 0) : 0;
   const range = yt ? `${ytBegin ? `&start=${ytBegin}` : ""}${yt.end ? `&end=${Math.ceil(yt.end)}` : ""}` : "";
   if (!yt) ytSrc.current = null;
-  else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
+  else if (!ytSrc.current) ytSrc.current = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt.videoId)}?controls=0&disablekb=1&fs=0&iv_load_policy=3&cc_load_policy=0&rel=0&modestbranding=1&autoplay=${engine.restoring() ? 0 : 1}&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${range}`;
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
   const capStyle = useCaptionStyle();
   const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
