@@ -193,7 +193,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
         {group("管理")}
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!manage || !path || byCode} onPress={() => onPick("url")} />
         <SheetRow leading={<ShareIcon size={22} color={c.accent} />} title="分享這個儲存櫃" subtitle="每個檔案照自己的「誰看得到」顯示" chevron={false} onPress={share} />
-        {lines ? <SheetRow leading={<Icon name="chatbubble-ellipses-outline" size={22} color={c.danger} />} title="解除 LINE 綁定" subtitle={`已綁定：${lines.join("、")}`} chevron={false} onPress={() => (onClose(), onUnbind?.())} /> : null}
+        {lines ? <SheetRow leading={<Icon name="chatbubble-ellipses-outline" size={22} color={c.danger} />} title="解除 LINE 綁定" subtitle={onUnbind ? `已綁定：${lines.join("、")}` : "寰宇創辦人的 LINE 綁定永久不可改"} chevron={false} disabled={!onUnbind} onPress={() => (onClose(), onUnbind?.())} /> : null}
         {group("規則")}
         <SheetRow leading={<Icon name="information-circle-outline" size={22} color={c.accent} />} title="使用規則與誰可以看" subtitle={rules ? "點一下收起" : "每個檔案自己設定誰看得到；點一下看完整規則"} chevron={false} right={<Icon name={rules ? "chevron-up" : "chevron-down"} size={20} color={c.textMuted} />} onPress={() => setRules((v) => !v)} />
         {rules ? <View style={{ paddingHorizontal: space.xs, paddingBottom: space.sm }}><LockerTermsText compact /></View> : null}

@@ -119,6 +119,8 @@ export const PERM_PAGES: PermPage[] = [
     shared: ["/admin/sharers/photo", "GET /admin/sharer-photo", "GET /admin/sharer-names", "GET /admin/recipe-authors", "/admin/cover-library*"],
   },
   // 人名簿管理（杜杜龍 2026-12-16）：寫入中央人名簿只能用超級管理員本人的登入，所以固定只有超級管理員。
+  // 會員帳號合併（串接指令 2026-12-20.1）：合併在會員中心做、不能復原，只能用超級管理員本人的登入。
+  { route: "admin/account-merge", title: "會員帳號合併", kind: "locked", base: [], api: [], why: "合併帳號在會員中心執行而且不能復原，只有超級管理員本人登入才能做。" },
   { route: "admin/people-book", title: "人名簿", kind: "locked", base: [], api: [], why: "人名簿存在會員中心，只有超級管理員本人登入才能修改。" },
   // AI 與搜尋
   { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },

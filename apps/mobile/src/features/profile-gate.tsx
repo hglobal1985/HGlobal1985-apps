@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
 import type { Member } from "@/api/client";
+import { justSignedIn } from "@/api/central";
 import { preloadProfilePrompt, ProfilePrompt } from "./profile-prompt-parts";
 
 /**
  * 「完善個人資料」上拉選單的共用開關（杜杜龍 2026-11-19）：首頁與設定頁都用它。
+ * 【2026-12-20 杜杜龍最新】只有進「我」頁才自動彈出（首頁、設定頁傳 auto=false，只保留點名片手動打開）；
+ * 剛註冊／剛登入完成的那一刻不彈；之後每次點進「我」頁，只要必填欄位還沒填完就再彈一次。表單的關閉鈕叫「下次再填」。
  * 資料有缺時自動彈出（每次開啟 App 只彈一次，見下）；點上方的個人名片也能手動開啟。要改規則只改這個檔案。
  */
 /**
@@ -29,6 +32,7 @@ export function useProfileGate(member: Member | null | undefined, auto = true) {
     if (!pending.current || !m) return;
     pending.current = false;
     if (Date.now() - closedAt.current < REOPEN_GUARD_MS) return; // 剛關掉：這次聚焦是關閉動作引起的，不重彈
+    if (justSignedIn()) return; // 剛登入／剛註冊不馬上彈出（杜杜龍 2026-12-20）：之後再點進「我」頁才提醒
     // 稍等一下才彈出：面板開啟時會多記一筆瀏覽紀錄，若在導覽套件更新網址（例如切到設定頁）之前就記，
     // 關閉時退回那一筆會跳回上一頁（杜杜龍 2026-12-03 回報：在設定頁關閉視窗卻跳回首頁）。
     if (auto && !m.demo && m.profileMissing?.length) {
@@ -68,9 +72,20 @@ const redirected = new Set<string>();
  */
 export function useProfileRedirect(member: Member | null | undefined, enabled = true) {
   const sub = enabled && member && !member.demo && member.profileMissing?.length ? member.sub : null;
-  useEffect(() => {
-    if (!sub || redirected.has(sub)) return;
+  // 每次進「我」頁都檢查（以前只在會員資料載入時判斷一次）；剛登入／剛註冊的那一刻不帶走（杜杜龍 2026-12-20），之後再進「我」頁才帶。
+  const focused = useRef(false);
+  const go = useCallback(() => {
+    if (!focused.current || !sub || redirected.has(sub) || justSignedIn()) return;
     redirected.add(sub);
     router.navigate("/mode?fill=1");
   }, [sub]);
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      go();
+      return () => {
+        focused.current = false;
+      };
+    }, [go]),
+  );
 }

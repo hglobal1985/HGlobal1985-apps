@@ -43,6 +43,7 @@ export async function decideBindRequest(db: D1Database, sub: string, id: string,
   await db.batch([
     db.prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(row.chat_user_id, sub, row.chat_name),
     db.prepare("DELETE FROM locker_bind_requests WHERE chat_user_id = ?").bind(row.chat_user_id),
+    db.prepare("DELETE FROM line_unbound WHERE line_user_id = ?").bind(row.chat_user_id),
   ]);
   return { chatUserId: row.chat_user_id };
 }

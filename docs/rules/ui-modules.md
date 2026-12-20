@@ -49,6 +49,7 @@
 - 全站所有下拉都用同一個 `Dropdown`（`packages/ui/src/ui/dropdown.tsx`，`Select` 也是它）：展開的選項一律「蓋在上層」，不可把下面的內容往下推（舊的 `flow` 推擠版已改成浮層，`flow` 只剩「整欄寬度」的意思）。依螢幕剩餘空間自動往下或往上，最高 300，超過可捲動。
 - 在面板／清單裡使用時，外層容器要給 `zIndex`（例如 20），否則下面的卡片會蓋住選項（小屋、排行的 `CoursePicker` 即是）。新增任何下拉不可另做。
 - **所有高危險動作都要手動輸入 ok（杜杜龍 2026-12-04 永久規定，延伸 11-28）**：高危險＝刪除（教材、區塊、課表、公告、食譜、書架、清單、照片影片、品牌 Logo、底圖…）、清除、永久、還原預設、移除權限（審核人員、小編、職務）、大量改資料（重新抽選、重新壓縮）、繳費紀錄刪除、刪帳號。一律用**既有的共用模組** `confirmDanger()`（或 `confirmSheet({ …, danger: true, typeOk: true })`，在 `packages/ui/src/features/confirm.tsx`，行動大學與繳作業系統共用），不要另做元件。自動把關：`apps/mobile/scripts/check-danger-confirm.mjs`（接在 `npm run typecheck` 後面）會檢查確認視窗標題含「刪除／清除／永久／還原」卻沒有 typeOk 的呼叫，違反就失敗；真的低風險的例外要在該行上一行寫 `// danger-ok: 原因`。刪除「有內容的區塊」（裡面有教材或照片）同樣要輸入 ok，空區塊與沒有東西的刪除維持一般確認。
+- **例外：看圖畫面驚嘆號裡的「刪除這張照片」不用輸入 ok（杜杜龍 2026-12-20 指定取消）**：`packages/ui/src/features/courses/lightbox.tsx` 改用 `confirmAsk`（一般確認：按「刪除」就刪），上一行寫 `// danger-ok:` 讓自動把關放行。其他高危險動作仍照上面規定輸入 ok。
 - **上拉選單的日期用窄字體、強制一列（杜杜龍 2026-12-04）**：`SheetRow` 的 `fitTitle`／`fitSubtitle` 會把標題／副標題強制一列並改用 `NARROW_FONT`（Arial Narrow［macOS、iOS 內建］→ Roboto Condensed／sans-serif-condensed［Android 內建］→ Avenir Next Condensed → 一般無襯線），只用在日期這類數字文字；退回一般字體時最多才縮 15%。日期用半形「~」不加空白（全形「～」很寬）。要改窄字體清單只改 `packages/ui/src/ui/sheet-row.tsx` 的 `NARROW_FONT`。
 - **日期顯示全站同一套（杜杜龍 2026-12-04）**：日期文字一律用 `narrowDate()`（全形「～」→ 半形「~」）＋ `NARROW` 窄字體樣式（都從 `@/ui` 匯入，定義在 `sheet-row.tsx`）。已套用：上拉選單、清單列的日期標籤（`MetaLine`，含搜尋結果與中心清單）、搜尋結果單元列。新增任何顯示日期的列不可另寫。
 
@@ -232,3 +233,18 @@
 
 ## 標題列下緣陰影不可疊到主分頁（杜杜龍 2026-12-19）
 - 根版面的 `TopBarShadow`（`packages/ui/src/ui/top-bar.tsx`）只給有堆疊標題列的頁面；底部選單的主分頁要列在 `TAB_ROOTS`。新增底部主分頁時一定要加進去（「搜尋」分頁漏加，至尊模式搜尋框中間多一條灰色陰影）。
+
+## 長按多選編輯工具列＝全站共用模組（杜杜龍 2026-12-20 永久：新增任何長按多選一律用它，不可另做）
+- **是什麼**：長按格子後上方出現的「✕ 離開／已選 N 個／全選」一列＋一排操作按鈕。原本只在 LINE 雲頻道，杜杜龍指定做成全網 App 共用的模組元件，未來還會套用到很多地方。
+- **檔案（都在 `packages/ui/src/`，行動大學與繳作業系統共用）**：
+  - `ui/select-toolbar.tsx`：`SelectToolbar`（工具列）、`SelectPasteBar`（剪下之後的「已剪下 N 個／貼到這裡／取消」列）、`SelectMark`（格子上的勾選圈）、型別 `SelectAction`。
+  - `lib/select-mode.ts`：`useSelectMode()`＝選取狀態（`start(id)` 長按進入或勾選、`toggle(id)` 點一下勾選、`all(ids)` 全選、`exit()` 離開、`keep()` 清單重讀後拿掉已不在的、`sel`／`has(id)`／`allOn(ids)`）。
+  - `lib/select-set.ts`：勾選的純計算（可以直接跑測試）。
+- **怎麼用**：`const pick = useSelectMode();` 格子 `onLongPress={() => pick.start(id)}`、`onPress={() => (pick.sel ? pick.toggle(id) : 開啟)}`；多選中顯示 `<SelectToolbar count allOn canAll busy acts onAll onCancel noun unit />`。元件不認識任何功能，只吃一組動作 `acts`：`{ key 代碼, label 文字, icon 圖示, danger 危險色, off 不能按的原因, showOff, onPress }`。
+- **不能用的按鈕保持顯示、灰色**（2026-12-11 規則）：給 `off`（原因），點了跳一句話；再給 `showOff: true`，原因會用小字直接寫在工具列下方（不用點就看得到）。一個都沒勾時每顆都灰色。
+- **版面**：按鈕強制同一列，7 顆以內平分寬度；8 顆以上自動改成可以左右滑。字不跟系統字體放大。工具列要自己包一層釘在頂端（網頁 `position: sticky`），往下滑才不會看不到。
+- **返回鍵**：瀏覽器／手機的「上一頁」＝離開多選，`SelectToolbar` 已內建（`useBackToClose`）；上方工具列的返回鍵由 `useSelectMode` 內建（`usePageBack`）。各頁不用再自己攔。
+- **已套用（三個地方同一套）**：① LINE 雲頻道（`features/locker/locker-body.tsx`）；② 課程 › 課程檔案下載（`features/files/files-screen.tsx`）；③ 中心頁 EDM 分頁（`packages/ui/src/features/courses/album.tsx` 的 `CoverAlbum canSelect`）。①②的按鈕清單共用 `features/locker/locker-select-bar.tsx` 的 `selectActs`（誰看得到、搬移、分享、改名、刪除，各自多一顆：雲頻道＝剪下、檔案下載＝品牌）。
+- **中心 EDM 長按編輯**：有中心圖片管理權限的人（`canEditCenterArt`，和上方「編輯」鈕同一個判斷；至尊模式不提供）長按一張 EDM 就進入多選，不必先按「編輯」。按鈕＝分享、下載、更換照片（一次一張）、刪除。刪一張用一般確認（`confirmAsk`，不用輸入 ok）；一次刪多張要輸入 ok（`confirmDanger`）。
+- **【綁定課程的 EDM 特殊規則】**：① **不能刪除**——選到的裡面只要有綁定課程的 EDM，刪除鈕保持顯示、灰色，並在工具列下方用小字寫出原因「這張 EDM 已經綁定課程，無法刪除，只能更換照片」（文字與判斷在 `features/courses/album-select.ts`，和後端 `DELETE /admin/cover-media/:id` 的 409 同一句；後端照樣會擋）；② **不提供剪下、搬移、貼上按鈕**。相簿照片目前也沒有搬移／剪下貼上的後端功能，所以沒綁課程的 EDM 同樣沒有這三顆；日後若要替一般 EDM 加搬移，綁定課程的仍然不可以給。
+- **一句話提示取消文字自動縮小（杜杜龍 2026-12-20，`ui/flash-notice.tsx`，取代上面「文字依字數自動縮小」）**：標題固定 18、說明固定 13，不再依字數縮小；卡片寬度維持 190 不變，字多就換行、卡片高度往下長（最矮仍是 184）。

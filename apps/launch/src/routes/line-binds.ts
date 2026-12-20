@@ -3,6 +3,8 @@
  * 起因：王老師的 LINE 被另一個帳號無聲改綁，後台沒有地方看得到。規則見 docs/rules/line-locker.md。
  */
 import { requireSuperAdmin } from "../api-core.ts";
+import { unbindLines } from "../core/line-unbind.ts";
+import { audit } from "../core/base.ts";
 import type { Handler } from "../api-core.ts";
 import type { LineBindRow } from "../contract.ts";
 import { founderSubs } from "../core/founder.ts";
@@ -31,6 +33,20 @@ export const lineBindRoutes: [string, RegExp, Handler][] = [
         binds: binds.results.map((r) => ({ memberSub: r.member_sub, memberName: r.name || "（查不到名字）", lineName: r.line_name, boundAt: r.bound_at, numberOwn: r.number_own === 1, founder: founders.has(r.member_sub), items: r.items, lastAt: r.last_at })),
         unbound: unbound.results.map((r) => ({ memberSub: r.owner_sub, memberName: r.owner_name || "（查不到名字）" })),
       };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/line-binds\/([0-9a-zA-Z_-]{8,80})$/,
+    // 超級管理員代替會員解除 LINE 綁定（杜杜龍 2026-12-20）；創辦人的綁定永久不可改。
+    async (ctx, m): Promise<{ ok: true; count: number }> => {
+      const s = requireSuperAdmin(ctx);
+      const sub = m[1]!;
+      const { count, job } = await unbindLines(ctx.env, ctx.db, sub, s.sub);
+      await audit(ctx.db, s.sub, "line.unbind", "member", sub, `代為解除 ${count} 個 LINE 綁定`).run().catch(() => undefined);
+      if (ctx.defer) ctx.defer(job);
+      else await job;
+      return { ok: true, count };
     },
   ],
   [

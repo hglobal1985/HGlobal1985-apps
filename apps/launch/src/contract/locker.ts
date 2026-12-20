@@ -164,6 +164,8 @@ export type LockerMine = {
   termsOk?: boolean;
   /** 已綁定的 LINE 帳號（可能不只一個）。 */
   lines: { lineName: string; boundAt: string }[];
+  /** 創辦人（王儷凱）：LINE 綁定永久不可改，「解除 LINE 綁定」灰色不能按（杜杜龍 2026-12-20）。 */
+  bindLocked?: boolean;
   /** 自己的儲存櫃（還沒建立＝null；符合資格的人打開這一格就會自動建立）。 */
   locker: LockerInfo | null;
   /** 加官方帳號好友的網址（有設定才有）。 */
