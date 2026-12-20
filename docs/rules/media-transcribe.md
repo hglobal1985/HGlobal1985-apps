@@ -26,7 +26,7 @@
 ## 逐字稿時間軸與 CC 字幕（杜杜龍 2026-12-16）
 - **Whisper Large v3 Turbo 有時間軸**（實測：回傳 `segments`＝每一句的起訖秒數、`words`＝每個字的起訖秒數、`vtt`）。批次轉文字時用 `whisperCues()`（`contract/transcribe.ts`）整理成短句存進 `media_tr_parts.segs`（migration 0277；JSON `[[開始秒, 結束秒, 文字]]`，秒數從那一分鐘段的開頭算起）。**2026-12-16 以前轉好的沒有時間軸，要「重做」才有。**
 - 字幕網址：`GET /courses/:課程/lessons/:教材/captions`（看得到這一堂的人才拿得到；`lessonCaptions()` 換算成影片本身的秒數，只取章節自己的那一段），回 `{ enabled, defaultOn, size, cues }`。
-- 播放器：`features/player/captions.ts`（讀字幕、開關記在瀏覽器 `hglobal:learn:cc`、`cueAt` 找當下那一句）；共用控制列 `ControlsBar` 的 `cc` 鈕（沒有字幕＝灰色、按了說明）；字幕疊在影片下緣、控制列上方（`player-layer.web.tsx`）。純音檔不顯示字幕。
+- 播放器：`features/player/captions.ts`（讀字幕、**字幕強制打開**（見下方 2026-12-20）、`cueAt` 找當下那一句）；共用控制列 `ControlsBar` 的 `cc` 鈕（沒有字幕＝灰色、按了說明）；字幕疊在影片下緣、控制列上方（`player-layer.web.tsx`）。純音檔不顯示字幕。
 - 設定都在「逐字稿批次設定」頁（`MediaTrSettings`）：`cc` 顯示 CC 鈕、`ccDefaultOn` 預設開、`ccSize` 字體大小、`ccChars` 一句最多幾個字、`bgAudio` YouTube 縮小畫面改播聲音檔（關掉＝播放資料不再附 `bgAudio`）。新增播放／逐字稿相關的開關一律加進這一頁。
 - 還沒做：儲存櫃檔案的逐字稿（`locker_transcript_parts`）沒有時間軸與字幕；App（非網頁版）沒有字幕。
 
@@ -209,3 +209,9 @@
 - 沒調過字幕的人（會員與訪客）一律看到：**36 級、黃字、粗體、粗框線、陰影、沒有底、位置在下方、字體＝系統內建黑體**（每台手機都有，不用下載字型）。唯一一份在 `caption-style.ts` 的 `CAPTION_DEFAULT`；字幕設定頁「恢復原本的樣子」也回到這個。
 - 已經自己調過的人保留自己的設定（存在裝置與帳號裡，不強制覆蓋）。範本「經典黑底」維持原本的白字半透明黑底。
 - **恢復預設值按鈕（杜杜龍 2026-12-20）**：字幕設定頁最上面（即時預覽下方、範本區塊上方）一顆「恢復預設值（字型與全部設定）」，一按把字型、大小、顏色、粗體、字距、底色、框線、陰影、位置全部回到 `CAPTION_DEFAULT`，按了就生效不再確認；已經是預設值時灰色不能按。原本頁面最下面的「恢復原本的樣子」已移除（只留這一顆）。
+
+## 【永久】字幕強制打開（杜杜龍 2026-12-20，取代「記住使用者按過的開關」與後台「預設開不開」）
+- 每次進入（每一支影片、每次重新整理）字幕都自動打開；使用者看的當下可以按 CC 關掉，但**不記住**，下一次進入又會打開。
+- 進入全螢幕（按全螢幕鈕、iPhone 鋪滿畫面、轉橫自動全螢幕）時也一律重新打開。
+- 課程教材播放器：`features/player/captions.ts`（`forceCaptionsOn`，`player-layer.web.tsx` 進入全螢幕時呼叫）；全螢幕檢視視窗／儲存櫃：`packages/ui/src/features/player/viewer-captions.tsx`。舊版記在瀏覽器的鍵 `hglobal:learn:cc` 會被清掉。
+- 只有後台「開放字幕」關掉、或這支影片沒有字幕時才不顯示。

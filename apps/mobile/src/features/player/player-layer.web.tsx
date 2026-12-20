@@ -8,7 +8,7 @@ import { bubbleShow } from "./bubble";
 import { router } from "expo-router";
 import { PlayerControls } from "./player-controls";
 import { CENTER_PLAY_HIDE_MS, CENTER_PLAY_SIZE, CenterPlayButton } from "@/features/player/center-play-button";
-import { cueAt, useCaptions } from "./captions";
+import { cueAt, forceCaptionsOn, useCaptions } from "./captions";
 import { CaptionText } from "@/features/player/caption-text";
 import { useCaptionStyle } from "@/features/player/caption-style";
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
@@ -139,6 +139,10 @@ export function PlayerLayer() {
     wakeBar();
   };
   const [fsOn, setFsOn] = useState(false); // 這個播放框正處於瀏覽器全螢幕
+  // 進入全螢幕（按鈕、鋪滿畫面、轉橫自動全螢幕）一律把字幕重新打開（杜杜龍 2026-12-20）。
+  useEffect(() => {
+    if (filled || fsOn) forceCaptionsOn();
+  }, [filled, fsOn]);
   useEffect(() => {
     wakeBar();
     return () => {
