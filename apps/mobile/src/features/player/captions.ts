@@ -22,8 +22,10 @@ try {
   /* 不能用就算了 */
 }
 
+let cur: Track | null = null;
 function load(t: Track) {
   if (state.key === t.key) return;
+  cur = t;
   set({ key: t.key, data: null, on: true });
   const path = trackCaptionsPath(t);
   if (!path) return;
@@ -33,6 +35,22 @@ function load(t: Track) {
       set({ data, on: true });
     })
     .catch(() => undefined); // 拿不到字幕不影響播放
+}
+
+/**
+ * 逐字稿改過之後馬上重新讀字幕（杜杜龍 2026-12-20：刪掉一整段後按播放，影片上還會跑出刪掉的字，要重新整理才同步）。
+ * 只重讀正在播放的這一支；開關狀態不變。
+ */
+export function reloadCaptions(key: string | null | undefined) {
+  const t = cur;
+  if (!key || !t || state.key !== key) return;
+  const path = trackCaptionsPath(t);
+  if (!path) return;
+  api<LessonCaptions>("GET", path)
+    .then((data) => {
+      if (state.key === key) set({ data });
+    })
+    .catch(() => undefined);
 }
 
 /** 進入全螢幕時呼叫：字幕一律重新打開。 */

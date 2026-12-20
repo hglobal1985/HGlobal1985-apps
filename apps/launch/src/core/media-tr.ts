@@ -11,6 +11,8 @@ import {
   DEFAULT_MEDIA_TR,
   normalizeMediaTr,
   whisperCues,
+  dropWhisperHallucinations,
+  whisperGuardOpts,
   type CaptionCue,
   type LessonCaptions,
   type MediaTrCourse,
@@ -660,11 +662,15 @@ async function workOne(
           const out =
             bytes.length < 400
               ? { text: "" }
-              : ((await env.AI!.run(model, {
-                  audio: toBase64(bytes),
-                  language: "zh",
-                  initial_prompt: prompt,
-                })) as { text?: string });
+              : dropWhisperHallucinations(
+                  (await env.AI!.run(model, {
+                    audio: toBase64(bytes),
+                    language: "zh",
+                    initial_prompt: prompt,
+                    ...whisperGuardOpts(model),
+                  } as never)) as { text?: string },
+                  prompt,
+                ); // 減少幻覺文字（杜杜龍 2026-12-20）
           const segs = whisperCues(out, st.ccChars); // 時間軸（CC 字幕用，杜杜龍 2026-12-16）
           await db.batch([
             db

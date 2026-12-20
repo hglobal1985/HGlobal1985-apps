@@ -158,7 +158,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           canEdit ? (
             <>
               {editing ? <TopBarButton label="設定" onPress={() => setSheet("menu")} /> : null}
-              <TopBarButton label={editing ? "完成" : "編輯"} onPress={() => setEditing((x) => !x)} />
+              <TopBarButton label={editing ? "完成" : "編輯"} onPress={() => (editing && reload(), setEditing((x) => !x))} />
             </>
           ) : undefined
         }
