@@ -90,6 +90,37 @@ async function readLimited(res: Response, wholePage = false): Promise<string> {
 
 export type LinkInfo = { title: string | null; date: string | null };
 
+/**
+ * Canva 設計的名稱與縮圖（杜杜龍 2026-12-20：Canva 連結的預覽只顯示 Canva 的宣傳圖、名稱只寫 canva.link；LINE 的預覽卻有設計本身的縮圖與檔名）。
+ * 原因：Canva 對一般機器人回「Unsupported client」頁面（宣傳圖）；canva.link 短網址也只對瀏覽器轉址。
+ * 做法：短網址先用瀏覽器身分問出它轉到哪一個設計（只讀轉址，不打開設計），再用 Canva 官方公開的 oEmbed 讀名稱與縮圖（和 LINE 一樣只拿公開資料，不登入）。
+ * 不是 Canva 連結、或設計沒有公開分享（oEmbed 讀不到）回 null，照一般網頁處理。
+ */
+export type CanvaInfo = { title: string | null; image: string | null; viewUrl: string };
+const CANVA_DESIGN = /^\/design\/([\w-]{6,})\/([\w-]{6,})/;
+export async function canvaInfo(input: URL, fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<CanvaInfo | null> {
+  let u = input;
+  const host = () => u.hostname.replace(/^www\./, "");
+  if (host() === "canva.link") {
+    const res = await fetcher(u.toString(), { redirect: "manual", signal, headers: { "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36", accept: "text/html" } }).catch(() => null);
+    const loc = res && res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    const next = loc ? parseHttpsUrl(new URL(loc, u).toString()) : null;
+    if (!next) return null;
+    u = next;
+  }
+  if (host() !== "canva.com") return null;
+  const m = CANVA_DESIGN.exec(u.pathname);
+  if (!m) return null;
+  const viewUrl = `https://www.canva.com/design/${m[1]}/${m[2]}/view`;
+  const o = await fetcher(`https://www.canva.com/_oembed?url=${encodeURIComponent(viewUrl)}`, { signal, headers: { accept: "application/json" } }).catch(() => null);
+  if (!o?.ok) return null;
+  const j = (await o.json().catch(() => null)) as { title?: unknown; thumbnail_url?: unknown } | null;
+  const title = typeof j?.title === "string" ? cleanFetchedTitle(j.title) : null;
+  const img = typeof j?.thumbnail_url === "string" ? parseHttpsUrl(j.thumbnail_url) : null;
+  if (!title && !img) return null;
+  return { title, image: img && /(^|\.)canva\.com$/.test(img.hostname) ? img.toString() : null, viewUrl };
+}
+
 /** 抓連結的名稱與發布日期；抓不到的欄位回 null。fetcher 可注入（測試用）。 */
 export async function fetchLinkInfo(input: URL, fetcher: typeof fetch = fetch, ytKey?: string): Promise<LinkInfo> {
   let u = input;
@@ -114,6 +145,10 @@ export async function fetchLinkInfo(input: URL, fetcher: typeof fetch = fetch, y
       const title = o?.ok ? cleanFetchedTitle(((await o.json()) as { title?: string }).title ?? null) : null;
       const date = apiDate ?? (pageRes?.ok ? extractDate(await readLimited(pageRes, true)) : null);
       if (title || date) return { title, date };
+    }
+    if (/(^|\.)canva\.(com|link)$/.test(u.hostname)) {
+      const cv = await canvaInfo(u, fetcher, ctl.signal);
+      if (cv?.title) return { title: cv.title, date: null };
     }
     for (let hop = 0; hop <= MAX_HOPS; hop++) {
       // Google 地圖（含 maps.app.goo.gl 短網址轉過去的）：地點名稱就在網址 /maps/place/名稱/ 裡，網頁標題只是「Google 地圖」（杜杜龍 2026-12-11 停車資訊自動抓名稱）。
