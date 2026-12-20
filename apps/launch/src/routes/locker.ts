@@ -787,11 +787,22 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以修改逐字稿");
-      const b = await readJson<{ part?: unknown; text?: unknown }>(ctx.req);
+      const b = await readJson<{ part?: unknown; text?: unknown; base?: unknown; j?: unknown; para?: unknown; value?: unknown }>(ctx.req);
       const part = typeof b.part === "number" && Number.isInteger(b.part) && b.part >= 0 ? b.part : fail(400, "bad_request", "找不到這一段");
-      const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim() : "";
-      if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
+      const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim() : "");
+      let text = clean(b.text);
       const before = (await transcriptOf(ctx.db, it.id))?.parts?.find((p) => p.n === part)?.text ?? "";
+      // 兩個人同時改同一份逐字稿（杜杜龍 2026-12-20）：畫面送來「打開時看到的內容」（base）。
+      // 這段之後被別人改過：只要你改的那一小段別人沒動，就只把你那一小段套進最新內容（兩人的修改都保留）；
+      // 別人剛好也改了你這一小段＝擋下來，不可以蓋掉對方的修改。沒送 base 的舊版畫面照舊。
+      if (typeof b.base === "string" && clean(b.base) !== before) {
+        const cur = before.split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        const j = typeof b.j === "number" && Number.isInteger(b.j) && b.j >= 0 ? b.j : -1;
+        if (j < 0 || j >= cur.length || typeof b.para !== "string" || cur[j] !== b.para.trim()) fail(409, "changed", "這一段剛被別人改過，已幫你載入最新內容，請重新再改一次");
+        cur[j] = clean(b.value).replace(/\n/g, " ");
+        text = cur.filter(Boolean).join("\n");
+      }
+      if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
       if (!(await editTranscriptPart(ctx.db, it.id, part, text))) fail(404, "not_found", "找不到這一段，請重新整理後再試");
       // 改錯字自動學詞（杜杜龍 2026-12-18）：背景請 AI 比對改了哪些專有名詞；超級管理員改的直接進詞庫；其他上傳者改的立即進他自己的關鍵字庫，進共用詞庫要等杜杜龍審核。
       let editId = "";
