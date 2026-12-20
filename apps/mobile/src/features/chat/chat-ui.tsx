@@ -1,6 +1,6 @@
 import { Image, Text, View } from "react-native";
 import { resolveUrl, type ChatBadge } from "@/api/client";
-import { StaticRankBadge } from "@/features/rank-badge";
+import { StaticRankBadge, capOverlayBadgeWidth } from "@/features/rank-badge";
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
 import { useModeProfile } from "@/lib/app-mode";
@@ -52,7 +52,8 @@ export function chatBadgeWidth(base: number, art: ChatBadge["art"] | null | unde
   const okY = art.bottom > art.top;
   const okX = typeof art.left === "number" && typeof art.right === "number" && art.right > art.left;
   const ratio = (okX ? art.right! - art.left! : art.width) / (okY ? art.bottom - art.top : art.height);
-  return ratio > 1.3 ? Math.round(base * 1.45) : base;
+  // 獎章本身最寬不超過頭像的 48%（杜杜龍 2026-12-20：2016 版橢圓獎章太巨大，要和銅章一樣大）。
+  return capOverlayBadgeWidth(ratio > 1.3 ? Math.round(base * 1.45) : base, base, art);
 }
 
 export function ChatAvatar({ badge, ...p }: { badge?: ChatBadge | null } & Parameters<typeof ChatFace>[0]) {
