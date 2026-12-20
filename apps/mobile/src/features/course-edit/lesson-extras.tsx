@@ -124,16 +124,16 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
   if (!info.itemId)
     return (
       <AppText variant="caption" tone="muted">
-        品牌：這個{of === "extra" ? "附件" : "檔案"}還沒收進「課程檔案下載」，暫時不能分類
+        標籤：這個{of === "extra" ? "附件" : "檔案"}還沒收進「課程檔案下載」，暫時不能貼標籤
       </AppText>
     );
   const itemId = info.itemId;
-  const text = info.brands.length ? `品牌：${info.brands.join("、")}（點了修改）` : "品牌：還沒分類（點了設定）";
+  const text = info.brands.length ? `標籤：${info.brands.join("、")}（點了修改）` : "標籤：還沒有品牌或分類（點了設定）";
   const save = async (ids: string[]) => {
     await api("PUT", `/locker/items/${itemId}`, { brands: ids });
     const names = new Map((home?.brands ?? []).map((b) => [b.id, b.name]));
     setInfo({ itemId, brandIds: ids, brands: ids.map((x) => names.get(x) ?? "").filter(Boolean) });
-    flashText("已更新品牌");
+    flashText("已更新標籤");
   };
   return (
     <>
@@ -143,7 +143,7 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
           {text}
         </AppText>
       </Pressable>
-      {open && home ? <BrandSheet title="這個檔案屬於哪些品牌？" brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
+      {open && home ? <BrandSheet title="這個檔案貼哪些標籤？" brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
     </>
   );
 }
@@ -228,8 +228,8 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
       </View>
       {value.id ? (
         <>
-          <TypeLine t={value.type} text={`${value.type ? TYPE_INFO[value.type].label : "附件"}・${value.kind === "file" ? "點了下載" : "點了開新視窗"}`} />
           <BrandLine id={value.id} />
+          <TypeLine t={value.type} text={`${value.type ? TYPE_INFO[value.type].label : "附件"}・${value.kind === "file" ? "點了下載" : "點了開新視窗"}`} />
         </>
       ) : value.file ? (
         <>

@@ -22,10 +22,20 @@ const DARK_SWATCHES = ["#000000", "#111111", "#1B1F1E", "#23302B", "#2A2A2E", "#
  * 並指定對應的分類標籤。課程與素材勾選「使用品牌 logo 作為封面」且分類對得到時，封面就用這個 logo（置中、四周留安全距離）。
  */
 export default function BrandLogosScreen() {
+  return <LogoAdmin kind="brand" />;
+}
+
+/**
+ * 品牌 Logo 與「分類圖片」共用同一個管理畫面（杜杜龍 2026-12-20：課程檔案下載的分類標籤比照品牌的圖片管理，放在一起）。
+ * cat＝分類：名稱照課程分類詞庫自動同步，所以不能新增、改名、刪除，只管圖片與底色。
+ */
+export function LogoAdmin({ kind }: { kind: "brand" | "cat" }) {
   const { c } = useTheme();
   const { member } = useSession();
-  const isSuper = canUseSuperPage(member, "admin/brand-logos"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
-  const list = useApi<BrandLogo[]>(isSuper ? "/admin/brand-logos" : null);
+  const cat = kind === "cat";
+  const base = cat ? "/admin/file-cats" : "/admin/brand-logos";
+  const isSuper = canUseSuperPage(member, cat ? "admin/file-cats" : "admin/brand-logos"); // 內建只有超級管理員；超級管理員可另外開放（功能權限模組）
+  const list = useApi<BrandLogo[]>(isSuper ? base : null);
   const [editId, setEditId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!isSuper) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以設定" /></Screen>;
@@ -46,15 +56,15 @@ export default function BrandLogosScreen() {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        新增品牌並上傳 logo。教材卡、區塊在編輯時選「品牌」（和分類是分開的欄位）；沒有手動上傳封面時，封面就用這個品牌的 logo。
+        {cat ? "課程檔案下載的「分類」資料夾圖片。分類名稱照課程的分類自動同步（在課程編輯新增分類，這裡就會出現）；點一個分類上傳圖片、選底色。沒有圖片時顯示分類的第一個字。" : "新增品牌並上傳 logo。教材卡、區塊在編輯時選「品牌」（和分類是分開的欄位）；沒有手動上傳封面時，封面就用這個品牌的 logo。"}
       </AppText>
-      <Button label="新增品牌" icon="add-circle-outline" loading={busy} onPress={create} fullWidth />
+      {cat ? null : <Button label="新增品牌" icon="add-circle-outline" loading={busy} onPress={create} fullWidth />}
       {list.data.map((b) => (
         <Pressable key={b.id} accessibilityRole="button" accessibilityLabel={`編輯 ${b.name}`} onPress={() => setEditId(b.id)}>
           <Card>
-            {b.logoUrl ? <BrandCover brand={{ logoUrl: b.logoUrl, bgColor: b.bgColor, bgColorDark: b.bgColorDark, bgUrl: b.bgUrl }} style={{ borderRadius: radius.md }} /> : <View style={[styles.empty, { borderColor: c.border }]}><AppText tone="muted">還沒有上傳 logo</AppText></View>}
+            {b.logoUrl ? <BrandCover brand={{ logoUrl: b.logoUrl, bgColor: b.bgColor, bgColorDark: b.bgColorDark, bgUrl: b.bgUrl }} style={{ borderRadius: radius.md }} /> : <View style={[styles.empty, { borderColor: c.border }]}><AppText tone="muted">{cat ? "還沒有上傳圖片" : "還沒有上傳 logo"}</AppText></View>}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
-              <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: c.accentSoft }} accessibilityLabel={`品牌標籤 ${b.name}`}>
+              <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: c.accentSoft }} accessibilityLabel={`${cat ? "分類" : "品牌"}標籤 ${b.name}`}>
                 <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>
                   {b.name}
                 </AppText>
@@ -63,8 +73,8 @@ export default function BrandLogosScreen() {
           </Card>
         </Pressable>
       ))}
-      {!list.data.length ? <EmptyState icon="images-outline" title="還沒有品牌 Logo" body="按上方「新增品牌」建立第一個。" /> : null}
-      {cur ? <LogoSheet key={cur.id} logo={cur} onClose={() => setEditId(null)} onChanged={list.reload} /> : null}
+      {!list.data.length ? <EmptyState icon="images-outline" title={cat ? "還沒有分類" : "還沒有品牌 Logo"} body={cat ? "在課程編輯的「分類」新增後就會出現。" : "按上方「新增品牌」建立第一個。"} /> : null}
+      {cur ? <LogoSheet key={cur.id} logo={cur} base={base} cat={cat} onClose={() => setEditId(null)} onChanged={list.reload} /> : null}
     </Screen>
   );
 }
@@ -117,7 +127,7 @@ function ColorPicker({ value, onChange, swatches, picks }: { value: string; onCh
   );
 }
 
-function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () => void; onChanged: () => void }) {
+function LogoSheet({ logo, base, cat, onClose, onChanged }: { logo: BrandLogo; base: string; cat: boolean; onClose: () => void; onChanged: () => void }) {
   const [name, setName] = useState(logo.name);
   const [tab, setTab] = useState<Tab>("light"); // 預覽圖共用：切到哪一顆按鈕，預覽就顯示那個模式的樣子
   const [lightColor, setLightColor] = useState(logo.bgColor ?? "#FFFFFF");
@@ -144,11 +154,11 @@ function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () 
     }
   };
   const hasImage = !!logo.bgUrl;
-  const upload = (part: "logo" | "bg") => (file: File) => run(() => api("PUT", `/admin/brand-logos/${logo.id}/${part}`, file), part === "logo" ? "已更新 logo" : "已更新背景圖");
+  const upload = (part: "logo" | "bg") => (file: File) => run(() => api("PUT", `${base}/${logo.id}/${part}`, file), part === "logo" ? (cat ? "已更新圖片" : "已更新 logo") : "已更新背景圖");
   const save = async () => {
     // 有自訂背景圖時，淺色模式用背景圖（底色只是墊在下面）；沒有就用淺色底色。深色底色另外存。
-    const body: Record<string, unknown> = { name: name.trim(), bgColor: hasImage ? null : lightColor, bgColorDark: darkColor };
-    if (await run(() => api("PATCH", `/admin/brand-logos/${logo.id}`, body), "已儲存")) onClose();
+    const body: Record<string, unknown> = { ...(cat ? {} : { name: name.trim() }), bgColor: hasImage ? null : lightColor, bgColorDark: darkColor };
+    if (await run(() => api("PATCH", `${base}/${logo.id}`, body), "已儲存")) onClose();
   };
   const remove = async () => {
     if (await confirmDanger("刪除品牌 Logo", `確定刪除「${logo.name}」？選了這個品牌的教材卡會改回原本的封面。`, "刪除")) {
@@ -157,16 +167,16 @@ function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () 
   };
   const preview = { logoUrl: logo.logoUrl ?? "", bgColor: hasImage ? null : lightColor, bgColorDark: darkColor, bgUrl: logo.bgUrl };
   return (
-    <EditSheet title="品牌 Logo" onClose={onClose} onSave={save} dirty busy={busy} error={error}>
-      {/* 品牌名稱欄位的右邊就是 logo 上傳／更換鈕（杜杜龍 2026-11-18）。 */}
+    <EditSheet title={cat ? `分類圖片：${logo.name}` : "品牌 Logo"} onClose={onClose} onSave={save} dirty busy={busy} error={error}>
+      {/* 品牌名稱欄位的右邊就是 logo 上傳／更換鈕（杜杜龍 2026-11-18）；分類名稱跟著課程分類，不能在這裡改。 */}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space.sm }}>
         <View style={{ flex: 1 }}>
-          <Field label="品牌標籤名稱" value={name} onChange={setName} />
+          {cat ? <AppText variant="headline">{logo.name}</AppText> : <Field label="品牌標籤名稱" value={name} onChange={setName} />}
         </View>
-        <PickImageButton label={logo.logoUrl ? "更換 logo" : "上傳 logo"} onPick={upload("logo")} busy={busy} variant="primary" />
+        <PickImageButton label={cat ? (logo.logoUrl ? "更換圖片" : "上傳圖片") : logo.logoUrl ? "更換 logo" : "上傳 logo"} onPick={upload("logo")} busy={busy} variant="primary" />
       </View>
       <AppText variant="caption" tone="muted">
-        品牌標籤名稱＝課程、清單選品牌時顯示的名稱。
+        {cat ? "分類名稱照課程的分類自動同步；要改名請到課程的分類管理。" : "品牌標籤名稱＝課程、清單選品牌時顯示的名稱。"}
       </AppText>
       {/* 預覽圖只有一張：下面三顆按鈕切換要調整的模式，預覽就顯示那個模式的樣子，淺色、深色可以來回調整。 */}
       {logo.logoUrl ? <BrandCover brand={preview} scheme={tab === "dark" ? "dark" : "light"} style={{ borderRadius: radius.md }} /> : <AppText tone="muted">先上傳 logo 才看得到預覽</AppText>}
@@ -190,13 +200,17 @@ function LogoSheet({ logo, onClose, onChanged }: { logo: BrandLogo; onClose: () 
       {tab === "image" ? (
         <View style={{ gap: space.xs }}>
           <PickImageButton label={hasImage ? "更換背景圖" : "上傳背景圖"} onPick={upload("bg")} busy={busy} />
-          {hasImage ? <Button variant="cancel" label="移除背景圖（改回純色）" icon="trash-outline" disabled={busy} onPress={() => void run(() => api("DELETE", `/admin/brand-logos/${logo.id}/bg`), "已移除背景圖")} /> : null}
+          {hasImage ? <Button variant="cancel" label="移除背景圖（改回純色）" icon="trash-outline" disabled={busy} onPress={() => void run(() => api("DELETE", `${base}/${logo.id}/bg`), "已移除背景圖")} /> : null}
           <AppText variant="caption" tone="muted">
             背景圖會填滿整個封面，logo 放在中間（建議用 16:9 的圖）。
           </AppText>
         </View>
       ) : null}
-      <Button variant="danger" label="刪除這個品牌 Logo" icon="trash-outline" disabled={busy} onPress={remove} />
+      {cat ? (
+        logo.logoUrl ? <Button variant="cancel" label="移除圖片（改回顯示第一個字）" icon="trash-outline" disabled={busy} onPress={() => void run(() => api("DELETE", `${base}/${logo.id}/logo`), "已移除圖片")} /> : null
+      ) : (
+        <Button variant="danger" label="刪除這個品牌 Logo" icon="trash-outline" disabled={busy} onPress={remove} />
+      )}
     </EditSheet>
   );
 }

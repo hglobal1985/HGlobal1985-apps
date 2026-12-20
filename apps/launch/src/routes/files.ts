@@ -3,7 +3,8 @@ import type { Handler } from "../api-core.ts";
 import { FILE_TYPES, FM_BATCH_MAX, FM_OWNER, FM_NO_BRAND, type FileHome, type FileItem, type FileList, type FileCoverStatus, type FileNoCover, type FileScan, type FileSort, type FileTrashRow, type FileType, type FileUploadStart } from "../contract/files.ts";
 import { fail, readJson, type Ctx } from "../core/base.ts";
 import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
-import { addFileLink, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
+import { keywordChoices } from "../core/keywords.ts";
+import { addFileLink, syncFileCats, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember } from "../core/base.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
 import type { FileExpiring, FileFolder, FileOfExtra, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
@@ -61,7 +62,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       return brandsOfItem(ctx, use?.item_id ?? null);
     },
   ],
-  ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => ({ ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],
+  ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => (await syncFileCats(ctx.db, await keywordChoices(ctx, "category", null)).catch(() => undefined), { ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],
   [
     "GET",
     /^\/files\/list$/,

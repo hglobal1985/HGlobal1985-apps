@@ -35,7 +35,7 @@ import { minSecText, useMediaDuration } from "./media-duration";
 import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
-import { LibraryBrandBar, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
+import { LibrarySharerChips, LibraryTagChips, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
 import { audIcon, audTitle } from "@/features/files/file-sheets";
 
 /**
@@ -181,7 +181,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
-            {lib ? <LibraryBrandBar lib={lib} itemId={it.id} onChanged={reload} onEdit={lib.can.manage ? () => openLib("brand") : undefined} /> : <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />}
+            {lib ? null : <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />}
             <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
@@ -214,8 +214,9 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <Card>
               {info.map(([k, v, on]) => (
                 <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                  <AppText tone="muted" style={{ width: 48 }}>{k}</AppText>
-                  <AppText selectable style={{ flex: 1 }}>{v}</AppText>
+                  <AppText tone="muted" style={{ width: k.length > 2 ? 64 : 48 }}>{k}</AppText>
+                  {/* 可訂閱的標籤（品牌＋分類）集中在資訊分頁這一列（杜杜龍 2026-12-21）。 */}
+                  {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
                   {/* 編輯模式：每個欄位一顆小編輯鈕；系統自動算出來的欄位改不了＝灰色，點了說明原因（不能用的保持顯示、灰色）。 */}
                   {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(`「${k}」是系統自動算出來的，不能修改`))} /> : null}
                 </View>

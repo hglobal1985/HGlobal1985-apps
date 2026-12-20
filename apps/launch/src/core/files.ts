@@ -9,7 +9,8 @@ import { forgetDocText } from "./doc-text.ts";
 import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
-import { assertCentralCenters } from "./course-fields.ts";
+import { assertCentralCenters, parseExtraSharers } from "./course-fields.ts";
+import { nameKey, sharerFaces } from "./sharers.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
 import { manualTypeStmts, typeByOf } from "./item-type.ts";
@@ -49,8 +50,30 @@ export async function levelFromBody(ctx: Ctx, audRaw: unknown, ruleRaw: unknown)
 
 // ---------- 品牌 ----------
 
-type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number };
-export const allBrands = async (db: D1Database): Promise<BrandLite[]> => (await db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandLite>()).results;
+type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" | null };
+/**
+ * 檔案可以貼的所有標籤＝品牌（brand_logos）＋分類（file_cats，杜杜龍 2026-12-20）。
+ * 兩種都存在 file_brands（分類的編號是 c 開頭），所以計數、訂閱、品牌頁、通知全部共用同一套。
+ */
+export const allBrands = async (db: D1Database): Promise<BrandLite[]> => {
+  const [b, c] = await Promise.all([
+    db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandLite>(),
+    db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version, 'cat' AS kind FROM file_cats ORDER BY name").all<BrandLite>().catch(() => ({ results: [] as BrandLite[] })),
+  ]);
+  return [...b.results, ...c.results];
+};
+/**
+ * 分類標籤和課程的分類詞庫同步（杜杜龍 2026-12-20「有新增新的標籤也會同步顯示」）：詞庫有、這裡還沒有的自動補上。
+ * 詞庫改名或刪掉的分類不在這裡刪（已經貼在檔案上的標籤不會不見）；一分鐘內只同步一次。
+ */
+let catSyncAt = 0;
+export async function syncFileCats(db: D1Database, names: string[], force = false): Promise<void> {
+  if (!force && Date.now() - catSyncAt < 60_000) return;
+  catSyncAt = Date.now();
+  const have = new Set((await db.prepare("SELECT name FROM file_cats").all<{ name: string }>().catch(() => ({ results: [] as { name: string }[] }))).results.map((r) => r.name));
+  const add = [...new Set(names.map((n) => n.trim().slice(0, 40)).filter((n) => n && !have.has(n)))];
+  if (add.length) await db.batch(add.map((n) => db.prepare("INSERT OR IGNORE INTO file_cats (id, name) VALUES (?, ?)").bind(`c${crypto.randomUUID().replace(/-/g, "").slice(0, 9)}`, n)));
+}
 /** 只留真的存在的品牌編號（最多 10 個，保留勾選順序）。 */
 export async function cleanBrandIds(db: D1Database, raw: unknown): Promise<string[]> {
   const want = [...new Set((Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 10);
@@ -88,7 +111,7 @@ export function audsFor(ctx: Ctx, access: Access): FileAud[] {
   if (access.tier >= 3) out.push("platinum");
   return out;
 }
-const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(subscribed === undefined ? {} : { subscribed }) });
+const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(b.kind === "cat" ? { kind: "cat" as const } : {}), ...(subscribed === undefined ? {} : { subscribed }) });
 
 // ---------- 清單 ----------
 
@@ -670,6 +693,7 @@ export async function fileUses(db: D1Database, itemId: string): Promise<FileUse[
     kind: r.kind,
     refId: r.ref_id,
     courseId: r.course_id,
+    lessonId: r.lesson_id,
     title: (r.course || "（課程已刪除）").replace(/\n/g, ""),
     where: [r.lesson.replace(/\n/g, ""), r.kind === "lesson" || r.kind === "mlink" ? "教材" : "附件"].filter(Boolean).join(" · "),
     href: r.course ? `/course/${r.course_id}${r.lesson_id ? `?lesson=${r.lesson_id}` : ""}` : null,
@@ -687,6 +711,14 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     manage ? db.prepare("SELECT v.id, v.ver, v.name, v.bytes, v.by_name, v.uploaded_at, v.replaced_at, b.r2_key FROM file_versions v LEFT JOIN file_blobs b ON b.hash = v.blob_hash WHERE v.item_id = ? ORDER BY v.ver DESC LIMIT 10").bind(it.id).all<{ id: string; ver: number; name: string; bytes: number; by_name: string; uploaded_at: string; replaced_at: string; r2_key: string | null }>() : null,
   ]);
   const ids = brandIds.results.map((r) => r.brand_id);
+  // 上台者（杜杜龍 2026-12-21）：用到這個檔案的教材，主要上台者＋其他上台者，同名只列一次。
+  const lessonIds = [...new Set(uses.map((u) => u.lessonId).filter((x): x is string => !!x))].slice(0, 50);
+  const sharerList: { name: string; title: string }[] = [];
+  if (lessonIds.length) {
+    const { results: ls } = await db.prepare(`SELECT sharer, sharer_title, extra_sharers FROM lessons WHERE id IN (${inMarks(lessonIds.length)})`).bind(...lessonIds).all<{ sharer: string; sharer_title: string; extra_sharers: string | null }>();
+    for (const l of ls) for (const x of [{ name: l.sharer, title: l.sharer_title }, ...parseExtraSharers(l.extra_sharers)]) if (x.name?.trim() && !sharerList.some((y) => y.name === x.name.trim())) sharerList.push({ name: x.name.trim(), title: x.title ?? "" });
+  }
+  const faces = sharerList.length ? await sharerFaces(db, sharerList.map((x) => x.name)).catch(() => new Map<string, { url: string }>()) : new Map<string, { url: string }>();
   const subRows = ids.length ? (await db.prepare(`SELECT brand_id, COUNT(*) AS n, SUM(member_sub = ?) AS mine FROM brand_subs WHERE brand_id IN (${inMarks(ids.length)}) GROUP BY brand_id`).bind(me, ...ids).all<{ brand_id: string; n: number; mine: number }>()).results : [];
   const subOf = new Map(subRows.map((r) => [r.brand_id, r]));
   const vers: FileVersion[] = await Promise.all((versions?.results ?? []).map(async (v) => ({ id: v.id, ver: v.ver, name: v.name, bytes: v.bytes, byName: v.by_name, uploadedAt: v.uploaded_at, replacedAt: v.replaced_at, url: await rawUrl(ctx.env, v.r2_key, { name: v.name, download: true }) })));
@@ -700,6 +732,7 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     id = f.parent_id;
   }
   return {
+    sharers: sharerList.map((x) => ({ ...x, face: faces.get(nameKey(x.name))?.url ?? null })),
     ...(names.length ? { folder: { id: folderId, path: names.join(" › ") } } : {}),
     aud: fileAudOf(it.level, cleanLockerRule(it.level_rule)),
     ftype: itemTypeOf({ ...it, ftype: it.kind === "link" ? it.ftype : (meta?.ftype ?? null) }),

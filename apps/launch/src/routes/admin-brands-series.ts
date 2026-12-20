@@ -9,6 +9,8 @@ import type { Handler } from "../api-core.ts";
 import { applyChildMode, applySeriesGuidanceAll } from "../core/course-admin.ts";
 import { applySeriesHostAll, seriesHostValue } from "../core/series.ts";
 import { dropImage } from "../core/image-store.ts";
+import { syncFileCats } from "../core/files.ts";
+import { keywordChoices } from "../core/keywords.ts";
 
 export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
   [
@@ -112,6 +114,72 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
           ctx.db.prepare(`UPDATE ${t} SET brand_id = CASE WHEN instr(brand_ids, ',') > 0 THEN substr(brand_ids, 1, instr(brand_ids, ',') - 1) ELSE NULLIF(brand_ids, '') END WHERE brand_id = ?1`).bind(id),
         ]), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
       for (const k of [old?.logo_key, old?.bg_key]) if (k) await dropImage(ctx.env, k);
+      return { ok: true };
+    },
+  ],
+  // ---------- 分類圖片（杜杜龍 2026-12-20：課程檔案下載的分類標籤，比照品牌 Logo 的圖片管理）----------
+  // 分類名稱照課程分類詞庫自動同步，這裡不能新增、改名、刪除，只管圖片與底色。
+  [
+    "GET",
+    /^\/admin\/file-cats$/,
+    async (ctx): Promise<BrandLogo[]> => {
+      requireSuperAdmin(ctx);
+      await syncFileCats(ctx.db, await keywordChoices(ctx, "category", null), true);
+      const { results } = await ctx.db.prepare("SELECT id, name, logo_key, bg_key, bg_color, bg_color_dark, art_version FROM file_cats ORDER BY name").all<BrandRow>();
+      return results.map((r) => ({ id: r.id, name: r.name, logoUrl: r.logo_key ? brandUrl(r.logo_key, r.art_version) : null, bgColor: r.bg_color, bgColorDark: r.bg_color_dark, bgUrl: r.bg_key ? brandUrl(r.bg_key, r.art_version) : null }));
+    },
+  ],
+  [
+    "PATCH",
+    /^\/admin\/file-cats\/([\w-]+)$/,
+    async (ctx, [id]) => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ bgColor?: unknown; bgColorDark?: unknown }>(ctx.req);
+      const sets: [string, unknown][] = [];
+      for (const [k, col] of [["bgColor", "bg_color"], ["bgColorDark", "bg_color_dark"]] as const) {
+        const v = body[k];
+        if (v === undefined) continue;
+        if (v === null || v === "") sets.push([col, null]);
+        else if (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v)) sets.push([col, v.toUpperCase()]);
+        else return fail(400, "invalid_color", "底色請用 #RRGGBB 格式");
+      }
+      if (!sets.length) return { ok: true };
+      const r = await ctx.db.prepare(`UPDATE file_cats SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...sets.map(([, v]) => v), id).run();
+      if (r.meta?.changes === 0) return fail(404, "not_found", "找不到這個分類");
+      await audit(ctx.db, s.sub, "file_cat.update", "file_cat", id, sets.map(([c]) => c).join(",")).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/file-cats\/([\w-]+)\/(logo|bg)$/,
+    async (ctx, [id, part]) => {
+      const s = requireSuperAdmin(ctx);
+      const bucket = ctx.env.MEDIA ?? fail(503, "storage_not_ready", "圖片儲存空間尚未啟用");
+      const data = new Uint8Array(await ctx.req.arrayBuffer());
+      const max = 8 * 1024 * 1024;
+      if (!data.byteLength || data.byteLength > max) fail(413, "invalid_size", `圖片大小需在 ${max / 1024 / 1024}MB 以內`);
+      const img = sniffImage(data) ?? fail(400, "invalid_image", "請上傳 JPG、PNG 或 WebP 圖片");
+      const col = part === "logo" ? "logo_key" : "bg_key";
+      const old = await ctx.db.prepare(`SELECT ${col} AS k FROM file_cats WHERE id = ?`).bind(id).first<{ k: string | null }>();
+      if (!old) return fail(404, "not_found", "找不到這個分類");
+      const key = `brand/${id}/${crypto.randomUUID()}.${img.ext}`;
+      const shrunk = await shrinkImage(ctx.env, data.buffer as ArrayBuffer, img.type, "general", true);
+      await bucket.put(key, shrunk.data, { httpMetadata: { contentType: shrunk.type } });
+      await ctx.db.batch([ctx.db.prepare(`UPDATE file_cats SET ${col} = ?, art_version = art_version + 1 WHERE id = ?`).bind(key, id), audit(ctx.db, s.sub, `file_cat.${part}_upload`, "file_cat", id, key)]);
+      if (old.k) await dropImage(ctx.env, old.k);
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/file-cats\/([\w-]+)\/(logo|bg)$/,
+    async (ctx, [id, part]) => {
+      requireSuperAdmin(ctx);
+      const col = part === "logo" ? "logo_key" : "bg_key";
+      const old = await ctx.db.prepare(`SELECT ${col} AS k FROM file_cats WHERE id = ?`).bind(id).first<{ k: string | null }>();
+      await ctx.db.prepare(`UPDATE file_cats SET ${col} = NULL, art_version = art_version + 1 WHERE id = ?`).bind(id).run();
+      if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
     },
   ],

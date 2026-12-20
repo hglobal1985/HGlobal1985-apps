@@ -179,7 +179,7 @@ export function fileLevelOf(aud: FileAud, rule?: LockerRule | null): { level: Lo
 }
 export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly string[]).includes(v as string);
 
-export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean };
+export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" };
 /** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
 export type FileItem = LockerItem & {
   aud: FileAud;
@@ -223,10 +223,12 @@ export const FM_FOLDER_NAME_MAX = 40;
 export const FM_FOLDER_MAX = 2000;
 export type FileList = { items: FileItem[]; /** 下一頁的游標（沒有下一頁＝null）。 */ next: string | null; can: { manage: boolean }; brand?: FileBrand | null; folder?: FileFolderView | null };
 /** 哪裡在用的一列。 */
-export type FileUse = { kind: string; refId: string; courseId: string; title: string; where: string; href: string | null };
+export type FileUse = { kind: string; refId: string; courseId: string; lessonId?: string; title: string; where: string; href: string | null };
 export type FileVersion = { id: string; ver: number; name: string; bytes: number; byName: string; uploadedAt: string; replacedAt: string; url: string | null };
 /** 檔案頁多帶的資料（LockerItemPage.library）。 */
 export type FileDetail = {
+  /** 用到這個檔案的教材的上台者（杜杜龍 2026-12-21：集中放在資訊分頁）；face＝人物照。 */
+  sharers?: { name: string; title: string; face: string | null }[];
   aud: FileAud;
   ftype: FileType;
   /** 連結的類型怎麼來的（管理員才有）：auto 系統判斷、pending 系統還在判斷、manual 手動改的。 */

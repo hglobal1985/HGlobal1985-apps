@@ -10,6 +10,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Check, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { uploadLibraryFiles, uploadSummary, type FileUploadStep } from "./file-upload";
 
 /** 檔案總管的面板（杜杜龍 2026-12-19）：誰看得到、選品牌、上傳前設定。 */
@@ -33,20 +34,51 @@ export function AudSheet({ title, value, ruleFrom, onPick, onClose }: { title: s
   );
 }
 
-/** 一排可以複選的品牌（點一下勾、再點一下取消）。 */
+/** 標籤的種類文字（杜杜龍 2026-12-20：標籤＝品牌＋分類兩大類）。 */
+export const tagKind = (b: FileBrand) => (b.kind === "cat" ? "分類" : "品牌");
+
+/**
+ * 選標籤（杜杜龍 2026-12-20：標籤太多，改成手動輸入＋自動出現關聯詞，和會員資料「職稱」同一套 SuggestField／SuggestList）。
+ * 標籤＝品牌＋分類（分類照課程的分類詞庫自動同步）；已選的排在上面，點 ✕ 拿掉；游標進輸入框、還沒打字時列出全部。
+ * 函式名稱沿用 BrandChecks（上傳、改品牌、附件的品牌行都用它，改一次全部一起變）。
+ */
 export function BrandChecks({ brands, value, onChange }: { brands: FileBrand[]; value: string[]; onChange: (ids: string[]) => void }) {
   const { c } = useTheme();
+  const [q, setQ] = useState("");
+  const [focus, setFocus] = useState(false);
+  const byId = new Map(brands.map((b) => [b.id, b]));
+  const label = (b: FileBrand) => `${b.name}（${tagKind(b)}）`;
+  const key = q.trim().toLowerCase();
+  const left = brands.filter((b) => !value.includes(b.id) && (!key || b.name.toLowerCase().includes(key)));
+  const list = focus || key ? left.slice(0, 50).map(label) : [];
+  const pick = (text: string) => {
+    const b = brands.find((x) => label(x) === text);
+    if (b) onChange([...value, b.id]);
+    setQ("");
+  };
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-      {brands.map((b) => {
-        const on = value.includes(b.id);
-        return (
-          <Pressable key={b.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={b.name} onPress={() => onChange(on ? value.filter((x) => x !== b.id) : [...value, b.id])} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : c.surface }}>
-            {on ? <Icon name="checkmark" size={16} color={c.accentText} /> : null}
-            <AppText numberOfLines={1} style={{ fontWeight: on ? "800" : "500", color: on ? c.accentText : c.text }}>{b.name}</AppText>
-          </Pressable>
-        );
-      })}
+    <View style={{ gap: space.sm }}>
+      {value.length ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+          {value.map((id) => {
+            const b = byId.get(id);
+            if (!b) return null;
+            const cat = b.kind === "cat";
+            return (
+              <Pressable key={id} accessibilityRole="button" accessibilityLabel={`拿掉${tagKind(b)} ${b.name}`} onPress={() => onChange(value.filter((x) => x !== id))} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 2, borderColor: c.accent, backgroundColor: cat ? c.surface : c.accentSoft }}>
+                <Icon name={cat ? "folder-outline" : "pricetag-outline"} size={16} color={c.accentText} />
+                <AppText numberOfLines={1} style={{ fontWeight: "800", color: c.accentText }}>{b.name}</AppText>
+                <Icon name="close" size={16} color={c.accentText} />
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <AppText variant="caption" tone="muted">還沒有標籤。</AppText>
+      )}
+      <SuggestField value={q} onChange={setQ} onFocusChange={setFocus} accessibilityLabel="輸入品牌或分類" placeholder="輸入品牌或分類，例如：雅姿、培訓" maxLength={40} />
+      <SuggestList list={list} q={q} onPick={pick} />
+      {key && !left.length ? <AppText variant="caption" tone="muted">找不到「{q.trim()}」。新的分類請到課程編輯的「分類」新增，這裡就會自動出現。</AppText> : null}
     </View>
   );
 }
@@ -70,7 +102,7 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { 
   };
   return (
     <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={dirty} busy={busy} error={error}>
-      <AppText variant="caption" tone="muted">{hint ?? `可以複選；一個都不勾＝「${FM_NO_BRAND_NAME}」（只有管理員找得到）。`}</AppText>
+      <AppText variant="caption" tone="muted">{hint ?? `品牌、分類都可以複選；打一個字就會出現關聯詞。一個都沒有＝「${FM_NO_BRAND_NAME}」（只有管理員找得到）。`}</AppText>
       <SheetScroll>
         <BrandChecks brands={brands} value={ids} onChange={setIds} />
       </SheetScroll>
@@ -114,7 +146,7 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, folder,
         <NoticeBox text="編號、分享網址、留言、讚、逐字稿、品牌、誰看得到都不變；現在這一版會留在「版本紀錄」，可以隨時換回來。" />
       ) : busy ? null : (
         <>
-          <AppText variant="callout" tone="muted">品牌（可複選）</AppText>
+          <AppText variant="callout" tone="muted">標籤：品牌、分類（可複選）</AppText>
           <SheetScroll>
             <BrandChecks brands={brands} value={ids} onChange={setIds} />
           </SheetScroll>
