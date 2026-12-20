@@ -178,6 +178,25 @@ function analyze(uri: string, detect: boolean): Promise<Info> {
   return p;
 }
 
+/**
+ * YouTube 影片畫面的寬高比（杜杜龍 2026-12-20「直式拍攝的 YouTube 按全螢幕變成橫式」）：YouTube 量不到影片尺寸，
+ * 改用 16:9 的 mqdefault 縮圖判斷中間真正畫面佔多寬（同一套 detectStrip）：寬高比＝比例×16/9，不是直式回傳 16/9。
+ * 只在網頁有效；讀不到縮圖也當 16/9（照舊轉橫）。ytAspectNow＝已經算好的值（沒有回傳 null），給「按下全螢幕」當下同步使用。
+ */
+const ytAspects = new Map<string, number>();
+export const ytThumbForShape = (videoId: string) => `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
+export function ytAspect(videoId: string): Promise<number> {
+  const hit = ytAspects.get(videoId);
+  if (hit) return Promise.resolve(hit);
+  if (Platform.OS !== "web" || !videoId) return Promise.resolve(16 / 9);
+  return analyze(ytThumbForShape(videoId), true).then((i) => {
+    const a = i.strip > 0 ? (i.strip * 16) / 9 : 16 / 9;
+    ytAspects.set(videoId, a);
+    return a;
+  });
+}
+export const ytAspectNow = (videoId: string): number | null => ytAspects.get(videoId) ?? null;
+
 /** 讀取（並快取）一張圖的模糊底圖；detect＝順便判斷 YouTube 直式影片（只對 i.ytimg.com 有效）。 */
 export function useSoftInfo(uri: string, detect = false): Info | null {
   const web = Platform.OS === "web" && !!uri;
