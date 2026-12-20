@@ -1,6 +1,7 @@
 import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
+import { ytAspect } from "@/ui/soft-backdrop";
 import { lockMediaSave } from "@/ui/no-save-media";
 import { perfDone, perfMark } from "./perf";
 import { api, autoFrameSecond, resolveUrl } from "@/api/client";
@@ -834,11 +835,17 @@ export const engine = {
     if (document.fullscreenElement) return void document.exitFullscreen();
     if (document.fullscreenEnabled && fsTarget) {
       // 直式按全螢幕要強制轉成橫式（杜杜龍 2026-12-05）：進入全螢幕後鎖定橫向；退出全螢幕時 fullscreenchange 會解除（見下方 unlockOnExit）。不支援鎖定的瀏覽器（例如 iPhone Safari）自動略過。
-      // 但原始檔是直式的影片（高比寬大），全螢幕也維持直式（杜杜龍 2026-12-20）。YouTube 量不到影片尺寸，照舊轉橫式。
-      const tall = snap.track?.mode === "video" && !!video && video.videoHeight > video.videoWidth;
+      // 但原始檔是直式的影片（高比寬大），全螢幕也維持直式（杜杜龍 2026-12-20）。
+      // YouTube 量不到影片尺寸：改用縮圖判斷畫面比例（ui/soft-backdrop 的 ytAspect；同日杜杜龍回報直式拍攝的 YouTube 全螢幕變橫式）。
+      const pb = snap.track?.playback;
+      const ytId = snap.track?.mode === "youtube" && pb?.kind === "youtube" ? pb.videoId : null;
+      const tallNow = snap.track?.mode === "video" && !!video && video.videoHeight > video.videoWidth;
       return void fsTarget
         .requestFullscreen()
-        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(tall ? "portrait" : "landscape")?.catch(() => undefined))
+        .then(async () => {
+          const tall = tallNow || (ytId ? (await ytAspect(ytId)) < 1 : false);
+          await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(tall ? "portrait" : "landscape")?.catch(() => undefined);
+        })
         .catch(() => undefined);
     }
     if (fillToggle) return void fillToggle(); // iPhone：鋪滿整個畫面（保留字幕與控制列），不交給系統播放器

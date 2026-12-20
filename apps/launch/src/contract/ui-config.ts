@@ -156,6 +156,8 @@ export type ShareSettings = {
   fallbackDescription: string;
   /** 邀請特定會員擔任課程審核人員（24 小時有效的邀請網址）：可用 {課程名稱}；後面接 linkLead 與邀請網址。 */
   reviewerInviteText: string;
+  /** 中心頁「邀請」分享與 LINE 上架中心 EDM／課表後回覆的第一行（杜杜龍 2026-12-20，兩邊同一份）：{中心} 會換成中心名稱。 */
+  centerShareLine: string;
   /** 食譜短網址的路徑前綴（杜杜龍 2026-11-26）：網址＝/前綴/流水號（例：/icook/001）。只能小寫英文與連字號、不可含數字（含數字的開頭是會員編號的清單網址）。 */
   recipePrefix: string;
   /** 以前用過的前綴（改前綴時由伺服器自動記下），舊網址照樣打得開。 */
@@ -182,6 +184,7 @@ export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
   recipeAliases: [],
   recipeText: "更多食譜按這裡 👉 {網址}",
   recipeUploaderText: "食譜上傳：{姓名} {中心}",
+  centerShareLine: "{中心}活動EDM與課表",
   reviewerInviteText: "邀請你擔任「{課程名稱}」的報名審核人員。請在 24 小時內點開下方網址並登入寰宇行動大學，按「接受」後就能審核這門課的報名。",
 };
 
@@ -211,6 +214,11 @@ export function shareTitleLine(s: ShareSettings, parts: ShareParts = []): string
  */
 export function shareMessage(s: ShareSettings, url: string, parts: ShareParts = []): string {
   return `${shareTitleLine(s, parts)}\n\n${s.linkLead}\n${url}`;
+}
+
+/** 中心頁的分享文字（App「邀請」的分享鈕、LINE 上架後的回覆共用這一個，不可另寫；杜杜龍 2026-12-20）：第一行、空一行、引導文字、網址。 */
+export function centerShareMessage(s: ShareSettings, url: string, centerName: string): string {
+  return `${s.centerShareLine.replaceAll("{中心}", centerName)}\n\n${s.linkLead}\n${url}`;
 }
 
 /**

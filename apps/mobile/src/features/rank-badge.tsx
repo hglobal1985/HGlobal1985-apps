@@ -46,6 +46,16 @@ export function badgeBox(art: BadgeArt | null | undefined, width = BADGE_WIDTH, 
   return { w: Math.max(1, Math.round((r - l) * k)), h: Math.max(1, Math.round((b - t) * k)), img: { w: art.width * k, h: art.height * k, x: -l * k, y: -t * k } };
 }
 
+/**
+ * 疊在頭像上的小獎章（聊天、留言板）：獎章本身最寬不超過 base（杜杜龍 2026-12-20：選 2016 版時橢圓獎章 display 58，
+ * 疊在聊天頭像上太巨大，要和銅章一樣大）。只會縮小超過的，原本不超過的（實拍版、平面版、銅章）大小不變。
+ */
+export function capOverlayBadgeWidth(width: number, base: number, art: BadgeArt | null | undefined): number {
+  if (!art || !(typeof art.display === "number" && art.display > 0 && typeof art.plate === "number" && art.plate > 0)) return width;
+  const body = (art.display * width) / BADGE_WIDTH;
+  return body > base ? Math.round((base * BADGE_WIDTH) / art.display) : width;
+}
+
 /** 閃光球的位置（圖案範圍內的比例 x、y）、大小、出現時間點。多顆錯開，像星星此起彼落地閃。 */
 const SPARKS = [
   { x: 0.28, y: 0.12, size: 15, delay: 0, period: 2600 },

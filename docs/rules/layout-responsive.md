@@ -87,4 +87,6 @@
 ## 直式影片按全螢幕維持直式（杜杜龍 2026-12-20）
 - 按全螢幕原本一律鎖成橫向（2026-12-05）。現在**原始檔是直式的影片（高比寬大）按全螢幕改鎖直向**，畫面不轉橫、影片鋪滿；橫式影片照舊轉橫向。
 - 判斷在 `engine.web.ts` 的 `toggleFullscreen`（讀 `<video>` 的 `videoWidth`／`videoHeight`）。YouTube 量不到影片尺寸，照舊轉橫向。iPhone 不能鎖方向，維持「鋪滿畫面」。
+- **YouTube 直式影片也一樣（杜杜龍 2026-12-20 安卓實測直式拍攝的 YouTube 按全螢幕變橫式）**：YouTube 量不到尺寸，改用 16:9 的 `mqdefault.jpg` 縮圖判斷中間真正畫面的寬度（`ui/soft-backdrop.tsx` 的 `ytAspect`／`ytAspectNow`，和清單縮圖同一套 `detectStrip`），寬高比小於 1＝直式 → 全螢幕鎖直向。播放器換片時就先算好（`player-layer.web.tsx`）。
+- **直式 YouTube 在全螢幕或鋪滿時，嵌入框改成整個播放框**（平常仍 16:9 置中、兩側模糊背景）：直式畫面才會鋪滿直向螢幕。iPhone（不能鎖方向、用「鋪滿畫面」）、iPad、安卓都靠這一條把直式影片放大鋪滿，不會縮在中間一小塊。
 - 使用者自己把手機轉橫時自動全螢幕（`rotate-fullscreen.web.ts`）不受影響。
