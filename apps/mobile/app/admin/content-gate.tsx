@@ -109,8 +109,8 @@ export default function ContentGateScreen() {
       <Section fold title="系列">{listBlock("series", "這些系列的全部課程，非寰宇可以使用。")}</Section>
       <Section fold title="中心大圖">
         <Card style={{ gap: space.xs }}>
-          <Check label="非寰宇不能點開中心卡的課表、EDM、封面照片大圖" disabled={!cur.on} value={cur.centerArt} onChange={(v) => set({ centerArt: v })} />
-          <AppText variant="caption" tone="muted">小圖照樣看得到；點了顯示原因。</AppText>
+          <Check label="非寰宇不能點開中心卡的課表、EDM、封面照片大圖" disabled value={false} onChange={() => undefined} />
+          <AppText variant="caption" tone="muted">已取消（杜杜龍 2026-12-20）：中心的課表、EDM、封面照片，訪客與所有會員都能自由放大瀏覽。課程的播放、獎銜與報名限制照舊。</AppText>
         </Card>
       </Section>
       {pick ? (
