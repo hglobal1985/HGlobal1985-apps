@@ -32,7 +32,9 @@ export const UI_SCALE = decide();
  * 手機、電腦的文字倍數和 UI_SCALE 一樣（不變）。至尊模式不吃這個倍數（它有自己的字體倍數與大字版面，見 lib/text-scale.ts）。
  * 要調平板字體大小只改 TABLET_TEXT_SCALE 這一個數字；改完一定要用 iPad 直式 820×1180、橫式 1180×820 截圖檢查有沒有字被切掉或擠出去。
  */
-export const TABLET_TEXT_SCALE = 1.6;
+export const TABLET_TEXT_SCALE = 1.8; // 2026-12-21 杜杜龍：iPad 字還要再大一些（1.6 → 1.8）
+/** 平板的「間距」倍數（杜杜龍 2026-12-21：按鈕、區塊太擠，要像手機一樣有適當距離）：tokens.ts 的 space 全部乘上它。手機、電腦維持 1。 */
+export const TABLET_SPACE_SCALE = 1.5;
 /** 本機巡檢用：在本機測試站（localhost）可以用 sessionStorage 的 hg-text-scale 暫時換一個文字倍數來截圖比較；正式站不會讀。 */
 function localOverride(): number | null {
   try {
@@ -44,3 +46,5 @@ function localOverride(): number | null {
   }
 }
 export const TEXT_SCALE = IS_TABLET ? (localOverride() ?? TABLET_TEXT_SCALE) : UI_SCALE;
+
+export const SPACE_SCALE = IS_TABLET ? TABLET_SPACE_SCALE : 1;
