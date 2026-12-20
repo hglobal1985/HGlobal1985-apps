@@ -215,3 +215,11 @@
 - 進入全螢幕（按全螢幕鈕、iPhone 鋪滿畫面、轉橫自動全螢幕）時也一律重新打開。
 - 課程教材播放器：`features/player/captions.ts`（`forceCaptionsOn`，`player-layer.web.tsx` 進入全螢幕時呼叫）；全螢幕檢視視窗／儲存櫃：`packages/ui/src/features/player/viewer-captions.tsx`。舊版記在瀏覽器的鍵 `hglobal:learn:cc` 會被清掉。
 - 只有後台「開放字幕」關掉、或這支影片沒有字幕時才不顯示。
+
+## 我的關鍵字庫（會員個人專屬；杜杜龍 2026-12-20）
+- **上傳者改自己 LINE雲頻道檔案的逐字稿**：文字立即生效、不用審核（照舊）。AI 從修改前後找到的「錯字→正確寫法」**立即加進他自己的關鍵字庫**，畫面跳「已加入你的關鍵字庫：A→B」。
+- **個人關鍵字庫只套用在他自己上傳的檔案**（上傳者＝`locker_items.created_by`，沒有就用 `owner_sub`）：逐字稿、CC 字幕顯示時先套他自己的、再套全網共用詞庫（`ownerGlossaryFixer`）；辨識前提示也會帶他的詞（`ownerGlossaryPrompt`，總長度照共用上限）。原始辨識文字永久不動，刪掉詞就還原。
+- **只有本人看得到、改得到、刪得掉**：設定頁 ›「顯示」›「我的關鍵字庫」（`app/settings/my-glossary.tsx`，登入會員才顯示）；網址 `/my/glossary`（GET／POST／PUT／DELETE，一律以登入者本人為準，不可用編號改別人的）。每人最多 500 個詞。
+- **全網共用詞庫仍要杜杜龍手動審核**：同一筆修改照舊留在「逐字稿改錯字審核」頁（`admin/tr-edits`），杜杜龍按「採用」勾選的詞才進全網共用詞庫（`tr_glossary`）；不採用不影響他自己的關鍵字庫。審核通過不另外通知上傳者（同一件事只通知一次）。
+- 資料表 `tr_glossary_mine`（migration 0301）；程式 `core/glossary.ts` 的 `listMyGlossary`／`saveMyGlossary`／`deleteMyGlossary`／`addMyGlossaryTerms`；`core/tr-edits.ts` 的 `analyzeEdit`（owner 那一支）。
+- 用語：畫面上方綠色勾勾、一兩秒就消失的小卡＝「一句話提示」（程式 `flashText()`／`showFlash()`，`ui/flash-notice.tsx`，全站共用一個）。

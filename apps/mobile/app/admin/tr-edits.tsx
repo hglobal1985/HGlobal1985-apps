@@ -11,7 +11,7 @@ import { flashText } from "@/ui/flash-notice";
 
 type Tab = "pending" | "done";
 type Page = { edits: TrEdit[]; next: string; pending: number };
-const KIND_TEXT: Record<TrEdit["kind"], string> = { auto: "自己修改，自動加進詞庫", owner: "上傳者改自己的逐字稿（文字已經更新，只審核要不要加詞庫）", member: "會員幫忙改（通過才會更新逐字稿）" };
+const KIND_TEXT: Record<TrEdit["kind"], string> = { auto: "自己修改，自動加進詞庫", owner: "上傳者改自己的逐字稿（文字已經更新、詞已經進他自己的關鍵字庫，只審核要不要加進全網共用詞庫）", member: "會員幫忙改（通過才會更新逐字稿）" };
 const STATUS_TEXT: Record<TrEdit["status"], string> = { pending: "待審核", approved: "已採用", rejected: "不採用", auto: "自動處理" };
 const day = (iso: string) => new Date(iso).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
