@@ -109,7 +109,6 @@ export function useBindFlow(): { bind: (name: string, member: { sub: string; nam
 }
 
 function CompareSheet({ p, onClose, link }: { p: Pending; onClose: (ok: boolean) => void; link: (name: string, m: { sub: string; name: string }) => Promise<unknown> }) {
-  const { c } = useTheme();
   // 預設保留會員中心的資料（會員資料以中央為準）；會員那邊沒填的欄位預設用非會員的。
   // 人名簿綁定時，只有年份的加入日期只能保留會員的。
   const locked = (r: Row) => !!p.personId && yearOnly(r);
@@ -154,33 +153,52 @@ function CompareSheet({ p, onClose, link }: { p: Pending; onClose: (ok: boolean)
       <AppText variant="callout" tone="muted">
         {`把上台者「${p.name}」綁定給會員「${p.member.name}」。下面是兩邊不一樣的欄位，每一列點選要保留哪一邊；選「非會員」的會寫進會員資料（會員會收到通知）。`}
       </AppText>
-      {p.rows.map((r) => (
+      <CompareRows
+        rows={p.rows.map((r) => ({ key: r.key, label: r.label, a: r.guestShown, b: r.memberShown, lockA: locked(r) ? "非會員只有年份，不能帶到會員資料（會員的加入日期需要完整日期），只能保留會員的。" : undefined }))}
+        pick={Object.fromEntries(p.rows.map((r) => [r.key, pick[r.key] === "guest" ? "a" : "b"]))}
+        onPick={(key, side) => setPick((x) => ({ ...x, [key]: side === "a" ? "guest" : "member" }))}
+        sides={{ a: { label: "非會員", icon: "person-outline" }, b: { label: "會員", icon: "person-circle-outline" } }}
+      />
+    </EditSheet>
+  );
+}
+
+/**
+ * 「兩邊不一樣的欄位，一列一列選要保留哪一邊」的共用畫面（杜杜龍 2026-12-10 綁定前比對；2026-12-20 會員帳號合併頁共用同一份，不可另做）。
+ * rows：每個欄位兩邊顯示的文字；lockA＝a 那一邊不能選的原因（保持顯示、灰色）。pick／onPick：每個欄位選哪一邊。
+ */
+export type CompareRow = { key: string; label: string; a: string; b: string; lockA?: string };
+export function CompareRows({ rows, pick, onPick, sides }: { rows: CompareRow[]; pick: Record<string, "a" | "b">; onPick: (key: string, side: "a" | "b") => void; sides: Record<"a" | "b", { label: string; icon: "person-outline" | "person-circle-outline" | "person-remove-outline" }> }) {
+  const { c } = useTheme();
+  return (
+    <>
+      {rows.map((r) => (
         <View key={r.key} style={[styles.card, { borderColor: c.border, backgroundColor: c.surface }]}>
           <AppText variant="caption" tone="muted" style={{ fontWeight: "800" }}>
             {r.label}
           </AppText>
-          {locked(r) ? (
+          {r.lockA ? (
             <AppText variant="caption" tone="muted">
-              非會員只有年份，不能帶到會員資料（會員的加入日期需要完整日期），只能保留會員的。
+              {r.lockA}
             </AppText>
           ) : null}
-          {(["guest", "member"] as const).map((side) => {
+          {(["a", "b"] as const).map((side) => {
             const on = pick[r.key] === side;
-            const off = side === "guest" && locked(r);
+            const off = side === "a" && !!r.lockA;
             return (
-              <Pressable key={side} disabled={off} onPress={() => setPick((x) => ({ ...x, [r.key]: side }))} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={`${r.label}保留${side === "guest" ? "非會員" : "會員"}的資料`} style={[styles.opt, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accentSoft : c.surface }, off ? { opacity: 0.45 } : null]}>
+              <Pressable key={side} disabled={off} onPress={() => onPick(r.key, side)} accessibilityRole="radio" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={`${r.label}保留${sides[side].label}的資料`} style={[styles.opt, { borderColor: on ? c.accentText : c.border, backgroundColor: on ? c.accentSoft : c.surface }, off ? { opacity: 0.45 } : null]}>
                 <Icon name={on ? "radio-button-on" : "radio-button-off"} size={20} color={on ? c.accentText : c.textMuted} />
-                <Icon name={side === "guest" ? "person-outline" : "person-circle-outline"} size={18} color={on ? c.accentText : c.textMuted} />
-                <Text style={{ fontSize: 12, fontWeight: "800", color: on ? c.accentText : c.textMuted, flexShrink: 0 }}>{side === "guest" ? "非會員" : "會員"}</Text>
+                <Icon name={sides[side].icon} size={18} color={on ? c.accentText : c.textMuted} />
+                <Text style={{ fontSize: 12, fontWeight: "800", color: on ? c.accentText : c.textMuted, flexShrink: 0 }}>{sides[side].label}</Text>
                 <Text numberOfLines={2} style={{ flex: 1, fontSize: 15, color: c.text, fontWeight: on ? "700" : "400" }}>
-                  {side === "guest" ? r.guestShown : r.memberShown}
+                  {side === "a" ? r.a : r.b}
                 </Text>
               </Pressable>
             );
           })}
         </View>
       ))}
-    </EditSheet>
+    </>
   );
 }
 

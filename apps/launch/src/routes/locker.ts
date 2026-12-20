@@ -16,6 +16,7 @@ import { loadMediaTr } from "../core/media-tr.ts";
 import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.ts";
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
 import { isFounder, lockerNewLevel } from "../core/founder.ts";
+import { unbindLines } from "../core/line-unbind.ts";
 import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
@@ -106,6 +107,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     codePath,
     bindRequests,
     ...((await friendP) ? { lineFriend: true } : {}),
+    ...(lines.results.length && (await isFounder(ctx.db, s.sub)) ? { bindLocked: true } : {}),
   };
 }
 
@@ -239,12 +241,38 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         .prepare("INSERT INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, ?3) ON CONFLICT(line_user_id) DO UPDATE SET member_sub = ?2, line_name = ?3, target_owner = '', bound_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
         .bind(row!.line_user_id, s.sub, row!.line_name)
         .run();
+      // 自己按連結重新綁定：之前「解除過」的紀錄清掉（杜杜龍 2026-12-20）
+      await ctx.db.prepare("DELETE FROM line_unbound WHERE line_user_id = ?").bind(row!.line_user_id).run();
       const out = await mine(ctx);
       // 綁定成功：LINE 下方選單第一格換成「容量統計」（杜杜龍 2026-12-16）。
       const job = Promise.all([processLineInbox(ctx.env, ctx.db, { userId: row!.line_user_id, budgetSec: 25 }), linkBoundMenu(ctx.env, ctx.db, row!.line_user_id)]).catch(() => undefined);
       if (ctx.defer) ctx.defer(job);
       else await job;
       return out;
+    },
+  ],
+  [
+    "POST",
+    /^\/line\/auto-bind$/,
+    async (ctx) => {
+      // 用 LINE 登入（或在帳號設定連結了 LINE）的會員：自動把他的 LINE 綁到雲頻道，不用再傳會員編號（杜杜龍 2026-12-20；串接指令 2026-12-20.1，三、30）。
+      // LINE userId 一律向會員中心讀（GET /v1/me/identities 的 subject，和寰宇官方帳號收到的 userId 相同），不相信畫面送來的值。
+      // 不動任何既有綁定：這個 LINE 已經綁在別人身上（包括寰宇創辦人）就不換；寰宇創辦人自己也不自動綁（他的 LINE 綁定永久不可改，杜杜龍 2026-12-16）。
+      const s = requireMember(ctx);
+      if (s.kind !== "central" || s.viewAs || (await isFounder(ctx.db, s.sub))) return { bound: false };
+      const { callCentral } = await import("../central-base.ts");
+      const res = await callCentral(s.token, "/v1/me/identities");
+      const data = res?.ok ? ((await res.json().catch(() => null)) as { identities?: { provider?: unknown; subject?: unknown }[] } | null) : null;
+      const lineId = data?.identities?.find((x) => x.provider === "line" && typeof x.subject === "string" && /^U[0-9a-f]{32}$/.test(x.subject))?.subject as string | undefined;
+      if (!lineId) return { bound: false };
+      // 會員自己或管理員解除過：不再自動綁回去（要綁請按綁定連結，杜杜龍 2026-12-20）
+      if (await ctx.db.prepare("SELECT 1 AS x FROM line_unbound WHERE member_sub = ? AND line_user_id = ?").bind(s.sub, lineId).first()) return { bound: false, unbound: true };
+      const cur = await ctx.db.prepare("SELECT member_sub FROM line_binds WHERE line_user_id = ?").bind(lineId).first<{ member_sub: string }>();
+      if (cur) return { bound: cur.member_sub === s.sub };
+      await ctx.db.prepare("INSERT OR IGNORE INTO line_binds (line_user_id, member_sub, line_name) VALUES (?1, ?2, '')").bind(lineId, s.sub).run();
+      const job = Promise.all([processLineInbox(ctx.env, ctx.db, { userId: lineId, budgetSec: 25 }), linkBoundMenu(ctx.env, ctx.db, lineId)]).catch(() => undefined);
+      if (ctx.defer) ctx.defer(job);
+      return { bound: true, fresh: true };
     },
   ],
   // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE／微信傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
@@ -268,16 +296,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     "DELETE",
     /^\/line\/bind$/,
     async (ctx) => {
-      // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響）。
+      // 解除自己所有的 LINE 綁定（已經存進儲存櫃的檔案不受影響；創辦人永久不可改；core/line-unbind.ts）。
       const s = requireMember(ctx);
-      const lines = (await ctx.db.prepare("SELECT line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub).all<{ line_user_id: string }>()).results;
-      // 記住這些 LINE 已經是好友（杜杜龍 2026-12-16 建議二）：重新綁定時畫面直接跳到「取連結」。
-      await ctx.db.batch([
-        ctx.db.prepare("INSERT OR IGNORE INTO line_friends (member_sub, line_user_id) SELECT member_sub, line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub),
-        ctx.db.prepare("DELETE FROM line_binds WHERE member_sub = ?").bind(s.sub),
-      ]);
+      const { job } = await unbindLines(ctx.env, ctx.db, s.sub, s.sub);
       // 下方選單換回預設（第一格「綁定」，杜杜龍 2026-12-16）。
-      const job = Promise.all(lines.map((l) => unlinkBoundMenu(ctx.env, l.line_user_id))).catch(() => undefined);
       if (ctx.defer) ctx.defer(job);
       else await job;
       return mine(ctx);

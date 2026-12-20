@@ -1,4 +1,5 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
+import "@/lib/resume-snapshot"; // 縮小 App 被系統回收後重新開啟：放回原本的資料、捲動位置、影片（杜杜龍 2026-12-20；要早於任何畫面讀資料）
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
@@ -137,6 +138,7 @@ function AppStack() {
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />
             <Stack.Screen name="admin/short-links" options={{ title: "短網址" }} />
             <Stack.Screen name="admin/sharers" options={{ title: "分享者與會員綁定" }} />
+            <Stack.Screen name="admin/account-merge" options={{ title: "會員帳號合併" }} />
             <Stack.Screen name="admin/people-book" options={{ title: "人名簿" }} />
             <Stack.Screen name="admin/app-settings" options={{ title: "APP 數值設定" }} />
             <Stack.Screen name="admin/notice-delivery" options={{ title: "通知寄送設定" }} />

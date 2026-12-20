@@ -64,6 +64,10 @@ export function normalizeShare(raw: unknown): ShareSettings {
     hqName: str(r.hqName, d.hqName, 30),
     fallbackDescription: str(r.fallbackDescription, d.fallbackDescription, 100, true),
     reviewerInviteText: str(r.reviewerInviteText, d.reviewerInviteText, 300),
+    centerShareLine: (() => {
+      const t = str(r.centerShareLine, d.centerShareLine, 100);
+      return t.includes("{中心}") ? t : `{中心}${t}`;
+    })(),
     recipePrefix: typeof r.recipePrefix === "string" && RECIPE_PREFIX_RE.test(r.recipePrefix.trim().toLowerCase()) ? r.recipePrefix.trim().toLowerCase() : d.recipePrefix,
     recipeAliases: Array.isArray(r.recipeAliases) ? [...new Set((r.recipeAliases as unknown[]).filter((x): x is string => typeof x === "string" && RECIPE_PREFIX_RE.test(x)))].slice(0, 20) : d.recipeAliases,
     recipeUploaderText: str(r.recipeUploaderText, d.recipeUploaderText, 80),

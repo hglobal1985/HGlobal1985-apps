@@ -1,6 +1,7 @@
 import { maybeShowPipHelp, pipBlocked } from "./pip-help-store";
 import { inAppBrowser } from "@/lib/in-app-browser";
 import { flashText } from "@/ui/flash-notice";
+import { ytAspect } from "@/ui/soft-backdrop";
 import { lockMediaSave } from "@/ui/no-save-media";
 import { perfDone, perfMark } from "./perf";
 import { api, autoFrameSecond, resolveUrl } from "@/api/client";
@@ -330,6 +331,7 @@ async function audioRendition(master: string): Promise<string | null> {
 
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
 function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void, audioOnly = false) {
+  if (restoreLoad === snap.loadId) autoplay = false; // 重新開啟時放回的影片：停在原本的秒數，等使用者按播放
   const url = urlOf(t);
   const myLoad = snap.loadId; // 這一次載入的編號；之後的非同步回呼用它確認「還是這一次」
   el.defaultPlaybackRate = rateNow(); // 換來源時瀏覽器會回到預設倍數，所以預設值也一起設
@@ -464,23 +466,27 @@ function prepareBgAudio(t: Track) {
   a.src = url;
 }
 /** iPhone 規定聲音元件要在「使用者親手按」的當下播過一次，之後程式才能自己叫它播：使用者按播放時，靜音播一下馬上停。 */
-let bgUnlocked: HTMLAudioElement | null = null;
+// 記「哪一個聲音檔」解鎖過（換影片＝換聲音檔，瀏覽器會把它當成新的播放器，要再準備一次）。
+let bgUnlocked = "";
 function unlockBgAudio() {
   const a = audio;
-  if (!a || ytBg || bgUnlocked === a || !bgAudioOf(snap.track) || !a.getAttribute("src")) return;
+  const src = a?.getAttribute("src") ?? "";
+  if (!a || ytBg || !src || bgUnlocked === src || !bgAudioOf(snap.track)) return;
   a.muted = true;
   void a
     .play()
     .then(() => {
       if (ytBg) return; // 這時已經真的改用聲音檔了，不要把它停掉
       a.pause();
-      bgUnlocked = a;
+      bgUnlocked = src;
     })
     .catch(() => undefined)
     .finally(() => {
       a.muted = false;
     });
 }
+/** 「重新開啟時放回原本的影片」那一次載入的編號（不自動播放）。 */
+let restoreLoad = -1;
 /** YouTube 最近一次自己回報「暫停」的時間：安卓縮小瀏覽器時，YouTube 常常比「畫面被縮小」的通知更早把自己暫停（杜杜龍 2026-12-17 回報縮小後沒有聲音）。 */
 let ytPausedAt = 0;
 function ytToBackground(): boolean {
@@ -679,6 +685,10 @@ if (typeof window !== "undefined") {
     }
     const state = d.event === "onStateChange" ? (d.info as number) : d.event === "infoDelivery" && typeof d.info === "object" ? d.info?.playerState : undefined;
     if (state === 1) {
+      // YouTube 自己開始播（自動播放、點影片本身）也算「想播放」，並先把背景聲音檔準備好（杜杜龍 2026-12-20：
+      // 第一次縮小聲音就停了、要先按一次播放鈕，第二次縮小才會在背景接著播——原因是只有按我們的播放鈕才會設定這兩件事）。
+      intent = true;
+      if (!document.hidden) unlockBgAudio();
       emit({ playing: true, segmentEnded: false, loading: false });
       if (rateNow() !== 1) ytCommand("setPlaybackRate", [ytRate(rateNow())]);
     }
@@ -825,11 +835,17 @@ export const engine = {
     if (document.fullscreenElement) return void document.exitFullscreen();
     if (document.fullscreenEnabled && fsTarget) {
       // 直式按全螢幕要強制轉成橫式（杜杜龍 2026-12-05）：進入全螢幕後鎖定橫向；退出全螢幕時 fullscreenchange 會解除（見下方 unlockOnExit）。不支援鎖定的瀏覽器（例如 iPhone Safari）自動略過。
-      // 但原始檔是直式的影片（高比寬大），全螢幕也維持直式（杜杜龍 2026-12-20）。YouTube 量不到影片尺寸，照舊轉橫式。
-      const tall = snap.track?.mode === "video" && !!video && video.videoHeight > video.videoWidth;
+      // 但原始檔是直式的影片（高比寬大），全螢幕也維持直式（杜杜龍 2026-12-20）。
+      // YouTube 量不到影片尺寸：改用縮圖判斷畫面比例（ui/soft-backdrop 的 ytAspect；同日杜杜龍回報直式拍攝的 YouTube 全螢幕變橫式）。
+      const pb = snap.track?.playback;
+      const ytId = snap.track?.mode === "youtube" && pb?.kind === "youtube" ? pb.videoId : null;
+      const tallNow = snap.track?.mode === "video" && !!video && video.videoHeight > video.videoWidth;
       return void fsTarget
         .requestFullscreen()
-        .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(tall ? "portrait" : "landscape")?.catch(() => undefined))
+        .then(async () => {
+          const tall = tallNow || (ytId ? (await ytAspect(ytId)) < 1 : false);
+          await (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.(tall ? "portrait" : "landscape")?.catch(() => undefined);
+        })
         .catch(() => undefined);
     }
     if (fillToggle) return void fillToggle(); // iPhone：鋪滿整個畫面（保留字幕與控制列），不交給系統播放器
@@ -865,12 +881,33 @@ export const engine = {
       if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
       // 播放中才換了分享者大頭照或教材封面：小圓圖馬上跟著換（杜杜龍 2026-12-11）
       if ((snap.track.faces ?? []).join() !== (t.faces ?? []).join() || (snap.track.cover ?? null) !== (t.cover ?? null)) emit({ track: { ...snap.track, faces: t.faces, cover: t.cover } });
+      // 背景聲音檔晚一步才拿到（逐字稿剛做好、頁面先用舊資料畫出來；杜杜龍 2026-12-20 回報雲頻道 YouTube 縮小沒有接著播）：補進播放軌並先接上。
+      const nb = t.playback.kind === "youtube" ? t.playback.bgAudio : undefined;
+      const ob = snap.track.playback.kind === "youtube" ? snap.track.playback.bgAudio : undefined;
+      if (nb && nb !== ob && snap.track.playback.kind === "youtube" && !ytBg) {
+        emit({ track: { ...snap.track, playback: { ...snap.track.playback, bgAudio: nb } } });
+        prepareBgAudio(snap.track);
+        if (snap.playing && !document.hidden) unlockBgAudio(); // 聲音檔晚到：正在播就馬上準備好，第一次縮小就能接著播
+      }
       return true;
     }
     ++_requestSeq; // 切換影片不再詢問（杜杜龍 2026-11-25），直接換
     engine.load(t);
     return true;
   },
+  /**
+   * 縮小 App 後被系統回收、重新開啟時放回原本的影片（杜杜龍 2026-12-20）：停在原本的秒數、不自動播放，按播放就接著看。
+   * 小視窗／小圓圖的狀態也照原本的。
+   */
+  restore(t: Track, position: number, collapsed: boolean) {
+    if (snap.track) return;
+    restoreLoad = snap.loadId + 1;
+    const pb = { ...t.playback, resumeAt: position } as Track["playback"];
+    engine.load({ ...t, playback: pb });
+    emit({ position, loading: false, ...(collapsed ? { collapsed: true } : {}) });
+  },
+  /** 這一次載入是「重新開啟時放回原本的影片」：不自動播放（YouTube 嵌入網址也不帶自動播放）。 */
+  restoring: () => restoreLoad === snap.loadId,
   load(t: Track) {
     teardownMedia();
     dual = false;
