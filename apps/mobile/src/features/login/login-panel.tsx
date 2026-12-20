@@ -53,7 +53,7 @@ export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; o
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: "100%", maxWidth: 460, alignSelf: "center", alignItems: "center", gap: space.md },
+  wrap: { width: "100%", maxWidth: 560, alignSelf: "center", alignItems: "center", gap: space.md },
   card: { alignSelf: "stretch", gap: space.sm },
   stack: { gap: space.sm, marginVertical: space.sm },
   center: { textAlign: "center" },
