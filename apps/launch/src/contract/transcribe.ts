@@ -489,3 +489,43 @@ export type TrAudioStats = {
   /** 儲存櫃逐字稿總計：已完成、進行中、失敗或暫停的筆數，與已轉好的分鐘數。 */ jobSum?: { done: number; running: number; failed: number; minutes: number }; jobs?: TrLockerJob[];
 };
 export type TrLockerJob = { itemId: string; name: string; owner: string; status: string; done: number; total: number; note: string; tries: number; updatedAt: string };
+
+/**
+ * 減少 AI 聽寫的「幻覺文字」（杜杜龍 2026-12-20 回報：幾乎每個音檔都有幾句沒講過的話、同一句重複出現）。
+ * ① 呼叫 Whisper 時多帶的設定（只有 large-v3-turbo 收這些參數）：先偵測哪裡有人聲（沒人講話的地方不聽寫）、
+ *    不拿前一句當提示（避免一句話一直重複的迴圈）、超過 2 秒的安靜不硬湊文字。
+ */
+export function whisperGuardOpts(model: string): Record<string, unknown> {
+  return /large-v3-turbo/.test(model) ? { vad_filter: true, condition_on_previous_text: false, hallucination_silence_threshold: 2 } : {};
+}
+
+/** Whisper 在安靜或雜音時最常自己編出來的句子（影片網站的片尾字幕）。 */
+const STOCK_HALLUCINATION = /(字幕由|字幕提供|字幕製作|Amara|請不吝|點[贊讚]訂閱|訂閱轉發|打賞支持|明鏡與點點|獨播劇場)/i;
+const norm = (s: string) => s.replace(/[\s，。、！？；：,.!?;:「」『』“”"'（）()…-]/g, "");
+
+/**
+ * ② 聽寫回來後再過濾一次：拿掉 AI 自己也覺得「這裡沒有人講話」的句子、跟上一句一模一樣的重複句、
+ * 照抄提示文字的句子、以及常見的片尾字幕幻覺。有拿掉東西時，整段文字照留下來的句子重新組。
+ */
+export function dropWhisperHallucinations<T>(out: T, prompt = ""): T {
+  type Seg = { text?: string; no_speech_prob?: number; avg_logprob?: number; compression_ratio?: number };
+  const o = out as { text?: string; segments?: Seg[] } | null;
+  const segs = o?.segments;
+  if (!o || !Array.isArray(segs) || !segs.length) return out;
+  const p = norm(prompt);
+  const keep: Seg[] = [];
+  let last = "";
+  for (const s of segs) {
+    const t = norm(s.text ?? "");
+    if (!t) continue;
+    const silent = (s.no_speech_prob ?? 0) > 0.6 && (s.avg_logprob ?? 0) < -0.8;
+    const loop = (s.compression_ratio ?? 0) > 2.4;
+    const repeat = t.length >= 4 && t === last;
+    const echo = t.length >= 6 && p.includes(t);
+    if (silent || loop || repeat || echo || STOCK_HALLUCINATION.test(s.text ?? "")) continue;
+    keep.push(s);
+    last = t;
+  }
+  if (keep.length === segs.length) return out;
+  return { ...o, segments: keep, text: keep.map((s) => (s.text ?? "").trim()).join("") } as T;
+}

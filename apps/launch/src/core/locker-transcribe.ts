@@ -12,7 +12,7 @@ import { ownerGlossaryFixer, ownerGlossaryPrompt } from "./glossary.ts";
 import { audioPlan, extractAudioPart, openAudio as openLocalAudio, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
+import { dropWhisperHallucinations, whisperGuardOpts, hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus , ytAudioCost } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
@@ -417,7 +417,8 @@ async function processOne(env: Env, db: D1Database, row: Row, slow = false): Pro
         throw Error(res.ok ? "這段沒有聲音" : `取出聲音失敗（${res.status}）`);
       }
     }
-    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: await whisperPrompt(db, it.id) })) as { text?: string };
+    const prompt = await whisperPrompt(db, it.id);
+    const out = dropWhisperHallucinations((await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: prompt, ...whisperGuardOpts(model) } as never)) as { text?: string }, prompt);
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {
@@ -905,7 +906,8 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
   try {
     // len > 0＝這一段是整個聲音檔裡的一小段（伺服器自動取得的），只讀那一段。
     const obj = (await env.MEDIA.get(a.r2_key, a.len > 0 ? { range: { offset: a.off, length: a.len } } : undefined)) ?? fail("找不到這一段聲音");
-    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: await whisperPrompt(db, row.item_id) })) as { text?: string };
+    const prompt = await whisperPrompt(db, row.item_id);
+    const out = dropWhisperHallucinations((await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: prompt, ...whisperGuardOpts(model) } as never)) as { text?: string }, prompt);
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {

@@ -9,6 +9,7 @@
  */
 import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
 import type { D1Database, Env, R2Bucket } from "./d1.ts";
+import { dropWhisperHallucinations, whisperGuardOpts } from "./contract/transcribe.ts";
 
 export const SINGLE_MAX = 4 * 1024 * 1024; // 整檔直送的上限
 export const PART_BYTES = 3 * 1024 * 1024; // MP3 每段約 3MB（128kbps 約 3 分鐘）
@@ -118,7 +119,7 @@ export async function transcribeNext(env: Env, db: D1Database, lessonId: string,
     const obj = await bucket.get(lesson.media_ref, plan.total === 1 ? undefined : { range });
     if (!obj) throw new TranscribeError("audio_missing", "找不到音檔");
     const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
-    const out = (await env.AI.run(model, { audio: toBase64(bytes), language: "zh" })) as { text?: string };
+    const out = dropWhisperHallucinations((await env.AI.run(model, { audio: toBase64(bytes), language: "zh", ...whisperGuardOpts(model) } as never)) as { text?: string }); // 減少幻覺文字（杜杜龍 2026-12-20）
     text = (out?.text ?? "").trim();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
