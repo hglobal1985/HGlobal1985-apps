@@ -154,6 +154,7 @@ function AppStack() {
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="admin/cover-rules" options={{ title: "影片封面規則" }} />
             <Stack.Screen name="admin/file-formats" options={{ title: "課程檔案下載格式" }} />
+            <Stack.Screen name="admin/unused-images" options={{ title: "沒人在用的圖" }} />
             <Stack.Screen name="admin/elder-features" options={{ title: "至尊模式功能總覽" }} />
             <Stack.Screen name="admin/name-rules" options={{ title: "人名關聯規則" }} />
             <Stack.Screen name="admin/series-cards" options={{ title: "系列卡" }} />
