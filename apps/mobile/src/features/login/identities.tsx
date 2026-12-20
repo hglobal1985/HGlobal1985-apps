@@ -1,43 +1,14 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
-import { type AuthProvider, type Identities, PROVIDER_LABEL, authProviders, lastProvider, linkIdentity, listIdentities, unlinkIdentity } from "@/api/central";
+import { type AuthProvider, type Identities, PROVIDER_LABEL, linkIdentity, listIdentities, unlinkIdentity } from "@/api/central";
 import { confirmSheet } from "@/features/confirm";
 import { autoBindLine } from "@/features/login/line-auto-bind";
 import { useSession } from "@/state/session";
-import { space } from "@/theme/tokens";
 import { AppText, Button, Icon, ListRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { SheetRow } from "@/ui/sheet-row";
 
 const ICON: Record<AuthProvider, "logo-google" | "chatbubble-ellipses-outline" | "logo-apple"> = { google: "logo-google", line: "chatbubble-ellipses-outline", apple: "logo-apple" };
-
-/**
- * 登入畫面上「Google 以外」的登入按鈕（串接指令 2026-12-20.1，三、30）：每次開登入畫面讀 GET /v1/auth/providers，
- * 只顯示中央有列出的；杜杜龍在 LINE／Apple 後台設定完成之前只有 Google，這裡什麼都不顯示（畫面和以前一樣）。
- * 上次用的那一種排第一並標「上次使用」。App 不自己接 LINE／Apple，一律走會員中心的登入中繼。
- */
-export function OtherProviderButtons({ onLogin, busy }: { onLogin: (p: AuthProvider) => void; busy?: boolean }) {
-  const [list, setList] = useState<AuthProvider[]>([]);
-  useEffect(() => {
-    let alive = true;
-    void authProviders().then((x) => alive && setList(x));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const last = lastProvider();
-  const others = list.filter((p) => p !== "google").sort((a, b) => Number(b === last) - Number(a === last));
-  if (!others.length) return null;
-  return (
-    <View style={{ gap: space.sm, alignItems: "center" }}>
-      {last === "google" ? <AppText variant="caption" tone="muted">上次使用：Google（按上面的「前往登入」）</AppText> : null}
-      {others.map((p) => (
-        <Button key={p} variant="secondary" icon={ICON[p]} label={`用 ${PROVIDER_LABEL[p]} 登入${p === last ? "（上次使用）" : ""}`} disabled={busy} onPress={() => onLogin(p)} />
-      ))}
-    </View>
-  );
-}
 
 /**
  * 設定頁「帳號」裡的「登入方式」（串接指令 2026-12-20.1，三、30）：看這個帳號連結了哪些登入方式、連結新的、取消連結。

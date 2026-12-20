@@ -1,5 +1,6 @@
-import { PasskeySettingRow, PasskeySignInButton } from "@/features/login/passkey";
-import { IdentitySettingRow, OtherProviderButtons } from "@/features/login/identities";
+import { PasskeySettingRow } from "@/features/login/passkey";
+import { LoginPanel } from "@/features/login/login-panel";
+import { IdentitySettingRow } from "@/features/login/identities";
 import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
 import { useCallback, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -94,22 +95,13 @@ export default function MeScreen() {
       {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的最愛、報名紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}
       {!member && ready ? (
         <Section title="">
-          {/* 登入畫面最上面：用 Face ID／指紋登入（串接指令 2026-12-15.4，瀏覽器支援才顯示），下面才是 Google 登入。 */}
-          <PasskeySignInButton onDone={() => router.replace((back ?? "/") as Href)} />
-          <GuestGate
-            body="登入後即可報名課程、記錄學習進度。課程的獎銜資格會依你在會員中心的資料自動判斷。"
-            loading={busy === "google"}
-            onLogin={() => void run("google", async () => {
-              await signInGoogle(back ?? "/");
-              router.replace((back ?? "/") as Href); // 登入後預設回首頁
-            })}
-          />
-          {/* Google 以外的登入方式（LINE、Apple）：會員中心開通後才會出現（串接指令 2026-12-20.1）。 */}
-          <OtherProviderButtons
+          {/* 登入面板（杜杜龍 2026-12-21 重新排版）：寰宇 logo＋彩色標題、所有登入方式排成一疊；登入後整塊消失。 */}
+          <LoginPanel
             busy={busy === "google"}
+            onPasskeyDone={() => router.replace((back ?? "/") as Href)}
             onLogin={(p) => void run("google", async () => {
               await signInGoogle(back ?? "/", p);
-              router.replace((back ?? "/") as Href);
+              router.replace((back ?? "/") as Href); // 登入後預設回首頁
             })}
           />
           {config.data?.demoLogin ? (

@@ -6,7 +6,7 @@ import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
-import { AppText, Icon, ListRow } from "@/ui";
+import { AppText, Button, Icon, ListRow } from "@/ui";
 
 /**
  * 登入後的「建立快速登入」全螢幕畫面（通行金鑰：Face ID／指紋／螢幕鎖；串接指令 2026-12-15.6，三、28 (3)，檢查清單 83）。
@@ -138,7 +138,7 @@ export function PasskeySettingRow() {
  * 登入畫面最上面的「用 Face ID／指紋登入」（還沒登入、瀏覽器支援時才顯示；串接指令 2026-12-15.4 (3)(c)）。
  * 符合條件（passkeySupported）才顯示；失敗或取消就留在登入畫面、不顯示錯誤（下面還有「使用 Google 登入」）。
  */
-export function PasskeySignInButton({ onDone }: { onDone?: () => void }) {
+export function PasskeySignInButton({ onDone, soft }: { onDone?: () => void; /** 和其他登入按鈕排成一疊時用（登入面板 LoginPanel，杜杜龍 2026-12-21）：一般外框按鈕、整排同寬。 */ soft?: boolean }) {
   const { c } = useTheme();
   const { reloadMember } = useSession();
   const [ok, setOk] = useState(false);
@@ -157,6 +157,7 @@ export function PasskeySignInButton({ onDone }: { onDone?: () => void }) {
       })
       .finally(() => setBusy(false));
   };
+  if (soft) return <Button variant="secondary" fullWidth icon="finger-print-outline" label={busy ? "請依照手機畫面操作…" : "用 Face ID／指紋登入"} disabled={busy} onPress={go} />;
   return (
     <View style={{ gap: space.xs }}>
       <Pressable accessibilityRole="button" accessibilityLabel="用 Face ID／指紋登入" disabled={busy} onPress={go} style={({ pressed }) => [styles.big, { backgroundColor: c.accent, opacity: busy ? 0.6 : pressed ? 0.85 : 1 }]}>
