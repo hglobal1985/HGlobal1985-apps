@@ -731,3 +731,14 @@
 - 打開這個網址（`features/locker/line-wait.tsx`）：還在存就顯示「正在存進雲頻道…」，每 5 秒問一次 `GET /locker/line-wait/:訊息編號`；存好就**自動換成那個檔案的頁面**；失敗／重複／找不到就說明原因並給「打開我的雲頻道」。
 - 後端判斷：`locker_items` 有 `source='line' AND src_ref=訊息編號` 就是存好了；否則看 `line_inbox` 的狀態。檔案編號是 10 個小寫字，`L＋數字` 不會撞到。
 - **存好後不再另外推播或發通知**（杜杜龍 2026-12-20：同一件事只通知一次，見 CLAUDE.md）。
+
+### LINE 上架後的中心網址訊息＝App 中心頁「邀請」的分享文字；按鈕送出的字＝按鈕上的字（杜杜龍 2026-12-20）
+- **同一份文字**：LINE 上架中心 EDM／課表成功後的純文字訊息，和 App 中心頁上方「邀請」面板按「分享」送出的文字，一律用 `contract/ui-config.ts` 的 `centerShareMessage()`（後端 `line-actions.ts`、App `lib/share.ts` 的 `shareCenter`），不可另寫。格式：
+  ```
+  新竹中心活動EDM與課表
+
+  按此開啟網址 👉
+  https://learn.hglobal1985.com/122
+  ```
+  第一行在「設定 › 分享預設值 › ① 中心頁分享的第一行」（`centerShareLine`，`{中心}`＝中心顯示名稱 `centerDisplayName`）；引導文字共用 `linkLead`。改設定兩邊一起變。
+- **按鈕為準**：LINE 卡片上的按鈕（`postBtn`、`cardMessage`）按下後聊天室顯示的文字一律等於按鈕上的字（例如按「上架成中心 EDM」就顯示「上架成中心 EDM」，不再只顯示「上架」）。
