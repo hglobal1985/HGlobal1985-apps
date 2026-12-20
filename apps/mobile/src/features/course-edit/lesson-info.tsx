@@ -27,9 +27,9 @@ import { NO_AUTOFILL } from "@/lib/no-autofill";
  * 分欄收起（杜杜龍 2026-12-10，比照編輯課程卡的基本資料）：標題一直顯示；「教材屬性」「上台者」「活動日期」「附件」各一欄，全部預設收起。
  * 要改這組欄位的樣子或規則，只改這個檔案；不可在各面板另畫一套。
  */
-export type ExtraSharerInfo = { name: string; rank: string; title: string };
+export type ExtraSharerInfo = { name: string; rank: string; title: string; /** 這位是主持人（杜杜龍 2026-12-21：每位上台者都可以勾，以後可篩選主持人）。 */ host?: boolean };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 「完整版影片」標記（杜杜龍 2026-12-13）：新增與編輯都能勾，封面右下角出現小箱子。 */ fullMark: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 顯示在「附件」（true）或「列表」（false）（杜杜龍 2026-12-19 改成二選一；原「開新視窗下載」）。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
+export type LessonInfo = { /** 第 1 位上台者是主持人。 */ sharerHost: boolean; extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 「完整版影片」標記（杜杜龍 2026-12-13）：新增與編輯都能勾，封面右下角出現小箱子。 */ fullMark: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 顯示在「附件」（true）或「列表」（false）（杜杜龍 2026-12-19 改成二選一；原「開新視窗下載」）。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -38,7 +38,8 @@ export const FULL_TITLE = "完整版影片";
 
 export function lessonInfoOf(course: CourseDetail, lesson?: Lesson): LessonInfo {
   return {
-    extras: (lesson?.extraSharers ?? []).map((x) => ({ name: x.name, rank: x.rank, title: x.title })),
+    sharerHost: !!lesson?.sharerHost,
+    extras: (lesson?.extraSharers ?? []).map((x) => ({ name: x.name, rank: x.rank, title: x.title, ...(x.host ? { host: true } : {}) })),
     isLead: !!lesson?.isLead,
     title: lesson?.title ?? "",
     sharer: lesson?.sharer ?? "",
@@ -82,7 +83,7 @@ const rankSyncs = (v: LessonInfo) => {
 const mergeTitleText = (...xs: string[]) => [...new Set(xs.flatMap((x) => x.split(/[,，、]/)).map((t) => t.trim()).filter(Boolean))].join("、");
 
 /** 其他分享者的比對用字串（沒填姓名的整組不算）。 */
-const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.name.trim()).map((x) => [x.name.trim(), x.rank, x.title.trim()]));
+const extrasKey = (v: LessonInfo) => JSON.stringify(v.extras.filter((x) => x.name.trim()).map((x) => [x.name.trim(), x.rank, x.title.trim(), !!x.host]));
 
 /** 跟原本的內容比，有沒有改動（沒傳 lesson＝新增中，有填任何東西就算改動）。 */
 export function lessonInfoDirty(v: LessonInfo, course: CourseDetail, lesson?: Lesson): boolean {
@@ -108,7 +109,8 @@ export function lessonInfoBody(v: LessonInfo, course: CourseDetail, lesson?: Les
   if (changed("sharer")) out.sharer = v.sharer.trim();
   if (changed("sharerRank")) out.sharerRank = v.sharerRank;
   if (changed("sharerTitle")) out.sharerTitle = v.sharerTitle.trim();
-  if (lesson ? extrasKey(v) !== extrasKey(b) : extrasKey(v) !== "[]") out.extraSharers = v.extras.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim() }));
+  if (lesson ? extrasKey(v) !== extrasKey(b) : extrasKey(v) !== "[]") out.extraSharers = v.extras.filter((x) => x.name.trim()).map((x) => ({ name: x.name.trim(), rank: x.rank, title: x.title.trim(), ...(x.host ? { host: true } : {}) }));
+  if (lesson ? v.sharerHost !== b.sharerHost : v.sharerHost) out.sharerHost = v.sharerHost;
   if (lesson ? v.isLead !== b.isLead : v.isLead) out.isLead = v.isLead;
   if (!skip.includes("eventDate") && (lesson ? v.follow !== b.follow || (!v.follow && v.eventDate !== b.eventDate) : !v.follow)) out.eventDate = infoDate(v);
   if (lesson ? v.isSpeaker !== b.isSpeaker : v.isSpeaker) out.isSpeaker = v.isSpeaker;
@@ -153,7 +155,7 @@ export function blockPeers(course: CourseDetail, lesson?: Lesson, block?: string
  * 點選關連詞的姓名＝自動帶入獎銜（`/admin/sharer-profile`，杜杜龍 2026-12-10），帶入後仍可手動改。
  * 2026-12-13 杜杜龍：移除綁定相關功能（綁定會員鈕、選會員自動綁定、出現幾堂）；只顯示「已綁定會員／非會員」狀態；
  * 頭像點了＝大頭照管理（共用 AvatarManageSheet）；職稱＝這個人的資料（會員寫會員中心、非會員寫人名簿），存檔時一起寫，只有超級管理員能改。 */
-function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, onChange, onProfileTitle, onDone }: { n: number; name: string; rank: string; title: string; /** 這次改過還沒存的職稱（沒改＝undefined）。 */ ptitle?: string; /** 勾了「同步更新獎銜」。 */ sync: boolean; onSync: (on: boolean) => void; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string }) => void; onProfileTitle: (t: string) => void; onDone?: () => void }) {
+function SharerBox({ n, name, rank, title, host, ptitle, sync, onSync, rankOptions, onChange, onProfileTitle, onDone }: { n: number; name: string; rank: string; title: string; host?: boolean; /** 這次改過還沒存的職稱（沒改＝undefined）。 */ ptitle?: string; /** 勾了「同步更新獎銜」。 */ sync: boolean; onSync: (on: boolean) => void; rankOptions: SelectOption[]; onChange: (p: { name?: string; rank?: string; title?: string; host?: boolean }) => void; onProfileTitle: (t: string) => void; onDone?: () => void }) {
   const { c } = useTheme();
   const { member } = useSession();
   const isSuper = !!member?.titles.includes("超級管理員");
@@ -196,7 +198,7 @@ function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, on
     <View style={[styles.box, { borderColor: c.accent, backgroundColor: c.surfaceMuted }]}>
       <View style={styles.dateHead}>
         <AppText variant="callout" style={{ flex: 1, fontWeight: "700" }}>
-          {`上台者 ${n}`}
+          {host ? `上台者 ${n}（主持人）` : `上台者 ${n}`}
         </AppText>
         {onDone ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`上台者 ${n} 填好了，收起`} onPress={onDone} style={[styles.doneBtn, { borderColor: c.accent }]}>
@@ -258,7 +260,9 @@ function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, on
               <AppText variant="caption" tone="muted">
                 這堂固定顯示你選的獎銜（當時的獎銜），會員升階也不會變。
               </AppText>
-              {syncBox}
+              {/* 主持人（杜杜龍 2026-12-21）：一則教材可以同時有主持人和上台者，勾了就記成主持人，以後可篩選。 */}
+      <Check label="這位是主持人" value={!!host} onChange={(v) => onChange({ host: v })} />
+      {syncBox}
             </>
           )}
         </View>
@@ -280,12 +284,12 @@ function SharerBox({ n, name, rank, title, ptitle, sync, onSync, rankOptions, on
 }
 
 /** 收起時的一列文字：姓名・獎銜・職稱；職稱以這個人的資料為準（有改過還沒存的用改過的）。 */
-function SharerSummary({ name, rank, title, ptitle }: { name: string; rank: string; title: string; ptitle?: string }) {
+function SharerSummary({ name, rank, title, ptitle, host }: { name: string; rank: string; title: string; ptitle?: string; host?: boolean }) {
   const link = useSharerLink(name);
   const t = ptitle ?? (link?.linked ? link.title : title.trim() || link?.profileTitle || "");
   return (
     <AppText variant="body" numberOfLines={1} style={{ flex: 1 }}>
-      {name.trim() ? [link?.shown || name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
+      {name.trim() ? [host ? "主持人" : "", link?.shown || name.trim(), rank || (link?.linked && link.latestRank ? shortRank(link.latestRank) : ""), t].filter(Boolean).join("・") : "（還沒填姓名）"}
     </AppText>
   );
 }
@@ -325,13 +329,13 @@ function SharerList({ list, onChange, rankOptions, ptitles, onProfileTitle, sync
       <Button variant="secondary" icon="add" label={`新增上台者（目前 ${rows.filter((x) => x.name.trim()).length} 位）`} onPress={add} fullWidth />
       {rows.map((x, i) =>
         open === i ? (
-          <SharerBox key={i} n={i + 1} name={x.name} rank={x.rank} title={x.title} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} sync={!!syncs[nameKeyOf(x.name.trim())]} onSync={(on) => onSync(x.name, on)} rankOptions={rankOptions} onChange={(p) => put(i, p)} onProfileTitle={(t) => onProfileTitle(x.name, t)} onDone={() => setOpen(null)} />
+          <SharerBox key={i} n={i + 1} name={x.name} rank={x.rank} title={x.title} host={x.host} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} sync={!!syncs[nameKeyOf(x.name.trim())]} onSync={(on) => onSync(x.name, on)} rankOptions={rankOptions} onChange={(p) => put(i, p)} onProfileTitle={(t) => onProfileTitle(x.name, t)} onDone={() => setOpen(null)} />
         ) : (
           <View key={i} style={[styles.sharerRow, { borderColor: c.border, backgroundColor: c.surface }]}>
             <AppText variant="callout" style={{ fontWeight: "700", color: c.accentText }}>
               {i + 1}
             </AppText>
-            <SharerSummary name={x.name} rank={rankName(x.rank)} title={x.title} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} />
+            <SharerSummary name={x.name} rank={rankName(x.rank)} title={x.title} host={x.host} ptitle={ptitles[nameKeyOf(x.name.trim())]?.title} />
             <IconButton icon="arrow-up" label={`上台者 ${i + 1} 往上移`} onPress={i > 0 ? () => move(i, -1) : undefined} />
             <IconButton icon="arrow-down" label={`上台者 ${i + 1} 往下移`} onPress={i < rows.length - 1 ? () => move(i, 1) : undefined} />
             <IconButton icon="create-outline" label={`編輯上台者 ${i + 1}`} onPress={() => setOpen(i)} />
@@ -491,33 +495,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </View>
         ) : null}
       </FormBlock>
-      <FormBlock collapsible title={value.noSharer ? "上台者（無）" : `上台者（${sharerCount} 位）`}>
-        <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
-        {value.noSharer ? null : (
-          <>
-        <SharerList
-          rankOptions={rankOptions}
-          list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle }, ...value.extras]}
-          onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", extras: l.slice(1) })}
-          ptitles={value.profileTitles}
-          syncs={value.rankSync}
-          onSync={(who, on) => {
-            const k = nameKeyOf(who.trim());
-            const next = { ...value.rankSync };
-            if (on && k) next[k] = who.trim();
-            else delete next[k];
-            set({ rankSync: next });
-          }}
-          // 改職稱＝改這個人的資料：記下來存檔時寫。這則教材上手動填的職稱不在這裡清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
-          // 前端先清、後端沒寫成就整個不見）；由後端確定寫進這個人的資料後才清（core/keywords.ts updateLesson）。
-          onProfileTitle={(who, t) => {
-            const k = nameKeyOf(who.trim());
-            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } } });
-          }}
-        />
-          </>
-        )}
-      </FormBlock>
+      <SharerFields value={value} onChange={onChange} />
       <FormBlock collapsible title="活動日期">
         <View style={{ gap: space.xs }}>
           <View style={styles.dateHead}>
@@ -565,3 +543,49 @@ const styles = StyleSheet.create({
   box: { borderWidth: 2, borderRadius: radius.lg, padding: space.md, gap: space.md },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });
+
+/**
+ * 上台者區塊（全站共用，杜杜龍 2026-12-21 抽出來）：教材編輯面板、完整版影片編輯面板都用這一份。
+ * 每位上台者都可以勾「這位是主持人」（杜杜龍 2026-12-21，取代原本「完整版影片整區＝主持人」）。
+ */
+export function SharerFields({ value, onChange, label = "上台者" }: { value: LessonInfo; onChange: (v: LessonInfo) => void; label?: string }) {
+  const rankOptions = useRankOptions();
+  const set = (p: Partial<LessonInfo>) => onChange({ ...value, ...p });
+  const sharerCount = value.noSharer ? 0 : [value.sharer, ...value.extras.map((x) => x.name)].filter((x) => x.trim()).length;
+  return (
+      <FormBlock collapsible title={value.noSharer ? `${label}（無）` : `${label}（${sharerCount} 位）`}>
+        <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
+        {value.noSharer ? null : (
+          <>
+        <SharerList
+          rankOptions={rankOptions}
+          list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle, host: value.sharerHost }, ...value.extras]}
+          onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", sharerHost: !!l[0]?.host, extras: l.slice(1) })}
+          ptitles={value.profileTitles}
+          syncs={value.rankSync}
+          onSync={(who, on) => {
+            const k = nameKeyOf(who.trim());
+            const next = { ...value.rankSync };
+            if (on && k) next[k] = who.trim();
+            else delete next[k];
+            set({ rankSync: next });
+          }}
+          // 改職稱＝改這個人的資料：記下來存檔時寫。這則教材上手動填的職稱不在這裡清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
+          // 前端先清、後端沒寫成就整個不見）；由後端確定寫進這個人的資料後才清（core/keywords.ts updateLesson）。
+          onProfileTitle={(who, t) => {
+            const k = nameKeyOf(who.trim());
+            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } } });
+          }}
+        />
+          </>
+        )}
+      </FormBlock>
+  );
+}
+
+/** 完整版影片只送上台者相關欄位（標題、日期等不動）。 */
+export function sharerOnlyBody(v: LessonInfo, course: CourseDetail, lesson: Lesson): Record<string, unknown> {
+  const all = lessonInfoBody(v, course, lesson);
+  const keep = ["sharer", "sharerRank", "sharerTitle", "sharerHost", "extraSharers", "sharerProfiles", "sharerRanks"];
+  return Object.fromEntries(Object.entries(all).filter(([k]) => keep.includes(k)));
+}

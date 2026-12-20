@@ -23,7 +23,7 @@ import { FilePickerSheet } from "@/features/files/file-picker";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
-import { infoDate, infoTitle, LessonInfoFields, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
+import { infoDate, infoTitle, LessonInfoFields, SharerFields, sharerOnlyBody, lessonInfoBody, lessonInfoDirty, lessonInfoOf, peersOf, type LessonInfo } from "./lesson-info";
 import { BrandLine, commitExtras, extrasDirty, extrasError, extrasOf, type ExtraDraft } from "./lesson-extras";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 
@@ -474,7 +474,7 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/lessons/${lesson.id}`, { ...mediaDraftBody(media), ...(lesson.full ? {} : lessonInfoBody(info, course, lesson)) });
+      await api("PATCH", `/admin/lessons/${lesson.id}`, { ...mediaDraftBody(media), ...(lesson.full ? sharerOnlyBody(info, course, lesson) : lessonInfoBody(info, course, lesson)) });
       await commitMediaDraft(lesson.id, media);
       if (!lesson.full) await commitExtras(lesson.id, extras, lesson);
       invalidate();
@@ -487,8 +487,9 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
     }
   };
   return (
-    <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (!lesson.full && (lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)))} busy={busy} error={error}>
-      {lesson.full ? null : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
+    <EditSheet title={lesson.full ? lesson.title : ""} onClose={onClose} onSave={submit} saveLabel="儲存" dirty={mediaDraftDirty(media, lesson) || (lesson.full ? Object.keys(sharerOnlyBody(info, course, lesson)).length > 0 : lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson))} busy={busy} error={error}>
+      {/* 完整版影片：只多一個上台者區塊；每位可以勾「這位是主持人」（杜杜龍 2026-12-21）。 */}
+      {lesson.full ? <SharerFields value={info} onChange={setInfo} /> : <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />}
       {/* 音檔也叫「封面」（杜杜龍 2026-12-11，取代 12-07 的「人物照」欄）：可上傳這堂自己的封面，沒上傳就從分享者的人物照隨機挑一張。 */}
       {lesson.media?.type === "audio" && !lesson.full ? (
         <FormBlock collapsible title="封面">
