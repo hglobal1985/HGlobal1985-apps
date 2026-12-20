@@ -7,6 +7,7 @@ import { RecipeDetailView, RecipeEditor } from "@/features/courses/lightbox-part
 import { InlinePage } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { useApi } from "@/state/session";
+import { RECIPE_ZONE_NAME } from "@/lib/album-open";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 
 /**
@@ -25,7 +26,7 @@ export function RecipePage({ id: rid }: { id: string }) {
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       <InlinePage>
-      <HeaderSlotScreen title="食譜" backTo="/courses" />
+      <HeaderSlotScreen title={RECIPE_ZONE_NAME} backTo="/recipes" />
       <RecipeDetailView key={ver} standalone id={rid} onClose={leave} onOpenPhotos={(title, items, index) => setPhotos({ title, items, index })} onChanged={list.reload} onEdit={() => setEdit(true)} />
       {edit ? <RecipeEditor id={rid} isNew={false} cats={list.data?.categories ?? []} manager={!!list.data?.manager} onCatsChanged={list.reload} onClose={() => (setEdit(false), setVer((v) => v + 1), list.reload())} onDeleted={leave} /> : null}
       {photos ? <EdmLightbox uri={photos.items[photos.index]?.url ?? ""} title={photos.title} items={photos.items.map((x) => lightboxItem(x, photos.title))} index={photos.index} onClose={() => setPhotos(null)} /> : null}

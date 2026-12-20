@@ -472,3 +472,10 @@
 ### 相簿改回「相簿」、隱藏 Line儲存櫃（杜杜龍 2026-12-20）
 - 課程內的分類名稱「檔案與相簿」改回「相簿」（`packages/ui/src/lib/album-open.ts` 的 `ALBUM_ZONE_NAME`，色帶、至尊大卡、頁面標題都讀它）。
 - 相簿裡不再列出「Line儲存櫃」：後端 `core/media.ts` 把「Line儲存櫃」自建相簿與底下會員資料夾標 `hidden: true`（不算進總張數）；前端 `lightbox-library.tsx` 首頁與搜尋略過 `hidden`。資料不動，`/album/Line儲存櫃/…` 網址直接打開、「我 › LINE雲頻道」照常可用。
+
+## 食譜搬出相簿、獨立成「皇后鍋食譜」專區（杜杜龍 2026-12-20，取代前面「相簿專區的食譜」裡入口與位置的描述）
+- 名稱唯一一份：`packages/ui/src/lib/album-open.ts` 的 `RECIPE_ZONE_NAME = "皇后鍋食譜"`；網址 `/recipes`（`app/recipes.tsx` → `features/recipes/recipes-home.tsx` 的 `RecipesHome`）。
+- 入口：課程首頁「相簿」色帶下面的青綠色色帶（`courses-view.tsx` 的 `RecipeZoneBand`，`ZONE_PALETTE.recipe`，餐具圖示，數量＝已發佈食譜數）；至尊模式在相簿卡下面加同色的 `ElderRecipeCard`（`ELDER_RECIPE_ZONE`）。
+- 專區頁：上方工具列標題「皇后鍋食譜」、搜尋列（`AlbumSearchBar`）＋右邊上傳時間排序、下面照舊是 `RecipeZone`（分類標籤、卡片、單道食譜、編輯、分類管理）；右下角綠色＋只有「新增食譜」（登入會員才有）。單道食譜獨立頁（`/recipe/編號`、`/icook/流水號`）標題也改「皇后鍋食譜」。
+- 相簿裡已拿掉食譜：首頁沒有食譜類別卡、「全部」搜尋不再找食譜、相簿＋不再有「新增食譜」。舊網址 `/finder/recipe` 或舊的「回到上次位置」進到食譜類別，自動轉到 `/recipes`。
+- 資料、權限、照片存放（`recipes`、`cover_media` 的 `rcp:` 鍵）、管理者判斷（相簿齒輪 `group:recipe` 的上傳獎銜）都沒變。

@@ -3,7 +3,7 @@ import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { ALBUM_ZONE_NAME } from "@/lib/album-open";
+import { ALBUM_ZONE_NAME, RECIPE_ZONE_NAME } from "@/lib/album-open";
 import { centerKeyOf } from "@/features/format";
 import { groupBySeries, orderGroups, seriesOrdered, sortCourses } from "@/features/courses/sort";
 import { useSeriesSettings } from "@/features/courses/series-settings";
@@ -23,9 +23,9 @@ import { cardInCenter, isHqCenter } from "@/features/courses/center-list-ids";
  * 歸類：教育中心＝centerCourse；其餘看課程的 zone（hglobal／amway_material／amway_brand）。
  * 顏色與 courses-view.tsx 的 ZONE_PALETTE 相同（綠、紅、黃、藍）；改那邊的顏色這裡要一起改。
  */
-export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album" | "homework" | "success";
+export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand" | "album" | "recipe" | "homework" | "success";
 
-export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard" | "crown"; unit: string };
+export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard" | "crown" | "restaurant"; unit: string };
 export const ELDER_ZONES: ElderZoneDef[] = [
   { id: "hglobal", label: "寰宇課程活動", icon: "library", unit: "項教材" },
   { id: "centers", label: "寰宇教育中心", icon: "business", unit: "項教材" },
@@ -35,6 +35,9 @@ export const ELDER_ZONES: ElderZoneDef[] = [
 
 /** 第五大分類「相簿」（杜杜龍 2026-11-25）：不是課程分類，點開前往 /albums；數量＝全站相簿照片數。 */
 export const ELDER_ALBUM_ZONE: ElderZoneDef = { id: "album", label: ALBUM_ZONE_NAME, icon: "images", unit: "張照片" };
+
+/** 「皇后鍋食譜」（杜杜龍 2026-12-20 從相簿搬出的獨立專區）：點開前往 /recipes；數量＝已發佈的食譜數。 */
+export const ELDER_RECIPE_ZONE: ElderZoneDef = { id: "recipe", label: RECIPE_ZONE_NAME, icon: "restaurant", unit: "道食譜" };
 
 /** 相簿下方的「繳作業」連結卡（杜杜龍 2026-12-02）：不是課程分類，點了開新視窗到寰宇繳作業系統；沒有數量，副標寫「在新視窗開啟」。 */
 export const ELDER_HOMEWORK_ZONE: ElderZoneDef = { id: "homework", label: "繳作業", icon: "clipboard", unit: "" };
@@ -49,6 +52,7 @@ const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: stri
   amway_material: { light: { bg: "#EBDDF7", fg: "#7B3FBF" }, dark: { bg: "#2C1E3D", fg: "#A476D8" } },
   amway_brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#3F9BCB" } },
   album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#3A2A12", fg: "#D48A2A" } },
+  recipe: { light: { bg: "#D9F2EE", fg: "#0F8A7A" }, dark: { bg: "#12302C", fg: "#3DB3A2" } }, // 與 courses-view.tsx 的 ZONE_PALETTE.recipe 同色
   homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#9AA1AB" } }, // 繳作業連結：統一灰色，與 courses-view.tsx 的 ZONE_PALETTE.homework 同色
 };
 

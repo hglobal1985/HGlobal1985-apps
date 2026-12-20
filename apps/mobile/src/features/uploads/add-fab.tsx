@@ -97,7 +97,7 @@ export function AlbumAddFab() {
   if (cur.kind === "home" || cur.kind === "recipe") {
     const own = member?.courseRights?.center ?? "";
     const centerKinds: AddKind[] = cur.kind === "home" && own && canEditCenterArt(member, own) ? ["photos", "activity", "schedule"] : [];
-    const homeKinds: AddKind[] = [...(cur.kind === "home" && canCreateCourse(member) ? (["course"] as const) : []), ...albumKind, ...(member ? (["recipe"] as const) : []), ...centerKinds];
+    const homeKinds: AddKind[] = [...(cur.kind === "home" && canCreateCourse(member) ? (["course"] as const) : []), ...albumKind, ...centerKinds]; // 新增食譜搬到「皇后鍋食譜」專區自己的＋（杜杜龍 2026-12-20）
     if (!homeKinds.length) return null;
     return (
       <>

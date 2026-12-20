@@ -40,3 +40,6 @@ export function openAlbumFolder(folder: string, afterOverlay = false): void {
   window.addEventListener("popstate", once);
   setTimeout(once, 700);
 }
+
+/** 食譜獨立專區的名稱（杜杜龍 2026-12-20：食譜搬出相簿、更名「皇后鍋食譜」）；網址 /recipes。 */
+export const RECIPE_ZONE_NAME = "皇后鍋食譜";
