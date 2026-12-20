@@ -1,6 +1,6 @@
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
 import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
@@ -100,7 +100,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const href = data.viaShare && shareToken && !itemShareHref(it).includes("?t=") ? `${itemShareHref(it)}?t=${shareToken}` : itemShareHref(it);
   // 全站播放器的播放軌（影片、聲音檔、YouTube 才有）：小視窗按「放大」回到這一頁時帶著原本的分享碼。
   const query = [linkToken ? `k=${encodeURIComponent(linkToken)}` : "", shareToken ? `t=${encodeURIComponent(shareToken)}` : ""].filter(Boolean).join("&");
-  const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, data.bgAudio, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 正在播這一支、背景聲音檔才剛拿到（杜杜龍 2026-12-20）：交給播放器補上，縮小時才能改用聲音檔接著播（同一支不會重新載入）。
+  const bgNow = track?.playback.kind === "youtube" ? track.playback.bgAudio : undefined;
+  useEffect(() => {
+    if (!track || !bgNow) return;
+    if (engine.getSnapshot().track?.key === track.key) void engine.request(track);
+  }, [bgNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // 逐字稿檢視模式點文字＝跳到那一句的時間（杜杜龍 2026-12-17）：已經在播這一個就直接跳，還沒播就從那一秒開始播。
   const seekTo = (sec: number) => {
     if (!track) return;

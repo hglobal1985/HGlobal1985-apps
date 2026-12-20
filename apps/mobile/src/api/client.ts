@@ -324,6 +324,38 @@ export const peekCache = <T>(path: string): T | undefined => GET_CACHE.get(path)
 export function seedCache(path: string, data: unknown) {
   if (!GET_CACHE.has(path) && data !== undefined && data !== null) GET_CACHE.set(path, { data, at: 0 });
 }
+/**
+ * 縮小 App 後被手機系統回收、回來重新開啟時（杜杜龍 2026-12-20）：把最近用過的資料存下來、開啟時先放回快取，
+ * 畫面直接用上次的內容顯示（不出現讀取動畫），同時照常向伺服器抓最新的（時間記成很久以前）。見 lib/resume-snapshot.web.ts。
+ */
+export function dumpApiCache(budgetChars: number): [string, string][] {
+  const out: [string, string][] = [];
+  let used = 0;
+  for (const [path, v] of [...GET_CACHE.entries()].reverse()) {
+    let json = v.json;
+    if (json === undefined) {
+      try {
+        json = JSON.stringify(v.data);
+      } catch {
+        continue;
+      }
+    }
+    if (!json || used + json.length + path.length > budgetChars) continue;
+    used += json.length + path.length;
+    out.push([path, json]);
+  }
+  return out.reverse();
+}
+export function hydrateApiCache(entries: [string, string][]) {
+  for (const [path, json] of entries) {
+    if (GET_CACHE.has(path)) continue;
+    try {
+      GET_CACHE.set(path, { data: JSON.parse(json), at: 0, json });
+    } catch {
+      /* 壞掉的略過 */
+    }
+  }
+}
 export function clearApiCache() {
   GET_CACHE.clear();
   GET_INFLIGHT.clear();

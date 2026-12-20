@@ -330,6 +330,7 @@ async function audioRendition(master: string): Promise<string | null> {
 
 /** 把來源接到某個媒體元素（HLS 用 hls.js），並從 startAt 秒開始。回傳 hls 實例。 */
 function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boolean, keep: (h: HlsLike | null) => void, audioOnly = false) {
+  if (restoreLoad === snap.loadId) autoplay = false; // 重新開啟時放回的影片：停在原本的秒數，等使用者按播放
   const url = urlOf(t);
   const myLoad = snap.loadId; // 這一次載入的編號；之後的非同步回呼用它確認「還是這一次」
   el.defaultPlaybackRate = rateNow(); // 換來源時瀏覽器會回到預設倍數，所以預設值也一起設
@@ -481,6 +482,8 @@ function unlockBgAudio() {
       a.muted = false;
     });
 }
+/** 「重新開啟時放回原本的影片」那一次載入的編號（不自動播放）。 */
+let restoreLoad = -1;
 /** YouTube 最近一次自己回報「暫停」的時間：安卓縮小瀏覽器時，YouTube 常常比「畫面被縮小」的通知更早把自己暫停（杜杜龍 2026-12-17 回報縮小後沒有聲音）。 */
 let ytPausedAt = 0;
 function ytToBackground(): boolean {
@@ -865,12 +868,32 @@ export const engine = {
       if (snap.track.artwork !== t.artwork || snap.track.ownArt !== t.ownArt) emit({ track: { ...snap.track, artwork: t.artwork, ownArt: t.ownArt }, artworkUrl: t.artwork });
       // 播放中才換了分享者大頭照或教材封面：小圓圖馬上跟著換（杜杜龍 2026-12-11）
       if ((snap.track.faces ?? []).join() !== (t.faces ?? []).join() || (snap.track.cover ?? null) !== (t.cover ?? null)) emit({ track: { ...snap.track, faces: t.faces, cover: t.cover } });
+      // 背景聲音檔晚一步才拿到（逐字稿剛做好、頁面先用舊資料畫出來；杜杜龍 2026-12-20 回報雲頻道 YouTube 縮小沒有接著播）：補進播放軌並先接上。
+      const nb = t.playback.kind === "youtube" ? t.playback.bgAudio : undefined;
+      const ob = snap.track.playback.kind === "youtube" ? snap.track.playback.bgAudio : undefined;
+      if (nb && nb !== ob && snap.track.playback.kind === "youtube" && !ytBg) {
+        emit({ track: { ...snap.track, playback: { ...snap.track.playback, bgAudio: nb } } });
+        prepareBgAudio(snap.track);
+      }
       return true;
     }
     ++_requestSeq; // 切換影片不再詢問（杜杜龍 2026-11-25），直接換
     engine.load(t);
     return true;
   },
+  /**
+   * 縮小 App 後被系統回收、重新開啟時放回原本的影片（杜杜龍 2026-12-20）：停在原本的秒數、不自動播放，按播放就接著看。
+   * 小視窗／小圓圖的狀態也照原本的。
+   */
+  restore(t: Track, position: number, collapsed: boolean) {
+    if (snap.track) return;
+    restoreLoad = snap.loadId + 1;
+    const pb = { ...t.playback, resumeAt: position } as Track["playback"];
+    engine.load({ ...t, playback: pb });
+    emit({ position, loading: false, ...(collapsed ? { collapsed: true } : {}) });
+  },
+  /** 這一次載入是「重新開啟時放回原本的影片」：不自動播放（YouTube 嵌入網址也不帶自動播放）。 */
+  restoring: () => restoreLoad === snap.loadId,
   load(t: Track) {
     teardownMedia();
     dual = false;
