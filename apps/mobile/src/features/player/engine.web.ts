@@ -537,9 +537,20 @@ function ytToForeground() {
     ytStopLoadingLater();
   } else ytCommand("pauseVideo");
 }
+/** 這個網頁是不是「裝到主畫面的 App」開的（不是一般瀏覽器分頁）。 */
+const standaloneApp = (): boolean => {
+  try {
+    return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  } catch {
+    return false;
+  }
+};
 /** 縮小瀏覽器時，影片播放中就嘗試進入手機的浮動小視窗（杜杜龍 2026-11-25）；被拒絕（多半是手機沒開授權）就記下來，回來時教使用者開。 */
 function tryAutoPip() {
   const t = snap.track;
+  // 裝到主畫面的 App（安卓）不自動開浮動視窗（杜杜龍 2026-12-21 錄影：附件影片播放中縮小 App 再打開，整片白）：
+  // 安卓從浮動視窗回到主畫面 App 時，系統常常交不出畫面（白畫面，要等自動重新載入才恢復）。瀏覽器分頁照舊自動開。
+  if (standaloneApp()) return;
   if (dual) return; // Mux 影片（聲音由 <audio> 播）縮小時不開浮動視窗：自動開浮動視窗會讓靜音的畫面元件被暫停、牽動主播放器（杜杜龍 2026-12-05：縮小後要手動按播放）
   if (!t || t.mode !== "video" || !video || !intent || video.paused || !document.pictureInPictureEnabled) return;
   if (document.pictureInPictureElement === video) return;

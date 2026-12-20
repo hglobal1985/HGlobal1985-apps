@@ -139,3 +139,48 @@ export async function backfillLinkPreviews(env: Env, limit = 8): Promise<number>
   for (const r of results) await fillLinkPreview(env, r.id).catch((e) => console.log("link_preview_failed", r.id, e instanceof Error ? e.message : String(e)));
   return results.length;
 }
+
+/**
+ * 連結沒有預覽圖（對方網頁沒提供 og:image、或擋伺服器）：用雲端瀏覽器打開公開網頁、截第一個畫面當縮圖（杜杜龍 2026-12-21「每一個連結一律要有預覽縮圖」）。
+ * 只開 https 公開網址、不登入；需要登入的網站截到的是它的登入頁（照樣當縮圖，至少看得出是哪個網站）。YouTube 有自己的封面，不截。
+ * 排程每輪最多 3 個、每個最多試 3 次（shot_try）。
+ */
+export async function backfillLinkShots(env: Env, limit = 3): Promise<number> {
+  if (!env.BROWSER || !env.MEDIA) return 0;
+  const { results } = await env.DB.prepare("SELECT id, owner_sub, url FROM locker_items WHERE kind = 'link' AND preview_at IS NOT NULL AND thumb_key IS NULL AND ext_thumb IS NULL AND shot_try < 3 ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string; owner_sub: string; url: string | null }>();
+  if (!results.length) return 0;
+  const { lockerYoutubeId } = await import("../contract/locker.ts");
+  const puppeteer = (await import("@cloudflare/puppeteer")).default;
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  try {
+    for (const r of results) {
+      await env.DB.prepare("UPDATE locker_items SET shot_try = shot_try + 1 WHERE id = ?").bind(r.id).run();
+      const u = r.url ? parseHttpsUrl(r.url) : null;
+      if (!u || !isPublicHost(u) || lockerYoutubeId({ kind: "link", url: r.url! })) {
+        await env.DB.prepare("UPDATE locker_items SET shot_try = 3 WHERE id = ?").bind(r.id).run();
+        continue;
+      }
+      browser ??= await puppeteer.launch(env.BROWSER as never);
+      const page = await browser.newPage();
+      try {
+        await page.setViewport({ width: 1200, height: 675 });
+        await page.goto(u.toString(), { waitUntil: "networkidle2", timeout: 25_000 }).catch(() => undefined);
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const shot = (await page.screenshot({ type: "jpeg", quality: 80 })) as unknown as Uint8Array;
+        const { lockerThumbOf } = await import("./locker.ts");
+        const thumb = await lockerThumbOf(env, shot.buffer.slice(shot.byteOffset, shot.byteOffset + shot.byteLength) as ArrayBuffer).catch(() => null);
+        if (!thumb) continue;
+        const key = `locker/${r.owner_sub.replace(/[^\w-]/g, "_")}/${r.id}.t.jpg`;
+        await env.MEDIA.put(key, thumb, { httpMetadata: { contentType: "image/jpeg" } });
+        await env.DB.prepare("UPDATE locker_items SET thumb_key = ? WHERE id = ? AND thumb_key IS NULL").bind(key, r.id).run();
+      } catch (e) {
+        console.log("link_shot_failed", r.id, e instanceof Error ? e.message : String(e));
+      } finally {
+        await page.close().catch(() => undefined);
+      }
+    }
+  } finally {
+    await browser?.close().catch(() => undefined);
+  }
+  return results.length;
+}

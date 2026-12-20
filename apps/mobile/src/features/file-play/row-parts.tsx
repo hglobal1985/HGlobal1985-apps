@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import type { ReactNode } from "react";
 import { Pressable } from "react-native";
 import type { Attachment, Lesson } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
@@ -27,8 +28,8 @@ export function playFileItem(key: string, url: string, title: string, media: Fil
   void playFile({ key, url, title, media });
 }
 /** 播放中那一列的左側圖示：全站同一個 NowPlayingIcon（播放中＝暫停圖示＋呼吸動畫、強調色；讀取中＝瓢蟲），狀態來自附件播放器。 */
-export function FileNowPlaying({ size }: { size: number }) {
-  return <NowPlayingIcon size={size} state={useFileState()} />;
+export function FileNowPlaying({ size, face }: { size: number; face?: ReactNode }) {
+  return <NowPlayingIcon size={size} state={useFileState()} face={face} />;
 }
 /** 這個檔案是不是正在播放（列要標成播放中）。 */
 export function useFilePlaying(key: string): boolean {
