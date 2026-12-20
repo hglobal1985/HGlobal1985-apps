@@ -383,6 +383,38 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "POST",
+    /^\/admin\/account-merge\/related$/,
+    async (ctx) => {
+      // 會員帳號合併頁（串接指令 2026-12-20.1，三、30）：中央不比同音字，行動大學用全站人名規則（nameTypoMatch：同音字或 3 字以上錯 1 字）補上建議。
+      // 前端把中央回的會員名字（暱稱、本名）送過來，這裡只做比對、不存也不寫日誌。只有超級管理員。
+      requireSuperAdmin(ctx);
+      const body = await readJson<{ members?: unknown }>(ctx.req);
+      const list = (Array.isArray(body.members) ? body.members : []).slice(0, 5000).flatMap((m) => {
+        const x = m as { id?: unknown; names?: unknown };
+        const names = (Array.isArray(x.names) ? x.names : []).filter((n): n is string => typeof n === "string" && !!n.trim()).map((n) => n.trim().slice(0, 40));
+        return typeof x.id === "string" && names.length ? [{ id: x.id, names: [...new Set(names)] }] : [];
+      });
+      const { nameTypoMatch } = await import("../phonetic-search.ts");
+      // 同音字／錯字一定字數相同：先照字數分組，只比同一組
+      const byLen = new Map<number, { id: string; name: string }[]>();
+      for (const m of list) for (const n of m.names) { const k = [...n.replace(/\s+/g, "")].length; byLen.set(k, [...(byLen.get(k) ?? []), { id: m.id, name: n }]); }
+      const seen = new Set<string>();
+      const pairs: { a: string; b: string }[] = [];
+      for (const group of byLen.values())
+        for (let i = 0; i < group.length && pairs.length < 200; i++)
+          for (let j = i + 1; j < group.length; j++) {
+            const x = group[i]!, y = group[j]!;
+            if (x.id === y.id || !nameTypoMatch(x.name, y.name)) continue;
+            const key = x.id < y.id ? `${x.id}|${y.id}` : `${y.id}|${x.id}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            pairs.push({ a: x.id, b: y.id });
+          }
+      return { pairs };
+    },
+  ],
+  [
     "GET",
     /^\/admin\/sharers\/suggestions$/,
     async (ctx) => {

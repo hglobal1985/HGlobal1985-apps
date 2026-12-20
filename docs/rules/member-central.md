@@ -700,6 +700,25 @@
   - 這一頁放進設定頁功能總表 `features/settings/menu.ts`，並登記權限總表 `PERM_PAGES`；建議和「人名簿／分享者綁定」放在同一組分頁。
 - 會員帳號本身的合併（登入方式掛到同一個會員）在中央會員系統做；行動大學負責把自己資料庫裡的內容搬到保留下來的那個帳號。
 
+## 串接指令 2026-12-20.3：登入永久保留（三、30／三、31，檢查清單 89、90）
+- 網頁版呼叫中央 `/v1/auth/` 開頭的網址一律帶 Cookie（`central()` 裡的 `authCookie`），其他網址不帶；手機 App 不變。
+- 本機沒有登入憑證時，先在背景 `POST /v1/auth/sso/restore`（`webRestore()`）：中央記得就直接登入、不離開頁面；中央說沒有就顯示未登入；**只有連不上才**退回舊的整頁 `/auth/sso/check`，兩者不同時做。
+- 換發憑證收到 401 `invalid_refresh` 時，清除前先試一次 restore，成功就繼續登入。連不上（網路、逾時、5xx、429）一律保留登入。
+- 長期憑證另外存一份在 IndexedDB（`hglobal-learn-keep`），localStorage 被清掉時從那裡放回；只有 `clearCentral` 會兩邊一起清。開機時呼叫 `navigator.storage.persist()`。
+- 登入、restore、共用登入交換都帶 `device_label`（`deviceLabelWeb()`：「iPhone Safari」「Android 主畫面 App」「iPhone LINE 內建瀏覽器」…）。
+- 登出只呼叫 `POST /v1/auth/logout(-all)`（帶 Cookie），不再整頁跳去 `/auth/sso/logout`。
+- 帳號合併（2026-12-20.2）：換 Token 的回應帶 `member_id`，和本機記的（`hglobal.learn.member-id`）不同就 `onCentralMemberChanged` → 重新讀會員資料，不登出。
+
+## 串接指令 2026-12-20.1：LINE／Apple 登入、連結登入方式、會員帳號合併（三、30，檢查清單 89；杜杜龍 2026-12-20「一次到位全部完成」）
+- **登入按鈕**：登入畫面每次讀 `GET /v1/auth/providers`（`authProviders()`，快取 5 分鐘），只顯示中央列出的；Google 以外的按鈕在 `features/login/identities.tsx` 的 `OtherProviderButtons`。中央還沒開通 LINE／Apple 時只有 Google，畫面和以前一樣，**開通後不用改程式就會出現**。
+- 三種登入方式同一套流程：`signInWith(provider)` → `/auth/{provider}/start` → 回到 App → `POST /v1/auth/{provider}`（id_token 原樣送回、不解析）。手機 App 回傳網址 `learn://auth/{provider}`（`app/auth/line.tsx`、`apple.tsx`）。回應 `linked:true` 時顯示「已連結到你原本的帳號」。上次用哪一種記在 `hglobal.learn.last-provider`（不是登入憑證）。App 不自己接 LINE／Apple。
+- **連結登入方式**：設定 › 帳號 ›「登入方式」（`IdentitySettingRow`）。`listIdentities`／`linkIdentity`（先拿 link-code）／`unlinkIdentity`；`identity_in_use` 顯示「這個帳號已經是另一位會員的登入方式，請聯絡管理員合併」；只剩一種時取消連結灰色不能按並說明。
+- **會員帳號合併頁**：設定 › 人名簿 ›「會員帳號合併」（`app/admin/account-merge.tsx`，固定只有超級管理員，用本人的登入呼叫中央 `/v1/members/merge-suggestions`、`merge-preview`、`merge`）。**照「分享者與會員綁定」同一套模組、不可另做**：`PersonAvatar`、`SuggestField`／`SuggestList`、`name-sound`、逐欄比對 `CompareRows`（從 `bind-compare.tsx` 抽出來，綁定比對與帳號合併共用）、`confirmDanger`（打字 ok）。中央不比同音字，行動大學用全站人名規則補建議（`POST /admin/account-merge/related`，只比對不存）。中央回 blockers 時顯示原因並可改成保留另一個。
+- **合併後搬資料**（`apps/launch/src/core/member-merge.ts`）：收到事件 `member.merged`（kept、dropped）就把行動大學與聊天資料庫裡 dropped 的資料換成 kept。做法是執行時掃每一張表「存會員編號的欄位」（名稱以 `sub` 結尾、以 `_by` 結尾，另加 `owner_key`、`target_owner`），**新增資料表不用回來改**；欄位取別的名字才要加進 `EXTRA`。兩邊都有的留 kept 那一筆（觀看進度取多的；雲頻道檔案全部留下、分享編號撞號的清掉被併掉那邊的）。可重複執行。操作紀錄（audit_log）不改。
+- **補抓**：排程每小時用服務 Token 呼叫 `GET /v1/apps/learn/members/merged?since=`（進度記在 `member_merge_state`），並把最近 3 天的合併再搬一次（合併後舊憑證最多還能用 15 分鐘）。紀錄在 `member_merges`（只記誰併進誰）。
+- 聊天（杜杜龍 2026-12-20「合併成同一個對話，依照時間合併在一起」）：兩個帳號都和同一個人聊過，合併後只剩一個對話，兩段訊息依時間重新排序（回覆引用、已讀位置、未讀數、釘選一起換算）；只有被併掉帳號聊過的整個對話改到保留帳號名下；兩個帳號彼此的對話從清單拿掉。程式在 `core/chat-merge.ts`（通用搬家之前做；房間合併沒成功就先不動聊天資料庫，每小時補做時再試），房間動作 `dump`／`rename`／`absorb` 在 `core/chat-room-core.ts`，舊房間原封不動保留（訊息永久不刪）。
+- 已知限制：通知連結裡若帶舊會員編號不會改。LINE 登入自動綁定雲頻道已做（2026-12-20，見 line-locker.md；王儷凱永遠略過）。
+- 檢查清單 88（孤兒審核通知，2026-12-19.1）：已符合——審核列表用會員本人的 Token 即時讀中央（`central-staff.ts`），行動大學不過濾身分、不補發通知。
 ## 頭像上的小獎章不可以太巨大（杜杜龍 2026-12-20）
 - 選「2016 版」時橢圓獎章的 display 是 58，疊在聊天頭像（和留言板頭像）上比銅章大很多。`features/rank-badge.tsx` 的 `capOverlayBadgeWidth(寬, 基準, art)`：獎章本身最寬不超過基準（聊天＝頭像的 48%、留言板 26／回覆 22），只縮小超過的；實拍版、平面版、銅章原本的大小不變。聊天 `chatBadgeWidth`、留言板都用它，新增「疊在頭像上的獎章」一律也要用它。「我」頁抬頭、人物清單等獎章欄位照舊（2016 版 58）。
 ## 註冊流程簡化第一階段（杜杜龍 2026-12-20，取代以前所有「基本資料面板自動彈出」的時機規則）
@@ -712,7 +731,7 @@
   - **安麗事業經營者必填**（欄名「Email」），安麗會員消費者、非安麗會員選填（欄名「Email（選填）」）；有填但格式錯的三種身份都擋下。
   - 打錯常見網域（gmial.com、gmail.con…）下面出現「你是不是要輸入 …？」，點一下改好。
   - 判斷規則前後端共用 `apps/launch/src/contract/email.ts`（`realEmail`、`emailFormatOk`、`emailTypoHint`）；後端 `profileGaps` 對安麗事業經營者多一項「Email」，和畫面的 `memberMissing({ email })` 一致。Email 三種身份都可以送出（`identity-keys.ts`）。
-- **第二階段（等中央做完）**：LINE 登入、Apple 登入、登入方式連結、帳號合併。要給中央的指令在 `docs/central-request-multi-login.md`（杜杜龍 2026-12-20 已拿去轉貼）。中央的串接指令出現新版本、`GET /v1/auth/providers` 列出 line／apple 後，行動大學再做：
+- **第二階段（2026-12-20 已依中央串接指令 2026-12-20.3 做完，見本檔「12-20.3」段落；以下保留原本的規劃）**：LINE 登入、Apple 登入、登入方式連結、帳號合併。要給中央的指令在 `docs/central-request-multi-login.md`（杜杜龍 2026-12-20 已拿去轉貼）。中央的串接指令出現新版本、`GET /v1/auth/providers` 列出 line／apple 後，行動大學再做：
   1. 登入按鈕依裝置排順序（在 LINE 裡：LINE 第一；iPhone／iPad／Mac：Apple 第一；安卓與電腦：LINE 第一），其他收進「其他登入方式」；記住上次用哪一種並標示「你上次用這個登入」；至尊模式只放一顆大按鈕。
   2. 在 LINE 內建瀏覽器有 LINE 登入可用時，不再要求換瀏覽器（`packages/ui/src/lib/in-app-browser.ts`）。
   3. LINE 登入的會員用 `GET /v1/me/identities` 的 LINE userId 自動綁定 LINE 雲頻道，不用輸入綁定碼；歡迎訊息只發一次。

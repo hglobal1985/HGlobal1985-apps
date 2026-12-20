@@ -83,6 +83,83 @@ export class RoomCore {
     return this.sql.all<RoomMsgRow>(`SELECT ${COLS} FROM msgs WHERE seq = ?`, seq)[0] ?? null;
   }
 
+  /** 合併用：整個房間的訊息一頁（2000 則）＋兩邊的已讀位置。 */
+  private dump(after: number) {
+    const msgs = this.sql.all<RoomMsgRow>(`SELECT ${COLS} FROM msgs WHERE seq > ? ORDER BY seq LIMIT 2000`, after);
+    const reads: Record<string, number> = {};
+    for (const r of this.sql.all<{ k: string; v: string }>("SELECT k, v FROM kv WHERE k LIKE 'read:%'")) reads[r.k.slice(5)] = Number(r.v) || 0;
+    return { msgs, more: msgs.length === 2000, reads, members: this.members };
+  }
+  /** 合併用：房間裡的 from 會員改成 to（成員、訊息傳送者、已讀位置）。可重複執行。 */
+  private rename(b: Record<string, unknown>) {
+    const from = String(b.from ?? ""), to = String(b.to ?? "");
+    if (!from || !to || from === to) return { ok: false };
+    if (this.members) {
+      this.members = this.members.map((x) => (x === from ? to : x)).sort() as [string, string];
+      this.put("members", JSON.stringify(this.members));
+    }
+    this.sql.run("UPDATE msgs SET by_sub = ? WHERE by_sub = ?", to, from);
+    const r = this.get(`read:${from}`);
+    if (r != null) this.put(`read:${to}`, String(Math.max(Number(r) || 0, this.readOf(to)))), this.sql.run("DELETE FROM kv WHERE k = ?", `read:${from}`);
+    return { ok: true };
+  }
+  /**
+   * 合併用：把另一個房間（同一位對方、被併掉帳號的對話）的訊息併進來，全部依時間重新排序、重新編號。
+   * 回覆引用的編號、兩邊的已讀位置一起換成新編號；同一個來源房間只會併一次（kv 記 absorbed:房間）。
+   */
+  private absorb(b: Record<string, unknown>) {
+    const src = String(b.src ?? "");
+    const from = String(b.from ?? ""), to = String(b.to ?? "");
+    const rows = (Array.isArray(b.msgs) ? b.msgs : []) as RoomMsgRow[];
+    const otherReads = (b.reads ?? {}) as Record<string, number>;
+    const done = () => {
+      const last = this.lastSeq();
+      const subs = this.members ?? [];
+      const unread: Record<string, number> = {};
+      const reads: Record<string, number> = {};
+      for (const s of subs) {
+        reads[s] = this.readOf(s);
+        unread[s] = this.sql.all<{ n: number }>("SELECT COUNT(*) AS n FROM msgs WHERE seq > ? AND by_sub <> ?", reads[s], s)[0]?.n ?? 0;
+      }
+      return { last, lastMsg: last ? this.one(last) : null, reads, unread };
+    };
+    if (!src || this.get(`absorbed:${src}`)) return done();
+    const swap = (x: string) => (x === from ? to : x);
+    const mine = this.sql.all<RoomMsgRow>(`SELECT ${COLS} FROM msgs ORDER BY seq`);
+    const all = [...mine.map((m) => ({ m, side: 0 })), ...rows.map((m) => ({ m: { ...m, by_sub: swap(m.by_sub) }, side: 1 }))];
+    // 依時間排；同一秒的維持原本先後（同一邊照原編號，兩邊同時間的保留這個房間的在前）
+    all.sort((x, y) => (x.m.at < y.m.at ? -1 : x.m.at > y.m.at ? 1 : x.side - y.side || x.m.seq - y.m.seq));
+    const map = [new Map<number, number>(), new Map<number, number>()];
+    all.forEach((x, i) => map[x.side]!.set(x.m.seq, i + 1));
+    /** 舊的已讀位置換成新編號：那一邊「編號不超過舊已讀」的最後一則的新編號。 */
+    const mapRead = (side: number, old: number) => {
+      let best = 0;
+      for (const [o, n] of map[side]!) if (o <= old && n > best) best = n;
+      return best;
+    };
+    const subs = new Set<string>([...(this.members ?? []), ...Object.keys(otherReads).map(swap)]);
+    const newReads = new Map<string, number>();
+    for (const s of subs) {
+      const a = mapRead(0, this.readOf(s));
+      const o = Object.entries(otherReads).filter(([k]) => swap(k) === s).reduce((m, [, v]) => Math.max(m, mapRead(1, Number(v) || 0)), 0);
+      newReads.set(s, Math.max(a, o));
+    }
+    this.sql.run("DELETE FROM msgs");
+    all.forEach((x, i) => {
+      let meta = x.m.meta;
+      const mm = metaOf(meta) as { reply?: { seq?: number } };
+      if (mm.reply && typeof mm.reply.seq === "number") {
+        const n = map[x.side]!.get(mm.reply.seq);
+        meta = JSON.stringify({ ...mm, reply: { ...mm.reply, seq: n ?? 0 } });
+      }
+      this.sql.run("INSERT INTO msgs (seq, by_sub, kind, body, ref, meta, at) VALUES (?, ?, ?, ?, ?, ?, ?)", i + 1, x.m.by_sub, x.m.kind, x.m.body, x.m.ref, meta, x.m.at);
+    });
+    for (const [s, n] of newReads) this.put(`read:${s}`, String(n));
+    this.sql.run("DELETE FROM kv WHERE k = ?", `read:${from}`);
+    this.put(`absorbed:${src}`, new Date().toISOString());
+    return done();
+  }
+
   /** 所有動作的入口（Durable Object 與測試共用）。 */
   handle(op: string, b: Record<string, unknown>): unknown {
     const num = (k: string) => (typeof b[k] === "number" && Number.isSafeInteger(b[k]) ? (b[k] as number) : undefined);
@@ -93,6 +170,10 @@ export class RoomCore {
       }
       return { ok: true };
     }
+    // ---- 會員帳號合併用（杜杜龍 2026-12-20）：只有伺服器內部會呼叫，不檢查成員 ----
+    if (op === "dump") return this.dump(num("after") ?? 0);
+    if (op === "rename") return this.rename(b);
+    if (op === "absorb") return this.absorb(b);
     const peer = this.check(b.sub);
     const me = b.sub as string;
     switch (op) {
