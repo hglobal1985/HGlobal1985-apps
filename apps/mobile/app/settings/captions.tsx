@@ -115,6 +115,8 @@ export default function CaptionSettingsScreen() {
     >
       {bo.canEdit ? <Stack.Screen options={{ headerRight: () => (editing ? <TopBarButton label="完成" accessibilityLabel="完成調整區塊順序" iconName="checkmark" onPress={() => setEditing(false)} /> : <TopBarButton label="編輯" accessibilityLabel="調整區塊順序（管理員）" iconName="create-outline" onPress={() => setEditing(true)} />) }} /> : null}
       {editing ? <AppText variant="caption" tone="muted">按「上移／下移」調整區塊的先後，按了就存，全站每個人看到的順序都會跟著變。</AppText> : null}
+      {/* 恢復預設值（杜杜龍 2026-12-20）：放在最上面，一按把字型、大小、顏色、底色、框線、陰影、位置全部回到全站預設（CAPTION_DEFAULT）。已經是預設時灰色不能按。 */}
+      <Button variant="secondary" label="恢復預設值（字型與全部設定）" icon="refresh-outline" disabled={sameCaptionStyle(st, CAPTION_DEFAULT)} onPress={() => { setCaptionStyle(CAPTION_DEFAULT); flashText("已恢復預設值"); }} fullWidth />
       <View style={{ gap: space.md }}>
       {block(BLOCKS[0], <Card>
         <AppText variant="headline">範本（按一下直接套用）</AppText>
@@ -185,7 +187,6 @@ export default function CaptionSettingsScreen() {
       </Card>)}
       </View>
 
-      <Button variant="secondary" label="恢復原本的樣子" icon="refresh-outline" disabled={sameCaptionStyle(st, CAPTION_DEFAULT)} onPress={() => { setCaptionStyle(CAPTION_DEFAULT); flashText("已恢復原本的字幕樣式"); }} fullWidth />
       <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>設定記在這台裝置上，課程影片和 Line儲存櫃的影片都會套用。播放時按播放器上的 CC 鈕開關字幕。</AppText>
     </Screen>
   );
