@@ -2,7 +2,7 @@
  * 寰宇行動大學設計系統 tokens：所有顏色、間距、字級、圓角都從這裡取用，
  * 畫面中不要直接寫色碼或數字間距，避免各頁風格漂移。
  */
-import { UI_SCALE } from "./ui-scale";
+import { SPACE_SCALE, UI_SCALE } from "./ui-scale";
 export type ColorScheme = "light" | "dark";
 
 const palettes = {
@@ -78,7 +78,9 @@ export const courseThemes: Record<
 /** 固定格式文字封面的咖啡色系（杜杜龍 2026-11-19，銅章會議）：[底色, 文字色]。不在 courseThemes 的隨機色裡。 */
 export const coverBronze: { light: [string, string]; dark: [string, string] } = { light: ["#6B4226", "#F7E7C6"], dark: ["#4A2E1B", "#F0D9A8"] };
 
-export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+// 平板的間距放大（SPACE_SCALE，ui-scale.ts；杜杜龍 2026-12-21 iPad 太擠）。手機、電腦＝原本的數字。
+const sp = (n: number) => Math.round(n * SPACE_SCALE);
+export const space = { xs: sp(4), sm: sp(8), md: sp(12), lg: sp(16), xl: sp(24), xxl: sp(32) } as const;
 export const radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
 
 export const type = {

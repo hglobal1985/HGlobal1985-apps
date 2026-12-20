@@ -1,6 +1,6 @@
 import { trackFeature } from "@/lib/feature-track";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useRef, useState, type ElementRef } from "react";
+import { useCallback, useEffect, useRef, useState, type ElementRef } from "react";
 import { Animated, Easing, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { VoiceMic } from "./voice-mic";
@@ -72,6 +72,10 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
   const { c } = useTheme();
   const w = useRef(new Animated.Value(collapsedWidth)).current;
   const input = useRef<ElementRef<typeof TextInput>>(null);
+  const micOn = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const micActive = useCallback((on: boolean) => void (micOn.current = on), []);
   useEffect(() => {
     if (open) trackFeature("search");
     Animated.timing(w, { toValue: open ? Math.max(rowWidth, collapsedWidth) : collapsedWidth, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
@@ -85,7 +89,8 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
         ref={input}
         value={value}
         onFocus={onOpen}
-        onBlur={() => !value && onClose()}
+        // 失去焦點且沒有文字才收起；但若是按了麥克風（iPad 點按鈕會先讓輸入框失去焦點），不收起，否則麥克風鈕還沒收到點擊就消失了（杜杜龍 2026-12-21）。
+        onBlur={() => setTimeout(() => !micOn.current && !valueRef.current && onClose(), 250)}
         onChangeText={onChange}
         placeholder={open ? "主講人、獎銜、系列、章節、日期" : "搜尋主講人、章節…"}
         placeholderTextColor={c.textMuted}
@@ -94,7 +99,7 @@ export function InlineSearch({ open, onOpen, onClose, value, onChange, collapsed
         autoCorrect={false}
         style={[styles.input, type.body, { color: c.text }, { outlineStyle: "none" } as object]}
       />
-      {open || value ? <VoiceMic onText={(t) => (onOpen(), onChange(t))} onUnsupported={() => input.current?.focus()} /> : null}
+      {open || value ? <VoiceMic onActive={micActive} onText={(t) => (onOpen(), onChange(t))} onUnsupported={() => input.current?.focus()} /> : null}
       {open || value ? (
         <Pressable accessibilityRole="button" accessibilityLabel="清除搜尋並收起" onPress={() => (onChange(""), input.current?.blur(), onClose())} hitSlop={6} style={styles.icon}>
           <Ionicons name="close-circle" size={22} color={c.textMuted} />
