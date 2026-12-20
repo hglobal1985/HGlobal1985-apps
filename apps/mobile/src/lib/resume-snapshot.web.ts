@@ -1,5 +1,4 @@
 import { dumpApiCache, hydrateApiCache } from "@/api/client";
-import { hasSavedWebLogin } from "@/api/central";
 import { engine } from "@/features/player/engine.web";
 import type { Track } from "@/features/player/engine.types";
 
@@ -66,9 +65,11 @@ function save() {
       player: t ? { track: t, position: s.position, collapsed: s.collapsed } : null,
     };
     try {
-      // 長期那一份：不含資料快取（太大，改存 IndexedDB），存不進去就算了
-      localStorage.setItem(LONG_KEY, JSON.stringify({ ...snap, cache: [] }));
-      idbPut(snap.cache);
+      // 長期那一份只有主畫面 App 才存（瀏覽器分頁不存，免得影響之後裝到主畫面的 App）：不含資料快取（太大，改存 IndexedDB）
+      if (standalone()) {
+        localStorage.setItem(LONG_KEY, JSON.stringify({ ...snap, cache: [] }));
+        idbPut(snap.cache);
+      }
     } catch {
       /* 空間不夠：只是下次回不到原位 */
     }
@@ -183,17 +184,9 @@ function boot() {
     const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
     const long = readSnap(localStorage, LONG_KEY);
     const fresh = !nav || nav.type === "navigate";
-    // 首頁＝主畫面圖示的開啟網址（可能帶一次性通行證 ?t=；還沒登入時要留給登入用，不換頁）
-    const atStart = location.pathname === "/" && (!location.search || (/^\?t=[^&]*$/.test(location.search) && hasSavedWebLogin()));
-    if (long && fresh && long.href && (long.href === here || atStart)) {
-      if (long.href !== here && long.href.startsWith("/") && !long.href.startsWith("//")) {
-        try {
-          history.replaceState(null, "", "/");
-          history.pushState(null, "", long.href);
-        } catch {
-          return listen();
-        }
-      }
+    // 從首頁換到縮小時那一頁，是網頁最開頭的小程式做的（apps/launch/scripts/embed-static.mjs 的 hg-resume-go：
+    // 要早於路由讀網址，在這裡才換會被路由改回首頁）。這裡只負責換好之後放回資料、位置與播放器。
+    if (long && fresh && long.href === here) {
       idbHydrate();
       apply(long);
     }
