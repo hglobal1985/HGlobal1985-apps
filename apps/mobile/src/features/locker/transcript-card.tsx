@@ -263,7 +263,6 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const ytOff = !config.app.ytAudio.enabled;
   const text = tr?.enabled || isUploader ? (tr?.text ?? "") : "";
   // 看的人：沒打開、或還沒有任何文字＝整張卡不顯示。
-  if (!isUploader && !(tr?.enabled && text)) return null;
   const done = tr?.status === "done";
   const noQuota = !!q && !q.unlimited && q.limit <= 0;
   // YouTube 影片還沒有逐字稿時，勾選不能按（要先按「自動取得聲音」）。
@@ -291,6 +290,8 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     reloadCaptions(trackKey);
   }, [text, trackKey]);
   const seekParas = useMemo(() => seekSegments(text, wantCues ? cues : []), [text, cues, wantCues]);
+  // 不是上傳者、也沒有可以看的逐字稿：不顯示。放在所有 hook 之後（hook 不可以排在提早 return 後面，杜杜龍 2026-12-21）。
+  if (!isUploader && !(tr?.enabled && text)) return null;
   const Wrap = floatTools ? WebBlock : Fragment;
   return (
     <Card>

@@ -192,3 +192,8 @@
 - `lib/resume-snapshot.web.ts` 的 `watchResume`：回到畫面先碰一下整頁透明度逼瀏覽器重畫；2 秒內畫面沒更新再碰一次，再 1.5 秒仍卡住就先存好「現在的樣子」後自動重新載入（回到同一頁同一位置；同一分鐘最多一次）。
 - 回來後超過 1.5 秒才有畫面（`resume_slow`）或卡住（`resume_stall`）都送前台錯誤回報（`/client-errors`），每週檢查時看有沒有出現、出現在哪一頁。
 - YouTube 背景聲音：YouTube 自己開始播（自動播放、點影片本身）也設定「想播放」並準備背景聲音檔；聲音檔晚到時正在播也馬上準備；每支聲音檔各準備一次（`engine.web.ts` 的 `unlockBgAudio`）。原本只有按我們的播放鈕才準備，所以第一次縮小聲音就停。
+
+### 登入、登出瞬間閃「這個畫面暫時出了點問題」（杜杜龍 2026-12-21）
+- 原因：聊天首頁（`features/chat/chat-home.tsx`）在「沒登入就提早 return」的後面又呼叫了一個 hook（`useRef`）。聊天頁在背景保持掛載，登入／登出時 hook 數量改變，React 丟錯誤 #310／#300，整頁顯示錯誤畫面後自動重新載入。
+- 【永久】hook（`useState`、`useRef`、`useEffect`、`useMemo`、`useCallback`、`useFocusEffect`、自訂的 `use…`）一律寫在元件最上面、任何提早 return 與條件之前。
+- 程式風格檢查已開 `react-hooks/rules-of-hooks`（錯誤等級，`eslint.config.mjs`；原本只放了一個空殼、沒有真的檢查）。合併前跑 `npx eslint apps packages`，有錯誤不可合併。這次一併修掉另外三處：`course-edit/field-groups.tsx`（主辦單位欄）、`locker/transcript-card.tsx`（逐字稿卡）、`player/player-layer.web.tsx`。
