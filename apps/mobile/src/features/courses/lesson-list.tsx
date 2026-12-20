@@ -81,7 +81,7 @@ export function ChapterList({ course, style, playingId, onPlay, onBlockedPress, 
               leading={
                 <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
                   {/* 全站教材列左側圖示唯一模組（LessonLead）：大頭照或播放三角形＋右下角徽章＋底下淡色時間；準備中＝沙漏 */}
-                  {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />}
+                  {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} face={!(lesson.sharerFace || lesson.sharerFaceUrls?.length) ? undefined : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />} /> : <LessonLead lesson={lesson} soon={soon} marks={lessonMarks(lesson, course)} done={done} locked={lesson.locked} caption={minutesText(lesson.minutes)} />}
                 </View>
               }
               highlight={playing}

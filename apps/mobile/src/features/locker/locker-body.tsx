@@ -7,7 +7,7 @@ import { useHeaderSlot } from "@/ui/header-slot";
 import { channelTitle } from "./channel-title";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeImage } from "@/ui/safe-image";
-import { api, resolveUrl, isLockerAudio, lockerYoutubeId, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, resolveUrl, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -420,7 +420,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               titleLines={2}
               leading={
                 <View>
-                  {it.kind === "link" && it.thumbUrl ? <SafeImage source={{ uri: resolveUrl(it.thumbUrl) }} style={styles.rowIcon} resizeMode="cover" /> : <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
+                  {it.kind === "link" && (it.thumbUrl || lockerYoutubeId(it)) ? <SafeImage source={{ uri: lockerYoutubeId(it) ? youtubeThumbUrl(lockerYoutubeId(it)!) : resolveUrl(it.thumbUrl!) }} style={styles.rowIcon} resizeMode="cover" /> : <View style={[styles.rowIcon, { backgroundColor: c.accentSoft }]}><Icon name={fileIcon(it)} size={24} color={c.accentText} /></View>}
                   {/* 多選中：圖示右下角的勾選圈（和縮圖格同一種）。 */}
                   {sel ? <View style={[styles.rowMark, sel.has(it.id) && styles.rowMarkOn]} pointerEvents="none">{sel.has(it.id) ? <Icon name="checkmark" size={13} color="#fff" /> : null}</View> : null}
                 </View>

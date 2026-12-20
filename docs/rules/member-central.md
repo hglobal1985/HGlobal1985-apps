@@ -742,3 +742,7 @@
 - 未登入時設定頁最上面只有一塊 `features/login/login-panel.tsx` 的 `LoginPanel`：寰宇 logo＋「寰宇行動大學」彩色漸變標題（和首頁同一個共用元件 `BrandTitle`，不另做）→ 一張卡片「登入／註冊」→ 所有登入方式排成一疊、每顆同寬 → 最後是 Face ID／指紋（`PasskeySignInButton soft`，瀏覽器支援才有）。登入成功後整塊（含標題）不顯示。
 - 順序：上次用的排第一並標「上次使用」；沒有紀錄時在 LINE 裡 LINE 第一、iPhone／iPad／Mac Apple 第一、安卓與電腦 LINE 第一。第一顆深綠實心，其餘外框。只顯示會員中心有開通的（`authProviders()`）。
 - 第一次用任何一種方式登入＝自動註冊，不另做註冊頁（卡片下方小字說明）。新增登入方式只要中央開通就會自動出現在這一疊，不要再另外加按鈕。
+
+## 登入按鈕順序與顏色（杜杜龍 2026-12-21，取代 12-20「上次用的排第一」）
+- 蘋果用戶（iPhone／iPad／Mac）：Apple 第一（推薦）、LINE、Google；其他人：LINE 第一（推薦）、Apple、Google。Google 一律最後。順序固定，不因上次使用而移動。
+- 「推薦」那顆與「上次使用」那顆都是深綠實心按鈕（標字「（推薦）」「（上次使用）」），其他外框。程式在 `features/login/login-panel.tsx`。

@@ -32,8 +32,7 @@ import { centerTitle } from "@/features/format";
 import { useSeriesSettings } from "@/features/courses/series-settings";
 import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
-import { stopFile, useFileStageHost } from "@/features/file-play/store";
-import { FileStagePlayer } from "@/features/file-play/file-stage-player";
+import { fileStageKey, stopFile, useFileStageHost } from "@/features/file-play/store";
 import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
 import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasFileTab, isDownloadItem, isFileItem, VIEW_TAB_LABEL, withoutDownloads } from "@/features/courses/download-tab";
@@ -717,7 +716,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     <>
         {/* 迷你播放器／小圓圖播放中：上方不放封面與時間軸（杜杜龍 2026-11-25）。 */}
         {filePlay ? (
-          <FileStagePlayer key={filePlay.key} item={filePlay} cover={course.coverUrl || course.edmUrl ? resolveUrl((course.coverUrl || course.edmUrl)!) : undefined} />
+          // 附件影音：全站同一個播放器（杜杜龍 2026-12-21：時間軸、半透明控制列、離開頁面縮成小視窗都和課程影片一樣）。
+          <LessonStage stage={{ key: fileStageKey(filePlay), audio: filePlay.media === "audio" }} idle={<EdmStage course={course} />} />
         ) : hideTop ? null : (
         <LessonStage
           stage={stage}

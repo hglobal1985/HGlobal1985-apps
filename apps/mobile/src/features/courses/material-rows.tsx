@@ -7,6 +7,7 @@ import { type CourseDetail, type Lesson, type ShareParts } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
 import { minutesText, sizeText } from "@/features/format";
+import { useFileMinutes } from "@/features/file-play/duration";
 import { engine } from "@/features/player/engine";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
@@ -49,10 +50,17 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   // 沒有大頭照才顯示播放三角形／音符；不顯示「檔案」的圖示。
   const media = lessonFileMedia(lesson);
   const leadLesson = media ? { ...lesson, iconType: undefined, kind: media } : lesson;
+  // 影音檔：小字顯示時間長度，不顯示檔案大小（杜杜龍 2026-12-21，file-play/duration.ts 量長度）。
+  const fileMin = useFileMinutes(lesson.id, lesson.linkUrl, media);
+  const sizeOrLen = media ? (fileMin > 0 ? minutesText(fileMin) : "") : sizeText(lesson.fileBytes);
+  // 有大頭照才把播放符號疊在照片上；沒有照片（播放三角形圖示）就照舊換成播放中圖示，避免兩個符號疊在一起。
+  const hasFace = !!(leadLesson.sharerFace || leadLesson.sharerFaceUrls?.length);
+  const lead = <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeOrLen) : ""} />;
   // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
-      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} /> : filePlaying ? <FileNowPlaying size={LEAD_FACE} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={!lesson.full && lesson.ready ? (!link && lesson.minutes > 0 ? minutesText(lesson.minutes) : sizeText(lesson.fileBytes)) : ""} />}
+      {/* 播放中／暫停：保留大頭照，播放符號疊在中間（杜杜龍 2026-12-21，NowPlayingIcon face）。 */}
+      {playing ? <NowPlayingIcon lessonId={lesson.id} size={LEAD_FACE} face={hasFace ? lead : undefined} /> : filePlaying ? <FileNowPlaying size={LEAD_FACE} face={hasFace ? lead : undefined} /> : lead}
     </View>
   );
   const cover = lesson.coverUrl || thumbUrl || course.coverUrl || course.edmUrl;
@@ -63,8 +71,9 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
       courseId={course.id}
       locked={lesson.locked}
       lockLabel={unlockLabel(course)}
-      minutes={!link && !lesson.full && lesson.ready && !lesson.locked ? lesson.minutes : 0}
-      fileBytes={!lesson.full && lesson.ready ? lesson.fileBytes : 0}
+      // 縮圖一律同一個模組（杜杜龍 2026-12-21「不要做補丁」）：上傳的影音、完整版影片也和其他影片一樣顯示縮圖＋長度。
+      minutes={(!link || media) && lesson.ready && !lesson.locked ? (media ? fileMin : lesson.minutes) : 0}
+      fileBytes={!lesson.full && lesson.ready && !media ? lesson.fileBytes : 0}
       marks={lessonMarks({ ...lesson, isFile: !!link, isAudio: lesson.kind === "audio" }, course)}
       style={{ alignSelf: "flex-start", marginTop: 2 }}
     >
@@ -73,10 +82,10 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   );
   // 「縮圖」分頁的非影片教材（網頁、PDF、Google 文件…連結或檔案）：一律只顯示教材類別的圖示，不用封面圖（杜杜龍 2026-12-10）；
   // 外框和縮圖同寬同高（96、16:9），標題才和其他列對齊；YouTube、Vimeo 連結算影片，照樣用縮圖。
-  const typeOnly = !!fm || (!!link && link.linkType !== "youtube" && link.linkType !== "vimeo");
+  const typeOnly = !media && !!link && link.linkType !== "youtube" && link.linkType !== "vimeo"; // 上傳的影音檔和其他影片同一個縮圖模組（杜杜龍 2026-12-21）
   const typeBox = (
     <View style={{ width: ROW_THUMB_STYLE.width, aspectRatio: 16 / 9, alignSelf: "flex-start", marginTop: 2, alignItems: "center", justifyContent: "center" }}>
-      {filePlaying ? <FileNowPlaying size={LEAD_FACE} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeText(lesson.fileBytes) : ""} logoSize={36} />}
+      {filePlaying ? <FileNowPlaying size={LEAD_FACE} face={!hasFace ? undefined : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />} /> : <LessonLead lesson={leadLesson} marks={lessonMarks(lesson, course)} done={!!lesson.completed && !lesson.locked} locked={!!lesson.locked} caption={lesson.ready ? sizeOrLen : ""} logoSize={36} />}
     </View>
   );
   const leading = thumbLead ? (typeOnly ? typeBox : thumbBox) : iconLead;

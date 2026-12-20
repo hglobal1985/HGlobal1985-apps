@@ -10,7 +10,10 @@ import { UI_SCALE } from "@/theme/ui-scale";
 import { MarkIcon } from "@/ui/thumb-corner-mark";
 import { BrandIcon } from "@/ui/brand-icon";
 import { flashText } from "@/ui/flash-notice";
-import { CompactRow, MetaLine, RowButtons } from "./compact-row";
+import { CompactRow, MetaLine } from "./compact-row";
+import { RowActions, RowShare } from "./material-rows";
+import { lessonShareHref } from "@/lib/lesson-href";
+import { shareLesson } from "@/lib/share";
 import { LEAD_FACE, LessonLead } from "./lead-face";
 import { DownloadButton, FileNowPlaying, extraFileMedia, playFileItem, useFilePlaying } from "@/features/file-play/row-parts";
 
@@ -69,7 +72,12 @@ export function ExtraRow({ course, lesson, extra }: { course: CourseDetail; less
           {playing ? <FileNowPlaying size={LEAD_FACE} /> : fm ? <LessonLead lesson={{ kind: fm, sharer: "" }} /> : <BrandIcon type={extra.type} fallback={TYPE_INFO[extra.type].icon as never} size={Math.round(24 * UI_SCALE)} official fitHeight />}
         </View>
       }
-      actions={fm ? <RowButtons><DownloadButton url={extra.url!} title={extra.name} /></RowButtons> : undefined}
+      // 右側按鈕和影片教材列同一組（杜杜龍 2026-12-21「檔案類型跟影片類型右邊的功能 icon 要一樣」）：下載（檔案）＋加入我的最愛＋分享。
+      actions={
+        <RowActions course={course} lesson={lesson} lead={extra.kind === "file" && extra.url && isDownloadUrl(extra.url) ? <DownloadButton url={extra.url} title={extra.name} /> : undefined}>
+          {!lesson.locked ? <RowShare label={`分享：${extra.name}`} onShare={() => shareLesson(course.title, lesson, lessonShareHref(course, lesson))} /> : null}
+        </RowActions>
+      }
       title={extra.name}
       titleLines={2}
       meta={<MetaLine date={course.showLessonDates && lesson.eventDate ? eventDays(lesson.eventDate, null) : undefined} lead={<ExtraSourceClip />} text={lesson.title} />}
