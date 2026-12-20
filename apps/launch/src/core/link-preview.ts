@@ -1,5 +1,5 @@
 import type { Env } from "../d1.ts";
-import { isPublicHost } from "../link-title.ts";
+import { canvaInfo, isPublicHost } from "../link-title.ts";
 import { parseHttpsUrl } from "../links.ts";
 
 /**
@@ -51,6 +51,11 @@ export async function readLinkPreview(input: string, fetcher: typeof fetch = fet
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 8000);
   try {
+    // Canva：一般讀網頁只會拿到 Canva 的宣傳圖，改用官方 oEmbed 拿設計本身的縮圖（杜杜龍 2026-12-20）
+    if (/(^|\.)canva\.(com|link)$/.test(u.hostname)) {
+      const cv = await canvaInfo(u, fetcher, ctl.signal);
+      if (cv?.image) return { ok: true, video: false, image: cv.image, embedUrl: null, seconds: 0 };
+    }
     for (let hop = 0; hop <= 4; hop++) {
       const res: Response = await fetcher(u.toString(), { redirect: "manual", signal: ctl.signal, headers: { accept: "text/html,application/xhtml+xml", "user-agent": UA, "accept-language": "zh-TW,zh;q=0.9,en;q=0.8" } });
       if (res.status >= 300 && res.status < 400) {
@@ -119,6 +124,9 @@ export async function fillLinkPreview(env: Env, id: string): Promise<void> {
       }
     }
   }
+  // 圖抓不回來（對方擋伺服器下載，例如 Canva）：記下公開的縮圖網址，由會員的手機直接顯示；抓得回來就不用（清掉）
+  const ext = !thumbKey && p.image && /(^|\.)canva\.com$/.test(new URL(p.image).hostname) ? p.image : null;
+  await db.prepare("UPDATE locker_items SET ext_thumb = ? WHERE id = ?").bind(thumbKey ? null : ext, id).run();
   await db
     .prepare("UPDATE locker_items SET embed_url = ?, thumb_key = COALESCE(?, thumb_key), duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END WHERE id = ?")
     .bind(p.embedUrl, thumbKey, p.seconds, p.seconds, id)
