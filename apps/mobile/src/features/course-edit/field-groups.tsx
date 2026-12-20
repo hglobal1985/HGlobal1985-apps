@@ -54,6 +54,10 @@ export function hostCountsOf(list: { hostUnit: string }[]): Record<string, numbe
  */
 export function HostField({ title, value, fixed, onChange, lockedBy }: { title: string; value: string; fixed: string; onChange: (v: string) => void; /** 上層（系列卡）已設定主辦單位：整欄變灰不能改，紅字說明要到哪裡改（杜杜龍 2026-12-08）。 */ lockedBy?: string }) {
   const { member } = useSession();
+  // hook 一律放在任何提早 return 之前（eslint react-hooks/rules-of-hooks，杜杜龍 2026-12-21）；被上層鎖住時不讀資料。
+  const isHq = member?.role === "admin";
+  const centers = useApi<string[]>(isHq && !lockedBy ? "/centers" : null);
+  const all = useApi<CourseSummary[]>(isHq && !lockedBy ? "/admin/courses" : null);
   if (lockedBy) {
     const list = value.split(/[、,，]+/).map((v) => v.trim()).filter(Boolean);
     return (
@@ -63,9 +67,6 @@ export function HostField({ title, value, fixed, onChange, lockedBy }: { title: 
       </FormBlock>
     );
   }
-  const isHq = member?.role === "admin";
-  const centers = useApi<string[]>(isHq ? "/centers" : null);
-  const all = useApi<CourseSummary[]>(isHq ? "/admin/courses" : null);
   if (!isHq) return <NoticeBox text={`${title}固定為「${fixed}」，由系統帶入。`} />;
   const counts = hostCountsOf(all.data ?? []);
   return (

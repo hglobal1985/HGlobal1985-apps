@@ -419,7 +419,6 @@ export function PlayerLayer() {
       alive = false;
     };
   }, [ytVid]);
-  if (typeof document === "undefined") return null;
   const yt = t?.mode === "youtube" && t.playback.kind === "youtube" ? t.playback : null;
   const ytFill = ytTall && (filled || fsOn);
   const ytBox = ytFill ? { position: "absolute" as const, inset: 0, width: "100%", height: "100%", border: 0 } : { position: "absolute" as const, top: 0, bottom: 0, left: "50%", height: "100%", maxWidth: "100%", aspectRatio: "16 / 9", transform: "translateX(-50%)", border: 0 };
@@ -443,6 +442,7 @@ export function PlayerLayer() {
   const art = s.artworkUrl ? (/^(https?:|blob:|data:)/.test(s.artworkUrl) ? s.artworkUrl : s.artworkUrl) : "/icon-512.png?v=2";
   const capStyle = useCaptionStyle();
   const capText = t && t.mode !== "audio" && cap.enabled && cap.on && cap.has ? cueAt(cap.cues, s.position) : "";
+  if (typeof document === "undefined") return null;
   return createPortal(
     <>
     <div ref={boxRef} onPointerDownCapture={barDown} onPointerUpCapture={barUp} onPointerCancelCapture={() => { barHold.current = false; tap.current = null; wakeBar(); }} style={{ position: "fixed", left: 0, top: 0, display: "none", zIndex: 1000, overflow: "hidden", background: "#000" }}>
