@@ -152,6 +152,13 @@
 - **教材本身檔案的品牌那一行**（杜杜龍 2026-12-20「在編輯教材檔案的視窗裡找不到品牌分類」）：編輯上傳檔案的教材 › 「檔案」分欄裡，同一個 `BrandLine`（`of="attachment"`）。後端 `GET /files/of-attachment/:教材檔案編號`（`dl://` 後面那段＝`lesson_attachments.id`）：先看 `file_uses` 的 `attachment`，沒有就用同檔名同大小找；權限同上。
 - **舊版 .ppt（.doc .xls .pps 同理）**：雲端瀏覽器與網頁都讀不懂舊版二進位格式，背景封面不處理。2026-12-19 手上 3 份 .ppt 由 AI 用 LibreOffice 轉 PDF 畫第一頁、手動放上封面（`cover_srv=1`）。要全自動得另外架「Cloudflare 容器＋LibreOffice」轉檔服務（待杜杜龍決定）。
 
+## 六之十之一、影片自動縮圖（杜杜龍 2026-12-20「這些影片檔都沒有縮圖請修正，未來類似的情況也都要自動加上縮圖不要讓我手動」）
+- 原因：影片縮圖原本只在上傳者的瀏覽器做（六之九）；從手機 App、課程編輯上傳，或瀏覽器讀不了那支影片，就會沒有縮圖（2026-12-20 有 8 支）。
+- 做法：`core/doc-cover.ts` 的 `renderVideoCovers`（在 `renderDocCovers` 一開始跑，不需要雲端瀏覽器）：課程檔案下載裡 `kind='video'`、底層檔案還沒有縮圖的影片，用 Cloudflare 影片處理（`env.VIDEO`，mode=frame）擷取第 1 秒（失敗再試第 0 秒），寬 960 存成縮圖（`setBlobThumb`，新檔名）。
+- 時機跟文件背景封面一樣：上傳完成的佇列、每 10 分鐘排程、管理頁「現在就做」。記錄同樣用 `file_blobs.cover_srv`（1 做好、失敗兩次 -2 不再試）。瀏覽器已經做好縮圖的影片不會重做。
+- 限制：Cloudflare 影片處理只收 100MB、10 分鐘以內（最適合 H.264 mp4）；超過的維持影片圖示。**雲端瀏覽器沒有 H.264 解碼器，不能拿來擷取 mp4 畫面**（2026-12-20 實測）。
+- 影片的檔案頁不算「雲端封面」（`coverReady` 不給影片），照常加暗色讓播放鈕看得清楚。
+
 ## 六之十一、連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章」→「是」；「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷」）
 - **先看網址**（`contract/files.ts` 的 `linkGuess`）：純影音平台、社群網址本身是影片（FB `/reel/ /videos/ /watch /share/v/`、IG `/reel/ /tv/`、fb.watch、v.redd.it…）→ video；
   社群媒體其他網址（`SOCIAL_HOSTS`）→ check；canva.com、canva.link → canva；canva.site 與一般網頁 → other。
