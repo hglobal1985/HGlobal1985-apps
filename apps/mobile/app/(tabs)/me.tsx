@@ -141,6 +141,8 @@ export default function MeScreen() {
             <ListRow icon="text-outline" title={`回${MODE_PROFILES.super.name}模式`} subtitle="正常字體的完整版" onPress={() => void askSwitchToMaker()} />
           )}
           <ListRow icon="chatbox-ellipses-outline" title="字幕設定" subtitle="CC 字幕的大小、顏色、字體、底色、框線，三種範本一按套用" onPress={() => router.push("/settings/captions")} />
+          {/* 我的關鍵字庫（杜杜龍 2026-12-20）：只有登入會員本人看得到、改得到。 */}
+          {member ? <ListRow icon="book-outline" title="我的關鍵字庫" subtitle="改自己逐字稿時學到的專有名詞，自動套用在你上傳的檔案" onPress={() => router.push("/settings/my-glossary" as Href)} /> : null}
         </Card>
       </Section>
 

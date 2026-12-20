@@ -42,7 +42,7 @@ export const trEditRoutes: [string, RegExp, Handler][] = [
         const work = analyzeEdit(ctx.env, ctx.db, editId).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
         else await work;
-        return { ok: true, applied: true, editId: boss ? editId : "", transcript: await transcriptOf(ctx.db, it.id) };
+        return { ok: true, applied: true, editId, transcript: await transcriptOf(ctx.db, it.id) };
       }
       const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM tr_edits WHERE by_sub = ? AND status = 'pending'").bind(s.sub).first<{ n: number }>();
       if ((n?.n ?? 0) >= TR_SUGGEST_PENDING_MAX) fail(429, "too_many", `你已經有 ${TR_SUGGEST_PENDING_MAX} 筆建議在等審核，請等審核後再繼續`);
@@ -65,8 +65,9 @@ export const trEditRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const e = await editOf(ctx.db, id!);
-      if (!e || e.bySub !== s.sub) return { ai: "done", added: [] };
-      return { ai: e.ai, added: e.added };
+      if (!e || e.bySub !== s.sub) return { ai: "done", added: [], mine: false };
+      // mine＝加進的是他自己的關鍵字庫（上傳者改自己的檔案）；否則是全網共用詞庫（超級管理員）。
+      return { ai: e.ai, added: e.added, mine: e.kind === "owner" };
     },
   ],
   [

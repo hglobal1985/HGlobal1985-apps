@@ -95,10 +95,10 @@ export function ParaSheet({ initial, onClose, onSave, title = "修改這一段",
 async function reportLearned(editId: string) {
   for (let i = 0; i < 6; i++) {
     await new Promise((r) => setTimeout(r, 2500));
-    const r = await api<{ ai: string; added: TrTerm[] }>("GET", `/locker/tr-edits/${encodeURIComponent(editId)}`).catch(() => null);
+    const r = await api<{ ai: string; added: TrTerm[]; mine?: boolean }>("GET", `/locker/tr-edits/${encodeURIComponent(editId)}`).catch(() => null);
     if (!r) return;
     if (r.ai === "done" || r.ai === "fail") {
-      if (r.added.length) flashText(`已加入詞庫：${r.added.map((t) => `${t.wrong}→${t.right}`).join("、")}`);
+      if (r.added.length) flashText(`${r.mine ? "已加入你的關鍵字庫" : "已加入詞庫"}：${r.added.map((t) => `${t.wrong}→${t.right}`).join("、")}`);
       return;
     }
   }

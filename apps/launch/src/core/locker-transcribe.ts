@@ -8,7 +8,7 @@
  * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
-import { glossaryFixer, glossaryPrompt } from "./glossary.ts";
+import { ownerGlossaryFixer, ownerGlossaryPrompt } from "./glossary.ts";
 import { audioPlan, extractAudioPart, openAudio as openLocalAudio, readAudioTrack } from "./audio-extract.ts";
 import { rawGet } from "./raw-http.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
@@ -33,8 +33,12 @@ export const CONVERT_AUDIO_MAX = 2 * 1024 * 1024 * 1024;
 const MAX_TRIES = 5;
 const PROMPT = "以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。";
 /** 加上詞庫（後台「逐字稿詞庫」頁）勾了「提示 AI」的詞。 */
-const whisperPrompt = async (db: D1Database) => {
-  const hint = await glossaryPrompt(db);
+/** 檔案的上傳者（他的個人關鍵字庫套用在這個檔案；杜杜龍 2026-12-20）。 */
+const uploaderOf = async (db: D1Database, itemId: string) =>
+  (await db.prepare("SELECT COALESCE(NULLIF(created_by, ''), owner_sub) AS sub FROM locker_items WHERE id = ?").bind(itemId).first<{ sub: string | null }>().catch(() => null))?.sub ?? null;
+/** 加上詞庫勾了「提示 AI」的詞，與上傳者自己關鍵字庫的詞。 */
+const whisperPrompt = async (db: D1Database, itemId: string) => {
+  const hint = await ownerGlossaryPrompt(db, await uploaderOf(db, itemId));
   return hint ? `${PROMPT}常出現的詞：${hint}。` : PROMPT;
 };
 
@@ -91,7 +95,7 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
   const { results } = await db.prepare("SELECT part, text, raw FROM locker_transcript_parts WHERE item_id = ? ORDER BY part").bind(itemId).all<{ part: number; text: string; raw: string }>();
   // Claude 整理關掉時，馬上改顯示原始聽寫（已經整理過的也一樣，方便杜杜龍比較、隨時切回）。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
-  const fix = await glossaryFixer(db); // 顯示時套詞庫（原始辨識文字不動，杜杜龍 2026-12-17）
+  const fix = await ownerGlossaryFixer(db, await uploaderOf(db, itemId)); // 顯示時套詞庫＋上傳者自己的關鍵字庫（原始辨識文字不動）
   const parts = results.map((r) => ({ n: r.part, text: fix((polish ? r.text : r.raw || r.text).trim()) })).filter((x) => x.text);
   return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
 }
@@ -147,7 +151,7 @@ export async function lockerCaptions(db: D1Database, itemId: string): Promise<Le
   // 斷句規則（杜杜龍 2026-12-17 永久）：不用固定字數切。畫面上顯示的那份文字（AI 整理過、或手動改過）有標點，就照它的完整句子切，
   // 再套回辨識當下的時間軸；文字沒有標點（AI 整理關掉、又是沒標點的原始聽寫）才用辨識當下照停頓切好的句子。
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
-  const fix = await glossaryFixer(db);
+  const fix = await ownerGlossaryFixer(db, await uploaderOf(db, itemId));
   let off = 0;
   for (const r of results) {
     if (r.segs) {
@@ -413,7 +417,7 @@ async function processOne(env: Env, db: D1Database, row: Row, slow = false): Pro
         throw Error(res.ok ? "這段沒有聲音" : `取出聲音失敗（${res.status}）`);
       }
     }
-    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: await whisperPrompt(db) })) as { text?: string };
+    const out = (await env.AI.run(model, { audio: toBase64(audio), language: "zh", initial_prompt: await whisperPrompt(db, it.id) })) as { text?: string };
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {
@@ -901,7 +905,7 @@ async function processUploaded(env: Env, db: D1Database, row: Row): Promise<bool
   try {
     // len > 0＝這一段是整個聲音檔裡的一小段（伺服器自動取得的），只讀那一段。
     const obj = (await env.MEDIA.get(a.r2_key, a.len > 0 ? { range: { offset: a.off, length: a.len } } : undefined)) ?? fail("找不到這一段聲音");
-    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: await whisperPrompt(db) })) as { text?: string };
+    const out = (await env.AI.run(model, { audio: toBase64(new Uint8Array(await new Response(obj.body).arrayBuffer())), language: "zh", initial_prompt: await whisperPrompt(db, row.item_id) })) as { text?: string };
     text = (out?.text ?? "").trim();
     segs = cuesJson(out, await ccChars(db));
   } catch (e) {

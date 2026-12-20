@@ -793,13 +793,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (text.length > 20000) fail(400, "bad_request", "這一段太長了（最多 2 萬字）");
       const before = (await transcriptOf(ctx.db, it.id))?.parts?.find((p) => p.n === part)?.text ?? "";
       if (!(await editTranscriptPart(ctx.db, it.id, part, text))) fail(404, "not_found", "找不到這一段，請重新整理後再試");
-      // 改錯字自動學詞（杜杜龍 2026-12-18）：背景請 AI 比對改了哪些專有名詞；超級管理員改的直接進詞庫，其他上傳者改的等杜杜龍審核。
+      // 改錯字自動學詞（杜杜龍 2026-12-18）：背景請 AI 比對改了哪些專有名詞；超級管理員改的直接進詞庫；其他上傳者改的立即進他自己的關鍵字庫，進共用詞庫要等杜杜龍審核。
       let editId = "";
       if (before && text && before !== text) {
         const boss = s.roles.includes("super_admin");
         const eid = await recordEdit(ctx.db, { itemId: it.id, part, kind: boss ? "auto" : "owner", before, after: text, by: s.sub, byName: s.name }).catch(() => "");
         if (eid) {
-          if (boss) (editId = eid), await watchEdits(ctx.db, s.sub).catch(() => undefined);
+          editId = eid; // 上傳者自己改的也回編號：畫面會跳「已加入你的關鍵字庫」（杜杜龍 2026-12-20）
+          if (boss) await watchEdits(ctx.db, s.sub).catch(() => undefined);
           const work = analyzeEdit(ctx.env, ctx.db, eid).catch(() => undefined);
           if (ctx.defer) ctx.defer(work);
         }

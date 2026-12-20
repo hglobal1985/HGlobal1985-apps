@@ -6,7 +6,7 @@ import { callClaude, estimateTokens, loadSelection, markExhausted, refundAi, res
 import { changedWindow, cleanTrTerm, parseTrTerms, type TrEdit, type TrEditKind, type TrTerm } from "../contract/tr-edits.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fail, notify, notifyMerged } from "./base.ts";
-import { addGlossaryTerms } from "./glossary.ts";
+import { addGlossaryTerms, addMyGlossaryTerms } from "./glossary.ts";
 import { editTranscriptPart, transcriptOf } from "./locker-transcribe.ts";
 
 const iso = () => new Date().toISOString();
@@ -93,11 +93,13 @@ export async function analyzeEdit(env: Env, db: D1Database, id: string, force = 
     await db.prepare("UPDATE tr_edits SET ai = 'done', terms = ?, added = ?, status = 'auto', decided_at = ? WHERE id = ?").bind(JSON.stringify(terms), JSON.stringify(added), iso(), id).run();
     return;
   }
+  // 上傳者改自己的：學到的詞立即進他自己的關鍵字庫（杜杜龍 2026-12-20）；要進全網共用詞庫仍留在審核頁等杜杜龍手動採用。
+  const mine = r.kind === "owner" ? await addMyGlossaryTerms(db, r.by_sub, terms).catch(() => []) : [];
   if (r.kind === "owner" && !terms.length) {
     await db.prepare("DELETE FROM tr_edits WHERE id = ? AND status = 'pending'").bind(id).run();
     return;
   }
-  await db.prepare("UPDATE tr_edits SET ai = 'done', terms = ? WHERE id = ?").bind(JSON.stringify(terms), id).run();
+  await db.prepare("UPDATE tr_edits SET ai = 'done', terms = ?, added = ? WHERE id = ?").bind(JSON.stringify(terms), JSON.stringify(mine), id).run();
   if (r.kind === "owner") await notifyWatchers(db, r.by_sub);
 }
 
