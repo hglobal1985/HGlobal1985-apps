@@ -42,8 +42,9 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
 
   // 準備：中心 EDM 一張（才有「中心 EDM」類別與資料夾）、一個自建相簿、一位會員的儲存櫃與資料夾
   assert.equal((await call("PUT", `/admin/cover-media?kind=center&key=${C}&scope=edm&w=100&h=100`, { token: admin, bytes: jpeg })).status, 200);
-  const own = (await call<{ id: string }>("POST", "/admin/custom-albums", { token: admin, body: { parent: "", name: "年會 花絮" } })).data;
-  assert.ok(own.id);
+  // 相簿改唯讀（杜杜龍 2026-12-20）後不能從網址新增自建相簿：直接放一筆舊資料，確認舊的自建相簿網址照樣可用
+  assert.equal((await call("POST", "/admin/custom-albums", { token: admin, body: { parent: "", name: "新的" } })).status, 403);
+  await env.DB.prepare("INSERT INTO custom_albums (id, parent, name, center_key, created_by) VALUES ('old1', '', '年會 花絮', NULL, 'demo-admin')").run();
   await call("GET", "/locker/mine", { token: student });
   const f1 = (await call<{ id: string }>("POST", "/locker/folders", { token: student, body: { owner: "demo-student", name: "12月 會議" } })).data.id;
   await call("POST", "/locker/links", { token: student, body: { owner: "demo-student", folderId: f1, url: "https://example.com/a", name: "連結" } });

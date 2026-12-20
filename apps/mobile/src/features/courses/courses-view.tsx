@@ -10,13 +10,13 @@ import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ZONES, type AlbumsResponse, type CenterArt, type CourseSummary, type PersonCard, type Zone } from "@/api/client";
+import { api, ZONES, type AlbumsResponse, type RecipesResponse, type CenterArt, type CourseSummary, type PersonCard, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterAddFab, useCenterAddKinds } from "@/features/uploads/add-fab";
 import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { CenterAlbumLink } from "./center-album-link";
-import { ALBUM_ZONE_NAME } from "@/lib/album-open";
+import { ALBUM_ZONE_NAME, RECIPE_ZONE_NAME } from "@/lib/album-open";
 import { canCreateCourse, canManageCourses, isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
 import { LinkInvite } from "@/features/invite-button";
@@ -826,6 +826,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               : null}
             {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
             {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
+            {tileW && mode === "series" && !matched && !flat ? <RecipeZoneBand /> : null}
             {/* 檔案總管（杜杜龍 2026-12-19）：全站素材集中、照品牌找；排在「檔案與相簿」下面。 */}
             {tileW && mode === "series" && !matched && !flat ? <FilesZoneBand /> : null}
             {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
@@ -903,6 +904,12 @@ function AlbumZoneBand() {
   return <ZoneBand album text={ALBUM_ZONE_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/finder")} />; // 相簿是一般頁面（保留上方工具列與下方選單列，杜杜龍 2026-11-26）
 }
 
+/** 「皇后鍋食譜」色帶（杜杜龍 2026-12-20：食譜搬出相簿、自己一個專區，放在相簿下面）：數量＝已發佈的食譜數；點了到 /recipes。 */
+function RecipeZoneBand() {
+  const { data } = useApi<RecipesResponse>("/recipes");
+  return <ZoneBand recipe text={RECIPE_ZONE_NAME} count={data?.recipes.filter((r) => r.status === "published").length ?? 0} folded onFold={() => router.push("/recipes" as never)} />;
+}
+
 /** 寰宇繳作業系統入口（杜杜龍 2026-12-02）：網頁用新分頁開啟，App 交給系統瀏覽器；不顯示數量。 */
 const HOMEWORK_APP_URL = "https://homework.hglobal1985.com";
 function HomeworkAppBand() {
@@ -921,6 +928,8 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
   brand: { light: { bg: "#D6EEF8", fg: "#0E7FB8" }, dark: { bg: "#15283D", fg: "#3F9BCB" } },
   centers: { light: { bg: "#FCE1DE", fg: "#C62B2B" }, dark: { bg: "#3B1B19", fg: "#D4524F" } },
   album: { light: { bg: "#FFE9CC", fg: "#E07B00" }, dark: { bg: "#3A2A12", fg: "#D48A2A" } },
+  /** 皇后鍋食譜（杜杜龍 2026-12-20）：青綠色。 */
+  recipe: { light: { bg: "#D9F2EE", fg: "#0F8A7A" }, dark: { bg: "#12302C", fg: "#3DB3A2" } },
   /** 繳作業連結（杜杜龍 2026-12-02）：統一灰色；至尊模式 elder-zones.tsx 的 PALETTE.homework 要同色。 */
   homework: { light: { bg: "#F1F2F4", fg: "#8A929C" }, dark: { bg: "#2B2F36", fg: "#9AA1AB" } },
   /** 我的上台（杜杜龍 2026-12-06）：金黃色；至尊模式 elder-zones.tsx 的 PALETTE.success 要同色。 */
@@ -928,11 +937,11 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
-export function ZoneBand({ zone, text, icon, count, red, album, external, success, onMove, folded, onFold }: { /** 我的上台：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
+export function ZoneBand({ zone, text, icon, count, red, album, recipe, external, success, onMove, folded, onFold }: { /** 皇后鍋食譜：青綠色、餐具圖示，點整列前往 /recipes。 */ recipe?: boolean; /** 我的上台：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard" | "restaurant"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
   const { c, scheme } = useTheme();
   // 專區色帶顏色（杜杜龍 2026-11-18：深色模式的色帶也要變暗色）：每個專區一組「淺色／深色」，深色模式底色暗、文字與按鈕用亮色，全部集中在這裡。
-  const pal = ZONE_PALETTE[success ? "success" : external ? "homework" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
-  const look = success && pal ? { ...pal[scheme], icon: "crown" as const } : external && pal ? { ...pal[scheme], icon: "clipboard" as const } : pal ? { ...pal[scheme], icon: album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: scheme === "light" ? "#E4EFE6" : c.accentSoft, fg: scheme === "light" ? "#2E8B4A" : "#3A9455", icon: "library" as const };
+  const pal = ZONE_PALETTE[success ? "success" : external ? "homework" : recipe ? "recipe" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
+  const look = success && pal ? { ...pal[scheme], icon: "crown" as const } : external && pal ? { ...pal[scheme], icon: "clipboard" as const } : pal ? { ...pal[scheme], icon: recipe ? ("restaurant" as const) : album ? ("images" as const) : red ? ("business" as const) : zone === "amway_material" ? ("folder-open" as const) : ("pricetag" as const) } : { bg: scheme === "light" ? "#E4EFE6" : c.accentSoft, fg: scheme === "light" ? "#2E8B4A" : "#3A9455", icon: "library" as const };
   const label = text ?? (zone ? zoneLabel(zone) : "");
   return (
     // 點標題列任意處都能收合／展開（杜杜龍 2026-11-18）；裡面的「移動」「收合」鈕各自處理自己的點擊。

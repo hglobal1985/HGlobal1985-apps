@@ -7,3 +7,4 @@ export { LightboxLibrary } from "@/features/courses/lightbox-library";
 export { EdmInfoPanel } from "@/features/courses/edm-info";
 export { RecipeEditor } from "@/features/recipes/recipe-editor";
 export { RecipeDetailView } from "@/features/recipes/recipe-zone";
+export { RecipeZone } from "@/features/recipes/recipe-zone";

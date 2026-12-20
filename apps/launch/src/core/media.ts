@@ -1,6 +1,7 @@
 /** 行動大學 API 共用核心：封面輪播與相簿（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { albumSlugMap, withPaths } from "./album-paths.ts";
 import { lockerAlbumFolders } from "./locker.ts";
+import { LOCKER_NAME } from "../contract/locker.ts";
 import { treasureCourseId } from "../treasure-box.ts";
 import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
@@ -134,7 +135,10 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     return { id: `album:${a.id}`, kind: "album", key: CUSTOM_ALBUM_PREFIX + a.id, title: a.name, groupId: "album", parent: customParentId(a), count: st?.count ?? 0, thumb: st?.thumb ?? null, thumbs: st?.thumbs ?? [], locked: false, canEdit: m, ...(m ? { canAddAlbum: true } : {}) };
   });
   // Line儲存櫃（杜杜龍 2026-12-11）：每位會員的儲存櫃是「Line儲存櫃」相簿底下的一個資料夾（名稱＝真實姓名；內容與權限在 core/locker.ts）。
-  customs.push(...lockerFolders);
+  // 杜杜龍 2026-12-20「隱藏相簿裡面的 Line儲存櫃」：整個「Line儲存櫃」相簿與底下會員資料夾標成 hidden（相簿畫面不列、不搜尋、不算張數）；資料照舊，網址直接打開仍可用。
+  const lockerRoot = customs.find((c) => c.parent === "" && c.title === LOCKER_NAME);
+  if (lockerRoot) lockerRoot.hidden = true;
+  customs.push(...lockerFolders.map((f) => ({ ...f, hidden: true })));
   if (superAdmin && nonHgFolders.length) {
     nonHgFolders.sort((a, b) => b.count - a.count);
     const thumbs = nonHgFolders.flatMap((f) => f.thumbs.slice(0, 1)).slice(0, 4);
@@ -164,7 +168,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     .filter((g) => g.folders.length || shown.some((c) => c.parent === `group:${g.id}`))
     .sort((a, b) => pos(a.id) - pos(b.id));
   const orderAll = [...out.map((g) => g.id), "recipe"].sort((a, b) => pos(a) - pos(b)); // 食譜專區不是照片資料夾，但和其他類別一起排順序
-  const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + c.count, 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
+  const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + (c.hidden ? 0 : c.count), 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
   // 每個類別、資料夾、相簿、會員儲存櫃的網址路徑（杜杜龍 2026-12-11，core/album-paths.ts）。
   withPaths(res, slugMap);
   return res;
@@ -410,6 +414,8 @@ export async function recipeDetail(ctx: Ctx, row: RecipeRow): Promise<RecipeDeta
  * 誰能新增、改名、刪除、上傳：只有超級管理員；中心底下的相簿（parent 是中心的 EDM／封面照片／課表，或它們底下的自建相簿）另外開放給該中心能管理相片的人
  * （總部、自己中心的會長與音控、可改別人課程的小編＝和中心 EDM、封面照片同一批人）。相簿「上傳權限」的獎銜設定不套用在自建相簿。
  */
+/** 相簿改唯讀（杜杜龍 2026-12-20）：擋下新增／修改自建相簿時的說明（唯一一份）。 */
+export const ALBUM_READONLY_TEXT = "相簿已改成只能瀏覽，照片請到原本的中心頁、課程頁或系列上傳與管理";
 export const CUSTOM_ALBUM_PREFIX = "alb:";
 export const CUSTOM_ALBUM_NAME_MAX = 30;
 export const customAlbumIdOfKey = (k: string | null | undefined): string | null => (k && k.startsWith(CUSTOM_ALBUM_PREFIX) ? k.slice(CUSTOM_ALBUM_PREFIX.length) : null);
@@ -450,6 +456,7 @@ export async function customParentOf(db: D1Database, ref: string): Promise<{ par
 export async function requireCustomAlbumEdit(ctx: Ctx, id: string): Promise<{ s: Session; row: CustomAlbumRow }> {
   const s = requireMember(ctx);
   const row = (await ctx.db.prepare("SELECT id, parent, name, center_key, created_at FROM custom_albums WHERE id = ?").bind(id).first<CustomAlbumRow>()) ?? fail(404, "not_found", "找不到這個相簿");
+  fail(403, "album_readonly", ALBUM_READONLY_TEXT); // 相簿改唯讀（杜杜龍 2026-12-20）：自建相簿不能再上傳、改名、刪除
   if (!customAlbumManages(s.roles.includes("super_admin"), await rightsOf(ctx), row.center_key)) fail(403, "forbidden", row.center_key ? "只有這個中心能管理相片的人可以修改這個相簿" : "只有超級管理員可以修改這個相簿");
   return { s, row };
 }
@@ -542,6 +549,31 @@ export async function storedInfo(env: Env, key: string, fallbackBytes: number): 
   const head = key && env.MEDIA ? await env.MEDIA.head(key).catch(() => null) : null;
   return { type: head?.httpMetadata?.contentType ?? "", ext: (/\.([A-Za-z0-9]{2,5})$/.exec(key)?.[1] ?? "").toLowerCase(), bytes: head?.size ?? fallbackBytes };
 }
+/**
+ * 「用在哪裡」（杜杜龍 2026-12-20 相簿改唯讀）：這張圖在網站的哪個頁面；href＝App 內網址，點了過去（有權限的人在那裡修改）。
+ * r＝cover_media 的一列（owner_kind、center_key、owner_key、scope、course_id、course_title）。
+ */
+export type UsedAt = { label: string; href: string };
+export async function usedAtOfCover(db: D1Database, r: Record<string, unknown>): Promise<UsedAt[]> {
+  const out: UsedAt[] = [];
+  const kind = String(r.owner_kind ?? "");
+  const key = String(r.owner_key ?? "");
+  if (kind === "center") {
+    const ck = String(r.center_key ?? "");
+    const label = (await db.prepare("SELECT center_label FROM center_art WHERE center_key = ?").bind(ck).first<{ center_label: string }>())?.center_label || ck;
+    out.push({ label: `中心頁：${label} › ${r.scope === "edm" ? "EDM" : "封面照片"}`, href: `/courses?center=${encodeURIComponent(label)}` });
+    if (r.course_id) out.push({ label: `課程：${String(r.course_title ?? "") || "（課程）"}`, href: `/course/${encodeURIComponent(String(r.course_id))}` });
+  } else if (kind === "series") out.push({ label: `系列：${key}`, href: `/series/${encodeURIComponent(key)}` });
+  else if (kind === "course" && key && !key.startsWith(CUSTOM_ALBUM_PREFIX)) {
+    const c = await db.prepare("SELECT title FROM courses WHERE id = ?").bind(key).first<{ title: string }>();
+    if (c) out.push({ label: `課程封面：${c.title}`, href: `/course/${encodeURIComponent(key)}` });
+    else {
+      const b = await db.prepare("SELECT l.course_id, REPLACE(l.title, char(10), ' ') AS block, c.title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ?").bind(key).first<{ course_id: string; block: string; title: string }>();
+      if (b) out.push({ label: `課程相簿：${b.title} › ${b.block}`, href: `/course/${encodeURIComponent(b.course_id)}?lesson=${encodeURIComponent(key)}` });
+    }
+  }
+  return out;
+}
 export async function coverMediaInfo(ctx: Ctx, id: string) {
   // 圖片資訊面板（杜杜龍 2026-11-24；2026-11-25 開放給所有人含訪客）：管理這個相簿的人看完整內容；
   // 其他人看到同樣的面板，但 EXIF 的 GPS 位置（緯度、經度、海拔）與上傳者帳號編號會拿掉，沒權限看的課程照片也不給。
@@ -609,6 +641,8 @@ export async function coverMediaInfo(ctx: Ctx, id: string) {
     stored: await storedInfo(ctx.env, String(r.r2_key ?? ""), Number(r.bytes) || 0),
     file: meta.file ?? {},
     exif: manager ? meta.exif ?? {} : Object.fromEntries(Object.entries(meta.exif ?? {}).filter(([k]) => !/^(latitude|longitude|GPS)/i.test(k))),
+    usedAt: await usedAtOfCover(ctx.db, r),
+    canEdit: manager,
   };
 }
 
@@ -663,7 +697,21 @@ export async function imageInfoByKey(ctx: Ctx) {
     file: { type: head?.httpMetadata?.contentType ?? "", bytes: head?.size ?? 0 },
     exif: {},
     basic: true,
+    usedAt: await usedAtOfOwner(ctx.db, owner, sc),
   };
+}
+
+/** 非相簿照片的「用在哪裡」（課程封面、系列、中心封面、課表）。 */
+async function usedAtOfOwner(db: D1Database, owner: { kind: "center" | "series" | "course"; key: string; label: string; courseId?: string } | null, sc: { a: string | null; b: string | null } | null): Promise<UsedAt[]> {
+  if (!owner) return [];
+  if (owner.courseId) return [{ label: `課程：${owner.label}`, href: `/course/${encodeURIComponent(owner.courseId)}` }];
+  if (owner.kind === "series") return [{ label: `系列：${owner.key}`, href: `/series/${encodeURIComponent(owner.key)}` }];
+  if (owner.kind === "center") {
+    const ck = sc?.a ?? owner.label;
+    const label = (await db.prepare("SELECT center_label FROM center_art WHERE center_key = ?").bind(ck).first<{ center_label: string }>())?.center_label || (await db.prepare("SELECT MAX(center_label) AS l FROM center_schedules WHERE center_key = ?").bind(ck).first<{ l: string | null }>())?.l || ck;
+    return [{ label: sc ? `中心頁：${label} › 課表` : `中心頁：${label}`, href: `/courses?center=${encodeURIComponent(label)}` }];
+  }
+  return [];
 }
 
 /**

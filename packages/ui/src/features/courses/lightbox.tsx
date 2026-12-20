@@ -5,7 +5,7 @@ import { thumbDateOf } from "@/ui/thumb-duration";
  * 行動大學的「相簿資料夾」與「圖片資訊」由行動大學在 features/courses/edm-viewer.tsx 用 registerLightboxParts 接上；
  * 沒有接上的 App（例如繳作業系統）就沒有那兩顆按鈕。（2026-12-09 起看圖畫面左上角改放關閉鈕，不再用 APP_LOGO。）
  */
-import { ALBUM_ZONE_NAME, openAlbumFolder } from "@/lib/album-open";
+import { ALBUM_ZONE_NAME, goAfterOverlay, openAlbumFolder } from "@/lib/album-open";
 import { trackFeature } from "@/lib/feature-track";
 import { useBackToClose } from "@/lib/back-close";
 import { InlinePage } from "@/lib/inline-page";
@@ -32,7 +32,7 @@ import { isMediaId } from "./media-id";
 /** 行動大學專屬的兩塊（相簿資料夾檢視、圖片資訊面板）：由 App 自己註冊，看圖程式本身不依賴它們。 */
 export type LibraryPick = { folder: { id: string; title: string } | null; title: string; items: CoverMediaItem[]; index?: number };
 type LibraryProps = { restore?: { group: string | null; folder: string | null } | null; initial?: { folder: NonNullable<LibraryPick["folder"]>; items: CoverMediaItem[]; focusId?: string } | null; onPick: (p: LibraryPick) => void; [k: string]: unknown };
-type InfoProps = { id?: string; imageKey?: string; top: number; onClose: () => void; onDelete?: () => void };
+type InfoProps = { id?: string; imageKey?: string; top: number; onClose: () => void; onDelete?: () => void; onGo?: (href: string) => void };
 let LightboxLibrary: ComponentType<LibraryProps> | null = null;
 let EdmInfoPanel: ComponentType<InfoProps> | null = null;
 export function registerLightboxParts(p: { library?: ComponentType<never>; info?: ComponentType<never> }): void {
@@ -312,7 +312,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
     }
   };
   // 工具列最多 5 顆圓鈕（左上關閉＋右邊檢視全部、資訊、下載、分享；刪除在資訊面板裡）：窄螢幕自動縮小直徑，一定排得下（杜杜龍 2026-12-09）。
-  const showDel = !!cur.id && !!canDel[cur.id];
+  const showDel = !library && !!cur.id && !!canDel[cur.id]; // 相簿頁唯讀（杜杜龍 2026-12-20）：不能刪，要刪到原本的地方（中心頁、課程頁）
   const toolSize = Math.min(50, Math.floor((win.width - 32 - 4 * 7) / 7));
   const tool = (label: string, onPress: () => void, child: React.ReactNode, disabled?: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={[styles.tool, { width: toolSize, height: toolSize, borderRadius: toolSize / 2, opacity: disabled ? 0.45 : 1 }]}>
@@ -404,7 +404,7 @@ export function EdmLightbox({ uri, title, onClose, bg, items, index = 0, library
           {grid && list.length ? <LightboxGrid list={list} current={idx} heading={over?.title} onPick={(i) => { setIdx(i); setGrid(false); }} onClose={() => setGrid(false)} /> : null}
           {libOpen && LightboxLibrary ? <LightboxLibrary restore={restore ? { group: restore.group, folder: restore.folder } : null} initial={over?.folder ? { folder: over.folder, items: [], focusId: list[idx]?.id } : null} onPick={(p) => { setOver({ title: p.title, folder: p.folder, items: p.items.map((x) => lightboxItem(x, p.title)) }); setIdx(p.index ?? 0); setGrid(p.index === undefined); setLibOpen(false); }} /> : null}
           {infoOpen && cur.details?.length ? <DetailsPanel rows={cur.details} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} /> : null}
-          {infoOpen && canInfo && !cur.details?.length && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} onDelete={showDel ? () => void remove() : undefined} /> : null}
+          {infoOpen && canInfo && !cur.details?.length && EdmInfoPanel ? <EdmInfoPanel id={cur.id} imageKey={imageKey} top={land ? 84 : 150} onClose={() => setInfoOpen(false)} onDelete={showDel ? () => void remove() : undefined} onGo={(href) => (inline ? goAfterOverlay(href) : (onClose(), goAfterOverlay(href, true)))} /> : null}
         </View>
       </View>
     </Shell>

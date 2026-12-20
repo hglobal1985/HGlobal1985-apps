@@ -468,3 +468,24 @@
 - 唯一一份在 `contract/ui-config.ts` 的 `lessonShareLine`：分享選單的第一行（`lib/share.ts` 的 `shareLesson`）和 LINE 預覽卡標題（`og.ts` 的 `lessonCard`）都用它，不可另寫。分享教材一律呼叫 `shareLesson`，不要再用 `shareLink`＋`lessonShareParts`。
 - **教材分享網址（課程網址?教材永久編號，舊的 `?lesson=` 也認得）的 LINE 預覽縮圖＝這個教材自己的封面**（手動上傳＞影片固定縮圖＞YouTube 縮圖），都沒有才用課程封面；網址沒帶編號或編號不存在＝照課程的預覽卡（「課程 | 寰宇行動大學 🎓」）。
 - 課程、系列、中心、清單的分享文字與預覽卡照舊（設定 › 分享預設值）。
+
+### 相簿改回「相簿」、隱藏 Line儲存櫃（杜杜龍 2026-12-20）
+- 課程內的分類名稱「檔案與相簿」改回「相簿」（`packages/ui/src/lib/album-open.ts` 的 `ALBUM_ZONE_NAME`，色帶、至尊大卡、頁面標題都讀它）。
+- 相簿裡不再列出「Line儲存櫃」：後端 `core/media.ts` 把「Line儲存櫃」自建相簿與底下會員資料夾標 `hidden: true`（不算進總張數）；前端 `lightbox-library.tsx` 首頁與搜尋略過 `hidden`。資料不動，`/album/Line儲存櫃/…` 網址直接打開、「我 › LINE雲頻道」照常可用。
+
+## 食譜搬出相簿、獨立成「皇后鍋食譜」專區（杜杜龍 2026-12-20，取代前面「相簿專區的食譜」裡入口與位置的描述）
+- 名稱唯一一份：`packages/ui/src/lib/album-open.ts` 的 `RECIPE_ZONE_NAME = "皇后鍋食譜"`；網址 `/recipes`（`app/recipes.tsx` → `features/recipes/recipes-home.tsx` 的 `RecipesHome`）。
+- 入口：課程首頁「相簿」色帶下面的青綠色色帶（`courses-view.tsx` 的 `RecipeZoneBand`，`ZONE_PALETTE.recipe`，餐具圖示，數量＝已發佈食譜數）；至尊模式在相簿卡下面加同色的 `ElderRecipeCard`（`ELDER_RECIPE_ZONE`）。
+- 專區頁：上方工具列標題「皇后鍋食譜」、搜尋列（`AlbumSearchBar`）＋右邊上傳時間排序、下面照舊是 `RecipeZone`（分類標籤、卡片、單道食譜、編輯、分類管理）；右下角綠色＋只有「新增食譜」（登入會員才有）。單道食譜獨立頁（`/recipe/編號`、`/icook/流水號`）標題也改「皇后鍋食譜」。
+- 相簿裡已拿掉食譜：首頁沒有食譜類別卡、「全部」搜尋不再找食譜、相簿＋不再有「新增食譜」。舊網址 `/finder/recipe` 或舊的「回到上次位置」進到食譜類別，自動轉到 `/recipes`。
+- 資料、權限、照片存放（`recipes`、`cover_media` 的 `rcp:` 鍵）、管理者判斷（相簿齒輪 `group:recipe` 的上傳獎銜）都沒變。
+
+## 相簿改唯讀（杜杜龍 2026-12-20「改唯讀ok，你的建議全部都要做，只有第二項歷年功能不做」）
+- **相簿只能瀏覽**：照片一律到原本的中心頁、課程頁、系列上傳與管理。相簿裡拿掉：右下角＋、「新增資料夾」、自建相簿「相簿選項」、區塊子資料夾的新增與選單、看圖畫面的刪除、拖曳搬移。
+  後端同步擋：`POST /admin/custom-albums`、自建相簿改名／刪除／上傳 `alb:` 一律 403 `album_readonly`（訊息 `ALBUM_READONLY_TEXT`，`core/media.ts`）。舊的自建相簿照樣列出、看得到。
+  超級管理員的「設定」（相簿權限、資訊面板）保留。
+- **用在哪裡**：照片資訊面板（`EdmInfoPanel`）第一段固定顯示「用在哪裡」，每一處一個按鈕：能管理的人顯示「前往修改」、其他人「前往」（`coverMediaInfo`／`imageInfoByKey` 的 `usedAt`，`usedAtOfCover`；跳轉用 `goAfterOverlay` 先關看圖畫面再換頁）。
+- **單張分享**：看圖畫面原本就有分享鈕，不另做。
+- **最新上架**：相簿首頁（沒有搜尋時）最上面一條橫向「最新上架」，全站最新 24 張照片（`GET /albums/recent`；不含自建相簿、食譜，鎖住的相簿不列），點了用看圖畫面左右滑。
+- **沒人在用的圖**：設定 › 儲存空間 ›「沒人在用的圖」（`app/admin/unused-images.tsx`，超級管理員）：列出雲端儲存裡沒有任何地方引用的封面、EDM、相簿照片（`album/`）、中心課表（`schedule/`），可永久刪除（要打字 ok）。
+  **判斷在用一律看 `cover-library.ts` 的 `usedImageKeys`**；2026-12-20 補上 `cover_media`（r2_key、poster_key）與 `center_schedules`（之前漏算，中心照片會被封面庫誤列成「未使用」）。新增任何存圖片的欄位都要加進去。

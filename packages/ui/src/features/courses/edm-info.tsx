@@ -9,6 +9,9 @@ import { isMediaId } from "./media-id";
 
 /** 圖片資訊（GET /admin/cover-media/:id/info；只有能管理這個相簿的人讀得到）。 */
 export type MediaInfo = {
+  /** 用在哪裡（杜杜龍 2026-12-20 相簿唯讀）：這張圖在網站的哪個頁面；href＝App 內網址。canEdit＝看的人可以到那裡修改。 */
+  usedAt?: { label: string; href: string }[];
+  canEdit?: boolean;
   id: string;
   kind: "image" | "video";
   scope: "cover" | "edm";
@@ -90,7 +93,7 @@ const text = (v: unknown) => (Array.isArray(v) ? v.join(", ") : typeof v === "bo
  * 圖片資訊面板（杜杜龍 2026-11-24）：半透明黑底視窗，三大類——EXIF 詳細資訊、行動大學站內資訊、辨識後的圖片文字（可選取、可複製）。
  * 在全螢幕看圖（EdmLightbox）右上角的驚嘆號按鈕開關；視窗右上角也有 X。
  */
-export function EdmInfoPanel({ id, imageKey, top = 140, onClose, onDelete }: { /** 有刪除權限時傳入：面板第一列顯示「刪除這張照片」（杜杜龍 2026-12-09：工具列的垃圾桶移進驚嘆號裡）。 */ onDelete?: () => void; id?: string; /** 沒有相簿照片編號時，用圖片網址裡的儲存檔名查（課程封面、品牌 logo、課表…）。 */ imageKey?: string; top?: number; onClose: () => void }) {
+export function EdmInfoPanel({ id, imageKey, top = 140, onClose, onDelete, onGo }: { /** 點「用在哪裡」的前往鈕：由看圖畫面負責關閉自己再換頁。 */ onGo?: (href: string) => void; /** 有刪除權限時傳入：面板第一列顯示「刪除這張照片」（杜杜龍 2026-12-09：工具列的垃圾桶移進驚嘆號裡）。 */ onDelete?: () => void; id?: string; /** 沒有相簿照片編號時，用圖片網址裡的儲存檔名查（課程封面、品牌 logo、課表…）。 */ imageKey?: string; top?: number; onClose: () => void }) {
   // 只有真的相簿照片編號才查 /cover-media/{id}/info；中心課表等借相簿顯示的圖（編號有前綴）改用儲存檔名查。
   const r = useApi<MediaInfo>(isMediaId(id) ? `/cover-media/${id}/info` : `/image-info?k=${encodeURIComponent(imageKey ?? "")}`);
   const info = r.data;
@@ -153,6 +156,23 @@ export function EdmInfoPanel({ id, imageKey, top = 140, onClose, onDelete }: { /
         {!info ? (r.error ? <ErrorView compact message={r.error} onRetry={r.reload} /> : <Text style={styles.v}>讀取中…</Text>) : null}
         {info ? (
           <>
+            {/* 用在哪裡（杜杜龍 2026-12-20）：永遠展開、放第一個；有權限的人按鈕寫「前往修改」 */}
+            {info.usedAt?.length ? (
+              <View style={styles.sec}>
+                <Text style={[styles.h, { paddingVertical: 6 }]}>用在哪裡</Text>
+                {info.usedAt.map((u) => (
+                  <View key={u.href + u.label} style={[styles.row, { alignItems: "center" }]}>
+                    <Text selectable style={[styles.v, SELECTABLE, { flex: 1 }]}>{u.label}</Text>
+                    {onGo ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${info.canEdit ? "前往修改" : "前往"}：${u.label}`} onPress={() => onGo(u.href)} style={[styles.btn, { minHeight: 44 }]}>
+                        <Ionicons name={info.canEdit ? "create-outline" : "arrow-forward"} size={18} color="#fff" />
+                        <Text style={styles.btnText}>{info.canEdit ? "前往修改" : "前往"}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {info.stored ? sec("status", "儲存格式與辨識狀態", <>
               {row("R2 儲存格式", `${storedFormat(info.stored)}　${size(info.stored.bytes)}`)}
               {info.kind === "image" && !info.basic ? (
