@@ -215,6 +215,7 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
 
 const setRow = (db: D1Database, id: string, status: TranscriptStatus, note: string, extra = "") => db.prepare(`UPDATE locker_transcripts SET status = ?, note = ?, updated_at = ?${extra} WHERE item_id = ?`).bind(status, note, new Date().toISOString(), id).run();
 
+const trackCache = new Map<string, Awaited<ReturnType<typeof readAudioTrack>>>();
 /**
  * 用自己的程式從影片取出第 part 段（每段 PART_SEC 秒）的聲音（杜杜龍 2026-12-20「雲頻道逐字稿改用自己的程式」）。
  * 讀不懂這個檔（不是 MP4／MOV，或聲音不是 AAC）回 null，交給 Cloudflare 影片處理；已經超過最後一段回 { end: true }。
@@ -226,8 +227,14 @@ export async function ownAudioPart(bucket: NonNullable<Env["MEDIA"]>, it: { r2_k
     const o = await bucket.get(it.r2_key, { range: { offset, length: Math.max(1, Math.min(length, size - offset)) } });
     return o ? new Uint8Array(await new Response(o.body).arrayBuffer()) : new Uint8Array();
   };
-  const track = await readAudioTrack(read, size).catch(() => null);
+  // 同一支影片一段一段轉時，目錄只讀一次（分段式影片的目錄要掃過整個檔案，杜杜龍 2026-12-20）。
+  const hit = trackCache.get(it.r2_key);
+  const track = hit ?? (await readAudioTrack(read, size).catch(() => null));
   if (!track) return null;
+  if (!hit) {
+    trackCache.set(it.r2_key, track);
+    if (trackCache.size > 3) trackCache.delete(trackCache.keys().next().value!);
+  }
   const { parts } = audioPlan(track, PART_SEC);
   if (part >= parts) return { parts, end: true };
   return { parts, audio: await extractAudioPart(read, track, part, PART_SEC) };

@@ -59,3 +59,23 @@ test("MP3：照格線切段，接起來和原檔的聲音部分一樣，伺服�
   assert.deepEqual(all, file.subarray(id3Size(new Uint8Array(file)), id3Size(new Uint8Array(file)) + all.length));
   assert.ok(file.length - id3Size(new Uint8Array(file)) - all.length < 600, "只差檔尾零頭");
 });
+
+test("分段式影片（錄影軟體、直播錄影、YouTube 聲音檔）：取出的聲音一樣正確，讀檔次數少很多（杜杜龍 2026-12-20）", { skip: !hasFfmpeg }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "frag-"));
+  const mp4 = join(dir, "f.mp4");
+  const ref = join(dir, "f.aac");
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=60", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10:duration=60", "-c:a", "aac", "-b:a", "64k", "-c:v", "mpeg4", "-movflags", "frag_keyframe+empty_moov", "-frag_duration", "500000", mp4]);
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", mp4, "-vn", "-c:a", "copy", "-f", "adts", ref]);
+  const file = readFileSync(mp4);
+  let reads = 0;
+  const read = async (o: number, l: number) => (reads++, new Uint8Array(file.subarray(o, o + l)));
+  const track = await readAudioTrack(read, file.length);
+  const scan = reads;
+  const plan = audioPlan(track, 20);
+  const parts = [];
+  for (let i = 0; i < plan.parts; i++) parts.push(await extractAudioPart(read, track, i, 20));
+  assert.deepEqual(Buffer.concat(parts), readFileSync(ref));
+  const moofs = file.toString("latin1").split("moof").length - 1;
+  assert.ok(moofs > 50, `真的是分段式（${moofs} 段）`);
+  assert.ok(scan * 4 < moofs, `讀目錄 ${scan} 次，比段數 ${moofs} 少很多`);
+});

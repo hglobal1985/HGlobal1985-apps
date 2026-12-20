@@ -475,7 +475,8 @@
 ## 影片、音檔的時間長度（杜杜龍 2026-12-16）
 - **縮圖左上角同一列＝「誰看得到」小標記＋影片長度**（`styles.tileTop`）：🌐完全公開、🔗有連結的人、🎖️寰宇白金以上、🔒只有自己（我的團隊不顯示；只有能管理的人看得到）。兩個一定並排、不可重疊（原本都放在同一個位置，鐵鍊蓋住長度只剩「19」）。
 - 檔案「⋯」選單的標題下方、單一檔案頁：**檔案大小旁邊同一列顯示長度**（幾分幾秒，`minSecText`）；大小與長度都要顯示。
-- 舊影片沒有記長度：排程 `backfillLockerDurations`（`core/mp4-duration.ts`）只讀檔頭一小段就算出長度（MP4／MOV／M4A），每 10 分鐘補 20 個、從新到舊，用 `ui_settings.locker_duration_cursor` 記進度；讀不出來的（例如 MP3）維持不顯示。
+- **影片資訊自動補齊**（杜杜龍 2026-12-20，取代原本的游標做法）：排程 `backfillLockerDurations`（`core/mp4-duration.ts` 的 `mp4Info`）只讀檔頭到目錄（moov）的幾小段，補上**長度、畫面大小（手機直拍依旋轉資訊對調寬高）、拍攝日期（影片建立時間換成台灣日期，2000 年以前或未來的不信）**。每 10 分鐘 20 個、新的先做；讀過的記 `locker_items.meta_chk = 1`（migration 0299），讀不出來的不會一直重試；**只補空著的欄位**，不蓋掉已經有的。原本「從新到舊的游標」只往舊的走，游標之後新上傳的影片永遠補不到，已廢除。儲存櫃與課程檔案下載共用。讀不出來的（例如 MP3）維持不顯示。
+- **分段式影片快速讀取**（杜杜龍 2026-12-20）：錄影軟體、直播錄影、YouTube 下載的聲音檔常是「一小段一小段」存的（每段一個 moof＋mdat），取聲音前要掃過整個檔案找每一段。`audio-extract.ts` 的 `readFragments` 一次讀 256KB 暫存，10 分鐘 750 段的測試影片讀取次數從 2,256 次降到 79 次；雲頻道逐字稿同一支影片一段一段轉時，目錄只讀一次（`ownAudioPart` 的 `trackCache`）。
 
 ## 網頁大檔分段上傳（杜杜龍 2026-12-16「可否加大上限？」）
 - Cloudflare 一次請求最多 100MB，原本網頁上傳被擋在 95MB。現在**超過 40MB 的檔案自動切成每段 40MB 分段上傳**（`POST /locker/upload/start` → `PUT /locker/upload/part` → `POST /locker/upload/complete`；`core/locker.ts` 的 `startLockerUpload`／`putLockerUploadPart`／`finishLockerUpload`），每段失敗自動再試 2 次，進度條照整個檔案算。
