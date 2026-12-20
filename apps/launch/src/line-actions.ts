@@ -7,6 +7,8 @@
  */
 import type { D1Database, Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
+import { centerDisplayName } from "./og.ts";
+import { centerShareMessage } from "./contract/ui-config.ts";
 import { deleteItems } from "./core/locker.ts";
 import { lockerCodeOf } from "./core/locker-code.ts";
 import { ensureShareNos } from "./core/locker-share-no.ts";
@@ -168,6 +170,7 @@ export function itemsLabel(items: { kind: string }[]): string {
 
 // ---------- 訊息卡片 ----------
 
+/** 按下後聊天室顯示的文字一律＝按鈕上的字（杜杜龍 2026-12-20「文字必須一致，以按鈕為準」）；display 只留給確認視窗用。 */
 type Btn = { label: string; data: string; display: string; primary?: boolean };
 /** 一張小卡片：上面幾行說明、下面幾顆按鈕（按鈕會一直留在聊天紀錄裡）。 */
 export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineMessage {
@@ -178,7 +181,7 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
       type: "bubble",
       size: "kilo",
       body: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "14px", contents: lines.map((t, i) => ({ type: "text", text: t.slice(0, 300), wrap: true, size: "sm", color: i ? "#5B7366" : "#123B2A", weight: i ? "regular" : "bold" })) },
-      footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: buttons.slice(0, 4).map((b) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.display.slice(0, 300) } })) },
+      footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", contents: buttons.slice(0, 4).map((b) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.label.slice(0, 300) } })) },
     },
   };
 }
@@ -198,7 +201,7 @@ export async function platinumBadgeOf(db: D1Database): Promise<string | null> {
   return u && /^https:\/\//.test(u) ? u : null;
 }
 const txt = (text: string, o: Record<string, unknown> = {}) => ({ type: "text", text: text.slice(0, 300), wrap: true, ...o });
-const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.display.slice(0, 300) } });
+const postBtn = (b: Btn) => ({ type: "button", style: b.primary ? "primary" : "secondary", color: b.primary ? GREEN : undefined, height: "sm", action: { type: "postback", label: b.label.slice(0, 40), data: b.data.slice(0, 300), displayText: b.label.slice(0, 300) } });
 
 /**
  * 存好之後的卡片＝「按鈕卡片」（LINE 的 Flex Message，文字＋按鈕合併成一則，減少回覆則數、不洗版；杜杜龍 2026-12-16 第三版）：
@@ -464,7 +467,9 @@ async function publishOffers(env: Env, db: D1Database, origin: string, userId: s
   // 上架成功＝純文字只放中心頁網址（方便轉傳）＋按鈕卡片（讚美、上架了什麼、收回上架；杜杜龍 2026-12-16）。
   const lines = [...offers.filter((f) => done.includes(f.id)).map((f) => `✅ ${offerTitle(f)}`), ...bad, ...extraLines];
   const title = replyText(await loadReplies(db), "edPubTitle", { 中心: offers[0]!.center_label });
-  return [textMessage(`按此開啟中心頁 👉 ${link}`), pubCard({ undoId, days, greet, lines, title })];
+  // 文字和 App 中心頁「邀請」的分享鈕同一個格式（杜杜龍 2026-12-20：設定 › 分享預設值改了，這裡自動跟著變）。
+  const msg = centerShareMessage((await loadConfig(db)).share, link, await centerDisplayName(db, offers[0]!.center_label));
+  return [textMessage(msg), pubCard({ undoId, days, greet, lines, title })];
 }
 
 /** 上架成功的按鈕卡片：綠色標題「✅ 已上架」、讚美、上架了什麼，最下面「收回上架（N天內）」。 */

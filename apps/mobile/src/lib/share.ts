@@ -2,7 +2,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
 import { withInvite } from "@/lib/invite-link";
 import { Platform, Share } from "react-native";
-import { DEFAULT_SHARE_SETTINGS, lessonShareLine, lessonShareMessage, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type ShareSharer, type UiConfig } from "@/api/client";
+import { centerShareMessage, DEFAULT_SHARE_SETTINGS, lessonShareLine, lessonShareMessage, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type ShareSharer, type UiConfig } from "@/api/client";
 
 /**
  * 分享、下載到手機的圖片一律是 JPEG（杜杜龍 2026-11-25）：相簿照片可能存成 AVIF／WebP（省空間），
@@ -82,6 +82,11 @@ export const setShareSettings = (s: UiConfig["share"]) => {
  */
 export async function shareLink(title: string, url: string, parts?: ShareParts, invite: InviteMode = false): Promise<"shared" | "copied" | "cancelled"> {
   return shareText(title, shareMessage(shareSettings, shareUrl(url, invite), parts ?? [title]));
+}
+
+/** 中心頁的「邀請」分享（杜杜龍 2026-12-20）：「新竹中心活動EDM與課表」、空一行、引導文字、網址；和 LINE 上架後的回覆同一個函式（contract 的 centerShareMessage）。 */
+export async function shareCenter(centerName: string, url: string, invite: InviteMode = false): Promise<"shared" | "copied" | "cancelled"> {
+  return shareText(centerName, centerShareMessage(shareSettings, shareUrl(url, invite), centerName));
 }
 
 /** 課程卡分享的名稱段落：系列（未分類不列）- 課程名稱。 */

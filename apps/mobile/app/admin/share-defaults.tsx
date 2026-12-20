@@ -109,6 +109,7 @@ export default function ShareDefaultsScreen() {
           {input("名稱之間的分隔符號", "例如「 - 」（前後空白也會保留）", s.nameSeparator, (v) => set("nameSeparator", v))}
           {input("沒有任何名稱時的第一行", "例如首頁的邀請，沒有卡片、區塊、教材名稱時用這一行", s.emptyLine, (v) => set("emptyLine", v))}
           {input("網址前的引導文字", "自成一行，放在第一行（空一行後）與網址中間", s.linkLead, (v) => set("linkLead", v))}
+          {input("中心頁分享的第一行", "{中心} 會換成中心名稱。中心頁「邀請」的分享鈕和 LINE 上架中心 EDM／課表後的回覆，都用這一行（改這裡兩邊一起變）", s.centerShareLine, (v) => set("centerShareLine", v), { placeholder: "{中心}活動EDM與課表" })}
         </Card>
       </Section>
 
