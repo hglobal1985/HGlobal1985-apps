@@ -51,7 +51,7 @@
 - 瀏覽權限最上層分兩種：**寰宇夥伴**、**非寰宇**（訪客＋登入但不是寰宇夥伴的會員；判斷用中央的 `session.hglobal`，超級管理員不受限）。
 - 非寰宇只能**使用**（播放、下載、點開大圖）符合任一項的內容：主辦單位（預設「安麗公司」）、專區（預設安麗品牌館、安麗官方資源；清單沒設專區算安麗官方資源）、系列（預設寰宇文化、美力之星）。可以用的內容**仍照課程自己的獎銜與報名規則**。
 - 其他內容照樣看得到標題、清單、課程詳細頁，但鎖住並寫原因：訪客「請先註冊登入」、非寰宇會員「本內容只限寰宇夥伴瀏覽」（文字唯一一份：`contract/ui-config.ts` 的 `GATE_GUEST_TEXT`／`GATE_MEMBER_TEXT`）。被擋的課不顯示報名鈕。
-- 中心卡的課表、EDM、中心封面照片：小圖看得到，點了不放大、跳原因；課表圖下方直接寫原因（設定「中心大圖」可關）。
+- ~~中心卡的課表、EDM、中心封面照片：小圖看得到，點了不放大、跳原因~~ **已撤銷（杜杜龍 2026-12-20）：中心的課表、EDM、封面照片，訪客與所有會員都能自由放大瀏覽**（後端 `ui-config.ts` 讀設定時 `centerArt` 一律 false，舊設定值不採用；設定頁「中心大圖」那格保留顯示、灰色不能勾並寫原因）。課程本身的播放、下載、獎銜與報名限制照舊。
 - 例外：課程管理者、本人分享的課不受限。
 - 設定頁：設定 › 人員與權限 › **非寰宇可瀏覽內容**（`app/admin/content-gate.tsx`，存在 `ui_config.app.contentGate`；上方規則說明、下方可改總開關、主辦單位、專區、系列、中心大圖）。
 - 程式：後端判斷全部在 `apps/launch/src/core/content-gate.ts`（`gateAllows`／`gated`／`gateLinesOf`／`loadGate`），接在 `lockStateOf`、`courseDetail`、`summarize`（清單的 `gateLines`）、`canWatch`（播放擋下回 401/403 並帶原因）、語意搜尋的中心大圖；前端 `lock-reason.ts`（`lockReason`／`canWatchCourse`／`unlockLabel`）、課程頁 `maskLines`、`features/courses/art-gate.ts`（`useArtGate`，中心大圖），共用相簿 `CoverAlbum` 的 `blocked`。
