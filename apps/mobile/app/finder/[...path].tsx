@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { type AlbumResolved } from "@/api/client";
@@ -23,6 +23,8 @@ export default function AlbumPathRoute() {
   const solo = data?.kind === "locker" && data.listed === false && !!data.owner;
   useEffect(() => {
     if (!data || ready) return;
+    // 食譜已搬出相簿（杜杜龍 2026-12-20「皇后鍋食譜」）：舊的食譜網址轉到 /recipes。
+    if (data.group === "recipe") return void router.replace("/recipes" as never);
     if (!solo) {
       if (data.kind !== "none") {
         // 相簿頁從「上次位置」開場：把網址指到的位置當成上次位置；儲存櫃再記下要從哪個資料夾開始。
