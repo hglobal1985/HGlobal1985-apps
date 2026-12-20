@@ -437,6 +437,8 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   }
   // 獎銜沒填：存檔當下寫入分享者目前的獎銜，之後升階也不再變（杜杜龍 2026-12-11，core/sharers.ts fillLessonRanks）。失敗不影響存檔。
   if (cur.kind !== "section") await import("./sharers.ts").then((m) => m.fillLessonRanks(ctx.db, ctx.env, [id])).catch(() => 0);
+  // 完整版影片的上台者＝主持人（杜杜龍 2026-12-21，lessons.sharer_role＝'host'，以後可篩選主持人）。
+  await ctx.db.prepare("UPDATE lessons SET sharer_role = 'host' WHERE id = ? AND is_full = 1 AND sharer_role IS NOT 'host'").bind(id).run();
   const row = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
   return { ok: true, mediaType: row?.media_type, mediaRef: row?.media_ref };
 }

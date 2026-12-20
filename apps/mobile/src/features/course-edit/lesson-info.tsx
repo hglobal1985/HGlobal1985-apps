@@ -491,33 +491,7 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
           </View>
         ) : null}
       </FormBlock>
-      <FormBlock collapsible title={value.noSharer ? "上台者（無）" : `上台者（${sharerCount} 位）`}>
-        <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
-        {value.noSharer ? null : (
-          <>
-        <SharerList
-          rankOptions={rankOptions}
-          list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle }, ...value.extras]}
-          onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", extras: l.slice(1) })}
-          ptitles={value.profileTitles}
-          syncs={value.rankSync}
-          onSync={(who, on) => {
-            const k = nameKeyOf(who.trim());
-            const next = { ...value.rankSync };
-            if (on && k) next[k] = who.trim();
-            else delete next[k];
-            set({ rankSync: next });
-          }}
-          // 改職稱＝改這個人的資料：記下來存檔時寫。這則教材上手動填的職稱不在這裡清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
-          // 前端先清、後端沒寫成就整個不見）；由後端確定寫進這個人的資料後才清（core/keywords.ts updateLesson）。
-          onProfileTitle={(who, t) => {
-            const k = nameKeyOf(who.trim());
-            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } } });
-          }}
-        />
-          </>
-        )}
-      </FormBlock>
+      <SharerFields value={value} onChange={onChange} />
       <FormBlock collapsible title="活動日期">
         <View style={{ gap: space.xs }}>
           <View style={styles.dateHead}>
@@ -565,3 +539,49 @@ const styles = StyleSheet.create({
   box: { borderWidth: 2, borderRadius: radius.lg, padding: space.md, gap: space.md },
   input: { minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md },
 });
+
+/**
+ * 上台者區塊（全站共用，杜杜龍 2026-12-21 抽出來）：教材編輯面板、完整版影片編輯面板都用這一份。
+ * label＝區塊名稱（完整版影片用「上台者（主持人）」，上台者存成主持人身分）。
+ */
+export function SharerFields({ value, onChange, label = "上台者" }: { value: LessonInfo; onChange: (v: LessonInfo) => void; label?: string }) {
+  const rankOptions = useRankOptions();
+  const set = (p: Partial<LessonInfo>) => onChange({ ...value, ...p });
+  const sharerCount = value.noSharer ? 0 : [value.sharer, ...value.extras.map((x) => x.name)].filter((x) => x.trim()).length;
+  return (
+      <FormBlock collapsible title={value.noSharer ? `${label}（無）` : `${label}（${sharerCount} 位）`}>
+        <Check label="無上台者" value={value.noSharer} onChange={(v) => set(v ? { noSharer: true, sharer: "", sharerRank: "", sharerTitle: "", extras: [] } : { noSharer: false })} />
+        {value.noSharer ? null : (
+          <>
+        <SharerList
+          rankOptions={rankOptions}
+          list={[{ name: value.sharer, rank: value.sharerRank, title: value.sharerTitle }, ...value.extras]}
+          onChange={(l) => set({ sharer: l[0]?.name ?? "", sharerRank: l[0]?.rank ?? "", sharerTitle: l[0]?.title ?? "", extras: l.slice(1) })}
+          ptitles={value.profileTitles}
+          syncs={value.rankSync}
+          onSync={(who, on) => {
+            const k = nameKeyOf(who.trim());
+            const next = { ...value.rankSync };
+            if (on && k) next[k] = who.trim();
+            else delete next[k];
+            set({ rankSync: next });
+          }}
+          // 改職稱＝改這個人的資料：記下來存檔時寫。這則教材上手動填的職稱不在這裡清（杜杜龍 2026-12-13 陳禎芬職稱遺失：
+          // 前端先清、後端沒寫成就整個不見）；由後端確定寫進這個人的資料後才清（core/keywords.ts updateLesson）。
+          onProfileTitle={(who, t) => {
+            const k = nameKeyOf(who.trim());
+            set({ profileTitles: { ...value.profileTitles, [k]: { name: who.trim(), title: t } } });
+          }}
+        />
+          </>
+        )}
+      </FormBlock>
+  );
+}
+
+/** 完整版影片只送上台者相關欄位（標題、日期等不動）。 */
+export function sharerOnlyBody(v: LessonInfo, course: CourseDetail, lesson: Lesson): Record<string, unknown> {
+  const all = lessonInfoBody(v, course, lesson);
+  const keep = ["sharer", "sharerRank", "sharerTitle", "extraSharers", "sharerProfiles", "sharerRanks"];
+  return Object.fromEntries(Object.entries(all).filter(([k]) => keep.includes(k)));
+}
