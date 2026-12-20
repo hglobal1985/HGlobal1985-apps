@@ -105,7 +105,7 @@ test("會員編號：customized 為 false 時畫面留空；編號欄已移除�
   setCentralFetch((url) => {
     const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
     if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
-    if (url.endsWith("/v1/me/profile")) return ok({ fields: { legal_name: { value: "王小明" }, job_title: { value: "老師" }, member_number: { value: [{ country: "TW", number: "TW0112342" }], ...(customized === undefined ? {} : { customized }) } }, info: {} });
+    if (url.endsWith("/v1/me/profile")) return ok({ fields: { legal_name: { value: "王小明" }, job_title: { value: "老師" }, contact_email: { value: "ming@gmail.com" }, member_number: { value: [{ country: "TW", number: "TW0112342" }], ...(customized === undefined ? {} : { customized }) } }, info: {} });
     if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } });
     if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "none", label: "無" }, { value: "gold", label: "金章" }] }]);
     if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: "m_n", roles: [], hglobal_verified: false, center: null });
@@ -125,4 +125,31 @@ test("會員編號：customized 為 false 時畫面留空；編號欄已移除�
   forgetMember("m_n");
   assert.equal((await view()).memberNumber, "0112342");
   assert.deepEqual((await me("?fresh=1")).profileMissing ?? [], []);
+});
+
+test("Email（杜杜龍 2026-12-20）：安麗事業經營者沒有真 Email 才提醒；登入信箱算有、Apple 代轉信箱不算", async () => {
+  let profile: Record<string, unknown> = {};
+  setCentralFetch((url) => {
+    const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
+    if (url.endsWith("/oauth/jwks")) return ok({ keys: [jwk] });
+    if (url.endsWith("/v1/me/profile")) return ok(profile);
+    if (url.endsWith("/v1/me/amway")) return ok({ enabled: true, fields: { education_system: { value: "寰宇" }, education_center: { value: "台北 100" }, rank: { value: "gold" }, upline_platinum: { value: "王大明" }, upline_diamond: { value: "李小華" } } });
+    if (url.endsWith("/v1/amway/field-definitions")) return ok([{ key: "rank", options: [{ value: "gold", label: "金章" }] }]);
+    if (url.endsWith("/v1/eligibility/context")) return ok({ member_id: "m_e", roles: [], hglobal_verified: false, center: null });
+    if (url.includes("/v1/vocab/suggestions")) return ok({ suggestions: [] });
+    return Promise.resolve(new Response("{}", { status: 404 }));
+  });
+  const env: Env = { DB: createTestDb() };
+  await env.DB.prepare("INSERT INTO member_profiles (sub, identity_at) VALUES (?, datetime('now'))").bind("m_e").run();
+  const base = { legal_name: { value: "王小明" }, job_title: { value: "老師" } };
+  const gaps = async (p: Record<string, unknown>) => {
+    profile = p;
+    forgetMember("m_e");
+    const auth = { headers: { authorization: `Bearer ${token("m_e")}` } };
+    return ((await (await handleApi(new Request("https://learn.test/api/v2/me?fresh=1", auth), env)).json()) as { member: Member }).member.profileMissing ?? [];
+  };
+  assert.deepEqual(await gaps({ fields: base, info: {} }), ["Email"]);
+  assert.deepEqual(await gaps({ fields: { ...base, contact_email: { value: "x@privaterelay.appleid.com" } }, info: {} }), ["Email"]);
+  assert.deepEqual(await gaps({ fields: base, info: { google_email: "ming@gmail.com" } }), []);
+  assert.deepEqual(await gaps({ fields: { ...base, contact_email: { value: "ming@yahoo.com.tw" } }, info: {} }), []);
 });
