@@ -42,9 +42,10 @@ export async function retryFailedCovers(db: D1Database): Promise<void> {
  */
 export async function renderDocCovers(env: Env, o: { limit?: number; budgetMs?: number; shot?: CoverShot } = {}): Promise<{ done: number; failed: number }> {
   const db = env.DB;
-  const shot = o.shot ?? (env.BROWSER ? browserShot(env) : null);
-  if (!shot || !env.MEDIA) return { done: 0, failed: 0 };
   const until = Date.now() + (o.budgetMs ?? 60_000);
+  const vid = await renderVideoCovers(env, { limit: o.limit ?? 5, until });
+  const shot = o.shot ?? (env.BROWSER ? browserShot(env) : null);
+  if (!shot || !env.MEDIA) return vid;
   const { results } = await db
     .prepare(`SELECT b.hash, b.r2_key AS key, MIN(i.name) AS name ${BASE_SQL} AND b.cover_srv IN (0, -1) GROUP BY b.hash ORDER BY b.cover_srv DESC, MAX(i.created_at) DESC LIMIT ?`)
     .bind(FM_OWNER, o.limit ?? 5)
@@ -81,6 +82,50 @@ export async function renderDocCovers(env: Env, o: { limit?: number; budgetMs?: 
     }
   } finally {
     await shared.browser?.close().catch(() => undefined);
+  }
+  return { done: done + vid.done, failed: failed + vid.failed };
+}
+
+/**
+ * 影片自動縮圖（杜杜龍 2026-12-20「這些影片檔都沒有縮圖，未來類似的情況也都要自動加上縮圖，不要讓我手動」）。
+ * 原因：上傳時的縮圖是上傳者的瀏覽器做的；從手機 App、課程編輯上傳，或瀏覽器讀不了那支影片時，就會沒有縮圖。
+ * 做法：還沒有縮圖的課程檔案下載影片，由伺服器用 Cloudflare 影片處理（env.VIDEO，mode=frame）擷取第 1 秒（太短就第 0 秒）存成縮圖；
+ * 跟文件背景封面同一個佇列、排程與「現在就做」，記錄一樣用 file_blobs.cover_srv。
+ * 限制：Cloudflare 影片處理只收 100MB 以內、10 分鐘以內的影片（最適合 H.264 的 mp4）；做不到的失敗兩次就不再試，維持影片圖示。
+ * （雲端瀏覽器沒有 H.264 解碼器，不能用來擷取 mp4 畫面，2026-12-20 實測。）
+ */
+export const VIDEO_COVER_MAX = 100 * 1024 * 1024;
+async function renderVideoCovers(env: Env, o: { limit: number; until: number }): Promise<{ done: number; failed: number }> {
+  const db = env.DB;
+  if (!env.VIDEO || !env.MEDIA) return { done: 0, failed: 0 };
+  const { results } = await db
+    .prepare(`SELECT b.hash, b.r2_key AS key FROM locker_items i JOIN file_blobs b ON b.hash = i.blob_hash WHERE i.owner_sub = ? AND i.kind = 'video' AND b.thumb_key IS NULL AND b.cover_srv IN (0, -1) AND b.bytes <= ? GROUP BY b.hash ORDER BY b.cover_srv DESC, MAX(i.created_at) DESC LIMIT ?`)
+    .bind(FM_OWNER, VIDEO_COVER_MAX, o.limit)
+    .all<{ hash: string; key: string }>();
+  let done = 0;
+  let failed = 0;
+  for (const r of results) {
+    if (Date.now() > o.until) break;
+    let jpg: ArrayBuffer | null = null;
+    for (const time of ["1s", "0s"]) {
+      const obj = await env.MEDIA.get(r.key);
+      if (!obj) break;
+      try {
+        const res = await env.VIDEO.input(obj.body as ReadableStream<Uint8Array>).transform({ width: 960, fit: "scale-down" }).output({ mode: "frame", time, format: "jpg" }).response();
+        const buf = res.ok ? await res.arrayBuffer() : null;
+        if (buf && buf.byteLength > 12) { jpg = buf; break; }
+      } catch (e) {
+        console.error("video cover", r.hash.slice(0, 8), time, e instanceof Error ? e.message.slice(0, 200) : "error");
+      }
+    }
+    if (!jpg) {
+      await db.prepare("UPDATE file_blobs SET cover_srv = cover_srv - 1 WHERE hash = ?").bind(r.hash).run();
+      failed++;
+      continue;
+    }
+    await setBlobThumb(env, db, r.hash, jpg);
+    await db.prepare("UPDATE file_blobs SET cover_srv = 1 WHERE hash = ?").bind(r.hash).run();
+    done++;
   }
   return { done, failed };
 }

@@ -699,3 +699,33 @@ test("文件內容讀字：每一頁的字＋插圖讀字（同一張圖只讀�
   await readDocPages(env, { reader: bad });
   assert.equal((await call<LockerItemPage>("GET", `/locker/item/${q.id}`, admin)).data.docText?.status, "failed");
 });
+
+test("影片自動縮圖：沒有縮圖的課程檔案下載影片由伺服器擷取畫面；已有縮圖的不動、做不到的失敗兩次不再試（杜杜龍 2026-12-20）", async () => {
+  const { env, r2, call, login, upload } = setup();
+  const admin = await login("demo-admin");
+  const v = (await upload(admin, bytes("影片A"), { name: "講座.mp4", mime: "video/mp4" })) as { id: string };
+  const jpg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 0xff, 0xd9]);
+  const times: string[] = [];
+  let broken = false;
+  env.VIDEO = {
+    input: () => ({
+      transform: () => ({ output: (o: { time?: string }) => ({ response: async () => (times.push(o.time ?? ""), broken ? new Response("bad", { status: 415 }) : new Response(jpg.slice())) }) }),
+      output: () => ({ response: async () => new Response("") }),
+    }),
+  };
+  const noShot = async () => { throw Error("不該叫雲端瀏覽器"); };
+  assert.deepEqual(await renderDocCovers(env, { shot: noShot }), { done: 1, failed: 0 });
+  assert.deepEqual(times, ["1s"], "擷取第 1 秒");
+  const it = await env.DB.prepare("SELECT thumb_key FROM locker_items WHERE id = ?").bind(v.id).first<{ thumb_key: string }>();
+  assert.ok(it?.thumb_key && r2.objects.has(it.thumb_key), "縮圖存進去了");
+  const page = await call<{ item: { coverReady?: boolean } }>("GET", `/locker/item/${v.id}`, admin);
+  assert.equal(page.data.item.coverReady, undefined, "影片照常加暗色，播放鈕看得清楚");
+  assert.deepEqual(await renderDocCovers(env, { shot: noShot }), { done: 0, failed: 0 }, "已有縮圖的不再做");
+  broken = true;
+  await upload(admin, bytes("影片B 壞掉"), { name: "壞掉.mov", mime: "video/quicktime" });
+  times.length = 0;
+  assert.deepEqual(await renderDocCovers(env, { shot: noShot }), { done: 0, failed: 1 });
+  assert.deepEqual(times, ["1s", "0s"], "第 1 秒不行再試第 0 秒");
+  await renderDocCovers(env, { shot: noShot });
+  assert.deepEqual(await renderDocCovers(env, { shot: noShot }), { done: 0, failed: 0 }, "失敗兩次不再自動試");
+});
