@@ -201,6 +201,9 @@ export function ChatHome() {
       setBusy(false);
     }
   };
+  // AI助理(LINE)：這次打開過就先把紅色泡泡歸零（下面 unreadOf 用）。一定要放在「沒登入就提早 return」之前：
+  // hook 放在提早 return 後面，登入／登出的瞬間 hook 數量會變，整頁閃「這個畫面暫時出了點問題」（杜杜龍 2026-12-21 回報）。
+  const lineSeen = useRef(false);
   if (!member)
     return (
       <Screen noPull>
@@ -209,7 +212,6 @@ export function ChatHome() {
     );
 
   // AI助理(LINE)：後端帶回沒看過的網址則數（杜杜龍 2026-12-20 紅色泡泡）；這次打開過就先歸零，等清單下次更新再以伺服器為準。
-  const lineSeen = useRef(false);
   if (tab === "line") lineSeen.current = true;
   const unreadOf = (t: ChatTab) => (t === "system" ? systemUnread : t === "comment" ? commentUnread : t === "line" ? (lineSeen.current ? 0 : (home?.line ?? 0)) : (home?.unread[t] ?? 0));
   const firstIds = new Set(home?.convs.map((v) => v.id));
