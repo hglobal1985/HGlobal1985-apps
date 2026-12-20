@@ -49,6 +49,7 @@
 - 全站所有下拉都用同一個 `Dropdown`（`packages/ui/src/ui/dropdown.tsx`，`Select` 也是它）：展開的選項一律「蓋在上層」，不可把下面的內容往下推（舊的 `flow` 推擠版已改成浮層，`flow` 只剩「整欄寬度」的意思）。依螢幕剩餘空間自動往下或往上，最高 300，超過可捲動。
 - 在面板／清單裡使用時，外層容器要給 `zIndex`（例如 20），否則下面的卡片會蓋住選項（小屋、排行的 `CoursePicker` 即是）。新增任何下拉不可另做。
 - **所有高危險動作都要手動輸入 ok（杜杜龍 2026-12-04 永久規定，延伸 11-28）**：高危險＝刪除（教材、區塊、課表、公告、食譜、書架、清單、照片影片、品牌 Logo、底圖…）、清除、永久、還原預設、移除權限（審核人員、小編、職務）、大量改資料（重新抽選、重新壓縮）、繳費紀錄刪除、刪帳號。一律用**既有的共用模組** `confirmDanger()`（或 `confirmSheet({ …, danger: true, typeOk: true })`，在 `packages/ui/src/features/confirm.tsx`，行動大學與繳作業系統共用），不要另做元件。自動把關：`apps/mobile/scripts/check-danger-confirm.mjs`（接在 `npm run typecheck` 後面）會檢查確認視窗標題含「刪除／清除／永久／還原」卻沒有 typeOk 的呼叫，違反就失敗；真的低風險的例外要在該行上一行寫 `// danger-ok: 原因`。刪除「有內容的區塊」（裡面有教材或照片）同樣要輸入 ok，空區塊與沒有東西的刪除維持一般確認。
+- **例外：看圖畫面驚嘆號裡的「刪除這張照片」不用輸入 ok（杜杜龍 2026-12-20 指定取消）**：`packages/ui/src/features/courses/lightbox.tsx` 改用 `confirmAsk`（一般確認：按「刪除」就刪），上一行寫 `// danger-ok:` 讓自動把關放行。其他高危險動作仍照上面規定輸入 ok。
 - **上拉選單的日期用窄字體、強制一列（杜杜龍 2026-12-04）**：`SheetRow` 的 `fitTitle`／`fitSubtitle` 會把標題／副標題強制一列並改用 `NARROW_FONT`（Arial Narrow［macOS、iOS 內建］→ Roboto Condensed／sans-serif-condensed［Android 內建］→ Avenir Next Condensed → 一般無襯線），只用在日期這類數字文字；退回一般字體時最多才縮 15%。日期用半形「~」不加空白（全形「～」很寬）。要改窄字體清單只改 `packages/ui/src/ui/sheet-row.tsx` 的 `NARROW_FONT`。
 - **日期顯示全站同一套（杜杜龍 2026-12-04）**：日期文字一律用 `narrowDate()`（全形「～」→ 半形「~」）＋ `NARROW` 窄字體樣式（都從 `@/ui` 匯入，定義在 `sheet-row.tsx`）。已套用：上拉選單、清單列的日期標籤（`MetaLine`，含搜尋結果與中心清單）、搜尋結果單元列。新增任何顯示日期的列不可另寫。
 
@@ -232,3 +233,5 @@
 
 ## 標題列下緣陰影不可疊到主分頁（杜杜龍 2026-12-19）
 - 根版面的 `TopBarShadow`（`packages/ui/src/ui/top-bar.tsx`）只給有堆疊標題列的頁面；底部選單的主分頁要列在 `TAB_ROOTS`。新增底部主分頁時一定要加進去（「搜尋」分頁漏加，至尊模式搜尋框中間多一條灰色陰影）。
+
+- **一句話提示取消文字自動縮小（杜杜龍 2026-12-20，`ui/flash-notice.tsx`，取代上面「文字依字數自動縮小」）**：標題固定 18、說明固定 13，不再依字數縮小；卡片寬度維持 190 不變，字多就換行、卡片高度往下長（最矮仍是 184）。

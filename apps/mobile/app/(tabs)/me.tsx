@@ -45,7 +45,7 @@ export default function MeScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const back = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
   const config = useApi<AppConfig>("/config");
-  const gate = useProfileGate(member);
+  const gate = useProfileGate(member, false); // 只有「我」頁自動彈出（杜杜龍 2026-12-20）；這裡只保留點名片手動打開
   // 「會員職務指派」入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）。
   const staffAccess = useApi<{ available: boolean }>(member ? "/staff-roles/access" : null);
   // 「我負責的會員」入口：先問中央自己是不是協助窗口（串接指令 2026-12-09.1；任何非 200 都當不是）。
@@ -151,6 +151,8 @@ export default function MeScreen() {
           )}
           <ListRow icon="chatbox-ellipses-outline" title="字幕設定" subtitle="CC 字幕的大小、顏色、字體、底色、框線，三種範本一按套用" onPress={() => router.push("/settings/captions")} />
           {/* 我的關鍵字庫（杜杜龍 2026-12-20）：只有登入會員本人看得到、改得到。 */}
+          {/* 我的獎章樣式（杜杜龍 2026-12-20：從「帳號」搬到「顯示」，它是畫面顯示的設定）。 */}
+          {member && !member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇你看到的獎章圖版本（只有自己看得到）" onPress={() => router.push("/settings/badge-set")} /> : null}
           {member ? <ListRow icon="book-outline" title="我的關鍵字庫" subtitle="改自己逐字稿時學到的專有名詞，自動套用在你上傳的檔案" onPress={() => router.push("/settings/my-glossary" as Href)} /> : null}
         </Card>
       </Section>
@@ -165,7 +167,6 @@ export default function MeScreen() {
             {!member.demo ? <IdentitySettingRow /> : null}
             {/* 通知設定（杜杜龍 2026-12-15：從通知頁右上角的齒輪搬到這裡）。 */}
             <ListRow icon="notifications-outline" title="通知設定" subtitle="手機通知與 Email" onPress={() => router.push("/settings/notifications")} />
-            {!member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇你看到的獎章圖版本（只有自己看得到）" onPress={() => router.push("/settings/badge-set")} /> : null}
             {features.deleteAccount ? <ListRow icon="trash-outline" title="刪除帳號" subtitle="刪除你在所有寰宇 App 的帳號與資料" onPress={removeAccount} /> : null}
           </Card>
         </Section>

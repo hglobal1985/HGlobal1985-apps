@@ -1,4 +1,5 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
+import "@/lib/resume-snapshot"; // 縮小 App 被系統回收後重新開啟：放回原本的資料、捲動位置、影片（杜杜龍 2026-12-20；要早於任何畫面讀資料）
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";

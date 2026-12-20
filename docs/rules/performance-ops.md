@@ -168,3 +168,27 @@
 - 網頁每一頁都帶 `apple-touch-icon`（`embed-static.mjs` 補上），圖檔在 `apps/mobile/public/apple-touch-icon.png`。
 - 另外放一份 `apple-touch-icon-precomposed.png`（內容相同）：iPhone 抓不到標籤指定的圖時，會改抓這兩個固定網址；兩個都抓不到才自己用標題第一個字（「寰」）做圖示。
 - 綠底「寰」字＝加入當下 iPhone 沒抓到圖（多半是網路不穩），刪掉重新加入即可；換圖示時兩個檔案要一起換。
+
+## 縮小 App 再回來，停在原本的地方（杜杜龍 2026-12-20 安卓桌面 App 實測）
+- **原因**：手機記憶體不夠時，系統會回收背景的網頁；回來時瀏覽器只能重新開同一個網址（不是我們的程式在重新整理）。所以要靠「縮小前先存、重新開啟時放回」。
+- **唯一模組**：`apps/mobile/src/lib/resume-snapshot.web.ts`（在 `app/_layout.tsx` 最前面載入；App 原生版是空的）。畫面被蓋住（`visibilitychange` hidden、`pagehide`）時存進 `sessionStorage` 的 `hg-resume`：
+  1. 最近用過的資料（`client.ts` 的 `dumpApiCache`，最多約 2.5MB）→ 開啟時 `hydrateApiCache` 放回快取（時間記成很久以前），畫面直接顯示上次的內容、不出現讀取動畫，背景照常抓最新的。
+  2. 每個捲動區塊的位置（用畫面結構位置記）→ 內容畫出來後捲回原位，最多等 6 秒；使用者一摸畫面就停。
+  3. 播放器（影片、YouTube、聲音檔、第幾秒、是不是小視窗）→ `engine.restore()` 放回，**停在原本的秒數、不自動播放**（`engine.restoring()` 時 `attach` 不自動播、YouTube 嵌入網址 `autoplay=0`），按播放就接著看。
+- 只在「同一個網址、12 小時內」且是被回收後重新開啟（`document.wasDiscarded`）或重新整理時才放回。**下拉重新整理會先清掉 `hg-resume`**（`packages/ui/src/lib/web-pull-refresh.ts`），拿到的一定是全新的。不碰任何登入憑證的鍵。
+- 新增會讀資料的畫面不用另外處理（走 `useApi` 就自動有）。
+
+## 雲頻道 YouTube 縮小改播聲音檔：聲音檔晚到也要接上（杜杜龍 2026-12-20）
+- 雲頻道 YouTube 做過逐字稿的，伺服器取得的聲音檔永久保存在 `yt_audio_files`（`locker-transcribe.ts` 的 `bindYtAudio`，不刪），檔案頁回傳 `bgAudio`，縮小時播放器改播它（和課程教材同一套 `ytToBackground`）。不是 YouTube 的影片照舊用自己的通知欄背景播放。
+- 修正：`locker-item-page.tsx` 的播放軌要跟著 `data.bgAudio` 更新；正在播同一支時拿到聲音檔，交給 `engine.request` 補上（`engine.web.ts` 同一支不重新載入，只補 `bgAudio` 並 `prepareBgAudio`）。以前頁面先用舊資料畫出、或逐字稿剛做好時，播放器拿不到聲音檔，縮小就沒聲音。
+
+## 縮小再回來：長期記憶（杜杜龍 2026-12-20 錄影回報後指示「不管縮小過多久都要回到同一頁、同位置、同狀態」）
+- 安卓的主畫面 App 常常不是被「回收」，而是整個重新開啟（出現大圖示、從首頁開始），分頁暫存（sessionStorage）會不見。
+- 所以縮小時另外存一份**沒有期限**的長期記憶：`localStorage` 的 `hg-resume-app`（網址、捲動位置、播放器，很小）＋ IndexedDB `hg-resume-cache`（資料快取）。
+- 只有「裝到主畫面的 App、從首頁全新開啟」才用它（長期記憶也只有主畫面 App 才存）：網頁最開頭的小程式（`embed-static.mjs` 的 `hg-resume-go`，一定要早於路由讀網址）直接換到縮小時那一頁（首頁留在上一頁），放回位置與播放器（停在原秒數、不自動播放）。瀏覽器分頁與分享連結照網址開。
+- 程式唯一一份：`apps/mobile/src/lib/resume-snapshot.web.ts`。不可把登入憑證放進這份記憶，也不可用 `.clear()` 清它。
+
+### 縮小後第一次回來整片白、點了沒反應（杜杜龍 2026-12-20）
+- `lib/resume-snapshot.web.ts` 的 `watchResume`：回到畫面先碰一下整頁透明度逼瀏覽器重畫；2 秒內畫面沒更新再碰一次，再 1.5 秒仍卡住就先存好「現在的樣子」後自動重新載入（回到同一頁同一位置；同一分鐘最多一次）。
+- 回來後超過 1.5 秒才有畫面（`resume_slow`）或卡住（`resume_stall`）都送前台錯誤回報（`/client-errors`），每週檢查時看有沒有出現、出現在哪一頁。
+- YouTube 背景聲音：YouTube 自己開始播（自動播放、點影片本身）也設定「想播放」並準備背景聲音檔；聲音檔晚到時正在播也馬上準備；每支聲音檔各準備一次（`engine.web.ts` 的 `unlockBgAudio`）。原本只有按我們的播放鈕才準備，所以第一次縮小聲音就停。

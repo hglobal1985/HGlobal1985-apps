@@ -372,6 +372,16 @@ async function finish(params: URLSearchParams, pending: Pending): Promise<void> 
   } catch {
     /* 記不住就算了 */
   }
+  signedInAt = Date.now();
+}
+
+/**
+ * 剛登入／剛註冊（杜杜龍 2026-12-20）：登入完成的那一刻不要馬上彈出「完善個人資料」，
+ * 等會員之後自己點進「我」頁才提醒。回傳「是不是剛在 15 秒內登入完成」。
+ */
+let signedInAt = 0;
+export function justSignedIn(): boolean {
+  return Date.now() - signedInAt < 15_000;
 }
 
 /** Web：在 /auth/done 讀取 fragment 完成登入，回傳登入前的頁面。 */
