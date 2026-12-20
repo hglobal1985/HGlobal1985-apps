@@ -6,7 +6,7 @@ import { AppState, Platform } from "react-native";
 import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
-import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, webSsoLogout } from "@/api/central";
+import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWithGoogle, signOutCentral, webSsoCheck, webSsoCheckDue, onCentralMemberChanged } from "@/api/central";
 import { api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
 /**
@@ -120,7 +120,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const r = await handleWebSsoReturn(m?.sub ?? null);
           if (r.changed) m = known(await fetchMember());
           setSsoNext(r.next);
-        } else if (!m && (await webSsoCheck())) return "redirecting";
+        } else if (!m) {
+          // 本機沒有登入：先在背景問中央「這個瀏覽器還記得誰」（串接指令 2026-12-20.3）；記得就直接登入，不離開頁面。
+          const r = await webSsoCheck();
+          if (r === "redirecting") return "redirecting";
+          if (r === "restored") m = known(await fetchMember());
+        }
         // 已經登入：不再每開一個分頁就跳去會員中心檢查（杜杜龍 2026-11-21：以前每次都整頁重新載入一次）。
         // 在會員中心登出所有裝置時，這裡的登入憑證會在下次換發時失效、自動變成未登入。
       }
@@ -142,6 +147,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMember(m);
     invalidate();
   }, [invalidate]);
+  // 帳號被管理員合併：換 Token 時發現會員編號變了，重新讀會員資料（不登出）。
+  useEffect(() => onCentralMemberChanged(() => void reloadMember()), [reloadMember]);
   const memberSub = member?.sub;
   setFeatureTrackSignedIn(!!memberSub);
   // 記住這次的會員（下次開 App 先顯示）；登入檢查確定沒登入才清掉。
@@ -227,11 +234,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (member?.demo) await api("POST", "/auth/logout").catch(() => undefined);
     else {
       await signOutCentral(true); // 「登出所有 App」：中央會結束這位會員所有 App、所有裝置與會員中心網站的登入
-      if (Platform.OS === "web") {
-        await saveToken(null);
-        webSsoLogout("/me"); // 登出這個瀏覽器的所有 App
-        return;
-      }
+      // 網頁版：登出時已帶 Cookie 呼叫中央，中央會一起忘掉這個瀏覽器，不必再整頁跳去會員中心（串接指令 2026-12-20.3）。
     }
     await saveToken(null);
     setMember(null);

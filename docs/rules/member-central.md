@@ -699,3 +699,13 @@
   - 合併不能復原：一律用 `confirmDanger()`，要打字輸入 ok。
   - 這一頁放進設定頁功能總表 `features/settings/menu.ts`，並登記權限總表 `PERM_PAGES`；建議和「人名簿／分享者綁定」放在同一組分頁。
 - 會員帳號本身的合併（登入方式掛到同一個會員）在中央會員系統做；行動大學負責把自己資料庫裡的內容搬到保留下來的那個帳號。
+
+## 串接指令 2026-12-20.3：登入永久保留（三、30／三、31，檢查清單 89、90）
+- 網頁版呼叫中央 `/v1/auth/` 開頭的網址一律帶 Cookie（`central()` 裡的 `authCookie`），其他網址不帶；手機 App 不變。
+- 本機沒有登入憑證時，先在背景 `POST /v1/auth/sso/restore`（`webRestore()`）：中央記得就直接登入、不離開頁面；中央說沒有就顯示未登入；**只有連不上才**退回舊的整頁 `/auth/sso/check`，兩者不同時做。
+- 換發憑證收到 401 `invalid_refresh` 時，清除前先試一次 restore，成功就繼續登入。連不上（網路、逾時、5xx、429）一律保留登入。
+- 長期憑證另外存一份在 IndexedDB（`hglobal-learn-keep`），localStorage 被清掉時從那裡放回；只有 `clearCentral` 會兩邊一起清。開機時呼叫 `navigator.storage.persist()`。
+- 登入、restore、共用登入交換都帶 `device_label`（`deviceLabelWeb()`：「iPhone Safari」「Android 主畫面 App」「iPhone LINE 內建瀏覽器」…）。
+- 登出只呼叫 `POST /v1/auth/logout(-all)`（帶 Cookie），不再整頁跳去 `/auth/sso/logout`。
+- 帳號合併（2026-12-20.2）：換 Token 的回應帶 `member_id`，和本機記的（`hglobal.learn.member-id`）不同就 `onCentralMemberChanged` → 重新讀會員資料，不登出。
+- 還沒做（第三部分）：LINE／Apple 登入按鈕（`/v1/auth/providers`）、登入方式管理頁、合併帳號管理頁（照「分享者與會員綁定」模組）、`member.merged` 事件把本站資料從舊會員改到新會員。
