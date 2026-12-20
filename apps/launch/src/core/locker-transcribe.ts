@@ -2,7 +2,9 @@
  * Line儲存櫃影片、音檔的 AI 逐字稿（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）。
  *
  * - 上傳者本人在檔案頁打開「AI 逐字稿」→ 排進佇列；背景（打開當下＋每 10 分鐘排程）一段一段轉。
- * - 每段 1 分鐘：影片先用自己的取聲音程式（audio-extract.ts，免費、不限大小），讀不懂的格式才用 Cloudflare 影片處理（env.VIDEO，mode=audio）；小音檔（4MB 以內）整個直接送。
+ * - 每段 1 分鐘：影片先用自己的取聲音程式（audio-extract.ts，免費、不限大小）；讀不懂的格式（.avi .wmv .mkv、聲音不是 AAC…）交給轉檔伺服器
+ *   只抽聲音成 MP3（apps/convert 的 POST /audio，排程裡做，2GB 以內，杜杜龍 2026-12-20），之後照 MP3 一分鐘一段；小音檔（4MB 以內）整個直接送。
+ *   沒有轉檔伺服器時才用 Cloudflare 影片處理（env.VIDEO，mode=audio，100MB 以內）。
  * - 轉文字用 Workers AI 的 Whisper（「AI 模型」頁的逐字稿模型，預設 whisper-large-v3-turbo），加提示讓它寫繁體中文。
  * - 每天分鐘數＝依獎銜＋年資等級×每年加碼＋特殊加碼（transcribeQuota）；用完就暫停，隔天自動接著做。網站整體的 AI 免費額度用完也一樣暫停。
  */
@@ -26,6 +28,8 @@ export const PART_SEC = 60;
 const SINGLE_MAX = 4 * 1024 * 1024;
 /** Cloudflare 影片處理讀得進去的檔案上限。 */
 const VIDEO_INPUT_MAX = 100 * 1024 * 1024;
+/** 轉檔伺服器只抽聲音的檔案上限（apps/convert/server.py 的 AUDIO_MAX）。 */
+export const CONVERT_AUDIO_MAX = 2 * 1024 * 1024 * 1024;
 const MAX_TRIES = 5;
 const PROMPT = "以下是台灣繁體中文的逐字稿，請使用繁體中文與全形標點。";
 /** 加上詞庫（後台「逐字稿詞庫」頁）勾了「提示 AI」的詞。 */
@@ -196,8 +200,9 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
   const q = await transcribeQuota(env, db, by);
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再打開` };
-  // 超過 100MB：Cloudflare 影片處理讀不進去，但自己的取聲音程式（AAC 影片、MP3）沒有大小限制，讀得懂就放行（杜杜龍 2026-12-20）。
-  if (it.bytes > VIDEO_INPUT_MAX && !(it.kind === "file" && it.bytes <= SINGLE_MAX) && !(await ownReadable(env, it))) return { ok: false, message: "這個檔案超過 100MB，格式又不是一般的 MP4／MOV／MP3，暫時不能轉逐字稿" };
+  // 自己的取聲音程式（AAC 影片、MP3）沒有大小限制；讀不懂的交給轉檔伺服器（2GB 以內），沒有轉檔伺服器才受 Cloudflare 影片處理 100MB 的限制（杜杜龍 2026-12-20）。
+  const otherMax = env.CONVERT ? CONVERT_AUDIO_MAX : VIDEO_INPUT_MAX;
+  if (it.bytes > otherMax && !(it.kind === "file" && it.bytes <= SINGLE_MAX) && !(await ownReadable(env, it))) return { ok: false, message: `這個檔案超過 ${env.CONVERT ? "2GB" : "100MB"}，格式又不是一般的 MP4／MOV／MP3，暫時不能轉逐字稿` };
   if (row?.status === "done") {
     await db.batch([
       db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
@@ -255,10 +260,59 @@ async function ownReadable(env: Env, it: { r2_key: string | null; bytes: number 
   );
 }
 
-/** 轉下一段。回傳 true＝還有下一段可以馬上接著做。 */
-async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> {
+/**
+ * 讀不懂的格式：整個檔交給轉檔伺服器只抽聲音（杜杜龍 2026-12-20「方案一」），存成暫存 MP3（tr-檔案編號/ 底下，全部轉完自動刪），
+ * 照 MP3 格線記好每一段的位置，之後和 YouTube 聲音檔走同一條路。回 true＝切好段了；false＝失敗或要等（狀態已寫好）。
+ * 測試時傳 convert 換成假的轉檔伺服器。
+ */
+export async function convertToAudio(env: Env, db: D1Database, it: { id: string; r2_key: string; bytes: number; name?: string }, ownerSub: string, row: Pick<Row, "tries">, convert = env.CONVERT): Promise<boolean> {
+  const bucket = env.MEDIA!;
+  const ext = (/\.([a-z0-9]{2,5})$/i.exec(it.name || it.r2_key)?.[1] ?? "bin").toLowerCase();
+  const key = `locker/${ownerSub.replace(/[^\w-]/g, "_")}/tr-${it.id}/audio.mp3`;
+  const failNow = (note: string) => setRow(db, it.id, "failed", note).then(() => false);
+  const retry = async (msg: string) => {
+    const tries = row.tries + 1;
+    await setRow(db, it.id, tries >= MAX_TRIES ? "failed" : "working", tries >= MAX_TRIES ? `抽出聲音失敗：${msg.slice(0, 120)}` : `第 ${tries} 次抽聲音沒成功（${msg.slice(0, 80)}），自動再試`, `, tries = ${tries}`);
+    return false;
+  };
+  const obj = await bucket.get(it.r2_key);
+  if (!obj) return failNow("找不到這個檔案");
+  let size = 0;
+  try {
+    const res = await convert!.fetch(`https://convert/audio?ext=${encodeURIComponent(ext)}&lane=0`, { method: "POST", body: obj.body, headers: { "content-length": String(obj.size) } });
+    if (res.status === 422) return failNow("這個檔案讀不出聲音（可能沒有聲音，或格式太特別）");
+    if (res.status === 413) return failNow("這個檔案太大了（超過 2GB），暫時不能轉逐字稿");
+    if (res.status === 400) return failNow("這種檔案格式不能轉逐字稿");
+    if (!res.ok || !res.body) return retry(`轉檔伺服器回 ${res.status}`);
+    size = await streamToR2(bucket, key, res.body as ReadableStream<Uint8Array>, "audio/mpeg", 600 * 1024 * 1024);
+  } catch (e) {
+    await bucket.delete(key).catch(() => undefined);
+    return retry(String((e as Error)?.message ?? e));
+  }
+  const read = async (offset: number, length: number) => {
+    const o = await bucket.get(key, { range: { offset, length } });
+    return o ? new Uint8Array(await new Response(o.body).arrayBuffer()) : new Uint8Array();
+  };
+  const parts = await mp3Parts(read, size, PART_SEC).catch(() => null);
+  if (!parts?.length || parts.length > AUDIO_PARTS_MAX) {
+    await bucket.delete(key).catch(() => undefined);
+    return failNow(parts ? "這支影片太長，目前最長可以轉 10 小時" : "抽出來的聲音讀不懂，暫時不能轉逐字稿");
+  }
+  await clearAudio(env, db, it.id);
+  await db.batch([
+    db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(it.id),
+    db.prepare("UPDATE locker_transcripts SET src = 'upload', src_key = ?, parts_total = ?, tries = 0, note = '', status = 'working', updated_at = ? WHERE item_id = ?").bind(key, parts.length, new Date().toISOString(), it.id),
+    ...parts.map((x, i) => db.prepare("INSERT OR REPLACE INTO locker_transcript_audio (item_id, part, r2_key, seconds, bytes, off, len) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(it.id, i, key, x.seconds, x.length, x.offset, x.length)),
+  ]);
+  const secs = Math.round(parts.reduce((n, x) => n + x.seconds, 0));
+  await db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(secs, it.id).run().catch(() => undefined);
+  return true;
+}
+
+/** 轉下一段。回傳 true＝還有下一段可以馬上接著做。slow＝排程裡（可以花幾分鐘交給轉檔伺服器抽聲音）。 */
+async function processOne(env: Env, db: D1Database, row: Row, slow = false): Promise<boolean> {
   if (row.src === "upload") return processUploaded(env, db, row);
-  const it = await db.prepare("SELECT id, kind, mime, bytes, r2_key, duration_sec FROM locker_items WHERE id = ?").bind(row.item_id).first<Item>();
+  const it = await db.prepare("SELECT id, kind, mime, bytes, r2_key, duration_sec, name, owner_sub FROM locker_items WHERE id = ?").bind(row.item_id).first<Item & { name: string; owner_sub: string }>();
   if (!it?.r2_key || !env.MEDIA) {
     await setRow(db, row.item_id, "failed", "找不到這個檔案");
     return false;
@@ -294,6 +348,16 @@ async function processOne(env: Env, db: D1Database, row: Row): Promise<boolean> 
       ]);
       return true;
     }
+  }
+  // 自己的程式讀不懂的格式：交給轉檔伺服器只抽聲音（要幾分鐘，只在排程裡做；打開當下先排著，下一輪排程接手）
+  if (!single && env.CONVERT && !(await ownAudioPart(env.MEDIA, { r2_key: it.r2_key, bytes: it.bytes }, 0))) {
+    if (!slow) {
+      await db.prepare("UPDATE locker_transcripts SET note = ? WHERE item_id = ?").bind("這個檔案格式比較特別，正在排隊抽出聲音（約幾分鐘）", it.id).run();
+      return false;
+    }
+    // 抽聲音可能要好幾分鐘：先把時間標到 20 分鐘後，別的排程才不會以為沒人在做而重複送一次（中途當掉的話 20 分鐘後自動重來）
+    await db.prepare("UPDATE locker_transcripts SET note = ?, updated_at = ? WHERE item_id = ?").bind("正在抽出聲音（格式比較特別，要幾分鐘）", new Date(Date.now() + 20 * 60_000).toISOString(), it.id).run();
+    return convertToAudio(env, db, { id: it.id, r2_key: it.r2_key, bytes: it.bytes, name: it.name }, it.owner_sub, row);
   }
   // 這一段幾分鐘（最後一段可能不滿 1 分鐘）
   const minutes = single ? Math.max(0.1, (it.duration_sec || 60) / 60) : it.duration_sec > 0 ? Math.max(0.1, Math.min(1, (it.duration_sec - done * PART_SEC) / 60)) : 1;
@@ -932,8 +996,9 @@ export async function claimTranscript(db: D1Database, itemId: string, staleMs = 
 
 /**
  * 背景轉逐字稿：itemId＝只做這一個（打開當下、或上傳者的畫面發現沒人在轉時）；不給＝排程挑一個沒人在轉的（暫停的過了 30 分鐘才再試）。budgetMs＝最多做多久。
+ * slow＝排程呼叫（可以等轉檔伺服器抽聲音幾分鐘）；打開當下的背景工作只有 30 秒，不做這一步。
  */
-export async function processTranscripts(env: Env, db: D1Database, o: { itemId?: string; budgetMs: number }): Promise<void> {
+export async function processTranscripts(env: Env, db: D1Database, o: { itemId?: string; budgetMs: number; slow?: boolean }): Promise<void> {
   const end = Date.now() + o.budgetMs;
   const byId = (id: string) => db.prepare("SELECT * FROM locker_transcripts WHERE item_id = ? AND enabled = 1 AND status IN ('queued', 'working')").bind(id).first<Row>();
   const next = async (): Promise<Row | null> => {
@@ -956,7 +1021,7 @@ export async function processTranscripts(env: Env, db: D1Database, o: { itemId?:
       return;
     }
     current = row.item_id;
-    const more = await processOne(env, db, row).catch(async (e) => {
+    const more = await processOne(env, db, row, o.slow).catch(async (e) => {
       await setRow(db, row.item_id, "failed", `轉換失敗：${String((e as Error)?.message ?? e).slice(0, 120)}`).catch(() => undefined);
       return false;
     });

@@ -441,3 +441,63 @@ test("雲頻道影片逐字稿：先用自己的取聲音程式（不叫 Cloudfl
   assert.equal(sent.length, 3);
   assert.ok(sent.every((a) => a[0] === 0xff && (a[1]! & 0xf6) === 0xf0), "送給 AI 的是 AAC 聲音");
 });
+
+test("雲頻道逐字稿：自己的程式讀不懂的格式（WMV）交給轉檔伺服器只抽聲音，只在排程裡做，轉完刪掉暫存 MP3（杜杜龍 2026-12-20）", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    return t.skip("沒有 ffmpeg");
+  }
+  const dir = mkdtempSync(join(tmpdir(), "cv-"));
+  const wmv = join(dir, "v.wmv");
+  execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=130", "-f", "lavfi", "-i", "color=size=64x48:rate=2:duration=130", "-c:a", "wmav2", "-c:v", "wmv2", wmv]);
+  const store = new Map<string, Uint8Array>([["k/w1", new Uint8Array(readFileSync(wmv))]]);
+  const got = (k: string, o?: { range?: { offset: number; length: number } }) => {
+    const f = store.get(k);
+    if (!f) return null;
+    return { body: new Response((o?.range ? f.subarray(o.range.offset, o.range.offset + o.range.length) : f) as Uint8Array<ArrayBuffer>).body, size: f.length };
+  };
+  const { db, env, cuts } = setup();
+  env.MEDIA = {
+    get: async (k: string, o?: { range?: { offset: number; length: number } }) => got(k, o),
+    head: async (k: string) => (store.has(k) ? { size: store.get(k)!.length } : null),
+    put: async (k: string, v: ArrayBuffer | Uint8Array) => void store.set(k, new Uint8Array(v instanceof Uint8Array ? v : new Uint8Array(v))),
+    delete: async (k: string) => void store.delete(k),
+  } as unknown as Bucket;
+  const sent: Uint8Array[] = [];
+  env.AI = { run: async (_m: string, o: { audio: string }) => (sent.push(Uint8Array.from(atob(o.audio), (ch) => ch.charCodeAt(0))), { text: `第${sent.length}段` }) } as unknown as Env["AI"];
+  const calls: string[] = [];
+  env.CONVERT = {
+    fetch: async (url: string, init?: RequestInit) => {
+      calls.push(url);
+      const src = join(dir, "in.wmv");
+      writeFileSync(src, new Uint8Array(await new Response(init!.body).arrayBuffer()));
+      const out = join(dir, "out.mp3");
+      execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "32000", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", out]);
+      return new Response(readFileSync(out));
+    },
+  };
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, kind, name, r2_key, mime, bytes, duration_sec, created_by) VALUES ('w1', 'u1', 'video', '舊影片.wmv', 'k/w1', 'video/x-ms-wmv', ?, 0, 'u1')").bind(store.get("k/w1")!.length).run();
+  await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  assert.equal((await setTranscript(env, db, (await item(db, "w1"))!, "u1", true)).ok, true);
+  // 打開當下（只有 30 秒）：不抽聲音，留給排程
+  await processTranscripts(env, db, { itemId: "w1", budgetMs: 10000 });
+  assert.equal(calls.length, 0);
+  assert.match((await transcriptOf(db, "w1"))!.note, /排隊抽出聲音/);
+  // 排程：抽聲音 → 一分鐘一段 → 轉完
+  await processTranscripts(env, db, { itemId: "w1", budgetMs: 20000, slow: true });
+  const tr = (await transcriptOf(db, "w1"))!;
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]!, /\/audio\?ext=wmv/);
+  assert.equal(tr.status, "done");
+  assert.equal(tr.partsTotal, 3, "130 秒＝3 段");
+  assert.equal(sent.length, 3);
+  assert.equal(cuts.length, 0, "沒有用到 Cloudflare 影片處理");
+  assert.ok(sent.every((a) => (a[0] === 0xff && (a[1]! & 0xe0) === 0xe0) || (a[0] === 0x49 && a[1] === 0x44)), "送給 AI 的是 MP3");
+  assert.deepEqual([...store.keys()], ["k/w1"], "暫存 MP3 已刪掉，原始檔還在");
+  assert.equal((await db.prepare("SELECT duration_sec FROM locker_items WHERE id = 'w1'").first<{ duration_sec: number }>())!.duration_sec, 130);
+});
