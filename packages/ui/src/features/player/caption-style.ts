@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
  * 字幕樣式（杜杜龍 2026-12-17「字幕設定」）：每個人（會員與訪客都可以）自己調 CC 字幕長什麼樣子，記在這台裝置的瀏覽器；
  * 登入的會員另外存一份在伺服器（`/me/cc-style`），同一個帳號在每台裝置都一樣（杜杜龍 2026-12-17，同步在 apps/mobile 的 `CaptionStyleSync`）。
  * 全站所有畫字幕的地方（課程與儲存櫃播放器、全螢幕檢視視窗、設定頁的即時預覽）都用 `CaptionText` 讀這一份，不可另寫樣式。
- * 沒調過的人：大小照後台「逐字稿批次設定」的字幕大小，其他用 CAPTION_DEFAULT（原本的黑底白字）。
+ * 沒調過的人（會員與訪客）一律用 CAPTION_DEFAULT：36 級黃字、粗框線、陰影、沒有底、黑體（杜杜龍 2026-12-20 指定為全站唯一預設；字體用每台手機都有的系統黑體）。
  */
 export type CaptionFont = "hei" | "yuan" | "ming" | "kai" | "pixel" | "poster";
 export type CaptionStyle = {
@@ -41,10 +41,11 @@ export const CAPTION_FONTS: Record<CaptionFont, { label: string; css: string }> 
   pixel: { label: "像素體", css: '"HG Cubic 11", "Cubic 11", "PingFang TC", "Noto Sans TC", sans-serif' },
   poster: { label: "海報體", css: '"HG Lubrifont TC", "WDXL Lubrifont TC", "PingFang TC", "Noto Sans TC", sans-serif' },
 };
-export const CAPTION_DEFAULT: CaptionStyle = { size: 26, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" };
+/** 全站預設字幕（杜杜龍 2026-12-20：照他自己的設定＝36 級、黃字、粗體、粗框線、陰影、沒有底，但字體用系統內建黑體，所有手機都通用、不用下載字型）。 */
+export const CAPTION_DEFAULT: CaptionStyle = { size: 36, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" };
 /** 三種範本（一按套用）。 */
 export const CAPTION_PRESETS: { key: string; label: string; note: string; style: CaptionStyle }[] = [
-  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { ...CAPTION_DEFAULT, size: 26 } },
+  { key: "classic", label: "經典黑底", note: "白字、半透明黑底", style: { size: 26, color: "#ffffff", bold: true, font: "hei", bg: 72, outline: 0, shadow: false, spacing: 0, pos: "bottom" } },
   { key: "movie", label: "電影黃字", note: "黃字、粗框線、沒有底", style: { size: 31, color: "#ffe14d", bold: true, font: "hei", bg: 0, outline: 2, shadow: true, spacing: 0, pos: "bottom" } },
   { key: "big", label: "大字清晰", note: "36 級白字、全黑底", style: { size: 36, color: "#ffffff", bold: true, font: "yuan", bg: 100, outline: 0, shadow: false, spacing: 1, pos: "bottom" } },
 ];
@@ -60,8 +61,8 @@ const clean = (v: unknown): CaptionStyle => {
     bold: typeof o.bold === "boolean" ? o.bold : d.bold,
     font: typeof o.font === "string" && o.font in CAPTION_FONTS ? (o.font as CaptionFont) : "hei",
     bg: typeof o.bg === "number" ? Math.min(100, Math.max(0, Math.round(o.bg))) : d.bg,
-    outline: o.outline === 1 || o.outline === 2 ? o.outline : 0,
-    shadow: o.shadow === true,
+    outline: o.outline === 0 || o.outline === 1 || o.outline === 2 ? o.outline : d.outline,
+    shadow: typeof o.shadow === "boolean" ? o.shadow : d.shadow,
     spacing: o.spacing === 1 ? 1 : 0,
     pos: o.pos === "top" ? "top" : "bottom",
   };
@@ -99,7 +100,7 @@ export const sameCaptionStyle = (a: CaptionStyle, b: CaptionStyle) => JSON.strin
 /** 字是深色（黑字）嗎：底色與框線要反過來用白色。 */
 export const captionDark = (st: CaptionStyle) => st.color === "#111111";
 /** 實際字體大小（px）。後台的「字幕字體大小 1～3 級」已不再使用（杜杜龍 2026-12-17：預設就是 26），參數留著只是相容舊呼叫。 */
-export const captionPx = (st: CaptionStyle, _adminSize?: number) => st.size ?? CAPTION_SIZES[0];
+export const captionPx = (st: CaptionStyle, _adminSize?: number) => st.size ?? CAPTION_DEFAULT.size ?? CAPTION_SIZES[0];
 /** 播放畫面比這個寬度窄＝直式手機。 */
 export const CAPTION_NARROW = 600;
 /** 播放畫面比這個高度矮＝縮小狀態的小播放視窗（頁面往上滑到頂時播放器縮到最矮，約 150）。 */
