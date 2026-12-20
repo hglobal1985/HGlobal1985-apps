@@ -11,7 +11,8 @@ import { audit, fail, iso, notify, readJson, type Ctx } from "../core/base.ts";
 import { text } from "../api-core.ts";
 import { authorInfo, commentNotices, commenter, findMentions, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "../core/comments.ts";
 import { toComment, type CommentRow } from "../core/keywords.ts";
-import { ITEM_COLS, itemViewAccess, lockerRow, type ItemRow } from "../core/locker.ts";
+import { FM_OWNER } from "../contract/files.ts";
+import { ITEM_COLS, itemViewAccess, lockerRowOf, type ItemRow } from "../core/locker.ts";
 import { netHash } from "../usage.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 
@@ -20,7 +21,7 @@ type Row = CommentRow & { item_id: string };
 /** 讀檔案並確認看得到（看不到就 403／404）。edit＝可以管理這個儲存櫃（刪任何留言）。 */
 async function viewItem(ctx: Ctx, id: string): Promise<{ it: ItemRow; edit: boolean }> {
   const it = (await ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>()) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
-  const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+  const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
   const { access } = await itemViewAccess(ctx, row, it);
   return { it, edit: access.edit };
 }
@@ -49,7 +50,7 @@ function uploaderNotices(ctx: Ctx, it: ItemRow, who: { sub: string; name: string
   const name = who.guest ? `${who.name}（訪客）` : who.name;
   const link = `/f/${it.id}?focus=${o.commentId}`;
   const snippet = `${it.name}：${o.body.replace(/\s+/g, " ").slice(0, 80)}`;
-  const targets = [...new Set([it.owner_sub, it.created_by ?? ""])].filter((x) => x && x !== who.sub && !isGuestSub(x) && !o.skip.has(x));
+  const targets = [...new Set([it.owner_sub, it.created_by ?? ""])].filter((x) => x && x !== FM_OWNER && x !== who.sub && !isGuestSub(x) && !o.skip.has(x));
   return targets.map((sub) => notify(ctx.db, { sub }, "locker_comment", `${name} 在你的檔案留言`, snippet, link));
 }
 

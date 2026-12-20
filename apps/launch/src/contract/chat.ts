@@ -5,7 +5,7 @@
 /** 第二列的分類（順序固定，杜杜龍指定）。 */
 export const CHAT_TABS = ["all", "friend", "center", "amg", "up", "down", "comment", "system", "line"] as const;
 export type ChatTab = (typeof CHAT_TABS)[number];
-export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", up: "上線", down: "下線", comment: "AI助理(網友留言)", system: "AI助理(系統功能)", line: "AI助理(LINE)" };
+export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", up: "上線", down: "下線", comment: "AI助理(網友留言)", system: "AI助理(報名與審核)", line: "AI助理(LINE)" };
 /** 對方和我的關係（可以同時好幾種）：1 好友、2 同中心、4 上線、8 下線。 */
 export const CHAT_REL = { friend: 1, center: 2, up: 4, down: 8, /** 同一個會後會小組（杜杜龍 2026-12-18；只從會員中心即時算，不存）。 */ amg: 16 } as const;
 export const CHAT_TEXT_MAX = 5000;

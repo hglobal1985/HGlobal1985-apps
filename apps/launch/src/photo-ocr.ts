@@ -19,6 +19,54 @@ const toBase64 = (b: Uint8Array): string => {
 /** 模型回「沒有文字」之類的說法時，視為空白。 */
 const NONE = /^(無|沒有|没有|none|n\/a|no text|無文字|沒有文字|圖片中沒有文字)[。.!！\s]*$/i;
 
+export type OcrResult = { status: "done"; text: string } | { status: "failed" } | { status: "retry" };
+const OCR_PROMPT = "你是文字辨識（OCR）工具。請把這張照片裡「看得到的文字」逐字抄寫出來（招牌、白板、投影片、產品包裝、標語…），中文為主，由上到下、由左到右，換行用 \\n。嚴格規定：只寫照片上實際出現的文字，不要描述畫面、不要解釋、不要自己補字；完全沒有文字就只回「無」。";
+
+/**
+ * 讀出一張圖裡的文字（相簿照片、文件插圖共用；杜杜龍 2026-12-19「使用的 AI 模型要依據我後台切換的為主」）。
+ * model 一律由呼叫端用 loadSelection(db).photo_ocr 取得：後台 AI 模式是 Claude 就是 Claude，額度用完 callClaude 自動切回免費的 Cloudflare 並丟 AiStopped。
+ * 丟出 AiStopped＝這一輪停下（額度用完、模型不能用）；retry＝這張先放回排隊；failed＝這張讀不出來。
+ */
+export async function ocrBytes(env: Env, db: D1Database, model: string, bytes: Uint8Array, type: string, maxTokens: number): Promise<OcrResult> {
+  if (!env.AI) return { status: "retry" };
+  let est = 0;
+  est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 2500, outputTokens: 400 });
+  let out = "";
+  try {
+    if (isClaudeModel(model)) {
+      out = (await callClaude(env, db, model, { prompt: OCR_PROMPT, maxTokens, images: [{ bytes, type }] })).text;
+    } else {
+      const dataUri = `data:${type};base64,${toBase64(bytes)}`;
+      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: OCR_PROMPT }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+      out = aiResponseText(res);
+    }
+  } catch (e) {
+    if (e instanceof AiStopped) throw e;
+    const msg = String((e as Error)?.message ?? e);
+    if (/3036|daily free allocation/i.test(msg)) {
+      await markExhausted(db);
+      throw new AiStopped("今天的 AI 免費額度已用完");
+    }
+    await refundAi(db, est);
+    // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
+    if (/5018|not allowed to access/i.test(msg)) throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
+    if (/5016|agree|license/i.test(msg)) {
+      await env.AI.run(model as never, { prompt: "agree" } as never).catch(() => undefined);
+      return { status: "retry" };
+    }
+    return { status: "failed" };
+  }
+  let text = "";
+  try {
+    text = NONE.test(out.trim()) ? "" : cleanOcrText(out);
+  } catch {
+    return { status: "failed" };
+  }
+  // 模型卡住亂重複：整段幾乎都是重複垃圾，清掉後剩不到 3 成，視為沒有可用文字。
+  if (out.length > 200 && text.length < out.length * 0.15 && text.length < 40) text = "";
+  return { status: "done", text };
+}
+
 export async function ocrPhoto(env: Env, db: D1Database, rowId: string): Promise<void> {
   if (!env.AI || !env.MEDIA) return;
   const claim = await db
@@ -37,57 +85,16 @@ export async function ocrPhoto(env: Env, db: D1Database, rowId: string): Promise
   let type = obj.httpMetadata?.contentType ?? "image/jpeg";
   ({ bytes, type } = await prepareVisionImage(env, bytes, type, 1600));
   if (!bytes.length || bytes.length > MAX_BYTES) return fail();
-  let est = 0;
+  let r: OcrResult;
   try {
-    est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 2500, outputTokens: 400 });
+    r = await ocrBytes(env, db, model, bytes, type, Number((await loadSearchSettings(db)).photoOcrMaxTokens ?? 600));
   } catch (e) {
     await release();
     throw e;
   }
-  const prompt = "你是文字辨識（OCR）工具。請把這張照片裡「看得到的文字」逐字抄寫出來（招牌、白板、投影片、產品包裝、標語…），中文為主，由上到下、由左到右，換行用 \\n。嚴格規定：只寫照片上實際出現的文字，不要描述畫面、不要解釋、不要自己補字；完全沒有文字就只回「無」。";
-  let out = "";
-  try {
-    const maxTokens = Number((await loadSearchSettings(db)).photoOcrMaxTokens ?? 600);
-    if (isClaudeModel(model)) {
-      // Claude 模式：同一段提示＋圖片交給 Claude（額度用完 callClaude 會自動切回 Cloudflare 並丟 AiStopped）
-      out = (await callClaude(env, db, model, { prompt, maxTokens, images: [{ bytes, type }] })).text;
-    } else {
-      const dataUri = `data:${type};base64,${toBase64(bytes)}`;
-      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
-      out = aiResponseText(res);
-    }
-  } catch (e) {
-    if (e instanceof AiStopped) {
-      await release();
-      throw e;
-    }
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      await release();
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    if (/5018|not allowed to access/i.test(msg)) {
-      // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
-      await release();
-      throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
-    }
-    if (/5016|agree|license/i.test(msg)) {
-      await env.AI.run(model as never, { prompt: "agree" } as never).catch(() => undefined);
-      await release();
-      return;
-    }
-    return fail();
-  }
-  let text = "";
-  try {
-    text = NONE.test(out.trim()) ? "" : cleanOcrText(out).slice(0, 2000);
-  } catch {
-    return fail();
-  }
-  // 模型卡住亂重複：整段幾乎都是重複垃圾，清掉後剩不到 3 成，視為沒有可用文字。
-  if (out.length > 200 && text.length < out.length * 0.15 && text.length < 40) text = "";
+  if (r.status === "retry") return void (await release());
+  if (r.status === "failed") return fail();
+  const text = r.text.slice(0, 2000);
   await db.prepare("UPDATE cover_media SET ocr_text = ?, ocr_status = 'done', ocr_model = ? WHERE id = ?").bind(text, model, rowId).run();
 }
 

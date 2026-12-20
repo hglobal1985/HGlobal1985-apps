@@ -130,40 +130,7 @@ test("協助窗口表格版不設上限：每次讀 20 頁（1000 位）先回�
   assert.equal(b.next, null);
 });
 
-test("團隊學習看板：名單由中央決定，學習狀況用行動大學的紀錄；沒有權限照樣被擋", async () => {
-  let allow = true;
-  setCentralFetch(async (url) => {
-    const path = url.replace(ISS, "");
-    const ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
-    if (path === "/oauth/jwks") return ok({ keys: [jwk] });
-    if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
-    if (path.startsWith("/v1/eligibility/assist/members")) return allow ? ok({ members: [{ member_id: "m_a", display_name: "阿明", legal_name: "王小明", rank_label: "白金", education_center: "新竹中心" }, { member_id: "m_b", display_name: "阿華" }, { member_id: "m_c", display_name: "阿美" }], next_cursor: null }) : ok({ error: { code: "forbidden", message: "不是窗口" } }, 403);
-    return new Response("{}", { status: 404 });
-  });
-  const env: Env = { DB: createTestDb() };
-  const db = env.DB;
-  const lesson = (await db.prepare("SELECT id, course_id AS c FROM lessons LIMIT 3").all<{ id: string; c: string }>()).results;
-  const add = (sub: string, i: number, at: string) => db.prepare("INSERT INTO lesson_progress (member_sub, course_id, lesson_id, completed_at) VALUES (?, ?, ?, ?)").bind(sub, lesson[i]!.c, lesson[i]!.id, at).run();
-  const now = Date.now();
-  await add("m_a", 0, new Date(now - 2 * 86400_000).toISOString());
-  await add("m_a", 1, new Date(now - 90 * 86400_000).toISOString());
-  await add("m_b", 0, new Date(now - 60 * 86400_000).toISOString());
-  await add("m_outsider", 0, new Date(now).toISOString()); // 不在名單裡的人不會出現
-  const t = token("m_me");
-  const res = await handleApi(new Request("https://learn.test/api/v2/assist/team-learning", { headers: { authorization: `Bearer ${t}` } }), env);
-  assert.equal(res.status, 200);
-  const data = (await res.json()) as { members: { memberId: string; name: string; rankLabel: string; lessons: number; recent: number; last: string | null }[]; recentDays: number };
-  assert.equal(data.recentDays, 30);
-  assert.deepEqual(data.members.map((m) => [m.memberId, m.lessons, m.recent, !!m.last]), [["m_a", 2, 1, true], ["m_b", 1, 0, true], ["m_c", 0, 0, false]]);
-  assert.equal(data.members[0]!.name, "王小明", "有本名用本名");
-  assert.equal(data.members[0]!.rankLabel, "白金");
-  allow = false;
-  assert.equal((await handleApi(new Request("https://learn.test/api/v2/assist/team-learning", { headers: { authorization: `Bearer ${t}` } }), env)).status, 403, "中央說不是窗口就看不到");
-  assert.equal((await handleApi(new Request("https://learn.test/api/v2/assist/team-learning"), env)).status, 401);
-});
-
-test("白金以上自動看到自己的團隊（串接指令 2026-12-12.1）：資格由中央 team/me 判斷，名單走 team/members；不是白金就 403", async () => {
-  let leader = true;
+test("我的團隊已永久移除（杜杜龍 2026-12-20）：/assist/me 不再問中央 team/me、團隊看板網址不存在", async () => {
   const paths: string[] = [];
   setCentralFetch(async (url) => {
     const path = url.replace(ISS, "");
@@ -171,28 +138,15 @@ test("白金以上自動看到自己的團隊（串接指令 2026-12-12.1）：�
     if (path === "/oauth/jwks") return ok({ keys: [jwk] });
     if (path === "/v1/eligibility/context") return ok({ member_id: "m_me", roles: [], hglobal_verified: true, center: null });
     paths.push(path);
-    if (path === "/v1/eligibility/assist/me") return ok({ is_helper: false, all: false, scopes: [] });
-    if (path === "/v1/eligibility/team/me") return ok(leader ? { is_leader: true, groups: [{ type: "upline_platinum", value: "王小明", count: 2 }], member_count: 2 } : { is_leader: false, groups: [], member_count: 0 });
-    if (path.startsWith("/v1/eligibility/team/members")) return leader ? ok({ members: [{ member_id: "m_x", display_name: "夥伴甲", relation: "upline_platinum" }, { member_id: "m_y", display_name: "夥伴乙", relation: "upline_diamond" }], next_cursor: null }) : ok({ error: { code: "forbidden" } }, 403);
-    if (path.startsWith("/v1/eligibility/assist/members")) return ok({ error: { code: "forbidden" } }, 403);
+    if (path === "/v1/eligibility/assist/me") return ok({ is_helper: true, all: false, scopes: [] });
     return new Response("{}", { status: 404 });
   });
   const env: Env = { DB: createTestDb() };
   const t = token("m_me");
   const get = (p: string) => handleApi(new Request(`https://learn.test/api/v2${p}`, { headers: { authorization: `Bearer ${t}` } }), env);
-  const me = (await (await get("/assist/me")).json()) as { isHelper: boolean; isLeader?: boolean; teamCount?: number };
-  assert.deepEqual([me.isHelper, me.isLeader, me.teamCount], [false, true, 2]);
-  const lesson = (await env.DB.prepare("SELECT id, course_id AS c FROM lessons LIMIT 1").first<{ id: string; c: string }>())!;
-  await env.DB.prepare("INSERT INTO lesson_progress (member_sub, course_id, lesson_id) VALUES ('m_x', ?, ?)").bind(lesson.c, lesson.id).run();
-  const res = await get("/assist/team-learning?src=team");
-  assert.equal(res.status, 200);
-  const data = (await res.json()) as { members: { memberId: string; lessons: number }[] };
-  assert.deepEqual(data.members.map((m) => [m.memberId, m.lessons]), [["m_x", 1], ["m_y", 0]]);
-  assert.ok(paths.some((p) => p.startsWith("/v1/eligibility/team/members")), "名單讀的是中央的 team/members");
-  assert.equal((await get("/assist/team-learning")).status, 403, "不是協助窗口：窗口那一份名單照舊被擋");
-  leader = false;
-  assert.equal(((await (await get("/assist/me")).json()) as { isLeader?: boolean }).isLeader, undefined);
-  assert.equal((await get("/assist/team-learning?src=team")).status, 403);
+  assert.deepEqual(await (await get("/assist/me")).json(), { isHelper: true, all: false, scopes: [] });
+  assert.ok(!paths.some((p) => p.includes("/team/")), "不再讀中央的團隊資料");
+  assert.equal((await get("/assist/team-learning")).status, 404);
 });
 
 test("Line儲存櫃：自己團隊的上線／下線看得到「我的團隊」以內（杜杜龍 2026-12-16 五種權限），沒有關係的只看得到公開的", async () => {

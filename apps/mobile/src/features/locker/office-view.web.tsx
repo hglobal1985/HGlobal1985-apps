@@ -60,7 +60,7 @@ const listeners = new WeakMap<Promise<Doc>, { report: (p: SlimProgress) => void 
 
 /** 小框裡那支程式的版本號＝/office/office-<版本號>.min.mjs。要跟 apps/launch/scripts/build-office-frame.mjs 的 VER 一樣；
  *  檔名帶版本號，預覽版的新程式才不會蓋到正式站正在用的那一份。 */
-const OFFICE_VER = 4;
+const OFFICE_VER = 5;
 const frameDoc = (preview: boolean) => {
   const o = window.location.origin;
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;${preview ? "overflow:hidden" : "overflow:auto;-webkit-overflow-scrolling:touch"}}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${OFFICE_VER}.min.mjs"></script></body></html>`;

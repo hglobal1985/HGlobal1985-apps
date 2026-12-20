@@ -25,6 +25,6 @@ test("讀公開網頁：跟著轉址，取預覽圖、播放器網址、影片�
   assert.equal(fb.seconds, 105);
   assert.match(fb.embedUrl ?? "", /plugins\/video\.php/);
   const web = await readLinkPreview("https://blog.example.com/post", f);
-  assert.deepEqual(web, { image: "https://blog.example.com/img/cover.png", embedUrl: null, seconds: 0 });
+  assert.deepEqual(web, { ok: true, video: false, image: "https://blog.example.com/img/cover.png", embedUrl: null, seconds: 0 }, "一般網頁：讀到了、不是影片");
   assert.deepEqual(await readLinkPreview("https://192.168.1.1/x", f), { image: null, embedUrl: null, seconds: 0 }); // 內網不連
 });

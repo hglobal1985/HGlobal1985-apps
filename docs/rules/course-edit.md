@@ -324,3 +324,4 @@
 ## 營之有道併入安麗事業 Amway Business（杜杜龍 2026-12-14）
 - 「營之有道」（課程 135，ccmkjtfs）的 2 部教材已搬進「安麗事業 Amway Business」（課程 65，cbbcqhzfq6），成為它的**第一個區塊「營之有道」**（排在成交百寶箱前面，區塊封面沿用原課程封面）；原本的營之有道卡已刪除（migration 0247，做法同 0083：學習進度、觀看紀錄、開始學習、開啟紀錄一起搬；教材分享編號在新課程分享時重新編）。
 - 舊網址 /course/135 已失效；以後要把一門課併成另一門課的區塊，照 0083／0247 的寫法另寫 migration。
+- **教材「顯示在 列表／附件」二選一（杜杜龍 2026-12-19「這筆影片不應該被分類到附件，他是影片，要放在列表之中」「直接上傳影片檔案時，或連結 youtube 影片時，要讓我可以指定顯示在附件或列表二選一」）**：取代原本的「開新視窗下載」勾選（欄位仍是 `lessons.open_new`，`Lesson.openNew`＝放附件）。編輯面板「教材屬性」裡的「顯示在」用 `SegmentTabs`（列表／附件），所有檔案與連結教材都有、YouTube 也有（`material-sheet.tsx` 的 `showOpenNew` 一律 true）；安麗行動大學的連結「附件」灰色不能選。**沒選過（open_new 是 NULL）時的預設**：上傳的影片／音檔（`fileMediaOf`）與 YouTube／Vimeo 放列表，其他檔案與連結放附件（`course-admin.ts` 的 `openNew`；清單統計 SQL 用 `file-media.ts` 的 `notMediaFileSql`，在 `base.ts`、`courses.ts`）。新增連結時沒自己選，就跟著連結類型自動切換；上傳檔案時沒自己選，就不送 `openNew`，交給伺服器預設（原本預設打勾而把影片存成 1、跑到附件，就是這次的錯）。要改「什麼算影音」只改 `file-media.ts`。

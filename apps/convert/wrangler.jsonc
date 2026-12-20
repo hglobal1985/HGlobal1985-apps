@@ -1,0 +1,14 @@
+// 轉檔容器（LibreOffice）：舊版 .ppt .doc .xls… 轉第一頁封面。只給 learn 用服務綁定呼叫，沒有公開網址。
+// 帳號編號由部署環境的 CLOUDFLARE_ACCOUNT_ID 提供（公開程式庫不放）。
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "learn-convert",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "containers": [{ "class_name": "Converter", "image": "./Dockerfile", "max_instances": 2, "instance_type": "standard-1" }],
+  "durable_objects": { "bindings": [{ "name": "CONVERTER", "class_name": "Converter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Converter"] }]
+}

@@ -18,7 +18,8 @@ const meta = (html: string, prop: string): string | null => {
   return m?.[1] ? decode(m[1]).trim() : null;
 };
 
-export type LinkPreview = { image: string | null; embedUrl: string | null; seconds: number };
+/** ok＝真的讀到網頁；video＝網頁標明是影片（og:type video、og:video）。 */
+export type LinkPreview = { image: string | null; embedUrl: string | null; seconds: number; ok?: boolean; video?: boolean };
 
 /** Facebook／Instagram 影片網址 → 官方嵌入播放器網址；不是影片回 null。urls＝轉址後的網址、網頁宣告的正式網址（依序試）。 */
 export function socialEmbedUrl(urls: (string | null | undefined)[], isVideo: boolean): string | null {
@@ -80,7 +81,7 @@ export async function readLinkPreview(input: string, fetcher: typeof fetch = fet
       const image = img ? parseHttpsUrl(new URL(img, u).toString()) : null;
       const ms = Number(/"playable_duration_in_ms":(\d+)/.exec(html)?.[1] ?? 0);
       const sec = ms ? ms / 1000 : Number(/"video_duration":([\d.]+)/.exec(html)?.[1] ?? meta(html, "video:duration") ?? meta(html, "og:video:duration") ?? 0);
-      return { image: image && isPublicHost(image) ? image.toString() : null, embedUrl: socialEmbedUrl([u.toString(), meta(html, "og:url")], isVideo), seconds: Number.isFinite(sec) && sec > 0 && sec < 86400 ? Math.round(sec) : 0 };
+      return { ok: true, video: isVideo || ms > 0, image: image && isPublicHost(image) ? image.toString() : null, embedUrl: socialEmbedUrl([u.toString(), meta(html, "og:url")], isVideo), seconds: Number.isFinite(sec) && sec > 0 && sec < 86400 ? Math.round(sec) : 0 };
     }
     return none;
   } catch {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FILE_AUD_LABEL, iworkAppOf } from "@/api/client";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { isLockerAudio, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type LockerItemPage } from "@/api/client";
 import { InlineAudio } from "@/features/player/audio-bar";
@@ -13,6 +14,7 @@ import { AppText, Icon, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { BlurredContain } from "@/ui/stage-frame";
 import { EmbedFrame } from "./embed-frame";
+import { FirstPageCover } from "./first-page";
 import { fileIcon, linkHost, openItemFile } from "./locker-util";
 import { LEVEL_TITLE, levelIcon } from "./locker-sheets";
 import { OfficePreview, isOfficeItem, officeAutoPreview, officeOff } from "./office-view";
@@ -78,7 +80,11 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const svg = it.kind === "file" && isSvgItem(it) && !!fileUrl0;
   const zip = it.kind === "file" && isZipItem(it) && !!fileUrl0;
   const fallbackIcon = <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>;
-  const ownerOnly = mine ? undefined : "只有上傳者本人可以下載";
+  // 檔案總管的素材：看得到的人都可以下載（杜杜龍 2026-12-19）；LINE 雲頻道維持只有上傳者本人。
+  const lib = data.library;
+  const ownerOnly = mine || lib ? undefined : "只有上傳者本人可以下載";
+  // Keynote／Pages／Numbers：不能線上看，只顯示第一頁封面，按鈕說明要下載後用原本的 App 開。
+  const iwork = iworkAppOf(it.name);
   const fileUrl = it.downloadUrl ?? it.url;
   const dl = (off?: string): Pill => ({ icon: "download-outline", label: "下載", off: off ?? (fileUrl ? undefined : "這個檔案不能下載"), onPress: () => openItemFile(it) });
   const play = (label: string): Pill => ({ icon: "play", label, onPress: () => void (track && engine.request(track)) });
@@ -97,19 +103,60 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
             ? [{ icon: "open-outline", label: "打開連結", onPress: () => openItemFile(it) }, { icon: "download-outline", label: "下載", onPress: () => void saveText(it.name, [it.name, it.url, data.transcriptSummary ?? ""].filter(Boolean).join("\n\n"), "") }]
             : text
               ? [{ icon: "reader-outline", label: "看全文", onPress: onReadText }, dl()]
-              : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
-  const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
+              : [{ icon: "open-outline", label: svg ? "放大看圖" : zip ? "看完整清單" : "打開文件", off: iwork ? `請按「下載」後用 ${iwork} 開啟` : officeNo, onPress: () => (pdf || office || svg || zip ? onReadPdf() : openItemFile(it)) }, dl()];
+  // 還沒有封面的多頁文件（杜杜龍 2026-12-19）：按「打開文件」之前只讀第一頁（檔案裡附的預覽圖、PDF 第一頁），不整份下載；看的人能管理就順手存成封面。
+  // 清楚優先（杜杜龍 2026-12-19）：PDF 和不大的 Word／PPT／Excel 一律照原本排版畫第一頁（不用檔案附的小預覽圖，放大會糊）。
+  // 雲端已畫好真正的第一頁封面（coverReady，杜杜龍 2026-12-19）：直接顯示這張圖，不再現場讀檔重畫（又慢、排版也可能跑掉）。
+  const realFirst = !it.coverReady && (pdf || officeAuto);
+  const firstPage = !realFirst && it.kind === "file" && !it.thumbUrl && !!fileUrl0 && (office || !!iwork || /\.(odp|odt|ods|ppsx)$/i.test(it.name));
+  // .tif 瀏覽器畫不出來，改用做好的封面。
+  const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(/\.tiff?$/i.test(it.name) && it.thumbUrl ? it.thumbUrl : it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
-      {picture ? (
+      {realFirst ? (
+        pdf ? (
+          <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+        ) : (
+          <>
+            {fallbackIcon}
+            <OfficePreview url={resolveUrl(fileUrl0)} name={it.name} />
+          </>
+        )
+      ) : picture ? (
         <>
           <BlurredContain uri={picture} label={it.name} />
-          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />
+          {/* 雲端畫好的第一頁封面不加暗色（杜杜龍 2026-12-19：白底簡報被蓋成灰色，看起來跟原本不一樣）。 */}
+          {it.coverReady ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />}
         </>
       ) : text ? (
         <View style={[StyleSheet.absoluteFill, { padding: space.lg, backgroundColor: c.surface }]}>
           <AppText tone="muted" style={{ lineHeight: 26, opacity: 0.75 }} numberOfLines={12}>{excerpt.text ?? excerpt.error ?? ""}</AppText>
         </View>
+      ) : firstPage ? (
+        <FirstPageCover
+          id={it.id}
+          url={resolveUrl(fileUrl0)}
+          name={it.name}
+          mime={it.mime}
+          bytes={it.bytes}
+          text={!officeAuto && !pdf}
+          save={!!(data.can.edit || mine)}
+          fallback={
+            pdf ? (
+              <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={fallbackIcon} />
+            ) : officeAuto ? (
+              <>
+                {fallbackIcon}
+                <OfficePreview url={resolveUrl(fileUrl0)} name={it.name} />
+              </>
+            ) : (
+              <View style={[StyleSheet.absoluteFill, styles.center, { gap: space.sm, paddingBottom: 76, paddingHorizontal: space.lg }]}>
+                <Icon name={fileIcon(it)} size={72} color={c.accent} />
+                {office ? <AppText tone="muted" style={{ textAlign: "center" }}>{officeNo ?? "檔案比較大，按「打開文件」才開始讀取"}</AppText> : null}
+              </View>
+            )
+          }
+        />
       ) : pdf ? (
         <PdfFirstPage url={resolveUrl(fileUrl0)} fallback={<View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>} />
       ) : svg ? (
@@ -131,8 +178,8 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
       {/* 左上角「誰看得到」：和儲存櫃縮圖同一個圖示，旁邊加中文說明（杜杜龍 2026-12-17）；和縮圖一樣只給能管理這個檔案的人看。 */}
       {data.can.edit || mine ? (
         <View pointerEvents="none" style={styles.level}>
-          <Icon name={levelIcon(it.level)} size={20} color="#fff" />
-          <AppText numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{LEVEL_TITLE(it.level)}</AppText>
+          <Icon name={lib ? (FILE_AUD_LABEL[lib.aud].icon as IconName) : levelIcon(it.level)} size={20} color="#fff" />
+          <AppText numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{lib ? FILE_AUD_LABEL[lib.aud].title : LEVEL_TITLE(it.level)}</AppText>
         </View>
       ) : null}
       <View style={styles.pills}>

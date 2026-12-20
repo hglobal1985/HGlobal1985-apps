@@ -13,7 +13,7 @@ import { useSession } from "@/state/session";
 import { SuggestField, SuggestList, useSuggestions } from "@/features/admin/suggest-input";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
-import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, Pill, Select, SettingsBlocks, todayStr } from "@/ui";
+import { AppText, Button, DateSelect, FormBlock, Icon, NoticeBox, Pill, SegmentTabs, Select, SettingsBlocks, todayStr } from "@/ui";
 import { ExtrasEditor, type ExtraDraft } from "./lesson-extras";
 import { IconButton } from "@/ui/icon-button";
 import { Check } from "@/ui/check";
@@ -29,7 +29,7 @@ import { NO_AUTOFILL } from "@/lib/no-autofill";
  */
 export type ExtraSharerInfo = { name: string; rank: string; title: string };
 /** 一則教材的分享者不設人數上限：第 1 位用 sharer／sharerRank／sharerTitle，其他放 extras。 */
-export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 「完整版影片」標記（杜杜龍 2026-12-13）：新增與編輯都能勾，封面右下角出現小箱子。 */ fullMark: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 開新視窗下載（只有檔案／連結教材）：檔案直接跳下載視窗、網址直接開新網頁；勾選的集中在「下載」分類。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
+export type LessonInfo = { extras: ExtraSharerInfo[]; /** 主講（同一門課只能一堂；杜杜龍 2026-12-09）。 */ isLead: boolean; title: string; sharer: string; sharerRank: string; sharerTitle: string; follow: boolean; eventDate: string; isSpeaker: boolean; isSummary: boolean; /** 只有「新增連結教材」用：完整版影片（網址帶入同區塊其他教材的來源、名稱固定）。 */ isFull: boolean; /** 「完整版影片」標記（杜杜龍 2026-12-13）：新增與編輯都能勾，封面右下角出現小箱子。 */ fullMark: boolean; /** 勾了＝這則教材沒有上台者（收起上台者欄位並清空）。 */ noSharer: boolean; /** 顯示在「附件」（true）或「列表」（false）（杜杜龍 2026-12-19 改成二選一；原「開新視窗下載」）。 */ openNew: boolean; /** 短片（只有影片教材；杜杜龍 2026-12-07）。 */ isShort: boolean; /** 短片是手動設定的（自動規則不改）；改成 false＝儲存後恢復自動判斷。 */ shortManual: boolean; /** 上台者框裡改過的職稱（名字鍵 → 名字、職稱）：存檔時直接寫進這個人的資料（杜杜龍 2026-12-13）。 */ profileTitles: Record<string, { name: string; title: string }>; /** 勾了「同步更新獎銜」的上台者（名字鍵 → 名字）：存檔時把這堂選的獎銜寫進這個人的資料（杜杜龍 2026-12-13）。 */ rankSync: Record<string, string> };
 
 /** 勾了「總結」的教材，名稱固定為這兩個字（伺服器也會強制）。 */
 export const SUMMARY_TITLE = "總結";
@@ -468,11 +468,25 @@ export function LessonInfoFields({ course, lesson, block, value, onChange, title
             {amwayLink ? "這是安麗行動大學的連結：自動歸在「安麗行動大學」分類，算短片、不列進「附件」。" : "連結來自安麗行動大學（tw.click.amway.com）時會自動打勾，不能手動勾選。"}
           </AppText>
         </View>
+        {/* 顯示在「列表」或「附件」二選一（杜杜龍 2026-12-19，取代「開新視窗下載」勾選；欄位仍是 lessons.open_new）：
+            列表＝在課程列表裡直接播放／顯示；附件＝集中在「附件」分頁（檔案點了下載、網址開新網頁）。安麗行動大學的連結算短片，固定列表、灰色。 */}
         {showOpenNew ? (
-          <View>
-            <Check label="開新視窗下載" value={amwayLink ? false : value.openNew} disabled={amwayLink} onChange={(v) => set({ openNew: v })} />
+          <View style={{ gap: space.xs }}>
+            <AppText variant="callout">顯示在</AppText>
+            <SegmentTabs
+              options={[
+                { key: "list", label: "列表", icon: "list-outline" },
+                { key: "attach", label: "附件", icon: "attach-outline", ...(amwayLink ? { off: "安麗行動大學的連結算短片、不算附件，所以不能放「附件」。" } : {}) },
+              ]}
+              value={!amwayLink && value.openNew ? "attach" : "list"}
+              onChange={(k) => set({ openNew: k === "attach" })}
+            />
             <AppText variant="caption" tone="muted">
-              {amwayLink ? "安麗行動大學的連結算短片、不算附件，所以不能勾「開新視窗下載」。" : "檔案會直接跳出下載視窗、網址會直接開新網頁；非影片的教材在「列表」原地顯示，也會同步出現在「附件」分類。"}
+              {amwayLink
+                ? "安麗行動大學的連結算短片、固定放在「列表」。"
+                : lesson
+                  ? "列表：在課程列表裡直接播放或顯示。附件：集中在「附件」分頁，檔案點了下載、網址開新網頁。"
+                  : "列表：在課程列表裡直接播放或顯示。附件：集中在「附件」分頁，檔案點了下載、網址開新網頁。沒有特別選時：影片、音檔、YouTube 自動放列表，其他檔案與連結放附件。"}
             </AppText>
           </View>
         ) : null}

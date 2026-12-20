@@ -20,6 +20,7 @@ import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/loc
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
+import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
 import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import { analyzeEdit, recordEdit, watchEdits } from "../core/tr-edits.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
@@ -30,6 +31,13 @@ import { cleanLockerRule } from "../contract/locker.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
+import { FM_OWNER } from "../contract/files.ts";
+import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
+import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
+import { isFileManager } from "../core/files-access.ts";
+import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
+import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
+import { lockerRowOf } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
@@ -43,6 +51,8 @@ const menuStatus = (st: MenuState): LineMenuStatus => ({
   boundButtons: MENU_BOUND_DEF.areas.map((a) => a.action.label),
   boundImageUrl: MENU_IMAGES.bound,
 });
+/** 可以設定／修改逐字稿與摘要的人：上傳者本人、儲存櫃主人；檔案總管的檔案＝檔案總管的管理員。 */
+const canTr = async (ctx: Ctx, sub: string, it: ItemRow): Promise<boolean> => (it.owner_sub === FM_OWNER ? isFileManager(ctx) : sub === (it.created_by || it.owner_sub) || sub === it.owner_sub);
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 /** 公開程度（杜杜龍 2026-12-12）：0 不公開、1 公開給所有會員（要登入）、2 完全公開（訪客也能看）；舊版畫面送 true／false。 */
 const itemRow = (ctx: Ctx, id: string) => ctx.db.prepare(`SELECT ${ITEM_COLS} FROM locker_items WHERE id = ?`).bind(id).first<ItemRow>();
@@ -627,7 +637,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const r = (itemId
         ? await ctx.db.prepare("SELECT owner_sub, level, level_rule FROM locker_items WHERE id = ?").bind(itemId).first<{ owner_sub: string; level: string; level_rule: string | null }>()
         : await ctx.db.prepare("SELECT owner_sub, level, level_rule FROM locker_folders WHERE id = ?").bind(folderId).first<{ owner_sub: string; level: string; level_rule: string | null }>()) ?? fail(404, "not_found", "找不到這個檔案或資料夾");
-      await requireLockerEdit(ctx, r.owner_sub);
+      if (r.owner_sub === FM_OWNER) await requireFileManager(ctx);
+      else await requireLockerEdit(ctx, r.owner_sub);
       return { rule: r.level === "custom" ? cleanLockerRule(r.level_rule) : {} };
     },
   ],
@@ -640,7 +651,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
       const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以放到中心 EDM");
-      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
       if (!access.view || !canSeeRow(access, it, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
       const { s, center } = await requireCenterArt(ctx, str((await readJson<{ center?: unknown }>(ctx.req)).center, 100));
@@ -656,7 +667,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
       const r2 = it.kind === "image" && it.r2_key ? it.r2_key : fail(400, "not_image", "只有照片可以上架成課表");
-      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const access = await lockerAccess(ctx, row);
       if (!access.view || !canSeeRow(access, it, true)) fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
       const b = await readJson<{ center?: unknown; ym?: unknown }>(ctx.req);
@@ -674,10 +685,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     // CC 字幕（杜杜龍 2026-12-17）：看得到這個檔案、而且逐字稿有開放（或自己是上傳者）才給；不加瀏覽次數。
     async (ctx, [id]) => {
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
-      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const cap = await lockerCaptions(ctx.db, it.id);
-      const isUp = !!ctx.session && (ctx.session.sub === (it.created_by || it.owner_sub) || ctx.session.sub === it.owner_sub);
+      const isUp = !!ctx.session && (await canTr(ctx, ctx.session.sub, it));
       const tr = cap.cues.length ? await transcriptOf(ctx.db, it.id) : null;
       return tr && (tr.enabled || isUp) ? cap : { ...cap, cues: [] };
     },
@@ -688,11 +699,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]): Promise<LockerItemPage> => {
       // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
       let it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
-      if (!it.share_code) {
+      const lib = it.owner_sub === FM_OWNER; // 檔案總管的檔案：沒有會員編號網址，多帶品牌、版本、哪裡在用
+      if (!it.share_code && !lib) {
         await ensureShareNos(ctx.db, it.owner_sub).catch(() => undefined);
         it = (await itemRow(ctx, id!)) ?? it;
       }
-      const row = (await lockerRow(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       const codeP = lockerCodeOf(ctx.env, it.owner_sub).catch(() => null);
       // 上傳者＝實際傳檔的人（協作者代傳時是他），沒有就是儲存櫃主人（杜杜龍 2026-12-16：邀請碼沿用上傳者、只有上傳者能下載）。
       const uploader = it.created_by || it.owner_sub;
@@ -700,17 +712,29 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const viewer = ctx.session;
       const { access, full, viaShare } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
+      // 檔案總管的素材過了到期日：一般會員看不到（管理員照樣看得到；杜杜龍 2026-12-19 第五批）。
+      if (lib && !access.edit && isExpired((await ctx.db.prepare("SELECT expire_on FROM file_meta WHERE item_id = ?").bind(it.id).first<{ expire_on: string }>().catch(() => null))?.expire_on)) fail(404, "expired", "這個素材已經過了使用期限，不再提供");
       const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
       if (ctx.defer) ctx.defer(bump);
+      if (lib) {
+        const day = bumpViewDay(ctx.db, it.id);
+        if (ctx.defer) ctx.defer(day);
+      }
       const [ownerCode, uploaderInvite] = await Promise.all([codeP, upCodeP]);
       // AI 逐字稿（杜杜龍 2026-12-16）：打開的才給看的人文字；上傳者另外拿到狀態與今天的分鐘數。
-      const isUp = !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub);
+      const isUp = lib ? access.edit : !!viewer && (viewer.sub === uploader || viewer.sub === it.owner_sub);
       const media = isMediaItem(it) || !!lockerYoutubeId(it); // YouTube 影片也可以有逐字稿（聲音由上傳者另外傳，杜杜龍 2026-12-17）
       const tr = media ? await transcriptOf(ctx.db, it.id) : null;
       const transcript = tr && (tr.enabled || isUp) ? tr : null;
+      // 文件每一頁的文字＋插圖讀出的字（杜杜龍 2026-12-19「辨識結果要列入預覽頁的逐字稿分頁中」；core/doc-text.ts）
+      const docText = it.kind === "file" && DOC_TEXT_RE.test(it.name) ? await docTextOf(ctx.db, it.id).catch(() => null) : null;
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
+      // 雲端瀏覽器已照原本排版畫好第一頁（杜杜龍 2026-12-19「只有這份是真正的圖檔」）：檔案頁直接顯示這張封面，不再現場讀檔重畫。
+      if (it.blob_hash && it.thumb_key && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>().catch(() => null))?.cover_srv === 1) item.coverReady = true;
+      // 連結的分類怎麼來的（能編輯的人看；兩邊同一套）。
+      if (access.edit && it.kind === "link") item.typeBy = typeByOf(it);
       // 縮小畫面時改播聲音檔（杜杜龍 2026-12-17：分享頁也要和課程教材一樣）：這支 YouTube 影片有永久保存的聲音檔就附上網址。
       const ytId = lockerYoutubeId(it);
       const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
@@ -718,7 +742,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite, isUploader: isUp, ...(media ? { transcript } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : {}), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [
@@ -728,7 +752,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
       const b = await readJson<{ on?: unknown; durationSec?: unknown; redo?: unknown }>(ctx.req);
       const r = await setTranscript(ctx.env, ctx.db, it, s.sub, b.on === true, typeof b.durationSec === "number" && Number.isFinite(b.durationSec) ? b.durationSec : 0, b.redo === true);
       if (!r.ok) fail(400, "transcribe_denied", r.message);
@@ -746,7 +770,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改逐字稿");
+      if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以修改逐字稿");
       const b = await readJson<{ part?: unknown; text?: unknown }>(ctx.req);
       const part = typeof b.part === "number" && Number.isInteger(b.part) && b.part >= 0 ? b.part : fail(400, "bad_request", "找不到這一段");
       const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").replace(/\n{2,}/g, "\n").trim() : "";
@@ -774,7 +798,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以修改摘要");
+      if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以修改摘要");
       const b = await readJson<{ text?: unknown }>(ctx.req);
       const text = typeof b.text === "string" ? b.text.replace(/\r/g, "").trim() : "";
       if (!text) fail(400, "bad_request", "摘要不可以是空白");
@@ -791,7 +815,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
+      if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以設定逐字稿");
       if (!lockerYoutubeId(it)) fail(400, "bad_request", "只有 YouTube 影片可以自動取得聲音");
       const no = await canFetchYoutubeAudio(ctx.env, ctx.db, s.sub);
       if (no) fail(400, "fetch_failed", no);
@@ -854,7 +878,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      if (s.sub !== (it.created_by || it.owner_sub) && s.sub !== it.owner_sub) fail(403, "forbidden", "只有上傳者本人可以查看");
+      if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以查看");
       // 沒有人在轉（上一輪時間到了）就接手繼續，不必等每 10 分鐘的排程。
       if (await claimTranscript(ctx.db, it.id).catch(() => false)) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
@@ -898,8 +922,19 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       // 重新命名、搬到別的資料夾。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (it.owner_sub === FM_OWNER) {
+        // 檔案總管的檔案：名稱、品牌、誰看得到、備註、來源（只有檔案總管的管理員）。
+        await requireFileManager(ctx);
+        await updateFileItem(ctx, it, await readJson<Record<string, unknown>>(ctx.req));
+        return { ok: true };
+      }
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown }>(ctx.req);
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown }>(ctx.req);
+      // 連結的類型手動改（和課程檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
+      if (b.ftype !== undefined) {
+        await ctx.db.batch(manualTypeStmts(ctx.db, it, b.ftype).stmts);
+        if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };
+      }
       // 補上長度（YouTube 連結存的當下讀不到長度時，由畫面量到後補；只在還沒有長度時寫入，杜杜龍 2026-12-16）。
       if (typeof b.durationSec === "number" && b.durationSec > 0 && b.durationSec < 48 * 3600) {
         await ctx.db.prepare("UPDATE locker_items SET duration_sec = ? WHERE id = ? AND duration_sec = 0").bind(Math.round(b.durationSec), it.id).run();
@@ -934,8 +969,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 更換內容（杜杜龍 2026-12-17）：連結換網址（{url}）、檔案換成剛上傳的另一個檔案（{fromId}）。
       // 檔案編號、分享網址、留言、讚、所在資料夾、誰看得到、**逐字稿與摘要**都不變（絕不刪，杜杜龍 2026-12-17）；要重做逐字稿由主人自己按。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      await requireLockerEdit(ctx, it.owner_sub);
+      const lib = it.owner_sub === FM_OWNER;
+      if (lib) await requireFileManager(ctx);
+      else await requireLockerEdit(ctx, it.owner_sub);
       const b = await readJson<{ url?: unknown; fromId?: unknown }>(ctx.req);
+      // 檔案總管的檔案換內容走「換新版」（/files/upload/start 帶 replace，舊版會留在版本紀錄）。
+      if (lib && it.kind !== "link") fail(400, "invalid_request", "請用「換新版」上傳新的檔案");
       if (it.kind === "link") {
         let u: URL | null = null;
         try {
@@ -954,6 +993,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         ]);
         // 換了連結：預覽圖與站內播放資訊重新抓（抓不到新圖就留著舊圖）。
         await ctx.db.prepare("UPDATE locker_items SET embed_url = NULL, preview_at = NULL WHERE id = ?").bind(it.id).run();
+        // 換了網址，類型重新判斷（兩邊同一套；手動改過的不動；core/link-type.ts）。
+        await ctx.db.batch(linkStartStmts(ctx.db, it.id, u.href));
+        await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
         return { ok: true };
       }
@@ -963,14 +1005,16 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const ext = /\.[A-Za-z0-9]{1,5}$/.exec(src.name)?.[0] ?? "";
       const name = `${it.name.replace(/\.[A-Za-z0-9]{1,5}$/, "")}${ext}`;
       const audio = await ctx.db.prepare("SELECT r2_key FROM locker_transcript_audio WHERE item_id = ? AND len = 0").bind(it.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
+      // 新檔案的本體在底層檔案庫時 blob_hash 一起帶過來（同一批寫入：先刪新上傳的那一列、再把這一列指過去，那份內容的使用次數不會掉到 0）。
       await ctx.db.batch([
         ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
         ctx.db
-          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '' WHERE id = ?1")
-          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress),
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '', blob_hash = ?13 WHERE id = ?1")
+          .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress, src.blob_hash ?? null),
       ]);
-      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。
-      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
+      // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。底層檔案庫裡的（blob/ 開頭）絕不直接刪：放掉就好，沒有別人在用才會真的刪。
+      if (ctx.env.MEDIA) for (const k of [it.r2_key, it.thumb_key, ...audio.results.map((a) => a.r2_key)]) if (k && k !== src.r2_key && k !== src.thumb_key && !k.startsWith("yt-audio/") && !k.startsWith("blob/")) await ctx.env.MEDIA.delete(k).catch(() => undefined);
+      if (it.blob_hash && it.blob_hash !== src.blob_hash) await releaseBlob(ctx.env, ctx.db, it.blob_hash);
       return { ok: true };
     },
   ],
@@ -979,6 +1023,12 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     /^\/locker\/items\/([\w-]+)$/,
     async (ctx, [id]) => {
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      if (it.owner_sub === FM_OWNER) {
+        // 檔案總管：刪除＝丟進回收桶（30 天內可還原）。
+        const s = await requireFileManager(ctx);
+        await trashFiles(ctx.db, [it.id], { sub: s.sub, name: s.name });
+        return { ok: true, trashed: true };
+      }
       await requireLockerEdit(ctx, it.owner_sub);
       await deleteItems(ctx.env, ctx.db, [it]);
       return { ok: true };
@@ -990,15 +1040,24 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       // 補上影片的預覽圖（瀏覽器擷取的第一格，JPEG）。
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
-      await requireLockerEdit(ctx, it.owner_sub);
+      if (it.owner_sub === FM_OWNER) await requireFileManager(ctx);
+      else await requireLockerEdit(ctx, it.owner_sub);
       const bucket = ctx.env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
       const data = await ctx.req.arrayBuffer();
       const b = new Uint8Array(data);
       if (!(b.length > 12 && b[0] === 0xff && b[1] === 0xd8) || data.byteLength > 2 * 1024 * 1024) fail(400, "invalid_request", "預覽圖要是 2MB 以內的 JPEG");
-      const key = it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`;
+      // 存在底層檔案庫的檔案：縮圖跟著內容走（同一份內容共用一張，不算進任何人的空間）。
+      // 會員雲頻道的檔案：同一份內容可能別人（或檔案總管）也在用，已經有縮圖就不換（不讓一個人改到大家的縮圖）；檔案總管由管理員決定，可以換。
+      if (it.blob_hash && it.owner_sub !== FM_OWNER && (await blobRow(ctx.db, it.blob_hash))?.thumb_key) return { ok: true };
+      // auto=1＝瀏覽器自動做的小縮圖：雲端瀏覽器已經照原本排版做好封面（core/doc-cover.ts）就不蓋掉。
+      if (it.blob_hash && ctx.url.searchParams.get("auto") === "1" && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>())?.cover_srv === 1) return { ok: true };
+      if (it.blob_hash) return (await setBlobThumb(ctx.env, ctx.db, it.blob_hash, data)), { ok: true };
+      // 換封面一律用新檔名（freshThumbKey）：舊網址被快取住，同檔名蓋掉大家還是看到舊圖。
+      const key = freshThumbKey(it.thumb_key ?? `${(it.r2_key ?? `locker/${it.owner_sub}/${it.id}`).replace(/\.[^./]+$/, "")}.t.jpg`);
       const old = it.thumb_key ? ((await bucket.head(it.thumb_key))?.size ?? 0) : 0;
       await bucket.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
       await ctx.db.prepare("UPDATE locker_items SET thumb_key = ?, bytes = MAX(0, bytes - ? + ?) WHERE id = ?").bind(key, old, data.byteLength, it.id).run();
+      if (it.thumb_key && it.thumb_key !== key && it.thumb_key.startsWith("locker/")) await bucket.delete(it.thumb_key).catch(() => undefined);
       return { ok: true };
     },
   ],
@@ -1016,7 +1075,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const want: R2Range | undefined = !ranged ? undefined : m![1] ? (m![2] ? { offset: Number(m![1]), length: Math.max(1, Number(m![2]) - Number(m![1]) + 1) } : { offset: Number(m![1]) }) : { suffix: Number(m![2]) };
       // 縮圖放機房快取（杜杜龍 2026-12-15 進 Line儲存櫃比其他相簿慢）：網址本身含簽名，拿得到網址的人本來就看得到；只放小縮圖。
       const thumbCache = !ranged && /\.t\.jpg$/.test(key) ? edgeCacheOf() : null;
-      const cacheKey = thumbCache ? new Request(`${ctx.url.origin}/__locker_thumb/${encodeURIComponent(key)}?e=${ctx.url.searchParams.get("e") ?? ""}`) : null;
+      const cacheKey = thumbCache ? new Request(`${ctx.url.origin}/__locker_thumb/${encodeURIComponent(key)}?e=${ctx.url.searchParams.get("e") ?? ""}&v=${ctx.url.searchParams.get("v") ?? ""}`) : null;
       if (thumbCache && cacheKey) {
         const hit = await thumbCache.match(cacheKey).catch(() => undefined);
         if (hit) return new Response(hit.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" } });
@@ -1035,6 +1094,11 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 只有照片、影片、聲音可以直接在頁面上顯示；其他類型（含 HTML、SVG）一律當成下載，不讓瀏覽器執行，避免有人上傳帶程式碼的檔案。
       const inline = /^(image\/(jpeg|png|webp|avif|gif)|video\/(mp4|webm|quicktime)|audio\/(mp4|mpeg|aac|x-m4a|ogg|wav))$/.test(stored);
       const dl = ctx.url.searchParams.get("dl") === "1" || !inline;
+      // 下載次數（檔案總管的檔案；只算明確按下載的、從頭開始的那一次請求，續傳的後面幾段不重複算）。
+      if (ctx.url.searchParams.get("dl") === "1" && key.startsWith("blob/") && !/\.t\.jpg$/.test(key) && (!ranged || m?.[1] === "0")) {
+        const count = bumpDownload(ctx.db, key);
+        if (ctx.defer) ctx.defer(count);
+      }
       const name = (ctx.url.searchParams.get("n") ?? "").replace(/[\r\n"]/g, "").slice(0, 200) || key.split("/").pop()!;
       const base: Record<string, string> = {
         "content-type": inline ? stored : "application/octet-stream",

@@ -1,7 +1,8 @@
+import { openLinkUrl } from "@/lib/open-link";
 import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { type CourseDetail, type Lesson, type ShareParts } from "@/api/client";
 import { downloadMaterial, isDownloadUrl } from "@/lib/download-material";
 import { trackFeature } from "@/lib/feature-track";
@@ -44,7 +45,10 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
   // 附件裡的影片／音檔（杜杜龍 2026-12-12，file-play 模組）：左側統一播放三角形／音符、點了在上方封面處播放、右側多一顆下載鈕。
   const fm = edit ? undefined : lessonFileMedia(lesson);
   const filePlaying = useFilePlaying(lesson.id);
-  const leadLesson = fm ? { ...lesson, iconType: undefined, sharerFace: undefined, sharerFaceUrls: undefined, kind: fm } : lesson;
+  // 上傳的影片／音檔放在列表時（杜杜龍 2026-12-19「為什麼陳雯詠沒有大頭照？」）：左側和其他影片一樣顯示分享者大頭照（編輯模式也是），
+  // 沒有大頭照才顯示播放三角形／音符；不顯示「檔案」的圖示。
+  const media = lessonFileMedia(lesson);
+  const leadLesson = media ? { ...lesson, iconType: undefined, kind: media } : lesson;
   // 左側圖示＝全站唯一模組 LessonLead（杜杜龍 2026-12-09）：連結類型官方 Logo，其他＝分享者大頭照或播放三角形；右下角徽章；底下淡色長度／檔案大小。
   const iconLead = (
     <View style={{ width: Math.round(42 * UI_SCALE), alignItems: "center" }}>
@@ -101,7 +105,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
               ? () => playFileItem(lesson.id, link.linkUrl!, lesson.title, fm)
               : isDownloadUrl(link.linkUrl)
               ? () => (trackFeature("open_material"), void downloadMaterial(link.linkUrl!))
-              : () => (trackFeature("open_material"), void Linking.openURL(link.linkUrl!).catch(() => flashText("無法開啟連結")))
+              : () => (trackFeature("open_material"), void openLinkUrl(link.linkUrl!).catch(() => flashText("無法開啟連結")))
             : undefined
           : lesson.locked
             ? undefined

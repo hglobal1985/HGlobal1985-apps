@@ -826,6 +826,8 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
               : null}
             {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
             {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
+            {/* 檔案總管（杜杜龍 2026-12-19）：全站素材集中、照品牌找；排在「檔案與相簿」下面。 */}
+            {tileW && mode === "series" && !matched && !flat ? <FilesZoneBand /> : null}
             {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
             {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
           </>}
@@ -887,6 +889,12 @@ function SortableTile({ group, width, index, count, onSwap }: { group: SeriesGro
       </View>
     </View>
   );
+}
+
+/** 「檔案總管」色帶（杜杜龍 2026-12-19）：數量＝這個人看得到的素材數；點了到 /files。 */
+function FilesZoneBand() {
+  const { data } = useApi<{ total: number }>("/files/home");
+  return <ZoneBand album icon="folder-open" text="課程檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */

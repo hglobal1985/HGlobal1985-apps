@@ -9,7 +9,7 @@ import { canUsePage } from "../perm/access.ts";
  * 設定頁的分組清單、搜尋、常用，以及各功能頁上方的「同組分頁」都讀這一份；**新增管理功能頁一律加在這裡**（不要再把入口直接寫進設定頁）。
  * 每一項誰看得到（show）照原本的規則，一個字都沒放寬；後端每個請求仍會再檢查權限。
  */
-export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 白金以上、可以查看自己的團隊（GET /assist/me 的 isLeader，中央判斷）。 */ isLeader?: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
+export type SettingsCtx = { member: Member; isWeb: boolean; /** 自己是協助窗口（GET /assist/me）。 */ isHelper: boolean; /** 中央判斷可以指派職務（GET /staff-roles/access）。 */ staff: boolean };
 export type SettingsItem = {
   /** 頁面堆疊的路由名稱（app/_layout.tsx 的 Stack.Screen name）。 */
   route: string;
@@ -220,6 +220,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端", "lockerQuota"),
       item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到", "lockerQuota"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
+      item("admin/files", "課程檔案下載管理", "課程檔案下載", "folder-open-outline", "課程檔案下載的回收桶（30 天內可還原）、舊檔盤點（把課程裡傳過的檔案收進來、內容一樣的只留一份）、空間統計；給了「可以用」的人就是課程檔案下載的管理員", sup, "課程檔案下載 回收桶 還原 盤點 重複 素材 品牌 空間 統計 管理員"),
+      item("admin/file-formats", "課程檔案下載格式", "檔案格式", "document-text-outline", "課程檔案下載的影片、簡報、文件、圖片各支援哪些副檔名，哪些可以線上看、哪些要下載；音檔不收，只能看", sup, "副檔名 格式 檔案類型 影片 簡報 文件 圖片 音檔 pdf pptx key mp4 下載 預覽"),
     ],
   },
   {

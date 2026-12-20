@@ -23,6 +23,7 @@ import { SegmentTabs } from "@/ui/segment-tabs";
 import { TopBarButton } from "@/ui/top-bar";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { ItemPreview, PREVIEW_RATIO } from "./item-preview";
+import { DocTextCard } from "./doc-text-card";
 import { useStageHeight } from "@/ui/stage-frame";
 import { useLayout } from "@/theme/layout";
 import { lockerTrack } from "./item-track";
@@ -34,6 +35,9 @@ import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locke
 import { minSecText, useMediaDuration } from "./media-duration";
 import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
+import { FM_NAME } from "@/api/client";
+import { LibraryBrandBar, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
+import { audIcon, audTitle } from "@/features/files/file-sheets";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的最愛」裡的儲存櫃檔案也連到這裡。
@@ -48,8 +52,8 @@ export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; li
   // 從留言通知進來（/f/編號?focus=留言）：那一則淡綠底並捲到畫面中間。
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   // 分享專用展示頁（杜杜龍 2026-12-16）：拿分享連結進來、或進不了整個儲存櫃的人＝只看這一個檔案，標題改「分享的檔案」，返回回首頁。
-  const shareMode = !!data && (!!data.viaShare || !data.canOpenLocker);
-  const head = <HeaderSlotScreen title={shareMode ? "分享的檔案" : channelTitle(data?.ownerName)} backTo={shareMode ? "/" : "/finder"} />;
+  const shareMode = !!data && !data.library && (!!data.viaShare || !data.canOpenLocker);
+  const head = <HeaderSlotScreen title={data?.library ? FM_NAME : shareMode ? "分享的檔案" : channelTitle(data?.ownerName)} backTo={data?.library ? "/files" : shareMode ? "/" : "/finder"} />;
   if (error && !data)
     return (
       <Screen>
@@ -77,6 +81,16 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [editing, setEditing] = useState(false);
   const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url">(null);
   const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
+  // 檔案總管的檔案（杜杜龍 2026-12-19）：同一頁，多品牌訂閱、版本、哪裡在用；管理的人＝檔案總管的管理員。
+  const lib = data.library;
+  const [libSheet, setLibSheet] = useState<LibSheet | null>(null);
+  const [newFiles, setNewFiles] = useState<File[] | null>(null);
+  const openLib = (s: LibSheet) => (setSheet(null), setLibSheet(s));
+  const pickNewVersion = async () => {
+    setSheet(null);
+    const fs = await pickLockerFiles();
+    if (fs.length) (setNewFiles(fs.slice(0, 1)), setLibSheet("replace"));
+  };
   const { config } = useUiConfig();
   const it = data.item;
   const ytId = lockerYoutubeId(it);
@@ -101,7 +115,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
     { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: trText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔才有逐字稿" },
+    { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
   const trCan = !!data.isUploader && (media || !!ytId);
@@ -116,11 +130,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     await api("POST", `/locker/items/${it.id}/replace`, { fromId: up.ids[0] }).then(() => (flashText("已更換檔案"), reload()), (e: Error) => flashText(e.message));
   };
   const del = async () => {
+    // 檔案總管：刪除＝丟進回收桶，30 天內可以還原，所以不用再打字確認（減少打擾）；永久刪除在回收桶裡才要。
+    if (lib) return void run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace("/files" as never), "已丟進回收桶（30 天內可以還原）");
     if (!(await confirmDanger("刪除這個檔案？", `「${it.name}」會從儲存櫃永久刪除，分享出去的連結也會失效，無法復原。`, "刪除"))) return;
     await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已刪除");
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  const info: [string, string, (() => void)?][] = [
+  const info: [string, string, (() => void)?][] = lib ? libraryInfoRows(data, lib, openLib).flatMap((r) => (r[0] === "類型" && (media || ytId) ? [r, ["長度", minSecText(media ? duration : it.durationSec) || "—"] as [string, string]] : [r])) : [
     ...(canEdit ? ([["權限", LEVEL_TITLE(it.level), () => setSheet("level")]] as [string, string, () => void][]) : []),
     ["類型", ytId ? "YouTube 影片" : audio ? "聲音檔" : isTextItem(it) ? "純文字" : LOCKER_KIND_LABEL[it.kind]],
     ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
@@ -132,12 +148,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
       <PageHeader
-        title={shareMode ? "分享的檔案" : channelTitle(data.ownerName)}
+        title={lib ? FM_NAME : shareMode ? "分享的檔案" : channelTitle(data.ownerName)}
         shareTitle={it.name}
         path={href}
         shareParts={[it.name.replace(/\.txt$/i, "")]}
         addToList={{ kind: "locker", ref: it.id }}
-        backTo={shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
+        backTo={lib ? "/files" : shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
         inviteFallback={data.uploaderInvite}
         editing={editing}
         extra={
@@ -161,7 +177,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。
               名片卡是分享頁專用的縮小版（高 50），點了到「認識他」頁，訪客也可以。 */}
           <View style={[{ zIndex: 4, gap: space.sm, backgroundColor: c.background, marginHorizontal: -gutter, paddingHorizontal: gutter, paddingVertical: space.sm, marginVertical: -space.sm }, Platform.OS === "web" ? ({ position: "sticky", top: stageMin } as object) : null]}>
-            <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />
+            {lib ? <LibraryBrandBar lib={lib} itemId={it.id} onChanged={reload} /> : <PersonCardBySub sub={it.ownerSub} compact itemId={it.id} />}
             <ShrinkTabs options={tabs} value={tab} onChange={setPicked} />
           </View>
           {/* 內容再短也撐到一個畫面高，才捲得到「分頁列黏住」的位置。 */}
@@ -169,7 +185,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <View style={{ gap: space.md, minHeight: tab === "summary" ? undefined : Math.max(0, winH - stageMin - 280) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
-            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: "你可以管理這個儲存櫃" }} />
+            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是課程檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
             <Card>
               {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
@@ -186,6 +202,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
                 <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{data.transcriptSummary}</AppText>
               </View>
             </Card>
+          ) : tab === "transcript" && data.docText ? (
+            <DocTextCard name={it.name} doc={data.docText} />
           ) : tab === "transcript" ? (
             <TranscriptCard key={editing ? "edit" : "view"} trackKey={track?.key} captionsPath={track?.origin?.captions} onSeek={track ? seekTo : undefined} itemId={it.id} name={it.name} editable={editing} isUploader={!!data.isUploader} transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
           ) : (
@@ -198,8 +216,15 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
                   {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(`「${k}」是系統自動算出來的，不能修改`))} /> : null}
                 </View>
               ))}
-              <Button variant="secondary" label={`開啟${data.ownerName}的儲存櫃`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />
-              {data.canOpenLocker ? null : <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}</AppText>}
+              {lib ? (
+                <>
+                  {/* Keynote／Pages／Numbers（杜杜龍 2026-12-19 定案）：封面只有第一頁，內容要下載後用原本的 App 開。 */}
+                  {lib.iwork ? <AppText tone="muted">這是 {lib.iwork} 檔案：這裡只顯示第一頁當封面，完整內容請按「下載」後用 {lib.iwork} 開啟。</AppText> : null}
+                  <LibraryUses lib={lib} />
+                  <Button variant="secondary" label={`回到${FM_NAME}`} icon="folder-open-outline" onPress={() => router.push("/files" as never)} fullWidth />
+                </>
+              ) : <Button variant="secondary" label={`開啟${data.ownerName}的儲存櫃`} icon="file-tray-full-outline" disabled={!data.canOpenLocker} onPress={() => router.push(lockerHref(it.ownerSub, linkToken) as never)} fullWidth />}
+              {lib || data.canOpenLocker ? null : <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{data.viaShare ? "這是單一檔案的分享連結，只能看這一個檔案。" : "這個儲存櫃沒有公開，只能看這一個檔案。"}</AppText>}
             </Card>
           )}
           </View>
@@ -208,18 +233,20 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {sheet === "menu" ? (
         <BottomSheet onClose={() => setSheet(null)}>
           <AppText variant="headline">設定</AppText>
-          <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />
+          {lib ? <SheetRow leading={lead(audIcon(lib.aud) as IconName)} title={`誰看得到：${audTitle(lib.aud)}`} onPress={() => openLib("aud")} /> : <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />}
           <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
-          <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />
+          {lib ? <LibraryMenuRows lib={lib} isLink={it.kind === "link"} canUpload={lockerUploadSupported} open={openLib} onReplace={() => void pickNewVersion()} /> : <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />}
           {/* AI 逐字稿的管理（啟用、取得聲音、重新辨識）：設定完成後瀏覽時不再顯示，要改從這裡進（杜杜龍 2026-12-17）。不能用的保持顯示、灰色。 */}
-          <SheetRow leading={<Icon name="document-text-outline" size={22} color={trCan ? c.accent : c.textMuted} />} title="AI 逐字稿" subtitle={trCan ? undefined : data.isUploader ? "只有影片、聲音檔、YouTube 影片可以轉逐字稿" : "只有上傳者本人可以設定"} disabled={!trCan} onPress={() => setSheet("tr")} />
+          <SheetRow leading={<Icon name="document-text-outline" size={22} color={trCan ? c.accent : c.textMuted} />} title="AI 逐字稿" subtitle={trCan ? undefined : data.isUploader || lib ? "只有影片、聲音檔、YouTube 影片可以轉逐字稿" : "只有上傳者本人可以設定"} disabled={!trCan} onPress={() => setSheet("tr")} />
           {/* 更換內容（杜杜龍 2026-12-17）：連結換網址、檔案換成另一個檔案；分享網址、留言、讚都不變。 */}
           {it.kind === "link" ? (
             <SheetRow leading={lead("swap-horizontal-outline")} title={ytId ? "更換 YouTube 連結" : "更換連結"} subtitle="分享網址、留言都不變" onPress={() => setSheet("url")} />
-          ) : (
+          ) : lib ? null : (
             <SheetRow leading={<Icon name="swap-horizontal-outline" size={22} color={lockerUploadSupported ? c.accent : c.textMuted} />} title="更換檔案" subtitle={lockerUploadSupported ? "分享網址、留言都不變" : "請用網頁版更換檔案"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void swapFile())} />
           )}
-          <SheetRow leading={lead("trash-outline", true)} title="刪除" chevron={false} onPress={() => (setSheet(null), void del())} />
+          <SheetRow leading={lead("trash-outline", true)} title={lib ? "刪除（丟進回收桶）" : "刪除"} subtitle={lib ? "30 天內可以還原" : undefined} chevron={false} onPress={() => (setSheet(null), void del())} />
+          {/* 所有上拉選單一致：底部固定「關閉」鈕。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
         </BottomSheet>
       ) : null}
       {sheet === "tr" ? (
@@ -231,6 +258,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
+      {lib ? <LibrarySheets data={data} lib={lib} sheet={libSheet} files={newFiles} onClose={() => (setLibSheet(null), setNewFiles(null))} reload={reload} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} ruleFrom={`item=${it.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l, rule }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
       {sheet === "url" ? <NameSheet title={ytId ? "更換 YouTube 連結" : "更換連結"} label="網址" initial={it.url ?? ""} max={2000} onClose={() => setSheet(null)} onSave={async (url) => (await api("POST", `/locker/items/${it.id}/replace`, { url }), flashText("已更換連結"), reload())} /> : null}
       {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}

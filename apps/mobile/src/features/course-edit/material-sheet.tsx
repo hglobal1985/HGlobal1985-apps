@@ -19,6 +19,7 @@ import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
 import { BrandIcon } from "@/ui/brand-icon";
 import { PasteButton } from "@/ui/paste-button";
+import { FilePickerSheet } from "@/features/files/file-picker";
 import { LessonArt } from "@/features/admin/lesson-art";
 import { EditSheet } from "./edit-sheet";
 import { AppPlayerCheck, YoutubeImportSheet } from "./youtube-import";
@@ -108,6 +109,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   // 清單卡的影片教材存的是影片來源（不是外部連結）：編輯時把它還原成 YouTube 網址顯示。
   const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : "");
   const [url, setUrl] = useState(baseLink);
+  const [library, setLibrary] = useState(false); // 從檔案總管挑選（杜杜龍 2026-12-19）
   // 使用行動大學播放器（杜杜龍 2026-11-24，預設勾選）：新增一律先勾；編輯時，存成影片來源的＝勾、存成外部連結的＝不勾。
   const baseApp = lesson ? lesson.media?.type === "youtube" || !lesson.linkUrl : true;
   const [appPlayer, setAppPlayer] = useState(baseApp);
@@ -117,9 +119,11 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const infoRef = useRef(info);
   infoRef.current = info;
   const dateTouched = useRef(false); // 自己動過日期（勾／取消「同課程」或選日期）：之後貼連結不再自動帶入連結的日期
+  const openTouched = useRef(false); // 自己選過「顯示在 列表／附件」：之後換連結不再自動改，上傳的檔案也照選的放（杜杜龍 2026-12-19）
   const setInfo = (v: LessonInfo) => {
     const cur = infoRef.current;
     if (v.follow !== cur.follow || v.eventDate !== cur.eventDate) dateTouched.current = true;
+    if (v.openNew !== cur.openNew) openTouched.current = true;
     infoRef.current = v;
     setInfoState(v);
   };
@@ -127,6 +131,10 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const lastAuto = useRef<string>(lesson?.title ?? ""); // 最近一次自動填入的名稱：名稱還是這個（或空白）時，換連結才會自動換名稱；自己改過的不會被蓋掉
   const [fetching, setFetching] = useState<Fetch>("idle");
   // 名稱用「檔案上傳日期」（杜杜龍 2026-12-06）：依連結類型（YouTube、網頁…）由伺服器讀到上傳／發布日期，勾了就拿它當教材名稱，例如「2026年11月16日」。
+  // 從檔案總管挑了檔案：名稱還沒填就帶入檔名。
+  const pickedTitle = (name: string) => {
+    if (!infoRef.current.title.trim()) setInfo({ ...infoRef.current, title: name.replace(/\.[A-Za-z0-9]{2,5}$/, "").slice(0, 80) });
+  };
   const [nameByDate, setNameByDate] = useState(false);
   const fetched = useRef<{ title: string; date: string | null }>({ title: "", date: null });
   const dateName = (d: string) => {
@@ -155,7 +163,16 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const driveMode = driveFolder && driveSync;
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
-  const showOpenNew = !(ytId && appPlayer); // 影片在 App 內播放的不需要這個勾選
+  const showOpenNew = true; // 「顯示在 列表／附件」二選一：YouTube 也可以選（杜杜龍 2026-12-19）
+  // 新增連結：沒自己選過時，YouTube／Vimeo 預設放列表，其他連結預設放附件。
+  useEffect(() => {
+    if (lesson || openTouched.current || !fileType) return;
+    const want = fileType !== "youtube" && fileType !== "vimeo";
+    if (infoRef.current.openNew !== want) {
+      infoRef.current = { ...infoRef.current, openNew: want };
+      setInfoState(infoRef.current);
+    }
+  }, [fileType, lesson]);
   const dirty = extrasDirty(extras, lesson) || (lesson ? appPlayer !== baseApp || url !== baseLink || lessonInfoDirty(info, course, lesson) || secOf(trim.start) !== (lesson.start ?? null) || secOf(trim.end) !== (lesson.end ?? null) : !!url.trim() || lessonInfoDirty(info, course));
 
   // 連結一變（貼上或手動輸入，停下來 0.6 秒後），請伺服器代為讀取網頁標題。
@@ -224,6 +241,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     const fresh = d.lessons.filter((l) => l.material && !l.full && !before.current.has(l.id));
     // 上傳的檔案也套用上面填的基本資料（分享者、獎銜、職稱、日期；主題／總結只在一次上傳一個檔案時套用）；名稱用檔名。
     const extra = lessonInfoBody(info, course, undefined, ["title"], true);
+    if (!openTouched.current) delete extra.openNew; // 沒選「顯示在」：影片／音檔自動放列表、其他檔案放附件（伺服器判斷）
     if (fresh.length !== 1) {
       delete extra.isSpeaker;
       delete extra.isSummary;
@@ -351,7 +369,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </FormBlock>
       ) : null}
       {!lesson ? (
-        <FormBlock collapsible title="上傳檔案" hint="所有檔案類型都可以上傳（圖片、文件、壓縮檔、影片…）；用這裡上傳的影片，學員點了會直接下載儲存，不會在播放器裡播放（要線上播放請用 YouTube 或 Mux 影片）。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
+        <FormBlock collapsible title="上傳檔案" hint="所有檔案類型都可以上傳（圖片、文件、壓縮檔、影片…）；上傳的影片、音檔預設放在「列表」直接播放，其他檔案放在「附件」（上面「顯示在」可以自己選）。可以從這支手機或電腦選檔案，也可以從你自己的 Google 雲端硬碟選擇（系統會幫你轉存到行動大學的儲存空間）。單檔大小有上限，選好就會直接上傳並建立教材；之後誰能下載，跟著這份課程或清單的規則。">
           <FileUploadModule courseId={course.id} onUploaded={onFiles} onBusyChange={setBusy} />
         </FormBlock>
       ) : null}
@@ -381,6 +399,9 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           />
           <PasteButton onPaste={(t) => (setError(null), setUrl(t))} />
         </View>
+        {/* 從檔案總管挑（杜杜龍 2026-12-19）：教材＝那個檔案的連結，不再存一份。 */}
+        <Button variant="secondary" icon="folder-open-outline" label="從「課程檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
+        {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setError(null), setUrl(f.url), pickedTitle(f.name))} /> : null}
         {parsed ? (
           // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。
           <View style={{ alignSelf: "flex-start" }}>
