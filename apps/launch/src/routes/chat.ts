@@ -189,6 +189,17 @@ async function liveOf(ctx: Ctx, db: ReturnType<typeof chatDb>, me: ChatMe) {
  * 寰宇創辦人（王儷凱）帳號特別設定（杜杜龍 2026-12-18）：只有鑽石以上獎銜的會員可以主動加他好友；不夠的人按加好友會看到原因。
  * 超級管理員、創辦人本人不受限。獎銜由中央判斷（eligibilityFor，和課程瀏覽權限同一套）。
  */
+/** AI助理(LINE) 的未讀數（杜杜龍 2026-12-20）；讀不到就當 0，不影響其他數字。 */
+async function lineUnreadOf(ctx: Ctx, sub: string): Promise<number> {
+  if (!ctx.env.CHAT) return 0;
+  try {
+    const m = await import("../core/chat-line.ts");
+    return await m.lineUnread(ctx.env.CHAT, await m.lineIdsOf(ctx.db, sub), sub);
+  } catch {
+    return 0;
+  }
+}
+
 export const FOUNDER_FRIEND_RANK = "Diamond";
 async function founderFriendGate(ctx: Ctx, target: string, name: string): Promise<void> {
   if (!(await isFounder(ctx.db, target))) return;
@@ -237,7 +248,9 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     const v = await chatVer(db, isSec ? [ctx.session.sub, CHAT_SECRETARY] : [ctx.session.sub]);
     if (v && ctx.url.searchParams.get("v") === v) return { same: true, v };
     const n = await chatUnreadTotal(db, ctx.session.sub);
-    return { n: n + (isSec ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0), v };
+    // AI助理(LINE) 沒看過的網址也算進底部「聊天」的數字（杜杜龍 2026-12-20）。
+    const ln = await lineUnreadOf(ctx, ctx.session.sub);
+    return { n: n + ln + (isSec ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0), v }; // LINE 的新網址不改版本號：省力詢問照舊，最慢 2 分鐘那次整份詢問會帶到
   }],
   [
     "GET",
@@ -264,6 +277,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }
       await withBadges(ctx, home.convs.map((x) => x.peer));
+      if (!sec) home.line = await lineUnreadOf(ctx, act.sub);
       return { ...home, ...(v ? { v } : {}) };
     },
   ],
@@ -566,9 +580,13 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     /^\/chat\/line$/,
     async (ctx) => {
       const s = requireMember(ctx);
-      const { results } = await ctx.db.prepare("SELECT line_user_id FROM line_binds WHERE member_sub = ?").bind(s.sub).all<{ line_user_id: string }>();
-      const ids = results.map((r) => r.line_user_id);
-      return { bound: ids.length > 0, msgs: ctx.env.CHAT ? await (await import("../core/chat-line.ts")).lineLogOf(ctx.env.CHAT, ids) : [] };
+      const m = await import("../core/chat-line.ts");
+      const ids = await m.lineIdsOf(ctx.db, s.sub);
+      if (!ctx.env.CHAT) return { bound: ids.length > 0, msgs: [] };
+      const msgs = await m.lineLogOf(ctx.env.CHAT, ids);
+      // 打開 LINE助理＝全部已讀（紅色泡泡消失；檢視他人身分時不改對方的已讀）。
+      if (!s.viewAs) await m.markLineRead(ctx.env.CHAT, ids, s.sub).catch(() => undefined);
+      return { bound: ids.length > 0, msgs };
     },
   ],
   // ── 秘書群發（杜杜龍 2026-12-18）：只有目前擔任秘書的會員。core/chat-broadcast.ts ──

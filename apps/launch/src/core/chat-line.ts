@@ -49,3 +49,29 @@ export async function lineLogOf(chat: D1Database, userIds: string[]): Promise<Li
   const { results } = await chat.prepare(`SELECT dir, body, at FROM chat_line_log WHERE line_user_id IN (${userIds.map(() => "?").join(", ")}) AND dir = 'out' AND body LIKE '%http%' ORDER BY id DESC LIMIT 300`).bind(...userIds).all<LineLogRow>();
   return lineLinksOnly(results.reverse());
 }
+
+/**
+ * AI助理(LINE) 的未讀數（杜杜龍 2026-12-20「沒有讀過的訊息也要顯示紅色泡泡」）：畫面上每一則網址泡泡＝一則，
+ * 比上次打開 LINE助理時看到的那一筆新的才算。從來沒打開過的人只算最近 7 天的（不會一次跳出一大堆舊的）。
+ */
+const LINE_FILTER = "dir = 'out' AND body LIKE '%http%'";
+export async function lineUnread(chat: D1Database, userIds: string[], sub: string): Promise<number> {
+  if (!userIds.length) return 0;
+  const read = await chat.prepare("SELECT last_id FROM chat_line_read WHERE sub = ?").bind(sub).first<{ last_id: number }>().catch(() => null);
+  const ph = userIds.map(() => "?").join(", ");
+  const r = read
+    ? await chat.prepare(`SELECT COUNT(*) AS n FROM chat_line_log WHERE line_user_id IN (${ph}) AND ${LINE_FILTER} AND id > ?`).bind(...userIds, read.last_id).first<{ n: number }>()
+    : await chat.prepare(`SELECT COUNT(*) AS n FROM chat_line_log WHERE line_user_id IN (${ph}) AND ${LINE_FILTER} AND at > ?`).bind(...userIds, new Date(Date.now() - 7 * 86_400_000).toISOString()).first<{ n: number }>();
+  return Math.min(99, r?.n ?? 0);
+}
+/** 打開 AI助理(LINE)＝全部已讀。 */
+export async function markLineRead(chat: D1Database, userIds: string[], sub: string): Promise<void> {
+  if (!userIds.length) return;
+  const top = await chat.prepare(`SELECT MAX(id) AS id FROM chat_line_log WHERE line_user_id IN (${userIds.map(() => "?").join(", ")})`).bind(...userIds).first<{ id: number | null }>();
+  await chat.prepare("INSERT INTO chat_line_read (sub, last_id) VALUES (?1, ?2) ON CONFLICT(sub) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)").bind(sub, top?.id ?? 0).run();
+}
+/** 這位會員綁定的 LINE 帳號（主資料庫）。 */
+export async function lineIdsOf(db: D1Database, sub: string): Promise<string[]> {
+  const { results } = await db.prepare("SELECT line_user_id FROM line_binds WHERE member_sub = ?").bind(sub).all<{ line_user_id: string }>();
+  return results.map((r) => r.line_user_id);
+}
