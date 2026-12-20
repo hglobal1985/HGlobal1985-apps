@@ -35,3 +35,41 @@ test("帳號合併：聊天資料庫也搬", async () => {
   await applyMerge({ DB: db, CHAT: chat }, K, D);
   assert.deepEqual(JSON.parse(JSON.stringify((await chat.prepare("SELECT sub, friend_sub FROM chat_friends").all()).results)), [{ sub: K, friend_sub: "x-friend-0001" }]);
 });
+
+test("帳號合併：兩個帳號都和同一個人聊過，併成同一個對話、依時間排；只有被併掉那邊聊過的整個改過來", async () => {
+  const { chatRoom, clearChatMemo, openConv, sendMsg, touchChatPerson } = await import("../src/core/chat.ts");
+  clearChatMemo();
+  const db = createTestDb();
+  const chat = createTestDb({ chat: true }) as import("../src/core/chat.ts").ChatDb;
+  const P = "peer-00000001", Q = "peer-00000002";
+  const me = (sub: string) => ({ sub, name: sub.slice(0, 6), avatar: "", centerKey: "c1", centerLabel: "新竹中心", rankLabel: "" });
+  for (const s of [K, D, P, Q]) await touchChatPerson(chat, me(s));
+  const tick = () => new Promise((r) => setTimeout(r, 3));
+  const ck = await openConv(chat, me(K), P, undefined, true);
+  const cd = await openConv(chat, me(D), P, undefined, true);
+  const cq = await openConv(chat, me(D), Q, undefined, true);
+  await sendMsg(chat, me(K), ck, { body: "K1" }); await tick();
+  await sendMsg(chat, me(D), cd, { body: "D1" }); await tick();
+  await sendMsg(chat, me(P), cd, { body: "P→D" }); await tick();
+  await sendMsg(chat, me(P), ck, { body: "P→K", replyTo: 1 }); await tick();
+  await sendMsg(chat, me(D), cd, { body: "D2", replyTo: 2 }); await tick();
+  await sendMsg(chat, me(Q), cq, { body: "Q1" });
+
+  await applyMerge({ DB: db, CHAT: chat, rooms: chat.rooms }, K, D);
+  await applyMerge({ DB: db, CHAT: chat, rooms: chat.rooms }, K, D); // 再做一次不會重複
+  clearChatMemo();
+  const list = (await chat.prepare("SELECT sub, conv_id, peer_sub, unread FROM chat_members ORDER BY sub, conv_id").all<{ sub: string; conv_id: number; peer_sub: string; unread: number }>()).results;
+  assert.deepEqual(list.filter((r) => r.sub === K).map((r) => [r.conv_id, r.peer_sub]), [[ck, P], [cq, Q]], "保留帳號只剩一個和 P 的對話＋搬過來的 Q");
+  assert.equal(list.filter((r) => r.sub === P).length, 1, "P 那邊也只剩一個對話");
+  const room = await chatRoom(chat, me(K), ck, { seen: false });
+  assert.deepEqual(room.msgs.map((m) => m.body), ["K1", "D1", "P→D", "P→K", "D2"], "依時間排在同一個對話");
+  assert.ok(room.msgs.filter((m) => m.body !== "P→D" && m.body !== "P→K").every((m) => m.mine), "被併掉帳號傳的也算保留帳號的");
+  assert.equal(room.msgs.find((m) => m.body === "D2")!.reply!.seq, 3, "回覆引用換成新編號（P→D 現在是第 3 則）");
+  assert.equal(room.msgs.find((m) => m.body === "P→K")!.reply!.seq, 1);
+  const pr = await chatRoom(chat, me(P), ck, { seen: false });
+  assert.equal(pr.msgs.length, 5);
+  const conv = (await chat.prepare("SELECT a_sub, b_sub FROM chat_convs WHERE id = ?").bind(cq).first<{ a_sub: string; b_sub: string }>())!;
+  assert.deepEqual([conv.a_sub, conv.b_sub], [K, Q].sort(), "搬過來的對話照規則排 a < b");
+  assert.deepEqual((await chatRoom(chat, me(Q), cq, { seen: false })).msgs.map((m) => m.body), ["Q1"]);
+  assert.equal((await chat.prepare("SELECT COUNT(*) AS n FROM chat_convs WHERE a_sub = ?1 OR b_sub = ?1").bind(D).first<{ n: number }>())!.n, 0);
+});

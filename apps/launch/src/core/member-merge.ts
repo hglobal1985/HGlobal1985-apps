@@ -15,12 +15,14 @@ import type { D1Database, Env } from "../d1.ts";
 import { APP_ID, CENTRAL, centralFetch } from "../central-base.ts";
 import { serviceToken } from "../central-lookups.ts";
 import { forgetMember } from "../central.ts";
+import { mergeChats } from "./chat-merge.ts";
+import { doRooms, type ChatRooms } from "./chat-rooms.ts";
 
 const ID = /^[0-9a-zA-Z_-]{8,80}$/;
 /** 名稱不符合規則、但也存會員編號的欄位。 */
 const EXTRA = new Set(["owner_key", "target_owner"]);
 /** 不搬的表：合併紀錄本身、事件去重、操作紀錄（歷史照當時的編號保留）、資料庫內部表。 */
-const SKIP = /^(member_merges|member_merge_state|central_events|audit_log|d1_migrations|sqlite_|_cf_)|_fts/;
+const SKIP = /^(chat_convs$|member_merges|member_merge_state|central_events|audit_log|d1_migrations|sqlite_|_cf_)|_fts/;
 const isMemberCol = (name: string) => /(^|_)sub$/.test(name) || /_by$/.test(name) || EXTRA.has(name);
 
 type Col = { t: string; c: string; pk: number };
@@ -63,10 +65,17 @@ export async function moveMemberData(db: D1Database, kept: string, dropped: stri
 }
 
 /** 一次合併：主資料庫＋聊天資料庫都搬，記一筆紀錄，清掉兩位的快取。 */
-export async function applyMerge(env: Pick<Env, "DB" | "CHAT">, kept: string, dropped: string, mergedAt?: string): Promise<number> {
+export async function applyMerge(env: Pick<Env, "DB" | "CHAT" | "CHAT_ROOM" | "CHAT_INBOX"> & { rooms?: ChatRooms }, kept: string, dropped: string, mergedAt?: string): Promise<number> {
   if (!ID.test(kept) || !ID.test(dropped) || kept === dropped) return 0;
   let moved = await moveMemberData(env.DB, kept, dropped);
-  if (env.CHAT) moved += await moveMemberData(env.CHAT, kept, dropped).catch((e) => (console.error("merge chat", e instanceof Error ? e.message : "error"), 0));
+  if (env.CHAT) {
+    // 聊天：同一個人的兩段對話先併成一個（依時間排），再做通用搬家
+    const rooms = env.rooms ?? (env.CHAT_ROOM && env.CHAT_INBOX ? doRooms(env.CHAT_ROOM, env.CHAT_INBOX) : undefined);
+    let chatOk = true;
+    if (rooms) moved += await mergeChats(env.CHAT, rooms, kept, dropped).catch((e) => ((chatOk = false), console.error("merge chat rooms", e instanceof Error ? e.message : "error"), 0));
+    // 房間沒併成功就先不動聊天資料庫（不然會變成兩個對話），下一輪每小時補做時再試
+    if (chatOk) moved += await moveMemberData(env.CHAT, kept, dropped).catch((e) => (console.error("merge chat", e instanceof Error ? e.message : "error"), 0));
+  }
   await env.DB.prepare("INSERT INTO member_merges (dropped, kept, merged_at, moved) VALUES (?1, ?2, COALESCE(?3, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), ?4) ON CONFLICT(dropped) DO UPDATE SET kept = excluded.kept, applied_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), moved = member_merges.moved + excluded.moved")
     .bind(dropped, kept, mergedAt ?? null, moved)
     .run();
@@ -82,7 +91,7 @@ export async function applyMerge(env: Pick<Env, "DB" | "CHAT">, kept: string, dr
  * 1. 用服務 Token 向中央補抓漏接的合併（GET /v1/apps/learn/members/merged?since=），記住 next_since；
  * 2. 最近 3 天的合併再搬一次（合併後舊憑證最多還能用 15 分鐘，那段時間寫進來的資料補搬）。
  */
-export async function catchUpMerges(env: Pick<Env, "DB" | "CHAT" | "CENTRAL_SERVICE_SECRET">, opts: { force?: boolean; now?: Date } = {}): Promise<number> {
+export async function catchUpMerges(env: Pick<Env, "DB" | "CHAT" | "CHAT_ROOM" | "CHAT_INBOX" | "CENTRAL_SERVICE_SECRET">, opts: { force?: boolean; now?: Date } = {}): Promise<number> {
   const now = opts.now ?? new Date();
   if (!opts.force && now.getUTCMinutes() >= 10) return 0;
   let done = 0;

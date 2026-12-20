@@ -716,5 +716,6 @@
 - **會員帳號合併頁**：設定 › 人名簿 ›「會員帳號合併」（`app/admin/account-merge.tsx`，固定只有超級管理員，用本人的登入呼叫中央 `/v1/members/merge-suggestions`、`merge-preview`、`merge`）。**照「分享者與會員綁定」同一套模組、不可另做**：`PersonAvatar`、`SuggestField`／`SuggestList`、`name-sound`、逐欄比對 `CompareRows`（從 `bind-compare.tsx` 抽出來，綁定比對與帳號合併共用）、`confirmDanger`（打字 ok）。中央不比同音字，行動大學用全站人名規則補建議（`POST /admin/account-merge/related`，只比對不存）。中央回 blockers 時顯示原因並可改成保留另一個。
 - **合併後搬資料**（`apps/launch/src/core/member-merge.ts`）：收到事件 `member.merged`（kept、dropped）就把行動大學與聊天資料庫裡 dropped 的資料換成 kept。做法是執行時掃每一張表「存會員編號的欄位」（名稱以 `sub` 結尾、以 `_by` 結尾，另加 `owner_key`、`target_owner`），**新增資料表不用回來改**；欄位取別的名字才要加進 `EXTRA`。兩邊都有的留 kept 那一筆（觀看進度取多的；雲頻道檔案全部留下、分享編號撞號的清掉被併掉那邊的）。可重複執行。操作紀錄（audit_log）不改。
 - **補抓**：排程每小時用服務 Token 呼叫 `GET /v1/apps/learn/members/merged?since=`（進度記在 `member_merge_state`），並把最近 3 天的合併再搬一次（合併後舊憑證最多還能用 15 分鐘）。紀錄在 `member_merges`（只記誰併進誰）。
-- 已知限制：兩個帳號都和同一個人聊過天，合併後會看到兩個對話；通知連結裡若帶舊會員編號不會改。LINE 登入自動綁定雲頻道已做（2026-12-20，見 line-locker.md；王儷凱永遠略過）。
+- 聊天（杜杜龍 2026-12-20「合併成同一個對話，依照時間合併在一起」）：兩個帳號都和同一個人聊過，合併後只剩一個對話，兩段訊息依時間重新排序（回覆引用、已讀位置、未讀數、釘選一起換算）；只有被併掉帳號聊過的整個對話改到保留帳號名下；兩個帳號彼此的對話從清單拿掉。程式在 `core/chat-merge.ts`（通用搬家之前做；房間合併沒成功就先不動聊天資料庫，每小時補做時再試），房間動作 `dump`／`rename`／`absorb` 在 `core/chat-room-core.ts`，舊房間原封不動保留（訊息永久不刪）。
+- 已知限制：通知連結裡若帶舊會員編號不會改。LINE 登入自動綁定雲頻道已做（2026-12-20，見 line-locker.md；王儷凱永遠略過）。
 - 檢查清單 88（孤兒審核通知，2026-12-19.1）：已符合——審核列表用會員本人的 Token 即時讀中央（`central-staff.ts`），行動大學不過濾身分、不補發通知。
