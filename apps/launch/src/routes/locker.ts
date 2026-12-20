@@ -27,7 +27,7 @@ import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.t
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
 import type { LineMenuStatus } from "../contract/locker.ts";
-import { cleanLockerRule } from "../contract/locker.ts";
+import { cleanLockerRule, type LineWaitView } from "../contract/locker.ts";
 import { assertCentralCenters } from "../core/course-fields.ts";
 import { publishEdm, publishSchedule } from "../core/center-publish.ts";
 import { scheduleYm } from "../core/course-admin.ts";
@@ -677,6 +677,21 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const data = new Uint8Array(await new Response(obj.body).arrayBuffer());
       await publishSchedule(ctx.env, ctx.db, { center, ym, data, by: s }).catch((e: Error & { code?: string }) => fail(400, e.code ?? "error", e.message));
       return { ok: true, center: center.label, ym };
+    },
+  ],
+  [
+    "GET",
+    /^\/locker\/line-wait\/(\d{6,30})$/,
+    // LINE 傳來的大檔案還在存（杜杜龍 2026-12-20 方案 A）：回覆裡的專屬連結 /f/L訊息編號 先打開這裡，存好就換成真正的檔案頁。
+    // 只回檔案編號與狀態；看不看得到這個檔案仍由檔案頁照「誰看得到」判斷。
+    async (ctx, [mid]): Promise<LineWaitView> => {
+      const it = await ctx.db.prepare("SELECT id FROM locker_items WHERE source = 'line' AND src_ref = ? LIMIT 1").bind(mid).first<{ id: string }>();
+      if (it) return { status: "done", itemId: it.id };
+      const row = await ctx.db.prepare("SELECT status, error FROM line_inbox WHERE message_id = ?").bind(mid).first<{ status: string; error: string }>();
+      if (!row) return { status: "missing" };
+      if (row.status === "skip" && row.error.startsWith("dup:")) return { status: "dup", message: row.error.slice(4) };
+      if (row.status === "fail" || row.status === "skip") return { status: "fail", message: row.error.replace(/^E\d+\|/, "") || "這個檔案沒有存成功，請重新傳一次" };
+      return { status: "saving" };
     },
   ],
   [

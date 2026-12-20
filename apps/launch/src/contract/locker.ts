@@ -298,3 +298,6 @@ export function lockerRuleText(rule: LockerRule, rankName: (code: string) => str
   if (rule.people?.length) parts.push(`指定 ${rule.people.length} 位會員`);
   return parts.join("、") || "還沒有指定任何人（只有自己）";
 }
+
+/** LINE 大檔案的專屬連結 /f/L訊息編號 在等存好時讀的狀態（杜杜龍 2026-12-20）：saving＝還在存、done＝存好（itemId）、dup＝之前存過、fail＝沒存成功、missing＝找不到這則。 */
+export type LineWaitView = { status: "saving" | "done" | "dup" | "fail" | "missing"; itemId?: string; message?: string };

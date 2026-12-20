@@ -22,7 +22,7 @@ export type ChatBadge = { url: string; art: import("./members-courses.ts").RankB
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };
 export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">, number>;
 /** 聊天首頁。secretary＝「寰宇總部祕書」那一列（只有「全部」的第一頁有；固定排最前面、不能取消；id 0＝還沒聊過，點了才建立）；box＝我就是秘書時的秘書信箱未讀數。 */
-export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean };
+export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean; /** AI助理(LINE) 沒看過的網址則數（杜杜龍 2026-12-20：紅色泡泡）。 */ line?: number };
 /** contact＝聯絡人名片（杜杜龍 2026-12-19，仿 LINE「聯絡資訊」）：body＝傳送當下的名字，ref＝那位會員的編號。 */
 export type ChatMsgKind = "text" | "image" | "video" | "file" | "link" | "contact";
 /** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */

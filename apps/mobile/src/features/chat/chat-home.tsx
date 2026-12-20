@@ -208,7 +208,10 @@ export function ChatHome() {
       </Screen>
     );
 
-  const unreadOf = (t: ChatTab) => (t === "system" ? systemUnread : t === "comment" ? commentUnread : t === "line" ? 0 : (home?.unread[t] ?? 0));
+  // AI助理(LINE)：後端帶回沒看過的網址則數（杜杜龍 2026-12-20 紅色泡泡）；這次打開過就先歸零，等清單下次更新再以伺服器為準。
+  const lineSeen = useRef(false);
+  if (tab === "line") lineSeen.current = true;
+  const unreadOf = (t: ChatTab) => (t === "system" ? systemUnread : t === "comment" ? commentUnread : t === "line" ? (lineSeen.current ? 0 : (home?.line ?? 0)) : (home?.unread[t] ?? 0));
   const firstIds = new Set(home?.convs.map((v) => v.id));
   const convs = home ? [...home.convs, ...more.filter((v) => !firstIds.has(v.id))] : [];
   // 「寰宇總部祕書」：還沒聊過（編號 0）就先建立對話再進去。

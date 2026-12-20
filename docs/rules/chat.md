@@ -216,3 +216,9 @@
 - 名字那一列固定高 `CHAT_BAR_H`＝44（`chat-topbar.tsx`），每一頁都一樣，不可以因為名字長就變高。
 - 名字放得下一行就用 22；放不下就自動縮小字體並改兩行，兩行的行高＝字高（最緊密），兩行剛好塞進 44（`fitChatTitle`，最小 11）。
 - 寬度量的是「名字可以用的寬度」（整塊寬度扣掉獎章與鈴鐺），不是量名字本身，否則字會越縮越小。
+
+## AI助理(LINE) 也有未讀紅色泡泡（杜杜龍 2026-12-20）
+- 聊天首頁「AI助理(LINE)」那一列顯示還沒看過的新網址則數（`chat_line_log` 裡 `dir='out'` 且含網址的列）。
+- 已讀位置存在聊天資料庫 `chat_line_read`（`migrations-chat/0009`，每位會員一列、記看到的最後一則編號）；打開 `GET /chat/line` 就記成已讀（檢視身分時不記）。從來沒打開過的人只算最近 7 天，最多顯示 99。
+- 後端：`core/chat-line.ts` 的 `lineUnread`／`markLineRead`；`/chat/home` 回 `line` 欄位、`/chat/unread` 的總數也加進去（版本號不變，最慢 2 分鐘那次整份詢問會更新底部選單數字）。
+- 前端：`chat-home.tsx` 的 `unreadOf("line")`；這次打開過 LINE 那頁就先歸零。
