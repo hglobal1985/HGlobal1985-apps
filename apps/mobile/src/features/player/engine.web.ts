@@ -59,6 +59,7 @@ let dual = false;
 let ytBg = false;
 let coverUrl: string | null = null;
 let fsTarget: HTMLElement | null = null;
+let fillToggle: (() => void) | null = null; // 鋪滿畫面的全螢幕（iPhone 用；播放框登記）
 
 // 倍數播放：使用者選的倍數（記在瀏覽器，換課、重開網頁仍沿用）。
 const RATE_KEY = "hglobal:learn:rate";
@@ -793,9 +794,18 @@ export const engine = {
   setFullscreenTarget(el: HTMLElement | null) {
     fsTarget = el;
   },
+  /**
+   * 鋪滿畫面的全螢幕（杜杜龍 2026-12-20：iPhone 按全螢幕鈕後逐字稿字幕、時間軸都不見）：iPhone Safari 不准網頁把「影片＋字幕＋控制列」整塊全螢幕，
+   * 以前改用 iPhone 系統播放器（webkitEnterFullscreen），我們疊在上面的字幕與控制列就全部消失。現在由播放框（player-layer）登記「鋪滿整個畫面」，
+   * 瀏覽器不支援整塊全螢幕時改走它，字幕、時間軸、倒退快轉都保留。
+   */
+  setFillToggle(fn: (() => void) | null) {
+    fillToggle = fn;
+  },
   canFullscreen: () => {
     if (typeof document === "undefined" || !snap.track) return false;
     if (document.fullscreenEnabled && fsTarget) return true;
+    if (fillToggle && snap.track.mode !== "audio") return true;
     // iPhone Safari 只允許 <video> 全螢幕（YouTube 的 iframe 不行）。
     return snap.track.mode === "video" && !!video && typeof (video as unknown as { webkitEnterFullscreen?: unknown }).webkitEnterFullscreen === "function";
   },
@@ -820,6 +830,7 @@ export const engine = {
         .then(() => (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape")?.catch(() => undefined))
         .catch(() => undefined);
     }
+    if (fillToggle) return void fillToggle(); // iPhone：鋪滿整個畫面（保留字幕與控制列），不交給系統播放器
     (video as unknown as { webkitEnterFullscreen?: () => void } | null)?.webkitEnterFullscreen?.();
   },
   /**
