@@ -15,6 +15,8 @@ const u64 = (b: Uint8Array, i: number) => u32(b, i) * 2 ** 32 + u32(b, i + 4);
 const tag = (b: Uint8Array, i: number) => String.fromCharCode(b[i]!, b[i + 1]!, b[i + 2]!, b[i + 3]!);
 const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 const MOOV_MAX = 96 * 1024 * 1024;
+/** 分段式影片一次讀多少暫存。 */
+const FRAG_PEEK = 256 * 1024;
 
 /** 在 [from, to) 裡找第一個叫 name 的區塊，回傳內容的範圍。 */
 function child(b: Uint8Array, from: number, to: number, name: string): [number, number] | null {
@@ -48,15 +50,25 @@ async function readFragments(read: ByteReader, size: number, moov: Uint8Array, t
   const mvex = child(moov, 0, moov.length, "mvex");
   if (mvex) for (const x of children(moov, mvex[0], mvex[1], "trex")) if (u32(moov, x[0] + 4) === trackId) trexSize = u32(moov, x[0] + 16);
   const frames: { offset: number; size: number }[] = [];
+  // 分段式影片一段就有一個 moof＋一個 mdat，一小時的影片有上千段（杜杜龍 2026-12-20「分段快速讀取」）：
+  // 以前每段讀兩、三次（區塊標頭、moof），現在一次讀 256KB 暫存起來，moof 和下一個 mdat 的標頭通常在同一塊裡，讀取次數少一半以上。
+  let buf: Uint8Array = new Uint8Array();
+  let bufAt = 0;
+  const get = async (at: number, len: number) => {
+    if (at >= bufAt && at + len <= bufAt + buf.length) return buf.subarray(at - bufAt, at - bufAt + len);
+    buf = await read(at, Math.min(size - at, Math.max(len, FRAG_PEEK)));
+    bufAt = at;
+    return buf.subarray(0, Math.min(len, buf.length));
+  };
   for (let pos = 0, hop = 0; hop < 20000 && pos + 8 <= size; hop++) {
-    const h = await read(pos, 16);
+    const h = await get(pos, 16);
     if (h.length < 8) break;
     let len = u32(h, 0);
     if (len === 1) len = u64(h, 8);
     else if (len === 0) len = size - pos;
     if (len < 8) break;
     if (tag(h, 4) === "moof" && len <= MOOV_MAX) {
-      const m = await read(pos, len);
+      const m = await get(pos, len);
       for (const traf of children(m, 8, m.length, "traf")) {
         const tfhd = child(m, traf[0], traf[1], "tfhd");
         if (!tfhd) continue;

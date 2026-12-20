@@ -2,8 +2,10 @@
 轉檔容器裡的小伺服器（只接受 learn-convert 這個 Worker 轉進來的請求，外面連不到）。
 POST /cover?ext=ppt  內容＝檔案本身 → 回第一頁 JPEG（標頭 x-pages＝總頁數）。
 POST /text?ext=pptx  內容＝檔案本身 → 回 JSON：每一頁的文字＋要交給 AI 看的圖（杜杜龍 2026-12-19「所有檔案的文字納入搜尋」「簡報中的插圖也要列入文字圖片辨識」）。
+POST /audio?ext=avi 內容＝影片或音檔 → 只抽出聲音，回單聲道 MP3（逐字稿用；杜杜龍 2026-12-20「讀不到的格式改用轉檔伺服器只抽聲音」）。
+     不處理畫面，1 小時的影片約 1～2 分鐘。
 GET  /health         → ok
-一次只轉一份（LibreOffice 同時開兩份容易出錯）；每份最多 150 秒。
+Office 一次只轉一份（LibreOffice 同時開兩份容易出錯）；每份最多 150 秒。
 """
 import base64, hashlib, io, json, os, re, shutil, subprocess, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -101,7 +103,16 @@ def extract_text(d, pdf):
         count += 1
     return {"pages": total, "items": pages}
 MAX = 500 * 1024 * 1024
+AUDIO_MAX = 2 * 1024 * 1024 * 1024  # 抽聲音的檔案上限（容器硬碟 8GB）
+AUDIO_EXTS = {"mp4", "m4v", "mov", "m4a", "avi", "mkv", "webm", "wmv", "asf", "flv", "mpg", "mpeg", "ts", "mts", "m2ts", "3gp", "3g2", "ogv", "ogg", "oga", "opus", "rm", "rmvb", "vob", "mxf", "wav", "aac", "flac", "wma", "amr", "aiff", "aif", "caf", "mp3", "bin"}
 LOCK = threading.Lock()
+
+
+def to_mp3(d, src):
+    """只抽聲音：單聲道、32kHz、48kbps 的 MP3（1 小時約 21MB；語音辨識夠用）。不解碼畫面（-vn），所以很快。"""
+    out = os.path.join(d, "out.mp3")
+    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-sn", "-dn", "-ac", "1", "-ar", "32000", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", out], capture_output=True, timeout=1200)
+    return out if os.path.exists(out) and os.path.getsize(out) > 2000 else None
 
 
 class H(BaseHTTPRequestHandler):
@@ -124,9 +135,9 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         ext = (parse_qs(u.query).get("ext") or [""])[0].lower()
         n = int(self.headers.get("content-length") or 0)
-        if u.path not in ("/cover", "/text") or ext not in (TEXT_EXTS if u.path == "/text" else EXTS):
+        if u.path not in ("/cover", "/text", "/audio") or ext not in {"/text": TEXT_EXTS, "/audio": AUDIO_EXTS}.get(u.path, EXTS):
             return self.send(400, "不支援的格式".encode())
-        if n <= 0 or n > MAX:
+        if n <= 0 or n > (AUDIO_MAX if u.path == "/audio" else MAX):
             return self.send(413, "檔案太大或是空的".encode())
         d = tempfile.mkdtemp()
         try:
@@ -139,6 +150,13 @@ class H(BaseHTTPRequestHandler):
                         break
                     f.write(chunk)
                     left -= len(chunk)
+            if u.path == "/audio":
+                mp3 = to_mp3(d, src)
+                if not mp3:
+                    return self.send(422, "讀不出聲音".encode())
+                with open(mp3, "rb") as f:
+                    body = f.read()
+                return self.send(200, body, "audio/mpeg")
             pdf = to_pdf(d, src, ext)
             if not pdf:
                 return self.send(422, "轉不出 PDF".encode())
