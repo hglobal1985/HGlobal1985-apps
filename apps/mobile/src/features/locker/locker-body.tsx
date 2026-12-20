@@ -31,8 +31,10 @@ import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { LockerGrid } from "./locker-grid";
 import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
-import { allPicked, chunks, commonFolder, keepKnown, pasteState, pickAll, setLockerClip, shareLines, toggleId, SHARE_MAX } from "./locker-select";
-import { PasteBar, SelectBar, selectActs, useLockerClip } from "./locker-select-bar";
+import { chunks, commonFolder, pasteState, setLockerClip, shareLines, SHARE_MAX } from "./locker-select";
+import { selectActs, useLockerClip } from "./locker-select-bar";
+import { useSelectMode } from "@/lib/select-mode";
+import { SelectPasteBar, SelectToolbar } from "@/ui/select-toolbar";
 import { lockerUploadSupported, pickLockerFiles, uploadLockerFiles, type UploadStep } from "./locker-upload";
 import { dateOnly, fileIcon, itemHref, itemShareHref, linkHost, lockerPathUrl } from "./locker-util";
 
@@ -56,7 +58,7 @@ type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: Fi
  * 標題（誰的儲存櫃、誰可以看）→ 目前位置 → 這一層的資料夾 → 分類（全部／照片／影片／連結／檔案）→ 內容。
  * 照片、影片是縮圖格（點了看大圖／播放），連結、檔案是清單列（點了開連結／下載）；每一個檔案都有自己的分享連結、可以加入我的最愛。
  * 上傳、新增連結、新增資料夾：上方工具列齒輪右邊的＋（杜杜龍 2026-12-16 移除右下角＋，改放這裡）。
- * 長按縮圖或清單列＝進入多選編輯（杜杜龍 2026-12-18；只有能管理的人）：上方那一列換成操作列（`locker-select-bar.tsx`），
+ * 長按縮圖或清單列＝進入多選編輯（杜杜龍 2026-12-18；只有能管理的人）：上方那一列換成操作列（全站共用的 `SelectToolbar`，`ui/select-toolbar.tsx`；按鈕清單在 `locker-select-bar.tsx`），
  * 可以整批改誰看得到、搬移、剪下貼上、分享、改名、刪除（刪除要打字確認）；純邏輯在 `locker-select.ts`。
  */
 export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folderId: controlled, onFolder, query = "", alias = false, startFolderId }: { /** 一開始停在哪個資料夾（會員編號網址直接開資料夾時給）。 */ startFolderId?: string; /** 已綁定的 LINE 名稱與解除綁定（「我」頁才給；放進儲存櫃設定選單）。 */ lines?: string[]; onUnbind?: () => void; /** 網址列跟著顯示這一層的美化網址（/album/Line儲存櫃/會員/資料夾…；檔案與相簿頁、儲存櫃頁用，「我」頁不用）。 */ alias?: boolean; /** 搜尋字（檔案與相簿頁上方的搜尋框）：只留名稱符合的資料夾與檔案。 */ query?: string; owner: string; /** 「不公開、有連結可看」的儲存櫃：網址帶來的鑰匙。 */ linkToken?: string; /** 目前資料夾由外面管（「我」頁記在網址，瀏覽器上一頁可以退回上一層）；沒給＝這裡自己記。 */ folderId?: string; onFolder?: (id: string) => void }) {
@@ -153,18 +155,20 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     reloadRef.current();
   };
   // 長按進入多選編輯（杜杜龍 2026-12-18）：null＝一般模式；Set＝多選中（點一下＝勾選／取消）。換資料夾就離開多選。
-  const [sel, setSel] = useState<ReadonlySet<string> | null>(null);
+  // 選取狀態用全站共用的 useSelectMode（杜杜龍 2026-12-20）；上方工具列的返回鍵：多選中先離開多選（比「退一層資料夾」優先，內建在 useSelectMode）。
+  const pick = useSelectMode({ backPriority: 4 });
+  const sel = pick.sel;
+  const exitPick = pick.exit;
+  const keepPick = pick.keep;
   const [busy, setBusy] = useState(false);
   const clip = useLockerClip();
-  useEffect(() => setSel(null), [folderId, owner]);
+  useEffect(() => exitPick(), [folderId, owner, exitPick]);
   // 清單重新讀取後，已經不在的檔案從勾選裡拿掉。
   useEffect(() => {
     if (!data) return;
     const ids = new Set([...data.items, ...(data.deepItems ?? []), ...(found?.res.items ?? [])].map((x) => x.id));
-    setSel((x) => (x ? keepKnown(x, (id) => ids.has(id)) : x));
-  }, [data, found]);
-  // 上方工具列的返回鍵：多選中先離開多選（比「退一層資料夾」優先）。
-  usePageBack(() => (sel ? (setSel(null), true) : false), 4, !!sel);
+    keepPick((id) => ids.has(id));
+  }, [data, found, keepPick]);
   // 上方工具列的返回鍵（檔案與相簿頁、儲存櫃頁）：在子資料夾裡先退一層。「我」頁由網址記位置，不用這個。
   usePageBack(() => {
     if (!folderId) return false;
@@ -215,8 +219,8 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   // 只能選這個儲存櫃自己的檔案（搜尋「全網站」時會列出別人的，那些不能在這裡整理）。
   const canPick = (it: LockerItem) => canEdit && it.ownerSub === owner;
   const NOT_MINE = `這個檔案在別人的${LOCKER_NAME}，不能在這裡整理`;
-  const startPick = (it: LockerItem) => (canPick(it) ? setSel((x) => (x ? toggleId(x, it.id) : new Set([it.id]))) : flashText(NOT_MINE));
-  const tap = (it: LockerItem) => (sel ? (canPick(it) ? setSel(toggleId(sel, it.id)) : flashText(NOT_MINE)) : open(it));
+  const startPick = (it: LockerItem) => (canPick(it) ? pick.start(it.id) : flashText(NOT_MINE));
+  const tap = (it: LockerItem) => (sel ? (canPick(it) ? pick.toggle(it.id) : flashText(NOT_MINE)) : open(it));
   const known = new Map<string, LockerItem>([...data.items, ...(data.deepItems ?? []), ...(hits?.items ?? [])].map((x) => [x.id, x]));
   const picked = sel ? [...sel].flatMap((id) => (known.has(id) && canPick(known.get(id)!) ? [known.get(id)!] : [])) : [];
   const n = picked.length;
@@ -230,7 +234,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     try {
       for (const part of chunks(ids)) await api("POST", path, { owner, ids: part, ...body });
       flashText(okText);
-      setSel(null);
+      exitPick();
       return true;
     } catch (e) {
       flashText((e as Error).message);
@@ -248,7 +252,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   };
   const cutPicked = () => {
     setLockerClip({ owner, ids: picked.map((x) => x.id), folders: picked.map((x) => x.folderId) });
-    setSel(null);
+    exitPick();
     flashText(`已剪下 ${n} 個，進到要放的資料夾再按「貼到這裡」`);
   };
   const pasteHere = async () => {
@@ -303,7 +307,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       <View style={[styles.sticky, { backgroundColor: c.background }]}>
       <View style={{ gap: 2 }}>
         {/* 多選編輯中（長按縮圖進來，杜杜龍 2026-12-18）：這一列換成操作列；離開多選就換回來。 */}
-        {sel ? <SelectBar count={n} allOn={allPicked(sel, listedIds)} canAll={listedIds.length > 0} busy={busy} acts={acts} onAll={() => setSel(pickAll(sel, listedIds))} onCancel={() => setSel(null)} /> : null}
+        {sel ? <SelectToolbar count={n} allOn={pick.allOn(listedIds)} canAll={listedIds.length > 0} busy={busy} acts={acts} onAll={() => pick.all(listedIds)} onCancel={exitPick} /> : null}
         <View style={[styles.head, sel ? { display: "none" } : null]}>
           {/* 排序拆成兩顆按鈕（杜杜龍 2026-12-16）：「上傳日期」「檔案日期」各一顆，第一行名稱、第二行置中「箭頭＋新到舊／舊到新」（箭頭＝課程首頁分類收起展開同款 chevron）。
               點沒在用的那顆＝改用它（沿用它上次的方向）；點正在用的那顆＝新舊對調。兩顆排序＋右邊三顆圓鈕強制同一列，字級與圓鈕大小跟著螢幕寬度縮放（不跟系統字體放大，才不會擠到換行或「…」）。 */}
@@ -362,7 +366,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         </View>
       ) : null}
       {/* 剪下之後（杜杜龍 2026-12-18）：走到要放的資料夾，按「貼到這裡」。只有同一個儲存櫃、能管理的人看得到。 */}
-      {!sel && canEdit && clip && paste !== "none" ? <PasteBar count={clip.ids.length} sameHere={paste === "same"} busy={busy} onPaste={() => void pasteHere()} onCancel={() => setLockerClip(null)} /> : null}
+      {!sel && canEdit && clip && paste !== "none" ? <SelectPasteBar count={clip.ids.length} off={paste === "same" ? "這些檔案本來就在這個資料夾；請先進到要放的資料夾" : undefined} busy={busy} onPaste={() => void pasteHere()} onCancel={() => setLockerClip(null)} /> : null}
       {/* 目前位置：在子資料夾裡才顯示，每一段都可以點回去。 */}
       {data.crumbs.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", gap: 2 }}>
@@ -465,7 +469,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {/* 多選編輯的面板（杜杜龍 2026-12-18）：整批改誰看得到、整批搬移、改名（只選一個時）。 */}
       {sheet?.t === "batchLevel" ? <LevelSheet title={`這 ${n} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(l, rule) => (setSheet(null), void batch("/locker/items/level", { level: l, rule }, `已把 ${n} 個改成「${LEVEL_TITLE(l)}」`))} /> : null}
       {sheet?.t === "batchMove" ? <MoveSheet owner={owner} current={commonFolder(picked) ?? NO_FOLDER} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void batch("/locker/items/move", { folderId: fid }, `已搬移 ${n} 個`))} /> : null}
-      {sheet?.t === "pickRename" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), flashText("已改名"), setSel(null), reload())} /> : null}
+      {sheet?.t === "pickRename" ? <NameSheet title="重新命名" label="名稱" initial={sheet.it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${sheet.it.id}`, { name }), flashText("已改名"), exitPick(), reload())} /> : null}
       {canEdit ? <YoutubeLengthFill items={data.items} onDone={reload} /> : null}
     </View>
   );

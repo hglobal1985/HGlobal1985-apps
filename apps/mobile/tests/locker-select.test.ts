@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allPicked, chunks, commonFolder, getLockerClip, keepKnown, onLockerClip, pasteState, pickAll, setLockerClip, shareLines, toggleId, BATCH_MAX } from "../src/features/locker/locker-select.ts";
+import { chunks, commonFolder, getLockerClip, onLockerClip, pasteState, setLockerClip, shareLines, BATCH_MAX } from "../src/features/locker/locker-select.ts";
+import { allPicked, keepKnown, pickAll, toggleId } from "../../../packages/ui/src/lib/select-set.ts";
 
 // 杜杜龍 2026-12-18：儲存櫃長按縮圖進入多選編輯——勾選、全選、剪下貼上、分批的計算。
 
