@@ -16,12 +16,12 @@ import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/
 import { MaterialViewerHost } from "@/features/file-view/host";
 import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { installVisitTracking } from "@/lib/usage";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, Text, View } from "react-native";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppGate } from "@/features/app-gate";
 import { ConfirmSheetHost } from "@/features/confirm";
 import { FilePlayHost } from "@/features/file-play/file-play-host";
@@ -220,6 +220,23 @@ function AppStack() {
  * 網頁（iPhone 以 App 方式開啟）狀態列底下的底色：畫面延伸到狀態列底下時，塗上品牌深綠，
  * 讓白色的時間、訊號清楚可讀，也不會跟標題列混在一起。手機沒有這塊安全區時不顯示。
  */
+/**
+ * 全站最上方的提示橫條（內建瀏覽器、檢視身份、預覽版）讓開手機／平板的狀態列（杜杜龍 2026-12-21 iPad 截圖：橫條被狀態列擋住）。
+ * 有橫條時：橫條往下讓出狀態列高度，下面的頁面（工具列）就不再自己讓一次（上方安全區當成 0），避免中間多一塊空白。
+ */
+function TopBannerArea({ banners, children }: { banners: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <View style={{ paddingTop: on ? insets.top : 0 }}>
+        <View onLayout={(e) => setOn(e.nativeEvent.layout.height > 0)}>{banners}</View>
+      </View>
+      <SafeAreaInsetsContext.Provider value={on ? { ...insets, top: 0 } : insets}>{children}</SafeAreaInsetsContext.Provider>
+    </>
+  );
+}
+
 function StatusBarCover() {
   const insets = useSafeAreaInsets();
   const { c } = useTheme();
@@ -278,12 +295,18 @@ export default function RootLayout() {
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <View style={{ flex: 1, backgroundColor: c.background }}>
           {/* App 內建瀏覽器警示條：所有頁面最上方（杜杜龍 2026-11-17），只有這一處。 */}
-          <InAppBrowserBanner />
-          {/* 檢視身份（超級管理員用別人的身份看畫面）時，全站最上方的橘色提示＋結束檢視。 */}
-          <ViewAsBanner />
-          {/* 預覽版：全站最上方橘色橫條＋離開（杜杜龍 2026-12-13）。 */}
           <NavTrailRecorder />
-          <PreviewBanner />
+          <TopBannerArea
+            banners={
+              <>
+                <InAppBrowserBanner />
+                {/* 檢視身份（超級管理員用別人的身份看畫面）時，全站最上方的橘色提示＋結束檢視。 */}
+                <ViewAsBanner />
+                {/* 預覽版：全站最上方橘色橫條＋離開（杜杜龍 2026-12-13）。 */}
+                <PreviewBanner />
+              </>
+            }
+          >
           <View style={{ flex: 1 }} key={`elder-${elderV}`}>
           <AppStack />
           <TopBarShadow />
@@ -297,6 +320,7 @@ export default function RootLayout() {
           <PasskeyGate />
           <InstallManifest />
           </View>
+          </TopBannerArea>
           <UpdateNotice />
           <BottomBar />
           <PlayerLayer />
