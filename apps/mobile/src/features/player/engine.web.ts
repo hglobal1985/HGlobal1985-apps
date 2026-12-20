@@ -465,17 +465,19 @@ function prepareBgAudio(t: Track) {
   a.src = url;
 }
 /** iPhone 規定聲音元件要在「使用者親手按」的當下播過一次，之後程式才能自己叫它播：使用者按播放時，靜音播一下馬上停。 */
-let bgUnlocked: HTMLAudioElement | null = null;
+// 記「哪一個聲音檔」解鎖過（換影片＝換聲音檔，瀏覽器會把它當成新的播放器，要再準備一次）。
+let bgUnlocked = "";
 function unlockBgAudio() {
   const a = audio;
-  if (!a || ytBg || bgUnlocked === a || !bgAudioOf(snap.track) || !a.getAttribute("src")) return;
+  const src = a?.getAttribute("src") ?? "";
+  if (!a || ytBg || !src || bgUnlocked === src || !bgAudioOf(snap.track)) return;
   a.muted = true;
   void a
     .play()
     .then(() => {
       if (ytBg) return; // 這時已經真的改用聲音檔了，不要把它停掉
       a.pause();
-      bgUnlocked = a;
+      bgUnlocked = src;
     })
     .catch(() => undefined)
     .finally(() => {
@@ -682,6 +684,10 @@ if (typeof window !== "undefined") {
     }
     const state = d.event === "onStateChange" ? (d.info as number) : d.event === "infoDelivery" && typeof d.info === "object" ? d.info?.playerState : undefined;
     if (state === 1) {
+      // YouTube 自己開始播（自動播放、點影片本身）也算「想播放」，並先把背景聲音檔準備好（杜杜龍 2026-12-20：
+      // 第一次縮小聲音就停了、要先按一次播放鈕，第二次縮小才會在背景接著播——原因是只有按我們的播放鈕才會設定這兩件事）。
+      intent = true;
+      if (!document.hidden) unlockBgAudio();
       emit({ playing: true, segmentEnded: false, loading: false });
       if (rateNow() !== 1) ytCommand("setPlaybackRate", [ytRate(rateNow())]);
     }
@@ -874,6 +880,7 @@ export const engine = {
       if (nb && nb !== ob && snap.track.playback.kind === "youtube" && !ytBg) {
         emit({ track: { ...snap.track, playback: { ...snap.track.playback, bgAudio: nb } } });
         prepareBgAudio(snap.track);
+        if (snap.playing && !document.hidden) unlockBgAudio(); // 聲音檔晚到：正在播就馬上準備好，第一次縮小就能接著播
       }
       return true;
     }

@@ -194,7 +194,60 @@ function boot() {
   listen();
 }
 function listen() {
-  document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && save());
+  document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? save() : watchResume()));
   window.addEventListener("pagehide", save);
+}
+
+/**
+ * 縮小後第一次回來整片白、點了沒反應（杜杜龍 2026-12-20 安卓主畫面 App 實測：要再縮小、再打開一次才正常）。
+ * 白畫面時網頁的程式其實還在跑，只是畫面不再更新（手機系統沒有把新畫面交給瀏覽器）：
+ * 1. 回來的那一刻先輕輕「碰一下」整頁（透明度 0.999 → 1），逼瀏覽器重畫一次；
+ * 2. 2 秒內畫面都沒有更新（requestAnimationFrame 沒有被叫到）＝卡住了：再碰一次；再 1.5 秒還是卡住就自動重新載入，
+ *    重新載入前先存好「現在的樣子」，所以會回到同一頁、同一個位置、同一支影片的秒數（同一分鐘最多自動重載一次，不會一直重載）。
+ * 3. 回來後畫面超過 1.5 秒才更新、或卡住，都送一則錯誤回報（只記時間與頁面，不記會員身分），方便追查。
+ */
+const STALL_KEY = "hg-resume-stall";
+function nudgePaint() {
+  const r = document.documentElement;
+  r.style.opacity = "0.999";
+  setTimeout(() => (r.style.opacity = ""), 60);
+}
+function reportResume(kind: string, ms: number) {
+  try {
+    const body = JSON.stringify({ kind, message: `回到畫面後 ${ms} 毫秒才有畫面`, page: location.pathname, platform: "web", ua: navigator.userAgent.slice(0, 200), extra: standalone() ? "主畫面 App" : "瀏覽器" });
+    navigator.sendBeacon?.("/api/v2/client-errors", new Blob([body], { type: "application/json" }));
+  } catch {
+    /* 回報不了就算了 */
+  }
+}
+function watchResume() {
+  const shown = Date.now();
+  let framed = false;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      framed = true;
+      const ms = Date.now() - shown;
+      if (ms > 1500) reportResume("resume_slow", ms);
+    }),
+  );
+  nudgePaint();
+  setTimeout(() => {
+    if (framed || document.hidden) return;
+    nudgePaint();
+    setTimeout(() => {
+      if (framed || document.hidden) return;
+      reportResume("resume_stall", Date.now() - shown);
+      let last = 0;
+      try {
+        last = Number(sessionStorage.getItem(STALL_KEY) ?? 0);
+        sessionStorage.setItem(STALL_KEY, String(Date.now()));
+      } catch {
+        /* 沒有 sessionStorage */
+      }
+      if (Date.now() - last < 60_000) return;
+      save();
+      location.reload();
+    }, 1500);
+  }, 2000);
 }
 boot();
