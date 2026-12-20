@@ -21,7 +21,7 @@ import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
 import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
-import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, kickTranscriptJob, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import { analyzeEdit, recordEdit, watchEdits } from "../core/tr-edits.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
@@ -759,6 +759,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (b.on === true) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
+        await kickTranscriptJob(ctx.env, ctx.db).catch(() => false); // 離開頁面也會繼續轉（杜杜龍 2026-12-20）
       }
       return { ok: true, transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub) };
     },
@@ -883,6 +884,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (await claimTranscript(ctx.db, it.id).catch(() => false)) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
+        await kickTranscriptJob(ctx.env, ctx.db).catch(() => false);
       }
       return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub), fetchProgress: await fetchProgressOf(ctx.db, it.id) };
     },

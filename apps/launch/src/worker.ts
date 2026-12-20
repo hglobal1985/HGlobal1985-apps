@@ -100,6 +100,7 @@ export function createWorker(staticFiles: StaticFiles) {
         // 文件每一頁的文字與插圖讀字（杜杜龍 2026-12-19，core/doc-text.ts）
         if (b.type === "doc-text") await import("./core/doc-text.ts").then(async (x) => (await x.readDocPages(env, { limit: 6, budgetMs: 600_000 }), await x.readDocImages(env, { limit: 40, budgetMs: 200_000 }))).catch((e) => console.error("doc text job", e instanceof Error ? e.message : "error"));
         if (b.type === "link-type") await import("./core/link-type.ts").then((x) => x.classifyLinks(env, { limit: 20, budgetMs: 300_000 })).catch((e) => console.error("link type job", e instanceof Error ? e.message : "error")); // 課程檔案下載連結：先看內容再分類（杜杜龍 2026-12-19）
+        if (b.type === "locker-tr") await import("./core/locker-transcribe.ts").then((x) => x.runTranscriptJob(env, env.DB, 600_000)).catch((e) => console.error("locker tr job", e instanceof Error ? e.message : "error")); // 雲頻道 AI 逐字稿：一次連續轉 10 分鐘、同時 3 個，沒轉完自己再排（杜杜龍 2026-12-20）
         if (b.type === "yt-audio" && b.itemId && b.by) await import("./core/locker-transcribe.ts").then((x) => x.runFetchJob(env, env.DB, b.itemId!, b.by!, 600_000)).catch((e) => console.error("yt audio job", e instanceof Error ? e.message : "error"));
       }
     },
@@ -127,7 +128,7 @@ export function createWorker(staticFiles: StaticFiles) {
         // 封面、EDM、相簿、課表：同內容只存一份（每天台灣凌晨 4 點那一輪整理一次）＋圖片回收桶滿 30 天的真的刪（杜杜龍 2026-12-20 檔案儲存統一）
         await import("./core/image-store.ts").then(async (m) => (await m.purgeImageTrash(env, env.DB), new Date().getUTCHours() === 20 && new Date().getUTCMinutes() < 10 ? await m.dedupeImages(env, env.DB, { budgetMs: 120_000 }) : null)).catch((e) => console.error("image store", e instanceof Error ? e.message : "error"));
         await import("./core/link-preview.ts").then((m) => m.backfillLinkPreviews(env)).catch((e) => console.error("link preview", e instanceof Error ? e.message : "error")); // 儲存櫃連結補抓預覽圖與站內播放資訊（杜杜龍 2026-12-18）
-        await import("./core/locker-transcribe.ts").then((m) => m.processTranscripts(env, env.DB, { budgetMs: 20_000, slow: true })).catch((e) => console.error("locker transcribe", e instanceof Error ? e.message : "error")); // Line儲存櫃 AI 逐字稿：接著轉排隊中的（杜杜龍 2026-12-16）
+        await import("./core/locker-transcribe.ts").then((m) => (m.kickTranscriptJob(env, env.DB).catch(() => false), m.processTranscripts(env, env.DB, { budgetMs: 20_000, slow: true }))).catch((e) => console.error("locker transcribe", e instanceof Error ? e.message : "error")); // Line儲存櫃 AI 逐字稿：接著轉排隊中的（杜杜龍 2026-12-16）
         await import("./core/media-tr.ts").then((m) => m.tickMediaTr(env, env.DB)).catch((e) => console.error("media tr tick", e instanceof Error ? e.message : "error")); // 教材逐字稿批次：隔天把額度用完的叫回來、沒人在做就再叫一次（杜杜龍 2026-12-17）
         await import("./core/locker-transcribe.ts").then((m) => m.backfillSummaries(env, env.DB)).catch((e) => console.error("locker summary", e instanceof Error ? e.message : "error")); // 已完成的逐字稿補寫 200 字摘要（杜杜龍 2026-12-17）
         await processImportJobs(env).catch((e) => console.error("import jobs", e instanceof Error ? e.message : "error"));
