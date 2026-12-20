@@ -22,36 +22,27 @@ import { filesHref, sizeOf } from "./file-util";
  */
 type Lib = NonNullable<LockerItemPage["library"]>;
 
-/** 品牌＋訂閱（取代名片卡；高度和縮小版名片卡差不多）。點品牌名稱＝到那個品牌的檔案清單；鈴鐺＝訂閱／取消。 */
-export function LibraryBrandBar({ lib, itemId, onChanged, onEdit }: { lib: Lib; itemId: string; onChanged: () => void; /** 管理員：還沒分類時點了直接跳出品牌勾選面板（杜杜龍 2026-12-20）。 */ onEdit?: () => void }) {
+/**
+ * 可訂閱的標籤（品牌＋分類）：放在「資訊」分頁的「標籤」那一列（杜杜龍 2026-12-21「集中放到資訊頁面裡面，不要這麼大，排版要一致且美觀」）。
+ * 小膠囊（高 32、字和資訊內容同大小）：點名稱＝到那個標籤的檔案清單；右邊小鈴鐺＝訂閱／取消（實心＝已訂閱）。
+ */
+export function LibraryTagChips({ lib, itemId, onChanged }: { lib: Lib; itemId: string; onChanged: () => void }) {
   const { c } = useTheme();
   const { member } = useSession();
   const toggle = async (b: Lib["brands"][number]) => {
     if (!member) return router.push({ pathname: "/me", params: { next: `/f/${itemId}` } });
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), onChanged()), (e: Error) => flashText(e.message));
   };
-  if (!lib.brands.length)
-    return onEdit ? (
-      <Pressable accessibilityRole="button" accessibilityLabel="還沒有分類到品牌，點了設定" onPress={onEdit} style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Icon name="pricetags-outline" size={20} color={c.accent} />
-        <AppText style={{ color: c.accent, fontWeight: "700" }}>還沒有分類到品牌（點了設定）</AppText>
-      </Pressable>
-    ) : (
-      <View style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Icon name="pricetags-outline" size={20} color={c.textMuted} />
-        <AppText tone="muted">還沒有分類到品牌</AppText>
-      </View>
-    );
+  if (!lib.brands.length) return <AppText tone="muted" style={{ flex: 1 }}>未分類</AppText>;
   return (
-    <View style={{ minHeight: 50, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm }}>
+    <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
       {lib.brands.map((b) => (
-        <View key={b.id} style={{ flexDirection: "row", alignItems: "center", borderRadius: radius.pill, borderWidth: 2, borderColor: c.accent, overflow: "hidden", minHeight: 40 }}>
-          <Pressable accessibilityRole="link" accessibilityLabel={`看${b.name}的全部檔案`} onPress={() => router.push(filesHref(b.id) as never)} style={{ paddingLeft: 14, paddingRight: 8, minHeight: 40, justifyContent: "center" }}>
-            <AppText numberOfLines={1} style={{ fontWeight: "800", color: c.accent }}>{b.name}</AppText>
+        <View key={b.id} style={{ flexDirection: "row", alignItems: "center", height: 32, borderRadius: radius.pill, borderWidth: 1, borderColor: b.subscribed ? c.accent : c.border, backgroundColor: b.subscribed ? c.accentSoft : c.surface, overflow: "hidden" }}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`看${b.name}的全部檔案`} onPress={() => router.push(filesHref(b.id) as never)} style={{ height: 32, paddingLeft: 12, paddingRight: 6, justifyContent: "center" }}>
+            <AppText numberOfLines={1} style={{ fontWeight: "700", color: b.subscribed ? c.accentText : c.text }}>{b.name}</AppText>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={b.subscribed ? `已訂閱${b.name}，點一下取消` : `訂閱${b.name}`} onPress={() => void toggle(b)} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, backgroundColor: b.subscribed ? c.accentSoft : c.accent }}>
-            <Icon name={b.subscribed ? "notifications" : "notifications-outline"} size={16} color={b.subscribed ? c.accentText : c.textOnAccent} />
-            <AppText style={{ fontWeight: "800", fontSize: 14, color: b.subscribed ? c.accentText : c.textOnAccent }}>{b.subscribed ? "已訂閱" : "訂閱"}</AppText>
+          <Pressable accessibilityRole="button" accessibilityLabel={b.subscribed ? `已訂閱${b.name}，點一下取消` : `訂閱${b.name}`} hitSlop={6} onPress={() => void toggle(b)} style={{ height: 32, paddingLeft: 6, paddingRight: 10, justifyContent: "center", borderLeftWidth: 1, borderLeftColor: b.subscribed ? c.accent : c.border }}>
+            <Icon name={b.subscribed ? "notifications" : "notifications-outline"} size={16} color={c.accent} />
           </Pressable>
         </View>
       ))}
@@ -69,7 +60,7 @@ export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibShe
   const can = lib.can.manage;
   return [
     ...(can ? ([["權限", audTitle(lib.aud), () => open("aud")]] as [string, string, () => void][]) : []),
-    ["品牌", lib.brands.map((b) => b.name).join("、") || "未分類", can ? () => open("brand") : undefined],
+    ["標籤", lib.brands.map((b) => b.name).join("、") || "未分類", can ? () => open("brand") : undefined],
     ...(lib.folder ? ([["資料夾", lib.folder.path, () => router.push(`/files?folder=${lib.folder!.id}` as never)]] as [string, string, () => void][]) : []),
     ["類型", typeText(lib, it.kind === "link"), can && it.kind === "link" ? () => open("ftype") : undefined],
     ...(it.kind === "link" ? [] : ([["大小", sizeOf(it.bytes) || "—"]] as [string, string][])),
