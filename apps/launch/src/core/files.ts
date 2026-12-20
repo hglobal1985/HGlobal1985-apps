@@ -9,7 +9,8 @@ import { forgetDocText } from "./doc-text.ts";
 import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { type Ctx, type Session, brandUrl, fail, notifyMerged, requireMember } from "./base.ts";
-import { assertCentralCenters } from "./course-fields.ts";
+import { assertCentralCenters, parseExtraSharers } from "./course-fields.ts";
+import { nameKey, sharerFaces } from "./sharers.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
 import { manualTypeStmts, typeByOf } from "./item-type.ts";
@@ -692,6 +693,7 @@ export async function fileUses(db: D1Database, itemId: string): Promise<FileUse[
     kind: r.kind,
     refId: r.ref_id,
     courseId: r.course_id,
+    lessonId: r.lesson_id,
     title: (r.course || "（課程已刪除）").replace(/\n/g, ""),
     where: [r.lesson.replace(/\n/g, ""), r.kind === "lesson" || r.kind === "mlink" ? "教材" : "附件"].filter(Boolean).join(" · "),
     href: r.course ? `/course/${r.course_id}${r.lesson_id ? `?lesson=${r.lesson_id}` : ""}` : null,
@@ -709,6 +711,14 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     manage ? db.prepare("SELECT v.id, v.ver, v.name, v.bytes, v.by_name, v.uploaded_at, v.replaced_at, b.r2_key FROM file_versions v LEFT JOIN file_blobs b ON b.hash = v.blob_hash WHERE v.item_id = ? ORDER BY v.ver DESC LIMIT 10").bind(it.id).all<{ id: string; ver: number; name: string; bytes: number; by_name: string; uploaded_at: string; replaced_at: string; r2_key: string | null }>() : null,
   ]);
   const ids = brandIds.results.map((r) => r.brand_id);
+  // 上台者（杜杜龍 2026-12-21）：用到這個檔案的教材，主要上台者＋其他上台者，同名只列一次。
+  const lessonIds = [...new Set(uses.map((u) => u.lessonId).filter((x): x is string => !!x))].slice(0, 50);
+  const sharerList: { name: string; title: string }[] = [];
+  if (lessonIds.length) {
+    const { results: ls } = await db.prepare(`SELECT sharer, sharer_title, extra_sharers FROM lessons WHERE id IN (${inMarks(lessonIds.length)})`).bind(...lessonIds).all<{ sharer: string; sharer_title: string; extra_sharers: string | null }>();
+    for (const l of ls) for (const x of [{ name: l.sharer, title: l.sharer_title }, ...parseExtraSharers(l.extra_sharers)]) if (x.name?.trim() && !sharerList.some((y) => y.name === x.name.trim())) sharerList.push({ name: x.name.trim(), title: x.title ?? "" });
+  }
+  const faces = sharerList.length ? await sharerFaces(db, sharerList.map((x) => x.name)).catch(() => new Map<string, { url: string }>()) : new Map<string, { url: string }>();
   const subRows = ids.length ? (await db.prepare(`SELECT brand_id, COUNT(*) AS n, SUM(member_sub = ?) AS mine FROM brand_subs WHERE brand_id IN (${inMarks(ids.length)}) GROUP BY brand_id`).bind(me, ...ids).all<{ brand_id: string; n: number; mine: number }>()).results : [];
   const subOf = new Map(subRows.map((r) => [r.brand_id, r]));
   const vers: FileVersion[] = await Promise.all((versions?.results ?? []).map(async (v) => ({ id: v.id, ver: v.ver, name: v.name, bytes: v.bytes, byName: v.by_name, uploadedAt: v.uploaded_at, replacedAt: v.replaced_at, url: await rawUrl(ctx.env, v.r2_key, { name: v.name, download: true }) })));
@@ -722,6 +732,7 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
     id = f.parent_id;
   }
   return {
+    sharers: sharerList.map((x) => ({ ...x, face: faces.get(nameKey(x.name))?.url ?? null })),
     ...(names.length ? { folder: { id: folderId, path: names.join(" › ") } } : {}),
     aud: fileAudOf(it.level, cleanLockerRule(it.level_rule)),
     ftype: itemTypeOf({ ...it, ftype: it.kind === "link" ? it.ftype : (meta?.ftype ?? null) }),

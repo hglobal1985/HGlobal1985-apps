@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
-import { api, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, LINK_TYPES, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
+import { Image, Pressable, View } from "react-native";
+import { api, resolveUrl, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, LINK_TYPES, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
 import { dateOnly, openExternal } from "@/features/locker/locker-util";
 import { ParaSheet } from "@/features/locker/transcript-card";
 import { useApi, useSession } from "@/state/session";
@@ -50,6 +50,22 @@ export function LibraryTagChips({ lib, itemId, onChanged }: { lib: Lib; itemId: 
   );
 }
 
+/** 上台者（杜杜龍 2026-12-21「上台者的資訊也要集中放在資訊頁裡面」）：和標籤同樣大小的小膠囊（頭像＋名字＋職稱），點了到人物頁。 */
+export function LibrarySharerChips({ lib }: { lib: Lib }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      {(lib.sharers ?? []).map((p) => (
+        <Pressable key={p.name} accessibilityRole="link" accessibilityLabel={`看${p.name}的人物頁`} onPress={() => router.push({ pathname: "/people", params: { name: p.name } } as never)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 32, paddingLeft: 3, paddingRight: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, opacity: pressed ? 0.7 : 1 })}>
+          {p.face ? <Image source={{ uri: resolveUrl(p.face) }} style={{ width: 26, height: 26, borderRadius: 13 }} /> : <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}><AppText variant="caption" style={{ fontWeight: "800", color: c.accentText }}>{p.name.slice(0, 1)}</AppText></View>}
+          <AppText numberOfLines={1} style={{ fontWeight: "700" }}>{p.name}</AppText>
+          {p.title ? <AppText variant="caption" tone="muted" numberOfLines={1}>{p.title}</AppText> : null}
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 export type LibSheet = "aud" | "brand" | "note" | "source" | "versions" | "replace" | "log" | "ftype";
 /** 連結的類型怎麼來的（管理員看）。 */
 const TYPE_BY: Record<NonNullable<Lib["typeBy"]>, string> = { auto: "系統判斷", pending: "系統判斷中…", manual: "手動指定" };
@@ -61,6 +77,7 @@ export function libraryInfoRows(data: LockerItemPage, lib: Lib, open: (s: LibShe
   return [
     ...(can ? ([["權限", audTitle(lib.aud), () => open("aud")]] as [string, string, () => void][]) : []),
     ["標籤", lib.brands.map((b) => b.name).join("、") || "未分類", can ? () => open("brand") : undefined],
+    ...(lib.sharers?.length ? ([["上台者", lib.sharers.map((p) => p.name).join("、")]] as [string, string][]) : []),
     ...(lib.folder ? ([["資料夾", lib.folder.path, () => router.push(`/files?folder=${lib.folder!.id}` as never)]] as [string, string, () => void][]) : []),
     ["類型", typeText(lib, it.kind === "link"), can && it.kind === "link" ? () => open("ftype") : undefined],
     ...(it.kind === "link" ? [] : ([["大小", sizeOf(it.bytes) || "—"]] as [string, string][])),

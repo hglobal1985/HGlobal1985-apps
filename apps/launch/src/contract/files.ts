@@ -223,10 +223,12 @@ export const FM_FOLDER_NAME_MAX = 40;
 export const FM_FOLDER_MAX = 2000;
 export type FileList = { items: FileItem[]; /** 下一頁的游標（沒有下一頁＝null）。 */ next: string | null; can: { manage: boolean }; brand?: FileBrand | null; folder?: FileFolderView | null };
 /** 哪裡在用的一列。 */
-export type FileUse = { kind: string; refId: string; courseId: string; title: string; where: string; href: string | null };
+export type FileUse = { kind: string; refId: string; courseId: string; lessonId?: string; title: string; where: string; href: string | null };
 export type FileVersion = { id: string; ver: number; name: string; bytes: number; byName: string; uploadedAt: string; replacedAt: string; url: string | null };
 /** 檔案頁多帶的資料（LockerItemPage.library）。 */
 export type FileDetail = {
+  /** 用到這個檔案的教材的上台者（杜杜龍 2026-12-21：集中放在資訊分頁）；face＝人物照。 */
+  sharers?: { name: string; title: string; face: string | null }[];
   aud: FileAud;
   ftype: FileType;
   /** 連結的類型怎麼來的（管理員才有）：auto 系統判斷、pending 系統還在判斷、manual 手動改的。 */
