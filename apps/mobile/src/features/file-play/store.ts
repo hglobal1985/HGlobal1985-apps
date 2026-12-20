@@ -31,8 +31,19 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
  */
 const fileTrackKey = (key: string) => `file:${key}`;
 let fstate = { playing: false, loading: true };
+/**
+ * 快速連點的保護（杜杜龍 2026-12-21 錄影：在不同頭像之間快速點來點去，按美力之星卻播陳雯詠、兩個瓢蟲一起轉）：
+ * 播放連結要向伺服器拿，拿到之前使用者如果又點了別的（另一個附件，或任何課程影片），這次就作廢，不可以晚到又把播放器搶回來。
+ * reqSeq＝最新的一次點擊；pendingFrom＝點下去那一刻全站播放器在播哪一軌（全站播放器換了軌＝使用者點了別的）。
+ */
+let reqSeq = 0;
+let pendingFrom: string | undefined;
 engine.subscribe(() => {
   const s = engine.getSnapshot();
+  if (loadingKey && s.track?.key !== pendingFrom) {
+    reqSeq++;
+    loadingKey = null;
+  }
   if (cur && s.track?.key !== fileTrackKey(cur.key)) {
     cur = null;
     emit();
@@ -80,9 +91,12 @@ export function useFileState(): { playing: boolean; loading: boolean } {
 /** `dl://附件編號`（檔案網址）→ 播放連結，交給全站播放器播放。href＝小視窗「放大」回到哪一頁（預設目前頁面）。 */
 export async function playFile(x: { key: string; url: string; title: string; media: FileMediaKind; subtitle?: string; artwork?: string | null; href?: string }): Promise<void> {
   if (cur?.key === x.key || loadingKey === x.key) return;
+  const seq = ++reqSeq;
   loadingKey = x.key;
+  pendingFrom = engine.getSnapshot().track?.key;
   try {
     const { url } = await api<{ url: string }>("POST", `/materials/${encodeURIComponent(x.url.slice("dl://".length))}/ticket`, { play: true });
+    if (seq !== reqSeq) return; // 等待中又點了別的：這次作廢
     trackFeature("open_material");
     const uri = resolveUrl(url);
     const playback: Playback = { kind: x.media === "audio" ? "audio" : "video", url: uri, start: null, end: null };
@@ -94,9 +108,9 @@ export async function playFile(x: { key: string; url: string; title: string; med
     emit();
     void engine.request(t);
   } catch (e) {
-    flashText((e as Error).message || "播放失敗，請稍後再試");
+    if (seq === reqSeq) flashText((e as Error).message || "播放失敗，請稍後再試");
   } finally {
-    loadingKey = null;
+    if (seq === reqSeq) loadingKey = null;
   }
 }
 /** 停止並收起（課程頁舞台回到封面）。 */
