@@ -196,14 +196,14 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
           ) : null}
         </View>
       ) : null}
-      <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0 }]}>
+      <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { flexShrink: 0, color: soft }]}>
         {x.rank ? `${x.name ? "·" : ""}${x.rank}` : ""}
         {title ? "·" : ""}
       </AppText>
       </View>
       {title ? (
         <View style={{ flexShrink: 1, minWidth: 0, justifyContent: "center" }}>
-          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { fontSize: size }]}>
+          <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.metaText, { fontSize: size, color: soft }]}>
             {title}
           </AppText>
           {/* 量職稱原本字級的寬度（看不到、不佔位置）。 */}
