@@ -136,6 +136,7 @@ Rate THIS frame from 0 to 10 on each item:
 - text: the frame is a title card or slide with large readable text (0 if no such text)
 - noBlock: nothing blocks the subject (10 = clean; 0 = e.g. back of an audience member's head, hands or objects in the foreground)
 - overall: how attractive it is as the video cover
+The "reason" MUST be written in Traditional Chinese (繁體中文), never English.
 Reply with JSON only, no other words:
 {"face":n,"expression":n,"clear":n,"text":n,"noBlock":n,"overall":n,"reason":"一句繁體中文理由（15 字以內）"}`;
 
