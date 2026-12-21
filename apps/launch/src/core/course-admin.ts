@@ -797,53 +797,6 @@ export async function schedulesOf(db: D1Database, key: string): Promise<{ items:
 }
 
 /**
- * 公告（杜杜龍 2026-11-21 模組化）：中心、系列、首頁共用同一張表，用 center_key 欄位存範圍鍵——中心＝中心鍵、系列＝`series:名稱`、首頁＝`home`。
- * 誰能新增／修改／刪除：中心＝能編輯該中心封面的人；系列與首頁＝只有超級管理員。
- */
-export const HOME_BC_KEY = "home";
-export type BcScope = "center" | "series" | "home";
-export const bcScopeOf = (key: string): BcScope => (key === HOME_BC_KEY ? "home" : key.startsWith("series:") ? "series" : "center");
-export type BcItem = { id: string; text: string; date: string; scope: BcScope; canEdit: boolean };
-
-/** 這個人能不能管理某個範圍鍵的公告（只算權限，不查資料庫以外的東西）。 */
-export async function canManageBc(ctx: Ctx, key: string): Promise<boolean> {
-  if (!ctx.session) return false;
-  if (bcScopeOf(key) !== "center") return ctx.session.roles.includes("super_admin");
-  const rights = await rightsOf(ctx);
-  if (rights.admin) return true;
-  return !!rights.center && centerKey(rights.center.label) === key && !!(rights.staff || rights.editor?.editOthers);
-}
-
-/** 把要新增公告的範圍（中心／系列／首頁）轉成範圍鍵，同時檢查權限。 */
-export async function bcTarget(ctx: Ctx, scope: unknown, name: unknown): Promise<{ s: Session; key: string; label: string; scope: BcScope }> {
-  const label = typeof name === "string" ? name.trim().slice(0, 100) : "";
-  if (scope === "home") return { s: requireSuperAdmin(ctx), key: HOME_BC_KEY, label: "首頁", scope: "home" };
-  if (scope === "series") {
-    const s = requireSuperAdmin(ctx);
-    if (!label) fail(400, "series_required", "請指定系列");
-    return { s, key: seriesSubKey(label), label, scope: "series" };
-  }
-  const { s, center } = await requireCenterArt(ctx, label);
-  return { s, key: center.key, label: center.label, scope: "center" };
-}
-
-export async function broadcastsOf(ctx: Ctx, keys: string[]): Promise<{ seconds: number; items: BcItem[] }> {
-  const db = ctx.db;
-  const list = [...new Set(keys.filter(Boolean))];
-  if (!list.length) return { seconds: 2, items: [] };
-  const mark = list.map(() => "?").join(",");
-  const [cfg, rows, can] = await Promise.all([
-    db.prepare("SELECT seconds FROM center_broadcast_cfg WHERE center_key = ?").bind(list[0]).first<{ seconds: number }>(),
-    db.prepare(`SELECT id, center_key, body, created_at FROM center_broadcasts WHERE center_key IN (${mark}) ORDER BY created_at DESC, rowid DESC LIMIT 100`).bind(...list).all<{ id: string; center_key: string; body: string; created_at: string }>(),
-    Promise.all(list.map((k) => canManageBc(ctx, k))),
-  ]);
-  const canOf = new Map(list.map((k, i) => [k, can[i]!]));
-  // 日期用台灣時間（資料庫存 UTC）。
-  const tw = (iso: string) => new Date(Date.parse(iso.replace(" ", "T") + "Z") + 8 * 3600 * 1000).toISOString().slice(0, 10).replace(/-/g, "/");
-  return { seconds: cfg?.seconds ?? 2, items: rows.results.map((r) => ({ id: r.id, text: r.body, date: tw(r.created_at), scope: bcScopeOf(r.center_key), canEdit: canOf.get(r.center_key) ?? false })) };
-}
-
-/**
  * 中心或系列有新課程／清單上架：通知所在中心與系列的訂閱者（私密連結不通知；同一人只收一則）。
  * 上架的人自己不再收到「已送出通知」（杜杜龍 2026-12-06 第 2 題），改寫進發送紀錄（設定 > 通知設定 > 發送紀錄）。
  */
@@ -950,7 +903,8 @@ export const thumbOutput = (t: ThumbSettings): Record<string, unknown> => ({ qua
 /** YouTube 教材沒有指定封面時的預設縮圖（杜杜龍 2026-11-25 全網新規則，取代 2026-11-22「完全移除 YouTube 抓封面」）：用 YouTube 自己的 16:9 縮圖。 */
 export const ytThumbOf = (type: string | null | undefined, ref: string | null | undefined) => (type === "youtube" && ref ? `https://i.ytimg.com/vi/${encodeURIComponent(ref)}/mqdefault.jpg` : null);
 export const pubUrl = (key: string, v: number) => `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v}`;
-export const cleanAnnouncement = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 120) : "");
+/** 學習金句內容（分享連結的 LINE 預覽卡說明文字會隨機抽一則）：去掉換行等控制字元、最多 120 字。 */
+export const cleanQuote = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 120) : "");
 export const ART_TYPES = new Set(["president", "sound"]);
 
 /** 編輯某門課的 EDM／封面：要有這門課的「修改」權限。 */

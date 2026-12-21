@@ -328,7 +328,6 @@ export type CourseDeleteImpact = { title: string; registrations: number; pending
 /** 封面底圖圖庫的一張圖。uploaderName／uploaderCenter 只在管理人員開啟圖庫時提供。 */
 
 /** 首頁跑馬燈公告（只有超級管理員與總部秘書可管理）。 */
-export type Announcement = { id: string; text: string; enabled: boolean };
 
 /** 「完善資料」視窗的內容：真實姓名、Email，以及勾選 Amway 會員時的系統、中心、獎銜。 */
 export type ProfileForm = {
@@ -358,4 +357,3 @@ export type ProfileForm = {
 export type ListUrlItem = { id: string; title: string; series: string; seriesSlug: string | null; matUrl: string | null };
 
 /** 首頁「推薦課程」的一張中心 EDM（杜杜龍 2026-12-15）：courseId＝綁定的課程（點了進課程；沒有＝只有圖片，點了進那個中心的頁面）；eventDate＝活動日期（課程的結束日或海報辨識出的日期）。 */
-export type HomeEdm = { id: string; url: string; width: number; height: number; centerKey: string; courseId: string | null; eventDate: string | null };

@@ -150,6 +150,7 @@ function AppStack() {
             <Stack.Screen name="admin/perms" options={{ title: "功能權限設定" }} />
             <Stack.Screen name="admin/feature-flags" options={{ title: "預覽版與功能開關" }} />
             <Stack.Screen name="admin/space-settings" options={{ title: "同頻空間演算法" }} />
+            <Stack.Screen name="admin/reels-settings" options={{ title: "首頁短影音設定" }} />
             <Stack.Screen name="space" options={{ title: "同頻空間" }} />
             <Stack.Screen name="admin/line-replies" options={{ title: "LINE 自動回覆" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 中心" }} />

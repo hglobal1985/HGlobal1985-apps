@@ -1,14 +1,14 @@
-/** 行動大學 API 路由：中心：中心頁、中心資訊、課表、公告、訂閱（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+/** 行動大學 API 路由：中心：中心頁、中心資訊、課表、訂閱（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
 import { shrinkImage } from "../image-store.ts";
 import { publishSchedule } from "../core/center-publish.ts";
-import { type CenterArt, type HomeEdm, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
+import { type CenterArt, HQ_UNIT, UPGRADING_MSG } from "../contract.ts";
 import { ensureCentersReconciled } from "../center-reconcile.ts";
 import { searchLessonSql, viewScopeSql } from "../core/short-rules.ts";
 import { HQ_KEY, hqCourseSql, reconcileCenterEdm } from "../core/media.ts";
 import { centerKey, centerList } from "../central.ts";
 import { applyList } from "../core/parking-lists.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRect, HOME_BC_KEY, VIEW_BASE, audit, bcTarget, broadcastsOf, bumpView, canManageBc, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
+import { type CoverRect, VIEW_BASE, audit, bumpView, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { dropImage } from "../core/image-store.ts";
 
@@ -21,28 +21,6 @@ const requireHq = (ctx: Parameters<Handler>[0]) => {
 };
 
 export const centersRoutes: [string, RegExp, Handler][] = [
-  [
-    "GET",
-    /^\/home\/edms$/,
-    async (ctx): Promise<HomeEdm[]> => {
-      // 首頁「推薦課程」（杜杜龍 2026-12-15）：一律只顯示「和會員相同中心」的中心 EDM；沒有設定中心的會員與訪客（不帶 center）＝各中心的 EDM 隨機挑。
-      // 綁了課程的 EDM 點了進課程；只有圖片的點了進那個中心的頁面（前端處理）。不公開的私密連結課程、沒上架的課程不列。
-      const key = centerKey((ctx.url.searchParams.get("center") ?? "").slice(0, 100));
-      if (key) await reconcileCenterEdm(ctx.db, key).catch(() => undefined); // 課程 EDM 自動併入中心 EDM 空間（和中心頁同一套）
-      const { results } = await ctx.db
-        .prepare(
-          `SELECT cm.id, cm.r2_key, cm.width, cm.height, cm.center_key, cm.course_id,
-             CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(COALESCE(NULLIF(c.event_end, ''), c.event_start), 1, 10) ELSE cm.event_date END AS event_date
-           FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id
-           WHERE cm.owner_kind = 'center' AND cm.scope = 'edm' AND cm.kind = 'image' AND cm.center_key IS NOT NULL AND cm.center_key <> ''
-             AND (cm.course_id IS NULL OR (c.status = 'published' AND c.view_scope NOT LIKE 'link_%'))
-             ${key ? "AND cm.center_key = ?1 ORDER BY cm.created_at DESC LIMIT 120" : "ORDER BY RANDOM() LIMIT 40"}`,
-        )
-        .bind(...(key ? [key] : []))
-        .all<{ id: string; r2_key: string; width: number; height: number; center_key: string; course_id: string | null; event_date: string | null }>();
-      return results.map((r) => ({ id: r.id, url: pubUrl(r.r2_key, 0), width: r.width, height: r.height, centerKey: r.center_key, courseId: r.course_id, eventDate: r.event_date }));
-    },
-  ],
   [
     "GET",
     /^\/center-counts$/,
@@ -187,79 +165,6 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([ctx.db.prepare("DELETE FROM center_schedules WHERE center_key = ? AND ym = ?").bind(center.key, ym), audit(ctx.db, s.sub, "center.schedule_remove", "center", center.key, ym)]);
       if (old?.k) await dropImage(ctx.env, old.k);
       return schedulesOf(ctx.db, center.key);
-    },
-  ],
-  [
-    "GET",
-    /^\/broadcasts$/,
-    async (ctx) => {
-      // 公告（公開）：?home=1＝首頁；?center=中心名稱 與／或 ?series=系列名稱＝該中心＋該系列的公告（中心課程頁、系列頁都用這支）。新的在前。
-      const q = ctx.url.searchParams;
-      const keys: string[] = [];
-      if (q.get("home")) keys.push(HOME_BC_KEY);
-      const center = (q.get("center") ?? "").trim().slice(0, 60);
-      if (center) keys.push(centerKey(center));
-      const series = (q.get("series") ?? "").trim().slice(0, 100);
-      if (series) keys.push(seriesSubKey(series));
-      return broadcastsOf(ctx, keys);
-    },
-  ],
-  [
-    "POST",
-    /^\/admin\/broadcasts$/,
-    async (ctx) => {
-      // 新增一則公告：scope＝center／series／home；中心與系列公告新增時通知訂閱者。
-      const body = await readJson<{ scope?: unknown; name?: unknown; text?: unknown }>(ctx.req);
-      const t = await bcTarget(ctx, body.scope, body.name);
-      const text = typeof body.text === "string" ? body.text.trim().slice(0, 300) : "";
-      if (!text) fail(400, "text_required", "請輸入公告內容");
-      const id = crypto.randomUUID();
-      await ctx.db.batch([ctx.db.prepare("INSERT INTO center_broadcasts (id, center_key, body, edited_by) VALUES (?, ?, ?, ?)").bind(id, t.key, text, t.s.sub), audit(ctx.db, t.s.sub, `broadcast.add.${t.scope}`, "broadcast", t.key, id)]);
-      if (t.scope === "center" || t.scope === "series") {
-        const link = t.scope === "center" ? `/courses?center=${encodeURIComponent(t.label)}` : `/series/${encodeURIComponent(t.label)}`;
-        const sent = await notifySubscribers(ctx.db, t.key, "broadcast", `${t.label}廣播公告`, text.slice(0, 80), link, t.s.sub);
-        await logNoticeSend(ctx.db, t.s, `${t.label}廣播公告`, link, sent);
-      }
-      return broadcastsOf(ctx, [t.key]);
-    },
-  ],
-  [
-    "PATCH",
-    /^\/admin\/broadcasts\/([\w-]+)$/,
-    async (ctx, [id]) => {
-      const row = await ctx.db.prepare("SELECT center_key AS k FROM center_broadcasts WHERE id = ?").bind(id).first<{ k: string }>();
-      if (!row) return fail(404, "not_found", "找不到這則公告");
-      requireMember(ctx);
-      if (!(await canManageBc(ctx, row.k))) fail(403, "forbidden", "沒有修改這則公告的權限");
-      const body = await readJson<{ text?: unknown }>(ctx.req);
-      const text = typeof body.text === "string" ? body.text.trim().slice(0, 300) : "";
-      if (!text) fail(400, "text_required", "請輸入公告內容");
-      await ctx.db.prepare("UPDATE center_broadcasts SET body = ?, edited_by = ? WHERE id = ?").bind(text, ctx.session!.sub, id).run();
-      return broadcastsOf(ctx, [row.k]);
-    },
-  ],
-  [
-    "DELETE",
-    /^\/admin\/broadcasts\/([\w-]+)$/,
-    async (ctx, [id]) => {
-      const row = await ctx.db.prepare("SELECT center_key AS k FROM center_broadcasts WHERE id = ?").bind(id).first<{ k: string }>();
-      if (!row) return fail(404, "not_found", "找不到這則公告");
-      requireMember(ctx);
-      if (!(await canManageBc(ctx, row.k))) fail(403, "forbidden", "沒有刪除這則公告的權限");
-      await ctx.db.prepare("DELETE FROM center_broadcasts WHERE id = ?").bind(id).run();
-      return broadcastsOf(ctx, [row.k]);
-    },
-  ],
-  [
-    "PUT",
-    /^\/admin\/center-broadcast-seconds$/,
-    async (ctx) => {
-      const body = await readJson<{ center?: unknown; seconds?: unknown }>(ctx.req);
-      const { center } = await requireCenterArt(ctx, typeof body.center === "string" ? body.center : null);
-      const n = Number(body.seconds);
-      if (!Number.isFinite(n) || n < 1 || n > 60) fail(400, "invalid_seconds", "輪播秒數請填 1～60");
-      await ctx.db.prepare("INSERT INTO center_broadcast_cfg (center_key, seconds) VALUES (?, ?) ON CONFLICT(center_key) DO UPDATE SET seconds = excluded.seconds").bind(center.key, Math.round(n)).run();
-      return broadcastsOf(ctx, [center.key]);
     },
   ],
   [

@@ -1,12 +1,12 @@
 import { previewMeta } from "../preview.ts";
 /** 行動大學 API 路由：系統：健康檢查、版本、設定、錯誤回報、名言、公告、使用統計回報、搜尋索引（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { DEMO_MEMBERS, type Announcement } from "../contract.ts";
+import { DEMO_MEMBERS } from "../contract.ts";
 import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../central.ts";
 import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
 import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
-import { extraSharersView, parseExtraSharers, HOME_BC_KEY, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, requireSuperAdmin, sha256, usageHits, ytThumbOf } from "../api-core.ts";
+import { extraSharersView, parseExtraSharers, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, requireSuperAdmin, sha256, usageHits, ytThumbOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { bridgeNotices } from "../bridge-notices.ts";
 
@@ -242,15 +242,6 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const r = await ctx.db.prepare("SELECT body FROM quotes ORDER BY RANDOM() LIMIT 1").first<{ body: string }>();
       return { text: r?.body ?? null };
-    },
-  ],
-  [
-    "GET",
-    /^\/announcements$/,
-    async (ctx) => {
-      // 首頁跑馬燈：公開（未登入也看得到）；資料來自統一的公告表（範圍＝首頁，新的在前）。
-      const { results } = await ctx.db.prepare("SELECT id, body FROM center_broadcasts WHERE center_key = ? ORDER BY created_at DESC, rowid DESC LIMIT 20").bind(HOME_BC_KEY).all<{ id: string; body: string }>();
-      return results.map((r): Announcement => ({ id: r.id, text: r.body, enabled: true }));
     },
   ],
 ];

@@ -20,8 +20,6 @@ const KEY_COLS: [string, string][] = [
   ["center_info", "center_key"],
   ["center_names", "center_key"],
   ["center_subscriptions", "center_key"],
-  ["center_broadcasts", "center_key"],
-  ["center_broadcast_cfg", "center_key"],
   ["course_editors", "center_key"],
   ["review_group_members", "center_key"],
   ["review_group_pay", "center_key"],
@@ -82,7 +80,7 @@ export async function reconcileCenters(db: D1Database, labels: string[]): Promis
       stmts.push(db.prepare(`UPDATE OR IGNORE ${t} SET ${c} = ?${lc ? `, ${lc} = ?` : ""} WHERE ${c} = ?`).bind(...(lc ? [nk, label, oldKey] : [nk, oldKey])));
     }
     // 主鍵撞到新鑰匙而沒換成的重複列直接刪掉（新鑰匙那邊已經有同一筆）。
-    for (const t of ["center_art", "center_info", "center_names", "center_subscriptions", "center_views", "center_broadcast_cfg", "course_editors", "review_group_members", "center_cover_cfg"]) {
+    for (const t of ["center_art", "center_info", "center_names", "center_subscriptions", "center_views", "course_editors", "review_group_members", "center_cover_cfg"]) {
       stmts.push(db.prepare(`DELETE FROM ${t} WHERE ${KEY_COLS.find((x) => x[0] === t)![1]} = ?`).bind(oldKey));
     }
     stmts.push(db.prepare("UPDATE OR IGNORE page_views SET key = ? WHERE kind = 'center' AND key = ?").bind(nk, oldKey));
