@@ -141,26 +141,10 @@ function HeadButton({ icon, label, onPress, disabled, danger }: { icon: IconName
 }
 
 /** 區塊標題列的「⋯」：編輯區塊、刪除區塊（杜杜龍 2026-12-11 同意精簡成上移、下移、⋯，和教材列一致；上下移不收進去）。 */
-function BlockMenu({ head, onEdit, onDelete, busy }: { head: Lesson; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
-  const { c } = useTheme();
-  const [menu, setMenu] = useState(false);
+function BlockMenu({ head, onEdit, onDelete, busy }: { head: Lesson; onEdit: (l: Lesson, acts?: LessonActs) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
   const name = head.title.trim() || "（沒有名稱的區塊）";
-  const pick = (fn: (l: Lesson) => void) => () => (setMenu(false), fn(head));
-  return (
-    <>
-      <HeadButton icon="ellipsis-horizontal" label={`區塊更多：${name}`} onPress={() => setMenu(true)} disabled={busy} />
-      {menu ? (
-        <BottomSheet onClose={() => setMenu(false)}>
-          <AppText variant="headline" numberOfLines={2}>
-            區塊：{name}
-          </AppText>
-          <SheetRow leading={<Icon name="create-outline" size={22} color={c.accent} />} title="編輯區塊" onPress={pick(onEdit)} />
-          <SheetRow leading={<Icon name="trash-outline" size={22} color={c.danger} />} title="刪除區塊" chevron={false} onPress={pick(onDelete)} />
-          <Button variant="cancel" label="關閉" onPress={() => setMenu(false)} fullWidth />
-        </BottomSheet>
-      ) : null}
-    </>
-  );
+  // 「⋯」直接打開區塊編輯面板，刪除改成面板最上面的小圖示（杜杜龍 2026-12-21）。
+  return <HeadButton icon="ellipsis-horizontal" label={`編輯區塊：${name}`} onPress={() => onEdit(head, { del: () => onDelete(head) })} disabled={busy} />;
 }
 
 /** 區塊展開後最下面的「新增教材／新增照片／移動教材」（列表與縮圖的編輯狀態共用）。 */
@@ -195,7 +179,7 @@ export function BlockFootButtons({ head, onAddMaterial, onAddPhotos, onPickMove,
  * 縮圖分頁編輯狀態（杜杜龍 2026-12-10「縮圖模式的編輯狀態也要保留原本展示的樣子」）：區塊格子名稱下方的一排編輯鈕。
  * 格子是左右排列，所以用「往前、往後」（＝列表的上移、下移）。
  */
-export function ThumbBlockTools({ head, canBack, canForward, onBack, onForward, onEdit, onDelete, busy, upDown }: { /** 列表的綠色標題列右側（上移、下移；杜杜龍 2026-12-13 展示頁和編輯頁同一套版面）；不傳＝縮圖格子名稱下方（往前、往後）。 */ upDown?: boolean; head: Lesson; canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void; onEdit: (l: Lesson) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
+export function ThumbBlockTools({ head, canBack, canForward, onBack, onForward, onEdit, onDelete, busy, upDown }: { /** 列表的綠色標題列右側（上移、下移；杜杜龍 2026-12-13 展示頁和編輯頁同一套版面）；不傳＝縮圖格子名稱下方（往前、往後）。 */ upDown?: boolean; head: Lesson; canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void; onEdit: (l: Lesson, acts?: LessonActs) => void; onDelete: (l: Lesson) => void; busy: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: upDown ? 0 : 2 }}>
       <HeadButton icon={upDown ? "arrow-up" : "arrow-back"} label={`區塊${upDown ? "上移" : "往前移"} ${head.title}`} onPress={onBack} disabled={busy || !canBack} />
