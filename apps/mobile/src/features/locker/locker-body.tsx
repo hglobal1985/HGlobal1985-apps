@@ -46,7 +46,6 @@ let lockerSortPref: SortKey = "up-desc";
 /** 每顆排序鈕各自記住上次的方向（true＝新到舊）。 */
 const lockerSortDir: Record<SortBy, boolean> = { up: true, file: true };
 const NO_SCALE = Platform.OS === "web" ? ({ dataSet: { noScale: "" } } as object) : {};
-const SORT_ICON: Record<SortBy, "share-outline" | "time-outline"> = { up: "share-outline", file: "time-outline" }; // 上傳＝方框加往上箭頭（杜杜龍 2026-12-16 從十款選第 4 款）
 const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案日期" };
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
@@ -411,7 +410,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
       {empty ? <EmptyState icon="file-tray-outline" title={sKey ? (hits === null ? "搜尋中…" : `找不到「${sKey}」`) : qk ? `找不到「${query.trim()}」` : tab === "all" ? "這裡還沒有東西" : `還沒有${tab === "audio" ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[tab as LockerKind]}`} body={canEdit && !qk && !sKey ? "把照片、影片、檔案或網址用 LINE 傳給「寰宇行動大學」官方帳號，就會自動出現在這裡；也可以按上方齒輪右邊的＋直接上傳。" : undefined} /> : null}
       {/* 縮圖格（兩指縮放、週月年分組、每格的圖示）都在 locker-grid.tsx。 */}
-      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} dateIcon={SORT_ICON[by]} onPick={tap} onLongPick={canEdit ? startPick : undefined} picked={sel} cut={cutSet} /> : null}
+      {media.length && w ? <LockerGrid items={media} width={w} baseCols={cols} canEdit={canEdit} dateBy={by} onPick={tap} onLongPick={canEdit ? startPick : undefined} picked={sel} cut={cutSet} /> : null}
       {rows.length ? (
         <Card style={LIST_CARD}>
           {rows.map((it) => (

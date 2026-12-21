@@ -230,7 +230,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
   );
   const body = (rows: FileItem[]) =>
     view === "grid" ? (
-      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null
+      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null
     ) : (
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         {rows.map((it) => {
@@ -340,7 +340,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
               {home.data.recent.length ? (
                 <>
                   <AppText variant="headline">最近上傳</AppText>
-                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
+                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
                 </>
               ) : (
                 !member ? (
