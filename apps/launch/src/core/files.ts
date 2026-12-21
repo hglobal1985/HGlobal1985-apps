@@ -912,3 +912,28 @@ export async function notifyBrands(db: D1Database): Promise<number> {
   return sent;
 }
 export { FILE_AUD_LABEL };
+
+/**
+ * 課程檔案的「誰看得到」跟著課程（杜杜龍 2026-12-21「它的瀏覽權限是依照該課程的設定」）：
+ * 被課程教材／附件用到的檔案（file_uses），權限一律照用到它的課程算，取最寬的一堂：
+ * 已上架、誰能瀏覽＝所有人（含私密連結訪客可）且沒有獎銜限制 → 所有人；其他已上架的 → 會員；都沒上架 → 只有管理員。
+ * 排程每 10 分鐘跑一次（掃描課程檔案之後），改過才寫。
+ */
+export async function syncCourseFileAud(db: D1Database): Promise<number> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.item_id AS id, m.aud AS cur, MAX(CASE WHEN c.status != 'published' THEN 0 WHEN c.view_scope IN ('all', 'link_guest') AND COALESCE(c.min_rank_code, 'none') IN ('none', '') THEN 2 ELSE 1 END) AS lv
+       FROM file_uses u JOIN courses c ON c.id = u.course_id JOIN file_meta m ON m.item_id = u.item_id GROUP BY u.item_id, m.aud`,
+    )
+    .all<{ id: string; cur: FileAud; lv: number }>();
+  const stmts: D1PreparedStatement[] = [];
+  for (const r of results) {
+    const aud: FileAud = r.lv === 2 ? "public" : r.lv === 1 ? "members" : "admin";
+    if (aud === r.cur) continue;
+    const lv = fileLevelOf(aud);
+    stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(aud, r.id));
+    stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ? WHERE id = ?").bind(lv.level, lv.rule ? JSON.stringify(lv.rule) : null, r.id));
+  }
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+  return stmts.length / 2;
+}

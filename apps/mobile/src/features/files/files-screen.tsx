@@ -115,7 +115,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
     const f = it as FileItem;
     return f.src ? <SourceBar kind={f.src} text={f.srcName} /> : null;
   };
-  const levelOf = (it: LockerItem) => ((it as FileItem).src === "channel" ? levelIcon(it.level) : fileLevelIcon(it));
+  const levelOf = (it: LockerItem) => ((it as FileItem).src === "channel" ? levelIcon(it.level) : (it as FileItem).uses > 0 && !(it as FileItem).expired ? ("university" as const) : fileLevelIcon(it));
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3;
   // 清單：品牌頁，或首頁有搜尋字（搜尋全部品牌）。
   const listing = !!brandKey || !!folderKey || !!qNow;
