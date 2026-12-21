@@ -6,7 +6,7 @@ import { useTheme } from "@/theme/theme";
 import { radius } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 import { SafeImage as Image } from "@/ui/safe-image";
-import { ThumbDate, thumbDateOf } from "@/ui/thumb-duration";
+import { thumbDateOf } from "@/ui/thumb-duration";
 import { THUMB_TEXT_FX } from "@/ui/thumb-fx";
 import { levelIcon } from "./locker-sheets";
 import { durationText } from "./locker-util";
@@ -66,7 +66,7 @@ const NO_SELECT = WEB ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitT
 /** 長按多久算長按（毫秒；和相簿複選一樣）。 */
 const LONG_PRESS_MS = 350;
 
-export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick, onLongPick, picked, cut, badgeOf, levelIconOf, iconOf, showName, footerOf }: { /** 縮圖正下方連成一張卡的綠色來源條（檔案下載頁，杜杜龍 2026-12-21；用共用的 SourceBar）。 */ footerOf?: (it: LockerItem) => React.ReactNode; /** 右上角的檔案類型小標（PDF、KEY…；檔案總管用，杜杜龍 2026-12-19）。沒給＝不顯示。 */ badgeOf?: (it: LockerItem) => string | null; /** 左上角「誰看得到」圖示改用別的對照（檔案總管的五種分類）。 */ levelIconOf?: (it: LockerItem) => React.ComponentProps<typeof Ionicons>["name"]; /** 沒有縮圖時中間的圖示（沒給＝影片／圖片兩種）。 */ iconOf?: (it: LockerItem) => IconName; /** 沒有縮圖的格子在圖示下面顯示檔名（文件、簡報認得出是哪一個）。 */ showName?: boolean; /** 長按一格（沒給＝不能長按）。 */ onLongPick?: (it: LockerItem) => void; /** 多選編輯中勾了哪些（null／沒給＝一般模式）。 */ picked?: ReadonlySet<string> | null; /** 被「剪下」、等著貼到別的資料夾的檔案（變淡）。 */ cut?: ReadonlySet<string> | null; items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
+export function LockerGrid({ items, width, baseCols, canEdit, dateBy, onPick, onLongPick, picked, cut, badgeOf, levelIconOf, iconOf, showName, footerOf }: { /** 縮圖正下方連成一張卡的綠色來源條（檔案下載頁，杜杜龍 2026-12-21；用共用的 SourceBar）。 */ footerOf?: (it: LockerItem) => React.ReactNode; /** 右上角的檔案類型小標（PDF、KEY…；檔案總管用，杜杜龍 2026-12-19）。沒給＝不顯示。 */ badgeOf?: (it: LockerItem) => string | null; /** 左上角「誰看得到」圖示改用別的對照（檔案總管的五種分類）。 */ levelIconOf?: (it: LockerItem) => React.ComponentProps<typeof Ionicons>["name"]; /** 沒有縮圖時中間的圖示（沒給＝影片／圖片兩種）。 */ iconOf?: (it: LockerItem) => IconName; /** 沒有縮圖的格子在圖示下面顯示檔名（文件、簡報認得出是哪一個）。 */ showName?: boolean; /** 長按一格（沒給＝不能長按）。 */ onLongPick?: (it: LockerItem) => void; /** 多選編輯中勾了哪些（null／沒給＝一般模式）。 */ picked?: ReadonlySet<string> | null; /** 被「剪下」、等著貼到別的資料夾的檔案（變淡）。 */ cut?: ReadonlySet<string> | null; items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 分組用哪個日期（跟著排序；縮圖上不再顯示日期，杜杜龍 2026-12-21）。 */ dateBy: "up" | "file"; onPick: (it: LockerItem) => void }) {
   const { c } = useTheme();
   const win = useWindowDimensions();
   const levels = levelsOf(baseCols);
@@ -175,7 +175,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   // 圖示大小跟著格子大小等比例調整（杜杜龍 2026-12-17）：權限圖示約格子的 30%（11～30）、小格的播放三角形約 20%（9～16）。
   const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.22)));
   const miniPlay = Math.max(9, Math.min(16, Math.round(tile * 0.2)));
-  // 多選的勾選圈：跟著格子大小（14～26），放右下角（左上是權限、右上是影片長度、左下是日期）。
+  // 多選的勾選圈：跟著格子大小（14～26），放右下角（左上是權限、右上是檔案類型、右下是影片長度）。
   const markSize = Math.max(14, Math.min(26, Math.round(tile * 0.24)));
   return (
     <View ref={grid as never} {...touch} style={[{ gap: GAP * 2 }, WEB ? ({ touchAction: "pan-y", transformOrigin: "50% 0" } as object) : null]}>
@@ -213,9 +213,6 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                     <View style={styles.top} pointerEvents="none">
                       {canEdit ? <Ionicons name={levelIconOf ? levelIconOf(it) : levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} /> : null}
                       <View style={{ flex: 1 }} />
-                      {/* 右上角：影片長度＋播放三角形（和長度的字一樣大、靠右；杜杜龍 2026-12-17）。 */}
-                      {isVideo && it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.dur, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
-                      {isVideo ? <Ionicons name="play" size={PLAY_SIZE} color="#fff" style={THUMB_TEXT_FX} /> : null}
                       {/* 檔案類型小標（檔案總管）：右上角最右邊，一眼看出是 PDF、Keynote 還是簡報。 */}
                       {badge ? <View style={styles.badge}><AppText variant="caption" numberOfLines={1} style={styles.badgeText}>{badge}</AppText></View> : null}
                     </View>
@@ -230,8 +227,14 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                       <Ionicons name={levelIconOf ? levelIconOf(it) : levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} />
                     </View>
                   ) : null}
-                  {showInfo ? (foot ? <View style={[StyleSheet.absoluteFill, { bottom: FOOT_H }]} pointerEvents="none"><ThumbDate date={dateOf(it)} icon={dateIcon} /></View> : <ThumbDate date={dateOf(it)} icon={dateIcon} />) : null}
-                  {/* 來源綠條疊在縮圖裡面的最下面（杜杜龍 2026-12-21「比照中心卡 EDM，綠條要在圖片內」），日期往上讓開。 */}
+                  {/* 右下角：影片長度＋播放三角形（杜杜龍 2026-12-21 從右上角移過來；縮圖上的日期已移除）。有來源綠條就往上讓開，多選時讓出勾選圈。 */}
+                  {showInfo && isVideo ? (
+                    <View style={[styles.bottomRight, { bottom: (foot ? FOOT_H : 0) + 4, right: picked ? markSize + Math.round(markSize / 5) + 6 : 6 }]} pointerEvents="none">
+                      {it.durationSec > 0 ? <AppText variant="caption" numberOfLines={1} style={[styles.dur, THUMB_TEXT_FX]}>{durationText(it.durationSec)}</AppText> : null}
+                      <Ionicons name="play" size={PLAY_SIZE} color="#fff" style={THUMB_TEXT_FX} />
+                    </View>
+                  ) : null}
+                  {/* 來源綠條疊在縮圖裡面的最下面（杜杜龍 2026-12-21「比照中心卡 EDM，綠條要在圖片內」）。 */}
                   {foot ? <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="none">{foot}</View> : null}
                   {/* 多選編輯（杜杜龍 2026-12-18）：每格右下角一個勾選圈，勾了的變綠色打勾、外面加一圈框。 */}
                   {picked ? (
@@ -253,7 +256,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   );
 }
 
-/** 來源綠條的高度（日期要往上讓開這麼多）。 */
+/** 來源綠條的高度（影片長度要往上讓開這麼多）。 */
 const FOOT_H = 24;
 /** 播放三角形的大小＝影片長度那行字的大小。 */
 const PLAY_SIZE = 14;
@@ -265,7 +268,8 @@ const styles = StyleSheet.create({
   dur: { color: "#fff", fontWeight: "700", fontSize: PLAY_SIZE, lineHeight: PLAY_SIZE + 4 },
   badge: { backgroundColor: "rgba(0,0,0,0.62)", borderRadius: 4, paddingHorizontal: 4, height: 16, justifyContent: "center" },
   badgeText: { color: "#fff", fontWeight: "800", fontSize: 10, lineHeight: 12 },
-  miniPlay: { position: "absolute", top: 2, right: 2 },
+  miniPlay: { position: "absolute", bottom: 2, right: 2 },
+  bottomRight: { position: "absolute", flexDirection: "row", alignItems: "center", gap: 4 },
   miniLevel: { position: "absolute", top: 2, left: 2 },
   mark: { position: "absolute", borderWidth: 2, borderColor: "#fff", alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.3)" },
 });
