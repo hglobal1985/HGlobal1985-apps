@@ -6,7 +6,7 @@ import type { D1Database } from "./d1.ts";
 const KEY = "ui_config";
 
 /** 把任意輸入整理成合法設定（不合法的欄位退回預設，排序分組自動補齊缺的）。 */
-const BAND_KEYS = ["album", "recipe", "files", "homework"];
+const BAND_KEYS = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "homework"];
 
 export function normalizeConfig(raw: unknown): UiConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<keyof UiConfig, unknown>>;
