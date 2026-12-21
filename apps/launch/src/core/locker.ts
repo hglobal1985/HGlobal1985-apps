@@ -226,6 +226,18 @@ export async function lockerAccess(ctx: Ctx, row: LockerRow, linkToken = ""): Pr
  * 誰看得到單一檔案（檔案頁與檔案留言板共用；杜杜龍 2026-12-16 五種權限）：權限在看的人的順位以內，或「有連結的人」（直接打開就是有連結）；
  * 帶正確分享碼 ?t=、或被放進任何一份「我的最愛」的檔案，任何人都能看（私密除外）。看不到就擋下（403）。full＝能進整個儲存櫃。
  */
+/** 這個檔案總管的檔案是不是某門課上傳的教材檔案／附件，而且目前這位會員在那門課看得到它。 */
+async function courseGrantsItem(ctx: Ctx, itemId: string): Promise<boolean> {
+  const { results } = await ctx.db.prepare("SELECT kind, ref_id, course_id, lesson_id FROM file_uses WHERE item_id = ? AND kind IN ('extra', 'attachment') LIMIT 3").bind(itemId).all<{ kind: string; ref_id: string; course_id: string; lesson_id: string }>().catch(() => ({ results: [] as { kind: string; ref_id: string; course_id: string; lesson_id: string }[] }));
+  if (!results.length) return false;
+  const { courseDetail } = await import("./course-admin.ts");
+  for (const u of results) {
+    const d = await courseDetail(ctx, u.course_id).catch(() => null);
+    const l = d?.lessons.find((x) => x.id === u.lesson_id);
+    if (u.kind === "extra" ? l?.extras?.some((x) => x.id === u.ref_id && x.url) : l?.linkUrl) return true;
+  }
+  return false;
+}
 export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow, "id" | "owner_sub" | "folder_id" | "level" | "level_rule">, linkToken = "", shareToken = ""): Promise<{ access: Access; full: boolean; viaShare?: boolean }> {
   const access = await lockerAccess(ctx, row, linkToken);
   const full = access.view;
@@ -234,6 +246,9 @@ export async function itemViewAccess(ctx: Ctx, row: LockerRow, it: Pick<ItemRow,
   // 分享碼 ?t= 已取消（杜杜龍 2026-12-17）：網址不再帶、也不再放行，看不看得到完全照檔案的「誰看得到」；舊網址後面的 ?t= 直接忽略。
   void shareToken;
   // 檔案總管的檔案不走「放進我的最愛就放行」（杜杜龍 2026-12-19）：素材看不看得到只照它自己的「誰看得到」。
+  // 例外：課程上傳的教材檔案／附件（盤點收進檔案總管、預設只有管理員看得到）——在課程頁點附件會跳到這個檔案頁（杜杜龍 2026-12-21），
+  // 所以「在那門課看得到這個檔案的人」也能看檔案頁（照課程原本的報名、獎銜規則）。
+  if (it.owner_sub === FM_OWNER && (await courseGrantsItem(ctx, it.id))) return { access, full };
   if (it.owner_sub === FM_OWNER) return fail(403, "forbidden", fmDeniedText(it.level, !!ctx.session));
   if (!priv && (await ctx.db.prepare("SELECT 1 AS x FROM my_list_items WHERE kind = 'locker' AND ref = ? LIMIT 1").bind(it.id).first())) return { access, full };
   return fail(403, "forbidden", levelDeniedText(it.level, !!ctx.session));
