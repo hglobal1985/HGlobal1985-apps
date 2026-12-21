@@ -91,7 +91,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/yt-audio", title: "YouTube 取得聲音", kind: "open", base: [], api: ["/admin/yt-audio*"], config: ["app.ytAudio"] },
   { route: "admin/tr-audio", title: "逐字稿音檔容量", kind: "open", base: [], api: ["/admin/tr-audio"] },
   // 檔案總管（杜杜龍 2026-12-19）：給了「可以用」的人＝檔案總管的管理員（上傳、改品牌與誰看得到、回收桶、舊檔盤點）；網址自己檢查（core/files-access.ts）。
-  { route: "admin/files", title: "課程檔案下載管理", kind: "open", base: [], api: [] },
+  { route: "admin/files", title: "檔案下載管理", kind: "open", base: [], api: [] },
   { route: "admin/locker-level-bonus", title: "年資容量獎勵", kind: "open", base: [], api: [], config: ["app.lockerLevelBonus"] },
   { route: "admin/locker-rules", title: "Line儲存櫃規則", kind: "open", base: [], api: [] },
   { route: "admin/line-binds", title: "LINE 綁定狀況", kind: "open", base: [], api: ["/admin/line-binds"] },
@@ -136,7 +136,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/file-cats", title: "分類圖片", kind: "open", base: [], api: ["/admin/file-cats*"] },
   { route: "admin/tag-requests", title: "標籤申請", kind: "open", base: [], api: ["/admin/tag-requests*"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
-  { route: "admin/file-formats", title: "課程檔案下載格式", kind: "open", base: [], api: [] },
+  { route: "admin/file-formats", title: "檔案下載格式", kind: "open", base: [], api: [] },
   { route: "admin/unused-images", title: "沒人在用的圖", kind: "open", base: [], api: [] }, // 用 /admin/cover-library（超級管理員，伺服器端 requireSuperAdmin）
   { route: "admin/cover-rules", title: "影片封面規則", kind: "open", base: [], api: ["/admin/cover-rules"] },
   { route: "admin/elder-features", title: "至尊模式功能總覽", kind: "open", base: [], api: [] },

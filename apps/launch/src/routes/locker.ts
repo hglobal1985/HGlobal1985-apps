@@ -995,7 +995,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         await ctx.db.batch([ctx.db.prepare("DELETE FROM file_brands WHERE item_id = ?").bind(it.id), ...ids.map((x) => ctx.db.prepare("INSERT OR IGNORE INTO file_brands (item_id, brand_id, sort_at) VALUES (?, ?, ?)").bind(it.id, x, at))]);
         if (b.name === undefined && b.folderId === undefined && b.level === undefined && b.ftype === undefined) return { ok: true };
       }
-      // 連結的類型手動改（和課程檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
+      // 連結的類型手動改（和檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
       if (b.ftype !== undefined) {
         await ctx.db.batch(manualTypeStmts(ctx.db, it, b.ftype).stmts);
         if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };

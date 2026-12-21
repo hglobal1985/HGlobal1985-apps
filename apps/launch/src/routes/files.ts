@@ -22,7 +22,7 @@ async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
   return { ...(folder ? { folder: folder.id } : {}), name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
 }
 
-/** 課程檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
+/** 檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
 async function brandsOfItem(ctx: Ctx, itemId: string | null): Promise<FileOfExtra> {
   if (!itemId) return { itemId: null, brands: [], brandIds: [] };
   const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(itemId).all<{ brand_id: string }>(), allBrands(ctx.db)]);
@@ -35,7 +35,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
     /^\/files\/of-extra\/([\w-]{1,40})$/,
-    // 課程編輯的附件卡片顯示「品牌」（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件對應課程檔案下載的哪個檔案、分到哪些品牌。
+    // 課程編輯的附件卡片顯示「品牌」（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件對應檔案下載的哪個檔案、分到哪些品牌。
     async (ctx, [id]): Promise<FileOfExtra> => {
       await requireFileManager(ctx);
       // 先看「哪裡在用」的對應；盤點之後才上傳的附件沒有對應，改用「同檔名、同大小」找（只找到一個才算）。

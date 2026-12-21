@@ -7,11 +7,11 @@ import { PREVIEW_COOKIE } from "../preview.ts";
 
 /**
  * 背景封面（杜杜龍 2026-12-19「上傳檔案後，在後台背景由系統自動讀取第一頁作為封面圖，並自動存入後台封面圖」）。
- * 課程檔案下載的 PowerPoint（.pptx .ppsx）、Word（.docx）、PDF：上傳完成後，由 Cloudflare 的雲端瀏覽器（Browser Run，綁定 BROWSER）
+ * 檔案下載的 PowerPoint（.pptx .ppsx）、Word（.docx）、PDF：上傳完成後，由 Cloudflare 的雲端瀏覽器（Browser Run，綁定 BROWSER）
  * 打開本站的 /office/cover（和 App 預覽同一套顯示程式：簡報與 Word＝/office/office-<版本>.min.mjs，PDF＝/pdfjs/），
  * 照原本排版畫出第一頁、截圖存成封面（覆蓋上傳時瀏覽器做的小縮圖，比較清楚）。
  * - 記在 file_blobs.cover_srv（同一份內容只做一次）：0＝還沒做、1＝做好了、-1＝失敗一次（下次排程再試）、-2＝失敗兩次不再試（後台可按「失敗的再試一次」）。
- * - 什麼時候做：上傳完成丟進背景佇列（learn-jobs）；每 10 分鐘排程也會做幾份（舊檔自動補齊）；後台「課程檔案下載 › 管理」可按「現在就做」。
+ * - 什麼時候做：上傳完成丟進背景佇列（learn-jobs）；每 10 分鐘排程也會做幾份（舊檔自動補齊）；後台「檔案下載 › 管理」可按「現在就做」。
  * - 費用：雲端瀏覽器每月 10 小時內不另收費（一份約 5～15 秒）。
  */
 export const SERVER_COVER_RE = /\.(pptx|ppsx|docx|pdf)$/i;
@@ -89,7 +89,7 @@ export async function renderDocCovers(env: Env, o: { limit?: number; budgetMs?: 
 /**
  * 影片自動縮圖（杜杜龍 2026-12-20「這些影片檔都沒有縮圖，未來類似的情況也都要自動加上縮圖，不要讓我手動」）。
  * 原因：上傳時的縮圖是上傳者的瀏覽器做的；從手機 App、課程編輯上傳，或瀏覽器讀不了那支影片時，就會沒有縮圖。
- * 做法：還沒有縮圖的課程檔案下載影片，由伺服器用 Cloudflare 影片處理（env.VIDEO，mode=frame）擷取第 1 秒（太短就第 0 秒）存成縮圖；
+ * 做法：還沒有縮圖的檔案下載影片，由伺服器用 Cloudflare 影片處理（env.VIDEO，mode=frame）擷取第 1 秒（太短就第 0 秒）存成縮圖；
  * 跟文件背景封面同一個佇列、排程與「現在就做」，記錄一樣用 file_blobs.cover_srv。
  * 限制：Cloudflare 影片處理只收 100MB 以內、10 分鐘以內的影片（最適合 H.264 的 mp4）；做不到的失敗兩次就不再試，維持影片圖示。
  * （雲端瀏覽器沒有 H.264 解碼器，不能用來擷取 mp4 畫面，2026-12-20 實測。）

@@ -102,7 +102,7 @@ export async function notifyExpiring(db: D1Database): Promise<number> {
   if (!results.length) return 0;
   const stmts: D1PreparedStatement[] = [];
   for (const r of results) {
-    if (r.expire_by) stmts.push(...notifyMerged(db, r.expire_by, "system", `fm-expire:${today}`, 24 * 60, "課程檔案下載有素材快到期了", `${r.name}（${r.expire_on < today ? "已過期" : r.expire_on === today ? "今天到期" : `${r.expire_on} 到期`}）`, "/admin/files", true));
+    if (r.expire_by) stmts.push(...notifyMerged(db, r.expire_by, "system", `fm-expire:${today}`, 24 * 60, "檔案下載有素材快到期了", `${r.name}（${r.expire_on < today ? "已過期" : r.expire_on === today ? "今天到期" : `${r.expire_on} 到期`}）`, "/admin/files", true));
     stmts.push(db.prepare("UPDATE file_meta SET expire_told = expire_on WHERE item_id = ? AND expire_on = ?").bind(r.id, r.expire_on));
   }
   for (let i = 0; i < stmts.length; i += 60) await db.batch(stmts.slice(i, i + 60));
