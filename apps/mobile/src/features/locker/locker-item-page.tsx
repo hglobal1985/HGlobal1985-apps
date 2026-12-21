@@ -189,6 +189,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
       </View>
       {swap ? <AppText tone="muted" style={{ textAlign: "center" }}>{swap}</AppText> : null}
+      {/* 多張照片組的文字（食譜的做法，杜杜龍 2026-12-21）。 */}
+      {data.note ? <AppText selectable style={{ lineHeight: 26 }}>{data.note}</AppText> : null}
       {(
         <>
           {/* 往上捲時固定的位置（杜杜龍 2026-12-17 再改）：縮小的預覽區下面，「名片卡＋分頁列」一起黏住不動（檔名捲走）。

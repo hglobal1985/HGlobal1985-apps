@@ -218,7 +218,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const homeFolderHits = key ? listable.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
   const catCard = (g: (typeof groups)[number]) => {
     const half = Math.floor((cardW - 6) / 2);
-    const photos = g.folders.reduce((n, f) => n + f.count, 0);
+    // 類別格子寫照片張數（杜杜龍 2026-12-21：和課程頁色帶的總數同一個單位，加起來對得上）。
+    const photos = g.folders.reduce((n, f) => n + f.count, 0) + kidsOf(`group:${g.id}`).reduce((n, f) => n + (f.hidden ? 0 : f.count), 0);
     const nFolders = g.folders.length + kidsOf(`group:${g.id}`).length;
     return (
       <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`${g.label}，${nFolders} 個資料夾，${photos} 張`} onPress={() => (setGroup(g.id), setQ(""))} style={({ pressed }) => [{ width: cardW, borderRadius: 12, backgroundColor: ink.card, padding: 3, opacity: pressed ? 0.75 : 1 }]}>
@@ -232,7 +233,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           <Ionicons name="folder" size={16} color={ink.muted} {...UI_ONLY} />
           <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{g.label}</AppText>
-          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{nFolders}</AppText>
+          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{`${photos} 張`}</AppText>
         </View>
       </Pressable>
     );

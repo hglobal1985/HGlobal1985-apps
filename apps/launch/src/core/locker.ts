@@ -25,7 +25,7 @@ import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number; /** 多張照片組的照片數（0＝一般單張）。 */ photo_n?: number };
 /** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
@@ -73,7 +73,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, ext_thumb, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, ext_thumb, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv, photo_n";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -378,6 +378,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     by: r.created_name,
     createdAt: r.created_at,
     level: toLevel(r.level),
+    ...((r.photo_n ?? 0) > 1 ? { photoCount: r.photo_n } : {}),
     ftype: itemTypeOf(r),
     ...(r.cover_srv === 1 && !r.blob_hash ? { coverReady: true } : {}),
     ...(r.share_code ? { shareNo: r.share_code } : {}),
@@ -895,12 +896,22 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   return id;
 }
 
-/** 刪除檔案（連同雲端儲存裡的主檔與縮圖）。 */
+/** 多張照片組的全部照片（第一張＝項目本身的檔案；杜杜龍 2026-12-21）。只有一張就回空陣列。 */
+export async function itemPhotos(env: Env, r: ItemRow): Promise<{ url: string; width: number; height: number }[]> {
+  if ((r.photo_n ?? 0) < 2) return [];
+  const { results } = await env.DB.prepare("SELECT r2_key, width, height FROM locker_item_photos WHERE item_id = ? ORDER BY pos").bind(r.id).all<{ r2_key: string; width: number; height: number }>();
+  const all = [{ r2_key: r.r2_key ?? "", width: r.width, height: r.height }, ...results];
+  return (await Promise.all(all.map(async (x) => ({ url: (await rawUrl(env, x.r2_key)) ?? "", width: x.width, height: x.height })))).filter((x) => x.url);
+}
+/** 刪除檔案（連同雲端儲存裡的主檔與縮圖；多張照片組的其他照片一起刪）。 */
 export async function deleteItems(env: Env, db: D1Database, rows: { id: string; r2_key: string | null; thumb_key: string | null }[]): Promise<void> {
   for (const r of rows) {
     // 檔案本體放在底層檔案庫的（blob_hash 有值，杜杜龍 2026-12-19）：可能還有別的項目、舊版、回收桶在用，只能「放掉」，數到沒人用才會真的刪。
     const blob = (await db.prepare("SELECT blob_hash FROM locker_items WHERE id = ?").bind(r.id).first<{ blob_hash: string | null }>().catch(() => null))?.blob_hash ?? null;
+    const extra = await db.prepare("SELECT r2_key FROM locker_item_photos WHERE item_id = ?").bind(r.id).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
     await db.prepare("DELETE FROM locker_items WHERE id = ?").bind(r.id).run();
+    await db.prepare("DELETE FROM locker_item_photos WHERE item_id = ?").bind(r.id).run().catch(() => undefined);
+    if (env.MEDIA) for (const x of extra.results) if (!x.r2_key.startsWith("blob/")) await env.MEDIA.delete(x.r2_key).catch(() => undefined);
     // 逐字稿一起刪（杜杜龍 2026-12-16）
     await db.batch([db.prepare("DELETE FROM locker_transcripts WHERE item_id = ?").bind(r.id), db.prepare("DELETE FROM locker_transcript_parts WHERE item_id = ?").bind(r.id)]).catch(() => undefined);
     // 還沒轉完的聲音段也一起刪（YouTube 影片的逐字稿用；杜杜龍 2026-12-17）

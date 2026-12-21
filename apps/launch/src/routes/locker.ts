@@ -39,7 +39,7 @@ import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
-import { lockerRowOf } from "../core/locker.ts";
+import { itemPhotos, lockerRowOf } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
@@ -791,7 +791,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}), ...((it.photo_n ?? 0) > 1 ? { photos: await itemPhotos(ctx.env, it), note: (await ctx.db.prepare("SELECT body FROM locker_items WHERE id = ?").bind(it.id).first<{ body: string }>())?.body ?? "" } : {}) };
     },
   ],
   [

@@ -1,8 +1,6 @@
-import { useLocalSearchParams } from "expo-router";
-import { RecipePage } from "@/features/recipes/recipe-page";
+import { RecipeRedirect } from "@/features/recipes/recipe-tag";
 
-/** /recipe/食譜編號：通知、「加入我的最愛」連到這裡（對外分享用 /icook/流水號 短網址，見 `[slug]/[name].tsx`）。 */
+/** /recipe/編號：舊的食譜頁已停用（杜杜龍 2026-12-21），轉到「夥伴頻道共享 › 食譜」。 */
 export default function RecipeRoute() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  return <RecipePage id={String(id ?? "")} />;
+  return <RecipeRedirect />;
 }

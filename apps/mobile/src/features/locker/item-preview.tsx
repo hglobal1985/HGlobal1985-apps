@@ -38,6 +38,9 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   // Facebook／Instagram 影片（杜杜龍 2026-12-18）：按「播放影片」＝預覽區換成官方嵌入播放器，在站內直接播。
   const embed = Platform.OS === "web" ? (it.embedUrl ?? null) : null;
   const [embedOn, setEmbedOn] = useState(false);
+  // 多張照片組（食譜等，杜杜龍 2026-12-21）：左右箭頭換張，右上角「第幾張／共幾張」。
+  const photos = data.photos ?? [];
+  const [pi, setPi] = useState(0);
   const yt = lockerYoutubeId(it);
   const audio = isLockerAudio(it);
   const text = isTextItem(it);
@@ -109,7 +112,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const realFirst = !it.coverReady && (pdf || officeAuto);
   const firstPage = !realFirst && it.kind === "file" && !it.thumbUrl && !!fileUrl0 && (office || !!iwork || /\.(odp|odt|ods|ppsx)$/i.test(it.name));
   // .tif 瀏覽器畫不出來，改用做好的封面。
-  const picture = yt ? youtubeThumbUrl(yt) : it.kind === "image" ? resolveUrl(/\.tiff?$/i.test(it.name) && it.thumbUrl ? it.thumbUrl : it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
+  const picture = yt ? youtubeThumbUrl(yt) : photos.length > 1 ? resolveUrl(photos[pi % photos.length]!.url) : it.kind === "image" ? resolveUrl(/\.tiff?$/i.test(it.name) && it.thumbUrl ? it.thumbUrl : it.url) : it.thumbUrl ? resolveUrl(it.thumbUrl) : null;
   return (
     <View style={[box, styles.center]}>
       {realFirst ? (
@@ -126,6 +129,18 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
           <BlurredContain uri={picture} label={it.name} />
           {/* 雲端畫好的第一頁封面不加暗色（杜杜龍 2026-12-19：白底簡報被蓋成灰色，看起來跟原本不一樣）。 */}
           {it.coverReady ? null : <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.18)" }]} />}
+          {photos.length > 1 ? (
+            <>
+              {([-1, 1] as const).map((d) => (
+                <Pressable key={d} accessibilityRole="button" accessibilityLabel={d < 0 ? "上一張" : "下一張"} onPress={() => setPi((x) => (x + d + photos.length) % photos.length)} style={[styles.photoNav, d < 0 ? { left: 8 } : { right: 8 }]}>
+                  <Icon name={d < 0 ? "chevron-back" : "chevron-forward"} size={28} color="#fff" />
+                </Pressable>
+              ))}
+              <View pointerEvents="none" style={styles.photoNo}>
+                <AppText variant="caption" style={{ color: "#fff", fontWeight: "700" }}>{`${(pi % photos.length) + 1} / ${photos.length}`}</AppText>
+              </View>
+            </>
+          ) : null}
         </>
       ) : text ? (
         <View style={[StyleSheet.absoluteFill, { padding: space.lg, backgroundColor: c.surface }]}>
@@ -198,6 +213,8 @@ export const PREVIEW_RATIO = 0.5;
 type Pill = { icon: IconName; label: string; /** 有值＝灰色，點了跳出這句原因。 */ off?: string; onPress: () => void };
 
 const styles = StyleSheet.create({
+  photoNav: { position: "absolute", top: "40%", width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
+  photoNo: { position: "absolute", top: 10, right: 10, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.5)" },
   center: { alignItems: "center", justifyContent: "center" },
   level: { position: "absolute", top: space.sm, left: space.sm, maxWidth: "80%", flexDirection: "row", alignItems: "center", gap: 6, minHeight: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.6)" },
   pills: { position: "absolute", left: 0, right: 0, bottom: space.md, justifyContent: "center", flexDirection: "row", gap: space.sm, paddingHorizontal: space.md, maxWidth: "100%" },

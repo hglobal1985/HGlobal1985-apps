@@ -17,6 +17,7 @@ import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
 import { centerKeyOf, centerTitle } from "@/features/format";
 import { CenterAlbumLink } from "./center-album-link";
 import { ALBUM_ZONE_NAME, RECIPE_ZONE_NAME } from "@/lib/album-open";
+import { useRecipeTag } from "@/features/recipes/recipe-tag";
 import { canCreateCourse, canManageCourses, isSuperAdmin } from "@/lib/roles";
 import { flashText } from "@/ui/flash-notice";
 import { LinkInvite } from "@/features/invite-button";
@@ -941,8 +942,9 @@ function AlbumZoneBand() {
 
 /** 「皇后鍋食譜」色帶（杜杜龍 2026-12-20：食譜搬出相簿、自己一個專區，放在相簿下面）：數量＝已發佈的食譜數；點了到 /recipes。 */
 function RecipeZoneBand() {
-  const { data } = useApi<RecipesResponse>("/recipes");
-  return <ZoneBand recipe text={RECIPE_ZONE_NAME} count={data?.recipes.filter((r) => r.status === "published").length ?? 0} folded onFold={() => router.push("/recipes" as never)} />;
+  // 食譜搬進雲頻道（杜杜龍 2026-12-21）：點了開「夥伴頻道共享 › 食譜」標籤頁，數量＝標籤裡的食譜數。
+  const t = useRecipeTag();
+  return <ZoneBand recipe text={RECIPE_ZONE_NAME} count={t.count} folded onFold={() => router.push(t.href as never)} />;
 }
 
 /** 寰宇繳作業系統入口（杜杜龍 2026-12-02）：網頁用新分頁開啟，App 交給系統瀏覽器；不顯示數量。 */

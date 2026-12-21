@@ -234,6 +234,13 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, onPick, on
                       <Ionicons name="play" size={PLAY_SIZE} color="#fff" style={THUMB_TEXT_FX} />
                     </View>
                   ) : null}
+                  {/* 多張照片組（食譜等，杜杜龍 2026-12-21）：右下角寫「N 張」＋疊圖小圖示。 */}
+                  {showInfo && !isVideo && (it.photoCount ?? 0) > 1 ? (
+                    <View style={[styles.bottomRight, { bottom: (foot ? FOOT_H : 0) + 4, right: picked ? markSize + Math.round(markSize / 5) + 6 : 6 }]} pointerEvents="none">
+                      <AppText variant="caption" numberOfLines={1} style={[styles.dur, THUMB_TEXT_FX]}>{`${it.photoCount} 張`}</AppText>
+                      <Ionicons name="images" size={PLAY_SIZE} color="#fff" style={THUMB_TEXT_FX} />
+                    </View>
+                  ) : null}
                   {/* 來源綠條疊在縮圖裡面的最下面（杜杜龍 2026-12-21「比照中心卡 EDM，綠條要在圖片內」）。 */}
                   {foot ? <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="none">{foot}</View> : null}
                   {/* 多選編輯（杜杜龍 2026-12-18）：每格右下角一個勾選圈，勾了的變綠色打勾、外面加一圈框。 */}
