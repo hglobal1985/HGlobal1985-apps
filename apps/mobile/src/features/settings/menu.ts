@@ -179,7 +179,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "images-outline",
     items: [
       item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
-      item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "課程檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 課程檔案下載 資料夾"),
+      item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 檔案下載 資料夾"),
       item("admin/tag-requests", "標籤申請", "標籤申請", "pricetags-outline", "管理員申請新增的品牌／分類標籤，按通過就新增", sup, "標籤 申請 審核 品牌 分類"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
@@ -223,8 +223,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/locker-level-bonus", "年資容量獎勵", "年資獎勵", "trending-up-outline", "首次達到每一個年資等級可以多加多少 GB 的儲存櫃容量（預設每升一級＋2GB），每一級都能自訂", sup, "Line LINE 儲存櫃 年資 等級 容量 獎勵 GB 加碼 雲端", "lockerQuota"),
       item("admin/locker-exceptions", "儲存櫃權限例外", "權限例外", "star-outline", "列出「誰看得到」固定不問的會員（寰宇創辦人：LINE 傳來的一律寰宇白金以上），只能看", sup, "Line LINE 儲存櫃 權限 例外 創辦人 王儷凱 白金 誰看得到", "lockerQuota"),
       item("admin/locker-settings", "Line儲存櫃設定", "壓縮設定", "options-outline", "照片與影片的畫質壓縮、單一檔案上限（只對 Line儲存櫃生效）", sup, "Line LINE 儲存櫃 壓縮 畫質 照片 影片 上限 單檔"),
-      item("admin/files", "課程檔案下載管理", "課程檔案下載", "folder-open-outline", "課程檔案下載的回收桶（30 天內可還原）、舊檔盤點（把課程裡傳過的檔案收進來、內容一樣的只留一份）、空間統計；給了「可以用」的人就是課程檔案下載的管理員", sup, "課程檔案下載 回收桶 還原 盤點 重複 素材 品牌 空間 統計 管理員"),
-      item("admin/file-formats", "課程檔案下載格式", "檔案格式", "document-text-outline", "課程檔案下載的影片、簡報、文件、圖片各支援哪些副檔名，哪些可以線上看、哪些要下載；音檔不收，只能看", sup, "副檔名 格式 檔案類型 影片 簡報 文件 圖片 音檔 pdf pptx key mp4 下載 預覽"),
+      item("admin/files", "檔案下載管理", "檔案下載", "folder-open-outline", "檔案下載的回收桶（30 天內可還原）、舊檔盤點（把課程裡傳過的檔案收進來、內容一樣的只留一份）、空間統計；給了「可以用」的人就是檔案下載的管理員", sup, "檔案下載 回收桶 還原 盤點 重複 素材 品牌 空間 統計 管理員"),
+      item("admin/file-formats", "檔案下載格式", "檔案格式", "document-text-outline", "檔案下載的影片、簡報、文件、圖片各支援哪些副檔名，哪些可以線上看、哪些要下載；音檔不收，只能看", sup, "副檔名 格式 檔案類型 影片 簡報 文件 圖片 音檔 pdf pptx key mp4 下載 預覽"),
     ],
   },
   {

@@ -15,7 +15,7 @@ import { flashText } from "@/ui/flash-notice";
 
 /**
  * 「我的空間」（杜杜龍 2026-12-20 檔案儲存統一第四、五、六項）：「我」頁的一格。
- * ① 統一搜尋：一個搜尋框同時找「我的雲頻道（含看得到的別人的）、課程檔案下載、相簿」，檔名、照片文字、文件內容、逐字稿都找得到；權限照各自原本的規則。
+ * ① 統一搜尋：一個搜尋框同時找「我的雲頻道（含看得到的別人的）、檔案下載、相簿」，檔名、照片文字、文件內容、逐字稿都找得到；權限照各自原本的規則。
  * ② 空間總覽：用了多少、還剩多少、各種類各佔多少；同一份內容傳了好幾次的、90 天以上沒人打開過的。
  * ③ 回收桶：雲頻道刪掉的先放這裡 30 天，可以救回；永久刪除要打字 ok。
  * ④ 超級管理員另外看：雲頻道舊檔搬家進度、封面圖片同內容只存一份的整理結果、圖片回收桶。
@@ -90,7 +90,7 @@ function SearchResults({ q, owner }: { q: string; owner: string }) {
         </Fold>
       ) : null}
       {found.files.length ? (
-        <Fold title="課程檔案下載" subtitle={`${found.files.length} 個`} defaultOpen>
+        <Fold title="檔案下載" subtitle={`${found.files.length} 個`} defaultOpen>
           {found.files.slice(0, 50).map((it) => (
             <SheetRow key={it.id} fitTitle title={it.name} subtitle={bytesText(it.bytes)} leading={<Thumb uri={it.thumbUrl} />} onPress={() => router.push(`/f/${it.id}` as never)} />
           ))}

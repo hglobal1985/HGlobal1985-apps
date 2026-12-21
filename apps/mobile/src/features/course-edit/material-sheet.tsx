@@ -77,7 +77,7 @@ function FileMaterialSheet({ course, lesson, onClose }: { course: CourseDetail; 
   const info2 = lesson.linkType ? TYPE_INFO[lesson.linkType] : null;
   return (
     <EditSheet title="" onClose={onClose} onSave={submit} dirty={lessonInfoDirty(info, course, lesson) || extrasDirty(extras, lesson)} busy={busy} error={error}>
-      {/* 標籤（品牌＋分類，杜杜龍 2026-12-20）放最上面；只有能管理課程檔案下載的人看得到。 */}
+      {/* 標籤（品牌＋分類，杜杜龍 2026-12-20）放最上面；只有能管理檔案下載的人看得到。 */}
       <BrandLine id={lesson.linkUrl!.slice("dl://".length)} of="attachment" />
       <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} showOpenNew extras={{ value: extras, onChange: setExtras }} />
       <FormBlock collapsible title="檔案" hint="要換檔案，請刪除這個教材後重新上傳">
@@ -402,7 +402,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           <PasteButton onPaste={(t) => (setError(null), setUrl(t))} />
         </View>
         {/* 從檔案總管挑（杜杜龍 2026-12-19）：教材＝那個檔案的連結，不再存一份。 */}
-        <Button variant="secondary" icon="folder-open-outline" label="從「課程檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
+        <Button variant="secondary" icon="folder-open-outline" label="從「檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
         {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setError(null), setUrl(f.url), pickedTitle(f.name))} /> : null}
         {parsed ? (
           // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。

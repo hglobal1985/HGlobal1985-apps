@@ -895,7 +895,7 @@ function SortableTile({ group, width, index, count, onSwap }: { group: SeriesGro
 /** 「檔案總管」色帶（杜杜龍 2026-12-19）：數量＝這個人看得到的素材數；點了到 /files。 */
 function FilesZoneBand() {
   const { data } = useApi<{ total: number }>("/files/home");
-  return <ZoneBand album icon="folder-open" text="課程檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
+  return <ZoneBand album icon="folder-open" text="檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */

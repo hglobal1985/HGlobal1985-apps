@@ -213,7 +213,7 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, folder,
           {/* 不能用的保持顯示、灰色：檔名裡都沒有品牌名稱時這一格是灰的。 */}
           <Check label="照檔名自動加上品牌" value={auto && hints.length > 0} disabled={!hints.length} onChange={setAuto} />
           <AppText variant="caption" tone="muted" numberOfLines={3}>{hints.length ? hints.slice(0, 3).map((h) => `${h.file} → ${h.names.join("、")}`).join("；") + (hints.length > 3 ? `…等 ${hints.length} 個` : "") : "這批檔案的檔名裡沒有品牌名稱。"}</AppText>
-          <AppText variant="caption" tone="muted">已經在課程檔案下載裡的檔案不會重複儲存（只會把上面勾的品牌加上去）。</AppText>
+          <AppText variant="caption" tone="muted">已經在檔案下載裡的檔案不會重複儲存（只會把上面勾的品牌加上去）。</AppText>
         </>
       )}
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}
