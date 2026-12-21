@@ -45,7 +45,7 @@ export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; o
         <AppText variant="callout" tone="muted" style={styles.center}>登入後即可報名課程、記錄學習進度。</AppText>
         <View style={styles.stack}>
           {order.map((p, i) => (
-            <Button key={p} fullWidth variant={p === rec || p === last ? "primary" : "secondary"} icon={ICON[p]} label={`用 ${PROVIDER_LABEL[p]} 登入${p === last ? "（上次使用）" : p === rec ? "（推薦）" : ""}`} loading={busy && i === 0} disabled={busy} onPress={() => onLogin(p)} />
+            <Button key={p} fullWidth variant={p === rec || p === last ? "primary" : "secondary"} icon={ICON[p]} label={`用 ${PROVIDER_LABEL[p]} 登入`} sub={p === last ? "（上次使用）" : p === rec ? "（推薦）" : undefined} loading={busy && i === 0} disabled={busy} onPress={() => onLogin(p)} />
           ))}
           <PasskeySignInButton soft onDone={onPasskeyDone} />
         </View>
