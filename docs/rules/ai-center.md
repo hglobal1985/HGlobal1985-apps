@@ -26,3 +26,9 @@
 - 設定頁分組：原「AI 與搜尋」拆成「**AI 中心**」（`admin/ai-models`＝AI 中心、`admin/ai-text`＝AI 辨識與整理，上方同組分頁切換）與「**搜尋**」（搜尋設定、人名關聯規則）。路由名稱不變（權限分配沿用）。
 - AI 中心頁（`app/admin/ai-models.tsx`）由上到下：①AI 模式大卡片（Claude／Cloudflare 兩顆大按鈕，按了確認後**立刻生效**；沒有 Claude 金鑰時 Claude 鈕灰色寫「還沒設定金鑰」；被自動切走時顯示橘色說明與上次試的時間；Claude 投入程度、額度恢復自動切回）②用量（Claude 本月約多少美元、Cloudflare 今天點數與每日上限）③各項 AI 工作（每項顯示現在實際用的模型；只能用 Cloudflare 的寫明原因；展開可選 Cloudflare 模型）④金鑰與連線 ⑤模型總表。除了模式切換，其他修改按下方「儲存」。
 - 自動切換的站內通知連到 `/admin/ai-models`。
+
+## Claude 能做的全部優先用 Claude（杜杜龍 2026-12-21）
+- 杜杜龍：「如果 Claude 能做，就全部優先改用 Claude；預設就是把額度一百美元用光為止，用完自動切回預設模型；後台要能一鍵切回。」
+- 一鍵切換＝AI 中心頁最上面的「AI 模式」（Claude／Cloudflare），不另做新頁。用完自動切回 Cloudflare、每天試一次切回，照上面原本的規則。
+- 2026-12-21 補上「AI 挑封面」看圖打分數：Claude 模式時改用 `callClaude`（同一段提示＋影格圖片），Cloudflare 每日點數上限不再擋這個排程（人物偵測 DETR 仍用 Cloudflare，耗點極少）。
+- 目前 Claude 模式涵蓋：EDM 圖片辨識、相簿照片文字與場景、EDM 文字整理、關鍵字、逐字稿摘要、逐字稿詞庫建議、AI 挑封面。只能用 Cloudflare 的：語音轉文字、問題回報錄音、語意搜尋向量、封面人物偵測。

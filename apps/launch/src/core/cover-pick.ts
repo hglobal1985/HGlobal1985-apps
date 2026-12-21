@@ -1,6 +1,6 @@
 import type { D1Database, Env } from "../d1.ts";
 import { normalizeCoverAi, type CoverAiCand, type CoverAiSettings, type CoverAiWeights } from "../contract/media-misc.ts";
-import { AiStopped, markExhausted, refundAi, reserveAi, todayUsed, loadSettings } from "../ai-models.ts";
+import { AiStopped, markExhausted, refundAi, reserveAi, todayUsed, loadSettings, callClaude, CLAUDE_MODEL } from "../ai-models.ts";
 import { aiResponseText } from "../ai-image.ts";
 import { dropImage } from "./image-store.ts";
 
@@ -141,9 +141,15 @@ Reply with JSON only, no other words:
 
 /** 視覺 AI 評分；額度用完丟 AiStopped（整輪停）。 */
 async function aiScore(env: Env, db: D1Database, st: CoverAiSettings, f: Frame): Promise<{ parts: Partial<Record<keyof CoverAiWeights, number>>; reason: string } | null> {
+  const prompt0 = st.extraPrompt.trim() ? `${PROMPT}\nExtra instruction from the site owner: ${st.extraPrompt.trim()}` : PROMPT;
+  // Claude 模式（杜杜龍 2026-12-21「Claude 能做的全部優先用 Claude」）：看圖打分數改用 Claude；額度用完 callClaude 自動切回 Cloudflare 模式並丟 AiStopped。
+  if ((await loadSettings(db)).mode === "claude") {
+    const r = await callClaude(env, db, CLAUDE_MODEL, { prompt: prompt0, maxTokens: 200, images: [{ bytes: f.bytes, type: "image/jpeg" }] });
+    return r.refused ? null : parseScore(r.text);
+  }
   if (!env.AI) return null;
   const est = await reserveAi(db, st.model, { inputTokens: 1800, outputTokens: 120 });
-  const prompt = st.extraPrompt.trim() ? `${PROMPT}\nExtra instruction from the site owner: ${st.extraPrompt.trim()}` : PROMPT;
+  const prompt = prompt0;
   const run = () => env.AI!.run(st.model, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${toBase64(f.bytes)}` } }] }], max_tokens: 160 });
   let out = "";
   try {
@@ -165,6 +171,9 @@ async function aiScore(env: Env, db: D1Database, st: CoverAiSettings, f: Frame):
       }
     } else return null;
   }
+  return parseScore(out);
+}
+function parseScore(out: string): { parts: Partial<Record<keyof CoverAiWeights, number>>; reason: string } | null {
   const m = out.match(/\{[\s\S]*\}/);
   if (!m) return null;
   try {
@@ -421,7 +430,7 @@ export async function runCoverAi(env: Env, o: { force?: boolean; limit?: number;
   const left = st.dailyMax - (await pickedToday(db));
   if (left <= 0) return { ...res, stopped: `今天已挑滿 ${st.dailyMax} 支，明天繼續` };
   const ai = await loadSettings(db);
-  if (ai.capEnabled && (await todayUsed(db)) >= ai.dailyCap) return { ...res, stopped: "今天的 AI 額度已用完，明天早上 8:00 繼續" };
+  if (ai.mode !== "claude" && ai.capEnabled && (await todayUsed(db)) >= ai.dailyCap) return { ...res, stopped: "今天的 AI 額度已用完，明天早上 8:00 繼續" };
   const until = Date.now() + (o.budgetMs ?? st.budgetMin * 60_000);
   const jobs = await pendingJobs(db, st, Math.min(left, o.limit ?? st.perRun));
   if (!jobs.length) return { ...res, stopped: "全部都挑好了" };
