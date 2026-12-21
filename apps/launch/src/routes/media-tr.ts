@@ -1,7 +1,7 @@
 /** 行動大學 API 路由：教材逐字稿批次（杜杜龍 2026-12-17，後台「逐字稿批次」頁；規則見 docs/rules/media-transcribe.md）。只有杜杜龍（超級管理員）。 */
 import type { Handler } from "../api-core.ts";
 import { fail, readJson, requireSuperAdmin } from "../core/base.ts";
-import { bumpMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrList, MEDIA_TR_LIST_GROUPS, type MediaTrListGroup, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
+import { bumpMediaTr, bumpScopeMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrList, MEDIA_TR_LIST_GROUPS, type MediaTrListGroup, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
 
 const SCOPES = ["course", "series", "center", "all", "src"];
 function scopeOf(b: { scope?: unknown; id?: unknown }): MediaTrScope {
@@ -35,8 +35,11 @@ export const mediaTrRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/media-tr\/start$/,
     async (ctx) => {
       const s = requireSuperAdmin(ctx);
-      const b = await readJson<{ scope?: unknown; id?: unknown; redo?: unknown }>(ctx.req);
-      return enqueueMediaTr(ctx.env, ctx.db, scopeOf(b), s.sub, { redo: b.redo === true });
+      const b = await readJson<{ scope?: unknown; id?: unknown; redo?: unknown; prio?: unknown }>(ctx.req);
+      const r = await enqueueMediaTr(ctx.env, ctx.db, scopeOf(b), s.sub, { redo: b.redo === true });
+      // prio＝整組優先轉（排在最前面）
+      if (b.prio === true) (await bumpScopeMediaTr(ctx.db, scopeOf(b)), await kickMediaTr(ctx.env));
+      return r;
     },
   ],
   // 停止還沒做完的

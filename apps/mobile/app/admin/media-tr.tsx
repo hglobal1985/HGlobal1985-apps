@@ -163,6 +163,8 @@ export default function MediaTrScreen() {
   };
   const real = (r: Row) => !r.key.startsWith("（");
   const start = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key }), startMsg);
+  // 整組全部優先轉（杜杜龍 2026-12-21）：還沒做的排進去，並且插到最前面先做。
+  const startFirst = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key, prio: true }), () => "已排到最前面，會先轉這裡的");
   const stop = (r: Row) => run(() => api("POST", "/admin/media-tr/stop", { scope: r.scope, id: r.key }), () => "已停止還沒做完的");
   const onDo = async (act: "bump" | "text" | "redo" | "delete" | "start" | "stop", s: MediaTrSource) => {
     if (act === "text") return run(async () => setText(await api<MediaTrText>("GET", `/admin/media-tr/text?src=${encodeURIComponent(s.src)}`)));
@@ -277,6 +279,7 @@ export default function MediaTrScreen() {
               </Pressable>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: space.sm }}>
                 <Mini label={r.done || r.active ? "補做剩下的" : "開始"} icon="play-outline" disabled={!real(r) || !r.total || left <= 0} onPress={() => start(r)} />
+                <Mini label="全部優先轉" icon="flash-outline" disabled={!real(r) || !r.total || r.done >= r.total} onPress={() => startFirst(r)} />
                 <Mini label="停止" icon="stop-outline" disabled={!real(r) || !r.active} onPress={() => stop(r)} />
               </View>
               {!r.total ? <AppText variant="caption" tone="muted">這裡沒有可以轉文字的聲音或影片。</AppText> : !real(r) ? <AppText variant="caption" tone="muted">這一組請改到「課程」分頁一堂一堂開始。</AppText> : allDone ? <AppText variant="caption" tone="muted">全部做完了。要重做某一個，展開後按「重做」。</AppText> : left <= 0 ? <AppText variant="caption" tone="muted">剩下的都已經在排隊或進行中。</AppText> : <AppText variant="caption" tone="muted">還沒做的 {left} 個，大約 {minText(Math.max(0, r.minutes - r.doneMinutes))}；{o ? `全部付費做 ${usdText(Math.max(0, r.minutes - r.doneMinutes) * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(Math.max(0, r.minutes - r.doneMinutes) / Math.max(1, freeMinPerDay)))} 天` : ""}。</AppText>}

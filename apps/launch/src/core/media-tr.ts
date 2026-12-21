@@ -265,6 +265,15 @@ export const bumpMediaTr = (db: D1Database, src: string) =>
     .bind(Math.floor(Date.now() / 1000), src)
     .run();
 
+/** 整組（課程／系列／中心）優先轉：排在最前面（杜杜龍 2026-12-21「整門課全部優先轉」）。已完成的不受影響。 */
+export async function bumpScopeMediaTr(db: D1Database, s: MediaTrScope): Promise<void> {
+  const { where, binds } = scopeSql(s);
+  await db
+    .prepare(`UPDATE media_tr SET prio = ? WHERE src IN (SELECT l.media_type || ':' || l.media_ref ${LESSON_FROM} AND ${where})`)
+    .bind(Math.floor(Date.now() / 1000), ...binds)
+    .run();
+}
+
 /** 清掉一個來源的文字與暫存檔（重做、刪除時）。 */
 async function clearSource(
   env: Env,
