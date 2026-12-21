@@ -189,8 +189,6 @@ export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly st
 export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" };
 /** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
 export type FileItem = LockerItem & {
-  /** 看得到縮圖、但沒權限播放／預覽／下載（杜杜龍 2026-12-21）：一句話說明。 */
-  locked?: string;
   /** 來源（杜杜龍 2026-12-21）：course＝課程教材、附件（檔案庫）；channel＝會員個人頻道貼了標籤的檔案。 */
   src: FileSrc;
   /** 縮圖下方綠條的名稱：課程＝第一個用到它的課程名稱，個人頻道＝頻道主人名字。 */

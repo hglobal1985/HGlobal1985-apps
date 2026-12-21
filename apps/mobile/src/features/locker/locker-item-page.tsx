@@ -101,7 +101,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const href = data.viaShare && shareToken && !itemShareHref(it).includes("?t=") ? `${itemShareHref(it)}?t=${shareToken}` : itemShareHref(it);
   // 全站播放器的播放軌（影片、聲音檔、YouTube 才有）：小視窗按「放大」回到這一頁時帶著原本的分享碼。
   const query = [linkToken ? `k=${encodeURIComponent(linkToken)}` : "", shareToken ? `t=${encodeURIComponent(shareToken)}` : ""].filter(Boolean).join("&");
-  const track = useMemo(() => data.locked ? null : lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, data.bgAudio, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const track = useMemo(() => lockerTrack(data, `${itemHref(it.id)}${query ? `?${query}` : ""}`, query), [it.id, it.url, it.name, it.thumbUrl, data.ownerName, data.bgAudio, query]); // eslint-disable-line react-hooks/exhaustive-deps
   // 正在播這一支、背景聲音檔才剛拿到（杜杜龍 2026-12-20）：交給播放器補上，縮小時才能改用聲音檔接著播（同一支不會重新載入）。
   const bgNow = track?.playback.kind === "youtube" ? track.playback.bgAudio : undefined;
   useEffect(() => {
@@ -121,7 +121,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
     { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: data.locked ? data.locked : trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
+    { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
   const trCan = !!data.isUploader && (media || !!ytId);

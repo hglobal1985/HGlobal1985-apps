@@ -14,14 +14,14 @@ import { nameKey, sharerFaces } from "./sharers.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
 import { manualTypeStmts, typeByOf } from "./item-type.ts";
-import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, fmDeniedText, levelDeniedText, lockerRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
+import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, lockerRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
 
 import { LIVE_SQL, fileLogs, fileStats, isExpired, logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
 import { FILE_AUD_LABEL as AUD_TXT } from "../contract/files.ts";
 const MB = 1024 * 1024;
 const nowIso = () => new Date().toISOString();
 const I_COLS = ITEM_COLS.split(", ").map((c) => `i.${c}`).join(", ");
-export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number; fm_folder?: string; expire_on?: string; /** 會員看得到縮圖但沒權限打開（一句話說明）。 */ locked?: string };
+export type FileRow = ItemRow & { ftype: FileType; aud: FileAud; ver: number; pages: number; fm_folder?: string; expire_on?: string };
 type MetaRow = { item_id: string; ftype: string; aud: string; ver: number; pages: number; note: string; source: string; told: number; ver_by: string | null; ver_name: string; ver_at: string | null; updated_at: string };
 
 // ---------- 誰可以做什麼 ----------
@@ -154,9 +154,7 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   else (where.push("(i.owner_sub = ? OR i.owner_sub != ?)"), args.push(FM_OWNER, FM_OWNER));
   where.push("(i.owner_sub != ? OR m.item_id IS NOT NULL)");
   args.push(FM_OWNER);
-  // 會員（杜杜龍 2026-12-21）：縮圖與列表一律全部顯示，所有會員看到的都一樣；能不能播放／預覽／下載照來源權限（逐筆標 locked）；設成「私密／只有自己」的不列出，只能從 LINE雲頻道看見。訪客照舊只列看得到的。
-  const showAll = !!ctx.session && !acc.edit;
-  if (!acc.edit && !showAll) where.push(`(i.owner_sub != '${FM_OWNER}' OR m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")}))`);
+  if (!acc.edit) where.push(`(i.owner_sub != '${FM_OWNER}' OR m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")}))`);
   if (!acc.edit) (where.push(`(i.owner_sub != '${FM_OWNER}' OR ${LIVE_SQL})`), args.push(todayTw())); // 過期的素材只有管理員看得到
   if (o.folder) (where.push("m.folder_id = ?"), args.push(o.folder));
   if (o.type) (where.push("COALESCE(m.ftype, i.ftype) = ?"), args.push(o.type));
@@ -201,9 +199,7 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
     for (const r of results) {
       if (keyset) after = { t: r.sort_t, id: r.id };
       else offset++;
-      const ok = r.owner_sub === FM_OWNER ? acc.edit || canSeeRow(acc, r) : await channelSees(r);
-      if (ok) rows.push(r);
-      else if (showAll && r.level !== "private") rows.push({ ...r, locked: r.owner_sub === FM_OWNER ? fmDeniedText(r.level, true) : levelDeniedText(r.level, true) });
+      if (r.owner_sub === FM_OWNER ? acc.edit || canSeeRow(acc, r) : await channelSees(r)) rows.push(r);
       if (rows.length >= limit) {
         more = true; // 這一輪還沒看完的留到下一頁
         break;
@@ -243,11 +239,7 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[], manage = false): Pr
     const ch = chOwners.slice(i, i + 80);
     for (const r of (await ctx.db.prepare(`SELECT owner_sub, owner_name FROM lockers WHERE owner_sub IN (${inMarks(ch.length)})`).bind(...ch).all<{ owner_sub: string; owner_name: string }>()).results) ownerName.set(r.owner_sub, r.owner_name);
   }
-  const thin = async (r: FileRow) => {
-    const it = await toItem(ctx.env, r);
-    return r.locked ? { ...it, url: "", downloadUrl: null, embedUrl: null, text: undefined, locked: r.locked } : it;
-  };
-  return Promise.all(rows.map(async (r) => ({ ...(await thin(r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `頻道${ownerName.get(r.owner_sub) || "會員"}`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `頻道${ownerName.get(r.owner_sub) || "會員"}`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */

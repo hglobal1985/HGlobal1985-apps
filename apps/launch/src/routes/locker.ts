@@ -40,7 +40,6 @@ import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerRowOf } from "../core/locker.ts";
-import { HttpError } from "../core/base.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
@@ -755,19 +754,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const uploader = it.created_by || it.owner_sub;
       const upCodeP = uploader === it.owner_sub ? codeP : lockerCodeOf(ctx.env, uploader).catch(() => null);
       const viewer = ctx.session;
-      let va: Awaited<ReturnType<typeof itemViewAccess>>;
-      try {
-        va = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
-      } catch (e) {
-        // 檔案下載裡的檔案（課程檔案、貼了標籤的個人頻道檔案；杜杜龍 2026-12-21）：會員一律看得到詳細頁（縮圖、名稱、資訊、留言），
-        // 但播放、預覽、下載、逐字稿照來源權限——沒權限就不給檔案網址與文字，畫面點了跳一句話說明。
-        const tagged = lib || !!(await ctx.db.prepare("SELECT 1 AS x FROM file_brands WHERE item_id = ? AND brand_id != '' LIMIT 1").bind(it.id).first());
-        if (!(e instanceof HttpError) || e.status !== 403 || !ctx.session || !tagged || it.level === "private") throw e; // 私密＝只有自己，不開放詳細頁
-        const item = await toItem(ctx.env, it);
-        const thin = { ...item, url: "", downloadUrl: null, embedUrl: null, text: undefined };
-        return { item: thin, ownerName: row.owner_name, folderName: "", can: { edit: false }, canOpenLocker: false, uploaderInvite: null, isUploader: false, locked: e.message, ...(lib ? { library: await fileDetail(ctx, it, false) } : { tags: await channelTags(ctx.db, it.id) }) };
-      }
-      const { access, full, viaShare } = va;
+      const { access, full, viaShare } = await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       // 檔案總管的素材過了到期日：一般會員看不到（管理員照樣看得到；杜杜龍 2026-12-19 第五批）。
       if (lib && !access.edit && isExpired((await ctx.db.prepare("SELECT expire_on FROM file_meta WHERE item_id = ?").bind(it.id).first<{ expire_on: string }>().catch(() => null))?.expire_on)) fail(404, "expired", "這個素材已經過了使用期限，不再提供");

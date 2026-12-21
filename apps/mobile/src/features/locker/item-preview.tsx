@@ -46,19 +46,6 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const fileUrl0 = it.downloadUrl ?? it.url;
   const box = { height: "100%" as const, backgroundColor: c.surfaceMuted }; // 高度由外框決定（Screen 的 stageCollapse：一開始半個螢幕，往上捲縮到課程封面的高度）
 
-  // 看得到詳細頁、但沒權限播放／預覽／下載（杜杜龍 2026-12-21）：只顯示縮圖＋鎖頭，點了跳一句話說明。
-  if (data.locked) {
-    const thumb = it.thumbUrl ?? (yt ? youtubeThumbUrl(yt) : null);
-    return (
-      <Pressable accessibilityRole="button" accessibilityLabel={data.locked} onPress={() => flashText(data.locked!)} style={[box, { alignItems: "center", justifyContent: "center" }]}>
-        {thumb ? <BlurredContain uri={resolveUrl(thumb)} /> : null}
-        <View style={{ position: "absolute", alignItems: "center", gap: 6, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 16, backgroundColor: "rgba(0,0,0,0.55)" }}>
-          <Icon name="lock-closed" size={36} color="#fff" />
-        </View>
-      </Pressable>
-    );
-  }
-
   if (active && track) {
     return (
       <View style={box}>
