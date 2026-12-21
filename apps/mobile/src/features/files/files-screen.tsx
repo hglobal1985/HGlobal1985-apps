@@ -257,7 +257,7 @@ export function FilesScreen() {
                   {[it.inText ? "內容符合" : "", it.srcName, fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
                 </AppText>
               }
-              actions={manage ? <Icon name={audIcon(it.aud) as never} size={18} color={c.textMuted} /> : undefined}
+              actions={manage ? <Icon name={levelOf(it) as never} size={18} color={c.textMuted} /> : undefined}
             />
           );
         })}
