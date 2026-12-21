@@ -1,5 +1,7 @@
 # 杜杜龍規則：中心頁、訂閱、公告、課表
 
+> **【2026-12-21 公告功能永久移除】** 杜杜龍：公告改用聊天的秘書群發，不再需要。首頁、中心頁、系列頁、課程頁（超派與至尊）的公告區、新增公告、中心「廣播公告」設定、後端 `/announcements`、`/broadcasts`、`/admin/broadcasts`、`/admin/center-broadcast-seconds`、`/home/edms` 全部拿掉。資料表 `announcements`、`center_broadcasts`、`center_broadcast_cfg` 沒有刪（資料留著，每週備份仍含 `announcements`）。通知類型代碼 `broadcast` 沿用，名稱改成「中心課表」（只剩中心課表上架通知）；學習成就 `broadcast_open` 已取得的保留、無法再新取得。下面提到公告的舊規則一律作廢。
+
 > 從 CLAUDE.md 原文搬來，內容一字未改（2026-11-22 瘦身）。動到這個領域的功能前請先讀；規則依時間順序，後面的條目常會「取代」前面的。
 
 - **系列頁版面比照中心頁**：`SeriesPage`（`features/courses/series-page.tsx`）＝照片區＋清單／EDM 兩種檢視；照片區共用 `CenterHero`。

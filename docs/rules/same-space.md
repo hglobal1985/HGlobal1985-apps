@@ -63,3 +63,5 @@
 - `POST /space/event`：`{ events: [{ id, kind: impression|dwell|open, sec }] }`。
 - `POST /space/like`：`{ id, on? }`，要登入、要看得到那一則。`/space/save`、`/space/hide` 已移除。
 - `GET`／`PUT /admin/space-settings`：演算法設定。
+
+- **首頁短影音共用這套推薦演算法**（2026-12-21）：`core/reels.ts` 呼叫同一個 `rankFeed`／`signalsFrom`／`interestOf`，權重另存在 `space_settings` 的 `k='reels'`（後台「首頁短影音設定」），改這裡的演算法時兩邊都會變，見 reels-home.md。

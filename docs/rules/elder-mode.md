@@ -1,5 +1,7 @@
 # 至尊模式／超派模式（使用模式切換）
 
+> **【2026-12-21】至尊模式的首頁也改成短影音**（和超派同一個，見 reels-home.md）：下面「首頁（ElderSearch mode="home"：大麥克風、繼續上課、我的中心活動、公告）」的舊規則作廢；`ModeProfile.home` 已刪。至尊「搜尋」分頁仍是大搜尋框＋大麥克風。
+
 - **至尊模式＝給長輩的大字簡易版；超派模式＝原本的完整版（杜杜龍 2026-11-24，B 方案；課程頁採方案 2；移除「唸給我聽」，因為教材本身都是影音）**。
   - **開關與儲存**：`src/lib/elder-mode.ts`（`useElderOn`／`useElder`／`setElder`）。只存在這支手機／瀏覽器（網頁 localStorage 鍵 `elder-mode:v1`，App 用 AsyncStorage），不上傳伺服器。預設超派模式。
   - **模式鍵**：底部主選單「設定」右邊（`src/ui/bottom-bar.tsx`）。超派模式顯示黃色「👑 至尊」（皇冠是自己畫的 SVG `features/elder/crown-icon.tsx`，不另外下載圖示字型），按下直接切換並回首頁；至尊模式顯示「🛠 超派」，按下打開模式面板 `features/elder/elder-sheet.tsx`。
