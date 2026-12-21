@@ -154,14 +154,14 @@ async function withLesson(db: D1Database, env: Env | undefined, m: ShareMeta, co
   return lc ? { ...m, title: lc.title, url: `${m.url}${lc.query}`, image: lc.image ?? m.image } : m;
 }
 
-/** 檔案下載的標籤網址（/tag/…，杜杜龍 2026-12-21）：標題「圖示 名稱・檔案下載」、備註是檔案數，圖用標籤的 Logo。 */
+/** 檔案下載的標籤網址（/tag/…，杜杜龍 2026-12-21）：標題「名稱 圖示 夥伴頻道共享」（杜杜龍 2026-12-21 改）、備註是檔案數，圖用標籤的 Logo。 */
 async function tagMeta(db: D1Database, parts: string[], url: string, origin: string): Promise<ShareMeta | null> {
   const id = await resolveTagKey(db, parts).catch(() => null);
   const b = id ? (await allBrands(db)).find((x) => x.id === id) : null;
   if (!b) return null;
   const [S, counts] = await Promise.all([shareCfg(db), brandCounts(db)]);
   const n = Object.values(counts.get(b.id) ?? {}).reduce((t, x) => t + (x ?? 0), 0);
-  return { title: titleOf(S, `${b.emoji ? `${b.emoji} ` : ""}${b.name}・${FM_NAME}`), description: n ? `共 ${n} 個檔案` : FM_NAME, url, image: pubImage(origin, b.logo_key, b.art_version) };
+  return { title: titleOf(S, `${b.name}${b.emoji ? ` ${b.emoji}` : ""} ${FM_NAME}`), description: n ? `共 ${n} 個檔案` : FM_NAME, url, image: pubImage(origin, b.logo_key, b.art_version) };
 }
 
 /** 短網址的分享預覽：中心＝中心的預覽卡片；分類／系列＝標題 {名稱}＋站名、備註是隨機學習金句。找不到短網址回 null。 */

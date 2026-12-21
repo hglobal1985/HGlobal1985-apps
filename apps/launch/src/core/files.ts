@@ -103,6 +103,25 @@ export async function syncFileCats(db: D1Database, names: string[], force = fals
   const add = [...new Set(names.map((n) => n.trim().slice(0, 40)).filter((n) => n && !have.has(n)))];
   if (add.length) await db.batch(add.map((n) => db.prepare("INSERT OR IGNORE INTO file_cats (id, name) VALUES (?, ?)").bind(`c${crypto.randomUUID().replace(/-/g, "").slice(0, 9)}`, n)));
 }
+/**
+ * 課程分類改名時，檔案的分類標籤跟著改名（杜杜龍 2026-12-21 回報「事業」改「事業OPP」沒同步）：
+ * 同一個標籤（編號、網址、圖示、已貼的檔案都不變）只換名字；新名字已經被自動同步成另一個標籤的話，把它併回來再刪掉。
+ */
+export async function renameFileCat(db: D1Database, from: string, to: string): Promise<void> {
+  const one = (n: string) => db.prepare("SELECT id FROM file_cats WHERE name = ?").bind(n).first<{ id: string }>();
+  const [old, dup] = await Promise.all([one(from), one(to)]);
+  if (!old || old.id === dup?.id) return;
+  await db.batch([
+    ...(dup
+      ? [
+          db.prepare("INSERT OR IGNORE INTO file_brands (item_id, brand_id, sort_at) SELECT item_id, ?, sort_at FROM file_brands WHERE brand_id = ?").bind(old.id, dup.id),
+          db.prepare("DELETE FROM file_brands WHERE brand_id = ?").bind(dup.id),
+          db.prepare("DELETE FROM file_cats WHERE id = ?").bind(dup.id),
+        ]
+      : []),
+    db.prepare("UPDATE file_cats SET name = ? WHERE id = ?").bind(to, old.id),
+  ]);
+}
 /** 只留真的存在的品牌編號（最多 10 個，保留勾選順序）。 */
 export async function cleanBrandIds(db: D1Database, raw: unknown): Promise<string[]> {
   const want = [...new Set((Array.isArray(raw) ? raw : []).filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 10);

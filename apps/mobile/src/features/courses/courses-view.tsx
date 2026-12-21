@@ -10,7 +10,7 @@ import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { api, ZONES, type AlbumsResponse, type RecipesResponse, type CenterArt, type CourseSummary, type PersonCard, type Zone } from "@/api/client";
+import { api, FM_NAME, ZONES, type AlbumsResponse, type RecipesResponse, type CenterArt, type CourseSummary, type PersonCard, type Zone } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterAddFab, useCenterAddKinds } from "@/features/uploads/add-fab";
 import { CenterEditSheet, NewCourseSheet } from "@/features/admin-parts";
@@ -930,7 +930,7 @@ function SortableBand({ index, count, onMove, children }: { index: number; count
 /** 「檔案總管」色帶（杜杜龍 2026-12-19）：數量＝這個人看得到的素材數；點了到 /files。 */
 function FilesZoneBand() {
   const { data } = useApi<{ total: number }>("/files/home");
-  return <ZoneBand album icon="folder-open" text="檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
+  return <ZoneBand album icon="folder-open" text={FM_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */
