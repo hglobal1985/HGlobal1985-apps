@@ -7,7 +7,7 @@ import { audioPlan, extractAudioPart, readAudioTrack, type AudioTrack } from "..
  * 組成 AAC（ADTS）一段一段餵給 MediaSource；播到哪就先抓後面約 1 分鐘，往回拖或往後跳也照秒數補抓。
  * 不另存檔案、不多佔雲端空間。讀不懂的檔（聲音不是 AAC 等）回 false，交回原本的直接播放。
  */
-const PART_SEC = 15;
+const PART_SEC = 10;
 const AHEAD_SEC = 60;
 const KEEP_BEHIND_SEC = 90;
 
@@ -34,6 +34,21 @@ export async function attachAdtsSource(el: HTMLMediaElement, url: string, alive:
     const track: AudioTrack = await readAudioTrack(read, size);
     if (!alive()) return false;
     const plan = audioPlan(track, PART_SEC);
+    // 影片裡聲音和畫面是交錯存放的，一格一格分開讀要發幾十次請求，手機網路下抓得比播得慢（拖時間軸後一直轉圈，杜杜龍 2026-12-21 錄影）。
+    // 改成一段只發一次請求：把這一段聲音所在的整個範圍一次讀回來（含夾在中間的畫面資料），再從裡面切出聲音。
+    const spanReader = (i: number) => {
+      const list = track.frames.slice(i * plan.framesPerPart, (i + 1) * plan.framesPerPart);
+      if (!list.length) return read;
+      const from = Math.min(...list.map((f) => f.offset));
+      const to = Math.max(...list.map((f) => f.offset + f.size));
+      if (to - from > 24 * 1024 * 1024) return read;
+      let buf: Promise<Uint8Array> | null = null;
+      return async (offset: number, length: number) => {
+        if (offset < from || offset + length > to) return read(offset, length);
+        buf ??= read(from, to - from);
+        return (await buf).subarray(offset - from, offset - from + length);
+      };
+    };
     const partStart = (i: number) => (i * plan.framesPerPart * 1024) / track.rate;
     const ms = new MediaSource();
     const objUrl = URL.createObjectURL(ms);
@@ -68,21 +83,28 @@ export async function attachAdtsSource(el: HTMLMediaElement, url: string, alive:
         const last = Math.min(plan.parts - 1, Math.floor((now + AHEAD_SEC) / PART_SEC));
         for (let i = Math.max(0, first); i <= last; i++) {
           if (done.has(i)) continue;
-          const data = await extractAudioPart(read, track, i, PART_SEC);
+          const data = await extractAudioPart(spanReader(i), track, i, PART_SEC);
           if (stopped || !alive()) return;
           await waitIdle(sb);
-          sb.timestampOffset = partStart(i);
+          // ADTS 沒有分段標記，解析器常停在「段落中」，這時改起點會被拒（拖時間軸後就再也接不上，杜杜龍 2026-12-21 錄影）：先 abort 重置。
+          if (sb.timestampOffset !== partStart(i)) {
+            sb.abort();
+            sb.timestampOffset = partStart(i);
+          }
           sb.appendBuffer(data as unknown as BufferSource);
           await waitIdle(sb);
           done.add(i);
           if (again) break; // 使用者拖了時間軸：重新從新位置開始抓
         }
+        // 拖到段落起點時，聲音資料常從起點之後零點幾秒才開始，播放器會卡在這個小空隙不動：直接跳過去。
+        const b = el.buffered;
+        for (let k = 0; k < b.length; k++) if (b.start(k) > el.currentTime && b.start(k) - el.currentTime < 0.5) el.currentTime = b.start(k) + 0.01;
         if (done.size === plan.parts) {
           await waitIdle(sb);
           if (ms.readyState === "open") ms.endOfStream();
         }
-      } catch {
-        /* 這一輪沒抓到：下次播放時間更新再試 */
+      } catch (e) {
+        console.warn("純聲音分段", e); // 這一輪沒抓到：下次播放時間更新再試
       } finally {
         busy = false;
       }
