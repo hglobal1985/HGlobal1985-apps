@@ -16,6 +16,7 @@ import { ITEM_MAX, NameSheet } from "@/features/locker/locker-sheets";
 import { PageHeader } from "@/features/page-header";
 import { shareLink } from "@/lib/share";
 import { useApi, useSession } from "@/state/session";
+import { LoginPrompt } from "@/ui/login-prompt";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingLadybug, LoadingView, Screen, SegmentTabs } from "@/ui";
@@ -330,7 +331,13 @@ export function FilesScreen() {
                   {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={fileLevelIcon} iconOf={fileTileIcon} showName /> : null}
                 </>
               ) : (
-                <EmptyState icon="folder-open-outline" title="課程檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 課程檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
+                !member ? (
+                // 沒登入（杜杜龍 2026-12-21）：檔案只給登入的會員看，說清楚並附登入按鈕。
+                <>
+                  <EmptyState icon="lock-closed-outline" title="登入後才看得到課程檔案" body="課程檔案只提供給會員下載，請先登入（第一次登入就會自動完成註冊）。" />
+                  <LoginPrompt />
+                </>
+              ) : <EmptyState icon="folder-open-outline" title="課程檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 課程檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
               )}
               {manage && home.data.stats ? (
                 <Card>
