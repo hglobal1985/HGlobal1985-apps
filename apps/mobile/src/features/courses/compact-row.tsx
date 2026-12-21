@@ -167,11 +167,11 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
   const title = useRotating(splitTitles(x.title));
   const head = x.name ? (
     <Text>
-      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.textMuted }}>{x.shown || x.name}</Text>
       {x.partner ? (
         <>
           <Text accessibilityLabel="夫妻" style={{ color: c.textMuted, fontWeight: "400" }}>♥</Text>
-          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.text }}>{x.partner.shown || x.partner.name}</Text>
+          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.textMuted }}>{x.partner.shown || x.partner.name}</Text>
         </>
       ) : null}
     </Text>
