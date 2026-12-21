@@ -132,6 +132,7 @@ export default function MediaTrScreen() {
       r.minutes += x.minutes;
       r.doneMinutes += x.doneMinutes;
       r.courses.push(x);
+      r.courses.sort((a, b) => a.title.localeCompare(b.title, "zh-Hant", { numeric: true })); // 照名稱（含日期數字）排序，杜杜龍 2026-12-21
       map.set(key, r);
     };
     for (const x of list) {
@@ -142,7 +143,7 @@ export default function MediaTrScreen() {
     const k = q.trim().toLowerCase();
     return [...map.values()]
       .filter((r) => !k || r.name.toLowerCase().includes(k) || r.sub.toLowerCase().includes(k) || (group !== "course" && r.courses.some((x) => x.title.toLowerCase().includes(k))))
-      .sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, "zh-Hant"))
+      .sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, "zh-Hant", { numeric: true }))
       .slice(0, 80);
   }, [cs.data, group, q]);
 
@@ -163,6 +164,8 @@ export default function MediaTrScreen() {
   };
   const real = (r: Row) => !r.key.startsWith("（");
   const start = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key }), startMsg);
+  // 整組全部優先轉（杜杜龍 2026-12-21）：還沒做的排進去，並且插到最前面先做。
+  const startFirst = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key, prio: true }), () => "已排到最前面，會先轉這裡的");
   const stop = (r: Row) => run(() => api("POST", "/admin/media-tr/stop", { scope: r.scope, id: r.key }), () => "已停止還沒做完的");
   const onDo = async (act: "bump" | "text" | "redo" | "delete" | "start" | "stop", s: MediaTrSource) => {
     if (act === "text") return run(async () => setText(await api<MediaTrText>("GET", `/admin/media-tr/text?src=${encodeURIComponent(s.src)}`)));
@@ -214,8 +217,68 @@ export default function MediaTrScreen() {
             {o.active.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
           </Card>
         ) : o ? (
-          <Card><AppText tone="muted">目前沒有正在做的。到下面「選擇要做的對象」按「開始」。</AppText></Card>
+          <Card><AppText tone="muted">目前沒有正在做的。到下面「指定要轉的對象」按「開始」或「全部優先轉」。</AppText></Card>
         ) : null}
+      </Section>
+
+      <Section title="指定要轉的對象（可優先轉）">
+        <SegmentTabs options={[{ key: "series", label: "系列" }, { key: "center", label: "中心" }, { key: "course", label: "課程" }]} value={group} onChange={(g) => (setGroup(g), setOpen(null), setOpenCourse(null))} />
+        <Field label="搜尋" value={q} onChange={setQ} placeholder="輸入系列、中心或課程名稱" />
+        {cs.loading && !cs.data ? <AppText tone="muted">讀取中…</AppText> : null}
+        {cs.data && !rows.length ? <AppText tone="muted">找不到符合的。</AppText> : null}
+        {rows.map((r) => {
+          const allDone = r.total > 0 && r.done >= r.total;
+          const left = r.total - r.done - r.active;
+          const isOpen = open === r.key;
+          const courseId = r.scope === "course" ? r.key : null;
+          return (
+            <Card key={r.key}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${r.name}，已完成 ${r.done}／${r.total}，點一下${isOpen ? "收起" : "展開"}`} onPress={() => (setOpen(isOpen ? null : r.key), setOpenCourse(isOpen ? null : courseId))} style={{ gap: 6 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+                  <Icon name={allDone ? "checkmark-circle" : r.active ? "sync-outline" : "ellipse-outline"} size={20} color={allDone ? c.success : r.active ? c.accent : c.textMuted} />
+                  <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>{r.name}</AppText>
+                  <Icon name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={c.textMuted} />
+                </View>
+                {r.sub ? <AppText variant="caption" tone="muted">{r.sub}</AppText> : null}
+                <Bar pct={r.total ? (r.done / r.total) * 100 : 0} tone="success" />
+                <AppText variant="caption" tone="muted">
+                  {r.scope !== "course" ? `${r.courses.length} 堂課程・` : ""}已完成 {r.done}／{r.total} 個・共約 {minText(r.minutes)}
+                  {r.active ? `・進行中 ${r.active}` : ""}
+                  {r.failed ? `・失敗 ${r.failed}` : ""}
+                </AppText>
+              </Pressable>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: space.sm }}>
+                <Mini label={r.done || r.active ? "補做剩下的" : "開始"} icon="play-outline" disabled={!real(r) || !r.total || left <= 0} onPress={() => start(r)} />
+                <Mini label="全部優先轉" icon="flash-outline" disabled={!real(r) || !r.total || r.done >= r.total} onPress={() => startFirst(r)} />
+                <Mini label="停止" icon="stop-outline" disabled={!real(r) || !r.active} onPress={() => stop(r)} />
+              </View>
+              {!r.total ? <AppText variant="caption" tone="muted">這裡沒有可以轉文字的聲音或影片。</AppText> : !real(r) ? <AppText variant="caption" tone="muted">這一組請改到「課程」分頁一堂一堂開始。</AppText> : allDone ? <AppText variant="caption" tone="muted">全部做完了。要重做某一個，展開後按「重做」。</AppText> : left <= 0 ? <AppText variant="caption" tone="muted">剩下的都已經在排隊或進行中。</AppText> : <AppText variant="caption" tone="muted">還沒做的 {left} 個，大約 {minText(Math.max(0, r.minutes - r.doneMinutes))}；{o ? `全部付費做 ${usdText(Math.max(0, r.minutes - r.doneMinutes) * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(Math.max(0, r.minutes - r.doneMinutes) / Math.max(1, freeMinPerDay)))} 天` : ""}。</AppText>}
+              {isOpen && r.scope !== "course" ? (
+                <View style={{ marginTop: space.sm }}>
+                  {r.courses.map((x) => (
+                    <View key={x.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: space.sm, gap: 4 }}>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`${x.title}，點一下看裡面每一個`} onPress={() => setOpenCourse(openCourse === x.id ? null : x.id)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 }}>
+                        <Icon name={x.total && x.done >= x.total ? "checkmark-circle" : "ellipse-outline"} size={18} color={x.total && x.done >= x.total ? c.success : c.textMuted} />
+                        <View style={{ flex: 1 }}>
+                          <AppText numberOfLines={2}>{x.title}</AppText>
+                          <AppText variant="caption" tone="muted">已完成 {x.done}／{x.total} 個・約 {minText(x.minutes)}・{x.kinds.map((k) => KIND[k] ?? k).join("、") || "沒有聲音或影片"}</AppText>
+                        </View>
+                        <Icon name={openCourse === x.id ? "chevron-up" : "chevron-down"} size={16} color={c.textMuted} />
+                      </Pressable>
+                      {openCourse === x.id ? (src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {isOpen && r.scope === "course" ? <View style={{ marginTop: space.sm }}>{src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>}</View> : null}
+            </Card>
+          );
+        })}
+        <Card>
+          <AppText style={{ fontWeight: "700" }}>全站全部開始</AppText>
+          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去{o ? `（還剩大約 ${minText(leftMin)}；全部付費做 ${usdText(leftMin * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「YouTube 聲音」分頁裡指定的支數。</AppText>
+          <Button label="全站還沒做的全部開始" icon="play-outline" variant="secondary" onPress={() => run(() => api("POST", "/admin/media-tr/start", { scope: "all" }), startMsg)} />
+        </Card>
       </Section>
 
       {o?.failed.length ? (
@@ -249,64 +312,6 @@ export default function MediaTrScreen() {
         </Card>
       </Section>
 
-      <Section title="選擇要做的對象">
-        <SegmentTabs options={[{ key: "series", label: "系列" }, { key: "center", label: "中心" }, { key: "course", label: "課程" }]} value={group} onChange={(g) => (setGroup(g), setOpen(null), setOpenCourse(null))} />
-        <Field label="搜尋" value={q} onChange={setQ} placeholder="輸入系列、中心或課程名稱" />
-        {cs.loading && !cs.data ? <AppText tone="muted">讀取中…</AppText> : null}
-        {cs.data && !rows.length ? <AppText tone="muted">找不到符合的。</AppText> : null}
-        {rows.map((r) => {
-          const allDone = r.total > 0 && r.done >= r.total;
-          const left = r.total - r.done - r.active;
-          const isOpen = open === r.key;
-          const courseId = r.scope === "course" ? r.key : null;
-          return (
-            <Card key={r.key}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${r.name}，已完成 ${r.done}／${r.total}，點一下${isOpen ? "收起" : "展開"}`} onPress={() => (setOpen(isOpen ? null : r.key), setOpenCourse(isOpen ? null : courseId))} style={{ gap: 6 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                  <Icon name={allDone ? "checkmark-circle" : r.active ? "sync-outline" : "ellipse-outline"} size={20} color={allDone ? c.success : r.active ? c.accent : c.textMuted} />
-                  <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={2}>{r.name}</AppText>
-                  <Icon name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={c.textMuted} />
-                </View>
-                {r.sub ? <AppText variant="caption" tone="muted">{r.sub}</AppText> : null}
-                <Bar pct={r.total ? (r.done / r.total) * 100 : 0} tone="success" />
-                <AppText variant="caption" tone="muted">
-                  {r.scope !== "course" ? `${r.courses.length} 堂課程・` : ""}已完成 {r.done}／{r.total} 個・共約 {minText(r.minutes)}
-                  {r.active ? `・進行中 ${r.active}` : ""}
-                  {r.failed ? `・失敗 ${r.failed}` : ""}
-                </AppText>
-              </Pressable>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: space.sm }}>
-                <Mini label={r.done || r.active ? "補做剩下的" : "開始"} icon="play-outline" disabled={!real(r) || !r.total || left <= 0} onPress={() => start(r)} />
-                <Mini label="停止" icon="stop-outline" disabled={!real(r) || !r.active} onPress={() => stop(r)} />
-              </View>
-              {!r.total ? <AppText variant="caption" tone="muted">這裡沒有可以轉文字的聲音或影片。</AppText> : !real(r) ? <AppText variant="caption" tone="muted">這一組請改到「課程」分頁一堂一堂開始。</AppText> : allDone ? <AppText variant="caption" tone="muted">全部做完了。要重做某一個，展開後按「重做」。</AppText> : left <= 0 ? <AppText variant="caption" tone="muted">剩下的都已經在排隊或進行中。</AppText> : <AppText variant="caption" tone="muted">還沒做的 {left} 個，大約 {minText(Math.max(0, r.minutes - r.doneMinutes))}；{o ? `全部付費做 ${usdText(Math.max(0, r.minutes - r.doneMinutes) * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(Math.max(0, r.minutes - r.doneMinutes) / Math.max(1, freeMinPerDay)))} 天` : ""}。</AppText>}
-              {isOpen && r.scope !== "course" ? (
-                <View style={{ marginTop: space.sm }}>
-                  {r.courses.map((x) => (
-                    <View key={x.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: space.sm, gap: 4 }}>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`${x.title}，點一下看裡面每一個`} onPress={() => setOpenCourse(openCourse === x.id ? null : x.id)} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 }}>
-                        <Icon name={x.total && x.done >= x.total ? "checkmark-circle" : "ellipse-outline"} size={18} color={x.total && x.done >= x.total ? c.success : c.textMuted} />
-                        <View style={{ flex: 1 }}>
-                          <AppText numberOfLines={2}>{x.title}</AppText>
-                          <AppText variant="caption" tone="muted">已完成 {x.done}／{x.total} 個・約 {minText(x.minutes)}・{x.kinds.map((k) => KIND[k] ?? k).join("、") || "沒有聲音或影片"}</AppText>
-                        </View>
-                        <Icon name={openCourse === x.id ? "chevron-up" : "chevron-down"} size={16} color={c.textMuted} />
-                      </Pressable>
-                      {openCourse === x.id ? (src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>) : null}
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              {isOpen && r.scope === "course" ? <View style={{ marginTop: space.sm }}>{src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>}</View> : null}
-            </Card>
-          );
-        })}
-        <Card>
-          <AppText style={{ fontWeight: "700" }}>全站全部開始</AppText>
-          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去{o ? `（還剩大約 ${minText(leftMin)}；全部付費做 ${usdText(leftMin * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「YouTube 聲音」分頁裡指定的支數。</AppText>
-          <Button label="全站還沒做的全部開始" icon="play-outline" variant="secondary" onPress={() => run(() => api("POST", "/admin/media-tr/start", { scope: "all" }), startMsg)} />
-        </Card>
-      </Section>
 
       {text ? (
         <BottomSheet onClose={() => setText(null)}>
