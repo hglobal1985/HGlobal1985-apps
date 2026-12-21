@@ -1,0 +1,115 @@
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { api, resolveUrl, type CoverAiPick } from "@/api/client";
+import { formatDuration } from "@/features/uploads/hms";
+import { useTheme } from "@/theme/theme";
+import { radius, space } from "@/theme/tokens";
+import { AppText, Button, LoadingLadybug } from "@/ui";
+import { flashText } from "@/ui/flash-notice";
+import { SafeImage } from "@/ui/safe-image";
+
+const secText = (sec: number) => formatDuration(Math.floor(sec));
+
+/**
+ * AI 挑封面「5 選 1」（杜杜龍 2026-12-21）：顯示 AI 挑的前 5 張候選畫面，綠框＝目前用的那一張；點一下馬上換成那一張當封面（不再確認）。
+ * 「重挑這支」＝重新抽格、評分（約 1 分鐘）。用在教材編輯面板、Line儲存櫃影片檔頁、設定 › AI 挑封面的最近結果。
+ * pick：已經有資料（設定頁清單）就直接顯示，不另外讀；沒給就自己讀 GET /cover-ai/pick。
+ */
+export function CoverAiPicker({ target, pick: given, onChanged, compact = false }: { target: string; pick?: CoverAiPick; onChanged?: () => void; compact?: boolean }) {
+  const { c } = useTheme();
+  const [pick, setPick] = useState<CoverAiPick | null>(given ?? null);
+  const [loading, setLoading] = useState(!given);
+  const [busy, setBusy] = useState<number | "repick" | null>(null);
+  const load = async () => {
+    try {
+      setPick(await api<CoverAiPick>("GET", `/cover-ai/pick?target=${encodeURIComponent(target)}`));
+    } catch {
+      setPick(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (given) setPick(given);
+    else void load();
+  }, [target, given]); // eslint-disable-line react-hooks/exhaustive-deps
+  const choose = async (i: number) => {
+    if (!pick || busy !== null || i === pick.chosen) return;
+    setBusy(i);
+    try {
+      await api("PUT", "/cover-ai/pick", { target, index: i });
+      setPick({ ...pick, chosen: i, manual: true });
+      flashText("已換成這一張當封面");
+      onChanged?.();
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const repick = async () => {
+    setBusy("repick");
+    try {
+      const r = await api<{ ok: boolean; note: string }>("POST", "/cover-ai/repick", { target });
+      flashText(r.note || (r.ok ? "挑好了" : "沒有挑成功"));
+      await load();
+      onChanged?.();
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (loading) return <LoadingLadybug />;
+  const cands = pick?.cands ?? [];
+  const chosen = cands[pick?.chosen ?? 0];
+  return (
+    <View style={{ gap: space.sm }}>
+      {!compact ? (
+        <AppText variant="caption" tone="muted">
+          {cands.length
+            ? `AI 從影片抽格評分，綠框＝目前用的封面${pick?.manual ? "（你選的）" : "（AI 第 1 名）"}。點其他張就換成那一張。`
+            : pick?.status === "working"
+              ? "AI 正在挑選中…"
+              : pick?.status === "fail"
+                ? `上次沒挑成功：${pick.note || "抓不到畫面"}。可以按「重挑這支」再試。`
+                : "還沒挑過（排程會自動挑；也可以按「重挑這支」馬上挑，約 1 分鐘）。"}
+        </AppText>
+      ) : null}
+      {cands.length ? (
+        <View style={styles.grid}>
+          {cands.map((cd, i) => {
+            const on = i === (pick?.chosen ?? 0);
+            return (
+              <Pressable key={cd.key} onPress={() => void choose(i)} accessibilityRole="button" accessibilityLabel={`第 ${i + 1} 名，${cd.score} 分，${secText(cd.sec)}`} style={[styles.cell, { borderColor: on ? c.accent : c.border, borderWidth: on ? 3 : 1 }]}>
+                {cd.url ? <SafeImage source={{ uri: resolveUrl(cd.url) }} style={styles.img} resizeMode="cover" /> : null}
+                <View style={[styles.badge, { backgroundColor: on ? c.accent : "rgba(0,0,0,0.6)" }]}>
+                  <AppText variant="caption" style={{ color: "#fff", fontWeight: "800" }}>{`${i + 1}・${Math.round(cd.score)}分`}</AppText>
+                </View>
+                <View style={[styles.time, { backgroundColor: "rgba(0,0,0,0.6)" }]}>
+                  <AppText variant="caption" style={{ color: "#fff" }}>{secText(cd.sec)}</AppText>
+                </View>
+                {busy === i ? (
+                  <View style={styles.busy}>
+                    <LoadingLadybug />
+                  </View>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {chosen?.reason ? <AppText variant="caption" tone="muted">{`AI 理由：${chosen.reason}`}</AppText> : null}
+      <Button label={busy === "repick" ? "AI 挑選中（約 1 分鐘）…" : "重挑這支"} variant="secondary" icon="sparkles-outline" loading={busy === "repick"} disabled={busy !== null} onPress={() => void repick()} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  cell: { width: "31.5%", aspectRatio: 16 / 9, borderRadius: radius.sm, overflow: "hidden", backgroundColor: "#000" },
+  img: { width: "100%", height: "100%" },
+  badge: { position: "absolute", left: 3, top: 3, paddingHorizontal: 5, borderRadius: 6 },
+  time: { position: "absolute", right: 3, bottom: 3, paddingHorizontal: 4, borderRadius: 6 },
+  busy: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.5)" },
+});

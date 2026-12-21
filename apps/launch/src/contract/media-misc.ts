@@ -77,6 +77,103 @@ export type CoverRulesStatus = {
   failedList: CoverRuleFailed[];
 };
 
+/**
+ * AI 挑封面（杜杜龍 2026-12-21）：每支影片抽幾格畫面 → 先刪掉模糊、全黑的 → 找人（物件偵測）→ 視覺 AI 評分 → 留前 5 名「5 選 1」，第 1 名自動當封面。
+ * 順位：手動上傳的封面＞你指定的那一格（thumb_second）＞AI 挑的（ai_second）＞開始時間＋20 秒。設定在「設定 › AI 挑封面」（ui_settings 的 cover_ai）。
+ */
+export type CoverAiWeights = { face: number; expression: number; clear: number; text: number; noBlock: number; person: number; overall: number };
+export type CoverAiSettings = {
+  /** 排程自動挑（關掉＝只有按「立即跑一批」才挑）。 */
+  enabled: boolean;
+  /** 挑課程教材的 YouTube／Mux 影片。 */
+  lessons: boolean;
+  /** 挑 Line儲存櫃／檔案下載的影片檔（100MB 以內）。 */
+  locker: boolean;
+  /** 每支影片平均抽幾格（4～16）。 */
+  samples: number;
+  /** 跳過片頭、片尾各幾 %（0～20）。 */
+  edgePct: number;
+  /** 送給視覺 AI 評分的格數（1～8；其餘只用免費的初步分數）。 */
+  aiCount: number;
+  /** 用物件偵測找人（人太小、被切掉、前景後腦勺扣分）。 */
+  personDetect: boolean;
+  /** 評分用的視覺 AI 模型。 */
+  model: string;
+  /** 各項分數的比重（0～50）。 */
+  weights: CoverAiWeights;
+  /** 排程每一輪最多挑幾支影片。 */
+  perRun: number;
+  /** 每天最多挑幾支（分天跑完）。 */
+  dailyMax: number;
+  /** 排程每一輪最多花幾分鐘。 */
+  budgetMin: number;
+  /** 額外交代 AI 的話（例如「優先選講者面對鏡頭」），可留空。 */
+  extraPrompt: string;
+};
+export const COVER_AI_MODELS = [
+  { id: "@cf/meta/llama-3.2-11b-vision-instruct", name: "Llama 3.2 11B Vision（最省額度）" },
+  { id: "@cf/google/gemma-3-12b-it", name: "Gemma 3 12B（較細緻、較貴）" },
+  { id: "@cf/meta/llama-4-scout-17b-16e-instruct", name: "Llama 4 Scout 17B（最聰明、最貴）" },
+] as const;
+export const DEFAULT_COVER_AI: CoverAiSettings = {
+  enabled: true,
+  lessons: true,
+  locker: true,
+  samples: 10,
+  edgePct: 5,
+  aiCount: 5,
+  personDetect: true,
+  model: "@cf/meta/llama-3.2-11b-vision-instruct",
+  weights: { face: 25, expression: 15, clear: 20, text: 15, noBlock: 10, person: 5, overall: 10 },
+  perRun: 3,
+  dailyMax: 150,
+  budgetMin: 3,
+  extraPrompt: "",
+};
+export const COVER_AI_WEIGHT_LABELS: { key: keyof CoverAiWeights; label: string; hint: string }[] = [
+  { key: "face", label: "臉清楚", hint: "主講者的臉看得清楚、面向鏡頭、眼睛張開" },
+  { key: "expression", label: "表情自然", hint: "沒有閉眼、沒有講話講到一半的怪表情" },
+  { key: "clear", label: "畫面清晰", hint: "不模糊、不太暗、不是轉場" },
+  { key: "text", label: "字卡加分", hint: "畫面是標題字卡或投影片大字" },
+  { key: "noBlock", label: "沒被擋住", hint: "前面沒有觀眾後腦勺、手或物品擋住" },
+  { key: "person", label: "人物構圖", hint: "物件偵測：人在畫面裡、大小適中、沒被切掉" },
+  { key: "overall", label: "整體好看", hint: "AI 覺得適不適合當封面" },
+];
+export function normalizeCoverAi(raw: unknown): CoverAiSettings {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<CoverAiSettings> & { weights?: Partial<CoverAiWeights> };
+  const d = DEFAULT_COVER_AI;
+  const num = (v: unknown, def: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def);
+  const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
+  const w: Partial<CoverAiWeights> = r.weights ?? {};
+  return {
+    enabled: bool(r.enabled, d.enabled),
+    lessons: bool(r.lessons, d.lessons),
+    locker: bool(r.locker, d.locker),
+    samples: num(r.samples, d.samples, 4, 16),
+    edgePct: num(r.edgePct, d.edgePct, 0, 20),
+    aiCount: num(r.aiCount, d.aiCount, 1, 8),
+    personDetect: bool(r.personDetect, d.personDetect),
+    model: COVER_AI_MODELS.some((m) => m.id === r.model) ? r.model! : d.model,
+    weights: Object.fromEntries(COVER_AI_WEIGHT_LABELS.map(({ key }) => [key, num(w[key], d.weights[key], 0, 50)])) as CoverAiWeights,
+    perRun: num(r.perRun, d.perRun, 1, 20),
+    dailyMax: num(r.dailyMax, d.dailyMax, 1, 2000),
+    budgetMin: num(r.budgetMin, d.budgetMin, 1, 8),
+    extraPrompt: typeof r.extraPrompt === "string" ? r.extraPrompt.slice(0, 300) : d.extraPrompt,
+  };
+}
+/** 一個候選畫面：key＝雲端儲存的圖、url＝顯示用網址、sec＝影片第幾秒、score＝總分 0～100、parts＝各項分數 0～10、reason＝AI 一句話理由。 */
+export type CoverAiCand = { key: string; url?: string; sec: number; score: number; parts?: Partial<Record<keyof CoverAiWeights, number>>; reason?: string; ai?: boolean };
+/** 一支影片的挑選結果（設定頁最近結果、編輯面板 5 選 1）。 */
+export type CoverAiPick = { target: string; title: string; sub?: string; status: string; chosen: number; manual: boolean; at: string; note: string; cands: CoverAiCand[] };
+/** 設定頁「AI 挑封面」：設定＋進度＋最近結果。 */
+export type CoverAiStatus = {
+  settings: CoverAiSettings;
+  lessons: { total: number; done: number; waiting: number; failed: number; manual: number };
+  locker: { total: number; done: number; waiting: number; failed: number };
+  today: number;
+  recent: CoverAiPick[];
+};
+
 /** 縮圖符號的色票（畫面上點選；也可輸入自訂色碼）。 */
 export type StaffRole = { value: string; label: string };
 /** legalName＝本名、avatarUrl＝頭像：即時向中央讀、不保存（杜杜龍 2026-12-06：會員相關頁面都要顯示本名＋頭像＋中心）。 */
