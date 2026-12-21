@@ -174,7 +174,7 @@ function browserShot(env: Env): CoverShot {
  * 畫好後把第一頁那一塊標成 #hg-first，window.__hg.state 改成 done。
  */
 /** 要跟 scripts/build-office-frame.mjs 的 VER、App 的 OFFICE_VER（office-view.web.tsx）一樣。 */
-export const OFFICE_VER = 5;
+export const OFFICE_VER = 6;
 export function coverPage(): Response {
   const officeVer = OFFICE_VER;
   const js = `
@@ -184,7 +184,25 @@ const k = q.get("k");
 const set = (s) => { window.__hg = s; };
 set({ state: "loading" });
 const fail = (m) => set({ state: "error", message: String(m).slice(0, 200) });
-const settle = async () => { try { await document.fonts.ready; } catch {} await new Promise((r) => setTimeout(r, 300)); };
+const settle = async () => { for (let i = 0; i < 3; i++) { try { await document.fonts.ready; } catch {} await new Promise((r) => setTimeout(r, 300)); } };
+// 雲端瀏覽器沒有微軟正黑體、標楷體、新細明體等字型，字會變寬、跑版：先載入免費網路字型，並借用原字型的名字
+const FONT_MAP = [
+  ["Noto+Sans+TC:wght@400;700", ["Noto Sans TC", "Microsoft JhengHei", "微軟正黑體", "Microsoft JhengHei UI", "PingFang TC", "Heiti TC", "黑體-繁", "Microsoft YaHei", "微软雅黑", "Helvetica Neue", "Helvetica Neue Medium", "Helvetica", "Arial", "Calibri", "Calibri Light", "Segoe UI", "Century Gothic", "Verdana", "Tahoma", "等线", "Yu Gothic"]],
+  ["LXGW+WenKai+TC:wght@400;700", ["標楷體", "DFKai-SB", "BiauKai", "KaiTi", "楷体", "Kaiti TC", "楷體-繁"]],
+  ["Noto+Serif+TC:wght@400;700", ["新細明體", "PMingLiU", "細明體", "MingLiU", "Times New Roman", "Cambria", "宋体", "SimSun"]],
+];
+const loadFonts = async () => {
+  try {
+    const css = await Promise.all(FONT_MAP.map(async ([fam, names]) => {
+      const t = await (await fetch("https://fonts.googleapis.com/css2?family=" + fam + "&display=block")).text();
+      return names.map((n) => t.replace(/font-family: '[^']+'/g, "font-family: '" + n + "'")).join("\n");
+    }));
+    const st = document.createElement("style");
+    st.textContent = css.join("\n");
+    document.head.appendChild(st);
+  } catch {}
+};
+const fontsP = loadFonts();
 if (!u.startsWith("/api/v2/locker/raw?")) fail("檔案網址不正確");
 else if (k === "pdf") {
   const go = async (pdf) => {
@@ -213,6 +231,7 @@ else if (k === "pdf") {
     if (ev.source !== window || !m || m.hgOffice !== 1) return;
     if (m.type === "ready") {
       try {
+        await fontsP;
         const r = await fetch(u);
         if (!r.ok) throw Error("讀不到檔案（" + r.status + "）");
         const buf = await r.arrayBuffer();
@@ -240,7 +259,7 @@ else if (k === "pdf") {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "x-robots-tag": "noindex",
-      "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data: https://fonts.gstatic.com; worker-src 'self' blob:; connect-src 'self' https://fonts.googleapis.com; frame-ancestors 'none'",
     },
   });
 }
