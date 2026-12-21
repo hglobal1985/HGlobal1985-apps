@@ -38,7 +38,7 @@ const GAP = 4;
 /** 格子小於這個寬度就不顯示長度、日期（放不下）；權限圖示與播放三角形每一級都顯示。 */
 const INFO_MIN = 84;
 const LEVEL_ICON_MIN = 11;
-const LEVEL_ICON_MAX = 30;
+const LEVEL_ICON_MAX = 22; // 杜杜龍 2026-12-21 再縮小（原 30、0.3 倍），雲頻道與檔案下載共用這一份
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function groupOf(date: string | null | undefined, g: Group): { key: string; label: string } {
@@ -173,7 +173,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   const showInfo = tile >= INFO_MIN;
   const single = cols === 1;
   // 圖示大小跟著格子大小等比例調整（杜杜龍 2026-12-17）：權限圖示約格子的 30%（11～30）、小格的播放三角形約 20%（9～16）。
-  const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.3)));
+  const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.22)));
   const miniPlay = Math.max(9, Math.min(16, Math.round(tile * 0.2)));
   // 多選的勾選圈：跟著格子大小（14～26），放右下角（左上是權限、右上是影片長度、左下是日期）。
   const markSize = Math.max(14, Math.min(26, Math.round(tile * 0.24)));
