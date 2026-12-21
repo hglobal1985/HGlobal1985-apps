@@ -7,6 +7,8 @@ import { useBlockOrder } from "@/lib/block-order";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { KeyboardDismissButton } from "@/ui/keyboard-bar";
 import { useKeyboardOwner, type KeyboardActions } from "@/lib/keyboard";
+/** 編輯面板標題列最左邊的小圖示按鈕（杜杜龍 2026-12-21：教材的複製、移到其他區塊、刪除，原本第一階段選單合併進來）。 */
+export const EditSheetHeadCtx = createContext<ReactNode>(null);
 import { useModeProfile } from "@/lib/app-mode";
 
 /**
@@ -114,14 +116,16 @@ export function EditSheet({
       : hasSlot
         ? { label: "儲存", onPress: () => void saveAll(), disabled: isBusy || runnable.length === 0, loading: isBusy && (running || list.some((x) => x.busy)) }
         : undefined;
+  const extra = useContext(EditSheetHeadCtx);
   const kbMine = useKeyboardOwner({ inline: !asPage, actions: { cancel: { label: cancelLabel, onPress: () => void close(), disabled: isBusy }, save: kbSave } });
   return (
     <BottomSheet onClose={close} ownKeyboard>
       <SaveSlot.Provider value={setSlot}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {/* title 給空字串＝不顯示大標題（內容第一欄就是標題輸入框時，避免同一個名字出現兩次；杜杜龍 2026-12-04） */}
-        {title || headRight || reorderBtn ? (
+        {title || headRight || reorderBtn || extra ? (
           <View style={styles.titleRow}>
+            {extra}
             <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
               {title}
             </AppText>

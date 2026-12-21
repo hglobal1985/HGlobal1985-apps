@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
  * 約 3 秒沒點就自動收起。共用模組 ui/ask-chip.tsx（留言附上的影片名稱也用同一個）。
  */
 function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; title: string; partner?: { name: string; shown?: string } } }) {
-  const { c } = useTheme();
+  const { c, scheme } = useTheme();
   const ask = useAskChip();
   // 夫妻同一行（杜杜龍 2026-12-13 B 款）：點哪一位的名字，「認識他」就去哪一位。
   const [who, setWho] = useState<{ name: string; shown?: string }>(x);
@@ -164,14 +164,16 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
   const base = typo.callout.fontSize;
   const size = room > 0 && need > room ? Math.max(9, Math.floor(((base * room) / need) * 10) / 10) : base;
   // 多個職稱自動輪播，1 秒換一個（杜杜龍 2026-12-10，lib/rotate.ts）；字級依「目前這一個」職稱的寬度算。
+  // 上台者整列（姓名、獎銜、職稱）用更淡的灰：淺色界面更淺、深色界面更暗（杜杜龍 2026-12-21）。
+  const soft = scheme === "dark" ? "#7C8482" : "#97A39C";
   const title = useRotating(splitTitles(x.title));
   const head = x.name ? (
     <Text>
-      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: c.text }}>{x.shown || x.name}</Text>
+      <Text accessibilityRole="button" suppressHighlighting onPress={tap(x)} style={{ fontWeight: "800", color: soft }}>{x.shown || x.name}</Text>
       {x.partner ? (
         <>
-          <Text accessibilityLabel="夫妻" style={{ color: c.textMuted, fontWeight: "400" }}>♥</Text>
-          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: c.text }}>{x.partner.shown || x.partner.name}</Text>
+          <Text accessibilityLabel="夫妻" style={{ color: soft, fontWeight: "400" }}>♥</Text>
+          <Text accessibilityRole="button" suppressHighlighting onPress={tap(x.partner)} style={{ fontWeight: "800", color: soft }}>{x.partner.shown || x.partner.name}</Text>
         </>
       ) : null}
     </Text>
@@ -180,7 +182,7 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
     <View style={{ flexDirection: "row", alignItems: "center" }} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
       {/* 每位上台者前面一個「·」項目符號（杜杜龍 2026-12-10）。 */}
       <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0, zIndex: 2 }} onLayout={(e) => setUsedW(e.nativeEvent.layout.width)}>
-      <AppText variant="callout" tone="muted" style={[styles.metaText, { marginRight: 4 }]}>
+      <AppText variant="callout" tone="muted" style={[styles.metaText, { color: soft }, { marginRight: 4 }]}>
         ·
       </AppText>
       {head ? (

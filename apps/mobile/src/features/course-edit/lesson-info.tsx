@@ -1,6 +1,6 @@
 import { shortRank } from "@/features/rank-short";
 import { nameKeyOf } from "@/features/sharers/bind-row";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, type CourseDetail, type Lesson } from "@/api/client";
 import { useRankOptions } from "@/features/admin/person-extra";
@@ -183,14 +183,20 @@ function SharerBox({ n, name, rank, title, host, ptitle, sync, onSync, rankOptio
   const rankLabel = rank ? (rankOptions.find((o) => o.key === rank)?.label ?? "") : "";
   const latest = link?.latestRank ? shortRank(link.latestRank) : "";
   const latestKey = latest ? (rankOptions.find((o) => o.key && o.label === latest)?.key ?? "") : "";
+  // 選的獎銜比他資料上目前的低（下拉選單照中央的階梯由低到高排）：同步勾選反灰、不能勾，但照樣顯示（杜杜龍 2026-12-21）。
+  const idxOf = (k: string) => rankOptions.findIndex((o) => o.key === k);
+  const lower = !!rank && !!latestKey && idxOf(rank) >= 0 && idxOf(rank) < idxOf(latestKey);
+  useEffect(() => {
+    if (lower && sync) onSync(false); // 先勾了再改成較低的獎銜：自動取消勾選，免得存檔被擋
+  }, [lower, sync]); // eslint-disable-line react-hooks/exhaustive-deps
   const canTitle = isSuper && !!nm;
   // 同步更新獎銜（杜杜龍 2026-12-13 改成打勾）：勾了＝存檔時把這堂選的獎銜寫進這個人的資料（會員中心／人名簿）；
   // 比他資料上目前的獎銜低就不寫、整個存檔擋下並說明原因（後端檢查）。只有超級管理員能勾。
   const syncBox = nm ? (
     <View style={{ gap: 2 }}>
-      <Check label="同步更新獎銜（把這個獎銜寫進他的資料）" value={sync && !!rank} disabled={!isSuper || !rank} onChange={onSync} />
+      <Check label="同步更新獎銜（把這個獎銜寫進他的資料）" value={sync && !!rank && !lower} disabled={!isSuper || !rank || lower} onChange={onSync} />
       <AppText variant="caption" tone="muted">
-        {!isSuper ? "只有超級管理員可以寫入他的資料。" : !rank ? "先選獎銜才能同步。" : sync ? `按儲存後，他資料上的獎銜會改成「${rankLabel}」${latest ? `（目前：${latest}）` : ""}；比目前的低就不寫入。` : latest ? `他資料上目前的獎銜：${latest}` : "他資料上目前沒有獎銜。"}
+        {!isSuper ? "只有超級管理員可以寫入他的資料。" : !rank ? "先選獎銜才能同步。" : lower ? `選的獎銜比他資料上目前的「${latest}」低，獎銜不能往下改，所以不能同步。` : sync ? `按儲存後，他資料上的獎銜會改成「${rankLabel}」${latest ? `（目前：${latest}）` : ""}；比目前的低就不寫入。` : latest ? `他資料上目前的獎銜：${latest}` : "他資料上目前沒有獎銜。"}
       </AppText>
     </View>
   ) : null;

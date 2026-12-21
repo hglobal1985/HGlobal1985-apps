@@ -313,6 +313,8 @@ function drawText(box, sp, txBody, ctx) {
         const v = firstAttr(rprs, a);
         return v === "1" || v === "true";
       };
+      const spc = Number(firstAttr(rprs, "spc") ?? 0);
+      if (spc) st.letterSpacing = `${Math.round((spc / 100) * PT * fontScale * 100) / 100}px`; // 字距（負數＝字靠緊；沒照做會多換行）
       if (on("b")) st.fontWeight = "700";
       if (on("i")) st.fontStyle = "italic";
       const u = firstAttr(rprs, "u");

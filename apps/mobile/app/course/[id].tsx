@@ -198,7 +198,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const [materialBlock, setMaterialBlock] = useState<string | undefined>(undefined); // 新增教材要加到哪個區塊
   const [lessonSheet, setLessonSheet] = useState<Lesson | null>(null);
   // 剛按「複製」時畫面先放一個暫時複本（編號 tmp-…），伺服器還沒建好；這時打開編輯，影片預覽與儲存都會找不到它（杜杜龍 2026-12-04 回報）。
-  const editLesson = (l: Lesson) => (l.id.startsWith("tmp-") ? flashText("正在複製中，請幾秒後再編輯") : setLessonSheet(l));
+  const [lessonActs, setLessonActs] = useState<{ copy?: () => void; moveTo?: () => void; del: () => void } | null>(null);
+  const editLesson = (l: Lesson, acts?: { copy?: () => void; moveTo?: () => void; del: () => void }) => (l.id.startsWith("tmp-") ? flashText("正在複製中，請幾秒後再編輯") : (setLessonActs(acts ?? null), setLessonSheet(l)));
   const [lessonBusy, setLessonBusy] = useState(false);
   // 有管理權限的人：先在背景下載編輯工具，按「編輯」時立刻出現（一般學員不下載，見 features/admin-parts.tsx）。
   useEffect(() => {
@@ -650,7 +651,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const listEdit: GridEdit | undefined =
     editing && canEditContent
       ? {
-          onRowPress: (l) => editLesson(realLesson(l)),
+          onRowPress: (l) => { const r = realLesson(l); editLesson(r, r.full ? { del: () => deleteLesson(r) } : { copy: () => duplicateLesson(r), del: () => deleteLesson(r) }); },
           rowTools: (l, side, noMove) => {
             // 章節（瀏覽時排在區塊上方的那幾列）：在章節之間上下移；套裝課程可以移進區塊。
             if (lessons.some((x) => x.id === l.id)) {
@@ -889,7 +890,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       {coverUpOpen ? <UploadSheet title="上傳封面照片" hint="放進這張教材卡的封面輪播相簿（也會出現在相簿頁的課程資料夾）。" kind="course" ownerKey={course.id} onClose={() => setCoverUpOpen(false)} onDone={() => undefined} /> : null}
       {newCardOpen ? <NewCourseSheet onClose={() => setNewCardOpen(false)} defaultSeries={course.series || undefined} /> : null}
       {composeOpen ? <BroadcastComposer targets={[...(course.series ? [{ scope: "series" as const, name: course.series, label: `${course.series}系列公告` }] : [])]} onClose={() => setComposeOpen(false)} onDone={() => undefined} /> : null}
-      {lessonSheet ? <LessonSheet course={course} lesson={course.lessons.find((l) => l.id === lessonSheet.id) ?? lessonSheet} onClose={() => setLessonSheet(null)} /> : null}
+      {lessonSheet ? <LessonSheet acts={lessonActs ?? undefined} course={course} lesson={course.lessons.find((l) => l.id === lessonSheet.id) ?? lessonSheet} onClose={() => setLessonSheet(null)} /> : null}
     </View>
   );
 }
