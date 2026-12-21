@@ -54,7 +54,7 @@ export default function FileFormatsScreen() {
         <Line label="預覽只讀第一頁" body="打開檔案頁時，還沒按「打開文件」之前一律只讀第一頁，比較快。" />
         <Line label="Keynote、Pages、Numbers" body="顯示檔案裡附的第一頁當封面，內容請下載後用 Keynote、Pages、Numbers 開啟。" />
         <Line label="舊版 Office（.doc .ppt .xls .pps）" body="做不出封面也不能線上看，請下載；存成新版（.docx .pptx .xlsx）就能看。" />
-        <Line label="音檔（不收）" body={`${extText(AUDIO_EXT)} 不放在「${FM_NAME}」；請到課程編輯把它加成教材，和 Mux、YouTube 影片一樣，只在課程頁、教材清單看得到。會員的 LINE 雲頻道照常收音檔。`} />
+        <Line label="音檔（不收）" body={`${extText(AUDIO_EXT)} 不放在「${FM_NAME}」；請到課程編輯把它加成教材，和 Mux、YouTube 影片一樣，只在課程頁、教材清單看得到。會員的 Line雲端頻道照常收音檔。`} />
       </Fold>
     </Screen>
   );

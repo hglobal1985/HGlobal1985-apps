@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 
-/** 同頻空間卡片的自動播放（網頁版）：畫面中央那一則影片靜音、循環、原地播放（不全螢幕）；比例照原始畫面。 */
+/** Line雲端頻道卡片的自動播放（網頁版）：畫面中央那一則影片靜音、循環、原地播放（不全螢幕）；比例照原始畫面。 */
 export function SpaceVideo({ src, poster, muted }: { src: string; poster: string | null; muted: boolean }) {
   return createElement("video", {
     src,

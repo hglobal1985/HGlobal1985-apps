@@ -1,11 +1,11 @@
 /**
- * 同頻空間的網址（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md；邏輯在 core/space.ts）。
+ * Line雲端頻道的網址（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md；邏輯在 core/space.ts）。
  * - GET  /space/feed?cursor=：動態牆（只有一條、沒有分類；全站所有會員的雲頻道內容，不必訂閱；訪客也能看「所有人」等級的內容）。
  * - GET  /space/count：看得到幾則（課程首頁色帶數量）。
  * - POST /space/event：批次行為紀錄（{ events: [{ id, kind, sec }] }；訪客不記錄）。
  * - POST /space/like：按讚（沿用檔案頁同一個讚）；要登入，按了就生效。（「不感興趣」2026-12-21 杜杜龍要求整套移除。）
  *   （收藏 2026-12-21 改成全站統一的「加到我的清單」，走 /my-lists；舊的 /space/save 與 space_saves 不再使用。）
- * - GET/PUT /admin/space-settings：演算法設定（超級管理員，或功能權限開放「同頻空間演算法」的人）。
+ * - GET/PUT /admin/space-settings：演算法設定（超級管理員，或功能權限開放「Line雲端頻道演算法」的人）。
  */
 import type { Handler } from "../api-core.ts";
 import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts";

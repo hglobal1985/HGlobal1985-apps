@@ -300,7 +300,7 @@ export function ReelsScreen() {
   );
 }
 
-/** 讚（和播放頁、同頻空間同一款大拇指，白色）。 */
+/** 讚（和播放頁、Line雲端頻道同一款大拇指，白色）。 */
 function ThumbIcon({ on }: { on: boolean }) {
   return (
     <Svg width={30} height={30} viewBox="0 0 24 24" fill={on ? WHITE : "none"} stroke={WHITE} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">

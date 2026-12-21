@@ -32,7 +32,7 @@ import { fileBadge, fileLevelIcon, fileTileIcon, brandHref, filesHref, sizeOf } 
  * 檔案總管（杜杜龍 2026-12-19 第一階段；規則見 docs/rules/file-manager.md）。
  * - 首頁（/files）：搜尋、品牌磚（每個品牌有幾個檔案）、最近上傳；管理員多「未分類」與統計。
  * - 品牌頁（/files?brand=品牌；all＝全部檔案）：搜尋、分類（全部／影片／音檔／簡報／文件／圖片）、排序、**圖像／列表**切換；往下捲自動載入下一批。
- * - 圖像模式＝和 LINE 雲頻道同一個縮放模組（LockerGrid）：兩指縮放六級，每次進來回到預設大小。
+ * - 圖像模式＝和 Line雲端頻道同一個縮放模組（LockerGrid）：兩指縮放六級，每次進來回到預設大小。
  * - 點一個檔案＝打開檔案頁（/f/編號，和雲頻道同一頁）；管理員長按＝多選（品牌、誰看得到、分享、刪除到回收桶）。
  * - 右下角＋（只有管理員）：上傳檔案、新增連結。
  */
@@ -127,7 +127,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
   const curBrand = brandKey && brandKey !== "all" && brandKey !== FM_NO_BRAND ? (list.brand ?? brands.find((b) => b.id === brandKey) ?? null) : null;
 
   // 多選（只有管理員）
-  // 選取狀態與工具列＝全站共用模組（useSelectMode＋SelectToolbar，杜杜龍 2026-12-20；和 LINE 雲頻道、中心 EDM 同一套）。
+  // 選取狀態與工具列＝全站共用模組（useSelectMode＋SelectToolbar，杜杜龍 2026-12-20；和 Line雲端頻道、中心 EDM 同一套）。
   const picker = useSelectMode();
   const sel = picker.sel;
   const exitPick = picker.exit;
@@ -152,7 +152,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
     }
     setBusy(false);
   };
-  // 多選按鈕和 LINE 雲頻道同一套（locker-select-bar 的 selectActs，杜杜龍 2026-12-19）；檔案下載多一顆「品牌」。
+  // 多選按鈕和 Line雲端頻道同一套（locker-select-bar 的 selectActs，杜杜龍 2026-12-19）；檔案下載多一顆「品牌」。
   const acts = selectActs({
     count: picked.length,
     shareMax: SHARE_MAX,

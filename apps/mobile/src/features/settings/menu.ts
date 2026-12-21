@@ -276,7 +276,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
       item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "「新」標籤天數、圖片背景模糊、學習紀錄等全站數值", sup, "數值 提醒 新標籤 模糊 學習紀錄"),
-      item("admin/space-settings", "同頻空間演算法", "同頻空間", "pulse-outline", "課程首頁「同頻空間」動態牆的推薦規則：按讚、收藏、停留幾秒算有興趣、新內容與熱門加分、隨機推薦比例", sup, "同頻 空間 動態 推薦 演算法 按讚 收藏 興趣 停留", "algo"),
+      item("admin/space-settings", "Line雲端頻道演算法", "Line雲端頻道", "pulse-outline", "課程首頁「Line雲端頻道」動態牆的推薦規則：按讚、收藏、停留幾秒算有興趣、新內容與熱門加分、隨機推薦比例", sup, "同頻 空間 動態 推薦 演算法 按讚 收藏 興趣 停留", "algo"),
       item("admin/reels-settings", "首頁短影音設定", "首頁短影音", "film-outline", "首頁短影音：每支截取幾秒、每幾支穿插四格、兩種四格怎麼輪流，以及推薦權重（按讚、停留、新鮮度、熱門、探索）", sup, "首頁 短影音 Reels 截取 秒數 四格 推薦 演算法 EDM 課表", "algo"),
       item("admin/parking-lists", "停車場清單", "停車場", "car-outline", "附近中心共用的停車場打包成清單；中心編輯停車資訊時選清單帶入，步行分鐘各中心自己填", sup, "停車 停車場 交通 中心 步行 清單 民權西路"),
       item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原"),

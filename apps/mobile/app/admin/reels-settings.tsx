@@ -32,8 +32,8 @@ const toDraft = (s: ReelsSettings): Draft => Object.fromEntries(REELS_SETTING_DE
 const GRID_MODES = ["輪流（為你推薦 → 課表＋EDM）", "隨機", "只出現「為你推薦」", "只出現「課表＋EDM」"];
 
 /**
- * 設定 › 全站設定 › 同頻空間演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：
- * 課程首頁「同頻空間」動態牆怎麼決定先給誰看什麼。整頁一個儲存鈕，離開前有未存的修改會先問。
+ * 設定 › 全站設定 › Line雲端頻道演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：
+ * 課程首頁「Line雲端頻道」動態牆怎麼決定先給誰看什麼。整頁一個儲存鈕，離開前有未存的修改會先問。
  */
 export default function ReelsSettingsScreen() {
   const { member } = useSession();
@@ -71,7 +71,7 @@ export default function ReelsSettingsScreen() {
   return (
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      <NoticeBox text="首頁短影音會記下每位會員按讚、在每支停留幾秒、有沒有按「看完整版」，找出他喜歡哪些系列、專區和品牌，之後就比較常推給他（和同頻空間同一套演算法）。沒有紀錄的新會員先看新內容和熱門內容。訪客不記錄。" />
+      <NoticeBox text="首頁短影音會記下每位會員按讚、在每支停留幾秒、有沒有按「看完整版」，找出他喜歡哪些系列、專區和品牌，之後就比較常推給他（和Line雲端頻道同一套演算法）。沒有紀錄的新會員先看新內容和熱門內容。訪客不記錄。" />
       {groups.map((g) => (
         <Card key={g}>
           <View style={{ gap: space.md }}>

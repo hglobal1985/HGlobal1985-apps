@@ -97,8 +97,8 @@ async function withBadges(ctx: Ctx, people: (ChatPerson | undefined | null)[]): 
   }
 }
 /**
- * 聊天傳的東西一律自動存進自己 LINE雲頻道的「聊天檔案」資料夾（杜杜龍 2026-12-18：照片、影片、音檔、檔案、網址連結全部；
- * 只有純文字不用存，但文字裡的網址要挑出來存成連結）。沒有 LINE雲頻道的人不存。不另存檔案副本：
+ * 聊天傳的東西一律自動存進自己 Line雲端頻道的「聊天檔案」資料夾（杜杜龍 2026-12-18：照片、影片、音檔、檔案、網址連結全部；
+ * 只有純文字不用存，但文字裡的網址要挑出來存成連結）。沒有 Line雲端頻道的人不存。不另存檔案副本：
  * 檔案本來就在自己的雲頻道，只是放錯地方（例如同一個檔案以前存過、放在最外層）就搬進「聊天檔案」；已經被主人放進別的資料夾的不動。
  */
 const CHAT_URL_RE = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
@@ -144,7 +144,7 @@ async function secHolder(ctx: Ctx) {
   return { ...c, sender: a.asSec ? "" : c.s.sub };
 }
 /**
- * 把訊息裡的檔案編號換成可以看的檔案資料（簽過名的短期網址）。檔案只存在傳送者的 LINE雲頻道，這裡用「他是這個聊天室的成員」放行，
+ * 把訊息裡的檔案編號換成可以看的檔案資料（簽過名的短期網址）。檔案只存在傳送者的 Line雲端頻道，這裡用「他是這個聊天室的成員」放行，
  * 不看雲頻道的「誰看得到」。一頁訊息最多查一次主資料庫（用編號直接取，不掃表）。傳送者已經刪掉的檔案標成 gone。
  */
 async function withFiles(ctx: Ctx, msgs: ChatMsgRef[], who?: { db: D1Database; me: ChatMe }): Promise<ChatMsg[]> {
@@ -399,16 +399,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         o = { kind: "contact", body: p!.name || "會員", ref: p!.sub };
       }
       if (typeof b.itemId === "string" && b.itemId) {
-        // 傳檔案：檔案一定是「我自己 LINE雲頻道裡的」（先用儲存櫃的上傳存進去），訊息只記檔案編號，不存第二份。
+        // 傳檔案：檔案一定是「我自己 Line雲端頻道裡的」（先用儲存櫃的上傳存進去），訊息只記檔案編號，不存第二份。
         const it = await ctx.db.prepare("SELECT id, owner_sub, kind, name FROM locker_items WHERE id = ?").bind(b.itemId.slice(0, 40)).first<{ id: string; owner_sub: string; kind: string; name: string }>();
-        if (!it || it.owner_sub !== s.sub) fail(404, "not_found", "找不到這個檔案（只能傳自己 LINE雲頻道裡的檔案）");
+        if (!it || it.owner_sub !== s.sub) fail(404, "not_found", "找不到這個檔案（只能傳自己 Line雲端頻道裡的檔案）");
         if (it!.kind === "link") fail(400, "bad_request", "連結請直接貼在訊息裡傳送");
         o = { kind: it!.kind === "image" || it!.kind === "video" ? it!.kind : "file", body: it!.name, ref: it!.id };
       }
       // 用秘書身分回覆時記下實際是誰回的（之後換人擔任也查得到）。
       const sent = await sendMsg(db, act, convId(id), { ...o, meta: sec ? JSON.stringify({ by: me.sub, name: me.name }) : null, replyTo: typeof b.replyTo === "number" && b.replyTo > 0 ? Math.floor(b.replyTo) : undefined });
       const to = sent.to;
-      // 自動存進 LINE雲頻道「聊天檔案」：檔案馬上搬（很快）；網址要讀網頁標題，放背景做。
+      // 自動存進 Line雲端頻道「聊天檔案」：檔案馬上搬（很快）；網址要讀網頁標題，放背景做。
       const owner = { sub: s.sub, name: me.name };
       if (o.ref && o.kind !== "contact") await archiveToChatFolder(ctx, owner, { itemId: o.ref }).catch(() => undefined);
       else if (CHAT_URL_RE.test(o.body)) {

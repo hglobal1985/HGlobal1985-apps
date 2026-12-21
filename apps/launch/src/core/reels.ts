@@ -6,7 +6,7 @@
  *   底下有影片（YouTube、Mux）的教材；純聲音、沒有影片的教材（簡報、文件、照片、連結）不放；勾了「不顯示在首頁」的課不放。
  *   用查詢條件取，未來新增進四個專區的課程自動包含。
  * 權限：獎銜不符、沒報名的課照樣出現（宣傳用），但只有「能看」（canWatch：已報名、本來就能看）的才給試看片段；其他只給封面。
- * 推薦：沿用同頻空間的演算法（core/space.ts 的 rankFeed）：特徵＝系列（或課程）、專區、品牌、課程；訊號＝按讚、停留、看完整版。
+ * 推薦：沿用Line雲端頻道的演算法（core/space.ts 的 rankFeed）：特徵＝系列（或課程）、專區、品牌、課程；訊號＝按讚、停留、看完整版。
  * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
  */
 import { centerKey } from "../central.ts";
@@ -65,7 +65,7 @@ export const inReelZones = (c: Pick<Course, "zone" | "centerCourse">) => c.cente
 const zoneKey = (c: Course) => (c.centerCourse ? "centers" : c.zone);
 const ytPoster = (id: string) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 
-/** 演算法沿用同頻空間的設定格式：類型多樣性在短影音不用（專區只有四種）。 */
+/** 演算法沿用Line雲端頻道的設定格式：類型多樣性在短影音不用（專區只有四種）。 */
 const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, wKindMix: 0, wSave: 0 });
 
 /** 看的人看得到的短影音候選：課程（依 id）＋有影片的教材。 */

@@ -290,7 +290,7 @@ export async function openConv(db: D1Database, me: ChatMe, peerSub: string, live
 type MemberRow = { peer_sub: string; unread: number; read_seq: number };
 const myRow = async (db: D1Database, sub: string, convId: number) => (await db.prepare("SELECT peer_sub, unread, read_seq FROM chat_members WHERE sub = ? AND conv_id = ?").bind(sub, convId).first<MemberRow>()) ?? fail(404, "not_found", "找不到這個聊天室");
 type MsgRow = { seq: number; by_sub: string; kind: ChatMsgKind; body: string; ref: string | null; at: string; meta?: string | null };
-/** 訊息＋它的檔案編號（傳送者 LINE雲頻道裡的檔案；網址層再換成可以看的檔案資料，不直接給前端）。 */
+/** 訊息＋它的檔案編號（傳送者 Line雲端頻道裡的檔案；網址層再換成可以看的檔案資料，不直接給前端）。 */
 export type ChatMsgRef = ChatMsg & { ref?: string };
 const metaOf = (m: string | null | undefined): { reply?: ChatReply; recalled?: string; bc?: number; by?: string; name?: string } => {
   try {
@@ -403,7 +403,7 @@ export async function chatTexts(db: D1Database, me: ChatMe, convId: number, seqs
 export const CHAT_FWD_MAX = { msgs: 20, people: 500 };
 /**
  * 分享訊息給其他聊天好友（杜杜龍 2026-12-18，仿 LINE「選擇訊息 › 分享」）：把選的訊息用我的名義一則一則傳到每一位的對話。
- * 檔案訊息只轉傳檔案編號（檔案仍只在原傳送者的 LINE雲頻道，不存第二份）；收回的不轉。回傳實際送到的人（不能聊的人略過）。
+ * 檔案訊息只轉傳檔案編號（檔案仍只在原傳送者的 Line雲端頻道，不存第二份）；收回的不轉。回傳實際送到的人（不能聊的人略過）。
  */
 export async function forwardMsgs(db: D1Database, me: ChatMe, fromConv: number, seqs: number[], to: string[], live: ChatLive = NO_LIVE, /** 分享時另外打的一句話（接在分享的訊息後面送）。 */ note = ""): Promise<string[]> {
   const want = [...new Set(seqs.filter((n) => Number.isSafeInteger(n) && n > 0))].slice(0, CHAT_FWD_MAX.msgs);

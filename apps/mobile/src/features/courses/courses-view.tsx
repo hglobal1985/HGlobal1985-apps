@@ -496,7 +496,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 最下面整列功能色帶的順序（杜杜龍 2026-12-21）：沒列到的照預設順序接在後面；按 ▲▼ 立刻換位、背景存檔。
   const [bandOverride, setBandOverride] = useState<string[] | null>(null);
   const bandKeys = useMemo(() => {
-    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "space", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）；space＝同頻空間（杜杜龍 2026-12-21）
+    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "space", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）；space＝Line雲端頻道（杜杜龍 2026-12-21）
     const saved = (bandOverride ?? config.bandOrder ?? []).filter((k) => base.includes(k));
     return [...saved, ...base.filter((k) => !saved.includes(k))];
   }, [bandOverride, config.bandOrder]);
@@ -925,10 +925,10 @@ function FilesZoneBand() {
   return <ZoneBand album icon="folder-open" text={FM_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
-/** 「同頻空間」色帶（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：數量＝這個人看得到的 LINE 雲頻道內容數；點了到 /space。 */
+/** 「Line雲端頻道」色帶（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：數量＝這個人看得到的 Line雲端頻道內容數；點了到 /space。 */
 function SpaceZoneBand() {
   const { data } = useApi<{ total: number }>("/space/count");
-  return <ZoneBand album icon="play-circle" text="同頻空間" count={data?.total ?? 0} folded onFold={() => router.push("/space" as never)} />;
+  return <ZoneBand album icon="play-circle" text="Line雲端頻道" count={data?.total ?? 0} folded onFold={() => router.push("/space" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */

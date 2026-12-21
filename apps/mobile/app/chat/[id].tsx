@@ -45,7 +45,7 @@ function MsgText({ text, mine, q, cur }: { text: string; mine: boolean; /** 搜�
   );
 }
 
-// 我能不能傳檔案（有沒有自己的 LINE雲頻道）：這次開 App 只問一次。
+// 我能不能傳檔案（有沒有自己的 Line雲端頻道）：這次開 App 只問一次。
 let mineOnce: Promise<LockerMine> | null = null;
 const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
 
@@ -340,12 +340,12 @@ function ChatRoom() {
       setSending(false);
     }
   };
-  // 能不能傳檔案：檔案只存在自己的 LINE雲頻道，所以要先有雲頻道（還沒有的人按鈕是灰色的，按了說明原因）。
+  // 能不能傳檔案：檔案只存在自己的 Line雲端頻道，所以要先有雲頻道（還沒有的人按鈕是灰色的，按了說明原因）。
   useEffect(() => {
     if (!chatPickSupported) return setCanFile({ ok: false, why: "手機 App 版還不能傳檔案，請用瀏覽器打開行動大學" });
     let alive = true;
     lockerMine()
-      .then((m) => alive && setCanFile(m.locker?.can.edit ? { ok: true, why: "" } : { ok: false, why: m.eligibleUnsure ? "還在確認你的 LINE雲頻道資格，請稍後再試" : `傳送的檔案會存進你自己的 LINE雲頻道。你目前還沒有 LINE雲頻道（${m.minRankName || "指定獎銜"}以上才有），所以暫時不能傳檔案` }))
+      .then((m) => alive && setCanFile(m.locker?.can.edit ? { ok: true, why: "" } : { ok: false, why: m.eligibleUnsure ? "還在確認你的 Line雲端頻道資格，請稍後再試" : `傳送的檔案會存進你自己的 Line雲端頻道。你目前還沒有 Line雲端頻道（${m.minRankName || "指定獎銜"}以上才有），所以暫時不能傳檔案` }))
       .catch(() => alive && setCanFile(null));
     return () => {
       alive = false;
@@ -356,8 +356,8 @@ function ChatRoom() {
     if (canFile && !canFile.ok) return flashText(canFile.why);
     const files = await pickChatFiles(accept);
     if (!files.length) return;
-    // 先存進自己的 LINE雲頻道（只有自己看得到；同一個檔案已經存過就直接用那一個），再把檔案編號傳進聊天室。
-    // 放進 LINE雲頻道的「聊天檔案」資料夾（固定私密，杜杜龍 2026-12-18）。
+    // 先存進自己的 Line雲端頻道（只有自己看得到；同一個檔案已經存過就直接用那一個），再把檔案編號傳進聊天室。
+    // 放進 Line雲端頻道的「聊天檔案」資料夾（固定私密，杜杜龍 2026-12-18）。
     let folder = "";
     try {
       folder = (await api<{ id: string }>("POST", "/locker/chat-folder")).id;

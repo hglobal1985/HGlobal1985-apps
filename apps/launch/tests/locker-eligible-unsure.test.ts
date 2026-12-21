@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rankEligibility, rankEligibilityChecked, setCentralFetch } from "../src/central.ts";
 
-// 杜杜龍 2026-12-18：還沒綁定 LINE 的人進「LINE雲頻道」卡在「誰可以擁有」資格表、看不到「加好友」。
+// 杜杜龍 2026-12-18：還沒綁定 LINE 的人進「Line雲端頻道」卡在「誰可以擁有」資格表、看不到「加好友」。
 // 原因：會員中心一時沒回應時，資格被當成「不符合」。現在分三種：符合／不符合／問不到（null）；問不到不可以當成不符合。
 const ISS = "https://id.hglobal1985.com";
 

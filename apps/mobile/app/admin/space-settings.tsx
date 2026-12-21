@@ -30,8 +30,8 @@ type Draft = Record<keyof SpaceSettings, string>;
 const toDraft = (s: SpaceSettings): Draft => Object.fromEntries(SPACE_SETTING_DEFS.map((d) => [d.key, String(s[d.key])])) as Draft;
 
 /**
- * 設定 › 全站設定 › 同頻空間演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：
- * 課程首頁「同頻空間」動態牆怎麼決定先給誰看什麼。整頁一個儲存鈕，離開前有未存的修改會先問。
+ * 設定 › 全站設定 › Line雲端頻道演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：
+ * 課程首頁「Line雲端頻道」動態牆怎麼決定先給誰看什麼。整頁一個儲存鈕，離開前有未存的修改會先問。
  */
 export default function SpaceSettingsScreen() {
   const { member } = useSession();
@@ -50,7 +50,7 @@ export default function SpaceSettingsScreen() {
       const r = await api<{ settings: SpaceSettings }>("PUT", "/admin/space-settings", { settings: cleanSpaceSettings(draft) });
       setDraft(toDraft(r.settings));
       res.reload();
-      setMsg({ tone: "success", text: "已儲存，下一次打開同頻空間就照新設定排序。" });
+      setMsg({ tone: "success", text: "已儲存，下一次打開Line雲端頻道就照新設定排序。" });
       return true;
     } catch (e) {
       setMsg({ tone: "danger", text: (e as Error).message });
@@ -68,7 +68,7 @@ export default function SpaceSettingsScreen() {
   return (
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
-      <NoticeBox text="同頻空間會記下每位會員按讚、收藏、在每則內容停留幾秒，找出他喜歡哪些上傳者、標籤和類型，之後就比較常推給他。沒有紀錄的新會員先看新內容和熱門內容。訪客不記錄。" />
+      <NoticeBox text="Line雲端頻道會記下每位會員按讚、收藏、在每則內容停留幾秒，找出他喜歡哪些上傳者、標籤和類型，之後就比較常推給他。沒有紀錄的新會員先看新內容和熱門內容。訪客不記錄。" />
       {groups.map((g) => (
         <Card key={g}>
           <View style={{ gap: space.md }}>

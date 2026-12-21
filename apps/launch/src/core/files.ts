@@ -1,6 +1,6 @@
 /**
  * 檔案總管的核心（杜杜龍 2026-12-19 核准第一階段；規則見 docs/rules/file-manager.md）。
- * 項目＝locker_items 裡 owner_sub＝FM_OWNER 的列（和 LINE 雲頻道共用檔案頁、留言、讚、逐字稿、AI 摘要），附加資料在 file_meta，
+ * 項目＝locker_items 裡 owner_sub＝FM_OWNER 的列（和 Line雲端頻道共用檔案頁、留言、讚、逐字稿、AI 摘要），附加資料在 file_meta，
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
@@ -620,7 +620,7 @@ export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, ver
 
 /**
  * 丟進回收桶：整列搬到 file_trash（30 天內可還原；編號、留言、讚、逐字稿都還在）。回傳丟了幾個。
- * 共用回收桶（杜杜龍 2026-12-20 檔案儲存統一第六項）：檔案下載（owner＝FM_OWNER）和會員的 LINE 雲頻道（owner＝會員）用同一個回收桶，
+ * 共用回收桶（杜杜龍 2026-12-20 檔案儲存統一第六項）：檔案下載（owner＝FM_OWNER）和會員的 Line雲端頻道（owner＝會員）用同一個回收桶，
  * file_trash.owner_sub 分開記是誰的；會員只看得到、救得回自己的。
  */
 export async function trashFiles(db: D1Database, ids: string[], by: { sub: string; name: string }, owner: string = FM_OWNER): Promise<number> {

@@ -1,9 +1,9 @@
-# 杜杜龍規則：同頻空間（LINE 雲頻道動態牆＋推薦演算法）
+# 杜杜龍規則：Line雲端頻道（Line雲端頻道動態牆＋推薦演算法）
 
 ## 功能（杜杜龍 2026-12-21）
-- 課程首頁多一條色帶「同頻空間」（`courses-view.tsx` 的 `SpaceZoneBand`，色帶順序代碼 `space`，可以和其他色帶一起排序），數量＝看的人看得到的 LINE 雲頻道內容數（`GET /space/count`）；點了到 `/space`（`app/space.tsx` → `features/space/space-screen.tsx`）。
-- **內容只限「LINE 雲頻道」**：會員自己傳進雲頻道的檔案（`locker_items` 裡 `owner_sub != 'fm-library'`，檔案總管的素材不列）。另外排掉：聊天檔案資料夾、還在等主人選「誰看得到」的、看的人依 `canSeeRow` 看不到的、所在資料夾走不進去的（`reachableFolderIds`）。別人的「私密」一律不列；訪客只看得到「所有人」等級。
-- **版面照 YouTube 手機版首頁的主要內容區**（上方工具列與底部主選單沿用 App 自己的，標題「同頻空間」）。**第二版（杜杜龍 2026-12-21 看預覽版後改）**：
+- 課程首頁多一條色帶「Line雲端頻道」（`courses-view.tsx` 的 `SpaceZoneBand`，色帶順序代碼 `space`，可以和其他色帶一起排序），數量＝看的人看得到的 Line雲端頻道內容數（`GET /space/count`）；點了到 `/space`（`app/space.tsx` → `features/space/space-screen.tsx`）。
+- **內容只限「Line雲端頻道」**：會員自己傳進雲頻道的檔案（`locker_items` 裡 `owner_sub != 'fm-library'`，檔案總管的素材不列）。另外排掉：聊天檔案資料夾、還在等主人選「誰看得到」的、看的人依 `canSeeRow` 看不到的、所在資料夾走不進去的（`reachableFolderIds`）。別人的「私密」一律不列；訪客只看得到「所有人」等級。
+- **版面照 YouTube 手機版首頁的主要內容區**（上方工具列與底部主選單沿用 App 自己的，標題「Line雲端頻道」）。**第二版（杜杜龍 2026-12-21 看預覽版後改）**：
   - **只有一條動態牆**：上方左右滑的分類標籤整列移除（全部／影片／照片／連結／文件／我按讚的／我收藏的都沒有了）。
   - **全站所有會員分享的內容都出現，不需要訂閱**（後端本來就沒有依訂閱過濾，只依每筆的瀏覽權限 `canSeeRow`＋資料夾走不走得進去；看不到的不出現）。
   - 一則一張全寬卡片：16:9 縮圖（右下角影片長度）；網頁版畫面上第一則看得到的影片自動靜音播放（上傳的 mp4 用 `<video>`；**YouTube 連結用課程播放頁同一個 `YouTubePlayer`（`muted`＋`fill`），後端帶 `youtubeId`**，杜杜龍 2026-12-21；離開畫面就拿掉元件＝停止）（右上角靜音切換；比例照 `STAGE_VIDEO_FIT`）。手機 App 版只顯示縮圖、不自動播放。
@@ -29,7 +29,7 @@
    - LINE 收到的檔案當下就存成公開（不再等主人選），所以收到就會出現在動態牆。
 6. 「我按讚的」「我收藏的」分類已移除（2026-12-21）。
 
-## 設定項（後台「設定 › 全站設定 › 同頻空間演算法」`app/admin/space-settings.tsx`；存在 `space_settings` 表 k='settings' 的 JSON，沒有就用預設值）
+## 設定項（後台「設定 › 全站設定 › Line雲端頻道演算法」`app/admin/space-settings.tsx`；存在 `space_settings` 表 k='settings' 的 JSON，沒有就用預設值）
 | 代碼 | 名稱 | 預設 |
 |---|---|---|
 | wLike | 按讚加分 | 3 |
@@ -65,3 +65,4 @@
 - `GET`／`PUT /admin/space-settings`：演算法設定。
 
 - **首頁短影音共用這套推薦演算法**（2026-12-21）：`core/reels.ts` 呼叫同一個 `rankFeed`／`signalsFrom`／`interestOf`，權重另存在 `space_settings` 的 `k='reels'`（後台「首頁短影音設定」），改這裡的演算法時兩邊都會變，見 reels-home.md。
+- **改名「Line雲端頻道」（杜杜龍 2026-12-21）**：原本的「LINE雲頻道」（「我」頁個人頻道）和「同頻空間」（課程首頁動態牆）統一叫「Line雲端頻道」；程式內部代碼（space、locker）不變。

@@ -807,7 +807,7 @@ async function requireCoverAiEditor(ctx: Ctx, target: string): Promise<string> {
     return target;
   }
   if (target.startsWith("item:")) {
-    // LINE 雲頻道／檔案總管的一支影片（杜杜龍 2026-12-21：雲頻道的影片也要能在「設定」裡 5 選 1）：
+    // Line雲端頻道／檔案總管的一支影片（杜杜龍 2026-12-21：雲頻道的影片也要能在「設定」裡 5 選 1）：
     // 能編輯這個檔案的人（雲頻道主人與共同協作者；檔案總管＝管理員）就能挑；挑的是同一份實體檔案（同一份影片全站共用同一組候選）。
     const it = await ctx.db.prepare("SELECT owner_sub, blob_hash FROM locker_items WHERE id = ?").bind(target.slice(5)).first<{ owner_sub: string; blob_hash: string | null }>();
     if (!it) fail(404, "not_found", "找不到這個檔案");

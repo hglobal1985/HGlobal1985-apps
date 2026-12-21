@@ -473,7 +473,7 @@
 
 ### 相簿改回「相簿」、隱藏 Line儲存櫃（杜杜龍 2026-12-20）
 - 課程內的分類名稱「檔案與相簿」改回「相簿」（`packages/ui/src/lib/album-open.ts` 的 `ALBUM_ZONE_NAME`，色帶、至尊大卡、頁面標題都讀它）。
-- 相簿裡不再列出「Line儲存櫃」：後端 `core/media.ts` 把「Line儲存櫃」自建相簿與底下會員資料夾標 `hidden: true`（不算進總張數）；前端 `lightbox-library.tsx` 首頁與搜尋略過 `hidden`。資料不動，`/album/Line儲存櫃/…` 網址直接打開、「我 › LINE雲頻道」照常可用。
+- 相簿裡不再列出「Line儲存櫃」：後端 `core/media.ts` 把「Line儲存櫃」自建相簿與底下會員資料夾標 `hidden: true`（不算進總張數）；前端 `lightbox-library.tsx` 首頁與搜尋略過 `hidden`。資料不動，`/album/Line儲存櫃/…` 網址直接打開、「我 › Line雲端頻道」照常可用。
 
 ## 食譜搬出相簿、獨立成「皇后鍋食譜」專區（杜杜龍 2026-12-20，取代前面「相簿專區的食譜」裡入口與位置的描述）
 - 名稱唯一一份：`packages/ui/src/lib/album-open.ts` 的 `RECIPE_ZONE_NAME = "皇后鍋食譜"`；網址 `/recipes`（`app/recipes.tsx` → `features/recipes/recipes-home.tsx` 的 `RecipesHome`）。

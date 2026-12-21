@@ -6,11 +6,11 @@ import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "../sr
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
-// 杜杜龍 2026-12-21：同頻空間——只放 LINE 雲頻道內容的動態牆與推薦演算法。
+// 杜杜龍 2026-12-21：Line雲端頻道——只放 Line雲端頻道內容的動態牆與推薦演算法。
 const NOW = Date.parse("2026-12-21T00:00:00Z");
 const feat = (id: string, owner: string, kind = "image", daysAgo = 1, likes = 0): SpaceFeat => ({ id, owner, kind, brands: [], createdAt: NOW - daysAgo * 86400_000, likes, views: 0 });
 
-test("同頻空間演算法：按讚的上傳者往前、不感興趣的不出現、看過的排最後、同一人不連續太多", () => {
+test("Line雲端頻道演算法：按讚的上傳者往前、不感興趣的不出現、看過的排最後、同一人不連續太多", () => {
   const s = { ...DEFAULT_SPACE_SETTINGS, explorePct: 0 };
   const items = [feat("a1", "A"), feat("a2", "A"), feat("b1", "B"), feat("b2", "B"), feat("c1", "C", "video", 0)];
   const feats = new Map(items.map((x) => [x.id, x]));
@@ -45,7 +45,7 @@ test("同頻空間演算法：按讚的上傳者往前、不感興趣的不出�
   assert.equal(cleanSpaceSettings(null).wSave, DEFAULT_SPACE_SETTINGS.wSave);
 });
 
-test("同頻空間網址：只列看得到的雲頻道內容、按讚收藏不感興趣、行為紀錄、設定只限超級管理員", async () => {
+test("Line雲端頻道網址：只列看得到的雲頻道內容、按讚收藏不感興趣、行為紀錄、設定只限超級管理員", async () => {
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on" };
   const db = env.DB;
   const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {

@@ -5,7 +5,7 @@ import { typeStmts } from "./item-type.ts";
 
 /**
  * 連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章，系統會不會誤判？」→「是」：確定是影片才歸影片；
- * 「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷呢？」）。檔案下載與 LINE 雲頻道共用（locker_items.link_chk／ftype_lock，item-type.ts）。
+ * 「CANVA 判斷，有沒有辦法也用 cloudflare 雲端瀏覽器判斷呢？」）。檔案下載與 Line雲端頻道共用（locker_items.link_chk／ftype_lock，item-type.ts）。
  * - 網址看得出來的（YouTube、FB 的 /reel/…）直接定；一般網頁＝其他（contract/files.ts 的 linkGuess）。
  * - 社群媒體其他網址：讀網頁公開資訊（og:type／og:video），標明是影片才歸「影片」，讀不到或不是＝「其他」。
  * - Canva：雲端瀏覽器（BROWSER）打開分享頁看：有影片播放器＝影片；多頁橫的＝簡報、多頁直的＝文件；只有一頁＝圖片；打不開（要登入、私人設計）＝其他。

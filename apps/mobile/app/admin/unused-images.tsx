@@ -130,7 +130,7 @@ function FilesTab() {
   return (
     <>
       <AppText variant="headline">① 沒有任何地方在用的檔案</AppText>
-      <AppText variant="caption" tone="muted">課程、檔案總管、LINE 雲頻道、舊版、回收桶都沒有用到的實體檔案。共 {data.blobTotal} 個、{mb(data.blobBytes)}。</AppText>
+      <AppText variant="caption" tone="muted">課程、檔案總管、Line雲端頻道、舊版、回收桶都沒有用到的實體檔案。共 {data.blobTotal} 個、{mb(data.blobBytes)}。</AppText>
       {data.blobs.length ? data.blobs.map((x) => <FileRow key={x.hash} title={x.name || x.mime || "（沒有名稱）"} sub={`${mb(x.bytes)} · ${fmtDay(x.at)}`} onDelete={() => void del("永久刪除這個檔案？", `${x.name || "這個檔案"}（${mb(x.bytes)}）會從雲端儲存真的刪掉，刪了就救不回來。`, `/admin/unused-files?hash=${x.hash}`)} />) : <EmptyState icon="checkmark-circle-outline" title="沒有沒人在用的檔案" />}
       <AppText variant="headline">② 以前多存的一份</AppText>
       <AppText variant="caption" tone="muted">以前課程檔案和檔案總管各存了一份；課程已經改用檔案總管那一份，這些是留下來的舊的那一份（內容還在，刪了不影響任何畫面）。共 {data.legacyTotal} 個、{mb(data.legacyBytes)}。</AppText>

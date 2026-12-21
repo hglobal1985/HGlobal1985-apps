@@ -53,7 +53,7 @@ export type ReelPick = { kind: "course" | "series" | "list"; key: string; title:
 /** 穿插的四格：當月中心課表＋三張 EDM。 */
 export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; title: string; href: string | null; date: string | null };
 
-/** 首頁短影音設定（後台「首頁短影音設定」）＝同頻空間演算法的同一組推薦權重＋短影音專用的幾項。 */
+/** 首頁短影音設定（後台「首頁短影音設定」）＝Line雲端頻道演算法的同一組推薦權重＋短影音專用的幾項。 */
 export type ReelsSettings = SpaceSettings & {
   /** 每支截取幾秒。 */
   clipSec: number;
@@ -63,7 +63,7 @@ export type ReelsSettings = SpaceSettings & {
   gridMode: number;
 };
 export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 60, gridEvery: 8, gridMode: 1 };
-/** 設定頁照這份畫：短影音專用的三項在最前面，其他沿用同頻空間的推薦權重說明。 */
+/** 設定頁照這份畫：短影音專用的三項在最前面，其他沿用Line雲端頻道的推薦權重說明。 */
 export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; label: string; hint: string; unit: string; min: number; max: number }[] = [
   { key: "clipSec", group: "短影音", label: "每支截取幾秒", hint: "從課程影片中間隨機截這麼長的一段播放，播完從頭重播（要手動滑才換下一支）。", unit: "秒", min: 10, max: 600 },
   { key: "gridEvery", group: "短影音", label: "每幾支穿插一組四格", hint: "滑過這麼多支短影音後，穿插一頁四格（為你推薦，或當月課表＋EDM）；0＝不穿插。", unit: "支", min: 0, max: 100 },

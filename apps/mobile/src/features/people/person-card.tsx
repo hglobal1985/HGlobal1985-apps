@@ -173,7 +173,7 @@ function FriendPill({ sub, onLeave }: { sub: string | null; onLeave?: () => void
     </Pressable>
   );
 }
-/** 按讚鈕（膠囊）：線條大拇指＋讚數；按過＝綠色。檔案分享頁與同頻空間共用（杜杜龍 2026-12-21：同頻空間的讚和播放頁同一款）。 */
+/** 按讚鈕（膠囊）：線條大拇指＋讚數；按過＝綠色。檔案分享頁與Line雲端頻道共用（杜杜龍 2026-12-21：Line雲端頻道的讚和播放頁同一款）。 */
 export function LikePill({ st, onPress }: { st: Pick<Channel, "liked" | "likes"> | null; onPress: () => void }) {
   const { c } = useTheme();
   const fg = st?.liked ? c.accent : c.text;
@@ -293,7 +293,7 @@ export function PersonCardBySub({ sub, compact, itemId }: { sub: string; /** 縮
 
 const COMPACT_H = 50;
 /**
- * 分享者頭像模組（檔案分享頁名片與同頻空間共用，杜杜龍 2026-12-21）：有多張照片就輪播（一秒一張、順序隨機，和「認識他」頁同一個元件），
+ * 分享者頭像模組（檔案分享頁名片與Line雲端頻道共用，杜杜龍 2026-12-21）：有多張照片就輪播（一秒一張、順序隨機，和「認識他」頁同一個元件），
  * 沒有照片＝名字第一個字的圓形；右下角年資等級泡泡（level＝null 不顯示，例如不是會員）。要改頭像樣式只改這裡。
  */
 export function SharerAvatar({ name, photos, size, level }: { name: string; photos: string[]; size: number; level: number | null }) {
