@@ -35,6 +35,7 @@ import { minSecText, useMediaDuration } from "./media-duration";
 import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
+import { CoverAiPicker } from "@/features/cover-ai/cover-ai-picker";
 import { LibrarySharerChips, LibraryTagChips, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
 import { BrandSheet, audIcon, audTitle } from "@/features/files/file-sheets";
 import type { FileHome } from "@/api/client";
@@ -79,7 +80,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url" | "tags">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url" | "tags" | "cover">(null);
   const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
   // 檔案總管的檔案（杜杜龍 2026-12-19）：同一頁，多品牌訂閱、版本、哪裡在用；管理的人＝檔案總管的管理員。
   const lib = data.library;
@@ -253,6 +254,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           {lib ? <LibraryMenuRows lib={lib} isLink={it.kind === "link"} canUpload={lockerUploadSupported} open={openLib} onReplace={() => void pickNewVersion()} /> : <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />}
           {/* AI 逐字稿的管理（啟用、取得聲音、重新辨識）：設定完成後瀏覽時不再顯示，要改從這裡進（杜杜龍 2026-12-17）。不能用的保持顯示、灰色。 */}
           <SheetRow leading={<Icon name="document-text-outline" size={22} color={trCan ? c.accent : c.textMuted} />} title="AI 逐字稿" subtitle={trCan ? undefined : data.isUploader || lib ? "只有影片、聲音檔、YouTube 影片可以轉逐字稿" : "只有上傳者本人可以設定"} disabled={!trCan} onPress={() => setSheet("tr")} />
+          {/* AI 挑封面（杜杜龍 2026-12-21：雲頻道的影片也要能 5 選 1）：只有上傳的影片檔能挑；不能用的保持顯示、灰色。 */}
+          <SheetRow leading={<Icon name="images-outline" size={22} color={it.kind === "video" ? c.accent : c.textMuted} />} title="AI 挑封面（5 選 1）" subtitle={it.kind === "video" ? undefined : "只有上傳的影片檔可以挑封面"} disabled={it.kind !== "video"} onPress={() => setSheet("cover")} />
           {/* 更換內容（杜杜龍 2026-12-17）：連結換網址、檔案換成另一個檔案；分享網址、留言、讚都不變。 */}
           {it.kind === "link" ? (
             <SheetRow leading={lead("swap-horizontal-outline")} title={ytId ? "更換 YouTube 連結" : "更換連結"} subtitle="分享網址、留言都不變" onPress={() => setSheet("url")} />
@@ -262,6 +265,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <SheetRow leading={lead("trash-outline", true)} title={lib ? "刪除（丟進回收桶）" : "刪除"} subtitle={lib ? "30 天內可以還原" : undefined} chevron={false} onPress={() => (setSheet(null), void del())} />
           {/* 所有上拉選單一致：底部固定「關閉」鈕。 */}
           <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
+        </BottomSheet>
+      ) : null}
+      {sheet === "cover" ? (
+        <BottomSheet onClose={() => (setSheet(null), reload())}>
+          <AppText variant="headline">AI 挑封面（5 選 1）</AppText>
+          <CoverAiPicker target={`item:${it.id}`} onChanged={reload} />
+          <Button variant="cancel" label="關閉" onPress={() => (setSheet(null), reload())} fullWidth />
         </BottomSheet>
       ) : null}
       {sheet === "tr" ? (

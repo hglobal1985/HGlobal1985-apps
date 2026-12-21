@@ -624,8 +624,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     /^\/cover-ai\/pick$/,
     async (ctx) => {
       // 編輯「5 選 1」：這支影片 AI 挑的候選（教材：這門課的管理者；影片檔：檔案總管管理者）。
-      const target = ctx.url.searchParams.get("target") ?? "";
-      await requireCoverAiEditor(ctx, target);
+      const target = await requireCoverAiEditor(ctx, ctx.url.searchParams.get("target") ?? "");
       const { parseCands } = await import("../core/cover-pick.ts");
       const r = await ctx.db.prepare("SELECT status, chosen, manual, at, note, cands FROM cover_picks WHERE target = ?").bind(target).first<{ status: string; chosen: number; manual: number; at: string; note: string; cands: string }>();
       const out: CoverAiPick = { target, title: "", status: r?.status ?? "", chosen: r?.chosen ?? 0, manual: !!r?.manual, at: r?.at ?? "", note: r?.note ?? "", cands: parseCands(r?.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })) };
@@ -638,8 +637,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 選第幾張（0 起算）：馬上換成那一張當封面，記成「手動選過」（之後全部重挑、排程都不會蓋掉；換影片或剪輯時間才會重挑）。
       const body = await readJson<{ target?: string; index?: number }>(ctx.req);
-      const target = String(body.target ?? "");
-      await requireCoverAiEditor(ctx, target);
+      const target = await requireCoverAiEditor(ctx, String(body.target ?? ""));
       const { parseCands, applyCand } = await import("../core/cover-pick.ts");
       const r = await ctx.db.prepare("SELECT cands FROM cover_picks WHERE target = ?").bind(target).first<{ cands: string }>();
       const cands = parseCands(r?.cands);
@@ -657,8 +655,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 重挑這一支（編輯面板、設定頁最近結果）：在這個請求裡挑完再回。
       const body = await readJson<{ target?: string }>(ctx.req);
-      const target = String(body.target ?? "");
-      await requireCoverAiEditor(ctx, target);
+      const target = await requireCoverAiEditor(ctx, String(body.target ?? ""));
       const cp = await import("../core/cover-pick.ts");
       const job = (await cp.jobFor(ctx.db, target)) ?? fail(404, "not_found", "這支影片不能用 AI 挑封面（不是 YouTube／Mux 影片，或影片檔超過 100MB）");
       const shared: { browser?: { close(): Promise<void> } } = {};
@@ -799,15 +796,29 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
 ];
 
 /** AI 挑封面「5 選 1」的權限：教材＝這門課的管理者；影片檔＝檔案總管管理者。 */
-async function requireCoverAiEditor(ctx: Ctx, target: string): Promise<void> {
+async function requireCoverAiEditor(ctx: Ctx, target: string): Promise<string> {
   if (target.startsWith("lesson:")) {
     await requireLessonManager(ctx, target.slice(7));
-    return;
+    return target;
   }
   if (target.startsWith("blob:")) {
     const { requireFileManager } = await import("../core/files.ts");
     await requireFileManager(ctx);
-    return;
+    return target;
   }
-  fail(400, "invalid_request", "不認得這支影片");
+  if (target.startsWith("item:")) {
+    // LINE 雲頻道／檔案總管的一支影片（杜杜龍 2026-12-21：雲頻道的影片也要能在「設定」裡 5 選 1）：
+    // 能編輯這個檔案的人（雲頻道主人與共同協作者；檔案總管＝管理員）就能挑；挑的是同一份實體檔案（同一份影片全站共用同一組候選）。
+    const it = await ctx.db.prepare("SELECT owner_sub, blob_hash FROM locker_items WHERE id = ?").bind(target.slice(5)).first<{ owner_sub: string; blob_hash: string | null }>();
+    if (!it) fail(404, "not_found", "找不到這個檔案");
+    const [{ FM_OWNER }, { requireFileManager }] = await Promise.all([import("../contract/files.ts"), import("../core/files.ts")]);
+    if (it!.owner_sub === FM_OWNER) await requireFileManager(ctx);
+    else {
+      const { requireLockerEdit } = await import("../core/locker.ts");
+      await requireLockerEdit(ctx, it!.owner_sub);
+    }
+    if (!it!.blob_hash) fail(400, "invalid_request", "這個檔案不是影片，不能挑封面");
+    return `blob:${it!.blob_hash}`;
+  }
+  return fail(400, "invalid_request", "不認得這支影片");
 }
