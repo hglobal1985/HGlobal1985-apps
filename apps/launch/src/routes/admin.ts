@@ -71,8 +71,8 @@ export const adminRoutes: [string, RegExp, Handler][] = [
       const body = await permConfigBody(ctx, s, await readJson<Record<string, unknown>>(ctx.req));
       // 只更新有傳的欄位，其餘保留目前設定。
       const cur = await loadConfig(ctx.db);
-      const bodyApp = (body.app && typeof body.app === "object" ? body.app : {}) as { rec?: object };
-      const next = normalizeConfig({ ...cur, ...body, ribbons: { ...cur.ribbons, ...((body.ribbons as object) ?? {}) }, app: { ...cur.app, ...bodyApp, rec: { ...cur.app.rec, ...(bodyApp.rec ?? {}) } }, share: { ...cur.share, ...((body.share as object) ?? {}) } });
+      const bodyApp = (body.app && typeof body.app === "object" ? body.app : {}) as object;
+      const next = normalizeConfig({ ...cur, ...body, ribbons: { ...cur.ribbons, ...((body.ribbons as object) ?? {}) }, app: { ...cur.app, ...bodyApp }, share: { ...cur.share, ...((body.share as object) ?? {}) } });
       // 食譜短網址前綴改名（杜杜龍 2026-11-26）：新前綴不能撞到網站頁面或別人的短網址；舊前綴自動存成別名，已分享出去的網址照樣打得開。
       if (next.share.recipePrefix !== cur.share.recipePrefix) {
         const np = next.share.recipePrefix;

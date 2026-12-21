@@ -139,7 +139,7 @@ export const FEATURES = {
   center_page: { label: "逛中心專屬頁", hint: "在寰宇大學選一個中心" },
   series_page: { label: "逛系列頁", hint: "在寰宇大學進入一個系列" },
   subscribe: { label: "訂閱中心或系列", hint: "在中心頁或系列頁按訂閱鈴鐺" },
-  broadcast_open: { label: "查看廣播公告", hint: "點中心頁的黃色公告橫條" },
+  broadcast_open: { label: "查看廣播公告", hint: "公告功能已於 2026-12-21 移除，已取得的保留、無法再新取得" },
   notices_filter: { label: "切換通知分類", hint: "通知頁切換全部、審核、訂閱、留言" },
   list_create: { label: "建立我的最愛", hint: "按「加入清單」鈕，新增一份自己的清單" },
   list_add: { label: "加入我的最愛", hint: "把課程、教材、系列或中心加入自己的清單" },

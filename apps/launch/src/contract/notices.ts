@@ -45,7 +45,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   role: { label: "身分與職務", desc: "被指派為審核人員、小編，或職務異動", group: "other", push: true, mail: "now", bridge: "review" },
   course_new: { label: "新課程上架", desc: "訂閱的中心、系列有新課程或清單", group: "course", push: true, mail: "digest", bridge: "subscribe" },
   course_update: { label: "課程更新", desc: "已報名課程有新章節、新教材，或日期地點更新", group: "course", push: true, mail: "digest", bridge: "subscribe" },
-  broadcast: { label: "公告與課表", desc: "訂閱的中心發布廣播公告、課表", group: "course", push: true, mail: "digest", bridge: "subscribe" },
+  // 類型代碼 broadcast 沿用（公告功能已於 2026-12-21 移除，只剩中心課表通知）。
+  broadcast: { label: "中心課表", desc: "訂閱的中心發布每月課表", group: "course", push: true, mail: "digest", bridge: "subscribe" },
   reminder: { label: "上課提醒", desc: "明天開課的提醒（晚上 8 點後）", group: "course", push: true, mail: "now", bridge: "subscribe" },
   // 徽章每天合併一則、不推播（杜杜龍 2026-12-06 第 9 題）。
   badge: { label: "學習徽章", desc: "獲得學習徽章（每天合併一則，不推播）", group: "achievement", push: false, mail: "off", bridge: "achievement" },
