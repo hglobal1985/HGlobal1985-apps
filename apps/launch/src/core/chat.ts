@@ -55,23 +55,32 @@ export const newCode = () => [...crypto.getRandomValues(new Uint8Array(10))].map
 const seen = new Map<string, { sig: string; at: number; code: string }>();
 export const clearChatMemo = () => (seen.clear(), (secMemo = null));
 
-// ---------- 寰宇總部祕書（一個角色；由杜杜龍在後台指定哪位會員擔任） ----------
-let secMemo: { sub: string; name: string; at: number } | null = null;
-/** 目前擔任秘書的會員（沒設定＝空字串）。同一台伺服器 60 秒內不重查。 */
-export async function secretaryOf(db: D1Database): Promise<{ sub: string; name: string }> {
-  if (secMemo && Date.now() - secMemo.at < 60_000) return secMemo;
+// ---------- 寰宇總部祕書（一個角色；由杜杜龍在後台指定哪些會員擔任，可以多位，杜杜龍 2026-12-21） ----------
+export type SecretaryPerson = { sub: string; name: string };
+let secMemo: { list: SecretaryPerson[]; at: number } | null = null;
+/** 目前擔任秘書的所有會員（沒設定＝空清單）。舊格式 {sub,name}（只有一位）也讀得懂。同一台伺服器 60 秒內不重查。 */
+export async function secretariesOf(db: D1Database): Promise<SecretaryPerson[]> {
+  if (secMemo && Date.now() - secMemo.at < 60_000) return secMemo.list;
   const r = await db.prepare("SELECT value FROM chat_settings WHERE key = 'secretary'").first<{ value: string }>();
-  let v: { sub?: unknown; name?: unknown } = {};
+  let v: { sub?: unknown; name?: unknown; list?: unknown } = {};
   try {
     v = r?.value ? (JSON.parse(r.value) as typeof v) : {};
   } catch {
     v = {};
   }
-  secMemo = { sub: typeof v.sub === "string" ? v.sub : "", name: typeof v.name === "string" ? v.name : "", at: Date.now() };
-  return secMemo;
+  const raw = Array.isArray(v.list) ? (v.list as { sub?: unknown; name?: unknown }[]) : [v];
+  const list = raw.filter((x) => x && typeof x.sub === "string" && x.sub).map((x) => ({ sub: x.sub as string, name: typeof x.name === "string" ? x.name : "" }));
+  secMemo = { list, at: Date.now() };
+  return list;
 }
-export async function setSecretary(db: D1Database, sub: string, name: string): Promise<void> {
-  await db.prepare("INSERT INTO chat_settings (key, value) VALUES ('secretary', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ sub, name })).run();
+/** 這位會員是不是目前擔任秘書的其中一位。 */
+export async function isSecretary(db: D1Database, sub: string): Promise<boolean> {
+  return !!sub && (await secretariesOf(db)).some((x) => x.sub === sub);
+}
+export async function setSecretaries(db: D1Database, list: SecretaryPerson[]): Promise<void> {
+  const seen = new Set<string>();
+  const clean = list.filter((x) => x.sub && !x.sub.startsWith("@") && !seen.has(x.sub) && (seen.add(x.sub), true)).slice(0, 20);
+  await db.prepare("INSERT INTO chat_settings (key, value) VALUES ('secretary', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ list: clean })).run();
   secMemo = null;
 }
 /** 用「秘書」這個角色的身分看清單、回訊息（只有目前擔任秘書的會員可以）。 */
@@ -283,7 +292,7 @@ const myRow = async (db: D1Database, sub: string, convId: number) => (await db.p
 type MsgRow = { seq: number; by_sub: string; kind: ChatMsgKind; body: string; ref: string | null; at: string; meta?: string | null };
 /** 訊息＋它的檔案編號（傳送者 LINE雲頻道裡的檔案；網址層再換成可以看的檔案資料，不直接給前端）。 */
 export type ChatMsgRef = ChatMsg & { ref?: string };
-const metaOf = (m: string | null | undefined): { reply?: ChatReply; recalled?: string; bc?: number } => {
+const metaOf = (m: string | null | undefined): { reply?: ChatReply; recalled?: string; bc?: number; by?: string; name?: string } => {
   try {
     return m ? JSON.parse(m) : {};
   } catch {
@@ -294,7 +303,9 @@ const metaOf = (m: string | null | undefined): { reply?: ChatReply; recalled?: s
 const toMsg = (r: MsgRow, me: string): ChatMsgRef => {
   const m = metaOf(r.meta);
   if (m.recalled) return { seq: r.seq, mine: r.by_sub === me, kind: "text", body: "", at: r.at, recalled: true };
-  return { seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}), ...(m.reply ? { reply: m.reply } : {}) };
+  // 多位秘書共用同一個聊天（杜杜龍 2026-12-21）：用秘書身分看時，秘書送出的訊息標出實際是哪一位傳的；會員那邊看不到。
+  const by = me === CHAT_SECRETARY && r.by_sub === CHAT_SECRETARY && typeof m.name === "string" && m.name ? { by: m.name.slice(0, 50) } : {};
+  return { seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}), ...(m.reply ? { reply: m.reply } : {}), ...by };
 };
 
 /**

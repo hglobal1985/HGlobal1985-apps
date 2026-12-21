@@ -61,6 +61,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
   const meta = (
     <View style={{ alignSelf: "stretch", alignItems: m.mine ? "flex-end" : "flex-start", justifyContent: "flex-end", paddingBottom: 2 }}>
       {shareBtn ? <View style={{ flex: 1, justifyContent: "center", paddingVertical: 6 }}>{shareBtn}</View> : null}
+      {/* 多位秘書共用秘書信箱（杜杜龍 2026-12-21）：秘書彼此看得到這則是哪一位傳的；會員那邊後端不給，看不到。 */}
+      {m.by ? <Text numberOfLines={1} style={{ fontSize: 11, color: cc.meta, fontWeight: "700", maxWidth: 72 }}>{m.by}</Text> : null}
       {m.mine && read ? <Text style={{ fontSize: 11, color: cc.meta }}>已讀</Text> : null}
       <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
     </View>

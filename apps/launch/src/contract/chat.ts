@@ -30,7 +30,7 @@ export type ChatFile = { kind: "image" | "video" | "file"; name: string; mime: s
 /** 回覆的是哪一則（送出當下的快照：誰傳的、內容預覽）。 */
 export type ChatReply = { seq: number; name: string; text: string };
 /** recalled＝傳送者收回了（畫面顯示「已收回訊息」；資料庫原文永久保留）。 */
-export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean; /** 聯絡人名片的那位會員（頭像、名字、中心、獎銜即時讀，不是傳送當下的快照；讀不到＝只有 body 的名字）。 */ contact?: ChatPerson };
+export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: string; at: string; file?: ChatFile; reply?: ChatReply; recalled?: boolean; /** 秘書信箱裡（多位秘書共用）：秘書送出的這則實際是哪一位傳的；會員看不到。 */ by?: string; /** 聯絡人名片的那位會員（頭像、名字、中心、獎銜即時讀，不是傳送當下的快照；讀不到＝只有 body 的名字）。 */ contact?: ChatPerson };
 /** 連結預覽（標題、預覽圖網址、網域）。 */
 export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
 /** 「寰宇總部祕書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
@@ -38,6 +38,8 @@ export const CHAT_SECRETARY = "@secretary";
 export const CHAT_SECRETARY_NAME = "寰宇總部祕書";
 /** 後台「聊天秘書」設定頁。 */
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
+/** 後台「聊天秘書」：可以多位（杜杜龍 2026-12-21），共用同一個秘書信箱。 */
+export type ChatSecretaries = { secretaries: ChatSecretaryInfo[] };
 export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
 export type ChatFriends = { me: { code: string; /** 加好友網址用的會員編號代碼（TW9475831，夫妻 TW9475831-1；杜杜龍 2026-12-18）。沒有可用編號＝null，畫面先請他填。 */ publicCode?: string | null; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 
