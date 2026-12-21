@@ -775,6 +775,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const transcribeQ = media && isUp && viewer ? await transcribeQuota(ctx.env, ctx.db, viewer.sub).catch(() => undefined) : undefined;
       const code = it.share_code ? ownerCode : null;
       const item = await toItem(ctx.env, it);
+      // 簡報頁數（分享文字寫「簡報X頁」用；杜杜龍 2026-12-21，讀得到才有）。
+      const pagesNow = Number((await ctx.db.prepare("SELECT pages FROM file_meta WHERE item_id = ?").bind(it.id).first<{ pages: number }>().catch(() => null))?.pages ?? 0);
+      if (pagesNow > 0) item.pages = pagesNow;
       // 雲端瀏覽器已照原本排版畫好第一頁（杜杜龍 2026-12-19「只有這份是真正的圖檔」）：檔案頁直接顯示這張封面，不再現場讀檔重畫。
       if (it.blob_hash && it.thumb_key && it.kind !== "video" && (await ctx.db.prepare("SELECT cover_srv FROM file_blobs WHERE hash = ?").bind(it.blob_hash).first<{ cover_srv: number }>().catch(() => null))?.cover_srv === 1) item.coverReady = true;
       // 連結的分類怎麼來的（能編輯的人看；兩邊同一套）。

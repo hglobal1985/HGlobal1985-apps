@@ -163,7 +163,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   assert.match(replies.at(-1)![0]!.text!, /只有傳這張照片的 LINE 帳號/);
   await hook([tap("U1", pub.data)]);
   last = replies.at(-1)!;
-  assert.match(last[0]!.text!, /^台北中心活動EDM與課表\n\n按此開啟網址 👉\nhttps?:\/\/\S+$/, "純文字＝和 App 中心頁邀請分享同一個格式（杜杜龍 2026-12-20）");
+  assert.match(last[0]!.text!, /^台北中心活動EDM與課表\n\n按此開啟 👉\nhttps?:\/\/\S+$/, "純文字＝和 App 中心頁邀請分享同一個格式（杜杜龍 2026-12-20）");
   assert.match(JSON.stringify(last[1]), /✅ 已上架.*✅ 台北中心 2027 年 1 月課表/, "按鈕卡片寫上架了什麼");
   const row = await db.prepare("SELECT image_key AS k FROM center_schedules WHERE center_key = '台北中心' AND ym = '2027-01'").first<{ k: string }>();
   assert.notEqual(row!.k, "schedule/old.jpg");
@@ -224,7 +224,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   aiText = "風景照";
   await hook([img("U1", "e2")]);
   last = replies.at(-1)!;
-  assert.match(last[0]!.text!, /^台北中心活動EDM與課表\n\n按此開啟網址 👉\n/);
+  assert.match(last[0]!.text!, /^台北中心活動EDM與課表\n\n按此開啟 👉\n/);
   assert.match(JSON.stringify(last[1]), new RegExp(`✅ 已上架 \\| 台北中心.*台北中心 ${Number(ym.slice(0, 4))} 年 ${Number(ym.slice(5))} 月課表`));
   assert.ok(await db.prepare("SELECT 1 FROM center_schedules WHERE center_key = '台北中心' AND ym = ?").bind(ym).first(), "直接覆蓋選好的月份");
   // 上架完就結束：再傳一張回到一般儲存櫃回覆

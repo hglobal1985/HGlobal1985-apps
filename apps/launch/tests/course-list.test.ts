@@ -66,8 +66,8 @@ test("分享文字統一格式（杜杜龍 2026-12-12）：系列 - 卡片 - 區
   const { shareMessage, shareTitleLine, shareSeries, DEFAULT_SHARE_SETTINGS: d } = await import("../src/contract.ts");
   const { normalizeShare } = await import("../src/ui-config.ts");
   const url = "https://learn.test/course/48?3";
-  assert.equal(shareMessage(d, url, ["安麗表揚大會", "2026年安麗傑出創業者表揚大會", "高雄場", "新科創辦人鑽石"]), `安麗表揚大會 - 2026年安麗傑出創業者表揚大會 - 高雄場 - 新科創辦人鑽石（寰宇行動大學）\n\n按此開啟網址 👉\n${url}`);
-  assert.equal(shareTitleLine(d, ["王老師小線對焦", "王老師小線對焦", "", null, "2026年12月7日"]), "王老師小線對焦 - 2026年12月7日（寰宇行動大學）", "系列與卡片同名只寫一次、空白略過");
+  assert.equal(shareMessage(d, url, ["安麗表揚大會", "2026年安麗傑出創業者表揚大會", "高雄場", "新科創辦人鑽石"]), `安麗表揚大會 - 2026年安麗傑出創業者表揚大會 - 高雄場 - 新科創辦人鑽石\n\n按此開啟 👉\n${url}`);
+  assert.equal(shareTitleLine(d, ["王老師小線對焦", "王老師小線對焦", "", null, "2026年12月7日"]), "王老師小線對焦 - 2026年12月7日", "系列與卡片同名只寫一次、空白略過");
   assert.equal(shareTitleLine(d, []), "寰宇行動大學", "沒有任何名稱＝emptyLine");
   assert.equal(shareSeries("未分類"), "", "未分類不列");
   const s = normalizeShare({ shareLine: "【寰宇】", nameSeparator: "｜", emptyLine: " " });

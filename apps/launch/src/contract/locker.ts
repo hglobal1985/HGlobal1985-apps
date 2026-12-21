@@ -114,6 +114,8 @@ export type LockerItem = {
   takenAt?: string;
   /** AI 讀出的圖上文字（最多 400 字）。 */
   text?: string;
+  /** 簡報／文件頁數（讀得到才有；分享文字「簡報X頁」用，杜杜龍 2026-12-21）。 */
+  pages?: number;
 };
 export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 誰看得到（五種之一）。 */ level: LockerLevel; /** 「聊天檔案」資料夾：固定私密、不能改權限、不能刪除（杜杜龍 2026-12-18）。 */ chat?: boolean; };
 export type LockerMember = { sub: string; name: string; avatar: string };

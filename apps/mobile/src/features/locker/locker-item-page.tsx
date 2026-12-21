@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, api, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
@@ -159,6 +159,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         shareTitle={it.name}
         path={href}
         shareParts={[it.name.replace(/\.txt$/i, "")]}
+        shareMedia={lockerShareMedia(it)}
         addToList={{ kind: "locker", ref: it.id }}
         backTo={lib ? "/files" : shareMode ? "/" : lockerHref(it.ownerSub, linkToken)}
         inviteFallback={data.uploaderInvite}

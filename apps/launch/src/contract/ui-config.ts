@@ -158,6 +158,14 @@ export type ShareSettings = {
   fallbackDescription: string;
   /** 邀請特定會員擔任課程審核人員（24 小時有效的邀請網址）：可用 {課程名稱}；後面接 linkLead 與邀請網址。 */
   reviewerInviteText: string;
+  /** 分享文字最前面的「類型＋長度＋圖示」（杜杜龍 2026-12-21，例：「短片4分鐘 🎞️ 標題」）：關掉＝不加。 */
+  typeLead: boolean;
+  /** 類型開頭的格式：{類型}＝類型名稱、{長度}＝4分鐘／1小時5分／12頁（沒有就空白）、{圖示}＝emoji。 */
+  typeLeadFormat: string;
+  /** 幾分鐘以下算「短片」（含；超過就是「影片」）。 */
+  shortMaxMin: number;
+  /** 各類型的名稱與圖示（只能用 emoji）。 */
+  shareTypes: Record<ShareTypeKey, { label: string; emoji: string }>;
   /** 中心頁「邀請」分享與 LINE 上架中心 EDM／課表後回覆的第一行（杜杜龍 2026-12-20，兩邊同一份）：{中心} 會換成中心名稱。 */
   centerShareLine: string;
   /** 食譜短網址的路徑前綴（杜杜龍 2026-11-26）：網址＝/前綴/流水號（例：/icook/001）。只能小寫英文與連字號、不可含數字（含數字的開頭是會員編號的清單網址）。 */
@@ -170,10 +178,10 @@ export type ShareSettings = {
   recipeUploaderText: string;
 };
 export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
-  shareLine: "{名稱}（寰宇行動大學）",
+  shareLine: "{名稱}",
   nameSeparator: " - ",
   emptyLine: "寰宇行動大學",
-  linkLead: "按此開啟網址 👉",
+  linkLead: "按此開啟 👉",
   siteName: "寰宇行動大學",
   titleSeparator: " | ",
   titleBadge: "🎓",
@@ -187,6 +195,10 @@ export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
   recipeText: "更多食譜按這裡 👉 {網址}",
   recipeUploaderText: "食譜上傳：{姓名} {中心}",
   centerShareLine: "{中心}活動EDM與課表",
+  typeLead: true,
+  typeLeadFormat: "{類型}{長度} {圖示}",
+  shortMaxMin: 15,
+  shareTypes: { video: { label: "影片", emoji: "🎬" }, short: { label: "短片", emoji: "🎞️" }, audio: { label: "音檔", emoji: "🎧" }, slides: { label: "簡報", emoji: "📊" }, link: { label: "連結", emoji: "🔗" }, article: { label: "文章", emoji: "📝" }, file: { label: "檔案", emoji: "📄" }, photo: { label: "照片", emoji: "📷" } },
   reviewerInviteText: "邀請你擔任「{課程名稱}」的報名審核人員。請在 24 小時內點開下方網址並登入寰宇行動大學，按「接受」後就能審核這門課的報名。",
 };
 
@@ -214,8 +226,82 @@ export function shareTitleLine(s: ShareSettings, parts: ShareParts = []): string
 /**
  * 組出分享選單的文字（杜杜龍 2026-12-12 統一成一種）：第一行（系列 - 卡片 - 區塊 - 教材（寰宇行動大學））、空一行、引導文字、網址。
  */
-export function shareMessage(s: ShareSettings, url: string, parts: ShareParts = []): string {
-  return `${shareTitleLine(s, parts)}\n\n${s.linkLead}\n${url}`;
+export function shareMessage(s: ShareSettings, url: string, parts: ShareParts = [], media?: ShareMedia | null): string {
+  return `${shareTypeLead(s, media)}${shareTitleLine(s, parts)}\n\n${s.linkLead}\n${url}`;
+}
+
+/**
+ * 分享文字的「類型開頭」（杜杜龍 2026-12-21）：「短片4分鐘 🎞️ 」放在標題最前面（格式、名稱、圖示、短片分界在「設定 › 分享預設值」）。
+ * 類型：影片（超過 shortMaxMin 分鐘）、短片（shortMaxMin 分鐘以下）、音檔、簡報（含 PowerPoint、Keynote、Google 簡報、Canva）、連結、文章（純文字 txt）、檔案（其他）、照片。
+ * 長度：影音寫分鐘（不寫秒；滿 1 小時寫「X小時Y分」）；簡報讀得到頁數寫「X頁」；其他不寫。
+ */
+export const SHARE_TYPE_KEYS = ["video", "short", "audio", "slides", "link", "article", "file", "photo"] as const;
+export type ShareTypeKey = (typeof SHARE_TYPE_KEYS)[number];
+export const SHARE_TYPE_RULES: Record<ShareTypeKey, string> = {
+  video: "影片長度超過「短片分界」（預設 15 分鐘）；寫長度",
+  short: "影片長度在「短片分界」以下（含）；寫長度",
+  audio: "聲音檔（mp3、m4a…）；寫長度",
+  slides: "PowerPoint、Keynote、Google 雲端簡報、Canva 連結；讀得到頁數就寫「X頁」",
+  link: "其他網址（網頁、FB、IG、iShare…）",
+  article: "純文字（txt）",
+  file: "其他檔案（PDF、Word、Excel、壓縮檔…）",
+  photo: "照片、圖片（另外補的類別）",
+};
+/** 要加類型開頭的東西：kind＝類型（影片／短片由 seconds 判斷，傳 "video" 即可）、seconds＝影音長度、pages＝簡報頁數。 */
+export type ShareMedia = { kind: "video" | "audio" | "slides" | "link" | "article" | "file" | "photo"; seconds?: number | null; pages?: number | null };
+/** 影音長度：不到 1 小時「X分鐘」、滿 1 小時「X小時Y分」（整點「X小時」）；不寫秒，不滿 1 分鐘算 1 分鐘。 */
+export function shareDurationText(seconds: number): string {
+  const min = Math.max(1, Math.floor(seconds / 60));
+  if (min < 60) return `${min}分鐘`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return m ? `${h}小時${m}分` : `${h}小時`;
+}
+export function shareTypeLead(s: ShareSettings, media?: ShareMedia | null): string {
+  if (!s.typeLead || !media) return "";
+  const secs = media.seconds && media.seconds > 0 ? media.seconds : 0;
+  const key: ShareTypeKey = media.kind === "video" ? (secs && Math.floor(secs / 60) <= s.shortMaxMin ? "short" : "video") : media.kind;
+  const t = s.shareTypes[key];
+  const len = media.kind === "video" || media.kind === "audio" ? (secs ? shareDurationText(secs) : "") : media.kind === "slides" && media.pages && media.pages > 0 ? `${media.pages}頁` : "";
+  const out = s.typeLeadFormat.replaceAll("{類型}", t.label).replaceAll("{長度}", len).replaceAll("{圖示}", t.emoji).replace(/\s+/g, " ").trim();
+  return out ? `${out} ` : "";
+}
+/** 教材 → 分享類型與長度（影片／音檔照分段或分鐘數；其他教材照連結類型）。 */
+export function lessonShareMedia(l: { kind?: string; minutes?: number; start?: number | null; end?: number | null; linkType?: string; fileMedia?: "video" | "audio"; section?: boolean }): ShareMedia | null {
+  if (l.section) return null;
+  const seconds = l.start != null && l.end != null && l.end > l.start ? l.end - l.start : (l.minutes ?? 0) * 60;
+  const t = l.linkType;
+  if (!t || t === "youtube" || t === "vimeo") return { kind: l.kind === "audio" ? "audio" : "video", seconds };
+  if (l.fileMedia) return { kind: l.fileMedia, seconds };
+  if (t === "ppt" || t === "canva" || t === "google_slides") return { kind: "slides" };
+  if (t === "text") return { kind: "article" };
+  if (t === "image") return { kind: "photo" };
+  if (t === "pdf" || t === "word" || t === "excel" || t === "zip" || t === "file") return { kind: "file" };
+  return { kind: "link" };
+}
+/** 雲頻道（儲存櫃）的檔案 → 分享類型與長度。 */
+export function lockerShareMedia(it: { kind: string; name: string; url?: string; durationSec?: number; ftype?: string; pages?: number }): ShareMedia {
+  const pages = it.pages && it.pages > 0 ? it.pages : null;
+  if (it.kind === "link") {
+    const k = shareKindOfName(it.url ?? "", true);
+    return k === "link" && it.ftype === "video" ? { kind: "video", seconds: it.durationSec } : { kind: k, pages };
+  }
+  if (it.kind === "image") return { kind: "photo" };
+  if (it.kind === "video") return { kind: "video", seconds: it.durationSec };
+  const k = it.ftype === "audio" ? "audio" : it.ftype === "slide" ? "slides" : shareKindOfName(it.name);
+  return { kind: k, seconds: k === "audio" || k === "video" ? it.durationSec : null, pages: k === "slides" ? pages : null };
+}
+/** 檔名或網址 → 分享類型（簡報、文章、照片、影片、音檔、其他檔案；網址另外看是不是 Google 簡報／Canva）。 */
+export function shareKindOfName(name: string, isLink = false): ShareMedia["kind"] {
+  const n = name.toLowerCase();
+  if (isLink) return /docs\.google\.com\/presentation|canva\.com|canva\.link/.test(n) ? "slides" : /\.(ppt|pptx|key|odp)(\?|#|$)/.test(n) ? "slides" : "link";
+  const ext = /\.([a-z0-9]{1,8})$/.exec(n)?.[1] ?? "";
+  if (["ppt", "pptx", "pps", "ppsx", "key", "odp"].includes(ext)) return "slides";
+  if (ext === "txt") return "article";
+  if (["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif", "bmp"].includes(ext)) return "photo";
+  if (["mp4", "mov", "m4v", "webm", "avi", "mkv", "3gp"].includes(ext)) return "video";
+  if (["mp3", "m4a", "aac", "wav", "ogg", "flac", "amr", "opus"].includes(ext)) return "audio";
+  return "file";
 }
 
 /** 中心頁的分享文字（App「邀請」的分享鈕、LINE 上架後的回覆共用這一個，不可另寫；杜杜龍 2026-12-20）：第一行、空一行、引導文字、網址。 */
@@ -250,7 +336,7 @@ export function lessonShareLine(courseTitle: string, lessonTitle: string, sharer
   return names.join(LESSON_SHARE_SEP);
 }
 /** 教材分享選單的整段文字：第一行（lessonShareLine）、空一行、引導文字、網址。 */
-export const lessonShareMessage = (s: ShareSettings, url: string, line: string): string => `${line || s.emptyLine}\n\n${s.linkLead}\n${url}`;
+export const lessonShareMessage = (s: ShareSettings, url: string, line: string, media?: ShareMedia | null): string => `${shareTypeLead(s, media)}${line || s.emptyLine}\n\n${s.linkLead}\n${url}`;
 
 /** 首頁「推薦課程」的規則。 */
 export type RecommendRules = {

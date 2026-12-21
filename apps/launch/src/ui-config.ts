@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, SHARE_TYPE_KEYS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -50,13 +50,14 @@ export function normalizeShare(raw: unknown): ShareSettings {
   };
   return {
     shareLine: (() => {
-      const t = str(r.shareLine, d.shareLine, 100);
+      // 舊預設「{名稱}（寰宇行動大學）」2026-12-21 起拿掉括弧（杜杜龍）：存過舊預設的一起換成新的
+      const t = str(r.shareLine === "{名稱}（寰宇行動大學）" ? d.shareLine : r.shareLine, d.shareLine, 100);
       return t.includes("{名稱}") ? t : `{名稱}${t}`;
     })(),
     // 分隔符號前後的空白要保留，所以不 trim。
     nameSeparator: typeof r.nameSeparator === "string" && r.nameSeparator.length <= 10 && r.nameSeparator.trim() ? r.nameSeparator : d.nameSeparator,
     emptyLine: str(r.emptyLine, d.emptyLine, 100),
-    linkLead: str(r.linkLead, d.linkLead, 60),
+    linkLead: str(r.linkLead === "按此開啟網址 👉" ? d.linkLead : r.linkLead, d.linkLead, 60), // 舊預設 2026-12-21 改「按此開啟 👉」
     siteName: str(r.siteName, d.siteName, 30),
     // 分隔符號前後的空白要保留（例如「 | 」），所以不 trim。
     titleSeparator: typeof r.titleSeparator === "string" && r.titleSeparator.length <= 10 && r.titleSeparator.trim() ? r.titleSeparator : d.titleSeparator,
@@ -67,6 +68,21 @@ export function normalizeShare(raw: unknown): ShareSettings {
     hqName: str(r.hqName, d.hqName, 30),
     fallbackDescription: str(r.fallbackDescription, d.fallbackDescription, 100, true),
     reviewerInviteText: str(r.reviewerInviteText, d.reviewerInviteText, 300),
+    typeLead: typeof r.typeLead === "boolean" ? r.typeLead : d.typeLead,
+    typeLeadFormat: (() => {
+      const t = str(r.typeLeadFormat, d.typeLeadFormat, 40);
+      return t.includes("{類型}") || t.includes("{圖示}") ? t : d.typeLeadFormat;
+    })(),
+    shortMaxMin: typeof r.shortMaxMin === "number" && Number.isFinite(r.shortMaxMin) ? Math.min(180, Math.max(1, Math.round(r.shortMaxMin))) : d.shortMaxMin,
+    shareTypes: Object.fromEntries(
+      SHARE_TYPE_KEYS.map((k) => {
+        const v = ((r.shareTypes && typeof r.shareTypes === "object" ? (r.shareTypes as Record<string, unknown>)[k] : null) ?? {}) as Record<string, unknown>;
+        const emoji = typeof v.emoji === "string" ? v.emoji.trim().slice(0, 8) : "";
+        // 圖示只能是 emoji（杜杜龍 2026-12-21）：不能有一般文字、數字、英文
+        const okEmoji = emoji && /\p{Extended_Pictographic}/u.test(emoji) && !/[\p{L}\p{N}]/u.test(emoji.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, ""));
+        return [k, { label: str(v.label, d.shareTypes[k].label, 8), emoji: okEmoji ? emoji : d.shareTypes[k].emoji }];
+      }),
+    ) as ShareSettings["shareTypes"],
     centerShareLine: (() => {
       const t = str(r.centerShareLine, d.centerShareLine, 100);
       return t.includes("{中心}") ? t : `{中心}${t}`;
