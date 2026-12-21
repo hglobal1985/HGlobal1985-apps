@@ -357,10 +357,10 @@ export type AppSettings = {
   videoMaxSec: number;
   /** 所有上傳圖片存進雲端時統一轉成的格式（杜杜龍 2026-11-20；預設 JPEG，相容性最好）。 */
   storeFormat: "jpeg" | "webp" | "avif";
-  /** 相簿照片的獨立存檔格式與畫質（杜杜龍 2026-11-25，先在「成交百寶箱」試行；通過後才全站）。albumScope：off＝不啟用、treasure＝只有成交百寶箱、all＝全部相簿。 */
+  /** 相簿照片的獨立存檔格式與畫質（杜杜龍 2026-11-25）。albumScope：off＝不啟用、all＝全部相簿。 */
   albumFormat: "jpeg" | "webp" | "avif";
   albumQuality: number;
-  albumScope: "off" | "treasure" | "all";
+  albumScope: "off" | "all";
   /**
    * Line儲存櫃專屬設定（杜杜龍 2026-12-11，在「設定 › Line儲存櫃」調整，只對 Line儲存櫃生效）：
    * lockerMinRank＝幾級以上的會員可以擁有儲存櫃（預設 3%，杜杜龍 2026-12-16 下修）；照片的存檔格式、畫質、長邊上限（伺服器收到就壓）；
@@ -467,7 +467,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   storeFormat: "jpeg",
   albumFormat: "avif",
   albumQuality: 60,
-  albumScope: "treasure",
+  albumScope: "all",
   lockerMinRank: "Percent_3", // 杜杜龍 2026-12-16 下修：3% 以上就可以用（3%～未滿15% 1GB）
   meQuickAll: ["learning", "lists", "locker", "card"],
   meQuickAmway: ["locker", "lists", "learning", "invite"],

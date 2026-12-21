@@ -150,7 +150,7 @@ export function AiProgressPanel({ data, reload, jobs, setJobs, dirty }: { data: 
       </Fold>
       {jobs ? <JobOrder jobs={jobs} setJobs={setJobs} dirty={dirty} reload={reload} /> : null}
       <PackCard title="中心 EDM 文字辨識" rule="只辨識中心 EDM；套用「欄位格式範本」，可被文字搜尋。" pack={data.ocr} />
-      <PackCard title="相簿場景辨識" rule="辨識其他相簿（例如成交百寶箱）與「食譜」專區的照片；認出行為、場景、物品，搜尋時分類標籤＝「場景」，食譜搜尋也會比對這些標籤。" pack={data.scene} />
+      <PackCard title="相簿場景辨識" rule="辨識其他相簿與「食譜」專區的照片；認出行為、場景、物品，搜尋時分類標籤＝「場景」，食譜搜尋也會比對這些標籤。" pack={data.scene} />
       <PackCard title="相簿照片文字辨識（OCR）" rule="只辨識相簿（區塊）照片，不含食譜照片（食譜只做場景辨識、不做文字辨識）；讀出照片裡的文字（招牌、白板、包裝…），相簿搜尋與場景搜尋都能用文字找到。可在「搜尋與 AI 設定」開關。" pack={data.photoOcr ?? { total: 0, done: 0, failed: 0, pending: 0, groups: [] }} />
       <PackCard title="Line儲存櫃的活動海報" rule="只辨識會員「用 LINE 傳進儲存櫃」的照片（在行動大學上傳的不辨識）；讀出海報文字與活動日期，儲存櫃搜尋找得到，中心管理者可一鍵放到中心 EDM。開關在上方「辨識優先順序與開關」。" pack={data.locker ?? { total: 0, done: 0, failed: 0, pending: 0, groups: [] }} />
       <PackCard title="Line儲存櫃的日期浮水印" rule={`儲存櫃的照片（沒有拍攝日期的）與影片：AI 只看畫面下方一小塊，讀出手機自動加的日期浮水印，當成縮圖日期（影片只擷取一張畫面，不讀整支影片）。已檢查完算完成；其中讀到日期的有 ${data.stamp?.found ?? 0} 個。開關在上方「辨識優先順序與開關」。`} pack={data.stamp ?? { total: 0, done: 0, failed: 0, pending: 0, groups: [] }} />

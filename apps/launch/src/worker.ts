@@ -4,7 +4,6 @@ import { syncAutoShorts } from "./core/short-rules.ts";
 import { revokeLegacyDriveLink } from "./material-files.ts";
 import { pruneAuditLog, pruneNotifications } from "./audit-retention.ts";
 import { ensureBrandCards } from "./brand-cards.ts";
-import { ensureTreasureLinks } from "./treasure-box.ts";
 import { migrateFilePhotos } from "./block-photos.ts";
 import { runAiBatch } from "./ai-batch.ts";
 import { runRecompress } from "./recompress.ts";
@@ -137,7 +136,6 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./schedule-reminders.ts").then((m) => m.scheduleReminders(env)).catch((e) => console.error("schedule reminders", e instanceof Error ? e.message : "error")); // 課表上傳提醒（杜杜龍 2026-12-08）
         await processWeeklySyncs(env).catch((e) => console.error("weekly syncs", e instanceof Error ? e.message : "error")); // 每週自動同步 YouTube 清單與雲端資料夾（杜杜龍 2026-11-26）
         await ensureBrandCards(env).catch((e) => console.error("brand cards", e instanceof Error ? e.message : "error"));
-        await ensureTreasureLinks(env).catch((e) => console.error("treasure links", e instanceof Error ? e.message : "error")); // 成交百寶箱 ↔ 品牌館（杜杜龍 2026-11-24）
         await migrateFilePhotos(env).catch((e) => console.error("block photos", e instanceof Error ? e.message : "error")); // 區塊裡以教材檔案上傳的圖片 → 相簿（杜杜龍 2026-11-24）
         await runRecompress(env, env.DB).catch((e) => console.error("recompress", e instanceof Error ? e.message : "error")); // 舊照片重新壓縮（杜杜龍 2026-11-25，設定頁按「開始」才會跑）
         await import("./schedule-convert.ts").then((m) => m.convertSchedules(env)).catch((e) => console.error("schedule convert", e instanceof Error ? e.message : "error")); // 舊的 JPEG／PNG 課表自動轉成相簿存檔格式（杜杜龍 2026-12-09）
