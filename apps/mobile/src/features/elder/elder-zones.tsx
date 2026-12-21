@@ -19,7 +19,7 @@ import { cardInCenter, isHqCenter } from "@/features/courses/center-list-ids";
 
 /**
  * 至尊模式「課程」頁的四大分類（杜杜龍 2026-11-24，選定 D 款：一欄四張大卡）。
- * 分類與超派模式課程頁的四個區塊一致、順序一致：寰宇課程活動、寰宇教育中心、安麗官方資源、安麗品牌館。
+ * 分類與超派模式課程頁的四個區塊一致、順序一致：寰宇課程、寰宇教育中心、安麗官方資源、安麗品牌館。
  * 歸類：教育中心＝centerCourse；其餘看課程的 zone（hglobal／amway_material／amway_brand）。
  * 顏色與 courses-view.tsx 的 ZONE_PALETTE 相同（綠、紅、黃、藍）；改那邊的顏色這裡要一起改。
  */
@@ -27,7 +27,7 @@ export type ElderZone = "hglobal" | "centers" | "amway_material" | "amway_brand"
 
 export type ElderZoneDef = { id: ElderZone; label: string; icon: "library" | "business" | "folder-open" | "pricetag" | "images" | "clipboard" | "crown" | "restaurant"; unit: string };
 export const ELDER_ZONES: ElderZoneDef[] = [
-  { id: "hglobal", label: "寰宇課程活動", icon: "library", unit: "項教材" },
+  { id: "hglobal", label: "寰宇課程", icon: "library", unit: "項教材" },
   { id: "centers", label: "寰宇教育中心", icon: "business", unit: "項教材" },
   { id: "amway_material", label: "安麗官方資源", icon: "folder-open", unit: "項教材" },
   { id: "amway_brand", label: "安麗品牌館", icon: "pricetag", unit: "項教材" },
@@ -59,7 +59,7 @@ const PALETTE: Record<ElderZone, Record<"light" | "dark", { bg: string; fg: stri
 export function useZoneLook(zone: ElderZone) {
   const { c, scheme } = useTheme();
   const p = PALETTE[zone][scheme];
-  return { bg: p?.bg ?? (scheme === "light" ? "#E4EFE6" : c.accentSoft), fg: p?.fg ?? (scheme === "light" ? "#2E8B4A" : "#3A9455") }; // 寰宇課程活動：淺色提亮的綠（杜杜龍 2026-12-06），深色用主題色
+  return { bg: p?.bg ?? (scheme === "light" ? "#E4EFE6" : c.accentSoft), fg: p?.fg ?? (scheme === "light" ? "#2E8B4A" : "#3A9455") }; // 寰宇課程：淺色提亮的綠（杜杜龍 2026-12-06），深色用主題色
 }
 
 /** 標題強制單行、依容器寬度與字數自動縮字（杜杜龍 2026-11-24）：畫字時會再乘「平板倍數 × 至尊倍數」，所以在放大前的尺寸上算。 */
@@ -120,7 +120,7 @@ export function ElderZoneHeader({ zone, sub, onBack, right }: { zone: ElderZoneD
 
 /**
  * 分類裡面的項目，內容與排序跟超派模式課程頁完全一致（杜杜龍 2026-11-24 回報：除了安麗品牌館，其餘三區點進去的內容不一致）：
- * - 寰宇課程活動／安麗官方資源／安麗品牌館＝「系列」小卡（同系列合成一張，沒有系列的課自己一張；沿用 groupBySeries、系列顯示設定、手動排序）。
+ * - 寰宇課程／安麗官方資源／安麗品牌館＝「系列」小卡（同系列合成一張，沒有系列的課自己一張；沿用 groupBySeries、系列顯示設定、手動排序）。
  * - 寰宇教育中心＝各「中心」（依教材總數多到少，「安麗公司」不列）。
  * 每個項目的數字＝教材總數（materialCount 加總）。點系列／中心再往下一層列出裡面的課程（只有一門課就直接進課程頁）。
  */

@@ -97,9 +97,16 @@ async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<F
   const { results } = await db.prepare(`SELECT b.brand_id AS b, ${AUD_NOW} AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, a`).bind(today).all<{ b: string; a: FileAud; n: number }>();
   const v = new Map<string, Partial<Record<FileAud, number>>>();
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
+  // 個人頻道貼了標籤的檔案也算進標籤磚的數量（杜杜龍 2026-12-21「雲頻道新增標籤，檔案下載頁沒出現」）；
+  // 誰看得到照各頻道設定，清單會逐筆把關，這裡先算在「會員」。
+  const ch = await db.prepare(`SELECT b.brand_id AS b, COUNT(*) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ? GROUP BY b.brand_id`).bind(FM_OWNER).all<{ b: string; n: number }>();
+  for (const r of ch.results) { const o = v.get(r.b) ?? {}; v.set(r.b, { ...o, members: (o.members ?? 0) + r.n }); }
   // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
   const all = await db.prepare(`SELECT ${AUD_NOW} AS a, COUNT(*) AS n FROM file_meta m GROUP BY a`).bind(today).all<{ a: FileAud; n: number }>();
-  v.set("*", Object.fromEntries(all.results.map((r) => [r.a, r.n])));
+  const chAll = await db.prepare(`SELECT COUNT(DISTINCT b.item_id) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ?`).bind(FM_OWNER).first<{ n: number }>();
+  const star: Partial<Record<FileAud, number>> = Object.fromEntries(all.results.map((r) => [r.a, r.n]));
+  star.members = (star.members ?? 0) + (chAll?.n ?? 0);
+  v.set("*", star);
   countMemo = { at: Date.now(), db, v };
   return v;
 }
@@ -232,7 +239,7 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[], manage = false): Pr
     const ch = chOwners.slice(i, i + 80);
     for (const r of (await ctx.db.prepare(`SELECT owner_sub, owner_name FROM lockers WHERE owner_sub IN (${inMarks(ch.length)})`).bind(...ch).all<{ owner_sub: string; owner_name: string }>()).results) ownerName.set(r.owner_sub, r.owner_name);
   }
-  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `${ownerName.get(r.owner_sub) || "會員"}的頻道`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `頻道${ownerName.get(r.owner_sub) || "會員"}`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */
@@ -245,8 +252,8 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
     me ? ctx.db.prepare("SELECT brand_id FROM brand_subs WHERE member_sub = ?").bind(me).all<{ brand_id: string }>() : null,
     listFiles(ctx, { brand: null, type: null, q: "", sort: "new", cursor: null, limit: 12 }, access),
   ]);
-  const auds = audsFor(ctx, access);
-  const countOf = (id: string) => auds.reduce((n, a) => n + (counts.get(id)?.[a] ?? 0), 0);
+  // 數量一律是總數，所有人看到的都一樣，不管自己能不能打開（杜杜龍 2026-12-21）。
+  const countOf = (id: string) => Object.values(counts.get(id) ?? {}).reduce((n, x) => n + (x ?? 0), 0);
   const on = new Set((subs?.results ?? []).map((r) => r.brand_id));
   const stats = access.edit
     ? await ctx.db
@@ -261,7 +268,7 @@ export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<F
   if (!b) return null;
   const me = ctx.session?.sub ?? "";
   const [counts, sub] = await Promise.all([brandCounts(ctx.db), me ? ctx.db.prepare("SELECT 1 AS x FROM brand_subs WHERE brand_id = ? AND member_sub = ?").bind(id, me).first() : null]);
-  return toBrand(b, audsFor(ctx, access).reduce((n, a) => n + (counts.get(id)?.[a] ?? 0), 0), me ? !!sub : undefined);
+  return toBrand(b, Object.values(counts.get(id) ?? {}).reduce((n, x) => n + (x ?? 0), 0), me ? !!sub : undefined);
 }
 
 // ---------- 新增項目 ----------

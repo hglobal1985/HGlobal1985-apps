@@ -38,7 +38,7 @@ const GAP = 4;
 /** 格子小於這個寬度就不顯示長度、日期（放不下）；權限圖示與播放三角形每一級都顯示。 */
 const INFO_MIN = 84;
 const LEVEL_ICON_MIN = 11;
-const LEVEL_ICON_MAX = 30;
+const LEVEL_ICON_MAX = 22; // 杜杜龍 2026-12-21 再縮小（原 30、0.3 倍），雲頻道與檔案下載共用這一份
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function groupOf(date: string | null | undefined, g: Group): { key: string; label: string } {
@@ -173,7 +173,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   const showInfo = tile >= INFO_MIN;
   const single = cols === 1;
   // 圖示大小跟著格子大小等比例調整（杜杜龍 2026-12-17）：權限圖示約格子的 30%（11～30）、小格的播放三角形約 20%（9～16）。
-  const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.3)));
+  const levelSize = Math.max(LEVEL_ICON_MIN, Math.min(LEVEL_ICON_MAX, Math.round(tile * 0.22)));
   const miniPlay = Math.max(9, Math.min(16, Math.round(tile * 0.2)));
   // 多選的勾選圈：跟著格子大小（14～26），放右下角（左上是權限、右上是影片長度、左下是日期）。
   const markSize = Math.max(14, Math.min(26, Math.round(tile * 0.24)));
@@ -206,7 +206,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                   // 剛做完兩指縮放、或兩指還在畫面上：不算長按。
                   onLongPress={onLongPick ? () => (Date.now() - pinchedAt.current < 600 || pinch.current ? undefined : onLongPick(it)) : undefined}
                   delayLongPress={LONG_PRESS_MS}
-                  style={[{ width: tile, height: h, borderRadius: r, ...(foot ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : {}), overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH, LAZY, { containIntrinsicSize: `${tile}px ${h}px` } as object, onLongPick ? NO_SELECT : null]}
+                  style={[{ width: tile, height: h, borderRadius: r, overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH, LAZY, { containIntrinsicSize: `${tile}px ${h}px` } as object, onLongPick ? NO_SELECT : null]}
                 >
                   {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : cut?.has(it.id) ? 0.3 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={[styles.center, cut?.has(it.id) && { opacity: 0.3 }]}><Icon name={iconOf ? iconOf(it) : isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} />{showName && showInfo ? <AppText variant="caption" numberOfLines={2} style={{ textAlign: "center", paddingHorizontal: 6, marginTop: 2, color: c.textMuted }}>{it.name}</AppText> : null}</View>}
                   {showInfo ? (
@@ -230,7 +230,9 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                       <Ionicons name={levelIconOf ? levelIconOf(it) : levelIcon(it.level)} size={levelSize} color="#fff" style={THUMB_TEXT_FX} />
                     </View>
                   ) : null}
-                  {showInfo ? <ThumbDate date={dateOf(it)} icon={dateIcon} /> : null}
+                  {showInfo ? (foot ? <View style={[StyleSheet.absoluteFill, { bottom: FOOT_H }]} pointerEvents="none"><ThumbDate date={dateOf(it)} icon={dateIcon} /></View> : <ThumbDate date={dateOf(it)} icon={dateIcon} />) : null}
+                  {/* 來源綠條疊在縮圖裡面的最下面（杜杜龍 2026-12-21「比照中心卡 EDM，綠條要在圖片內」），日期往上讓開。 */}
+                  {foot ? <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }} pointerEvents="none">{foot}</View> : null}
                   {/* 多選編輯（杜杜龍 2026-12-18）：每格右下角一個勾選圈，勾了的變綠色打勾、外面加一圈框。 */}
                   {picked ? (
                     <>
@@ -242,15 +244,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                   ) : null}
                 </Pressable>
               );
-              if (!foot) return cell;
-              return (
-                <View key={it.id} style={{ width: tile }}>
-                  {cell}
-                  <Pressable accessibilityRole="button" accessibilityLabel={`開啟：${it.name}`} onPress={() => onPick(it)} style={{ borderBottomLeftRadius: r, borderBottomRightRadius: r, overflow: "hidden" }}>
-                    {foot}
-                  </Pressable>
-                </View>
-              );
+              return cell;
             })}
           </View>
         </View>
@@ -259,6 +253,8 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
   );
 }
 
+/** 來源綠條的高度（日期要往上讓開這麼多）。 */
+const FOOT_H = 24;
 /** 播放三角形的大小＝影片長度那行字的大小。 */
 const PLAY_SIZE = 14;
 /** 勾選圈的綠色（和相簿複選同一個顏色）。 */

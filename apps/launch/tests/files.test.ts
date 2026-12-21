@@ -104,7 +104,7 @@ test("檔案總管：同一份內容只存一份、第二次上傳只加品牌�
 
   const home = (await call<FileHome>("GET", "/files/home", student)).data;
   assert.equal(home.can.manage, false);
-  assert.equal(home.brands.find((b) => b.id === "b1")!.count, 1);
+  assert.equal(home.brands.find((b) => b.id === "b1")!.count, 2); // 數量一律是總數，學生也看到 2（杜杜龍 2026-12-21），但清單仍只列看得到的
   assert.deepEqual(home.recent.map((x) => x.id), [id]);
   const homeA = (await call<FileHome>("GET", "/files/home", admin)).data;
   assert.equal(homeA.can.manage, true);

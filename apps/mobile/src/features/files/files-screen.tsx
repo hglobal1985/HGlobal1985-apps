@@ -208,7 +208,14 @@ export function FilesScreen() {
       <SegmentTabs options={TYPE_TABS} value={type} onChange={setType} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <SegmentTabs options={FILE_SRC_TABS.map((t) => ({ key: t.value, label: t.label }))} value={src} onChange={setSrc} />
+          {/* 來源三顆鈕用「底線分頁」（杜杜龍 2026-12-21 選 B 款）：和上面方塊分段長得不一樣，不會混淆。 */}
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: space.md }}>
+            {FILE_SRC_TABS.map((t) => (
+              <Pressable key={t.value} accessibilityRole="tab" accessibilityState={{ selected: src === t.value }} onPress={() => setSrc(t.value)} hitSlop={8} style={{ paddingVertical: 8, borderBottomWidth: 3, borderBottomColor: src === t.value ? c.accent : "transparent" }}>
+                <AppText variant="callout" numberOfLines={1} style={{ fontWeight: "800", color: src === t.value ? c.accentText : c.textMuted }}>{t.label}</AppText>
+              </Pressable>
+            ))}
+          </View>
         </View>
         {/* 圖像／列表切換（杜杜龍 2026-12-19）：兩顆並排，選中的是深綠底。 */}
         <View accessibilityRole="radiogroup" style={{ flexDirection: "row", borderRadius: radius.pill, backgroundColor: c.accentSoft, padding: 3 }}>

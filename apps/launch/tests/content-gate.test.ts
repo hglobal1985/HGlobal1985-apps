@@ -20,7 +20,7 @@ test("非寰宇限制：訪客「請先註冊登入」、非寰宇「本內容�
   const member = await tok("demo-student"); // 寰宇夥伴
   const outsider = await tok("demo-outsider"); // 非寰宇
   const run = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
-  // 四門公開教材（都放在「寰宇課程活動」專區；清單沒設專區時算安麗官方資源）：一般（不允許）、安麗公司主辦、寰宇文化系列、安麗公司主辦但限白金以上
+  // 四門公開教材（都放在「寰宇課程」專區；清單沒設專區時算安麗官方資源）：一般（不允許）、安麗公司主辦、寰宇文化系列、安麗公司主辦但限白金以上
   await run(`INSERT INTO courses (id, title, is_list, status, series, view_scope, is_public, min_rank_code, host_unit, zone) VALUES
     ('cx', '一般教材', 1, 'published', '', 'all', 1, 'none', '台北中心', 'hglobal'),
     ('ca', '安麗教材', 1, 'published', '', 'all', 1, 'none', '安麗公司', 'hglobal'),

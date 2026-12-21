@@ -24,6 +24,6 @@ export function SourceBar({ kind, text }: { kind: SourceKind; text: string }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 },
-  text: { color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 },
+  bar: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, minHeight: 24 },
+  text: { color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "400", flexShrink: 1 },
 });

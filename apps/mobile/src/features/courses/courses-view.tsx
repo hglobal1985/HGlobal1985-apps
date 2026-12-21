@@ -816,7 +816,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
           {gateWait ? <LoadingView /> : null}
           <View style={styles.grid} onLayout={(e) => setBoxW(Math.floor(e.nativeEvent.layout.width))}>
           {gateWait ? null : <>
-            {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
+            {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
             {tileW && flat && !centerPage ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
             {/* 每一列（我的上台、三個專區、教育中心、相簿、食譜、檔案、繳作業）都照 bandOrder 排；排序模式右邊 ▲▼ 換位（杜杜龍 2026-12-21）。 */}
