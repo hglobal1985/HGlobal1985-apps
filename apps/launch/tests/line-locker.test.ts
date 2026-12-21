@@ -199,13 +199,16 @@ test("Line儲存櫃：收訊、綁定、存檔、瀏覽權限、共同協作者�
   type LV = View & { locker: { tier: number }; items: (Item & { level: string })[] };
   const view = async (token?: string) => (await call<LV>("GET", "/locker/view?owner=demo-student", token ? { token } : {})).data;
   const setLv = (id: string, level: string, token = student) => call("PUT", `/locker/items/${id}`, { token, body: { level } });
+  assert.ok((await view(student)).items.every((x: { level?: string }) => x.level === "public"), "LINE 傳來的新檔案預設＝公開（杜杜龍 2026-12-21）");
+  // 下面測「我的團隊」等級的規則：先把這些檔案改成我的團隊
+  await env.DB.prepare("UPDATE locker_items SET level = 'team' WHERE owner_sub = 'demo-student'").run();
   let gv = await view();
-  assert.deepEqual([gv.locker.tier, gv.items.length], [0, 0], "訪客進得去，但新檔案預設「我的團隊」看不到");
+  assert.deepEqual([gv.locker.tier, gv.items.length], [0, 0], "訪客進得去，但「我的團隊」的檔案看不到");
   let dv = await view(desk);
   assert.deepEqual([dv.locker.tier, dv.items.length, dv.locker.can.edit], [0, 0, false], "沒有團隊關係、不到白金：只看得到公開的");
   assert.ok((await view(president)).items.length > 0, "白金以上看得到「我的團隊」");
   assert.ok((await view(admin)).items.length > 0, "超級管理員看得到「寰宇白金以上」以內");
-  assert.ok((await view(student)).items.every((x: { level?: string }) => x.level === "team"), "LINE 傳來的新檔案預設＝我的團隊");
+  assert.ok((await view(student)).items.every((x: { level?: string }) => x.level === "team"), "改成我的團隊後都是 team");
   assert.equal((await call("GET", `/locker/item/${img.id}`, { token: desk })).status, 403, "看不到的單一檔案也擋下");
   assert.equal((await setLv(img.id, "public", desk)).status, 403, "別人不能改");
   // 公開：訪客也看得到

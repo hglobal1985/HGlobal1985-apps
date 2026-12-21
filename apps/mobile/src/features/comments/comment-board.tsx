@@ -56,6 +56,8 @@ type Props = {
    * note＝輸入框下面的小字（「你的留言會通知上傳者 ○○○」）。給了就一次列出全部、不附上影片、沒有檢舉／封鎖（主人自己就能刪）。
    */
   board?: { list: string; base: string; note?: string; modNote?: string };
+  /** 只能看（杜杜龍 2026-12-21：同頻空間的留言上拉面板）：不顯示輸入框、回覆、編輯、刪除、⋯，其他（列表、讚）照舊。 */
+  readOnly?: boolean;
 };
 
 /** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
@@ -82,11 +84,11 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board }: Props) {
+function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly }: Props) {
   const listPath = board?.list ?? `/courses/${courseId}/comments`;
   const base = board?.base ?? "/comments";
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
-  useRegisterJump(full ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
+  useRegisterJump(full || readOnly ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
   const { c } = useTheme();
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseComment[]>(listPath);
@@ -216,19 +218,19 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       cm={cm}
       isReply={isReply}
       focus={focusId === cm.id}
-      onReply={() => void startReply(cm)}
-      onEdit={cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
-      onDelete={cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
-      onMore={member && !cm.mine && !board ? () => setMore(cm) : undefined}
+      onReply={readOnly ? undefined : () => void startReply(cm)}
+      onEdit={!readOnly && cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
+      onDelete={!readOnly && cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
+      onMore={!readOnly && member && !cm.mine && !board ? () => setMore(cm) : undefined}
       likeBase={base}
       onJump={jump}
     />
   );
 
   return (
-    <View nativeID={full ? undefined : COMMENTS_ANCHOR}>
+    <View nativeID={full || readOnly ? undefined : COMMENTS_ANCHOR}>
       <Section title={`留言板${list ? `（${count}）` : ""}`}>
-        {member ? null : (
+        {member || readOnly ? null : (
           <TextInput {...NO_AUTOFILL}
             value={guestName}
             onChangeText={setGuestName}
@@ -239,8 +241,8 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
             style={[styles.nameInput, typo.callout, { color: c.text, borderColor: c.border, backgroundColor: c.background }]}
           />
         )}
-        <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />
-        {board?.note ? (
+        {readOnly ? null : <Composer value={text} onChange={setText} busy={busy} placeholder="留言或提問（@ 標記分享者）" onSend={async () => void ((await send(text)) && setText(""))} />}
+        {board?.note && !readOnly ? (
           <View style={styles.boardNote}>
             <Ionicons name="notifications-outline" size={16} color={c.textMuted} />
             <AppText variant="callout" tone="muted" style={{ flexShrink: 1 }}>
@@ -251,7 +253,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
         {error && !list ? <NoticeBox tone="danger" text={error} /> : null}
         {list && !threads.length ? (
           <AppText variant="callout" tone="muted">
-            還沒有留言，成為第一個留言的人吧。
+            {readOnly ? "還沒有留言。" : "還沒有留言，成為第一個留言的人吧。"}
           </AppText>
         ) : null}
         {shown.length ? (

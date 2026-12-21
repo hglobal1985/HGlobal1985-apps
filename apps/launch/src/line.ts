@@ -587,7 +587,7 @@ const doneWith = (note: string) => (note ? `done:${note}` : "done");
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
   if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
-  // 誰看得到（杜杜龍 2026-12-16）：先存成「我的團隊」，等主人按回覆下面的按鈕；創辦人固定「寰宇白金以上」、不用問。
+  // 誰看得到（杜杜龍 2026-12-16；2026-12-21 預設改「公開」）：先存成預設（LOCKER_LEVEL_DEFAULT＝公開），主人可按回覆下面的按鈕改；創辦人固定「寰宇白金以上」、不用問（永久不可改）。
   const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { pending: true };
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {

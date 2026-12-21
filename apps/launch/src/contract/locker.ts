@@ -27,7 +27,8 @@ export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完
  */
 export const LOCKER_LEVELS = ["public", "link", "team", "platinum", "private", "custom"] as const;
 export type LockerLevel = (typeof LOCKER_LEVELS)[number];
-export const LOCKER_LEVEL_DEFAULT: LockerLevel = "team";
+/** 新上傳的預設等級（杜杜龍 2026-12-21：App 上傳、LINE／微信機器人收到的檔案一律預設「公開」；寰宇創辦人王儷凱例外，固定寰宇白金以上，見 core/founder.ts）。 */
+export const LOCKER_LEVEL_DEFAULT: LockerLevel = "public";
 export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = {
   public: { title: "公開", sub: "行動大學所有人（含訪客）", short: "公開", icon: "earth" },
   link: { title: "有連結的人", sub: "拿到分享連結的人都能看（含訪客）", short: "有連結", icon: "link" },

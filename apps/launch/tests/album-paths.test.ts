@@ -70,8 +70,8 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   assert.deepEqual(await resolve("edm/台北中心"), { kind: "folder", group: "edm", folderId: edm.folders[0]!.id });
   assert.deepEqual(await resolve("年會-花絮", admin), { kind: "folder", group: null, folderId: custom.id });
   assert.deepEqual(await resolve("line儲存櫃/測試學員/12月-會議", student), { kind: "locker", group: null, folderId: "locker:demo-student", owner: "demo-student", lockerFolderId: f1, listed: true });
-  // 訪客看不到儲存櫃（杜杜龍 2026-12-12 固定瀏覽規則）：網址仍找得到位置，但不在他的清單裡，進去會被擋
-  assert.equal((await resolve("line儲存櫃/測試學員/12月-會議")).listed, false);
+  // 新資料夾、新檔案預設「公開」（杜杜龍 2026-12-21）：訪客也列得到
+  assert.equal((await resolve("line儲存櫃/測試學員/12月-會議")).listed, true);
   assert.equal((await resolve("沒有這個")).kind, "none");
 
   // 儲存櫃畫面帶出每一層的網址
@@ -113,6 +113,9 @@ test("檔案與相簿：每一層的網址、用網址找位置、自訂網址�
   assert.equal((await lockerSlug({ slug: "" })).data.slug, "測試學員", "空白＝改回姓名");
 
   // 沒有公開內容的儲存櫃：不列在別人（不到白金）的總覽，但網址還是找得到是誰的；進去只看得到公開的（這裡一個都沒有）
+  // 新檔案、新資料夾預設公開（杜杜龍 2026-12-21）：這裡測「沒有公開內容」，先把它們改成我的團隊
+  await env.DB.prepare("UPDATE locker_items SET level = 'team' WHERE owner_sub = 'demo-student'").run();
+  await env.DB.prepare("UPDATE locker_folders SET level = 'team' WHERE owner_sub = 'demo-student'").run();
   await env.DB.prepare("UPDATE lockers SET center_key = 'other-center' WHERE owner_sub = 'demo-student'").run(); // 同中心會看得到全部（杜杜龍 2026-12-12），這裡測不同中心
   const hidden = await resolve("line/測試學員", desk);
   assert.equal(hidden.kind, "locker");

@@ -5,19 +5,6 @@
  */
 import type { LockerKind } from "./locker.ts";
 
-/** 上方膠囊分類。 */
-export const SPACE_TABS = [
-  { key: "all", label: "全部" },
-  { key: "video", label: "影片" },
-  { key: "image", label: "照片" },
-  { key: "link", label: "連結" },
-  { key: "file", label: "文件" },
-  { key: "liked", label: "我按讚的" },
-  { key: "saved", label: "我收藏的" },
-] as const;
-export type SpaceTab = (typeof SPACE_TABS)[number]["key"];
-export const isSpaceTab = (v: unknown): v is SpaceTab => SPACE_TABS.some((t) => t.key === v);
-
 /** 動態牆的一張卡片。 */
 export type SpaceCard = {
   id: string;
@@ -34,10 +21,13 @@ export type SpaceCard = {
   ownerSub: string;
   ownerName: string;
   ownerAvatar: string | null;
+  /** 上傳者的加入日期（頭像右下角年資等級泡泡用；查不到＝null）。 */
+  ownerJoin: string | null;
   views: number;
   likes: number;
   liked: boolean;
-  saved: boolean;
+  /** 留言數（留言鈕旁的數字）。 */
+  comments: number;
   createdAt: string;
 };
 export type SpaceFeed = { items: SpaceCard[]; /** 下一頁的游標（沒有＝到底了）。 */ cursor: string | null; /** 看的人看得到的雲頻道內容總數（色帶數量用）。 */ total: number };
@@ -65,6 +55,8 @@ export type SpaceSettings = {
   explorePct: number;
   seenHours: number;
   maxSameOwner: number;
+  maxSameKind: number;
+  wKindMix: number;
   pageSize: number;
 };
 export const DEFAULT_SPACE_SETTINGS: SpaceSettings = {
@@ -84,12 +76,14 @@ export const DEFAULT_SPACE_SETTINGS: SpaceSettings = {
   explorePct: 10,
   seenHours: 24,
   maxSameOwner: 2,
+  maxSameKind: 2,
+  wKindMix: 1,
   pageSize: 12,
 };
 /** 每一個設定的白話說明、單位與可填範圍（後台設定頁照這份畫出來）。 */
 export const SPACE_SETTING_DEFS: { key: keyof SpaceSettings; group: string; label: string; hint: string; unit: string; min: number; max: number }[] = [
   { key: "wLike", group: "會員喜歡什麼", label: "按讚加分", hint: "會員按讚一則內容，這則的上傳者、標籤、類型都加這麼多興趣分。", unit: "分", min: 0, max: 50 },
-  { key: "wSave", group: "會員喜歡什麼", label: "收藏加分", hint: "會員收藏一則內容時加的興趣分（收藏通常比按讚更代表喜歡）。", unit: "分", min: 0, max: 50 },
+  { key: "wSave", group: "會員喜歡什麼", label: "加到我的清單加分", hint: "會員把一則內容加到我的清單時加的興趣分（加清單通常比按讚更代表喜歡）。", unit: "分", min: 0, max: 50 },
   { key: "wDwell", group: "會員喜歡什麼", label: "看得久加分", hint: "停留夠久時最多加這麼多分；停留越接近「看滿多少秒」加越多。", unit: "分", min: 0, max: 50 },
   { key: "dwellSec", group: "會員喜歡什麼", label: "停留多少秒才算有興趣", hint: "卡片在畫面上（或打開後）停留到這個秒數，才算對它有興趣。", unit: "秒", min: 1, max: 600 },
   { key: "fullSec", group: "會員喜歡什麼", label: "看滿多少秒算最有興趣", hint: "停留到這個秒數就給滿分，再久也不會多加。", unit: "秒", min: 1, max: 3600 },
@@ -104,6 +98,8 @@ export const SPACE_SETTING_DEFS: { key: keyof SpaceSettings; group: string; labe
   { key: "explorePct", group: "排序怎麼算", label: "隨機推薦的比例", hint: "每 100 則有幾則隨機挑，讓會員看到平常不會推給他的新東西。", unit: "%", min: 0, max: 100 },
   { key: "seenHours", group: "版面", label: "看過的幾小時內不重複", hint: "這段時間內已經出現在畫面上的內容排到最後面，先給沒看過的。", unit: "小時", min: 0, max: 720 },
   { key: "maxSameOwner", group: "版面", label: "同一位上傳者最多連續幾則", hint: "避免整頁都是同一個人的內容。", unit: "則", min: 1, max: 20 },
+  { key: "maxSameKind", group: "版面", label: "同一種類型最多連續幾則", hint: "影片、照片、簡報文件、連結輪流出現，避免一直都是照片。", unit: "則", min: 1, max: 20 },
+  { key: "wKindMix", group: "版面", label: "少見類型加分", hint: "全站數量越少的類型（例如簡報、連結）加越多分，才不會被大量的照片蓋過；0＝不加。", unit: "倍", min: 0, max: 20 },
   { key: "pageSize", group: "版面", label: "每次載入幾則", hint: "往下捲到底時一次多載入的數量。", unit: "則", min: 4, max: 40 },
 ];
 /** 整理後台送來的設定：缺的用預設值、超出範圍的拉回範圍內。 */
@@ -116,5 +112,6 @@ export function cleanSpaceSettings(v: unknown): SpaceSettings {
   }
   out.pageSize = Math.round(out.pageSize);
   out.maxSameOwner = Math.round(out.maxSameOwner);
+  out.maxSameKind = Math.round(out.maxSameKind);
   return out;
 }

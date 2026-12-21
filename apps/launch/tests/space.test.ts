@@ -32,6 +32,14 @@ test("同頻空間演算法：按讚的上傳者往前、不感興趣的不出�
   const many = [feat("x1", "X", "image", 0), feat("x2", "X", "image", 0), feat("x3", "X", "image", 0), feat("y1", "Y", "image", 5)];
   const r = rankFeed({ ...s, maxSameOwner: 1 }, many, new Map(), { now: NOW, rand: seeded(2), hidden: new Set(), seen: new Set() });
   assert.deepEqual(r.slice(0, 3), ["x1", "y1", "x2"]);
+  // 類型多樣性：同一種類型最多連續 2 則，照片再多也會穿插其他類型
+  const mix = [...Array.from({ length: 6 }, (_, i) => feat(`i${i}`, `O${i}`, "image", 0)), feat("v1", "P", "video", 3), feat("f1", "Q", "file", 3), feat("l1", "R", "link", 3)];
+  const mixed = rankFeed({ ...s, maxSameKind: 2, wKindMix: 0 }, mix, new Map(), { now: NOW, rand: seeded(3), hidden: new Set(), seen: new Set() });
+  const kinds = mixed.map((id) => mix.find((x) => x.id === id)!.kind);
+  assert.deepEqual(kinds.slice(0, 2), ["image", "image"]);
+  assert.notEqual(kinds[2], "image", "連續兩張照片後換別的類型");
+  // 少見類型加分：簡報只有一則也排得到前面
+  assert.equal(rankFeed({ ...s, wKindMix: 5 }, mix, new Map(), { now: NOW, rand: seeded(3), hidden: new Set(), seen: new Set() })[0] !== "i0", true);
   // 設定整理：超出範圍拉回、缺的用預設
   assert.equal(cleanSpaceSettings({ wLike: 999, pageSize: "8" }).wLike, 50);
   assert.equal(cleanSpaceSettings({ pageSize: "8" }).pageSize, 8);
@@ -62,15 +70,18 @@ test("同頻空間網址：只列看得到的雲頻道內容、按讚收藏不�
   assert.equal(guest.total, 2);
   const own = (await call<SpaceFeed>("GET", "/space/feed", { token: student })).data;
   assert.deepEqual(own.items.map((x) => x.id).sort(), ["f1", "p1", "p2", "x1"], "主人看得到自己的私密內容");
-  assert.deepEqual((await call<SpaceFeed>("GET", "/space/feed?tab=image")).data.items.map((x) => x.id), ["p2"]);
+  // YouTube 連結沒有自己的縮圖時，牆上用 YouTube 縮圖（和檔案頁一樣）
+  await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, level) VALUES ('yt', 'demo-student', '', 'link', 'YT', 'https://youtu.be/dQw4w9WgXcQ', 'private')").run();
+  const ytCard = (await call<SpaceFeed>("GET", "/space/feed", { token: student })).data.items.find((x) => x.id === "yt");
+  assert.equal(ytCard?.thumbUrl, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+  await db.prepare("DELETE FROM locker_items WHERE id = 'yt'").run();
 
   assert.equal((await call("POST", "/space/like", { body: { id: "p1" } })).status, 401);
   assert.equal((await call("POST", "/space/like", { token: desk, body: { id: "x1" } })).status, 404, "看不到的不能按讚");
   assert.deepEqual((await call("POST", "/space/like", { token: desk, body: { id: "p1" } })).data, { id: "p1", on: true, likes: 1 });
-  assert.equal((await call<{ on: boolean }>("POST", "/space/save", { token: desk, body: { id: "p2" } })).data.on, true);
-  const liked = (await call<SpaceFeed>("GET", "/space/feed?tab=liked", { token: desk })).data.items;
-  assert.deepEqual([liked.map((x) => x.id), liked[0]!.liked], [["p1"], true]);
-  assert.deepEqual((await call<SpaceFeed>("GET", "/space/feed?tab=saved", { token: desk })).data.items.map((x) => x.id), ["p2"]);
+  assert.equal((await call("POST", "/space/save", { token: desk, body: { id: "p2" } })).status, 404, "收藏改成加到我的清單，舊網址已拿掉");
+  const mine = (await call<SpaceFeed>("GET", "/space/feed", { token: desk })).data.items;
+  assert.equal(mine.find((x) => x.id === "p1")?.liked, true);
   await call("POST", "/space/hide", { token: desk, body: { id: "p2" } });
   assert.deepEqual((await call<SpaceFeed>("GET", "/space/feed", { token: desk })).data.items.map((x) => x.id), ["p1"], "不感興趣的不再出現");
 
@@ -85,6 +96,14 @@ test("同頻空間網址：只列看得到的雲頻道內容、按讚收藏不�
   const p1 = (await call<SpaceFeed>("GET", "/space/feed")).data;
   assert.equal(p1.items.length, 4);
   assert.ok(p1.cursor);
-  const p2 = (await call<SpaceFeed>("GET", `/space/feed?cursor=${p1.cursor}`)).data;
-  assert.equal(new Set([...p1.items, ...p2.items].map((x) => x.id)).size, p1.items.length + p2.items.length, "翻頁不重複");
+  // 一路翻到底：全部看得到的都出現、不重複（不再只取最新 1500 則）
+  const seen: string[] = p1.items.map((x) => x.id);
+  let cur: string | null = p1.cursor;
+  while (cur) {
+    const pg: SpaceFeed = (await call<SpaceFeed>("GET", `/space/feed?cursor=${cur}`)).data;
+    seen.push(...pg.items.map((x) => x.id));
+    cur = pg.cursor;
+  }
+  assert.equal(new Set(seen).size, seen.length, "翻頁不重複");
+  assert.equal(seen.length, p1.total, "翻到底＝全部內容");
 });
