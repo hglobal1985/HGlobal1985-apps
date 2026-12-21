@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME } from "../src/contract/chat.ts";
-import { addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretaryOf, sendMsg, setSecretary, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
+import { addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { chatLinkOg, setChatLinkFetch } from "../src/core/chat-link.ts";
 import { createTestDb, testRoom } from "./sqlite-d1.ts";
 
@@ -34,9 +34,9 @@ test("秘書：對話跟著角色走——換人擔任，新秘書看得到全�
   const a = who("a");
   const b = who("b");
   const db = await setup(a, b, who("s1"), who("s2"));
-  assert.equal((await secretaryOf(db)).sub, "", "還沒指定");
-  await setSecretary(db, "s1", "會員s1");
-  assert.equal((await secretaryOf(db)).sub, "s1");
+  assert.deepEqual(await secretariesOf(db), [], "還沒指定");
+  await setSecretaries(db, [{ sub: "s1", name: "會員s1" }]);
+  assert.equal(await isSecretary(db, "s1"), true);
   const ida = await openConv(db, a, CHAT_SECRETARY);
   const idb = await openConv(db, b, CHAT_SECRETARY);
   await sendMsg(db, a, ida, { body: "A 的問題" });
@@ -47,18 +47,30 @@ test("秘書：對話跟著角色走——換人擔任，新秘書看得到全�
   assert.deepEqual(box.convs.map((v) => v.peer.sub).sort(), ["a", "b"], "秘書信箱＝所有寫給秘書的會員");
   assert.equal(box.secretary, undefined);
   // 第一位秘書回覆（記下實際是誰回的）
-  const r1 = await sendMsg(db, sec, ida, { body: "課表已公告", meta: JSON.stringify({ by: "s1" }) });
+  const r1 = await sendMsg(db, sec, ida, { body: "課表已公告", meta: JSON.stringify({ by: "s1", name: "會員s1" }) });
   assert.equal(r1.to, "a");
   // 換人
-  await setSecretary(db, "s2", "會員s2");
-  assert.equal((await secretaryOf(db)).sub, "s2");
+  await setSecretaries(db, [{ sub: "s2", name: "會員s2" }]);
+  assert.equal(await isSecretary(db, "s1"), false);
+  assert.equal(await isSecretary(db, "s2"), true);
   const room = await chatRoom(db, sec, ida);
-  assert.deepEqual(room.msgs.map((m) => [m.body, m.mine]), [["A 的問題", false], ["課表已公告", true]], "新秘書看得到前一位的紀錄，秘書回的都算「我方」");
+  assert.deepEqual(room.msgs.map((m) => [m.body, m.mine, m.by]), [["A 的問題", false, undefined], ["課表已公告", true, "會員s1"]], "新秘書看得到前一位的紀錄，秘書回的都算「我方」，並標出是哪位秘書傳的");
   await sendMsg(db, sec, ida, { body: "還有問題再問我", meta: JSON.stringify({ by: "s2" }) });
   const mine = await chatRoom(db, a, ida);
   assert.equal(mine.peer.name, CHAT_SECRETARY_NAME);
+  assert.ok(mine.msgs.every((m) => m.by === undefined), "會員看不到是哪位秘書傳的");
   assert.deepEqual(mine.msgs.map((m) => m.mine), [true, false, false]);
   assert.equal((testRoom(db, ida).handle("raw", { sub: a.sub, seq: 3 }) as { meta: string }).meta, '{"by":"s2"}');
+});
+
+test("多位秘書（杜杜龍 2026-12-21）：可以設定多人，舊格式只有一位也讀得懂", async () => {
+  const db = await setup(who("s1"), who("s2"));
+  await db.prepare("INSERT INTO chat_settings (key, value) VALUES ('secretary', ?)").bind(JSON.stringify({ sub: "s1", name: "舊" })).run();
+  clearChatMemo();
+  assert.deepEqual((await secretariesOf(db)).map((x) => x.sub), ["s1"], "舊格式");
+  await setSecretaries(db, [{ sub: "s1", name: "a" }, { sub: "s2", name: "b" }, { sub: "s1", name: "重複" }, { sub: "@secretary", name: "x" }]);
+  assert.deepEqual((await secretariesOf(db)).map((x) => x.sub), ["s1", "s2"], "重複與角色帳號不算");
+  assert.equal(await isSecretary(db, "s2"), true);
 });
 
 test("傳檔案：訊息只記檔案編號（ref），清單預覽顯示「傳送了照片」", async () => {
@@ -116,7 +128,7 @@ test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得�
   const { broadcastCount, broadcastFilter, broadcastInfo, runBroadcast, startBroadcast } = await import("../src/core/chat-broadcast.ts");
   const p = (sub: string, rank: string, center: string): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: center, rankLabel: rank });
   const db = await setup(p("c", "白金", "新竹中心")); // 只有 c 開過聊天；a、b 只是已註冊會員
-  await setSecretary(db, "c", "會員c");
+  await setSecretaries(db, [{ sub: "c", name: "會員c" }]);
   const roster = [
     { sub: "a", name: "會員a", avatar: "", rank: "鑽石", center: "新竹中心", system: "寰宇", year: "2019" },
     { sub: "b", name: "會員b", avatar: "", rank: "鑽石", center: "台北中心" },
