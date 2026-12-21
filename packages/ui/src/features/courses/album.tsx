@@ -17,6 +17,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { useFeature } from "@/lib/app-mode";
 import { useThumb } from "@/lib/thumb";
 import { useTheme } from "@/theme/theme";
+import { SourceBar } from "@/ui/source-bar";
 import { radius, space } from "@/theme/tokens";
 import { AppText, EmptyState } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
@@ -197,12 +198,7 @@ export function CoverAlbum({ kind, ownerKey, title, items, canEdit, onChanged, s
                   </View>
                 ) : null}
                 {x.courseId ? (
-                  <View style={[styles.courseTag, { backgroundColor: c.accent }]} pointerEvents="none">
-                    <Ionicons name="school" size={13} color="#fff" {...NO_SCALE} />
-                    <AppText variant="caption" numberOfLines={1} style={{ color: "#fff", fontSize: 12, lineHeight: 16, fontWeight: "800", flexShrink: 1 }} {...NO_SCALE}>
-                      可重播
-                    </AppText>
-                  </View>
+                  <SourceBar kind="replay" text="可重播" />
                 ) : null}
               </View>
             ) : null}
@@ -234,7 +230,6 @@ const styles = StyleSheet.create({
   // 多選工具列：往下滑時釘在頂端（網頁 position: sticky；和雲頻道同一個做法），才不會選到下面的照片時看不到工具列。
   pickBar: { paddingVertical: 4, ...(WEB ? ({ position: "sticky", top: 0, zIndex: 6 } as object) : null) },
   bottomStack: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  courseTag: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4 },
   playBadge: { position: "absolute", right: 6, bottom: 6, width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
   tools: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 4, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.35)" },
   tbtn: { width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },

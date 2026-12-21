@@ -36,7 +36,8 @@ import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
 import { LibrarySharerChips, LibraryTagChips, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
-import { audIcon, audTitle } from "@/features/files/file-sheets";
+import { BrandSheet, audIcon, audTitle } from "@/features/files/file-sheets";
+import type { FileHome } from "@/api/client";
 
 /**
  * Line儲存櫃的單一檔案頁（杜杜龍 2026-12-11）：每個檔案自己的永久分享網址 /f/編號（搬資料夾、改名都不會變），「我的最愛」裡的儲存櫃檔案也連到這裡。
@@ -78,7 +79,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url" | "tags">(null);
   const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
   // 檔案總管的檔案（杜杜龍 2026-12-19）：同一頁，多品牌訂閱、版本、哪裡在用；管理的人＝檔案總管的管理員。
   const lib = data.library;
@@ -146,6 +147,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
     ...(media || ytId ? ([["長度", minSecText(media ? duration : it.durationSec) || "—"]] as [string, string][]) : []),
     ["日期", dateOnly(it.createdAt)],
+    // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就會出現在「檔案下載」，誰看得到仍照這個頻道的權限。
+    ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤（貼了會出現在檔案下載）", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`, () => setSheet("move")],
   ];
   return (
@@ -189,7 +192,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <View style={{ gap: space.md, minHeight: tab === "summary" ? undefined : Math.max(0, winH - stageMin - 280) }}>
           {tab === "comments" ? (
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
-            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是課程檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
+            <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
             <Card>
               {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
@@ -263,6 +266,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
       {readText ? <TextViewSheet item={it} onClose={() => setReadText(false)} /> : null}
+      {sheet === "tags" ? <ChannelTagSheet itemId={it.id} initial={(data.tags ?? []).map((t) => t.id)} onClose={() => setSheet(null)} onSaved={reload} /> : null}
       {lib ? <LibrarySheets data={data} lib={lib} sheet={libSheet} files={newFiles} onClose={() => (setLibSheet(null), setNewFiles(null))} reload={reload} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} ruleFrom={`item=${it.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l, rule }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
       {sheet === "url" ? <NameSheet title={ytId ? "更換 YouTube 連結" : "更換連結"} label="網址" initial={it.url ?? ""} max={2000} onClose={() => setSheet(null)} onSave={async (url) => (await api("POST", `/locker/items/${it.id}/replace`, { url }), flashText("已更換連結"), reload())} /> : null}
@@ -287,4 +291,11 @@ function EditDot({ label, onPress, off }: { label: string; onPress: () => void; 
       <Icon name="create-outline" size={20} color={off ? c.textMuted : c.accent} />
     </Pressable>
   );
+}
+
+/** 個人頻道檔案的貼標籤面板（和檔案下載同一個 BrandSheet）。 */
+function ChannelTagSheet({ itemId, initial, onClose, onSaved }: { itemId: string; initial: string[]; onClose: () => void; onSaved: () => void }) {
+  const home = useApi<FileHome>("/files/home");
+  if (!home.data) return null;
+  return <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={itemId} brands={home.data.brands} initial={initial} hint="貼了標籤的檔案會出現在「檔案下載」，誰看得到仍照你頻道的設定。" onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${itemId}`, { brands: ids }), onSaved(), onClose())} />;
 }

@@ -102,7 +102,9 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const sort = (["new", "old", "name", "big", "hot"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
       const folderId = str(p.get("folder"), 40);
       const q = str(p.get("q"), 60);
-      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q, sort, cursor: p.get("cursor") });
+      const srcRaw = p.get("src");
+      const src = srcRaw === "course" || srcRaw === "channel" ? srcRaw : null;
+      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q, sort, cursor: p.get("cursor"), src });
       // 搜尋：標出「檔名沒有這個詞、是內容符合」的檔案（畫面會寫「內容符合」）。管理員另外把備註與來源也算成看得到的字。
       const ql = q.toLowerCase();
       const noteOf = new Map<string, string>();

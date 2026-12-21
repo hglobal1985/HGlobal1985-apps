@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { api, FILE_SORT_LABEL, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileType, type LockerItem } from "@/api/client";
+import { api, FILE_SRC_TABS, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileSrc, type FileType, type LockerItem } from "@/api/client";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
@@ -19,6 +19,8 @@ import { useApi, useSession } from "@/state/session";
 import { LoginPrompt } from "@/ui/login-prompt";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
+import { SourceBar } from "@/ui/source-bar";
+import { levelIcon } from "@/features/locker/locker-sheets";
 import { AppText, Button, Card, EmptyState, ErrorView, Icon, LoadingLadybug, LoadingView, Screen, SegmentTabs } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
@@ -36,7 +38,6 @@ import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./fil
  */
 type View_ = "grid" | "list";
 const TYPE_TABS: { key: "all" | FileType; label: string }[] = [{ key: "all", label: "全部" }, ...FILE_TABS.map((t) => ({ key: t, label: FILE_TYPE_LABEL[t] }))];
-const SORTS: FileSort[] = ["new", "hot", "old", "name", "big"];
 const WEB = Platform.OS === "web";
 
 /** 一頁一頁讀清單；key 變了就從頭讀。快到底時會先把下一批讀好（操作要絲滑）。 */
@@ -104,13 +105,21 @@ export function FilesScreen() {
     return () => clearTimeout(t);
   }, [q]);
   const [type, setType] = useState<"all" | FileType>("all");
-  const [sort, setSort] = useState<FileSort>("new");
+  const sort: FileSort = "new";
+  // 上方三顆鈕（杜杜龍 2026-12-21，取代原本的排序鈕與數量）：全部／課程檔案／個人頻道。
+  const [src, setSrc] = useState<"all" | FileSrc>("all");
   const [view, setView] = useState<View_>("grid");
   const [w, setW] = useState(0);
+  // 縮圖下方的綠色來源條（共用 SourceBar，和中心卡 EDM 綁定課程同一個）；個人頻道的檔案左上角照頻道自己的權限圖示。
+  const footerOf = (it: LockerItem) => {
+    const f = it as FileItem;
+    return f.src ? <SourceBar kind={f.src} text={f.srcName} /> : null;
+  };
+  const levelOf = (it: LockerItem) => ((it as FileItem).src === "channel" ? levelIcon(it.level) : fileLevelIcon(it));
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3;
   // 清單：品牌頁，或首頁有搜尋字（搜尋全部品牌）。
   const listing = !!brandKey || !!folderKey || !!qNow;
-  const listKey = listing ? [folderKey && !qNow ? `folder=${encodeURIComponent(folderKey)}` : "", brandKey && brandKey !== "all" ? `brand=${encodeURIComponent(brandKey)}` : "", type === "all" ? "" : `type=${type}`, qNow ? `q=${encodeURIComponent(qNow)}` : "", `sort=${sort}`].filter(Boolean).join("&") : null;
+  const listKey = listing ? [folderKey && !qNow ? `folder=${encodeURIComponent(folderKey)}` : "", brandKey && brandKey !== "all" ? `brand=${encodeURIComponent(brandKey)}` : "", type === "all" ? "" : `type=${type}`, qNow ? `q=${encodeURIComponent(qNow)}` : "", src === "all" ? "" : `src=${src}`, `sort=${sort}`].filter(Boolean).join("&") : null;
   const list = useFileList(listKey);
   const manage = !!home.data?.can.manage;
   const brands = home.data?.brands ?? [];
@@ -143,7 +152,7 @@ export function FilesScreen() {
     }
     setBusy(false);
   };
-  // 多選按鈕和 LINE 雲頻道同一套（locker-select-bar 的 selectActs，杜杜龍 2026-12-19）；課程檔案下載多一顆「品牌」。
+  // 多選按鈕和 LINE 雲頻道同一套（locker-select-bar 的 selectActs，杜杜龍 2026-12-19）；檔案下載多一顆「品牌」。
   const acts = selectActs({
     count: picked.length,
     shareMax: SHARE_MAX,
@@ -198,13 +207,9 @@ export function FilesScreen() {
     <View style={{ gap: space.sm }}>
       <SegmentTabs options={TYPE_TABS} value={type} onChange={setType} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`排序：${FILE_SORT_LABEL[sort]}，點一下換下一種`} onPress={() => setSort(SORTS[(SORTS.indexOf(sort) + 1) % SORTS.length]!)} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: c.accentSoft }}>
-          <Icon name="swap-vertical-outline" size={18} color={c.accentText} />
-          <AppText style={{ fontWeight: "700", color: c.accentText }}>{FILE_SORT_LABEL[sort]}</AppText>
-        </Pressable>
-        <AppText variant="caption" tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-          {list.fresh && !list.loading ? `${list.items.length}${list.next ? "+" : ""} 個` : ""}
-        </AppText>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <SegmentTabs options={FILE_SRC_TABS.map((t) => ({ key: t.value, label: t.label }))} value={src} onChange={setSrc} />
+        </View>
         {/* 圖像／列表切換（杜杜龍 2026-12-19）：兩顆並排，選中的是深綠底。 */}
         <View accessibilityRole="radiogroup" style={{ flexDirection: "row", borderRadius: radius.pill, backgroundColor: c.accentSoft, padding: 3 }}>
           {(["grid", "list"] as const).map((v) => (
@@ -218,7 +223,7 @@ export function FilesScreen() {
   );
   const body = (rows: FileItem[]) =>
     view === "grid" ? (
-      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={fileLevelIcon} iconOf={fileTileIcon} showName /> : null
+      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null
     ) : (
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         {rows.map((it) => {
@@ -242,7 +247,7 @@ export function FilesScreen() {
               }
               meta={
                 <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {[it.inText ? "內容符合" : "", fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
+                  {[it.inText ? "內容符合" : "", it.srcName, fileBadge(it) ?? FILE_TYPE_LABEL[it.ftype], it.durationSec ? durationText(it.durationSec) : it.pages ? `${it.pages} 頁` : "", sizeOf(it.bytes), dateOnly(it.createdAt), names].filter(Boolean).join(" · ")}
                 </AppText>
               }
               actions={manage ? <Icon name={audIcon(it.aud) as never} size={18} color={c.textMuted} /> : undefined}
@@ -328,16 +333,16 @@ export function FilesScreen() {
               {home.data.recent.length ? (
                 <>
                   <AppText variant="headline">最近上傳</AppText>
-                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={fileLevelIcon} iconOf={fileTileIcon} showName /> : null}
+                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
                 </>
               ) : (
                 !member ? (
                 // 沒登入（杜杜龍 2026-12-21）：檔案只給登入的會員看，說清楚並附登入按鈕。
                 <>
-                  <EmptyState icon="lock-closed-outline" title="登入後才看得到課程檔案" body="課程檔案只提供給會員下載，請先登入（第一次登入就會自動完成註冊）。" />
+                  <EmptyState icon="lock-closed-outline" title="登入後才看得到檔案" body="檔案只提供給會員下載，請先登入（第一次登入就會自動完成註冊）。" />
                   <LoginPrompt />
                 </>
-              ) : <EmptyState icon="folder-open-outline" title="課程檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 課程檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
+              ) : <EmptyState icon="folder-open-outline" title="檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
               )}
               {manage && home.data.stats ? (
                 <Card>
