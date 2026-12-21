@@ -425,7 +425,7 @@ function ReelPage(p: {
           <View style={styles.avatar}>{avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={20} />}</View>
           <View style={{ flexShrink: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={styles.name}>{it.seriesTitle || it.courseTitle}</Text>
-            {it.seriesTitle ? <Text numberOfLines={1} style={styles.course}>{it.courseTitle}</Text> : null}
+            {it.seriesTitle && it.seriesTitle !== it.courseTitle ? <Text numberOfLines={1} style={styles.course}>{it.courseTitle}</Text> : null}
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
             <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
