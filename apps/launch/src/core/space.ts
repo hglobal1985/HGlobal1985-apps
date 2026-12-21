@@ -5,7 +5,7 @@
  *   ①看的人依 canSeeRow 看得到（訪客只看到「所有人」等級）；②所在資料夾走得進去（reachableFolderIds）；
  *   ③不是「聊天檔案」資料夾、不是還在等主人選「誰看得到」的。
  * 推薦演算法（每個人各算各的）：
- *   興趣分以「特徵」計：上傳者 o:、標籤 b:（file_brands）、類型 k:。按讚、加到我的清單、停留夠久加分，滑過、不感興趣扣分，
+ *   興趣分以「特徵」計：上傳者 o:、標籤 b:（file_brands）、類型 k:。按讚、加到我的清單、停留夠久加分，滑過扣分，
  *   每個訊號依發生時間做半衰期衰減。項目分數＝Σ特徵興趣×個人化比重＋新鮮度＋熱門度；再混入隨機探索、
  *   同一位上傳者連續不超過 K 則、最近看過的排到最後。所有權重存在 space_settings（後台「同頻空間演算法」）。
  */
@@ -18,8 +18,6 @@ import { accessMany, canSeeRow, isChatFolder, ITEM_COLS, reachableFolderIds, toI
 
 /** 算興趣時最多讀這個人最近多少筆行為紀錄。 */
 const EVENT_MAX = 3000;
-/** LINE 剛傳來、主人還沒選「誰看得到」的，等幾分鐘後照預設等級出現在動態牆。 */
-const PENDING_GRACE_MIN = 30;
 const DAY = 86400_000;
 
 // ---------- 設定 ----------
@@ -52,12 +50,11 @@ export const featuresOf = (it: SpaceFeat): string[] => [`o:${it.owner}`, `k:${it
 /** 一個訊號：某項目、某時間、加減多少（已乘上權重，還沒衰減）。 */
 export type SpaceSignal = { id: string; at: number; w: number };
 
-/** 把行為紀錄換成訊號（讚、收藏、停留、滑過、不感興趣）。 */
-export function signalsFrom(s: SpaceSettings, rows: { likes: { id: string; at: number }[]; saves: { id: string; at: number }[]; hides: { id: string; at: number }[]; dwells: { id: string; at: number; sec: number }[]; opens: { id: string; at: number }[] }): SpaceSignal[] {
+/** 把行為紀錄換成訊號（讚、加到我的清單、停留、滑過）。 */
+export function signalsFrom(s: SpaceSettings, rows: { likes: { id: string; at: number }[]; saves: { id: string; at: number }[]; dwells: { id: string; at: number; sec: number }[]; opens: { id: string; at: number }[] }): SpaceSignal[] {
   const out: SpaceSignal[] = [];
   for (const x of rows.likes) out.push({ id: x.id, at: x.at, w: s.wLike });
   for (const x of rows.saves) out.push({ id: x.id, at: x.at, w: s.wSave });
-  for (const x of rows.hides) out.push({ id: x.id, at: x.at, w: -s.wHide });
   for (const x of rows.opens) out.push({ id: x.id, at: x.at, w: s.wDwell }); // 打開來看＝很有興趣（滿分停留）
   for (const x of rows.dwells) {
     if (x.sec >= s.dwellSec) out.push({ id: x.id, at: x.at, w: s.wDwell * Math.min(x.sec / Math.max(1, s.fullSec), 1) });
@@ -101,13 +98,13 @@ export function seeded(seed: number): () => number {
 /**
  * 排出整份動態牆的順序：分數高的在前；探索比例的機率改挑隨機一則；同一位上傳者連續不超過 maxSameOwner 則；
  * 同一種類型連續不超過 maxSameKind 則（類型多樣性，杜杜龍 2026-12-21：不要一直都是照片）；全站數量越少的類型加越多分（wKindMix）；
- * hidden 的不出現；seen（最近看過）的排到最後面。
+ * seen（最近看過）的排到最後面。
  */
-export function rankFeed(s: SpaceSettings, items: SpaceFeat[], interest: Map<string, number>, o: { now: number; rand: () => number; hidden: Set<string>; seen: Set<string> }): string[] {
+export function rankFeed(s: SpaceSettings, items: SpaceFeat[], interest: Map<string, number>, o: { now: number; rand: () => number; seen: Set<string> }): string[] {
   const kindN = new Map<string, number>();
   for (const x of items) kindN.set(x.kind, (kindN.get(x.kind) ?? 0) + 1);
   const rare = (k: string) => Math.log(Math.max(1, items.length) / Math.max(1, kindN.get(k) ?? 1)) * s.wKindMix;
-  const scored = items.filter((x) => !o.hidden.has(x.id)).map((x) => ({ x, sc: scoreOf(s, x, interest, o.now) + rare(x.kind) }));
+  const scored = items.map((x) => ({ x, sc: scoreOf(s, x, interest, o.now) + rare(x.kind) }));
   scored.sort((a, b) => b.sc - a.sc || b.x.createdAt - a.x.createdAt || (a.x.id < b.x.id ? -1 : 1));
   const order = (list: typeof scored): string[] => {
     const rest = [...list];
@@ -156,12 +153,10 @@ async function inChunks<T>(ids: string[], size: number, run: (ch: string[]) => P
 /** 看的人看得到的全部雲頻道內容（全站所有會員，不必訂閱；不設數量上限），連同各儲存櫃的權限。 */
 export async function visibleSpaceItems(ctx: Ctx, onlyIds?: string[]): Promise<{ rows: Cand[]; lockers: Map<string, LockerRow> }> {
   const cols = `${ITEM_COLS}, COALESCE(views, 0) AS views, (SELECT COUNT(*) FROM locker_item_likes l WHERE l.item_id = locker_items.id) + COALESCE(guest_likes, 0) AS likes_n`;
-  // 還在等主人選「誰看得到」的（LINE 剛傳來）：給主人 PENDING_GRACE_MIN 分鐘選，沒選就照預設等級（2026-12-21 起預設公開）出現。
-  const pend = `(level_pending = 0 OR created_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${PENDING_GRACE_MIN} minutes'))`;
-  const base = `owner_sub != ? AND ${pend} AND folder_id NOT LIKE 'chat-%' AND level != 'private'`;
+  const base = `owner_sub != ? AND level_pending = 0 AND folder_id NOT LIKE 'chat-%' AND level != 'private'`;
   const mine = ctx.session?.sub ?? "";
   // 私密的只有主人自己看得到：先在 SQL 排掉別人的私密檔案，自己的另外帶進來。
-  const where = mine ? `owner_sub != ? AND ${pend} AND folder_id NOT LIKE 'chat-%' AND (level != 'private' OR owner_sub = ?)` : base;
+  const where = mine ? `owner_sub != ? AND level_pending = 0 AND folder_id NOT LIKE 'chat-%' AND (level != 'private' OR owner_sub = ?)` : base;
   const binds: string[] = mine ? [FM_OWNER, mine] : [FM_OWNER];
   const rows = onlyIds
     ? await inChunks(onlyIds, 80, async (ch) => (await ctx.db.prepare(`SELECT ${cols} FROM locker_items WHERE ${where} AND id IN (${marks(ch.length)})`).bind(...binds, ...ch).all<Cand>()).results)
@@ -193,7 +188,7 @@ export async function visibleSpaceItems(ctx: Ctx, onlyIds?: string[]): Promise<{
   return { rows: out, lockers };
 }
 
-/** 這一則看的人看得到嗎（按讚、收藏、不感興趣前檢查）。 */
+/** 這一則看的人看得到嗎（按讚前檢查）。 */
 export async function requireSpaceItem(ctx: Ctx, id: string): Promise<Cand> {
   const { rows } = await visibleSpaceItems(ctx, [id]);
   return rows[0] ?? fail(404, "not_found", "找不到這則內容，可能已經刪除或沒有權限");
@@ -226,11 +221,10 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
   const total = all.rows.length;
   const ids = rows.map((r) => r.id);
   const nowIso = new Date(now).toISOString();
-  // 這個人的行為：讚、加到我的清單、不感興趣、停留（只讀這一輪開始以前的，翻頁時排序才不會變）。
-  const [likes, saves, hides, events, brands] = await Promise.all([
+  // 這個人的行為：讚、加到我的清單、停留（只讀這一輪開始以前的，翻頁時排序才不會變）。
+  const [likes, saves, events, brands] = await Promise.all([
     me ? ctx.db.prepare("SELECT item_id AS id, created_at AS at FROM locker_item_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare("SELECT i.ref AS id, i.created_at AS at FROM my_list_items i JOIN my_lists l ON l.id = i.list_id WHERE l.owner_sub = ? AND i.kind = 'locker' AND i.created_at <= ? ORDER BY i.created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results).catch(() => [] as { id: string; at: string }[]) : [],
-    me ? ctx.db.prepare("SELECT item_id AS id, at FROM space_hides WHERE sub = ?").bind(me).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT item_id AS id, kind, sec, at FROM space_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
     inChunks(ids, 90, async (ch) => (await ctx.db.prepare(`SELECT item_id, brand_id FROM file_brands WHERE brand_id != '' AND item_id IN (${marks(ch.length)})`).bind(...ch).all<{ item_id: string; brand_id: string }>()).results).catch(() => [] as { item_id: string; brand_id: string }[]),
   ]);
@@ -241,7 +235,6 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
   const signals = signalsFrom(s, {
     likes: likes.map((x) => ({ id: x.id, at: ts(x.at) })),
     saves: saves.map((x) => ({ id: x.id, at: ts(x.at) })),
-    hides: hides.map((x) => ({ id: x.id, at: ts(x.at) })),
     dwells: events.filter((e) => e.kind === "dwell").map((e) => ({ id: e.id, at: ts(e.at), sec: e.sec })),
     opens: events.filter((e) => e.kind === "open").map((e) => ({ id: e.id, at: ts(e.at) })),
   });
@@ -249,7 +242,7 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
   const seenAfter = now - s.seenHours * 3600_000;
   // 「看過」只算這一輪開始以前的，翻頁時才不會因為剛看過而改變順序。
   const seen = new Set(events.filter((e) => e.kind === "impression" && ts(e.at) >= seenAfter).map((e) => e.id));
-  const order = rankFeed(s, rows.map((r) => feats.get(r.id)!), interest, { now, rand: seeded(seed), hidden: new Set(hides.filter((x) => ts(x.at) <= now).map((x) => x.id)), seen });
+  const order = rankFeed(s, rows.map((r) => feats.get(r.id)!), interest, { now, rand: seeded(seed), seen });
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const pageRows = page.map((id) => byId.get(id)!).filter(Boolean);

@@ -35,7 +35,7 @@ export type SpaceCard = {
 export type SpaceFeed = { items: SpaceCard[]; /** 下一頁的游標（沒有＝到底了）。 */ cursor: string | null; /** 看的人看得到的雲頻道內容總數（色帶數量用）。 */ total: number };
 
 /** 前端送來的行為紀錄。 */
-export const SPACE_EVENT_KINDS = ["impression", "dwell", "open", "like", "unlike", "save", "unsave", "hide"] as const;
+export const SPACE_EVENT_KINDS = ["impression", "dwell", "open", "like", "unlike", "save", "unsave"] as const;
 export type SpaceEventKind = (typeof SPACE_EVENT_KINDS)[number];
 export type SpaceEvent = { id: string; kind: SpaceEventKind; /** 停留秒數（dwell 才有意義）。 */ sec?: number };
 
@@ -48,7 +48,6 @@ export type SpaceSettings = {
   fullSec: number;
   skipSec: number;
   wSkip: number;
-  wHide: number;
   halfLifeDays: number;
   wPersonal: number;
   wFresh: number;
@@ -69,7 +68,6 @@ export const DEFAULT_SPACE_SETTINGS: SpaceSettings = {
   fullSec: 30,
   skipSec: 1.5,
   wSkip: 0.5,
-  wHide: 6,
   halfLifeDays: 30,
   wPersonal: 1,
   wFresh: 3,
@@ -91,7 +89,6 @@ export const SPACE_SETTING_DEFS: { key: keyof SpaceSettings; group: string; labe
   { key: "fullSec", group: "會員喜歡什麼", label: "看滿多少秒算最有興趣", hint: "停留到這個秒數就給滿分，再久也不會多加。", unit: "秒", min: 1, max: 3600 },
   { key: "skipSec", group: "會員不喜歡什麼", label: "少於幾秒算直接滑過", hint: "停留不到這個秒數就滑走，算「沒興趣」，會稍微扣分。", unit: "秒", min: 0, max: 60 },
   { key: "wSkip", group: "會員不喜歡什麼", label: "直接滑過扣分", hint: "每滑過一則扣的興趣分（扣得少，避免誤判）。", unit: "分", min: 0, max: 50 },
-  { key: "wHide", group: "會員不喜歡什麼", label: "按「不感興趣」扣分", hint: "按了不感興趣，那則不再出現，同一位上傳者、標籤、類型也扣這麼多分。", unit: "分", min: 0, max: 100 },
   { key: "halfLifeDays", group: "會員不喜歡什麼", label: "興趣幾天後減半", hint: "越久以前的按讚、停留影響越小：過了這麼多天，影響力剩一半。", unit: "天", min: 1, max: 365 },
   { key: "wPersonal", group: "排序怎麼算", label: "個人興趣的比重", hint: "個人興趣分乘上這個倍數。0＝不看個人喜好，大家看到一樣的順序。", unit: "倍", min: 0, max: 20 },
   { key: "wFresh", group: "排序怎麼算", label: "新內容加分", hint: "剛上傳的內容最多加這麼多分，越舊加越少。", unit: "分", min: 0, max: 50 },

@@ -21,7 +21,7 @@ import { buildOffers, editorModeOf, editorPublish, editorStart, isEditorWord, ha
 import { isFounder } from "./core/founder.ts";
 import { isQuotaWord, quotaStatsText } from "./line-quota.ts";
 import { linkBoundMenu } from "./line-menu.ts";
-import { FOUNDER_LOCKER_LEVEL } from "./contract/locker.ts";
+import { FOUNDER_LOCKER_LEVEL, LOCKER_LEVEL_DEFAULT } from "./contract/locker.ts";
 import { lineInText, lineOutText, logLine } from "./core/chat-line.ts";
 
 const API = "https://api.line.me";
@@ -587,8 +587,9 @@ const doneWith = (note: string) => (note ? `done:${note}` : "done");
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
   if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
-  // 誰看得到（杜杜龍 2026-12-16；2026-12-21 預設改「公開」）：先存成預設（LOCKER_LEVEL_DEFAULT＝公開），主人可按回覆下面的按鈕改；創辦人固定「寰宇白金以上」、不用問（永久不可改）。
-  const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { pending: true };
+  // 誰看得到（杜杜龍 2026-12-16；2026-12-21 預設改「公開」）：當下就存成預設（LOCKER_LEVEL_DEFAULT＝公開），主人可按回覆下面的按鈕改；創辦人固定「寰宇白金以上」、不用問（永久不可改）。
+  // 2026-12-21 杜杜龍：收到的當下就直接存成「公開」，不再等主人選（不再標 level_pending），訂閱通知照一般檔案只發一次；主人之後仍可在卡片上改。
+  const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { level: LOCKER_LEVEL_DEFAULT };
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);

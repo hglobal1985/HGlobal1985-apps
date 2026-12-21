@@ -3,7 +3,7 @@
  * - GET  /space/feed?cursor=：動態牆（只有一條、沒有分類；全站所有會員的雲頻道內容，不必訂閱；訪客也能看「所有人」等級的內容）。
  * - GET  /space/count：看得到幾則（課程首頁色帶數量）。
  * - POST /space/event：批次行為紀錄（{ events: [{ id, kind, sec }] }；訪客不記錄）。
- * - POST /space/like、/space/hide：按讚（沿用檔案頁同一個讚）、不感興趣；要登入，按了就生效。
+ * - POST /space/like：按讚（沿用檔案頁同一個讚）；要登入，按了就生效。（「不感興趣」2026-12-21 杜杜龍要求整套移除。）
  *   （收藏 2026-12-21 改成全站統一的「加到我的清單」，走 /my-lists；舊的 /space/save 與 space_saves 不再使用。）
  * - GET/PUT /admin/space-settings：演算法設定（超級管理員，或功能權限開放「同頻空間演算法」的人）。
  */
@@ -20,18 +20,6 @@ function requireSettingsUser(ctx: Ctx) {
   // ctx.permGrant：功能權限模組把這一頁開放給這個人（core/perm.ts）。
   if (!s.roles.includes("super_admin") && !ctx.permGrant) fail(403, "forbidden", "只有超級管理員可以使用");
   return s;
-}
-
-async function toggle(ctx: Ctx, table: "space_hides", on: SpaceEventKind, off: SpaceEventKind | null) {
-  const s = requireMember(ctx);
-  const b = await readJson<{ id?: unknown; on?: unknown }>(ctx.req);
-  const it = await requireSpaceItem(ctx, idOf(b.id));
-  const had = !!(await ctx.db.prepare(`SELECT 1 AS ok FROM ${table} WHERE sub = ? AND item_id = ?`).bind(s.sub, it.id).first());
-  const want = typeof b.on === "boolean" ? b.on : !had;
-  if (want && !had) await ctx.db.prepare(`INSERT OR IGNORE INTO ${table} (sub, item_id) VALUES (?, ?)`).bind(s.sub, it.id).run();
-  if (!want && had) await ctx.db.prepare(`DELETE FROM ${table} WHERE sub = ? AND item_id = ?`).bind(s.sub, it.id).run();
-  if (want !== had && (want || off)) await ctx.db.prepare("INSERT INTO space_events (sub, item_id, kind) VALUES (?, ?, ?)").bind(s.sub, it.id, want ? on : off).run();
-  return { id: it.id, on: want };
 }
 
 export const spaceRoutes: [string, RegExp, Handler][] = [
@@ -51,7 +39,7 @@ export const spaceRoutes: [string, RegExp, Handler][] = [
       const list = (Array.isArray(b.events) ? b.events : []).slice(0, EVENT_BATCH_MAX) as { id?: unknown; kind?: unknown; sec?: unknown }[];
       const rows = list
         .map((e) => ({ id: idOf(e?.id), kind: SPACE_EVENT_KINDS.includes(e?.kind as SpaceEventKind) ? (e.kind as SpaceEventKind) : null, sec: Math.min(3600, Math.max(0, Number(e?.sec) || 0)) }))
-        .filter((e) => e.id && (e.kind === "impression" || e.kind === "dwell" || e.kind === "open")); // 讚、收藏、不感興趣走各自的網址
+        .filter((e) => e.id && (e.kind === "impression" || e.kind === "dwell" || e.kind === "open")); // 讚走自己的網址
       const sub = ctx.session.sub;
       for (let i = 0; i < rows.length; i += 50) await ctx.db.batch(rows.slice(i, i + 50).map((e) => ctx.db.prepare("INSERT INTO space_events (sub, item_id, kind, sec) VALUES (?, ?, ?, ?)").bind(sub, e.id, e.kind, Math.round(e.sec * 10) / 10)));
       return { ok: true, saved: rows.length };
@@ -76,7 +64,6 @@ export const spaceRoutes: [string, RegExp, Handler][] = [
       return { id: it.id, on: want, likes: n?.n ?? 0 };
     },
   ],
-  ["POST", /^\/space\/hide$/, async (ctx) => toggle(ctx, "space_hides", "hide", null)],
   ["GET", /^\/admin\/space-settings$/, async (ctx) => (requireSettingsUser(ctx), { settings: await loadSpaceSettings(ctx.db) })],
   [
     "PUT",

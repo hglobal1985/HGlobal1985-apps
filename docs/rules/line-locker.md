@@ -374,7 +374,7 @@
 - 舊資料換算：原本公開（項目或從資料夾繼承）→ `public`，其他 → `team`。
 - **每一批都問**：App 上傳與新增連結先跳「誰看得到」面板（`LevelSheet`）；LINE 每批回覆的「上傳成功」卡片裡有五個選項（2026-12-16 起取代快速回覆按鈕，見下方「上傳成功卡片（方案 A）」；postback `a=lv`，回覆免費），沒選就維持預設（**2026-12-21 起＝`public` 公開**，原本是 `team`）。
 - **例外（只能看）**：寰宇創辦人（`ui_settings.founders`）從 LINE 傳來的一律不問，固定 `FOUNDER_LOCKER_LEVEL`＝寰宇白金以上；設定 › 儲存櫃權限例外（`admin/locker-exceptions`，`GET /admin/locker-exceptions`）純檢視、不能改。
-- **新上傳預設一律「公開」（杜杜龍 2026-12-21）**：`LOCKER_LEVEL_DEFAULT = "public"`（`contract/locker.ts`）。App 上傳、App 新增連結、LINE 與微信機器人收到的檔案，沒選就是公開；App「誰看得到」面板與 LINE 卡片的預設也跟著是公開；App 新增的資料夾也預設公開（`routes/locker.ts`，不然公開檔案放進「我的團隊」資料夾外人還是看不到）。**已存在的舊資料一律不改**。**創辦人王儷凱的例外完全不變**（`lockerNewLevel` 先判斷創辦人，固定寰宇白金以上，測試 `tests/line-actions.test.ts` 保留）。LINE 剛傳來還沒選的（`level_pending`）照樣存成預設等級，同頻空間等 30 分鐘後才列出、頻道訂閱通知仍等主人選好才發。
+- **新上傳預設一律「公開」（杜杜龍 2026-12-21）**：`LOCKER_LEVEL_DEFAULT = "public"`（`contract/locker.ts`）。App 上傳、App 新增連結、LINE 與微信機器人收到的檔案，沒選就是公開；App「誰看得到」面板與 LINE 卡片的預設也跟著是公開；App 新增的資料夾也預設公開（`routes/locker.ts`，不然公開檔案放進「我的團隊」資料夾外人還是看不到）。**已存在的舊資料一律不改**。**創辦人王儷凱的例外完全不變**（`lockerNewLevel` 先判斷創辦人，固定寰宇白金以上，測試 `tests/line-actions.test.ts` 保留）。**LINE／微信收到檔案的當下就直接存成公開（杜杜龍 2026-12-21：不再標「等主人選」`level_pending`、不等 30 分鐘）**；訂閱通知照一般檔案只發一次（`channel_told`），主人之後仍可在卡片上改等級。
 - **【永久・不可誤改】寰宇創辦人王儷凱的特殊設定（杜杜龍 2026-12-16 再次永久指示）**：創辦人傳的**任何檔案、連結，不論從 LINE、App 上傳或 App 新增連結**，都**不經過「誰看得到」的選擇或確認流程**，一律直接存成「寰宇白金以上」（`FOUNDER_LOCKER_LEVEL`）。後端統一用 `core/founder.ts` 的 `lockerNewLevel()` 決定新檔案等級（創辦人回傳 platinum，前端傳什麼都不理）；`lockerInfo` 對創辦人的儲存櫃回 `fixedLevel`，App 看到就不跳選等級面板、直接上傳。未來任何「上傳後確認」「改預設等級」「新選項」的開發，都必須保留這個例外，並保留 `tests/line-actions.test.ts` 的創辦人測試。
 
 ## LINE 互動卡片文字（杜杜龍 2026-12-16 永久）

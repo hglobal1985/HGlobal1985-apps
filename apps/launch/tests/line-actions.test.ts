@@ -110,7 +110,7 @@ test("LINE 收回與一鍵上架課表：只能本人、可收回、收回後換
   // 鼓勵語附上連結：只存 1 個＝那個檔案的專屬網址
   assert.match(last[0]!.text!, /^按此開啟檔案 👉 https:\/\/learn\.test\/f\/[a-z0-9]+$/, "純文字只放單一檔案的專屬網址，不放讚美");
   const lvOf = async () => (await db.prepare("SELECT level, level_pending AS p FROM locker_items WHERE owner_sub = 'demo-student'").first<{ level: string; p: number }>())!;
-  assert.deepEqual({ ...(await lvOf()) }, { level: "public", p: 1 }, "LINE 傳來的新檔案預設＝公開（杜杜龍 2026-12-21）");
+  assert.deepEqual({ ...(await lvOf()) }, { level: "public", p: 0 }, "LINE 傳來的新檔案當下就是公開、不等主人選（杜杜龍 2026-12-21）");
   const pick = allBtns(last).find((b) => b.data.startsWith("a=lv&l=private"))!.data;
   await hook([tap("U2", pick)]);
   assert.match(replies.at(-1)![0]!.text!, /只有傳這些檔案的 LINE 帳號/);

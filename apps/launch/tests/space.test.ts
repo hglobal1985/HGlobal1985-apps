@@ -15,31 +15,30 @@ test("同頻空間演算法：按讚的上傳者往前、不感興趣的不出�
   const items = [feat("a1", "A"), feat("a2", "A"), feat("b1", "B"), feat("b2", "B"), feat("c1", "C", "video", 0)];
   const feats = new Map(items.map((x) => [x.id, x]));
   // 沒有任何訊號：新鮮的在前（c1 今天上傳）
-  assert.equal(rankFeed(s, items, new Map(), { now: NOW, rand: seeded(1), hidden: new Set(), seen: new Set() })[0], "c1");
+  assert.equal(rankFeed(s, items, new Map(), { now: NOW, rand: seeded(1), seen: new Set() })[0], "c1");
   // 按讚 B 的內容 → B 的其他內容排前面
-  const interest = interestOf(s, signalsFrom(s, { likes: [{ id: "b1", at: NOW }], saves: [], hides: [], dwells: [], opens: [] }), feats, NOW);
-  const order = rankFeed(s, items, interest, { now: NOW, rand: seeded(1), hidden: new Set(["a1"]), seen: new Set(["b2"]) });
+  const interest = interestOf(s, signalsFrom(s, { likes: [{ id: "b1", at: NOW }], saves: [], dwells: [], opens: [] }), feats, NOW);
+  const order = rankFeed(s, items, interest, { now: NOW, rand: seeded(1), seen: new Set(["b2"]) });
   assert.equal(order[0], "b1");
-  assert.ok(!order.includes("a1"), "不感興趣的不出現");
   assert.equal(order[order.length - 1], "b2", "最近看過的排最後");
   // 停留：夠久加分、滑過扣分
-  const sg = signalsFrom(s, { likes: [], saves: [], hides: [], opens: [], dwells: [{ id: "a1", at: NOW, sec: 60 }, { id: "b1", at: NOW, sec: 0.5 }] });
+  const sg = signalsFrom(s, { likes: [], saves: [], opens: [], dwells: [{ id: "a1", at: NOW, sec: 60 }, { id: "b1", at: NOW, sec: 0.5 }] });
   assert.deepEqual(sg.map((x) => x.w), [s.wDwell, -s.wSkip]);
   // 半衰期：30 天前的讚只剩一半
   const old = interestOf(s, [{ id: "a1", at: NOW - 30 * 86400_000, w: 4 }], feats, NOW);
   assert.equal(Math.round(old.get("o:A")! * 100) / 100, 2);
   // 同一位上傳者最多連續 1 則
   const many = [feat("x1", "X", "image", 0), feat("x2", "X", "image", 0), feat("x3", "X", "image", 0), feat("y1", "Y", "image", 5)];
-  const r = rankFeed({ ...s, maxSameOwner: 1 }, many, new Map(), { now: NOW, rand: seeded(2), hidden: new Set(), seen: new Set() });
+  const r = rankFeed({ ...s, maxSameOwner: 1 }, many, new Map(), { now: NOW, rand: seeded(2), seen: new Set() });
   assert.deepEqual(r.slice(0, 3), ["x1", "y1", "x2"]);
   // 類型多樣性：同一種類型最多連續 2 則，照片再多也會穿插其他類型
   const mix = [...Array.from({ length: 6 }, (_, i) => feat(`i${i}`, `O${i}`, "image", 0)), feat("v1", "P", "video", 3), feat("f1", "Q", "file", 3), feat("l1", "R", "link", 3)];
-  const mixed = rankFeed({ ...s, maxSameKind: 2, wKindMix: 0 }, mix, new Map(), { now: NOW, rand: seeded(3), hidden: new Set(), seen: new Set() });
+  const mixed = rankFeed({ ...s, maxSameKind: 2, wKindMix: 0 }, mix, new Map(), { now: NOW, rand: seeded(3), seen: new Set() });
   const kinds = mixed.map((id) => mix.find((x) => x.id === id)!.kind);
   assert.deepEqual(kinds.slice(0, 2), ["image", "image"]);
   assert.notEqual(kinds[2], "image", "連續兩張照片後換別的類型");
   // 少見類型加分：簡報只有一則也排得到前面
-  assert.equal(rankFeed({ ...s, wKindMix: 5 }, mix, new Map(), { now: NOW, rand: seeded(3), hidden: new Set(), seen: new Set() })[0] !== "i0", true);
+  assert.equal(rankFeed({ ...s, wKindMix: 5 }, mix, new Map(), { now: NOW, rand: seeded(3), seen: new Set() })[0] !== "i0", true);
   // 設定整理：超出範圍拉回、缺的用預設
   assert.equal(cleanSpaceSettings({ wLike: 999, pageSize: "8" }).wLike, 50);
   assert.equal(cleanSpaceSettings({ pageSize: "8" }).pageSize, 8);
@@ -82,8 +81,7 @@ test("同頻空間網址：只列看得到的雲頻道內容、按讚收藏不�
   assert.equal((await call("POST", "/space/save", { token: desk, body: { id: "p2" } })).status, 404, "收藏改成加到我的清單，舊網址已拿掉");
   const mine = (await call<SpaceFeed>("GET", "/space/feed", { token: desk })).data.items;
   assert.equal(mine.find((x) => x.id === "p1")?.liked, true);
-  await call("POST", "/space/hide", { token: desk, body: { id: "p2" } });
-  assert.deepEqual((await call<SpaceFeed>("GET", "/space/feed", { token: desk })).data.items.map((x) => x.id), ["p1"], "不感興趣的不再出現");
+  assert.equal((await call("POST", "/space/hide", { token: desk, body: { id: "p2" } })).status, 404, "不感興趣已移除");
 
   assert.equal((await call<{ saved: number }>("POST", "/space/event", { token: desk, body: { events: [{ id: "p1", kind: "dwell", sec: 12 }, { id: "p1", kind: "impression" }, { id: "p1", kind: "like" }, { id: "bad id!", kind: "dwell" }] } })).data.saved, 2);
   assert.equal((await call<{ saved: number }>("POST", "/space/event", { body: { events: [{ id: "p1", kind: "dwell", sec: 3 }] } })).data.saved, 0, "訪客不記錄");
