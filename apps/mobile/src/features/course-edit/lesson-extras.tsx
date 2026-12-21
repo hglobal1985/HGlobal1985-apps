@@ -143,7 +143,7 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
           {text}
         </AppText>
       </Pressable>
-      {open && home ? <BrandSheet title="這個檔案貼哪些標籤？" brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
+      {open && home ? <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={info.itemId} brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
     </>
   );
 }

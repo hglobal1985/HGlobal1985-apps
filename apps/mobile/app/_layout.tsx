@@ -166,6 +166,7 @@ function AppStack() {
             <Stack.Screen name="admin/achievements" options={{ title: "徽章任務設定" }} />
             <Stack.Screen name="admin/brand-logos" options={{ title: "品牌 Logo" }} />
             <Stack.Screen name="admin/file-cats" options={{ title: "分類圖片" }} />
+            <Stack.Screen name="admin/tag-requests" options={{ title: "標籤申請" }} />
             <Stack.Screen name="admin/list-cover-bgs" options={{ title: "清單封面底圖" }} />
             <Stack.Screen name="admin/synonyms" options={{ title: "搜尋關聯詞" }} />
             <Stack.Screen name="admin/search-settings" options={{ title: "搜尋與 AI 設定" }} />
