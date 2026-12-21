@@ -280,3 +280,12 @@
 ## 主畫面 App 的附件影片縮小繼續播：聲音元件只放純聲音（杜杜龍 2026-12-21）
 - 安卓 Chrome 只准「純聲音」在背景播；`<audio>` 直接放整支 MP4 會被看出有影像，縮小就暫停（通知欄有播放器但要手動按播放）。
 - 做法：`features/player/adts-source.ts` 用逐字稿同一套取聲音程式（`core/audio-extract.ts`）分段讀取影片裡的 AAC，組成 ADTS 餵給 MediaSource（每段 15 秒、先抓後面 60 秒、拖時間軸照新位置補抓），不另存檔。取不出聲音（不是 AAC）才退回直接放整個檔。
+
+## AI 挑封面（杜杜龍 2026-12-21「舊影片也重挑，字卡加分，要5選一，可接受分天跑，要有一個後台專屬頁面可以讓我改設定參數」）
+- **對象**：課程教材的 YouTube／Mux 影片（沒有上傳封面、沒有指定那一格的），以及 Line儲存櫃／檔案下載的影片檔（100MB 內，同一份內容只挑一次）。舊影片也一起重挑，排程分天跑完。
+- **順位**：手動上傳的封面＞你指定的那一格（`thumb_second`）＞**AI 挑的那一格（`lessons.ai_second`）**＞開始時間＋20 秒＞影片連結預設縮圖。`lesson-frames.ts` 的 `FRAME_SEC` 已加入 `ai_second`（剪輯時間改到區間外就不用）；前端 `thumbSecond ?? aiSecond ?? autoFrameSecond`。
+- **流程**（`apps/launch/src/core/cover-pick.ts`）：平均抽格（頭尾各跳過 edgePct%；YouTube 用 `yt-frame.ts` 的 `youtubeFrames` 一次開網頁依序跳；Mux 用簽名縮圖；影片檔用 Cloudflare 影片處理，最多 6 格）→ JPEG 特別小（不到中位數 55%）＝全黑模糊轉場先淘汰 → `@cf/facebook/detr-resnet-50` 找人（人太小、被切掉、前景大後腦勺扣分）→ 初步分數前 aiCount 格送視覺 AI 評「臉清楚、表情自然、畫面清晰、字卡、沒被擋住、整體」→ 照比重算 0～100 分 → 前 5 名存 R2 `aipick/`（`cover_picks.cands`），第 1 名自動當封面（教材另存 `lesson/frame/`，影片檔用 `setBlobThumb`）。
+- **5 選 1**：`features/cover-ai/cover-ai-picker.tsx`，點一下馬上換（不再確認）、記成手動選過（`manual=1`，全部重挑與排程都不會蓋掉；換影片或剪輯時間才重挑）；「重挑這支」約 1 分鐘。出現在教材編輯面板的封面欄（沒有指定那一格時）與設定頁最近結果。
+- **設定頁**：設定 › 圖片與外觀 › AI 挑封面（`app/admin/cover-ai.tsx`，超級管理員，`PERM_PAGES` 的 `admin/cover-ai`）：進度、立即跑一批、教材／影片檔全部重挑、所有參數（`ui_settings` 的 `cover_ai`，`contract/media-misc.ts` 的 `CoverAiSettings`／`normalizeCoverAi`）、最近 30 筆結果。
+- **額度與速度**：走 `reserveAi`（全站 AI 每日額度共用），用完自動停、隔天繼續；排程每 10 分鐘一輪（`worker.ts`，排在影片固定縮圖之後），每輪 perRun 支、最多 budgetMin 分鐘，每天最多 dailyMax 支；YouTube 一輪連續失敗 2 次就先停 YouTube；失敗隔 1 天再試、最多 4 次。
+- 候選圖網址走 `/media/pub`（`aipick/` 開頭，查 `cover_picks.cands` 確認仍在用）；`aipick/` 不在封面資料夾清單，不會出現在「沒人在用的圖」。教材或影片檔刪掉後，排程自動清掉挑選紀錄與候選圖。

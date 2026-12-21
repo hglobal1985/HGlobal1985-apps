@@ -758,7 +758,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folder = it.folder_id ? await ctx.db.prepare("SELECT name FROM locker_folders WHERE id = ?").bind(it.folder_id).first<{ name: string }>() : null;
       // 檔案總管的素材過了到期日：一般會員看不到（管理員照樣看得到；杜杜龍 2026-12-19 第五批）。
       if (lib && !access.edit && isExpired((await ctx.db.prepare("SELECT expire_on FROM file_meta WHERE item_id = ?").bind(it.id).first<{ expire_on: string }>().catch(() => null))?.expire_on)) fail(404, "expired", "這個素材已經過了使用期限，不再提供");
-      const bump = ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ?").bind(it.id).run().catch(() => undefined);
+      // 觀看次數：先加一再讀回最新的數字（杜杜龍 2026-12-21：之前讀不到舊的累計，永遠顯示 1）。
+      const viewsNow = (await ctx.db.prepare("UPDATE locker_items SET views = views + 1 WHERE id = ? RETURNING views").bind(it.id).first<{ views: number }>().catch(() => null))?.views ?? 0;
+      const bump = Promise.resolve();
       if (ctx.defer) ctx.defer(bump);
       if (lib) {
         const day = bumpViewDay(ctx.db, it.id);
@@ -789,7 +791,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: Number((it as { views?: number }).views ?? 0) + 1, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [

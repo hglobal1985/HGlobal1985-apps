@@ -246,7 +246,7 @@ function FramePicker({ lesson, onClose, onPicked, onSaved }: { lesson: Lesson; o
   const isYt = media.type === "youtube";
   const lo = lesson.start ?? 0;
   const hi = lesson.end ?? lo + Math.max(60, (lesson.minutes || 10) * 60);
-  const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? autoFrameSecond(lesson.start, lesson.end)))); // 預設＝目前封面用的那一格（之前指定的秒數；沒有＝開始時間＋20 秒；杜杜龍 2026-12-10）
+  const [t, setT] = useState(Math.min(hi, Math.max(lo, lesson.thumbSecond ?? lesson.aiSecond ?? autoFrameSecond(lesson.start, lesson.end)))); // 預設＝目前封面用的那一格（之前指定的秒數；沒有＝開始時間＋20 秒；杜杜龍 2026-12-10）
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState<string | null>(null);

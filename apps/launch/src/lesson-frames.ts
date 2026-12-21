@@ -8,6 +8,7 @@ import { dropImage } from "./core/image-store.ts";
  * 影片固定縮圖（封面）：伺服器擷取影片某一秒的畫面存起來，課程頁、清單、播放器載入前都共用這一張。
  * 抓哪一格（杜杜龍 2026-12-10 定的三個順位，設定頁「影片封面規則」可以檢視；contract 的 autoFrameSecond）：
  *   1. 你在編輯教材指定的那一格（剪輯時間軸「使用當前封面」＝縮圖秒數 thumb_second），最優先、最先抓；
+ *   1.5 AI 挑的那一格（ai_second，2026-12-21 AI 挑封面，core/cover-pick.ts 挑好會直接存好封面圖）；
  *   2. 沒有指定：系統自動抓「開始時間＋20 秒」（沒有開始時間＝第 20 秒；剪輯區間不到 20 秒＝區間正中間；影片本身更短＝影片正中間，yt-frame.ts）；
  *   3. 抓不到（還在排隊、或失敗）：用影片連結自己的預設縮圖（YouTube 的縮圖；Mux 由伺服器即時給同一秒的縮圖）。
  *   手動上傳的封面圖不在這三個順位裡：有上傳就一律顯示上傳的（course-admin.ts 的 coverUrl）。
@@ -21,7 +22,9 @@ import { dropImage } from "./core/image-store.ts";
  */
 // 自動抓圖的秒數（第二順位），和 contract 的 autoFrameSecond 一致。
 const AUTO_SEC = "(CASE WHEN end_seconds IS NOT NULL AND end_seconds > COALESCE(start_seconds, 0) AND COALESCE(start_seconds, 0) + 20 >= end_seconds THEN (COALESCE(start_seconds, 0) + end_seconds) / 2 ELSE COALESCE(start_seconds, 0) + 20 END)";
-export const FRAME_SEC = `COALESCE(thumb_second, ${AUTO_SEC})`;
+// AI 挑的那一格（ai_second，杜杜龍 2026-12-21，core/cover-pick.ts）排在「你指定的那一格」之後、「開始時間＋20 秒」之前；剪輯時間改了、不在區間內就不用。
+const AI_SEC = "(CASE WHEN ai_second IS NOT NULL AND ai_second >= COALESCE(start_seconds, 0) AND (end_seconds IS NULL OR ai_second <= end_seconds) THEN ai_second END)";
+export const FRAME_SEC = `COALESCE(thumb_second, ${AI_SEC}, ${AUTO_SEC})`;
 /** 這一堂要哪一張固定縮圖（「來源:影片@秒數」）；NULL＝不需要（不是影片）。 */
 export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind <> 'section' THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
 const WANT = FRAME_WANT;
