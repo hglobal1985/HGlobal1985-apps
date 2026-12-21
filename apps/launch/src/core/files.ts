@@ -97,9 +97,16 @@ async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<F
   const { results } = await db.prepare(`SELECT b.brand_id AS b, ${AUD_NOW} AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, a`).bind(today).all<{ b: string; a: FileAud; n: number }>();
   const v = new Map<string, Partial<Record<FileAud, number>>>();
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
+  // 個人頻道貼了標籤的檔案也算進標籤磚的數量（杜杜龍 2026-12-21「雲頻道新增標籤，檔案下載頁沒出現」）；
+  // 誰看得到照各頻道設定，清單會逐筆把關，這裡先算在「會員」。
+  const ch = await db.prepare(`SELECT b.brand_id AS b, COUNT(*) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ? GROUP BY b.brand_id`).bind(FM_OWNER).all<{ b: string; n: number }>();
+  for (const r of ch.results) { const o = v.get(r.b) ?? {}; v.set(r.b, { ...o, members: (o.members ?? 0) + r.n }); }
   // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
   const all = await db.prepare(`SELECT ${AUD_NOW} AS a, COUNT(*) AS n FROM file_meta m GROUP BY a`).bind(today).all<{ a: FileAud; n: number }>();
-  v.set("*", Object.fromEntries(all.results.map((r) => [r.a, r.n])));
+  const chAll = await db.prepare(`SELECT COUNT(DISTINCT b.item_id) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ?`).bind(FM_OWNER).first<{ n: number }>();
+  const star: Partial<Record<FileAud, number>> = Object.fromEntries(all.results.map((r) => [r.a, r.n]));
+  star.members = (star.members ?? 0) + (chAll?.n ?? 0);
+  v.set("*", star);
   countMemo = { at: Date.now(), db, v };
   return v;
 }
