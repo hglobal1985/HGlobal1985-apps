@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel, type LockerRule } from "@/api/client";
-import { CustomLevelSheet } from "./custom-level-sheet";
+import { api, cleanLockerRule, LOCKER_LEVEL_EMOJI, LOCKER_PRESET_EMOJI, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel, type LockerRule } from "@/api/client";
+import { CustomRuleFields } from "./custom-level-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { shareLink } from "@/lib/share";
 import { useApi } from "@/state/session";
 import { lockerTerms } from "./locker-terms";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Field, Icon, type IconName, NoticeBox, SheetRow, ShareIcon } from "@/ui";
+import { AppText, Button, Field, Icon, type IconName, LoadingLadybug, NoticeBox, SheetRow, ShareIcon } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
@@ -89,24 +89,59 @@ export const LEVEL_TITLE = (l: LockerLevel) => levelInfo(l).title;
  */
 const LEVEL_ICONS: Record<LockerLevel, IconName> = { public: "earth", link: "link", team: "people", platinum: "ribbon", private: "lock-closed", custom: "key" };
 export const levelIcon = (l: LockerLevel): IconName => LEVEL_ICONS[l] ?? LEVEL_ICONS[LOCKER_LEVEL_DEFAULT];
-/** 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。 */
-export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {
+type Tile = { key: string; emoji: string; title: string; on: boolean; press: () => void };
+/** 一個選項方塊：表情符號在上、名稱在下（和 LINE 卡片同款，杜杜龍 2026-12-21）；選中＝綠色粗框＋淡綠底。 */
+function LevelTile({ t }: { t: Tile }) {
   const { c } = useTheme();
-  // 「自訂」（杜杜龍 2026-12-17）：再開一個面板選獎銜、中心、會員；存了才算選好。
-  const [custom, setCustom] = useState(false);
-  if (custom) return <CustomLevelSheet title={title ?? `「${name}」自訂誰看得到`} loadFrom={level === "custom" ? ruleFrom : undefined} onClose={onClose} onSave={(rule) => onPick("custom", rule)} />;
   return (
-    <BottomSheet onClose={onClose}>
-      <AppText variant="headline" numberOfLines={2}>
-        {title ?? `「${name}」誰看得到？`}
-      </AppText>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: t.on }} accessibilityLabel={t.title} onPress={t.press} style={{ flex: 1, minWidth: 0, minHeight: 76, alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 2, paddingVertical: space.sm, borderRadius: 12, borderWidth: t.on ? 2 : 1, borderColor: t.on ? c.accent : c.border, backgroundColor: t.on ? c.accentSoft : c.surface }}>
+      <AppText style={{ fontSize: 24, lineHeight: 30 }}>{t.emoji}</AppText>
+      <AppText variant="caption" numberOfLines={2} style={{ fontWeight: "700", textAlign: "center" }}>{t.title}</AppText>
+    </Pressable>
+  );
+}
+const onlyFlag = (r: LockerRule | null, k: "sameCenter" | "sameAmg") => !!r && !!r[k] && Object.keys(r).length === 1;
+/**
+ * 選「誰看得到」的上拉面板（檔案、資料夾、上傳前共用）。folder＝資料夾：裡面每一層一起改。
+ * 杜杜龍 2026-12-21 改版：和 LINE 卡片同款的圖示方塊，兩邊一樣。第一排＝LINE 也有的四個（公開、有連結的人、我的團隊、私密）；
+ * 第二排＝App 多的（相同中心、相同會後會小組、自訂；「寰宇白金以上」照舊只有已經是白金以上時才顯示）。
+ * 相同中心／相同會後會小組＝存成「自訂」條件（按了就生效）；「自訂」在同一個面板下方原地展開輸入，不另開新面板。
+ */
+export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {
+  const [cur, setCur] = useState<LockerRule | null>(null);
+  const [draft, setDraft] = useState<LockerRule | null>(null);
+  const [loading, setLoading] = useState(level === "custom" && !!ruleFrom);
+  useEffect(() => {
+    if (level !== "custom" || !ruleFrom) return;
+    let alive = true;
+    api<{ rule: LockerRule }>("GET", `/locker/level-rule?${ruleFrom}`)
+      .then((r) => alive && setCur(cleanLockerRule(r.rule)))
+      .catch(() => undefined)
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [level, ruleFrom]);
+  const pick = (l: LockerLevel, rule?: LockerRule) => (onClose(), (l !== level || rule) && onPick(l, rule));
+  const customOn = level === "custom" && !onlyFlag(cur, "sameCenter") && !onlyFlag(cur, "sameAmg");
+  const tile = (l: LockerLevel): Tile => ({ key: l, emoji: LOCKER_LEVEL_EMOJI[l], title: LEVEL_TITLE(l), on: draft === null && l === level, press: () => pick(l) });
+  const row1: Tile[] = (["public", "link", "team", "private"] as LockerLevel[]).map(tile);
+  const row2: Tile[] = [
+    { key: "center", emoji: LOCKER_PRESET_EMOJI.sameCenter, title: "相同中心", on: draft === null && level === "custom" && onlyFlag(cur, "sameCenter"), press: () => pick("custom", { sameCenter: true }) },
+    { key: "amg", emoji: LOCKER_PRESET_EMOJI.sameAmg, title: "相同會後會小組", on: draft === null && level === "custom" && onlyFlag(cur, "sameAmg"), press: () => pick("custom", { sameAmg: true }) },
+    { key: "custom", emoji: LOCKER_LEVEL_EMOJI.custom, title: LEVEL_TITLE("custom"), on: draft !== null || customOn, press: () => setDraft(draft ?? (customOn && cur ? cur : {})) },
+    // 「寰宇白金以上」是寰宇創辦人王儷凱專屬（杜杜龍 2026-12-16）：一般會員不列出；已經是白金以上的檔案才顯示，讓他看得到目前的設定。
+    ...(level === "platinum" ? [tile("platinum")] : []),
+  ];
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(customOn && cur ? cur : {});
+  return (
+    <EditSheet title={title ?? `「${name}」誰看得到？`} onClose={onClose} hideSave={draft === null} onSave={() => draft && pick("custom", draft)} dirty={dirty} saveLabel="儲存自訂">
       {folder ? <AppText variant="caption" tone="muted">裡面每一層的檔案一起改</AppText> : null}
-      {/* 「寰宇白金以上」是寰宇創辦人王儷凱專屬（杜杜龍 2026-12-16）：一般會員不列出；已經是白金以上的檔案才顯示，讓他看得到目前的設定。 */}
-      {LOCKER_LEVELS.filter((l) => l !== "platinum" || level === "platinum").map((l) => (
-        <SheetRow key={l} leading={<Icon name={levelIcon(l)} size={22} color={c.accent} />} title={`${l === level ? "✓ " : ""}${LEVEL_TITLE(l)}${l === LOCKER_LEVEL_DEFAULT ? "（預設）" : ""}`} subtitle={LOCKER_LEVEL_LABEL[l].sub} chevron={false} onPress={() => (l === "custom" ? setCustom(true) : (onClose(), l !== level && onPick(l)))} />
-      ))}
-      <Button variant="cancel" label="取消" onPress={onClose} fullWidth />
-    </BottomSheet>
+      <View style={{ flexDirection: "row", gap: space.xs }}>{row1.map((t) => <LevelTile key={t.key} t={t} />)}</View>
+      <View style={{ flexDirection: "row", gap: space.xs }}>{row2.map((t) => <LevelTile key={t.key} t={t} />)}</View>
+      {loading ? <LoadingLadybug /> : null}
+      {draft !== null ? <CustomRuleFields rule={draft} onChange={setDraft} /> : <AppText variant="caption" tone="muted">{`預設：${LEVEL_TITLE(LOCKER_LEVEL_DEFAULT)}。按一下就生效。`}</AppText>}
+    </EditSheet>
   );
 }
 

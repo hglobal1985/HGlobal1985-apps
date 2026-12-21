@@ -250,7 +250,13 @@ export type LineMenuStatus = { ok: boolean; pending: boolean; at: string | null;
  * 「自訂」權限的條件（杜杜龍 2026-12-17；只有網頁／App 可以設定，LINE 不提供）：符合任何一項就看得到。
  * members＝所有寰宇行動大學會員（登入就算）；minRank＝這個獎銜以上；centers＝這些中心的會員（中心名稱以中央清單為準）；people＝指定的會員。
  */
-export type LockerRule = { members?: boolean; minRank?: string; centers?: string[]; people?: { sub: string; name: string }[] };
+/**
+ * 「誰看得到」的圖示（表情符號）：LINE 卡片與 App「誰看得到」面板用同一份，兩邊長得一樣（杜杜龍 2026-12-21）。
+ * sameCenter／sameAmg＝App 多出來的兩個快捷選項（存成「自訂」條件）。
+ */
+export const LOCKER_LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒", custom: "🔑" };
+export const LOCKER_PRESET_EMOJI = { sameCenter: "🏢", sameAmg: "🤝" } as const;
+export type LockerRule = { members?: boolean; minRank?: string; centers?: string[]; people?: { sub: string; name: string }[]; /** 和主人相同中心的會員（杜杜龍 2026-12-21）。 */ sameCenter?: boolean; /** 和主人相同會後會小組的會員（杜杜龍 2026-12-21）。 */ sameAmg?: boolean };
 export const LOCKER_RULE_MAX_CENTERS = 30;
 export const LOCKER_RULE_MAX_PEOPLE = 50;
 /** 整理使用者送來或資料庫裡的自訂條件（格式不對的欄位直接丟掉）。 */
@@ -267,6 +273,8 @@ export function cleanLockerRule(v: unknown): LockerRule {
   const r = o as Record<string, unknown>;
   const out: LockerRule = {};
   if (r.members === true) out.members = true;
+  if (r.sameCenter === true) out.sameCenter = true;
+  if (r.sameAmg === true) out.sameAmg = true;
   if (typeof r.minRank === "string" && r.minRank.trim() && r.minRank !== "none") out.minRank = r.minRank.trim().slice(0, 40);
   const centers = [...new Set((Array.isArray(r.centers) ? r.centers : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, LOCKER_RULE_MAX_CENTERS);
   if (centers.length) out.centers = centers;
@@ -281,14 +289,18 @@ export function cleanLockerRule(v: unknown): LockerRule {
   if (people.length) out.people = people;
   return out;
 }
-export const lockerRuleEmpty = (r: LockerRule): boolean => !r.members && !r.minRank && !r.centers?.length && !r.people?.length;
+export const lockerRuleEmpty = (r: LockerRule): boolean => !r.members && !r.sameCenter && !r.sameAmg && !r.minRank && !r.centers?.length && !r.people?.length;
 /** 看的人的身分（伺服器算好）：sub、所屬中心（整理過的鍵）、符合哪些獎銜門檻。 */
-export type LockerViewer = { sub: string; centers: string[]; ranks: string[] };
+export type LockerViewer = { sub: string; centers: string[]; ranks: string[]; /** 和這個儲存櫃主人同一個中心（伺服器照主人算）。 */ sameCenter?: boolean; /** 和這個儲存櫃主人同一個會後會小組。 */ sameAmg?: boolean };
+/** 條件裡有沒有「相同中心／相同會後會小組」（要另外問中央主人的中心與小組）。 */
+export const ruleNeedsOwner = (r: LockerRule): boolean => !!(r.sameCenter || r.sameAmg);
 const ruleCenterKey = (label: string) => label.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 /** 這個人符合自訂條件嗎（符合任何一項就算；沒登入一律不符合）。 */
 export function ruleAllows(rule: LockerRule, who: LockerViewer | null | undefined): boolean {
   if (!who) return false;
   if (rule.members) return true;
+  if (rule.sameCenter && who.sameCenter) return true;
+  if (rule.sameAmg && who.sameAmg) return true;
   if (rule.minRank && who.ranks.includes(rule.minRank)) return true;
   if (rule.centers?.some((c) => who.centers.includes(ruleCenterKey(c)))) return true;
   return !!rule.people?.some((p) => p.sub === who.sub);
@@ -297,6 +309,8 @@ export function ruleAllows(rule: LockerRule, who: LockerViewer | null | undefine
 export function lockerRuleText(rule: LockerRule, rankName: (code: string) => string = (c) => c): string {
   const parts: string[] = [];
   if (rule.members) parts.push("所有會員");
+  if (rule.sameCenter) parts.push("相同中心");
+  if (rule.sameAmg) parts.push("相同會後會小組");
   if (rule.minRank) parts.push(`${rankName(rule.minRank)}以上`);
   if (rule.centers?.length) parts.push(rule.centers.length > 2 ? `${rule.centers.slice(0, 2).join("、")}等 ${rule.centers.length} 個中心` : rule.centers.join("、"));
   if (rule.people?.length) parts.push(`指定 ${rule.people.length} 位會員`);

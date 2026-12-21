@@ -16,15 +16,9 @@ type Found = { sub: string; name: string };
  * loadFrom＝讀目前已經存的條件（"item=編號" 或 "folder=編號"），沒給＝從空白開始。
  */
 export function CustomLevelSheet({ title, loadFrom, onClose, onSave }: { title: string; loadFrom?: string; onClose: () => void; onSave: (rule: LockerRule) => void }) {
-  const { c } = useTheme();
-  const ranks = useApi<Rank[]>("/ranks");
-  const centers = useApi<string[]>("/centers");
   const [rule, setRule] = useState<LockerRule>({});
   const [first, setFirst] = useState("{}");
   const [loading, setLoading] = useState(!!loadFrom);
-  const [q, setQ] = useState("");
-  const [found, setFound] = useState<Found[]>([]);
-  const [finding, setFinding] = useState(false);
   useEffect(() => {
     if (!loadFrom) return;
     let alive = true;
@@ -36,6 +30,22 @@ export function CustomLevelSheet({ title, loadFrom, onClose, onSave }: { title: 
       alive = false;
     };
   }, [loadFrom]);
+  return (
+    <EditSheet title={title} onClose={onClose} onSave={() => (onClose(), onSave(rule))} dirty={JSON.stringify(rule) !== first} saveLabel="儲存">
+      {loading ? <LoadingLadybug /> : null}
+      <CustomRuleFields rule={rule} onChange={setRule} />
+    </EditSheet>
+  );
+}
+
+/** 自訂條件的欄位（「誰看得到」面板裡原地展開、檔案總管的自訂面板共用）。 */
+export function CustomRuleFields({ rule, onChange }: { rule: LockerRule; onChange: (rule: LockerRule) => void }) {
+  const { c } = useTheme();
+  const ranks = useApi<Rank[]>("/ranks");
+  const centers = useApi<string[]>("/centers");
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Found[]>([]);
+  const [finding, setFinding] = useState(false);
   // 用姓名找會員：打字停 0.4 秒才找
   useEffect(() => {
     const word = q.trim();
@@ -53,7 +63,7 @@ export function CustomLevelSheet({ title, loadFrom, onClose, onSave }: { title: 
       clearTimeout(t);
     };
   }, [q]);
-  const set = (patch: Partial<LockerRule>) => setRule((r) => cleanLockerRule({ ...r, ...patch }));
+  const set = (patch: Partial<LockerRule>) => onChange(cleanLockerRule({ ...rule, ...patch }));
   const picked = rule.centers ?? [];
   const people = rule.people ?? [];
   const rankOptions = [{ key: "", label: "不限獎銜（不用這一項）" }, ...(ranks.data ?? []).filter((r) => r.code !== "none").map((r) => ({ key: r.code, label: `${r.name}以上` }))];
@@ -65,10 +75,11 @@ export function CustomLevelSheet({ title, loadFrom, onClose, onSave }: { title: 
     </Pressable>
   );
   return (
-    <EditSheet title={title} onClose={onClose} onSave={() => (onClose(), onSave(rule))} dirty={JSON.stringify(rule) !== first} saveLabel="儲存">
+    <View style={{ gap: space.md }}>
       <NoticeBox text="符合下面任何一項的人就看得到（都要先登入）；全部都沒選＝只有自己看得到。" />
-      {loading ? <LoadingLadybug /> : null}
       <Check label="所有寰宇行動大學會員（登入就看得到）" value={!!rule.members} onChange={(v) => set({ members: v })} />
+      <Check label="和我相同中心的會員" value={!!rule.sameCenter} onChange={(v) => set({ sameCenter: v })} />
+      <Check label="和我相同會後會小組的會員" value={!!rule.sameAmg} onChange={(v) => set({ sameAmg: v })} />
       <View style={{ gap: space.xs }}>
         <AppText variant="caption" tone="muted">獎銜</AppText>
         <Select label="獎銜" value={rule.minRank ?? ""} options={rankOptions} onChange={(k) => set({ minRank: k })} placeholder="不限獎銜（不用這一項）" />
@@ -96,6 +107,6 @@ export function CustomLevelSheet({ title, loadFrom, onClose, onSave }: { title: 
         ))}
         {q.trim() && !finding && !found.length ? <AppText variant="caption" tone="muted">找不到這個名字（對方要先登入用過行動大學）</AppText> : null}
       </View>
-    </EditSheet>
+    </View>
   );
 }
