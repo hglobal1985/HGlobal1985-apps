@@ -330,12 +330,8 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
                   <FolderRows folders={home.data.folders} manage={manage} />
                 </>
               ) : null}
-              {home.data.recent.length ? (
-                <>
-                  <AppText variant="headline">最近上傳</AppText>
-                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
-                </>
-              ) : (
+              {/* 「最近上傳」已移除（杜杜龍 2026-12-21）；沒有任何檔案時才顯示下面的說明。 */}
+              {home.data.recent.length ? null : (
                 !member ? (
                 // 沒登入（杜杜龍 2026-12-21）：檔案只給登入的會員看，說清楚並附登入按鈕。
                 <>
