@@ -182,7 +182,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 檔案下載 資料夾"),
       item("admin/tag-requests", "標籤申請", "標籤申請", "pricetags-outline", "管理員申請新增的品牌／分類標籤，按通過就新增", sup, "標籤 申請 審核 品牌 分類"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
-      item("admin/cover-ai", "AI 挑封面", "AI 挑封面", "sparkles-outline", "AI 從每支影片抽格評分、自動挑封面（字卡加分、前 5 名 5 選 1），可調抽幾格、各項比重、每天上限，看進度與最近結果", sup, "封面 縮圖 影格 AI 挑選 youtube mux 影片 字卡 5選1"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
     ],
   },
@@ -195,6 +194,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
       item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
+      item("admin/cover-ai", "AI 挑封面", "AI 挑封面", "sparkles-outline", "AI 從每支影片抽格評分、自動挑封面（字卡加分、前 5 名 5 選 1），可調抽幾格、各項比重、每天上限，看進度與最近結果", sup, "封面 縮圖 影格 AI 挑選 youtube mux 影片 字卡 5選1"),
     ],
   },
   {
