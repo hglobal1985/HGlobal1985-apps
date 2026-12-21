@@ -224,7 +224,7 @@ export type CourseSummary = {
   started: boolean;
   /** 課程勾選「章節各自設定封面」：章節編輯時才會出現封面設定。 */
   chapterCovers: boolean;
-  /** 課程開放「區塊新增照片」（杜杜龍 2026-11-24，先只有成交百寶箱）：編輯模式每個區塊多一個「新增照片」，學員在區塊裡看照片格。 */
+  /** 課程開放「區塊新增照片」（杜杜龍 2026-11-24）：編輯模式每個區塊多一個「新增照片」，學員在區塊裡看照片格。 */
   blockPhotos: boolean;
   /** 中心課程：只在「寰宇教育中心」頁出現，不在「全部課程」出現。 */
   centerCourse: boolean;
@@ -342,7 +342,7 @@ export type Lesson = {
   linkedCourseId?: string;
   linkedBlockId?: string;
   /** 區塊照片：放這個區塊照片的區塊編號（連結區塊＝來源區塊）；沒有這個欄位＝這門課沒開放區塊照片。 */
-  /** 連結區塊（品牌卡的「成交百寶箱」）的來源課程對你鎖住：教材與照片要蓋鎖頭遮罩；lockLines＝遮罩文字（原因）。 */
+  /** 連結區塊的來源課程對你鎖住：教材與照片要蓋鎖頭遮罩；lockLines＝遮罩文字（原因）。 */
   blockLocked?: boolean;
   lockLines?: string[];
   /** 區塊照片張數（鎖住時 photos 是空的，張數仍照給）。 */

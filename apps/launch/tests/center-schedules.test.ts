@@ -101,7 +101,7 @@ test("課表存檔格式套用相簿設定（杜杜龍 2026-12-09）：上傳存
   } as unknown as Env["IMAGES"];
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", MEDIA: bucket, IMAGES };
   const keys = () => (bucket as unknown as { _keys: () => string[] })._keys();
-  assert.deepEqual(scheduleOverride({ albumScope: "treasure", albumFormat: "avif", albumQuality: 60 }), { format: "avif", quality: 60 }, "試行範圍只有百寶箱也照樣套用");
+  assert.deepEqual(scheduleOverride({ albumScope: "all", albumFormat: "avif", albumQuality: 60 }), { format: "avif", quality: 60 }, "啟用就套用");
   assert.equal(scheduleOverride({ albumScope: "off", albumFormat: "avif", albumQuality: 60 }), undefined, "相簿設定不啟用就照舊 JPEG");
   const res = await handleApi(new Request("https://learn.test/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env);
   const admin = ((await res.json()) as { token: string }).token;

@@ -1,6 +1,5 @@
 /** 標籤直接新增與申請（杜杜龍 2026-12-21，規則見 docs/rules/file-manager.md「貼標籤面板直接新增標籤」）。 */
 import { ensureBrandCards } from "../brand-cards.ts";
-import { ensureTreasureLinks } from "../treasure-box.ts";
 import { audit, type Ctx, fail } from "./base.ts";
 import { randomId } from "./media.ts";
 import { syncFileCats } from "./files.ts";
@@ -20,7 +19,6 @@ export async function createFileTag(ctx: Ctx, actor: string, kind: TagKind, name
     const max = await db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM brand_logos").first<{ m: number }>();
     await db.batch([db.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES (?, ?, ?)").bind(id, name, (max?.m ?? 0) + 1), audit(db, actor, "brand.create", "brand", id, name)]);
     await ensureBrandCards(ctx.env, id).catch(() => undefined);
-    await ensureTreasureLinks(ctx.env, id).catch(() => undefined);
     return { id, name, kind };
   }
   await db.prepare("INSERT OR IGNORE INTO keywords (kind, value) VALUES ('category', ?)").bind(name).run().catch(() => undefined);

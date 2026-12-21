@@ -31,7 +31,7 @@ export function normalizeConfig(raw: unknown): UiConfig {
   const roles = Array.isArray(r.statsRoles) ? (r.statsRoles as unknown[]).filter((x): x is string => STATS_ROLE_OPTIONS.some((o) => o.key === x)) : [];
   // 系列手動排序：只收「s:」「c:」開頭的字串，去重、限長、最多 1000 筆。
   const so = Array.isArray(r.seriesOrder) ? (r.seriesOrder as unknown[]).filter((x): x is string => typeof x === "string" && /^[sc]:.{1,120}$/.test(x)) : [];
-  const ao = Array.isArray(r.albumOrder) ? (r.albumOrder as unknown[]).filter((x): x is string => typeof x === "string" && ["edm", "schedule", "cover", "series", "course", "block", "treasure", "person", "recipe"].includes(x)) : [];
+  const ao = Array.isArray(r.albumOrder) ? (r.albumOrder as unknown[]).filter((x): x is string => typeof x === "string" && ["edm", "schedule", "cover", "series", "course", "block", "person", "recipe"].includes(x)) : [];
   return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], centerTabs: normalizeCenterTabs(r.centerTabs), ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
 }
 
@@ -209,7 +209,7 @@ export function normalizeApp(raw: unknown): AppSettings {
     storeFormat: pick(r.storeFormat, ["jpeg", "webp", "avif"] as const, d.storeFormat),
     albumFormat: pick(r.albumFormat, ["jpeg", "webp", "avif"] as const, d.albumFormat),
     albumQuality: num(r.albumQuality, d.albumQuality, 30, 100),
-    albumScope: pick(r.albumScope, ["off", "treasure", "all"] as const, d.albumScope),
+    albumScope: pick(r.albumScope, ["off", "all"] as const, d.albumScope),
     // Line儲存櫃專屬（杜杜龍 2026-12-11）：獎銜代碼只收英數與底線，是否存在由畫面的獎銜選單保證。
     lockerMinRank: typeof r.lockerMinRank === "string" && /^[A-Za-z0-9_]{1,60}$/.test(r.lockerMinRank) ? r.lockerMinRank : d.lockerMinRank,
     meQuickAll: quickKeys(r.meQuickAll, d.meQuickAll),

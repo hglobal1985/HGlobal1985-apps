@@ -1,6 +1,6 @@
 /**
  * 「檔案與相簿」的資料夾網址（杜杜龍 2026-12-11）：每一層都有自己的網址名稱，網址＝/album/上一層…/這一層（繼承上一層）。
- * - 預設名稱：類別用代碼（edm、schedule、cover、series、course、block、treasure、person、recipe），資料夾與相簿用名稱；
+ * - 預設名稱：類別用代碼（edm、schedule、cover、series、course、block、person、recipe），資料夾與相簿用名稱；
  *   超級管理員可以替每一層自訂（存在 album_slugs）。同一層撞名時，後面的自動加 -2、-3。
  * - Line儲存櫃：會員資料夾用 lockers.slug（預設＝姓名），裡面的資料夾用 locker_folders.slug（預設＝資料夾名稱）。
  */

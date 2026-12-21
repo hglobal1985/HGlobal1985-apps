@@ -2,7 +2,6 @@
 import { albumSlugMap, withPaths } from "./album-paths.ts";
 import { lockerAlbumFolders } from "./locker.ts";
 import { LOCKER_NAME } from "../contract/locker.ts";
-import { treasureCourseId } from "../treasure-box.ts";
 import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
 import { recipeShortPath, type RecipeDetail } from "../contract.ts";
@@ -46,7 +45,7 @@ async function cachedNonHglobal(ctx: Ctx, people: Map<string, { name: string }>)
 export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   type G = { ok: string; scope: CoverScope; ck: string | null; k: string; n: number; thumbs: string | null };
   // 彼此不相依的查詢全部同時送出（杜杜龍 2026-12-13 優化讀取速度：權限、獎銜、儲存櫃、網址路徑原本一個接一個，會員開相簿要 6 趟）。
-  const [rows, arts, courses, blocks, cfg, treasure, perms, people, scheds, customRows, rights, rankList, lockerFolders, slugMap] = await Promise.all([
+  const [rows, arts, courses, blocks, cfg, perms, people, scheds, customRows, rights, rankList, lockerFolders, slugMap] = await Promise.all([
     ctx.db
       .prepare("SELECT cm.owner_kind AS ok, cm.scope AS scope, cm.center_key AS ck, cm.owner_key AS k, COUNT(*) AS n, (SELECT GROUP_CONCAT(r2_key, '|') FROM (SELECT x.r2_key FROM cover_media x WHERE x.kind = 'image' AND x.owner_kind = cm.owner_kind AND x.scope = cm.scope AND COALESCE(x.center_key, '') = COALESCE(cm.center_key, '') AND x.owner_key = cm.owner_key ORDER BY x.position LIMIT 4)) AS thumbs FROM cover_media cm GROUP BY cm.owner_kind, cm.scope, cm.center_key, cm.owner_key")
       .all<G>(),
@@ -54,7 +53,6 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     ctx.db.prepare("SELECT id, title FROM courses WHERE status = 'published'").all<{ id: string; title: string }>(),
     ctx.db.prepare("SELECT l.id, REPLACE(l.title, char(10), '') AS title, l.course_id, c.title AS course_title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.kind = 'section' AND c.status = 'published'").all<{ id: string; title: string; course_id: string; course_title: string }>(),
     loadConfig(ctx.db),
-    treasureCourseId(ctx.db).catch(() => null),
     albumPermMap(ctx.db),
     personAlbum(ctx.db),
     // 中心課表（杜杜龍 2026-12-09：相簿多一個「中心課表」類別，中心頁「課表」分頁的連結開到這裡）：新月份在前。
@@ -74,7 +72,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     const l = locks.get(courseId);
     return l && l.locked ? { locked: true, lockReason: l.lines.join("、") || "沒有權限進入這個相簿" } : { locked: false };
   };
-  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], treasure: [], person: [], schedule: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
+  const groups: Record<string, AlbumFolder[]> = { edm: [], cover: [], series: [], course: [], block: [], person: [], schedule: [], recipe: [] }; // recipe 永遠空（食譜不是照片資料夾，只佔順序）
   const customStat = new Map<string, { count: number; thumb: string | null; thumbs: string[] }>();
   for (const r of rows.results) {
     const thumbs = r.thumbs ? r.thumbs.split("|").map((k) => pubUrl(k, 0)) : [];
@@ -91,9 +89,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
       const b = block.get(r.k);
       if (ct) groups.course!.push({ id: `course:${r.k}`, kind: "course", key: r.k, title: ct, groupId: "course", ...base, courseId: r.k, ...lockOf(r.k), canEdit: !!rights?.admin });
       else if (b) {
-        // 成交百寶箱的區塊相簿單獨一個類別，不混在「課程區塊相簿」裡（杜杜龍 2026-11-25）。
-        const gid = b.course_id === treasure ? "treasure" : "block";
-        groups[gid]!.push({ id: `block:${r.k}`, kind: "block", key: r.k, title: b.title, subtitle: gid === "treasure" ? undefined : b.course_title, groupId: gid, ...base, courseId: b.course_id, ...lockOf(b.course_id), canEdit: !!rights?.admin });
+        const gid = "block";
+        groups[gid]!.push({ id: `block:${r.k}`, kind: "block", key: r.k, title: b.title, subtitle: b.course_title, groupId: gid, ...base, courseId: b.course_id, ...lockOf(b.course_id), canEdit: !!rights?.admin });
       }
     }
   }
@@ -159,7 +156,6 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
   const deep = (c: AlbumFolder, d = 0): number => c.count + (d > 20 ? 0 : (kids.get(c.id) ?? []).reduce((n, k) => n + deep(k, d + 1), 0));
   const shown = customs.filter((c) => c.canEdit || deep(c) > 0);
   const sort = (a: AlbumFolder, b: AlbumFolder) => b.count - a.count || a.title.localeCompare(b.title, "zh-Hant");
-  // 「成交百寶箱」類別已移到杜建龍的 Line儲存櫃（杜杜龍 2026-12-12）：這裡不再列出；課程頁裡的品牌區塊相簿不受影響。
   const defs: [string, string][] = [["edm", "中心 EDM"], ["schedule", "中心課表"], ["cover", "中心封面照片"], ["series", "系列封面照片"], ["course", "課程封面照片"], ["block", "課程區塊相簿"], ["person", "人物封面照"], ["recipe", "食譜"]];
   const order = cfg.albumOrder ?? [];
   const pos = (id: string) => (order.includes(id) ? order.indexOf(id) : 100 + defs.findIndex((d) => d[0] === id));
@@ -297,7 +293,7 @@ export async function fillImageDims(env: Env, db: D1Database, kind: CoverMediaKi
   }
 }
 /**
- * 相簿「誰可以上傳」的獎銜設定（杜杜龍 2026-11-25，超級管理員在相簿齒輪設定；成交百寶箱預設白金以上）：
+ * 相簿「誰可以上傳」的獎銜設定（杜杜龍 2026-11-25，超級管理員在相簿齒輪設定）：
  * 資料夾自己的設定優先於類別；有設定而且會員獎銜達標，就算有上傳權（只限上傳與補預覽圖、資訊，不能刪除、排序別人的照片）。
  */
 export async function albumPermMap(db: D1Database): Promise<Map<string, string>> {
@@ -313,7 +309,7 @@ export async function albumRefOf(db: D1Database, kind: CoverMediaKind, key: stri
   if (kind === "series") return { folderId: `series:${key}`, groupId: "series" };
   if (customAlbumIdOfKey(key)) return { folderId: `album:${customAlbumIdOfKey(key)}`, groupId: "album", blockOff: true }; // 自建相簿：不套用獎銜上傳權限（blockOff 讓 albumRankAllows 一律不放行）
   const blk = await db.prepare("SELECT l.course_id, c.block_photos FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND l.kind = 'section'").bind(key).first<{ course_id: string; block_photos: number }>();
-  if (blk) return { folderId: `block:${key}`, groupId: blk.course_id === (await treasureCourseId(db).catch(() => null)) ? "treasure" : "block", blockOff: blk.block_photos !== 1 };
+  if (blk) return { folderId: `block:${key}`, groupId: "block", blockOff: blk.block_photos !== 1 };
   return { folderId: `course:${key}`, groupId: "course" };
 }
 export async function albumRankAllows(ctx: Ctx, ref: { folderId: string; groupId: string; blockOff?: boolean }): Promise<boolean> {
@@ -324,11 +320,10 @@ export async function albumRankAllows(ctx: Ctx, ref: { folderId: string; groupId
   const elig = await eligibilityFor(ctx.session, await ranks(ctx.db), [eff]);
   return elig.get(eff) === true;
 }
-/** 教材圖片（上傳檔案當教材、雲端硬碟匯入）的壓縮：格式與畫質直接套用「相簿存檔格式」（杜杜龍 2026-11-25）；套用範圍跟著相簿的範圍設定（試行期只有成交百寶箱的課程）。 */
+/** 教材圖片（上傳檔案當教材、雲端硬碟匯入）的壓縮：格式與畫質直接套用「相簿存檔格式」（杜杜龍 2026-11-25）；套用範圍跟著相簿的範圍設定。 */
 export async function materialImageOverride(ctx: Ctx, courseId: string | null | undefined): Promise<{ format: "jpeg" | "webp" | "avif"; quality: number } | undefined> {
   const app = (await loadConfig(ctx.db)).app;
   if (app.albumScope === "off") return undefined;
-  if (app.albumScope === "treasure" && courseId !== (await treasureCourseId(ctx.db).catch(() => null))) return undefined;
   return { format: app.albumFormat, quality: app.albumQuality };
 }
 /** 區塊相簿子資料夾（杜杜龍 2026-11-26）：只有區塊相簿（cover_media 的 course 類、owner_key 是區塊編號）有；最多一層；名稱最多 20 字、同一區塊不可重複。 */
