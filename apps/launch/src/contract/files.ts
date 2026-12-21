@@ -186,7 +186,13 @@ export function fileLevelOf(aud: FileAud, rule?: LockerRule | null): { level: Lo
 }
 export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly string[]).includes(v as string);
 
-export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" };
+export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat"; /** 永久編號：/tag/編號（杜杜龍 2026-12-21）。 */ no?: number; /** 自訂短網址：/tag/短網址。 */ slug?: string; /** 代表圖示（emoji）。 */ emoji?: string };
+/** 後台「檔案標籤圖示與網址」：品牌、分類分開列（沒被任何檔案用到的也列）。 */
+export type FileTagLinks = { brands: FileBrand[]; cats: FileBrand[] };
+/** 標籤短網址的規則：英文小寫開頭，2～30 個英文小寫、數字、減號（不可以全是數字，才不會和永久編號混淆）。 */
+export const TAG_SLUG_RE = /^[a-z][a-z0-9-]{1,29}$/;
+/** 標籤網址：有短網址用短網址，沒有用永久編號。 */
+export const tagPath = (b: { no?: number; slug?: string }, perm = false): string | null => (!perm && b.slug ? `/tag/${b.slug}` : b.no ? `/tag/${b.no}` : null);
 /** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
 export type FileItem = LockerItem & {
   /** 來源（杜杜龍 2026-12-21）：course＝課程教材、附件（檔案庫）；channel＝會員個人頻道貼了標籤的檔案。 */

@@ -134,6 +134,7 @@ export const PERM_PAGES: PermPage[] = [
   // 圖片與外觀（縮圖符號在課程、中心的編輯面板也能改，所以只有總覽清單算這一頁專用）
   { route: "admin/brand-logos", title: "品牌 Logo", kind: "open", base: [], api: ["/admin/brand-logos*"] },
   { route: "admin/file-cats", title: "分類圖片", kind: "open", base: [], api: ["/admin/file-cats*"] },
+  { route: "admin/file-tag-links", title: "檔案標籤圖示與網址", kind: "open", base: [], api: ["/admin/file-tags*"] },
   { route: "admin/tag-requests", title: "標籤申請", kind: "open", base: [], api: ["/admin/tag-requests*"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
   { route: "admin/file-formats", title: "檔案下載格式", kind: "open", base: [], api: [] },

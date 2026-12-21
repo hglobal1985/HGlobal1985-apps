@@ -42,7 +42,7 @@ export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen,
 
 /**
  * 中心／系列頁的「邀請」（杜杜龍 2026-12-09 共用元件：照美力之星課程頁的做法）：
- * QR Code 與網址優先用好看的短網址（/339、寰宇總部＝/hq）；面板下方灰色小字「▶ 永久網址（備用）」＝`fallback`
+ * QR Code 與網址優先用好看的短網址（/339、寰宇總部＝/hq）；面板裡勾選「改用永久網址」＝`fallback`（2026-12-21 改勾選）
  * （例如 /courses?center=中心名稱，短網址改了也永遠有效）。中心、系列頁一律用它，不要自己組網址。
  */
 export function LinkInvite({ kind, value, title, fallback }: { kind: "center" | "series"; value: string; title: string; fallback: string }) {
@@ -74,7 +74,7 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
 
 function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, onClose, canBind, center }: { media?: ShareMedia | null; center?: boolean; /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
-  // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
+  // 永久網址（杜杜龍 2026-12-08；2026-12-21 改成勾選）：預設不勾；勾了＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
   const path = perm && permPath ? permPath : mainPath;
   const permanent = perm && !!permPath;
@@ -121,16 +121,18 @@ function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, on
             </Pressable>
           </View>
         </View>
+        {permPath && permPath !== mainPath ? (
+          // 永久網址改成勾選（杜杜龍 2026-12-21「才不會誤導」）：預設不勾＝短網址；勾了 QR Code、網址、複製、分享都換成永久網址。
+          <View style={{ alignSelf: "stretch", paddingHorizontal: space.md }}>
+            <Check label="改用永久網址" value={perm} onChange={setPerm} />
+            <AppText variant="caption" tone="muted">{perm ? "永久網址永遠不會變，適合印在海報、QR Code。" : "預設是比較短的網址；要印在海報、長期使用可以勾選永久網址。"}</AppText>
+          </View>
+        ) : null}
         {business ? (
           <View style={{ alignSelf: "stretch", paddingHorizontal: space.md }}>
             <Check label="讓對方與我綁定" value={mode} disabled={permanent} onChange={(v) => void toggleBind(v)} />
-            <AppText variant="caption" tone="muted">{permanent ? "永久網址不帶綁定，請先回到一般網址。" : "如果對方要註冊行動大學 App 會員時，安麗相關的欄位系統會自動帶入跟你填的一樣"}</AppText>
+            <AppText variant="caption" tone="muted">{permanent ? "永久網址不帶綁定，請先取消勾選「改用永久網址」。" : "如果對方要註冊行動大學 App 會員時，安麗相關的欄位系統會自動帶入跟你填的一樣"}</AppText>
           </View>
-        ) : null}
-        {permPath && permPath !== mainPath ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: perm }} onPress={() => setPerm((v) => !v)} style={{ minHeight: 44, justifyContent: "center", alignSelf: "stretch" }}>
-            <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>{perm ? "▼ 永久網址（備用）：永遠不會變，適合印在海報、QR Code。再按一次回到一般網址" : "▶ 永久網址（備用）"}</AppText>
-          </Pressable>
         ) : null}
         {recipe ? (
           <View style={styles.row}>

@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { api, lockerShareMedia, FILE_SRC_TABS, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileSrc, type FileType, type LockerItem } from "@/api/client";
+import { api, lockerShareMedia, FILE_SRC_TABS, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, tagPath, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileSrc, type FileType, type LockerItem } from "@/api/client";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
@@ -26,7 +26,7 @@ import { flashText } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { AudSheet, BrandSheet, FileUploadSheet, audIcon, audTitle } from "./file-sheets";
 import { FolderCrumbs, FolderHead, FolderMenu, FolderPickSheet, FolderRows, folderHref } from "./file-folders";
-import { fileBadge, fileLevelIcon, fileTileIcon, filesHref, sizeOf } from "./file-util";
+import { fileBadge, fileLevelIcon, fileTileIcon, brandHref, filesHref, sizeOf } from "./file-util";
 
 /**
  * 檔案總管（杜杜龍 2026-12-19 第一階段；規則見 docs/rules/file-manager.md）。
@@ -91,11 +91,11 @@ function NearEnd({ onNear, active }: { onNear: () => void; active: boolean }) {
   return <View ref={ref as never} style={{ height: 1 }} />;
 }
 
-export function FilesScreen() {
+export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找出的品牌／分類編號（杜杜龍 2026-12-21）。 */ brand?: string } = {}) {
   const { c } = useTheme();
   const { member } = useSession();
   const p = useLocalSearchParams<{ brand?: string; folder?: string }>();
-  const brandKey = typeof p.brand === "string" && p.brand ? p.brand : null; // null＝首頁；"all"＝全部檔案；"none"＝未分類
+  const brandKey = brandProp ?? (typeof p.brand === "string" && p.brand ? p.brand : null); // null＝首頁；"all"＝全部檔案；"none"＝未分類
   const folderKey = typeof p.folder === "string" && p.folder ? p.folder : null; // 資料夾頁（第三批）
   const home = useApi<FileHome>("/files/home");
   const [q, setQ] = useState("");
@@ -185,11 +185,11 @@ export function FilesScreen() {
     if (fs.length) setFiles(fs);
   };
   const toggleSub = async (b: FileBrand) => {
-    if (!member) return router.push({ pathname: "/me", params: { next: filesHref(b.id) } });
+    if (!member) return router.push({ pathname: "/me", params: { next: brandHref(b) } });
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), refresh()), (e: Error) => flashText(e.message));
   };
 
-  const header = folderKey ? <PageHeader title={list.folder?.self.name || FM_NAME} path={folderHref(folderKey)} backTo={folderHref(list.folder?.self.parentId)} /> : <PageHeader title={brandKey ? brandName || FM_NAME : FM_NAME} path={filesHref(brandKey)} backTo={brandKey ? "/files" : "/courses"} />;
+  const header = folderKey ? <PageHeader title={list.folder?.self.name || FM_NAME} path={folderHref(folderKey)} backTo={folderHref(list.folder?.self.parentId)} /> : <PageHeader title={brandKey ? `${curBrand?.emoji ? `${curBrand.emoji} ` : ""}${brandName || FM_NAME}` : FM_NAME} path={(curBrand && tagPath(curBrand)) || filesHref(brandKey)} permPath={(curBrand && tagPath(curBrand, true)) || undefined} backTo={brandKey ? "/files" : "/courses"} />;
   if (!home.data) return <Screen>{header}{home.error ? <ErrorView message={home.error} onRetry={home.reload} /> : <LoadingView />}</Screen>;
 
   const search = (
@@ -230,7 +230,7 @@ export function FilesScreen() {
   );
   const body = (rows: FileItem[]) =>
     view === "grid" ? (
-      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null
+      w ? <LockerGrid items={rows} width={w} baseCols={cols} canEdit={manage} dateBy="up" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null
     ) : (
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         {rows.map((it) => {
@@ -310,8 +310,8 @@ export function FilesScreen() {
                 const n = w >= 1000 ? 5 : w >= 760 ? 4 : w >= 520 ? 3 : 2;
                 const tw = w ? Math.floor((w - space.sm * (n - 1)) / n) : 0;
                 if (!tw) return null;
-                const tile = (key: string, name: string, count: number, logo: React.ReactNode) => (
-                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}，${count} 個檔案`} onPress={() => router.push(filesHref(key) as never)} style={({ pressed }) => ({ width: tw, minHeight: 64, flexDirection: "row", alignItems: "center", gap: space.sm, padding: 10, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
+                const tile = (key: string, name: string, count: number, logo: React.ReactNode, href = filesHref(key)) => (
+                  <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${name}，${count} 個檔案`} onPress={() => router.push(href as never)} style={({ pressed }) => ({ width: tw, minHeight: 64, flexDirection: "row", alignItems: "center", gap: space.sm, padding: 10, borderRadius: radius.md, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, opacity: pressed ? 0.7 : 1 })}>
                     {logo}
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <AppText numberOfLines={2} style={{ fontWeight: "700", lineHeight: 19 }}>{name}</AppText>
@@ -325,9 +325,9 @@ export function FilesScreen() {
                 const cats = used.filter((b) => b.kind === "cat");
                 return (
                   <>
-                    {grid([tile("all", "全部檔案", home.data.total, round("albums-outline")), ...used.filter((b) => b.kind !== "cat").map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />)), ...(manage && home.data.unfiled ? [tile(FM_NO_BRAND, FM_NO_BRAND_NAME, home.data.unfiled, round("help-circle-outline"))] : [])])}
+                    {grid([tile("all", "全部檔案", home.data.total, round("albums-outline")), ...used.filter((b) => b.kind !== "cat").map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />, brandHref(b))), ...(manage && home.data.unfiled ? [tile(FM_NO_BRAND, FM_NO_BRAND_NAME, home.data.unfiled, round("help-circle-outline"))] : [])])}
                     {cats.length ? <AppText variant="headline">分類</AppText> : null}
-                    {cats.length ? grid(cats.map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />))) : null}
+                    {cats.length ? grid(cats.map((b) => tile(b.id, b.name, b.count, <BrandLogo b={b} size={44} />, brandHref(b)))) : null}
                   </>
                 );
               })()}
@@ -340,7 +340,7 @@ export function FilesScreen() {
               {home.data.recent.length ? (
                 <>
                   <AppText variant="headline">最近上傳</AppText>
-                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" dateIcon="cloud-upload-outline" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
+                  {w ? <LockerGrid items={home.data.recent} width={w} baseCols={cols} canEdit={manage} dateBy="up" onPick={tap} onLongPick={longTap} picked={sel} badgeOf={fileBadge} levelIconOf={levelOf} iconOf={fileTileIcon} showName footerOf={footerOf} /> : null}
                 </>
               ) : (
                 !member ? (
@@ -375,13 +375,13 @@ export function FilesScreen() {
   );
 }
 
-/** 品牌 logo（圓形，底色用品牌設定的顏色）；沒有 logo 就顯示品牌名稱的第一個字。 */
+/** 品牌 logo（圓形，底色用品牌設定的顏色）；沒有 logo 顯示代表圖示 emoji（杜杜龍 2026-12-21），也沒有就顯示名稱的第一個字。 */
 function BrandLogo({ b, size }: { b: FileBrand; size: number }) {
   const { c, scheme } = useTheme();
   const bg = (scheme === "dark" ? b.bgColorDark : b.bgColor) ?? c.accentSoft;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
-      {b.logoUrl ? <Image source={{ uri: resolveUrl(b.logoUrl) }} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" /> : <AppText style={{ fontWeight: "800", color: c.accentText }}>{b.name.slice(0, 1)}</AppText>}
+      {b.logoUrl ? <Image source={{ uri: resolveUrl(b.logoUrl) }} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" /> : b.emoji ? <AppText style={{ fontSize: Math.round(size * 0.5), lineHeight: Math.round(size * 0.62) }}>{b.emoji}</AppText> : <AppText style={{ fontWeight: "800", color: c.accentText }}>{b.name.slice(0, 1)}</AppText>}
     </View>
   );
 }

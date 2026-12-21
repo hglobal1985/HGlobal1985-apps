@@ -4,7 +4,7 @@ import { FILE_TYPES, FM_BATCH_MAX, FM_OWNER, FM_NO_BRAND, type FileHome, type Fi
 import { fail, readJson, type Ctx } from "../core/base.ts";
 import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
 import { keywordChoices } from "../core/keywords.ts";
-import { addFileLink, syncFileCats, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
+import { addFileLink, resolveTagKey, syncFileCats, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
 import { requireMember, requireSuperAdmin, notify, notifyEach, adminSubs } from "../core/base.ts";
 import { createFileTag, tagKindOf, tagName } from "../core/file-tags.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
@@ -32,6 +32,12 @@ async function brandsOfItem(ctx: Ctx, itemId: string | null): Promise<FileOfExtr
 }
 
 export const filesRoutes: [string, RegExp, Handler][] = [
+  [
+    "GET",
+    /^\/files\/tag\/([^/]{1,40})(?:\/([^/]{1,40}))?$/,
+    // 標籤網址（杜杜龍 2026-12-21）：/tag/編號（永久）、/tag/短網址、/tag/短網址/編號（以編號為準）→ 是哪個品牌／分類。訪客也可以查。
+    async (ctx, [a, b]): Promise<{ id: string }> => ({ id: (await resolveTagKey(ctx.db, [a!, b ?? ""])) ?? fail(404, "not_found", "找不到這個標籤，可能已經刪除") }),
+  ],
   [
     "GET",
     /^\/files\/of-extra\/([\w-]{1,40})$/,
