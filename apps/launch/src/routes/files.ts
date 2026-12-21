@@ -350,6 +350,33 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       return { ok: true, tag };
     },
   ],
+  [
+    "GET",
+    /^\/admin\/unused-files$/,
+    async (ctx) => {
+      // 設定 › 沒人在用的圖與檔案 › 檔案（超級管理員；杜杜龍 2026-12-21）。
+      requireSuperAdmin(ctx);
+      const { unusedFiles } = await import("../core/file-orphans.ts");
+      return unusedFiles(ctx.db);
+    },
+  ],
+  [
+    "DELETE",
+    /^\/admin\/unused-files$/,
+    async (ctx) => {
+      // 永久刪除：?hash=＝一份沒人在用的實體檔案；?legacy=＝一個以前存兩份留下的舊檔；?legacy=all＝全部舊檔。刪之前伺服器會再數一次有沒有人在用。
+      requireSuperAdmin(ctx);
+      const { dropLegacy, dropUnusedBlob } = await import("../core/file-orphans.ts");
+      const hash = ctx.url.searchParams.get("hash") ?? "";
+      const legacy = ctx.url.searchParams.get("legacy") ?? "";
+      if (hash) {
+        if (!(await dropUnusedBlob(ctx.env, ctx.db, hash))) fail(409, "conflict", "這個檔案現在有地方在用，沒有刪除");
+        return { ok: true, deleted: 1 };
+      }
+      if (legacy) return { ok: true, deleted: await dropLegacy(ctx.env, ctx.db, legacy === "all" ? undefined : legacy) };
+      return fail(400, "invalid_request", "請指定要刪的檔案");
+    },
+  ],
 ];
 
 /** 上傳完成：丟進背景佇列做封面（佇列由正式版處理；沒有佇列的環境就等每 10 分鐘的排程）。 */

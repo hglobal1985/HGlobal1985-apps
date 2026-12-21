@@ -327,3 +327,23 @@ export type FileScan = { total: number; done: number; added: number; dups: numbe
 
 /** 課程編輯的附件對應檔案下載的哪個檔案、分到哪些品牌（品牌名稱）；還沒收進檔案下載 itemId＝null。 */
 export type FileOfExtra = { itemId: string | null; brands: string[]; /** 品牌編號（附件卡片直接在原地改品牌用，杜杜龍 2026-12-20） */ brandIds: string[] };
+
+/**
+ * 後台「沒人在用的圖與檔案」的檔案分頁（杜杜龍 2026-12-21「設定一個後台列出沒有被引用連結的孤兒檔案」）。
+ * - blobs：底層檔案庫裡沒有任何地方在用的實體檔案（課程、檔案總管、雲頻道、舊版、回收桶都沒有指著它）。
+ * - legacy：以前存了兩份的課程檔案，課程已經改用檔案庫那一份，原本那一份還留著（內容在檔案庫仍有一份，刪了不影響任何畫面）。
+ * - library：檔案總管裡沒有任何課程在用的檔案（只列出來，檔案本身屬於檔案總管，要刪請到檔案總管）。
+ */
+export type UnusedFileBlob = { hash: string; mime: string; bytes: number; at: string; name: string };
+export type UnusedFileLegacy = { key: string; name: string; bytes: number; at: string };
+export type UnusedLibraryFile = { id: string; name: string; bytes: number; at: string };
+export type UnusedFiles = {
+  blobs: UnusedFileBlob[];
+  blobTotal: number;
+  blobBytes: number;
+  legacy: UnusedFileLegacy[];
+  legacyTotal: number;
+  legacyBytes: number;
+  library: UnusedLibraryFile[];
+  libraryTotal: number;
+};

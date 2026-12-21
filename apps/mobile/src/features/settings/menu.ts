@@ -248,7 +248,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
-      item("admin/unused-images", "沒人在用的圖", "沒在用的圖", "images-outline", "雲端儲存裡已經沒有任何課程、中心、系列或相簿在用的封面、EDM、相簿照片、課表，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間"),
+      item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
   },

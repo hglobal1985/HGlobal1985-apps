@@ -227,6 +227,40 @@ test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份�
   assert.equal(await notifyBrands(env.DB), 0);
 });
 
+test("檔案只存一份（杜杜龍 2026-12-21）：課程檔案改用檔案庫那一份、剛上傳的舊位置刪掉、刪一個不影響別人、舊檔留給後台決定", async () => {
+  const { env, r2, call, login } = setup();
+  const admin = await login("demo-admin");
+  const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "一份課", priceTwd: 0, viewScope: "all" })).data;
+  const lesson = (await env.DB.prepare("SELECT id FROM lessons WHERE course_id = ? LIMIT 1").bind(course.id).first<{ id: string }>())!.id;
+  const data = bytes("OPP 簡報");
+  r2.objects.set("file/c/1/OPP.pptx", data);
+  r2.objects.set("file/c/2/OPP.pptx", data);
+  await env.DB.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, r2_key, size, content_type, kind, att_type, created_by) VALUES ('x1', ?, ?, 'OPP.pptx', 'file/c/1/OPP.pptx', ?, 'application/pdf', 'file', 'file', 'demo-admin')").bind(lesson, course.id, data.byteLength).run();
+  await env.DB.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, r2_key, att_type, size, content_type, created_by) VALUES ('x2', ?, ?, 'OPP.pptx', 'file', 'file/c/2/OPP.pptx', 'file', ?, 'application/pdf', 'demo-admin')").bind(lesson, course.id, data.byteLength).run();
+  await runScan(env, env.DB, { sub: "demo-admin", name: "管理員" });
+  const rows = (await env.DB.prepare("SELECT r2_key, blob_hash FROM lesson_attachments WHERE id = 'x1' UNION ALL SELECT r2_key, blob_hash FROM lesson_extras WHERE id = 'x2'").all<{ r2_key: string; blob_hash: string }>()).results;
+  assert.equal(rows.length, 2);
+  assert.ok(rows[0]!.r2_key.startsWith("blob/") && rows[0]!.r2_key === rows[1]!.r2_key && rows[0]!.blob_hash === rows[1]!.blob_hash); // 兩個地方指向同一份
+  assert.ok(!r2.objects.has("file/c/1/OPP.pptx") && !r2.objects.has("file/c/2/OPP.pptx")); // 剛上傳的舊位置＝搬家，不留第二份
+  const key = rows[0]!.r2_key;
+  // 刪掉附件：還有教材與檔案總管在用，實體檔案不動
+  assert.equal((await call("DELETE", "/admin/lesson-extras/x2", admin)).status, 200);
+  assert.ok(r2.objects.has(key));
+  // 後台：沒有沒人在用的實體檔案
+  const un = (await call<{ blobTotal: number; legacyTotal: number }>("GET", "/admin/unused-files", admin)).data;
+  assert.equal(un.blobTotal, 0);
+  // 以前存了兩份的舊檔：改指過去，舊的留著記在 file_legacy，後台刪除後才真的刪
+  r2.objects.set("file/c/3/old.pptx", data);
+  await env.DB.prepare("INSERT INTO lesson_extras (id, lesson_id, course_id, name, kind, r2_key, att_type, size, content_type, created_by) VALUES ('x3', ?, ?, 'old.pptx', 'file', 'file/c/3/old.pptx', 'file', ?, 'application/pdf', 'demo-admin')").bind(lesson, course.id, data.byteLength).run();
+  await env.DB.prepare("INSERT INTO file_scan (kind, ref_id, status, hash, bytes, note, at) VALUES ('extra', 'x3', 'dup', ?, ?, '', '2026-12-01')").bind(rows[0]!.blob_hash, data.byteLength).run();
+  await runScan(env, env.DB, { sub: "demo-admin", name: "管理員" });
+  assert.equal((await env.DB.prepare("SELECT r2_key FROM lesson_extras WHERE id = 'x3'").first<{ r2_key: string }>())!.r2_key, key);
+  assert.ok(r2.objects.has("file/c/3/old.pptx"));
+  assert.equal((await call<{ legacyTotal: number }>("GET", "/admin/unused-files", admin)).data.legacyTotal, 1);
+  assert.equal((await call<{ deleted: number }>("DELETE", "/admin/unused-files?legacy=all", admin)).data.deleted, 1);
+  assert.ok(!r2.objects.has("file/c/3/old.pptx") && r2.objects.has(key));
+});
+
 test("檔案下載不收音檔：盤點略過聲音教材與音檔附件、上傳音檔被擋（杜杜龍 2026-12-19）", async () => {
   const { env, r2, call, login } = setup();
   const admin = await login("demo-admin");
