@@ -8,7 +8,7 @@ import type { LockerItem, LockerLevel, LockerRule } from "./locker.ts";
 
 /** 檔案總管在 locker_items 裡的擁有者代號（不是會員；lockers 表沒有這一列）。 */
 export const FM_OWNER = "fm-library";
-export const FM_NAME = "檔案下載";
+export const FM_NAME = "夥伴頻道共享";
 /** 檔案下載頁上方三顆鈕（杜杜龍 2026-12-21）。 */
 export type FileSrc = "course" | "channel";
 export const FILE_SRC_TABS: { value: FileSrc | "all"; label: string }[] = [

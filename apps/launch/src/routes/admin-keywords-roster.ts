@@ -5,6 +5,7 @@ import { sniffImage } from "../media.ts";
 import { type CoverRect, KEYWORD_COLUMN, audit, fail, joinCats, keywordKind, keywordText, listKeywords, readJson, requireCourseManager, requireSuperAdmin, reviewDesk, rewriteCategories, rosterCsv, rosterOf, rosterRemove, subscribersCsv, subscribersOfCourse, seriesApply, seriesRosterJoin, sha256 } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { dropImage } from "../core/image-store.ts";
+import { renameFileCat } from "../core/files.ts";
 
 export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/admin\/keywords$/, async (ctx) => (requireSuperAdmin(ctx), listKeywords(ctx))],
@@ -40,6 +41,7 @@ export const adminKeywordRosterRoutes: [string, RegExp, Handler][] = [
         ...(kind === "series" ? [ctx.db.prepare("UPDATE OR REPLACE series_settings SET series = ? WHERE series = ?").bind(to, from), ctx.db.prepare("UPDATE OR REPLACE series_art SET series = ? WHERE series = ?").bind(to, from), ctx.db.prepare("UPDATE OR REPLACE page_views SET key = ? WHERE kind = 'series' AND key = ?").bind(to, from)] : []),
         audit(ctx.db, s.sub, "keyword.rename", "keyword", kind, `${from} → ${to}`),
       ]);
+      if (kind === "category") await renameFileCat(ctx.db, from, to).catch(() => undefined); // 檔案的分類標籤跟著改名
       return listKeywords(ctx);
     },
   ],

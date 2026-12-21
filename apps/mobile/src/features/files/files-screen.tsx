@@ -189,7 +189,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), refresh()), (e: Error) => flashText(e.message));
   };
 
-  const header = folderKey ? <PageHeader title={list.folder?.self.name || FM_NAME} path={folderHref(folderKey)} backTo={folderHref(list.folder?.self.parentId)} /> : <PageHeader title={brandKey ? `${curBrand?.emoji ? `${curBrand.emoji} ` : ""}${brandName || FM_NAME}` : FM_NAME} path={(curBrand && tagPath(curBrand)) || filesHref(brandKey)} permPath={(curBrand && tagPath(curBrand, true)) || undefined} backTo={brandKey ? "/files" : "/courses"} />;
+  const header = folderKey ? <PageHeader title={list.folder?.self.name || FM_NAME} path={folderHref(folderKey)} backTo={folderHref(list.folder?.self.parentId)} /> : <PageHeader title={brandKey ? `${curBrand?.emoji ? `${curBrand.emoji} ` : ""}${brandName || FM_NAME}` : FM_NAME} path={(curBrand && tagPath(curBrand)) || filesHref(brandKey)} permPath={(curBrand && tagPath(curBrand, true)) || undefined} shareParts={curBrand ? [`${curBrand.name}${curBrand.emoji ? ` ${curBrand.emoji}` : ""} ${FM_NAME}`] : undefined} backTo={brandKey ? "/files" : "/courses"} />;
   if (!home.data) return <Screen>{header}{home.error ? <ErrorView message={home.error} onRetry={home.reload} /> : <LoadingView />}</Screen>;
 
   const search = (
@@ -349,7 +349,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
                   <EmptyState icon="lock-closed-outline" title="登入後才看得到檔案" body="檔案只提供給會員下載，請先登入（第一次登入就會自動完成註冊）。" />
                   <LoginPrompt />
                 </>
-              ) : <EmptyState icon="folder-open-outline" title="檔案下載還沒有檔案" body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
+              ) : <EmptyState icon="folder-open-outline" title={`${FM_NAME}還沒有檔案`} body={manage ? "按右下角的＋上傳第一個檔案；課程裡已經上傳過的檔案，可以到「設定 › 檔案下載管理」按「舊檔盤點」一次收進來。" : "管理員上傳素材後會出現在這裡。"} />
               )}
               {manage && home.data.stats ? (
                 <Card>
