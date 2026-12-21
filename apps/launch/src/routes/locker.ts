@@ -282,7 +282,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return { bound: true, fresh: true };
     },
   ],
-  // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE／微信傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
+  // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE 傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
   [
     "POST",
     /^\/locker\/bind-requests\/([\w-]+)$/,

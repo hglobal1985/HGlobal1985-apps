@@ -3,7 +3,7 @@
  * 以下是舊做法的說明：傳會員編號＋在行動大學按「是我」確認（杜杜龍 2026-12-12，規則見 docs/rules/line-locker.md）。
  * 取代原本的 6 位數綁定碼。會員編號是公開的（儲存櫃網址、分享網址都看得到），所以傳編號只會「送出申請」，
  * 一定要會員本人登入行動大學、在「我 › 儲存櫃」按「是我」才真的綁定，別人知道你的編號也綁不上去。
- * LINE 和微信共用這一份（微信帳號的 chat_user_id 用 wx:openid）。
+ * LINE 專用（微信收檔已於 2026-12-21 由杜杜龍放棄並移除）。
  * 會員編號一律即時問會員中心（resolvePublicCode，只放記憶體），資料庫只存會員代號（sub）。
  */
 import { isFounder } from "./founder.ts";
@@ -18,12 +18,12 @@ export function parseMemberNumber(text: string): { country: string; digits: stri
 }
 
 /** 某位會員還沒處理的綁定申請（新的在前）。 */
-export async function pendingBindRequests(db: D1Database, sub: string): Promise<{ id: string; chat: "line" | "wechat"; chatName: string; createdAt: string }[]> {
+export async function pendingBindRequests(db: D1Database, sub: string): Promise<{ id: string; chat: "line"; chatName: string; createdAt: string }[]> {
   const { results } = await db
     .prepare(`SELECT id, chat_user_id, chat_name, created_at FROM locker_bind_requests WHERE member_sub = ? AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${BIND_REQUEST_MINUTES} minutes') ORDER BY created_at DESC`)
     .bind(sub)
     .all<{ id: string; chat_user_id: string; chat_name: string; created_at: string }>();
-  return results.map((r) => ({ id: r.id, chat: r.chat_user_id.startsWith("wx:") ? "wechat" : "line", chatName: r.chat_name, createdAt: r.created_at }));
+  return results.map((r) => ({ id: r.id, chat: "line" as const, chatName: r.chat_name, createdAt: r.created_at }));
 }
 
 /**

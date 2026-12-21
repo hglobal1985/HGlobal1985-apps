@@ -201,12 +201,13 @@
 ## 綁定改成「傳會員編號＋按『是我』」（杜杜龍 2026-12-12，取代上面所有「6 位數綁定碼」的條目）
 - **綁定碼統一改成會員編號**（第一次使用儲存櫃時確認過的那組；畫面顯示的就是儲存櫃網址第一段，夫妻共用編號帶 `-1`／`-2`）。6 位數綁定碼停用（`/line/pair-code` 已移除，`line_pair_codes` 資料表留著不用）；已綁定的人不受影響。
 - **會員編號是公開的**（網址看得到），所以傳編號只會送出「綁定申請」（`locker_bind_requests`，migration 0236，只存 sub 不存編號，30 分鐘有效、每天清理）；**本人登入行動大學在「我 › 儲存櫃」按「是我」才綁定**（`POST /locker/bind-requests/:id {accept}`），按「不是我」刪掉申請。杜杜龍選這個做法（不選「傳編號直接綁定」）。
-- 程式：`core/chat-bind.ts`（`parseMemberNumber`、`bindRequestReply`、`pendingBindRequests`、`decideBindRequest`；LINE 與之後的微信共用，微信帳號用 `wx:openid`）。`/locker/mine` 回 `bindRequests`；`codePath` 改成不論有沒有自己的儲存櫃都算（協作者也要看到自己的編號）。
+- 程式：`core/chat-bind.ts`（`parseMemberNumber`、`bindRequestReply`、`pendingBindRequests`、`decideBindRequest`；LINE 專用）。`/locker/mine` 回 `bindRequests`；`codePath` 改成不論有沒有自己的儲存櫃都算（協作者也要看到自己的編號）。
 - 認得的寫法：`TW9475831`、`tw 9475831`、只打數字 `9475831`（到 TW、CN、HK、MO、MY、SG 找；好幾國都有就請他加國碼）、全形數字、`TW9475831-1`。夫妻共用編號沒寫 -1／-2 會回覆請他加上（順序同網址：依會員代號排序）。已綁定同一人再傳＝回「已經綁定好了」。同一個聊天帳號只留最新一筆申請，同一位會員最多 5 筆。
 - 「我 › 儲存櫃」：還沒綁定時三步驟＝①加好友 ②傳會員編號（大字顯示＋「複製」「傳到 LINE」，LINE 訊息框預先填好編號）③回到這裡按「是我」；畫面每 4 秒檢查。有申請時最上面跳出綠框確認卡（「不是我」紅框在左、「是我」在右）。會員中心查不到編號＝提示先到會員資料填寫。
 - LINE 回覆：還沒綁定的人一律說明「傳會員編號→到行動大學按是我」，綁定連結保留成備用方式。只用免費回覆訊息。規則頁文字已同步（`locker-rules.ts`）。測試：`tests/line-locker.test.ts`。
 
 ## 微信儲存櫃已撤銷（杜杜龍 2026-12-12「放棄微信此作法，回歸到 LINE」）
+- **2026-12-21 杜杜龍放棄微信收檔，已移除**：程式裡最後殘留的微信綁定判斷（`chat-bind.ts` 的 `wx:` 帳號）也已拿掉，綁定申請只剩 LINE。
 - 原因：微信的轉發／分享名單不會出現官方帳號，無法「轉發即存」；影片號、檔案也傳不到官方帳號。PR #1428 已用復原方式整個撤回（`wechat.ts`、微信網址、名單設定、改名「LINE微信儲存櫃」都已移除）。
 - 資料庫 migration 0237（`locker_wechat_members`、`wechat_state`、`line_inbox.media_ref`）已套用過，檔案保留、資料表留著不用，不要再拿 0237 這個編號。
 - **綁定只顯示數字（杜杜龍 2026-12-12「移除國碼，只要數字部分」）**：「我 › 儲存櫃」的 LINE 綁定卡只顯示、複製、預填會員編號的數字（夫妻共用保留 `-1`／`-2`）。伺服器收到只有數字時到 TW、CN、HK、MO、MY、SG 找（好幾國都有才請他加國碼）；加了國碼照樣認得。儲存櫃網址仍是 `/TW9475831/LINE`。
@@ -374,7 +375,7 @@
 - 舊資料換算：原本公開（項目或從資料夾繼承）→ `public`，其他 → `team`。
 - **每一批都問**：App 上傳與新增連結先跳「誰看得到」面板（`LevelSheet`）；LINE 每批回覆的「上傳成功」卡片裡有五個選項（2026-12-16 起取代快速回覆按鈕，見下方「上傳成功卡片（方案 A）」；postback `a=lv`，回覆免費），沒選就維持預設（**2026-12-21 起＝`public` 公開**，原本是 `team`）。
 - **例外（只能看）**：寰宇創辦人（`ui_settings.founders`）從 LINE 傳來的一律不問，固定 `FOUNDER_LOCKER_LEVEL`＝寰宇白金以上；設定 › 儲存櫃權限例外（`admin/locker-exceptions`，`GET /admin/locker-exceptions`）純檢視、不能改。
-- **新上傳預設一律「公開」（杜杜龍 2026-12-21）**：`LOCKER_LEVEL_DEFAULT = "public"`（`contract/locker.ts`）。App 上傳、App 新增連結、LINE 與微信機器人收到的檔案，沒選就是公開；App「誰看得到」面板與 LINE 卡片的預設也跟著是公開；App 新增的資料夾也預設公開（`routes/locker.ts`，不然公開檔案放進「我的團隊」資料夾外人還是看不到）。**已存在的舊資料一律不改**。**創辦人王儷凱的例外完全不變**（`lockerNewLevel` 先判斷創辦人，固定寰宇白金以上，測試 `tests/line-actions.test.ts` 保留）。**LINE／微信收到檔案的當下就直接存成公開（杜杜龍 2026-12-21：不再標「等主人選」`level_pending`、不等 30 分鐘）**；訂閱通知照一般檔案只發一次（`channel_told`），主人之後仍可在卡片上改等級。
+- **新上傳預設一律「公開」（杜杜龍 2026-12-21）**：`LOCKER_LEVEL_DEFAULT = "public"`（`contract/locker.ts`）。App 上傳、App 新增連結、LINE 機器人收到的檔案，沒選就是公開；App「誰看得到」面板與 LINE 卡片的預設也跟著是公開；App 新增的資料夾也預設公開（`routes/locker.ts`，不然公開檔案放進「我的團隊」資料夾外人還是看不到）。**已存在的舊資料一律不改**。**創辦人王儷凱的例外完全不變**（`lockerNewLevel` 先判斷創辦人，固定寰宇白金以上，測試 `tests/line-actions.test.ts` 保留）。**LINE 收到檔案的當下就直接存成公開（杜杜龍 2026-12-21：不再標「等主人選」`level_pending`、不等 30 分鐘）**；訂閱通知照一般檔案只發一次（`channel_told`），主人之後仍可在卡片上改等級。
 - **【永久・不可誤改】寰宇創辦人王儷凱的特殊設定（杜杜龍 2026-12-16 再次永久指示）**：創辦人傳的**任何檔案、連結，不論從 LINE、App 上傳或 App 新增連結**，都**不經過「誰看得到」的選擇或確認流程**，一律直接存成「寰宇白金以上」（`FOUNDER_LOCKER_LEVEL`）。後端統一用 `core/founder.ts` 的 `lockerNewLevel()` 決定新檔案等級（創辦人回傳 platinum，前端傳什麼都不理）；`lockerInfo` 對創辦人的儲存櫃回 `fixedLevel`，App 看到就不跳選等級面板、直接上傳。未來任何「上傳後確認」「改預設等級」「新選項」的開發，都必須保留這個例外，並保留 `tests/line-actions.test.ts` 的創辦人測試。
 
 ## LINE 互動卡片文字（杜杜龍 2026-12-16 永久）
