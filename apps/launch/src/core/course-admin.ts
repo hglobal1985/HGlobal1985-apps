@@ -334,17 +334,17 @@ export const hostCenterOf = (hostUnit: string) => splitCats(hostUnit).find((x) =
 /** 教材的外部連結與上傳檔案（每個教材一條，依建立順序）。 */
 export function linkRowsOf(db: D1Database, courseIds: string[]) {
   return db
-    .prepare(`SELECT id, lesson_id, att_type, link_url, kind, size, name, content_type FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
+    .prepare(`SELECT id, lesson_id, att_type, link_url, kind, size, name, content_type, (SELECT u.item_id FROM file_uses u WHERE u.ref_id = lesson_attachments.id AND u.kind = 'attachment' LIMIT 1) AS fm_id FROM lesson_attachments WHERE course_id IN (${courseIds.map(() => "?").join(",")}) AND kind IN ('link', 'file') ORDER BY created_at`)
     .bind(...courseIds)
-    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string; size: number | null; name: string | null; content_type: string | null }>()
+    .all<{ id: string; lesson_id: string; att_type: AttachmentType; link_url: string | null; kind: string; size: number | null; name: string | null; content_type: string | null; fm_id: string | null }>()
     .then((r) => r.results);
 }
 /** 教材附件（杜杜龍 2026-12-10，lesson_extras）：教材設定面板「新增附件」加的檔案／網址，一堂可以有好幾個，依順序。 */
 export function extraRowsOf(db: D1Database, courseIds: string[]) {
   return db
-    .prepare(`SELECT id, lesson_id, name, kind, att_type, size, link_url, content_type FROM lesson_extras WHERE course_id IN (${courseIds.map(() => "?").join(",")}) ORDER BY position, created_at`)
+    .prepare(`SELECT id, lesson_id, name, kind, att_type, size, link_url, content_type, (SELECT u.item_id FROM file_uses u WHERE u.ref_id = lesson_extras.id AND u.kind = 'extra' LIMIT 1) AS fm_id FROM lesson_extras WHERE course_id IN (${courseIds.map(() => "?").join(",")}) ORDER BY position, created_at`)
     .bind(...courseIds)
-    .all<{ id: string; lesson_id: string; name: string; kind: "file" | "link"; att_type: AttachmentType; size: number; link_url: string | null; content_type: string | null }>()
+    .all<{ id: string; lesson_id: string; name: string; kind: "file" | "link"; att_type: AttachmentType; size: number; link_url: string | null; content_type: string | null; fm_id: string | null }>()
     .then((r) => r.results);
 }
 /** 連結區塊的來源：來源清單裡，那個區塊之後、下一個區塊之前的項目。 */
@@ -539,13 +539,13 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   ]);
   // 教材附件：檔案的網址一律是 dl://附件編號（按下載時先檢查權限再發一次性下載連結），網址附件給原網址；鎖住的教材不給網址（只給類型，畫面照樣顯示小圖示）。
   const extrasOf = new Map<string, Attachment[]>();
-  for (const r of extraRows) extrasOf.set(r.lesson_id, [...(extrasOf.get(r.lesson_id) ?? []), { id: r.id, name: r.name, kind: r.kind, type: r.att_type, size: r.kind === "file" ? Number(r.size) || 0 : 0, url: r.kind === "file" ? `dl://${r.id}` : (r.link_url ?? ""), ...(r.kind === "file" && fileMediaOf(r.name, r.content_type) ? { media: fileMediaOf(r.name, r.content_type) } : {}) }]);
+  for (const r of extraRows) extrasOf.set(r.lesson_id, [...(extrasOf.get(r.lesson_id) ?? []), { id: r.id, name: r.name, kind: r.kind, type: r.att_type, size: r.kind === "file" ? Number(r.size) || 0 : 0, url: r.kind === "file" ? (r.fm_id && !fileMediaOf(r.name, r.content_type) ? `${ctx.url.origin}/f/${r.fm_id}` : `dl://${r.id}`) : (r.link_url ?? ""), ...(r.kind === "file" && fileMediaOf(r.name, r.content_type) ? { media: fileMediaOf(r.name, r.content_type) } : {}) }]);
   const linkRows = { results: sourceCourses.length ? [...ownLinks, ...moreLinks] : ownLinks };
   const linkOf = new Map<string, { type: AttachmentType; url: string; bytes: number; media?: FileMedia }>();
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
   // 有影音的教材（Mux、音檔、YouTube）：舊附件表裡不是同一支影片的項目不算教材本體（否則整列變成下載檔，杜杜龍 2026-12-11 回報；資料已由 0212 搬到新版附件）。
   const mediaLessons = new Set(lessonRows.filter((l) => l.kind !== "section" && l.media_ref && l.media_type !== "demo").map((l) => l.id));
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" && r.fm_id && !fileMediaOf(r.name ?? "", r.content_type) ? `${ctx.url.origin}/f/${r.fm_id}` : r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
   // 同一支影片（同一個網址）給同一個編號：「縮圖」分頁的區塊總時間，同一支影片重疊的時間段只算一次（杜杜龍 2026-12-10）。只給編號，不給影片網址。
   const mediaKeyOf = new Map<string, number>();
   {

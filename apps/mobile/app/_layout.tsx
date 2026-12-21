@@ -13,7 +13,6 @@ import "@/lib/install-app";
 import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（杜杜龍 2026-12-15），要早於導覽套件讀網址
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
 import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
-import { MaterialViewerHost } from "@/features/file-view/host";
 import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
@@ -315,7 +314,6 @@ export default function RootLayout() {
           {/* 全站上傳狀態列：上方工具列正下方、每一頁都看得到，離開聊天室也繼續傳（杜杜龍 2026-12-18）。 */}
           <UploadStatusBar />
           {/* 教材檔案（PPT、PDF…）站內檢視視窗，全站只有一個（杜杜龍 2026-12-18）。 */}
-          <MaterialViewerHost />
           {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
           <FeedbackButton />
           {/* 同一部裝置只登入一次（串接指令 2026-12-15.4）：登入後強制建立快速登入、加入主畫面的 App 帶著登入過去。 */}
