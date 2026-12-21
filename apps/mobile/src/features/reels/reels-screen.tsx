@@ -76,7 +76,7 @@ function hash(s: string): number {
 export function ReelsScreen() {
   const { member } = useSession();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ reel?: string; t?: string }>();
+  const params = useLocalSearchParams<{ reel?: string; at?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
   const [grid, setGrid] = useState({ every: 8, mode: 1 });
@@ -93,12 +93,15 @@ export function ReelsScreen() {
   const round = useRef(0);
   const seenRound = useRef(new Set<string>());
   const busy = useRef(false);
+  const gen = useRef(0);
   const tracker = useReelTracker(!!member);
   const listRef = useRef<FlatList<Row>>(null);
 
   /** 讀下一批；這一輪讀完（cursor 沒了）就開新的一輪。 */
   const loadMore = useCallback(async (reset = false) => {
-    if (busy.current) return;
+    if (busy.current && !reset) return;
+    // 重新開始（登入狀態改變、再按一次首頁）時，還在路上的舊請求結果一律丟掉。
+    const my = reset ? ++gen.current : gen.current;
     busy.current = true;
     try {
       let first: ReelItem | null = null;
@@ -107,9 +110,10 @@ export function ReelsScreen() {
         round.current = 0;
         seenRound.current = new Set();
         const id = typeof params.reel === "string" ? params.reel : "";
-        if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.t ? `&t=${encodeURIComponent(String(params.t))}` : ""}`).catch(() => null);
+        if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
       }
       const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
+      if (my !== gen.current) return;
       setGrid({ every: r.gridEvery, mode: r.gridMode });
       const fresh: { item: ReelItem; key: string }[] = [];
       if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
@@ -128,12 +132,14 @@ export function ReelsScreen() {
       setList((x) => (reset ? fresh : [...x, ...fresh]));
       setError(null);
     } catch (e) {
-      setError((e as Error).message);
+      if (my === gen.current) setError((e as Error).message);
     } finally {
-      busy.current = false;
-      setLoading(false);
+      if (my === gen.current) {
+        busy.current = false;
+        setLoading(false);
+      }
     }
-  }, [params.reel, params.t]);
+  }, [params.reel, params.at]);
 
   useEffect(() => {
     setLoading(true);
@@ -203,7 +209,8 @@ export function ReelsScreen() {
     router.push(it.href as never);
   };
 
-  const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&t=${it.clipStart}`;
+  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
+  const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`;
   const topH = insets.top + 52;
 
   return (
