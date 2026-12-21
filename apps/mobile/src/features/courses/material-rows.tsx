@@ -1,5 +1,6 @@
 import { openLinkUrl } from "@/lib/open-link";
-import { TagLine } from "@/ui/tag-line";
+import { TagLine, useTagsChanged } from "@/ui/tag-line";
+import { useCallback } from "react";
 import { useApi } from "@/state/session";
 import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
@@ -185,7 +186,8 @@ export function SectionActions({ courseId, blockId, blockNo, title, path, parts 
 
 /** 教材列檔名下方的小標籤：整門課一次抓（useApi 同網址共用快取，每列不會各自發請求）。 */
 function LessonTags({ courseId, lessonId }: { courseId: string; lessonId: string }) {
-  const { data } = useApi<Record<string, { id: string; name: string }[]>>(`/files/course-tags/${courseId}`);
+  const { data, reload } = useApi<Record<string, { id: string; name: string }[]>>(`/files/course-tags/${courseId}`);
+  useTagsChanged(useCallback(() => reload(), [reload]));
   const tags = data?.[lessonId];
   if (!tags?.length) return null;
   return <TagLine tags={tags} onGo={(id) => router.push(`/files?brand=${encodeURIComponent(id)}` as never)} />;
