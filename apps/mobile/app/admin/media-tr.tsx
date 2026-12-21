@@ -132,6 +132,7 @@ export default function MediaTrScreen() {
       r.minutes += x.minutes;
       r.doneMinutes += x.doneMinutes;
       r.courses.push(x);
+      r.courses.sort((a, b) => a.title.localeCompare(b.title, "zh-Hant", { numeric: true })); // 照名稱（含日期數字）排序，杜杜龍 2026-12-21
       map.set(key, r);
     };
     for (const x of list) {
@@ -142,7 +143,7 @@ export default function MediaTrScreen() {
     const k = q.trim().toLowerCase();
     return [...map.values()]
       .filter((r) => !k || r.name.toLowerCase().includes(k) || r.sub.toLowerCase().includes(k) || (group !== "course" && r.courses.some((x) => x.title.toLowerCase().includes(k))))
-      .sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, "zh-Hant"))
+      .sort((a, b) => b.active - a.active || a.name.localeCompare(b.name, "zh-Hant", { numeric: true }))
       .slice(0, 80);
   }, [cs.data, group, q]);
 
@@ -216,42 +217,11 @@ export default function MediaTrScreen() {
             {o.active.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
           </Card>
         ) : o ? (
-          <Card><AppText tone="muted">目前沒有正在做的。到下面「選擇要做的對象」按「開始」。</AppText></Card>
+          <Card><AppText tone="muted">目前沒有正在做的。到下面「指定要轉的對象」按「開始」或「全部優先轉」。</AppText></Card>
         ) : null}
       </Section>
 
-      {o?.failed.length ? (
-        <Section title={`失敗的（${o.failed.length}）`}>
-          <Card>
-            <AppText variant="caption" tone="muted">試了 4 次都沒成功的會放在這裡，下面寫著原因。按「重試」再做一次。</AppText>
-            {o.failed.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
-          </Card>
-        </Section>
-      ) : null}
-
-      <Section title="查詢每個教材的進度">
-        <Card>
-          <AppText variant="caption" tone="muted">全站每一個可以轉逐字稿的教材都列在這裡。先選分類，也可以輸入課程或章節名稱來找。「沒有字幕」＝逐字稿做完了，但是舊版做的、沒有時間軸，播放時開不了 CC 字幕，按「重做」就會有。</AppText>
-          <SegmentTabs
-            options={LIST_GROUPS.map((g) => ({ key: g.key, label: `${g.label}${listKeep ? ` ${listKeep.counts[g.key] ?? 0}` : ""}` }))}
-            value={lg}
-            onChange={(g) => (setLg(g), setLpage(0))}
-          />
-          <Field label="搜尋" value={lq} onChange={(v) => (setLq(v), setLpage(0))} placeholder="輸入課程或章節名稱" />
-          {!listKeep ? <AppText tone="muted">讀取中…</AppText> : null}
-          {listKeep && !listKeep.items.length ? <AppText tone="muted">這個分類目前沒有教材。</AppText> : null}
-          {listKeep?.items.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
-          {listKeep && listKeep.total > 50 ? (
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: space.sm }}>
-              <Mini label="上一頁" icon="chevron-back-outline" disabled={lpage === 0} onPress={() => setLpage(lpage - 1)} />
-              <AppText variant="caption" tone="muted">第 {lpage * 50 + 1}～{Math.min(listKeep.total, lpage * 50 + 50)} 筆，共 {listKeep.total} 筆</AppText>
-              <Mini label="下一頁" icon="chevron-forward-outline" disabled={(lpage + 1) * 50 >= listKeep.total} onPress={() => setLpage(lpage + 1)} />
-            </View>
-          ) : null}
-        </Card>
-      </Section>
-
-      <Section title="選擇要做的對象">
+      <Section title="指定要轉的對象（可優先轉）">
         <SegmentTabs options={[{ key: "series", label: "系列" }, { key: "center", label: "中心" }, { key: "course", label: "課程" }]} value={group} onChange={(g) => (setGroup(g), setOpen(null), setOpenCourse(null))} />
         <Field label="搜尋" value={q} onChange={setQ} placeholder="輸入系列、中心或課程名稱" />
         {cs.loading && !cs.data ? <AppText tone="muted">讀取中…</AppText> : null}
@@ -310,6 +280,38 @@ export default function MediaTrScreen() {
           <Button label="全站還沒做的全部開始" icon="play-outline" variant="secondary" onPress={() => run(() => api("POST", "/admin/media-tr/start", { scope: "all" }), startMsg)} />
         </Card>
       </Section>
+
+      {o?.failed.length ? (
+        <Section title={`失敗的（${o.failed.length}）`}>
+          <Card>
+            <AppText variant="caption" tone="muted">試了 4 次都沒成功的會放在這裡，下面寫著原因。按「重試」再做一次。</AppText>
+            {o.failed.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+          </Card>
+        </Section>
+      ) : null}
+
+      <Section title="查詢每個教材的進度">
+        <Card>
+          <AppText variant="caption" tone="muted">全站每一個可以轉逐字稿的教材都列在這裡。先選分類，也可以輸入課程或章節名稱來找。「沒有字幕」＝逐字稿做完了，但是舊版做的、沒有時間軸，播放時開不了 CC 字幕，按「重做」就會有。</AppText>
+          <SegmentTabs
+            options={LIST_GROUPS.map((g) => ({ key: g.key, label: `${g.label}${listKeep ? ` ${listKeep.counts[g.key] ?? 0}` : ""}` }))}
+            value={lg}
+            onChange={(g) => (setLg(g), setLpage(0))}
+          />
+          <Field label="搜尋" value={lq} onChange={(v) => (setLq(v), setLpage(0))} placeholder="輸入課程或章節名稱" />
+          {!listKeep ? <AppText tone="muted">讀取中…</AppText> : null}
+          {listKeep && !listKeep.items.length ? <AppText tone="muted">這個分類目前沒有教材。</AppText> : null}
+          {listKeep?.items.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+          {listKeep && listKeep.total > 50 ? (
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: space.sm }}>
+              <Mini label="上一頁" icon="chevron-back-outline" disabled={lpage === 0} onPress={() => setLpage(lpage - 1)} />
+              <AppText variant="caption" tone="muted">第 {lpage * 50 + 1}～{Math.min(listKeep.total, lpage * 50 + 50)} 筆，共 {listKeep.total} 筆</AppText>
+              <Mini label="下一頁" icon="chevron-forward-outline" disabled={(lpage + 1) * 50 >= listKeep.total} onPress={() => setLpage(lpage + 1)} />
+            </View>
+          ) : null}
+        </Card>
+      </Section>
+
 
       {text ? (
         <BottomSheet onClose={() => setText(null)}>
