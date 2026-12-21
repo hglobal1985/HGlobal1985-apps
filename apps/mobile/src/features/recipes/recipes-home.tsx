@@ -5,16 +5,12 @@ import { type CoverMediaItem } from "@/api/client";
 import { AlbumThemed, useAlbumInk } from "@/features/courses/album-ink";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { EdmLightbox, lightboxItem } from "@/features/courses/edm-viewer";
-import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { RecipeZone } from "@/features/courses/lightbox-parts";
-import { useFeature } from "@/lib/app-mode";
-import { requestNewRecipe } from "@/lib/album-memory";
 import { RECIPE_ZONE_NAME } from "@/lib/album-open";
 import { InlinePage } from "@/lib/inline-page";
 import { leavePage } from "@/lib/nav-trail";
 import { usePageBack } from "@/lib/page-back";
 import { trackUsage } from "@/lib/usage";
-import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { FLASH_ICON, showFlash } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
@@ -26,8 +22,6 @@ import { HeaderSlotScreen } from "@/ui/header-slot";
  */
 export function RecipesHome() {
   const { c } = useTheme();
-  const { member } = useSession();
-  const hasFab = useFeature("addButton");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"asc" | "desc" | null>(null);
   const [photos, setPhotos] = useState<{ title: string; items: CoverMediaItem[]; index: number } | null>(null);
@@ -40,7 +34,6 @@ export function RecipesHome() {
         <AlbumThemed>
           <Body q={q} setQ={setQ} sort={sort} setSort={setSort} onOpenPhotos={(title, items, index) => setPhotos({ title, items, index })} />
         </AlbumThemed>
-        {hasFab && member ? <AddMaterialFab kinds={["recipe"]} onPick={() => requestNewRecipe()} /> : null}
         {photos ? <EdmLightbox uri={photos.items[photos.index]?.url ?? ""} title={photos.title} items={photos.items.map((x) => lightboxItem(x, photos.title))} index={photos.index} onClose={() => setPhotos(null)} /> : null}
       </InlinePage>
     </View>
