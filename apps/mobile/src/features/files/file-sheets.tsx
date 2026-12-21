@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_AUD_ORDER, FM_NO_BRAND_NAME, suggestBrands, type FileAud, type FileBrand, type LockerRule } from "@/api/client";
+import { api, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FILE_AUD_ORDER, FM_NO_BRAND_NAME, suggestBrands, type FileAud, type FileBrand, type LockerRule } from "@/api/client";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { CustomLevelSheet } from "@/features/locker/custom-level-sheet";
 import { UploadProgress } from "@/features/uploads/upload-progress";
@@ -11,6 +11,9 @@ import { AppText, Button, Check, Icon, NoticeBox, SheetRow } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
+import { isSuperAdmin } from "@/lib/roles";
+import { tagsChanged } from "@/ui/tag-line";
+import { useSession } from "@/state/session";
 import { uploadLibraryFiles, uploadSummary, type FileUploadStep } from "./file-upload";
 
 /** 檔案總管的面板（杜杜龍 2026-12-19）：誰看得到、選品牌、上傳前設定。 */
@@ -42,10 +45,39 @@ export const tagKind = (b: FileBrand) => (b.kind === "cat" ? "分類" : "品牌"
  * 標籤＝品牌＋分類（分類照課程的分類詞庫自動同步）；已選的排在上面，點 ✕ 拿掉；游標進輸入框、還沒打字時列出全部。
  * 函式名稱沿用 BrandChecks（上傳、改品牌、附件的品牌行都用它，改一次全部一起變）。
  */
-export function BrandChecks({ brands, value, onChange }: { brands: FileBrand[]; value: string[]; onChange: (ids: string[]) => void }) {
+export function BrandChecks({ brands: base, value, onChange, source, sourceItem }: { brands: FileBrand[]; value: string[]; onChange: (ids: string[]) => void; /** 教材來源（檔案名稱）：申請新增標籤時一起送給超級管理員看（杜杜龍 2026-12-21）。 */ source?: string; /** 教材來源的檔案編號（後端查檔名）。 */ sourceItem?: string | null }) {
   const { c } = useTheme();
+  const { member } = useSession();
+  const sup = isSuperAdmin(member);
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // 剛在這裡新增的標籤（還沒重新讀清單前也要能選、能顯示）。
+  const [added, setAdded] = useState<FileBrand[]>([]);
+  const brands = [...base, ...added.filter((a) => !base.some((b) => b.id === a.id))];
+  /** 超級管理員：直接新增並選上；其他管理員：送出申請，通知超級管理員審核（杜杜龍 2026-12-21）。 */
+  const create = async (kind: "brand" | "cat") => {
+    const name = q.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      if (sup) {
+        const t = await api<{ id: string; name: string }>("POST", "/file-tags", { kind, name });
+        setAdded((x) => [...x, { id: t.id, name: t.name, kind: kind === "cat" ? "cat" : null } as FileBrand]);
+        if (!value.includes(t.id)) onChange([...value, t.id]);
+        flashText(`已新增${kind === "cat" ? "分類" : "品牌"}「${t.name}」`);
+      } else {
+        const r = await api<{ already?: boolean }>("POST", "/file-tag-requests", { kind, name, source: source ?? "", item: sourceItem ?? "" });
+        flashText(r.already ? "這個標籤已經有人申請了，等超級管理員審核" : "已送出申請，超級管理員審核後會通知你");
+      }
+      setQ("");
+    } catch (e) {
+      flashText((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const byId = new Map(brands.map((b) => [b.id, b]));
   const label = (b: FileBrand) => `${b.name}（${tagKind(b)}）`;
   const key = q.trim().toLowerCase();
@@ -78,13 +110,39 @@ export function BrandChecks({ brands, value, onChange }: { brands: FileBrand[]; 
       )}
       <SuggestField value={q} onChange={setQ} onFocusChange={setFocus} accessibilityLabel="輸入品牌或分類" placeholder="輸入品牌或分類，例如：雅姿、培訓" maxLength={40} />
       <SuggestList list={list} q={q} onPick={pick} />
-      {key && !left.length ? <AppText variant="caption" tone="muted">找不到「{q.trim()}」。新的分類請到課程編輯的「分類」新增，這裡就會自動出現。</AppText> : null}
+      {key && !brands.some((b) => b.name.toLowerCase() === key) ? (
+        <View style={{ gap: space.xs }}>
+          <AppText variant="caption" tone="muted">{left.length ? `沒有剛好叫「${q.trim()}」的標籤。` : `找不到「${q.trim()}」。`}{sup ? "要新增嗎？" : "可以申請新增，超級管理員審核後就能用。"}</AppText>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            <View style={{ flex: 1 }}><Button label={`${sup ? "新增" : "申請"}品牌`} onPress={() => void create("brand")} disabled={busy} fullWidth /></View>
+            <View style={{ flex: 1 }}><Button label={`${sup ? "新增" : "申請"}分類`} onPress={() => void create("cat")} disabled={busy} fullWidth /></View>
+          </View>
+        </View>
+      ) : null}
+      {/* 展開看所有標籤（杜杜龍 2026-12-21）：點一下就加上。 */}
+      <Pressable accessibilityRole="button" onPress={() => setAll((v) => !v)} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name={all ? "chevron-up" : "chevron-down"} size={18} color={c.accentText} />
+        <AppText style={{ fontWeight: "800", color: c.accentText }}>{all ? "收起全部標籤" : `展開全部標籤（${brands.length}）`}</AppText>
+      </Pressable>
+      {all ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+          {brands.map((b) => {
+            const on = value.includes(b.id);
+            return (
+              <Pressable key={b.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${on ? "拿掉" : "加上"}${tagKind(b)} ${b.name}`} onPress={() => onChange(on ? value.filter((x) => x !== b.id) : [...value, b.id])} style={{ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1.5, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : c.surface }}>
+                <Icon name={b.kind === "cat" ? "folder-outline" : "pricetag-outline"} size={14} color={on ? c.accentText : c.textMuted} />
+                <AppText variant="caption" numberOfLines={1} style={{ fontWeight: on ? "800" : "600", color: on ? c.accentText : c.text }}>{b.name}</AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 /** 改品牌（單一檔案＝整組換掉；多選＝加上這些品牌）。有「儲存／取消」，上一頁會攔（EditSheet）。 */
-export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { title: string; brands: FileBrand[]; initial: string[]; hint?: string; onSave: (ids: string[]) => Promise<unknown>; onClose: () => void }) {
+export function BrandSheet({ title, brands, initial, hint, onSave, onClose, source, sourceItem }: { sourceItem?: string | null; title: string; brands: FileBrand[]; initial: string[]; hint?: string; /** 教材來源（申請新增標籤用）。 */ source?: string; onSave: (ids: string[]) => Promise<unknown>; onClose: () => void }) {
   const [ids, setIds] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +152,7 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { 
     setError(null);
     try {
       await onSave(ids);
+      tagsChanged();
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -104,7 +163,7 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose }: { 
     <EditSheet title={title} onClose={onClose} onSave={() => void save()} dirty={dirty} busy={busy} error={error}>
       <AppText variant="caption" tone="muted">{hint ?? `品牌、分類都可以複選；打一個字就會出現關聯詞。一個都沒有＝「${FM_NO_BRAND_NAME}」（只有管理員找得到）。`}</AppText>
       <SheetScroll>
-        <BrandChecks brands={brands} value={ids} onChange={setIds} />
+        <BrandChecks brands={brands} value={ids} onChange={setIds} source={source} sourceItem={sourceItem} />
       </SheetScroll>
     </EditSheet>
   );
@@ -154,7 +213,7 @@ export function FileUploadSheet({ files, brands, defaultBrands, replace, folder,
           {/* 不能用的保持顯示、灰色：檔名裡都沒有品牌名稱時這一格是灰的。 */}
           <Check label="照檔名自動加上品牌" value={auto && hints.length > 0} disabled={!hints.length} onChange={setAuto} />
           <AppText variant="caption" tone="muted" numberOfLines={3}>{hints.length ? hints.slice(0, 3).map((h) => `${h.file} → ${h.names.join("、")}`).join("；") + (hints.length > 3 ? `…等 ${hints.length} 個` : "") : "這批檔案的檔名裡沒有品牌名稱。"}</AppText>
-          <AppText variant="caption" tone="muted">已經在課程檔案下載裡的檔案不會重複儲存（只會把上面勾的品牌加上去）。</AppText>
+          <AppText variant="caption" tone="muted">已經在檔案下載裡的檔案不會重複儲存（只會把上面勾的品牌加上去）。</AppText>
         </>
       )}
       {step ? <UploadProgress label={step.label} pct={step.pct} /> : null}

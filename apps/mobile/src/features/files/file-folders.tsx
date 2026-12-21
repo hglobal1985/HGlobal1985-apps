@@ -41,7 +41,7 @@ export function FolderRows({ folders, manage }: { folders: FileFolder[]; manage:
 
 export function FolderCrumbs({ view }: { view: FileFolderView }) {
   const { c } = useTheme();
-  const steps = [{ id: "", name: "課程檔案下載" }, ...view.path];
+  const steps = [{ id: "", name: "檔案下載" }, ...view.path];
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
       {steps.map((s) => (
@@ -72,7 +72,7 @@ export function FolderPickSheet({ title, rootLabel, exclude, onPick, onClose }: 
         {rows.map((f) => (
           <SheetRow key={f.id} leading={<Icon name="folder" size={24} color={c.accent} />} title={f.name} subtitle={f.depth > 1 ? f.path : undefined} fitSubtitle chevron={false} onPress={() => (onClose(), onPick(f.id, f.path))} />
         ))}
-        {all.data && !rows.length ? <AppText variant="caption" tone="muted">還沒有其他資料夾；可以在課程檔案下載按右下角的＋「新增資料夾」。</AppText> : null}
+        {all.data && !rows.length ? <AppText variant="caption" tone="muted">還沒有其他資料夾；可以在檔案下載按右下角的＋「新增資料夾」。</AppText> : null}
       </SheetScroll>
       <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
     </BottomSheet>

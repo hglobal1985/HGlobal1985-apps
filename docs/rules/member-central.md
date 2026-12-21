@@ -746,3 +746,7 @@
 ## 登入按鈕順序與顏色（杜杜龍 2026-12-21，取代 12-20「上次用的排第一」）
 - 蘋果用戶（iPhone／iPad／Mac）：Apple 第一（推薦）、LINE、Google；其他人：LINE 第一（推薦）、Apple、Google。Google 一律最後。順序固定，不因上次使用而移動。
 - 「推薦」那顆與「上次使用」那顆都是深綠實心按鈕（標字「（推薦）」「（上次使用）」），其他外框。程式在 `features/login/login-panel.tsx`。
+
+## 登入按鈕：瓢蟲只在按下的那顆、LINE 用官方標誌（杜杜龍 2026-12-21）
+- 讀取中的瓢蟲動畫只顯示在實際按下的那一顆（`login-panel.tsx` 的 `pressed`），不可再固定顯示在第一顆。
+- LINE 按鈕圖示用 `LineLogo`（`packages/ui/src/ui/line-logo.tsx`），路徑照 LINE 官方 LINE_logo.svg 原樣，不可自己重畫；`Button` 的 `iconNode` 可放這類自訂圖示。

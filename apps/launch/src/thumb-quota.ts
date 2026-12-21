@@ -1,7 +1,7 @@
 import type { D1Database } from "./d1.ts";
 
 /**
- * 縮圖額度與優先順序（杜杜龍 2026-11-24）：封面（課程、系列、中心照片）> 中心 EDM > 其他相簿（成交百寶箱）。
+ * 縮圖額度與優先順序（杜杜龍 2026-11-24）：封面（課程、系列、中心照片）> 中心 EDM > 其他相簿。
  * 預留額度制：中心 EDM 最多用到每月額度的 edmPct%、其他相簿最多 albumPct%，剩下的留給更高優先的；達到上限就不縮（回原圖），封面永遠先縮。
  */
 export type ThumbClass = "cover" | "edm" | "album";
@@ -9,7 +9,7 @@ export type ThumbQuota = { monthly: number; edmPct: number; albumPct: number };
 export const THUMB_CLASSES: { cls: ThumbClass; label: string; priority: number }[] = [
   { cls: "cover", label: "封面（課程、系列、中心照片）", priority: 1 },
   { cls: "edm", label: "中心 EDM", priority: 2 },
-  { cls: "album", label: "其他相簿（成交百寶箱）", priority: 3 },
+  { cls: "album", label: "其他相簿", priority: 3 },
 ];
 export const monthOf = (d = new Date()) => d.toISOString().slice(0, 7);
 

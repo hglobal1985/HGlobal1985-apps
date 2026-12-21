@@ -4,7 +4,7 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileSrc, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
 import { forgetDocText } from "./doc-text.ts";
 import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
@@ -14,7 +14,7 @@ import { nameKey, sharerFaces } from "./sharers.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
 import { manualTypeStmts, typeByOf } from "./item-type.ts";
-import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
+import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, lockerRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
 
 import { LIVE_SQL, fileLogs, fileStats, isExpired, logFiles, todayTw, type LogBy, type LogEntry } from "./file-stats.ts";
 import { FILE_AUD_LABEL as AUD_TXT } from "../contract/files.ts";
@@ -115,7 +115,7 @@ const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand =
 
 // ---------- 清單 ----------
 
-export type ListOpts = { /** 資料夾編號（只列這一層的檔案）；不給＝不限。 */ folder?: string | null; /** 品牌編號；''＝未分類；null＝全部。 */ brand: string | null; type: FileType | null; q: string; sort: FileSort; cursor: string | null; limit?: number };
+export type ListOpts = { /** 來源：course 課程檔案、channel 個人頻道；不給＝全部。 */ src?: "course" | "channel" | null; /** 資料夾編號（只列這一層的檔案）；不給＝不限。 */ folder?: string | null; /** 品牌編號；''＝未分類；null＝全部。 */ brand: string | null; type: FileType | null; q: string; sort: FileSort; cursor: string | null; limit?: number };
 /** 內容符合搜尋（四個 ?：圖片辨識的字、文件內文、AI 摘要、逐字稿）。 */
 const TEXT_HIT_SQL = `i.ocr_text LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM file_text ft WHERE ft.item_id = i.id AND ft.body LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcripts lt WHERE lt.item_id = i.id AND lt.enabled = 1 AND lt.summary LIKE ? ESCAPE '\\') OR EXISTS (SELECT 1 FROM locker_transcripts lt JOIN locker_transcript_parts lp ON lp.item_id = lt.item_id WHERE lt.item_id = i.id AND lt.enabled = 1 AND lp.text LIKE ? ESCAPE '\\')`;
 /** 存文件內文（上傳時瀏覽器讀出來的）：空白收成一格、最多 FM_TEXT_MAX 字；空的＝清掉。 */
@@ -135,13 +135,22 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   const acc = access ?? (await fmAccess(ctx));
   const limit = Math.max(1, Math.min(200, o.limit ?? FM_PAGE));
   const byBrand = o.brand !== null;
-  const from = byBrand ? "file_brands b JOIN locker_items i ON i.id = b.item_id JOIN file_meta m ON m.item_id = i.id" : "locker_items i JOIN file_meta m ON m.item_id = i.id";
-  const where: string[] = [byBrand ? "b.brand_id = ?" : "i.owner_sub = ?"];
-  const args: unknown[] = [byBrand ? o.brand : FM_OWNER];
-  if (!acc.edit) where.push(`m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")})`);
-  if (!acc.edit) (where.push(LIVE_SQL), args.push(todayTw())); // 過期的素材只有管理員看得到
+  // 個人頻道的檔案（杜杜龍 2026-12-21）：會員自己頻道裡貼了標籤的檔案也列進來；它們沒有 file_meta，所以用 LEFT JOIN，權限照頻道自己的設定（下面逐筆看）。
+  const src = o.folder ? "course" : o.src ?? null;
+  const from = byBrand ? "file_brands b JOIN locker_items i ON i.id = b.item_id LEFT JOIN file_meta m ON m.item_id = i.id" : "locker_items i LEFT JOIN file_meta m ON m.item_id = i.id";
+  const where: string[] = byBrand ? ["b.brand_id = ?"] : [];
+  const args: unknown[] = byBrand ? [o.brand] : [];
+  const CH = "(i.owner_sub != ? AND i.id IN (SELECT item_id FROM file_brands WHERE brand_id != ''))";
+  if (src === "course") (where.push("i.owner_sub = ?"), args.push(FM_OWNER));
+  else if (src === "channel") (where.push(CH), args.push(FM_OWNER));
+  else if (!byBrand) (where.push(`(i.owner_sub = ? OR ${CH})`), args.push(FM_OWNER, FM_OWNER));
+  else (where.push("(i.owner_sub = ? OR i.owner_sub != ?)"), args.push(FM_OWNER, FM_OWNER));
+  where.push("(i.owner_sub != ? OR m.item_id IS NOT NULL)");
+  args.push(FM_OWNER);
+  if (!acc.edit) where.push(`(i.owner_sub != '${FM_OWNER}' OR m.aud IN (${[...audsFor(ctx, acc), ...(ctx.session ? ["custom"] : [])].map((a) => `'${a}'`).join(", ")}))`);
+  if (!acc.edit) (where.push(`(i.owner_sub != '${FM_OWNER}' OR ${LIVE_SQL})`), args.push(todayTw())); // 過期的素材只有管理員看得到
   if (o.folder) (where.push("m.folder_id = ?"), args.push(o.folder));
-  if (o.type) (where.push("m.ftype = ?"), args.push(o.type));
+  if (o.type) (where.push("COALESCE(m.ftype, i.ftype) = ?"), args.push(o.type));
   const q = o.q.trim().slice(0, 60);
   if (q) {
     const l = likeArg(q);
@@ -161,19 +170,29 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
     else if (!keyset && /^o:\d{1,9}$/.test(o.cursor)) offset = Number(o.cursor.slice(2));
   }
   const rows: FileRow[] = [];
+  // 個人頻道的檔案：一律照來源頻道的權限（頻道公開程度＋檔案自己的「誰看得到」）判斷，檔案下載頁不放寬（杜杜龍 2026-12-21 最高原則）。
+  const chAcc = new Map<string, Access | null>();
+  const channelSees = async (r: FileRow): Promise<boolean> => {
+    if (!chAcc.has(r.owner_sub)) {
+      const lk = await lockerRow(ctx.db, r.owner_sub);
+      chAcc.set(r.owner_sub, lk ? ((await accessMany(ctx, [lk])).get(r.owner_sub) ?? null) : null);
+    }
+    const a = chAcc.get(r.owner_sub);
+    return !!a && (a.edit || (a.view && canSeeRow(a, r)));
+  };
   let more = true;
   for (let round = 0; round < 6 && rows.length < limit && more; round++) {
     const w = [...where];
     const a = [...args];
     if (after) (w.push(o.sort === "new" ? `(${tcol} < ? OR (${tcol} = ? AND i.id < ?))` : `(${tcol} > ? OR (${tcol} = ? AND i.id > ?))`), a.push(after.t, after.t, after.id));
     const take = Math.min(200, limit * 2);
-    const sql = `SELECT ${I_COLS}, m.ftype, m.aud, m.ver, m.pages, m.folder_id AS fm_folder, m.expire_on, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
+    const sql = `SELECT ${I_COLS}, COALESCE(m.ftype, i.ftype) AS ftype, COALESCE(m.aud, 'public') AS aud, COALESCE(m.ver, 1) AS ver, COALESCE(m.pages, 0) AS pages, m.folder_id AS fm_folder, m.expire_on, ${tcol} AS sort_t FROM ${from} WHERE ${w.join(" AND ")} ORDER BY ${order} LIMIT ${take}${keyset ? "" : ` OFFSET ${offset}`}`;
     const { results } = await ctx.db.prepare(sql).bind(...a).all<FileRow & { sort_t: string }>();
     more = results.length === take;
     for (const r of results) {
       if (keyset) after = { t: r.sort_t, id: r.id };
       else offset++;
-      if (acc.edit || canSeeRow(acc, r)) rows.push(r);
+      if (r.owner_sub === FM_OWNER ? acc.edit || canSeeRow(acc, r) : await channelSees(r)) rows.push(r);
       if (rows.length >= limit) {
         more = true; // 這一輪還沒看完的留到下一頁
         break;
@@ -200,7 +219,20 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[], manage = false): Pr
     for (const r of b.results) brands.set(r.item_id, [...(brands.get(r.item_id) ?? []), r.brand_id]);
     for (const r of u.results) uses.set(r.item_id, r.n);
   }
-  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
+  // 綠色來源條（杜杜龍 2026-12-21）：課程檔案＝第一個用到它的課程名稱；個人頻道＝頻道主人名字。
+  const srcName = new Map<string, string>();
+  const chOwners = [...new Set(rows.filter((r) => r.owner_sub !== FM_OWNER).map((r) => r.owner_sub))];
+  for (let i = 0; i < ids.length; i += 80) {
+    const ch = ids.slice(i, i + 80);
+    const { results } = await ctx.db.prepare(`SELECT u.item_id, MIN(c.title) AS t FROM file_uses u JOIN courses c ON c.id = u.course_id WHERE u.item_id IN (${inMarks(ch.length)}) GROUP BY u.item_id`).bind(...ch).all<{ item_id: string; t: string }>();
+    for (const r of results) srcName.set(r.item_id, r.t);
+  }
+  const ownerName = new Map<string, string>();
+  for (let i = 0; i < chOwners.length; i += 80) {
+    const ch = chOwners.slice(i, i + 80);
+    for (const r of (await ctx.db.prepare(`SELECT owner_sub, owner_name FROM lockers WHERE owner_sub IN (${inMarks(ch.length)})`).bind(...ch).all<{ owner_sub: string; owner_name: string }>()).results) ownerName.set(r.owner_sub, r.owner_name);
+  }
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `${ownerName.get(r.owner_sub) || "會員"}的頻道`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */
@@ -509,7 +541,7 @@ export async function restoreVersion(env: Env, db: D1Database, cur: ItemRow, ver
 
 /**
  * 丟進回收桶：整列搬到 file_trash（30 天內可還原；編號、留言、讚、逐字稿都還在）。回傳丟了幾個。
- * 共用回收桶（杜杜龍 2026-12-20 檔案儲存統一第六項）：課程檔案下載（owner＝FM_OWNER）和會員的 LINE 雲頻道（owner＝會員）用同一個回收桶，
+ * 共用回收桶（杜杜龍 2026-12-20 檔案儲存統一第六項）：檔案下載（owner＝FM_OWNER）和會員的 LINE 雲頻道（owner＝會員）用同一個回收桶，
  * file_trash.owner_sub 分開記是誰的；會員只看得到、救得回自己的。
  */
 export async function trashFiles(db: D1Database, ids: string[], by: { sub: string; name: string }, owner: string = FM_OWNER): Promise<number> {

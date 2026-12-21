@@ -8,7 +8,14 @@ import type { LockerItem, LockerLevel, LockerRule } from "./locker.ts";
 
 /** 檔案總管在 locker_items 裡的擁有者代號（不是會員；lockers 表沒有這一列）。 */
 export const FM_OWNER = "fm-library";
-export const FM_NAME = "課程檔案下載";
+export const FM_NAME = "檔案下載";
+/** 檔案下載頁上方三顆鈕（杜杜龍 2026-12-21）。 */
+export type FileSrc = "course" | "channel";
+export const FILE_SRC_TABS: { value: FileSrc | "all"; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "course", label: "課程檔案" },
+  { value: "channel", label: "個人頻道" },
+];
 /** 大檔切成每段這麼大上傳（Cloudflare 一次請求最多 100MB）。 */
 export const FM_CHUNK_MB = 40;
 /** 單一檔案上限（MB）。 */
@@ -39,17 +46,17 @@ export const AUDIO_EXT = ["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opu
 export const IMAGE_EXT = ["jpg", "jpeg", "png", "webp", "avif", "heic", "heif", "gif", "svg", "bmp", "tif", "tiff"];
 export const SLIDE_EXT = ["ppt", "pptx", "pps", "ppsx", "key", "odp"];
 /**
- * 課程檔案下載不收音檔（杜杜龍 2026-12-19：「音檔不要歸入這個 課程檔案下載 專區。移除音檔的分類標籤。教材頁的音檔作法跟MUX和youtube連結影片一樣，只有透過 課程頁或教材清單頁，才能看到的」）。
+ * 檔案下載不收音檔（杜杜龍 2026-12-19：「音檔不要歸入這個 檔案下載 專區。移除音檔的分類標籤。教材頁的音檔作法跟MUX和youtube連結影片一樣，只有透過 課程頁或教材清單頁，才能看到的」）。
  * 畫面上的分類標籤用這份（沒有「音檔」）；上傳、盤點遇到音檔一律不收。
  */
 export const FILE_TABS = FILE_TYPES.filter((t) => t !== "audio");
-export const FM_NO_AUDIO_MSG = "音檔不放在課程檔案下載；請到課程編輯把它加成教材（和影片一樣，只在課程頁、教材清單看得到）";
+export const FM_NO_AUDIO_MSG = "音檔不放在檔案下載；請到課程編輯把它加成教材（和影片一樣，只在課程頁、教材清單看得到）";
 export const isAudioFile = (name: string, mime = ""): boolean => fileTypeOf(name, mime) === "audio";
 /** 算「文件」的副檔名（只有這些才算文件；其餘不是影片、音檔、簡報、圖片的都算「其他」）。 */
 export const DOC_EXT = ["pdf", "docx", "doc", "xlsx", "xls", "csv", "txt", "md", "rtf", "pages", "numbers", "odt", "ods"];
 const DOC_MIME = ["application/pdf", "text/plain", "text/csv", "text/markdown", "application/msword", "application/vnd.ms-excel", "application/rtf", "text/rtf", "wordprocessingml", "spreadsheetml", "opendocument.text", "opendocument.spreadsheet"];
 /**
- * 設定 › 規則總覽 › 課程檔案下載格式（杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，寫入設定頁讓我可查詢」）。
+ * 設定 › 規則總覽 › 檔案下載格式（杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，寫入設定頁讓我可查詢」）。
  * 說明頁只讀這份；上面的副檔名清單改了，說明頁自動跟著變。
  *
  * view＝可以直接線上看；cover＝會顯示第一頁當封面、要下載才能完整看（杜杜龍 2026-12-19「做得到的先做」）；download＝只有類型圖示、要下載才能看。 */
@@ -123,7 +130,7 @@ export function fileTypeOf(name: string, mime = ""): FileType {
   return "other";
 }
 /**
- * 課程檔案下載與 LINE 雲頻道共用同一套分類（杜杜龍 2026-12-19「兩邊的規則統一共用一套，不要設定二套，唯一不同是課程檔案下載沒有音訊」）：
+ * 檔案下載與 LINE 雲頻道共用同一套分類（杜杜龍 2026-12-19「兩邊的規則統一共用一套，不要設定二套，唯一不同是檔案下載沒有音訊」）：
  * 檔案照副檔名（fileTypeOf）；連結照 linkStart 先分，社群與 Canva 再由背景看內容（core/link-type.ts）；手動改過或背景判斷過的記在 locker_items.ftype。
  * 兩邊的分類標籤、清單、檔案頁一律用這個函式，不可以另寫一套。
  */
@@ -137,7 +144,7 @@ export function linkStart(url: string | null | undefined): { ftype: FileType; ch
   const g = linkGuess(url);
   return { ftype: g === "video" ? "video" : "other", chk: g === "check" || g === "canva" ? 0 : 1 };
 }
-/** 雲頻道的分類標籤（和課程檔案下載同一份，只多「音檔」）。 */
+/** 雲頻道的分類標籤（和檔案下載同一份，只多「音檔」）。 */
 export const LOCKER_TYPE_TABS: FileType[] = [...FILE_TYPES];
 /** Apple 的 Keynote／Pages／Numbers：不能線上看內容，只顯示第一頁封面，請使用者下載後用對應的 App 開啟（杜杜龍 2026-12-19）。 */
 export const IWORK_APPS: Record<string, string> = { key: "Keynote", pages: "Pages", numbers: "Numbers" };
@@ -158,7 +165,7 @@ export const FILE_AUD_LABEL: Record<FileAud, { title: string; sub: string; icon:
   members: { title: "全部會員", sub: "登入的會員都看得到", icon: "people" },
   platinum: { title: "寰宇白金以上", sub: "寰宇系統白金級以上的夥伴", icon: "ribbon" },
   custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", icon: "key" },
-  admin: { title: "只有管理員", sub: "只有課程檔案下載的管理員看得到（備用素材）", icon: "lock-closed" },
+  admin: { title: "只有管理員", sub: "只有檔案下載的管理員看得到（備用素材）", icon: "lock-closed" },
 };
 /** 畫面上選項的順序（由多到少，最後是只有管理員）。 */
 export const FILE_AUD_ORDER: FileAud[] = ["public", "members", "platinum", "custom", "admin"];
@@ -182,6 +189,10 @@ export const isFileAud = (v: unknown): v is FileAud => (FILE_AUDS as readonly st
 export type FileBrand = { id: string; name: string; logoUrl: string | null; bgColor: string | null; bgColorDark: string | null; /** 這個人看得到幾個（自訂條件的檔案只算給管理員）。 */ count: number; /** 我有沒有訂閱這個品牌。 */ subscribed?: boolean; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" };
 /** 清單裡的一個檔案＝雲頻道的檔案＋檔案總管的附加資料。 */
 export type FileItem = LockerItem & {
+  /** 來源（杜杜龍 2026-12-21）：course＝課程教材、附件（檔案庫）；channel＝會員個人頻道貼了標籤的檔案。 */
+  src: FileSrc;
+  /** 縮圖下方綠條的名稱：課程＝第一個用到它的課程名稱，個人頻道＝頻道主人名字。 */
+  srcName: string;
   aud: FileAud;
   ftype: FileType;
   brandIds: string[];
@@ -308,11 +319,11 @@ export type FileUploadStart =
   | { state: "instant"; id: string }
   | { state: "upload"; uploadId: string; chunkBytes: number; /** 已經傳完的段（從 1 開始）。 */ done: number[] };
 /** 舊檔盤點（課程附件、教材聲音檔登記進檔案總管）的進度。 */
-/** 還沒有封面的檔案（設定 › 課程檔案下載管理「補做封面」用；url＝可以分段讀取的檔案網址）。 */
+/** 還沒有封面的檔案（設定 › 檔案下載管理「補做封面」用；url＝可以分段讀取的檔案網址）。 */
 export type FileNoCover = { id: string; name: string; mime: string; bytes: number; url: string };
 /** 背景封面（雲端瀏覽器畫第一頁）：做好幾份、排隊幾份、失敗兩次不再試幾份（以檔案內容計，同一份內容只算一次）。 */
 export type FileCoverStatus = { done: number; queued: number; failed: number; /** 連結類型還在等系統判斷的。 */ links?: number };
 export type FileScan = { total: number; done: number; added: number; dups: number; savedBytes: number; left: number; failed: number };
 
-/** 課程編輯的附件對應課程檔案下載的哪個檔案、分到哪些品牌（品牌名稱）；還沒收進課程檔案下載 itemId＝null。 */
+/** 課程編輯的附件對應檔案下載的哪個檔案、分到哪些品牌（品牌名稱）；還沒收進檔案下載 itemId＝null。 */
 export type FileOfExtra = { itemId: string | null; brands: string[]; /** 品牌編號（附件卡片直接在原地改品牌用，杜杜龍 2026-12-20） */ brandIds: string[] };

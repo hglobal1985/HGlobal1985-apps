@@ -32,7 +32,7 @@ export default function FilesAdminScreen() {
   // 第六批：用量統計、疑似重複（讀不到不擋整頁）。
   const usage = useApi<FileUsage>(ok ? "/files/admin/usage" : null);
   const similar = useApi<{ groups: FileSimilarGroup[] }>(ok ? "/files/admin/similar" : null);
-  // 補做封面（杜杜龍 2026-12-19「做得到的先做」）：已經在課程檔案下載、但還沒有封面的檔案。
+  // 補做封面（杜杜龍 2026-12-19「做得到的先做」）：已經在檔案下載、但還沒有封面的檔案。
   const noCover = useApi<{ rows: FileNoCover[] }>(ok ? "/files/admin/no-cover" : null);
   // 背景封面（杜杜龍 2026-12-19「上傳後由系統在背景自動讀第一頁當封面」）：PowerPoint／Word／PDF 由雲端瀏覽器做，這裡看進度、可以叫它現在就做。
   const covers = useApi<FileCoverStatus>(ok ? "/files/admin/covers" : null);
@@ -40,7 +40,7 @@ export default function FilesAdminScreen() {
   const [cov, setCov] = useState<{ at: number; total: number; made: number; miss: number } | null>(null);
   const [run, setRun] = useState<FileScan | null>(null);
   const [busy, setBusy] = useState(false);
-  if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有課程檔案下載的管理員可以使用" /></Screen>;
+  if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有檔案下載的管理員可以使用" /></Screen>;
   if (!home.data || !trash.data || !scan.data) return <Screen header={false}>{home.error || trash.error || scan.error ? <ErrorView message={(home.error || trash.error || scan.error)!} onRetry={() => (home.reload(), trash.reload(), scan.reload())} /> : <LoadingView />}</Screen>;
   const st = run ?? scan.data;
   const stats = home.data.stats;

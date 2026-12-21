@@ -125,7 +125,7 @@ export function LibrarySheets({ data, lib, sheet, files, onClose, reload }: { da
   if (sheet === "aud") return <AudSheet title={`「${it.name}」誰看得到？`} value={lib.aud} ruleFrom={`item=${it.id}`} onClose={onClose} onPick={(a, rule) => (onClose(), void put({ aud: a, rule }, `已改成「${audTitle(a)}」`))} />;
   if (sheet === "brand") {
     const brands: FileBrand[] = home.data?.brands ?? lib.brands.map((b) => ({ id: b.id, name: b.name, logoUrl: null, bgColor: null, bgColorDark: null, count: 0 }));
-    return <BrandSheet key={home.data ? "ready" : "wait"} title="這個檔案貼哪些標籤？" brands={brands} initial={lib.brands.map((b) => b.id)} onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${it.id}`, { brands: ids }), flashText("已更新標籤"), reload())} />;
+    return <BrandSheet key={home.data ? "ready" : "wait"} title="這個檔案貼哪些標籤？" sourceItem={it.id} brands={brands} initial={lib.brands.map((b) => b.id)} onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${it.id}`, { brands: ids }), flashText("已更新標籤"), reload())} />;
   }
   if (sheet === "note") return <ParaSheet title="備註" label="備註" hint="給找檔案的人看的說明（搜尋也找得到）。" done="已更新備註" initial={lib.note} onClose={onClose} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { note: v }), reload())} />;
   if (sheet === "source") return <ParaSheet title="來源" label="來源" hint="這個素材是哪裡來的（例如：安麗公司 2026 新品發表）。" done="已更新來源" initial={lib.source} onClose={onClose} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { source: v }), reload())} />;

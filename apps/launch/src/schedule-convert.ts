@@ -1,7 +1,7 @@
 /**
  * 課表圖的存檔格式（杜杜龍 2026-12-09「為什麼 R2 儲存格式不是套用我指定的 AVIF 壓縮規範」）：
  * 課表也會出現在相簿（課表相簿），所以一律套用「設定 › 儲存空間管理 › 相簿照片」的存檔格式與畫質（預設 AVIF、畫質 60），
- * 不受「先在成交百寶箱試行」的範圍限制（舊照片重新壓縮早已全相簿套用）；長邊沿用 EDM 的上限（課表有小字，預設 2048）。
+ * 長邊沿用 EDM 的上限（課表有小字，預設 2048）。
  * 相簿照片設成「不啟用」時，才照舊存成 JPEG（EDM 畫質）。
  *
  * 舊的 JPEG／PNG 課表由排程（每 10 分鐘）分批自動轉檔：換新檔名（副檔名跟著格式）、版本 +1（縮圖網址跟著更新）、刪掉舊檔；
@@ -13,7 +13,7 @@ import { loadConfig } from "./ui-config.ts";
 import { dropImage } from "./core/image-store.ts";
 
 type Fmt = "jpeg" | "webp" | "avif";
-export const scheduleOverride = (app: { albumScope: "off" | "treasure" | "all"; albumFormat: Fmt; albumQuality: number }): { format: Fmt; quality: number } | undefined =>
+export const scheduleOverride = (app: { albumScope: "off" | "all"; albumFormat: Fmt; albumQuality: number }): { format: Fmt; quality: number } | undefined =>
   app.albumScope === "off" ? undefined : { format: app.albumFormat, quality: app.albumQuality };
 
 /** 新的課表檔名（上傳與轉檔共用）：副檔名跟著實際格式。 */

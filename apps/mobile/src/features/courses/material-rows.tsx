@@ -1,4 +1,7 @@
 import { openLinkUrl } from "@/lib/open-link";
+import { TagLine, useTagsChanged } from "@/ui/tag-line";
+import { useCallback } from "react";
+import { useApi } from "@/state/session";
 import { unlockLabel } from "./lock-reason";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -101,6 +104,8 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
         <>
           <LessonMetaLine lesson={lesson} showDate={course.showLessonDates} text={text} />
           {/* 附件小圖示（杜杜龍 2026-12-10）：最後一行文字下方，只有圖示，點了下載或開新視窗。 */}
+          {/* 附件檔案貼的標籤（杜杜龍 2026-12-21）：很小的字、超過四個字用「…」，點了冒「去看看」。 */}
+          <LessonTags courseId={course.id} lessonId={lesson.id} />
           {hideExtras ? null : <ExtraIcons lesson={lesson} />}
           {edit && !edit.side ? edit.tools : null}
         </>
@@ -177,4 +182,13 @@ export function SectionActions({ courseId, blockId, blockNo, title, path, parts 
       <RowShare label={`分享：${title}`} onShare={() => shareLink(title, blockId ? (blockNo ? `${base}?b=${blockNo}` : `${base}?block=${blockId}`) : base, parts ?? [title])} />
     </RowButtons>
   );
+}
+
+/** 教材列檔名下方的小標籤：整門課一次抓（useApi 同網址共用快取，每列不會各自發請求）。 */
+function LessonTags({ courseId, lessonId }: { courseId: string; lessonId: string }) {
+  const { data, reload } = useApi<Record<string, { id: string; name: string }[]>>(`/files/course-tags/${courseId}`);
+  useTagsChanged(useCallback(() => reload(), [reload]));
+  const tags = data?.[lessonId];
+  if (!tags?.length) return null;
+  return <TagLine tags={tags} onGo={(id) => router.push(`/files?brand=${encodeURIComponent(id)}` as never)} />;
 }

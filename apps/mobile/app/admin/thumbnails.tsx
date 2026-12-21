@@ -133,7 +133,7 @@ function ThumbnailsScreenInner() {
 
       <Section fold title="額度與優先順序">
         <Card>
-          <AppText variant="body">優先順序：① 封面（課程、系列、中心照片）＞ ② 中心 EDM ＞ ③ 其他相簿（成交百寶箱）。低優先的用到上限就改回傳原圖（不縮），額度預留給更高優先的。</AppText>
+          <AppText variant="body">優先順序：① 封面（課程、系列、中心照片）＞ ② 中心 EDM ＞ ③ 其他相簿。低優先的用到上限就改回傳原圖（不縮），額度預留給更高優先的。</AppText>
           {usage.data ? (
             <>
               <UsageBar label={`本月總額度（${usage.data.month}）`} used={usage.data.used} cap={usage.data.monthly} remaining={usage.data.remaining} />

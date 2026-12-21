@@ -179,10 +179,10 @@ export default function StorageScreen() {
           <FormatTable />
           <NoticeBox tone="info" text="一般圖片、中心首頁圖、EDM 海報的長邊與畫質，以及下面短片的解析度、畫質、每秒格數，和「寰宇繳作業系統」共用同一份設定（杜杜龍 2026-11-26）：在任何一邊修改，另一邊約 1 分鐘內自動套用。" />
           <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>
-            相簿照片（獨立設定，先在「成交百寶箱」試行）
+            相簿照片（獨立設定）
           </AppText>
-          <NoticeBox tone="info" text="相簿照片與上傳當教材的圖片，格式與畫質都用這一組。先選「只有成交百寶箱」試用：之後上傳到成交百寶箱的照片與教材圖片會照這裡的格式壓縮，其他不受影響；下載、分享到手機時，會自動轉回 JPEG。實機確認沒問題，再改成「全部相簿」。舊照片不會回頭轉檔。" />
-          <Chips title="套用範圍" value={lim.albumScope} onChange={(v) => setLim((x) => ({ ...x, albumScope: v }))} options={[{ key: "off", label: "不啟用" }, { key: "treasure", label: "只有成交百寶箱" }, { key: "all", label: "全部（相簿與教材圖片）" }]} />
+          <NoticeBox tone="info" text="相簿照片與上傳當教材的圖片，格式與畫質都用這一組；下載、分享到手機時，會自動轉回 JPEG。舊照片不會回頭轉檔。" />
+          <Chips title="套用範圍" value={lim.albumScope} onChange={(v) => setLim((x) => ({ ...x, albumScope: v }))} options={[{ key: "off", label: "不啟用" }, { key: "all", label: "全部（相簿與教材圖片）" }]} />
           <Chips title="相簿存檔格式" value={lim.albumFormat} onChange={(v) => setLim((x) => ({ ...x, albumFormat: v }))} options={[{ key: "avif", label: "AVIF（預設）" }, { key: "webp", label: "WebP" }, { key: "jpeg", label: "JPEG" }]} />
           <Stepper label="相簿畫質" hint="AVIF 建議 55～65（約省 6～7 成）；數字越大畫質越好、檔案越大（預設 60）" value={lim.albumQuality} min={30} max={100} step={5} unit="%" onChange={(v) => setLim((x) => ({ ...x, albumQuality: v }))} />
           <AppText variant="callout" style={{ fontWeight: "800", color: c.accentText }}>

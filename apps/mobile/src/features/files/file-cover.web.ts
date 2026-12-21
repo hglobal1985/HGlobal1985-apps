@@ -10,7 +10,7 @@ import { probe, probeAt } from "@/features/locker/locker-upload.web";
  * - 影片：擷取一格畫面，順便讀出尺寸與長度。照片：縮成小圖。
  * - 杜杜龍 2026-12-19「做得到的先做」補上：.txt .csv .md 畫成「文字頁」封面（Office 與 .rtf 沒附預覽圖就不做：自己畫的排版跟原本差太多）；.tif 用 utif 解讀；
  *   .mkv .3gp .avi 等照副檔名也試著擷取畫面（瀏覽器讀不了就算了）。舊版 .doc .xls .ppt 做不到，維持類型圖示。
- * - 同一套也用在「補做封面」（設定 › 課程檔案下載管理）：檔案已經在雲端時用分段讀取（ByteSrc），簡報只讀最後面的目錄和那張預覽圖，不用整個下載。
+ * - 同一套也用在「補做封面」（設定 › 檔案下載管理）：檔案已經在雲端時用分段讀取（ByteSrc），簡報只讀最後面的目錄和那張預覽圖，不用整個下載。
  * 任何一步做不出來都不擋上傳（回空的，縮圖格會顯示檔案類型圖示）。
  */
 export type CoverInfo = { cover: Blob | null; width: number; height: number; durationSec: number; pages: number };

@@ -1,5 +1,4 @@
 /** 行動大學 API 路由：管理：課程、章節、系列、關鍵字、品牌標誌（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { syncSeriesOrderFromTreasure, treasureCourseId } from "../treasure-box.ts";
 import { rankOptionList } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { TranscribeError, transcribeNext, transcriptView } from "../transcribe.ts";
@@ -369,7 +368,6 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
         ]);
       } else if (foreignStmts.length) await ctx.db.batch([...foreignStmts, audit(ctx.db, admin.sub, "lesson.reorder", "course", courseId)]);
       else fail(400, "invalid_order", "順序不正確，請重新整理後再試");
-      if (courseId === (await treasureCourseId(ctx.db).catch(() => null))) await syncSeriesOrderFromTreasure(ctx.db).catch(() => undefined); // 成交百寶箱區塊順序 → 品牌館卡片順序
       // 使用者手動調整過順序：這張卡的「同步 YouTube 清單」從此不再自動重排，只把新影片放進去（杜杜龍 2026-11-20）。
       await ctx.db.prepare("UPDATE youtube_syncs SET sort_locked = 1 WHERE course_id = ?").bind(courseId).run();
       if (ctx.url.searchParams.get("lite") === "1") return { ok: true };

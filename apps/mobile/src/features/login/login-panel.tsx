@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { type AuthProvider, PROVIDER_LABEL, authProviders, lastProvider } from "@/api/central";
 import { space } from "@/theme/tokens";
 import { AppText, BrandTitle, Button, Card } from "@/ui";
+import { LineLogo } from "@/ui/line-logo";
 import { PasskeySignInButton } from "./passkey";
 
 const ICON: Record<AuthProvider, "logo-google" | "chatbubble-ellipses-outline" | "logo-apple"> = { google: "logo-google", line: "chatbubble-ellipses-outline", apple: "logo-apple" };
@@ -26,6 +27,8 @@ function deviceOrder(): { order: AuthProvider[]; pick: AuthProvider } {
  */
 export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; onLogin: (p: AuthProvider) => void; onPasskeyDone?: () => void }) {
   const [list, setList] = useState<AuthProvider[]>(["google"]);
+  // 讀取動畫（瓢蟲）只出現在真正按下的那一顆（杜杜龍 2026-12-21：按 Apple，瓢蟲卻跑到 LINE）。
+  const [pressed, setPressed] = useState<AuthProvider | null>(null);
   useEffect(() => {
     let alive = true;
     void authProviders().then((x) => alive && x.length && setList(x));
@@ -44,8 +47,11 @@ export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; o
         <AppText variant="headline" style={styles.center}>登入／註冊</AppText>
         <AppText variant="callout" tone="muted" style={styles.center}>登入後即可報名課程、記錄學習進度。</AppText>
         <View style={styles.stack}>
-          {order.map((p, i) => (
-            <Button key={p} fullWidth variant={p === rec || p === last ? "primary" : "secondary"} icon={ICON[p]} label={`用 ${PROVIDER_LABEL[p]} 登入${p === last ? "（上次使用）" : p === rec ? "（推薦）" : ""}`} loading={busy && i === 0} disabled={busy} onPress={() => onLogin(p)} />
+          {order.map((p) => (
+            <Button key={p} fullWidth variant={p === rec || p === last ? "primary" : "secondary"} icon={ICON[p]} iconNode={p === "line" ? <LineLogo size={22} /> : undefined} label={`用 ${PROVIDER_LABEL[p]} 登入`} sub={p === last ? "（上次使用）" : p === rec ? "（推薦）" : undefined} loading={busy && pressed === p} disabled={busy} onPress={() => {
+                setPressed(p);
+                onLogin(p);
+              }} />
           ))}
           <PasskeySignInButton soft onDone={onPasskeyDone} />
         </View>

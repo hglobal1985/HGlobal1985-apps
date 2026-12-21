@@ -26,7 +26,7 @@ export default function BrandLogosScreen() {
 }
 
 /**
- * 品牌 Logo 與「分類圖片」共用同一個管理畫面（杜杜龍 2026-12-20：課程檔案下載的分類標籤比照品牌的圖片管理，放在一起）。
+ * 品牌 Logo 與「分類圖片」共用同一個管理畫面（杜杜龍 2026-12-20：檔案下載的分類標籤比照品牌的圖片管理，放在一起）。
  * cat＝分類：名稱照課程分類詞庫自動同步，所以不能新增、改名、刪除，只管圖片與底色。
  */
 export function LogoAdmin({ kind }: { kind: "brand" | "cat" }) {
@@ -56,7 +56,7 @@ export function LogoAdmin({ kind }: { kind: "brand" | "cat" }) {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        {cat ? "課程檔案下載的「分類」資料夾圖片。分類名稱照課程的分類自動同步（在課程編輯新增分類，這裡就會出現）；點一個分類上傳圖片、選底色。沒有圖片時顯示分類的第一個字。" : "新增品牌並上傳 logo。教材卡、區塊在編輯時選「品牌」（和分類是分開的欄位）；沒有手動上傳封面時，封面就用這個品牌的 logo。"}
+        {cat ? "檔案下載的「分類」資料夾圖片。分類名稱照課程的分類自動同步（在課程編輯新增分類，這裡就會出現）；點一個分類上傳圖片、選底色。沒有圖片時顯示分類的第一個字。" : "新增品牌並上傳 logo。教材卡、區塊在編輯時選「品牌」（和分類是分開的欄位）；沒有手動上傳封面時，封面就用這個品牌的 logo。"}
       </AppText>
       {cat ? null : <Button label="新增品牌" icon="add-circle-outline" loading={busy} onPress={create} fullWidth />}
       {list.data.map((b) => (

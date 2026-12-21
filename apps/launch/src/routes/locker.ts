@@ -1,3 +1,4 @@
+import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
@@ -129,6 +130,12 @@ async function ruleFor(ctx: Ctx, level: unknown, raw: unknown): Promise<string |
 /** 剛新增的檔案／連結補上自訂條件。 */
 async function saveNewRule(ctx: Ctx, id: string | null | undefined, rule: string | null): Promise<void> {
   if (id && rule) await ctx.db.prepare("UPDATE locker_items SET level_rule = ? WHERE id = ? AND level = 'custom'").bind(rule, id).run();
+}
+
+/** 個人頻道檔案貼的標籤（品牌與分類）。 */
+async function channelTags(db: Ctx["db"], id: string): Promise<{ id: string; name: string }[]> {
+  const { results } = await db.prepare("SELECT b.brand_id AS id, COALESCE(l.name, fc.name, b.brand_id) AS name FROM file_brands b LEFT JOIN brand_logos l ON l.id = b.brand_id LEFT JOIN file_cats fc ON fc.id = b.brand_id WHERE b.item_id = ? AND b.brand_id != ''").bind(id).all<{ id: string; name: string }>();
+  return results;
 }
 
 export const lockerRoutes: [string, RegExp, Handler][] = [
@@ -779,7 +786,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : {}), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [
@@ -980,8 +987,15 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return { ok: true };
       }
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown }>(ctx.req);
-      // 連結的類型手動改（和課程檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown; brands?: unknown }>(ctx.req);
+      // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就出現在「檔案下載」；能不能看仍照這個頻道與檔案自己的權限。
+      if (b.brands !== undefined) {
+        const ids = await cleanBrandIds(ctx.db, b.brands);
+        const at = it.created_at;
+        await ctx.db.batch([ctx.db.prepare("DELETE FROM file_brands WHERE item_id = ?").bind(it.id), ...ids.map((x) => ctx.db.prepare("INSERT OR IGNORE INTO file_brands (item_id, brand_id, sort_at) VALUES (?, ?, ?)").bind(it.id, x, at))]);
+        if (b.name === undefined && b.folderId === undefined && b.level === undefined && b.ftype === undefined) return { ok: true };
+      }
+      // 連結的類型手動改（和檔案下載同一套，core/item-type.ts；杜杜龍 2026-12-19）。
       if (b.ftype !== undefined) {
         await ctx.db.batch(manualTypeStmts(ctx.db, it, b.ftype).stmts);
         if (b.name === undefined && b.folderId === undefined && b.level === undefined) return { ok: true };

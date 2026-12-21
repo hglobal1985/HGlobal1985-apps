@@ -1,12 +1,19 @@
-import Svg, { Path, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Path, Rect } from "react-native-svg";
 
-/** LINE 的綠色標誌（自己畫的 SVG：綠底圓角方塊＋白色對話泡泡＋綠字 LINE）。Line儲存櫃相簿的縮圖用（杜杜龍 2026-12-12）。size 是實際像素。 */
-export function LineLogo({ size = 96, radius = 0 }: { size?: number; radius?: number }) {
+/**
+ * LINE 官方標誌（杜杜龍 2026-12-21「要用官方原版的設計圖」：路徑照 LINE 官方 LINE_logo.svg 原樣，不可自己重畫）。
+ * 用在登入按鈕、Line儲存櫃相簿縮圖。size 是實際像素；radius 是外框圓角（以 100 為基準，預設照官方 72.14/320）。
+ */
+export function LineLogo({ size = 96, radius }: { size?: number; radius?: number }) {
+  const rx = radius === undefined ? 72.14 : (radius * 320) / 100;
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Rect x={0} y={0} width={100} height={100} rx={radius} fill="#06C755" />
-      <Path d="M50 20c-19.3 0-35 12.5-35 28 0 13.9 12.5 25.5 29.400 27.700 1.100 0.200 2.600 0.700 3 1.700 0.300 0.900 0.200 2.200 0.100 3.100l-0.500 3c-0.100 0.900-0.700 3.500 3 1.900s20.100-11.800 27.400-20.200C82.500 59.600 85 54 85 48c0-15.500-15.700-28-35-28z" fill="#fff" />
-      <SvgText x={50} y={54.500} fontSize={15} fontWeight="900" fill="#06C755" textAnchor="middle" letterSpacing={0.5} fontFamily="Arial, Helvetica, sans-serif">LINE</SvgText>
+    <Svg width={size} height={size} viewBox="0 0 320 320" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Rect width={320} height={320} rx={rx} fill="#06C755" />
+      <Path fill="#fff" d="M266.66,144.92c0-47.74-47.86-86.58-106.69-86.58S53.28,97.18,53.28,144.92c0,42.8,38,78.65,89.22,85.42,3.48.75,8.21,2.29,9.4,5.26,1.08,2.7.71,6.93.35,9.65,0,0-1.25,7.53-1.52,9.13-.47,2.7-2.15,10.55,9.24,5.76s61.44-36.18,83.82-61.95h0C259.25,181.24,266.66,164,266.66,144.92Z" />
+      <Path fill="#06C755" d="M231.16,172.49h-30a2,2,0,0,1-2-2v0h0V123.94h0v0a2,2,0,0,1,2-2h30a2,2,0,0,1,2,2v7.57a2,2,0,0,1-2,2H210.79v7.85h20.37a2,2,0,0,1,2,2V151a2,2,0,0,1-2,2H210.79v7.86h20.37a2,2,0,0,1,2,2v7.56A2,2,0,0,1,231.16,172.49Z" />
+      <Path fill="#06C755" d="M120.29,172.49a2,2,0,0,0,2-2v-7.56a2,2,0,0,0-2-2H99.92v-37a2,2,0,0,0-2-2H90.32a2,2,0,0,0-2,2v46.53h0v0a2,2,0,0,0,2,2h30Z" />
+      <Rect fill="#06C755" x={128.73} y={121.85} width={11.64} height={50.64} rx={2.04} />
+      <Path fill="#06C755" d="M189.84,121.85h-7.56a2,2,0,0,0-2,2v27.66l-21.3-28.77a1.2,1.2,0,0,0-.17-.21v0l-.12-.12,0,0-.11-.09-.06,0-.11-.08-.06,0-.11-.06-.07,0-.11,0-.07,0-.12,0-.08,0-.12,0h-.08l-.11,0h-7.71a2,2,0,0,0-2,2v46.56a2,2,0,0,0,2,2h7.57a2,2,0,0,0,2-2V142.81l21.33,28.8a2,2,0,0,0,.52.52h0l.12.08.06,0,.1.05.1,0,.07,0,.14,0h0a2.42,2.42,0,0,0,.54.07h7.52a2,2,0,0,0,2-2V123.89A2,2,0,0,0,189.84,121.85Z" />
     </Svg>
   );
 }

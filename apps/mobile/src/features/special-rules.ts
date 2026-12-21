@@ -1,4 +1,4 @@
-import { HQ_UNIT, TREASURE_COURSE_ID, TREASURE_TITLE } from "@/api/client";
+import { HQ_UNIT } from "@/api/client";
 import { isCompanyHost } from "@/features/courses/unit-filter";
 import { isHqCenter } from "@/features/courses/center-list-ids";
 
@@ -30,20 +30,9 @@ type CardLike = { id: string; title: string; zone?: string | null; guidanceUnit?
 /** 課程卡、清單卡（課程頁編輯模式「設定」第一行）。 */
 export function courseSpecialRules(c: CardLike): string[] {
   const out: string[] = [];
-  if (c.id === TREASURE_COURSE_ID || c.title.trim() === TREASURE_TITLE) {
-    out.push(
-      "每個安麗品牌一個區塊（名稱、Logo 跟著品牌資料），品牌改名這裡自動跟著變。",
-      "和「安麗品牌館」雙向連結：每張品牌卡最前面都有一個「成交百寶箱」連結區塊，內容就是這裡同品牌的區塊，只存一份。",
-      "品牌的順序兩邊共用：在品牌館調整卡片順序，這裡的區塊順序跟著變，反過來也一樣。",
-      "開放「區塊新增照片」，照片在相簿有自己的「成交百寶箱」大類別。",
-      "主辦單位維持空白，不要改成「安麗公司」（它只是把部分教材連結進品牌館）。",
-      "在課程首頁放在「寰宇課程活動」底下，沒有獨立的大卡。",
-    );
-  }
   if (c.zone === "amway_brand") {
     out.push(
       "安麗品牌館的品牌卡：主辦單位一律是「安麗公司」，系統自動建立的品牌卡也一樣。",
-      "最前面固定有一個「成交百寶箱」連結區塊，內容來自成交百寶箱裡同品牌的區塊。",
       "開放「區塊新增照片」。",
     );
   }

@@ -9,7 +9,7 @@ const extText = (xs: string[]) => xs.map((x) => `.${x}`).join("、");
 const sizeText = FM_FILE_MAX_MB >= 1024 ? `${Math.round(FM_FILE_MAX_MB / 1024)}GB` : `${FM_FILE_MAX_MB}MB`;
 
 /**
- * 設定 › 規則總覽 › 課程檔案下載格式（超級管理員；杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，然後寫入後台>設定頁面讓我可查詢」）。
+ * 設定 › 規則總覽 › 檔案下載格式（超級管理員；杜杜龍 2026-12-19「列出影片、簡報、文件、圖片所支援的副檔名格式，然後寫入後台>設定頁面讓我可查詢」）。
  * 只能看；內容全部讀 contract/files.ts 的 FILE_FORMAT_GUIDE 與副檔名清單，改清單這頁自動跟著變。
  */
 export default function FileFormatsScreen() {
@@ -17,7 +17,7 @@ export default function FileFormatsScreen() {
   if (!canUseSuperPage(member, "admin/file-formats"))
     return (
       <Screen header={false}>
-        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以看課程檔案下載格式" />
+        <EmptyState icon="lock-closed-outline" title="只有超級管理員可以看檔案下載格式" />
       </Screen>
     );
   return (
@@ -37,7 +37,7 @@ export default function FileFormatsScreen() {
       <Fold title="封面規則" subtitle="上傳後系統在背景自動做，不用手動按">
         <Line label="PowerPoint（.pptx .ppsx）、Word（.docx）、PDF" body="上傳完成後，系統在背景用 Cloudflare 的雲端瀏覽器照原本的排版畫出第一頁，截圖存成封面（約 5～15 秒後出現）。不用留在頁面上、也不用手動按。" />
         <Line label="上傳當下的小縮圖" body="上傳時瀏覽器會先做一張小縮圖（檔案有附預覽圖才有）；雲端封面做好後會換成比較清楚的那張，之後瀏覽器的小縮圖不會再蓋掉它。" />
-        <Line label="舊檔案" body="之前已經收進來的檔案，每 10 分鐘的排程會自動補做（每次最多 6 份），做完就停；也可以到「課程檔案下載管理 › 背景封面」按「現在就做」。" />
+        <Line label="舊檔案" body="之前已經收進來的檔案，每 10 分鐘的排程會自動補做（每次最多 6 份），做完就停；也可以到「檔案下載管理 › 背景封面」按「現在就做」。" />
         <Line label="同一份內容只做一次" body="內容一模一樣的檔案共用同一張封面；換新版本時會自動重做一次。" />
         <Line label="做不出來時" body="失敗會在下一次排程再試一次；連續兩次都失敗就不再自動試（維持類型圖示），可到「背景封面」按「失敗的再試一次」。" />
         <Line label="其他格式" body="影片、圖片、TIFF、Keynote、Pages、Numbers、OpenDocument 由上傳的瀏覽器做（影片抓開頭畫面、iWork／OpenDocument 用檔案裡附的預覽圖）；還沒有封面的可到「補做封面」按一下。舊版 Office（.doc .ppt .xls .pps）做不出封面。" />

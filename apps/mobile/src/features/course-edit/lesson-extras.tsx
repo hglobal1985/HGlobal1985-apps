@@ -101,9 +101,9 @@ export function ExtrasEditor({ value, onChange }: { value: ExtraDraft[]; onChang
 }
 
 /**
- * 附件卡片的「品牌」那一行（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件收在課程檔案下載的哪個檔案、分到哪些品牌；
+ * 附件卡片的「品牌」那一行（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件收在檔案下載的哪個檔案、分到哪些品牌；
  * 點了直接在這裡跳出品牌勾選面板改（杜杜龍 2026-12-20：原本跳去檔案頁，被編輯面板蓋住、還要關掉才看得到，太麻煩）。
- * 只有能管理課程檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
+ * 只有能管理檔案下載的人看得到（其他人不顯示）；還沒收進去的灰色說明。
  */
 export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件；attachment＝教材本身的檔案（杜杜龍 2026-12-20） */ of?: "extra" | "attachment" }) {
   const { c } = useTheme();
@@ -124,7 +124,7 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
   if (!info.itemId)
     return (
       <AppText variant="caption" tone="muted">
-        標籤：這個{of === "extra" ? "附件" : "檔案"}還沒收進「課程檔案下載」，暫時不能貼標籤
+        標籤：這個{of === "extra" ? "附件" : "檔案"}還沒收進「檔案下載」，暫時不能貼標籤
       </AppText>
     );
   const itemId = info.itemId;
@@ -143,7 +143,7 @@ export function BrandLine({ id, of = "extra" }: { id: string; /** extra＝附件
           {text}
         </AppText>
       </Pressable>
-      {open && home ? <BrandSheet title="這個檔案貼哪些標籤？" brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
+      {open && home ? <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={info.itemId} brands={home.brands} initial={info.brandIds ?? []} onClose={() => setOpen(false)} onSave={save} /> : null}
     </>
   );
 }
@@ -262,7 +262,7 @@ function ExtraBox({ n, value, onChange, onRemove }: { n: number; value: ExtraDra
                 或
               </AppText>
               {/* 從檔案總管挑（杜杜龍 2026-12-19）：不再存一份，附件＝那個檔案的連結。 */}
-              <Button variant="secondary" icon="folder-open-outline" label="從「課程檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
+              <Button variant="secondary" icon="folder-open-outline" label="從「檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
               <Button variant="secondary" icon="cloud-upload-outline" label="選擇檔案上傳" onPress={() => void pick()} fullWidth />
               <AppText variant="caption" tone="muted">
                 圖片、PDF、Word、PowerPoint、Excel、文字檔（不能是影片，單檔最大 {maxMb}MB）；前台點了直接下載。

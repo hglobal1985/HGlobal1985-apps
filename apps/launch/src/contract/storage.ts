@@ -1,12 +1,12 @@
 /**
  * 「我的空間」（杜杜龍 2026-12-20 檔案儲存統一第四、五、六項）：空間總覽、重複檔案、很久沒人打開、回收桶；超級管理員另外看搬家與圖片整理進度。
- * 統一搜尋不另開網址：畫面同時呼叫三個原本就照權限過濾的搜尋（雲頻道 /locker/search、課程檔案下載 /files/list、相簿 /albums/search）。
+ * 統一搜尋不另開網址：畫面同時呼叫三個原本就照權限過濾的搜尋（雲頻道 /locker/search、檔案下載 /files/list、相簿 /albums/search）。
  */
 import type { LockerKind } from "./locker.ts";
 
 /** 很久沒人打開：建立超過這麼多天、一次都沒有被打開過。 */
 export const STORAGE_STALE_DAYS = 90;
-/** 回收桶保留天數（雲頻道、課程檔案下載、圖片同一套）。 */
+/** 回收桶保留天數（雲頻道、檔案下載、圖片同一套）。 */
 export const STORAGE_TRASH_DAYS = 30;
 
 export type StorageItemBrief = { id: string; name: string; kind: LockerKind; bytes: number; createdAt: string; folderId: string };

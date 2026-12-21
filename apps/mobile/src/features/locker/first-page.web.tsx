@@ -8,7 +8,7 @@ import { coverFrom, remoteSrc } from "@/features/files/file-cover";
  * - PDF：只畫第一頁。
  * - 做得出來、而且看的人可以管理這個檔案時，順手存成封面，下次（和清單縮圖）就直接秀圖。
  * - 做不出來就顯示 fallback（原本的預覽：簡報／Word 小檔只排版第一頁、或檔案圖示）。
- * LINE 雲頻道和課程檔案下載共用（同一個分享頁 ItemPreview）。
+ * LINE 雲頻道和檔案下載共用（同一個分享頁 ItemPreview）。
  */
 export function FirstPageCover({ id, url, name, mime, bytes, text, save, fallback }: { id: string; url: string; name: string; mime: string; bytes: number; /** 沒附預覽圖時可以畫成文字頁。 */ text: boolean; save: boolean; fallback: ReactNode }) {
   const [st, setSt] = useState<{ src: string | null; done: boolean }>({ src: null, done: false });

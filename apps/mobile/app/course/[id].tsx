@@ -443,7 +443,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const hasDownload = hasFileTab(fileView) || editing; // 有影片以外的檔案／連結，或有教材帶了附件，才顯示「附件」標籤；編輯模式永遠顯示（才能新增附件）
   const hasAmway = hasAmwayTab(fileView); // 有安麗行動大學的連結才顯示「安麗行動大學」標籤（杜杜龍 2026-12-11）
   const curLayout = listLayout;
-  // 沒有教材列、只有區塊照片的課程（成交百寶箱）：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
+  // 沒有教材列、只有區塊照片的課程：改看區塊本身有沒有被鎖（杜杜龍 2026-11-24 回報相簿沒出現鎖頭遮罩）。
   const blockHeads = blockView.lessons.filter((l) => l.material && l.section);
   const materialsLocked = materialItems.length > 0 ? materialItems.every((l) => l.locked) : blockHeads.length > 0 && blockHeads.every((l) => l.locked);
   const chapterView: CourseDetail = { ...course, lessons: [...(pkgBlocks ? lessons : course.lessons.filter((l) => !l.material)), ...(mergeFull ? fullLessons.map((l) => ({ ...l, material: false })) : [])] };

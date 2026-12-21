@@ -87,7 +87,7 @@ export async function mp4Info(read: Read, size: number): Promise<Mp4Info> {
 export const mp4Duration = async (read: Read, size: number) => (await mp4Info(read, size)).sec;
 
 /**
- * 排程：替儲存櫃、課程檔案下載的影片與音檔補上長度、畫面大小、拍攝日期（每輪最多 limit 個，新的先做）。
+ * 排程：替儲存櫃、檔案下載的影片與音檔補上長度、畫面大小、拍攝日期（每輪最多 limit 個，新的先做）。
  * 讀過的記 meta_chk＝1，讀不出來的不會一直重試；只補空著的欄位，不蓋掉已經有的。全部補完就沒有工作。
  */
 export async function backfillLockerDurations(env: Env, limit = 20): Promise<number> {

@@ -66,7 +66,7 @@ const NO_SELECT = WEB ? ({ userSelect: "none", WebkitUserSelect: "none", WebkitT
 /** 長按多久算長按（毫秒；和相簿複選一樣）。 */
 const LONG_PRESS_MS = 350;
 
-export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick, onLongPick, picked, cut, badgeOf, levelIconOf, iconOf, showName }: { /** 右上角的檔案類型小標（PDF、KEY…；檔案總管用，杜杜龍 2026-12-19）。沒給＝不顯示。 */ badgeOf?: (it: LockerItem) => string | null; /** 左上角「誰看得到」圖示改用別的對照（檔案總管的五種分類）。 */ levelIconOf?: (it: LockerItem) => React.ComponentProps<typeof Ionicons>["name"]; /** 沒有縮圖時中間的圖示（沒給＝影片／圖片兩種）。 */ iconOf?: (it: LockerItem) => IconName; /** 沒有縮圖的格子在圖示下面顯示檔名（文件、簡報認得出是哪一個）。 */ showName?: boolean; /** 長按一格（沒給＝不能長按）。 */ onLongPick?: (it: LockerItem) => void; /** 多選編輯中勾了哪些（null／沒給＝一般模式）。 */ picked?: ReadonlySet<string> | null; /** 被「剪下」、等著貼到別的資料夾的檔案（變淡）。 */ cut?: ReadonlySet<string> | null; items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
+export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, onPick, onLongPick, picked, cut, badgeOf, levelIconOf, iconOf, showName, footerOf }: { /** 縮圖正下方連成一張卡的綠色來源條（檔案下載頁，杜杜龍 2026-12-21；用共用的 SourceBar）。 */ footerOf?: (it: LockerItem) => React.ReactNode; /** 右上角的檔案類型小標（PDF、KEY…；檔案總管用，杜杜龍 2026-12-19）。沒給＝不顯示。 */ badgeOf?: (it: LockerItem) => string | null; /** 左上角「誰看得到」圖示改用別的對照（檔案總管的五種分類）。 */ levelIconOf?: (it: LockerItem) => React.ComponentProps<typeof Ionicons>["name"]; /** 沒有縮圖時中間的圖示（沒給＝影片／圖片兩種）。 */ iconOf?: (it: LockerItem) => IconName; /** 沒有縮圖的格子在圖示下面顯示檔名（文件、簡報認得出是哪一個）。 */ showName?: boolean; /** 長按一格（沒給＝不能長按）。 */ onLongPick?: (it: LockerItem) => void; /** 多選編輯中勾了哪些（null／沒給＝一般模式）。 */ picked?: ReadonlySet<string> | null; /** 被「剪下」、等著貼到別的資料夾的檔案（變淡）。 */ cut?: ReadonlySet<string> | null; items: LockerItem[]; /** 可用寬度。 */ width: number; /** 這個螢幕寬度的預設欄數。 */ baseCols: number; canEdit: boolean; /** 縮圖日期與分組用哪個日期（跟著排序）。 */ dateBy: "up" | "file"; dateIcon: IconName; onPick: (it: LockerItem) => void }) {
   const { c } = useTheme();
   const win = useWindowDimensions();
   const levels = levelsOf(baseCols);
@@ -193,7 +193,9 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
               const h = single ? Math.min(maxH, Math.max(120, Math.round(tile * ratio))) : tile;
               const on = !!picked?.has(it.id);
               const badge = badgeOf?.(it) ?? null;
-              return (
+              const foot = footerOf?.(it) ?? null;
+              const r = single ? radius.md : radius.sm;
+              const cell = (
                 <Pressable
                   key={it.id}
                   {...({ dataSet: { lk: it.id } } as object)}
@@ -204,7 +206,7 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                   // 剛做完兩指縮放、或兩指還在畫面上：不算長按。
                   onLongPress={onLongPick ? () => (Date.now() - pinchedAt.current < 600 || pinch.current ? undefined : onLongPick(it)) : undefined}
                   delayLongPress={LONG_PRESS_MS}
-                  style={[{ width: tile, height: h, borderRadius: single ? radius.md : radius.sm, overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH, LAZY, { containIntrinsicSize: `${tile}px ${h}px` } as object, onLongPick ? NO_SELECT : null]}
+                  style={[{ width: tile, height: h, borderRadius: r, ...(foot ? { borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } : {}), overflow: "hidden", backgroundColor: single ? "#000" : c.surfaceMuted }, SMOOTH, LAZY, { containIntrinsicSize: `${tile}px ${h}px` } as object, onLongPick ? NO_SELECT : null]}
                 >
                   {src ? <Image source={{ uri: src }} style={{ width: "100%", height: "100%", opacity: on ? 0.55 : cut?.has(it.id) ? 0.3 : 1 }} resizeMode={single ? "contain" : "cover"} accessibilityIgnoresInvertColors /> : <View style={[styles.center, cut?.has(it.id) && { opacity: 0.3 }]}><Icon name={iconOf ? iconOf(it) : isVideo ? "videocam-outline" : "image-outline"} size={Math.min(34, Math.round(tile * 0.5))} color={c.textMuted} />{showName && showInfo ? <AppText variant="caption" numberOfLines={2} style={{ textAlign: "center", paddingHorizontal: 6, marginTop: 2, color: c.textMuted }}>{it.name}</AppText> : null}</View>}
                   {showInfo ? (
@@ -239,6 +241,15 @@ export function LockerGrid({ items, width, baseCols, canEdit, dateBy, dateIcon, 
                     </>
                   ) : null}
                 </Pressable>
+              );
+              if (!foot) return cell;
+              return (
+                <View key={it.id} style={{ width: tile }}>
+                  {cell}
+                  <Pressable accessibilityRole="button" accessibilityLabel={`開啟：${it.name}`} onPress={() => onPick(it)} style={{ borderBottomLeftRadius: r, borderBottomRightRadius: r, overflow: "hidden" }}>
+                    {foot}
+                  </Pressable>
+                </View>
               );
             })}
           </View>

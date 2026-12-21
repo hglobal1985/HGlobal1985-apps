@@ -1,5 +1,4 @@
 /** 行動大學 API 路由：管理：統計、名言、AI、徽章、設定、檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { syncTreasureFromSeriesOrder } from "../treasure-box.ts";
 import { HQ_SLUG, RESERVED_SLUGS } from "../short-links.ts";
 import { drawZoneVideoBadges } from "../zone-video-badges.ts";
 import { AI_JOBS, AiStopped, isClaudeModel, loadStoredSelection, testConnection, loadSettings, loadSettings as loadAiSettings, todayUsed as aiTodayUsed, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
@@ -83,7 +82,6 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         next.share.recipeAliases = [...new Set([cur.share.recipePrefix, ...cur.share.recipeAliases])].filter((x) => x !== np).slice(0, 20);
       }
       await saveConfig(ctx.db, next);
-      if (body.seriesOrder !== undefined) await syncTreasureFromSeriesOrder(ctx.db).catch(() => undefined); // 品牌館卡片順序 → 成交百寶箱區塊順序
       await audit(ctx.db, s.sub, "ui_config.update", "ui_config", "ui_config", Object.keys(body).join(",")).run();
       return next;
     },

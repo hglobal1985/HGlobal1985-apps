@@ -362,8 +362,8 @@ export function parseCrop(raw: string | null): { x: number; y: number; w: number
 export const LINKED_ITEMS_SQL = `SELECT id, position, title, sharer, sharer_rank, sharer_title, extra_sharers, is_lead, duration_minutes, media_type, media_ref, start_seconds, end_seconds, event_date, cover_key, frame_key, poster_key, art_version, auto_cover, kind, is_full, full_mark, is_speaker, is_summary, is_short, short_manual, brand_id, brand_ids, categories, in_sheet, link_block_id, open_new FROM lessons WHERE course_id = ? AND position > ? AND position < COALESCE((SELECT MIN(position) FROM lessons WHERE course_id = ? AND kind = 'section' AND position > ?), 1000000000) AND kind <> 'section' AND is_full = 0 ORDER BY position`;
 
 /**
- * 某門課程對目前使用者的鎖定狀態（與課程頁 lockedAll 同一條規則）。連結區塊（品牌卡的「成交百寶箱」）與區塊照片，一律用「來源課程最新的報名資格設定」判斷（杜杜龍 2026-11-24）：
- * 例如成交百寶箱設「12% 以上（會長也可）、不用報名」，符合的人直接瀏覽，不符合的人看到鎖頭遮罩與原因。lines＝遮罩上的文字。
+ * 某門課程對目前使用者的鎖定狀態（與課程頁 lockedAll 同一條規則）。連結區塊與區塊照片，一律用「來源課程最新的報名資格設定」判斷（杜杜龍 2026-11-24）：
+ * 例如來源課程設「12% 以上（會長也可）、不用報名」，符合的人直接瀏覽，不符合的人看到鎖頭遮罩與原因。lines＝遮罩上的文字。
  */
 export type LockState = { locked: boolean; manages: boolean; lines: string[] };
 export async function lockStateOf(ctx: Ctx, row: CourseRow, rankMap: Map<string, Rank>, state: MemberState, rights: Rights | null, eligibility: Map<string, boolean>): Promise<LockState> {
@@ -511,7 +511,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     // 封面＝來源清單的系列封面（上傳的封面優先，沒有再用首頁圖）；之後來源修改，這裡自動一致。
     const key = art?.cover_key || art?.edm_key;
     if (key) linkCover.set(l.id, pubUrl(key, art!.art_version));
-    else if (sec.ckey) linkCover.set(l.id, pubUrl(sec.ckey, sec.cver)); // 系列沒有封面時用來源課程自己的封面（成交百寶箱，杜杜龍 2026-11-24）
+    else if (sec.ckey) linkCover.set(l.id, pubUrl(sec.ckey, sec.cver)); // 系列沒有封面時用來源課程自己的封面（杜杜龍 2026-11-24）
   });
   // 其他教材的外部連結（每個教材一條）：類型給所有人（畫面顯示官方 Logo），網址只給有權限看的人。
   // 來源課程的附件連結、區塊照片、來源的鎖定狀態：三組互不相依，同時送出（2026-12-08）。

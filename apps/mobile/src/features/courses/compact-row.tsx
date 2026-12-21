@@ -6,7 +6,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, NARROW, narrowDate } from "@/ui";
-import { AskChip, useAskChip } from "@/ui/ask-chip";
+import { AskChipOver, useAskChip } from "@/ui/ask-chip";
 import { fadedStyle } from "@/ui/fade-style";
 
 /** 可以長按的列：手機瀏覽器長按不要選到字、不要跳出系統選單。 */
@@ -140,7 +140,6 @@ const styles = StyleSheet.create({
   sectionClosed: { borderBottomLeftRadius: radius.lg, borderBottomRightRadius: radius.lg, marginBottom: 0 },
   num: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   numText: { fontSize: 13, fontWeight: "800" },
-  askOver: { position: "absolute", left: "100%", top: 0, bottom: 0, marginLeft: 4, justifyContent: "center", zIndex: 3 },
 });
 
 /**
@@ -191,9 +190,7 @@ function SharerLine({ x }: { x: { name: string; shown?: string; rank: string; ti
           </AppText>
           {/* 「認識他」直接蓋在名字右邊的文字上（杜杜龍 2026-12-11：不要把獎銜、職稱往右推），不佔排版位置。 */}
           {ask.open ? (
-            <View style={styles.askOver}>
-              <AskChip icon="eye-outline" label="認識他" a11y={`認識${who.shown || who.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who.name)}`); }} />
-            </View>
+            <AskChipOver icon="eye-outline" label="認識他" a11y={`認識${who.shown || who.name}`} onPress={() => { ask.close(); router.push(`/people?name=${encodeURIComponent(who.name)}`); }} />
           ) : null}
         </View>
       ) : null}

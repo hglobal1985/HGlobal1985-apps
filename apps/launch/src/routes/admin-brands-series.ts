@@ -1,6 +1,5 @@
 /** 行動大學 API 路由：品牌標誌、系列設定、系列隱藏與排序、專區搬移（杜杜龍 2026-12-04 從 routes/admin-courses.ts 拆出，在 adminCoursesRoutes 裡原位展開，順序不變）。 */
 import { ensureBrandCards } from "../brand-cards.ts";
-import { ensureTreasureLinks } from "../treasure-box.ts";
 import { shrinkImage } from "../image-store.ts";
 import { type BrandLogo, HQ_UNIT, ZONES } from "../contract.ts";
 import { sniffImage } from "../media.ts";
@@ -34,7 +33,6 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       const max = await ctx.db.prepare("SELECT COALESCE(MAX(sort_order), 0) AS m FROM brand_logos").first<{ m: number }>();
       await ctx.db.batch([ctx.db.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES (?, ?, ?)").bind(id, name, (max?.m ?? 0) + 1), audit(ctx.db, s.sub, "brand.create", "brand", id, name)]);
       await ensureBrandCards(ctx.env, id).catch(() => undefined); // 新品牌自動有一張資訊卡（杜杜龍 2026-11-18）
-      await ensureTreasureLinks(ctx.env, id).catch(() => undefined); // 成交百寶箱也補一個該品牌的區塊與品牌卡最前面的連結區塊
       return { id };
     },
   ],
@@ -66,7 +64,6 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       const r = await ctx.db.prepare(`UPDATE brand_logos SET ${sets.map(([c]) => `${c} = ?`).join(", ")} WHERE id = ?`).bind(...sets.map(([, v]) => v), id).run();
       if (r.meta?.changes === 0) return fail(404, "not_found", "找不到這個品牌");
       await audit(ctx.db, s.sub, "brand.update", "brand", id, sets.map(([c]) => c).join(",")).run();
-      if (body.name !== undefined) await ensureTreasureLinks(ctx.env, id).catch(() => undefined); // 品牌改名，成交百寶箱的區塊名稱跟著改
       return { ok: true };
     },
   ],
@@ -117,7 +114,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       return { ok: true };
     },
   ],
-  // ---------- 分類圖片（杜杜龍 2026-12-20：課程檔案下載的分類標籤，比照品牌 Logo 的圖片管理）----------
+  // ---------- 分類圖片（杜杜龍 2026-12-20：檔案下載的分類標籤，比照品牌 Logo 的圖片管理）----------
   // 分類名稱照課程分類詞庫自動同步，這裡不能新增、改名、刪除，只管圖片與底色。
   [
     "GET",

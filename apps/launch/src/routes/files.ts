@@ -5,7 +5,8 @@ import { fail, readJson, type Ctx } from "../core/base.ts";
 import { noCoverFiles, runScan, scanStatus } from "../core/files-scan.ts";
 import { keywordChoices } from "../core/keywords.ts";
 import { addFileLink, syncFileCats, allBrands, batchUpdateFiles, brandInfo, cleanBrandIds, fileHome, fileRow, finishFileUpload, levelFromBody, listFiles, listTrash, purgeTrash, putFilePart, requireFileManager, restoreFiles, restoreVersion, saveFileText, startFileUpload, toFileItems, toggleBrandSub, trashFiles, type UploadMeta } from "../core/files.ts";
-import { requireMember } from "../core/base.ts";
+import { requireMember, requireSuperAdmin, notify, notifyEach, adminSubs } from "../core/base.ts";
+import { createFileTag, tagKindOf, tagName } from "../core/file-tags.ts";
 import { createFolder, deleteFolder, folderChoices, folderRow, folderView, listFolders, moveFiles, updateFolder } from "../core/file-folders.ts";
 import type { FileExpiring, FileFolder, FileOfExtra, FileLogRow, FileSimilarGroup, FileUsage } from "../contract/files.ts";
 import { fileLogs, fileUsage, similarFiles } from "../core/file-stats.ts";
@@ -21,7 +22,7 @@ async function metaOf(ctx: Ctx, b: UploadBody): Promise<UploadMeta> {
   return { ...(folder ? { folder: folder.id } : {}), name: str(b.name, 200), mime: str(b.mime, 120).toLowerCase(), brands: await cleanBrandIds(ctx.db, b.brands), ...lv, width: num(b.width), height: num(b.height), durationSec: num(b.durationSec), pages: num(b.pages), note: str(b.note, 500), source: str(b.source, 200), ...(str(b.replace, 40) ? { replace: str(b.replace, 40) } : {}) };
 }
 
-/** 課程檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
+/** 檔案下載裡這個檔案分到哪些品牌（附件卡片與教材檔案的「品牌」那一行共用）。 */
 async function brandsOfItem(ctx: Ctx, itemId: string | null): Promise<FileOfExtra> {
   if (!itemId) return { itemId: null, brands: [], brandIds: [] };
   const [{ results }, brands] = await Promise.all([ctx.db.prepare("SELECT brand_id FROM file_brands WHERE item_id = ? AND brand_id != ''").bind(itemId).all<{ brand_id: string }>(), allBrands(ctx.db)]);
@@ -34,7 +35,7 @@ export const filesRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
     /^\/files\/of-extra\/([\w-]{1,40})$/,
-    // 課程編輯的附件卡片顯示「品牌」（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件對應課程檔案下載的哪個檔案、分到哪些品牌。
+    // 課程編輯的附件卡片顯示「品牌」（杜杜龍 2026-12-19「附件卡片加品牌那行」）：這個附件對應檔案下載的哪個檔案、分到哪些品牌。
     async (ctx, [id]): Promise<FileOfExtra> => {
       await requireFileManager(ctx);
       // 先看「哪裡在用」的對應；盤點之後才上傳的附件沒有對應，改用「同檔名、同大小」找（只找到一個才算）。
@@ -62,6 +63,32 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       return brandsOfItem(ctx, use?.item_id ?? null);
     },
   ],
+  [
+    "GET",
+    /^\/files\/course-tags\/([\w-]{1,40})$/,
+    // 課程教材列檔名下方的小標籤（杜杜龍 2026-12-21）：這門課每一堂（教材檔案＋附件）貼了哪些標籤，一次回整門課，{ 教材編號: [{id,name}] }。
+    async (ctx, [cid]) => {
+      const sql = `SELECT x.lesson_id AS lid, b.brand_id AS bid FROM (
+          SELECT a.lesson_id, COALESCE((SELECT u.item_id FROM file_uses u WHERE u.ref_id = a.id AND u.kind = 'attachment' LIMIT 1),
+            (SELECT MIN(i.id) FROM locker_items i WHERE i.owner_sub = ?1 AND i.kind != 'link' AND i.name = a.name AND i.bytes = a.size)) AS item_id
+          FROM lesson_attachments a WHERE a.course_id = ?2
+          UNION ALL
+          SELECT e.lesson_id, COALESCE((SELECT u.item_id FROM file_uses u WHERE u.ref_id = e.id AND u.kind IN ('extra', 'xlink') LIMIT 1),
+            (SELECT MIN(i.id) FROM locker_items i WHERE i.owner_sub = ?1 AND i.kind != 'link' AND e.kind = 'file' AND i.name = e.name AND i.bytes = e.size)) AS item_id
+          FROM lesson_extras e WHERE e.course_id = ?2
+        ) x JOIN file_brands b ON b.item_id = x.item_id AND b.brand_id != ''`;
+      const [{ results }, brands] = await Promise.all([ctx.db.prepare(sql).bind(FM_OWNER, cid!).all<{ lid: string; bid: string }>(), allBrands(ctx.db)]);
+      const names = new Map(brands.map((b) => [b.id, b.name]));
+      const out: Record<string, { id: string; name: string }[]> = {};
+      for (const r of results) {
+        const name = names.get(r.bid);
+        if (!name) continue;
+        const list = (out[r.lid] ??= []);
+        if (!list.some((t) => t.id === r.bid)) list.push({ id: r.bid, name });
+      }
+      return out;
+    },
+  ],
   ["GET", /^\/files\/home$/, async (ctx): Promise<FileHome> => (await syncFileCats(ctx.db, await keywordChoices(ctx, "category", null)).catch(() => undefined), { ...(await fileHome(ctx)), folders: await listFolders(ctx, "") })],
   [
     "GET",
@@ -75,7 +102,9 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const sort = (["new", "old", "name", "big", "hot"] as const).includes(p.get("sort") as FileSort) ? (p.get("sort") as FileSort) : "new";
       const folderId = str(p.get("folder"), 40);
       const q = str(p.get("q"), 60);
-      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q, sort, cursor: p.get("cursor") });
+      const srcRaw = p.get("src");
+      const src = srcRaw === "course" || srcRaw === "channel" ? srcRaw : null;
+      const { rows, next, access } = await listFiles(ctx, { folder: folderId || null, brand, type, q, sort, cursor: p.get("cursor"), src });
       // 搜尋：標出「檔名沒有這個詞、是內容符合」的檔案（畫面會寫「內容符合」）。管理員另外把備註與來源也算成看得到的字。
       const ql = q.toLowerCase();
       const noteOf = new Map<string, string>();
@@ -256,6 +285,69 @@ export const filesRoutes: [string, RegExp, Handler][] = [
       const s = await requireFileManager(ctx);
       const b = await readJson<{ retry?: unknown }>(ctx.req).catch(() => ({ retry: false }));
       return runScan(ctx.env, ctx.db, { sub: s.sub, name: s.name }, { retry: b.retry === true });
+    },
+  ],
+  // ---------- 貼標籤面板直接新增標籤／申請（杜杜龍 2026-12-21） ----------
+  [
+    "POST",
+    /^\/file-tags$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ kind?: unknown; name?: unknown }>(ctx.req);
+      return createFileTag(ctx, s.sub, tagKindOf(b.kind), tagName(b.name));
+    },
+  ],
+  [
+    "POST",
+    /^\/file-tag-requests$/,
+    async (ctx) => {
+      const s = await requireFileManager(ctx);
+      const b = await readJson<{ kind?: unknown; name?: unknown; source?: unknown; item?: unknown }>(ctx.req);
+      const kind = tagKindOf(b.kind);
+      const name = tagName(b.name);
+      if (!name) return fail(400, "name_required", "請輸入標籤名稱");
+      const item = str(b.item, 40);
+      const source = (item ? (await ctx.db.prepare("SELECT name FROM locker_items WHERE id = ?").bind(item).first<{ name: string }>())?.name : "") || str(b.source, 200);
+      const dup = await ctx.db.prepare("SELECT id FROM tag_requests WHERE status = 'pending' AND kind = ? AND name = ?").bind(kind, name).first<{ id: string }>();
+      if (dup) return { id: dup.id, already: true };
+      const id = crypto.randomUUID();
+      const kindText = kind === "cat" ? "分類" : "品牌";
+      const supers = await adminSubs(ctx.db);
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO tag_requests (id, kind, name, source, by_sub, by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, kind, name, source, s.sub, s.name, Date.now()),
+        ...notifyEach(ctx.db, supers.filter((x) => x !== s.sub), "system", `標籤申請：${kindText}「${name}」`, `${s.name || "管理員"} 申請新增${kindText}標籤「${name}」${source ? `（教材來源：${source}）` : ""}，請到「標籤申請」審核。`, "/admin/tag-requests"),
+      ]);
+      return { id };
+    },
+  ],
+  [
+    "GET",
+    /^\/admin\/tag-requests$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT id, kind, name, source, by_name AS byName, status, created_at AS createdAt FROM tag_requests ORDER BY status = 'pending' DESC, created_at DESC LIMIT 200").all();
+      return results;
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/tag-requests\/([\w-]+)$/,
+    async (ctx, [rid]) => {
+      const s = requireSuperAdmin(ctx);
+      const b = await readJson<{ approve?: unknown; name?: unknown }>(ctx.req);
+      const r = await ctx.db.prepare("SELECT id, kind, name, by_sub, status FROM tag_requests WHERE id = ?").bind(rid).first<{ id: string; kind: string; name: string; by_sub: string; status: string }>();
+      if (!r) return fail(404, "not_found", "找不到這個申請");
+      if (r.status !== "pending") return fail(409, "decided", "這個申請已經審核過了");
+      const kind = tagKindOf(r.kind);
+      const kindText = kind === "cat" ? "分類" : "品牌";
+      const approve = b.approve === true;
+      const name = tagName(b.name) || r.name;
+      const tag = approve ? await createFileTag(ctx, s.sub, kind, name) : null;
+      await ctx.db.batch([
+        ctx.db.prepare("UPDATE tag_requests SET status = ?, tag_id = ?, name = ?, decided_at = ?, decided_by = ? WHERE id = ?").bind(approve ? "approved" : "rejected", tag?.id ?? null, name, Date.now(), s.sub, r.id),
+        notify(ctx.db, { sub: r.by_sub }, "apply", approve ? `標籤申請通過：${kindText}「${name}」` : `標籤申請未通過：${kindText}「${r.name}」`, approve ? `你申請的${kindText}標籤「${name}」已新增，現在可以在貼標籤面板選它。` : `你申請的${kindText}標籤「${r.name}」沒有通過。`, "/files"),
+      ]);
+      return { ok: true, tag };
     },
   ],
 ];

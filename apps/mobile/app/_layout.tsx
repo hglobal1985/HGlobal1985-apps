@@ -155,7 +155,7 @@ function AppStack() {
             <Stack.Screen name="admin/ai-text" options={{ title: "AI 辨識與整理" }} />
             <Stack.Screen name="admin/attach-icons" options={{ title: "附件圖示" }} />
             <Stack.Screen name="admin/cover-rules" options={{ title: "影片封面規則" }} />
-            <Stack.Screen name="admin/file-formats" options={{ title: "課程檔案下載格式" }} />
+            <Stack.Screen name="admin/file-formats" options={{ title: "檔案下載格式" }} />
             <Stack.Screen name="admin/unused-images" options={{ title: "沒人在用的圖" }} />
             <Stack.Screen name="admin/elder-features" options={{ title: "至尊模式功能總覽" }} />
             <Stack.Screen name="admin/name-rules" options={{ title: "人名關聯規則" }} />
@@ -166,6 +166,7 @@ function AppStack() {
             <Stack.Screen name="admin/achievements" options={{ title: "徽章任務設定" }} />
             <Stack.Screen name="admin/brand-logos" options={{ title: "品牌 Logo" }} />
             <Stack.Screen name="admin/file-cats" options={{ title: "分類圖片" }} />
+            <Stack.Screen name="admin/tag-requests" options={{ title: "標籤申請" }} />
             <Stack.Screen name="admin/list-cover-bgs" options={{ title: "清單封面底圖" }} />
             <Stack.Screen name="admin/synonyms" options={{ title: "搜尋關聯詞" }} />
             <Stack.Screen name="admin/search-settings" options={{ title: "搜尋與 AI 設定" }} />
@@ -182,7 +183,7 @@ function AppStack() {
             <Stack.Screen name="admin/transcribe-quota" options={{ title: "AI 逐字稿額度" }} />
             <Stack.Screen name="admin/yt-audio" options={{ title: "YouTube 取得聲音" }} />
             <Stack.Screen name="admin/tr-audio" options={{ title: "逐字稿音檔容量" }} />
-            <Stack.Screen name="admin/files" options={{ title: "課程檔案下載管理" }} />
+            <Stack.Screen name="admin/files" options={{ title: "檔案下載管理" }} />
             <Stack.Screen name="admin/media-tr" options={{ title: "逐字稿批次" }} />
             <Stack.Screen name="admin/glossary" options={{ title: "逐字稿詞庫" }} />
             <Stack.Screen name="admin/tr-edits" options={{ title: "逐字稿改錯字審核" }} />

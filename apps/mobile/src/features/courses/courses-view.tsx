@@ -5,7 +5,7 @@ import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
 import { clearCoursesReset, consumeCoursesReset, onCoursesReset, setCoursesHome } from "@/lib/courses-reset";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -495,6 +495,21 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const canMove = canSort;
   const latestOrder = useRef<string[] | null>(null);
   const saving = useRef(false);
+  // 最下面整列功能色帶的順序（杜杜龍 2026-12-21）：沒列到的照預設順序接在後面；按 ▲▼ 立刻換位、背景存檔。
+  const [bandOverride, setBandOverride] = useState<string[] | null>(null);
+  const bandKeys = useMemo(() => {
+    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）
+    const saved = (bandOverride ?? config.bandOrder ?? []).filter((k) => base.includes(k));
+    return [...saved, ...base.filter((k) => !saved.includes(k))];
+  }, [bandOverride, config.bandOrder]);
+  const moveBand = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= bandKeys.length) return;
+    const next = [...bandKeys];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setBandOverride(next);
+    void api("PUT", "/admin/ui-config", { bandOrder: next }).catch(() => setBandOverride(null));
+  };
   const swapCard = (zone: typeof groups, i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= zone.length) return;
@@ -803,34 +818,37 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
           {gateWait ? null : <>
             {/* 三個專區（杜杜龍 2026-11-18）：寰宇課程活動與清單專區／安麗清單專區／安麗品牌專區；專區由課程的「專區」欄位決定，超級管理員可用標題右邊的「移動」鈕批次搬。 */}
             {/* 我的上台（杜杜龍 2026-12-06）：曾擔任分享者的人，最上面一條金黃色皇冠欄，放他分享過的課程卡 */}
-            {tileW && mode === "series" && !matched && !flat && !q.trim() ? <SuccessPath width={tileW} /> : null}
             {tileW && flat && !centerPage ? flatShown.map((g) => <SeriesTile key={g.key} group={g} width={tileW} flat />) : null}
+            {/* 每一列（我的上台、三個專區、教育中心、相簿、食譜、檔案、繳作業）都照 bandOrder 排；排序模式右邊 ▲▼ 換位（杜杜龍 2026-12-21）。 */}
             {tileW && !flat
-              ? zoneSections.map(({ zone, items }, zi) => (
-                  <Fragment key={zone}>
-                    {items.length || canMove || zone === "amway_brand" ? ( // 安麗品牌專區一律顯示（訪客也看得到，杜杜龍 2026-11-18）
+              ? (() => {
+                  const rows: { k: string; node: ReactNode }[] = [];
+                  // 排序模式只把「標題列」包上 ▲▼，底下的卡片照樣能按 ◀ ▶。
+                  const head = (k: string, el: ReactNode) => { const i = bandKeys.indexOf(k); return sortMode && canSort ? <SortableBand index={i} count={bandKeys.length} onMove={(d) => moveBand(i, d)}>{el}</SortableBand> : el; };
+                  for (const k of bandKeys) {
+                    let node: ReactNode = null;
+                    const sec = zoneSections.find((z) => z.zone === k);
+                    if (k === "success") node = mode === "series" && !matched && !q.trim() ? head(k, <SuccessPath width={tileW} />) : null;
+                    else if (sec) {
+                      const { zone, items } = sec;
+                      node = items.length || canMove || zone === "amway_brand" ? (
+                        <>
+                          {head(k, <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove && sortMode ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleZone(zone)} />)}
+                          {!zoneOpen(zone) ? null : items.map((g, i) => (sortMode && canSort ? <SortableTile key={g.key} group={g} width={tileW} index={i} count={items.length} onSwap={(d) => swapCard(items, i, d)} /> : <SeriesTile key={g.key} group={g} width={tileW} typeTag={!!q.trim()} />))}
+                        </>
+                      ) : null;
+                    } else if (k === "centers") node = mode === "series" && !matched && centerCounts.length ? (
                       <>
-                        <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleZone(zone)} />
-                        {!zoneOpen(zone) ? null : items.map((g, i) => (sortMode && canSort ? <SortableTile key={g.key} group={g} width={tileW} index={i} count={items.length} onSwap={(d) => swapCard(items, i, d)} /> : <SeriesTile key={g.key} group={g} width={tileW} typeTag={!!q.trim()} />))}
-                      </>
-                    ) : null}
-                    {/* 教育中心固定排在第二個區塊（杜杜龍 2026-11-21，原本在最下面）；中心卡隨機排列、每展開一次重洗（杜杜龍 2026-12-16，原本依教材總數多到少）；「安麗公司」不列出（centerCounts 已處理）。 */}
-                    {zi === 0 && mode === "series" && !matched && centerCounts.length ? (
-                      <>
-                        <ZoneBand text="寰宇教育中心" count={centerCounts.reduce((n, x) => n + x.materials, 0)} red folded={openKey !== "centers"} onFold={() => toggleZone("centers")} />
+                        {head(k, <ZoneBand text="寰宇教育中心" count={centerCounts.reduce((n, x) => n + x.materials, 0)} red folded={openKey !== "centers"} onFold={() => toggleZone("centers")} />)}
                         {openKey === "centers" ? shuffledCenters.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
                       </>
-                    ) : null}
-                  </Fragment>
-                ))
+                    ) : null;
+                    else if (mode === "series" && !matched) node = head(k, k === "album" ? <AlbumZoneBand /> : k === "recipe" ? <RecipeZoneBand /> : k === "files" ? <FilesZoneBand /> : <HomeworkAppBand />);
+                    if (node) rows.push({ k, node });
+                  }
+                  return rows.map(({ k, node }) => <Fragment key={k}>{node}</Fragment>);
+                })()
               : null}
-            {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
-            {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
-            {tileW && mode === "series" && !matched && !flat ? <RecipeZoneBand /> : null}
-            {/* 檔案總管（杜杜龍 2026-12-19）：全站素材集中、照品牌找；排在「檔案與相簿」下面。 */}
-            {tileW && mode === "series" && !matched && !flat ? <FilesZoneBand /> : null}
-            {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
-            {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
           </>}
           </View>
           {/* 排序卡片鈕放在頁面最下方（杜杜龍 2026-12-16，原本在專區最上面）。 */}
@@ -838,7 +856,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             <Pressable accessibilityRole="button" accessibilityState={{ selected: sortMode }} onPress={() => setSortMode((v) => !v)} style={[styles.sortBar, { backgroundColor: sortMode ? c.accent : c.surface, borderColor: sortMode ? c.accent : c.border }]}>
               <Ionicons name="swap-horizontal" size={20} color={sortMode ? c.textOnAccent : c.accentText} />
               <AppText variant="callout" style={{ flex: 1, fontWeight: "700", color: sortMode ? c.textOnAccent : c.text }}>
-                {sortMode ? "排序模式：點卡片下方的 ◀ ▶ 與相鄰的卡交換位置" : "排序卡片（三個專區各排各的）"}
+                {sortMode ? "排序模式：卡片點下方 ◀ ▶、每一列標題點右邊 ▲ ▼ 換位置" : "排序卡片（三個專區各排各的）"}
               </AppText>
               <AppText variant="callout" style={{ fontWeight: "800", color: sortMode ? c.textOnAccent : c.accentText }}>
                 {sortMode ? "完成" : "排序"}
@@ -892,10 +910,27 @@ function SortableTile({ group, width, index, count, onSwap }: { group: SeriesGro
   );
 }
 
+/** 排序模式下的整列色帶（杜杜龍 2026-12-21）：色帶本身不能點，右邊 ▲ ▼ 跟上下一列交換位置。 */
+function SortableBand({ index, count, onMove, children }: { index: number; count: number; onMove: (dir: -1 | 1) => void; children: ReactNode }) {
+  const { c } = useTheme();
+  const btn = (dir: -1 | 1, off: boolean) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={dir < 0 ? "往上移" : "往下移"} disabled={off} onPress={() => onMove(dir)} style={[styles.bandBtn, { borderColor: c.border, backgroundColor: c.surface, opacity: off ? 0.3 : 1 }]}>
+      <Ionicons name={dir < 0 ? "chevron-up" : "chevron-down"} size={22} color={c.accentText} />
+    </Pressable>
+  );
+  return (
+    <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View pointerEvents="none" style={{ flex: 1 }}>{children}</View>
+      {btn(-1, index === 0)}
+      {btn(1, index === count - 1)}
+    </View>
+  );
+}
+
 /** 「檔案總管」色帶（杜杜龍 2026-12-19）：數量＝這個人看得到的素材數；點了到 /files。 */
 function FilesZoneBand() {
   const { data } = useApi<{ total: number }>("/files/home");
-  return <ZoneBand album icon="folder-open" text="課程檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
+  return <ZoneBand album icon="folder-open" text="檔案下載" count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */
@@ -989,6 +1024,7 @@ const styles = StyleSheet.create({
   term: { minHeight: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   kind: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }, filters: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   sortBar: { minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, marginBottom: space.sm },
+  bandBtn: { width: minTouch, height: minTouch, borderWidth: 1, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   swapBtn: { flex: 1, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, rowGap: space.lg },
   archHead: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, paddingHorizontal: space.md, borderWidth: 1, borderStyle: "dashed", borderRadius: radius.md },
