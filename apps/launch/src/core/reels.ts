@@ -10,7 +10,7 @@
  * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
  */
 import { centerKey } from "../central.ts";
-import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
+import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
 import { canWatch, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
@@ -23,6 +23,12 @@ type LessonRow = { id: string; course_id: string; title: string; media_type: "yo
 
 // ---------- 設定 ----------
 let memo: { at: number; v: ReelsSettings } | null = null;
+/** 課程的系列（「未分類」當作沒有系列：不顯示、不能訂閱）。 */
+const serOf = (c: { series?: string | null } | undefined): string => {
+  const v = c?.series?.trim() ?? "";
+  return v === UNCATEGORIZED ? "" : v;
+};
+
 export async function loadReelsSettings(db: D1Database): Promise<ReelsSettings> {
   if (memo && Date.now() - memo.at < 30_000) return memo.v;
   const r = await db.prepare("SELECT v FROM space_settings WHERE k = 'reels'").first<{ v: string }>().catch(() => null);
@@ -92,10 +98,10 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   const me = ctx.session?.sub ?? "";
   const ids = rows.map((r) => r.id);
   const cids = [...new Set(rows.map((r) => r.course_id))];
-  const seriesNames = [...new Set(cids.map((id) => courses.get(id)?.series?.trim() ?? "").filter(Boolean))];
+  const seriesNames = [...new Set(cids.map((id) => serOf(courses.get(id))).filter(Boolean))];
   const subKeys = cids.map((id) => {
     const c = courses.get(id)!;
-    return c.series?.trim() ? seriesSubKey(c.series) : courseSubKey(id);
+    return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
   const watchable = new Map<string, boolean>();
   const [likes, mine, cmts, subs, titles, descs] = await Promise.all([
@@ -116,7 +122,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   const titleOf = new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()]));
   return rows.map((l): ReelItem => {
     const c = courses.get(l.course_id)!;
-    const series = c.series?.trim() ?? "";
+    const series = serOf(c);
     const playable = watchable.get(l.course_id) === true;
     const r = seeded(seed ^ hashOf(l.id))();
     let clip = clipOf(l, s.clipSec, r);
@@ -169,7 +175,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const feats = new Map<string, SpaceFeat>(
     lessons.map((l) => {
       const c = courses.get(l.course_id)!;
-      return [l.id, { id: l.id, owner: c.series?.trim() ? `s:${c.series.trim()}` : `c:${c.id}`, kind: zoneKey(c), brands: [`c${c.id}`, ...(c.brandIds ?? [])], createdAt: ts(dateOf(l, c)) || 0, likes: likeN.get(l.id) ?? 0, views: 0 }];
+      return [l.id, { id: l.id, owner: serOf(c) ? `s:${serOf(c)}` : `c:${c.id}`, kind: zoneKey(c), brands: [`c${c.id}`, ...(c.brandIds ?? [])], createdAt: ts(dateOf(l, c)) || 0, likes: likeN.get(l.id) ?? 0, views: 0 }];
     }),
   );
   const ss = asSpace(s);
@@ -219,7 +225,7 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
     return x;
   };
   const seriesMap = new Map<string, Course>();
-  for (const c of all) if (c.series?.trim() && !seriesMap.has(c.series.trim())) seriesMap.set(c.series.trim(), c);
+  for (const c of all) if (serOf(c) && !seriesMap.has(serOf(c))) seriesMap.set(serOf(c), c);
   const seriesNames = shuffle([...seriesMap.keys()]).slice(0, 6);
   const titles = seriesNames.length ? (await ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>()).results : [];
   const tOf = new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()]));
@@ -227,7 +233,7 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
     const c = seriesMap.get(n)!;
     return { kind: "series", key: n, title: tOf.get(n) ?? n, sub: "系列", imageUrl: c.seriesCoverUrl || c.seriesEdmUrl || c.coverUrl || c.edmUrl, href: `/series/${encodeURIComponent(n)}`, subscribed: false };
   });
-  const coursePicks: ReelPick[] = shuffle(all.filter((c) => !c.series?.trim() || c.enrollment == null))
+  const coursePicks: ReelPick[] = shuffle(all.filter((c) => !serOf(c) || c.enrollment == null))
     .slice(0, 6)
     .map((c) => ({ kind: "course", key: c.id, title: c.title, sub: c.isList ? "教材清單" : "課程", imageUrl: c.coverUrl || c.edmUrl || c.seriesCoverUrl || c.seriesEdmUrl, href: `/course/${c.id}`, subscribed: false }));
   const lists = await ctx.db
