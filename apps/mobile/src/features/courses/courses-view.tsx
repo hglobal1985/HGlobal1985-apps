@@ -825,7 +825,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
                   <Fragment key={zone}>
                     {items.length || canMove || zone === "amway_brand" ? ( // 安麗品牌專區一律顯示（訪客也看得到，杜杜龍 2026-11-18）
                       <>
-                        <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleZone(zone)} />
+                        <ZoneBand zone={zone} count={items.reduce((n, g) => n + g.sessions.reduce((m, x) => m + x.materialCount, 0), 0)} onMove={canMove && sortMode ? () => setMoveTo(zone) : undefined} folded={!zoneOpen(zone)} onFold={() => toggleZone(zone)} />
                         {!zoneOpen(zone) ? null : items.map((g, i) => (sortMode && canSort ? <SortableTile key={g.key} group={g} width={tileW} index={i} count={items.length} onSwap={(d) => swapCard(items, i, d)} /> : <SeriesTile key={g.key} group={g} width={tileW} typeTag={!!q.trim()} />))}
                       </>
                     ) : null}
