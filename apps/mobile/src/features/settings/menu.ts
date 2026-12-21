@@ -45,6 +45,7 @@ export const FAMILIES: Record<string, { title: string; short: string; icon: Icon
   trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
   trAudio: { title: "逐字稿聲音檔", short: "聲音檔", icon: "logo-youtube" },
   lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
+  fileTags: { title: "檔案標籤", short: "檔案標籤", icon: "pricetags-outline" }, // 分類圖片＋標籤圖示與網址＋標籤申請（2026-12-21）
 };
 export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
 /** 把一串功能依家族合併成分頁格（順序照第一次出現）。 */
@@ -179,8 +180,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "images-outline",
     items: [
       item("admin/brand-logos", "品牌 Logo", "品牌 Logo", "images-outline", "上傳品牌 logo、選底圖或底色，並對應分類，課程與清單卡可用它當封面", sup, "品牌 logo 封面"),
-      item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 檔案下載 資料夾"),
-      item("admin/tag-requests", "標籤申請", "標籤申請", "pricetags-outline", "管理員申請新增的品牌／分類標籤，按通過就新增", sup, "標籤 申請 審核 品牌 分類"),
+      item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 檔案下載 資料夾", "fileTags"),
+      item("admin/file-tag-links", "檔案標籤圖示與網址", "標籤網址", "pricetags-outline", "檔案下載的品牌、分類：代表圖示 emoji、永久網址 /tag/編號、自訂短網址", sup, "標籤 圖示 emoji 短網址 永久網址 tag 品牌 分類 檔案下載", "fileTags"),
+      item("admin/tag-requests", "標籤申請", "標籤申請", "pricetags-outline", "管理員申請新增的品牌／分類標籤，按通過就新增", sup, "標籤 申請 審核 品牌 分類", "fileTags"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
     ],

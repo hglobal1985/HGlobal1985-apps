@@ -763,3 +763,37 @@ test("影片自動縮圖：沒有縮圖的檔案下載影片由伺服器擷取�
   await renderDocCovers(env, { shot: noShot });
   assert.deepEqual(await renderDocCovers(env, { shot: noShot }), { done: 0, failed: 0 }, "失敗兩次不再自動試");
 });
+
+test("檔案標籤網址與圖示（杜杜龍 2026-12-21）：永久編號自動依序、短網址自訂、/tag/短網址/編號以編號為準、刪掉的編號不再用", async () => {
+  const { env, call, login } = setup();
+  await env.DB.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES ('b1', '紐崔萊', 1), ('b2', '雅姿', 2)").run();
+  await env.DB.prepare("INSERT INTO file_cats (id, name) VALUES ('c1', '事業'), ('c2', '健管')").run();
+  const admin = await login("demo-admin");
+  const student = await login("demo-student");
+  assert.equal((await call("GET", "/admin/file-tags", student)).status, 403);
+  const list = await call<{ brands: { id: string; no: number }[]; cats: { id: string; no: number; name: string }[] }>("GET", "/admin/file-tags", admin);
+  assert.equal(list.status, 200, JSON.stringify(list.data));
+  const nos = [...list.data.brands, ...list.data.cats].map((x) => x.no);
+  assert.equal(new Set(nos).size, nos.length, "編號不重複");
+  assert.ok(list.data.cats.some((c) => c.id === "c1"), "沒被檔案用到的分類也列出來");
+  const c1 = list.data.cats.find((c) => c.id === "c1")!;
+  // 短網址、emoji
+  assert.equal((await call("PUT", "/admin/file-tags/c1", admin, { slug: "OPP", emoji: "💼" })).status, 200);
+  assert.equal((await call("PUT", "/admin/file-tags/c2", admin, { slug: "opp" })).status, 409, "撞名要擋");
+  assert.equal((await call("PUT", "/admin/file-tags/c2", admin, { slug: "123" })).status, 400, "全數字會和永久編號混淆");
+  assert.equal((await call("PUT", "/admin/file-tags/c2", admin, { emoji: "健" })).status, 400, "圖示只能 emoji");
+  // 訪客也能用網址找到標籤
+  assert.equal((await call<{ id: string }>("GET", "/files/tag/opp")).data.id, "c1");
+  assert.equal((await call<{ id: string }>("GET", `/files/tag/${c1.no}`)).data.id, "c1");
+  const b2 = list.data.brands.find((b) => b.id === "b2")!;
+  assert.equal((await call<{ id: string }>("GET", `/files/tag/opp/${b2.no}`)).data.id, "b2", "短網址加編號以編號為準");
+  assert.equal((await call("GET", "/files/tag/nope")).status, 404);
+  const home = await call<{ brands: { id: string; emoji?: string; slug?: string }[] }>("GET", "/files/home", student);
+  assert.deepEqual(home.data.brands.find((b) => b.id === "c1"), { ...home.data.brands.find((b) => b.id === "c1"), emoji: "💼", slug: "opp" });
+  // 刪掉品牌：編號保留不再用，新品牌拿下一個號
+  assert.equal((await call("DELETE", "/admin/brand-logos/b2", admin)).status, 200);
+  assert.equal((await call("GET", `/files/tag/${b2.no}`)).status, 404);
+  await env.DB.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES ('b3', '新品牌', 3)").run();
+  const again = await call<{ brands: { id: string; no: number }[] }>("GET", "/admin/file-tags", admin);
+  assert.equal(again.data.brands.find((b) => b.id === "b3")!.no, Math.max(...nos) + 1);
+});

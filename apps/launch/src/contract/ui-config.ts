@@ -629,3 +629,9 @@ export const FEATURE_FLAGS: FeatureFlagDef[] = [
   { key: "feedback_report", label: "問題回報按鈕", desc: "每一頁左下角的「回報」小圓鈕：登入會員可以送出問題或建議（自動附上畫面截圖、可錄音）。正式上線後關閉即可整站拿掉。" },
 ];
 export type FeatureFlagRow = FeatureFlagDef & { mode: FeatureFlagMode; updatedAt: string | null };
+
+/** 只留真的 emoji（杜杜龍 2026-12-21：圖示只能是 emoji，不能有一般文字、數字、英文；國旗可以）。不合格回空字串。分享類型、檔案標籤共用。 */
+export function cleanEmoji(v: unknown): string {
+  const e = typeof v === "string" ? v.trim().slice(0, 8) : "";
+  return e && /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]/u.test(e) && !/[\p{L}\p{N}]/u.test(e.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, "")) ? e : "";
+}

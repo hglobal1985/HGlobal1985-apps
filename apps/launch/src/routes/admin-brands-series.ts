@@ -8,7 +8,8 @@ import type { Handler } from "../api-core.ts";
 import { applyChildMode, applySeriesGuidanceAll } from "../core/course-admin.ts";
 import { applySeriesHostAll, seriesHostValue } from "../core/series.ts";
 import { dropImage } from "../core/image-store.ts";
-import { syncFileCats } from "../core/files.ts";
+import { saveTagLink, syncFileCats, tagLinkRows } from "../core/files.ts";
+import type { FileBrand, FileTagLinks } from "../contract/files.ts";
 import { keywordChoices } from "../core/keywords.ts";
 
 export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
@@ -109,7 +110,7 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
           // 品牌可複選（杜杜龍 2026-12-07）：從每張卡／區塊的品牌清單拿掉這個品牌，第一個品牌（封面 logo）改成剩下的第一個。
           ctx.db.prepare(`UPDATE ${t} SET brand_ids = TRIM(REPLACE(',' || brand_ids || ',', ',' || ?1 || ',', ','), ',') WHERE instr(',' || brand_ids || ',', ',' || ?1 || ',') > 0`).bind(id),
           ctx.db.prepare(`UPDATE ${t} SET brand_id = CASE WHEN instr(brand_ids, ',') > 0 THEN substr(brand_ids, 1, instr(brand_ids, ',') - 1) ELSE NULLIF(brand_ids, '') END WHERE brand_id = ?1`).bind(id),
-        ]), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
+        ]), ctx.db.prepare("DELETE FROM brand_logos WHERE id = ?").bind(id), ctx.db.prepare("UPDATE file_tag_links SET slug = NULL, emoji = NULL WHERE id = ?").bind(id), audit(ctx.db, s.sub, "brand.delete", "brand", id)]);
       for (const k of [old?.logo_key, old?.bg_key]) if (k) await dropImage(ctx.env, k);
       return { ok: true };
     },
@@ -178,6 +179,27 @@ export const adminBrandSeriesRoutes: [string, RegExp, Handler][] = [
       await ctx.db.prepare(`UPDATE file_cats SET ${col} = NULL, art_version = art_version + 1 WHERE id = ?`).bind(id).run();
       if (old?.k) await dropImage(ctx.env, old.k);
       return { ok: true };
+    },
+  ],
+  // ---------- 檔案標籤的圖示與網址（杜杜龍 2026-12-21）：品牌、分類分開列；永久編號自動、短網址與 emoji 自訂 ----------
+  [
+    "GET",
+    /^\/admin\/file-tags$/,
+    async (ctx): Promise<FileTagLinks> => {
+      requireSuperAdmin(ctx);
+      await syncFileCats(ctx.db, await keywordChoices(ctx, "category", null), true);
+      return tagLinkRows(ctx.db);
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/file-tags\/([\w-]+)$/,
+    async (ctx, [id]): Promise<FileBrand> => {
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ slug?: unknown; emoji?: unknown }>(ctx.req);
+      const r = await saveTagLink(ctx.db, id!, body);
+      await audit(ctx.db, s.sub, "file_tag.link", "file_tag", id!, `${r.slug ?? ""} ${r.emoji ?? ""}`).run();
+      return r;
     },
   ],
   [
