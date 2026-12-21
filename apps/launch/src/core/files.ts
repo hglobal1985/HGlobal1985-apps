@@ -147,13 +147,9 @@ export async function brandCounts(db: D1Database): Promise<Map<string, Partial<R
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
   // 個人頻道貼了標籤的檔案也算進標籤磚的數量（杜杜龍 2026-12-21「雲頻道新增標籤，檔案下載頁沒出現」）；
   // 誰看得到照各頻道設定，清單會逐筆把關，這裡先算在「會員」。
-  const ch = await db.prepare(`SELECT b.brand_id AS b, COUNT(*) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ? GROUP BY b.brand_id`).bind(FM_OWNER).all<{ b: string; n: number }>();
-  for (const r of ch.results) { const o = v.get(r.b) ?? {}; v.set(r.b, { ...o, members: (o.members ?? 0) + r.n }); }
   // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
   const all = await db.prepare(`SELECT ${AUD_NOW} AS a, COUNT(*) AS n FROM file_meta m GROUP BY a`).bind(today).all<{ a: FileAud; n: number }>();
-  const chAll = await db.prepare(`SELECT COUNT(DISTINCT b.item_id) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ?`).bind(FM_OWNER).first<{ n: number }>();
   const star: Partial<Record<FileAud, number>> = Object.fromEntries(all.results.map((r) => [r.a, r.n]));
-  star.members = (star.members ?? 0) + (chAll?.n ?? 0);
   v.set("*", star);
   countMemo = { at: Date.now(), db, v };
   return v;
@@ -191,7 +187,8 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   const limit = Math.max(1, Math.min(200, o.limit ?? FM_PAGE));
   const byBrand = o.brand !== null;
   // 個人頻道的檔案（杜杜龍 2026-12-21）：會員自己頻道裡貼了標籤的檔案也列進來；它們沒有 file_meta，所以用 LEFT JOIN，權限照頻道自己的設定（下面逐筆看）。
-  const src = o.folder ? "course" : o.src ?? null;
+  // 杜杜龍 2026-12-21：課程檔案下載只放課程檔案，會員個人雲頻道的內容不再列出（不論 o.src）。
+  const src = "course" as "course" | "channel" | null;
   const from = byBrand ? "file_brands b JOIN locker_items i ON i.id = b.item_id LEFT JOIN file_meta m ON m.item_id = i.id" : "locker_items i LEFT JOIN file_meta m ON m.item_id = i.id";
   const where: string[] = byBrand ? ["b.brand_id = ?"] : [];
   const args: unknown[] = byBrand ? [o.brand] : [];
