@@ -252,8 +252,8 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
     me ? ctx.db.prepare("SELECT brand_id FROM brand_subs WHERE member_sub = ?").bind(me).all<{ brand_id: string }>() : null,
     listFiles(ctx, { brand: null, type: null, q: "", sort: "new", cursor: null, limit: 12 }, access),
   ]);
-  const auds = audsFor(ctx, access);
-  const countOf = (id: string) => auds.reduce((n, a) => n + (counts.get(id)?.[a] ?? 0), 0);
+  // 數量一律是總數，所有人看到的都一樣，不管自己能不能打開（杜杜龍 2026-12-21）。
+  const countOf = (id: string) => Object.values(counts.get(id) ?? {}).reduce((n, x) => n + (x ?? 0), 0);
   const on = new Set((subs?.results ?? []).map((r) => r.brand_id));
   const stats = access.edit
     ? await ctx.db
@@ -268,7 +268,7 @@ export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<F
   if (!b) return null;
   const me = ctx.session?.sub ?? "";
   const [counts, sub] = await Promise.all([brandCounts(ctx.db), me ? ctx.db.prepare("SELECT 1 AS x FROM brand_subs WHERE brand_id = ? AND member_sub = ?").bind(id, me).first() : null]);
-  return toBrand(b, audsFor(ctx, access).reduce((n, a) => n + (counts.get(id)?.[a] ?? 0), 0), me ? !!sub : undefined);
+  return toBrand(b, Object.values(counts.get(id) ?? {}).reduce((n, x) => n + (x ?? 0), 0), me ? !!sub : undefined);
 }
 
 // ---------- 新增項目 ----------
