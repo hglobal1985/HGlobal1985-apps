@@ -165,7 +165,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
           ))}
           {lineLogo ? (
             <View style={StyleSheet.absoluteFill} pointerEvents="none">
-              <LineLogo size={w - 6} />
+              <LineLogo size={w - 6} radius={0} />
             </View>
           ) : own && !f.thumbs.length ? (
             <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="none">

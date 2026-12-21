@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useBorderW } from "@/lib/elder-mode";
 import { usePermPoint } from "@/lib/perm-point";
@@ -14,6 +15,7 @@ export function Button({
   onPress,
   variant = "primary",
   icon,
+  iconNode,
   disabled,
   loading,
   fullWidth,
@@ -25,6 +27,8 @@ export function Button({
   onPress?: () => void;
   variant?: ButtonVariant;
   icon?: IconName;
+  /** 自訂圖示（例如官方品牌標誌 LineLogo）；有給就取代 icon。 */
+  iconNode?: ReactNode;
   disabled?: boolean;
   loading?: boolean;
   fullWidth?: boolean;
@@ -66,7 +70,7 @@ export function Button({
       ]}
     >
       <View style={styles.row}>
-        {loading ? <LoadingLadybug size={28} /> : icon ? <Icon name={icon} color={look.fg} size={18} /> : null}
+        {loading ? <LoadingLadybug size={28} /> : iconNode ? iconNode : icon ? <Icon name={icon} color={look.fg} size={18} /> : null}
         {sub ? (
           <View style={{ flexShrink: 1, alignItems: "center" }}>
             <AppText variant="headline" numberOfLines={1} style={{ color: look.fg, lineHeight: 20 }}>
