@@ -6,6 +6,8 @@ import type { D1Database } from "./d1.ts";
 const KEY = "ui_config";
 
 /** 把任意輸入整理成合法設定（不合法的欄位退回預設，排序分組自動補齊缺的）。 */
+const BAND_KEYS = ["album", "recipe", "files", "homework"];
+
 export function normalizeConfig(raw: unknown): UiConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<keyof UiConfig, unknown>>;
   const groups = Array.isArray(r.sortGroups) ? (r.sortGroups as unknown[]).filter((g): g is SortGroup => (SORT_GROUPS as readonly string[]).includes(g as string)) : [];
@@ -32,7 +34,8 @@ export function normalizeConfig(raw: unknown): UiConfig {
   // 系列手動排序：只收「s:」「c:」開頭的字串，去重、限長、最多 1000 筆。
   const so = Array.isArray(r.seriesOrder) ? (r.seriesOrder as unknown[]).filter((x): x is string => typeof x === "string" && /^[sc]:.{1,120}$/.test(x)) : [];
   const ao = Array.isArray(r.albumOrder) ? (r.albumOrder as unknown[]).filter((x): x is string => typeof x === "string" && ["edm", "schedule", "cover", "series", "course", "block", "person", "recipe"].includes(x)) : [];
-  return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], centerTabs: normalizeCenterTabs(r.centerTabs), ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
+  const bo = Array.isArray(r.bandOrder) ? (r.bandOrder as unknown[]).filter((x): x is string => typeof x === "string" && BAND_KEYS.includes(x)) : [];
+  return { sortGroups, seriesOrder: [...new Set(so)].slice(0, 1000), albumOrder: [...new Set(ao)], bandOrder: [...new Set(bo)], centerTabs: normalizeCenterTabs(r.centerTabs), ribbons, statsRoles: [...new Set(roles)], app: normalizeApp(r.app), share: normalizeShare(r.share) };
 }
 
 

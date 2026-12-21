@@ -95,6 +95,8 @@ export type UiConfig = {
   seriesOrder: string[];
   /** 「相簿」專區大類別的由上到下順序（超級管理員在相簿側邊欄調整；代碼 edm／cover／series／course／block；沒列到的接在後面）。子項目一律按張數多到少，不能移動。 */
   albumOrder: string[];
+  /** 「課程 › 全部」最下面整列功能色帶的由上到下順序（杜杜龍 2026-12-21，排序模式用 ▲▼ 調整）：album 檔案與相簿、recipe 食譜、files 課程檔案下載、homework 繳作業；沒列到的接在後面。 */
+  bandOrder: string[];
   /** 中心卡（中心頁）的分類標籤（杜杜龍 2026-12-09，超級管理員在中心頁「編輯 › 設定 › 分類標籤」調整，全部中心卡共用）：由左到右的順序、顯示名稱、是否隱藏。 */
   centerTabs: CenterTabSetting[];
   ribbons: Record<RibbonKey, { label: string; color: RibbonColor; enabled: boolean }>;
@@ -510,6 +512,7 @@ export const DEFAULT_UI_CONFIG: UiConfig = {
   sortGroups: [...SORT_GROUPS],
   seriesOrder: [],
   albumOrder: [],
+  bandOrder: [],
   centerTabs: DEFAULT_CENTER_TABS,
   ribbons: {
         completed: { label: "已聽完", color: "olive", enabled: true },

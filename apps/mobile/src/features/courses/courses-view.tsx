@@ -5,7 +5,7 @@ import { shownUrl } from "@/lib/url-alias";
 import { router, useFocusEffect } from "expo-router";
 import { clearCoursesReset, consumeCoursesReset, onCoursesReset, setCoursesHome } from "@/lib/courses-reset";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { overlayPopRecent } from "@/lib/back-close";
 import { sheetPopRecent } from "@/lib/sheet-back";
 import { BackHandler, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
@@ -495,6 +495,21 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const canMove = canSort;
   const latestOrder = useRef<string[] | null>(null);
   const saving = useRef(false);
+  // 最下面整列功能色帶的順序（杜杜龍 2026-12-21）：沒列到的照預設順序接在後面；按 ▲▼ 立刻換位、背景存檔。
+  const [bandOverride, setBandOverride] = useState<string[] | null>(null);
+  const bandKeys = useMemo(() => {
+    const base = ["album", "recipe", "files", "homework"];
+    const saved = (bandOverride ?? config.bandOrder ?? []).filter((k) => base.includes(k));
+    return [...saved, ...base.filter((k) => !saved.includes(k))];
+  }, [bandOverride, config.bandOrder]);
+  const moveBand = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= bandKeys.length) return;
+    const next = [...bandKeys];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    setBandOverride(next);
+    void api("PUT", "/admin/ui-config", { bandOrder: next }).catch(() => setBandOverride(null));
+  };
   const swapCard = (zone: typeof groups, i: number, dir: -1 | 1) => {
     const j = i + dir;
     if (j < 0 || j >= zone.length) return;
@@ -825,12 +840,13 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
                 ))
               : null}
             {/* 第五大分類「相簿」（杜杜龍 2026-11-25）：自動彙整全站相簿照片的資料夾檢視，點開前往 /albums。 */}
-            {tileW && mode === "series" && !matched && !flat ? <AlbumZoneBand /> : null}
-            {tileW && mode === "series" && !matched && !flat ? <RecipeZoneBand /> : null}
-            {/* 檔案總管（杜杜龍 2026-12-19）：全站素材集中、照品牌找；排在「檔案與相簿」下面。 */}
-            {tileW && mode === "series" && !matched && !flat ? <FilesZoneBand /> : null}
-            {/* 相簿下方：寰宇繳作業系統的連結（杜杜龍 2026-12-02），開新視窗，不取代目前畫面。 */}
-            {tileW && mode === "series" && !matched && !flat ? <HomeworkAppBand /> : null}
+            {/* 檔案總管（2026-12-19）、繳作業連結（2026-12-02，開新視窗）。四條整列色帶的順序可在排序模式用 ▲▼ 調整（杜杜龍 2026-12-21，存在 bandOrder）。 */}
+            {tileW && mode === "series" && !matched && !flat
+              ? bandKeys.map((k, i) => {
+                  const band = k === "album" ? <AlbumZoneBand /> : k === "recipe" ? <RecipeZoneBand /> : k === "files" ? <FilesZoneBand /> : <HomeworkAppBand />;
+                  return sortMode && canSort ? <SortableBand key={k} index={i} count={bandKeys.length} onMove={(d) => moveBand(i, d)}>{band}</SortableBand> : <Fragment key={k}>{band}</Fragment>;
+                })
+              : null}
           </>}
           </View>
           {/* 排序卡片鈕放在頁面最下方（杜杜龍 2026-12-16，原本在專區最上面）。 */}
@@ -838,7 +854,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
             <Pressable accessibilityRole="button" accessibilityState={{ selected: sortMode }} onPress={() => setSortMode((v) => !v)} style={[styles.sortBar, { backgroundColor: sortMode ? c.accent : c.surface, borderColor: sortMode ? c.accent : c.border }]}>
               <Ionicons name="swap-horizontal" size={20} color={sortMode ? c.textOnAccent : c.accentText} />
               <AppText variant="callout" style={{ flex: 1, fontWeight: "700", color: sortMode ? c.textOnAccent : c.text }}>
-                {sortMode ? "排序模式：點卡片下方的 ◀ ▶ 與相鄰的卡交換位置" : "排序卡片（三個專區各排各的）"}
+                {sortMode ? "排序模式：卡片點下方 ◀ ▶、整列功能點右邊 ▲ ▼ 換位置" : "排序卡片（三個專區各排各的）"}
               </AppText>
               <AppText variant="callout" style={{ fontWeight: "800", color: sortMode ? c.textOnAccent : c.accentText }}>
                 {sortMode ? "完成" : "排序"}
@@ -888,6 +904,23 @@ function SortableTile({ group, width, index, count, onSwap }: { group: SeriesGro
         {btn(-1, `${group.key.startsWith("s:") ? group.key.slice(2) : group.nearest.title} 往前移`, index === 0)}
         {btn(1, `${group.key.startsWith("s:") ? group.key.slice(2) : group.nearest.title} 往後移`, index === count - 1)}
       </View>
+    </View>
+  );
+}
+
+/** 排序模式下的整列色帶（杜杜龍 2026-12-21）：色帶本身不能點，右邊 ▲ ▼ 跟上下一列交換位置。 */
+function SortableBand({ index, count, onMove, children }: { index: number; count: number; onMove: (dir: -1 | 1) => void; children: ReactNode }) {
+  const { c } = useTheme();
+  const btn = (dir: -1 | 1, off: boolean) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={dir < 0 ? "往上移" : "往下移"} disabled={off} onPress={() => onMove(dir)} style={[styles.bandBtn, { borderColor: c.border, backgroundColor: c.surface, opacity: off ? 0.3 : 1 }]}>
+      <Ionicons name={dir < 0 ? "chevron-up" : "chevron-down"} size={22} color={c.accentText} />
+    </Pressable>
+  );
+  return (
+    <View style={{ width: "100%", flexDirection: "row", alignItems: "center", gap: 6 }}>
+      <View pointerEvents="none" style={{ flex: 1 }}>{children}</View>
+      {btn(-1, index === 0)}
+      {btn(1, index === count - 1)}
     </View>
   );
 }
@@ -989,6 +1022,7 @@ const styles = StyleSheet.create({
   term: { minHeight: 44, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   kind: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }, filters: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   sortBar: { minHeight: minTouch, flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, marginBottom: space.sm },
+  bandBtn: { width: minTouch, height: minTouch, borderWidth: 1, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   swapBtn: { flex: 1, minHeight: minTouch, borderWidth: 1, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, rowGap: space.lg },
   archHead: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch, paddingHorizontal: space.md, borderWidth: 1, borderStyle: "dashed", borderRadius: radius.md },
