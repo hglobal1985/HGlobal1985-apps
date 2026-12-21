@@ -2,10 +2,10 @@
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatTab } from "../contract/chat.ts";
+import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretaryOf, sendMsg, setSecretary, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -29,12 +29,16 @@ async function chatCtx(ctx: Ctx) {
  * 同上，但網址帶 as=sec 時改用「寰宇總部祕書」這個角色的身分（秘書信箱）：只有目前擔任秘書的會員可以，其他人一律擋下。
  * act＝實際要用的身分（一般＝自己）；sec＝是不是用秘書身分。
  */
-/** 推播給一位會員（寫給秘書的＝推給目前擔任秘書的會員）；沒有開通知的裝置就沒有。 */
+/** 寫給這個對象的推播要送給誰（寫給秘書的＝每一位擔任秘書的會員，除了自己）。 */
+async function pushTargets(db: ReturnType<typeof chatDb>, to: string, self = ""): Promise<string[]> {
+  return (to === CHAT_SECRETARY ? (await secretariesOf(db)).map((x) => x.sub) : [to]).filter((x) => x && x !== self);
+}
+/** 推播給一位會員（寫給秘書的＝推給所有擔任秘書的會員）；沒有開通知的裝置就沒有。 */
 async function pushTo(ctx: Ctx, db: ReturnType<typeof chatDb>, to: string, title: string, body: string, link = "/notices"): Promise<void> {
-  const target = to === CHAT_SECRETARY ? (await secretaryOf(db)).sub : to;
-  if (!target) return;
-  const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
-  for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+  for (const target of await pushTargets(db, to)) {
+    const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
+    for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+  }
 }
 /** 對方的獎銜徽章圖（角色、訪客、查不到就沒有）。 */
 async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url: string; art: ReturnType<typeof badgeArtOf>; label: string } | null> {
@@ -115,7 +119,7 @@ async function archiveToChatFolder(ctx: Ctx, owner: { sub: string; name: string 
 async function chatAs(ctx: Ctx) {
   const c = await chatCtx(ctx);
   const sec = ctx.url.searchParams.get("as") === "sec";
-  if (sec && (c.s.viewAs || (await secretaryOf(c.db)).sub !== c.s.sub)) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以看秘書信箱`);
+  if (sec && (c.s.viewAs || !(await isSecretary(c.db, c.s.sub)))) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以看秘書信箱`);
   return { ...c, sec, act: sec ? secretaryMe() : c.me };
 }
 /** 目前擔任秘書的會員本人（群發用）；其他人一律擋下。 */
@@ -128,7 +132,7 @@ const BC_NO_ROLE = "群發只開放給已經設定「中心職務」的夥伴（
 async function bcAccess(ctx: Ctx): Promise<{ ok: boolean; asSec: boolean; why: string }> {
   const s = requireMember(ctx);
   if (s.viewAs) return { ok: false, asSec: false, why: "「檢視身份」模式只能看，不能群發" };
-  if (ctx.env.CHAT && (await secretaryOf(chatDb(ctx.env))).sub === s.sub) return { ok: true, asSec: true, why: "" };
+  if (ctx.env.CHAT && (await isSecretary(chatDb(ctx.env), s.sub))) return { ok: true, asSec: true, why: "" };
   if (s.roles.some((r) => r !== FOUNDER_ROLE)) return { ok: true, asSec: false, why: "" };
   const duty = await ctx.db.prepare("SELECT 1 AS x FROM review_group_members WHERE member_sub = ? LIMIT 1").bind(s.sub).first<{ x: number }>().catch(() => null);
   return duty ? { ok: true, asSec: false, why: "" } : { ok: false, asSec: false, why: BC_NO_ROLE };
@@ -242,8 +246,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     // （不用等他點進聊天頁；杜杜龍 2026-12-18）。資料沒變時 10 分鐘內不碰資料庫。
     if (!ctx.session.viewAs) await touchChatPerson(db, meOf(ctx.session)).catch(() => undefined);
     // 目前擔任秘書的會員：秘書信箱的未讀也算進來。
-    const sec = await secretaryOf(db).catch(() => ({ sub: "" }));
-    const isSec = !!sec.sub && sec.sub === ctx.session.sub && !ctx.session.viewAs;
+    const isSec = !ctx.session.viewAs && (await isSecretary(db, ctx.session.sub).catch(() => false));
     // 省力詢問（杜杜龍 2026-12-19）：先讀信箱旗子的版本（一定要在算數字之前讀），和畫面帶來的一樣＝沒變，不碰資料庫。
     const v = await chatVer(db, isSec ? [ctx.session.sub, CHAT_SECRETARY] : [ctx.session.sub]);
     if (v && ctx.url.searchParams.get("v") === v) return { same: true, v };
@@ -262,7 +265,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const f = sp.get("filter");
       const filter: ChatFilter = f === "unread" || f === "read" || f === "old" ? f : "time";
       // 省力詢問（杜杜龍 2026-12-19）：定時更新第一頁時帶上次的版本；我的（和秘書信箱的）旗子都沒變＝清單沒變，直接回「沒變」。
-      const isSecPerson = !sec && !s.viewAs && (await secretaryOf(db)).sub === s.sub;
+      const isSecPerson = !sec && !s.viewAs && (await isSecretary(db, s.sub));
       const v = sp.has("cursor") ? "" : await chatVer(db, sec ? [CHAT_SECRETARY] : isSecPerson ? [act.sub, CHAT_SECRETARY] : [act.sub]);
       if (v && sp.get("v") === v) return { same: true, v };
       // 上線／下線名單在背景同步（每 6 小時最多一次），不用先進好友頁。
@@ -272,7 +275,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const home = await chatHome(db, act, realTab, filter, (sp.get("cursor") ?? "").slice(0, 40), live);
       if (!sec && (await (await import("../core/chat-amg-centers.ts")).amgFirst(ctx.db, act.centerLabel))) home.amgFirst = true;
       // 我就是秘書：最上面那一列換成「秘書信箱」（所有會員寫給秘書的訊息），不是自己和自己聊。
-      if (!sec && home.secretary && !s.viewAs && (await secretaryOf(db)).sub === s.sub) {
+      if (!sec && home.secretary && isSecPerson) {
         delete home.secretary;
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }
@@ -343,7 +346,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, s, act, sec } = await chatAs(ctx);
       const b = await readJson<{ sub?: unknown }>(ctx.req);
       const peer = typeof b.sub === "string" ? b.sub : "";
-      if (!sec && peer === CHAT_SECRETARY && (await secretaryOf(db)).sub === s.sub) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
+      if (!sec && peer === CHAT_SECRETARY && (await isSecretary(db, s.sub))) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
       return { convId: await openConv(db, act, peer, sec ? undefined : await liveOf(ctx, db, act)) };
     },
   ],
@@ -418,11 +421,11 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const [msg] = await withFiles(ctx, [sent.msg], { db, me: act });
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
       const push = (async () => {
-        const target = to === CHAT_SECRETARY ? (await secretaryOf(db)).sub : to;
-        if (!target) return;
-        const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
         const payload = { title: to === CHAT_SECRETARY ? `${me.name}（寫給${CHAT_SECRETARY_NAME}）` : act.name, body: chatPreview(msg!.kind, msg!.body).slice(0, 120), link: `/chat/${id}${to === CHAT_SECRETARY ? "?as=sec" : ""}` };
-        for (const d of results) if ((await sendPush(ctx.env, d, payload)) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+        for (const target of await pushTargets(db, to, s.sub)) {
+          const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
+          for (const d of results) if ((await sendPush(ctx.env, d, payload)) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+        }
       })().catch(() => undefined);
       if (ctx.defer) ctx.defer(push);
       return { msg };
@@ -525,16 +528,19 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { og: await chatLinkOg(chatDb(ctx.env), ctx.url.searchParams.get("u") ?? "", self).catch(() => null) };
     },
   ],
-  // ---------- 後台：指定誰擔任「寰宇總部祕書」（只有杜杜龍；秘書只有一位、可以換人，對話紀錄跟著角色走） ----------
+  // ---------- 後台：指定哪些會員擔任「寰宇總部祕書」（只有杜杜龍；可以多位，共用同一個秘書信箱，杜杜龍 2026-12-21；對話紀錄跟著角色走） ----------
   [
     "GET",
     /^\/admin\/chat-secretary$/,
-    async (ctx): Promise<{ secretary: ChatSecretaryInfo | null }> => {
+    async (ctx): Promise<ChatSecretaries> => {
       requireSuperAdmin(ctx);
-      const sec = await secretaryOf(chatDb(ctx.env));
-      if (!sec.sub) return { secretary: null };
-      const p = await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(sec.sub).first<{ name: string | null; avatar: string | null }>().catch(() => null);
-      return { secretary: { sub: sec.sub, name: p?.name || sec.name || "會員", avatarUrl: p?.avatar || null } };
+      const list = await secretariesOf(chatDb(ctx.env));
+      const out: ChatSecretaryInfo[] = [];
+      for (const x of list) {
+        const p = await ctx.db.prepare("SELECT name, avatar FROM member_profiles WHERE sub = ?").bind(x.sub).first<{ name: string | null; avatar: string | null }>().catch(() => null);
+        out.push({ sub: x.sub, name: p?.name || x.name || "會員", avatarUrl: p?.avatar || null });
+      }
+      return { secretaries: out };
     },
   ],
   [
@@ -542,11 +548,21 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/chat-secretary$/,
     async (ctx) => {
       requireSuperAdmin(ctx);
-      const b = await readJson<{ sub?: unknown; name?: unknown }>(ctx.req);
-      const sub = typeof b.sub === "string" ? b.sub.trim().slice(0, 80) : "";
+      // add＝加一位；remove＝拿掉一位（至少要留一位）。舊的 {sub}＝加一位（相容舊畫面）。
+      const b = await readJson<{ sub?: unknown; add?: unknown; remove?: unknown; name?: unknown }>(ctx.req);
+      const db = chatDb(ctx.env);
+      const list = await secretariesOf(db);
+      const rm = typeof b.remove === "string" ? b.remove : "";
+      if (rm) {
+        if (list.length <= 1) fail(400, "bad_request", "至少要留一位秘書");
+        await setSecretaries(db, list.filter((x) => x.sub !== rm));
+        return { ok: true };
+      }
+      const raw = typeof b.add === "string" ? b.add : typeof b.sub === "string" ? b.sub : "";
+      const sub = raw.trim().slice(0, 80);
       if (!sub || sub.startsWith("@")) fail(400, "bad_request", "請選一位會員");
       const p = await ctx.db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(sub).first<{ name: string | null }>().catch(() => null);
-      await setSecretary(chatDb(ctx.env), sub, (p?.name || (typeof b.name === "string" ? b.name : "")).slice(0, 50));
+      await setSecretaries(db, [...list, { sub, name: (p?.name || (typeof b.name === "string" ? b.name : "")).slice(0, 50) }]);
       return { ok: true };
     },
   ],
