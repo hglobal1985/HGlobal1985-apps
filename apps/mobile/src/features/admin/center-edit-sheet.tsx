@@ -3,7 +3,6 @@ import { centerTitle } from "@/features/format";
 import type { CenterArt } from "@/api/client";
 import { CenterAddressField } from "./center-address-field";
 import { CenterParkingField } from "./center-parking-field";
-import { CenterBroadcastEditor } from "./center-broadcast-editor";
 import { CenterCoverPhotos } from "./center-cover-photos";
 import { CenterScheduleEditor } from "./center-schedule-editor";
 import { CenterNameField } from "./center-name-field";
@@ -14,8 +13,8 @@ import { FormBlock, SettingsBlocks, SpecialRulesBanner } from "@/ui";
 import { isHqCenter } from "@/features/courses/center-list-ids";
 import { centerSpecialRules } from "@/features/special-rules";
 
-/** 中心頁 TopBar「編輯」面板：名稱、地址、中心首頁圖、封面輪播照片、廣播公告（2026-11-21 由 courses-view.tsx 拆出來，只有管理者打開時才下載）。 */
-export function CenterEditSheet({ center, address, addressUrl = "", parking = "", onParkingSaved, onClose, onAddressSaved, onArtChanged, onBroadcastChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; /** 地址的地圖網址（杜杜龍 2026-12-11） */ addressUrl?: string; /** 停車資訊（杜杜龍 2026-12-11） */ parking?: string; onParkingSaved?: () => void; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onBroadcastChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
+/** 中心頁 TopBar「編輯」面板：名稱、地址、中心首頁圖、封面輪播照片（2026-11-21 由 courses-view.tsx 拆出來，只有管理者打開時才下載）。 */
+export function CenterEditSheet({ center, address, addressUrl = "", parking = "", onParkingSaved, onClose, onAddressSaved, onArtChanged, onScheduleChanged, onCoverChanged }: { center: string; address: string; /** 地址的地圖網址（杜杜龍 2026-12-11） */ addressUrl?: string; /** 停車資訊（杜杜龍 2026-12-11） */ parking?: string; onParkingSaved?: () => void; art?: CenterArt | null; onClose: () => void; onAddressSaved: () => void; onArtChanged: () => void; onScheduleChanged: () => void; /** 封面輪播照片或「顯示 EDM」勾選變動後，重新讀取中心頁封面。 */ onCoverChanged: () => void }) {
   const { member } = useSession();
   const admin = isSuperAdmin(member);
   return (
@@ -35,9 +34,6 @@ export function CenterEditSheet({ center, address, addressUrl = "", parking = ""
           </FormBlock>
         ) : null}
         <CenterCoverPhotos center={center} onChanged={() => { onCoverChanged(); onArtChanged(); }} />
-        <FormBlock title="廣播公告">
-          <CenterBroadcastEditor center={center} onChanged={onBroadcastChanged} />
-        </FormBlock>
         {/* 寰宇總部沒有「課表」分頁，不顯示課表管理（杜杜龍 2026-12-09） */}
         {isHqCenter(center) ? null : (
           <FormBlock title="課表管理">

@@ -284,7 +284,7 @@ export function useSession(): Session {
 }
 
 /** 讀取 API 資料：登入狀態改變、資料被異動、或畫面回到前景時自動重新抓取。 */
-/** early：公開資料（公告等）不必等登入狀態載入完成，頁面一開就先抓。 */
+/** early：公開資料不必等登入狀態載入完成，頁面一開就先抓。 */
 export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): { data: T | undefined; error: string | null; loading: boolean; reload: () => void } {
   const { version, member, ready } = useSession();
   const [data, setData] = useState<T | undefined>(() => (path ? peekCache<T>(path) : undefined));

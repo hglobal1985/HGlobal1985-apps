@@ -6,8 +6,6 @@ import { router } from "expo-router";
 import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { api, HQ_UNIT, UNCATEGORIZED, type CourseSummary, type SeriesArt } from "@/api/client";
 import { CoverSheet, HostField, SeriesApplySheet } from "@/features/admin-parts";
-import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
-import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { PageHeader } from "@/features/page-header";
 import { NewCourseSheet } from "@/features/admin-parts";
@@ -63,9 +61,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const cm = useCoverMedia("series", series);
   const [applyOpen, setApplyOpen] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
-  const [bcTick, setBcTick] = useState(0);
   const [boxW, setBoxW] = useState(0);
   const shownTitle = settings.titleOf(series);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
@@ -204,8 +200,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         editing={editing}
         extra={canAdd ? <TopBarButton label={editing ? "完成" : "編輯"} accessibilityLabel={editing ? "完成編輯系列" : "編輯系列"} iconName={editing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setEditing((v) => !v)} /> : undefined}
       />
-      <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={adminEdit && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />} heroFooter={<BroadcastZone flush series={series} title={`${shownTitle}公告`} reloadKey={bcTick} />}>
-        {/* 系列公告緊貼封面下方（杜杜龍 2026-11-21）；課程頁、各中心頁各有自己的公告橫條。 */}
+      <Screen wide header={false} hero={<CenterHero art={art} media={cm.items} stats={stats} title={shownTitle} onEditCover={adminEdit && series !== UNCATEGORIZED ? () => setCoverOpen(true) : undefined} />}>
         <LoginPrompt />
         {error && !data ? <ErrorView message={error} onRetry={reload} /> : null}
         {(loading && !data) || soloCard ? <LoadingView /> : null}
@@ -313,18 +308,11 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
         {canAdd && editing ? <View style={{ height: 64 }} /> : null}
       </Screen>
       {/* 系列封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格）。 */}
-      {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕；2026-12-10 改：預設隱藏，按上方「編輯」才出現）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）；超級管理員另可新增公告（目前這個系列，或首頁公告）。 */}
-      {canAdd && editing ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover"] as const) : []), ...(admin && series !== UNCATEGORIZED ? (["announce"] as const) : [])]} onPick={(k) => (k === "announce" ? setComposeOpen(true) : k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
+      {/* 右下角「＋」（杜杜龍 2026-11-23：除了中心卡，每個頁面都要有新增鈕；2026-12-10 改：預設隱藏，按上方「編輯」才出現）：有新增權限的人可新增教材卡（系列預先選好目前這個系列）。 */}
+      {canAdd && editing ? <AddMaterialFab kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(admin ? (["cover"] as const) : [])]} onPick={(k) => (k === "cover" ? setUploadOpen(true) : setNewOpen(true))} /> : null}
       {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet）。 */}
       {uploadOpen ? <UploadSheet title={`上傳${shownTitle}封面照片`} hint="放進封面輪播相簿（也會出現在相簿頁的系列資料夾）。" kind="series" ownerKey={series} onClose={() => setUploadOpen(false)} onDone={() => undefined} /> : null}
       {newOpen ? <NewCourseSheet onClose={() => setNewOpen(false)} defaultSeries={series !== UNCATEGORIZED ? series : undefined} /> : null}
-      {composeOpen ? (
-        <BroadcastComposer
-          targets={[...(series !== UNCATEGORIZED ? [{ scope: "series" as const, name: series, label: `${shownTitle}系列公告` }] : [])]}
-          onClose={() => setComposeOpen(false)}
-          onDone={() => setBcTick((n) => n + 1)}
-        />
-      ) : null}
       {applyOpen ? <SeriesApplySheet series={series} title={shownTitle} courses={all.filter((x) => !x.isList)} onClose={() => setApplyOpen(false)} /> : null}
       {coverOpen ? (
         <CoverSheet kind="series" series={series} title={shownTitle} edmUrl={art?.edmUrl} onClose={() => setCoverOpen(false)} onChanged={() => (artList.reload(), cm.reload())} />

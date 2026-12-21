@@ -41,6 +41,19 @@ export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen,
 }
 
 /**
+ * 不在上方工具列、由別的按鈕打開的同一個邀請面板（杜杜龍 2026-12-21：首頁短影音右側的「分享」鈕＝串接上方工具列的邀請功能模組）。
+ */
+export function InvitePanel({ title, path, parts, onClose }: { title: string; path: string; parts?: ShareParts; onClose: () => void }) {
+  const numberGate = useMemberNumberGate(refreshMyInvite, INVITE_GATE_TEXT);
+  return (
+    <>
+      <InviteSheet title={title} path={path} parts={parts} onClose={onClose} canBind={async () => !myInvite().needNumber || (await numberGate.check())} />
+      {numberGate.sheet}
+    </>
+  );
+}
+
+/**
  * 中心／系列頁的「邀請」（杜杜龍 2026-12-09 共用元件：照美力之星課程頁的做法）：
  * QR Code 與網址優先用好看的短網址（/339、寰宇總部＝/hq）；面板裡勾選「改用永久網址」＝`fallback`（2026-12-21 改勾選）
  * （例如 /courses?center=中心名稱，短網址改了也永遠有效）。中心、系列頁一律用它，不要自己組網址。

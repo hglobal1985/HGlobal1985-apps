@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { CoverMediaKind, CoverScope } from "@/api/client";
 import { AddMaterialFab, type AddKind } from "@/features/course-edit/add-material-fab";
 import { CenterScheduleSheet, NewCourseSheet } from "@/features/admin-parts";
-import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
 import { canEditCenterArt } from "@/features/courses/center-rights";
 import { useCoverMedia } from "@/features/courses/cover-media";
 import { centerTitle } from "@/features/format";
@@ -18,7 +17,7 @@ import { useSyncExternalStore } from "react";
 /**
  * 右下角綠色「＋」上傳／新增的共用模組（杜杜龍 2026-12-09 永久：全站上傳一律走右下角＋，不再放長條上傳按鈕）。
  * 同一個對象（中心、系列、課程、區塊相簿）不論在哪一頁打開，＋裡面的選項都一樣、都只看使用者的權限：
- * - 中心：`CenterAddFab`（中心頁與相簿頁的中心 EDM／活動相片／課表資料夾共用）＝新增教材卡、上傳EDM、活動相片、上傳課表、新增公告。
+ * - 中心：`CenterAddFab`（中心頁與相簿頁的中心 EDM／活動相片／課表資料夾共用）＝新增教材卡、上傳EDM、活動相片、上傳課表。
  * - 相簿頁：`AlbumAddFab` 依目前開著的資料夾決定（中心→CenterAddFab；系列／課程／區塊→新增教材卡＋上傳檔案；自建相簿→上傳檔案）；
  *   可以新增相簿的畫面（超級管理員；中心底下＝該中心能管相片的人）一律多一個「新增相簿」（杜杜龍 2026-12-09）。
  * - 上傳面板：`UploadSheet`（標題＋說明＋上傳鈕＋關閉），所有「上傳照片」選項共用。
@@ -39,13 +38,13 @@ export function UploadSheet({ title, hint, kind, ownerKey, scope, folder, photos
   );
 }
 
-export type CenterChange = "course" | "edm" | "activity" | "schedule" | "announce";
+export type CenterChange = "course" | "edm" | "activity" | "schedule";
 /** 這個人在這個中心的＋能看到哪些選項（中心頁、相簿頁共用同一個判斷）。 */
 export function useCenterAddKinds(center: string): AddKind[] {
   const { member } = useSession();
   const canArt = canEditCenterArt(member, center);
   // 寰宇總部沒有「課表」分頁（杜杜龍 2026-12-09），＋也不列「上傳課表」。
-  const art: AddKind[] = isHqCenter(center) ? ["photos", "activity", "announce"] : ["photos", "activity", "schedule", "announce"];
+  const art: AddKind[] = isHqCenter(center) ? ["photos", "activity"] : ["photos", "activity", "schedule"];
   return [...(canCreateCourse(member) ? (["course"] as const) : []), ...(canArt ? art : [])];
 }
 
@@ -70,7 +69,6 @@ function CenterAddSheets({ center, open, onClose, onChanged }: { center: string;
   return (
     <>
       {open === "course" ? <NewCourseSheet onClose={() => setOpen(null)} defaultCenter={center} /> : null}
-      {open === "announce" ? <BroadcastComposer targets={[{ scope: "center", name: center, label: `${name}公告` }]} onClose={() => setOpen(null)} onDone={() => done("announce")} /> : null}
       {open === "schedule" ? <CenterScheduleSheet center={center} onClose={() => setOpen(null)} onChanged={() => done("schedule")} /> : null}
       {open === "photos" ? (
         <UploadSheet title={`上傳${name}EDM`} hint="上傳的照片與短片會放進「EDM」分頁（和封面輪播照片分開存放；本中心各課程的 EDM 也會自動集中在這裡）；封面是否一起輪播 EDM，到右上角「編輯」的「封面輪播照片」設定（預設會）。" kind="center" scope="edm" label="上傳EDM" ownerKey={center} onClose={() => setOpen(null)} onDone={() => done("edm")} />

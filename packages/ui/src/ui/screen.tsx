@@ -84,7 +84,7 @@ export function Screen({
   stageCollapse?: { full: number; min: number };
   /** 頁面最上方的滿版封面（例如中心頁、系列頁的照片）：放在捲動內容最前面、跟著頁面一起上下捲動（杜杜龍 2026-12-06 永久：不再縮小、不再釘住）。 */
   hero?: ReactNode;
-  /** 接在 hero 正下方的區塊（例如中心頁、系列頁的黃色公告列），同樣跟著捲動。 */
+  /** 接在 hero 正下方的區塊，同樣跟著捲動。 */
   heroFooter?: ReactNode;
   /** 同 hero：任意滿版區塊（例如課程頁的影片／EDM 舞台）放在捲動內容最前面、跟著頁面一起捲動。 */
   lead?: ReactNode;

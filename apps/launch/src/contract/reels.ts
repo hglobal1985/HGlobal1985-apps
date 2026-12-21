@@ -46,7 +46,7 @@ export type ReelItem = {
   /** 課程頁網址（看完整版）。 */
   href: string;
 };
-export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number };
+export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number; /** 每幾支穿插一組四格（0＝不穿插）與輪流方式（後台設定）。 */ gridEvery: number; gridMode: number };
 
 /** 穿插的四格：為你推薦（課程／系列／清單）。 */
 export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; imageUrl: string | null; href: string; subscribed: boolean };

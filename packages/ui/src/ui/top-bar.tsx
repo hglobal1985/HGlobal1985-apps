@@ -104,10 +104,10 @@ export function TopBarShadow() {
   );
 }
 
-/** 上方工具列右側的按鈕（圖示＋文字）：「編輯」「分享」等都用它，字型與間距永遠一樣。tone＝accent（綠色，例如編輯）或 text（一般文字色，例如分享）。 */
-export function TopBarButton({ label, icon, iconName, onPress, tone = "accent", accessibilityLabel }: { label: string; icon?: ReactNode; iconName?: React.ComponentProps<typeof Ionicons>["name"]; onPress: () => void; tone?: "accent" | "text"; accessibilityLabel?: string }) {
+/** 上方工具列右側的按鈕（圖示＋文字）：「編輯」「分享」等都用它，字型與間距永遠一樣。tone＝accent（綠色，例如編輯）、text（一般文字色，例如分享）或 white（白色：疊在黑色影片上的透明工具列，例如首頁短影音，杜杜龍 2026-12-21）。 */
+export function TopBarButton({ label, icon, iconName, onPress, tone = "accent", accessibilityLabel }: { label: string; icon?: ReactNode; iconName?: React.ComponentProps<typeof Ionicons>["name"]; onPress: () => void; tone?: "accent" | "text" | "white"; accessibilityLabel?: string }) {
   const { c } = useTheme();
-  const color = tone === "accent" ? c.accent : c.text;
+  const color = tone === "white" ? "#FFFFFF" : tone === "accent" ? c.accent : c.text;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={8} style={styles.btn}>
       {icon ?? (iconName ? <Ionicons name={iconName} size={22} color={color} /> : null)}

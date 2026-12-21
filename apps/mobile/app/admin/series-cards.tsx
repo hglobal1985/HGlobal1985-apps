@@ -58,7 +58,7 @@ export default function SeriesCardsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="caption" tone="muted">
-        點一列打開系列頁，按右上角「編輯」管理標題、主辦單位、排序、公告；按「封面」直接改 EDM 封面圖與輪播相簿。只有一張卡的系列，首頁會直接打開那張卡，要從這裡進來管理。
+        點一列打開系列頁，按右上角「編輯」管理標題、主辦單位、排序；按「封面」直接改 EDM 封面圖與輪播相簿。只有一張卡的系列，首頁會直接打開那張卡，要從這裡進來管理。
       </AppText>
       <SegmentTabs options={[{ key: "all" as const, label: `全部（${rows.length}）` }, { key: "solo" as const, label: `只有一張卡（${solo}）` }]} value={filter} onChange={setFilter} />
       {shown.length ? (

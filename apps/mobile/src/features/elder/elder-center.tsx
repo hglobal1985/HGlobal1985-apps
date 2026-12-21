@@ -19,7 +19,19 @@ import { CENTER_TAB_DEFAULT_LABEL, centerTabsFor, normalizeCenterTabs, type Cent
 import { space } from "@/theme/tokens";
 import { AppText } from "@/ui";
 import { ElderBlockHeader } from "./elder-course";
-import { useElderBroadcastBlock, type ElderBlock } from "./elder-broadcast";
+
+/** 至尊模式的區塊（中心卡用的形狀；原本放在公告檔，公告功能 2026-12-21 移除後搬到這裡）。 */
+type ElderBlock = {
+  key: string;
+  title: string;
+  sub?: string;
+  body: () => import("react").ReactNode;
+  tone?: "yellow";
+  badge?: number;
+  subOneLine?: boolean;
+  titleFit?: boolean;
+  onOpen?: () => void;
+};
 
 /**
  * 至尊模式進入「中心卡」之後（杜杜龍 2026-11-24）：超派模式中心頁的四個分頁「EDM／課表／重播／列表」，
@@ -38,12 +50,10 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   const address = info.data?.[centerKeyOf(center)];
   const addrUrl = useApi<Record<string, string>>(member ? "/center-address-url" : null).data?.[centerKeyOf(center)];
   const park = useApi<Record<string, string>>(member ? "/center-parking" : null).data?.[centerKeyOf(center)]; // 停車資訊（杜杜龍 2026-12-11）
-  // 封面輪播＋訂閱鈕＋點閱數（杜杜龍 2026-11-24）：與超派模式中心頁同一個 CenterHero、同一個封面統計（進來點閱 +1、訂閱後收新課表與公告通知）。
+  // 封面輪播＋訂閱鈕＋點閱數（杜杜龍 2026-11-24）：與超派模式中心頁同一個 CenterHero、同一個封面統計（進來點閱 +1、訂閱後收新課表通知）。
   const centerArt = useApi<CenterArt[]>("/center-art");
   const art = centerArt.data?.find((a) => a.centerKey === centerKeyOf(center) || a.center === center);
   const stats = useCoverStats("center", center, `/courses?center=${encodeURIComponent(center)}`);
-  // 公告（杜杜龍 2026-11-24）：黃色區塊排第一個，有未讀時右邊是紅色數字氣球；展開＝全部公告的完整內容並標為已讀。
-  const announce = useElderBroadcastBlock({ center, label: centerTitle(center) });
   const cardIds = centerListIds(courses, center); // 有勾指導單位的卡（課程卡、清單卡）不列（杜杜龍 2026-12-08：列表、檔案都不列）
   const hasFiles = useHasFiles(cardIds, courses);
   const hasAmway = useHasAmway(cardIds); // 「安麗行動大學」分類（杜杜龍 2026-12-11）
@@ -77,7 +87,6 @@ export function ElderCenterPage({ center, courses, renderCourses }: { center: st
   };
   const tabs = centerTabsFor(normalizeCenterTabs(config.centerTabs), isHqCenter(center)); // 寰宇總部只留 EDM、相簿（杜杜龍 2026-12-09）
   const blocks: ElderBlock[] = [
-    ...(announce ? [announce] : []),
     // 自訂名稱：有改過才換（「列表」的預設名稱在至尊模式仍是「列表」，因為「重播」是上面那條課程列）。
     ...tabs.flatMap((t) => byKey[t.key].map((b) => (b.key === t.key && t.key !== "traffic" && t.label !== CENTER_TAB_DEFAULT_LABEL[t.key] ? { ...b, title: t.label } : b))),
   ];

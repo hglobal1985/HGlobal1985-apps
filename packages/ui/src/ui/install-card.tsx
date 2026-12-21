@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", gap: space.sm, borderWidth: 2, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md, minHeight: minTouch },
   title: { color: RED, fontWeight: "800", fontSize: 15, lineHeight: 22 },
   btn: { minHeight: minTouch, paddingHorizontal: 14, borderRadius: 14, backgroundColor: RED, alignItems: "center", justifyContent: "center" },
-  // 與首頁公告跑馬燈的 ✕ 同尺寸、同粗細、同位置（ticker.tsx）。
+  // ✕ 的尺寸、粗細、位置（原本和已移除的首頁公告跑馬燈一致）。
   swipe: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, borderWidth: 3, borderRadius: 999, minHeight: minTouch + 8, paddingHorizontal: space.lg, paddingVertical: space.xs, alignSelf: "center", marginTop: space.xs },
   line: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
   lineItem: { flex: 1, flexDirection: "row", alignItems: "center" },

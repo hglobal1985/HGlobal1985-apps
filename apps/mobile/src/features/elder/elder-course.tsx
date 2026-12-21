@@ -93,7 +93,7 @@ export function ElderBlockHeader({ title, sub, on, active, onPress, tone, badge,
   );
 }
 
-/** 公告黃色（與超派公告橫條 broadcast-band.tsx 同一組顏色）；展開時加深。 */
+/** 黃色區塊（原本給公告用，公告 2026-12-21 移除後保留給區塊標題 tone="yellow"）；展開時加深。 */
 const YELLOW = {
   light: { bg: "#FFD43B", fg: "#5A3B00", hotBg: "#E0A800", hotFg: "#2A1D00" },
   dark: { bg: "#F5C518", fg: "#2A1D00", hotBg: "#C99A00", hotFg: "#1A1200" },
@@ -207,7 +207,6 @@ export function ElderCourse({
   player,
   hideCover,
   cover,
-  announce,
   playingId,
   onPlay,
   action,
@@ -231,8 +230,6 @@ export function ElderCourse({
   hideCover?: boolean;
   /** 介紹頁的封面（EDM）。 */
   cover: ReactNode;
-  /** 主辦中心與所屬系列的公告（介紹頁最上面；和超派模式課程頁同一條）。 */
-  announce?: ReactNode;
   playingId: string | null;
   onPlay: (id: string) => void;
   /** 報名／審核中按鈕（沒有為 null）。 */
@@ -280,8 +277,7 @@ export function ElderCourse({
     <View style={{ flex: 1 }}>
       {/* 播放器／封面跟著頁面一起上下捲動，不縮小、不釘住（杜杜龍 2026-12-06 永久）。 */}
       <Screen header={false} footer={tab === "intro" ? action : null} lead={player ?? (hideCover ? undefined : cover)}>
-        {/* 課程卡首頁（杜杜龍 2026-11-24：與中心卡統一）：最上面封面（含訂閱鈕、點閱數；正在播放時上方已是播放器，不再放封面）→ 公告黃色區塊 → 上課／介紹。 */}
-        {announce}
+        {/* 課程卡首頁（杜杜龍 2026-11-24：與中心卡統一）：最上面封面（含訂閱鈕、點閱數；正在播放時上方已是播放器，不再放封面）→ 上課／介紹。 */}
         <View style={[styles.tabs, { backgroundColor: c.surfaceMuted }]} accessibilityRole="tablist">
           {(
             [

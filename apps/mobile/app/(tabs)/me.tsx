@@ -15,7 +15,7 @@ import { MODE_PROFILES, useModeProfile } from "@/lib/app-mode";
 import { askSwitchToMaker, switchToElder } from "@/features/elder/mode-actions";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
-import { GuestGate, AppText, Button, Card, ListRow, LoadingView, NoticeBox, SandboxBanner, Screen, Section } from "@/ui";
+import { GuestGate, AppText, BrandTitle, Button, Card, ListRow, LoadingView, NoticeBox, SandboxBanner, Screen, Section } from "@/ui";
 
 /**
  * 頁尾：與寰宇中央會員網站的頁尾相同（淡色小字：左邊「隱私權政策」連結、右邊設計者署名）。
@@ -90,6 +90,8 @@ export default function MeScreen() {
   return (
     <Screen>
       {gate.element}
+      {/* 寰宇 logo＋標題動畫（杜杜龍 2026-12-21：首頁改成短影音後，這個共用元件搬到設定頁最上方；沒登入時登入面板裡已經有一份，不重複）。 */}
+      {member ? <View style={{ alignItems: "center", paddingVertical: 8 }}><BrandTitle /></View> : null}
       {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
       {!ready ? <LoadingView /> : null}
       {/* 個人資訊卡（頭像、名字、獎銜、職務）、我的最愛、報名紀錄已移到底部選單「我」（杜杜龍 2026-12-07），設定頁只留管理與帳號。 */}

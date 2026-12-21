@@ -25,7 +25,7 @@ export type FeatureKey =
   | "manageSection"
   /** 課程頁管理員的「編輯」模式。 */
   | "adminEdit"
-  /** 右下角「＋新增」浮動鈕（新增教材、課程、公告…）。 */
+  /** 右下角「＋新增」浮動鈕（新增教材、課程…）。 */
   | "addButton"
   /** 學習中頁的「系列」篩選（杜杜龍 2026-11-24：至尊模式拿掉）。 */
   | "seriesFilter"
@@ -46,7 +46,7 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; where: string; wh
   seriesFilter: { label: "系列篩選", where: "學習中頁的「系列」篩選", why: "大字版面放不下，至尊版用一欄清單" },
   manageSection: { label: "管理功能", where: "設定頁的管理區（所有管理功能頁）", why: "管理工作留在超派版做" },
   adminEdit: { label: "編輯模式", where: "課程頁管理員的「編輯」", why: "管理工作留在超派版做" },
-  addButton: { label: "右下角＋新增", where: "新增教材、課程、公告的浮動鈕", why: "管理工作留在超派版做" },
+  addButton: { label: "右下角＋新增", where: "新增教材、課程的浮動鈕", why: "管理工作留在超派版做" },
   deleteAccount: { label: "刪除帳號", where: "帳號頁的「刪除帳號」鈕", why: "杜杜龍 2026-11-24 指定至尊版移除（避免長輩誤按）" },
 };
 
@@ -59,8 +59,6 @@ export type ModeProfile = {
   name: string;
   /** 底部主選單要顯示的分頁（依序）。 */
   tabs: TabKey[];
-  /** 首頁：voice＝大搜尋框＋大麥克風；classic＝原本的首頁。 */
-  home: "voice" | "classic";
   /** 課程分頁：bigList＝大字課程清單；classic＝寰宇大學。 */
   courses: "bigList" | "classic";
   /** 課程頁：twoTabs＝上課／介紹兩頁；classic＝原本的課程頁。 */
@@ -89,7 +87,6 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     name: "至尊",
     // 主選單順序兩個模式一樣（杜杜龍 2026-12-18）：首頁、搜尋、課程、聊天、我、設定；模式切換鍵已移進「設定」。
     tabs: ["home", "search", "courses", "notices", "learning", "settings"],
-    home: "voice",
     courses: "bigList",
     coursePage: "twoTabs",
     bigNav: true,
@@ -109,7 +106,6 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     key: "super",
     name: "超派",
     tabs: ["home", "search", "courses", "notices", "learning", "settings"],
-    home: "classic",
     courses: "classic",
     coursePage: "classic",
     bigNav: false,

@@ -28,6 +28,8 @@ function NumRow({ title, hint, unit, value, onChange }: { title: string; hint: s
 
 type Draft = Record<keyof ReelsSettings, string>;
 const toDraft = (s: ReelsSettings): Draft => Object.fromEntries(REELS_SETTING_DEFS.map((d) => [d.key, String(s[d.key])])) as Draft;
+/** 四格卡片的出現方式（對應 gridMode 1～4）。 */
+const GRID_MODES = ["輪流（為你推薦 → 課表＋EDM）", "隨機", "只出現「為你推薦」", "只出現「課表＋EDM」"];
 
 /**
  * 設定 › 全站設定 › 同頻空間演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：

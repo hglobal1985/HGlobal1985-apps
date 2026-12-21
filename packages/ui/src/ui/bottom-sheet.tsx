@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
 
 /**
  * 上拉面板裡的清單捲動區：高度依內容自動調整（內容少就矮、多就長高），最高到螢幕高度的 62%，超過才捲動；寬度不變（杜杜龍 2026-11-17）。
- * 系列梯次、課程章節、廣播公告等所有上拉清單都用它，不要再寫固定的 maxHeight。
+ * 系列梯次、課程章節等所有上拉清單都用它，不要再寫固定的 maxHeight。
  */
 export function SheetScroll({ children, gap = 0 }: { children: ReactNode; gap?: number }) {
   const { height } = useWindowDimensions();

@@ -8,7 +8,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, dimStyle } from "@/ui";
 
-export type AddKind = "course" | "list" | "schedule" | "announce" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "person" | "link" | "folder";
+export type AddKind = "course" | "list" | "schedule" | "photos" | "activity" | "material" | "upload" | "cover" | "recipe" | "album" | "person" | "link" | "folder";
 
 const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.ComponentProps<typeof Ionicons>["name"] }[] = [
   // 杜杜龍 2026-11-20：只剩一種「教材卡」（不再分清單卡／課程卡）。
@@ -35,8 +35,6 @@ const OPTIONS: { key: AddKind; label: string; sub?: string; icon: React.Componen
   { key: "folder", label: "新增資料夾", icon: "folder-outline" },
   // 中心頁才有（杜杜龍 2026-11-21）：有權限的人直接上傳這個中心的月課表。
   { key: "schedule", label: "上傳課表", icon: "calendar-outline" },
-  // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心；其他頁面由超級管理員選「目前的系列／中心」或「首頁公告」。
-  { key: "announce", label: "新增公告", icon: "megaphone-outline" },
 ];
 
 /**

@@ -373,7 +373,7 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
   const submit = async () => {
     const { guidanceHq, ...rest } = f;
     const body: Record<string, unknown> = { ...rest };
-    if (isHq && !seriesGuidance) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）：勾了這門課不顯示黃色「公告」列
+    if (isHq && !seriesGuidance) body.guidanceUnit = guidanceHq ? HQ_UNIT : ""; // 指導單位寰宇總部（杜杜龍 2026-12-04 恢復）
     if (!isHq || seriesHost) delete body.hostUnit; // 中心的人不能改主辦中心；系列已設定的也不送
     if (!isHq) delete body.blockPhotos;
     if (await save(body)) onClose();
@@ -387,7 +387,7 @@ function AdvancedSheet({ course, onClose, onSaved }: SheetProps) {
           <AppText variant="caption" tone="muted">
             {seriesGuidance
               ? `已由「${course.series}」系列統一設定，這裡不能改；要改請到系列頁的設定（整個系列的指導單位）。`
-              : "勾選後，這門課的頁面不會出現黃色「公告」列。"}
+              : "勾選後，這門課算寰宇總部指導的課程（各中心頁不列出）。"}
           </AppText>
         </>
       ) : null}
