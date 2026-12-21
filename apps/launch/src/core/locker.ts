@@ -12,7 +12,7 @@ import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
 import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
-import { lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
+import { lookupAfterMeeting, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
 import { ImportError, streamToR2 } from "../material-files.ts";
@@ -186,6 +186,7 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): 
   const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
   // 自訂權限用的身分（杜杜龍 2026-12-17）：所屬中心、符合哪些獎銜門檻。
   const viewer: LockerViewer | null = s ? { sub: s.sub, centers: s.center ? [...new Set([centerKey(s.center.label), centerKey(s.center.key)])] : [], ranks: [...elig].filter(([, ok]) => ok).map(([c]) => c) } : null;
+  const rel = viewer ? await ownerRelations(ctx, viewer, rows.map((r) => r.owner_sub).filter((o) => o !== FM_OWNER && o !== viewer.sub)) : new Map<string, LockerViewer>();
   for (const r of rows) {
     // 檔案總管（杜杜龍 2026-12-19）：沒有「主人」；管理員（超級管理員或被開放「檔案總管管理」的人）＝全部看得到、可以改，
     // 寰宇白金以上看到「寰宇白金以上」以內，其他人只看到「公開」；「全部會員」「自訂」另外照條件（canSeeRow）。
@@ -199,7 +200,35 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): 
       continue;
     }
     const tier = platinum ? LOCKER_TIER.platinum : team.has(r.owner_sub) ? LOCKER_TIER.team : LOCKER_TIER.everyone;
-    out.set(r.owner_sub, { view: true, edit: superAdmin, manage: superAdmin, reason: s ? "" : "登入後可以看到更多", tier, viewer });
+    out.set(r.owner_sub, { view: true, edit: superAdmin, manage: superAdmin, reason: s ? "" : "登入後可以看到更多", tier, viewer: rel.get(r.owner_sub) ?? viewer });
+  }
+  return out;
+}
+/**
+ * 「自訂」的「相同中心／相同會後會小組」（杜杜龍 2026-12-21）：看的人和每個主人是不是同中心、同小組。
+ * 只有主人真的有用到這兩項的檔案或資料夾時才問中央（中央查詢有 10 分鐘記憶），一般瀏覽不多花時間。
+ */
+async function ownerRelations(ctx: Ctx, viewer: LockerViewer, owners: string[]): Promise<Map<string, LockerViewer>> {
+  const out = new Map<string, LockerViewer>();
+  const ids = [...new Set(owners)].slice(0, 100);
+  if (!ids.length) return out;
+  const marks = ids.map(() => "?").join(",");
+  const like = `level = 'custom' AND (level_rule LIKE '%"sameCenter":true%' OR level_rule LIKE '%"sameAmg":true%')`;
+  const { results } = await ctx.db
+    .prepare(`SELECT DISTINCT owner_sub FROM locker_items WHERE owner_sub IN (${marks}) AND ${like} UNION SELECT DISTINCT owner_sub FROM locker_folders WHERE owner_sub IN (${marks}) AND ${like}`)
+    .bind(...ids, ...ids)
+    .all<{ owner_sub: string }>()
+    .catch(() => ({ results: [] as { owner_sub: string }[] }));
+  const need = results.map((r) => r.owner_sub);
+  if (!need.length) return out;
+  const secret = ctx.env.CENTRAL_SERVICE_SECRET;
+  const norm = (v: string | null | undefined) => (v ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+  const [centers, amg] = await Promise.all([lookupCenterLabels(secret, need).catch(() => new Map<string, string>()), lookupAfterMeeting(secret, [viewer.sub, ...need]).catch(() => new Map<string, string | null>())]);
+  const mine = norm(amg.get(viewer.sub));
+  for (const o of need) {
+    const oc = centers.get(o);
+    const og = norm(amg.get(o));
+    out.set(o, { ...viewer, sameCenter: !!oc && viewer.centers.includes(centerKey(oc)), sameAmg: !!mine && mine === og });
   }
   return out;
 }

@@ -43,3 +43,14 @@ test("LINE 卡片不提供「自訂」，說明文字", () => {
   assert.equal(lockerRuleText({}), "還沒有指定任何人（只有自己）");
   assert.equal(lockerRuleText({ members: true, minRank: "P", people: [{ sub: "a", name: "甲" }] }, () => "白金"), "所有會員、白金以上、指定 1 位會員");
 });
+
+test("自訂：相同中心／相同會後會小組（杜杜龍 2026-12-21）照看的人和主人的關係判斷", () => {
+  const who = { sub: "v", centers: ["新竹"], ranks: [] };
+  assert.deepEqual(cleanLockerRule({ sameCenter: true, sameAmg: "x" }), { sameCenter: true });
+  assert.equal(ruleAllows({ sameCenter: true }, who), false);
+  assert.equal(ruleAllows({ sameCenter: true }, { ...who, sameCenter: true }), true);
+  assert.equal(ruleAllows({ sameAmg: true }, { ...who, sameCenter: true }), false);
+  assert.equal(ruleAllows({ sameAmg: true }, { ...who, sameAmg: true }), true);
+  assert.equal(ruleAllows({ sameAmg: true }, null), false);
+  assert.equal(lockerRuleText({ sameCenter: true, sameAmg: true }), "相同中心、相同會後會小組");
+});

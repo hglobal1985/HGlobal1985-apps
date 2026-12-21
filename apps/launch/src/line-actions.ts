@@ -12,7 +12,7 @@ import { centerShareMessage } from "./contract/ui-config.ts";
 import { deleteItems } from "./core/locker.ts";
 import { lockerCodeOf } from "./core/locker-code.ts";
 import { ensureShareNos } from "./core/locker-share-no.ts";
-import { LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, lockerLevelLabels, toLevel, type LockerLevel } from "./contract/locker.ts";
+import { LOCKER_LEVEL_EMOJI, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, lockerLevelLabels, toLevel, type LockerLevel } from "./contract/locker.ts";
 import type { Rights } from "./core/course-admin.ts";
 import type { Session } from "./core/base.ts";
 import { publishEdm, publishSchedule, undoEdm, undoSchedule, type EdmUndo, type ScheduleUndo } from "./core/center-publish.ts";
@@ -187,7 +187,7 @@ export function cardMessage(alt: string, lines: string[], buttons: Btn[]): LineM
 }
 
 /** 「誰看得到」選項前面的小圖示（LINE 卡片用表情符號）。 */
-const LEVEL_EMOJI: Record<LockerLevel, string> = { public: "🌏", link: "🔗", team: "👥", platinum: "🎖️", private: "🔒", custom: "🔑" };
+const LEVEL_EMOJI = LOCKER_LEVEL_EMOJI; // 和 App 共用同一份（contract/locker.ts）
 type LevelLabels = Record<LockerLevel, { title: string; sub: string; short: string; icon: string }>;
 /** 五種權限的名稱（套用「設定 › 誰看得到的名稱」的自訂名稱，杜杜龍 2026-12-16）。 */
 export async function levelLabelsOf(db: D1Database): Promise<LevelLabels> {
