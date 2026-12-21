@@ -216,3 +216,5 @@
 - 點標籤＝旁邊冒出綠色「去看看」小膠囊（和點人名的「認識他」同一個 `AskChip`），再按膠囊才前往該標籤的檔案頁（`/files?brand=編號`）。
 - 資料：`GET /files/course-tags/:課程編號` 一次回整門課 `{ 教材編號: [{id,name}] }`（每列共用同一個 `useApi` 快取）。
 - 其他地方要顯示「小標籤＋去看看」一律用 `TagLine`，不要另寫。
+- （2026-12-21 再修）「去看看」浮在標籤右邊、不推擠旁邊的字：用共用的 `AskChipOver`（`packages/ui/src/ui/ask-chip.tsx`），課程清單的「認識他」也改用它，兩邊同一份樣式。
+- 貼標籤面板按儲存後呼叫 `tagsChanged()`，畫面上的 `TagLine` 小標籤（`useTagsChanged`）立刻重新讀取，不用重新整理。

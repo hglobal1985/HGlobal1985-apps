@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
 import { useEffect, useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 
 /**
@@ -37,5 +37,18 @@ export function AskChip({ icon, label, a11y, onPress }: { icon: ComponentProps<t
       <Ionicons name={icon} size={14} color={c.textOnAccent} />
       <Text numberOfLines={1} style={{ color: c.textOnAccent, fontWeight: "800", fontSize: 13 }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/**
+ * 浮在名稱右邊的確認小膠囊（杜杜龍 2026-12-21「要浮動在文字之上，不要推擠附近的文字」）：
+ * 放在名稱外層 `<View style={{ position: "relative" }}>` 裡，名稱後面接 `{open ? <AskChipOver …/> : null}`；不佔排版位置。
+ * 「認識他」、標籤的「去看看」都用這一個，不要另寫浮動樣式。
+ */
+export function AskChipOver(props: Parameters<typeof AskChip>[0]) {
+  return (
+    <View style={{ position: "absolute", left: "100%", top: 0, bottom: 0, marginLeft: 4, justifyContent: "center", zIndex: 3 }}>
+      <AskChip {...props} />
+    </View>
   );
 }

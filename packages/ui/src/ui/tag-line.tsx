@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
-import { AskChip, useAskChip } from "./ask-chip";
+import { AskChipOver, useAskChip } from "./ask-chip";
+import { useEffect } from "react";
+
+/** 標籤改過了（存檔後呼叫），畫面上的小標籤立刻重新讀取（杜杜龍 2026-12-21「存檔後要立即顯示」）。 */
+const tagSubs = new Set<() => void>();
+export const tagsChanged = () => tagSubs.forEach((f) => f());
+export function useTagsChanged(f: () => void) {
+  useEffect(() => {
+    tagSubs.add(f);
+    return () => void tagSubs.delete(f);
+  }, [f]);
+}
 
 /** 標籤名稱超過 max 個字，第 max+1 個字起改成「…」（杜杜龍 2026-12-21：四個中文字）。 */
 export const shortTag = (name: string, max = 4) => {
@@ -22,7 +33,7 @@ export function TagLine({ tags, onGo, max = 4, label = "去看看" }: { tags: { 
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 2, marginTop: 2 }}>
       {tags.map((t) => (
-        <View key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <View key={t.id} style={{ position: "relative", zIndex: sel === t.id ? 3 : 1 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`標籤 ${t.name}`}
@@ -37,7 +48,7 @@ export function TagLine({ tags, onGo, max = 4, label = "去看看" }: { tags: { 
           >
             <Text numberOfLines={1} style={{ fontSize: 10, lineHeight: 14, color: c.textMuted, fontWeight: "600" }}>#{shortTag(t.name, max)}</Text>
           </Pressable>
-          {ask.open && sel === t.id ? <AskChip icon="pricetag-outline" label={label} a11y={`${label}：${t.name}`} onPress={() => { ask.close(); onGo(t.id); }} /> : null}
+          {ask.open && sel === t.id ? <AskChipOver icon="pricetag-outline" label={label} a11y={`${label}：${t.name}`} onPress={() => { ask.close(); onGo(t.id); }} /> : null}
         </View>
       ))}
     </View>

@@ -12,6 +12,7 @@ import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { SuggestField, SuggestList } from "@/features/admin/suggest-input";
 import { isSuperAdmin } from "@/lib/roles";
+import { tagsChanged } from "@/ui/tag-line";
 import { useSession } from "@/state/session";
 import { uploadLibraryFiles, uploadSummary, type FileUploadStep } from "./file-upload";
 
@@ -151,6 +152,7 @@ export function BrandSheet({ title, brands, initial, hint, onSave, onClose, sour
     setError(null);
     try {
       await onSave(ids);
+      tagsChanged();
       onClose();
     } catch (e) {
       setError((e as Error).message);
