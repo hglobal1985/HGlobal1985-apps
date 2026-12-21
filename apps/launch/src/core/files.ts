@@ -920,19 +920,28 @@ export { FILE_AUD_LABEL };
  * 排程每 10 分鐘跑一次（掃描課程檔案之後），改過才寫。
  */
 export async function syncCourseFileAud(db: D1Database): Promise<number> {
+  // 每一筆＝一個檔案在一堂課：lv 2＝所有人、1＝會員（沒獎銜限制）、3＝要某個獎銜以上（杜杜龍 2026-12-21 選「跟課程頁完全一樣」）、0＝沒上架。
   const { results } = await db
     .prepare(
-      `SELECT u.item_id AS id, m.aud AS cur, MAX(CASE WHEN c.status != 'published' THEN 0 WHEN c.view_scope IN ('all', 'link_guest') AND COALESCE(c.min_rank_code, 'none') IN ('none', '') THEN 2 ELSE 1 END) AS lv
-       FROM file_uses u JOIN courses c ON c.id = u.course_id JOIN file_meta m ON m.item_id = u.item_id GROUP BY u.item_id, m.aud`,
+      `SELECT u.item_id AS id, m.aud AS cur, i.level_rule AS curRule, COALESCE(c.min_rank_code, 'none') AS rk,
+         CASE WHEN c.status != 'published' THEN 0 WHEN COALESCE(c.min_rank_code, 'none') NOT IN ('none', '') THEN 3 WHEN c.view_scope IN ('all', 'link_guest') THEN 2 ELSE 1 END AS lv
+       FROM file_uses u JOIN courses c ON c.id = u.course_id JOIN file_meta m ON m.item_id = u.item_id JOIN locker_items i ON i.id = u.item_id`,
     )
-    .all<{ id: string; cur: FileAud; lv: number }>();
-  const stmts: D1PreparedStatement[] = [];
+    .all<{ id: string; cur: FileAud; curRule: string | null; rk: string; lv: number }>();
+  const best = new Map<string, { cur: FileAud; curRule: string | null; lv: number; rk: string }>();
+  const rank = (lv: number) => (lv === 2 ? 4 : lv === 1 ? 3 : lv === 3 ? 2 : 1); // 越大越寬
   for (const r of results) {
-    const aud: FileAud = r.lv === 2 ? "public" : r.lv === 1 ? "members" : "admin";
-    if (aud === r.cur) continue;
-    const lv = fileLevelOf(aud);
-    stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(aud, r.id));
-    stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ? WHERE id = ?").bind(lv.level, lv.rule ? JSON.stringify(lv.rule) : null, r.id));
+    const b = best.get(r.id);
+    if (!b || rank(r.lv) > rank(b.lv)) best.set(r.id, { cur: r.cur, curRule: r.curRule, lv: r.lv, rk: r.rk });
+  }
+  const stmts: D1PreparedStatement[] = [];
+  for (const [id, b] of best) {
+    const aud: FileAud = b.lv === 2 ? "public" : b.lv === 1 ? "members" : b.lv === 3 ? "custom" : "admin";
+    const lv = b.lv === 3 ? { level: "custom", rule: { minRank: b.rk } as LockerRule } : fileLevelOf(aud);
+    const rule = lv.rule ? JSON.stringify(lv.rule) : null;
+    if (aud === b.cur && (rule ?? null) === (b.curRule ?? null)) continue;
+    stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(aud, id));
+    stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ? WHERE id = ?").bind(lv.level, rule, id));
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   return stmts.length / 2;
