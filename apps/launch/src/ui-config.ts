@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, SHARE_TYPE_KEYS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig } from "./contract.ts";
+import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, SHARE_TYPE_KEYS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig, cleanEmoji } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -77,10 +77,8 @@ export function normalizeShare(raw: unknown): ShareSettings {
     shareTypes: Object.fromEntries(
       SHARE_TYPE_KEYS.map((k) => {
         const v = ((r.shareTypes && typeof r.shareTypes === "object" ? (r.shareTypes as Record<string, unknown>)[k] : null) ?? {}) as Record<string, unknown>;
-        const emoji = typeof v.emoji === "string" ? v.emoji.trim().slice(0, 8) : "";
         // 圖示只能是 emoji（杜杜龍 2026-12-21）：不能有一般文字、數字、英文
-        const okEmoji = emoji && /\p{Extended_Pictographic}/u.test(emoji) && !/[\p{L}\p{N}]/u.test(emoji.replace(/[\u{1F1E6}-\u{1F1FF}]/gu, ""));
-        return [k, { label: str(v.label, d.shareTypes[k].label, 8), emoji: okEmoji ? emoji : d.shareTypes[k].emoji }];
+        return [k, { label: str(v.label, d.shareTypes[k].label, 8), emoji: cleanEmoji(v.emoji) || d.shareTypes[k].emoji }];
       }),
     ) as ShareSettings["shareTypes"],
     centerShareLine: (() => {

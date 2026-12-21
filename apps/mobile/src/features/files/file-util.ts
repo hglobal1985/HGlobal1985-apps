@@ -1,4 +1,4 @@
-import { fileBadgeOf, lockerYoutubeId, type FileItem, type FileType, type LockerItem } from "@/api/client";
+import { fileBadgeOf, lockerYoutubeId, tagPath, type FileBrand, type FileItem, type FileType, type LockerItem } from "@/api/client";
 import type { IconName } from "@/ui";
 import { audIcon, type IonName } from "./file-sheets";
 
@@ -12,3 +12,5 @@ export const fileTileIcon = (it: LockerItem): IconName => (it.kind === "link" &&
 export const fileLevelIcon = (it: LockerItem): IonName => (asFile(it).expired ? "hourglass-outline" : audIcon(asFile(it).aud ?? "members"));
 export const sizeOf = (b: number): string => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(2)} GB` : b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : b > 0 ? `${b} B` : "");
 export const filesHref = (brand?: string | null) => (brand ? `/files?brand=${encodeURIComponent(brand)}` : "/files");
+/** 品牌／分類頁的網址（杜杜龍 2026-12-21）：有短網址用 /tag/短網址，沒有用 /tag/永久編號；舊資料沒編號才用 /files?brand=。 */
+export const brandHref = (b: Pick<FileBrand, "id" | "no" | "slug">) => tagPath(b) ?? filesHref(b.id);

@@ -4,7 +4,8 @@
  * 品牌標籤 file_brands，檔案本體在底層檔案庫（core/file-blobs.ts，同一份內容只存一份）。
  * 這裡負責：上傳（指紋比對、分段續傳）、清單（翻頁、照誰看得到過濾）、品牌數量、回收桶、版本、哪裡在用、品牌訂閱通知。
  */
-import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileSrc, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion } from "../contract/files.ts";
+import { FM_SEARCH_TEXT_MIN, FM_TEXT_MAX, FM_BATCH_MAX, FM_CHUNK_MB, FM_FILE_MAX_MB, FM_KEEP_VERSIONS, FM_NAME, FM_NOTE_MAX, FM_OWNER, FM_PAGE, FM_TRASH_DAYS, FILE_AUD_DEFAULT, FILE_AUD_LABEL, FM_NO_AUDIO_MSG, isAudioFile, fileAudOf, fileLevelOf, fileTypeOf, itemTypeOf, isFileAud, iworkAppOf, type FileAud, type FileBrand, type FileDetail, type FileHome, type FileItem, type FileSort, type FileSrc, type FileTrashRow, type FileType, type FileUploadStart, type FileUse, type FileVersion, type FileTagLinks, TAG_SLUG_RE } from "../contract/files.ts";
+import { cleanEmoji } from "../contract/ui-config.ts";
 import { forgetDocText } from "./doc-text.ts";
 import { cleanLockerRule, lockerKindOf, type LockerRule } from "../contract/locker.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
@@ -50,7 +51,7 @@ export async function levelFromBody(ctx: Ctx, audRaw: unknown, ruleRaw: unknown)
 
 // ---------- 品牌 ----------
 
-type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" | null };
+type BrandLite = { id: string; name: string; logo_key: string | null; bg_color: string | null; bg_color_dark: string | null; art_version: number; /** cat＝分類標籤（杜杜龍 2026-12-20）；沒有＝品牌。 */ kind?: "cat" | null; /** 永久編號、自訂短網址、代表圖示（file_tag_links，杜杜龍 2026-12-21）。 */ no?: number; slug?: string | null; emoji?: string | null };
 /**
  * 檔案可以貼的所有標籤＝品牌（brand_logos）＋分類（file_cats，杜杜龍 2026-12-20）。
  * 兩種都存在 file_brands（分類的編號是 c 開頭），所以計數、訂閱、品牌頁、通知全部共用同一套。
@@ -60,8 +61,36 @@ export const allBrands = async (db: D1Database): Promise<BrandLite[]> => {
     db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version FROM brand_logos ORDER BY sort_order, created_at").all<BrandLite>(),
     db.prepare("SELECT id, name, logo_key, bg_color, bg_color_dark, art_version, 'cat' AS kind FROM file_cats ORDER BY name").all<BrandLite>().catch(() => ({ results: [] as BrandLite[] })),
   ]);
-  return [...b.results, ...c.results];
+  const all = [...b.results, ...c.results];
+  const links = await tagLinks(db, all.map((x) => x.id));
+  return all.map((x) => ({ ...x, ...links.get(x.id) }));
 };
+type TagLink = { id: string; no: number; slug: string | null; emoji: string | null };
+/**
+ * 每個標籤的永久編號（/tag/編號，依序自動編號、永遠不變、刪掉的編號不再用）、短網址、代表圖示（杜杜龍 2026-12-21）。
+ * 還沒有編號的（新建的品牌、詞庫新同步進來的分類）在這裡自動補上。
+ */
+export async function tagLinks(db: D1Database, ids: string[]): Promise<Map<string, TagLink>> {
+  const read = async () => new Map((await db.prepare("SELECT id, no, slug, emoji FROM file_tag_links").all<TagLink>().catch(() => ({ results: [] as TagLink[] }))).results.map((r) => [r.id, r]));
+  let m = await read();
+  const miss = ids.filter((id) => !m.has(id));
+  if (miss.length) {
+    // 一筆一句：每句都用「目前最大編號＋1」，同時有人在補也不會撞號（no 是唯一，撞到就忽略、下次再補）。
+    await db.batch(miss.map((id) => db.prepare("INSERT OR IGNORE INTO file_tag_links (id, no) SELECT ?, COALESCE(MAX(no), 0) + 1 FROM file_tag_links").bind(id))).catch(() => undefined);
+    m = await read();
+  }
+  return m;
+}
+/** /tag/… 的網址找出是哪個標籤：數字＝永久編號，其他＝自訂短網址；/tag/短網址/編號 以編號為準。 */
+export async function resolveTagKey(db: D1Database, parts: string[]): Promise<string | null> {
+  const clean = parts.map((x) => decodeURIComponent(x).trim().toLowerCase()).filter(Boolean).slice(0, 2);
+  const no = clean.find((x) => /^\d{1,9}$/.test(x));
+  const row = no
+    ? await db.prepare("SELECT id FROM file_tag_links WHERE no = ?").bind(Number(no)).first<{ id: string }>()
+    : clean[0] ? await db.prepare("SELECT id FROM file_tag_links WHERE slug = ?").bind(clean[0]).first<{ id: string }>() : null;
+  if (!row) return null;
+  return (await allBrands(db)).some((b) => b.id === row.id) ? row.id : null;
+}
 /**
  * 分類標籤和課程的分類詞庫同步（杜杜龍 2026-12-20「有新增新的標籤也會同步顯示」）：詞庫有、這裡還沒有的自動補上。
  * 詞庫改名或刪掉的分類不在這裡刪（已經貼在檔案上的標籤不會不見）；一分鐘內只同步一次。
@@ -91,7 +120,7 @@ const AUD_NOW = "CASE WHEN m.expire_on != '' AND m.expire_on < ? THEN 'admin' EL
 /** 每個品牌、每種「誰看得到」各有幾個檔案（整站一份，30 秒內共用；有寫入就清掉）。 */
 let countMemo: { at: number; db: D1Database; v: Map<string, Partial<Record<FileAud, number>>> } | null = null;
 export const forgetFileCounts = () => void (countMemo = null);
-async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<FileAud, number>>>> {
+export async function brandCounts(db: D1Database): Promise<Map<string, Partial<Record<FileAud, number>>>> {
   if (countMemo && countMemo.db === db && Date.now() - countMemo.at < 30_000) return countMemo.v;
   const today = todayTw();
   const { results } = await db.prepare(`SELECT b.brand_id AS b, ${AUD_NOW} AS a, COUNT(*) AS n FROM file_brands b JOIN file_meta m ON m.item_id = b.item_id GROUP BY b.brand_id, a`).bind(today).all<{ b: string; a: FileAud; n: number }>();
@@ -118,7 +147,7 @@ export function audsFor(ctx: Ctx, access: Access): FileAud[] {
   if (access.tier >= 3) out.push("platinum");
   return out;
 }
-const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(b.kind === "cat" ? { kind: "cat" as const } : {}), ...(subscribed === undefined ? {} : { subscribed }) });
+const toBrand = (b: BrandLite, count: number, subscribed?: boolean): FileBrand => ({ id: b.id, name: b.name, logoUrl: b.logo_key ? brandUrl(b.logo_key, b.art_version) : null, bgColor: b.bg_color, bgColorDark: b.bg_color_dark, count, ...(b.kind === "cat" ? { kind: "cat" as const } : {}), ...(b.no ? { no: b.no } : {}), ...(b.slug ? { slug: b.slug } : {}), ...(b.emoji ? { emoji: b.emoji } : {}), ...(subscribed === undefined ? {} : { subscribed }) });
 
 // ---------- 清單 ----------
 
@@ -261,6 +290,33 @@ export async function fileHome(ctx: Ctx): Promise<FileHome> {
         .first<{ files: number; bytes: number; saved: number; trash: number }>()
     : null;
   return { total: countOf("*"), can: { manage: access.edit }, brands: brands.map((b) => toBrand(b, countOf(b.id), me ? on.has(b.id) : undefined)), unfiled: access.edit ? countOf("") : 0, recent: await toFileItems(ctx, recent.rows, access.edit), folders: [], ...(stats ? { stats } : {}), maxMb: FM_FILE_MAX_MB };
+}
+/** 後台「檔案標籤圖示與網址」：全部品牌＋全部分類（沒被任何檔案用到的也列，杜杜龍 2026-12-21）。 */
+export async function tagLinkRows(db: D1Database): Promise<FileTagLinks> {
+  const [brands, counts] = await Promise.all([allBrands(db), brandCounts(db)]);
+  const row = (b: BrandLite) => toBrand(b, Object.values(counts.get(b.id) ?? {}).reduce((n, x) => n + (x ?? 0), 0));
+  return { brands: brands.filter((b) => b.kind !== "cat").map(row), cats: brands.filter((b) => b.kind === "cat").map(row) };
+}
+/** 改一個標籤的短網址與圖示。短網址空白＝不用短網址；和別的標籤撞名會說是哪一個。 */
+export async function saveTagLink(db: D1Database, id: string, body: { slug?: unknown; emoji?: unknown }): Promise<FileBrand> {
+  const brands = await allBrands(db);
+  const b = brands.find((x) => x.id === id) ?? fail(404, "not_found", "找不到這個標籤");
+  const next = { slug: b.slug ?? null, emoji: b.emoji ?? null };
+  if (body.slug !== undefined) {
+    const v = typeof body.slug === "string" ? body.slug.trim().toLowerCase() : "";
+    if (v && !TAG_SLUG_RE.test(v)) fail(400, "invalid_slug", "短網址請用英文小寫開頭，2～30 個英文小寫、數字或減號（例：opp）");
+    const other = v ? brands.find((x) => x.id !== id && x.slug === v) : null;
+    if (other) fail(409, "slug_taken", `短網址「${v}」已經給「${other.name}」用了`);
+    next.slug = v || null;
+  }
+  if (body.emoji !== undefined) {
+    const raw = typeof body.emoji === "string" ? body.emoji.trim() : "";
+    const e = cleanEmoji(raw);
+    if (raw && !e) fail(400, "invalid_emoji", "圖示只能放 emoji（不能有文字、數字、英文）");
+    next.emoji = e || null;
+  }
+  await db.prepare("UPDATE file_tag_links SET slug = ?, emoji = ? WHERE id = ?").bind(next.slug, next.emoji, id).run();
+  return toBrand({ ...b, ...next }, 0);
 }
 /** 單一品牌（給品牌頁的標題、訂閱鈕）。 */
 export async function brandInfo(ctx: Ctx, id: string, access: Access): Promise<FileBrand | null> {
