@@ -105,7 +105,7 @@ export function MePage() {
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") }, // 個人上台的數量＝上台的教材堂數，和課程頁「我的上台」標題數字一樣（杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
     // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
-    { key: "locker", label: "LINE雲頻道", icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : "未開通") : "" },
+    { key: "locker", label: "Line雲端頻道", icon: "file-tray-full-outline", note: locker.data ? (locker.data.locker ? `${Object.values(locker.data.locker.counts).reduce((a, b) => a + b, 0)} 個` : "未開通") : "" },
     // 我的名片（杜杜龍 2026-12-12）：自我介紹、聯絡連結、主推清單與課程，顯示在個人頁最上面。
     { key: "card", label: "我的名片", icon: "id-card-outline", note: "" },
     // 邀請註冊（杜杜龍 2026-12-15）：專屬註冊連結、點擊次數、註冊名單。2026-12-17 改名「邀請成果」、不再另開一頁，和其他格子一樣顯示在分隔線下方。

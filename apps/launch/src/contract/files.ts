@@ -1,7 +1,7 @@
 /**
  * 檔案總管（杜杜龍 2026-12-19 核准第一階段；規則見 docs/rules/file-manager.md）：前後端共用的資料格式與常數。
  * - 全站素材的唯一存放處：同一份內容（內容指紋 SHA-256）全站只存一份；之後課程教材、附件都改成「引用」這裡的檔案。
- * - 項目存在 locker_items（owner_sub＝FM_OWNER），所以檔案頁、留言、按讚、逐字稿、AI 摘要和 LINE 雲頻道是同一套。
+ * - 項目存在 locker_items（owner_sub＝FM_OWNER），所以檔案頁、留言、按讚、逐字稿、AI 摘要和 Line雲端頻道是同一套。
  * - 依「品牌」分類（可複選；品牌清單＝品牌 Logo 庫），檔案不屬於特定中心或個人，「誰看得到」逐檔設定。
  */
 import type { LockerItem, LockerLevel, LockerRule } from "./locker.ts";
@@ -130,7 +130,7 @@ export function fileTypeOf(name: string, mime = ""): FileType {
   return "other";
 }
 /**
- * 檔案下載與 LINE 雲頻道共用同一套分類（杜杜龍 2026-12-19「兩邊的規則統一共用一套，不要設定二套，唯一不同是檔案下載沒有音訊」）：
+ * 檔案下載與 Line雲端頻道共用同一套分類（杜杜龍 2026-12-19「兩邊的規則統一共用一套，不要設定二套，唯一不同是檔案下載沒有音訊」）：
  * 檔案照副檔名（fileTypeOf）；連結照 linkStart 先分，社群與 Canva 再由背景看內容（core/link-type.ts）；手動改過或背景判斷過的記在 locker_items.ftype。
  * 兩邊的分類標籤、清單、檔案頁一律用這個函式，不可以另寫一套。
  */

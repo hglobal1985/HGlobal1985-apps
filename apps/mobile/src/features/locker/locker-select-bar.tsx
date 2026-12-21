@@ -3,14 +3,14 @@ import type { SelectAction } from "@/ui/select-toolbar";
 import { getLockerClip, onLockerClip, type LockerClip } from "./locker-select";
 
 /**
- * 檔案類頁面（LINE 雲頻道、檔案下載）多選工具列的「按鈕清單」。
+ * 檔案類頁面（Line雲端頻道、檔案下載）多選工具列的「按鈕清單」。
  * 工具列本身（外觀、✕ 離開、已選 N 個、全選、貼上列）已搬到全站共用模組 `packages/ui/src/ui/select-toolbar.tsx`
  * 的 `SelectToolbar`／`SelectPasteBar`（杜杜龍 2026-12-20），選取狀態用 `lib/select-mode.ts` 的 `useSelectMode`；這裡只剩檔案專用的按鈕組合。
  */
 export type SelectAct = SelectAction;
 
 /**
- * 多選操作的共用按鈕（杜杜龍 2026-12-19「檔案下載＆LINE雲頻道，雙方要使用同一套的模組元件」）：
+ * 多選操作的共用按鈕（杜杜龍 2026-12-19「檔案下載＆Line雲端頻道，雙方要使用同一套的模組元件」）：
  * 誰看得到、搬移、分享、改名、刪除——兩邊一律用這一份（名稱、圖示、順序、灰色原因都一樣），各自只多一顆自己的（檔案下載＝品牌、雲頻道＝剪下），一排固定 6 顆。
  * extra＝自己那一顆；at＝插在第幾顆（0＝最前面）。
  */

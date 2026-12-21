@@ -459,7 +459,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   [
     "POST",
     /^\/locker\/chat-folder$/,
-    // 聊天要傳檔案：拿到（沒有就建立）自己 LINE雲頻道裡的「聊天檔案」資料夾（固定私密）。
+    // 聊天要傳檔案：拿到（沒有就建立）自己 Line雲端頻道裡的「聊天檔案」資料夾（固定私密）。
     async (ctx) => {
       const s = ctx.session ?? fail(401, "unauthenticated", "請先登入");
       const { row } = await requireLockerEdit(ctx, s.sub);

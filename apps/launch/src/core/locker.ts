@@ -292,7 +292,7 @@ export async function itemShareToken(env: Env, itemId: string): Promise<string |
 }
 /** 讀儲存櫃並確認可以編輯（擁有者、共同協作者、超級管理員）；不行就擋下。 */
 // ---------- 聊天檔案資料夾（杜杜龍 2026-12-18） ----------
-/** 聊天傳的檔案一律放進 LINE雲頻道最上層的「聊天檔案」資料夾；資料夾固定「私密」、不能改權限、不能刪除。
+/** 聊天傳的檔案一律放進 Line雲端頻道最上層的「聊天檔案」資料夾；資料夾固定「私密」、不能改權限、不能刪除。
  *  以編號開頭 chat- 認出它（不靠名稱，會員把別的資料夾取同名也不會混）。裡面的檔案各自有權限：會員單獨改權限、分享或搬出來，就照手動設定的為準。 */
 export const CHAT_FOLDER_NAME = "聊天檔案";
 export const isChatFolder = (id: string | null | undefined): boolean => !!id && id.startsWith("chat-");

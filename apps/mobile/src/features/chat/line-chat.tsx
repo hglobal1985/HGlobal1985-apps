@@ -16,7 +16,7 @@ import { DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } from "./chat-f
  * 2026-12-18 杜杜龍更正：這裡**只顯示上傳成功的每一筆網址**（可以點開），我打的字、機器人的說明、[照片] 標示都不顯示（後端 lineLinksOnly 先挑好）。
  * 聊天頁的「LINE助理」分類（杜杜龍 2026-12-18）：我和 LINE 官方帳號「寰宇行動大學」互傳的紀錄，畫面和真人聊天室一樣：
  * 我傳的在右邊（綠色）、LINE助理回的在左邊（人像頭像）、依日期分隔、最新的在最下面（打開自動捲到最底）。
- * 紀錄從 2026-12-18 開始記（以前的 LINE 沒有留紀錄）；照片、影片、檔案只顯示「[照片]」這類標示，檔案在 LINE雲頻道。
+ * 紀錄從 2026-12-18 開始記（以前的 LINE 沒有留紀錄）；照片、影片、檔案只顯示「[照片]」這類標示，檔案在 Line雲端頻道。
  * 這裡不能打字；要跟 LINE助理說話請到 LINE。後端：GET /chat/line（core/chat-line.ts）。
  */
 type LineLog = { bound: boolean; msgs: { dir: "in" | "out"; body: string; at: string }[] };

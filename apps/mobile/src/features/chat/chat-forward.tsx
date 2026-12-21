@@ -13,7 +13,7 @@ const CATS: Cat[] = ["all", "friend", "center", "amg", "up", "down"];
 
 /**
  * 分享（轉傳）給聊天好友（杜杜龍 2026-12-18，仿 LINE）：上方分類膠囊（和聊天首頁一樣）、「勾選全部」、頭像格子可以複選，
- * 下面可以打一句話一起送出；按「分享」就把選的訊息依序送給每一位（檔案不另存，對方看的還是傳送者 LINE雲頻道的同一個檔）。
+ * 下面可以打一句話一起送出；按「分享」就把選的訊息依序送給每一位（檔案不另存，對方看的還是傳送者 Line雲端頻道的同一個檔）。
  */
 export function ChatForward({ convPath, seqs, texts, pickOnly, onClose, onDone }: { /** 例：/chat/convs/12（秘書身分要帶 ?as=sec，放在 query）。 */ convPath?: string; seqs?: number[]; /** 只能看的聊天畫面（AI助理等）：直接分享這幾段原文（POST /chat/forward-text）。 */ texts?: string[]; /** 只選人（例：傳聯絡人名片，杜杜龍 2026-12-19）：同一個選人畫面，按右上角按鈕把選到的人交給 onPick；沒有「勾選全部」和打字欄。 */ pickOnly?: { title: string; button: string; onPick: (subs: string[]) => Promise<void> }; onClose: () => void; onDone: () => void }) {
   const { c } = useTheme();

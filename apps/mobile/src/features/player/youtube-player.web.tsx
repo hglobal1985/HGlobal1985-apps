@@ -5,7 +5,7 @@ import { useStageBoxStyle } from "@/ui/stage-frame";
 
 /**
  * YouTube 內嵌播放（Web：iframe，使用不追蹤 Cookie 的網域）。
- * muted＋fill：同頻空間卡片滑到畫面中自動靜音播放（杜杜龍 2026-12-21），鋪滿外框、不用舞台高度；離開畫面由呼叫端拿掉元件＝停止。
+ * muted＋fill：Line雲端頻道卡片滑到畫面中自動靜音播放（杜杜龍 2026-12-21），鋪滿外框、不用舞台高度；離開畫面由呼叫端拿掉元件＝停止。
  */
 export function YouTubePlayer({ videoId, start, end, muted, fill }: { videoId: string; start?: number | null; end?: number | null; muted?: boolean; fill?: boolean }) {
   const stageBox = useStageBoxStyle();

@@ -3,7 +3,7 @@ import type { D1Database, D1PreparedStatement } from "../d1.ts";
 import { fail } from "./base.ts";
 
 /**
- * 項目的分類（檔案下載與 LINE 雲頻道共用同一套，杜杜龍 2026-12-19「不要設定二套」）。
+ * 項目的分類（檔案下載與 Line雲端頻道共用同一套，杜杜龍 2026-12-19「不要設定二套」）。
  * 記在 locker_items.ftype／link_chk／ftype_lock；檔案下載的 file_meta.ftype 同一個指令一起改（清單篩選用）。
  * 讀的時候一律用 contract/files.ts 的 itemTypeOf。
  */

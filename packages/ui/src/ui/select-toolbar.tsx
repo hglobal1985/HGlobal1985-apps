@@ -10,13 +10,13 @@ import { AppText } from "./text";
 
 /**
  * 「長按多選編輯工具列」【全站共用模組】（杜杜龍 2026-12-20：這個元件未來還會套用在很多其他地方，新增任何長按多選一律用它，不可另做）。
- * 原本是 LINE 雲頻道的操作列（杜杜龍 2026-12-18「長按縮圖就可以編輯」），2026-12-20 搬到共用元件；元件本身不認識儲存櫃。
+ * 原本是 Line雲端頻道的操作列（杜杜龍 2026-12-18「長按縮圖就可以編輯」），2026-12-20 搬到共用元件；元件本身不認識儲存櫃。
  *
  * 畫面：第一列＝✕ 離開、「已選 N 個」、全選；第二列＝一排操作按鈕，強制同一列（7 顆以內平分寬度；8 顆以上改成可以左右滑）。
  * 不能用的操作保持顯示、變灰，點了用小提示說明原因（`off`）；`showOff` 的按鈕另外把原因用小字直接寫在工具列下方。
  * 選取狀態（長按進入、點格子勾選、✕ 離開、全選）用 `lib/select-mode.ts` 的 `useSelectMode`。
  * 瀏覽器／手機的「上一頁」＝離開多選（`useBackToClose`，這裡內建，不用各頁自己攔）。
- * 已套用：LINE 雲頻道（`features/locker/locker-body.tsx`）、檔案下載（`features/files/files-screen.tsx`）、中心頁 EDM（`features/courses/album.tsx`）。
+ * 已套用：Line雲端頻道（`features/locker/locker-body.tsx`）、檔案下載（`features/files/files-screen.tsx`）、中心頁 EDM（`features/courses/album.tsx`）。
  */
 export type SelectAction = {
   /** 代碼（同一排不可重複）。 */

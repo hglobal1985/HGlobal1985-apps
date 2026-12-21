@@ -1,6 +1,6 @@
 /**
- * 同頻空間（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：前後端共用的資料格式與演算法設定。
- * 同頻空間＝課程首頁的一條色帶，點進去是只放「LINE 雲頻道」內容（會員自己傳進雲頻道的檔案）的動態牆，
+ * Line雲端頻道（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：前後端共用的資料格式與演算法設定。
+ * Line雲端頻道＝課程首頁的一條色帶，點進去是只放「Line雲端頻道」內容（會員自己傳進雲頻道的檔案）的動態牆，
  * 版面照 YouTube 手機版首頁；排序由推薦演算法依每個人按讚、收藏、停留秒數決定（core/space.ts）。
  */
 import type { LockerKind } from "./locker.ts";
@@ -14,7 +14,7 @@ export type SpaceCard = {
   thumbUrl: string | null;
   /** 可以直接播放的影片網址（雲端影片檔；YouTube 等連結沒有）。 */
   videoUrl: string | null;
-  /** YouTube 連結的影片編號（同頻空間滑到畫面中用課程播放頁同一個 YouTubePlayer 靜音自動播放）。 */
+  /** YouTube 連結的影片編號（Line雲端頻道滑到畫面中用課程播放頁同一個 YouTubePlayer 靜音自動播放）。 */
   youtubeId: string | null;
   /** 影片長度（秒；沒有＝0）。 */
   durationSec: number;
@@ -39,7 +39,7 @@ export const SPACE_EVENT_KINDS = ["impression", "dwell", "open", "like", "unlike
 export type SpaceEventKind = (typeof SPACE_EVENT_KINDS)[number];
 export type SpaceEvent = { id: string; kind: SpaceEventKind; /** 停留秒數（dwell 才有意義）。 */ sec?: number };
 
-/** 推薦演算法的設定（後台「同頻空間演算法」可以改）。 */
+/** 推薦演算法的設定（後台「Line雲端頻道演算法」可以改）。 */
 export type SpaceSettings = {
   wLike: number;
   wSave: number;
