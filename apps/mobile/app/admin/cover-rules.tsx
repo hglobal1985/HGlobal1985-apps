@@ -20,8 +20,9 @@ const retryText = FRAME_RETRY_HOURS.map((h, i) => `${i === FRAME_RETRY_HOURS.len
 /** 三個順位（杜杜龍 2026-12-10 定的）：畫面上的說明只寫在這裡。 */
 const STEPS = (s: CoverRulesStatus) => [
   { no: "1", title: "你指定的那一格", body: "編輯教材時，在時間軸把紅線停在喜歡的畫面，按「設為封面圖」。系統記住那一秒，最先抓。", count: `${s.picked} 堂` },
-  { no: "2", title: `自動抓「開始時間＋${AUTO_FRAME_OFFSET} 秒」`, body: `沒有指定時，系統自動抓開始時間往後 ${AUTO_FRAME_OFFSET} 秒的畫面（沒有開始時間＝第 ${AUTO_FRAME_OFFSET} 秒；剪輯區間不到 ${AUTO_FRAME_OFFSET} 秒＝區間正中間；影片本身更短＝影片正中間）。`, count: `${s.auto} 堂` },
-  { no: "3", title: "影片連結的預設縮圖", body: "還在排隊、或抓不到的時候，先用影片連結自己的縮圖（YouTube 的縮圖；Mux 由伺服器即時給同一秒的縮圖）。", count: `目前 ${s.fallback} 堂` },
+  { no: "2", title: "AI 挑的那一格", body: "沒有指定時，AI 從影片裡平均抽幾格畫面評分（臉清楚、表情自然、畫面清晰、字卡加分、沒被擋住），自動用第 1 名，編輯可以從前 5 名改選（設定 › AI 挑封面）。", count: "見 AI 挑封面頁" },
+  { no: "3", title: `還沒挑好：自動抓「開始時間＋${AUTO_FRAME_OFFSET} 秒」`, body: `沒有指定時，系統自動抓開始時間往後 ${AUTO_FRAME_OFFSET} 秒的畫面（沒有開始時間＝第 ${AUTO_FRAME_OFFSET} 秒；剪輯區間不到 ${AUTO_FRAME_OFFSET} 秒＝區間正中間；影片本身更短＝影片正中間）。`, count: `${s.auto} 堂` },
+  { no: "4", title: "影片連結的預設縮圖", body: "還在排隊、或抓不到的時候，先用影片連結自己的縮圖（YouTube 的縮圖；Mux 由伺服器即時給同一秒的縮圖）。", count: `目前 ${s.fallback} 堂` },
 ];
 
 /**
@@ -53,9 +54,9 @@ export default function CoverRulesScreen() {
   return (
     <Screen header={false}>
       <AppText variant="caption" tone="muted">
-        這一頁只能看、不能改。影片（YouTube、Mux）的章節與教材，封面圖依下面三個順位決定；有手動上傳封面圖的，一律先顯示上傳的那一張。
+        這一頁只能看、不能改。影片（YouTube、Mux）的章節與教材，封面圖依下面四個順位決定；有手動上傳封面圖的，一律先顯示上傳的那一張。
       </AppText>
-      <Fold title="封面圖順位" subtitle={`① 指定的那一格 → ② 開始時間＋${AUTO_FRAME_OFFSET} 秒 → ③ 連結預設縮圖`}>
+      <Fold title="封面圖順位" subtitle={`① 指定的那一格 → ② AI 挑的 → ③ 開始時間＋${AUTO_FRAME_OFFSET} 秒 → ④ 連結預設縮圖`}>
         {STEPS(data).map((st) => (
           <View key={st.no} style={styles.step}>
             <View style={[styles.no, { backgroundColor: c.accent }]}>

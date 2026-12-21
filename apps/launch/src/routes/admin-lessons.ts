@@ -20,7 +20,9 @@ import type { Handler } from "../api-core.ts";
 async function queueLibraryScan(ctx: { env: { JOBS?: { send(b: unknown, o?: { delaySeconds?: number }): Promise<unknown> } } }): Promise<void> {
   await ctx.env.JOBS?.send({ type: "file-scan" }, { delaySeconds: 5 }).catch(() => undefined);
 }
-import type { CoverRulesStatus } from "../contract.ts";
+import type { CoverAiPick, CoverAiStatus, CoverRulesStatus } from "../contract.ts";
+import { AiStopped } from "../ai-models.ts";
+import type { Ctx } from "../core/base.ts";
 import { dropImage } from "../core/image-store.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
@@ -540,6 +542,137 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       return out;
     },
   ],
+  // ---------- AI 挑封面（杜杜龍 2026-12-21，core/cover-pick.ts） ----------
+  [
+    "GET",
+    /^\/admin\/cover-ai$/,
+    async (ctx) => {
+      // 設定 › AI 挑封面：設定、進度、最近 30 筆結果（含 5 張候選）。
+      requireSuperAdmin(ctx);
+      const cp = await import("../core/cover-pick.ts");
+      const [settings, les, blob, today, recent] = await Promise.all([
+        cp.loadCoverAi(ctx.db),
+        ctx.db
+          .prepare(
+            `SELECT COUNT(*) AS total, SUM(p.status = 'done' AND p.basis = ${cp.LESSON_BASIS}) AS done, SUM(p.status = 'fail' AND p.basis = ${cp.LESSON_BASIS}) AS failed,
+              (SELECT COUNT(*) FROM lessons l WHERE l.media_type IN ('youtube','mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.kind <> 'section' AND (l.thumb_second IS NOT NULL OR l.cover_key IS NOT NULL)) AS manual
+             FROM lessons l LEFT JOIN cover_picks p ON p.target = 'lesson:' || l.id WHERE ${cp.LESSON_ELIGIBLE}`,
+          )
+          .first<Record<string, number | null>>(),
+        ctx.db
+          .prepare("SELECT COUNT(*) AS total, SUM(p.status = 'done') AS done, SUM(p.status = 'fail') AS failed FROM (SELECT DISTINCT b.hash FROM locker_items i JOIN file_blobs b ON b.hash = i.blob_hash WHERE i.kind = 'video' AND b.bytes <= ?) h LEFT JOIN cover_picks p ON p.target = 'blob:' || h.hash")
+          .bind(cp.VIDEO_COVER_MAX)
+          .first<Record<string, number | null>>(),
+        cp.pickedToday(ctx.db),
+        ctx.db
+          .prepare(
+            `SELECT p.target, p.status, p.chosen, p.manual, p.at, p.note, p.cands,
+               CASE WHEN p.target LIKE 'lesson:%' THEN (SELECT title FROM lessons WHERE id = substr(p.target, 8)) ELSE (SELECT name FROM locker_items WHERE blob_hash = substr(p.target, 6) LIMIT 1) END AS title,
+               CASE WHEN p.target LIKE 'lesson:%' THEN (SELECT c.title FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = substr(p.target, 8)) ELSE 'Line儲存櫃／檔案下載' END AS sub
+             FROM cover_picks p WHERE p.status IN ('done','fail') ORDER BY p.at DESC LIMIT 30`,
+          )
+          .all<{ target: string; status: string; chosen: number; manual: number; at: string; note: string; cands: string; title: string | null; sub: string | null }>(),
+      ]);
+      const n = (r: Record<string, number | null> | null, k: string) => Number(r?.[k] ?? 0);
+      const out: CoverAiStatus = {
+        settings,
+        lessons: { total: n(les, "total"), done: n(les, "done"), failed: n(les, "failed"), waiting: Math.max(0, n(les, "total") - n(les, "done") - n(les, "failed")), manual: n(les, "manual") },
+        locker: { total: n(blob, "total"), done: n(blob, "done"), failed: n(blob, "failed"), waiting: Math.max(0, n(blob, "total") - n(blob, "done") - n(blob, "failed")) },
+        today,
+        recent: recent.results.map((r) => ({ target: r.target, title: r.title ?? "（已刪除）", sub: r.sub ?? "", status: r.status, chosen: r.chosen, manual: !!r.manual, at: r.at, note: r.note, cands: cp.parseCands(r.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })) })),
+      };
+      return out;
+    },
+  ],
+  [
+    "PUT",
+    /^\/admin\/cover-ai$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const { saveCoverAi, loadCoverAi } = await import("../core/cover-pick.ts");
+      const { normalizeCoverAi } = await import("../contract.ts");
+      await saveCoverAi(ctx.db, normalizeCoverAi(await readJson(ctx.req)));
+      await audit(ctx.db, s.sub, "cover_ai_settings", "settings", "cover_ai").run().catch(() => undefined);
+      return { ok: true, settings: await loadCoverAi(ctx.db) };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/cover-ai\/run$/,
+    async (ctx) => {
+      // 立即跑一批（不管排程開關；照每天上限與 AI 額度）：在這個請求裡跑完再回（最多約 100 秒），畫面顯示結果。
+      requireSuperAdmin(ctx);
+      const { runCoverAi } = await import("../core/cover-pick.ts");
+      return runCoverAi(ctx.env, { force: true, limit: 2, budgetMs: 100_000 });
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/cover-ai\/reset$/,
+    async (ctx) => {
+      // 全部重挑：已挑好、失敗的都重新排隊（手動 5 選 1 過的不動）；挑好之前封面維持目前那一張。
+      const s = requireSuperAdmin(ctx);
+      const body = await readJson<{ scope?: string }>(ctx.req);
+      const like = body.scope === "lessons" ? "lesson:%" : body.scope === "locker" ? "blob:%" : "%";
+      const r = await ctx.db.prepare("UPDATE cover_picks SET basis = '', status = CASE WHEN status = 'fail' THEN '' ELSE status END, tries = 0 WHERE manual = 0 AND status <> 'working' AND target LIKE ?").bind(like).run();
+      await audit(ctx.db, s.sub, "cover_ai_reset", "settings", like).run().catch(() => undefined);
+      return { ok: true, queued: r.meta?.changes ?? 0 };
+    },
+  ],
+  [
+    "GET",
+    /^\/cover-ai\/pick$/,
+    async (ctx) => {
+      // 編輯「5 選 1」：這支影片 AI 挑的候選（教材：這門課的管理者；影片檔：檔案總管管理者）。
+      const target = ctx.url.searchParams.get("target") ?? "";
+      await requireCoverAiEditor(ctx, target);
+      const { parseCands } = await import("../core/cover-pick.ts");
+      const r = await ctx.db.prepare("SELECT status, chosen, manual, at, note, cands FROM cover_picks WHERE target = ?").bind(target).first<{ status: string; chosen: number; manual: number; at: string; note: string; cands: string }>();
+      const out: CoverAiPick = { target, title: "", status: r?.status ?? "", chosen: r?.chosen ?? 0, manual: !!r?.manual, at: r?.at ?? "", note: r?.note ?? "", cands: parseCands(r?.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })) };
+      return out;
+    },
+  ],
+  [
+    "PUT",
+    /^\/cover-ai\/pick$/,
+    async (ctx) => {
+      // 選第幾張（0 起算）：馬上換成那一張當封面，記成「手動選過」（之後全部重挑、排程都不會蓋掉；換影片或剪輯時間才會重挑）。
+      const body = await readJson<{ target?: string; index?: number }>(ctx.req);
+      const target = String(body.target ?? "");
+      await requireCoverAiEditor(ctx, target);
+      const { parseCands, applyCand } = await import("../core/cover-pick.ts");
+      const r = await ctx.db.prepare("SELECT cands FROM cover_picks WHERE target = ?").bind(target).first<{ cands: string }>();
+      const cands = parseCands(r?.cands);
+      const i = Number(body.index);
+      const cand = Number.isInteger(i) ? cands[i] : undefined;
+      if (!cand) fail(400, "invalid_request", "找不到這張候選畫面");
+      if (!(await applyCand(ctx.env, ctx.db, target, cand!))) fail(409, "conflict", "換不了封面，請再試一次");
+      await ctx.db.prepare("UPDATE cover_picks SET chosen = ?, manual = 1 WHERE target = ?").bind(i, target).run();
+      return { ok: true };
+    },
+  ],
+  [
+    "POST",
+    /^\/cover-ai\/repick$/,
+    async (ctx) => {
+      // 重挑這一支（編輯面板、設定頁最近結果）：在這個請求裡挑完再回。
+      const body = await readJson<{ target?: string }>(ctx.req);
+      const target = String(body.target ?? "");
+      await requireCoverAiEditor(ctx, target);
+      const cp = await import("../core/cover-pick.ts");
+      const job = (await cp.jobFor(ctx.db, target)) ?? fail(404, "not_found", "這支影片不能用 AI 挑封面（不是 YouTube／Mux 影片，或影片檔超過 100MB）");
+      const shared: { browser?: { close(): Promise<void> } } = {};
+      try {
+        await ctx.db.prepare("UPDATE cover_picks SET manual = 0 WHERE target = ?").bind(target).run();
+        return await cp.pickOne(ctx.env, ctx.db, await cp.loadCoverAi(ctx.db), job, shared);
+      } catch (e) {
+        if (e instanceof AiStopped) return { ok: false, note: e.message };
+        throw e;
+      } finally {
+        await shared.browser?.close().catch(() => undefined);
+      }
+    },
+  ],
   [
     "GET",
     /^\/admin\/lessons\/([\w-]+)\/yt-frame$/,
@@ -664,3 +797,17 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/** AI 挑封面「5 選 1」的權限：教材＝這門課的管理者；影片檔＝檔案總管管理者。 */
+async function requireCoverAiEditor(ctx: Ctx, target: string): Promise<void> {
+  if (target.startsWith("lesson:")) {
+    await requireLessonManager(ctx, target.slice(7));
+    return;
+  }
+  if (target.startsWith("blob:")) {
+    const { requireFileManager } = await import("../core/files.ts");
+    await requireFileManager(ctx);
+    return;
+  }
+  fail(400, "invalid_request", "不認得這支影片");
+}

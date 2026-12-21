@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api, autoFrameSecond, type Lesson, type MediaType } from "@/api/client";
+import { CoverAiPicker } from "@/features/cover-ai/cover-ai-picker";
 import { confirmSheet } from "@/features/confirm";
 import { LessonTranscript } from "@/features/admin/lesson-transcript";
 import { audioDuration, pickAudio, uploadPickedAudio, type PickedAudio } from "@/features/admin/audio-upload";
@@ -290,7 +291,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
           onChange={(patch) => set(patch)}
           onUseCover={coverOk ? (sec) => void saveThumb(sec) : undefined}
           coverAt={coverOk ? thumbSec : null}
-          coverNote={`封面圖：${ownCover && !dropOwn ? "目前顯示上傳的封面圖（最優先）；" : ""}${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的那一格）` : `自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}。把紅線停在喜歡的畫面，按「設為封面圖」就改用那一格。`}
+          coverNote={`封面圖：${ownCover && !dropOwn ? "目前顯示上傳的封面圖（最優先）；" : ""}${thumbSec != null ? `第 ${preciseTime(thumbSec)}（你指定的那一格）` : lesson?.aiSecond != null ? `第 ${preciseTime(lesson.aiSecond)}（AI 挑的）` : `自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}。把紅線停在喜歡的畫面，按「設為封面圖」就改用那一格。`}
         />
       ) : null}
       {/* 新增教材還沒存檔：沒有教材編號，存檔後再打開編輯才能「設為封面圖」。 */}
@@ -312,7 +313,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
             <AppText variant="caption" tone="danger">封面時間格式不對（分、秒最多 59）</AppText>
           ) : (
             <AppText variant="caption" tone="muted">
-              {thumbSec != null ? `目前封面：第 ${preciseTime(thumbSec)}（你指定的那一格）` : `目前封面：自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒）`}
+              {thumbSec != null ? `目前封面：第 ${preciseTime(thumbSec)}（你指定的那一格）` : lesson?.aiSecond != null ? `目前封面：第 ${preciseTime(lesson.aiSecond)}（AI 挑的）` : `目前封面：自動抓第 ${preciseTime(autoSec)}（開始時間＋20 秒；AI 挑好後會換成 AI 挑的）`}
             </AppText>
           )}
           {coverDirty || thumbSec != null ? (
@@ -327,6 +328,14 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
                   <Button variant="secondary" label="恢復自動" icon="refresh" fullWidth onPress={() => void saveThumb(null)} />
                 </View>
               ) : null}
+            </View>
+          ) : null}
+          {/* AI 挑封面 5 選 1（杜杜龍 2026-12-21）：沒有指定那一格時，封面用 AI 挑的第 1 名，可以點別張改選；指定了那一格就以指定的為準。 */}
+          {thumbSec == null && lesson ? (
+            <View style={{ gap: 4 }}>
+              <AppText variant="callout" style={{ fontWeight: "800" }}>AI 挑的封面（5 選 1）</AppText>
+              {ownCover && !dropOwn ? <AppText variant="caption" tone="muted">這一堂有上傳的封面圖，會先顯示上傳的那一張；這裡選的用在播放器載入前的畫面。</AppText> : null}
+              <CoverAiPicker target={`lesson:${lesson.id}`} />
             </View>
           ) : null}
         </View>

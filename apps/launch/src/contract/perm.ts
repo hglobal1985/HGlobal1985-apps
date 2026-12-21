@@ -139,6 +139,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/file-formats", title: "檔案下載格式", kind: "open", base: [], api: [] },
   { route: "admin/unused-images", title: "沒人在用的圖", kind: "open", base: [], api: [] }, // 用 /admin/cover-library（超級管理員，伺服器端 requireSuperAdmin）
   { route: "admin/cover-rules", title: "影片封面規則", kind: "open", base: [], api: ["/admin/cover-rules"] },
+  { route: "admin/cover-ai", title: "AI 挑封面", kind: "open", base: [], api: ["/admin/cover-ai*"] },
   { route: "admin/elder-features", title: "至尊模式功能總覽", kind: "open", base: [], api: [] },
   { route: "admin/mini-bubble-rules", title: "小圓圖規則", kind: "open", base: [], api: [] },
   { route: "admin/list-cover-bgs", title: "清單封面底圖", kind: "open", base: [], api: ["/admin/list-cover-bgs*"] },

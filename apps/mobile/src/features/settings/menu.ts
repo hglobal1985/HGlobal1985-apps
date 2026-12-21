@@ -182,6 +182,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/file-cats", "分類圖片", "分類圖片", "folder-outline", "檔案下載「分類」資料夾的圖片與底色；分類名稱照課程分類自動同步", sup, "分類 圖片 標籤 檔案下載 資料夾"),
       item("admin/tag-requests", "標籤申請", "標籤申請", "pricetags-outline", "管理員申請新增的品牌／分類標籤，按通過就新增", sup, "標籤 申請 審核 品牌 分類"),
       item("admin/list-cover-bgs", "清單封面底圖", "清單底圖", "albums-outline", "上傳「我的最愛」文字封面可選的底圖，清單名稱會自動放大並加光暈", sup, "清單 封面 底圖"),
+      item("admin/cover-ai", "AI 挑封面", "AI 挑封面", "sparkles-outline", "AI 從每支影片抽格評分、自動挑封面（字卡加分、前 5 名 5 選 1），可調抽幾格、各項比重、每天上限，看進度與最近結果", sup, "封面 縮圖 影格 AI 挑選 youtube mux 影片 字卡 5選1"),
       item("admin/thumbnails", "Cloudflare即時縮圖", "即時縮圖", "image-outline", "手機小螢幕的卡片縮圖即時縮小，設定所有縮圖選項與試算", sup, "縮圖 圖片 尺寸 額度 Cloudflare"),
     ],
   },

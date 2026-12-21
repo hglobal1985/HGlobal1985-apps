@@ -155,6 +155,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/doc-text.ts").then(async (m) => (await m.readDocPages(env, { limit: 2, budgetMs: 120_000 }), await m.readDocImages(env, { limit: 8, budgetMs: 60_000 }))).catch((e) => console.error("doc text", e instanceof Error ? e.message : "error")); // 文件每一頁的文字＋插圖讀字（杜杜龍 2026-12-19）
         await import("./core/doc-cover.ts").then((m) => m.renderDocCovers(env, { limit: 6, budgetMs: 90_000 })).catch((e) => console.error("doc cover", e instanceof Error ? e.message : "error")); // 檔案下載：PowerPoint／Word／PDF 第一頁封面（佇列沒做到的、舊檔，每次最多 6 份；杜杜龍 2026-12-19）
         await import("./lesson-frames.ts").then((m) => m.refreshFrames(env, { limit: FRAME_CRON.perRun, retry: true, budgetMs: FRAME_CRON.budgetMin * 60 * 1000, stopOnFail: true })).catch((e) => console.error("lesson frames", e instanceof Error ? e.message : "error")); // 影片固定縮圖：每支 YouTube／Mux 影片抓你指定的那一格，沒指定就抓「開始時間＋20 秒」（杜杜龍 2026-12-10 三個順位）；最慢的工作放最後、最多 6 分鐘，不拖到其他工作
+        await import("./core/cover-pick.ts").then((m) => m.runCoverAi(env)).catch((e) => console.error("cover ai", e instanceof Error ? e.message : "error")); // AI 挑封面：每支影片抽格、AI 評分、留 5 張候選、第 1 名當封面（杜杜龍 2026-12-21；設定 › AI 挑封面 調每輪幾支、每天上限、最多花幾分鐘）
       })();
       if (exec) exec.waitUntil(job);
       else await job;

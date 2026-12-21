@@ -598,7 +598,7 @@ const thumbCache = new Map<string, Promise<string | null>>();
 export function lessonThumb(t: Track): Promise<string | null> {
   if (t.mode !== "video" || t.playback.kind !== "hls") return Promise.resolve(null);
   if (t.frame) return Promise.resolve(t.frame);
-  const time = t.thumbSecond ?? autoFrameSecond(t.playback.start, t.playback.end);
+  const time = t.thumbSecond ?? (t as { aiSecond?: number }).aiSecond ?? autoFrameSecond(t.playback.start, t.playback.end);
   const k = `${t.key}|${time}`;
   let p = thumbCache.get(k);
   if (!p) {
