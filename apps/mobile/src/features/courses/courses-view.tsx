@@ -498,7 +498,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 最下面整列功能色帶的順序（杜杜龍 2026-12-21）：沒列到的照預設順序接在後面；按 ▲▼ 立刻換位、背景存檔。
   const [bandOverride, setBandOverride] = useState<string[] | null>(null);
   const bandKeys = useMemo(() => {
-    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）
+    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "space", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）；space＝同頻空間（杜杜龍 2026-12-21）
     const saved = (bandOverride ?? config.bandOrder ?? []).filter((k) => base.includes(k));
     return [...saved, ...base.filter((k) => !saved.includes(k))];
   }, [bandOverride, config.bandOrder]);
@@ -843,7 +843,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
                         {openKey === "centers" ? shuffledCenters.map(({ name, materials }) => <CenterTile key={name} name={name} count={materials} edmUrl={(() => { const a = centerArt.data?.find((x) => x.centerKey === centerKeyOf(name) || x.center === name); return a ? a.coverUrl ?? a.edmUrl : undefined; })()} width={tileW} onPress={() => openCenter(name)} />) : null}
                       </>
                     ) : null;
-                    else if (mode === "series" && !matched) node = head(k, k === "album" ? <AlbumZoneBand /> : k === "recipe" ? <RecipeZoneBand /> : k === "files" ? <FilesZoneBand /> : <HomeworkAppBand />);
+                    else if (mode === "series" && !matched) node = head(k, k === "album" ? <AlbumZoneBand /> : k === "recipe" ? <RecipeZoneBand /> : k === "files" ? <FilesZoneBand /> : k === "space" ? <SpaceZoneBand /> : <HomeworkAppBand />);
                     if (node) rows.push({ k, node });
                   }
                   return rows.map(({ k, node }) => <Fragment key={k}>{node}</Fragment>);
@@ -933,6 +933,12 @@ function FilesZoneBand() {
   return <ZoneBand album icon="folder-open" text={FM_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
+/** 「同頻空間」色帶（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：數量＝這個人看得到的 LINE 雲頻道內容數；點了到 /space。 */
+function SpaceZoneBand() {
+  const { data } = useApi<{ total: number }>("/space/count");
+  return <ZoneBand album icon="play-circle" text="同頻空間" count={data?.total ?? 0} folded onFold={() => router.push("/space" as never)} />;
+}
+
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */
 function AlbumZoneBand() {
   const { data } = useApi<AlbumsResponse>("/albums");
@@ -972,7 +978,7 @@ const ZONE_PALETTE: Record<string, Record<"light" | "dark", { bg: string; fg: st
 };
 
 /** 系列檢視的專區標題色帶：寰宇＝深綠淡底、安麗素材＝亮黃淡底、安麗品牌＝淡藍底、教育中心＝紅色淡底；右邊可放「移動」鈕（超級管理員）。 */
-export function ZoneBand({ zone, text, icon, count, red, album, recipe, external, success, onMove, folded, onFold }: { /** 皇后鍋食譜：青綠色、餐具圖示，點整列前往 /recipes。 */ recipe?: boolean; /** 我的上台：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard" | "restaurant"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
+export function ZoneBand({ zone, text, icon, count, red, album, recipe, external, success, onMove, folded, onFold }: { /** 皇后鍋食譜：青綠色、餐具圖示，點整列前往 /recipes。 */ recipe?: boolean; /** 我的上台：金黃色、皇冠圖示。 */ success?: boolean; /** 外部連結（繳作業）：不顯示數量，右邊「開啟」配外開圖示。 */ external?: boolean; /** 第五大分類「相簿」（杜杜龍 2026-11-25）：紫色，點整列前往相簿專區（onFold 當成前往）。 */ album?: boolean; zone?: Zone; text?: string; icon?: "library" | "folder-open" | "business" | "pricetag" | "images" | "clipboard" | "restaurant" | "play-circle"; count: number; red?: boolean; onMove?: () => void; folded?: boolean; onFold?: () => void }) {
   const { c, scheme } = useTheme();
   // 專區色帶顏色（杜杜龍 2026-11-18：深色模式的色帶也要變暗色）：每個專區一組「淺色／深色」，深色模式底色暗、文字與按鈕用亮色，全部集中在這裡。
   const pal = ZONE_PALETTE[success ? "success" : external ? "homework" : recipe ? "recipe" : album ? "album" : red ? "centers" : zone === "amway_material" ? "material" : zone === "amway_brand" ? "brand" : "hglobal"];
