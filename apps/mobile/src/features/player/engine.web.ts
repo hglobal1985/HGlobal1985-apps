@@ -6,6 +6,7 @@ import { lockMediaSave } from "@/ui/no-save-media";
 import { perfDone, perfMark } from "./perf";
 import { api, autoFrameSecond, resolveUrl } from "@/api/client";
 import { embeddedCover } from "./audio-cover";
+import { attachAdtsSource, stopAdtsSource } from "./adts-source";
 import { EMPTY, nextRate, segmentOf, type Snapshot, type Track, resumeOf } from "./engine.types";
 
 /**
@@ -391,6 +392,12 @@ function attach(el: HTMLMediaElement, t: Track, startAt: number, autoplay: boole
       h.attachMedia(el);
       keep(h);
     });
+  } else if (audioOnly && t.playback.kind === "video") {
+    // 主畫面 App 的一般影片檔：聲音元件只放「純聲音」（安卓只准純聲音在背景播，杜杜龍 2026-12-21 縮小就暫停）；取不出聲音才直接放整個檔。
+    void attachAdtsSource(el, url, () => snap.loadId === myLoad).then((ok) => {
+      perfMark(ok ? "純聲音(自取)" : "整檔聲音");
+      if (!ok && snap.loadId === myLoad) el.src = url;
+    });
   } else el.src = url;
 }
 
@@ -404,6 +411,7 @@ function detach(el: HTMLMediaElement | null, which: "video" | "audio") {
     hlsAudio?.destroy();
     hlsAudio = null;
   }
+  stopAdtsSource(el);
   if (el) {
     el.pause();
     el.removeAttribute("src");
