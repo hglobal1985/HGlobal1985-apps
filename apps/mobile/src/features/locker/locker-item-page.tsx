@@ -176,6 +176,13 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {/* 檔名（杜杜龍 2026-12-17）：左右、上下都置中，全站同款綠色，最多兩行，超過用…。 */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }}>
         <AppText variant="headline" selectable numberOfLines={2} style={{ flex: 1, textAlign: "center", color: c.accent }}>{it.name.replace(/\.txt$/i, "")}</AppText>
+        {/* 觀看人數（杜杜龍 2026-12-21 選第 3 款：淡綠圓角小卡，超過一千用 k）。 */}
+        {data.views ? (
+          <View style={{ alignItems: "center", backgroundColor: c.accentSoft, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 4 }}>
+            <AppText style={{ fontSize: 14, fontWeight: "800", color: c.accent }}>{data.views >= 1000 ? `${Math.round(data.views / 100) / 10}k` : data.views}</AppText>
+            <AppText style={{ fontSize: 9, color: c.accent }}>觀看人數</AppText>
+          </View>
+        ) : null}
         {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
       </View>
       {swap ? <AppText tone="muted" style={{ textAlign: "center" }}>{swap}</AppText> : null}
