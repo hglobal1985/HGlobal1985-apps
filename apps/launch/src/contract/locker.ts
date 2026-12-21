@@ -199,7 +199,7 @@ export function lockerKindOf(mime: string, name: string): Exclude<LockerKind, "l
 export const LOCKER_AUDIO_LABEL = "音檔";
 export function isLockerAudio(it: { kind: string; mime: string; name: string }): boolean {
   if (it.kind !== "file") return false;
-  return fileTypeOf(it.name, it.mime) === "audio"; // 和課程檔案下載同一份副檔名（contract/files.ts）
+  return fileTypeOf(it.name, it.mime) === "audio"; // 和檔案下載同一份副檔名（contract/files.ts）
 }
 
 /**

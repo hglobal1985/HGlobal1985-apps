@@ -16,7 +16,7 @@ import { AppText } from "./text";
  * 不能用的操作保持顯示、變灰，點了用小提示說明原因（`off`）；`showOff` 的按鈕另外把原因用小字直接寫在工具列下方。
  * 選取狀態（長按進入、點格子勾選、✕ 離開、全選）用 `lib/select-mode.ts` 的 `useSelectMode`。
  * 瀏覽器／手機的「上一頁」＝離開多選（`useBackToClose`，這裡內建，不用各頁自己攔）。
- * 已套用：LINE 雲頻道（`features/locker/locker-body.tsx`）、課程檔案下載（`features/files/files-screen.tsx`）、中心頁 EDM（`features/courses/album.tsx`）。
+ * 已套用：LINE 雲頻道（`features/locker/locker-body.tsx`）、檔案下載（`features/files/files-screen.tsx`）、中心頁 EDM（`features/courses/album.tsx`）。
  */
 export type SelectAction = {
   /** 代碼（同一排不可重複）。 */

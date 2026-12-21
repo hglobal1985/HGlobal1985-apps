@@ -7,7 +7,7 @@ import { FM_TEXT_MAX, type DocText } from "../contract/files.ts";
 /**
  * 文件內容讀字（杜杜龍 2026-12-19「所有的檔案內的文字，都辨識並納入文字辨識資料庫，作為日後搜尋用途的資料來源，尤其是簡報類、文件類的每一頁」
  * 「簡報中的插圖也要列入文字圖片辨識」「辨識結果要列入預覽頁的逐字稿分頁中」「使用的 AI 模型要依據我後台切換的為主」）。
- * 課程檔案下載與 LINE 雲頻道共用同一套（不分 owner）。規則見 docs/rules/file-manager.md「文件內容讀字」。
+ * 檔案下載與 LINE 雲頻道共用同一套（不分 owner）。規則見 docs/rules/file-manager.md「文件內容讀字」。
  *
  * 兩步：
  * 1. 讀頁（免費）：檔案交給轉檔容器（服務綁定 CONVERT，apps/convert 的 POST /text），讀出每一頁的文字（doc_pages），

@@ -227,7 +227,7 @@ test("檔案總管：舊檔盤點——內容一樣的課程附件只收一份�
   assert.equal(await notifyBrands(env.DB), 0);
 });
 
-test("課程檔案下載不收音檔：盤點略過聲音教材與音檔附件、上傳音檔被擋（杜杜龍 2026-12-19）", async () => {
+test("檔案下載不收音檔：盤點略過聲音教材與音檔附件、上傳音檔被擋（杜杜龍 2026-12-19）", async () => {
   const { env, r2, call, login } = setup();
   const admin = await login("demo-admin");
   const course = (await call<{ id: string }>("POST", "/admin/courses", admin, { title: "音檔課", priceTwd: 0, viewScope: "all" })).data;
@@ -246,7 +246,7 @@ test("課程檔案下載不收音檔：盤點略過聲音教材與音檔附件�
   assert.equal(up2.status, 400);
 });
 
-test("課程檔案下載分類：文件只認文件格式，其餘算「其他」（杜杜龍 2026-12-19）", () => {
+test("檔案下載分類：文件只認文件格式，其餘算「其他」（杜杜龍 2026-12-19）", () => {
   assert.equal(fileTypeOf("講義.pdf"), "doc");
   assert.equal(fileTypeOf("報表.XLSX"), "doc");
   assert.equal(fileTypeOf("未知", "application/pdf"), "doc");
@@ -596,7 +596,7 @@ test("檔案總管第七批：文件裡一小段一小段的字，中文直接�
   assert.equal(glueText(["", "獎金", "制度"]), "獎金制度");
 });
 
-test("補做封面：列出課程檔案下載裡還沒有封面的檔案（不含連結、舊版 Office），補好就不再列（杜杜龍 2026-12-19）", async () => {
+test("補做封面：列出檔案下載裡還沒有封面的檔案（不含連結、舊版 Office），補好就不再列（杜杜龍 2026-12-19）", async () => {
   const { call, login, upload } = setup();
   const admin = await login("demo-admin");
   const student = await login("demo-student");
@@ -700,7 +700,7 @@ test("文件內容讀字：每一頁的字＋插圖讀字（同一張圖只讀�
   assert.equal((await call<LockerItemPage>("GET", `/locker/item/${q.id}`, admin)).data.docText?.status, "failed");
 });
 
-test("影片自動縮圖：沒有縮圖的課程檔案下載影片由伺服器擷取畫面；已有縮圖的不動、做不到的失敗兩次不再試（杜杜龍 2026-12-20）", async () => {
+test("影片自動縮圖：沒有縮圖的檔案下載影片由伺服器擷取畫面；已有縮圖的不動、做不到的失敗兩次不再試（杜杜龍 2026-12-20）", async () => {
   const { env, r2, call, login, upload } = setup();
   const admin = await login("demo-admin");
   const v = (await upload(admin, bytes("影片A"), { name: "講座.mp4", mime: "video/mp4" })) as { id: string };
