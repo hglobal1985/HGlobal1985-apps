@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import { api, FILE_SRC_TABS, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileSrc, type FileType, type LockerItem } from "@/api/client";
+import { api, lockerShareMedia, FILE_SRC_TABS, FILE_TABS, FILE_TYPE_LABEL, FM_NAME, FM_NO_AUDIO_MSG, isAudioFile, FM_NO_BRAND, FM_NO_BRAND_NAME, lockerYoutubeId, resolveUrl, youtubeThumbUrl, type FileBrand, type FileFolderView, type FileHome, type FileItem, type FileList, type FileSort, type FileSrc, type FileType, type LockerItem } from "@/api/client";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { CompactRow } from "@/features/courses/compact-row";
 import { LockerGrid } from "@/features/locker/locker-grid";
@@ -163,7 +163,7 @@ export function FilesScreen() {
     onShare: () => {
       const origin = WEB ? window.location.origin : "https://learn.hglobal1985.com";
       const text = shareLines(picked.map((x) => ({ name: x.name, url: `${origin}${itemHref(x.id)}` })));
-      if (picked.length === 1) void shareLink(picked[0]!.name, `${origin}${itemHref(picked[0]!.id)}`);
+      if (picked.length === 1) void shareLink(picked[0]!.name, `${origin}${itemHref(picked[0]!.id)}`, undefined, false, lockerShareMedia(picked[0]!));
       else void Clipboard.setStringAsync(text).then(() => flashText(`已複製 ${picked.length} 個檔案的名稱與連結`), () => flashText("無法複製"));
     },
     onRename: () => setSheet("rename"),

@@ -113,7 +113,7 @@ test("分享預覽：縮寫照設定的大小寫顯示（og:url）、輸入不�
 
 test("分享預設值：改標題格式、地址圖示、開關後，預覽卡片跟著變；單堂課程的卡片與主辦中心一致；分享文字範本帶入主講人與課程名稱", async () => {
   const { handleApi } = await import("../src/api.ts");
-  const { shareMessage, DEFAULT_SHARE_SETTINGS } = await import("../src/contract.ts");
+  const { shareMessage, DEFAULT_SHARE_SETTINGS, shareTypeLead, shareKindOfName, lessonShareMedia, lockerShareMedia } = await import("../src/contract.ts");
   const db = createTestDb();
   const env: Env = { DB: db, DEMO_LOGIN: "on" };
   const call = async (method: string, path: string, token?: string, body?: unknown) => {
@@ -147,8 +147,30 @@ test("分享預設值：改標題格式、地址圖示、開關後，預覽卡�
   assert.equal((await meta("/ch")).title, "彰化 | 寰宇行動大學 🎓", "站名、分隔符號清成空白＝退回預設，不會存成空的");
 
   const S = DEFAULT_SHARE_SETTINGS;
-  assert.equal(shareMessage(S, "https://u/x"), "寰宇行動大學\n\n按此開啟網址 👉\nhttps://u/x");
-  assert.equal(shareMessage(S, "https://u/y", ["翡翠班"]), "翡翠班（寰宇行動大學）\n\n按此開啟網址 👉\nhttps://u/y");
+  assert.equal(shareMessage(S, "https://u/x"), "寰宇行動大學\n\n按此開啟 👉\nhttps://u/x");
+  assert.equal(shareMessage(S, "https://u/y", ["翡翠班"]), "翡翠班\n\n按此開啟 👉\nhttps://u/y");
+  // 類型開頭（杜杜龍 2026-12-21）
+  const T = "黃品歷-醫學營養系高材生-為何小五就愛賺錢？竟為行善公益（台南羽捷&建全兒子）";
+  assert.equal(shareMessage(S, "https://learn.hglobal1985.com/TW9475831/2026-xf4?v=3", [T], { kind: "video", seconds: 250 }), `短片4分鐘 🎞️ ${T}\n\n按此開啟 👉\nhttps://learn.hglobal1985.com/TW9475831/2026-xf4?v=3`);
+  assert.equal(shareTypeLead(S, { kind: "video", seconds: 15 * 60 + 59 }), "短片15分鐘 🎞️ ", "15 分多鐘（不算秒）仍是短片");
+  assert.equal(shareTypeLead(S, { kind: "video", seconds: 16 * 60 }), "影片16分鐘 🎬 ");
+  assert.equal(shareTypeLead(S, { kind: "video", seconds: 3600 + 5 * 60 + 30 }), "影片1小時5分 🎬 ");
+  assert.equal(shareTypeLead(S, { kind: "video", seconds: 7200 }), "影片2小時 🎬 ");
+  assert.equal(shareTypeLead(S, { kind: "video", seconds: 20 }), "短片1分鐘 🎞️ ");
+  assert.equal(shareTypeLead(S, { kind: "audio", seconds: 1800 }), "音檔30分鐘 🎧 ");
+  assert.equal(shareTypeLead(S, { kind: "slides", pages: 12 }), "簡報12頁 📊 ");
+  assert.equal(shareTypeLead(S, { kind: "slides" }), "簡報 📊 ");
+  assert.equal(shareTypeLead(S, { kind: "article" }), "文章 📝 ");
+  assert.equal(shareTypeLead({ ...S, typeLead: false }, { kind: "article" }), "");
+  assert.equal(shareKindOfName("https://docs.google.com/presentation/d/abc/edit", true), "slides");
+  assert.equal(shareKindOfName("https://www.canva.com/design/xyz/view", true), "slides");
+  assert.equal(shareKindOfName("https://example.com", true), "link");
+  assert.equal(shareKindOfName("筆記.txt"), "article");
+  assert.equal(shareKindOfName("報告.pptx"), "slides");
+  assert.equal(shareKindOfName("合約.pdf"), "file");
+  assert.equal(lessonShareMedia({ kind: "video", minutes: 3, start: 60, end: 60 + 42 * 60 })?.kind, "video");
+  assert.equal(lessonShareMedia({ kind: "video", minutes: 0, linkType: "canva" })?.kind, "slides");
+  assert.deepEqual(lockerShareMedia({ kind: "file", name: "簡報.pptx", pages: 8, ftype: "slide" }), { kind: "slides", seconds: null, pages: 8 });
 });
 
 test("中心分享預覽圖＝中心封面照片（封面輪播第一張）；短網址與 /courses?center= 一致；沒有封面照片才用網站圖示（杜杜龍 2026-12-09）", async () => {

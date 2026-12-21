@@ -7,7 +7,7 @@ import { useHeaderSlot } from "@/ui/header-slot";
 import { channelTitle } from "./channel-title";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeImage } from "@/ui/safe-image";
-import { api, resolveUrl, isLockerAudio, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, resolveUrl, isLockerAudio, lockerShareMedia, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -214,7 +214,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
   const cols = w >= 1000 ? 8 : w >= 760 ? 6 : w >= 520 ? 4 : 3; // 平板、電腦的畫面有整體放大（ui-scale），量到的寬度比實際像素小
   // 分享文字統一格式（杜杜龍 2026-12-12）：只有「檔名（寰宇行動大學）」，不加「誰的Line儲存櫃」與資料夾（杜杜龍 2026-12-17 改）
   const shareParts = (it: LockerItem) => [it.name.replace(/\.txt$/i, "")];
-  const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it));
+  const share = (it: LockerItem) => shareLink(it.name, itemShareHref(it), shareParts(it), false, lockerShareMedia(it));
   // ── 多選編輯（杜杜龍 2026-12-18）──
   // 只能選這個儲存櫃自己的檔案（搜尋「全網站」時會列出別人的，那些不能在這裡整理）。
   const canPick = (it: LockerItem) => canEdit && it.ownerSub === owner;

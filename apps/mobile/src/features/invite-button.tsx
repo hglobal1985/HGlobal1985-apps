@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
 import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, shareRecipeText, shareCenter } from "@/lib/share";
-import type { ShareParts } from "@/api/client";
+import type { ShareMedia, ShareParts } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, Check, ShareIcon, TopBarButton } from "@/ui";
@@ -22,7 +22,7 @@ import { INVITE_GATE_TEXT, useMemberNumberGate } from "@/features/my-lists/membe
 /** 食譜（杜杜龍 2026-11-26）：分享傳整篇食譜文字（名稱、內文、短網址、上傳者），並多一顆「複製食譜文字」。 */
 type ShareRecipe = { body: string; uploader?: string; center?: string };
 /** beforeOpen＝打開面板前先做的檢查（例如我的最愛第一次分享要先填會員編號）；回 false 就不打開。 */
-export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen, center }: { /** 中心頁：分享文字用中心格式（centerShareMessage）。 */ center?: boolean; /** （2026-12-17 起不再使用：網址預設不帶邀請碼）我自己沒有邀請碼（沒登入等）時網址沿用的邀請碼（例：儲存櫃檔案頁沿用上傳者的，杜杜龍 2026-12-16）。 */ inviteFallback?: string | null; title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
+export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen, center, media }: { /** 分享文字標題前面的類型＋長度＋圖示（杜杜龍 2026-12-21）。 */ media?: ShareMedia | null; /** 中心頁：分享文字用中心格式（centerShareMessage）。 */ center?: boolean; /** （2026-12-17 起不再使用：網址預設不帶邀請碼）我自己沒有邀請碼（沒登入等）時網址沿用的邀請碼（例：儲存櫃檔案頁沿用上傳者的，杜杜龍 2026-12-16）。 */ inviteFallback?: string | null; title: string; path: string; /** 分享文字的名稱段落（系列、卡片…；杜杜龍 2026-12-12），沒給就用 title。 */ parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; beforeOpen?: () => Promise<boolean> }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   // 還沒填會員編號的安麗事業經營者：勾「讓對方與我綁定」時才請他填（杜杜龍 2026-12-17：網址預設不帶邀請碼，打開面板不再先問）。
@@ -34,7 +34,7 @@ export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen,
   return (
     <>
       <TopBarButton label="邀請" accessibilityLabel="邀請：顯示這一頁的 QR Code 與網址" tone="accent" icon={<QrGlyph size={22} color={c.accent} />} onPress={() => void press()} />
-      {open ? <InviteSheet title={title} path={path} parts={parts} recipe={recipe} permPath={permPath} center={center} onClose={() => setOpen(false)} canBind={async () => !myInvite().needNumber || (await numberGate.check())} /> : null}
+      {open ? <InviteSheet title={title} path={path} parts={parts} media={media} recipe={recipe} permPath={permPath} center={center} onClose={() => setOpen(false)} canBind={async () => !myInvite().needNumber || (await numberGate.check())} /> : null}
       {numberGate.sheet}
     </>
   );
@@ -72,7 +72,7 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
   );
 }
 
-function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose, canBind, center }: { center?: boolean; /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
+function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, onClose, canBind, center }: { media?: ShareMedia | null; center?: boolean; /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
   // 永久網址（杜杜龍 2026-12-08）：預設收起、灰色小字；打開＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
@@ -93,7 +93,7 @@ function InviteSheet({ title, path: mainPath, parts, recipe, permPath, onClose, 
     }
   };
   const share = async () => {
-    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : center ? await shareCenter(title, path, mode) : await shareLink(title, path, parts, mode); // 統一格式：系列 - 卡片（寰宇行動大學）
+    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : center ? await shareCenter(title, path, mode) : await shareLink(title, path, parts, mode, media); // 統一格式：系列 - 卡片（寰宇行動大學）
     if (r === "copied") flashText("已複製連結");
   };
   return (

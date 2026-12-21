@@ -2,7 +2,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { currentModeKey } from "@/lib/elder-mode";
 import { withInvite } from "@/lib/invite-link";
 import { Platform, Share } from "react-native";
-import { centerShareMessage, DEFAULT_SHARE_SETTINGS, lessonShareLine, lessonShareMessage, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, type ShareParts, type ShareSharer, type UiConfig } from "@/api/client";
+import { centerShareMessage, DEFAULT_SHARE_SETTINGS, lessonShareLine, lessonShareMessage, resolveUrl, reviewerInviteMessage, shareMessage, shareSeries, lessonShareMedia, type ShareMedia, type ShareParts, type ShareSharer, type UiConfig } from "@/api/client";
 
 /**
  * 分享、下載到手機的圖片一律是 JPEG（杜杜龍 2026-11-25）：相簿照片可能存成 AVIF／WebP（省空間），
@@ -80,8 +80,8 @@ export const setShareSettings = (s: UiConfig["share"]) => {
  * parts＝名稱段落（依序系列、卡片、區塊、教材；空白略過、重複只留一個）；沒傳就只用 title 一段，傳空陣列＝沒有名稱（首頁邀請）。
  * 回傳 "shared"＝已叫出選單；"copied"＝這個瀏覽器沒有分享選單（例如電腦），已改為複製連結（含文字）。
  */
-export async function shareLink(title: string, url: string, parts?: ShareParts, invite: InviteMode = false): Promise<"shared" | "copied" | "cancelled"> {
-  return shareText(title, shareMessage(shareSettings, shareUrl(url, invite), parts ?? [title]));
+export async function shareLink(title: string, url: string, parts?: ShareParts, invite: InviteMode = false, /** 標題前面的「類型＋長度＋圖示」（杜杜龍 2026-12-21）；沒有＝不加。 */ media?: ShareMedia | null): Promise<"shared" | "copied" | "cancelled"> {
+  return shareText(title, shareMessage(shareSettings, shareUrl(url, invite), parts ?? [title], media));
 }
 
 /** 中心頁的「邀請」分享（杜杜龍 2026-12-20）：「新竹中心活動EDM與課表」、空一行、引導文字、網址；和 LINE 上架後的回覆同一個函式（contract 的 centerShareMessage）。 */
@@ -112,10 +112,10 @@ export const lessonShareParts = (course: { series?: string | null; title: string
  * 教材（影片、音檔、章節）分享（杜杜龍 2026-12-19 統一格式）：第一行「課程名稱 – 教材名稱 – 上台者獎銜」、空一行、「按此開啟網址 👉」、網址。
  * 第一行和 LINE 預覽卡的標題是同一個函式（contract 的 lessonShareLine）；全站分享教材一律用這個，不要再用 shareLink＋lessonShareParts。
  */
-type SharedLesson = { title: string; sharer?: string; sharerShown?: string; sharerRankName?: string; autoRankName?: string; extraSharers?: ShareSharer[] };
+type SharedLesson = Parameters<typeof lessonShareMedia>[0] & { title: string; sharer?: string; sharerShown?: string; sharerRankName?: string; autoRankName?: string; extraSharers?: ShareSharer[] };
 export const lessonSharers = (l: SharedLesson): ShareSharer[] => [{ name: l.sharer, shown: l.sharerShown, rankName: l.sharerRankName || l.autoRankName }, ...(l.extraSharers ?? [])];
 export function shareLesson(courseTitle: string, lesson: SharedLesson, url: string): Promise<"shared" | "copied" | "cancelled"> {
-  return shareText(lesson.title, lessonShareMessage(shareSettings, shareUrl(url), lessonShareLine(courseTitle, lesson.title, lessonSharers(lesson))));
+  return shareText(lesson.title, lessonShareMessage(shareSettings, shareUrl(url), lessonShareLine(courseTitle, lesson.title, lessonSharers(lesson)), lessonShareMedia(lesson)));
 }
 
 /** 邀請特定會員擔任課程審核人員：文字範本在「設定 > 分享預設值」的 reviewerInviteText。 */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Switch, TextInput, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
-import { api, DEFAULT_SHARE_SETTINGS, reviewerInviteMessage, shareMessage, type UiConfig } from "@/api/client";
+import { api, DEFAULT_SHARE_SETTINGS, reviewerInviteMessage, shareMessage, shareTypeLead, SHARE_TYPE_KEYS, SHARE_TYPE_RULES, type ShareMedia, type UiConfig } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useSession } from "@/state/session";
@@ -103,13 +103,56 @@ export default function ShareDefaultsScreen() {
       <Section fold title="① 分享文字（全站統一一種格式）">
         <Card>
           <AppText variant="caption" tone="muted">
-            {"所有分享鈕（課程、區塊、教材、清單、中心、系列、儲存櫃、名片…）都用同一個格式：\n第一行＝「系列 - 卡片 - 區塊 - 教材（寰宇行動大學）」，沒有的段落自動略過、重複的名稱只寫一次\n空一行\n引導文字\n網址"}
+            {"所有分享鈕（課程、區塊、教材、清單、中心、系列、儲存櫃、名片…）都用同一個格式：\n第一行＝「（類型＋長度＋圖示）系列 - 卡片 - 區塊 - 教材」，沒有的段落自動略過、重複的名稱只寫一次（2026-12-21 起不再加「（寰宇行動大學）」）\n空一行\n引導文字（預設「按此開啟 👉」）\n網址"}
           </AppText>
-          {input("第一行的格式", "{名稱} 會換成「系列 - 卡片 - 區塊 - 教材」；後面的「（寰宇行動大學）」可以改成別的文字", s.shareLine, (v) => set("shareLine", v), { placeholder: "{名稱}（寰宇行動大學）" })}
+          {input("第一行的格式", "{名稱} 會換成「系列 - 卡片 - 區塊 - 教材」；前後可以加固定文字（預設只有名稱）", s.shareLine, (v) => set("shareLine", v), { placeholder: "{名稱}" })}
           {input("名稱之間的分隔符號", "例如「 - 」（前後空白也會保留）", s.nameSeparator, (v) => set("nameSeparator", v))}
           {input("沒有任何名稱時的第一行", "例如首頁的邀請，沒有卡片、區塊、教材名稱時用這一行", s.emptyLine, (v) => set("emptyLine", v))}
           {input("網址前的引導文字", "自成一行，放在第一行（空一行後）與網址中間", s.linkLead, (v) => set("linkLead", v))}
           {input("中心頁分享的第一行", "{中心} 會換成中心名稱。中心頁「邀請」的分享鈕和 LINE 上架中心 EDM／課表後的回覆，都用這一行（改這裡兩邊一起變）", s.centerShareLine, (v) => set("centerShareLine", v), { placeholder: "{中心}活動EDM與課表" })}
+        </Card>
+      </Section>
+
+      <Section fold title="①-2 標題前面的類型、長度、圖示">
+        <Card>
+          <AppText variant="caption" tone="muted">
+            {"分享影片、音檔、簡報、連結、文章、檔案時，第一行最前面自動加上「類型＋長度＋圖示」，例：\n短片4分鐘 🎞️ 黃品歷-醫學營養系高材生…\n\n規則（杜杜龍 2026-12-21）：\n・影音長度只寫到分鐘、不寫秒（不滿 1 分鐘算 1 分鐘）；滿 1 小時寫「X小時Y分」。\n・超過「短片分界」的影片＝影片，分界以下（含）＝短片。\n・簡報讀得到頁數就寫「簡報X頁」（放在分鐘數的位置），讀不到只寫「簡報」。\n・連結、文章、檔案、照片不寫長度。\n・課程卡、系列、中心、清單、名片等不是單一檔案的分享，不加類型。\n・圖示只能用 emoji（各家手機顯示的樣子略有不同），填一般文字會自動換回預設圖示。"}
+          </AppText>
+          {toggle("在標題前面加類型", "關掉＝分享文字不加類型、長度、圖示", s.typeLead, (v) => set("typeLead", v))}
+          {input("類型開頭的格式", "{類型}＝類型名稱、{長度}＝4分鐘／1小時5分／12頁（沒有就空白）、{圖示}＝emoji；後面自動空一格再接標題", s.typeLeadFormat, (v) => set("typeLeadFormat", v), { placeholder: "{類型}{長度} {圖示}" })}
+          {input("短片分界（分鐘）", "這個分鐘數以下（含）算「短片」，超過算「影片」；預設 15", String(s.shortMaxMin), (v) => set("shortMaxMin", Math.max(1, Math.min(180, Number(v.replace(/\D/g, "")) || 1))))}
+          {SHARE_TYPE_KEYS.map((k) => (
+            <View key={k} style={[styles.line, { borderColor: c.border }]}>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <AppText variant="caption" tone="muted">名稱</AppText>
+                  <TextInput {...NO_AUTOFILL} value={s.shareTypes[k].label} onChangeText={(v) => set("shareTypes", { ...s.shareTypes, [k]: { ...s.shareTypes[k], label: v } })} accessibilityLabel={`${k} 的名稱`} style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface }]} />
+                </View>
+                <View style={{ width: 96 }}>
+                  <AppText variant="caption" tone="muted">圖示（emoji）</AppText>
+                  <TextInput {...NO_AUTOFILL} value={s.shareTypes[k].emoji} onChangeText={(v) => set("shareTypes", { ...s.shareTypes, [k]: { ...s.shareTypes[k], emoji: v } })} accessibilityLabel={`${s.shareTypes[k].label} 的圖示`} style={[styles.input, type.title, { color: c.text, borderColor: c.border, backgroundColor: c.surface, textAlign: "center" }]} />
+                </View>
+              </View>
+              <AppText variant="caption" tone="muted">{SHARE_TYPE_RULES[k]}</AppText>
+            </View>
+          ))}
+          <AppText variant="callout" tone="muted">範例：</AppText>
+          {(
+            [
+              [{ kind: "video", seconds: 4 * 60 + 35 }, "4 分 35 秒的影片"],
+              [{ kind: "video", seconds: 42 * 60 }, "42 分鐘的影片"],
+              [{ kind: "video", seconds: 95 * 60 }, "1 小時 35 分的影片"],
+              [{ kind: "audio", seconds: 28 * 60 }, "28 分鐘的音檔"],
+              [{ kind: "slides", pages: 12 }, "12 頁的簡報"],
+              [{ kind: "slides" }, "讀不到頁數的簡報（Canva、Google 簡報）"],
+              [{ kind: "link" }, "網頁連結"],
+              [{ kind: "article" }, "純文字 txt"],
+              [{ kind: "file" }, "PDF、Word…"],
+              [{ kind: "photo" }, "照片"],
+            ] as [ShareMedia, string][]
+          ).map(([m, label]) => (
+            <AppText key={label} variant="body">{`${shareTypeLead(s, m) || "（不加）"}　← ${label}`}</AppText>
+          ))}
         </Card>
       </Section>
 
@@ -181,12 +224,13 @@ export default function ShareDefaultsScreen() {
               ["系列卡整張", ["王老師小線對焦"], "https://learn.hglobal1985.com/TracyWang"],
               ["清單卡裡的影片", ["寰宇文化", "寰宇文化", "寰宇大會花絮回顧", "完整五天回顧（寰宇海上全球菁英會）2024/10/27"], "https://learn.hglobal1985.com/Culture?2"],
               ["沒有任何名稱（首頁邀請）", [], "https://learn.hglobal1985.com/"],
-            ] as [string, string[], string][]
-          ).map(([label, parts, url]) => (
+              ["雲頻道的 4 分鐘影片", ["黃品歷-醫學營養系高材生-為何小五就愛賺錢？竟為行善公益（台南羽捷&建全兒子）"], "https://learn.hglobal1985.com/TW9475831/2026-xf4?v=3", { kind: "video", seconds: 250 }],
+            ] as [string, string[], string, ShareMedia?][]
+          ).map(([label, parts, url, media]) => (
             <View key={label} style={{ gap: 4 }}>
               <AppText variant="callout" tone="muted">{`分享文字：${label}`}</AppText>
               <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-                <AppText variant="body">{shareMessage(s, url, parts)}</AppText>
+                <AppText variant="body">{shareMessage(s, url, parts, media)}</AppText>
               </View>
             </View>
           ))}
