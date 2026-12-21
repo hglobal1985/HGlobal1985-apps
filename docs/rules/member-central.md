@@ -750,3 +750,7 @@
 ## 登入按鈕：瓢蟲只在按下的那顆、LINE 用官方標誌（杜杜龍 2026-12-21）
 - 讀取中的瓢蟲動畫只顯示在實際按下的那一顆（`login-panel.tsx` 的 `pressed`），不可再固定顯示在第一顆。
 - LINE 按鈕圖示用 `LineLogo`（`packages/ui/src/ui/line-logo.tsx`），路徑照 LINE 官方 LINE_logo.svg 原樣，不可自己重畫；`Button` 的 `iconNode` 可放這類自訂圖示。
+
+## 串接指令 2026-12-21.1 核對（2026-12-21）
+- 第 91 項：中央 `GET /v1/auth/providers?app_id=learn` 已回 google、line、apple；登入畫面本來就照這個清單顯示按鈕，不用改程式。`INTEGRATED_VERSION` 升 2026-12-21.1。
+- 還沒驗證：沒有用真的 LINE、Apple 帳號完整登入、連結、解除連結過（要杜杜龍用自己的帳號在手機實測）。
