@@ -6,7 +6,7 @@
  */
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { FlatList, Platform, RefreshControl, View } from "react-native";
 import { api, type SpaceCard, type SpaceFeed } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { itemHref } from "@/features/locker/locker-util";
@@ -138,7 +138,7 @@ export function SpaceScreen() {
       const row = v.item as Row;
       if (row.card) {
         ids.push(row.card.id);
-        if (!firstVideo && row.card.videoUrl) firstVideo = row.card.id;
+        if (!firstVideo && (row.card.videoUrl || (row.card.youtubeId && Platform.OS === "web"))) firstVideo = row.card.id;
       } else if (row.grid) ids.push(...row.grid.map((x) => x.id));
     }
     trackerRef.current(ids);

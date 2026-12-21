@@ -14,6 +14,8 @@ export type SpaceCard = {
   thumbUrl: string | null;
   /** 可以直接播放的影片網址（雲端影片檔；YouTube 等連結沒有）。 */
   videoUrl: string | null;
+  /** YouTube 連結的影片編號（同頻空間滑到畫面中用課程播放頁同一個 YouTubePlayer 靜音自動播放）。 */
+  youtubeId: string | null;
   /** 影片長度（秒；沒有＝0）。 */
   durationSec: number;
   width: number;

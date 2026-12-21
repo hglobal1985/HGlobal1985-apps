@@ -5,7 +5,7 @@
  *   右邊一排緊密的按鈕：讚（和檔案頁同一個 LikePill）、留言（上拉面板只看留言）、加到我的清單（全站統一 RowAddToList）、分享（最右邊）。
  * - 一列兩格（像 YouTube Shorts）：兩張直式縮圖並排，標題疊在縮圖內的下方（白字、底部漸層暗化）。
  */
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { resolveUrl, type SpaceCard } from "@/api/client";
 import { useMemberPhotos } from "@/features/avatar/member-avatar";
@@ -18,6 +18,7 @@ import { AppText, ThumbDuration, ThumbFallback } from "@/ui";
 import { Icon, type IconName } from "@/ui/icon";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { ShareIcon } from "@/ui/share-icon";
+import { YouTubePlayer } from "@/features/player/youtube-player";
 import { SpaceVideo } from "./space-video";
 import { agoText, countText, durationText } from "./space-util";
 
@@ -49,12 +50,14 @@ export function SpaceThumb({ card, playing, muted, onToggleMute }: { card: Space
     <View style={{ width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000", overflow: "hidden" }}>
       {thumb ? <Image source={{ uri: thumb }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }]}><ThumbFallback size={64} /></View>}
       {playing && card.videoUrl ? <SpaceVideo src={resolveUrl(card.videoUrl)} poster={thumb} muted={muted !== false} /> : null}
+      {/* YouTube 連結（杜杜龍 2026-12-21）：網頁版滑到畫面中用課程播放頁同一個 YouTubePlayer 靜音自動播放；切換聲音＝重新載入。 */}
+      {playing && !card.videoUrl && card.youtubeId && Platform.OS === "web" ? <YouTubePlayer key={muted !== false ? "m" : "s"} videoId={card.youtubeId} muted={muted !== false} fill /> : null}
       {!thumb && !playing ? (
         <View style={{ position: "absolute", top: space.sm, left: space.sm }}>
           <Icon name={KIND_ICON[card.kind] ?? "document"} size={20} color={c.textMuted} />
         </View>
       ) : null}
-      {playing && card.videoUrl && onToggleMute ? (
+      {playing && (card.videoUrl || card.youtubeId) && onToggleMute ? (
         <Pressable accessibilityRole="button" accessibilityLabel={muted !== false ? "打開聲音" : "靜音"} onPress={onToggleMute} style={{ position: "absolute", top: space.sm, right: space.sm, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" }}>
           <Icon name={muted !== false ? "volume-mute" : "volume-high"} size={20} color="#fff" />
         </Pressable>

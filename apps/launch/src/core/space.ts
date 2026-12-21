@@ -274,6 +274,7 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
         title: r.name,
         thumbUrl: spaceThumb(r, it),
         videoUrl: r.kind === "video" && it.url ? it.url : null,
+        youtubeId: r.kind === "link" ? lockerYoutubeId(r) : null,
         durationSec: r.duration_sec || 0,
         width: r.width || 0,
         height: r.height || 0,
