@@ -339,3 +339,5 @@
 - 已刪：`apps/launch/src/treasure-box.ts`、排程裡的 `ensureTreasureLinks`、`TREASURE_COURSE_ID`／`TREASURE_TITLE`、本卡特殊規則、相簿類別 `treasure`、存檔設定頁的「只有成交百寶箱」選項（`albumScope` 只剩 off／all）。
 - 資料：migration 0309 刪掉課程 cqqxw4z2（只剩空區塊、沒有報名）、品牌卡的 13 個連結區塊、它的訂閱與點閱、相簿上傳權限 `group:treasure`。
 - 通用功能保留：區塊新增照片（`block_photos`）、連結區塊（`lessons.link_block_id`）、品牌卡自動建立（`brand-cards.ts`）。
+
+- 上台者框「同步更新獎銜」（杜杜龍 2026-12-21）：下拉選的獎銜比他資料上目前的低時，勾選反灰不能按、照樣顯示，下方小字說明「獎銜不能往下改」；先勾了再改低會自動取消勾選。比較依中央獎銜選單的順序（由低到高）。
