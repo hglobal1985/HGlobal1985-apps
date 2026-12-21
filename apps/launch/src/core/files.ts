@@ -239,7 +239,7 @@ export async function toFileItems(ctx: Ctx, rows: FileRow[], manage = false): Pr
     const ch = chOwners.slice(i, i + 80);
     for (const r of (await ctx.db.prepare(`SELECT owner_sub, owner_name FROM lockers WHERE owner_sub IN (${inMarks(ch.length)})`).bind(...ch).all<{ owner_sub: string; owner_name: string }>()).results) ownerName.set(r.owner_sub, r.owner_name);
   }
-  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `${ownerName.get(r.owner_sub) || "會員"}的頻道`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
+  return Promise.all(rows.map(async (r) => ({ ...(await toItem(ctx.env, r)), src: (r.owner_sub === FM_OWNER ? "course" : "channel") as FileSrc, srcName: r.owner_sub === FM_OWNER ? srcName.get(r.id) ?? FM_NAME : `頻道${ownerName.get(r.owner_sub) || "會員"}`, aud: r.aud, ftype: r.ftype, ver: r.ver, pages: r.pages, brandIds: brands.get(r.id) ?? [], uses: uses.get(r.id) ?? 0, folderId: r.fm_folder ?? "", ...(manage && r.expire_on ? { expireOn: r.expire_on, expired: isExpired(r.expire_on, today) } : {}) })));
 }
 
 /** 檔案總管首頁：品牌磚（每個品牌這個人看得到幾個）、最近上傳、管理員的統計。 */
