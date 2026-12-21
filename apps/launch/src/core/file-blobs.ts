@@ -1,7 +1,7 @@
 /**
  * 檔案總管的底層檔案庫（杜杜龍 2026-12-19；規則見 docs/rules/file-manager.md）：同一份內容全站只存一份。
  * - 檔案存在雲端儲存的 `blob/指紋前兩碼/指紋`（指紋＝內容的 SHA-256），縮圖 `…/指紋.t.jpg`；資料表 file_blobs 一份內容一列。
- * - 「有幾個地方在用」每次都實際去數（項目 locker_items.blob_hash＋舊版 file_versions＋回收桶 file_trash），不存計數器，不會數錯。
+ * - 「有幾個地方在用」每次都實際去數（項目 locker_items.blob_hash＋舊版 file_versions＋回收桶 file_trash＋課程教材檔案與附件），不存計數器，不會數錯。
  * - **數到 0 才刪檔，而且只刪 `blob/` 底下的檔案**（別的路徑一律不碰）。先用一句 SQL「沒有人在用才刪這一列」，刪成功才去刪雲端檔案。
  * 這個檔案不可以 import core/locker.ts（locker.ts 刪除檔案時要用到這裡）。
  */
@@ -25,7 +25,17 @@ export const BLOB_KEY_RE = /^blob\/(?:[0-9a-f]{2}\/[0-9a-f]{64}(?:\.[0-9a-z]{1,1
 export const blobTempDir = (owner: string) => `blob/up/${owner.replace(/[^\w-]/g, "_").slice(0, 80)}`;
 export const blobRow = (db: D1Database, hash: string) => db.prepare("SELECT * FROM file_blobs WHERE hash = ?").bind(hash).first<BlobRow>();
 
-const REFS = "(SELECT COUNT(*) FROM locker_items WHERE blob_hash = ?1) + (SELECT COUNT(*) FROM file_versions WHERE blob_hash = ?1) + (SELECT COUNT(*) FROM file_trash WHERE blob_hash = ?1)";
+/**
+ * 「有幾個地方在用」：檔案總管與雲頻道的項目、舊版、回收桶，加上**課程的教材檔案與附件**（杜杜龍 2026-12-21「檔案只存一份，
+ * 刪除時只要還有別的地方在用就不影響實體檔案」）。新增任何會指到同一份內容的資料表，一定要加進這裡。
+ */
+const REFS_OF = (h: string) =>
+  `(SELECT COUNT(*) FROM locker_items WHERE blob_hash = ${h}) + (SELECT COUNT(*) FROM file_versions WHERE blob_hash = ${h}) + (SELECT COUNT(*) FROM file_trash WHERE blob_hash = ${h}) + (SELECT COUNT(*) FROM lesson_attachments WHERE blob_hash = ${h}) + (SELECT COUNT(*) FROM lesson_extras WHERE blob_hash = ${h})`;
+const REFS = REFS_OF("?1");
+/** 沒有任何地方在用的實體檔案（後台「沒人在用的檔案」列出來）。 */
+export const ORPHAN_BLOBS_SQL = `SELECT b.* FROM file_blobs b WHERE (${REFS_OF("b.hash")}) = 0`;
+/** 所有指到這份內容的位置一起改（登記的位置換了時用）。 */
+const moveKeyStmts = (db: D1Database, key: string, hash: string) => ["locker_items", "lesson_attachments", "lesson_extras"].map((t) => db.prepare(`UPDATE ${t} SET r2_key = ? WHERE blob_hash = ?`).bind(key, hash));
 /** 這份內容目前有幾個地方在用。 */
 export async function blobRefs(db: D1Database, hash: string): Promise<number> {
   return (await db.prepare(`SELECT ${REFS} AS n`).bind(hash).first<{ n: number }>())?.n ?? 0;
@@ -70,7 +80,7 @@ export async function putBlobData(bucket: R2Bucket, db: D1Database, data: ArrayB
   // 有登記但雲端檔案不見了（不應該發生）：用手上的內容補回去，登記改指到新的位置。
   if (had) await db.prepare("UPDATE file_blobs SET r2_key = ?, bytes = ? WHERE hash = ?").bind(blobKey(hash), data.byteLength, hash).run();
   else await addBlob(db, { hash, r2Key: blobKey(hash), bytes: data.byteLength, mime, by });
-  if (had) await db.prepare("UPDATE locker_items SET r2_key = ? WHERE blob_hash = ?").bind(blobKey(hash), hash).run();
+  if (had) await db.batch(moveKeyStmts(db, blobKey(hash), hash));
   return (await blobRow(db, hash))!;
 }
 /**
@@ -86,7 +96,7 @@ export async function adoptBlob(bucket: R2Bucket, db: D1Database, key: string, m
   let row = await blobRow(db, got.hash);
   if (row && row.r2_key !== key && !(await bucket.head(row.r2_key).catch(() => null))) {
     // 有登記但雲端檔案不見了（不應該發生）：改用剛傳的這一份。
-    await db.batch([db.prepare("UPDATE file_blobs SET r2_key = ?, bytes = ? WHERE hash = ?").bind(key, got.bytes, got.hash), db.prepare("UPDATE locker_items SET r2_key = ? WHERE blob_hash = ?").bind(key, got.hash)]);
+    await db.batch([db.prepare("UPDATE file_blobs SET r2_key = ?, bytes = ? WHERE hash = ?").bind(key, got.bytes, got.hash), ...moveKeyStmts(db, key, got.hash)]);
     row = await blobRow(db, got.hash);
   }
   return row ? { row, spare: row.r2_key === key ? "" : key } : null;
@@ -113,4 +123,20 @@ export async function setBlobThumb(env: Env, db: D1Database, hash: string, data:
   await db.batch([db.prepare("UPDATE file_blobs SET thumb_key = ? WHERE hash = ?").bind(key, hash), db.prepare("UPDATE locker_items SET thumb_key = ? WHERE blob_hash = ?").bind(key, hash)]);
   if (old && old !== key && old.startsWith("blob/")) await env.MEDIA.delete(old).catch(() => undefined);
   return key;
+}
+
+/**
+ * 刪除課程的教材檔案／附件之後（資料列已經刪掉）呼叫：`blob/` 底下的交給 releaseBlob（還有別的地方在用就不動），
+ * 舊路徑（`file/…`）只有在沒有任何課程資料還指著它時才刪。回傳有沒有處理（true＝這把鑰匙是檔案庫或課程檔案）。
+ */
+export async function releaseCourseKey(env: Env, db: D1Database, key: string): Promise<boolean> {
+  if (key.startsWith("blob/")) {
+    const row = await db.prepare("SELECT hash FROM file_blobs WHERE r2_key = ?").bind(key).first<{ hash: string }>();
+    if (row) await releaseBlob(env, db, row.hash);
+    return true; // 沒登記的 blob 路徑一律不直接刪（交給「沒人在用的檔案」後台）
+  }
+  if (!key.startsWith("file/")) return false;
+  const still = await db.prepare("SELECT 1 AS x FROM lesson_attachments WHERE r2_key = ?1 UNION ALL SELECT 1 FROM lesson_extras WHERE r2_key = ?1 LIMIT 1").bind(key).first();
+  if (!still) await env.MEDIA?.delete(key).catch(() => undefined);
+  return true;
 }

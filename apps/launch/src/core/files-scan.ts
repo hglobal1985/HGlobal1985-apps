@@ -3,7 +3,10 @@
  * - **音檔不收**（杜杜龍 2026-12-19：音檔和 Mux／YouTube 影片一樣，只在課程頁、教材清單看得到）：聲音教材、音檔附件都不列入。
  * - 每個檔案算出內容指紋；**內容一樣的只留一份**（第二個起只登記「哪裡在用」，不再佔空間）。
  * - 收進來的檔案預設「只有管理員」看得到（不會因為盤點而讓原本要報名才看得到的檔案外流），品牌照課程／教材的品牌帶入。
- * - **不動課程本身**：課程還是讀原本的檔案，原本的檔案不刪（之後「課程改成引用檔案總管」那一批才會合併）。
+ * - **課程改成直接用檔案庫那一份**（杜杜龍 2026-12-21「檔案只存一份，用標記串聯」）：收好之後，課程那一列的 r2_key 改指到檔案庫（blob/…），
+ *   並記下 blob_hash；刪課程、教材、附件時交給 releaseBlob 數過「沒有任何地方在用」才刪實體檔案。
+ *   - 剛上傳的檔案（第一次盤點）：改指過去之後，原本那一份（file/…）馬上刪掉＝等於搬家，不會多存一份。
+ *   - 以前就盤點過、已經存了兩份的舊檔：改指過去，原本那一份**先不刪**，記在 file_legacy，由杜杜龍在「沒人在用的圖與檔案」頁決定要不要刪。
  * - 分批做（每次最多約 20 秒），做過的記在 file_scan，重按只會接著做沒做過的。
  */
 import { SERVER_COVER_RE } from "./doc-cover.ts";
@@ -92,10 +95,47 @@ export async function runScan(env: Env, db: D1Database, by: { sub: string; name:
       }
       await db.prepare("INSERT OR IGNORE INTO file_uses (item_id, kind, ref_id, course_id, lesson_id) VALUES (?, ?, ?, ?, ?)").bind(itemId, f.kind, f.ref_id, f.course_id, f.lesson_id).run();
       await mark(dup ? "dup" : "added", got.hash, got.bytes);
+      await relinkRow(env, db, f.kind, f.ref_id, f.r2_key, got.hash, f.name, got.bytes, false);
     } catch (e) {
       await mark("error", null, 0, e instanceof Error ? e.message : "error");
     }
   }
+  if (Date.now() < until) await relinkLegacy(env, db, until);
   forgetFileCounts();
   return scanStatus(db);
+}
+
+const TABLE = { attachment: "lesson_attachments", extra: "lesson_extras" } as const;
+/**
+ * 課程那一列改指到檔案庫那一份。只有在那一列還是指著原本的位置時才改（中間被換過檔案就不動）。
+ * keepOld＝原本那一份先留著、記在 file_legacy（以前就存了兩份的舊檔）；否則沒有別的課程資料指著它就馬上刪（剛上傳的＝搬家）。
+ */
+async function relinkRow(env: Env, db: D1Database, kind: "attachment" | "extra", id: string, oldKey: string, hash: string, name: string, bytes: number, keepOld: boolean): Promise<boolean> {
+  if (oldKey.startsWith("blob/")) return false;
+  const blob = await blobRow(db, hash);
+  if (!blob || blob.r2_key === oldKey) return false;
+  const res = await db.prepare(`UPDATE ${TABLE[kind]} SET r2_key = ?, blob_hash = ? WHERE id = ? AND r2_key = ?`).bind(blob.r2_key, hash, id, oldKey).run();
+  if (!res.meta?.changes) return false;
+  const still = await db.prepare("SELECT 1 AS x FROM lesson_attachments WHERE r2_key = ?1 UNION ALL SELECT 1 FROM lesson_extras WHERE r2_key = ?1 LIMIT 1").bind(oldKey).first();
+  if (still) return true;
+  if (keepOld) await db.prepare("INSERT OR IGNORE INTO file_legacy (r2_key, hash, bytes, name) VALUES (?, ?, ?, ?)").bind(oldKey, hash, bytes, name.slice(0, 200)).run();
+  else if (oldKey.startsWith("file/")) await env.MEDIA?.delete(oldKey).catch(() => undefined);
+  return true;
+}
+/** 以前就盤點過（存了兩份）的課程檔案：改指到檔案庫那一份，原本那一份記在 file_legacy 等杜杜龍決定。每次最多 200 個。 */
+export async function relinkLegacy(env: Env, db: D1Database, until = Date.now() + 20_000): Promise<number> {
+  const { results } = await db
+    .prepare(
+      `SELECT s.kind, s.ref_id, s.hash, s.bytes, COALESCE(a.r2_key, e.r2_key) AS r2_key, COALESCE(a.name, e.name, '') AS name FROM file_scan s
+         LEFT JOIN lesson_attachments a ON s.kind = 'attachment' AND a.id = s.ref_id LEFT JOIN lesson_extras e ON s.kind = 'extra' AND e.id = s.ref_id
+         JOIN file_blobs b ON b.hash = s.hash
+       WHERE s.status IN ('added', 'dup') AND COALESCE(a.r2_key, e.r2_key) LIKE 'file/%' LIMIT 200`,
+    )
+    .all<{ kind: "attachment" | "extra"; ref_id: string; hash: string; bytes: number; r2_key: string; name: string }>();
+  let n = 0;
+  for (const r of results) {
+    if (Date.now() > until) break;
+    if (await relinkRow(env, db, r.kind, r.ref_id, r.r2_key, r.hash, r.name, r.bytes, true)) n++;
+  }
+  return n;
 }

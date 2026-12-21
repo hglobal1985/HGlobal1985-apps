@@ -1026,7 +1026,7 @@ export const MB = 1024 * 1024;
 export async function deleteR2Files(env: Env, keys: (string | null | undefined)[]): Promise<void> {
   const bucket = env.MEDIA;
   if (!bucket) return;
-  const { dropImage } = await import("./image-store.ts");
+  const [{ dropImage }, { releaseCourseKey }] = await Promise.all([import("./image-store.ts"), import("./file-blobs.ts")]);
   for (const k of keys) {
     if (!k) continue;
     // 封面類圖片可能和別的課程共用同一份（同內容只存一份，杜杜龍 2026-12-20）：交給 dropImage 檢查，沒人用才進圖片回收桶。
@@ -1034,6 +1034,8 @@ export async function deleteR2Files(env: Env, keys: (string | null | undefined)[
       await dropImage(env, k, "deleted");
       continue;
     }
+    // 教材檔案與附件（杜杜龍 2026-12-21「檔案只存一份」）：可能和檔案總管、別的課程共用同一份，交給 releaseCourseKey 數過沒人在用才刪。
+    if (await releaseCourseKey(env, env.DB, k)) continue;
     for (let i = 0; i < 2; i++) {
       try {
         await bucket.delete(k);
