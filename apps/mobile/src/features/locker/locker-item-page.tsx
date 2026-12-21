@@ -36,6 +36,7 @@ import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
 import { CoverAiPicker } from "@/features/cover-ai/cover-ai-picker";
+import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { LibrarySharerChips, LibraryTagChips, LibraryMenuRows, LibrarySheets, LibraryUses, libraryInfoRows, type LibSheet } from "@/features/files/file-detail";
 import { BrandSheet, audIcon, audTitle } from "@/features/files/file-sheets";
 import type { FileHome } from "@/api/client";
@@ -269,11 +270,10 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         </BottomSheet>
       ) : null}
       {sheet === "cover" ? (
-        <BottomSheet onClose={() => (setSheet(null), reload())}>
-          <AppText variant="headline">AI 挑封面（5 選 1）</AppText>
+        // 杜杜龍 2026-12-21：點縮圖先看大圖，關閉右邊的「儲存」才套用（有沒存的選擇時關閉／上一頁會先詢問）。
+        <EditSheet title="AI 挑封面（5 選 1）" onClose={() => (setSheet(null), reload())}>
           <CoverAiPicker target={`item:${it.id}`} onChanged={reload} />
-          <Button variant="cancel" label="關閉" onPress={() => (setSheet(null), reload())} fullWidth />
-        </BottomSheet>
+        </EditSheet>
       ) : null}
       {sheet === "tr" ? (
         <BottomSheet onClose={() => (setSheet(null), reload())}>
