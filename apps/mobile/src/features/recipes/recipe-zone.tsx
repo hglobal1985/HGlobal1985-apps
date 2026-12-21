@@ -1,3 +1,4 @@
+import { RECIPE_ZONE_NAME } from "@/lib/album-open";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type ScrollViewInstance } from "react-native";
@@ -53,7 +54,15 @@ export function RecipeZone({ q, initialCat = "all", initialOpen = null, onOpened
   const [ver, setVer] = useState(0); // 編輯完成後讓還開著的單道食譜重新讀取（不關閉單道畫面，免得返回紀錄錯亂）
   useEffect(() => trackUsage("album_folder", "食譜"), []);
   // 上方工具列：管理者的「設定」（食譜分類）；返回鍵＝先關單道食譜，再回相簿首頁（相簿看圖／資料夾層的處理在 LightboxLibrary）。
-  useHeaderSlot(3, data?.manager ? <TopBarButton label="設定" accessibilityLabel="管理食譜分類" iconName="settings-outline" onPress={() => setCatSheet(true)} /> : null);
+  // 杜杜龍 2026-12-21：右下角＋拿掉，新增食譜改成工具列「投稿」；邀請鈕補回來。
+  useHeaderSlot(
+    3,
+    <>
+      <TopBarButton label="投稿" accessibilityLabel="新增食譜" iconName="add-circle-outline" onPress={() => void startNew()} />
+      {data?.manager ? <TopBarButton label="設定" accessibilityLabel="管理食譜分類" iconName="settings-outline" onPress={() => setCatSheet(true)} /> : null}
+      <HeaderInvite title={RECIPE_ZONE_NAME} path="/recipes" />
+    </>,
+  );
   usePageBack(() => (openId ? (setOpenId(null), true) : false), 3);
 
   const recipes = data?.recipes ?? [];
@@ -135,15 +144,8 @@ export function RecipeZone({ q, initialCat = "all", initialOpen = null, onOpened
         {error && !data ? <ErrorView compact message={error} onRetry={reload} /> : null}
         {loading && !data ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted }}>讀取中…</AppText> : null}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>{shown.map(card)}</View>
-        {data && !shown.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 16, lineHeight: 26 }}>{qs ? "沒有符合的食譜" : "這裡還沒有食譜。按右下角的綠色＋「新增食譜」分享第一道吧！"}</AppText> : null}
+        {data && !shown.length ? <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted, fontSize: 16, lineHeight: 26 }}>{qs ? "沒有符合的食譜" : "這裡還沒有食譜。按上方「投稿」分享第一道吧！"}</AppText> : null}
       </ScrollView>
-      {/* 新增食譜一律走相簿頁右下角綠色＋（杜杜龍 2026-12-09，共用 features/uploads/add-fab.tsx）；至尊模式沒有＋，保留原本的「新增食譜」鈕。 */}
-      {hasFab ? null : (
-        <Pressable accessibilityRole="button" accessibilityLabel="新增食譜" onPress={() => void startNew()} style={{ position: "absolute", right: 16, bottom: insets.bottom + 24, minHeight: 56, paddingHorizontal: 22, borderRadius: 28, backgroundColor: "#0c603c", flexDirection: "row", alignItems: "center", gap: 8, shadowColor: ink.bg, shadowOpacity: 0.5, shadowRadius: 8, elevation: 6 }}>
-          <Ionicons name="add" size={24} color={ink.icon} {...UI_ONLY} />
-          <AppText {...UI_ONLY_TEXT} style={{ color: ink.text, fontWeight: "800", fontSize: 17 }}>新增食譜</AppText>
-        </Pressable>
-      )}
       {openId ? <RecipeDetailView id={openId} onClose={() => setOpenId(null)} onOpenPhotos={onOpenPhotos} onChanged={reload} onEdit={() => setEdit({ id: openId, isNew: false })} refreshKey={ver} /> : null}
       {edit ? <RecipeEditor id={edit.id} isNew={edit.isNew} cats={cats} manager={!!data?.manager} onCatsChanged={reload} onClose={() => (setEdit(null), setVer((v) => v + 1), reload())} onDeleted={() => (setEdit(null), setOpenId(null), reload())} /> : null}
       {catSheet ? <CategorySheet cats={cats} admin={!!data?.admin} onClose={() => setCatSheet(false)} onChanged={reload} /> : null}

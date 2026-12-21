@@ -147,13 +147,9 @@ export async function brandCounts(db: D1Database): Promise<Map<string, Partial<R
   for (const r of results) v.set(r.b, { ...(v.get(r.b) ?? {}), [r.a]: r.n });
   // 個人頻道貼了標籤的檔案也算進標籤磚的數量（杜杜龍 2026-12-21「雲頻道新增標籤，檔案下載頁沒出現」）；
   // 誰看得到照各頻道設定，清單會逐筆把關，這裡先算在「會員」。
-  const ch = await db.prepare(`SELECT b.brand_id AS b, COUNT(*) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ? GROUP BY b.brand_id`).bind(FM_OWNER).all<{ b: string; n: number }>();
-  for (const r of ch.results) { const o = v.get(r.b) ?? {}; v.set(r.b, { ...o, members: (o.members ?? 0) + r.n }); }
   // 「*」＝全部檔案（一個檔案有兩個品牌也只算一次）。
   const all = await db.prepare(`SELECT ${AUD_NOW} AS a, COUNT(*) AS n FROM file_meta m GROUP BY a`).bind(today).all<{ a: FileAud; n: number }>();
-  const chAll = await db.prepare(`SELECT COUNT(DISTINCT b.item_id) AS n FROM file_brands b JOIN locker_items i ON i.id = b.item_id WHERE i.owner_sub != ?`).bind(FM_OWNER).first<{ n: number }>();
   const star: Partial<Record<FileAud, number>> = Object.fromEntries(all.results.map((r) => [r.a, r.n]));
-  star.members = (star.members ?? 0) + (chAll?.n ?? 0);
   v.set("*", star);
   countMemo = { at: Date.now(), db, v };
   return v;
@@ -191,7 +187,8 @@ export async function listFiles(ctx: Ctx, o: ListOpts, access?: Access): Promise
   const limit = Math.max(1, Math.min(200, o.limit ?? FM_PAGE));
   const byBrand = o.brand !== null;
   // 個人頻道的檔案（杜杜龍 2026-12-21）：會員自己頻道裡貼了標籤的檔案也列進來；它們沒有 file_meta，所以用 LEFT JOIN，權限照頻道自己的設定（下面逐筆看）。
-  const src = o.folder ? "course" : o.src ?? null;
+  // 杜杜龍 2026-12-21：課程檔案下載只放課程檔案，會員個人雲頻道的內容不再列出（不論 o.src）。
+  const src = "course" as "course" | "channel" | null;
   const from = byBrand ? "file_brands b JOIN locker_items i ON i.id = b.item_id LEFT JOIN file_meta m ON m.item_id = i.id" : "locker_items i LEFT JOIN file_meta m ON m.item_id = i.id";
   const where: string[] = byBrand ? ["b.brand_id = ?"] : [];
   const args: unknown[] = byBrand ? [o.brand] : [];
@@ -920,19 +917,28 @@ export { FILE_AUD_LABEL };
  * 排程每 10 分鐘跑一次（掃描課程檔案之後），改過才寫。
  */
 export async function syncCourseFileAud(db: D1Database): Promise<number> {
+  // 每一筆＝一個檔案在一堂課：lv 2＝所有人、1＝會員（沒獎銜限制）、3＝要某個獎銜以上（杜杜龍 2026-12-21 選「跟課程頁完全一樣」）、0＝沒上架。
   const { results } = await db
     .prepare(
-      `SELECT u.item_id AS id, m.aud AS cur, MAX(CASE WHEN c.status != 'published' THEN 0 WHEN c.view_scope IN ('all', 'link_guest') AND COALESCE(c.min_rank_code, 'none') IN ('none', '') THEN 2 ELSE 1 END) AS lv
-       FROM file_uses u JOIN courses c ON c.id = u.course_id JOIN file_meta m ON m.item_id = u.item_id GROUP BY u.item_id, m.aud`,
+      `SELECT u.item_id AS id, m.aud AS cur, i.level_rule AS curRule, COALESCE(c.min_rank_code, 'none') AS rk,
+         CASE WHEN c.status != 'published' THEN 0 WHEN COALESCE(c.min_rank_code, 'none') NOT IN ('none', '') THEN 3 WHEN c.view_scope IN ('all', 'link_guest') THEN 2 ELSE 1 END AS lv
+       FROM file_uses u JOIN courses c ON c.id = u.course_id JOIN file_meta m ON m.item_id = u.item_id JOIN locker_items i ON i.id = u.item_id`,
     )
-    .all<{ id: string; cur: FileAud; lv: number }>();
-  const stmts: D1PreparedStatement[] = [];
+    .all<{ id: string; cur: FileAud; curRule: string | null; rk: string; lv: number }>();
+  const best = new Map<string, { cur: FileAud; curRule: string | null; lv: number; rk: string }>();
+  const rank = (lv: number) => (lv === 2 ? 4 : lv === 1 ? 3 : lv === 3 ? 2 : 1); // 越大越寬
   for (const r of results) {
-    const aud: FileAud = r.lv === 2 ? "public" : r.lv === 1 ? "members" : "admin";
-    if (aud === r.cur) continue;
-    const lv = fileLevelOf(aud);
-    stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(aud, r.id));
-    stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ? WHERE id = ?").bind(lv.level, lv.rule ? JSON.stringify(lv.rule) : null, r.id));
+    const b = best.get(r.id);
+    if (!b || rank(r.lv) > rank(b.lv)) best.set(r.id, { cur: r.cur, curRule: r.curRule, lv: r.lv, rk: r.rk });
+  }
+  const stmts: D1PreparedStatement[] = [];
+  for (const [id, b] of best) {
+    const aud: FileAud = b.lv === 2 ? "public" : b.lv === 1 ? "members" : b.lv === 3 ? "custom" : "admin";
+    const lv = b.lv === 3 ? { level: "custom", rule: { minRank: b.rk } as LockerRule } : fileLevelOf(aud);
+    const rule = lv.rule ? JSON.stringify(lv.rule) : null;
+    if (aud === b.cur && (rule ?? null) === (b.curRule ?? null)) continue;
+    stmts.push(db.prepare("UPDATE file_meta SET aud = ? WHERE item_id = ?").bind(aud, id));
+    stmts.push(db.prepare("UPDATE locker_items SET level = ?, level_rule = ? WHERE id = ?").bind(lv.level, rule, id));
   }
   for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
   return stmts.length / 2;

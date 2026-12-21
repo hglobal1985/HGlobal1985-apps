@@ -179,7 +179,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
       {data.can.edit || mine ? (
         <View pointerEvents="none" style={styles.level}>
           {/* 課程教材／附件：權限跟著課程（杜杜龍 2026-12-21，和底部選單「課程」同一個圖示）。 */}
-          {lib && lib.uses.length ? <UniversityIcon size={20} color="#fff" /> : <Icon name={lib ? (FILE_AUD_LABEL[lib.aud].icon as IconName) : levelIcon(it.level)} size={20} color="#fff" />}
+          {lib && lib.uses.length ? <UniversityIcon size={20} color={"#fff"} active /> : <Icon name={lib ? (FILE_AUD_LABEL[lib.aud].icon as IconName) : levelIcon(it.level)} size={20} color="#fff" />}
           <AppText numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{lib ? (lib.uses.length ? "跟著課程設定" : FILE_AUD_LABEL[lib.aud].title) : LEVEL_TITLE(it.level)}</AppText>
         </View>
       ) : null}

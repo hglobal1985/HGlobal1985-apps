@@ -27,7 +27,8 @@ export const LOCKER_VIS_LABEL: Record<LockerVisibility, string> = { public: "完
  */
 export const LOCKER_LEVELS = ["public", "link", "team", "platinum", "private", "custom"] as const;
 export type LockerLevel = (typeof LOCKER_LEVELS)[number];
-export const LOCKER_LEVEL_DEFAULT: LockerLevel = "team";
+/** 新上傳的預設等級（杜杜龍 2026-12-21：App 上傳、LINE 機器人收到的檔案一律預設「公開」；寰宇創辦人王儷凱例外，固定寰宇白金以上，見 core/founder.ts）。 */
+export const LOCKER_LEVEL_DEFAULT: LockerLevel = "public";
 export const LOCKER_LEVEL_LABEL: Record<LockerLevel, { title: string; sub: string; short: string; icon: string }> = {
   public: { title: "公開", sub: "行動大學所有人（含訪客）", short: "公開", icon: "earth" },
   link: { title: "有連結的人", sub: "拿到分享連結的人都能看（含訪客）", short: "有連結", icon: "link" },
@@ -174,10 +175,10 @@ export type LockerMine = {
   addFriendUrl: string | null;
   /** 會員編號確認過了沒（第一次使用要先確認或填寫；沒有自己的儲存櫃＝不用確認）。 */
   codeOk?: boolean;
-  /** 我的儲存櫃網址路徑（TW9475831/LINE；會員中心查不到編號＝null）。開頭那段就是要傳給 LINE／微信綁定的會員編號。 */
+  /** 我的儲存櫃網址路徑（TW9475831/LINE；會員中心查不到編號＝null）。開頭那段就是要傳給 LINE 綁定的會員編號。 */
   codePath?: string | null;
-  /** 還沒處理的綁定申請（有人在 LINE／微信傳了我的會員編號；我按「是我」才綁定，杜杜龍 2026-12-12）。 */
-  bindRequests?: { id: string; chat: "line" | "wechat"; chatName: string; createdAt: string }[];
+  /** 還沒處理的綁定申請（有人在 LINE 傳了我的會員編號；我按「是我」才綁定，杜杜龍 2026-12-12）。 */
+  bindRequests?: { id: string; chat: "line"; chatName: string; createdAt: string }[];
 };
 
 /** 後台：每位會員的空間統計。 */

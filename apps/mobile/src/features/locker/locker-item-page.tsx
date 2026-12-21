@@ -252,7 +252,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {sheet === "menu" ? (
         <BottomSheet onClose={() => setSheet(null)}>
           <AppText variant="headline">設定</AppText>
-          {lib && lib.uses.length ? <SheetRow leading={<UniversityIcon size={22} color={c.accent} />} title="誰看得到：跟著課程設定" subtitle={`依「${lib.uses[0].title}」的瀏覽權限`} onPress={lib.uses[0].href ? () => router.push(lib.uses[0].href as never) : undefined} /> : lib ? <SheetRow leading={lead(audIcon(lib.aud) as IconName)} title={`誰看得到：${audTitle(lib.aud)}`} onPress={() => openLib("aud")} /> : <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />}
+          {lib && lib.uses.length ? <SheetRow leading={<UniversityIcon size={22} color={c.accent} active />} title="誰看得到：跟著課程設定" subtitle={`依「${lib.uses[0].title}」的瀏覽權限`} onPress={lib.uses[0].href ? () => router.push(lib.uses[0].href as never) : undefined} /> : lib ? <SheetRow leading={lead(audIcon(lib.aud) as IconName)} title={`誰看得到：${audTitle(lib.aud)}`} onPress={() => openLib("aud")} /> : <SheetRow leading={lead(levelIcon(it.level))} title={`誰看得到：${LEVEL_TITLE(it.level)}`} onPress={() => setSheet("level")} />}
           <SheetRow leading={lead("create-outline")} title="重新命名" onPress={() => setSheet("rename")} />
           {lib ? <LibraryMenuRows lib={lib} isLink={it.kind === "link"} canUpload={lockerUploadSupported} open={openLib} onReplace={() => void pickNewVersion()} /> : <SheetRow leading={lead("folder-open-outline")} title="搬到資料夾" subtitle={data.folderName ? `目前在「${data.folderName}」` : "目前在最上層"} onPress={() => setSheet("move")} />}
           {/* AI 逐字稿的管理（啟用、取得聲音、重新辨識）：設定完成後瀏覽時不再顯示，要改從這裡進（杜杜龍 2026-12-17）。不能用的保持顯示、灰色。 */}

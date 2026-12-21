@@ -2,7 +2,7 @@ import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
-import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
+import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_LEVEL_DEFAULT, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
@@ -282,7 +282,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return { bound: true, fresh: true };
     },
   ],
-  // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE／微信傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
+  // 綁定申請（杜杜龍 2026-12-12，取代 6 位數綁定碼）：會員在 LINE 傳自己的會員編號，這裡按「是我」才綁定、「不是我」就刪掉。
   [
     "POST",
     /^\/locker\/bind-requests\/([\w-]+)$/,
@@ -479,7 +479,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (parent && folderDepth(folders, parent) >= LOCKER_FOLDER_DEPTH_MAX) fail(400, "too_deep", `資料夾最多 ${LOCKER_FOLDER_DEPTH_MAX} 層`);
       if (folders.some((f) => f.parent_id === parent && f.name === name)) fail(409, "duplicate", "這裡已經有同名的資料夾");
       const id = lockerId(10);
-      await ctx.db.prepare("INSERT INTO locker_folders (id, owner_sub, parent_id, name, created_by) VALUES (?, ?, ?, ?, ?)").bind(id, row.owner_sub, parent, name, s.sub).run();
+      // 新資料夾預設和新檔案一樣「公開」（杜杜龍 2026-12-21）；資料夾等級不影響創辦人的檔案（他的檔案固定寰宇白金以上）。
+      await ctx.db.prepare("INSERT INTO locker_folders (id, owner_sub, parent_id, name, created_by, level) VALUES (?, ?, ?, ?, ?, ?)").bind(id, row.owner_sub, parent, name, s.sub, LOCKER_LEVEL_DEFAULT).run();
       return { id };
     },
   ],

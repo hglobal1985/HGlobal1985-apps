@@ -173,8 +173,8 @@ function FriendPill({ sub, onLeave }: { sub: string | null; onLeave?: () => void
     </Pressable>
   );
 }
-/** 按讚鈕（膠囊）：線條大拇指＋讚數；按過＝綠色。 */
-function LikePill({ st, onPress }: { st: Channel | null; onPress: () => void }) {
+/** 按讚鈕（膠囊）：線條大拇指＋讚數；按過＝綠色。檔案分享頁與同頻空間共用（杜杜龍 2026-12-21：同頻空間的讚和播放頁同一款）。 */
+export function LikePill({ st, onPress }: { st: Pick<Channel, "liked" | "likes"> | null; onPress: () => void }) {
   const { c } = useTheme();
   const fg = st?.liked ? c.accent : c.text;
   return (
@@ -293,6 +293,25 @@ export function PersonCardBySub({ sub, compact, itemId }: { sub: string; /** 縮
 
 const COMPACT_H = 50;
 /**
+ * 分享者頭像模組（檔案分享頁名片與同頻空間共用，杜杜龍 2026-12-21）：有多張照片就輪播（一秒一張、順序隨機，和「認識他」頁同一個元件），
+ * 沒有照片＝名字第一個字的圓形；右下角年資等級泡泡（level＝null 不顯示，例如不是會員）。要改頭像樣式只改這裡。
+ */
+export function SharerAvatar({ name, photos, size, level }: { name: string; photos: string[]; size: number; level: number | null }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ width: size, height: size }}>
+      {photos.length ? (
+        <PersonAvatar url={photos[0]!} urls={photos} size={size} name={name} />
+      ) : (
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+          <AppText style={{ fontWeight: "800" }}>{name.slice(0, 1)}</AppText>
+        </View>
+      )}
+      {level !== null ? <LevelBubble scale={(0.8 * size) / 40} level={level} /> : null}
+    </View>
+  );
+}
+/**
  * 檔案分享頁（頻道）專用的縮小版名片卡，高 50。只有分享頁用；其他頁的資訊卡一律用上面的 PersonCard（全站統一），不要拿這個去取代。
  * 杜杜龍 2026-12-17 定案（取代同日較早的兩行版）：頭像（40，含等級泡泡）｜文字三行、行高最緊密（＝字的大小）：
  * 第一行 系統＋中心、第二行 名字・獎銜、第三行 N位訂閱者｜訂閱鈕、按讚鈕（YouTube 同款膠囊，線條圖示）。右邊不放獎章圖（杜杜龍 2026-12-17 移除）；年資等級泡泡縮成 0.8 倍。
@@ -300,7 +319,6 @@ const COMPACT_H = 50;
  * 點頭像或文字＝到「認識他」頁；職稱不在這張卡顯示（在「認識他」頁）。
  */
 export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardData; onPress?: () => void; itemId?: string }) {
-  const { c } = useTheme();
   const ch = useChannel(data.sub, itemId);
   const name = data.legalName || data.name || "會員";
   const DOT = "・";
@@ -313,17 +331,7 @@ export function PersonCardCompact({ data, onPress, itemId }: { data: PersonCardD
   return (
     <View style={{ height: COMPACT_H, flexDirection: "row", alignItems: "center", gap: 6 }}>
       <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={`分享者 ${name}，點了認識他`} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <View style={{ width: av, height: av }}>
-          {/* 大頭照：有多張就輪播（一秒一張、順序隨機，和「認識他」頁同一個元件） */}
-          {photos.length ? (
-            <PersonAvatar url={photos[0]!} urls={photos} size={av} name={name} />
-          ) : (
-            <View style={{ width: av, height: av, borderRadius: av / 2, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
-              <AppText style={{ fontWeight: "800" }}>{name.slice(0, 1)}</AppText>
-            </View>
-          )}
-          {data.sub ? <LevelBubble scale={0.8} level={seniorityYears(data.card?.joinDate) ?? 0} /> : null}
-        </View>
+        <SharerAvatar name={name} photos={photos} size={av} level={data.sub ? (seniorityYears(data.card?.joinDate) ?? 0) : null} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <AppText tone="muted" numberOfLines={1} style={TXT}>{[name, line1].filter(Boolean).join(DOT)}</AppText>
           {data.sub ? <AppText tone="muted" numberOfLines={1} style={TXT}>{ch.st ? `${ch.st.subs}位訂閱者` : " "}</AppText> : null}
