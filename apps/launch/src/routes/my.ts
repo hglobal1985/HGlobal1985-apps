@@ -408,7 +408,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/center-subscription$/,
     async (ctx) => {
-      // 中心訂閱：全部中心的顯示人數都從 688 開始算（杜杜龍 2026-11-17）；訪客也看得到人數。
+      // 中心訂閱：顯示真實人數（杜杜龍 2026-12-22 永久移除 688 起跳）；訪客也看得到人數。
       const label = (ctx.url.searchParams.get("center") ?? "").trim().slice(0, 60);
       if (!label) fail(400, "invalid_center", "請指定中心");
       return subscriptionState(ctx, centerKey(label));
@@ -434,7 +434,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/series-subscription$/,
     async (ctx) => {
-      // 中心訂閱：全部中心的顯示人數都從 688 開始算（杜杜龍 2026-11-17）；訪客也看得到人數。
+      // 中心訂閱：顯示真實人數（杜杜龍 2026-12-22 永久移除 688 起跳）；訪客也看得到人數。
       const label = (ctx.url.searchParams.get("series") ?? "").trim().slice(0, 60);
       if (!label) fail(400, "invalid_series", "請指定系列");
       return subscriptionState(ctx, seriesSubKey(label));

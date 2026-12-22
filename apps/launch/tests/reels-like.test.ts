@@ -37,7 +37,7 @@ test("短影音：訪客按讚只累計人數、不會扣成負的，會員與�
 });
 
 // 杜杜龍 2026-12-22：短影音播放滿 3 秒算一次觀看（訪客也算），加到課程點閱數（page_views kind='course'）。
-test("短影音：觀看次數加到課程點閱數，訪客也算；訪客其他行為不記", async () => {
+test("短影音：觀看次數算在這一支教材（也加到課程點閱數），訪客也算；訪客其他行為不記", async () => {
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on" };
   const db = env.DB;
   const post = async (body: unknown, token?: string) => (await handleApi(new Request("https://learn.test/api/v2/reels/event", { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }), env)).json() as Promise<{ saved: number; viewed: number }>;
@@ -51,5 +51,11 @@ test("短影音：觀看次數加到課程點閱數，訪客也算；訪客其�
   const row = await db.prepare("SELECT total FROM page_views WHERE kind = 'course' AND key = 'vc1'").first<{ total: number }>();
   assert.equal(row?.total, 2);
   const feed = (await (await handleApi(new Request("https://learn.test/api/v2/reels/feed"), env)).json()) as { items: { id: string; views: number }[] };
-  assert.equal(feed.items.find((x) => x.id === "vl1")?.views, 688 + 2, "和課程封面點閱同一個數字（688 起算）");
+  assert.equal(feed.items.find((x) => x.id === "vl1")?.views, 2, "這一支教材自己的觀看次數（真實數字，不加 688）");
+  // 同一門課另一支教材：各算各的（杜杜龍 2026-12-22：同一個影片切成好幾個教材時以教材統計）。
+  await db.prepare("INSERT INTO lessons (id, course_id, title, position, media_type, media_ref) VALUES ('vl3', 'vc1', '三', 2, 'youtube', 'aaaaaaaaaaa')").run();
+  await (await handleApi(new Request("https://learn.test/api/v2/lesson-views/vl3", { method: "POST" }), env)).json();
+  const feed2 = (await (await handleApi(new Request("https://learn.test/api/v2/reels/feed"), env)).json()) as { items: { id: string; views: number; subs: number }[] };
+  assert.deepEqual([feed2.items.find((x) => x.id === "vl1")?.views, feed2.items.find((x) => x.id === "vl3")?.views], [2, 1], "課程頁播放也算進那一支教材");
+  assert.equal(feed2.items.find((x) => x.id === "vl1")?.subs, 0, "訂閱人數是真實數字");
 });

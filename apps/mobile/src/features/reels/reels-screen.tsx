@@ -2,7 +2,7 @@
  * 首頁＝短影音（杜杜龍 2026-12-21，照 IG Reels 的操作介面；規則見 docs/rules/reels-home.md）：
  * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
  *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
- * - 每支＝某堂課程影片中間隨機截一段（預設 60 秒，後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
+ * - 每支＝某堂課程影片中間隨機截一段（預設 50 秒（杜杜龍 2026-12-22 從 60 改 50），後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
  * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）。每次進來預設有聲音；瀏覽器不准時先靜音播＋「點一下開聲音」（見 soundBlocked）。
  * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
  * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
@@ -354,7 +354,8 @@ export function ReelsScreen() {
     const kind = it.subKind;
     try {
       const r = await api<{ subscribed: boolean }>("POST", `/${kind}-subscription`, { [kind]: kind === "series" ? it.series : it.courseId });
-      setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed } } : y)));
+      // 訂閱人數跟著加減（同一個系列／課程的每一支一起變）。
+      setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed, subs: Math.max(0, (y.item.subs ?? 0) + (r.subscribed === y.item.subscribed ? 0 : r.subscribed ? 1 : -1)) } } : y)));
       showFlash({
         icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />,
         title: r.subscribed ? "已訂閱" : "已取消訂閱",
@@ -763,15 +764,14 @@ function ReelPage(p: {
               {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
             </View>
             <View style={{ flexShrink: 1, minWidth: 0 }}>
-              {/* 頭像右邊一律只放兩行：系列名稱＋觀看次數（杜杜龍 2026-12-22）；沒有系列時第一行用課程名稱。 */}
+              {/* 頭像右邊一律只放兩行（杜杜龍 2026-12-22）：系列名稱（沒有系列用課程名稱）；「訂閱 N・觀看次數 N」。
+                  觀看次數＝這一支教材自己的（同一支影片切成好幾個教材各算各的，搭配「看完整版」）；訂閱＝訂閱鈕對象（系列或課程）的人數；都是真實數字，0 也照樣顯示。 */}
               <Text numberOfLines={1} style={styles.name}>
                 {it.seriesTitle || it.courseTitle}
               </Text>
-              {it.views > 0 ? (
-                <Text numberOfLines={1} style={styles.course}>
-                  {`${countText(it.views)} 次觀看`}
-                </Text>
-              ) : null}
+              <Text numberOfLines={1} style={styles.course}>
+                {`訂閱 ${countText(it.subs ?? 0)}・觀看次數 ${countText(it.views)}`}
+              </Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
               <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
@@ -818,7 +818,7 @@ function ReelPage(p: {
 }
 
 /**
- * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一分鐘。
+ * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一段。
  * 拖曳時變 10 點粗、出現圓點把手與目前秒數，放開才跳過去繼續播。觸控區 32 點高（線條細也好按）；
  * 拖曳時攔住手勢（touch-action: none＋外面暫停上下滑），不會滑到下一支。
  */

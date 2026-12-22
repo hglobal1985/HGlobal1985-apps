@@ -47,8 +47,10 @@ export type ReelItem = {
   /** 讚數＝會員的讚＋訪客的讚。 */
   likes: number;
   liked: boolean;
-  /** 觀看次數＝這門課的點閱數（和課程封面「N 點閱」同一個數字，含 688 起算）。 */
+  /** 觀看次數＝這一支教材自己的觀看次數（杜杜龍 2026-12-22：同一支影片切成多個教材時各算各的，搭配「看完整版」；短影音看滿 3 秒＋課程頁播放這支，都算）。 */
   views: number;
+  /** 訂閱人數（訂閱鈕的對象：有系列＝系列，沒有＝課程；真實人數）。 */
+  subs: number;
   /** 這門課的留言數。 */
   comments: number;
   /** 訂閱：系列（有系列時）或課程。 */
@@ -87,7 +89,7 @@ export type ReelsSettings = SpaceSettings & {
   /** 隨機程度（0＝完全照推薦分數、100＝完全隨機）。 */
   randomPct: number;
 };
-export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 60, gridEvery: 8, gridMode: 1, guestPromoEvery: 10, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60 };
+export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 50, gridEvery: 8, gridMode: 1, guestPromoEvery: 10, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60 };
 /** 設定頁照這份畫：短影音專用的三項在最前面，其他沿用Line雲端頻道的推薦權重說明。 */
 export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; label: string; hint: string; unit: string; min: number; max: number }[] = [
   { key: "clipSec", group: "短影音", label: "每支截取幾秒", hint: "從課程影片中間隨機截這麼長的一段播放，播完從頭重播（要手動滑才換下一支）。", unit: "秒", min: 10, max: 600 },
