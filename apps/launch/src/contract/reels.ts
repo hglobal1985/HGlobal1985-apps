@@ -66,7 +66,7 @@ export type ReelItem = {
 export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number; /** 每幾支插一頁「課表與 EDM」／「為你推薦」（0＝不插；後台設定）。 */ edmEvery: number; picksEvery: number; /** 訪客每滑幾支插一張「登入的好處」頁（0＝不插；會員不顯示）。 */ promoEvery: number };
 
 /** 穿插的四格：為你推薦（課程／系列／清單）。 */
-export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; imageUrl: string | null; href: string; subscribed: boolean };
+export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; /** 有直式海報就給海報，沒有才給橫式封面（杜杜龍 2026-12-22）。 */ imageUrl: string | null; href: string; subscribed: boolean };
 /** 穿插的四格：當月課表（隨機兩個中心，同一格上下並排）＋三張 EDM。 */
 export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; /** 活動自己設定的封面縮圖：只有海報不是直式時才給（杜杜龍 2026-12-22：有直式的圖就優先用直式）；點開仍看 url 整張海報。 */ coverUrl?: string; /** 課表那一格的第二張（另一個中心的本月課表，上下並排放在同一格；杜杜龍 2026-12-22）。 */ also?: Omit<ReelEdmCard, "also">; title: string; href: string | null; date: string | null; /** 這張來自哪個中心（中央的中心名稱；畫面用 centerTitle 顯示）。 */ center: string };
 

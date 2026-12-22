@@ -100,6 +100,35 @@ export async function mediaRatios(ctx: Ctx, rows: { media_type: string; media_re
   return out;
 }
 
+const artKey = (url: string) => new URL(url, "https://x").searchParams.get("k") ?? "";
+/**
+ * 哪些圖是直式（杜杜龍 2026-12-22：四格有直式原圖就優先用直式）：給公開圖片網址，回傳其中「高大於寬」的那些。
+ * 系列與課程的海報沒有存長寬，第一次用 Cloudflare Images 量一次就存進 media_aspects（換圖＝換檔名，不必重查）；量不到的當成不是直式，下次再量。
+ */
+export async function tallArt(ctx: Ctx, urls: string[]): Promise<Set<string>> {
+  const keys = [...new Set(urls.map(artKey).filter(Boolean))].slice(0, 60);
+  if (!keys.length) return new Set();
+  const ratio = new Map<string, number>();
+  const { results } = await ctx.db.prepare(`SELECT ref, ratio FROM media_aspects WHERE ref IN (${keys.map(() => "?").join(",")})`).bind(...keys).all<{ ref: string; ratio: number }>().catch(() => ({ results: [] }));
+  for (const r of results) ratio.set(r.ref, r.ratio);
+  const { MEDIA, IMAGES } = ctx.env;
+  const miss = keys.filter((k) => !ratio.has(k));
+  if (miss.length && MEDIA && IMAGES?.info) {
+    const measure = async (k: string) => {
+      const o = await MEDIA.get(k);
+      const i = o?.body ? await IMAGES.info?.(o.body) : null;
+      const [w, h] = i && "width" in i ? [Number(i.width), Number(i.height)] : [0, 0];
+      if (!(w > 0 && h > 0)) return;
+      ratio.set(k, w / h);
+      await ctx.db.prepare("INSERT INTO media_aspects (ref, ratio, src) VALUES (?, ?, 'art') ON CONFLICT(ref) DO UPDATE SET ratio = excluded.ratio, src = excluded.src").bind(k, w / h).run();
+    };
+    const work = Promise.all(miss.map((k) => measure(k).catch(() => undefined)));
+    ctx.defer?.(work); // 超過時間先回畫面，剩下的在背景量完，下次就有
+    await Promise.race([work, new Promise((ok) => setTimeout(ok, 2500))]);
+  }
+  return new Set(urls.filter((u) => (ratio.get(artKey(u)) ?? 9) < 0.95));
+}
+
 /** 讀播放頻率設定：scope|key → 倍數。 */
 export async function loadReelTune(db: D1Database): Promise<Map<string, number>> {
   const rows = await db

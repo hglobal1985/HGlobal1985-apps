@@ -21,7 +21,7 @@ import { bumpView, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts"
 import { listCourses } from "./courses.ts";
 import { keywordMap, loadRec, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
 import { blockedBy, groupOf, hasRules, type RecDoc, type RecVideo, type RecWho } from "../contract/reel-rec.ts";
-import { blocksOf, itemTune, loadReelTune, mediaRatios, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
+import { blocksOf, itemTune, loadReelTune, mediaRatios, tallArt, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
 const EVENT_MAX = 3000;
@@ -566,6 +566,14 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
     for (const p of order) if (out.length < 4 && (level === 0 || take(p))) (out.push(p), mark(p));
     if (out.length >= 4 || level === 0) break;
   }
+  // 有直式原圖就優先用直式（杜杜龍 2026-12-22）：課程看自己的海報（自己沒有任何圖才看系列的）；系列看系列海報，不是直式就用系列裡最近一門課的直式海報。
+  const artOf = (p: ReelPick): string[] => {
+    const c = p.kind === "course" ? all.find((x) => x.id === p.key) : null;
+    const own = c ? [c.edmUrl, c.coverUrl || c.edmUrl ? null : c.seriesEdmUrl] : p.kind === "series" ? [seriesMap.get(p.key)?.seriesEdmUrl, ...all.filter((x) => serOf(x) === p.key).sort((a, b) => (b.eventStart ?? "").localeCompare(a.eventStart ?? "")).map((x) => x.edmUrl)] : [];
+    return own.filter((u): u is string => !!u);
+  };
+  const tall = await tallArt(ctx, out.flatMap(artOf));
+  for (const p of out) p.imageUrl = artOf(p).find((u) => tall.has(u)) ?? p.imageUrl;
   if (me && out.length) {
     const keys = out.map((p) => (p.kind === "series" ? seriesSubKey(p.key) : p.kind === "course" ? courseSubKey(p.key) : ""));
     const subs = (await ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(keys.length)})`).bind(me, ...keys).all<{ k: string }>()).results;

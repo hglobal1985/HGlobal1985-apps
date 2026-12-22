@@ -111,7 +111,7 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
                     <View
                       style={{
                         width: "100%",
-                        height: Math.max(48, Math.min(cellW(w), rowH - pickTextH())),
+                        height: Math.max(48, Math.min((cellW(w) * 4) / 3, rowH - pickTextH())),
                         backgroundColor: "#2a2a2a",
                         alignItems: "center",
                         justifyContent: "center",
