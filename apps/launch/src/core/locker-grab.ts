@@ -13,6 +13,7 @@ import { parseHttpsUrl } from "../links.ts";
 import { ImportError, streamToR2 } from "../material-files.ts";
 import { catcherAuth, catcherInfo, catcherJob } from "./catcher.ts";
 import { adoptBlob, blobRow, blobTempDir, dropSpare, releaseBlob, reviveBlob, setBlobThumb } from "./file-blobs.ts";
+import { syncFileCats } from "./files.ts";
 import { typeStmts } from "./item-type.ts";
 import { LockerError, cleanName, lockerId, lockerThumbOf, uploadRoom } from "./locker.ts";
 
@@ -44,17 +45,77 @@ const oldTitle = (title: string) => [...cleanName(title.split(/[#＃]/)[0]!.repl
 /** 搜尋得到說明、作者（body＝全站搜尋用的文字）。 */
 const searchText = (o: FileOrigin) => [o.caption, o.author].filter(Boolean).join("\n");
 
+/** 視頻號帶進來的文字一律轉成繁體中文再存（杜杜龍 2026-12-22）：說明、作者、標籤、其他欄位；網址不動。 */
+export async function tradOrigin(o: FileOrigin | null): Promise<FileOrigin | null> {
+  if (!o) return null;
+  const { toTraditional } = await import("./tr-review.ts");
+  const t = await toTraditional();
+  const pair = (x: [string, string]): [string, string] => [t(x[0]), t(x[1])];
+  return {
+    ...o,
+    ...(o.caption ? { caption: o.caption.split("\n").map(t).join("\n") } : {}),
+    ...(o.author ? { author: t(o.author) } : {}),
+    ...(o.tags ? { tags: [...new Set(o.tags.map(t))] } : {}),
+    ...(o.counts ? { counts: o.counts.map(pair) } : {}),
+    ...(o.extra ? { extra: o.extra.map(pair) } : {}),
+  };
+}
+
+const MAX_TAGS = 10;
+/** 標籤名稱：去掉頭尾標點、最多 40 字；沒有字的（只有表情符號）不要。 */
+const cleanTag = (t: string) => t.normalize("NFKC").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").slice(0, 40);
+/** 品牌「紐崔萊 Nutrilite」的中文、英文各自都算這個品牌的名字。 */
+const nameParts = (name: string) => [name, ...(name.match(/\p{Script=Han}+|[^\p{Script=Han}]+/gu) ?? [])].map((x) => x.trim().toLowerCase()).filter(Boolean);
+/**
+ * 視頻號的 #標籤 自動變成行動大學的標籤並貼在這個檔案上（杜杜龍 2026-12-22「自動把他新增行動大學的標籤」）。
+ * 先對現有的品牌（中文或英文名稱剛好一樣）、再對現有的分類，都沒有才新增一個分類標籤；最多 10 個。
+ * 只加不拿掉（會員自己貼的保留）。只加進標籤（file_cats），**不加進課程分類詞庫**，課程編輯的分類選單才不會塞滿。
+ */
+export async function tagFromOrigin(db: D1Database, id: string, tags: string[] | undefined): Promise<void> {
+  const names = [...new Set((tags ?? []).map(cleanTag).filter(Boolean))].slice(0, MAX_TAGS);
+  if (!names.length) return;
+  const brands = (await db.prepare("SELECT id, name FROM brand_logos ORDER BY sort_order, created_at").all<{ id: string; name: string }>()).results.map((b) => ({ id: b.id, parts: nameParts(b.name) }));
+  const readCats = async () => new Map((await db.prepare("SELECT id, name FROM file_cats").all<{ id: string; name: string }>()).results.map((c) => [c.name.toLowerCase(), c.id]));
+  const brandOf = (n: string) => brands.find((b) => b.parts.includes(n.toLowerCase()))?.id;
+  let cats = await readCats();
+  const add = names.filter((n) => !brandOf(n) && !cats.has(n.toLowerCase()));
+  if (add.length) {
+    await syncFileCats(db, add, true);
+    cats = await readCats();
+  }
+  const ids = [...new Set(names.map((n) => brandOf(n) ?? cats.get(n.toLowerCase())).filter((x): x is string => !!x))];
+  await db.batch(ids.map((b) => db.prepare("INSERT OR IGNORE INTO file_brands (item_id, brand_id, sort_at) SELECT id, ?, created_at FROM locker_items WHERE id = ?").bind(b, id)));
+}
+
+/** 修改（或清空）摘要欄位裡的視頻號說明；搜尋用的文字一起改。不是視頻號來的影片回 false。 */
+export async function editOriginCaption(db: D1Database, id: string, text: string): Promise<boolean> {
+  const r = await db.prepare("SELECT src_meta FROM locker_items WHERE id = ?").bind(id).first<{ src_meta: string }>();
+  const o = r?.src_meta ? (JSON.parse(r.src_meta) as FileOrigin) : null;
+  if (!o?.from) return false;
+  const { caption: _old, ...rest } = o;
+  const next: FileOrigin = text ? { ...rest, caption: text } : rest;
+  await db.prepare("UPDATE locker_items SET src_meta = ?, body = ? WHERE id = ?").bind(JSON.stringify(next), searchText(next), id).run();
+  return true;
+}
+/** 摘要欄位要顯示的視頻號說明；沒有回空字串。 */
+export async function originCaption(db: D1Database, id: string): Promise<string> {
+  const r = await db.prepare("SELECT json_extract(src_meta, '$.caption') AS c FROM locker_items WHERE id = ? AND src_meta != ''").bind(id).first<{ c: string | null }>();
+  return r?.c ?? "";
+}
+
 /** 資訊分頁要顯示的原始資料。以前下載的、當時沒讀到的，第一次打開「資訊」時補讀一次（讀不到就記下來，不再重試）。 */
 export async function originFor(env: Env, db: D1Database, id: string): Promise<FileOrigin | undefined> {
   const r = await db.prepare("SELECT name, url, grab, src_meta FROM locker_items WHERE id = ?").bind(id).first<{ name: string; url: string | null; grab: string; src_meta: string }>();
   if (r?.src_meta) return (({ from, ...x }: Partial<FileOrigin>) => (from ? ({ from, ...x } as FileOrigin) : undefined))(JSON.parse(r.src_meta) as Partial<FileOrigin>);
   if (!r || r.grab !== "done" || !isSphUrl(r.url) || !env.CATCHER_API_KEY) return undefined;
-  const { origin } = await catcherInfo(env, r.url!, grabFetch);
-  const auto = !!origin?.caption && r.name === `${oldTitle(origin.caption)}.mp4`;
+  const info = await catcherInfo(env, r.url!, grabFetch);
+  const origin = await tradOrigin(info.origin);
+  const auto = !!origin?.caption && r.name === `${oldTitle(info.title)}.mp4`;
   await db
     .prepare("UPDATE locker_items SET src_meta = ?2, body = CASE WHEN body = '' THEN ?3 ELSE body END, taken_at = COALESCE(?4, taken_at), name = COALESCE(?5, name) WHERE id = ?1 AND src_meta = '' AND url = ?6")
     .bind(id, JSON.stringify(origin ?? {}), origin ? searchText(origin) : "", origin?.publishedAt?.slice(0, 10) ?? null, auto ? `${sphTitle(origin!.caption!) || SPH_NAME}.mp4` : null, r.url)
     .run();
+  await tagFromOrigin(db, id, origin?.tags).catch((e) => console.error("sph tags", id, e instanceof Error ? e.message : "error"));
   return origin ?? undefined;
 }
 
@@ -100,6 +161,7 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
   let temp = "";
   try {
     const info = await catcherInfo(env, it.url, grabFetch);
+    const origin = await tradOrigin(info.origin);
     const job = await catcherJob(env, { url: it.url, kind: "video" }, { fetch: (...a) => grabFetch(...a), sleep: grabSleep });
     if (!job.ok) return job.kind === "full" ? later(job.message, 60, true) : job.kind === "service" || job.kind === "blocked" ? later(job.message, job.kind === "blocked" ? 600 : 60) : giveUp(job.message);
     const res = await grabFetch(job.link, { headers: catcherAuth(env), signal: AbortSignal.timeout(300_000) });
@@ -119,7 +181,7 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
     await streamToR2(bucket, temp, res.body as ReadableStream<Uint8Array>, mime, max);
     const got = await adoptBlob(bucket, db, temp, mime, it.created_by);
     if (!got) return later("影片沒有存好", 60);
-    const title = it.name === SPH_NAME ? sphTitle(info.title) || SPH_NAME : it.name;
+    const title = it.name === SPH_NAME ? sphTitle(origin?.caption ?? info.title) || SPH_NAME : it.name;
     const name = `${title.replace(/\.mp4$/i, "").slice(0, 100)}.mp4`;
     const turn = () =>
       db
@@ -129,7 +191,7 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
              src_meta = ?6, body = ?7, taken_at = ?8
            FROM file_blobs b WHERE b.hash = ?5 AND locker_items.id = ?1 AND locker_items.kind = 'link' AND locker_items.url = ?2`,
         )
-        .bind(id, it.url, name, mime, got.row.hash, info.origin ? JSON.stringify(info.origin) : "", info.origin ? searchText(info.origin) : "", info.origin?.publishedAt?.slice(0, 10) ?? null)
+        .bind(id, it.url, name, mime, got.row.hash, origin ? JSON.stringify(origin) : "", origin ? searchText(origin) : "", origin?.publishedAt?.slice(0, 10) ?? null)
         .run();
     let done = await turn();
     // 極少見：全站最後一份同樣的內容剛好在這一瞬間被刪掉，用剛下載的這份補回去。
@@ -142,6 +204,7 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
     }
     temp = "";
     await db.batch(typeStmts(db, id, "video", { chk: "ok" })).catch(() => undefined);
+    await tagFromOrigin(db, id, origin?.tags).catch((e) => console.error("sph tags", id, e instanceof Error ? e.message : "error"));
     if (it.thumb_key && !it.thumb_key.startsWith("blob/")) await bucket.delete(it.thumb_key).catch(() => undefined);
     if (!got.row.thumb_key) await saveThumb(env, db, got.row.hash, info.thumbnail).catch(() => undefined);
     await import("./mp4-duration.ts").then((m) => m.backfillLockerDurations(env, 3)).catch(() => undefined); // 長度、畫面大小；沒讀到的排程會補

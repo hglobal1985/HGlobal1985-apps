@@ -28,11 +28,9 @@ test("每種檔案各自的欄位；沒讀到的不留空白列", () => {
   assert.deepEqual(factRows({ ...item, bytes: 100 }, {}, o), [], "讀不到＝不留空白列");
 });
 
-test("視頻號帶進來的資料：說明、主題標籤、來源、作者、發布時間、互動數、其他欄位", () => {
+test("視頻號帶進來的資料：來源、作者、發布時間、互動數、其他欄位；說明在摘要、標籤在標籤列，不重複", () => {
   assert.deepEqual(originRows(undefined), []);
   assert.deepEqual(originRows({ from: "微信視頻號", url: "https://weixin.qq.com/sph/a", caption: "第一行\n第二行", author: "安利", publishedAt: "2026-12-11 07:00:04", tags: ["安利", "原料溯源"], counts: [["讚", "3069"], ["留言", "146"]], extra: [["廣告", "否"]] }), [
-    ["說明", "第一行\n第二行"],
-    ["主題標籤", "#安利 #原料溯源"],
     ["來源", "微信視頻號"],
     ["原始連結", "https://weixin.qq.com/sph/a"],
     ["原作者", "安利"],

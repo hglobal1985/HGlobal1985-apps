@@ -83,7 +83,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url" | "tags" | "cover">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "srcSummary" | "level" | "rename" | "move" | "url" | "tags" | "cover">(null);
   const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
   // 檔案總管的檔案（杜杜龍 2026-12-19）：同一頁，多品牌訂閱、版本、哪裡在用；管理的人＝檔案總管的管理員。
   const lib = data.library;
@@ -124,7 +124,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
-    { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
+    { key: "summary", label: "摘要", off: data.transcriptSummary || data.sourceSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
     { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
@@ -163,8 +163,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     ...origin,
     ...more(),
     ["日期", dateOnly(it.createdAt)],
-    // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就會出現在「檔案下載」，誰看得到仍照這個頻道的權限。
-    ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤（貼了會出現在檔案下載）", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
+    // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：用來分類與推薦同類內容；視頻號的 #標籤會自動貼上（2026-12-22）。
+    ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`, () => setSheet("move")],
   ];
   const labelW = Math.max(...info.map(([k]) => k.length)) > 3 ? 76 : 64; // 欄位名稱同寬，內容才會對齊
@@ -220,21 +220,11 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
-            <Card>
-              {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
-              {/* 文字繞著右上角的按鈕排（杜杜龍 2026-12-17）：按鈕靠右浮動、放在文字前面，前幾行讓開按鈕，下面的行排滿整個寬度（網頁用 float；App 版維持左右並排）。 */}
-              <View style={Platform.OS === "web" ? ({ display: "block" } as object) : { flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm }}>
-                <View style={Platform.OS === "web" ? ({ float: "right", marginLeft: space.sm, marginBottom: 2 } as object) : null}>
-                {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : (
-                  // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
-                  <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(data.transcriptSummary ?? "").then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-                    <Icon name="copy-outline" size={26} color={c.accent} />
-                  </Pressable>
-                )}
-                </View>
-                <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{data.transcriptSummary}</AppText>
-              </View>
-            </Card>
+            <>
+              {/* 視頻號的原始說明直接放在摘要（杜杜龍 2026-12-22）；之後做了逐字稿有 AI 摘要，兩個都顯示，才加小標分辨。 */}
+              {data.sourceSummary ? <SummaryCard title={data.transcriptSummary ? "視頻號原始說明" : undefined} text={data.sourceSummary} onEdit={editing ? () => setSheet("srcSummary") : undefined} /> : null}
+              {data.transcriptSummary ? <SummaryCard text={data.transcriptSummary} onEdit={editing ? () => setSheet("summary") : undefined} /> : null}
+            </>
           ) : tab === "transcript" && data.docText ? (
             <DocTextCard name={it.name} doc={data.docText} />
           ) : tab === "transcript" ? (
@@ -242,7 +232,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           ) : (
             <Card>
               {info.map(([k, v, on]) => (
-                <View key={k} style={{ flexDirection: "row", alignItems: k === "說明" ? "flex-start" : "center", gap: space.md }}>
+                <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
                   <AppText tone="muted" style={{ width: labelW }}>{k}</AppText>
                   {/* 可訂閱的標籤（品牌＋分類）集中在資訊分頁這一列（杜杜龍 2026-12-21）。 */}
                   {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : k === "原始連結" || (k === "網址" && !ytId) ? <AppText accessibilityRole="link" onPress={() => void Linking.openURL(v)} style={{ flex: 1, textDecorationLine: "underline", color: c.accent }}>{v}</AppText> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
@@ -296,6 +286,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <TranscriptCard itemId={it.id} name={it.name} manage="only" isUploader transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
         </BottomSheet>
       ) : null}
+      {sheet === "srcSummary" ? <ParaSheet title="修改摘要" label="摘要" hint="這是從視頻號帶進來的說明。" done="已修改摘要" initial={data.sourceSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { sourceSummary: v }), reload())} /> : null}
       {sheet === "summary" ? <ParaSheet title="修改摘要" label="摘要" hint="只改文字，不會重新產生摘要。" done="已修改摘要" initial={data.transcriptSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("POST", `/locker/items/${it.id}/transcript/summary`, { text: v }), reload())} /> : null}
       {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
@@ -351,9 +342,32 @@ function EditDot({ label, onPress, off }: { label: string; onPress: () => void; 
   );
 }
 
-/** 個人頻道檔案的貼標籤面板（和檔案下載同一個 BrandSheet）。 */
+/** 摘要卡片：AI 摘要、視頻號原始說明共用。 */
+function SummaryCard({ title, text, onEdit }: { title?: string; text: string; onEdit?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Card>
+      {title ? <AppText variant="caption" tone="muted">{title}</AppText> : null}
+      {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
+      {/* 文字繞著右上角的按鈕排（杜杜龍 2026-12-17）：按鈕靠右浮動、放在文字前面，前幾行讓開按鈕，下面的行排滿整個寬度（網頁用 float；App 版維持左右並排）。 */}
+      <View style={Platform.OS === "web" ? ({ display: "block" } as object) : { flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm }}>
+        <View style={Platform.OS === "web" ? ({ float: "right", marginLeft: space.sm, marginBottom: 2 } as object) : null}>
+          {onEdit ? <EditDot label="修改摘要" onPress={onEdit} /> : (
+            // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
+            <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(text).then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+              <Icon name="copy-outline" size={26} color={c.accent} />
+            </Pressable>
+          )}
+        </View>
+        <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{text}</AppText>
+      </View>
+    </Card>
+  );
+}
+
+/** 個人頻道檔案的貼標籤面板（和課程檔案下載同一個 BrandSheet）。 */
 function ChannelTagSheet({ itemId, initial, onClose, onSaved }: { itemId: string; initial: string[]; onClose: () => void; onSaved: () => void }) {
   const home = useApi<FileHome>("/files/home");
   if (!home.data) return null;
-  return <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={itemId} brands={home.data.brands} initial={initial} hint="貼了標籤的檔案會出現在「檔案下載」，誰看得到仍照你頻道的設定。" onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${itemId}`, { brands: ids }), onSaved(), onClose())} />;
+  return <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={itemId} brands={home.data.brands} initial={initial} hint="標籤用來分類，也會推薦給喜歡同類內容的人；誰看得到仍照你頻道的設定。" onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${itemId}`, { brands: ids }), onSaved(), onClose())} />;
 }

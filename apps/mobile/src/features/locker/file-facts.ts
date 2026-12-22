@@ -61,14 +61,12 @@ function pageText([w, h]: [number, number], slide: boolean): string {
 const VIA: Record<NonNullable<FileFacts["via"]>, string> = { line: "從 LINE 傳來", wechat: "從微信傳來", upload: "在行動大學新增" };
 
 /**
- * 從視頻號帶進來的原始資料（杜杜龍 2026-12-22）：說明、主題標籤、來源、原始連結、原作者、原發布時間、互動數與其他一般欄位。技術資料不顯示。
- * 主題標籤（#安利）只是文字，和雲頻道自己的「標籤」（貼了會出現在檔案下載）是兩回事，不可以混在一起。
+ * 從視頻號帶進來的原始資料（杜杜龍 2026-12-22）：來源、原始連結、原作者、原發布時間、互動數與其他一般欄位。技術資料不顯示。
+ * 原始說明在「摘要」分頁；#標籤已經自動變成行動大學的標籤（「標籤」那一列），這裡都不重複列。
  */
 export function originRows(o: FileOrigin | undefined): FactRow[] {
   if (!o) return [];
   const rows: (FactRow | "" | undefined | 0)[] = [
-    o.caption && ["說明", o.caption],
-    o.tags?.length && ["主題標籤", o.tags.map((t) => `#${t}`).join(" ")],
     ["來源", o.from],
     ["原始連結", o.url],
     o.author && ["原作者", o.author],

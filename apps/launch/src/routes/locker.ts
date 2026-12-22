@@ -42,7 +42,7 @@ import { readFileFacts } from "../core/file-facts.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerDefault, lockerRowOf, saveLockerDefault } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
-import { runGrab, startGrab } from "../core/locker-grab.ts";
+import { editOriginCaption, originCaption, runGrab, startGrab } from "../core/locker-grab.ts";
 
 /** 視頻號連結：叫背景下載成影片（杜杜龍 2026-12-22）。預覽版沒有自己的背景工作（佇列跑的是正式版），所以在這一次請求裡直接做完再回覆。 */
 async function grabSph(ctx: Ctx, id: string | null, retry = false): Promise<boolean> {
@@ -842,7 +842,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      const srcSummary = it.grab === "done" ? await originCaption(ctx.db, it.id) : ""; // 視頻號的原始說明（摘要分頁）
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(srcSummary ? { sourceSummary: srcSummary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [
@@ -1043,8 +1044,15 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return { ok: true };
       }
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown; brands?: unknown }>(ctx.req);
-      // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就出現在「檔案下載」；能不能看仍照這個頻道與檔案自己的權限。
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown; brands?: unknown; sourceSummary?: unknown }>(ctx.req);
+      // 修改「摘要」分頁的視頻號原始說明（清空＝不顯示）。
+      if (typeof b.sourceSummary === "string") {
+        const text = b.sourceSummary.replace(/\r/g, "").trim();
+        if (text.length > 5000) fail(400, "bad_request", "摘要太長了（最多 5000 字）");
+        if (!(await editOriginCaption(ctx.db, it.id, text))) fail(404, "not_found", "這個檔案沒有視頻號的說明");
+        return { ok: true };
+      }
+      // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：顯示在「資訊」分頁、用來推薦同類內容；同日起不再列進課程檔案下載。
       if (b.brands !== undefined) {
         const ids = await cleanBrandIds(ctx.db, b.brands);
         const at = it.created_at;

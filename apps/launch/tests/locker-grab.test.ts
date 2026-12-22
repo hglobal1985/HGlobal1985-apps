@@ -311,3 +311,45 @@ test("下載好之後：標題、說明、拍攝日期寫進同一個檔案，�
     setGrabFetch(null);
   }
 });
+
+test("視頻號的 #標籤 自動變成行動大學的標籤、說明放進摘要、全部轉成繁體中文", async () => {
+  const t = await setup();
+  const db = t.env.DB;
+  await db.batch([
+    db.prepare("INSERT INTO brand_logos (id, name, sort_order) VALUES ('bnutri', '紐崔萊 Nutrilite', 1)"),
+    db.prepare("INSERT OR IGNORE INTO file_cats (id, name) VALUES ('cjk000001', '營養')"),
+  ]);
+  // 對方給的是簡體：說明、作者、標籤都要轉
+  const caption = "喝水这件事，你做对了吗？\n《一杯水的健康》\n#纽崔莱 #营养 #家庭净水";
+  catcher({ info: { ...INFO, title: caption, caption, channel: "莆田新闻", youtube: { tags: ["纽崔莱", "nutrilite", "营养", "家庭净水", "👍"] } } });
+  type Page = { item: { name: string }; sourceSummary?: string; tags?: { id: string; name: string }[] };
+  const names = (p: Page) => (p.tags ?? []).map((x) => x.name).sort();
+  try {
+    const id = (await t.call<{ id: string }>("POST", "/locker/links", t.token, { owner: "demo-president", url: SPH, level: "public" })).data.id;
+    assert.equal(await runGrab(t.env, db, id), "done");
+    const page = async () => (await t.call<Page>("GET", `/locker/item/${id}`, t.token)).data;
+    let p = await page();
+    assert.equal(p.item.name, "一杯水的健康.mp4");
+    assert.equal(p.sourceSummary, "喝水這件事，你做對了嗎？\n《一杯水的健康》\n#紐崔萊 #營養 #家庭淨水");
+    assert.deepEqual(names(p), ["家庭淨水", "營養", "紐崔萊 Nutrilite"].sort(), "先對現有的品牌與分類，沒有才新增");
+    assert.equal((await t.call<{ origin: { author: string } }>("GET", `/locker/item/${id}/facts`)).data.origin.author, "莆田新聞");
+    assert.equal(await db.prepare("SELECT 1 AS x FROM keywords WHERE kind = 'category' AND value = '家庭淨水'").first(), null, "不塞進課程分類詞庫");
+
+    // 自己拿掉的標籤不會又被加回來
+    await t.call("PUT", `/locker/items/${id}`, t.token, { brands: ["bnutri"] });
+    await t.call("GET", `/locker/item/${id}/facts`);
+    p = await page();
+    assert.deepEqual(names(p), ["紐崔萊 Nutrilite"]);
+
+    // 摘要可以改、可以清空；別人不能改；搜尋跟著變
+    const other = await t.login("demo-silver");
+    assert.equal((await t.call("PUT", `/locker/items/${id}`, other, { sourceSummary: "亂改" })).status, 403);
+    assert.equal((await t.call("PUT", `/locker/items/${id}`, t.token, { sourceSummary: "我改過的摘要" })).status, 200);
+    assert.equal((await page()).sourceSummary, "我改過的摘要");
+    assert.match(String((await t.row(id))!.body), /我改過的摘要/);
+    await t.call("PUT", `/locker/items/${id}`, t.token, { sourceSummary: "" });
+    assert.equal((await page()).sourceSummary, undefined);
+  } finally {
+    setGrabFetch(null);
+  }
+});
