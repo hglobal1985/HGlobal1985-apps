@@ -1229,7 +1229,17 @@ function LikersLine({ likers, likes }: { likers: ReelLiker[]; likes: number }) {
         ))}
       </View>
       <Text numberOfLines={1} style={styles.likersText}>
-        {text}
+        {/* 名字加粗（同 IG）。 */}
+        <Text style={{ fontWeight: "700" }}>{first}</Text>
+        {likes <= 1 ? " 說讚" : likes === 2 && likers.length === 2 ? (
+          <>
+            {" 和 "}
+            <Text style={{ fontWeight: "700" }}>{likers[1]!.name}</Text>
+            {" 說讚"}
+          </>
+        ) : (
+          " 和其他人說讚"
+        )}
       </Text>
     </View>
   );
