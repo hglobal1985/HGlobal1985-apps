@@ -149,6 +149,8 @@ export type YtAudioSettings = {
   path: string;
 };
 export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 10, maxMb: 600, retries: 60, retryWaitSec: 2, cut: false, sStart: "", sEnd: "", host: "youtube-mp36.p.rapidapi.com", path: "/dl" };
+/** 使用中的 API 出處（杜杜龍 2026-12-22「把這個使用中的 API 出處網址來源放入後台設定頁面」）：RapidAPI 上同名的服務很多，以主機名稱為準。 */
+export const YT_AUDIO_SOURCE = { name: "YouTube MP3", host: DEFAULT_YT_AUDIO.host, url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground" } as const;
 /** 這款 API 的額度算法（官方文件）：只有成功才算，依 MP3 長度（分鐘）計點；最長 240 分鐘。 */
 export const YT_AUDIO_COST: [number, number][] = [[30, 1], [60, 2], [90, 4], [120, 5], [150, 6], [180, 7], [210, 9], [240, 10]];
 export const ytAudioCost = (minutes: number) => (YT_AUDIO_COST.find(([max]) => minutes <= max) ?? [0, 10])[1];

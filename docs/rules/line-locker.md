@@ -596,6 +596,7 @@
 - **下載要過對方的白名單（不然 404）**：下載 MP3 時 `User-Agent` 後面加 RapidAPI 使用者名稱，並帶 `X-RUN`＝名稱的 MD5（`dlHeaders`，兩種都帶）。使用者名稱由杜杜龍在後台頁填，存在 `ui_settings` 的 `yt_audio_user`（**不放進公開的 `/ui-config`**），讀寫走 `GET /admin/yt-audio`、`PUT /admin/yt-audio/account`。
 - **額度**：免費每月 300 點；只有 `ok` 才扣，依長度計點（`YT_AUDIO_COST`：30 分鐘內 1 點…240 分鐘內 10 點，`cut` 再加 1）。`yt_audio_log.calls` 現在記的是「這次扣幾點」（失敗＝0），後台顯示本月合計。
 - **設定**（`YtAudioSettings`）：總開關、每天最多幾次（預設 10）、檔案上限、最多再問幾次（預設 60）、每次等幾秒（預設 2，最少 1）、`cut`／`sStart`／`sEnd`（全站套用，平常關閉）。`normalizeYtAudio` 固定主機與路徑；存過的若是舊服務，次數設定回到新預設。下載失敗最多再試 5 次。
+- 後台頁最上面「使用中的 API」：名稱、主機名稱、出處網址（`YT_AUDIO_SOURCE`，https://rapidapi.com/niketagup/api/youtube-mp36/playground ）與打開按鈕（杜杜龍 2026-12-22）；RapidAPI 同名服務很多，以主機名稱分辨。換 API 時一起改。
 - 後台頁 `admin/yt-audio`：多了「下載通行設定」（RapidAPI 使用者名稱）與「只取影片的一段」；語言與格式選項已移除（這款只有 MP3）。
 
 ## YouTube 取得聲音：全部在背景做＋% 進度條（杜杜龍 2026-12-17「可否顯示 % 進度條」「全部在背景作業，我可以立即離開畫面」）
