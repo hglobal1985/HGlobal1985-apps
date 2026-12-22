@@ -34,6 +34,7 @@ export default function OverviewScreen() {
   const ok = canUsePage(member, "admin/overview", !!member?.canViewStats);
   const [period, setPeriod] = useState<PeriodKey>("30");
   const [trendKey, setTrendKey] = useState("members");
+  const [tileKey, setTileKey] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance | null>(null);
   const { data, error, loading, reload } = useApi<SiteOverview>(ok ? `/admin/overview?days=${period}` : null);
   if (!ok) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="沒有查看統計分析的權限" /></Screen>;
@@ -49,7 +50,7 @@ export default function OverviewScreen() {
           <AppText variant="caption" tone="muted">
             {`統計到 ${new Date(data.generatedAt).toLocaleString("zh-TW", { hour12: false })}・「＋」＝${data.days === 1 ? "今天" : `近 ${data.days} 天`}新增・杜杜龍本人的操作不列入`}
           </AppText>
-          {trend ? <TrendCard trends={data.trends} trend={trend} onPick={setTrendKey} days={data.days} /> : null}
+          {trend ? <TrendCard trends={data.trends} trend={trend} onPick={(k) => (setTrendKey(k), setTileKey(null))} days={data.days} /> : null}
           {GROUPS.map((g) => (
             <View key={g.key} style={{ gap: space.sm }}>
               <AppText variant="headline">{g.title}</AppText>
@@ -60,8 +61,8 @@ export default function OverviewScreen() {
                     <Tile
                       key={t.key}
                       t={t}
-                      on={!!t.trend && t.trend === trend?.key}
-                      onPress={t.trend ? () => (setTrendKey(t.trend!), scroll.current?.scrollTo({ y: 0, animated: true })) : undefined}
+                      on={t.key === tileKey && t.trend === trend?.key}
+                      onPress={t.trend ? () => (setTrendKey(t.trend!), setTileKey(t.key), scroll.current?.scrollTo({ y: 0, animated: true })) : undefined}
                     />
                   ))}
               </View>
@@ -208,19 +209,23 @@ function Bars({ rank }: { rank: OverviewRank }) {
       {rank.bars.length ? null : <AppText tone="muted">這段期間還沒有資料</AppText>}
       {rank.bars.map((d, i) => {
         const body = (
-          <View style={{ gap: 3 }}>
-            <AppText variant="callout" numberOfLines={1} style={d.href ? { color: c.accentText, fontWeight: "700" } : undefined}>
-              {`${i + 1}. ${d.label}`}
-            </AppText>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-              <View style={{ flex: 1, height: 14, justifyContent: "center" }}>
-                <View style={{ width: `${Math.max(2, (d.n / max) * 100)}%`, height: 14, borderTopRightRadius: 4, borderBottomRightRadius: 4, backgroundColor: c.accent }} />
-              </View>
-              <AppText variant="callout" style={{ minWidth: 56, textAlign: "right", fontWeight: "700" }}>
+          <View style={{ gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: space.sm }}>
+              <AppText variant="callout" numberOfLines={1} style={[{ flex: 1 }, d.href ? { color: c.accentText, fontWeight: "700" } : null]}>
+                {`${i + 1}. ${d.label}`}
+              </AppText>
+              <AppText variant="callout" style={{ fontWeight: "800" }}>
                 {`${fmt(d.n)} ${rank.unit}`}
-                {d.extra ? <AppText variant="caption" tone="muted">{d.extra}</AppText> : null}
               </AppText>
             </View>
+            <View style={{ height: 12, borderRadius: 4, backgroundColor: c.accentSoft, overflow: "hidden" }}>
+              <View style={{ width: `${Math.max(2, (d.n / max) * 100)}%`, height: 12, borderRadius: 4, backgroundColor: c.accent }} />
+            </View>
+            {d.extra ? (
+              <AppText variant="caption" tone="muted" style={{ fontSize: 11 }}>
+                {d.extra.replace(/^（|）$/g, "")}
+              </AppText>
+            ) : null}
           </View>
         );
         return d.href ? (

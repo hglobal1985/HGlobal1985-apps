@@ -129,7 +129,7 @@ export async function siteOverview(db: D1Database, daysRaw: number): Promise<Sit
   const bars = (rows: Row[], f: (r: Row) => OverviewBar) => rows.map(f).filter((b) => b.n > 0);
   const subLabel = (k: string, ct: unknown) => (k.startsWith("series:") ? `系列：${k.slice(7)}` : k.startsWith("course:") ? `課程：${String(ct ?? k.slice(7))}` : k);
   const ranks: OverviewRank[] = [
-    { key: "zones", title: "各專區課程時數", unit: "小時", note: "右邊括號＝課程數・堂數", bars: ZONES.map((z) => { const a = zoneAgg.get(z.id) ?? { courses: 0, lessons: 0, minutes: 0 }; return { key: z.id, label: z.label, n: Math.round(a.minutes / 6) / 10, extra: `（${a.courses} 門・${a.lessons} 堂）` }; }) },
+    { key: "zones", title: "各專區課程時數", unit: "小時", bars: ZONES.map((z) => { const a = zoneAgg.get(z.id) ?? { courses: 0, lessons: 0, minutes: 0 }; return { key: z.id, label: z.label, n: Math.round(a.minutes / 6) / 10, extra: `（${a.courses} 門・${a.lessons} 堂）` }; }) },
     { key: "seriesHours", title: "各系列課程時數（前 12）", unit: "小時", bars: [...seriesAgg.entries()].sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 12).map(([k, a]) => ({ key: k, label: k, n: Math.round(a.minutes / 6) / 10, extra: `（${a.courses} 門・${a.lessons} 堂）` })) },
     { key: "topLessons", title: "觀看最多的教材", unit: "次", note: "點一下打開課程", bars: bars(topLessons, (r) => ({ key: String(r.id), label: `${String(r.ct)} › ${String(r.title)}`, n: num(r.n), href: `/course/${String(r.cid)}` })) },
     { key: "topLiked", title: "按讚最多的教材", unit: "個", note: "會員＋訪客", bars: bars(likeRows, (r) => ({ key: String(r.id), label: `${String(r.ct)} › ${String(r.title)}`, n: num(r.n), href: `/course/${String(r.cid)}` })) },
