@@ -80,7 +80,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const svg = it.kind === "file" && isSvgItem(it) && !!fileUrl0;
   const zip = it.kind === "file" && isZipItem(it) && !!fileUrl0;
   const fallbackIcon = <View style={[StyleSheet.absoluteFill, styles.center, { paddingBottom: 76 }]}><Icon name={fileIcon(it)} size={72} color={c.accent} /></View>;
-  // 檔案總管的素材：看得到的人都可以下載（杜杜龍 2026-12-19）；LINE 雲頻道維持只有上傳者本人。
+  // 檔案總管的素材：看得到的人都可以下載（杜杜龍 2026-12-19）；Line雲端頻道維持只有上傳者本人。
   const lib = data.library;
   const ownerOnly = mine || lib ? undefined : "只有上傳者本人可以下載";
   // Keynote／Pages／Numbers：不能線上看，只顯示第一頁封面，按鈕說明要下載後用原本的 App 開。

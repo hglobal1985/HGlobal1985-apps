@@ -7,14 +7,14 @@ import { FM_TEXT_MAX, type DocText } from "../contract/files.ts";
 /**
  * 文件內容讀字（杜杜龍 2026-12-19「所有的檔案內的文字，都辨識並納入文字辨識資料庫，作為日後搜尋用途的資料來源，尤其是簡報類、文件類的每一頁」
  * 「簡報中的插圖也要列入文字圖片辨識」「辨識結果要列入預覽頁的逐字稿分頁中」「使用的 AI 模型要依據我後台切換的為主」）。
- * 檔案下載與 LINE 雲頻道共用同一套（不分 owner）。規則見 docs/rules/file-manager.md「文件內容讀字」。
+ * 檔案下載與 Line雲端頻道共用同一套（不分 owner）。規則見 docs/rules/file-manager.md「文件內容讀字」。
  *
  * 兩步：
  * 1. 讀頁（免費）：檔案交給轉檔容器（服務綁定 CONVERT，apps/convert 的 POST /text），讀出每一頁的文字（doc_pages），
  *    以及值得讀字的圖（夠大的插圖；幾乎沒有字的頁整頁畫成圖）。圖先暫存在 R2 的 docimg/<指紋>.jpg，記在 doc_imgs／ocr_cache。
  * 2. 讀圖（用 AI，跟著後台 AI 模式：Claude 或 Cloudflare；額度用完自動切回免費模型）：ocr_cache 排隊的圖一張一張讀，
  *    同一張圖（同一個 Logo、同一張插圖）全站只讀一次，讀完刪掉暫存圖。
- * 每一步做完都重組這個檔案的搜尋文字（file_text.body＝每一頁文字＋插圖文字），清單搜尋與 LINE 雲頻道搜尋都找得到。
+ * 每一步做完都重組這個檔案的搜尋文字（file_text.body＝每一頁文字＋插圖文字），清單搜尋與 Line雲端頻道搜尋都找得到。
  * 什麼時候做：10 分鐘排程、上傳完成的背景佇列（doc-cover 同一批）；讀字的開關在「設定 › 搜尋與 AI 設定 › 文件插圖讀字」（docOcrEnabled）。
  */
 export const DOC_TEXT_RE = /\.(pdf|pptx?|ppsx?|potx?|docx?|dotx?|xlsx?|rtf|odp|odt|ods)$/i;

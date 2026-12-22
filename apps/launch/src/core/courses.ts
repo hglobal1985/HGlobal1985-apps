@@ -349,7 +349,8 @@ export function scopeAllows(scope: string, s: Session | null): boolean {
   return true;
 }
 
-export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary[]> {
+/** opts.reels＝首頁短影音用（杜杜龍 2026-12-22「試看無視權限和任何限制」）：不看「誰可以瀏覽」，只排除私密連結的課程。 */
+export async function listCourses(ctx: Ctx, all: boolean, opts: { reels?: boolean } = {}): Promise<CourseSummary[]> {
   const s = ctx.session;
   let where = " WHERE c.status = 'published'";
   let args: unknown[] = [];
@@ -389,6 +390,7 @@ export async function listCourses(ctx: Ctx, all: boolean): Promise<CourseSummary
     visible = results.filter((r) => {
       const mineOnly = state.sharer.has(r.id) || state.enrolled.has(r.id) || state.pending.has(r.id) || state.started.has(r.id);
       if (isPrivate(r.view_scope)) return mineOnly; // 私密連結：不出現在任何清單（已報名／學習過的學員在「學習中」仍看得到）
+      if (opts.reels) return true;
       if (!s) return r.view_scope === "all";
       if (scopeAllows(r.view_scope, s) || mine?.admin) return true;
       return keepsAccess(state, r) || (mine?.any ? courseCan(mine, s, r).edit : false);

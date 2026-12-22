@@ -7,12 +7,11 @@ import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { BlurredContain, StageFrame } from "@/ui/stage-frame";
-import { api, HQ_UNIT, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
+import { api, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { courseShareParts } from "@/lib/share";
 import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
-import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { EdmStage } from "@/features/courses/edm-viewer";
 import { useCoverStats } from "@/features/courses/cover-stats";
 import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/lesson-list";
@@ -23,13 +22,10 @@ import { BlockFootButtons, ThumbBlockTools, ThumbRowTools, BlockPhotosSheet, Cov
 import type { SectionKey } from "@/features/course-edit/course-sections";
 import { AddMaterialFab } from "@/features/course-edit/add-material-fab";
 import { NewCourseSheet } from "@/features/admin-parts";
-import { BroadcastComposer } from "@/features/broadcast/broadcast-composer";
-import { canCreateCourse, isSuperAdmin } from "@/lib/roles";
+import { canCreateCourse } from "@/lib/roles";
 import { Check } from "@/ui/check";
 import { CollapseToggle } from "@/ui/collapse-toggle";
 import { PageHeader } from "@/features/page-header";
-import { centerTitle } from "@/features/format";
-import { useSeriesSettings } from "@/features/courses/series-settings";
 import { albumTotal } from "@/features/courses/block-album";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { fileStageKey, stopFile, useFileStageHost } from "@/features/file-play/store";
@@ -37,7 +33,6 @@ import { flashText } from "@/ui/flash-notice";
 import { setStayMini, useStayMini } from "@/features/player/stay-mini";
 import { AMWAY_TAB, DOWNLOAD_TAB, DownloadList, hasAmwayTab, hasFileTab, isDownloadItem, isFileItem, VIEW_TAB_LABEL, withoutDownloads } from "@/features/courses/download-tab";
 import { ElderCourse } from "@/features/elder/elder-course";
-import { ElderBroadcastBox } from "@/features/elder/elder-broadcast";
 import { useModeProfile } from "@/lib/app-mode";
 import { useApi, useSession } from "@/state/session";
 import { useLayout } from "@/theme/layout";
@@ -86,7 +81,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 至尊模式（杜杜龍 2026-11-24）：沒有管理員編輯模式，版面改成 ElderCourse（上課／介紹兩頁）。
   const profile = useModeProfile();
   const elder = profile.coursePage === "twoTabs";
-  const seriesSettings = useSeriesSettings();
   const lay = useLayout();
   const { data, error, loading, reload } = useApi<CourseDetail>(`/courses/${id}`);
   // 網址 ?b=數字＝永久編號那個區塊（排序改變不會變；杜杜龍 2026-12-12）；舊網址 ?block=區塊id 照樣有效。資料載入後才找得到。
@@ -194,7 +188,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const [photoBlock, setPhotoBlock] = useState<Lesson | null>(null); // 「新增照片」的區塊（杜杜龍 2026-11-24）
   const [newCardOpen, setNewCardOpen] = useState(false);
   const [coverUpOpen, setCoverUpOpen] = useState(false);
-  const [composeOpen, setComposeOpen] = useState(false);
   const [materialBlock, setMaterialBlock] = useState<string | undefined>(undefined); // 新增教材要加到哪個區塊
   const [lessonSheet, setLessonSheet] = useState<Lesson | null>(null);
   // 剛按「複製」時畫面先放一個暫時複本（編號 tmp-…），伺服器還沒建好；這時打開編輯，影片預覽與儲存都會找不到它（杜杜龍 2026-12-04 回報）。
@@ -688,7 +681,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           course={course}
           player={player}
           cover={<EdmStage course={course} stats={{ ...stats, subscribe: undefined }} />}
-          announce={course.guidanceUnit === HQ_UNIT ? undefined : <ElderBroadcastBox center={course.hostCenter || undefined} series={course.series || undefined} label={course.hostCenter ? centerTitle(course.hostCenter) : course.series ? seriesSettings.titleOf(course.series) : undefined} />}
           playingId={playLesson ? playLesson.id : null}
           onPlay={playLesson_}
           action={stickyAction}
@@ -786,8 +778,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       ) : null}
       <View style={lay.split ? [styles.splitRight, { borderLeftColor: c.border }] : styles.stack}>
       <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing ? undefined : stickyAction} lead={lay.split ? undefined : <StageWidth.Provider value={undefined}>{stageNode}</StageWidth.Provider>}>
-        {/* 這個中心與所屬系列的公告：和中心頁、系列頁同一條，位置在封面（播放器）正下方（杜杜龍 2026-11-21）。 */}
-        {course.guidanceUnit === HQ_UNIT ? null : <BroadcastZone center={course.hostCenter || undefined} series={course.series || undefined} title="公告" gutter={lay.split ? space.lg : undefined} />}
         {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
         {session.playError ? <NoticeBox tone="danger" text={session.playError} /> : null}
         {playLesson && session.engineError ? <NoticeBox tone="danger" text={session.engineError} /> : null}
@@ -885,11 +875,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       })() : null}
       {moveTarget ? <MoveToBlockSheet items={blockGroup} lesson={moveTarget} onPick={(id) => (moveToBlock(moveTarget, id), setMoveTarget(null))} onClose={() => setMoveTarget(null)} /> : null}
       {/* 右下角「＋新增教材」（杜杜龍 2026-11-23：每張卡的頁面都要有新增鈕）；杜杜龍 2026-12-10 改：預設隱藏，按上方「編輯」進入編輯模式才出現。 */}
-      {canEditContent && !sheet && !lessonSheet && !newCardOpen && !composeOpen && editing ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : []), ...(isSuperAdmin(member) && course.series ? (["announce"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "announce" ? setComposeOpen(true) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
+      {canEditContent && !sheet && !lessonSheet && !newCardOpen && editing ? <AddMaterialFab kinds={["material", "cover", ...(canCreateCourse(member) ? (["course"] as const) : [])]} onPick={(k) => (k === "material" ? (setMaterialBlock(undefined), setSheet("newMaterial")) : k === "cover" ? setCoverUpOpen(true) : setNewCardOpen(true))} /> : null}
       {/* 上傳封面照片（杜杜龍 2026-12-09：上傳一律走右下角＋，共用 UploadSheet；原本在「封面相簿」面板裡的長條按鈕移到這裡）。 */}
       {coverUpOpen ? <UploadSheet title="上傳封面照片" hint="放進這張教材卡的封面輪播相簿（也會出現在相簿頁的課程資料夾）。" kind="course" ownerKey={course.id} onClose={() => setCoverUpOpen(false)} onDone={() => undefined} /> : null}
       {newCardOpen ? <NewCourseSheet onClose={() => setNewCardOpen(false)} defaultSeries={course.series || undefined} /> : null}
-      {composeOpen ? <BroadcastComposer targets={[...(course.series ? [{ scope: "series" as const, name: course.series, label: `${course.series}系列公告` }] : [])]} onClose={() => setComposeOpen(false)} onDone={() => undefined} /> : null}
       {lessonSheet ? <LessonSheet acts={lessonActs ?? undefined} course={course} lesson={course.lessons.find((l) => l.id === lessonSheet.id) ?? lessonSheet} onClose={() => setLessonSheet(null)} /> : null}
     </View>
   );

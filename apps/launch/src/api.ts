@@ -40,10 +40,11 @@ import { lineBindRoutes } from "./routes/line-binds.ts";
 import { parkingListRoutes } from "./routes/parking-lists.ts";
 import { feedbackRoutes } from "./routes/feedback.ts";
 import { spaceRoutes } from "./routes/space.ts";
+import { reelsRoutes } from "./routes/reels.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...feedbackRoutes, ...lineBindRoutes, ...parkingListRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -126,11 +127,10 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
 /** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補寄 Email／補推播）。新增「會發通知」的功能不要放進來。 */
 const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|my-lists\/view\/.*|cover-media\/[^/]+\/view|invite\/visit|chat\/.*)$/;
 
-/** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（首頁的公告、金句、設定每次都會打）。 */
-// 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定、公告…）完全不看登入身分，
+/** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（金句、設定每次都會打）。 */
+// 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定…）完全不看登入身分，
 // 以前每次都先向會員中心確認身分（冷啟動時要多等 0.1～1 秒）；現在直接查資料。新增這類公開 GET 時，確認處理函式沒用到 ctx.session 再加進來。
-const NO_SESSION = /^\/api\/v2\/(feedback\/stuck|home\/edms|announcements|quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art)(\?|$)/;
-// 注意：/broadcasts 不可放進來——它要看登入身分決定每則公告有沒有「修改／刪除」（canEdit）；2026-12-04 放進來後，超級管理員與中心管理員點公告都看不到修改鈕（杜杜龍 2026-12-15 回報）。
+const NO_SESSION = /^\/api\/v2\/(feedback\/stuck|quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art)(\?|$)/;
 
 async function context(req: Request, env: Env, url: URL): Promise<Ctx> {
   const light = /^\/api\/v2\/me\/(central-profile|vocab)$/.test(url.pathname);

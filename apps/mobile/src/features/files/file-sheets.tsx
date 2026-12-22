@@ -21,7 +21,7 @@ export type IonName = React.ComponentProps<typeof Ionicons>["name"];
 export const audIcon = (a: FileAud): IonName => FILE_AUD_LABEL[a].icon as IonName;
 export const audTitle = (a: FileAud): string => FILE_AUD_LABEL[a].title;
 
-/** 誰看得到（五種）；「自訂」再開一個面板選獎銜、中心、會員（和 LINE 雲頻道同一個面板）。 */
+/** 誰看得到（五種）；「自訂」再開一個面板選獎銜、中心、會員（和 Line雲端頻道同一個面板）。 */
 export function AudSheet({ title, value, ruleFrom, onPick, onClose }: { title: string; value?: FileAud; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"）。 */ ruleFrom?: string; onPick: (a: FileAud, rule?: LockerRule) => void; onClose: () => void }) {
   const { c } = useTheme();
   const [custom, setCustom] = useState(false);

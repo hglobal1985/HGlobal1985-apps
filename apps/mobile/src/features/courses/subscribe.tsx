@@ -62,7 +62,7 @@ export function useSubscribe(kind: SubKind, name: string | null, loginNext: stri
       showFlash({
         icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />,
         title: r.subscribed ? "已訂閱" : "已取消訂閱",
-        body: r.subscribed ? (kind === "course" ? `這個${noun}有新章節或新教材會通知你` : "新課程或新公告都會通知你") : `不會再收到這個${noun}的通知`,
+        body: r.subscribed ? (kind === "course" ? `這個${noun}有新章節或新教材會通知你` : "有新課程上架會通知你") : `不會再收到這個${noun}的通知`,
       });
     } catch (e) {
       showFlash({ icon: <Ionicons name="alert-circle-outline" size={FLASH_ICON - 3} color="#B3261E" />, title: "操作失敗", body: (e as Error).message });

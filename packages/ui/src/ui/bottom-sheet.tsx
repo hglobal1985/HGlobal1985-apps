@@ -27,7 +27,7 @@ function inScrolledList(target: unknown): boolean {
  * Android Chrome 預設鍵盤只縮小「可視範圍」（visualViewport），整頁版面還是原本的高度，面板貼在整頁最下面就和鍵盤錯開；
  * 這時把面板的背景層改成剛好等於可視範圍，面板就一定貼在鍵盤正上方。鍵盤沒開或瀏覽器會自己縮整頁時回 null（照原本排版）。
  */
-function useVisibleArea(): { top: number; height: number } | null {
+export function useVisibleArea(): { top: number; height: number } | null {
   const [area, setArea] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return;
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
 
 /**
  * 上拉面板裡的清單捲動區：高度依內容自動調整（內容少就矮、多就長高），最高到螢幕高度的 62%，超過才捲動；寬度不變（杜杜龍 2026-11-17）。
- * 系列梯次、課程章節、廣播公告等所有上拉清單都用它，不要再寫固定的 maxHeight。
+ * 系列梯次、課程章節等所有上拉清單都用它，不要再寫固定的 maxHeight。
  */
 export function SheetScroll({ children, gap = 0 }: { children: ReactNode; gap?: number }) {
   const { height } = useWindowDimensions();

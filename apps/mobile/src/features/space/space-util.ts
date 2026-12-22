@@ -1,4 +1,4 @@
-/** 同頻空間的小工具：幾天前、數量縮寫、影片長度（杜杜龍 2026-12-21）。 */
+/** Line雲端頻道的小工具：幾天前、數量縮寫、影片長度（杜杜龍 2026-12-21）。 */
 export function agoText(iso: string, now = Date.now()): string {
   const t = Date.parse(iso && !iso.includes("T") ? `${iso.replace(" ", "T")}Z` : iso);
   if (!Number.isFinite(t)) return "";

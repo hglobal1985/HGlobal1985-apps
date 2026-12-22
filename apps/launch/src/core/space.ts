@@ -1,5 +1,5 @@
 /**
- * 同頻空間（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：只放「LINE 雲頻道」內容的動態牆與推薦演算法。
+ * Line雲端頻道（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：只放「Line雲端頻道」內容的動態牆與推薦演算法。
  *
  * 內容範圍：locker_items 裡不是檔案總管（FM_OWNER）的項目，而且
  *   ①看的人依 canSeeRow 看得到（訪客只看到「所有人」等級）；②所在資料夾走得進去（reachableFolderIds）；
@@ -7,7 +7,7 @@
  * 推薦演算法（每個人各算各的）：
  *   興趣分以「特徵」計：上傳者 o:、標籤 b:（file_brands）、類型 k:。按讚、加到我的清單、停留夠久加分，滑過扣分，
  *   每個訊號依發生時間做半衰期衰減。項目分數＝Σ特徵興趣×個人化比重＋新鮮度＋熱門度；再混入隨機探索、
- *   同一位上傳者連續不超過 K 則、最近看過的排到最後。所有權重存在 space_settings（後台「同頻空間演算法」）。
+ *   同一位上傳者連續不超過 K 則、最近看過的排到最後。所有權重存在 space_settings（後台「Line雲端頻道演算法」）。
  */
 import { FM_OWNER } from "../contract/files.ts";
 import { cleanSpaceSettings, DEFAULT_SPACE_SETTINGS, lockerYoutubeId, youtubeThumbUrl, type SpaceCard, type SpaceFeed, type SpaceSettings } from "../contract.ts";

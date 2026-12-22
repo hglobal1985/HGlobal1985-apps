@@ -25,7 +25,7 @@ export type ChatUnread = Record<Exclude<ChatTab, "comment" | "system" | "line">,
 export type ChatHome = { convs: ChatConv[]; next: string; unread: ChatUnread; secretary?: ChatConv; box?: { unread: number }; /** 「中心」膠囊一開始就顯示「會後會」（我的中心在後台「聊天：會後會優先的中心」名單裡；杜杜龍 2026-12-18）。 */ amgFirst?: boolean; /** AI助理(LINE) 沒看過的網址則數（杜杜龍 2026-12-20：紅色泡泡）。 */ line?: number };
 /** contact＝聯絡人名片（杜杜龍 2026-12-19，仿 LINE「聯絡資訊」）：body＝傳送當下的名字，ref＝那位會員的編號。 */
 export type ChatMsgKind = "text" | "image" | "video" | "file" | "link" | "contact";
-/** 訊息裡的檔案：只存在傳送者自己的 LINE雲頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
+/** 訊息裡的檔案：只存在傳送者自己的 Line雲端頻道（不存第二份）；gone＝傳送者已經把它從雲頻道刪掉了。網址是簽過名的短期網址。 */
 export type ChatFile = { kind: "image" | "video" | "file"; name: string; mime: string; bytes: number; width: number; height: number; durationSec: number; url: string; thumbUrl: string | null; downloadUrl: string | null; gone?: boolean };
 /** 回覆的是哪一則（送出當下的快照：誰傳的、內容預覽）。 */
 export type ChatReply = { seq: number; name: string; text: string };

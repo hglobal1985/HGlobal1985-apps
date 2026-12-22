@@ -152,7 +152,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => onCentralMemberChanged(() => void reloadMember()), [reloadMember]);
   const memberSub = member?.sub;
   setFeatureTrackSignedIn(!!memberSub);
-  // 用 LINE 登入（或連結了 LINE）的會員：自動綁定 LINE 雲頻道，不用再傳會員編號（杜杜龍 2026-12-20）。一天最多問一次；測試身分、檢視身份不做。
+  // 用 LINE 登入（或連結了 LINE）的會員：自動綁定 Line雲端頻道，不用再傳會員編號（杜杜龍 2026-12-20）。一天最多問一次；測試身分、檢視身份不做。
   const autoBindable = !!memberSub && !member?.demo && !member?.viewAs;
   useEffect(() => {
     if (autoBindable && memberSub) void import("@/features/login/line-auto-bind").then((m) => m.autoBindLine(memberSub));
@@ -284,7 +284,7 @@ export function useSession(): Session {
 }
 
 /** 讀取 API 資料：登入狀態改變、資料被異動、或畫面回到前景時自動重新抓取。 */
-/** early：公開資料（公告等）不必等登入狀態載入完成，頁面一開就先抓。 */
+/** early：公開資料不必等登入狀態載入完成，頁面一開就先抓。 */
 export function useApi<T>(path: string | null, opts: { early?: boolean } = {}): { data: T | undefined; error: string | null; loading: boolean; reload: () => void } {
   const { version, member, ready } = useSession();
   const [data, setData] = useState<T | undefined>(() => (path ? peekCache<T>(path) : undefined));

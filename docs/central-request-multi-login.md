@@ -9,7 +9,7 @@
 ## 一、LINE 登入
 
 1. 用 LINE Login（OpenID Connect，scope `openid profile email`）。
-2. **LINE 登入頻道要建在和寰宇官方帳號（Messaging API 頻道）同一個 Provider 底下**：這樣同一個人在 LINE 登入拿到的 userId，和官方帳號收到訊息的 userId 是同一個，行動大學的「LINE 雲頻道」才能自動認出是誰、不用再輸入綁定碼。
+2. **LINE 登入頻道要建在和寰宇官方帳號（Messaging API 頻道）同一個 Provider 底下**：這樣同一個人在 LINE 登入拿到的 userId，和官方帳號收到訊息的 userId 是同一個，行動大學的「Line雲端頻道」才能自動認出是誰、不用再輸入綁定碼。
 3. 授權畫面帶 `bot_prompt=normal`：讓會員在同一個畫面順便勾「加入寰宇官方帳號好友」。
 4. 申請 LINE 的 Email 權限（免費，要在 LINE Developers 後台送審）；會員拒絕給 Email 也要能登入。
 5. 要能在 **LINE App 內建瀏覽器**裡直接完成登入（LINE 內建瀏覽器的自動登入），不要像 Google 一樣要求換瀏覽器。
@@ -44,7 +44,7 @@
 2. **自動連結**：用新的登入方式登入時，若登入方式提供的是「已驗證的真實 Email」，而且和某個既有會員的已驗證登入信箱相同 → 直接把這個登入方式加到那個會員，不要另開新帳號（回應 `linked: true`）。Apple 代轉信箱、沒有 Email、Email 未驗證的，都不自動連結。
 3. **會員自己連結**（給 App 的「我 › 帳號設定 › 連結登入方式」）：
    - `GET /v1/me/identities` → `{"identities":[{"provider":"google","label":"Google","email":"遮罩後的信箱","linked_at":"…"},{"provider":"line","label":"LINE","subject":"<LINE userId>","linked_at":"…"}],"available":["apple"]}`
-     LINE 那一筆一定要給 `subject`（LINE userId），行動大學用它自動綁定 LINE 雲頻道。
+     LINE 那一筆一定要給 `subject`（LINE userId），行動大學用它自動綁定 Line雲端頻道。
    - 開始連結：`https://id.hglobal1985.com/auth/{provider}/start?app_id=learn&link=1&…`（帶會員本人的 Access Token 換來的一次性代碼，做法請中央決定並寫進串接指令）；如果那個 LINE／Apple 已經屬於另一個會員，回錯誤 `identity_in_use`，不要偷偷搬過來（那是第五段管理員合併的工作）。
    - 取消連結：`DELETE /v1/me/identities/{provider}`；**只剩一種登入方式時不能取消**（回 `last_identity`）。
 4. 會員中心網站的登入頁也請照「上次用哪一種登入」標示（App 端會自己記住，網站端請中央比照）。
@@ -61,7 +61,7 @@
    - 被併掉帳號的所有登入方式、通行金鑰、夫妻關係、人名簿綁定、獎銜審核紀錄移到 keep；
    - drop 之後不能再登入，所有 App 裡它的登入都失效（會員下次用任何方式登入都會是 keep）；
    - 不能復原，所以請留稽核紀錄（誰、何時、合併了誰、選了哪些欄位）。
-4. 通知各 App：送 webhook 事件 **`member.merged`**，內容 `{"kept":"<member_id>","dropped":"<member_id>"}`。各 App 收到後把自己資料庫裡 dropped 的資料（報名紀錄、學習進度、我的最愛、留言、LINE 雲頻道檔案…）搬到 kept。若 App 沒有 webhook，請提供 `GET /v1/admin/members/merged?since=` 讓 App 補抓。
+4. 通知各 App：送 webhook 事件 **`member.merged`**，內容 `{"kept":"<member_id>","dropped":"<member_id>"}`。各 App 收到後把自己資料庫裡 dropped 的資料（報名紀錄、學習進度、我的最愛、留言、Line雲端頻道檔案…）搬到 kept。若 App 沒有 webhook，請提供 `GET /v1/admin/members/merged?since=` 讓 App 補抓。
 5. 權限：只有超級管理員（杜杜龍）能呼叫。
 
 ## 六、要請中央回覆行動大學的事
@@ -70,4 +70,4 @@
 2. 杜杜龍要在 LINE Developers、Apple Developer 後台做的設定步驟（白話、一步一步）。
 3. 正式開通的時間點：`GET /v1/auth/providers` 列出 line、apple 的那一刻，行動大學的登入按鈕就會自動出現。
 
-行動大學這邊會做的：登入畫面依裝置排順序（iPhone 先 Apple、在 LINE 裡先 LINE、安卓與電腦先 LINE）、記住上次用哪一種、至尊模式只放一顆大按鈕、LINE 登入自動綁定 LINE 雲頻道、帳號設定頁的「連結登入方式」、舊會員下次登入問一次要不要加上 LINE／Apple、後台「會員帳號合併」頁。中央完成前這些都不會出現，現有登入不受影響。
+行動大學這邊會做的：登入畫面依裝置排順序（iPhone 先 Apple、在 LINE 裡先 LINE、安卓與電腦先 LINE）、記住上次用哪一種、至尊模式只放一顆大按鈕、LINE 登入自動綁定 Line雲端頻道、帳號設定頁的「連結登入方式」、舊會員下次登入問一次要不要加上 LINE／Apple、後台「會員帳號合併」頁。中央完成前這些都不會出現，現有登入不受影響。

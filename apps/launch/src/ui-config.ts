@@ -186,24 +186,9 @@ function normalizeGate(raw: unknown): ContentGate {
 export function normalizeApp(raw: unknown): AppSettings {
   const d = DEFAULT_APP_SETTINGS;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const rr = (r.rec && typeof r.rec === "object" ? r.rec : {}) as Record<string, unknown>;
   const num = (v: unknown, def: number, min: number, max: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : def);
   const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
   return {
-    homeLeftSec: num(r.homeLeftSec, d.homeLeftSec, 0, 60),
-    homeRightSec: num(r.homeRightSec, d.homeRightSec, 0, 60),
-    homePauseSec: num(r.homePauseSec, d.homePauseSec, 0, 120),
-    tickerSec: num(r.tickerSec, d.tickerSec, 2, 60),
-    tickerPauseSec: num(r.tickerPauseSec, d.tickerPauseSec, 0, 120),
-    rec: {
-      scope: rr.scope === "all" || rr.scope === "myCenter" ? rr.scope : d.rec.scope,
-      includeHq: bool(rr.includeHq, d.rec.includeHq),
-      onlyEligible: bool(rr.onlyEligible, d.rec.onlyEligible),
-      hideEnded: bool(rr.hideEnded, d.rec.hideEnded),
-      collapseSeries: bool(rr.collapseSeries, d.rec.collapseSeries),
-      order: rr.order === "soonest" || rr.order === "newest" || rr.order === "list" ? rr.order : d.rec.order,
-      max: num(rr.max, d.rec.max, 0, 50),
-    },
     freshDays: num(r.freshDays, d.freshDays, 1, 90),
     blurStrength: num(r.blurStrength, d.blurStrength, 4, 40),
     ...learnPct(r, d),

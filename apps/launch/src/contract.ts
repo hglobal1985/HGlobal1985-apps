@@ -22,3 +22,4 @@ export * from "./contract/files.ts";
 export * from "./contract/storage.ts";
 export * from "./contract/email.ts";
 export * from "./contract/space.ts";
+export * from "./contract/reels.ts";

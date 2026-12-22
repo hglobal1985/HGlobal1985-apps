@@ -318,35 +318,10 @@ test("EDM 與 16:9 封面（從 EDM 裁切）：公開網址、權限依中心�
   void env;
 });
 
-test("首頁公告：公開可讀、只有超級管理員能新增修改刪除（統一公告 API）", async () => {
+test("公告已整個移除（杜杜龍 2026-12-21 改用聊天秘書發公告）：舊網址都不存在", async () => {
   const { call, login } = setup();
-  const [admin, student, pres] = await Promise.all(["demo-admin", "demo-student", "demo-president"].map(login));
-  type A = { id: string; text: string; enabled: boolean };
-  type B = { items: { id: string; text: string; scope: string; canEdit: boolean }[] };
-  assert.deepEqual((await call<A[]>("GET", "/announcements")).data, [], "沒有公告時是空的（未登入也能讀）");
-  assert.equal((await call("POST", "/admin/broadcasts", { token: student, body: { scope: "home", text: "x" } })).status, 403);
-  assert.equal((await call("POST", "/admin/broadcasts", { token: pres, body: { scope: "home", text: "x" } })).status, 403, "會長不能發首頁公告");
-  assert.equal((await call("POST", "/admin/broadcasts", { token: admin, body: { scope: "home", text: "   " } })).status, 400);
-  await call("POST", "/admin/broadcasts", { token: admin, body: { scope: "home", text: "第一則" } });
-  const added = (await call<B>("POST", "/admin/broadcasts", { token: admin, body: { scope: "home", text: "第二則" } })).data;
-  assert.equal(added.items[0]!.scope, "home");
-  assert.equal(added.items[0]!.canEdit, true);
-  assert.equal((await call<A[]>("GET", "/announcements")).data.length, 2, "首頁跑馬燈讀得到");
-  const pub = (await call<B>("GET", "/broadcasts?home=1")).data;
-  assert.equal(pub.items.length, 2);
-  assert.equal(pub.items[0]!.canEdit, false, "訪客不能編輯");
-  const id = added.items[0]!.id;
-  assert.equal((await call("PATCH", `/admin/broadcasts/${id}`, { token: student, body: { text: "改" } })).status, 403);
-  await call("PATCH", `/admin/broadcasts/${id}`, { token: admin, body: { text: "改過的" } });
-  assert.ok((await call<A[]>("GET", "/announcements")).data.some((x) => x.text === "改過的"));
-  assert.equal((await call("DELETE", `/admin/broadcasts/${id}`, { token: student })).status, 403);
-  assert.equal((await call("DELETE", `/admin/broadcasts/${id}`, { token: admin })).status, 200);
-  assert.equal((await call("DELETE", `/admin/broadcasts/${id}`, { token: admin })).status, 404);
-  // 系列公告：只有超級管理員；中心與系列一起讀
-  assert.equal((await call("POST", "/admin/broadcasts", { token: pres, body: { scope: "series", name: "某系列", text: "x" } })).status, 403);
-  await call("POST", "/admin/broadcasts", { token: admin, body: { scope: "series", name: "某系列", text: "系列公告" } });
-  const both = (await call<B>("GET", "/broadcasts?series=某系列&center=台北中心")).data;
-  assert.deepEqual(both.items.map((x) => x.scope), ["series"]);
+  const admin = await login("demo-admin");
+  for (const [m, p] of [["GET", "/announcements"], ["GET", "/broadcasts?home=1"], ["POST", "/admin/broadcasts"], ["GET", "/home/edms"]] as const) assert.equal((await call(m, p, { token: admin, body: m === "POST" ? { scope: "home", text: "x" } : undefined })).status, 404, `${m} ${p}`);
 });
 
 test("學習金句：內建 20 句、隨機取一則、只有超級管理員可新增修改刪除（秘書不行）", async () => {

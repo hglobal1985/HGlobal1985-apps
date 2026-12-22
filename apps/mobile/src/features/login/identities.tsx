@@ -36,7 +36,7 @@ export function IdentitySettingRow() {
       const r = await linkIdentity(p, "/me");
       if (r === "ok") {
         const lineBound = p === "line" && sub ? await autoBindLine(sub, true) : false;
-        flashText(`已連結 ${PROVIDER_LABEL[p]} 登入${lineBound ? "，LINE 雲頻道也自動綁定好了" : ""}`);
+        flashText(`已連結 ${PROVIDER_LABEL[p]} 登入${lineBound ? "，Line雲端頻道也自動綁定好了" : ""}`);
         await load();
       }
     } catch (e) {

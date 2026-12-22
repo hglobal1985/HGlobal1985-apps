@@ -8,12 +8,12 @@ import { AppText, EmptyState, Fold, Icon, Screen } from "@/ui";
 
 const elder = MODE_PROFILES.elder;
 const superP = MODE_PROFILES.super;
-const TAB_LABEL: Record<string, string> = { home: "首頁", courses: "課程", learning: "我", notices: "通知", settings: "設定" };
+const TAB_LABEL: Record<string, string> = { home: "短影音", courses: "課程", learning: "我", notices: "通知", settings: "設定" };
 
 /** 兩種模式其他的不同（不是開關，是版面；寫在這裡給杜杜龍看）。 */
 const LAYOUT_ROWS: { label: string; elder: string; super: string }[] = [
   { label: "底部選單", elder: elder.tabs.map((t) => TAB_LABEL[t]).join("、"), super: superP.tabs.map((t) => TAB_LABEL[t]).join("、") },
-  { label: "首頁", elder: "大搜尋框＋大麥克風（用說的找課程）、公告、「繼續上課」與「我的中心活動」大按鈕", super: "名片、公告、繼續學習與推薦課程（同中心 EDM）輪播" },
+  { label: "短影音", elder: "短影音（和超派同一個）", super: "短影音：一次一支、往上滑看下一支" },
   { label: "課程分頁", elder: "大字課程清單", super: "寰宇大學（卡片、分類、系列）" },
   { label: "課程頁", elder: "大分頁：上課、附件、介紹、留言", super: "完整課程頁" },
   { label: "上拉面板", elder: "一律改成整頁顯示", super: "從下方拉出" },
@@ -68,7 +68,7 @@ export default function ElderFeaturesScreen() {
         ))}
       </Fold>
       <Fold title="兩邊都有（共用同一份畫面）">
-        <AppText variant="callout">報名課程與報名紀錄、通知、學習中、上台、我的名片、邀請註冊、Line儲存櫃（含 LINE 連結綁定）、會員資料（含會員編號與「我不知道我的會員編號」）、問題回報鈕（至尊版放大）、首頁公告。</AppText>
+        <AppText variant="callout">報名課程與報名紀錄、通知、學習中、上台、我的名片、邀請註冊、Line儲存櫃（含 LINE 連結綁定）、會員資料（含會員編號與「我不知道我的會員編號」）、問題回報鈕（至尊版放大）。</AppText>
       </Fold>
     </Screen>
   );

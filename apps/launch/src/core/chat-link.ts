@@ -24,7 +24,7 @@ export async function chatLinkOg(db: D1Database, input: string, self?: { host: s
   const url = u.toString();
   if (url.length > 600) return null;
   const host = u.hostname.replace(/^www\./, "");
-  // 本站網址（例如 LINE雲頻道的檔案網址 /TW9475831/2026-yx4，杜杜龍 2026-12-18「連結要有預覽圖卡」）：不存快取，每次照最新的分享卡。
+  // 本站網址（例如 Line雲端頻道的檔案網址 /TW9475831/2026-yx4，杜杜龍 2026-12-18「連結要有預覽圖卡」）：不存快取，每次照最新的分享卡。
   if (self && u.hostname === self.host) {
     const m = await self.og(u).catch(() => null);
     return m && (m.title || m.image) ? { url, title: m.title.slice(0, 200), image: m.image, host } : null;

@@ -145,10 +145,10 @@ test("個人的結果：頁面等級＋看不到的元素（要「所有能用�
   assert.deepEqual(permIdsOf({ role: "admin", roles: [] }, [], false), ["secretary"], "管理員帳號視同總部秘書");
   // 畫面設定欄位歸屬：只留下可以改的那幾頁負責的欄位
   const can = (routes: string[]) => (p: { route: string }) => routes.includes(p.route);
-  const body = { share: { a: 1 }, statsRoles: ["president"], seriesOrder: [], app: { thumb: { w: 1 }, homeLeftSec: 3, listBaseQuota: 9 } };
+  const body = { share: { a: 1 }, statsRoles: ["president"], seriesOrder: [], app: { thumb: { w: 1 }, freshDays: 3, listBaseQuota: 9 } };
   assert.deepEqual(filterConfigBody(body, can(["admin/share-defaults"])), { share: { a: 1 } });
   assert.deepEqual(filterConfigBody(body, can(["admin/thumbnails", "admin/list-rules"])), { seriesOrder: [], app: { thumb: { w: 1 } } });
-  assert.deepEqual(filterConfigBody(body, can(["admin/app-settings"])), { app: { homeLeftSec: 3 } }, "APP 數值設定只管別頁沒認領的 app 欄位");
+  assert.deepEqual(filterConfigBody(body, can(["admin/app-settings"])), { app: { freshDays: 3 } }, "APP 數值設定只管別頁沒認領的 app 欄位");
   assert.equal(filterConfigBody({ statsRoles: [], centerTabs: {} }, () => true), null, "沒有任何一頁認領的欄位＝只有超級管理員能改");
 });
 
@@ -234,10 +234,10 @@ test("伺服器：限制型頁面只能關閉或只能看；統計可以開放�
   assert.equal((await call("PUT", "/admin/ui-config", { token: pres, body: { share: { lineNote: "x" } } })).status, 403, "只能看不能存");
   await put({ page: "admin/share-defaults", set: { president: "edit" } });
   const before = (await call<UiConfig>("GET", "/ui-config")).data;
-  const saved = await call<UiConfig>("PUT", "/admin/ui-config", { token: pres, body: { share: { ...before.share, recipePrefix: "cook" }, statsRoles: [], app: { ...before.app, homeLeftSec: before.app.homeLeftSec + 1 } } });
+  const saved = await call<UiConfig>("PUT", "/admin/ui-config", { token: pres, body: { share: { ...before.share, recipePrefix: "cook" }, statsRoles: [], app: { ...before.app, freshDays: before.app.freshDays + 1 } } });
   assert.equal(saved.status, 200);
   assert.equal(saved.data.share.recipePrefix, "cook");
   assert.deepEqual(saved.data.statsRoles, ["president"], "不是他那一頁的欄位：忽略");
-  assert.equal(saved.data.app.homeLeftSec, before.app.homeLeftSec, "不是他那一頁的欄位：忽略");
+  assert.equal(saved.data.app.freshDays, before.app.freshDays, "不是他那一頁的欄位：忽略");
   assert.equal((await call("PUT", "/admin/ui-config", { token: pres, body: { statsRoles: [] } })).status, 403, "一個能改的欄位都沒有");
 });

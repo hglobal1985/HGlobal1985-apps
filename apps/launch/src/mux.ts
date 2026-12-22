@@ -57,7 +57,7 @@ export function parsePrivateKey(secret: string): Uint8Array<ArrayBuffer> {
 let cachedKey: { id: string; key: CryptoKey } | null = null;
 
 /** 簽出 Mux JWT：aud "v" 播放、"t" 縮圖。金鑰未設定或無效時回傳 null。 */
-async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: number, extra: Record<string, string> = {}): Promise<string | null> {
+async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: number, extra: Record<string, string | number> = {}): Promise<string | null> {
   const keyId = env.MUX_SIGNING_KEY_ID?.trim();
   if (!keyId || !env.MUX_SIGNING_PRIVATE_KEY) return null;
   try {
@@ -79,6 +79,15 @@ async function signToken(env: Env, playbackId: string, aud: "v" | "t", seconds: 
 /** lowRes＝預覽用：Mux 只提供最低畫質（max_resolution 270p；杜杜龍 2026-12-04：裁切預覽要載入快）。 */
 export async function muxPlaybackUrl(env: Env, playbackId: string, seconds = 6 * 3600, lowRes = false): Promise<string | null> {
   const token = await signToken(env, playbackId, "v", seconds, lowRes ? { max_resolution: "270p" } : {});
+  return token ? `https://stream.mux.com/${encodeURIComponent(playbackId)}.m3u8?token=${token}` : null;
+}
+
+/**
+ * 首頁短影音試看用（杜杜龍 2026-12-22）：只開放 [start, end] 這一段的播放網址（Mux 即時剪輯 instant clipping；
+ * 簽章播放的剪輯參數 asset_start_time／asset_end_time 一定要簽進 JWT）。剪好的這一段，播放器的時間從 0 開始。最高 720p（載入快）。
+ */
+export async function muxClipUrl(env: Env, playbackId: string, start: number, end: number, seconds = 6 * 3600): Promise<string | null> {
+  const token = await signToken(env, playbackId, "v", seconds, { asset_start_time: Math.max(0, Math.floor(start)), asset_end_time: Math.max(Math.floor(start) + 1, Math.ceil(end)), max_resolution: "720p" });
   return token ? `https://stream.mux.com/${encodeURIComponent(playbackId)}.m3u8?token=${token}` : null;
 }
 

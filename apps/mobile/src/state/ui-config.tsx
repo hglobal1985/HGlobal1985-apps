@@ -13,7 +13,7 @@ const Ctx = createContext<{ config: UiConfig; reload: () => void }>({ config: DE
 /** 上次抓到的畫面設定存在本機（網頁版），下次開啟先用它，不必等伺服器回來才套用正確的排序、文字與顏色（杜杜龍 2026-12-04 健康檢查）。 */
 const STORE_KEY = "hglobal:learn:ui-config";
 function normalize(c: UiConfig): UiConfig {
-  const app = { ...DEFAULT_APP_SETTINGS, ...(c.app ?? {}), rec: { ...DEFAULT_APP_SETTINGS.rec, ...(c.app?.rec ?? {}) } };
+  const app = { ...DEFAULT_APP_SETTINGS, ...(c.app ?? {}) };
   const share = { ...DEFAULT_SHARE_SETTINGS, ...(c.share ?? {}) };
   return { ...DEFAULT_UI_CONFIG, ...c, app, share };
 }

@@ -6,7 +6,6 @@ import { LinkInvite } from "@/features/invite-button";
 import { useApi } from "@/state/session";
 import { View } from "react-native";
 import { space } from "@/theme/tokens";
-import { ElderBroadcastBox } from "./elder-broadcast";
 
 /** 至尊模式標題區右上角的「邀請」鈕（杜杜龍 2026-11-24：和超派同一個 HeaderInvite，只放邀請、不放加入清單）。 */
 export function ElderInvite({ kind, value, title, fallback }: { kind: "center" | "series"; value: string; title: string; fallback: string }) {
@@ -14,7 +13,7 @@ export function ElderInvite({ kind, value, title, fallback }: { kind: "center" |
 }
 
 /**
- * 至尊模式「系列」頁最上面（杜杜龍 2026-11-24：與中心卡統一）：封面輪播（含訂閱鈕、點閱數）→ 公告黃色區塊。
+ * 至尊模式「系列」頁最上面（杜杜龍 2026-11-24：與中心卡統一）：封面輪播（含訂閱鈕、點閱數）。
  * 封面、訂閱、點閱與超派模式系列頁是同一套（CenterHero、useCoverMedia("series")、useCoverStats("series")）。
  */
 export function ElderSeriesHead({ series, title }: { series: string; title: string }) {
@@ -25,7 +24,6 @@ export function ElderSeriesHead({ series, title }: { series: string; title: stri
   return (
     <View style={{ gap: space.md, marginBottom: space.md }}>
       <CenterHero inline art={art} media={cm.items} stats={stats} title={title} />
-      <ElderBroadcastBox series={series} label={title} />
     </View>
   );
 }

@@ -29,7 +29,7 @@ function colorAt(palette: string[], shine: number[], t: number, i: number, n: nu
 }
 
 /**
- * 首頁大標題：每個字的色彩沿 logo 色系緩慢流動，並週期性掃過一道由左到右的反光；logo 同步呼吸。
+ * 寰宇 logo＋大標題（2026-12-21 起放在設定頁最上方與登入面板）：每個字的色彩沿 logo 色系緩慢流動，並週期性掃過一道由左到右的反光；logo 同步呼吸。
  * 只用 Animated，網頁與 iOS／Android 都能跑；沒有位移（不會跳動）。
  */
 export function BrandTitle({ scale = 1 }: { scale?: number }) {

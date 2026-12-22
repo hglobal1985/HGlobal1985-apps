@@ -32,11 +32,9 @@ import { CenterAddress, CenterHero } from "./center-hero";
 import { SearchableAlbum } from "@/features/courses/album-search";
 import { canEditCenterArt } from "./center-rights";
 import { useCoverMedia } from "./cover-media";
-import { BroadcastZone } from "@/features/broadcast/broadcast-zone";
 import { SuccessPath } from "./success-path";
 import { CrownIcon } from "@/ui/crown-icon";
 import { AmwayIcon, ESpringIcon } from "@/ui/brand-icons";
-import { BroadcastComposer, type BroadcastTarget } from "@/features/broadcast/broadcast-composer";
 import { ScheduleCard, TrafficBox, useCenterSchedules } from "./center-schedule";
 import { CenterTile } from "./center-tile";
 import { lessonPickMatch, lessonSharerKeys, pickedPeople } from "./category-sheet";
@@ -342,7 +340,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   const normCenter = (v: string) => v.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
   // 中心只在「中心模式」才篩選；其他模式一律看全部中心。
   const activeCenter = mode === "center" ? center : ALL;
-  // 中心頁右下角＋預設隱藏、按「編輯」才出現（杜杜龍 2026-12-10）：看得到＋的人（新增教材卡、上傳 EDM／相片／課表、公告）都有「編輯」鈕；
+  // 中心頁右下角＋預設隱藏、按「編輯」才出現（杜杜龍 2026-12-10）：看得到＋的人（新增教材卡、上傳 EDM／相片／課表）都有「編輯」鈕；
   // 中心圖、EDM 與相簿的修改仍只給 canEditArt（下面都寫成 canEditArt && centerEditing）。
   const centerAddKinds = useCenterAddKinds(activeCenter);
   // 「中心」鈕（杜杜龍 2026-12-06）：進入「我所屬的中心」卡首頁；會員沒設定中心、或不是會員中心（中央）清單裡的中心（非寰宇體系的自訂中心）＝不顯示。
@@ -498,7 +496,7 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 最下面整列功能色帶的順序（杜杜龍 2026-12-21）：沒列到的照預設順序接在後面；按 ▲▼ 立刻換位、背景存檔。
   const [bandOverride, setBandOverride] = useState<string[] | null>(null);
   const bandKeys = useMemo(() => {
-    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "space", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）；space＝同頻空間（杜杜龍 2026-12-21）
+    const base = ["success", "hglobal", "centers", "amway_material", "amway_brand", "album", "recipe", "files", "space", "homework"]; // 每一列都能排（杜杜龍 2026-12-21）；space＝Line雲端頻道（杜杜龍 2026-12-21）
     const saved = (bandOverride ?? config.bandOrder ?? []).filter((k) => base.includes(k));
     return [...saved, ...base.filter((k) => !saved.includes(k))];
   }, [bandOverride, config.bandOrder]);
@@ -700,10 +698,6 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
   // 封面的訂閱鈕與點閱次數：統一用封面統計模組（cover-stats.tsx，中心、系列、課程、清單同一套）。
   const stats = useCoverStats("center", activeCenter === ALL ? null : activeCenter, `/courses?center=${encodeURIComponent(activeCenter)}`);
   const sch = useCenterSchedules(activeCenter === ALL ? "" : activeCenter);
-  const [bcTick, setBcTick] = useState(0); // 新增、修改公告後加一，公告橫條重新讀取
-  // 新增公告（杜杜龍 2026-11-21）：中心頁＝該中心的公告。首頁公告只在首頁點跑馬燈新增、修改（杜杜龍 2026-12-15），這裡不再有。
-  const canAnnounce = activeCenter !== ALL ? canEditArt : false;
-  const announceTargets: BroadcastTarget[] = activeCenter !== ALL ? [{ scope: "center", name: activeCenter, label: `${centerTitle(activeCenter)}公告` }] : [];
   // 中心 EDM 搜尋（杜杜龍 2026-11-23）：上方搜尋框輸入的字，比對 AI 從海報辨識出的文字與活動日期。
   const edmShown = useMemo(() => {
     const k = q.trim().toLowerCase();
@@ -743,17 +737,16 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
     <View style={{ flex: 1 }}>
     <Screen wide header={!inStack && activeCenter === ALL} topBar={activeCenter !== ALL ? <TopBar safeTop shadow title={centerTitle(activeCenter)} onBack={backFromCenter} right={
             <>
-              {/* 編輯（杜杜龍 2026-12-09）：切換編輯狀態（EDM、相簿的移動刪除鈕才出現）；編輯狀態下多一顆「設定」打開中心資料面板（首頁圖、公告、地址、封面輪播照片…）。 */}
-              {canEditArt && centerEditing ? <TopBarButton label="設定" accessibilityLabel="中心首頁圖、公告與地址設定" iconName="settings-outline" onPress={() => setArtOpen(true)} /> : null}
+              {/* 編輯（杜杜龍 2026-12-09）：切換編輯狀態（EDM、相簿的移動刪除鈕才出現）；編輯狀態下多一顆「設定」打開中心資料面板（首頁圖、地址、封面輪播照片…）。 */}
+              {canEditArt && centerEditing ? <TopBarButton label="設定" accessibilityLabel="中心首頁圖與地址設定" iconName="settings-outline" onPress={() => setArtOpen(true)} /> : null}
               {canEditArt || centerAddKinds.length ? <TopBarButton label={centerEditing ? "完成" : "編輯"} accessibilityLabel={centerEditing ? "完成編輯" : canEditArt ? "編輯 EDM 與相簿" : "編輯（顯示右下角新增鈕）"} iconName={centerEditing ? "checkmark-circle-outline" : "create-outline"} onPress={() => setCenterEditing((v) => !v)} /> : null}
               {/* 分享收在「邀請」面板裡（杜杜龍 2026-11-21）；有設定短網址就用短網址，沒有就用這個中心的網址。 */}
               {centerEditing ? null : <HeaderAddToList target={{ kind: "center", ref: activeCenter }} title={centerTitle(activeCenter)} />}
               {centerEditing ? null : <LinkInvite kind="center" value={activeCenter} title={centerTitle(activeCenter)} fallback={`/courses?center=${encodeURIComponent(activeCenter)}`} />}
             </>
-          } /> : undefined} hero={centerHero} heroFooter={centerHero ? <BroadcastZone flush center={activeCenter} title={`${centerTitle(activeCenter)}公告`} reloadKey={bcTick} /> : undefined} top={activeCenter === ALL ? filterRow : undefined}>
-      {/* 廣播公告緊貼封面正下方、左右滿版（杜杜龍 2026-11-21），所以放在第一個。 */}
+          } /> : undefined} hero={centerHero} top={activeCenter === ALL ? filterRow : undefined}>
       <LoginPrompt />
-      {/* 中心頁順序（杜杜龍 2026-11-21 方案 A）：封面 → 廣播公告（緊接在封面下方）→ 地址 → 本月課表 → 課程／清單。 */}
+      {/* 中心頁順序（杜杜龍 2026-11-21 方案 A）：封面 → 地址 → 本月課表 → 課程／清單。 */}
       {/* 有課表時，地址收進課表卡最下面（杜杜龍 2026-11-21 方案二）；沒有課表才單獨顯示地址卡。 */}
       {/* 課表改放進中心頁「課表」分頁（杜杜龍 2026-11-23）；非中心頁維持原樣。 */}
       {!centerPage && activeCenter !== ALL && sch.data?.items.length ? <ScheduleCard items={sch.data.items} center={activeCenter} title={centerTitle(activeCenter)} address={centerAddress} addressUrl={centerAddrLink} parking={centerPark} /> : !centerPage && centerAddress ? <CenterAddress address={centerAddress} /> : null}
@@ -866,21 +859,20 @@ export function CoursesView({ initialCategory = "", initialCenter = "", inStack 
         </>
       )}
       {archivedBlock}
-      {(canCreateCourse(member) || canEditArt || canAnnounce) && (activeCenter === ALL || centerEditing) ? <View style={{ height: 64 }} /> : null}
+      {(canCreateCourse(member) || canEditArt) && (activeCenter === ALL || centerEditing) ? <View style={{ height: 64 }} /> : null}
     </Screen>
     {/* 中心封面往下滑縮成迷你小視窗（杜杜龍 2026-11-24；與影片迷你小視窗同規格，共用 ui/mini-window）。 */}
-    {/* 右下角＋（杜杜龍 2026-12-09 共用模組 features/uploads/add-fab.tsx）：中心頁＝CenterAddFab（和相簿頁的中心資料夾同一份選項）；全部課程頁＝新增教材卡、首頁公告。 */}
+    {/* 右下角＋（杜杜龍 2026-12-09 共用模組 features/uploads/add-fab.tsx）：中心頁＝CenterAddFab（和相簿頁的中心資料夾同一份選項）；全部課程頁＝新增教材卡。 */}
     {activeCenter !== ALL ? (
-      centerEditing ? <CenterAddFab key={activeCenter} center={activeCenter} onChanged={(w) => (w === "announce" ? setBcTick((n) => n + 1) : w === "schedule" ? sch.reload() : w === "course" ? undefined : cm.reload())} /> : null
-    ) : canCreateCourse(member) || canAnnounce ? (
-      <AddMaterialFab onPick={setNewOpen} kinds={[...(canCreateCourse(member) ? (["course"] as const) : []), ...(canAnnounce ? (["announce"] as const) : [])]} />
+      centerEditing ? <CenterAddFab key={activeCenter} center={activeCenter} onChanged={(w) => (w === "schedule" ? sch.reload() : w === "course" ? undefined : cm.reload())} /> : null
+    ) : canCreateCourse(member) ? (
+      <AddMaterialFab onPick={setNewOpen} kinds={["course"]} />
     ) : null}
     {moveTo ? <ZoneMoveSheet target={moveTo} groups={groups} onMoved={() => { reload(); adminList.reload(); }} onClose={() => setMoveTo(null)} /> : null}
     {catOpen ? <CategorySheet courses={courses} names={categories} picked={selCats} brands={brandList.data ?? []} brand={brandSel} onBrand={pickBrand} people={peopleList.data?.people} lessons={searchData.data?.lessons} rank={rankSel} onRank={pickRank} onApply={pickCategory} onClose={() => setCatOpen(false)} /> : null}
-    {newOpen === "announce" ? <BroadcastComposer targets={announceTargets} onClose={() => setNewOpen(null)} onDone={() => setBcTick((n) => n + 1)} /> : null}
-    {newOpen && newOpen !== "announce" ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
+    {newOpen ? <NewCourseSheet list={newOpen === "list"} onClose={() => setNewOpen(null)} defaultCenter={activeCenter !== ALL ? activeCenter : undefined} /> : null}
     {artOpen && activeCenter !== ALL ? (
-      <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} addressUrl={centerAddrUrl.data?.[normCenter(activeCenter)] ?? ""} onAddressSaved={() => { centerInfo.reload(); centerAddrUrl.reload(); }} parking={centerParking.data?.[normCenter(activeCenter)] ?? ""} onParkingSaved={centerParking.reload} art={art} onClose={() => setArtOpen(false)} onArtChanged={centerArt.reload} onBroadcastChanged={() => setBcTick((n) => n + 1)} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
+      <CenterEditSheet center={activeCenter} address={centerInfo.data?.[normCenter(activeCenter)] ?? ""} addressUrl={centerAddrUrl.data?.[normCenter(activeCenter)] ?? ""} onAddressSaved={() => { centerInfo.reload(); centerAddrUrl.reload(); }} parking={centerParking.data?.[normCenter(activeCenter)] ?? ""} onParkingSaved={centerParking.reload} art={art} onClose={() => setArtOpen(false)} onArtChanged={centerArt.reload} onScheduleChanged={sch.reload} onCoverChanged={cm.reload} />
     ) : null}
     </View>
   );
@@ -933,10 +925,10 @@ function FilesZoneBand() {
   return <ZoneBand album icon="folder-open" text={FM_NAME} count={data?.total ?? 0} folded onFold={() => router.push("/files" as never)} />;
 }
 
-/** 「同頻空間」色帶（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：數量＝這個人看得到的 LINE 雲頻道內容數；點了到 /space。 */
+/** 「Line雲端頻道」色帶（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：數量＝這個人看得到的 Line雲端頻道內容數；點了到 /space。 */
 function SpaceZoneBand() {
   const { data } = useApi<{ total: number }>("/space/count");
-  return <ZoneBand album icon="play-circle" text="同頻空間" count={data?.total ?? 0} folded onFold={() => router.push("/space" as never)} />;
+  return <ZoneBand album icon="play-circle" text="Line雲端頻道" count={data?.total ?? 0} folded onFold={() => router.push("/space" as never)} />;
 }
 
 /** 第五大分類「相簿」色帶：數量＝全站相簿照片總數。 */

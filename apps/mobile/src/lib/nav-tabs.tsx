@@ -6,6 +6,7 @@ import { MODE_PROFILES } from "@/lib/app-mode";
 import { currentModeKey } from "@/lib/elder-mode";
 import { switchToElder } from "@/features/elder/mode-actions";
 import { useUnreadCount } from "@/state/unread";
+import { ReelsIcon } from "@/ui/reels-icon";
 import { UniversityIcon } from "@/ui/university-icon";
 import type { NavHint, NavTab } from "@/ui/nav-types";
 
@@ -39,9 +40,11 @@ export const NAV_TABS: NavTab[] = [
   {
     key: "home",
     href: "/",
-    title: "首頁",
+    // 底部主選單「首頁」改叫「短影音」（杜杜龍 2026-12-22，超派、至尊都一樣）；圖示＝杜杜龍挑的第 16 款「幼苗＋播放」（ui/reels-icon.tsx）。
+    title: "短影音",
     icon: "home-outline",
     active: "home",
+    renderIcon: (size, color, on) => <ReelsIcon size={size} color={color} active={on} />,
     match: (p) => p === "/",
     // 已經在首頁再按一次首頁＝清掉首頁狀態、回到預設值（杜杜龍 2026-11-25）。
     onPress: (on) => {

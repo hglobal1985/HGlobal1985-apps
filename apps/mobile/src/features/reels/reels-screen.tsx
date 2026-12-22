@@ -1,0 +1,1110 @@
+/**
+ * 首頁＝短影音（杜杜龍 2026-12-21，照 IG Reels 的操作介面；規則見 docs/rules/reels-home.md）：
+ * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
+ *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
+ * - 每支＝某堂課程影片中間隨機截一段（預設 60 秒，後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
+ * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）。每次進來預設有聲音；瀏覽器不准時先靜音播＋「點一下開聲音」（見 soundBlocked）。
+ * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
+ * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
+ * - 四大專區一律可以試看那一段（杜杜龍 2026-12-22：無視權限、報名、獎銜，訪客也一樣）；看完整版進課程頁仍照原本權限。
+ * - 沒有上方工具列（杜杜龍 2026-12-22 拿掉，連「短影音」三個字）；這一頁不顯示左下角「回報」鈕。
+ * - 底部時間軸加粗，最右側顯示這一段還剩幾秒。有字幕時間軸的影片強制顯示字幕（只顯示這一段，跟著播放時間走）。
+ * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
+ */
+import { NO_PULL } from "@/ui/screen";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
+import { CommentBoard } from "@/features/comments/comment-board";
+import { usePlayer } from "@/features/player/use-player";
+import { InvitePanel } from "@/features/invite-button";
+import { CaptionText } from "@/features/player/caption-text";
+import { AddToListSheet } from "@/features/my-lists/add-to-list";
+import { useMark } from "@/features/my-lists/store";
+import { useModeProfile } from "@/lib/app-mode";
+import { onHomeReset } from "@/lib/home-reset";
+import { useSession } from "@/state/session";
+import { space } from "@/theme/tokens";
+import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
+import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
+import { useBackToClose } from "@/lib/back-close";
+import { hideNavBar } from "@/ui/bottom-bar";
+import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
+import { ListIcon } from "@/ui/list-icon";
+import { BrandCover } from "@/ui/brand-cover";
+import { SafeImage as Image } from "@/ui/safe-image";
+import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
+import { ReelPromoPage } from "./reel-promo";
+import { useReelTracker } from "./reel-track";
+import { ReelVideo } from "./reel-video";
+
+const WHITE = "#FFFFFF";
+const DIM = "rgba(255,255,255,0.8)";
+type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
+
+/**
+ * 聲音（杜杜龍 2026-12-22，取代「預設靜音」）：每次進入短影音預設有聲音。
+ * 瀏覽器規定：剛打開網頁、使用者還沒點過任何東西時不准有聲自動播放（iPhone Safari、安卓 Chrome 都一樣）——
+ * 這時先靜音播（不黑畫面），畫面中央顯示「點一下開聲音」，使用者點任何地方或做任何手勢就立刻開聲音。
+ * 從 App 內按底部「短影音」進來（已經點過）直接有聲。自己按靜音的，這次瀏覽期間維持靜音；下次進來又回到有聲。
+ */
+function soundBlocked(): boolean {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return ua ? !ua.hasBeenActive : true; // 舊瀏覽器判斷不了：當作會被擋，先靜音＋提示
+}
+/** 訪客按過讚的記號（只存在這台裝置的瀏覽器，和 Line儲存櫃的訪客讚同一個做法）。 */
+const guestKey = (id: string) => `reels.guestLike.${id}`;
+function guestLiked(id: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(guestKey(id)) === "1";
+  } catch {
+    return false;
+  }
+}
+function setGuestLike(id: string, on: boolean) {
+  try {
+    if (on) globalThis.localStorage?.setItem(guestKey(id), "1");
+    else globalThis.localStorage?.removeItem(guestKey(id));
+  } catch {
+    /* 無痕模式存不了就只記在這次開啟期間 */
+  }
+}
+
+/** 預熱幾支（畫面上這支之後）。 */
+const WARM = 2;
+/** 往回滑也要立刻播（杜杜龍 2026-12-22 回報：回到上一支直式影片要等很久）：前面 2 支的播放器也保留不銷毀（暫停、停在原位）。 */
+const KEEP_BEHIND = 2;
+const ratioSeen = new Map<string, number>();
+type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
+/** 字幕暫存（同一支、同一段只問一次）。 */
+const ccCache = new Map<string, Promise<Cues>>();
+function cuesOf(it: ReelItem): Promise<Cues> {
+  const k = `${it.id}/${it.clipStart}`;
+  let p = ccCache.get(k);
+  if (!p) {
+    p = api<Cues>("GET", `/reels/captions?id=${encodeURIComponent(it.id)}&s=${it.clipStart}&e=${it.clipEnd}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
+    ccCache.set(k, p);
+  }
+  return p;
+}
+
+/**
+ * 依後台設定穿插：gridEvery 支短影音後放一組四格（mode 1＝輪流、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM）；
+ * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。兩種剛好落在同一個位置時，介紹頁往後挪一支，不連在一起。
+ */
+function buildRows(items: { item: ReelItem; key: string }[], every: number, mode: number, promo: number): Row[] {
+  const rows: Row[] = [];
+  let g = 0;
+  let promoDue = false;
+  items.forEach((x, i) => {
+    if (promoDue && rows[rows.length - 1]?.item) {
+      rows.push({ key: `promo-${x.key}`, grid: "promo" });
+      promoDue = false;
+    }
+    rows.push({ key: x.key, item: x.item });
+    if (promo > 0 && (i + 1) % promo === 0) promoDue = true;
+    if (every > 0 && (i + 1) % every === 0) {
+      const kind: "picks" | "edm" = mode === 3 ? "picks" : mode === 4 ? "edm" : mode === 2 ? (hash(x.key) % 2 ? "picks" : "edm") : g % 2 === 0 ? "picks" : "edm";
+      rows.push({ key: `grid-${x.key}`, grid: kind });
+      g++;
+    } else if (promoDue) {
+      rows.push({ key: `promo-${x.key}`, grid: "promo" });
+      promoDue = false;
+    }
+  });
+  return rows;
+}
+function hash(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+export function ReelsScreen() {
+  const { member } = useSession();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ reel?: string; at?: string }>();
+  const [pageH, setPageH] = useState(0);
+  const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
+  const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+  /** 使用者自己按了靜音（這次瀏覽期間）。 */
+  const [userMuted, setUserMuted] = useState(false);
+  /** 瀏覽器還不准有聲播放（使用者還沒點過）。 */
+  const [blocked, setBlocked] = useState(soundBlocked);
+  const muted = userMuted || blocked;
+  // 每次進到短影音（包括從別的分頁回來）：回到預設有聲。
+  /** 短影音在畫面上（分頁有焦點、網頁沒被切走）；離開＝全部暫停（杜杜龍 2026-12-22 第 27 項：靜音離開後還在背景播）。 */
+  const [focused, setFocused] = useState(true);
+  const [visible, setVisible] = useState(true);
+  const live = focused && visible;
+  // 全站播放器（課程頁、看完整版、音檔）正在播：短影音一律暫停，不能兩個同時有聲。
+  const otherPlaying = usePlayer().playing;
+  /**
+   * 離開短影音時要不要暫停（杜杜龍 2026-12-22 第 27 項更正）：
+   * 靜音狀態離開＝暫停所有播放器、停計時；有聲音狀態離開＝目前這一支繼續在背景播（像聽音檔，播完照常自動滑下一支），預載的照舊停著；
+   * 別的頁面開始播其他影片／音檔＝暫停。
+   */
+  const hold = otherPlaying || (!live && muted);
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      setUserMuted(false);
+      setBlocked(soundBlocked());
+      return () => setFocused(false);
+    }, []),
+  );
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const on = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", on);
+    window.addEventListener("pagehide", on);
+    window.addEventListener("pageshow", on);
+    return () => {
+      document.removeEventListener("visibilitychange", on);
+      window.removeEventListener("pagehide", on);
+      window.removeEventListener("pageshow", on);
+    };
+  }, []);
+  // 被擋的時候：使用者點任何地方、做任何手勢就開聲音（瀏覽器把這些算「使用者有互動」）。
+  useEffect(() => {
+    if (!blocked || Platform.OS !== "web" || typeof window === "undefined") return;
+    const open = () => setBlocked(false);
+    const evs = ["pointerdown", "pointerup", "touchend", "keydown", "click"] as const;
+    for (const e of evs) window.addEventListener(e, open, { capture: true, passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, open, { capture: true });
+    };
+  }, [blocked]);
+  const [talk, setTalk] = useState<ReelItem | null>(null);
+  // IG 式留言面板（杜杜龍 2026-12-22 第 28 項）：talkT＝面板打開的程度（0＝全螢幕短影音、1＝面板全開、影片縮成上方小卡），
+  // 打開／收起是連續動畫；拖曳面板時跟著手指改，影片小卡同步放大縮小。
+  const talkT = useRef(new Animated.Value(0)).current;
+  const talkRef = useRef<ReelItem | null>(null);
+  talkRef.current = talk;
+  const openTalk = (it: ReelItem) => {
+    talkT.stopAnimation();
+    talkT.setValue(0);
+    setTalk(it);
+    Animated.timing(talkT, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  };
+  const closeTalk = useCallback(
+    (fromT?: number) => {
+      talkT.stopAnimation();
+      Animated.timing(talkT, { toValue: 0, duration: Math.round(260 * (fromT ?? 1)) + 40, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(() => setTalk(null));
+    },
+    [talkT],
+  );
+  const winW = useWindowDimensions().width;
+  const [about, setAbout] = useState<ReelItem | null>(null);
+  const [share, setShare] = useState<ReelItem | null>(null);
+  const [collect, setCollect] = useState<ReelItem | null>(null);
+  const [muteFlash, setMuteFlash] = useState(0);
+  const cursor = useRef<string | null>(null);
+  const round = useRef(0);
+  const seenRound = useRef(new Set<string>());
+  const busy = useRef(false);
+  const gen = useRef(0);
+  const tracker = useReelTracker(!!member);
+  const listRef = useRef<FlatList<Row>>(null);
+  /** 正在拖曳時間軸：暫停上下滑換支。 */
+  const [scrubbing, setScrubbing] = useState(false);
+
+  /** 讀下一批；這一輪讀完（cursor 沒了）就開新的一輪。 */
+  const loadMore = useCallback(
+    async (reset = false) => {
+      if (busy.current && !reset) return;
+      // 重新開始（登入狀態改變、再按一次首頁）時，還在路上的舊請求結果一律丟掉。
+      const my = reset ? ++gen.current : gen.current;
+      busy.current = true;
+      try {
+        let first: ReelItem | null = null;
+        if (reset) {
+          cursor.current = null;
+          round.current = 0;
+          seenRound.current = new Set();
+          const id = typeof params.reel === "string" ? params.reel : "";
+          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
+        }
+        const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
+        if (my !== gen.current) return;
+        setGrid({ every: r.gridEvery, mode: r.gridMode, promo: r.promoEvery ?? 0 });
+        const fresh: { item: ReelItem; key: string }[] = [];
+        if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
+        for (const it of r.items) {
+          if (seenRound.current.has(it.id)) continue;
+          seenRound.current.add(it.id);
+          fresh.push({ item: it, key: `${round.current}-${it.id}` });
+        }
+        if (r.cursor) cursor.current = r.cursor;
+        else {
+          // 這一輪全部出現過：下一批開新的一輪（同一堂會再出現，但換一段不同的片段）。
+          cursor.current = null;
+          round.current++;
+          seenRound.current = new Set();
+        }
+        const marked = member ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
+        setList((x) => (reset ? marked : [...x, ...marked]));
+        setError(null);
+      } catch (e) {
+        if (my === gen.current) setError((e as Error).message);
+      } finally {
+        if (my === gen.current) {
+          busy.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [params.reel, params.at],
+  );
+
+  useEffect(() => {
+    setLoading(true);
+    setActive(0);
+    void loadMore(true);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [member?.sub, params.reel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
+  useEffect(
+    () =>
+      onHomeReset(() => {
+        setActive(0);
+        listRef.current?.scrollToOffset({ offset: 0, animated: false });
+        void loadMore(true);
+      }),
+    [loadMore],
+  );
+  // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
+  const rows = useMemo(() => buildRows(list, grid.every, grid.mode, member ? 0 : grid.promo), [list, grid, member]);
+  const cur = rows[active];
+  useEffect(() => {
+    // 離開短影音時停止停留計時（回來重新計時）。
+    tracker.setActive(!hold ? (cur?.item?.id ?? null) : null);
+    if (rows.length - active < 4) void loadMore();
+  }, [active, rows.length, hold]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!pageH) return;
+    const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.y / pageH));
+    if (i !== active) setActive(i);
+  };
+  /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新，同一門課已載入的每一支都一起改）。 */
+  const setComments = (courseId: string, n: number) => setList((x) => x.map((y) => (y.item.courseId === courseId && y.item.comments !== n ? { ...y, item: { ...y.item, comments: n } } : y)));
+  const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
+  /**
+   * 播完自動滑下一支（杜杜龍 2026-12-22 第 26 項，取代 2026-12-21「播完從頭無限重播、要手動滑」）：超派、至尊都一樣，平滑捲動。
+   * 留言面板開著、正在拖曳時間軸時不滑（原地重播，下一次播完再判斷）。下一張是四格或登入介紹頁也照常滑過去，但那些頁本身不會自己滑走。
+   */
+  const autoNext = (index: number) => {
+    if (index !== active || hold || talk || scrubbing || index + 1 >= rows.length) return;
+    listRef.current?.scrollToIndex({ index: index + 1, animated: true });
+  };
+  const toggleMute = () => {
+    // 被瀏覽器擋著時，第一次點＝開聲音（不是切成靜音）。
+    if (blocked) return void (setBlocked(false), setUserMuted(false), setMuteFlash((n) => n + 1));
+    setUserMuted((m) => !m);
+    setMuteFlash((n) => n + 1);
+  };
+  const like = async (it: ReelItem) => {
+    // 訪客也可以按讚（杜杜龍 2026-12-22）：伺服器只累計人數；「我按過了」只記在這台裝置的瀏覽器。
+    const on = !it.liked;
+    patch(it.id, { liked: on, likes: Math.max(0, it.likes + (on ? 1 : -1)) });
+    try {
+      const r = await api<{ on: boolean; likes: number }>("POST", "/reels/like", { id: it.id, on });
+      if (!member) setGuestLike(it.id, r.on);
+      patch(it.id, { liked: r.on, likes: r.likes });
+    } catch (e) {
+      patch(it.id, { liked: it.liked, likes: it.likes });
+      flashText((e as Error).message);
+    }
+  };
+  const subscribe = async (it: ReelItem) => {
+    if (!member) return void router.push({ pathname: "/me", params: { next: "/" } });
+    const kind = it.subKind;
+    try {
+      const r = await api<{ subscribed: boolean }>("POST", `/${kind}-subscription`, { [kind]: kind === "series" ? it.series : it.courseId });
+      setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed } } : y)));
+      showFlash({
+        icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />,
+        title: r.subscribed ? "已訂閱" : "已取消訂閱",
+        body: r.subscribed ? (kind === "series" ? "這個系列有新課程上架會通知你" : "這門課有新章節或新教材會通知你") : "不會再收到通知",
+      });
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
+  const openFull = (it: ReelItem) => {
+    tracker.opened(it.id);
+    router.push(it.href as never);
+  };
+
+  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
+  const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`;
+
+  return (
+    // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
+    <View {...NO_PULL} style={styles.root} onLayout={(e) => !talkRef.current && setPageH(Math.floor(e.nativeEvent.layout.height))}>
+      {loading && !list.length ? (
+        <LoadingView />
+      ) : !rows.length ? (
+        <EmptyState icon={error ? "cloud-offline-outline" : "film-outline"} title={error ?? "這裡還沒有影片"} />
+      ) : pageH ? (
+        <FlatList
+          ref={listRef}
+          data={rows}
+          keyExtractor={(r) => r.key}
+          pagingEnabled
+          scrollEnabled={!scrubbing && !talk}
+          style={{ height: pageH, flexGrow: 0 }}
+          snapToInterval={pageH}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          disableIntervalMomentum
+          showsVerticalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={32}
+          getItemLayout={(_, i) => ({
+            length: pageH,
+            offset: pageH * i,
+            index: i,
+          })}
+          windowSize={5}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          removeClippedSubviews={Platform.OS !== "web"}
+          renderItem={({ item: r, index }) =>
+            r.grid === "picks" ? (
+              <ReelPicksPage height={pageH} topPad={insets.top} />
+            ) : r.grid === "promo" ? (
+              <ReelPromoPage height={pageH} topPad={insets.top} />
+            ) : r.grid === "edm" ? (
+              <ReelEdmPage height={pageH} topPad={insets.top} />
+            ) : r.item ? (
+              <ReelPage
+                it={r.item}
+                height={pageH}
+                topPad={insets.top}
+                active={index === active}
+                warm={(index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND)}
+                muted={muted}
+                muteFlash={index === active ? muteFlash : 0}
+                onToggleMute={toggleMute}
+                onSoundBlocked={() => setBlocked(true)}
+                onScrub={setScrubbing}
+                onEnded={() => autoNext(index)}
+                paused={hold}
+                talkT={talk && index === active ? talkT : undefined}
+                onCloseTalk={() => closeTalk()}
+                onLike={() => void like(r.item!)}
+                onWatched={() => tracker.watched(r.item!.id)}
+                onTalk={() => openTalk(r.item!)}
+                onShare={() => setShare(r.item!)}
+                onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
+                onSubscribe={() => void subscribe(r.item!)}
+                onAbout={() => setAbout(r.item!)}
+                onFull={() => openFull(r.item!)}
+              />
+            ) : null
+          }
+        />
+      ) : null}
+      {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
+      {blocked && cur?.item && Platform.OS === "web" ? (
+        <View pointerEvents="none" style={styles.soundWrap}>
+          <View style={styles.soundPill}>
+            <Ionicons name="volume-high" size={22} color={WHITE} />
+            <Text style={styles.soundText}>點一下開聲音</Text>
+          </View>
+        </View>
+      ) : null}
+      {talk && pageH ? (
+        <TalkPanel
+          it={talk}
+          t={talkT}
+          top={(() => {
+            const b = compactBox(winW, pageH, insets.top, talk.ratio ?? 16 / 9);
+            return b.top + b.h + 8;
+          })()}
+          onClose={closeTalk}
+          onCount={(n) => setComments(talk.courseId, n)}
+        />
+      ) : null}
+      {about ? (
+        <BottomSheet onClose={() => setAbout(null)}>
+          <SheetScroll>
+            <AppText variant="headline">{about.title}</AppText>
+            <AppText tone="muted" variant="caption">
+              {[about.seriesTitle, about.courseTitle].filter(Boolean).join(" ・ ")}
+              {about.date ? `　${about.date}` : ""}
+            </AppText>
+            {about.description ? (
+              <AppText selectable style={{ marginTop: space.sm }}>
+                {about.description}
+              </AppText>
+            ) : null}
+            <View style={{ height: space.md }} />
+            <CommentBoard courseId={about.courseId} playing={{ id: about.id, title: about.title }} onCount={(n) => setComments(about.courseId, n)} />
+          </SheetScroll>
+        </BottomSheet>
+      ) : null}
+      {share ? <InvitePanel title={share.title} path={sharePath(share)} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
+      {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
+    </View>
+  );
+}
+
+/** 讚（和播放頁、Line雲端頻道同一款大拇指，白色）。 */
+function ThumbIcon({ on }: { on: boolean }) {
+  return (
+    <Svg width={30} height={30} viewBox="0 0 24 24" fill={on ? WHITE : "none"} stroke={WHITE} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
+    </Svg>
+  );
+}
+
+function SideBtn({ label, count, onPress, children }: { label: string; count?: string; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.side, { opacity: pressed ? 0.6 : 1 }]}>
+      {children}
+      {count ? <Text style={styles.sideCount}>{count}</Text> : null}
+    </Pressable>
+  );
+}
+
+const countText = (n: number) => (n >= 10000 ? `${Math.round(n / 1000) / 10}萬` : String(n));
+
+/** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
+function Shade({ top }: { top?: boolean }) {
+  const id = top ? "reelShadeTop" : "reelShade";
+  return (
+    <Svg pointerEvents="none" width="100%" height={top ? 120 : "45%"} style={top ? { position: "absolute", left: 0, right: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1={top ? "1" : "0"} x2="0" y2={top ? "0" : "1"}>
+          <Stop offset="0" stopColor="#000" stopOpacity="0" />
+          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.55" : "0.75"} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="1" height="1" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+function ReelPage(p: {
+  it: ReelItem;
+  height: number;
+  topPad: number;
+  active: boolean;
+  /** 預熱：先建好播放器、緩衝到起點，不播。 */
+  warm: boolean;
+  muted: boolean;
+  muteFlash: number;
+  onToggleMute: () => void;
+  onLike: () => void;
+  onTalk: () => void;
+  onShare: () => void;
+  onCollect: () => void;
+  onSubscribe: () => void;
+  onAbout: () => void;
+  onFull: () => void;
+  /** 播放滿 3 秒（算一次觀看）。 */
+  onWatched: () => void;
+  /** 瀏覽器擋下有聲播放（改成靜音播了）。 */
+  onSoundBlocked: () => void;
+  /** 開始／結束拖曳時間軸。 */
+  onScrub: (on: boolean) => void;
+  /** 這一段播完。 */
+  onEnded: () => void;
+  /** 離開短影音：暫停在原位置。 */
+  paused: boolean;
+  /** 留言面板開著：打開程度（0→1），影片依比例從全螢幕連續縮成上方的圓角小卡。 */
+  talkT?: Animated.Value;
+  /** 點一下影片小卡＝收起留言面板。 */
+  onCloseTalk?: () => void;
+}) {
+  const { it } = p;
+  const profile = useModeProfile();
+  const [playing, setPlaying] = useState(false);
+  const [pos, setPos] = useState({
+    sec: 0,
+    len: Math.max(1, it.clipEnd - it.clipStart),
+    abs: it.clipStart,
+  });
+  const [flash, setFlash] = useState(false);
+  const [cc, setCc] = useState<Cues | null>(null);
+  const inList = useMark({ kind: "lesson", ref: it.id }) > 0;
+  const canPlay = it.playable && Platform.OS === "web";
+  const mounted = canPlay && (p.active || p.warm);
+  useEffect(() => {
+    if (!p.active) setPlaying(false);
+  }, [p.active]);
+  // 字幕：畫面上這支或預熱中的才去拿（同一段只拿一次）。
+  useEffect(() => {
+    if (!mounted || cc) return;
+    let off = false;
+    void cuesOf(it).then((r) => !off && setCc(r));
+    return () => void (off = true);
+  }, [mounted, it.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!p.muteFlash) return;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 700);
+    return () => clearTimeout(t);
+  }, [p.muteFlash]);
+  const poster = it.posterUrl ? resolveUrl(it.posterUrl) : null;
+  // 影片寬高比（杜杜龍 2026-12-22）：橫式影片在直式手機上不上下置中，往上擺，資訊卡緊接在影片下方。
+  // YouTube 一律當 16:9；Mux 先看封面圖、載入影片後用影片本身的比例。
+  // 量到的比例記在記憶體（同一支重新建立時直接用，不再先用預設 16:9 排版再跳）。
+  const [ratio, setRatioState] = useState(it.ratio ?? ratioSeen.get(it.id) ?? 16 / 9);
+  const setRatio = useCallback((r: number) => (ratioSeen.set(it.id, r), setRatioState(r)), [it.id]);
+  const [pageW, setPageW] = useState(0);
+  const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
+  useEffect(() => {
+    if (it.ratio || ratioSeen.has(it.id) || it.media !== "mux" || !poster || Platform.OS !== "web") return;
+    let off = false;
+    RNImage.getSize(
+      poster,
+      (w, h) => !off && w > 0 && h > 0 && setRatio(w / h),
+      () => undefined,
+    );
+    return () => void (off = true);
+  }, [poster, it.media]); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = stageBox(pageW, p.height, p.topPad, ratio);
+  const T = p.talkT;
+  const mini = compactBox(pageW, p.height, p.topPad, ratio);
+  const lerp = (a: number, b: number) => T!.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
+  const stageStyle = T ? { position: "absolute" as const, left: lerp(0, mini.box.left), top: lerp(st.top, mini.top), width: lerp(pageW, mini.box.width), height: lerp(st.h, mini.h), borderRadius: lerp(0, 16) } : st.box;
+  const fade = T ? { opacity: T.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: "clamp" }) } : null;
+  const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
+  const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
+  const left = Math.max(0, Math.ceil(pos.len - pos.sec));
+  return (
+    <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }} onLayout={(e) => setPageW(Math.floor(e.nativeEvent.layout.width))}>
+      {/* 影片框：直式＝滿版；橫式＝偏上（見 stageBox）。YouTube 播放器上下多出 cropPad 由框裁掉，YouTube 自己的標題列、標誌、連結鈕都看不到。
+          影片框在最底層（zIndex 0），右側按鈕、資訊卡、時間軸一律疊在影片上面（杜杜龍 2026-12-22：靜音、讚被影片蓋住）。 */}
+      <Animated.View pointerEvents="none" style={[styles.stage, stageStyle]}>
+        {mounted ? (
+          <ReelVideo
+            cropPad={st.pad}
+            onAspect={setRatio}
+            seek={seek}
+            onEnded={p.onEnded}
+            paused={p.paused}
+            kind={it.media}
+            videoId={it.youtubeId}
+            src={it.muxUrl}
+            clipped={it.media === "mux"}
+            start={it.clipStart}
+            end={it.clipEnd}
+            active={p.active}
+            muted={p.muted}
+            onProgress={(sec, len, abs) => {
+              setPos({ sec, len, abs });
+              if (sec >= 3) p.onWatched();
+            }}
+            onPlaying={() => setPlaying(true)}
+            onSoundBlocked={p.onSoundBlocked}
+          />
+        ) : null}
+        {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
+          {/* 封面框＝影片實際會顯示的大小與比例（伺服器給的 it.ratio），封面圖用 cover 填滿這個框：
+              YouTube 直式影片的縮圖是橫式加黑邊，以前用 contain 會先顯示成「橫式縮小」再跳成直式全螢幕（杜杜龍 2026-12-22 錄影回報）。 */}
+          {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(pageW, st.h, ratio)} /> : <ThumbFallback size={96} />}
+        </View>
+        {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
+        {p.active && canPlay && !playing ? (
+          <View pointerEvents="none" style={styles.flashWrap}>
+            <View style={styles.wait}>
+              <LoadingLadybug />
+            </View>
+          </View>
+        ) : null}
+        {/* 橫式：字幕放在影片下緣裡面。 */}
+        {cue && st.wide ? (
+          <View pointerEvents="none" style={styles.ccIn}>
+            <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
+          </View>
+        ) : null}
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
+        <Shade />
+      </Animated.View>
+      {/* 點畫面中間＝切換靜音（不是暫停）。 */}
+      <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
+      {flash && canPlay ? (
+        <View pointerEvents="none" style={[styles.flashWrap, st.box, styles.over]}>
+          <View style={styles.flash}>
+            <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={34} color={WHITE} />
+          </View>
+        </View>
+      ) : null}
+      {!it.playable ? (
+        <View pointerEvents="box-none" style={styles.lockWrap}>
+          <View style={styles.lockBox}>
+            <Ionicons name="film-outline" size={28} color={WHITE} />
+            <Text style={styles.lockText}>{it.lockText ?? "影片暫時無法試看，點這裡看課程"}</Text>
+            <Pressable accessibilityRole="button" onPress={p.onFull} style={styles.lockBtn}>
+              <Text style={styles.lockBtnText}>看課程</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      {/* 留言面板開著（IG 樣式）：影片縮成上方圓角小卡繼續播（點小卡＝收起），右下只留靜音小圓鈕；
+          其他按鈕、資訊、時間軸淡出，往下拉面板時跟著淡入。 */}
+      {T ? (
+        <>
+          {canPlay ? (
+            <Animated.View style={[styles.miniMute, { left: mini.box.left + mini.box.width - 26, top: mini.top + mini.h - 50, opacity: T.interpolate({ inputRange: [0.7, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute} style={styles.miniMuteIn}>
+                <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={20} color={WHITE} />
+              </Pressable>
+            </Animated.View>
+          ) : null}
+          {/* 小卡右側：讚（照 IG 截圖：愛心＋數字）。 */}
+          <Animated.View style={[styles.miniLike, { top: mini.top + mini.h - 110, opacity: T.interpolate({ inputRange: [0.7, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}>
+            <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
+              <ThumbIcon on={it.liked} />
+            </SideBtn>
+          </Animated.View>
+        </>
+      ) : null}
+      <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
+        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+        {cue && !st.wide ? (
+          <View pointerEvents="none" style={styles.ccWrap}>
+            <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
+          </View>
+        ) : null}
+        {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
+        <View style={styles.sideCol}>
+          {canPlay ? (
+            <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
+              <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
+            </SideBtn>
+          ) : null}
+          <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
+            <ThumbIcon on={it.liked} />
+          </SideBtn>
+          <SideBtn label={`留言（${it.comments}）`} count={it.comments ? countText(it.comments) : undefined} onPress={p.onTalk}>
+            <Ionicons name="chatbubble-outline" size={30} color={WHITE} style={{ transform: [{ scaleX: -1 }] }} />
+          </SideBtn>
+          <SideBtn label="分享（邀請）" onPress={p.onShare}>
+            <ShareIcon size={30} color={WHITE} uiOnly />
+          </SideBtn>
+          <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
+            <ListIcon size={30} color={WHITE} added={inList} />
+          </SideBtn>
+        </View>
+        {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
+        <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+            <View style={styles.avatar}>
+              {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
+              {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
+            </View>
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              {/* 頭像右邊一律只放兩行：系列名稱＋觀看次數（杜杜龍 2026-12-22）；沒有系列時第一行用課程名稱。 */}
+              <Text numberOfLines={1} style={styles.name}>
+                {it.seriesTitle || it.courseTitle}
+              </Text>
+              {it.views > 0 ? (
+                <Text numberOfLines={1} style={styles.course}>
+                  {`${countText(it.views)} 次觀看`}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
+              <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
+            </Pressable>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={`看說明：${it.title}`} onPress={p.onAbout} hitSlop={4}>
+            {/* 頭像下方：課程名稱 – 教材名稱（杜杜龍 2026-12-22）；沒有系列（課程名稱已在頭像右邊）或兩者相同時只寫教材名稱。最多兩行。 */}
+            <Text numberOfLines={2} style={styles.caption}>
+              {it.seriesTitle && it.courseTitle && it.courseTitle !== it.title ? `${it.courseTitle} – ${it.title}` : it.title}
+              {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
+            </Text>
+          </Pressable>
+        </View>
+        {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
+        <View pointerEvents="box-none" style={styles.fullRow}>
+          <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
+            <Ionicons name="play" size={15} color={WHITE} />
+            <Text style={styles.fullText}>看完整版</Text>
+            <Ionicons name="chevron-forward" size={15} color={WHITE} />
+            {p.active && canPlay && playing ? (
+              <>
+                <View style={styles.fullSep} />
+                <Text style={styles.left}>{`${left} 秒`}</Text>
+              </>
+            ) : null}
+          </Pressable>
+        </View>
+        {/* 底部時間軸（加粗，可拖曳／點一下跳到該處，只限這一段）。 */}
+        {p.active && canPlay && playing ? (
+          <Scrubber
+            width={pageW}
+            sec={pos.sec}
+            len={pos.len}
+            onScrub={p.onScrub}
+            onSeek={(t) => {
+              setPos((x) => ({ ...x, sec: t }));
+              setSeek((x) => ({ t, n: (x?.n ?? 0) + 1 }));
+            }}
+          />
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一分鐘。
+ * 拖曳時變 10 點粗、出現圓點把手與目前秒數，放開才跳過去繼續播。觸控區 32 點高（線條細也好按）；
+ * 拖曳時攔住手勢（touch-action: none＋外面暫停上下滑），不會滑到下一支。
+ */
+function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: number; len: number; onSeek: (t: number) => void; onScrub: (on: boolean) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const ref = useRef<React.ElementRef<typeof View> | null>(null);
+  useEffect(() => {
+    // 網頁：這塊區域的觸控不交給瀏覽器捲動（不然拖曳會變成往上滑換下一支）。
+    const el = ref.current as unknown as HTMLElement | null;
+    if (Platform.OS === "web" && el?.style) el.style.touchAction = "none";
+  }, []);
+  const at = (x: number) => Math.max(0, Math.min(len, (x / Math.max(1, width)) * len));
+  const shown = drag ?? sec;
+  const pct = `${Math.round((shown / len) * 1000) / 10}%` as const;
+  const bar = drag !== null ? 10 : 6;
+  return (
+    <View
+      ref={ref}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`時間軸，${Math.floor(shown)} 秒`}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => {
+        onScrub(true);
+        setDrag(at(e.nativeEvent.pageX));
+      }}
+      onResponderMove={(e) => setDrag(at(e.nativeEvent.pageX))}
+      onResponderRelease={(e) => {
+        onSeek(at(e.nativeEvent.pageX));
+        setDrag(null);
+        onScrub(false);
+      }}
+      onResponderTerminate={() => {
+        setDrag(null);
+        onScrub(false);
+      }}
+      style={styles.scrub}
+    >
+      {drag !== null ? <Text style={[styles.scrubTime, { left: Math.max(8, Math.min(width - 60, (shown / len) * width - 26)) }]}>{`${Math.floor(shown)} 秒`}</Text> : null}
+      <View pointerEvents="none" style={[styles.progTrack, { height: bar }]}>
+        <View style={[styles.progBar, { height: bar, width: pct }]} />
+      </View>
+      {drag !== null ? <View pointerEvents="none" style={[styles.knob, { left: pct }]} /> : null}
+    </View>
+  );
+}
+
+/** 直式影片時下方資訊卡離底部多高（杜杜龍 2026-12-22：再往上移，下面是置中的「看完整版＋剩餘秒數」）。 */
+const INFO_BOTTOM = 92;
+/** 右側按鈕欄離底部多高。 */
+const SIDE_BOTTOM = 72;
+/**
+ * 影片框位置（杜杜龍 2026-12-22）：直式影片＝滿版；橫式影片寬度撐滿、中心放在可視高度約 35% 處（上緣至少留 8%），
+ * 下方留給資訊卡。YouTube 的播放器上下各多出 pad 點由框裁掉（YouTube 自己的標題列、頻道頭像、標誌、連結鈕都在那裡）。
+ */
+/** 封面框：在 w×h 的影片框裡，照影片比例 ratio 置中放到最大（和影片本身 contain 的位置一樣，封面換成影片時不跳動）。 */
+function fitBox(w: number, h: number, ratio: number) {
+  if (!w || !h || !ratio) return StyleSheet.absoluteFill;
+  const bw = Math.min(w, h * ratio);
+  const bh = bw / ratio;
+  return { position: "absolute" as const, left: Math.round((w - bw) / 2), top: Math.round((h - bh) / 2), width: Math.round(bw), height: Math.round(bh) };
+}
+
+/** 留言面板開著時的影片小卡（照 IG）：畫面上方置中、高度約 40%、照原比例、圓角。 */
+function compactBox(w: number, h: number, topPad: number, ratio: number) {
+  const maxH = Math.round(h * 0.4);
+  const maxW = Math.max(1, w - 120); // 右邊留一條給「讚」（照 IG：愛心＋數字在小卡右側）
+  let vh = maxH;
+  let vw = Math.round(vh * ratio);
+  if (vw > maxW) ((vw = maxW), (vh = Math.round(vw / ratio)));
+  const top = topPad + 8;
+  return { wide: false, top, h: vh, pad: Math.round(Math.max(40, vh * 0.3)), box: { position: "absolute" as const, top, left: Math.round((w - vw) / 2), width: vw, height: vh, borderRadius: 16 } };
+}
+
+function stageBox(w: number, h: number, topPad: number, ratio: number) {
+  const avail = Math.max(1, h - topPad);
+  // 直式：影片框＝整個畫面，影片依原始比例完整顯示（不裁切），資訊疊在影片上（杜杜龍 2026-12-22 第 21 項）。
+  if (!w || ratio < 1) return { wide: false, top: 0, h, pad: 72, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
+  const vh = Math.round(Math.min(w / ratio, avail * 0.5));
+  const top = Math.round(Math.max(topPad + avail * 0.08, topPad + avail * 0.35 - vh / 2));
+  return { wide: true, top, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
+}
+const shadow = {
+  textShadowColor: "rgba(0,0,0,0.5)",
+  textShadowRadius: 3,
+  textShadowOffset: { width: 0, height: 1 },
+};
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#000" },
+  talk: { zIndex: 20, backgroundColor: "#1F2125", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden" },
+  talkHandle: { height: 30, alignItems: "center", justifyContent: "center" },
+  talkBar: { width: 40, height: 4, borderRadius: 2, backgroundColor: "#6B6E73" },
+  soundWrap: { position: "absolute", left: 0, right: 0, top: "10%", alignItems: "center", zIndex: 6 },
+  soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
+  sideCol: {
+    position: "absolute",
+    right: 6,
+    bottom: SIDE_BOTTOM,
+    zIndex: 5,
+    alignItems: "center",
+    gap: 10,
+  },
+  side: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  sideCount: {
+    color: WHITE,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
+    ...shadow,
+  },
+  info: {
+    position: "absolute",
+    left: space.md,
+    right: 72,
+    bottom: INFO_BOTTOM,
+    zIndex: 5,
+    gap: 8,
+  },
+  ccWrap: {
+    position: "absolute",
+    left: space.md,
+    right: 72,
+    bottom: INFO_BOTTOM + 84,
+    alignItems: "center",
+    zIndex: 4,
+  },
+  ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
+  stage: { overflow: "hidden", zIndex: 0 },
+  miniMute: { position: "absolute", width: 40, height: 40, zIndex: 7 },
+  miniLike: { position: "absolute", right: 6, zIndex: 6 },
+  miniMuteIn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center" },
+  over: { zIndex: 4 },
+  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
+  fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },
+  scrub: { position: "absolute", left: 0, right: 0, bottom: 0, height: 32, justifyContent: "flex-end", zIndex: 6 },
+  scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
+  knob: { position: "absolute", bottom: -4, marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: WHITE },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.6)",
+    backgroundColor: "#222",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  name: {
+    color: WHITE,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: "700",
+    ...shadow,
+  },
+  course: { color: DIM, fontSize: 12, lineHeight: 16, ...shadow },
+  subBtn: {
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  subOn: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  subText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
+  caption: { color: WHITE, fontSize: 14, lineHeight: 19, ...shadow },
+  fullBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  fullText: { color: WHITE, fontSize: 15, lineHeight: 19, fontWeight: "700" },
+  lockWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: space.xl,
+  },
+  lockBox: {
+    alignItems: "center",
+    gap: space.sm,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 16,
+    padding: space.lg,
+  },
+  lockText: { color: WHITE, fontSize: 15, lineHeight: 21, textAlign: "center" },
+  lockBtn: {
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 22,
+    backgroundColor: "#0C603C",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lockBtnText: {
+    color: WHITE,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  flashWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flash: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  wait: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: "rgba(255,255,255,0.85)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  left: {
+    color: WHITE,
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+    ...shadow,
+  },
+  progTrack: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 6,
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  progBar: { height: 6, backgroundColor: WHITE },
+});
+
+/**
+ * 短影音的留言面板（杜杜龍 2026-12-22 第 25、28 項，照 IG 錄影）：
+ * - 打開：面板從下往上滑出，影片同時連續縮成上方圓角小卡（t 從 0 到 1），影片繼續播；主選單收起，最下面只剩 emoji 列＋輸入列。
+ * - 收起：按住頂部小橫條往下拉，或留言清單已捲到最頂端時再往下拉 → 面板跟著手指、影片小卡同步放大；
+ *   鬆手時拉超過約 1/3 或往下甩得夠快＝收起，不夠＝彈回。點上方影片小卡、返回鍵／返回手勢也是收起。
+ * - 拖曳面板時短影音不會上下換支（外面的清單在面板開著時不能捲）。
+ * 動畫用 RN 內建 Animated（專案沒有 reanimated／gesture-handler，不為這一個面板多載入一大包）；手勢用 PanResponder（和 BottomSheet 同一套做法）。
+ */
+function TalkPanel({ it, t, top, onClose, onCount }: { it: ReelItem; t: Animated.Value; top: number; onClose: (fromT?: number) => void; onCount: (n: number) => void }) {
+  const close = useCallback(() => onClose(), [onClose]);
+  useBackToClose(close);
+  const area = useVisibleArea();
+  const [panelH, setPanelH] = useState(0);
+  const hRef = useRef(1);
+  hRef.current = Math.max(1, panelH);
+  const atTop = useRef(true);
+  const focusedRef = useRef(true);
+  useEffect(() => {
+    hideNavBar(true);
+    return () => hideNavBar(false);
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      focusedRef.current = true;
+      hideNavBar(true);
+      return () => {
+        focusedRef.current = false;
+        hideNavBar(false);
+      };
+    }, []),
+  );
+  const pan = useMemo(() => {
+    const move = (dy: number) => t.setValue(Math.max(0, Math.min(1, 1 - dy / hRef.current)));
+    const end = (dy: number, vy: number) => {
+      if (dy > hRef.current / 3 || vy > 0.8) onClose(Math.max(0, 1 - dy / hRef.current));
+      else Animated.spring(t, { toValue: 1, useNativeDriver: false, bounciness: 4, speed: 16 }).start();
+    };
+    return {
+      handle: PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => t.stopAnimation(),
+        onPanResponderMove: (_, g) => move(g.dy),
+        onPanResponderRelease: (_, g) => (Math.abs(g.dy) < 4 && Math.abs(g.dx) < 4 ? undefined : end(g.dy, g.vy)),
+        onPanResponderTerminate: (_, g) => end(g.dy, g.vy),
+      }),
+      // 留言清單：只有已經捲在最頂端、而且是往下拉，才交給面板（其他時候照常捲清單）。
+      list: PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) => atTop.current && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+        onPanResponderGrant: () => t.stopAnimation(),
+        onPanResponderMove: (_, g) => move(g.dy),
+        onPanResponderRelease: (_, g) => end(g.dy, g.vy),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderTerminate: (_, g) => end(g.dy, g.vy),
+      }),
+    };
+  }, [t, onClose]);
+  const handleRef = useRef<React.ElementRef<typeof View> | null>(null);
+  useEffect(() => {
+    // 網頁：小橫條這一塊的觸控不交給瀏覽器捲動，拖曳才跟手。
+    const el = handleRef.current as unknown as HTMLElement | null;
+    if (Platform.OS === "web" && el?.style) el.style.touchAction = "none";
+  }, []);
+  const box = area ? ({ position: Platform.OS === "web" ? "fixed" : "absolute", top: area.top, height: area.height, left: 0, right: 0 } as object) : { position: "absolute" as const, top, left: 0, right: 0, bottom: 0 };
+  const slide = area ? null : { transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [Math.max(panelH, 600), 0] }) }] };
+  return (
+    <Animated.View {...NO_PULL} style={[styles.talk, box, slide]} onLayout={(e) => !area && setPanelH(Math.round(e.nativeEvent.layout.height))}>
+      <View ref={handleRef} {...pan.handle.panHandlers} accessibilityRole="button" accessibilityLabel="收起留言（往下拉或點一下影片）" style={styles.talkHandle}>
+        <View style={styles.talkBar} />
+      </View>
+      <View style={{ flex: 1 }} {...pan.list.panHandlers}>
+        <CommentBoard courseId={it.courseId} playing={{ id: it.id, title: it.title }} variant="ig" target={it.seriesTitle || it.courseTitle} onCount={onCount} onAtTop={(v) => (atTop.current = v)} />
+      </View>
+    </Animated.View>
+  );
+}

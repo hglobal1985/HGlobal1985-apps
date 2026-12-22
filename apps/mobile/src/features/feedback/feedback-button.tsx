@@ -44,7 +44,8 @@ export function FeedbackButton() {
   // 聊天（底部選單「聊天」＝/notices，以及聊天室、好友、秘書信箱等 /chat/…）不顯示（杜杜龍 2026-12-18）：會蓋住聊天室左下角的「＋」。
   const path = usePathname();
   const inChat = path === "/notices" || path.startsWith("/notices/") || path === "/chat" || path.startsWith("/chat/");
-  if (!on || !knownMember || member?.viewAs || inChat) return null;
+  // 首頁短影音（/）一律不顯示（杜杜龍 2026-12-22）：會蓋住左下角的「看完整版」。
+  if (!on || !knownMember || member?.viewAs || inChat || path === "/") return null;
   const press = async () => {
     if (busy) return;
     setBusy(true);

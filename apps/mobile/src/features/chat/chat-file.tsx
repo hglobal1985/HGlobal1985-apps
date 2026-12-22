@@ -11,7 +11,7 @@ export const viewsInChat = (f: ChatFile) => !f.gone && (f.kind !== "file" || isA
 
 /**
  * 訊息裡的檔案（杜杜龍 2026-12-18，聊天第二階段）：照片、影片顯示縮圖，其他檔案顯示檔名與大小。
- * 檔案只存在傳送者自己的 LINE雲頻道；他刪掉之後這裡顯示「已刪除」（訊息本身還在）。
+ * 檔案只存在傳送者自己的 Line雲端頻道；他刪掉之後這裡顯示「已刪除」（訊息本身還在）。
  */
 export function FileBubble({ file, mine, onView, onLongPress }: { file: ChatFile; mine: boolean; onView: (f: ChatFile) => void; /** 長按＝訊息選單（複製、收回、回覆、分享）。 */ onLongPress?: (e: GestureResponderEvent) => void }) {
   const cc = useChatColors();
@@ -20,7 +20,7 @@ export function FileBubble({ file, mine, onView, onLongPress }: { file: ChatFile
     return (
       <View style={{ maxWidth: "72%", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.dark ? cc.theirs : "rgba(255,255,255,0.55)" }}>
         <Icon name="trash-outline" size={18} color={cc.meta} />
-        <Text style={{ flexShrink: 1, fontSize: 14, color: cc.meta }}>傳送者已經把這個檔案從 LINE雲頻道刪除（{file.name}）</Text>
+        <Text style={{ flexShrink: 1, fontSize: 14, color: cc.meta }}>傳送者已經把這個檔案從 Line雲端頻道刪除（{file.name}）</Text>
       </View>
     );
   if (file.kind === "image" || file.kind === "video") {

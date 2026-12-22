@@ -45,6 +45,7 @@ export const FAMILIES: Record<string, { title: string; short: string; icon: Icon
   trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
   trAudio: { title: "逐字稿聲音檔", short: "聲音檔", icon: "logo-youtube" },
   lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
+  algo: { title: "推薦演算法", short: "推薦演算法", icon: "pulse-outline" }, // Line雲端頻道動態牆＋首頁短影音的推薦設定（2026-12-21）
   fileTags: { title: "檔案標籤", short: "檔案標籤", icon: "pricetags-outline" }, // 分類圖片＋標籤圖示與網址＋標籤申請（2026-12-21）
 };
 export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
@@ -274,8 +275,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "options-outline",
     items: [
       item("admin/feature-flags", "預覽版與功能開關", "預覽與開關", "flask-outline", "試做中的預覽版固定網址；新功能先關著，決定開給誰（只有我／全部人），反悔不用重新部署", sup, "預覽 測試 開關 試用 新功能 反悔"),
-      item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "首頁推薦規則、輪播秒數與其他全站數值", sup, "輪播 秒數 推薦 數值 提醒"),
-      item("admin/space-settings", "同頻空間演算法", "同頻空間", "pulse-outline", "課程首頁「同頻空間」動態牆的推薦規則：按讚、收藏、停留幾秒算有興趣、新內容與熱門加分、隨機推薦比例", sup, "同頻 空間 動態 推薦 演算法 按讚 收藏 興趣 停留"),
+      item("admin/app-settings", "APP 數值設定", "APP 數值", "options-outline", "「新」標籤天數、圖片背景模糊、學習紀錄等全站數值", sup, "數值 提醒 新標籤 模糊 學習紀錄"),
+      item("admin/space-settings", "Line雲端頻道演算法", "Line雲端頻道", "pulse-outline", "課程首頁「Line雲端頻道」動態牆的推薦規則：按讚、收藏、停留幾秒算有興趣、新內容與熱門加分、隨機推薦比例", sup, "同頻 空間 動態 推薦 演算法 按讚 收藏 興趣 停留", "algo"),
+      item("admin/reels-settings", "首頁短影音設定", "首頁短影音", "film-outline", "首頁短影音：每支截取幾秒、每幾支穿插四格、兩種四格怎麼輪流，以及推薦權重（按讚、停留、新鮮度、熱門、探索）", sup, "首頁 短影音 Reels 截取 秒數 四格 推薦 演算法 EDM 課表", "algo"),
+      item("admin/reels-tune", "短影音播放頻率", "播放頻率", "options-outline", "四大專區→系列→課程→區塊，每一層調整在短影音出現的多寡（不出現／較少／一般／較多／很多），附影片數與預估佔比", sup, "短影音 播放 頻率 比例 權重 專區 系列 課程 區塊 不出現 安麗品牌館 寰宇", "algo"),
       item("admin/parking-lists", "停車場清單", "停車場", "car-outline", "附近中心共用的停車場打包成清單；中心編輯停車資訊時選清單帶入，步行分鐘各中心自己填", sup, "停車 停車場 交通 中心 步行 清單 民權西路"),
       item("admin/backups", "備份還原", "備份還原", "cloud-download-outline", "每週備份的預覽與還原（還原正式資料須杜杜龍核准）", sup, "備份 還原"),
     ],

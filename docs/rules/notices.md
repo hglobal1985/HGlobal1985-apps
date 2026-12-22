@@ -1,5 +1,7 @@
 # 杜杜龍規則：通知頁、待辦、推播與 Email（2026-12-06 全面重新規劃）
 
+> **【2026-12-21 公告功能永久移除】** 杜杜龍：公告改用聊天的秘書群發，不再需要。首頁、中心頁、系列頁、課程頁（超派與至尊）的公告區、新增公告、中心「廣播公告」設定、後端 `/announcements`、`/broadcasts`、`/admin/broadcasts`、`/admin/center-broadcast-seconds`、`/home/edms` 全部拿掉。資料表 `announcements`、`center_broadcasts`、`center_broadcast_cfg` 沒有刪（資料留著，每週備份仍含 `announcements`）。通知類型代碼 `broadcast` 沿用，名稱改成「中心課表」（只剩中心課表上架通知）；學習成就 `broadcast_open` 已取得的保留、無法再新取得。下面提到公告的舊規則一律作廢。
+
 > 杜杜龍 2026-12-06：通知頁「非常難用」，要求全盤重新規劃（可以砍掉舊規則重做）。**本檔取代所有更早的通知頁規則**（分類標籤、置頂、「已送出〇〇通知」回報通知、角色共用通知…）；舊條目已在 `member-central.md`、`center-page.md`、`elder-mode.md` 標註「已由 notices.md 取代」。動到通知、待辦、推播、Email 前先讀這份。
 
 ## 杜杜龍 2026-12-06 的決定（10 題）

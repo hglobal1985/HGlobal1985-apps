@@ -85,7 +85,7 @@
 - 讀取中：整頁 `LoadingView`（灌溉小樹苗）、小塊 `LoadingLadybug`；沒有圖的縮圖／封面：`ThumbFallback`（新版 App 圖示「書本幼苗」）；封面圖一律用 `SafeImage`（失聯自動換成 App 圖示）；舊版綠色學士帽 App 圖示已永久刪除（杜杜龍 2026-12-09）。
 - **網站暫時無法使用（部署更新、伺服器錯誤、會員中心連不上）一律顯示「網站正在升級中，請3分鐘後再試」＋升級動畫（杜杜龍 2026-12-07 永久）**：整頁用 `ErrorView`（自動判斷）、小區塊 `UpgradingView compact`；文字唯一一份在 `packages/server-shared/src/upgrading.ts`，不可另寫。
 - 封面：`ArtUploader`、`EdmManager`、`LessonArt`＋封面庫；圖片存 R2 前一律 `shrinkImage`；顯示縮圖用 `useThumb()`。
-- 課程資訊卡 `CourseCard`、清單列 `CompactRow`、教材列 `MaterialRow(s)`、遮罩 `LockMask`、登入提示 `LoginPrompt`／`GuestGate`、公告 `BroadcastZone`、加入清單 `HeaderAddToList`／`RowAddToList`、放大看圖 `EdmLightbox`。
+- 課程資訊卡 `CourseCard`、清單列 `CompactRow`、教材列 `MaterialRow(s)`、遮罩 `LockMask`、登入提示 `LoginPrompt`／`GuestGate`、加入清單 `HeaderAddToList`／`RowAddToList`、放大看圖 `EdmLightbox`。
 - **影片／封面不鎖比例、比例不符自動放大填滿（杜杜龍 2026-12-05 永久）**：外框尺寸用 `StageFrame`／`useStageBoxStyle()`（手機 150、平板電腦 16:9），封面圖 `cover`；**影片播放一律維持原始比例（`STAGE_VIDEO_FIT`，Mux 與 YouTube 同一個值，不放大填滿）**；Logo、圖示、管理頁裁切預覽除外，細節見 docs/rules/layout-responsive.md。
 - 排版：新頁面用 `Screen`＋`useLayout()`（不寫死欄數、不自己乘字體倍數）；手機 390px 優先，另驗 iPad 820×1180 與 1180×820。
 - 管理者專用大面板一律走 `features/admin-parts.tsx`（用到才下載）；圖示名稱寫成字串；伺服器不相依的查詢放同一個 `Promise.all`。
@@ -131,9 +131,10 @@
 - `docs/rules/ai-center.md`：**AI 中心與 AI 模式**（Claude／Cloudflare 一鍵切換、Claude 一律 Sonnet 最新版、額度用光自動切回並每天試一次、呼叫 Claude 一律 `callClaude`）
 - `docs/rules/media-transcribe.md`：**教材逐字稿批次**（後台「逐字稿批次」頁：全站聲音檔／影片／YouTube 整批轉文字、背景佇列、免費額度與付費上限、Mux 純聲音檔）
 - `docs/rules/chat.md`：**聊天**（底部選單「通知」改「聊天」、獨立資料庫 learn-chat、速度原則、好友與行動條碼、訊息永久保留、分階段進度）
-- `docs/rules/file-manager.md`：**檔案總管**（全站素材照品牌集中、同一份內容只存一份的底層檔案庫、指紋比對與分段續傳、誰看得到五種、品牌訂閱、回收桶、版本、哪裡在用、舊檔盤點；和 LINE 雲頻道共用檔案頁與縮放模組）
+- `docs/rules/file-manager.md`：**檔案總管**（全站素材照品牌集中、同一份內容只存一份的底層檔案庫、指紋比對與分段續傳、誰看得到五種、品牌訂閱、回收桶、版本、哪裡在用、舊檔盤點；和 Line雲端頻道共用檔案頁與縮放模組）
 - `docs/rules/permissions.md`：**功能權限模組**（設定功能頁右上角「編輯」分配誰可以用；新增設定功能頁、後端網址、子分頁／標籤時必讀）
-- `docs/rules/same-space.md`：**同頻空間**（課程首頁色帶、只放 LINE 雲頻道內容的 YouTube 式動態牆、推薦演算法、後台「同頻空間演算法」設定、行為紀錄）
+- `docs/rules/same-space.md`：**Line雲端頻道**（課程首頁色帶、只放 Line雲端頻道內容的 YouTube 式動態牆、推薦演算法、後台「Line雲端頻道演算法」設定、行為紀錄）
+- `docs/rules/reels-home.md`：**首頁短影音**（IG Reels 式首頁：四個專區的課程影片截一分鐘無限重播、往上滑換下一支、讚／留言／分享＝邀請／加到我的清單、訂閱系列、穿插四格、後台「首頁短影音設定」；公告功能與舊首頁已於 2026-12-21 移除）
 - **自動規則搜尋**：杜杜龍每次送出訊息，`.claude/hooks/rules-search.py` 會自動用訊息內容比對 `docs/rules/`，把可能相關的規則標題列在對話開頭（【自動規則搜尋】）；看到時務必讀對應條目。沒有列出不代表沒有規則，仍要自己 grep 確認。
 - 舊版完整 CLAUDE.md 在 git 歷史（2026-11-22 瘦身前最後一版），所有內容已原文搬進上面的分檔。
 
