@@ -77,6 +77,9 @@ function setGuestLike(id: string, on: boolean) {
 
 /** 預熱幾支（畫面上這支之後）。 */
 const WARM = 2;
+/** 往回滑也要立刻播（杜杜龍 2026-12-22 回報：回到上一支直式影片要等很久）：前面 2 支的播放器也保留不銷毀（暫停、停在原位）。 */
+const KEEP_BEHIND = 2;
+const ratioSeen = new Map<string, number>();
 type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
 /** 字幕暫存（同一支、同一段只問一次）。 */
 const ccCache = new Map<string, Promise<Cues>>();
@@ -390,7 +393,7 @@ export function ReelsScreen() {
                 height={pageH}
                 topPad={insets.top}
                 active={index === active}
-                warm={index > active && index <= active + WARM}
+                warm={(index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND)}
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
@@ -558,11 +561,13 @@ function ReelPage(p: {
   const poster = it.posterUrl ? resolveUrl(it.posterUrl) : null;
   // 影片寬高比（杜杜龍 2026-12-22）：橫式影片在直式手機上不上下置中，往上擺，資訊卡緊接在影片下方。
   // YouTube 一律當 16:9；Mux 先看封面圖、載入影片後用影片本身的比例。
-  const [ratio, setRatio] = useState(it.ratio ?? 16 / 9);
+  // 量到的比例記在記憶體（同一支重新建立時直接用，不再先用預設 16:9 排版再跳）。
+  const [ratio, setRatioState] = useState(it.ratio ?? ratioSeen.get(it.id) ?? 16 / 9);
+  const setRatio = useCallback((r: number) => (ratioSeen.set(it.id, r), setRatioState(r)), [it.id]);
   const [pageW, setPageW] = useState(0);
   const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
   useEffect(() => {
-    if (it.ratio || it.media !== "mux" || !poster || Platform.OS !== "web") return;
+    if (it.ratio || ratioSeen.has(it.id) || it.media !== "mux" || !poster || Platform.OS !== "web") return;
     let off = false;
     RNImage.getSize(
       poster,
@@ -570,7 +575,7 @@ function ReelPage(p: {
       () => undefined,
     );
     return () => void (off = true);
-  }, [poster, it.media]);
+  }, [poster, it.media]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = stageBox(pageW, p.height, p.topPad, ratio);
   const T = p.talkT;
   const mini = compactBox(pageW, p.height, p.topPad, ratio);
@@ -610,7 +615,9 @@ function ReelPage(p: {
         ) : null}
         {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
-          {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={96} />}
+          {/* 封面框＝影片實際會顯示的大小與比例（伺服器給的 it.ratio），封面圖用 cover 填滿這個框：
+              YouTube 直式影片的縮圖是橫式加黑邊，以前用 contain 會先顯示成「橫式縮小」再跳成直式全螢幕（杜杜龍 2026-12-22 錄影回報）。 */}
+          {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(pageW, st.h, ratio)} /> : <ThumbFallback size={96} />}
         </View>
         {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
         {p.active && canPlay && !playing ? (
@@ -816,6 +823,14 @@ const SIDE_BOTTOM = 72;
  * 影片框位置（杜杜龍 2026-12-22）：直式影片＝滿版；橫式影片寬度撐滿、中心放在可視高度約 35% 處（上緣至少留 8%），
  * 下方留給資訊卡。YouTube 的播放器上下各多出 pad 點由框裁掉（YouTube 自己的標題列、頻道頭像、標誌、連結鈕都在那裡）。
  */
+/** 封面框：在 w×h 的影片框裡，照影片比例 ratio 置中放到最大（和影片本身 contain 的位置一樣，封面換成影片時不跳動）。 */
+function fitBox(w: number, h: number, ratio: number) {
+  if (!w || !h || !ratio) return StyleSheet.absoluteFill;
+  const bw = Math.min(w, h * ratio);
+  const bh = bw / ratio;
+  return { position: "absolute" as const, left: Math.round((w - bw) / 2), top: Math.round((h - bh) / 2), width: Math.round(bw), height: Math.round(bh) };
+}
+
 /** 留言面板開著時的影片小卡（照 IG）：畫面上方置中、高度約 40%、照原比例、圓角。 */
 function compactBox(w: number, h: number, topPad: number, ratio: number) {
   const maxH = Math.round(h * 0.4);
