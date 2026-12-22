@@ -5,13 +5,14 @@
  * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open, sec }] }；訪客不記錄）。
  * - POST /reels/like：教材按讚（{ id, on? }；要登入，按了就生效）。
  * - GET  /reels/picks：穿插四格「為你推薦」（系列、課程、我的最愛清單）。
- * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」。
+ * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」（每張附中心名稱）。
+ * - GET  /reels/captions?id=教材&s=起&e=訖：這一段的 CC 字幕（有時間軸才有；短影音強制顯示）。
  * - GET/PUT /admin/reels-settings：首頁短影音設定（超級管理員，或功能權限開放「首頁短影音設定」的人）。
  */
 import type { Handler } from "../api-core.ts";
 import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts";
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
-import { loadReelsSettings, reelEdmGrid, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
+import { loadReelsSettings, reelEdmGrid, reelCaptions, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
 
 const EVENT_BATCH_MAX = 100;
 const idOf = (v: unknown): string => (typeof v === "string" && /^[\w-]{1,60}$/.test(v) ? v : "");
@@ -65,6 +66,16 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
       }
       const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM lesson_likes WHERE lesson_id = ?").bind(id).first<{ n: number }>();
       return { id, on: want, likes: n?.n ?? 0 };
+    },
+  ],
+  [
+    "GET",
+    /^\/reels\/captions$/,
+    async (ctx) => {
+      const q = ctx.url.searchParams;
+      const from = Math.max(0, Number(q.get("s")) || 0);
+      const to = Math.max(from + 1, Math.min(from + 600, Number(q.get("e")) || from + 60));
+      return reelCaptions(ctx, idOf(q.get("id")), from, to);
     },
   ],
   ["GET", /^\/reels\/picks$/, async (ctx) => ({ items: await reelPicks(ctx) })],

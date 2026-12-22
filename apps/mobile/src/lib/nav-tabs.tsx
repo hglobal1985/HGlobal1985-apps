@@ -39,7 +39,8 @@ export const NAV_TABS: NavTab[] = [
   {
     key: "home",
     href: "/",
-    title: "首頁",
+    // 底部主選單「首頁」改叫「短影音」（杜杜龍 2026-12-22，超派、至尊都一樣）；圖示先沿用，等杜杜龍從 20 款挑一款。
+    title: "短影音",
     icon: "home-outline",
     active: "home",
     match: (p) => p === "/",

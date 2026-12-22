@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 
 /**
@@ -8,8 +8,25 @@ import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
  * - YouTube：內嵌播放器＋官方的 postMessage 指令（播完→跳回起點；切換聲音不重新載入）。
  * - Mux：hls.js（Safari 用原生 HLS）播放授權網址，時間到就跳回起點。
  * 不回報學習進度（試看一分鐘不算「學習中」）。
+ * 秒開（杜杜龍 2026-12-22：以前滑到下一支要等約 3 秒）：畫面上這支的下一、下兩支先「預熱」——
+ *   YouTube 先建好播放器、靜音自動播一下就暫停在起點（影片已經緩衝）；Mux 先載入播放清單、緩衝到起點不播。
+ *   滑到它（active）時只要按播放，幾乎立刻開始。還沒真的開始播之前播放器是透明的，看得到下面的封面＋瓢蟲動畫，不會黑畫面。
  */
-type Props = { kind: "youtube" | "mux"; videoId?: string | null; src?: string | null; start: number; end: number; muted: boolean; onProgress?: (p: number) => void; onPlaying?: () => void };
+type Props = {
+  kind: "youtube" | "mux";
+  videoId?: string | null;
+  src?: string | null;
+  start: number;
+  end: number;
+  /** Mux 網址已經是剪好的這一段（時間從 0 開始）。 */
+  clipped?: boolean;
+  muted: boolean;
+  /** true＝畫面上這一支，要播；false＝預熱（先載入、停在起點、不出聲）。 */
+  active: boolean;
+  /** 播放位置：這一段播到第幾秒、這一段共幾秒、影片本身的秒數（字幕用）。 */
+  onProgress?: (sec: number, len: number, abs: number) => void;
+  onPlaying?: () => void;
+};
 
 export function ReelVideo(p: Props) {
   return p.kind === "youtube" && p.videoId ? <YouTubeClip {...p} videoId={p.videoId} /> : p.kind === "mux" && p.src ? <MuxClip {...p} src={p.src} /> : null;
@@ -23,18 +40,54 @@ function fitClip(start: number, end: number, duration: number): [number, number]
   return [Math.max(0, e - len), e];
 }
 
-function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Props & { videoId: string }) {
+const frameStyle = (shown: boolean) => ({
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  border: 0,
+  pointerEvents: "none",
+  backgroundColor: "transparent",
+  opacity: shown ? 1 : 0,
+  transition: "opacity 120ms linear",
+});
+
+function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying }: Props & { videoId: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const range = useRef<[number, number]>([start, end]);
   const mutedRef = useRef(muted);
+  const activeRef = useRef(active);
+  const [shown, setShown] = useState(false);
   const cbs = useRef({ onProgress, onPlaying });
   cbs.current = { onProgress, onPlaying };
-  const send = (func: string, args: unknown[] = []) => ref.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
-  const applyMute = () => (mutedRef.current ? send("mute") : (send("unMute"), send("setVolume", [100])));
+  const send = (func: string, args: unknown[] = []) =>
+    ref.current?.contentWindow?.postMessage(
+      JSON.stringify({
+        event: "command",
+        func,
+        args,
+        id: 1,
+        channel: "widget",
+      }),
+      "*",
+    );
+  const applyMute = () => (mutedRef.current || !activeRef.current ? send("mute") : (send("unMute"), send("setVolume", [100])));
   useEffect(() => {
     mutedRef.current = muted;
     applyMute();
   }, [muted]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    activeRef.current = active;
+    if (active) {
+      applyMute();
+      send("playVideo");
+    } else {
+      setShown(false);
+      send("pauseVideo");
+      send("seekTo", [range.current[0], true]);
+      send("mute");
+    }
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let durFixed = false;
     let lastSeek = 0;
@@ -43,7 +96,7 @@ function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Prop
       if (now - lastSeek < 800) return;
       lastSeek = now;
       send("seekTo", [range.current[0], true]);
-      send("playVideo");
+      if (activeRef.current) send("playVideo");
     };
     const onMsg = (e: MessageEvent) => {
       if (e.source !== ref.current?.contentWindow || typeof e.data !== "string") return;
@@ -53,7 +106,11 @@ function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Prop
       } catch {
         return;
       }
-      const info = (m.info ?? {}) as { currentTime?: number; playerState?: number; duration?: number };
+      const info = (m.info ?? {}) as {
+        currentTime?: number;
+        playerState?: number;
+        duration?: number;
+      };
       const state = m.event === "onStateChange" ? (m.info as number) : info.playerState;
       if (!durFixed && info.duration) {
         durFixed = true;
@@ -64,14 +121,21 @@ function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Prop
         }
       }
       if (state === 1) {
+        if (!activeRef.current) {
+          // 預熱：已經緩衝好、開始動了，就停在起點等著（滑到它時立刻播）。
+          send("pauseVideo");
+          send("seekTo", [range.current[0], true]);
+          return;
+        }
         applyMute();
+        setShown(true);
         cbs.current.onPlaying?.();
       }
       if (state === 0) restart(); // 播完這一段：從頭再播一次（無限重播）
-      if (typeof info.currentTime === "number") {
+      if (typeof info.currentTime === "number" && activeRef.current) {
         const [s, en] = range.current;
         if (info.currentTime >= en - 0.2) restart();
-        cbs.current.onProgress?.(Math.min(1, Math.max(0, (info.currentTime - s) / Math.max(1, en - s))));
+        cbs.current.onProgress?.(Math.min(en - s, Math.max(0, info.currentTime - s)), Math.max(1, en - s), info.currentTime);
       }
     };
     window.addEventListener("message", onMsg);
@@ -80,6 +144,7 @@ function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Prop
   const origin = typeof location !== "undefined" ? `&origin=${encodeURIComponent(location.origin)}` : "";
   return createElement("iframe", {
     ref,
+    // 一律靜音自動播放（瀏覽器才允許自動播）；畫面上這支開始播後再依使用者設定打開聲音。
     src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&start=${start}&end=${end}${origin}`,
     title: "短影音",
     allow: "autoplay; encrypted-media; picture-in-picture",
@@ -87,43 +152,69 @@ function YouTubeClip({ videoId, start, end, muted, onProgress, onPlaying }: Prop
     // 開始收 YouTube 播放器的狀態訊息（官方 iframe API 的 listening）。
     onLoad: () => ref.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*"),
     // 不接收點擊：點畫面＝切換靜音（由外面的透明層處理），不是 YouTube 的暫停。
-    style: { position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, pointerEvents: "none", backgroundColor: "#000" },
+    style: frameStyle(shown && active),
   });
 }
 
-function MuxClip({ src, start, end, muted, onProgress, onPlaying }: Props & { src: string }) {
+function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
+  const activeRef = useRef(active);
+  const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
+  /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
+  const shift = useRef(clipped ? start : 0);
+  const [shown, setShown] = useState(false);
   const cbs = useRef({ onProgress, onPlaying });
   cbs.current = { onProgress, onPlaying };
+  const play = (v: HTMLVideoElement) => {
+    v.muted = muted;
+    // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），使用者點一下畫面就能打開聲音。
+    void v.play().catch(() => ((v.muted = true), v.play().catch(() => undefined)));
+  };
   useEffect(() => {
     const v = ref.current;
-    if (v) v.muted = muted;
+    if (v && activeRef.current) v.muted = muted;
   }, [muted]);
+  useEffect(() => {
+    activeRef.current = active;
+    const v = ref.current;
+    if (!v) return;
+    if (active) play(v);
+    else {
+      setShown(false);
+      v.pause();
+      v.muted = true;
+      if (v.readyState >= 1) v.currentTime = range.current[0];
+    }
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    let range: [number, number] = [start, end];
     let hls: { destroy: () => void } | null = null;
     let gone = false;
     const begin = () => {
-      range = fitClip(start, end, v.duration);
-      v.currentTime = range[0];
-      // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），使用者點一下畫面就能打開聲音。
-      void v.play().catch(() => ((v.muted = true), v.play().catch(() => undefined)));
+      // 剪好的一段卻拿到整支影片（Mux 沒有剪）：改用原本的起訖秒數。
+      if (clipped && v.duration > end - start + 30) ((range.current = [start, end]), (shift.current = 0));
+      range.current = fitClip(range.current[0], range.current[1], v.duration);
+      v.currentTime = range.current[0];
+      if (activeRef.current) play(v);
     };
     const tick = () => {
-      const [s, e] = range;
+      const [s, e] = range.current;
       if (v.currentTime >= e - 0.15) {
         v.currentTime = s; // 播完這一段：從頭再播一次（無限重播）
-        void v.play().catch(() => undefined);
+        if (activeRef.current) void v.play().catch(() => undefined);
       }
-      cbs.current.onProgress?.(Math.min(1, Math.max(0, (v.currentTime - s) / Math.max(1, e - s))));
+      if (activeRef.current) cbs.current.onProgress?.(Math.min(e - s, Math.max(0, v.currentTime - s)), Math.max(1, e - s), v.currentTime + shift.current);
     };
     const ended = () => {
-      v.currentTime = range[0];
-      void v.play().catch(() => undefined);
+      v.currentTime = range.current[0];
+      if (activeRef.current) void v.play().catch(() => undefined);
     };
-    const playing = () => cbs.current.onPlaying?.();
+    const playing = () => {
+      if (!activeRef.current) return;
+      setShown(true);
+      cbs.current.onPlaying?.();
+    };
     v.addEventListener("loadedmetadata", begin);
     v.addEventListener("timeupdate", tick);
     v.addEventListener("ended", ended);
@@ -133,7 +224,13 @@ function MuxClip({ src, start, end, muted, onProgress, onPlaying }: Props & { sr
       void import("hls.js").then(({ default: Hls }) => {
         if (gone) return;
         if (!Hls.isSupported()) return void (v.src = src);
-        const h = new Hls({ startPosition: start, startLevel: 0, capLevelToPlayerSize: true, maxBufferLength: 20, backBufferLength: 20 });
+        const h = new Hls({
+          startPosition: range.current[0],
+          startLevel: 0,
+          capLevelToPlayerSize: true,
+          maxBufferLength: 12,
+          backBufferLength: 10,
+        });
         h.loadSource(src);
         h.attachMedia(v);
         hls = h;
@@ -148,17 +245,16 @@ function MuxClip({ src, start, end, muted, onProgress, onPlaying }: Props & { sr
       v.removeAttribute("src");
       v.load();
     };
-  }, [src, start, end]);
+  }, [src, start, end, clipped]); // eslint-disable-line react-hooks/exhaustive-deps
   return createElement("video", {
     ref,
     muted: true,
-    autoPlay: true,
     playsInline: true,
     preload: "auto",
     controls: false,
     disablePictureInPicture: true,
     controlsList: "nodownload",
     onContextMenu: (e: Event) => e.preventDefault(),
-    style: { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: STAGE_VIDEO_FIT, backgroundColor: "#000", pointerEvents: "none" },
+    style: { ...frameStyle(shown && active), objectFit: STAGE_VIDEO_FIT },
   });
 }

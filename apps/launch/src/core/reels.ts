@@ -2,18 +2,23 @@
  * 首頁短影音（杜杜龍 2026-12-21，規則見 docs/rules/reels-home.md）。
  *
  * 來源：課程頁四個專區（寰宇課程 hglobal、寰宇教育中心＝中心主辦的課、安麗官方資源 amway_material、安麗品牌館 amway_brand）
- *   裡、看的人在課程頁看得到的課程（和課程頁同一份 listCourses：誰能瀏覽、私密連結、非寰宇限制都一樣），
+ *   裡所有已上架的課程（杜杜龍 2026-12-22：無視「誰可以瀏覽」等任何限制，訪客也一樣；只排除私密連結的課程。listCourses 的 reels 選項），
  *   底下有影片（YouTube、Mux）的教材；純聲音、沒有影片的教材（簡報、文件、照片、連結）不放；勾了「不顯示在首頁」的課不放。
  *   用查詢條件取，未來新增進四個專區的課程自動包含。
- * 權限：獎銜不符、沒報名的課照樣出現（宣傳用），但只有「能看」（canWatch：已報名、本來就能看）的才給試看片段；其他只給封面。
- * 推薦：沿用Line雲端頻道的演算法（core/space.ts 的 rankFeed）：特徵＝系列（或課程）、專區、品牌、課程；訊號＝按讚、停留、看完整版。
+ * 權限（杜杜龍 2026-12-22 改）：四大專區所有課程一律可以試看那一段，無視權限、報名、獎銜等任何限制（訪客也一樣）；
+ *   按「看完整版」進課程頁後仍照原本權限。只給那一段：YouTube 用 start／end 參數；Mux 用即時剪輯（簽章只開放那一段，見 mux.ts 的 muxClipUrl）。
+ * 推薦：沿用Line雲端頻道的演算法（core/space.ts 的 rankFeed）算分數：特徵＝系列（或課程）、專區、品牌、課程；訊號＝按讚、停留、看完整版。
+ *   再用 diversify 打散（杜杜龍 2026-12-22：實測同樣課程佔九成）：分數加隨機、四大專區輪流、同一門課／同一系列在連續幾支內有上限（後台可調）。
  * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
  */
 import { centerKey } from "../central.ts";
 import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
-import { canWatch, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
+import { muxClipUrl } from "../mux.ts";
+import type { CaptionCue } from "../contract/transcribe.ts";
+import { lessonCaptions } from "./media-tr.ts";
+import { courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
@@ -70,7 +75,7 @@ const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, 
 
 /** 看的人看得到的短影音候選：課程（依 id）＋有影片的教材。 */
 async function candidates(ctx: Ctx): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
-  const all = await listCourses(ctx, false);
+  const all = await listCourses(ctx, false, { reels: true });
   const courses = new Map(all.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c)).map((c) => [c.id, c]));
   const { results } = await ctx.db
     .prepare(
@@ -103,7 +108,6 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     const c = courses.get(id)!;
     return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
-  const watchable = new Map<string, boolean>();
   const [likes, mine, cmts, subs, titles, descs] = await Promise.all([
     ctx.db.prepare(`SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id`).bind(...ids).all<{ id: string; n: number }>().then((r) => r.results),
     me ? ctx.db.prepare(`SELECT lesson_id AS id FROM lesson_likes WHERE member_sub = ? AND lesson_id IN (${marks(ids.length)})`).bind(me, ...ids).all<{ id: string }>().then((r) => r.results) : [],
@@ -111,8 +115,6 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     me ? ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(subKeys.length)})`).bind(me, ...subKeys).all<{ k: string }>().then((r) => r.results) : [],
     seriesNames.length ? ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>().then((r) => r.results).catch(() => [] as { series: string; title: string }[]) : [],
     ctx.db.prepare(`SELECT id, COALESCE(description, '') AS d FROM courses WHERE id IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; d: string }>().then((r) => r.results),
-    // 能不能試看：和播放同一個判斷（canWatch）；一門課查一次。
-    Promise.all(cids.map(async (id) => watchable.set(id, await canWatch(ctx, id, { soft: true }).catch(() => false)))),
   ]);
   const likeN = new Map(likes.map((x) => [x.id, x.n]));
   const liked = new Set(mine.map((x) => x.id));
@@ -120,15 +122,19 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   const subbed = new Set(subs.map((x) => x.k));
   const descOf = new Map(descs.map((x) => [x.id, x.d]));
   const titleOf = new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()]));
-  return rows.map((l): ReelItem => {
+  const clips = rows.map((l) => {
+    const r = seeded(seed ^ hashOf(l.id))();
+    return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
+  });
+  // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
+  const muxUrls = await Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null))));
+  return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
     const series = serOf(c);
-    const playable = watchable.get(l.course_id) === true;
-    const r = seeded(seed ^ hashOf(l.id))();
-    let clip = clipOf(l, s.clipSec, r);
-    if (forceStart != null) clip = { start: forceStart, end: forceStart + s.clipSec };
+    const clip = clips[i]!;
+    const muxUrl = muxUrls[i] ?? null;
+    const playable = l.media_type === "youtube" || !!muxUrl;
     const own = l.poster_key ? pubUrl(l.poster_key, l.art_version) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : null;
-    const pending = c.enrollment === "pending";
     return {
       id: l.id,
       courseId: c.id,
@@ -142,7 +148,8 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       date: dateOf(l, c),
       media: l.media_type,
       playable,
-      youtubeId: playable && l.media_type === "youtube" ? l.media_ref : null,
+      youtubeId: l.media_type === "youtube" ? l.media_ref : null,
+      muxUrl,
       clipStart: clip.start,
       clipEnd: clip.end,
       likes: likeN.get(l.id) ?? 0,
@@ -150,10 +157,70 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       comments: cmtN.get(c.id) ?? 0,
       subKind: series ? "series" : "course",
       subscribed: subbed.has(series ? seriesSubKey(series) : courseSubKey(c.id)),
-      lockText: playable ? null : !ctx.session ? "登入並報名後就能看完整版" : pending ? "報名審核中，通過後就能看完整版" : "報名後就能看完整版",
+      lockText: playable ? null : "影片暫時無法試看，點這裡看課程",
       href: `/course/${c.id}?lesson=${l.id}`,
     };
   });
+}
+
+export type ReelMeta = { course: string; series: string; zone: string };
+const ZONES = ["hglobal", "centers", "amway_material", "amway_brand"];
+/**
+ * 打散（杜杜龍 2026-12-22：實測益之源、鍋具約佔九成——安麗品牌館幾門課各有幾十上百支教材，照分數排就一直是它們）：
+ * 1. 分數加隨機：推薦順位（ranked 的位置）和亂數依「隨機程度」混合；最近看過的仍排最後。
+ * 2. 四大專區輪流：寰宇課程→寰宇教育中心→安麗官方資源→安麗品牌館…（某專區沒有了就跳過），平均分配。
+ * 3. 連續 mixWindow 支之內，同一門課最多 maxSameCourse 支、同一個系列最多 maxSameSeries 支；
+ *    找不到符合的才放寬（先放寬系列，再放寬課程），不會卡住。
+ * 只算到需要的支數（limit），同一個種子＝同一個順序（翻頁一致）。
+ */
+export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct">, rand: () => number, limit: number): string[] {
+  const n = Math.max(1, ranked.length);
+  const w = Math.min(1, Math.max(0, s.randomPct / 100));
+  const keyed = ranked.map((id, i) => ({ id, m: meta.get(id) ?? { course: id, series: "", zone: "" }, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - i / n) + w * rand() }));
+  keyed.sort((a, b) => b.k - a.k);
+  const zoneOf = (z: string) => (s.zoneRotate ? z : "");
+  const lists = new Map<string, typeof keyed>();
+  for (const x of keyed) {
+    const z = zoneOf(x.m.zone);
+    if (!lists.has(z)) lists.set(z, []);
+    lists.get(z)!.push(x);
+  }
+  // 專區輪流的順序：固定四個專區（起點隨機），其他（沒有對到的）排後面。
+  const zs = [...lists.keys()].sort((a, b) => (ZONES.indexOf(a) + 99) % 99 - (ZONES.indexOf(b) + 99) % 99);
+  let ptr = Math.floor(rand() * zs.length);
+  const recent: ReelMeta[] = [];
+  const out: string[] = [];
+  const winN = Math.max(1, s.mixWindow - 1);
+  while (out.length < limit) {
+    const live = zs.filter((z) => lists.get(z)!.length);
+    if (!live.length) break;
+    const courseN = new Map<string, number>();
+    const seriesN = new Map<string, number>();
+    for (const m of recent) {
+      courseN.set(m.course, (courseN.get(m.course) ?? 0) + 1);
+      if (m.series) seriesN.set(m.series, (seriesN.get(m.series) ?? 0) + 1);
+    }
+    const okCourse = (m: ReelMeta) => (courseN.get(m.course) ?? 0) < s.maxSameCourse;
+    const okSeries = (m: ReelMeta) => !m.series || (seriesN.get(m.series) ?? 0) < s.maxSameSeries;
+    const tries: ((m: ReelMeta) => boolean)[] = [(m) => okCourse(m) && okSeries(m), okCourse, () => true];
+    let pickZ = "";
+    let pickI = -1;
+    for (const ok of tries) {
+      for (let j = 0; j < zs.length && pickI < 0; j++) {
+        const z = zs[(ptr + j) % zs.length]!;
+        const i = lists.get(z)!.findIndex((x) => ok(x.m));
+        if (i >= 0) (pickZ = z, pickI = i);
+      }
+      if (pickI >= 0) break;
+    }
+    if (pickI < 0) break;
+    const [x] = lists.get(pickZ)!.splice(pickI, 1);
+    out.push(x!.id);
+    recent.push(x!.m);
+    if (recent.length > winN) recent.shift();
+    ptr = (zs.indexOf(pickZ) + 1) % zs.length;
+  }
+  return out;
 }
 
 /** 短影音動態牆：cursor＝「種子.開始時間.位置」。 */
@@ -188,12 +255,17 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const interest = interestOf(ss, signals, feats, now);
   const seenAfter = now - s.seenHours * 3600_000;
   const seen = new Set(events.filter((e) => e.kind === "impression" && ts(e.at) >= seenAfter).map((e) => e.id));
-  const order = rankFeed(ss, [...feats.values()], interest, { now, rand: seeded(seed), seen });
+  const ranked = rankFeed(ss, [...feats.values()], interest, { now, rand: seeded(seed), seen });
+  const metaOf = new Map(lessons.map((l) => {
+    const c = courses.get(l.course_id)!;
+    return [l.id, { course: c.id, series: serOf(c), zone: zoneKey(c) }] as const;
+  }));
+  const order = diversify(ranked, metaOf, seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize);
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
   const next = offset + s.pageSize;
-  return { items, cursor: next < order.length ? `${seed}.${now}.${next}` : null, total: order.length, gridEvery: s.gridEvery, gridMode: s.gridMode };
+  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, gridEvery: s.gridEvery, gridMode: s.gridMode };
 }
 
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */
@@ -203,6 +275,26 @@ export async function reelOne(ctx: Ctx, id: string, start: number | null): Promi
   const l = lessons.find((x) => x.id === id) ?? fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
   const [it] = await buildItems(ctx, s, [l], courses, Math.floor(Math.random() * 2 ** 31), start != null && Number.isFinite(start) && start >= 0 ? Math.floor(start) : undefined);
   return it!;
+}
+
+/**
+ * 短影音字幕（杜杜龍 2026-12-22：有字幕時間軸就強制顯示）：這一堂 [from, to] 這一段的 CC 字幕，
+ * 斷句與時間軸一律沿用課程播放器的同一份（media-tr.ts 的 lessonCaptions → contract/transcribe.ts），不另寫。
+ * 只檢查是四大專區、已上架、不是私密連結的課（和試看同一個範圍），不必查完整課程清單（快）。
+ */
+export async function reelCaptions(ctx: Ctx, id: string, from: number, to: number): Promise<{ size: number; cues: CaptionCue[] }> {
+  const ok = await ctx.db
+    .prepare(
+      `SELECT 1 AS ok FROM lessons l JOIN courses c ON c.id = l.course_id
+       WHERE l.id = ? AND c.status = 'published' AND COALESCE(c.hide_home, 0) = 0 AND c.view_scope NOT LIKE 'link_%' AND l.media_type IN ('youtube', 'mux')
+         AND (c.host_center_key IS NOT NULL OR c.zone IN ('hglobal', 'amway_material', 'amway_brand'))`,
+    )
+    .bind(id)
+    .first();
+  if (!ok) return { size: 2, cues: [] };
+  const cc = await lessonCaptions(ctx.db, id);
+  if (!cc.enabled) return { size: cc.size, cues: [] };
+  return { size: cc.size, cues: cc.cues.filter((c) => c.e > from - 1 && c.s < to + 1) };
 }
 
 /** 按讚之前確認看得到這一堂。 */
@@ -276,19 +368,20 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
     .catch(() => null);
   if (sch) {
     const label = sch.name || (key === sch.k ? center : "") || sch.k;
-    out.push({ kind: "schedule", key: `schedule:${sch.k}:${ym}`, url: pubUrl(sch.image_key, sch.version), title: `${label} ${Number(ym.slice(5))} 月課表`, href: `/courses?center=${encodeURIComponent(label)}`, date: `${ym}-01` });
+    out.push({ kind: "schedule", key: `schedule:${sch.k}:${ym}`, url: pubUrl(sch.image_key, sch.version), title: `${label} ${Number(ym.slice(5))} 月課表`, href: `/courses?center=${encodeURIComponent(label)}`, date: `${ym}-01`, center: label });
   }
   const { results } = await ctx.db
     .prepare(
       `SELECT cm.id, cm.r2_key, cm.center_key, cm.course_id, c.title,
+         COALESCE((SELECT n.center_label FROM center_names n WHERE n.center_key = cm.center_key), (SELECT s.center_label FROM center_schedules s WHERE s.center_key = cm.center_key AND s.center_label IS NOT NULL LIMIT 1), cm.center_key) AS center,
          CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(COALESCE(NULLIF(c.event_end, ''), c.event_start), 1, 10) ELSE cm.event_date END AS d
        FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id
        WHERE cm.owner_kind = 'center' AND cm.scope = 'edm' AND cm.kind = 'image' AND cm.center_key IS NOT NULL AND cm.center_key <> ''
          AND (cm.course_id IS NULL OR (c.status = 'published' AND c.view_scope NOT LIKE 'link_%'))
        ORDER BY RANDOM() LIMIT 40`,
     )
-    .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null }>();
+    .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null; center: string }>();
   const edms = results.filter((r) => !r.d || r.d >= lastStart).slice(0, 4 - out.length);
-  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d });
+  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }

@@ -3,12 +3,13 @@
  * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
  *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
  * - 每支＝某堂課程影片中間隨機截一段（預設 60 秒，後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
- * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）；第一支一定靜音開始，右上角有靜音圖示；打開過聲音後，後面每支都有聲音。
- * - 右側由上往下：讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝上方工具列的「邀請」面板，連結打開同一支、同一段）、加到我的清單。
+ * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）；第一支一定靜音開始；打開過聲音後，後面每支都有聲音。
+ * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
  * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
- * - 不能試看（沒報名、沒權限、獎銜不符）的課程照樣顯示，但只放封面＋「報名看完整版」。
- * - 上方工具列：透明背景、白色圖示與文字。底部主選單照舊。
- * 只有畫面上這一支在播；下一支只先準備好封面與播放網址（不先播放）。
+ * - 四大專區一律可以試看那一段（杜杜龍 2026-12-22：無視權限、報名、獎銜，訪客也一樣）；看完整版進課程頁仍照原本權限。
+ * - 沒有上方工具列（杜杜龍 2026-12-22 拿掉，連「短影音」三個字）；這一頁不顯示左下角「回報」鈕。
+ * - 底部時間軸加粗，最右側顯示這一段還剩幾秒。有字幕時間軸的影片強制顯示字幕（只顯示這一段，跟著播放時間走）。
+ * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useLocalSearchParams } from "expo-router";
@@ -16,15 +17,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { api, resolveUrl, type Playback, type ReelFeed, type ReelItem } from "@/api/client";
+import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
-import { InvitePanel, QrGlyph } from "@/features/invite-button";
+import { InvitePanel } from "@/features/invite-button";
+import { CaptionText } from "@/features/player/caption-text";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { useMark } from "@/features/my-lists/store";
+import { useModeProfile } from "@/lib/app-mode";
 import { onHomeReset } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
-import { AppText, EmptyState, LoadingView, ShareIcon, ThumbFallback, TopBarButton } from "@/ui";
+import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
@@ -39,16 +42,17 @@ type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" };
 
 /** 這次開著 App 期間有沒有打開過聲音（打開過＝後面每一支都有聲音）。 */
 let soundOn = false;
-/** Mux 播放網址暫存（只準備畫面上這支與下一支）。 */
-const srcCache = new Map<string, Promise<string | null>>();
-function muxSrc(it: ReelItem): Promise<string | null> {
-  const k = `${it.courseId}/${it.id}`;
-  let p = srcCache.get(k);
+/** 預熱幾支（畫面上這支之後）。 */
+const WARM = 2;
+type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
+/** 字幕暫存（同一支、同一段只問一次）。 */
+const ccCache = new Map<string, Promise<Cues>>();
+function cuesOf(it: ReelItem): Promise<Cues> {
+  const k = `${it.id}/${it.clipStart}`;
+  let p = ccCache.get(k);
   if (!p) {
-    p = api<Playback>("GET", `/courses/${it.courseId}/lessons/${it.id}/playback`)
-      .then((r) => (r.kind === "hls" || r.kind === "video" ? resolveUrl(r.url) : null))
-      .catch(() => (srcCache.delete(k), null));
-    srcCache.set(k, p);
+    p = api<Cues>("GET", `/reels/captions?id=${encodeURIComponent(it.id)}&s=${it.clipStart}&e=${it.clipEnd}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
+    ccCache.set(k, p);
   }
   return p;
 }
@@ -98,48 +102,51 @@ export function ReelsScreen() {
   const listRef = useRef<FlatList<Row>>(null);
 
   /** 讀下一批；這一輪讀完（cursor 沒了）就開新的一輪。 */
-  const loadMore = useCallback(async (reset = false) => {
-    if (busy.current && !reset) return;
-    // 重新開始（登入狀態改變、再按一次首頁）時，還在路上的舊請求結果一律丟掉。
-    const my = reset ? ++gen.current : gen.current;
-    busy.current = true;
-    try {
-      let first: ReelItem | null = null;
-      if (reset) {
-        cursor.current = null;
-        round.current = 0;
-        seenRound.current = new Set();
-        const id = typeof params.reel === "string" ? params.reel : "";
-        if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
+  const loadMore = useCallback(
+    async (reset = false) => {
+      if (busy.current && !reset) return;
+      // 重新開始（登入狀態改變、再按一次首頁）時，還在路上的舊請求結果一律丟掉。
+      const my = reset ? ++gen.current : gen.current;
+      busy.current = true;
+      try {
+        let first: ReelItem | null = null;
+        if (reset) {
+          cursor.current = null;
+          round.current = 0;
+          seenRound.current = new Set();
+          const id = typeof params.reel === "string" ? params.reel : "";
+          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
+        }
+        const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
+        if (my !== gen.current) return;
+        setGrid({ every: r.gridEvery, mode: r.gridMode });
+        const fresh: { item: ReelItem; key: string }[] = [];
+        if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
+        for (const it of r.items) {
+          if (seenRound.current.has(it.id)) continue;
+          seenRound.current.add(it.id);
+          fresh.push({ item: it, key: `${round.current}-${it.id}` });
+        }
+        if (r.cursor) cursor.current = r.cursor;
+        else {
+          // 這一輪全部出現過：下一批開新的一輪（同一堂會再出現，但換一段不同的片段）。
+          cursor.current = null;
+          round.current++;
+          seenRound.current = new Set();
+        }
+        setList((x) => (reset ? fresh : [...x, ...fresh]));
+        setError(null);
+      } catch (e) {
+        if (my === gen.current) setError((e as Error).message);
+      } finally {
+        if (my === gen.current) {
+          busy.current = false;
+          setLoading(false);
+        }
       }
-      const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
-      if (my !== gen.current) return;
-      setGrid({ every: r.gridEvery, mode: r.gridMode });
-      const fresh: { item: ReelItem; key: string }[] = [];
-      if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
-      for (const it of r.items) {
-        if (seenRound.current.has(it.id)) continue;
-        seenRound.current.add(it.id);
-        fresh.push({ item: it, key: `${round.current}-${it.id}` });
-      }
-      if (r.cursor) cursor.current = r.cursor;
-      else {
-        // 這一輪全部出現過：下一批開新的一輪（同一堂會再出現，但換一段不同的片段）。
-        cursor.current = null;
-        round.current++;
-        seenRound.current = new Set();
-      }
-      setList((x) => (reset ? fresh : [...x, ...fresh]));
-      setError(null);
-    } catch (e) {
-      if (my === gen.current) setError((e as Error).message);
-    } finally {
-      if (my === gen.current) {
-        busy.current = false;
-        setLoading(false);
-      }
-    }
-  }, [params.reel, params.at]);
+    },
+    [params.reel, params.at],
+  );
 
   useEffect(() => {
     setLoading(true);
@@ -162,9 +169,6 @@ export function ReelsScreen() {
   const cur = rows[active];
   useEffect(() => {
     tracker.setActive(cur?.item?.id ?? null);
-    // 只先準備下一支（Mux 播放網址）；YouTube 不用先準備。
-    const next = rows[active + 1]?.item;
-    if (next?.playable && next.media === "mux") void muxSrc(next);
     if (rows.length - active < 4) void loadMore();
   }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -199,7 +203,11 @@ export function ReelsScreen() {
     try {
       const r = await api<{ subscribed: boolean }>("POST", `/${kind}-subscription`, { [kind]: kind === "series" ? it.series : it.courseId });
       setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed } } : y)));
-      showFlash({ icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />, title: r.subscribed ? "已訂閱" : "已取消訂閱", body: r.subscribed ? (kind === "series" ? "這個系列有新課程上架會通知你" : "這門課有新章節或新教材會通知你") : "不會再收到通知" });
+      showFlash({
+        icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />,
+        title: r.subscribed ? "已訂閱" : "已取消訂閱",
+        body: r.subscribed ? (kind === "series" ? "這個系列有新課程上架會通知你" : "這門課有新章節或新教材會通知你") : "不會再收到通知",
+      });
     } catch (e) {
       flashText((e as Error).message);
     }
@@ -211,7 +219,6 @@ export function ReelsScreen() {
 
   // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
   const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`;
-  const topH = insets.top + 52;
 
   return (
     <View style={styles.root} onLayout={(e) => setPageH(Math.floor(e.nativeEvent.layout.height))}>
@@ -232,22 +239,27 @@ export function ReelsScreen() {
           showsVerticalScrollIndicator={false}
           onScroll={onScroll}
           scrollEventThrottle={32}
-          getItemLayout={(_, i) => ({ length: pageH, offset: pageH * i, index: i })}
-          windowSize={3}
-          initialNumToRender={2}
-          maxToRenderPerBatch={2}
+          getItemLayout={(_, i) => ({
+            length: pageH,
+            offset: pageH * i,
+            index: i,
+          })}
+          windowSize={5}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
           removeClippedSubviews={Platform.OS !== "web"}
           renderItem={({ item: r, index }) =>
             r.grid === "picks" ? (
-              <ReelPicksPage height={pageH} />
+              <ReelPicksPage height={pageH} topPad={insets.top} />
             ) : r.grid === "edm" ? (
-              <ReelEdmPage height={pageH} />
+              <ReelEdmPage height={pageH} topPad={insets.top} />
             ) : r.item ? (
               <ReelPage
                 it={r.item}
                 height={pageH}
-                topPad={topH}
+                topPad={insets.top}
                 active={index === active}
+                warm={index > active && index <= active + WARM}
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
@@ -263,22 +275,12 @@ export function ReelsScreen() {
           }
         />
       ) : null}
-      {/* 上方工具列（杜杜龍 2026-12-21）：透明背景、只留白色的圖示與文字。 */}
-      <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top, height: topH }]}>
-        <Text style={styles.topTitle} accessibilityRole="header">短影音</Text>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          {cur?.item && Platform.OS === "web" ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={muted ? "打開聲音" : "靜音"} onPress={toggleMute} hitSlop={8} style={styles.topIcon}>
-              <Ionicons name={muted ? "volume-mute" : "volume-high"} size={22} color={WHITE} />
-            </Pressable>
-          ) : null}
-          <TopBarButton label="邀請" tone="white" accessibilityLabel="邀請：顯示這一支的 QR Code 與網址" icon={<QrGlyph size={22} color={WHITE} />} onPress={() => (cur?.item ? setShare(cur.item) : undefined)} />
-        </View>
-      </View>
       {talk ? (
         <BottomSheet onClose={() => setTalk(null)}>
           <SheetScroll>
-            <AppText variant="headline" numberOfLines={2}>{talk.courseTitle}</AppText>
+            <AppText variant="headline" numberOfLines={2}>
+              {talk.courseTitle}
+            </AppText>
             <CommentBoard courseId={talk.courseId} playing={{ id: talk.id, title: talk.title }} />
           </SheetScroll>
         </BottomSheet>
@@ -287,8 +289,15 @@ export function ReelsScreen() {
         <BottomSheet onClose={() => setAbout(null)}>
           <SheetScroll>
             <AppText variant="headline">{about.title}</AppText>
-            <AppText tone="muted" variant="caption">{[about.seriesTitle, about.courseTitle].filter(Boolean).join(" ・ ")}{about.date ? `　${about.date}` : ""}</AppText>
-            {about.description ? <AppText selectable style={{ marginTop: space.sm }}>{about.description}</AppText> : null}
+            <AppText tone="muted" variant="caption">
+              {[about.seriesTitle, about.courseTitle].filter(Boolean).join(" ・ ")}
+              {about.date ? `　${about.date}` : ""}
+            </AppText>
+            {about.description ? (
+              <AppText selectable style={{ marginTop: space.sm }}>
+                {about.description}
+              </AppText>
+            ) : null}
             <View style={{ height: space.md }} />
             <CommentBoard courseId={about.courseId} playing={{ id: about.id, title: about.title }} />
           </SheetScroll>
@@ -341,6 +350,8 @@ function ReelPage(p: {
   height: number;
   topPad: number;
   active: boolean;
+  /** 預熱：先建好播放器、緩衝到起點，不播。 */
+  warm: boolean;
   muted: boolean;
   muteFlash: number;
   onToggleMute: () => void;
@@ -353,20 +364,28 @@ function ReelPage(p: {
   onFull: () => void;
 }) {
   const { it } = p;
-  const [src, setSrc] = useState<string | null>(null);
+  const profile = useModeProfile();
   const [playing, setPlaying] = useState(false);
-  const [prog, setProg] = useState(0);
+  const [pos, setPos] = useState({
+    sec: 0,
+    len: Math.max(1, it.clipEnd - it.clipStart),
+    abs: it.clipStart,
+  });
   const [flash, setFlash] = useState(false);
+  const [cc, setCc] = useState<Cues | null>(null);
   const inList = useMark({ kind: "lesson", ref: it.id }) > 0;
   const canPlay = it.playable && Platform.OS === "web";
+  const mounted = canPlay && (p.active || p.warm);
   useEffect(() => {
-    if (!p.active) return setPlaying(false);
-    if (canPlay && it.media === "mux") {
-      let off = false;
-      void muxSrc(it).then((u) => !off && setSrc(u));
-      return () => void (off = true);
-    }
-  }, [p.active, it.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!p.active) setPlaying(false);
+  }, [p.active]);
+  // 字幕：畫面上這支或預熱中的才去拿（同一段只拿一次）。
+  useEffect(() => {
+    if (!mounted || cc) return;
+    let off = false;
+    void cuesOf(it).then((r) => !off && setCc(r));
+    return () => void (off = true);
+  }, [mounted, it.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!p.muteFlash) return;
     setFlash(true);
@@ -375,14 +394,27 @@ function ReelPage(p: {
   }, [p.muteFlash]);
   const poster = it.posterUrl ? resolveUrl(it.posterUrl) : null;
   const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
+  const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
+  const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
     <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }}>
-      {/* 封面：影片開始播之前、或不能試看時顯示（原始比例置中）。 */}
-      {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={[StyleSheet.absoluteFill, { opacity: playing ? 0 : 1 }]} /> : <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}><ThumbFallback size={96} /></View>}
-      {p.active && canPlay ? (
-        <ReelVideo kind={it.media} videoId={it.youtubeId} src={src} start={it.clipStart} end={it.clipEnd} muted={p.muted} onProgress={setProg} onPlaying={() => setPlaying(true)} />
+      {/* 封面：影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。 */}
+      {poster ? (
+        <Image source={{ uri: poster }} resizeMode="contain" style={[StyleSheet.absoluteFill, { opacity: playing ? 0 : 1 }]} />
+      ) : (
+        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+          <ThumbFallback size={96} />
+        </View>
+      )}
+      {mounted ? <ReelVideo kind={it.media} videoId={it.youtubeId} src={it.muxUrl} clipped={it.media === "mux"} start={it.clipStart} end={it.clipEnd} active={p.active} muted={p.muted} onProgress={(sec, len, abs) => setPos({ sec, len, abs })} onPlaying={() => setPlaying(true)} /> : null}
+      {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
+      {p.active && canPlay && !playing ? (
+        <View pointerEvents="none" style={styles.flashWrap}>
+          <View style={styles.wait}>
+            <LoadingLadybug />
+          </View>
+        </View>
       ) : null}
-      <Shade top />
       <Shade />
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
       <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
@@ -396,23 +428,34 @@ function ReelPage(p: {
       {!it.playable ? (
         <View pointerEvents="box-none" style={styles.lockWrap}>
           <View style={styles.lockBox}>
-            <Ionicons name="lock-closed" size={28} color={WHITE} />
-            <Text style={styles.lockText}>{it.lockText ?? "報名後就能看完整版"}</Text>
+            <Ionicons name="film-outline" size={28} color={WHITE} />
+            <Text style={styles.lockText}>{it.lockText ?? "影片暫時無法試看，點這裡看課程"}</Text>
             <Pressable accessibilityRole="button" onPress={p.onFull} style={styles.lockBtn}>
-              <Text style={styles.lockBtnText}>報名看完整版</Text>
+              <Text style={styles.lockBtnText}>看課程</Text>
             </Pressable>
           </View>
         </View>
       ) : null}
-      {/* 右側按鈕（由上往下）：讚、留言、分享、加到我的清單。 */}
+      {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+      {cue ? (
+        <View pointerEvents="none" style={styles.ccWrap}>
+          <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
+        </View>
+      ) : null}
+      {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
       <View style={styles.sideCol}>
+        {canPlay ? (
+          <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
+            <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
+          </SideBtn>
+        ) : null}
         <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
           <ThumbIcon on={it.liked} />
         </SideBtn>
         <SideBtn label={`留言（${it.comments}）`} count={it.comments ? countText(it.comments) : undefined} onPress={p.onTalk}>
           <Ionicons name="chatbubble-outline" size={30} color={WHITE} style={{ transform: [{ scaleX: -1 }] }} />
         </SideBtn>
-        <SideBtn label="分享" onPress={p.onShare}>
+        <SideBtn label="分享（邀請）" onPress={p.onShare}>
           <ShareIcon size={30} color={WHITE} uiOnly />
         </SideBtn>
         <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
@@ -424,8 +467,14 @@ function ReelPage(p: {
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           <View style={styles.avatar}>{avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={20} />}</View>
           <View style={{ flexShrink: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={styles.name}>{it.seriesTitle || it.courseTitle}</Text>
-            {it.seriesTitle && it.seriesTitle !== it.courseTitle ? <Text numberOfLines={1} style={styles.course}>{it.courseTitle}</Text> : null}
+            <Text numberOfLines={1} style={styles.name}>
+              {it.seriesTitle || it.courseTitle}
+            </Text>
+            {it.seriesTitle && it.seriesTitle !== it.courseTitle ? (
+              <Text numberOfLines={1} style={styles.course}>
+                {it.courseTitle}
+              </Text>
+            ) : null}
           </View>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
             <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
@@ -437,49 +486,189 @@ function ReelPage(p: {
             {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
           </Text>
         </Pressable>
-        {it.playable ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="看完整版" onPress={p.onFull} style={styles.fullBtn}>
-            <Ionicons name="play" size={14} color={WHITE} />
-            <Text style={styles.fullText}>看完整版</Text>
-            <Ionicons name="chevron-forward" size={14} color={WHITE} />
-          </Pressable>
-        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="看完整版" onPress={p.onFull} style={styles.fullBtn}>
+          <Ionicons name="play" size={14} color={WHITE} />
+          <Text style={styles.fullText}>看完整版</Text>
+          <Ionicons name="chevron-forward" size={14} color={WHITE} />
+        </Pressable>
       </View>
-      {p.active && canPlay ? (
-        <View pointerEvents="none" style={styles.progTrack}>
-          <View style={[styles.progBar, { width: `${Math.round(prog * 1000) / 10}%` }]} />
-        </View>
+      {/* 底部時間軸（加粗）＋最右側剩餘秒數。 */}
+      {p.active && canPlay && playing ? (
+        <>
+          <Text accessibilityLabel={`這一段還剩 ${left} 秒`} style={styles.left}>{`${left} 秒`}</Text>
+          <View pointerEvents="none" style={styles.progTrack}>
+            <View style={[styles.progBar, { width: `${Math.round((pos.sec / pos.len) * 1000) / 10}%` }]} />
+          </View>
+        </>
       ) : null}
     </View>
   );
 }
 
-const shadow = { textShadowColor: "rgba(0,0,0,0.5)", textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } };
+/** 下方資訊區與右側按鈕離底部多高（杜杜龍 2026-12-22：再往上移一點，讓出時間軸與剩餘秒數）。 */
+const INFO_BOTTOM = 40;
+const shadow = {
+  textShadowColor: "rgba(0,0,0,0.5)",
+  textShadowRadius: 3,
+  textShadowOffset: { width: 0, height: 1 },
+};
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
-  top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: space.md, paddingRight: 4, zIndex: 5 },
-  topTitle: { color: WHITE, fontSize: 22, fontWeight: "800", ...shadow },
-  topIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  sideCol: { position: "absolute", right: 6, bottom: 24, alignItems: "center", gap: 14 },
-  side: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", gap: 2 },
-  sideCount: { color: WHITE, fontSize: 13, lineHeight: 16, fontWeight: "700", ...shadow },
-  info: { position: "absolute", left: space.md, right: 72, bottom: 20, gap: 8 },
-  avatar: { width: 34, height: 34, borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,0.6)", backgroundColor: "#222", alignItems: "center", justifyContent: "center" },
-  name: { color: WHITE, fontSize: 15, lineHeight: 19, fontWeight: "700", ...shadow },
+  sideCol: {
+    position: "absolute",
+    right: 6,
+    bottom: INFO_BOTTOM,
+    alignItems: "center",
+    gap: 10,
+  },
+  side: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  sideCount: {
+    color: WHITE,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
+    ...shadow,
+  },
+  info: {
+    position: "absolute",
+    left: space.md,
+    right: 72,
+    bottom: INFO_BOTTOM,
+    gap: 8,
+  },
+  ccWrap: {
+    position: "absolute",
+    left: space.md,
+    right: 72,
+    bottom: INFO_BOTTOM + 128,
+    alignItems: "center",
+  },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.6)",
+    backgroundColor: "#222",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  name: {
+    color: WHITE,
+    fontSize: 15,
+    lineHeight: 19,
+    fontWeight: "700",
+    ...shadow,
+  },
   course: { color: DIM, fontSize: 12, lineHeight: 16, ...shadow },
-  subBtn: { height: 30, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.75)", alignItems: "center", justifyContent: "center" },
-  subOn: { backgroundColor: "rgba(255,255,255,0.18)", borderColor: "rgba(255,255,255,0.35)" },
+  subBtn: {
+    height: 30,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.75)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  subOn: {
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.35)",
+  },
   subText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
   caption: { color: WHITE, fontSize: 14, lineHeight: 19, ...shadow },
-  fullBtn: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.2)" },
+  fullBtn: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
   fullText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
-  lockWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xl },
-  lockBox: { alignItems: "center", gap: space.sm, backgroundColor: "rgba(0,0,0,0.55)", borderRadius: 16, padding: space.lg },
+  lockWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: space.xl,
+  },
+  lockBox: {
+    alignItems: "center",
+    gap: space.sm,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderRadius: 16,
+    padding: space.lg,
+  },
   lockText: { color: WHITE, fontSize: 15, lineHeight: 21, textAlign: "center" },
-  lockBtn: { height: 44, paddingHorizontal: 20, borderRadius: 22, backgroundColor: "#0C603C", alignItems: "center", justifyContent: "center" },
-  lockBtnText: { color: WHITE, fontSize: 16, lineHeight: 20, fontWeight: "800" },
-  flashWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  flash: { width: 72, height: 72, borderRadius: 36, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" },
-  progTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: 2, backgroundColor: "rgba(255,255,255,0.25)" },
-  progBar: { height: 2, backgroundColor: WHITE },
+  lockBtn: {
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 22,
+    backgroundColor: "#0C603C",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lockBtnText: {
+    color: WHITE,
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: "800",
+  },
+  flashWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  flash: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  wait: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: "rgba(255,255,255,0.85)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  left: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    color: WHITE,
+    fontSize: 13,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+    ...shadow,
+  },
+  progTrack: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 5,
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  progBar: { height: 5, backgroundColor: WHITE },
 });
