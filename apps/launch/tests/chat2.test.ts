@@ -355,3 +355,24 @@ test("分享（轉傳）：選的訊息依序送給勾選的好友，附帶的�
   await chatRoom(db, c, to);
   assert.equal((await chatRoom(db, a, to)).peerRead, 3, "真的打開才算已讀");
 });
+
+test("刪除訊息：整筆刪掉不留痕跡、只能刪自己的、清單預覽與未讀數跟著改、編號不重複", async () => {
+  const { eraseMsgs } = await import("../src/core/chat.ts");
+  const a = who("ea"), b = who("eb");
+  const db = await setup(a, b);
+  await addFriendBySub(db, a, { sub: "eb", name: b.name, avatar: "" });
+  const conv = await openConv(db, a, "eb");
+  const m1 = (await sendMsg(db, a, conv, { body: "第一則" })).msg;
+  const m2 = (await sendMsg(db, a, conv, { body: "重複", meta: JSON.stringify({ bc: 7 }) })).msg;
+  const m3 = (await sendMsg(db, a, conv, { body: "重複", meta: JSON.stringify({ bc: 7 }) })).msg;
+  assert.equal(await eraseMsgs(db, b, conv, { seqs: [m1.seq] }), 0, "不能刪別人的");
+  assert.equal(await eraseMsgs(db, a, conv, { bc: 7 }), 2);
+  const room = await chatRoom(db, b, conv);
+  assert.deepEqual(room.msgs.map((m) => m.body), ["第一則"], "對方畫面上完全不見、也沒有已收回");
+  assert.deepEqual((await chatRoom(db, b, conv, { after: m3.seq })).erased, [m2.seq, m3.seq], "開著的畫面知道要拿掉");
+  const home = await chatHome(db, b, "all", "time", "");
+  const row = home.convs.find((v) => v.id === conv)!;
+  assert.equal(row.lastText, "第一則", "清單預覽改成剩下的最後一則");
+  const m4 = (await sendMsg(db, a, conv, { body: "新的" })).msg;
+  assert.ok(m4.seq > m3.seq, "新訊息編號不會和刪掉的重複");
+});

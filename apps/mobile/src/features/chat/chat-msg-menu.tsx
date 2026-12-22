@@ -11,7 +11,7 @@ import { CHAT_MENU_ID } from "./chat-no-select";
 import { useChatColors } from "./chat-ui";
 import { ChatForward, Check, ShareChoiceBar, shareOut } from "./chat-forward";
 
-export type MsgAction = "copy" | "recall" | "reply" | "share";
+export type MsgAction = "copy" | "recall" | "reply" | "share" | "erase";
 /** 每個動作「目前不能用」的原因（沒寫＝可以用）。 */
 export type MsgMenuWhy = Partial<Record<MsgAction, string>>;
 /** 真人聊天室的一則訊息：哪些動作不能用。 */
@@ -27,7 +27,7 @@ export const msgWhy = (m: ChatMsg): MsgMenuWhy => ({
  * 共用模組（杜杜龍 2026-12-18：AI助理、系統、留言、秘書…不論哪一個聊天畫面，長按都是這同一個選單）：
  * 真人聊天室傳 m（自動算哪些不能用）；只能看的聊天畫面用下面的 useReadOnlyMsgMenu。
  */
-export function MsgMenu({ m, why: whyIn, y, onPick, onClose }: { m?: ChatMsg; /** 直接指定哪些不能用（沒給 m 時用）。 */ why?: MsgMenuWhy; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
+export function MsgMenu({ m, why: whyIn, y, onPick, onClose, erase }: { m?: ChatMsg; /** 秘書信箱裡多一個「刪除」（杜杜龍 2026-12-22：重複送出的訊息要能刪、不留痕跡）；其他聊天沒有這個鈕。 */ erase?: boolean; /** 直接指定哪些不能用（沒給 m 時用）。 */ why?: MsgMenuWhy; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   useBackToClose(onClose);
   const why = { ...(m ? msgWhy(m) : {}), ...whyIn };
@@ -37,8 +37,9 @@ export function MsgMenu({ m, why: whyIn, y, onPick, onClose }: { m?: ChatMsg; /*
     { a: "reply", label: "回覆", icon: "return-up-back-outline", why: why.reply },
     // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）；只能看的聊天畫面＝系統分享選單。
     { a: "share", label: "分享", icon: shareIconName(), why: why.share },
+    ...(erase ? [{ a: "erase" as const, label: "刪除", icon: "trash-outline" as IconName, why: m && !m.mine ? "只能刪除秘書傳出的訊息" : m?.recalled ? "已收回的訊息不用刪除" : undefined }] : []),
   ];
-  const W = Math.min(width - 24, 360);
+  const W = Math.min(width - 24, erase ? 420 : 360);
   const H = 92;
   const top = y - H - 24 > 60 ? y - H - 24 : Math.min(y + 24, height - H - 20);
   return (

@@ -23,6 +23,7 @@ import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
+import { confirmDanger } from "@/features/confirm";
 import { ChatForward, Check, ShareChoiceBar, shareOut } from "@/features/chat/chat-forward";
 import { absoluteUrl } from "@/lib/share";
 import { useBackToClose } from "@/lib/back-close";
@@ -238,6 +239,10 @@ function ChatRoom() {
               const gone = new Set(r.recalled);
               setMsgs((old) => (old.some((m) => gone.has(m.seq) && !m.recalled) ? old.map((m) => (gone.has(m.seq) ? { seq: m.seq, mine: m.mine, kind: "text", body: "", at: m.at, recalled: true } : m)) : old));
             }
+            if (r.erased?.length) {
+              const del = new Set(r.erased);
+              setMsgs((old) => (old.some((m) => del.has(m.seq)) ? old.filter((m) => !del.has(m.seq)) : old));
+            }
             if (r.msgs.length) {
               lastActive.current = Date.now();
               merge(r.msgs);
@@ -438,6 +443,25 @@ function ChatRoom() {
       setTimeout(() => input.current?.focus(), 50);
       return;
     }
+    // 刪除（秘書信箱，杜杜龍 2026-12-22）：整筆刪掉、不留痕跡（不是收回）。群發的那則＝這次群發從所有收到的人那邊一起刪。刪了救不回來，要打 ok。
+    if (a === "erase") {
+      const bc = m.bc;
+      const ok = await confirmDanger(
+        bc ? "刪除這次群發" : "刪除這則訊息",
+        bc ? "這則是群發訊息：會從所有收到這次群發的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。" : "這則訊息會從雙方的聊天室完全刪除，對方畫面上看不到、也不會顯示「已收回」。刪了就救不回來。",
+        "刪除",
+      );
+      if (!ok) return;
+      try {
+        await api("POST", `${path}/erase${q ? `?${q}` : ""}`, bc ? { bc } : { seqs: [m.seq] });
+        setMsgs((old) => old.filter((x) => (bc ? x.bc !== bc : x.seq !== m.seq)));
+        if (replyTo?.seq === m.seq) setReplyTo(null);
+        flashText(bc ? "已刪除，其他會員那邊也會在一分鐘內一起刪掉" : "已刪除");
+      } catch (e) {
+        flashText((e as Error).message);
+      }
+      return;
+    }
     // 收回：按了就收回（不再多問，App 最高原則：盡量減少打擾）
     try {
       await api("POST", `${path}/msgs/${m.seq}/recall${q ? `?${q}` : ""}`);
@@ -575,7 +599,7 @@ function ChatRoom() {
       </View>
       )}
       {view ? <ChatViewer file={view} onClose={() => setView(null)} /> : null}
-      {act ? <MsgMenu m={act.m} y={act.y} onPick={(a) => void pick(a)} onClose={() => setAct(null)} /> : null}
+      {act ? <MsgMenu m={act.m} erase={sec} y={act.y} onPick={(a) => void pick(a)} onClose={() => setAct(null)} /> : null}
     </View>
   );
 }

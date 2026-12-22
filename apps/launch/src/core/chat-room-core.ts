@@ -67,8 +67,17 @@ export class RoomCore {
   private put(k: string, v: string) {
     this.sql.run("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, v);
   }
+  /** 最後一則的編號。刪除過訊息的房間記著用過的最大編號（top），新訊息的編號不會和刪掉的重複。 */
   private lastSeq(): number {
-    return this.sql.all<{ n: number | null }>("SELECT MAX(seq) AS n FROM msgs")[0]?.n ?? 0;
+    return Math.max(this.sql.all<{ n: number | null }>("SELECT MAX(seq) AS n FROM msgs")[0]?.n ?? 0, Number(this.get("top") ?? 0));
+  }
+  /** 最近被刪除的訊息編號（開著聊天室的畫面靠這個把它拿掉；只有編號，沒有內容）。 */
+  private erasedList(): number[] {
+    try {
+      return JSON.parse(this.get("erased") ?? "[]") as number[];
+    } catch {
+      return [];
+    }
   }
   private readOf(sub: string): number {
     return Number(this.get(`read:${sub}`) ?? 0);
@@ -194,7 +203,8 @@ export class RoomCore {
         let advanced = false;
         if (b.seen === true && before == null && this.readOf(me) < last) this.put(`read:${me}`, String(last)), (advanced = true);
         const recalled = after != null ? this.sql.all<{ seq: number }>(`SELECT seq FROM msgs WHERE seq > ? AND seq <= ? AND ${RECALLED}`, Math.max(0, after - 300), after).map((r) => r.seq) : [];
-        return { msgs, more, peer, peerRead: this.readOf(peer), lastSeq: last, advanced, recalled };
+        const erased = after != null ? this.erasedList().filter((x) => x <= after && x > after - 300) : [];
+        return { msgs, more, peer, peerRead: this.readOf(peer), lastSeq: last, advanced, recalled, erased };
       }
       case "get":
         return this.one(num("seq") ?? 0);
@@ -220,6 +230,24 @@ export class RoomCore {
         if (m.recalled) return { done: false, last: false, peer };
         this.sql.run("UPDATE msgs SET meta = ? WHERE seq = ?", JSON.stringify({ ...m, recalled: new Date().toISOString() }), seq);
         return { done: true, last: seq === this.lastSeq(), peer };
+      }
+      // 刪除（杜杜龍 2026-12-22：秘書重複送出的訊息要能刪、不留痕跡）：只能刪自己（或秘書角色）傳的；seqs＝指定的幾則，bc＝某一次群發。
+      // 和「收回」不同：整筆從房間刪掉，兩邊畫面都不再出現，也不顯示「已收回」。只記被刪的編號（沒有內容），讓開著的畫面拿掉它。
+      case "erase": {
+        const seqs = Array.isArray(b.seqs) ? b.seqs.filter((x): x is number => typeof x === "number").slice(0, 200) : [];
+        const bc = num("bc");
+        const hit = [
+          ...(seqs.length ? this.sql.all<{ seq: number }>("SELECT seq FROM msgs WHERE by_sub = ? AND seq IN (SELECT value FROM json_each(?))", me, JSON.stringify(seqs)) : []),
+          ...(bc ? this.sql.all<{ seq: number }>("SELECT seq FROM msgs WHERE by_sub = ? AND meta IS NOT NULL AND json_extract(meta, '$.bc') = ?", me, bc) : []),
+        ].map((r) => r.seq);
+        const gone = [...new Set(hit)].sort((x, y) => x - y);
+        if (!gone.length) return { erased: [], peer, last: null, wasLast: false };
+        const top = this.lastSeq();
+        this.put("top", String(top));
+        this.sql.run("DELETE FROM msgs WHERE seq IN (SELECT value FROM json_each(?))", JSON.stringify(gone));
+        this.put("erased", JSON.stringify([...this.erasedList(), ...gone].slice(-500)));
+        const last = this.sql.all<RoomMsgRow>(`SELECT ${COLS} FROM msgs ORDER BY seq DESC LIMIT 1`)[0] ?? null;
+        return { erased: gone, peer, last, wasLast: gone.includes(top), peerRead: this.readOf(peer) };
       }
       // 這個聊天室裡含有關鍵字的文字訊息：一個「出現的地方」算一筆（同一則出現兩次算 2）。
       case "find": {

@@ -618,6 +618,15 @@ function ReelPage(p: {
     void cuesOf(it).then((r) => !off && setCc(r));
     return () => void (off = true);
   }, [mounted, it.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 中央黑色靜音鈕跟著 YouTube 自己的暫停圖示一起出現、一起消失（杜杜龍 2026-12-22）：
+  // YouTube 只在開始播放／換支的那一下冒出圖示、約 1 秒後淡掉，所以黑鈕也只在播放狀態改變後顯示 1.5 秒。
+  const [ytCover, setYtCover] = useState(false);
+  useEffect(() => {
+    if (!(p.active && playing && it.media === "youtube")) return void setYtCover(false);
+    setYtCover(true);
+    const t = setTimeout(() => setYtCover(false), 1500);
+    return () => clearTimeout(t);
+  }, [p.active, playing, it.media]);
   useEffect(() => {
     if (!p.muteFlash) return;
     setFlash(true);
@@ -708,7 +717,7 @@ function ReelPage(p: {
       <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
       {/* YouTube 影片中央會自己冒出「暫停」圖示（滑動時），但短影音鎖住了 YouTube 本身的操作，按了沒用（杜杜龍 2026-12-22）：
           在影片正中央蓋一顆實心黑色圓鈕擋住它，這顆按鈕＝靜音／打開聲音。 */}
-      {canPlay && playing && it.media === "youtube" && !T && pageW ? (
+      {canPlay && playing && ytCover && it.media === "youtube" && !T && pageW ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={p.muted ? "打開聲音" : "靜音"}

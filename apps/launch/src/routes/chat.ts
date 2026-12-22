@@ -5,7 +5,7 @@ import { assistCall, toAssistMember } from "../central-assist.ts";
 import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs, eraseBroadcast } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -496,6 +496,23 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act } = await chatAs(ctx);
       await recallMsg(db, act, convId(id), Number(seq));
       return { ok: true };
+    },
+  ],
+  // 長按訊息 › 刪除（杜杜龍 2026-12-22：重複送出的訊息要能刪、不留痕跡）：只能刪自己（或秘書角色）傳的。
+  // body：seqs＝這個聊天室裡要刪的幾則；all＝true 且這則是群發＝這次群發從所有收到的人那邊一起刪（背景執行）。
+  [
+    "POST",
+    /^\/chat\/convs\/(\d+)\/erase$/,
+    async (ctx, [id]) => {
+      const { db, act, s } = await chatAs(ctx);
+      if (s.viewAs) fail(403, "forbidden", "「檢視身份」模式只能看，不能刪除");
+      const b = await readJson<{ seqs?: unknown; bc?: unknown }>(ctx.req);
+      const seqs = Array.isArray(b.seqs) ? b.seqs.filter((x): x is number => typeof x === "number" && Number.isSafeInteger(x)).slice(0, 200) : [];
+      const bc = typeof b.bc === "number" && Number.isSafeInteger(b.bc) ? b.bc : 0;
+      if (!seqs.length && !bc) fail(400, "bad_request", "請選擇要刪除的訊息");
+      const here = await eraseMsgs(db, act, convId(id), { seqs, bc: bc || undefined });
+      if (bc) ctx.defer?.(eraseBroadcast(db, act, bc).catch(() => 0)); // 其他收到這次群發的人：背景一起刪
+      return { erased: here };
     },
   ],
   [
