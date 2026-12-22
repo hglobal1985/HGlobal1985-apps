@@ -440,8 +440,8 @@ export function ReelsScreen() {
       ) : null}
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {!talk ? (
-        <View pointerEvents="none" style={[styles.brand, { top: insets.top + 6 }]}>
-          <BrandTitle scale={0.45} dark />
+        <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
+          <BrandTitle scale={0.62} dark />
         </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
@@ -884,7 +884,7 @@ const shadow = {
   textShadowOffset: { width: 0, height: 1 },
 };
 const styles = StyleSheet.create({
-  brand: { position: "absolute", left: 10, zIndex: 5 },
+  brand: { position: "absolute", left: 20, zIndex: 5 },
   root: { flex: 1, backgroundColor: "#000" },
   talk: { zIndex: 20, backgroundColor: "#1F2125", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden" },
   talkHandle: { height: 30, alignItems: "center", justifyContent: "center" },
