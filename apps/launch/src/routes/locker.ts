@@ -41,6 +41,14 @@ import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../c
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerDefault, lockerRowOf, saveLockerDefault } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
+import { runGrab, startGrab } from "../core/locker-grab.ts";
+
+/** 視頻號連結：叫背景下載成影片（杜杜龍 2026-12-22）。預覽版沒有自己的背景工作（佇列跑的是正式版），所以在這一次請求裡直接做完再回覆。 */
+async function grabSph(ctx: Ctx, id: string | null, retry = false): Promise<boolean> {
+  const on = await startGrab(ctx.env, ctx.db, id, { retry });
+  if (on && ctx.env.PREVIEW === "1") await runGrab(ctx.env, ctx.db, id!);
+  return on;
+}
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
 const menuStatus = (st: MenuState): LineMenuStatus => ({
@@ -656,7 +664,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level }));
       await saveNewRule(ctx, id, rule);
       // 連結的預覽圖、Facebook／Instagram 站內播放資訊（杜杜龍 2026-12-18）：背景抓，不讓新增變慢；沒抓成排程會補。
-      if (id && ctx.defer) ctx.defer(fillLinkPreview(ctx.env, id).catch(() => undefined));
+      if (!(await grabSph(ctx, id)) && id && ctx.defer) ctx.defer(fillLinkPreview(ctx.env, id).catch(() => undefined));
       return { id };
     },
   ],
@@ -1064,6 +1072,23 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     },
   ],
   [
+    "GET",
+    /^\/locker\/items\/([\w-]+)\/grab$/,
+    // 檔案頁每 5 秒問一次「下載好了沒」：只回狀態，不算瀏覽次數、不透露檔案內容。
+    async (ctx, [id]): Promise<{ doing: boolean }> => ({ doing: ["wait", "work"].includes((await ctx.db.prepare("SELECT grab FROM locker_items WHERE id = ? AND kind = 'link'").bind(id).first<{ grab: string }>())?.grab ?? "") }),
+  ],
+  [
+    "POST",
+    /^\/locker\/items\/([\w-]+)\/grab$/,
+    async (ctx, [id]) => {
+      // 視頻號影片「重新下載」（杜杜龍 2026-12-22）：上次沒有成功的連結再試一次。
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
+      await requireLockerEdit(ctx, it.owner_sub);
+      if (!(await grabSph(ctx, it.id, true))) fail(400, "invalid_request", "只有視頻號的連結可以下載成影片");
+      return { ok: true };
+    },
+  ],
+  [
     "POST",
     /^\/locker\/items\/([\w-]+)\/replace$/,
     async (ctx, [id]) => {
@@ -1097,7 +1122,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         // 換了網址，類型重新判斷（兩邊同一套；手動改過的不動；core/link-type.ts）。
         await ctx.db.batch(linkStartStmts(ctx.db, it.id, u.href));
         await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);
-        if (ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
+        // 換成視頻號：一樣自動下載成影片；換成別的網址：之前的下載狀態清掉。
+        await ctx.db.prepare("UPDATE locker_items SET grab = '', grab_note = '' WHERE id = ?").bind(it.id).run();
+        if (!(await grabSph(ctx, it.id)) && ctx.defer) ctx.defer(fillLinkPreview(ctx.env, it.id).catch(() => undefined));
         return { ok: true };
       }
       const src = (await itemRow(ctx, str(b.fromId, 60))) ?? fail(404, "not_found", "找不到新上傳的檔案，請再試一次");

@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItemPage } from "@/api/client";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItem, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
@@ -15,7 +15,7 @@ import { PersonCardBySub } from "@/features/people/person-card";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Card, EmptyState, Icon, LoadingView, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
+import { AppText, Button, Card, EmptyState, Icon, LoadingView, NoticeBox, Screen, SheetRow, useStageProgress, type IconName } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { HeaderSlotScreen } from "@/ui/header-slot";
 import { channelTitle } from "./channel-title";
@@ -189,6 +189,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
         ) : null}
         {editing ? <EditDot label="重新命名" onPress={() => setSheet("rename")} /> : null}
       </View>
+      {it.grab ? <GrabCard it={it} canEdit={canEdit} reload={reload} /> : null}
       {swap ? <AppText tone="muted" style={{ textAlign: "center" }}>{swap}</AppText> : null}
       {(
         <>
@@ -292,6 +293,30 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}
       {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>
+  );
+}
+
+/** 視頻號連結自動下載成影片（杜杜龍 2026-12-22）：下載中每 5 秒看一次，好了這一頁直接換成影片；沒成功寫明原因，能管理的人可以按「重新下載」。 */
+function GrabCard({ it, canEdit, reload }: { it: LockerItem; canEdit: boolean; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const doing = it.grab === "doing";
+  useEffect(() => {
+    if (!doing) return;
+    // 只問狀態（不算瀏覽次數），做完了才重新讀這一頁。
+    const id = setInterval(() => void api<{ doing: boolean }>("GET", `/locker/items/${encodeURIComponent(it.id)}/grab`).then((r) => (r.doing ? undefined : reload()), () => undefined), 5000);
+    return () => clearInterval(id);
+  }, [doing, it.id, reload]);
+  if (doing) return <NoticeBox text="正在把這支視頻號影片下載成 MP4，通常幾分鐘內完成；好了這一頁會自動換成影片，不用重新整理。" />;
+  if (!canEdit) return null;
+  const again = () => {
+    setBusy(true);
+    void api("POST", `/locker/items/${encodeURIComponent(it.id)}/grab`).then(reload, (e: Error) => flashText(e.message)).finally(() => setBusy(false));
+  };
+  return (
+    <View style={{ gap: space.sm }}>
+      <NoticeBox tone="warning" text={`影片沒有下載成功，先保留連結。原因：${it.grabNote || "請再試一次"}`} />
+      <Button variant="secondary" label={busy ? "處理中…" : "重新下載"} icon="refresh-outline" disabled={busy} onPress={again} fullWidth />
+    </View>
   );
 }
 

@@ -97,6 +97,9 @@ export type LockerItem = {
   typeBy?: "auto" | "pending" | "manual";
   /** Facebook／Instagram 影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
   embedUrl?: string | null;
+  /** 視頻號連結自動下載成影片（杜杜龍 2026-12-22）：doing 下載中、fail 沒有成功（grabNote 是原因）；其他沒有這個欄位。 */
+  grab?: "doing" | "fail";
+  grabNote?: string;
   /** 下載用網址（檔名正確）；連結沒有。 */
   downloadUrl: string | null;
   mime: string;
@@ -215,6 +218,16 @@ export const LOCKER_AUDIO_LABEL = "音檔";
 export function isLockerAudio(it: { kind: string; mime: string; name: string }): boolean {
   if (it.kind !== "file") return false;
   return fileTypeOf(it.name, it.mime) === "audio"; // 和檔案下載同一份副檔名（contract/files.ts）
+}
+
+/** 是不是視頻號（微信）的影片連結：weixin.qq.com/sph/編號。貼進雲頻道會自動下載成影片（杜杜龍 2026-12-22，core/locker-grab.ts）。 */
+export function isSphUrl(url: string | null | undefined): boolean {
+  try {
+    const u = new URL(url ?? "");
+    return /^https?:$/.test(u.protocol) && u.hostname.toLowerCase() === "weixin.qq.com" && /^\/sph\/[\w-]{4,60}\/?$/.test(u.pathname);
+  } catch {
+    return false;
+  }
 }
 
 /**
