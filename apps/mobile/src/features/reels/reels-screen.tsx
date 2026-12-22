@@ -624,7 +624,7 @@ function ReelPage(p: {
   useEffect(() => {
     if (!(p.active && playing && it.media === "youtube")) return void setYtCover(false);
     setYtCover(true);
-    const t = setTimeout(() => setYtCover(false), 1500);
+    const t = setTimeout(() => setYtCover(false), YT_ICON_MS);
     return () => clearTimeout(t);
   }, [p.active, playing, it.media]);
   useEffect(() => {
@@ -959,6 +959,11 @@ function stageBox(w: number, h: number, topPad: number, ratio: number) {
   const top = Math.round(Math.max(topPad + avail * 0.08, topPad + avail * 0.35 - vh / 2));
   return { wide: true, split: 0, top, w, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
 }
+/**
+ * YouTube 自己的暫停圖示停留多久（從開始播放算起；杜杜龍 2026-12-22 用手機錄影比對）：手機（觸控）約 4 秒才淡掉，
+ * 電腦（滑鼠）約 1.5 秒。中央圓鈕 CenterRound 要和它同時消失。
+ */
+const YT_ICON_MS = Platform.OS === "web" && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 4000 : 1500;
 const shadow = {
   textShadowColor: "rgba(0,0,0,0.6)",
   textShadowRadius: 4,
