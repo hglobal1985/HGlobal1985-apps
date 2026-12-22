@@ -86,7 +86,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
     key: "elder",
     name: "至尊",
     // 主選單順序兩個模式一樣（杜杜龍 2026-12-18）：首頁、搜尋、課程、聊天、我、設定；模式切換鍵已移進「設定」。
-    tabs: ["home", "search", "courses", "notices", "learning", "settings"],
+    tabs: ["search", "courses", "home", "learning", "notices", "settings"], // 主選單順序（杜杜龍 2026-12-22）：搜尋、課程、短影音、我、聊天、設定；兩個模式一樣，開 App 仍落在短影音（/）
     courses: "bigList",
     coursePage: "twoTabs",
     bigNav: true,
@@ -105,7 +105,7 @@ export const MODE_PROFILES: Record<ModeProfile["key"], ModeProfile> = {
   super: {
     key: "super",
     name: "超派",
-    tabs: ["home", "search", "courses", "notices", "learning", "settings"],
+    tabs: ["search", "courses", "home", "learning", "notices", "settings"], // 主選單順序（杜杜龍 2026-12-22）：搜尋、課程、短影音、我、聊天、設定；兩個模式一樣，開 App 仍落在短影音（/）
     courses: "classic",
     coursePage: "classic",
     bigNav: false,
