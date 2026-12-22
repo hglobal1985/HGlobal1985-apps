@@ -18,6 +18,7 @@ test("只收編號對得上、長度合理的修正；刪太多句整批不刪",
   assert.deepEqual([...m], [[0, "靈芝的精華就在孢子粉"], [2, ""]]);
   assert.equal(parseFixes("1|還有家潔系列,", ["還有營養品牙膏、墨浴乳、"]).size, 0, "整句換掉的不收");
   assert.equal(parseFixes("1|而且百分之百 滿意保證", ["而且百分之外 買育保證"]).size, 1);
+  assert.deepEqual([...parseFixes("2|走進教室結合系統\n3|那也上了白金", ["過去我就是素人", "那如何呢", "走進教室結合系統B", "那也上了白季"])], [], "編號差一格、貼到隔壁句的不收");
   const many = Array.from({ length: 10 }, (_, i) => `第${i}句話`);
   assert.equal(parseFixes(many.map((_, i) => `${i + 1}|`).join("\n"), many).size, 0);
 });

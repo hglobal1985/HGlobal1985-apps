@@ -155,12 +155,16 @@ export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 10, 
  * 取得聲音的 API 清單，由上往下接力（杜杜龍 2026-12-22）：免費額度用完或拿不到就自動換下一款，每一款都停在免費額度。
  * RapidAPI 上同名的服務很多，以主機名稱為準。新增一款＝這裡加一筆＋`core/locker-transcribe.ts` 的 askProvider 加它的問法。
  */
-export type YtProviderId = "mp36" | "mp310";
-export type YtProvider = { id: YtProviderId; name: string; by: string; host: string; url: string; /** 免費額度：每月或每 24 小時多少。 */ free: { per: "month" | "day"; limit: number; unit: string }; rule: string };
+export type YtProviderId = "mp36" | "mp310" | "gapi" | "catcher";
+export type YtProvider = { id: YtProviderId; name: string; by: string; host: string; url: string; /** 免費額度：每月或每 24 小時多少；limit 0＝沒有次數限制。 */ free: { per: "month" | "day"; limit: number; unit: string }; rule: string };
 export const YT_PROVIDERS: YtProvider[] = [
+  { id: "catcher", name: "繁星捕手", by: "繁星生態系", host: "download.starry.phd", url: "https://download.starry.phd", free: { per: "month", limit: 0, unit: "次" }, rule: "自己的服務，沒有次數限制；同時處理 2 支、最多 8 支排隊，單一檔案上限 512MB" },
   { id: "mp36", name: "YouTube MP3", by: "niketagup", host: DEFAULT_YT_AUDIO.host, url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground", free: { per: "month", limit: 300, unit: "點" }, rule: "只有成功才扣，依影片長度扣 1～10 點" },
   { id: "mp310", name: "YouTube MP3", by: "elisbushaj2", host: "youtube-mp310.p.rapidapi.com", url: "https://rapidapi.com/elisbushaj2/api/youtube-mp310", free: { per: "day", limit: 220, unit: "次" }, rule: "每問一次扣 1 次，不管影片多長、成功或失敗" },
+  { id: "gapi", name: "YouTube Downloader — Video & MP3", by: "GAPI Social Media APIs", host: "youtube-downloader-video-mp3-one-ready-file.p.rapidapi.com", url: "https://rapidapi.com/gapi-social-media-apis-gapi-social-media-apis/api/youtube-downloader-video-mp3-one-ready-file", free: { per: "month", limit: 150, unit: "次" }, rule: "成功才扣 1 次，不管影片多長；對方回錯誤不扣" },
 ];
+/** 畫面上怎麼稱呼：繁星捕手直接叫名字（杜杜龍 2026-12-22：所有 YouTube 影片都先用它），其他照杜杜龍排的號碼。 */
+export const ytProviderLabel = (id: string) => (id === "catcher" ? "繁星捕手" : `第 ${YT_PROVIDERS.filter((p) => p.id !== "catcher").findIndex((p) => p.id === id) + 1} 款`);
 /** 這款 API 的額度算法（官方文件）：只有成功才算，依 MP3 長度（分鐘）計點；最長 240 分鐘。 */
 export const YT_AUDIO_COST: [number, number][] = [[30, 1], [60, 2], [90, 4], [120, 5], [150, 6], [180, 7], [210, 9], [240, 10]];
 export const ytAudioCost = (minutes: number) => (YT_AUDIO_COST.find(([max]) => minutes <= max) ?? [0, 10])[1];

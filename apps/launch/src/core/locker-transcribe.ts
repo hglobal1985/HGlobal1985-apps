@@ -697,7 +697,99 @@ async function askMp310(env: Env, db: D1Database, host: string, url: string): Pr
     return { ok: false, message: `連不上自動取得聲音的服務或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, status: 0, raw: "", calls: 1, kind: "service" };
   }
 }
-const askProvider = (env: Env, db: D1Database, cfg: YtAudioSettings, p: YtProvider, url: string, onProgress?: (pct: number) => Promise<void>) => (p.id === "mp310" ? askMp310(env, db, p.host, url) : askMp36(env, db, cfg, url, onProgress));
+/**
+ * ①-3 GAPI「YouTube Downloader — Video & MP3, One Ready File」（杜杜龍 2026-12-22 指定列為第 3 款）：
+ * GET /youtube?url=影片網址&format=mp3 → { media: [{ type: "audio", url, ext: "mp3" }] }。
+ * 對方規範：下載網址大約 1 分鐘內有效、不能續傳，過期回 410 要重新問（再扣 1 次）；404＝私人、已刪除或有年齡限制，不要重試；回錯誤不扣額度。
+ */
+async function askGapi(env: Env, db: D1Database, host: string, url: string): Promise<AskResult> {
+  const id = lockerYoutubeId({ kind: "link", url });
+  if (!id) return { ok: false, message: "看不出這個網址的 YouTube 影片編號", status: 0, raw: "", calls: 0, kind: "video" };
+  try {
+    const r = await audioFetcher(`https://${host}/youtube?url=${encodeURIComponent(`https://youtu.be/${id}`)}&format=mp3`, { headers: { "x-rapidapi-key": env.RAPIDAPI_KEY ?? "", "x-rapidapi-host": host }, signal: AbortSignal.timeout(120_000) });
+    const text = await r.text();
+    const raw = text.slice(0, 600);
+    await noteLimits(db, "gapi", r);
+    const bad = (message: string, kind: FailKind): AskResult => ({ ok: false, message, status: r.status, raw, calls: 0, kind });
+    if (r.status === 429) return bad("這款 API 的免費額度用完了", "quota");
+    if (r.status === 401 || (r.status === 403 && /subscribe|key/i.test(text))) return bad(`金鑰無效，或還沒在 RapidAPI 訂閱這個服務（${r.status}）`, "auth");
+    if (r.status === 404) return bad("這支影片是私人、已刪除或有年齡限制，對方拿不到（404）", "video");
+    let media: { type?: unknown; url?: unknown }[] = [];
+    try {
+      const j = JSON.parse(text) as { media?: typeof media } | null;
+      if (Array.isArray(j?.media)) media = j.media;
+    } catch {
+      media = [];
+    }
+    const link = r.ok ? media.find((m) => m?.type === "audio" && typeof m.url === "string" && m.url.startsWith("https://"))?.url : null;
+    if (typeof link === "string") return { ok: true, link, direct: null, status: r.status, raw, calls: 1 };
+    return bad(`這支影片沒辦法自動取得聲音（${r.status}：${text.replace(/\s+/g, " ").slice(0, 120)}）`, r.status === 400 ? "video" : "service");
+  } catch (e) {
+    return { ok: false, message: `連不上自動取得聲音的服務或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, status: 0, raw: "", calls: 0, kind: "service" };
+  }
+}
+/**
+ * ①-0 首選：繁星捕手（杜杜龍 2026-12-22 提供的自家服務）：POST /api/jobs { url, kind: "audio" } → 每 2 秒查一次進度 → GET /api/jobs/{id}/file（15 分鐘內可下載）。
+ * 金鑰只讀 env.CATCHER_API_KEY，等於頻道擁有者本人：這裡**只用取聲音**，不碰上傳 YouTube 的功能；錯誤訊息與紀錄裡也不可以出現金鑰。
+ */
+const CATCHER = "https://download.starry.phd";
+const catcherAuth = (env: Env) => ({ authorization: `Bearer ${env.CATCHER_API_KEY ?? ""}` });
+/** 最多等它做多久：加上後面的下載不可以超過背景工作的 15 分鐘。 */
+const CATCHER_WAIT_MS = 480_000;
+async function askCatcher(env: Env, db: D1Database, url: string, onProgress?: (pct: number) => Promise<void>): Promise<AskResult> {
+  const id = lockerYoutubeId({ kind: "link", url });
+  if (!id) return { ok: false, message: "看不出這個網址的 YouTube 影片編號", status: 0, raw: "", calls: 0, kind: "video" };
+  if (!env.CATCHER_API_KEY) return { ok: false, message: "還沒設定繁星捕手的金鑰（Cloudflare 後台的機密 CATCHER_API_KEY）", status: 0, raw: "", calls: 0, kind: "auth" };
+  type Job = { id?: string; status?: string; progress?: number; message?: string; error?: string; code?: string };
+  let status = 0;
+  let raw = "";
+  const call = async (path: string, body?: unknown): Promise<Job> => {
+    const r = await audioFetcher(CATCHER + path, { method: body ? "POST" : "GET", headers: { ...catcherAuth(env), "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(60_000) });
+    status = r.status;
+    raw = (await r.text()).slice(0, 600);
+    try {
+      return JSON.parse(raw) as Job;
+    } catch {
+      return {};
+    }
+  };
+  const bad = (message: string, kind: FailKind): AskResult => ({ ok: false, message, status, raw, calls: 0, kind });
+  let jobId = "";
+  try {
+    const t0 = Date.now();
+    let job = await call("/api/jobs", { url: `https://youtu.be/${id}`, kind: "audio" });
+    if (status === 429) {
+      // 排隊滿了：不是壞掉，休息 5 分鐘再來
+      await patchState(db, "catcher", { until: new Date(Date.now() + 300_000).toISOString(), why: "繁星捕手的排隊滿了" });
+      return bad("繁星捕手的排隊滿了，等一下再試", "quota");
+    }
+    if (status === 401 || status === 403) return bad(`繁星捕手的金鑰無效（${status}）`, "auth");
+    if (status >= 400 || typeof job.id !== "string" || !/^[\w-]+$/.test(job.id)) return bad(`繁星捕手沒辦法取得這支影片（${status}：${String(job.error ?? raw).slice(0, 120)}）`, status >= 500 || status < 400 ? "service" : "video");
+    jobId = job.id;
+    let miss = 0;
+    while (job.status !== "finished") {
+      if (job.status === "error" || job.status === "cancelled") return bad(`繁星捕手沒辦法取得這支影片（${String(job.error || job.message || "工作被取消").slice(0, 120)}）`, job.status === "error" ? "video" : "service");
+      if (Date.now() - t0 > CATCHER_WAIT_MS) {
+        await call(`/api/jobs/${jobId}/cancel`, {}).catch(() => undefined);
+        return bad("繁星捕手超過 8 分鐘還沒做好這支影片的聲音", "video");
+      }
+      await audioSleep(2000);
+      const next = await call(`/api/jobs/${jobId}`).catch(() => null);
+      // 偶爾一次連不上不算，連續 5 次才放棄
+      if (!next || status >= 400) {
+        if (++miss >= 5) return bad(`查不到繁星捕手的進度（${status}）`, "service");
+        continue;
+      }
+      miss = 0;
+      job = next;
+      await onProgress?.(Math.min(99, Math.max(0, Number(job.progress) || 0)));
+    }
+    return { ok: true, link: `${CATCHER}/api/jobs/${jobId}/file`, direct: null, status, raw, calls: 1 };
+  } catch (e) {
+    return bad(`連不上繁星捕手或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, "service");
+  }
+}
+const askProvider = (env: Env, db: D1Database, cfg: YtAudioSettings, p: YtProvider, url: string, onProgress?: (pct: number) => Promise<void>) => (p.id === "mp310" ? askMp310(env, db, p.host, url) : p.id === "gapi" ? askGapi(env, db, p.host, url) : p.id === "catcher" ? askCatcher(env, db, url, onProgress) : askMp36(env, db, cfg, url, onProgress));
 
 // ---------- 多款 API 接力（杜杜龍 2026-12-22）：每一款都停在免費額度，用完或拿不到就換下一款；全部用完就等，不空打 ----------
 /** 每一款的狀態（ui_settings 的 yt_audio_state）：until＝暫停到什麼時候、why＝原因、since＝這一期額度從什麼時候開始算（對方告訴我們的重置時間）、bad＝連續幾次服務有問題。 */
@@ -750,7 +842,7 @@ export async function providersNow(db: D1Database): Promise<ProviderNow[]> {
       const st = states[p.id];
       const used = await usedOf(db, p, st);
       if (st?.until && Date.parse(st.until) > Date.now()) return { p, used, until: st.until, why: st.why ?? "" };
-      if (used < p.free.limit) return { p, used, until: "", why: "" };
+      if (!p.free.limit || used < p.free.limit) return { p, used, until: "", why: "" };
       // 自己算已經到免費額度：每天的 1 小時後再看；每月的等到下個月 1 號（台灣時間）
       const [y, m] = twDay().split("-").map(Number) as [number, number];
       return { p, used, until: p.free.per === "day" ? new Date(Date.now() + 3600_000).toISOString() : new Date(Date.UTC(y, m, 1) - 8 * 3600_000).toISOString(), why: "免費額度用完了" };
@@ -839,7 +931,7 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
   let videoSaid = false;
   // 第 2 款的下載網址只能用一次（對方規範）：失敗要重新要一個新網址，不可以拿同一個再試；所以排兩輪，第一輪成功就不會走到第二輪
   let renew = false;
-  for (const { p, until, again } of picked(await providersNow(db), cfg).flatMap((x) => (ONE_TIME.has(x.p.id) ? [{ ...x, again: false }, { ...x, again: true }] : [{ ...x, again: false }]))) {
+  for (const { p, until, again } of picked(await providersNow(db), cfg).flatMap((x) => (RENEW.has(x.p.id) ? [{ ...x, again: false }, { ...x, again: true }] : [{ ...x, again: false }]))) {
     if (until || (again && !renew)) continue;
     renew = false;
     const t0 = Date.now();
@@ -849,9 +941,8 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
     if (ask.ok) {
       await o.say(40, "下載聲音檔");
       try {
-        // 使用者名稱只給 youtube-mp36（它的白名單規定），不傳給別家
         const end = Date.now() + DOWNLOAD_MS;
-        const got = ONE_TIME.has(p.id) ? await openOnce(ask.link!) : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db, ask.link!));
+        const got = await openLink(env, db, cfg, p, ask.link!, 5);
         if (!got.res?.body) message = `聲音檔下載失敗${/download failed/i.test(got.last) ? "：對方的伺服器說它自己也抓不到這支影片" : ""}（最後一次：${got.last || "沒有回應"}）${p.id === "mp36" && /^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`;
         else {
           const total = Number(got.res.headers.get("content-length") ?? 0);
@@ -881,7 +972,7 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
     await audioLog(db, { itemId: o.itemId, by: o.by, kind: "fetch", ok: false, note: message, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls, provider: p.id });
     if (kind === "video") videoSaid = true;
     else if (kind === "auth") await patchState(db, p.id, { until: new Date(Date.now() + 6 * 3600_000).toISOString(), why: "金鑰無效或還沒訂閱這款 API" });
-    else if (kind === "service" && ask.ok && ONE_TIME.has(p.id) && !again && Date.now() - t0 < 180_000) {
+    else if (kind === "service" && ask.ok && RENEW.has(p.id) && !again && Date.now() - t0 < 180_000) {
       renew = true; // 下載失敗：重新要一個新網址再試一次（多扣 1 次額度）；已經花很久的不再試，免得超過背景工作的 15 分鐘
       await audioSleep(5000);
     } else if (kind === "service") {
@@ -898,6 +989,11 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
 }
 /** 下載網址只能用一次的服務：youtube-mp310 的規範寫「downloadUrl 綁這次連線、只能用一次，要再下載就重新要一個」。 */
 const ONE_TIME = new Set<string>(["mp310"]);
+/** 下載失敗時重新要一個新網址再試一次的服務（下載網址只能用一次、或很快就過期）。 */
+const RENEW = new Set<string>(["mp310", "gapi"]);
+/** 照每一款的規範去連下載網址。RapidAPI 使用者名稱只給 youtube-mp36（它的白名單規定），不傳給別家。 */
+const openLink = async (env: Env, db: D1Database, cfg: YtAudioSettings, p: YtProvider, link: string, tries: number) =>
+  ONE_TIME.has(p.id) ? openOnce(link) : p.id === "catcher" ? openAudio(cfg, link, 2, { ...DL_HEADERS, ...catcherAuth(env) }) : p.id === "mp36" ? openAudio(cfg, link, Math.min(tries, cfg.retries), await dlHeaders(db, link)) : openAudio(cfg, link, 1);
 /** 只連一次、不重試（給 ONE_TIME 用）：直接用最底層的連線，因為 Cloudflare 內建的 fetch 會把這台主機當成壞掉，白白用掉唯一一次機會。 */
 async function openOnce(link: string): Promise<{ res: Response | null; last: string }> {
   try {
@@ -1056,8 +1152,8 @@ export async function downloadYoutubeAudio(env: Env, db: D1Database, url: string
 export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by: string, providerId = ""): Promise<YtAudioTest> {
   const cfg = (await loadConfig(db)).app.ytAudio;
   const t0 = Date.now();
-  if (!env.RAPIDAPI_KEY) return { ok: false, message: "還沒設定金鑰（Cloudflare 後台的機密 RAPIDAPI_KEY）", status: 0, ms: 0, raw: "", linkHost: "", download: "" };
   const p = YT_PROVIDERS.find((x) => x.id === (providerId || cfg.only)) ?? YT_PROVIDERS[0]!;
+  if (!env.RAPIDAPI_KEY && p.id !== "catcher") return { ok: false, message: "還沒設定金鑰（Cloudflare 後台的機密 RAPIDAPI_KEY）", status: 0, ms: 0, raw: "", linkHost: "", download: "" };
   const ask = await askProvider(env, db, cfg, p, url);
   let download = "";
   let linkHost = "";
@@ -1071,7 +1167,7 @@ export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by
         return "";
       }
     })();
-    const got = ONE_TIME.has(p.id) ? await openOnce(ask.link) : await openAudio(cfg, ask.link, Math.min(2, cfg.retries), await dlHeaders(db, ask.link));
+    const got = await openLink(env, db, cfg, p, ask.link, 2);
     const len = Number(got.res?.headers.get("content-length") ?? 0);
     download = got.res ? `${got.last}${len ? `，${(len / 1024 / 1024).toFixed(1)}MB` : ""}` : `連不上（${got.last || "沒有回應"}）`;
     await got.res?.body?.cancel().catch(() => undefined);
@@ -1080,7 +1176,7 @@ export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by
   const ms = Date.now() - t0;
   await audioLog(db, { by, kind: "test", ok, note: message, detail: `${ask.raw}${download ? `\n下載：${download}` : ""}`, ms, calls: ask.calls, provider: p.id });
   // 手動測試成功：如果它正在休息就馬上恢復接力（自己算的已經滿了、對方卻還給＝新的一期開始了，從現在重新算）
-  if (ok) await patchState(db, p.id, { until: "", why: "", bad: 0, ...((await usedOf(db, p, (await loadStates(db))[p.id])) >= p.free.limit ? { since: new Date().toISOString() } : {}) });
+  if (ok) await patchState(db, p.id, { until: "", why: "", bad: 0, ...((await usedOf(db, p, (await loadStates(db))[p.id])) >= (p.free.limit || Infinity) ? { since: new Date().toISOString() } : {}) });
   return { ok, message, status: ask.status, ms, raw: trimUrls(ask.raw), linkHost, download };
 }
 
