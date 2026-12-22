@@ -66,6 +66,8 @@ type Props = {
   variant?: "ig";
   /** ig 外觀：沒有留言時輸入框寫「新增對 XXX 的留言…」。 */
   target?: string;
+  /** ig 外觀：留言清單是不是捲在最頂端（面板用來判斷「再往下拉＝收起」）。 */
+  onAtTop?: (top: boolean) => void;
 };
 
 /** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
@@ -92,7 +94,7 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly, variant, target }: Props) {
+function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly, variant, target, onAtTop }: Props) {
   const listPath = board?.list ?? `/courses/${courseId}/comments`;
   const base = board?.base ?? "/comments";
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
@@ -288,6 +290,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
           base={base}
           focusId={focusId}
           target={target}
+          onAtTop={onAtTop}
           onSend={async () => {
             if (reply) return void ((await send(reply.text, reply.to.id)) && setReply(null));
             if (await send(text)) setText("");

@@ -1,4 +1,5 @@
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useKeyboardOwner } from "@/lib/keyboard";
 import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -167,6 +168,9 @@ function ChatRoom() {
       return n;
     });
   const input = useRef<ElementRef<typeof TextInput>>(null);
+  // 打字時鍵盤上方那一列由輸入列自己負責（杜杜龍 2026-12-22：全站浮動的「⌄ 收起鍵盤」會蓋住輸入框與送出鈕）；點空白處照樣可以收鍵盤。
+  const [typing, setTyping] = useState(false);
+  useKeyboardOwner(typing ? { inline: true } : null);
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const lastSeq = useRef(0);
   // 省力詢問（杜杜龍 2026-12-19，聊天擴充到 20 萬人、穩定第一）：最近 1 分鐘有人說話或在打字＝每 3 秒問一次；安靜下來＝每 10 秒問一次。
@@ -544,6 +548,8 @@ function ChatRoom() {
         <TextInput
           ref={input}
           accessibilityLabel="輸入訊息"
+          onFocus={() => setTyping(true)}
+          onBlur={() => setTyping(false)}
           value={text}
           onChangeText={(t) => ((lastActive.current = Date.now()), setText(t))}
           placeholder="輸入訊息"

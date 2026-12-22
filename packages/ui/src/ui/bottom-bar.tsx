@@ -40,6 +40,27 @@ const UI_ONLY = { dataSet: { uiOnly: "" } } as object;
  * 底部分頁列：放在根版面，所有頁面都會顯示，不會被推入的頁面蓋掉。
  * 登入中繼頁（/auth/*）與手機鍵盤開啟時隱藏。
  */
+/**
+ * 暫時把整條主選單收起來（杜杜龍 2026-12-22：短影音的 IG 式留言面板打開時蓋住主選單，最下面只剩 emoji 列＋輸入列；關閉後選單回來）。
+ * 呼叫的地方負責在關閉時還原（hideNavBar(false)）。
+ */
+let navSuppressed = false;
+const navSubs = new Set<(v: boolean) => void>();
+export function hideNavBar(v: boolean) {
+  if (navSuppressed === v) return;
+  navSuppressed = v;
+  navSubs.forEach((f) => f(v));
+}
+function useNavSuppressed() {
+  const [v, setV] = useState(navSuppressed);
+  useEffect(() => {
+    navSubs.add(setV);
+    setV(navSuppressed);
+    return () => void navSubs.delete(setV);
+  }, []);
+  return v;
+}
+
 export function BottomBar() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -78,7 +99,8 @@ export function BottomBar() {
   // 網頁（加到主畫面的 App）：選單下方若有沒被畫面蓋到的區塊，底色與選單同色，不會露出白色。
   const barBg = skin ? skin.bg : c.navBar;
   // 聊天室、好友、加好友頁（/chat/…）也一律顯示底部選單（杜杜龍 2026-12-18：和會員聊天打字的畫面，主選單不可隱藏）；輸入列在選單上面。
-  const hidden = pathname.startsWith("/auth") || keyboard;
+  const suppressed = useNavSuppressed();
+  const hidden = pathname.startsWith("/auth") || keyboard || suppressed;
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined" || hidden) return;
     const el = document.documentElement;

@@ -1,6 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardOpen, useKeyboardOwner } from "@/lib/keyboard";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import type { CourseComment } from "@/api/client";
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { centerTitle } from "@/features/format";
@@ -38,6 +40,7 @@ type Props = {
   base: string;
   focusId?: string;
   target?: string;
+  onAtTop?: (top: boolean) => void;
   onSend: () => Promise<void>;
   onReply: (cm: CourseComment) => void;
   onEdit: (cm: CourseComment) => void;
@@ -63,6 +66,13 @@ export function IgBoard(p: Props) {
   const [menu, setMenu] = useState<CourseComment | null>(null);
   const [sel, setSel] = useState<{ start: number; end: number } | null>(null);
   const { member } = useSession();
+  const insets = useSafeAreaInsets();
+  // 鍵盤上方那一列由這個面板自己負責（輸入列本來就貼在鍵盤正上方）：全站的「⌄ 收起鍵盤」浮動鈕不要出現，不然會蓋住輸入列與送出鈕（杜杜龍 2026-12-22 回報）。
+  useKeyboardOwner(p.readOnly ? null : { inline: true });
+  const kb = useKeyboardOpen();
+  // emoji 列：8 個依寬度平均分配，一定放進同一列（不吃至尊模式的字體放大）。
+  const winW = useWindowDimensions().width;
+  const emojiSize = Math.max(18, Math.min(26, Math.floor(((winW - 20) / 8) * 0.62)));
   const value = p.reply ? p.reply.text : p.text;
   const setValue = (v: string) => (p.reply ? p.setReply({ ...p.reply, text: v }) : p.setText(v));
   const insert = (e: string) => {
@@ -129,7 +139,7 @@ export function IgBoard(p: Props) {
           <Text style={s.emptySub}>開始對話。</Text>
         </View>
       ) : (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 8, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 8, gap: 16 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(e) => p.onAtTop?.(e.nativeEvent.contentOffset.y <= 1)}>
           {p.error ? <Text style={[s.meta, { textAlign: "center" }]}>{p.error}</Text> : null}
           {!p.loaded && !p.error ? <Text style={[s.meta, { textAlign: "center", paddingVertical: 24 }]}>讀取中…</Text> : null}
           {p.threads.map(({ top, replies }) => {
@@ -151,7 +161,7 @@ export function IgBoard(p: Props) {
         </ScrollView>
       )}
       {p.readOnly ? null : (
-        <View style={s.foot}>
+        <View style={[s.foot, { paddingBottom: 8 + (kb ? 0 : insets.bottom) }]}>
           {hints.length ? (
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 12 }}>
               {hints.map((n) => (
@@ -173,7 +183,9 @@ export function IgBoard(p: Props) {
           <View style={s.emojis}>
             {EMOJIS.map((e) => (
               <Pressable key={e} accessibilityRole="button" accessibilityLabel={`插入 ${e}`} onPress={() => insert(e)} hitSlop={4} style={s.emoji}>
-                <Text style={{ fontSize: 26, lineHeight: 32 }}>{e}</Text>
+                <Text {...({ dataSet: { uiOnly: "" } } as object)} style={{ fontSize: emojiSize, lineHeight: Math.round(emojiSize * 1.25) }}>
+                  {e}
+                </Text>
               </Pressable>
             ))}
           </View>
@@ -224,8 +236,8 @@ const s = StyleSheet.create({
   foot: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: IG.line, paddingTop: 6, paddingBottom: 8, gap: 6, backgroundColor: IG.bg },
   replyBar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14 },
   guest: { marginHorizontal: 12, height: 34, borderRadius: 17, paddingHorizontal: 14, backgroundColor: IG.field, color: IG.text, fontSize: 14 },
-  emojis: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 },
-  emoji: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  emojis: { flexDirection: "row", paddingHorizontal: 10 },
+  emoji: { flex: 1, minWidth: 0, height: 40, alignItems: "center", justifyContent: "center" },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12 },
   meIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: IG.field, alignItems: "center", justifyContent: "center" },
   field: { flex: 1, flexDirection: "row", alignItems: "center", minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: "#3A3D42", paddingLeft: 16, paddingRight: 6 },
