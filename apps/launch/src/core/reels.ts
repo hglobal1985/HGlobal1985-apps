@@ -472,8 +472,31 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
     .catch(() => [] as { id: string; title: string; slug: string; num: string; name: string }[]);
   const listPicks: ReelPick[] = lists.filter((l) => l.num && l.slug).map((l) => ({ kind: "list", key: l.id, title: l.title, sub: l.name ? `${l.name}的我的最愛` : "我的最愛", imageUrl: null, href: `/${l.num}/${l.slug}`, subscribed: false }));
   // 四張：系列、課程至少各一張，清單有就放一張，其餘隨機補。
+  // 四張要來自不同來源（杜杜龍 2026-12-22「四宮格都要來自四大來源，不同的系列、中心…」）：專區、系列、中心都不重複；湊不滿四張才依序放寬（先放寬專區、再放寬中心）。
+  const srcOf = new Map<string, { zone: string; series: string; center: string }>();
+  for (const n of seriesNames) { const c = seriesMap.get(n)!; srcOf.set(`series:${n}`, { zone: zoneKey(c) ?? "", series: n, center: c.hostUnit ?? "" }); }
+  for (const c of all) srcOf.set(`course:${c.id}`, { zone: zoneKey(c) ?? "", series: serOf(c), center: c.hostUnit ?? "" });
   const pool = shuffle([...seriesPicks.slice(1), ...coursePicks.slice(1), ...listPicks.slice(1)]);
-  const out = [seriesPicks[0], coursePicks[0], listPicks[0], ...pool].filter((x): x is ReelPick => !!x).slice(0, 4);
+  const order = [seriesPicks[0], coursePicks[0], listPicks[0], ...pool].filter((x): x is ReelPick => !!x);
+  const out: ReelPick[] = [];
+  for (const level of [3, 2, 1, 0]) {
+    const used = { zone: new Set<string>(), series: new Set<string>(), center: new Set<string>() };
+    const take = (p: ReelPick) => {
+      const a = srcOf.get(`${p.kind}:${p.key}`);
+      if (!a) return true; // 會員的我的最愛清單：不屬於任何專區、系列、中心
+      if (a.series && used.series.has(a.series)) return false;
+      if (level >= 2 && a.center && used.center.has(a.center)) return false;
+      if (level >= 3 && a.zone && used.zone.has(a.zone)) return false;
+      return true;
+    };
+    const mark = (p: ReelPick) => {
+      const a = srcOf.get(`${p.kind}:${p.key}`);
+      if (a) (a.zone && used.zone.add(a.zone), a.series && used.series.add(a.series), a.center && used.center.add(a.center));
+    };
+    out.length = 0;
+    for (const p of order) if (out.length < 4 && (level === 0 || take(p))) (out.push(p), mark(p));
+    if (out.length >= 4 || level === 0) break;
+  }
   if (me && out.length) {
     const keys = out.map((p) => (p.kind === "series" ? seriesSubKey(p.key) : p.kind === "course" ? courseSubKey(p.key) : ""));
     const subs = (await ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(keys.length)})`).bind(me, ...keys).all<{ k: string }>()).results;
@@ -519,7 +542,11 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
        ORDER BY RANDOM() LIMIT 40`,
     )
     .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null; center: string }>();
-  const edms = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1)).slice(0, 4 - out.length);
+  // 四格要來自不同中心（杜杜龍 2026-12-22）：課表那一格的中心也算；不同中心湊不滿才用同中心的補滿。
+  const inRange = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1));
+  const seen = new Set(sch ? [sch.k] : []);
+  const distinct = inRange.filter((r) => !seen.has(r.center_key) && (seen.add(r.center_key), true));
+  const edms = [...distinct, ...inRange.filter((r) => !distinct.includes(r))].slice(0, 4 - out.length);
   for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }
