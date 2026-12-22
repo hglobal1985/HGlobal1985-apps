@@ -15,6 +15,20 @@ install_deps() {
     echo "【自動安裝套件】套件安裝失敗，開工前請自己執行 npm install；若出現 Cannot find module 就是沒裝好，不可忽略。"
   fi
 }
+# 線上版本在不在 main 的歷史裡：0＝在、1＝確定不在、2＝查不到（沒有完整紀錄，不能下結論）。
+# 雲端環境只下載最近幾十筆提交（淺層複製），久沒部署的 App 查不到舊版本，以前直接報成「有人從沒合併的分支部署過」
+# （杜杜龍 2026-12-22：繳作業系統、點餐系統都是這樣誤報）。查不到時先補抓完整紀錄（約 3 秒，只試一次）再判斷。
+unshallow_tried=""
+in_main() {
+  git merge-base --is-ancestor "$1" origin/main 2>/dev/null && return 0
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] && [ -z "$unshallow_tried" ]; then
+    unshallow_tried=1
+    timeout 60 git fetch --unshallow --quiet origin main 2>/dev/null
+    git merge-base --is-ancestor "$1" origin/main 2>/dev/null && return 0
+  fi
+  [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = "true" ] && return 2
+  return 1
+}
 # 開工簡報（杜杜龍 2026-11-27：隨時換新對話、換 Claude 帳號都能接手，不重做、不撞到別人正在改的檔案）。
 # 只用 git 與公開網址（每個環境都有），任何一步失敗都略過，不影響開工。
 briefing() {
@@ -26,16 +40,25 @@ briefing() {
     name=${app%%|*}; url=${app#*|}
     sha=$(curl -s -m 5 "$url" 2>/dev/null | grep -o '"sha":"[0-9a-f]*"' | cut -d'"' -f4)
     if [ -n "$sha" ]; then
-      if git merge-base --is-ancestor "$sha" origin/main 2>/dev/null; then
-        behind=$(git rev-list --count "$sha"..origin/main 2>/dev/null)
-        echo "- $name 線上版本 ${sha:0:7}$( [ "$behind" != "0" ] && echo "（main 比線上新 $behind 個提交，還沒部署）")"
-      else
-        echo "- $name 線上版本 ${sha:0:7} 不在 main 的歷史裡：有人從沒合併的分支部署過，請先查清楚再部署！"
-      fi
+      in_main "$sha"
+      case $? in
+        0)
+          behind=$(git rev-list --count "$sha"..origin/main 2>/dev/null)
+          echo "- $name 線上版本 ${sha:0:7}$( [ "$behind" != "0" ] && echo "（main 比線上新 $behind 個提交，還沒部署）")"
+          ;;
+        1) echo "- $name 線上版本 ${sha:0:7} 不在 main 的歷史裡：有人從沒合併的分支部署過，請先查清楚再部署！" ;;
+        *) echo "- $name 線上版本 ${sha:0:7}（這個環境抓不到完整的提交紀錄，無法確認在不在 main 裡；不代表有問題，部署前先執行 git fetch --unshallow origin main）" ;;
+      esac
     fi
   done
   echo "- main 最近合併的工作（新到舊）："
-  git log origin/main --merges --first-parent -8 --format='  %cs %b' 2>/dev/null | grep -v '^  [0-9-]* *$'
+  # 現在合併都是「壓成一個提交」，標題就是工作內容；舊式合併的標題是英文分支名，工作內容在第一行說明。
+  # （以前只列舊式合併，2026-12-22 發現當天的合併一項都沒列出來。）
+  for h in $(git log origin/main --first-parent -8 --format='%h' 2>/dev/null); do
+    title=$(git log -1 --format=%s "$h")
+    case "$title" in "Merge "*) body=$(git log -1 --format=%b "$h" | head -1); [ -n "$body" ] && title=$body ;; esac
+    echo "  $(git log -1 --format=%cs "$h") $title"
+  done
   cutoff=$(date -d '3 days ago' +%s 2>/dev/null || echo 0)
   active=""
   for ref in $(git for-each-ref --sort=-committerdate --format='%(refname:short)' refs/remotes/origin 2>/dev/null | grep -v -E '^origin(/HEAD|/main)?$' | head -60); do
