@@ -413,8 +413,11 @@ export function ReelsScreen() {
           initialNumToRender={3}
           maxToRenderPerBatch={3}
           removeClippedSubviews={Platform.OS !== "web"}
-          renderItem={({ item: r, index }) =>
-            r.grid === "picks" ? (
+          renderItem={({ item: r, index }) => (
+            // 一次只能滑一篇（杜杜龍 2026-12-22 回報用力滑會一次跳好幾篇）：手機 App 靠 disableIntervalMomentum；
+            // 瀏覽器（網頁版）靠每一頁的 scroll-snap-stop: always——不管滑多大力，都會停在下一頁。
+            <View style={[{ height: pageH }, WEB_SNAP_ONE]}>
+            {r.grid === "picks" ? (
               <ReelPicksPage height={pageH} topPad={insets.top} />
             ) : r.grid === "promo" ? (
               <ReelPromoPage height={pageH} topPad={insets.top} />
@@ -451,8 +454,9 @@ export function ReelsScreen() {
                 onAbout={() => setAbout(r.item!)}
                 onFull={() => openFull(r.item!)}
               />
-            ) : null
-          }
+            ) : null}
+            </View>
+          )}
         />
       ) : null}
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
@@ -918,6 +922,9 @@ const shadow = {
   textShadowRadius: 3,
   textShadowOffset: { width: 0, height: 1 },
 };
+/** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
+const WEB_SNAP_ONE = (Platform.OS === "web" ? { scrollSnapAlign: "start", scrollSnapStop: "always" } : null) as object | null;
+
 const styles = StyleSheet.create({
   // 左上角 logo 和下方課程頭像一樣大、左邊切齊（杜杜龍 2026-12-22）。
   brand: { position: "absolute", left: space.md, zIndex: 5 },
