@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset } from "@/lib/home-reset";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
-import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY_BOX_NAME, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
@@ -332,7 +332,7 @@ export function ChatHome() {
           <>
             {/* 「全部」最上面固定是寰宇總部祕書（不能取消）；我就是秘書時多一列「秘書信箱」；總部傳給我本人的訊息照樣在「寰宇總部」那一列（杜杜龍 2026-12-22）。 */}
             {home.secretary ? <ConvRow v={home.secretary} onOpen={() => void openSecretary(home.secretary!)} /> : null}
-            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: "秘書信箱", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
+            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: CHAT_SECRETARY_BOX_NAME, avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
             {/* 「全部」＝真的全部（杜杜龍 2026-12-18）：留言、系統、LINE助理三個分類也像三個人一樣列在這裡（專屬人像頭像），點了直接切到那個分類。 */}
             {tab === "all"
               ? ROLE_ROWS.filter((r) => byTime || (filter === "unread" ? unreadOf(r.tab) > 0 : unreadOf(r.tab) === 0)).map((r) => (

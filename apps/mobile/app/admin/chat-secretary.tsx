@@ -63,7 +63,7 @@ export default function ChatSecretaryScreen() {
       <Card>
         <AppText style={{ fontWeight: "700" }}>說明</AppText>
         <AppText tone="muted">・每位會員的聊天頁「全部」最上面，固定有一列「{CHAT_SECRETARY_NAME}」，不能取消。</AppText>
-        <AppText tone="muted">・可以設定多位秘書，大家共用同一個秘書信箱：每位秘書聊天頁最上面那一列都是秘書信箱，看得到所有會員寫給秘書的訊息，誰都可以回。</AppText>
+        <AppText tone="muted">・可以設定多位秘書，大家共用同一個「寰宇總部廣播系統」：每位秘書聊天頁最上面都有這一列，看得到所有會員寫給秘書的訊息，誰都可以回。</AppText>
         <AppText tone="muted">・秘書彼此看得到每一則是哪一位秘書傳的（訊息上方的小字）；會員看到的名字一律是「{CHAT_SECRETARY_NAME}」，看不到是誰在回。</AppText>
         <AppText tone="muted">・會員寫給秘書時，每一位秘書都會收到推播。</AppText>
         <AppText tone="muted">・加人、拿掉之後，舊的對話紀錄全部保留。</AppText>

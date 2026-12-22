@@ -2,7 +2,7 @@
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatBroadcastPart, CHAT_BC_PARTS_MAX, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSearch, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
+import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_BOX_NAME, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatBroadcastPart, CHAT_BC_PARTS_MAX, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSearch, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
@@ -163,7 +163,7 @@ async function bcParts(ctx: Ctx, db: ReturnType<typeof chatDb>, s: NonNullable<C
 async function chatAs(ctx: Ctx) {
   const c = await chatCtx(ctx);
   const sec = ctx.url.searchParams.get("as") === "sec";
-  if (sec && (c.s.viewAs || !(await isSecretary(c.db, c.s.sub)))) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以看秘書信箱`);
+  if (sec && (c.s.viewAs || !(await isSecretary(c.db, c.s.sub)))) fail(403, "forbidden", `只有目前擔任「${CHAT_SECRETARY_NAME}」的會員可以看「${CHAT_SECRETARY_BOX_NAME}」`);
   return { ...c, sec, act: sec ? secretaryMe() : c.me };
 }
 /** 目前擔任秘書的會員本人（群發用）；其他人一律擋下。 */
@@ -395,7 +395,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, s, act, sec } = await chatAs(ctx);
       const b = await readJson<{ sub?: unknown }>(ctx.req);
       const peer = typeof b.sub === "string" ? b.sub : "";
-      if (!sec && peer === CHAT_SECRETARY && (await isSecretary(db, s.sub))) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
+      if (!sec && peer === CHAT_SECRETARY && (await isSecretary(db, s.sub))) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給總部的訊息在「${CHAT_SECRETARY_BOX_NAME}」`);
       // 從群發的推播點進來：對話可能還沒建立，先把還沒拿到的群發放進去（夥伴用自己身分發的，不是好友也打得開）。
       if (!sec && !s.viewAs) await bcSync(ctx, s.sub);
       // 用寰宇總部身分找還沒進過聊天的會員（搜尋名字找到的）：先放進聊天名錄才建立得了對話。
