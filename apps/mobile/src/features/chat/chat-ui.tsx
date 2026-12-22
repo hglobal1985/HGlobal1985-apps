@@ -35,8 +35,8 @@ export const CHAT_COLOR = { green: "#06C755", room: "#8CABD9", mine: "#8DE055", 
 export function useChatColors() {
   const dark = useTheme().scheme === "dark";
   return dark
-    ? { dark, room: "#161618", mine: "#9BE38F", mineInk: "#111111", theirs: "#2B2B2E", ink: "#FFFFFF", meta: "#8E8E93", bar: "#1C1C1E", field: "#2C2C2E", hint: "#7C7C80", link: "#7DB4FF", chip: "rgba(255,255,255,0.14)", card: "#2B2B2E", cardSub: "#A0A0A5" }
-    : { dark, room: CHAT_COLOR.room, mine: CHAT_COLOR.mine, mineInk: "#111111", theirs: "#FFFFFF", ink: "#111111", meta: CHAT_COLOR.meta, bar: "#FFFFFF", field: "#F1F3F5", hint: "#9AA0A6", link: "#1155CC", chip: "rgba(0,0,0,0.22)", card: "#FFFFFF", cardSub: "#6B7280" };
+    ? { dark, room: "#161618", mine: "#9BE38F", mineInk: "#111111", theirs: "#2B2B2E", ink: "#FFFFFF", meta: "#8E8E93", bar: "#1C1C1E", field: "#2C2C2E", hint: "#7C7C80", link: "#7DB4FF", chip: "rgba(255,255,255,0.14)", unreadBar: "rgba(255,255,255,0.2)", card: "#2B2B2E", cardSub: "#A0A0A5" }
+    : { dark, room: CHAT_COLOR.room, mine: CHAT_COLOR.mine, mineInk: "#111111", theirs: "#FFFFFF", ink: "#111111", meta: CHAT_COLOR.meta, bar: "#FFFFFF", field: "#F1F3F5", hint: "#9AA0A6", link: "#1155CC", chip: "rgba(0,0,0,0.22)", unreadBar: "rgba(26,48,96,0.42)", card: "#FFFFFF", cardSub: "#6B7280" };
 }
 
 /** 圓形頭像；沒有照片顯示名字第一個字。 */
@@ -122,13 +122,40 @@ export function listTimeLabel(iso: string, now = new Date()): string {
   if (sameDay(d, new Date(now.getTime() - 86_400_000))) return "昨天";
   return d.getFullYear() === now.getFullYear() ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
-/** 聊天室裡的日期分隔：今天、昨天、12/18（五）。 */
+/** 聊天室裡的日期分隔（杜杜龍 2026-12-22：照 LINE）：今天、昨天、11月19日週四；不是今年的前面加年份。照使用者當地時間。 */
 export function dayLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
   if (sameDay(d, now)) return "今天";
   if (sameDay(d, new Date(now.getTime() - 86_400_000))) return "昨天";
-  const md = `${d.getMonth() + 1}/${d.getDate()}（${"日一二三四五六"[d.getDay()]}）`;
-  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}/${md}`;
+  const md = `${d.getMonth() + 1}月${d.getDate()}日週${"日一二三四五六"[d.getDay()]}`;
+  return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+/**
+ * 聊天室的日期分隔膠囊（杜杜龍 2026-12-22：照 LINE 的樣子，全站聊天畫面共用這一個，不要各寫各的）：
+ * 置中的圓角膠囊、比背景深一階的半透明底、白字。
+ */
+export function DayChip({ at }: { at: string }) {
+  const cc = useChatColors();
+  return (
+    <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 16, backgroundColor: cc.chip }}>
+      <Text style={{ color: "#FFFFFF", fontSize: 13, lineHeight: 18 }}>{dayLabel(at)}</Text>
+    </View>
+  );
+}
+/**
+ * 「以下為尚未閱讀的訊息」分隔列（杜杜龍 2026-12-22：照 LINE）：進聊天室時放在第一則還沒讀的訊息上面。
+ * 幾乎滿版的圓角長條、比日期膠囊再深一階、左邊白色標籤圖示、白字置中。
+ */
+export function UnreadDivider({ onLayout }: { onLayout?: (e: import("react-native").LayoutChangeEvent) => void }) {
+  const cc = useChatColors();
+  return (
+    <View onLayout={onLayout} accessibilityRole="text" accessibilityLabel="以下為尚未閱讀的訊息" style={{ marginHorizontal: 10, marginTop: 12, marginBottom: 2, height: 34, borderRadius: 17, backgroundColor: cc.unreadBar, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
+      <View style={{ position: "absolute", left: 14, transform: [{ rotate: "135deg" }] }}>
+        <Icon name="pricetag" size={15} color="#FFFFFF" />
+      </View>
+      <Text style={{ color: "#FFFFFF", fontSize: 14, lineHeight: 20 }}>以下為尚未閱讀的訊息</Text>
+    </View>
+  );
 }
 export const dayKey = (iso: string) => {
   const d = new Date(iso);

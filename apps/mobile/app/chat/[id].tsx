@@ -9,7 +9,7 @@ import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
 import { CHAT_FILE_ACCEPT, ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
-import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "@/features/chat/chat-ui";
+import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, DayChip, UnreadDivider, useChatColors, useChatFont } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { uploadLockerFiles } from "@/features/locker/locker-upload";
@@ -191,6 +191,8 @@ function ChatRoom() {
   const want = useRef<number | null>(Number(seqParam) || null);
   const msgsRef = useRef<ChatMsg[]>([]);
   const { place, go } = useRowScroll(scroller as never);
+  // 「以下為尚未閱讀的訊息」分隔列（杜杜龍 2026-12-22，照 LINE）：進來時第一則還沒讀的訊息；這次進來期間固定在那裡，下次進來重新算。
+  const [unreadSeq, setUnreadSeq] = useState<number | null>(null);
   const merge = (list: ChatMsg[]) =>
     setMsgs((old) => {
       msgsRef.current = old;
@@ -209,15 +211,36 @@ function ChatRoom() {
     let alive = true;
     setRoom(null);
     setMsgs([]);
+    setUnreadSeq(null);
     lastSeq.current = 0;
     api<ChatRoom>("GET", `${path}?${[lookingNow() ? "seen=1" : "", q].filter(Boolean).join("&")}`)
-      .then((r) => {
+      .then(async (r) => {
         if (!alive) return;
+        // 進來之前有 N 則未讀＝對方最後傳的 N 則：分隔列放在其中第一則上面。這一頁（40 則）放不下就把中間的一次讀進來。
+        const need = r.unreadWas ?? 0;
+        let list = r.msgs;
+        let moreNow = r.more;
+        if (need > list.filter((m) => !m.mine).length && r.more && list.length) {
+          try {
+            const older = await api<ChatRoom>("GET", `${path}?before=${list[0]!.seq}&from=${Math.max(1, list[0]!.seq - (need - list.length) - 5)}${q ? `&${q}` : ""}`);
+            list = [...older.msgs, ...list];
+            moreNow = older.more;
+          } catch {
+            // 讀不到就照這一頁有的放
+          }
+          if (!alive) return;
+        }
+        let first: number | null = null;
+        for (let i = list.length - 1, n = 0; i >= 0 && n < need; i--) if (!list[i]!.mine) (n++, (first = list[i]!.seq));
+        setUnreadSeq(first);
         setRoom(r);
-        setMore(r.more);
+        setMore(moreNow);
         setPeerRead(r.peerRead);
-        merge(r.msgs);
-        if (!want.current) toEnd();
+        merge(list);
+        if (want.current) return;
+        // 進聊天室的定位（杜杜龍 2026-12-22）：「寰宇總部」永遠停在最新一則；其他聊天停在未讀分隔列，沒有未讀才停在最新一則。
+        if (first != null && r.peer.sub !== CHAT_SECRETARY) (stick.current = false), go("unread", 10, { top: 8, animated: false });
+        else toEnd();
       })
       .catch((e: Error) => alive && setError(e.message));
     return () => {
@@ -527,11 +550,8 @@ function ChatRoom() {
             const newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
             return (
               <Fragment key={m.seq}>
-                {newDay ? (
-                  <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
-                    <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{dayLabel(m.at)}</Text>
-                  </View>
-                ) : null}
+                {m.seq === unreadSeq && !finding ? <UnreadDivider onLayout={place("unread")} /> : null}
+                {newDay ? <DayChip at={m.at} /> : null}
                 <Bubble onLayout={place(m.seq)} q={finding ? settled : undefined} cur={finding && curHit && curHit.seq === m.seq ? curHit.n : undefined} onMenu={finding || sel || m.recalled ? undefined : (e) => setAct({ m, y: e.nativeEvent.pageY })} onShare={finding ? undefined : () => startShare(m.seq)} sel={sel ? sel.has(m.seq) : undefined} onToggle={() => toggleSel(m.seq)} onQuote={(s2) => void jump(s2)} m={m} read={m.seq <= peerRead} peerName={room.peer.name} peerSub={room.peer.sub} peerAvatar={room.peer.avatarUrl} peerBadge={room.peerBadge} showAvatar={newDay || !prev || prev.mine !== m.mine} secretary={peerIsSec} onView={setView} />
               </Fragment>
             );
