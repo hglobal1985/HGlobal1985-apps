@@ -865,7 +865,7 @@ function ReelPage(p: {
         </>
       ) : null}
       <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
-        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列最下面的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
         {cue && !st.wide ? (
           <View pointerEvents="none" style={styles.ccWrap}>
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
@@ -873,13 +873,8 @@ function ReelPage(p: {
         ) : null}
         {/* 橫拿手機：右邊一整欄（資訊在上、看完整版接著、按鈕一排在最下面）；直拿：各自疊在影片上。 */}
         <View pointerEvents="box-none" style={st.split ? [styles.panel, { width: st.split }] : StyleSheet.absoluteFill}>
-        {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
+        {/* 右側按鈕（由上往下）：讚、留言、分享、加到我的清單、字幕、音量（最下面）。 */}
         <View style={st.split ? styles.sideRow : styles.sideCol}>
-          {canPlay ? (
-            <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
-              <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
-            </SideBtn>
-          ) : null}
           <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
             <ThumbIcon on={it.liked} />
           </SideBtn>
@@ -898,6 +893,12 @@ function ReelPage(p: {
               <CcIcon on={p.ccOn && hasCc} size={32} />
             </View>
           </SideBtn>
+          {/* 音量開關放在最下面最後一個（杜杜龍 2026-12-22）。 */}
+          {canPlay ? (
+            <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
+              <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
+            </SideBtn>
+          ) : null}
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
         <View style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
