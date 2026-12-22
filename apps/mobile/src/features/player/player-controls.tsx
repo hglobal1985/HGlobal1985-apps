@@ -28,6 +28,7 @@ export function PlayerControls() {
       position={s.position - start}
       total={total}
       rate={s.rate}
+      live={s.live}
       onToggle={() => engine.toggle()}
       onSeek={(v) => engine.seek(start + v)}
       onRate={() => (trackFeature("player_speed"), engine.cycleRate())}

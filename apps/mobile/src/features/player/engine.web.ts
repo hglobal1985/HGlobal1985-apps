@@ -748,6 +748,8 @@ let ytLiveLoad = -1; // 這一次載入（loadId）偵測到是直播
 let ytLiveDone = -1; // 這一次載入已經跳到直播最新位置
 function ytLiveEdge(info: { videoData?: { isLive?: boolean; video_id?: string }; progressState?: { seekableEnd?: number; isAtLiveHead?: boolean }; currentTime?: number }) {
   if (info.videoData) ytLiveLoad = info.videoData.isLive ? snap.loadId : ytLiveLoad === snap.loadId ? -1 : ytLiveLoad;
+  // 時間軸改顯示「直播中」（杜杜龍 2026-12-22：直播的時間長度會一直變，顯示出來會誤導）；直播結束變一般影片就恢復。
+  if (info.videoData && snap.live !== (ytLiveLoad === snap.loadId)) emit({ live: ytLiveLoad === snap.loadId });
   if (ytLiveLoad !== snap.loadId || ytLiveDone === snap.loadId) return;
   const ps = info.progressState;
   const edge = ps?.seekableEnd ?? 0;
@@ -934,7 +936,7 @@ export const engine = {
     if (audio) audio.preload = "auto";
     endedFlag = false;
     intent = false; // 等真的開始播放（play 事件）才算「想播放」
-    emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1 });
+    emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1, live: false });
     if (t.mode !== "youtube") {
       // 雙軌（聲音由 <audio> 播、畫面跟著）：Mux 一律；裝到主畫面的 App 連一般影片檔（上傳的附件影片）也用，
       // 縮小 App 時瀏覽器會暫停 <video>，但 <audio> 可以在背景繼續播（杜杜龍 2026-12-21：主畫面 App 不再自動開浮動視窗後，縮小就暫停）。

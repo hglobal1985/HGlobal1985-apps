@@ -60,9 +60,11 @@ export type Snapshot = {
   rate: number;
   /** 每次真正載入一支影片就加 1：用來分辨「這一次載入」，避免舊的非同步回呼、舊的 iframe 訊息影響新的一堂。 */
   loadId: number;
+  /** 這一支是正在進行中的 YouTube 直播（杜杜龍 2026-12-22：時間軸不顯示長度，改顯示「直播中」）。 */
+  live: boolean;
 };
 
-export const EMPTY: Snapshot = { track: null, playing: false, position: 0, duration: 0, loading: false, error: null, segmentEnded: false, slotKey: null, collapsed: false, artworkUrl: null, hintAt: 0, switching: false, rate: 1, loadId: 0 };
+export const EMPTY: Snapshot = { track: null, playing: false, position: 0, duration: 0, loading: false, error: null, segmentEnded: false, slotKey: null, collapsed: false, artworkUrl: null, hintAt: 0, switching: false, rate: 1, loadId: 0, live: false };
 
 // 倍數檔位、時間文字：搬到共用元件 features/player/time-format.ts（杜杜龍 2026-11-27，與繳作業系統共用播放控制列）。
 export { RATES, nextRate, rateText, remainingText, formatClock } from "@/features/player/time-format";

@@ -132,7 +132,7 @@ export const engine = {
       bind(player);
     } else player.replace(src);
     player.playbackRate = userRate;
-    emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1 });
+    emit({ rate: userRate, track: t, playing: false, position: segmentOf(t).start, duration: 0, loading: true, error: null, segmentEnded: false, collapsed: consumeKeepMini(), artworkUrl: t.artwork, loadId: snap.loadId + 1, live: false });
     const begin = resumeOf(t); // 續播記憶：有上次的位置就從那裡接著播
     if (begin) player.currentTime = begin;
     player.play();
