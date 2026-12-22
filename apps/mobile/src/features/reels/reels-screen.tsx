@@ -704,13 +704,13 @@ function ReelPage(p: {
               {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
             </View>
             <View style={{ flexShrink: 1, minWidth: 0 }}>
+              {/* 頭像右邊一律只放兩行：系列名稱＋觀看次數（杜杜龍 2026-12-22）；沒有系列時第一行用課程名稱。 */}
               <Text numberOfLines={1} style={styles.name}>
                 {it.seriesTitle || it.courseTitle}
               </Text>
-              {/* 第二行：課程名稱（和系列名稱不同時）＋觀看次數（＝課程封面的點閱數；杜杜龍 2026-12-22）。 */}
-              {(it.seriesTitle && it.seriesTitle !== it.courseTitle) || it.views > 0 ? (
+              {it.views > 0 ? (
                 <Text numberOfLines={1} style={styles.course}>
-                  {[it.seriesTitle && it.seriesTitle !== it.courseTitle ? it.courseTitle : "", it.views > 0 ? `${countText(it.views)} 次觀看` : ""].filter(Boolean).join("・")}
+                  {`${countText(it.views)} 次觀看`}
                 </Text>
               ) : null}
             </View>
@@ -719,8 +719,9 @@ function ReelPage(p: {
             </Pressable>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`看說明：${it.title}`} onPress={p.onAbout} hitSlop={4}>
-            <Text numberOfLines={1} style={styles.caption}>
-              {it.title}
+            {/* 頭像下方：課程名稱 – 教材名稱（杜杜龍 2026-12-22）；沒有系列（課程名稱已在頭像右邊）或兩者相同時只寫教材名稱。最多兩行。 */}
+            <Text numberOfLines={2} style={styles.caption}>
+              {it.seriesTitle && it.courseTitle && it.courseTitle !== it.title ? `${it.courseTitle} – ${it.title}` : it.title}
               {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
             </Text>
           </Pressable>
