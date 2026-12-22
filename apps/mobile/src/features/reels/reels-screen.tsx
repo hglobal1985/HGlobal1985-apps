@@ -31,6 +31,7 @@ import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallb
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
+import { BrandCover } from "@/ui/brand-cover";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
@@ -516,7 +517,10 @@ function ReelPage(p: {
       {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
       <View style={styles.info}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <View style={styles.avatar}>{avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={20} />}</View>
+          <View style={styles.avatar}>
+            {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
+            {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
+          </View>
           <View style={{ flexShrink: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={styles.name}>
               {it.seriesTitle || it.courseTitle}

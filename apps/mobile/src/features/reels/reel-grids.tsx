@@ -9,6 +9,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { centerTitle } from "@/features/format";
+import { textScale } from "@/lib/text-scale";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type ReelEdmCard, type ReelPick } from "@/api/client";
 import { EdmLightbox } from "@/features/courses/lightbox";
@@ -116,7 +117,7 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
                     <View
                       style={{
                         width: "100%",
-                        height: Math.max(48, Math.min(cellW(w), rowH - PICK_TEXT_H)),
+                        height: Math.max(48, Math.min(cellW(w), rowH - pickTextH())),
                         backgroundColor: "#2a2a2a",
                         alignItems: "center",
                         justifyContent: "center",
@@ -125,20 +126,17 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
                       {p.imageUrl ? <Image source={{ uri: resolveUrl(p.imageUrl) }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : p.kind === "list" ? <Ionicons name="list" size={44} color={DIM} /> : <ThumbFallback size={48} />}
                     </View>
                     <View style={{ padding: space.sm, gap: 2 }}>
-                      <AppText
-                        numberOfLines={2}
-                        style={{
-                          color: WHITE,
-                          fontSize: 15,
-                          lineHeight: 19,
-                          fontWeight: "700",
-                        }}
-                      >
-                        {p.title}
-                      </AppText>
-                      <AppText numberOfLines={1} style={{ color: DIM, fontSize: 12, lineHeight: 16 }}>
-                        {p.sub}
-                      </AppText>
+                      {/* 標題區一律固定兩行高（杜杜龍 2026-12-22：不論字數，訂閱鈕位置才會每張一致），超過兩行用…。高度＝實際行高×2（至尊模式字放大時跟著變）。 */}
+                      <View style={{ height: lineH(19) * 2, justifyContent: "flex-start" }}>
+                        <AppText numberOfLines={2} style={{ color: WHITE, fontSize: 15, lineHeight: 19, fontWeight: "700" }}>
+                          {p.title}
+                        </AppText>
+                      </View>
+                      <View style={{ height: lineH(16) }}>
+                        <AppText numberOfLines={1} style={{ color: DIM, fontSize: 12, lineHeight: 16 }}>
+                          {p.sub}
+                        </AppText>
+                      </View>
                     </View>
                   </Pressable>
                   <View
@@ -178,9 +176,11 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
   );
 }
 /** 推薦卡圖片以外的高度：兩行標題＋一行副標＋訂閱鈕＋留白。 */
-const PICK_TEXT_H = 38 + 16 + 4 + space.sm * 2 + 36 + space.sm;
+const pickTextH = () => lineH(19) * 2 + lineH(16) + 2 + space.sm * 2 + 36 + space.sm;
 /** EDM 卡圖片以外的高度：中心名稱＋標題兩行。 */
-const EDM_TEXT_H = 40;
+const edmTextH = () => lineH(18) + lineH(16) + 4;
+/** 文字實際行高（全站字體倍數、至尊模式放大後；和 lib/global-scale.ts 同一個倍數）。 */
+const lineH = (lh: number) => Math.round(lh * textScale());
 
 export function ReelEdmPage({ height, topPad }: { height: number; topPad: number }) {
   const { member } = useSession();
@@ -209,7 +209,7 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                     <View
                       style={{
                         width: "100%",
-                        height: Math.max(60, Math.min((cellW(w) * 4) / 3, rowH - EDM_TEXT_H)),
+                        height: Math.max(60, Math.min((cellW(w) * 4) / 3, rowH - edmTextH())),
                         backgroundColor: "#2a2a2a",
                       }}
                     >
@@ -239,12 +239,7 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                       ) : null}
                     </View>
                     {/* 下方：來自哪個中心（和課表一樣）＋活動名稱。 */}
-                    <View
-                      style={{
-                        paddingHorizontal: space.xs,
-                        paddingVertical: 2,
-                      }}
-                    >
+                    <View style={{ paddingHorizontal: space.xs, paddingVertical: 2, height: edmTextH(), overflow: "hidden" }}>
                       <AppText
                         numberOfLines={1}
                         style={{

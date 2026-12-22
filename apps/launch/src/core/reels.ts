@@ -15,7 +15,7 @@ import { centerKey } from "../central.ts";
 import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
-import { muxClipUrl } from "../mux.ts";
+import { muxClipUrl, muxThumbUrl } from "../mux.ts";
 import type { CaptionCue } from "../contract/transcribe.ts";
 import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey, VIEW_BASE } from "./course-admin.ts";
@@ -108,7 +108,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     const c = courses.get(id)!;
     return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
-  const [likes, mine, cmts, subs, titles, descs, views] = await Promise.all([
+  const [likes, mine, cmts, subs, titles, descs, views, firsts] = await Promise.all([
     // 讚數＝會員的讚＋訪客的讚（杜杜龍 2026-12-22：訪客也可以按讚，只累計人數）。
     ctx.db.prepare(`SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes WHERE lesson_id IN (${marks(ids.length)})) GROUP BY id`).bind(...ids, ...ids).all<{ id: string; n: number }>().then((r) => r.results),
     me ? ctx.db.prepare(`SELECT lesson_id AS id FROM lesson_likes WHERE member_sub = ? AND lesson_id IN (${marks(ids.length)})`).bind(me, ...ids).all<{ id: string }>().then((r) => r.results) : [],
@@ -117,7 +117,26 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     seriesNames.length ? ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>().then((r) => r.results).catch(() => [] as { series: string; title: string }[]) : [],
     ctx.db.prepare(`SELECT id, COALESCE(description, '') AS d FROM courses WHERE id IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; d: string }>().then((r) => r.results),
     ctx.db.prepare(`SELECT key AS id, total AS n FROM page_views WHERE kind = 'course' AND key IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; n: number }>().then((r) => r.results).catch(() => [] as { id: string; n: number }[]),
+    // 頭像最後一層備援：這門課第一支影片（依教材順序）的縮圖。
+    ctx.db
+      .prepare(
+        `SELECT l.course_id AS c, l.media_type AS t, l.media_ref AS ref, l.start_seconds AS st, l.cover_key, l.poster_key, l.frame_key, COALESCE(l.art_version, 0) AS v FROM lessons l
+         WHERE l.course_id IN (${marks(cids.length)}) AND l.media_type IN ('youtube', 'mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.is_full = 0
+           AND l.position = (SELECT MIN(x.position) FROM lessons x WHERE x.course_id = l.course_id AND x.media_type IN ('youtube', 'mux') AND x.media_ref IS NOT NULL AND x.media_ref <> '' AND x.is_full = 0)`,
+      )
+      .bind(...cids)
+      .all<{ c: string; t: string; ref: string; st: number | null; cover_key: string | null; poster_key: string | null; frame_key: string | null; v: number }>()
+      .then((r) => r.results)
+      .catch(() => []),
   ]);
+  const firstThumb = new Map<string, string>();
+  await Promise.all(
+    firsts.map(async (f) => {
+      if (firstThumb.has(f.c)) return;
+      const u = f.poster_key ? pubUrl(f.poster_key, f.v) : f.cover_key ? pubUrl(f.cover_key, f.v) : f.frame_key ? pubUrl(f.frame_key, 0) : f.t === "youtube" ? ytPoster(f.ref) : await muxThumbUrl(ctx.env, f.ref, (f.st ?? 0) + 20).catch(() => null);
+      if (u) firstThumb.set(f.c, u);
+    }),
+  );
   const viewN = new Map(views.map((x) => [x.id, x.n]));
   const likeN = new Map(likes.map((x) => [x.id, x.n]));
   const liked = new Set(mine.map((x) => x.id));
@@ -145,7 +164,8 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       courseTitle: c.title,
       series,
       seriesTitle: series ? titleOf.get(series) ?? series : "",
-      avatarUrl: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl || null,
+      avatarUrl: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl || (c.brand ? null : firstThumb.get(c.id) ?? null),
+      avatarBrand: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl ? null : c.brand ?? null,
       posterUrl: own || (l.media_type === "youtube" ? ytPoster(l.media_ref) : null) || c.edmUrl || c.coverUrl || null,
       description: (c.subtitle ? `${c.subtitle}\n` : "") + (descOf.get(c.id) ?? ""),
       date: dateOf(l, c),

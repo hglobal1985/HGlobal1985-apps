@@ -3,6 +3,7 @@
  * 首頁＝IG Reels 式直式短影音：一次一支、往上滑看下一支；每支＝某堂課程影片中間隨機截一段（預設 60 秒）無限重播。
  * 來源只取四個專區（寰宇課程、寰宇教育中心、安麗官方資源、安麗品牌館）裡的課程與教材（未來新增的自動包含）；純聲音不放。
  */
+import type { BrandCover } from "./media-misc.ts";
 import { DEFAULT_SPACE_SETTINGS, SPACE_SETTING_DEFS, type SpaceSettings } from "./space.ts";
 
 /** 一支短影音（＝一堂有影片的教材）。 */
@@ -17,8 +18,13 @@ export type ReelItem = {
   series: string;
   /** 系列顯示名稱（系列設定的標題；沒有＝series）。 */
   seriesTitle: string;
-  /** 左下角圓形頭像＝課程封面圖（沒有＝系列封面、EDM；再沒有＝App 圖示）。 */
+  /**
+   * 左下角圓形頭像（杜杜龍 2026-12-22 順序）：課程封面→系列封面→課程 EDM→系列 EDM→（品牌 logo，見 avatarBrand）→這門課第一支影片的縮圖；
+   * 都沒有＝App 圖示。
+   */
   avatarUrl: string | null;
+  /** 前四種都沒有、課程有品牌時：用品牌 logo（BrandCover 縮小、圓形內完整顯示）；這時 avatarUrl＝null。 */
+  avatarBrand: BrandCover | null;
   /** 不能試看時顯示的靜止封面（教材封面＞YouTube 縮圖＞課程 EDM）。 */
   posterUrl: string | null;
   /** 說明（課程簡介；上拉選單顯示完整說明）。 */
