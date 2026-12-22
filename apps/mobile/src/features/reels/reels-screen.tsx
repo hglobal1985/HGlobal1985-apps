@@ -151,6 +151,25 @@ export function ReelsScreen() {
    */
   const bgAudio = useReelBgAudio();
   const hold = otherPlaying || (!live && (muted || !bgAudio));
+  /**
+   * 離開很久再回來（杜杜龍 2026-12-22：離開 10 分鐘以上再回短影音會卡住不播、要重進一次）：瀏覽器會把背景的影片連線與緩衝收走，
+   * 播放器以為還在播其實停住了。離開超過 60 秒再回來＝畫面上這一支的播放器整個重建（wake +1），這一段從頭播；
+   * 離開超過 4 小時（Mux 試看網址 6 小時到期）＝整串重新推薦。
+   */
+  const awayAt = useRef(0);
+  const [wake, setWake] = useState(0);
+  const [stale, setStale] = useState(0);
+  useEffect(() => {
+    if (!live) {
+      // 有聲音在背景繼續播（設定打開「離開後繼續播放聲音」）＝播放器一直在動，回來不用重建。
+      awayAt.current = muted || !bgAudio ? Date.now() : 0;
+      return;
+    }
+    const gone = awayAt.current ? Date.now() - awayAt.current : 0;
+    awayAt.current = 0;
+    if (gone > 4 * 3600_000) setStale((n) => n + 1);
+    else if (gone > 60_000) setWake((n) => n + 1);
+  }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
@@ -250,9 +269,21 @@ export function ReelsScreen() {
           }
           if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
+        // 秒開（杜杜龍 2026-12-22：關掉 App 再打開，瓢蟲要等約 3 秒）：上次還沒看的幾支先放上去馬上播，新的一批回來接在後面。
+        const saved = reset && !first && !params.reel && !params.lesson && !params.rp && !params.c ? readSnap(member?.sub ?? "") : null;
+        const snap = saved?.items ?? null;
+        const snapAt = saved?.at ?? 0;
+        if (snap && my === gen.current) {
+          for (const it of snap) seenRound.current.add(it.id);
+          for (const it of snap) fetchedAt.set(it.id, snapAt);
+          setList(snap.map((it) => ({ item: it, key: `s-${it.id}` })));
+          setLoading(false);
+          markFirstFeed();
+        }
         // 第一批：用開站時就先發出去的那一個請求（不用等畫面準備好才開始抓，杜杜龍 2026-12-22）。
         const pre = reset && !first ? takeEarlyFeed() : null;
         const r = (pre && (await pre.catch(() => null))) || (await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`));
+        for (const it of first ? [first, ...r.items] : r.items) fetchedAt.set(it.id, Date.now());
         if (my !== gen.current) return;
         setGrid({ edm: r.edmEvery ?? 8, picks: r.picksEvery ?? 16, promo: r.promoEvery ?? 0 });
         const fresh: { item: ReelItem; key: string }[] = [];
@@ -270,7 +301,7 @@ export function ReelsScreen() {
           seenRound.current = new Set();
         }
         const marked = member ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
-        setList((x) => (reset ? marked : [...x, ...marked]));
+        setList((x) => (reset && !snap ? marked : [...x, ...marked]));
         setError(null);
         markFirstFeed();
       } catch (e) {
@@ -292,6 +323,12 @@ export function ReelsScreen() {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [member?.sub, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!stale) return;
+    setActive(0);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    void loadMore(true);
+  }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
     () =>
@@ -305,6 +342,11 @@ export function ReelsScreen() {
   // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
   const rows = useMemo(() => buildRows(list, grid.edm, grid.picks, member ? 0 : grid.promo), [list, grid, member]);
   const cur = rows[active];
+  // 記下接下來還沒看的幾支（下次打開 App 秒開用）。
+  useEffect(() => {
+    const next = rows.slice(active + 1).flatMap((r) => (r.item ? [r.item] : [])).slice(0, SNAP_N);
+    if (next.length) writeSnap(member?.sub ?? "", next);
+  }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
     tracker.setActive(!hold ? (cur?.item?.id ?? null) : null);
@@ -433,6 +475,7 @@ export function ReelsScreen() {
                 height={pageH}
                 topPad={insets.top}
                 active={index === active}
+                wake={wake}
                 warm={(index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND)}
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
@@ -590,6 +633,8 @@ function ReelPage(p: {
   onEnded: () => void;
   /** 離開短影音：暫停在原位置。 */
   paused: boolean;
+  /** 離開超過 60 秒再回來就 +1：畫面上這一支和預熱中的播放器全部重建（這一段從頭播）。 */
+  wake: number;
   /** 留言面板開著：打開程度（0→1），影片依比例從全螢幕連續縮成上方的圓角小卡。 */
   talkT?: Animated.Value;
   /** 點一下影片小卡＝收起留言面板。 */
@@ -611,6 +656,12 @@ function ReelPage(p: {
   useEffect(() => {
     if (!p.active) setPlaying(false);
   }, [p.active]);
+  // 重建播放器（離開很久回來）：這一段從頭重新播（新的播放器還沒準備好前跳秒數不可靠）。
+  useEffect(() => {
+    if (!p.wake || !p.active) return;
+    setPlaying(false);
+    setPos((x) => ({ ...x, sec: 0, abs: it.clipStart }));
+  }, [p.wake]); // eslint-disable-line react-hooks/exhaustive-deps
   // 字幕：畫面上這支或預熱中的才去拿（同一段只拿一次）。
   useEffect(() => {
     if (!mounted || cc) return;
@@ -668,6 +719,7 @@ function ReelPage(p: {
       <Animated.View pointerEvents="none" style={[styles.stage, stageStyle]}>
         {mounted ? (
           <ReelVideo
+            key={`w${p.wake}`}
             cropPad={st.pad}
             onAspect={setRatio}
             seek={seek}
@@ -971,6 +1023,31 @@ const shadow = {
 };
 /** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
 const WEB_SNAP_ONE = (Platform.OS === "web" ? { scrollSnapAlign: "start", scrollSnapStop: "always" } : null) as object | null;
+
+/** 秒開快取：每位使用者記接下來還沒看的幾支（Mux 試看網址 6 小時到期，超過 4 小時的不用）。只在網頁版。 */
+const SNAP_N = 4;
+const SNAP_MAX_MS = 4 * 3600_000;
+const snapKey = (sub: string) => `hg-reels-snap:${sub || "guest"}`;
+function readSnap(sub: string): { at: number; items: ReelItem[] } | null {
+  if (Platform.OS !== "web" || typeof localStorage === "undefined") return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(snapKey(sub)) ?? "null") as { at: number; items: ReelItem[] } | null;
+    return v && Date.now() - v.at < SNAP_MAX_MS && v.items?.length ? v : null;
+  } catch {
+    return null;
+  }
+}
+/** 每支是什麼時候從伺服器拿到的（試看網址從那時起算 6 小時到期；快取記最早那一支的時間）。 */
+const fetchedAt = new Map<string, number>();
+function writeSnap(sub: string, items: ReelItem[]): void {
+  if (Platform.OS !== "web" || typeof localStorage === "undefined") return;
+  try {
+    const at = Math.min(...items.map((it) => fetchedAt.get(it.id) ?? Date.now()));
+    localStorage.setItem(snapKey(sub), JSON.stringify({ at, items }));
+  } catch {
+    /* 空間不夠就不記 */
+  }
+}
 
 /**
  * 開站就先抓短影音第一批（杜杜龍 2026-12-22 嫌第一次進短影音的瓢蟲要等約 3 秒）：
