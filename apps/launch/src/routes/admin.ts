@@ -1,4 +1,5 @@
 /** 行動大學 API 路由：管理：統計、名言、AI、徽章、設定、檢舉（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
+import { siteOverview } from "../core/overview.ts";
 import { HQ_SLUG, RESERVED_SLUGS } from "../short-links.ts";
 import { drawZoneVideoBadges } from "../zone-video-badges.ts";
 import { AI_JOBS, AiStopped, isClaudeModel, loadStoredSelection, testConnection, loadSettings, loadSettings as loadAiSettings, todayUsed as aiTodayUsed, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
@@ -118,6 +119,12 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     await saveOwnerDevices(ctx.db, list);
     await audit(ctx.db, s.sub, "usage.owner_device.remove", "usage", "device", String(body.fp ?? "")).run();
     return { devices: list };
+  }],
+  // 全站統計總覽（杜杜龍 2026-12-22）：課程、會員、使用、觀看、按讚、訂閱…一頁看懂；?days=1|7|30|90。
+  ["GET", /^\/admin\/overview$/, async (ctx) => {
+    const s = requireMember(ctx);
+    if (!(await canViewStats(ctx, s))) fail(403, "forbidden", "沒有查看統計分析的權限");
+    return siteOverview(ctx.db, Number(ctx.url.searchParams.get("days") ?? 30));
   }],
   ["GET", /^\/admin\/usage$/, async (ctx) => {
     const s = requireMember(ctx);
