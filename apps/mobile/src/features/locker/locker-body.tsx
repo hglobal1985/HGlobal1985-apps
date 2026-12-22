@@ -431,7 +431,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
               faded={!!cutSet?.has(it.id)}
               onLongPress={canEdit ? () => startPick(it) : undefined}
               title={it.name}
-              meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), canEdit ? levelInfo(it.level).short : ""].filter(Boolean).join("・")} />}
+              meta={<MetaLine date={dateOnly(it.createdAt)} text={[whereOf(it), "snippet" in it && it.snippet ? it.snippet : it.grab === "doing" ? "影片下載中…" : it.grab === "fail" ? "影片沒有下載成功" : it.kind === "link" ? linkHost(it.url) : sizeText(it.bytes), canEdit ? levelInfo(it.level).short : ""].filter(Boolean).join("・")} />}
               label={`${isLockerAudio(it) ? LOCKER_AUDIO_LABEL : LOCKER_KIND_LABEL[it.kind]}：${it.name}`}
               onPress={() => tap(it)}
               actions={

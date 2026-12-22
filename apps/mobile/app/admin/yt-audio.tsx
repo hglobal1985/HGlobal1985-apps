@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { TextInput, View } from "react-native";
-import { api, DEFAULT_YT_AUDIO, YT_AUDIO_COST, YT_PROVIDERS, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
+import { api, DEFAULT_YT_AUDIO, YT_AUDIO_COST, YT_PROVIDERS, ytProviderLabel, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { openLinkUrl } from "@/lib/open-link";
@@ -111,27 +111,27 @@ export default function YtAudioScreen() {
       <Section title="API 接力">
         <Card style={{ gap: space.md }}>
           <SegmentTabs value={v.only ? "one" : "relay"} onChange={(k) => set({ only: k === "one" ? v.only || YT_PROVIDERS[0]!.id : "" })} options={[{ key: "relay", label: "自動接力" }, { key: "one", label: "只用指定的一款" }]} />
-          <AppText variant="caption" tone="muted">{v.only ? "只用下面勾選的那一款；它的免費額度用完就停，等恢復後自動接著做，不會換別款。" : "由上往下輪流：免費額度用完、或這款拿不到聲音，就自動換下一款。每一款都停在免費額度，不會產生費用；全部用完就等到最早恢復的那一款，再自動接著做。拿到的聲音會自動交給逐字稿。"}</AppText>
-          {YT_PROVIDERS.map((p, i) => {
+          <AppText variant="caption" tone="muted">{v.only ? "只用下面勾選的那一款；它的免費額度用完就停，等恢復後自動接著做，不會換別款。" : "所有 YouTube 影片都先交給繁星捕手；它拿不到或排隊滿了，才由上往下輪流用後面幾款：免費額度用完、或這款拿不到聲音，就自動換下一款。每一款都停在免費額度，不會產生費用；全部用完就等到最早恢復的那一款，再自動接著做。拿到的聲音會自動交給逐字稿。"}</AppText>
+          {YT_PROVIDERS.map((p) => {
             const now = st.data?.providers?.find((x) => x.id === p.id);
             const skip = !!v.only && v.only !== p.id;
             return (
               <View key={p.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md, gap: space.xs, opacity: skip ? 0.5 : 1 }}>
-                {v.only ? <Check label={`只用第 ${i + 1} 款`} value={v.only === p.id} onChange={() => set({ only: p.id })} /> : null}
-                <AppText variant="headline">{`${i + 1}. ${p.name}（作者 ${p.by}）`}</AppText>
+                {v.only ? <Check label={`只用${p.id === "catcher" ? "" : " "}${ytProviderLabel(p.id)}`} value={v.only === p.id} onChange={() => set({ only: p.id })} /> : null}
+                <AppText variant="headline">{p.id === "catcher" ? "首選：繁星捕手（自己的服務）" : `${ytProviderLabel(p.id)}：${p.name}（作者 ${p.by}）`}</AppText>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Icon name={now?.until ? "pause-circle" : "checkmark-circle"} size={20} color={now?.until ? c.danger : c.success} />
                   <AppText style={{ flex: 1 }}>{!now ? "讀取中…" : now.until ? `休息中：${now.why}，${timeText(now.until)} 恢復` : "可以使用"}</AppText>
                 </View>
-                <AppText>{`免費額度：${p.free.per === "day" ? "每天" : "每月"} ${p.free.limit} ${p.free.unit}，已用 ${now?.used ?? 0} ${p.free.unit}`}</AppText>
+                <AppText>{p.free.limit ? `免費額度：${p.free.per === "day" ? "每天" : "每月"} ${p.free.limit} ${p.free.unit}，已用 ${now?.used ?? 0} ${p.free.unit}` : `沒有次數限制，這個月用了 ${now?.used ?? 0} ${p.free.unit}`}</AppText>
                 <AppText variant="caption" tone="muted">{p.rule}</AppText>
                 <AppText selectable variant="caption" tone="muted">{`主機名稱：${p.host}`}</AppText>
                 <AppText selectable variant="caption" tone="muted">{p.url}</AppText>
-                <Button label="打開 RapidAPI 的這一頁" variant="secondary" icon="open-outline" onPress={() => void openLinkUrl(p.url)} />
+                <Button label={p.id === "catcher" ? "打開繁星捕手" : "打開 RapidAPI 的這一頁"} variant="secondary" icon="open-outline" onPress={() => void openLinkUrl(p.url)} />
               </View>
             );
           })}
-          <AppText variant="caption" tone="muted">RapidAPI 上同名的服務很多，主機名稱一樣的才是網站在用的。每一款都要用同一個 RapidAPI 帳號先按「訂閱免費方案」才能用。</AppText>
+          <AppText variant="caption" tone="muted">RapidAPI 上同名的服務很多，主機名稱一樣的才是網站在用的。RapidAPI 的每一款都要用同一個帳號先按「訂閱免費方案」才能用。繁星捕手是自己的服務，不經過 RapidAPI，金鑰放在 Cloudflare 後台，名稱 CATCHER_API_KEY。</AppText>
         </Card>
       </Section>
       <Section title="目前狀態">
@@ -172,7 +172,7 @@ export default function YtAudioScreen() {
           <NoticeBox text="這款 API 一共有四個參數：影片編號（id）、只取一段（cut）、開始時間（sStart）、結束時間（sEnd）。影片編號由系統從 YouTube 網址自動取出，不用設定。聲音格式固定是 MP3（128kbps），沒有其他格式或音質可以選。" />
           <View style={{ gap: 4 }}>
             <Check label="只取影片的一段（cut）" value={v.cut} onChange={(on) => set({ cut: on })} />
-            <AppText variant="caption" tone="muted">一般請保持關閉＝整支影片的聲音都拿。打開後，「每一支」影片都只會拿下面這段時間的聲音（逐字稿也只有這一段），而且每次多扣 1 點額度。只有在臨時要處理某一支很長的影片、只需要其中一段時才打開，用完記得關掉。第 2 款沒有這個功能，打開後只會用第 1 款。</AppText>
+            <AppText variant="caption" tone="muted">一般請保持關閉＝整支影片的聲音都拿。打開後，「每一支」影片都只會拿下面這段時間的聲音（逐字稿也只有這一段），而且每次多扣 1 點額度。只有在臨時要處理某一支很長的影片、只需要其中一段時才打開，用完記得關掉。其他款沒有這個功能，打開後只會用第 1 款。</AppText>
           </View>
           <View style={{ gap: 4, opacity: v.cut ? 1 : 0.5 }}>
             <Field label="開始時間（sStart）" value={v.sStart} onChange={(t) => set({ sStart: t.trim() })} placeholder="00:00:00" />
@@ -194,10 +194,20 @@ export default function YtAudioScreen() {
           <NoticeBox text="這款 API 只有一個參數：影片網址（url），系統會自動帶入，所以沒有欄位可以設定。聲音格式固定是 MP3，對方沒有提供 M4A 或音質的選項。" />
         </Card>
       </Section>
+      <Section title="第 3 款的參數">
+        <Card>
+          <NoticeBox text="這款 API 有兩個參數：影片網址（url）系統會自動帶入；格式（format）固定用 MP3，因為逐字稿只需要聲音。其他選項都是影片畫質，檔案大很多，不適合。對方的下載網址大約 1 分鐘就過期，系統拿到會馬上下載；過期就重新要一個（再扣 1 次）。" />
+        </Card>
+      </Section>
+      <Section title="繁星捕手">
+        <Card>
+          <NoticeBox text="繁星捕手不用設定：系統會自動請它把影片做成 MP3，等它做好再下載。這把金鑰可以操作你的 YouTube 頻道，但網站只用來取聲音，不會上傳或更動頻道。" />
+        </Card>
+      </Section>
       <Section title="測試">
         <Card>
           <AppText variant="caption" tone="muted">貼一個 YouTube 影片網址，看對方現在回什麼。只測「拿不拿得到聲音檔」，不會存檔、也不會轉逐字稿；成功的話和正式使用一樣會扣額度（半小時內的影片 1 點），建議用短影片測。測試成功時，如果那一款正在休息，會馬上恢復接力。用的是已經儲存的設定（上面改了要先按儲存）。</AppText>
-          <SegmentTabs value={testId} onChange={setTestId} options={YT_PROVIDERS.map((p, i) => ({ key: p.id as string, label: `測第 ${i + 1} 款` }))} />
+          <SegmentTabs value={testId} onChange={setTestId} options={YT_PROVIDERS.map((p) => ({ key: p.id as string, label: ytProviderLabel(p.id) }))} />
           <Field label="YouTube 影片網址" value={url} onChange={setUrl} placeholder="https://youtu.be/…" />
           <Button label={testing ? "測試中，最多等幾分鐘…" : "開始測試"} icon="flask-outline" loading={testing} disabled={testing || !url.trim() || !st.data?.keySet} onPress={() => void test()} fullWidth />
           {result ? (
@@ -229,7 +239,7 @@ export default function YtAudioScreen() {
                 <AppText style={{ flex: 1, fontWeight: "700" }} numberOfLines={1}>{l.kind === "test" ? "後台測試" : l.itemName || "（找不到對應的檔案名稱）"}</AppText>
                 <AppText variant="caption" tone="muted">{timeText(l.at)}・{Math.round(l.ms / 1000)} 秒</AppText>
               </View>
-              <AppText variant="caption" style={{ color: l.ok ? c.textMuted : c.danger }}>{`第 ${YT_PROVIDERS.findIndex((p) => p.id === l.provider) + 1} 款：${l.note}`}</AppText>
+              <AppText variant="caption" style={{ color: l.ok ? c.textMuted : c.danger }}>{`${ytProviderLabel(l.provider)}：${l.note}`}</AppText>
               {l.detail ? (
                 <>
                   <Button variant="secondary" label={openLog === i ? "收起原始內容" : "看對方回傳的原始內容"} icon={openLog === i ? "chevron-up" : "chevron-down"} onPress={() => setOpenLog(openLog === i ? null : i)} />

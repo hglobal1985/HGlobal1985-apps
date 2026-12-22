@@ -78,6 +78,8 @@ export interface Env {
   YOUTUBE_API_KEY?: string;
   /** RapidAPI 金鑰（杜杜龍在 Cloudflare 後台設的機密）：YouTube 影片逐字稿自動取得聲音用（core/locker-transcribe.ts 的 fetchYoutubeAudio）。 */
   RAPIDAPI_KEY?: string;
+  /** 繁星捕手（杜杜龍自己的下載服務 download.starry.phd）的金鑰：只在後端用，等於頻道擁有者本人，不可以傳到瀏覽器。 */
+  CATCHER_API_KEY?: string;
   /** Google Drive API 金鑰（同步雲端資料夾用，杜杜龍在 Cloudflare 後台設定 Secret）。 */
   GOOGLE_DRIVE_API_KEY?: string;
   /** 從使用者自己的 Google 雲端硬碟匯入教材用（Google Picker，杜杜龍在 Cloudflare 後台設定；都是給瀏覽器用的公開值，沒有密鑰）：OAuth 用戶端 ID、API 金鑰（限制只能從 learn.hglobal1985.com 使用）、Google Cloud 專案編號。缺任何一個就不顯示這個來源。 */

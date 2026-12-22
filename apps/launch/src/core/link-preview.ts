@@ -126,9 +126,9 @@ export async function fillLinkPreview(env: Env, id: string): Promise<void> {
   }
   // 圖抓不回來（對方擋伺服器下載，例如 Canva）：記下公開的縮圖網址，由會員的手機直接顯示；抓得回來就不用（清掉）
   const ext = !thumbKey && p.image && /(^|\.)canva\.com$/.test(new URL(p.image).hostname) ? p.image : null;
-  await db.prepare("UPDATE locker_items SET ext_thumb = ? WHERE id = ?").bind(thumbKey ? null : ext, id).run();
+  await db.prepare("UPDATE locker_items SET ext_thumb = ? WHERE id = ? AND kind = 'link'").bind(thumbKey ? null : ext, id).run();
   await db
-    .prepare("UPDATE locker_items SET embed_url = ?, thumb_key = COALESCE(?, thumb_key), duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END WHERE id = ?")
+    .prepare("UPDATE locker_items SET embed_url = ?, thumb_key = COALESCE(?, thumb_key), duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END WHERE id = ? AND kind = 'link'")
     .bind(p.embedUrl, thumbKey, p.seconds, p.seconds, id)
     .run();
 }

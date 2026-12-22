@@ -11,7 +11,7 @@ import { BLOB_KEY_RE, type BlobRow, adoptBlob, blobRow, blobTempDir, dropSpare, 
 import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
-import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerDefault, type LockerDefaultKind, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
+import { isSphUrl, lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerDefault, type LockerDefaultKind, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { lookupAfterMeeting, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
@@ -25,7 +25,7 @@ import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number; /** 新檔案預設誰看得到（JSON，見 readLockerDefault）。 */ def_line?: string | null; def_upload?: string | null };
-export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
+export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; /** 視頻號連結下載成影片的狀態（core/locker-grab.ts）。 */ grab?: string; grab_note?: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
 /** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
 /**
@@ -73,7 +73,7 @@ export async function setFolderLevel(db: D1Database, owner: string, folderId: st
 }
 /** SQL：順位在 tier 以內的權限（給 IN (...) 用）。 */
 export const levelsUpTo = (tier: number): string => LOCKER_LEVELS.filter((l) => levelRank(l) <= tier).map((l) => `'${l}'`).join(", ") || "''";
-export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, ext_thumb, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv";
+export const ITEM_COLS = "id, owner_sub, folder_id, kind, name, r2_key, thumb_key, url, mime, bytes, bytes_before, width, height, duration_sec, compress, source, embed_url, ext_thumb, created_by, created_name, created_at, ocr_text, event_date, taken_at, public, level, level_rule, share_no, share_code, blob_hash, ftype, link_chk, ftype_lock, cover_srv, grab, grab_note";
 const ID_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const lockerId = (n = 10): string => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ID_CHARS[b % ID_CHARS.length]).join("");
 const MB = 1024 * 1024;
@@ -374,6 +374,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     height: r.height,
     durationSec: r.duration_sec,
     embedUrl: link ? (r.embed_url ?? null) : null,
+    ...(link && r.grab ? (r.grab === "fail" ? { grab: "fail" as const, grabNote: r.grab_note ?? "" } : { grab: "doing" as const }) : {}),
     source: r.source === "upload" ? "upload" : "line",
     by: r.created_name,
     createdAt: r.created_at,
@@ -797,7 +798,7 @@ function uploadIdOf(owner: string, key: string): string {
   const m = new RegExp(`^(?:${lockerDir(owner)}|${blobTempDir(owner)})/([\\w-]{6,40})\\.\\w{1,8}$`).exec(key);
   return m?.[1] ?? fail(400, "invalid_upload", "上傳參數不正確");
 }
-async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number }> {
+export async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number }> {
   const app = (await loadConfig(db)).app;
   const q = await quotaFor(env, db, owner);
   if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
@@ -899,9 +900,10 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   }
   if (!/^https?:$/.test(u.protocol)) throw new LockerError("bad_url", "只能存 http 或 https 開頭的網址");
   if (o.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(o.srcRef).first())) return null;
-  const same = await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND kind = 'link' AND url = ? LIMIT 1").bind(o.owner, u.href.slice(0, 2000)).first<{ name: string }>();
+  const same = await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND (kind = 'link' OR grab = 'done') AND url = ? LIMIT 1").bind(o.owner, u.href.slice(0, 2000)).first<{ name: string }>();
   if (same) throw new LockerError("duplicate", `這個連結已經存過了（「${same.name}」），這次不重複存。`);
   let name = cleanName(o.name ?? "");
+  if (!name && isSphUrl(u.href)) name = "視頻號影片"; // 視頻號的網頁讀不到標題；下載成影片後換成影片標題（core/locker-grab.ts 的 SPH_NAME）
   // YouTube 影片（杜杜龍 2026-12-16）：標題用 YouTube 官方的影片資訊（不公開的影片也讀得到），順便試著讀影片長度（讀不到就不顯示）。
   const yt = lockerYoutubeId({ kind: "link", url: u.href });
   const ytInfo = yt ? await youtubeInfo(yt).catch(() => null) : null;

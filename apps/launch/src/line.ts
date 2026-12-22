@@ -7,6 +7,7 @@
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
 import { notify, ranks } from "./core/base.ts";
+import { startGrab } from "./core/locker-grab.ts";
 import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere, lockerDefault } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
@@ -585,18 +586,20 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
     }
     let saved = 0;
     let dups = 0;
+    let sph = 0; // 視頻號連結：背景下載成影片（杜杜龍 2026-12-22）；只在這一次回覆說明，下載好不再通知
     const linkIds: (string | null)[] = [];
     for (let i = 0; i < urls.length; i++) {
       try {
         const id = await addLockerLink(db, { owner: dest.owner, by: who, source: "line", url: urls[i]!, srcRef: `${row.message_id}#${i}`, ...lv });
         if (id) (saved++, linkIds.push(id));
+        if (await startGrab(env, db, id).catch(() => false)) sph++;
       } catch (e) {
         if (e instanceof LockerError && e.code === "duplicate") dups++;
         else throw e;
       }
     }
     if (!saved && dups) return `dup:${dups === 1 ? "這個連結已經存過了，這次不重複存。" : `這 ${dups} 個連結都已經存過了，這次不重複存。`}`;
-    const note = await sameNote(db, linkIds, "連結");
+    const note = [sph ? "提醒：視頻號影片正在下載成 MP4，幾分鐘後會在雲頻道自動換成影片。" : "", await sameNote(db, linkIds, "連結")].filter(Boolean).join("\n");
     return dups ? `done:${saved} 個連結已存好；另外 ${dups} 個之前存過，沒有重複存。${note ? `\n${note}` : ""}` : doneWith(note);
   }
   // 還沒綁定時先暫存過的：從暫存拿（杜杜龍 2026-12-16 保留 7 天）；暫存已被清掉就當成 LINE 不保留。

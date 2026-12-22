@@ -29,7 +29,7 @@ export { CARD_INTRO_MAX, CARD_LINKS_MAX, CARD_LINK_LABEL_MAX, CARD_PICK_MAX } fr
 export type { MemberCard, MemberCardLink, MemberCardMine, MemberCardView } from "../../../launch/src/contract";
 export type { LockerTranscript, TranscribeQuota, TranscribeOverride, TranscriptStatus } from "../../../launch/src/contract";
 export { normalizeLockerMenuOrder } from "../../../launch/src/contract";
-export { TRANSCRIBE_TIER_MAX, DEFAULT_YT_AUDIO, YT_AUDIO_COST, YT_PROVIDERS, DEFAULT_MEDIA_TR } from "../../../launch/src/contract";
+export { TRANSCRIBE_TIER_MAX, DEFAULT_YT_AUDIO, YT_AUDIO_COST, YT_PROVIDERS, ytProviderLabel, DEFAULT_MEDIA_TR } from "../../../launch/src/contract";
 export type { TrAudioStats, YtAudioSettings, YtAudioStatus, YtAudioTest } from "../../../launch/src/contract";
 export type { CaptionCue, LessonCaptions, MediaTrCourse, MediaTrList, MediaTrOverview, MediaTrSettings, MediaTrSource, MediaTrText } from "../../../launch/src/contract";
 export type { ReviewLogItem, LockerRule, LockerDefaultKind, LockerDefaults, LockerLevel, LockerSearch, LockerSearchHit, LockerSearchScope, LockerKind, LockerVisibility, LockerItem, LockerFolder, LockerInfo, LockerView, LockerItemPage, LockerByCode, LockerMine, LockerMember, LockerStats, LockerStatRow, LineMenuStatus, LineWaitView } from "../../../launch/src/contract";

@@ -302,6 +302,80 @@ function relayBucket(store: Map<string, Uint8Array>): Bucket {
   } as unknown as Bucket;
 }
 
+test("繁星捕手：建立工作 → 等做好 → 帶金鑰下載；金鑰不外露；排隊滿了等 5 分鐘不算失敗", async () => {
+  const { downloadYoutubeAudio, providersNow, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
+  const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+  const db = createTestDb();
+  const cfg = await loadConfig(db);
+  await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "catcher" } } });
+  const env = { RAPIDAPI_KEY: "k", CATCHER_API_KEY: "secret-xyz", MEDIA: relayBucket(new Map()) } as never;
+  const mp3 = new Uint8Array(4000);
+  mp3.set([0xff, 0xfb, 0x90, 0]);
+  let full = false;
+  let polls = 0;
+  setAudioFetch((async (u: string, o: RequestInit) => {
+    const url = new URL(u);
+    assert.equal(url.hostname, "download.starry.phd");
+    assert.equal((o.headers as Record<string, string>).authorization, "Bearer secret-xyz");
+    if (url.pathname === "/api/jobs") {
+      assert.deepEqual(JSON.parse(String(o.body)), { url: "https://youtu.be/aaaaaaaaaaa", kind: "audio" });
+      return full ? Response.json({ error: "額滿" }, { status: 429 }) : Response.json({ id: "job1", status: "queued", progress: 0 });
+    }
+    if (url.pathname === "/api/jobs/job1") return Response.json({ id: "job1", status: ++polls > 2 ? "finished" : "downloading", progress: polls * 30 });
+    assert.equal(url.pathname, "/api/jobs/job1/file");
+    return new Response(mp3, { headers: { "content-type": "audio/mpeg" } });
+  }) as unknown as typeof fetch);
+  const said: string[] = [];
+  const get = () => downloadYoutubeAudio(env, db, "https://youtu.be/aaaaaaaaaaa", "k1", { logId: "youtube:a", by: "u", say: async (_p: number, s: string) => void said.push(s) });
+  try {
+    assert.equal((await get()).ok, true);
+    assert.ok(said.includes("對方正在製作聲音檔"));
+    full = true;
+    const r = await get();
+    assert.ok(!r.ok && r.until && Date.parse(r.until) - Date.now() < 310_000);
+    assert.match((await providersNow(db)).find((x) => x.p.id === "catcher")!.why, /排隊/);
+    const logs = JSON.stringify((await db.prepare("SELECT * FROM yt_audio_log").all()).results);
+    assert.ok(!logs.includes("secret-xyz"), "紀錄裡不可以有金鑰");
+  } finally {
+    setAudioFetch(null);
+  }
+});
+
+test("第 3 款（GAPI）：要 MP3、成功扣 1 次、回錯誤不扣；下載網址過期就重新要一個", async () => {
+  const { downloadYoutubeAudio, providersNow, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
+  const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+  const db = createTestDb();
+  const cfg = await loadConfig(db);
+  await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "gapi" } } });
+  const env = { RAPIDAPI_KEY: "k", MEDIA: relayBucket(new Map()) } as never;
+  const mp3 = new Uint8Array(4000);
+  mp3.set([0xff, 0xfb, 0x90, 0]);
+  let n = 0;
+  let gone = false;
+  setAudioFetch((async (u: string) => {
+    const url = new URL(u);
+    if (url.hostname === "youtube-downloader-video-mp3-one-ready-file.p.rapidapi.com") {
+      assert.equal(url.pathname, "/youtube");
+      assert.equal(url.searchParams.get("format"), "mp3");
+      return gone ? new Response("{}", { status: 404 }) : Response.json({ platform: "youtube", type: "audio", thumbnail: "https://i.ytimg.com/x.jpg", media: [{ type: "audio", url: `https://files.example.com/${++n}`, ext: "mp3" }] });
+    }
+    return url.pathname === "/1" ? new Response("{}", { status: 410 }) : new Response(mp3, { headers: { "content-type": "audio/mpeg" } });
+  }) as unknown as typeof fetch);
+  const used = async () => (await providersNow(db)).find((x) => x.p.id === "gapi")!.used;
+  try {
+    assert.equal((await downloadYoutubeAudio(env, db, "https://youtu.be/aaaaaaaaaaa", "k1", { logId: "youtube:a", by: "u" })).ok, true);
+    assert.equal(n, 2, "第一個網址過期，重新要一個");
+    assert.ok((await used()) >= 1);
+    const before = await used();
+    gone = true;
+    const r = await downloadYoutubeAudio(env, db, "https://youtu.be/bbbbbbbbbbb", "k2", { logId: "youtube:b", by: "u" });
+    assert.ok(!r.ok && /私人/.test(r.message) && !r.until);
+    assert.equal(await used(), before);
+  } finally {
+    setAudioFetch(null);
+  }
+});
+
 test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就停；全部休息時不空打；可以只用指定的一款", async () => {
   const { downloadYoutubeAudio, providersNow, setAudioFetch, testYoutubeAudio } = await import("../src/core/locker-transcribe.ts");
   const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
@@ -317,6 +391,8 @@ test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就
   setAudioFetch((async (u: string) => {
     const url = new URL(u);
     if (url.hostname === "youtube-mp36.p.rapidapi.com") return asked.push("mp36"), new Response("{}", { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "864000" } });
+    // 第 3 款當成額度用完、繁星捕手沒設金鑰（各自另有一個測試）
+    if (url.hostname.startsWith("youtube-downloader-video")) return new Response("{}", { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "864000" } });
     if (url.hostname === "youtube-mp310.p.rapidapi.com") {
       asked.push("mp310");
       assert.equal(url.pathname, "/download/mp3");
