@@ -81,6 +81,19 @@ const SYSTEM = `你是台灣直銷教育課程的逐字稿校對員。<lines> �
 
 只輸出有修改的行，一行一個，格式「編號|改好的整句」；要刪掉的行輸出「編號|」。全部都不用改就只輸出「無」。不要輸出任何說明。`;
 
+/** 改完幾乎沒剩原本的字＝不是修正聽錯的字，是把別句抄過來或整句改寫（實測每千句約 1 句）：不收。短句整句都是同音字，不檢查。 */
+function rewritten(old: string, now: string): boolean {
+  const a = [...old].filter((ch) => !SKIP.test(ch));
+  if (a.length < 6) return false;
+  const pool = [...now];
+  let kept = 0;
+  for (const ch of a) {
+    const i = pool.indexOf(ch);
+    if (i >= 0) (kept++, pool.splice(i, 1));
+  }
+  return kept / a.length < 0.4;
+}
+
 /** 讀 Claude 的回答：只收編號對得上、長度合理的；刪除的句子太多就整批不收（避免誤刪）。 */
 export function parseFixes(out: string, lines: string[]): Map<number, string> {
   const got = new Map<number, string>();
@@ -93,7 +106,7 @@ export function parseFixes(out: string, lines: string[]): Map<number, string> {
     if (old === undefined) continue;
     const t = m[2]!.trim();
     if (!t) gone++;
-    else if (t.length > old.length * 1.6 + 6 || t.length < old.length * 0.5 - 2) continue;
+    else if (t.length > old.length * 1.6 + 6 || t.length < old.length * 0.5 - 2 || rewritten(old, t)) continue;
     if (t !== old) got.set(i, t);
   }
   if (gone > Math.max(6, lines.length * 0.3)) for (const [i, t] of got) if (!t) got.delete(i);
@@ -222,10 +235,13 @@ export async function reviewInfo(db: D1Database, src: string): Promise<MediaTrRe
         if (trad(x) !== y) changes.push({ s: r.part * 60, before: x, after: y });
         continue;
       }
-      // 開始與結束秒數都沒動，用它對起來；校稿版找不到＝整句刪掉
-      const now = new Map(b.map((c) => [`${c[0]}-${c[1]}`, c[2]]));
-      for (const c of a) {
-        const y = now.get(`${c[0]}-${c[1]}`) ?? "";
+      // 秒數沒動、順序沒變，照順序對起來；好幾句同一個秒數時，先看後面夠不夠放得下（不夠＝這一句被刪掉）
+      let j = 0;
+      for (const [i, c] of a.entries()) {
+        const same = (x: Cue | undefined) => !!x && x[0] === c[0] && x[1] === c[1];
+        const left = a.slice(i).filter(same).length;
+        const here = b.slice(j).filter(same).length;
+        const y = same(b[j]) && (here >= left || b[j]![2] === trad(c[2])) ? b[j++]![2] : "";
         if (trad(c[2]) !== y) changes.push({ s: r.part * 60 + c[0], before: c[2], after: y });
       }
     }

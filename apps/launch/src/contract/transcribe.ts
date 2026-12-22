@@ -211,12 +211,12 @@ export type MediaTrSettings = {
   ccChars: number;
   /** YouTube 教材在手機縮小畫面時，改播永久保存的聲音檔（背景播放）。 */
   bgAudio: boolean;
-  /** 轉好的課程逐字稿自動請 Claude 二次校稿（杜杜龍 2026-12-22；預設關，杜杜龍自己打開）。 */
+  /** 轉好的課程逐字稿自動請 Claude 二次校稿（杜杜龍 2026-12-22「未來新的一律自動審稿，不要讓我手動」）。 */
   review: boolean;
   /** 校稿每個月最多花幾美元。 */
   reviewUsd: number;
 };
-export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: false, reviewUsd: 50 };
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: true, reviewUsd: 50 };
 export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
