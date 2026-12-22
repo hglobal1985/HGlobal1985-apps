@@ -80,8 +80,9 @@ const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, 
  * all＝true 時不排除倍數 0 的（後台樹狀清單要全部列出來）。
  */
 async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> }> {
+  const tuneP = loadReelTune(ctx.db); // 調整權重和課程清單同時查
   const base = await candidatesRaw(ctx);
-  const [tune, { blockOf }] = await Promise.all([loadReelTune(ctx.db), blocksOf(ctx.db, [...base.courses.keys()])]);
+  const [tune, { blockOf }] = await Promise.all([tuneP, blocksOf(ctx.db, [...base.courses.keys()])]);
   const paths = new Map<string, TunePath>();
   for (const l of base.lessons) {
     const c = base.courses.get(l.course_id)!;
@@ -95,16 +96,19 @@ async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string,
 }
 
 async function candidatesRaw(ctx: Ctx): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
-  const all = await listCourses(ctx, false, { reels: true });
-  const courses = new Map(all.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c)).map((c) => [c.id, c]));
-  const { results } = await ctx.db
+  // 課程清單與教材清單同時查（杜杜龍 2026-12-22 嫌第一次進短影音太慢：以前排隊各等一趟）。
+  const [all, { results }] = await Promise.all([
+    listCourses(ctx, false, { reels: true }),
+    ctx.db
     .prepare(
       `SELECT l.id, l.course_id, l.title, l.media_type, l.media_ref, l.start_seconds, l.end_seconds, COALESCE(l.duration_minutes, 0) AS duration_minutes, l.event_date, l.cover_key, l.poster_key, l.frame_key, COALESCE(l.art_version, 0) AS art_version
        FROM lessons l JOIN courses c ON c.id = l.course_id
        WHERE c.status = 'published' AND l.media_type IN ('youtube', 'mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.is_full = 0
        ORDER BY l.course_id, l.position`,
     )
-    .all<LessonRow>();
+    .all<LessonRow>(),
+  ]);
+  const courses = new Map(all.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c)).map((c) => [c.id, c]));
   return { courses, lessons: results.filter((l) => courses.has(l.course_id)) };
 }
 
@@ -129,6 +133,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
   const uniqSubKeys = [...new Set(subKeys)];
+  const ratiosP = mediaRatios(ctx, rows); // 影片比例和下面的查詢同時查
   const [likes, mine, cmts, subs, titles, descs, views, firsts, subCounts, likerRows] = await Promise.all([
     // 讚數＝會員的讚＋訪客的讚（杜杜龍 2026-12-22：訪客也可以按讚，只累計人數）。
     ctx.db.prepare(`SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes WHERE lesson_id IN (${marks(ids.length)})) GROUP BY id`).bind(...ids, ...ids).all<{ id: string; n: number }>().then((r) => r.results),
@@ -190,7 +195,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
   });
   // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
-  const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null)))), mediaRatios(ctx, rows)]);
+  const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null)))), ratiosP]);
   return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
     const series = serOf(c);
@@ -334,19 +339,18 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
 
 /** 短影音動態牆：cursor＝「種子.開始時間.位置」。 */
 export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
-  const s = await loadReelsSettings(ctx.db);
   const me = ctx.session?.sub ?? "";
   const m = /^(\d{1,10})\.(\d{1,15})\.(\d{1,6})$/.exec(cursor);
   const seed = m ? Number(m[1]) : Math.floor(Math.random() * 2 ** 31);
   const now = m ? Number(m[2]) : Date.now();
   const offset = m ? Number(m[3]) : 0;
-  const { courses, lessons, paths, tune } = await candidates(ctx);
   const nowIso = new Date(now).toISOString();
-  const [likes, events, allLikes] = await Promise.all([
+  // 設定、候選清單、讚與觀看紀錄全部同時查（杜杜龍 2026-12-22：第一次進短影音約 3 秒，以前一步等一步）。
+  const [s, { courses, lessons, paths, tune }, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
     ctx.db.prepare("SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes) GROUP BY id").all<{ id: string; n: number }>().then((r) => r.results),
-  ]);
+  ])]);
   const likeN = new Map(allLikes.map((x) => [x.id, x.n]));
   const feats = new Map<string, SpaceFeat>(
     lessons.map((l) => {
@@ -468,8 +472,31 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
     .catch(() => [] as { id: string; title: string; slug: string; num: string; name: string }[]);
   const listPicks: ReelPick[] = lists.filter((l) => l.num && l.slug).map((l) => ({ kind: "list", key: l.id, title: l.title, sub: l.name ? `${l.name}的我的最愛` : "我的最愛", imageUrl: null, href: `/${l.num}/${l.slug}`, subscribed: false }));
   // 四張：系列、課程至少各一張，清單有就放一張，其餘隨機補。
+  // 四張要來自不同來源（杜杜龍 2026-12-22「四宮格都要來自四大來源，不同的系列、中心…」）：專區、系列、中心都不重複；湊不滿四張才依序放寬（先放寬專區、再放寬中心）。
+  const srcOf = new Map<string, { zone: string; series: string; center: string }>();
+  for (const n of seriesNames) { const c = seriesMap.get(n)!; srcOf.set(`series:${n}`, { zone: zoneKey(c) ?? "", series: n, center: c.hostUnit ?? "" }); }
+  for (const c of all) srcOf.set(`course:${c.id}`, { zone: zoneKey(c) ?? "", series: serOf(c), center: c.hostUnit ?? "" });
   const pool = shuffle([...seriesPicks.slice(1), ...coursePicks.slice(1), ...listPicks.slice(1)]);
-  const out = [seriesPicks[0], coursePicks[0], listPicks[0], ...pool].filter((x): x is ReelPick => !!x).slice(0, 4);
+  const order = [seriesPicks[0], coursePicks[0], listPicks[0], ...pool].filter((x): x is ReelPick => !!x);
+  const out: ReelPick[] = [];
+  for (const level of [3, 2, 1, 0]) {
+    const used = { zone: new Set<string>(), series: new Set<string>(), center: new Set<string>() };
+    const take = (p: ReelPick) => {
+      const a = srcOf.get(`${p.kind}:${p.key}`);
+      if (!a) return true; // 會員的我的最愛清單：不屬於任何專區、系列、中心
+      if (a.series && used.series.has(a.series)) return false;
+      if (level >= 2 && a.center && used.center.has(a.center)) return false;
+      if (level >= 3 && a.zone && used.zone.has(a.zone)) return false;
+      return true;
+    };
+    const mark = (p: ReelPick) => {
+      const a = srcOf.get(`${p.kind}:${p.key}`);
+      if (a) (a.zone && used.zone.add(a.zone), a.series && used.series.add(a.series), a.center && used.center.add(a.center));
+    };
+    out.length = 0;
+    for (const p of order) if (out.length < 4 && (level === 0 || take(p))) (out.push(p), mark(p));
+    if (out.length >= 4 || level === 0) break;
+  }
   if (me && out.length) {
     const keys = out.map((p) => (p.kind === "series" ? seriesSubKey(p.key) : p.kind === "course" ? courseSubKey(p.key) : ""));
     const subs = (await ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(keys.length)})`).bind(me, ...keys).all<{ k: string }>()).results;
@@ -515,7 +542,11 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
        ORDER BY RANDOM() LIMIT 40`,
     )
     .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null; center: string }>();
-  const edms = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1)).slice(0, 4 - out.length);
+  // 四格要來自不同中心（杜杜龍 2026-12-22）：課表那一格的中心也算；不同中心湊不滿才用同中心的補滿。
+  const inRange = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1));
+  const seen = new Set(sch ? [sch.k] : []);
+  const distinct = inRange.filter((r) => !seen.has(r.center_key) && (seen.add(r.center_key), true));
+  const edms = [...distinct, ...inRange.filter((r) => !distinct.includes(r))].slice(0, 4 - out.length);
   for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }

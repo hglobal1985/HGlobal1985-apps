@@ -29,13 +29,20 @@ const subOf = (m: MergeMember) =>
 const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const show = (v: unknown): string => (v === null || v === undefined || v === "" ? "（未填）" : Array.isArray(v) ? v.map(String).join("、") || "（未填）" : typeof v === "boolean" ? (v ? "是" : "否") : typeof v === "object" ? JSON.stringify(v) : String(v));
 
+/** 合併綁定以先註冊的帳號當主帳號（會員編號不變；兩邊的登入方式都保留）。 */
+function orderPair(x: MergeMember, y: MergeMember): { keep: MergeMember; drop: MergeMember } {
+  return (x.created_at ?? "") <= (y.created_at ?? "") ? { keep: x, drop: y } : { keep: y, drop: x };
+}
+const loginsOf = (m: MergeMember) => (m.providers ?? []).map((p) => PROVIDER[p] ?? p).join("、") || "原本的登入方式";
+const PROVIDER: Record<string, string> = { google: "Google", line: "LINE", apple: "Apple" };
+
 export default function AccountMergeScreen() {
   const { member, ready } = useSession();
   const isSuper = canUseSuperPage(member, "admin/account-merge");
   const [data, setData] = useState<{ suggestions: MergeSuggestion[]; members: MergeMember[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Set<string>>(new Set()); // 已合併或這次先略過的組合
-  const [pending, setPending] = useState<{ keep: MergeMember; drop: MergeMember } | null>(null);
+  const [pending, setPending] = useState<{ keep: MergeMember; drop: MergeMember; swapped?: boolean } | null>(null);
   const [q, setQ] = useState("");
   const [qFocus, setQFocus] = useState(false);
   const [picked, setPicked] = useState<MergeMember[]>([]); // 手動挑的兩個帳號
@@ -48,7 +55,10 @@ export default function AccountMergeScreen() {
       const suggestions = [...(r.suggestions ?? [])];
       const have = new Set(suggestions.map((s) => pairKey(s.a.member_id, s.b.member_id)));
       // 中央不比同音字：用全站人名規則補上（伺服器比對，不存）
-      const extra = await api<{ pairs: { a: string; b: string }[] }>("POST", "/admin/account-merge/related", { members: members.map((m) => ({ id: m.member_id, names: [m.legal_name, m.display_name].filter(Boolean) })) }).catch(() => ({ pairs: [] }));
+      const extra = await api<{ pairs: { a: string; b: string }[]; skipped?: string[] }>("POST", "/admin/account-merge/related", { members: members.map((m) => ({ id: m.member_id, names: [m.legal_name, m.display_name].filter(Boolean) })) }).catch(() => ({ pairs: [], skipped: [] as string[] }));
+      // 按過「不是同一個人」的組合永久不再出現（杜杜龍 2026-12-22）
+      for (const k of extra.skipped ?? []) have.add(k);
+      for (let i = suggestions.length - 1; i >= 0; i--) if ((extra.skipped ?? []).includes(pairKey(suggestions[i]!.a.member_id, suggestions[i]!.b.member_id))) suggestions.splice(i, 1);
       const byId = new Map(members.map((m) => [m.member_id, m]));
       for (const p of extra.pairs) {
         const a = byId.get(p.a), b = byId.get(p.b);
@@ -88,7 +98,7 @@ export default function AccountMergeScreen() {
   );
   return (
     <Screen>
-      <NoticeBox tone="info" text="同一個人有兩個帳號時，在這裡併成一個。合併後不能復原；被併掉的帳號不用重新登入，會自動變成保留的帳號，他在行動大學的報名、學習進度、收藏、留言、雲頻道檔案都會搬過去。" />
+      <NoticeBox tone="info" text="同一個人有兩個帳號時（例如一個用 Google、一個用 Apple 登入），按「合併綁定」把兩個綁成同一個人：兩種登入方式都保留、都能登入，兩邊的報名、學習進度、收藏、留言、雲頻道檔案全部合在一起，不必重新登入。綁定後不能拆開。" />
       {error ? <NoticeBox tone="danger" text={`讀不到會員中心的資料：${error}`} /> : null}
       <Section title="自己挑兩個帳號">
         <SuggestField value={q} onChange={setQ} onFocusChange={setQFocus} accessibilityLabel="搜尋會員" placeholder="搜尋會員的本名或暱稱（同音字、錯一個字也找得到）" />
@@ -100,8 +110,9 @@ export default function AccountMergeScreen() {
         ) : null}
         {picked.length ? (
           <Card style={{ gap: space.sm }}>
-            <AppText variant="caption" tone="muted" style={{ fontWeight: "800" }}>{picked.length === 2 ? "已選兩個帳號：按要保留的那一個" : "已選一個，再選一個"}</AppText>
-            {picked.map((m, i) => row(m, picked.length === 2 ? <Button label="保留這個" onPress={() => setPending({ keep: m, drop: picked[1 - i]! })} /> : <Button variant="cancel" label="移除" onPress={() => pick(m)} />))}
+            <AppText variant="caption" tone="muted" style={{ fontWeight: "800" }}>{picked.length === 2 ? "已選兩個帳號" : "已選一個，再選一個"}</AppText>
+            {picked.map((m) => row(m, <Button variant="cancel" label="移除" onPress={() => pick(m)} />))}
+            {picked.length === 2 ? <Button icon="link-outline" label="合併綁定" onPress={() => setPending(orderPair(picked[0]!, picked[1]!))} /> : null}
           </Card>
         ) : null}
       </Section>
@@ -113,9 +124,14 @@ export default function AccountMergeScreen() {
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {s.reasons.map((r) => <Pill key={r} label={REASON[r] ?? r} tone="warning" />)}
             </View>
-            {row(s.a, <Button label="保留這個" onPress={() => setPending({ keep: s.a, drop: s.b })} />)}
-            {row(s.b, <Button label="保留這個" onPress={() => setPending({ keep: s.b, drop: s.a })} />)}
-            <Button variant="secondary" label="不是同一個人，先略過" onPress={() => setDone((x) => new Set(x).add(pairKey(s.a.member_id, s.b.member_id)))} />
+            {row(s.a)}
+            {row(s.b)}
+            <Button icon="link-outline" label="合併綁定" onPress={() => setPending(orderPair(s.a, s.b))} />
+            <Button variant="secondary" label="不是同一個人，不再提醒" onPress={() => {
+              const k = pairKey(s.a.member_id, s.b.member_id);
+              setDone((x) => new Set(x).add(k));
+              void api("POST", "/admin/account-merge/skip", { a: s.a.member_id, b: s.b.member_id }).catch((e) => flashText((e as Error).message));
+            }} />
           </Card>
         ))}
       </Section>
@@ -124,7 +140,8 @@ export default function AccountMergeScreen() {
           key={`${pending.keep.member_id}:${pending.drop.member_id}`}
           keep={pending.keep}
           drop={pending.drop}
-          onSwap={() => setPending({ keep: pending.drop, drop: pending.keep })}
+          swapped={!!pending.swapped}
+          onSwap={() => setPending({ keep: pending.drop, drop: pending.keep, swapped: true })}
           onClose={(ok) => {
             if (ok) {
               setDone((x) => new Set(x).add(pairKey(pending.keep.member_id, pending.drop.member_id)));
@@ -141,8 +158,12 @@ export default function AccountMergeScreen() {
 }
 
 /** 合併前比對：兩邊不一樣、可以選的欄位逐欄選（預設保留帳號的）；中央說不能照這個方向合併時顯示原因，並可以改成保留另一個。 */
-function MergeSheet({ keep, drop, onClose, onSwap }: { keep: MergeMember; drop: MergeMember; onClose: (ok: boolean) => void; onSwap: () => void }) {
+function MergeSheet({ keep, drop, swapped, onClose, onSwap }: { keep: MergeMember; drop: MergeMember; swapped: boolean; onClose: (ok: boolean) => void; onSwap: () => void }) {
   const [pv, setPv] = useState<MergePreview | null>(null);
+  // 先註冊的當主帳號不行（例如另一個有夫妻綁定）：自動換另一個當主帳號再試一次，不必管理員自己選。
+  useEffect(() => {
+    if (pv?.blockers.length && !swapped) onSwap();
+  }, [pv]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pick, setPick] = useState<Record<string, "a" | "b">>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,12 +183,12 @@ function MergeSheet({ keep, drop, onClose, onSwap }: { keep: MergeMember; drop: 
     if (!pv || blocked) return;
     const take = Object.fromEntries(rows.filter((r) => pick[r.key] === "a").map((r) => [r.key, "drop" as const]));
     const n = Object.keys(take).length;
-    if (!(await confirmDanger("確認合併帳號", `把「${nameOf(drop)}」併進「${nameOf(keep)}」${n ? `，並有 ${n} 個欄位改用被併掉那一邊的資料` : ""}。\n合併之後不能復原：被併掉的帳號會關閉，他的登入方式、職務、行動大學的資料都歸到保留的帳號。`, "合併"))) return;
+    if (!(await confirmDanger("確認合併綁定", `把「${nameOf(drop)}」和「${nameOf(keep)}」綁成同一個人。\n${loginsOf(keep)} 和 ${loginsOf(drop)} 都可以登入，兩邊的資料、職務、行動大學的紀錄全部合在一起${n ? `；有 ${n} 個欄位用第二個帳號的資料` : ""}。綁定後不能拆開。`, "合併綁定"))) return;
     setBusy(true);
     setError(null);
     try {
       await mergeMembers(keep.member_id, drop.member_id, take);
-      flashText(`已合併：「${nameOf(drop)}」→「${nameOf(keep)}」，行動大學的資料幾分鐘內會自動搬過去`);
+      flashText(`已合併綁定「${nameOf(keep)}」：兩種登入方式都能用，行動大學的資料幾分鐘內會自動合在一起`);
       onClose(true);
     } catch (e) {
       setError((e as Error).message);
@@ -176,15 +197,14 @@ function MergeSheet({ keep, drop, onClose, onSwap }: { keep: MergeMember; drop: 
     }
   };
   return (
-    <EditSheet title="合併前比對資料" onClose={() => onClose(false)} onSave={() => void save()} busy={busy} error={error} saveLabel="合併" dirty={false} hideSave={!pv || blocked}>
-      <AppText variant="callout" tone="muted">{`保留「${nameOf(keep)}」，把「${nameOf(drop)}」併進來。`}</AppText>
+    <EditSheet title="合併綁定前比對資料" onClose={() => onClose(false)} onSave={() => void save()} busy={busy} error={error} saveLabel="合併綁定" dirty={false} hideSave={!pv || blocked}>
+      <AppText variant="callout" tone="muted">{`「${nameOf(keep)}」（${loginsOf(keep)}）和「${nameOf(drop)}」（${loginsOf(drop)}）綁成同一個人，兩種登入方式都保留。`}</AppText>
       {!pv && !error ? <LoadingView /> : null}
-      {pv?.blockers.map((b) => <NoticeBox key={b.code} tone="danger" text={b.message} />)}
-      {blocked ? <Button variant="secondary" icon="swap-vertical-outline" label={`改成保留「${nameOf(drop)}」`} onPress={onSwap} /> : null}
+      {blocked && swapped ? pv?.blockers.map((b) => <NoticeBox key={b.code} tone="danger" text={b.message} />) : null}
       {pv && !blocked && rows.length ? <AppText variant="caption" tone="muted">下面是兩邊不一樣的欄位，每一列點選要用哪一邊的。</AppText> : null}
-      {pv && !blocked ? <CompareRows rows={rows} pick={pick} onPick={(key, side) => setPick((x) => ({ ...x, [key]: side }))} sides={{ a: { label: "被併掉", icon: "person-remove-outline" }, b: { label: "保留", icon: "person-circle-outline" } }} /> : null}
+      {pv && !blocked ? <CompareRows rows={rows} pick={pick} onPick={(key, side) => setPick((x) => ({ ...x, [key]: side }))} sides={{ a: { label: loginsOf(drop), icon: "person-outline" }, b: { label: loginsOf(keep), icon: "person-circle-outline" } }} /> : null}
       {pv && !blocked && !rows.length ? <AppText tone="muted">兩邊沒有需要選擇的欄位，可以直接合併。</AppText> : null}
-      {pv && !blocked && auto.length ? <AppText variant="caption" tone="muted">{`只有被併掉那一邊有填的（${auto.map((f) => f.label).join("、")}）會自動帶過來。`}</AppText> : null}
+      {pv && !blocked && auto.length ? <AppText variant="caption" tone="muted">{`只有一邊有填的（${auto.map((f) => f.label).join("、")}）會自動帶過來。`}</AppText> : null}
     </EditSheet>
   );
 }

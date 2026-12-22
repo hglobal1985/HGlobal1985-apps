@@ -23,6 +23,7 @@ import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
+import { confirmDanger } from "@/features/confirm";
 import { ChatForward, Check, ShareChoiceBar, shareOut } from "@/features/chat/chat-forward";
 import { absoluteUrl } from "@/lib/share";
 import { useBackToClose } from "@/lib/back-close";
@@ -64,6 +65,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
       {shareBtn ? <View style={{ flex: 1, justifyContent: "center", paddingVertical: 6 }}>{shareBtn}</View> : null}
       {/* 多位秘書共用秘書信箱（杜杜龍 2026-12-21）：秘書彼此看得到這則是哪一位傳的；會員那邊後端不給，看不到。 */}
       {m.by ? <Text numberOfLines={1} style={{ fontSize: 11, color: cc.meta, fontWeight: "700", maxWidth: 72 }}>{m.by}</Text> : null}
+      {/* 廣播（群發）訊息標一個小喇叭（杜杜龍 2026-12-22）：只有送出的人看得到（後端只給送出的人 bc）。 */}
+      {m.bc ? <Icon name="megaphone-outline" size={13} color={cc.meta} /> : null}
       {m.mine && read ? <Text style={{ fontSize: 11, color: cc.meta }}>已讀</Text> : null}
       <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
     </View>
@@ -237,6 +240,10 @@ function ChatRoom() {
             if (r.recalled?.length) {
               const gone = new Set(r.recalled);
               setMsgs((old) => (old.some((m) => gone.has(m.seq) && !m.recalled) ? old.map((m) => (gone.has(m.seq) ? { seq: m.seq, mine: m.mine, kind: "text", body: "", at: m.at, recalled: true } : m)) : old));
+            }
+            if (r.erased?.length) {
+              const del = new Set(r.erased);
+              setMsgs((old) => (old.some((m) => del.has(m.seq)) ? old.filter((m) => !del.has(m.seq)) : old));
             }
             if (r.msgs.length) {
               lastActive.current = Date.now();
@@ -438,6 +445,22 @@ function ChatRoom() {
       setTimeout(() => input.current?.focus(), 50);
       return;
     }
+    // 刪除（秘書信箱，杜杜龍 2026-12-22）：整筆刪掉、不留痕跡（不是收回）。群發的那則＝這次群發從所有收到的人那邊一起刪。刪了救不回來，要打 ok。
+    if (a === "erase") {
+      const bc = m.bc;
+      if (!bc) return;
+      const ok = await confirmDanger("收回廣播訊息", "會從所有收到這次廣播的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。", "收回");
+      if (!ok) return;
+      try {
+        await api("POST", `${path}/erase${q ? `?${q}` : ""}`, { bc });
+        setMsgs((old) => old.filter((x) => x.bc !== bc));
+        if (replyTo?.seq === m.seq) setReplyTo(null);
+        flashText("已收回廣播訊息，其他會員那邊也會在一分鐘內一起刪掉");
+      } catch (e) {
+        flashText((e as Error).message);
+      }
+      return;
+    }
     // 收回：按了就收回（不再多問，App 最高原則：盡量減少打擾）
     try {
       await api("POST", `${path}/msgs/${m.seq}/recall${q ? `?${q}` : ""}`);
@@ -575,7 +598,7 @@ function ChatRoom() {
       </View>
       )}
       {view ? <ChatViewer file={view} onClose={() => setView(null)} /> : null}
-      {act ? <MsgMenu m={act.m} y={act.y} onPick={(a) => void pick(a)} onClose={() => setAct(null)} /> : null}
+      {act ? <MsgMenu m={act.m} erase={sec} y={act.y} onPick={(a) => void pick(a)} onClose={() => setAct(null)} /> : null}
     </View>
   );
 }

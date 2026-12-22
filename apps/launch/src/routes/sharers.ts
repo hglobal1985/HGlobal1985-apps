@@ -1,3 +1,4 @@
+import type { D1Database } from "../d1.ts";
 import { lockerCodePath } from "../core/locker-code.ts";
 import { memberFaces } from "../core/member-faces.ts";
 import { founderSubs, isFounder } from "../core/founder.ts";
@@ -411,7 +412,22 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
             seen.add(key);
             pairs.push({ a: x.id, b: y.id });
           }
-      return { pairs };
+      const skipped = await mergeSkipped(ctx.db);
+      return { pairs, skipped: [...skipped] };
+    },
+  ],
+  [
+    "POST",
+    /^\/admin\/account-merge\/skip$/,
+    async (ctx) => {
+      // 「不是同一個人，先略過」永久記住（杜杜龍 2026-12-22：按過還一直重複出現）。只存兩個會員編號，不存名字。
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ a?: unknown; b?: unknown }>(ctx.req);
+      if (typeof b.a !== "string" || typeof b.b !== "string" || !b.a || !b.b || b.a === b.b) fail(400, "bad_request", "缺少兩個會員");
+      const set = await mergeSkipped(ctx.db);
+      set.add(mergePairKey(b.a as string, b.b as string));
+      await ctx.db.prepare("INSERT INTO ui_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(MERGE_SKIP_KEY, JSON.stringify([...set].slice(-5000))).run();
+      return { ok: true };
     },
   ],
   [
@@ -792,3 +808,16 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
     },
   ],
 ];
+
+/** 帳號合併頁按過「不是同一個人」的組合（兩個會員編號，小的在前）。 */
+const MERGE_SKIP_KEY = "account_merge_skipped";
+const mergePairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+async function mergeSkipped(db: D1Database): Promise<Set<string>> {
+  const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(MERGE_SKIP_KEY).first<{ value: string }>().catch(() => null);
+  try {
+    const v = JSON.parse(row?.value ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}

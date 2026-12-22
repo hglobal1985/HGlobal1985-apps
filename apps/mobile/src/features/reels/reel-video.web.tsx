@@ -270,6 +270,9 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
       // 剪好的一段卻拿到整支影片（Mux 沒有剪）：改用原本的起訖秒數。
       if (clipped && v.duration > end - start + 30) ((range.current = [start, end]), (shift.current = 0));
       if (v.videoWidth && v.videoHeight) cbs.current.onAspect?.(v.videoWidth / v.videoHeight);
+      // 瀏覽器自己播剪好的一段時，影片時間可能從原始秒數開始（不是 0）：照可播放範圍的起點移過去。
+      const s0 = v.seekable.length ? v.seekable.start(0) : 0;
+      if (clipped && s0 > 1 && range.current[0] < s0) ((range.current = [s0, s0 + (range.current[1] - range.current[0])]), (shift.current -= s0));
       range.current = fitClip(range.current[0], range.current[1], v.duration);
       v.currentTime = range.current[0];
       if (activeRef.current) play(v);
@@ -297,9 +300,9 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     v.addEventListener("timeupdate", tick);
     v.addEventListener("ended", ended);
     v.addEventListener("playing", playing);
-    if (v.canPlayType("application/vnd.apple.mpegurl")) v.src = src;
-    else
-      void import("hls.js").then(({ default: Hls }) => {
+    // 一律先用 hls.js，只有不支援的瀏覽器（iPhone Safari）才交給瀏覽器自己播（和課程播放器同一個順序）。
+    // 以前先問瀏覽器：新版安卓 Chrome 也說「能播」，結果自己播 Mux 剪好的一段會卡住不動（杜杜龍 2026-12-22 回報）。
+    void import("hls.js").then(({ default: Hls }) => {
         if (gone) return;
         if (!Hls.isSupported()) return void (v.src = src);
         const h = new Hls({

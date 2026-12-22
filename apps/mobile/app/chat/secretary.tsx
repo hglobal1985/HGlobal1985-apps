@@ -59,7 +59,8 @@ export default function ChatSecretaryBox() {
     }
   };
   const first = new Set(home?.convs.map((v) => v.id));
-  const all = home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : [];
+  // 預設排序（杜杜龍 2026-12-22）：未讀的排最前面（新到舊），再來才是已讀的（新到舊）。
+  const all = (home ? [...home.convs, ...more.filter((v) => !first.has(v.id))] : []).sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || b.lastAt.localeCompare(a.lastAt));
   const q = fq.trim().toLowerCase();
   const convs = finding && q ? all.filter((v) => v.peer.name.toLowerCase().includes(q) || v.lastText.toLowerCase().includes(q)) : all;
   const top = finding ? (

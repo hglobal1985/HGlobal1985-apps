@@ -40,7 +40,7 @@ import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerRowOf } from "../core/locker.ts";
-import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, processLineInbox, verifyLineSignature } from "../line.ts";
+import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
 const menuStatus = (st: MenuState): LineMenuStatus => ({
@@ -81,7 +81,9 @@ async function checkFolder(ctx: Ctx, owner: string, folderId: string): Promise<s
 async function mine(ctx: Ctx): Promise<LockerMine> {
   const s = requireMember(ctx);
   // 互不相依的查詢全部同時送出（杜杜龍 2026-12-12 健康檢查：原本一個接一個，台灣實測中位數 0.66 秒）。
-  const linesP = ctx.db.prepare("SELECT line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_name: string; bound_at: string; target_owner: string }>();
+  const linesP = ctx.db.prepare("SELECT line_user_id, line_name, bound_at, target_owner FROM line_binds WHERE member_sub = ? ORDER BY bound_at").bind(s.sub).all<{ line_user_id: string; line_name: string; bound_at: string; target_owner: string }>();
+  // 已綁定但還不是官方帳號好友（杜杜龍 2026-12-22）：畫面最上面放紅框提醒＋加好友。檢視身份不查。
+  const notFriendP = s.viewAs ? Promise.resolve(false) : linesP.then((r) => lineNotFriend(ctx.env, ctx.db, r.results.map((l) => l.line_user_id))).catch(() => false);
   const codeP = lockerCodePath(ctx.env, s.sub).catch(() => null);
   const rowP = lockerRow(ctx.db, s.sub);
   const termsP = ctx.db.prepare("SELECT locker_terms AS v FROM member_prefs WHERE member_sub = ?").bind(s.sub).first<{ v: number }>().catch(() => null);
@@ -108,6 +110,7 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
     codePath,
     bindRequests,
     ...((await friendP) ? { lineFriend: true } : {}),
+    ...((await notFriendP) ? { lineNotFriend: true } : {}),
     ...(lines.results.length && (await isFounder(ctx.db, s.sub)) ? { bindLocked: true } : {}),
   };
 }

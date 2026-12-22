@@ -305,7 +305,9 @@ const toMsg = (r: MsgRow, me: string): ChatMsgRef => {
   if (m.recalled) return { seq: r.seq, mine: r.by_sub === me, kind: "text", body: "", at: r.at, recalled: true };
   // 多位秘書共用同一個聊天（杜杜龍 2026-12-21）：用秘書身分看時，秘書送出的訊息標出實際是哪一位傳的；會員那邊看不到。
   const by = me === CHAT_SECRETARY && r.by_sub === CHAT_SECRETARY && typeof m.name === "string" && m.name ? { by: m.name.slice(0, 50) } : {};
-  return { seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}), ...(m.reply ? { reply: m.reply } : {}), ...by };
+  // 自己送出的群發標上群發編號（可以整批刪除，杜杜龍 2026-12-22）；對方看不到。
+  const bc = r.by_sub === me && typeof m.bc === "number" ? { bc: m.bc } : {};
+  return { seq: r.seq, mine: r.by_sub === me, kind: r.kind, body: r.body, at: r.at, ...(r.ref ? { ref: r.ref } : {}), ...(m.reply ? { reply: m.reply } : {}), ...by, ...bc };
 };
 
 /**
@@ -315,7 +317,7 @@ const toMsg = (r: MsgRow, me: string): ChatMsgRef => {
 export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number; /** false＝畫面沒有真的在看（App 縮到背景、切到別的分頁）：只讀訊息、不算已讀（杜杜龍 2026-12-18）。 */ seen?: boolean } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
   const seen = o.seen !== false;
   // 訊息、已讀都在這個對話的房間裡（不碰聊天資料庫）；開著聊天室每幾秒問一次也只問房間。
-  const r = await roomOp<{ msgs: RoomMsgRow[]; more: boolean; peer: string; peerRead: number; advanced: boolean; recalled: number[] }>(db, convId, "page", { sub: me.sub, before: o.before, after: o.after, from: o.from, seen });
+  const r = await roomOp<{ msgs: RoomMsgRow[]; more: boolean; peer: string; peerRead: number; advanced: boolean; recalled: number[]; erased?: number[] }>(db, convId, "page", { sub: me.sub, before: o.before, after: o.after, from: o.from, seen });
   const first = o.after == null && o.before == null && o.from == null;
   // 讀到新訊息（或第一次打開）：清單的未讀數歸零，信箱旗子加 1（底部數字下次就會更新）。
   if (seen && o.before == null && (r.advanced || first)) {
@@ -324,7 +326,7 @@ export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { 
   }
   // 定時詢問（after）不用再查對方資料（畫面已經有了）。
   const peer = o.after == null ? await personFor(db, me, r.peer) : null;
-  return { id: convId, peer: peer ?? { sub: r.peer, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: r.msgs.map((m) => toMsg(m as MsgRow, me.sub)), peerRead: r.peerRead, more: r.more, ...(r.recalled.length ? { recalled: r.recalled } : {}) };
+  return { id: convId, peer: peer ?? { sub: r.peer, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: r.msgs.map((m) => toMsg(m as MsgRow, me.sub)), peerRead: r.peerRead, more: r.more, ...(r.recalled.length ? { recalled: r.recalled } : {}), ...(r.erased?.length ? { erased: r.erased } : {}) };
 }
 
 // ---------- 搜尋（杜杜龍 2026-12-18：右上角放大鏡只搜尋目前這一頁的內容，操作仿 LINE） ----------
@@ -449,6 +451,37 @@ export async function recallMsg(db: D1Database, me: ChatMe, convId: number, seq:
   // 收回的是最後一則：清單上的預覽也改掉
   if (r.last) await db.prepare("UPDATE chat_members SET last_text = ? WHERE conv_id = ? AND last_seq = ? AND sub IN (?, ?)").bind(`${me.name}已收回訊息`, convId, seq, me.sub, r.peer).run();
   await bumpChat(db, [me.sub, r.peer]);
+}
+
+/**
+ * 刪除訊息（杜杜龍 2026-12-22：秘書不小心重複送出，要能刪、不留痕跡，不是收回）。只能刪自己（或秘書角色）傳的。
+ * 整筆從房間刪掉；清單預覽改成剩下的最後一則，對方還沒讀的未讀數一起扣掉。回傳刪了幾則。
+ */
+export async function eraseMsgs(db: D1Database, me: ChatMe, convId: number, o: { seqs?: number[]; bc?: number }): Promise<number> {
+  const r = await roomOp<{ erased: number[]; peer: string; last: RoomMsgRow | null; wasLast: boolean; peerRead?: number }>(db, convId, "erase", { sub: me.sub, seqs: o.seqs, bc: o.bc });
+  if (!r.erased.length) return 0;
+  const unseen = r.erased.filter((x) => x > (r.peerRead ?? 0)).length;
+  const jobs = [];
+  if (unseen) jobs.push(db.prepare("UPDATE chat_members SET unread = MAX(0, unread - ?) WHERE sub = ? AND conv_id = ?").bind(unseen, r.peer, convId));
+  if (r.wasLast) {
+    const t = r.last ? (metaOf(r.last.meta).recalled ? "已收回訊息" : chatPreview(r.last.kind as ChatMsgKind, r.last.body)) : "";
+    for (const sub of [me.sub, r.peer]) jobs.push(db.prepare("UPDATE chat_members SET last_text = ?, last_at = COALESCE(?, last_at), last_mine = ? WHERE sub = ? AND conv_id = ?").bind(t, r.last?.at ?? null, r.last ? Number(r.last.by_sub === sub) : 0, sub, convId));
+  }
+  if (jobs.length) await db.batch(jobs);
+  await bumpChat(db, [me.sub, r.peer]);
+  return r.erased.length;
+}
+
+/** 某一次群發從所有收到的人那邊刪掉（整批，不留痕跡）。送的人＝秘書角色或那位夥伴自己；一次最多跑 budgetMs。回傳刪了幾則。 */
+export async function eraseBroadcast(db: D1Database, sender: ChatMe, bc: number, budgetMs = 25_000): Promise<number> {
+  const t0 = Date.now();
+  const { results } = await db.prepare("SELECT conv_id FROM chat_members WHERE sub = ? ORDER BY conv_id").bind(sender.sub).all<{ conv_id: number }>();
+  let n = 0;
+  for (const { conv_id } of results) {
+    if (Date.now() - t0 > budgetMs) break;
+    n += await eraseMsgs(db, sender, conv_id, { bc }).catch(() => 0);
+  }
+  return n;
 }
 
 /** 釘選／取消釘選（最多 5 個）。 */

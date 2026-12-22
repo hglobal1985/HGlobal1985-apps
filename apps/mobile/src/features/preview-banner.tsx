@@ -35,7 +35,8 @@ export function PreviewBanner() {
   if (!info) return null;
   const leave = async () => {
     if (await confirmSheet({ title: "離開預覽版", message: "回到正式版（一般使用者看到的畫面）。之後要再看預覽版，打開 learn.hglobal1985.com/preview 即可。", confirmLabel: "回到正式版" }))
-      globalThis.location?.assign("/preview/off");
+      // 等確認面板關好（它關的時候會退一步瀏覽紀錄，會把同時發出的換頁取消掉；杜杜龍 2026-12-22「按離開沒有作用」）再換頁。
+      setTimeout(() => globalThis.location?.assign("/preview/off"), 400);
   };
   const changes = info.changes ?? [];
   const title = changes.length ? `預覽版：${changes.length} 項修改` : `預覽版${info.note && info.note !== "-" ? `：${info.note}` : ""}`;

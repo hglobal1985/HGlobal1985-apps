@@ -199,7 +199,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="關閉" onPress={dismiss} />
         <Animated.View
           onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height))}
-          style={[styles.sheet, sheetMax ? { width: "100%", maxWidth: sheetMax, alignSelf: "center" } : null, { backgroundColor: c.surface, paddingBottom: space.lg + insets.bottom, transform: [{ translateY: Animated.add(ty, enterY) }] }, onExpand && Platform.OS === "web" ? ({ userSelect: "none" } as object) : null]}
+          style={[styles.sheet, sheetMax ? { width: "100%", maxWidth: sheetMax, alignSelf: "center" } : null, { maxHeight: Math.max(240, (visible?.height ?? winH) - insets.top - 16), backgroundColor: c.surface, paddingBottom: space.lg + insets.bottom, transform: [{ translateY: Animated.add(ty, enterY) }] }, onExpand && Platform.OS === "web" ? ({ userSelect: "none" } as object) : null]}
           accessibilityViewIsModal
         >
           {onExpand ? (
@@ -218,7 +218,11 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
           <View {...handlePan.panHandlers} style={[styles.handleHit, Platform.OS === "web" ? ({ cursor: "grab", touchAction: "none" } as object) : null]} accessibilityLabel={onExpand ? "按住往上拉顯示全部，往下拉關閉" : "按住往下拉關閉"}>
             <View style={[styles.handle, { backgroundColor: c.border }]} />
           </View>
-          <SheetDismissCtx.Provider value={dismiss}>{children}</SheetDismissCtx.Provider>
+          {/* 內容太長時面板本身可以捲動（杜杜龍 2026-12-22：「新增一位秘書」的名單沒有捲軸，看不到上方的搜尋）：
+              面板最高到可視範圍頂端下方一點，超過就在面板裡捲；內容不長時和以前一樣，不會出現捲軸。全站上拉面板一起套用。 */}
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyIn} keyboardShouldPersistTaps="handled">
+            <SheetDismissCtx.Provider value={dismiss}>{children}</SheetDismissCtx.Provider>
+          </ScrollView>
           {kbMine && !asPage ? <KeyboardDismissStrip /> : null}
         </Animated.View>
       </View>
@@ -233,6 +237,8 @@ const styles = StyleSheet.create({
   pageBack: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 56, alignSelf: "flex-start", paddingRight: space.lg },
   pageBody: { padding: space.lg, gap: space.md },
   sheet: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: space.lg, gap: space.md },
+  body: { flexGrow: 0, flexShrink: 1 },
+  bodyIn: { gap: space.md },
   fill: { position: "absolute", left: 0, right: 0, top: "100%", height: 1200 },
   hint: { position: "absolute", left: 0, right: 0, top: -40, alignItems: "center" },
   hintPill: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.6)" },
