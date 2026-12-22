@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { isSphUrl } from "../src/contract.ts";
+import { originOf } from "../src/core/catcher.ts";
 import { runGrab, setGrabFetch, sphTitle, tickGrab } from "../src/core/locker-grab.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
@@ -43,12 +44,13 @@ async function setup() {
   return { env, bucket, sent, call, login, token, row };
 }
 /** 假的繁星捕手：fail＝工作失敗的原因；full＝排隊滿了。 */
-function catcher(o: { fail?: string; full?: boolean; type?: string } = {}) {
+function catcher(o: { fail?: string; full?: boolean; type?: string; info?: unknown } = {}) {
   let polls = 0;
   setGrabFetch((async (u: string, init: RequestInit) => {
     const url = new URL(u);
     if (url.hostname !== "download.starry.phd") return new Response("", { status: 404 });
     assert.equal((init.headers as Record<string, string>).authorization, `Bearer ${KEY}`);
+    if (url.pathname === "/api/info" && o.info) return Response.json(o.info);
     if (url.pathname === "/api/info") return Response.json({ title: "直播媽祖大典，一起來看→＃莆田#大愛\n來源：央視", thumbnail: "" });
     if (url.pathname === "/api/jobs") {
       assert.deepEqual(JSON.parse(String(init.body)), { url: SPH, kind: "video" });
@@ -159,5 +161,153 @@ test("LINE 傳來視頻號連結：只回覆一次，說明正在下載；一般
     assert.equal(t.sent.length, 1, "一般連結不下載");
   } finally {
     setLineFetch(null);
+  }
+});
+
+/** 繁星捕手真正的回應格式（2026-12-22 實測，網址換成假的）。 */
+const INFO = {
+  "title": "生意明明很火爆，店鋪卻突然關了門，這家小鋪的規矩有點奇怪。 原來，小鋪不僅要過國家的安全線，還要過自己的內控線， 內控標準達不到，照樣按下暫停鍵！ 關鍵這還不是段子，是真事！點選影片👇看看是誰這麼“軸”？ 《生意爆火卻閉店？這家店的選擇誰懂》 #安利 #安利一下 #薄荷香蒜 #原料溯源",
+  "caption": "生意明明很火爆，店鋪卻突然關了門，這家小鋪的規矩有點奇怪。\n原來，小鋪不僅要過國家的安全線，還要過自己的內控線，\n內控標準達不到，照樣按下暫停鍵！\n關鍵這還不是段子，是真事！點選影片👇看看是誰這麼“軸”？\n\n《生意爆火卻閉店？這家店的選擇誰懂》\n#安利 #安利一下 #薄荷香蒜 #原料溯源",
+  "channel": "安利",
+  "published_at": "2026-12-11T07:00:04+08:00",
+  "thumbnail": "",
+  "youtube": {
+    "tags": [
+      "安利",
+      "安利一下",
+      "薄荷香蒜",
+      "原料溯源"
+    ]
+  },
+  "fields": [
+    {
+      "basic": true,
+      "key": "authorInfo.nickname",
+      "label": "原作者",
+      "value": "安利"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.createtime",
+      "label": "原發布時間",
+      "value": "2026-12-11 07:00:04"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.favCountFmt",
+      "label": "讚",
+      "value": "3069"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.likeCountFmt",
+      "label": "愛心",
+      "value": "4659"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.forwardCountFmt",
+      "label": "轉發",
+      "value": "5161"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.commentCountFmt",
+      "label": "留言",
+      "value": "146"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.mediaType",
+      "label": "內容類型",
+      "value": "影片"
+    },
+    {
+      "basic": true,
+      "key": "feedInfo.isHardAd",
+      "label": "廣告",
+      "value": "否"
+    },
+    {
+      "basic": false,
+      "key": "authorInfo.headImgUrl",
+      "label": "作者頭像",
+      "value": "https://example.com/x"
+    },
+    {
+      "basic": false,
+      "key": "feedInfo.scalingInfo.version",
+      "label": "畫面縮放版本",
+      "value": "v2.0.1"
+    },
+    {
+      "basic": false,
+      "key": "sceneInfo.commentScene",
+      "label": "留言場景碼",
+      "value": "39"
+    },
+    {
+      "basic": false,
+      "key": "versions.1",
+      "label": "採用的畫質",
+      "value": "1024×576・H.264・461 kbps・5.1 MB（H.264）"
+    }
+  ]
+};
+
+test("標題：優先《》裡的字（獨立一行的優先），找不到用第一句，不含標籤", () => {
+  assert.equal(sphTitle(INFO.caption), "生意爆火卻閉店？這家店的選擇誰懂");
+  assert.equal(sphTitle("依照《食品安全法》規定。\n《一杯水的旅行》\n#安利"), "一杯水的旅行");
+  assert.equal(sphTitle("一起讀《一杯水的旅行》吧"), "一杯水的旅行");
+  assert.equal(sphTitle("11月1日，首次面向全球直播大典。通讚的歷史使命→＃莆田#大愛\n來源：央視"), "11月1日，首次面向全球直播大典");
+  assert.equal(sphTitle("#安利 #雅姿\n你今天喝水了嗎?喝對了嗎"), "你今天喝水了嗎？");
+  assert.equal(sphTitle("#安利"), "");
+});
+
+test("原始資料只收一般欄位，技術資料一律不收", () => {
+  const o = originOf(SPH, INFO)!;
+  assert.deepEqual([o.from, o.url, o.author, o.publishedAt], ["微信視頻號", SPH, "安利", "2026-12-11 07:00:04"]);
+  assert.deepEqual(o.tags, ["安利", "安利一下", "薄荷香蒜", "原料溯源"]);
+  assert.deepEqual(o.counts, [["讚", "3069"], ["愛心", "4659"], ["轉發", "5161"], ["留言", "146"]]);
+  assert.deepEqual(o.extra, [["廣告", "否"]]);
+  assert.doesNotMatch(JSON.stringify(o), /頭像|縮放|場景|畫質|H\.264|example\.com/);
+  assert.equal(originOf(SPH, {}), null, "什麼都沒讀到");
+});
+
+test("下載好之後：標題、說明、拍攝日期寫進同一個檔案，資訊分頁與搜尋都找得到；以前下載的打開資訊時補上", async () => {
+  const t = await setup();
+  catcher({ info: INFO });
+  type Facts = { origin?: { caption?: string; author?: string } };
+  try {
+    const id = (await t.call<{ id: string }>("POST", "/locker/links", t.token, { owner: "demo-president", url: SPH, level: "public" })).data.id;
+    assert.equal(await runGrab(t.env, t.env.DB, id), "done");
+    let r = (await t.row(id))!;
+    assert.deepEqual([r.name, r.taken_at], ["生意爆火卻閉店？這家店的選擇誰懂.mp4", "2026-12-11"]);
+    const f = (await t.call<Facts>("GET", `/locker/item/${id}/facts`)).data;
+    assert.deepEqual([f.origin?.author, f.origin?.caption], ["安利", INFO.caption]);
+    const hit = await t.call("GET", `/locker/search?owner=demo-president&scope=own&q=${encodeURIComponent("內控線")}`, t.token);
+    assert.ok(JSON.stringify(hit.data).includes(id), "用說明裡的字搜尋得到");
+
+    // 以前下載的（還沒有原始資料、名稱是整段說明切 60 字）
+    const old = [...INFO.title.split("#")[0]!].slice(0, 60).join("").trim();
+    const back = (name: string) => t.env.DB.prepare("UPDATE locker_items SET src_meta = '', body = '', taken_at = NULL, name = ? WHERE id = ?").bind(name, id).run();
+    await back(`${old}.mp4`);
+    assert.equal((await t.call<Facts>("GET", `/locker/item/${id}/facts`)).data.origin?.author, "安利");
+    r = (await t.row(id))!;
+    assert.deepEqual([r.name, r.taken_at, r.body !== ""], ["生意爆火卻閉店？這家店的選擇誰懂.mp4", "2026-12-11", true]);
+    // 會員自己取的名稱不改
+    await back("我的影片.mp4");
+    await t.call("GET", `/locker/item/${id}/facts`);
+    assert.equal((await t.row(id))!.name, "我的影片.mp4");
+    // 讀不到：記下來，不會每次打開都再問一次
+    await back("我的影片.mp4");
+    catcher({ info: {} });
+    assert.equal((await t.call<Facts>("GET", `/locker/item/${id}/facts`)).data.origin, undefined);
+    assert.equal((await t.row(id))!.src_meta, "{}");
+    // 私密檔案：別人看不到資訊
+    await t.env.DB.prepare("UPDATE locker_items SET level = 'private' WHERE id = ?").bind(id).run();
+    assert.ok((await t.call("GET", `/locker/item/${id}/facts`)).status >= 401);
+  } finally {
+    setGrabFetch(null);
   }
 });

@@ -13,12 +13,14 @@ import { MODE_PAGE, NAV_TABS, onModeKey, useNavBadges, useNavHidden, useNavSkin,
 const SHOW_MODE_KEY = (NavConfig as { SHOW_MODE_KEY?: boolean }).SHOW_MODE_KEY !== false;
 /** App 選擇性提供的迷你新手提示（nav-types 的 NavHint）；沒提供就永遠沒有。 */
 const useNavHint: (pathname: string) => NavHint | null = (NavConfig as { useNavHint?: (p: string) => NavHint | null }).useNavHint ?? (() => null);
+/** App 選擇性提供：目前亮著的是哪一個分頁（網址認不出來的頁面也算得出來）；沒提供就照 match(網址)。 */
+const navCurrent = (NavConfig as { navCurrent?: (p: string) => string | null }).navCurrent;
 import { CrownIcon } from "@/features/elder/crown-icon";
 import { useLayout } from "@/theme/layout";
 import { useTheme } from "@/theme/theme";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText } from "@/ui/text";
-import type { NavHint, NavIconName } from "./nav-types";
+import type { NavHint, NavIconName, NavTab } from "./nav-types";
 
 /**
  * 底部主選單（共用元件：寰宇行動大學與寰宇繳作業系統同一個；杜杜龍 2026-11-26）。
@@ -88,6 +90,7 @@ export function BottomBar() {
   }, []);
   useNavTrack(pathname);
   const hint = useNavHint(pathname);
+  const isOn = (t: NavTab) => (navCurrent ? navCurrent(pathname) === t.key : t.match(pathname));
   // 網頁（加到主畫面的 App）：選單下方若有沒被畫面蓋到的區塊，底色與選單同色，不會露出白色。
   const barBg = skin ? skin.bg : c.navBar;
   // 聊天室、好友、加好友頁（/chat/…）也一律顯示底部選單（杜杜龍 2026-12-18：和會員聊天打字的畫面，主選單不可隱藏）；輸入列在選單上面。
@@ -114,7 +117,7 @@ export function BottomBar() {
     <View style={[styles.bar, elder && { minHeight: elderNavHeight }, { backgroundColor: barBg, paddingBottom: edge > 0 ? 0 : Math.min(insets.bottom, UI_SCALE > 1 ? 8 : 20) }]} accessibilityRole="tablist">
       <View style={[styles.row, large && styles.rowLarge]}>
         {shown.map((t, i) => {
-          const on = !skin && t.match(pathname);
+          const on = !skin && isOn(t);
           // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色維持自己的樣式。
           const color = skin ? skin.fg : on ? c.navPillText : "#FFFFFF";
           const badge = badges[t.key] ?? 0;
@@ -125,7 +128,7 @@ export function BottomBar() {
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               accessibilityLabel={hint?.key === t.key ? `${t.a11y ?? t.title}，${hint.text}` : (t.a11y ?? t.title)}
-              onPress={() => runGuarded(() => (t.onPress ? t.onPress(t.match(pathname)) : router.navigate(t.href as Href)))}
+              onPress={() => runGuarded(() => (t.onPress ? t.onPress(isOn(t)) : router.navigate(t.href as Href)))}
             >
               <View style={[styles.cell, elder && styles.cellElder, on && { backgroundColor: c.navPill }]}>
                 {/* 離開主頁時，按鈕右上角多一個返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代會蓋住報名按鈕的黃色泡泡）。 */}

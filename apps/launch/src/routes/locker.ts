@@ -2,7 +2,7 @@ import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
-import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
+import { lockerYoutubeId, type FileFacts, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
@@ -38,6 +38,7 @@ import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
 import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
+import { readFileFacts } from "../core/file-facts.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerDefault, lockerRowOf, saveLockerDefault } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
@@ -778,6 +779,17 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/locker\/item\/([\w-]+)\/facts$/,
+    // 「資訊」分頁的詳細資訊（像素尺寸、編碼、頁數…，杜杜龍 2026-12-22）：看得到這個檔案的人才給；不加瀏覽次數。
+    async (ctx, [id]): Promise<FileFacts> => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
+      return readFileFacts(ctx.env, ctx.db, it);
+    },
+  ],
+  [
+    "GET",
     /^\/locker\/item\/([\w-]+)$/,
     async (ctx, [id]): Promise<LockerItemPage> => {
       // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
@@ -1137,7 +1149,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
         ctx.db
-          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '', blob_hash = ?13 WHERE id = ?1")
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = CASE WHEN src_meta = '' THEN '' ELSE body END, blob_hash = ?13 WHERE id = ?1")
           .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress, src.blob_hash ?? null),
       ]);
       // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。底層檔案庫裡的（blob/ 開頭）絕不直接刪：放掉就好，沒有別人在用才會真的刪。

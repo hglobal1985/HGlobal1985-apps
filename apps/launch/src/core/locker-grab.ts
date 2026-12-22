@@ -6,7 +6,7 @@
  * - 放在推播用的佇列（learn-push，同時處理 10 件）：learn-jobs 常被長的逐字稿佔住，影片會等很久。漏接的由每 10 分鐘的排程補。
  */
 import { FM_OWNER } from "../contract/files.ts";
-import { isSphUrl } from "../contract/locker.ts";
+import { type FileOrigin, isSphUrl } from "../contract/locker.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { isPublicHost } from "../link-title.ts";
 import { parseHttpsUrl } from "../links.ts";
@@ -28,10 +28,34 @@ let grabSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** 測試用。 */
 export const setGrabFetch = (f: typeof fetch | null) => void ((grabFetch = f ?? ((...a) => fetch(...a))), (grabSleep = f ? async () => undefined : (ms) => new Promise<void>((r) => setTimeout(r, ms))));
 
-/** 影片標題當檔名：拿掉後面的 # 標籤與換行，最多 60 個字。 */
-export function sphTitle(title: string): string {
-  const t = cleanName(title.split(/\r?\n/)[0]!.split(/[#＃]/)[0]!.replace(/[\\/:*?"<>|]/g, " "));
-  return [...t].slice(0, 60).join("").trim();
+/**
+ * 視頻號的說明文字 → 檔名（杜杜龍 2026-12-22：優先用《》裡的字當標題，找不到就用第一句）。
+ * 有好幾個《》時，自己獨立一行的那個才是標題（句子中間的可能只是提到書名、法規名）。最多 60 個字。
+ */
+export function sphTitle(text: string): string {
+  const clean = (t: string) => [...cleanName(t.replace(/\?/g, "？").replace(/:/g, "：").replace(/[\\/*"<>|]/g, " "))].slice(0, 60).join("").trim();
+  const book = clean((/^[^\S\n]*《([^《》\n]+)》[^\S\n]*$/m.exec(text) ?? /《([^《》]+)》/.exec(text))?.[1] ?? "");
+  if (book) return book;
+  const line = text.replace(/[#＃][^\s#＃]+/g, " ").split(/\r?\n/).map((x) => x.trim()).find((x) => /[\p{L}\p{N}]/u.test(x)) ?? "";
+  return clean((/^.*?[。！？!?]+/.exec(line)?.[0] ?? line).replace(/。+$/, ""));
+}
+/** 第一版的自動取名（整段說明擠在一起、切 60 字）：補資料時用來認出「不是會員自己取的名稱」。 */
+const oldTitle = (title: string) => [...cleanName(title.split(/[#＃]/)[0]!.replace(/\s+/g, " ").replace(/[\\/:*?"<>|]/g, " "))].slice(0, 60).join("").trim();
+/** 搜尋得到說明、作者（body＝全站搜尋用的文字）。 */
+const searchText = (o: FileOrigin) => [o.caption, o.author].filter(Boolean).join("\n");
+
+/** 資訊分頁要顯示的原始資料。以前下載的、當時沒讀到的，第一次打開「資訊」時補讀一次（讀不到就記下來，不再重試）。 */
+export async function originFor(env: Env, db: D1Database, id: string): Promise<FileOrigin | undefined> {
+  const r = await db.prepare("SELECT name, url, grab, src_meta FROM locker_items WHERE id = ?").bind(id).first<{ name: string; url: string | null; grab: string; src_meta: string }>();
+  if (r?.src_meta) return (({ from, ...x }: Partial<FileOrigin>) => (from ? ({ from, ...x } as FileOrigin) : undefined))(JSON.parse(r.src_meta) as Partial<FileOrigin>);
+  if (!r || r.grab !== "done" || !isSphUrl(r.url) || !env.CATCHER_API_KEY) return undefined;
+  const { origin } = await catcherInfo(env, r.url!, grabFetch);
+  const auto = !!origin?.caption && r.name === `${oldTitle(origin.caption)}.mp4`;
+  await db
+    .prepare("UPDATE locker_items SET src_meta = ?2, body = CASE WHEN body = '' THEN ?3 ELSE body END, taken_at = COALESCE(?4, taken_at), name = COALESCE(?5, name) WHERE id = ?1 AND src_meta = '' AND url = ?6")
+    .bind(id, JSON.stringify(origin ?? {}), origin ? searchText(origin) : "", origin?.publishedAt?.slice(0, 10) ?? null, auto ? `${sphTitle(origin!.caption!) || SPH_NAME}.mp4` : null, r.url)
+    .run();
+  return origin ?? undefined;
 }
 
 /** 剛存進來（或換了網址）的視頻號連結：標記等著下載，並叫背景開始。不是視頻號、檔案總管、還沒設定金鑰＝不做事，回 false。 */
@@ -101,10 +125,11 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
       db
         .prepare(
           `UPDATE locker_items SET kind = 'video', name = ?3, r2_key = b.r2_key, thumb_key = b.thumb_key, mime = ?4, bytes = b.bytes, bytes_before = b.bytes, width = 0, height = 0, duration_sec = 0, compress = 'pending', content_hash = b.hash, blob_hash = b.hash,
-             embed_url = NULL, ext_thumb = NULL, meta_chk = 0, grab = 'done', grab_note = ''
+             embed_url = NULL, ext_thumb = NULL, meta_chk = 0, grab = 'done', grab_note = '',
+             src_meta = ?6, body = ?7, taken_at = ?8
            FROM file_blobs b WHERE b.hash = ?5 AND locker_items.id = ?1 AND locker_items.kind = 'link' AND locker_items.url = ?2`,
         )
-        .bind(id, it.url, name, mime, got.row.hash)
+        .bind(id, it.url, name, mime, got.row.hash, info.origin ? JSON.stringify(info.origin) : "", info.origin ? searchText(info.origin) : "", info.origin?.publishedAt?.slice(0, 10) ?? null)
         .run();
     let done = await turn();
     // 極少見：全站最後一份同樣的內容剛好在這一瞬間被刪掉，用剛下載的這份補回去。

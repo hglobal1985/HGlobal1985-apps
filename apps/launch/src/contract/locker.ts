@@ -162,6 +162,46 @@ export type LockerSearchHit = LockerItem & { ownerName: string; folderName: stri
 export type LockerSearch = { /** 這次實際用的範圍（沒指定＝會員記住的選擇）。 */ scope: LockerSearchScope; items: LockerSearchHit[]; /** 目前這個儲存櫃裡名稱符合的資料夾。 */ folders: LockerFolder[]; /** 結果超過 200 筆，只列最新的 200 筆。 */ more: boolean };
 /** 用會員編號網址找儲存櫃（/TW9475831/LINE）：owner＝找到的會員；夫妻共用編號時 choose 列出兩位（code＝TW9475831-1）。 */
 export type LockerByCode = { owner: string | null; folderId: string; choose: { code: string; name: string }[] };
+/**
+ * 檔案頁「資訊」分頁的詳細資訊（杜杜龍 2026-12-22「依據不同檔案類型，盡可能顯示常見的檔案資訊」）：打開「資訊」分頁才讀（GET /locker/item/:id/facts，core/file-facts.ts），
+ * 只讀檔頭幾小段、不下載整個檔案；讀不到的欄位不會有。畫面怎麼排在 mobile 的 features/locker/file-facts.ts。
+ */
+/**
+ * 從視頻號帶進來的原始資料（杜杜龍 2026-12-22）。只收一般資料；技術資料（頭像網址、縮放版本、場景碼、畫質版本…）一律不收。
+ * counts＝讚、愛心、轉發、留言（下載當時的數字）；extra＝其他一般欄位（例如「廣告：否」），繁星捕手以後多給欄位會自動出現。
+ */
+export type FileOrigin = { from: string; url: string; caption?: string; author?: string; /** 台灣時間 YYYY-MM-DD HH:mm:ss */ publishedAt?: string; tags?: string[]; counts?: [string, string][]; extra?: [string, string][] };
+export type FileFacts = {
+  /** 視頻號連結下載成的影片才有。 */
+  origin?: FileOrigin;
+  /** 怎麼存進來的：從 LINE 傳來、微信傳來、在 App 上傳。 */
+  via?: "line" | "wechat" | "upload";
+  /** 照片、影片的像素寬高（檔案本身沒記時從檔頭量）。 */
+  width?: number;
+  height?: number;
+  /** 影片：每秒幾張、影像編碼。 */
+  fps?: number;
+  video?: string;
+  /** 影片、聲音：聲音編碼、聲道數、取樣率（赫茲）、位元率（每秒千位元）。 */
+  audio?: string;
+  channels?: number;
+  sampleRate?: number;
+  kbps?: number;
+  /** 存進來時壓縮過：原本的大小（位元組）。 */
+  bytesBefore?: number;
+  /** 文件、簡報：頁數、紙張或投影片大小（公分）、檔案裡記的最後修改日期（YYYY-MM-DD，台灣時間）。 */
+  pages?: number;
+  pageCm?: [number, number];
+  savedAt?: string;
+  /** 試算表的工作表數。 */
+  sheets?: number;
+  /** 純文字與文件的字數（不算空白）、純文字的行數。 */
+  chars?: number;
+  lines?: number;
+  /** 壓縮檔：裡面有幾個檔案、解開後多大（位元組）。 */
+  files?: number;
+  unzipped?: number;
+};
 /** 單一檔案頁（/f/編號）。 */
 export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 觀看人數（含這一次；杜杜龍 2026-12-21 顯示在標題右邊）。 */ views?: number; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean; /** 上傳者的邀請碼（沒登入的人按「邀請」分享出去時沿用，杜杜龍 2026-12-16）；沒有＝null。 */ uploaderInvite?: string | null; /** 看的人就是上傳者本人（只有他能下載影片、照片、音檔，杜杜龍 2026-12-16）。 */ isUploader?: boolean; /** AI 逐字稿（杜杜龍 2026-12-16）：沒開過＝null；關掉時看的人拿不到（只有上傳者看得到狀態）。 */ transcript?: import("./transcribe.ts").LockerTranscript | null; /** 逐字稿的 AI 摘要（杜杜龍 2026-12-17）：看得到這一頁的人都拿得到，含訪客；不受「啟用逐字稿」開關影響。沒有＝不帶。 */ transcriptSummary?: string; /** 上傳者今天的逐字稿分鐘數（只有上傳者本人拿得到）。 */ transcribeQuota?: import("./transcribe.ts").TranscribeQuota; /** YouTube 影片永久保存的聲音檔網址（有才給）：手機縮小畫面時播放器改用它出聲（杜杜龍 2026-12-17）。 */ bgAudio?: string; /** 檔案總管的檔案才有（杜杜龍 2026-12-19）：品牌、版本、哪裡在用。 */ library?: import("./files.ts").FileDetail; /** 簡報、文件、PDF 每一頁的文字＋插圖讀出的字（「逐字稿」分頁；杜杜龍 2026-12-19）。 */ docText?: import("./files.ts").DocText; /** 個人頻道檔案貼的標籤（杜杜龍 2026-12-21；檔案總管的檔案在 library 裡）。 */ tags?: { id: string; name: string }[] };
 

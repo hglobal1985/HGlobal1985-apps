@@ -3,8 +3,8 @@ import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItem, type LockerItemPage } from "@/api/client";
+import { Linking, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, itemTypeOf, FILE_TYPE_LABEL as FILE_TYPE_NAME, type FileFacts, type LockerItem, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
@@ -33,6 +33,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
 import { minSecText, useMediaDuration } from "./media-duration";
+import { factRows, formatName, originRows, sizeDetail } from "./file-facts";
 import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
@@ -144,16 +145,29 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已移到回收桶，30 天內可以在「我的空間」救回");
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  const info: [string, string, (() => void)?][] = lib ? libraryInfoRows(data, lib, openLib).flatMap((r) => (r[0] === "類型" && (media || ytId) ? [r, ["長度", minSecText(media ? duration : it.durationSec) || "—"] as [string, string]] : [r])) : [
+  // 「資訊」分頁的詳細資訊（像素尺寸、編碼、頁數…，杜杜龍 2026-12-22）：打開這個分頁才讀；欄位怎麼排全部在 file-facts.ts。
+  const facts = useApi<FileFacts>(tab === "info" ? `/locker/item/${encodeURIComponent(it.id)}/facts${query ? `?${query}` : ""}` : null);
+  const slide = itemTypeOf(it) === "slide";
+  const more = (has: string[] = []) => factRows(it, facts.data, { audio, slide, sec: media ? duration : 0, size: sizeText, has }) as [string, string][];
+  const fmt = it.kind === "link" ? "" : formatName(it);
+  const withFmt = (t: string) => (fmt ? `${t}（${fmt}）` : t);
+  const len: [string, string][] = (media || ytId) && minSecText(media ? duration : it.durationSec) ? [["長度", minSecText(media ? duration : it.durationSec)]] : [];
+  const origin = originRows(facts.data?.origin);
+  const fromSph = new Set(origin.map(([k]) => k));
+  const libRows = lib ? libraryInfoRows(data, lib, openLib) : [];
+  const info: [string, string, (() => void)?][] = lib ? libRows.flatMap((r) => (r[0] === "類型" ? [[r[0], withFmt(r[1]), r[2]] as [string, string, (() => void)?], ...len, ...(it.kind === "link" ? more(libRows.map((x) => x[0])) : [])] : r[0] === "大小" ? [["大小", sizeDetail(it.bytes, sizeText) || r[1]] as [string, string], ...more(libRows.map((x) => x[0]))] : [r])) : [
     ...(canEdit ? ([["權限", LEVEL_TITLE(it.level), () => setSheet("level")]] as [string, string, () => void][]) : []),
-    ["類型", ytId ? "YouTube 影片" : audio ? "聲音檔" : isTextItem(it) ? "純文字" : LOCKER_KIND_LABEL[it.kind]],
-    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
-    ...(media || ytId ? ([["長度", minSecText(media ? duration : it.durationSec) || "—"]] as [string, string][]) : []),
+    ["類型", ytId ? "YouTube 影片" : withFmt(audio ? "聲音檔" : isTextItem(it) ? "純文字" : it.kind === "file" ? FILE_TYPE_NAME[itemTypeOf(it)] ?? LOCKER_KIND_LABEL.file : LOCKER_KIND_LABEL[it.kind])],
+    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeDetail(it.bytes, sizeText)]] as [string, string][])),
+    ...len,
+    ...origin,
+    ...more(),
     ["日期", dateOnly(it.createdAt)],
     // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就會出現在「檔案下載」，誰看得到仍照這個頻道的權限。
     ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤（貼了會出現在檔案下載）", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`, () => setSheet("move")],
   ];
+  const labelW = Math.max(...info.map(([k]) => k.length)) > 3 ? 76 : 64; // 欄位名稱同寬，內容才會對齊
   return (
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
@@ -228,12 +242,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           ) : (
             <Card>
               {info.map(([k, v, on]) => (
-                <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                  <AppText tone="muted" style={{ width: k.length > 2 ? 64 : 48 }}>{k}</AppText>
+                <View key={k} style={{ flexDirection: "row", alignItems: k === "說明" ? "flex-start" : "center", gap: space.md }}>
+                  <AppText tone="muted" style={{ width: labelW }}>{k}</AppText>
                   {/* 可訂閱的標籤（品牌＋分類）集中在資訊分頁這一列（杜杜龍 2026-12-21）。 */}
-                  {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
+                  {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : k === "原始連結" || (k === "網址" && !ytId) ? <AppText accessibilityRole="link" onPress={() => void Linking.openURL(v)} style={{ flex: 1, textDecorationLine: "underline", color: c.accent }}>{v}</AppText> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
                   {/* 編輯模式：每個欄位一顆小編輯鈕；系統自動算出來的欄位改不了＝灰色，點了說明原因（不能用的保持顯示、灰色）。 */}
-                  {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(`「${k}」是系統自動算出來的，不能修改`))} /> : null}
+                  {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(fromSph.has(k) ? `「${k}」是從視頻號帶進來的，不能修改` : `「${k}」是系統自動算出來的，不能修改`))} /> : null}
                 </View>
               ))}
               {lib ? (

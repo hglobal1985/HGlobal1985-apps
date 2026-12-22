@@ -47,7 +47,7 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   file_versions: ["id", "item_id", "ver", "blob_hash", "name", "mime", "bytes", "by_name", "uploaded_at", "replaced_at"],
   file_uses: ["item_id", "kind", "ref_id", "course_id", "lesson_id", "created_at"],
   locker_folders: ["id", "owner_sub", "parent_id", "name", "slug", "created_by", "created_at"],
-  locker_items: ["id", "owner_sub", "folder_id", "kind", "name", "r2_key", "thumb_key", "url", "mime", "bytes", "bytes_before", "width", "height", "duration_sec", "compress", "source", "src_ref", "created_by", "created_name", "views", "created_at"],
+  locker_items: ["id", "owner_sub", "folder_id", "kind", "name", "r2_key", "thumb_key", "url", "mime", "bytes", "bytes_before", "width", "height", "duration_sec", "compress", "source", "src_ref", "created_by", "created_name", "views", "created_at", "src_meta"],
   line_binds: ["line_user_id", "member_sub", "line_name", "target_owner", "bound_at"],
   recipe_categories: ["id", "name", "position", "created_by", "created_at"],
   recipes: ["id", "title", "category_id", "body", "status", "author_sub", "author_name", "created_at", "updated_at", "number", "author_center_key", "author_center_label"],
