@@ -2,11 +2,26 @@
 import { audit, fail, readJson, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { FEATURE_FLAGS, type FeatureFlagRow } from "../contract.ts";
+import { loadSkins, saveSkins } from "../core/skins.ts";
 import { currentPreview } from "../preview.ts";
 import { featuresFor, flagModes, forgetFlags, isFlagMode } from "../core/feature-flags.ts";
 
 export const featureFlagRoutes: [string, RegExp, Handler][] = [
-  ["GET", /^\/feature-flags$/, async (ctx) => ({ on: await featuresFor(ctx) })],
+  ["GET", /^\/feature-flags$/, async (ctx) => {
+    const [on, skins] = await Promise.all([featuresFor(ctx), loadSkins(ctx.db)]);
+    return { on, skins };
+  }],
+  // 一鍵更換介面（杜杜龍 2026-12-22，docs/rules/ui-templates.md）：換模板或單一畫面的樣式，只影響長相、不動資料。
+  [
+    "PUT",
+    /^\/admin\/ui-skins$/,
+    async (ctx) => {
+      const s = requireSuperAdmin(ctx);
+      const skins = await saveSkins(ctx.db, await readJson(ctx.req));
+      await audit(ctx.db, s.sub, "ui.skins", "setting", "ui", JSON.stringify(skins)).run();
+      return { skins };
+    },
+  ],
   [
     "GET",
     /^\/admin\/feature-flags$/,

@@ -5,7 +5,7 @@
  * - GET  /reels/share-path?id=教材：分享路徑 /reel/課程網址/教材永久編號（秒數由畫面接在後面 ?at=秒；core/reel-codes.ts）。
  * - GET  /reels/by-no?course=課程&no=編號：課程＋教材永久編號 → { id }。
  * - GET  /reels/code/代碼：早上預覽版的舊代碼 → { id, at }（只查不再產生）。
- * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open|view, sec }] }；訪客只算 view＝觀看次數，其他不記錄）。
+ * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open|view, sec }] }；訪客的 view 算觀看次數，dwell／open 只加進成效總數、不記是誰）。
  * - POST /reels/like：教材按讚（{ id, on? }；按了就生效）。訪客也可以（只累計人數，要帶 on）。
  * - GET  /reels/picks：穿插四格「為你推薦」（系列、課程、我的最愛清單）。
  * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」（每張附中心名稱）。
@@ -18,6 +18,7 @@ import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts"
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
 import { saveReelTune } from "../core/reels-tune.ts";
 import { reelByCode, reelByNo, reelSharePath } from "../core/reel-codes.ts";
+import { guestLikeStat, guestStats } from "../core/reel-stats.ts";
 import { countReelViews, reelsTuneTree, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
 
 const EVENT_BATCH_MAX = 100;
@@ -28,6 +29,12 @@ function requireSettingsUser(ctx: Ctx) {
   if (!s.roles.includes("super_admin") && !ctx.permGrant) fail(403, "forbidden", "只有超級管理員可以使用");
   return s;
 }
+
+/** 送來的編號裡真的有這支影片的（訪客沒有登入，不能什麼都收）。 */
+const realLessons = async (db: Ctx["db"], ids: string[]): Promise<Set<string>> => {
+  const uniq = [...new Set(ids)].slice(0, EVENT_BATCH_MAX);
+  return new Set((await db.prepare(`SELECT id FROM lessons WHERE id IN (${uniq.map(() => "?").join(",")})`).bind(...uniq).all<{ id: string }>()).results.map((r) => r.id));
+};
 
 export const reelsRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/reels\/feed$/, async (ctx) => reelsFeed(ctx, (ctx.url.searchParams.get("cursor") ?? "").slice(0, 40))],
@@ -69,16 +76,25 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
     /^\/reels\/event$/,
     async (ctx) => {
       const b = await readJson<{ events?: unknown }>(ctx.req).catch(() => ({ events: [] }));
-      const list = (Array.isArray(b.events) ? b.events : []).slice(0, EVENT_BATCH_MAX) as { id?: unknown; kind?: unknown; sec?: unknown }[];
+      const list = (Array.isArray(b.events) ? b.events : []).slice(0, EVENT_BATCH_MAX) as { id?: unknown; kind?: unknown; sec?: unknown; clip?: unknown }[];
       const all = list
-        .map((e) => ({ id: idOf(e?.id), kind: REEL_EVENT_KINDS.includes(e?.kind as ReelEventKind) ? (e.kind as ReelEventKind) : null, sec: Math.min(3600, Math.max(0, Number(e?.sec) || 0)) }))
+        .map((e) => ({ id: idOf(e?.id), kind: REEL_EVENT_KINDS.includes(e?.kind as ReelEventKind) ? (e.kind as ReelEventKind) : null, sec: Math.min(3600, Math.max(0, Number(e?.sec) || 0)), clip: Math.min(600, Math.max(0, Number(e?.clip) || 0)) }))
         .filter((e) => e.id && e.kind);
       // 觀看次數（播放滿 3 秒；訪客也算）：加到課程點閱數，不寫進行為紀錄。
       const viewed = await countReelViews(ctx.db, all.filter((e) => e.kind === "view").map((e) => e.id));
-      if (!ctx.session) return { ok: true, saved: 0, viewed };
+      if (!ctx.session) {
+        // 訪客：不留逐筆紀錄，只把停留、看完整版加進成效的總數（不記是誰；杜杜龍 2026-12-22）。只收真的有的影片。
+        const guest = all.filter((e) => e.kind === "dwell" || e.kind === "open");
+        if (guest.length) {
+          const real = await realLessons(ctx.db, guest.map((e) => e.id));
+          const stmts = guestStats(ctx.db, guest.filter((e) => real.has(e.id)) as { id: string; kind: string; sec: number; clip: number }[], (await loadReelsSettings(ctx.db)).clipSec);
+          if (stmts.length) await ctx.db.batch(stmts);
+        }
+        return { ok: true, saved: 0, viewed };
+      }
       const rows = all.filter((e) => e.kind !== "view");
       const sub = ctx.session.sub;
-      for (let i = 0; i < rows.length; i += 50) await ctx.db.batch(rows.slice(i, i + 50).map((e) => ctx.db.prepare("INSERT INTO reel_events (sub, lesson_id, kind, sec) VALUES (?, ?, ?, ?)").bind(sub, e.id, e.kind, Math.round(e.sec * 10) / 10)));
+      for (let i = 0; i < rows.length; i += 50) await ctx.db.batch(rows.slice(i, i + 50).map((e) => ctx.db.prepare("INSERT INTO reel_events (sub, lesson_id, kind, sec, clip) VALUES (?, ?, ?, ?, ?)").bind(sub, e.id, e.kind, Math.round(e.sec * 10) / 10, Math.round(e.clip * 10) / 10)));
       return { ok: true, saved: rows.length, viewed };
     },
   ],
@@ -98,6 +114,7 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
           .prepare(b.on ? "INSERT INTO lesson_guest_likes (lesson_id, n) VALUES (?1, 1) ON CONFLICT(lesson_id) DO UPDATE SET n = n + 1" : "UPDATE lesson_guest_likes SET n = MAX(0, n - 1) WHERE lesson_id = ?1")
           .bind(id)
           .run();
+        await guestLikeStat(ctx.db, id, b.on === true).run();
         return { id, on: b.on, likes: await reelLikeCount(ctx.db, id) };
       }
       const had = !!(await ctx.db.prepare("SELECT 1 AS ok FROM lesson_likes WHERE lesson_id = ? AND member_sub = ?").bind(id, s.sub).first());
