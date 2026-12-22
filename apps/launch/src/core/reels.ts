@@ -327,7 +327,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
   const next = offset + s.pageSize;
-  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, gridEvery: s.gridEvery, gridMode: s.gridMode, promoEvery: s.guestPromoEvery };
+  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, edmEvery: s.edmEvery, picksEvery: s.picksEvery, promoEvery: s.guestPromoEvery };
 }
 
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */
@@ -431,18 +431,20 @@ export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
   return shuffle(out);
 }
 
-/** 本月（台灣時間）YYYY-MM 與上個月第一天。 */
-function months(now = Date.now()): { ym: string; lastStart: string } {
+/** 本月（台灣時間）YYYY-MM、EDM 活動日期範圍（本月往前 back 個月的 1 號～往後 ahead 個月的月底；ahead≥99＝不限）。 */
+export function months(back = 1, ahead = 99, now = Date.now()): { ym: string; from: string; to: string | null } {
   const d = new Date(now + 8 * 3600_000);
   const y = d.getUTCFullYear();
   const mo = d.getUTCMonth();
-  const prev = new Date(Date.UTC(y, mo - 1, 1));
-  return { ym: `${y}-${String(mo + 1).padStart(2, "0")}`, lastStart: prev.toISOString().slice(0, 10) };
+  const from = new Date(Date.UTC(y, mo - back, 1)).toISOString().slice(0, 10);
+  const to = ahead >= 99 ? null : new Date(Date.UTC(y, mo + ahead + 1, 0)).toISOString().slice(0, 10);
+  return { ym: `${y}-${String(mo + 1).padStart(2, "0")}`, from, to };
 }
 
-/** 當月中心課表（使用者所屬中心，沒有就隨機一個有本月課表的中心）＋三張隨機 EDM（上個月起已結束或還沒結束的都可以）。 */
+/** 當月中心課表（使用者所屬中心，沒有就隨機一個有本月課表的中心）＋三張隨機 EDM（活動月份範圍照後台「課表與 EDM 出現條件」，預設上個月起）。 */
 export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard[]> {
-  const { ym, lastStart } = months();
+  const st = await loadReelsSettings(ctx.db);
+  const { ym, from, to } = months(st.edmMonthsBack, st.edmMonthsAhead);
   const out: ReelEdmCard[] = [];
   const key = center ? centerKey(center) : "";
   const sch = await ctx.db
@@ -465,7 +467,7 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
        ORDER BY RANDOM() LIMIT 40`,
     )
     .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null; center: string }>();
-  const edms = results.filter((r) => !r.d || r.d >= lastStart).slice(0, 4 - out.length);
+  const edms = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1)).slice(0, 4 - out.length);
   for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }

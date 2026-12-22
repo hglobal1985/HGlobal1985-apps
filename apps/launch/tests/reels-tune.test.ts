@@ -28,6 +28,28 @@ test("短影音：影片寬高比（YouTube oEmbed、Mux 資產），查到一�
   setAspectFetch(async () => new Response("", { status: 404 }));
 });
 
+// 杜杜龍 2026-12-22 回報：直式影片用一般影片上傳（不是 Shorts）時 oEmbed 回 16:9，被錯切成方形——有金鑰改用 Data API 的 player 尺寸；舊的 16:9 快取重查一次。
+test("短影音：YouTube 寬高比優先用 Data API，舊的 16:9 快取重查一次", async () => {
+  const urls: string[] = [];
+  setAspectFetch(async (u) => {
+    urls.push(u);
+    if (u.includes("googleapis.com")) return new Response(JSON.stringify({ items: [{ id: "ppppppppppp", player: { embedWidth: "563", embedHeight: "1000" } }] }), { status: 200 });
+    return new Response(JSON.stringify({ width: 200, height: 113 }), { status: 200 });
+  });
+  const env: Env = { DB: createTestDb(), YOUTUBE_API_KEY: "k" };
+  const db = env.DB;
+  await db.prepare("INSERT INTO courses (id, title, category, status, zone) VALUES ('pc1', '課', '事業', 'published', 'hglobal')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, title, position, media_type, media_ref) VALUES ('pl1', 'pc1', '直', 1, 'youtube', 'ppppppppppp')").run();
+  await db.prepare("INSERT INTO media_aspects (ref, ratio) VALUES ('ppppppppppp', ?)").bind(16 / 9).run();
+  const feed = async () => ((await (await handleApi(new Request("https://learn.test/api/v2/reels/feed"), env)).json()) as { items: { id: string; ratio: number | null }[] }).items;
+  const a = await feed();
+  assert.ok((a.find((x) => x.id === "pl1")?.ratio ?? 9) < 1, "直式（Data API）");
+  assert.equal(urls.filter((u) => u.includes("googleapis.com")).length, 1);
+  await feed();
+  assert.equal(urls.length, 1, "重查過一次就不再查");
+  setAspectFetch(async () => new Response("", { status: 404 }));
+});
+
 // 杜杜龍 2026-12-22：後台「短影音播放頻率」——專區→系列→課程→區塊各自的倍數，相乘；0＝不出現。
 test("短影音播放頻率：0＝不出現、樹狀清單有影片數與預估佔比、只有超級管理員能改", async () => {
   setAspectFetch(async () => new Response("", { status: 404 }));

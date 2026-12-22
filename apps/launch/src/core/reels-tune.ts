@@ -1,6 +1,6 @@
 /**
  * 首頁短影音：影片寬高比與播放頻率（杜杜龍 2026-12-22，規則見 docs/rules/reels-home.md）。
- * - mediaRatios：YouTube 用 oEmbed（shorts 網址：直式影片回 113×200、橫式回 200×113）、Mux 用資產的 aspect_ratio；查到就存進 media_aspects，下次直接用。
+ * - mediaRatios：YouTube 先用 Data API 的 player 尺寸（直式的一般影片也認得），沒有金鑰或查不到再用 oEmbed、Mux 用資產的 aspect_ratio；查到就存進 media_aspects，下次直接用。
  * - 播放頻率：reel_weights 存「專區／系列／課程／區塊」各自的倍數（沒有＝1）；一支影片的機會＝四層相乘，0＝不出現。
  */
 import { cleanReelTune, UNCATEGORIZED, type ReelTuneNode, type ReelTuneScope, type ReelTuneSet } from "../contract.ts";
@@ -34,6 +34,30 @@ async function ytAspect(id: string): Promise<number | null> {
   return j.width && j.height ? j.width / j.height : null;
 }
 
+/**
+ * YouTube 真正的寬高比（杜杜龍 2026-12-22 回報：直式影片用一般影片上傳、不是 Shorts 時，oEmbed 一律回 16:9，畫面被錯切成方形）：
+ * 用 YouTube Data API 的 player（給 maxWidth 時 embedWidth／embedHeight 照影片本身比例），一次最多 50 支、每次 1 點額度；
+ * 沒有 YOUTUBE_API_KEY 或查不到的再退回 oEmbed。
+ */
+async function ytAspects(ids: string[], key: string | undefined): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (key && ids.length) {
+    const res = await aspectFetch(`https://www.googleapis.com/youtube/v3/videos?part=player&maxWidth=1000&id=${ids.slice(0, 50).map(encodeURIComponent).join(",")}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(2500) }).catch(() => null);
+    if (res?.ok) {
+      const j = (await res.json().catch(() => null)) as { items?: { id: string; player?: { embedWidth?: number | string; embedHeight?: number | string } }[] } | null;
+      for (const it of j?.items ?? []) {
+        const w = Number(it.player?.embedWidth), h = Number(it.player?.embedHeight);
+        if (w > 0 && h > 0) out.set(it.id, w / h);
+      }
+    }
+  }
+  await Promise.all(ids.filter((id) => !out.has(id)).map(async (id) => {
+    const r = await ytAspect(id).catch(() => null);
+    if (r) out.set(id, r);
+  }));
+  return out;
+}
+
 /** 這一頁影片的寬高比（寬÷高）：先查快取，沒有的當場查（最多等 2.5 秒，查不到就先 null、下次再試）。 */
 export async function mediaRatios(ctx: Ctx, rows: { media_type: string; media_ref: string }[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
@@ -41,19 +65,35 @@ export async function mediaRatios(ctx: Ctx, rows: { media_type: string; media_re
   if (!refs.length) return out;
   const marks = refs.map(() => "?").join(",");
   const got = await ctx.db
-    .prepare(`SELECT ref, ratio FROM media_aspects WHERE ref IN (${marks})`)
+    .prepare(`SELECT ref, ratio, COALESCE(src, '') AS src FROM media_aspects WHERE ref IN (${marks})`)
     .bind(...refs)
-    .all<{ ref: string; ratio: number }>()
+    .all<{ ref: string; ratio: number; src: string }>()
     .then((r) => r.results)
-    .catch(() => [] as { ref: string; ratio: number }[]);
-  for (const g of got) out.set(g.ref, g.ratio);
-  const miss = rows.filter((r, i) => !out.has(r.media_ref) && rows.findIndex((x) => x.media_ref === r.media_ref) === i).slice(0, 12);
+    .catch(() => [] as { ref: string; ratio: number; src: string }[]);
+  const typeOf = new Map(rows.map((r) => [r.media_ref, r.media_type]));
+  const recheck = new Set<string>();
+  for (const g of got) {
+    out.set(g.ref, g.ratio);
+    // 舊方法（oEmbed，src 空的）存的 YouTube 16:9 可能是直式的一般影片：重查一次（查過寫 src，不會一直重查）。
+    if (typeOf.get(g.ref) === "youtube" && Math.abs(g.ratio - 16 / 9) < 0.02 && !g.src) recheck.add(g.ref);
+  }
+  const miss = rows.filter((r, i) => (!out.has(r.media_ref) || recheck.has(r.media_ref)) && rows.findIndex((x) => x.media_ref === r.media_ref) === i).slice(0, 12);
   if (!miss.length) return out;
-  const found = await Promise.race([Promise.all(miss.map(async (r) => [r.media_ref, await (r.media_type === "youtube" ? ytAspect(r.media_ref) : muxAspect(ctx, r.media_ref)).catch(() => null)] as const)), new Promise<(readonly [string, number | null])[]>((ok) => setTimeout(() => ok([]), 2800))]);
+  const srcOf = new Map<string, string>();
+  const ytIds = miss.filter((r) => r.media_type === "youtube").map((r) => r.media_ref);
+  const lookup = async (): Promise<(readonly [string, number | null])[]> => {
+    const [yt, mux] = await Promise.all([
+      ytIds.length ? ytAspects(ytIds, ctx.env.YOUTUBE_API_KEY).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),
+      Promise.all(miss.filter((r) => r.media_type !== "youtube").map(async (r) => [r.media_ref, await muxAspect(ctx, r.media_ref).catch(() => null)] as const)),
+    ]);
+    for (const id of yt.keys()) srcOf.set(id, ctx.env.YOUTUBE_API_KEY ? "api" : "oembed");
+    return [...ytIds.map((id) => [id, yt.get(id) ?? null] as const), ...mux];
+  };
+  const found = await Promise.race([lookup(), new Promise<(readonly [string, number | null])[]>((ok) => setTimeout(() => ok([]), 2800))]);
   const save = found.filter((x): x is readonly [string, number] => typeof x[1] === "number" && x[1] > 0.2 && x[1] < 5);
   for (const [ref, ratio] of save) out.set(ref, ratio);
   if (save.length) {
-    const w = ctx.db.batch(save.map(([ref, ratio]) => ctx.db.prepare("INSERT INTO media_aspects (ref, ratio) VALUES (?, ?) ON CONFLICT(ref) DO UPDATE SET ratio = excluded.ratio, checked_at = datetime('now')").bind(ref, ratio))).catch(() => undefined);
+    const w = ctx.db.batch(save.map(([ref, ratio]) => ctx.db.prepare("INSERT INTO media_aspects (ref, ratio, src) VALUES (?, ?, ?) ON CONFLICT(ref) DO UPDATE SET ratio = excluded.ratio, src = excluded.src, checked_at = datetime('now')").bind(ref, ratio, srcOf.get(ref) ?? "v2"))).catch(() => undefined);
     if (ctx.defer) ctx.defer(w);
     else await w;
   }

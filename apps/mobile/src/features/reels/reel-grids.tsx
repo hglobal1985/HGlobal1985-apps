@@ -22,25 +22,6 @@ import { SafeImage as Image } from "@/ui/safe-image";
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.72)";
 
-function Head({ title, sub }: { title: string; sub: string }) {
-  return (
-    // 標題與備註靠右（杜杜龍 2026-12-22：左上角是寰宇 logo，會疊在一起）。
-    <View style={{ gap: 2, marginBottom: space.md, alignItems: "flex-end" }}>
-      <AppText
-        style={{
-          textAlign: "right",
-          color: WHITE,
-          fontSize: 20,
-          lineHeight: 26,
-          fontWeight: "800",
-        }}
-      >
-        {title}
-      </AppText>
-      <AppText style={{ color: DIM, fontSize: 13, lineHeight: 18, textAlign: "right" }}>{sub}</AppText>
-    </View>
-  );
-}
 
 const HEAD_H = 26 + 18 + space.md;
 const PAD_TOP = space.xl;
@@ -57,7 +38,8 @@ function Page({ height, topPad, children }: { height: number; topPad: number; ch
         backgroundColor: "#000",
         justifyContent: "center",
         paddingHorizontal: space.md,
-        paddingTop: topPad + PAD_TOP,
+        // 原本標題的位置留白（杜杜龍 2026-12-22 拿掉標題與備註小字），避開左上角寰宇 logo。
+        paddingTop: topPad + PAD_TOP + HEAD_H,
         paddingBottom: PAD_BOTTOM,
       }}
     >
@@ -108,7 +90,6 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
     <Page height={height} topPad={topPad}>
       {({ w, rowH }) => (
         <>
-          <Head title="為你推薦" sub="訂閱後，有新課程上架會通知你" />
           {!items ? (
             <LoadingLadybug />
           ) : (
@@ -201,7 +182,6 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
       <Page height={height} topPad={topPad}>
         {({ w, rowH }) => (
           <>
-            <Head title="本月課表與活動" sub="點一下放大看" />
             {!items ? (
               <LoadingLadybug />
             ) : (

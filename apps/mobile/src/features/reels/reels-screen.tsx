@@ -46,6 +46,8 @@ import { ReelVideo } from "./reel-video";
 
 /** 左下課程頭像的直徑；左上角寰宇 logo 也用同一個大小（杜杜龍 2026-12-22）。 */
 const AVATAR_SIZE = 34;
+/** 頭像和系列名稱的間距；左上角 logo 和「寰宇行動大學」用同一個，字的左邊和系列名稱切齊（杜杜龍 2026-12-22）。 */
+const INFO_GAP = space.sm;
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.8)";
 type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
@@ -98,35 +100,23 @@ function cuesOf(it: ReelItem): Promise<Cues> {
 }
 
 /**
- * 依後台設定穿插：gridEvery 支短影音後放一組四格（mode 1＝輪流、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM）；
- * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。兩種剛好落在同一個位置時，介紹頁往後挪一支，不連在一起。
+ * 依後台設定穿插（杜杜龍 2026-12-22 改成兩種各自設定）：每 edm 支插一頁「課表與 EDM」、每 picks 支插一頁「為你推薦」（0＝不插）；
+ * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。同一個位置有兩種以上時只放一頁（順序：課表與 EDM → 為你推薦 → 介紹頁），其他往後挪一支，不連在一起。
  */
-function buildRows(items: { item: ReelItem; key: string }[], every: number, mode: number, promo: number): Row[] {
+function buildRows(items: { item: ReelItem; key: string }[], edm: number, picks: number, promo: number): Row[] {
   const rows: Row[] = [];
-  let g = 0;
-  let promoDue = false;
+  const due = { edm: false, picks: false, promo: false };
   items.forEach((x, i) => {
-    if (promoDue && rows[rows.length - 1]?.item) {
-      rows.push({ key: `promo-${x.key}`, grid: "promo" });
-      promoDue = false;
-    }
     rows.push({ key: x.key, item: x.item });
-    if (promo > 0 && (i + 1) % promo === 0) promoDue = true;
-    if (every > 0 && (i + 1) % every === 0) {
-      const kind: "picks" | "edm" = mode === 3 ? "picks" : mode === 4 ? "edm" : mode === 2 ? (hash(x.key) % 2 ? "picks" : "edm") : g % 2 === 0 ? "picks" : "edm";
-      rows.push({ key: `grid-${x.key}`, grid: kind });
-      g++;
-    } else if (promoDue) {
-      rows.push({ key: `promo-${x.key}`, grid: "promo" });
-      promoDue = false;
-    }
+    const n = i + 1;
+    if (edm > 0 && n % edm === 0) due.edm = true;
+    if (picks > 0 && n % picks === 0) due.picks = true;
+    if (promo > 0 && n % promo === 0) due.promo = true;
+    if (due.edm) (rows.push({ key: `grid-edm-${x.key}`, grid: "edm" }), (due.edm = false));
+    else if (due.picks) (rows.push({ key: `grid-picks-${x.key}`, grid: "picks" }), (due.picks = false));
+    else if (due.promo) (rows.push({ key: `promo-${x.key}`, grid: "promo" }), (due.promo = false));
   });
   return rows;
-}
-function hash(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
 }
 
 export function ReelsScreen() {
@@ -135,7 +125,7 @@ export function ReelsScreen() {
   const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
-  const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
+  const [grid, setGrid] = useState({ edm: 8, picks: 16, promo: 10 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
@@ -258,7 +248,7 @@ export function ReelsScreen() {
         }
         const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
         if (my !== gen.current) return;
-        setGrid({ every: r.gridEvery, mode: r.gridMode, promo: r.promoEvery ?? 0 });
+        setGrid({ edm: r.edmEvery ?? 8, picks: r.picksEvery ?? 16, promo: r.promoEvery ?? 0 });
         const fresh: { item: ReelItem; key: string }[] = [];
         if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
         for (const it of r.items) {
@@ -306,7 +296,7 @@ export function ReelsScreen() {
     [loadMore],
   );
   // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
-  const rows = useMemo(() => buildRows(list, grid.every, grid.mode, member ? 0 : grid.promo), [list, grid, member]);
+  const rows = useMemo(() => buildRows(list, grid.edm, grid.picks, member ? 0 : grid.promo), [list, grid, member]);
   const cur = rows[active];
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
@@ -441,7 +431,11 @@ export function ReelsScreen() {
                 talkT={talk && index === active ? talkT : undefined}
                 onCloseTalk={() => closeTalk()}
                 onLike={() => void like(r.item!)}
-                onWatched={() => tracker.watched(r.item!.id)}
+                onWatched={() => {
+                  // 算到一次觀看：畫面上的「觀看次數」馬上 +1（不必等重新整理，杜杜龍 2026-12-22）。
+                  const id = r.item!.id;
+                  if (tracker.watched(id)) setList((x) => x.map((y) => (y.item?.id === id ? { ...y, item: { ...y.item, views: y.item.views + 1 } } : y)));
+                }}
                 onTalk={() => openTalk(r.item!)}
                 onShare={() => void openShare(r.item!)}
                 onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
@@ -456,7 +450,7 @@ export function ReelsScreen() {
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
-          <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} />
+          <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} gap={INFO_GAP} />
         </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
@@ -523,6 +517,14 @@ function SideBtn({ label, count, onPress, children }: { label: string; count?: s
 }
 
 const countText = (n: number) => (n >= 10000 ? `${Math.round(n / 1000) / 10}萬` : String(n));
+/** 頭像右邊第二行的訂閱數、觀看次數：超過一千用 K（1.2K、15K、1.2M；杜杜龍 2026-12-22）。 */
+export function kText(n: number): string {
+  const v = Math.max(0, Math.floor(n || 0));
+  const fmt = (x: number) => (x < 10 ? String(Math.floor(x * 10) / 10) : String(Math.floor(x)));
+  if (v >= 1_000_000) return `${fmt(v / 1_000_000)}M`;
+  if (v >= 1000) return `${fmt(v / 1000)}K`;
+  return String(v);
+}
 
 /** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
 function Shade({ top }: { top?: boolean }) {
@@ -758,7 +760,7 @@ function ReelPage(p: {
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
         <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: INFO_GAP }}>
             <View style={styles.avatar}>
               {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
               {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
@@ -770,7 +772,7 @@ function ReelPage(p: {
                 {it.seriesTitle || it.courseTitle}
               </Text>
               <Text numberOfLines={1} style={styles.course}>
-                {`訂閱 ${countText(it.subs ?? 0)}・觀看次數 ${countText(it.views)}`}
+                {`訂閱 ${kText(it.subs ?? 0)} · 觀看次數 ${kText(it.views)}`}
               </Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
@@ -982,9 +984,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 19,
     fontWeight: "700",
+    letterSpacing: 0, // 字距用預設、不加寬（杜杜龍 2026-12-22）
     ...shadow,
   },
-  course: { color: DIM, fontSize: 12, lineHeight: 16, ...shadow },
+  course: { color: DIM, fontSize: 12, lineHeight: 16, letterSpacing: 0, ...shadow },
   subBtn: {
     height: 30,
     paddingHorizontal: 12,
