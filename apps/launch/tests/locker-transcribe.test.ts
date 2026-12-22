@@ -341,6 +341,36 @@ test("繁星捕手：建立工作 → 等做好 → 帶金鑰下載；金鑰不�
   }
 });
 
+test("繁星捕手被 YouTube 擋住：休息 10 分鐘、連續被擋加倍；備用的也拿不到時等它恢復，不算影片失敗", async () => {
+  const { downloadYoutubeAudio, providersNow, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
+  const db = createTestDb();
+  const env = { RAPIDAPI_KEY: "k", CATCHER_API_KEY: "c", MEDIA: relayBucket(new Map()) } as never;
+  let asked = 0;
+  setAudioFetch((async (u: string) => {
+    const url = new URL(u);
+    if (url.hostname !== "download.starry.phd") return new Response("{}", { status: 404 }); // 備用的都說沒有這支影片
+    if (url.pathname === "/api/jobs") return asked++, Response.json({ id: "j", status: "queued" }, { status: 202 });
+    return Response.json({ id: "j", status: "error", code: "BLOCKED", error: "YouTube 暫時擋住了我們的連線" });
+  }) as unknown as typeof fetch);
+  const get = () => downloadYoutubeAudio(env, db, "https://youtu.be/aaaaaaaaaaa", "k1", { logId: "youtube:a", by: "u", say: async () => undefined });
+  const mins = async () => Math.round((Date.parse((await providersNow(db)).find((x) => x.p.id === "catcher")!.until) - Date.now()) / 60_000);
+  try {
+    let r = await get();
+    assert.ok(!r.ok && r.until, "要等，不是失敗");
+    assert.match(r.message, /等繁星捕手恢復/);
+    assert.equal(await mins(), 10);
+    r = await get();
+    assert.ok(!r.ok && r.until);
+    assert.equal(asked, 1, "休息中不再去敲");
+    await db.prepare("UPDATE ui_settings SET value = json_set(value, '$.catcher.until', '2026-01-01T00:00:00.000Z') WHERE key = 'yt_audio_state'").run();
+    await get();
+    assert.equal(asked, 2);
+    assert.equal(await mins(), 20, "連續被擋休息加倍");
+  } finally {
+    setAudioFetch(null);
+  }
+});
+
 test("第 3 款（GAPI）：要 MP3、成功扣 1 次、回錯誤不扣；下載網址過期就重新要一個", async () => {
   const { downloadYoutubeAudio, providersNow, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
   const { loadConfig, saveConfig } = await import("../src/ui-config.ts");

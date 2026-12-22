@@ -4,7 +4,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { api, type CourseSummary } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
-import { SyncAutoCard, SyncCardTitle, SyncScheduleFields } from "@/features/sync-auto";
+import { BlockPick, SyncAutoCard, SyncCardTitle, SyncScheduleFields } from "@/features/sync-auto";
 import { syncDaysLabel } from "@/api/client";
 import { AppPlayerCheck, SyncNamingFields } from "@/features/admin-parts";
 import { TITLE_ONLY } from "@/features/course-edit/youtube-format";
@@ -13,7 +13,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 
-type Sync = { arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; syncWeekday?: number; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; /** 1＝依月份分課（銅章會議：每支影片放進當月那門課，沒有就照示範課程建一門）。 */ splitMonthly?: number };
+type Sync = { /** 新影片放進哪個區塊（空字串＝不放區塊，杜杜龍 2026-12-22）。 */ blockId?: string; blockTitle?: string; arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; syncWeekday?: number; id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; /** 1＝依月份分課（銅章會議：每支影片放進當月那門課，沒有就照示範課程建一門）。 */ splitMonthly?: number };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "還沒同步過");
 
@@ -89,7 +89,7 @@ export default function YoutubeSyncsScreen() {
         list.data.syncs.map((s, i, all) => (
           <Card key={s.id} style={{ gap: space.sm }}>
             <SyncCardTitle title={s.label || s.courseTitle} kind="youtube" ids={all.map((x) => x.id)} index={i} onMoved={list.reload} />
-            <AppText variant="caption" tone="muted">{s.splitMonthly ? `依月份分課：每支新影片放進當月那門課（沒有就照「${s.courseTitle}」的設定新建一門）` : `放進：${s.courseTitle}`}</AppText>
+            <AppText variant="caption" tone="muted">{s.splitMonthly ? `依月份分課：每支新影片放進當月那門課（沒有就照「${s.courseTitle}」的設定新建一門）` : `放進：${s.courseTitle}${s.blockTitle ? `　›　${s.blockTitle}` : ""}`}</AppText>
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
             <AppText variant="caption">{s.splitMonthly ? "命名規則：課程名稱＝系列名稱＋X年X月（依影片上傳月份）" : `命名規則：${s.titleFormat}`}</AppText>
             {s.splitMonthly ? null : <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>}
@@ -128,6 +128,7 @@ export default function YoutubeSyncsScreen() {
 
 function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; help: string; sortLabels: Record<string, string>; onClose: () => void; onDone: () => void }) {
   const [fmt, setFmt] = useState(sync.titleFormat);
+  const [block, setBlock] = useState(sync.blockId ?? "");
   const [strip, setStrip] = useState(sync.stripText ?? "");
   const [include, setInclude] = useState(sync.includeText ?? "");
   const [sortMode, setSortMode] = useState(sync.sortMode);
@@ -144,7 +145,7 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days, syncWeekday: weekday, ...(unlock ? { unlock: true } : {}) });
+      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { blockId: block, titleFormat: fmt.trim(), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days, syncWeekday: weekday, ...(unlock ? { unlock: true } : {}) });
       flashText("已儲存同步規則");
       onDone();
     } catch (e) {
@@ -154,7 +155,12 @@ function FormatSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; 
     }
   };
   return (
-    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || unlock || appPlayer !== (sync.appPlayer !== 0) || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || auto !== (sync.autoSync !== 0) || days !== (sync.syncDays ?? 7) || weekday !== (sync.syncWeekday ?? -1) || arabic !== (sync.arabicNum === 1)} busy={busy} error={error}>
+    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || block !== (sync.blockId ?? "") || sortMode !== sync.sortMode || unlock || appPlayer !== (sync.appPlayer !== 0) || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || auto !== (sync.autoSync !== 0) || days !== (sync.syncDays ?? 7) || weekday !== (sync.syncWeekday ?? -1) || arabic !== (sync.arabicNum === 1)} busy={busy} error={error}>
+      {/* 依月份分課的清單放進每個月的課，沒有區塊可選：保留位置、灰色不能按 */}
+      <View style={sync.splitMonthly ? { opacity: 0.45 } : null} pointerEvents={sync.splitMonthly ? "none" : "auto"}>
+        <BlockPick courseId={sync.courseId} value={block} onChange={setBlock} />
+      </View>
+      <AppText variant="caption" tone="muted">{sync.splitMonthly ? "依月份分課的清單會放進當月那門課，不能指定區塊。" : "之後同步進來的新影片會放進這個區塊；已經匯入的不會移動。"}</AppText>
       <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={help} />
       <AppText variant="caption" tone="muted">{"範例：「{年}年{月}月{日}日 王老師小線對焦」→「2026年3月14日 王老師小線對焦」。按「同步」時，已匯入的舊教材名稱也會一起更新（也可單獨按「依規則重新命名」）。"}</AppText>
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
@@ -174,6 +180,7 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
   const [mode, setMode] = useState<"new" | "old">("new");
   const [newTitle, setNewTitle] = useState("");
   const [courseId, setCourseId] = useState("");
+  const [block, setBlock] = useState("");
   const [prefix, setPrefix] = useState("");
   const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
@@ -192,7 +199,7 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
     setBusy(true);
     setError(null);
     try {
-      await api("POST", "/admin/youtube-syncs", { url: url.trim(), ...(mode === "new" ? { newCardTitle: newTitle.trim() } : { courseId }), titlePrefix: prefix.trim() || (mode === "new" ? newTitle.trim() : ""), ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days, syncWeekday: weekday });
+      await api("POST", "/admin/youtube-syncs", { url: url.trim(), ...(mode === "new" ? { newCardTitle: newTitle.trim() } : { courseId, blockId: block }), titlePrefix: prefix.trim() || (mode === "new" ? newTitle.trim() : ""), ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, sortMode, appPlayer, arabicNum: arabic, autoSync: auto, syncDays: days, syncWeekday: weekday });
       flashText("已新增，按「同步」就會匯入影片");
       onDone();
     } catch (e) {
@@ -208,7 +215,10 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
       {mode === "new" ? (
         <Field label="新教材卡的名稱" value={newTitle} onChange={setNewTitle} placeholder="例如：會長翡翠鑽石會議" />
       ) : (
-        <Chips label="現有的教材卡（只列純教材卡）" options={noChapter.map((x) => ({ key: x.id, label: x.title }))} value={courseId} onChange={setCourseId} />
+        <>
+          <Chips label="現有的教材卡（只列純教材卡）" options={noChapter.map((x) => ({ key: x.id, label: x.title }))} value={courseId} onChange={(v) => { setCourseId(v); setBlock(""); }} />
+          <BlockPick courseId={courseId} value={block} onChange={setBlock} />
+        </>
       )}
       <Field label="教材名稱（選填，預設同教材卡名稱）" value={prefix} onChange={setPrefix} placeholder="例如：會長翡翠鑽石會議" />
       <SyncNamingFields url={url} courseId={mode === "old" ? courseId : undefined} prefix={prefix.trim() || (mode === "new" ? newTitle.trim() : "")} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={help} />

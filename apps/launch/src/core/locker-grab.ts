@@ -77,7 +77,7 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
   try {
     const info = await catcherInfo(env, it.url, grabFetch);
     const job = await catcherJob(env, { url: it.url, kind: "video" }, { fetch: (...a) => grabFetch(...a), sleep: grabSleep });
-    if (!job.ok) return job.kind === "full" ? later(job.message, 60, true) : job.kind === "service" ? later(job.message, 60) : giveUp(job.message);
+    if (!job.ok) return job.kind === "full" ? later(job.message, 60, true) : job.kind === "service" || job.kind === "blocked" ? later(job.message, job.kind === "blocked" ? 600 : 60) : giveUp(job.message);
     const res = await grabFetch(job.link, { headers: catcherAuth(env), signal: AbortSignal.timeout(300_000) });
     const mime = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
     if (!res.ok || !res.body) {

@@ -729,14 +729,20 @@ async function askGapi(env: Env, db: D1Database, host: string, url: string): Pro
     return { ok: false, message: `連不上自動取得聲音的服務或逾時（${String((e as Error)?.message ?? e).slice(0, 60)}）`, status: 0, raw: "", calls: 0, kind: "service" };
   }
 }
-/** ①-0 首選：繁星捕手（core/catcher.ts）。排隊滿了不是壞掉：休息 5 分鐘再來。 */
+/** ①-0 首選：繁星捕手（core/catcher.ts）。排隊滿了休息 5 分鐘；YouTube 擋住它的連線就休息 10 分鐘，連續被擋每次加倍、最多 1 小時（一直敲只會更慢解除）。 */
 async function askCatcher(env: Env, db: D1Database, url: string, onProgress?: (pct: number) => Promise<void>): Promise<AskResult> {
   const id = lockerYoutubeId({ kind: "link", url });
   if (!id) return { ok: false, message: "看不出這個網址的 YouTube 影片編號", status: 0, raw: "", calls: 0, kind: "video" };
   const r = await catcherJob(env, { url: `https://youtu.be/${id}`, kind: "audio" }, { fetch: (...a) => audioFetcher(...a), sleep: audioSleep, onProgress });
   if (r.ok) return { ok: true, link: r.link, direct: null, status: r.status, raw: r.raw, calls: 1 };
   if (r.kind === "full") await patchState(db, "catcher", { until: new Date(Date.now() + 300_000).toISOString(), why: "繁星捕手的排隊滿了" });
-  return { ok: false, message: r.message, status: r.status, raw: r.raw, calls: 0, kind: r.kind === "full" ? "quota" : r.kind };
+  if (r.kind === "blocked") {
+    const st = (await loadStates(db)).catcher;
+    // 兩支影片同時被擋只算一次
+    const bad = st?.until && Date.parse(st.until) > Date.now() ? (st.bad ?? 1) : (st?.bad ?? 0) + 1;
+    await patchState(db, "catcher", { bad, until: new Date(Date.now() + Math.min(60, 10 * 2 ** (bad - 1)) * 60_000).toISOString(), why: "YouTube 暫時擋住了繁星捕手的連線" });
+  }
+  return { ok: false, message: r.message, status: r.status, raw: r.raw, calls: 0, kind: r.kind === "full" || r.kind === "blocked" ? "quota" : r.kind };
 }
 const askProvider = (env: Env, db: D1Database, cfg: YtAudioSettings, p: YtProvider, url: string, onProgress?: (pct: number) => Promise<void>) => (p.id === "mp310" ? askMp310(env, db, p.host, url) : p.id === "gapi" ? askGapi(env, db, p.host, url) : p.id === "catcher" ? askCatcher(env, db, url, onProgress) : askMp36(env, db, cfg, url, onProgress));
 
@@ -872,6 +878,8 @@ function limited(body: ReadableStream<Uint8Array>, end: number): ReadableStream<
     cancel: (why) => r.cancel(why),
   });
 }
+/** 金鑰有問題要人處理才會好，不是等一下就恢復。 */
+const NO_KEY = "金鑰無效或還沒訂閱這款 API";
 async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: string, key: string, o: { itemId: string; by: string; say: (pct: number, stage: string) => Promise<void> }): Promise<RelayGot> {
   const bucket = env.MEDIA!;
   const rest = await relayRest(db, cfg);
@@ -920,7 +928,7 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
     }
     await audioLog(db, { itemId: o.itemId, by: o.by, kind: "fetch", ok: false, note: message, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls, provider: p.id });
     if (kind === "video") videoSaid = true;
-    else if (kind === "auth") await patchState(db, p.id, { until: new Date(Date.now() + 6 * 3600_000).toISOString(), why: "金鑰無效或還沒訂閱這款 API" });
+    else if (kind === "auth") await patchState(db, p.id, { until: new Date(Date.now() + 6 * 3600_000).toISOString(), why: NO_KEY });
     else if (kind === "service" && ask.ok && RENEW.has(p.id) && !again && Date.now() - t0 < 180_000) {
       renew = true; // 下載失敗：重新要一個新網址再試一次（多扣 1 次額度）；已經花很久的不再試，免得超過背景工作的 15 分鐘
       await audioSleep(5000);
@@ -930,6 +938,9 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
       await patchState(db, p.id, bad >= 3 ? { bad: 0, until: new Date(Date.now() + 3600_000).toISOString(), why: "對方服務連續 3 次有問題" } : { bad });
     }
   }
+  // 首選的繁星捕手正在休息、還沒真的看過這支影片：備用的拿不到（長影片常常如此）不算這支影片失敗，等繁星捕手恢復再做（杜杜龍 2026-12-22「所有 YouTube 影片都透過繁星捕手」）
+  const main = picked(await providersNow(db), cfg).find((x) => x.p.id === "catcher" && x.until && x.why !== NO_KEY);
+  if (main) return { ok: false, message: `等繁星捕手恢復再做（${main.why || "休息中"}），${twTime(main.until)} 之後自動再試`, until: main.until };
   if (videoSaid) return { ok: false, message };
   // 沒有任何一款說「這支影片不行」，而且**每一款都在休息**：不算這支影片失敗，等最早恢復的那款再做。
   // 還有一款能用時不可以拿別款的恢復時間來等（以前會把影片一路擱到月底，杜杜龍 2026-12-22）：算失敗一次，照「每支最多 2 次」處理

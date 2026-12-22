@@ -300,3 +300,68 @@ test("依年份分區塊的卡：新影片放進自己年份的區塊、依日�
   await add("c2", "s", 1, null, "section", "台北場");
   assert.equal(await placeIntoYearBlocks(db, "c2", []), false); // 不是年份區塊的卡照原規則
 });
+
+test("指定區塊的同步：新影片只放進那個區塊、依日期插入，其他不動；區塊刪掉就照舊規則（杜杜龍 2026-12-22）", async () => {
+  const setup = async (sort = "date_desc") => {
+    const db = createTestDb();
+    const q = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
+    await q("INSERT INTO courses (id, title, status) VALUES ('c1', '紐崔萊', 'published')");
+    await q("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, kind, event_date) VALUES ('s1', 'c1', 1, '產品示範', 0, 'demo', 'section', NULL), ('a', 'c1', 2, 'a', 0, 'demo', 'material', '2020-01-01'), ('s2', 'c1', 3, '微信安利君', 0, 'demo', 'section', NULL), ('b', 'c1', 4, '2 b', 0, 'demo', 'material', '2024-01-01'), ('s3', 'c1', 5, '其他', 0, 'demo', 'section', NULL), ('z', 'c1', 6, 'z', 0, 'demo', 'material', '2010-01-01')");
+    await q("INSERT INTO youtube_syncs (id, url, playlist_id, course_id, title_format, sort_mode, block_id) VALUES ('s1', 'u', 'PLX', 'c1', '{標題}', ?, 's2')", sort);
+    const env: Env = { DB: db, YOUTUBE_API_KEY: "k" };
+    const sync = async () => {
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => Response.json({ items: [
+        { snippet: { title: "3 新" }, contentDetails: { videoId: "N1111111111", videoPublishedAt: "2026-06-01T01:00:00Z" } },
+        { snippet: { title: "1 舊" }, contentDetails: { videoId: "N2222222222", videoPublishedAt: "2022-06-01T01:00:00Z" } },
+      ] })) as typeof fetch;
+      try {
+        return await runYoutubeSync(env, "s1");
+      } finally {
+        globalThis.fetch = real;
+      }
+    };
+    const order = async () => (await db.prepare("SELECT id, title FROM lessons WHERE course_id = 'c1' ORDER BY position").all<{ id: string; title: string }>()).results.map((r) => (r.id.startsWith("c1-") ? r.title : r.id));
+    return { q, sync, order };
+  };
+  const expect: Record<string, string[]> = {
+    date_desc: ["s1", "a", "s2", "3 新", "b", "1 舊", "s3", "z"],
+    top: ["s1", "a", "s2", "3 新", "1 舊", "b", "s3", "z"],
+    bottom: ["s1", "a", "s2", "b", "3 新", "1 舊", "s3", "z"],
+    num_asc: ["s1", "a", "s2", "1 舊", "b", "3 新", "s3", "z"],
+  };
+  for (const [mode, want] of Object.entries(expect)) {
+    const t = await setup(mode);
+    assert.equal((await t.sync()).imported, 2);
+    assert.deepEqual(await t.order(), want, mode);
+    assert.equal((await t.sync()).imported, 0);
+    assert.deepEqual(await t.order(), want, `${mode} 再同步不動`);
+  }
+  const gone = await setup();
+  await gone.q("DELETE FROM lessons WHERE id = 's2'");
+  assert.match((await gone.sync()).note, /指定的區塊已經刪除/);
+  assert.equal((await gone.order()).length, 7);
+});
+
+test("在區塊裡匯入播放清單：同步設定記住區塊；別張卡的區塊不能選；課程頁清單帶齊所有規則", async () => {
+  const db = createTestDb();
+  const env: Env = { DB: db, DEMO_LOGIN: "on", YOUTUBE_API_KEY: "k" };
+  const q = (sql: string, ...v: unknown[]) => db.prepare(sql).bind(...v).run();
+  await q("INSERT INTO courses (id, title, status) VALUES ('c1', 'A', 'published'), ('c2', 'B', 'published')");
+  await q("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, kind) VALUES ('s1', 'c1', 1, '微信安利君', 0, 'demo', 'section'), ('x1', 'c2', 1, '別張卡', 0, 'demo', 'section')");
+  const token = ((await (await handleApi(new Request("https://x/api/v2/auth/demo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sub: "demo-admin" }) }), env)).json()) as { token: string }).token;
+  const api = async (method: string, path: string, body?: unknown) => {
+    const r = await handleApi(new Request(`https://x/api/v2${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }), env);
+    return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+  };
+  const url = "https://www.youtube.com/playlist?list=PLabcdefghijk";
+  assert.equal((await api("POST", "/admin/youtube-syncs", { url, courseId: "c1", blockId: "x1" })).status, 400);
+  const made = await api("POST", "/admin/youtube-syncs", { url, courseId: "c1", blockId: "s1", includeText: "紐崔萊", autoSync: false, syncDays: 14, arabicNum: true });
+  assert.equal(made.status, 200);
+  const list = async () => ((await api("GET", "/admin/courses/c1/youtube-syncs")).body.syncs as Record<string, unknown>[])[0]!;
+  const s = await list();
+  assert.deepEqual([s.blockId, s.blockTitle, s.includeText, s.autoSync, s.syncDays, s.arabicNum], ["s1", "微信安利君", "紐崔萊", 0, 14, 1]);
+  assert.equal((await api("PATCH", `/admin/youtube-syncs/${s.id}`, { blockId: "x1" })).status, 400);
+  assert.equal((await api("PATCH", `/admin/youtube-syncs/${s.id}`, { blockId: "" })).status, 200);
+  assert.equal((await list()).blockId, "");
+});

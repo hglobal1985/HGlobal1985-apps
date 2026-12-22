@@ -9,8 +9,9 @@ export const CATCHER = "https://download.starry.phd";
 export const catcherAuth = (env: Env): Record<string, string> => ({ authorization: `Bearer ${env.CATCHER_API_KEY ?? ""}` });
 /** 最多等它做多久：加上後面的下載不可以超過背景工作的 15 分鐘。 */
 const WAIT_MS = 480_000;
-/** full＝排隊滿了（不算失敗，晚點再來）；auth＝金鑰問題；video＝這支影片拿不到；service＝服務暫時有問題。 */
-export type CatcherFail = "full" | "auth" | "video" | "service";
+const BLOCKED = "影片網站暫時擋住了繁星捕手的連線";
+/** full＝排隊滿了（不算失敗，晚點再來）；blocked＝影片網站暫時擋住繁星捕手的連線（對方回 code BLOCKED；不是這支影片的問題，要休息久一點，一直敲只會更慢解除）；auth＝金鑰問題；video＝這支影片拿不到；service＝服務暫時有問題。 */
+export type CatcherFail = "full" | "blocked" | "auth" | "video" | "service";
 export type CatcherResult = { ok: true; link: string; status: number; raw: string } | { ok: false; kind: CatcherFail; message: string; status: number; raw: string };
 export type CatcherTools = { fetch: typeof fetch; sleep: (ms: number) => Promise<unknown>; onProgress?: (pct: number) => Promise<void> };
 
@@ -18,7 +19,7 @@ export type CatcherTools = { fetch: typeof fetch; sleep: (ms: number) => Promise
 export async function catcherJob(env: Env, o: { url: string; kind: "audio" | "video" }, t: CatcherTools): Promise<CatcherResult> {
   const what = o.kind === "audio" ? "聲音" : "影片";
   if (!env.CATCHER_API_KEY) return { ok: false, kind: "auth", message: "還沒設定繁星捕手的金鑰（Cloudflare 後台的機密 CATCHER_API_KEY）", status: 0, raw: "" };
-  type Job = { id?: string; status?: string; progress?: number; message?: string; error?: string };
+  type Job = { id?: string; status?: string; progress?: number; message?: string; error?: string; code?: string };
   let status = 0;
   let raw = "";
   const call = async (path: string, body?: unknown): Promise<Job> => {
@@ -37,10 +38,12 @@ export async function catcherJob(env: Env, o: { url: string; kind: "audio" | "vi
     let job = await call("/api/jobs", { url: o.url, kind: o.kind });
     if (status === 429) return bad("full", "繁星捕手的排隊滿了，等一下再試");
     if (status === 401 || status === 403) return bad("auth", `繁星捕手的金鑰無效（${status}）`);
+    if (job.code === "BLOCKED") return bad("blocked", BLOCKED);
     if (status >= 400 || typeof job.id !== "string" || !/^[\w-]+$/.test(job.id)) return bad(status >= 500 || status < 400 ? "service" : "video", `繁星捕手沒辦法取得這支影片（${status}：${String(job.error ?? raw).slice(0, 120)}）`);
     const id = job.id;
     let miss = 0;
     while (job.status !== "finished") {
+      if (job.code === "BLOCKED") return bad("blocked", BLOCKED);
       if (job.status === "error" || job.status === "cancelled") return bad(job.status === "error" ? "video" : "service", `繁星捕手沒辦法取得這支影片（${String(job.error || job.message || "工作被取消").slice(0, 120)}）`);
       if (Date.now() - t0 > WAIT_MS) {
         await call(`/api/jobs/${id}/cancel`, {}).catch(() => undefined);
