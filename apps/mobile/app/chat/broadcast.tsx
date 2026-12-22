@@ -229,7 +229,8 @@ export default function ChatBroadcastPage() {
         />
         {/* 附件：和聊天室同一個「＋」（照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片）；接在文字後面一則一則送。 */}
         <View style={{ gap: space.sm }}>
-          <Button variant="secondary" icon="add" label={atts.length ? `再加附件（已加 ${atts.length} 個）` : "加附件（照片、影片、檔案、課程教材、名片…）"} onPress={plus.open} fullWidth />
+          <Button variant="secondary" icon="add" label={atts.length ? `再加附件（已加 ${atts.length} 個）` : "加附件"} onPress={plus.open} fullWidth />
+          {atts.length ? null : <Text style={{ ...type.callout, color: c.textMuted }}>可以加照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片（和聊天室的「＋」一樣），會接在文字後面一則一則送出。</Text>}
           {atts.map((a) => (
             <View key={a.key} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 48, paddingLeft: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
               <Icon name={ATT_ICON[a.kind] ?? "document-outline"} size={22} color={c.textMuted} />

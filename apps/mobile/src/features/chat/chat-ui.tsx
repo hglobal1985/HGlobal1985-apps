@@ -150,7 +150,7 @@ export function UnreadDivider({ onLayout }: { onLayout?: (e: import("react-nativ
   const cc = useChatColors();
   return (
     <View onLayout={onLayout} accessibilityRole="text" accessibilityLabel="以下為尚未閱讀的訊息" style={{ marginHorizontal: 10, marginTop: 12, marginBottom: 2, height: 34, borderRadius: 17, backgroundColor: cc.unreadBar, flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
-      <View style={{ position: "absolute", left: 14, transform: [{ rotate: "135deg" }] }}>
+      <View style={{ position: "absolute", left: 14, transform: [{ rotate: "225deg" }] }}>
         <Icon name="pricetag" size={15} color="#FFFFFF" />
       </View>
       <Text style={{ color: "#FFFFFF", fontSize: 14, lineHeight: 20 }}>以下為尚未閱讀的訊息</Text>
