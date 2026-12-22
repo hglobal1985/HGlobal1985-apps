@@ -34,6 +34,10 @@ type Props = {
   cropPad?: number;
   /** 跳到這一段的第幾秒（拖曳時間軸；n 每次不同才會跳）。 */
   seek?: { t: number; n: number } | null;
+  /** 離開短影音（切到別的分頁、別的頁面、App 到背景、網頁分頁切走）：全部暫停、停在原位置；回來從原位置繼續。 */
+  paused?: boolean;
+  /** 這一段播完（畫面上這支）：外面自動滑到下一支；外面沒滑走（留言面板開著、拖曳時間軸中）就從頭再播。 */
+  onEnded?: () => void;
 };
 
 export function ReelVideo(p: Props) {
@@ -60,13 +64,14 @@ const frameStyle = (pad = 0) => ({
   backgroundColor: "transparent",
 });
 
-function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying, onSoundBlocked, cropPad, seek }: Props & { videoId: string }) {
+function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying, onSoundBlocked, cropPad, seek, onEnded, paused }: Props & { videoId: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const range = useRef<[number, number]>([start, end]);
   const mutedRef = useRef(muted);
   const activeRef = useRef(active);
-  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked });
-  cbs.current = { onProgress, onPlaying, onSoundBlocked };
+  const pausedRef = useRef(!!paused);
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onEnded });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked, onEnded };
   const send = (func: string, args: unknown[] = []) =>
     ref.current?.contentWindow?.postMessage(
       JSON.stringify({
@@ -78,6 +83,8 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       }),
       "*",
     );
+  /** 播放（離開短影音時一律不播）。 */
+  const play = () => !pausedRef.current && send("playVideo");
   const applyMute = () => (mutedRef.current || !activeRef.current ? send("mute") : (send("unMute"), send("setVolume", [100])));
   useEffect(() => {
     mutedRef.current = muted;
@@ -87,13 +94,18 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
     if (!seek) return;
     const [s, e] = range.current;
     send("seekTo", [Math.min(e - 0.5, s + Math.max(0, seek.t)), true]);
-    if (activeRef.current) send("playVideo");
+    if (activeRef.current) play();
   }, [seek?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    pausedRef.current = !!paused;
+    if (paused) send("pauseVideo");
+    else if (activeRef.current) (applyMute(), play());
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;
     if (active) {
       applyMute();
-      send("playVideo");
+      play();
     } else {
       send("pauseVideo");
       send("seekTo", [range.current[0], true]);
@@ -108,7 +120,14 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       if (now - lastSeek < 800) return;
       lastSeek = now;
       send("seekTo", [range.current[0], true]);
-      if (activeRef.current) send("playVideo");
+      if (activeRef.current) play();
+    };
+    let lastEnd = 0;
+    const end = () => {
+      const now = Date.now();
+      if (now - lastEnd > 1500 && activeRef.current) cbs.current.onEnded?.();
+      lastEnd = now;
+      restart();
     };
     const onMsg = (e: MessageEvent) => {
       if (e.source !== ref.current?.contentWindow || typeof e.data !== "string") return;
@@ -127,7 +146,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       // 播放器準備好：不管是不是畫面上這支都先靜音播（預熱的那支一開始動就會停在起點）；自動播放參數有時不會自己開始。
       if (m.event === "onReady" || m.event === "initialDelivery") {
         applyMute();
-        send("playVideo");
+        play();
       }
       if (!durFixed && info.duration) {
         durFixed = true;
@@ -138,7 +157,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
         }
       }
       if (state === 1) {
-        if (!activeRef.current) {
+        if (!activeRef.current || pausedRef.current) {
           // 預熱：已經緩衝好、開始動了，就停在起點等著（滑到它時立刻播）。
           send("pauseVideo");
           send("seekTo", [range.current[0], true]);
@@ -150,19 +169,19 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       }
       // 畫面上這支卻停住了（我們從不暫停畫面上那支）＝瀏覽器擋下有聲播放：改靜音繼續播，外面顯示「點一下開聲音」。
       // 不讓 YouTube 停在暫停畫面（中間會露出 YouTube 自己的暫停圖示）。
-      if (state === 2 && activeRef.current) {
+      if (state === 2 && activeRef.current && !pausedRef.current) {
         // 只有使用者還沒點過畫面（瀏覽器才會擋有聲播放）才改靜音；點過了就只是繼續播，不動聲音。
         const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
         if (!mutedRef.current && ua && !ua.hasBeenActive) {
           cbs.current.onSoundBlocked?.();
           send("mute");
         }
-        send("playVideo");
+        play();
       }
-      if (state === 0) restart(); // 播完這一段：從頭再播一次（無限重播）
+      if (state === 0) end(); // 播完這一段：通知外面（自動滑下一支），同時從頭再播（外面沒滑走時）
       if (typeof info.currentTime === "number" && activeRef.current) {
         const [s, en] = range.current;
-        if (info.currentTime >= en - 0.2) restart();
+        if (info.currentTime >= en - 0.2) end();
         cbs.current.onProgress?.(Math.min(en - s, Math.max(0, info.currentTime - s)), Math.max(1, en - s), info.currentTime);
       }
     };
@@ -184,18 +203,20 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
   });
 }
 
-function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, seek }: Props & { src: string }) {
+function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, seek, onEnded, paused }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef(active);
   /** 目前要不要靜音（一律讀這個，不讀閉包裡舊的值：以前載入完成時用到第一次的「靜音」，之後就一直沒聲音）。 */
+  const pausedRef = useRef(!!paused);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
   /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
   const shift = useRef(clipped ? start : 0);
-  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onAspect });
-  cbs.current = { onProgress, onPlaying, onSoundBlocked, onAspect };
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onAspect, onEnded });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked, onAspect, onEnded };
   const play = (v: HTMLVideoElement) => {
+    if (pausedRef.current) return;
     v.muted = mutedRef.current;
     v.volume = 1;
     // 只有瀏覽器明確擋下「有聲自動播放」（NotAllowedError）才改靜音播放＋顯示「點一下開聲音」。
@@ -220,8 +241,15 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     if (!seek || !v || v.readyState < 1) return;
     const [s, e] = range.current;
     v.currentTime = Math.min(e - 0.3, s + Math.max(0, seek.t));
-    if (activeRef.current) void v.play().catch(() => undefined);
+    if (activeRef.current) play(v);
   }, [seek?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    pausedRef.current = !!paused;
+    const v = ref.current;
+    if (!v) return;
+    if (paused) v.pause();
+    else if (activeRef.current) play(v);
+  }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;
     const v = ref.current;
@@ -249,14 +277,16 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     const tick = () => {
       const [s, e] = range.current;
       if (v.currentTime >= e - 0.15) {
-        v.currentTime = s; // 播完這一段：從頭再播一次（無限重播）
-        if (activeRef.current) void v.play().catch(() => undefined);
+        v.currentTime = s; // 播完這一段：通知外面（自動滑下一支），同時從頭再播（外面沒滑走時）
+        if (activeRef.current) cbs.current.onEnded?.();
+        if (activeRef.current) play(v);
       }
       if (activeRef.current) cbs.current.onProgress?.(Math.min(e - s, Math.max(0, v.currentTime - s)), Math.max(1, e - s), v.currentTime + shift.current);
     };
     const ended = () => {
+      if (activeRef.current) cbs.current.onEnded?.();
       v.currentTime = range.current[0];
-      if (activeRef.current) void v.play().catch(() => undefined);
+      if (activeRef.current) play(v);
     };
     const playing = () => {
       if (!activeRef.current) return;

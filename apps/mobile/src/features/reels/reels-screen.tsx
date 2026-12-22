@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
+import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
 import { CaptionText } from "@/features/player/caption-text";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
@@ -134,12 +135,38 @@ export function ReelsScreen() {
   const [blocked, setBlocked] = useState(soundBlocked);
   const muted = userMuted || blocked;
   // 每次進到短影音（包括從別的分頁回來）：回到預設有聲。
+  /** 短影音在畫面上（分頁有焦點、網頁沒被切走）；離開＝全部暫停（杜杜龍 2026-12-22 第 27 項：靜音離開後還在背景播）。 */
+  const [focused, setFocused] = useState(true);
+  const [visible, setVisible] = useState(true);
+  const live = focused && visible;
+  // 全站播放器（課程頁、看完整版、音檔）正在播：短影音一律暫停，不能兩個同時有聲。
+  const otherPlaying = usePlayer().playing;
+  /**
+   * 離開短影音時要不要暫停（杜杜龍 2026-12-22 第 27 項更正）：
+   * 靜音狀態離開＝暫停所有播放器、停計時；有聲音狀態離開＝目前這一支繼續在背景播（像聽音檔，播完照常自動滑下一支），預載的照舊停著；
+   * 別的頁面開始播其他影片／音檔＝暫停。
+   */
+  const hold = otherPlaying || (!live && muted);
   useFocusEffect(
     useCallback(() => {
+      setFocused(true);
       setUserMuted(false);
       setBlocked(soundBlocked());
+      return () => setFocused(false);
     }, []),
   );
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const on = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", on);
+    window.addEventListener("pagehide", on);
+    window.addEventListener("pageshow", on);
+    return () => {
+      document.removeEventListener("visibilitychange", on);
+      window.removeEventListener("pagehide", on);
+      window.removeEventListener("pageshow", on);
+    };
+  }, []);
   // 被擋的時候：使用者點任何地方、做任何手勢就開聲音（瀏覽器把這些算「使用者有互動」）。
   useEffect(() => {
     if (!blocked || Platform.OS !== "web" || typeof window === "undefined") return;
@@ -234,9 +261,10 @@ export function ReelsScreen() {
   const rows = useMemo(() => buildRows(list, grid.every, grid.mode, member ? 0 : grid.promo), [list, grid, member]);
   const cur = rows[active];
   useEffect(() => {
-    tracker.setActive(cur?.item?.id ?? null);
+    // 離開短影音時停止停留計時（回來重新計時）。
+    tracker.setActive(!hold ? (cur?.item?.id ?? null) : null);
     if (rows.length - active < 4) void loadMore();
-  }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, rows.length, hold]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!pageH) return;
@@ -244,6 +272,14 @@ export function ReelsScreen() {
     if (i !== active) setActive(i);
   };
   const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
+  /**
+   * 播完自動滑下一支（杜杜龍 2026-12-22 第 26 項，取代 2026-12-21「播完從頭無限重播、要手動滑」）：超派、至尊都一樣，平滑捲動。
+   * 留言面板開著、正在拖曳時間軸時不滑（原地重播，下一次播完再判斷）。下一張是四格或登入介紹頁也照常滑過去，但那些頁本身不會自己滑走。
+   */
+  const autoNext = (index: number) => {
+    if (index !== active || hold || talk || scrubbing || index + 1 >= rows.length) return;
+    listRef.current?.scrollToIndex({ index: index + 1, animated: true });
+  };
   const toggleMute = () => {
     // 被瀏覽器擋著時，第一次點＝開聲音（不是切成靜音）。
     if (blocked) return void (setBlocked(false), setUserMuted(false), setMuteFlash((n) => n + 1));
@@ -334,6 +370,8 @@ export function ReelsScreen() {
                 onToggleMute={toggleMute}
                 onSoundBlocked={() => setBlocked(true)}
                 onScrub={setScrubbing}
+                onEnded={() => autoNext(index)}
+                paused={hold}
                 onLike={() => void like(r.item!)}
                 onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => setTalk(r.item!)}
@@ -449,6 +487,10 @@ function ReelPage(p: {
   onSoundBlocked: () => void;
   /** 開始／結束拖曳時間軸。 */
   onScrub: (on: boolean) => void;
+  /** 這一段播完。 */
+  onEnded: () => void;
+  /** 離開短影音：暫停在原位置。 */
+  paused: boolean;
 }) {
   const { it } = p;
   const profile = useModeProfile();
@@ -509,6 +551,8 @@ function ReelPage(p: {
             cropPad={st.pad}
             onAspect={setRatio}
             seek={seek}
+            onEnded={p.onEnded}
+            paused={p.paused}
             kind={it.media}
             videoId={it.youtubeId}
             src={it.muxUrl}
