@@ -37,10 +37,11 @@ export function SyncAutoCard() {
   );
 }
 
-/** 選教材卡之後，列出那張卡的區塊（不選＝放整張卡最前面）。同步雲端資料夾、同步網頁檔案共用。 */
+/** 選教材卡之後，列出那張卡的區塊（不選＝放整張卡最前面）。同步 YouTube 清單、雲端資料夾、網頁檔案共用。
+ * 從別張卡連結過來的區塊不列（內容存在來源卡，要到那張卡設定）。 */
 export function BlockPick({ courseId, value, onChange }: { courseId: string; value: string; onChange: (v: string) => void }) {
-  const d = useApi<{ lessons: { id: string; title: string; section?: boolean; material?: boolean }[] }>(courseId ? `/courses/${courseId}` : null);
-  const blocks = (d.data?.lessons ?? []).filter((l) => l.section && l.material);
+  const d = useApi<{ lessons: { id: string; title: string; section?: boolean; material?: boolean; linkedBlockId?: string }[] }>(courseId ? `/courses/${courseId}` : null);
+  const blocks = (d.data?.lessons ?? []).filter((l) => l.section && l.material && !l.linkedBlockId);
   if (!courseId || !blocks.length) return courseId ? <AppText variant="caption" tone="muted">這張卡還沒有區塊，同步的教材會放在整張卡最前面。</AppText> : null;
   return <Chips title="放進哪個區塊" label="放進哪個區塊" options={[{ key: "", label: "不放區塊（最前面）" }, ...blocks.map((b) => ({ key: b.id, label: b.title }))]} value={value} onChange={onChange} />;
 }

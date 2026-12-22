@@ -2,7 +2,15 @@
 import { loadFileSettings } from "../material-files.ts";
 import { MB, attachmentKeys, audit, deleteR2Files, fail, iso, randomId, readJson, renumber, requireCourseManager, requireCourseStaff, requireDriveSyncManager, requireSuperAdmin, requireSyncManager } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
+import type { D1Database } from "../d1.ts";
 import { asSyncDays, asSyncWeekday } from "../contract/admin.ts";
+
+/** YouTube 同步要放進的區塊：要是這張卡自己的區塊（連結到別張卡的區塊內容存在來源卡，不能直接放）。沒有指定回空字串。 */
+async function syncBlock(db: D1Database, courseId: string, blockId: unknown): Promise<string> {
+  if (typeof blockId !== "string" || !blockId) return "";
+  if (!(await db.prepare("SELECT 1 AS ok FROM lessons WHERE id = ? AND course_id = ? AND kind = 'section' AND link_block_id IS NULL").bind(blockId, courseId).first())) return fail(400, "block_not_found", "找不到這個區塊");
+  return blockId;
+}
 
 export const syncRoutes: [string, RegExp, Handler][] = [
   [
@@ -24,8 +32,8 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       requireSuperAdmin(ctx);
       const { results } = await ctx.db
-        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sync_weekday AS syncWeekday, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote, y.split_monthly AS splitMonthly FROM youtube_syncs y JOIN courses c ON c.id = y.course_id ORDER BY y.sort_order, y.created_at")
-        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; autoSync: number; syncDays: number; syncWeekday: number; arabicNum: number; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; splitMonthly: number }>();
+        .prepare("SELECT y.id, y.label, y.url, y.course_id AS courseId, c.title AS courseTitle, y.title_prefix AS titlePrefix, y.title_format AS titleFormat, y.strip_text AS stripText, y.include_text AS includeText, y.auto_sync AS autoSync, y.arabic_num AS arabicNum, y.sync_days AS syncDays, y.sync_weekday AS syncWeekday, y.sort_mode AS sortMode, y.sort_locked AS sortLocked, y.use_app_player AS appPlayer, y.last_synced_at AS lastSyncedAt, y.last_imported AS lastImported, y.last_note AS lastNote, y.split_monthly AS splitMonthly, y.block_id AS blockId, COALESCE(b.title, '') AS blockTitle FROM youtube_syncs y JOIN courses c ON c.id = y.course_id LEFT JOIN lessons b ON b.id = y.block_id ORDER BY y.sort_order, y.created_at")
+        .all<{ id: string; label: string; url: string; courseId: string; courseTitle: string; titlePrefix: string; titleFormat: string; stripText: string; includeText: string; autoSync: number; syncDays: number; syncWeekday: number; arabicNum: number; sortMode: string; appPlayer: number; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string; splitMonthly: number; blockId: string; blockTitle: string }>();
       const { defaultSyncFormat, SYNC_FORMAT_HELP, SYNC_SORT_LABEL } = await import("../imports.ts");
       return { syncs: results.map((r) => ({ ...r, titleFormat: r.titleFormat || defaultSyncFormat(r.titlePrefix) })), keyReady: !!ctx.env.YOUTUBE_API_KEY, formatHelp: SYNC_FORMAT_HELP, sortLabels: SYNC_SORT_LABEL };
     },
@@ -59,7 +67,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 新增一份同步設定（杜杜龍 2026-11-20，超級管理員）：貼播放清單網址，選「放進哪一張教材卡」（或直接新建一張）與教材名稱前綴。
       // 課程頁的「匯入 YouTube 播放清單」（杜杜龍 2026-11-23）：有該課程修改權限的人也能為「這張卡」新增並立刻匯入（syncNow）；新建教材卡仍只有超級管理員。
-      const body = await readJson<{ url?: unknown; courseId?: unknown; newCardTitle?: unknown; titlePrefix?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; label?: unknown; syncNow?: unknown; appPlayer?: unknown; autoSync?: unknown; syncDays?: unknown; syncWeekday?: unknown; arabicNum?: unknown }>(ctx.req);
+      const body = await readJson<{ url?: unknown; courseId?: unknown; blockId?: unknown; newCardTitle?: unknown; titlePrefix?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; label?: unknown; syncNow?: unknown; appPlayer?: unknown; autoSync?: unknown; syncDays?: unknown; syncWeekday?: unknown; arabicNum?: unknown }>(ctx.req);
       const s = typeof body.courseId === "string" && body.courseId ? await requireCourseManager(ctx, body.courseId) : requireSuperAdmin(ctx);
       const { playlistIdOf, defaultSyncFormat, asSortMode } = await import("../imports.ts");
       const playlistId = typeof body.url === "string" ? playlistIdOf(body.url) : null;
@@ -68,6 +76,8 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const newTitle = typeof body.newCardTitle === "string" ? body.newCardTitle.trim().slice(0, 80) : "";
       if (!courseId && !newTitle) return fail(400, "card_required", "請選擇要放進的教材卡，或輸入新教材卡的名稱");
       if (courseId && !(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(courseId).first())) return fail(404, "not_found", "找不到這張教材卡");
+      // 放進哪個區塊（杜杜龍 2026-12-22）：在區塊裡按「新增教材」匯入時就是那個區塊；沒有＝不放區塊
+      const blockId = await syncBlock(ctx.db, courseId, body.blockId);
       if (!courseId) {
         // 新建一張教材卡：獨立一張（沒有系列）、已上架、所有會員可看、免費；其餘到教材卡的設定裡調整。
         courseId = `c${randomId(7)}`;
@@ -80,7 +90,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const prefix = (typeof body.titlePrefix === "string" ? body.titlePrefix.trim() : "").slice(0, 80) || newTitle;
       const id = `ys${randomId(8)}`;
       const format = (typeof body.titleFormat === "string" ? body.titleFormat.trim() : "").slice(0, 120) || defaultSyncFormat(prefix);
-      await ctx.db.prepare("INSERT INTO youtube_syncs (id, label, url, playlist_id, course_id, title_prefix, title_format, sort_mode, strip_text, use_app_player, include_text, auto_sync, sync_days, arabic_num, sync_weekday) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, typeof body.label === "string" ? body.label.trim().slice(0, 60) : "", String(body.url).trim().slice(0, 300), playlistId, courseId, prefix, format, asSortMode(body.sortMode), typeof body.stripText === "string" ? body.stripText.slice(0, 300) : "", body.appPlayer === false ? 0 : 1, typeof body.includeText === "string" ? body.includeText.slice(0, 300) : "", body.autoSync === false ? 0 : 1, asSyncDays(body.syncDays), body.arabicNum === true ? 1 : 0, asSyncWeekday(body.syncWeekday)).run();
+      await ctx.db.prepare("INSERT INTO youtube_syncs (id, label, url, playlist_id, course_id, title_prefix, title_format, sort_mode, strip_text, use_app_player, include_text, auto_sync, sync_days, arabic_num, sync_weekday, block_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, typeof body.label === "string" ? body.label.trim().slice(0, 60) : "", String(body.url).trim().slice(0, 300), playlistId, courseId, prefix, format, asSortMode(body.sortMode), typeof body.stripText === "string" ? body.stripText.slice(0, 300) : "", body.appPlayer === false ? 0 : 1, typeof body.includeText === "string" ? body.includeText.slice(0, 300) : "", body.autoSync === false ? 0 : 1, asSyncDays(body.syncDays), body.arabicNum === true ? 1 : 0, asSyncWeekday(body.syncWeekday), blockId).run();
       await audit(ctx.db, s.sub, "youtube_sync.create", "youtube_sync", id, playlistId).run();
       if (body.syncNow === true) {
         const { runYoutubeSync } = await import("../imports.ts");
@@ -106,7 +116,11 @@ export const syncRoutes: [string, RegExp, Handler][] = [
     async (ctx, [id]) => {
       // 修改這份同步的規則：命名規則、排序規則、解除手動排序鎖定（杜杜龍 2026-11-20）。命名只影響之後匯入的；已匯入的要按「依規則重新命名」。
       const s = await requireSyncManager(ctx, id!);
-      const body = await readJson<{ titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; unlock?: unknown; appPlayer?: unknown; autoSync?: unknown; syncDays?: unknown; syncWeekday?: unknown; arabicNum?: unknown }>(ctx.req);
+      const body = await readJson<{ blockId?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; sortMode?: unknown; unlock?: unknown; appPlayer?: unknown; autoSync?: unknown; syncDays?: unknown; syncWeekday?: unknown; arabicNum?: unknown }>(ctx.req);
+      if (typeof body.blockId === "string") {
+        const cur = await ctx.db.prepare("SELECT course_id FROM youtube_syncs WHERE id = ?").bind(id).first<{ course_id: string }>();
+        await ctx.db.prepare("UPDATE youtube_syncs SET block_id = ? WHERE id = ?").bind(await syncBlock(ctx.db, cur?.course_id ?? "", body.blockId), id).run();
+      }
       // 這份清單自己的自動同步開關與週期（杜杜龍 2026-12-11）。
       if (typeof body.autoSync === "boolean") await ctx.db.prepare("UPDATE youtube_syncs SET auto_sync = ? WHERE id = ?").bind(body.autoSync ? 1 : 0, id).run();
       if (typeof body.arabicNum === "boolean") await ctx.db.prepare("UPDATE youtube_syncs SET arabic_num = ? WHERE id = ?").bind(body.arabicNum ? 1 : 0, id).run();
