@@ -9,7 +9,7 @@
  * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open|view, sec }] }；訪客的 view 算觀看次數，dwell／open 只加進成效總數、不記是誰）。
  * - POST /reels/like：教材按讚（{ id, on? }；按了就生效）。訪客也可以（只累計人數，要帶 on）。
  * - GET  /reels/picks：穿插四格「為你推薦」（系列、課程、我的最愛清單）。
- * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」（每張附中心名稱）。
+ * - GET  /reels/edm-grid：穿插四格「當月課表（隨機兩個中心上下並排）＋三張 EDM」（每張附中心名稱）。
  * - GET  /reels/captions?id=教材&s=起&e=訖：這一段的 CC 字幕（有時間軸才有；短影音強制顯示）。
  * - GET/PUT /admin/reels-tune：短影音播放頻率（四大專區→系列→課程→區塊的倍數，樹狀清單附影片數與預估佔比）。
  * - GET/PUT /admin/reels-settings：首頁短影音設定（超級管理員，或功能權限開放「首頁短影音設定」的人）。
@@ -158,7 +158,7 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
     },
   ],
   ["GET", /^\/reels\/picks$/, async (ctx) => ({ items: await reelPicks(ctx) })],
-  ["GET", /^\/reels\/edm-grid$/, async (ctx) => ({ items: await reelEdmGrid(ctx, (ctx.url.searchParams.get("center") ?? "").trim().slice(0, 60)) })],
+  ["GET", /^\/reels\/edm-grid$/, async (ctx) => ({ items: await reelEdmGrid(ctx) })],
   ["GET", /^\/admin\/reels-tune$/, async (ctx) => (requireSettingsUser(ctx), { tree: await reelsTuneTree(ctx) })],
   [
     "PUT",

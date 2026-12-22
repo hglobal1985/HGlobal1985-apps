@@ -1,14 +1,14 @@
 /**
  * 首頁短影音之間不定期穿插的四格（杜杜龍 2026-12-21，規則見 docs/rules/reels-home.md）：一整頁黑底，和短影音一樣往上滑就過去。
  * - 為你推薦：四張卡（系列、課程、別人公開的我的最愛清單），系列與課程有「訂閱」鈕（按了就生效，不再確認）；清單沒有訂閱機制，按鈕＝打開看。
- * - 課表與 EDM：當月中心課表（自己的中心優先，沒有就隨機一個中心）＋三張隨機 EDM，點了放大看（EdmLightbox，可左右滑四張）；
+ * - 課表與 EDM：第一格＝隨機兩個中心的當月課表上下並排（杜杜龍 2026-12-22）＋三張隨機 EDM，點了放大看（EdmLightbox，可左右滑全部）；
  *   每張下方都寫來自哪個中心（杜杜龍 2026-12-22）。
  * 版面（杜杜龍 2026-12-22：原本太貼底、被底部選單擋到）：照這一頁的實際高度算圖片大小，整組上下置中、上下留白，一定完整放進一個畫面。
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { centerTitle } from "@/features/format";
+import { centerShort, centerTitle } from "@/features/format";
 import { textScale } from "@/lib/text-scale";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api, resolveUrl, type ReelEdmCard, type ReelPick } from "@/api/client";
@@ -177,18 +177,27 @@ const edmTextH = () => lineH(18) + lineH(16) + 4;
 /** 文字實際行高（全站字體倍數、至尊模式放大後；和 lib/global-scale.ts 同一個倍數）。 */
 const lineH = (lh: number) => Math.round(lh * textScale());
 
+const cardLabel = (x: { center: string; title: string }) => `${x.center ? `${centerTitle(x.center)}　` : ""}${x.title || "活動海報"}`;
+/** 兩個中心寫在同一行（上面那張在前）；兩個名字太長放不下時改用簡稱。 */
+const pairTitle = (a: string, b: string) => {
+  const full = `${centerTitle(a)}、${centerTitle(b)}`;
+  return full.length > 12 ? `${centerShort(a)}、${centerShort(b)}` : full;
+};
+
 export function ReelEdmPage({ height, topPad }: { height: number; topPad: number }) {
-  const { member } = useSession();
   const [items, setItems] = useState<ReelEdmCard[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
     let off = false;
-    api<{ items: ReelEdmCard[] }>("GET", `/reels/edm-grid?center=${encodeURIComponent(member?.center ?? "")}`).then(
+    api<{ items: ReelEdmCard[] }>("GET", "/reels/edm-grid").then(
       (r) => !off && setItems(r.items),
       () => !off && setItems([]),
     );
     return () => void (off = true);
-  }, [member?.center]);
+  }, []);
+  // 放大看時可以左右滑的全部圖：課表那一格有兩張，照上下順序排
+  const all = (items ?? []).flatMap((x) => (x.also ? [x, x.also] : [x]));
+  const openCard = (key: string) => setOpen(all.findIndex((x) => x.key === key));
   return (
     <>
       <Page height={height} topPad={topPad}>
@@ -198,8 +207,8 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
               <LoadingLadybug />
             ) : (
               <View style={styles.grid}>
-                {items.map((x, i) => (
-                  <Pressable key={x.key} accessibilityRole="imagebutton" accessibilityLabel={`${x.center ? `${centerTitle(x.center)}　` : ""}${x.title || "活動海報"}`} onPress={() => setOpen(i)} style={[styles.cell, { width: cellW(w), backgroundColor: "#1c1c1c" }]}>
+                {items.map((x) => (
+                  <Pressable key={x.key} accessibilityRole="imagebutton" accessibilityLabel={cardLabel(x)} onPress={() => openCard(x.key)} style={[styles.cell, { width: cellW(w), backgroundColor: "#1c1c1c" }]}>
                     <View
                       style={{
                         width: "100%",
@@ -208,8 +217,19 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                         overflow: "hidden",
                       }}
                     >
-                      {/* 活動有自己設定的封面縮圖＝用那張橫式封面；點開看的仍是整張海報。 */}
-                      <WholeImage uri={resolveUrl(x.coverUrl ?? x.url)} />
+                      {/* 課表：兩個中心上下各半，各自縮到完整放進去，點哪一張就放大哪一張。
+                          活動：直式海報直接用海報；海報是橫式、又有自己設定的封面才用封面（後端決定）；點開看的都是整張海報。 */}
+                      {x.also ? (
+                        <View style={{ flex: 1, gap: 2 }}>
+                          {[x, x.also].map((s) => (
+                            <Pressable key={s.key} accessibilityRole="imagebutton" accessibilityLabel={cardLabel(s)} onPress={() => openCard(s.key)} style={{ flex: 1, overflow: "hidden" }}>
+                              <WholeImage uri={resolveUrl(s.url)} />
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : (
+                        <WholeImage uri={resolveUrl(x.coverUrl ?? x.url)} />
+                      )}
                       {/* 圖上的綠色「本月課表」標籤已移除（杜杜龍 2026-12-22）：下方文字已經寫「本月課表」。 */}
                     </View>
                     {/* 下方：來自哪個中心（和課表一樣）＋活動名稱。 */}
@@ -223,7 +243,7 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                           fontWeight: "700",
                         }}
                       >
-                        {x.center ? centerTitle(x.center) : x.title}
+                        {x.also ? pairTitle(x.center, x.also.center) : x.center ? centerTitle(x.center) : x.title}
                       </AppText>
                       <AppText numberOfLines={1} style={{ color: DIM, fontSize: 12, lineHeight: 16 }}>
                         {x.kind === "schedule" ? "本月課表" : x.title || "活動"}
@@ -236,11 +256,11 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
           </>
         )}
       </Page>
-      {open != null && items?.[open] ? (
+      {open != null && all[open] ? (
         <EdmLightbox
-          uri={resolveUrl(items[open]!.url)}
-          title={items[open]!.title}
-          items={items.map((x) => ({
+          uri={resolveUrl(all[open]!.url)}
+          title={all[open]!.title}
+          items={all.map((x) => ({
             uri: resolveUrl(x.url),
             title: x.center ? `${centerTitle(x.center)}　${x.title}` : x.title,
             date: x.date,
