@@ -460,6 +460,8 @@ export function ReelsScreen() {
         />
       ) : null}
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
+      {/* 最上面一層由黑變透明的漸層（杜杜龍 2026-12-22）：影片上方是白底或亮色時，logo 和「寰宇行動大學」字也永遠清楚。 */}
+      {!talk && pageH ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} /> : null}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
           <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} gap={INFO_GAP} />
@@ -539,14 +541,14 @@ export function kText(n: number): string {
 }
 
 /** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
-function Shade({ top }: { top?: boolean }) {
+function Shade({ top, height }: { top?: boolean; height?: number }) {
   const id = top ? "reelShadeTop" : "reelShade";
   return (
-    <Svg pointerEvents="none" width="100%" height={top ? 120 : "45%"} style={top ? { position: "absolute", left: 0, right: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
+    <Svg pointerEvents="none" width="100%" height={top ? height ?? 120 : "45%"} style={top ? { position: "absolute", left: 0, right: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
       <Defs>
         <LinearGradient id={id} x1="0" y1={top ? "1" : "0"} x2="0" y2={top ? "0" : "1"}>
           <Stop offset="0" stopColor="#000" stopOpacity="0" />
-          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.55" : "0.75"} />
+          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.7" : "0.75"} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="1" height="1" fill={`url(#${id})`} />
@@ -802,7 +804,9 @@ function ReelPage(p: {
         {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
         <View pointerEvents="box-none" style={styles.fullRow}>
           {/* 誰說讚固定在「看完整版」正上方、左右置中（杜杜龍 2026-12-22：不要跟著說明文字一下高一下低；太長時往左右兩邊展開）。 */}
-          <LikersLine likers={it.likers ?? []} likes={it.likes} />
+          <View pointerEvents="box-none" style={styles.likersWrap}>
+            <LikersLine likers={it.likers ?? []} likes={it.likes} />
+          </View>
           <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
             <Ionicons name="play" size={15} color={WHITE} />
             <Text style={styles.fullText}>看完整版</Text>
@@ -919,8 +923,8 @@ function stageBox(w: number, h: number, topPad: number, ratio: number) {
   return { wide: true, top, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
 }
 const shadow = {
-  textShadowColor: "rgba(0,0,0,0.5)",
-  textShadowRadius: 3,
+  textShadowColor: "rgba(0,0,0,0.6)",
+  textShadowRadius: 4,
   textShadowOffset: { width: 0, height: 1 },
 };
 /** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
@@ -937,6 +941,8 @@ const styles = StyleSheet.create({
   soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
   soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   sideCol: {
+    // 右邊按鈕加一點點陰影（杜杜龍 2026-12-22：不要太明顯），亮色畫面上也看得到圖示和數字。
+    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))" } as object) : { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }),
     position: "absolute",
     right: 6,
     bottom: SIDE_BOTTOM,
@@ -980,7 +986,9 @@ const styles = StyleSheet.create({
   miniLike: { position: "absolute", right: 6, zIndex: 6 },
   miniMuteIn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center" },
   over: { zIndex: 4 },
-  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, paddingHorizontal: 76, alignItems: "center", zIndex: 5 },
+  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
+  // 只有「誰說讚」限寬（避開右邊按鈕）；「看完整版」不受影響，永遠一行（杜杜龍 2026-12-22）。
+  likersWrap: { alignSelf: "stretch", paddingHorizontal: 76, alignItems: "center" },
   fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },
   scrub: { position: "absolute", left: 0, right: 0, bottom: 0, height: 32, justifyContent: "flex-end", zIndex: 6 },
   scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
