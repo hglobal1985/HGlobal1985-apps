@@ -420,13 +420,16 @@ async function pruneOrphans(env: Env, db: D1Database): Promise<void> {
   }
 }
 
-/** 跑一批（排程 force=false 看 enabled；「立即跑一批」force=true）。 */
-export async function runCoverAi(env: Env, o: { force?: boolean; limit?: number; budgetMs?: number } = {}): Promise<{ done: number; failed: number; stopped: string }> {
+/** 功能關閉時的說明（杜杜龍 2026-12-22「設計一個關閉此功能的開關」）：enabled＝整個功能的總開關，關掉＝排程、立即跑一批、重挑都停，已挑好的封面不變。 */
+export const COVER_AI_OFF = "AI 挑封面已關閉，請先到「設定 › AI 挑封面」打開";
+
+/** 跑一批（排程與「立即跑一批」共用；總開關關閉就不跑）。 */
+export async function runCoverAi(env: Env, o: { limit?: number; budgetMs?: number } = {}): Promise<{ done: number; failed: number; stopped: string }> {
   const db = env.DB;
   const st = await loadCoverAi(db);
   const res = { done: 0, failed: 0, stopped: "" };
   if (!env.AI || !env.MEDIA) return { ...res, stopped: "伺服器沒有開啟 AI 或雲端儲存" };
-  if (!o.force && !st.enabled) return { ...res, stopped: "排程已關閉" };
+  if (!st.enabled) return { ...res, stopped: COVER_AI_OFF };
   await pruneOrphans(env, db).catch(() => undefined);
   const left = st.dailyMax - (await pickedToday(db));
   if (left <= 0) return { ...res, stopped: `今天已挑滿 ${st.dailyMax} 支，明天繼續` };
@@ -441,6 +444,10 @@ export async function runCoverAi(env: Env, o: { force?: boolean; limit?: number;
     for (const job of jobs) {
       if (Date.now() > until) {
         res.stopped = "這一輪時間到了，下一輪繼續";
+        break;
+      }
+      if (job !== jobs[0] && !(await loadCoverAi(db)).enabled) {
+        res.stopped = COVER_AI_OFF; // 跑到一半被關掉：做完手上這支就停
         break;
       }
       if (ytFails >= 2 && job.kind === "lesson") continue; // YouTube 連續擋兩次：這一輪先不抓 YouTube
