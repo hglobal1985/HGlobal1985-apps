@@ -94,8 +94,10 @@ export type ReelsSettings = SpaceSettings & {
   zoneRotate: number;
   /** 隨機程度（0＝完全照推薦分數、100＝完全隨機）。 */
   randomPct: number;
+  /** 系列機會平均（杜杜龍 2026-12-22）：0＝每支影片機會一樣（影片多的系列常出現）；100＝同一專區裡每個系列機會一樣。 */
+  seriesBalance: number;
 };
-export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 50, edmEvery: 8, picksEvery: 16, edmMonthsBack: 1, edmMonthsAhead: 99, edmUndated: 1, guestPromoEvery: 10, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60 };
+export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 50, edmEvery: 8, picksEvery: 16, edmMonthsBack: 1, edmMonthsAhead: 99, edmUndated: 1, guestPromoEvery: 10, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60, seriesBalance: 100 };
 /** 設定頁照這份畫：短影音專用的三項在最前面，其他沿用Line雲端頻道的推薦權重說明。 */
 export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; label: string; hint: string; unit: string; min: number; max: number }[] = [
   { key: "clipSec", group: "短影音", label: "每支截取幾秒", hint: "從課程影片中間隨機截這麼長的一段播放，播完從頭重播（要手動滑才換下一支）。", unit: "秒", min: 10, max: 600 },
@@ -110,6 +112,7 @@ export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; labe
   { key: "maxSameSeries", group: "不重複", label: "範圍內同一個系列最多幾支", hint: "例：範圍 10 支、這裡 2＝同一個系列 10 支內最多出現 2 支。", unit: "支", min: 1, max: 10 },
   { key: "zoneRotate", group: "不重複", label: "四大專區輪流", hint: "1＝寰宇課程、寰宇教育中心、安麗官方資源、安麗品牌館輪流出現，平均分配；0＝不輪流，只照推薦分數。", unit: "", min: 0, max: 1 },
   { key: "randomPct", group: "不重複", label: "隨機程度", hint: "0＝完全照推薦分數排；100＝完全隨機。數字越大，每次打開看到的越不一樣。", unit: "%", min: 0, max: 100 },
+  { key: "seriesBalance", group: "不重複", label: "系列機會平均", hint: "100＝同一個專區裡，每個系列出現的機會一樣（影片少的系列，例如美力之星，也常出現）；0＝每支影片機會一樣（影片多的系列出現得多）；中間＝介於兩者。沒有系列的課程同一個專區合成一組。", unit: "%", min: 0, max: 100 },
   ...SPACE_SETTING_DEFS.filter((d) => d.key !== "wSave" && d.key !== "maxSameKind" && d.key !== "wKindMix").map((d) =>
     d.key === "maxSameOwner"
       ? { ...d, label: "同一個系列最多連續幾支", hint: "避免一直都是同一個系列的影片。", unit: "支" }

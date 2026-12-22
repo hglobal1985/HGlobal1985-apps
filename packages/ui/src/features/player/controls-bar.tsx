@@ -28,6 +28,7 @@ export function ControlsBar({
   cc,
   onFullscreen,
   maxWidth,
+  live = false,
 }: {
   playing: boolean;
   loading?: boolean;
@@ -45,6 +46,8 @@ export function ControlsBar({
   cc?: { on: boolean; available: boolean; onPress: () => void };
   onFullscreen?: () => void;
   maxWidth?: number;
+  /** 正在進行中的直播：時間位置改顯示紅點「直播中」，不顯示長度（杜杜龍 2026-12-22：長度一直在變，會誤導）。 */
+  live?: boolean;
 }) {
   const at = Math.min(total, Math.max(0, position));
   // 窄螢幕（直式手機、手機字體放大時畫面變窄；杜杜龍 2026-12-17 回報總長被截掉、全螢幕鈕被擠出去）：
@@ -61,9 +64,18 @@ export function ControlsBar({
             {loading ? <LoadingLadybug size={30} /> : <YtIcon d={playing ? PAUSE : PLAY} size={30} />}
           </Pressable>
           {/* 目前時間 / 總長（和 YouTube 一樣放在播放鈕右邊）。寬度依「整段長度」固定，播放中數字變動時右邊按鈕不會跟著抖動。 */}
-          <Text style={[styles.time, tight ? { fontSize: 12, paddingLeft: 0 } : { minWidth: total >= 3600 ? 112 : 84 }]} {...NO_SCALE}>
-            {`${formatClock(at)} / ${formatClock(total)}`}
-          </Text>
+          {live ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: tight ? 0 : 6 }} accessibilityLabel="直播中">
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#ff0033" }} />
+              <Text style={[styles.time, { paddingLeft: 0 }, tight ? { fontSize: 12 } : null]} {...NO_SCALE}>
+                直播中
+              </Text>
+            </View>
+          ) : (
+            <Text style={[styles.time, tight ? { fontSize: 12, paddingLeft: 0 } : { minWidth: total >= 3600 ? 112 : 84 }]} {...NO_SCALE}>
+              {`${formatClock(at)} / ${formatClock(total)}`}
+            </Text>
+          )}
           <View style={{ flex: 1 }} />
           {/* 倒退 10 秒／快轉 10 秒（杜杜龍 2026-12-10）。 */}
           {onSkip ? (

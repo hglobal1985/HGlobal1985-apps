@@ -58,3 +58,28 @@ test("短影音打散：只剩一門課時放寬，不會卡住；最近看過�
   assert.equal(out.length, 3);
   assert.equal(out[2], "x1");
 });
+
+test("短影音：系列機會平均（杜杜龍 2026-12-22 美力之星滑很久都沒出現）", () => {
+  // 模擬寰宇課程（不限同系列支數，只看機會）：一個系列 209 支、四個系列 24～85 支、美力之星只有 12 支；推薦分數的順序是亂的。
+  const meta = new Map<string, ReelMeta>();
+  const ids: string[] = [];
+  const sizes: [string, number][] = [["王老師", 209], ["U40", 85], ["文化", 36], ["會長", 24], ["美力之星", 12]];
+  for (const [ser, n] of sizes) for (let i = 0; i < n; i++) {
+    const id = `${ser}-${i}`;
+    meta.set(id, { course: `${ser}-c${i % 6}`, series: ser, zone: "hglobal" });
+    ids.push(id);
+  }
+  const count = (bal: number) => {
+    let hit = 0;
+    for (let k = 0; k < 40; k++) {
+      const r = seeded(1000 + k);
+      const ranked = [...ids].sort(() => r() - 0.5);
+      hit += diversify(ranked, meta, new Set(), { ...DEFAULT_REELS_SETTINGS, maxSameSeries: 10, seriesBalance: bal }, seeded(k), 30).filter((id) => id.startsWith("美力之星")).length;
+    }
+    return hit / 40;
+  };
+  const off = count(0);
+  const on = count(100);
+  assert.ok(on >= 4, `平均後 30 支裡美力之星應該至少 4 支（完全平均是 6 支，推薦分數會拉回一些），實際 ${on}`);
+  assert.ok(on > off * 2, `平均後要明顯變多：${off} → ${on}`);
+});
