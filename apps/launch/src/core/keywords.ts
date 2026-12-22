@@ -51,12 +51,14 @@ export type ShortLinkItem = { kind: "category" | "series" | "center"; value: str
 export async function aiModelsView(ctx: Ctx) {
   // selection＝杜杜龍選的 Cloudflare 模型；effective＝現在實際在用的（Claude 模式時能用 Claude 的工作是 Sonnet）
   const { loadCoverAi } = await import("./cover-pick.ts");
-  const [selection, effective, usage, cover, cfg] = await Promise.all([loadStoredSelection(ctx.db), loadSelection(ctx.db), usageSummary(ctx.db), loadCoverAi(ctx.db), loadConfig(ctx.db)]);
+  const { loadMediaTr } = await import("./media-tr.ts");
+  const [tr, selection, effective, usage, cover, cfg] = await Promise.all([loadMediaTr(ctx.db), loadStoredSelection(ctx.db), loadSelection(ctx.db), usageSummary(ctx.db), loadCoverAi(ctx.db), loadConfig(ctx.db)]);
   const claude = usage.mode === "claude";
   const name = (id: string) => AI_MODELS.find((m) => m.id === id)?.name ?? id;
   // 每一項現在實際的狀況：model＝用哪個模型、on＝有沒有在做、note＝沒在做的原因
   const now: Record<string, { engine: "Claude" | "Cloudflare"; model: string; on: boolean; note: string }> = {
     polish: { engine: "Claude", model: name(CLAUDE_MODEL), on: claude && cfg.app.transcribePolish, note: !cfg.app.transcribePolish ? "目前已關閉" : claude ? "" : "目前是 Cloudflare 模式，暫停" },
+    tr_review: { engine: "Claude", model: name(CLAUDE_MODEL), on: claude && tr.review, note: !claude ? "目前是 Cloudflare 模式，暫停" : tr.review ? "" : "自動校稿還沒打開，可以在逐字稿批次一支一支按" },
     cover_pick: { engine: claude ? "Claude" : "Cloudflare", model: name(claude ? CLAUDE_MODEL : cover.model), on: cover.enabled, note: cover.enabled ? "" : "目前已關閉" },
     cover_person: { engine: "Cloudflare", model: "DETR ResNet-50", on: cover.enabled && cover.personDetect, note: cover.enabled && cover.personDetect ? "" : "目前已關閉" },
   };

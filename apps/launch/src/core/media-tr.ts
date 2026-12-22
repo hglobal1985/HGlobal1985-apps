@@ -5,6 +5,7 @@
  * 流程：排隊 → 準備聲音（音檔＝直接用；Mux＝請 Mux 產生只有聲音的檔再下載；YouTube＝外部服務下載）→ 每 60 秒一段送 AI → 完成後刪掉暫存的聲音檔。
  * 全部在背景佇列 learn-jobs 跑（訊息 type＝"media-tr"，一輪最多約 11 分鐘，做不完自己再排下一輪）；每 10 分鐘的排程是保險（接手卡住的、隔天把「額度用完」的叫回來）。
  */
+import { reviewStats, tickReview } from "./tr-review.ts";
 import { glossaryFixer, glossaryPrompt } from "./glossary.ts";
 import type { D1Database, Env } from "../d1.ts";
 import {
@@ -290,7 +291,7 @@ async function clearSource(
     db.prepare("DELETE FROM media_tr_parts WHERE src = ?").bind(src),
     db
       .prepare(
-        "UPDATE media_tr SET parts_done = 0, parts_total = 0, file_key = '', file_tmp = 0, mux_asset = '', mux_rend = '', mux_made = 0, done_at = '', pct = 0 WHERE src = ?",
+        "UPDATE media_tr SET parts_done = 0, parts_total = 0, file_key = '', file_tmp = 0, mux_asset = '', mux_rend = '', mux_made = 0, done_at = '', pct = 0, review_view = '', review_micro = 0, review_tries = 0 WHERE src = ?",
       )
       .bind(src),
   ]);
@@ -361,7 +362,7 @@ const setStage = (
 ) =>
   db
     .prepare(
-      "UPDATE media_tr SET status = ?, stage = ?, pct = ?, updated_at = ?, claimed_at = ? WHERE src = ?",
+      "UPDATE media_tr SET status = ?, stage = ?, pct = ?, updated_at = ?, claimed_at = ? WHERE src = ? AND status <> 'stopped'", // 手動停止的不可以被改回來
     )
     .bind(status, stage.slice(0, 200), Math.round(pct), iso(), iso(), src)
     .run();
@@ -514,13 +515,16 @@ async function prepareYoutube(
   }
   const key = vid ? ytKeepKey(vid) : tmpKey(row.src);
   let last = 0;
+  let step = "";
   const got = await downloadYoutubeAudio(env, db, url, key, {
     logId: row.src,
     by: row.by_sub,
     say: async (p, stage) =>
       void (
-        Date.now() - last > 2000 &&
+        // 換到下一步馬上顯示；同一步裡 2 秒最多更新一次
+        (stage.split("（")[0] !== step || Date.now() - last > 2000) &&
         ((last = Date.now()),
+        (step = stage.split("（")[0]!),
         await setStage(db, row.src, "preparing", stage, p))
       ),
   });
@@ -811,8 +815,10 @@ export async function runMediaTr(
   budgetMs: number,
 ): Promise<void> {
   const deadline = Date.now() + budgetMs;
+  const began = Date.now();
   let halted = false;
-  while (Date.now() < deadline - 5000) {
+  // 開始 2 分半之後就不再接新的一支（留給下一輪）：長影片光下載就可能要 10 分鐘，背景工作最多 15 分鐘
+  while (Date.now() < Math.min(deadline - 5000, began + 150_000)) {
     const st = await loadMediaTr(db);
     if (!st.running) return;
     const row = await claimNext(db);
@@ -854,6 +860,7 @@ export async function runMediaTr(
 export async function tickMediaTr(env: Env, db: D1Database): Promise<void> {
   const st = await loadMediaTr(db);
   if (!st.running) return;
+  await tickReview(env, db, st).catch((e) => console.error("tr review tick", e instanceof Error ? e.message : "error"));
   // paused 的：到了新的一天（AI 額度以 UTC 日期計）或付費設定改了，就重新排隊
   await db
     .prepare(
@@ -1214,6 +1221,7 @@ export async function mediaTrOverview(
         )?.n ?? 0,
     },
     mux: { apiSet: !!env.MUX_TOKEN_ID && !!env.MUX_TOKEN_SECRET },
+    review: await reviewStats(db),
     usdPerMinute:
       (estimateNeurons(model, { minutes: 1 }) ?? 47) * USD_PER_NEURON,
   };

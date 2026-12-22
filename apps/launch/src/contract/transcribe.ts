@@ -211,8 +211,12 @@ export type MediaTrSettings = {
   ccChars: number;
   /** YouTube 教材在手機縮小畫面時，改播永久保存的聲音檔（背景播放）。 */
   bgAudio: boolean;
+  /** 轉好的課程逐字稿自動請 Claude 二次校稿（杜杜龍 2026-12-22；預設關，杜杜龍自己打開）。 */
+  review: boolean;
+  /** 校稿每個月最多花幾美元。 */
+  reviewUsd: number;
 };
-export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true };
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: false, reviewUsd: 50 };
 export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
@@ -230,6 +234,8 @@ export function normalizeMediaTr(raw: unknown): MediaTrSettings {
     ccSize: Math.round(num(o.ccSize, d.ccSize, 1, 3)),
     ccChars: Math.round(num(o.ccChars, d.ccChars, 8, 30)),
     bgAudio: typeof o.bgAudio === "boolean" ? o.bgAudio : d.bgAudio,
+    review: typeof o.review === "boolean" ? o.review : d.review,
+    reviewUsd: Math.round(num(o.reviewUsd, d.reviewUsd, 0, 500)),
   };
 }
 /** 一個聲音來源目前的狀況。 */
@@ -251,10 +257,14 @@ export type MediaTrOverview = {
   month: { paidUsd: number; minutes: number };
   yt: { keySet: boolean; pointsMonth: number; usedToday: number };
   mux: { apiSet: boolean };
+  /** Claude 校稿：已校完／可以校的支數、這個月花了幾美元。 */
+  review: { done: number; total: number; usdMonth: number };
   /** 每分鐘聲音大約幾美元（估價用）。 */
   usdPerMinute: number;
 };
-export type MediaTrText = { src: string; label: string; status: MediaTrStatus; partsDone: number; partsTotal: number; /** 每一段（一分鐘）的文字；m＝第幾分鐘開始。 */ parts: { m: number; text: string }[] };
+/** Claude 二次校稿的狀況：raw＝目前顯示的是原始聽稿；usd＝這一支花了多少；changes＝改了哪些句子（after 空＝整句刪掉；只有簡體轉繁體的不列）。 */
+export type MediaTrReview = { done: number; total: number; raw: boolean; usd: number; changes: { s: number; before: string; after: string }[] };
+export type MediaTrText = { /** 後台整支看的時候才有。 */ review?: MediaTrReview; src: string; label: string; status: MediaTrStatus; partsDone: number; partsTotal: number; /** 每一段（一分鐘）的文字；m＝第幾分鐘開始。 */ parts: { m: number; text: string }[] };
 
 /** 一句字幕：s／e＝影片本身的開始／結束秒數，t＝文字。 */
 export type CaptionCue = { s: number; e: number; t: string };

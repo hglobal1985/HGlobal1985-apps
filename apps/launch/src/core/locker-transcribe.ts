@@ -779,6 +779,59 @@ type RelayGot = { ok: true; size: number; raw: string; calls: number; provider: 
  * 額度用完、沒訂閱、服務連續出問題的那一款會自己休息，之後的影片直接跳過它。
  */
 async function relayDownload(env: Env, db: D1Database, cfg: YtAudioSettings, url: string, key: string, o: { itemId: string; by: string; say: (pct: number, stage: string) => Promise<void> }): Promise<RelayGot> {
+  // 對方在準備或傳得很慢時，每 10 秒回報一次「已等多久」：畫面看得出還在動，也不會被別的背景工作當成中斷又重做一次（重複扣額度）
+  let now = { pct: 2, stage: "", at: Date.now() };
+  const say = (pct: number, stage: string) => {
+    if (stage.split("（")[0] !== now.stage.split("（")[0]) now.at = Date.now();
+    now = { pct, stage, at: now.at };
+    return o.say(pct, stage);
+  };
+  const beat = setInterval(() => {
+    const s = Math.round((Date.now() - now.at) / 1000);
+    if (now.stage) void o.say(now.pct, `${now.stage.split("（")[0]}（已等 ${s >= 60 ? `${Math.floor(s / 60)} 分 ` : ""}${s % 60} 秒）`).catch(() => undefined);
+  }, 10_000);
+  try {
+    return await relayRun(env, db, cfg, url, key, { ...o, say });
+  } finally {
+    clearInterval(beat);
+  }
+}
+/**
+ * 等對方開始傳聲音最多多久、傳到一半停住最多多久、整個下載最多多久。
+ * 第 2 款是一邊轉檔一邊傳，長影片會傳很久：只要還有在傳就繼續等（以前一律 4 分鐘就切斷，長影片永遠抓不到，杜杜龍 2026-12-22 回報）。
+ * 背景工作一次最多 15 分鐘，整個下載不可以再加長。
+ */
+const FIRST_BYTE_MS = 180_000;
+const IDLE_MS = 60_000;
+const DOWNLOAD_MS = 600_000;
+const TOO_SLOW = "對方太久沒有把聲音傳過來";
+/** 超過時間還沒結果就放棄（最底層的直連沒有內建逾時，不加會一直等下去）。 */
+async function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p, new Promise<never>((_, no) => void (t = setTimeout(() => no(new Error(TOO_SLOW)), Math.max(0, ms))))]);
+  } finally {
+    clearTimeout(t);
+  }
+}
+/** 下載的內容加上截止時間：對方傳到一半停住也會放棄。 */
+function limited(body: ReadableStream<Uint8Array>, end: number): ReadableStream<Uint8Array> {
+  const r = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try {
+        const { value, done } = await within(r.read(), Math.min(IDLE_MS, end - Date.now()));
+        if (done) c.close();
+        else c.enqueue(value);
+      } catch (e) {
+        void r.cancel().catch(() => undefined);
+        c.error(e);
+      }
+    },
+    cancel: (why) => r.cancel(why),
+  });
+}
+async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: string, key: string, o: { itemId: string; by: string; say: (pct: number, stage: string) => Promise<void> }): Promise<RelayGot> {
   const bucket = env.MEDIA!;
   const rest = await relayRest(db, cfg);
   if (rest) return { ok: false, ...rest };
@@ -794,11 +847,15 @@ async function relayDownload(env: Env, db: D1Database, cfg: YtAudioSettings, url
       await o.say(40, "下載聲音檔");
       try {
         // 使用者名稱只給 youtube-mp36（它的白名單規定），不傳給別家
+        const end = Date.now() + DOWNLOAD_MS;
         const got = await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), p.id === "mp36" ? await dlHeaders(db, ask.link!) : DL_HEADERS);
-        if (!got.res?.body) message = `聲音檔下載失敗（最後一次：${got.last || "沒有回應"}）${p.id === "mp36" && /^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`;
+        if (!got.res?.body) message = `聲音檔下載失敗${/download failed/i.test(got.last) ? "：對方的伺服器說它自己也抓不到這支影片" : ""}（最後一次：${got.last || "沒有回應"}）${p.id === "mp36" && /^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`;
         else {
           const total = Number(got.res.headers.get("content-length") ?? 0);
-          const size = await streamToR2(bucket, key, got.res.body as ReadableStream<Uint8Array>, "audio/mpeg", cfg.maxMb * 1024 * 1024, (n) => (total > 0 ? o.say(40 + (n / total) * 45, "下載聲音檔") : undefined));
+          const size = await streamToR2(bucket, key, limited(got.res.body as ReadableStream<Uint8Array>, end), "audio/mpeg", cfg.maxMb * 1024 * 1024, (n) =>
+            // 對方沒說檔案多大時，改顯示已經收到多少
+            total > 0 ? o.say(40 + (n / total) * 45, "下載聲音檔") : o.say(Math.min(84, 40 + n / 1048576 / 2), `下載聲音檔（已收到 ${(n / 1048576).toFixed(1)} MB）`),
+          );
           const h = await bucket.get(key, { range: { offset: 0, length: 12 } });
           const head = h ? new Uint8Array(await new Response(h.body).arrayBuffer()) : new Uint8Array();
           if (isAudioHead(head)) {
@@ -812,6 +869,8 @@ async function relayDownload(env: Env, db: D1Database, cfg: YtAudioSettings, url
         await bucket.delete(key).catch(() => undefined);
         message = `聲音檔下載失敗（${String((e as Error)?.message ?? e).slice(0, 60)}）`;
       }
+      // 等太久＝這支影片對這一款來說太長，不是服務壞掉：不讓整款 API 休息，也不一直重試
+      if (message.includes(TOO_SLOW)) kind = "video";
     } else {
       message = ask.message;
       kind = ask.kind;
@@ -826,17 +885,19 @@ async function relayDownload(env: Env, db: D1Database, cfg: YtAudioSettings, url
     }
   }
   if (videoSaid) return { ok: false, message };
-  // 沒有任何一款說「這支影片不行」，而且有人在休息：不算這支影片失敗，等恢復再做
-  const resting = picked(await providersNow(db), cfg).filter((x) => x.until).map((x) => x.until).sort();
-  return { ok: false, message: message || "目前沒有可以用的 API", ...(resting.length ? { until: resting[0]! } : {}) };
+  // 沒有任何一款說「這支影片不行」，而且**每一款都在休息**：不算這支影片失敗，等最早恢復的那款再做。
+  // 還有一款能用時不可以拿別款的恢復時間來等（以前會把影片一路擱到月底，杜杜龍 2026-12-22）：算失敗一次，照「每支最多 2 次」處理
+  const all = await relayRest(db, cfg);
+  return { ok: false, message: message || "目前沒有可以用的 API", ...(all ? { until: all.until } : {}) };
 }
 /** ② 連下載網址。對方常常要一點時間才把檔案準備好（先回 502／404／網頁），所以照設定多試幾次。 */
 async function openAudio(cfg: YtAudioSettings, link: string, tries: number, dl: Record<string, string> = DL_HEADERS): Promise<{ res: Response | null; last: string }> {
   let last = "";
-  for (let i = 0; i <= tries; i++) {
+  const end = Date.now() + FIRST_BYTE_MS;
+  for (let i = 0; i <= tries && Date.now() < end; i++) {
     if (i) await audioSleep(cfg.retryWaitSec * 1000);
     try {
-      const res = await audioFetcher(link, { headers: dl, redirect: "follow", signal: AbortSignal.timeout(240_000) });
+      const res = await within(audioFetcher(link, { headers: dl, redirect: "follow", signal: AbortSignal.timeout(DOWNLOAD_MS) }), end - Date.now());
       const type = res.headers.get("content-type") ?? "";
       last = `${res.status} ${type}`.trim();
       if (res.ok && res.body && !/text\/html|application\/json/.test(type)) return { res, last };
@@ -845,7 +906,7 @@ async function openAudio(cfg: YtAudioSettings, link: string, tries: number, dl: 
       if (said) last = `${last}｜對方說：${said}`;
       // Cloudflare 內建的下載把對方的回應當成壞掉（error code: 502）時，改用最底層的連線自己讀（raw-http.ts）
       if (audioRaw && /^error code: 5\d\d/.test(said)) {
-        const raw = await audioRaw(link, dl);
+        const raw = await within(audioRaw(link, dl), end - Date.now());
         const rawType = "headers" in raw ? (raw.headers["content-type"] ?? "") : "";
         last = `${last}｜直連：${raw.status} ${rawType}`.trim();
         if ("body" in raw && raw.status >= 200 && raw.status < 300 && !/text\/html|application\/json/.test(rawType)) return { res: new Response(raw.body, { status: 200, headers: { "content-type": rawType || "audio/mpeg", ...(raw.headers["content-length"] ? { "content-length": raw.headers["content-length"] } : {}) } }), last: `直連 ${raw.status} ${rawType}`.trim() };

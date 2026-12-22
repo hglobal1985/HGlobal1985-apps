@@ -74,6 +74,11 @@ export default function MediaTrSettingsScreen() {
             <NumRow title="YouTube 每天最多幾支" hint={`YouTube 影片要先請外部服務（RapidAPI）取得聲音，它每個月的免費點數有限（越長的影片扣越多點）。這裡限制一天最多取幾支，0＝不限。${mo ? `今天已取 ${mo.yt.usedToday} 支；${mo.yt.keySet ? "金鑰已設定" : "金鑰還沒設定，YouTube 影片會做不了"}。` : ""}`} unit="支" value={tr.ytPerDay} max={500} onChange={(ytPerDay) => setT({ ytPerDay })} />
             <NumRow title="同時轉幾段" hint="聲音會切成一分鐘一段，同時送幾段給 AI。數字大比較快；如果常常失敗就調小。可以填 1～6，建議 3。" unit="段" value={tr.parallel} max={6} onChange={(parallel) => setT({ parallel })} />
             <Field label="常出現的專有名詞" value={tr.glossary} onChange={(glossary) => setT({ glossary })} multiline hint="用頓號分開。AI 聽到發音相近的字時會優先寫成這些詞（例如把「安利」寫成「安麗」）。最多 300 字。" />
+            <AppText style={{ fontWeight: "800" }}>Claude 二次校稿</AppText>
+            <NoticeBox text={`第一次聽稿是語音辨識（Whisper），常把同音字聽錯。打開後，轉好的逐字稿會在背景自動請 Claude 對照課程名稱、講者和詞庫再校一次，只改聽錯的字；以前轉好的也會一起補校。原始聽稿會保留。${mo?.review ? `目前已校完 ${mo.review.done}／${mo.review.total} 支，這個月花了約 ${mo.review.usdMonth} 美元。` : ""}`} />
+            <Check label="自動請 Claude 校稿（會用到 Claude 額度）" value={tr.review ?? false} onChange={(review) => setT({ review })} />
+            <AppText variant="caption" tone="muted">關著（預設）：不會自動做，但在「逐字稿批次」打開某一支的逐字稿，還是可以按「請 Claude 校稿」單獨做一支。「AI 中心」是 Cloudflare 模式時會暫停。</AppText>
+            <NumRow title="校稿每月最多花多少" hint="自動和手動校稿合計，這個月到了這個金額就停，下個月再接著做。" unit="美元" value={tr.reviewUsd ?? 50} max={500} onChange={(reviewUsd) => setT({ reviewUsd })} />
             <AppText style={{ fontWeight: "800" }}>CC 字幕（照逐字稿的時間軸顯示）</AppText>
             <NoticeBox text="轉逐字稿時，AI 會順便記下每一句話是第幾秒講的（時間軸）。教材影片播放時，控制列的「CC」鈕可以開關字幕，字幕會跟著影片的時間顯示。2026-12-16 以前轉好的逐字稿沒有時間軸，要到「逐字稿批次」頁按「重做」才會有字幕。" />
             <Check label="播放器顯示「CC 字幕」按鈕" value={tr.cc} onChange={(cc) => setT({ cc })} />
