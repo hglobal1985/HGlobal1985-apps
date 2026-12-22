@@ -3,8 +3,8 @@ import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
-import { Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, type LockerItem, type LockerItemPage } from "@/api/client";
+import { Linking, Platform, Pressable, View, useWindowDimensions } from "react-native";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, itemTypeOf, FILE_TYPE_LABEL as FILE_TYPE_NAME, type FileFacts, type LockerItem, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
@@ -33,6 +33,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { ITEM_MAX, LEVEL_TITLE, LevelSheet, MoveSheet, NameSheet, levelIcon, run } from "./locker-sheets";
 import { dateOnly, itemHref, itemShareHref, linkHost, lockerHref } from "./locker-util";
 import { minSecText, useMediaDuration } from "./media-duration";
+import { factRows, formatName, originRows, sizeDetail } from "./file-facts";
 import { TextViewSheet, isTextItem } from "./text-sheet";
 import { ParaSheet, TEXT_TIGHT, TranscriptCard } from "./transcript-card";
 import { FM_NAME } from "@/api/client";
@@ -82,7 +83,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const [readPdf, setReadPdf] = useState(false);
   const [readText, setReadText] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "level" | "rename" | "move" | "url" | "tags" | "cover">(null);
+  const [sheet, setSheet] = useState<null | "menu" | "tr" | "summary" | "srcSummary" | "level" | "rename" | "move" | "url" | "tags" | "cover">(null);
   const [swap, setSwap] = useState<string | null>(null); // 更換檔案的上傳進度文字
   // 檔案總管的檔案（杜杜龍 2026-12-19）：同一頁，多品牌訂閱、版本、哪裡在用；管理的人＝檔案總管的管理員。
   const lib = data.library;
@@ -123,7 +124,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
-    { key: "summary", label: "摘要", off: data.transcriptSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
+    { key: "summary", label: "摘要", off: data.transcriptSummary || data.sourceSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
     { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
@@ -144,16 +145,29 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
     await run(() => api("DELETE", `/locker/items/${it.id}`), () => router.replace(lockerHref(it.ownerSub, linkToken) as never), "已移到回收桶，30 天內可以在「我的空間」救回");
   };
   const lead = (n: IconName, danger = false) => <Icon name={n} size={22} color={danger ? c.danger : c.accent} />;
-  const info: [string, string, (() => void)?][] = lib ? libraryInfoRows(data, lib, openLib).flatMap((r) => (r[0] === "類型" && (media || ytId) ? [r, ["長度", minSecText(media ? duration : it.durationSec) || "—"] as [string, string]] : [r])) : [
+  // 「資訊」分頁的詳細資訊（像素尺寸、編碼、頁數…，杜杜龍 2026-12-22）：打開這個分頁才讀；欄位怎麼排全部在 file-facts.ts。
+  const facts = useApi<FileFacts>(tab === "info" ? `/locker/item/${encodeURIComponent(it.id)}/facts${query ? `?${query}` : ""}` : null);
+  const slide = itemTypeOf(it) === "slide";
+  const more = (has: string[] = []) => factRows(it, facts.data, { audio, slide, sec: media ? duration : 0, size: sizeText, has }) as [string, string][];
+  const fmt = it.kind === "link" ? "" : formatName(it);
+  const withFmt = (t: string) => (fmt ? `${t}（${fmt}）` : t);
+  const len: [string, string][] = (media || ytId) && minSecText(media ? duration : it.durationSec) ? [["長度", minSecText(media ? duration : it.durationSec)]] : [];
+  const origin = originRows(facts.data?.origin);
+  const fromSph = new Set(origin.map(([k]) => k));
+  const libRows = lib ? libraryInfoRows(data, lib, openLib) : [];
+  const info: [string, string, (() => void)?][] = lib ? libRows.flatMap((r) => (r[0] === "類型" ? [[r[0], withFmt(r[1]), r[2]] as [string, string, (() => void)?], ...len, ...(it.kind === "link" ? more(libRows.map((x) => x[0])) : [])] : r[0] === "大小" ? [["大小", sizeDetail(it.bytes, sizeText) || r[1]] as [string, string], ...more(libRows.map((x) => x[0]))] : [r])) : [
     ...(canEdit ? ([["權限", LEVEL_TITLE(it.level), () => setSheet("level")]] as [string, string, () => void][]) : []),
-    ["類型", ytId ? "YouTube 影片" : audio ? "聲音檔" : isTextItem(it) ? "純文字" : LOCKER_KIND_LABEL[it.kind]],
-    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeText(it.bytes)]] as [string, string][])),
-    ...(media || ytId ? ([["長度", minSecText(media ? duration : it.durationSec) || "—"]] as [string, string][]) : []),
+    ["類型", ytId ? "YouTube 影片" : withFmt(audio ? "聲音檔" : isTextItem(it) ? "純文字" : it.kind === "file" ? FILE_TYPE_NAME[itemTypeOf(it)] ?? LOCKER_KIND_LABEL.file : LOCKER_KIND_LABEL[it.kind])],
+    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeDetail(it.bytes, sizeText)]] as [string, string][])),
+    ...len,
+    ...origin,
+    ...more(),
     ["日期", dateOnly(it.createdAt)],
-    // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就會出現在「檔案下載」，誰看得到仍照這個頻道的權限。
-    ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤（貼了會出現在檔案下載）", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
+    // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：用來分類與推薦同類內容；視頻號的 #標籤會自動貼上（2026-12-22）。
+    ...(canEdit || data.tags?.length ? ([["標籤", data.tags?.length ? data.tags.map((t) => t.name).join("、") : "未貼標籤", canEdit ? () => setSheet("tags") : undefined]] as [string, string, (() => void)?][]) : []),
     ["位置", `${data.ownerName}的${LOCKER_NAME}${data.folderName ? ` › ${data.folderName}` : ""}`, () => setSheet("move")],
   ];
+  const labelW = Math.max(...info.map(([k]) => k.length)) > 3 ? 76 : 64; // 欄位名稱同寬，內容才會對齊
   return (
     <Screen stageCollapse={{ full: Math.max(stageMin, Math.round(winH * PREVIEW_RATIO)), min: stageMin }} stage={<ItemPreview data={data} track={track} onZoom={() => setZoom(true)} onReadText={() => setReadText(true)} onReadPdf={() => setReadPdf(true)} />} tight gap={space.md}>
       {/* 上方工具列右邊＝全站統一的「清單」「邀請」（PageHeader）；可以管理的人多一顆「編輯／完成」，編輯中不顯示清單與邀請（全站統一）。 */}
@@ -206,21 +220,11 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             // 看得到檔案的人就能留言（完全公開的檔案訪客也可以），每一則都通知上傳者。
             <CommentBoard courseId={`locker-${it.id}`} focusId={focus} board={{ list: `/locker/items/${encodeURIComponent(it.id)}/comments`, base: "/locker/comments", note: lib ? "看得到這個檔案的人都可以留言" : member?.sub === it.ownerSub ? "有人留言時會通知你" : `你的留言會通知上傳者 ${data.ownerName}`, modNote: lib ? "你是檔案下載的管理員" : "你可以管理這個儲存櫃" }} />
           ) : tab === "summary" ? (
-            <Card>
-              {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
-              {/* 文字繞著右上角的按鈕排（杜杜龍 2026-12-17）：按鈕靠右浮動、放在文字前面，前幾行讓開按鈕，下面的行排滿整個寬度（網頁用 float；App 版維持左右並排）。 */}
-              <View style={Platform.OS === "web" ? ({ display: "block" } as object) : { flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm }}>
-                <View style={Platform.OS === "web" ? ({ float: "right", marginLeft: space.sm, marginBottom: 2 } as object) : null}>
-                {editing ? <EditDot label="修改摘要" onPress={() => setSheet("summary")} /> : (
-                  // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
-                  <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(data.transcriptSummary ?? "").then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
-                    <Icon name="copy-outline" size={26} color={c.accent} />
-                  </Pressable>
-                )}
-                </View>
-                <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{data.transcriptSummary}</AppText>
-              </View>
-            </Card>
+            <>
+              {/* 視頻號的原始說明直接放在摘要（杜杜龍 2026-12-22）；之後做了逐字稿有 AI 摘要，兩個都顯示，才加小標分辨。 */}
+              {data.sourceSummary ? <SummaryCard title={data.transcriptSummary ? "視頻號原始說明" : undefined} text={data.sourceSummary} onEdit={editing ? () => setSheet("srcSummary") : undefined} /> : null}
+              {data.transcriptSummary ? <SummaryCard text={data.transcriptSummary} onEdit={editing ? () => setSheet("summary") : undefined} /> : null}
+            </>
           ) : tab === "transcript" && data.docText ? (
             <DocTextCard name={it.name} doc={data.docText} />
           ) : tab === "transcript" ? (
@@ -229,11 +233,11 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
             <Card>
               {info.map(([k, v, on]) => (
                 <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: space.md }}>
-                  <AppText tone="muted" style={{ width: k.length > 2 ? 64 : 48 }}>{k}</AppText>
+                  <AppText tone="muted" style={{ width: labelW }}>{k}</AppText>
                   {/* 可訂閱的標籤（品牌＋分類）集中在資訊分頁這一列（杜杜龍 2026-12-21）。 */}
-                  {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
+                  {lib && k === "標籤" ? <LibraryTagChips lib={lib} itemId={it.id} onChanged={reload} /> : lib && k === "上台者" ? <LibrarySharerChips lib={lib} /> : k === "原始連結" || (k === "網址" && !ytId) ? <AppText accessibilityRole="link" onPress={() => void Linking.openURL(v)} style={{ flex: 1, textDecorationLine: "underline", color: c.accent }}>{v}</AppText> : <AppText selectable style={{ flex: 1 }}>{v}</AppText>}
                   {/* 編輯模式：每個欄位一顆小編輯鈕；系統自動算出來的欄位改不了＝灰色，點了說明原因（不能用的保持顯示、灰色）。 */}
-                  {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(`「${k}」是系統自動算出來的，不能修改`))} /> : null}
+                  {editing ? <EditDot label={`修改${k}`} off={!on} onPress={on ?? (() => flashText(fromSph.has(k) ? `「${k}」是從視頻號帶進來的，不能修改` : `「${k}」是系統自動算出來的，不能修改`))} /> : null}
                 </View>
               ))}
               {lib ? (
@@ -282,6 +286,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <TranscriptCard itemId={it.id} name={it.name} manage="only" isUploader transcript={data.transcript ?? null} quota={data.transcribeQuota} durationSec={duration} fromAudio={!!ytId} />
         </BottomSheet>
       ) : null}
+      {sheet === "srcSummary" ? <ParaSheet title="修改摘要" label="摘要" hint="這是從視頻號帶進來的說明。" done="已修改摘要" initial={data.sourceSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("PUT", `/locker/items/${it.id}`, { sourceSummary: v }), reload())} /> : null}
       {sheet === "summary" ? <ParaSheet title="修改摘要" label="摘要" hint="只改文字，不會重新產生摘要。" done="已修改摘要" initial={data.transcriptSummary ?? ""} onClose={() => setSheet(null)} onSave={async (v) => (await api("POST", `/locker/items/${it.id}/transcript/summary`, { text: v }), reload())} /> : null}
       {readPdf ? isSvgItem(it) ? <SvgViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isZipItem(it) ? <ZipViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : isOfficeItem(it) ? <OfficeViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : <PdfViewer url={resolveUrl(it.downloadUrl ?? it.url)} title={it.name} onClose={() => setReadPdf(false)} /> : null}
       {zoom ? <EdmLightbox uri={it.url} title={it.name} onClose={() => setZoom(false)} /> : null}
@@ -337,9 +342,32 @@ function EditDot({ label, onPress, off }: { label: string; onPress: () => void; 
   );
 }
 
-/** 個人頻道檔案的貼標籤面板（和檔案下載同一個 BrandSheet）。 */
+/** 摘要卡片：AI 摘要、視頻號原始說明共用。 */
+function SummaryCard({ title, text, onEdit }: { title?: string; text: string; onEdit?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Card>
+      {title ? <AppText variant="caption" tone="muted">{title}</AppText> : null}
+      {/* 不顯示「AI 摘要」小標（杜杜龍 2026-12-17）；編輯模式的小編輯鈕在右上角。 */}
+      {/* 文字繞著右上角的按鈕排（杜杜龍 2026-12-17）：按鈕靠右浮動、放在文字前面，前幾行讓開按鈕，下面的行排滿整個寬度（網頁用 float；App 版維持左右並排）。 */}
+      <View style={Platform.OS === "web" ? ({ display: "block" } as object) : { flexDirection: "row-reverse", alignItems: "flex-start", gap: space.sm }}>
+        <View style={Platform.OS === "web" ? ({ float: "right", marginLeft: space.sm, marginBottom: 2 } as object) : null}>
+          {onEdit ? <EditDot label="修改摘要" onPress={onEdit} /> : (
+            // 複製摘要（杜杜龍 2026-12-17）：右上角只放圖示、沒有文字，位置和逐字稿的分享鈕一樣。
+            <Pressable accessibilityRole="button" accessibilityLabel="複製摘要" hitSlop={6} onPress={() => void Clipboard.setStringAsync(text).then(() => flashText("已複製摘要"), () => flashText("無法複製，請長按文字自行複製"))} style={({ pressed }) => ({ width: 44, height: 44, marginTop: -10, marginRight: -8, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+              <Icon name="copy-outline" size={26} color={c.accent} />
+            </Pressable>
+          )}
+        </View>
+        <AppText selectable style={[{ lineHeight: TEXT_TIGHT }, Platform.OS === "web" ? null : { flex: 1 }]}>{text}</AppText>
+      </View>
+    </Card>
+  );
+}
+
+/** 個人頻道檔案的貼標籤面板（和課程檔案下載同一個 BrandSheet）。 */
 function ChannelTagSheet({ itemId, initial, onClose, onSaved }: { itemId: string; initial: string[]; onClose: () => void; onSaved: () => void }) {
   const home = useApi<FileHome>("/files/home");
   if (!home.data) return null;
-  return <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={itemId} brands={home.data.brands} initial={initial} hint="貼了標籤的檔案會出現在「檔案下載」，誰看得到仍照你頻道的設定。" onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${itemId}`, { brands: ids }), onSaved(), onClose())} />;
+  return <BrandSheet title="這個檔案貼哪些標籤？" sourceItem={itemId} brands={home.data.brands} initial={initial} hint="標籤用來分類，也會推薦給喜歡同類內容的人；誰看得到仍照你頻道的設定。" onClose={onClose} onSave={async (ids) => (await api("PUT", `/locker/items/${itemId}`, { brands: ids }), onSaved(), onClose())} />;
 }

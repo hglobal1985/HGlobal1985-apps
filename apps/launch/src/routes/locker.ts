@@ -2,7 +2,7 @@ import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
-import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
+import { lockerYoutubeId, type FileFacts, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
@@ -38,10 +38,11 @@ import { bumpDownload, bumpViewDay, isExpired } from "../core/file-stats.ts";
 import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-blobs.ts";
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
+import { readFileFacts } from "../core/file-facts.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
 import { lockerDefault, lockerRowOf, saveLockerDefault } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
-import { runGrab, startGrab } from "../core/locker-grab.ts";
+import { editOriginCaption, originCaption, runGrab, startGrab } from "../core/locker-grab.ts";
 
 /** 視頻號連結：叫背景下載成影片（杜杜龍 2026-12-22）。預覽版沒有自己的背景工作（佇列跑的是正式版），所以在這一次請求裡直接做完再回覆。 */
 async function grabSph(ctx: Ctx, id: string | null, retry = false): Promise<boolean> {
@@ -778,6 +779,17 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   ],
   [
     "GET",
+    /^\/locker\/item\/([\w-]+)\/facts$/,
+    // 「資訊」分頁的詳細資訊（像素尺寸、編碼、頁數…，杜杜龍 2026-12-22）：看得到這個檔案的人才給；不加瀏覽次數。
+    async (ctx, [id]): Promise<FileFacts> => {
+      const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
+      const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
+      await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
+      return readFileFacts(ctx.env, ctx.db, it);
+    },
+  ],
+  [
+    "GET",
     /^\/locker\/item\/([\w-]+)$/,
     async (ctx, [id]): Promise<LockerItemPage> => {
       // 單一檔案頁（分享網址 /f/編號）。「不公開、有連結可看」的儲存櫃：拿到這個檔案的網址就能看這個檔案（但不能逛整個儲存櫃）。
@@ -830,7 +842,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      const srcSummary = it.grab === "done" ? await originCaption(ctx.db, it.id) : ""; // 視頻號的原始說明（摘要分頁）
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(srcSummary ? { sourceSummary: srcSummary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
     },
   ],
   [
@@ -1031,8 +1044,15 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
         return { ok: true };
       }
       await requireLockerEdit(ctx, it.owner_sub);
-      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown; brands?: unknown }>(ctx.req);
-      // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：貼了就出現在「檔案下載」；能不能看仍照這個頻道與檔案自己的權限。
+      const b = await readJson<{ name?: unknown; folderId?: unknown; level?: unknown; durationSec?: unknown; ftype?: unknown; brands?: unknown; sourceSummary?: unknown }>(ctx.req);
+      // 修改「摘要」分頁的視頻號原始說明（清空＝不顯示）。
+      if (typeof b.sourceSummary === "string") {
+        const text = b.sourceSummary.replace(/\r/g, "").trim();
+        if (text.length > 5000) fail(400, "bad_request", "摘要太長了（最多 5000 字）");
+        if (!(await editOriginCaption(ctx.db, it.id, text))) fail(404, "not_found", "這個檔案沒有視頻號的說明");
+        return { ok: true };
+      }
+      // 個人頻道的檔案也能貼標籤（杜杜龍 2026-12-21）：顯示在「資訊」分頁、用來推薦同類內容；同日起不再列進課程檔案下載。
       if (b.brands !== undefined) {
         const ids = await cleanBrandIds(ctx.db, b.brands);
         const at = it.created_at;
@@ -1137,7 +1157,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       await ctx.db.batch([
         ctx.db.prepare("DELETE FROM locker_items WHERE id = ?").bind(src.id),
         ctx.db
-          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = '', blob_hash = ?13 WHERE id = ?1")
+          .prepare("UPDATE locker_items SET kind = ?2, name = ?3, r2_key = ?4, thumb_key = ?5, mime = ?6, bytes = ?7, bytes_before = ?8, width = ?9, height = ?10, duration_sec = ?11, compress = ?12, ocr_text = '', content_hash = NULL, body = CASE WHEN src_meta = '' THEN '' ELSE body END, blob_hash = ?13 WHERE id = ?1")
           .bind(it.id, src.kind, name, src.r2_key, src.thumb_key, src.mime, src.bytes, src.bytes_before, src.width, src.height, src.duration_sec, src.compress, src.blob_hash ?? null),
       ]);
       // 舊檔案與它還沒轉完的聲音小段從儲存空間刪掉（這是主人自己按的更換）。底層檔案庫裡的（blob/ 開頭）絕不直接刪：放掉就好，沒有別人在用才會真的刪。

@@ -2,6 +2,7 @@ import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { getCoursesHome, onCoursesHome, requestCoursesReset } from "@/lib/courses-reset";
 import { requestHomeReset, useTabAway } from "@/lib/home-reset";
+import { lastTab, rememberTab, tabKeyOf } from "@/lib/nav-current";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { currentModeKey } from "@/lib/elder-mode";
 import { switchToElder } from "@/features/elder/mode-actions";
@@ -106,7 +107,12 @@ export const NAV_TABS: NavTab[] = [
 
 export function useNavTrack(pathname: string): void {
   if (coursesMatch(pathname)) lastCoursesHref = pathname;
+  const key = tabKeyOf(pathname, NAV_TABS, null);
+  if (key) rememberTab(key);
 }
+
+/** 目前亮著的分頁（共用 BottomBar 讀這裡）：檔案頁這類哪個分頁都進得去的頁面，算在「從哪裡進來」的那一個，見 lib/nav-current.ts。 */
+export const navCurrent = (pathname: string): string | null => tabKeyOf(pathname, NAV_TABS, lastTab());
 
 /** 行動大學沒有要依身分藏起來的分頁。 */
 export function useNavHidden(): string[] {
@@ -136,7 +142,7 @@ export function onModeKey(): void {
 export function useNavHint(pathname: string): NavHint | null {
   const [home, setHome] = useState(getCoursesHome());
   useEffect(() => onCoursesHome(setHome), []);
-  const tab = NAV_TABS.find((t) => t.match(pathname));
+  const tab = NAV_TABS.find((t) => t.key === navCurrent(pathname));
   const away = useTabAway(tab?.key ?? "");
   if (!tab) return null;
   // 設定的主頁：超派＝/me，至尊＝/mode（和按下去會到的頁面一樣）

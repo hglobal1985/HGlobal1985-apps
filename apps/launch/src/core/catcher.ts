@@ -1,3 +1,4 @@
+import type { FileOrigin } from "../contract/locker.ts";
 import type { Env } from "../d1.ts";
 
 /**
@@ -66,13 +67,48 @@ export async function catcherJob(env: Env, o: { url: string; kind: "audio" | "vi
   }
 }
 
-/** 影片的標題與封面圖網址（拿不到回空的，不影響下載）。 */
-export async function catcherInfo(env: Env, url: string, f: typeof fetch): Promise<{ title: string; thumbnail: string }> {
+type Info = { title?: unknown; thumbnail?: unknown; caption?: unknown; channel?: unknown; published_at?: unknown; fields?: unknown; youtube?: { tags?: unknown } };
+const strOf = (v: unknown, max: number): string => (typeof v === "string" || typeof v === "number" ? [...String(v).trim()].slice(0, max).join("") : "");
+
+/**
+ * 繁星捕手讀到的原始資料 → 存進檔案的「資訊」（杜杜龍 2026-12-22）。
+ * 只收對方標成一般資料（basic）的欄位；技術資料（頭像網址、縮放版本、場景碼、畫質版本…）一律不收。「內容類型」和資訊頁的「類型」重複，也不收。
+ */
+export function originOf(url: string, b: Info): FileOrigin | null {
+  const caption = strOf(b.caption, 5000);
+  const at = Date.parse(strOf(b.published_at, 40));
+  const tags = [...new Set((Array.isArray(b.youtube?.tags) ? b.youtube.tags : [...caption.matchAll(/[#＃]([^\s#＃]+)/g)].map((m) => m[1])).map((t) => strOf(t, 40).replace(/^[#＃]/, "")).filter(Boolean))].slice(0, 30);
+  const counts: [string, string][] = [];
+  const extra: [string, string][] = [];
+  let author = strOf(b.channel, 80);
+  for (const f of (Array.isArray(b.fields) ? b.fields : []) as { basic?: unknown; key?: unknown; label?: unknown; value?: unknown }[]) {
+    const [key, label, value] = [strOf(f?.key, 80), strOf(f?.label, 12), strOf(f?.value, 200)];
+    if (f?.basic !== true || !label || !value || /createtime|mediaType/i.test(key)) continue;
+    if (/authorInfo\.nickname/i.test(key)) author ||= value;
+    else if (/count/i.test(key)) counts.push([label, value.replace("万", "萬").replace("亿", "億")]);
+    else extra.push([label, value]);
+  }
+  if (!caption && !author && Number.isNaN(at)) return null;
+  return {
+    from: "微信視頻號",
+    url,
+    ...(caption ? { caption } : {}),
+    ...(author ? { author } : {}),
+    ...(Number.isNaN(at) ? {} : { publishedAt: new Date(at + 8 * 3600_000).toISOString().slice(0, 19).replace("T", " ") }),
+    ...(tags.length ? { tags } : {}),
+    ...(counts.length ? { counts: counts.slice(0, 8) } : {}),
+    ...(extra.length ? { extra: extra.slice(0, 12) } : {}),
+  };
+}
+
+/** 影片的標題、封面圖網址、原始資料（拿不到回空的，不影響下載）。 */
+export async function catcherInfo(env: Env, url: string, f: typeof fetch): Promise<{ title: string; thumbnail: string; origin: FileOrigin | null }> {
   try {
     const r = await f(`${CATCHER}/api/info`, { method: "POST", headers: { ...catcherAuth(env), "content-type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(60_000) });
-    const b = r.ok ? ((await r.json()) as { title?: unknown; thumbnail?: unknown }) : {};
-    return { title: typeof b.title === "string" ? b.title : "", thumbnail: typeof b.thumbnail === "string" ? b.thumbnail : "" };
+    const b = r.ok ? ((await r.json()) as Info) : {};
+    const origin = originOf(url, b);
+    return { title: origin?.caption || strOf(b.title, 5000), thumbnail: typeof b.thumbnail === "string" ? b.thumbnail : "", origin };
   } catch {
-    return { title: "", thumbnail: "" };
+    return { title: "", thumbnail: "", origin: null };
   }
 }

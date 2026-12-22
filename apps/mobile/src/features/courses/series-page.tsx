@@ -28,6 +28,8 @@ import { CenterListCard, CenterMaterialsCard, useHasAmway, useHasFiles } from ".
 import { stripText } from "./series-sheet";
 import { VIEW_TAB_LABEL } from "./download-tab";
 import { SeriesCardTile } from "./series-card-tile";
+import { hideEmptyCard } from "./empty-rule";
+import { dateState } from "./ribbons";
 import { useSeriesSettings } from "./series-settings";
 
 import { confirmSheet } from "@/features/confirm";
@@ -83,7 +85,8 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
     setHiddenOver({});
   }, [data]);
   const withHidden = useMemo(() => all.map((x) => (x.id in hiddenOver ? { ...x, seriesHidden: hiddenOver[x.id]! } : x)), [all, hiddenOver]);
-  const shown = adminEdit ? withHidden : withHidden.filter((x) => !x.seriesHidden);
+  // 沒有內容的卡平常不顯示，按「編輯」才會出現（杜杜龍 2026-12-22，見 empty-rule.ts；有原價、還沒開始的課程照常列出）。
+  const shown = (adminEdit ? withHidden : withHidden.filter((x) => !x.seriesHidden)).filter((x) => editing || !hideEmptyCard(x, dateState(x) === "upcoming"));
   const sheetOpt = settings.sheetOf(series);
   const [titleModeOpen, setTitleModeOpen] = useState(false);
   // 手動排序：先換畫面、背景存檔（/admin/series-order），失敗還原。
@@ -286,7 +289,7 @@ export function SeriesPage({ series, path }: { series: string; path: string }) {
             ) : null}
           </View>
         ) : null}
-        {data && !hiddenFromMember && !all.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
+        {data && !hiddenFromMember && !shown.length ? <EmptyState icon="library-outline" title="這個系列目前沒有內容" /> : null}
         {!hiddenFromMember && shown.length ? (
           <SegmentTabs options={[{ key: "list" as const, label: VIEW_TAB_LABEL.list }, { key: "thumb" as const, label: VIEW_TAB_LABEL.thumb }, ...(hasFiles ? [{ key: "files" as const, label: VIEW_TAB_LABEL.file }] : []), ...(hasAmway ? [{ key: "amway" as const, label: VIEW_TAB_LABEL.amway }] : [])]} value={(view === "files" && !hasFiles) || (view === "amway" && !hasAmway) ? "thumb" : view} onChange={pick} />
         ) : null}
