@@ -1,5 +1,7 @@
 import { Fragment, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, Text, View, type GestureResponderEvent } from "react-native";
+import { type LockerMine } from "@/api/client";
+import { LineOaBar } from "@/features/locker/line-oa-bar";
 import { useApi } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
@@ -25,6 +27,7 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   const cc = useChatColors();
   const fs = useChatFont();
   const { data, error, loading, reload } = useApi<LineLog>("/chat/line");
+  const oa = useApi<LockerMine>("/locker/mine"); // 最上面「打開官方 LINE」橫幅（和 Line雲端頻道同一個，杜杜龍 2026-12-22）
   const scroller = useRef<ElementRef<typeof ScrollView>>(null);
   const stick = useRef(true);
   const msgs = data?.msgs ?? [];
@@ -50,6 +53,11 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   return (
     <View style={{ flex: 1, backgroundColor: cc.room }} {...NO_PULL}>
       <ChatTopFrame>{top}</ChatTopFrame>
+      {oa.data?.lines.length && oa.data.addFriendUrl ? (
+        <View style={{ paddingHorizontal: space.md, paddingTop: space.sm }}>
+          <LineOaBar data={oa.data} />
+        </View>
+      ) : null}
       <ScrollView
         ref={scroller}
         nativeID={CHAT_MSGS_ID}

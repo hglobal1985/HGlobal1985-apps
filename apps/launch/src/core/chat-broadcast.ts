@@ -113,8 +113,16 @@ export async function runBroadcast(d: BcDeps, id: number, budgetMs: number): Pro
     let n = 0;
     for (const p of page) {
       if (Date.now() - t0 >= budgetMs) break;
+      // 先「認領」這一位再送（杜杜龍 2026-12-22 回報同一篇廣播變成兩篇）：佇列、排程補送、網址三個地方可能同時在送同一次群發，
+      // 以前各自從同一個進度往下送，同一個人就收到兩次。現在把進度從上一位推到這一位，推不動＝別的程序已經送過，這裡就停。
+      const won = await db.prepare("UPDATE chat_broadcasts SET cursor = ? WHERE id = ? AND cursor = ?").bind(p.sub, id, cursor).run();
+      if (!won.meta?.changes) {
+        if (n) await db.prepare("UPDATE chat_broadcasts SET sent = sent + ? WHERE id = ?").bind(n, id).run();
+        return false;
+      }
+      cursor = p.sub;
       const v = cls?.get(p.sub);
-      if (match(f, v) && p.sub !== sec.sub && !skip.has(p.sub)) {
+      if (match(f, v) && p.sub !== sec.sub && p.sub !== b.by_sub && !skip.has(p.sub)) { // 不寄給按群發的人自己（杜杜龍 2026-12-22）
         try {
           // 還沒打開過聊天的會員：先放進聊天名錄（才能建立和秘書的對話）。中央讀來的獎銜、中心只放記憶體，不寫進名錄（他自己開 App 時會用自己的登入資料更新）。
           await db.prepare("INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '')").bind(p.sub, p.name, p.avatar, newCode()).run();
@@ -126,9 +134,8 @@ export async function runBroadcast(d: BcDeps, id: number, budgetMs: number): Pro
           console.error("chat broadcast", p.sub.slice(0, 8), e instanceof Error ? e.message : "error"); // 一位失敗不影響其他人
         }
       }
-      cursor = p.sub;
     }
-    await db.prepare("UPDATE chat_broadcasts SET sent = sent + ?, cursor = ? WHERE id = ?").bind(n, cursor, id).run();
+    await db.prepare("UPDATE chat_broadcasts SET sent = sent + ? WHERE id = ?").bind(n, id).run();
   }
   return false;
 }

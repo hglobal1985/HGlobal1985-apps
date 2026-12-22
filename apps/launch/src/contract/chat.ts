@@ -35,7 +35,7 @@ export type ChatMsg = { seq: number; mine: boolean; kind: ChatMsgKind; body: str
 export type ChatLinkOg = { url: string; title: string; image: string | null; host: string };
 /** 「寰宇總部祕書」這個角色在聊天裡的代號（不是會員編號）；對話跟著角色走，換人擔任紀錄都還在。 */
 export const CHAT_SECRETARY = "@secretary";
-export const CHAT_SECRETARY_NAME = "寰宇總部祕書";
+export const CHAT_SECRETARY_NAME = "寰宇總部"; // 杜杜龍 2026-12-22 由「寰宇總部祕書」更名
 /** 後台「聊天秘書」設定頁。 */
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
 /** 後台「聊天秘書」：可以多位（杜杜龍 2026-12-21），共用同一個秘書信箱。 */

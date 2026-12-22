@@ -74,7 +74,7 @@ export function restoreAnchor(a: ScrollAnchor | null): void {
   const t = setInterval(() => {
     if (align()) {
       clearInterval(t);
-      setTimeout(align, 350); // 圖片、區塊展開之後再對一次
+      for (const ms of [350, 900]) setTimeout(align, ms); // 圖片、區塊展開、播放器換版之後再對兩次
     } else if (++tries > 25) clearInterval(t);
   }, 60);
 }

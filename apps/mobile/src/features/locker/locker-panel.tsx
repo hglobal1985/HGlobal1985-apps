@@ -11,6 +11,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, ErrorView, LoadingLadybug, NoticeBox, UpgradingView } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { LockerBody } from "./locker-body";
+import { LineOaBar } from "./line-oa-bar";
 import { LockerNumberGate } from "./locker-number-gate";
 import { LockerForever, LockerQualify } from "./locker-quota";
 import { openExternal } from "./locker-util";
@@ -30,7 +31,6 @@ import { saveLockerSnap, warmLocker } from "./locker-snap";
 export function LockerPanel() {
   const { member } = useSession();
   const lay = useLayout();
-  const { c } = useTheme();
   // 秒開（杜杜龍 2026-12-16）：先放上次的資料、同時預先抓自己的儲存櫃內容（一定要在 useApi 之前）。
   useState(() => member && warmLocker(member.sub));
   const { data, error, loading, reload } = useApi<LockerMine>("/locker/mine");
@@ -98,33 +98,8 @@ export function LockerPanel() {
   return (
     <View style={{ gap: space.md }}>
       {!data.configured ? <NoticeBox tone="warning" text={`${LOCKER_NAME}的 LINE 官方帳號還在設定中，暫時收不到 LINE 傳來的檔案。`} /> : null}
-      {/* 已綁定但還不是官方帳號好友（杜杜龍 2026-12-22：LINE 登入時沒勾加好友，之後就找不到加好友按鈕）：最上面紅框提醒＋加好友；加了好友下次打開自動消失。 */}
-      {bound && data.lineNotFriend && data.addFriendUrl ? (
-        <Card style={{ borderWidth: 2, borderColor: c.danger, backgroundColor: c.dangerSoft, gap: space.sm }}>
-          <AppText style={{ fontWeight: "800", color: c.danger }}>⚠️ 還沒加官方帳號好友</AppText>
-          <AppText>從 LINE 傳的照片、影片和檔案目前收不到。加好友後就能直接用 LINE 傳進{LOCKER_NAME}。</AppText>
-          {Platform.OS === "web" && lay.size !== "compact" ? (
-            <View style={{ alignItems: "center", gap: space.xs }}>
-              <QrCode value={data.addFriendUrl} size={140} />
-              <AppText variant="caption" tone="muted">用手機的 LINE 掃描</AppText>
-            </View>
-          ) : null}
-          <Button variant="register" label="加官方帳號好友" icon="person-add-outline" onPress={() => openExternal(data.addFriendUrl!)} fullWidth />
-        </Card>
-      ) : null}
-      {/* 已綁定的人永遠有入口（杜杜龍 2026-12-22）：LINE 名稱旁「打開官方帳號」（是好友＝打開聊天室；不是好友＝先到加好友畫面）。 */}
-      {bound && data.addFriendUrl ? (
-        <Card style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.sm }}>
-          <View style={{ width: 36, height: 36, borderRadius: 9, backgroundColor: "#06C755", alignItems: "center", justifyContent: "center" }}>
-            <AppText style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 11 }}>LINE</AppText>
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppText numberOfLines={1} style={{ fontWeight: "700" }}>{data.lines.map((l) => l.lineName || "LINE 帳號").join("、")}</AppText>
-            <AppText variant="caption" tone="muted">已綁定 LINE</AppText>
-          </View>
-          <Button variant="secondary" label="打開官方帳號 ›" onPress={() => openExternal(data.addFriendUrl!)} />
-        </Card>
-      ) : null}
+      {/* 已綁定：沒加好友的紅框提醒＋「打開官方帳號」橫幅（共用元件，聊天 › AI助理(LINE) 最上面也放同一個；杜杜龍 2026-12-22）。 */}
+      {bound ? <LineOaBar data={data} /> : null}
       {!bound ? (
         // 還沒綁定（杜杜龍 2026-12-18）：不論獎銜夠不夠、問不問得到資格，第一個看到的都是綁定步驟（紅色「加好友」）。
         <>
