@@ -129,7 +129,7 @@ function hash(s: string): number {
 export function ReelsScreen() {
   const { member } = useSession();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ reel?: string; at?: string }>();
+  const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
   const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
@@ -231,8 +231,17 @@ export function ReelsScreen() {
           cursor.current = null;
           round.current = 0;
           seenRound.current = new Set();
-          const id = typeof params.reel === "string" ? params.reel : "";
-          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
+          // 分享連結：新的短網址 /reel/代碼（→ /?c=代碼，先換回教材＋秒數），舊的 /?reel=教材&at=秒 照常打得開。
+          let id = typeof params.reel === "string" ? params.reel : "";
+          let at = params.at ? String(params.at) : "";
+          if (!id && typeof params.c === "string" && params.c) {
+            const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(params.c)}`).catch(() => null);
+            if (hit) {
+              id = hit.id;
+              at = String(hit.at);
+            }
+          }
+          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
         const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
         if (my !== gen.current) return;
@@ -263,7 +272,7 @@ export function ReelsScreen() {
         }
       }
     },
-    [params.reel, params.at],
+    [params.reel, params.at, params.c],
   );
 
   useEffect(() => {
@@ -271,7 +280,7 @@ export function ReelsScreen() {
     setActive(0);
     void loadMore(true);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [member?.sub, params.reel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [member?.sub, params.reel, params.c]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
@@ -348,7 +357,19 @@ export function ReelsScreen() {
   };
 
   // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
-  const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`;
+  // 分享短網址 /reel/代碼（杜杜龍 2026-12-22）：代碼＝這一堂＋這一段的開始秒數，第一次分享才向伺服器要、同一段永遠同一個；要不到才退回舊的長網址。
+  const shareCodes = useRef(new Map<string, string>());
+  const [sharePathOf, setSharePathOf] = useState("");
+  const openShare = async (it: ReelItem) => {
+    const k = `${it.id}@${it.clipStart}`;
+    let code = shareCodes.current.get(k);
+    if (!code) {
+      code = await api<{ code: string }>("POST", "/reels/code", { id: it.id, at: it.clipStart }).then((r) => r.code).catch(() => "");
+      if (code) shareCodes.current.set(k, code);
+    }
+    setSharePathOf(code ? `/reel/${code}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
+    setShare(it);
+  };
 
   return (
     // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
@@ -407,7 +428,7 @@ export function ReelsScreen() {
                 onLike={() => void like(r.item!)}
                 onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => openTalk(r.item!)}
-                onShare={() => setShare(r.item!)}
+                onShare={() => void openShare(r.item!)}
                 onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
                 onSubscribe={() => void subscribe(r.item!)}
                 onAbout={() => setAbout(r.item!)}
@@ -462,7 +483,7 @@ export function ReelsScreen() {
           </SheetScroll>
         </BottomSheet>
       ) : null}
-      {share ? <InvitePanel title={share.title} path={sharePath(share)} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
+      {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
       {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
     </View>
   );

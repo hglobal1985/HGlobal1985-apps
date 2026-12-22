@@ -10,6 +10,7 @@ import { loadConfig } from "./ui-config.ts";
 import { recipeByShortPath } from "./recipes.ts";
 import { allBrands, brandCounts, resolveTagKey } from "./core/files.ts";
 import { FM_NAME } from "./contract/files.ts";
+import { reelByCode } from "./core/reel-codes.ts";
 
 const SITE = "寰宇行動大學";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -258,6 +259,22 @@ export async function resolveShareMeta(db: D1Database, url: URL, env?: Env): Pro
   if (tag) return tagMeta(db, [tag[1]!, tag[2] ?? ""], `${origin}${path}`, origin);
   const rcp = /^\/recipe\/([a-z0-9]{6,16})$/.exec(path);
   if (rcp) return recipeMeta(db, rcp[1]!, `${origin}${path}`, origin);
+  // 短影音分享短網址 /reel/代碼（杜杜龍 2026-12-22）：預覽卡＝那一堂教材（標題、上台者、縮圖），和課程頁分享教材同一套。
+  const reel = /^\/reel\/([a-z0-9]{3,12})$/.exec(path);
+  if (reel) {
+    const r = await reelByCode(db, reel[1]!).catch(() => null);
+    if (!r) return null;
+    const c = await db
+      .prepare("SELECT c.id AS id, c.title AS t, COALESCE(c.cover_key, c.edm_key) AS k, c.art_version AS v FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND c.status = 'published'")
+      .bind(r.id)
+      .first<{ id: string; t: string; k: string | null; v: number }>()
+      .catch(() => null);
+    if (!c) return null;
+    const S = await shareCfg(db);
+    const meta = { title: titleOf(S, c.t), description: await describe(db, S), url: `${origin}${path}`, image: pubImage(origin, c.k, c.v) };
+    const withL = await withLesson(db, env, meta, c.id, c.t, new URL(`${origin}/x?lesson=${encodeURIComponent(r.id)}`));
+    return { ...withL, url: `${origin}${path}` };
+  }
   const rnum = /^\/([A-Za-z-]{2,20})\/(\d{3,9})$/.exec(path);
   if (rnum) {
     const id = await recipeByShortPath(db, rnum[1]!, rnum[2]!);
