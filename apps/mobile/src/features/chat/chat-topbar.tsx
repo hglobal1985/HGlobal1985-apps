@@ -136,7 +136,8 @@ function fitChatTitle(name: string, w: number): { fs: number; lines: number } {
   const units = [...name].reduce((n, ch) => n + (ch.charCodeAt(0) < 128 ? (ch === " " ? 0.3 : 0.62) : 1), 0);
   if (!w || !units) return { fs: NAME_FS, lines: 1 };
   const one = Math.floor((w - 2) / (units * 1.15)); // 粗體英文較寬，多留 15%，寧可小一點也不要被截成「…」
-  if (one >= 18) return { fs: Math.min(NAME_FS, one), lines: 1 };
+  // 只差一點就放得下時，寧可縮小一點維持一行，不要只掉一個字到第二行（杜杜龍 2026-12-22）。
+  if (one >= 15) return { fs: Math.min(NAME_FS, one), lines: 1 };
   const two = Math.floor(((w - 2) * 2 * 0.86) / (units * 1.15));
   return { fs: Math.max(11, Math.min(Math.floor(CHAT_BAR_H / 2), two)), lines: 2 };
 }

@@ -75,7 +75,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
     <FileBubble file={m.file} mine={m.mine} onView={onView} onLongPress={onMenu} />
   ) : (
     <Pressable onLongPress={onMenu} delayLongPress={400} accessibilityHint="長按可以複製、收回、回覆、分享" style={{ maxWidth: "72%", alignItems: m.mine ? "flex-end" : "flex-start" }}>
-      <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs, gap: 6 }}>
+      {/* maxWidth 100%：很長的網址要在泡泡裡折行，不可以把泡泡撐出畫面左邊（杜杜龍 2026-12-22）。 */}
+      <View style={{ maxWidth: "100%", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: m.mine ? cc.mine : cc.theirs, gap: 6 }}>
         {m.reply ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`回覆${m.reply.name}：${m.reply.text}，點一下跳到原訊息`} onPress={() => onQuote?.(m.reply!.seq)} style={{ borderLeftWidth: 3, borderLeftColor: m.mine ? "rgba(0,0,0,0.3)" : cc.meta, paddingLeft: 8 }}>
             <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "700", color: ink, opacity: 0.8 }}>{m.reply.name}</Text>
