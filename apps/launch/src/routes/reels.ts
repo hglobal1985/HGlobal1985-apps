@@ -7,12 +7,14 @@
  * - GET  /reels/picks：穿插四格「為你推薦」（系列、課程、我的最愛清單）。
  * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」（每張附中心名稱）。
  * - GET  /reels/captions?id=教材&s=起&e=訖：這一段的 CC 字幕（有時間軸才有；短影音強制顯示）。
+ * - GET/PUT /admin/reels-tune：短影音播放頻率（四大專區→系列→課程→區塊的倍數，樹狀清單附影片數與預估佔比）。
  * - GET/PUT /admin/reels-settings：首頁短影音設定（超級管理員，或功能權限開放「首頁短影音設定」的人）。
  */
 import type { Handler } from "../api-core.ts";
 import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts";
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
-import { countReelViews, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
+import { saveReelTune } from "../core/reels-tune.ts";
+import { countReelViews, reelsTuneTree, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
 
 const EVENT_BATCH_MAX = 100;
 const idOf = (v: unknown): string => (typeof v === "string" && /^[\w-]{1,60}$/.test(v) ? v : "");
@@ -92,6 +94,18 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
   ],
   ["GET", /^\/reels\/picks$/, async (ctx) => ({ items: await reelPicks(ctx) })],
   ["GET", /^\/reels\/edm-grid$/, async (ctx) => ({ items: await reelEdmGrid(ctx, (ctx.url.searchParams.get("center") ?? "").trim().slice(0, 60)) })],
+  ["GET", /^\/admin\/reels-tune$/, async (ctx) => (requireSettingsUser(ctx), { tree: await reelsTuneTree(ctx) })],
+  [
+    "PUT",
+    /^\/admin\/reels-tune$/,
+    async (ctx) => {
+      const s = requireSettingsUser(ctx);
+      const b = await readJson<{ weights?: unknown }>(ctx.req);
+      const sets = await saveReelTune(ctx.db, b.weights);
+      await audit(ctx.db, s.sub, "reels.tune", "setting", "reels", JSON.stringify(sets).slice(0, 500)).run();
+      return { tree: await reelsTuneTree(ctx) };
+    },
+  ],
   ["GET", /^\/admin\/reels-settings$/, async (ctx) => (requireSettingsUser(ctx), { settings: await loadReelsSettings(ctx.db) })],
   [
     "PUT",

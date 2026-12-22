@@ -25,6 +25,8 @@ export type ReelItem = {
   avatarUrl: string | null;
   /** 前四種都沒有、課程有品牌時：用品牌 logo（BrandCover 縮小、圓形內完整顯示）；這時 avatarUrl＝null。 */
   avatarBrand: BrandCover | null;
+  /** 影片寬高比（寬÷高；杜杜龍 2026-12-22）：小於 1＝直式（滿版完整顯示、資訊疊在影片上），大於等於 1＝橫式（影片往上擺、資訊卡接在下方）。null＝還不知道（畫面先看封面圖比例）。 */
+  ratio: number | null;
   /** 不能試看時顯示的靜止封面（教材封面＞YouTube 縮圖＞課程 EDM）。 */
   posterUrl: string | null;
   /** 說明（課程簡介；上拉選單顯示完整說明）。 */
@@ -129,4 +131,45 @@ export function clipRange(lo: number, hi: number | null, len: number, r: number)
   const room = Math.max(0, to - from - len);
   const start = from + Math.floor(room * Math.min(0.999, Math.max(0, r)));
   return { start, end: Math.min(to, start + len) };
+}
+
+/**
+ * 短影音播放頻率（杜杜龍 2026-12-22，後台「短影音播放頻率」）：四大專區 → 系列 → 課程／清單卡 → 區塊，每一層可以調倍數。
+ * 一支影片出現的機會＝專區倍數×系列倍數×課程倍數×區塊倍數（沒設定＝1，等於照上一層）；任何一層是 0＝不出現。
+ * 專區倍數也決定四大專區輪流時各輪到幾次（2＝輪到兩次）。
+ */
+export type ReelTuneScope = "zone" | "series" | "course" | "block";
+export const REEL_TUNE_SCOPES: readonly ReelTuneScope[] = ["zone", "series", "course", "block"];
+/** 可以選的倍數：不出現、較少、一般（預設）、較多、很多。 */
+export const REEL_TUNE_LEVELS: readonly { w: number; label: string }[] = [
+  { w: 0, label: "不出現" },
+  { w: 0.5, label: "較少" },
+  { w: 1, label: "一般" },
+  { w: 2, label: "較多" },
+  { w: 3, label: "很多" },
+];
+export type ReelTuneNode = {
+  scope: ReelTuneScope;
+  key: string;
+  title: string;
+  /** 這一層自己設定的倍數（null＝沒設定，照上一層）。 */
+  w: number | null;
+  /** 底下有幾支可以播的影片教材。 */
+  count: number;
+  /** 目前設定下，大約佔全部短影音的百分比（不算不重複上限，只是預估）。 */
+  share: number;
+  children?: ReelTuneNode[];
+};
+export type ReelTuneSet = { scope: ReelTuneScope; key: string; w: number };
+/** 整理前端送來的倍數：只收四種層級、合法的倍數（0～5）。 */
+export function cleanReelTune(v: unknown): ReelTuneSet[] {
+  const out = new Map<string, ReelTuneSet>();
+  for (const x of Array.isArray(v) ? v : []) {
+    const o = (x ?? {}) as { scope?: unknown; key?: unknown; w?: unknown };
+    const scope = REEL_TUNE_SCOPES.find((s) => s === o.scope);
+    const key = typeof o.key === "string" ? o.key.trim().slice(0, 120) : "";
+    const w = typeof o.w === "number" && Number.isFinite(o.w) ? Math.round(Math.min(5, Math.max(0, o.w)) * 100) / 100 : NaN;
+    if (scope && key && !Number.isNaN(w)) out.set(`${scope}|${key}`, { scope, key, w });
+  }
+  return [...out.values()].slice(0, 5000);
 }

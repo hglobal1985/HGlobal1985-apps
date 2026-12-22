@@ -20,6 +20,7 @@ import type { CaptionCue } from "../contract/transcribe.ts";
 import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey, VIEW_BASE } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
+import { blocksOf, itemTune, loadReelTune, mediaRatios, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
 const EVENT_MAX = 3000;
@@ -74,7 +75,26 @@ const ytPoster = (id: string) => `https://i.ytimg.com/vi/${encodeURIComponent(id
 const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, wKindMix: 0, wSave: 0 });
 
 /** 看的人看得到的短影音候選：課程（依 id）＋有影片的教材。 */
-async function candidates(ctx: Ctx): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
+/**
+ * 候選影片＋每支在「專區→系列→課程→區塊」的位置與播放頻率倍數（後台「短影音播放頻率」）。
+ * all＝true 時不排除倍數 0 的（後台樹狀清單要全部列出來）。
+ */
+async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> }> {
+  const base = await candidatesRaw(ctx);
+  const [tune, { blockOf }] = await Promise.all([loadReelTune(ctx.db), blocksOf(ctx.db, [...base.courses.keys()])]);
+  const paths = new Map<string, TunePath>();
+  for (const l of base.lessons) {
+    const c = base.courses.get(l.course_id)!;
+    paths.set(l.id, { zone: zoneKey(c), series: serOf(c), course: c.id, block: blockOf.get(l.id) ?? "" });
+  }
+  const lessons = all ? base.lessons : base.lessons.filter((l) => {
+    const p = paths.get(l.id)!;
+    return tuneOf(tune, "zone", p.zone) > 0 && itemTune(tune, p) > 0;
+  });
+  return { courses: base.courses, lessons, paths, tune };
+}
+
+async function candidatesRaw(ctx: Ctx): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
   const all = await listCourses(ctx, false, { reels: true });
   const courses = new Map(all.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c)).map((c) => [c.id, c]));
   const { results } = await ctx.db
@@ -149,7 +169,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
   });
   // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
-  const muxUrls = await Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null))));
+  const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null)))), mediaRatios(ctx, rows)]);
   return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
     const series = serOf(c);
@@ -165,6 +185,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       series,
       seriesTitle: series ? titleOf.get(series) ?? series : "",
       avatarUrl: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl || (c.brand ? null : firstThumb.get(c.id) ?? null),
+      ratio: ratios.get(l.media_ref) ?? null,
       avatarBrand: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl ? null : c.brand ?? null,
       posterUrl: own || (l.media_type === "youtube" ? ytPoster(l.media_ref) : null) || c.edmUrl || c.coverUrl || null,
       description: (c.subtitle ? `${c.subtitle}\n` : "") + (descOf.get(c.id) ?? ""),
@@ -187,7 +208,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   });
 }
 
-export type ReelMeta = { course: string; series: string; zone: string };
+export type ReelMeta = { course: string; series: string; zone: string; /** 播放頻率倍數（系列×課程×區塊；沒有＝1）。 */ w?: number };
 const ZONES = ["hglobal", "centers", "amway_material", "amway_brand"];
 /**
  * 打散（杜杜龍 2026-12-22：實測益之源、鍋具約佔九成——安麗品牌館幾門課各有幾十上百支教材，照分數排就一直是它們）：
@@ -197,10 +218,17 @@ const ZONES = ["hglobal", "centers", "amway_material", "amway_brand"];
  *    找不到符合的才放寬（先放寬系列，再放寬課程），不會卡住。
  * 只算到需要的支數（limit），同一個種子＝同一個順序（翻頁一致）。
  */
-export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct">, rand: () => number, limit: number): string[] {
+export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct">, rand: () => number, limit: number, zoneW: Map<string, number> = new Map()): string[] {
   const n = Math.max(1, ranked.length);
   const w = Math.min(1, Math.max(0, s.randomPct / 100));
-  const keyed = ranked.map((id, i) => ({ id, m: meta.get(id) ?? { course: id, series: "", zone: "" }, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - i / n) + w * rand() }));
+  const zw = (z: string) => zoneW.get(z) ?? 1;
+  // 播放頻率（杜杜龍 2026-12-22）：倍數越大，亂數那一半越容易排前面（加權隨機：亂數^(1/倍數)）；不輪流專區時專區倍數也乘進來。
+  const keyed = ranked.map((id, i) => {
+    const m = meta.get(id) ?? { course: id, series: "", zone: "" };
+    const mw = Math.max(0.01, (m.w ?? 1) * (s.zoneRotate ? 1 : zw(m.zone)));
+    const r = rand();
+    return { id, m, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - i / n) + w * (mw === 1 ? r : r ** (1 / mw)) };
+  });
   keyed.sort((a, b) => b.k - a.k);
   const zoneOf = (z: string) => (s.zoneRotate ? z : "");
   const lists = new Map<string, typeof keyed>();
@@ -212,6 +240,8 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
   // 專區輪流的順序：固定四個專區（起點隨機），其他（沒有對到的）排後面。
   const zs = [...lists.keys()].sort((a, b) => (ZONES.indexOf(a) + 99) % 99 - (ZONES.indexOf(b) + 99) % 99);
   let ptr = Math.floor(rand() * zs.length);
+  // 專區輪流照倍數分配（倍數 2 的專區輪到兩次）：每輪各專區加上自己的倍數，選累積最多的，選到的扣掉總和；倍數都一樣＝照順序輪流。
+  const credit = new Map(zs.map((z) => [z, 0]));
   const recent: ReelMeta[] = [];
   const out: string[] = [];
   const winN = Math.max(1, s.mixWindow - 1);
@@ -229,9 +259,11 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
     const tries: ((m: ReelMeta) => boolean)[] = [(m) => okCourse(m) && okSeries(m), okCourse, () => true];
     let pickZ = "";
     let pickI = -1;
+    for (const z of live) credit.set(z, (credit.get(z) ?? 0) + zw(z));
+    const order = zs.map((z, j) => ({ z, j })).sort((a, b) => (credit.get(b.z) ?? 0) - (credit.get(a.z) ?? 0) || ((a.j - ptr + zs.length) % zs.length) - ((b.j - ptr + zs.length) % zs.length)).map((x) => x.z);
     for (const ok of tries) {
-      for (let j = 0; j < zs.length && pickI < 0; j++) {
-        const z = zs[(ptr + j) % zs.length]!;
+      for (let j = 0; j < order.length && pickI < 0; j++) {
+        const z = order[j]!;
         const i = lists.get(z)!.findIndex((x) => ok(x.m));
         if (i >= 0) (pickZ = z, pickI = i);
       }
@@ -243,6 +275,7 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
     recent.push(x!.m);
     if (recent.length > winN) recent.shift();
     ptr = (zs.indexOf(pickZ) + 1) % zs.length;
+    credit.set(pickZ, (credit.get(pickZ) ?? 0) - live.reduce((a, z) => a + zw(z), 0));
   }
   return out;
 }
@@ -255,7 +288,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const seed = m ? Number(m[1]) : Math.floor(Math.random() * 2 ** 31);
   const now = m ? Number(m[2]) : Date.now();
   const offset = m ? Number(m[3]) : 0;
-  const { courses, lessons } = await candidates(ctx);
+  const { courses, lessons, paths, tune } = await candidates(ctx);
   const nowIso = new Date(now).toISOString();
   const [likes, events, allLikes] = await Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
@@ -282,9 +315,10 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const ranked = rankFeed(ss, [...feats.values()], interest, { now, rand: seeded(seed), seen });
   const metaOf = new Map(lessons.map((l) => {
     const c = courses.get(l.course_id)!;
-    return [l.id, { course: c.id, series: serOf(c), zone: zoneKey(c) }] as const;
+    return [l.id, { course: c.id, series: serOf(c), zone: zoneKey(c), w: itemTune(tune, paths.get(l.id)!) }] as const;
   }));
-  const order = diversify(ranked, metaOf, seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize);
+  const zoneW = new Map(["hglobal", "centers", "amway_material", "amway_brand"].map((z) => [z, tuneOf(tune, "zone", z)]));
+  const order = diversify(ranked, metaOf, seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, zoneW);
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
@@ -295,7 +329,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */
 export async function reelOne(ctx: Ctx, id: string, start: number | null): Promise<ReelItem> {
   const s = await loadReelsSettings(ctx.db);
-  const { courses, lessons } = await candidates(ctx);
+  const { courses, lessons } = await candidates(ctx, true);
   const l = lessons.find((x) => x.id === id) ?? fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
   const [it] = await buildItems(ctx, s, [l], courses, Math.floor(Math.random() * 2 ** 31), start != null && Number.isFinite(start) && start >= 0 ? Math.floor(start) : undefined);
   return it!;
@@ -344,7 +378,7 @@ export async function reelLikeCount(db: D1Database, id: string): Promise<number>
 
 /** 按讚之前確認看得到這一堂。 */
 export async function requireReel(ctx: Ctx, id: string): Promise<void> {
-  const { lessons } = await candidates(ctx);
+  const { lessons } = await candidates(ctx, true);
   if (!lessons.some((l) => l.id === id)) fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
 }
 
@@ -429,4 +463,17 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
   const edms = results.filter((r) => !r.d || r.d >= lastStart).slice(0, 4 - out.length);
   for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
+}
+
+/** 後台「短影音播放頻率」的樹狀清單（全部列出，包含設成不出現的）。 */
+export async function reelsTuneTree(ctx: Ctx) {
+  const { courses, lessons, paths, tune } = await candidates(ctx, true);
+  const seriesNames = [...new Set([...courses.values()].map((c) => serOf(c)).filter(Boolean))];
+  const titles = seriesNames.length ? await ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>().then((r) => r.results).catch(() => [] as { series: string; title: string }[]) : [];
+  const { blocks } = await blocksOf(ctx.db, [...courses.keys()]);
+  return tuneTree(
+    lessons.map((l) => ({ id: l.id, path: paths.get(l.id)! })),
+    { courseTitle: new Map([...courses.values()].map((c) => [c.id, c.title])), seriesTitle: new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()])), blocks },
+    tune,
+  );
 }

@@ -151,8 +151,12 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       // 畫面上這支卻停住了（我們從不暫停畫面上那支）＝瀏覽器擋下有聲播放：改靜音繼續播，外面顯示「點一下開聲音」。
       // 不讓 YouTube 停在暫停畫面（中間會露出 YouTube 自己的暫停圖示）。
       if (state === 2 && activeRef.current) {
-        if (!mutedRef.current) cbs.current.onSoundBlocked?.();
-        send("mute");
+        // 只有使用者還沒點過畫面（瀏覽器才會擋有聲播放）才改靜音；點過了就只是繼續播，不動聲音。
+        const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+        if (!mutedRef.current && ua && !ua.hasBeenActive) {
+          cbs.current.onSoundBlocked?.();
+          send("mute");
+        }
         send("playVideo");
       }
       if (state === 0) restart(); // 播完這一段：從頭再播一次（無限重播）
@@ -183,24 +187,34 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
 function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, seek }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef(active);
+  /** 目前要不要靜音（一律讀這個，不讀閉包裡舊的值：以前載入完成時用到第一次的「靜音」，之後就一直沒聲音）。 */
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
   /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
   const shift = useRef(clipped ? start : 0);
   const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onAspect });
   cbs.current = { onProgress, onPlaying, onSoundBlocked, onAspect };
   const play = (v: HTMLVideoElement) => {
-    v.muted = muted;
-    // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），外面顯示「點一下開聲音」。
-    void v.play().catch(() => {
-      if (!v.muted) cbs.current.onSoundBlocked?.();
+    v.muted = mutedRef.current;
+    v.volume = 1;
+    // 只有瀏覽器明確擋下「有聲自動播放」（NotAllowedError）才改靜音播放＋顯示「點一下開聲音」。
+    // 其他失敗（例如被下一個播放／暫停打斷的 AbortError）不可當成被擋——杜杜龍 2026-12-22 回報：Mux 一直被改回靜音、按了也沒聲音，就是這個原因。
+    void v.play().catch((e: unknown) => {
+      if (!activeRef.current || (e as { name?: string })?.name !== "NotAllowedError" || v.muted) return;
+      cbs.current.onSoundBlocked?.();
       v.muted = true;
       return v.play().catch(() => undefined);
     });
   };
   useEffect(() => {
     const v = ref.current;
-    if (v && activeRef.current) v.muted = muted;
-  }, [muted]);
+    if (!v || !activeRef.current) return;
+    v.muted = muted;
+    v.volume = 1;
+    // 開聲音時瀏覽器可能把影片暫停：確定繼續播。
+    if (v.paused && v.readyState >= 2) play(v);
+  }, [muted]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const v = ref.current;
     if (!seek || !v || v.readyState < 1) return;
@@ -287,7 +301,10 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     preload: "auto",
     controls: false,
     disablePictureInPicture: true,
-    controlsList: "nodownload",
+    controlsList: "nodownload noremoteplayback nofullscreen",
+    // 不顯示瀏覽器自己疊在影片上的投放鈕、子母畫面等介面（杜杜龍 2026-12-22：Mux 影片右上角露出灰色方塊）。
+    disableRemotePlayback: true,
+    "x-webkit-airplay": "deny",
     onContextMenu: (e: Event) => e.preventDefault(),
     style: { ...frameStyle(), objectFit: STAGE_VIDEO_FIT },
   });

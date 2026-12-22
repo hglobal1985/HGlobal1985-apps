@@ -3,6 +3,10 @@ import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
+import { setAspectFetch } from "../src/core/reels-tune.ts";
+
+// 不連外：查 YouTube 寬高比一律查不到。
+setAspectFetch(async () => new Response("", { status: 404 }));
 
 // 杜杜龍 2026-12-22：首頁短影音讓訪客也可以按讚（只累計人數，不記是誰）；讚數＝會員＋訪客；試看無視權限（YouTube 直接給影片編號）。
 test("短影音：訪客按讚只累計人數、不會扣成負的，會員與訪客的讚加在一起", async () => {

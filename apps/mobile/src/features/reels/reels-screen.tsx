@@ -482,11 +482,11 @@ function ReelPage(p: {
   const poster = it.posterUrl ? resolveUrl(it.posterUrl) : null;
   // 影片寬高比（杜杜龍 2026-12-22）：橫式影片在直式手機上不上下置中，往上擺，資訊卡緊接在影片下方。
   // YouTube 一律當 16:9；Mux 先看封面圖、載入影片後用影片本身的比例。
-  const [ratio, setRatio] = useState(16 / 9);
+  const [ratio, setRatio] = useState(it.ratio ?? 16 / 9);
   const [pageW, setPageW] = useState(0);
   const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
   useEffect(() => {
-    if (it.media !== "mux" || !poster || Platform.OS !== "web") return;
+    if (it.ratio || it.media !== "mux" || !poster || Platform.OS !== "web") return;
     let off = false;
     RNImage.getSize(
       poster,
@@ -506,7 +506,7 @@ function ReelPage(p: {
       <View pointerEvents="none" style={[styles.stage, st.box]}>
         {mounted ? (
           <ReelVideo
-            cropPad={st.wide ? st.pad : 0}
+            cropPad={st.pad}
             onAspect={setRatio}
             seek={seek}
             kind={it.media}
@@ -711,7 +711,8 @@ const SIDE_BOTTOM = 72;
  */
 function stageBox(w: number, h: number, topPad: number, ratio: number) {
   const avail = Math.max(1, h - topPad);
-  if (!w || ratio < 1) return { wide: false, top: 0, h, pad: 0, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
+  // 直式：影片框＝整個畫面，影片依原始比例完整顯示（不裁切），資訊疊在影片上（杜杜龍 2026-12-22 第 21 項）。
+  if (!w || ratio < 1) return { wide: false, top: 0, h, pad: 72, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
   const vh = Math.round(Math.min(w / ratio, avail * 0.5));
   const top = Math.round(Math.max(topPad + avail * 0.08, topPad + avail * 0.35 - vh / 2));
   return { wide: true, top, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
@@ -723,7 +724,7 @@ const shadow = {
 };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
-  soundWrap: { position: "absolute", left: 0, right: 0, top: "24%", alignItems: "center", zIndex: 6 },
+  soundWrap: { position: "absolute", left: 0, right: 0, top: "10%", alignItems: "center", zIndex: 6 },
   soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
   soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   sideCol: {
@@ -740,8 +741,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    // 白色圖示疊在白色畫面上也看得清楚（杜杜龍 2026-12-22：讚鈕被亮的影片畫面吃掉）。
-    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.75))" } as object) : null),
   },
   sideCount: {
     color: WHITE,
