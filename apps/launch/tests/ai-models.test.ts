@@ -213,5 +213,5 @@ test("各項 AI 工作：AI 挑封面、逐字稿校對都列出並顯示實際�
   assert.equal(at(cl, "cover_pick").model, "Claude Sonnet 5.6");
   assert.equal(at(cl, "cover_pick").on, false);
   assert.equal(at(cl, "polish").on, true);
-  assert.equal(at(cl, "tr_review").on, false, "課程逐字稿自動校稿預設關");
+  assert.equal(at(cl, "tr_review").on, true, "課程逐字稿一律自動校稿");
 });

@@ -356,7 +356,9 @@ test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就
     // 下載一直失敗 3 次：第 2 款休息 1 小時
     await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp310" } } });
     down = 502;
+    const k = asked.length;
     for (const id of ["hhhhhhhhhhh", "iiiiiiiiiii", "jjjjjjjjjjj"]) assert.equal((await get(id)).ok, false);
+    assert.equal(asked.length - k, 6, "下載網址只能用一次：每支失敗後重新要一個新網址，最多兩次");
     assert.match((await providersNow(db)).find((x) => x.p.id === "mp310")!.why, /連續 3 次/);
     // 自己算到免費額度也會停
     await db.prepare("DELETE FROM ui_settings WHERE key = 'yt_audio_state'").run();

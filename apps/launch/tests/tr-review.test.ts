@@ -16,6 +16,8 @@ test("只收編號對得上、長度合理的修正；刪太多句整批不刪",
   const lines = ["靈芝的精華就在包子份", "大家好", "請訂閱我的頻道", "謝謝大家"];
   const m = parseFixes("1|靈芝的精華就在孢子粉\n3|\n2|大家好，今天我要跟各位分享非常非常多的內容，請大家準備好筆記\n99|亂寫\n說明文字", lines);
   assert.deepEqual([...m], [[0, "靈芝的精華就在孢子粉"], [2, ""]]);
+  assert.equal(parseFixes("1|還有家潔系列,", ["還有營養品牙膏、墨浴乳、"]).size, 0, "整句換掉的不收");
+  assert.equal(parseFixes("1|而且百分之百 滿意保證", ["而且百分之外 買育保證"]).size, 1);
   const many = Array.from({ length: 10 }, (_, i) => `第${i}句話`);
   assert.equal(parseFixes(many.map((_, i) => `${i + 1}|`).join("\n"), many).size, 0);
 });
@@ -63,11 +65,16 @@ test("Claude 校稿：分批做、時間不動、可以切回原始聽稿、到�
   assert.deepEqual((await reviewInfo(db, src)).changes, info.changes);
   await setReviewView(db, src, false);
   assert.ok((await mediaTrText(db, src))!.parts[9]!.text.includes("孢子粉"));
+  // 同一個秒數有好幾句、第一句被刪掉：後面的不可以對錯
+  await add("youtube:dup", 1);
+  await db.prepare("UPDATE media_tr_parts SET raw_segs = ?, segs = ?, reviewed_at = 'x' WHERE src = 'youtube:dup'").bind(JSON.stringify([[59, 60, "家人家人"], [59, 60, "吃午餐"], [59, 60, "發生什麼事"]]), JSON.stringify([[59, 60, "吃午餐"], [59, 60, "發生什麼事"]])).run();
+  assert.deepEqual((await reviewInfo(db, "youtube:dup")).changes, [{ s: 59, before: "家人家人", after: "" }]);
+  await deleteMediaTr(env, db, "youtube:dup");
   // 費用上限
   await assert.rejects(reviewStep(env, db, src, { ...st, reviewUsd: 0 }), /上限/);
-  // 背景：預設關＝不做；打開才做，而且要 Claude 模式
+  // 背景：關著不做；打開才做，而且要 Claude 模式
   await add("youtube:def", 3);
-  assert.equal(await tickReview(env, db, st), false);
+  assert.equal(await tickReview(env, db, { ...st, review: false }), false);
   await saveMediaTr(db, { ...st, review: true });
   const on = await loadMediaTr(db);
   assert.equal(await tickReview(env, db, on), false, "Cloudflare 模式不做");

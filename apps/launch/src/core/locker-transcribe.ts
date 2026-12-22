@@ -837,8 +837,11 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
   if (rest) return { ok: false, ...rest };
   let message = "";
   let videoSaid = false;
-  for (const { p, until } of picked(await providersNow(db), cfg)) {
-    if (until) continue;
+  // 第 2 款的下載網址只能用一次（對方規範）：失敗要重新要一個新網址，不可以拿同一個再試；所以排兩輪，第一輪成功就不會走到第二輪
+  let renew = false;
+  for (const { p, until, again } of picked(await providersNow(db), cfg).flatMap((x) => (ONE_TIME.has(x.p.id) ? [{ ...x, again: false }, { ...x, again: true }] : [{ ...x, again: false }]))) {
+    if (until || (again && !renew)) continue;
+    renew = false;
     const t0 = Date.now();
     await o.say(2, "請對方準備聲音");
     const ask = await askProvider(env, db, cfg, p, url, (n) => o.say(2 + n * 0.38, "對方正在製作聲音檔"));
@@ -848,7 +851,7 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
       try {
         // 使用者名稱只給 youtube-mp36（它的白名單規定），不傳給別家
         const end = Date.now() + DOWNLOAD_MS;
-        const got = await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), p.id === "mp36" ? await dlHeaders(db, ask.link!) : DL_HEADERS);
+        const got = ONE_TIME.has(p.id) ? await openOnce(ask.link!) : await openAudio(cfg, ask.link!, Math.min(5, cfg.retries), await dlHeaders(db, ask.link!));
         if (!got.res?.body) message = `聲音檔下載失敗${/download failed/i.test(got.last) ? "：對方的伺服器說它自己也抓不到這支影片" : ""}（最後一次：${got.last || "沒有回應"}）${p.id === "mp36" && /^404/.test(got.last) && !(await ytAudioUser(db)) ? "。請到後台「YouTube 取得聲音」填上 RapidAPI 使用者名稱" : ""}`;
         else {
           const total = Number(got.res.headers.get("content-length") ?? 0);
@@ -878,7 +881,10 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
     await audioLog(db, { itemId: o.itemId, by: o.by, kind: "fetch", ok: false, note: message, detail: ask.raw, ms: Date.now() - t0, calls: ask.calls, provider: p.id });
     if (kind === "video") videoSaid = true;
     else if (kind === "auth") await patchState(db, p.id, { until: new Date(Date.now() + 6 * 3600_000).toISOString(), why: "金鑰無效或還沒訂閱這款 API" });
-    else if (kind === "service") {
+    else if (kind === "service" && ask.ok && ONE_TIME.has(p.id) && !again && Date.now() - t0 < 180_000) {
+      renew = true; // 下載失敗：重新要一個新網址再試一次（多扣 1 次額度）；已經花很久的不再試，免得超過背景工作的 15 分鐘
+      await audioSleep(5000);
+    } else if (kind === "service") {
       // 連續 3 次都是對方服務有問題：休息 1 小時，不要每支影片都去撞
       const bad = ((await loadStates(db))[p.id]?.bad ?? 0) + 1;
       await patchState(db, p.id, bad >= 3 ? { bad: 0, until: new Date(Date.now() + 3600_000).toISOString(), why: "對方服務連續 3 次有問題" } : { bad });
@@ -889,6 +895,25 @@ async function relayRun(env: Env, db: D1Database, cfg: YtAudioSettings, url: str
   // 還有一款能用時不可以拿別款的恢復時間來等（以前會把影片一路擱到月底，杜杜龍 2026-12-22）：算失敗一次，照「每支最多 2 次」處理
   const all = await relayRest(db, cfg);
   return { ok: false, message: message || "目前沒有可以用的 API", ...(all ? { until: all.until } : {}) };
+}
+/** 下載網址只能用一次的服務：youtube-mp310 的規範寫「downloadUrl 綁這次連線、只能用一次，要再下載就重新要一個」。 */
+const ONE_TIME = new Set<string>(["mp310"]);
+/** 只連一次、不重試（給 ONE_TIME 用）：直接用最底層的連線，因為 Cloudflare 內建的 fetch 會把這台主機當成壞掉，白白用掉唯一一次機會。 */
+async function openOnce(link: string): Promise<{ res: Response | null; last: string }> {
+  try {
+    const raw = await within<{ status: number; type: string; size: string; body: ReadableStream<Uint8Array> | null; head: string }>(
+      audioRaw
+        ? audioRaw(link, DL_HEADERS).then((r) => ("body" in r ? { status: r.status, type: r.headers["content-type"] ?? "", size: r.headers["content-length"] ?? "", body: r.body, head: r.head } : { status: 0, type: "", size: "", body: null, head: r.head }))
+        : audioFetcher(link, { headers: DL_HEADERS, redirect: "follow" }).then((r) => ({ status: r.status, type: r.headers.get("content-type") ?? "", size: r.headers.get("content-length") ?? "", body: r.body as ReadableStream<Uint8Array> | null, head: "" })),
+      FIRST_BYTE_MS,
+    );
+    const last = `${raw.status} ${raw.type}`.trim();
+    if (raw.body && raw.status >= 200 && raw.status < 300 && !/text\/html|application\/json/.test(raw.type)) return { res: new Response(raw.body, { headers: { "content-type": raw.type || "audio/mpeg", ...(raw.size ? { "content-length": raw.size } : {}) } }), last };
+    const said = raw.body ? await within(new Response(raw.body).text(), 10_000).catch(() => "") : raw.head;
+    return { res: null, last: `${last}｜對方說：${said.replace(/\s+/g, " ").trim().slice(0, 160) || "沒有內容"}` };
+  } catch (e) {
+    return { res: null, last: String((e as Error)?.message ?? e).slice(0, 60) };
+  }
 }
 /** ② 連下載網址。對方常常要一點時間才把檔案準備好（先回 502／404／網頁），所以照設定多試幾次。 */
 async function openAudio(cfg: YtAudioSettings, link: string, tries: number, dl: Record<string, string> = DL_HEADERS): Promise<{ res: Response | null; last: string }> {
@@ -1046,7 +1071,7 @@ export async function testYoutubeAudio(env: Env, db: D1Database, url: string, by
         return "";
       }
     })();
-    const got = await openAudio(cfg, ask.link, Math.min(2, cfg.retries), p.id === "mp36" ? await dlHeaders(db, ask.link) : DL_HEADERS);
+    const got = ONE_TIME.has(p.id) ? await openOnce(ask.link) : await openAudio(cfg, ask.link, Math.min(2, cfg.retries), await dlHeaders(db, ask.link));
     const len = Number(got.res?.headers.get("content-length") ?? 0);
     download = got.res ? `${got.last}${len ? `，${(len / 1024 / 1024).toFixed(1)}MB` : ""}` : `連不上（${got.last || "沒有回應"}）`;
     await got.res?.body?.cancel().catch(() => undefined);

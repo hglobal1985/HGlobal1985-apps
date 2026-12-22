@@ -76,8 +76,8 @@ export default function MediaTrSettingsScreen() {
             <Field label="常出現的專有名詞" value={tr.glossary} onChange={(glossary) => setT({ glossary })} multiline hint="用頓號分開。AI 聽到發音相近的字時會優先寫成這些詞（例如把「安利」寫成「安麗」）。最多 300 字。" />
             <AppText style={{ fontWeight: "800" }}>Claude 二次校稿</AppText>
             <NoticeBox text={`第一次聽稿是語音辨識（Whisper），常把同音字聽錯。打開後，轉好的逐字稿會在背景自動請 Claude 對照課程名稱、講者和詞庫再校一次，只改聽錯的字；以前轉好的也會一起補校。原始聽稿會保留。${mo?.review ? `目前已校完 ${mo.review.done}／${mo.review.total} 支，這個月花了約 ${mo.review.usdMonth} 美元。` : ""}`} />
-            <Check label="自動請 Claude 校稿（會用到 Claude 額度）" value={tr.review ?? false} onChange={(review) => setT({ review })} />
-            <AppText variant="caption" tone="muted">關著（預設）：不會自動做，但在「逐字稿批次」打開某一支的逐字稿，還是可以按「請 Claude 校稿」單獨做一支。「AI 中心」是 Cloudflare 模式時會暫停。</AppText>
+            <Check label="自動請 Claude 校稿（會用到 Claude 額度）" value={tr.review ?? true} onChange={(review) => setT({ review })} />
+            <AppText variant="caption" tone="muted">關著：不會自動做，但在「逐字稿批次」打開某一支的逐字稿，還是可以按「請 Claude 校稿」單獨做一支。「AI 中心」是 Cloudflare 模式時會暫停。</AppText>
             <NumRow title="校稿每月最多花多少" hint="自動和手動校稿合計，這個月到了這個金額就停，下個月再接著做。" unit="美元" value={tr.reviewUsd ?? 50} max={500} onChange={(reviewUsd) => setT({ reviewUsd })} />
             <AppText style={{ fontWeight: "800" }}>CC 字幕（照逐字稿的時間軸顯示）</AppText>
             <NoticeBox text="轉逐字稿時，AI 會順便記下每一句話是第幾秒講的（時間軸）。教材影片播放時，控制列的「CC」鈕可以開關字幕，字幕會跟著影片的時間顯示。2026-12-16 以前轉好的逐字稿沒有時間軸，要到「逐字稿批次」頁按「重做」才會有字幕。" />
