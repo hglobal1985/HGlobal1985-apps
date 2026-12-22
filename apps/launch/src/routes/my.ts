@@ -12,7 +12,7 @@ import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
-import { requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -627,6 +627,11 @@ export const myRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/my\/tasks$/,
     async (ctx) => myTasks(ctx),
+  ],
+  [
+    "GET",
+    /^\/my\/review-log$/,
+    async (ctx) => reviewLog(ctx),
   ],
   [
     "GET",

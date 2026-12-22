@@ -7,7 +7,7 @@
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
 import { notify, ranks } from "./core/base.ts";
-import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere } from "./core/locker.ts";
+import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere, lockerDefault } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodePath } from "./core/locker-code.ts";
 import { babyName, chatOrSave, editorPraise, politeReply, praiseLine } from "./line-phrases.ts";
@@ -441,7 +441,7 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
               }
               const [labels, platinumBadge] = await Promise.all([levelLabelsOf(db), platinumBadgeOf(db)]);
               const status = [doneSummary(results, where), ...batchReplyText(results, where, "", true).split("\n").filter((t) => t.trim())];
-              return [savedCard({ undoId, count: items.length, kinds: items.map((i) => i.kind), days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", labels, platinumBadge })];
+              return [savedCard({ undoId, count: items.length, kinds: items.map((i) => i.kind), days: await undoDaysOf(db), offers, greet: praiseLine(hello), status, level: founder ? FOUNDER_LOCKER_LEVEL : "ask", now: founder || !dest.owner ? undefined : (await lockerDefault(db, dest.owner, "line"))?.level, labels, platinumBadge })];
             })().catch((e) => (console.error("line card", e instanceof Error ? e.message : "error"), [] as LineMessage[]));
             if (extra.length || pubText) {
               bind.last_reply_at = new Date().toISOString();
@@ -558,13 +558,21 @@ async function sameNote(db: D1Database, ids: (string | null)[], what: string): P
 }
 const doneWith = (note: string) => (note ? `done:${note}` : "done");
 
+/** LINE 傳來的檔案預設是「自訂」時，把條件補到這則訊息存好的檔案上（杜杜龍 2026-12-22）。 */
+async function saveLineRule(db: D1Database, owner: string, messageId: string): Promise<void> {
+  const d = await lockerDefault(db, owner, "line");
+  if (d?.level !== "custom" || !d.rule) return;
+  await db.prepare("UPDATE locker_items SET level_rule = ? WHERE owner_sub = ? AND level = 'custom' AND level_rule IS NULL AND (src_ref = ? OR substr(src_ref, 1, ?) = ?)").bind(JSON.stringify(d.rule), owner, messageId, messageId.length + 1, `${messageId}#`).run();
+}
+
 /** 把收件匣裡一則訊息存進儲存櫃。成功回 "done"；暫時拿不到（LINE 還在轉檔、連線失敗）丟出例外讓排程重試；確定不能存回 "skip:原因"。 */
 async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Promise<string> {
   const dest = await destinationOf(env, db, bind);
   if (!dest.owner) return `skip:${coded("E01", dest.reason)}`;
   // 誰看得到（杜杜龍 2026-12-16；2026-12-21 預設改「公開」）：當下就存成預設（LOCKER_LEVEL_DEFAULT＝公開），主人可按回覆下面的按鈕改；創辦人固定「寰宇白金以上」、不用問（永久不可改）。
+  // 2026-12-22 杜杜龍：會員可在儲存櫃設定改「LINE 傳來的檔案」預設；設成「自訂」的條件由 saveLineRule 補上（補上之前只有主人看得到，不會外流）。
   // 2026-12-21 杜杜龍：收到的當下就直接存成「公開」，不再等主人選（不再標 level_pending），訂閱通知照一般檔案只發一次；主人之後仍可在卡片上改。
-  const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { level: LOCKER_LEVEL_DEFAULT };
+  const lv = (await isFounder(db, bind.member_sub).catch(() => false)) ? { level: FOUNDER_LOCKER_LEVEL } : { level: (await lockerDefault(db, dest.owner, "line"))?.level ?? LOCKER_LEVEL_DEFAULT };
   const who = { sub: bind.member_sub, name: (await db.prepare("SELECT name FROM member_profiles WHERE sub = ?").bind(bind.member_sub).first<{ name: string }>())?.name || bind.line_name || "會員" };
   if (row.kind === "text") {
     const urls = extractUrls(row.text);
@@ -655,6 +663,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
       const r = await storeOne(env, db, row, bind);
       if (row.media_ref) await dropHold(env, row.media_ref);
       if (r.startsWith("done")) {
+        await saveLineRule(db, bind.member_sub, row.message_id).catch((e) => console.error("line rule", e instanceof Error ? e.message : "error"));
         await mark("done", r.slice(5));
         done++;
       } else {

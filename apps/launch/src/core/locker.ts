@@ -11,7 +11,7 @@ import { BLOB_KEY_RE, type BlobRow, adoptBlob, blobRow, blobTempDir, dropSpare, 
 import { isFileManager } from "./files-access.ts";
 import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
-import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
+import { lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerDefault, type LockerDefaultKind, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { lookupAfterMeeting, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
@@ -24,7 +24,7 @@ import { realImageType, transformableInput } from "../thumb-store.ts";
 import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 
-export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number };
+export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number; /** 新檔案預設誰看得到（JSON，見 readLockerDefault）。 */ def_line?: string | null; def_upload?: string | null };
 export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
 /** 檔案總管的項目也存在 locker_items（owner_sub＝FM_OWNER，杜杜龍 2026-12-19）：blob_hash 有值＝檔案本體放在底層檔案庫、可能和別的項目共用，刪除時不可以直接刪雲端檔案（見 deleteItems）。 */
 export type FolderRow = { id: string; owner_sub: string; parent_id: string; name: string; slug: string; public?: number; level?: string; level_rule?: string | null };
@@ -401,8 +401,31 @@ export async function lockerUsage(db: D1Database, owner: string): Promise<{ byte
   return { bytes, counts };
 }
 
+/** 讀出存著的「新檔案預設誰看得到」；沒設定或內容不對＝null（杜杜龍 2026-12-22）。 */
+export function readLockerDefault(raw: string | null | undefined): LockerDefault | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { level?: unknown; rule?: unknown };
+    if (!LOCKER_LEVELS.includes(v.level as LockerLevel)) return null;
+    return v.level === "custom" ? { level: "custom", rule: cleanLockerRule(v.rule) } : { level: v.level as LockerLevel };
+  } catch {
+    return null;
+  }
+}
+const DEF_COL: Record<LockerDefaultKind, "def_line" | "def_upload"> = { line: "def_line", upload: "def_upload" };
+/** 會員在儲存櫃設定選的預設；沒設定＝null。創辦人固定權限由呼叫的地方先判斷（core/founder.ts）。 */
+export async function lockerDefault(db: D1Database, owner: string, kind: LockerDefaultKind): Promise<LockerDefault | null> {
+  const r = await db.prepare(`SELECT ${DEF_COL[kind]} AS v FROM lockers WHERE owner_sub = ?`).bind(owner).first<{ v: string | null }>();
+  return readLockerDefault(r?.v);
+}
+export async function saveLockerDefault(db: D1Database, owner: string, kind: LockerDefaultKind, v: LockerDefault | null): Promise<void> {
+  await db.prepare(`UPDATE lockers SET ${DEF_COL[kind]} = ? WHERE owner_sub = ?`).bind(v ? JSON.stringify(v) : null, owner).run();
+}
+
 export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Promise<LockerInfo> {
   const [usage, cfg, rankMap] = await Promise.all([lockerUsage(ctx.db, row.owner_sub), loadConfig(ctx.db), ranks(ctx.db)]);
+  const line = readLockerDefault(row.def_line);
+  const upload = readLockerDefault(row.def_upload);
   return {
     ownerSub: row.owner_sub,
     ownerName: row.owner_name,
@@ -420,6 +443,7 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     counts: usage.counts,
     can: { edit: access.edit, manage: access.manage },
     ...((await isFounder(ctx.db, row.owner_sub).catch(() => false)) ? { fixedLevel: FOUNDER_LOCKER_LEVEL } : {}),
+    ...(access.edit ? { defaults: { ...(line ? { line } : {}), ...(upload ? { upload } : {}) } } : {}),
   };
 }
 

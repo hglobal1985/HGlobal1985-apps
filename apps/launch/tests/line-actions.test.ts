@@ -298,3 +298,21 @@ test("LINE「容量統計」：各類檔案、總容量、剩餘、容量來源�
   assert.match(nextRankCheer("藍寶石", { more: "20GB", after: "61GB" }), /「藍寶石」，.*20GB.*61GB/);
   assert.match(nextRankCheer("鑽石", null), /「鑽石」，.*不限/);
 });
+
+test("儲存櫃設定：新檔案預設誰看得到（LINE、手動上傳各一個；杜杜龍 2026-12-22）", async () => {
+  const { lockerDefault, saveLockerDefault, readLockerDefault } = await import("../src/core/locker.ts");
+  const db = createTestDb();
+  await db.prepare("INSERT INTO lockers (owner_sub, owner_name, slug, link_token, invite_token) VALUES ('m1', '小明', 'm1', 'a', 'b')").run();
+  assert.equal(await lockerDefault(db, "m1", "line"), null, "沒設定");
+  await saveLockerDefault(db, "m1", "line", { level: "team" });
+  await saveLockerDefault(db, "m1", "upload", { level: "custom", rule: { sameCenter: true } });
+  assert.deepEqual(await lockerDefault(db, "m1", "line"), { level: "team" });
+  assert.deepEqual(await lockerDefault(db, "m1", "upload"), { level: "custom", rule: { sameCenter: true } });
+  await saveLockerDefault(db, "m1", "line", null);
+  assert.equal(await lockerDefault(db, "m1", "line"), null);
+  assert.equal(readLockerDefault('{"level":"亂填"}'), null);
+  assert.equal(readLockerDefault("壞掉"), null);
+  // LINE 卡片：設定過才寫出現在是什麼
+  assert.match(JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask", now: "private" })), /現在是「私密」，要改給誰看？/);
+  assert.match(JSON.stringify(savedCard({ undoId: "u1", count: 1, days: 30, offers: [], level: "ask" })), /你要開放給誰看？/);
+});

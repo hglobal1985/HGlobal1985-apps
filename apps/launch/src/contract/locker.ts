@@ -120,6 +120,14 @@ export type LockerItem = {
 };
 export type LockerFolder = { id: string; parentId: string; name: string; /** 這個資料夾（含底下各層）有幾個檔案。 */ count: number; /** 網址名稱（沒自訂＝名稱）。 */ slug: string; /** 完整網址路徑（/album/ 後面的部分；算不出來為 null）。 */ path?: string | null; /** 誰看得到（五種之一）。 */ level: LockerLevel; /** 「聊天檔案」資料夾：固定私密、不能改權限、不能刪除（杜杜龍 2026-12-18）。 */ chat?: boolean; };
 export type LockerMember = { sub: string; name: string; avatar: string };
+/**
+ * 新檔案預設誰看得到（儲存櫃設定，杜杜龍 2026-12-22）：line＝從 LINE 傳來的（沒設定＝公開）；
+ * upload＝在 App 手動上傳檔案、新增連結（沒設定＝每次都問；設定了就直接用、不再問）。創辦人固定寰宇白金以上，不能設定。
+ */
+export const LOCKER_DEFAULT_KINDS = ["line", "upload"] as const;
+export type LockerDefaultKind = (typeof LOCKER_DEFAULT_KINDS)[number];
+export type LockerDefault = { level: LockerLevel; rule?: LockerRule };
+export type LockerDefaults = Partial<Record<LockerDefaultKind, LockerDefault>>;
 export type LockerInfo = {
   ownerSub: string;
   ownerName: string;
@@ -139,6 +147,8 @@ export type LockerInfo = {
   can: { edit: boolean; manage: boolean };
   /** 寰宇創辦人（王儷凱老師）的儲存櫃：新增的檔案一律是這個權限、不問（杜杜龍 2026-12-16 永久，不可誤改）。 */
   fixedLevel?: LockerLevel;
+  /** 新檔案預設誰看得到（可以管理的人才有；杜杜龍 2026-12-22）。 */
+  defaults?: LockerDefaults;
 };
 export type LockerView = { locker: LockerInfo; /** 目前資料夾（null＝儲存櫃最上層）與一路往上的資料夾（由上到下）。 */ folder: LockerFolder | null; crumbs: { id: string; name: string; path?: string | null }[]; folders: LockerFolder[]; items: LockerItem[]; /** 這一層底下所有子資料夾（不論幾層）裡的檔案，新的在前；照片、影片等分類標籤會一起列出（「全部」不列，杜杜龍 2026-12-12）。folderName＝所在的資料夾。 */ deepItems?: (LockerItem & { folderName?: string })[]; /** 這位會員儲存櫃的網址路徑、網址名稱，與「Line儲存櫃」相簿的路徑（/album/ 後面的部分；算不出來為 null）。 */ lockerPath: string | null; /** true＝lockerPath 是會員編號網址（TW9475831/LINE，前面不加 /finder）。 */ byCode?: boolean; lockerSlug: string; rootPath: string | null };
 /** 儲存櫃搜尋（杜杜龍 2026-12-12）：own＝只搜目前這個儲存櫃（預設）；all＝全網站這個人看得到的儲存櫃。 */

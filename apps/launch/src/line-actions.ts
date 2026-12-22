@@ -221,7 +221,7 @@ export function undoWhat(kinds: string[] | undefined, count: number): string {
   return `${n}${set.length === 1 ? (UNDO_KIND[set[0]!] ?? "個檔案") : "個檔案"}`;
 }
 export const CARD_LEVELS: LockerLevel[] = LOCKER_LEVELS.filter((l) => l !== "platinum" && l !== "custom"); // 「自訂」只有網頁／App 可以設定，LINE 不提供（杜杜龍 2026-12-17）
-export function savedCard(o: { undoId: string; count: number; /** 這一批每個檔案的類型（收回按鈕寫「收回2張照片」用）。 */ kinds?: string[]; days: number; offers: Offer[]; greet?: string; status?: string[]; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
+export function savedCard(o: { undoId: string; count: number; /** 這一批每個檔案的類型（收回按鈕寫「收回2張照片」用）。 */ kinds?: string[]; days: number; offers: Offer[]; greet?: string; status?: string[]; /** 會員自己設定的 LINE 預設權限（沒設定＝不給）。 */ now?: LockerLevel; level?: "ask" | LockerLevel; labels?: LevelLabels; platinumBadge?: string | null }): LineMessage {
   const L = o.labels ?? LOCKER_LEVEL_LABEL;
   const body: Record<string, unknown>[] = [];
   if (o.greet) body.push(txt(o.greet, { size: "md", color: "#123B2A" }));
@@ -235,7 +235,8 @@ export function savedCard(o: { undoId: string; count: number; /** 這一批每�
   }
   if (o.level === "ask") {
     sep();
-    body.push(txt("你要開放給誰看？", { size: "md", weight: "bold", color: "#123B2A", margin: "md" }));
+    // 會員在儲存櫃設定改過預設（杜杜龍 2026-12-22）：寫出現在是什麼，不改就不用按。
+    body.push(txt(o.now ? `現在是「${L[o.now].title}」，要改給誰看？` : "你要開放給誰看？", { size: "md", weight: "bold", color: "#123B2A", margin: "md" }));
     // 四個選項強制同一列（杜杜龍 2026-12-16）：圖示在上、名稱在下，名稱太長就換行。
     // 四個按鈕長得完全一樣（杜杜龍 2026-12-16：不框預設、不打勾）；沒按就維持預設「公開」（LOCKER_LEVEL_DEFAULT，杜杜龍 2026-12-21）。
     const tile = (l: LockerLevel) => {

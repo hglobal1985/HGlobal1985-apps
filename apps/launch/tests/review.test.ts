@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { CourseDetail, CourseSummary, Member, MyTasks, Notice, Order, ReviewGroup } from "../src/contract.ts";
+import type { CourseDetail, CourseSummary, Member, MyTasks, ReviewLogItem, Notice, Order, ReviewGroup } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -98,6 +98,11 @@ test("自己的報名：審核人員可以自己審核", async () => {
   const [p] = (await call<Order[]>("POST", "/orders", { token: pres, body: { courseIds: ["share"] } })).data;
   assert.equal((await call("POST", `/admin/orders/${p.id}/review`, { token: pres, body: { action: "paid", paidTwd: p.totalTwd, payMethod: "cash" } })).status, 200, "審核人員可以審核自己");
   assert.equal((await call<unknown[]>("GET", "/notifications", { token: admin })).data.length, 0, "自己按的不通知自己");
+  // 杜杜龍 2026-12-22：處理完不消失，留成紀錄、照審核時間由舊到新；看不到的人是空的。
+  const log = (await call<ReviewLogItem[]>("GET", "/my/review-log", { token: admin })).data;
+  assert.deepEqual(log.map((x) => [x.id, x.result]), [[a.id, "approved"], [p.id, "approved"]]);
+  assert.ok(log.every((x) => x.byName && x.titles.length === 1 && x.at));
+  assert.deepEqual((await call<ReviewLogItem[]>("GET", "/my/review-log", { token: pres })).data.map((x) => x.id).includes(p.id), true);
 });
 
 test("系列：存系列名稱、列出系列；複製這門課建立下一梯（草稿、不帶日期與音檔）", async () => {
