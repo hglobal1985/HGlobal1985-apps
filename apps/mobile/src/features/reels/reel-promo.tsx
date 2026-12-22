@@ -200,7 +200,7 @@ export function ReelPromoPage({ height, topPad, active }: { height: number; topP
             >
               <View style={{ position: "absolute", left: r * 0.36, top: r * 0.26, width: r * 0.5, height: r * 0.24, borderRadius: r * 0.12, backgroundColor: "rgba(255,255,255,0.5)", transform: [{ rotate: "-32deg" }] }} />
               <Ionicons name={f.icon} size={(r * 0.8) / iconScale()} color="#FFFFFF" style={{ marginTop: r * 0.06 }} />
-              <Text {...NO_SCALE} style={{ color: "#FFFFFF", fontWeight: "700", fontSize: r * 0.42, lineHeight: r * 0.54 }}>
+              <Text {...NO_SCALE} style={{ color: "#FFFFFF", fontWeight: "700", fontSize: r * (f.label.length > 3 ? 0.37 : 0.42), lineHeight: r * 0.54 }}>
                 {f.label}
               </Text>
             </Animated.View>
