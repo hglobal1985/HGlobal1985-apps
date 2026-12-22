@@ -383,7 +383,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           </Pressable>
         </FormBlock>
       ) : null}
-      {ytOpen ? <YoutubeImportSheet course={course} onClose={() => setYtOpen(false)} onDone={onClose} /> : null}
+      {ytOpen ? <YoutubeImportSheet course={course} afterBlock={afterBlock} onClose={() => setYtOpen(false)} onDone={onClose} /> : null}
       {/* 外部連結（含類型、App 播放器、時間軸）一欄；新增時一開始就展開，編輯時和其他欄一樣預設收起（杜杜龍 2026-12-10）。 */}
       <FormBlock collapsible defaultOpen={!lesson} title={lesson ? "外部連結" : "或貼上外部連結"}>
       <View style={{ gap: space.xs }}>

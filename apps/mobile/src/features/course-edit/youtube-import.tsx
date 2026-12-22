@@ -7,9 +7,9 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Check, Chips, ErrorView, Field, LoadingView, NoticeBox } from "@/ui";
 import { flashText } from "@/ui/flash-notice";
 import { EditSheet } from "./edit-sheet";
-import { SyncScheduleFields } from "@/features/sync-auto";
+import { BlockPick, SyncScheduleFields } from "@/features/sync-auto";
 
-type Sync = { arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
+type Sync = { /** 新影片放進哪個區塊（空字串＝不放區塊，杜杜龍 2026-12-22）。 */ blockId?: string; blockTitle?: string; arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
 type SyncList = { syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabels: Record<string, string> };
 
 import { TITLE_ONLY, UPLOAD_DATE } from "./youtube-format";
@@ -80,10 +80,11 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW"
  * 匯入 YouTube 播放清單（杜杜龍 2026-11-23，B：「新增教材」面板裡的入口）：貼播放清單網址，立刻把影片匯成這張教材卡的教材，
  * 同時建立一份同步設定——之後清單有新影片，在課程設定「YouTube 播放清單」或「設定 › 同步 YouTube 清單」按「同步」就會補進來。
  */
-export function YoutubeImportSheet({ course, onClose, onDone }: { course: CourseDetail; onClose: () => void; onDone?: () => void }) {
+export function YoutubeImportSheet({ course, afterBlock, onClose, onDone }: { course: CourseDetail; /** 在某個區塊裡按「新增教材」進來：影片（含之後同步的）都放進這個區塊（杜杜龍 2026-12-22）。 */ afterBlock?: string; onClose: () => void; onDone?: () => void }) {
   const { invalidate } = useSession();
   const list = useApi<SyncList>(`/admin/courses/${course.id}/youtube-syncs`);
   const [url, setUrl] = useState("");
+  const [block, setBlock] = useState(afterBlock ?? "");
   const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
   const [include, setInclude] = useState("");
@@ -99,7 +100,7 @@ export function YoutubeImportSheet({ course, onClose, onDone }: { course: Course
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ imported?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days, syncNow: true });
+      const r = await api<{ imported?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, blockId: block, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days, syncNow: true });
       flashText(r.imported ? `已匯入 ${r.imported} 支影片，並加入同步清單` : r.note || "已加入同步清單");
       invalidate();
       onDone?.();
@@ -114,11 +115,12 @@ export function YoutubeImportSheet({ course, onClose, onDone }: { course: Course
     <EditSheet title="匯入 YouTube 播放清單" onClose={onClose} onSave={submit} saveLabel="匯入" dirty={!!url.trim()} busy={busy} error={error}>
       {list.data && !list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法匯入。" /> : null}
       <Field label="YouTube 播放清單網址" value={url} onChange={setUrl} placeholder="https://www.youtube.com/playlist?list=…" />
+      <BlockPick courseId={course.id} value={block} onChange={setBlock} />
       <SyncNamingFields url={url} courseId={course.id} prefix={course.title} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={list.data?.formatHelp} />
       {list.data ? <Chips title="排序規則" label="排序規則" options={Object.entries(list.data.sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} /> : null}
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <SyncScheduleFields auto={auto} setAuto={setAuto} days={days} setDays={setDays} />
-      <AppText variant="caption" tone="muted">匯入的影片會放在這張教材卡的最上面（不開區塊）；已經加過的影片不會重複。這份清單也會出現在「設定 › 同步 YouTube 清單」。</AppText>
+      <AppText variant="caption" tone="muted">{block ? "匯入的影片會放進上面選的區塊，之後自動同步的新影片也一樣" : "匯入的影片會放在這張教材卡的最上面"}；已經加過的影片不會重複。這份清單也會出現在「設定 › 同步 YouTube 清單」。</AppText>
     </EditSheet>
   );
 }
@@ -179,6 +181,7 @@ export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; on
           {list.data.syncs.map((s) => (
             <Card key={s.id} style={{ gap: space.sm }}>
               <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
+              <AppText variant="caption">{`放進：${s.blockTitle ? `「${s.blockTitle}」區塊` : "不放區塊（最前面）"}`}</AppText>
               <AppText variant="caption">{`命名規則：${s.titleFormat}`}</AppText>
               <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>
               <AppText variant="caption" tone="muted">{`上次同步：${when(s.lastSyncedAt)}${s.lastSyncedAt ? `（新增 ${s.lastImported} 支）` : ""}`}</AppText>
@@ -202,6 +205,7 @@ export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; on
 
 function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; help: string; sortLabels: Record<string, string>; onClose: () => void; onDone: () => void }) {
   const [fmt, setFmt] = useState(sync.titleFormat);
+  const [block, setBlock] = useState(sync.blockId ?? "");
   const [strip, setStrip] = useState(sync.stripText ?? "");
   const [include, setInclude] = useState(sync.includeText ?? "");
   const [sortMode, setSortMode] = useState(sync.sortMode);
@@ -216,7 +220,7 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
     setBusy(true);
     setError(null);
     try {
-      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { titleFormat: fmt.trim(), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days });
+      await api("PATCH", `/admin/youtube-syncs/${sync.id}`, { blockId: block, titleFormat: fmt.trim(), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days });
       flashText("已儲存同步規則");
       onDone();
     } catch (e) {
@@ -226,7 +230,9 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
     }
   };
   return (
-    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || sortMode !== sync.sortMode || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || appPlayer !== (sync.appPlayer !== 0) || auto !== (sync.autoSync !== 0) || days !== (sync.syncDays ?? 7) || arabic !== (sync.arabicNum === 1)} busy={busy} error={error}>
+    <EditSheet title="修改同步規則" onClose={onClose} onSave={submit} dirty={fmt.trim() !== sync.titleFormat || block !== (sync.blockId ?? "") || sortMode !== sync.sortMode || strip !== (sync.stripText ?? "") || include !== (sync.includeText ?? "") || appPlayer !== (sync.appPlayer !== 0) || auto !== (sync.autoSync !== 0) || days !== (sync.syncDays ?? 7) || arabic !== (sync.arabicNum === 1)} busy={busy} error={error}>
+      <BlockPick courseId={sync.courseId ?? ""} value={block} onChange={setBlock} />
+      <AppText variant="caption" tone="muted">之後同步進來的新影片會放進這個區塊；已經匯入的不會移動。</AppText>
       <SyncNamingFields url={sync.url} courseId={sync.courseId} format={fmt} setFormat={setFmt} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={help} />
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />

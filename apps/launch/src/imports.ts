@@ -182,6 +182,30 @@ export async function placeIntoYearBlocks(db: D1Database, courseId: string, fres
   return true;
 }
 
+/**
+ * 這份同步有指定區塊（杜杜龍 2026-12-22：在區塊裡按「新增教材」匯入的清單，影片要放進那個區塊）：新影片只在那個區塊裡找位置，其他教材一律不動。
+ * 依日期＝插在區塊裡第一個比它舊的前面；依數字＝插在第一個數字比它大的前面；放最上面＝區塊標題正下方；放最後面＝區塊最後。
+ * 回傳 false＝那個區塊已經不在了（照沒有指定區塊的規則放）。
+ */
+export async function placeInSyncBlock(db: D1Database, courseId: string, blockId: string, mode: SyncSortMode, fresh: { id: string; date: string | null; title: string }[]): Promise<boolean> {
+  const { results } = await db.prepare("SELECT id, kind, is_full, title, event_date FROM lessons WHERE course_id = ? ORDER BY position").bind(courseId).all<{ id: string; kind: string; is_full: number; title: string; event_date: string | null }>();
+  const ids = new Set(fresh.map((f) => f.id));
+  const list = results.filter((r) => !ids.has(r.id) && r.is_full !== 1).map((r) => ({ id: r.id, section: r.kind === "section", date: r.event_date || "", title: r.title }));
+  const head = list.findIndex((e) => e.id === blockId && e.section);
+  if (head < 0) return false;
+  const num = (t: string) => leadNum(t) ?? Number.MAX_SAFE_INTEGER;
+  let top = head + 1;
+  for (const f of [...fresh].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))) {
+    const d = f.date ?? "";
+    let at = mode === "top" ? top++ : head + 1;
+    if (mode !== "top") while (at < list.length && !list[at]!.section && (mode === "bottom" || (mode === "num_asc" ? num(list[at]!.title) <= num(f.title) : !d || list[at]!.date >= d))) at++;
+    list.splice(at, 0, { id: f.id, section: false, date: d, title: f.title });
+  }
+  const order = [...list.map((e) => e.id), ...results.filter((r) => r.is_full === 1).map((r) => r.id)];
+  await db.batch([db.prepare("UPDATE lessons SET position = -position WHERE course_id = ?").bind(courseId), ...order.map((id, i) => db.prepare("UPDATE lessons SET position = ? WHERE id = ?").bind(i + 1, id))]);
+  return true;
+}
+
 /** 新影片放在這張卡教材的最後面（「完整版影片」仍在最後）；其餘順序不動。 */
 async function placeAtEnd(db: D1Database, courseId: string, newIds: string[]): Promise<void> {
   if (!newIds.length) return;
@@ -499,7 +523,7 @@ export async function existingVideoIds(db: D1Database, courseId: string): Promis
  */
 export async function runYoutubeSync(env: Env, syncId: string): Promise<{ imported: number; note: string }> {
   const db = env.DB;
-  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, use_app_player, split_monthly FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ split_monthly: number;  arabic_num: number; include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
+  const sync = await db.prepare("SELECT id, url, playlist_id, course_id, title_prefix, title_format, strip_text, include_text, arabic_num, sort_mode, sort_locked, use_app_player, split_monthly, block_id FROM youtube_syncs WHERE id = ?").bind(syncId).first<{ block_id: string; split_monthly: number;  arabic_num: number; include_text: string; use_app_player: number; strip_text: string; id: string; url: string; playlist_id: string; course_id: string; title_prefix: string; title_format: string; sort_mode: string; sort_locked: number }>();
   if (!sync) return { imported: 0, note: "找不到這個同步設定" };
   const finish = async (out: { imported: number; note: string }) => {
     // 只有「依日期新到舊」且沒有被手動鎖定時，才整張重排（手動排序永遠優先，杜杜龍 2026-11-20）。
@@ -546,7 +570,11 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<{ import
   // 新影片的位置：依排序規則。依日期（預設）：沒鎖定＝finish 時整張重排；已手動排序鎖定＝只把新影片依日期插入、不動其餘。
   // 「放最上面」「放最後面」是使用者明確選的規則，照選的放，其餘順序一律不動。
   const mode = asSortMode(sync.sort_mode);
-  const fresh = items.map((it, i) => ({ id: ids[i]!, date: it.date }));
+  const fresh = items.map((it, i) => ({ id: ids[i]!, date: it.date, title: names[i]! }));
+  if (sync.block_id) {
+    if (await placeInSyncBlock(db, sync.course_id, sync.block_id, mode, fresh)) return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) });
+    lines.unshift("指定的區塊已經刪除，這次放在整張卡裡；請按「修改規則」重新選區塊");
+  }
   if (mode === "date_desc" && (await placeIntoYearBlocks(db, sync.course_id, fresh))) return finishAll({ imported: items.length, note: lines.join("\n").slice(0, 600) }); // 依年份分區塊的卡（杜杜龍 2026-12-13）
   if (mode === "bottom") await placeAtEnd(db, sync.course_id, ids);
   else if (mode === "top") await placeOnTop(db, sync.course_id, ids);
