@@ -27,19 +27,20 @@ export const msgWhy = (m: ChatMsg): MsgMenuWhy => ({
  * 共用模組（杜杜龍 2026-12-18：AI助理、系統、留言、秘書…不論哪一個聊天畫面，長按都是這同一個選單）：
  * 真人聊天室傳 m（自動算哪些不能用）；只能看的聊天畫面用下面的 useReadOnlyMsgMenu。
  */
-export function MsgMenu({ m, why: whyIn, y, onPick, onClose, erase }: { m?: ChatMsg; /** 秘書信箱裡多一個「刪除」（杜杜龍 2026-12-22：重複送出的訊息要能刪、不留痕跡）；其他聊天沒有這個鈕。 */ erase?: boolean; /** 直接指定哪些不能用（沒給 m 時用）。 */ why?: MsgMenuWhy; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
+export function MsgMenu({ m, why: whyIn, y, onPick, onClose, erase }: { m?: ChatMsg; /** 秘書信箱：廣播訊息的「收回」換成「無痕收回廣播訊息」（杜杜龍 2026-12-22）；其他聊天沒有。 */ erase?: boolean; /** 直接指定哪些不能用（沒給 m 時用）。 */ why?: MsgMenuWhy; /** 按住的位置（畫面座標）。 */ y: number; onPick: (a: MsgAction) => void; onClose: () => void }) {
   const { width, height } = useWindowDimensions();
   useBackToClose(onClose);
   const why = { ...(m ? msgWhy(m) : {}), ...whyIn };
-  const items: { a: MsgAction; label: string; icon: IconName; why?: string }[] = [
+  // 秘書信箱裡的廣播（群發）訊息（杜杜龍 2026-12-22）：「收回」換成「無痕收回廣播訊息」（同一格、字很小、按鈕大小不變）；一般訊息沒有這個鈕。
+  const bcErase = !!(erase && m?.bc && m.mine);
+  const items: { a: MsgAction; label: string; icon: IconName; why?: string; small?: boolean }[] = [
     { a: "copy", label: "複製", icon: "copy-outline", why: why.copy },
-    { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: why.recall },
+    bcErase ? { a: "erase", label: "無痕收回廣播訊息", icon: "trash-outline", small: true } : { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: why.recall },
     { a: "reply", label: "回覆", icon: "return-up-back-outline", why: why.reply },
     // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）；只能看的聊天畫面＝系統分享選單。
     { a: "share", label: "分享", icon: shareIconName(), why: why.share },
-    ...(erase ? [{ a: "erase" as const, label: "刪除", icon: "trash-outline" as IconName, why: m && !m.mine ? "只能刪除秘書傳出的訊息" : m?.recalled ? "已收回的訊息不用刪除" : undefined }] : []),
   ];
-  const W = Math.min(width - 24, erase ? 420 : 360);
+  const W = Math.min(width - 24, 360);
   const H = 92;
   const top = y - H - 24 > 60 ? y - H - 24 : Math.min(y + 24, height - H - 20);
   return (
@@ -55,7 +56,7 @@ export function MsgMenu({ m, why: whyIn, y, onPick, onClose, erase }: { m?: Chat
               style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", gap: 8, borderLeftWidth: i ? 1 : 0, borderLeftColor: "#3D3D3D", backgroundColor: pressed && !it.why ? "#3A3A3A" : "transparent", opacity: it.why ? 0.35 : 1 })}
             >
               <Icon name={it.icon} size={28} color="#FFFFFF" />
-              <Text style={{ color: "#FFFFFF", fontSize: 14 }}>{it.label}</Text>
+              <Text numberOfLines={2} style={it.small ? { color: "#FFFFFF", fontSize: 10, lineHeight: 12, textAlign: "center", paddingHorizontal: 2 } : { color: "#FFFFFF", fontSize: 14 }}>{it.label}</Text>
             </Pressable>
           ))}
         </View>

@@ -65,6 +65,8 @@ function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar,
       {shareBtn ? <View style={{ flex: 1, justifyContent: "center", paddingVertical: 6 }}>{shareBtn}</View> : null}
       {/* 多位秘書共用秘書信箱（杜杜龍 2026-12-21）：秘書彼此看得到這則是哪一位傳的；會員那邊後端不給，看不到。 */}
       {m.by ? <Text numberOfLines={1} style={{ fontSize: 11, color: cc.meta, fontWeight: "700", maxWidth: 72 }}>{m.by}</Text> : null}
+      {/* 廣播（群發）訊息標一個小喇叭（杜杜龍 2026-12-22）：只有送出的人看得到（後端只給送出的人 bc）。 */}
+      {m.bc ? <Icon name="megaphone-outline" size={13} color={cc.meta} /> : null}
       {m.mine && read ? <Text style={{ fontSize: 11, color: cc.meta }}>已讀</Text> : null}
       <Text style={{ fontSize: 11, color: cc.meta }}>{clockLabel(m.at)}</Text>
     </View>
@@ -446,17 +448,14 @@ function ChatRoom() {
     // 刪除（秘書信箱，杜杜龍 2026-12-22）：整筆刪掉、不留痕跡（不是收回）。群發的那則＝這次群發從所有收到的人那邊一起刪。刪了救不回來，要打 ok。
     if (a === "erase") {
       const bc = m.bc;
-      const ok = await confirmDanger(
-        bc ? "刪除這次群發" : "刪除這則訊息",
-        bc ? "這則是群發訊息：會從所有收到這次群發的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。" : "這則訊息會從雙方的聊天室完全刪除，對方畫面上看不到、也不會顯示「已收回」。刪了就救不回來。",
-        "刪除",
-      );
+      if (!bc) return;
+      const ok = await confirmDanger("無痕收回廣播訊息", "會從所有收到這次廣播的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。", "無痕收回");
       if (!ok) return;
       try {
-        await api("POST", `${path}/erase${q ? `?${q}` : ""}`, bc ? { bc } : { seqs: [m.seq] });
-        setMsgs((old) => old.filter((x) => (bc ? x.bc !== bc : x.seq !== m.seq)));
+        await api("POST", `${path}/erase${q ? `?${q}` : ""}`, { bc });
+        setMsgs((old) => old.filter((x) => x.bc !== bc));
         if (replyTo?.seq === m.seq) setReplyTo(null);
-        flashText(bc ? "已刪除，其他會員那邊也會在一分鐘內一起刪掉" : "已刪除");
+        flashText("已無痕收回，其他會員那邊也會在一分鐘內一起刪掉");
       } catch (e) {
         flashText((e as Error).message);
       }
