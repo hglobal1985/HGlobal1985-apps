@@ -32,9 +32,9 @@ function colorAt(palette: string[], shine: number[], t: number, i: number, n: nu
  * 寰宇 logo＋大標題（2026-12-21 起放在設定頁最上方與登入面板）：每個字的色彩沿 logo 色系緩慢流動，並週期性掃過一道由左到右的反光；logo 同步呼吸。
  * 只用 Animated，網頁與 iOS／Android 都能跑；沒有位移（不會跳動）。
  */
-export function BrandTitle({ scale = 1, dark, logoSize, gap }: { scale?: number; /** 一律用深色模式的色階（黑底畫面用，例如首頁短影音左上角，杜杜龍 2026-12-22）。 */ dark?: boolean; /** logo（含米白圓底）的直徑；不給就照 scale（首頁短影音用來和下方頭像一樣大）。 */ logoSize?: number; /** logo 和字的間距（首頁短影音用來和下方「頭像→系列名稱」同一個間距，字的左邊切齊）。 */ gap?: number }) {
+export function BrandTitle({ scale = 1, dark, light, logoSize, gap }: { scale?: number; /** 一律用淺色模式的色階（淺色圖案底用，例如短影音的訪客登入頁）。 */ light?: boolean; /** 一律用深色模式的色階（黑底畫面用，例如首頁短影音左上角，杜杜龍 2026-12-22）。 */ dark?: boolean; /** logo（含米白圓底）的直徑；不給就照 scale（首頁短影音用來和下方頭像一樣大）。 */ logoSize?: number; /** logo 和字的間距（首頁短影音用來和下方「頭像→系列名稱」同一個間距，字的左邊切齊）。 */ gap?: number }) {
   const { scheme: sys } = useTheme();
-  const scheme = dark ? "dark" : sys;
+  const scheme = dark ? "dark" : light ? "light" : sys;
   const [fontReady] = useFonts({ [THIN_FONT]: require("../../assets/fonts/NotoSansTC-Thin-brand.ttf") });
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {

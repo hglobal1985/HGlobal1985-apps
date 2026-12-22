@@ -18,6 +18,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, LoadingLadybug, ThumbFallback } from "@/ui";
 import { FLASH_ICON, showFlash } from "@/ui/flash-notice";
 import { SafeImage as Image } from "@/ui/safe-image";
+import { SoftBackdrop, useSoftInfo } from "@/ui/soft-backdrop";
 
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.72)";
@@ -52,6 +53,16 @@ function Page({ height, topPad, children }: { height: number; topPad: number; ch
         </View>
       ) : null}
     </View>
+  );
+}
+/** 四格的圖（杜杜龍 2026-12-22）：一律照原比例完整顯示整張、不裁切，後面襯同一張圖的超級模糊（全站共用的 SoftBackdrop）。 */
+function WholeImage({ uri }: { uri: string }) {
+  const info = useSoftInfo(uri);
+  return (
+    <>
+      <SoftBackdrop uri={uri} info={info} />
+      <Image source={{ uri }} resizeMode="contain" style={StyleSheet.absoluteFill} />
+    </>
   );
 }
 /** 一格的寬度：兩欄並排。 */
@@ -104,9 +115,10 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
                         backgroundColor: "#2a2a2a",
                         alignItems: "center",
                         justifyContent: "center",
+                        overflow: "hidden",
                       }}
                     >
-                      {p.imageUrl ? <Image source={{ uri: resolveUrl(p.imageUrl) }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : p.kind === "list" ? <Ionicons name="list" size={44} color={DIM} /> : <ThumbFallback size={48} />}
+                      {p.imageUrl ? <WholeImage uri={resolveUrl(p.imageUrl)} /> : p.kind === "list" ? <Ionicons name="list" size={44} color={DIM} /> : <ThumbFallback size={48} />}
                     </View>
                     <View style={{ padding: space.sm, gap: 2 }}>
                       {/* 標題區一律固定兩行高（杜杜龍 2026-12-22：不論字數，訂閱鈕位置才會每張一致），超過兩行用…。高度＝實際行高×2（至尊模式字放大時跟著變）。 */}
@@ -193,9 +205,11 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                         width: "100%",
                         height: Math.max(60, Math.min((cellW(w) * 4) / 3, rowH - edmTextH())),
                         backgroundColor: "#2a2a2a",
+                        overflow: "hidden",
                       }}
                     >
-                      <Image source={{ uri: resolveUrl(x.url) }} resizeMode="cover" style={StyleSheet.absoluteFill} />
+                      {/* 活動有自己設定的封面縮圖＝用那張橫式封面；點開看的仍是整張海報。 */}
+                      <WholeImage uri={resolveUrl(x.coverUrl ?? x.url)} />
                       {/* 圖上的綠色「本月課表」標籤已移除（杜杜龍 2026-12-22）：下方文字已經寫「本月課表」。 */}
                     </View>
                     {/* 下方：來自哪個中心（和課表一樣）＋活動名稱。 */}

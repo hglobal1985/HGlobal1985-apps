@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { createPortal } from "react-dom";
 import { useTheme } from "@/theme/theme";
+import { isErrorText } from "@/lib/error-text";
 import { radius, space } from "@/theme/tokens";
 import { dimStyle, hasDimLayer } from "./dim-backdrop";
 import { GradientFrame } from "./gradient-frame";
@@ -33,7 +34,7 @@ export function flashText(text: string): void {
   const m = /^(.{2,14}?)(?:[，,。；;：]|:(?!\d))\s*(.+)$/.exec(text);
   const title = m && text.length > 12 ? m[1]! : text;
   const body = m && text.length > 12 ? m[2] : undefined;
-  const bad = /無法|失敗|錯誤|不能|不正確|過期|已存在|不足|逾時/.test(text);
+  const bad = isErrorText(text) || /無法|失敗|找不到|沒辦法|錯誤|不能|不正確|過期|已存在|不足|逾時/.test(text);
   const hint = /^請|繼續播放|若沒有/.test(text);
   const icon = bad ? (
     <Ionicons name="alert-circle" size={FLASH_ICON - 3} color="#B3261E" />

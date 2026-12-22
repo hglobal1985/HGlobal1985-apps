@@ -68,7 +68,7 @@ export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number
 /** 穿插的四格：為你推薦（課程／系列／清單）。 */
 export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; imageUrl: string | null; href: string; subscribed: boolean };
 /** 穿插的四格：當月中心課表＋三張 EDM。 */
-export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; title: string; href: string | null; date: string | null; /** 這張來自哪個中心（中央的中心名稱；畫面用 centerTitle 顯示）。 */ center: string };
+export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; /** 活動自己設定的橫式封面縮圖（沒設定就沒有；四格優先顯示它，點開仍看 url 整張海報）。 */ coverUrl?: string; title: string; href: string | null; date: string | null; /** 這張來自哪個中心（中央的中心名稱；畫面用 centerTitle 顯示）。 */ center: string };
 
 /** 首頁短影音設定（後台「首頁短影音設定」）＝Line雲端頻道演算法的同一組推薦權重＋短影音專用的幾項。 */
 export type ReelsSettings = SpaceSettings & {

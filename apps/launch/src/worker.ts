@@ -89,11 +89,13 @@ export function createWorker(staticFiles: StaticFiles) {
       setSharedKv(env.SHARED);
       for (const m of batch.messages) {
         m.ack(); // 不自動重來：失敗的原因會留在進度列，由上傳者自己再按一次
-        const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string; id?: number; after?: string; upto?: string };
+        const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string; id?: number; after?: string | number; upto?: string | number; run?: string; n?: number };
         // 秘書群發（杜杜龍 2026-12-18）：一次送 10 分鐘，沒送完就再排一次接著送。
         // 群發（杜杜龍 2026-12-22 新架構）：chat-bc＝預約的時間到了，讓它生效並開始推播；chat-bc-push＝推播其中一頁（最多 100 位）。
         if (b.type === "chat-bc" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.goLive(e.bcDeps(env), b.id!)).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
-        if (b.type === "chat-bc-push" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.pushPage(e.bcDeps(env), { type: "chat-bc-push", id: b.id!, after: b.after ?? "", upto: b.upto ?? "" })).catch((e) => console.error("chat broadcast push", e instanceof Error ? e.message : "error"));
+        if (b.type === "chat-bc-push" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.pushPage(e.bcDeps(env), { type: "chat-bc-push", id: b.id!, after: String(b.after ?? ""), upto: String(b.upto ?? "") })).catch((e) => console.error("chat broadcast push", e instanceof Error ? e.message : "error"));
+        // 收回群發：從一頁會員聊天室裡刪掉（杜杜龍 2026-12-22：收回要馬上從每個人的聊天室消失）
+        if (b.type === "chat-bc-erase" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.erasePage(e.bcDeps(env), { type: "chat-bc-erase", id: b.id!, after: Number(b.after) || 0, upto: Number(b.upto) || 0, run: b.run ?? "", n: b.n ?? 0 })).catch((e) => console.error("chat broadcast erase", e instanceof Error ? e.message : "error"));
         if (b.type === "media-tr") await import("./core/media-tr.ts").then((x) => x.runMediaTr(env, env.DB, 660_000)).catch((e) => console.error("media tr job", e instanceof Error ? e.message : "error")); // 教材逐字稿批次（杜杜龍 2026-12-17）
         if (b.type === "doc-cover") await import("./core/doc-cover.ts").then((x) => x.renderDocCovers(env, { limit: 30, budgetMs: 600_000 })).catch((e) => console.error("doc cover job", e instanceof Error ? e.message : "error")); // 檔案下載：上傳後背景做第一頁封面（杜杜龍 2026-12-19）
         // 課程編輯上傳的教材／附件：上傳完馬上收進「檔案下載」（杜杜龍 2026-12-19「我在課程頁傳了一堆影片附件，檔案下載頁面竟然都沒有出現」）

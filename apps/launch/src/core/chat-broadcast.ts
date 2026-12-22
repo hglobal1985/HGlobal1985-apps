@@ -9,7 +9,8 @@ import { bumpChat, convBetween, deliverBroadcast, eraseMsgs, newCode, openConv, 
  * 舊做法是「一位一位把訊息複製進每個人的對話」：135 人要 5 分鐘，2 萬人要好幾個小時。新做法：
  * 1. **按下發送只記一筆**（chat_broadcasts），不到 1 秒，135 人和 2 萬人一樣快。
  * 2. **會員打開 App 的那一刻**（底部未讀數、聊天首頁都會經過 bcCatchUp），才把他還沒拿到的群發放進他和送的人的對話、未讀數加上去。
- *    每位會員記自己處理到第幾號（chat_people.bc_rev）；發出、修改、收回都會拿到新的流水號（rev），所以修改與收回也是同一套「打開時才處理」。
+ *    每位會員記自己處理到第幾號（chat_people.bc_rev）；發出、修改、收回都會拿到新的流水號（rev）。
+ *    **收回例外：一定要主動、立刻從每一位會員的聊天室刪掉**（dispatchErase，杜杜龍 2026-12-22：舊訊息留在對方聊天室洗版面很不禮貌），「打開時才處理」只是最後一道保險。
  * 3. **手機推播另外同時發**：只發給有開通知的裝置，一頁 100 位丟進背景佇列同時處理（沒有佇列＝測試、本機就當場發）。
  * 4. 全體群發（沒有篩選、用秘書身分）之後才註冊的新會員也看得到（最多補最近 50 則）；有篩選條件或夥伴用自己身分發的，名單在發出當下就固定（chat_bc_to）。
  *
@@ -18,6 +19,8 @@ import { bumpChat, convBetween, deliverBroadcast, eraseMsgs, newCode, openConv, 
  */
 export type Attrs = { rank: string; center: string; system?: string; year?: string; /** 三種身份：business／consumer／non_amway。 */ ident?: string };
 export type BcPerson = { sub: string; name: string; avatar: string };
+/** 收回：把一頁對話（編號 after 之後到 upto）裡的這次群發刪掉。run＝哪一輪；n＝第幾次重試。 */
+export type BcEraseJob = { type: "chat-bc-erase"; id: number; after: number; upto: number; run: string; n: number };
 export type BcPushJob = { type: "chat-bc-push"; id: number; after: string; upto: string };
 export type BcDeps = {
   /** 聊天資料庫。 */
@@ -35,7 +38,7 @@ export type BcDeps = {
   /** 用自己身分群發時不發給的人（寰宇創辦人：只有鑽石以上能主動加他好友，群發也不可繞過；杜杜龍 2026-12-18）。 */
   skip?: () => Promise<Set<string>>;
   /** 把一頁推播丟進背景佇列（同時處理）；沒給＝當場發。 */
-  enqueue?: (job: BcPushJob | { type: "chat-bc"; id: number }, delaySec?: number) => Promise<void>;
+  enqueue?: (job: BcPushJob | BcEraseJob | { type: "chat-bc"; id: number }, delaySec?: number) => Promise<void>;
 };
 
 const clean = (a: unknown): string[] => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim().slice(0, 40)))].slice(0, 50) : []);
@@ -85,8 +88,8 @@ export async function broadcastCount(d: BcDeps, f: ChatBroadcastFilter): Promise
   return all.list.filter((x) => match(f, x.v, x.duties)).length;
 }
 
-type Row = { id: number; body: string; ranks: string; centers: string; systems: string; years: string; duties: string; idents: string; total: number; sent: number; status: string; created_at: string; by_name: string; by_sub: string; sender: string; v: number; state: string; rev: number; parts: string; send_at: string; live_at: string; edited_at: string; read_n: number; push_n: number; all_members: number };
-const COLS = "id, body, ranks, centers, systems, years, duties, idents, total, sent, status, created_at, by_name, by_sub, sender, v, state, rev, parts, send_at, live_at, edited_at, read_n, push_n, all_members";
+type Row = { id: number; body: string; ranks: string; centers: string; systems: string; years: string; duties: string; idents: string; total: number; sent: number; status: string; created_at: string; by_name: string; by_sub: string; sender: string; v: number; state: string; rev: number; parts: string; send_at: string; live_at: string; edited_at: string; read_n: number; push_n: number; all_members: number; sweep_left: number };
+const COLS = "id, body, ranks, centers, systems, years, duties, idents, total, sent, status, created_at, by_name, by_sub, sender, v, state, rev, parts, send_at, live_at, edited_at, read_n, push_n, all_members, sweep_left";
 const arr = (s: string | null | undefined): string[] => {
   try {
     const v = JSON.parse(s || "[]") as unknown;
@@ -103,11 +106,11 @@ const partsOf = (s: string | null | undefined): ChatBroadcastPart[] => {
     return [];
   }
 };
-const toRow = (r: Row): ChatBroadcastRow => ({ id: r.id, body: r.body, ranks: arr(r.ranks), centers: arr(r.centers), systems: arr(r.systems), years: arr(r.years), duties: arr(r.duties), idents: arr(r.idents), total: r.total, sent: r.sent, status: r.status === "done" ? "done" : "running", createdAt: r.created_at, byName: r.by_name, v: r.v, state: r.state === "sched" || r.state === "erased" ? r.state : "live", sendAt: r.send_at, liveAt: r.live_at, editedAt: r.edited_at, readN: r.read_n, pushN: r.push_n, parts: partsOf(r.parts) });
+const toRow = (r: Row): ChatBroadcastRow => ({ id: r.id, body: r.body, ranks: arr(r.ranks), centers: arr(r.centers), systems: arr(r.systems), years: arr(r.years), duties: arr(r.duties), idents: arr(r.idents), total: r.total, sent: r.sent, status: r.status === "done" ? "done" : "running", createdAt: r.created_at, byName: r.by_name, v: r.v, state: r.state === "sched" || r.state === "erased" ? r.state : "live", sendAt: r.send_at, liveAt: r.live_at, editedAt: r.edited_at, readN: r.read_n, pushN: r.push_n, parts: partsOf(r.parts), sweeping: r.state === "erased" && r.sweep_left !== 0 });
 
-/** sender＝空字串：秘書群發的紀錄；會員 sub：這位夥伴自己發的紀錄（各看各的）。收回的不列。 */
+/** sender＝空字串：秘書群發的紀錄；會員 sub：這位夥伴自己發的紀錄（各看各的）。已收回的也列（畫面標「已收回」），按「刪除」後才不列（hidden）。 */
 export async function broadcastInfo(d: BcDeps, sender = ""): Promise<ChatBroadcastInfo> {
-  const [all, list] = await Promise.all([everyone(d), d.chat.prepare(`SELECT ${COLS} FROM chat_broadcasts WHERE sender = ? AND state <> 'erased' ORDER BY id DESC LIMIT 20`).bind(sender).all<Row>()]);
+  const [all, list] = await Promise.all([everyone(d), d.chat.prepare(`SELECT ${COLS} FROM chat_broadcasts WHERE sender = ? AND hidden = 0 ORDER BY id DESC LIMIT 20`).bind(sender).all<Row>()]);
   const ranks: Record<string, number> = {};
   const centers: Record<string, number> = {};
   const systems: Record<string, number> = {};
@@ -227,7 +230,9 @@ export async function pushPage(d: BcDeps, j: BcPushJob): Promise<number> {
 /** 同一台伺服器 10 秒內不重查「目前最大號、最近一個預約的時間」；每位會員處理到第幾號也記在記憶體（沒有新的就完全不碰資料庫）。 */
 let head: { rev: number; due: string; at: number } | null = null;
 const ptr = new Map<string, number>();
-export const clearBcMemo = () => ((head = null), ptr.clear());
+/** 上次有一則放失敗的會員：1 分鐘後才再試（不要每次詢問都重試）。 */
+const retryAt = new Map<string, number>();
+export const clearBcMemo = () => ((head = null), ptr.clear(), retryAt.clear());
 async function headOf(db: D1Database): Promise<{ rev: number; due: string }> {
   if (head && Date.now() - head.at < 10_000) return head;
   const r = await db.prepare("SELECT COALESCE(MAX(rev), 0) AS rev, COALESCE(MIN(CASE WHEN state = 'sched' THEN send_at END), '') AS due FROM chat_broadcasts").first<{ rev: number; due: string }>();
@@ -255,12 +260,14 @@ export async function bcCatchUp(d: BcDeps, sub: string): Promise<boolean> {
   }
   const known = ptr.get(sub);
   if (known != null && known >= h.rev) return false;
+  if ((retryAt.get(sub) ?? 0) > Date.now()) return false;
   const me = await db.prepare("SELECT bc_rev FROM chat_people WHERE sub = ?").bind(sub).first<{ bc_rev: number }>();
   if (!me) return false; // 還沒進聊天名錄（登入後第一次問未讀數就會登記）
   if (me.bc_rev >= h.rev) return ptr.set(sub, me.bc_rev), false;
   const rows = (await db.prepare(`SELECT ${COLS} FROM chat_broadcasts WHERE rev > ? AND state <> 'sched' ORDER BY rev DESC LIMIT ${BC_BACKFILL}`).bind(me.bc_rev).all<Row>()).results.reverse();
   let changed = false;
   let top = me.bc_rev;
+  let failed = 0; // 最早一則失敗的流水號：進度只記到它前面，下次會再補（不可以跳過，否則收回的訊息會永遠留著）
   for (const b of rows) {
     top = Math.max(top, b.rev);
     if (b.by_sub === sub || b.sender === sub) continue; // 發的人自己不收
@@ -275,10 +282,17 @@ export async function bcCatchUp(d: BcDeps, sub: string): Promise<boolean> {
       const mine = b.v >= 2 && (b.all_members ? true : !!(await db.prepare("SELECT 1 AS x FROM chat_bc_to WHERE bc = ? AND sub = ?").bind(b.id, sub).first()));
       if (b.v >= 2 && !mine) continue;
       if (await deliverBroadcast(db, sender, sub, { bc: b.id, msgs: msgsOf(b), at: b.live_at || b.created_at, by: b.by_sub, name: b.by_name, editOnly: b.v < 2 })) changed = true;
+      // 放進去的同時剛好被收回：馬上再刪掉，不留在會員的聊天室。
+      if ((await db.prepare("SELECT state FROM chat_broadcasts WHERE id = ?").bind(b.id).first<{ state: string }>())?.state === "erased") {
+        const conv = await convBetween(db, sender.sub, sub);
+        if (conv) await eraseMsgs(db, sender, conv, { bc: b.id });
+      }
     } catch (e) {
-      console.error("chat bc catch-up", b.id, e instanceof Error ? e.message : "error"); // 一則失敗不影響其他則；下次有新的流水號時不會再回頭補這一則
+failed ||= b.rev; // 一則失敗不影響其他則
+      console.error("chat bc catch-up", b.id, e instanceof Error ? e.message : "error");
     }
   }
+  if (failed) (top = failed - 1), retryAt.set(sub, Date.now() + 60_000);
   await db.prepare("UPDATE chat_people SET bc_rev = ? WHERE sub = ? AND bc_rev < ?").bind(top, sub, top).run();
   ptr.set(sub, top);
   if (changed) await bumpChat(db, [sub]);
@@ -302,11 +316,69 @@ export async function editBroadcast(d: BcDeps, id: number, sender: string, body:
   await d.chat.prepare(`UPDATE chat_broadcasts SET body = ?, edited_at = ?, rev = ${b.state === "sched" ? "rev" : NEXT_REV} WHERE id = ?`).bind(text, iso(), id).run();
   clearBcMemo();
 }
-/** 收回群發（預約中的＝取消預約）：標成已收回，所有人下次打開 App 時從對話裡刪掉；還沒拿到的人就不會再拿到。 */
+/**
+ * 收回群發（預約中的＝取消預約）。已經放進會員聊天室的，**馬上在背景主動從每一個對話刪掉**，不用等會員打開 App；還沒拿到的人就不會再拿到。
+ * 已經收回過的再按一次＝再清一遍（萬一還有殘留），不會出現「找不到」（杜杜龍 2026-12-22 回報：按了刪不掉，還留在對方聊天室）。
+ */
 export async function eraseBroadcast(d: BcDeps, id: number, sender: string): Promise<void> {
-  await ownRow(d, id, sender);
-  await d.chat.prepare(`UPDATE chat_broadcasts SET state = 'erased', rev = ${NEXT_REV} WHERE id = ?`).bind(id).run();
+  const b = await d.chat.prepare("SELECT sender, state, live_at, v FROM chat_broadcasts WHERE id = ?").bind(id).first<{ sender: string; state: string; live_at: string; v: number }>();
+  if (!b || b.sender !== sender) fail(404, "not_found", "找不到這次群發");
+  if (b!.state !== "erased") await d.chat.prepare(`UPDATE chat_broadcasts SET sweep_left = CASE WHEN state = 'sched' THEN 0 ELSE -1 END, state = 'erased', rev = ${NEXT_REV} WHERE id = ? AND state <> 'erased'`).bind(id).run();
   clearBcMemo();
+  if (b!.state === "sched" || (b!.v >= 2 && !b!.live_at)) return; // 預約取消：根本還沒發出去
+  await dispatchErase(d, id);
+}
+/** 開始清理：把發送者的所有對話切成一頁 100 個，每頁丟進背景佇列同時刪（沒有佇列就當場一頁一頁刪）。 */
+export async function dispatchErase(d: BcDeps, id: number): Promise<void> {
+  const b = await d.chat.prepare("SELECT sender FROM chat_broadcasts WHERE id = ? AND state = 'erased'").bind(id).first<{ sender: string }>();
+  if (!b) return;
+  const run = iso();
+  const jobs: BcEraseJob[] = [];
+  let after = 0;
+  for (;;) {
+    const page = (await d.chat.prepare("SELECT conv_id AS c FROM chat_members WHERE sub = ? AND conv_id > ? ORDER BY conv_id LIMIT 1000").bind(b.sender || CHAT_SECRETARY, after).all<{ c: number }>()).results.map((x) => x.c);
+    for (let i = 0; i < page.length; i += PAGE) {
+      const upto = page[Math.min(i + PAGE, page.length) - 1]!;
+      jobs.push({ type: "chat-bc-erase", id, after, upto, run, n: 0 });
+      after = upto;
+    }
+    if (page.length < 1000) break;
+  }
+  await d.chat.prepare("UPDATE chat_broadcasts SET sweep_left = ?, sweep_at = ? WHERE id = ?").bind(jobs.length, run, id).run();
+  if (d.enqueue) {
+    for (let i = 0; i < jobs.length; i += 20) await Promise.all(jobs.slice(i, i + 20).map((j) => d.enqueue!(j).catch((e) => console.error("chat bc erase enqueue", e instanceof Error ? e.message : "error"))));
+  } else for (const j of jobs) await erasePage(d, j);
+}
+/** 清一頁對話。有失敗的 30 秒後重試（最多 3 次），還不行就由排程（每 10 分鐘）整輪重做，直到全部清完。回傳刪了幾則。 */
+export async function erasePage(d: BcDeps, j: BcEraseJob): Promise<number> {
+  const b = await d.chat.prepare("SELECT sender, by_name FROM chat_broadcasts WHERE id = ? AND state = 'erased'").bind(j.id).first<{ sender: string; by_name: string }>();
+  if (!b) return 0;
+  const me: ChatMe = b.sender ? { sub: b.sender, name: b.by_name, avatar: "", centerKey: "", centerLabel: "", rankLabel: "" } : secretaryMe();
+  const convs = (await d.chat.prepare("SELECT conv_id AS c FROM chat_members WHERE sub = ? AND conv_id > ? AND conv_id <= ? ORDER BY conv_id").bind(me.sub, j.after, j.upto).all<{ c: number }>()).results.map((x) => x.c);
+  let n = 0;
+  let bad = 0;
+  for (let i = 0; i < convs.length; i += 6)
+    await Promise.all(
+      convs.slice(i, i + 6).map((c) =>
+        eraseMsgs(d.chat, me, c, { bc: j.id }).then((x) => void (n += x), (e) => {
+          bad++;
+          console.error("chat bc erase", j.id, c, e instanceof Error ? e.message : "error");
+        }),
+      ),
+    );
+  if (!bad) await d.chat.prepare("UPDATE chat_broadcasts SET sweep_left = sweep_left - 1 WHERE id = ? AND sweep_at = ? AND sweep_left > 0").bind(j.id, j.run).run();
+  else if (d.enqueue && j.n < 3) await d.enqueue({ ...j, n: j.n + 1 }, 30).catch(() => undefined);
+  return n;
+}
+/**
+ * 把已收回（或已取消預約）的群發從「最近的群發」刪掉（杜杜龍 2026-12-22：已收回後才能刪除）。只是不再列出來，那一筆仍留在資料庫：
+ * 還沒打開 App 的會員要靠它收回已經拿到的訊息，真的刪掉就收不回了。
+ */
+export async function hideBroadcast(d: BcDeps, id: number, sender: string): Promise<void> {
+  const b = await d.chat.prepare("SELECT sender, state FROM chat_broadcasts WHERE id = ?").bind(id).first<{ sender: string; state: string }>();
+  if (!b || b.sender !== sender) fail(404, "not_found", "找不到這次群發");
+  if (b!.state !== "erased") fail(400, "not_erased", "要先收回，才能從紀錄刪除");
+  await d.chat.prepare("UPDATE chat_broadcasts SET hidden = 1 WHERE id = ?").bind(id).run();
 }
 /**
  * 先傳給自己看（杜杜龍 2026-12-22；只有用秘書身分發的才有）：把同樣的內容用「寰宇總部」的身分傳進發送者本人和總部的對話，
@@ -333,4 +405,7 @@ export async function tickBroadcasts(d: BcDeps): Promise<void> {
     if (wait <= 0) await goLive(d, r.id).catch((e) => console.error("chat bc live", e instanceof Error ? e.message : "error"));
     else if (d.enqueue) await d.enqueue({ type: "chat-bc", id: r.id }, wait).catch(() => undefined);
   }
+  // 收回了但 10 分鐘後還沒清完的：整輪再清一次。
+  const left = await d.chat.prepare("SELECT id FROM chat_broadcasts WHERE state = 'erased' AND sweep_left <> 0 AND sweep_at < ? LIMIT 5").bind(new Date(now - 10 * 60_000).toISOString()).all<{ id: number }>();
+  for (const x of left.results) await dispatchErase(d, x.id).catch((e) => console.error("chat bc sweep", e instanceof Error ? e.message : "error"));
 }

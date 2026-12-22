@@ -43,6 +43,7 @@ import { BrandCover } from "@/ui/brand-cover";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
+import { useOneWheel } from "./reel-wheel";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo } from "./reel-video";
 
@@ -358,6 +359,16 @@ export function ReelsScreen() {
     const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.y / pageH));
     if (i !== active) setActive(i);
   };
+  // 電腦滑鼠滾輪：強制一次一支（杜杜龍 2026-12-22；reel-wheel.ts）。
+  useOneWheel(
+    () => (listRef.current?.getScrollableNode() as HTMLElement | undefined) ?? null,
+    !!pageH && rows.length > 0,
+    (d) => {
+      const to = active + d;
+      if (scrubbing || talk || to < 0 || to >= rows.length) return;
+      listRef.current?.scrollToIndex({ index: to, animated: true });
+    },
+  );
   /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新，同一門課已載入的每一支都一起改）。 */
   const setComments = (courseId: string, n: number) => setList((x) => x.map((y) => (y.item.courseId === courseId && y.item.comments !== n ? { ...y, item: { ...y.item, comments: n } } : y)));
   const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
@@ -466,7 +477,7 @@ export function ReelsScreen() {
             {r.grid === "picks" ? (
               <ReelPicksPage height={pageH} topPad={insets.top} />
             ) : r.grid === "promo" ? (
-              <ReelPromoPage height={pageH} topPad={insets.top} />
+              <ReelPromoPage height={pageH} topPad={insets.top} active={index === active} />
             ) : r.grid === "edm" ? (
               <ReelEdmPage height={pageH} topPad={insets.top} />
             ) : r.item ? (
@@ -508,10 +519,11 @@ export function ReelsScreen() {
       ) : null}
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {/* 最上面一層由黑變透明的漸層（杜杜龍 2026-12-22）：影片上方是白底或亮色時，logo 和「寰宇行動大學」字也永遠清楚。 */}
-      {!talk && pageH ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} /> : null}
+      {/* 訪客登入頁（天空藍底）不壓黑，品牌字改用淺色底的深色色階。 */}
+      {!talk && pageH && cur?.grid !== "promo" ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} /> : null}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
-          <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} gap={INFO_GAP} />
+          <BrandTitle scale={0.62} dark={cur?.grid !== "promo"} light={cur?.grid === "promo"} logoSize={AVATAR_SIZE} gap={INFO_GAP} />
         </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}

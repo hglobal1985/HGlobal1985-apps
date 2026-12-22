@@ -4,6 +4,7 @@ import { StaticRankBadge, capOverlayBadgeWidth } from "@/features/rank-badge";
 import { MemberAvatar } from "@/features/avatar/member-avatar";
 import { useTheme } from "@/theme/theme";
 import { useModeProfile } from "@/lib/app-mode";
+import { centerShort } from "@/features/format";
 import { iconScale } from "@/lib/icon-px";
 import { Icon } from "@/ui";
 
@@ -37,6 +38,12 @@ export function useChatColors() {
   return dark
     ? { dark, room: "#161618", mine: "#9BE38F", mineInk: "#111111", theirs: "#2B2B2E", ink: "#FFFFFF", meta: "#8E8E93", bar: "#1C1C1E", field: "#2C2C2E", hint: "#7C7C80", link: "#7DB4FF", chip: "rgba(255,255,255,0.14)", unreadBar: "rgba(255,255,255,0.2)", card: "#2B2B2E", cardSub: "#A0A0A5" }
     : { dark, room: CHAT_COLOR.room, mine: CHAT_COLOR.mine, mineInk: "#111111", theirs: "#FFFFFF", ink: "#111111", meta: CHAT_COLOR.meta, bar: "#FFFFFF", field: "#F1F3F5", hint: "#9AA0A6", link: "#1155CC", chip: "rgba(0,0,0,0.22)", unreadBar: "rgba(26,48,96,0.42)", card: "#FFFFFF", cardSub: "#6B7280" };
+}
+
+/** 聊天裡每個人的名字一律接中心簡稱（去掉「中心」二個字，杜杜龍 2026-12-22）：「杜杜龍・新竹」；沒有中心就只有名字。 */
+export function personTitle(p: { sub: string; name: string; center?: string }): string {
+  const t = (p.center ?? "").trim();
+  return !t || t === "無" || p.sub.startsWith("@") ? p.name : `${p.name}・${centerShort(t)}`;
 }
 
 /** 圓形頭像；沒有照片顯示名字第一個字。 */

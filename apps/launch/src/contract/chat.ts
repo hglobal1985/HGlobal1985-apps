@@ -79,10 +79,14 @@ export const CHAT_BC_PARTS_MAX = 10;
  * 一次群發的紀錄。v＝1 舊做法（一位一位複製）、2 新做法（只記一筆，會員打開 App 才放進對話）。
  * state：sched 預約中、live 已發出、erased 已收回。readN 已讀人數、pushN 推播送到幾台裝置（只有 v2 有意義）。
  */
-export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; duties: string[]; idents: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string; v: number; state: "sched" | "live" | "erased"; sendAt: string; liveAt: string; editedAt: string; readN: number; pushN: number; parts: ChatBroadcastPart[] };
+export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; duties: string[]; idents: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string; v: number; state: "sched" | "live" | "erased"; sendAt: string; liveAt: string; editedAt: string; readN: number; pushN: number; parts: ChatBroadcastPart[]; /** 已收回，正在從會員的聊天室一個一個清除（還沒清完）。 */ sweeping?: boolean };
 /** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
 /** 誰能群發（聊天首頁右上角的群發圖示；不能用的人圖示灰色，按了顯示 why）。 */
 export type ChatBroadcastAccess = { ok: boolean; asSec: boolean; why: string };
 /** 聊天首頁搜尋結果：一則含有關鍵字的訊息。 */
+/** 搜尋找到的人：convId＝已經有的對話（0＝還沒聊過）。 */
+export type ChatFoundPerson = ChatPerson & { convId: number };
+/** GET /chat/search：hits＝訊息；people＝人；secPeople＝我是秘書時，可以用寰宇總部身分聊天的會員（全部會員都找）。 */
+export type ChatSearch = { hits: ChatSearchHit[]; people: ChatFoundPerson[]; secPeople?: ChatFoundPerson[] };
 export type ChatSearchHit = { convId: number; seq: number; body: string; at: string; peer: ChatPerson };
 export type ChatBroadcastInfo = { /** true＝用「寰宇總部祕書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; /** 各職務人數（null＝這次讀不到職務名單：只有超級管理員讀得到）。 */ duties: Record<string, number> | null; idents: Record<string, number>; list: ChatBroadcastRow[] };

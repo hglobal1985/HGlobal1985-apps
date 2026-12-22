@@ -78,17 +78,17 @@ export async function encryptPayload(p256dh: string, authSecret: string, plainte
 }
 
 export type PushSub = { endpoint: string; p256dh: string; auth: string };
-export type PushMessage = { title: string; body: string; link: string };
+export type PushMessage = { title: string; body: string; link: string; /** 要馬上響（聊天訊息）：手機關著螢幕省電時也立刻送達，不等手機醒來（杜杜龍 2026-12-22）。 */ now?: boolean };
 
 /** 推一則給一個裝置；回傳 "ok"、"gone"（訂閱已失效，要刪除）或 "error"。fetcher 可替換（測試用）。 */
-export async function sendPush(secret: string | undefined, subject: string, sub: PushSub, msg: PushMessage, fetcher: typeof fetch = fetch): Promise<"ok" | "gone" | "error"> {
+export async function sendPush(secret: string | undefined, subject: string, sub: PushSub, { now, ...msg }: PushMessage, fetcher: typeof fetch = fetch): Promise<"ok" | "gone" | "error"> {
   const jwk = vapidJwk(secret);
   if (!jwk) return "error";
   try {
     const body = await encryptPayload(sub.p256dh, sub.auth, enc.encode(JSON.stringify(msg)));
     const res = await fetcher(sub.endpoint, {
       method: "POST",
-      headers: { authorization: await vapidAuth(jwk, sub.endpoint, subject), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "86400", urgency: "normal" },
+      headers: { authorization: await vapidAuth(jwk, sub.endpoint, subject), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "86400", urgency: now ? "high" : "normal" },
       body,
     });
     if (res.status === 404 || res.status === 410) return "gone";

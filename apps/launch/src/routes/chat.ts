@@ -2,10 +2,11 @@
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatBroadcastPart, CHAT_BC_PARTS_MAX, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
+import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatBroadcastPart, CHAT_BC_PARTS_MAX, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSearch, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
+import { newCode, addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, searchPeople, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -29,15 +30,18 @@ async function chatCtx(ctx: Ctx) {
  * 同上，但網址帶 as=sec 時改用「寰宇總部祕書」這個角色的身分（秘書信箱）：只有目前擔任秘書的會員可以，其他人一律擋下。
  * act＝實際要用的身分（一般＝自己）；sec＝是不是用秘書身分。
  */
-/** 寫給這個對象的推播要送給誰（寫給秘書的＝每一位擔任秘書的會員，除了自己）。 */
+/**
+ * 寫給這個對象的推播要送給誰（寫給秘書的＝每一位擔任秘書的會員，除了傳的人自己）。
+ * 寫給一般會員的一律要推，就算收件人和按發送的是同一個真人（用寰宇總部身分傳給自己的帳號；杜杜龍 2026-12-22 回報手機沒響）。
+ */
 async function pushTargets(db: ReturnType<typeof chatDb>, to: string, self = ""): Promise<string[]> {
-  return (to === CHAT_SECRETARY ? (await secretariesOf(db)).map((x) => x.sub) : [to]).filter((x) => x && x !== self);
+  return to === CHAT_SECRETARY ? (await secretariesOf(db)).map((x) => x.sub).filter((x) => x && x !== self) : [to].filter(Boolean);
 }
 /** 推播給一位會員（寫給秘書的＝推給所有擔任秘書的會員）；沒有開通知的裝置就沒有。 */
 async function pushTo(ctx: Ctx, db: ReturnType<typeof chatDb>, to: string, title: string, body: string, link = "/notices"): Promise<void> {
   for (const target of await pushTargets(db, to)) {
     const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
-    for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
+    for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link, now: true })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
   }
 }
 /** 對方的獎銜徽章圖（角色、訪客、查不到就沒有）。 */
@@ -53,8 +57,8 @@ async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url
 }
 /** 聊天裡每個頭像右上角的獎銜獎章圖（杜杜龍 2026-12-18：比照留言板）：用看的人自己選的獎章樣式，一次查好整批。 */
 /** 一批人的獎銜（每 100 位問一次會員中心，同時問）。 */
-async function rankOfMany(ctx: Ctx, subs: string[]): Promise<Map<string, { rank?: string }>> {
-  const out = new Map<string, { rank?: string }>();
+async function rankOfMany(ctx: Ctx, subs: string[]): Promise<Map<string, { rank?: string; center?: string }>> {
+  const out = new Map<string, { rank?: string; center?: string }>();
   const parts: string[][] = [];
   for (let i = 0; i < subs.length && i < 1000; i += 100) parts.push(subs.slice(i, i + 100));
   const got = await Promise.all(parts.map((p) => lookupRankCenter(ctx.env.CENTRAL_SERVICE_SECRET, p).catch(() => undefined)));
@@ -85,14 +89,22 @@ async function withBadges(ctx: Ctx, people: (ChatPerson | undefined | null)[]): 
   if (on) for (const p of list) p.push = on.has(p.sub);
   const s = ctx.session;
   if (!s || s.kind !== "central") return;
-  // 聊天名錄多半沒有存獎銜（只有本人登入時才記），所以一律向會員中心即時查（一次最多 100 位，有短暫快取；不存進資料庫）。
+  // 聊天名錄多半沒有存獎銜、中心（只有本人登入時才記），所以一律向會員中心即時查（一次最多 100 位，有短暫快取；不存進資料庫）。
   // 2026-12-18 杜杜龍回報名單頭像都沒有獎章：原本只看名錄裡的獎銜，幾乎都是空的。
-  const [f, attrs] = await Promise.all([viewerBadgeLookup(s.token, s.sub).catch(() => null), rankOfMany(ctx, [...new Set(list.map((p) => p.sub))])]);
-  if (!f) return;
+  // 2026-12-22：名字後面要接中心簡稱（畫面上去掉「中心」二個字），中心也用這裡查到的；沒填本名但綁定過上台者的，用上台者名字。
+  const noName = [...new Set(list.filter((p) => !p.name || p.name === NO_LEGAL_NAME).map((p) => p.sub))];
+  const [f, attrs, linked] = await Promise.all([
+    viewerBadgeLookup(s.token, s.sub).catch(() => null),
+    rankOfMany(ctx, [...new Set(list.map((p) => p.sub))]),
+    noName.length ? ctx.db.prepare("SELECT member_sub AS s, sharer_name AS n FROM sharer_links WHERE member_sub IN (SELECT value FROM json_each(?))").bind(JSON.stringify(noName)).all<{ s: string; n: string }>().then((r) => new Map(r.results.map((x) => [x.s, x.n])), () => new Map<string, string>()) : new Map<string, string>(),
+  ]);
   for (const p of list) {
-    const label = attrs.get(p.sub)?.rank || p.rankLabel;
-    if (!label) continue;
-    const b = f(null, label);
+    const a = attrs.get(p.sub);
+    const center = a?.center || p.center;
+    p.center = center === "無" ? "" : center;
+    if (!p.name || p.name === NO_LEGAL_NAME) p.name = linked.get(p.sub) || NO_LEGAL_NAME;
+    const label = a?.rank || p.rankLabel;
+    const b = label && f ? f(null, label) : null;
     if (b?.url) p.badge = { url: b.url, art: badgeArtOf(b) };
   }
 }
@@ -311,14 +323,9 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (!sec && (await (await import("../core/chat-amg-centers.ts")).amgFirst(ctx.db, act.centerLabel))) home.amgFirst = true;
       // 我就是秘書：最上面那一列換成「秘書信箱」（所有會員寫給秘書的訊息），不是自己和自己聊。
       if (!sec && home.secretary && isSecPerson) {
-        // 自己身為會員和秘書的那個對話被藏起來了（杜杜龍 2026-12-22 回報「一直有未讀 3、找不到在哪」：秘書群發也寄給了自己）：
-        // 那裡的未讀一律當作已讀，不算進「全部」和底部聊天的數字。
-        const hidden = home.secretary.unread;
-        if (hidden > 0) {
-          await db.prepare(`UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND peer_sub = '${CHAT_SECRETARY}'`).bind(act.sub).run();
-          home.unread.all = Math.max(0, home.unread.all - hidden);
-        }
-        delete home.secretary;
+        // 自己身為會員收到的寰宇總部訊息：聊過就照常列一列（杜杜龍 2026-12-22：用總部身分傳給自己的帳號，手機上要看得到、點得開；
+        // 以前整列藏起來，未讀數卻還在，變成「一直有未讀 3、找不到在哪」）。從來沒聊過才不列。
+        if (!home.secretary.lastAt) delete home.secretary;
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }
       await withBadges(ctx, home.convs.map((x) => x.peer));
@@ -391,6 +398,11 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (!sec && peer === CHAT_SECRETARY && (await isSecretary(db, s.sub))) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
       // 從群發的推播點進來：對話可能還沒建立，先把還沒拿到的群發放進去（夥伴用自己身分發的，不是好友也打得開）。
       if (!sec && !s.viewAs) await bcSync(ctx, s.sub);
+      // 用寰宇總部身分找還沒進過聊天的會員（搜尋名字找到的）：先放進聊天名錄才建立得了對話。
+      if (sec && peer && !peer.startsWith("@") && !(await personFor(db, act, peer))) {
+        const p = await knownMember(ctx.db, ctx.env.CENTRAL_SERVICE_SECRET, peer, db);
+        if (p) await db.prepare("INSERT OR IGNORE INTO chat_people (sub, name, avatar, code, seen_at) VALUES (?, ?, ?, ?, '')").bind(peer, p.name, p.avatar, newCode()).run();
+      }
       return { convId: await openConv(db, act, peer, sec ? undefined : await liveOf(ctx, db, act)) };
     },
   ],
@@ -406,7 +418,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       // 第一次打開：上方工具列「對方名字＋獎銜徽章圖」（杜杜龍 2026-12-18）。獎銜向中央查（記憶體 10 分鐘），徽章用看的人自己選的樣式。
       const first = !sp.has("before") && !sp.has("after") && !sp.has("from");
       const badge = first ? await peerBadge(ctx, room.peer.sub, room.peer.rankLabel).catch(() => null) : null;
-      if (first && !room.peer.sub.startsWith("@")) room.peer.push = (await pushOnMany(ctx, [room.peer.sub]).catch(() => new Set<string>())).has(room.peer.sub);
+      if (first) await withBadges(ctx, [room.peer]);
       return { ...room, msgs: await withFiles(ctx, room.msgs, { db, me: act }), ...(badge ? { peerBadge: badge } : {}) };
     },
   ],
@@ -424,9 +436,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
     /^\/chat\/search$/,
-    async (ctx) => {
-      const { db, me } = await chatCtx(ctx);
-      return { hits: await searchMyMsgs(db, me, ctx.url.searchParams.get("q") ?? "") };
+    async (ctx): Promise<ChatSearch> => {
+      const { db, act, sec, s } = await chatAs(ctx);
+      const q = (ctx.url.searchParams.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 50);
+      if (!q) return { hits: [], people: [] };
+      // 秘書（寰宇總部）可以找任何會員：聊天名錄＋全部已註冊會員。在自己的聊天首頁搜尋時，秘書也另外列出這一份。
+      const secSearch = async () => searchPeople(db, secretaryMe(), q, undefined, (await ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE sub NOT LIKE '@%' AND sub NOT LIKE 'demo-%' AND instr(lower(name), lower(?)) > 0 LIMIT 200").bind(q).all<{ sub: string; name: string; avatar: string }>()).results);
+      const isSec = sec || (!s.viewAs && (await isSecretary(db, s.sub)));
+      const [hits, people, secPeople] = await Promise.all([searchMyMsgs(db, act, q), sec ? secSearch() : liveOf(ctx, db, act).then((live) => searchPeople(db, act, q, live)), !sec && isSec ? secSearch() : undefined]);
+      await withBadges(ctx, [...hits.map((h) => h.peer), ...people, ...(secPeople ?? [])]);
+      return { hits, people, ...(secPeople ? { secPeople } : {}) };
     },
   ],
   [
@@ -470,7 +489,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const [msg] = await withFiles(ctx, [sent.msg], { db, me: act });
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
       const push = (async () => {
-        const payload = { title: to === CHAT_SECRETARY ? `${me.name}（寫給${CHAT_SECRETARY_NAME}）` : act.name, body: chatPreview(msg!.kind, msg!.body).slice(0, 120), link: `/chat/${id}${to === CHAT_SECRETARY ? "?as=sec" : ""}` };
+        const payload = { title: to === CHAT_SECRETARY ? `${me.name}（寫給${CHAT_SECRETARY_NAME}）` : act.name, body: chatPreview(msg!.kind, msg!.body).slice(0, 120), link: `/chat/${id}${to === CHAT_SECRETARY ? "?as=sec" : ""}`, now: true };
         for (const target of await pushTargets(db, to, s.sub)) {
           const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
           for (const d of results) if ((await sendPush(ctx.env, d, payload)) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
@@ -757,6 +776,17 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (isPreview(ctx)) fail(400, "preview", BC_PREVIEW_OFF);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
       await m.eraseBroadcast(e.bcDeps(ctx.env), Number(id), sender);
+      return { ok: true };
+    },
+  ],
+  // 已收回的群發從紀錄刪掉（只是不再列出來）。
+  [
+    "POST",
+    /^\/chat\/broadcast\/(\d+)\/hide$/,
+    async (ctx, [id]) => {
+      const { sender } = await secHolder(ctx);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      await m.hideBroadcast(e.bcDeps(ctx.env), Number(id), sender);
       return { ok: true };
     },
   ],

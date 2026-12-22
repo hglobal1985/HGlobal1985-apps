@@ -2,8 +2,9 @@
  * 聊天的資料存取（杜杜龍 2026-12-18）。資料庫是獨立的 learn-chat（env.CHAT），規則見 docs/rules/chat.md。
  * 速度原則：清單讀 chat_members 的一頁（未讀數、最後一則都記在那一列）、聊天室讀 chat_msgs 的一頁；任何查詢都不可以掃整個對話的歷史。
  */
-import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatReply, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
-import type { D1Database, Env } from "../d1.ts";
+import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFoundPerson, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatReply, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
+import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
+import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { fail } from "./base.ts";
 import type { RoomMsgRow } from "./chat-room-core.ts";
 import { ROOM_UNINIT } from "./chat-room-core.ts";
@@ -122,7 +123,7 @@ const liveRelOf = (live: ChatLive): LiveRel => {
   return m;
 };
 const relOf = (r: PersonRow, myCenter: string, lr?: LiveRel) => (r.is_friend ? CHAT_REL.friend : 0) | (myCenter && r.center_key === myCenter ? CHAT_REL.center : 0) | (r.link_rel ?? 0) | (lr?.get(r.sub) ?? 0);
-const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => ({ sub: r.sub, name: r.name || "會員", avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: relOf(r, myCenter, lr), ...(r.friend_at ? { friendAt: r.friend_at } : {}) });
+const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => ({ sub: r.sub, name: r.name || NO_LEGAL_NAME, avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: relOf(r, myCenter, lr), ...(r.friend_at ? { friendAt: r.friend_at } : {}) });
 
 /** 某個人對我來說是誰（名字、頭像、關係）。名錄裡沒有這個人回 null。 */
 export async function personFor(db: D1Database, me: ChatMe, sub: string): Promise<ChatPerson | null> {
@@ -344,6 +345,30 @@ export async function seqOnDate(db: D1Database, me: ChatMe, convId: number, ymd:
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) fail(400, "bad_request", "日期格式不對");
   return roomOp<number | null>(db, convId, "date", { sub: me.sub, from: new Date(`${ymd}T00:00:00+08:00`).toISOString() });
 }
+const likeName = (q: string) => `%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+/**
+ * 用名字找人（杜杜龍 2026-12-22 回報：搜尋「測試」只出現一個人）：找的是資料庫裡所有「跟我有關係的人」——聊過的、好友、同中心、上線、下線，
+ * 不是只找畫面上已經載入的那一頁。所有對話都算（convId＝已經有對話的編號；沒有＝0，點了才建立）。最多 200 位。
+ * 秘書身分（寰宇總部可以找任何會員）：全部會員都找，extra＝會員名冊（主資料庫）裡名字符合的人，聊天名錄裡沒有的也補上。
+ */
+export async function searchPeople(db: D1Database, me: ChatMe, q: string, live: ChatLive = NO_LIVE, extra: { sub: string; name: string; avatar: string }[] = []): Promise<ChatFoundPerson[]> {
+  const k = cleanQ(q);
+  if (!k) return [];
+  const lr = liveRelOf(live);
+  const all = me.sub === CHAT_SECRETARY;
+  const { results } = await db
+    .prepare(`SELECT p.sub, p.name, p.avatar, p.center_key, p.center_label, p.rank_label, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel, m.conv_id, m.last_at
+      FROM chat_people p LEFT JOIN chat_friends f ON f.sub = ?1 AND f.friend_sub = p.sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub LEFT JOIN chat_members m ON m.sub = ?1 AND m.peer_sub = p.sub
+      WHERE p.name LIKE ?2 ESCAPE '\\' AND p.sub <> ?1 AND p.sub NOT LIKE '@%'
+      ${all ? "" : "AND (f.friend_sub IS NOT NULL OR (?3 <> '' AND p.center_key = ?3) OR COALESCE(l.rel, 0) <> 0 OR COALESCE(m.last_at, '') <> '' OR p.sub IN (SELECT value FROM json_each(?4)))"}
+      ORDER BY COALESCE(m.last_at, '') DESC, p.name LIMIT 200`)
+    .bind(...(all ? [me.sub, likeName(k)] : [me.sub, likeName(k), me.centerKey, JSON.stringify([...lr.keys()])]))
+    .all<PersonRow & { conv_id: number | null; last_at: string | null }>();
+  const out: ChatFoundPerson[] = results.map((r) => ({ ...toPerson(r, me.centerKey, lr), convId: r.conv_id ?? 0 }));
+  const have = new Set(out.map((p) => p.sub));
+  for (const x of extra) if (!have.has(x.sub) && x.sub !== me.sub) out.push({ sub: x.sub, name: x.name, avatarUrl: x.avatar || null, center: "", rankLabel: "", rel: 0, convId: 0 });
+  return out.slice(0, 200);
+}
 /**
  * 聊天首頁搜尋：我所有對話裡含有關鍵字的文字訊息（新的在前，最多 100 則）。
  * 訊息分散在各房間：只問最近有往來的 200 個對話，一次問 10 間；某一間暫時問不到就略過，不讓整個搜尋失敗。
@@ -459,19 +484,20 @@ export async function recallMsg(db: D1Database, me: ChatMe, convId: number, seq:
 
 /**
  * 刪除訊息（杜杜龍 2026-12-22：秘書不小心重複送出，要能刪、不留痕跡，不是收回）。只能刪自己（或秘書角色）傳的。
- * 整筆從房間刪掉；清單預覽改成剩下的最後一則，對方還沒讀的未讀數一起扣掉。回傳刪了幾則。
+ * 整筆從房間刪掉；清單預覽改成剩下的最後一則（一則都不剩＝這個對話不再列在清單），對方還沒讀的未讀數一起扣掉。回傳刪了幾則。
  */
 export async function eraseMsgs(db: D1Database, me: ChatMe, convId: number, o: { seqs?: number[]; bc?: number }): Promise<number> {
   const r = await roomOp<{ erased: number[]; peer: string; last: RoomMsgRow | null; wasLast: boolean; peerRead?: number }>(db, convId, "erase", { sub: me.sub, seqs: o.seqs, bc: o.bc });
   if (!r.erased.length) return 0;
   const unseen = r.erased.filter((x) => x > (r.peerRead ?? 0)).length;
-  const jobs = [];
+  const jobs: D1PreparedStatement[] = [];
   if (unseen) jobs.push(db.prepare("UPDATE chat_members SET unread = MAX(0, unread - ?) WHERE sub = ? AND conv_id = ?").bind(unseen, r.peer, convId));
   if (r.wasLast) {
     const t = r.last ? (metaOf(r.last.meta).recalled ? "已收回訊息" : chatPreview(r.last.kind as ChatMsgKind, r.last.body)) : "";
-    for (const sub of [me.sub, r.peer]) jobs.push(db.prepare("UPDATE chat_members SET last_text = ?, last_at = COALESCE(?, last_at), last_mine = ? WHERE sub = ? AND conv_id = ?").bind(t, r.last?.at ?? null, r.last ? Number(r.last.by_sub === sub) : 0, sub, convId));
+    for (const sub of [me.sub, r.peer]) jobs.push(db.prepare("UPDATE chat_members SET last_text = ?, last_at = ?, last_mine = ? WHERE sub = ? AND conv_id = ?").bind(t, r.last?.at ?? "", r.last ? Number(r.last.by_sub === sub) : 0, sub, convId));
   }
-  if (jobs.length) await db.batch(jobs);
+  // 訊息已經從房間刪掉了：清單一定要跟著改，資料庫剛好忙就再試一次（不然預覽會留著已刪的文字）。
+  if (jobs.length) await db.batch(jobs).catch(() => db.batch(jobs));
   await bumpChat(db, [me.sub, r.peer]);
   return r.erased.length;
 }
