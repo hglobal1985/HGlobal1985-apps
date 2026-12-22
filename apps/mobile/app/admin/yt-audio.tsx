@@ -84,10 +84,12 @@ export default function YtAudioScreen() {
   const [testId, setTestId] = useState<string>(YT_PROVIDERS[0]!.id);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState<YtAudioTest | null>(null);
+  const [rawOpen, setRawOpen] = useState(false); // 測試成功時，對方回傳的英文內容先收起來（杜杜龍 2026-12-22：成功卻以為是錯誤訊息）
   const [openLog, setOpenLog] = useState<number | null>(null);
   const test = async () => {
     setTesting(true);
     setResult(null);
+    setRawOpen(false);
     setMsg(null);
     try {
       setResult(await api<YtAudioTest>("POST", "/admin/yt-audio/test", { url: url.trim(), provider: testId }));
@@ -187,6 +189,11 @@ export default function YtAudioScreen() {
           <AppText tone="muted">照目前的設定：最久會等對方大約 {waitTotal} 秒（{Math.ceil(waitTotal / 60)} 分鐘左右），等待時畫面會顯示瓢蟲動畫。</AppText>
         </Card>
       </Section>
+      <Section title="第 2 款的參數">
+        <Card>
+          <NoticeBox text="這款 API 只有一個參數：影片網址（url），系統會自動帶入，所以沒有欄位可以設定。聲音格式固定是 MP3，對方沒有提供 M4A 或音質的選項。" />
+        </Card>
+      </Section>
       <Section title="測試">
         <Card>
           <AppText variant="caption" tone="muted">貼一個 YouTube 影片網址，看對方現在回什麼。只測「拿不拿得到聲音檔」，不會存檔、也不會轉逐字稿；成功的話和正式使用一樣會扣額度（半小時內的影片 1 點），建議用短影片測。測試成功時，如果那一款正在休息，會馬上恢復接力。用的是已經儲存的設定（上面改了要先按儲存）。</AppText>
@@ -195,7 +202,9 @@ export default function YtAudioScreen() {
           <Button label={testing ? "測試中，最多等幾分鐘…" : "開始測試"} icon="flask-outline" loading={testing} disabled={testing || !url.trim() || !st.data?.keySet} onPress={() => void test()} fullWidth />
           {result ? (
             <View style={{ gap: space.sm }}>
-              <NoticeBox tone={result.ok ? "success" : "danger"} text={result.message} />
+              <NoticeBox tone={result.ok ? "success" : "danger"} text={result.ok ? "測試成功：這一款可以正常使用，聲音檔也下載得到。" : result.message} />
+              {result.ok ? <Button variant="secondary" label={rawOpen ? "收起技術內容" : "看技術內容"} icon={rawOpen ? "chevron-up" : "chevron-down"} onPress={() => setRawOpen(!rawOpen)} /> : null}
+              {!result.ok || rawOpen ? <>
               <AppText>花了 {(result.ms / 1000).toFixed(1)} 秒；對方回應代碼 {result.status || "（沒有回應）"}（200＝正常、429＝額度用完、401／403＝金鑰有問題）</AppText>
               {result.linkHost ? <AppText>聲音檔放在：{result.linkHost}</AppText> : null}
               {result.download ? <AppText>試著下載的結果：{result.download}（200＝下載得到；404＝被對方擋下，第 1 款請檢查上面的 RapidAPI 使用者名稱）</AppText> : null}
@@ -205,6 +214,7 @@ export default function YtAudioScreen() {
                   <AppText selectable variant="caption" style={{ backgroundColor: c.surfaceMuted, padding: space.sm, borderRadius: radius.md }}>{result.raw}</AppText>
                 </>
               ) : null}
+              </> : null}
             </View>
           ) : null}
         </Card>
