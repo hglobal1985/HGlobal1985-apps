@@ -67,8 +67,8 @@ export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number
 
 /** 穿插的四格：為你推薦（課程／系列／清單）。 */
 export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; imageUrl: string | null; href: string; subscribed: boolean };
-/** 穿插的四格：當月中心課表＋三張 EDM。 */
-export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; /** 活動自己設定的橫式封面縮圖（沒設定就沒有；四格優先顯示它，點開仍看 url 整張海報）。 */ coverUrl?: string; title: string; href: string | null; date: string | null; /** 這張來自哪個中心（中央的中心名稱；畫面用 centerTitle 顯示）。 */ center: string };
+/** 穿插的四格：當月課表（隨機兩個中心，同一格上下並排）＋三張 EDM。 */
+export type ReelEdmCard = { kind: "schedule" | "edm"; key: string; url: string; /** 活動自己設定的封面縮圖：只有海報不是直式時才給（杜杜龍 2026-12-22：有直式的圖就優先用直式）；點開仍看 url 整張海報。 */ coverUrl?: string; /** 課表那一格的第二張（另一個中心的本月課表，上下並排放在同一格；杜杜龍 2026-12-22）。 */ also?: Omit<ReelEdmCard, "also">; title: string; href: string | null; date: string | null; /** 這張來自哪個中心（中央的中心名稱；畫面用 centerTitle 顯示）。 */ center: string };
 
 /** 首頁短影音設定（後台「首頁短影音設定」）＝Line雲端頻道演算法的同一組推薦權重＋短影音專用的幾項。 */
 export type ReelsSettings = SpaceSettings & {
@@ -107,7 +107,7 @@ export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; labe
   { key: "picksEvery", group: "穿插頁出現頻率", label: "每滑幾支出現一頁「為你推薦」", hint: "數字越小出現越頻繁。例：16＝每滑 16 支插一頁（推薦的系列、課程、清單四格）；0＝不出現。兩種剛好同一個位置時，課表與 EDM 先、為你推薦往後挪一支。", unit: "支", min: 0, max: 100 },
   { key: "edmMonthsBack", group: "課表與 EDM 出現條件", label: "EDM 活動月份：從幾個月前開始", hint: "以活動日期（課程活動結束日；沒有就用 EDM 自己的日期）判斷。0＝本月 1 號起；1＝上個月起；2＝前兩個月起。每個月自動往後推，不必每月回來改。", unit: "個月前", min: 0, max: 24 },
   { key: "edmMonthsAhead", group: "課表與 EDM 出現條件", label: "EDM 活動月份：到幾個月後為止", hint: "0＝只到本月底；1＝到下個月底；99＝以後的都可以。", unit: "個月後", min: 0, max: 99 },
-  { key: "edmUndated", group: "課表與 EDM 出現條件", label: "沒有活動日期的 EDM 也出現", hint: "1＝要；0＝不要（只放有日期、而且在上面月份範圍內的）。課表固定放本月課表（使用者所屬中心優先）。", unit: "", min: 0, max: 1 },
+  { key: "edmUndated", group: "課表與 EDM 出現條件", label: "沒有活動日期的 EDM 也出現", hint: "1＝要；0＝不要（只放有日期、而且在上面月份範圍內的）。課表固定放本月課表：隨機兩個中心各一張，上下並排。", unit: "", min: 0, max: 1 },
   { key: "guestPromoEvery", group: "短影音", label: "訪客每滑幾支出現登入介紹頁", hint: "沒登入的訪客每滑這麼多支，插一張「登入註冊的好處」介紹頁（可以照常滑走；會員不會看到）；0＝不顯示。", unit: "支", min: 0, max: 100 },
   { key: "mixWindow", group: "不重複", label: "不重複的範圍", hint: "在連續這麼多支之內，檢查下面兩項（同一門課、同一個系列不可以太多）。", unit: "支", min: 2, max: 50 },
   { key: "maxSameCourse", group: "不重複", label: "範圍內同一門課最多幾支", hint: "例：範圍 10 支、這裡 1＝同一門課 10 支內最多出現 1 支。教材特別多的課程不會一直出現。", unit: "支", min: 1, max: 10 },
