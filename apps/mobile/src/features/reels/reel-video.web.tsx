@@ -26,6 +26,8 @@ type Props = {
   /** 播放位置：這一段播到第幾秒、這一段共幾秒、影片本身的秒數（字幕用）。 */
   onProgress?: (sec: number, len: number, abs: number) => void;
   onPlaying?: () => void;
+  /** 有聲播放被瀏覽器擋下、改成靜音播時通知外面（顯示「點一下開聲音」）。 */
+  onSoundBlocked?: () => void;
 };
 
 export function ReelVideo(p: Props) {
@@ -158,18 +160,22 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
   });
 }
 
-function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying }: Props & { src: string }) {
+function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef(active);
   const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
   /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
   const shift = useRef(clipped ? start : 0);
-  const cbs = useRef({ onProgress, onPlaying });
-  cbs.current = { onProgress, onPlaying };
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked };
   const play = (v: HTMLVideoElement) => {
     v.muted = muted;
-    // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），使用者點一下畫面就能打開聲音。
-    void v.play().catch(() => ((v.muted = true), v.play().catch(() => undefined)));
+    // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），外面顯示「點一下開聲音」。
+    void v.play().catch(() => {
+      if (!v.muted) cbs.current.onSoundBlocked?.();
+      v.muted = true;
+      return v.play().catch(() => undefined);
+    });
   };
   useEffect(() => {
     const v = ref.current;

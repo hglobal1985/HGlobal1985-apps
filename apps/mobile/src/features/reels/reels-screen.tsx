@@ -3,7 +3,7 @@
  * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
  *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
  * - 每支＝某堂課程影片中間隨機截一段（預設 60 秒，後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
- * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）；第一支一定靜音開始；打開過聲音後，後面每支都有聲音。
+ * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）。每次進來預設有聲音；瀏覽器不准時先靜音播＋「點一下開聲音」（見 soundBlocked）。
  * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
  * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
  * - 四大專區一律可以試看那一段（杜杜龍 2026-12-22：無視權限、報名、獎銜，訪客也一樣）；看完整版進課程頁仍照原本權限。
@@ -12,7 +12,7 @@
  * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,8 +42,17 @@ const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.8)";
 type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
 
-/** 這次開著 App 期間有沒有打開過聲音（打開過＝後面每一支都有聲音）。 */
-let soundOn = false;
+/**
+ * 聲音（杜杜龍 2026-12-22，取代「預設靜音」）：每次進入短影音預設有聲音。
+ * 瀏覽器規定：剛打開網頁、使用者還沒點過任何東西時不准有聲自動播放（iPhone Safari、安卓 Chrome 都一樣）——
+ * 這時先靜音播（不黑畫面），畫面中央顯示「點一下開聲音」，使用者點任何地方或做任何手勢就立刻開聲音。
+ * 從 App 內按底部「短影音」進來（已經點過）直接有聲。自己按靜音的，這次瀏覽期間維持靜音；下次進來又回到有聲。
+ */
+function soundBlocked(): boolean {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return false;
+  const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return ua ? !ua.hasBeenActive : true; // 舊瀏覽器判斷不了：當作會被擋，先靜音＋提示
+}
 /** 訪客按過讚的記號（只存在這台裝置的瀏覽器，和 Line儲存櫃的訪客讚同一個做法）。 */
 const guestKey = (id: string) => `reels.guestLike.${id}`;
 function guestLiked(id: string): boolean {
@@ -119,7 +128,28 @@ export function ReelsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
-  const [muted, setMuted] = useState(!soundOn);
+  /** 使用者自己按了靜音（這次瀏覽期間）。 */
+  const [userMuted, setUserMuted] = useState(false);
+  /** 瀏覽器還不准有聲播放（使用者還沒點過）。 */
+  const [blocked, setBlocked] = useState(soundBlocked);
+  const muted = userMuted || blocked;
+  // 每次進到短影音（包括從別的分頁回來）：回到預設有聲。
+  useFocusEffect(
+    useCallback(() => {
+      setUserMuted(false);
+      setBlocked(soundBlocked());
+    }, []),
+  );
+  // 被擋的時候：使用者點任何地方、做任何手勢就開聲音（瀏覽器把這些算「使用者有互動」）。
+  useEffect(() => {
+    if (!blocked || Platform.OS !== "web" || typeof window === "undefined") return;
+    const open = () => setBlocked(false);
+    const evs = ["pointerdown", "pointerup", "touchend", "keydown", "click"] as const;
+    for (const e of evs) window.addEventListener(e, open, { capture: true, passive: true });
+    return () => {
+      for (const e of evs) window.removeEventListener(e, open, { capture: true });
+    };
+  }, [blocked]);
   const [talk, setTalk] = useState<ReelItem | null>(null);
   const [about, setAbout] = useState<ReelItem | null>(null);
   const [share, setShare] = useState<ReelItem | null>(null);
@@ -213,10 +243,9 @@ export function ReelsScreen() {
   };
   const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
   const toggleMute = () => {
-    setMuted((m) => {
-      soundOn = m;
-      return !m;
-    });
+    // 被瀏覽器擋著時，第一次點＝開聲音（不是切成靜音）。
+    if (blocked) return void (setBlocked(false), setUserMuted(false), setMuteFlash((n) => n + 1));
+    setUserMuted((m) => !m);
     setMuteFlash((n) => n + 1);
   };
   const like = async (it: ReelItem) => {
@@ -300,6 +329,7 @@ export function ReelsScreen() {
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
+                onSoundBlocked={() => setBlocked(true)}
                 onLike={() => void like(r.item!)}
                 onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => setTalk(r.item!)}
@@ -312,6 +342,15 @@ export function ReelsScreen() {
             ) : null
           }
         />
+      ) : null}
+      {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
+      {blocked && cur?.item && Platform.OS === "web" ? (
+        <View pointerEvents="none" style={styles.soundWrap}>
+          <View style={styles.soundPill}>
+            <Ionicons name="volume-high" size={22} color={WHITE} />
+            <Text style={styles.soundText}>點一下開聲音</Text>
+          </View>
+        </View>
       ) : null}
       {talk ? (
         <BottomSheet onClose={() => setTalk(null)}>
@@ -402,6 +441,8 @@ function ReelPage(p: {
   onFull: () => void;
   /** 播放滿 3 秒（算一次觀看）。 */
   onWatched: () => void;
+  /** 瀏覽器擋下有聲播放（改成靜音播了）。 */
+  onSoundBlocked: () => void;
 }) {
   const { it } = p;
   const profile = useModeProfile();
@@ -453,6 +494,7 @@ function ReelPage(p: {
             if (sec >= 3) p.onWatched();
           }}
           onPlaying={() => setPlaying(true)}
+          onSoundBlocked={p.onSoundBlocked}
         />
       ) : null}
       {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
@@ -570,6 +612,9 @@ const shadow = {
 };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  soundWrap: { position: "absolute", left: 0, right: 0, top: "24%", alignItems: "center", zIndex: 6 },
+  soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
+  soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   sideCol: {
     position: "absolute",
     right: 6,
