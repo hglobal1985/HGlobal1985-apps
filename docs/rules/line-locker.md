@@ -554,18 +554,16 @@
 - 重新轉逐字稿不會自動重寫摘要（目前沒有「重寫摘要」的按鈕）。
 
 ## 【目前做法】YouTube 取得聲音：多款 API 自動接力（杜杜龍 2026-12-22，取代下面「唯一使用某一款」的寫法）
-- **清單**：`contract/transcribe.ts` 的 `YT_PROVIDERS`，由上往下接力。第 1 款 youtube-mp36（niketagup，每月 300 點）、第 2 款 youtube-mp310（elisbushaj2，每天 220 次，`GET /download/mp3?url=` → `{ downloadUrl }`）。新增一款＝清單加一筆＋`core/locker-transcribe.ts` 的 `askProvider` 加它的問法＋`YtProviderId`。金鑰共用 `RAPIDAPI_KEY`，每一款都要先在 RapidAPI 訂閱免費方案。
+- **清單**：`contract/transcribe.ts` 的 `YT_PROVIDERS`，由上往下接力。第 1 款 youtube-mp36（niketagup，每月 300 點）、第 3 款 GAPI（每月 150 次）；**第 2 款 youtube-mp310 已於 2026-12-22 移除**（見下）。新增一款＝清單加一筆＋`core/locker-transcribe.ts` 的 `askProvider` 加它的問法＋`YtProviderId`。金鑰共用 `RAPIDAPI_KEY`，每一款都要先在 RapidAPI 訂閱免費方案。
 - **換下一款的時機**：額度用完、沒訂閱、這支影片拿不到、下載失敗、下載到的不是聲音（檢查檔頭）。儲存櫃與逐字稿批次都走 `relayDownload`，成功後自動接著轉逐字稿。
 - **每一款都停在免費額度**：自己記的用量（`yt_audio_log.provider／calls`，migration 0327）到上限就停；對方回應標頭說剩 0 或回 429 也馬上停，休息到對方說的重置時間（沒說就 1 小時）。狀態在 `ui_settings` 的 `yt_audio_state`。沒訂閱休息 6 小時；服務連續 3 次有問題休息 1 小時。
 - **全部休息時不空打**：批次把影片放回去等最早恢復的時間（`until`），不算失敗、不寫紀錄。起因：2026-12-22 額度用完後 48 分鐘內空打 3,712 次，931 支被標成失敗。
 - **手動只用一款**：後台「YouTube 取得聲音 › API 接力」選「只用指定的一款」（`ytAudio.only`），就不換別款。後台測試可以選測哪一款；測試成功會讓它馬上恢復。
-- **第 2 款（youtube-mp310）沒有可設定的參數**（2026-12-22 查對方公開的規格檔與說明）：只有 `url` 一個，格式固定 MP3，沒有 M4A、音質；下載網址只能用一次。後台「第 2 款的參數」寫明這件事，不要放假的設定欄。我們的程式本來就讀得懂 M4A（`readAudioTrack`），以後接有 M4A 選項的 API 可以直接用。
+- **第 2 款（youtube-mp310）已移除（杜杜龍 2026-12-22「移除第二款 API」）**：長影片常常傳 10 分鐘還傳不完，拖住整個排隊；程式、後台欄位、測試選項都拿掉，不要再接回來。號碼固定寫在 `YT_PROVIDERS` 的 `no`，**後面的不往前補**（GAPI 仍叫第 3 款）；舊紀錄顯示「第 2 款（已移除）」。我們的程式本來就讀得懂 M4A（`readAudioTrack`），以後接有 M4A 選項的 API 可以直接用。
 - **測試成功時英文技術內容預設收起**（杜杜龍把成功畫面當成錯誤訊息）；失敗才直接攤開。
 - **流量費**：RapidAPI 每月 10GB 免費流量只算經過 RapidAPI 的回應（幾百個字）；聲音檔是從對方自己的主機下載，不經過 RapidAPI。
-- **第 2 款的規範（2026-12-22 重讀對方說明頁）**：下載網址綁那一次連線、**只能用一次**，失敗要重新要一個新的。以前違反：同一個網址先用內建 fetch、再直連、再重試 5 次。現在（`ONE_TIME`／`openOnce`）一個網址只連一次、一律用直連；失敗隔 5 秒重新要新網址再試一次，最多兩次（每次扣 1 次額度）。對方討論區有人反映「免費方案只適合短影片」「下載到的長度不完整」，沒有官方說明。
 - **第 3 款 GAPI「YouTube Downloader — Video & MP3, One Ready File」（杜杜龍 2026-12-22 指定，id `gapi`）**：`GET /youtube?url=&format=mp3` → `media[0].url`；免費每月 150 次（硬上限），成功才扣 1 次。下載網址約 1 分鐘過期、不能續傳，過期（410）重新要一個；404（私人、刪除、年齡限制）不重試。下載失敗要重新要網址的名單在 `RENEW`。
 - **首選「繁星捕手」（杜杜龍自己的服務 download.starry.phd，2026-12-22，id `catcher`）**：杜杜龍「把所有的 YT 影片，透過這個 API 下載音檔後做逐字稿」＝排在接力最前面，其他幾款當備援、號碼不變（`ytProviderLabel`）。`POST /api/jobs {url, kind:"audio"}` → 每 2 秒查 `GET /api/jobs/{id}`（4 分鐘沒查會自動取消）→ `GET /api/jobs/{id}/file`。沒有次數限制（`free.limit: 0`）；同時 2 支、排隊 8 支，額滿回 429＝休息 5 分鐘、不算失敗。**回 `code: "BLOCKED"`＝YouTube 擋住它的連線**：休息 10 分鐘，連續被擋每次加倍、最多 1 小時；它休息時先用備用的幾款，都拿不到就等它恢復，不算這支影片失敗（以前會被當成影片的問題，試 2 次就判失敗）。金鑰＝機密 `CATCHER_API_KEY`，**只能在後端讀，不可寫進程式、紀錄、錯誤訊息或傳到瀏覽器**；它等於頻道擁有者本人，網站只准用取聲音，要用上傳 YouTube 等其他功能先問杜杜龍。程式在 `core/catcher.ts`（取聲音、視頻號下載共用，不可另寫）。
-- 第 2 款 2026-12-17 曾因下載主機從 Cloudflare 連過去一律 502 而停用；當時還沒有 `raw-http.ts` 直連備援，現在會自動改直連。
 
 ## YouTube 影片逐字稿：伺服器自動取得聲音（杜杜龍 2026-12-17 選 RapidAPI 的「YouTube MP3」，youtube-mp310）
 - **操作**：YouTube 影片的檔案頁「AI 逐字稿」卡，上傳者按「自動取得聲音，轉成逐字稿」（`POST /locker/items/:id/transcript/fetch`）。拿不到時畫面會寫原因，改用下面的「選影片或聲音檔」（上一節的做法，仍保留）。
