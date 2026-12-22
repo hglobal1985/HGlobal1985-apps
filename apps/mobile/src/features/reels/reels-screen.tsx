@@ -350,7 +350,7 @@ export function ReelsScreen() {
   }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
-    tracker.setActive(!hold ? (cur?.item?.id ?? null) : null);
+    tracker.setActive(!hold ? (cur?.item?.id ?? null) : null, cur?.item ? cur.item.clipEnd - cur.item.clipStart : 0);
     if (rows.length - active < 4) void loadMore();
   }, [active, rows.length, hold]); // eslint-disable-line react-hooks/exhaustive-deps
 

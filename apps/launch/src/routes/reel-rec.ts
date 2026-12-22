@@ -30,7 +30,7 @@ async function save(ctx: Ctx, doc: RecDoc, note: string) {
 }
 async function stats(ctx: Ctx, days: StatPeriod): Promise<ReelStats> {
   const [w, doc, st] = await Promise.all([loadWorld(ctx), loadRec(ctx.db), loadStats(ctx.db, days)]);
-  return { ...st, videos: w.videos, doc };
+  return { ...st, videos: w.videos, doc, brands: Object.fromEntries(w.tags.filter((t) => t.key.startsWith("brand:")).map((t) => [t.key, t.label])) };
 }
 
 export const reelRecRoutes: [string, RegExp, Handler][] = [

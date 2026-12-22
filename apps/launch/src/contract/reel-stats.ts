@@ -45,6 +45,8 @@ export type ReelStats = {
   no: string[];
   /** 從哪一天開始有紀錄。 */
   since: string | null;
+  /** 品牌標籤的名稱（brand:編號 → 名稱）。 */
+  brands: Record<string, string>;
 };
 export type StatLine = { video: StatVideo; n: StatNums; group: { id: string; name: string; color: string } };
 export type StatBar = { key: string; name: string; color: string; n: StatNums; full: number; skip: number };

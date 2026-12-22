@@ -52,6 +52,7 @@ export function useBackToClose(onClose: () => void, enabled = true): void {
     };
     const onPop = () => {
       if (popped || sheetPopRecent() || sheetAbove(myOrder)) return; // 上層的上拉面板處理的上一頁，不是離開這個全螢幕視窗
+      if (overlayAbove(myOrder)) return; // 視窗上面又疊一層視窗（杜杜龍 2026-12-22 短影音推薦：關鍵字 → 影片標籤）：一次只退最上面那一層
       popped = true;
       entryPopped(slot);
       close.current();

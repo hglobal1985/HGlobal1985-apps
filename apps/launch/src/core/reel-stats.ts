@@ -78,7 +78,7 @@ export async function skipTip(db: D1Database, key: string): Promise<void> {
   await db.prepare("INSERT INTO space_settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(NO_KEY, v).run();
 }
 
-export async function loadStats(db: D1Database, days: StatPeriod): Promise<Omit<ReelStats, "videos" | "doc">> {
+export async function loadStats(db: D1Database, days: StatPeriod): Promise<Omit<ReelStats, "videos" | "doc" | "brands">> {
   await rollReels(db).catch((e) => console.error("reel roll", e instanceof Error ? e.message : "error"));
   const w = days ? `WHERE day > date('now', '+8 hours', '-${days} days')` : "";
   const [rows, daily, hours, no, since] = await Promise.all([
