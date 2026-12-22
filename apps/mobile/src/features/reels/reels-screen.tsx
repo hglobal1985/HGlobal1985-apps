@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
-import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
+import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
@@ -332,13 +332,18 @@ export function ReelsScreen() {
   const like = async (it: ReelItem) => {
     // 訪客也可以按讚（杜杜龍 2026-12-22）：伺服器只累計人數；「我按過了」只記在這台裝置的瀏覽器。
     const on = !it.liked;
-    patch(it.id, { liked: on, likes: Math.max(0, it.likes + (on ? 1 : -1)) });
+    // 「誰說讚」跟著改（會員才有名字）：按讚＝自己排第一，收回＝拿掉自己。
+    const likersFor = (yes: boolean) => {
+      const rest = (it.likers ?? []).filter((x) => !x.me);
+      return member && yes ? [{ name: member.name || "我", avatar: member.avatarUrl ?? null, me: true }, ...rest].slice(0, 3) : rest;
+    };
+    patch(it.id, { liked: on, likes: Math.max(0, it.likes + (on ? 1 : -1)), likers: likersFor(on) });
     try {
       const r = await api<{ on: boolean; likes: number }>("POST", "/reels/like", { id: it.id, on });
       if (!member) setGuestLike(it.id, r.on);
-      patch(it.id, { liked: r.on, likes: r.likes });
+      patch(it.id, { liked: r.on, likes: r.likes, likers: likersFor(r.on) });
     } catch (e) {
-      patch(it.id, { liked: it.liked, likes: it.likes });
+      patch(it.id, { liked: it.liked, likes: it.likes, likers: it.likers });
       flashText((e as Error).message);
     }
   };
@@ -789,6 +794,7 @@ function ReelPage(p: {
               {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
             </Text>
           </Pressable>
+          <LikersLine likers={it.likers ?? []} likes={it.likes} />
         </View>
         {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
         <View pointerEvents="box-none" style={styles.fullRow}>
@@ -1006,6 +1012,10 @@ const styles = StyleSheet.create({
   },
   subText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
   caption: { color: WHITE, fontSize: 14, lineHeight: 19, ...shadow },
+  likers: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  likerFace: { width: 18, height: 18, borderRadius: 9, overflow: "hidden", borderWidth: 1.5, borderColor: "#000", backgroundColor: "#555", alignItems: "center", justifyContent: "center" },
+  likerInit: { color: WHITE, fontSize: 10, fontWeight: "700" },
+  likersText: { color: WHITE, fontSize: 13, lineHeight: 17, flexShrink: 1, ...shadow },
   fullBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -1199,4 +1209,38 @@ function writeCcPref(on: boolean): void {
   } catch {
     // 不能存（無痕模式等）：這次照樣有效，只是下次打開回到預設
   }
+}
+
+/**
+ * 誰說讚（杜杜龍 2026-12-22 仿 IG）：說明下方一排「超迷你重疊頭像＋名字說讚」。不寫讚數（右邊讚鈕下方已經有）。
+ * 1 位：「A 說讚」；剛好 2 位：「A 和 B 說讚」；更多（含訪客的讚）：「A 和其他人說讚」。沒有會員按讚就不顯示。
+ */
+function LikersLine({ likers, likes }: { likers: ReelLiker[]; likes: number }) {
+  if (!likers.length) return null;
+  const first = likers[0]!.name;
+  const text = likes <= 1 ? `${first} 說讚` : likes === 2 && likers.length === 2 ? `${first} 和 ${likers[1]!.name} 說讚` : `${first} 和其他人說讚`;
+  return (
+    <View accessibilityLabel={text} style={styles.likers}>
+      <View style={{ flexDirection: "row" }}>
+        {likers.map((l, i) => (
+          <View key={i} style={[styles.likerFace, i ? { marginLeft: -6 } : null, { zIndex: 3 - i }]}>
+            {l.avatar ? <Image source={{ uri: l.avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : <Text style={styles.likerInit}>{l.name.slice(0, 1)}</Text>}
+          </View>
+        ))}
+      </View>
+      <Text numberOfLines={1} style={styles.likersText}>
+        {/* 名字加粗（同 IG）。 */}
+        <Text style={{ fontWeight: "700" }}>{first}</Text>
+        {likes <= 1 ? " 說讚" : likes === 2 && likers.length === 2 ? (
+          <>
+            {" 和 "}
+            <Text style={{ fontWeight: "700" }}>{likers[1]!.name}</Text>
+            {" 說讚"}
+          </>
+        ) : (
+          " 和其他人說讚"
+        )}
+      </Text>
+    </View>
+  );
 }

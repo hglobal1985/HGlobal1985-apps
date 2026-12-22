@@ -12,7 +12,7 @@
  * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
  */
 import { centerKey } from "../central.ts";
-import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
+import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelLiker, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
 import { muxClipUrl, muxThumbUrl } from "../mux.ts";
@@ -129,7 +129,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
   const uniqSubKeys = [...new Set(subKeys)];
-  const [likes, mine, cmts, subs, titles, descs, views, firsts, subCounts] = await Promise.all([
+  const [likes, mine, cmts, subs, titles, descs, views, firsts, subCounts, likerRows] = await Promise.all([
     // 讚數＝會員的讚＋訪客的讚（杜杜龍 2026-12-22：訪客也可以按讚，只累計人數）。
     ctx.db.prepare(`SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes WHERE lesson_id IN (${marks(ids.length)})) GROUP BY id`).bind(...ids, ...ids).all<{ id: string; n: number }>().then((r) => r.results),
     me ? ctx.db.prepare(`SELECT lesson_id AS id FROM lesson_likes WHERE member_sub = ? AND lesson_id IN (${marks(ids.length)})`).bind(me, ...ids).all<{ id: string }>().then((r) => r.results) : [],
@@ -150,7 +150,25 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       .then((r) => r.results)
       .catch(() => []),
     ctx.db.prepare(`SELECT center_key AS k, COUNT(*) AS n FROM center_subscriptions WHERE center_key IN (${marks(uniqSubKeys.length)}) GROUP BY center_key`).bind(...uniqSubKeys).all<{ k: string; n: number }>().then((r) => r.results).catch(() => [] as { k: string; n: number }[]),
+    // 誰說讚（杜杜龍 2026-12-22）：每支最多 3 位，自己排第一，其餘最近按的在前；名字與頭像取本站記的會員資料。
+    ctx.db
+      .prepare(
+        `SELECT id, sub, name, avatar FROM (SELECT k.lesson_id AS id, k.member_sub AS sub, COALESCE(p.name, '') AS name, COALESCE(p.avatar, '') AS avatar,
+           ROW_NUMBER() OVER (PARTITION BY k.lesson_id ORDER BY (k.member_sub = ?1) DESC, k.created_at DESC) AS rn
+         FROM lesson_likes k LEFT JOIN member_profiles p ON p.sub = k.member_sub WHERE k.lesson_id IN (${marks(ids.length)})) WHERE rn <= 3 ORDER BY id, rn`,
+      )
+      .bind(me, ...ids)
+      .all<{ id: string; sub: string; name: string; avatar: string }>()
+      .then((r) => r.results)
+      .catch(() => [] as { id: string; sub: string; name: string; avatar: string }[]),
   ]);
+  const myAvatar = ctx.session?.kind === "central" ? ctx.session.avatarUrl ?? null : null;
+  const likersOf = new Map<string, ReelLiker[]>();
+  for (const r of likerRows) {
+    const mine = !!me && r.sub === me;
+    const one: ReelLiker = { name: (mine && ctx.session?.name?.trim()) || r.name.trim() || "會員", avatar: (mine && myAvatar) || r.avatar || null, ...(mine ? { me: true } : {}) };
+    likersOf.set(r.id, [...(likersOf.get(r.id) ?? []), one]);
+  }
   const subN = new Map(subCounts.map((x) => [x.k, x.n]));
   const firstThumb = new Map<string, string>();
   await Promise.all(
@@ -201,6 +219,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       clipEnd: clip.end,
       likes: likeN.get(l.id) ?? 0,
       liked: liked.has(l.id),
+      likers: likersOf.get(l.id) ?? [],
       views: viewN.get(l.id) ?? 0,
       subs: subN.get(series ? seriesSubKey(series) : courseSubKey(c.id)) ?? 0,
       comments: cmtN.get(c.id) ?? 0,
