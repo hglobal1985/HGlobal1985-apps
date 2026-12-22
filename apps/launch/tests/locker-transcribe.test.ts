@@ -128,10 +128,7 @@ test("逐字稿摘要：轉完自動寫 200 字以內的摘要；太長會截到
 
 test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 秒一段 → 聲音檔永久保存；失敗回看得懂的原因", async () => {
   const { db, env, heard } = setup();
-  const { fetchYoutubeAudio, findAudioUrl, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
-  assert.equal(findAudioUrl({ status: "ok", title: "x", thumb: "https://i.ytimg.com/a.jpg", page: "https://www.youtube.com/watch?v=abc", downloadUrl: "https://cdn.example.com/a.mp3?t=1" }), "https://cdn.example.com/a.mp3?t=1");
-  assert.equal(findAudioUrl({ data: { result: [{ link: "https://x.example.com/f" }] } }), "https://x.example.com/f");
-  assert.equal(findAudioUrl({ error: "nope" }), null);
+  const { fetchYoutubeAudio, setAudioFetch } = await import("../src/core/locker-transcribe.ts");
   // 假的儲存空間（含分段上傳與分段讀取）
   const store = new Map<string, Uint8Array>();
   const pending = new Map<string, Uint8Array[]>();
@@ -406,7 +403,7 @@ test("第 3 款（GAPI）：要 MP3、成功扣 1 次、回錯誤不扣；下載
   }
 });
 
-test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就停；全部休息時不空打；可以只用指定的一款", async () => {
+test("多款 API 接力：第 1 款額度用完換下一款；下一款剩 0 就停；全部休息時不空打；可以只用指定的一款", async () => {
   const { downloadYoutubeAudio, providersNow, setAudioFetch, testYoutubeAudio } = await import("../src/core/locker-transcribe.ts");
   const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
   const db = createTestDb();
@@ -421,22 +418,20 @@ test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就
   setAudioFetch((async (u: string) => {
     const url = new URL(u);
     if (url.hostname === "youtube-mp36.p.rapidapi.com") return asked.push("mp36"), new Response("{}", { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "864000" } });
-    // 第 3 款當成額度用完、繁星捕手沒設金鑰（各自另有一個測試）
-    if (url.hostname.startsWith("youtube-downloader-video")) return new Response("{}", { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "864000" } });
-    if (url.hostname === "youtube-mp310.p.rapidapi.com") {
-      asked.push("mp310");
-      assert.equal(url.pathname, "/download/mp3");
+    if (url.hostname.startsWith("youtube-downloader-video")) {
+      asked.push("gapi");
+      assert.equal(url.pathname, "/youtube");
       assert.match(url.searchParams.get("url")!, /^https:\/\/youtu\.be\/[\w-]{11}$/);
-      return new Response(JSON.stringify({ downloadUrl: "https://files.example.com/x" }), { headers: { "x-ratelimit-requests-remaining": String(--left), "x-ratelimit-requests-reset": "7200" } });
+      return new Response(JSON.stringify({ media: [{ type: "audio", url: "https://files.example.com/x" }] }), { headers: { "x-ratelimit-requests-remaining": String(--left), "x-ratelimit-requests-reset": "7200" } });
     }
     return down === 200 ? new Response(page ? new TextEncoder().encode("<html>壞掉了</html>") : mp3, { headers: { "content-type": "application/octet-stream" } }) : new Response("bad", { status: down });
   }) as unknown as typeof fetch);
   const get = (id: string) => downloadYoutubeAudio(env, db, `https://youtu.be/${id}`, `yt-audio/${id}.mp3`, { logId: `youtube:${id}`, by: "u1" });
   try {
     assert.equal((await get("aaaaaaaaaaa")).ok, true);
-    assert.deepEqual(asked, ["mp36", "mp310"], "第 1 款用完就換第 2 款");
+    assert.deepEqual(asked, ["mp36", "gapi"], "第 1 款用完就換第 3 款");
     assert.equal((await get("bbbbbbbbbbb")).ok, true);
-    assert.deepEqual(asked, ["mp36", "mp310", "mp310"], "休息中的直接跳過");
+    assert.deepEqual(asked, ["mp36", "gapi", "gapi"], "休息中的直接跳過");
     // 拿到的不是聲音：不可以存下來
     page = true;
     const bad = await get("ccccccccccc");
@@ -452,27 +447,34 @@ test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就
     assert.equal(asked.length, n, "全部休息時不空打");
     // 測試成功＝馬上恢復；只用指定的第 1 款時不會換別款
     left = 9;
-    assert.equal((await testYoutubeAudio(env, db, "https://youtu.be/fffffffffff", "u1", "mp310")).ok, true);
-    assert.equal((await providersNow(db)).find((x) => x.p.id === "mp310")!.until, "");
+    assert.equal((await testYoutubeAudio(env, db, "https://youtu.be/fffffffffff", "u1", "gapi")).ok, true);
+    assert.equal((await providersNow(db)).find((x) => x.p.id === "gapi")!.until, "");
     const cfg = await loadConfig(db);
     await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp36" } } });
     const m = asked.length;
     assert.equal((await get("ggggggggggg")).ok, false);
     assert.equal(asked.length, m, "指定的那款在休息，不換別款");
-    // 下載一直失敗 3 次：第 2 款休息 1 小時
-    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp310" } } });
+    // 下載一直失敗 3 次：第 3 款休息 1 小時
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "gapi" } } });
     down = 502;
     const k = asked.length;
     for (const id of ["hhhhhhhhhhh", "iiiiiiiiiii", "jjjjjjjjjjj"]) assert.equal((await get(id)).ok, false);
-    assert.equal(asked.length - k, 6, "下載網址只能用一次：每支失敗後重新要一個新網址，最多兩次");
-    assert.match((await providersNow(db)).find((x) => x.p.id === "mp310")!.why, /連續 3 次/);
+    assert.equal(asked.length - k, 6, "下載網址會過期：每支失敗後重新要一個新網址，最多兩次");
+    assert.match((await providersNow(db)).find((x) => x.p.id === "gapi")!.why, /連續 3 次/);
     // 自己算到免費額度也會停
     await db.prepare("DELETE FROM ui_settings WHERE key = 'yt_audio_state'").run();
-    await db.prepare("INSERT INTO yt_audio_log (at, day, provider, calls) VALUES (?, '2026-01-01', 'mp310', 220)").bind(new Date().toISOString()).run();
-    assert.ok((await providersNow(db)).find((x) => x.p.id === "mp310")!.until);
+    await db.prepare("INSERT INTO yt_audio_log (at, day, provider, calls) VALUES (?, '2026-01-01', 'gapi', 150)").bind(new Date().toISOString()).run();
+    assert.ok((await providersNow(db)).find((x) => x.p.id === "gapi")!.until);
   } finally {
     setAudioFetch(null);
   }
+});
+
+test("第 2 款（youtube-mp310）已移除：接力清單沒有它、指定只用它的舊設定改回自動接力、舊紀錄看得出是哪一款，第 3 款號碼不變", async () => {
+  const { YT_PROVIDERS, ytProviderLabel, normalizeYtAudio, DEFAULT_YT_AUDIO } = await import("../src/contract/transcribe.ts");
+  assert.deepEqual(YT_PROVIDERS.map((p) => ytProviderLabel(p.id)), ["繁星捕手", "第 1 款", "第 3 款"]);
+  assert.equal(ytProviderLabel("mp310"), "第 2 款（已移除）");
+  assert.equal(normalizeYtAudio({ ...DEFAULT_YT_AUDIO, only: "mp310" }).only, "");
 });
 
 test("YouTube 取得聲音的設定：只用 youtube-mp36，存過的舊服務設定自動換掉；額度依長度計點", async () => {
