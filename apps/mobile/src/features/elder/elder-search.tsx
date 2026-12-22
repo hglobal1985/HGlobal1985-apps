@@ -27,7 +27,8 @@ import { centerKeyOf, centerTitle, eventDays } from "@/features/format";
 import type { ChapterItem } from "@/features/courses/chapter-list";
 import { ELDER_ALBUM_ZONE, ELDER_RECIPE_ZONE, ELDER_HOMEWORK_ZONE, ELDER_SUCCESS_ZONE, ELDER_ZONES, ElderZoneCard, ElderZoneHeader, useZoneItems, type ElderZone } from "./elder-zones";
 import { SemanticExtras, TagPill } from "@/features/search/semantic-extras";
-import { onHomeReset } from "@/lib/home-reset";
+import { onCoursesReset, setCoursesHome } from "@/lib/courses-reset";
+import { onHomeReset, useReportAway } from "@/lib/home-reset";
 import { markFromSearch, useRememberedQuery } from "@/lib/search-memory";
 import { useSearchEngine } from "@/features/search/use-search-engine";
 import { useVoice } from "./use-voice";
@@ -67,6 +68,12 @@ export function ElderSearch({ mode, top, off }: { /** search＝底部選單「�
   const { member: me } = useSession();
   const success = useApi<{ courses: (CourseSummary & SuccessCourse)[] }>(me ? "/my/success-path" : null);
   const successRows: Row[] = useMemo(() => (success.data?.courses ?? []).map((x) => ({ key: x.id, title: x.title, count: stageLessonCount(x), rep: x, success: x })) /* 自己上台的堂數（杜杜龍 2026-12-10） */, [success.data]);
+  // 底部選單的返回小箭頭：搜尋分頁有搜尋字、至尊的課程分頁選了分類，都算離開主頁（杜杜龍 2026-12-22）
+  useReportAway("search", homeLike && !!q);
+  useEffect(() => {
+    if (!homeLike) setCoursesHome(!zone, `elder:${zone ?? ""}:${sub?.key ?? ""}`);
+  }, [homeLike, zone, sub]);
+  useEffect(() => (homeLike ? undefined : onCoursesReset(() => (setZone(null), setSub(null)))), [homeLike]);
   // 已經在首頁再按一次底部「首頁」＝清掉搜尋字與語音、回到預設畫面（杜杜龍 2026-11-25）。
   useEffect(
     () =>

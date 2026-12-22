@@ -168,6 +168,12 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /還沒設定/);
   env.RAPIDAPI_KEY = "k";
   await db.prepare("INSERT INTO transcribe_overrides (member_sub, name, extra_min) VALUES ('u1', '甲', 0)").run();
+  {
+    // 這一段只測第 1 款（接力另外測）
+    const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+    const cfg = await loadConfig(db);
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp36" } } });
+  }
   const calls: string[] = [];
   let mode: "ok" | "limit" | "bad" = "limit";
   let downloads = 0;
@@ -191,6 +197,11 @@ test("YouTube 影片自動取得聲音：拿下載網址 → 存檔 → 每 60 �
   }) as unknown as typeof fetch);
   try {
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /額度用完了/);
+    // 額度用完就休息：再按一次不會再去問對方
+    const n0 = calls.length;
+    assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /休息.*自動恢復/);
+    assert.equal(calls.length, n0, "休息中不空打");
+    await db.prepare("DELETE FROM ui_settings WHERE key = 'yt_audio_state'").run();
     mode = "bad";
     assert.match(((await fetchYoutubeAudio(env, db, it, "u1")) as { message: string }).message, /沒辦法自動取得聲音.*Video unavailable/);
     mode = "ok";
@@ -270,6 +281,90 @@ test("自己讀 HTTP 回應：Content-Length、chunked、讀到關閉為止都�
     assert.deepEqual(await read("HTTP/1.0 200 OK\r\ncontent-type: audio/mpeg\r\n\r\nuntil close", step), { status: 200, body: "until close", type: "audio/mpeg" });
   }
   assert.equal((await parseHttp(feed("garbage", 3))).status, 0);
+});
+
+/** 只記在記憶體的儲存空間（接力測試用）。 */
+function relayBucket(store: Map<string, Uint8Array>): Bucket {
+  const pending = new Map<string, Uint8Array[]>();
+  return {
+    get: async (k: string, o?: { range?: { offset: number; length: number } }) => {
+      const b = store.get(k);
+      return b ? { body: new Response((o?.range ? b.slice(o.range.offset, o.range.offset + o.range.length) : b) as unknown as BodyInit).body, size: b.length } : null;
+    },
+    delete: async (k: string) => void store.delete(k),
+    put: async (k: string, v: ArrayBuffer | Uint8Array) => void store.set(k, new Uint8Array(v as ArrayBuffer)),
+    createMultipartUpload: async (k: string) => (pending.set(k, []), { uploadId: "u" }),
+    resumeMultipartUpload: (k: string) => ({
+      uploadPart: async (n: number, v: ArrayBuffer) => ((pending.get(k)![n - 1] = new Uint8Array(v)), { partNumber: n, etag: `e${n}` }),
+      complete: async () => void store.set(k, new Uint8Array(await new Blob(pending.get(k)! as unknown as BlobPart[]).arrayBuffer())),
+      abort: async () => undefined,
+    }),
+  } as unknown as Bucket;
+}
+
+test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就停；全部休息時不空打；可以只用指定的一款", async () => {
+  const { downloadYoutubeAudio, providersNow, setAudioFetch, testYoutubeAudio } = await import("../src/core/locker-transcribe.ts");
+  const { loadConfig, saveConfig } = await import("../src/ui-config.ts");
+  const db = createTestDb();
+  const store = new Map<string, Uint8Array>();
+  const env = { RAPIDAPI_KEY: "k", MEDIA: relayBucket(store) } as never;
+  const mp3 = new Uint8Array(4000);
+  mp3.set([0xff, 0xfb, 0x90, 0]);
+  const asked: string[] = [];
+  let left = 5;
+  let page = false;
+  let down = 200;
+  setAudioFetch((async (u: string) => {
+    const url = new URL(u);
+    if (url.hostname === "youtube-mp36.p.rapidapi.com") return asked.push("mp36"), new Response("{}", { status: 429, headers: { "x-ratelimit-requests-remaining": "0", "x-ratelimit-requests-reset": "864000" } });
+    if (url.hostname === "youtube-mp310.p.rapidapi.com") {
+      asked.push("mp310");
+      assert.equal(url.pathname, "/download/mp3");
+      assert.match(url.searchParams.get("url")!, /^https:\/\/youtu\.be\/[\w-]{11}$/);
+      return new Response(JSON.stringify({ downloadUrl: "https://files.example.com/x" }), { headers: { "x-ratelimit-requests-remaining": String(--left), "x-ratelimit-requests-reset": "7200" } });
+    }
+    return down === 200 ? new Response(page ? new TextEncoder().encode("<html>壞掉了</html>") : mp3, { headers: { "content-type": "application/octet-stream" } }) : new Response("bad", { status: down });
+  }) as unknown as typeof fetch);
+  const get = (id: string) => downloadYoutubeAudio(env, db, `https://youtu.be/${id}`, `yt-audio/${id}.mp3`, { logId: `youtube:${id}`, by: "u1" });
+  try {
+    assert.equal((await get("aaaaaaaaaaa")).ok, true);
+    assert.deepEqual(asked, ["mp36", "mp310"], "第 1 款用完就換第 2 款");
+    assert.equal((await get("bbbbbbbbbbb")).ok, true);
+    assert.deepEqual(asked, ["mp36", "mp310", "mp310"], "休息中的直接跳過");
+    // 拿到的不是聲音：不可以存下來
+    page = true;
+    const bad = await get("ccccccccccc");
+    assert.equal(bad.ok, false);
+    assert.ok(!bad.ok && bad.until, "不是影片的問題：等一下再做，不算失敗");
+    assert.equal(store.has("yt-audio/ccccccccccc.mp3"), false);
+    page = false;
+    left = 1;
+    assert.equal((await get("ddddddddddd")).ok, true); // 用掉最後一次，剩 0
+    const n = asked.length;
+    const rest = await get("eeeeeeeeeee");
+    assert.ok(!rest.ok && /每一款.*休息/.test(rest.message) && Date.parse(rest.until!) - Date.now() < 7300_000, "等最早恢復的那一款");
+    assert.equal(asked.length, n, "全部休息時不空打");
+    // 測試成功＝馬上恢復；只用指定的第 1 款時不會換別款
+    left = 9;
+    assert.equal((await testYoutubeAudio(env, db, "https://youtu.be/fffffffffff", "u1", "mp310")).ok, true);
+    assert.equal((await providersNow(db)).find((x) => x.p.id === "mp310")!.until, "");
+    const cfg = await loadConfig(db);
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp36" } } });
+    const m = asked.length;
+    assert.equal((await get("ggggggggggg")).ok, false);
+    assert.equal(asked.length, m, "指定的那款在休息，不換別款");
+    // 下載一直失敗 3 次：第 2 款休息 1 小時
+    await saveConfig(db, { ...cfg, app: { ...cfg.app, ytAudio: { ...cfg.app.ytAudio, only: "mp310" } } });
+    down = 502;
+    for (const id of ["hhhhhhhhhhh", "iiiiiiiiiii", "jjjjjjjjjjj"]) assert.equal((await get(id)).ok, false);
+    assert.match((await providersNow(db)).find((x) => x.p.id === "mp310")!.why, /連續 3 次/);
+    // 自己算到免費額度也會停
+    await db.prepare("DELETE FROM ui_settings WHERE key = 'yt_audio_state'").run();
+    await db.prepare("INSERT INTO yt_audio_log (at, day, provider, calls) VALUES (?, '2026-01-01', 'mp310', 220)").bind(new Date().toISOString()).run();
+    assert.ok((await providersNow(db)).find((x) => x.p.id === "mp310")!.until);
+  } finally {
+    setAudioFetch(null);
+  }
 });
 
 test("YouTube 取得聲音的設定：只用 youtube-mp36，存過的舊服務設定自動換掉；額度依長度計點", async () => {

@@ -2,7 +2,7 @@ import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
-import { onHomeReset } from "@/lib/home-reset";
+import { onHomeReset, useReportAway } from "@/lib/home-reset";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
 import { api, CHAT_PIN_MAX, CHAT_SECRETARY_BOX_NAME, CHAT_REL, CHAT_TAG_TABS, type ChatTagTab, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
@@ -138,6 +138,7 @@ export function ChatHome() {
       setBackTo(id);
     }, []),
   );
+  useReportAway("notices", tab !== "all");
   // 人已經在聊天分頁，再按一次底部「聊天」＝回到聊天首頁「全部」（杜杜龍 2026-12-18）；捲回最上面由共用 Screen 處理。
   useEffect(
     () =>

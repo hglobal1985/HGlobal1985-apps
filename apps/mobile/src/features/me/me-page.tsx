@@ -7,6 +7,7 @@ import { LockerBody } from "@/features/locker/locker-body";
 import { isSuperAdmin } from "@/lib/roles";
 import { TopBar, TopBarButton } from "@/ui/top-bar";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useReportAway } from "@/lib/home-reset";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
@@ -129,6 +130,7 @@ export function MePage() {
   return (
     <View style={{ flex: 1 }}>
     <Screen wide header={false} topBar={topBar}>
+      <AwayReport on={cur !== firstTile} />
       {gate.element}
     {viewAsEdit.element}
       {/* 訪客：最上面放全站同一顆登入鈕（和首頁、課程、搜尋一樣，杜杜龍 2026-12-21），宮格與內容照常顯示。 */}
@@ -197,6 +199,13 @@ const styles = StyleSheet.create({
   divider: { height: 2, borderRadius: 1, marginVertical: space.xs },
   sideBtn: { flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10 },
 });
+
+/** 底部選單「我」的返回小箭頭：不是預設那一格，或打開了頻道裡的資料夾，都算離開主頁（杜杜龍 2026-12-22）。 */
+function AwayReport({ on }: { on: boolean }) {
+  const { lo, lf } = useLocalSearchParams<{ lo?: string; lf?: string }>();
+  useReportAway("learning", on || !!lo || !!lf);
+  return null;
+}
 
 /** 舊網址 ?tab=orders／?tab=comments（舊通知、舊連結）：報名紀錄與留言已搬到聊天的 AI 助理（杜杜龍 2026-12-20）。 */
 function MovedToChat({ tab }: { tab: "orders" | "comments" }) {

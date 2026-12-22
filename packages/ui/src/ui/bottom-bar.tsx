@@ -113,7 +113,7 @@ export function BottomBar() {
   return (
     <View style={[styles.bar, elder && { minHeight: elderNavHeight }, { backgroundColor: barBg, paddingBottom: edge > 0 ? 0 : Math.min(insets.bottom, UI_SCALE > 1 ? 8 : 20) }]} accessibilityRole="tablist">
       <View style={[styles.row, large && styles.rowLarge]}>
-        {shown.map((t) => {
+        {shown.map((t, i) => {
           const on = !skin && t.match(pathname);
           // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色維持自己的樣式。
           const color = skin ? skin.fg : on ? c.navPillText : "#FFFFFF";
@@ -130,14 +130,14 @@ export function BottomBar() {
               <View style={[styles.cell, elder && styles.cellElder, on && { backgroundColor: c.navPill }]}>
                 {/* 離開主頁時，按鈕右上角多一個返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代會蓋住報名按鈕的黃色泡泡）。 */}
                 {hint?.key === t.key ? (
-                  <View pointerEvents="none" style={[styles.back, { borderColor: barBg }]}>
+                  <View pointerEvents="none" style={[styles.back, i === shown.length - 1 && styles.backLast, { borderColor: barBg }]}>
                     <Ionicons name="arrow-undo" size={13} color={c.navBar} {...({ uiOnly: true } as object)} />
                   </View>
                 ) : null}
                 <View style={{ width: iconBox, height: iconBox, alignItems: "center", justifyContent: "center" }}>
                   {t.renderIcon ? t.renderIcon(iconSize, color, on) : <Ionicons name={on ? t.active : t.icon} size={iconSize} color={color} {...({ uiOnly: true } as object)} />}
                   {badge > 0 ? (
-                    <View style={[styles.badge, { backgroundColor: "#E0382E", borderColor: barBg }]}>
+                    <View style={[styles.badge, hint?.key === t.key && styles.badgeLeft, { backgroundColor: "#E0382E", borderColor: barBg }]}>
                       <AppText variant="caption" style={{ color: "#FFFFFF", fontSize: elder ? 13 : 10, lineHeight: elder ? 15 : 12, fontWeight: "700" }} {...UI_ONLY}>
                         {badge > 9 ? "9+" : String(badge)}
                       </AppText>
@@ -182,5 +182,8 @@ const styles = StyleSheet.create({
   cell: { alignItems: "center", justifyContent: "center", gap: UI_SCALE > 1 ? 4 : 1, paddingVertical: UI_SCALE > 1 ? 6 : 3, paddingHorizontal: UI_SCALE > 1 ? 12 : 8, borderRadius: 16, minWidth: UI_SCALE > 1 ? 100 : 56 },
   cellElder: { paddingHorizontal: 6, paddingVertical: UI_SCALE > 1 ? 8 : 6, minWidth: UI_SCALE > 1 ? 110 : 66 },
   back: { position: "absolute", top: -7, right: -9, width: 24, height: 24, borderRadius: 12, borderWidth: 2, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", zIndex: 2 },
+  backLast: { right: -3 }, // 最右邊那顆靠著螢幕邊，往內縮才不會被切掉
+  // 右上角被返回小箭頭用掉時，未讀數字改放左上角，兩個不會疊在一起
+  badgeLeft: { right: "auto", left: -12 },
   badge: { position: "absolute", top: -4, right: -12, minWidth: 16, height: 16, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: 3, alignItems: "center", justifyContent: "center" },
 });

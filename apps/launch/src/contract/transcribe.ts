@@ -147,10 +147,20 @@ export type YtAudioSettings = {
   /** 服務主機與路徑：固定值，只留著相容舊資料（杜杜龍 2026-12-17：唯一用 youtube-mp36）。 */
   host: string;
   path: string;
+  /** 只用哪一款 API（YT_PROVIDERS 的 id）；空字串＝自動接力（杜杜龍 2026-12-22）。 */
+  only: string;
 };
-export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 10, maxMb: 600, retries: 60, retryWaitSec: 2, cut: false, sStart: "", sEnd: "", host: "youtube-mp36.p.rapidapi.com", path: "/dl" };
-/** 使用中的 API 出處（杜杜龍 2026-12-22「把這個使用中的 API 出處網址來源放入後台設定頁面」）：RapidAPI 上同名的服務很多，以主機名稱為準。 */
-export const YT_AUDIO_SOURCE = { name: "YouTube MP3", host: DEFAULT_YT_AUDIO.host, url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground" } as const;
+export const DEFAULT_YT_AUDIO: YtAudioSettings = { enabled: true, dailyCap: 10, maxMb: 600, retries: 60, retryWaitSec: 2, cut: false, sStart: "", sEnd: "", host: "youtube-mp36.p.rapidapi.com", path: "/dl", only: "" };
+/**
+ * 取得聲音的 API 清單，由上往下接力（杜杜龍 2026-12-22）：免費額度用完或拿不到就自動換下一款，每一款都停在免費額度。
+ * RapidAPI 上同名的服務很多，以主機名稱為準。新增一款＝這裡加一筆＋`core/locker-transcribe.ts` 的 askProvider 加它的問法。
+ */
+export type YtProviderId = "mp36" | "mp310";
+export type YtProvider = { id: YtProviderId; name: string; by: string; host: string; url: string; /** 免費額度：每月或每 24 小時多少。 */ free: { per: "month" | "day"; limit: number; unit: string }; rule: string };
+export const YT_PROVIDERS: YtProvider[] = [
+  { id: "mp36", name: "YouTube MP3", by: "niketagup", host: DEFAULT_YT_AUDIO.host, url: "https://rapidapi.com/niketagup/api/youtube-mp36/playground", free: { per: "month", limit: 300, unit: "點" }, rule: "只有成功才扣，依影片長度扣 1～10 點" },
+  { id: "mp310", name: "YouTube MP3", by: "elisbushaj2", host: "youtube-mp310.p.rapidapi.com", url: "https://rapidapi.com/elisbushaj2/api/youtube-mp310", free: { per: "day", limit: 220, unit: "次" }, rule: "每問一次扣 1 次，不管影片多長、成功或失敗" },
+];
 /** 這款 API 的額度算法（官方文件）：只有成功才算，依 MP3 長度（分鐘）計點；最長 240 分鐘。 */
 export const YT_AUDIO_COST: [number, number][] = [[30, 1], [60, 2], [90, 4], [120, 5], [150, 6], [180, 7], [210, 9], [240, 10]];
 export const ytAudioCost = (minutes: number) => (YT_AUDIO_COST.find(([max]) => minutes <= max) ?? [0, 10])[1];
@@ -164,10 +174,10 @@ export function normalizeYtAudio(v: unknown): YtAudioSettings {
   const mine = r.host === d.host;
   const sStart = t(r.sStart);
   const sEnd = t(r.sEnd);
-  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: mine ? n(r.dailyCap, d.dailyCap, 0, 5000) : d.dailyCap, maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: mine ? n(r.retries, d.retries, 0, 300) : d.retries, retryWaitSec: mine ? n(r.retryWaitSec, d.retryWaitSec, 1, 60) : d.retryWaitSec, cut: r.cut === true && !!sStart && !!sEnd, sStart, sEnd, host: d.host, path: d.path };
+  return { enabled: typeof r.enabled === "boolean" ? r.enabled : d.enabled, dailyCap: mine ? n(r.dailyCap, d.dailyCap, 0, 5000) : d.dailyCap, maxMb: n(r.maxMb, d.maxMb, 10, 2000), retries: mine ? n(r.retries, d.retries, 0, 300) : d.retries, retryWaitSec: mine ? n(r.retryWaitSec, d.retryWaitSec, 1, 60) : d.retryWaitSec, cut: r.cut === true && !!sStart && !!sEnd, sStart, sEnd, host: d.host, path: d.path, only: YT_PROVIDERS.some((p) => p.id === r.only) ? (r.only as string) : "" };
 }
 /** 後台頁看到的狀態。 */
-export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月用掉幾點額度（照對方的算法估的）。 */ callsMonth: number; /** RapidAPI 使用者名稱（下載聲音檔時用來通過對方的白名單；只有後台看得到）。 */ rapidUser: string; logs: { at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
+export type YtAudioStatus = { keySet: boolean; usedToday: number; /** 這個月用掉幾點額度（照對方的算法估的）。 */ callsMonth: number; /** RapidAPI 使用者名稱（下載聲音檔時用來通過對方的白名單；只有後台看得到）。 */ rapidUser: string; /** 每一款 API 目前的狀況：這一期用了多少、暫停到什麼時候（空字串＝可以用）、為什麼暫停。 */ providers: { id: string; used: number; until: string; why: string }[]; logs: { provider: string; at: string; kind: "fetch" | "test"; ok: boolean; note: string; detail: string; ms: number; itemName: string }[] };
 /** 後台「測試」的結果。 */
 export type YtAudioTest = { ok: boolean; message: string; status: number; ms: number; /** 對方回傳的內容（前 600 個字；網址裡的長參數會縮短）。 */ raw: string; /** 找到的下載網址的主機（沒找到是空字串）。 */ linkHost: string; /** 試著連下載網址的結果（例：200 audio/mpeg 5.9MB）。 */ download: string };
 

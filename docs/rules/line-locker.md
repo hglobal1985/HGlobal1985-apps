@@ -553,6 +553,15 @@
 - 舊的、已完成但沒有摘要的逐字稿：排程 `backfillSummaries` 每 10 分鐘補 2 份；寫失敗的 6 小時後才再試（`summary_at`）。內容不到 20 個字的不寫。
 - 重新轉逐字稿不會自動重寫摘要（目前沒有「重寫摘要」的按鈕）。
 
+## 【目前做法】YouTube 取得聲音：多款 API 自動接力（杜杜龍 2026-12-22，取代下面「唯一使用某一款」的寫法）
+- **清單**：`contract/transcribe.ts` 的 `YT_PROVIDERS`，由上往下接力。第 1 款 youtube-mp36（niketagup，每月 300 點）、第 2 款 youtube-mp310（elisbushaj2，每天 220 次，`GET /download/mp3?url=` → `{ downloadUrl }`）。新增一款＝清單加一筆＋`core/locker-transcribe.ts` 的 `askProvider` 加它的問法＋`YtProviderId`。金鑰共用 `RAPIDAPI_KEY`，每一款都要先在 RapidAPI 訂閱免費方案。
+- **換下一款的時機**：額度用完、沒訂閱、這支影片拿不到、下載失敗、下載到的不是聲音（檢查檔頭）。儲存櫃與逐字稿批次都走 `relayDownload`，成功後自動接著轉逐字稿。
+- **每一款都停在免費額度**：自己記的用量（`yt_audio_log.provider／calls`，migration 0327）到上限就停；對方回應標頭說剩 0 或回 429 也馬上停，休息到對方說的重置時間（沒說就 1 小時）。狀態在 `ui_settings` 的 `yt_audio_state`。沒訂閱休息 6 小時；服務連續 3 次有問題休息 1 小時。
+- **全部休息時不空打**：批次把影片放回去等最早恢復的時間（`until`），不算失敗、不寫紀錄。起因：2026-12-22 額度用完後 48 分鐘內空打 3,712 次，931 支被標成失敗。
+- **手動只用一款**：後台「YouTube 取得聲音 › API 接力」選「只用指定的一款」（`ytAudio.only`），就不換別款。後台測試可以選測哪一款；測試成功會讓它馬上恢復。
+- **流量費**：RapidAPI 每月 10GB 免費流量只算經過 RapidAPI 的回應（幾百個字）；聲音檔是從對方自己的主機下載，不經過 RapidAPI。
+- 第 2 款 2026-12-17 曾因下載主機從 Cloudflare 連過去一律 502 而停用；當時還沒有 `raw-http.ts` 直連備援，現在會自動改直連。
+
 ## YouTube 影片逐字稿：伺服器自動取得聲音（杜杜龍 2026-12-17 選 RapidAPI 的「YouTube MP3」，youtube-mp310）
 - **操作**：YouTube 影片的檔案頁「AI 逐字稿」卡，上傳者按「自動取得聲音，轉成逐字稿」（`POST /locker/items/:id/transcript/fetch`）。拿不到時畫面會寫原因，改用下面的「選影片或聲音檔」（上一節的做法，仍保留）。
 - **流程**（`fetchYoutubeAudio`，`core/locker-transcribe.ts`）：①呼叫 `https://youtube-mp310.p.rapidapi.com/download/mp3?url=…`，從回傳資料找出下載網址（`findAudioUrl`，欄位名稱不固定所以用找的）②把 MP3 串流存到 R2（`locker/<主人>/tr-<檔案>/src-*.mp3`，位置記在 `locker_transcripts.src_key`）③用共用的 `mp3Parts` 照格線每 60 秒記一段的位置（`locker_transcript_audio.off／len`，不另存小檔）④走和「上傳的聲音」同一條路轉逐字稿、寫摘要 ⑤**全部轉完才刪掉整個 MP3**（`clearAudio`）。migration 0271。

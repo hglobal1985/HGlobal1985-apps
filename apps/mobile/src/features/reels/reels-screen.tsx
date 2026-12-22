@@ -28,7 +28,7 @@ import { CcIcon } from "@/features/player/controls-bar";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { useMark } from "@/features/my-lists/store";
 import { useModeProfile } from "@/lib/app-mode";
-import { onHomeReset } from "@/lib/home-reset";
+import { onHomeReset, useReportAway } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { markFirstFeed } from "@/lib/first-feed";
 import { BOOT_SUB } from "@/lib/boot-sub";
@@ -342,6 +342,7 @@ export function ReelsScreen() {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     void loadMore(true);
   }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
+  useReportAway("home", active > 0);
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
     () =>
