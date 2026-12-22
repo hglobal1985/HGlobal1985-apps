@@ -594,6 +594,8 @@ export type FeatureFlagDef = { key: string; label: string; desc: string };
 export const FEATURE_FLAGS: FeatureFlagDef[] = [
   // 問題回報（杜杜龍 2026-12-15，docs/rules/feedback.md）：測試開發期間用；正式上線後把它關掉，左下角的「回報」鈕就整站消失。
   { key: "feedback_report", label: "問題回報按鈕", desc: "每一頁左下角的「回報」小圓鈕：登入會員可以送出問題或建議（自動附上畫面截圖、可錄音）。正式上線後關閉即可整站拿掉。" },
+  // 說一句話就能改（杜杜龍 2026-12-22 試用，docs/rules/reels-recommend.md）：關掉＝短影音推薦下面的那一條整條消失，手動調整完全不受影響。
+  { key: "reels_rec_say", label: "短影音推薦：說一句話就能改", desc: "短影音推薦頁下方的「說一句話就能改」。不好用就關閉，整條會消失，手動調整照常使用。" },
 ];
 export type FeatureFlagRow = FeatureFlagDef & { mode: FeatureFlagMode; updatedAt: string | null };
 

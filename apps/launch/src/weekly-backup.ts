@@ -53,6 +53,11 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   recipes: ["id", "title", "category_id", "body", "status", "author_sub", "author_name", "created_at", "updated_at", "number", "author_center_key", "author_center_label"],
   announcements: ["id", "body", "enabled", "position", "created_by", "created_at", "updated_at"],
   quotes: ["id", "body", "created_by", "created_at"],
+  // 短影音推薦（杜杜龍 2026-12-22）：設定的每一次修改、影片關鍵字（人工改過的救不回來）、關鍵字字典。
+  reel_rec_log: ["id", "at", "by_name", "text", "doc"],
+  lesson_keywords: ["lesson_id", "word", "src", "quote", "sec", "at"],
+  lesson_kw_state: ["lesson_id", "basis", "locked", "tries", "at"],
+  kw_words: ["word", "status", "into_word", "at"],
 };
 
 /** 測試用：直接給設定（不連中央）。 */

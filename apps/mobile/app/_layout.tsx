@@ -154,6 +154,9 @@ function AppStack() {
             <Stack.Screen name="admin/space-settings" options={{ title: "Line雲端頻道演算法" }} />
             <Stack.Screen name="admin/reels-settings" options={{ title: "首頁短影音設定" }} />
             <Stack.Screen name="admin/reels-tune" options={{ title: "短影音播放頻率" }} />
+            <Stack.Screen name="admin/reels-rec" options={{ title: "短影音推薦" }} />
+            <Stack.Screen name="admin/reels-stats" options={{ title: "短影音成效" }} />
+            <Stack.Screen name="admin/ui-templates" options={{ title: "介面樣式" }} />
             <Stack.Screen name="space" options={{ title: "Line雲端頻道" }} />
             <Stack.Screen name="admin/line-replies" options={{ title: "LINE 自動回覆" }} />
             <Stack.Screen name="admin/ai-models" options={{ title: "AI 中心" }} />

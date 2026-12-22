@@ -23,7 +23,7 @@ export { SheetRow, SheetThumb, CountPill, NARROW_FONT, NARROW, narrowDate } from
 export { BlockOrderProvider, ReorderButton, ReorderHostCtx, type ReorderHost, FormBlock, SettingsBlocks, blockKey, type BlockOrderApi } from "./form-block";
 export { SpecialRulesBanner } from "./special-rules-banner";
 export { Field } from "./field";
-export { TopBar, TopBarButton, TopBarShadow } from "./top-bar";
+export { TopBar, TopBarButton, TopBarShadow, useOwnTopBar } from "./top-bar";
 export { Dropdown } from "./dropdown";
 export { ELDER_FIELD, ElderTabs } from "./elder-controls";
 export { Select, type SelectBadge, type SelectOption } from "./select";

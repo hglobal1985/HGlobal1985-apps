@@ -20,12 +20,14 @@ import type { CaptionCue } from "../contract/transcribe.ts";
 import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
+import { keywordMap, loadRec, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
+import { blockedBy, groupOf, hasRules, type RecDoc, type RecVideo, type RecWho } from "../contract/reel-rec.ts";
 import { blocksOf, itemTune, loadReelTune, mediaRatios, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
 const EVENT_MAX = 3000;
-type Course = Awaited<ReturnType<typeof listCourses>>[number];
-type LessonRow = { id: string; course_id: string; title: string; media_type: "youtube" | "mux"; media_ref: string; start_seconds: number | null; end_seconds: number | null; duration_minutes: number; event_date: string | null; cover_key: string | null; poster_key: string | null; frame_key: string | null; art_version: number };
+export type Course = Awaited<ReturnType<typeof listCourses>>[number];
+export type LessonRow = { id: string; course_id: string; title: string; media_type: "youtube" | "mux"; media_ref: string; start_seconds: number | null; end_seconds: number | null; duration_minutes: number; event_date: string | null; cover_key: string | null; poster_key: string | null; frame_key: string | null; art_version: number; brand_id: string | null; brand_ids: string | null; categories: string | null };
 
 // ---------- 設定 ----------
 let memo: { at: number; v: ReelsSettings } | null = null;
@@ -69,17 +71,18 @@ export function hashOf(s: string): number {
 /** 是不是四個專區之一的課（寰宇課程、安麗官方資源、安麗品牌館；中心主辦＝寰宇教育中心）。 */
 export const inReelZones = (c: Pick<Course, "zone" | "centerCourse">) => c.centerCourse || c.zone === "hglobal" || c.zone === "amway_material" || c.zone === "amway_brand";
 const zoneKey = (c: Course) => (c.centerCourse ? "centers" : c.zone);
-const ytPoster = (id: string) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+export const ytPoster = (id: string) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
 
 /** 演算法沿用Line雲端頻道的設定格式：類型多樣性在短影音不用（專區只有四種）。 */
-const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, wKindMix: 0, wSave: 0 });
+export const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, wKindMix: 0, wSave: 0 });
 
 /** 看的人看得到的短影音候選：課程（依 id）＋有影片的教材。 */
 /**
  * 候選影片＋每支在「專區→系列→課程→區塊」的位置與播放頻率倍數（後台「短影音播放頻率」）。
  * all＝true 時不排除倍數 0 的（後台樹狀清單要全部列出來）。
  */
-async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> }> {
+export type Candidates = { courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> };
+export async function candidates(ctx: Ctx, all = false): Promise<Candidates> {
   const tuneP = loadReelTune(ctx.db); // 調整權重和課程清單同時查
   const base = await candidatesRaw(ctx);
   const [tune, { blockOf }] = await Promise.all([tuneP, blocksOf(ctx.db, [...base.courses.keys()])]);
@@ -101,7 +104,7 @@ async function candidatesRaw(ctx: Ctx): Promise<{ courses: Map<string, Course>; 
     listCourses(ctx, false, { reels: true }),
     ctx.db
     .prepare(
-      `SELECT l.id, l.course_id, l.title, l.media_type, l.media_ref, l.start_seconds, l.end_seconds, COALESCE(l.duration_minutes, 0) AS duration_minutes, l.event_date, l.cover_key, l.poster_key, l.frame_key, COALESCE(l.art_version, 0) AS art_version
+      `SELECT l.id, l.course_id, l.title, l.media_type, l.media_ref, l.start_seconds, l.end_seconds, COALESCE(l.duration_minutes, 0) AS duration_minutes, l.event_date, l.cover_key, l.poster_key, l.frame_key, COALESCE(l.art_version, 0) AS art_version, l.brand_id, l.brand_ids, l.categories
        FROM lessons l JOIN courses c ON c.id = l.course_id
        WHERE c.status = 'published' AND l.media_type IN ('youtube', 'mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.is_full = 0
        ORDER BY l.course_id, l.position`,
@@ -246,7 +249,7 @@ const ZONES = ["hglobal", "centers", "amway_material", "amway_brand"];
  *    找不到符合的才放寬（先放寬系列，再放寬課程），不會卡住。
  * 只算到需要的支數（limit），同一個種子＝同一個順序（翻頁一致）。
  */
-export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct"> & { seriesBalance?: number }, rand: () => number, limit: number, zoneW: Map<string, number> = new Map()): string[] {
+export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct"> & { seriesBalance?: number; /** 每一區嚴格照倍數分配（短影音推薦的「每 100 支幾支」）：輪到哪一區就一定出那一區的，同系列上限只在區內盡量遵守。 */ exact?: boolean }, rand: () => number, limit: number, zoneW: Map<string, number> = new Map()): string[] {
   const n = Math.max(1, ranked.length);
   const w = Math.min(1, Math.max(0, s.randomPct / 100));
   const zw = (z: string) => zoneW.get(z) ?? 1;
@@ -299,6 +302,18 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
   let ptr = Math.floor(rand() * zs.length);
   // 專區輪流照倍數分配（倍數 2 的專區輪到兩次）：每輪各專區加上自己的倍數，選累積最多的，選到的扣掉總和；倍數都一樣＝照順序輪流。
   const credit = new Map(zs.map((z) => [z, 0]));
+  if (s.exact) {
+    // 先空轉隨機幾輪再開始：不然每次打開第一支都是最多的那一色。
+    const sum = zs.reduce((a, z) => a + zw(z), 0);
+    for (let k = Math.floor(rand() * 100); k > 0; k--) {
+      let top = zs[0]!;
+      for (const z of zs) {
+        credit.set(z, credit.get(z)! + zw(z));
+        if (credit.get(z)! > credit.get(top)!) top = z;
+      }
+      credit.set(top, credit.get(top)! - sum);
+    }
+  }
   const recent: ReelMeta[] = [];
   const out: string[] = [];
   const winN = Math.max(1, s.mixWindow - 1);
@@ -318,7 +333,11 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
     let pickI = -1;
     for (const z of live) credit.set(z, (credit.get(z) ?? 0) + zw(z));
     const order = zs.map((z, j) => ({ z, j })).sort((a, b) => (credit.get(b.z) ?? 0) - (credit.get(a.z) ?? 0) || ((a.j - ptr + zs.length) % zs.length) - ((b.j - ptr + zs.length) % zs.length)).map((x) => x.z);
-    for (const ok of tries) {
+    if (s.exact) {
+      pickZ = order.find((z) => lists.get(z)!.length) ?? "";
+      for (const ok of tries) if (pickI < 0) pickI = lists.get(pickZ)!.findIndex((x) => ok(x.m));
+    }
+    else for (const ok of tries) {
       for (let j = 0; j < order.length && pickI < 0; j++) {
         const z = order[j]!;
         const i = lists.get(z)!.findIndex((x) => ok(x.m));
@@ -337,6 +356,60 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
   return out;
 }
 
+/** 每支影片算興趣用的特徵。 */
+export const featsOf = (lessons: LessonRow[], courses: Map<string, Course>, likeN: Map<string, number>): Map<string, SpaceFeat> =>
+  new Map(
+    lessons.map((l) => {
+      const c = courses.get(l.course_id)!;
+      return [l.id, { id: l.id, owner: serOf(c) ? `s:${serOf(c)}` : `c:${c.id}`, kind: zoneKey(c), brands: [`c${c.id}`, ...(c.brandIds ?? [])], createdAt: ts(dateOf(l, c)) || 0, likes: likeN.get(l.id) ?? 0, views: 0 }];
+    }),
+  );
+export const zoneMeta = (lessons: LessonRow[], courses: Map<string, Course>, paths: Map<string, TunePath>, tune: Map<string, number>): Map<string, ReelMeta> =>
+  new Map(
+    lessons.map((l) => {
+      const c = courses.get(l.course_id)!;
+      return [l.id, { course: c.id, series: serOf(c), zone: zoneKey(c), w: itemTune(tune, paths.get(l.id)!) }];
+    }),
+  );
+export const zoneWeights = (tune: Map<string, number>) => new Map(ZONES.map((z) => [z, tuneOf(tune, "zone", z)]));
+
+const loadRecKw = async (ctx: Ctx): Promise<{ doc: RecDoc; kw: Map<string, string[]> }> => {
+  const doc = await loadRec(ctx.db);
+  return { doc, kw: usesKeywords(doc) ? await keywordMap(ctx.db) : new Map() };
+};
+/** 模擬幾輪「沒有任何身分設定」的動態牆，算出每支影片平常每 100 支會出現幾次（後台的「平常幾支」與自動分配的比例）。 */
+const SIM_RUNS = 24;
+export function naturalVideos(cand: Candidates, s: ReelsSettings, kw: Map<string, string[]>): RecVideo[] {
+  const meta = zoneMeta(cand.lessons, cand.courses, cand.paths, cand.tune);
+  const zoneW = zoneWeights(cand.tune);
+  const n = new Map<string, number>();
+  for (let k = 0; k < SIM_RUNS; k++) {
+    const r = seeded(k * 7919 + 1);
+    const shuffled = cand.lessons.map((l) => ({ id: l.id, r: r() })).sort((a, b) => a.r - b.r).map((x) => x.id);
+    const got = diversify(shuffled, meta, new Set(), s, seeded(k * 104729 + 7), 100, zoneW);
+    for (const id of got) n.set(id, (n.get(id) ?? 0) + 100 / Math.max(1, got.length) / SIM_RUNS);
+  }
+  // 沒被抽到的也給一點點，新分出來的一色才不會是 0。
+  return cand.lessons.map((l) => ({ id: l.id, tags: tagsOf(l, cand.courses.get(l.course_id)!, kw.get(l.id)), w: Math.max(0.002, n.get(l.id) ?? 0) }));
+}
+/** 這種身分的動態牆要用的影片與分色（沒有任何設定＝null，照原本的）。 */
+export async function recMix(ctx: Ctx, s: ReelsSettings, cand: Candidates, doc: RecDoc, who: RecWho, kw: Map<string, string[]>, targets?: Record<string, number>): Promise<{ lessons: LessonRow[]; meta: Map<string, ReelMeta>; zoneW: Map<string, number> } | null> {
+  if (!hasRules(doc, who)) return null;
+  const want = targets ?? (await recTargets(ctx, doc, who, () => naturalVideos(cand, s, kw)));
+  const meta = new Map<string, ReelMeta>();
+  const lessons = cand.lessons.filter((l) => {
+    const c = cand.courses.get(l.course_id)!;
+    const tags = tagsOf(l, c, kw.get(l.id));
+    const g = groupOf(doc, tags);
+    if (blockedBy(doc, who, tags) || !(want[g.id]! > 0)) return false;
+    const p = cand.paths.get(l.id)!;
+    meta.set(l.id, { course: c.id, series: serOf(c), zone: g.id, w: itemTune(cand.tune, p) * tuneOf(cand.tune, "zone", p.zone) });
+    return true;
+  });
+  if (!lessons.length) return null; // 全部被擋掉（設定錯了）：照原本的，不要讓人看到空白
+  return { lessons, meta, zoneW: new Map(Object.entries(want).filter(([, n]) => n > 0)) };
+}
+
 /** 短影音動態牆：cursor＝「種子.開始時間.位置」。 */
 export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const me = ctx.session?.sub ?? "";
@@ -346,18 +419,16 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const offset = m ? Number(m[3]) : 0;
   const nowIso = new Date(now).toISOString();
   // 設定、候選清單、讚與觀看紀錄全部同時查（杜杜龍 2026-12-22：第一次進短影音約 3 秒，以前一步等一步）。
-  const [s, { courses, lessons, paths, tune }, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), Promise.all([
+  const [s, cand, rec, who, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), loadRecKw(ctx), viewerWho(ctx), Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
     ctx.db.prepare("SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes) GROUP BY id").all<{ id: string; n: number }>().then((r) => r.results),
   ])]);
-  const likeN = new Map(allLikes.map((x) => [x.id, x.n]));
-  const feats = new Map<string, SpaceFeat>(
-    lessons.map((l) => {
-      const c = courses.get(l.course_id)!;
-      return [l.id, { id: l.id, owner: serOf(c) ? `s:${serOf(c)}` : `c:${c.id}`, kind: zoneKey(c), brands: [`c${c.id}`, ...(c.brandIds ?? [])], createdAt: ts(dateOf(l, c)) || 0, likes: likeN.get(l.id) ?? 0, views: 0 }];
-    }),
-  );
+  const { courses, paths, tune } = cand;
+  // 三種身分各看到什麼（杜杜龍 2026-12-22，core/reel-rec.ts）：這種身分沒有任何設定＝照原本的四大專區輪流。
+  const mix = await recMix(ctx, s, cand, rec.doc, who, rec.kw);
+  const lessons = mix ? mix.lessons : cand.lessons;
+  const feats = featsOf(lessons, courses, new Map(allLikes.map((x) => [x.id, x.n])));
   const ss = asSpace(s);
   const signals = signalsFrom(ss, {
     likes: likes.map((x) => ({ id: x.id, at: ts(x.at) })),
@@ -369,12 +440,9 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const seenAfter = now - s.seenHours * 3600_000;
   const seen = new Set(events.filter((e) => e.kind === "impression" && ts(e.at) >= seenAfter).map((e) => e.id));
   const ranked = rankFeed(ss, [...feats.values()], interest, { now, rand: seeded(seed), seen });
-  const metaOf = new Map(lessons.map((l) => {
-    const c = courses.get(l.course_id)!;
-    return [l.id, { course: c.id, series: serOf(c), zone: zoneKey(c), w: itemTune(tune, paths.get(l.id)!) }] as const;
-  }));
-  const zoneW = new Map(["hglobal", "centers", "amway_material", "amway_brand"].map((z) => [z, tuneOf(tune, "zone", z)]));
-  const order = diversify(ranked, metaOf, seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, zoneW);
+  const order = mix
+    ? diversify(ranked, mix.meta, seen, { ...s, zoneRotate: 1, exact: true }, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, mix.zoneW)
+    : diversify(ranked, zoneMeta(lessons, courses, paths, tune), seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, zoneWeights(tune));
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
@@ -442,7 +510,9 @@ export async function requireReel(ctx: Ctx, id: string): Promise<void> {
 /** 為你推薦（四張）：隨機推薦系列、課程、會員公開的我的最愛清單。 */
 export async function reelPicks(ctx: Ctx): Promise<ReelPick[]> {
   const me = ctx.session?.sub ?? "";
-  const all = (await listCourses(ctx, false)).filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c));
+  const [list, doc, who] = await Promise.all([listCourses(ctx, false), loadRec(ctx.db), viewerWho(ctx)]);
+  // 對這種身分「不出現」的標籤（例如非安麗會員的培訓、事業），四格也不推薦那些課程與系列。
+  const all = list.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c) && !blockedBy(doc, who, tagsOf({ brand_id: null, brand_ids: null, categories: null }, c)));
   const rand = seeded(Math.floor(Math.random() * 2 ** 31));
   const shuffle = <T>(a: T[]) => {
     const x = [...a];

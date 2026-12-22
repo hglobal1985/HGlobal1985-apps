@@ -210,7 +210,6 @@ export function ElderCourse({
   playingId,
   onPlay,
   action,
-  notice,
   message,
   locked,
   lockedLines,
@@ -234,8 +233,6 @@ export function ElderCourse({
   onPlay: (id: string) => void;
   /** 報名／審核中按鈕（沒有為 null）。 */
   action: ReactNode;
-  /** 不能報名時的說明（費用未公布、獎銜不符…）。 */
-  notice: ReactNode;
   /** 報名結果、播放錯誤等訊息。 */
   message: ReactNode;
   locked: boolean;
@@ -363,7 +360,6 @@ export function ElderCourse({
               {fee ? <InfoLine icon="pricetag" text={`費用：${fee}`} /> : null}
               {course.enrollment === "opened" ? <InfoLine icon="checkmark-circle" text="你已報名，可以上課了" strong /> : null}
             </View>
-            {notice}
             {course.enrollment === "opened" && items.some(can) ? (
               <Pressable accessibilityRole="button" onPress={() => setTab("learn")} style={[styles.go, { backgroundColor: c.accent }]}>
                 <Ionicons name="play" size={26} color={c.textOnAccent} />

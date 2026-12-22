@@ -1,6 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { UPGRADING_MSG, networkFailMessage } from "../../../launch/src/contract";
 import * as WebBrowser from "expo-web-browser";
+import { returnFromState, safePath, stateWithReturn } from "./login-state";
 import { Platform } from "react-native";
 import { CentralError, createTokenVault, isOutdated as sharedIsOutdated } from "@/lib/central-client";
 import { memberOfToken, nativeSsoEnabled, readNativeSso, writeNativeSso } from "@/lib/sso-keychain";
@@ -324,7 +325,6 @@ export async function centralToken(): Promise<string | null> {
 }
 
 const randomHex = () => Array.from(Crypto.getRandomBytes(24), (b) => b.toString(16).padStart(2, "0")).join("");
-const safePath = (p: string) => (p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : "/");
 
 /** 開始 Google 登入（原本的入口，照舊）。 */
 export const signInWithGoogle = (returnTo = "/me") => signInWith("google", returnTo);
@@ -333,7 +333,7 @@ export async function signInWith(provider: AuthProvider, returnTo = "/me"): Prom
   const status = await appStatus();
   if (status.status !== "active") throw new CentralError(503, "app_unavailable", UPGRADING_MSG);
   const { nonce } = await central<{ nonce: string }>("/v1/auth/nonce", "POST", { app_id: APP_ID });
-  const pending: Pending = { nonce, state: randomHex(), created: Date.now(), returnTo: safePath(returnTo), provider };
+  const pending: Pending = { nonce, state: web ? stateWithReturn(randomHex(), returnTo) : randomHex(), created: Date.now(), returnTo: safePath(returnTo), provider };
   const nativeReturn = `learn://auth/${provider}`;
   const digest = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, nonce)).toLowerCase();
   const url = new URL(`${CENTRAL_URL}/auth/${provider}/start`);
@@ -384,17 +384,29 @@ export function justSignedIn(): boolean {
   return Date.now() - signedInAt < 15_000;
 }
 
+/** 登入是在另一個瀏覽器開始的（手機的 LINE App 認證完會回到「預設」瀏覽器）；next＝登入前的頁面。 */
+export class OtherBrowserError extends CentralError {
+  next: string;
+  constructor(next: string) {
+    super(400, "other_browser", "手機換了一個瀏覽器，請在這裡再登入一次，就會接著剛才的步驟。");
+    this.next = next;
+  }
+}
+
 /** Web：在 /auth/done 讀取 fragment 完成登入，回傳登入前的頁面。 */
 export async function finishWebReturn(): Promise<string> {
   const fragment = globalThis.location.hash.slice(1);
   const query = globalThis.location.search.slice(1);
   globalThis.history.replaceState(null, "", globalThis.location.pathname);
-  const raw = takeTemp(PENDING_KEY);
-  if (!raw) throw new CentralError(400, "no_pending", "登入狀態已失效，請重新登入");
-  const pending = JSON.parse(raw) as Pending;
   // 回傳的資料可能在 # 後面或 ? 後面，兩邊都讀
   const params = new URLSearchParams(fragment);
   new URLSearchParams(query).forEach((v, k) => !params.has(k) && params.set(k, v));
+  const raw = takeTemp(PENDING_KEY);
+  const pending = raw ? (JSON.parse(raw) as Pending) : null;
+  // 回到「另一個瀏覽器」（沒有暫存，或暫存是這個瀏覽器更早一次沒做完的登入）：這裡無法完成登入，但知道原本要去哪一頁，交給 /auth/done 接下去。
+  const elsewhere = pending && params.get("state") === pending.state ? null : returnFromState(params.get("state"));
+  if (elsewhere) throw new OtherBrowserError(elsewhere);
+  if (!pending) throw new CentralError(400, "no_pending", "登入狀態已失效，請重新登入");
   if (pending.link) finishLink(params, pending);
   else await finish(params, pending);
   return safePath(pending.returnTo);
