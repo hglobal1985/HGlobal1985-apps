@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useRef } from "react";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 
 /**
@@ -40,7 +40,8 @@ function fitClip(start: number, end: number, duration: number): [number, number]
   return [Math.max(0, e - len), e];
 }
 
-const frameStyle = (shown: boolean) => ({
+/** 播放器一律看得見（YouTube 被藏起來就不自動播）；還沒開始播之前由外面的封面蓋住。 */
+const frameStyle = () => ({
   position: "absolute",
   inset: 0,
   width: "100%",
@@ -48,8 +49,6 @@ const frameStyle = (shown: boolean) => ({
   border: 0,
   pointerEvents: "none",
   backgroundColor: "transparent",
-  opacity: shown ? 1 : 0,
-  transition: "opacity 120ms linear",
 });
 
 function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying }: Props & { videoId: string }) {
@@ -57,7 +56,6 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
   const range = useRef<[number, number]>([start, end]);
   const mutedRef = useRef(muted);
   const activeRef = useRef(active);
-  const [shown, setShown] = useState(false);
   const cbs = useRef({ onProgress, onPlaying });
   cbs.current = { onProgress, onPlaying };
   const send = (func: string, args: unknown[] = []) =>
@@ -82,7 +80,6 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       applyMute();
       send("playVideo");
     } else {
-      setShown(false);
       send("pauseVideo");
       send("seekTo", [range.current[0], true]);
       send("mute");
@@ -112,6 +109,11 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
         duration?: number;
       };
       const state = m.event === "onStateChange" ? (m.info as number) : info.playerState;
+      // 播放器準備好：不管是不是畫面上這支都先靜音播（預熱的那支一開始動就會停在起點）；自動播放參數有時不會自己開始。
+      if (m.event === "onReady" || m.event === "initialDelivery") {
+        applyMute();
+        send("playVideo");
+      }
       if (!durFixed && info.duration) {
         durFixed = true;
         const [s, en] = fitClip(range.current[0], range.current[1], info.duration);
@@ -128,7 +130,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
           return;
         }
         applyMute();
-        setShown(true);
+
         cbs.current.onPlaying?.();
       }
       if (state === 0) restart(); // 播完這一段：從頭再播一次（無限重播）
@@ -152,7 +154,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
     // 開始收 YouTube 播放器的狀態訊息（官方 iframe API 的 listening）。
     onLoad: () => ref.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*"),
     // 不接收點擊：點畫面＝切換靜音（由外面的透明層處理），不是 YouTube 的暫停。
-    style: frameStyle(shown && active),
+    style: frameStyle(),
   });
 }
 
@@ -162,7 +164,6 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
   const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
   /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
   const shift = useRef(clipped ? start : 0);
-  const [shown, setShown] = useState(false);
   const cbs = useRef({ onProgress, onPlaying });
   cbs.current = { onProgress, onPlaying };
   const play = (v: HTMLVideoElement) => {
@@ -180,7 +181,6 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     if (!v) return;
     if (active) play(v);
     else {
-      setShown(false);
       v.pause();
       v.muted = true;
       if (v.readyState >= 1) v.currentTime = range.current[0];
@@ -212,7 +212,7 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     };
     const playing = () => {
       if (!activeRef.current) return;
-      setShown(true);
+
       cbs.current.onPlaying?.();
     };
     v.addEventListener("loadedmetadata", begin);
@@ -255,6 +255,6 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     disablePictureInPicture: true,
     controlsList: "nodownload",
     onContextMenu: (e: Event) => e.preventDefault(),
-    style: { ...frameStyle(shown && active), objectFit: STAGE_VIDEO_FIT },
+    style: { ...frameStyle(), objectFit: STAGE_VIDEO_FIT },
   });
 }

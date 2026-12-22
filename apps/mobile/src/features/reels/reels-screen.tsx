@@ -398,15 +398,11 @@ function ReelPage(p: {
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
     <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }}>
-      {/* 封面：影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。 */}
-      {poster ? (
-        <Image source={{ uri: poster }} resizeMode="contain" style={[StyleSheet.absoluteFill, { opacity: playing ? 0 : 1 }]} />
-      ) : (
-        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
-          <ThumbFallback size={96} />
-        </View>
-      )}
       {mounted ? <ReelVideo kind={it.media} videoId={it.youtubeId} src={it.muxUrl} clipped={it.media === "mux"} start={it.clipStart} end={it.clipEnd} active={p.active} muted={p.muted} onProgress={(sec, len, abs) => setPos({ sec, len, abs })} onPlaying={() => setPlaying(true)} /> : null}
+      {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
+        {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={96} />}
+      </View>
       {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
       {p.active && canPlay && !playing ? (
         <View pointerEvents="none" style={styles.flashWrap}>
