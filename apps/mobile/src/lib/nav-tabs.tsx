@@ -129,19 +129,12 @@ export function onModeKey(): void {
 }
 
 /**
- * 「課程」按鈕的迷你提示（杜杜龍 2026-12-08）：課程分頁的畫面只要離開了主頁（進了系列／課程頁，或在課程主畫面換了模式、中心、搜尋、篩選），
- * 課程按鈕上方就跳出「再按一次返回主頁」。點螢幕任意處（包括提示本身）就消失，畫面再變化時會再出現。
- * 沒有「不再提醒」，也沒有次數上限：每次離開主頁都會提示（杜杜龍 2026-12-10：原本累積 10 次後不再顯示，改成無限次）。
+ * 「課程」按鈕的返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代 2026-12-08 的「再按一次返回主頁」黃色泡泡）：課程分頁的畫面只要離開了主頁
+ * （進了系列／課程頁，或在課程主畫面換了模式、中心、搜尋、篩選），按鈕右上角就多一個返回小箭頭，回到主頁才消失；不蓋住任何內容。
  */
 export function useNavHint(pathname: string): NavHint | null {
   const [home, setHome] = useState(getCoursesHome());
-  const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    return onCoursesHome(setHome);
-  }, []);
-  // 換頁或課程主畫面狀態改變＝再提醒一次。
-  useEffect(() => setClosed(false), [pathname, home.key]);
+  useEffect(() => onCoursesHome(setHome), []);
   const atHome = pathname === "/courses" && home.home;
-  if (closed || atHome || !coursesMatch(pathname)) return null;
-  return { key: "courses", text: "再按一次返回主頁", dismiss: () => setClosed(true) };
+  return !atHome && coursesMatch(pathname) ? { key: "courses", text: "再按一次返回主頁" } : null;
 }

@@ -88,14 +88,6 @@ export function BottomBar() {
   }, []);
   useNavTrack(pathname);
   const hint = useNavHint(pathname);
-  const [rowW, setRowW] = useState(0);
-  // 提示出現時，點螢幕任意處（包括提示本身）就關掉（網頁：不攔截那一下點擊，照常作用）。
-  useEffect(() => {
-    if (!hint || Platform.OS !== "web" || typeof document === "undefined") return;
-    const off = () => hint.dismiss();
-    document.addEventListener("pointerdown", off, true);
-    return () => document.removeEventListener("pointerdown", off, true);
-  }, [hint]);
   // 網頁（加到主畫面的 App）：選單下方若有沒被畫面蓋到的區塊，底色與選單同色，不會露出白色。
   const barBg = skin ? skin.bg : c.navBar;
   // 聊天室、好友、加好友頁（/chat/…）也一律顯示底部選單（杜杜龍 2026-12-18：和會員聊天打字的畫面，主選單不可隱藏）；輸入列在選單上面。
@@ -120,26 +112,7 @@ export function BottomBar() {
   const tabStyle = [styles.tab, elder && { minHeight: elderNavHeight }];
   return (
     <View style={[styles.bar, elder && { minHeight: elderNavHeight }, { backgroundColor: barBg, paddingBottom: edge > 0 ? 0 : Math.min(insets.bottom, UI_SCALE > 1 ? 8 : 20) }]} accessibilityRole="tablist">
-      {/* App 上（沒有網頁的點擊監聽）：提示出現時鋪一層透明遮罩，點任意處關掉提示。 */}
-      {hint && Platform.OS !== "web" ? <Pressable accessibilityLabel="關閉提示" onPress={hint.dismiss} style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Dimensions.get("window").height }} /> : null}
-      <View style={[styles.row, large && styles.rowLarge]} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
-        {hint && rowW ? (() => {
-          const n = shown.length + (skin || !SHOW_MODE_KEY ? 0 : 1);
-          const i = shown.findIndex((t) => t.key === hint.key);
-          if (i < 0) return null;
-          const cx = ((i + 0.5) / n) * rowW;
-          const W = 170;
-          const left = Math.max(8, Math.min(rowW - W - 8, cx - W / 2));
-          return (
-            <Pressable onPress={hint.dismiss} accessibilityRole="alert" accessibilityLabel={`${hint.text}（點一下關閉）`} style={[styles.hint, { left, width: W, backgroundColor: c.navPill, borderColor: c.accent }]}>
-              <AppText variant="callout" style={{ color: c.navPillText, fontWeight: "800", textAlign: "center", flex: 1 }} {...UI_ONLY}>
-                {hint.text}
-              </AppText>
-              {/* 提示泡泡＝黃色填滿＋綠色外框、三角形箭頭綠色填滿（杜杜龍 2026-12-10）。 */}
-              <View style={[styles.hintArrow, { left: cx - left - 8, borderTopColor: c.accent }]} />
-            </Pressable>
-          );
-        })() : null}
+      <View style={[styles.row, large && styles.rowLarge]}>
         {shown.map((t) => {
           const on = !skin && t.match(pathname);
           // 方案 1（杜杜龍 2026-11-20）：整條深綠實心、白字白圖示；目前所在分頁是黃色膠囊＋深色字。特殊配色維持自己的樣式。
@@ -151,10 +124,16 @@ export function BottomBar() {
               style={tabStyle}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={t.a11y ?? t.title}
+              accessibilityLabel={hint?.key === t.key ? `${t.a11y ?? t.title}，${hint.text}` : (t.a11y ?? t.title)}
               onPress={() => runGuarded(() => (t.onPress ? t.onPress(t.match(pathname)) : router.navigate(t.href as Href)))}
             >
               <View style={[styles.cell, elder && styles.cellElder, on && { backgroundColor: c.navPill }]}>
+                {/* 離開主頁時，按鈕右上角多一個返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代會蓋住報名按鈕的黃色泡泡）。 */}
+                {hint?.key === t.key ? (
+                  <View pointerEvents="none" style={[styles.back, { borderColor: barBg }]}>
+                    <Ionicons name="arrow-undo" size={13} color={c.navBar} {...({ uiOnly: true } as object)} />
+                  </View>
+                ) : null}
                 <View style={{ width: iconBox, height: iconBox, alignItems: "center", justifyContent: "center" }}>
                   {t.renderIcon ? t.renderIcon(iconSize, color, on) : <Ionicons name={on ? t.active : t.icon} size={iconSize} color={color} {...({ uiOnly: true } as object)} />}
                   {badge > 0 ? (
@@ -202,7 +181,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 3, paddingBottom: 3, minHeight: navHeight },
   cell: { alignItems: "center", justifyContent: "center", gap: UI_SCALE > 1 ? 4 : 1, paddingVertical: UI_SCALE > 1 ? 6 : 3, paddingHorizontal: UI_SCALE > 1 ? 12 : 8, borderRadius: 16, minWidth: UI_SCALE > 1 ? 100 : 56 },
   cellElder: { paddingHorizontal: 6, paddingVertical: UI_SCALE > 1 ? 8 : 6, minWidth: UI_SCALE > 1 ? 110 : 66 },
-  hint: { position: "absolute", bottom: "100%", marginBottom: 10, flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 2, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 12, zIndex: 50 },
-  hintArrow: { position: "absolute", bottom: -10, width: 0, height: 0, borderLeftWidth: 8, borderRightWidth: 8, borderTopWidth: 8, borderLeftColor: "transparent", borderRightColor: "transparent" },
+  back: { position: "absolute", top: -7, right: -9, width: 24, height: 24, borderRadius: 12, borderWidth: 2, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", zIndex: 2 },
   badge: { position: "absolute", top: -4, right: -12, minWidth: 16, height: 16, borderRadius: 8, borderWidth: 1.5, paddingHorizontal: 3, alignItems: "center", justifyContent: "center" },
 });

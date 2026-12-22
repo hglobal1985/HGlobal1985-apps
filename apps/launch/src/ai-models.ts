@@ -25,16 +25,29 @@ export type AiModel = {
   /** 需要另外申請金鑰（由杜杜龍在 Cloudflare 後台設定，不放程式裡） */
   needsKey: boolean;
 };
-export type AiJob = { key: string; label: string; desc: string; kind: AiKind; default: string };
+/** uses＝這項工作實際用在哪些功能（畫面「用在」一列）；files＝呼叫 AI 的程式檔（自動測試比對，漏登記會不過）。 */
+export type AiJob = { key: string; label: string; desc: string; kind: AiKind; default: string; uses: string[]; files: string[] };
 
 export const AI_JOBS: AiJob[] = [
-  { key: "transcribe", label: "逐字稿（語音轉文字）", desc: "把課程影片／音檔的聲音轉成逐字稿", kind: "speech", default: "@cf/openai/whisper-large-v3-turbo" },
-  { key: "keywords", label: "關鍵字與 hashtag", desc: "從逐字稿整理重點關鍵字、hashtag、摘要", kind: "text", default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
-  { key: "edm_vision", label: "EDM 圖片辨識（文字與活動日期）", desc: "中心 EDM 上傳後，由 AI 讀出海報文字與活動日期，用於搜尋，並讓 EDM 依活動日期排序", kind: "vision", default: "@cf/meta/llama-4-scout-17b-16e-instruct" },
-  { key: "photo_scene", label: "相簿照片場景辨識", desc: "相簿上傳的照片，由 AI 認出行為、場景、物品，用於搜尋（分類標籤＝場景）", kind: "vision", default: "@cf/meta/llama-3.2-11b-vision-instruct" },
-  { key: "photo_ocr", label: "相簿照片文字辨識（OCR）", desc: "相簿的照片，由 AI 讀出照片裡的文字（招牌、白板、包裝…），用於相簿搜尋與全站場景搜尋", kind: "vision", default: "@cf/meta/llama-4-scout-17b-16e-instruct" },
-  { key: "edm_structure", label: "EDM 文字整理（套入欄位格式）", desc: "把 EDM 辨識出的文字，照「設定 › AI 文字辨識」的欄位格式（日期、時間、主題、講師…）整理好，歸不進去的放「其他內容」；只讀文字、不看圖，所以很省額度", kind: "text", default: "@cf/google/gemma-4-26b-a4b-it" },
-  { key: "embedding", label: "語意搜尋", desc: "把文字轉成向量，讓搜尋「疼痛」也找得到「不舒服」", kind: "embedding", default: "@cf/baai/bge-m3" },
+  { key: "transcribe", label: "逐字稿（語音轉文字）", desc: "把影片、音檔的聲音轉成逐字稿與字幕", uses: ["課程教材逐字稿與字幕", "Line雲端頻道的影片與音檔", "逐字稿批次"], files: ["transcribe.ts", "core/locker-transcribe.ts", "core/media-tr.ts"], kind: "speech", default: "@cf/openai/whisper-large-v3-turbo" },
+  { key: "keywords", label: "關鍵字與文字整理", desc: "只讀文字的工作：抓關鍵字、寫重點摘要、比對錯字、聽懂你的一句話", uses: ["短影音關鍵字", "逐字稿重點摘要", "逐字稿詞庫建議", "短影音推薦「說一句話就能改」"], files: ["core/ai-ask.ts", "core/reel-keywords.ts", "core/reel-say.ts", "core/locker-transcribe.ts", "core/tr-edits.ts"], kind: "text", default: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  { key: "edm_vision", label: "EDM 與海報圖片辨識（文字與日期）", desc: "由 AI 讀出海報上的文字與日期，用於搜尋、讓 EDM 依活動日期排序", uses: ["中心 EDM", "LINE 傳來的活動海報", "照片與影片上的日期浮水印"], files: ["edm-vision.ts", "locker-stamp.ts"], kind: "vision", default: "@cf/meta/llama-4-scout-17b-16e-instruct" },
+  { key: "photo_scene", label: "相簿照片場景辨識", desc: "相簿上傳的照片，由 AI 認出行為、場景、物品，用於搜尋（分類標籤＝場景）", uses: ["相簿照片搜尋"], files: ["scene-vision.ts"], kind: "vision", default: "@cf/meta/llama-3.2-11b-vision-instruct" },
+  { key: "photo_ocr", label: "照片與文件圖片文字辨識（OCR）", desc: "由 AI 讀出圖片裡的文字（招牌、白板、包裝、簡報截圖…），用於搜尋", uses: ["相簿照片搜尋", "PDF、簡報、文件裡的圖片"], files: ["photo-ocr.ts", "core/doc-text.ts"], kind: "vision", default: "@cf/meta/llama-4-scout-17b-16e-instruct" },
+  { key: "edm_structure", label: "EDM 文字整理（套入欄位格式）", desc: "把 EDM 辨識出的文字，照「設定 › AI 文字辨識」的欄位格式（日期、時間、主題、講師…）整理好，歸不進去的放「其他內容」；只讀文字、不看圖，所以很省額度", uses: ["中心 EDM 的活動資訊欄位"], files: ["edm-structure.ts"], kind: "text", default: "@cf/google/gemma-4-26b-a4b-it" },
+  { key: "embedding", label: "語意搜尋", desc: "把文字轉成向量，讓搜尋「疼痛」也找得到「不舒服」", uses: ["全站搜尋", "相簿搜尋"], files: ["semantic-search.ts"], kind: "embedding", default: "@cf/baai/bge-m3" },
+];
+
+/**
+ * 不能在 AI 中心選模型、但一樣會用到 AI 的工作（杜杜龍 2026-12-22「各項 AI 工作要更新，AI 挑封面沒有被列入」）。
+ * 現在用哪個模型、有沒有開著，由 aiModelsView 即時算。after＝排在哪一項工作後面；route＝設定在哪一頁。
+ * 新增任何會呼叫 AI 的功能，一定要登記在 AI_JOBS 的 uses／files 或這裡（tests/ai-models.test.ts 會檢查）。
+ */
+export type AiExtraJob = { key: string; after: string; label: string; desc: string; uses: string[]; files: string[]; route: string; routeLabel: string };
+export const AI_EXTRA_JOBS: AiExtraJob[] = [
+  { key: "polish", after: "transcribe", label: "逐字稿校對（改錯字、補標點、分段）", desc: "語音轉好文字後，再請 Claude 整理順。只有 Claude 模式才會做。", uses: ["Line雲端頻道的影片與音檔逐字稿"], files: ["core/locker-transcribe.ts"], route: "admin/transcribe-quota", routeLabel: "AI 逐字稿額度" },
+  { key: "cover_pick", after: "polish", label: "AI 挑封面（看圖評分）", desc: "從每支影片抽幾格畫面，由 AI 打分數，挑最好的當封面。", uses: ["課程教材影片封面", "Line雲端頻道影片封面"], files: ["core/cover-pick.ts"], route: "admin/cover-ai", routeLabel: "AI 挑封面" },
+  { key: "cover_person", after: "cover_pick", label: "AI 挑封面（找出畫面裡的人）", desc: "評分前先找出人在哪裡、有沒有被切掉。固定用 Cloudflare，耗用很少。", uses: ["課程教材影片封面", "Line雲端頻道影片封面"], files: ["core/cover-pick.ts"], route: "admin/cover-ai", routeLabel: "AI 挑封面" },
 ];
 
 export const AI_MODELS: AiModel[] = [

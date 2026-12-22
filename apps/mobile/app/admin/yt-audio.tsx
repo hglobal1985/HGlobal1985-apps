@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { TextInput, View } from "react-native";
-import { api, DEFAULT_YT_AUDIO, YT_AUDIO_COST, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
+import { api, DEFAULT_YT_AUDIO, YT_AUDIO_COST, YT_AUDIO_SOURCE, type YtAudioSettings, type YtAudioStatus, type YtAudioTest } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { openLinkUrl } from "@/lib/open-link";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -104,6 +105,15 @@ export default function YtAudioScreen() {
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       <NoticeBox text="這是做什麼的：YouTube 影片不在我們的系統裡，要轉逐字稿得先拿到它的聲音。按檔案頁的「自動取得聲音」時，系統會把影片編號交給外部服務「YouTube MP3」（RapidAPI 上的 youtube-mp36），它把聲音做成 MP3（128kbps），我們下載回來、轉成文字，聲音檔會永久保存並跟這支影片綁定（之後背景播放、再次分析說話人都用同一份，不用再重新取得）。影片最長可以到 4 小時。" />
+      <Section title="使用中的 API">
+        <Card>
+          <AppText variant="headline">{YT_AUDIO_SOURCE.name}</AppText>
+          <AppText selectable>{`主機名稱：${YT_AUDIO_SOURCE.host}`}</AppText>
+          <AppText selectable variant="caption" tone="muted">{YT_AUDIO_SOURCE.url}</AppText>
+          <Button label="打開 RapidAPI 的這一頁" variant="secondary" icon="open-outline" onPress={() => void openLinkUrl(YT_AUDIO_SOURCE.url)} />
+          <AppText variant="caption" tone="muted">RapidAPI 上同名的服務很多，主機名稱一樣的才是網站在用的這一家。</AppText>
+        </Card>
+      </Section>
       <Section title="目前狀態">
         <Card>
           <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>

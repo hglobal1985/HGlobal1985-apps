@@ -21,7 +21,7 @@ async function queueLibraryScan(ctx: { env: { JOBS?: { send(b: unknown, o?: { de
   await ctx.env.JOBS?.send({ type: "file-scan" }, { delaySeconds: 5 }).catch(() => undefined);
 }
 import type { CoverAiPick, CoverAiStatus, CoverRulesStatus } from "../contract.ts";
-import { AiStopped } from "../ai-models.ts";
+import { AI_MODELS, AiStopped, CLAUDE_MODEL, loadSettings } from "../ai-models.ts";
 import type { Ctx } from "../core/base.ts";
 import { dropImage } from "../core/image-store.ts";
 
@@ -550,8 +550,9 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       // 設定 › AI 挑封面：設定、進度、最近 30 筆結果（含 5 張候選）。
       requireSuperAdmin(ctx);
       const cp = await import("../core/cover-pick.ts");
-      const [settings, les, blob, today, recent] = await Promise.all([
+      const [settings, ai, les, blob, today, recent] = await Promise.all([
         cp.loadCoverAi(ctx.db),
+        loadSettings(ctx.db),
         ctx.db
           .prepare(
             `SELECT COUNT(*) AS total, SUM(p.status = 'done' AND p.basis = ${cp.LESSON_BASIS}) AS done, SUM(p.status = 'fail' AND p.basis = ${cp.LESSON_BASIS}) AS failed,
@@ -579,6 +580,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         lessons: { total: n(les, "total"), done: n(les, "done"), failed: n(les, "failed"), waiting: Math.max(0, n(les, "total") - n(les, "done") - n(les, "failed")), manual: n(les, "manual") },
         locker: { total: n(blob, "total"), done: n(blob, "done"), failed: n(blob, "failed"), waiting: Math.max(0, n(blob, "total") - n(blob, "done") - n(blob, "failed")) },
         today,
+        claudeModel: ai.mode === "claude" ? (AI_MODELS.find((m) => m.id === CLAUDE_MODEL)?.name ?? CLAUDE_MODEL) : "",
         recent: recent.results.map((r) => ({ target: r.target, title: r.title ?? "（已刪除）", sub: r.sub ?? "", status: r.status, chosen: r.chosen, manual: !!r.manual, at: r.at, note: r.note, cands: cp.parseCands(r.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })) })),
       };
       return out;
@@ -600,10 +602,10 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/admin\/cover-ai\/run$/,
     async (ctx) => {
-      // 立即跑一批（不管排程開關；照每天上限與 AI 額度）：在這個請求裡跑完再回（最多約 100 秒），畫面顯示結果。
+      // 立即跑一批（總開關關閉時不跑；照每天上限與 AI 額度）：在這個請求裡跑完再回（最多約 100 秒），畫面顯示結果。
       requireSuperAdmin(ctx);
       const { runCoverAi } = await import("../core/cover-pick.ts");
-      return runCoverAi(ctx.env, { force: true, limit: 2, budgetMs: 100_000 });
+      return runCoverAi(ctx.env, { limit: 2, budgetMs: 100_000 });
     },
   ],
   [
@@ -612,6 +614,8 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 全部重挑：已挑好、失敗的都重新排隊（手動 5 選 1 過的不動）；挑好之前封面維持目前那一張。
       const s = requireSuperAdmin(ctx);
+      const { loadCoverAi, COVER_AI_OFF } = await import("../core/cover-pick.ts");
+      if (!(await loadCoverAi(ctx.db)).enabled) fail(409, "conflict", COVER_AI_OFF);
       const body = await readJson<{ scope?: string }>(ctx.req);
       const like = body.scope === "lessons" ? "lesson:%" : body.scope === "locker" ? "blob:%" : "%";
       const r = await ctx.db.prepare("UPDATE cover_picks SET basis = '', status = CASE WHEN status = 'fail' THEN '' ELSE status END, tries = 0 WHERE manual = 0 AND status <> 'working' AND target LIKE ?").bind(like).run();
@@ -625,9 +629,12 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 編輯「5 選 1」：這支影片 AI 挑的候選（教材：這門課的管理者；影片檔：檔案總管管理者）。
       const target = await requireCoverAiEditor(ctx, ctx.url.searchParams.get("target") ?? "");
-      const { parseCands } = await import("../core/cover-pick.ts");
-      const r = await ctx.db.prepare("SELECT status, chosen, manual, at, note, cands FROM cover_picks WHERE target = ?").bind(target).first<{ status: string; chosen: number; manual: number; at: string; note: string; cands: string }>();
-      const out: CoverAiPick = { target, title: "", status: r?.status ?? "", chosen: r?.chosen ?? 0, manual: !!r?.manual, at: r?.at ?? "", note: r?.note ?? "", cands: parseCands(r?.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })) };
+      const { parseCands, loadCoverAi } = await import("../core/cover-pick.ts");
+      const [r, st] = await Promise.all([
+        ctx.db.prepare("SELECT status, chosen, manual, at, note, cands FROM cover_picks WHERE target = ?").bind(target).first<{ status: string; chosen: number; manual: number; at: string; note: string; cands: string }>(),
+        loadCoverAi(ctx.db),
+      ]);
+      const out: CoverAiPick = { target, title: "", status: r?.status ?? "", chosen: r?.chosen ?? 0, manual: !!r?.manual, at: r?.at ?? "", note: r?.note ?? "", cands: parseCands(r?.cands).map((c) => ({ ...c, url: pubUrl(c.key, 0) })), off: !st.enabled };
       return out;
     },
   ],
@@ -657,6 +664,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ target?: string }>(ctx.req);
       const target = await requireCoverAiEditor(ctx, String(body.target ?? ""));
       const cp = await import("../core/cover-pick.ts");
+      if (!(await cp.loadCoverAi(ctx.db)).enabled) fail(409, "conflict", cp.COVER_AI_OFF);
       const job = (await cp.jobFor(ctx.db, target)) ?? fail(404, "not_found", "這支影片不能用 AI 挑封面（不是 YouTube／Mux 影片，或影片檔超過 100MB）");
       const shared: { browser?: { close(): Promise<void> } } = {};
       try {

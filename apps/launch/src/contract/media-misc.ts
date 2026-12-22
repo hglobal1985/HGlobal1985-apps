@@ -164,13 +164,15 @@ export function normalizeCoverAi(raw: unknown): CoverAiSettings {
 /** 一個候選畫面：key＝雲端儲存的圖、url＝顯示用網址、sec＝影片第幾秒、score＝總分 0～100、parts＝各項分數 0～10、reason＝AI 一句話理由。 */
 export type CoverAiCand = { key: string; url?: string; sec: number; score: number; parts?: Partial<Record<keyof CoverAiWeights, number>>; reason?: string; ai?: boolean };
 /** 一支影片的挑選結果（設定頁最近結果、編輯面板 5 選 1）。 */
-export type CoverAiPick = { target: string; title: string; sub?: string; status: string; chosen: number; manual: boolean; at: string; note: string; cands: CoverAiCand[] };
+export type CoverAiPick = { target: string; title: string; sub?: string; status: string; chosen: number; manual: boolean; at: string; note: string; cands: CoverAiCand[]; /** 整個功能已在設定頁關閉（不能重挑，仍可從已挑好的候選改選）。 */ off?: boolean };
 /** 設定頁「AI 挑封面」：設定＋進度＋最近結果。 */
 export type CoverAiStatus = {
   settings: CoverAiSettings;
   lessons: { total: number; done: number; waiting: number; failed: number; manual: number };
   locker: { total: number; done: number; waiting: number; failed: number };
   today: number;
+  /** AI 中心是 Claude 模式時，實際負責看圖評分的 Claude 款式名稱；空字串＝用設定裡選的 Cloudflare 模型。 */
+  claudeModel: string;
   recent: CoverAiPick[];
 };
 

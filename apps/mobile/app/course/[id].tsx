@@ -12,6 +12,7 @@ import { courseShareParts } from "@/lib/share";
 import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
+import { RegisterActions, RegisterMask } from "@/features/courses/register-mask";
 import { EdmStage } from "@/features/courses/edm-viewer";
 import { useCoverStats } from "@/features/courses/cover-stats";
 import { ChapterList, FullVersionList, type GridEdit } from "@/features/courses/lesson-list";
@@ -159,6 +160,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   }, [data]);
   const [busy, setBusy] = useState<string | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false); // 「報名審核中」上拉選單（杜杜龍 2026-12-14 取代報名明細頁）
+  const [maskH, setMaskH] = useState(0); // 報名遮罩內容的高度：清單比較短時，外層跟著撐高
   const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
   // 原地編輯：有權限的人在工具列按「編輯」進入（杜杜龍 2026-12-13 移除「預覽」模式：展示頁和編輯頁同一套版面，編輯只多功能按鈕）。
   const manages = profile.features.adminEdit && !!(course?.can?.edit || course?.can?.remove || course?.can?.restore);
@@ -386,7 +388,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     const orderId = course.pendingOrderId;
     return (
     <View style={styles.pending}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, borderRadius: radius.md, backgroundColor: c.surface }}>
         {/* 審核中＝紅色細框；「（點擊查看）」放第二行小字，按鈕高度不變；右邊「取消報名」用一般按鈕（杜杜龍 2026-12-12）。 */}
         <Button variant="alertOutline" label="報名審核中" sub="（點擊查看）" icon="time-outline" onPress={() => setPendingOpen(true)} fullWidth />
       </View>
@@ -450,6 +452,31 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const thumbView: CourseDetail = { ...listView, lessons: [...chapterView.lessons.filter((l) => !l.full).map((l) => ({ ...l, material: true })), ...withoutDownloads(blockView).lessons.filter((l) => l.material)] };
   // 切換瀏覽／編輯（杜杜龍 2026-12-07）：畫面停在原本看的那一列（scroll-anchor.ts）。
   // 兩邊是同一組清單元件（杜杜龍 2026-12-13），切換時元件不重建，區塊的展開／收起自然保持一致。
+  // 報名遮罩（杜杜龍 2026-12-22）：整頁都鎖住、而且畫面上看得到遮罩時，報名／審核中／邀請碼都放在遮罩裡，頁面下方不再放報名列；沒有遮罩的時候（例如完全公開的課）照舊放下方。
+  const chapterBlock = showChapters && !chapterThumb && !(curLayout === "download" && hasDownload) && !(curLayout === "amway" && hasAmway);
+  const sectionBlock = chapterThumb || curLayout === "download" || curLayout === "amway" || curLayout === "album" || hasDownload || listView.lessons.some((l) => l.material);
+  const chapterMask = !editing && allLocked && chapterBlock;
+  const sectionMask = !editing && sectionBlock && (chapterThumb ? allLocked || materialsLocked : materialsLocked);
+  const inMask = !!stickyAction && allLocked && !elder && (chapterMask || sectionMask);
+  const goLogin = () => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } });
+  const maskNode = () => {
+    const pending = course.enrollment === "pending";
+    const blocked = !!member && !course.eligible;
+    const chips = course.priceTba ? ["費用公布後開放", rankText] : [...new Set([feeText, rankText, course.free && !course.inviteOnly ? "有更新會通知" : "審核後開通"])];
+    const main = blocked || course.priceTba ? (
+      <Button variant="secondary" label={blocked ? "目前不能報名" : "尚未開放報名"} disabled onPress={() => undefined} fullWidth />
+    ) : (
+      <Button variant="register" label={member ? "免費報名" : "登入後免費報名"} loading={busy === "course"} disabled={!!busy} onPress={member ? () => void register() : goLogin} fullWidth />
+    );
+    return (
+      <RegisterMask title={pending ? "審核通過後才能觀看" : lockedText} chips={chips} note={course.reviewDesk ?? undefined} onHeight={setMaskH}>
+        {pending ? pendingRow() : <RegisterActions main={main} hasCode={course.inviteHasCode} busy={!!busy} error={message?.tone === "danger" ? message.text : null} onCode={(v) => void register(v)} onNeedLogin={member ? undefined : goLogin} />}
+      </RegisterMask>
+    );
+  };
+  const maskBox = (first: boolean) => ({ minHeight: Math.max(230, first && inMask ? maskH : 0) });
+  // 同一頁有兩塊遮罩時（章節＋教材），按鈕只放在第一塊；第二塊只有文字。
+  const secondLines = inMask ? [lockedText, "請按上方的報名按鈕"] : maskLines;
   const switchMode = (next: Mode) => {
     if (next === mode) return;
     const anchor = captureAnchor();
@@ -778,7 +805,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
         </StageWidth.Provider>
       ) : null}
       <View style={lay.split ? [styles.splitRight, { borderLeftColor: c.border }] : styles.stack}>
-      <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing ? undefined : stickyAction} lead={lay.split ? undefined : <StageWidth.Provider value={undefined}>{stageNode}</StageWidth.Provider>}>
+      <Screen header={false} gutter={lay.split ? space.lg : undefined} footer={editing || inMask ? undefined : stickyAction} lead={lay.split ? undefined : <StageWidth.Provider value={undefined}>{stageNode}</StageWidth.Provider>}>
         {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
         {session.playError ? <NoticeBox tone="danger" text={session.playError} /> : null}
         {playLesson && session.engineError ? <NoticeBox tone="danger" text={session.engineError} /> : null}
@@ -827,18 +854,16 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
             {course.isList ? "獎銜不符的學員，這裡會被鎖住" : "學員未報名時，這裡會被鎖住"}
           </AppText>
         ) : null}
-        {!showChapters || chapterThumb || (curLayout === "download" && hasDownload) || (curLayout === "amway" && hasAmway) ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）；「附件」分頁只列附件，章節的附件已在裡面（杜杜龍 2026-12-10）
+        {!chapterBlock ? null : ( // 沒有章節、只有教材時不再顯示「敬請期待」，全部都叫教材（杜杜龍 2026-11-20）；「附件」分頁只列附件，章節的附件已在裡面（杜杜龍 2026-12-10）
           <View>
-          <ChapterList course={chapterView} edit={listEdit} style={allLocked && !editing ? { minHeight: 230 } : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
-          {allLocked && !editing ? (
-            <LockMask lines={maskLines} />
-          ) : null}
+          <ChapterList course={chapterView} edit={listEdit} style={chapterMask ? maskBox(true) : undefined} playingId={nowPlayingId} onPlay={playLesson_} markLesson={mark} />
+          {chapterMask ? inMask ? maskNode() : <LockMask lines={maskLines} /> : null}
           </View>
         )}
         {/* 列表／縮圖沒有東西可顯示就不留一塊空白的鎖頭區（杜杜龍 2026-12-08）。 */}
-        {chapterThumb || curLayout === "download" || curLayout === "amway" || curLayout === "album" || hasDownload || !!listEdit || listView.lessons.some((l) => l.material) ? (
+        {sectionBlock || !!listEdit ? (
           <Section title="">
-            <View style={!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? { minHeight: 230 } : undefined}>
+            <View style={sectionMask ? maskBox(!chapterMask) : undefined}>
               {curLayout === "amway" && hasAmway ? (
                 <DownloadList key={`am${foldGen.current}`} amway course={fileView} edit={listEdit} markLesson={mark} foldInit={foldInit.current} foldTrack={foldTrack} />
               ) : curLayout === "download" && hasDownload ? (
@@ -847,9 +872,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
               <FullVersionList key={`fv${jump?.n ?? 0}-${foldGen.current}`} foldInit={foldInit.current} foldTrack={foldTrack} course={chapterThumb ? thumbView : listView} edit={listEdit} openBlock={openBlocks.current.find((x) => blockHeads.some((h) => h.id === x)) ?? (foldSynced.current ? undefined : block)} onOpenBlock={(id) => (openBlocks.current = id ? [id] : [])} markLesson={mark} markBlock={mark ? undefined : block} layout={curLayout === "download" || curLayout === "amway" ? "thumb" : curLayout} albumOpen={albumOpen} onBrowsePhotos={(id) => (setAlbumOpen(id), setListLayout("album"))} onPhotosChanged={reload} playingId={nowPlayingId} onPlay={playLesson_} />
               )}
               {/* 沒有權限時，其他教材也蓋上同一個大鎖頭（杜杜龍 2026-11-20）。 */}
-              {!editing && (chapterThumb ? allLocked || materialsLocked : materialsLocked) ? (
-                <LockMask lines={maskLines} />
-              ) : null}
+              {sectionMask ? inMask && !chapterMask ? maskNode() : <LockMask lines={secondLines} /> : null}
             </View>
           </Section>
         ) : null}

@@ -19,7 +19,7 @@ const secText = (sec: number) => formatDuration(Math.floor(sec));
  * 「重挑這支」＝重新抽格、評分（約 1 分鐘）。用在教材編輯面板、Line儲存櫃影片檔頁、設定 › AI 挑封面的最近結果。
  * pick：已經有資料（設定頁清單）就直接顯示，不另外讀；沒給就自己讀 GET /cover-ai/pick。
  */
-export function CoverAiPicker({ target, pick: given, onChanged, compact = false }: { target: string; pick?: CoverAiPick; onChanged?: () => void; compact?: boolean }) {
+export function CoverAiPicker({ target, pick: given, off = false, onChanged, compact = false }: { /** 功能已關閉（設定頁清單直接給）。 */ off?: boolean; target: string; pick?: CoverAiPick; onChanged?: () => void; compact?: boolean }) {
   const { c } = useTheme();
   const [pick, setPick] = useState<CoverAiPick | null>(given ?? null);
   const [loading, setLoading] = useState(!given);
@@ -73,6 +73,7 @@ export function CoverAiPicker({ target, pick: given, onChanged, compact = false 
   };
   if (loading) return <LoadingLadybug />;
   const cands = pick?.cands ?? [];
+  const closed = off || !!pick?.off;
   const chosenAt = pick?.chosen ?? 0;
   const shownAt = sel ?? chosenAt;
   const shown = cands[shownAt];
@@ -86,7 +87,9 @@ export function CoverAiPicker({ target, pick: given, onChanged, compact = false 
               ? "AI 正在挑選中…"
               : pick?.status === "fail"
                 ? `上次沒挑成功：${pick.note || "抓不到畫面"}。可以按「重挑這支」再試。`
-                : "還沒挑過（排程會自動挑；也可以按「重挑這支」馬上挑，約 1 分鐘）。"}
+                : closed
+                  ? "還沒挑過。"
+                  : "還沒挑過（排程會自動挑；也可以按「重挑這支」馬上挑，約 1 分鐘）。"}
         </AppText>
       ) : null}
       {shown?.url ? (
@@ -136,7 +139,8 @@ export function CoverAiPicker({ target, pick: given, onChanged, compact = false 
           </View>
         </View>
       ) : null}
-      <Button label={busy === "repick" ? "AI 挑選中（約 1 分鐘）…" : "重挑這支"} variant="secondary" icon="sparkles-outline" loading={busy === "repick"} disabled={busy !== null} onPress={() => void repick()} />
+      <Button label={busy === "repick" ? "AI 挑選中（約 1 分鐘）…" : "重挑這支"} variant="secondary" icon="sparkles-outline" loading={busy === "repick"} disabled={busy !== null || closed} onPress={() => void repick()} />
+      {closed && !compact ? <AppText variant="caption" tone="muted">AI 挑封面目前已關閉，不能重挑；已挑好的畫面仍可改選。</AppText> : null}
     </View>
   );
 }

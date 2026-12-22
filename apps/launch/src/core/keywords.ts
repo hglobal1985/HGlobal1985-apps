@@ -4,7 +4,7 @@ import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type Gr
 import { ListError, quotaOf } from "../my-lists.ts";
 import { memberNumberOf, centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { AI_JOBS, AI_MODELS, keyStatuses, loadSelection, loadStoredSelection, usageSummary } from "../ai-models.ts";
+import { AI_EXTRA_JOBS, AI_JOBS, AI_MODELS, CLAUDE_MODEL, keyStatuses, loadSelection, loadStoredSelection, usageSummary } from "../ai-models.ts";
 import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } from "./base.ts";
 export { splitBrandIds } from "./base.ts";
@@ -50,8 +50,18 @@ export type ShortLinkItem = { kind: "category" | "series" | "center"; value: str
 /** 短網址設定清單：所有分類與系列（含還沒設定縮寫的），各帶目前的縮寫。 */
 export async function aiModelsView(ctx: Ctx) {
   // selection＝杜杜龍選的 Cloudflare 模型；effective＝現在實際在用的（Claude 模式時能用 Claude 的工作是 Sonnet）
-  const [selection, effective] = await Promise.all([loadStoredSelection(ctx.db), loadSelection(ctx.db)]);
-  return { jobs: AI_JOBS, models: AI_MODELS, selection, effective, usage: await usageSummary(ctx.db), keys: keyStatuses(ctx.env) };
+  const { loadCoverAi } = await import("./cover-pick.ts");
+  const [selection, effective, usage, cover, cfg] = await Promise.all([loadStoredSelection(ctx.db), loadSelection(ctx.db), usageSummary(ctx.db), loadCoverAi(ctx.db), loadConfig(ctx.db)]);
+  const claude = usage.mode === "claude";
+  const name = (id: string) => AI_MODELS.find((m) => m.id === id)?.name ?? id;
+  // 每一項現在實際的狀況：model＝用哪個模型、on＝有沒有在做、note＝沒在做的原因
+  const now: Record<string, { engine: "Claude" | "Cloudflare"; model: string; on: boolean; note: string }> = {
+    polish: { engine: "Claude", model: name(CLAUDE_MODEL), on: claude && cfg.app.transcribePolish, note: !cfg.app.transcribePolish ? "目前已關閉" : claude ? "" : "目前是 Cloudflare 模式，暫停" },
+    cover_pick: { engine: claude ? "Claude" : "Cloudflare", model: name(claude ? CLAUDE_MODEL : cover.model), on: cover.enabled, note: cover.enabled ? "" : "目前已關閉" },
+    cover_person: { engine: "Cloudflare", model: "DETR ResNet-50", on: cover.enabled && cover.personDetect, note: cover.enabled && cover.personDetect ? "" : "目前已關閉" },
+  };
+  const pub = <T extends { files: string[] }>({ files: _files, ...j }: T) => j;
+  return { jobs: AI_JOBS.map(pub), extra: AI_EXTRA_JOBS.map((j) => ({ ...pub(j), ...now[j.key]! })), models: AI_MODELS, selection, effective, usage, keys: keyStatuses(ctx.env) };
 }
 
 /** 縮寫 → 它指向的分類／系列／中心；現在的縮寫優先，找不到再看「改名前的舊縮寫」（舊網址永遠有效）。 */

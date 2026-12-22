@@ -19,7 +19,11 @@ import { dropImage } from "./image-store.ts";
 export const COVER_AI_KEY = "cover_ai";
 const DETR = "@cf/facebook/detr-resnet-50";
 const KEEP = 5;
-const MAX_TRIES = 4;
+/** 每支最多試幾次（杜杜龍 2026-12-22：4 次改 2 次，少浪費瀏覽器額度）。 */
+const MAX_TRIES = 2;
+/** YouTube 連續失敗這麼多支（跨輪計算）就先停 YouTube 幾小時（杜杜龍 2026-12-22）；儲存櫃的影片檔不受影響。 */
+export const YT_FAIL_STREAK = 2;
+export const YT_PAUSE_HOURS = 6;
 const WORKING_MS = 15 * 60_000;
 
 export async function loadCoverAi(db: D1Database): Promise<CoverAiSettings> {
@@ -420,20 +424,33 @@ async function pruneOrphans(env: Env, db: D1Database): Promise<void> {
   }
 }
 
-/** 跑一批（排程 force=false 看 enabled；「立即跑一批」force=true）。 */
-export async function runCoverAi(env: Env, o: { force?: boolean; limit?: number; budgetMs?: number } = {}): Promise<{ done: number; failed: number; stopped: string }> {
+/** 功能關閉時的說明（杜杜龍 2026-12-22「設計一個關閉此功能的開關」）：enabled＝整個功能的總開關，關掉＝排程、立即跑一批、重挑都停，已挑好的封面不變。 */
+export const COVER_AI_OFF = "AI 挑封面已關閉，請先到「設定 › AI 挑封面」打開";
+
+/** YouTube 暫停到什麼時候（沒有暫停＝空字串）：看最近幾支教材的結果，連續失敗就從最後一次失敗起算 6 小時。 */
+export async function ytPausedUntil(db: D1Database, now = Date.now()): Promise<string> {
+  const { results } = await db.prepare("SELECT status, at FROM cover_picks WHERE target LIKE 'lesson:%' AND status IN ('done','fail') AND at <> '' ORDER BY at DESC LIMIT ?").bind(YT_FAIL_STREAK).all<{ status: string; at: string }>();
+  if (results.length < YT_FAIL_STREAK || results.some((r) => r.status !== "fail")) return "";
+  const until = Date.parse(results[0]!.at) + YT_PAUSE_HOURS * 3600_000;
+  return until > now ? new Date(until).toISOString() : "";
+}
+
+/** 跑一批（排程與「立即跑一批」共用；總開關關閉就不跑）。 */
+export async function runCoverAi(env: Env, o: { limit?: number; budgetMs?: number } = {}): Promise<{ done: number; failed: number; stopped: string }> {
   const db = env.DB;
   const st = await loadCoverAi(db);
   const res = { done: 0, failed: 0, stopped: "" };
   if (!env.AI || !env.MEDIA) return { ...res, stopped: "伺服器沒有開啟 AI 或雲端儲存" };
-  if (!o.force && !st.enabled) return { ...res, stopped: "排程已關閉" };
+  if (!st.enabled) return { ...res, stopped: COVER_AI_OFF };
   await pruneOrphans(env, db).catch(() => undefined);
   const left = st.dailyMax - (await pickedToday(db));
   if (left <= 0) return { ...res, stopped: `今天已挑滿 ${st.dailyMax} 支，明天繼續` };
   const ai = await loadSettings(db);
   if (ai.mode !== "claude" && ai.capEnabled && (await todayUsed(db)) >= ai.dailyCap) return { ...res, stopped: "今天的 AI 額度已用完，明天早上 8:00 繼續" };
   const until = Date.now() + (o.budgetMs ?? st.budgetMin * 60_000);
-  const jobs = await pendingJobs(db, st, Math.min(left, o.limit ?? st.perRun));
+  const paused = st.lessons ? await ytPausedUntil(db) : "";
+  const jobs = await pendingJobs(db, paused ? { ...st, lessons: false } : st, Math.min(left, o.limit ?? st.perRun));
+  if (!jobs.length && paused) return { ...res, stopped: `YouTube 連續失敗，先休息 ${YT_PAUSE_HOURS} 小時，時間到會自動繼續` };
   if (!jobs.length) return { ...res, stopped: "全部都挑好了" };
   const shared: Shared = {};
   let ytFails = 0;
@@ -443,7 +460,11 @@ export async function runCoverAi(env: Env, o: { force?: boolean; limit?: number;
         res.stopped = "這一輪時間到了，下一輪繼續";
         break;
       }
-      if (ytFails >= 2 && job.kind === "lesson") continue; // YouTube 連續擋兩次：這一輪先不抓 YouTube
+      if (job !== jobs[0] && !(await loadCoverAi(db)).enabled) {
+        res.stopped = COVER_AI_OFF; // 跑到一半被關掉：做完手上這支就停
+        break;
+      }
+      if (ytFails >= YT_FAIL_STREAK && job.kind === "lesson") continue; // YouTube 連續擋兩次：這一輪先不抓 YouTube
       try {
         const r = await pickOne(env, db, st, job, shared);
         if (r.ok) res.done++;
