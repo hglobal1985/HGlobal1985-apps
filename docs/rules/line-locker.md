@@ -780,3 +780,8 @@
 - **系統怎麼知道**：`line_follow` 表（migration 0322）記每個 LINE 帳號是不是好友：follow／unfollow 事件直接記；沒紀錄或超過一天，`GET /locker/mine` 時向 LINE 查個人資料（`GET /v2/bot/profile/{id}`，200＝好友、404＝沒加或封鎖；免費、不是推播），查不到就當作是好友、不打擾（`line.ts` 的 `lineNotFriend`）。回 `lineNotFriend: true`。
 - **畫面**（`locker-panel.tsx`）：①已綁定但不是好友＝最上面紅框卡「⚠️ 還沒加官方帳號好友」＋紅色「加官方帳號好友」（電腦、平板加 QR Code）；加好友後下次打開自動消失，不另外推播或通知。②已綁定的人一律有一列「LINE 名稱＋已綁定 LINE＋打開官方帳號 ›」（是好友＝打開聊天室；不是好友＝先到加好友畫面）。
 - **共用元件 `LineOaBar`（杜杜龍 2026-12-22）**：紅框提醒＋「打開官方帳號」橫幅抽成 `features/locker/line-oa-bar.tsx`，我 › Line雲端頻道與聊天 › AI助理(LINE) 聊天室最上面（工具列下方、訊息上方）都用它，不可另做。
+
+## 綁定連結換了瀏覽器也接得下去（杜杜龍 2026-12-22：陳大有綁定鬼打牆）
+- 起因：會員在三星瀏覽器登入，LINE 的連結卻用 Chrome 開；在 Chrome 按「用 LINE 登入」，LINE App 認證完回到手機預設的三星瀏覽器，那邊沒有登入暫存，就回首頁，永遠綁不到。
+- 做法：登入代碼 state 後面帶「登入前的頁面」（`apps/mobile/src/api/login-state.ts`，只放站內路徑、不放任何憑證）。`/auth/done` 發現登入是別的瀏覽器開始的（`OtherBrowserError`）：這邊已登入就直接前往那一頁（`/line-bind?c=…` 會自動完成綁定）；沒登入就請他在這個瀏覽器再登入一次，登入後接著做。
+- 不可把 nonce 或憑證放進 state；不可因此清掉或更動任何已登入的狀態。

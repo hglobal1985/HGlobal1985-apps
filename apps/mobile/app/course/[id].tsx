@@ -371,9 +371,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const rankText = course.inviteOnly ? "邀請制" : course.minRank.code !== "none" ? `限${course.minRank.name}以上${course.allowPresident ? "或會長" : ""}` : "所有會員可報名";
   const regSub = `${feeText}・${rankText}`;
   const registerButton = (free: boolean, key: string) => {
-    if (course.priceTba) return <NoticeBox tone="warning" text="這門課程的費用尚未公布，公布後才開放報名。" />;
+    // 還不能報名（杜杜龍 2026-12-22 回報「沒有報名的按鈕」）：按鈕一樣在原位，變灰色不能按，第二行寫原因，不可以整顆不見。
+    if (member && !course.eligible) return <Button variant="secondary" label="目前不能報名" sub={rankText} icon="lock-closed-outline" disabled onPress={() => undefined} fullWidth />;
+    if (course.priceTba) return <Button variant="secondary" label="尚未開放報名" sub="費用公布後開放" icon="time-outline" disabled onPress={() => undefined} fullWidth />;
     if (!member) return <Button variant="register" label="登入後免費報名" sub={regSub} icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } })} fullWidth />;
-    if (!course.eligible) return <NoticeBox tone="warning" text={`這門課程限 ${course.minRank.name} 以上獎銜${course.allowPresident ? "或會長" : ""}報名。`} />;
     // 指定邀請制：按下去原地變成輸入邀請碼（有「無邀請碼」改走人工審核）；不看獎銜。
     if (course.inviteOnly) return <InviteJoin label="免費報名" sub={regSub} hasCode={course.inviteHasCode} busy={busy === key} error={message?.tone === "danger" ? message.text : null} onSubmit={(code) => void register(code)} />;
     if (free) return <Button variant="register" label="免費報名" sub={`${regSub}・有更新會通知你`} icon="gift-outline" loading={busy === key} disabled={!!busy} onPress={() => register()} fullWidth />;
@@ -401,14 +402,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 清單／素材類沒有報名：符合獎銜就能直接使用，不符合＝鎖頭（杜杜龍 2026-11-18）。
   // 課程的灰色遮罩文字一律統一（杜杜龍 2026-12-12：不論報名條件都顯示一樣的兩行）；清單／素材類維持原本說明。
   const lockedText = course.isList ? (member ? "獎銜不符，目前無法使用" : "登入並符合獎銜才能使用") : "報名後才能觀看";
-  // 報名／審核中的操作固定在頁面下方（底部選單上方），往下看章節、留言時仍然按得到；只是說明文字的（費用未公布、獎銜不符…）留在內容區。
+  // 報名／審核中的操作固定在頁面下方（底部選單上方），往下看章節、留言時仍然按得到；還不能報名（費用未公布、獎銜不符）也留在原位，灰色不能按、第二行寫原因（杜杜龍 2026-12-22）。
   // 課程類一律手動報名（即使免費或完全公開，登入後都有報名鈕；報名＝訂閱，有更新會通知）；清單／素材類永遠沒有報名鈕（杜杜龍 2026-11-18）。
   const canRegister = course.enrollment === null && !course.isList && !course.gateLines?.length; // 非寰宇限制擋住的課不給報名（報了也不能看，杜杜龍 2026-12-16） // 訪客也顯示（按下去先登入）；課程類即使免費、完全公開都要先報名（杜杜龍 2026-11-22）
   const registerNode = canRegister ? registerButton(course.free, "course") : null;
-  const registerIsAction = !!registerNode && ((registerNode as { type?: unknown }).type === Button || (registerNode as { type?: unknown }).type === InviteJoin);
-  const stickyAction = course.enrollment === "pending" ? pendingRow() : registerIsAction ? registerNode : null;
-  const stickyNotice = registerNode && !registerIsAction ? registerNode : null;
-  const needRank = !course.isList ? "請按下方報名按鈕" : !course.eligible && course.minRank.code !== "none" ? `限${course.minRank.name}獎銜以上${course.isList ? "使用" : "報名"}${course.allowPresident ? `（會長也可${course.isList ? "使用" : "報名"}）` : ""}` : null; // 不符合的原因（遮罩上顯示；訪客也看得到門檻，杜杜龍 2026-11-24）
+  const stickyAction = course.enrollment === "pending" ? pendingRow() : registerNode;
+  // 遮罩第二行：能報名才寫「請按下方報名按鈕」；獎銜不符、費用未公布時改寫真正的原因（杜杜龍 2026-12-22，原本一律叫人按不存在的按鈕）。清單／素材類訪客也看得到門檻（杜杜龍 2026-11-24）。
+  const rankLimit = !course.eligible && course.minRank.code !== "none" ? `限${course.minRank.name}獎銜以上${course.isList ? "使用" : "報名"}${course.allowPresident ? `（會長也可${course.isList ? "使用" : "報名"}）` : ""}` : null;
+  const needRank = course.isList || (member && rankLimit) ? rankLimit : course.priceTba ? "費用公布後開放報名" : "請按下方報名按鈕";
   // 非寰宇限制最優先（杜杜龍 2026-12-16）：只顯示「請先註冊登入」或「本內容只限寰宇夥伴瀏覽」。
   const maskLines = course.gateLines ?? [lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])];
 
@@ -685,7 +686,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           playingId={playLesson ? playLesson.id : null}
           onPlay={playLesson_}
           action={stickyAction}
-          notice={stickyNotice}
           message={
             <>
               {message ? <NoticeBox tone={message.tone} text={message.text} /> : null}
@@ -786,7 +786,6 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
         {playLesson?.completed && !playNext && !course.isList && !playLesson.full && playChapters.some((l) => l.id === playLesson.id) ? (
           <NoticeBox tone="success" text="恭喜！你已完成這門課程的最後一堂。" />
         ) : null}
-        {!editing ? stickyNotice : null}
         {/* 作業入口（杜杜龍 2026-11-25）：已開通的學員與老師才看得到 */}
         {/* 報名名單／訂閱名單改到上方工具列（杜杜龍 2026-12-13），頁面裡不再放這張卡。 */}
         {manages && !editing && course.status !== "published" ? <NoticeBox tone="warning" text={course.status === "archived" ? "這門課已下架封存：學員在全部課程看不到，已報名的人照常上課。" : "這門課尚未上架：只有管理者看得到。按右上「編輯」可以上架。"} /> : null}

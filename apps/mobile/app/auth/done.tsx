@@ -1,6 +1,6 @@
 import { router, type Href } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { finishWebReturn, hasSavedWebLogin, takeSignInNote, webSsoAdopt } from "@/api/central";
+import { finishWebReturn, hasSavedWebLogin, OtherBrowserError, takeSignInNote, webSsoAdopt } from "@/api/central";
 import { CentralError } from "@/lib/central-client";
 import { flashText } from "@/ui/flash-notice";
 import { useSession } from "@/state/session";
@@ -10,6 +10,7 @@ import { Button, LoadingView, NoticeBox, Screen } from "@/ui";
 export default function AuthDone() {
   const { reloadMember } = useSession();
   const [error, setError] = useState<string | null>(null);
+  const [next, setNext] = useState<string | null>(null); // 換了瀏覽器：登入前的頁面，重新登入後接著去
   // 只執行一次：登入完成後 reloadMember 會換成新的函式，原本會讓這個 effect 再跑第二次，
   // 第二次找不到「登入進行中」的暫存（第一次已經用掉），就跳出「登入狀態已失效」（杜杜龍 2026-11-21 回報）。
   const started = useRef(false);
@@ -30,12 +31,15 @@ export default function AuthDone() {
         // 其實已經登入成功（例如另一個分頁剛完成登入，或重複開啟這個回傳頁）就不要嚇人，直接回首頁。
         if (hasSavedWebLogin()) {
           await reloadMember();
+          // 登入從另一個瀏覽器開始、這個瀏覽器本來就登入著：直接接著做原本的事（例如完成 LINE 綁定），不回首頁（杜杜龍 2026-12-22 綁定鬼打牆）
+          if (e instanceof OtherBrowserError) return router.replace(e.next as Href);
           // 連結登入方式沒成功（例如那個帳號已經是別人的）：回設定頁並說明原因，登入狀態不受影響
           const linkFail = e instanceof CentralError && e.code.startsWith("link_");
           if (linkFail) flashText(e.message);
           router.replace((linkFail ? "/me" : "/") as Href);
           return;
         }
+        if (e instanceof OtherBrowserError) setNext(e.next);
         setError(e.message);
       });
   }, [reloadMember]);
@@ -43,8 +47,12 @@ export default function AuthDone() {
     <Screen title="登入">
       {error ? (
         <>
-          <NoticeBox tone="danger" text={error} />
-          <Button label="回到設定頁" onPress={() => router.replace("/me")} />
+          <NoticeBox tone={next ? "warning" : "danger"} text={error} />
+          {next ? (
+            <Button label="繼續登入" icon="log-in-outline" fullWidth onPress={() => router.replace({ pathname: "/me", params: { next } })} />
+          ) : (
+            <Button label="回到設定頁" onPress={() => router.replace("/me")} />
+          )}
         </>
       ) : (
         <LoadingView />
