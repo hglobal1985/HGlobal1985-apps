@@ -19,6 +19,11 @@ import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const STALL_MS = 9000;
 const REBUILD_MAX = 2;
+/** 先把 Mux 播放程式抓下來（瀏覽器會記住，真的要播時不用再等）。 */
+export function warmMux(): void {
+  void import("hls.js").catch(() => undefined);
+}
+
 type Props = {
   kind: "youtube" | "mux";
   videoId?: string | null;

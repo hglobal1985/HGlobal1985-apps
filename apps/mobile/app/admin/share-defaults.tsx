@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Switch, TextInput, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
-import { api, DEFAULT_SHARE_SETTINGS, reviewerInviteMessage, shareMessage, shareTypeLead, SHARE_TYPE_KEYS, SHARE_TYPE_RULES, type ShareMedia, type UiConfig } from "@/api/client";
+import { api, DEFAULT_SHARE_SETTINGS, reelShareMessage, reviewerInviteMessage, shareMessage, shareTypeLead, SHARE_TYPE_KEYS, SHARE_TYPE_RULES, type ShareMedia, type UiConfig } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useSession } from "@/state/session";
@@ -153,6 +153,19 @@ export default function ShareDefaultsScreen() {
           ).map(([m, label]) => (
             <AppText key={label} variant="body">{`${shareTypeLead(s, m) || "（不加）"}　← ${label}`}</AppText>
           ))}
+        </Card>
+      </Section>
+
+      <Section fold title="①-3 短影音的分享文字">
+        <Card>
+          <AppText variant="caption" tone="muted">
+            從首頁短影音按「分享」傳出去的文字，統一用這個格式：第一行、空一行、引導文字（和 ① 同一個）、網址。LINE 預覽卡的圖是那一段影片的畫面，不用設定。
+          </AppText>
+          {input("短影音分享的第一行", "{秒數}＝這一段幾秒；{名稱}＝影片名稱（可以不寫）", s.reelShareLine, (v) => set("reelShareLine", v), { multiline: true, placeholder: DEFAULT_SHARE_SETTINGS.reelShareLine })}
+          <AppText variant="callout" tone="muted">範例：</AppText>
+          <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
+            <AppText variant="body">{reelShareMessage(s, "https://learn.hglobal1985.com/reel/Crown/2/23?at=8466", { seconds: 50, name: "會長翡翠鑽石會議 – 2024年1月" })}</AppText>
+          </View>
         </Card>
       </Section>
 

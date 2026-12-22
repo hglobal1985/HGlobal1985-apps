@@ -23,3 +23,5 @@ export function ReelVideo(_: {
 }) {
   return null;
 }
+
+export function warmMux(): void {}

@@ -38,6 +38,7 @@ export const IMAGE_REFS: readonly { table: string; cols: readonly string[] }[] =
   { table: "sharer_photos", cols: ["photo_key", "cover_key"] }, // 分享者的正式人物照（2026-12-07）
   { table: "cover_media", cols: ["r2_key", "poster_key"] }, // 相簿照片、中心 EDM／封面照片、區塊相簿（2026-12-20：之前漏算，中心照片會被誤列為沒在用）
   { table: "center_schedules", cols: ["image_key"] }, // 中心課表
+  { table: "reel_frames", cols: ["image_key"] }, // 短影音分享的預覽圖（core/reel-frames.ts，2026-12-22）
 ];
 
 /** 資料庫裡所有還在引用的圖片檔（任何一個地方在用就算使用中）。 */

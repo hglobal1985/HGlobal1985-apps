@@ -78,7 +78,7 @@ export async function hydrateOrders(db: D1Database, rows: OrderRow[]): Promise<O
  * 這位登入者的審核範圍：all＝全站（超級管理員、秘書）；center＝會長的中心；groups＝所屬審核群組與負責的中心（''＝全部中心）；
  * courses＝課程「費用與審核」直接指定的審核人員，或指定身份（主辦中心的會長／音控／小編）取得的課程（centerKey 非空＝只限該中心學員的報名）。
  */
-export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[]; /** 審核人員規則（杜杜龍 2026-12-13，reviewer-rules.ts）：負責的中心、比對到的報名、是否有規則。 */ ruleCenters?: string[]; ruleOrders?: string[]; ruled?: boolean };
+export type ReviewScope = { all: boolean; center: string | null; groups: { groupId: string; centerKey: string }[]; courses: { courseId: string; centerKey: string }[]; /** 審核人員規則（杜杜龍 2026-12-13，reviewer-rules.ts）：負責的中心、比對到的報名、是否有規則。 */ ruleCenters?: string[]; ruleOrders?: string[]; ruled?: boolean; /** 中心「審核員」職務：可以審核自己的報名（杜杜龍 2026-12-22）；值＝本人會員編號。 */ self?: string };
 export async function reviewScope(ctx: Ctx, s: Session, opts: { noRules?: boolean } = {}): Promise<ReviewScope> {
   if (s.role === "admin") return { all: true, center: null, groups: [], courses: [] };
   // 審核人員規則與下面的批次查詢互不相依：同時送出（2026-12-14 健康檢查：原本先等規則再查，多一趟）。
@@ -102,9 +102,9 @@ export async function reviewScope(ctx: Ctx, s: Session, opts: { noRules?: boolea
       }
     }
   }
-  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses, ruleCenters: rule.centers, ruleOrders: rule.orderIds, ruled: rule.ruled };
+  return { all: false, center: s.roles.includes("president") ? (s.center?.key ?? null) : null, groups: (g.results as { group_id: string; center_key: string }[]).map((r) => ({ groupId: r.group_id, centerKey: r.center_key })), courses, ruleCenters: rule.centers, ruleOrders: rule.orderIds, ruled: rule.ruled, ...(s.roles.includes("reviewer") && s.center ? { self: s.sub } : {}) };
 }
-export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0 || !!sc.ruled;
+export const hasScope = (sc: ReviewScope) => sc.all || !!sc.center || sc.groups.length > 0 || sc.courses.length > 0 || !!sc.ruled || !!sc.self;
 
 /** 審核範圍的 SQL 條件（套用在 orders o）。 */
 export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
@@ -133,6 +133,10 @@ export function scopeSql(sc: ReviewScope): { sql: string; args: unknown[] } {
     parts.push(`o.id IN (${sc.ruleOrders.map(() => "?").join(",")})`);
     args.push(...sc.ruleOrders);
   }
+  if (sc.self) {
+    parts.push("o.member_sub = ?");
+    args.push(sc.self);
+  }
   return { sql: parts.length ? `(${parts.map((p) => `(${p})`).join(" OR ")})` : "1 = 0", args };
 }
 
@@ -146,7 +150,7 @@ export async function canReviewOrder(ctx: Ctx, s: Session, orderId: string): Pro
 export function titleOf(s: Session, duty?: string): string {
   const labels: Record<string, string> = { super_admin: "超級管理員", secretary: "總部秘書", president: "會長", register: "報名窗口", collect: "收費窗口", review: "審核員" };
   const role = ["super_admin", "secretary", "president"].find((r) => s.roles.includes(r));
-  return labels[role ?? duty ?? ""] ?? (s.role === "admin" ? "管理員" : "");
+  return labels[role ?? duty ?? (s.roles.includes("reviewer") ? "review" : "")] ?? (s.role === "admin" ? "管理員" : "");
 }
 
 export function event(db: D1Database, orderId: string, actor: { sub: string; name: string; title: string }, action: string, x: { reason?: string | null; message?: string; note?: string } = {}): D1PreparedStatement {
@@ -188,7 +192,7 @@ export async function reviewerSubs(db: D1Database, o: { centerKey: string | null
   const to = new Set(desk);
   if (o.hglobal && o.centerKey) for (const sub of await once(`p:${o.centerKey}`, () => presidentSubs(db, o.centerKey!))) to.add(sub);
   if (!o.hglobal || !o.centerKey || !desk.length) for (const sub of await once("a", () => adminSubs(db))) to.add(sub);
-  // 報名人自己不能審核自己的報名，也不要收到「有新的報名待審核」（杜杜龍 2026-12-19 發現自己報名也收到通知）。
+  // 報名人自己不收「有新的報名待審核」推播（自己剛做的事不再通知自己，杜杜龍 2026-12-19）；有審核權限的人改在聊天的系統對話直接按通過（2026-12-22）。
   if (o.memberSub) to.delete(o.memberSub);
   return to;
 }
@@ -429,7 +433,7 @@ export async function myTasks(ctx: Ctx): Promise<MyTasks> {
       const sc = await reviewScope(ctx, s);
       if (!hasScope(sc)) return [];
       const w = scopeSql(sc);
-      return (await ctx.db.prepare(`${ORDER_SELECT} WHERE ${w.sql} AND o.status = 'pending' AND o.member_sub <> ? ORDER BY o.created_at LIMIT 200`).bind(...w.args, s.sub).all<OrderRow>()).results;
+      return (await ctx.db.prepare(`${ORDER_SELECT} WHERE ${w.sql} AND o.status = 'pending' ORDER BY o.created_at LIMIT 200`).bind(...w.args).all<OrderRow>()).results;
     })(),
     admin ? ctx.db.prepare("SELECT COUNT(DISTINCT comment_id) AS n FROM comment_reports").first<{ n: number }>().then((r) => r?.n ?? 0) : Promise.resolve(0),
     admin
@@ -439,5 +443,7 @@ export async function myTasks(ctx: Ctx): Promise<MyTasks> {
   const [mine, reviews] = await Promise.all([hydrateOrders(ctx.db, mineRows).then((o) => withPayments(ctx.db, o)), hydrateOrders(ctx.db, reviewRows).then((o) => withPayments(ctx.db, o)).then((o) => withLegalNames(ctx, o))]);
   const reported = (o: Order) => ((o.payments?.length ?? 0) > 0 ? 0 : 1);
   reviews.sort((a, b) => reported(a) - reported(b) || a.createdAt.localeCompare(b.createdAt));
-  return { reviews, mine, comments, recipes };
+  // 有審核權限的人可以審核自己的報名（杜杜龍 2026-12-22）：同一筆只放在「要審核」，不再另外出現一張「等待審核中」。
+  const canDo = new Set(reviews.map((o) => o.id));
+  return { reviews, mine: mine.filter((o) => !canDo.has(o.id)), comments, recipes };
 }

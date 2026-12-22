@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import * as Clipboard from "expo-clipboard";
-import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, shareRecipeText, shareCenter } from "@/lib/share";
+import { breakAtSlash, URL_WRAP_STYLE, shareUrl, recipeShareText, shareLink, shareReel, shareRecipeText, shareCenter } from "@/lib/share";
 import type { ShareMedia, ShareParts } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -43,11 +43,11 @@ export function HeaderInvite({ title, path, parts, recipe, permPath, beforeOpen,
 /**
  * 不在上方工具列、由別的按鈕打開的同一個邀請面板（杜杜龍 2026-12-21：首頁短影音右側的「分享」鈕＝串接上方工具列的邀請功能模組）。
  */
-export function InvitePanel({ title, path, parts, onClose }: { title: string; path: string; parts?: ShareParts; onClose: () => void }) {
+export function InvitePanel({ title, path, parts, reelSec, onClose }: { title: string; path: string; parts?: ShareParts; /** 從短影音分享：這一段幾秒（分享文字改用短影音的格式，杜杜龍 2026-12-22）。 */ reelSec?: number; onClose: () => void }) {
   const numberGate = useMemberNumberGate(refreshMyInvite, INVITE_GATE_TEXT);
   return (
     <>
-      <InviteSheet title={title} path={path} parts={parts} onClose={onClose} canBind={async () => !myInvite().needNumber || (await numberGate.check())} />
+      <InviteSheet title={title} path={path} parts={parts} reelSec={reelSec} onClose={onClose} canBind={async () => !myInvite().needNumber || (await numberGate.check())} />
       {numberGate.sheet}
     </>
   );
@@ -85,7 +85,7 @@ export function QrGlyph({ size = 22, color }: { size?: number; color: string }) 
   );
 }
 
-function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, onClose, canBind, center }: { media?: ShareMedia | null; center?: boolean; /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
+function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, onClose, canBind, center, reelSec }: { reelSec?: number; media?: ShareMedia | null; center?: boolean; /** 勾「讓對方與我綁定」前的檢查（還沒填會員編號先請他填）；回 false 就不勾。 */ canBind: () => Promise<boolean>; title: string; path: string; parts?: ShareParts; recipe?: ShareRecipe; permPath?: string; onClose: () => void }) {
   const { c } = useTheme();
   // 永久網址（杜杜龍 2026-12-08；2026-12-21 改成勾選）：預設不勾；勾了＝QR Code、網址、複製、分享都換成 /course/流水號（印刷品用，永遠不變）。
   const [perm, setPerm] = useState(false);
@@ -106,7 +106,7 @@ function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, on
     }
   };
   const share = async () => {
-    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : center ? await shareCenter(title, path, mode) : await shareLink(title, path, parts, mode, media); // 統一格式：系列 - 卡片（寰宇行動大學）
+    const r = recipe ? await shareRecipeText({ title, body: recipe.body, path, uploader: recipe.uploader, center: recipe.center }) : reelSec ? await shareReel(title, reelSec, path, mode) : center ? await shareCenter(title, path, mode) : await shareLink(title, path, parts, mode, media); // 統一格式：系列 - 卡片（寰宇行動大學）
     if (r === "copied") flashText("已複製連結");
   };
   return (

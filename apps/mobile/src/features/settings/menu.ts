@@ -99,10 +99,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "inbox",
     section: "daily",
-    title: "回報與檢舉",
-    icon: "chatbox-ellipses-outline",
+    title: "留言檢舉",
+    icon: "flag-outline",
     items: [
-      item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug"),
       item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉"),
     ],
   },

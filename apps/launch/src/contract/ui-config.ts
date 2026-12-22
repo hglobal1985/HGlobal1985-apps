@@ -168,6 +168,8 @@ export type ShareSettings = {
   shareTypes: Record<ShareTypeKey, { label: string; emoji: string }>;
   /** 中心頁「邀請」分享與 LINE 上架中心 EDM／課表後回覆的第一行（杜杜龍 2026-12-20，兩邊同一份）：{中心} 會換成中心名稱。 */
   centerShareLine: string;
+  /** 從短影音分享出去的第一行（杜杜龍 2026-12-22）：{秒數}＝這一段幾秒、{名稱}＝影片名稱（可以不寫）；後面空一行接 linkLead 與網址。 */
+  reelShareLine: string;
   /** 食譜短網址的路徑前綴（杜杜龍 2026-11-26）：網址＝/前綴/流水號（例：/icook/001）。只能小寫英文與連字號、不可含數字（含數字的開頭是會員編號的清單網址）。 */
   recipePrefix: string;
   /** 以前用過的前綴（改前綴時由伺服器自動記下），舊網址照樣打得開。 */
@@ -195,6 +197,7 @@ export const DEFAULT_SHARE_SETTINGS: ShareSettings = {
   recipeText: "更多食譜按這裡 👉 {網址}",
   recipeUploaderText: "食譜上傳：{姓名} {中心}",
   centerShareLine: "{中心}活動EDM與課表",
+  reelShareLine: "我發現這個短影音超讚，只有{秒數}秒，特別分享給你 😄",
   typeLead: true,
   typeLeadFormat: "{類型}{長度} {圖示}",
   shortMaxMin: 15,
@@ -304,6 +307,10 @@ export function shareKindOfName(name: string, isLink = false): ShareMedia["kind"
   return "file";
 }
 
+/** 短影音的分享文字（杜杜龍 2026-12-22 統一格式）：第一行、空一行、引導文字、網址；全站從短影音分享一律用這一個。 */
+export function reelShareMessage(s: ShareSettings, url: string, o: { seconds: number; name: string }): string {
+  return `${s.reelShareLine.replaceAll("{秒數}", String(Math.max(1, Math.round(o.seconds)))).replaceAll("{名稱}", o.name.trim())}\n\n${s.linkLead}\n${url}`;
+}
 /** 中心頁的分享文字（App「邀請」的分享鈕、LINE 上架後的回覆共用這一個，不可另寫；杜杜龍 2026-12-20）：第一行、空一行、引導文字、網址。 */
 export function centerShareMessage(s: ShareSettings, url: string, centerName: string): string {
   return `${s.centerShareLine.replaceAll("{中心}", centerName)}\n\n${s.linkLead}\n${url}`;
@@ -592,8 +599,6 @@ export type FeatureFlagDef = { key: string; label: string; desc: string };
  * 確定全面開放、不會再反悔後，把判斷拿掉、從這裡刪除（資料表裡的那一列可以留著）。
  */
 export const FEATURE_FLAGS: FeatureFlagDef[] = [
-  // 問題回報（杜杜龍 2026-12-15，docs/rules/feedback.md）：測試開發期間用；正式上線後把它關掉，左下角的「回報」鈕就整站消失。
-  { key: "feedback_report", label: "問題回報按鈕", desc: "每一頁左下角的「回報」小圓鈕：登入會員可以送出問題或建議（自動附上畫面截圖、可錄音）。正式上線後關閉即可整站拿掉。" },
   // 說一句話就能改（杜杜龍 2026-12-22 試用，docs/rules/reels-recommend.md）：關掉＝短影音推薦下面的那一條整條消失，手動調整完全不受影響。
   { key: "reels_rec_say", label: "短影音推薦：說一句話就能改", desc: "短影音推薦頁下方的「說一句話就能改」。不好用就關閉，整條會消失，手動調整照常使用。" },
 ];

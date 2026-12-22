@@ -8,8 +8,8 @@ import { useSession } from "@/state/session";
  */
 let cache: { who: string; on: Set<string>; skins: SkinChoice } | null = null;
 /**
- * 上次讀到的開關結果記在這台裝置（杜杜龍 2026-12-15：回報鈕要第一個出現，不能等伺服器回應；頁面整個出不來時也要能回報）。
- * 還沒向伺服器問到之前先用這份；問到後立刻換成最新的並存回來。只影響畫面先顯示什麼，伺服器收回報時仍會再檢查開關。
+ * 上次讀到的開關結果記在這台裝置（杜杜龍 2026-12-15：先顯示上次的結果，不必等伺服器回應）。
+ * 還沒向伺服器問到之前先用這份；問到後立刻換成最新的並存回來。只影響畫面先顯示什麼，伺服器仍會自己檢查開關。
  */
 const LAST_KEY = "hglobal:learn:features-last";
 const lastOn = (): Set<string> => {

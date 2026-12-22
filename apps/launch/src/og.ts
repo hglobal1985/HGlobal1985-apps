@@ -33,16 +33,8 @@ export function withShareMeta(html: string, m: { title: string; description: str
     `<meta name="twitter:card" content="summary"/>`,
   ].join("");
   const stripped = html.replace(/<meta (?:name="(?:description|twitter:card)"|property="og:[a-z_:]+")[^>]*>/g, "");
-  return stripped.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace("</head>", `${tags}</head>`).replace("</body>", `${RESCUE_SCRIPT}</body>`);
+  return stripped.replace(/<title>[^<]*<\/title>/, `<title>${t}</title>`).replace("</head>", `${tags}</head>`);
 }
-
-/**
- * 網頁打不開時的備用回報鈕（杜杜龍 2026-12-15「有些時候頁面完全出不來，也要讓使用者能回報」）：
- * 純 HTML＋一小段程式，不靠 App 本體。開站 20 秒後 App 還沒畫出來（window.__hgAppReady 沒有被設成 true，
- * 例如主程式下載失敗、卡死），左下角出現「⚠ 網頁打不開？按這裡回報」，送到 POST /api/v2/feedback/stuck（不用登入、有次數限制）。
- * App 正常開起來時（app/_layout.tsx 設 __hgAppReady）就不會出現。
- */
-const RESCUE_SCRIPT = `<script>setTimeout(function(){if(window.__hgAppReady)return;var b=document.createElement("button");b.textContent="\u26a0 \u7db2\u9801\u6253\u4e0d\u958b\uff1f\u6309\u9019\u88e1\u56de\u5831";b.style.cssText="position:fixed;left:16px;bottom:16px;z-index:99999;padding:14px 18px;font-size:17px;font-weight:700;border-radius:14px;border:2px solid #0E6B3F;background:#fff;color:#0E6B3F";b.onclick=function(){var t=prompt("\u767c\u751f\u4e86\u4ec0\u9ebc\u4e8b\uff1f\uff08\u9078\u586b\uff09")||"";fetch("/api/v2/feedback/stuck",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text:t.slice(0,1000),page:location.pathname+location.search,ua:navigator.userAgent,viewport:innerWidth+"x"+innerHeight})}).then(function(){b.textContent="\u2705 \u5df2\u6536\u5230\uff0c\u8b1d\u8b1d\uff01";b.disabled=true}).catch(function(){b.textContent="\u9001\u4e0d\u51fa\u53bb\uff0c\u8acb\u7a0d\u5f8c\u518d\u8a66"})};document.body.appendChild(b)},20000)</script>`;
 
 /** 中心的分享標題名稱：去掉數字代碼，結尾補「中心」（已以「中心」或「教育中心」結尾的先去掉，避免重複；杜杜龍 2026-11-15 指定預設為 XX中心）。「南京 062」→「南京中心」、「美國洛杉磯」→「美國洛杉磯中心」、「台北中心」→「台北中心」。 */
 export function centerShareName(label: string): string {
@@ -63,7 +55,7 @@ export async function centerShareParts(db: D1Database, label: string): Promise<{
   return { name, address: a?.a?.trim() ?? "" };
 }
 
-type ShareMeta = { title: string; description: string; url: string; image: string };
+type ShareMeta = { title: string; description: string; url: string; image: string; /** 網址指到某一個教材時的教材編號。 */ lessonId?: string };
 
 /** 分享預設值（設定頁「分享預設值」，超級管理員編輯）。 */
 const shareCfg = async (db: D1Database): Promise<ShareSettings> => (await loadConfig(db).catch(() => null))?.share ?? DEFAULT_SHARE_SETTINGS;
@@ -120,13 +112,28 @@ async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ s
   return cur ? { slug: cur.slug, kind: old.kind, value: old.value } : null;
 }
 
+/** 教材的預覽圖：手動上傳＞影片固定縮圖＞YouTube 縮圖；都沒有回 null。 */
+function lessonImage(origin: string, l: { cover_key: string | null; frame_key: string | null; art_version: number; media_type: string; media_ref: string | null }): string | null {
+  const yt = ytThumbOf(l.media_type, l.media_ref);
+  return l.cover_key ? pubImage(origin, l.cover_key, l.art_version) : l.frame_key ? pubImage(origin, l.frame_key, 0) : yt ? yt.replace("/mqdefault.jpg", "/hqdefault.jpg") : null;
+}
+/** 短影音擷取不到畫面時的備用圖：這個教材原本的預覽圖，沒有就網站圖示（只給已上架課程的教材）。 */
+export async function lessonImageUrl(db: D1Database, origin: string, id: string): Promise<string> {
+  const l = await db
+    .prepare("SELECT l.cover_key, l.frame_key, l.art_version, l.media_type, l.media_ref FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND c.status = 'published' AND c.view_scope NOT LIKE 'link_%'")
+    .bind(id)
+    .first<Parameters<typeof lessonImage>[1]>()
+    .catch(() => null);
+  return (l && lessonImage(origin, l)) || `${origin}${SITE_ICON}`;
+}
+
 /**
  * 教材分享網址（課程網址?教材永久編號，例 /15-Percent/202612?3；舊的 ?lesson=教材id 也認得）的預覽卡（杜杜龍 2026-12-19）：
  * 標題＝「課程 – 教材 – 上台者獎銜」（contract 的 lessonShareLine，和分享文字第一行同一個）；
  * 圖＝這一個教材的封面（和畫面同一套順位：手動上傳＞影片固定縮圖（指定的那一格或自動截圖）＞YouTube 縮圖），都沒有才用課程封面。
  * 網址沒帶教材編號、找不到教材、是區塊標題：回 null＝照課程的預覽卡。
  */
-async function lessonCard(db: D1Database, env: Env | undefined, courseId: string, courseTitle: string, url: URL): Promise<{ title: string; image: string | null; query: string } | null> {
+async function lessonCard(db: D1Database, env: Env | undefined, courseId: string, courseTitle: string, url: URL): Promise<{ id: string; title: string; image: string | null; query: string } | null> {
   const first = url.search.slice(1).split("&")[0] ?? "";
   const byId = url.searchParams.get("lesson");
   const no = /^\d{1,6}$/.test(first) ? Number(first) : 0;
@@ -145,14 +152,12 @@ async function lessonCard(db: D1Database, env: Env | undefined, courseId: string
   // 獎銜：教材手動指定的優先；沒指定就用已綁定會員／預設基本資料的（和畫面同一套，autoSharerInfo）。讀不到就只寫名字。
   const [rankMap, auto] = await Promise.all([ranks(db).catch(() => new Map<string, { name: string }>()), env && people.length ? autoSharerInfo(db, env, people.map((x) => x.name)).catch(() => new Map<string, { rankName: string; legal?: string }>()) : Promise.resolve(new Map<string, { rankName: string; legal?: string }>())]);
   const sharers = people.map((x) => ((a) => ({ name: x.name, shown: a?.legal, rankName: rankMap.get(x.rank)?.name || (!x.rank && a?.rankName) || "" }))(auto.get(sharerKey(x.name.trim()))));
-  const yt = ytThumbOf(l.media_type, l.media_ref);
-  const image = l.cover_key ? pubImage(url.origin, l.cover_key, l.art_version) : l.frame_key ? pubImage(url.origin, l.frame_key, 0) : yt ? yt.replace("/mqdefault.jpg", "/hqdefault.jpg") : null;
-  return { title: lessonShareLine(courseTitle, l.title, sharers), image, query: no ? `?${no}` : `?lesson=${encodeURIComponent(l.id)}` };
+  return { id: l.id, title: lessonShareLine(courseTitle, l.title, sharers), image: lessonImage(url.origin, l), query: no ? `?${no}` : `?lesson=${encodeURIComponent(l.id)}` };
 }
 /** 課程的預覽卡套上教材（有的話）：標題、圖、網址換成教材的。 */
 async function withLesson(db: D1Database, env: Env | undefined, m: ShareMeta, courseId: string, courseTitle: string, url: URL | undefined): Promise<ShareMeta> {
   const lc = url ? await lessonCard(db, env, courseId, courseTitle, url).catch(() => null) : null;
-  return lc ? { ...m, title: lc.title, url: `${m.url}${lc.query}`, image: lc.image ?? m.image } : m;
+  return lc ? { ...m, lessonId: lc.id, title: lc.title, url: `${m.url}${lc.query}`, image: lc.image ?? m.image } : m;
 }
 
 /** 檔案下載的標籤網址（/tag/…，杜杜龍 2026-12-21）：標題「名稱 圖示 夥伴頻道共享」（杜杜龍 2026-12-21 改）、備註是檔案數，圖用標籤的 Logo。 */
@@ -275,7 +280,11 @@ export async function resolveShareMeta(db: D1Database, url: URL, env?: Env): Pro
       inner = new URL(`${origin}/${segs[0]}/${segs[1]}${q}`);
     }
     const m = inner && !inner.pathname.startsWith("/reel/") ? await resolveShareMeta(db, inner, env) : null;
-    return m ? { ...m, url: `${origin}${path}${url.search}` } : null;
+    if (!m) return null;
+    // 圖＝這一段影片的畫面（杜杜龍 2026-12-22，core/reel-frames.ts），不用整支影片的預設縮圖；網址沒帶秒數才用教材原本的封面。
+    const at = Number(url.searchParams.get("at") || NaN);
+    const clipImage = m.lessonId && Number.isInteger(at) && at >= 0 ? `${origin}/api/v2/reels/frame?id=${encodeURIComponent(m.lessonId)}&at=${at}` : null;
+    return { ...m, image: clipImage ?? m.image, url: `${origin}${path}${url.search}` };
   }
   const rnum = /^\/([A-Za-z-]{2,20})\/(\d{3,9})$/.exec(path);
   if (rnum) {

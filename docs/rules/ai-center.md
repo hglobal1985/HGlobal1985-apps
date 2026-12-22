@@ -4,7 +4,7 @@
 - **兩種模式**，存在 `ui_settings.ai_settings` 的 `mode`：
   - `claude`＝Claude 模式。能交給 Claude 的工作（`CLAUDE_JOBS`：EDM 圖片辨識、相簿照片文字辨識、相簿照片場景、EDM 文字整理、關鍵字）**一律用 Sonnet 最新版**（`CLAUDE_MODEL`，目前 `claude-sonnet-5-5`）。杜杜龍原話：「凡是能使用 Claude 的功能，AI 模型都統一使用 Sonnet 的最新版本模型」。
   - `cloudflare`＝Cloudflare 模式。各工作用杜杜龍在畫面上選的 Cloudflare 模型（每日免費額度）。
-- **Claude 做不到的固定用 Cloudflare**：逐字稿（語音轉文字）、問題回報錄音、語意搜尋（向量）。畫面上顯示灰色「只能用 Cloudflare」。
+- **Claude 做不到的固定用 Cloudflare**：逐字稿（語音轉文字）、語意搜尋（向量）。畫面上顯示灰色「只能用 Cloudflare」。
 - 舊設定 `freeOnly`：`false`＝Claude 模式，其他＝Cloudflare 模式（`normalizeSettings` 自動轉換）。
 - **各工作存的選擇只放 Cloudflare 模型**（`loadStoredSelection` 濾掉 Claude）；`loadSelection`＝「現在實際要用的」，Claude 模式時把 `CLAUDE_JOBS` 換成 `CLAUDE_MODEL`。所有 AI 功能一律用 `loadSelection`。
 - 沒有 Claude 金鑰（`ANTHROPIC_API_KEY`）不能切到 Claude 模式（409）。
@@ -31,4 +31,4 @@
 - 杜杜龍：「如果 Claude 能做，就全部優先改用 Claude；預設就是把額度一百美元用光為止，用完自動切回預設模型；後台要能一鍵切回。」
 - 一鍵切換＝AI 中心頁最上面的「AI 模式」（Claude／Cloudflare），不另做新頁。用完自動切回 Cloudflare、每天試一次切回，照上面原本的規則。
 - 2026-12-21 補上「AI 挑封面」看圖打分數：Claude 模式時改用 `callClaude`（同一段提示＋影格圖片），Cloudflare 每日點數上限不再擋這個排程（人物偵測 DETR 仍用 Cloudflare，耗點極少）。
-- 目前 Claude 模式涵蓋：EDM 圖片辨識、相簿照片文字與場景、EDM 文字整理、關鍵字、逐字稿摘要、逐字稿詞庫建議、AI 挑封面。只能用 Cloudflare 的：語音轉文字、問題回報錄音、語意搜尋向量、封面人物偵測。
+- 目前 Claude 模式涵蓋：EDM 圖片辨識、相簿照片文字與場景、EDM 文字整理、關鍵字、逐字稿摘要、逐字稿詞庫建議、AI 挑封面。只能用 Cloudflare 的：語音轉文字、語意搜尋向量、封面人物偵測。

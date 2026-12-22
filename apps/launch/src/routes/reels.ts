@@ -3,6 +3,7 @@
  * - GET  /reels/feed?cursor=：短影音動態牆（訪客也能看；不能試看的只給封面）。
  * - GET  /reels/item?id=教材&t=秒：分享連結打開的那一支（同一堂、同一段）。
  * - GET  /reels/share-path?id=教材：分享路徑 /reel/課程網址/教材永久編號（秒數由畫面接在後面 ?at=秒；core/reel-codes.ts）。
+ * - GET  /reels/frame?id=教材&at=秒：短影音分享的 LINE 預覽圖（這一段影片的畫面）。
  * - GET  /reels/by-no?course=課程&no=編號：課程＋教材永久編號 → { id }。
  * - GET  /reels/code/代碼：早上預覽版的舊代碼 → { id, at }（只查不再產生）。
  * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open|view, sec }] }；訪客的 view 算觀看次數，dwell／open 只加進成效總數、不記是誰）。
@@ -18,6 +19,8 @@ import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts"
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
 import { saveReelTune } from "../core/reels-tune.ts";
 import { reelByCode, reelByNo, reelSharePath } from "../core/reel-codes.ts";
+import { ensureReelFrame, waitReelFrame } from "../core/reel-frames.ts";
+import { lessonImageUrl } from "../og.ts";
 import { guestLikeStat, guestStats } from "../core/reel-stats.ts";
 import { countReelViews, reelsTuneTree, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
 
@@ -52,7 +55,23 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       const id = idOf(ctx.url.searchParams.get("id"));
       const path = id ? await reelSharePath(ctx.db, id) : null;
+      // 打開分享面板的同時就先擷取預覽圖（at＝這一段的開始、sec＝按分享時正在播的那一秒），等貼到 LINE 時圖已經好了（杜杜龍 2026-12-22）。
+      const q = ctx.url.searchParams;
+      if (path && q.get("at") && ctx.defer) ctx.defer(loadReelsSettings(ctx.db).then((s) => ensureReelFrame(ctx.env, id, Number(q.get("at")), q.get("sec") ? Number(q.get("sec")) : null, s.clipSec)).catch(() => undefined));
       return path ? { path } : fail(404, "not_found", "找不到這支影片");
+    },
+  ],
+  [
+    // 短影音分享的 LINE 預覽圖（杜杜龍 2026-12-22，core/reel-frames.ts）：還沒好就等一下，真的沒有就轉到教材原本的封面。
+    "GET",
+    /^\/reels\/frame$/,
+    async (ctx) => {
+      const id = idOf(ctx.url.searchParams.get("id"));
+      const start = Number(ctx.url.searchParams.get("at"));
+      const key = id ? await waitReelFrame(ctx.env, id, start, (await loadReelsSettings(ctx.db)).clipSec, ctx.defer) : null;
+      const obj = key && ctx.env.MEDIA ? await ctx.env.MEDIA.get(key) : null;
+      if (obj) return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "public, max-age=2592000", "x-content-type-options": "nosniff" } });
+      return new Response(null, { status: 302, headers: { location: await lessonImageUrl(ctx.db, ctx.url.origin, id), "cache-control": "no-store" } });
     },
   ],
   [

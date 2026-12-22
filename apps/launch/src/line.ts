@@ -198,42 +198,15 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string, ca
   if (dup.length) lines.push(`ℹ️ ${count(dup)}已經存過了，這次不重複存。`);
   if (bad.length) {
     lines.push(`⚠️ ${count(bad)}沒有存成功：${[...new Set(bad.map((r) => splitCode(r.error).msg || "請再傳一次"))].slice(0, 3).join("；")}`);
-    // 沒預期到的錯誤（E05 一直讀不到、E09 存檔錯誤、E99）已自動回報（杜杜龍 2026-12-16）。
-    const auto = bad.some((r) => AUTO_REPORT_CODES.has(splitCode(r.error).code));
-    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n${auto ? "已自動回報給管理員，我們會盡快處理。" : "可長按複製給管理員"}`);
+    lines.push(`錯誤代碼：${bad.slice(0, 6).map((r) => lineErrorTag(splitCode(r.error).code, r.message_id)).join("、")}\n可長按複製給管理員`);
   }
   if (wait.length) lines.push(`⏳ ${count(wait)}還在處理，大約 10 分鐘內會自動存好。`);
   if (done.length || wait.length) lines.push(link);
   return lines.join("\n");
 }
 
-/**
- * 沒預期到的錯誤自動回報（杜杜龍 2026-12-16「系統後台自動把情況透過回報系統傳給我」）：
- * 寫進「設定 › 問題回報」（feedback_reports，類型＝異常回報，內容開頭【LINE 自動回報】），並通知有登記的人。
- * 同一則訊息只報一次；全站每小時最多 20 筆（避免 LINE 大量出錯時灌爆）。失敗不影響回覆。
- */
-/** 會自動回報的錯誤代碼（用戶自己能解決的，例如檔案太大、空間滿了、LINE 不保留，不報）。 */
-export const AUTO_REPORT_CODES = new Set(["E05", "E09", "E99"]);
-export async function reportLineError(env: Env, db: D1Database, o: { userId?: string; messageId?: string; code: string; detail: string }): Promise<boolean> {
-  try {
-    const tag = lineErrorTag(o.code, o.messageId);
-    if (o.messageId && (await db.prepare("SELECT 1 AS x FROM feedback_reports WHERE body LIKE ? LIMIT 1").bind(`%${tag}%`).first())) return true;
-    const recent = await db.prepare("SELECT COUNT(*) AS n FROM feedback_reports WHERE body LIKE '【LINE 自動回報】%' AND created_at > ?").bind(new Date(Date.now() - 3_600_000).toISOString()).first<{ n: number }>();
-    if ((recent?.n ?? 0) >= 20) return false;
-    const bind = o.userId ? await bindOf(db, o.userId).catch(() => null) : null;
-    const name = bind ? (await realNameOf(env, db, bind.member_sub).catch(() => "")) || bind.line_name || "LINE 用戶" : "（LINE 用戶，還沒綁定）";
-    const body = `【LINE 自動回報】LINE儲存櫃處理訊息時發生沒預期到的錯誤，已自動通知用戶「已回報」。\n錯誤代碼：${tag}\n原因：${o.detail.slice(0, 500)}${o.messageId ? `\nLINE 訊息編號：${o.messageId}` : ""}`;
-    const watchers = await db.prepare("SELECT sub FROM feedback_watchers WHERE notify = 1").all<{ sub: string }>();
-    await db.batch([
-      db.prepare("INSERT INTO feedback_reports (id, member_sub, member_name, kind, body, page, info) VALUES (?, ?, ?, 'problem', ?, ?, ?)").bind(crypto.randomUUID(), bind?.member_sub ?? "", name.slice(0, 60), body, "/admin/line-binds", JSON.stringify({ platform: "line" })),
-      ...watchers.results.map((w) => notify(db, { sub: w.sub }, "feedback", "LINE儲存櫃自動回報一個錯誤", `錯誤代碼：${tag}`, "/admin/feedback")),
-    ]);
-    return true;
-  } catch (e) {
-    console.error("line report", e instanceof Error ? e.message : "error");
-    return false;
-  }
-}
+/** 沒預期到的錯誤寫進伺服器紀錄（問題回報功能 2026-12-22 移除，不再送後台、不通知）。 */
+const logLineError = (messageId: string | undefined, code: string, detail: string) => console.error("line error", lineErrorTag(code, messageId), detail.slice(0, 500));
 
 type LineEvent = { type?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string; fileName?: string; fileSize?: number; /** 影片、語音的長度（毫秒）。 */ duration?: number }; postback?: { data?: string } };
 
@@ -482,14 +455,14 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
         })().catch(async (e) => {
           // 任何沒料到的錯誤也要告知（杜杜龍 2026-12-11）。
           console.error("line reply", e instanceof Error ? e.message : "error");
-          await reportLineError(env, db, { userId, messageId: msgId, code: "E99", detail: e instanceof Error ? e.message : String(e) });
+          logLineError(msgId, "E99", e instanceof Error ? e.message : String(e));
           await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", msgId) })).catch(() => undefined);
         }),
       );
     } catch (e) {
       // 連這裡都出錯也要回覆（杜杜龍 2026-12-12：不可以已讀不回）。
       console.error("line event", e instanceof Error ? e.message : "error");
-      await reportLineError(env, db, { userId, messageId: ev.message?.id, code: "E99", detail: e instanceof Error ? e.message : String(e) });
+      logLineError(ev.message?.id, "E99", e instanceof Error ? e.message : String(e));
       await reply(env, ev.replyToken, await T("error", { 代碼: lineErrorTag("E99", ev.message?.id) }).catch(() => "⚠️ 處理時發生錯誤，請稍後再傳一次。")).catch(() => undefined);
     }
   }
@@ -696,10 +669,10 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
         const code = e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09";
         await (row.media_ref ? dropHold(env, row.media_ref) : Promise.resolve());
         await mark("fail", coded(code, msg));
-        if (code === "E09") await reportLineError(env, db, { userId: row.line_user_id, messageId: row.message_id, code, detail: msg });
+        if (code === "E09") logLineError(row.message_id, code, msg);
       } else {
         await mark(row.tries + 1 >= 6 ? "fail" : "pending", coded("E05", msg));
-        if (row.tries + 1 >= 6) await reportLineError(env, db, { userId: row.line_user_id, messageId: row.message_id, code: "E05", detail: `試了 6 次還是失敗：${msg}` });
+        if (row.tries + 1 >= 6) logLineError(row.message_id, "E05", `試了 6 次還是失敗：${msg}`);
       }
       failed++;
       if (!(e instanceof LockerError)) console.error("line store", msg);

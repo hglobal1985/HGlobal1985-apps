@@ -597,18 +597,9 @@ test("年資等級：入會滿幾年就是幾級、獎勵逐級累加", async ()
   assert.equal(levelBonusGb([2, 2], 9), 4);
 });
 
-// 杜杜龍 2026-12-16：還沒綁定的內容保留 7 天；沒預期到的錯誤自動送到「問題回報」，同一則只報一次。
-test("LINE：保留到哪天、沒預期到的錯誤自動回報", async () => {
-  const { holdUntilText, reportLineError, HOLD_DAYS } = await import("../src/line.ts");
+// 杜杜龍 2026-12-16：還沒綁定的內容保留 7 天；沒預期到的錯誤只寫伺服器紀錄（問題回報 2026-12-22 移除）。
+test("LINE：保留到哪天", async () => {
+  const { holdUntilText, HOLD_DAYS } = await import("../src/line.ts");
   assert.equal(HOLD_DAYS, 7);
   assert.equal(holdUntilText(Date.parse("2026-12-16T04:00:00Z")), "12月23日");
-  const db = createTestDb();
-  const env: Env = { DB: db, DEMO_LOGIN: "on" };
-  assert.equal(await reportLineError(env, db, { userId: "U1", messageId: "m123456789", code: "E99", detail: "boom" }), true);
-  assert.equal(await reportLineError(env, db, { userId: "U1", messageId: "m123456789", code: "E99", detail: "boom" }), true);
-  const rows = await db.prepare("SELECT kind, body, member_name FROM feedback_reports").all<{ kind: string; body: string; member_name: string }>();
-  assert.equal(rows.results.length, 1);
-  assert.match(rows.results[0]!.body, /^【LINE 自動回報】/);
-  assert.match(rows.results[0]!.body, /boom/);
-  assert.equal(rows.results[0]!.kind, "problem");
 });

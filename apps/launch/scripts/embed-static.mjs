@@ -110,6 +110,13 @@ if (files["/index.html"]) {
     const svg = '<svg viewBox="40 60 120 90" width="150" height="112" aria-hidden="true"><g class="g"><path d="M96 128 V92" stroke="#0C603C" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M96 100 C84 98 76 90 76 80 C88 80 96 88 96 100Z" fill="#2F8A5B"/><path d="M96 92 C106 90 114 82 114 72 C102 72 96 80 96 92Z" fill="#5DB383"/></g><ellipse cx="96" cy="132" rx="30" ry="8" fill="#8A6A4B"/><path d="M66 132 q30 14 60 0 v6 q-30 14 -60 0z" fill="#6E5239"/></svg>';
     out = out.replace("</head>", `<style id="hg-boot-css">${css}</style></head>`).replace('<div id="root"></div>', `<div id="root"><div id="hg-boot" role="status" aria-label="載入中">${svg}<div>灌溉中<span class="d"><span></span><span></span><span></span></span></div></div></div>`);
   }
+  // 短影音第一支：先跟 YouTube 連好線（杜杜龍 2026-12-22，scripts/reel0.js）：放在 App 程式之前、和它同時下載。
+  if (!out.includes("hg-reel0")) {
+    const reel0 = readFileSync(new URL("./reel0.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).map((l) => l.trim()).join("\n");
+    const at = out.indexOf('<script src="/_expo');
+    if (at < 0) throw Error("找不到 App 程式的位置，短影音預先連線放不進網頁");
+    out = `${out.slice(0, at)}<script id="hg-reel0">${reel0}</script>${out.slice(at)}`;
+  }
   files["/index.html"].data = Buffer.from(out, "utf8").toString("base64");
 }
 if (!files["/index.html"]) throw Error("找不到 apps/mobile/dist/index.html，請先執行 npm run build:web -w @learn/mobile");

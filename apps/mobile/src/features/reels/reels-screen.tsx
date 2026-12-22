@@ -7,7 +7,7 @@
  * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
  * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
  * - 四大專區一律可以試看那一段（杜杜龍 2026-12-22：無視權限、報名、獎銜，訪客也一樣）；看完整版進課程頁仍照原本權限。
- * - 沒有上方工具列（杜杜龍 2026-12-22 拿掉，連「短影音」三個字）；這一頁不顯示左下角「回報」鈕。
+ * - 沒有上方工具列（杜杜龍 2026-12-22 拿掉，連「短影音」三個字）。
  * - 底部時間軸加粗，最右側顯示這一段還剩幾秒。有字幕時間軸的影片強制顯示字幕（只顯示這一段，跟著播放時間走）。
  * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
  */
@@ -31,6 +31,7 @@ import { useModeProfile } from "@/lib/app-mode";
 import { onHomeReset } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { markFirstFeed } from "@/lib/first-feed";
+import { BOOT_SUB } from "@/lib/boot-sub";
 import { space } from "@/theme/tokens";
 import { AppText, CenterRound, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
@@ -45,7 +46,7 @@ import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
 import { useOneWheel } from "./reel-wheel";
 import { useReelTracker } from "./reel-track";
-import { ReelVideo } from "./reel-video";
+import { ReelVideo, warmMux } from "./reel-video";
 
 /** 左下課程頭像的直徑；左上角寰宇 logo 也用同一個大小（杜杜龍 2026-12-22）。 */
 const AVATAR_SIZE = 34;
@@ -130,7 +131,12 @@ function buildRows(items: { item: ReelItem; key: string }[], edm: number, picks:
 }
 
 export function ReelsScreen() {
-  const { member } = useSession();
+  const { member, ready } = useSession();
+  /**
+   * 目前是誰（空字串＝訪客）。登入檢查還沒完成時先用這個瀏覽器上次登入的人（杜杜龍 2026-12-22）：以前剛打開一律先當訪客，
+   * 等會員確認後整串重抓——會員的秒開快取讀不到、第一批推薦抓了兩次，第一支就慢好幾秒。
+   */
+  const who = member?.sub ?? (ready ? "" : BOOT_SUB);
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
@@ -278,12 +284,11 @@ export function ReelsScreen() {
           if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
         // 秒開（杜杜龍 2026-12-22：關掉 App 再打開，瓢蟲要等約 3 秒）：上次還沒看的幾支先放上去馬上播，新的一批回來接在後面。
-        const saved = reset && !first && !params.reel && !params.lesson && !params.rp && !params.c ? readSnap(member?.sub ?? "") : null;
+        const saved = reset && !first && !params.reel && !params.lesson && !params.rp && !params.c ? readSnap(who) : null;
         const snap = saved?.items ?? null;
-        const snapAt = saved?.at ?? 0;
         if (snap && my === gen.current) {
           for (const it of snap) seenRound.current.add(it.id);
-          for (const it of snap) fetchedAt.set(it.id, snapAt);
+          snap.forEach((it, i) => fetchedAt.set(it.id, saved!.ats[i]!));
           setList(snap.map((it) => ({ item: it, key: `s-${it.id}` })));
           setLoading(false);
           markFirstFeed();
@@ -308,7 +313,7 @@ export function ReelsScreen() {
           round.current++;
           seenRound.current = new Set();
         }
-        const marked = member ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
+        const marked = who ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
         setList((x) => (reset && !snap ? marked : [...x, ...marked]));
         setError(null);
         markFirstFeed();
@@ -321,7 +326,7 @@ export function ReelsScreen() {
         }
       }
     },
-    [params.reel, params.at, params.c, params.rp, params.lesson],
+    [who, params.reel, params.at, params.c, params.rp, params.lesson],
   );
 
   useEffect(() => {
@@ -329,7 +334,7 @@ export function ReelsScreen() {
     setActive(0);
     void loadMore(true);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [member?.sub, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [who, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!stale) return;
@@ -348,12 +353,23 @@ export function ReelsScreen() {
     [loadMore],
   );
   // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
-  const rows = useMemo(() => buildRows(list, grid.edm, grid.picks, member ? 0 : grid.promo), [list, grid, member]);
+  const rows = useMemo(() => buildRows(list, grid.edm, grid.picks, who ? 0 : grid.promo), [list, grid, who]);
   const cur = rows[active];
+  /**
+   * 第一支開始播之前不預熱後面幾支（杜杜龍 2026-12-22：安卓進首頁第一支要等約 3 秒）：以前三個播放器同時啟動，互相搶網路和手機運算。
+   * 第一支動了、使用者已經往下滑、或等了 6 秒，才開始預熱。
+   */
+  const [firstUp, setFirstUp] = useState(false);
+  useEffect(() => {
+    if (firstUp || !rows.length) return;
+    if (active > 0) return setFirstUp(true);
+    const t = setTimeout(() => setFirstUp(true), 6000);
+    return () => clearTimeout(t);
+  }, [firstUp, active, rows.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   // 記下接下來還沒看的幾支（下次打開 App 秒開用）。
   useEffect(() => {
     const next = rows.slice(active + 1).flatMap((r) => (r.item ? [r.item] : [])).slice(0, SNAP_N);
-    if (next.length) writeSnap(member?.sub ?? "", next);
+    if (next.length) writeSnap(who, next);
   }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
@@ -436,11 +452,13 @@ export function ReelsScreen() {
   // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換），所以用 at。
   const sharePaths = useRef(new Map<string, string>());
   const [sharePathOf, setSharePathOf] = useState("");
-  const openShare = async (it: ReelItem) => {
-    let path = sharePaths.current.get(it.id);
+  /** sec＝按分享當下正在播的那一秒：伺服器同時在背景擷取這個畫面當 LINE 預覽圖（杜杜龍 2026-12-22）。 */
+  const openShare = async (it: ReelItem, sec: number) => {
+    const k = `${it.id}/${it.clipStart}`;
+    let path = sharePaths.current.get(k);
     if (!path) {
-      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}`).then((r) => r.path).catch(() => "");
-      if (path) sharePaths.current.set(it.id, path);
+      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}&at=${it.clipStart}&sec=${Math.round(sec * 10) / 10}`).then((r) => r.path).catch(() => "");
+      if (path) sharePaths.current.set(k, path);
     }
     setSharePathOf(path ? `${path}${path.includes("?") ? "&" : "?"}at=${it.clipStart}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
     setShare(it);
@@ -494,7 +512,8 @@ export function ReelsScreen() {
                 topPad={insets.top}
                 active={index === active}
                 wake={wake}
-                warm={(index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND)}
+                warm={firstUp && ((index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND))}
+                onStart={() => setFirstUp(true)}
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
@@ -516,7 +535,7 @@ export function ReelsScreen() {
                   if (tracker.watched(id)) setList((x) => x.map((y) => (y.item?.id === id ? { ...y, item: { ...y.item, views: y.item.views + 1 } } : y)));
                 }}
                 onTalk={() => openTalk(r.item!)}
-                onShare={() => void openShare(r.item!)}
+                onShare={(sec) => void openShare(r.item!, sec)}
                 onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
                 onSubscribe={() => void subscribe(r.item!)}
                 onAbout={() => setAbout(r.item!)}
@@ -575,7 +594,7 @@ export function ReelsScreen() {
           </SheetScroll>
         </BottomSheet>
       ) : null}
-      {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
+      {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} reelSec={share.clipEnd - share.clipStart} onClose={() => setShare(null)} /> : null}
       {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
     </View>
   );
@@ -638,9 +657,12 @@ function ReelPage(p: {
   /** 字幕開關（杜杜龍 2026-12-22：右側工具列最下面；整個短影音共用一個開關）。 */
   ccOn: boolean;
   onToggleCc: () => void;
+  /** 影片真的開始動了。 */
+  onStart: () => void;
   onLike: () => void;
   onTalk: () => void;
-  onShare: () => void;
+  /** 傳目前播到影片的第幾秒。 */
+  onShare: (sec: number) => void;
   onCollect: () => void;
   onSubscribe: () => void;
   onAbout: () => void;
@@ -763,7 +785,7 @@ function ReelPage(p: {
               setPos({ sec, len, abs });
               if (sec >= 3) p.onWatched();
             }}
-            onPlaying={() => setPlaying(true)}
+            onPlaying={() => (setPlaying(true), p.onStart())}
             onSoundBlocked={p.onSoundBlocked}
           />
         ) : null}
@@ -864,7 +886,7 @@ function ReelPage(p: {
           <SideBtn label={`留言（${it.comments}）`} count={it.comments ? countText(it.comments) : undefined} onPress={p.onTalk}>
             <Ionicons name="chatbubble-outline" size={30} color={WHITE} style={{ transform: [{ scaleX: -1 }] }} />
           </SideBtn>
-          <SideBtn label="分享（邀請）" onPress={p.onShare}>
+          <SideBtn label="分享（邀請）" onPress={() => p.onShare(pos.abs)}>
             <ShareIcon size={30} color={WHITE} uiOnly />
           </SideBtn>
           <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
@@ -1057,26 +1079,31 @@ const shadow = {
 /** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
 const WEB_SNAP_ONE = (Platform.OS === "web" ? { scrollSnapAlign: "start", scrollSnapStop: "always" } : null) as object | null;
 
-/** 秒開快取：每位使用者記接下來還沒看的幾支（Mux 試看網址 6 小時到期，超過 4 小時的不用）。只在網頁版。 */
+/**
+ * 秒開快取：每位使用者記接下來還沒看的幾支。只在網頁版。
+ * 期限（杜杜龍 2026-12-22 再優化）：Mux 試看網址 6 小時到期，超過 4 小時不用；YouTube 沒有到期問題，留 7 天——以前一律 4 小時，隔天打開又要等。
+ */
 const SNAP_N = 4;
-const SNAP_MAX_MS = 4 * 3600_000;
+const SNAP_MAX_MS = { mux: 4 * 3600_000, youtube: 7 * 86400_000 };
 const snapKey = (sub: string) => `hg-reels-snap:${sub || "guest"}`;
-function readSnap(sub: string): { at: number; items: ReelItem[] } | null {
+type ReelSnap = { at: number; ats?: number[]; items: ReelItem[] };
+function readSnap(sub: string): { ats: number[]; items: ReelItem[] } | null {
   if (Platform.OS !== "web" || typeof localStorage === "undefined") return null;
   try {
-    const v = JSON.parse(localStorage.getItem(snapKey(sub)) ?? "null") as { at: number; items: ReelItem[] } | null;
-    return v && Date.now() - v.at < SNAP_MAX_MS && v.items?.length ? v : null;
+    const v = JSON.parse(localStorage.getItem(snapKey(sub)) ?? "null") as ReelSnap | null;
+    const ok = (v?.items ?? []).map((it, i) => ({ it, at: v!.ats?.[i] ?? v!.at })).filter((x) => Date.now() - x.at < (x.it.media === "youtube" ? SNAP_MAX_MS.youtube : SNAP_MAX_MS.mux));
+    return ok.length ? { ats: ok.map((x) => x.at), items: ok.map((x) => x.it) } : null;
   } catch {
     return null;
   }
 }
-/** 每支是什麼時候從伺服器拿到的（試看網址從那時起算 6 小時到期；快取記最早那一支的時間）。 */
+/** 每支是什麼時候從伺服器拿到的（期限從那時起算）。 */
 const fetchedAt = new Map<string, number>();
 function writeSnap(sub: string, items: ReelItem[]): void {
   if (Platform.OS !== "web" || typeof localStorage === "undefined") return;
   try {
-    const at = Math.min(...items.map((it) => fetchedAt.get(it.id) ?? Date.now()));
-    localStorage.setItem(snapKey(sub), JSON.stringify({ at, items }));
+    const ats = items.map((it) => fetchedAt.get(it.id) ?? Date.now());
+    localStorage.setItem(snapKey(sub), JSON.stringify({ at: Math.min(...ats), ats, items } satisfies ReelSnap));
   } catch {
     /* 空間不夠就不記 */
   }
@@ -1090,6 +1117,8 @@ function writeSnap(sub: string, items: ReelItem[]): void {
 let earlyFeed: Promise<ReelFeed> | null =
   Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname === "/" && !/[?&](reel|lesson|rp|c|at)=/.test(window.location.search) ? api<ReelFeed>("GET", "/reels/feed") : null;
 earlyFeed?.catch(() => undefined);
+// 第一支是 Mux：播放程式（hls.js）現在就開始下載，不等畫面畫好。
+if (earlyFeed && readSnap(BOOT_SUB)?.items[0]?.media === "mux") warmMux();
 function takeEarlyFeed(): Promise<ReelFeed> | null {
   const p = earlyFeed;
   earlyFeed = null;

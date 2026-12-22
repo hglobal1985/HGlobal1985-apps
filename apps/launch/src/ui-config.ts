@@ -85,6 +85,7 @@ export function normalizeShare(raw: unknown): ShareSettings {
       const t = str(r.centerShareLine, d.centerShareLine, 100);
       return t.includes("{中心}") ? t : `{中心}${t}`;
     })(),
+    reelShareLine: str(r.reelShareLine, d.reelShareLine, 150),
     recipePrefix: typeof r.recipePrefix === "string" && RECIPE_PREFIX_RE.test(r.recipePrefix.trim().toLowerCase()) ? r.recipePrefix.trim().toLowerCase() : d.recipePrefix,
     recipeAliases: Array.isArray(r.recipeAliases) ? [...new Set((r.recipeAliases as unknown[]).filter((x): x is string => typeof x === "string" && RECIPE_PREFIX_RE.test(x)))].slice(0, 20) : d.recipeAliases,
     recipeUploaderText: str(r.recipeUploaderText, d.recipeUploaderText, 80),

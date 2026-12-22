@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { applicantLabel, type MyTasks, type Order } from "@/api/client";
 import { noticeTarget } from "@/features/format";
 import { approveOrder, ReasonSheet } from "@/features/orders/quick-review";
+import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { ChatAvatar, clockLabel, useChatColors } from "./chat-ui";
 
@@ -49,11 +50,13 @@ const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(is
  * 系統對話的待辦泡泡（杜杜龍 2026-12-19）：照時間排進對話（報名審核＝報名時間、我的報名＝報名時間；留言檢舉、食譜投稿沒有時間＝放最新），處理完自動消失。
  */
 export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: () => void, fs: number): { items: { key: string; at: string; node: ReactNode }[]; sheet: ReactNode } {
+  const { member } = useSession();
   const [sheet, setSheet] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const now = new Date().toISOString();
   const items: { key: string; at: string; node: ReactNode }[] = [];
   for (const o of tasks?.reviews ?? []) {
+    const own = !!o.memberSub && o.memberSub === member?.sub; // 審核人員自己的報名，可以自己審核（杜杜龍 2026-12-22）
     const d = days(o.createdAt);
     const tag = o.joinMethod === "invite_request" ? "指定邀請制申請" : d ? `等待審核・已 ${d} 天` : "等待審核";
     items.push({
@@ -63,13 +66,13 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, onChanged: (
         <SysBubble
           fs={fs}
           at={o.createdAt}
-          title={`${applicantLabel(o.legalName ?? null, o.memberName) || "會員"} 報名課程`}
+          title={own ? "你自己的報名（你可以自己審核）" : `${applicantLabel(o.legalName ?? null, o.memberName) || "會員"} 報名課程`}
           lines={[titleOf(o)]}
           sub={[[o.centerLabel ? `中心：${o.centerLabel}` : "", !o.hglobal ? "非寰宇系統" : ""].filter(Boolean).join("　"), tag].filter(Boolean)}
           buttons={[
             // 審核只有「退回」「通過」兩個按鈕（杜杜龍 2026-12-19：需補件、詳細已永久移除）。
             { label: "退回", onPress: () => setSheet(o.id), danger: true, disabled: busy === o.id },
-            { label: "通過", onPress: () => void approveOrder(o.id, onChanged, (b) => setBusy(b ? o.id : null)), strong: true, disabled: busy === o.id },
+            { label: "通過", onPress: () => void approveOrder(o.id, onChanged, (b) => setBusy(b ? o.id : null), own), strong: true, disabled: busy === o.id },
           ]}
         />
       ),

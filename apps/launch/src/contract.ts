@@ -13,7 +13,6 @@ export * from "./contract/perm.ts";
 export * from "./contract/locker.ts";
 export * from "./contract/card.ts";
 export * from "./contract/line-replies.ts";
-export * from "./contract/feedback.ts";
 export * from "./contract/transcribe.ts";
 export * from "./contract/glossary.ts";
 export * from "./contract/tr-edits.ts";
