@@ -7,7 +7,7 @@ import type { ShareMedia, ShareParts } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button, Check, ShareIcon, TopBarButton } from "@/ui";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { BottomSheet, useSheetDismiss } from "@/ui/bottom-sheet";
 import { useQrBright } from "@/lib/qr-bright";
 import { flashText } from "@/ui/flash-notice";
 import { useApi } from "@/state/session";
@@ -156,7 +156,7 @@ function InviteSheet({ title, path: mainPath, parts, media, recipe, permPath, on
         ) : null}
       </View>
       {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
-      <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+      <SheetCloseButton onClose={onClose} />
     </BottomSheet>
   );
 }
@@ -199,3 +199,9 @@ const styles = StyleSheet.create({
   shareBtn: { minHeight: minTouch, borderRadius: radius.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm },
   row: { flexDirection: "row", gap: space.sm, alignSelf: "stretch", paddingHorizontal: space.md },
 });
+
+/** 面板裡的「關閉」鈕：先滑出再關閉（和點背景、往下拉同一個動畫，杜杜龍 2026-12-22）。 */
+function SheetCloseButton({ onClose }: { onClose: () => void }) {
+  const dismiss = useSheetDismiss(onClose);
+  return <Button variant="cancel" label="關閉" onPress={dismiss} fullWidth />;
+}

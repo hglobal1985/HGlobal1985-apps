@@ -88,8 +88,7 @@ export function ControlsBar({
           </Pressable>
           {cc ? (
             <Pressable accessibilityRole="button" accessibilityLabel={cc.available ? (cc.on ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={cc.onPress} style={[btn, { opacity: cc.available ? 1 : 0.4 }]}>
-              <YtIcon d={CC} size={26} />
-              <View style={{ height: 3, width: 20, borderRadius: 2, marginTop: -3, backgroundColor: cc.on && cc.available ? YT_RED : "transparent" }} />
+              <CcIcon on={cc.on && cc.available} />
             </Pressable>
           ) : null}
           {onFullscreen ? (
@@ -118,6 +117,19 @@ const FULLSCREEN = "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM
 const CC = "M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z";
 // 圓形箭頭（倒退＝箭頭朝左上；快轉＝左右翻過來），中間寫秒數。
 const RING = "M12 5V2L7.5 5.5 12 9V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+
+/**
+ * 字幕（CC）開關圖示：全站唯一一份（網站影片播放器、首頁短影音右側工具列共用，杜杜龍 2026-12-22）。
+ * 打開時下面一條紅線（YouTube 樣式）；size 是圖示大小。
+ */
+export function CcIcon({ on, size = 26 }: { on: boolean; size?: number }) {
+  return (
+    <View style={{ alignItems: "center" }}>
+      <YtIcon d={CC} size={size} />
+      <View style={{ height: 3, width: Math.round(size * 0.77), borderRadius: 2, marginTop: -3, backgroundColor: on ? YT_RED : "transparent" }} />
+    </View>
+  );
+}
 
 function YtIcon({ d, size, color = "#fff" }: { d: string; size: number; color?: string }) {
   return (

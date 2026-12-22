@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { api, cleanReelsSettings, DEFAULT_REELS_SETTINGS, REELS_SETTING_DEFS, type ReelsSettings } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
@@ -28,8 +28,13 @@ function NumRow({ title, hint, unit, value, onChange }: { title: string; hint: s
 
 type Draft = Record<keyof ReelsSettings, string>;
 const toDraft = (s: ReelsSettings): Draft => Object.fromEntries(REELS_SETTING_DEFS.map((d) => [d.key, String(s[d.key])])) as Draft;
-/** 四格卡片的出現方式（對應 gridMode 1～4）。 */
-const GRID_MODES = ["輪流（為你推薦 → 課表＋EDM）", "隨機", "只出現「為你推薦」", "只出現「課表＋EDM」"];
+/** 最上面兩張卡（杜杜龍 2026-12-22：要能自訂課表與 EDM、為你推薦多常出現，以及 EDM 出現哪些月份）。 */
+const FIRST_GROUPS = ["穿插頁出現頻率", "課表與 EDM 出現條件"];
+/** 「每滑 100 支大約出現幾次」：讓數字好懂。 */
+const per100 = (v: string) => {
+  const n = Number(v);
+  return n > 0 ? `每滑 100 支大約出現 ${Math.floor(100 / n)} 次` : "不出現";
+};
 
 /**
  * 設定 › 全站設定 › Line雲端頻道演算法（杜杜龍 2026-12-21，規則見 docs/rules/same-space.md）：
@@ -37,7 +42,6 @@ const GRID_MODES = ["輪流（為你推薦 → 課表＋EDM）", "隨機", "只�
  */
 export default function ReelsSettingsScreen() {
   const { member } = useSession();
-  const { c } = useTheme();
   const can = canUseSuperPage(member, "admin/reels-settings");
   const res = useApi<{ settings: ReelsSettings }>(can ? "/admin/reels-settings" : null);
   const saved = res.data?.settings ?? DEFAULT_REELS_SETTINGS;
@@ -67,7 +71,8 @@ export default function ReelsSettingsScreen() {
   useUnsavedPrompt({ dirty, save, discard });
   if (!can) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以查看" /></Screen>;
   if (!res.data) return <LoadingView />;
-  const groups = [...new Set(REELS_SETTING_DEFS.map((d) => d.group))];
+  const all = [...new Set(REELS_SETTING_DEFS.map((d) => d.group))];
+  const groups = [...FIRST_GROUPS.filter((g) => all.includes(g)), ...all.filter((g) => !FIRST_GROUPS.includes(g))];
   return (
     <Screen header={false} footer={<SettingsFooter dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={discard} />}>
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
@@ -76,23 +81,15 @@ export default function ReelsSettingsScreen() {
         <Card key={g}>
           <View style={{ gap: space.md }}>
             <AppText style={{ fontWeight: "800" }}>{g}</AppText>
-            {REELS_SETTING_DEFS.filter((d) => d.group === g).map((d) => d.key === "gridMode" ? (
-              <View key={d.key} style={{ gap: 6 }}>
-                <AppText style={{ fontWeight: "700" }}>{d.label}</AppText>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs }}>
-                  {GRID_MODES.map((label, i) => {
-                    const on = Number(draft.gridMode) === i + 1;
-                    return (
-                      <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setDraft((x) => ({ ...x, gridMode: String(i + 1) }))} style={{ minHeight: minTouch, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 2, borderColor: c.accent, backgroundColor: on ? c.accentSoft : c.surface, justifyContent: "center" }}>
-                        <AppText style={{ fontWeight: on ? "800" : "400" }}>{label}</AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <AppText variant="caption" tone="muted">兩種四格＝「為你推薦」（課程、系列、清單）與「當月課表＋三張 EDM」。預設：輪流。</AppText>
+            {REELS_SETTING_DEFS.filter((d) => d.group === g).map((d) => (
+              <View key={d.key} style={{ gap: 4 }}>
+                <NumRow title={d.label} hint={`${d.hint}（可以填 ${d.min}～${d.max}，預設 ${DEFAULT_REELS_SETTINGS[d.key]}）`} unit={d.unit} value={draft[d.key]} onChange={(v) => setDraft((x) => ({ ...x, [d.key]: v }))} />
+                {d.key === "edmEvery" || d.key === "picksEvery" ? (
+                  <AppText variant="caption" tone="accent" style={{ fontWeight: "700" }}>
+                    {per100(draft[d.key])}
+                  </AppText>
+                ) : null}
               </View>
-            ) : (
-              <NumRow key={d.key} title={d.label} hint={`${d.hint}（可以填 ${d.min}～${d.max}，預設 ${DEFAULT_REELS_SETTINGS[d.key]}）`} unit={d.unit} value={draft[d.key]} onChange={(v) => setDraft((x) => ({ ...x, [d.key]: v }))} />
             ))}
           </View>
         </Card>

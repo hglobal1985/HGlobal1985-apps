@@ -2,7 +2,7 @@
  * 首頁短影音的行為紀錄（杜杜龍 2026-12-21，規則見 docs/rules/reels-home.md）：
  * 目前畫面上那一支開始計時，滑走時記下停留秒數（dwell）；停留超過 1 秒另記一次「出現過」（impression，推薦時排到後面）；
  * 按「看完整版」記 open。先存在記憶體，每 10 秒或離開頁面時一次送出；訪客只送 view（觀看次數），其他不送（伺服器也不記）。
- * 觀看次數（杜杜龍 2026-12-22）：真的播放滿 3 秒記一次 view（訪客也算），這次開著 App 期間同一支只算一次；伺服器把它加到課程的點閱數。
+ * 觀看次數（杜杜龍 2026-12-22）：真的播放滿 3 秒記一次 view（訪客也算）；每「滑到一次」算一次（滑走再滑回來會再算，原地無限重播不重複算）；伺服器加到這一支教材的觀看次數與課程點閱數。
  * 試看一分鐘不算「學習中」：這裡只記短影音自己的行為，不碰課程的學習紀錄。
  */
 import { useEffect, useRef } from "react";
@@ -10,7 +10,7 @@ import { AppState, Platform } from "react-native";
 import { api } from "@/api/client";
 
 type ReelEvent = { id: string; kind: "impression" | "dwell" | "open" | "view"; sec?: number };
-/** 這次開著 App 期間已經算過觀看的短影音（滑回來重看不再加）。 */
+/** 這一次停在畫面上已經算過觀看的短影音（滑走就清掉，滑回來再看滿 3 秒會再算一次；原地重播不重複算）。 */
 const viewed = new Set<string>();
 const FLUSH_MS = 10_000;
 const queue: ReelEvent[] = [];
@@ -34,6 +34,7 @@ export function useReelTracker(loggedIn: boolean) {
     const c = cur.current;
     if (!c) return;
     cur.current = null;
+    viewed.delete(c.id);
     const sec = Math.round((Date.now() - c.at) / 100) / 10;
     push({ id: c.id, kind: "dwell", sec });
     if (sec >= 1 && !impressed.current.has(c.id)) {
@@ -68,11 +69,12 @@ export function useReelTracker(loggedIn: boolean) {
     push({ id, kind: "open" });
     flush();
   };
-  /** 播放滿 3 秒：算一次觀看（同一支只算一次）。 */
-  const watched = (id: string) => {
-    if (viewed.has(id)) return;
+  /** 播放滿 3 秒：算一次觀看（這一次停留只算一次）；真的算了回傳 true（畫面上的數字馬上 +1）。 */
+  const watched = (id: string): boolean => {
+    if (viewed.has(id)) return false;
     viewed.add(id);
     push({ id, kind: "view" });
+    return true;
   };
   return { setActive, opened, pause: close, watched };
 }

@@ -18,15 +18,15 @@ test("課程與教材清單的封面：訂閱、點閱、訂閱者收到新教�
   const list = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { isList: true, title: "新品清單" } })).data;
 
   // 訂閱：訪客看得到人數、不能訂閱；學員訂閱／取消；找不到的課程 404
-  assert.deepEqual((await call("GET", `/course-subscription?course=${list.id}`)).data, { count: 688, subscribed: false });
+  assert.deepEqual((await call("GET", `/course-subscription?course=${list.id}`)).data, { count: 0, subscribed: false });
   assert.equal((await call("POST", "/course-subscription", { body: { course: list.id } })).status, 401);
   assert.equal((await call("GET", "/course-subscription?course=nope")).status, 404);
-  assert.deepEqual((await call("POST", "/course-subscription", { token: student, body: { course: list.id } })).data, { count: 689, subscribed: true });
+  assert.deepEqual((await call("POST", "/course-subscription", { token: student, body: { course: list.id } })).data, { count: 1, subscribed: true });
   assert.equal((await call<{ count: number; subscribed: boolean }>("GET", `/course-subscription?course=${list.id}`, { token: student })).data.subscribed, true);
 
   // 點閱：每進入一次 +1（訪客也算）；沒上架的課程不算
-  assert.equal((await call("POST", "/course-views", { body: { courseId: list.id } })).data.total, 688 + 1);
-  assert.equal((await call("POST", "/course-views", { body: { courseId: list.id } })).data.total, 688 + 2);
+  assert.equal((await call("POST", "/course-views", { body: { courseId: list.id } })).data.total, 1);
+  assert.equal((await call("POST", "/course-views", { body: { courseId: list.id } })).data.total, 2);
   const draft = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "草稿課", status: "draft" } })).data;
   assert.equal((await call("POST", "/course-views", { body: { courseId: draft.id } })).data.ok, false);
 

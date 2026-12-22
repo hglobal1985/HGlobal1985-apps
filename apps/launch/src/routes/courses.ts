@@ -11,7 +11,7 @@ import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
 import { lessonCaptions, loadMediaTr } from "../core/media-tr.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
-import { extraSharersView, MB, VIEW_BASE, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
+import { extraSharersView, MB, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listComments, listCourses, loadBrands, notifyEach, adminSubs, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireCourseForComments, requireMember, resumePoint, text } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 
 export const coursesRoutes: [string, RegExp, Handler][] = [
@@ -42,6 +42,17 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         if (r.meta?.changes === 0) return c.price_twd !== 0 ? fail(403, "paid_course", "付費課程不能從學習中隱藏") : fail(404, "not_enrolled", "這門課程不在你的學習中");
       }
       return { ok: true };
+    },
+  ],
+  [
+    // 教材觀看次數（杜杜龍 2026-12-22）：課程頁播放一支教材超過 1%（和「學習中」同一個門檻）算一次，訪客也算；
+    // 前端每次進頁面同一支只送一次。和短影音看滿 3 秒加在同一個數字（page_views kind='lesson'），短影音頭像右邊「觀看」顯示它。
+    "POST",
+    /^\/lesson-views\/([\w-]+)$/,
+    async (ctx, [lessonId]) => {
+      const ok = await ctx.db.prepare("SELECT 1 AS x FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id = ? AND l.kind <> 'section' AND c.status = 'published'").bind(lessonId).first();
+      if (!ok) fail(404, "not_found", "找不到這個教材");
+      return { total: await bumpView(ctx.db, "lesson", lessonId!) };
     },
   ],
   [
@@ -481,7 +492,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 有登入：記下這位會員最近一次打開這門課的時間（「學習中」依最近一次開啟排序，杜杜龍 2026-12-10）。
       if (ctx.session) await ctx.db.prepare("INSERT INTO course_opens (member_sub, course_id) VALUES (?, ?) ON CONFLICT(member_sub, course_id) DO UPDATE SET opened_at = excluded.opened_at").bind(ctx.session.sub, id).run();
       // 課程／清單自己頁面的點閱（封面統一顯示；杜杜龍 2026-11-18）。
-      return { ok: true, total: VIEW_BASE + (await bumpView(ctx.db, "course", id)) };
+      return { ok: true, total: await bumpView(ctx.db, "course", id) };
     },
   ],
   [
@@ -492,7 +503,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ series?: unknown }>(ctx.req);
       const name = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!name) fail(400, "invalid_series", "請指定系列");
-      return { total: VIEW_BASE + (await bumpView(ctx.db, "series", name)) };
+      return { total: await bumpView(ctx.db, "series", name) };
     },
   ],
 ];

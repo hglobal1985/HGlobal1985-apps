@@ -1,7 +1,7 @@
 import { useSheetBack } from "@/lib/sheet-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useModeProfile } from "@/lib/app-mode";
-import { useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/theme";
@@ -49,6 +49,15 @@ export function useVisibleArea(): { top: number; height: number } | null {
 }
 
 /**
+ * 面板「滑出畫面再關閉」（杜杜龍 2026-12-22：分享、加入我的最愛要和短影音留言面板一樣絲滑）。
+ * 面板裡自己的「關閉」鈕改用 `const dismiss = useSheetDismiss(onClose)`，就會先往下滑出、背景淡出，再真的關閉；不在面板裡時直接呼叫 onClose。
+ */
+const SheetDismissCtx = createContext<(() => void) | null>(null);
+export function useSheetDismiss(fallback: () => void): () => void {
+  return useContext(SheetDismissCtx) ?? fallback;
+}
+
+/**
  * 底部彈出面板的外框（從螢幕下方向上滑出、背後半透明、點外面等於取消）。
  * 「確認視窗」「改播詢問」等所有從下方彈出的面板都用它，樣式與手勢只在這裡改一次。
  *
@@ -79,7 +88,8 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
   }, [c.surface]);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useSheetBack(closeRef); // 瀏覽器上一頁／返回手勢＝關閉面板（有未存內容的面板自己會詢問）
+  const backRef = useRef<() => void>(() => dismissRef.current());
+  useSheetBack(backRef); // 瀏覽器上一頁／返回手勢＝關閉面板（有未存內容的面板自己會詢問）
   const upRef = useRef(swipeUpClose);
   upRef.current = swipeUpClose;
   const expandRef = useRef(onExpand);
@@ -95,6 +105,29 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
   const ty = useRef(new Animated.Value(0)).current;
   const native = Platform.OS !== "web";
   const back = () => Animated.spring(ty, { toValue: 0, useNativeDriver: native }).start();
+  // 進場／退場動畫（杜杜龍 2026-12-22：照短影音留言面板的手感）：不用 Modal 內建的 slide（網頁上是瞬間出現、整片連背景一起滑），
+  // 改成背景淡入、面板從下方用彈簧滑上來；點背景、往下拉、瀏覽器上一頁、面板裡用 useSheetDismiss 的關閉鈕，都先滑出再關閉。
+  const enter = useRef(new Animated.Value(0)).current;
+  const leaving = useRef(false);
+  useEffect(() => {
+    Animated.spring(enter, { toValue: 1, useNativeDriver: native, bounciness: 4, speed: 16 }).start();
+  }, [enter, native]);
+  const dismissRef = useRef(() => {});
+  dismissRef.current = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    Animated.timing(enter, { toValue: 0, duration: 200, useNativeDriver: native }).start(() => {
+      closeRef.current();
+      // 關閉被攔下（例如「有未儲存的修改」選了繼續編輯）：面板自己滑回來。
+      setTimeout(() => {
+        leaving.current = false;
+        ty.setValue(0);
+        Animated.spring(enter, { toValue: 1, useNativeDriver: native, bounciness: 4, speed: 16 }).start();
+      }, 60);
+    });
+  };
+  const dismiss = useRef(() => dismissRef.current()).current;
+  const enterY = enter.interpolate({ inputRange: [0, 1], outputRange: [Math.max(sheetH, 600), 0] });
   const expandFn = useRef(onExpand);
   expandFn.current = onExpand;
   const expanding = useRef(false);
@@ -160,12 +193,13 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
       </Modal>
     );
   return (
-    <Modal transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent animationType="none" onRequestClose={dismiss} statusBarTranslucent>
       <View style={[styles.backdrop, visible ? { position: "absolute", left: 0, right: 0, top: visible.top, height: visible.height, flex: undefined } : null]}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="關閉" onPress={onClose} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle, { opacity: enter }]} />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="關閉" onPress={dismiss} />
         <Animated.View
           onLayout={(e) => setSheetH(Math.round(e.nativeEvent.layout.height))}
-          style={[styles.sheet, sheetMax ? { width: "100%", maxWidth: sheetMax, alignSelf: "center" } : null, { backgroundColor: c.surface, paddingBottom: space.lg + insets.bottom, transform: [{ translateY: ty }] }, onExpand && Platform.OS === "web" ? ({ userSelect: "none" } as object) : null]}
+          style={[styles.sheet, sheetMax ? { width: "100%", maxWidth: sheetMax, alignSelf: "center" } : null, { backgroundColor: c.surface, paddingBottom: space.lg + insets.bottom, transform: [{ translateY: Animated.add(ty, enterY) }] }, onExpand && Platform.OS === "web" ? ({ userSelect: "none" } as object) : null]}
           accessibilityViewIsModal
         >
           {onExpand ? (
@@ -184,7 +218,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
           <View {...handlePan.panHandlers} style={[styles.handleHit, Platform.OS === "web" ? ({ cursor: "grab", touchAction: "none" } as object) : null]} accessibilityLabel={onExpand ? "按住往上拉顯示全部，往下拉關閉" : "按住往下拉關閉"}>
             <View style={[styles.handle, { backgroundColor: c.border }]} />
           </View>
-          {children}
+          <SheetDismissCtx.Provider value={dismiss}>{children}</SheetDismissCtx.Provider>
           {kbMine && !asPage ? <KeyboardDismissStrip /> : null}
         </Animated.View>
       </View>
@@ -193,7 +227,7 @@ export function BottomSheet({ onClose, children, swipeUpClose = false, onExpand,
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: "flex-end", ...dimStyle },
+  backdrop: { flex: 1, justifyContent: "flex-end" },
   page: { flex: 1 },
   pageBar: { minHeight: 64, justifyContent: "center", paddingHorizontal: space.md, borderBottomWidth: 1 },
   pageBack: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 56, alignSelf: "flex-start", paddingRight: space.lg },

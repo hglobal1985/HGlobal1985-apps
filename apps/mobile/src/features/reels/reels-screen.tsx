@@ -2,7 +2,7 @@
  * 首頁＝短影音（杜杜龍 2026-12-21，照 IG Reels 的操作介面；規則見 docs/rules/reels-home.md）：
  * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
  *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
- * - 每支＝某堂課程影片中間隨機截一段（預設 60 秒，後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
+ * - 每支＝某堂課程影片中間隨機截一段（預設 50 秒（杜杜龍 2026-12-22 從 60 改 50），後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
  * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）。每次進來預設有聲音；瀏覽器不准時先靜音播＋「點一下開聲音」（見 soundBlocked）。
  * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
  * - 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱鈕；下面一行說明（點了上拉看完整說明、日期與留言）；「看完整版」到課程頁那一堂。
@@ -23,6 +23,7 @@ import { CommentBoard } from "@/features/comments/comment-board";
 import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
 import { CaptionText } from "@/features/player/caption-text";
+import { CcIcon } from "@/features/player/controls-bar";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { useMark } from "@/features/my-lists/store";
 import { useModeProfile } from "@/lib/app-mode";
@@ -31,6 +32,7 @@ import { useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
+import { BrandTitle } from "@/ui/brand-title";
 import { useBackToClose } from "@/lib/back-close";
 import { hideNavBar } from "@/ui/bottom-bar";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
@@ -42,6 +44,10 @@ import { ReelPromoPage } from "./reel-promo";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo } from "./reel-video";
 
+/** 左下課程頭像的直徑；左上角寰宇 logo 也用同一個大小（杜杜龍 2026-12-22）。 */
+const AVATAR_SIZE = 34;
+/** 頭像和系列名稱的間距；左上角 logo 和「寰宇行動大學」用同一個，字的左邊和系列名稱切齊（杜杜龍 2026-12-22）。 */
+const INFO_GAP = space.sm;
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.8)";
 type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
@@ -94,44 +100,32 @@ function cuesOf(it: ReelItem): Promise<Cues> {
 }
 
 /**
- * 依後台設定穿插：gridEvery 支短影音後放一組四格（mode 1＝輪流、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM）；
- * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。兩種剛好落在同一個位置時，介紹頁往後挪一支，不連在一起。
+ * 依後台設定穿插（杜杜龍 2026-12-22 改成兩種各自設定）：每 edm 支插一頁「課表與 EDM」、每 picks 支插一頁「為你推薦」（0＝不插）；
+ * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。同一個位置有兩種以上時只放一頁（順序：課表與 EDM → 為你推薦 → 介紹頁），其他往後挪一支，不連在一起。
  */
-function buildRows(items: { item: ReelItem; key: string }[], every: number, mode: number, promo: number): Row[] {
+function buildRows(items: { item: ReelItem; key: string }[], edm: number, picks: number, promo: number): Row[] {
   const rows: Row[] = [];
-  let g = 0;
-  let promoDue = false;
+  const due = { edm: false, picks: false, promo: false };
   items.forEach((x, i) => {
-    if (promoDue && rows[rows.length - 1]?.item) {
-      rows.push({ key: `promo-${x.key}`, grid: "promo" });
-      promoDue = false;
-    }
     rows.push({ key: x.key, item: x.item });
-    if (promo > 0 && (i + 1) % promo === 0) promoDue = true;
-    if (every > 0 && (i + 1) % every === 0) {
-      const kind: "picks" | "edm" = mode === 3 ? "picks" : mode === 4 ? "edm" : mode === 2 ? (hash(x.key) % 2 ? "picks" : "edm") : g % 2 === 0 ? "picks" : "edm";
-      rows.push({ key: `grid-${x.key}`, grid: kind });
-      g++;
-    } else if (promoDue) {
-      rows.push({ key: `promo-${x.key}`, grid: "promo" });
-      promoDue = false;
-    }
+    const n = i + 1;
+    if (edm > 0 && n % edm === 0) due.edm = true;
+    if (picks > 0 && n % picks === 0) due.picks = true;
+    if (promo > 0 && n % promo === 0) due.promo = true;
+    if (due.edm) (rows.push({ key: `grid-edm-${x.key}`, grid: "edm" }), (due.edm = false));
+    else if (due.picks) (rows.push({ key: `grid-picks-${x.key}`, grid: "picks" }), (due.picks = false));
+    else if (due.promo) (rows.push({ key: `promo-${x.key}`, grid: "promo" }), (due.promo = false));
   });
   return rows;
-}
-function hash(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
 }
 
 export function ReelsScreen() {
   const { member } = useSession();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ reel?: string; at?: string }>();
+  const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
-  const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
+  const [grid, setGrid] = useState({ edm: 8, picks: 16, promo: 10 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
@@ -205,6 +199,14 @@ export function ReelsScreen() {
   const winW = useWindowDimensions().width;
   const [about, setAbout] = useState<ReelItem | null>(null);
   const [share, setShare] = useState<ReelItem | null>(null);
+  // 字幕開關（杜杜龍 2026-12-22）：預設打開；整個短影音共用，關了之後滑到下一支也維持關閉，下次打開 App 照上次的選擇。
+  const [ccOn, setCcOnRaw] = useState(() => readCcPref());
+  const setCcOn = (f: (v: boolean) => boolean) =>
+    setCcOnRaw((v) => {
+      const n = f(v);
+      writeCcPref(n);
+      return n;
+    });
   const [collect, setCollect] = useState<ReelItem | null>(null);
   const [muteFlash, setMuteFlash] = useState(0);
   const cursor = useRef<string | null>(null);
@@ -230,12 +232,23 @@ export function ReelsScreen() {
           cursor.current = null;
           round.current = 0;
           seenRound.current = new Set();
-          const id = typeof params.reel === "string" ? params.reel : "";
-          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${params.at ? `&t=${encodeURIComponent(String(params.at))}` : ""}`).catch(() => null);
+          // 分享連結（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒（→ /?rp=課程網址/編號&at=秒，先換回教材）；
+          // 舊的 /?reel=教材&at=秒、早上預覽版的 /reel/代碼（→ /?c=代碼）照常打得開。
+          let id = typeof params.reel === "string" ? params.reel : typeof params.lesson === "string" ? params.lesson : "";
+          let at = params.at ? String(params.at) : "";
+          if (!id && typeof params.rp === "string" && params.rp) id = await reelIdOfPath(params.rp);
+          if (!id && typeof params.c === "string" && params.c) {
+            const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(params.c)}`).catch(() => null);
+            if (hit) {
+              id = hit.id;
+              at = String(hit.at);
+            }
+          }
+          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
         const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
         if (my !== gen.current) return;
-        setGrid({ every: r.gridEvery, mode: r.gridMode, promo: r.promoEvery ?? 0 });
+        setGrid({ edm: r.edmEvery ?? 8, picks: r.picksEvery ?? 16, promo: r.promoEvery ?? 0 });
         const fresh: { item: ReelItem; key: string }[] = [];
         if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
         for (const it of r.items) {
@@ -262,7 +275,7 @@ export function ReelsScreen() {
         }
       }
     },
-    [params.reel, params.at],
+    [params.reel, params.at, params.c, params.rp, params.lesson],
   );
 
   useEffect(() => {
@@ -270,7 +283,7 @@ export function ReelsScreen() {
     setActive(0);
     void loadMore(true);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [member?.sub, params.reel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [member?.sub, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
@@ -283,7 +296,7 @@ export function ReelsScreen() {
     [loadMore],
   );
   // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
-  const rows = useMemo(() => buildRows(list, grid.every, grid.mode, member ? 0 : grid.promo), [list, grid, member]);
+  const rows = useMemo(() => buildRows(list, grid.edm, grid.picks, member ? 0 : grid.promo), [list, grid, member]);
   const cur = rows[active];
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
@@ -331,7 +344,8 @@ export function ReelsScreen() {
     const kind = it.subKind;
     try {
       const r = await api<{ subscribed: boolean }>("POST", `/${kind}-subscription`, { [kind]: kind === "series" ? it.series : it.courseId });
-      setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed } } : y)));
+      // 訂閱人數跟著加減（同一個系列／課程的每一支一起變）。
+      setList((x) => x.map((y) => ((kind === "series" ? y.item.series === it.series : y.item.courseId === it.courseId) && y.item.subKind === kind ? { ...y, item: { ...y.item, subscribed: r.subscribed, subs: Math.max(0, (y.item.subs ?? 0) + (r.subscribed === y.item.subscribed ? 0 : r.subscribed ? 1 : -1)) } } : y)));
       showFlash({
         icon: <Ionicons name={r.subscribed ? "notifications" : "notifications-off-outline"} size={FLASH_ICON - 3} color={r.subscribed ? "#E0A800" : "#8A8A8A"} />,
         title: r.subscribed ? "已訂閱" : "已取消訂閱",
@@ -346,8 +360,19 @@ export function ReelsScreen() {
     router.push(it.href as never);
   };
 
-  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
-  const sharePath = (it: ReelItem) => `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`;
+  // 分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒——用課程頁原本的網址和教材永久編號，不另外配代碼；秒數放在網址上。
+  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換），所以用 at。
+  const sharePaths = useRef(new Map<string, string>());
+  const [sharePathOf, setSharePathOf] = useState("");
+  const openShare = async (it: ReelItem) => {
+    let path = sharePaths.current.get(it.id);
+    if (!path) {
+      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}`).then((r) => r.path).catch(() => "");
+      if (path) sharePaths.current.set(it.id, path);
+    }
+    setSharePathOf(path ? `${path}${path.includes("?") ? "&" : "?"}at=${it.clipStart}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
+    setShare(it);
+  };
 
   return (
     // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
@@ -397,6 +422,8 @@ export function ReelsScreen() {
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
+                ccOn={ccOn}
+                onToggleCc={() => setCcOn((v) => !v)}
                 onSoundBlocked={() => setBlocked(true)}
                 onScrub={setScrubbing}
                 onEnded={() => autoNext(index)}
@@ -404,9 +431,13 @@ export function ReelsScreen() {
                 talkT={talk && index === active ? talkT : undefined}
                 onCloseTalk={() => closeTalk()}
                 onLike={() => void like(r.item!)}
-                onWatched={() => tracker.watched(r.item!.id)}
+                onWatched={() => {
+                  // 算到一次觀看：畫面上的「觀看次數」馬上 +1（不必等重新整理，杜杜龍 2026-12-22）。
+                  const id = r.item!.id;
+                  if (tracker.watched(id)) setList((x) => x.map((y) => (y.item?.id === id ? { ...y, item: { ...y.item, views: y.item.views + 1 } } : y)));
+                }}
                 onTalk={() => openTalk(r.item!)}
-                onShare={() => setShare(r.item!)}
+                onShare={() => void openShare(r.item!)}
                 onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
                 onSubscribe={() => void subscribe(r.item!)}
                 onAbout={() => setAbout(r.item!)}
@@ -415,6 +446,12 @@ export function ReelsScreen() {
             ) : null
           }
         />
+      ) : null}
+      {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
+      {!talk ? (
+        <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
+          <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} gap={INFO_GAP} />
+        </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
       {blocked && cur?.item && Platform.OS === "web" ? (
@@ -455,7 +492,7 @@ export function ReelsScreen() {
           </SheetScroll>
         </BottomSheet>
       ) : null}
-      {share ? <InvitePanel title={share.title} path={sharePath(share)} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
+      {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} onClose={() => setShare(null)} /> : null}
       {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
     </View>
   );
@@ -480,6 +517,14 @@ function SideBtn({ label, count, onPress, children }: { label: string; count?: s
 }
 
 const countText = (n: number) => (n >= 10000 ? `${Math.round(n / 1000) / 10}萬` : String(n));
+/** 頭像右邊第二行的訂閱數、觀看次數：超過一千用 K（1.2K、15K、1.2M；杜杜龍 2026-12-22）。 */
+export function kText(n: number): string {
+  const v = Math.max(0, Math.floor(n || 0));
+  const fmt = (x: number) => (x < 10 ? String(Math.floor(x * 10) / 10) : String(Math.floor(x)));
+  if (v >= 1_000_000) return `${fmt(v / 1_000_000)}M`;
+  if (v >= 1000) return `${fmt(v / 1000)}K`;
+  return String(v);
+}
 
 /** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
 function Shade({ top }: { top?: boolean }) {
@@ -507,6 +552,9 @@ function ReelPage(p: {
   muted: boolean;
   muteFlash: number;
   onToggleMute: () => void;
+  /** 字幕開關（杜杜龍 2026-12-22：右側工具列最下面；整個短影音共用一個開關）。 */
+  ccOn: boolean;
+  onToggleCc: () => void;
   onLike: () => void;
   onTalk: () => void;
   onShare: () => void;
@@ -583,7 +631,8 @@ function ReelPage(p: {
   const stageStyle = T ? { position: "absolute" as const, left: lerp(0, mini.box.left), top: lerp(st.top, mini.top), width: lerp(pageW, mini.box.width), height: lerp(st.h, mini.h), borderRadius: lerp(0, 16) } : st.box;
   const fade = T ? { opacity: T.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: "clamp" }) } : null;
   const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
-  const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
+  const hasCc = !!cc?.cues.length;
+  const cue = p.active && playing && cc && p.ccOn ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
     <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }} onLayout={(e) => setPageW(Math.floor(e.nativeEvent.layout.width))}>
@@ -677,7 +726,7 @@ function ReelPage(p: {
         </>
       ) : null}
       <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
-        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列最下面的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
         {cue && !st.wide ? (
           <View pointerEvents="none" style={styles.ccWrap}>
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
@@ -702,24 +751,29 @@ function ReelPage(p: {
           <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
             <ListIcon size={30} color={WHITE} added={inList} />
           </SideBtn>
+          {/* 字幕開關（杜杜龍 2026-12-22）：圖示和網站影片播放器同一個（CcIcon）；這支沒有字幕時淡色、按了沒反應。 */}
+          <SideBtn label={hasCc ? (p.ccOn ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={hasCc ? p.onToggleCc : () => undefined}>
+            <View style={{ opacity: hasCc ? 1 : 0.4 }}>
+              <CcIcon on={p.ccOn && hasCc} size={32} />
+            </View>
+          </SideBtn>
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
         <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: INFO_GAP }}>
             <View style={styles.avatar}>
               {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
               {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
             </View>
             <View style={{ flexShrink: 1, minWidth: 0 }}>
-              {/* 頭像右邊一律只放兩行：系列名稱＋觀看次數（杜杜龍 2026-12-22）；沒有系列時第一行用課程名稱。 */}
+              {/* 頭像右邊一律只放兩行（杜杜龍 2026-12-22）：系列名稱（沒有系列用課程名稱）；「訂閱 N・觀看次數 N」。
+                  觀看次數＝這一支教材自己的（同一支影片切成好幾個教材各算各的，搭配「看完整版」）；訂閱＝訂閱鈕對象（系列或課程）的人數；都是真實數字，0 也照樣顯示。 */}
               <Text numberOfLines={1} style={styles.name}>
                 {it.seriesTitle || it.courseTitle}
               </Text>
-              {it.views > 0 ? (
-                <Text numberOfLines={1} style={styles.course}>
-                  {`${countText(it.views)} 次觀看`}
-                </Text>
-              ) : null}
+              <Text numberOfLines={1} style={styles.course}>
+                {`訂閱 ${kText(it.subs ?? 0)} · 觀看次數 ${kText(it.views)}`}
+              </Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
               <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
@@ -766,7 +820,7 @@ function ReelPage(p: {
 }
 
 /**
- * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一分鐘。
+ * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一段。
  * 拖曳時變 10 點粗、出現圓點把手與目前秒數，放開才跳過去繼續播。觸控區 32 點高（線條細也好按）；
  * 拖曳時攔住手勢（touch-action: none＋外面暫停上下滑），不會滑到下一支。
  */
@@ -856,6 +910,8 @@ const shadow = {
   textShadowOffset: { width: 0, height: 1 },
 };
 const styles = StyleSheet.create({
+  // 左上角 logo 和下方課程頭像一樣大、左邊切齊（杜杜龍 2026-12-22）。
+  brand: { position: "absolute", left: space.md, zIndex: 5 },
   root: { flex: 1, backgroundColor: "#000" },
   talk: { zIndex: 20, backgroundColor: "#1F2125", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden" },
   talkHandle: { height: 30, alignItems: "center", justifyContent: "center" },
@@ -913,9 +969,9 @@ const styles = StyleSheet.create({
   scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
   knob: { position: "absolute", bottom: -4, marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: WHITE },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.6)",
@@ -928,9 +984,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 19,
     fontWeight: "700",
+    letterSpacing: 0, // 字距用預設、不加寬（杜杜龍 2026-12-22）
     ...shadow,
   },
-  course: { color: DIM, fontSize: 12, lineHeight: 16, ...shadow },
+  course: { color: DIM, fontSize: 12, lineHeight: 16, letterSpacing: 0, ...shadow },
   subBtn: {
     height: 30,
     paddingHorizontal: 12,
@@ -1107,4 +1164,36 @@ function TalkPanel({ it, t, top, onClose, onCount }: { it: ReelItem; t: Animated
       </View>
     </Animated.View>
   );
+}
+
+/** 分享網址的「課程網址/教材永久編號」→ 教材 id（課程網址和課程頁同一套：/short-links/縮寫/名稱、/course-no/流水號）。找不到回空字串。 */
+async function reelIdOfPath(rp: string): Promise<string> {
+  const segs = rp.split("/").filter(Boolean);
+  const no = Number(segs[2]);
+  if (segs.length !== 3 || !Number.isInteger(no) || no <= 0) return "";
+  const enc = (x: string) => encodeURIComponent(x);
+  const course =
+    segs[0] === "course"
+      ? /^\d+$/.test(segs[1]!)
+        ? await api<{ courseId: string }>("GET", `/course-no/${enc(segs[1]!)}`).then((r) => r.courseId).catch(() => "")
+        : segs[1]!
+      : await api<{ courseId?: string }>("GET", `/short-links/${enc(segs[0]!)}/${enc(segs[1]!)}`).then((r) => r.courseId ?? "").catch(() => "");
+  if (!course) return "";
+  return api<{ id: string }>("GET", `/reels/by-no?course=${enc(course)}&no=${no}`).then((r) => r.id).catch(() => "");
+}
+
+const CC_PREF = "reels_cc_on";
+function readCcPref(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(CC_PREF) !== "0";
+  } catch {
+    return true;
+  }
+}
+function writeCcPref(on: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(CC_PREF, on ? "1" : "0");
+  } catch {
+    // 不能存（無痕模式等）：這次照樣有效，只是下次打開回到預設
+  }
 }

@@ -8,7 +8,7 @@ import { HQ_KEY, hqCourseSql, reconcileCenterEdm } from "../core/media.ts";
 import { centerKey, centerList } from "../central.ts";
 import { applyList } from "../core/parking-lists.ts";
 import { sniffImage } from "../media.ts";
-import { type CoverRect, VIEW_BASE, audit, bumpView, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
+import { type CoverRect, audit, bumpView, fail, logNoticeSend, notifySubscribers, parseCoverRect, pubUrl, readJson, requireCenterArt, requireMember, scheduleYm, schedulesOf, seriesSubKey } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { dropImage } from "../core/image-store.ts";
 
@@ -176,7 +176,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       const label = typeof body.center === "string" ? body.center.trim().slice(0, 60) : "";
       if (!label) fail(400, "invalid_center", "請指定中心");
       const key = centerKey(label);
-      return { total: VIEW_BASE + (await bumpView(ctx.db, "center", key)) };
+      return { total: await bumpView(ctx.db, "center", key) };
     },
   ],
   [
@@ -186,7 +186,7 @@ export const centersRoutes: [string, RegExp, Handler][] = [
       requireMember(ctx);
       const label = (ctx.url.searchParams.get("center") ?? "").trim();
       const n = label ? await ctx.db.prepare("SELECT total AS n FROM page_views WHERE kind = 'center' AND key = ?").bind(centerKey(label)).first<{ n: number }>() : null;
-      return { total: VIEW_BASE + (n?.n ?? 0) };
+      return { total: n?.n ?? 0 };
     },
   ],
   [

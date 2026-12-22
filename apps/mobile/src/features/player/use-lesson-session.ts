@@ -111,6 +111,13 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
         startedSent.current = null; // 失敗下次再試
       });
   }, [started, member?.sub, curLesson?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 教材觀看次數（杜杜龍 2026-12-22）：播放超過同一個門檻就算一次，訪客也算；同一支每次進頁面只送一次。短影音頭像右邊的「觀看」顯示這個數字。
+  const viewSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!curLesson || !started || viewSent.current === curLesson.id) return;
+    viewSent.current = curLesson.id;
+    api("POST", `/lesson-views/${encodeURIComponent(curLesson.id)}`).catch(() => undefined);
+  }, [started, curLesson?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 播放進度（0～1）：每前進 1% 且距離上次回報超過 10 秒就回報一次，離開這一堂時再補送最後的位置，讓「學習中」的進度條跟著走。
   const ratio = here && segLen > 0 ? Math.min(1, Math.max(0, (player.position - segStart) / segLen)) : 0;
   const ratioByLesson = useRef<Record<string, number>>({}); // 每一堂目前播放到哪（離開時補送用；換堂時不會被新的一堂蓋掉）

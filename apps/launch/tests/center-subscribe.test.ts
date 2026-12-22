@@ -5,7 +5,7 @@ import type { CourseDetail } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
-test("中心訂閱（從 688 開始、可取消）與新課程通知（公告已於 2026-12-21 移除）", async () => {
+test("中心訂閱（真實人數、可取消）與新課程通知（公告已於 2026-12-21 移除）", async () => {
   const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on" };
   const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
     const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
@@ -14,12 +14,12 @@ test("中心訂閱（從 688 開始、可取消）與新課程通知（公告已
   const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
   const [admin, a, b] = await Promise.all([login("demo-admin"), login("demo-student"), login("demo-silver")]);
   type St = { count: number; subscribed: boolean };
-  assert.deepEqual((await call<St>("GET", "/center-subscription?center=台北中心")).data, { count: 688, subscribed: false }, "全部中心都從 688 開始");
+  assert.deepEqual((await call<St>("GET", "/center-subscription?center=台北中心")).data, { count: 0, subscribed: false }, "真實人數（2026-12-22 移除 688 起跳）");
   assert.equal((await call("POST", "/center-subscription", { body: { center: "台北中心" } })).status, 401, "訪客要先登入");
-  assert.deepEqual((await call<St>("POST", "/center-subscription", { token: a, body: { center: "台北中心" } })).data, { count: 689, subscribed: true });
-  assert.equal((await call<St>("POST", "/center-subscription", { token: b, body: { center: "台北中心" } })).data.count, 690);
-  assert.deepEqual((await call<St>("POST", "/center-subscription", { token: b, body: { center: "台北中心" } })).data, { count: 689, subscribed: false }, "再按一下取消訂閱");
-  assert.equal((await call<St>("GET", "/center-subscription?center=台中中心")).data.count, 688, "別的中心不受影響");
+  assert.deepEqual((await call<St>("POST", "/center-subscription", { token: a, body: { center: "台北中心" } })).data, { count: 1, subscribed: true });
+  assert.equal((await call<St>("POST", "/center-subscription", { token: b, body: { center: "台北中心" } })).data.count, 2);
+  assert.deepEqual((await call<St>("POST", "/center-subscription", { token: b, body: { center: "台北中心" } })).data, { count: 1, subscribed: false }, "再按一下取消訂閱");
+  assert.equal((await call<St>("GET", "/center-subscription?center=台中中心")).data.count, 0, "別的中心不受影響");
 
   // 新課程上架通知訂閱者
   const made = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "新開的課", teacher: "王小明", hostUnit: "台北中心", priceTwd: 0 } })).data;
@@ -29,9 +29,9 @@ test("中心訂閱（從 688 開始、可取消）與新課程通知（公告已
   assert.ok((await call<{ title: string; sent: number }[]>("GET", "/notice-log", { token: admin })).data.some((r) => r.title === "新課程上架：新開的課" && r.sent === 1));
 
   // 系列訂閱：同一套邏輯，系列有新課程上架通知訂閱者
-  assert.deepEqual((await call<St>("GET", "/series-subscription?series=美力之星")).data, { count: 688, subscribed: false });
+  assert.deepEqual((await call<St>("GET", "/series-subscription?series=美力之星")).data, { count: 0, subscribed: false });
   assert.equal((await call("POST", "/series-subscription", { body: { series: "美力之星" } })).status, 401);
-  assert.deepEqual((await call<St>("POST", "/series-subscription", { token: b, body: { series: "新系列" } })).data, { count: 689, subscribed: true });
+  assert.deepEqual((await call<St>("POST", "/series-subscription", { token: b, body: { series: "新系列" } })).data, { count: 1, subscribed: true });
   const m2 = (await call<CourseDetail>("POST", "/admin/courses", { token: admin, body: { title: "系列新課", teacher: "王小明", hostUnit: "台北中心", priceTwd: 0, series: "新系列" } })).data;
   await call("PATCH", `/admin/courses/${m2.id}`, { token: admin, body: { status: "published" } });
   assert.ok((await call<{ title: string; body: string }[]>("GET", "/notifications", { token: b })).data.some((n) => n.title.includes("新系列有新課程上架") && n.body.includes("系列新課")));

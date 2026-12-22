@@ -769,8 +769,7 @@ export async function courseDeleteImpact(db: D1Database, id: string): Promise<Co
 
 /** 公開圖片（封面、EDM）的網址；版本號讓更新後瀏覽器改抓新圖。 */
 /** 頁面瀏覽次數 +1 並回傳累計（中心頁、系列頁共用；杜杜龍 2026-11-16：每進入一次就算一次，不分是否同一人）。 */
-export const VIEW_BASE = 688; // 所有封面（中心、系列、課程、教材清單）顯示的點閱數都加 688（杜杜龍 2026-11-17 中心、2026-11-18 擴大到全部封面，只影響顯示）
-export const SUBSCRIBER_BASE = 688; // 每個中心顯示的訂閱人數從 688 開始算（杜杜龍 2026-11-17）
+// 杜杜龍 2026-12-22 永久移除「點閱數、訂閱人數從 688 起跳」（原本 2026-11-17／11-18 加的 VIEW_BASE、SUBSCRIBER_BASE）：全站一律顯示真實數字，不可再加回。
 
 /** 系列的訂閱沿用中心訂閱表，用「series:」開頭的鍵區分。 */
 export const seriesSubKey = (name: string) => `series:${name.trim()}`;
@@ -780,7 +779,7 @@ export const courseSubKey = (id: string) => `course:${id}`;
 export async function subscriptionState(ctx: Ctx, key: string): Promise<{ count: number; subscribed: boolean }> {
   const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM center_subscriptions WHERE center_key = ?").bind(key).first<{ n: number }>();
   const mine = ctx.session ? await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(ctx.session.sub, key).first() : null;
-  return { count: SUBSCRIBER_BASE + (n?.n ?? 0), subscribed: !!mine };
+  return { count: n?.n ?? 0, subscribed: !!mine };
 }
 
 /** 中心課表的月份參數（YYYY-MM）。 */
@@ -868,7 +867,7 @@ export async function notifySubscribers(db: D1Database, key: string, type: Notic
 }
 
 export const usageHits = new Map<string, { t: number; n: number }>();
-export async function bumpView(db: D1Database, kind: "center" | "series" | "course", key: string): Promise<number> {
+export async function bumpView(db: D1Database, kind: "center" | "series" | "course" | "lesson", key: string): Promise<number> {
   const row = await db.prepare("INSERT INTO page_views (kind, key, total) VALUES (?, ?, 1) ON CONFLICT(kind, key) DO UPDATE SET total = total + 1 RETURNING total").bind(kind, key).first<{ total: number }>();
   return row?.total ?? 0;
 }
