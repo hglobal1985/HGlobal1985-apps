@@ -23,6 +23,7 @@ import { CommentBoard } from "@/features/comments/comment-board";
 import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
 import { CaptionText } from "@/features/player/caption-text";
+import { CcIcon } from "@/features/player/controls-bar";
 import { AddToListSheet } from "@/features/my-lists/add-to-list";
 import { useMark } from "@/features/my-lists/store";
 import { useModeProfile } from "@/lib/app-mode";
@@ -43,6 +44,8 @@ import { ReelPromoPage } from "./reel-promo";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo } from "./reel-video";
 
+/** 左下課程頭像的直徑；左上角寰宇 logo 也用同一個大小（杜杜龍 2026-12-22）。 */
+const AVATAR_SIZE = 34;
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.8)";
 type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
@@ -129,7 +132,7 @@ function hash(s: string): number {
 export function ReelsScreen() {
   const { member } = useSession();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string }>();
+  const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
   const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
@@ -206,6 +209,14 @@ export function ReelsScreen() {
   const winW = useWindowDimensions().width;
   const [about, setAbout] = useState<ReelItem | null>(null);
   const [share, setShare] = useState<ReelItem | null>(null);
+  // 字幕開關（杜杜龍 2026-12-22）：預設打開；整個短影音共用，關了之後滑到下一支也維持關閉，下次打開 App 照上次的選擇。
+  const [ccOn, setCcOnRaw] = useState(() => readCcPref());
+  const setCcOn = (f: (v: boolean) => boolean) =>
+    setCcOnRaw((v) => {
+      const n = f(v);
+      writeCcPref(n);
+      return n;
+    });
   const [collect, setCollect] = useState<ReelItem | null>(null);
   const [muteFlash, setMuteFlash] = useState(0);
   const cursor = useRef<string | null>(null);
@@ -231,9 +242,11 @@ export function ReelsScreen() {
           cursor.current = null;
           round.current = 0;
           seenRound.current = new Set();
-          // 分享連結：新的短網址 /reel/代碼（→ /?c=代碼，先換回教材＋秒數），舊的 /?reel=教材&at=秒 照常打得開。
-          let id = typeof params.reel === "string" ? params.reel : "";
+          // 分享連結（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒（→ /?rp=課程網址/編號&at=秒，先換回教材）；
+          // 舊的 /?reel=教材&at=秒、早上預覽版的 /reel/代碼（→ /?c=代碼）照常打得開。
+          let id = typeof params.reel === "string" ? params.reel : typeof params.lesson === "string" ? params.lesson : "";
           let at = params.at ? String(params.at) : "";
+          if (!id && typeof params.rp === "string" && params.rp) id = await reelIdOfPath(params.rp);
           if (!id && typeof params.c === "string" && params.c) {
             const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(params.c)}`).catch(() => null);
             if (hit) {
@@ -272,7 +285,7 @@ export function ReelsScreen() {
         }
       }
     },
-    [params.reel, params.at, params.c],
+    [params.reel, params.at, params.c, params.rp, params.lesson],
   );
 
   useEffect(() => {
@@ -280,7 +293,7 @@ export function ReelsScreen() {
     setActive(0);
     void loadMore(true);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [member?.sub, params.reel, params.c]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [member?.sub, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
@@ -356,18 +369,17 @@ export function ReelsScreen() {
     router.push(it.href as never);
   };
 
-  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換）。
-  // 分享短網址 /reel/代碼（杜杜龍 2026-12-22）：代碼＝這一堂＋這一段的開始秒數，第一次分享才向伺服器要、同一段永遠同一個；要不到才退回舊的長網址。
-  const shareCodes = useRef(new Map<string, string>());
+  // 分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒——用課程頁原本的網址和教材永久編號，不另外配代碼；秒數放在網址上。
+  // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換），所以用 at。
+  const sharePaths = useRef(new Map<string, string>());
   const [sharePathOf, setSharePathOf] = useState("");
   const openShare = async (it: ReelItem) => {
-    const k = `${it.id}@${it.clipStart}`;
-    let code = shareCodes.current.get(k);
-    if (!code) {
-      code = await api<{ code: string }>("POST", "/reels/code", { id: it.id, at: it.clipStart }).then((r) => r.code).catch(() => "");
-      if (code) shareCodes.current.set(k, code);
+    let path = sharePaths.current.get(it.id);
+    if (!path) {
+      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}`).then((r) => r.path).catch(() => "");
+      if (path) sharePaths.current.set(it.id, path);
     }
-    setSharePathOf(code ? `/reel/${code}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
+    setSharePathOf(path ? `${path}${path.includes("?") ? "&" : "?"}at=${it.clipStart}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
     setShare(it);
   };
 
@@ -419,6 +431,8 @@ export function ReelsScreen() {
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
+                ccOn={ccOn}
+                onToggleCc={() => setCcOn((v) => !v)}
                 onSoundBlocked={() => setBlocked(true)}
                 onScrub={setScrubbing}
                 onEnded={() => autoNext(index)}
@@ -441,7 +455,7 @@ export function ReelsScreen() {
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
-          <BrandTitle scale={0.62} dark />
+          <BrandTitle scale={0.62} dark logoSize={AVATAR_SIZE} />
         </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
@@ -535,6 +549,9 @@ function ReelPage(p: {
   muted: boolean;
   muteFlash: number;
   onToggleMute: () => void;
+  /** 字幕開關（杜杜龍 2026-12-22：右側工具列最下面；整個短影音共用一個開關）。 */
+  ccOn: boolean;
+  onToggleCc: () => void;
   onLike: () => void;
   onTalk: () => void;
   onShare: () => void;
@@ -611,7 +628,8 @@ function ReelPage(p: {
   const stageStyle = T ? { position: "absolute" as const, left: lerp(0, mini.box.left), top: lerp(st.top, mini.top), width: lerp(pageW, mini.box.width), height: lerp(st.h, mini.h), borderRadius: lerp(0, 16) } : st.box;
   const fade = T ? { opacity: T.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: "clamp" }) } : null;
   const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
-  const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
+  const hasCc = !!cc?.cues.length;
+  const cue = p.active && playing && cc && p.ccOn ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
     <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }} onLayout={(e) => setPageW(Math.floor(e.nativeEvent.layout.width))}>
@@ -705,7 +723,7 @@ function ReelPage(p: {
         </>
       ) : null}
       <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
-        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+        {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列最下面的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
         {cue && !st.wide ? (
           <View pointerEvents="none" style={styles.ccWrap}>
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
@@ -729,6 +747,12 @@ function ReelPage(p: {
           </SideBtn>
           <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
             <ListIcon size={30} color={WHITE} added={inList} />
+          </SideBtn>
+          {/* 字幕開關（杜杜龍 2026-12-22）：圖示和網站影片播放器同一個（CcIcon）；這支沒有字幕時淡色、按了沒反應。 */}
+          <SideBtn label={hasCc ? (p.ccOn ? "關閉字幕" : "開啟字幕") : "這支影片還沒有字幕"} onPress={hasCc ? p.onToggleCc : () => undefined}>
+            <View style={{ opacity: hasCc ? 1 : 0.4 }}>
+              <CcIcon on={p.ccOn && hasCc} size={32} />
+            </View>
           </SideBtn>
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
@@ -884,7 +908,8 @@ const shadow = {
   textShadowOffset: { width: 0, height: 1 },
 };
 const styles = StyleSheet.create({
-  brand: { position: "absolute", left: 20, zIndex: 5 },
+  // 左上角 logo 和下方課程頭像一樣大、左邊切齊（杜杜龍 2026-12-22）。
+  brand: { position: "absolute", left: space.md, zIndex: 5 },
   root: { flex: 1, backgroundColor: "#000" },
   talk: { zIndex: 20, backgroundColor: "#1F2125", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden" },
   talkHandle: { height: 30, alignItems: "center", justifyContent: "center" },
@@ -942,9 +967,9 @@ const styles = StyleSheet.create({
   scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
   knob: { position: "absolute", bottom: -4, marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: WHITE },
   avatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.6)",
@@ -1136,4 +1161,36 @@ function TalkPanel({ it, t, top, onClose, onCount }: { it: ReelItem; t: Animated
       </View>
     </Animated.View>
   );
+}
+
+/** 分享網址的「課程網址/教材永久編號」→ 教材 id（課程網址和課程頁同一套：/short-links/縮寫/名稱、/course-no/流水號）。找不到回空字串。 */
+async function reelIdOfPath(rp: string): Promise<string> {
+  const segs = rp.split("/").filter(Boolean);
+  const no = Number(segs[2]);
+  if (segs.length !== 3 || !Number.isInteger(no) || no <= 0) return "";
+  const enc = (x: string) => encodeURIComponent(x);
+  const course =
+    segs[0] === "course"
+      ? /^\d+$/.test(segs[1]!)
+        ? await api<{ courseId: string }>("GET", `/course-no/${enc(segs[1]!)}`).then((r) => r.courseId).catch(() => "")
+        : segs[1]!
+      : await api<{ courseId?: string }>("GET", `/short-links/${enc(segs[0]!)}/${enc(segs[1]!)}`).then((r) => r.courseId ?? "").catch(() => "");
+  if (!course) return "";
+  return api<{ id: string }>("GET", `/reels/by-no?course=${enc(course)}&no=${no}`).then((r) => r.id).catch(() => "");
+}
+
+const CC_PREF = "reels_cc_on";
+function readCcPref(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(CC_PREF) !== "0";
+  } catch {
+    return true;
+  }
+}
+function writeCcPref(on: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(CC_PREF, on ? "1" : "0");
+  } catch {
+    // 不能存（無痕模式等）：這次照樣有效，只是下次打開回到預設
+  }
 }

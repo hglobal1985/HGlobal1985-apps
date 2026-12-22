@@ -85,7 +85,7 @@ async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string,
   const paths = new Map<string, TunePath>();
   for (const l of base.lessons) {
     const c = base.courses.get(l.course_id)!;
-    paths.set(l.id, { zone: zoneKey(c), series: serOf(c), course: c.id, block: blockOf.get(l.id) ?? "" });
+    paths.set(l.id, { zone: zoneKey(c), series: serOf(c), course: c.id, block: blockOf.get(l.id) ?? "", lesson: l.id });
   }
   const lessons = all ? base.lessons : base.lessons.filter((l) => {
     const p = paths.get(l.id)!;
@@ -473,7 +473,7 @@ export async function reelsTuneTree(ctx: Ctx) {
   const { blocks } = await blocksOf(ctx.db, [...courses.keys()]);
   return tuneTree(
     lessons.map((l) => ({ id: l.id, path: paths.get(l.id)! })),
-    { courseTitle: new Map([...courses.values()].map((c) => [c.id, c.title])), seriesTitle: new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()])), blocks },
+    { courseTitle: new Map([...courses.values()].map((c) => [c.id, c.title])), seriesTitle: new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()])), blocks, lessonTitle: new Map(lessons.map((l) => [l.id, l.title])) },
     tune,
   );
 }

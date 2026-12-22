@@ -138,8 +138,9 @@ export function clipRange(lo: number, hi: number | null, len: number, r: number)
  * 一支影片出現的機會＝專區倍數×系列倍數×課程倍數×區塊倍數（沒設定＝1，等於照上一層）；任何一層是 0＝不出現。
  * 專區倍數也決定四大專區輪流時各輪到幾次（2＝輪到兩次）。
  */
-export type ReelTuneScope = "zone" | "series" | "course" | "block";
-export const REEL_TUNE_SCOPES: readonly ReelTuneScope[] = ["zone", "series", "course", "block"];
+/** lesson＝單一教材（杜杜龍 2026-12-22 加「排除名單」：可以排除到單一教材）。 */
+export type ReelTuneScope = "zone" | "series" | "course" | "block" | "lesson";
+export const REEL_TUNE_SCOPES: readonly ReelTuneScope[] = ["zone", "series", "course", "block", "lesson"];
 /** 可以選的倍數：不出現、較少、一般（預設）、較多、很多。 */
 export const REEL_TUNE_LEVELS: readonly { w: number; label: string }[] = [
   { w: 0, label: "不出現" },

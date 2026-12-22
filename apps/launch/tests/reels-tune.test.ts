@@ -63,6 +63,14 @@ test("短影音播放頻率：0＝不出現、樹狀清單有影片數與預估�
   assert.equal(z.w, 2);
   assert.equal(z.share, 100);
   assert.equal(saved.data.tree.find((x) => x.key === "hglobal")!.count, 2, "後台清單仍列出不出現的");
+  // 排除名單（杜杜龍 2026-12-22）：可以排除單一教材；樹的最底層是教材
+  const one = await call<{ tree: N[] }>("PUT", "/admin/reels-tune", admin, { weights: [{ scope: "lesson", key: "tl1", w: 0 }] });
+  assert.deepEqual(await ids(), ["tl2", "tl3"], "只排除那一支教材");
+  const flat: N[] = [];
+  const walk = (ns: N[]) => ns.forEach((n) => (flat.push(n), n.children && walk(n.children)));
+  walk(one.data.tree);
+  assert.equal(flat.find((n) => n.scope === "lesson" && n.key === "tl1")?.w, 0);
+  assert.ok(flat.some((n) => n.scope === "lesson" && n.key === "tl3"), "沒有區塊的教材直接掛在課程下面");
 });
 
 test("短影音播放頻率：專區倍數 2＝輪到兩次", () => {

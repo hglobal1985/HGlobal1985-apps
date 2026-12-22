@@ -24,9 +24,11 @@ const DIM = "rgba(255,255,255,0.72)";
 
 function Head({ title, sub }: { title: string; sub: string }) {
   return (
-    <View style={{ gap: 2, marginBottom: space.md }}>
+    // 標題與備註靠右（杜杜龍 2026-12-22：左上角是寰宇 logo，會疊在一起）。
+    <View style={{ gap: 2, marginBottom: space.md, alignItems: "flex-end" }}>
       <AppText
         style={{
+          textAlign: "right",
           color: WHITE,
           fontSize: 20,
           lineHeight: 26,
@@ -35,7 +37,7 @@ function Head({ title, sub }: { title: string; sub: string }) {
       >
         {title}
       </AppText>
-      <AppText style={{ color: DIM, fontSize: 13, lineHeight: 18 }}>{sub}</AppText>
+      <AppText style={{ color: DIM, fontSize: 13, lineHeight: 18, textAlign: "right" }}>{sub}</AppText>
     </View>
   );
 }

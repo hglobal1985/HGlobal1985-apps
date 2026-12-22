@@ -78,10 +78,10 @@ export async function saveReelTune(db: D1Database, v: unknown): Promise<ReelTune
 }
 
 /** 一支影片在樹裡的位置。 */
-export type TunePath = { zone: string; series: string; course: string; block: string };
+export type TunePath = { zone: string; series: string; course: string; block: string; lesson: string };
 export const tuneOf = (t: Map<string, number>, scope: ReelTuneScope, key: string): number => (key ? (t.get(`${scope}|${key}`) ?? 1) : 1);
-/** 系列＋課程＋區塊的倍數相乘（不含專區；專區倍數用在輪流）。 */
-export const itemTune = (t: Map<string, number>, p: TunePath): number => tuneOf(t, "series", p.series) * tuneOf(t, "course", p.course) * tuneOf(t, "block", p.block);
+/** 系列＋課程＋區塊＋教材的倍數相乘（不含專區；專區倍數用在輪流）。 */
+export const itemTune = (t: Map<string, number>, p: TunePath): number => tuneOf(t, "series", p.series) * tuneOf(t, "course", p.course) * tuneOf(t, "block", p.block) * tuneOf(t, "lesson", p.lesson);
 
 /** 每支教材屬於哪個區塊（同一門課、排在它前面最近的區塊）。 */
 export async function blocksOf(db: D1Database, courseIds: string[]): Promise<{ blockOf: Map<string, string>; blocks: Map<string, { id: string; course: string; title: string }[]> }> {
@@ -117,7 +117,7 @@ export const TUNE_ZONES = ["hglobal", "centers", "amway_material", "amway_brand"
  * 後台樹狀清單：四大專區 → 系列 → 課程 → 區塊，附每一項的影片數與預估佔比。
  * 預估：專區佔比＝專區倍數÷所有（有影片的）專區倍數總和（四大專區輪流）；專區內＝(影片數×倍數)÷專區內總和。
  */
-export function tuneTree(items: { id: string; path: TunePath }[], meta: { courseTitle: Map<string, string>; seriesTitle: Map<string, string>; blocks: Map<string, { id: string; title: string }[]> }, t: Map<string, number>): ReelTuneNode[] {
+export function tuneTree(items: { id: string; path: TunePath }[], meta: { courseTitle: Map<string, string>; seriesTitle: Map<string, string>; blocks: Map<string, { id: string; title: string }[]>; lessonTitle?: Map<string, string> }, t: Map<string, number>): ReelTuneNode[] {
   const zw = new Map(TUNE_ZONES.map((z) => [z, tuneOf(t, "zone", z)]));
   const live = TUNE_ZONES.filter((z) => (zw.get(z) ?? 0) > 0 && items.some((x) => x.path.zone === z && itemTune(t, x.path) > 0));
   const zSum = live.reduce((a, z) => a + (zw.get(z) ?? 0), 0) || 1;
@@ -129,8 +129,12 @@ export function tuneTree(items: { id: string; path: TunePath }[], meta: { course
     const shareOf = (xs: typeof zi) => Math.round(((zShare * xs.reduce((a, x) => a + itemTune(t, x.path), 0)) / wsum) * 10) / 10;
     const seriesKeys = [...new Set(zi.map((x) => x.path.series))];
     const courseNode = (cid: string, xs: typeof zi): ReelTuneNode => {
+      // 最底層是每一支教材（杜杜龍 2026-12-22 排除名單：可以排除單一教材）；不在任何區塊裡的教材直接掛在課程下面。
+      const leaves = (ys: typeof zi): ReelTuneNode[] => ys.map((x) => ({ scope: "lesson", key: x.id, title: meta.lessonTitle?.get(x.id)?.trim() || "（沒有名稱的教材）", w: own("lesson", x.id), count: 1, share: shareOf([x]) }));
       const bl = (meta.blocks.get(cid) ?? []).map((b) => ({ b, xs: xs.filter((x) => x.path.block === b.id) })).filter((x) => x.xs.length);
-      return { scope: "course", key: cid, title: meta.courseTitle.get(cid) ?? cid, w: own("course", cid), count: xs.length, share: shareOf(xs), children: bl.length ? bl.map(({ b, xs: bx }) => ({ scope: "block", key: b.id, title: b.title, w: own("block", b.id), count: bx.length, share: shareOf(bx) })) : undefined };
+      const loose = leaves(xs.filter((x) => !x.path.block));
+      const kids: ReelTuneNode[] = [...bl.map(({ b, xs: bx }) => ({ scope: "block" as const, key: b.id, title: b.title, w: own("block", b.id), count: bx.length, share: shareOf(bx), children: leaves(bx) })), ...loose];
+      return { scope: "course", key: cid, title: meta.courseTitle.get(cid) ?? cid, w: own("course", cid), count: xs.length, share: shareOf(xs), children: kids.length ? kids : undefined };
     };
     const coursesOf = (xs: typeof zi) =>
       [...new Set(xs.map((x) => x.path.course))]
