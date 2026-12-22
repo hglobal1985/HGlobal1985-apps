@@ -11,6 +11,7 @@
  * - 底部時間軸加粗，最右側顯示這一段還剩幾秒。有字幕時間軸的影片強制顯示字幕（只顯示這一段，跟著播放時間走）。
  * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
  */
+import { NO_PULL } from "@/ui/screen";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -347,7 +348,7 @@ export function ReelsScreen() {
 
   return (
     // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
-    <View style={styles.root} onLayout={(e) => !talkRef.current && setPageH(Math.floor(e.nativeEvent.layout.height))}>
+    <View {...NO_PULL} style={styles.root} onLayout={(e) => !talkRef.current && setPageH(Math.floor(e.nativeEvent.layout.height))}>
       {loading && !list.length ? (
         <LoadingView />
       ) : !rows.length ? (
@@ -1081,7 +1082,7 @@ function TalkPanel({ it, t, top, onClose, onCount }: { it: ReelItem; t: Animated
   const box = area ? ({ position: Platform.OS === "web" ? "fixed" : "absolute", top: area.top, height: area.height, left: 0, right: 0 } as object) : { position: "absolute" as const, top, left: 0, right: 0, bottom: 0 };
   const slide = area ? null : { transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [Math.max(panelH, 600), 0] }) }] };
   return (
-    <Animated.View style={[styles.talk, box, slide]} onLayout={(e) => !area && setPanelH(Math.round(e.nativeEvent.layout.height))}>
+    <Animated.View {...NO_PULL} style={[styles.talk, box, slide]} onLayout={(e) => !area && setPanelH(Math.round(e.nativeEvent.layout.height))}>
       <View ref={handleRef} {...pan.handle.panHandlers} accessibilityRole="button" accessibilityLabel="收起留言（往下拉或點一下影片）" style={styles.talkHandle}>
         <View style={styles.talkBar} />
       </View>
