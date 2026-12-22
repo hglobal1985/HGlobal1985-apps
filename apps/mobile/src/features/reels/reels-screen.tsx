@@ -844,7 +844,7 @@ const styles = StyleSheet.create({
   },
   ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
   stage: { overflow: "hidden", zIndex: 0 },
-  miniMute: { position: "absolute", right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center", zIndex: 6 },
+  miniMute: { position: "absolute", right: 26, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center", zIndex: 6 },
   over: { zIndex: 4 },
   fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
   fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },

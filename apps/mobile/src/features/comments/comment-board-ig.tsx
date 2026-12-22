@@ -186,7 +186,7 @@ export function IgBoard(p: Props) {
               </View>
             )}
             <View style={s.field}>
-              <TextInput {...NO_AUTOFILL} value={value} onChangeText={setValue} onSelectionChange={(e) => setSel(e.nativeEvent.selection)} placeholder={placeholder} placeholderTextColor={IG.muted} accessibilityLabel={placeholder} multiline maxLength={500} style={s.input} />
+              <TextInput {...NO_AUTOFILL} value={value} onChangeText={setValue} onSelectionChange={(e) => setSel(e.nativeEvent.selection)} placeholder={placeholder} placeholderTextColor={IG.muted} accessibilityLabel={placeholder} multiline numberOfLines={1} maxLength={500} style={s.input} />
               {value.trim() ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="送出留言" disabled={p.busy} onPress={() => void p.onSend().then(() => setSel(null))} hitSlop={6} style={[s.send, p.busy && { opacity: 0.5 }]}>
                   <Ionicons name="arrow-up" size={18} color="#fff" />
