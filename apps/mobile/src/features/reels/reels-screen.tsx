@@ -30,6 +30,7 @@ import { useMark } from "@/features/my-lists/store";
 import { useModeProfile } from "@/lib/app-mode";
 import { onHomeReset } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
+import { markFirstFeed } from "@/lib/first-feed";
 import { space } from "@/theme/tokens";
 import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
@@ -249,7 +250,9 @@ export function ReelsScreen() {
           }
           if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
-        const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
+        // 第一批：用開站時就先發出去的那一個請求（不用等畫面準備好才開始抓，杜杜龍 2026-12-22）。
+        const pre = reset && !first ? takeEarlyFeed() : null;
+        const r = (pre && (await pre.catch(() => null))) || (await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`));
         if (my !== gen.current) return;
         setGrid({ edm: r.edmEvery ?? 8, picks: r.picksEvery ?? 16, promo: r.promoEvery ?? 0 });
         const fresh: { item: ReelItem; key: string }[] = [];
@@ -269,6 +272,7 @@ export function ReelsScreen() {
         const marked = member ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
         setList((x) => (reset ? marked : [...x, ...marked]));
         setError(null);
+        markFirstFeed();
       } catch (e) {
         if (my === gen.current) setError((e as Error).message);
       } finally {
@@ -929,6 +933,20 @@ const shadow = {
 };
 /** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
 const WEB_SNAP_ONE = (Platform.OS === "web" ? { scrollSnapAlign: "start", scrollSnapStop: "always" } : null) as object | null;
+
+/**
+ * 開站就先抓短影音第一批（杜杜龍 2026-12-22 嫌第一次進短影音的瓢蟲要等約 3 秒）：
+ * 程式檔一載入就發出請求，不等功能開關、畫面量好高度；首頁畫面第一次要資料時直接拿這一個。
+ * 只在網頁版、直接打開首頁（不是分享連結）時才先抓；登入狀態不變（請求帶的就是目前的登入憑證），換人登入時照常重抓。
+ */
+let earlyFeed: Promise<ReelFeed> | null =
+  Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname === "/" && !/[?&](reel|lesson|rp|c|at)=/.test(window.location.search) ? api<ReelFeed>("GET", "/reels/feed") : null;
+earlyFeed?.catch(() => undefined);
+function takeEarlyFeed(): Promise<ReelFeed> | null {
+  const p = earlyFeed;
+  earlyFeed = null;
+  return p;
+}
 
 const styles = StyleSheet.create({
   // 左上角 logo 和下方課程頭像一樣大、左邊切齊（杜杜龍 2026-12-22）。

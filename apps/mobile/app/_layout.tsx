@@ -54,6 +54,7 @@ import { permPageOf } from "@/features/perm/contract";
 import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
 import { PermHost } from "@/features/perm/perm-host";
 import { UploadStatusBar } from "@/features/upload/upload-status-bar";
+import { afterFirstFeed } from "@/lib/first-feed";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -258,7 +259,12 @@ function StatusBarCover() {
 /** 閒置時預先載入底部五個分頁的程式檔（不切換畫面、不抓資料）。 */
 function warmTabChunks(): () => void {
   if (Platform.OS !== "web") return () => undefined;
-  const t = setTimeout(() => {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  let off = false;
+  // 等首頁短影音第一批出來再預載（杜杜龍 2026-12-22）：預載的分頁會一起抓十幾種資料，跟短影音搶網路，第一次進首頁的瓢蟲會轉比較久。
+  void afterFirstFeed().then(() => {
+    if (off) return;
+    t = setTimeout(() => {
     for (const href of ["/notices", "/courses", "/learning", "/me"]) {
       // 現在所在的分頁不預載：預載會把這一頁的網址參數清掉（杜杜龍 2026-12-07：「我」頁的 ?tab= 被吃掉）。
       if (typeof window !== "undefined" && window.location.pathname === href) continue;
@@ -268,8 +274,12 @@ function warmTabChunks(): () => void {
         /* 預載失敗不影響使用，點進去時照常載入 */
       }
     }
-  }, 400);
-  return () => clearTimeout(t);
+    }, 400);
+  });
+  return () => {
+    off = true;
+    if (t) clearTimeout(t);
+  };
 }
 
 export default function RootLayout() {
