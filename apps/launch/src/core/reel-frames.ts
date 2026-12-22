@@ -3,16 +3,56 @@
  * - 打開分享面板時（GET /reels/share-path 帶 at、sec）就在背景擷取：sec＝按分享當下正在播的那一秒；沒帶就用這一段的正中間。
  * - 同一堂、同一個開始秒數只擷取一次（reel_frames），之後大家共用。影片換掉（src 不同）才重抓。
  * - LINE 來拿圖時（GET /reels/frame）還在擷取就等一下（最多 WAIT_MS）；等不到或失敗＝轉到教材原本的封面，不會沒有圖。
+ * - YouTube 有時整頁卡住：6 秒沒抓到就再開一個瀏覽器一起抓（hedge），最多 3 個，先抓到的算數。
  * - YouTube 靠伺服器端瀏覽器（yt-frame.ts，每次約 5～10 秒，每月 10 小時內不另收費），所以一天最多 DAY_MAX 張，避免有人亂改網址秒數把額度用光。
  */
 import type { D1Database, Env } from "../d1.ts";
 import { muxThumbnail } from "../mux.ts";
 
-const WAIT_MS = 12_000;
+/** LINE 等圖的耐心：2026-12-22 實測等 12 秒它就放棄、改用 App 圖示，所以最多等 9 秒，來不及就先給教材封面。 */
+const WAIT_MS = 9_000;
 const DAY_MAX = 300;
 /** 失敗後多久可以再試；正在擷取超過這個時間視為中斷。 */
-const FAIL_MS = 3600_000;
-const WORK_MS = 45_000;
+const FAIL_MS = 120_000;
+const WORK_MS = 60_000;
+/** YouTube 偶爾整頁卡住載不出來（重開一個瀏覽器通常就好）：這麼久還沒抓到就再開一個一起抓，先抓到的算數；最多 HEDGE_MAX 個。 */
+const HEDGE_MS = 6_000;
+const HEDGE_MAX = 3;
+
+/** 先跑一個；太久沒結果（gapMs）或失敗就再跑一個，誰先成功用誰的，其他的中止。全部失敗才算失敗。 */
+export function hedge<T>(run: (signal: AbortSignal) => Promise<T>, gapMs: number, max: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const ac = new AbortController();
+    let started = 0;
+    let failed = 0;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = () => {
+      clearTimeout(timer);
+      if (done || started >= max) return;
+      started++;
+      if (started < max) timer = setTimeout(next, gapMs);
+      run(ac.signal).then(
+        (v) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          ac.abort();
+          resolve(v);
+        },
+        (e) => {
+          failed++;
+          if (done) return;
+          if (failed >= max) {
+            done = true;
+            reject(e);
+          } else next();
+        },
+      );
+    };
+    next();
+  });
+}
 
 export type ReelFrameCapture = (env: Env, l: { media: string; ref: string }, sec: number) => Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }>;
 const realCapture: ReelFrameCapture = async (env, l, sec) => {
@@ -22,7 +62,7 @@ const realCapture: ReelFrameCapture = async (env, l, sec) => {
     return f;
   }
   const { youtubeFrame } = await import("../yt-frame.ts");
-  return { bytes: await youtubeFrame(env, l.ref, sec, undefined, { wide: true }), type: "image/jpeg" };
+  return { bytes: await hedge((signal) => youtubeFrame(env, l.ref, sec, undefined, { wide: true, signal }), HEDGE_MS, HEDGE_MAX), type: "image/jpeg" };
 };
 
 type Row = { sec: number; src: string; state: string; image_key: string | null; at: number };
