@@ -9,7 +9,7 @@ import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { BottomSheet, useSheetDismiss, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
 import { bumpMark, useMark, type ListRef } from "./store";
@@ -106,14 +106,22 @@ function RowAddToListInner({ target, title }: { target: ListRef; title: string }
 }
 
 /** 選要加入哪些清單（可複選，勾選／取消立刻生效），也可以直接新增清單並加入。 */
+/** 每個項目上次讀到的清單（同一次開啟 App 內）：再打開面板直接顯示、背景更新，面板不會先短後長跳一下（杜杜龍 2026-12-22）。 */
+const listCache = new Map<string, Resp>();
+/** 第一次讀取時先佔的高度（約兩列清單＋新增清單），讀到後面板不會突然長高。 */
+const LOADING_MIN_H = 150;
+
 export function AddToListSheet({ target, title, onClose }: { target: ListRef; title: string; onClose: () => void }) {
   const { c } = useTheme();
-  const [data, setData] = useState<Resp | null>(null);
+  const qs = `kind=${target.kind}&ref=${encodeURIComponent(target.ref)}`;
+  const [data, setData] = useState<Resp | null>(() => listCache.get(qs) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const qs = `kind=${target.kind}&ref=${encodeURIComponent(target.ref)}`;
+  useEffect(() => {
+    if (data) listCache.set(qs, data);
+  }, [qs, data]);
   useEffect(() => {
     let alive = true;
     api<Resp>("GET", `/my-lists?${qs}`)
@@ -176,9 +184,11 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
             {error}
           </AppText>
         ) : !data ? (
-          <AppText variant="callout" tone="muted">
-            讀取中…
-          </AppText>
+          <View style={{ minHeight: LOADING_MIN_H }}>
+            <AppText variant="callout" tone="muted">
+              讀取中…
+            </AppText>
+          </View>
         ) : (
           <SheetScroll>
             {data.lists.map((l) => (
@@ -226,7 +236,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
         {creating ? null : (
           <View style={{ flexDirection: "row", gap: space.sm, paddingTop: space.xs }}>
             <View style={{ flex: 1 }}>
-              <Button variant="cancel" label="關閉" onPress={onClose} fullWidth />
+              <SheetCloseButton onClose={onClose} />
             </View>
             <View style={{ flex: 1 }}>
               <Button label="我的最愛" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
@@ -246,3 +256,9 @@ const styles = StyleSheet.create({
   newBox: { gap: space.sm, paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   input: { minHeight: minTouch, borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16 },
 });
+
+/** 面板裡的「關閉」鈕：先滑出再關閉（和點背景、往下拉同一個動畫，杜杜龍 2026-12-22）。 */
+function SheetCloseButton({ onClose }: { onClose: () => void }) {
+  const dismiss = useSheetDismiss(onClose);
+  return <Button variant="cancel" label="關閉" onPress={dismiss} fullWidth />;
+}
