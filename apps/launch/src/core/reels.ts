@@ -229,7 +229,8 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
   // 系列機會平均（杜杜龍 2026-12-22「滑很久都沒看到美力之星」：寰宇課程 371 支裡它只有 12 支）：
   // 同一個專區裡，影片少的系列乘上「專區平均支數÷自己的支數」，讓每個系列合起來的機會一樣；seriesBalance 0～100 調強弱。
   const bal = Math.min(1, Math.max(0, (s.seriesBalance ?? 0) / 100));
-  const groupOf = (m: ReelMeta) => `${m.zone}|${m.series || `c:${m.course}`}`;
+  // 沒有系列的課程（未分類）同一個專區合成一組，不要每門課各算一組（實測中心專區 44 支未分類拆成很多小組，反而把其他系列擠掉）。
+  const groupOf = (m: ReelMeta) => `${m.zone}|${m.series || "(未分類)"}`;
   const gN = new Map<string, number>();
   const zG = new Map<string, Set<string>>();
   const zN = new Map<string, number>();
