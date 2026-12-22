@@ -10,17 +10,21 @@ import type { Env } from "./d1.ts";
 /**
  * opts.wide：存成 16:9 的封面（影片固定縮圖用，杜杜龍 2026-12-10）：直式影片（短片）放在正中間、兩側用同一格畫面放大模糊填滿，不留黑邊；
  * 手動「從影片選畫面」不用（要原始畫面給使用者裁切）。
+ * opts.signal：同一張同時開了好幾個瀏覽器搶抓時（core/reel-frames.ts），別人先抓到就中止、立刻關掉瀏覽器，不浪費時數。
  * 指定秒數超過影片長度（例如不到 20 秒的短片自動抓「第 20 秒」）：改抓影片正中間。
  */
-export async function youtubeFrame(env: Env, videoId: string, second: number, shared?: { browser?: Awaited<ReturnType<typeof puppeteer.launch>> }, opts: { wide?: boolean } = {}): Promise<Uint8Array<ArrayBuffer>> {
+export async function youtubeFrame(env: Env, videoId: string, second: number, shared?: { browser?: Awaited<ReturnType<typeof puppeteer.launch>> }, opts: { wide?: boolean; signal?: AbortSignal } = {}): Promise<Uint8Array<ArrayBuffer>> {
   if (!env.BROWSER) throw Error("伺服器沒有開啟影片擷取功能（BROWSER）");
   // shared：一次擷取好幾張時共用同一個瀏覽器（影片固定縮圖的排程，lesson-frames.ts），由呼叫的人負責關閉。
   const browser = shared?.browser ?? (await puppeteer.launch(env.BROWSER as never));
   if (shared && !shared.browser) shared.browser = browser;
   // 每張都用全新的獨立環境（不共用 YouTube 的記錄）：2026-12-10 實測同一個瀏覽器接著抓同一支影片的下一個時間點會卡住。
   const ctx = shared ? await browser.createBrowserContext() : null;
-  const page = ctx ? await ctx.newPage() : await browser.newPage();
+  const stop = () => void browser.close().catch(() => undefined);
+  if (!shared) opts.signal?.addEventListener("abort", stop, { once: true });
   try {
+    if (opts.signal?.aborted) throw Error("已由另一個瀏覽器抓到");
+    const page = ctx ? await ctx.newPage() : await browser.newPage();
     await page.setViewport({ width: 1280, height: 720 });
     // YouTube 要知道是從哪個網站嵌入（沒有會顯示錯誤 153）
     await page.setExtraHTTPHeaders({ Referer: "https://learn.hglobal1985.com/" });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { DEFAULT_SHARE_SETTINGS, reelShareMessage } from "../src/contract.ts";
-import { ensureReelFrame, waitReelFrame } from "../src/core/reel-frames.ts";
+import { ensureReelFrame, hedge, waitReelFrame } from "../src/core/reel-frames.ts";
 import { usedImageKeys } from "../src/cover-library.ts";
 import type { Env } from "../src/d1.ts";
 import { resolveShareMeta } from "../src/og.ts";
@@ -80,4 +80,26 @@ test("短影音預覽圖：擷取失敗就轉到教材原本的封面，一小�
   assert.match(res.headers.get("location")!, /i\.ytimg\.com/);
   const secret = await handleApi(new Request("https://learn.test/api/v2/reels/frame?id=fl2&at=10"), env);
   assert.match(secret.headers.get("location")!, /icon-512/);
+});
+
+test("YouTube 卡住時再開一個瀏覽器一起抓：先成功的算數、其他中止；全部失敗才算失敗（杜杜龍 2026-12-22）", async () => {
+  let n = 0;
+  let stopped = 0;
+  const stuckFirst = (signal: AbortSignal) => {
+    const me = ++n;
+    return new Promise<number>((ok, no) => {
+      signal.addEventListener("abort", () => (stopped++, no(Error("中止"))));
+      if (me === 2) setTimeout(() => ok(me), 5);
+    });
+  };
+  assert.equal(await hedge(stuckFirst, 20, 3), 2);
+  assert.equal(n, 2, "抓到就不再多開");
+  assert.ok(stopped >= 1, "卡住的那個要中止");
+  n = 0;
+  assert.equal(await hedge(async () => ++n, 20, 3), 1);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(n, 1, "順利時只開一個");
+  n = 0;
+  await assert.rejects(hedge(async () => (n++, Promise.reject(Error("壞掉"))), 1000, 3), /壞掉/);
+  assert.equal(n, 3, "失敗馬上換下一個，不必等");
 });
