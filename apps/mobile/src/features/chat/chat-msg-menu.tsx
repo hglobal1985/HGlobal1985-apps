@@ -35,7 +35,7 @@ export function MsgMenu({ m, why: whyIn, y, onPick, onClose, erase }: { m?: Chat
   const bcErase = !!(erase && m?.bc && m.mine);
   const items: { a: MsgAction; label: string; icon: IconName; why?: string; small?: boolean }[] = [
     { a: "copy", label: "複製", icon: "copy-outline", why: why.copy },
-    bcErase ? { a: "erase", label: "無痕收回廣播訊息", icon: "trash-outline", small: true } : { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: why.recall },
+    bcErase ? { a: "erase", label: "收回廣播訊息", icon: "trash-outline", small: true } : { a: "recall", label: "收回", icon: "arrow-undo-circle-outline", why: why.recall },
     { a: "reply", label: "回覆", icon: "return-up-back-outline", why: why.reply },
     // 分享＝勾選訊息後分享給聊天好友（每一種訊息都可以，杜杜龍 2026-12-18）；只能看的聊天畫面＝系統分享選單。
     { a: "share", label: "分享", icon: shareIconName(), why: why.share },

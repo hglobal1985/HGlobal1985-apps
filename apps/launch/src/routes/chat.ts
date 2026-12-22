@@ -507,10 +507,10 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act, s, sec } = await chatAs(ctx);
       if (s.viewAs) fail(403, "forbidden", "「檢視身份」模式只能看，不能刪除");
       // 只開放給秘書、只能整批收回廣播（群發）訊息（杜杜龍 2026-12-22）。
-      if (!sec) fail(403, "forbidden", `只有「${CHAT_SECRETARY_NAME}」可以無痕收回廣播訊息`);
+      if (!sec) fail(403, "forbidden", `只有「${CHAT_SECRETARY_NAME}」可以收回廣播訊息`);
       const b = await readJson<{ bc?: unknown }>(ctx.req);
       const bc = typeof b.bc === "number" && Number.isSafeInteger(b.bc) ? b.bc : 0;
-      if (!bc) fail(400, "bad_request", "只有廣播訊息可以無痕收回");
+      if (!bc) fail(400, "bad_request", "只有廣播訊息可以收回");
       const here = await eraseMsgs(db, act, convId(id), { bc });
       const rest = eraseBroadcast(db, act, bc).catch(() => 0); // 其他收到這次廣播的人：背景一起刪
       if (ctx.defer) ctx.defer(rest);

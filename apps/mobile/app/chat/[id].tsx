@@ -449,13 +449,13 @@ function ChatRoom() {
     if (a === "erase") {
       const bc = m.bc;
       if (!bc) return;
-      const ok = await confirmDanger("無痕收回廣播訊息", "會從所有收到這次廣播的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。", "無痕收回");
+      const ok = await confirmDanger("收回廣播訊息", "會從所有收到這次廣播的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」。刪了就救不回來。", "收回");
       if (!ok) return;
       try {
         await api("POST", `${path}/erase${q ? `?${q}` : ""}`, { bc });
         setMsgs((old) => old.filter((x) => x.bc !== bc));
         if (replyTo?.seq === m.seq) setReplyTo(null);
-        flashText("已無痕收回，其他會員那邊也會在一分鐘內一起刪掉");
+        flashText("已收回廣播訊息，其他會員那邊也會在一分鐘內一起刪掉");
       } catch (e) {
         flashText((e as Error).message);
       }
