@@ -59,7 +59,10 @@ export function BrandTitle({ scale = 1, dark }: { scale?: number; /** 一律用�
   return (
     <View style={styles.row} accessibilityRole="header" accessibilityLabel="寰宇行動大學">
       <Animated.View style={{ transform: [{ scale: logoScale }] }}>
-        <Image source={require("../../assets/logo.png")} style={[styles.logo, { width: 52 * scale, height: 52 * scale }]} resizeMode="contain" />
+        {/* 黑底畫面：logo 線條是深綠色，墊一個米白圓底才看得到。 */}
+        <View style={dark ? { backgroundColor: "#f7f3e8", borderRadius: 999, padding: 3 * scale } : null}>
+          <Image source={require("../../assets/logo.png")} style={[styles.logo, { width: 52 * scale, height: 52 * scale }]} resizeMode="contain" />
+        </View>
       </Animated.View>
       <View style={[styles.letters, { opacity: fontReady ? 1 : 0 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {letters.map((l, i) => (
