@@ -7,7 +7,7 @@
 - **樣式（skin）**：同一個畫面的一種長相。**每個畫面一定要有 `classic`（原本樣式）**，它是永遠的退路。
 - **介面模板（template）**：一次決定全部畫面各用哪個樣式＝「一鍵更換」。
 
-登記在 `apps/launch/src/contract/skins.ts`：`SURFACES`、`UI_TEMPLATES`、`DEFAULT_TEMPLATE`。選擇存在 `space_settings` 的 `k='ui-skins'`（`{ template, only }`），`only`＝個別畫面自己指定、優先於模板。跟著 `GET /feature-flags` 一起下載（不多一次連線）。
+登記在 `apps/launch/src/contract/skins.ts`：`SURFACES`、`UI_TEMPLATES`、`DEFAULT_TEMPLATE`。選擇存在 `ui_settings` 的 `key='ui_skins'`（`{ template, only }`），`only`＝個別畫面自己指定、優先於模板。跟著 `GET /feature-flags` 一起下載（不多一次連線）。
 
 ## 怎麼換
 - 設定 › 全站設定 › 預覽與介面 › **介面樣式**（`/admin/ui-templates`，只有超級管理員）：按「全部換成這款」立刻生效；也可以只換某一個畫面。所有人看到的一起換，重新打開頁面就是新的。
