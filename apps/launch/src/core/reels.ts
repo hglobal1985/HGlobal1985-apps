@@ -269,7 +269,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
   const next = offset + s.pageSize;
-  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, gridEvery: s.gridEvery, gridMode: s.gridMode };
+  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, gridEvery: s.gridEvery, gridMode: s.gridMode, promoEvery: s.guestPromoEvery };
 }
 
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */

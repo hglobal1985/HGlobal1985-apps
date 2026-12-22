@@ -33,12 +33,13 @@ import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
+import { ReelPromoPage } from "./reel-promo";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo } from "./reel-video";
 
 const WHITE = "#FFFFFF";
 const DIM = "rgba(255,255,255,0.8)";
-type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" };
+type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" | "promo" };
 
 /** 這次開著 App 期間有沒有打開過聲音（打開過＝後面每一支都有聲音）。 */
 let soundOn = false;
@@ -75,16 +76,28 @@ function cuesOf(it: ReelItem): Promise<Cues> {
   return p;
 }
 
-/** 依後台設定穿插四格：gridEvery 支短影音後放一組；mode 1＝輪流、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM。 */
-function buildRows(items: { item: ReelItem; key: string }[], every: number, mode: number): Row[] {
+/**
+ * 依後台設定穿插：gridEvery 支短影音後放一組四格（mode 1＝輪流、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM）；
+ * 訪客每 promo 支插一張「登入的好處」頁（0＝不插）。兩種剛好落在同一個位置時，介紹頁往後挪一支，不連在一起。
+ */
+function buildRows(items: { item: ReelItem; key: string }[], every: number, mode: number, promo: number): Row[] {
   const rows: Row[] = [];
   let g = 0;
+  let promoDue = false;
   items.forEach((x, i) => {
+    if (promoDue && rows[rows.length - 1]?.item) {
+      rows.push({ key: `promo-${x.key}`, grid: "promo" });
+      promoDue = false;
+    }
     rows.push({ key: x.key, item: x.item });
+    if (promo > 0 && (i + 1) % promo === 0) promoDue = true;
     if (every > 0 && (i + 1) % every === 0) {
       const kind: "picks" | "edm" = mode === 3 ? "picks" : mode === 4 ? "edm" : mode === 2 ? (hash(x.key) % 2 ? "picks" : "edm") : g % 2 === 0 ? "picks" : "edm";
       rows.push({ key: `grid-${x.key}`, grid: kind });
       g++;
+    } else if (promoDue) {
+      rows.push({ key: `promo-${x.key}`, grid: "promo" });
+      promoDue = false;
     }
   });
   return rows;
@@ -101,7 +114,7 @@ export function ReelsScreen() {
   const params = useLocalSearchParams<{ reel?: string; at?: string }>();
   const [pageH, setPageH] = useState(0);
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
-  const [grid, setGrid] = useState({ every: 8, mode: 1 });
+  const [grid, setGrid] = useState({ every: 8, mode: 1, promo: 10 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
@@ -137,7 +150,7 @@ export function ReelsScreen() {
         }
         const r = await api<ReelFeed>("GET", `/reels/feed${cursor.current ? `?cursor=${encodeURIComponent(cursor.current)}` : ""}`);
         if (my !== gen.current) return;
-        setGrid({ every: r.gridEvery, mode: r.gridMode });
+        setGrid({ every: r.gridEvery, mode: r.gridMode, promo: r.promoEvery ?? 0 });
         const fresh: { item: ReelItem; key: string }[] = [];
         if (first) (seenRound.current.add(first.id), fresh.push({ item: first, key: `0-${first.id}` }));
         for (const it of r.items) {
@@ -184,7 +197,8 @@ export function ReelsScreen() {
       }),
     [loadMore],
   );
-  const rows = useMemo(() => buildRows(list, grid.every, grid.mode), [list, grid]);
+  // 登入介紹頁只給訪客；登入後重新整理清單時自動消失。
+  const rows = useMemo(() => buildRows(list, grid.every, grid.mode, member ? 0 : grid.promo), [list, grid, member]);
   const cur = rows[active];
   useEffect(() => {
     tracker.setActive(cur?.item?.id ?? null);
@@ -271,6 +285,8 @@ export function ReelsScreen() {
           renderItem={({ item: r, index }) =>
             r.grid === "picks" ? (
               <ReelPicksPage height={pageH} topPad={insets.top} />
+            ) : r.grid === "promo" ? (
+              <ReelPromoPage height={pageH} topPad={insets.top} />
             ) : r.grid === "edm" ? (
               <ReelEdmPage height={pageH} topPad={insets.top} />
             ) : r.item ? (

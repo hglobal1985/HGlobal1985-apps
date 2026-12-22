@@ -51,7 +51,7 @@ export type ReelItem = {
   /** 課程頁網址（看完整版）。 */
   href: string;
 };
-export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number; /** 每幾支穿插一組四格（0＝不穿插）與輪流方式（後台設定）。 */ gridEvery: number; gridMode: number };
+export type ReelFeed = { items: ReelItem[]; cursor: string | null; total: number; /** 每幾支穿插一組四格（0＝不穿插）與輪流方式（後台設定）。 */ gridEvery: number; gridMode: number; /** 訪客每滑幾支插一張「登入的好處」頁（0＝不插；會員不顯示）。 */ promoEvery: number };
 
 /** 穿插的四格：為你推薦（課程／系列／清單）。 */
 export type ReelPick = { kind: "course" | "series" | "list"; key: string; title: string; sub: string; imageUrl: string | null; href: string; subscribed: boolean };
@@ -66,6 +66,8 @@ export type ReelsSettings = SpaceSettings & {
   gridEvery: number;
   /** 兩種四格怎麼輪流：1＝輪流（推薦→EDM→推薦…）、2＝隨機、3＝只放為你推薦、4＝只放課表與 EDM。 */
   gridMode: number;
+  /** 訪客每滑幾支插一張「登入註冊的好處」頁（0＝不插）。 */
+  guestPromoEvery: number;
   /** 不重複的範圍：連續幾支之內檢查（杜杜龍 2026-12-22：同樣課程重複太多）。 */
   mixWindow: number;
   /** 範圍內同一門課最多幾支。 */
@@ -77,12 +79,13 @@ export type ReelsSettings = SpaceSettings & {
   /** 隨機程度（0＝完全照推薦分數、100＝完全隨機）。 */
   randomPct: number;
 };
-export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 60, gridEvery: 8, gridMode: 1, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60 };
+export const DEFAULT_REELS_SETTINGS: ReelsSettings = { ...DEFAULT_SPACE_SETTINGS, pageSize: 8, clipSec: 60, gridEvery: 8, gridMode: 1, guestPromoEvery: 10, mixWindow: 10, maxSameCourse: 1, maxSameSeries: 2, zoneRotate: 1, randomPct: 60 };
 /** 設定頁照這份畫：短影音專用的三項在最前面，其他沿用Line雲端頻道的推薦權重說明。 */
 export const REELS_SETTING_DEFS: { key: keyof ReelsSettings; group: string; label: string; hint: string; unit: string; min: number; max: number }[] = [
   { key: "clipSec", group: "短影音", label: "每支截取幾秒", hint: "從課程影片中間隨機截這麼長的一段播放，播完從頭重播（要手動滑才換下一支）。", unit: "秒", min: 10, max: 600 },
   { key: "gridEvery", group: "短影音", label: "每幾支穿插一組四格", hint: "滑過這麼多支短影音後，穿插一頁四格（為你推薦，或當月課表＋EDM）；0＝不穿插。", unit: "支", min: 0, max: 100 },
   { key: "gridMode", group: "短影音", label: "兩種四格怎麼輪流", hint: "1＝輪流（為你推薦、課表與 EDM 交替）；2＝每次隨機挑一種；3＝只放為你推薦；4＝只放課表與 EDM。", unit: "", min: 1, max: 4 },
+  { key: "guestPromoEvery", group: "短影音", label: "訪客每滑幾支出現登入介紹頁", hint: "沒登入的訪客每滑這麼多支，插一張「登入註冊的好處」介紹頁（可以照常滑走；會員不會看到）；0＝不顯示。", unit: "支", min: 0, max: 100 },
   { key: "mixWindow", group: "不重複", label: "不重複的範圍", hint: "在連續這麼多支之內，檢查下面兩項（同一門課、同一個系列不可以太多）。", unit: "支", min: 2, max: 50 },
   { key: "maxSameCourse", group: "不重複", label: "範圍內同一門課最多幾支", hint: "例：範圍 10 支、這裡 1＝同一門課 10 支內最多出現 1 支。教材特別多的課程不會一直出現。", unit: "支", min: 1, max: 10 },
   { key: "maxSameSeries", group: "不重複", label: "範圍內同一個系列最多幾支", hint: "例：範圍 10 支、這裡 2＝同一個系列 10 支內最多出現 2 支。", unit: "支", min: 1, max: 10 },
@@ -104,7 +107,7 @@ export function cleanReelsSettings(v: unknown): ReelsSettings {
     const n = Number(src[d.key]);
     if (src[d.key] !== undefined && src[d.key] !== "" && Number.isFinite(n)) out[d.key] = Math.min(d.max, Math.max(d.min, Math.round(n * 100) / 100));
   }
-  for (const k of ["pageSize", "maxSameOwner", "clipSec", "gridEvery", "gridMode", "mixWindow", "maxSameCourse", "maxSameSeries", "zoneRotate"] as const) out[k] = Math.round(out[k]);
+  for (const k of ["pageSize", "maxSameOwner", "clipSec", "gridEvery", "gridMode", "guestPromoEvery", "mixWindow", "maxSameCourse", "maxSameSeries", "zoneRotate"] as const) out[k] = Math.round(out[k]);
   return out;
 }
 
