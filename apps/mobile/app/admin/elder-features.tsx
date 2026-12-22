@@ -68,7 +68,7 @@ export default function ElderFeaturesScreen() {
         ))}
       </Fold>
       <Fold title="兩邊都有（共用同一份畫面）">
-        <AppText variant="callout">報名課程與報名紀錄、通知、學習中、上台、我的名片、邀請註冊、Line儲存櫃（含 LINE 連結綁定）、會員資料（含會員編號與「我不知道我的會員編號」）、問題回報鈕（至尊版放大）。</AppText>
+        <AppText variant="callout">報名課程與報名紀錄、通知、學習中、上台、我的名片、邀請註冊、Line儲存櫃（含 LINE 連結綁定）、會員資料（含會員編號與「我不知道我的會員編號」）。</AppText>
       </Fold>
     </Screen>
   );

@@ -19,6 +19,9 @@ export function ReelVideo(_: {
   seek?: { t: number; n: number } | null;
   onEnded?: () => void;
   paused?: boolean;
+  onStuck?: (stuck: boolean) => void;
 }) {
   return null;
 }
+
+export function warmMux(): void {}

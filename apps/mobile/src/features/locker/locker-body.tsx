@@ -7,7 +7,7 @@ import { useHeaderSlot } from "@/ui/header-slot";
 import { channelTitle } from "./channel-title";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeImage } from "@/ui/safe-image";
-import { api, resolveUrl, isLockerAudio, lockerShareMedia, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
+import { api, resolveUrl, isLockerAudio, lockerShareMedia, lockerYoutubeId, youtubeThumbUrl, LOCKER_AUDIO_LABEL, LOCKER_KIND_LABEL, LOCKER_KINDS, LOCKER_NAME, LOCKER_SEARCH_SCOPE_LABEL, type LockerDefaultKind, type LockerFolder, type LockerItem, type LockerKind, type LockerLevel, type LockerRule, type LockerSearch, type LockerSearchHit, type LockerSearchScope, type LockerView } from "@/api/client";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { AlbumSearchBar } from "@/features/courses/album-search";
 import { CompactRow, LIST_CARD, MetaLine, RowButtons } from "@/features/courses/compact-row";
@@ -30,7 +30,7 @@ import { flashText } from "@/ui/flash-notice";
 import { takeLockerStart } from "./locker-current";
 import { UrlNameSheet } from "./url-sheet";
 import { LockerGrid } from "./locker-grid";
-import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
+import { FOLDER_MAX, ITEM_MAX, LEVEL_TITLE, LevelSheet, levelIcon, levelInfo, LockerDefaultSheet, LockerMenuSheet, MoveSheet, NameSheet } from "./locker-sheets";
 import { chunks, commonFolder, pasteState, setLockerClip, shareLines, SHARE_MAX } from "./locker-select";
 import { selectActs, useLockerClip } from "./locker-select-bar";
 import { useSelectMode } from "@/lib/select-mode";
@@ -50,7 +50,7 @@ const SORT_LABEL: Record<SortBy, string> = { up: "上傳日期", file: "檔案�
 const sortBy = (k: SortKey): SortBy => (k.startsWith("file") ? "file" : "up");
 const sortDesc = (k: SortKey) => k.endsWith("desc");
 type Tab = "all" | LockerKind | "audio"; // 音檔（杜杜龍 2026-12-12）：資料上是「檔案」，畫面另外分一類，排在影片右邊
-type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "lockerUrl" } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder } | { t: "batchLevel" } | { t: "batchMove" } | { t: "pickRename"; it: LockerItem };
+type Sheet = null | { t: "menu" } | { t: "add" } | { t: "uploadLevel"; files: File[] } | { t: "linkLevel"; name: string; url: string } | { t: "newFolder" } | { t: "link"; yt?: boolean } | { t: "folder"; f: LockerFolder } | { t: "renameFolder"; f: LockerFolder } | { t: "newSub"; f: LockerFolder } | { t: "lockerUrl" } | { t: "defLevel"; kind: LockerDefaultKind } | { t: "folderUrl"; f: LockerFolder } | { t: "folderLevel"; f: LockerFolder } | { t: "batchLevel" } | { t: "batchMove" } | { t: "pickRename"; it: LockerItem };
 
 /**
  * Line儲存櫃的內容畫面（杜杜龍 2026-12-11；「我 › Line儲存櫃」、「檔案與相簿 › Line儲存櫃 › 某位會員」、儲存櫃頁共用這一份）：
@@ -144,7 +144,10 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
     if (!files.length) return;
     // 寰宇創辦人的儲存櫃不問、固定「寰宇白金以上」（杜杜龍 2026-12-16 永久，伺服器也會強制）。
     const fixed = data?.locker.fixedLevel;
+    // 儲存櫃設定選了「手動上傳的檔案」預設（杜杜龍 2026-12-22）：直接用、不再問。
+    const def = data?.locker.defaults?.upload;
     if (fixed) void uploadWith(files, fixed);
+    else if (def) void uploadWith(files, def.level, def.rule);
     else setSheet({ t: "uploadLevel", files });
   };
   const uploadWith = async (files: File[], level: LockerLevel, rule?: LockerRule) => {
@@ -454,14 +457,15 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
           <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
         </BottomSheet>
       ) : null}
-      {sheet?.t === "menu" ? <LockerMenuSheet canEdit={canEdit} locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={() => (reload(), setSheet({ t: "lockerUrl" }))} /> : null}
+      {sheet?.t === "menu" ? <LockerMenuSheet canEdit={canEdit} locker={locker} path={data.lockerPath} byCode={data.byCode} lines={lines} onUnbind={onUnbind} onClose={() => setSheet(null)} onPick={(w) => (reload(), setSheet(w === "url" ? { t: "lockerUrl" } : { t: "defLevel", kind: w }))} /> : null}
+      {sheet?.t === "defLevel" ? <LockerDefaultSheet locker={locker} kind={sheet.kind} onClose={() => setSheet(null)} onSaved={reload} /> : null}
       {sheet?.t === "lockerUrl" ? <UrlNameSheet title="儲存櫃的網址名稱" parentPath={data.rootPath ?? ""} current={data.lockerSlug} fallback={locker.ownerName} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, slug }), reload())} /> : null}
       {sheet?.t === "folderUrl" ? <UrlNameSheet byCode={data.byCode} title={`資料夾「${sheet.f.name}」的網址名稱`} parentPath={sheet.f.path ? sheet.f.path.slice(0, sheet.f.path.lastIndexOf("/")) : ""} current={sheet.f.slug} fallback={sheet.f.name} onClose={() => setSheet(null)} onSave={async (slug) => (await api("PUT", "/locker/slug", { owner, folderId: sheet.f.id, slug }), reload())} /> : null}
       {sheet?.t === "uploadLevel" ? <LevelSheet title={`這 ${sheet.files.length} 個檔案誰看得到？`} onClose={() => setSheet(null)} onPick={(l, rule) => void uploadWith(sheet.files, l, rule)} /> : null}
       {sheet?.t === "linkLevel" ? <LevelSheet title="這個連結誰看得到？" onClose={() => setSheet(null)} onPick={(l, rule) => void api("POST", "/locker/links", { owner, folderId, url: sheet.url, name: sheet.name, level: l, rule }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
-      {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增 YouTube 影片" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
+      {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增 YouTube 影片" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.defaults?.upload && !data.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.defaults.upload.level, rule: data.locker.defaults.upload.rule }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "folderLevel" ? <LevelSheet name={sheet.f.name} folder level={sheet.f.level} ruleFrom={`folder=${sheet.f.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => void api("PUT", `/locker/folders/${sheet.f.id}`, { level: l, rule }).then(() => (flashText(`已改成「${LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}

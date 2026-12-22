@@ -193,15 +193,24 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 已處理的申請紀錄（保留，不會從通知頁消失）：自己處理過的＋自己提出的申請（杜杜龍 2026-12-16：一般會員也能在通知頁「審核」標籤查自己的紀錄）；超級管理員看全部。
       const s = requireMember(ctx);
-      const sql = "SELECT id, field_label, COALESCE(NULLIF(applicant_name, ''), (SELECT r2.applicant_name FROM review_log r2 WHERE r2.applicant_sub = review_log.applicant_sub AND r2.applicant_sub IS NOT NULL AND r2.applicant_name <> '' ORDER BY r2.created_at DESC LIMIT 1), '') AS applicant_name, applicant_sub, from_text, to_text, final_text, status, decided_by_name, decided_at FROM review_log WHERE status <> 'pending'" + (s.role === "admin" ? "" : " AND (decided_by_sub = ?1 OR applicant_sub = ?1)") + " ORDER BY decided_at DESC LIMIT 100";
+      const sql = "SELECT id, field_label, COALESCE(NULLIF(applicant_name, ''), (SELECT r2.applicant_name FROM review_log r2 WHERE r2.applicant_sub = review_log.applicant_sub AND r2.applicant_sub IS NOT NULL AND r2.applicant_name <> '' ORDER BY r2.created_at DESC LIMIT 1), '') AS applicant_name, applicant_sub, from_text, to_text, final_text, status, decided_by_name, decided_at FROM review_log WHERE status <> 'pending'" + (s.role === "admin" ? "" : " AND (decided_by_sub = ?1 OR applicant_sub = ?1)") + " ORDER BY decided_at DESC LIMIT 1000"; // 紀錄全部保留在對話裡（杜杜龍 2026-12-22）
       const { results } = await (s.role === "admin" ? ctx.db.prepare(sql) : ctx.db.prepare(sql).bind(s.sub)).all<{ id: string; field_label: string; applicant_name: string; applicant_sub: string | null; from_text: string; to_text: string; final_text: string; status: string; decided_by_name: string; decided_at: string }>();
       // 申請人的本名與上手白金／鑽石（中央即時提供、不保存；讀不到就不顯示）。
-      const subs = [...new Set(results.map((r) => r.applicant_sub).filter((x): x is string => !!x))].slice(0, 100);
-      const [legal, uplines] = subs.length ? await Promise.all([lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, subs).catch(() => new Map<string, string>()), lookupUplines(ctx.env.CENTRAL_SERVICE_SECRET, subs).catch(() => undefined)]) : [new Map<string, string>(), undefined];
+      const subs = [...new Set(results.map((r) => r.applicant_sub).filter((x): x is string => !!x))];
+      const legal = new Map<string, string>();
+      const uplines = new Map<string, { platinum: string | null; diamond: string | null }>();
+      const parts: string[][] = [];
+      for (let i = 0; i < subs.length; i += 100) parts.push(subs.slice(i, i + 100)); // 中央一次最多問 100 位
+      await Promise.all(
+        parts.flatMap((p) => [
+          lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, p).then((m) => m.forEach((v, k) => legal.set(k, v)), () => undefined),
+          lookupUplines(ctx.env.CENTRAL_SERVICE_SECRET, p).then((m) => m?.forEach((v, k) => uplines.set(k, v)), () => undefined),
+        ]),
+      );
       // 獎銜顯示正式中文名稱（資料裡存的是代號）。
       const names = s.kind === "central" ? await rankOptions(s.token).catch(() => new Map<string, string>()) : new Map<string, string>();
       return results.map(({ applicant_sub: sub, ...r0 }) => {
-        const r = { ...r0, legal_name: (sub && legal.get(sub)) || null, upline_platinum: (sub && uplines?.get(sub)?.platinum) || null, upline_diamond: (sub && uplines?.get(sub)?.diamond) || null, has_member: !!sub };
+        const r = { ...r0, legal_name: (sub && legal.get(sub)) || null, upline_platinum: (sub && uplines.get(sub)?.platinum) || null, upline_diamond: (sub && uplines.get(sub)?.diamond) || null, has_member: !!sub };
         return r.field_label === "獎銜" ? { ...r, from_text: names.get(r.from_text) ?? r.from_text, to_text: names.get(r.to_text) ?? r.to_text, final_text: names.get(r.final_text) ?? r.final_text } : r;
       });
     },

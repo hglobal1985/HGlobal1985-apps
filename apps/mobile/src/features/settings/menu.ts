@@ -99,10 +99,9 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     key: "inbox",
     section: "daily",
-    title: "回報與檢舉",
-    icon: "chatbox-ellipses-outline",
+    title: "留言檢舉",
+    icon: "flag-outline",
     items: [
-      item("admin/feedback", "問題回報", "問題回報", "chatbox-ellipses-outline", "會員從左下角「回報」鈕送來的問題與建議：看截圖、聽錄音、前往該頁、標記處理狀態", sup, "回報 問題 建議 截圖 錯誤 bug"),
       item("admin/comments", "留言檢舉", "留言檢舉", "flag-outline", "處理被檢舉的留言", (x) => x.member.role === "admin", "留言 檢舉"),
     ],
   },
@@ -267,7 +266,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/share-defaults", "分享預設值", "分享預設", shareIconName(), "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
       item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
       item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
-      item("admin/chat-secretary", "聊天秘書", "聊天秘書", "headset-outline", "指定哪些會員擔任「寰宇總部」聊天秘書（每位會員聊天頁最上面固定的那一列）；可以多位、共用同一個秘書信箱，秘書彼此看得到是誰傳的，會員看不到", sup, "聊天 秘書 總部 客服 信箱"),
+      item("admin/chat-secretary", "聊天秘書", "聊天秘書", "headset-outline", "指定哪些會員擔任「寰宇總部」聊天秘書（每位會員聊天頁最上面固定的那一列）；可以多位、共用同一個「寰宇總部廣播系統」，秘書彼此看得到是誰傳的，會員看不到", sup, "聊天 秘書 總部 客服 信箱"),
       item("admin/chat-amg-centers", "聊天：會後會優先的中心", "會後會中心", "people-circle-outline", "這些中心的會員打開聊天時，「中心」膠囊一開始就是「會後會」（同一個會後會小組的人）；可以新增、刪除中心", sup, "聊天 會後會 小組 中心 膠囊 預設"),
     ],
   },

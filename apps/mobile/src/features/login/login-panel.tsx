@@ -4,7 +4,6 @@ import { type AuthProvider, PROVIDER_LABEL, authProviders, lastProvider } from "
 import { space } from "@/theme/tokens";
 import { AppText, BrandTitle, Button, Card } from "@/ui";
 import { LineLogo } from "@/ui/line-logo";
-import { PasskeySignInButton } from "./passkey";
 
 const ICON: Record<AuthProvider, "logo-google" | "chatbubble-ellipses-outline" | "logo-apple"> = { google: "logo-google", line: "chatbubble-ellipses-outline", apple: "logo-apple" };
 
@@ -22,10 +21,10 @@ function deviceOrder(): { order: AuthProvider[]; pick: AuthProvider } {
  * 登入面板（杜杜龍 2026-12-21「登入 UI 排版亂七八糟，請重新優化」）：未登入時設定頁最上面的唯一一塊。
  * - 最上面是寰宇 logo＋「寰宇行動大學」彩色漸變標題（和首頁同一個共用元件 BrandTitle）；登入成功後整塊不顯示，標題也跟著消失。
  * - 所有登入方式排成同一疊、每顆同寬，順序見 deviceOrder（Google 最後）；「推薦」那顆與「上次使用」那顆都是深綠實心，其餘外框（杜杜龍 2026-12-21）；
- *   最後一顆是 Face ID／指紋（瀏覽器支援才有）。只顯示會員中心有開通的登入方式（GET /v1/auth/providers）。
+ *   只顯示會員中心有開通的登入方式（GET /v1/auth/providers）。
  * - 第一次用任何一種方式登入＝自動註冊，不另外做註冊頁。
  */
-export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; onLogin: (p: AuthProvider) => void; onPasskeyDone?: () => void }) {
+export function LoginPanel({ busy, onLogin }: { busy?: boolean; onLogin: (p: AuthProvider) => void }) {
   const [list, setList] = useState<AuthProvider[]>(["google"]);
   // 讀取動畫（瓢蟲）只出現在真正按下的那一顆（杜杜龍 2026-12-21：按 Apple，瓢蟲卻跑到 LINE）。
   const [pressed, setPressed] = useState<AuthProvider | null>(null);
@@ -53,7 +52,6 @@ export function LoginPanel({ busy, onLogin, onPasskeyDone }: { busy?: boolean; o
                 onLogin(p);
               }} />
           ))}
-          <PasskeySignInButton soft onDone={onPasskeyDone} />
         </View>
         <AppText variant="caption" tone="muted" style={styles.center}>第一次使用？選一種方式登入，就會自動完成註冊。</AppText>
       </Card>

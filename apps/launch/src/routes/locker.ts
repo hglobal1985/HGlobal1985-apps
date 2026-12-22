@@ -2,7 +2,7 @@ import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
-import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_LEVEL_DEFAULT, toLevel, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
+import { lockerYoutubeId, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
@@ -39,7 +39,7 @@ import { blobRow, freshThumbKey, releaseBlob, setBlobThumb } from "../core/file-
 import { isFileManager } from "../core/files-access.ts";
 import { fileDetail, requireFileManager, trashFiles, updateFileItem } from "../core/files.ts";
 import { linkStartStmts, manualTypeStmts, typeByOf } from "../core/item-type.ts";
-import { lockerRowOf } from "../core/locker.ts";
+import { lockerDefault, lockerRowOf, saveLockerDefault } from "../core/locker.ts";
 import { bindLink, handleLineEvents, lineAddFriendUrl, lineConfigured, lineNotFriend, processLineInbox, verifyLineSignature } from "../line.ts";
 
 /** 選單狀態給設定頁看：ok＝已經是目前版本；pending＝等排程（每 10 分鐘）設定。 */
@@ -129,6 +129,14 @@ async function ruleFor(ctx: Ctx, level: unknown, raw: unknown): Promise<string |
   const rule = cleanLockerRule(raw);
   if (rule.centers?.length) await assertCentralCenters(ctx, rule.centers);
   return JSON.stringify(rule);
+}
+/**
+ * App 新增的檔案／連結用哪個權限：創辦人固定；畫面有選＝照選的；沒選＝會員在儲存櫃設定的「手動上傳」預設（杜杜龍 2026-12-22），再沒有＝公開。
+ */
+async function newItemLevel(ctx: Ctx, owner: string, asked: unknown, rawRule: unknown): Promise<{ level: LockerLevel; rule: string | null }> {
+  const def = LOCKER_LEVELS.includes(asked as LockerLevel) ? null : await lockerDefault(ctx.db, owner, "upload");
+  const level = await lockerNewLevel(ctx.db, owner, def ? def.level : asked);
+  return { level, rule: await ruleFor(ctx, level, def ? def.rule : rawRule) };
 }
 /** 剛新增的檔案／連結補上自訂條件。 */
 async function saveNewRule(ctx: Ctx, id: string | null | undefined, rule: string | null): Promise<void> {
@@ -436,6 +444,24 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       return fail(410, "removed", "整個儲存櫃的瀏覽權限已改成每個檔案自己設定「誰看得到」");
     },
   ],
+  [
+    "PUT",
+    /^\/locker\/defaults$/,
+    // 新檔案預設誰看得到（儲存櫃設定，杜杜龍 2026-12-22）：level＝null 取消設定（LINE 回到公開、手動上傳回到每次都問）。只影響之後的新檔案。
+    async (ctx) => {
+      const b = await readJson<{ owner?: unknown; kind?: unknown; level?: unknown; rule?: unknown }>(ctx.req);
+      const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
+      const kind = LOCKER_DEFAULT_KINDS.find((k) => k === b.kind) ?? fail(400, "invalid_request", "請指定要設定哪一種檔案");
+      if (await isFounder(ctx.db, row.owner_sub)) fail(403, "founder_locked", "寰宇創辦人的儲存櫃固定「寰宇白金以上」，不能改");
+      if (b.level === null) return (await saveLockerDefault(ctx.db, row.owner_sub, kind, null), { ok: true });
+      // 「寰宇白金以上」是創辦人專屬，一般會員不提供。
+      if (!LOCKER_LEVELS.includes(b.level as LockerLevel) || b.level === "platinum") fail(400, "invalid_request", "請選擇誰看得到");
+      const level = b.level as LockerLevel;
+      const rule = await ruleFor(ctx, level, b.rule);
+      await saveLockerDefault(ctx.db, row.owner_sub, kind, rule ? { level, rule: JSON.parse(rule) as LockerRule } : { level });
+      return { ok: true };
+    },
+  ],
   // ---------- 共同協作者：杜杜龍 2026-12-16 永久移除（舊的邀請連結打開只顯示說明） ----------
   [
     "GET",
@@ -576,9 +602,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const mime = str(q.get("type"), 100).toLowerCase() || (ctx.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
       const size = Number(ctx.req.headers.get("content-length")) || 0;
       const num = (k: string) => Math.max(0, Math.min(100000, Math.round(Number(q.get(k)) || 0)));
-      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", reuse: q.get("reuse") === "1", level: await lockerNewLevel(ctx.db, row.owner_sub, q.get("level")) };
+      const { level, rule } = await newItemLevel(ctx, row.owner_sub, q.get("level"), q.get("rule"));
+      const base = { owner: row.owner_sub, folderId, by: by(ctx), source: "upload" as const, name, mime, width: num("w"), height: num("h"), durationSec: num("dur"), compressed: q.get("compressed") === "1", reuse: q.get("reuse") === "1", level };
       const isImage = mime.startsWith("image/") && size > 0 && size <= 40 * 1024 * 1024;
-      const rule = await ruleFor(ctx, base.level, q.get("rule"));
       const id = await guard(async () => (isImage || !ctx.req.body ? addLockerFile(ctx.env, ctx.db, { ...base, data: await ctx.req.arrayBuffer() }) : addLockerFile(ctx.env, ctx.db, { ...base, stream: ctx.req.body as ReadableStream<Uint8Array>, size })));
       await saveNewRule(ctx, id, rule);
       return { id };
@@ -613,8 +639,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
       const n = (v: unknown) => Math.max(0, Math.min(100000, Math.round(Number(v) || 0)));
       const parts = Array.isArray(b.parts) ? (b.parts as { partNumber: number; etag: string }[]) : [];
-      const id = await guard(async () => finishLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), width: n(b.w), height: n(b.h), durationSec: n(b.dur), level: await lockerNewLevel(ctx.db, row.owner_sub, b.level), key: str(b.key, 200), uploadId: str(b.uploadId, 400), parts }));
-      await saveNewRule(ctx, id, await ruleFor(ctx, await lockerNewLevel(ctx.db, row.owner_sub, b.level), (b as { rule?: unknown }).rule));
+      const { level, rule } = await newItemLevel(ctx, row.owner_sub, b.level, (b as { rule?: unknown }).rule);
+      const id = await guard(async () => finishLockerUpload(ctx.env, ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", name: str(b.name, 200), mime: str(b.type, 100).toLowerCase(), width: n(b.w), height: n(b.h), durationSec: n(b.dur), level, key: str(b.key, 200), uploadId: str(b.uploadId, 400), parts }));
+      await saveNewRule(ctx, id, rule);
       return { id };
     },
   ],
@@ -625,9 +652,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ owner?: unknown; folderId?: unknown; url?: unknown; name?: unknown; level?: unknown }>(ctx.req);
       const { row } = await requireLockerEdit(ctx, str(b.owner, 80));
       const folderId = await checkFolder(ctx, row.owner_sub, str(b.folderId, 40));
-      const level = await lockerNewLevel(ctx.db, row.owner_sub, b.level);
+      const { level, rule } = await newItemLevel(ctx, row.owner_sub, b.level, (b as { rule?: unknown }).rule);
       const id = await guard(() => addLockerLink(ctx.db, { owner: row.owner_sub, folderId, by: by(ctx), source: "upload", url: str(b.url, 2000), name: str(b.name, 200), level }));
-      await saveNewRule(ctx, id, await ruleFor(ctx, level, (b as { rule?: unknown }).rule));
+      await saveNewRule(ctx, id, rule);
       // 連結的預覽圖、Facebook／Instagram 站內播放資訊（杜杜龍 2026-12-18）：背景抓，不讓新增變慢；沒抓成排程會補。
       if (id && ctx.defer) ctx.defer(fillLinkPreview(ctx.env, id).catch(() => undefined));
       return { id };

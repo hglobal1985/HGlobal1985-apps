@@ -366,6 +366,7 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
   const courseLink = `/course/${(await ctx.db.prepare("SELECT course_id FROM order_items WHERE order_id = ? LIMIT 1").bind(id).first<{ course_id: string }>())?.course_id ?? ""}`;
   const statements: D1PreparedStatement[] = [];
   const guard = "status = 'pending'";
+  const self = order.member_sub === s.sub; // 審核自己的報名：自己剛按的，不再發通知給自己（杜杜龍 2026-12-22）
   if (action === "paid" || action === "vip") {
     // 全站取消收費（杜杜龍 2026-12-13）：通過＝直接開通，不記收款。舊畫面送 paid 也當作通過。
     const method = "free";
@@ -378,12 +379,12 @@ export async function reviewOrder(ctx: Ctx, id: string, body: Record<string, unk
       ctx.db
         .prepare("INSERT OR IGNORE INTO enrollments (member_sub, course_id, source_order_id) SELECT o.member_sub, i.course_id, o.id FROM orders o JOIN order_items i ON i.order_id = o.id WHERE o.id = ? AND o.status = 'opened'")
         .bind(id),
-      notify(ctx.db, { sub: order.member_sub }, "order", "報名審核通過，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, courseLink),
+      ...(self ? [] : [notify(ctx.db, { sub: order.member_sub }, "order", "報名審核通過，課程已開通", `審核人員：${by}${message ? `\n留言：${message}` : ""}`, courseLink)]),
     );
   } else {
     statements.push(
       ctx.db.prepare(`UPDATE orders SET status = 'rejected', deferred = 0, reject_reason = ?, reviewed_by_sub = ?, reviewed_at = ? WHERE id = ? AND ${guard}`).bind(reasonText, s.sub, now, id),
-      notify(ctx.db, { sub: order.member_sub }, "order", "報名已退回", `原因：${reasonText}\n審核人員：${by}`, courseLink),
+      ...(self ? [] : [notify(ctx.db, { sub: order.member_sub }, "order", "報名已退回", `原因：${reasonText}\n審核人員：${by}`, courseLink)]),
     );
   }
   statements.push(event(ctx.db, id, actor, action, { reason: code, message, note }), audit(ctx.db, s.sub, `order.${action}`, "order", id, code ?? ""));

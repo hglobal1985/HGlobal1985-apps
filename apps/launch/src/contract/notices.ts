@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "feedback" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -61,8 +61,6 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   brand_new: { label: "訂閱的品牌有新素材", desc: "你在檔案下載訂閱的品牌有新素材（同一個品牌一天併成一則；只通知你看得到的檔案；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
   // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
   invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, mail: "digest", bridge: "other" },
-  // 問題回報（杜杜龍 2026-12-15）：回報處理好時感謝回報人（附當時的頁面連結）；有新回報時通知超級管理員。
-  feedback: { label: "問題回報", desc: "你回報的問題已經處理好（給回報人）；有新的問題回報（給超級管理員）", group: "other", push: true, mail: "now", bridge: "other" },
   system: { label: "系統", desc: "其他系統通知", group: "other", push: true, mail: "digest", bridge: "other" },
   task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, mail: "now", bridge: "review" },
 };
@@ -82,6 +80,12 @@ export type Notice = { id: string; type: NoticeType; group: NoticeGroup; title: 
  * comments＝（總部）被檢舉待處理的留言數；recipes＝（總部）待審核的食譜投稿。中央申請（獎銜、中心、系統）由前端另外即時向中央讀取。
  */
 export type MyTasks = { reviews: Order[]; mine: Order[]; comments: number; recipes: { id: string; title: string; authorName: string }[] };
+
+/**
+ * 報名審核紀錄（杜杜龍 2026-12-22「所有審核紀錄都要保留在本畫面，照時間排序」）：聊天 › AI助理(報名與審核) 裡已處理的報名，照審核時間排。
+ * result＝approved 已通過／rejected 已退回／revoked 之後移除資格。
+ */
+export type ReviewLogItem = { id: string; name: string; titles: string[]; centerLabel: string; hglobal: boolean; result: "approved" | "rejected" | "revoked"; reason: string; byName: string; at: string };
 
 /** 發送紀錄（取代「已送出〇〇通知」的回報通知）：誰在什麼時候通知了多少人。 */
 /** merged＝6 小時內又合併了幾次（0＝只有一次）。 */

@@ -1,7 +1,7 @@
 import { router, type Href } from "expo-router";
 import { Fragment, useEffect, useRef, useState, type ElementRef, type ReactNode } from "react";
 import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { api, isCommentNotice, type HomeworkNotices, type Notice } from "@/api/client";
+import { api, isCommentNotice, type HomeworkNotices, type Notice, type ReviewLogItem } from "@/api/client";
 import { noticeTarget } from "@/features/format";
 import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
 import { useMyTasks } from "@/features/notices/task-list";
@@ -25,7 +25,7 @@ import { countWord, DateJumpSheet, FindBar, Hl, useLocalFind, useRowScroll } fro
  * - 不再有「點開看詳細」的面板：內容直接完整顯示在泡泡裡；有對應頁面的通知，泡泡最後一行是「前往查看」，點泡泡直接過去。
  * - 不再分「全部／報名／課程／成就／其他／審核」：全部混在一起。打開這一頁＝全部已讀（和聊天室一樣）。
  * - 不分「待處理／已處理」（杜杜龍 2026-12-19）：中央申請（獎銜、教育中心）待審核的照申請時間、已處理的照處理時間，和其他通知一起照時間排（useCentralChatItems）；
- *   待辦（報名審核、我的報名、留言檢舉、食譜投稿）也是同一種泡泡（task-bubbles.tsx），照時間排進對話，處理完自動消失；不再用另一種卡片樣式。
+ *   待辦（報名審核、我的報名、留言檢舉、食譜投稿）也是同一種泡泡（task-bubbles.tsx），照時間排進對話；報名審核處理完變成紀錄泡泡、照審核時間留著（杜杜龍 2026-12-22），其他處理完自動消失；不再用另一種卡片樣式。
  * - 系統不能回覆，所以下方沒有輸入列。
  * - 「留言」分類（kind="comment"，杜杜龍 2026-12-18）用同一個畫面：只集中顯示留言類的通知（有人回覆、@ 標記、在你的檔案留言…），
  *   這幾種不會在「系統」分類重複出現；一樣不能回覆、打開＝已讀。待辦與審核紀錄只在「系統」。
@@ -47,11 +47,13 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   // 中央申請（待審核＋已處理）和其他通知一起照時間排，不分「待處理／已處理」（杜杜龍 2026-12-19）。
   const cr = useCentralChatItems(sys ? central.data : null, () => (central.reload(), invalidate()), fs);
   // 待辦（報名審核、我的報名、留言檢舉、食譜投稿）也做成和中央申請一樣的泡泡，照時間排進對話（杜杜龍 2026-12-19「對話介面要一致」），處理完自動消失。
-  const tk = useTaskChatItems(sys ? tasks.data : null, () => (tasks.reload(), invalidate()), fs);
+  // 處理過的報名留著當紀錄（杜杜龍 2026-12-22）：/my/review-log。
+  const log = useApi<ReviewLogItem[]>(sys ? "/my/review-log" : null);
+  const tk = useTaskChatItems(sys ? tasks.data : null, log.data, () => (tasks.reload(), log.reload(), invalidate()), fs);
   // 即時同步（杜杜龍 2026-12-19：超級管理員按了通過，秘書畫面也要自動變成已通過，不用手動重新整理）：
   // 開著「系統」這一頁時每 8 秒更新一次中央申請、已處理紀錄、待辦（切到別頁、手機關螢幕就停）；伺服器發現審核紀錄有變動就不用舊快取。
-  const live = useRef({ central, tasks, cr });
-  live.current = { central, tasks, cr };
+  const live = useRef({ central, tasks, cr, log });
+  live.current = { central, tasks, cr, log };
   useEffect(() => {
     if (!sys) return;
     const t = setInterval(() => {
@@ -60,6 +62,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
       l.central.reload();
       l.cr.reloadHistory();
       l.tasks.reload();
+      l.log.reload();
     }, 8_000);
     return () => clearInterval(t);
   }, [sys]);

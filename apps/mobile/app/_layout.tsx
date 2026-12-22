@@ -4,9 +4,6 @@ import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要�
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
 import { NavTrailRecorder } from "@/lib/nav-trail";
-import { FeedbackButton } from "@/features/feedback/feedback-button";
-import { FeedbackFallback } from "@/features/feedback/feedback-fallback";
-import { PasskeyGate } from "@/features/login/passkey";
 import { InstallManifest } from "@/features/login/install-manifest";
 import "@/lib/global-scale"; // 全站字體、圖示、按鈕放大（平板 1.3、電腦 1.1，theme/ui-scale.ts）
 import "@/lib/install-app";
@@ -17,6 +14,7 @@ import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { installVisitTracking } from "@/lib/usage";
+import { DeviceReport } from "@/lib/device-report";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, Text, View } from "react-native";
@@ -55,6 +53,7 @@ import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
 import { PermHost } from "@/features/perm/perm-host";
 import { UploadStatusBar } from "@/features/upload/upload-status-bar";
 import { afterFirstFeed } from "@/lib/first-feed";
+import { IphoneTopInset, useStatusBarHeight } from "@/lib/iphone-top";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 
@@ -71,8 +70,6 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
       <Pressable accessibilityRole="button" onPress={() => (Platform.OS === "web" && typeof location !== "undefined" ? location.reload() : void retry())} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 12, backgroundColor: "#0C603C", alignItems: "center", justifyContent: "center" }}>
         <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>重新載入</Text>
       </Pressable>
-      {/* 頁面整個出錯時也能回報（杜杜龍 2026-12-15）。 */}
-      <FeedbackFallback error={error} />
     </View>
   );
 }
@@ -199,7 +196,7 @@ function AppStack() {
             <Stack.Screen name="admin/tr-edits" options={{ title: "逐字稿改錯字審核" }} />
             <Stack.Screen name="admin/chat-secretary" options={{ title: "聊天秘書" }} />
             <Stack.Screen name="admin/chat-amg-centers" options={{ title: "會後會優先的中心" }} />
-            <Stack.Screen name="chat/secretary" options={{ title: "秘書信箱", headerShown: false }} />
+            <Stack.Screen name="chat/secretary" options={{ title: "寰宇總部廣播系統", headerShown: false }} />
             <Stack.Screen name="chat/broadcast" options={{ title: "群發訊息" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
@@ -220,7 +217,6 @@ function AppStack() {
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
             <Stack.Screen name="admin/quotes" options={{ title: "編輯學習金句" }} />
             <Stack.Screen name="admin/comments" options={{ title: "留言檢舉" }} />
-            <Stack.Screen name="admin/feedback" options={{ title: "問題回報" }} />
             <Stack.Screen name="admin/mux-picker" options={{ title: "從 Mux 選擇影片" }} />
             <Stack.Screen name="auth/done" options={{ headerShown: false }} />
             <Stack.Screen name="auth/google" options={{ headerShown: false }} />
@@ -251,12 +247,12 @@ function TopBannerArea({ banners, children }: { banners: ReactNode; children: Re
 }
 
 function StatusBarCover() {
-  const insets = useSafeAreaInsets();
+  const h = useStatusBarHeight();
   const { c } = useTheme();
   const { large } = useLayout();
-  if (Platform.OS !== "web" || insets.top <= 0) return null;
+  if (Platform.OS !== "web" || h <= 0) return null;
   // 平板（杜杜龍 2026-11-20）：狀態列底下用頁面底色，不要一塊深綠壓在工具列上方。
-  return <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: insets.top, backgroundColor: large ? c.background : "#2F5D3A", zIndex: 1000 }} />;
+  return <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height: h, backgroundColor: large ? c.background : "#2F5D3A", zIndex: 1000 }} />;
 }
 
 /** 閒置時預先載入底部五個分頁的程式檔（不切換畫面、不抓資料）。 */
@@ -287,8 +283,6 @@ function warmTabChunks(): () => void {
 
 export default function RootLayout() {
   const { scheme, c } = useTheme();
-  // App 已經畫出來：告訴網頁外框的備用回報鈕不用出現（伺服器 og.ts 的 RESCUE_SCRIPT，杜杜龍 2026-12-15）。
-  useEffect(() => void (typeof window !== "undefined" && ((window as unknown as { __hgAppReady?: boolean }).__hgAppReady = true)), []);
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
   useEffect(() => installNoAutofill(), []); // 鍵盤上方不跳密碼／信用卡／地址自動填入（杜杜龍 2026-12-15）
@@ -309,6 +303,8 @@ export default function RootLayout() {
   };
   return (
     <SafeAreaProvider>
+      {/* iPhone 上方多留一點，工具列按鈕才好按（杜杜龍 2026-12-22）。 */}
+      <IphoneTopInset>
       <AppGate>
       <SessionProvider>
         <UiConfigProvider>
@@ -335,11 +331,10 @@ export default function RootLayout() {
           {/* 全站上傳狀態列：上方工具列正下方、每一頁都看得到，離開聊天室也繼續傳（杜杜龍 2026-12-18）。 */}
           <UploadStatusBar />
           {/* 教材檔案（PPT、PDF…）站內檢視視窗，全站只有一個（杜杜龍 2026-12-18）。 */}
-          {/* 問題回報：每一頁左下角的小圓鈕（功能開關 feedback_report，杜杜龍 2026-12-15）。 */}
-          <FeedbackButton />
-          {/* 同一部裝置只登入一次（串接指令 2026-12-15.4）：登入後強制建立快速登入、加入主畫面的 App 帶著登入過去。 */}
-          <PasskeyGate />
+          {/* 同一部裝置只登入一次（串接指令 2026-12-15.4）：加入主畫面的 App 帶著登入過去。 */}
           <InstallManifest />
+          {/* 會員裝置登記（杜杜龍 2026-12-22）：背景記下瀏覽器與手機型號，排除程式問題用。 */}
+          <DeviceReport />
           </View>
           </TopBannerArea>
           <UpdateNotice />
@@ -363,6 +358,7 @@ export default function RootLayout() {
         </UiConfigProvider>
       </SessionProvider>
       </AppGate>
+      </IphoneTopInset>
     </SafeAreaProvider>
   );
 }

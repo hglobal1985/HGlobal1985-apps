@@ -52,7 +52,6 @@ const run = async (name, refreshStatus, refreshBody, meOk, expectLoggedIn) => {
   await ctx.route("https://id.hglobal1985.com/**", (r) => {
     const u = r.request().url();
     if (u.includes("/v1/auth/refresh")) return r.fulfill({ status: refreshStatus, contentType: "application/json", body: JSON.stringify(refreshBody) });
-    if (u.includes("/v1/me/passkeys")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ has_passkey: true, passkeys: [] }) });
     if (u.includes("/config")) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "active", min_version: "0.0.0", config: {} }) });
     return r.fulfill({ status: 503, contentType: "application/json", body: "{}" });
   });

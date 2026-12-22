@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
-import { api, CHAT_SECRETARY_NAME, type ChatConv, type ChatHome } from "@/api/client";
+import { api, CHAT_SECRETARY_BOX_NAME, CHAT_SECRETARY_NAME, type ChatConv, type ChatHome } from "@/api/client";
 import { ConvRow } from "@/features/chat/chat-home";
 import { FindHeader } from "@/features/chat/chat-find";
 import { HomeFindResults } from "@/features/chat/chat-home-find";
@@ -66,7 +66,7 @@ export default function ChatSecretaryBox() {
   const top = finding ? (
     <FindHeader value={fq} onChange={setFq} onBack={() => (setFinding(false), setFq(""))} placeholder="名字或訊息" />
   ) : (
-    <ChatTopBar current={null} onTab={(t) => backToChatHome(0, t)} onSearch={() => setFinding(true)} title={<TopTitle name="秘書信箱" onBack={() => backToChatHome(0)} />} />
+    <ChatTopBar current={null} onTab={(t) => backToChatHome(0, t)} onSearch={() => setFinding(true)} title={<TopTitle name={CHAT_SECRETARY_BOX_NAME} onBack={() => backToChatHome(0)} />} />
   );
   // 搜尋（杜杜龍 2026-12-22）：向伺服器找全部會員與所有寫給總部的訊息，不是只找畫面上已經載入的那幾位。
   if (finding && fq.trim())

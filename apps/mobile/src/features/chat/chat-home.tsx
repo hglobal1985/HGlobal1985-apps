@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset } from "@/lib/home-reset";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
-import { api, CHAT_PIN_MAX, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
+import { api, CHAT_PIN_MAX, CHAT_SECRETARY_BOX_NAME, CHAT_REL, CHAT_TAG_TABS, type ChatTagTab, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useSession } from "@/state/session";
 import { useCommentUnread, useSystemUnread } from "@/state/unread";
@@ -204,6 +204,7 @@ export function ChatHome() {
   // AI助理(LINE)：這次打開過就先把紅色泡泡歸零（下面 unreadOf 用）。一定要放在「沒登入就提早 return」之前：
   // hook 放在提早 return 後面，登入／登出的瞬間 hook 數量會變，整頁閃「這個畫面暫時出了點問題」（杜杜龍 2026-12-21 回報）。
   const lineSeen = useRef(false);
+  const tagRef = useRef({ busy: false });
   // 訪客（杜杜龍 2026-12-21）：照樣顯示聊天頁原本的樣子（上方工具列、分類、留言／系統／LINE助理三列），
   // 最上面放全站同一顆登入鈕（LoginPrompt，和首頁、課程、搜尋一樣）；點任何一處都先去登入。
   if (!member) {
@@ -272,6 +273,27 @@ export function ChatHome() {
       flashText((e as Error).message);
     }
   };
+  // 長按名單：加到（或移出）好友／中心／上線／下線（杜杜龍 2026-12-22）。按了就生效，面板留著可以一次勾好幾個。
+  const tagging = tagRef.current;
+  const setTag = async (v: ChatConv, t: ChatTagTab, on: boolean) => {
+    const bit = CHAT_REL[t];
+    const put = (p: ChatPerson): ChatPerson => ({ ...p, rel: on ? p.rel | bit : p.rel & ~bit, tag: on ? (p.tag ?? 0) | bit : (p.tag ?? 0) & ~bit });
+    const show = (x: "filter" | ChatConv | null, f: (p: ChatPerson) => ChatPerson) => (x && x !== "filter" && x.peer.sub === v.peer.sub ? { ...x, peer: f(x.peer) } : x);
+    if (tagging.busy) return;
+    tagging.busy = true;
+    setMenu((x) => show(x, put));
+    try {
+      await api("POST", "/chat/tag", { sub: v.peer.sub, tab: t, on });
+      setMore((old) => old.map((x) => (x.peer.sub === v.peer.sub ? { ...x, peer: put(x.peer) } : x)));
+      void load();
+      if (listTab) void api<ChatFriends>("GET", "/chat/friends").then(setPeople).catch(() => undefined);
+    } catch (e) {
+      setMenu((x) => show(x, () => v.peer));
+      flashText((e as Error).message);
+    } finally {
+      tagging.busy = false;
+    }
+  };
   const top = (
     <ChatTopBar
       current={tab}
@@ -304,6 +326,25 @@ export function ChatHome() {
       ) : menu ? (
         <BottomSheet onClose={() => setMenu(null)}>
           <SheetRow title={menu.pinned ? "取消釘選" : `釘選在最上面（最多 ${CHAT_PIN_MAX} 個）`} chevron={false} leading={<MaterialCommunityIcons name="pin-outline" size={22} color={c.text} />} onPress={() => void pin(menu)} />
+          <AppText variant="callout" tone="muted" style={{ paddingTop: space.md, paddingBottom: space.xs }}>把「{menu.peer.name}」加到分類（只有你看得到）</AppText>
+          {CHAT_TAG_TABS.map((t) => {
+            const mine = !!((menu.peer.tag ?? 0) & CHAT_REL[t]);
+            // 「好友」分類＝所有有關係的人：只要已經在中心／上線／下線任何一個，就一定也在好友裡。
+            const has = t === "friend" ? menu.peer.rel !== 0 : !!(menu.peer.rel & CHAT_REL[t]);
+            const locked = has && (!mine || (t === "friend" && (menu.peer.rel & ~CHAT_REL.friend) !== 0));
+            return (
+              <SheetRow
+                key={t}
+                title={CHAT_TAB_LABEL[t]}
+                subtitle={locked ? (t !== "friend" ? "系統自動分類，不能移出" : menu.peer.rel & ~CHAT_REL.friend ? "在其他分類裡的人都會列在好友" : "已經是好友") : has ? "你自己加的，再按一次移出" : undefined}
+                accessibilityLabel={`${CHAT_TAB_LABEL[t]}${has ? "，已加入" : ""}`}
+                chevron={false}
+                disabled={locked}
+                right={<Icon name={has ? "checkmark-circle" : "ellipse-outline"} size={26} color={has ? CHAT_COLOR.green : c.textMuted} />}
+                onPress={() => void setTag(menu, t, !has)}
+              />
+            );
+          })}
         </BottomSheet>
       ) : null}
     </>
@@ -332,7 +373,7 @@ export function ChatHome() {
           <>
             {/* 「全部」最上面固定是寰宇總部祕書（不能取消）；我就是秘書時多一列「秘書信箱」；總部傳給我本人的訊息照樣在「寰宇總部」那一列（杜杜龍 2026-12-22）。 */}
             {home.secretary ? <ConvRow v={home.secretary} onOpen={() => void openSecretary(home.secretary!)} /> : null}
-            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: "秘書信箱", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
+            {home.box ? <ConvRow v={{ id: 0, peer: { sub: CHAT_SECRETARY, name: CHAT_SECRETARY_BOX_NAME, avatarUrl: null, center: "", rankLabel: "", rel: 0 }, lastAt: "", lastText: "你是目前的秘書，會員寫給秘書的訊息都在這裡", lastMine: false, unread: home.box.unread, pinned: true }} onOpen={() => router.push("/chat/secretary" as never)} /> : null}
             {/* 「全部」＝真的全部（杜杜龍 2026-12-18）：留言、系統、LINE助理三個分類也像三個人一樣列在這裡（專屬人像頭像），點了直接切到那個分類。 */}
             {tab === "all"
               ? ROLE_ROWS.filter((r) => byTime || (filter === "unread" ? unreadOf(r.tab) > 0 : unreadOf(r.tab) === 0)).map((r) => (

@@ -38,6 +38,7 @@ function fakeCentral(url: string, init?: RequestInit): Promise<Response> {
     if (sub === "m_pres") return ok({ member_id: sub, roles: [{ role: "president" }, { role: "reviewer" }], hglobal_verified: true, center: { key: "台北中心", label: "台北中心" } });
     if (sub === "m_sec") return ok({ member_id: sub, roles: [{ role: "secretary" }], hglobal_verified: true, center: null });
     if (sub === "m_bob") return ok({ member_id: sub, roles: [{ role: "super_admin" }], hglobal_verified: true, center: null });
+    if (sub === "m_rev") return ok({ member_id: sub, roles: [{ role: "reviewer" }], hglobal_verified: true, center: { key: "台北中心", label: "台北中心" } });
     if (sub === "m_alice") return ok({ member_id: sub, roles: [], hglobal_verified: true, center: { key: "台北中心", label: "台北中心" } });
     return ok({ member_id: sub, roles: [], hglobal_verified: false, center: null });
   }
@@ -176,6 +177,23 @@ test("LEARN_ADMIN_SUBS 指定的會員也是管理員；其他人不是", async 
   assert.equal(carol.data.member.role, "admin");
   const erin = await call<{ member: Member }>("GET", "/me", { token: token({ sub: "m_erin" }) });
   assert.equal(erin.data.member.role, "student");
+});
+
+test("審核自己的報名：秘書、中心審核員都可以；審核員只多了自己這一筆，一般會員不行（杜杜龍 2026-12-22）", async () => {
+  const call = setup();
+  const [alice, rev, sec] = [token(), token({ sub: "m_rev" }), token({ sub: "m_sec" })];
+  const order = async (t: string) => (await call<Order[]>("POST", "/orders", { token: t, body: { courseIds: ["share"] } })).data[0]!;
+  const tasks = async (t: string) => (await call<{ reviews: Order[]; mine: Order[] }>("GET", "/my/tasks", { token: t })).data;
+  const approve = async (t: string, id: string) => (await call("POST", `/admin/orders/${id}/review`, { token: t, body: { action: "paid" } })).status;
+  const [oa, or, os] = [await order(alice), await order(rev), await order(sec)];
+  const tr = await tasks(rev);
+  assert.deepEqual([tr.reviews.map((o) => o.id), tr.mine.length], [[or.id], 0]);
+  assert.equal((await tasks(alice)).mine[0]!.id, oa.id);
+  assert.equal(await approve(alice, oa.id), 404, "一般會員不能審自己");
+  assert.equal(await approve(rev, oa.id), 404, "審核員這項權限只限自己的報名");
+  assert.equal(await approve(rev, or.id), 200);
+  assert.ok((await tasks(sec)).reviews.some((o) => o.id === os.id));
+  assert.equal(await approve(sec, os.id), 200);
 });
 
 test("中央職務與中心：秘書是管理員；會長只看得到自己中心的報名，並出現在會長的待辦", async () => {

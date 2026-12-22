@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_SECRETARY, CHAT_SECRETARY_NAME } from "../src/contract/chat.ts";
-import { addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
+import { setChatTag, addFriendByCode, addFriendBySub, chatFriends, isFriend, chatHome, chatRoom, chatUnreadTotal, clearChatMemo, openConv, pinConv, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { chatLinkOg, setChatLinkFetch } from "../src/core/chat-link.ts";
 import { createTestDb, testRoom } from "./sqlite-d1.ts";
 
@@ -303,4 +303,26 @@ test("刪除訊息：整筆刪掉不留痕跡、只能刪自己的、清單預�
   assert.equal(row.lastText, "第一則", "清單預覽改成剩下的最後一則");
   const m4 = (await sendMsg(db, a, conv, { body: "新的" })).msg;
   assert.ok(m4.seq > m3.seq, "新訊息編號不會和刪掉的重複");
+});
+
+test("名單長按歸類：只影響自己看到的分類；系統算出來的不算自己加的；不會變成可以跟陌生人聊", async () => {
+  const [a, b, x] = [who("a", "c1"), who("b", "c1"), who("x", "c9")];
+  const db = await setup(a, b, x);
+  const id = await openConv(db, a, "b");
+  await sendMsg(db, a, id, { body: "嗨" });
+  assert.equal((await chatHome(db, a, "up", "time", "")).convs.length, 0);
+  await setChatTag(db, a, "b", "up", true);
+  await setChatTag(db, a, "b", "center", true); // 本來就同中心
+  const up = await chatHome(db, a, "up", "time", "");
+  assert.deepEqual(up.convs.map((v) => [v.peer.sub, v.peer.tag]), [["b", 4]], "同中心是系統算的，不列在自己加的");
+  assert.deepEqual((await chatFriends(db, a, "")).up.map((p) => p.sub), ["b"]);
+  assert.equal((await chatHome(db, b, "down", "time", "")).convs.length, 0, "對方那邊不變");
+  await setChatTag(db, a, "b", "up", false);
+  assert.equal((await chatHome(db, a, "up", "time", "")).convs.length, 0);
+  // 沒聊過、沒關係的人：歸類了會列在名單，但不能因此直接聊天
+  await setChatTag(db, a, "x", "friend", true);
+  assert.deepEqual((await chatFriends(db, a, "")).friends.map((p) => p.sub).sort(), ["b", "x"]);
+  await assert.rejects(openConv(db, a, "x"), /要先加好友/);
+  await assert.rejects(setChatTag(db, a, CHAT_SECRETARY, "up", true));
+  await assert.rejects(setChatTag(db, a, "b", "amg", true));
 });

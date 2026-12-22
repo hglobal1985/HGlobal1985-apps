@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
-import { api, cleanLockerRule, LOCKER_LEVEL_EMOJI, LOCKER_PRESET_EMOJI, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerFolder, type LockerInfo, type LockerLevel, type LockerRule } from "@/api/client";
+import { api, cleanLockerRule, LOCKER_LEVEL_EMOJI, LOCKER_PRESET_EMOJI, LOCKER_FOLDER_NAME_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVEL_LABEL, LOCKER_LEVELS, LOCKER_NAME, type LockerDefaultKind, type LockerFolder, type LockerInfo, type LockerLevel, type LockerRule } from "@/api/client";
 import { CustomRuleFields } from "./custom-level-sheet";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { shareLink } from "@/lib/share";
@@ -8,7 +8,7 @@ import { useApi } from "@/state/session";
 import { lockerTerms } from "./locker-terms";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
-import { AppText, Button, Field, Icon, type IconName, LoadingLadybug, NoticeBox, SheetRow, ShareIcon } from "@/ui";
+import { AppText, Button, Field, Fold, Icon, type IconName, LoadingLadybug, NoticeBox, SheetRow, ShareIcon } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { levelBonusRows, LockerForever, lockerGbText, QuotaTable, useLockerQuota } from "./locker-quota";
@@ -107,8 +107,8 @@ const onlyFlag = (r: LockerRule | null, k: "sameCenter" | "sameAmg") => !!r && !
  * 第二排＝App 多的（相同中心、相同會後會小組、自訂；「寰宇白金以上」照舊只有已經是白金以上時才顯示）。
  * 相同中心／相同會後會小組＝存成「自訂」條件（按了就生效）；「自訂」在同一個面板下方原地展開輸入，不另開新面板。
  */
-export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {
-  const [cur, setCur] = useState<LockerRule | null>(null);
+export function LevelSheet({ name, level, folder, title, ruleFrom, rule: given, hint, ask, onPick, onClose }: { name?: string; level?: LockerLevel; folder?: boolean; /** 自訂標題（上傳前用）。 */ title?: string; /** 目前的自訂條件（已經知道時直接給，不必再讀）。 */ rule?: LockerRule; /** 最下面的說明（沒給＝寫預設是什麼）。 */ hint?: string; /** 「每次都問我」方塊（儲存櫃設定用）。 */ ask?: { on: boolean; press: () => void }; /** 目前是「自訂」時去哪裡讀已存的條件（"item=編號"／"folder=編號"）。 */ ruleFrom?: string; onPick: (l: LockerLevel, rule?: LockerRule) => void; onClose: () => void }) {
+  const [cur, setCur] = useState<LockerRule | null>(given ?? null);
   const [draft, setDraft] = useState<LockerRule | null>(null);
   const [loading, setLoading] = useState(level === "custom" && !!ruleFrom);
   useEffect(() => {
@@ -132,6 +132,7 @@ export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClo
     { key: "custom", emoji: LOCKER_LEVEL_EMOJI.custom, title: LEVEL_TITLE("custom"), on: draft !== null || customOn, press: () => setDraft(draft ?? (customOn && cur ? cur : {})) },
     // 「寰宇白金以上」是寰宇創辦人王儷凱專屬（杜杜龍 2026-12-16）：一般會員不列出；已經是白金以上的檔案才顯示，讓他看得到目前的設定。
     ...(level === "platinum" ? [tile("platinum")] : []),
+    ...(ask ? [{ key: "ask", emoji: "💬", title: "每次都問我", on: draft === null && ask.on, press: ask.press }] : []),
   ];
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(customOn && cur ? cur : {});
   return (
@@ -140,7 +141,7 @@ export function LevelSheet({ name, level, folder, title, ruleFrom, onPick, onClo
       <View style={{ flexDirection: "row", gap: space.xs }}>{row1.map((t) => <LevelTile key={t.key} t={t} />)}</View>
       <View style={{ flexDirection: "row", gap: space.xs }}>{row2.map((t) => <LevelTile key={t.key} t={t} />)}</View>
       {loading ? <LoadingLadybug /> : null}
-      {draft !== null ? <CustomRuleFields rule={draft} onChange={setDraft} /> : <AppText variant="caption" tone="muted">{`預設：${LEVEL_TITLE(LOCKER_LEVEL_DEFAULT)}。按一下就生效。`}</AppText>}
+      {draft !== null ? <CustomRuleFields rule={draft} onChange={setDraft} /> : <AppText variant="caption" tone="muted">{hint ?? `預設：${LEVEL_TITLE(LOCKER_LEVEL_DEFAULT)}。按一下就生效。`}</AppText>}
     </EditSheet>
   );
 }
@@ -203,8 +204,35 @@ export function MoveSheet({ owner, current, onClose, onPick }: { owner: string; 
   );
 }
 
+/** 儲存櫃設定的「新檔案預設誰看得到」（杜杜龍 2026-12-22）：LINE 傳來的、手動上傳的各一列。 */
+export const DEFAULT_KIND_TITLE: Record<LockerDefaultKind, string> = { line: "LINE 傳來的檔案", upload: "手動上傳的檔案" };
+function defaultLook(locker: LockerInfo, k: LockerDefaultKind): { emoji: string; title: string } {
+  const d = locker.defaults?.[k];
+  if (locker.fixedLevel) return { emoji: LOCKER_LEVEL_EMOJI[locker.fixedLevel], title: LEVEL_TITLE(locker.fixedLevel) };
+  if (!d) return k === "upload" ? { emoji: "💬", title: "每次都問我" } : { emoji: LOCKER_LEVEL_EMOJI[LOCKER_LEVEL_DEFAULT], title: LEVEL_TITLE(LOCKER_LEVEL_DEFAULT) };
+  if (d.level === "custom" && onlyFlag(d.rule ?? null, "sameCenter")) return { emoji: LOCKER_PRESET_EMOJI.sameCenter, title: "相同中心" };
+  if (d.level === "custom" && onlyFlag(d.rule ?? null, "sameAmg")) return { emoji: LOCKER_PRESET_EMOJI.sameAmg, title: "相同會後會小組" };
+  return { emoji: LOCKER_LEVEL_EMOJI[d.level], title: LEVEL_TITLE(d.level) };
+}
+/** 選預設權限：用同一個「誰看得到」面板；手動上傳多一個「每次都問我」。 */
+export function LockerDefaultSheet({ locker, kind, onClose, onSaved }: { locker: LockerInfo; kind: LockerDefaultKind; onClose: () => void; onSaved: () => void }) {
+  const d = locker.defaults?.[kind];
+  const save = (level: LockerLevel | null, rule?: LockerRule) => void api("PUT", "/locker/defaults", { owner: locker.ownerSub, kind, level, rule }).then(() => (flashText("已儲存"), onSaved()), (e: Error) => flashText(e.message));
+  return (
+    <LevelSheet
+      title={`${DEFAULT_KIND_TITLE[kind]}，預設誰看得到？`}
+      level={d?.level ?? (kind === "line" ? LOCKER_LEVEL_DEFAULT : undefined)}
+      rule={d?.rule}
+      hint={kind === "line" ? "之後從 LINE 傳來的檔案，存好就是這個權限。按一下就生效。" : "選好以後，上傳檔案、新增連結就直接用這個權限，不再每次問。按一下就生效。"}
+      ask={kind === "upload" ? { on: !d, press: () => (onClose(), d && save(null)) } : undefined}
+      onClose={onClose}
+      onPick={(l, rule) => save(l, rule)}
+    />
+  );
+}
+
 /** 儲存櫃設定選單（主人／超級管理員）：網址名稱、分享儲存櫃。 */
-export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; /** 可以上傳／整理（看得到已用容量）。 */ canEdit?: boolean; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "url") => void }) {
+export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind, onClose, onPick }: { lines?: string[]; onUnbind?: () => void; /** 可以上傳／整理（看得到已用容量）。 */ canEdit?: boolean; locker: LockerInfo; /** 這個儲存櫃的美化網址路徑（算不出來為 null）。 */ path: string | null; /** true＝網址是會員編號網址（固定，不能自訂）。 */ byCode?: boolean; onClose: () => void; onPick: (what: "url" | LockerDefaultKind) => void }) {
   const { c } = useTheme();
   // 原本標題旁驚嘆號的「使用規則」搬進這裡（杜杜龍 2026-12-16）：預設收起，點一下在面板裡展開。
   const [rules, setRules] = useState(false);
@@ -225,6 +253,21 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
           </AppText>
         ) : null}
         <LockerQuotaInfo locker={locker} mine={!!canEdit} />
+        {canEdit ? (
+          <>
+            {group("新檔案預設誰看得到（只影響之後的新檔案）")}
+            {LOCKER_DEFAULT_KINDS.map((k) => (
+              <SheetRow
+                key={k}
+                leading={<AppText style={{ fontSize: 22, lineHeight: 28 }}>{defaultLook(locker, k).emoji}</AppText>}
+                title={`${DEFAULT_KIND_TITLE[k]}：${defaultLook(locker, k).title}`}
+                subtitle={locker.fixedLevel ? "寰宇創辦人固定這個權限，不能改" : k === "line" ? "存好後仍可在 LINE 卡片上改" : locker.defaults?.upload ? "上傳、新增連結直接用這個，不再問" : "每次上傳、新增連結時先問"}
+                disabled={!manage || !!locker.fixedLevel}
+                onPress={() => onPick(k)}
+              />
+            ))}
+          </>
+        ) : null}
         {group("管理")}
         <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title={byCode ? "儲存櫃網址（固定用會員編號）" : "網址名稱"} subtitle={path ? `learn.hglobal1985.com${decodeURI(lockerPathUrl(path, byCode))}` : "目前沒有可以自訂的網址"} disabled={!manage || !path || byCode} onPress={() => onPick("url")} />
         <SheetRow leading={<ShareIcon size={22} color={c.accent} />} title="分享這個儲存櫃" subtitle="每個檔案照自己的「誰看得到」顯示" chevron={false} onPress={share} />
@@ -247,18 +290,20 @@ function LockerQuotaInfo({ locker, mine }: { locker: LockerInfo; mine: boolean }
   const { config } = useUiConfig();
   const { ranges } = useLockerQuota();
   const p = locker.quotaParts;
-  const head = (t: string) => <AppText variant="callout" style={{ fontWeight: "800", marginTop: space.xs }}>{t}</AppText>;
   const bonus = levelBonusRows(config.app.lockerLevelBonus ?? []);
   return (
     <View style={{ gap: space.xs }}>
       {mine && p && p.baseGb > 0 ? (
         <NoticeBox text={`這個儲存櫃的容量：獎銜 ${sizeLabel(p.baseGb)} ＋ 年資第 ${p.level} 級累計獎勵 ${sizeLabel(p.bonusGb)} ＝ ${sizeLabel(Math.round((p.baseGb + p.bonusGb) * 1024) / 1024)}`} />
       ) : null}
-      {head("各獎銜的儲存櫃容量")}
-      {ranges.length ? <QuotaTable rows={ranges.map((r) => ({ label: r.label, value: lockerGbText(r.gb) }))} /> : <AppText tone="muted">讀取中…</AppText>}
-      {head("年資等級的雲端容量獎勵")}
-      <AppText variant="caption" tone="muted">首次達到該等級就加上這些容量，一級一級累加（年資等級＝頭像右下角的數字）；不限容量的獎銜不另外加。</AppText>
-      {bonus.length ? <QuotaTable rows={bonus} /> : <AppText tone="muted">目前沒有年資獎勵</AppText>}
+      {/* 兩張容量表預設收起，點標題列才展開（杜杜龍 2026-12-22）。 */}
+      <Fold title="各獎銜的儲存櫃容量">
+        {ranges.length ? <QuotaTable rows={ranges.map((r) => ({ label: r.label, value: lockerGbText(r.gb) }))} /> : <AppText tone="muted">讀取中…</AppText>}
+      </Fold>
+      <Fold title="年資等級的雲端容量獎勵">
+        <AppText variant="caption" tone="muted">首次達到該等級就加上這些容量，一級一級累加（年資等級＝頭像右下角的數字）；不限容量的獎銜不另外加。</AppText>
+        {bonus.length ? <QuotaTable rows={bonus} /> : <AppText tone="muted">目前沒有年資獎勵</AppText>}
+      </Fold>
     </View>
   );
 }

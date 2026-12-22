@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef } from "react";
+import { createElement, useEffect, useRef, useState } from "react";
 import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 
 /**
@@ -11,7 +11,19 @@ import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
  * 秒開（杜杜龍 2026-12-22：以前滑到下一支要等約 3 秒）：畫面上這支的下一、下兩支先「預熱」——
  *   YouTube 先建好播放器、靜音自動播一下就暫停在起點（影片已經緩衝）；Mux 先載入播放清單、緩衝到起點不播。
  *   滑到它（active）時只要按播放，幾乎立刻開始。還沒真的開始播之前播放器是透明的，看得到下面的封面＋瓢蟲動畫，不會黑畫面。
+ * 卡住自動救（杜杜龍 2026-12-22：iPhone 主畫面 App 滑到第二、三支就一直轉瓢蟲）：
+ *   iPhone 不准「內嵌的 YouTube」有聲自動播放，就算使用者已經點過我們的畫面也一樣（點擊不會傳進內嵌播放器）。
+ *   以前滑到下一支是「先開聲音再播」，iPhone 直接不播、也不回報，畫面就永遠停在瓢蟲。改成 iPhone 一律先靜音播、動了才開聲音；開聲音被系統停掉就改回靜音繼續播。
+ *   外層 ReelVideo 另有看門狗：畫面上這支 STALL_MS 都沒有前進就重建播放器，重建 REBUILD_MAX 次還不動就通知外面（onStuck，顯示「點一下重新播放」）並送一筆錯誤紀錄。
  */
+const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+const STALL_MS = 9000;
+const REBUILD_MAX = 2;
+/** 先把 Mux 播放程式抓下來（瀏覽器會記住，真的要播時不用再等）。 */
+export function warmMux(): void {
+  void import("hls.js").catch(() => undefined);
+}
+
 type Props = {
   kind: "youtube" | "mux";
   videoId?: string | null;
@@ -38,9 +50,59 @@ type Props = {
   paused?: boolean;
   /** 這一段播完（畫面上這支）：外面自動滑到下一支；外面沒滑走（留言面板開著、拖曳時間軸中）就從頭再播。 */
   onEnded?: () => void;
+  /** 重建好幾次還是播不出來（true）；又動起來了（false）。 */
+  onStuck?: (stuck: boolean) => void;
 };
 
+function reportStuck(p: Props) {
+  try {
+    const what = p.kind === "youtube" ? `YouTube ${p.videoId}` : "Mux";
+    const body = JSON.stringify({ kind: "reel_stuck", message: `短影音重建 ${REBUILD_MAX} 次仍播不出來：${what}＠${p.start}`, page: location.pathname, platform: "web", ua: navigator.userAgent.slice(0, 200), extra: `${p.muted ? "靜音" : "有聲"}｜${window.matchMedia?.("(display-mode: standalone)").matches ? "主畫面 App" : "瀏覽器"}｜${navigator.onLine ? "有網路" : "沒網路"}` });
+    navigator.sendBeacon?.("/api/v2/client-errors", new Blob([body], { type: "application/json" }));
+  } catch {
+    /* 回報不了就算了 */
+  }
+}
+
+/** 播放器＋看門狗：畫面上這支太久沒有前進就重建。 */
 export function ReelVideo(p: Props) {
+  const [build, setBuild] = useState(0);
+  const last = useRef({ abs: -1, at: 0, tries: 0 });
+  const cur = useRef(p);
+  cur.current = p;
+  const watching = p.active && !p.paused;
+  useEffect(() => {
+    if (!watching) return;
+    last.current = { abs: -1, at: Date.now(), tries: 0 };
+    const t = setInterval(() => {
+      const l = last.current;
+      if (document.hidden || !navigator.onLine) return void (l.at = Date.now()); // 切到背景、沒網路：不算卡住
+      if (Date.now() - l.at < STALL_MS || l.tries > REBUILD_MAX) return;
+      l.tries += 1;
+      l.at = Date.now();
+      if (l.tries > REBUILD_MAX) {
+        cur.current.onStuck?.(true);
+        reportStuck(cur.current);
+      } else setBuild((n) => n + 1);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [watching]);
+  const onProgress = (sec: number, len: number, abs: number) => {
+    const l = last.current;
+    if (Math.abs(abs - l.abs) > 0.05) {
+      if (l.abs >= 0) {
+        if (l.tries > REBUILD_MAX) p.onStuck?.(false);
+        l.tries = 0;
+      }
+      l.abs = abs;
+      l.at = Date.now();
+    }
+    p.onProgress?.(sec, len, abs);
+  };
+  return <Player key={build} {...p} onProgress={onProgress} />;
+}
+
+function Player(p: Props) {
   return p.kind === "youtube" && p.videoId ? <YouTubeClip {...p} videoId={p.videoId} /> : p.kind === "mux" && p.src ? <MuxClip {...p} src={p.src} /> : null;
 }
 
@@ -85,7 +147,20 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
     );
   /** 播放（離開短影音時一律不播）。 */
   const play = () => !pausedRef.current && send("playVideo");
-  const applyMute = () => (mutedRef.current || !activeRef.current ? send("mute") : (send("unMute"), send("setVolume", [100])));
+  /** 上一次真的打開聲音的時間（0＝目前靜音）：iPhone 不准時會在這之後馬上停住，用來分辨。 */
+  const soundAt = useRef(0);
+  /** 影片已經在動了（iPhone 要動了才能開聲音）。 */
+  const moving = useRef(false);
+  const applyMute = () => {
+    if (mutedRef.current || !activeRef.current || (IOS && !moving.current)) {
+      soundAt.current = 0;
+      send("mute");
+      return;
+    }
+    if (!soundAt.current) soundAt.current = Date.now();
+    send("unMute");
+    send("setVolume", [100]);
+  };
   useEffect(() => {
     mutedRef.current = muted;
     applyMute();
@@ -98,11 +173,12 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
   }, [seek?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     pausedRef.current = !!paused;
-    if (paused) send("pauseVideo");
+    if (paused) (send("pauseVideo"), (moving.current = false));
     else if (activeRef.current) (applyMute(), play());
   }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;
+    moving.current = false; // 剛滑到（或剛滑走）：iPhone 先靜音播，動了才開聲音
     if (active) {
       applyMute();
       play();
@@ -163,6 +239,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
           send("seekTo", [range.current[0], true]);
           return;
         }
+        moving.current = true;
         applyMute();
 
         cbs.current.onPlaying?.();
@@ -172,7 +249,11 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       if (state === 2 && activeRef.current && !pausedRef.current) {
         // 只有使用者還沒點過畫面（瀏覽器才會擋有聲播放）才改靜音；點過了就只是繼續播，不動聲音。
         const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
-        if (!mutedRef.current && ua && !ua.hasBeenActive) {
+        // iPhone 例外：點過我們的畫面也不算點過 YouTube；剛開聲音 3 秒內就被停住＝系統不准，改靜音播。
+        const iosBlocked = IOS && soundAt.current > 0 && Date.now() - soundAt.current < 3000;
+        if (!mutedRef.current && ((ua && !ua.hasBeenActive) || iosBlocked)) {
+          mutedRef.current = true;
+          soundAt.current = 0;
           cbs.current.onSoundBlocked?.();
           send("mute");
         }

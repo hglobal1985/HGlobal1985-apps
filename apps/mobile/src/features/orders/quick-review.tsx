@@ -45,10 +45,10 @@ export function ReasonSheet({ orderId, onClose, onDone }: { orderId: string; onC
 }
 
 /** 「通過」一鍵開通（待辦卡片、聊天泡泡、報名審核清單、報名名單共用）。 */
-export async function approveOrder(orderId: string, onDone: () => void, setBusy: (b: boolean) => void): Promise<void> {
-  if (!(await confirmSheet({ title: "通過這筆報名", message: "通過後課程立即開通，並通知學員。", confirmLabel: "通過", cancelLabel: "先不要" }))) return;
+export async function approveOrder(orderId: string, onDone: () => void, setBusy: (b: boolean) => void, /** 審核自己的報名：不提「通知學員」。 */ own = false): Promise<void> {
+  if (!(await confirmSheet({ title: "通過這筆報名", message: own ? "通過後課程立即開通。" : "通過後課程立即開通，並通知學員。", confirmLabel: "通過", cancelLabel: "先不要" }))) return;
   setBusy(true);
-  const e = await review(orderId, { action: "paid" }, "已通過，已通知學員", onDone);
+  const e = await review(orderId, { action: "paid" }, own ? "已通過，課程已開通" : "已通過，已通知學員", onDone);
   setBusy(false);
   if (e) flashText(e);
 }
