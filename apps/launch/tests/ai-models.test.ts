@@ -188,3 +188,29 @@ test("callClaude：記帳；Cloudflare 模式不送出；額度用完自動切�
     globalThis.fetch = realFetch;
   }
 });
+
+test("各項 AI 工作：AI 挑封面、逐字稿校對都列出並顯示實際模型；每個呼叫 AI 的程式檔都有登記", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { AI_EXTRA_JOBS, AI_JOBS } = await import("../src/ai-models.ts");
+  const src = new URL("../src/", import.meta.url);
+  const using = (readdirSync(src, { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".ts") && f !== "ai-models.ts")
+    .filter((f) => /\b(callClaude|askAi|askVision)\(|\bAI!?\.run\(/.test(readFileSync(new URL(f, src), "utf8")));
+  const known = new Set([...AI_JOBS, ...AI_EXTRA_JOBS].flatMap((j) => j.files));
+  assert.deepEqual(using.filter((f) => !known.has(f)), [], "新增呼叫 AI 的功能要登記到 ai-models.ts 的 AI_JOBS 或 AI_EXTRA_JOBS，AI 中心才列得出來");
+
+  const env: Env = { DB: createTestDb(), DEMO_LOGIN: "on", ANTHROPIC_API_KEY: "sk-test" };
+  const call = async (method: string, path: string, token?: string, body?: unknown) =>
+    (await (await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) }), env)).json()) as any;
+  const admin = (await call("POST", "/auth/demo", undefined, { sub: "demo-admin" })).token;
+  const at = (d: any, k: string) => d.extra.find((x: any) => x.key === k);
+  const cf = await call("GET", "/admin/ai-models", admin);
+  assert.equal(at(cf, "cover_pick").engine, "Cloudflare");
+  assert.equal(at(cf, "polish").on, false, "Cloudflare 模式不做逐字稿校對");
+  await call("PUT", "/admin/ai-models", admin, { settings: { mode: "claude" } });
+  await call("PUT", "/admin/cover-ai", admin, { enabled: false });
+  const cl = await call("GET", "/admin/ai-models", admin);
+  assert.equal(at(cl, "cover_pick").model, "Claude Sonnet 5.5");
+  assert.equal(at(cl, "cover_pick").on, false);
+  assert.equal(at(cl, "polish").on, true);
+});

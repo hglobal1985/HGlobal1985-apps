@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -13,7 +14,9 @@ import { AppText, Card, EmptyState, ErrorView, LoadingView, NoticeBox, Pill, Scr
 type Kind = "speech" | "text" | "embedding" | "vision";
 type Mode = "claude" | "cloudflare";
 type Model = { id: string; name: string; vendor: string; kind: Kind; cost: string; costLevel: "低" | "中" | "高"; strengths: string; bestFor: string; needsKey: boolean };
-type Job = { key: string; label: string; desc: string; kind: Kind; default: string };
+type Job = { key: string; label: string; desc: string; kind: Kind; default: string; uses: string[] };
+/** 不在這頁選模型的 AI 工作（AI 挑封面、逐字稿校對…）：顯示現在用的模型與狀態，點了去它自己的設定頁。 */
+type ExtraJob = { key: string; after: string; label: string; desc: string; uses: string[]; route: string; routeLabel: string; engine: string; model: string; on: boolean; note: string };
 type Usage = {
   mode: Mode;
   autoOffAt: string;
@@ -33,7 +36,7 @@ type Usage = {
   capChoices: number[];
 };
 type KeyInfo = { key: string; label: string; ready: boolean; need: string; steps: string };
-type Data = { jobs: Job[]; models: Model[]; selection: Record<string, string>; effective: Record<string, string>; usage: Usage; keys: KeyInfo[] };
+type Data = { jobs: Job[]; extra: ExtraJob[]; models: Model[]; selection: Record<string, string>; effective: Record<string, string>; usage: Usage; keys: KeyInfo[] };
 const KIND_LABEL: Record<Kind, string> = { speech: "語音轉文字", text: "文字整理", embedding: "語意搜尋", vision: "圖片辨識" };
 type SettingsDraft = Partial<Pick<Usage, "dailyCap" | "capEnabled" | "autoReturn" | "claudeEffort">>;
 
@@ -82,7 +85,7 @@ export default function AiCenterScreen() {
     if (!u || u.mode === to || switching) return;
     const ok = await confirmSheet(
       to === "claude"
-        ? { title: "切換到 Claude 模式？", message: `能用 Claude 的 AI 工作（EDM 圖片辨識、照片文字與場景、EDM 文字整理）全部改用 ${modelName(u.claude.model)}，立刻生效。額度用完時系統會自動切回 Cloudflare 免費模型。`, confirmLabel: "切換到 Claude" }
+        ? { title: "切換到 Claude 模式？", message: `能用 Claude 的 AI 工作（圖片辨識、關鍵字與文字整理、逐字稿校對、AI 挑封面）全部改用 ${modelName(u.claude.model)}，立刻生效。額度用完時系統會自動切回 Cloudflare 免費模型。`, confirmLabel: "切換到 Claude" }
         : { title: "切換回 Cloudflare 免費模式？", message: "全部 AI 工作改回 Cloudflare 免費模型，立刻生效。你自己切回的，系統不會再自動切到 Claude。", confirmLabel: "切換回 Cloudflare" },
     );
     if (!ok) return;
@@ -239,7 +242,9 @@ export default function AiCenterScreen() {
             <AppText variant="caption" tone="muted">
               每一項工作現在實際用的模型。Claude 模式時能用 Claude 的工作統一用 Claude；下面選的是 Cloudflare 模式（以及 Claude 額度用完後）要用的免費模型。
             </AppText>
-            {d.jobs.map((job) => {
+            {workList(d).map((w) => {
+              if ("after" in w) return <ExtraCard key={w.key} job={w} />;
+              const job = w;
               const claudeOk = u.claudeJobs.includes(job.key);
               const viaClaude = u.mode === "claude" && claudeOk;
               const effective = d.effective[job.key] ?? current[job.key];
@@ -259,6 +264,9 @@ export default function AiCenterScreen() {
                         {modelName(effective)}
                       </AppText>
                     </View>
+                    <AppText variant="caption" tone="muted">
+                      用在：{job.uses.join("、")}
+                    </AppText>
                     {!claudeOk ? (
                       <AppText variant="caption" tone="muted">
                         只能用 Cloudflare（Claude 沒有{KIND_LABEL[job.kind]}功能）
@@ -366,6 +374,46 @@ export default function AiCenterScreen() {
         </>
       ) : null}
     </Screen>
+  );
+}
+
+/** 照 after 把不能選模型的工作排進清單（after 也可以指向另一個 extra）。 */
+function workList(d: Data): (Job | ExtraJob)[] {
+  const extra = d.extra ?? [];
+  const tail = (key: string): ExtraJob[] => extra.filter((x) => x.after === key).flatMap((x) => [x, ...tail(x.key)]);
+  return d.jobs.flatMap((j) => [j, ...tail(j.key)]);
+}
+
+function ExtraCard({ job }: { job: ExtraJob }) {
+  const { c } = useTheme();
+  return (
+    <Card style={{ gap: space.sm }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${job.label}，到「${job.routeLabel}」設定`} onPress={() => router.push(`/${job.route}` as never)} style={{ gap: space.xs, minHeight: minTouch }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+          <AppText variant="headline" style={{ flex: 1 }}>
+            {job.label}
+          </AppText>
+          <Ionicons name="chevron-forward" size={20} color={c.textMuted} />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap", opacity: job.on ? 1 : 0.5 }}>
+          <Pill label={job.engine} />
+          <AppText variant="callout" style={{ flexShrink: 1 }}>
+            {job.model}
+          </AppText>
+        </View>
+        {job.note ? (
+          <AppText variant="caption" style={{ color: c.danger, fontWeight: "700" }}>
+            {job.note}
+          </AppText>
+        ) : null}
+        <AppText variant="caption" tone="muted">
+          用在：{job.uses.join("、")}
+        </AppText>
+        <AppText variant="caption" tone="muted">
+          {job.desc}點一下到「{job.routeLabel}」設定。
+        </AppText>
+      </Pressable>
+    </Card>
   );
 }
 
