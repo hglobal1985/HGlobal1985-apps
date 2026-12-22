@@ -222,14 +222,36 @@ const ZONES = ["hglobal", "centers", "amway_material", "amway_brand"];
  *    找不到符合的才放寬（先放寬系列，再放寬課程），不會卡住。
  * 只算到需要的支數（limit），同一個種子＝同一個順序（翻頁一致）。
  */
-export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct">, rand: () => number, limit: number, zoneW: Map<string, number> = new Map()): string[] {
+export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: Set<string>, s: Pick<ReelsSettings, "mixWindow" | "maxSameCourse" | "maxSameSeries" | "zoneRotate" | "randomPct"> & { seriesBalance?: number }, rand: () => number, limit: number, zoneW: Map<string, number> = new Map()): string[] {
   const n = Math.max(1, ranked.length);
   const w = Math.min(1, Math.max(0, s.randomPct / 100));
   const zw = (z: string) => zoneW.get(z) ?? 1;
+  // 系列機會平均（杜杜龍 2026-12-22「滑很久都沒看到美力之星」：寰宇課程 371 支裡它只有 12 支）：
+  // 同一個專區裡，影片少的系列乘上「專區平均支數÷自己的支數」，讓每個系列合起來的機會一樣；seriesBalance 0～100 調強弱。
+  const bal = Math.min(1, Math.max(0, (s.seriesBalance ?? 0) / 100));
+  const groupOf = (m: ReelMeta) => `${m.zone}|${m.series || `c:${m.course}`}`;
+  const gN = new Map<string, number>();
+  const zG = new Map<string, Set<string>>();
+  const zN = new Map<string, number>();
+  if (bal > 0) for (const id of ranked) {
+    const m = meta.get(id);
+    if (!m) continue;
+    const g = groupOf(m);
+    gN.set(g, (gN.get(g) ?? 0) + 1);
+    if (!zG.has(m.zone)) zG.set(m.zone, new Set());
+    zG.get(m.zone)!.add(g);
+    zN.set(m.zone, (zN.get(m.zone) ?? 0) + 1);
+  }
+  const balOf = (m: ReelMeta) => {
+    if (bal <= 0) return 1;
+    const size = gN.get(groupOf(m)) ?? 1;
+    const mean = (zN.get(m.zone) ?? size) / Math.max(1, zG.get(m.zone)?.size ?? 1);
+    return (mean / size) ** bal;
+  };
   // 播放頻率（杜杜龍 2026-12-22）：倍數越大，亂數那一半越容易排前面（加權隨機：亂數^(1/倍數)）；不輪流專區時專區倍數也乘進來。
   const keyed = ranked.map((id, i) => {
     const m = meta.get(id) ?? { course: id, series: "", zone: "" };
-    const mw = Math.max(0.01, (m.w ?? 1) * (s.zoneRotate ? 1 : zw(m.zone)));
+    const mw = Math.max(0.01, (m.w ?? 1) * balOf(m) * (s.zoneRotate ? 1 : zw(m.zone)));
     const r = rand();
     return { id, m, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - i / n) + w * (mw === 1 ? r : r ** (1 / mw)) };
   });
