@@ -266,9 +266,11 @@ export async function handleLineEvents(env: Env, db: D1Database, origin: string,
       // 封鎖官方帳號：不再是好友，重新綁定時要從「加好友」開始（杜杜龍 2026-12-16 建議二）。
       if (ev.type === "unfollow") {
         await db.prepare("DELETE FROM line_friends WHERE line_user_id = ?").bind(userId).run();
+        await setLineFollow(db, userId, false);
         continue;
       }
       if (ev.type === "follow") {
+        await setLineFollow(db, userId, true);
         const bind = await bindOf(db, userId);
         if (bind) await reply(env, ev.replyToken, await T("welcomeBack"));
         else {
@@ -719,4 +721,31 @@ export async function cleanLineInbox(db: D1Database, env?: Env): Promise<void> {
   if (old.length) await db.batch(old.map((o) => db.prepare("UPDATE line_inbox SET media_ref = '' WHERE message_id = ?").bind(o.message_id)));
   await db.prepare(`DELETE FROM line_inbox WHERE status = 'pending' AND created_at < ${HOLD_SQL} AND NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.line_user_id = line_inbox.line_user_id)`).run();
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')"), db.prepare("DELETE FROM locker_bind_requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days')")]);
+}
+
+/** 記下這個 LINE 帳號是不是官方帳號好友（follow／unfollow 事件或查詢結果）。 */
+export async function setLineFollow(db: D1Database, userId: string, friend: boolean): Promise<void> {
+  await db.prepare("INSERT INTO line_follow (line_user_id, friend, checked_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) ON CONFLICT(line_user_id) DO UPDATE SET friend = excluded.friend, checked_at = excluded.checked_at").bind(userId, friend ? 1 : 0).run().catch(() => undefined);
+}
+/**
+ * 這些 LINE 帳號裡有沒有「不是官方帳號好友」的（杜杜龍 2026-12-22）。紀錄超過一天或沒有紀錄：向 LINE 查個人資料
+ * （GET /v2/bot/profile/{id}：200＝好友，404＝沒加或封鎖；免費、不是推播）。查不到（LINE 沒回應）就當作是好友，不打擾。
+ */
+export async function lineNotFriend(env: Env, db: D1Database, userIds: string[]): Promise<boolean> {
+  if (!userIds.length || !env.LINE_CHANNEL_ACCESS_TOKEN) return false;
+  const { results } = await db.prepare(`SELECT line_user_id AS id, friend, checked_at AS at FROM line_follow WHERE line_user_id IN (${userIds.map(() => "?").join(", ")})`).bind(...userIds).all<{ id: string; friend: number; at: string }>();
+  const known = new Map(results.map((r) => [r.id, r]));
+  const dayAgo = new Date(Date.now() - 86_400_000).toISOString();
+  for (const id of userIds) {
+    const k = known.get(id);
+    if (k && k.at >= dayAgo) {
+      if (!k.friend) return true;
+      continue;
+    }
+    const r = await fetch(`${API}/v2/bot/profile/${encodeURIComponent(id)}`, { headers: auth(env) }).catch(() => null);
+    if (!r || (r.status !== 200 && r.status !== 404)) continue;
+    await setLineFollow(db, id, r.status === 200);
+    if (r.status === 404) return true;
+  }
+  return false;
 }

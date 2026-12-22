@@ -41,3 +41,4 @@ export { PermGate, PermOff } from "@/lib/perm-point";
 import "./scroll-click-guard";
 export { BottomBar } from "./bottom-bar";
 export { KeyboardActionRow, KeyboardBarHost, KeyboardDismissButton, KeyboardDismissStrip } from "./keyboard-bar";
+export { CenterRound, CENTER_ROUND } from "./center-round";

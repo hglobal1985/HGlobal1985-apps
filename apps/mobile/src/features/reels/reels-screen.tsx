@@ -32,7 +32,7 @@ import { onHomeReset } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { markFirstFeed } from "@/lib/first-feed";
 import { space } from "@/theme/tokens";
-import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
+import { AppText, CenterRound, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
 import { BrandTitle } from "@/ui/brand-title";
 import { useBackToClose } from "@/lib/back-close";
@@ -715,24 +715,16 @@ function ReelPage(p: {
       </Animated.View>
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
       <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
-      {/* YouTube 影片中央會自己冒出「暫停」圖示（滑動時），但短影音鎖住了 YouTube 本身的操作，按了沒用（杜杜龍 2026-12-22）：
-          在影片正中央蓋一顆實心黑色圓鈕擋住它，這顆按鈕＝靜音／打開聲音。 */}
+      {/* YouTube 影片中央會自己冒出「暫停」圖示（滑動時），短影音鎖住了 YouTube 本身的操作、按了沒用（杜杜龍 2026-12-22）：
+          用共用圓鈕 CenterRound（黑色半透明、和 Mux 影片中央按鈕同一款、和 YouTube 的圖示一模一樣大）蓋住它，按了＝靜音／打開聲音；
+          點畫面切換靜音的提示也是同一顆。 */}
       {canPlay && playing && ytCover && it.media === "youtube" && !T && pageW ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={p.muted ? "打開聲音" : "靜音"}
-          onPress={p.onToggleMute}
-          hitSlop={8}
-          style={[styles.ytCover, { left: ("left" in st.box && typeof st.box.left === "number" ? st.box.left : 0) + ("width" in st.box && typeof st.box.width === "number" ? st.box.width : pageW) / 2 - YT_COVER / 2, top: st.top + st.h / 2 - YT_COVER / 2 }]}
-        >
-          <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={30} color={WHITE} />
-        </Pressable>
-      ) : null}
-      {flash && canPlay ? (
+        <View pointerEvents="box-none" style={[styles.flashWrap, st.box, styles.over]}>
+          <CenterRound icon={p.muted ? "volume-mute" : "volume-high"} label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute} />
+        </View>
+      ) : flash && canPlay ? (
         <View pointerEvents="none" style={[styles.flashWrap, st.box, styles.over]}>
-          <View style={styles.flash}>
-            <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={34} color={WHITE} />
-          </View>
+          <CenterRound icon={p.muted ? "volume-mute" : "volume-high"} />
         </View>
       ) : null}
       {!it.playable ? (
@@ -920,7 +912,6 @@ function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: nu
 /** 直式影片時下方資訊卡離底部多高（杜杜龍 2026-12-22：再往上移，下面是置中的「看完整版＋剩餘秒數」）。 */
 const INFO_BOTTOM = 102; // 留出「誰說讚」那一行（固定在看完整版正上方）
 /** 蓋住 YouTube 中央暫停圖示的黑色圓鈕大小（比 YouTube 的圖示大一圈才蓋得住）。 */
-const YT_COVER = 84;
 /** 右側按鈕欄離底部多高。 */
 const SIDE_BOTTOM = 72;
 /**
@@ -1055,7 +1046,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-end",
   },
-  ytCover: { position: "absolute", width: YT_COVER, height: YT_COVER, borderRadius: YT_COVER / 2, backgroundColor: "#000", alignItems: "center", justifyContent: "center", zIndex: 4 },
   ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
   stage: { overflow: "hidden", zIndex: 0 },
   miniMute: { position: "absolute", width: 40, height: 40, zIndex: 7 },
@@ -1156,14 +1146,6 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     bottom: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  flash: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "rgba(0,0,0,0.5)",
     alignItems: "center",
     justifyContent: "center",
   },
