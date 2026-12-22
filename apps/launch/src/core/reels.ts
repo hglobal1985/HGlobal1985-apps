@@ -533,7 +533,7 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
   }
   const { results } = await ctx.db
     .prepare(
-      `SELECT cm.id, cm.r2_key, cm.center_key, cm.course_id, c.title,
+      `SELECT cm.id, cm.r2_key, cm.center_key, cm.course_id, c.title, c.cover_key, c.art_version AS cover_v,
          COALESCE((SELECT n.center_label FROM center_names n WHERE n.center_key = cm.center_key), (SELECT s.center_label FROM center_schedules s WHERE s.center_key = cm.center_key AND s.center_label IS NOT NULL LIMIT 1), cm.center_key) AS center,
          CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(COALESCE(NULLIF(c.event_end, ''), c.event_start), 1, 10) ELSE cm.event_date END AS d
        FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id
@@ -541,13 +541,13 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
          AND (cm.course_id IS NULL OR (c.status = 'published' AND c.view_scope NOT LIKE 'link_%'))
        ORDER BY RANDOM() LIMIT 40`,
     )
-    .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; d: string | null; center: string }>();
+    .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; cover_key: string | null; cover_v: number | null; d: string | null; center: string }>();
   // 四格要來自不同中心（杜杜龍 2026-12-22）：課表那一格的中心也算；不同中心湊不滿才用同中心的補滿。
   const inRange = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1));
   const seen = new Set(sch ? [sch.k] : []);
   const distinct = inRange.filter((r) => !seen.has(r.center_key) && (seen.add(r.center_key), true));
   const edms = [...distinct, ...inRange.filter((r) => !distinct.includes(r))].slice(0, 4 - out.length);
-  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
+  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), ...(r.cover_key ? { coverUrl: pubUrl(r.cover_key, r.cover_v ?? 0) } : {}), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }
 

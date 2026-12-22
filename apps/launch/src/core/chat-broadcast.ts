@@ -105,9 +105,9 @@ const partsOf = (s: string | null | undefined): ChatBroadcastPart[] => {
 };
 const toRow = (r: Row): ChatBroadcastRow => ({ id: r.id, body: r.body, ranks: arr(r.ranks), centers: arr(r.centers), systems: arr(r.systems), years: arr(r.years), duties: arr(r.duties), idents: arr(r.idents), total: r.total, sent: r.sent, status: r.status === "done" ? "done" : "running", createdAt: r.created_at, byName: r.by_name, v: r.v, state: r.state === "sched" || r.state === "erased" ? r.state : "live", sendAt: r.send_at, liveAt: r.live_at, editedAt: r.edited_at, readN: r.read_n, pushN: r.push_n, parts: partsOf(r.parts) });
 
-/** sender＝空字串：秘書群發的紀錄；會員 sub：這位夥伴自己發的紀錄（各看各的）。收回的不列。 */
+/** sender＝空字串：秘書群發的紀錄；會員 sub：這位夥伴自己發的紀錄（各看各的）。已收回的也列（畫面標「已收回」），按「刪除」後才不列（hidden）。 */
 export async function broadcastInfo(d: BcDeps, sender = ""): Promise<ChatBroadcastInfo> {
-  const [all, list] = await Promise.all([everyone(d), d.chat.prepare(`SELECT ${COLS} FROM chat_broadcasts WHERE sender = ? AND state <> 'erased' ORDER BY id DESC LIMIT 20`).bind(sender).all<Row>()]);
+  const [all, list] = await Promise.all([everyone(d), d.chat.prepare(`SELECT ${COLS} FROM chat_broadcasts WHERE sender = ? AND hidden = 0 ORDER BY id DESC LIMIT 20`).bind(sender).all<Row>()]);
   const ranks: Record<string, number> = {};
   const centers: Record<string, number> = {};
   const systems: Record<string, number> = {};
@@ -307,6 +307,16 @@ export async function eraseBroadcast(d: BcDeps, id: number, sender: string): Pro
   await ownRow(d, id, sender);
   await d.chat.prepare(`UPDATE chat_broadcasts SET state = 'erased', rev = ${NEXT_REV} WHERE id = ?`).bind(id).run();
   clearBcMemo();
+}
+/**
+ * 把已收回（或已取消預約）的群發從「最近的群發」刪掉（杜杜龍 2026-12-22：已收回後才能刪除）。只是不再列出來，那一筆仍留在資料庫：
+ * 還沒打開 App 的會員要靠它收回已經拿到的訊息，真的刪掉就收不回了。
+ */
+export async function hideBroadcast(d: BcDeps, id: number, sender: string): Promise<void> {
+  const b = await d.chat.prepare("SELECT sender, state FROM chat_broadcasts WHERE id = ?").bind(id).first<{ sender: string; state: string }>();
+  if (!b || b.sender !== sender) fail(404, "not_found", "找不到這次群發");
+  if (b!.state !== "erased") fail(400, "not_erased", "要先收回，才能從紀錄刪除");
+  await d.chat.prepare("UPDATE chat_broadcasts SET hidden = 1 WHERE id = ?").bind(id).run();
 }
 /**
  * 先傳給自己看（杜杜龍 2026-12-22；只有用秘書身分發的才有）：把同樣的內容用「寰宇總部」的身分傳進發送者本人和總部的對話，

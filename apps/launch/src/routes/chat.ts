@@ -760,4 +760,15 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { ok: true };
     },
   ],
+  // 已收回的群發從紀錄刪掉（只是不再列出來）。
+  [
+    "POST",
+    /^\/chat\/broadcast\/(\d+)\/hide$/,
+    async (ctx, [id]) => {
+      const { sender } = await secHolder(ctx);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      await m.hideBroadcast(e.bcDeps(ctx.env), Number(id), sender);
+      return { ok: true };
+    },
+  ],
 ];

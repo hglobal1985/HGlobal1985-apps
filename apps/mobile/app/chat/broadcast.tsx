@@ -182,6 +182,16 @@ export default function ChatBroadcastPage() {
       setEdit((x) => (x ? { ...x, busy: false } : x));
     }
   };
+  // 已收回的才能從紀錄刪除（杜杜龍 2026-12-22）：訊息早就收回了，這裡只是整理紀錄，按了就生效、不再多問。
+  const hide = async (b: ChatBroadcastRow) => {
+    try {
+      await api("POST", `/chat/broadcast/${b.id}/hide`);
+      flashText("已從紀錄刪除");
+      await load();
+    } catch (e) {
+      flashText((e as Error).message);
+    }
+  };
   const erase = async (b: ChatBroadcastRow) => {
     const sched = b.state === "sched";
     const ok = await confirmDanger(sched ? "取消預約" : "收回廣播訊息", sched ? "這則預約的群發不會發出去。取消了就救不回來。" : "會從所有收到這次廣播的會員聊天室裡一起刪除，對方畫面上完全看不到、也不會顯示「已收回」；還沒打開 App 的會員就不會再收到。刪了就救不回來。", sched ? "取消預約" : "收回");
@@ -288,7 +298,7 @@ export default function ChatBroadcastPage() {
         {info.list.length ? (
           <View style={{ gap: space.sm }}>
             <Text style={{ ...type.headline, color: c.text }}>最近的群發</Text>
-            {info.list.map((b) => <BroadcastRow key={b.id} b={b} onEdit={() => setEdit({ b, text: b.body, busy: false })} onErase={() => void erase(b)} />)}
+            {info.list.map((b) => <BroadcastRow key={b.id} b={b} onEdit={() => setEdit({ b, text: b.body, busy: false })} onErase={() => void erase(b)} onHide={() => void hide(b)} />)}
           </View>
         ) : null}
       </Screen>
@@ -377,28 +387,32 @@ function PickSheet({ kind, title, options, value, ladder, search, onChange, onCl
 
 /**
  * 一次群發的紀錄。新做法（v2）顯示對象人數、已讀人數、推播送到幾台；預約中的顯示預約時間。
- * 右下角「修改」（只有有文字的才能改）、「收回」（預約中的＝取消預約）；不能用的按鈕維持顯示、灰色。
+ * 右下角「修改」（只有有文字的才能改）、「收回」（預約中的＝取消預約）；已收回的紀錄保留，同一顆變成「刪除」；不能用的按鈕維持顯示、灰色。
  */
-function BroadcastRow({ b, onEdit, onErase }: { b: ChatBroadcastRow; onEdit: () => void; onErase: () => void }) {
+function BroadcastRow({ b, onEdit, onErase, onHide }: { b: ChatBroadcastRow; onEdit: () => void; onErase: () => void; onHide: () => void }) {
   const { c } = useTheme();
   const all = [...b.centers.map((x) => nameOf("centers", x)), ...b.ranks.map((x) => nameOf("ranks", x)), ...(b.systems ?? []).map((x) => nameOf("systems", x)), ...(b.years ?? []).map((y) => (y === CHAT_BC_ALL ? "有填加入年份" : `${y}年加入`)), ...(b.duties ?? []).map((x) => (x === CHAT_BC_ALL ? "有職務的人" : nameOf("duties", x))), ...(b.idents ?? []).map((x) => nameOf("idents", x))];
   const who = all.length ? all.join("、") : "全體會員";
   const sched = b.state === "sched";
+  const erased = b.state === "erased";
+  /** 預約中就取消、從來沒發出去的。 */
+  const cancelled = erased && !!b.sendAt && !b.liveAt;
   const v2 = b.v >= 2;
-  const stat = sched ? `預約 ${dateTime(b.sendAt)} 發出・對象 ${b.total} 位` : v2 ? `${dateTime(b.liveAt || b.createdAt)}・對象 ${b.total} 位・已讀 ${b.readN} 位・推播送到 ${b.pushN} 台` : `${dateTime(b.createdAt)}・已送出 ${Math.min(b.sent, b.total)} 位`;
+  const stat = cancelled ? `原訂 ${dateTime(b.sendAt)} 發出・對象 ${b.total} 位` : sched ? `預約 ${dateTime(b.sendAt)} 發出・對象 ${b.total} 位` : v2 ? `${dateTime(b.liveAt || b.createdAt)}・對象 ${b.total} 位・已讀 ${b.readN} 位・推播送到 ${b.pushN} 台` : `${dateTime(b.createdAt)}・已送出 ${Math.min(b.sent, b.total)} 位`;
   const preview = b.body || (b.parts[0] ? `（${ATT_NAME[b.parts[0].kind] ?? "附件"}）${b.parts[0].body}` : "");
   return (
     <View style={{ borderWidth: 1, borderColor: sched ? c.accent : c.border, borderRadius: radius.md, padding: space.md, gap: 4 }}>
-      <Text numberOfLines={2} style={{ ...type.body, color: c.text }}>{preview}</Text>
+      {erased ? <Text style={{ ...type.callout, color: c.danger, fontWeight: "700" }}>{cancelled ? "已取消預約" : "已收回"}</Text> : null}
+      <Text numberOfLines={2} style={{ ...type.body, color: erased ? c.textMuted : c.text }}>{preview}</Text>
       <Text style={{ ...type.callout, color: c.textMuted }}>
         {stat}・{who}・{b.byName}{b.parts.length ? `・附件 ${b.parts.length} 個` : ""}{b.editedAt ? "・已修改" : ""}
       </Text>
       <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space.sm, paddingTop: 4 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="修改這次群發的文字" accessibilityState={{ disabled: !b.body }} disabled={!b.body} onPress={onEdit} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", opacity: b.body ? 1 : 0.4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="修改這次群發的文字" accessibilityState={{ disabled: !b.body || erased }} disabled={!b.body || erased} onPress={onEdit} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center", opacity: b.body && !erased ? 1 : 0.4 }}>
           <Text style={{ ...type.callout, color: c.text, fontWeight: "700" }}>修改</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={sched ? "取消這次預約" : "收回這次群發"} onPress={onErase} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: c.danger, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ ...type.callout, color: c.danger, fontWeight: "700" }}>{sched ? "取消預約" : "收回"}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={erased ? "從紀錄刪除這次群發" : sched ? "取消這次預約" : "收回這次群發"} onPress={erased ? onHide : onErase} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: c.danger, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ ...type.callout, color: c.danger, fontWeight: "700" }}>{erased ? "刪除" : sched ? "取消預約" : "收回"}</Text>
         </Pressable>
       </View>
     </View>

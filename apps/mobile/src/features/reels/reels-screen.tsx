@@ -43,6 +43,7 @@ import { BrandCover } from "@/ui/brand-cover";
 import { SafeImage as Image } from "@/ui/safe-image";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
+import { useOneWheel } from "./reel-wheel";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo } from "./reel-video";
 
@@ -358,6 +359,16 @@ export function ReelsScreen() {
     const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.y / pageH));
     if (i !== active) setActive(i);
   };
+  // 電腦滑鼠滾輪：強制一次一支（杜杜龍 2026-12-22；reel-wheel.ts）。
+  useOneWheel(
+    () => (listRef.current?.getScrollableNode() as HTMLElement | undefined) ?? null,
+    !!pageH && rows.length > 0,
+    (d) => {
+      const to = active + d;
+      if (scrubbing || talk || to < 0 || to >= rows.length) return;
+      listRef.current?.scrollToIndex({ index: to, animated: true });
+    },
+  );
   /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新，同一門課已載入的每一支都一起改）。 */
   const setComments = (courseId: string, n: number) => setList((x) => x.map((y) => (y.item.courseId === courseId && y.item.comments !== n ? { ...y, item: { ...y.item, comments: n } } : y)));
   const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));

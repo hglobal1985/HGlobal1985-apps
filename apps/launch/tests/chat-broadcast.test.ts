@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_BC_ALL, CHAT_SECRETARY } from "../src/contract/chat.ts";
-import { bcCatchUp, broadcastCount, broadcastFilter, broadcastInfo, clearBcMemo, editBroadcast, eraseBroadcast, goLive, startBroadcast, testBroadcast, tickBroadcasts, type BcDeps } from "../src/core/chat-broadcast.ts";
+import { bcCatchUp, broadcastCount, broadcastFilter, broadcastInfo, clearBcMemo, editBroadcast, eraseBroadcast, goLive, hideBroadcast, startBroadcast, testBroadcast, tickBroadcasts, type BcDeps } from "../src/core/chat-broadcast.ts";
 import { chatHome, chatRoom, chatUnreadTotal, clearChatMemo, convBetween, openConv, secretaryMe, sendMsg, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -123,7 +123,17 @@ test("群發新架構：修改已發出的文字（已經放進對話的也換�
   assert.equal(await chatUnreadTotal(db, "a"), 0, "還沒讀的未讀數一起扣掉");
   await bcCatchUp(d, "n");
   assert.equal(await convBetween(db, CHAT_SECRETARY, "n"), 0, "還沒拿到的：不會再拿到");
-  assert.equal((await broadcastInfo(d)).list.length, 0, "收回的不列在紀錄裡");
+  // 紀錄保留、標成已收回；收回後才能刪除，刪了之後還沒打開 App 的人照樣收得回
+  assert.equal((await broadcastInfo(d)).list[0]?.state, "erased");
+  const live = await startBroadcast(d, BY, "還沒收回的", broadcastFilter({}));
+  await assert.rejects(hideBroadcast(d, live.id, ""), /先收回/);
+  await assert.rejects(hideBroadcast(d, r.id, "someone-else"), /找不到/);
+  assert.equal(await chatUnreadTotal(db, "b"), 1);
+  await hideBroadcast(d, r.id, "");
+  assert.deepEqual((await broadcastInfo(d)).list.map((b) => b.id), [live.id]);
+  await bcCatchUp(d, "b");
+  assert.equal(await secText("b"), "還沒收回的");
+  assert.equal(await chatUnreadTotal(db, "b"), 1, "已刪除紀錄的那則仍從 b 的對話收回");
 });
 
 test("群發新架構：附件接在文字後面一則一則送；修改只換文字那一則", async () => {
