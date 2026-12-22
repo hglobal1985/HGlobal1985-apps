@@ -698,6 +698,16 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       return { n: await m.broadcastCount(e.bcDeps(ctx.env, s.kind === "central" ? s.token : ""), m.broadcastFilter(await readJson<Record<string, unknown>>(ctx.req))) };
     },
   ],
+  // 群發頁剛加的附件：檢查能不能傳，並回它的種類與名稱（畫面上列出來用）。
+  [
+    "POST",
+    /^\/chat\/broadcast\/parts$/,
+    async (ctx) => {
+      const { s, db, me } = await secHolder(ctx);
+      const b = await readJson<{ items?: unknown }>(ctx.req);
+      return { parts: (await bcParts(ctx, db, s, me, b.items)).map((p) => ({ kind: p.kind, body: p.body })) };
+    },
+  ],
   // 先傳給自己看（只有用秘書身分發的才有）：同樣的內容用「寰宇總部」的身分傳進自己和總部的對話，回那個對話的編號。
   [
     "POST",

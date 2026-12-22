@@ -4,23 +4,19 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ElementRef } f
 import { Linking, Platform, Pressable, ScrollView, Text, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom, type LockerMine } from "@/api/client";
+import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge, type ChatFile, type ChatMsg, type ChatRoom } from "@/api/client";
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
-import { chatPickSupported, pickChatFiles } from "@/features/chat/chat-pick";
-import { CHAT_FILE_ACCEPT, ChatCoursePick, ChatLockerPick, ChatPlusSheet, ChatStagePick, type ChatPlusPick } from "@/features/chat/chat-plus";
+import { useChatPlus } from "@/features/chat/chat-plus-kit";
 import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, DayChip, UnreadDivider, useChatColors, useChatFont } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
-import { uploadLockerFiles } from "@/features/locker/locker-upload";
-import { startUploadTask } from "@/features/upload/upload-tasks";
 import { leavePage } from "@/lib/nav-trail";
 import { backToChatHome } from "@/features/chat/chat-return";
 import { ChatTopBar, ChatTopFrame, TopTitle } from "@/features/chat/chat-topbar";
 import { MsgMenu, type MsgAction } from "@/features/chat/chat-msg-menu";
 import { StaticRankBadge } from "@/features/rank-badge";
 import { useSession } from "@/state/session";
-import { useUiConfig } from "@/state/ui-config";
 import { space } from "@/theme/tokens";
 import { ErrorView, Icon, LoadingView, shareIconName } from "@/ui";
 import { confirmDanger } from "@/features/confirm";
@@ -46,10 +42,6 @@ function MsgText({ text, mine, q, cur }: { text: string; mine: boolean; /** 搜�
     </Text>
   );
 }
-
-// 我能不能傳檔案（有沒有自己的 Line雲端頻道）：這次開 App 只問一次。
-let mineOnce: Promise<LockerMine> | null = null;
-const lockerMine = () => (mineOnce ??= api<LockerMine>("GET", "/locker/mine").catch((e) => ((mineOnce = null), Promise.reject(e))));
 
 function Bubble({ m, read, peerName, peerSub, peerAvatar, peerBadge, showAvatar, secretary, onView, q, cur, onLayout, onMenu, onQuote, onShare, sel, onToggle }: { m: ChatMsg; read: boolean; peerName: string; peerSub?: string; peerAvatar: string | null; /** 對方頭像右上角的獎章。 */ peerBadge?: ChatBadge | null; showAvatar: boolean; secretary: boolean; onView: (f: ChatFile) => void; q?: string; /** 搜尋：這一則裡第幾個是目前這一筆。 */ cur?: number; onLayout?: (e: LayoutChangeEvent) => void; /** 長按＝訊息選單。 */ onMenu?: (e: GestureResponderEvent) => void; /** 點回覆的引用＝跳到原訊息。 */ onQuote?: (seq: number) => void; /** 旁邊的分享圓鈕（非純文字才有）。 */ onShare?: () => void; /** 分享選取模式：這一則有沒有勾（undefined＝不在選取模式）。 */ sel?: boolean; onToggle?: () => void }) {
   const cc = useChatColors();
@@ -132,10 +124,8 @@ function ChatRoom() {
   const oneLine = chatFs + 6 + 18;
   const [inH, setInH] = useState(0);
   const { member } = useSession();
-  const { config } = useUiConfig();
   const [view, setView] = useState<ChatFile | null>(null);
 
-  const [canFile, setCanFile] = useState<{ ok: boolean; why: string } | null>(null);
   const [room, setRoom] = useState<ChatRoom | null>(null);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [more, setMore] = useState(false);
@@ -151,13 +141,6 @@ function ChatRoom() {
   useNoBrowserLongPress();
   const [sel, setSel] = useState<Set<number> | null>(null);
   const [fwd, setFwd] = useState(false);
-  // 傳聯絡人名片（杜杜龍 2026-12-19，仿 LINE）：輸入列的名片鈕 → 選好友（可以複選）→ 一人一張名片。
-  const [contactPick, setContactPick] = useState(false);
-  // 左下角「＋」＝上拉選單五顆按鈕（杜杜龍 2026-12-19）：照片、檔案、好友名片、課程教材、雲頻道。
-  const [plus, setPlus] = useState(false);
-  const [lockerPick, setLockerPick] = useState(false);
-  const [coursePick, setCoursePick] = useState(false);
-  const [stagePick, setStagePick] = useState(false);
   useBackToClose(() => setSel(null), !!sel && !fwd);
   const startShare = (seq: number) => {
     setReplyTo(null);
@@ -374,46 +357,6 @@ function ChatRoom() {
       setSending(false);
     }
   };
-  // 能不能傳檔案：檔案只存在自己的 Line雲端頻道，所以要先有雲頻道（還沒有的人按鈕是灰色的，按了說明原因）。
-  useEffect(() => {
-    if (!chatPickSupported) return setCanFile({ ok: false, why: "手機 App 版還不能傳檔案，請用瀏覽器打開行動大學" });
-    let alive = true;
-    lockerMine()
-      .then((m) => alive && setCanFile(m.locker?.can.edit ? { ok: true, why: "" } : { ok: false, why: m.eligibleUnsure ? "還在確認你的 Line雲端頻道資格，請稍後再試" : `傳送的檔案會存進你自己的 Line雲端頻道。你目前還沒有 Line雲端頻道（${m.minRankName || "指定獎銜"}以上才有），所以暫時不能傳檔案` }))
-      .catch(() => alive && setCanFile(null));
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const attach = async (accept?: string) => {
-    if (!room || !member) return;
-    if (canFile && !canFile.ok) return flashText(canFile.why);
-    const files = await pickChatFiles(accept);
-    if (!files.length) return;
-    // 先存進自己的 Line雲端頻道（只有自己看得到；同一個檔案已經存過就直接用那一個），再把檔案編號傳進聊天室。
-    // 放進 Line雲端頻道的「聊天檔案」資料夾（固定私密，杜杜龍 2026-12-18）。
-    let folder = "";
-    try {
-      folder = (await api<{ id: string }>("POST", "/locker/chat-folder")).id;
-    } catch (e) {
-      return flashText((e as Error).message);
-    }
-    // 背景上傳（杜杜龍 2026-12-18）：登記成全站上傳工作，離開這個聊天室也繼續傳、傳完照樣送進聊天室；進度在上方工具列正下方的狀態列。
-    const job = startUploadTask(`上傳中：${files[0]!.name}`);
-    const up = await uploadLockerFiles(member.sub, folder, files, config.app.lockerFileMaxMb, job.update, "private", undefined, true, job.signal).finally(job.done);
-    if (job.signal.aborted) flashText("已取消上傳");
-    for (const itemId of up.ids) {
-      try {
-        const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { itemId });
-        merge([r.msg]);
-      } catch (e) {
-        up.errors.push((e as Error).message);
-      }
-    }
-    stick.current = true;
-    toEnd(true);
-    if (up.errors.length) flashText(up.errors[0]!);
-  };
   // 雲頻道裡已經存好的檔案直接傳（不重新上傳、不多存一份）。
   const sendItems = async (ids: string[]) => {
     const errs: string[] = [];
@@ -437,18 +380,6 @@ function ChatRoom() {
     stick.current = true;
     toEnd(true);
   };
-  const onPlus = (k: ChatPlusPick) => {
-    setPlus(false);
-    // 照片、影片直接打開手機的照片／影片挑選（不出現「檔案」等其他選項）。
-    if (k === "photo") void attach("image/*");
-    else if (k === "video") void attach("video/*");
-    // 檔案：只列文件類（不給相機、攝影機選項，直接進手機的檔案選擇頁）。
-    else if (k === "file") void attach(CHAT_FILE_ACCEPT);
-    else if (k === "contact") setContactPick(true);
-    else if (k === "course") setCoursePick(true);
-    else if (k === "stage") setStagePick(true);
-    else setLockerPick(true);
-  };
   const sendContacts = async (subs: string[]) => {
     for (const contact of subs) {
       const r = await api<{ msg: ChatMsg }>("POST", `${path}/send${q ? `?${q}` : ""}`, { contact });
@@ -457,6 +388,8 @@ function ChatRoom() {
     stick.current = true;
     toEnd(true);
   };
+  // 左下角「＋」＝共用的 useChatPlus（照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片；群發頁也用同一個）。
+  const plus = useChatPlus({ onItems: sendItems, onText: sendText, onContacts: sendContacts });
   const pick = async (a: MsgAction) => {
     const m = act?.m;
     setAct(null);
@@ -564,11 +497,7 @@ function ChatRoom() {
         // 選取模式：輸入框換成「取消／站內／其他App」（共用 ShareChoiceBar，杜杜龍 2026-12-18）
         <ShareChoiceBar count={sel.size} bottom={insets.bottom} bar={cc.bar} ink={cc.ink} line={cc.meta} onCancel={() => setSel(null)} onInner={() => setFwd(true)} onOther={() => { shareOut(msgs.filter((m) => sel.has(m.seq) && !m.recalled).sort((a, b) => a.seq - b.seq).map((m) => (m.file ? absoluteUrl(m.file.url) : m.body))); setSel(null); }} />
       ) : null}
-      {plus ? <ChatPlusSheet canFile={canFile} onPick={onPlus} onClose={() => setPlus(false)} /> : null}
-      {lockerPick && member ? <ChatLockerPick owner={member.sub} onSend={sendItems} onClose={() => setLockerPick(false)} /> : null}
-      {stagePick && member ? <ChatStagePick me={member.sub} onSend={sendText} onClose={() => setStagePick(false)} /> : null}
-      {coursePick ? <ChatCoursePick onSend={sendText} onClose={() => setCoursePick(false)} /> : null}
-      {contactPick ? <ChatForward pickOnly={{ title: "選擇要傳的聯絡人", button: "傳送", onPick: sendContacts }} onClose={() => setContactPick(false)} onDone={() => setContactPick(false)} /> : null}
+      {plus.node}
       {sel && fwd ? <ChatForward convPath={`${path}${q ? `?${q}` : ""}`} seqs={[...sel].sort((a, b) => a - b)} onClose={() => setFwd(false)} onDone={() => { setFwd(false); setSel(null); }} /> : null}
       {finding || sel || !replyTo ? null : (
         // 回覆中：輸入框上方顯示要回覆的那一則，✕ 取消
@@ -585,7 +514,7 @@ function ChatRoom() {
       )}
       {finding || sel ? null : (
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 8, backgroundColor: cc.bar }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="傳照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片" disabled={!room} onPress={() => setPlus(true)} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="傳照片、影片、檔案、我的雲端、我的上台、課程教材、好友名片" disabled={!room} onPress={plus.open} style={{ width: 44, height: 40, alignItems: "center", justifyContent: "center", opacity: !room ? 0.35 : 1 }}>
           <Icon name="add" size={30} color={cc.ink} />
         </Pressable>
         <TextInput
