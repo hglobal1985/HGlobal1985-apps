@@ -1,4 +1,3 @@
-import { PasskeySettingRow } from "@/features/login/passkey";
 import { LoginPanel } from "@/features/login/login-panel";
 import { IdentitySettingRow } from "@/features/login/identities";
 import { router, useFocusEffect, useLocalSearchParams, type Href } from "expo-router";
@@ -100,7 +99,6 @@ export default function MeScreen() {
           {/* 登入面板（杜杜龍 2026-12-21 重新排版）：寰宇 logo＋彩色標題、所有登入方式排成一疊；登入後整塊消失。 */}
           <LoginPanel
             busy={busy === "google"}
-            onPasskeyDone={() => router.replace((back ?? "/") as Href)}
             onLogin={(p) => void run("google", async () => {
               await signInGoogle(back ?? "/", p);
               router.replace((back ?? "/") as Href); // 登入後預設回首頁
@@ -159,7 +157,6 @@ export default function MeScreen() {
             {!member.demo ? (
               <ListRow icon="person-circle-outline" title="完整版會員中心" subtitle="修改基本資料" onPress={openAccountCenter} />
             ) : null}
-            {!member.demo ? <PasskeySettingRow /> : null}
             {!member.demo ? <IdentitySettingRow /> : null}
             {/* 通知設定（杜杜龍 2026-12-15：從通知頁右上角的齒輪搬到這裡）。 */}
             <ListRow icon="notifications-outline" title="通知設定" subtitle="手機通知與 Email" onPress={() => router.push("/settings/notifications")} />

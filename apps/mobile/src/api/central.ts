@@ -260,12 +260,10 @@ function noteMember(id: string | undefined) {
  * "signout"＝會員自己按登出（含刪除帳號、改用測試身分）；"invalid_refresh"＝會員中心明確回 401 invalid_refresh。
  * 部署前的自動檢查（apps/mobile/scripts/check-login-clear.mjs）會列出所有呼叫點，多出別的原因就不准部署。
  */
-export async function clearCentral(reason: "signout" | "invalid_refresh"): Promise<void> {
+export async function clearCentral(_reason: "signout" | "invalid_refresh"): Promise<void> {
   access = null;
   expiry = 0;
   await Promise.all([storage.set(REFRESH_KEY, null), storage.set(ACCESS_KEY, null), storage.set(ACCESS_EXP_KEY, null)]);
-  // 會員自己手動登出：清掉「快速登入已經問過」的記號，下次手動登入後重新判斷、再問一次（串接指令 2026-12-15.6）。
-  if (reason === "signout") setPasskeyAsked(false);
   // 加入主畫面用的通行證也一起作廢（它能讓主畫面 App 以這位會員登入）。
   try {
     ls()?.removeItem(INSTALL_KEY);
@@ -745,7 +743,7 @@ export function webSsoLogout(next = "/me"): void {
 }
 
 // ---------- 同一部裝置只登入一次（串接指令 2026-12-15.4，三、28，檢查清單 83）----------
-// (2) 一次性登入通行證：加到主畫面的 App 第一次打開就是已登入；(3) 通行金鑰（Face ID／指紋）快速登入。
+// (2) 一次性登入通行證：加到主畫面的 App 第一次打開就是已登入。
 
 const deviceLabelWeb = () => {
   // 中央用它查「哪一種瀏覽器在掉登入」（串接指令 2026-12-20.3）：例「iPhone Safari」「iPhone 主畫面 App」「LINE 內建瀏覽器」「Android Chrome」。
@@ -838,144 +836,5 @@ export function stripTransferFromUrl(): void {
     globalThis.history.replaceState(globalThis.history.state, "", url.pathname + url.search + url.hash);
   } catch {
     /* 拿不掉也沒關係 */
-  }
-}
-
-// base64url ↔ 位元組（通行金鑰的資料都用 base64url 傳）。
-const b64uToBytes = (s: string): Uint8Array => {
-  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
-  return Uint8Array.from(b, (ch) => ch.charCodeAt(0));
-};
-const bytesToB64u = (buf: ArrayBuffer | Uint8Array | null | undefined): string => {
-  if (!buf) return "";
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-
-/** 這個瀏覽器能不能用通行金鑰（有 PublicKeyCredential，而且裝置有 Face ID／指紋／螢幕鎖）。 */
-export async function passkeySupported(): Promise<boolean> {
-  if (!web) return false;
-  const PKC = (globalThis as unknown as { PublicKeyCredential?: { isUserVerifyingPlatformAuthenticatorAvailable?: () => Promise<boolean> } }).PublicKeyCredential;
-  if (!PKC?.isUserVerifyingPlatformAuthenticatorAvailable) return false;
-  try {
-    return await PKC.isUserVerifyingPlatformAuthenticatorAvailable();
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 「快速登入已經問過」的記號（串接指令 2026-12-15.6，三、28 (3)(c)）：登入後的建立畫面這部裝置只問一次，
- * 沒建立成功也永久不再問；只有會員自己手動登出（clearCentral("signout")）才清掉，下次手動登入再問一次。
- * 只存在本機、和登入憑證分開存；App 更新、重新整理、換新憑證、重開 App 都不會清掉。
- */
-const PASSKEY_ASKED_KEY = "hglobal:learn:passkey-asked";
-export function passkeyAsked(): boolean {
-  try {
-    return web && globalThis.localStorage?.getItem(PASSKEY_ASKED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-export function setPasskeyAsked(on: boolean): void {
-  try {
-    if (!web) return;
-    if (on) globalThis.localStorage?.setItem(PASSKEY_ASKED_KEY, "1");
-    else globalThis.localStorage?.removeItem(PASSKEY_ASKED_KEY);
-  } catch {
-    /* 存不了也沒關係 */
-  }
-}
-
-/** 這位會員的通行金鑰清單（設定頁「快速登入」用）。讀不到回 null。 */
-export async function listPasskeys(): Promise<{ id: string; name: string | null; created_at?: string; last_used_at?: string | null }[] | null> {
-  try {
-    const token = await centralToken();
-    if (!token) return null;
-    const r = await central<{ passkeys?: { id: string; name: string | null; created_at?: string; last_used_at?: string | null }[] }>("/v1/me/passkeys", "GET", undefined, token);
-    return r.passkeys ?? [];
-  } catch {
-    return null;
-  }
-}
-
-/** 移除一把通行金鑰（設定頁「快速登入」→ 移除）。 */
-export async function deletePasskey(id: string): Promise<void> {
-  const token = await centralToken();
-  if (!token) throw new CentralError(401, "no_login", "請先登入");
-  await central(`/v1/me/passkeys/${encodeURIComponent(id)}`, "DELETE", undefined, token);
-}
-
-/** 這位會員有沒有建立過通行金鑰。讀不到（沒登入、連不上）回 null＝不要打擾他。 */
-export async function hasPasskey(): Promise<boolean | null> {
-  try {
-    const token = await centralToken();
-    if (!token) return null;
-    const r = await central<{ has_passkey: boolean }>("/v1/me/passkeys", "GET", undefined, token);
-    return r.has_passkey === true;
-  } catch {
-    return null;
-  }
-}
-
-/** 建立通行金鑰（一定要在使用者按按鈕的那一下直接呼叫）。成功（含已經有了）回 true；失敗丟出錯誤（登入後的建立畫面不顯示錯誤，直接進入 App）。 */
-export async function registerPasskey(): Promise<true> {
-  const token = await centralToken();
-  if (!token) throw new CentralError(401, "no_login", "請先登入");
-  type Opt = { challenge: string; rp: { id?: string; name: string }; user: { id: string; name: string; displayName: string }; excludeCredentials?: { id: string; type: string; transports?: string[] }[] } & Record<string, unknown>;
-  const raw = await central<Opt | { publicKey: Opt }>("/v1/me/passkeys/register/options", "POST", {}, token);
-  const o = ("publicKey" in raw ? raw.publicKey : raw) as Opt;
-  const publicKey = {
-    ...o,
-    challenge: b64uToBytes(o.challenge),
-    user: { ...o.user, id: b64uToBytes(o.user.id) },
-    excludeCredentials: (o.excludeCredentials ?? []).map((c) => ({ ...c, id: b64uToBytes(c.id) })),
-  } as unknown as PublicKeyCredentialCreationOptions;
-  const cred = (await globalThis.navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
-  if (!cred) throw Object.assign(new Error("cancelled"), { name: "NotAllowedError" });
-  const res = cred.response as AuthenticatorAttestationResponse;
-  try {
-    await central(
-      "/v1/me/passkeys/register/verify",
-      "POST",
-      {
-        credential_id: bytesToB64u(cred.rawId),
-        client_data_json: bytesToB64u(res.clientDataJSON),
-        authenticator_data: bytesToB64u(res.getAuthenticatorData?.()),
-        public_key: bytesToB64u(res.getPublicKey?.()),
-        alg: res.getPublicKeyAlgorithm?.(),
-        name: deviceLabelWeb(),
-      },
-      token,
-    );
-  } catch (e) {
-    if (e instanceof CentralError && (e.status === 409 || e.code === "passkey_exists")) return true; // 已經有了＝成功
-    throw e;
-  }
-  return true;
-}
-
-/** 用通行金鑰登入（還沒登入時，登入畫面最上面那顆鈕）。成功回 true；取消或失敗回 false（留在登入畫面）。 */
-export async function signInWithPasskey(): Promise<boolean> {
-  try {
-    const o = await central<{ challenge: string; rpId: string; userVerification?: UserVerificationRequirement; timeout?: number }>("/v1/auth/passkey/options", "POST", { app_id: APP_ID });
-    const cred = (await globalThis.navigator.credentials.get({ publicKey: { challenge: b64uToBytes(o.challenge) as BufferSource, rpId: o.rpId, userVerification: o.userVerification ?? "required", timeout: o.timeout } })) as PublicKeyCredential | null;
-    if (!cred) return false;
-    const res = cred.response as AuthenticatorAssertionResponse;
-    const data = await central<SignIn>("/v1/auth/passkey/verify", "POST", {
-      app_id: APP_ID,
-      credential_id: bytesToB64u(cred.rawId),
-      client_data_json: bytesToB64u(res.clientDataJSON),
-      authenticator_data: bytesToB64u(res.authenticatorData),
-      signature: bytesToB64u(res.signature),
-      device_label: deviceLabelWeb(),
-    });
-    if (data.user.status !== "active") return false;
-    await remember(data);
-    return true;
-  } catch {
-    return false;
   }
 }

@@ -644,17 +644,11 @@
 - **起因**：王儷凱的手機被登出、又要重新綁 Google。中央已改成長期憑證（refresh）不再每次換新、也不再因「舊憑證被重複用」整批作廢；我們這邊配合下面四件事。
 - **① 換新憑證**（`apps/mobile/src/api/central.ts`）：`refresh()` 回來的憑證照存（有回新的就存新的）；網路錯誤、忙碌、伺服器錯誤一律保持已登入。**清除登入只有一個函式 `clearCentral(reason)`，理由只能是 `"signout"`（會員自己按登出、刪帳號、切換測試身分）或 `"invalid_refresh"`（會員中心明確回 401 `invalid_refresh`，只能在 `refresh()` 裡）**。帳號停用、單一登入查不到（`sso_none`）、App 端單一登入檢查失敗都**不再**清除登入。跨分頁的換發鎖已拿掉（中央不再換新，同時換發不會互相作廢）。
 - **② 主畫面 App 裝好打開就是已登入**：已登入、網頁（不是主畫面 App）時，`features/login/install-manifest.tsx` 向中央要一張「安裝用」一次性通行證（`POST /v1/auth/transfer`，purpose install、24 小時），把網頁的 manifest 連結改成 `/manifest.webmanifest?t=通行證`；Worker（`apps/launch/src/worker.ts`）回傳同一份 manifest，只把 `start_url` 改成 `/?t=通行證`（不快取）。主畫面 App 第一次開啟時 `state/session.tsx` 先 `redeemTransferFromUrl()`（`POST /v1/auth/transfer/redeem`）換成登入、再把網址上的 `t` 拿掉。通行證不可以寫進日誌、分析工具或錯誤回報。
-- **③ 快速登入（Face ID／指紋，passkey）**：`features/login/passkey.tsx`（串接指令 2026-12-15.6 取代 .4／.5 的「失敗顯示原因、再試一次、先進入 App」）。
-  - **先判斷條件**（`passkeySupported`：瀏覽器支援＋手機有螢幕鎖／指紋／Face ID）；不符合（沒螢幕鎖、LINE 等內建瀏覽器、太舊）就**整個跳過**：不顯示建立畫面、不顯示任何提示、登入畫面不放快速登入鈕、設定頁也不顯示。每次開 App 重新判斷。
-  - `PasskeyGate`：符合條件、這位會員還沒有通行金鑰（`GET /v1/me/passkeys` 的 `has_passkey`）、這部裝置**還沒問過**，才在登入後顯示一次全螢幕畫面（一顆「建立快速登入」，沒有略過，按下去直接叫出系統視窗）。成功或失敗（取消、任何錯誤）都**不顯示錯誤、直接進入 App**，並記下「已經問過」（localStorage `hglobal:learn:passkey-asked`，和登入憑證分開存），**之後永久不再問**。已經有通行金鑰也記成問過。
-  - **只有會員手動登出**（`clearCentral("signout")`）才清掉「已經問過」，下次手動登入後重新判斷、再問一次；App 更新、重新整理、換新憑證、重開 App 都不會清。
-  - `PasskeySignInButton`：「我」頁未登入時最上面「用 Face ID／指紋登入」（符合條件才顯示；失敗或取消留在登入畫面、不顯示錯誤）。
-  - `PasskeySettingRow`：設定頁「帳號」裡的「快速登入」（符合條件才顯示）：還沒有＝按了建立；已經有＝確認後移除（`DELETE /v1/me/passkeys/<id>`）。
-  - rpId 是 `hglobal1985.com`，欄位用 base64url。`PasskeyGate`、`InstallManifest` 掛在 `app/_layout.tsx`。
+- **③ ~~快速登入（Face ID／指紋）~~ 已永久移除（杜杜龍 2026-12-22）**：建立畫面、登入按鈕、設定頁那一列、程式全部刪除，**不可以加回來**，會員中心串接指令裡「通行金鑰（快速登入）」那一段行動大學不採用（登入後本來就永久維持）。原因：整頁強制畫面關不掉、沒註冊的人按了會卡住。登入方式只有 LINE、Apple、Google。`InstallManifest` 仍掛在 `app/_layout.tsx`。
 - **④ 部署前兩道自動檢查（`safe-deploy.mjs`、`preview-deploy.mjs` 打包後都會跑，沒過就不部署）**：
   - `apps/mobile/scripts/check-login-clear.mjs`（也在 mobile `typecheck` 裡）：程式裡呼叫 `clearCentral` 的地方只能是 `signout`／`invalid_refresh`，不可以直接刪登入憑證的鍵、不可以清空整個 localStorage。
   - `apps/launch/scripts/login-persist-check.mjs`：用剛打包的新版網頁開本機網站，瀏覽器先放好「上一版存下來的登入資料」（鍵名固定），假造會員中心：① 正常換發 ② 會員中心與本站都忙碌 → 都必須仍是已登入（「我」頁有「登出」、沒有「尚未登入」）；③ 會員中心回 401 `invalid_refresh` → 必須變成未登入。除了 `/api/v2/me`，其他網址一律回「忙碌」，只測登入狀態。除錯時加 `DEBUG_LOGIN_CHECK=1` 會印出畫面文字與頁面錯誤。
-- **實機測試**：AI 的雲端環境沒有 iPhone／Android，passkey 建立與登入、主畫面 App 帶登入要杜杜龍用真手機測。
+- **實機測試**：AI 的雲端環境沒有 iPhone／Android，主畫面 App 帶登入要杜杜龍用真手機測。
 - **繳作業系統（`apps/homework-app/src/central/auth.ts`）還沒跟進**，下次要照同樣四件事做。
 
 ### 【永久】iPhone 主畫面 App 帶著登入（杜杜龍 2026-12-19 回報「安裝到桌面後一直要重新登入」）
@@ -741,7 +735,7 @@
   5. 後台「會員帳號合併」頁（見本檔上方【待開發】段落），收到中央 webhook `member.merged` 時把本地資料搬到留下的帳號。
 
 ## 登入面板重新排版（杜杜龍 2026-12-21「登入 UI 排版亂七八糟」）
-- 未登入時設定頁最上面只有一塊 `features/login/login-panel.tsx` 的 `LoginPanel`：寰宇 logo＋「寰宇行動大學」彩色漸變標題（和首頁同一個共用元件 `BrandTitle`，不另做）→ 一張卡片「登入／註冊」→ 所有登入方式排成一疊、每顆同寬 → 最後是 Face ID／指紋（`PasskeySignInButton soft`，瀏覽器支援才有）。登入成功後整塊（含標題）不顯示。
+- 未登入時設定頁最上面只有一塊 `features/login/login-panel.tsx` 的 `LoginPanel`：寰宇 logo＋「寰宇行動大學」彩色漸變標題（和首頁同一個共用元件 `BrandTitle`，不另做）→ 一張卡片「登入／註冊」→ 所有登入方式排成一疊、每顆同寬。登入成功後整塊（含標題）不顯示。
 - 順序：上次用的排第一並標「上次使用」；沒有紀錄時在 LINE 裡 LINE 第一、iPhone／iPad／Mac Apple 第一、安卓與電腦 LINE 第一。第一顆深綠實心，其餘外框。只顯示會員中心有開通的（`authProviders()`）。
 - 第一次用任何一種方式登入＝自動註冊，不另做註冊頁（卡片下方小字說明）。新增登入方式只要中央開通就會自動出現在這一疊，不要再另外加按鈕。
 
