@@ -473,7 +473,7 @@ export function ReelsScreen() {
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
       {blocked && cur?.item && Platform.OS === "web" ? (
-        <View pointerEvents="none" style={styles.soundWrap}>
+        <View pointerEvents="none" style={[styles.soundWrap, { right: splitPanelW(winW, pageH) }]}>
           <View style={styles.soundPill}>
             <Ionicons name="volume-high" size={22} color={WHITE} />
             <Text style={styles.soundText}>點一下開聲音</Text>
