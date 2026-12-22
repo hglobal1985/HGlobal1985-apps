@@ -36,8 +36,11 @@ export type ReelItem = {
   /** 這一次截取的片段（秒）：從 clipStart 播到 clipEnd，播完從頭重播。 */
   clipStart: number;
   clipEnd: number;
+  /** 讚數＝會員的讚＋訪客的讚。 */
   likes: number;
   liked: boolean;
+  /** 觀看次數＝這門課的點閱數（和課程封面「N 點閱」同一個數字，含 688 起算）。 */
+  views: number;
   /** 這門課的留言數。 */
   comments: number;
   /** 訂閱：系列（有系列時）或課程。 */
@@ -106,7 +109,7 @@ export function cleanReelsSettings(v: unknown): ReelsSettings {
 }
 
 /** 前端送來的行為紀錄。 */
-export const REEL_EVENT_KINDS = ["impression", "dwell", "open"] as const;
+export const REEL_EVENT_KINDS = ["impression", "dwell", "open", "view"] as const;
 export type ReelEventKind = (typeof REEL_EVENT_KINDS)[number];
 
 /** 在 [lo, hi] 之間挑一段 len 秒的片段起點（r＝0～1 的亂數）；影片比片段短就從 lo 開始。 */

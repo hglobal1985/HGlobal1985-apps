@@ -10,14 +10,14 @@
   - `reel-track.ts`：行為紀錄（停留秒數、出現過、看完整版）。
   - `app/(tabs)/index.tsx` 只是入口。
 - 後端：`apps/launch/src/core/reels.ts`（候選、推薦、片段、四格）、`routes/reels.ts`（網址）、`contract/reels.ts`（資料格式與設定）。
-- 資料表（migration `0315_reels_home.sql`）：`lesson_likes`（教材按讚）、`reel_events`（短影音行為紀錄）。設定存在 `space_settings` 的 `k='reels'`。
+- 資料表（migration `0315_reels_home.sql`）：`lesson_likes`（教材按讚）、`reel_events`（短影音行為紀錄）。`0316_reels_guest_likes.sql`：`lesson_guest_likes`（訪客讚的人數）。設定存在 `space_settings` 的 `k='reels'`。
 - 後台：設定 › 全站設定 › 推薦演算法 › 「首頁短影音設定」（`app/admin/reels-settings.tsx`，`PERM_PAGES` 的 `admin/reels-settings`）。
 
 ## 網址
 - `GET /reels/feed?cursor=`：一批短影音（訪客也能看）。回 `items`、`cursor`（null＝這一輪推完）、`gridEvery`、`gridMode`。
 - `GET /reels/item?id=教材&t=秒`：分享連結打開的那一支（同一堂、同一段），放在最前面。
-- `POST /reels/event`：`{ events: [{ id, kind: impression|dwell|open, sec }] }`，訪客不記。
-- `POST /reels/like`：`{ id, on? }`，要登入，按了就生效。
+- `POST /reels/event`：`{ events: [{ id, kind: impression|dwell|open|view, sec }] }`；訪客只算 `view`（觀看次數），其他不記。
+- `POST /reels/like`：`{ id, on? }`，按了就生效；**訪客也可以**（要帶 `on`）。
 - `GET /reels/picks`：「為你推薦」四張。`GET /reels/edm-grid?center=`：「本月課表與活動」四張（每張帶 `center`＝來自哪個中心）。
 - `GET /reels/captions?id=教材&s=起&e=訖`：這一段的 CC 字幕（2026-12-22）。
 - `GET/PUT /admin/reels-settings`。
@@ -48,6 +48,12 @@
 - 左下：課程封面圓圖＋系列名稱（沒有系列＝課程名稱）＋課程名稱＋「訂閱／已訂閱」鈕；下面一行教材名稱＋說明（一行，點了上拉看完整說明、日期與留言板）；「看完整版」鈕＝到課程頁那一堂（`/course/課程?lesson=教材`）。
 - 訂閱：有系列＝訂閱系列（`/series-subscription`），沒有＝訂閱課程（`/course-subscription`）；按了就生效、不確認。新課程上架的通知沿用 `notifyNewCourse`（只通知一次）。
 - 再按一次底部「首頁」＝回到第一支、重新推薦。
+
+## 按讚與觀看次數（2026-12-22）
+- **訪客也可以按讚**（同 Line儲存櫃的訪客讚）：伺服器只累計人數（`lesson_guest_likes.n`），不記是誰、不記裝置；「我按過了」只記在訪客自己的瀏覽器（`reels.guestLike.教材編號`），畫面送 `{ id, on }`。一次只加減 1、數字不低於 0。**顯示的讚數＝會員的讚＋訪客的讚**（`reelLikeCount`）。加到我的清單、訂閱、留言仍要登入。
+- **觀看次數**：每支真的播放滿 3 秒算一次（訪客也算），這次開著 App 期間同一支只算一次（`reel-track.ts` 的 `watched`，併在 `/reels/event` 批次送出，不另打 API）。後端 `countReelViews` 用既有的 `bumpView` 加到這門課的點閱數（`page_views` kind='course'），**課程封面的「N 點閱」一起增加**；只算四大專區、已上架的課。教材本身沒有另外的觀看次數欄位。
+- 下方資訊區名稱下面小字顯示「N 次觀看」＝這門課的點閱數（`ReelItem.views`，和課程封面同一個數字，含 688 起算）。
+- 測試：`apps/launch/tests/reels-like.test.ts`。
 
 ## 推薦與「永遠滑不完」
 - 排序沿用 Line雲端頻道的推薦演算法（`core/space.ts` 的 `rankFeed`）：讚、停留秒數、看完整版算興趣；最近看過（impression）的排到最後。權重在後台「首頁短影音設定」改。

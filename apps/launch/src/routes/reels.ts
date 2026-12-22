@@ -2,8 +2,8 @@
  * 首頁短影音的網址（杜杜龍 2026-12-21，規則見 docs/rules/reels-home.md；邏輯在 core/reels.ts）。
  * - GET  /reels/feed?cursor=：短影音動態牆（訪客也能看；不能試看的只給封面）。
  * - GET  /reels/item?id=教材&t=秒：分享連結打開的那一支（同一堂、同一段）。
- * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open, sec }] }；訪客不記錄）。
- * - POST /reels/like：教材按讚（{ id, on? }；要登入，按了就生效）。
+ * - POST /reels/event：批次行為紀錄（{ events: [{ id, kind: impression|dwell|open|view, sec }] }；訪客只算 view＝觀看次數，其他不記錄）。
+ * - POST /reels/like：教材按讚（{ id, on? }；按了就生效）。訪客也可以（只累計人數，要帶 on）。
  * - GET  /reels/picks：穿插四格「為你推薦」（系列、課程、我的最愛清單）。
  * - GET  /reels/edm-grid?center=：穿插四格「當月中心課表＋三張 EDM」（每張附中心名稱）。
  * - GET  /reels/captions?id=教材&s=起&e=訖：這一段的 CC 字幕（有時間軸才有；短影音強制顯示）。
@@ -12,7 +12,7 @@
 import type { Handler } from "../api-core.ts";
 import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts";
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
-import { loadReelsSettings, reelEdmGrid, reelCaptions, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
+import { countReelViews, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
 
 const EVENT_BATCH_MAX = 100;
 const idOf = (v: unknown): string => (typeof v === "string" && /^[\w-]{1,60}$/.test(v) ? v : "");
@@ -37,25 +37,38 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
     "POST",
     /^\/reels\/event$/,
     async (ctx) => {
-      if (!ctx.session) return { ok: true, saved: 0 };
       const b = await readJson<{ events?: unknown }>(ctx.req).catch(() => ({ events: [] }));
       const list = (Array.isArray(b.events) ? b.events : []).slice(0, EVENT_BATCH_MAX) as { id?: unknown; kind?: unknown; sec?: unknown }[];
-      const rows = list
+      const all = list
         .map((e) => ({ id: idOf(e?.id), kind: REEL_EVENT_KINDS.includes(e?.kind as ReelEventKind) ? (e.kind as ReelEventKind) : null, sec: Math.min(3600, Math.max(0, Number(e?.sec) || 0)) }))
         .filter((e) => e.id && e.kind);
+      // 觀看次數（播放滿 3 秒；訪客也算）：加到課程點閱數，不寫進行為紀錄。
+      const viewed = await countReelViews(ctx.db, all.filter((e) => e.kind === "view").map((e) => e.id));
+      if (!ctx.session) return { ok: true, saved: 0, viewed };
+      const rows = all.filter((e) => e.kind !== "view");
       const sub = ctx.session.sub;
       for (let i = 0; i < rows.length; i += 50) await ctx.db.batch(rows.slice(i, i + 50).map((e) => ctx.db.prepare("INSERT INTO reel_events (sub, lesson_id, kind, sec) VALUES (?, ?, ?, ?)").bind(sub, e.id, e.kind, Math.round(e.sec * 10) / 10)));
-      return { ok: true, saved: rows.length };
+      return { ok: true, saved: rows.length, viewed };
     },
   ],
   [
     "POST",
     /^\/reels\/like$/,
     async (ctx) => {
-      const s = ctx.session ?? fail(401, "login_required", "登入後才能按讚");
       const b = await readJson<{ id?: unknown; on?: unknown }>(ctx.req);
       const id = idOf(b.id);
       await requireReel(ctx, id);
+      const s = ctx.session;
+      if (!s) {
+        // 訪客也可以按讚（杜杜龍 2026-12-22，同 Line儲存櫃的訪客讚）：只累計人數，不記是誰、不記裝置；
+        // 「我按過了」記在訪客自己的瀏覽器，畫面帶 on（true＝按讚、false＝收回）。一次只加或減 1，數字不低於 0。
+        if (typeof b.on !== "boolean") fail(400, "bad_request", "缺少 on");
+        await ctx.db
+          .prepare(b.on ? "INSERT INTO lesson_guest_likes (lesson_id, n) VALUES (?1, 1) ON CONFLICT(lesson_id) DO UPDATE SET n = n + 1" : "UPDATE lesson_guest_likes SET n = MAX(0, n - 1) WHERE lesson_id = ?1")
+          .bind(id)
+          .run();
+        return { id, on: b.on, likes: await reelLikeCount(ctx.db, id) };
+      }
       const had = !!(await ctx.db.prepare("SELECT 1 AS ok FROM lesson_likes WHERE lesson_id = ? AND member_sub = ?").bind(id, s.sub).first());
       const want = typeof b.on === "boolean" ? b.on : !had;
       if (want !== had) {
@@ -64,8 +77,7 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
           ctx.db.prepare("INSERT INTO reel_events (sub, lesson_id, kind) VALUES (?, ?, ?)").bind(s.sub, id, want ? "like" : "unlike"),
         ]);
       }
-      const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM lesson_likes WHERE lesson_id = ?").bind(id).first<{ n: number }>();
-      return { id, on: want, likes: n?.n ?? 0 };
+      return { id, on: want, likes: await reelLikeCount(ctx.db, id) };
     },
   ],
   [

@@ -18,7 +18,7 @@ import { fail, type Ctx } from "./base.ts";
 import { muxClipUrl } from "../mux.ts";
 import type { CaptionCue } from "../contract/transcribe.ts";
 import { lessonCaptions } from "./media-tr.ts";
-import { courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
+import { bumpView, courseSubKey, pubUrl, seriesSubKey, VIEW_BASE } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
@@ -108,14 +108,17 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     const c = courses.get(id)!;
     return serOf(c) ? seriesSubKey(serOf(c)) : courseSubKey(id);
   });
-  const [likes, mine, cmts, subs, titles, descs] = await Promise.all([
-    ctx.db.prepare(`SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id`).bind(...ids).all<{ id: string; n: number }>().then((r) => r.results),
+  const [likes, mine, cmts, subs, titles, descs, views] = await Promise.all([
+    // 讚數＝會員的讚＋訪客的讚（杜杜龍 2026-12-22：訪客也可以按讚，只累計人數）。
+    ctx.db.prepare(`SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes WHERE lesson_id IN (${marks(ids.length)})) GROUP BY id`).bind(...ids, ...ids).all<{ id: string; n: number }>().then((r) => r.results),
     me ? ctx.db.prepare(`SELECT lesson_id AS id FROM lesson_likes WHERE member_sub = ? AND lesson_id IN (${marks(ids.length)})`).bind(me, ...ids).all<{ id: string }>().then((r) => r.results) : [],
     ctx.db.prepare(`SELECT course_id AS id, COUNT(*) AS n FROM course_comments WHERE status = 'visible' AND course_id IN (${marks(cids.length)}) GROUP BY course_id`).bind(...cids).all<{ id: string; n: number }>().then((r) => r.results).catch(() => [] as { id: string; n: number }[]),
     me ? ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(subKeys.length)})`).bind(me, ...subKeys).all<{ k: string }>().then((r) => r.results) : [],
     seriesNames.length ? ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>().then((r) => r.results).catch(() => [] as { series: string; title: string }[]) : [],
     ctx.db.prepare(`SELECT id, COALESCE(description, '') AS d FROM courses WHERE id IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; d: string }>().then((r) => r.results),
+    ctx.db.prepare(`SELECT key AS id, total AS n FROM page_views WHERE kind = 'course' AND key IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; n: number }>().then((r) => r.results).catch(() => [] as { id: string; n: number }[]),
   ]);
+  const viewN = new Map(views.map((x) => [x.id, x.n]));
   const likeN = new Map(likes.map((x) => [x.id, x.n]));
   const liked = new Set(mine.map((x) => x.id));
   const cmtN = new Map(cmts.map((x) => [x.id, x.n]));
@@ -154,6 +157,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       clipEnd: clip.end,
       likes: likeN.get(l.id) ?? 0,
       liked: liked.has(l.id),
+      views: VIEW_BASE + (viewN.get(c.id) ?? 0),
       comments: cmtN.get(c.id) ?? 0,
       subKind: series ? "series" : "course",
       subscribed: subbed.has(series ? seriesSubKey(series) : courseSubKey(c.id)),
@@ -236,7 +240,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const [likes, events, allLikes] = await Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
-    ctx.db.prepare("SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id").all<{ id: string; n: number }>().then((r) => r.results),
+    ctx.db.prepare("SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes) GROUP BY id").all<{ id: string; n: number }>().then((r) => r.results),
   ]);
   const likeN = new Map(allLikes.map((x) => [x.id, x.n]));
   const feats = new Map<string, SpaceFeat>(
@@ -295,6 +299,27 @@ export async function reelCaptions(ctx: Ctx, id: string, from: number, to: numbe
   const cc = await lessonCaptions(ctx.db, id);
   if (!cc.enabled) return { size: cc.size, cues: [] };
   return { size: cc.size, cues: cc.cues.filter((c) => c.e > from - 1 && c.s < to + 1) };
+}
+
+/**
+ * 短影音觀看次數（杜杜龍 2026-12-22）：每支播放滿 3 秒算一次（訪客也算；前端同一支只送一次），加到這門課的點閱數
+ * （page_views kind='course'，沿用 bumpView），課程封面的「N 點閱」一起增加。只算四大專區、已上架的課；回傳加了幾次。
+ */
+export async function countReelViews(db: D1Database, ids: string[]): Promise<number> {
+  const uniq = [...new Set(ids)].slice(0, 30);
+  if (!uniq.length) return 0;
+  const { results } = await db
+    .prepare(`SELECT l.id, l.course_id AS c FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.id IN (${marks(uniq.length)}) AND c.status = 'published' AND (c.host_center_key IS NOT NULL OR c.zone IN ('hglobal', 'amway_material', 'amway_brand'))`)
+    .bind(...uniq)
+    .all<{ id: string; c: string }>();
+  for (const r of results) await bumpView(db, "course", r.c);
+  return results.length;
+}
+
+/** 一堂的讚數＝會員的讚＋訪客的讚。 */
+export async function reelLikeCount(db: D1Database, id: string): Promise<number> {
+  const r = await db.prepare("SELECT (SELECT COUNT(*) FROM lesson_likes WHERE lesson_id = ?1) + COALESCE((SELECT n FROM lesson_guest_likes WHERE lesson_id = ?1), 0) AS n").bind(id).first<{ n: number }>();
+  return r?.n ?? 0;
 }
 
 /** 按讚之前確認看得到這一堂。 */

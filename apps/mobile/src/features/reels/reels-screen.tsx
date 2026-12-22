@@ -42,6 +42,24 @@ type Row = { key: string; item?: ReelItem; grid?: "picks" | "edm" };
 
 /** 這次開著 App 期間有沒有打開過聲音（打開過＝後面每一支都有聲音）。 */
 let soundOn = false;
+/** 訪客按過讚的記號（只存在這台裝置的瀏覽器，和 Line儲存櫃的訪客讚同一個做法）。 */
+const guestKey = (id: string) => `reels.guestLike.${id}`;
+function guestLiked(id: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(guestKey(id)) === "1";
+  } catch {
+    return false;
+  }
+}
+function setGuestLike(id: string, on: boolean) {
+  try {
+    if (on) globalThis.localStorage?.setItem(guestKey(id), "1");
+    else globalThis.localStorage?.removeItem(guestKey(id));
+  } catch {
+    /* 無痕模式存不了就只記在這次開啟期間 */
+  }
+}
+
 /** 預熱幾支（畫面上這支之後）。 */
 const WARM = 2;
 type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
@@ -134,7 +152,8 @@ export function ReelsScreen() {
           round.current++;
           seenRound.current = new Set();
         }
-        setList((x) => (reset ? fresh : [...x, ...fresh]));
+        const marked = member ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
+        setList((x) => (reset ? marked : [...x, ...marked]));
         setError(null);
       } catch (e) {
         if (my === gen.current) setError((e as Error).message);
@@ -186,11 +205,12 @@ export function ReelsScreen() {
     setMuteFlash((n) => n + 1);
   };
   const like = async (it: ReelItem) => {
-    if (!member) return flashText("登入後才能按讚");
+    // 訪客也可以按讚（杜杜龍 2026-12-22）：伺服器只累計人數；「我按過了」只記在這台裝置的瀏覽器。
     const on = !it.liked;
     patch(it.id, { liked: on, likes: Math.max(0, it.likes + (on ? 1 : -1)) });
     try {
       const r = await api<{ on: boolean; likes: number }>("POST", "/reels/like", { id: it.id, on });
+      if (!member) setGuestLike(it.id, r.on);
       patch(it.id, { liked: r.on, likes: r.likes });
     } catch (e) {
       patch(it.id, { liked: it.liked, likes: it.likes });
@@ -264,6 +284,7 @@ export function ReelsScreen() {
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
                 onLike={() => void like(r.item!)}
+                onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => setTalk(r.item!)}
                 onShare={() => setShare(r.item!)}
                 onCollect={() => (member ? setCollect(r.item!) : flashText("登入後才能加到我的清單"))}
@@ -362,6 +383,8 @@ function ReelPage(p: {
   onSubscribe: () => void;
   onAbout: () => void;
   onFull: () => void;
+  /** 播放滿 3 秒（算一次觀看）。 */
+  onWatched: () => void;
 }) {
   const { it } = p;
   const profile = useModeProfile();
@@ -398,7 +421,23 @@ function ReelPage(p: {
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
     <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }}>
-      {mounted ? <ReelVideo kind={it.media} videoId={it.youtubeId} src={it.muxUrl} clipped={it.media === "mux"} start={it.clipStart} end={it.clipEnd} active={p.active} muted={p.muted} onProgress={(sec, len, abs) => setPos({ sec, len, abs })} onPlaying={() => setPlaying(true)} /> : null}
+      {mounted ? (
+        <ReelVideo
+          kind={it.media}
+          videoId={it.youtubeId}
+          src={it.muxUrl}
+          clipped={it.media === "mux"}
+          start={it.clipStart}
+          end={it.clipEnd}
+          active={p.active}
+          muted={p.muted}
+          onProgress={(sec, len, abs) => {
+            setPos({ sec, len, abs });
+            if (sec >= 3) p.onWatched();
+          }}
+          onPlaying={() => setPlaying(true)}
+        />
+      ) : null}
       {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
         {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={96} />}
@@ -466,9 +505,10 @@ function ReelPage(p: {
             <Text numberOfLines={1} style={styles.name}>
               {it.seriesTitle || it.courseTitle}
             </Text>
-            {it.seriesTitle && it.seriesTitle !== it.courseTitle ? (
+            {/* 第二行：課程名稱（和系列名稱不同時）＋觀看次數（＝課程封面的點閱數；杜杜龍 2026-12-22）。 */}
+            {(it.seriesTitle && it.seriesTitle !== it.courseTitle) || it.views > 0 ? (
               <Text numberOfLines={1} style={styles.course}>
-                {it.courseTitle}
+                {[it.seriesTitle && it.seriesTitle !== it.courseTitle ? it.courseTitle : "", it.views > 0 ? `${countText(it.views)} 次觀看` : ""].filter(Boolean).join("・")}
               </Text>
             ) : null}
           </View>
