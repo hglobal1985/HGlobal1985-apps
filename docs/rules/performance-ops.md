@@ -197,3 +197,10 @@
 - 原因：聊天首頁（`features/chat/chat-home.tsx`）在「沒登入就提早 return」的後面又呼叫了一個 hook（`useRef`）。聊天頁在背景保持掛載，登入／登出時 hook 數量改變，React 丟錯誤 #310／#300，整頁顯示錯誤畫面後自動重新載入。
 - 【永久】hook（`useState`、`useRef`、`useEffect`、`useMemo`、`useCallback`、`useFocusEffect`、自訂的 `use…`）一律寫在元件最上面、任何提早 return 與條件之前。
 - 程式風格檢查已開 `react-hooks/rules-of-hooks`（錯誤等級，`eslint.config.mjs`；原本只放了一個空殼、沒有真的檢查）。合併前跑 `npx eslint apps packages`，有錯誤不可合併。這次一併修掉另外三處：`course-edit/field-groups.tsx`（主辦單位欄）、`locker/transcript-card.tsx`（逐字稿卡）、`player/player-layer.web.tsx`。
+
+## 全站統計總覽（杜杜龍 2026-12-22「一個後台頁面，互動式圖形化，一目了然全網站常見資訊」）
+- **入口**：設定 › 統計與容量 › 「全站統計總覽」（`/admin/overview`，排在統計分析、使用統計前面，三頁上方有同組分頁）。權限＝能看統計分析的人（`canViewStats`，功能權限總表 `admin/overview`）。
+- **後端**：`GET /admin/overview?days=1|7|30|90`（`apps/launch/src/core/overview.ts` 的 `siteOverview`，型別在 `contract/overview.ts`）。所有查詢一次 `Promise.all`；日期一律台灣時間（`date(欄位,'+8 hours')`）。
+- **畫面**（`apps/mobile/app/admin/overview.tsx`）：期間切換（今天／7／30／90 天）→ 每日趨勢（膠囊切換：登入會員、使用人數、開站次數、觀看、新按讚、新訂閱、新留言、報名開通、完成教材；一次只畫一項、點長條看那天數字，沒點時顯示合計／平均／最高）→ 三組數字卡（課程與內容、會員與使用、觀看與互動；綠色「＋N」＝期間新增；點有趨勢的卡會切換上面的趨勢並捲回頂端）→ 開站時段（24 小時）→ 排行（各專區／系列課程時數、觀看最多教材、按讚最多教材、點閱最多課程／系列／中心、訂閱最多、最常使用的會員、裝置、系統、至尊／超派模式；有課程的點了打開課程）。圖表一律單一品牌綠、不做兩條刻度的混合圖。
+- **今日登入／使用人數**：新資料表 `daily_active`（migration 0321：day 台灣日期、who、member）。App 開站回報（`POST /usage` kind=visit）時記一筆：會員記會員編號，訪客記「網路＋裝置特徵＋瀏覽器」雜湊（不存 IP）；**杜杜龍本人的操作不記**（和使用統計同一套判斷）。上線時用短影音、看課程、完成教材、按讚、留言的紀錄補了過去的會員活動（總部帳號不補）；訪客從 2026-12-22 起才開始有。
+- 數字定義：會員人數＝曾登入本 App（`member_contacts`），「＋N」＝第一次出現在 daily_active 的日期落在期間內；觀看次數＝教材累計（`page_views` kind=lesson，含訪客），期間新增＝會員短影音停留滿 3 秒＋課程頁看教材；按讚＝會員讚＋訪客讚；訂閱＝中心／系列／課程＋個人頻道＋品牌；課程總時數＝已上架課程教材的「時長（分鐘）」加總（沒填時長的教材算 0）。

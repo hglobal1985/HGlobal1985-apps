@@ -5,6 +5,7 @@ import { centerKey, errorDigest, forgetMember, verifyWebhook, APP_ID } from "../
 import { autoSharerInfo, nameKey, sharerPhotos } from "../core/sharers.ts";
 import { lessonMarkColsSql, lessonMarkFlags, searchLessonSql, viewScopeSql, type LessonMarkRow } from "../core/short-rules.ts";
 import { loadConfig } from "../ui-config.ts";
+import { markDailyActive } from "../core/overview.ts";
 import { isOwnerDevice, isOwnerNet, markOwnerNet, recordUsage } from "../usage.ts";
 import { extraSharersView, parseExtraSharers, REVIEW_FIELD_LABEL, SESSION_DAYS, type Session, audit, clientErrorHits, demoEnabled, fail, isOwnerSession, iso, memberOf, notify, notifyReviewResult, pubUrl, purgeMember, randomToken, ranks, readJson, requireSuperAdmin, sha256, usageHits, ytThumbOf } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -228,6 +229,11 @@ export const systemRoutes: [string, RegExp, Handler][] = [
     if (adminNow) await markOwnerNet(ctx.db, ip).catch(() => undefined);
     const mine = adminNow || body.owner === 1 || (await isOwnerNet(ctx.db, ip).catch(() => false)) || (await isOwnerDevice(ctx.db, body.fp, ip).catch(() => false));
     await recordUsage(ctx.db, body, mine).catch(() => undefined);
+    // 全站統計總覽的「今日登入／使用人數」（杜杜龍 2026-12-22）：開站時記一筆；杜杜龍本人不記。訪客只存裝置＋網路的雜湊。
+    if (body.kind === "visit" && !mine) {
+      const who = ctx.session ? ctx.session.sub : `g:${(await sha256(`${ip}|${String(body.fp ?? "")}|${ctx.req.headers.get("user-agent") ?? ""}`)).slice(0, 24)}`;
+      await markDailyActive(ctx.db, who, !!ctx.session).catch(() => undefined);
+    }
     return { ok: true };
   }],
   // 管理員登入後，App 通知一次：記下這個網路（裝置記號由 App 自己存）。

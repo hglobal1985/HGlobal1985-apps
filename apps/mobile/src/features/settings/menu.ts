@@ -248,6 +248,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "統計與容量",
     icon: "stats-chart-outline",
     items: [
+      item("admin/overview", "全站統計總覽", "總覽", "speedometer-outline", "一頁看懂全站：課程總時數、堂數、會員人數、今日登入、使用人數、觀看次數、按讚、訂閱、留言、報名，每日趨勢與各種排行，可點圖表看數字", stats, "總覽 儀表板 統計 會員 人數 登入 觀看 按讚 訂閱 時數 堂數 趨勢 排行 dashboard"),
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
