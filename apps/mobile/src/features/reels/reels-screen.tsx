@@ -798,10 +798,11 @@ function ReelPage(p: {
               {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
             </Text>
           </Pressable>
-          <LikersLine likers={it.likers ?? []} likes={it.likes} />
         </View>
         {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
         <View pointerEvents="box-none" style={styles.fullRow}>
+          {/* 誰說讚固定在「看完整版」正上方、左右置中（杜杜龍 2026-12-22：不要跟著說明文字一下高一下低；太長時往左右兩邊展開）。 */}
+          <LikersLine likers={it.likers ?? []} likes={it.likes} />
           <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
             <Ionicons name="play" size={15} color={WHITE} />
             <Text style={styles.fullText}>看完整版</Text>
@@ -883,7 +884,7 @@ function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: nu
 }
 
 /** 直式影片時下方資訊卡離底部多高（杜杜龍 2026-12-22：再往上移，下面是置中的「看完整版＋剩餘秒數」）。 */
-const INFO_BOTTOM = 92;
+const INFO_BOTTOM = 102; // 留出「誰說讚」那一行（固定在看完整版正上方）
 /** 右側按鈕欄離底部多高。 */
 const SIDE_BOTTOM = 72;
 /**
@@ -979,7 +980,7 @@ const styles = StyleSheet.create({
   miniLike: { position: "absolute", right: 6, zIndex: 6 },
   miniMuteIn: { width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center" },
   over: { zIndex: 4 },
-  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
+  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, paddingHorizontal: 76, alignItems: "center", zIndex: 5 },
   fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },
   scrub: { position: "absolute", left: 0, right: 0, bottom: 0, height: 32, justifyContent: "flex-end", zIndex: 6 },
   scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
@@ -1019,7 +1020,7 @@ const styles = StyleSheet.create({
   },
   subText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
   caption: { color: WHITE, fontSize: 14, lineHeight: 19, ...shadow },
-  likers: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  likers: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, maxWidth: "100%", marginBottom: 8 },
   likerFace: { width: 18, height: 18, borderRadius: 9, overflow: "hidden", borderWidth: 1.5, borderColor: "#000", backgroundColor: "#555", alignItems: "center", justifyContent: "center" },
   likerInit: { color: WHITE, fontSize: 10, fontWeight: "700" },
   likersText: { color: WHITE, fontSize: 13, lineHeight: 17, flexShrink: 1, ...shadow },
