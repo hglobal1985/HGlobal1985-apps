@@ -684,7 +684,7 @@ function ReelPage(p: {
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
           {/* 封面框＝影片實際會顯示的大小與比例（伺服器給的 it.ratio），封面圖用 cover 填滿這個框：
               YouTube 直式影片的縮圖是橫式加黑邊，以前用 contain 會先顯示成「橫式縮小」再跳成直式全螢幕（杜杜龍 2026-12-22 錄影回報）。 */}
-          {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(pageW, st.h, ratio)} /> : <ThumbFallback size={96} />}
+          {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(st.w, st.h, ratio)} /> : <ThumbFallback size={96} />}
         </View>
         {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
         {p.active && canPlay && !playing ? (
@@ -750,8 +750,10 @@ function ReelPage(p: {
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
           </View>
         ) : null}
+        {/* 橫拿手機：右邊一整欄（資訊在上、看完整版接著、按鈕一排在最下面）；直拿：各自疊在影片上。 */}
+        <View pointerEvents="box-none" style={st.split ? [styles.panel, { width: st.split }] : StyleSheet.absoluteFill}>
         {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
-        <View style={styles.sideCol}>
+        <View style={st.split ? styles.sideRow : styles.sideCol}>
           {canPlay ? (
             <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
               <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
@@ -777,7 +779,7 @@ function ReelPage(p: {
           </SideBtn>
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
-        <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
+        <View style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: INFO_GAP }}>
             <View style={styles.avatar}>
               {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
@@ -799,16 +801,16 @@ function ReelPage(p: {
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={`看說明：${it.title}`} onPress={p.onAbout} hitSlop={4}>
             {/* 頭像下方：課程名稱 – 教材名稱（杜杜龍 2026-12-22）；沒有系列（課程名稱已在頭像右邊）或兩者相同時只寫教材名稱。最多兩行。 */}
-            <Text numberOfLines={2} style={styles.caption}>
+            <Text numberOfLines={st.split && p.height < 300 ? 1 : 2} style={styles.caption}>
               {it.seriesTitle && it.courseTitle && it.courseTitle !== it.title ? `${it.courseTitle} – ${it.title}` : it.title}
               {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
             </Text>
           </Pressable>
         </View>
         {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
-        <View pointerEvents="box-none" style={styles.fullRow}>
+        <View pointerEvents="box-none" style={st.split ? styles.fullSplit : styles.fullRow}>
           {/* 誰說讚固定在「看完整版」正上方、左右置中（杜杜龍 2026-12-22：不要跟著說明文字一下高一下低；太長時往左右兩邊展開）。 */}
-          <View pointerEvents="box-none" style={styles.likersWrap}>
+          <View pointerEvents="box-none" style={st.split ? styles.likersSplit : styles.likersWrap}>
             <LikersLine likers={it.likers ?? []} likes={it.likes} />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
@@ -823,10 +825,11 @@ function ReelPage(p: {
             ) : null}
           </Pressable>
         </View>
+        </View>
         {/* 底部時間軸（加粗，可拖曳／點一下跳到該處，只限這一段）。 */}
         {p.active && canPlay && playing ? (
           <Scrubber
-            width={pageW}
+            width={st.split ? pageW - st.split : pageW}
             sec={pos.sec}
             len={pos.len}
             onScrub={p.onScrub}
@@ -847,6 +850,7 @@ function ReelPage(p: {
  * 拖曳時攔住手勢（touch-action: none＋外面暫停上下滑），不會滑到下一支。
  */
 function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: number; len: number; onSeek: (t: number) => void; onScrub: (on: boolean) => void }) {
+  // 時間軸只鋪在影片那一側（橫拿手機時右邊是資訊欄）。
   const [drag, setDrag] = useState<number | null>(null);
   const ref = useRef<React.ElementRef<typeof View> | null>(null);
   useEffect(() => {
@@ -880,7 +884,7 @@ function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: nu
         setDrag(null);
         onScrub(false);
       }}
-      style={styles.scrub}
+      style={[styles.scrub, { right: undefined, width }]}
     >
       {drag !== null ? <Text style={[styles.scrubTime, { left: Math.max(8, Math.min(width - 60, (shown / len) * width - 26)) }]}>{`${Math.floor(shown)} 秒`}</Text> : null}
       <View pointerEvents="none" style={[styles.progTrack, { height: bar }]}>
@@ -918,13 +922,27 @@ function compactBox(w: number, h: number, topPad: number, ratio: number) {
   return { wide: false, top, h: vh, pad: Math.round(Math.max(40, vh * 0.3)), box: { position: "absolute" as const, top, left: Math.round((w - vw) / 2), width: vw, height: vh, borderRadius: 16 } };
 }
 
+/** 橫拿手機（畫面寬比高大很多）時右邊資訊欄的寬度；0＝不分左右（杜杜龍 2026-12-22：橫式時影片放左邊、其他資訊都放右邊）。 */
+function splitPanelW(w: number, h: number): number {
+  return w >= 560 && w > h * 1.3 ? Math.min(400, Math.max(280, Math.round(w * 0.36))) : 0;
+}
+
 function stageBox(w: number, h: number, topPad: number, ratio: number) {
   const avail = Math.max(1, h - topPad);
+  // 橫拿手機：影片在左邊的區域裡照原比例放到最大、置中；右邊一整欄放資訊與按鈕。
+  const split = splitPanelW(w, h);
+  if (split) {
+    const aw = w - split;
+    const vw = Math.round(Math.min(aw, h * ratio));
+    const vh = Math.round(vw / ratio);
+    const top = Math.round((h - vh) / 2);
+    return { wide: true, split, top, w: vw, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: Math.round((aw - vw) / 2), top, width: vw, height: vh } };
+  }
   // 直式：影片框＝整個畫面，影片依原始比例完整顯示（不裁切），資訊疊在影片上（杜杜龍 2026-12-22 第 21 項）。
-  if (!w || ratio < 1) return { wide: false, top: 0, h, pad: 72, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
+  if (!w || ratio < 1) return { wide: false, split: 0, top: 0, w, h, pad: 72, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
   const vh = Math.round(Math.min(w / ratio, avail * 0.5));
   const top = Math.round(Math.max(topPad + avail * 0.08, topPad + avail * 0.35 - vh / 2));
-  return { wide: true, top, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
+  return { wide: true, split: 0, top, w, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
 }
 const shadow = {
   textShadowColor: "rgba(0,0,0,0.6)",
@@ -997,6 +1015,21 @@ const styles = StyleSheet.create({
     bottom: INFO_BOTTOM + 84,
     alignItems: "center",
     zIndex: 4,
+  },
+  // 橫拿手機的右邊資訊欄（杜杜龍 2026-12-22）。
+  panel: { position: "absolute", right: 0, top: 0, bottom: 0, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 12, zIndex: 5 },
+  infoSplit: { gap: 6 },
+  fullSplit: { marginTop: 10, alignItems: "flex-start" },
+  likersSplit: { alignItems: "flex-start" },
+  sideRow: {
+    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))" } as object) : null),
+    position: "absolute",
+    left: 6,
+    right: 6,
+    bottom: 6,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
   },
   ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
   stage: { overflow: "hidden", zIndex: 0 },
