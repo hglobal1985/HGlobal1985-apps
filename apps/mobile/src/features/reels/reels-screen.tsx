@@ -14,7 +14,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Platform, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Image as RNImage, Platform, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
@@ -162,6 +162,8 @@ export function ReelsScreen() {
   const gen = useRef(0);
   const tracker = useReelTracker(!!member);
   const listRef = useRef<FlatList<Row>>(null);
+  /** 正在拖曳時間軸：暫停上下滑換支。 */
+  const [scrubbing, setScrubbing] = useState(false);
 
   /** 讀下一批；這一輪讀完（cursor 沒了）就開新的一輪。 */
   const loadMore = useCallback(
@@ -296,6 +298,7 @@ export function ReelsScreen() {
           data={rows}
           keyExtractor={(r) => r.key}
           pagingEnabled
+          scrollEnabled={!scrubbing}
           snapToInterval={pageH}
           snapToAlignment="start"
           decelerationRate="fast"
@@ -330,6 +333,7 @@ export function ReelsScreen() {
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={toggleMute}
                 onSoundBlocked={() => setBlocked(true)}
+                onScrub={setScrubbing}
                 onLike={() => void like(r.item!)}
                 onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => setTalk(r.item!)}
@@ -443,6 +447,8 @@ function ReelPage(p: {
   onWatched: () => void;
   /** 瀏覽器擋下有聲播放（改成靜音播了）。 */
   onSoundBlocked: () => void;
+  /** 開始／結束拖曳時間軸。 */
+  onScrub: (on: boolean) => void;
 }) {
   const { it } = p;
   const profile = useModeProfile();
@@ -474,46 +480,75 @@ function ReelPage(p: {
     return () => clearTimeout(t);
   }, [p.muteFlash]);
   const poster = it.posterUrl ? resolveUrl(it.posterUrl) : null;
+  // 影片寬高比（杜杜龍 2026-12-22）：橫式影片在直式手機上不上下置中，往上擺，資訊卡緊接在影片下方。
+  // YouTube 一律當 16:9；Mux 先看封面圖、載入影片後用影片本身的比例。
+  const [ratio, setRatio] = useState(16 / 9);
+  const [pageW, setPageW] = useState(0);
+  const [seek, setSeek] = useState<{ t: number; n: number } | null>(null);
+  useEffect(() => {
+    if (it.media !== "mux" || !poster || Platform.OS !== "web") return;
+    let off = false;
+    RNImage.getSize(
+      poster,
+      (w, h) => !off && w > 0 && h > 0 && setRatio(w / h),
+      () => undefined,
+    );
+    return () => void (off = true);
+  }, [poster, it.media]);
+  const st = stageBox(pageW, p.height, p.topPad, ratio);
   const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
   const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
   return (
-    <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }}>
-      {mounted ? (
-        <ReelVideo
-          kind={it.media}
-          videoId={it.youtubeId}
-          src={it.muxUrl}
-          clipped={it.media === "mux"}
-          start={it.clipStart}
-          end={it.clipEnd}
-          active={p.active}
-          muted={p.muted}
-          onProgress={(sec, len, abs) => {
-            setPos({ sec, len, abs });
-            if (sec >= 3) p.onWatched();
-          }}
-          onPlaying={() => setPlaying(true)}
-          onSoundBlocked={p.onSoundBlocked}
-        />
-      ) : null}
-      {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
-        {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={96} />}
-      </View>
-      {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
-      {p.active && canPlay && !playing ? (
-        <View pointerEvents="none" style={styles.flashWrap}>
-          <View style={styles.wait}>
-            <LoadingLadybug />
-          </View>
+    <View style={{ height: p.height, backgroundColor: "#000", overflow: "hidden" }} onLayout={(e) => setPageW(Math.floor(e.nativeEvent.layout.width))}>
+      {/* 影片框：直式＝滿版；橫式＝偏上（見 stageBox）。YouTube 播放器上下多出 cropPad 由框裁掉，YouTube 自己的標題列、標誌、連結鈕都看不到。
+          影片框在最底層（zIndex 0），右側按鈕、資訊卡、時間軸一律疊在影片上面（杜杜龍 2026-12-22：靜音、讚被影片蓋住）。 */}
+      <View pointerEvents="none" style={[styles.stage, st.box]}>
+        {mounted ? (
+          <ReelVideo
+            cropPad={st.wide ? st.pad : 0}
+            onAspect={setRatio}
+            seek={seek}
+            kind={it.media}
+            videoId={it.youtubeId}
+            src={it.muxUrl}
+            clipped={it.media === "mux"}
+            start={it.clipStart}
+            end={it.clipEnd}
+            active={p.active}
+            muted={p.muted}
+            onProgress={(sec, len, abs) => {
+              setPos({ sec, len, abs });
+              if (sec >= 3) p.onWatched();
+            }}
+            onPlaying={() => setPlaying(true)}
+            onSoundBlocked={p.onSoundBlocked}
+          />
+        ) : null}
+        {/* 封面：蓋在播放器上面，影片真的開始播之前一直顯示（不會黑畫面）；原始比例置中。播放器本身不能藏（YouTube 看不見就不自動播）。 */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "#000", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1 }]}>
+          {poster ? <Image source={{ uri: poster }} resizeMode="contain" style={StyleSheet.absoluteFill} /> : <ThumbFallback size={96} />}
         </View>
-      ) : null}
+        {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
+        {p.active && canPlay && !playing ? (
+          <View pointerEvents="none" style={styles.flashWrap}>
+            <View style={styles.wait}>
+              <LoadingLadybug />
+            </View>
+          </View>
+        ) : null}
+        {/* 橫式：字幕放在影片下緣裡面。 */}
+        {cue && st.wide ? (
+          <View pointerEvents="none" style={styles.ccIn}>
+            <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
+          </View>
+        ) : null}
+      </View>
       <Shade />
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
       <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
       {flash && canPlay ? (
-        <View pointerEvents="none" style={styles.flashWrap}>
+        <View pointerEvents="none" style={[styles.flashWrap, st.box, styles.over]}>
           <View style={styles.flash}>
             <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={34} color={WHITE} />
           </View>
@@ -531,7 +566,7 @@ function ReelPage(p: {
         </View>
       ) : null}
       {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
-      {cue ? (
+      {cue && !st.wide ? (
         <View pointerEvents="none" style={styles.ccWrap}>
           <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
         </View>
@@ -557,7 +592,7 @@ function ReelPage(p: {
         </SideBtn>
       </View>
       {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
-      <View style={styles.info}>
+      <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
           <View style={styles.avatar}>
             {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
@@ -584,27 +619,103 @@ function ReelPage(p: {
             {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
           </Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="看完整版" onPress={p.onFull} style={styles.fullBtn}>
-          <Ionicons name="play" size={14} color={WHITE} />
+      </View>
+      {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
+      <View pointerEvents="box-none" style={styles.fullRow}>
+        <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
+          <Ionicons name="play" size={15} color={WHITE} />
           <Text style={styles.fullText}>看完整版</Text>
-          <Ionicons name="chevron-forward" size={14} color={WHITE} />
+          <Ionicons name="chevron-forward" size={15} color={WHITE} />
+          {p.active && canPlay && playing ? (
+            <>
+              <View style={styles.fullSep} />
+              <Text style={styles.left}>{`${left} 秒`}</Text>
+            </>
+          ) : null}
         </Pressable>
       </View>
-      {/* 底部時間軸（加粗）＋最右側剩餘秒數。 */}
+      {/* 底部時間軸（加粗，可拖曳／點一下跳到該處，只限這一段）。 */}
       {p.active && canPlay && playing ? (
-        <>
-          <Text accessibilityLabel={`這一段還剩 ${left} 秒`} style={styles.left}>{`${left} 秒`}</Text>
-          <View pointerEvents="none" style={styles.progTrack}>
-            <View style={[styles.progBar, { width: `${Math.round((pos.sec / pos.len) * 1000) / 10}%` }]} />
-          </View>
-        </>
+        <Scrubber
+          width={pageW}
+          sec={pos.sec}
+          len={pos.len}
+          onScrub={p.onScrub}
+          onSeek={(t) => {
+            setPos((x) => ({ ...x, sec: t }));
+            setSeek((x) => ({ t, n: (x?.n ?? 0) + 1 }));
+          }}
+        />
       ) : null}
     </View>
   );
 }
 
-/** 下方資訊區與右側按鈕離底部多高（杜杜龍 2026-12-22：再往上移一點，讓出時間軸與剩餘秒數）。 */
-const INFO_BOTTOM = 40;
+/**
+ * 底部時間軸（杜杜龍 2026-12-22）：平常 6 點粗；手指按住拖曳（或點一下）跳到那個位置，範圍只限這一分鐘。
+ * 拖曳時變 10 點粗、出現圓點把手與目前秒數，放開才跳過去繼續播。觸控區 32 點高（線條細也好按）；
+ * 拖曳時攔住手勢（touch-action: none＋外面暫停上下滑），不會滑到下一支。
+ */
+function Scrubber({ width, sec, len, onSeek, onScrub }: { width: number; sec: number; len: number; onSeek: (t: number) => void; onScrub: (on: boolean) => void }) {
+  const [drag, setDrag] = useState<number | null>(null);
+  const ref = useRef<React.ElementRef<typeof View> | null>(null);
+  useEffect(() => {
+    // 網頁：這塊區域的觸控不交給瀏覽器捲動（不然拖曳會變成往上滑換下一支）。
+    const el = ref.current as unknown as HTMLElement | null;
+    if (Platform.OS === "web" && el?.style) el.style.touchAction = "none";
+  }, []);
+  const at = (x: number) => Math.max(0, Math.min(len, (x / Math.max(1, width)) * len));
+  const shown = drag ?? sec;
+  const pct = `${Math.round((shown / len) * 1000) / 10}%` as const;
+  const bar = drag !== null ? 10 : 6;
+  return (
+    <View
+      ref={ref}
+      accessibilityRole="adjustable"
+      accessibilityLabel={`時間軸，${Math.floor(shown)} 秒`}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderTerminationRequest={() => false}
+      onResponderGrant={(e) => {
+        onScrub(true);
+        setDrag(at(e.nativeEvent.pageX));
+      }}
+      onResponderMove={(e) => setDrag(at(e.nativeEvent.pageX))}
+      onResponderRelease={(e) => {
+        onSeek(at(e.nativeEvent.pageX));
+        setDrag(null);
+        onScrub(false);
+      }}
+      onResponderTerminate={() => {
+        setDrag(null);
+        onScrub(false);
+      }}
+      style={styles.scrub}
+    >
+      {drag !== null ? <Text style={[styles.scrubTime, { left: Math.max(8, Math.min(width - 60, (shown / len) * width - 26)) }]}>{`${Math.floor(shown)} 秒`}</Text> : null}
+      <View pointerEvents="none" style={[styles.progTrack, { height: bar }]}>
+        <View style={[styles.progBar, { height: bar, width: pct }]} />
+      </View>
+      {drag !== null ? <View pointerEvents="none" style={[styles.knob, { left: pct }]} /> : null}
+    </View>
+  );
+}
+
+/** 直式影片時下方資訊卡離底部多高（杜杜龍 2026-12-22：再往上移，下面是置中的「看完整版＋剩餘秒數」）。 */
+const INFO_BOTTOM = 92;
+/** 右側按鈕欄離底部多高。 */
+const SIDE_BOTTOM = 72;
+/**
+ * 影片框位置（杜杜龍 2026-12-22）：直式影片＝滿版；橫式影片寬度撐滿、中心放在可視高度約 35% 處（上緣至少留 8%），
+ * 下方留給資訊卡。YouTube 的播放器上下各多出 pad 點由框裁掉（YouTube 自己的標題列、頻道頭像、標誌、連結鈕都在那裡）。
+ */
+function stageBox(w: number, h: number, topPad: number, ratio: number) {
+  const avail = Math.max(1, h - topPad);
+  if (!w || ratio < 1) return { wide: false, top: 0, h, pad: 0, box: { position: "absolute" as const, left: 0, right: 0, top: 0, bottom: 0 } };
+  const vh = Math.round(Math.min(w / ratio, avail * 0.5));
+  const top = Math.round(Math.max(topPad + avail * 0.08, topPad + avail * 0.35 - vh / 2));
+  return { wide: true, top, h: vh, pad: Math.max(72, Math.round(vh * 0.35)), box: { position: "absolute" as const, left: 0, right: 0, top, height: vh } };
+}
 const shadow = {
   textShadowColor: "rgba(0,0,0,0.5)",
   textShadowRadius: 3,
@@ -618,7 +729,8 @@ const styles = StyleSheet.create({
   sideCol: {
     position: "absolute",
     right: 6,
-    bottom: INFO_BOTTOM,
+    bottom: SIDE_BOTTOM,
+    zIndex: 5,
     alignItems: "center",
     gap: 10,
   },
@@ -628,6 +740,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
+    // 白色圖示疊在白色畫面上也看得清楚（杜杜龍 2026-12-22：讚鈕被亮的影片畫面吃掉）。
+    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.75))" } as object) : null),
   },
   sideCount: {
     color: WHITE,
@@ -641,15 +755,25 @@ const styles = StyleSheet.create({
     left: space.md,
     right: 72,
     bottom: INFO_BOTTOM,
+    zIndex: 5,
     gap: 8,
   },
   ccWrap: {
     position: "absolute",
     left: space.md,
     right: 72,
-    bottom: INFO_BOTTOM + 128,
+    bottom: INFO_BOTTOM + 84,
     alignItems: "center",
+    zIndex: 4,
   },
+  ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
+  stage: { overflow: "hidden", zIndex: 0 },
+  over: { zIndex: 4 },
+  fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
+  fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },
+  scrub: { position: "absolute", left: 0, right: 0, bottom: 0, height: 32, justifyContent: "flex-end", zIndex: 6 },
+  scrubTime: { position: "absolute", bottom: 18, width: 52, textAlign: "center", color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "800", fontVariant: ["tabular-nums"], ...shadow },
+  knob: { position: "absolute", bottom: -4, marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: WHITE },
   avatar: {
     width: 34,
     height: 34,
@@ -685,16 +809,15 @@ const styles = StyleSheet.create({
   subText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
   caption: { color: WHITE, fontSize: 14, lineHeight: 19, ...shadow },
   fullBtn: {
-    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
     backgroundColor: "rgba(255,255,255,0.2)",
   },
-  fullText: { color: WHITE, fontSize: 14, lineHeight: 18, fontWeight: "700" },
+  fullText: { color: WHITE, fontSize: 15, lineHeight: 19, fontWeight: "700" },
   lockWrap: {
     position: "absolute",
     left: 0,
@@ -753,12 +876,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   left: {
-    position: "absolute",
-    right: 10,
-    bottom: 10,
     color: WHITE,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
     ...shadow,
@@ -768,8 +888,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    height: 5,
+    height: 6,
     backgroundColor: "rgba(255,255,255,0.28)",
   },
-  progBar: { height: 5, backgroundColor: WHITE },
+  progBar: { height: 6, backgroundColor: WHITE },
 });

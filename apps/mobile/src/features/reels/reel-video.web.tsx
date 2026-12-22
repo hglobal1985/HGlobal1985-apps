@@ -28,6 +28,12 @@ type Props = {
   onPlaying?: () => void;
   /** 有聲播放被瀏覽器擋下、改成靜音播時通知外面（顯示「點一下開聲音」）。 */
   onSoundBlocked?: () => void;
+  /** 知道影片寬高比時通知外面（Mux 讀影片本身；橫式影片要往上擺）。 */
+  onAspect?: (ratio: number) => void;
+  /** YouTube：播放器上下各多出幾點、由外框裁掉（把 YouTube 自己的標題列、標誌、連結鈕推到看不到的地方）。 */
+  cropPad?: number;
+  /** 跳到這一段的第幾秒（拖曳時間軸；n 每次不同才會跳）。 */
+  seek?: { t: number; n: number } | null;
 };
 
 export function ReelVideo(p: Props) {
@@ -43,23 +49,24 @@ function fitClip(start: number, end: number, duration: number): [number, number]
 }
 
 /** 播放器一律看得見（YouTube 被藏起來就不自動播）；還沒開始播之前由外面的封面蓋住。 */
-const frameStyle = () => ({
+const frameStyle = (pad = 0) => ({
   position: "absolute",
-  inset: 0,
+  left: 0,
+  top: -pad,
   width: "100%",
-  height: "100%",
+  height: pad ? `calc(100% + ${pad * 2}px)` : "100%",
   border: 0,
   pointerEvents: "none",
   backgroundColor: "transparent",
 });
 
-function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying }: Props & { videoId: string }) {
+function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying, onSoundBlocked, cropPad, seek }: Props & { videoId: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const range = useRef<[number, number]>([start, end]);
   const mutedRef = useRef(muted);
   const activeRef = useRef(active);
-  const cbs = useRef({ onProgress, onPlaying });
-  cbs.current = { onProgress, onPlaying };
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked };
   const send = (func: string, args: unknown[] = []) =>
     ref.current?.contentWindow?.postMessage(
       JSON.stringify({
@@ -76,6 +83,12 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
     mutedRef.current = muted;
     applyMute();
   }, [muted]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!seek) return;
+    const [s, e] = range.current;
+    send("seekTo", [Math.min(e - 0.5, s + Math.max(0, seek.t)), true]);
+    if (activeRef.current) send("playVideo");
+  }, [seek?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;
     if (active) {
@@ -135,6 +148,13 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
 
         cbs.current.onPlaying?.();
       }
+      // 畫面上這支卻停住了（我們從不暫停畫面上那支）＝瀏覽器擋下有聲播放：改靜音繼續播，外面顯示「點一下開聲音」。
+      // 不讓 YouTube 停在暫停畫面（中間會露出 YouTube 自己的暫停圖示）。
+      if (state === 2 && activeRef.current) {
+        if (!mutedRef.current) cbs.current.onSoundBlocked?.();
+        send("mute");
+        send("playVideo");
+      }
       if (state === 0) restart(); // 播完這一段：從頭再播一次（無限重播）
       if (typeof info.currentTime === "number" && activeRef.current) {
         const [s, en] = range.current;
@@ -156,18 +176,18 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
     // 開始收 YouTube 播放器的狀態訊息（官方 iframe API 的 listening）。
     onLoad: () => ref.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*"),
     // 不接收點擊：點畫面＝切換靜音（由外面的透明層處理），不是 YouTube 的暫停。
-    style: frameStyle(),
+    style: frameStyle(cropPad),
   });
 }
 
-function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked }: Props & { src: string }) {
+function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, seek }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef(active);
   const range = useRef<[number, number]>(clipped ? [0, end - start] : [start, end]);
   /** 影片時間＋這個數＝原始影片的秒數（剪好的一段從 0 開始）。 */
   const shift = useRef(clipped ? start : 0);
-  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked });
-  cbs.current = { onProgress, onPlaying, onSoundBlocked };
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onAspect });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked, onAspect };
   const play = (v: HTMLVideoElement) => {
     v.muted = muted;
     // 有聲音的自動播放被瀏覽器擋下時：先靜音播放（畫面照常動），外面顯示「點一下開聲音」。
@@ -181,6 +201,13 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     const v = ref.current;
     if (v && activeRef.current) v.muted = muted;
   }, [muted]);
+  useEffect(() => {
+    const v = ref.current;
+    if (!seek || !v || v.readyState < 1) return;
+    const [s, e] = range.current;
+    v.currentTime = Math.min(e - 0.3, s + Math.max(0, seek.t));
+    if (activeRef.current) void v.play().catch(() => undefined);
+  }, [seek?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;
     const v = ref.current;
@@ -200,6 +227,7 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     const begin = () => {
       // 剪好的一段卻拿到整支影片（Mux 沒有剪）：改用原本的起訖秒數。
       if (clipped && v.duration > end - start + 30) ((range.current = [start, end]), (shift.current = 0));
+      if (v.videoWidth && v.videoHeight) cbs.current.onAspect?.(v.videoWidth / v.videoHeight);
       range.current = fitClip(range.current[0], range.current[1], v.duration);
       v.currentTime = range.current[0];
       if (activeRef.current) play(v);
