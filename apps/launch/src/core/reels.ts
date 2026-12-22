@@ -249,11 +249,17 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
     return (mean / size) ** bal;
   };
   // 播放頻率（杜杜龍 2026-12-22）：倍數越大，亂數那一半越容易排前面（加權隨機：亂數^(1/倍數)）；不輪流專區時專區倍數也乘進來。
+  // 推薦分數那一半也一樣：開了系列平均時，排名改用「在自己系列裡排第幾」，每個系列最推薦的那支都排得到前面。
+  const gSeen = new Map<string, number>();
   const keyed = ranked.map((id, i) => {
     const m = meta.get(id) ?? { course: id, series: "", zone: "" };
+    const g = bal > 0 ? groupOf(m) : "";
+    const gi = gSeen.get(g) ?? 0;
+    gSeen.set(g, gi + 1);
+    const rank = bal > 0 ? (1 - bal) * (i / n) + bal * (gi / Math.max(1, gN.get(g) ?? 1)) : i / n;
     const mw = Math.max(0.01, (m.w ?? 1) * balOf(m) * (s.zoneRotate ? 1 : zw(m.zone)));
     const r = rand();
-    return { id, m, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - i / n) + w * (mw === 1 ? r : r ** (1 / mw)) };
+    return { id, m, k: (seen.has(id) ? -10 : 0) + (1 - w) * (1 - rank) + w * (mw === 1 ? r : r ** (1 / mw)) };
   });
   keyed.sort((a, b) => b.k - a.k);
   const zoneOf = (z: string) => (s.zoneRotate ? z : "");
