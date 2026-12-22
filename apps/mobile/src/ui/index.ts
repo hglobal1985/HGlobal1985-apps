@@ -1,6 +1,6 @@
 /** 行動大學的元件目錄＝共用元件（packages/ui/src/ui/index.ts）＋行動大學專屬元件。 */
 export * from "../../../../packages/ui/src/ui/index";
-export { LockMask } from "./lock-mask";
+export { LOCK_MASK_BG, LockMask } from "./lock-mask";
 export { CourseCover } from "./course-cover";
 export { BrandTitle } from "./brand-title";
 export { CornerRibbon } from "./corner-ribbon";
