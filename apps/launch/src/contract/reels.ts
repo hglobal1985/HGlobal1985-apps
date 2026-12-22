@@ -47,6 +47,8 @@ export type ReelItem = {
   /** 讚數＝會員的讚＋訪客的讚。 */
   likes: number;
   liked: boolean;
+  /** 按讚的人（杜杜龍 2026-12-22 仿 IG「誰說讚」：說明下方一排超迷你重疊頭像＋名字，不重複寫讚數）。最多 3 位會員，自己按過排第一；訪客的讚沒有名字不列。 */
+  likers: ReelLiker[];
   /** 觀看次數＝這一支教材自己的觀看次數（杜杜龍 2026-12-22：同一支影片切成多個教材時各算各的，搭配「看完整版」；短影音看滿 3 秒＋課程頁播放這支，都算）。 */
   views: number;
   /** 訂閱人數（訂閱鈕的對象：有系列＝系列，沒有＝課程；真實人數）。 */
@@ -188,3 +190,6 @@ export function cleanReelTune(v: unknown): ReelTuneSet[] {
   }
   return [...out.values()].slice(0, 5000);
 }
+
+/** 短影音「誰說讚」的一位（只有名字與頭像；me＝就是我，收回讚時畫面拿掉這一位）。 */
+export type ReelLiker = { name: string; avatar: string | null; me?: boolean };
