@@ -189,11 +189,6 @@ export default function YtAudioScreen() {
           <AppText tone="muted">照目前的設定：最久會等對方大約 {waitTotal} 秒（{Math.ceil(waitTotal / 60)} 分鐘左右），等待時畫面會顯示瓢蟲動畫。</AppText>
         </Card>
       </Section>
-      <Section title="第 2 款的參數">
-        <Card>
-          <NoticeBox text="這款 API 只有一個參數：影片網址（url），系統會自動帶入，所以沒有欄位可以設定。聲音格式固定是 MP3，對方沒有提供 M4A 或音質的選項。" />
-        </Card>
-      </Section>
       <Section title="第 3 款的參數">
         <Card>
           <NoticeBox text="這款 API 有兩個參數：影片網址（url）系統會自動帶入；格式（format）固定用 MP3，因為逐字稿只需要聲音。其他選項都是影片畫質，檔案大很多，不適合。對方的下載網址大約 1 分鐘就過期，系統拿到會馬上下載；過期就重新要一個（再扣 1 次）。" />
