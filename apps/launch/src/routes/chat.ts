@@ -2,10 +2,10 @@
 import type { Handler } from "../api-core.ts";
 import type { D1Database } from "../d1.ts";
 import { assistCall, toAssistMember } from "../central-assist.ts";
-import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
+import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TABS, chatCodeOf, chatPreview, type ChatBroadcastPart, CHAT_BC_PARTS_MAX, type ChatFile, type ChatFilter, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatSecretaryInfo, type ChatSecretaries, type ChatTab } from "../contract/chat.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs, eraseBroadcast } from "../core/chat.ts";
+import { addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -115,6 +115,38 @@ async function archiveToChatFolder(ctx: Ctx, owner: { sub: string; name: string 
       await ctx.db.prepare("UPDATE locker_items SET folder_id = ? WHERE owner_sub = ? AND kind = 'link' AND url = ? AND folder_id = ''").bind(folder, owner.sub, url.slice(0, 2000)).run().catch(() => undefined);
     }
   }
+}
+/**
+ * 群發新架構（杜杜龍 2026-12-22）：這位會員還沒拿到的群發（含修改、收回）現在放進他的對話。算未讀數、列清單、打開對話之前都要先呼叫；
+ * 沒有新的群發時只讀記憶體。預覽版不做（聊天室的小房間跑的是正式版程式，新舊混在一起會出錯）。失敗不影響原本的功能。
+ */
+const isPreview = (ctx: Ctx) => ctx.env.PREVIEW === "1";
+const BC_PREVIEW_OFF = "預覽版不能群發（群發的背景工作只有正式版才有），正式上線後才能用";
+async function bcSync(ctx: Ctx, sub: string): Promise<void> {
+  if (isPreview(ctx) || !ctx.env.CHAT) return;
+  try {
+    const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+    await m.bcCatchUp(e.bcDeps(ctx.env), sub);
+  } catch (e) {
+    console.error("chat bc sync", e instanceof Error ? e.message : "error");
+  }
+}
+/** 群發的附件：照片／影片／檔案（自己 Line雲端頻道裡的）、文字（課程教材、我的上台＝名稱＋網址）、好友名片。規則和聊天室傳訊息一樣。 */
+async function bcParts(ctx: Ctx, db: ReturnType<typeof chatDb>, s: NonNullable<Ctx["session"]>, me: ChatMe, raw: unknown): Promise<ChatBroadcastPart[]> {
+  const out: ChatBroadcastPart[] = [];
+  for (const x of (Array.isArray(raw) ? raw : []).slice(0, CHAT_BC_PARTS_MAX) as { itemId?: unknown; text?: unknown; contact?: unknown }[]) {
+    if (typeof x?.itemId === "string" && x.itemId) {
+      const it = await ctx.db.prepare("SELECT id, owner_sub, kind, name FROM locker_items WHERE id = ?").bind(x.itemId.slice(0, 40)).first<{ id: string; owner_sub: string; kind: string; name: string }>();
+      if (!it || it.owner_sub !== s.sub) fail(404, "not_found", "找不到這個檔案（只能傳自己 Line雲端頻道裡的檔案）");
+      if (it!.kind === "link") fail(400, "bad_request", "連結請直接貼在訊息裡傳送");
+      out.push({ kind: it!.kind === "image" || it!.kind === "video" ? it!.kind : "file", body: it!.name, ref: it!.id });
+    } else if (typeof x?.contact === "string" && x.contact) {
+      const p = x.contact.startsWith("@") ? null : await personFor(db, me, x.contact.slice(0, 80));
+      if (!p) fail(404, "not_found", "找不到這位會員");
+      out.push({ kind: "contact", body: p!.name || "會員", ref: p!.sub });
+    } else if (typeof x?.text === "string" && x.text.trim()) out.push({ kind: "text", body: x.text.trim() });
+  }
+  return out;
 }
 async function chatAs(ctx: Ctx) {
   const c = await chatCtx(ctx);
@@ -247,6 +279,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     if (!ctx.session.viewAs) await touchChatPerson(db, meOf(ctx.session)).catch(() => undefined);
     // 目前擔任秘書的會員：秘書信箱的未讀也算進來。
     const isSec = !ctx.session.viewAs && (await isSecretary(db, ctx.session.sub).catch(() => false));
+    // 還沒拿到的群發先放進對話（一定要在讀版本之前：放進去會讓版本加 1）。
+    if (!ctx.session.viewAs) await bcSync(ctx, ctx.session.sub);
     // 省力詢問（杜杜龍 2026-12-19）：先讀信箱旗子的版本（一定要在算數字之前讀），和畫面帶來的一樣＝沒變，不碰資料庫。
     const v = await chatVer(db, isSec ? [ctx.session.sub, CHAT_SECRETARY] : [ctx.session.sub]);
     if (v && ctx.url.searchParams.get("v") === v) return { same: true, v };
@@ -266,6 +300,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const filter: ChatFilter = f === "unread" || f === "read" || f === "old" ? f : "time";
       // 省力詢問（杜杜龍 2026-12-19）：定時更新第一頁時帶上次的版本；我的（和秘書信箱的）旗子都沒變＝清單沒變，直接回「沒變」。
       const isSecPerson = !sec && !s.viewAs && (await isSecretary(db, s.sub));
+      if (!sec && !s.viewAs && !sp.has("cursor")) await bcSync(ctx, s.sub); // 還沒拿到的群發先放進對話（在讀版本之前）
       const v = sp.has("cursor") ? "" : await chatVer(db, sec ? [CHAT_SECRETARY] : isSecPerson ? [act.sub, CHAT_SECRETARY] : [act.sub]);
       if (v && sp.get("v") === v) return { same: true, v };
       // 上線／下線名單在背景同步（每 6 小時最多一次），不用先進好友頁。
@@ -354,6 +389,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ sub?: unknown }>(ctx.req);
       const peer = typeof b.sub === "string" ? b.sub : "";
       if (!sec && peer === CHAT_SECRETARY && (await isSecretary(db, s.sub))) fail(400, "self", `你就是目前的「${CHAT_SECRETARY_NAME}」，會員寫給秘書的訊息在「秘書信箱」`);
+      // 從群發的推播點進來：對話可能還沒建立，先把還沒拿到的群發放進去（夥伴用自己身分發的，不是好友也打得開）。
+      if (!sec && !s.viewAs) await bcSync(ctx, s.sub);
       return { convId: await openConv(db, act, peer, sec ? undefined : await liveOf(ctx, db, act)) };
     },
   ],
@@ -411,6 +448,11 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         if (!it || it.owner_sub !== s.sub) fail(404, "not_found", "找不到這個檔案（只能傳自己 Line雲端頻道裡的檔案）");
         if (it!.kind === "link") fail(400, "bad_request", "連結請直接貼在訊息裡傳送");
         o = { kind: it!.kind === "image" || it!.kind === "video" ? it!.kind : "file", body: it!.name, ref: it!.id };
+      }
+      // 秘書回覆之前：對方還沒拿到的群發先放進對話（不然之後才補進去，順序會跑到這則回覆的後面）。
+      if (sec) {
+        const peer = await db.prepare("SELECT peer_sub FROM chat_members WHERE sub = ? AND conv_id = ?").bind(act.sub, convId(id)).first<{ peer_sub: string }>();
+        if (peer?.peer_sub) await bcSync(ctx, peer.peer_sub);
       }
       // 用秘書身分回覆時記下實際是誰回的（之後換人擔任也查得到）。
       const sent = await sendMsg(db, act, convId(id), { ...o, meta: sec ? JSON.stringify({ by: me.sub, name: me.name }) : null, replyTo: typeof b.replyTo === "number" && b.replyTo > 0 ? Math.floor(b.replyTo) : undefined });
@@ -518,11 +560,11 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ bc?: unknown }>(ctx.req);
       const bc = typeof b.bc === "number" && Number.isSafeInteger(b.bc) ? b.bc : 0;
       if (!bc) fail(400, "bad_request", "只有廣播訊息可以收回");
-      const here = await eraseMsgs(db, act, convId(id), { bc });
-      const rest = eraseBroadcast(db, act, bc).catch(() => 0); // 其他收到這次廣播的人：背景一起刪
-      if (ctx.defer) ctx.defer(rest);
-      else await rest;
-      return { erased: here };
+      if (isPreview(ctx)) fail(400, "preview", BC_PREVIEW_OFF);
+      // 新架構：標成已收回（只改一筆），其他收到的人下次打開 App 時就從對話裡刪掉；這個對話現在就刪。
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      await m.eraseBroadcast(e.bcDeps(ctx.env), bc, "");
+      return { erased: await eraseMsgs(db, act, convId(id), { bc }) };
     },
   ],
   [
@@ -642,33 +684,70 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      const { sender } = await secHolder(ctx);
+      const { s, sender } = await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
-      return { ...(await m.broadcastInfo(e.bcDeps(ctx.env), sender)), asSec: !sender };
+      return { ...(await m.broadcastInfo(e.bcDeps(ctx.env, s.kind === "central" ? s.token : ""), sender)), asSec: !sender };
     },
   ],
   [
     "POST",
     /^\/chat\/broadcast\/count$/,
     async (ctx) => {
-      await secHolder(ctx);
+      const { s } = await secHolder(ctx);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
-      return { n: await m.broadcastCount(e.bcDeps(ctx.env), m.broadcastFilter(await readJson<{ ranks?: unknown; centers?: unknown; systems?: unknown; years?: unknown }>(ctx.req))) };
+      return { n: await m.broadcastCount(e.bcDeps(ctx.env, s.kind === "central" ? s.token : ""), m.broadcastFilter(await readJson<Record<string, unknown>>(ctx.req))) };
+    },
+  ],
+  // 先傳給自己看（只有用秘書身分發的才有）：同樣的內容用「寰宇總部」的身分傳進自己和總部的對話，回那個對話的編號。
+  [
+    "POST",
+    /^\/chat\/broadcast\/test$/,
+    async (ctx) => {
+      const { s, db, me, sender } = await secHolder(ctx);
+      if (sender) fail(400, "bad_request", "用自己的身分群發時沒有「先傳給自己」（不能和自己聊天）");
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      const b = await readJson<{ body?: unknown; items?: unknown }>(ctx.req);
+      return { convId: await m.testBroadcast(e.bcDeps(ctx.env), { sub: s.sub, name: me.name, avatar: me.avatar }, typeof b.body === "string" ? b.body : "", await bcParts(ctx, db, s, me, b.items)) };
     },
   ],
   [
     "POST",
     /^\/chat\/broadcast$/,
     async (ctx) => {
-      const { s, sender } = await secHolder(ctx);
+      const { s, db, me, sender } = await secHolder(ctx);
+      if (isPreview(ctx)) fail(400, "preview", BC_PREVIEW_OFF);
       const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
-      const d = e.bcDeps(ctx.env);
-      const b = await readJson<{ body?: unknown; ranks?: unknown; centers?: unknown; systems?: unknown; years?: unknown }>(ctx.req);
-      const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b), sender);
-      // 背景分批送；本機沒有佇列就先送一段，其餘由排程接著送。
-      if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "chat-bc", id: r.id });
-      else await m.runBroadcast(d, r.id, 20_000);
+      const d = e.bcDeps(ctx.env, s.kind === "central" ? s.token : "");
+      const b = await readJson<Record<string, unknown>>(ctx.req);
+      const parts = await bcParts(ctx, db, s, me, b.items);
+      const r = await m.startBroadcast(d, { sub: s.sub, name: s.name }, typeof b.body === "string" ? b.body : "", m.broadcastFilter(b), sender, { parts, sendAt: typeof b.sendAt === "string" ? b.sendAt : "" });
+      // 附件、文字裡的網址照聊天室的規則存進自己的「聊天檔案」。
+      for (const p of parts) if (p.ref && p.kind !== "contact") await archiveToChatFolder(ctx, { sub: s.sub, name: me.name }, { itemId: p.ref }).catch(() => undefined);
       return r;
+    },
+  ],
+  // 修改已發出（或預約中）的群發文字；收回（預約中的＝取消）。只能動自己這個身分發的（秘書們共用秘書的紀錄）。
+  [
+    "PUT",
+    /^\/chat\/broadcast\/(\d+)$/,
+    async (ctx, [id]) => {
+      const { sender } = await secHolder(ctx);
+      if (isPreview(ctx)) fail(400, "preview", BC_PREVIEW_OFF);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      const b = await readJson<{ body?: unknown }>(ctx.req);
+      await m.editBroadcast(e.bcDeps(ctx.env), Number(id), sender, typeof b.body === "string" ? b.body : "");
+      return { ok: true };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/chat\/broadcast\/(\d+)$/,
+    async (ctx, [id]) => {
+      const { sender } = await secHolder(ctx);
+      if (isPreview(ctx)) fail(400, "preview", BC_PREVIEW_OFF);
+      const [m, e] = await Promise.all([import("../core/chat-broadcast.ts"), import("../core/chat-broadcast-env.ts")]);
+      await m.eraseBroadcast(e.bcDeps(ctx.env), Number(id), sender);
+      return { ok: true };
     },
   ],
 ];

@@ -201,10 +201,16 @@ export class RoomCore {
         const last = this.lastSeq();
         // 真的在看（seen）才算已讀；往上翻舊訊息不算。advanced＝這次讀到了新的（伺服器才去更新清單的未讀數）。
         let advanced = false;
-        if (b.seen === true && before == null && this.readOf(me) < last) this.put(`read:${me}`, String(last)), (advanced = true);
+        // 這次新讀到的群發（對方傳的）：伺服器幫那幾次群發的「已讀人數」加 1（杜杜龍 2026-12-22）。
+        let readBcs: number[] = [];
+        const was = this.readOf(me);
+        if (b.seen === true && before == null && was < last) {
+          readBcs = [...new Set(this.sql.all<{ bc: number | null }>("SELECT json_extract(meta, '$.bc') AS bc FROM msgs WHERE seq > ? AND by_sub <> ? AND meta IS NOT NULL AND meta LIKE '%\"bc\"%'", was, me).map((r) => r.bc).filter((x): x is number => typeof x === "number"))];
+          this.put(`read:${me}`, String(last)), (advanced = true);
+        }
         const recalled = after != null ? this.sql.all<{ seq: number }>(`SELECT seq FROM msgs WHERE seq > ? AND seq <= ? AND ${RECALLED}`, Math.max(0, after - 300), after).map((r) => r.seq) : [];
         const erased = after != null ? this.erasedList().filter((x) => x <= after && x > after - 300) : [];
-        return { msgs, more, peer, peerRead: this.readOf(peer), lastSeq: last, advanced, recalled, erased };
+        return { msgs, more, peer, peerRead: this.readOf(peer), lastSeq: last, advanced, recalled, erased, readBcs };
       }
       case "get":
         return this.one(num("seq") ?? 0);
@@ -220,6 +226,35 @@ export class RoomCore {
         this.sql.run("INSERT INTO msgs (seq, by_sub, kind, body, ref, meta, at) VALUES (?, ?, ?, ?, ?, ?, ?)", seq, me, String(b.kind ?? "text"), String(b.body ?? ""), typeof b.ref === "string" ? b.ref : null, typeof b.meta === "string" ? b.meta : null, at);
         this.put(`read:${me}`, String(seq)); // 自己傳的＝自己讀過
         return { msg: this.one(seq), peer };
+      }
+      // 群發（杜杜龍 2026-12-22 新架構）：會員打開 App 時，伺服器才把這次群發放進他的對話。sub＝送的人（秘書角色或那位夥伴）。
+      // 同一次群發（bc）只放一次：已經有了就不再放；文字改過（修改已發出的群發）就把那一則換成新文字。
+      // msgs＝[{kind, body, ref, p}]，p＝第幾段（0＝文字那一則，修改時只換它）。
+      case "bcast": {
+        const bc = num("bc") ?? 0;
+        const list = (Array.isArray(b.msgs) ? b.msgs : []) as { kind?: string; body?: string; ref?: string | null; p?: number }[];
+        if (!bc || !list.length) return { added: [], edited: null, peer };
+        const have = this.sql.all<RoomMsgRow>(`SELECT ${COLS} FROM msgs WHERE by_sub = ? AND meta IS NOT NULL AND json_extract(meta, '$.bc') = ? ORDER BY seq`, me, bc);
+        if (!have.length && b.only === true) return { added: [], edited: null, peer };
+        if (have.length) {
+          const want = list.find((x) => (x.p ?? 0) === 0 && (x.kind ?? "text") === "text");
+          const old = have.find((r) => ((JSON.parse(r.meta ?? "{}") as { p?: number }).p ?? 0) === 0 && r.kind === "text");
+          if (!want || !old || old.body === String(want.body ?? "") || metaOf(old.meta).recalled) return { added: [], edited: null, peer };
+          this.sql.run("UPDATE msgs SET body = ? WHERE seq = ?", String(want.body ?? ""), old.seq);
+          return { added: [], edited: this.one(old.seq), wasLast: old.seq === this.lastSeq(), peer };
+        }
+        const at = typeof b.at === "string" ? b.at : new Date().toISOString();
+        const extra = (b.meta && typeof b.meta === "object" ? b.meta : {}) as Record<string, unknown>;
+        const added: RoomMsgRow[] = [];
+        let seq = this.lastSeq();
+        for (const x of list.slice(0, 20)) {
+          seq += 1;
+          this.sql.run("INSERT INTO msgs (seq, by_sub, kind, body, ref, meta, at) VALUES (?, ?, ?, ?, ?, ?, ?)", seq, me, String(x.kind ?? "text"), String(x.body ?? ""), typeof x.ref === "string" ? x.ref : null, JSON.stringify({ ...extra, bc, p: x.p ?? 0 }), at);
+          added.push(this.one(seq)!);
+        }
+        // 送的人這一邊：只有「之前都讀完了」才跟著往後移（會員寫來還沒讀的訊息不能因為群發就變成已讀）。
+        if (this.readOf(me) >= seq - added.length) this.put(`read:${me}`, String(seq));
+        return { added, edited: null, peer };
       }
       case "recall": {
         const seq = num("seq") ?? 0;

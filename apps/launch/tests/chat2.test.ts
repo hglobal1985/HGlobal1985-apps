@@ -124,56 +124,6 @@ test("個人頁按「加好友」：按了就互相是好友；對方還沒開�
   await assert.rejects(addFriendBySub(db, a, { sub: CHAT_SECRETARY, name: "", avatar: "" }), /找不到/);
 });
 
-test("秘書群發：對象＝全部已註冊會員（沒開過聊天也收得到）、依獎銜／中心篩選、每人一則秘書訊息＋強制推播、重跑不重複", async () => {
-  const { broadcastCount, broadcastFilter, broadcastInfo, runBroadcast, startBroadcast } = await import("../src/core/chat-broadcast.ts");
-  const p = (sub: string, rank: string, center: string): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: center, rankLabel: rank });
-  const db = await setup(p("c", "白金", "新竹中心")); // 只有 c 開過聊天；a、b 只是已註冊會員
-  await setSecretaries(db, [{ sub: "c", name: "會員c" }]);
-  const roster = [
-    { sub: "a", name: "會員a", avatar: "", rank: "鑽石", center: "新竹中心", system: "寰宇", year: "2019" },
-    { sub: "b", name: "會員b", avatar: "", rank: "鑽石", center: "台北中心" },
-    { sub: "c", name: "會員c", avatar: "", rank: "白金", center: "新竹中心" },
-  ];
-  const pushed: { sub: string; link: string }[] = [];
-  const d = {
-    chat: db,
-    members: async (after: string, limit: number) => roster.filter((m) => m.sub > after).slice(0, limit),
-    classify: async (subs: string[]) => new Map(roster.filter((m) => subs.includes(m.sub)).map((m) => [m.sub, { rank: m.rank, center: m.center, system: "system" in m ? m.system : "", year: "year" in m ? m.year : "" }])),
-    push: async (sub: string, msg: { link: string }) => void pushed.push({ sub, link: msg.link }),
-  };
-  assert.equal(await broadcastCount(d, broadcastFilter({})), 3, "全體");
-  assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"] })), 2, "全體鑽石");
-  assert.equal(await broadcastCount(d, broadcastFilter({ centers: ["新竹中心"] })), 2, "全體新竹中心");
-  assert.equal(await broadcastCount(d, broadcastFilter({ ranks: ["鑽石"], centers: ["新竹中心"] })), 1, "兩個都選＝都要符合");
-  assert.equal(await broadcastCount(d, broadcastFilter({ systems: ["寰宇"], years: ["2019"] })), 1, "培訓系統＋加入年份");
-  await assert.rejects(startBroadcast(d, { sub: "c", name: "會員c" }, "  ", broadcastFilter({})), /訊息/);
-  const r = await startBroadcast(d, { sub: "c", name: "會員c" }, "下週課表已公告", broadcastFilter({ ranks: ["鑽石"] }));
-  assert.equal(r.total, 2);
-  assert.equal(await runBroadcast(d, r.id, 10_000), true, "送完");
-  for (const sub of ["a", "b"]) {
-    const h = await chatHome(db, p(sub, "鑽石", ""), "all", "time", "");
-    assert.equal(h.secretary?.lastText, "下週課表已公告", `${sub} 沒開過聊天也收到秘書的訊息`);
-  }
-  assert.deepEqual(pushed.map((x) => x.sub), ["a", "b"], "每位都推播到手機");
-  assert.match(pushed[0]!.link, /^\/chat\/\d+$/);
-  const hc = await chatHome(db, p("c", "白金", "新竹中心"), "all", "time", "");
-  assert.notEqual(hc.secretary?.lastText, "下週課表已公告", "沒選到的人沒收到");
-  const info = await broadcastInfo(d);
-  assert.equal(info.total, 3);
-  assert.equal(info.list[0]?.status, "done");
-  assert.equal(info.list[0]?.sent, 2);
-  assert.equal(info.ranks["鑽石"], 2);
-  assert.equal(await runBroadcast(d, r.id, 10_000), true, "重跑不會重複發");
-  assert.equal(pushed.length, 2);
-  const room = await chatRoom(db, p("a", "鑽石", ""), (await chatHome(db, p("a", "鑽石", ""), "all", "time", "")).secretary!.id);
-  assert.equal(room.msgs.length, 1);
-  // 中央讀不到獎銜：這一批不跳過，稍後再送
-  const r2 = await startBroadcast(d, { sub: "c", name: "會員c" }, "第二則", broadcastFilter({ ranks: ["鑽石"] }));
-  assert.equal(await runBroadcast({ ...d, classify: async () => undefined }, r2.id, 10_000), false);
-  assert.equal(await runBroadcast(d, r2.id, 10_000), true);
-  assert.equal(pushed.length, 4);
-});
-
 test("上手名字 → 上線／下線：不論審核，填了上手名字就連；同名多位不連；改名字會拿掉舊的；好友包含中心／上線／下線", async () => {
   const { nameIndex, uplineSubs, setNamedUplines, sweepUplines } = await import("../src/core/chat-uplinks.ts");
   const main = createTestDb();
@@ -259,28 +209,6 @@ test("搜尋：聊天室只找這個對話、跳到舊訊息一次讀進來、�
   const newest = await chatHome(db, a, "all", "time", "");
   const oldest = await chatHome(db, a, "all", "old", "");
   assert.deepEqual(oldest.convs.map((v) => v.id), [...newest.convs.map((v) => v.id)].reverse(), "最舊的在上面");
-});
-
-test("群發：有中心職務的夥伴用自己的身分發（不必是好友、不發給自己和寰宇創辦人），紀錄各看各的", async () => {
-  const { broadcastFilter, broadcastInfo, runBroadcast, startBroadcast } = await import("../src/core/chat-broadcast.ts");
-  const db = await setup(who("p"));
-  const roster = ["a", "f", "p"].map((sub) => ({ sub, name: `會員${sub}`, avatar: "" }));
-  const pushed: { sub: string; title: string }[] = [];
-  const d = {
-    chat: db,
-    members: async (after: string, limit: number) => roster.filter((m) => m.sub > after).slice(0, limit),
-    classify: async (subs: string[]) => new Map(subs.map((s) => [s, { rank: "白金", center: "新竹中心" }])),
-    push: async (sub: string, msg: { title: string }) => void pushed.push({ sub, title: msg.title }),
-    skip: async () => new Set(["f"]),
-  };
-  const r = await startBroadcast(d, { sub: "p", name: "會員p" }, "週末上課", broadcastFilter({}), "p");
-  assert.equal(await runBroadcast(d, r.id, 10_000), true);
-  assert.deepEqual(pushed, [{ sub: "a", title: "會員p" }], "只發給 a：自己、創辦人不發；推播標題是發的人");
-  const room = await chatRoom(db, who("a"), await openConv(db, who("a"), "p", undefined, true));
-  assert.equal(room.peer.sub, "p");
-  assert.equal(room.msgs[0]?.body, "週末上課");
-  assert.equal((await broadcastInfo(d, "p")).list.length, 1);
-  assert.equal((await broadcastInfo(d, "")).list.length, 0, "秘書的紀錄看不到夥伴自己發的");
 });
 
 test("會後會：填同一位白金領導人的人＝同一組（含領導人），可以聊天、分頁列得出來", async () => {
