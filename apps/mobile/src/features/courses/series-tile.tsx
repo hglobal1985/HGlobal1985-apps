@@ -14,7 +14,8 @@ import { BrandCover, CornerRibbon, CourseCover } from "@/ui";
 import { COVER_ASPECT } from "@/ui/stage-frame";
 import { ribbonsFor } from "./ribbons";
 import { CardCount } from "@/ui/card-count";
-import { BlockSheet, MaterialsSheet, SeriesSheet, shownBlocks } from "./series-sheet";
+import { BlockSheet, MaterialsSheet, SeriesSheet } from "./series-sheet";
+import { shownBlocks } from "./empty-rule";
 import { useSeriesSettings } from "./series-settings";
 import { nearestOf, type SeriesGroup } from "./sort";
 
@@ -93,7 +94,6 @@ export function TileCover({ rep, width, height, flat, inSeries: given, title }: 
 export function SeriesTile({ group, width, flat = false, typeTag = false }: { group: SeriesGroup; width: number; flat?: boolean; /** 搜尋結果：卡片上方中間顯示資料類別膠囊標籤（系列卡／教材卡）。 */ typeTag?: boolean }) {
   const { c } = useTheme();
   const { member } = useSession();
-  const isAdmin = member?.role === "admin";
   const { config } = useUiConfig();
   const [sheet, setSheet] = useState(false);
   const settings = useSeriesSettings();
@@ -124,7 +124,7 @@ export function SeriesTile({ group, width, flat = false, typeTag = false }: { gr
     if (!flat) trackUsage(inSeries ? "card_series" : "card_course", inSeries ? rep.series : rep.id); // 首頁卡片點閱統計（中心頁的卡不算）
     // 只有一張課程卡（杜杜龍 2026-12-09 全站一致，取代 2026-11-20「單張卡也先彈上拉選單」）：系列卡只綁一門課、獨立卡、中心頁的卡，跳過上拉選單直接進課程卡。
     // 例外（杜杜龍 2026-12-12「寰宇文化點了沒有上拉選單」）：這門課有分區塊，就先彈區塊上拉選單（BlockSheet），點區塊再進課程頁；中心頁的卡照舊直接進。
-    if (flat || (sessions.length === 1 && !shownBlocks(rep, isAdmin).length)) return void router.push(`/course/${rep.id}`);
+    if (flat || (sessions.length === 1 && !shownBlocks(rep).length)) return void router.push(`/course/${rep.id}`);
     setSheet(true);
   };
   const unlisted = inSeries && !settings.listed(rep.series); // 只有超級管理員會看到：關掉了「顯示在所有系列」或是「未分類」
@@ -154,8 +154,8 @@ export function SeriesTile({ group, width, flat = false, typeTag = false }: { gr
         ) : null}
       </Pressable>
       {sheet && hasSeries && !soloSeries ? <SeriesSheet title={settings.titleOf(rep.series)} items={sessions} showAllSeries={rep.series} onClose={() => setSheet(false)} /> : null}
-      {sheet && !flat && (soloSeries || !hasSeries) && shownBlocks(rep, isAdmin).length ? <BlockSheet course={rep} onClose={() => setSheet(false)} /> : null}
-      {sheet && !flat && (soloSeries || !hasSeries) && !shownBlocks(rep, isAdmin).length ? <MaterialsSheet course={rep} onClose={() => setSheet(false)} /> : null}
+      {sheet && !flat && (soloSeries || !hasSeries) && shownBlocks(rep).length ? <BlockSheet course={rep} onClose={() => setSheet(false)} /> : null}
+      {sheet && !flat && (soloSeries || !hasSeries) && !shownBlocks(rep).length ? <MaterialsSheet course={rep} onClose={() => setSheet(false)} /> : null}
     </View>
   );
 }

@@ -130,7 +130,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
   // 捲到指定的區塊／那一列：課程頁的 useScrollToMark（share-mark.tsx）。
   const canEdit = !!course.can?.edit;
   const all = course.lessons.filter((l) => l.material);
-  // 學員只看得到「有內容的項目」；區塊底下沒有任何可看項目就整個隱藏（管理者全部都看得到）。
+  // 學員只看得到「有內容的項目」。沒有內容的區塊平常一律不顯示（管理者也一樣），按「編輯」才會出現（杜杜龍 2026-12-22，見 empty-rule.ts）。
   const shown = (l: Lesson) => l.ready || canEdit;
   const muxThumbs = useApi<{ urls: Record<string, string> }>(layout === "thumb" ? `/courses/${course.id}/mux-thumbs` : null);
   const itemRow = (lesson: Lesson) => markRow(lesson.id, markLesson, <MaterialRow key={lesson.id} course={course} lesson={lesson} thumbLead={layout === "thumb"} thumbUrl={lesson.locked ? undefined : muxThumbs.data?.urls[lesson.id]} playingId={playingId} onPlay={onPlay} onBlockedPress={lesson.locked ? onBlockedPress : undefined} edit={edit ? { onPress: () => edit.onRowPress(lesson), tools: edit.rowTools(lesson, layout === "detail"), side: layout === "detail" } : undefined} />); // 「縮圖」分頁：左側換成縮圖
@@ -146,7 +146,7 @@ export function FullVersionList({ course, playingId, onPlay, onBlockedPress, ope
     }
     if (layout === "album") return <BlockAlbum course={course} openId={albumOpen} onChanged={onPhotosChanged} />;
     const full = all.filter((l) => l.full && shown(l));
-    const visibleBlocks = blocks.filter((b) => canEdit || b.items.some(shown) || hasBlockPhotos(b.head));
+    const visibleBlocks = blocks.filter((b) => !!edit || b.items.some(shown) || hasBlockPhotos(b.head));
     const leadShown = lead.filter(shown);
     if (!visibleBlocks.length && !leadShown.length && !full.length) return edit?.after ? <>{edit.after}</> : null;
     // 欄數隨螢幕寬度自動變：手機 2 欄，越寬越多，最多 5 欄（杜杜龍 2026-11-18）。

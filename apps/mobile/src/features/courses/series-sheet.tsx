@@ -13,6 +13,7 @@ import { BrandCover, AppText, Button, SheetAction, SHEET_EXPAND_LABEL, SheetRow,
 import { SheetIconBox } from "@/ui/sheet-row";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { dateState, daysUntil, ribbonsFor } from "./ribbons";
+import { hideEmptyCard, shownBlocks } from "./empty-rule";
 import { useState } from "react";
 import { useApi, useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
@@ -53,17 +54,8 @@ function StatusChip({ course }: { course: CourseSummary }) {
  * 清單的區塊選單（杜杜龍 2026-11-18）：清單有勾「顯示在上拉選單」的區塊時，點寰宇大學的小卡彈出這個。
  * 每列＝封面（手動上傳 > 品牌 logo > 預設圖）＋區塊名稱＋灰色數字（只顯示數量）；點一列進清單頁、自動捲到該區塊並展開。
  */
-/**
- * 上拉選單的「0 教材」規則（杜杜龍 2026-11-24）：免費課程教材是 0 ＝ 隱藏、不列在上拉選單；付費課程就算教材是 0 也一律列出（讓人看得到有這門課）。
- * 管理員永遠看得到（淡化）。區塊（教材數加照片數）與卡片（教材數）同一條規則。
- */
-// 例外（杜杜龍 2026-12-04）：「尚未開始」的課程教材還沒上傳是正常的，一律列出，訪客與學員才看得到即將開課的場次。
-export const hideEmptyInSheet = (course: CourseSummary, count: number, admin: boolean) => !admin && !course.paid && count === 0 && dateState(course) !== "upcoming";
-export const shownBlocks = (course: CourseSummary, admin: boolean) => course.blocks.filter((b) => !hideEmptyInSheet(course, b.count, admin));
-
 export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose: () => void }) {
   const thumb = useThumb();
-  const admin = useSession().member?.role === "admin";
   const open = (block?: string) => {
     onClose();
     afterSheetClose(() => router.push(block ? { pathname: "/course/[id]", params: { id: course.id, block } } : `/course/${course.id}`));
@@ -77,12 +69,11 @@ export function BlockSheet({ course, onClose }: { course: CourseSummary; onClose
         <SheetAction onPress={() => open()} />
       </View>
       <SheetScroll>
-        {shownBlocks(course, admin).map((b) => (
+        {shownBlocks(course).map((b) => (
           <SheetRow
             key={b.id}
             accessibilityLabel={`${b.title}，有${b.count}個教材`}
             onPress={() => open(b.id)}
-            faded={b.count === 0}
             leading={
               <SheetThumb>
                 {b.coverUrl ? (
@@ -164,7 +155,6 @@ function sheetDate(x: CourseSummary, currentId?: string, mode: SheetTitleMode = 
 
 export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllSeries }: { title: string; items: CourseSummary[]; onClose: () => void; onPick?: (c: CourseSummary) => void; currentId?: string; showAllSeries?: string }) {
   const thumb = useThumb();
-  const admin = useSession().member?.role === "admin";
   const links = useApi<{ kind: string; value: string; slug: string }[]>(showAllSeries ? "/short-links" : null);
   const opt = useSeriesSettings().sheetOf(showAllSeries ?? "");
   // 依序數字：依活動日期先後（舊→新）編號，和子課程網址的 /1、/2 同一個順序。
@@ -184,7 +174,7 @@ export function SeriesSheet({ title, items, onClose, onPick, currentId, showAllS
         {showAllSeries ? <SheetAction onPress={showAll} /> : null}
       </View>
       <SheetScroll>
-        {seriesOrdered(items, opt.order).filter((x) => !hideEmptyInSheet(x, x.materialCount, admin)).map((x) => (
+        {seriesOrdered(items, opt.order).filter((x) => !hideEmptyCard(x, dateState(x) === "upcoming")).map((x) => (
           <SheetRow
             key={x.id}
             accessibilityLabel={`${x.title} ${x.eventStart ?? ""}`}
