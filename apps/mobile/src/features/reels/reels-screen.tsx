@@ -14,7 +14,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Image as RNImage, Platform, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem } from "@/api/client";
@@ -29,7 +29,8 @@ import { onHomeReset } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
-import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
+import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
+import { useBackToClose } from "@/lib/back-close";
 import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
 import { BrandCover } from "@/ui/brand-cover";
@@ -178,6 +179,7 @@ export function ReelsScreen() {
     };
   }, [blocked]);
   const [talk, setTalk] = useState<ReelItem | null>(null);
+  const winW = useWindowDimensions().width;
   const [about, setAbout] = useState<ReelItem | null>(null);
   const [share, setShare] = useState<ReelItem | null>(null);
   const [collect, setCollect] = useState<ReelItem | null>(null);
@@ -271,6 +273,8 @@ export function ReelsScreen() {
     const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.y / pageH));
     if (i !== active) setActive(i);
   };
+  /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新，同一門課已載入的每一支都一起改）。 */
+  const setComments = (courseId: string, n: number) => setList((x) => x.map((y) => (y.item.courseId === courseId && y.item.comments !== n ? { ...y, item: { ...y.item, comments: n } } : y)));
   const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
   /**
    * 播完自動滑下一支（杜杜龍 2026-12-22 第 26 項，取代 2026-12-21「播完從頭無限重播、要手動滑」）：超派、至尊都一樣，平滑捲動。
@@ -334,7 +338,7 @@ export function ReelsScreen() {
           data={rows}
           keyExtractor={(r) => r.key}
           pagingEnabled
-          scrollEnabled={!scrubbing}
+          scrollEnabled={!scrubbing && !talk}
           snapToInterval={pageH}
           snapToAlignment="start"
           decelerationRate="fast"
@@ -372,6 +376,7 @@ export function ReelsScreen() {
                 onScrub={setScrubbing}
                 onEnded={() => autoNext(index)}
                 paused={hold}
+                compact={!!talk && index === active}
                 onLike={() => void like(r.item!)}
                 onWatched={() => tracker.watched(r.item!.id)}
                 onTalk={() => setTalk(r.item!)}
@@ -394,15 +399,16 @@ export function ReelsScreen() {
           </View>
         </View>
       ) : null}
-      {talk ? (
-        <BottomSheet onClose={() => setTalk(null)}>
-          <SheetScroll>
-            <AppText variant="headline" numberOfLines={2}>
-              {talk.courseTitle}
-            </AppText>
-            <CommentBoard courseId={talk.courseId} playing={{ id: talk.id, title: talk.title }} />
-          </SheetScroll>
-        </BottomSheet>
+      {talk && pageH ? (
+        <TalkPanel
+          it={talk}
+          top={(() => {
+            const b = compactBox(winW, pageH, insets.top, talk.ratio ?? 16 / 9);
+            return b.top + b.h + 8;
+          })()}
+          onClose={() => setTalk(null)}
+          onCount={(n) => setComments(talk.courseId, n)}
+        />
       ) : null}
       {about ? (
         <BottomSheet onClose={() => setAbout(null)}>
@@ -418,7 +424,7 @@ export function ReelsScreen() {
               </AppText>
             ) : null}
             <View style={{ height: space.md }} />
-            <CommentBoard courseId={about.courseId} playing={{ id: about.id, title: about.title }} />
+            <CommentBoard courseId={about.courseId} playing={{ id: about.id, title: about.title }} onCount={(n) => setComments(about.courseId, n)} />
           </SheetScroll>
         </BottomSheet>
       ) : null}
@@ -491,6 +497,8 @@ function ReelPage(p: {
   onEnded: () => void;
   /** 離開短影音：暫停在原位置。 */
   paused: boolean;
+  /** 留言面板開著：影片縮成上方的圓角小卡。 */
+  compact?: boolean;
 }) {
   const { it } = p;
   const profile = useModeProfile();
@@ -537,7 +545,7 @@ function ReelPage(p: {
     );
     return () => void (off = true);
   }, [poster, it.media]);
-  const st = stageBox(pageW, p.height, p.topPad, ratio);
+  const st = p.compact ? compactBox(pageW, p.height, p.topPad, ratio) : stageBox(pageW, p.height, p.topPad, ratio);
   const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
   const cue = p.active && playing && cc ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
@@ -588,7 +596,7 @@ function ReelPage(p: {
           </View>
         ) : null}
       </View>
-      <Shade />
+      {p.compact ? null : <Shade />}
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
       <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
       {flash && canPlay ? (
@@ -609,88 +617,99 @@ function ReelPage(p: {
           </View>
         </View>
       ) : null}
-      {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
-      {cue && !st.wide ? (
-        <View pointerEvents="none" style={styles.ccWrap}>
-          <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
-        </View>
-      ) : null}
-      {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
-      <View style={styles.sideCol}>
-        {canPlay ? (
-          <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
-            <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
-          </SideBtn>
-        ) : null}
-        <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
-          <ThumbIcon on={it.liked} />
-        </SideBtn>
-        <SideBtn label={`留言（${it.comments}）`} count={it.comments ? countText(it.comments) : undefined} onPress={p.onTalk}>
-          <Ionicons name="chatbubble-outline" size={30} color={WHITE} style={{ transform: [{ scaleX: -1 }] }} />
-        </SideBtn>
-        <SideBtn label="分享（邀請）" onPress={p.onShare}>
-          <ShareIcon size={30} color={WHITE} uiOnly />
-        </SideBtn>
-        <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
-          <ListIcon size={30} color={WHITE} added={inList} />
-        </SideBtn>
-      </View>
-      {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
-      <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-          <View style={styles.avatar}>
-            {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
-            {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
-          </View>
-          <View style={{ flexShrink: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={styles.name}>
-              {it.seriesTitle || it.courseTitle}
-            </Text>
-            {/* 第二行：課程名稱（和系列名稱不同時）＋觀看次數（＝課程封面的點閱數；杜杜龍 2026-12-22）。 */}
-            {(it.seriesTitle && it.seriesTitle !== it.courseTitle) || it.views > 0 ? (
-              <Text numberOfLines={1} style={styles.course}>
-                {[it.seriesTitle && it.seriesTitle !== it.courseTitle ? it.courseTitle : "", it.views > 0 ? `${countText(it.views)} 次觀看` : ""].filter(Boolean).join("・")}
-              </Text>
-            ) : null}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
-            <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
+      {p.compact ? (
+        // 留言面板開著（IG 樣式）：影片縮成上方圓角小卡繼續播，右邊只留靜音小圓鈕；其他按鈕、資訊、時間軸都收起來。
+        canPlay ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute} style={[styles.miniMute, { top: st.top + st.h - 44 }]}>
+            <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={20} color={WHITE} />
           </Pressable>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={`看說明：${it.title}`} onPress={p.onAbout} hitSlop={4}>
-          <Text numberOfLines={1} style={styles.caption}>
-            {it.title}
-            {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
-          </Text>
-        </Pressable>
-      </View>
-      {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
-      <View pointerEvents="box-none" style={styles.fullRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
-          <Ionicons name="play" size={15} color={WHITE} />
-          <Text style={styles.fullText}>看完整版</Text>
-          <Ionicons name="chevron-forward" size={15} color={WHITE} />
-          {p.active && canPlay && playing ? (
-            <>
-              <View style={styles.fullSep} />
-              <Text style={styles.left}>{`${left} 秒`}</Text>
-            </>
+        ) : null
+      ) : (
+        <>
+          {/* 字幕（杜杜龍 2026-12-22）：有時間軸就強制顯示（不用按、不能關），只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
+          {cue && !st.wide ? (
+            <View pointerEvents="none" style={styles.ccWrap}>
+              <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
+            </View>
           ) : null}
-        </Pressable>
-      </View>
-      {/* 底部時間軸（加粗，可拖曳／點一下跳到該處，只限這一段）。 */}
-      {p.active && canPlay && playing ? (
-        <Scrubber
-          width={pageW}
-          sec={pos.sec}
-          len={pos.len}
-          onScrub={p.onScrub}
-          onSeek={(t) => {
-            setPos((x) => ({ ...x, sec: t }));
-            setSeek((x) => ({ t, n: (x?.n ?? 0) + 1 }));
-          }}
-        />
-      ) : null}
+          {/* 右側按鈕（由上往下）：靜音、讚、留言、分享、加到我的清單。 */}
+          <View style={styles.sideCol}>
+            {canPlay ? (
+              <SideBtn label={p.muted ? "打開聲音" : "靜音"} onPress={p.onToggleMute}>
+                <Ionicons name={p.muted ? "volume-mute" : "volume-high"} size={28} color={WHITE} />
+              </SideBtn>
+            ) : null}
+            <SideBtn label={it.liked ? `已按讚（${it.likes}），按一下收回` : `按讚（${it.likes}）`} count={it.likes ? countText(it.likes) : undefined} onPress={p.onLike}>
+              <ThumbIcon on={it.liked} />
+            </SideBtn>
+            <SideBtn label={`留言（${it.comments}）`} count={it.comments ? countText(it.comments) : undefined} onPress={p.onTalk}>
+              <Ionicons name="chatbubble-outline" size={30} color={WHITE} style={{ transform: [{ scaleX: -1 }] }} />
+            </SideBtn>
+            <SideBtn label="分享（邀請）" onPress={p.onShare}>
+              <ShareIcon size={30} color={WHITE} uiOnly />
+            </SideBtn>
+            <SideBtn label={inList ? "已加到我的清單" : "加到我的清單"} onPress={p.onCollect}>
+              <ListIcon size={30} color={WHITE} added={inList} />
+            </SideBtn>
+          </View>
+          {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
+          <View style={[styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+              <View style={styles.avatar}>
+                {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
+                {avatar ? <Image source={{ uri: avatar }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : it.avatarBrand ? <BrandCover brand={it.avatarBrand} fill scheme="light" /> : <ThumbFallback size={20} />}
+              </View>
+              <View style={{ flexShrink: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={styles.name}>
+                  {it.seriesTitle || it.courseTitle}
+                </Text>
+                {/* 第二行：課程名稱（和系列名稱不同時）＋觀看次數（＝課程封面的點閱數；杜杜龍 2026-12-22）。 */}
+                {(it.seriesTitle && it.seriesTitle !== it.courseTitle) || it.views > 0 ? (
+                  <Text numberOfLines={1} style={styles.course}>
+                    {[it.seriesTitle && it.seriesTitle !== it.courseTitle ? it.courseTitle : "", it.views > 0 ? `${countText(it.views)} 次觀看` : ""].filter(Boolean).join("・")}
+                  </Text>
+                ) : null}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: it.subscribed }} accessibilityLabel={it.subscribed ? "已訂閱，再按一下取消" : `訂閱這個${it.subKind === "series" ? "系列" : "課程"}`} onPress={p.onSubscribe} hitSlop={6} style={[styles.subBtn, it.subscribed ? styles.subOn : null]}>
+                <Text style={styles.subText}>{it.subscribed ? "已訂閱" : "訂閱"}</Text>
+              </Pressable>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`看說明：${it.title}`} onPress={p.onAbout} hitSlop={4}>
+              <Text numberOfLines={1} style={styles.caption}>
+                {it.title}
+                {it.description ? <Text style={{ color: DIM }}>{`　${it.description.replace(/\s+/g, " ")}`}</Text> : null}
+              </Text>
+            </Pressable>
+          </View>
+          {/* 「看完整版」＋剩餘秒數黏成一組，左右置中、貼底（時間軸上方；杜杜龍 2026-12-22）。 */}
+          <View pointerEvents="box-none" style={styles.fullRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel={p.active && canPlay && playing ? `看完整版（這一段還剩 ${left} 秒）` : "看完整版"} onPress={p.onFull} style={styles.fullBtn}>
+              <Ionicons name="play" size={15} color={WHITE} />
+              <Text style={styles.fullText}>看完整版</Text>
+              <Ionicons name="chevron-forward" size={15} color={WHITE} />
+              {p.active && canPlay && playing ? (
+                <>
+                  <View style={styles.fullSep} />
+                  <Text style={styles.left}>{`${left} 秒`}</Text>
+                </>
+              ) : null}
+            </Pressable>
+          </View>
+          {/* 底部時間軸（加粗，可拖曳／點一下跳到該處，只限這一段）。 */}
+          {p.active && canPlay && playing ? (
+            <Scrubber
+              width={pageW}
+              sec={pos.sec}
+              len={pos.len}
+              onScrub={p.onScrub}
+              onSeek={(t) => {
+                setPos((x) => ({ ...x, sec: t }));
+                setSeek((x) => ({ t, n: (x?.n ?? 0) + 1 }));
+              }}
+            />
+          ) : null}
+        </>
+      )}
     </View>
   );
 }
@@ -753,6 +772,17 @@ const SIDE_BOTTOM = 72;
  * 影片框位置（杜杜龍 2026-12-22）：直式影片＝滿版；橫式影片寬度撐滿、中心放在可視高度約 35% 處（上緣至少留 8%），
  * 下方留給資訊卡。YouTube 的播放器上下各多出 pad 點由框裁掉（YouTube 自己的標題列、頻道頭像、標誌、連結鈕都在那裡）。
  */
+/** 留言面板開著時的影片小卡（照 IG）：畫面上方置中、高度約 40%、照原比例、圓角。 */
+function compactBox(w: number, h: number, topPad: number, ratio: number) {
+  const maxH = Math.round(h * 0.4);
+  const maxW = Math.max(1, w - 32);
+  let vh = maxH;
+  let vw = Math.round(vh * ratio);
+  if (vw > maxW) ((vw = maxW), (vh = Math.round(vw / ratio)));
+  const top = topPad + 8;
+  return { wide: false, top, h: vh, pad: Math.round(Math.max(40, vh * 0.3)), box: { position: "absolute" as const, top, left: Math.round((w - vw) / 2), width: vw, height: vh, borderRadius: 16 } };
+}
+
 function stageBox(w: number, h: number, topPad: number, ratio: number) {
   const avail = Math.max(1, h - topPad);
   // 直式：影片框＝整個畫面，影片依原始比例完整顯示（不裁切），資訊疊在影片上（杜杜龍 2026-12-22 第 21 項）。
@@ -768,6 +798,9 @@ const shadow = {
 };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  talk: { zIndex: 20, backgroundColor: "#1F2125", borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: "hidden" },
+  talkHandle: { height: 26, alignItems: "center", justifyContent: "center" },
+  talkBar: { width: 40, height: 4, borderRadius: 2, backgroundColor: "#6B6E73" },
   soundWrap: { position: "absolute", left: 0, right: 0, top: "10%", alignItems: "center", zIndex: 6 },
   soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
   soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
@@ -811,6 +844,7 @@ const styles = StyleSheet.create({
   },
   ccIn: { position: "absolute", left: space.md, right: space.md, bottom: 8, alignItems: "center" },
   stage: { overflow: "hidden", zIndex: 0 },
+  miniMute: { position: "absolute", right: 12, width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(60,60,60,0.85)", alignItems: "center", justifyContent: "center", zIndex: 6 },
   over: { zIndex: 4 },
   fullRow: { position: "absolute", left: 0, right: 0, bottom: 22, alignItems: "center", zIndex: 5 },
   fullSep: { width: 1, height: 16, marginHorizontal: 6, backgroundColor: "rgba(255,255,255,0.45)" },
@@ -936,3 +970,33 @@ const styles = StyleSheet.create({
   },
   progBar: { height: 6, backgroundColor: WHITE },
 });
+
+/**
+ * 短影音的留言面板（杜杜龍 2026-12-22 第 25 項，照 IG）：影片不遮暗，縮成上方圓角小卡繼續播；下面是深色圓角面板，頂部小橫條往下拉＝關閉。
+ * 返回鍵／返回手勢＝關面板（useBackToClose）。鍵盤打開時面板改成剛好蓋住看得到的範圍，輸入框貼在鍵盤正上方。
+ */
+function TalkPanel({ it, top, onClose, onCount }: { it: ReelItem; top: number; onClose: () => void; onCount: (n: number) => void }) {
+  useBackToClose(onClose);
+  const area = useVisibleArea();
+  const [dy, setDy] = useState(0);
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+        onPanResponderMove: (_, g) => setDy(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => (g.dy > 70 || g.vy > 0.8 ? onClose() : setDy(0)),
+        onPanResponderTerminate: () => setDy(0),
+      }),
+    [onClose],
+  );
+  const box = area ? ({ position: Platform.OS === "web" ? "fixed" : "absolute", top: area.top, height: area.height, left: 0, right: 0 } as object) : { position: "absolute" as const, top, left: 0, right: 0, bottom: 0 };
+  return (
+    <View style={[styles.talk, box, { transform: [{ translateY: dy }] }]}>
+      <View {...pan.panHandlers} accessibilityRole="button" accessibilityLabel="關閉留言" style={styles.talkHandle}>
+        <View style={styles.talkBar} />
+      </View>
+      <CommentBoard courseId={it.courseId} playing={{ id: it.id, title: it.title }} variant="ig" target={it.seriesTitle || it.courseTitle} onCount={onCount} />
+    </View>
+  );
+}

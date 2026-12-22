@@ -27,7 +27,7 @@ function inScrolledList(target: unknown): boolean {
  * Android Chrome 預設鍵盤只縮小「可視範圍」（visualViewport），整頁版面還是原本的高度，面板貼在整頁最下面就和鍵盤錯開；
  * 這時把面板的背景層改成剛好等於可視範圍，面板就一定貼在鍵盤正上方。鍵盤沒開或瀏覽器會自己縮整頁時回 null（照原本排版）。
  */
-function useVisibleArea(): { top: number; height: number } | null {
+export function useVisibleArea(): { top: number; height: number } | null {
   const [area, setArea] = useState<{ top: number; height: number } | null>(null);
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined" || !window.visualViewport) return;

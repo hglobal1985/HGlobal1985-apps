@@ -24,6 +24,7 @@ import { AskChip, useAskChip } from "@/ui/ask-chip";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { IgBoard } from "./comment-board-ig";
 
 /**
  * 課程留言板（杜杜龍 2026-12-10 全面升級）：
@@ -58,6 +59,13 @@ type Props = {
   board?: { list: string; base: string; note?: string; modNote?: string };
   /** 只能看（杜杜龍 2026-12-21：Line雲端頻道的留言上拉面板）：不顯示輸入框、回覆、編輯、刪除、⋯，其他（列表、讚）照舊。 */
   readOnly?: boolean;
+  /**
+   * 外觀（杜杜龍 2026-12-22 第 25 項）：ig＝短影音的留言面板（深色、IG 樣式：右邊直排愛心、回覆收合、常用 emoji、底部固定輸入列）。
+   * 資料、權限、送出／編輯／刪除／檢舉的邏輯和一般留言板同一份，只換畫面（comment-board-ig.tsx）。
+   */
+  variant?: "ig";
+  /** ig 外觀：沒有留言時輸入框寫「新增對 XXX 的留言…」。 */
+  target?: string;
 };
 
 /** 留言板在頁面上的位置標記：課程頁封面的留言數標籤按下去捲到這裡。 */
@@ -84,11 +92,11 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly }: Props) {
+function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly, variant, target }: Props) {
   const listPath = board?.list ?? `/courses/${courseId}/comments`;
   const base = board?.base ?? "/comments";
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
-  useRegisterJump(full || readOnly ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
+  useRegisterJump(full || readOnly || variant ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
   const { c } = useTheme();
   const { member } = useSession();
   const { data, error, reload } = useApi<CourseComment[]>(listPath);
@@ -227,6 +235,73 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     />
   );
 
+  const sheets = (
+    <>
+      {more ? (
+        <BottomSheet onClose={() => setMore(null)}>
+          <AppText variant="headline">{`${more.authorName} 的留言`}</AppText>
+          {!more.mine ? (
+            <>
+              <SheetRow
+                chevron={false}
+                leading={<Ionicons name="flag-outline" size={22} color={c.text} />}
+                title="檢舉這則留言"
+                subtitle="管理員會收到通知並處理"
+                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", "檢舉這則留言？管理員會收到通知並處理。")) && (await act(() => api("POST", `/comments/${more.id}/report`, {}), "已送出檢舉，謝謝你。")))())}
+              />
+              <SheetRow
+                chevron={false}
+                leading={<Ionicons name="ban-outline" size={22} color={c.text} />}
+                title="封鎖此人"
+                subtitle="之後不再看到他的留言"
+                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", `封鎖後你將不再看到「${more.authorName}」的留言。`)) && (await act(() => api("POST", `/comments/${more.id}/block`), "已封鎖。")) && refetch())())}
+              />
+            </>
+          ) : null}
+          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
+          <Button variant="cancel" label="關閉" onPress={() => setMore(null)} fullWidth />
+        </BottomSheet>
+      ) : null}
+      {edit ? (
+        <EditSheet title="編輯留言" onClose={() => setEdit(null)} onSave={() => void saveEdit()} dirty={edit.text.trim() !== edit.cm.body.trim()} busy={busy}>
+          <Composer autoFocus noSend known={edit.cm.mentions} value={edit.text} onChange={(t) => setEdit({ ...edit, text: t })} busy={busy} placeholder="留言內容（輸入 @ 可標記分享者）" />
+        </EditSheet>
+      ) : null}
+    </>
+  );
+  if (variant === "ig")
+    return (
+      <>
+        <IgBoard
+          threads={threads}
+          loaded={!!list}
+          error={error && !list ? error : null}
+          readOnly={!!readOnly}
+          guest={!member}
+          guestName={guestName}
+          setGuestName={setGuestName}
+          text={text}
+          setText={setText}
+          reply={reply}
+          setReply={setReply}
+          busy={busy}
+          base={base}
+          focusId={focusId}
+          target={target}
+          onSend={async () => {
+            if (reply) return void ((await send(reply.text, reply.to.id)) && setReply(null));
+            if (await send(text)) setText("");
+          }}
+          onReply={(cm) => void startReply(cm)}
+          onEdit={(cm) => setEdit({ cm, text: cm.body })}
+          onDelete={(cm) => void remove(cm)}
+          onMore={member && !board ? (cm) => setMore(cm) : undefined}
+          onJump={jump}
+        />
+        {sheets}
+      </>
+    );
+
   return (
     <View nativeID={full || readOnly ? undefined : COMMENTS_ANCHOR}>
       <Section title={`留言板${list ? `（${count}）` : ""}`}>
@@ -281,35 +356,21 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
         ) : null}
         {!full && threads.length > shown.length ? <Button variant="secondary" icon="chatbubbles-outline" label={`看全部 ${count} 則留言`} onPress={goFull} /> : null}
       </Section>
-      {more ? (
-        <BottomSheet onClose={() => setMore(null)}>
-          <AppText variant="headline">{`${more.authorName} 的留言`}</AppText>
-          {!more.mine ? (
-            <>
-              <SheetRow
-                chevron={false}
-                leading={<Ionicons name="flag-outline" size={22} color={c.text} />}
-                title="檢舉這則留言"
-                subtitle="管理員會收到通知並處理"
-                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", "檢舉這則留言？管理員會收到通知並處理。")) && (await act(() => api("POST", `/comments/${more.id}/report`, {}), "已送出檢舉，謝謝你。")))())}
-              />
-              <SheetRow
-                chevron={false}
-                leading={<Ionicons name="ban-outline" size={22} color={c.text} />}
-                title="封鎖此人"
-                subtitle="之後不再看到他的留言"
-                onPress={() => fromMore(() => void (async () => (await confirmAsk("請確認", `封鎖後你將不再看到「${more.authorName}」的留言。`)) && (await act(() => api("POST", `/comments/${more.id}/block`), "已封鎖。")) && refetch())())}
-              />
-            </>
-          ) : null}
-          {/* 所有上拉選單一致：底部固定「關閉」鈕（杜杜龍 2026-12-06）。 */}
-          <Button variant="cancel" label="關閉" onPress={() => setMore(null)} fullWidth />
-        </BottomSheet>
-      ) : null}
-      {edit ? (
-        <EditSheet title="編輯留言" onClose={() => setEdit(null)} onSave={() => void saveEdit()} dirty={edit.text.trim() !== edit.cm.body.trim()} busy={busy}>
-          <Composer autoFocus noSend known={edit.cm.mentions} value={edit.text} onChange={(t) => setEdit({ ...edit, text: t })} busy={busy} placeholder="留言內容（輸入 @ 可標記分享者）" />
-        </EditSheet>
+      {sheets}
+    </View>
+  );
+}
+
+/** 留言者頭像＋獎銜獎章重疊（全站留言同一個；獎章在照片右上角、突出約 20%）。 */
+export function CommentAvatar({ cm, small, size = COMMENT_AVATAR }: { cm: CourseComment; small?: boolean; size?: number }) {
+  const b = small ? 22 : 26;
+  return (
+    <View>
+      <MemberAvatar sub={cm.authorSub} size={size} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={size} />} />
+      {cm.authorBadge ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: -Math.round(b * 0.2), right: -Math.round(b * 0.2) }}>
+          <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={capOverlayBadgeWidth(b, b, cm.authorBadgeArt)} maxHeight={small ? 30 : 36} />
+        </View>
       ) : null}
     </View>
   );
@@ -348,12 +409,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         {/* 獎銜獎章放在照片內部的右上角，可以突出照片外約 20%（杜杜龍 2026-12-10）。 */}
         {/* 往下留出獎章突出的那 20%，才不會蓋到中心的字。 */}
         <View style={{ marginTop: isReply ? 6 : 7 }}>
-          <MemberAvatar sub={cm.authorSub} size={COMMENT_AVATAR} name={cm.authorName} fallback={<Avatar uri={cm.authorAvatar} name={cm.authorName} size={COMMENT_AVATAR} />} />
-          {cm.authorBadge ? (
-            <View pointerEvents="none" style={{ position: "absolute", top: -Math.round((isReply ? 22 : 26) * 0.2), right: -Math.round((isReply ? 22 : 26) * 0.2) }}>
-              <StaticRankBadge url={cm.authorBadge} label={cm.authorRank} art={cm.authorBadgeArt} width={capOverlayBadgeWidth(isReply ? 22 : 26, isReply ? 22 : 26, cm.authorBadgeArt)} maxHeight={isReply ? 30 : 36} />
-            </View>
-          ) : null}
+          <CommentAvatar cm={cm} small={isReply} />
         </View>
         {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
       </View>
@@ -433,7 +489,7 @@ function LessonLink({ id, title, onJump }: { id: string; title: string; onJump: 
 /**
  * 按讚（杜杜龍 2026-12-10）：時間後面一顆「讚」＋讚數；會員、訪客都能按，再按一次收回。按下立刻變色（先改畫面再送出），失敗就改回來。
  */
-function LikeAct({ cm, base }: { cm: CourseComment; base: string }) {
+export function LikeAct({ cm, base, ig }: { cm: CourseComment; base: string; /** 短影音留言（IG 樣式）：愛心在上、數字在下，直排。 */ ig?: boolean }) {
   const { c } = useTheme();
   const [st, setSt] = useState({ liked: !!cm.liked, likes: cm.likes ?? 0 });
   const busy = useRef(false);
@@ -455,6 +511,13 @@ function LikeAct({ cm, base }: { cm: CourseComment; base: string }) {
     }
   };
   const color = st.liked ? c.danger : c.textMuted; // 按過＝紅色愛心＋紅字（杜杜龍 2026-12-10 改愛心）
+  if (ig)
+    return (
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: st.liked }} accessibilityLabel={`${st.liked ? "收回讚" : "按讚"}，目前 ${st.likes} 個讚`} hitSlop={8} onPress={() => void toggle()} style={({ pressed }) => [{ width: 40, alignItems: "center", gap: 2, paddingTop: 2 }, pressed && { opacity: 0.6 }]}>
+        <Ionicons name={st.liked ? "heart" : "heart-outline"} size={20} color={st.liked ? "#FF3040" : "#A8A8A8"} />
+        {st.likes > 0 ? <Text style={{ color: "#A8A8A8", fontSize: 12, lineHeight: 15 }}>{st.likes}</Text> : null}
+      </Pressable>
+    );
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: st.liked }} accessibilityLabel={`${st.liked ? "收回讚" : "按讚"}，目前 ${st.likes} 個讚`} hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }} onPress={() => void toggle()} style={({ pressed }) => [styles.act, styles.like, pressed && { opacity: 0.6 }]}>
       {/* 按讚改成愛心（杜杜龍 2026-12-10），按過＝紅色實心。 */}
@@ -480,7 +543,7 @@ function Act({ label, icon, a11y, danger, onPress }: { label: string; icon?: key
 }
 
 /** 留言內容：「@名字」標成綠色粗體，點了到那位分享者的個人頁。 */
-function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
+export function Body({ cm, lines, style, mentionColor }: { cm: CourseComment; lines?: number; style?: object; mentionColor?: string }) {
   const { c } = useTheme();
   // 點「@名字」不直接跳頁（杜杜龍 2026-12-10：避免誤觸離開畫面）：先在留言下面冒「認識他」膠囊（AskChip），按了才到那位分享者的個人頁。
   const ask = useAskChip();
@@ -489,7 +552,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   const names = [...new Set(cm.mentions ?? [])].filter(Boolean).sort((a, b) => b.length - a.length);
   if (!names.length)
     return (
-      <AppText variant="headline" selectable numberOfLines={lines} style={styles.bodyText}>
+      <AppText variant="headline" selectable numberOfLines={lines} style={[styles.bodyText, style]}>
         {cm.body}
       </AppText>
     );
@@ -502,11 +565,11 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   // 「認識他」膠囊直接冒在被點的名字右手邊（杜杜龍 2026-12-10：和課程＞列表分享者同一個做法，不另起一行、不重複名字）。
   // 膠囊是「浮上來暫時蓋住後面的字」，不佔位置、不改變文字排版（杜杜龍 2026-12-10），約 3 秒自動收起。
   return (
-    <AppText variant="headline" numberOfLines={lines} style={styles.bodyText}>
+    <AppText variant="headline" numberOfLines={lines} style={[styles.bodyText, style]}>
       {parts.map((p, i) =>
         i % 2 === 1 ? (
           <Fragment key={i}>
-            <Text accessibilityRole="button" accessibilityLabel={`${p.slice(1)}，點一下顯示「認識他」`} onPress={() => tap(i)} style={{ color: c.accentText, fontWeight: "800" }}>
+            <Text accessibilityRole="button" accessibilityLabel={`${p.slice(1)}，點一下顯示「認識他」`} onPress={() => tap(i)} style={{ color: mentionColor ?? c.accentText, fontWeight: "800" }}>
               {p}
             </Text>
             {ask.open && at === i ? (
@@ -525,7 +588,7 @@ function Body({ cm, lines }: { cm: CourseComment; lines?: number }) {
   );
 }
 
-function Avatar({ uri, name, size }: { uri?: string; name: string; size: number }) {
+export function Avatar({ uri, name, size }: { uri?: string; name: string; size: number }) {
   const { c } = useTheme();
   const [bad, setBad] = useState(false);
   const box = { width: size, height: size, borderRadius: size / 2 };
@@ -645,7 +708,7 @@ function useGuestName(on: boolean): [string, (v: string) => void] {
 }
 
 /** 「@」後面打的字 → 資料庫裡的分享者名字（已綁定會員的排前面）。q＝null 表示現在沒有在打 @。 */
-function useMentionHints(q: string | null): string[] {
+export function useMentionHints(q: string | null): string[] {
   const [hints, setHints] = useState<string[]>([]);
   useEffect(() => {
     if (q === null) return setHints([]);
@@ -664,7 +727,7 @@ function useMentionHints(q: string | null): string[] {
 }
 
 /** 留言時間：剛剛、N 分鐘前、N 小時前、今年＝月/日、更早＝年/月/日。 */
-function ago(iso: string): string {
+export function ago(iso: string): string {
   const d = new Date(iso);
   const min = Math.floor((Date.now() - d.getTime()) / 60000);
   if (min < 1) return "剛剛";
