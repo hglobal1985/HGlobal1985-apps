@@ -28,7 +28,7 @@ export function bcDeps(env: Env, token = ""): BcDeps {
       const { results } = await main.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(sub).all<{ endpoint: string; p256dh: string; auth: string }>();
       let n = 0;
       for (const d of results) {
-        const r = await sendPush(env, d, msg);
+        const r = await sendPush(env, d, { ...msg, now: true });
         if (r === "ok") n++;
         else if (r === "gone") await main.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
       }

@@ -198,7 +198,7 @@ export default function ChatBroadcastPage() {
     if (!ok) return;
     try {
       await api("DELETE", `/chat/broadcast/${b.id}`);
-      flashText(sched ? "已取消預約" : "已收回，會員下次打開 App 時就會從對話裡消失");
+      flashText(sched ? "已取消預約" : "已收回，正在從每位會員的聊天室刪掉，大約 1 分鐘內完成");
       await load();
     } catch (e) {
       flashText((e as Error).message);
@@ -402,7 +402,7 @@ function BroadcastRow({ b, onEdit, onErase, onHide }: { b: ChatBroadcastRow; onE
   const preview = b.body || (b.parts[0] ? `（${ATT_NAME[b.parts[0].kind] ?? "附件"}）${b.parts[0].body}` : "");
   return (
     <View style={{ borderWidth: 1, borderColor: sched ? c.accent : c.border, borderRadius: radius.md, padding: space.md, gap: 4 }}>
-      {erased ? <Text style={{ ...type.callout, color: c.danger, fontWeight: "700" }}>{cancelled ? "已取消預約" : "已收回"}</Text> : null}
+      {erased ? <Text style={{ ...type.callout, color: c.danger, fontWeight: "700" }}>{cancelled ? "已取消預約" : b.sweeping ? "已收回（正在從會員的聊天室清除…）" : "已收回，會員的聊天室都清乾淨了"}</Text> : null}
       <Text numberOfLines={2} style={{ ...type.body, color: erased ? c.textMuted : c.text }}>{preview}</Text>
       <Text style={{ ...type.callout, color: c.textMuted }}>
         {stat}・{who}・{b.byName}{b.parts.length ? `・附件 ${b.parts.length} 個` : ""}{b.editedAt ? "・已修改" : ""}

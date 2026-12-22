@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_BC_ALL, CHAT_SECRETARY } from "../src/contract/chat.ts";
 import { bcCatchUp, broadcastCount, broadcastFilter, broadcastInfo, clearBcMemo, editBroadcast, eraseBroadcast, goLive, hideBroadcast, startBroadcast, testBroadcast, tickBroadcasts, type BcDeps } from "../src/core/chat-broadcast.ts";
-import { chatHome, chatRoom, chatUnreadTotal, clearChatMemo, convBetween, openConv, secretaryMe, sendMsg, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
+import { chatHome, chatRoom, chatUnreadTotal, clearChatMemo, convBetween, openConv, secretaryMe, sendMsg, searchPeople, setSecretaries, touchChatPerson, type ChatMe } from "../src/core/chat.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 const p = (sub: string, rank = "白金", center = "新竹中心"): ChatMe => ({ sub, name: `會員${sub}`, avatar: "", centerKey: center, centerLabel: center, rankLabel: rank });
@@ -128,7 +128,7 @@ test("群發新架構：修改已發出的文字（已經放進對話的也換�
   const live = await startBroadcast(d, BY, "還沒收回的", broadcastFilter({}));
   await assert.rejects(hideBroadcast(d, live.id, ""), /先收回/);
   await assert.rejects(hideBroadcast(d, r.id, "someone-else"), /找不到/);
-  assert.equal(await chatUnreadTotal(db, "b"), 1);
+  assert.equal(await chatUnreadTotal(db, "b"), 0, "b 沒有再打開 App，收回當下就已經刪掉了");
   await hideBroadcast(d, r.id, "");
   assert.deepEqual((await broadcastInfo(d)).list.map((b) => b.id), [live.id]);
   await bcCatchUp(d, "b");
@@ -215,4 +215,46 @@ test("群發新架構：舊做法（v1）已經複製進對話的群發——收
   await eraseBroadcast(d, 1, "");
   await bcCatchUp(d, "a");
   assert.equal((await chatRoom(db, p("a"), conv)).msgs.length, 0);
+});
+
+test("收回（杜杜龍 2026-12-22）：不用等會員打開 App，當下就從每個人的聊天室刪掉；重複的副本一起刪；再按一次不會說找不到；對話空了就不留在秘書信箱", async () => {
+  const { db, d } = await setup();
+  const r = await startBroadcast(d, BY, "要收回的公告", broadcastFilter({}));
+  for (const s of ["a", "b"]) await bcCatchUp(d, s);
+  const conv = await convBetween(db, CHAT_SECRETARY, "a");
+  await sendMsg(db, secretaryMe(), conv, { body: "要收回的公告", meta: JSON.stringify({ by: "c", name: "會員c", bc: r.id }) }); // 舊版曾經重複放了兩則
+  await openConv(db, p("b"), CHAT_SECRETARY, undefined, true).then((c) => sendMsg(db, p("b"), c, { body: "收到謝謝" }));
+  await eraseBroadcast(d, r.id, "");
+  assert.equal((await chatRoom(db, p("a"), conv)).msgs.length, 0);
+  assert.equal(await chatUnreadTotal(db, "a"), 0);
+  assert.deepEqual((await chatRoom(db, p("b"), await convBetween(db, CHAT_SECRETARY, "b"))).msgs.map((m) => m.body), ["收到謝謝"], "會員自己寫的不動");
+  assert.deepEqual((await chatHome(db, secretaryMe(), "all", "time", "")).convs.map((v) => v.peer.sub), ["b"], "空的對話不留在清單");
+  assert.equal((await broadcastInfo(d)).list[0]!.sweeping, false);
+  await eraseBroadcast(d, r.id, "");
+});
+
+test("收回在背景做時失敗：這一輪不算完成，排程會整輪重做到清乾淨", async () => {
+  const { db, d } = await setup();
+  const r = await startBroadcast(d, BY, "要收回的公告", broadcastFilter({}));
+  await bcCatchUp(d, "a");
+  const jobs: unknown[] = [];
+  const q: BcDeps = { ...d, enqueue: async (j) => void jobs.push(j) };
+  await eraseBroadcast(q, r.id, "");
+  assert.equal(jobs.length, 1);
+  assert.equal((await broadcastInfo(d)).list[0]!.sweeping, true, "背景還沒跑＝還在清");
+  await tickBroadcasts(d);
+  assert.equal(await chatUnreadTotal(db, "a"), 1, "才剛開始，先不重做");
+  await db.prepare("UPDATE chat_broadcasts SET sweep_at = '2026-01-01T00:00:00.000Z'").run(); // 背景工作掉了、超過 10 分鐘
+  await tickBroadcasts(d);
+  assert.equal(await chatUnreadTotal(db, "a"), 0);
+  assert.equal((await broadcastInfo(d)).list[0]!.sweeping, false);
+});
+
+test("搜尋名字：資料庫裡所有跟我有關係的人都找得到；秘書可以找全部會員（含還沒進過聊天的）；特殊符號不當萬用字元", async () => {
+  const { db } = await setup();
+  const names = async (me: ChatMe, q: string, extra: { sub: string; name: string; avatar: string }[] = []) => (await searchPeople(db, me, q, undefined, extra)).map((x) => x.sub).sort();
+  assert.deepEqual(await names(secretaryMe(), "會員", [{ sub: "z", name: "會員z", avatar: "" }, { sub: "a", name: "會員a", avatar: "" }]), ["a", "b", "c", "n", "z"]);
+  assert.deepEqual(await names(secretaryMe(), "%"), []);
+  await sendMsg(db, p("n"), await openConv(db, p("n"), CHAT_SECRETARY, undefined, true), { body: "你好" });
+  assert.ok((await searchPeople(db, secretaryMe(), "會員n"))[0]!.convId > 0, "聊過的帶對話編號");
 });

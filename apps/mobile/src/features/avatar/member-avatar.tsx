@@ -17,6 +17,7 @@ const want = new Set<string>();
 const subs = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let version = 0;
+let fails = 0;
 const TTL = 3 * 60_000;
 
 function flush() {
@@ -29,13 +30,17 @@ function flush() {
     .then((r) => {
       const now = Date.now();
       for (const s of list) cache.set(s, { urls: r.photos[s] ?? [], at: now });
+      fails = 0;
       version++;
       for (const f of subs) f();
     })
     .catch(() => {
-      // 查不到就先當作沒有（用註冊頭像），一分鐘後可以再查
+      // 連不上：先顯示註冊頭像，過幾秒自動再查（最多 5 次、間隔越來越長）。以前失敗一次就一直停在註冊頭像，要重新打開才會變回上傳的大頭照（杜杜龍 2026-12-22）。
       const now = Date.now() - TTL + 60_000;
       for (const s of list) if (!cache.has(s)) cache.set(s, { urls: [], at: now });
+      if (++fails > 5) return;
+      for (const s of list) want.add(s);
+      if (!timer) timer = setTimeout(flush, 3000 * fails);
     });
 }
 function request(sub: string) {

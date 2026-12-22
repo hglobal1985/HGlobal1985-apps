@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api, CHAT_TAB_LABEL, type ChatFriends, type ChatHome, type ChatPerson } from "@/api/client";
-import { ChatAvatar, CHAT_COLOR } from "@/features/chat/chat-ui";
+import { ChatAvatar, CHAT_COLOR, personTitle } from "@/features/chat/chat-ui";
 import { useBackToClose } from "@/lib/back-close";
 import { useTheme } from "@/theme/theme";
 import { Icon } from "@/ui";
@@ -118,7 +118,7 @@ export function ChatForward({ convPath, seqs, texts, pickOnly, onClose, onDone }
                     <Check on={on} />
                   </View>
                 </View>
-                <Text numberOfLines={1} style={{ fontSize: 13, color: c.text, maxWidth: "92%" }}>{p.name}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 13, color: c.text, maxWidth: "92%" }}>{personTitle(p)}</Text>
               </Pressable>
             );
           })}

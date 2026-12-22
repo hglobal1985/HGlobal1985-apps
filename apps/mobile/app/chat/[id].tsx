@@ -8,7 +8,7 @@ import { api, CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_TEXT_MAX, type ChatBadge
 import { FileBubble, LinkCard, firstUrl } from "@/features/chat/chat-file";
 import { ContactCard } from "@/features/chat/contact-card";
 import { useChatPlus } from "@/features/chat/chat-plus-kit";
-import { CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, DayChip, UnreadDivider, useChatColors, useChatFont } from "@/features/chat/chat-ui";
+import { personTitle, CHAT_IDLE_MS, CHAT_IDLE_POLL_MS, ChatAvatar, chatBadgeWidth, PushDot, clockLabel, dayKey, DayChip, UnreadDivider, useChatColors, useChatFont } from "@/features/chat/chat-ui";
 import { ChatViewer } from "@/features/chat/chat-viewer";
 import { countWord, DateJumpSheet, FindBar, FindHeader, Hl, scrollToCur, useRowScroll, useSettled } from "@/features/chat/chat-find";
 import { leavePage } from "@/lib/nav-trail";
@@ -411,7 +411,7 @@ function ChatRoom() {
         await api("POST", `${path}/erase${q ? `?${q}` : ""}`, { bc });
         setMsgs((old) => old.filter((x) => x.bc !== bc));
         if (replyTo?.seq === m.seq) setReplyTo(null);
-        flashText("已收回廣播訊息，其他會員那邊也會在一分鐘內一起刪掉");
+        flashText("已收回，正在從每位會員的聊天室刪掉，大約 1 分鐘內完成");
       } catch (e) {
         flashText((e as Error).message);
       }
@@ -447,7 +447,7 @@ function ChatRoom() {
           {/* 左上角返回一律回聊天首頁「全部」（杜杜龍 2026-12-18，chat-return.ts）；返回鈕是共用的 ChatBackButton（TopTitle 的 onBack）。 */}
           <TopTitle
             onBack={back}
-            name={`${peer?.name ?? ""}${sec && peer ? "（祕書代回）" : ""}`}
+            name={`${peer ? personTitle(peer) : ""}${sec && peer ? "（祕書代回）" : ""}`}
             label={peer ? `看${peer.name}的個人頁` : "對方"}
             after={peer && !peerIsSec ? <PushDot on={peer.push} size={18} /> : undefined}
             onPress={peer && !peerIsSec ? () => router.push(`/people?sub=${encodeURIComponent(peer.sub)}` as never) : undefined}
