@@ -335,7 +335,7 @@ test("多款 API 接力：第 1 款額度用完換第 2 款；第 2 款剩 0 就
     page = true;
     const bad = await get("ccccccccccc");
     assert.equal(bad.ok, false);
-    assert.ok(!bad.ok && bad.until, "不是影片的問題：等一下再做，不算失敗");
+    assert.ok(!bad.ok && !bad.until, "還有一款沒在休息：不可以拿第 1 款的恢復時間來等（會擱到月底），算失敗一次");
     assert.equal(store.has("yt-audio/ccccccccccc.mp3"), false);
     page = false;
     left = 1;

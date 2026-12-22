@@ -26,7 +26,7 @@ test("AI 模型：預設、切換、擋掉種類不符的模型、只有超級�
   env.ANTHROPIC_API_KEY = "sk-test";
   const c = await call("PUT", "/admin/ai-models", admin, { settings: { mode: "claude" } });
   assert.equal(c.data.usage.mode, "claude");
-  assert.equal(c.data.effective.edm_vision, "claude-sonnet-5-5");
+  assert.equal(c.data.effective.edm_vision, "claude-sonnet-5-6");
   assert.equal(c.data.selection.edm_vision, "@cf/meta/llama-3.2-11b-vision-instruct");
 });
 
@@ -101,7 +101,7 @@ import { callClaude, ClaudeExhausted, costMicroUsd, estimateTokens, loadSelectio
 
 test("Claude 牌價換算", () => {
   assert.equal(costMicroUsd("claude-haiku-5-5", 100_000, 1_000_000), 510_000);
-  assert.equal(costMicroUsd("claude-sonnet-5-5", 1_000_000, 1_000_000), 12_000_000);
+  assert.equal(costMicroUsd("claude-sonnet-5-6", 1_000_000, 1_000_000), 12_000_000);
   assert.equal(costMicroUsd("claude-haiku-5-5", 200_000, 0), 100_000); // 輸入超過 10 萬 token：$0.50
   assert.ok(estimateTokens("你好") >= 4);
 });
@@ -210,7 +210,8 @@ test("各項 AI 工作：AI 挑封面、逐字稿校對都列出並顯示實際�
   await call("PUT", "/admin/ai-models", admin, { settings: { mode: "claude" } });
   await call("PUT", "/admin/cover-ai", admin, { enabled: false });
   const cl = await call("GET", "/admin/ai-models", admin);
-  assert.equal(at(cl, "cover_pick").model, "Claude Sonnet 5.5");
+  assert.equal(at(cl, "cover_pick").model, "Claude Sonnet 5.6");
   assert.equal(at(cl, "cover_pick").on, false);
   assert.equal(at(cl, "polish").on, true);
+  assert.equal(at(cl, "tr_review").on, false, "課程逐字稿自動校稿預設關");
 });

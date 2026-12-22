@@ -9,6 +9,7 @@ import { space } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, Field, Icon, NoticeBox, Screen, Section, SegmentTabs } from "@/ui";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
+import { ReviewDiff, ReviewPanel, type ReviewTab } from "@/features/transcribe/review-panel";
 
 type Group = "series" | "center" | "course";
 type Row = { key: string; scope: Group; name: string; sub: string; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; courses: MediaTrCourse[] };
@@ -110,6 +111,12 @@ export default function MediaTrScreen() {
     return () => clearInterval(t);
   }, [openCourse, activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState<MediaTrText | null>(null);
+  const [rvTab, setRvTab] = useState<ReviewTab>("fixed");
+  const loadText = async (id: string) => {
+    const t = await api<MediaTrText>("GET", `/admin/media-tr/text?src=${encodeURIComponent(id)}`);
+    setText(t);
+    return t;
+  };
   // 查詢每個教材的進度（杜杜龍 2026-12-17）：分類＋搜尋，一次 50 筆
   const [lg, setLg] = useState("all");
   const [lq, setLq] = useState("");
@@ -168,7 +175,7 @@ export default function MediaTrScreen() {
   const startFirst = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key, prio: true }), () => "已排到最前面，會先轉這裡的");
   const stop = (r: Row) => run(() => api("POST", "/admin/media-tr/stop", { scope: r.scope, id: r.key }), () => "已停止還沒做完的");
   const onDo = async (act: "bump" | "text" | "redo" | "delete" | "start" | "stop", s: MediaTrSource) => {
-    if (act === "text") return run(async () => setText(await api<MediaTrText>("GET", `/admin/media-tr/text?src=${encodeURIComponent(s.src)}`)));
+    if (act === "text") return run(async () => setRvTab((await loadText(s.src)).review?.raw ? "raw" : "fixed"));
     if (act === "bump") return run(() => api("POST", "/admin/media-tr/bump", { src: s.src }), () => "已排到最前面");
     if (act === "start") return run(() => api("POST", "/admin/media-tr/start", { scope: "src", id: s.src }), startMsg);
     if (act === "stop") return run(() => api("POST", "/admin/media-tr/stop", { scope: "src", id: s.src }), () => "已停止");
@@ -318,12 +325,13 @@ export default function MediaTrScreen() {
           <View style={{ gap: space.sm, paddingBottom: space.sm }}>
             <AppText style={{ fontWeight: "700" }} numberOfLines={2}>{text.label}</AppText>
             <AppText variant="caption" tone="muted">{STATUS[text.status] ?? text.status}・已轉 {text.partsDone}／{text.partsTotal} 段（一段一分鐘，左邊是時間）</AppText>
+            <ReviewPanel text={text} tab={rvTab} onTab={setRvTab} onReload={async () => void (await loadText(text.src))} />
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Mini label="複製全部文字" icon="copy-outline" onPress={() => void navigator.clipboard?.writeText(text.parts.map((p) => `[${clock(p.m)}] ${p.text}`).join("\n")).then(() => flashText("已複製"), () => flashText("這個瀏覽器不能複製，請長按選取"))} />
             </View>
           </View>
           <SheetScroll gap={space.sm}>
-            {text.parts.map((p) => (
+            {rvTab === "diff" ? <ReviewDiff text={text} /> : text.parts.map((p) => (
               <View key={p.m} style={{ flexDirection: "row", gap: space.sm }}>
                 <AppText variant="caption" tone="muted" style={{ width: 64 }}>{clock(p.m)}</AppText>
                 <AppText style={{ flex: 1 }} selectable>{p.text}</AppText>

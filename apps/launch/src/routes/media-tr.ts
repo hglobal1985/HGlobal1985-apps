@@ -1,6 +1,7 @@
 /** 行動大學 API 路由：教材逐字稿批次（杜杜龍 2026-12-17，後台「逐字稿批次」頁；規則見 docs/rules/media-transcribe.md）。只有杜杜龍（超級管理員）。 */
 import type { Handler } from "../api-core.ts";
 import { fail, readJson, requireSuperAdmin } from "../core/base.ts";
+import { reviewInfo, reviewStep, setReviewView } from "../core/tr-review.ts";
 import { bumpMediaTr, bumpScopeMediaTr, deleteMediaTr, enqueueMediaTr, lessonTranscript, loadMediaTr, mediaTrCourses, mediaTrCourseSources, mediaTrList, MEDIA_TR_LIST_GROUPS, type MediaTrListGroup, mediaTrOverview, mediaTrText, resumeMediaTr, saveMediaTr, stopMediaTr, kickMediaTr, type MediaTrScope } from "../core/media-tr.ts";
 
 const SCOPES = ["course", "series", "center", "all", "src"];
@@ -80,7 +81,31 @@ export const mediaTrRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const q = new URL(ctx.req.url).searchParams;
       const t = q.get("lesson") ? await lessonTranscript(ctx.db, q.get("lesson")!) : await mediaTrText(ctx.db, q.get("src") ?? "");
-      return t ?? fail(404, "not_found", "還沒有逐字稿");
+      if (!t) return fail(404, "not_found", "還沒有逐字稿");
+      return q.get("lesson") ? t : { ...t, review: await reviewInfo(ctx.db, t.src) };
+    },
+  ],
+  // Claude 二次校稿：校下一批（約 8 分鐘的內容），畫面會一直叫到 left＝0
+  [
+    "POST",
+    /^\/admin\/media-tr\/review$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ src?: unknown }>(ctx.req);
+      if (typeof b.src !== "string") fail(400, "bad_request", "沒有指定對象");
+      return reviewStep(ctx.env, ctx.db, b.src as string, await loadMediaTr(ctx.db));
+    },
+  ],
+  // 切換顯示原始聽稿／校稿版
+  [
+    "POST",
+    /^\/admin\/media-tr\/review-view$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const b = await readJson<{ src?: unknown; raw?: unknown }>(ctx.req);
+      if (typeof b.src !== "string") fail(400, "bad_request", "沒有指定對象");
+      await setReviewView(ctx.db, b.src as string, b.raw === true);
+      return { ok: true };
     },
   ],
   // 永久刪掉一個來源的逐字稿

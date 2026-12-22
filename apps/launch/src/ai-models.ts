@@ -46,7 +46,8 @@ export const AI_JOBS: AiJob[] = [
 export type AiExtraJob = { key: string; after: string; label: string; desc: string; uses: string[]; files: string[]; route: string; routeLabel: string };
 export const AI_EXTRA_JOBS: AiExtraJob[] = [
   { key: "polish", after: "transcribe", label: "逐字稿校對（改錯字、補標點、分段）", desc: "語音轉好文字後，再請 Claude 整理順。只有 Claude 模式才會做。", uses: ["Line雲端頻道的影片與音檔逐字稿"], files: ["core/locker-transcribe.ts"], route: "admin/transcribe-quota", routeLabel: "AI 逐字稿額度" },
-  { key: "cover_pick", after: "polish", label: "AI 挑封面（看圖評分）", desc: "從每支影片抽幾格畫面，由 AI 打分數，挑最好的當封面。", uses: ["課程教材影片封面", "Line雲端頻道影片封面"], files: ["core/cover-pick.ts"], route: "admin/cover-ai", routeLabel: "AI 挑封面" },
+  { key: "tr_review", after: "polish", label: "課程逐字稿二次校稿（改聽錯的字）", desc: "課程教材轉好文字後，再請 Claude 對照課程名稱、講者與詞庫，只改聽錯的句子。原始聽稿會保留。", uses: ["課程教材逐字稿與字幕", "逐字稿批次"], files: ["core/tr-review.ts"], route: "admin/media-tr-settings", routeLabel: "逐字稿批次設定" },
+  { key: "cover_pick", after: "tr_review", label: "AI 挑封面（看圖評分）", desc: "從每支影片抽幾格畫面，由 AI 打分數，挑最好的當封面。", uses: ["課程教材影片封面", "Line雲端頻道影片封面"], files: ["core/cover-pick.ts"], route: "admin/cover-ai", routeLabel: "AI 挑封面" },
   { key: "cover_person", after: "cover_pick", label: "AI 挑封面（找出畫面裡的人）", desc: "評分前先找出人在哪裡、有沒有被切掉。固定用 Cloudflare，耗用很少。", uses: ["課程教材影片封面", "Line雲端頻道影片封面"], files: ["core/cover-pick.ts"], route: "admin/cover-ai", routeLabel: "AI 挑封面" },
 ];
 
@@ -57,7 +58,7 @@ export const AI_MODELS: AiModel[] = [
   { id: "@cf/google/gemma-4-26b-a4b-it", name: "Gemma 4 26B（A4B）", vendor: "Cloudflare（Google 模型）", kind: "text", cost: "約 US$0.10／百萬字進、US$0.30／百萬字出（整理一張 EDM 約 US$0.0003）；每天免費額度約可整理 300 張以上", costLevel: "低", strengths: "多語言、中文理解與照格式輸出 JSON 的能力比 Llama 8B 穩，價格卻只有 70B 的三分之一以下", bestFor: "EDM 文字整理（預設）、關鍵字與 hashtag", neurons: { perMInput: 9091, perMOutput: 27273 }, needsKey: false },
   { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", name: "Llama 3.3 70B", vendor: "Cloudflare（Meta 模型）", kind: "text", cost: "約 US$0.293／百萬字進、US$2.253／百萬字出", costLevel: "中", strengths: "理解力與中文表現比 8B 好很多，仍在 Cloudflare 內不需金鑰", bestFor: "關鍵字、hashtag、摘要（預設）", neurons: { perMInput: 26668, perMOutput: 204805 }, needsKey: false },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", vendor: "Anthropic", kind: "text", cost: "US$0.10／百萬 token 進、US$0.50／百萬 token 出（單次輸入超過 10 萬 token 為 $0.50／$2.50）；需另外申請金鑰，沒有每日免費額度", costLevel: "低", strengths: "中文整理與歸納品質高、速度快，Claude 裡最便宜", bestFor: "品質要求較高的摘要與關鍵字", usd: { perMInput: 0.1, perMOutput: 0.5, longInput: 0.5, longOutput: 2.5 }, needsKey: true },
-  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", vendor: "Anthropic", kind: "text", cost: "US$2／百萬 token 進、US$10／百萬 token 出；需另外申請金鑰，沒有每日免費額度", costLevel: "中", strengths: "理解與寫作最細緻，能處理很長的逐字稿", bestFor: "重要課程的精修摘要；比 Haiku 貴 20 倍，日常不建議", usd: { perMInput: 2, perMOutput: 10 }, needsKey: true },
+  { id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6", vendor: "Anthropic", kind: "text", cost: "US$2／百萬 token 進、US$10／百萬 token 出；需另外申請金鑰，沒有每日免費額度", costLevel: "中", strengths: "理解與寫作最細緻，能處理很長的逐字稿", bestFor: "重要課程的精修摘要；比 Haiku 貴 20 倍，日常不建議", usd: { perMInput: 2, perMOutput: 10 }, needsKey: true },
   { id: "@cf/meta/llama-3.2-11b-vision-instruct", name: "Llama 3.2 11B Vision", vendor: "Cloudflare（Meta 模型）", kind: "vision", cost: "約 US$0.0485／百萬字進、US$0.676／百萬字出（辨識一張 EDM 約 US$0.0004）；每天免費額度約可辨識 80 張", costLevel: "低", strengths: "最省額度的視覺模型，能讀海報上的文字與日期；中文小字偶爾漏字", bestFor: "最省額度，但繁體中文常看錯字（杜杜龍 2026-11-26 回報），已不再是預設；第一次使用會自動同意 Meta 授權", neurons: { perMInput: 4409, perMOutput: 61455 }, needsKey: false },
   { id: "@cf/google/gemma-3-12b-it", name: "Gemma 3 12B", vendor: "Cloudflare（Google 模型）", kind: "vision", cost: "約 US$0.345／百萬字進、US$0.556／百萬字出（辨識一張 EDM 約 US$0.001）；每天免費額度約可辨識 35 張", costLevel: "中", strengths: "多語言（140 多種）圖文理解，中文海報文字辨識比 Llama 3.2 穩", bestFor: "海報字多、版面複雜，Llama 3.2 讀不準時改用", neurons: { perMInput: 31371, perMOutput: 50560 }, needsKey: false },
   { id: "@cf/meta/llama-4-scout-17b-16e-instruct", name: "Llama 4 Scout 17B", vendor: "Cloudflare（Meta 模型）", kind: "vision", cost: "約 US$0.27／百萬字進、US$0.85／百萬字出（辨識一張 EDM 約 US$0.001）；每天免費額度約可辨識 40 張", costLevel: "中", strengths: "原生多模態，圖片與文字理解最強，長日期、表格排版也讀得準", bestFor: "要求辨識準確、張數不多時", neurons: { perMInput: 24545, perMOutput: 77273 }, needsKey: false },
@@ -98,7 +99,7 @@ export const CLAUDE_EFFORTS: { key: ClaudeEffort; label: string }[] = [
 export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", dailyCap: 9000, capEnabled: true, autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true, claudeEffort: "low" };
 
 /** Claude 模式統一用的模型：Sonnet 最新版（杜杜龍 2026-12-16：「凡是能使用 Claude 的功能，一律用 Sonnet 最新版」）。 */
-export const CLAUDE_MODEL = "claude-sonnet-5-5";
+export const CLAUDE_MODEL = "claude-sonnet-5-6";
 /** 能交給 Claude 的工作（語音轉文字、語意搜尋 Claude 沒有，固定 Cloudflare）。 */
 export const CLAUDE_JOBS = ["keywords", "edm_vision", "photo_scene", "photo_ocr", "edm_structure"] as const;
 export const isClaudeModel = (id: string) => id.startsWith("claude-");
@@ -351,7 +352,7 @@ export async function claudeRequest(env: Env, modelId: string, opts: { prompt: s
     ...imgs.map((i): Anthropic.Beta.BetaImageBlockParam => ({ type: "image", source: { type: "base64", media_type: i.type as "image/jpeg", data: toB64(i.bytes) } })),
     { type: "text", text: opts.prompt },
   ];
-  const sonnet55 = modelId === "claude-sonnet-5-5";
+  const sonnet = modelId === "claude-sonnet-5-6";
   const msg = await client.beta.messages.create({
     model: modelId,
     // 思考也算在 max_tokens 裡：多留空間，避免答案被截斷
@@ -359,8 +360,8 @@ export async function claudeRequest(env: Env, modelId: string, opts: { prompt: s
     ...(opts.system ? { system: opts.system } : {}),
     // 投入程度由「AI 中心」設定（預設低：抄字、整理欄位不需要深思，省錢又快）
     output_config: { effort: opts.effort ?? "low" },
-    // 安全審查誤擋時，伺服器自動換備用模型重做（官方建議 Sonnet 5.5 預設開啟）
-    ...(sonnet55 ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+    // 安全審查誤擋時，伺服器自動換備用模型重做（官方建議 Sonnet 預設開啟）
+    ...(sonnet ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
     messages: [{ role: "user", content }],
   });
   const text = msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
