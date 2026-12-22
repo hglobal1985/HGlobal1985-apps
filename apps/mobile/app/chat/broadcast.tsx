@@ -1,3 +1,4 @@
+import { dateTime } from "@/features/format";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -231,7 +232,7 @@ function BroadcastRow({ b }: { b: ChatBroadcastRow }) {
     <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: radius.md, padding: space.md, gap: 4 }}>
       <Text numberOfLines={2} style={{ ...type.body, color: c.text }}>{b.body}</Text>
       <Text style={{ ...type.callout, color: c.textMuted }}>
-        {b.createdAt.slice(0, 16).replace("T", " ")}・{who}・{b.status === "done" ? `已送出 ${b.sent} 位` : `發送中 ${b.sent}／${b.total}`}・{b.byName}
+        {dateTime(b.createdAt)}・{who}・{b.status === "done" ? `已送出 ${b.sent} 位` : `發送中 ${b.sent}／${b.total}`}・{b.byName}
       </Text>
     </View>
   );
