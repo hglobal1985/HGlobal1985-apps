@@ -276,6 +276,13 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       if (!sec && (await (await import("../core/chat-amg-centers.ts")).amgFirst(ctx.db, act.centerLabel))) home.amgFirst = true;
       // 我就是秘書：最上面那一列換成「秘書信箱」（所有會員寫給秘書的訊息），不是自己和自己聊。
       if (!sec && home.secretary && isSecPerson) {
+        // 自己身為會員和秘書的那個對話被藏起來了（杜杜龍 2026-12-22 回報「一直有未讀 3、找不到在哪」：秘書群發也寄給了自己）：
+        // 那裡的未讀一律當作已讀，不算進「全部」和底部聊天的數字。
+        const hidden = home.secretary.unread;
+        if (hidden > 0) {
+          await db.prepare(`UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND peer_sub = '${CHAT_SECRETARY}'`).bind(act.sub).run();
+          home.unread.all = Math.max(0, home.unread.all - hidden);
+        }
         delete home.secretary;
         home.box = { unread: await chatUnreadTotal(db, CHAT_SECRETARY) };
       }

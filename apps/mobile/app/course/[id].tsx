@@ -234,13 +234,14 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   useEffect(() => {
     if (goneNo) flashText("這個教材已經刪除或移除，請看看這門課的其他教材");
   }, [goneNo]);
-  const session = useLessonSession(course, editing ? null : playingId, reload);
+  // 按「編輯」不停播放器、不縮成迷你播放器（杜杜龍 2026-12-22：不論什麼狀態按編輯，畫面版面與捲軸位置都和編輯前一樣）。
+  const session = useLessonSession(course, playingId, reload);
   // 換章節的空檔（新的播放授權還沒回來）繼續顯示上一個播放器，避免畫面閃回 EDM。
   const lastStage = useRef<{ key: string; audio: boolean } | null>(null);
   if (session.pinned && session.track) lastStage.current = { key: session.track.key, audio: session.track.mode === "audio" };
-  if (!playingId || editing) lastStage.current = null;
+  if (!playingId) lastStage.current = null;
   // 連結／檔案教材（開新視窗）不進播放器（杜杜龍 2026-12-11：示範影片已永久移除，這類教材不能播放）。
-  const playLesson = playingId && !editing ? course?.lessons.find((l) => l.id === playingId && !isFileItem(l)) : undefined;
+  const playLesson = playingId ? course?.lessons.find((l) => l.id === playingId && !isFileItem(l)) : undefined;
   const audioArt = playLesson?.media?.type === "audio" ? playLesson.posterUrl || (playLesson.coverUrl && (!playLesson.coverAuto || playLesson.sharerCover) ? playLesson.coverUrl : null) : null;
   const stayMini = useStayMini(); // 迷你播放器／小圓圖正在播時點別的影片：就在迷你播放器播，不長出整頁播放器（杜杜龍 2026-11-25）
   const stage = playLesson && !stayMini ? (session.pinned && session.track ? { key: session.track.key, audio: session.track.mode === "audio" } : lastStage.current) : null;
@@ -269,7 +270,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   }, [lesson]);
   const playerTrack = usePlayer().track;
   // 列表上「播放中」的標示：離開再回來時頁面自己的記憶已清空，改用全站播放器正在播的這一堂（杜杜龍 2026-12-04）。
-  const nowPlayingId = editing ? null : playingId ?? (playerTrack && playerTrack.courseId === course?.id ? playerTrack.lessonId : null);
+  const nowPlayingId = playingId ?? (playerTrack && playerTrack.courseId === course?.id ? playerTrack.lessonId : null);
   // 只有「正在播放的這一門課」的頁面隱藏封面與時間軸；切到別的課程頁，那一頁自己的封面照常顯示（杜杜龍 2026-11-25）。
   const hideTop = stayMini && (!!playLesson || playerTrack?.courseId === course?.id);
   // 迷你播放器被關掉：下次回到整頁播放；同時清掉「正在播哪一堂」的記憶，否則再按同一堂的播放鈕＝選了已經選的、完全沒反應（杜杜龍 2026-12-04 回報）。

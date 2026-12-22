@@ -81,7 +81,7 @@ function ChatFace({ url, name, size, secretary, system, sub }: { url: string | n
   if (secretary)
     return (
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E3E6EA", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
-        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部祕書" />
+        <Image source={require("../../../assets/logo.png")} style={{ width: size * 0.78, height: size * 0.78 }} resizeMode="contain" accessibilityLabel="寰宇總部" />
       </View>
     );
   const fallback = url ? (

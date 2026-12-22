@@ -40,6 +40,7 @@ const item = (route: string, title: string, short: string, icon: IconName, subti
  */
 export const FAMILIES: Record<string, { title: string; short: string; icon: IconName }> = {
   owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
+  space: { title: "儲存空間", short: "儲存空間", icon: "cloud-outline" }, // 2026-12-22：加了「全站統計總覽」後統計與容量超過 5 格，儲存空間＋沒在用的合成一格
   roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
   lockerQuota: { title: "儲存櫃資格與容量", short: "資格與容量", icon: "ribbon-outline" },
   trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
@@ -251,8 +252,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/overview", "全站統計總覽", "總覽", "speedometer-outline", "一頁看懂全站：課程總時數、堂數、會員人數、今日登入、使用人數、觀看次數、按讚、訂閱、留言、報名，每日趨勢與各種排行，可點圖表看數字", stats, "總覽 儀表板 統計 會員 人數 登入 觀看 按讚 訂閱 時數 堂數 趨勢 排行 dashboard"),
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
-      item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮"),
-      item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存"),
+      item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮", "space"),
+      item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存", "space"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
     ],
   },
@@ -265,7 +266,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/share-defaults", "分享預設值", "分享預設", shareIconName(), "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
       item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
       item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
-      item("admin/chat-secretary", "聊天秘書", "聊天秘書", "headset-outline", "指定哪些會員擔任「寰宇總部祕書」（每位會員聊天頁最上面固定的那一列）；可以多位、共用同一個秘書信箱，秘書彼此看得到是誰傳的，會員看不到", sup, "聊天 秘書 總部 客服 信箱"),
+      item("admin/chat-secretary", "聊天秘書", "聊天秘書", "headset-outline", "指定哪些會員擔任「寰宇總部」聊天秘書（每位會員聊天頁最上面固定的那一列）；可以多位、共用同一個秘書信箱，秘書彼此看得到是誰傳的，會員看不到", sup, "聊天 秘書 總部 客服 信箱"),
       item("admin/chat-amg-centers", "聊天：會後會優先的中心", "會後會中心", "people-circle-outline", "這些中心的會員打開聊天時，「中心」膠囊一開始就是「會後會」（同一個會後會小組的人）；可以新增、刪除中心", sup, "聊天 會後會 小組 中心 膠囊 預設"),
     ],
   },
