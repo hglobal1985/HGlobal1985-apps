@@ -111,7 +111,7 @@ export default function YtAudioScreen() {
           <SegmentTabs value={v.only ? "one" : "relay"} onChange={(k) => set({ only: k === "one" ? v.only || YT_PROVIDERS[0]!.id : "" })} options={[{ key: "relay", label: "自動接力" }, { key: "one", label: "只用指定的一款" }]} />
           <AppText variant="caption" tone="muted">{v.only ? "只用下面勾選的那一款；它的免費額度用完就停，等恢復後自動接著做，不會換別款。" : "由上往下輪流：免費額度用完、或這款拿不到聲音，就自動換下一款。每一款都停在免費額度，不會產生費用；全部用完就等到最早恢復的那一款，再自動接著做。拿到的聲音會自動交給逐字稿。"}</AppText>
           {YT_PROVIDERS.map((p, i) => {
-            const now = st.data?.providers.find((x) => x.id === p.id);
+            const now = st.data?.providers?.find((x) => x.id === p.id);
             const skip = !!v.only && v.only !== p.id;
             return (
               <View key={p.id} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: space.md, gap: space.xs, opacity: skip ? 0.5 : 1 }}>

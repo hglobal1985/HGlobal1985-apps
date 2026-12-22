@@ -265,7 +265,7 @@ export default function AiCenterScreen() {
                       </AppText>
                     </View>
                     <AppText variant="caption" tone="muted">
-                      用在：{job.uses.join("、")}
+                      用在：{(job.uses ?? []).join("、")}
                     </AppText>
                     {!claudeOk ? (
                       <AppText variant="caption" tone="muted">
@@ -407,7 +407,7 @@ function ExtraCard({ job }: { job: ExtraJob }) {
           </AppText>
         ) : null}
         <AppText variant="caption" tone="muted">
-          用在：{job.uses.join("、")}
+          用在：{(job.uses ?? []).join("、")}
         </AppText>
         <AppText variant="caption" tone="muted">
           {job.desc}點一下到「{job.routeLabel}」設定。

@@ -26,8 +26,14 @@ const IDB = "hg-resume-cache";
 const MAX_AGE = 12 * 3600_000;
 const CACHE_BUDGET = 2_500_000;
 
+/**
+ * 這份資料是哪一版程式存的（打包後的主程式檔名，每一版都不同）。**換了新版（上線、進出預覽版）就不放回舊資料**：
+ * 舊資料可能少了新畫面要用的欄位，一放回去整頁當掉，按重新載入又放回同一份，永遠打不開（杜杜龍 2026-12-22 回報「聲音檔」頁）。
+ */
+const BUILD = typeof document === "undefined" ? "" : (/entry-[\w]+/.exec(Array.from(document.scripts, (x) => x.src).join(" "))?.[0] ?? "");
+
 type Scroll = { p: string; top: number; left: number };
-type Snap = { at: number; href: string; cache: [string, string][]; scroll: Scroll[]; winY: number; player: { track: Track; position: number; collapsed: boolean } | null };
+type Snap = { build?: string; at: number; href: string; cache: [string, string][]; scroll: Scroll[]; winY: number; player: { track: Track; position: number; collapsed: boolean } | null };
 
 /** 元素在畫面結構裡的位置（從 body 往下每一層是第幾個子元素），同一頁重新畫出來時位置一樣。 */
 function pathOf(el: Element): string {
@@ -48,7 +54,9 @@ function byPath(p: string): Element | null {
   return cur;
 }
 
+let skipSave = false;
 function save() {
+  if (skipSave) return;
   try {
     const scroll: Scroll[] = [];
     document.querySelectorAll("div").forEach((el) => {
@@ -57,6 +65,7 @@ function save() {
     const s = engine.getSnapshot();
     const t = s.track;
     const snap: Snap = {
+      build: BUILD,
       at: Date.now(),
       href: location.pathname + location.search,
       cache: dumpApiCache(CACHE_BUDGET),
@@ -103,17 +112,21 @@ function idbOpen(cb: (db: IDBDatabase) => void) {
   }
 }
 function idbPut(cache: [string, string][]) {
-  idbOpen((db) => db.transaction("kv", "readwrite").objectStore("kv").put(cache, "cache"));
+  idbOpen((db) => db.transaction("kv", "readwrite").objectStore("kv").put({ build: BUILD, cache }, "cache"));
 }
 function idbHydrate() {
   idbOpen((db) => {
     const rq = db.transaction("kv", "readonly").objectStore("kv").get("cache");
-    rq.onsuccess = () => Array.isArray(rq.result) && hydrateApiCache(rq.result as [string, string][]);
+    rq.onsuccess = () => {
+      const r = rq.result as { build?: string; cache?: [string, string][] } | undefined;
+      if (r?.build === BUILD && Array.isArray(r.cache)) hydrateApiCache(r.cache);
+    };
   });
 }
 
 /** 下拉重新整理、手動按重新載入前呼叫：這次要全新的，不要放回舊的樣子。 */
 export function forgetResume() {
+  skipSave = true; // 重新載入時網頁會先觸發「離開」：不可以又把舊的樣子存回去
   try {
     sessionStorage.removeItem(KEY);
   } catch {
@@ -177,7 +190,7 @@ function boot() {
   const here = location.pathname + location.search;
   const snap = readSnap(sessionStorage, KEY);
   if (snap && Date.now() - snap.at < MAX_AGE && snap.href === here && reopened()) {
-    hydrateApiCache(snap.cache ?? []);
+    if (snap.build === BUILD) hydrateApiCache(snap.cache ?? []);
     apply(snap);
   } else if (standalone()) {
     // 主畫面 App 全新開啟（不是重新整理、不是上一頁）：用長期記憶回到縮小時那一頁
