@@ -148,3 +148,4 @@
 - 短影音最外層 View 和留言面板都加 `{...NO_PULL}`（`ui/screen.tsx`，做法同 docs/rules/layout-responsive.md「整頁停用下拉重新整理」）。
 - 短影音本頁、四宮格、登入介紹頁，或在第一支時再往下拉，都不會跳出小樹苗重新整理。
 - 留言面板往下拉＝收起面板（第 28 項）。
+- **首頁短影音不會跳出基本資料表單**：只有進「我」頁才會（見 member-central.md 第 725 行）。已確認改版後「我」頁不會在背景提前觸發：`useProfileGate`／`useProfileRedirect` 都要等「我」頁真的聚焦才判斷，而且分頁是用到才載入。
