@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { ReelEdmCard } from "../src/contract.ts";
+import type { ReelEdmCard, ReelPick } from "../src/contract.ts";
 import { months } from "../src/core/reels.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
@@ -44,4 +44,32 @@ test("短影音四格：課表隨機兩個中心放同一格、其他格不重�
     const used = [g[0]!.center, g[0]!.also!.center];
     assert.ok(g.slice(1).every((x) => !used.includes(x.center)));
   }
+});
+
+test("為你推薦：有直式海報就用直式（課程用自己的、系列用系列或最近一門課的），沒有才用橫式封面；量過的圖不重量", async () => {
+  const size: Record<string, [number, number]> = { "edm/a": [941, 1672], "edm/b": [1600, 900], "edm/s1old": [941, 1672], "edm/s1new": [941, 1672], "series/s1": [1670, 941], "series/s2": [1086, 1448] };
+  let measured = 0;
+  const env = {
+    DB: createTestDb(),
+    MEDIA: { get: async (k: string) => (size[k] ? { body: k } : null) },
+    IMAGES: { info: async (k: unknown) => (measured++, { width: size[k as string]![0], height: size[k as string]![1] }) },
+  } as unknown as Env;
+  const db = env.DB;
+  const add = (id: string, series: string, edm: string | null, start: string | null) =>
+    db.prepare("INSERT INTO courses (id, title, category, status, zone, series, edm_key, cover_key, event_start, art_version) VALUES (?1, ?1, '事業', 'published', 'hglobal', ?2, ?3, CASE WHEN ?3 IS NULL THEN NULL ELSE 'cover/' || ?1 END, ?4, 1)").bind(id, series, edm, start).run();
+  await add("a", "", "edm/a", null);
+  await add("b", "", "edm/b", null);
+  await add("s1old", "系列一", "edm/s1old", "2026-01-01T10:00");
+  await add("s1new", "系列一", "edm/s1new", "2026-09-01T10:00");
+  await add("s2c", "系列二", null, null);
+  await db.prepare("INSERT INTO series_art (series, edm_key, cover_key) VALUES ('系列一', 'series/s1', 'cover/s1'), ('系列二', 'series/s2', 'cover/s2')").run();
+  const got = new Map<string, string>();
+  for (let i = 0; i < 40; i++) {
+    const { items } = (await (await handleApi(new Request("https://learn.test/api/v2/reels/picks"), env)).json()) as { items: ReelPick[] };
+    for (const p of items) got.set(`${p.kind}:${p.key}`, new URL(p.imageUrl!, "https://x").searchParams.get("k")!);
+  }
+  const want: Record<string, string> = { "course:a": "edm/a", "course:b": "cover/b", "series:系列一": "edm/s1new", "series:系列二": "series/s2", "course:s2c": "series/s2", "course:s1old": "edm/s1old", "course:s1new": "edm/s1new" };
+  for (const k of ["course:a", "course:b", "series:系列一", "series:系列二"]) assert.ok(got.has(k), `沒抽到 ${k}`);
+  for (const [k, v] of got) assert.equal(v, want[k], k);
+  assert.ok(measured <= Object.keys(size).length, "每張只量一次");
 });
