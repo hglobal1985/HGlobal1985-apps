@@ -70,7 +70,8 @@ export default function OverviewScreen() {
           <Columns
             title="幾點開站（台灣時間）"
             note={data.days === 1 ? "今天的開站次數，每小時一格" : `近 ${data.days} 天合計的開站次數，每小時一格`}
-            data={data.hours.map((n, h) => ({ key: String(h), label: h % 3 === 0 ? String(h) : "", n, tip: `${h}:00～${h}:59：開站 ${n.toLocaleString()} 次` }))}
+            axis={["0 點", "6", "12", "18", "23 點"]}
+            data={data.hours.map((n, h) => ({ key: String(h), n, tip: `${h}:00～${h}:59：開站 ${n.toLocaleString()} 次` }))}
           />
           {data.ranks.map((r) => (
             <Bars key={r.key} rank={r} />
@@ -123,7 +124,6 @@ function TrendCard({ trends, trend, onPick, days }: { trends: OverviewTrend[]; t
   const { c } = useTheme();
   const total = trend.points.reduce((s, p) => s + p.n, 0);
   const best = trend.points.reduce((a, p) => (p.n > a.n ? p : a), trend.points[0] ?? { day: "", n: 0 });
-  const every = Math.max(1, Math.ceil(trend.points.length / 6));
   return (
     <Card style={{ gap: space.sm }}>
       <AppText variant="headline">每日趨勢</AppText>
@@ -149,15 +149,18 @@ function TrendCard({ trends, trend, onPick, days }: { trends: OverviewTrend[]; t
       <Columns
         bare
         summary={days === 1 ? `今天 ${fmt(total)} ${trend.unit}` : `合計 ${fmt(total)} ${trend.unit}・每天平均 ${fmt(Math.round((total / Math.max(1, days)) * 10) / 10)}・最高 ${best.n ? `${md(best.day)} ${fmt(best.n)}` : "0"}`}
-        data={trend.points.map((p, i) => ({ key: p.day, label: i % every === 0 || i === trend.points.length - 1 ? md(p.day) : "", n: p.n, tip: `${p.day.replace(/-/g, "/")}：${trend.label} ${fmt(p.n)} ${trend.unit}` }))}
+        axis={axisDays(trend.points.map((p) => p.day))}
+        data={trend.points.map((p) => ({ key: p.day, n: p.n, tip: `${p.day.replace(/-/g, "/")}：${trend.label} ${fmt(p.n)} ${trend.unit}` }))}
       />
     </Card>
   );
 }
 
-type ColRow = { key: string; label: string; n: number; tip: string };
+type ColRow = { key: string; n: number; tip: string };
+/** 橫軸日期：只標頭、中間、尾三個（窄長條放不下每天的日期）。 */
+const axisDays = (days: string[]) => (days.length <= 1 ? days.map(md) : days.length <= 7 ? days.map(md) : [days[0]!, days[Math.floor((days.length - 1) / 2)]!, days[days.length - 1]!].map(md));
 /** 直條圖（時間順序）：點一下某一條，上方顯示那一格的完整數字；再點一次取消。 */
-function Columns({ title, note, data, bare, summary }: { title?: string; note?: string; data: ColRow[]; bare?: boolean; summary?: string }) {
+function Columns({ title, note, data, bare, summary, axis }: { title?: string; note?: string; data: ColRow[]; bare?: boolean; summary?: string; axis: string[] }) {
   const { c } = useTheme();
   const [pick, setPick] = useState<string | null>(null);
   const max = Math.max(1, ...data.map((d) => d.n));
@@ -170,20 +173,24 @@ function Columns({ title, note, data, bare, summary }: { title?: string; note?: 
       <AppText variant="callout" style={{ fontWeight: "700", minHeight: 22 }}>
         {shown ? shown.tip : summary ?? "點一下長條看數字"}
       </AppText>
-      <View style={{ flexDirection: "row", alignItems: "flex-end", height: H + 20, gap: data.length > 40 ? 1 : 2 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-end", height: H + 4, gap: data.length > 40 ? 1 : 2 }}>
         {data.map((d) => {
           const h = d.n ? Math.max(3, (d.n / max) * H) : 0;
           const on = pick === d.key;
           return (
-            <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={d.tip} onPress={() => setPick(on ? null : d.key)} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: H + 20 }}>
+            <Pressable key={d.key} accessibilityRole="button" accessibilityLabel={d.tip} onPress={() => setPick(on ? null : d.key)} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", height: H + 4 }}>
               <View style={{ width: "86%", minWidth: 2, height: h, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: on ? c.text : c.accent }} />
               <View style={{ height: 1, alignSelf: "stretch", backgroundColor: c.border }} />
-              <AppText variant="caption" tone="muted" numberOfLines={1} style={{ fontSize: 10, marginTop: 2, width: 40, textAlign: "center" }}>
-                {d.label}
-              </AppText>
             </Pressable>
           );
         })}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: axis.length === 1 ? "center" : "space-between" }}>
+        {axis.map((a, i) => (
+          <AppText key={i} variant="caption" tone="muted" style={{ fontSize: 11 }}>
+            {a}
+          </AppText>
+        ))}
       </View>
     </>
   );

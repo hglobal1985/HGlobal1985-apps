@@ -109,7 +109,7 @@ export async function siteOverview(db: D1Database, daysRaw: number): Promise<Sit
     all(`SELECT key, total AS n FROM page_views WHERE kind = 'center' ORDER BY total DESC LIMIT 10`),
     all(`SELECT key, total AS n FROM page_views WHERE kind = 'series' ORDER BY total DESC LIMIT 10`),
     all(`SELECT s.center_key AS key, COUNT(*) AS n, c.title AS ct FROM center_subscriptions s LEFT JOIN courses c ON s.center_key = 'course:' || c.id GROUP BY s.center_key ORDER BY n DESC LIMIT 10`),
-    all(`SELECT l.id, l.title, c.id AS cid, c.title AS ct, COUNT(k.member_sub) + COALESCE(MAX(g.n), 0) AS n FROM lessons l JOIN courses c ON c.id = l.course_id LEFT JOIN lesson_likes k ON k.lesson_id = l.id LEFT JOIN lesson_guest_likes g ON g.lesson_id = l.id GROUP BY l.id HAVING n > 0 ORDER BY n DESC LIMIT 10`),
+    all(`SELECT l.id, l.title, c.id AS cid, c.title AS ct, x.likes AS n FROM (SELECT id, SUM(k) AS likes FROM (SELECT lesson_id AS id, COUNT(*) AS k FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id, n FROM lesson_guest_likes WHERE n > 0) GROUP BY id) x JOIN lessons l ON l.id = x.id JOIN courses c ON c.id = l.course_id ORDER BY x.likes DESC LIMIT 10`),
     all(`SELECT a.who, COUNT(*) AS n, p.name FROM daily_active a LEFT JOIN member_profiles p ON p.sub = a.who WHERE a.member = 1 AND a.day >= ? GROUP BY a.who ORDER BY n DESC LIMIT 10`, since),
   ]);
   const hours = Array.from({ length: 24 }, () => 0);
