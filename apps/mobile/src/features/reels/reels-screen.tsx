@@ -85,9 +85,16 @@ function setGuestLike(id: string, on: boolean) {
 }
 
 /** 預熱幾支（畫面上這支之後）。 */
-const WARM = 2;
+const IOS_WEB = Platform.OS === "web" && typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/** iPhone／iPad 能同時開的影片很少，開太多會播不出來（杜杜龍 2026-12-22）：前後各只留 1 支，其他裝置各 2 支。 */
+const WARM = IOS_WEB ? 1 : 2;
 /** 往回滑也要立刻播（杜杜龍 2026-12-22 回報：回到上一支直式影片要等很久）：前面 2 支的播放器也保留不銷毀（暫停、停在原位）。 */
-const KEEP_BEHIND = 2;
+const KEEP_BEHIND = IOS_WEB ? 1 : 2;
+/**
+ * 使用者點過畫面之後，系統還是不准有聲播放（iPhone 的內嵌 YouTube）：這次開啟期間改成「滑動不會自動開聲音」，
+ * 只有真的點畫面中間或喇叭才再試一次；不然每滑一支都會先停一下再改靜音（杜杜龍 2026-12-22）。
+ */
+let soundStrict = false;
 const ratioSeen = new Map<string, number>();
 type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
 /** 字幕暫存（同一支、同一段只問一次）。 */
@@ -175,7 +182,7 @@ export function ReelsScreen() {
     useCallback(() => {
       setFocused(true);
       setUserMuted(false);
-      setBlocked(soundBlocked());
+      setBlocked(soundStrict || soundBlocked());
       return () => setFocused(false);
     }, []),
   );
@@ -193,7 +200,7 @@ export function ReelsScreen() {
   }, []);
   // 被擋的時候：使用者點任何地方、做任何手勢就開聲音（瀏覽器把這些算「使用者有互動」）。
   useEffect(() => {
-    if (!blocked || Platform.OS !== "web" || typeof window === "undefined") return;
+    if (!blocked || soundStrict || Platform.OS !== "web" || typeof window === "undefined") return;
     const open = () => setBlocked(false);
     const evs = ["pointerdown", "pointerup", "touchend", "keydown", "click"] as const;
     for (const e of evs) window.addEventListener(e, open, { capture: true, passive: true });
@@ -493,7 +500,10 @@ export function ReelsScreen() {
                 onToggleMute={toggleMute}
                 ccOn={ccOn}
                 onToggleCc={() => setCcOn((v) => !v)}
-                onSoundBlocked={() => setBlocked(true)}
+                onSoundBlocked={() => {
+                  if (!soundBlocked()) soundStrict = true;
+                  setBlocked(true);
+                }}
                 onScrub={setScrubbing}
                 onEnded={() => autoNext(index)}
                 paused={hold}
@@ -655,6 +665,9 @@ function ReelPage(p: {
   const { it } = p;
   const profile = useModeProfile();
   const [playing, setPlaying] = useState(false);
+  /** 自動重建好幾次還是播不出來：改顯示「點一下重新播放」，點了整個重來。 */
+  const [stuck, setStuck] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [pos, setPos] = useState({
     sec: 0,
     len: Math.max(1, it.clipEnd - it.clipStart),
@@ -666,7 +679,7 @@ function ReelPage(p: {
   const canPlay = it.playable && Platform.OS === "web";
   const mounted = canPlay && (p.active || p.warm);
   useEffect(() => {
-    if (!p.active) setPlaying(false);
+    if (!p.active) (setPlaying(false), setStuck(false));
   }, [p.active]);
   // 重建播放器（離開很久回來）：這一段從頭重新播（新的播放器還沒準備好前跳秒數不可靠）。
   useEffect(() => {
@@ -731,7 +744,8 @@ function ReelPage(p: {
       <Animated.View pointerEvents="none" style={[styles.stage, stageStyle]}>
         {mounted ? (
           <ReelVideo
-            key={`w${p.wake}`}
+            key={`w${p.wake}-${retry}`}
+            onStuck={setStuck}
             cropPad={st.pad}
             onAspect={setRatio}
             seek={seek}
@@ -760,11 +774,18 @@ function ReelPage(p: {
           {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(st.w, st.h, ratio)} /> : <ThumbFallback size={96} />}
         </View>
         {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
-        {p.active && canPlay && !playing ? (
+        {p.active && canPlay && (!playing || stuck) ? (
           <View pointerEvents="none" style={styles.flashWrap}>
-            <View style={styles.wait}>
-              <LoadingLadybug />
-            </View>
+            {stuck ? (
+              <View style={styles.soundPill}>
+                <Ionicons name="refresh" size={22} color={WHITE} />
+                <Text style={styles.soundText}>暫時播不出來，點一下重播</Text>
+              </View>
+            ) : (
+              <View style={styles.wait}>
+                <LoadingLadybug />
+              </View>
+            )}
           </View>
         ) : null}
         {/* 橫式：字幕放在影片下緣裡面。 */}
@@ -778,7 +799,7 @@ function ReelPage(p: {
         <Shade />
       </Animated.View>
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
-      <Pressable accessibilityRole="button" accessibilityLabel={p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
+      <Pressable accessibilityRole="button" accessibilityLabel={stuck ? "重新播放" : p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : stuck ? () => (setStuck(false), setPlaying(false), setRetry((n) => n + 1)) : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
       {/* YouTube 影片中央會自己冒出「暫停」圖示（滑動時），短影音鎖住了 YouTube 本身的操作、按了沒用（杜杜龍 2026-12-22）：
           用共用圓鈕 CenterRound（黑色半透明、和 Mux 影片中央按鈕同一款、和 YouTube 的圖示一模一樣大）蓋住它，按了＝靜音／打開聲音；
           點畫面切換靜音的提示也是同一顆。 */}

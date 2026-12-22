@@ -8,6 +8,9 @@ export type ChatTab = (typeof CHAT_TABS)[number];
 export const CHAT_TAB_LABEL: Record<ChatTab, string> = { all: "全部", friend: "好友", center: "中心", amg: "會後會", up: "上線", down: "下線", comment: "AI助理(網友留言)", system: "AI助理(報名與審核)", line: "AI助理(LINE)" };
 /** 對方和我的關係（可以同時好幾種）：1 好友、2 同中心、4 上線、8 下線。 */
 export const CHAT_REL = { friend: 1, center: 2, up: 4, down: 8, /** 同一個會後會小組（杜杜龍 2026-12-18；只從會員中心即時算，不存）。 */ amg: 16 } as const;
+/** 名單長按可以自己歸類的四種分類（杜杜龍 2026-12-22；只影響自己看到的分類）。 */
+export const CHAT_TAG_TABS = ["friend", "center", "up", "down"] as const;
+export type ChatTagTab = (typeof CHAT_TAG_TABS)[number];
 export const CHAT_TEXT_MAX = 5000;
 /** 釘選最多 5 個（杜杜龍指定）。 */
 export const CHAT_PIN_MAX = 5;
@@ -16,7 +19,7 @@ export const CHAT_MSG_PAGE = 40;
 /** 清單的篩選：time＝依時間（預設）、unread＝只看未讀、read＝只看已讀。 */
 export type ChatFilter = "time" | "old" | "unread" | "read";
 
-export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加）。 */ rel: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean; /** 加好友的時間（只有好友名單帶；聊天清單裡還沒聊過的新好友照這個時間排，杜杜龍 2026-12-18）。 */ friendAt?: string };
+export type ChatPerson = { sub: string; name: string; avatarUrl: string | null; center: string; rankLabel: string; /** 和我的關係（CHAT_REL 相加；含我自己歸類的）。 */ rel: number; /** 其中只因為「我自己長按歸類」才有的（CHAT_REL 相加），可以自己拿掉；系統算出來的不能拿掉。 */ tag?: number; /** 獎銜獎章圖（看的人自己選的樣式；疊在頭像右上角，杜杜龍 2026-12-18）。 */ badge?: ChatBadge; /** 這位會員有沒有任何裝置開著推播（會收到通知欄訊息；杜杜龍 2026-12-18）。 */ push?: boolean; /** 加好友的時間（只有好友名單帶；聊天清單裡還沒聊過的新好友照這個時間排，杜杜龍 2026-12-18）。 */ friendAt?: string };
 /** 頭像右上角的獎銜獎章圖。 */
 export type ChatBadge = { url: string; art: import("./members-courses.ts").RankBadgeArt | null };
 export type ChatConv = { id: number; peer: ChatPerson; lastAt: string; lastText: string; lastMine: boolean; unread: number; pinned: boolean };

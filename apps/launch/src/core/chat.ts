@@ -2,7 +2,7 @@
  * 聊天的資料存取（杜杜龍 2026-12-18）。資料庫是獨立的 learn-chat（env.CHAT），規則見 docs/rules/chat.md。
  * 速度原則：清單讀 chat_members 的一頁（未讀數、最後一則都記在那一列）、聊天室讀 chat_msgs 的一頁；任何查詢都不可以掃整個對話的歷史。
  */
-import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFoundPerson, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatReply, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
+import { CHAT_PAGE, CHAT_PIN_MAX, CHAT_REL, CHAT_SECRETARY, CHAT_SECRETARY_NAME, CHAT_TAG_TABS, CHAT_TEXT_MAX, chatPreview, type ChatConv, type ChatFilter, type ChatFoundPerson, type ChatFriends, type ChatHome, type ChatMsg, type ChatMsgKind, type ChatPerson, type ChatReply, type ChatRoom, type ChatSearchHit, type ChatTab, type ChatUnread } from "../contract/chat.ts";
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { fail } from "./base.ts";
@@ -115,15 +115,33 @@ type PersonRow = { sub: string; name: string | null; avatar: string | null; cent
  */
 export type ChatLive = { center: string[]; up: string[]; down: string[]; /** 同一個會後會小組（會後會小組白金領導人填同一位，含領導人本人）。 */ amg?: string[] };
 export const NO_LIVE: ChatLive = { center: [], up: [], down: [], amg: [] };
-type LiveRel = Map<string, number>;
-const liveRelOf = (live: ChatLive): LiveRel => {
+/** 關係對照表；tags＝我自己長按歸類的（chat_tags，杜杜龍 2026-12-22），和系統算的分開放，才知道哪些可以自己拿掉。 */
+type LiveRel = Map<string, number> & { tags?: Map<string, number> };
+/** 我自己歸類的人（只影響我看到的分類，不能拿來判斷能不能聊天、也不影響對方）。 */
+const tagsOf = async (db: D1Database, sub: string) => new Map((await db.prepare("SELECT other_sub, tags FROM chat_tags WHERE sub = ? LIMIT 5000").bind(sub).all<{ other_sub: string; tags: number }>()).results.map((r) => [r.other_sub, r.tags]));
+const tagged = (tags: Map<string, number>, bit: number) => [...tags].filter(([, t]) => t & bit).map(([s]) => s);
+/** 長按名單：把某個人加到（或移出）好友／中心／上線／下線分類。 */
+export async function setChatTag(db: D1Database, me: ChatMe, otherSub: string, tab: unknown, on: boolean): Promise<void> {
+  const t = CHAT_TAG_TABS.find((x) => x === tab) ?? fail(400, "bad_request", "沒有這個分類");
+  if (!otherSub || otherSub.startsWith("@") || otherSub === me.sub) fail(400, "bad_request", "這一位不能歸類");
+  if (!(await db.prepare("SELECT 1 AS x FROM chat_people WHERE sub = ?").bind(otherSub).first())) fail(404, "not_found", "找不到這位會員");
+  const bit = CHAT_REL[t];
+  if (on) await db.prepare("INSERT INTO chat_tags (sub, other_sub, tags, at) VALUES (?, ?, ?, ?) ON CONFLICT(sub, other_sub) DO UPDATE SET tags = chat_tags.tags | excluded.tags, at = excluded.at").bind(me.sub, otherSub, bit, iso()).run();
+  else await db.batch([db.prepare("UPDATE chat_tags SET tags = tags & ~? WHERE sub = ? AND other_sub = ?").bind(bit, me.sub, otherSub), db.prepare("DELETE FROM chat_tags WHERE sub = ? AND other_sub = ? AND tags = 0").bind(me.sub, otherSub)]);
+}
+const liveRelOf = (live: ChatLive, tags?: Map<string, number>): LiveRel => {
   const m: LiveRel = new Map();
+  m.tags = tags;
   const add = (subs: string[], bit: number) => subs.forEach((s) => m.set(s, (m.get(s) ?? 0) | bit));
   add(live.center, CHAT_REL.center), add(live.up, CHAT_REL.up), add(live.down, CHAT_REL.down), add(live.amg ?? [], CHAT_REL.amg);
   return m;
 };
 const relOf = (r: PersonRow, myCenter: string, lr?: LiveRel) => (r.is_friend ? CHAT_REL.friend : 0) | (myCenter && r.center_key === myCenter ? CHAT_REL.center : 0) | (r.link_rel ?? 0) | (lr?.get(r.sub) ?? 0);
-const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => ({ sub: r.sub, name: r.name || NO_LEGAL_NAME, avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: relOf(r, myCenter, lr), ...(r.friend_at ? { friendAt: r.friend_at } : {}) });
+const toPerson = (r: PersonRow, myCenter: string, lr?: LiveRel): ChatPerson => {
+  const auto = relOf(r, myCenter, lr);
+  const tag = (lr?.tags?.get(r.sub) ?? 0) & ~auto;
+  return { sub: r.sub, name: r.name || NO_LEGAL_NAME, avatarUrl: r.avatar || null, center: r.center_label ?? "", rankLabel: r.rank_label ?? "", rel: auto | tag, ...(tag ? { tag } : {}), ...(r.friend_at ? { friendAt: r.friend_at } : {}) };
+};
 
 /** 某個人對我來說是誰（名字、頭像、關係）。名錄裡沒有這個人回 null。 */
 export async function personFor(db: D1Database, me: ChatMe, sub: string): Promise<ChatPerson | null> {
@@ -138,12 +156,13 @@ export async function personFor(db: D1Database, me: ChatMe, sub: string): Promis
 export async function chatFriends(db: D1Database, me: ChatMe, code: string, live: ChatLive = NO_LIVE): Promise<ChatFriends> {
   const cols = "p.sub, p.name, p.avatar, p.center_key, p.center_label, p.rank_label";
   const joins = "LEFT JOIN chat_friends f ON f.sub = ?1 AND f.friend_sub = p.sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub";
-  const lr = liveRelOf(live);
+  const lr = liveRelOf(live, await tagsOf(db, me.sub));
+  const known = [...new Set([...lr.keys(), ...lr.tags!.keys()])];
   const [friends, center, links, extra] = await Promise.all([
     db.prepare(`SELECT ${cols}, 1 AS is_friend, l.rel AS link_rel, f.at AS friend_at FROM chat_friends f JOIN chat_people p ON p.sub = f.friend_sub LEFT JOIN chat_links l ON l.sub = ?1 AND l.other_sub = p.sub WHERE f.sub = ?1 ORDER BY p.name LIMIT 2000`).bind(me.sub).all<PersonRow>(),
     me.centerKey ? db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel FROM chat_people p ${joins} WHERE p.center_key = ?2 AND p.sub <> ?1 ORDER BY p.name LIMIT 500`).bind(me.sub, me.centerKey).all<PersonRow>() : Promise.resolve({ results: [] as PersonRow[] }),
     db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, k.rel AS link_rel FROM chat_links k JOIN chat_people p ON p.sub = k.other_sub LEFT JOIN chat_friends f ON f.sub = ?1 AND f.friend_sub = p.sub WHERE k.sub = ?1 ORDER BY p.name LIMIT 2000`).bind(me.sub).all<PersonRow>(),
-    lr.size ? db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel FROM chat_people p ${joins} WHERE p.sub IN (SELECT value FROM json_each(?2)) AND p.sub <> ?1 LIMIT 5000`).bind(me.sub, JSON.stringify([...lr.keys()])).all<PersonRow>() : Promise.resolve({ results: [] as PersonRow[] }),
+    known.length ? db.prepare(`SELECT ${cols}, (f.friend_sub IS NOT NULL) AS is_friend, l.rel AS link_rel FROM chat_people p ${joins} WHERE p.sub IN (SELECT value FROM json_each(?2)) AND p.sub <> ?1 LIMIT 5000`).bind(me.sub, JSON.stringify(known)).all<PersonRow>() : Promise.resolve({ results: [] as PersonRow[] }),
   ]);
   const map = (rows: PersonRow[]) => rows.map((r) => toPerson(r, me.centerKey, lr));
   const byName = (a: ChatPerson, b: ChatPerson) => a.name.localeCompare(b.name, "zh-Hant");
@@ -231,9 +250,12 @@ const tabWhere = (tab: ChatTab): string =>
  * 各分類的未讀數只看「有未讀的那幾列」（有專用索引），不會隨對話變多而變慢。
  */
 export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter: ChatFilter, cursor: string, live: ChatLive = NO_LIVE): Promise<ChatHome> {
-  if (tab === "center" && !me.centerKey && !live.center.length) tab = "all", (filter = "time"), (cursor = "~none"); // 沒有中心：中心分類是空的
-  const lr = liveRelOf(live);
-  const tabLive = tab === "center" ? live.center : tab === "amg" ? (live.amg ?? []) : tab === "up" ? live.up : tab === "down" ? live.down : [...lr.keys()];
+  const tags = await tagsOf(db, me.sub);
+  const mine = tagged(tags, tab === "center" ? CHAT_REL.center : tab === "up" ? CHAT_REL.up : tab === "down" ? CHAT_REL.down : tab === "friend" ? ~0 : 0);
+  if (tab === "center" && !me.centerKey && !live.center.length && !mine.length) tab = "all", (filter = "time"), (cursor = "~none"); // 沒有中心：中心分類是空的
+  const lr = liveRelOf(live, tags);
+  const autoLive = tab === "center" ? live.center : tab === "amg" ? (live.amg ?? []) : tab === "up" ? live.up : tab === "down" ? live.down : [...lr.keys()];
+  const tabLive = mine.length ? [...new Set([...autoLive, ...mine])] : autoLive;
   const base: unknown[] = tab === "all" ? [me.sub] : [me.sub, me.centerKey, JSON.stringify(tabLive)];
   // 「寰宇總部祕書」那一列另外放最前面（下面），一般清單與釘選都不含它。
   const where = `WHERE m.sub = ?1 AND m.last_at <> '' AND m.peer_sub <> '${CHAT_SECRETARY}' ${tabWhere(tab)} ${filter === "unread" ? "AND m.unread > 0" : filter === "read" ? "AND m.unread = 0" : ""}`;
@@ -250,7 +272,7 @@ export async function chatHome(db: D1Database, me: ChatMe, tab: ChatTab, filter:
   const rows = page.results.slice(0, CHAT_PAGE);
   const unread: ChatUnread = { all: 0, friend: 0, center: 0, amg: 0, up: 0, down: 0 };
   for (const r of unreadRows.results) {
-    const rel = relOf(r, me.centerKey, lr);
+    const rel = relOf(r, me.centerKey, lr) | (tags.get(r.sub) ?? 0);
     unread.all += r.unread;
     if (rel) unread.friend += r.unread; // 好友＝所有有關係的人
     if (rel & CHAT_REL.center) unread.center += r.unread;

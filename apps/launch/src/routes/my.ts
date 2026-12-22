@@ -6,13 +6,13 @@ import { saveArtRight } from "../line-actions.ts";
 import { gated, gateText, loadGate } from "../core/content-gate.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
 import { vapidPublicKey } from "../push.ts";
-import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG } from "../contract.ts";
+import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG, cleanDeviceRaw, describeDevice, deviceKey, MEMBER_DEVICES_MAX, type DeviceInfo, type MemberDevice } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
 import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
-import { syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -575,6 +575,32 @@ export const myRoutes: [string, RegExp, Handler][] = [
       if (defs.results.length)
         await ctx.db.batch(defs.results.flatMap((a) => [ctx.db.prepare("INSERT OR IGNORE INTO member_achievements (member_sub, achievement_id) VALUES (?, ?)").bind(s.sub, a.id), ...badgeNotice(ctx.db, s.sub, a)]));
       return { ok: true };
+    },
+  ],
+  // 會員裝置登記（杜杜龍 2026-12-22）：登入後 App 自動送一次（同一部裝置一天最多一次），只用來排除程式問題。檢視別人身分、測試身分不記。
+  [
+    "POST",
+    /^\/me\/device$/,
+    async (ctx) => {
+      const s = requireMember(ctx);
+      const raw = cleanDeviceRaw(await readJson<unknown>(ctx.req));
+      if (!raw || s.viewAs || s.kind !== "central") return { ok: true };
+      const info = describeDevice(raw);
+      await ctx.db.batch([
+        ctx.db.prepare("INSERT INTO member_devices (member_sub, dkey, info) VALUES (?, ?, ?) ON CONFLICT (member_sub, dkey) DO UPDATE SET info = excluded.info, last_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')").bind(s.sub, deviceKey(info), JSON.stringify(info)),
+        ctx.db.prepare("DELETE FROM member_devices WHERE member_sub = ?1 AND dkey NOT IN (SELECT dkey FROM member_devices WHERE member_sub = ?1 ORDER BY last_at DESC LIMIT ?2)").bind(s.sub, MEMBER_DEVICES_MAX),
+      ]);
+      return { ok: true };
+    },
+  ],
+  // 會員資訊面板的「使用裝置」：只有超級管理員看得到。
+  [
+    "GET",
+    /^\/admin\/member-devices$/,
+    async (ctx) => {
+      requireSuperAdmin(ctx);
+      const { results } = await ctx.db.prepare("SELECT info, first_at, last_at FROM member_devices WHERE member_sub = ? ORDER BY last_at DESC").bind(ctx.url.searchParams.get("sub") ?? "").all<{ info: string; first_at: string; last_at: string }>();
+      return results.map((x): MemberDevice => ({ ...(JSON.parse(x.info) as DeviceInfo), firstAt: x.first_at, lastAt: x.last_at }));
     },
   ],
   ["GET", /^\/me\/achievements$/, async (ctx) => grantAchievements(ctx, requireMember(ctx).sub)],

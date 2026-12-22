@@ -3,11 +3,12 @@ import { ChannelBlock } from "@/features/people/person-card";
 import { useState, type ReactNode } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
-import { LOCKER_NAME, resolveUrl, type AssistMemberDetail, type MemberInfoRow } from "@/api/client";
-import { centerTitle } from "@/features/format";
+import { LOCKER_NAME, resolveUrl, type AssistMemberDetail, type MemberDevice, type MemberInfoRow } from "@/api/client";
+import { centerTitle, dateTime } from "@/features/format";
 import { StaticRankBadge } from "@/features/rank-badge";
+import { isSuperAdmin } from "@/lib/roles";
 import { afterSheetClose } from "@/lib/sheet-back";
-import { useApi } from "@/state/session";
+import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Button, NoticeBox } from "@/ui";
@@ -67,6 +68,10 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
     ["職稱", list(info?.jobTitle, full?.jobTitle, data?.title ? [data.title] : null).join("、")],
     ["職務", list(info?.roles, full?.roles).join("、")],
   ] as [string, string][]).filter((x) => x[1]);
+  // 使用裝置（杜杜龍 2026-12-22：排除程式問題用）：只有超級管理員看得到。
+  const { member: me } = useSession();
+  const isSuper = isSuperAdmin(me);
+  const devices = useApi<MemberDevice[]>(isSuper ? `/admin/member-devices?sub=${q}` : null).data;
   const go = (path: string) => {
     onClose();
     afterSheetClose(() => router.push(path as never));
@@ -108,6 +113,20 @@ export function MemberSheet({ sub, name, avatarUrl, info, fetchInfo, actions, on
                 <View key={k} style={{ flexDirection: "row", gap: space.sm }}>
                   <AppText tone="muted" style={{ width: 92 }}>{k}</AppText>
                   <AppText style={{ flex: 1 }}>{v}</AppText>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {isSuper && devices ? (
+            <View style={[styles.infoBox, { borderColor: c.border }]}>
+              <AppText variant="callout" style={{ fontWeight: "800" }}>使用裝置</AppText>
+              {devices.length ? null : <AppText tone="muted">還沒有紀錄。他下次打開 App 時會自動記下。</AppText>}
+              {devices.map((d) => (
+                <View key={d.firstAt + d.model + d.browser} style={{ gap: 2, paddingTop: 4 }}>
+                  <AppText style={{ fontWeight: "700" }}>{d.model}</AppText>
+                  <AppText>{d.os}・{d.browser}{d.standalone && !d.browser.startsWith("主畫面") ? "（主畫面 App）" : ""}</AppText>
+                  <AppText variant="caption" tone="muted">螢幕 {d.screen}・可用範圍 {d.viewport.replace("x", "×")}</AppText>
+                  <AppText variant="caption" tone="muted">第一次 {dateTime(d.firstAt)}・最近 {dateTime(d.lastAt)}{d.app ? `・程式版本 ${d.app}` : ""}</AppText>
                 </View>
               ))}
             </View>

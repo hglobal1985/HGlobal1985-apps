@@ -16,6 +16,7 @@ import { Stack } from "expo-router/stack";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { installVisitTracking } from "@/lib/usage";
+import { DeviceReport } from "@/lib/device-report";
 import { DarkTheme, DefaultTheme, ThemeProvider } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { Platform, Pressable, Text, View } from "react-native";
@@ -338,6 +339,8 @@ export default function RootLayout() {
           <FeedbackButton />
           {/* 同一部裝置只登入一次（串接指令 2026-12-15.4）：加入主畫面的 App 帶著登入過去。 */}
           <InstallManifest />
+          {/* 會員裝置登記（杜杜龍 2026-12-22）：背景記下瀏覽器與手機型號，排除程式問題用。 */}
+          <DeviceReport />
           </View>
           </TopBannerArea>
           <UpdateNotice />

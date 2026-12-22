@@ -6,7 +6,7 @@ import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_BOX_NAME, CHAT_SECR
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { newCode, addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, searchPeople, seqOnDate, openConv, pinConv, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
+import { newCode, addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, searchPeople, seqOnDate, openConv, pinConv, setChatTag, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -593,6 +593,17 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const { db, act } = await chatAs(ctx);
       const b = await readJson<{ on?: unknown }>(ctx.req);
       await pinConv(db, act.sub, convId(id), b.on === true);
+      return { ok: true };
+    },
+  ],
+  // 名單長按：自己把某個人加到（或移出）好友／中心／上線／下線分類（杜杜龍 2026-12-22）。
+  [
+    "POST",
+    /^\/chat\/tag$/,
+    async (ctx) => {
+      const { db, me } = await chatCtx(ctx);
+      const b = await readJson<{ sub?: unknown; tab?: unknown; on?: unknown }>(ctx.req);
+      await setChatTag(db, me, String(b.sub ?? "").slice(0, 80), b.tab, b.on === true);
       return { ok: true };
     },
   ],
