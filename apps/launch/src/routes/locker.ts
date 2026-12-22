@@ -23,7 +23,7 @@ import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
 import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
-import { editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, kickTranscriptJob, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
+import { providersNow, editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, kickTranscriptJob, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import { analyzeEdit, recordEdit, watchEdits } from "../core/tr-edits.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
@@ -927,8 +927,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     // 後台「YouTube 取得聲音」頁的狀態：金鑰有沒有設、今天用了幾次、最近 20 筆紀錄（只有杜杜龍）。
     async (ctx) => {
       requireSuperAdmin(ctx);
-      const { results } = await ctx.db.prepare("SELECT l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, m.label, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id LEFT JOIN media_tr m ON m.src = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
-      const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), callsMonth: await ytAudioCallsMonth(ctx.db), rapidUser: await ytAudioUser(ctx.db), logs: results.map((r) => ({ at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
+      const { results } = await ctx.db.prepare("SELECT l.provider, l.at, l.kind, l.ok, l.note, l.detail, l.ms, COALESCE(i.name, m.label, '') AS item_name FROM yt_audio_log l LEFT JOIN locker_items i ON i.id = l.item_id LEFT JOIN media_tr m ON m.src = l.item_id ORDER BY l.id DESC LIMIT 20").all<{ provider: string; at: string; kind: "fetch" | "test"; ok: number; note: string; detail: string; ms: number; item_name: string }>();
+      const status: YtAudioStatus = { keySet: !!ctx.env.RAPIDAPI_KEY, usedToday: await ytAudioUsedToday(ctx.db), callsMonth: await ytAudioCallsMonth(ctx.db), rapidUser: await ytAudioUser(ctx.db), providers: (await providersNow(ctx.db)).map((x) => ({ id: x.p.id, used: x.used, until: x.until, why: x.why })), logs: results.map((r) => ({ provider: r.provider, at: r.at, kind: r.kind, ok: !!r.ok, note: r.note, detail: r.detail, ms: r.ms, itemName: r.item_name })) };
       return status;
     },
   ],
@@ -958,10 +958,10 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
     // 後台測試：貼一個 YouTube 網址，看對方回什麼（不存檔、不轉逐字稿；算一次呼叫）。
     async (ctx) => {
       const s = requireSuperAdmin(ctx);
-      const b = await readJson<{ url?: unknown }>(ctx.req);
+      const b = await readJson<{ url?: unknown; provider?: unknown }>(ctx.req);
       const url = typeof b.url === "string" ? b.url.trim() : "";
       if (!/^https?:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(url)) fail(400, "bad_request", "請貼上 YouTube 影片的網址");
-      return testYoutubeAudio(ctx.env, ctx.db, url, s.sub);
+      return testYoutubeAudio(ctx.env, ctx.db, url, s.sub, typeof b.provider === "string" ? b.provider : "");
     },
   ],
   [

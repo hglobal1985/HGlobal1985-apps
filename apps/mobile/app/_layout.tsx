@@ -1,5 +1,5 @@
 import "@/lib/mode-link"; // 分享網址的 ?m=XL → 至尊模式（要最先載入）
-import "@/lib/resume-snapshot"; // 縮小 App 被系統回收後重新開啟：放回原本的資料、捲動位置、影片（杜杜龍 2026-12-20；要早於任何畫面讀資料）
+import { forgetResume } from "@/lib/resume-snapshot"; // 縮小 App 被系統回收後重新開啟：放回原本的資料、捲動位置、影片（杜杜龍 2026-12-20；要早於任何畫面讀資料）
 import "@/lib/keyboard"; // 鍵盤開著時的「上一頁＝只收鍵盤」要比其他上一頁處理更早登記（杜杜龍 2026-12-13）
 import { ViewAsBanner } from "@/features/view-as/view-as";
 import { PreviewBanner } from "@/features/preview-banner";
@@ -67,7 +67,7 @@ export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Pro
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 16, backgroundColor: "#F8F6EF" }}>
       <Text style={{ fontSize: 20, fontWeight: "700", color: "#1B2A22", textAlign: "center" }}>這個畫面暫時出了點問題</Text>
       <Text style={{ fontSize: 15, color: "#55605A", textAlign: "center" }}>已自動回報給我們。請按下方按鈕重新載入。</Text>
-      <Pressable accessibilityRole="button" onPress={() => (Platform.OS === "web" && typeof location !== "undefined" ? location.reload() : void retry())} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 12, backgroundColor: "#0C603C", alignItems: "center", justifyContent: "center" }}>
+      <Pressable accessibilityRole="button" onPress={() => (Platform.OS === "web" && typeof location !== "undefined" ? (forgetResume(), location.reload()) : void retry())} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 12, backgroundColor: "#0C603C", alignItems: "center", justifyContent: "center" }}>
         <Text style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>重新載入</Text>
       </Pressable>
     </View>

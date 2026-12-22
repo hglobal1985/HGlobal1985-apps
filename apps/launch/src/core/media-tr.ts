@@ -494,7 +494,7 @@ async function prepareYoutube(
       (
         await db
           .prepare(
-            "SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ? AND item_id LIKE 'youtube:%' AND calls > 0",
+            "SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ? AND item_id LIKE 'youtube:%' AND ok = 1",
           )
           .bind(day)
           .first<{ n: number }>()
@@ -524,6 +524,11 @@ async function prepareYoutube(
         await setStage(db, row.src, "preparing", stage, p))
       ),
   });
+  if (!got.ok && got.until) {
+    // 每一款 API 都在休息（免費額度用完）：等到恢復再做，不算失敗、不空打
+    await waitLater(db, row.src, got.message, Math.max(60, (Date.parse(got.until) - Date.now()) / 1000));
+    return "wait";
+  }
   if (!got.ok) throw new Error(got.message);
   // 【永久】YouTube 的聲音檔不刪，跟影片編號綁定（背景播放、再次分析說話人都用這一份）
   if (vid) await bindYtAudio(db, vid, key, got.size);
@@ -1201,7 +1206,7 @@ export async function mediaTrOverview(
         (
           await db
             .prepare(
-              "SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ? AND item_id LIKE 'youtube:%' AND calls > 0",
+              "SELECT COUNT(*) AS n FROM yt_audio_log WHERE day = ? AND item_id LIKE 'youtube:%' AND ok = 1",
             )
             .bind(twDay)
             .first<{ n: number }>()

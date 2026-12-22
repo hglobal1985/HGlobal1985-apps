@@ -1,7 +1,7 @@
 import { router, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { getCoursesHome, onCoursesHome, requestCoursesReset } from "@/lib/courses-reset";
-import { requestHomeReset } from "@/lib/home-reset";
+import { requestHomeReset, useTabAway } from "@/lib/home-reset";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { currentModeKey } from "@/lib/elder-mode";
 import { switchToElder } from "@/features/elder/mode-actions";
@@ -129,12 +129,18 @@ export function onModeKey(): void {
 }
 
 /**
- * 「課程」按鈕的返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代 2026-12-08 的「再按一次返回主頁」黃色泡泡）：課程分頁的畫面只要離開了主頁
- * （進了系列／課程頁，或在課程主畫面換了模式、中心、搜尋、篩選），按鈕右上角就多一個返回小箭頭，回到主頁才消失；不蓋住任何內容。
+ * 主選單按鈕的返回小箭頭（杜杜龍 2026-12-22 選 B 款，取代 2026-12-08 的黃色泡泡；同日擴大到每一個按鈕）：目前這個分頁只要離開了主頁
+ * （進了裡面的頁面，或在主畫面換了分類、打了搜尋字、往下滑了短影音），按鈕右上角就多一個返回小箭頭，回到主頁才消失；不蓋住任何內容。
+ * 網址不同就算離開；網址沒變的，由各畫面用 useReportAway(分頁代號, 是否離開) 回報。
  */
 export function useNavHint(pathname: string): NavHint | null {
   const [home, setHome] = useState(getCoursesHome());
   useEffect(() => onCoursesHome(setHome), []);
-  const atHome = pathname === "/courses" && home.home;
-  return !atHome && coursesMatch(pathname) ? { key: "courses", text: "再按一次返回主頁" } : null;
+  const tab = NAV_TABS.find((t) => t.match(pathname));
+  const away = useTabAway(tab?.key ?? "");
+  if (!tab) return null;
+  // 設定的主頁：超派＝/me，至尊＝/mode（和按下去會到的頁面一樣）
+  const root = tab.key === "settings" && MODE_PROFILES[currentModeKey()].modeKey === "page" ? MODE_PAGE : tab.href;
+  const atHome = pathname === root && (tab.key === "courses" ? home.home : !away);
+  return atHome ? null : { key: tab.key, text: "再按一次返回主頁" };
 }
