@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import type { CoverAiPick, CoverAiStatus } from "../src/contract.ts";
-import { runCoverAi } from "../src/core/cover-pick.ts";
+import { runCoverAi, ytPausedUntil } from "../src/core/cover-pick.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -34,4 +34,18 @@ test("AI 挑封面總開關：關閉後排程、立即跑一批、全部重挑�
 
   await call("PUT", "/admin/cover-ai", { ...st.settings, enabled: true }, admin);
   assert.equal((await call<{ queued: number }>("POST", "/admin/cover-ai/reset", { scope: "lessons" }, admin)).data.queued, 1);
+});
+
+test("AI 挑封面：YouTube 連續失敗 2 支就休息 6 小時（跨輪計算），中間有成功就不算", async () => {
+  const db = createTestDb();
+  const put = (id: string, status: string, at: string) => db.prepare("INSERT INTO cover_picks (target, basis, status, at) VALUES (?, 'x', ?, ?)").bind(id, status, at).run();
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  await put("lesson:a", "fail", "2026-12-22T11:00:00.000Z");
+  assert.equal(await ytPausedUntil(db, now), "", "只失敗 1 支不停");
+  await put("lesson:b", "fail", "2026-12-22T11:10:00.000Z");
+  await put("blob:c", "done", "2026-12-22T11:20:00.000Z");
+  assert.equal(await ytPausedUntil(db, now), "2026-12-22T17:10:00.000Z", "儲存櫃的影片檔不影響");
+  assert.equal(await ytPausedUntil(db, Date.parse("2026-12-22T17:11:00Z")), "", "時間到自動恢復");
+  await put("lesson:d", "done", "2026-12-22T11:30:00.000Z");
+  assert.equal(await ytPausedUntil(db, now), "", "最近一支成功就不停");
 });
