@@ -79,10 +79,9 @@ const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, 
  * 候選影片＋每支在「專區→系列→課程→區塊」的位置與播放頻率倍數（後台「短影音播放頻率」）。
  * all＝true 時不排除倍數 0 的（後台樹狀清單要全部列出來）。
  */
-async function candidates(ctx: Ctx, all = false, mark?: (k: string) => void): Promise<{ courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> }> {
+async function candidates(ctx: Ctx, all = false): Promise<{ courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> }> {
   const tuneP = loadReelTune(ctx.db); // 調整權重和課程清單同時查
-  const base = await candidatesRaw(ctx, mark);
-  mark?.("raw");
+  const base = await candidatesRaw(ctx);
   const [tune, { blockOf }] = await Promise.all([tuneP, blocksOf(ctx.db, [...base.courses.keys()])]);
   const paths = new Map<string, TunePath>();
   for (const l of base.lessons) {
@@ -96,7 +95,7 @@ async function candidates(ctx: Ctx, all = false, mark?: (k: string) => void): Pr
   return { courses: base.courses, lessons, paths, tune };
 }
 
-async function candidatesRaw(ctx: Ctx, mark?: (k: string) => void): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
+async function candidatesRaw(ctx: Ctx): Promise<{ courses: Map<string, Course>; lessons: LessonRow[] }> {
   // 課程清單與教材清單同時查（杜杜龍 2026-12-22 嫌第一次進短影音太慢：以前排隊各等一趟）。
   const [all, { results }] = await Promise.all([
     listCourses(ctx, false, { reels: true }),
@@ -109,7 +108,6 @@ async function candidatesRaw(ctx: Ctx, mark?: (k: string) => void): Promise<{ co
     )
     .all<LessonRow>(),
   ]);
-  mark?.("listCourses");
   const courses = new Map(all.filter((c) => c.status === "published" && !c.hideFromHome && inReelZones(c)).map((c) => [c.id, c]));
   return { courses, lessons: results.filter((l) => courses.has(l.course_id)) };
 }
@@ -124,7 +122,7 @@ function clipOf(l: LessonRow, len: number, r: number) {
 }
 
 /** 把一頁的教材組成畫面要的資料（權限、讚、留言數、訂閱、系列標題）。 */
-async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses: Map<string, Course>, seed: number, forceStart?: number, mark?: (k: string) => void): Promise<ReelItem[]> {
+async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses: Map<string, Course>, seed: number, forceStart?: number): Promise<ReelItem[]> {
   if (!rows.length) return [];
   const me = ctx.session?.sub ?? "";
   const ids = rows.map((r) => r.id);
@@ -169,7 +167,6 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       .then((r) => r.results)
       .catch(() => [] as { id: string; sub: string; name: string; avatar: string }[]),
   ]);
-  mark?.("b.queries");
   const myAvatar = ctx.session?.kind === "central" ? ctx.session.avatarUrl ?? null : null;
   const likersOf = new Map<string, ReelLiker[]>();
   for (const r of likerRows) {
@@ -198,7 +195,6 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
   });
   // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
-  mark?.("b.thumbs");
   const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null)))), ratiosP]);
   return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
@@ -343,7 +339,6 @@ export function diversify(ranked: string[], meta: Map<string, ReelMeta>, seen: S
 
 /** 短影音動態牆：cursor＝「種子.開始時間.位置」。 */
 export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
-  const T0 = Date.now(); const TT: Record<string, number> = {}; const mark = (k: string) => (TT[k] = Date.now() - T0);
   const me = ctx.session?.sub ?? "";
   const m = /^(\d{1,10})\.(\d{1,15})\.(\d{1,6})$/.exec(cursor);
   const seed = m ? Number(m[1]) : Math.floor(Math.random() * 2 ** 31);
@@ -351,12 +346,11 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const offset = m ? Number(m[3]) : 0;
   const nowIso = new Date(now).toISOString();
   // 設定、候選清單、讚與觀看紀錄全部同時查（杜杜龍 2026-12-22：第一次進短影音約 3 秒，以前一步等一步）。
-  const [s, { courses, lessons, paths, tune }, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx, false, mark), Promise.all([
+  const [s, { courses, lessons, paths, tune }, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
     ctx.db.prepare("SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes) GROUP BY id").all<{ id: string; n: number }>().then((r) => r.results),
   ])]);
-  mark("likes");
   const likeN = new Map(allLikes.map((x) => [x.id, x.n]));
   const feats = new Map<string, SpaceFeat>(
     lessons.map((l) => {
@@ -383,11 +377,9 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const order = diversify(ranked, metaOf, seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, zoneW);
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(lessons.map((l) => [l.id, l]));
-  mark("rank");
-  const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed, undefined, mark);
-  mark("build");
+  const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
   const next = offset + s.pageSize;
-  return { ...(ctx.url.searchParams.get("tm") ? { _t: TT } : {}), items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, edmEvery: s.edmEvery, picksEvery: s.picksEvery, promoEvery: s.guestPromoEvery };
+  return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, edmEvery: s.edmEvery, picksEvery: s.picksEvery, promoEvery: s.guestPromoEvery };
 }
 
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */

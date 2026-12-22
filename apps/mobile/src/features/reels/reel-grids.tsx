@@ -196,29 +196,7 @@ export function ReelEdmPage({ height, topPad }: { height: number; topPad: number
                       }}
                     >
                       <Image source={{ uri: resolveUrl(x.url) }} resizeMode="cover" style={StyleSheet.absoluteFill} />
-                      {x.kind === "schedule" ? (
-                        <View
-                          style={{
-                            position: "absolute",
-                            top: space.xs,
-                            left: space.xs,
-                            backgroundColor: "#0C603C",
-                            borderRadius: 4,
-                            paddingHorizontal: 6,
-                          }}
-                        >
-                          <AppText
-                            style={{
-                              color: WHITE,
-                              fontSize: 12,
-                              lineHeight: 18,
-                              fontWeight: "700",
-                            }}
-                          >
-                            本月課表
-                          </AppText>
-                        </View>
-                      ) : null}
+                      {/* 圖上的綠色「本月課表」標籤已移除（杜杜龍 2026-12-22）：下方文字已經寫「本月課表」。 */}
                     </View>
                     {/* 下方：來自哪個中心（和課表一樣）＋活動名稱。 */}
                     <View style={{ paddingHorizontal: space.xs, paddingVertical: 2, height: edmTextH(), overflow: "hidden" }}>
