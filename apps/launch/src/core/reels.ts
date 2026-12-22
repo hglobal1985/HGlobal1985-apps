@@ -11,7 +11,6 @@
  *   再用 diversify 打散（杜杜龍 2026-12-22：實測同樣課程佔九成）：分數加隨機、四大專區輪流、同一門課／同一系列在連續幾支內有上限（後台可調）。
  * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
  */
-import { centerKey } from "../central.ts";
 import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelLiker, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
@@ -586,24 +585,27 @@ export function months(back = 1, ahead = 99, now = Date.now()): { ym: string; fr
   return { ym: `${y}-${String(mo + 1).padStart(2, "0")}`, from, to };
 }
 
-/** 當月中心課表（使用者所屬中心，沒有就隨機一個有本月課表的中心）＋三張隨機 EDM（活動月份範圍照後台「課表與 EDM 出現條件」，預設上個月起）。 */
-export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard[]> {
+/**
+ * 當月課表（隨機兩個中心各一張，放在同一格上下並排；杜杜龍 2026-12-22，取代「自己的中心優先」——那樣每次都是同一個中心）
+ * ＋三張隨機 EDM（活動月份範圍照後台「課表與 EDM 出現條件」，預設上個月起）。
+ */
+export async function reelEdmGrid(ctx: Ctx): Promise<ReelEdmCard[]> {
   const st = await loadReelsSettings(ctx.db);
   const { ym, from, to } = months(st.edmMonthsBack, st.edmMonthsAhead);
   const out: ReelEdmCard[] = [];
-  const key = center ? centerKey(center) : "";
-  const sch = await ctx.db
-    .prepare(`SELECT s.center_key AS k, s.image_key, s.version, s.center_label AS name FROM center_schedules s WHERE s.ym = ?1 ${key ? "ORDER BY (s.center_key = ?2) DESC, RANDOM()" : "ORDER BY RANDOM()"} LIMIT 1`)
-    .bind(...(key ? [ym, key] : [ym]))
-    .first<{ k: string; image_key: string; version: number; name: string | null }>()
-    .catch(() => null);
-  if (sch) {
-    const label = sch.name || (key === sch.k ? center : "") || sch.k;
-    out.push({ kind: "schedule", key: `schedule:${sch.k}:${ym}`, url: pubUrl(sch.image_key, sch.version), title: `${label} ${Number(ym.slice(5))} 月課表`, href: `/courses?center=${encodeURIComponent(label)}`, date: `${ym}-01`, center: label });
-  }
+  const { results: sch } = await ctx.db
+    .prepare("SELECT s.center_key AS k, s.image_key, s.version, s.center_label AS name FROM center_schedules s WHERE s.ym = ? ORDER BY RANDOM() LIMIT 2")
+    .bind(ym)
+    .all<{ k: string; image_key: string; version: number; name: string | null }>()
+    .catch(() => ({ results: [] }));
+  const [first, second] = sch.map((x): Omit<ReelEdmCard, "also"> => {
+    const label = x.name || x.k;
+    return { kind: "schedule", key: `schedule:${x.k}:${ym}`, url: pubUrl(x.image_key, x.version), title: `${label} ${Number(ym.slice(5))} 月課表`, href: `/courses?center=${encodeURIComponent(label)}`, date: `${ym}-01`, center: label };
+  });
+  if (first) out.push(second ? { ...first, also: second } : first);
   const { results } = await ctx.db
     .prepare(
-      `SELECT cm.id, cm.r2_key, cm.center_key, cm.course_id, c.title, c.cover_key, c.art_version AS cover_v,
+      `SELECT cm.id, cm.r2_key, cm.height > cm.width AS tall, cm.center_key, cm.course_id, c.title, c.cover_key, c.art_version AS cover_v,
          COALESCE((SELECT n.center_label FROM center_names n WHERE n.center_key = cm.center_key), (SELECT s.center_label FROM center_schedules s WHERE s.center_key = cm.center_key AND s.center_label IS NOT NULL LIMIT 1), cm.center_key) AS center,
          CASE WHEN cm.course_id IS NOT NULL AND c.event_start IS NOT NULL AND c.event_start <> '' THEN substr(COALESCE(NULLIF(c.event_end, ''), c.event_start), 1, 10) ELSE cm.event_date END AS d
        FROM cover_media cm LEFT JOIN courses c ON c.id = cm.course_id
@@ -611,13 +613,14 @@ export async function reelEdmGrid(ctx: Ctx, center: string): Promise<ReelEdmCard
          AND (cm.course_id IS NULL OR (c.status = 'published' AND c.view_scope NOT LIKE 'link_%'))
        ORDER BY RANDOM() LIMIT 40`,
     )
-    .all<{ id: string; r2_key: string; center_key: string; course_id: string | null; title: string | null; cover_key: string | null; cover_v: number | null; d: string | null; center: string }>();
-  // 四格要來自不同中心（杜杜龍 2026-12-22）：課表那一格的中心也算；不同中心湊不滿才用同中心的補滿。
+    .all<{ id: string; r2_key: string; tall: number; center_key: string; course_id: string | null; title: string | null; cover_key: string | null; cover_v: number | null; d: string | null; center: string }>();
+  // 四格要來自不同中心（杜杜龍 2026-12-22）：課表那一格的兩個中心也算；不同中心湊不滿才用同中心的補滿。
   const inRange = results.filter((r) => (r.d ? r.d.slice(0, 10) >= from && (!to || r.d.slice(0, 10) <= to) : st.edmUndated === 1));
-  const seen = new Set(sch ? [sch.k] : []);
+  const seen = new Set(sch.map((x) => x.k));
   const distinct = inRange.filter((r) => !seen.has(r.center_key) && (seen.add(r.center_key), true));
   const edms = [...distinct, ...inRange.filter((r) => !distinct.includes(r))].slice(0, 4 - out.length);
-  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), ...(r.cover_key ? { coverUrl: pubUrl(r.cover_key, r.cover_v ?? 0) } : {}), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
+  // 海報本身是直式就直接用海報（格子是直的，整張放得最大）；海報是橫式才改用活動自己設定的封面
+  for (const r of edms) out.push({ kind: "edm", key: r.id, url: pubUrl(r.r2_key, 0), ...(r.cover_key && !r.tall ? { coverUrl: pubUrl(r.cover_key, r.cover_v ?? 0) } : {}), title: r.title ?? "", href: r.course_id ? `/course/${r.course_id}` : null, date: r.d, center: r.center });
   return out;
 }
 
