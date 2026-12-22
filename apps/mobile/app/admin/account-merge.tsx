@@ -55,7 +55,10 @@ export default function AccountMergeScreen() {
       const suggestions = [...(r.suggestions ?? [])];
       const have = new Set(suggestions.map((s) => pairKey(s.a.member_id, s.b.member_id)));
       // 中央不比同音字：用全站人名規則補上（伺服器比對，不存）
-      const extra = await api<{ pairs: { a: string; b: string }[] }>("POST", "/admin/account-merge/related", { members: members.map((m) => ({ id: m.member_id, names: [m.legal_name, m.display_name].filter(Boolean) })) }).catch(() => ({ pairs: [] }));
+      const extra = await api<{ pairs: { a: string; b: string }[]; skipped?: string[] }>("POST", "/admin/account-merge/related", { members: members.map((m) => ({ id: m.member_id, names: [m.legal_name, m.display_name].filter(Boolean) })) }).catch(() => ({ pairs: [], skipped: [] as string[] }));
+      // 按過「不是同一個人」的組合永久不再出現（杜杜龍 2026-12-22）
+      for (const k of extra.skipped ?? []) have.add(k);
+      for (let i = suggestions.length - 1; i >= 0; i--) if ((extra.skipped ?? []).includes(pairKey(suggestions[i]!.a.member_id, suggestions[i]!.b.member_id))) suggestions.splice(i, 1);
       const byId = new Map(members.map((m) => [m.member_id, m]));
       for (const p of extra.pairs) {
         const a = byId.get(p.a), b = byId.get(p.b);
@@ -124,7 +127,11 @@ export default function AccountMergeScreen() {
             {row(s.a)}
             {row(s.b)}
             <Button icon="link-outline" label="合併綁定" onPress={() => setPending(orderPair(s.a, s.b))} />
-            <Button variant="secondary" label="不是同一個人，先略過" onPress={() => setDone((x) => new Set(x).add(pairKey(s.a.member_id, s.b.member_id)))} />
+            <Button variant="secondary" label="不是同一個人，不再提醒" onPress={() => {
+              const k = pairKey(s.a.member_id, s.b.member_id);
+              setDone((x) => new Set(x).add(k));
+              void api("POST", "/admin/account-merge/skip", { a: s.a.member_id, b: s.b.member_id }).catch((e) => flashText((e as Error).message));
+            }} />
           </Card>
         ))}
       </Section>
