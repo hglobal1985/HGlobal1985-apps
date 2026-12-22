@@ -40,7 +40,7 @@ export const CHAT_SECRETARY_NAME = "寰宇總部"; // 杜杜龍 2026-12-22 由�
 export type ChatSecretaryInfo = { sub: string; name: string; avatarUrl: string | null };
 /** 後台「聊天秘書」：可以多位（杜杜龍 2026-12-21），共用同一個秘書信箱。 */
 export type ChatSecretaries = { secretaries: ChatSecretaryInfo[] };
-export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 定時問新訊息時：最近被刪除的訊息編號（畫面直接拿掉，杜杜龍 2026-12-22）。 */ erased?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
+export type ChatRoom = { id: number; peer: ChatPerson; msgs: ChatMsg[]; /** 對方讀到第幾則（我傳的訊息 seq ≤ 這個數字＝已讀）。 */ peerRead: number; /** 還有更舊的訊息。 */ more: boolean; /** 定時問新訊息時：最近被收回的訊息編號。 */ recalled?: number[]; /** 定時問新訊息時：最近被刪除的訊息編號（畫面直接拿掉，杜杜龍 2026-12-22）。 */ erased?: number[]; /** 第一次打開：對方的獎銜徽章圖（上方工具列用）。 */ /** 第一次打開：進來之前有幾則未讀（「以下為尚未閱讀的訊息」分隔列放在倒數第幾則對方訊息前面）、房間最後一則的編號。 */ unreadWas?: number; lastSeq?: number; peerBadge?: { url: string; art: { width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; ref?: number } | null; label: string } };
 export type ChatFriends = { me: { code: string; /** 加好友網址用的會員編號代碼（TW9475831，夫妻 TW9475831-1；杜杜龍 2026-12-18）。沒有可用編號＝null，畫面先請他填。 */ publicCode?: string | null; name: string; avatarUrl: string | null }; friends: ChatPerson[]; center: ChatPerson[]; amg: ChatPerson[]; up: ChatPerson[]; down: ChatPerson[] };
 
 /** 清單上的最後一則預覽（一行、最多 60 字）。 */
@@ -64,11 +64,25 @@ export function chatCodeOf(scanned: string): string {
 
 /** 秘書群發（杜杜龍 2026-12-18）：篩選條件（空的＝不限）。獎銜、中心都選了＝兩個條件都要符合。 */
 /** 群發的篩選（杜杜龍 2026-12-18）：中心、獎銜、培訓系統、加入年份；同一類複選＝符合其中一個，不同類都選＝每一類都要符合。 */
-export type ChatBroadcastFilter = { ranks: string[]; centers: string[]; systems: string[]; years: string[] };
-export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string };
+/** duties＝App 管理員職務、idents＝三種身份（杜杜龍 2026-12-22 新增）。每一類選「全部」存成 [CHAT_BC_ALL]＝這一類有任何一個值的人。 */
+export type ChatBroadcastFilter = { ranks: string[]; centers: string[]; systems: string[]; years: string[]; duties: string[]; idents: string[] };
+export const CHAT_BC_ALL = "*";
+/** 三種身份（會員中心的 identity；名稱全站一致）。 */
+export const CHAT_BC_IDENTS: Record<string, string> = { business: "安麗事業經營者", consumer: "安麗會員消費者", non_amway: "非安麗會員" };
+/** App 管理員職務（會員中心指派的職務代碼 → 名稱）。 */
+export const CHAT_BC_DUTIES: Record<string, string> = { super_admin: "超級管理員", secretary: "總部秘書", reviewer: "審核員", president: "會長", course: "課務", sound: "音控", ticket: "票務", activity: "活動" };
+/** 群發附件（接在文字後面一則一則送）：檔案（自己 Line雲端頻道裡的）、課程教材／我的上台（文字＋網址）、好友名片。 */
+export type ChatBroadcastPart = { kind: ChatMsgKind; body: string; ref?: string | null };
+/** 群發一次最多幾個附件。 */
+export const CHAT_BC_PARTS_MAX = 10;
+/**
+ * 一次群發的紀錄。v＝1 舊做法（一位一位複製）、2 新做法（只記一筆，會員打開 App 才放進對話）。
+ * state：sched 預約中、live 已發出、erased 已收回。readN 已讀人數、pushN 推播送到幾台裝置（只有 v2 有意義）。
+ */
+export type ChatBroadcastRow = { id: number; body: string; ranks: string[]; centers: string[]; systems: string[]; years: string[]; duties: string[]; idents: string[]; total: number; sent: number; status: "running" | "done"; createdAt: string; byName: string; v: number; state: "sched" | "live" | "erased"; sendAt: string; liveAt: string; editedAt: string; readN: number; pushN: number; parts: ChatBroadcastPart[] };
 /** 群發頁要的資料：全部人數、各獎銜／各中心人數（名錄裡有的）、最近的群發紀錄。 */
 /** 誰能群發（聊天首頁右上角的群發圖示；不能用的人圖示灰色，按了顯示 why）。 */
 export type ChatBroadcastAccess = { ok: boolean; asSec: boolean; why: string };
 /** 聊天首頁搜尋結果：一則含有關鍵字的訊息。 */
 export type ChatSearchHit = { convId: number; seq: number; body: string; at: string; peer: ChatPerson };
-export type ChatBroadcastInfo = { /** true＝用「寰宇總部祕書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; list: ChatBroadcastRow[] };
+export type ChatBroadcastInfo = { /** true＝用「寰宇總部祕書」身分；false＝用自己的身分（有中心職務的夥伴）。 */ asSec?: boolean; total: number; ranks: Record<string, number>; centers: Record<string, number>; systems: Record<string, number>; years: Record<string, number>; /** 各職務人數（null＝這次讀不到職務名單：只有超級管理員讀得到）。 */ duties: Record<string, number> | null; idents: Record<string, number>; list: ChatBroadcastRow[] };

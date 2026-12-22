@@ -11,7 +11,7 @@ import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
 import { BottomSheet, SheetScroll } from "@/ui/bottom-sheet";
-import { clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "./chat-ui";
+import { clockLabel, dayKey, DayChip, useChatColors, useChatFont } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
 import { ChatTopFrame } from "./chat-topbar";
@@ -106,11 +106,6 @@ export function SystemChat({ kind, top, banner, find = null }: { /** systemÔºùÁ≥
     }
     router.push(noticeTarget(n.link) as Href);
   };
-  const chip = (label: string) => (
-    <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
-      <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
-    </View>
-  );
   const avatar = (show: boolean) => <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <RoleAvatar kind={sys ? "system" : "comment"} size={36} /> : null}</View>;
   const bubbleStyle = { maxWidth: "72%" as const, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: cc.theirs, gap: 2 };
 
@@ -149,11 +144,11 @@ export function SystemChat({ kind, top, banner, find = null }: { /** systemÔºùÁ≥
           const prev = timeline[i - 1];
           const newDay = !prev || dayKey(prev.at) !== dayKey(e.at);
           const n = e.n;
-          if (!n) return <Fragment key={e.key}>{newDay ? chip(dayLabel(e.at)) : null}{e.node}</Fragment>;
+          if (!n) return <Fragment key={e.key}>{newDay ? <DayChip at={e.at} /> : null}{e.node}</Fragment>;
           const prevSame = !!prev?.n && !newDay;
           return (
             <Fragment key={n.id}>
-              {newDay ? chip(dayLabel(n.createdAt)) : null}
+              {newDay ? <DayChip at={n.createdAt} /> : null}
               {mm.wrap(n.id, [n.title, n.body].filter(Boolean).join("\n"), urlOf(n), (onLong) => (
                 <View onLayout={place(n.id)} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
                   {avatar(!prevSame)}

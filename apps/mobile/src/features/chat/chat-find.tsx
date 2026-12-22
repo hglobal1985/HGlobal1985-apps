@@ -162,13 +162,14 @@ export function useSettled(v: string, ms = 300): string {
 export function useRowScroll(scroller: { current: { scrollTo: (o: { y: number; animated?: boolean }) => void } | null }) {
   const ys = useRef(new Map<string | number, number>());
   const place = (key: string | number) => (e: LayoutChangeEvent) => void ys.current.set(key, e.nativeEvent.layout.y);
-  const go = (key: string | number, tries = 6) => {
+  /** o.top＝那一列離畫面頂端留多少（預設 160）；o.animated＝false 直接跳過去（剛進聊天室定位到未讀分隔列用）。 */
+  const go = (key: string | number, tries = 6, o: { top?: number; animated?: boolean } = {}) => {
     const y = ys.current.get(key);
     if (y == null) {
-      if (tries > 0) setTimeout(() => go(key, tries - 1), 80);
+      if (tries > 0) setTimeout(() => go(key, tries - 1, o), 80);
       return;
     }
-    scroller.current?.scrollTo({ y: Math.max(0, y - 160), animated: true });
+    scroller.current?.scrollTo({ y: Math.max(0, y - (o.top ?? 160)), animated: o.animated ?? true });
   };
   return { place, go };
 }

@@ -89,9 +89,11 @@ export function createWorker(staticFiles: StaticFiles) {
       setSharedKv(env.SHARED);
       for (const m of batch.messages) {
         m.ack(); // 不自動重來：失敗的原因會留在進度列，由上傳者自己再按一次
-        const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string; id?: number };
+        const b = (m.body ?? {}) as { type?: string; itemId?: string; by?: string; id?: number; after?: string; upto?: string };
         // 秘書群發（杜杜龍 2026-12-18）：一次送 10 分鐘，沒送完就再排一次接著送。
-        if (b.type === "chat-bc" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(async ([x, e]) => { if (!(await x.runBroadcast(e.bcDeps(env), b.id!, 600_000)) && env.JOBS) await env.JOBS.send({ type: "chat-bc", id: b.id }); }).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
+        // 群發（杜杜龍 2026-12-22 新架構）：chat-bc＝預約的時間到了，讓它生效並開始推播；chat-bc-push＝推播其中一頁（最多 100 位）。
+        if (b.type === "chat-bc" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.goLive(e.bcDeps(env), b.id!)).catch((e) => console.error("chat broadcast job", e instanceof Error ? e.message : "error"));
+        if (b.type === "chat-bc-push" && b.id && env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([x, e]) => x.pushPage(e.bcDeps(env), { type: "chat-bc-push", id: b.id!, after: b.after ?? "", upto: b.upto ?? "" })).catch((e) => console.error("chat broadcast push", e instanceof Error ? e.message : "error"));
         if (b.type === "media-tr") await import("./core/media-tr.ts").then((x) => x.runMediaTr(env, env.DB, 660_000)).catch((e) => console.error("media tr job", e instanceof Error ? e.message : "error")); // 教材逐字稿批次（杜杜龍 2026-12-17）
         if (b.type === "doc-cover") await import("./core/doc-cover.ts").then((x) => x.renderDocCovers(env, { limit: 30, budgetMs: 600_000 })).catch((e) => console.error("doc cover job", e instanceof Error ? e.message : "error")); // 檔案下載：上傳後背景做第一頁封面（杜杜龍 2026-12-19）
         // 課程編輯上傳的教材／附件：上傳完馬上收進「檔案下載」（杜杜龍 2026-12-19「我在課程頁傳了一堆影片附件，檔案下載頁面竟然都沒有出現」）
@@ -114,7 +116,7 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/base.ts").then((m) => m.refreshProfileNames(env)).catch((e) => console.error("profile names", e instanceof Error ? e.message : "error")); // 本站記的會員名稱＝會員中心的本名，每天核對一次（杜杜龍 2026-12-12 全站只用本名）
         await import("./core/member-hglobal.ts").then((m) => m.dailyHglobal(env)).catch((e) => console.error("hglobal daily", e instanceof Error ? e.message : "error")); // 是不是寰宇：每天凌晨台北 03:00 整批重查全部會員（串接指令 2026-12-16.1，每批 100 人）
         await import("./core/member-merge.ts").then((m) => m.catchUpMerges(env)).catch((e) => console.error("member merges", e instanceof Error ? e.message : "error")); // 帳號合併：每小時向中央補抓漏接的，並把最近 3 天的再搬一次（串接指令 2026-12-20.1）
-        if (env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([m, e]) => m.tickBroadcasts(e.bcDeps(env), 60_000)).catch((e) => console.error("chat broadcast tick", e instanceof Error ? e.message : "error")); // 秘書群發：佇列沒接著送的，排程補送一段（杜杜龍 2026-12-18）
+        if (env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([m, e]) => m.tickBroadcasts(e.bcDeps(env))).catch((e) => console.error("chat broadcast tick", e instanceof Error ? e.message : "error")); // 秘書群發：佇列沒接著送的，排程補送一段（杜杜龍 2026-12-18）
         if (env.CHAT) await Promise.all([import("./core/chat-uplinks.ts"), import("./central-lookups.ts")]).then(([m, c]) => m.sweepUplines(env.CHAT!, env.DB, (subs) => c.lookupUplines(env.CENTRAL_SERVICE_SECRET, subs))).catch((e) => console.error("chat uplines sweep", e instanceof Error ? e.message : "error")); // 上手名字 → 聊天上線／下線（杜杜龍 2026-12-18）
         await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.holdLineInbox(env, env.DB, 60), await m.cleanLineInbox(env.DB, env))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）

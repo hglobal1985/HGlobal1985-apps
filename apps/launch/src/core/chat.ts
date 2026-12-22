@@ -317,8 +317,12 @@ const toMsg = (r: MsgRow, me: string): ChatMsgRef => {
 export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { before?: number; after?: number; /** 搜尋跳到舊訊息：before 之前、一直讀到這一則（含）為止。 */ from?: number; /** false＝畫面沒有真的在看（App 縮到背景、切到別的分頁）：只讀訊息、不算已讀（杜杜龍 2026-12-18）。 */ seen?: boolean } = {}): Promise<ChatRoom & { msgs: ChatMsgRef[] }> {
   const seen = o.seen !== false;
   // 訊息、已讀都在這個對話的房間裡（不碰聊天資料庫）；開著聊天室每幾秒問一次也只問房間。
-  const r = await roomOp<{ msgs: RoomMsgRow[]; more: boolean; peer: string; peerRead: number; advanced: boolean; recalled: number[]; erased?: number[] }>(db, convId, "page", { sub: me.sub, before: o.before, after: o.after, from: o.from, seen });
   const first = o.after == null && o.before == null && o.from == null;
+  // 第一次打開：先記下「進來之前有幾則未讀」（畫面用來放「以下為尚未閱讀的訊息」分隔列，杜杜龍 2026-12-22），再讀訊息、算已讀。
+  const unreadWas = first ? ((await db.prepare("SELECT unread FROM chat_members WHERE sub = ? AND conv_id = ?").bind(me.sub, convId).first<{ unread: number }>())?.unread ?? 0) : 0;
+  const r = await roomOp<{ msgs: RoomMsgRow[]; more: boolean; peer: string; peerRead: number; advanced: boolean; recalled: number[]; erased?: number[]; readBcs?: number[]; lastSeq?: number }>(db, convId, "page", { sub: me.sub, before: o.before, after: o.after, from: o.from, seen });
+  // 這次新讀到的群發：那幾次群發的已讀人數加 1。
+  if (r.readBcs?.length) await db.prepare("UPDATE chat_broadcasts SET read_n = read_n + 1 WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(r.readBcs.slice(0, 100))).run().catch(() => undefined);
   // 讀到新訊息（或第一次打開）：清單的未讀數歸零，信箱旗子加 1（底部數字下次就會更新）。
   if (seen && o.before == null && (r.advanced || first)) {
     const done = await db.prepare("UPDATE chat_members SET unread = 0, read_seq = last_seq WHERE sub = ? AND conv_id = ? AND unread > 0").bind(me.sub, convId).run();
@@ -326,7 +330,7 @@ export async function chatRoom(db: D1Database, me: ChatMe, convId: number, o: { 
   }
   // 定時詢問（after）不用再查對方資料（畫面已經有了）。
   const peer = o.after == null ? await personFor(db, me, r.peer) : null;
-  return { id: convId, peer: peer ?? { sub: r.peer, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: r.msgs.map((m) => toMsg(m as MsgRow, me.sub)), peerRead: r.peerRead, more: r.more, ...(r.recalled.length ? { recalled: r.recalled } : {}), ...(r.erased?.length ? { erased: r.erased } : {}) };
+  return { id: convId, peer: peer ?? { sub: r.peer, name: "會員", avatarUrl: null, center: "", rankLabel: "", rel: 0 }, msgs: r.msgs.map((m) => toMsg(m as MsgRow, me.sub)), peerRead: r.peerRead, more: r.more, ...(r.recalled.length ? { recalled: r.recalled } : {}), ...(r.erased?.length ? { erased: r.erased } : {}), ...(first ? { unreadWas, lastSeq: r.lastSeq ?? 0 } : {}) };
 }
 
 // ---------- 搜尋（杜杜龍 2026-12-18：右上角放大鏡只搜尋目前這一頁的內容，操作仿 LINE） ----------
@@ -472,16 +476,36 @@ export async function eraseMsgs(db: D1Database, me: ChatMe, convId: number, o: {
   return r.erased.length;
 }
 
-/** 某一次群發從所有收到的人那邊刪掉（整批，不留痕跡）。送的人＝秘書角色或那位夥伴自己；一次最多跑 budgetMs。回傳刪了幾則。 */
-export async function eraseBroadcast(db: D1Database, sender: ChatMe, bc: number, budgetMs = 25_000): Promise<number> {
-  const t0 = Date.now();
-  const { results } = await db.prepare("SELECT conv_id FROM chat_members WHERE sub = ? ORDER BY conv_id").bind(sender.sub).all<{ conv_id: number }>();
-  let n = 0;
-  for (const { conv_id } of results) {
-    if (Date.now() - t0 > budgetMs) break;
-    n += await eraseMsgs(db, sender, conv_id, { bc }).catch(() => 0);
+/** 兩個人的對話編號（沒有回 0）。 */
+export async function convBetween(db: D1Database, x: string, y: string): Promise<number> {
+  const [a, b] = x < y ? [x, y] : [y, x];
+  return (await db.prepare("SELECT id FROM chat_convs WHERE a_sub = ? AND b_sub = ?").bind(a, b).first<{ id: number }>())?.id ?? 0;
+}
+
+/**
+ * 把一次群發放進「送的人 ↔ 這位會員」的對話（杜杜龍 2026-12-22 新架構：會員打開 App 時才放）。同一次群發在同一個對話只會放一次（房間裡檢查）；
+ * 已經放過、文字被修改過＝把那一則換成新文字。editOnly＝只修改不新增（舊做法已經複製過的群發）。回傳清單有沒有變化。
+ * 會員這邊：未讀數加上去、清單預覽換成這次群發。送的人那邊（秘書信箱）：清單不動——不然全體群發會讓秘書信箱一次冒出所有會員的對話。
+ */
+export async function deliverBroadcast(db: D1Database, sender: ChatMe, peerSub: string, o: { bc: number; msgs: { kind: ChatMsgKind; body: string; ref?: string | null; p: number }[]; at: string; by: string; name: string; editOnly?: boolean }): Promise<boolean> {
+  const conv = o.editOnly ? await convBetween(db, sender.sub, peerSub) : await openConv(db, sender, peerSub, NO_LIVE, true);
+  if (!conv) return false;
+  const r = await roomOp<{ added: RoomMsgRow[]; edited: RoomMsgRow | null; wasLast?: boolean }>(db, conv, "bcast", { sub: sender.sub, bc: o.bc, msgs: o.msgs, at: o.at, meta: { by: o.by, name: o.name }, only: !!o.editOnly });
+  if (r.added.length) {
+    const last = r.added[r.added.length - 1]!;
+    const preview = chatPreview(last.kind as ChatMsgKind, last.body);
+    await db.batch([
+      db.prepare("UPDATE chat_members SET unread = unread + ?1, last_at = CASE WHEN last_seq < ?2 THEN ?3 ELSE last_at END, last_text = CASE WHEN last_seq < ?2 THEN ?4 ELSE last_text END, last_mine = CASE WHEN last_seq < ?2 THEN 0 ELSE last_mine END, last_seq = MAX(last_seq, ?2) WHERE sub = ?5 AND conv_id = ?6").bind(r.added.length, last.seq, o.at, preview, peerSub, conv),
+      // 送的人那一列：已經有往來的對話才更新預覽（沒聊過的不讓它出現在秘書信箱）。
+      db.prepare("UPDATE chat_members SET last_text = CASE WHEN last_at <> '' AND last_seq < ?1 THEN ?2 ELSE last_text END, last_mine = CASE WHEN last_at <> '' AND last_seq < ?1 THEN 1 ELSE last_mine END, last_seq = MAX(last_seq, ?1) WHERE sub = ?3 AND conv_id = ?4").bind(last.seq, preview, sender.sub, conv),
+    ]);
+    return true;
   }
-  return n;
+  if (r.edited) {
+    await db.prepare("UPDATE chat_members SET last_text = ? WHERE conv_id = ? AND last_seq = ?").bind(chatPreview(r.edited.kind as ChatMsgKind, r.edited.body), conv, r.edited.seq).run();
+    return true;
+  }
+  return false;
 }
 
 /** 釘選／取消釘選（最多 5 個）。 */

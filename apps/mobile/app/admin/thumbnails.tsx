@@ -1,3 +1,4 @@
+import { dateTime } from "@/features/format";
 import { useEffect, useState } from "react";
 import { Image, StyleSheet, TextInput, View } from "react-native";
 import { useUnsavedPrompt } from "@/lib/settings-page";
@@ -230,7 +231,7 @@ function ThumbnailsScreenInner() {
         <Card>
           {st.lastError ? (
             <>
-              <NoticeBox tone="danger" text={`最近一次縮圖失敗（${st.lastError.at.slice(0, 16).replace("T", " ")}，寬 ${st.lastError.w}）：${st.lastError.message}`} />
+              <NoticeBox tone="danger" text={`最近一次縮圖失敗（${dateTime(st.lastError.at)}，寬 ${st.lastError.w}）：${st.lastError.message}`} />
               <Button label="清除錯誤紀錄" variant="cancel" onPress={clearError} fullWidth />
             </>
           ) : (

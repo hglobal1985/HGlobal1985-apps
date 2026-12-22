@@ -6,7 +6,7 @@ import { useApi } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
-import { clockLabel, dayKey, dayLabel, useChatColors, useChatFont } from "./chat-ui";
+import { clockLabel, dayKey, DayChip, useChatColors, useChatFont } from "./chat-ui";
 import { RoleAvatar } from "./role-avatars";
 import { LinkCard } from "./chat-file";
 import { useReadOnlyMsgMenu } from "./chat-msg-menu";
@@ -38,11 +38,6 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
   const mm = useReadOnlyMsgMenu("要跟 AI助理(LINE) 說話，請到 LINE 官方帳號「寰宇行動大學」");
   useNoBrowserLongPress();
   const hl = (t: string, i: number) => (lf.k ? <Hl text={t} q={lf.k} cur={lf.curIn(i)} /> : t);
-  const chip = (label: string) => (
-    <View style={{ alignSelf: "center", marginTop: 12, marginBottom: 4, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: cc.chip }}>
-      <Text style={{ color: "#FFFFFF", fontSize: 12 }}>{label}</Text>
-    </View>
-  );
   const theirs = (body: ReactNode, show: boolean, at?: string, key?: number, onLong?: (e: GestureResponderEvent) => void) => (
     <View onLayout={key != null ? place(key) : undefined} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, paddingHorizontal: 10, marginTop: 6 }}>
       <View style={{ width: 36, alignSelf: "flex-start" }}>{show ? <RoleAvatar kind="line" size={36} /> : null}</View>
@@ -86,7 +81,7 @@ export function LineChat({ top, banner, find = null }: { top: ReactNode; banner?
           const newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
           return (
             <Fragment key={i}>
-              {newDay ? chip(dayLabel(m.at)) : null}
+              {newDay ? <DayChip at={m.at} /> : null}
               {mm.wrap(String(i), m.body, undefined, (onLong) =>
                 m.dir === "out" ? (
                   theirs(

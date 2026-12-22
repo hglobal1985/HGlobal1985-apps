@@ -794,12 +794,12 @@ export async function lookupAfterMeeting(secret: string | undefined, subs: strin
  * 秘書群發篩選用（杜杜龍 2026-12-18）：一批會員（最多 100）的獎銜名稱與教育中心，用服務 Token 呼叫 members/lookup（fields＝rank、education_center，use＝process）。
  * 只放記憶體 10 分鐘（不寫資料庫、不寫日誌）。整批失敗回 undefined（呼叫端這批稍後重試）；查不到的會員給空字串。
  */
-export type BroadcastAttrs = { rank: string; center: string; /** 培訓系統 */ system: string; /** 加入年份（四位數字，沒有就空字串） */ year: string };
+export type BroadcastAttrs = { rank: string; center: string; /** 培訓系統 */ system: string; /** 加入年份（四位數字，沒有就空字串） */ year: string; /** 三種身份（會員中心算好的 identity：business／consumer／non_amway；杜杜龍 2026-12-22 群發篩選用）。 */ ident: string };
 export async function lookupRankCenter(secret: string | undefined, subs: string[]): Promise<Map<string, BroadcastAttrs> | undefined> {
   const out = new Map<string, BroadcastAttrs>();
   const need: string[] = [];
   for (const id of [...new Set(subs)].filter(Boolean).slice(0, 100)) {
-    const hit = memo.get(`brc2:${id}`);
+    const hit = memo.get(`brc3:${id}`);
     if (hit && hit.until > Date.now()) out.set(id, hit.value as BroadcastAttrs);
     else need.push(id);
   }
@@ -812,7 +812,7 @@ export async function lookupRankCenter(secret: string | undefined, subs: string[
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ member_ids: need, fields: ["rank", "education_center", "education_system", "join_date"], use: "process" }),
+      body: JSON.stringify({ member_ids: need, fields: ["rank", "education_center", "education_system", "join_date", "identity"], use: "process" }),
       signal: AbortSignal.timeout(8000),
     });
     logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
@@ -826,11 +826,11 @@ export async function lookupRankCenter(secret: string | undefined, subs: string[
       if (!id) continue;
       const jd = m.fields?.join_date;
       const year = /\b(19|20)\d{2}\b/.exec(typeof jd === "number" ? String(jd) : str(jd))?.[0] ?? "";
-      const val: BroadcastAttrs = { rank: str(m.rank_label ?? m.fields?.rank_label), center: str(m.fields?.education_center), system: str(m.fields?.education_system), year };
+      const val: BroadcastAttrs = { rank: str(m.rank_label ?? m.fields?.rank_label), center: str(m.fields?.education_center), system: str(m.fields?.education_system), year, ident: str(m.fields?.identity) };
       out.set(id, val);
-      memo.set(`brc2:${id}`, { value: val, until: Date.now() + 600_000 });
+      memo.set(`brc3:${id}`, { value: val, until: Date.now() + 600_000 });
     }
-    for (const id of need) if (!out.has(id)) out.set(id, { rank: "", center: "", system: "", year: "" });
+    for (const id of need) if (!out.has(id)) out.set(id, { rank: "", center: "", system: "", year: "", ident: "" });
     return out;
   } catch {
     return undefined;
