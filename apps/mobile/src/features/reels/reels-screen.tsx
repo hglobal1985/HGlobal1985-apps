@@ -11,6 +11,7 @@
  * - 底部時間軸加粗，最右側顯示這一段還剩幾秒。有字幕時間軸的影片強制顯示字幕（只顯示這一段，跟著播放時間走）。
  * 秒開：畫面上這支在播，下一、下兩支先預熱（建好播放器、緩衝到起點、不出聲）；還沒開始播之前顯示封面＋瓢蟲動畫，不會黑畫面。
  */
+import { useReelBgAudio } from "./reel-bg-pref";
 import { NO_PULL } from "@/ui/screen";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -145,8 +146,10 @@ export function ReelsScreen() {
    * 離開短影音時要不要暫停（杜杜龍 2026-12-22 第 27 項更正）：
    * 靜音狀態離開＝暫停所有播放器、停計時；有聲音狀態離開＝目前這一支繼續在背景播（像聽音檔，播完照常自動滑下一支），預載的照舊停著；
    * 別的頁面開始播其他影片／音檔＝暫停。
+   * 杜杜龍 2026-12-22 再修正：預設離開一律暫停影片與聲音；只有在 設定 › 短影音播放 打開「離開後繼續播放聲音」才照上面的背景播。
    */
-  const hold = otherPlaying || (!live && muted);
+  const bgAudio = useReelBgAudio();
+  const hold = otherPlaying || (!live && (muted || !bgAudio));
   useFocusEffect(
     useCallback(() => {
       setFocused(true);

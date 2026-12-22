@@ -144,6 +144,8 @@ export default function MeScreen() {
             <ListRow icon="text-outline" title={`回${MODE_PROFILES.super.name}模式`} subtitle="正常字體的完整版" onPress={() => void askSwitchToMaker()} />
           )}
           <ListRow icon="chatbox-ellipses-outline" title="字幕設定" subtitle="CC 字幕的大小、顏色、字體、底色、框線，三種範本一按套用" onPress={() => router.push("/settings/captions")} />
+          {/* 短影音播放（杜杜龍 2026-12-22）：離開短影音頁面要暫停（預設）還是背景繼續播聲音，每個人自己選。 */}
+          <ListRow icon="play-circle-outline" title="短影音播放" subtitle="離開短影音頁面時：暫停（預設），或像聽音檔一樣繼續播聲音" onPress={() => router.push("/settings/reels-play" as Href)} />
           {/* 我的關鍵字庫（杜杜龍 2026-12-20）：只有登入會員本人看得到、改得到。 */}
           {/* 我的獎章樣式（杜杜龍 2026-12-20：從「帳號」搬到「顯示」，它是畫面顯示的設定）。 */}
           {member && !member.demo ? <ListRow icon="ribbon-outline" title="我的獎章樣式" subtitle="選擇你看到的獎章圖版本（只有自己看得到）" onPress={() => router.push("/settings/badge-set")} /> : null}

@@ -209,6 +209,7 @@ function AppStack() {
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />
             <Stack.Screen name="settings/notifications" options={{ title: "通知設定" }} />
             <Stack.Screen name="settings/captions" options={{ title: "字幕設定" }} />
+            <Stack.Screen name="settings/reels-play" options={{ title: "短影音播放" }} />
             <Stack.Screen name="settings/my-glossary" options={{ title: "我的關鍵字庫" }} />
             <Stack.Screen name="settings/badge-set" options={{ title: "我的獎章樣式" }} />
             <Stack.Screen name="settings/notice-log" options={{ title: "發送紀錄" }} />
