@@ -3,17 +3,18 @@ import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { REC_WHO, STAT_PERIODS, STAT_WHO, type StatBar, type StatWho } from "@/api/client";
 import { VideoRow } from "@/features/reel-rec/parts";
-import { Btn, Card, Head, Layer, Meter, T, Tag, Toggle, usePal } from "@/features/skin/kit";
+import { Btn, Card, Head, Layer, Meter, Segs, T, Tag, Toggle, usePal } from "@/features/skin/kit";
 import { RANKS, rankOf, type Stats } from "./use-stats";
 
 const num = (n: number) => n.toLocaleString("en-US");
-const WHO_ALL: { key: StatWho | "all"; label: string }[] = [{ key: "all", label: "全部" }, ...STAT_WHO.filter((w) => w.key !== "adm")];
+/** 五個要放在同一列：名稱用短的。 */
+const WHO_ALL: { key: StatWho | "all"; label: string }[] = [{ key: "all", label: "大家" }, { key: "non", label: "非安麗" }, { key: "guest", label: "訪客" }, { key: "con", label: "消費者" }, { key: "biz", label: "經營者" }];
 
 export function Filters({ s }: { s: Stats }) {
   return (
     <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{STAT_PERIODS.map((x) => <Tag key={x.key} label={x.label} on={s.days === x.key} onPress={() => s.setDays(x.key)} />)}</View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{WHO_ALL.map((x) => <Tag key={x.key} label={x.label} on={s.who === x.key} onPress={() => s.setWho(x.key)} />)}</View>
+      <Segs label="期間" items={STAT_PERIODS} value={s.days} onPick={s.setDays} />
+      <Segs label="身分" items={WHO_ALL} value={s.who} onPick={s.setWho} />
     </View>
   );
 }

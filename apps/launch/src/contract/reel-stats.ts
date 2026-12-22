@@ -18,7 +18,7 @@ export const STAT_PERIODS: { key: StatPeriod; label: string }[] = [
   { key: 7, label: "近 7 天" },
   { key: 30, label: "近 30 天" },
   { key: 90, label: "近 90 天" },
-  { key: 0, label: "全部" },
+  { key: 0, label: "全部時間" },
 ];
 /** 3 秒內滑走。 */
 export const SKIP_SEC = 3;

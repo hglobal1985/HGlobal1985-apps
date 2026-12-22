@@ -20,6 +20,15 @@ let pendingLen = 0;
 let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 /** 已經呼叫 history.back()／go()、popstate 還沒到。 */
 let inFlight = false;
+/** 正在處理的這一次 popstate 是自己退的。 */
+let selfEvent = false;
+/** 這一次「上一頁」是程式自己退掉多記的紀錄、不是使用者按的：全螢幕視窗與「有修改還沒儲存」都要略過（杜杜龍 2026-12-22 視窗疊視窗時補）。 */
+export const selfPop = () => inFlight || selfEvent;
+/** 自己退一筆（不經過 releaseEntry 的地方用）。 */
+export function selfBack(): void {
+  install();
+  goBack(1);
+}
 let waiters: (() => void)[] = [];
 let installed = false;
 
@@ -37,7 +46,11 @@ function install(): void {
     () => {
       if (!inFlight) return;
       inFlight = false;
-      setTimeout(flushWaiters, 0); // 等這一次 popstate 的其他監聽者都跑完再加新的紀錄
+      selfEvent = true;
+      setTimeout(() => {
+        selfEvent = false;
+        flushWaiters(); // 等這一次 popstate 的其他監聽者都跑完再加新的紀錄
+      }, 0);
     },
     true,
   );
@@ -112,15 +125,18 @@ export function releaseEntry(slot: HistorySlot, beforeBack: () => void, onNoBack
       return;
     }
     list.forEach((p) => p.beforeBack());
-    inFlight = true;
-    setTimeout(() => {
-      if (!inFlight) return;
-      inFlight = false; // 瀏覽器沒有回報 popstate（例如已經在最前面那一筆）：不要讓等待的人卡住
-      flushWaiters();
-    }, 400);
-    if (list.length === 1) window.history.back();
-    else window.history.go(-list.length);
+    goBack(list.length);
   }, 0);
+}
+function goBack(n: number): void {
+  inFlight = true;
+  setTimeout(() => {
+    if (!inFlight) return;
+    inFlight = false; // 瀏覽器沒有回報 popstate（例如已經在最前面那一筆）：不要讓等待的人卡住
+    flushWaiters();
+  }, 400);
+  if (n === 1) window.history.back();
+  else window.history.go(-n);
 }
 
 /** 使用者按了上一頁、這一筆已經被瀏覽器退掉：標成「沒有記著」（之後面板若還開著，可以用 slot.push() 補回去）。 */

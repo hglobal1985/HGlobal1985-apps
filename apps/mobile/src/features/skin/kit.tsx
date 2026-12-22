@@ -4,13 +4,15 @@
  * 會換樣式的畫面，零件一律用這一份、外面包一層 <LookProvider look="…">：同一份程式換一組外觀就是另一種樣子，不用寫兩次。
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { createContext, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useBackToClose } from "@/lib/back-close";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { useTheme } from "@/theme/theme";
 import type { Palette } from "@/theme/tokens";
+import { useOwnTopBar } from "@/ui";
 
 const LIGHT = {
   bg: "#FBFAF7", card: "#FFFFFF", ink: "#16201B", onInk: "#FFFFFF", soft: "#EFEDE6", soft2: "#F4F2EB", line: "#E4E1D7", sub: "#5B665F", faint: "#6E7972",
@@ -37,6 +39,13 @@ const SHAPE: Record<Look, { btn: number; tag: number; card: number; panel: numbe
 };
 const LookCtx = createContext<Look>("classic");
 export const LookProvider = LookCtx.Provider;
+/** 樣式自己畫上方工具列：收起全站標題列，也不疊標題列的陰影。 */
+export function OwnTopBar() {
+  useOwnTopBar();
+  return <Stack.Screen options={{ headerShown: false }} />;
+}
+/** 樣式沿用全站標題列（從自己畫工具列的樣式換回來時要打開）。 */
+export const SiteTopBar = () => <Stack.Screen options={{ headerShown: true }} />;
 export const useLook = (): Look => useContext(LookCtx);
 export const useShape = () => SHAPE[useLook()];
 export function usePal(): Pal {
@@ -171,6 +180,40 @@ export function Layer({ title, onClose, children, right, foot, bg, icon = "chevr
       {foot ? <View style={[styles.foot, { maxWidth: max, paddingBottom: 12 + insets.bottom }]}>{foot}</View> : null}
     </Animated.View>
   );
+}
+/** 一排等寬的選項（一次只選一個，永遠同一列、不換行）。 */
+export function Segs<K extends string | number>({ items, value, onPick, label }: { items: { key: K; label: string }[]; value: K; onPick: (k: K) => void; label: string }) {
+  const p = usePal();
+  const { tag: r } = useShape();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: "row", backgroundColor: p.card, borderRadius: r, padding: 4, gap: 2 }}>
+      {items.map((x) => {
+        const on = x.key === value;
+        return (
+          <Pressable key={x.key} accessibilityRole="tab" accessibilityLabel={x.label} aria-selected={on} onPress={() => onPick(x.key)} style={{ flexGrow: x.label.length + 2, flexBasis: 0, minWidth: 0, minHeight: 44, borderRadius: Math.max(6, r - 3), alignItems: "center", justifyContent: "center", backgroundColor: on ? p.ink : "transparent" }}>
+            <T size={15} w={on ? "800" : "600"} color={on ? p.onInk : p.ink} lines={1}>{x.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+/** 蓋滿整頁的視窗如果寫在按鈕旁邊（不是最外層），用 <AtRoot> 包起來，會搬到最近的 <LayerRoot> 那一層顯示。 */
+const RootSlot = createContext<((n: ReactNode) => void) | null>(null);
+export function LayerRoot({ children }: { children: ReactNode }) {
+  const [node, setNode] = useState<ReactNode>(null);
+  return (
+    <RootSlot.Provider value={setNode}>
+      {children}
+      {node}
+    </RootSlot.Provider>
+  );
+}
+export function AtRoot({ children }: { children: ReactNode }) {
+  const put = useContext(RootSlot);
+  useEffect(() => put?.(children));
+  useEffect(() => () => put?.(null), [put]);
+  return put ? null : <>{children}</>;
 }
 /** 從下面升起來的面板：後面的畫面還看得到（可以邊調邊看格子變化）；上一頁＝關掉。 */
 export function Panel({ onClose, children, onHeight }: { onClose: () => void; children: ReactNode; onHeight?: (h: number) => void }) {

@@ -1,7 +1,8 @@
 import { useNavigation } from "expo-router";
 import { useEffect, useRef } from "react";
 import { BackHandler, Platform } from "react-native";
-import { markOverlayPop } from "./back-close";
+import { anyLayerOpen, markOverlayPop, overlayTook } from "./back-close";
+import { selfBack, selfPop } from "./history-slot";
 import { sheetPopRecent } from "./sheet-back";
 import { choiceSheet } from "@/features/confirm";
 import { setUnsavedGuard } from "./unsaved-guard";
@@ -74,8 +75,10 @@ export function useUnsavedPrompt({ dirty, save, discard }: { dirty: boolean; sav
     let active = true;
     const push = () => window.history.pushState({ ...(window.history.state ?? {}), hgDirty: 1 }, "", window.location.href);
     push();
-    const onPop = () => {
-      if (!active || popped || sheetPopRecent()) return;
+    const onPop = (e: Event) => {
+      // 這一次是關掉蓋在上面的面板／全螢幕視窗（或程式自己退的紀錄），不是要離開這一頁。
+      // 各瀏覽器呼叫監聽器的先後不同：視窗還沒處理（anyLayerOpen）和已經處理完（overlayTook）兩種都要認。
+      if (!active || popped || selfPop() || anyLayerOpen() || sheetPopRecent() || overlayTook(e)) return;
       popped = true;
       void ask(
         () => window.history.back(),
@@ -91,7 +94,7 @@ export function useUnsavedPrompt({ dirty, save, discard }: { dirty: boolean; sav
       window.removeEventListener("popstate", onPop);
       if (!popped) {
         markOverlayPop();
-        window.history.back();
+        selfBack();
       }
     };
   }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps

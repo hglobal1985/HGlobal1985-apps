@@ -8,10 +8,10 @@ import { flashText } from "@/ui/flash-notice";
 /** 排行榜：每一種怎麼排、右邊寫什麼。pct＝照比例排（至少滑到 5 次才列）；不然照次數。 */
 export type Rank = { key: string; label: string; pct?: (n: StatNums) => number; count?: (n: StatNums) => number; say: (n: StatNums) => string; hint: string };
 export const RANKS: Rank[] = [
-  { key: "skip", label: "最常滑走", pct: (n) => rate(n.skips, n.shows), say: (n) => `滑到 ${n.shows} 次，${n.skips} 次 3 秒內就滑走`, hint: "出現了，但不到 3 秒就被滑掉" },
-  { key: "full", label: "最多人看完", pct: (n) => rate(n.fulls, n.shows), say: (n) => `滑到 ${n.shows} 次，${n.fulls} 次看完一整段`, hint: "整段看完的比例最高" },
-  { key: "again", label: "最常重看", pct: (n) => rate(n.agains, n.shows), say: (n) => `滑到 ${n.shows} 次，${n.agains} 次看了兩輪以上`, hint: "看完又再看一輪" },
-  { key: "open", label: "最常點看完整版", pct: (n) => rate(n.opens, n.shows), say: (n) => `滑到 ${n.shows} 次，${n.opens} 次點進完整影片`, hint: "看了短的，還想看完整的" },
+  { key: "skip", label: "最常滑走", pct: (n) => rate(n.skips, n.shows), say: (n) => `${n.skips}／${n.shows} 次`, hint: "出現了，但不到 3 秒就被滑掉（滑走幾次／滑到幾次）" },
+  { key: "full", label: "最多人看完", pct: (n) => rate(n.fulls, n.shows), say: (n) => `${n.fulls}／${n.shows} 次`, hint: "看完一整段的比例最高（看完幾次／滑到幾次）" },
+  { key: "again", label: "最常重看", pct: (n) => rate(n.agains, n.shows), say: (n) => `${n.agains}／${n.shows} 次`, hint: "看完又再看一輪（重看幾次／滑到幾次）" },
+  { key: "open", label: "最常點看完整版", pct: (n) => rate(n.opens, n.shows), say: (n) => `${n.opens}／${n.shows} 次`, hint: "看了短的，還想看完整的（點幾次／滑到幾次）" },
   { key: "like", label: "最多讚", count: (n) => n.likes, say: (n) => `滑到 ${n.shows} 次`, hint: "這段時間按讚的次數" },
   { key: "show", label: "滑到最多次", count: (n) => n.shows, say: (n) => `平均看 ${n.shows ? Math.round(n.secs / n.shows) : 0} 秒`, hint: "最常出現在大家眼前" },
 ];

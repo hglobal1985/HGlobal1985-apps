@@ -51,7 +51,7 @@ export function AdjustPanel({ s, id, go, onClose }: { s: Studio; id: string; go:
   const max = maxOf(s.doc, s.who, s.videos, id);
   const step = (by: number) =>
     s.change((d) => {
-      const now = planOf(d, s.who, s.videos).rows.find((x) => x.group.id === id)!.n;
+      const now = planOf(d, s.who, s.videos, false).rows.find((x) => x.group.id === id)!.n;
       return setWant(d, s.who, id, { n: Math.max(0, Math.min(maxOf(d, s.who, s.videos, id), now + by)) });
     });
   const way = giveWay(s.doc, s.who, s.videos, id);
@@ -90,7 +90,7 @@ export function AdjustPanel({ s, id, go, onClose }: { s: Studio; id: string; go:
       <View style={{ flexDirection: "row", gap: 6 }}>
         {REC_STEPS.map((x) => {
           const d = setWant(s.doc, s.who, id, { x: x.x });
-          const n = planOf(d, s.who, s.videos).rows.find((q) => q.group.id === id)!.n;
+          const n = planOf(d, s.who, s.videos, false).rows.find((q) => q.group.id === id)!.n;
           const w = s.doc.set[s.who][id];
           const on = w ? "x" in w && w.x === x.x : x.x === 1;
           const fg = on ? inkOn(g.color) : p.ink;

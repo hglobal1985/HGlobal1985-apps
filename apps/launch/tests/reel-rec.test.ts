@@ -22,14 +22,18 @@ const V: RecVideo[] = [
 ];
 const n = (d: RecDoc, who: "non" | "con" | "biz") => Object.fromEntries(planOf(d, who, V).rows.map((r) => [r.group.id, r.n]));
 
-test("推薦計算：設定過的拿固定位置，其他照平常比例分，總和一定 100", () => {
+test("推薦計算：指定支數的先拿走，其他照「平常 × 倍數」分，總和一定 100", () => {
   assert.deepEqual(n(DEFAULT_REC, "biz"), { biz: 40, char: 10, cult: 10, brand: 30, found: 0, oth: 10 });
   const non = n(DEFAULT_REC, "non");
   assert.equal(non.biz, 0);
-  assert.equal(non.char, 15);
-  assert.equal(non.cult, 15);
+  assert.deepEqual([non.char, non.cult, non.brand, non.oth], [22, 21, 43, 14], "多一半的要比沒調的多（平常各 10 → 15，品牌 30 不動，再放大成 100 支）");
+  const char = planOf(DEFAULT_REC, "non", V).rows.find((r) => r.group.id === "char")!;
+  assert.equal(char.base, 16, "平常＝只把這一色改回平常會是幾支");
+  assert.equal(planOf(setWant(DEFAULT_REC, "non", "char", null), "non", V).rows.find((r) => r.group.id === "char")!.n, char.base, "和按「平常」的結果一樣");
+  const biz = planOf(DEFAULT_REC, "non", V).rows.find((r) => r.group.id === "biz")!;
+  assert.equal(biz.base, planOf(setWant(DEFAULT_REC, "non", "biz", null), "non", V).rows.find((r) => r.group.id === "biz")!.n);
   assert.equal(Object.values(non).reduce((a, b) => a + b, 0), 100);
-  assert.equal(n(DEFAULT_REC, "con").biz, 8, "培訓、事業只留兩成");
+  assert.equal(n(DEFAULT_REC, "con").biz, 9, "培訓、事業只留兩成（40 → 8，再放大成 100 支）");
   assert.equal(n(setWant(DEFAULT_REC, "biz", "oth", { n: 25 }), "biz").oth, 25);
   assert.equal(maxOf(setWant(DEFAULT_REC, "biz", "oth", { n: 25 }), "biz", V, "brand"), 75);
   assert.deepEqual(giveWay(setWant(DEFAULT_REC, "biz", "cult", { n: 30 }), "biz", V, "cult"), { dir: "from", names: ["培訓・事業", "品牌產品"] });

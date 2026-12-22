@@ -8,10 +8,10 @@
  * 這裡全部是純計算（前後台共用同一份，畫面上的格子和伺服器真正推的才會一致）。
  */
 export type RecWho = "non" | "con" | "biz";
-export const REC_WHO: { key: RecWho; label: string; short: string; icon: string; note: string }[] = [
-  { key: "non", label: "非安麗會員", short: "非安麗會員", icon: "person", note: "沒登入的訪客也用這一套" },
-  { key: "con", label: "安麗會員消費者", short: "消費者", icon: "basket", note: "" },
-  { key: "biz", label: "安麗事業經營者", short: "經營者", icon: "briefcase", note: "" },
+export const REC_WHO: { key: RecWho; label: string; short: string; note: string }[] = [
+  { key: "non", label: "非安麗會員", short: "非安麗會員", note: "沒登入的訪客也用這一套" },
+  { key: "con", label: "安麗會員消費者", short: "消費者", note: "" },
+  { key: "biz", label: "安麗事業經營者", short: "經營者", note: "" },
 ];
 /** 會員中心的身分代碼 → 推薦用的三種；不知道是誰（訪客、還沒查到）＝非安麗那一套（最保守，不會推到培訓、事業）。 */
 export const recWhoOf = (identity: string | null | undefined): RecWho => (identity === "business" ? "biz" : identity === "consumer" ? "con" : "non");
@@ -82,35 +82,38 @@ export function roundTo(total: number, parts: number[]): number[] {
   return out;
 }
 
-export type RecRow = { group: RecGroup; /** 每 100 支幾支（總和 100）。 */ n: number; /** 平常幾支。 */ base: number; /** 這一色有幾支影片。 */ videos: number; /** 這種身分自己設定過。 */ set: boolean; off: boolean };
+export type RecRow = { group: RecGroup; /** 每 100 支幾支（總和 100）。 */ n: number; /** 這一色照平常（其他設定不動）會是幾支。 */ base: number; /** 這一色有幾支影片。 */ videos: number; /** 這種身分自己設定過。 */ set: boolean; off: boolean };
 export type RecPlan = { rows: RecRow[]; /** 對這種身分完全擋掉的影片數。 */ blocked: number };
 
-/** 一種身分的「100 支的組成」。 */
-export function planOf(d: RecDoc, who: RecWho, videos: RecVideo[]): RecPlan {
+/**
+ * 一種身分的「100 支的組成」：①不出現的先拿掉；②指定幾支的（n）先拿走固定位置；③其餘照「平常的量 × 倍數」分剩下的位置。
+ * 倍數是和其他色相比：「多一半」一定比沒調的多——不能只乘平常的支數，不然擋掉一大色之後，沒調的反而長得更多（杜杜龍 2026-12-22）。
+ */
+export function planOf(d: RecDoc, who: RecWho, videos: RecVideo[], withBase = true): RecPlan {
   const groups = allGroups(d);
   const at = new Map(groups.map((g, i) => [g.id, i]));
-  const base = groups.map(() => 0);
   const live = groups.map(() => 0);
   const count = groups.map(() => 0);
   let blocked = 0;
   for (const v of videos) {
     const i = at.get(groupOf(d, v.tags).id)!;
-    base[i]! += v.w;
     count[i]!++;
     if (blockedBy(d, who, v.tags)) blocked++;
     else live[i]! += v.w;
   }
-  const sumBase = base.reduce((a, b) => a + b, 0) || 1;
-  const pct = base.map((b) => (b / sumBase) * 100);
   const wants = groups.map((g) => d.set[who][g.id]);
-  // 設定過的先拿走固定的位置（那一色沒有影片可播就不佔位置）；剩下的照平常比例分給沒設定的。
-  const fixed = wants.map((w, i) => (!w || live[i]! <= 0 ? (w ? 0 : null) : "x" in w ? (w.x === 1 ? null : pct[i]! * w.x) : w.n));
-  const taken = Math.min(100, fixed.reduce<number>((a, f) => a + (f ?? 0), 0));
-  const autoSum = live.reduce((a, l, i) => a + (fixed[i] === null ? l : 0), 0);
-  const parts = fixed.map((f, i) => (f === null ? (autoSum > 0 ? ((100 - taken) * live[i]!) / autoSum : 0) : f));
-  const n = roundTo(100, parts);
-  const b = roundTo(100, base);
-  return { rows: groups.map((g, i) => ({ group: g, n: n[i]!, base: b[i]!, videos: count[i]!, set: !!wants[i] && !("x" in wants[i]! && (wants[i] as { x: number }).x === 1), off: isOff(wants[i]) })), blocked };
+  const share = (skip: number) => {
+    const fixed = wants.map((w, i) => (i !== skip && w && "n" in w ? (live[i]! > 0 ? w.n : 0) : null));
+    const left = Math.max(0, 100 - fixed.reduce<number>((a, f) => a + (f ?? 0), 0));
+    const pull = wants.map((w, i) => (fixed[i] !== null ? 0 : live[i]! * (i !== skip && w && "x" in w ? w.x : 1)));
+    const sum = pull.reduce((a, b) => a + b, 0);
+    return roundTo(100, fixed.map((f, i) => f ?? (sum > 0 ? (left * pull[i]!) / sum : 0)));
+  };
+  const n = share(-1);
+  const set = wants.map((w) => !!w && !("x" in w && w.x === 1));
+  // 「平常」＝只把這一色改回平常；不出現的那一色改回平常時，被它擋掉的影片也會回來，所以整份重算。
+  const base = groups.map((g, i) => (!withBase || !set[i] ? n[i]! : isOff(wants[i]) ? planOf(setWant(d, who, g.id, null), who, videos, false).rows[i]!.n : share(i)[i]!));
+  return { rows: groups.map((g, i) => ({ group: g, n: n[i]!, base: base[i]!, videos: count[i]!, set: set[i]!, off: isOff(wants[i]) })), blocked };
 }
 
 /** 改一色的設定（want＝null 或平常＝拿掉設定）。 */
@@ -122,13 +125,12 @@ export function setWant(d: RecDoc, who: RecWho, id: string, want: RecWant | null
 }
 /** 這一色最多能設到幾支（別的「固定」設定已經佔走的不能再拿）。 */
 export function maxOf(d: RecDoc, who: RecWho, videos: RecVideo[], id: string): number {
-  const p = planOf(d, who, videos);
-  return Math.max(0, 100 - p.rows.reduce((a, r) => a + (r.group.id !== id && r.set ? r.n : 0), 0));
+  return Math.max(0, 100 - planOf(d, who, videos, false).rows.reduce((a, r) => a + (r.group.id !== id && "n" in (d.set[who][r.group.id] ?? {}) ? r.n : 0), 0));
 }
 /** 多出來（或讓出去）的位置是誰的：和「這一色照平常」比較，回傳讓位最多的兩色名稱。 */
 export function giveWay(d: RecDoc, who: RecWho, videos: RecVideo[], id: string): { dir: "from" | "to"; names: string[] } | null {
-  const now = planOf(d, who, videos).rows;
-  const was = planOf(setWant(d, who, id, null), who, videos).rows;
+  const now = planOf(d, who, videos, false).rows;
+  const was = planOf(setWant(d, who, id, null), who, videos, false).rows;
   const me = now.findIndex((r) => r.group.id === id);
   const diff = now[me]!.n - was[me]!.n;
   if (!diff) return null;

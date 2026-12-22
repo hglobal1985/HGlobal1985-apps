@@ -1,15 +1,15 @@
 /** 短影音推薦・百格盤（試用中的新樣式，杜杜龍 2026-12-22 選甲款）：100 個彩色格子，一格就是一支影片。手機直式優先；電腦三種身分並排。 */
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { REC_WHO, statView, type ReelStats, type RecWho } from "@/api/client";
-import { Btn, Card, Head, Ico, IconBtn, LookProvider, Meter, NavRow, T, Tag, usePal, type IconName } from "@/features/skin/kit";
+import { Btn, Card, Head, Ico, IconBtn, LookProvider, Meter, NavRow, OwnTopBar, T, Tag, usePal } from "@/features/skin/kit";
 import { useApi } from "@/state/session";
 import { leavePage } from "@/lib/nav-trail";
-import { useLayout } from "@/theme/layout";
+import { DeskSize, useWide } from "@/features/skin/real-size";
 import { flashText } from "@/ui/flash-notice";
-import { Grid, GroupRow, WhoTabs } from "../parts";
+import { Grid, GroupRow, WHO_ICON, WhoTabs } from "../parts";
 import { SayBar } from "../say";
 import { Stage, type StageApi } from "../stage";
 import type { Studio } from "../use-studio";
@@ -19,14 +19,16 @@ import { LogRows } from "../views";
 const back = () => leavePage("/settings");
 
 export function HundredSkin({ data: s }: { data: Studio }) {
-  const { width } = useLayout();
   return (
     <LookProvider value="bloom">
-      <Stack.Screen options={{ headerShown: false }} />
-      <Stage s={s}>{(x) => (width >= 1000 ? <Wide s={s} x={x} /> : <Phone s={s} x={x} />)}</Stage>
+      <OwnTopBar />
+      <DeskSize>
+        <Stage s={s}>{(x) => <Pick s={s} x={x} />}</Stage>
+      </DeskSize>
     </LookProvider>
   );
 }
+const Pick = (a: { s: Studio; x: StageApi }) => (useWide() ? <Wide {...a} /> : <Phone {...a} />);
 
 function Phone({ s, x }: { s: Studio; x: StageApi }) {
   const p = usePal();
@@ -156,7 +158,7 @@ function Column({ s, x, who }: { s: Studio; x: StageApi; who: RecWho }) {
     <Pressable accessible={false} onPress={() => s.setWho(who)} style={{ flex: 1, minWidth: 0 }}>
       <Card style={{ borderWidth: 3, borderColor: on ? p.ink : "transparent" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: p.soft, alignItems: "center", justifyContent: "center" }}><Ico name={w.icon as IconName} /></View>
+          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: p.soft, alignItems: "center", justifyContent: "center" }}><Ico name={WHO_ICON[w.key]} /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <T size={18} w="800" lines={1}>{w.label}</T>
             <T size={13} color={p.sub} lines={1}>{who === "non" ? "訪客也用這一套" : s.people ? `目前 ${s.people[who]} 位` : ""}</T>

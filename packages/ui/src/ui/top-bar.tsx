@@ -1,8 +1,8 @@
 import { leavePage } from "@/lib/nav-trail";
 import { consumeFromSearch } from "@/lib/search-memory";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { usePathname } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useFocusEffect, usePathname } from "expo-router";
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { runGuarded } from "@/lib/unsaved-guard";
@@ -92,11 +92,28 @@ const TAB_ROOTS = new Set(["/", "/search", "/courses", "/learning", "/notices", 
  */
 const NO_STACK_HEADER = /^\/(chat\/(\d+|secretary)|recipe\/)/;
 
+/** 會換樣式的頁面（自己畫工具列、或改回全站標題列）網址一樣，用這個告訴根版面「現在不要疊陰影」；離開這一頁就自動恢復（杜杜龍 2026-12-22）。 */
+let ownBars = 0;
+const barListeners = new Set<() => void>();
+const setOwnBars = (d: number) => {
+  ownBars += d;
+  barListeners.forEach((f) => f());
+};
+export function useOwnTopBar() {
+  useFocusEffect(
+    useCallback(() => {
+      setOwnBars(1);
+      return () => setOwnBars(-1);
+    }, []),
+  );
+}
+
 /** 全站頁面堆疊標題列的下緣陰影（放在根版面，疊在所有頁面內容上）。五個主分頁與登入中繼頁沒有堆疊標題列，不顯示。 */
 export function TopBarShadow() {
   const insets = useSafeAreaInsets();
   const path = usePathname();
-  if (TAB_ROOTS.has(path) || path.startsWith("/auth") || NO_STACK_HEADER.test(path)) return null;
+  const own = useSyncExternalStore((f) => (barListeners.add(f), () => void barListeners.delete(f)), () => ownBars > 0, () => false);
+  if (own || TAB_ROOTS.has(path) || path.startsWith("/auth") || NO_STACK_HEADER.test(path)) return null;
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: insets.top + barHeight, zIndex: 20 }}>
       <ShadowStrips />

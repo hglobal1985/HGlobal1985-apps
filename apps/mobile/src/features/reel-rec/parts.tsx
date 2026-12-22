@@ -58,6 +58,8 @@ export function GroupRow({ row, onPress, small }: { row: RecRow; onPress: () => 
 }
 
 /** 三種身分切換（選到的那一顆寫全名、比較寬）。 */
+/** 圖示名稱要寫在 App 這邊：打包時只保留 App 原始碼裡出現過的圖示。 */
+export const WHO_ICON: Record<RecWho, IconName> = { non: "person", con: "basket", biz: "briefcase" };
 export function WhoTabs({ who, onPick }: { who: RecWho; onPick: (w: RecWho) => void }) {
   const p = usePal();
   const { btn } = useShape();
@@ -69,7 +71,7 @@ export function WhoTabs({ who, onPick }: { who: RecWho; onPick: (w: RecWho) => v
         const fg = on ? p.onInk : p.ink;
         return (
           <Pressable key={w.key} accessibilityRole="tab" accessibilityLabel={w.label} aria-selected={on} onPress={() => onPick(w.key)} style={{ flexGrow: on ? 1.5 : 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 54, borderRadius: btn, backgroundColor: on ? (classic ? p.go : p.ink) : p.soft, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 8 }}>
-            {on ? <Ico name={w.icon as IconName} size={18} color={classic ? p.onGo : fg} /> : null}
+            {on ? <Ico name={WHO_ICON[w.key]} size={18} color={classic ? p.onGo : fg} /> : null}
             <T size={16} w="700" color={on && classic ? p.onGo : fg} lines={1} style={{ flexShrink: 1 }}>
               {w.short}
             </T>

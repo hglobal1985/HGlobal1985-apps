@@ -10,7 +10,7 @@ import { api, REC_WHO } from "@/api/client";
 import { applySay, changesOf, parseSay, type SayAnswer, type SayChange } from "../../../../../launch/src/contract/reel-say";
 import { useVoice } from "@/features/elder/use-voice";
 import { useFeature } from "@/features/flags/use-feature";
-import { Btn, Ico, Layer, T, usePal } from "@/features/skin/kit";
+import { AtRoot, Btn, Ico, Layer, T, usePal } from "@/features/skin/kit";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
 import { flashText } from "@/ui/flash-notice";
 import { Swatch } from "../parts";
@@ -41,7 +41,7 @@ export function SayBar({ s }: { s: Studio }) {
         </Pressable>
         <Mic on={voice.listening} onPress={() => (setOpen("talk"), mic())} />
       </View>
-      {open ? <SayLayer s={s} talk={open === "talk"} listening={voice.listening} heard={heard} mic={mic} onClose={() => (voice.listening && voice.stop(), setOpen(""))} /> : null}
+      {open ? <AtRoot><SayLayer s={s} talk={open === "talk"} listening={voice.listening} heard={heard} mic={mic} onClose={() => (voice.listening && voice.stop(), setOpen(""))} /></AtRoot> : null}
     </>
   );
 }
@@ -102,7 +102,11 @@ function SayLayer({ s, talk, listening, heard, mic, onClose }: { s: Studio; talk
   const answer = (i: number, yes: boolean) => {
     const m = msgs[i];
     if (!m || !("reply" in m) || !m.doc) return;
-    if (yes) s.change(m.doc);
+    if (yes) {
+      s.change(m.doc);
+      // 改的是別種身分：畫面跟著切過去，馬上看得到變化。
+      if (!m.changes.some((c) => c.who === s.who) && m.changes[0]) s.setWho(m.changes[0].who);
+    }
     setMsgs((x) => x.map((y, j) => (j === i ? { ...y, state: yes ? "done" : "no" } : y)) as Msg[]);
     if (yes) flashText("改好了，記得按儲存");
     if (yes) onClose();
