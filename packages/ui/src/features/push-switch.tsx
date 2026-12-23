@@ -20,7 +20,7 @@ import { AppText } from "@/ui/text";
 
 export const PUSH_TEXT: Record<PushState, string> = {
   on: "開啟：有新消息時會跳出提醒（關掉 App 也收得到）。",
-  off: "關閉：只在 App 內的「通知」分頁看得到。",
+  off: "關閉：手機不會跳出提醒，打開 App 才看得到。",
   denied: "你之前拒絕了通知權限。請到瀏覽器或手機的「網站設定 > 通知」允許本網站，再回來開啟。",
   "ios-needs-install": "iPhone／iPad 要先把本網站「加入主畫面」：按 Safari 下方的分享鈕 →「加入主畫面」，再從主畫面的圖示開啟，就能在這裡開啟推播（需要 iOS 16.4 以上）。",
   unsupported: "這個瀏覽器不支援推播通知，請改用 Chrome、Edge 或 Safari（iPhone 需加入主畫面）。",
@@ -147,7 +147,7 @@ export function pushTroubleshoot(): string {
     : /Android/.test(ua)
       ? ["手機的「設定 › 應用程式 › Chrome（或這個 App）› 通知」要開啟", "同一頁的「電池」要選「不受限制」，不然關著螢幕時會很晚才跳出來", "Chrome 右上角 ⋮ › 設定 › 通知：這個網站要「允許」", "「勿擾模式」要關閉"]
       : ["電腦的「系統設定 › 通知 › Chrome」要允許，樣式選「橫幅」或「提示」", "Chrome 網址列左邊的圖示 › 通知：要「允許」", "「勿擾」「專注模式」要關閉", "Chrome 要開著（縮小沒關係），完全關掉就收不到"];
-  return `伺服器說送到了、裝置卻沒跳出來，請檢查：${steps.map((x, i) => `${"①②③④"[i]}${x}`).join(" ")}`;
+  return `送到了、這支裝置卻沒跳出來？請檢查：\n${steps.map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
 }
 
 /** 手機推播設定卡（杜杜龍 2026-11-17）：這個裝置的開關＋傳一則測試通知＋排查說明。每個裝置各自開啟。 */
@@ -180,15 +180,18 @@ export function PushCard({ title = "這支裝置的通知", note = "每支手機
     setMsg(null);
     try {
       // 伺服器當場送到這個帳號的每一支裝置，回報每一支真正的結果（results，行動大學）；只回 { devices, ok } 的照數量說明（繳作業系統）。
+      let ok = true; // 有送到至少一支才教他檢查裝置的設定
       const r = await api<{ devices?: number; ok?: number | boolean; results?: { name: string; ok: boolean; reason: string }[] }>("POST", "/push/test");
       if (r?.results) {
+        ok = r.results.some((x) => x.ok);
         if (!r.results.length) setMsg({ text: "這個帳號還沒有裝置開啟通知：請把開關關掉再重新開啟一次。", ok: false });
-        else setMsg({ text: r.results.map((x) => (x.ok ? `✓ ${x.name}：已送達` : `✕ ${x.name}：${x.reason}`)).join("\n"), ok: r.results.some((x) => x.ok) });
+        else setMsg({ text: r.results.map((x) => (x.ok ? `✓ ${x.name}：已送達` : `✕ ${x.name}：${x.reason}`)).join("\n"), ok });
       } else if (typeof r?.devices === "number" && typeof r.ok === "number") {
+        ok = r.ok > 0;
         if (r.ok > 0) setMsg({ text: `已送出到 ${r.ok} 支裝置，幾秒內手機會跳出提醒。`, ok: true });
         else setMsg({ text: r.devices ? "送出失敗：請把開關關掉再重新開啟一次。" : "這個帳號還沒有裝置開啟推播：請把開關關掉再重新開啟一次。", ok: false });
       } else setMsg({ text: "已送出測試通知，幾秒內手機會跳出提醒。", ok: true });
-      setTested(true);
+      setTested(ok);
       onTested?.();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "送出失敗", ok: false });

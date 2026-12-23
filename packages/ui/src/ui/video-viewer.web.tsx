@@ -26,7 +26,7 @@ export function VideoViewer({ uri, title, onClose, captions }: { uri: string; ti
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    const sync = () => setS({ playing: !v.paused && !v.ended, loading: v.readyState < 3 && !v.paused, position: v.currentTime, total: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate });
+    const sync = () => setS({ playing: !v.paused && !v.ended, loading: v.readyState < 3 && !v.paused && !v.ended, position: v.currentTime, total: Number.isFinite(v.duration) ? v.duration : 0, rate: v.playbackRate });
     const evs = ["play", "pause", "timeupdate", "durationchange", "loadedmetadata", "waiting", "playing", "ratechange", "ended", "canplay"];
     evs.forEach((e) => v.addEventListener(e, sync));
     v.play().catch(() => sync());

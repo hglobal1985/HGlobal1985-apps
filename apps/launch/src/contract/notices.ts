@@ -47,14 +47,14 @@ export const isRingMode = (v: unknown): v is RingMode => v === "now" || v === "d
  * mail＝Email 預設寄送方式（mailModes 可改；杜杜龍 2026-12-23：「不要過度打擾，只有重要的訊息才可以發 Email」，所以絕大多數是「不寄」，新增種類時也一樣預設不寄）、
  * 給超級管理員看的說明（desc）、bridge＝繳作業系統橋接用的舊分類。
  */
-export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; group: NoticeGroup; push: boolean; ring: RingMode; mail: EmailMode; bridge: NoticeCategory }> = {
+export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; group: NoticeGroup; push: boolean; ring: RingMode; mail: EmailMode; bridge: NoticeCategory; /** 已經不再發的種類（只留著顯示以前的舊通知）；設定頁不列。 */ old?: true; /** 只發給管理的人；一般會員的設定頁不列。 */ staff?: true }> = {
   order: { label: "報名結果", desc: "報名送出、課程已開通、退回、需補件、撤銷（給學員）", group: "order", push: true, ring: "now", mail: "now", bridge: "review" },
-  order_msg: { label: "報名留言", desc: "報名紀錄裡學員與窗口的留言", group: "order", push: true, ring: "now", mail: "off", bridge: "review" },
+  order_msg: { label: "報名留言", desc: "報名紀錄裡學員與窗口的留言", group: "order", push: true, ring: "now", mail: "off", bridge: "review", old: true },
   // 未繳費／需補件的提醒（杜杜龍 2026-12-06 第 6 題）：每筆報名只留一則，每次提醒更新它、重新標為未讀，並重新推播、寄信。
-  pay_remind: { label: "繳費提醒", desc: "還沒回報繳費或需要補件時的每日提醒（給學員）", group: "order", push: true, ring: "day", mail: "off", bridge: "review" },
+  pay_remind: { label: "繳費提醒", desc: "還沒回報繳費或需要補件時的每日提醒（給學員）", group: "order", push: true, ring: "day", mail: "off", bridge: "review", old: true },
   // 課表上傳提醒（杜杜龍 2026-12-08）：還沒上傳課表的中心，提醒該中心的會長與音控；頻率由超級管理員與總部秘書在「課表上傳進度」設定。
-  schedule_remind: { label: "課表上傳提醒", desc: "中心還沒上傳這個月（或下個月）的課表時，提醒該中心的會長與音控", group: "other", push: true, ring: "day", mail: "now", bridge: "other" },
-  enroll: { label: "報名動態", desc: "有人用邀請碼加入課程（給窗口）", group: "order", push: true, ring: "day", mail: "off", bridge: "review" },
+  schedule_remind: { label: "課表上傳提醒", desc: "中心還沒上傳這個月（或下個月）的課表時，提醒該中心的會長與音控", group: "other", push: true, ring: "day", mail: "now", bridge: "other", staff: true },
+  enroll: { label: "報名動態", desc: "有人用邀請碼加入課程（給窗口）", group: "order", push: true, ring: "day", mail: "off", bridge: "review", staff: true },
   apply: { label: "申請結果", desc: "獎銜、中心、系統申請有結果", group: "other", push: true, ring: "now", mail: "now", bridge: "review" },
   role: { label: "身分與職務", desc: "被指派為審核人員、小編，或職務異動", group: "other", push: true, ring: "now", mail: "now", bridge: "review" },
   course_new: { label: "新課程上架", desc: "訂閱的中心、系列有新課程或清單", group: "course", push: true, ring: "day", mail: "off", bridge: "subscribe" },
@@ -79,9 +79,9 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
   invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, ring: "day", mail: "off", bridge: "other" },
   // 主動提醒（杜杜龍 2026-12-23）：只發給超級管理員；重複／合併／綁定的建議、額度用完、異常，同一件事只通知一次。
-  watch: { label: "主動提醒", desc: "有重複、待合併、待綁定的建議，或 AI、音檔額度用完、同步失敗等異常（只給超級管理員；同一件事只通知一次；要通知哪些到「主動提醒」調整）", group: "other", push: true, ring: "day", mail: "off", bridge: "other" },
+  watch: { label: "主動提醒", desc: "有重複、待合併、待綁定的建議，或 AI、音檔額度用完、同步失敗等異常（只給超級管理員；同一件事只通知一次；要通知哪些到「主動提醒」調整）", group: "other", push: true, ring: "day", mail: "off", bridge: "other", staff: true },
   system: { label: "系統", desc: "其他系統通知", group: "other", push: true, ring: "day", mail: "off", bridge: "other" },
-  task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, ring: "now", mail: "digest", bridge: "review" },
+  task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, ring: "now", mail: "digest", bridge: "review", staff: true },
 };
 /** 各種通知的手機預設怎麼響。 */
 export const DEFAULT_PUSH_MODES = Object.fromEntries(Object.entries(NOTICE_TYPES).map(([k, v]) => [k, v.ring])) as Record<NoticeType, RingMode>;

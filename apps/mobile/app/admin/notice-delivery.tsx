@@ -13,7 +13,7 @@ import { AppText, Card, EmptyState, NoticeBox, Screen, Section, SegmentTabs, Set
 import { Stepper } from "@/ui/stepper";
 
 type App = UiConfig["app"];
-const TYPES = Object.keys(NOTICE_TYPES) as NoticeType[];
+const TYPES = (Object.keys(NOTICE_TYPES) as NoticeType[]).filter((t) => !NOTICE_TYPES[t].old);
 const MAIL_OPTIONS = EMAIL_MODES.map((m) => ({ key: m.key, label: m.label }));
 const RING_OPTIONS = RING_MODES.map((m) => ({ key: m.key, label: m.label }));
 

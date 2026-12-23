@@ -12,10 +12,10 @@ import { useTheme } from "@/theme/theme";
 import { minTouch } from "@/theme/tokens";
 import { AppText, Button, Card, EmptyState, ErrorView, Field, InstallCard, LoadingView, NoticeBox, Screen, Section } from "@/ui";
 
-const TYPES = Object.keys(NOTICE_TYPES) as NoticeType[];
+const TYPES = (Object.keys(NOTICE_TYPES) as NoticeType[]).filter((t) => !NOTICE_TYPES[t].old && t !== "watch");
 /** 某一種設定值的通知有哪些（給會員看，由超級管理員在「通知寄送設定」統一設定）。 */
-const names = <T extends string>(modes: Record<NoticeType, T>, pick: (m: T, t: NoticeType) => boolean) =>
-  TYPES.filter((t) => pick(modes[t], t)).map((t) => NOTICE_TYPES[t].label).join("、");
+const names = <T extends string>(modes: Record<NoticeType, T>, staff: boolean, pick: (m: T) => boolean) =>
+  TYPES.filter((t) => pick(modes[t]) && (staff || !NOTICE_TYPES[t].staff)).map((t) => NOTICE_TYPES[t].label).join("、");
 
 /** 我的裝置（杜杜龍 2026-12-23）：這個帳號有哪幾支裝置會收到通知、最近一次真的送達是什麼時候；不用的可以移除。 */
 function MyDevices({ tick }: { tick: number }) {
@@ -101,11 +101,12 @@ export default function NotificationSettingsScreen() {
     </View>
   );
   const quiet = app.quietFrom !== app.quietTo;
+  const staff = member.titles.length > 0; // 有職務的人才會收到待辦、課表上傳提醒這類管理通知
   const rows = [
-    { title: "馬上響", note: "聊天訊息隨時都會響。", list: names(app.pushModes, (m, t) => m === "now" && t !== "task") },
-    { title: "白天才響", note: quiet ? `晚上 ${app.quietFrom}:00～早上 ${app.quietTo}:00 不響，早上一次補送。` : "", list: names(app.pushModes, (m, t) => m === "day" && t !== "watch") },
-    { title: "手機不響，只在 App 裡看得到", note: "", list: names(app.pushModes, (m) => m === "off") },
-    { title: "會寄 Email 的", note: "10 分鐘內在 App 看過就不寄；一小時最多一封。", list: names(app.mailModes, (m, t) => m !== "off" && t !== "task") },
+    { title: "馬上響", note: "聊天訊息隨時都會響。", list: names(app.pushModes, staff, (m) => m === "now") },
+    { title: "白天才響", note: quiet ? `晚上 ${app.quietFrom}:00～早上 ${app.quietTo}:00 不響，早上一次補送。` : "", list: names(app.pushModes, staff, (m) => m === "day") },
+    { title: "手機不響，只在 App 裡看得到", note: "", list: names(app.pushModes, staff, (m) => m === "off") },
+    { title: "會寄 Email 的", note: "10 分鐘內在 App 看過就不寄；一小時最多一封。", list: names(app.mailModes, staff, (m) => m !== "off") },
   ].filter((x) => x.list);
 
   return (

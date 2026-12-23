@@ -244,10 +244,11 @@ async function cardOf(base: MonthlyBase, l: LessonRow, why: string): Promise<Mon
   const c = base.cand.courses.get(l.course_id)!;
   const ser = c.series?.trim() && c.series.trim() !== "未分類" ? c.series.trim() : "";
   // 信件裡的圖要永久有效：只用站上自己的圖或 YouTube、乾淨世界的公開縮圖（Mux 的縮圖網址會過期）。
+  const site = sitePoster(l.media_type, l.media_ref)?.replace(/\/(?:hq|sd)default\.jpg/, "/mqdefault.jpg"); // 這個尺寸沒有上下黑邊
   const own = l.poster_key ? pubUrl(l.poster_key, l.art_version) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : null;
-  const img = own ?? sitePoster(l.media_type, l.media_ref) ?? c.edmUrl ?? c.coverUrl ?? null;
+  const img = own ?? site ?? c.edmUrl ?? c.coverUrl ?? null;
   const title = c.title.replace(/\n/g, "");
-  return { id: l.id, title: l.title.replace(/\n/g, ""), from: ser && ser !== title ? `${ser} › ${title}` : title, img: img ? (img.startsWith("/") ? `${SITE}${img}` : img) : null, link: await base.link(l.id), why };
+  return { id: l.id, title: l.title.replace(/\n/g, ""), from: ser && !title.startsWith(ser) ? `${ser} › ${title}` : title, img: img ? (img.startsWith("/") ? `${SITE}${img}` : img) : null, link: await base.link(l.id), why };
 }
 
 /** 為你推薦：和首頁短影音同一套順序（身分的比例、播放頻率、個人喜好），拿掉看過的，一門課最多一支。 */
@@ -331,16 +332,21 @@ export function monthlyMail(r: MonthlyReport, token: string): { subject: string;
         .map((t) => `<td width="${w}%" align="center" valign="top" style="padding:0 4px"><div style="font-size:34px;line-height:1.1;font-weight:800;color:#0c603c">${esc(t.n)}</div><div style="font-size:14px;line-height:1.5;color:#55605a">${esc(t.label)}</div>${t.sub ? `<div style="font-size:12px;line-height:1.5;color:#b5651d">${esc(t.sub)}</div>` : ""}</td>`)
         .join("")}</tr></table>`
     : "";
-  const card = (c: MonthlyCard, rank = 0) =>
-    `<a href="${esc(go(c.link))}" style="display:block;text-decoration:none;color:#1b2a22;margin:0 0 16px">${c.img ? `<img src="${esc(c.img)}" width="534" alt="" style="display:block;width:100%;max-width:534px;height:auto;border-radius:12px;background:#eeebe0;margin:0 0 8px">` : ""}<div style="font-size:17px;line-height:1.45;font-weight:700">${rank ? `${rank}. ` : ""}${esc(c.title)}</div><div style="font-size:14px;line-height:1.5;color:#7a7f78">${esc(c.from)}</div>${c.why ? `<div style="font-size:14px;line-height:1.5;color:#b5651d">${esc(c.why)}</div>` : ""}</a>`;
+  // 為你推薦的第一支放大圖，其餘一列一支（左邊小圖、右邊標題），信才不會太長。
+  const words = (c: MonthlyCard, rank: number) =>
+    `<div style="font-size:17px;line-height:1.45;font-weight:700">${rank ? `${rank}. ` : ""}${esc(c.title)}</div><div style="font-size:14px;line-height:1.5;color:#7a7f78">${esc(c.from)}</div>${c.why ? `<div style="font-size:14px;line-height:1.5;color:#b5651d">${esc(c.why)}</div>` : ""}`;
+  const big = (c: MonthlyCard) =>
+    `<a href="${esc(go(c.link))}" style="display:block;text-decoration:none;color:#1b2a22;margin:0 0 6px">${c.img ? `<img src="${esc(c.img)}" width="534" alt="" style="display:block;width:100%;max-width:534px;height:auto;border-radius:12px;background:#eeebe0;margin:0 0 8px">` : ""}${words(c, 0)}</a>`;
+  const line = (c: MonthlyCard, rank = 0) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0"><tr>${c.img ? `<td width="128" valign="top" style="padding:8px 12px 8px 0"><a href="${esc(go(c.link))}"><img src="${esc(c.img)}" width="128" alt="" style="display:block;width:128px;height:auto;border-radius:10px;background:#eeebe0"></a></td>` : ""}<td valign="top" style="padding:8px 0"><a href="${esc(go(c.link))}" style="display:block;text-decoration:none;color:#1b2a22">${words(c, rank)}</a></td></tr></table>`;
   const html = mailFrame(
     `<div style="${box}"><div style="font-size:23px;line-height:1.4;font-weight:800">${esc(active ? `${hi}這是你 ${M}的學習報告` : `${hi}${M}過完了，來看看大家在學什麼`)}</div>${tileHtml}<div style="font-size:16px;line-height:1.7;color:#3b463f;margin:12px 0 0">${esc(cheer)}</div>${r.badgeNames.length ? `<div style="font-size:15px;line-height:1.7;color:#55605a">新徽章：${esc(r.badgeNames.join("、"))}${x.badges > r.badgeNames.length ? `…等 ${x.badges} 枚` : ""}</div>` : ""}${
       r.resume
         ? `<div style="border-top:1px solid #eeebe0;margin:16px 0 0;padding:14px 0 0"><div style="font-size:14px;color:#7a7f78">看到一半的（${r.resume.percent}%）</div><div style="font-size:17px;line-height:1.5;font-weight:700;margin:2px 0 12px">${esc(r.resume.title)}</div>${mailButton("接著看", go(r.resume.link))}</div>`
         : `<div style="margin:16px 0 0">${mailButton("打開行動大學", go("/"))}</div>`
     }</div>
-${r.picks.length ? `<div style="${box}">${h2("為你推薦")}${r.picks.map((c) => card(c)).join("")}</div>` : ""}
-${r.hot.length ? `<div style="${box}">${h2(`${M}熱門`)}${r.hot.map((c, i) => card(c, i + 1)).join("")}</div>` : ""}
+${r.picks.length ? `<div style="${box}">${h2("為你推薦")}${r.picks.map((c, i) => (i || !c.img ? line(c) : big(c))).join("")}</div>` : ""}
+${r.hot.length ? `<div style="${box}">${h2(`${M}熱門`)}${r.hot.map((c, i) => line(c, i + 1)).join("")}</div>` : ""}
 <div style="${box}">${h2(`行動大學 ${M}成長`)}${grow.map((g) => `<div style="font-size:16px;line-height:1.7;color:#3b463f">・${esc(g)}</div>`).join("")}${
       s.newCourses.length ? `<div style="border-top:1px solid #eeebe0;margin:12px 0 0;padding:12px 0 0"><div style="font-size:14px;color:#7a7f78;margin:0 0 4px">最新上架</div>${s.newCourses.map((c) => `<a href="${esc(go(c.link))}" style="display:block;font-size:16px;line-height:1.5;font-weight:700;color:#0c603c;text-decoration:none;padding:5px 0">${esc(c.title)}</a>`).join("")}</div>` : ""
     }</div>
