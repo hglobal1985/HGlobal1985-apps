@@ -44,7 +44,7 @@ export { NOTICE_GROUPS, NOTICE_TYPES, NOTICE_COMMENT_TYPES, isCommentNotice, EMA
 export { AUTO_FRAME_OFFSET, autoFrameSecond, FRAME_CRON, FRAME_RETRY_HOURS, type CoverRulesStatus, type CoverRuleFailed } from "../../../launch/src/contract";
 export { COVER_AI_MODELS, COVER_AI_WEIGHT_LABELS, DEFAULT_COVER_AI, type CoverAiCand, type CoverAiPick, type CoverAiSettings, type CoverAiStatus, type CoverAiWeights } from "../../../launch/src/contract";
 export { reelShareMessage, LIST_COVER_COLORS, SERIES_APPLY_GROUPS, THUMB_WIDTH_CHOICES, THUMB_AVATAR_WIDTH, ZONES, VIEW_SCOPES, VIEW_SCOPE_LABEL, PAYMENT_METHODS, KEYWORD_INFO, ACHIEVEMENT_TYPES, ACHIEVEMENT_CATEGORIES, ACH_VERBS, ACH_TIMES, ACH_UNITS, ACH_ICON_POOL, achTypeOf, achRecipeOf, achDefaultIcon, isImageIcon, textCoverLines, UNCATEGORIZED, FEATURES, applicantLabel, reviewerInviteMessage, REVIEW_ROLES, REVIEW_ROLE_LABEL, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, shareMessage, centerShareMessage, lessonShareLine, lessonShareMessage, shareTitleLine, shareSeries, shareTypeLead, shareDurationText, lessonShareMedia, lockerShareMedia, SHARE_TYPE_KEYS, SHARE_TYPE_RULES, DUTY_LABELS, HQ_UNIT, REVIEW_REASONS, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUP_INFO, SORT_GROUPS, STATS_ROLE_OPTIONS } from "../../../launch/src/contract";
-import { centralToken, loginPending, refresh as refreshCentral } from "./central";
+import { centralToken, hasCentralSession, loginPending, refresh as refreshCentral } from "./central";
 
 export type {
   MuxStats,
@@ -326,6 +326,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   if (res.status === 401 && central && !retried) {
     if (await refreshCentral()) return api<T>(method, path, body, true);
     if (loginPending()) throw identityBusy();
+    if (method === "GET" && !(await hasCentralSession())) return api<T>(method, path, body, true); // 登入真的失效了：公開內容照樣看得到
   }
   const data = (await res.json().catch(() => null)) as T | ApiError | null;
   if (!res.ok) {

@@ -62,8 +62,21 @@ function saveLastMember(m: Member | null) {
   AsyncStorage.setItem(MEMBER_KEY, JSON.stringify({ ...rest, rank: m.demo ? m.rank : null })).catch(() => undefined);
 }
 
-/** 取得目前登入的會員。連線失敗時重試一次；仍失敗回傳 "offline"（不可因此清除登入）。 */
+/**
+ * 取得目前登入的會員。連線失敗時重試一次；仍失敗回傳 "offline"（不可因此清除登入）。
+ * 伺服器說「未登入」、但這台裝置還留著會員中心的登入：先換一張新的短期憑證再問一次，不要讓使用者看起來被登出（2026-11-21）；
+ * 換不到、而登入沒有被會員中心明確拒絕，就當成連不上（杜杜龍 2026-12-12 永久指示）。
+ */
 async function fetchMember(): Promise<Member | null | "offline"> {
+  const m = await askMember();
+  if (m !== null || guestViewing() || (await loadToken()) || !(await hasCentralSession())) return m;
+  if (await refreshCentral()) {
+    const again = await askMember();
+    if (again !== null) return again;
+  }
+  return (await hasCentralSession()) ? "offline" : null;
+}
+async function askMember(): Promise<Member | null | "offline"> {
   for (let i = 0; i < 2; i++) {
     try {
       // fresh=1：每次開啟 App、重新整理、回到前景都向會員中心拿最新資料（獎銜剛審核通過時才會立刻更新）。
@@ -105,11 +118,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setReady(true);
         }
       }
-      let first = demo || hasCentral ? await fetchMember() : null;
-      // 保存的短期憑證被伺服器拒絕（伺服器回「未登入」而不是錯誤）：用長期憑證換一張新的再問一次，不要讓使用者看起來被登出（2026-11-21）。
-      if (hasCentral && first === null && (await refreshCentral())) first = await fetchMember();
-      // 換不到新憑證、但長期憑證還保留著（會員中心忙碌、剛部署更新，不是被拒絕）：當成連不上，先維持上次的會員畫面（杜杜龍 2026-12-12 永久指示）。
-      if (hasCentral && first === null && (await hasCentralSession())) first = "offline";
+      const first = demo || hasCentral ? await fetchMember() : null;
       // 只有伺服器明確回覆「未登入」才清除；連線失敗時保留登入，下次再試。
       if (demo && first === null) await saveToken(null);
       // 連不上伺服器（不是「未登入」）：先維持上次的會員畫面，不要讓人看起來被登出。

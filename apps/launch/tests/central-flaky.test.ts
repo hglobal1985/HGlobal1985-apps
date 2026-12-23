@@ -89,6 +89,14 @@ test("會員中心連續沒回答：畫面沿用 5 分鐘內問到的職務；�
   setCentralFetch(fetch);
 });
 
+test("會員中心說短期憑證無效（401）：請 App 換一張再來，不可以悄悄當成訪客", async () => {
+  central({});
+  const { call, order } = await setup();
+  setCentralFetch(async (url) => (String(url).endsWith("/oauth/jwks") ? Response.json({ keys: [jwk] }) : new Response("{}", { status: 401 })));
+  for (const r of [await call("GET", "/me", "m_boss"), await call("GET", "/courses", "m_boss"), await order("m_boss")]) assert.deepEqual([r.status, r.data.error?.code], [401, "unauthenticated"]);
+  setCentralFetch(fetch);
+});
+
 test("真的沒有權限的人照樣擋下；會改資料的請求失敗不會重送", async () => {
   const { st } = central({});
   const { order, db } = await setup();

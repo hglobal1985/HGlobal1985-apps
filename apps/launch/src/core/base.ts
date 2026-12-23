@@ -219,8 +219,8 @@ export async function loadSession(env: Env, req: Request, opts: SessionNeed = {}
     // 向會員中心的查詢同時送出（/me 還會順便預先查好 Amway 資料，後面直接用快取）。
     // 名稱頭像、Amway 預查只是顯示用：查詢本身出錯也不能讓整個請求失敗（2026-11-21）；權限（職務）不在這裡吞掉錯誤，避免管理員被誤判降級。
     const [known, superAdmin, ask, founder] = await Promise.all([profileKnown(sub, jwt).catch(() => undefined), isAdmin(sub, jwt, env.LEARN_ADMIN_SUBS), memberContext(sub, jwt, need), isFounder(db, sub), opts.warmAmway ? amwayMe(sub, jwt).catch(() => undefined) : undefined]);
-    // 會員中心明確說這張登入憑證無效（401）：當成沒帶憑證，App 收到「請先登入」會先換一張新的再送一次（換得到就照常，不會登出）。
-    if (ask.refused) return null;
+    // 會員中心明確說這張短期憑證無效（401）：App 收到會先換一張新的再送一次（換得到就照常，不會登出）；不可以悄悄當成訪客，會員會看到訪客的畫面。
+    if (ask.refused) fail(401, "unauthenticated", "請先登入");
     // 會員中心沒有回答：畫面沿用 5 分鐘內最近一次的職務（只放記憶體）；要看限定內容或要動手做事的，一律當作「還不知道」，
     // 沒有過關的回應會改成「請稍後再試」（api.ts），不可以當成沒有職務，也不可以拿記得的職務放行（串接指令 2026-12-23.1）。
     const mc = ask.unsure && need !== "show" ? { ...ask, roles: [], hglobal: false, center: null } : ask;
