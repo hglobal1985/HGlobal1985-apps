@@ -2,9 +2,10 @@
  * 逐字稿改錯字（杜杜龍 2026-12-18）：改過的句子請 AI 找出專有名詞錯字、納入詞庫；會員的建議要杜杜龍審核才生效。
  * 格式與檢查在 contract/tr-edits.ts；規則見 docs/rules/media-transcribe.md「改錯字自動進詞庫」。
  */
-import { callClaude, estimateTokens, loadSelection, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
+import { callClaude, estimateTokens, loadSelection } from "../ai-models.ts";
 import { changedWindow, cleanTrTerm, parseTrTerms, type TrEdit, type TrEditKind, type TrTerm } from "../contract/tr-edits.ts";
 import type { D1Database, Env } from "../d1.ts";
+import { runAi } from "./ai-gate.ts";
 import { fail, notify, notifyMerged } from "./base.ts";
 import { addGlossaryTerms, addMyGlossaryTerms } from "./glossary.ts";
 import { editTranscriptPart, transcriptOf } from "./locker-transcribe.ts";
@@ -35,16 +36,12 @@ export async function extractTerms(env: Env, db: D1Database, before: string, aft
       if (r.refused) return null;
       out = r.text;
     } else {
-      if (!env.AI) return null;
-      const est = await reserveAi(db, model, { inputTokens: estimateTokens(TERMS_SYSTEM + user) + 100, outputTokens: 300 });
-      try {
-        const res = (await env.AI.run(model as never, { messages: [{ role: "system", content: TERMS_SYSTEM }, { role: "user", content: user }], max_tokens: 600, temperature: 0 } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
-        out = typeof res?.response === "string" ? res.response : res?.response ? JSON.stringify(res.response) : (res?.choices?.[0]?.message?.content ?? "");
-      } catch (e) {
-        if (/3036|daily free allocation/i.test(String((e as Error)?.message ?? e))) await markExhausted(db);
-        else await refundAi(db, est);
-        return null;
-      }
+      const res = await runAi<{ response?: unknown; choices?: { message?: { content?: string } }[] }>(env, db, {
+        model,
+        input: { messages: [{ role: "system", content: TERMS_SYSTEM }, { role: "user", content: user }], max_tokens: 600, temperature: 0 },
+        work: { inputTokens: estimateTokens(TERMS_SYSTEM + user) + 100, outputTokens: 600 },
+      });
+      out = typeof res?.response === "string" ? res.response : res?.response ? JSON.stringify(res.response) : (res?.choices?.[0]?.message?.content ?? "");
     }
   } catch {
     return null;

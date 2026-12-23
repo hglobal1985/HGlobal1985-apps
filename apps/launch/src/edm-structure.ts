@@ -5,7 +5,8 @@
  */
 import type { D1Database, Env } from "./d1.ts";
 import { loadSearchSettings } from "./search-settings.ts";
-import { AiStopped, callClaude, estimateTokens, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, estimateTokens, loadSelection } from "./ai-models.ts";
+import { runAi } from "./core/ai-gate.ts";
 
 export type FieldDef = { name: string; hint: string };
 export const OTHER = "其他內容";
@@ -117,19 +118,12 @@ async function runText(env: Env, db: D1Database, model: string, system: string, 
   const maxTokens = st.edmTextMaxTokens as number;
   if (model.startsWith("claude-")) return (await callClaude(env, db, model, { system, prompt: user, maxTokens })).text;
   if (!env.AI) throw new Error("沒有綁定 Workers AI");
-  const est = await reserveAi(db, model, { inputTokens: estimateTokens(system + user) + 100, outputTokens: 800 });
-  try {
-    const res = (await env.AI.run(model as never, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxTokens, temperature: st.edmTextTemperature as number } as never)) as { response?: string; choices?: { message?: { content?: string } }[] };
-    return res?.response ?? res?.choices?.[0]?.message?.content ?? "";
-  } catch (e) {
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    throw e;
-  }
+  const res = await runAi<{ response?: string; choices?: { message?: { content?: string } }[] }>(env, db, {
+    model,
+    input: { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxTokens, temperature: st.edmTextTemperature as number },
+    work: { inputTokens: estimateTokens(system + user) + 100, outputTokens: maxTokens },
+  });
+  return res?.response ?? res?.choices?.[0]?.message?.content ?? "";
 }
 
 /** 整理一張 EDM 的辨識文字；成功寫入 ocr_fields。額度用完（AiStopped）往外丟，之後再試。 */

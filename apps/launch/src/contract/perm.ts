@@ -83,7 +83,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/locker-settings", title: "Line儲存櫃設定", kind: "open", base: [], api: [], config: ["app.lockerImgFormat", "app.lockerImgQuality", "app.lockerImgMaxSide", "app.lockerVideoMaxHeight", "app.lockerVideoKbps", "app.lockerVideoFps", "app.lockerFileMaxMb"] },
   { route: "admin/locker-quota", title: "儲存櫃資格與容量", kind: "open", base: [], api: [], config: ["app.lockerMinRank", "app.lockerTiers"] },
   { route: "admin/transcribe-quota", title: "AI 逐字稿額度", kind: "open", base: [], api: ["/admin/transcribe*"], config: ["app.transcribeTiers", "app.transcribeYearMin", "app.transcribePolish"] },
-  { route: "admin/media-tr", title: "逐字稿批次", kind: "open", base: [], api: ["/admin/media-tr*"] },
+  { route: "admin/media-tr", title: "逐字稿批次", kind: "open", base: [], api: ["/admin/media-tr*"], shared: ["GET /admin/ai-quota"] }, // 每日上限小區塊只能看；改上限與「需付費」只有超級管理員本人
   { route: "admin/glossary", title: "逐字稿詞庫", kind: "open", base: [], api: ["/admin/glossary*"] },
   { route: "admin/tr-edits", title: "逐字稿改錯字審核", kind: "open", base: [], api: ["/admin/tr-edits*"] },
   { route: "admin/chat-secretary", title: "聊天秘書", kind: "open", base: [], api: ["/admin/chat-secretary*"] },
@@ -133,7 +133,7 @@ export const PERM_PAGES: PermPage[] = [
   // AI 與搜尋
   { route: "admin/name-rules", title: "人名關聯規則", kind: "open", base: [], api: ["/admin/name-aliases"] },
   { route: "admin/search-settings", title: "搜尋與 AI 設定", kind: "open", base: [], api: ["/admin/search-settings*", "/admin/search-synonyms"] },
-  { route: "admin/ai-models", title: "AI 中心", kind: "open", base: [], api: ["/admin/ai-models*"] },
+  { route: "admin/ai-models", title: "AI 中心", kind: "open", base: [], api: ["/admin/ai-models*"], shared: ["GET /admin/ai-quota"] },
   { route: "admin/ai-text", title: "AI 辨識與整理", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },
   // 匯入同步
   { route: "admin/youtube-syncs", title: "同步影片清單", kind: "open", base: [], api: ["/admin/youtube-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },

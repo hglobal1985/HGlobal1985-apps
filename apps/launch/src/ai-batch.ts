@@ -4,7 +4,8 @@
  * 順序：中心 EDM 文字辨識 ＞ 相簿照片文字 OCR ＞ 相簿場景辨識（額度不夠時前面的優先）。參數都在「設定 › 搜尋與 AI 設定 › AI 辨識排程」。
  */
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped } from "./ai-models.ts";
+import { AiStopped, isClaudeModel, loadSelection } from "./ai-models.ts";
+import { aiRoom } from "./core/ai-gate.ts";
 import { edmOcrIds, ocrEdmImage } from "./edm-vision.ts";
 import { structurePending } from "./edm-structure.ts";
 import { photoOcrIds, ocrPhoto } from "./photo-ocr.ts";
@@ -24,6 +25,8 @@ const JOBS: Job[] = [
 
 export async function runAiBatch(env: Env, db: D1Database, opts: { budgetSec?: number } = {}): Promise<{ done: number; stopped: boolean }> {
   if (!env.AI) return { done: 0, stopped: false };
+  // 今天的額度用完了：連照片都不用讀，明天早上 8 點後的排程會接著做
+  if (!isClaudeModel((await loadSelection(db)).edm_vision ?? "") && !(await aiRoom(env, db))) return { done: 0, stopped: true };
   const st = await loadSearchSettings(db);
   const size = Math.max(1, Number(st.aiBatchSize ?? 12));
   const conc = Math.max(1, Number(st.aiConcurrency ?? 4));

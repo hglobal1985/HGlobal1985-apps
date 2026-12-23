@@ -3,13 +3,13 @@
  *
  * 設計重點
  * - 一次只轉「一段」（每次呼叫處理第 N 段），由前端依序呼叫；中途額度用完就停，隔天（台灣 08:00 後）可從斷掉的那段接著做。
- * - 每一段送出前都先經過 reserveAi（每日免費額度閘門）；失敗會把預扣還回去，Cloudflare 回報額度用完時當天直接停。
+ * - 每一段都走 core/ai-speech.ts 的 hear：轉過一樣的內容直接用原本的結果；沒轉過的先預扣每日用量（core/ai-gate.ts），扣不到就停。
  * - Worker 無法解碼影音，所以只能「依檔案位元組」切段：單段 ≤ 4MB 的整個檔案直接送；較大的檔案只支援 MP3（依 MP3 影格邊界切），
  *   其他格式（M4A 等）過大時請杜杜龍改傳 MP3。Mux／YouTube 的章節目前不支援（Worker 取不到純音訊）。
  */
-import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, loadSelection } from "./ai-models.ts";
 import type { D1Database, Env, R2Bucket } from "./d1.ts";
-import { dropWhisperHallucinations, whisperGuardOpts } from "./contract/transcribe.ts";
+import { hear, mostMinutes, speechItem } from "./core/ai-speech.ts";
 
 export const SINGLE_MAX = 4 * 1024 * 1024; // 整檔直送的上限
 export const PART_BYTES = 3 * 1024 * 1024; // MP3 每段約 3MB（128kbps 約 3 分鐘）
@@ -103,7 +103,7 @@ export async function transcribeNext(env: Env, db: D1Database, lessonId: string,
   const sel = await loadSelection(db);
   const model = sel.transcribe ?? "@cf/openai/whisper-large-v3-turbo";
 
-  if (opts.restart) await db.batch([db.prepare("DELETE FROM lesson_transcript_parts WHERE lesson_id = ?").bind(lessonId), db.prepare("DELETE FROM lesson_transcripts WHERE lesson_id = ?").bind(lessonId)]);
+  if (opts.restart) await db.batch([db.prepare("DELETE FROM ai_tries WHERE item >= ?1 AND item < ?2").bind(speechItem("lesson", lessonId), `${speechItem("lesson", lessonId)}\uffff`), db.prepare("DELETE FROM lesson_transcript_parts WHERE lesson_id = ?").bind(lessonId), db.prepare("DELETE FROM lesson_transcripts WHERE lesson_id = ?").bind(lessonId)]);
   await db.prepare("INSERT INTO lesson_transcripts (lesson_id, parts_total, model) VALUES (?, ?, ?) ON CONFLICT(lesson_id) DO UPDATE SET parts_total = excluded.parts_total").bind(lessonId, plan.total, model).run();
   const done = await db.prepare("SELECT part FROM lesson_transcript_parts WHERE lesson_id = ?").bind(lessonId).all<{ part: number }>();
   const have = new Set((done.results ?? []).map((r) => r.part));
@@ -113,20 +113,15 @@ export async function transcribeNext(env: Env, db: D1Database, lessonId: string,
 
   const range = await partRange(bucket, lesson.media_ref, head.size, plan, next);
   const minutes = Math.max(0.1, range.length / plan.bytesPerMinute);
-  const est = await reserveAi(db, model, { minutes }, opts.now); // 超過今日額度會丟 AiStopped（隔天自動恢復，接著做）
+  const obj = await bucket.get(lesson.media_ref, plan.total === 1 ? undefined : { range });
+  if (!obj) throw new TranscribeError("audio_missing", "找不到音檔");
+  const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
   let text = "";
   try {
-    const obj = await bucket.get(lesson.media_ref, plan.total === 1 ? undefined : { range });
-    if (!obj) throw new TranscribeError("audio_missing", "找不到音檔");
-    const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
-    const out = dropWhisperHallucinations((await env.AI.run(model, { audio: toBase64(bytes), language: "zh", ...whisperGuardOpts(model) } as never)) as { text?: string }); // 減少幻覺文字（杜杜龍 2026-12-20）
-    text = (out?.text ?? "").trim();
+    text = (await hear(env, db, { model, bytes, minutes: await mostMinutes(bytes, minutes), place: { kind: "lesson", ref: lessonId, part: next }, now: opts.now })).text;
   } catch (e) {
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) await markExhausted(db, opts.now);
-    else await refundAi(db, est, opts.now);
-    if (e instanceof TranscribeError) throw e;
-    throw new TranscribeError("ai_failed", /3036|daily free allocation/i.test(msg) ? "今天的 AI 免費額度已用完，明天早上 8:00（台灣時間）後可接著繼續" : `逐字稿失敗：${msg.slice(0, 200)}`);
+    if (e instanceof AiStopped) throw e; // 額度用完：隔天自動恢復，再按一次就從這一段接著做
+    throw new TranscribeError("ai_failed", `逐字稿失敗：${String((e as Error)?.message ?? e).slice(0, 200)}`);
   }
   await db.batch([
     db.prepare("INSERT OR REPLACE INTO lesson_transcript_parts (lesson_id, part, text, minutes) VALUES (?, ?, ?, ?)").bind(lessonId, next, text, minutes),

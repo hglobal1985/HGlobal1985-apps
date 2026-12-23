@@ -1,11 +1,12 @@
 import { aiResponseText, prepareVisionImage } from "./ai-image.ts";
 /**
  * EDM 圖片辨識（杜杜龍 2026-11-23）：用 Workers AI 的視覺模型（設定 → AI 模型 →「EDM 圖片辨識」選用）讀出海報上的文字與活動日期，
- * 存在 cover_media 的 ocr_text／event_date，用於搜尋與 EDM 依活動日期排序。額度走 reserveAi（和其他 AI 工作共用每日免費額度）。
+ * 存在 cover_media 的 ocr_text／event_date，用於搜尋與 EDM 依活動日期排序。額度走 core/ai-gate.ts 的 runAi（全站共用每日用量上限）。
  */
 import { loadSearchSettings } from "./search-settings.ts";
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped, callClaude, isClaudeModel, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, estimateTokens, isClaudeModel, loadSelection } from "./ai-models.ts";
+import { runAi, VISION_IMAGE_TOKENS } from "./core/ai-gate.ts";
 import { cleanOcrText, structureEdm, structurePending } from "./edm-structure.ts";
 
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -66,32 +67,22 @@ export type VisionAsk = { status: "ok"; text: string } | { status: "failed" } | 
  * 把一張圖＋一段提示交給目前選用的視覺模型（設定 › AI 模型「EDM 圖片辨識」；Claude 或 Cloudflare 都走這裡），回模型的原始文字。
  * 海報辨識（readPoster）與浮水印日期（locker-stamp.ts）共用；額度用完或帳號不能用所選模型丟 AiStopped（呼叫端要把狀態退回排隊）。
  */
-export async function askVision(env: Env, db: D1Database, model: string, o: { prompt: string; bytes: Uint8Array; type: string; maxTokens: number; inputTokens: number; outputTokens: number }): Promise<VisionAsk> {
+export async function askVision(env: Env, db: D1Database, model: string, o: { prompt: string; bytes: Uint8Array; type: string; maxTokens: number }): Promise<VisionAsk> {
   if (!env.AI) return { status: "retry" };
-  const est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: o.inputTokens, outputTokens: o.outputTokens }); // 額度用完會丟 AiStopped（呼叫端接住，之後再試）
   try {
     if (isClaudeModel(model)) {
       // Claude 模式：同一段提示＋圖片交給 Claude（額度用完 callClaude 會自動切回 Cloudflare 並丟 AiStopped）
       return { status: "ok", text: (await callClaude(env, db, model, { prompt: o.prompt, maxTokens: o.maxTokens, images: [{ bytes: o.bytes, type: o.type }] })).text };
     }
     const dataUri = `data:${o.type};base64,${toBase64(o.bytes)}`;
-    const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: o.prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: o.maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+    const res = await runAi<Parameters<typeof aiResponseText>[0]>(env, db, {
+      model,
+      input: { messages: [{ role: "user", content: [{ type: "text", text: o.prompt }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: o.maxTokens },
+      work: { inputTokens: estimateTokens(o.prompt) + VISION_IMAGE_TOKENS, outputTokens: o.maxTokens },
+    });
     return { status: "ok", text: aiResponseText(res) };
   } catch (e) {
-    if (e instanceof AiStopped) throw e;
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
-    if (/5018|not allowed to access/i.test(msg)) throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
-    if (/5016|agree|license/i.test(msg)) {
-      // Llama 3.2 Vision 第一次使用要先同意 Meta 授權（送一次 "agree"），之後會自動重試。
-      await env.AI.run(model as never, { prompt: "agree" } as never).catch(() => undefined);
-      return { status: "retry" };
-    }
+    if (e instanceof AiStopped) throw e; // 額度用完、讀不到額度、模型不能用：呼叫端把狀態退回排隊，之後再試
     return { status: "failed" };
   }
 }
@@ -113,7 +104,7 @@ export async function readPoster(env: Env, db: D1Database, r2Key: string, upload
   // 注意：不可把「今天日期」放進提示——模型會把它當成海報內容寫進辨識文字（杜杜龍 2026-11-24 回報）。日期由程式從文字推（inferDate）。
   const prompt = `你是文字辨識（OCR）工具。請把這張活動海報（EDM）上「看得到的文字」逐字抄寫出來（中文為主），依畫面由上到下、由左到右，換行用 \\n。嚴格規定：只能寫圖片上實際出現的文字；不可以寫任何你自己的話、說明、開場白、判斷或猜測；不要使用 Markdown 符號（例如 ** ###）。event_date 只有在海報上明確寫出完整日期時才填（YYYY-MM-DD），沒寫就填 null，不可猜。只回傳 JSON，不要其他說明：{"text":"圖片上的全部文字","event_date":"YYYY-MM-DD 或 null"}`;
   const maxTokens = (await loadSearchSettings(db)).edmVisionMaxTokens as number;
-  const r = await askVision(env, db, model, { prompt, bytes, type, maxTokens, inputTokens: 2500, outputTokens: 500 });
+  const r = await askVision(env, db, model, { prompt, bytes, type, maxTokens });
   if (r.status !== "ok") return r.status === "retry" ? { status: "retry" } : { status: "failed", model };
   const out = r.text;
   try {

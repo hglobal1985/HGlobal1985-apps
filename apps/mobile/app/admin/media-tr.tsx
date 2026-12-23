@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { api, GJ_NO_TR, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
+import { AiQuotaCard, PAY_LABEL, PaySheet } from "@/features/admin/ai-quota";
 import { canUseSuperPage } from "@/features/perm/access";
+import { usePoll } from "@/lib/poll";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -14,11 +16,10 @@ import { ReviewDiff, ReviewPanel, type ReviewTab } from "@/features/transcribe/r
 type Group = "series" | "center" | "course";
 type Row = { key: string; scope: Group; name: string; sub: string; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; courses: MediaTrCourse[] };
 
-const STATUS: Record<string, string> = { none: "還沒做", queued: "排隊中", preparing: "準備聲音", working: "轉文字中", done: "已完成", paused: "額度用完，等明天", failed: "失敗", stopped: "已停止" };
+const STATUS: Record<string, string> = { none: "還沒做", queued: "排隊中", preparing: "準備聲音", working: "轉文字中", done: "已完成", paused: "等明天的額度", failed: "失敗", stopped: "已停止" };
 const LIST_GROUPS = [{ key: "all", label: "全部" }, { key: "done", label: "已完成" }, { key: "doing", label: "進行中" }, { key: "none", label: "還沒做" }, { key: "bad", label: "異常" }, { key: "nocc", label: "沒有字幕" }];
 const KIND: Record<string, string> = { audio: "聲音檔", mux: "影片", youtube: "YouTube" };
 const minText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} 小時 ${Math.round(m % 60)} 分` : `${Math.round(m)} 分鐘`);
-const usdText = (n: number) => `約 ${n < 0.1 ? n.toFixed(3) : n.toFixed(2)} 美元（約台幣 ${Math.max(1, Math.round(n * 32))} 元）`;
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00`;
 
 /** 百分比橫條。 */
@@ -45,7 +46,8 @@ function Mini({ label, icon, onPress, disabled, danger }: { label: string; icon:
 }
 
 /** 一個聲音來源（一個聲音檔／一支影片）的狀況列。 */
-function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" | "redo" | "delete" | "start" | "stop", s: MediaTrSource) => void }) {
+type Act = "bump" | "text" | "redo" | "delete" | "start" | "stop" | "pay";
+function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: Act, s: MediaTrSource) => void }) {
   const { c } = useTheme();
   const busy = s.status === "queued" || s.status === "preparing" || s.status === "working" || s.status === "paused";
   const has = s.partsDone > 0;
@@ -65,6 +67,7 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
         {s.status === "none" || s.status === "stopped" || s.status === "failed" ? <Mini label={s.status === "failed" ? "重試" : "開始"} icon="play-outline" onPress={() => onDo("start", s)} /> : null}
         {busy ? <Mini label="優先做" icon="arrow-up-outline" disabled={s.status === "working" || s.status === "preparing"} onPress={() => onDo("bump", s)} /> : null}
         {busy ? <Mini label="停止" icon="stop-outline" onPress={() => onDo("stop", s)} /> : null}
+        {s.status === "paused" ? <Mini label={PAY_LABEL} icon="cash-outline" onPress={() => onDo("pay", s)} /> : null}
         <Mini label="看逐字稿" icon="document-text-outline" disabled={!has} onPress={() => onDo("text", s)} />
         {s.status === "done" ? <Mini label="重做" icon="refresh-outline" onPress={() => onDo("redo", s)} /> : null}
         {has ? <Mini label="刪除" icon="trash-outline" danger onPress={() => onDo("delete", s)} /> : null}
@@ -73,37 +76,32 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
   );
 }
 
-/** 停在一半的原因與怎麼加快：付費上限用完、還是只有免費額度用完，要做的事不一樣（杜杜龍 2026-12-23 問「我沒有設定什麼五美元」）。 */
-function pausedText(n: number, s: MediaTrOverview["settings"], paidUsd: number): string {
-  const later = "明天早上 8 點（台灣時間）會用每天的免費額度自動接著做，不會重頭來。";
-  if (s.paid && paidUsd >= s.monthlyUsd - 0.01) return `Cloudflare 轉文字這個月的付費上限（${s.monthlyUsd} 美元）用完了，還有 ${n} 個沒做完。這是月租費以外另外付的錢（聽聲音打成字），和 Claude 的額度分開算。${later}想快一點做完，可以到上面的「批次設定」調高「轉文字每月最多花多少」。`;
-  if (s.paid) return `今天的 AI 額度用完了，有 ${n} 個停在一半。${later}`;
-  return `今天分給逐字稿的免費額度用完了，有 ${n} 個停在一半。${later}想要今天就做完，可以到上面的「批次設定」打開「允許超過免費額度」。`;
-}
-
 /**
  * 設定 › 逐字稿批次（只有超級管理員，杜杜龍 2026-12-17）：把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿。
- * 上面看正在執行的進度（每 3 秒自動更新）；中間選系列／中心／課程開始做，看得出哪些做完、哪些還沒；花費與速度的設定在「YouTube 取得聲音」頁（杜杜龍 2026-12-17 指定搬過去）。
+ * 最上面是「AI 每日用量上限」；接著看正在執行的進度（每 15 秒自動更新，切到別的地方就停）；中間選系列／中心／課程開始做，看得出哪些做完、哪些還沒；其他設定在「批次設定」分頁。
  * 全部在伺服器背景執行，按了就可以離開這一頁。規則見 docs/rules/media-transcribe.md。
  */
 export default function MediaTrScreen() {
   const { member } = useSession();
   const { c } = useTheme();
-  const ov = useApi<MediaTrOverview>("/admin/media-tr");
+  const full = useApi<MediaTrOverview>("/admin/media-tr");
   const cs = useApi<{ courses: MediaTrCourse[] }>("/admin/media-tr/courses");
-  const o = ov.data;
+  // 自動更新只問「正在做的」（live＝1），不重算全站總計；全站總計和課程統計只有「做完的支數變了」才重新讀（杜杜龍 2026-12-24：不可以整個表重複讀）
+  const [live, setLive] = useState<MediaTrOverview | null>(null);
+  useEffect(() => setLive(null), [full.data]);
+  const o = live && full.data ? { ...live, site: live.site ?? full.data.site, review: live.review ?? full.data.review } : full.data;
   const activeCount = o ? o.active.length : 0;
-  // 有東西在做：每 3 秒看一次；沒有：15 秒
+  const doneSeen = useRef<number | null>(null);
   useEffect(() => {
-    const t = setInterval(() => ov.reload(), activeCount ? 3000 : 15000);
-    return () => clearInterval(t);
-  }, [activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 課程統計跟著慢慢更新（有在做才更新）
-  useEffect(() => {
-    if (!activeCount) return;
-    const t = setInterval(() => cs.reload(), 12000);
-    return () => clearInterval(t);
-  }, [activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
+    doneSeen.current = full.data?.counts.done ?? null;
+  }, [full.data]);
+  usePoll(() => {
+    api<MediaTrOverview>("GET", "/admin/media-tr?live=1").then((r) => {
+      setLive(r);
+      if (doneSeen.current !== null && (r.counts.done ?? 0) !== doneSeen.current) (full.reload(), cs.reload());
+      if (openCourse) src.reload();
+    }, () => undefined);
+  }, !!full.data);
 
   const [msg, setMsg] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const fail = (e: unknown) => setMsg({ tone: "danger", text: (e as Error).message });
@@ -113,11 +111,7 @@ export default function MediaTrScreen() {
   const [open, setOpen] = useState<string | null>(null);
   const [openCourse, setOpenCourse] = useState<string | null>(null);
   const src = useApi<{ sources: MediaTrSource[] }>(openCourse ? `/admin/media-tr/courses/${openCourse}` : null);
-  useEffect(() => {
-    if (!openCourse || !activeCount) return;
-    const t = setInterval(() => src.reload(), 5000);
-    return () => clearInterval(t);
-  }, [openCourse, activeCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [pay, setPay] = useState<string | null>(null);
   const [text, setText] = useState<MediaTrText | null>(null);
   const [rvTab, setRvTab] = useState<ReviewTab>("fixed");
   const loadText = async (id: string) => {
@@ -162,7 +156,7 @@ export default function MediaTrScreen() {
       .slice(0, 80);
   }, [cs.data, group, q]);
 
-  const reloadAll = () => (ov.reload(), cs.reload(), src.reload(), list.reload());
+  const reloadAll = () => (full.reload(), cs.reload(), src.reload(), list.reload());
   const run = async (fn: () => Promise<unknown>, okText?: (r: unknown) => string) => {
     setMsg(null);
     try {
@@ -182,7 +176,8 @@ export default function MediaTrScreen() {
   // 整組全部優先轉（杜杜龍 2026-12-21）：還沒做的排進去，並且插到最前面先做。
   const startFirst = (r: Row) => run(() => api("POST", "/admin/media-tr/start", { scope: r.scope, id: r.key, prio: true }), () => "已排到最前面，會先轉這裡的");
   const stop = (r: Row) => run(() => api("POST", "/admin/media-tr/stop", { scope: r.scope, id: r.key }), () => "已停止還沒做完的");
-  const onDo = async (act: "bump" | "text" | "redo" | "delete" | "start" | "stop", s: MediaTrSource) => {
+  const onDo = async (act: Act, s: MediaTrSource) => {
+    if (act === "pay") return setPay(s.src);
     if (act === "text") return run(async () => setRvTab((await loadText(s.src)).review?.raw ? "raw" : "fixed"));
     if (act === "bump") return run(() => api("POST", "/admin/media-tr/bump", { src: s.src }), () => "已排到最前面");
     if (act === "start") return run(() => api("POST", "/admin/media-tr/start", { scope: "src", id: s.src }), startMsg);
@@ -193,9 +188,10 @@ export default function MediaTrScreen() {
   };
 
   if (!canUseSuperPage(member, "admin/media-tr")) return <Screen header={false}><EmptyState icon="lock-closed-outline" title="只有超級管理員可以查看" /></Screen>;
-  const sitePct = o && o.site.total ? (o.site.done / o.site.total) * 100 : 0;
-  const leftMin = o ? Math.max(0, o.site.minutes - o.site.doneMinutes) : 0;
-  const freeMinPerDay = o ? Math.floor((o.today.freeShareCap / Math.max(1, o.today.freeCap)) * (o.today.freeCap / 46.63)) : 0;
+  const site = o?.site ?? null;
+  const sitePct = site?.total ? (site.done / site.total) * 100 : 0;
+  const leftMin = site ? Math.max(0, site.minutes - site.doneMinutes) : 0;
+  const freeMinPerDay = o ? Math.floor(o.today.freeShareCap / 46.63) : 0;
   const paused = o?.counts.paused ?? 0;
 
   return (
@@ -203,22 +199,21 @@ export default function MediaTrScreen() {
       {msg ? <NoticeBox tone={msg.tone} text={msg.text} /> : null}
       <NoticeBox text="這是做什麼的：把課程裡的聲音檔、影片、YouTube 影片，一個一個交給 AI 聽，轉成文字（逐字稿）。全部在伺服器背景做，按了「開始」就可以離開這一頁，回來再看進度。同一個聲音檔或同一支影片被好幾個章節共用時，只會轉一次。" />
 
+      <AiQuotaCard onChanged={reloadAll} />
+
       <Section title="正在執行">
         <Card>
-          {!o ? (
+          {!o || !site ? (
             <AppText tone="muted">讀取中…</AppText>
           ) : (
             <View style={{ gap: space.sm }}>
-              <AppText style={{ fontWeight: "700" }}>全站進度：已完成 {o.site.done}／{o.site.total} 個（{Math.round(sitePct)}%）</AppText>
+              <AppText style={{ fontWeight: "700" }}>全站進度：已完成 {site.done}／{site.total} 個（{Math.round(sitePct)}%）</AppText>
               <Bar pct={sitePct} tone="success" />
-              <AppText variant="caption" tone="muted">已轉 {minText(o.site.doneMinutes)}，還剩大約 {minText(leftMin)}。排隊 {o.counts.queued ?? 0}・進行中 {(o.counts.preparing ?? 0) + (o.counts.working ?? 0)}・等明天 {paused}・失敗 {o.counts.failed ?? 0}</AppText>
+              <AppText variant="caption" tone="muted">已轉 {minText(site.doneMinutes)}，還剩大約 {minText(leftMin)}。排隊 {o.counts.queued ?? 0}・進行中 {(o.counts.preparing ?? 0) + (o.counts.working ?? 0)}・等明天 {paused}・失敗 {o.counts.failed ?? 0}</AppText>
               {o.skippedGj ? <AppText variant="caption" tone="muted">{GJ_NO_TR}：{o.skippedGj} 支（不算在上面的進度裡）。</AppText> : null}
               <View style={{ height: 1, backgroundColor: c.border }} />
-              <AppText variant="caption" tone="muted">
-                今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。本月付費 {o.month.paidUsd.toFixed(2)} 美元。
-              </AppText>
+              <AppText variant="caption" tone="muted">今天已轉 {minText(o.today.minutes)}。</AppText>
               {!o.settings.running ? <NoticeBox tone="warning" text="目前是「全部暫停」，排隊的都停在原地。按下面的「繼續執行」就會接著做。" /> : null}
-              {o.settings.running && paused ? <NoticeBox tone="warning" text={pausedText(paused, o.settings, o.month.paidUsd)} /> : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Mini label={o.settings.running ? "全部暫停" : "繼續執行"} icon={o.settings.running ? "pause-outline" : "play-outline"} onPress={() => run(() => api("PUT", "/admin/media-tr/settings", { ...o.settings, running: !o.settings.running }), () => (o.settings.running ? "已全部暫停" : "已繼續執行"))} />
                 <Mini label="馬上再試" icon="refresh-outline" disabled={!paused} onPress={() => run(() => api("POST", "/admin/media-tr/resume"), () => "已叫回來再試一次")} />
@@ -229,7 +224,7 @@ export default function MediaTrScreen() {
         </Card>
         {o?.active.length ? (
           <Card>
-            <AppText style={{ fontWeight: "700" }}>正在做與排隊中（每 3 秒自動更新）</AppText>
+            <AppText style={{ fontWeight: "700" }}>正在做與排隊中（每 15 秒自動更新）</AppText>
             {o.active.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
           </Card>
         ) : o ? (
@@ -268,7 +263,7 @@ export default function MediaTrScreen() {
                 <Mini label="全部優先轉" icon="flash-outline" disabled={!real(r) || !r.total || r.done >= r.total} onPress={() => startFirst(r)} />
                 <Mini label="停止" icon="stop-outline" disabled={!real(r) || !r.active} onPress={() => stop(r)} />
               </View>
-              {!r.total ? <AppText variant="caption" tone="muted">這裡沒有可以轉文字的聲音或影片。</AppText> : !real(r) ? <AppText variant="caption" tone="muted">這一組請改到「課程」分頁一堂一堂開始。</AppText> : allDone ? <AppText variant="caption" tone="muted">全部做完了。要重做某一個，展開後按「重做」。</AppText> : left <= 0 ? <AppText variant="caption" tone="muted">剩下的都已經在排隊或進行中。</AppText> : <AppText variant="caption" tone="muted">還沒做的 {left} 個，大約 {minText(Math.max(0, r.minutes - r.doneMinutes))}；{o ? `全部付費做 ${usdText(Math.max(0, r.minutes - r.doneMinutes) * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(Math.max(0, r.minutes - r.doneMinutes) / Math.max(1, freeMinPerDay)))} 天` : ""}。</AppText>}
+              {!r.total ? <AppText variant="caption" tone="muted">這裡沒有可以轉文字的聲音或影片。</AppText> : !real(r) ? <AppText variant="caption" tone="muted">這一組請改到「課程」分頁一堂一堂開始。</AppText> : allDone ? <AppText variant="caption" tone="muted">全部做完了。要重做某一個，展開後按「重做」。</AppText> : left <= 0 ? <AppText variant="caption" tone="muted">剩下的都已經在排隊或進行中。</AppText> : <AppText variant="caption" tone="muted">還沒做的 {left} 個，大約 {minText(Math.max(0, r.minutes - r.doneMinutes))}；{o ? `用每天的免費額度大約 ${Math.max(1, Math.ceil(Math.max(0, r.minutes - r.doneMinutes) / Math.max(1, freeMinPerDay)))} 天做完，不用錢` : ""}。</AppText>}
               {isOpen && r.scope !== "course" ? (
                 <View style={{ marginTop: space.sm }}>
                   {r.courses.map((x) => (
@@ -292,7 +287,7 @@ export default function MediaTrScreen() {
         })}
         <Card>
           <AppText style={{ fontWeight: "700" }}>全站全部開始</AppText>
-          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去{o ? `（還剩大約 ${minText(leftMin)}；全部付費做 ${usdText(leftMin * o.usdPerMinute)}，只用免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「YouTube 聲音」分頁裡指定的支數。</AppText>
+          <AppText variant="caption" tone="muted">把全站還沒做的全部排進去，不會自動花錢{o ? `（還剩大約 ${minText(leftMin)}，用每天的免費額度大約 ${Math.max(1, Math.ceil(leftMin / Math.max(1, freeMinPerDay)))} 天做完）` : ""}。YouTube 影片還要另外用到外部服務的額度，每天最多做「YouTube 聲音」分頁裡指定的支數。</AppText>
           <Button label="全站還沒做的全部開始" icon="play-outline" variant="secondary" onPress={() => run(() => api("POST", "/admin/media-tr/start", { scope: "all" }), startMsg)} />
         </Card>
       </Section>
@@ -329,6 +324,7 @@ export default function MediaTrScreen() {
       </Section>
 
 
+      {pay ? <PaySheet srcs={[pay]} onClose={() => setPay(null)} onDone={() => (setPay(null), reloadAll())} /> : null}
       {text ? (
         <BottomSheet onClose={() => setText(null)}>
           <View style={{ gap: space.sm, paddingBottom: space.sm }}>

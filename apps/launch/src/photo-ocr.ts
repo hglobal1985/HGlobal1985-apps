@@ -3,10 +3,11 @@ import { aiResponseText, prepareVisionImage } from "./ai-image.ts";
  * 相簿照片文字辨識 OCR（杜杜龍 2026-11-25）：讀出照片裡看得到的文字（招牌、白板、產品包裝、投影片…），存到 cover_media.ocr_text，
  * 和「場景標籤」一起用於相簿搜尋（BlockAlbum／中心 EDM 共用的 AlbumSearch 模組）與全站場景搜尋。
  * 只處理區塊照片（中心 EDM 走 edm-vision.ts 的海報辨識；封面不辨識）。用 Workers AI 視覺模型（設定 → AI 模型 →「相簿照片文字辨識」），
- * 額度走 reserveAi（和其他 AI 共用每日免費額度）。「設定 → 搜尋與 AI 設定」可開關（photoOcrEnabled）與調最大輸出長度（photoOcrMaxTokens）。
+ * 額度走 core/ai-gate.ts 的 runAi（全站共用每日用量上限）。「設定 → 搜尋與 AI 設定」可開關（photoOcrEnabled）與調最大輸出長度（photoOcrMaxTokens）。
  */
 import type { D1Database, Env } from "./d1.ts";
-import { AiStopped, callClaude, isClaudeModel, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, callClaude, estimateTokens, isClaudeModel, loadSelection } from "./ai-models.ts";
+import { runAi, VISION_IMAGE_TOKENS } from "./core/ai-gate.ts";
 import { cleanOcrText } from "./edm-structure.ts";
 import { loadSearchSettings } from "./search-settings.ts";
 
@@ -29,31 +30,21 @@ const OCR_PROMPT = "你是文字辨識（OCR）工具。請把這張照片裡「
  */
 export async function ocrBytes(env: Env, db: D1Database, model: string, bytes: Uint8Array, type: string, maxTokens: number): Promise<OcrResult> {
   if (!env.AI) return { status: "retry" };
-  let est = 0;
-  est = isClaudeModel(model) ? 0 : await reserveAi(db, model, { inputTokens: 2500, outputTokens: 400 });
   let out = "";
   try {
     if (isClaudeModel(model)) {
       out = (await callClaude(env, db, model, { prompt: OCR_PROMPT, maxTokens, images: [{ bytes, type }] })).text;
     } else {
       const dataUri = `data:${type};base64,${toBase64(bytes)}`;
-      const res = (await env.AI.run(model as never, { messages: [{ role: "user", content: [{ type: "text", text: OCR_PROMPT }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens } as never)) as { response?: unknown; choices?: { message?: { content?: string } }[] };
+      const res = await runAi<Parameters<typeof aiResponseText>[0]>(env, db, {
+        model,
+        input: { messages: [{ role: "user", content: [{ type: "text", text: OCR_PROMPT }, { type: "image_url", image_url: { url: dataUri } }] }], max_tokens: maxTokens },
+        work: { inputTokens: estimateTokens(OCR_PROMPT) + VISION_IMAGE_TOKENS, outputTokens: maxTokens },
+      });
       out = aiResponseText(res);
     }
   } catch (e) {
     if (e instanceof AiStopped) throw e;
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    // 這個帳號不能用所選的模型（例如 Gemma 3）：這張不算失敗，退回排隊，並停止這一輪，請杜杜龍到 設定 › AI 模型 換模型。
-    if (/5018|not allowed to access/i.test(msg)) throw new AiStopped("這個帳號不能使用所選的 AI 模型，請到「設定 › AI 模型」改選 Llama 4 Scout");
-    if (/5016|agree|license/i.test(msg)) {
-      await env.AI.run(model as never, { prompt: "agree" } as never).catch(() => undefined);
-      return { status: "retry" };
-    }
     return { status: "failed" };
   }
   let text = "";

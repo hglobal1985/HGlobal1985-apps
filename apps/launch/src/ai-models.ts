@@ -4,8 +4,10 @@
  * 之後每天試一次，額度恢復就自動切回 Claude（只限自動切走的；杜杜龍自己按切回 Cloudflare 的不會自動回來）。
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { AI_FREE_DAILY } from "./contract/ai-quota.ts";
 import type { D1Database } from "./d1.ts";
 
+type AiRate = { perMinute?: number; perMInput?: number; perMOutput?: number; perImage?: number };
 export type AiKind = "speech" | "text" | "embedding" | "vision";
 export type AiModel = {
   id: string;
@@ -19,7 +21,7 @@ export type AiModel = {
   strengths: string;
   bestFor: string;
   /** 用量換算成 Workers AI 的「點數」（neuron）；外部模型（Claude）沒有免費額度，所以沒有 */
-  neurons?: { perMinute?: number; perMInput?: number; perMOutput?: number };
+  neurons?: AiRate;
   /** 外部模型（Claude）的美元牌價（每百萬 token）；longInput／longOutput 是單次輸入超過 10 萬 token 時的牌價（Haiku） */
   usd?: { perMInput: number; perMOutput: number; longInput?: number; longOutput?: number };
   /** 需要另外申請金鑰（由杜杜龍在 Cloudflare 後台設定，不放程式裡） */
@@ -69,15 +71,13 @@ const KEY = "ai_models";
 const USAGE_KEY = "ai_settings";
 export type AiSelection = Record<string, string>;
 
-/** Cloudflare Workers AI 每天免費 10,000 點，UTC 00:00（台灣時間 08:00）重新計算。 */
-export const FREE_DAILY_NEURONS = 10000;
-export const CAP_CHOICES = [5000, 7000, 9000] as const;
+/** 不在 AI 中心讓人選、但一樣要記用量的模型（找出畫面裡的人）。 */
+export const DETR_MODEL = "@cf/facebook/detr-resnet-50";
+const FIXED_RATES: Record<string, AiRate> = { [DETR_MODEL]: { perImage: 0.69 } };
 export type AiMode = "claude" | "cloudflare";
 export type AiSettings = {
   /** 目前的 AI 模式。 */
   mode: AiMode;
-  dailyCap: number;
-  capEnabled: boolean;
   /** Claude 額度用完被系統自動切回 Cloudflare 的時間（杜杜龍自己切的＝空）；有值才會每天試一次自動切回 Claude。 */
   autoOffAt: string;
   /** 自動切回 Cloudflare 的原因（Anthropic 回的訊息，給畫面看）。 */
@@ -96,7 +96,7 @@ export const CLAUDE_EFFORTS: { key: ClaudeEffort; label: string }[] = [
   { key: "high", label: "高" },
   { key: "xhigh", label: "超高" },
 ];
-export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", dailyCap: 9000, capEnabled: true, autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true, claudeEffort: "low" };
+export const DEFAULT_AI_SETTINGS: AiSettings = { mode: "cloudflare", autoOffAt: "", autoOffReason: "", probeAt: "", autoReturn: true, claudeEffort: "low" };
 
 /** Claude 模式統一用的模型：Sonnet 最新版（杜杜龍 2026-12-16：「凡是能使用 Claude 的功能，一律用 Sonnet 最新版」）。 */
 export const CLAUDE_MODEL = "claude-sonnet-5-6";
@@ -155,8 +155,6 @@ export function normalizeSettings(raw: unknown, base: AiSettings = DEFAULT_AI_SE
   const mode: AiMode = r.mode === "claude" || r.mode === "cloudflare" ? r.mode : r.freeOnly === false ? "claude" : base.mode;
   return {
     mode,
-    capEnabled: r.capEnabled === undefined ? base.capEnabled : r.capEnabled === true,
-    dailyCap: (CAP_CHOICES as readonly number[]).includes(r.dailyCap as number) ? (r.dailyCap as number) : base.dailyCap,
     autoOffAt: str(r.autoOffAt, base.autoOffAt),
     autoOffReason: str(r.autoOffReason, base.autoOffReason),
     probeAt: str(r.probeAt, base.probeAt),
@@ -184,13 +182,13 @@ export async function saveSettings(db: D1Database, st: AiSettings): Promise<void
 /** 用日期（UTC）當帳；跟 Cloudflare 的每日重置同一時刻，所以隔天自然歸零、自動恢復。 */
 export const usageDay = (now = new Date()): string => now.toISOString().slice(0, 10);
 
-export type AiWork = { minutes?: number; inputTokens?: number; outputTokens?: number };
+export type AiWork = { minutes?: number; inputTokens?: number; outputTokens?: number; images?: number };
 
-/** 估算這次工作會用掉幾點；外部模型（沒有點數）回傳 null。 */
+/** 估算這次工作會用掉幾點；外部模型（沒有點數）或沒登記用量的模型回傳 null（後者 core/ai-gate.ts 一律不呼叫）。 */
 export function estimateNeurons(modelId: string, w: AiWork): number | null {
-  const n = AI_MODELS.find((m) => m.id === modelId)?.neurons;
+  const n = AI_MODELS.find((m) => m.id === modelId)?.neurons ?? FIXED_RATES[modelId];
   if (!n) return null;
-  return Math.ceil((w.minutes ?? 0) * (n.perMinute ?? 0) + ((w.inputTokens ?? 0) / 1e6) * (n.perMInput ?? 0) + ((w.outputTokens ?? 0) / 1e6) * (n.perMOutput ?? 0));
+  return Math.ceil((w.minutes ?? 0) * (n.perMinute ?? 0) + ((w.inputTokens ?? 0) / 1e6) * (n.perMInput ?? 0) + ((w.outputTokens ?? 0) / 1e6) * (n.perMOutput ?? 0) + (w.images ?? 0) * (n.perImage ?? 0));
 }
 
 export async function todayUsed(db: D1Database, day = usageDay()): Promise<number> {
@@ -198,58 +196,27 @@ export async function todayUsed(db: D1Database, day = usageDay()): Promise<numbe
   return row?.neurons ?? 0;
 }
 
+/** quota 今天的額度用完、unreadable 讀不到額度（不放行）、model 沒有 AI 或這個模型不能用、mode 目前的 AI 模式不使用、other 其他。 */
+export type AiStopReason = "quota" | "unreadable" | "model" | "mode" | "other";
+/** 沒有呼叫 AI 就停下來了：這件工作要留在原地等，不算失敗。 */
 export class AiStopped extends Error {
-  constructor(message: string) {
+  reason: AiStopReason;
+  constructor(message: string, reason: AiStopReason = "other") {
     super(message);
+    this.reason = reason;
   }
-}
-
-/**
- * 呼叫 AI 之前先「預扣」額度：今天已用＋這次估算超過上限就拒絕（等隔天 UTC 00:00＝台灣 08:00 自動恢復）。
- * 開啟「只用免費額度」時，沒有免費額度的外部模型一律拒絕。
- * 預扣是一個原子操作，同時多個工作也不會一起衝過上限。
- */
-export async function reserveAi(db: D1Database, modelId: string, w: AiWork, now = new Date()): Promise<number> {
-  const st = await loadSettings(db);
-  const est = estimateNeurons(modelId, w);
-  if (est === null) {
-    if (st.mode !== "claude") throw new AiStopped("目前是 Cloudflare 模式，不會使用 Claude");
-    return 0;
-  }
-  const day = usageDay(now);
-  await db.prepare("INSERT OR IGNORE INTO ai_usage (day, neurons) VALUES (?, 0)").bind(day).run();
-  if (!st.capEnabled) {
-    // 額度限制已關閉：照常記錄用量，但不擋（超過免費額度時由 Cloudflare 依方案處理，付費方案會計費）
-    await db.prepare("UPDATE ai_usage SET neurons = neurons + ? WHERE day = ?").bind(est, day).run();
-    return est;
-  }
-  const r = await db.prepare("UPDATE ai_usage SET neurons = neurons + ? WHERE day = ? AND neurons + ? <= ?").bind(est, day, est, st.dailyCap).run();
-  if (r.meta?.changes === 0) throw new AiStopped("今天的 AI 免費額度已用完（自動停止），明天早上 8:00（台灣時間）自動恢復");
-  return est;
-}
-
-/** 工作失敗時把預扣的點數還回去（Cloudflare 沒扣的話）。 */
-export async function refundAi(db: D1Database, est: number, now = new Date()): Promise<void> {
-  if (est > 0) await db.prepare("UPDATE ai_usage SET neurons = MAX(0, neurons - ?) WHERE day = ?").bind(est, usageDay(now)).run();
-}
-
-/** Cloudflare 回報「今天免費額度已用完」（錯誤 3036）時，把今天直接記成用完，之後的工作在隔天前都不會再送出。 */
-export async function markExhausted(db: D1Database, now = new Date()): Promise<void> {
-  const day = usageDay(now);
-  await db.prepare("INSERT OR IGNORE INTO ai_usage (day, neurons) VALUES (?, 0)").bind(day).run();
-  await db.prepare("UPDATE ai_usage SET neurons = MAX(neurons, ?) WHERE day = ?").bind(FREE_DAILY_NEURONS, day).run();
 }
 
 export async function usageSummary(db: D1Database, now = new Date()) {
-  const st = await loadSettings(db);
-  const used = await todayUsed(db, usageDay(now));
+  const { readLimits } = await import("./core/ai-gate.ts");
+  const [st, used, cap] = await Promise.all([loadSettings(db), todayUsed(db, usageDay(now)), readLimits(db).then((l) => l.cap, () => 0)]); // 讀不到上限＝0＝全部停
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   const month = monthKey(now);
   const [spent, total] = await Promise.all([monthSpentMicro(db, month), totalSpentMicro(db)]);
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  // capUsd／stopped／capChoices、freeOnly、claudeMonthlyCapUsd：舊版「AI 模型」頁還在正式站時用（AI 中心上線後可刪）
+  // capEnabled／capChoices／capUsd、freeOnly、claudeMonthlyCapUsd：舊版「AI 模型」頁還在正式站時用（AI 中心上線後可刪）
   const claude = { month, spentUsd: spent / 1e6, totalUsd: total / 1e6, freeUsd: CLAUDE_FREE_USD, resetsAt: nextMonth.toISOString(), model: CLAUDE_MODEL, capUsd: 0, stopped: false, capChoices: [] as number[] };
-  return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claudeEfforts: CLAUDE_EFFORTS, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
+  return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claudeEfforts: CLAUDE_EFFORTS, claude, day: usageDay(now), used: Math.round(used), freeDaily: AI_FREE_DAILY, dailyCap: cap, capEnabled: true, stopped: used >= cap, resumesAt: next.toISOString(), capChoices: [cap] };
 }
 
 // ───────────── 金鑰／連線狀態與測試 ─────────────
@@ -271,18 +238,15 @@ export function keyStatuses(env: Env): AiKeyStatus[] {
   ];
 }
 
-/** 測試連線：送一個極小的請求（照樣經過額度閘門，用量計入今日）。成功回傳說明文字，失敗丟出 Error。 */
+/** 測試連線：送一個極小的請求（照樣經過每日用量上限，用量計入今日）。成功回傳說明文字，失敗丟出 Error。 */
 export async function testConnection(env: Env, db: D1Database, target: string): Promise<string> {
   if (target === "workers_ai") {
-    if (!env.AI) throw new Error("尚未綁定 Workers AI（需重新部署）");
-    const est = await reserveAi(db, "@cf/baai/bge-m3", { inputTokens: 5 });
+    const { runAi } = await import("./core/ai-gate.ts");
     try {
-      await env.AI.run("@cf/baai/bge-m3", { text: ["hi"] });
+      await runAi(env, db, { model: "@cf/baai/bge-m3", input: { text: ["hi"] }, work: { inputTokens: 5 } });
     } catch (e) {
-      const msg = String((e as Error)?.message ?? e);
-      if (/3036|daily free allocation/i.test(msg)) await markExhausted(db);
-      else await refundAi(db, est);
-      throw new Error(`Workers AI 連線失敗：${msg.slice(0, 200)}`);
+      if (e instanceof AiStopped) throw e;
+      throw new Error(`Workers AI 連線失敗：${String((e as Error)?.message ?? e).slice(0, 200)}`);
     }
     return "Workers AI 連線成功";
   }
@@ -386,8 +350,8 @@ function toB64(bytes: Uint8Array): string {
  * 之後所有用到 Claude 的功能都必須走這裡，不可直接 fetch。
  */
 export async function callClaude(env: Env, db: D1Database, modelId: string, opts: { prompt: string; system?: string; maxTokens: number; images?: ClaudeImage[] }): Promise<{ text: string; usage: ClaudeUsage; refused: boolean }> {
-  await reserveAi(db, modelId, {}); // 不是 Claude 模式時在這裡被擋
-  const { claudeEffort } = await loadSettings(db);
+  const { mode, claudeEffort } = await loadSettings(db);
+  if (mode !== "claude") throw new AiStopped("目前是 Cloudflare 模式，不會使用 Claude", "mode");
   let out: Awaited<ReturnType<typeof claudeRequest>>;
   try {
     out = await claudeRequest(env, modelId, { ...opts, effort: claudeEffort });

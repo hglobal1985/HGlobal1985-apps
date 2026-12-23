@@ -11,9 +11,6 @@ import type { D1Database, Env } from "../d1.ts";
 import {
   DEFAULT_MEDIA_TR,
   normalizeMediaTr,
-  whisperCues,
-  dropWhisperHallucinations,
-  whisperGuardOpts,
   type CaptionCue,
   type LessonCaptions,
   type MediaTrCourse,
@@ -24,20 +21,11 @@ import {
   type MediaTrStatus,
   type MediaTrText,
 } from "../contract/transcribe.ts";
-import {
-  AiStopped,
-  estimateNeurons,
-  FREE_DAILY_NEURONS,
-  loadSelection,
-  loadSettings,
-  markExhausted,
-  monthKey,
-  refundAi,
-  reserveAi,
-  todayUsed,
-  usageDay,
-} from "../ai-models.ts";
-import { toBase64 } from "../transcribe.ts";
+import { AiStopped, estimateNeurons, loadSelection, monthKey, todayUsed, usageDay } from "../ai-models.ts";
+import { AI_USD_PER_1000, AI_WAIT_TEXT, maxUsdOf } from "../contract/ai-quota.ts";
+import { AiFailed, AI_RETRIES, aiRoom, clearTriesOf, readLimits } from "./ai-gate.ts";
+import { closeGrants, hasGrant, monthOver, NOT_GRANTED, trItem } from "./ai-quota.ts";
+import { hear, rememberSpeech, SpeechBusy, speechItem } from "./ai-speech.ts";
 import { openAudio } from "./audio-extract.ts";
 import { streamToR2 } from "../material-files.ts";
 import { muxApi, muxStaticUrl } from "../mux.ts";
@@ -55,10 +43,9 @@ import { loadConfig } from "../ui-config.ts";
 
 const KEY = "media_tr_settings";
 const PART_SEC = 60;
-/** Cloudflare 超過免費額度後的價格：每 1000 點 0.011 美元。 */
-export const USD_PER_NEURON = 0.011 / 1000;
 const STALE_MS = 180_000;
-const MAX_TRIES = 4;
+/** 準備聲音（下載、讀檔）失敗：第一次＋最多重試 3 次。AI 那一段的次數由 ai-gate.ts 管。 */
+const MAX_TRIES = 1 + AI_RETRIES;
 const TMP_MAX = 1024 * 1024 * 1024;
 const KINDS: MediaTrKind[] = ["audio", "mux", "youtube"];
 
@@ -199,6 +186,7 @@ export async function enqueueMediaTr(
     )
       continue;
     if (o.redo || !cur) await clearSource(env, db, src);
+    else await clearTriesOf(db, speechItem("tr", src)); // 杜杜龍按「重試」：失敗次數重新算
     await db
       .prepare(
         "INSERT INTO media_tr (src, kind, ref, label, status, by_sub, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?6, ?6) ON CONFLICT(src) DO UPDATE SET status = 'queued', label = ?4, note = '', stage = '', tries = 0, wake_at = '', claimed_at = '', by_sub = ?5, updated_at = ?6",
@@ -291,67 +279,21 @@ async function clearSource(
     await env.MEDIA?.delete(row.file_key).catch(() => undefined);
   await db.batch([
     db.prepare("DELETE FROM media_tr_parts WHERE src = ?").bind(src),
+    db.prepare("DELETE FROM ai_tries WHERE item >= ?1 AND item < ?2").bind(speechItem("tr", src), `${speechItem("tr", src)}\uffff`),
     db
       .prepare(
-        "UPDATE media_tr SET parts_done = 0, parts_total = 0, file_key = '', file_tmp = 0, mux_asset = '', mux_rend = '', mux_made = 0, done_at = '', pct = 0, review_view = '', review_micro = 0, review_tries = 0 WHERE src = ?",
+        "UPDATE media_tr SET parts_done = 0, parts_total = 0, file_key = '', file_tmp = 0, mux_asset = '', mux_rend = '', mux_made = 0, done_at = '', pct = 0, review_view = '', review_micro = 0, review_tries = 0, hashed = 0 WHERE src = ?",
       )
       .bind(src),
   ]);
 }
 
-// ---------- 額度 ----------
-type Gate =
-  | { ok: true; est: number; paid: boolean }
-  | { ok: false; note: string };
-/** 轉一段之前先問額度：先用免費額度裡分給逐字稿的那幾成；用完了，有開付費且這個月預算還夠才繼續。 */
-async function aiGate(
-  db: D1Database,
-  st: MediaTrSettings,
-  model: string,
-  minutes: number,
-): Promise<Gate> {
-  const est = estimateNeurons(model, { minutes }) ?? Math.ceil(minutes * 47);
-  const ai = await loadSettings(db);
-  const cap =
-    (ai.capEnabled ? ai.dailyCap : FREE_DAILY_NEURONS) * (st.freeShare / 100);
-  if ((await todayUsed(db)) + est <= cap) {
-    try {
-      return {
-        ok: true,
-        est: await reserveAi(db, model, { minutes }),
-        paid: false,
-      };
-    } catch (e) {
-      if (!(e instanceof AiStopped)) throw e;
-    }
-  }
-  if (!st.paid)
-    return {
-      ok: false,
-      note: `今天分給逐字稿的免費額度（${st.freeShare}%）用完了，明天早上 8 點自動接著做`,
-    };
-  const month =
-    (
-      await db
-        .prepare(
-          "SELECT COALESCE(SUM(paid_neurons), 0) AS n FROM media_tr_usage WHERE day LIKE ?",
-        )
-        .bind(`${monthKey()}%`)
-        .first<{ n: number }>()
-    )?.n ?? 0;
-  if ((month + est) * USD_PER_NEURON > st.monthlyUsd)
-    return {
-      ok: false,
-      note: `Cloudflare 轉文字這個月的付費上限（${st.monthlyUsd} 美元）用完了；明天早上 8 點用免費額度接著做，想快一點可到「批次設定」調高`,
-    };
-  return { ok: true, est, paid: true };
-}
-const addUsage = (db: D1Database, minutes: number, paidNeurons: number) =>
+// ---------- 用量 ----------
+/** 每天轉了幾分鐘（畫面用）；額度與花費一律記在 ai_usage（core/ai-gate.ts）。 */
+const addUsage = (db: D1Database, minutes: number) =>
   db
-    .prepare(
-      "INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES (?1, ?2, ?3) ON CONFLICT(day) DO UPDATE SET minutes = minutes + ?2, paid_neurons = paid_neurons + ?3",
-    )
-    .bind(usageDay(), minutes, paidNeurons)
+    .prepare("INSERT INTO media_tr_usage (day, minutes) VALUES (?1, ?2) ON CONFLICT(day) DO UPDATE SET minutes = minutes + ?2")
+    .bind(usageDay(), minutes)
     .run();
 
 // ---------- 準備聲音 ----------
@@ -581,14 +523,24 @@ const lessonRanges = async (db: D1Database, kind: string, ref: string) =>
       .all<{ start: number | null; end: number | null }>()
   ).results;
 
-/** 做一個來源，做到完成、時間到、或被擋下。回傳 "halt"＝額度用完，整輪都該停。 */
+/** 沒有呼叫 AI 就停下來了。讀不到額度＝留在排隊、10 分鐘後再看；其他（額度用完、模型不能用）＝等明天早上 8 點後。 */
+async function stopFor(e: AiStopped, release: (status: MediaTrStatus, note: string, extra?: string) => Promise<unknown>): Promise<"halt" | "stop"> {
+  if (e.reason === "unreadable") {
+    await release("queued", e.message, `, wake_at = '${iso(Date.now() + 600_000)}'`);
+    return "stop";
+  }
+  await release("paused", e.message);
+  return "halt";
+}
+
+/** 做一個來源，做到完成、時間到、或被擋下。回傳 "halt"＝今天的額度用完，其他的也要停下來等明天；"stop"＝讀不到額度，這一輪先不做。 */
 async function workOne(
   env: Env,
   db: D1Database,
   row: Row,
   st: MediaTrSettings,
   deadline: number,
-): Promise<"halt" | "ok"> {
+): Promise<"halt" | "stop" | "ok"> {
   const bucket = env.MEDIA;
   const release = (status: MediaTrStatus, note: string, extra = "") =>
     db
@@ -598,12 +550,18 @@ async function workOne(
       .bind(status, note.slice(0, 300), iso(), row.src)
       .run();
   if (!bucket || !env.AI) {
-    await release("paused", "AI 或儲存空間還沒準備好，稍後自動再試");
+    await release("paused", "AI 或儲存空間還沒準備好，明天自動再試");
     return "halt";
   }
   try {
     let key = row.file_key;
     if (!key) {
+      // 今天已經沒有額度就不要先下載聲音（YouTube 取得聲音的次數也有限）
+      if (!(await aiRoom(env, db, st.freeShare)) && !(await hasGrant(db, row.src))) {
+        await readLimits(db); // 讀不到額度會在這裡丟出來，走下面「先停」那一條
+        await release("paused", AI_WAIT_TEXT);
+        return "halt";
+      }
       await setStage(db, row.src, "preparing", "準備聲音", 1);
       const got =
         row.kind === "audio"
@@ -657,73 +615,46 @@ async function workOne(
       )
       .bind(want.length, want.length - todo.length, model, row.src)
       .run();
-    let halt = "";
+    let halt: AiStopped | null = null;
     let errors = 0;
+    let busy = false;
+    let dead = "";
     let lastError = "";
     let stopped = false;
     const prompt = promptOf(st, await glossaryPrompt(db));
     const worker = async () => {
-      while (
-        todo.length &&
-        !halt &&
-        !stopped &&
-        errors < 3 &&
-        Date.now() < deadline
-      ) {
+      while (todo.length && !halt && !dead && !stopped && errors < 3 && Date.now() < deadline) {
         const i = todo.shift()!;
-        const gate = await aiGate(db, st, model, 1);
-        if (!gate.ok) {
-          halt = gate.note;
-          todo.unshift(i);
-          return;
-        }
+        let got: { text: string; cues: [number, number, string][]; reused: boolean };
         try {
           const bytes = await audio.part(i);
-          const out =
+          got =
             bytes.length < 400
-              ? { text: "" }
-              : dropWhisperHallucinations(
-                  (await env.AI!.run(model, {
-                    audio: toBase64(bytes),
-                    language: "zh",
-                    initial_prompt: prompt,
-                    ...whisperGuardOpts(model),
-                  } as never)) as { text?: string },
-                  prompt,
-                ); // 減少幻覺文字（杜杜龍 2026-12-20）
-          const segs = whisperCues(out, st.ccChars); // 時間軸（CC 字幕用，杜杜龍 2026-12-16）
-          await db.batch([
-            db
-              .prepare(
-                "INSERT OR REPLACE INTO media_tr_parts (src, part, text, segs) VALUES (?, ?, ?, ?)",
-              )
-              .bind(
-                row.src,
-                i,
-                (out?.text ?? "").trim(),
-                segs.length ? JSON.stringify(segs) : "",
-              ),
-            db
-              .prepare(
-                "UPDATE media_tr SET parts_done = MIN(parts_total, parts_done + 1), claimed_at = ?2, updated_at = ?2, tries = 0 WHERE src = ?1",
-              )
-              .bind(row.src, iso()),
-          ]);
-          await addUsage(db, 1, gate.paid ? gate.est : 0);
+              ? { text: "", cues: [], reused: true }
+              : await hear(env, db, { model, bytes, minutes: PART_SEC / 60, prompt, ccChars: st.ccChars, place: { kind: "tr", ref: row.src, part: i }, share: st.freeShare, paidItem: trItem(row.src) });
         } catch (e) {
-          const msg = String((e as Error)?.message ?? e);
-          if (!gate.paid) await refundAi(db, gate.est).catch(() => undefined);
-          todo.unshift(i);
-          if (/3036|daily free allocation/i.test(msg)) {
-            await markExhausted(db);
-            halt = st.paid
-              ? "Cloudflare 說今天的免費額度用完了，而且這個帳號沒有開通付費 AI；明天早上 8 點自動接著做"
-              : "今天網站的 AI 免費額度用完了，明天早上 8 點自動接著做";
+          if (e instanceof AiStopped) {
+            halt = e; // 額度用完、讀不到額度：這一段沒有送出去，留著下次做
             return;
           }
-          errors++;
-          lastError = msg.slice(0, 120);
+          if (e instanceof SpeechBusy) {
+            busy = true; // 一模一樣的聲音正在別的地方轉：等它轉好直接拿來用
+            continue;
+          }
+          errors++; // 這一段這一輪不再試，下一輪再試（最多重試 3 次，每次都要重新扣額度）
+          lastError = String((e as Error)?.message ?? e).slice(0, 120);
+          if (e instanceof AiFailed && e.gaveUp) dead = `第 ${i + 1} 分鐘試了 ${1 + AI_RETRIES} 次都沒有成功：${lastError}`;
+          continue;
         }
+        await db.batch([
+          db
+            .prepare("INSERT OR REPLACE INTO media_tr_parts (src, part, text, segs) VALUES (?, ?, ?, ?)")
+            .bind(row.src, i, got.text, got.cues.length ? JSON.stringify(got.cues) : ""),
+          db
+            .prepare("UPDATE media_tr SET parts_done = MIN(parts_total, parts_done + 1), claimed_at = ?2, updated_at = ?2, tries = 0 WHERE src = ?1")
+            .bind(row.src, iso()),
+        ]);
+        if (!got.reused) await addUsage(db, 1);
         // 每幾段看一下有沒有被手動停止、或總開關被關掉
         if (i % 5 === 0)
           stopped =
@@ -767,17 +698,16 @@ async function workOne(
       );
       return "ok";
     }
-    if (halt) {
-      await release("paused", halt);
-      return "halt";
+    if (halt) return await stopFor(halt, release);
+    if (dead) {
+      await release("failed", dead);
+      return "ok";
     }
-    if (errors) {
-      const tries = row.tries + 1;
+    if (errors || busy) {
+      const tries = row.tries + (errors ? 1 : 0);
       await release(
         tries >= MAX_TRIES ? "failed" : "working",
-        tries >= MAX_TRIES
-          ? `轉文字一直失敗：${lastError}`
-          : `剛剛失敗，會再試（${lastError}）`,
+        tries >= MAX_TRIES ? `轉文字一直失敗：${lastError}` : errors ? `剛剛失敗，會再試（${lastError}）` : "有一段和別的檔案一模一樣，等它轉好直接拿來用",
         `, tries = ${tries}, wake_at = '${iso(Date.now() + 60_000)}'`,
       );
       return "ok";
@@ -788,6 +718,7 @@ async function workOne(
       .run(); // 時間到：下一輪接著做
     return "ok";
   } catch (e) {
+    if (e instanceof AiStopped) return stopFor(e, release);
     const msg = String((e as Error)?.message ?? e).slice(0, 200);
     const tries = row.tries + 1;
     await release(
@@ -818,28 +749,21 @@ export async function runMediaTr(
 ): Promise<void> {
   const deadline = Date.now() + budgetMs;
   const began = Date.now();
-  let halted = false;
   // 開始 2 分半之後就不再接新的一支（留給下一輪）：長影片光下載就可能要 10 分鐘，背景工作最多 15 分鐘
   while (Date.now() < Math.min(deadline - 5000, began + 150_000)) {
     const st = await loadMediaTr(db);
     if (!st.running) return;
     const row = await claimNext(db);
     if (!row) break;
-    if ((await workOne(env, db, row, st, deadline)) === "halt") {
-      halted = true;
-      break;
+    const r = await workOne(env, db, row, st, deadline);
+    if (r === "stop") return; // 讀不到額度：不接下一支、也不自己排下一輪，每 10 分鐘的排程再來看
+    if (r === "halt") {
+      // 今天的額度用完：排隊中、做到一半的全部標成「等明天」，畫面才看得懂為什麼不動。杜杜龍同意付費的那幾支不受影響，接著做。
+      await db
+        .prepare(`UPDATE media_tr SET status = 'paused', note = (SELECT m.note FROM media_tr m WHERE m.src = ?1), claimed_at = '', updated_at = ?2 WHERE status IN ('queued', 'working') AND ${NOT_GRANTED.replace("?N", "?2")}`)
+        .bind(row.src, iso())
+        .run();
     }
-  }
-  if (halted) {
-    // 額度用完：排隊中、做到一半的全部標成「等明天」，畫面才看得懂為什麼不動
-    await db
-      .prepare(
-        "UPDATE media_tr SET status = 'paused', note = (SELECT note FROM media_tr WHERE status = 'paused' ORDER BY updated_at DESC LIMIT 1), claimed_at = '', updated_at = ? WHERE status IN ('queued', 'working')",
-      )
-      .bind(iso())
-      .run()
-      .catch(() => undefined);
-    return;
   }
   const left = await db
     .prepare(
@@ -862,8 +786,10 @@ export async function runMediaTr(
 export async function tickMediaTr(env: Env, db: D1Database): Promise<void> {
   const st = await loadMediaTr(db);
   if (!st.running) return;
+  await closeGrants(db).catch((e) => console.error("ai grants", e instanceof Error ? e.message : "error"));
+  await backfillHashes(env, db).catch((e) => console.error("ai hash", e instanceof Error ? e.message : "error"));
   await tickReview(env, db, st).catch((e) => console.error("tr review tick", e instanceof Error ? e.message : "error"));
-  // paused 的：到了新的一天（AI 額度以 UTC 日期計）或付費設定改了，就重新排隊
+  // 等明天的：到了新的一天（AI 額度以 UTC 日期計＝台灣早上 8 點）就自動重新排隊；同一天不會一直重試
   await db
     .prepare(
       "UPDATE media_tr SET status = 'queued', note = '', updated_at = ? WHERE status = 'paused' AND substr(updated_at, 1, 10) < ?",
@@ -892,7 +818,39 @@ export async function tickMediaTr(env: Env, db: D1Database): Promise<void> {
   if (n && !busy) await kickMediaTr(env);
 }
 
-/** 把「等明天」的馬上叫回來（改了付費設定、按「繼續」時）。 */
+/**
+ * 替以前轉好的補上內容雜湊值（每 10 分鐘一支）：之後同一個檔案換個檔名、放到別堂課再傳一次，就直接用原本的文字。
+ * 只讀存在自己空間裡的聲音檔，不呼叫 AI；聲音已經刪掉的（Mux 影片）補不了，標成處理過。
+ */
+export async function backfillHashes(env: Env, db: D1Database): Promise<void> {
+  const row = await db.prepare("SELECT src, kind, ref FROM media_tr INDEXED BY idx_media_tr_unhashed WHERE status = 'done' AND hashed = 0 LIMIT 1").first<{ src: string; kind: MediaTrKind; ref: string }>();
+  if (!row) return;
+  const mark = () => db.prepare("UPDATE media_tr SET hashed = 1 WHERE src = ?").bind(row.src).run();
+  const bucket = env.MEDIA;
+  if (!bucket) return;
+  const vid = row.kind === "youtube" ? lockerYoutubeId({ kind: "link", url: /^https?:/.test(row.ref) ? row.ref : `https://youtu.be/${row.ref}` }) : null;
+  const key = row.kind === "audio" ? row.ref : vid ? (await keptYtAudio(env, db, vid))?.key : null;
+  const head = key ? await bucket.head(key) : null;
+  if (!key || !head) return void (await mark());
+  await mark(); // 先標記：讀到一半出錯也不會每 10 分鐘重來一次
+  const audio = await openAudio(
+    async (offset, length) => {
+      const o = await bucket.get(key, { range: { offset, length } });
+      return o ? new Uint8Array(await new Response(o.body).arrayBuffer()) : new Uint8Array();
+    },
+    head.size,
+    PART_SEC,
+  );
+  const { results } = await db.prepare("SELECT part FROM media_tr_parts WHERE src = ? ORDER BY part").bind(row.src).all<{ part: number }>();
+  const end = Date.now() + 60_000;
+  for (const p of results) {
+    if (p.part >= audio.parts || Date.now() > end) break;
+    const bytes = await audio.part(p.part);
+    if (bytes.length >= 400) await rememberSpeech(db, bytes, { kind: "tr", ref: row.src, part: p.part });
+  }
+}
+
+/** 把「等明天」的馬上叫回來（改了設定、按「繼續」時）。 */
 export async function resumeMediaTr(env: Env, db: D1Database): Promise<void> {
   await db
     .prepare(
@@ -1136,22 +1094,17 @@ export async function mediaTrList(
   return { counts, total: hit.length, items: hit.slice(offset, offset + 50) };
 }
 
-export async function mediaTrOverview(
-  env: Env,
-  db: D1Database,
-): Promise<MediaTrOverview> {
-  const settings = await loadMediaTr(db);
-  const all = await db
-    .prepare(
-      `SELECT l.media_type AS kind, l.media_ref AS ref, MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) AS secs ${LESSON_FROM} GROUP BY l.media_type, l.media_ref`,
-    )
-    .all<{ kind: string; ref: string; secs: number }>();
-  const rows = (
-    await db
-      .prepare("SELECT src, status, parts_total FROM media_tr")
-      .all<{ src: string; status: string; parts_total: number }>()
-  ).results;
-  const map = new Map(rows.map((r) => [r.src, r]));
+/** 全站總計（要讀過全部課程與逐字稿，比較重）。 */
+async function siteTotals(db: D1Database) {
+  const [all, rows, gj, review] = await Promise.all([
+    db
+      .prepare(`SELECT l.media_type AS kind, l.media_ref AS ref, MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) AS secs ${LESSON_FROM} GROUP BY l.media_type, l.media_ref`)
+      .all<{ kind: string; ref: string; secs: number }>(),
+    db.prepare("SELECT src, status, parts_total FROM media_tr").all<{ src: string; status: string; parts_total: number }>(),
+    db.prepare(`SELECT COUNT(DISTINCT l.media_ref) AS n FROM lessons l WHERE ${gjSql("l.")}`).first<{ n: number }>(),
+    reviewStats(db),
+  ]);
+  const map = new Map(rows.results.map((r) => [r.src, r]));
   const site = { total: 0, done: 0, minutes: 0, doneMinutes: 0 };
   for (const r of all.results) {
     const s = map.get(srcOf(r.kind, r.ref));
@@ -1160,46 +1113,47 @@ export async function mediaTrOverview(
     site.minutes += min;
     if (s?.status === "done") (site.done++, (site.doneMinutes += min));
   }
-  const counts: Record<string, number> = {};
-  for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
-  const gj = await db
-    .prepare(
-      `SELECT COUNT(DISTINCT l.media_ref) AS n FROM lessons l WHERE ${gjSql("l.")}`,
-    )
-    .first<{ n: number }>();
-  const list = async (where: string, order: string, limit: number) =>
-    (
-      await db
-        .prepare(
-          `SELECT * FROM media_tr WHERE ${where} ORDER BY ${order} LIMIT ${limit}`,
-        )
-        .all<Row>()
-    ).results.map(toSource);
-  const ai = await loadSettings(db);
-  const freeCap = ai.capEnabled ? ai.dailyCap : FREE_DAILY_NEURONS;
+  return { site, skippedGj: gj?.n ?? 0, review };
+}
+
+/**
+ * live＝畫面每 15 秒的更新：只讀「正在做、排隊、失敗、最近做好的」前幾筆與用量，全部走索引；
+ * 要把全部課程、全部逐字稿讀過一遍才算得出來的總計（site、skippedGj、review）只在打開頁面、或做好的支數變了才算。
+ */
+export async function mediaTrOverview(env: Env, db: D1Database, live = false): Promise<MediaTrOverview> {
+  const settings = await loadMediaTr(db);
+  const by = async (where: string, limit: number, binds: string[] = []) =>
+    (await db.prepare(`SELECT * FROM media_tr WHERE ${where} LIMIT ${limit}`).bind(...binds).all<Row>()).results.map(toSource);
+  const inLine = "status = ? ORDER BY prio DESC, created_at, src";
+  const [counts, totals, working, preparing, queued, paused, failed, recent] = await Promise.all([
+    db.prepare("SELECT status, COUNT(*) AS n FROM media_tr GROUP BY status").all<{ status: string; n: number }>().then((r) => Object.fromEntries(r.results.map((x) => [x.status, x.n]))),
+    live ? { site: null, skippedGj: undefined, review: null } : siteTotals(db),
+    by(inLine, 30, ["working"]),
+    by(inLine, 30, ["preparing"]),
+    by(inLine, 30, ["queued"]),
+    by(inLine, 30, ["paused"]),
+    by("status = 'failed' ORDER BY updated_at DESC", 30),
+    by("status = 'done' ORDER BY done_at DESC", 8),
+  ]);
+  const freeCap = await readLimits(db).then((l) => l.cap, () => 0);
   const used = await todayUsed(db);
   const usage = await db
     .prepare(
-      "SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN minutes END), 0) AS today, COALESCE(SUM(minutes), 0) AS month, COALESCE(SUM(paid_neurons), 0) AS paid FROM media_tr_usage WHERE day LIKE ?2",
+      "SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN minutes END), 0) AS today, COALESCE(SUM(minutes), 0) AS month FROM media_tr_usage WHERE day LIKE ?2",
     )
     .bind(usageDay(), `${monthKey()}%`)
-    .first<{ today: number; month: number; paid: number }>();
+    .first<{ today: number; month: number }>();
   const now = new Date();
   const twDay = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const model =
     (await loadSelection(db)).transcribe ?? "@cf/openai/whisper-large-v3-turbo";
   return {
     settings,
-    site,
-    skippedGj: gj?.n ?? 0,
+    ...totals,
     counts,
-    active: await list(
-      "status IN ('preparing', 'working', 'queued', 'paused')",
-      "CASE status WHEN 'working' THEN 0 WHEN 'preparing' THEN 1 WHEN 'queued' THEN 2 ELSE 3 END, prio DESC, created_at",
-      30,
-    ),
-    failed: await list("status = 'failed'", "updated_at DESC", 30),
-    recent: await list("status = 'done'", "done_at DESC", 8),
+    active: [...working, ...preparing, ...queued, ...paused].slice(0, 30),
+    failed,
+    recent,
     today: {
       minutes: usage?.today ?? 0,
       freeUsed: Math.round(used),
@@ -1211,7 +1165,7 @@ export async function mediaTrOverview(
       ).toISOString(),
     },
     month: {
-      paidUsd: Math.round((usage?.paid ?? 0) * USD_PER_NEURON * 100) / 100,
+      paidUsd: maxUsdOf(await monthOver(db)),
       minutes: usage?.month ?? 0,
     },
     yt: {
@@ -1229,9 +1183,8 @@ export async function mediaTrOverview(
         )?.n ?? 0,
     },
     mux: { apiSet: !!env.MUX_TOKEN_ID && !!env.MUX_TOKEN_SECRET },
-    review: await reviewStats(db),
     usdPerMinute:
-      (estimateNeurons(model, { minutes: 1 }) ?? 47) * USD_PER_NEURON,
+      ((estimateNeurons(model, { minutes: 1 }) ?? 47) / 1000) * AI_USD_PER_1000,
   };
 }
 

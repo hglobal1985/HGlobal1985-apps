@@ -38,7 +38,7 @@ function wrap(db: DatabaseSync): D1Database {
     const args = () => values.map((v) => (v === undefined ? null : typeof v === "boolean" ? Number(v) : v)) as never[];
     const exec = (): D1Result => {
       const st = db.prepare(sql);
-      if (/^\s*(SELECT|WITH|PRAGMA)/i.test(sql)) return { results: st.all(...args()) as unknown[] };
+      if (/^\s*(SELECT|WITH|PRAGMA|EXPLAIN)/i.test(sql)) return { results: st.all(...args()) as unknown[] };
       if (/\bRETURNING\b/i.test(sql)) {
         const results = st.all(...args()) as unknown[]; // 正式 D1 的 INSERT／UPDATE … RETURNING 會把那幾列回傳
         return { results, meta: { changes: results.length } };

@@ -30,6 +30,7 @@ import { permRoutes } from "./routes/perm.ts";
 import { lockerRoutes } from "./routes/locker.ts";
 import { mediaTrRoutes } from "./routes/media-tr.ts";
 import { ownerWatchRoutes } from "./routes/owner-watch.ts";
+import { aiQuotaRoutes } from "./routes/ai-quota.ts";
 import { glossaryRoutes } from "./routes/glossary.ts";
 import { trEditRoutes } from "./routes/tr-edits.ts";
 import { chatRoutes } from "./routes/chat.ts";
@@ -50,7 +51,7 @@ import { reelsRoutes } from "./routes/reels.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...notifyRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...ownerWatchRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...notifyRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...ownerWatchRoutes, ...aiQuotaRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;

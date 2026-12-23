@@ -1,6 +1,8 @@
 import type { D1Database, Env } from "../d1.ts";
 import { normalizeCoverAi, type CoverAiCand, type CoverAiSettings, type CoverAiWeights } from "../contract/media-misc.ts";
-import { AiStopped, markExhausted, refundAi, reserveAi, todayUsed, loadSettings, callClaude, CLAUDE_MODEL } from "../ai-models.ts";
+import { AiStopped, callClaude, CLAUDE_MODEL, DETR_MODEL, estimateTokens, loadSettings } from "../ai-models.ts";
+import { AI_WAIT_TEXT } from "../contract/ai-quota.ts";
+import { aiRoom, runAi, VISION_IMAGE_TOKENS } from "./ai-gate.ts";
 import { aiResponseText } from "../ai-image.ts";
 import { gjSql } from "../contract/ganjing.ts";
 import { dropImage } from "./image-store.ts";
@@ -15,10 +17,9 @@ import { dropImage } from "./image-store.ts";
  *  4. 視覺 AI 評分：初步分數最高的 aiCount 格送給視覺模型，各項 0～10 分（臉、表情、清晰、字卡、沒被擋、整體）。
  *  5. 照設定頁的比重算總分（0～100），前 5 名存成候選（雲端儲存 aipick/），第 1 名自動當封面。
  * 順位：手動上傳的封面＞你指定的那一格（thumb_second）＞AI 挑的（ai_second）＞開始時間＋20 秒。手動選過（5 選 1）的不會被自動重挑蓋掉。
- * 額度：走 reserveAi（和其他 AI 工作共用每日額度），用完就停、隔天繼續；每天最多 dailyMax 支。
+ * 額度：走 ai-gate.ts 的 runAi（全站共用每日用量上限），用完就停、隔天繼續；每天最多 dailyMax 支。
  */
 export const COVER_AI_KEY = "cover_ai";
-const DETR = "@cf/facebook/detr-resnet-50";
 const KEEP = 5;
 /** 每支最多試幾次（杜杜龍 2026-12-22：4 次改 2 次，少浪費瀏覽器額度）。 */
 const MAX_TRIES = 2;
@@ -111,11 +112,11 @@ async function grabFrames(env: Env, job: Job, st: CoverAiSettings, shared: Share
 }
 
 /** 物件偵測找人：0～10 分（沒有人＝4，交給 AI 判斷是不是字卡）。 */
-async function personScore(env: Env, f: Frame): Promise<number> {
+async function personScore(env: Env, db: D1Database, f: Frame): Promise<number> {
   if (!env.AI) return 5;
   const size = jpegSize(f.bytes);
   if (!size) return 5;
-  const res = (await env.AI.run(DETR, { image: [...f.bytes] })) as { label?: string; score?: number; box?: { xmin: number; ymin: number; xmax: number; ymax: number } }[] | { result?: unknown };
+  const res = await runAi<{ label?: string; score?: number; box?: { xmin: number; ymin: number; xmax: number; ymax: number } }[] | { result?: unknown }>(env, db, { model: DETR_MODEL, input: { image: [...f.bytes] }, work: { images: 1 } });
   const list = (Array.isArray(res) ? res : Array.isArray((res as { result?: unknown }).result) ? ((res as { result: unknown[] }).result as typeof res) : []) as { label?: string; score?: number; box?: { xmin: number; ymin: number; xmax: number; ymax: number } }[];
   const people = list.filter((d) => d.label === "person" && (d.score ?? 0) >= 0.6 && d.box);
   if (!people.length) return 4;
@@ -154,28 +155,17 @@ async function aiScore(env: Env, db: D1Database, st: CoverAiSettings, f: Frame):
     return r.refused ? null : parseScore(r.text);
   }
   if (!env.AI) return null;
-  const est = await reserveAi(db, st.model, { inputTokens: 1800, outputTokens: 120 });
-  const prompt = prompt0;
-  const run = () => env.AI!.run(st.model, { messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${toBase64(f.bytes)}` } }] }], max_tokens: 160 });
   let out = "";
   try {
-    out = aiResponseText((await run()) as never);
+    const res = await runAi<Parameters<typeof aiResponseText>[0]>(env, db, {
+      model: st.model,
+      input: { messages: [{ role: "user", content: [{ type: "text", text: prompt0 }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${toBase64(f.bytes)}` } }] }], max_tokens: 160 },
+      work: { inputTokens: estimateTokens(prompt0) + VISION_IMAGE_TOKENS, outputTokens: 160 },
+    });
+    out = aiResponseText(res);
   } catch (e) {
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    if (/5018|not allowed to access/i.test(msg)) throw new AiStopped("這個帳號不能使用所選的模型，請到「設定 › AI 挑封面」換模型");
-    if (/5016|agree|license/i.test(msg)) {
-      await env.AI.run(st.model, { prompt: "agree" }).catch(() => undefined);
-      try {
-        out = aiResponseText((await run()) as never);
-      } catch {
-        return null;
-      }
-    } else return null;
+    if (e instanceof AiStopped) throw e;
+    return null;
   }
   return parseScore(out);
 }
@@ -222,8 +212,14 @@ export async function scoreFrames(env: Env, db: D1Database, st: CoverAiSettings,
   // 初步篩選：檔案特別小＝全黑、純色、模糊、轉場（至少留 3 格）
   const kept = list.filter((f) => f.size >= median * 0.55);
   if (kept.length >= Math.min(3, list.length)) list = kept;
+  // 找人用的是 Cloudflare AI：額度用完時，Claude 模式照樣挑（只是不找人），Cloudflare 模式整批停下來等明天
+  const claude = (await loadSettings(db)).mode === "claude";
   for (const f of list) {
-    if (st.personDetect) f.person = await personScore(env, f).catch(() => 5);
+    if (st.personDetect)
+      f.person = await personScore(env, db, f).catch((e) => {
+        if (e instanceof AiStopped && !claude) throw e;
+        return 5;
+      });
     f.pre = (f.size / maxSize) * 5 + f.person / 2; // 0～10：畫面細節多（不模糊）＋有人
   }
   list.sort((a, b) => b.pre - a.pre);
@@ -446,8 +442,7 @@ export async function runCoverAi(env: Env, o: { limit?: number; budgetMs?: numbe
   await pruneOrphans(env, db).catch(() => undefined);
   const left = st.dailyMax - (await pickedToday(db));
   if (left <= 0) return { ...res, stopped: `今天已挑滿 ${st.dailyMax} 支，明天繼續` };
-  const ai = await loadSettings(db);
-  if (ai.mode !== "claude" && ai.capEnabled && (await todayUsed(db)) >= ai.dailyCap) return { ...res, stopped: "今天的 AI 額度已用完，明天早上 8:00 繼續" };
+  if ((await loadSettings(db)).mode !== "claude" && !(await aiRoom(env, db))) return { ...res, stopped: AI_WAIT_TEXT };
   const until = Date.now() + (o.budgetMs ?? st.budgetMin * 60_000);
   const paused = st.lessons ? await ytPausedUntil(db) : "";
   const jobs = await pendingJobs(db, paused ? { ...st, lessons: false } : st, Math.min(left, o.limit ?? st.perRun));

@@ -198,7 +198,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "AI 與搜尋",
     icon: "sparkles-outline",
     items: [
-      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
+      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、AI 每日用量上限、Claude 投入程度與用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度 每日 上限 額度 付費"),
       item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
       item("admin/cover-ai", "AI 挑封面", "AI 挑封面", "sparkles-outline", "AI 從每支影片抽格評分、自動挑封面（字卡加分、前 5 名 5 選 1），可調抽幾格、各項比重、每天上限，看進度與最近結果", sup, "封面 縮圖 影格 AI 挑選 youtube mux 影片 字卡 5選1"),
@@ -210,8 +210,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "逐字稿與字幕",
     icon: "mic-outline",
     items: [
-      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度", "trBatch"),
-      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
+      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、今天的額度、需付費當天做完", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度 額度 上限 付費", "trBatch"),
+      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：每月最多多花多少、逐字稿用每日上限的幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
       item("admin/glossary", "逐字稿詞庫", "詞庫", "book-outline", "專有名詞、人名、產品、品牌的標準寫法與常見錯字：逐字稿與字幕自動換成標準寫法，新增後已轉好的逐字稿馬上套用。", sup, "逐字稿 詞庫 專有名詞 錯字 人名 產品 品牌 健康 校正 字幕"),
       item("admin/tr-edits", "逐字稿改錯字審核", "改錯字審核", "create-outline", "會員幫忙改的逐字稿錯字在這裡審核：AI 先找出哪些是專有名詞，杜杜龍決定要不要採用、哪些詞加進詞庫；通過才會更新逐字稿。", sup, "逐字稿 改錯字 審核 建議 校對 詞庫 會員 錯字"),
       item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
