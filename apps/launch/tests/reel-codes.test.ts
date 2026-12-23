@@ -4,6 +4,7 @@ import { handleApi } from "../src/api.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 import { reelCodeFor, reelSharePath } from "../src/core/reel-codes.ts";
+import { reelPass } from "../src/core/reel-pass.ts";
 import { resolveShareMeta } from "../src/og.ts";
 
 // 杜杜龍 2026-12-22：短影音分享網址＝/reel/課程網址/教材永久編號?at=秒（不另外配代碼）；早上的 /reel/代碼 只保留查詢。
@@ -36,7 +37,7 @@ test("短影音分享網址：用課程網址＋教材永久編號、查得回�
   assert.ok(m2?.title.includes("第三堂"), String(m2?.title));
   // 早上預覽版的舊代碼
   const code = await reelCodeFor(db, "rl1", 130);
-  assert.deepEqual((await call("GET", `/reels/code/${code}`)).data, { id: "rl1", at: 130 });
+  assert.deepEqual((await call("GET", `/reels/code/${code}`)).data, { id: "rl1", at: `130-${await reelPass(env, "rl1", 130)}` }, "已經分享出去的舊代碼：連同密碼一起給，照樣打開那一段");
   const m3 = await resolveShareMeta(db, new URL(`https://learn.test/reel/${code}`), env);
   assert.ok(m3?.title.includes("第一堂"), String(m3?.title));
 });
