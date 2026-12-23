@@ -9,9 +9,10 @@
  *   按「看完整版」進課程頁後仍照原本權限。只給那一段：YouTube 用 start／end 參數；Mux 用即時剪輯（簽章只開放那一段，見 mux.ts 的 muxClipUrl）。
  * 推薦：沿用Line雲端頻道的演算法（core/space.ts 的 rankFeed）算分數：特徵＝系列（或課程）、專區、品牌、課程；訊號＝按讚、停留、看完整版。
  *   再用 diversify 打散（杜杜龍 2026-12-22：實測同樣課程佔九成）：分數加隨機、四大專區輪流、同一門課／同一系列在連續幾支內有上限（後台可調）。
- * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序、每支換不同的一段。
+ * 一輪不重複：游標＝「種子.開始時間.位置」；一輪看完前端不帶游標重新要，換新種子＝新順序。
+ * 片段（杜杜龍 2026-12-23）：同一支影片當天固定同一段、隔天再換，每一段附三位數密碼（reel-pass.ts）。
  */
-import { cleanReelsSettings, clipRange, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelLiker, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
+import { cleanReelsSettings, DEFAULT_REELS_SETTINGS, UNCATEGORIZED, type ReelEdmCard, type ReelFeed, type ReelItem, type ReelLiker, type ReelPick, type ReelsSettings, type SpaceSettings } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
 import { muxClipUrl, muxThumbUrl } from "../mux.ts";
@@ -25,6 +26,7 @@ import { allLikes, commentCounts, likesOf } from "./material-share.ts";
 import { keywordMap, loadRec, primePlan, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
 import { blockedBy, groupOf, hasRules, type RecDoc, type RecVideo, type RecWho } from "../contract/reel-rec.ts";
 import { blocksOf, itemTune, loadReelTune, mediaRatios, tallArt, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
+import { checkReelAt, dayClip, lessonSpan, reelPass, type ClipLesson } from "./reel-pass.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
 
 const EVENT_MAX = 3000;
@@ -64,12 +66,6 @@ const ts = (v: string | null | undefined): number => {
   return Number.isFinite(t) ? t : 0;
 };
 const marks = (n: number) => Array.from({ length: n }, () => "?").join(",");
-/** 字串雜湊（片段起點用：同一個種子、同一堂＝同一段，翻頁重新整理也一樣）。 */
-export function hashOf(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 /** 是不是四個專區之一的課（寰宇課程、安麗官方資源、安麗品牌館；中心主辦＝寰宇教育中心）。 */
 export const inReelZones = (c: Pick<Course, "zone" | "centerCourse">) => c.centerCourse || c.zone === "hglobal" || c.zone === "amway_material" || c.zone === "amway_brand";
 const zoneKey = (c: Course) => (c.centerCourse ? "centers" : c.zone);
@@ -124,15 +120,8 @@ async function candidatesRaw(ctx: Ctx): Promise<{ courses: Map<string, Course>; 
 
 /** 一堂教材的日期（教材日期＞課程活動日期＞上架日期）。 */
 const dateOf = (l: LessonRow, c: Course) => (l.event_date || c.eventStart || c.createdAt || "").slice(0, 10);
-/** 片段：教材自己的起訖秒數內（沒有結束秒數就用長度推算）。 */
-function clipOf(l: LessonRow, len: number, r: number) {
-  const lo = l.start_seconds ?? 0;
-  const hi = l.end_seconds ?? (l.duration_minutes > 0 ? lo + l.duration_minutes * 60 : null);
-  return clipRange(lo, hi, len, r);
-}
-
-/** 把一頁的教材組成畫面要的資料（權限、讚、留言數、訂閱、系列標題）。 */
-async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses: Map<string, Course>, seed: number, forceStart?: number): Promise<ReelItem[]> {
+/** 把一頁的教材組成畫面要的資料（權限、讚、留言數、訂閱、系列標題）。forceStart＝分享連結指定的那一段（密碼已經檢查過）；沒給＝當天那一段。 */
+async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses: Map<string, Course>, forceStart?: number): Promise<ReelItem[]> {
   if (!rows.length) return [];
   const me = ctx.session?.sub ?? "";
   const ids = rows.map((r) => r.id);
@@ -197,14 +186,13 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   const subbed = new Set(subs.map((x) => x.k));
   const descOf = new Map(descs.map((x) => [x.id, x.d]));
   const titleOf = new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()]));
-  const clips = rows.map((l) => {
-    const r = seeded(seed ^ hashOf(l.id))();
-    return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
-  });
+  const clips = rows.map((l) => (forceStart != null ? { start: forceStart, end: Math.min(forceStart + s.clipSec, lessonSpan(l).hi ?? Infinity) } : dayClip(l, s.clipSec)));
+  const passP = Promise.all(rows.map((l, i) => reelPass(ctx.env, l.id, clips[i]!.start)));
   // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
   // 乾淨世界的影片沒有「只給一段」的網址，直接給整支串流（whole），畫面自己跳到那一段。
   const gjP = loadGj(ctx.db, rows.filter((l) => mediaKind(l.media_type, l.media_ref) === "ganjing").map((l) => l.media_ref), Infinity);
   const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map(async (l, i) => (mediaKind(l.media_type, l.media_ref) === "ganjing" ? (await gjP).get(l.media_ref)?.hls ?? null : l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : null))), ratiosP]);
+  const passes = await passP;
   return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
     const series = serOf(c);
@@ -232,6 +220,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       ...(mediaKind(l.media_type, l.media_ref) === "ganjing" ? { whole: true } : {}),
       clipStart: clip.start,
       clipEnd: clip.end,
+      ...(passes[i] ? { pass: passes[i] } : {}),
       likes: likes.get(l.id)?.n ?? 0,
       liked: !!likes.get(l.id)?.mine,
       likers: likersOf.get(l.id) ?? [],
@@ -453,17 +442,26 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
     : diversify(ranked, zoneMeta(lessons, courses, paths, tune), seen, s, seeded(seed ^ 0x5bd1e995), offset + s.pageSize, zoneWeights(tune));
   const page = order.slice(offset, offset + s.pageSize);
   const byId = new Map(lessons.map((l) => [l.id, l]));
-  const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses, seed);
+  const items = await buildItems(ctx, s, page.map((id) => byId.get(id)!).filter(Boolean), courses);
   const next = offset + s.pageSize;
   return { items, cursor: next < ranked.length ? `${seed}.${now}.${next}` : null, total: ranked.length, edmEvery: s.edmEvery, picksEvery: s.picksEvery, promoEvery: s.guestPromoEvery };
 }
 
-/** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */
-export async function reelOne(ctx: Ctx, id: string, start: number | null): Promise<ReelItem> {
+/** 請求的網路位置（密碼猜錯次數用；只存比對碼）。 */
+export const ipOf = (ctx: Ctx): string => ctx.req.headers.get("cf-connecting-ip") ?? "";
+
+/**
+ * 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。at＝網址上的「秒數-密碼」（杜杜龍 2026-12-23）：
+ * 密碼不對＝不給影片；沒有密碼的舊網址＝同一支影片、改播當天那一段。
+ */
+export async function reelOne(ctx: Ctx, id: string, at: string | null): Promise<ReelItem> {
   const s = await loadReelsSettings(ctx.db);
   const { courses, lessons } = await candidates(ctx, true, false);
   const l = lessons.find((x) => x.id === id) ?? fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
-  const [it] = await buildItems(ctx, s, [l], courses, Math.floor(Math.random() * 2 ** 31), start != null && Number.isFinite(start) && start >= 0 ? Math.floor(start) : undefined);
+  const got = await checkReelAt(ctx.env, ipOf(ctx), l, at, s.clipSec);
+  if (!got.ok && got.why === "bad") fail(403, "reel_pass_bad", "這個短影音連結不正確");
+  if (!got.ok && got.why === "wait") fail(403, "reel_pass_wait", "連結打錯太多次，請 10 分鐘後再試");
+  const [it] = await buildItems(ctx, s, [l], courses, got.ok ? got.start : undefined);
   return it!;
 }
 
@@ -471,17 +469,22 @@ export async function reelOne(ctx: Ctx, id: string, start: number | null): Promi
  * 短影音字幕（杜杜龍 2026-12-22：有字幕時間軸就強制顯示）：這一堂 [from, to] 這一段的 CC 字幕，
  * 斷句與時間軸一律沿用課程播放器的同一份（media-tr.ts 的 lessonCaptions → contract/transcribe.ts），不另寫。
  * 只檢查是四大專區、已上架、不是私密連結的課（和試看同一個範圍），不必查完整課程清單（快）。
+ * at＝「秒數-密碼」（杜杜龍 2026-12-23）：和影片同一組密碼，不對就沒有字幕；一次只給那一段。
  */
-export async function reelCaptions(ctx: Ctx, id: string, from: number, to: number): Promise<{ size: number; cues: CaptionCue[] }> {
-  const ok = await ctx.db
+export async function reelCaptions(ctx: Ctx, id: string, at: string | null): Promise<{ size: number; cues: CaptionCue[] }> {
+  const l = await ctx.db
     .prepare(
-      `SELECT 1 AS ok FROM lessons l JOIN courses c ON c.id = l.course_id
+      `SELECT l.id, l.start_seconds, l.end_seconds, COALESCE(l.duration_minutes, 0) AS duration_minutes FROM lessons l JOIN courses c ON c.id = l.course_id
        WHERE l.id = ? AND c.status = 'published' AND COALESCE(c.hide_home, 0) = 0 AND c.view_scope NOT LIKE 'link_%' AND l.media_type IN ('youtube', 'mux')
          AND (c.host_center_key IS NOT NULL OR c.zone IN ('hglobal', 'amway_material', 'amway_brand'))`,
     )
     .bind(id)
-    .first();
-  if (!ok) return { size: 2, cues: [] };
+    .first<ClipLesson>();
+  const s = await loadReelsSettings(ctx.db);
+  const got = l ? await checkReelAt(ctx.env, ipOf(ctx), l, at, s.clipSec) : null;
+  if (!l || !got?.ok) return { size: 2, cues: [] };
+  const from = got.start;
+  const to = Math.min(from + s.clipSec, lessonSpan(l).hi ?? Infinity);
   const cc = await lessonCaptions(ctx.db, id);
   if (!cc.enabled) return { size: cc.size, cues: [] };
   return { size: cc.size, cues: cc.cues.filter((c) => c.e > from - 1 && c.s < to + 1) };
