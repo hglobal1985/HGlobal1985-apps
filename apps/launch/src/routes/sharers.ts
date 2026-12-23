@@ -4,7 +4,7 @@ import { memberFaces } from "../core/member-faces.ts";
 import { founderSubs, isFounder } from "../core/founder.ts";
 import { cardView } from "../core/member-card.ts";
 /** 行動大學 API 路由：分享者（講師）與會員綁定、我的上台（杜杜龍 2026-12-06）。規則見 docs/rules/member-central.md。 */
-import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, cachedEducationSystem, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCode, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
+import { type RankBadgeInfo, badgeArtOf, restyleRank, viewerBadgeLookup, rankBadges, rankOptionList, lookupAvatar, cachedEducationSystem, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupMemberCard, lookupPublicCodes, lookupSharerRank, lookupSharerTitles, prefetchMemberFields, lookupJoinDate, resolvePublicCodeInfo, staffSearch, mayManageStaff, PEOPLE_FIELD, peopleCall, peopleError, personKey, toPerson, forgetMember } from "../central.ts";
 import { shrinkImage } from "../image-store.ts";
 import { sniffImage } from "../media.ts";
 import { ownLists } from "../my-lists.ts";
@@ -12,7 +12,7 @@ import { autoSharerInfo, hglobalPeople, personPhotoAlbumIds, uplineNameIndex, em
 import { changedFields, cleanAliases, personBody, requirePeopleWriter } from "../core/people-registry.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lessonMarkColsSql, lessonMarkFlags, type LessonMarkRow } from "../core/short-rules.ts";
-import { audit, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
+import { audit, busy, fail, listCourses, nameKey, pubUrl, randomId, ranks, readJson, requireMember, requireSuperAdmin, rightsOf, sharerIndex, sharerPhotos } from "../api-core.ts";
 import type { PersonCard } from "../contract.ts";
 import { learnLessonSql } from "../lesson-kind.ts";
 import type { D1PreparedStatement } from "../d1.ts";
@@ -97,7 +97,8 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         if (!lk && !name) fail(404, "not_found", "找不到會員");
       } else if (code) {
         // 用公開網址代碼找會員（TW9475831）：夫妻共用同一編號時回兩位讓使用者選；查不到一律「找不到會員」、不說原因。
-        const subs = await resolvePublicCode(ctx.env.CENTRAL_SERVICE_SECRET, code);
+        const { subs, unknown } = await resolvePublicCodeInfo(ctx.env.CENTRAL_SERVICE_SECRET, code);
+        if (unknown) return busy(); // 會員中心沒有回答：請稍後再試，不可以說「找不到」
         if (!subs.length) fail(404, "not_found", "找不到會員");
         if (subs.length > 1) {
           const ph = subs.map(() => "?").join(",");

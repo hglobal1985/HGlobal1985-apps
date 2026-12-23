@@ -1,6 +1,6 @@
 /** 中央會員串接：服務金鑰查詢（聯絡信箱、上手、真實姓名、中心、分享者獎銜）（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import { createServiceClient, type ContactPurpose } from "../../../packages/server-shared/src/central-service.ts";
-import { APP_ID, CENTRAL, centralFetch, logCall, memo } from "./central-base.ts";
+import { APP_ID, CENTRAL, centralFetch, isUnknown, logCall, memo } from "./central-base.ts";
 import type { RankBadgeArt } from "./contract/members-courses.ts";
 
 
@@ -104,7 +104,7 @@ export async function lookupUplines(secret: string | undefined, subs: string[]):
  * 與上手分開查（欄位 legal_name 要杜杜龍在中央「平台設定」勾選，沒勾回 403 就整批當作沒有，不影響上手查詢）；
  * 只放記憶體 10 分鐘、不寫資料庫與日誌，失敗不快取。
  */
-export async function lookupLegalNames(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
+export async function lookupLegalNames(secret: string | undefined, subs: string[], /** 會員中心這次沒有回答（不是「沒有名字」）。 */ onUnknown?: () => void): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const ids = [...new Set(subs)].slice(0, 100);
   const need: string[] = [];
@@ -116,7 +116,7 @@ export async function lookupLegalNames(secret: string | undefined, subs: string[
   }
   if (!need.length || !secret) return out;
   const token = await serviceToken(secret);
-  if (!token) return out;
+  if (!token) return onUnknown?.(), out;
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
@@ -125,6 +125,7 @@ export async function lookupLegalNames(secret: string | undefined, subs: string[
       signal: AbortSignal.timeout(8000),
     });
     if (res.status === 401) svc.forget();
+    if (res.status === 401 || isUnknown(res.status)) onUnknown?.();
     if (!res.ok) return out;
     const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
     for (const raw of b?.members ?? []) {
@@ -137,7 +138,7 @@ export async function lookupLegalNames(secret: string | undefined, subs: string[
       if (name) out.set(id, name);
     }
   } catch {
-    /* 讀不到就只顯示暱稱 */
+    onUnknown?.(); // 讀不到就只顯示暱稱
   }
   return out;
 }
@@ -146,7 +147,7 @@ export async function lookupLegalNames(secret: string | undefined, subs: string[
  * 會員所屬教育中心（杜杜龍 2026-11-26，食譜「更換上傳者」時自動帶入新上傳者的中心）：用服務 Token 呼叫 members/lookup 讀 education_center（use＝display）；
  * 只放記憶體快取 10 分鐘。**需要杜杜龍在中央「平台設定」替這款 App 勾選 education_center**，沒勾（403）、失敗、逾時一律回空，呼叫端就不填中心。
  */
-export async function lookupCenterLabels(secret: string | undefined, subs: string[]): Promise<Map<string, string>> {
+export async function lookupCenterLabels(secret: string | undefined, subs: string[], /** 會員中心這次沒有回答（不是「沒有中心」）。 */ onUnknown?: () => void): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const ids = [...new Set(subs)].slice(0, 100);
   const need: string[] = [];
@@ -158,7 +159,7 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
   }
   if (!need.length || !secret) return out;
   const token = await serviceToken(secret);
-  if (!token) return out;
+  if (!token) return onUnknown?.(), out;
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
@@ -167,6 +168,7 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
       signal: AbortSignal.timeout(8000),
     });
     if (res.status === 401) svc.forget();
+    if (res.status === 401 || isUnknown(res.status)) onUnknown?.();
     if (!res.ok) return out;
     const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
     for (const raw of b?.members ?? []) {
@@ -179,6 +181,7 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
       if (label.trim()) out.set(id, label.trim().slice(0, 60));
     }
   } catch {
+    onUnknown?.();
     /* 讀不到就不填中心 */
   }
   return out;
@@ -259,7 +262,7 @@ export function parseSharerRank(m: { rank_label?: unknown; rank_badge?: unknown;
   const code = typeof m.fields?.rank === "string" && m.fields.rank.trim() ? m.fields.rank.trim().slice(0, 60) : null;
   return { rankLabel: label.slice(0, 30), rankBadge: b?.url ?? null, rankBadgeArt: badgeArtOf(b), rankCode: code };
 }
-export async function lookupSharerRank(secret: string | undefined, sub: string): Promise<SharerRank | null> {
+export async function lookupSharerRank(secret: string | undefined, sub: string, /** 會員中心這次沒有回答（不是「沒有獎銜」）。 */ onUnknown?: () => void): Promise<SharerRank | null> {
   const hit = memo.get(`shr:${sub}`);
   if (hit && hit.until > Date.now()) return hit.value as SharerRank | null;
   lastSharerError = "";
@@ -269,6 +272,7 @@ export async function lookupSharerRank(secret: string | undefined, sub: string):
   }
   const token = await serviceToken(secret);
   if (!token) {
+    onUnknown?.();
     lastSharerError = "向中央取得服務 Token 失敗";
     return null;
   }
@@ -282,6 +286,7 @@ export async function lookupSharerRank(secret: string | undefined, sub: string):
     });
     logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
     if (res.status === 401) svc.forget();
+    if (res.status === 401 || isUnknown(res.status)) onUnknown?.();
     if (!res.ok) {
       const eb = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
       lastSharerError = `中央回應 ${res.status}${typeof eb?.error?.code === "string" ? `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）` : ""}`;
@@ -297,6 +302,7 @@ export async function lookupSharerRank(secret: string | undefined, sub: string):
     memo.set(`shr:${sub}`, { value: out, until: Date.now() + 600_000 });
     return out;
   } catch {
+    onUnknown?.();
     lastSharerError = "連線逾時或失敗";
     return null;
   }
@@ -305,7 +311,7 @@ export async function lookupSharerRank(secret: string | undefined, sub: string):
 /**
  * 已綁定分享者的頭銜（欄位 job_title，多項標籤；杜杜龍 2026-12-06：教材沒手動填職稱時，前台自動顯示會員中央資料的頭銜）：
  * 服務 Token 呼叫 members/lookup 讀 job_title（use＝display），只放記憶體快取 10 分鐘，不寫資料庫、不寫日誌。
- * **需要杜杜龍在中央「平台設定」替這款 App 勾選 job_title**；沒勾（403）、失敗、逾時一律回空字串（只快取 2 分鐘，免得一直重試）。取第一個標籤。
+ * **需要杜杜龍在中央「平台設定」替這款 App 勾選 job_title**；沒勾（403）、失敗、逾時一律回空字串（只快取 2 分鐘，免得一直重試；會員中心沒回答的不快取）。取第一個標籤。
  */
 export async function lookupSharerTitle(secret: string | undefined, sub: string): Promise<string> {
   const hit = memo.get(`jt:${sub}`);
@@ -314,7 +320,7 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
   const token = await serviceToken(secret);
   if (!token) return "";
   let out = "";
-  let ttl = 120_000;
+  let ttl = 0; // 0＝這次會員中心沒有回答：「不知道」不可以存進快取（串接指令 2026-12-23.1）
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
@@ -323,6 +329,7 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
+    else if (!isUnknown(res.status)) ttl = 120_000;
     if (res.ok) {
       const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
       const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
@@ -333,7 +340,7 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
   } catch {
     /* 讀不到就不顯示 */
   }
-  memo.set(`jt:${sub}`, { value: out, until: Date.now() + ttl });
+  if (ttl) memo.set(`jt:${sub}`, { value: out, until: Date.now() + ttl });
   return out;
 }
 
@@ -349,17 +356,17 @@ export async function resolvePublicCode(secret: string | undefined, code: string
  * 同上，另回 moved（串接指令 2026-12-09.5，檢查清單 57）：true＝這是會員「以前用過」的代碼（改過國碼或會員編號），
  * 要轉到他目前的代碼（movedCodeTarget）。新舊代碼對照不保存，只放記憶體 10 分鐘。
  */
-export async function resolvePublicCodeInfo(secret: string | undefined, code: string): Promise<{ subs: string[]; moved: boolean }> {
+export async function resolvePublicCodeInfo(secret: string | undefined, code: string): Promise<{ subs: string[]; moved: boolean; /** 會員中心這次沒有回答：不可以當成「沒有這個人」。 */ unknown?: boolean }> {
   const c = code.trim().toUpperCase();
   const none = { subs: [] as string[], moved: false };
   if (!/^[A-Z]{2}\d{3,20}$/.test(c) || !secret) return none;
   const hit = memo.get(`pc:${c}`);
   if (hit && hit.until > Date.now()) return hit.value as { subs: string[]; moved: boolean };
   const token = await serviceToken(secret);
-  if (!token) return none;
+  if (!token) return { ...none, unknown: true };
   let out: string[] = [];
   let moved = false;
-  let ttl = 60_000;
+  let ttl = 0; // 0＝這次會員中心沒有回答：不存進快取
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/resolve-code`, {
       method: "POST",
@@ -374,12 +381,13 @@ export async function resolvePublicCodeInfo(secret: string | undefined, code: st
       out = (Array.isArray(b?.member_ids) ? b!.member_ids : typeof b?.member_id === "string" ? [b.member_id] : []).filter((x): x is string => typeof x === "string").slice(0, 4);
     }
     if (res.ok || res.status === 404) ttl = 600_000;
+    else if (res.status !== 401 && !isUnknown(res.status)) ttl = 60_000;
   } catch {
     /* 查不到 */
   }
   const value = { subs: out, moved: moved && out.length > 0 };
-  memo.set(`pc:${c}`, { value, until: Date.now() + ttl });
-  return value;
+  if (ttl) memo.set(`pc:${c}`, { value, until: Date.now() + ttl });
+  return ttl ? value : { ...value, unknown: true };
 }
 
 /**
@@ -446,7 +454,7 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
   const token = await serviceToken(secret);
   if (!token) return "";
   let out = "";
-  let ttl = 120_000;
+  let ttl = 0; // 0＝這次會員中心沒有回答：「不知道」不可以存進快取（串接指令 2026-12-23.1）
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
@@ -455,6 +463,7 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
+    else if (!isUnknown(res.status)) ttl = 120_000;
     lastAvatarNote = `中央回應 ${res.status}`;
     if (!res.ok) {
       const eb = (await res.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
@@ -471,7 +480,7 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
   } catch {
     /* 沒有就不顯示 */
   }
-  memo.set(`av:${sub}`, { value: out, until: Date.now() + ttl });
+  if (ttl) memo.set(`av:${sub}`, { value: out, until: Date.now() + ttl });
   return out;
 }
 
@@ -541,7 +550,7 @@ export async function lookupJoinDate(secret: string | undefined, sub: string): P
   const token = await serviceToken(secret);
   if (!token) return "";
   let out = "";
-  let ttl = 120_000;
+  let ttl = 0; // 0＝這次會員中心沒有回答：「不知道」不可以存進快取（串接指令 2026-12-23.1）
   try {
     const res = await centralFetch(`${CENTRAL}/v1/apps/${APP_ID}/members/lookup`, {
       method: "POST",
@@ -557,10 +566,11 @@ export async function lookupJoinDate(secret: string | undefined, sub: string): P
       out = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
       ttl = 600_000;
     } else if (res.status === 403) ttl = 600_000; // 還沒勾 join_date：10 分鐘內不再問
+    else if (res.status !== 401 && !isUnknown(res.status)) ttl = 120_000;
   } catch {
     /* 沒有就不顯示 */
   }
-  memo.set(`jd:${sub}`, { value: out, until: Date.now() + ttl });
+  if (ttl) memo.set(`jd:${sub}`, { value: out, until: Date.now() + ttl });
   return out;
 }
 

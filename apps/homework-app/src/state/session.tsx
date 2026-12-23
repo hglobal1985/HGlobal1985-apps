@@ -3,7 +3,7 @@ import { useFocusEffect } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
 import type { Me } from "@homework/contract";
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import { appConfig, currentMember, handleWebReturn, olderThan, onAuthChange, restore, restoreDev, ssoCheck, type AppStatus } from "@/central/auth";
 import { APP_VERSION } from "@/central/config";
 import { flash } from "@/kit";
@@ -45,16 +45,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const invalidate = useCallback(() => setVersion((v) => v + 1), []);
 
+  // 會員中心或伺服器這次沒有回答：登入還在，背景隔幾秒再問，問到就補上（2026-12-23）；連續問不到就越隔越久。
+  const again = useRef<{ timer: ReturnType<typeof setTimeout> | null; tries: number }>({ timer: null, tries: 0 });
   const reloadMe = useCallback(async () => {
-    if (!currentMember()) {
+    if (again.current.timer) clearTimeout(again.current.timer);
+    again.current.timer = null;
+    const who = currentMember();
+    if (!who) {
       setMe(null);
       return;
     }
+    let sure = false;
     try {
-      setMe(await api<Me>("GET", "/me"));
-    } catch {
-      /* 稍後再試 */
+      const m = await api<Me>("GET", "/me");
+      sure = !m.unsure;
+      // 有一項還不知道：管理按鈕與基本資料沿用上一次問到的，不可以突然消失。
+      setMe((old) => (m.unsure && old?.memberId === m.memberId ? { ...m, superAdmin: m.superAdmin || old.superAdmin, staff: m.staff || old.staff, rank: m.rank ?? old.rank, country: m.country ?? old.country, profile: { ...m.profile, rank: m.profile.rank ?? old.profile.rank, center: m.profile.center ?? old.profile.center, memberNo: m.profile.memberNo ?? old.profile.memberNo, uplinePlatinum: m.profile.uplinePlatinum ?? old.profile.uplinePlatinum, uplineDiamond: m.profile.uplineDiamond ?? old.profile.uplineDiamond } } : m));
+    } catch (e) {
+      sure = e instanceof ApiError && e.status === 401; // 明確說沒登入：不必再問
     }
+    const waits = [5000, 15_000, 60_000, 120_000];
+    if (sure) again.current.tries = 0;
+    else if (again.current.tries < waits.length) again.current.timer = setTimeout(() => void reloadMe(), waits[again.current.tries++]);
   }, []);
 
   useEffect(() => {
@@ -73,9 +85,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       const ok = restoreDev() || (await restore());
       if (loginErr && !ok) flash(loginErr, undefined, true); // 其實已經登入就不顯示錯誤（例如重複回傳）
-      const status = await cfg;
+      // 會員中心連不上時最多等 2.5 秒就先進 App，問到了再補（不可以讓開 App 卡在這裡）。
+      void cfg.then((st) => alive && st && setGate(gateOf(st)));
+      await Promise.race([cfg, new Promise((r) => setTimeout(r, 2500))]);
       if (!alive) return;
-      setGate(gateOf(status));
       if (await ssoCheck()) return; // 網頁版導向中央詢問共用登入
       setSignedIn(ok || !!currentMember());
       if (back) setReturnTo(back);
@@ -87,7 +100,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     const sub = AppState.addEventListener("change", async (s) => {
       if (s !== "active") return;
-      setGate(gateOf(await appConfig()));
+      const st = await appConfig();
+      if (st) setGate(gateOf(st)); // 沒有回答就維持現在的畫面
       if (Platform.OS !== "web") await ssoCheck();
     });
     return () => {

@@ -18,7 +18,9 @@ function token(sub: string) {
   return `${h}.${p}.${createSign("RSA-SHA256").update(`${h}.${p}`).sign(privateKey).toString("base64url")}`;
 }
 
-test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會員中心暫時查不到不記住；fresh=1 立刻拿最新獎銜", async () => {
+test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會員中心暫時查不到不記住；fresh=1 立刻拿最新獎銜", async (t) => {
+  // fresh=1：10 秒內剛問過的不重複問會員中心（2026-12-23 減少重複詢問），所以每次改完資料都往後 11 秒。
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   // 模擬會員中心：amway 內容可隨時改，也可模擬暫時故障。
   let amway: unknown = { enabled: false, fields: {} };
   let amwayDown = false;
@@ -34,8 +36,10 @@ test("新會員：沒勾 Amway 不提醒（勾了但沒填完才提醒）；會�
     return Promise.resolve(new Response("{}", { status: 404 }));
   });
   const env: Env = { DB: createTestDb() };
-  const me = async (qs = "") =>
-    ((await (await handleApi(new Request(`https://learn.test/api/v2/me${qs}`, { headers: { authorization: `Bearer ${token("m_new")}` } }), env)).json()) as { member: Member }).member;
+  const me = async (qs = "") => {
+    if (qs) t.mock.timers.tick(11_000);
+    return ((await (await handleApi(new Request(`https://learn.test/api/v2/me${qs}`, { headers: { authorization: `Bearer ${token("m_new")}` } }), env)).json()) as { member: Member }).member;
+  };
 
   // ① 會員中心暫時查不到：不提醒，但也不能把「沒有缺漏」記住
   amwayDown = true;

@@ -1,15 +1,15 @@
 /**
  * 行動大學 API 路由：會員資料協助窗口（杜杜龍 2026-12-08；中央串接指令 2026-12-09.1，三、17、檢查清單第 56 項）。
- * 全部轉給中央（本人 Token、權限由中央判斷、任何非 200 當沒有權限）；名單、搜尋字與範圍不保存、不寫日誌。
+ * 全部轉給中央（本人 Token、權限由中央判斷；只有 403 才是沒有權限，5xx／429／逾時＝請稍後再試）；名單、搜尋字與範圍不保存、不寫日誌。
  */
 import type { AssistGroupsPage, AssistMember, AssistMembersAll, AssistHelper, AssistMe, AssistMemberDetail, AssistMembersPage, AssistScope } from "../contract.ts";
 import { UPGRADING_MSG } from "../contract.ts";
 import type { Couple, CouplePeopleItem, CouplePerson, CouplesPage, CoupleSaveResult, CoupleSuggestionSide, CoupleSuggestionsPage } from "../contract.ts";
 import { ASSIST_GROUP_TYPES, assistCall, assistError, forgetUpdated, isAssistScopeType, lookupLegalNames, rankOptionList, toAssistMember, toAssistScopes, type AssistResult } from "../central.ts";
-import { fail, nameKey, readJson, requireMember, requireSuperAdmin } from "../api-core.ts";
+import { busy, fail, nameKey, readJson, requireMember, requireSuperAdmin } from "../api-core.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
 import { lookupPeople, personKey, type Person } from "../central.ts";
-import { CENTRAL } from "../central-base.ts";
+import { CENTRAL, isUnknown } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
 import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases, type MergeType } from "../core/name-merge.ts";
@@ -20,7 +20,8 @@ import { rewriteMemberValues, type RewriteResult } from "../core/name-rewrite.ts
 function deny(r: AssistResult, forbidden = "你沒有權限使用協助窗口功能"): never {
   const e = assistError(r);
   if (r.status === 403 && e.code === "field_not_allowed") return fail(503, "central_field_not_allowed", "會員中心尚未開放「顯示名稱」給行動大學：請杜杜龍到會員中心後台「平台設定」勾選 display_name");
-  if (r.status === 401 || r.status === 403) return fail(403, "forbidden", e.message || forbidden);
+  if (r.status === 401) return fail(401, "unauthenticated", "登入憑證需要更新，請再試一次"); // App 會先換一張新的憑證再自動送一次
+  if (r.status === 403) return fail(403, "forbidden", e.message || forbidden);
   if (r.status === 404) return fail(404, "not_found", e.message || "找不到這位會員（或已停用）");
   if (r.status === 422) {
     const m = e.reason === "not_in_vocabulary" ? "中心不在會員中心的清單內" : e.reason === "not_an_option" ? "獎銜不在會員中心的階梯內" : e.message || "會員中心不接受這些內容";
@@ -81,12 +82,13 @@ export const assistRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/assist\/me$/,
     async (ctx): Promise<AssistMe> => {
-      // 入口判斷：先問中央自己是不是窗口；非中央會員或任何非 200 都當不是。
+      // 入口判斷：先問中央自己是不是窗口；非中央會員或會員中心明確說不是才算不是。
       const s = requireMember(ctx);
       const none: AssistMe = { isHelper: false, all: false, scopes: [] };
       // 檢視身份：協助窗口身份不代看（「我的團隊」已於 2026-12-20 永久移除，不再問中央 team/me）。
       if (s.viewAs || s.kind !== "central") return none;
       const r = await assistCall(s.token, "assist/me");
+      if (isUnknown(r.status)) return busy(); // 會員中心沒有回答：不是「不是窗口」，入口維持原樣、稍後再問
       if (r.status !== 200 || !r.body) return none;
       return { isHelper: r.body.is_helper === true, all: r.body.all === true, scopes: await labelScopes(ctx, toAssistScopes(r.body.scopes)) };
     },

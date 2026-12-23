@@ -255,7 +255,7 @@ on("POST", "/flower-garden/:id/thanks", async (c, [id], req): Promise<FlowerSend
       .prepare("INSERT INTO notices (id, member_id, title, body, link, email, pushed) VALUES (?, ?, ?, ?, ?, 0, ?)")
       .bind(rid(), to, title, text.slice(0, 300), `/flower-garden?c=${encodeURIComponent(id)}&p=${encodeURIComponent(to)}`, quiet ? 1 : 0)
       .run();
-    if (!quiet) pushSoon?.();
+    if (!quiet) pushSoon();
   }
   const q = await quota(c);
   return { id: tid, style, leftToday: q.leftToday, bigLeft: q.bigLeft };

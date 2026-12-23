@@ -7,7 +7,9 @@ import type { Handler } from "./api-core.ts";
 import { flushPushes } from "./push.ts";
 import { UPGRADING_MSG } from "./contract.ts";
 import { flushEmails } from "./email.ts";
-import { takeCentralTimings, setBackground } from "./central.ts";
+import { runInRequest, takeCentralTimings } from "./central.ts";
+import { KeysUnavailable } from "../../../packages/server-shared/src/central-verify.ts";
+import { requestNeed, type Need } from "./core/request-need.ts";
 import type { Env } from "./d1.ts";
 import { type Ctx, HttpError, fail, json, loadSession, permGate, platformOf, touchCourse } from "./api-core.ts";
 import { systemRoutes } from "./routes/system.ts";
@@ -55,7 +57,18 @@ const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 /** 處理 /api/v2/*；其他路徑交給靜態網站。 */
 
-export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Promise<unknown>): void }): Promise<Response> {
+type Exec = { waitUntil(p: Promise<unknown>): void };
+/** 整個請求包在 runInRequest 裡：背景工作一律交給「這個請求自己的」waitUntil，不同人的請求不會互相影響（串接指令 2026-12-23.1）。 */
+export const handleApi = (req: Request, env: Env, exec?: Exec): Promise<Response> => runInRequest(exec ? (p) => exec.waitUntil(p) : null, () => handleRequest(req, env, exec));
+
+/** 會員中心暫時沒有回答、這件事又一定要確認身分：請他稍後再試（App 會照這個秒數自動再送一次）。 */
+const identityBusy = () => {
+  const r = json({ error: { code: "identity_busy", message: UPGRADING_MSG } }, 503);
+  r.headers.set("retry-after", "2");
+  return r;
+};
+
+async function handleRequest(req: Request, env: Env, exec?: Exec): Promise<Response> {
   const url = new URL(req.url);
   const origin = req.headers.get("origin");
   const cors: Record<string, string> =
@@ -84,7 +97,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
   const path = url.pathname.replace(/^\/api\/v2/, "") || "/";
   const started = Date.now();
   let res: Response;
-  let unsure = false; // 會員中心這一刻沒有回答，不確定他的職務
+  let who: Ctx["session"] = null; // 處理到一半才發現會員中心沒有回答（例如問獎銜資格時）也會記在上面（unsure）
   try {
     const route = routes.find(([m, re]) => m === req.method && re.test(path));
     if (!route) {
@@ -92,9 +105,11 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
       fail(404, "not_found", "找不到這個 API");
     }
     const [, re, handler] = route!;
-    setBackground(exec ? (p) => exec.waitUntil(p) : null);
-    const ctx = await context(req, env, url);
-    unsure = !!ctx.session?.unsure;
+    const need = requestNeed(req.method, path);
+    const ctx = await context(req, env, url, need);
+    who = ctx.session;
+    // 寫入、管理動作與管理資料：會員中心這次沒有回答就先不做，不可以拿記得的職務放行，也不可以回「沒有權限」（串接指令 2026-12-23.1）。
+    if (who?.unsure && (need === "act" || need === "manage")) throw new HttpError(503, "identity_busy", UPGRADING_MSG);
     if (exec) ctx.defer = (p) => exec.waitUntil(p);
     // 功能權限模組（core/perm.ts）：設定功能頁的網址先過權限關卡（沒有任何設定、或是超級管理員＝什麼都不做）。
     await permGate(ctx, req.method, path);
@@ -102,8 +117,9 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
     if (ctx.touched && ctx.session && !ctx.session.viewAs) await touchCourse(env.DB, ctx.touched, ctx.session).run().catch(() => undefined);
     res = out instanceof Response ? out : json(out);
   } catch (e) {
-    // 不確定職務時的「沒有權限」不可以當真（杜杜龍 2026-12-23：是管理員卻跳出「需要課程管理權限」）：改回「請稍後再試」，App 收到會自動再送一次
-    if (e instanceof HttpError && e.status === 403 && unsure) res = json({ error: { code: "identity_busy", message: UPGRADING_MSG } }, 503);
+    // 會員中心沒有回答時的「沒有權限」「找不到」都不可以當真（杜杜龍 2026-12-23：是管理員卻跳出「需要課程管理權限」）：改回「請稍後再試」，App 收到會自動再送一次。
+    // 會員中心的公鑰抓不到（KeysUnavailable）也一樣：不知道是誰，不是沒登入。
+    if (e instanceof KeysUnavailable || (e instanceof HttpError && (e.code === "identity_busy" || (who?.unsure && (e.status === 403 || e.status === 404))))) res = identityBusy();
     else if (e instanceof HttpError) res = json({ error: { code: e.code, message: e.message } }, e.status);
     else {
       // 錯誤訊息要寫成文字放第一行（2026-12-14 健康檢查：資料庫錯誤只記到呼叫堆疊、看不到原因，例如教材排序失敗查不出是哪個限制）。
@@ -112,6 +128,8 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
       res = json({ error: { code: "internal", message: UPGRADING_MSG } }, 500);
     }
   }
+  // 會員中心有一項沒有回答、這次的內容可能比他應有的少（例如少了管理按鈕）：請 App 隔 2 秒自動再問一次。
+  if (who?.partial && req.method === "GET" && res.status < 400) res.headers.set("x-identity-unsure", "2");
   for (const [k, v] of Object.entries(cors)) res.headers.set(k, v);
   // 伺服器處理時間（含向會員中心查詢），方便在瀏覽器開發者工具的 Network → Timing 看哪一步慢。
   const centralTiming = takeCentralTimings(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);
@@ -140,9 +158,10 @@ const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|me\/device|course-views|series-view
 // 以前每次都先向會員中心確認身分（冷啟動時要多等 0.1～1 秒）；現在直接查資料。新增這類公開 GET 時，確認處理函式沒用到 ctx.session 再加進來。
 const NO_SESSION = /^\/api\/v2\/(quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art)(\?|$)/;
 
-async function context(req: Request, env: Env, url: URL): Promise<Ctx> {
+async function context(req: Request, env: Env, url: URL, need: Need): Promise<Ctx> {
+  const me = req.method === "GET" && url.pathname === "/api/v2/me";
   const light = /^\/api\/v2\/me\/(central-profile|vocab)$/.test(url.pathname);
-  const session = NO_SESSION.test(url.pathname) ? null : await loadSession(env, req, req.method === "GET" && url.pathname === "/api/v2/me", light);
+  const session = NO_SESSION.test(url.pathname) ? null : await loadSession(env, req, { need, light, warmAmway: me, fresh: me && url.searchParams.get("fresh") === "1" });
   // 檢視身份（core/view-as.ts）：超級管理員帶 x-view-as 時，換成那位會員的身份；只能讀。挑會員的名單網址（/view-as/…）用本人身份。
   const target = req.headers.get(VIEW_AS_HEADER);
   // 例外（杜杜龍 2026-12-15）：檢視身份時點名字「幫他改基本資料」（/assist/member/被檢視者）用超級管理員本人身份讀寫，權限仍由會員中心判斷。

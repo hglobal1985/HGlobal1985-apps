@@ -12,12 +12,7 @@
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.style.display = "none"; }, 2400); }
 
   function api(method, path, body) {
-    return HJAuth.accessToken().then(function (t) {
-      var h = {};
-      if (t) h.authorization = "Bearer " + t;
-      if (body) h["content-type"] = "application/json";
-      return fetch("/api" + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined });
-    }).then(function (res) {
+    return HJAuth.send(method, path, null, body).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (d) {
         if (!res.ok) { var e = new Error((d && d.error && d.error.message) || "網站正在升級中，請3分鐘後再試"); e.status = res.status; throw e; }
         return d;

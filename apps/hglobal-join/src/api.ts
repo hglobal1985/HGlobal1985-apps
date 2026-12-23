@@ -6,13 +6,17 @@
  * - 管理員：見 central.ts 的 isAdmin。
  * 點餐關閉後，一般人不能新增、修改、刪除、復原（伺服器擋，不只前台）。
  */
-import { isAdmin, isSuper, KeysUnavailable, legalName, memberOf, verifyWebhook } from "./central.ts";
+import { CentralBusy, isAdmin, isSuper, KeysUnavailable, legalName, legalNameOf, memberOf, TokenExpired, verifyWebhook } from "./central.ts";
+import { UPGRADING_MSG } from "../../../packages/server-shared/src/upgrading.ts";
 import type { D1Database, Env } from "./env.ts";
 import { checkOrder, cleanConfig, type EventRow, parseConfig, publicEvent, type PublicEvent } from "./event.ts";
 
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
 const fail = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) => json({ ok: false, error: { code, message }, ...extra }, status);
+
+/** 會員中心這次沒有回答（不知道身分或權限）：請稍後再試，前台照 Retry-After 自動再問；不可以說沒有權限或沒登入（2026-12-23.1）。 */
+const busy = () => json({ ok: false, error: { code: "identity_busy", message: UPGRADING_MSG } }, 503, { "retry-after": "2" });
 
 /** 復原期限（前台顯示 10 分鐘；伺服器多留一點緩衝）。 */
 export const RESTORE_MS = 15 * 60 * 1000;
@@ -96,7 +100,7 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
       who = await memberOf(req, env);
     } catch (e) {
       // 會員中心公鑰暫時抓不到：絕不可當成沒登入（登入永久維持規則）；回伺服器忙碌，前台保留登入。
-      if (e instanceof KeysUnavailable) return fail(503, "upgrading", "網站正在升級中，請3分鐘後再試");
+      if (e instanceof KeysUnavailable) return busy();
       throw e;
     }
     let adminMemo: Promise<boolean> | null = null;
@@ -124,8 +128,10 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
     if ((m = /^\/admin-invite\/([a-z0-9]{12,40})\/accept$/.exec(path)) && method === "POST") return await acceptInvite(ctx, m[1]!);
     return fail(404, "not_found", "找不到這個功能");
   } catch (e) {
+    if (e instanceof CentralBusy) return busy();
+    if (e instanceof TokenExpired) return fail(401, "unauthenticated", "請先登入寰宇會員"); // 前台會先換新的憑證再送一次
     console.error("api error", path, e instanceof Error ? e.message : "unknown");
-    return fail(500, "upgrading", "網站正在升級中，請3分鐘後再試");
+    return fail(500, "upgrading", UPGRADING_MSG);
   }
 }
 
@@ -243,8 +249,15 @@ async function setStatus(c: Ctx, eventId: string, body: Record<string, unknown>)
 
 async function me(c: Ctx): Promise<Response> {
   if (!c.who) return fail(401, "unauthenticated", "尚未登入");
-  const [name, admin] = await Promise.all([legalName(c.who), c.admin()]);
-  return json({ ok: true, sub: c.who.sub, name, admin });
+  const [name, admin] = await Promise.all([
+    legalNameOf(c.who),
+    isAdmin(c.env, c.who, false).catch((e) => {
+      if (e instanceof CentralBusy) return undefined;
+      throw e;
+    }),
+  ]);
+  // unsure＝會員中心有一項這次沒有回答：前台沿用原本的（管理按鈕不可以消失），隔幾秒自動再問。
+  return json({ ok: true, sub: c.who.sub, name: name ?? "", admin: !!admin, ...(name === undefined || admin === undefined ? { unsure: true } : {}) });
 }
 
 /** 登入後：把這台裝置之前（沒登入時）點的，歸到會員名下（換手機登入也看得到）。 */
@@ -309,7 +322,7 @@ async function listAdmins(c: Ctx): Promise<Response> {
   const no = await adminOnly(c);
   if (no) return no;
   const rows = (await c.db.prepare("SELECT member_sub, name, added_at FROM admins ORDER BY added_at").all<{ member_sub: string; name: string; added_at: number }>()).results;
-  const isSup = await isSuper(c.env, c.who!);
+  const isSup = await isSuper(c.env, c.who!, false).catch(() => false); // 只影響畫面上的一行說明
   return json({ ok: true, me: c.who!.sub, meSuper: isSup, admins: rows.map((r) => ({ sub: r.member_sub, name: r.name || "（未填本名）", addedAt: r.added_at, me: r.member_sub === c.who!.sub })) });
 }
 
@@ -336,7 +349,7 @@ type InviteRow = { code: string; created_by: string; created_by_name: string; ex
 async function inviteInfo(c: Ctx, code: string): Promise<Response> {
   const inv = await c.db.prepare("SELECT * FROM admin_invites WHERE code = ?").bind(code).first<InviteRow>();
   if (!inv) return fail(404, "no_invite", "找不到這個邀請，請向邀請人要新的網址");
-  const already = c.who ? await isAdmin(c.env, c.who) : false;
+  const already = c.who ? await isAdmin(c.env, c.who, false).catch(() => false) : false; // 問不到就照樣顯示「接受」，按了也不會有壞處
   const state = inv.used_by ? "used" : inv.expires_at < Date.now() ? "expired" : "ok";
   return json({ ok: true, state, inviter: inv.created_by_name, expiresAt: inv.expires_at, already });
 }

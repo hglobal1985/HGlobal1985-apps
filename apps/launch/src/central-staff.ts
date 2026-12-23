@@ -1,6 +1,6 @@
 /** 中央會員串接：中央審核佇列（獎銜、中心申請）與職務指派（杜杜龍 2026-12-04 從 central.ts 拆出；其他程式照舊從 central.ts 匯入即可，central.ts 會全部轉出）。 */
 import type { CentralReviews, StaffMember, StaffRole, StaffSearch } from "./contract.ts";
-import { callCentral } from "./central-base.ts";
+import { callCentral, isUnknown } from "./central-base.ts";
 import { forgetUpdated } from "./central-profile.ts";
 
 /**
@@ -54,6 +54,7 @@ export async function centralReviews(token: string, stamp = ""): Promise<Central
 async function loadCentralReviews(token: string): Promise<CentralReviews> {
   const none: CentralReviews = { available: false, scope: null, reviews: [] };
   const res = await callCentral(token, "/v1/eligibility/reviews");
+  if (isUnknown(res?.status)) return { ...none, unknown: true }; // 會員中心暫時沒有回答：不是「沒有權限」（2026-12-23.1）
   if (!res?.ok) return none;
   const b = (await res.json().catch(() => null)) as { scope?: string; reviews?: unknown[] } | null;
   if (!b || !Array.isArray(b.reviews)) return none;
@@ -118,7 +119,8 @@ async function loadStaff(token: string, q?: string, opt: StaffQuery = {}): Promi
   if ((q || opt.all) && opt.limit) qs.set("limit", String(opt.limit));
   if ((q || opt.all) && opt.cursor) qs.set("cursor", opt.cursor);
   const res = await callCentral(token, `/v1/eligibility/staff${qs.size ? `?${qs}` : ""}`);
-  if (!res || res.status !== 200) return none;
+  if (!res || isUnknown(res.status)) return { ...none, unknown: true }; // 會員中心暫時沒有回答：不是「沒有權限」（2026-12-23.1）
+  if (res.status !== 200) return none;
   const b = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   if (!b || typeof b !== "object") return none;
   const rows = [b.members, b.staff, b.items, b.results, b.data].find(Array.isArray) as unknown[] | undefined;

@@ -3,7 +3,7 @@ import { DEMO_MEMBERS, type EditorCandidate, type CentralReviews, UPGRADING_MSG 
 import { lookupAvatar, lookupSharerRank, lookupSharerTitle, lookupEducationSystem, lookupUplines, lookupLegalNames, lookupCenterLabels, prefetchMemberFields, centerMembers, centralDecide, forgetUpdated, centralReviews, staffAssign, staffSearch, mayManageStaff, mayReview, centerKey, rankOptions } from "../central.ts";
 import { callCentral } from "../central-base.ts";
 import type { D1PreparedStatement } from "../d1.ts";
-import { ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, requireGroupManager, requireMember, requireSuperAdmin, requireAdmin, regStats, listRules, isRuleKind, RULE_LABEL, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
+import { busy, ORDER_SELECT, type OrderRow, REVIEW_FIELD_LABEL, assertCentralCenters, audit, canManageCenter, cancelOrder, createOrders, editorCenter, editorFlagText, editorFlags, fail, hydrateOrders, inviteOf, inviteState, iso, listEditors, listGroups, notify, orderDetail, randomId, readJson, requireGroupManager, requireMember, requireSuperAdmin, requireAdmin, regStats, listRules, isRuleKind, RULE_LABEL, reviewCsv, reviewList, reviewOrder, reviewText, rightsOf, sha256, text, withLegalNames } from "../api-core.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 
 
@@ -57,10 +57,11 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
     "GET",
     /^\/staff-roles\/access$/,
     async (ctx): Promise<{ available: boolean; assignable: { value: string; label: string }[] }> => {
-      // 設定頁入口：只有中央判斷有權限的人才顯示（任何非 200 都當沒有權限）；只回職務選項，不回名單。
+      // 設定頁入口：只有中央判斷有權限的人才顯示（會員中心明確說不行才算沒有權限；沒有回答＝請稍後再試）；只回職務選項，不回名單。
       const s = requireMember(ctx);
       if (s.kind !== "central" || !mayManageStaff(s.roles)) return { available: false, assignable: [] };
       const r = await staffSearch(s.token);
+      if (r.unknown) return busy();
       return { available: r.available, assignable: r.assignable };
     },
   ],
@@ -100,6 +101,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       const cursor = (sp.get("cursor") ?? "").slice(0, 300) || null;
       if (!mayManageStaff(s.roles)) return fail(403, "forbidden", "你沒有指派職務的權限");
       const r = await staffSearch(s.token, q || undefined, { all: sp.get("scope") === "all", order, cursor, limit: 30 }); // 2026-12-07.2 起中央支援 1～30 字
+      if (r.unknown) return busy();
       if (!r.available) return fail(403, "forbidden", "你沒有指派職務的權限");
       return { ...r, members: await enrichPeople(ctx, r.members) };
     },
@@ -112,6 +114,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       if (s.kind !== "central") return fail(403, "forbidden", "只有中央會員可以使用");
       const acc = mayManageStaff(s.roles) ? await staffSearch(s.token) : null;
+      if (acc?.unknown) return busy();
       if (!acc?.available) return fail(403, "forbidden", "你沒有權限查看會員資料");
       const secret = ctx.env.CENTRAL_SERVICE_SECRET;
       // 獎銜與職稱合成一次中央呼叫（串接指令 2026-12-09.9，檢查清單 61），之後的單筆查詢直接用快取。
@@ -176,6 +179,7 @@ export const ordersRoutes: [string, RegExp, Handler][] = [
       // 審核紀錄最新的變動時間（任何一位審核人員處理過、或有新申請都會變）：變了就重新向中央讀，多位審核人員之間即時同步（杜杜龍 2026-12-19）。
       const st = await ctx.db.prepare("SELECT COALESCE(MAX(decided_at), '') || '|' || COALESCE(MAX(created_at), '') || '|' || COUNT(*) AS v FROM review_log").first<{ v: string }>().catch(() => null);
       const res = { ...(await centralReviews(s.token, st?.v ?? "")) };
+      if (res.unknown) return busy(); // 會員中心沒有回答：App 保留原本的清單、自動再問一次
       // 自己提出的申請不會出現在自己的審核清單（杜杜龍 2026-12-19：測試帳號換教育中心，自己也收到要審核的卡片）；任何人都不能審核自己的申請。
       res.reviews = res.reviews.filter((r) => r.member_id !== s.sub);
       // 申請人的本名與上手白金／鑽石（中央即時提供、不保存；任何一項讀不到就不顯示那一項）。

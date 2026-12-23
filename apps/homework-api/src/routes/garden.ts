@@ -124,7 +124,7 @@ on("GET", "/garden/:member/country", async (c, [member]) => ({ country: await me
 /** 整批的獎銜與中心（後花園一開就載入，點名片時立刻有資料）。回傳 { 會員編號: { rank, center } }。 */
 on("GET", "/garden/cards", async (c) => {
   const subs = (await c.env.DB.prepare("SELECT DISTINCT member_id FROM members WHERE status = 'active'").all<Row>()).results.map((r) => String(r.member_id));
-  const got = await memberCardInfos(c.env.CENTRAL_SERVICE_SECRET, subs);
+  const got = await memberCardInfos(c.env.CENTRAL_SERVICE_SECRET, subs, () => (c.partial = true));
   const own = !c.token.startsWith("dev:") && subs.includes(c.sub) && !got.get(c.sub)?.rank ? await ownRankLabel(c.sub, c.token) : null;
   const dev = c.token.startsWith("dev:");
   const up = dev ? undefined : await diamondUpCodes(c.token);
@@ -133,7 +133,7 @@ on("GET", "/garden/cards", async (c) => {
   for (const s of subs) {
     const v = got.get(s) ?? { rank: null, center: null, code: null };
     const code = s === c.sub ? ownCode ?? v.code : v.code;
-    out[s] = { rank: s === c.sub && !v.rank ? own : v.rank, center: v.center, diamond: !!code && !!up?.has(code) };
+    out[s] = { rank: s === c.sub && !v.rank ? (own ?? null) : v.rank, center: v.center, diamond: !!code && !!up?.has(code) };
   }
   return out;
 });

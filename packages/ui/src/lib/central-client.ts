@@ -10,6 +10,7 @@
  */
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
+import { createCentralFetch } from "../../../server-shared/src/central-ask";
 import { networkFailMessage, OFFLINE_MSG, UPGRADING_MSG } from "../../../server-shared/src/upgrading";
 import { Platform } from "react-native";
 
@@ -35,12 +36,14 @@ export const CENTRAL_FRIENDLY: Record<string, string> = {
 
 /**
  * 建立「呼叫中央 API」的函式。base＝中央網址；messages＝錯誤代碼對應的中文（沒有對應就用中央的訊息或 fallback）。
+ * 只是查詢的（GET、換登入憑證）遇到 5xx／429／斷線會照 Retry-After 自動再問；會改資料的只送一次（串接指令 2026-12-23.1）。
  */
 export function createCentralRequest(base: string, messages: Record<string, string> = CENTRAL_FRIENDLY, fallback = "登入失敗，請再試一次") {
+  const send = createCentralFetch(() => (input, init) => fetch(input, init));
   return async function central<T>(path: string, method = "GET", body?: unknown, token?: string): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(base + path, {
+      res = await send(base + path, {
         method,
         headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: body ? JSON.stringify(body) : undefined,

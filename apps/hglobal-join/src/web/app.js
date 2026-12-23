@@ -29,13 +29,7 @@
 
   // ───── 呼叫 API ─────
   function api(method, path, body) {
-    var headers = { "x-hj-device": device };
-    if (body) headers["content-type"] = "application/json";
-    var tokenP = window.HJAuth && HJAuth.hasLogin() ? HJAuth.accessToken() : Promise.resolve(null);
-    return tokenP.then(function (t) {
-      if (t) headers.authorization = "Bearer " + t;
-      return fetch("/api" + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined });
-    }).then(function (res) {
+    return HJAuth.send(method, path, { "x-hj-device": device }, body).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (d) {
         if (d && d.event && d.orders) applyState(d);
         if (!res.ok) {
@@ -601,6 +595,7 @@
   $("gear").onclick = function (e) {
     if (adminMode) { adminMode = false; renderAll(); toast("已關閉管理員模式"); return; }
     if (isAdmin) { adminMode = true; renderAll(); openSection("sum-toggle", "sum-body"); toast("已開啟管理員模式"); return; }
+    if (member && adminUnsure) { toast(UPGRADING); askTries = 0; loadMember(); return; } // 會員中心還沒回答，不可以說「不是管理員」
     if (member) { toast("這個帳號還不是管理員，請向管理員要「邀請管理員」的網址"); return; }
     var p = openModal('<h3>管理員</h3><p class="d">管理員請先用寰宇會員登入（登入後一直有效，只有自己按登出才會登出）。</p><div class="acts"><button class="b-plain" id="ad-no">取消</button><button class="b-save" id="ad-in">用寰宇會員登入</button></div>', e.currentTarget);
     p.querySelector("#ad-no").onclick = closeModal;
@@ -718,16 +713,29 @@
       $("in-btn").onclick = login;
     } else row.classList.add("hidden");
   }
+  // 會員中心這次沒有回答：登入與管理按鈕照舊，隔幾秒在背景再問（2026-12-23）
+  var askTries = 0, askTimer = null, adminUnsure = false;
+  function askAgain() {
+    var waits = [5000, 15000, 60000];
+    clearTimeout(askTimer);
+    if (askTries < waits.length) askTimer = setTimeout(loadMember, waits[askTries++]);
+  }
   function loadMember() {
     return api("GET", "/me").then(function (d) {
-      member = { sub: d.sub, name: d.name };
-      isAdmin = !!d.admin;
+      var same = member && member.sub === d.sub;
+      member = { sub: d.sub, name: d.name || (d.unsure && same ? member.name : "") };
+      var was = isAdmin;
+      isAdmin = !!d.admin || (!!d.unsure && !!same && isAdmin);
+      adminUnsure = !!d.unsure && !isAdmin;
+      if (d.unsure) askAgain(); else askTries = 0;
+      if (ev && was !== isAdmin) renderAll();
       renderLogin();
       if (d.name && !$("guest-name").value.trim()) { $("guest-name").value = d.name; autoName = d.name; }
       return api("POST", "/claim").then(function (c) { if (c.claimed) refresh(); });
     }, function (e) {
       // 伺服器說沒登入，但這台裝置還有長期憑證：當成暫時連不上，保留登入（登入永久維持規則）
       if (e.status === 401 && !HJAuth.hasLogin()) { member = null; isAdmin = false; }
+      else if (HJAuth.hasLogin()) { adminUnsure = !isAdmin; askAgain(); }
       renderLogin();
     });
   }

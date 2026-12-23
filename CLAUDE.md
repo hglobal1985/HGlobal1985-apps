@@ -117,7 +117,7 @@
 - `docs/rules/misc.md`：其他（1 條）
 - `docs/rules/cards-zones.md`：寰宇大學首頁、專區、系列、卡片與清單頁（27 條）
 - `docs/rules/registration-access.md`：報名、誰能瀏覽、費用與權限（6 條）
-- `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播（39 條）
+- `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播、**會員中心沒有回答＝「暫時不知道」（不可當成沒有權限、不可登出）**（39 條）
 - `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的最愛／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
 - `docs/rules/notices.md`：**通知頁、待辦、推播與 Email、主動提醒**（**新增建議清單、額度、背景工作一律登記到主動提醒**；2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
 - `docs/rules/comments.md`：**課程留言板與教材的讚**（**留言與讚以每一筆教材為單位**、時間點、置頂、@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）

@@ -3,6 +3,7 @@ import { lookupContactEmails } from "../central.ts";
 import type { D1Database, Env } from "../env.ts";
 import { sendPush, vapidPublicKey } from "../../../../packages/server-shared/src/web-push.ts";
 import { flushNoticePushes } from "../../../../packages/server-shared/src/notice-push.ts";
+import { background, type Background } from "../../../../packages/server-shared/src/request-scope.ts";
 import { type Row, rid } from "./base.ts";
 
 export async function notifyTeachers(db: D1Database, activityId: string, title: string, body: string, link: string): Promise<void> {
@@ -13,7 +14,7 @@ export async function notify(db: D1Database, memberIds: string[], title: string,
   const ids = [...new Set(memberIds)].filter(Boolean);
   if (!ids.length) return;
   await db.batch(ids.map((m) => db.prepare("INSERT INTO notices (id, member_id, title, body, link, email) VALUES (?, ?, ?, ?, ?, ?)").bind(rid(), m, title.slice(0, 80), body.slice(0, 300), link, opts.email ? 1 : 0)));
-  pushSoon?.();
+  pushSoon();
 }
 
 export const SITE = "https://homework.hglobal1985.com";
@@ -29,7 +30,11 @@ export async function flushEmails(env: Env): Promise<number> {
   const rows = (await db.prepare("SELECT id, member_id, title, body, link FROM notices WHERE email = 1 AND emailed = 0 AND created_at >= ? ORDER BY created_at LIMIT 100").bind(since).all<Row>()).results;
   if (!rows.length) return 0;
   await db.batch(rows.map((n) => db.prepare("UPDATE notices SET emailed = 1 WHERE id = ?").bind(n.id)));
-  const to = await lookupContactEmails(env.CENTRAL_SERVICE_SECRET, rows.map((n) => String(n.member_id)), "course_notice");
+  const unknown = new Set<string>();
+  const to = await lookupContactEmails(env.CENTRAL_SERVICE_SECRET, rows.map((n) => String(n.member_id)), "course_notice", (subs) => subs.forEach((s) => unknown.add(s)));
+  // 會員中心這次沒有回答（不是「沒有信箱」）：信還沒寄，改回未寄，下一次排程再查（2026-12-23.1）。
+  const later = rows.filter((n) => unknown.has(String(n.member_id)));
+  if (later.length) await db.batch(later.map((n) => db.prepare("UPDATE notices SET emailed = 0 WHERE id = ?").bind(n.id)));
   let sent = 0;
   for (const n of rows) {
     const email = to.get(String(n.member_id));
@@ -54,11 +59,15 @@ export function retentionOf(a: Row): string | null {
   if (!end) return null;
   return new Date(Date.UTC(Number(end[1]), Number(end[2]) - 1 + 2, Number(end[3]))).toISOString().slice(0, 10);
 }
-/** 每個請求開始時設定：站內通知新增後，在背景把它推到手機（handleApi 設定；排程另外每小時補推一次）。 */
-export let pushSoon: (() => void) | null = null;
-/** handleApi／排程設定「新增通知後要不要在背景推播」（拆檔後跨檔案改值要經過這個函式）。 */
-export function setPushSoon(fn: (() => void) | null): void {
-  pushSoon = fn;
+/**
+ * 站內通知新增後，在背景把它推到手機（handleApi 用 onNotices 登記；排程另外每小時補推一次）。
+ * 每個請求各自一份（用請求自己的背景執行器當鍵）：原本是全站共用一個變數，兩個人同時用時會拿到別人那個已經結束的請求，推播就沒送出去（2026-12-23）。
+ */
+const flushers = new WeakMap<Background, () => void>();
+export const onNotices = (bg: Background, flush: () => void): void => void flushers.set(bg, flush);
+export function pushSoon(): void {
+  const bg = background();
+  if (bg) flushers.get(bg)?.();
 }
 
 export const PUSH_SUBJECT = "https://homework.hglobal1985.com";

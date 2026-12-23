@@ -26,6 +26,7 @@
 ## 三、上線前檢查清單
 1. **登入**：Google 中繼、換發加鎖、登入永不過期（網頁 localStorage、手機安全儲存）、共用登入（網頁整頁導向；iPhone Keychain 群組，`app.json` 的 `extra.appleTeamId` 與 `keychain-access-groups`）、登出所有 App、App 內刪除帳號。
 2. **中央規範**：收 webhook（member.deleted 刪副本、profile_changed 重讀）、不長期存信箱、只用核准的權限、App 內可刪帳號；`INTEGRATED_VERSION` 寫成目前的串接指令版本。
+   - **會員中心 5xx、429、逾時＝暫時不知道**（2026-12-23）：呼叫一律用 `packages/server-shared/src/central-ask.ts`，不可當成沒有權限、不可登出；程式最外層不可以放還沒完成的等待。見 member-central.md「會員中心沒有回答＝暫時不知道」。
 3. **部署**：`wrangler.jsonc` 不寫 `account_id`（公開程式庫），部署用 `npm run deploy -w @<代號>/api`（共用的安全檢查），自訂網域 `<代號>.hglobal1985.com`。
 4. **自動檢查**：把新 App 的型別檢查與測試加進 `.github/workflows/checks.yml`；migration 放 `apps/<代號>-api/migrations/`（編號檢查會自動涵蓋）。
 5. **開工簡報**：把新 App 的版本網址加進 `.claude/hooks/session-start.sh` 的清單。

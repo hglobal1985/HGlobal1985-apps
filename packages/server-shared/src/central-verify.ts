@@ -4,6 +4,8 @@
  * - Webhook：X-HG-Signature＝v1=HMAC-SHA256(金鑰, `${時間戳}.${原始內容}`)，常數時間比對、時間窗 5 分鐘。
  * 日誌不得出現 Token、信箱、姓名。
  */
+import { createTurns } from "./request-scope.ts";
+
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 type Claims = { sub: string; iss: string; aud: string; app_id: string; exp: number; nbf?: number };
@@ -30,21 +32,12 @@ export class KeysUnavailable extends Error {
 
 export function createTokenVerifier(central: string, appId: string, getFetch: () => Fetch) {
   const keys = new Map<string, { key: CryptoKey; until: number }>();
-  let loading: Promise<void> | null = null;
+  const turn = createTurns(2000);
 
-  async function loadKeys(): Promise<void> {
-    // 別的請求正在抓公鑰就等它，但最多等 2 秒：Workers 的 Promise 只能在建立它的請求裡完成，
-    // 原請求被取消後，等它的請求會等不到或收到錯誤（變成「登入失效」）。等不到就自己抓一次（杜杜龍 2026-12-12 健康檢查）。
-    const other = loading;
-    if (other) {
-      try {
-        await Promise.race([other, new Promise<void>((r) => setTimeout(r, 2000))]);
-        if (keys.size) return;
-      } catch {
-        /* 別的請求的等待已經不能用了：自己抓 */
-      }
-    }
-    const mine = (async () => {
+  /** 抓公鑰。別的請求正在抓就看抓好了沒有，等不到就自己抓（request-scope.ts：只放讀好的公鑰，不放還沒完成的等待）。 */
+  const loadKeys = (kid: string): Promise<void> => {
+    const ready = () => ((keys.get(kid)?.until ?? 0) > Date.now() ? { v: undefined } : undefined);
+    return turn<void>("jwks", ready, async () => {
       const res = await getFetch()(`${central}/oauth/jwks`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000) });
       if (!res.ok) throw Error("jwks_unavailable");
       const body = (await res.json()) as { keys?: (JsonWebKey & { kid?: string; use?: string })[] };
@@ -56,14 +49,8 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
       if (!found.length) throw Error("empty_jwks");
       keys.clear();
       for (const f of found) keys.set(f.kid, { key: f.key, until: Date.now() + 600_000 });
-    })();
-    loading = mine;
-    try {
-      await mine;
-    } finally {
-      if (loading === mine) loading = null;
-    }
-  }
+    });
+  };
 
   async function verify(token: string): Promise<string | null> {
     try {
@@ -75,7 +62,7 @@ export function createTokenVerifier(central: string, appId: string, getFetch: ()
       if (!entry || entry.until <= Date.now()) {
         const stale = entry;
         try {
-          await loadKeys();
+          await loadKeys(header.kid);
           entry = keys.get(header.kid);
         } catch {
           // 會員中心的公鑰暫時抓不到（剛部署更新、會員中心忙碌或斷線）：絕不能把已登入的人當成「沒登入」（杜杜龍 2026-12-12 永久指示：

@@ -7,7 +7,7 @@ import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
 import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWith, type AuthProvider, signOutCentral, webSsoCheck, webSsoCheckDue, onCentralMemberChanged } from "@/api/central";
-import { api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
+import { RequestError, api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
 /**
  * 登入狀態、資料重新整理訊號與（Web 限定的）報名清單。
@@ -68,7 +68,8 @@ async function fetchMember(): Promise<Member | null | "offline"> {
     try {
       // fresh=1：每次開啟 App、重新整理、回到前景都向會員中心拿最新資料（獎銜剛審核通過時才會立刻更新）。
       return (await api<{ member: Member | null }>("GET", "/me?fresh=1")).member;
-    } catch {
+    } catch (e) {
+      if (e instanceof RequestError && e.code === "identity_busy") break; // 已經照伺服器說的秒數等過、再送過一次
       await new Promise((r) => setTimeout(r, 600));
     }
   }
@@ -113,6 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (demo && first === null) await saveToken(null);
       // 連不上伺服器（不是「未登入」）：先維持上次的會員畫面，不要讓人看起來被登出。
       let m = first === "offline" && optimistic ? optimistic : known(first);
+      if (first === "offline") setAskAgain(1);
       // 手機共用登入（iPhone）：在別的 H-Global1985 App 登入過就自動登入；在別的 App 登出或換人就跟著變（杜杜龍 2026-11-27）。
       if (Platform.OS !== "web" && !demo && (await nativeSsoCheck())) m = known(await fetchMember());
       if (Platform.OS === "web" && !m?.demo) {
@@ -121,7 +123,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const r = await handleWebSsoReturn(m?.sub ?? null);
           if (r.changed) m = known(await fetchMember());
           setSsoNext(r.next);
-        } else if (!m) {
+        } else if (!m && first !== "offline") {
           // 本機沒有登入：先在背景問中央「這個瀏覽器還記得誰」（串接指令 2026-12-20.3）；記得就直接登入，不離開頁面。
           const r = await webSsoCheck();
           if (r === "redirecting") return "redirecting";
@@ -140,6 +142,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     AsyncStorage.setItem(CART_KEY, JSON.stringify(ids)).catch(() => undefined);
   }, []);
   const lastFetch = useRef(Date.now());
+  // 開啟時會員中心或伺服器沒有回答（不是「未登入」）：登入還在，背景隔幾秒再問，問到就補上會員畫面，不用使用者重新整理（2026-12-23）。
+  const [askAgain, setAskAgain] = useState(0);
+  useEffect(() => {
+    const waits = [4000, 10_000, 30_000, 60_000, 120_000];
+    if (!askAgain || askAgain > waits.length) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      if (!live || guestViewing()) return;
+      const m = await fetchMember();
+      if (!live) return;
+      if (m === "offline") return setAskAgain((n) => n + 1);
+      lastFetch.current = Date.now();
+      if (!m) return; // 明確說沒登入：交給原本的登入流程（下次開啟時判斷），這裡不動畫面
+      setMember(m);
+      setAskAgain(0);
+      setVersion((v) => v + 1);
+    }, waits[askAgain - 1]);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [askAgain]);
   const reloadMember = useCallback(async () => {
     lastFetch.current = Date.now();
     const m = await fetchMember();

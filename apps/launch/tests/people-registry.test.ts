@@ -74,7 +74,7 @@ test("讀上台者資料：人名簿為準；人名簿沒有、也還沒搬家�
   assert.equal(got.has("舊乙"), false, "已經搬過（有對照）但人名簿查不到的不再用本地舊資料");
 });
 
-test("錯誤：名字重複說是誰、欄位不合標出欄位、其他一律當作沒有權限", async () => {
+test("錯誤：名字重複說是誰、欄位不合標出欄位；明確 403 才是沒有權限，5xx、429、斷線是「暫時不知道」", async () => {
   setCentralFetch(async (url) => {
     const path = url.replace(ISS, "");
     if (path === "/v1/service/token") return ok({ access_token: "tp3", expires_in: 600 });
@@ -86,8 +86,13 @@ test("錯誤：名字重複說是誰、欄位不合標出欄位、其他一律�
   const bad = await peopleError("sp3", { status: 422, body: { error: { code: "invalid_field", details: { field_key: "education_center", reason: "not_in_vocabulary" } } } });
   assert.equal(bad.code, "invalid_field:center");
   assert.equal(bad.message, "中心不在會員中心的清單裡");
-  assert.equal((await peopleError("sp3", { status: 500, body: null })).status, 403);
-  assert.equal((await peopleError("sp3", { status: 0, body: null })).code, "central_unavailable");
+  assert.equal((await peopleError("sp3", { status: 403, body: null })).status, 403);
+  assert.equal((await peopleError("sp3", { status: 401, body: null })).status, 401, "憑證要換新，不是沒有權限");
+  for (const status of [500, 503, 429, 0]) {
+    const e = await peopleError("sp3", { status, body: null });
+    assert.equal(e.code, "central_unavailable");
+    assert.doesNotMatch(e.message, /權限/);
+  }
 });
 
 test("中央回的一筆換成畫面欄位：職稱陣列用「、」接起來、已綁定會員的照樣讀得出 merged_into", () => {

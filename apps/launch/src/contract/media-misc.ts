@@ -181,7 +181,7 @@ export type StaffRole = { value: string; label: string };
 /** legalName＝本名、avatarUrl＝頭像：即時向中央讀、不保存（杜杜龍 2026-12-06：會員相關頁面都要顯示本名＋頭像＋中心）。 */
 export type StaffMember = { memberId: string; name: string; center: string; roles: string[]; legalName?: string; avatarUrl?: string | null; /** 加入中央的時間（串接指令 2026-12-08.3）。 */ joinedAt?: string | null };
 /** available＝false：中央判斷沒有權限（任何非 200 都當沒有權限）；members 只在這次請求即時讀取，不保存。 */
-export type StaffSearch = { available: boolean; assignable: StaffRole[]; members: StaffMember[]; /** 下一頁（scope=all 與搜尋可分頁；null＝最後一頁）。 */ next?: string | null };
+export type StaffSearch = { available: boolean; /** 會員中心這次沒有回答（不是沒有權限）。 */ unknown?: boolean; assignable: StaffRole[]; members: StaffMember[]; /** 下一頁（scope=all 與搜尋可分頁；null＝最後一頁）。 */ next?: string | null };
 
 /** 會員資料協助窗口（串接指令 2026-12-09.1，三、17）：範圍類型。member＝個別會員（value 是會員 ID）。 */
 export type AssistScopeType = "center" | "upline_diamond" | "upline_platinum" | "after_meeting_group" | "member";
@@ -200,7 +200,7 @@ export type AssistMemberDetail = AssistMember & { rankOptions: { value: string; 
 export type AssistGroup = { name: string; aliases: string[]; memberCount: number };
 export type AssistGroupsPage = { groups: AssistGroup[]; next: string | null };
 export type AssistHelper = { memberId: string; name: string; legalName?: string; avatarUrl?: string | null; center?: string; scopes: AssistScope[] };
-export type CentralReviews = { available: boolean; scope: "all" | "center" | null; reviews: CentralReview[] };
+export type CentralReviews = { available: boolean; /** 會員中心這次沒有回答（不是沒有權限）。 */ unknown?: boolean; scope: "all" | "center" | null; reviews: CentralReview[] };
 
 /** demo 的 url 可能是相對路徑（以 API 網域為準），App 端以 resolveUrl 轉成完整網址。hls 為 Mux 簽名播放網址。 */
 /** resumeAt＝續播起點（影片本身的秒數；這一堂還沒看完、上次停在中間才有）。 */

@@ -62,9 +62,14 @@ export async function handlePreview(req: Request, env: Env, url: URL): Promise<R
   return null;
 }
 
-/** GET /api/v2/version 的預覽資訊（預覽版才有）。 */
-export function previewMeta(env: Env): { branch: string; note: string; changes: string[] } | null {
-  if (env.PREVIEW !== "1") return null;
+/**
+ * GET /api/v2/version 的預覽資訊（預覽版、而且這個人真的在預覽模式才有）。
+ * 為什麼還要看 cookie（2026-12-22 事故）：在 Cloudflare 後台新增一個祕密時，Cloudflare 會拿「最後上傳的版本」複製成新的正式版；
+ * 那時最後上傳的剛好是備註「已全部上線」的預覽版，於是正式站的每個人都收到預覽資訊、畫面自動離開預覽、回首頁、又收到……
+ * 整站每 2 秒重新整理一次，持續 24 分鐘，也把會員中心問到被擋（一分鐘 1,021 次 429）。沒有 cookie 的人一律當正式版。
+ */
+export function previewMeta(env: Env, req: Request): { branch: string; note: string; changes: string[] } | null {
+  if (env.PREVIEW !== "1" || !previewCookieOn(req)) return null;
   const changes = (env.PREVIEW_CHANGES ?? "").split("｜").map((x) => x.trim()).filter((x) => x && x !== "-");
   return { branch: env.PREVIEW_BRANCH ?? "", note: env.PREVIEW_NOTE ?? "", changes };
 }

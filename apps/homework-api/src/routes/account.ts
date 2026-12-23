@@ -12,8 +12,12 @@ on("GET", "/me", async (c) => {
   const cards = await home(c);
   const staff = sa || cards.some((a) => a.role !== "student" || a.isLeader);
   const toReview = cards.reduce((n, a) => n + a.toReview, 0);
-  const info = c.token.startsWith("dev:") ? { memberNo: null, center: null, uplinePlatinum: null, uplineDiamond: null } : await ownAmwayInfo(c.sub, c.token);
-  const me: Me = { memberId: c.sub, name: String(p?.display_name || ""), avatarUrl: (p?.avatar_url as string) ?? null, superAdmin: sa, unread, staff, toReview, rank: c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token), country: c.token.startsWith("dev:") ? null : await ownCountry(c.sub, c.token) , profile: { nickname: String(p?.display_name || ""), center: info.center, rank: c.token.startsWith("dev:") ? null : await ownRankLabel(c.sub, c.token), memberNo: info.memberNo, uplinePlatinum: info.uplinePlatinum, uplineDiamond: info.uplineDiamond } };
+  const dev = c.token.startsWith("dev:");
+  const [info, rank, country] = dev
+    ? [{ memberNo: null, center: null, uplinePlatinum: null, uplineDiamond: null, unsure: false }, null, null]
+    : await Promise.all([ownAmwayInfo(c.sub, c.token), ownRankLabel(c.sub, c.token), ownCountry(c.sub, c.token)]);
+  if (info.unsure || rank === undefined) c.partial = true; // 會員中心有一項暫時沒有回答：畫面會自動再問一次
+  const me: Me = { memberId: c.sub, name: String(p?.display_name || ""), avatarUrl: (p?.avatar_url as string) ?? null, superAdmin: sa, unread, staff, toReview, rank: rank ?? null, country: country ?? null, ...(c.unsure || c.partial ? { unsure: true } : {}), profile: { nickname: String(p?.display_name || ""), center: info.center, rank: rank ?? null, memberNo: info.memberNo, uplinePlatinum: info.uplinePlatinum, uplineDiamond: info.uplineDiamond } };
   return me;
 });
 on("GET", "/home", async (c) => home(c));

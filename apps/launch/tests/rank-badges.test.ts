@@ -23,7 +23,7 @@ test("中央徽章資料解析：只收 https 完整網址與完整範圍，沒�
   assert.equal(m.get("bad2"), null);
 });
 
-test("/me：徽章用中央給的網址與圖案範圍；中央說沒有徽章就不顯示；中央讀不到才暫用本地備援", async () => {
+test("/me：徽章用中央給的網址與圖案範圍；中央說沒有徽章就不顯示；中央讀不到才暫用本地備援", async (t) => {
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", use: "sig", alg: "RS256" };
   const ISS = "https://id.hglobal1985.com";
@@ -56,6 +56,7 @@ test("/me：徽章用中央給的網址與圖案範圍；中央說沒有徽章�
   assert.equal(a.rankBadge, "https://id.hglobal1985.com/badges/diamond.png?v=3");
   assert.deepEqual(a.rankBadgeArt, { width: 380, height: 720, top: 137, bottom: 593, left: 0, right: 380, ref: 720 });
   rankValue = "none";
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 11_000 }); // 10 秒內剛問過的不重複問會員中心
   const b = await me();
   assert.equal(b.rankBadge, null); // 中央說沒有徽章
   assert.equal(b.rankBadgeArt, null);

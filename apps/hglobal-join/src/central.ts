@@ -5,6 +5,7 @@
  * - 姓名自動帶入：本人的本名（/v1/me/profile 的 legal_name），只放記憶體 10 分鐘，不存資料庫。
  * - 日誌不得出現 Token、信箱、姓名。
  */
+import { createCentralFetch, isUnknown } from "../../../packages/server-shared/src/central-ask.ts";
 import { createTokenVerifier, KeysUnavailable, verifyWebhook } from "../../../packages/server-shared/src/central-verify.ts";
 import type { Env } from "./env.ts";
 
@@ -19,12 +20,16 @@ export const INTEGRATED_VERSION = "pending";
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "least_scope", "in_app_delete"];
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-let centralFetch: Fetch = (input, init) => fetch(input, init);
+let innerFetch: Fetch = (input, init) => fetch(input, init);
+/** 對會員中心的請求（三款 App 同一份 central-ask.ts）：查詢類照 Retry-After 自動再問；5xx、429、逾時＝「暫時不知道」（串接指令 2026-12-23.1）。 */
+const centralFetch = createCentralFetch(() => innerFetch);
 /** 測試用：替換對中央的網路請求。 */
 export function setCentralFetch(f: Fetch): void {
-  centralFetch = f;
+  innerFetch = f;
+  centralFetch.reset();
   verifier.reset();
   memo.clear();
+  supers.clear();
 }
 
 const verifier = createTokenVerifier(CENTRAL, APP_ID, () => centralFetch);
@@ -60,52 +65,89 @@ async function callCentral(token: string, path: string): Promise<Response | null
   }
 }
 
+/** 會員中心這次沒有回答（5xx、429、逾時）：不知道他是不是超級管理員，不可以當成「不是」（2026-12-23.1）。呼叫端回「請稍後再試」。 */
+export class CentralBusy extends Error {
+  constructor() {
+    super("central_unknown");
+  }
+}
+/** 會員中心說這張登入憑證要換新（401）：前台換一次憑證再問，不可以當成沒有權限。 */
+export class TokenExpired extends Error {
+  constructor() {
+    super("token_expired");
+  }
+}
+/** 超級管理員的答案（只放記憶體；at＝問到的時間）。「暫時不知道」不會放進來。 */
+const supers = new Map<string, { yes: boolean; at: number }>();
+const SUPER_FRESH_MS = 60_000;
+const SUPER_KEEP_MS = 300_000;
+const NOT_SUPER_MS = 600_000;
+
+/** 問會員中心：true／false＝明確的答案；undefined＝暫時不知道。 */
+async function askSuper(who: { sub: string; token: string }): Promise<boolean | undefined> {
+  const ctx = await callCentral(who.token, "/v1/eligibility/context");
+  if (ctx?.status === 401) throw new TokenExpired();
+  if (!ctx || isUnknown(ctx.status)) return undefined;
+  if (ctx.ok) {
+    const b = (await ctx.json().catch(() => null)) as { member_id?: string; roles?: { role?: string }[] } | null;
+    if (!b) return undefined;
+    if (!b.member_id || b.member_id === who.sub) return (b.roles ?? []).some((x) => x?.role === "super_admin");
+  }
+  // 會員中心明確說這款 App 不能讀職務（403、404）：退回版本回報那支（只有超級管理員呼叫得成功）。
+  console.log("central eligibility/context", ctx.status);
+  const res = await callCentral(who.token, `/v1/apps/${APP_ID}/handoff${INTEGRATED_VERSION === "pending" ? "" : `?integrated=${INTEGRATED_VERSION}&standards=${STANDARDS.join(",")}`}`);
+  console.log("central handoff", res?.status ?? "network");
+  if (res?.status === 401) throw new TokenExpired();
+  if (!res || isUnknown(res.status)) return undefined;
+  return res.ok;
+}
+
 /**
  * 是否為中央超級管理員：讀本人的職務（GET /v1/eligibility/context 的 roles 含 super_admin；和行動大學同一個做法）。
  * 2026-12-16 杜杜龍回報：已登入卻顯示「還不是管理員」——原本只靠 GET /v1/apps/hglobal-join/handoff 判斷，那支 API 是「標準符合度回報」，
- * 不能當成身分判斷。職務查不到時才退回 handoff（成功＝超級管理員）。查不到一律當作不是；成功結果快取 10 分鐘。
+ * 不能當成身分判斷。會員中心明確說不能讀職務時才退回 handoff（成功＝超級管理員）。
+ * 會員中心沒有回答時丟 CentralBusy（2026-12-23.1）；live＝false（只是決定畫面）時可以沿用 5 分鐘內問到的「是」。
  */
-export async function isSuper(env: Env, who: { sub: string; token: string }): Promise<boolean> {
+export async function isSuper(env: Env, who: { sub: string; token: string }, live = true): Promise<boolean> {
   if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:")) return who.sub.startsWith("super");
-  const r = await cached(`super:${who.sub}`, 600_000, async () => {
-    const ctx = await callCentral(who.token, "/v1/eligibility/context");
-    if (ctx?.ok) {
-      const b = (await ctx.json().catch(() => null)) as { member_id?: string; roles?: { role?: string }[] } | null;
-      if (b && (!b.member_id || b.member_id === who.sub)) return (b.roles ?? []).some((x) => x?.role === "super_admin");
-    }
-    console.log("central eligibility/context", ctx?.status ?? "network");
-    const res = await callCentral(who.token, `/v1/apps/${APP_ID}/handoff?integrated=${INTEGRATED_VERSION}&standards=${STANDARDS.join(",")}`);
-    console.log("central handoff", res?.status ?? "network");
-    if (!res) return undefined;
-    if (res.ok) return true;
-    if (res.status === 401 || res.status === 403 || res.status === 404) return false;
-    return undefined;
-  });
-  return r === true;
+  const hit = supers.get(who.sub);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age < (hit.yes ? SUPER_FRESH_MS : NOT_SUPER_MS)) return hit.yes;
+  const yes = await askSuper(who);
+  if (yes !== undefined) {
+    if (supers.size > 3000) supers.clear();
+    supers.set(who.sub, { yes, at: Date.now() });
+    return yes;
+  }
+  if (!live && hit?.yes && age < SUPER_KEEP_MS) return true;
+  throw new CentralBusy();
 }
 
 /**
  * 是否為管理員（杜杜龍 2026-12-16：管理員一律在 App 內用邀請網址新增）：
  * 管理員名單（admins 資料表）裡的人、中央超級管理員（不在名單內，永遠是管理員）、
  * 以及緊急備用的 Worker 變數 ADMIN_SUBS（文件與畫面都不再要求設定）。
+ * 名單裡沒有、又問不到會員中心時丟 CentralBusy（不可以說沒有權限）。
  */
-export async function isAdmin(env: Env, who: { sub: string; token: string } | null): Promise<boolean> {
+export async function isAdmin(env: Env, who: { sub: string; token: string } | null, live = true): Promise<boolean> {
   if (!who) return false;
   if ((env.ADMIN_SUBS ?? "").split(/[\s,，]+/).filter(Boolean).includes(who.sub)) return true;
   if (await env.DB.prepare("SELECT 1 AS x FROM admins WHERE member_sub = ?").bind(who.sub).first()) return true;
   if (env.DEV_LOGIN === "on" && who.token.startsWith("dev:") && who.sub.startsWith("admin")) return true;
-  return isSuper(env, who);
+  return isSuper(env, who, live);
 }
 
-/** 本人的本名（姓名欄自動帶入；讀不到回空字串）。 */
-export async function legalName(who: { sub: string; token: string }): Promise<string> {
+/** 本人的本名（姓名欄自動帶入；沒填回空字串；undefined＝會員中心這次沒有回答）。 */
+export async function legalNameOf(who: { sub: string; token: string }): Promise<string | undefined> {
   if (who.token.startsWith("dev:")) return "";
-  const r = await cached(`name:${who.sub}`, 600_000, async () => {
+  return cached(`name:${who.sub}`, 600_000, async () => {
     const res = await callCentral(who.token, "/v1/me/profile");
-    if (!res?.ok) return undefined;
+    if (!res || isUnknown(res.status) || res.status === 401) return undefined;
+    if (!res.ok) return "";
     const b = (await res.json().catch(() => null)) as { fields?: Record<string, { value?: unknown }> } | null;
     const v = b?.fields?.legal_name?.value;
     return typeof v === "string" ? v.trim().slice(0, 40) : "";
   });
-  return r ?? "";
 }
+/** 本名；問不到就空字串（邀請人名字這類只是順便顯示的地方用）。 */
+export const legalName = async (who: { sub: string; token: string }): Promise<string> => (await legalNameOf(who)) ?? "";

@@ -1,7 +1,7 @@
 /** 繳作業 API 共用核心：人員與分組（2026-12-04 從 core.ts 拆出）。 */
 import { type GroupView, type PeopleView, type Person, type Role } from "../contract.ts";
 import { access, needActive, needManager, needTeacher } from "./access.ts";
-import { type Ctx, type Row, fail, str, superAdmin } from "./base.ts";
+import { type Ctx, type Row, busy, fail, str, superAdmin } from "./base.ts";
 import { notify } from "./notify.ts";
 import { nameOr, names } from "./views.ts";
 
@@ -70,7 +70,10 @@ export async function personAction(c: Ctx, activityId: string, memberId: string,
       needManager(a);
       const role = str(body.role, 10);
       if (!["student", "teacher", "manager"].includes(role)) fail(400, "身分不正確");
-      if (memberId === c.sub && role === "student" && !(await superAdmin(c))) fail(400, "不能把自己的班主任或助教身分拿掉");
+      if (memberId === c.sub && role === "student" && !(await superAdmin(c))) {
+        if (c.unsure) busy();
+        fail(400, "不能把自己的班主任或助教身分拿掉");
+      }
       await db.prepare("UPDATE members SET role = ?, group_id = CASE WHEN ? = 'student' THEN group_id ELSE NULL END, is_leader = CASE WHEN ? = 'student' THEN is_leader ELSE 0 END, is_vice = CASE WHEN ? = 'student' THEN is_vice ELSE 0 END WHERE activity_id = ? AND member_id = ?").bind(role, role, role, role, activityId, memberId).run();
       return;
     }

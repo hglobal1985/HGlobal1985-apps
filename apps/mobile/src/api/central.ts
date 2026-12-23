@@ -4,6 +4,7 @@ import * as WebBrowser from "expo-web-browser";
 import { returnFromState, safePath, stateWithReturn } from "./login-state";
 import { Platform } from "react-native";
 import { CentralError, createTokenVault, isOutdated as sharedIsOutdated } from "@/lib/central-client";
+import { createCentralFetch, isUnknown } from "../../../../packages/server-shared/src/central-ask";
 import { memberOfToken, nativeSsoEnabled, readNativeSso, writeNativeSso } from "@/lib/sso-keychain";
 
 /**
@@ -106,11 +107,18 @@ let inflight: Promise<boolean> | null = null;
 // 中央錯誤：共用工具（lib/central-client.ts，與繳作業系統同一份）。
 export { CentralError };
 
+/** 對會員中心的請求（和伺服器同一份 packages/server-shared/src/central-ask.ts，串接指令 2026-12-23.1）：只是查詢的（含換憑證）遇到 5xx／429／斷線會照 Retry-After 自動再問；會改資料的只送一次。 */
+const centralFetch = createCentralFetch(() => (input, init) => fetch(input, init));
+/** 換憑證時會員中心沒有回答：這個時間以前先不要再換（免得每個請求都去撞一次）。 */
+let unknownUntil = 0;
+/** 有登入、但這一刻換不到憑證（會員中心沒有回答，不是拒絕）：不可以當成沒登入，請求先不要用訪客身分送出。 */
+export const loginPending = (): boolean => Date.now() < unknownUntil;
+
 const authCookie = (path: string): boolean => Platform.OS === "web" && path.startsWith("/v1/auth/") && /(^|\.)hglobal1985\.com$/.test(globalThis.location?.hostname ?? "");
 async function central<T>(path: string, method = "GET", body?: unknown, token?: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(CENTRAL_URL + path, {
+    res = await centralFetch(CENTRAL_URL + path, {
       method,
       // 網頁版呼叫中央「/v1/auth/ 開頭」的網址一律帶 Cookie（串接指令 2026-12-20.3，三、31）：中央才能記住這個瀏覽器、在憑證不見時幫忙恢復登入。
       // 其他網址不可以加（瀏覽器會擋）；只在正式網域加（本機開發的來源中央不允許帶 Cookie）。
@@ -287,9 +295,11 @@ export async function refresh(): Promise<boolean> {
   if (inflight) return inflight;
   inflight = (async () => {
     const rt = await storage.get(REFRESH_KEY);
-    if (!rt) return false;
+    if (!rt) return ((unknownUntil = 0), false);
+    if (loginPending()) return false;
     try {
       await remember(await central<TokenPair>("/v1/auth/refresh", "POST", { refresh_token: rt }));
+      unknownUntil = 0;
       return true;
     } catch (e) {
       // 只有會員中心明確回 401 invalid_refresh 才清除登入；網路錯誤、逾時、429、5xx、其他任何錯誤一律保持已登入，稍後再試
@@ -300,6 +310,8 @@ export async function refresh(): Promise<boolean> {
         await clearCentral("invalid_refresh");
         forgetSsoCheck();
       }
+      // 5xx、429、逾時、斷線＝暫時不知道：登入留著，3 秒後才再換（這段時間的請求回「請稍後再試」，不當成訪客）。
+      unknownUntil = e instanceof CentralError && isUnknown(e.status) ? Date.now() + 3000 : 0;
       return false;
     }
   })();

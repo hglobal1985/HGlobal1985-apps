@@ -183,6 +183,8 @@ export type CourseSummary = {
   materialCount: number;
   totalMinutes: number;
   eligible: boolean;
+  /** 會員中心這次沒有回答、還不知道獎銜資格：這時 eligible 是 false，但畫面不可以說「獎銜不符」（串接指令 2026-12-23.1）。 */
+  eligibleUnsure?: boolean;
   /** 會長不受獎銜限制也可報名。 */
   allowPresident: boolean;
   /** 指定邀請制（杜杜龍 2026-11-20）：不看獎銜、一律人工審核；inviteHasCode＝有設邀請碼（輸入正確免審核）。邀請碼本身只給課程管理者（GET /admin/courses/:id/invite）。 */

@@ -31,10 +31,20 @@ const extOf = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()
 function containerReader(env: Env): DocReader | null {
   if (!env.CONVERT) return null;
   return async (body, size, ext) => {
-    const res = await env.CONVERT!.fetch(`https://convert/text?ext=${ext}&lane=1`, { method: "POST", body, headers: { "content-length": String(size) } });
-    if (!res.ok) throw Object.assign(Error(`轉檔失敗 ${res.status}`), { code: res.status === 413 || res.status === 422 ? "bad" : "busy" });
-    return (await res.json()) as Got;
+    const res = await env.CONVERT!.fetch(`https://convert/text?ext=${ext}&lane=1`, { method: "POST", body, headers: { "content-length": String(size) } }).catch(() => null);
+    if (res?.ok) return (await res.json()) as Got;
+    // 這份檔案自己的問題（格式不對、太大、讀不懂、504＝轉超過 150 秒）：算這份失敗一次，兩次就不再試。
+    // 以前 504 也當成「轉檔伺服器忙」、不算失敗，同一份太大的簡報就每 10 分鐘重轉一次、永遠排在最前面，後面的檔案都輪不到
+    // （2026-12-20～23 共 565 次 504，杜杜龍 2026-12-23 交代查）。
+    const own = !!res && [400, 413, 422, 504].includes(res.status);
+    throw Object.assign(Error(`轉檔失敗 ${res?.status ?? "連線中斷"}`), { code: own || (await converterAlive(env)) ? "bad" : "busy" });
   };
+}
+/** 其他錯誤時問一下轉檔伺服器活著沒有：活著＝是這份檔案把它弄壞的（算這份失敗一次），沒有回應＝伺服器真的忙或在重開（不算）。 */
+async function converterAlive(env: Env): Promise<boolean> {
+  return env.CONVERT!.fetch("https://convert/health?lane=1", { signal: AbortSignal.timeout(20_000) })
+    .then((r) => r.status < 500)
+    .catch(() => false);
 }
 
 /** 還在排隊讀頁的檔案數、還在排隊讀字的圖數（後台顯示用）。 */

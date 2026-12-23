@@ -53,7 +53,7 @@ test("報名名單：管理者與審核人員可看、學員不行；篩選、�
   assert.equal((await call("DELETE", `/admin/courses/${c.id}/roster/${joined.id}`, { token: admin })).status, 409, "已移除不能再移除");
 });
 
-test("上手白金／鑽石：一次最多 100 筆、依中央格式讀取、10 分鐘記憶體快取；失敗不快取、不拋錯", async () => {
+test("上手白金／鑽石：一次最多 100 筆、依中央格式讀取、10 分鐘記憶體快取；失敗不快取、不拋錯", async (t) => {
   const calls: { ids: string[]; fields: string[]; use: string }[] = [];
   let mode: "ok" | "429" = "ok";
   setCentralFetch(async (url, init) => {
@@ -83,6 +83,11 @@ test("上手白金／鑽石：一次最多 100 筆、依中央格式讀取、10 
   mode = "429";
   assert.equal(await lookupUplines("secret", ["fresh1"]), undefined);
   mode = "ok";
+  // 會員中心說「問得太頻繁」：一分鐘內不再送出（串接指令 2026-12-23.1），時間到就正常。
+  const asked = calls.length;
+  assert.equal(await lookupUplines("secret", ["fresh1"]), undefined);
+  assert.equal(calls.length, asked, "暫停期間不再打擾會員中心");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61_000 });
   assert.equal((await lookupUplines("secret", ["fresh1"]))?.get("fresh1")?.platinum, "白金-fresh1");
 });
 

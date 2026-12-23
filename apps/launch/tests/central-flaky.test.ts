@@ -43,7 +43,7 @@ const setup = async () => {
   await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, kind) VALUES ('l1', 'c9', 1, '一', 1, 'demo', 'material'), ('l2', 'c9', 2, '二', 1, 'demo', 'material')").run();
   const call = async (method: string, path: string, sub: string, body?: unknown) => {
     const r = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { authorization: `Bearer ${token(sub)}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), env);
-    return { status: r.status, data: (await r.json()) as { error?: { code: string; message: string }; member?: { role: string } } };
+    return { status: r.status, data: (await r.json()) as { error?: { code: string; message: string }; member?: { role: string } }, wait: r.headers.get("retry-after") };
   };
   const order = (sub: string) => call("POST", "/admin/courses/c9/lessons/order?lite=1", sub, { ids: ["l2", "l1"] });
   return { db, call, order };
@@ -59,27 +59,33 @@ test("會員中心一瞬間回 500：自動再問一次，管理員照常可以�
   setCentralFetch(fetch);
 });
 
-test("會員中心連續沒回答：改用最近 7 天記下的職務；太久沒更新或從沒記過就請他稍後再試，不可以說沒有權限", async () => {
+test("會員中心連續沒回答：畫面沿用 5 分鐘內問到的職務；管理動作一定要現在問得到，問不到就請他稍後再試，不可以說沒有權限", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { st, reset } = central({ m_boss: ["super_admin"], m_sec: ["secretary"] });
-  const { db, call, order } = await setup();
-  await call("GET", "/me", "m_boss"); // 登入過：記下他是超級管理員
-  assert.deepEqual({ ...(await db.prepare("SELECT is_super AS s, is_admin AS a FROM member_contacts WHERE member_sub = 'm_boss'").first()) }, { s: 1, a: 1 });
-  reset();
-  st.fail = 99;
-  assert.equal((await order("m_boss")).status, 200, "用記下的職務");
-  // 這時候打開 App：不可以把職務記成空的
-  assert.equal((await call("GET", "/me", "m_boss")).data.member!.role, "admin");
-  assert.equal((await db.prepare("SELECT is_super AS s FROM member_contacts WHERE member_sub = 'm_boss'").first<{ s: number }>())!.s, 1);
-  // 8 天沒更新：不再相信
-  await db.prepare("UPDATE member_contacts SET synced_at = ? WHERE member_sub = 'm_boss'").bind(new Date(Date.now() - 8 * 86400_000).toISOString()).run();
-  for (const sub of ["m_boss", "m_sec"]) {
+  const { call, order } = await setup();
+  const role = async () => (await call("GET", "/me", "m_boss")).data.member?.role;
+  const busy = async (sub: string) => {
     const r = await order(sub);
-    assert.deepEqual([r.status, r.data.error!.code], [503, "identity_busy"], "不確定就請他稍後再試");
-    assert.doesNotMatch(r.data.error!.message, /權限/);
-  }
-  // 會員中心恢復：馬上正常
+    assert.deepEqual([r.status, r.data.error!.code, r.wait], [503, "identity_busy", "2"], "不確定就請他稍後再試");
+    assert.doesNotMatch(r.data.error!.message, /權限|登入/);
+  };
+  assert.equal(await role(), "admin");
+  st.fail = 999;
+  assert.equal((await order("m_boss")).status, 200, "1 分鐘內剛問到過，算數");
+  t.mock.timers.tick(90_000);
+  assert.equal(await role(), "admin", "管理按鈕不可以消失");
+  await busy("m_boss");
+  await busy("m_sec"); // 從沒問到過
+  t.mock.timers.tick(300_000);
+  const late = await call("GET", "/me", "m_boss");
+  assert.notEqual(late.data.member?.role, "student", "超過 5 分鐘也不可以把他降成一般會員");
+  reset(); // 換了一台伺服器：什麼都不記得
+  await busy("m_boss");
+  assert.equal((await call("GET", "/me", "m_boss")).status, 503, "完全不知道他是誰：請前台保留原本的畫面、稍後再問");
+  // 會員中心恢復：馬上正常（「不知道」沒有被存起來）
   st.fail = 0;
   assert.equal((await order("m_sec")).status, 200);
+  assert.equal(await role(), "admin");
   setCentralFetch(fetch);
 });
 
@@ -93,7 +99,7 @@ test("真的沒有權限的人照樣擋下；會改資料的請求失敗不會�
   assert.equal((await callCentral("t", "/v1/me/profile", { method: "PUT", body: "{}" }))!.status, 500);
   assert.equal(st.writes, 1);
   assert.equal((await callCentral("t", "/v1/eligibility/check-batch", { method: "POST", body: "{}" }))!.status, 500);
-  assert.equal(st.writes, 3, "只是查詢的 POST 會再問一次");
+  assert.equal(st.writes, 4, "只是查詢的 POST 會再問，最多三次");
   assert.ok(db);
   setCentralFetch(fetch);
 });

@@ -3,7 +3,7 @@ import { gateLinesOf, loadGate } from "./content-gate.ts";
 import { HQ_UNIT, type CourseSummary, type Rank, VIEW_SCOPES, type ViewScope, zoneOf } from "../contract.ts";
 import type { D1Database } from "../d1.ts";
 import { sharerCourseIds } from "./sharers.ts";
-import { type Ctx, type Session, brandFor, eligibilityFor, splitBrandIds, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
+import { type Ctx, type Session, brandFor, eligibilityFor, eligibilityUnknown, splitBrandIds, fail, iso, loadBlocks, loadBrands, ranks } from "./base.ts";
 import { type Rights, centerSlugMap, courseCan, hostCenterOf, pubUrl, rightsOf, seriesSlugMap } from "./course-admin.ts";
 import { parseCoverRect } from "./course-fields.ts";
 import { listTypeOf } from "./short-rules.ts";
@@ -316,6 +316,7 @@ export function summarize(row: CourseRow, ctx: Ctx, rankMap: Map<string, Rank>, 
     materialCount: row.material_count + (materialLike(row) ? (ctx.blocks?.get(row.id) ?? []).reduce((n, b) => n + (b.linked ? b.count : 0), 0) : 0),
     totalMinutes: row.total_minutes,
     eligible: row.invite_only === 1 || eligibility.get(row.min_rank_code) === true || byPresident(ctx.session, row), // 指定邀請制不看獎銜
+    ...(row.invite_only !== 1 && !byPresident(ctx.session, row) && eligibilityUnknown(ctx.session, row.min_rank_code, eligibility) ? { eligibleUnsure: true } : {}),
     allowPresident: row.allow_president === 1,
     inviteOnly: row.invite_only === 1,
     inviteHasCode: row.invite_only === 1 && row.invite_code !== "",

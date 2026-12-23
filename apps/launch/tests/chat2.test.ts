@@ -145,11 +145,11 @@ test("上手名字 → 上線／下線：不論審核，填了上手名字就連
 });
 
 test("全體會員名冊：沒用過聊天的同中心、上線、下線也列出來", async () => {
-  const { clearChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
+  const { resetChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
   const { chatFriends, chatHome, touchChatPerson, clearChatMemo } = await import("../src/core/chat.ts");
   const { createTestDb } = await import("./sqlite-d1.ts");
   clearChatMemo();
-  clearChatDirectory();
+  resetChatDirectory();
   const main = createTestDb();
   const chat = createTestDb({ chat: true });
   for (const [sub, name] of [["me", "杜杜龍"], ["c1", "同中心甲"], ["d1", "下線乙"], ["u1", "上手丙"], ["x", "別中心丁"]]) await main.prepare("INSERT INTO member_profiles (sub, name, avatar) VALUES (?, ?, '')").bind(sub, name).run();
@@ -212,10 +212,10 @@ test("搜尋：聊天室只找這個對話、跳到舊訊息一次讀進來、�
 });
 
 test("會後會：填同一位白金領導人的人＝同一組（含領導人），可以聊天、分頁列得出來", async () => {
-  const { clearChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
+  const { resetChatDirectory, chatDirectory, ensurePeople, liveFor } = await import("../src/core/chat-directory.ts");
   const { amgFirst } = await import("../src/core/chat-amg-centers.ts");
   clearChatMemo();
-  clearChatDirectory();
+  resetChatDirectory();
   const main = createTestDb();
   const chat = createTestDb({ chat: true });
   for (const [sub, name] of [["me", "杜杜龍"], ["L", "領導人甲"], ["a", "組員乙"], ["b", "別組丙"], ["n", "沒填丁"]]) await main.prepare("INSERT INTO member_profiles (sub, name, avatar) VALUES (?, ?, '')").bind(sub, name).run();

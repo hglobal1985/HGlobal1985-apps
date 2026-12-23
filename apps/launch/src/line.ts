@@ -8,7 +8,7 @@
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
 import { notify, ranks } from "./core/base.ts";
 import { startGrab } from "./core/locker-grab.ts";
-import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere, lockerDefault } from "./core/locker.ts";
+import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, ensureLocker, lineOwnerState, LockerError, lockerGateRank, lockerRow, sameElsewhere, lockerDefault } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { lockerCodeOf, lockerCodePath } from "./core/locker-code.ts";
 import { holdShareCode } from "./core/locker-share-no.ts";
@@ -372,7 +372,16 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
         await say(await T("emptyText", { 儲存櫃連結: `${origin}/${mine ?? "learning?tab=locker&openExternalBrowser=1"}` }));
         continue;
       }
-      const dest = await destinationOf(env, db, bind);
+      const dest = await destinationOf(env, db, bind).catch((e) => {
+        if (e instanceof CentralBusy) return null;
+        throw e;
+      });
+      // 會員中心這次沒有回答：東西留在收件匣，每 10 分鐘的排程會自動存進去；這裡回一次就好，存好不再另外通知。
+      if (!dest) {
+        await db.prepare("UPDATE line_inbox SET replied = 1 WHERE message_id = ?").bind(m.id).run();
+        await say(`收到了！系統正在忙，幾分鐘後會自動存進你的${LOCKER_NAME}，不用再傳一次。`);
+        continue;
+      }
       if (!dest.owner) {
         await db.prepare("UPDATE line_inbox SET status = 'skip', replied = 1, error = ? WHERE message_id = ?").bind(coded("E01", dest.reason), m.id).run();
         await say(`${dest.reason}\n代碼：${lineErrorTag("E01", m.id)}\n可長按複製給管理員`);
@@ -478,13 +487,21 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
   return jobs;
 }
 
+/** 會員中心這次沒有回答，不知道他符不符合資格：東西先留在收件匣，排程會再存（不可以回「不符合資格」）。 */
+export class CentralBusy extends Error {
+  constructor() {
+    super("會員中心這次沒有回答，稍後再存");
+  }
+}
 /**
- * 這個 LINE 帳號傳來的東西放進自己的儲存櫃（共同協作者已於杜杜龍 2026-12-16 永久移除）；自己不符合資格就不收。
+ * 這個 LINE 帳號傳來的東西放進自己的儲存櫃（共同協作者已於杜杜龍 2026-12-16 永久移除）；自己不符合資格就不收；會員中心沒有回答就丟 CentralBusy。
  */
 export async function destinationOf(env: Env, db: D1Database, bind: { member_sub: string }): Promise<{ owner: string | null; ownerName: string; mine: boolean; reason: string }> {
   const me = bind.member_sub;
-  if (await canOwnLocker(env, db, me).catch(() => false)) {
-    const row = await ensureLocker(db, me, await memberFacts(env, me));
+  const { state, facts } = await lineOwnerState(env, db, me);
+  if (state === "unknown" || (facts.unsure && !(await lockerRow(db, me)))) throw new CentralBusy();
+  if (state === "yes") {
+    const row = await ensureLocker(db, me, facts);
     return { owner: row.owner_sub, ownerName: row.owner_name, mine: true, reason: "" };
   }
   const cfg = (await loadConfig(db)).app;

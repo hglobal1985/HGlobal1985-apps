@@ -210,7 +210,7 @@ export type LearnNotices = { available: boolean; origin: string; categories: str
 /** staff＝在任何一份作業是班主任、助教或組長（底部選單顯示「批改」）；toReview＝等他處理的作業份數。 */
 /** 「我的」頁的個人資訊（杜杜龍 2026-12-02）：暱稱、中心、獎銜、安麗會員編號、上手白金、上手鑽石；沒有或讀不到都是 null。 */
 export type MyProfile = { nickname: string; center: string | null; rank: string | null; memberNo: string | null; uplinePlatinum: string | null; uplineDiamond: string | null };
-export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null; /** 安麗會員編號開頭的國家代碼（ISO 兩碼；即時讀、不存資料庫；沒有為 null）。 */ country: string | null; /** 「我的」頁顯示的個人資料（本人的，即時向中央讀、不存資料庫）。 */ profile: MyProfile };
+export type Me = { memberId: string; name: string; avatarUrl: string | null; superAdmin: boolean; unread: number; staff: boolean; toReview: number; /** 本人的獎銜名稱（即時向中央讀，不存資料庫；沒有或讀不到為 null）。 */ rank: string | null; /** 安麗會員編號開頭的國家代碼（ISO 兩碼；即時讀、不存資料庫；沒有為 null）。 */ country: string | null; /** 「我的」頁顯示的個人資料（本人的，即時向中央讀、不存資料庫）。 */ profile: MyProfile; /** 會員中心有一項這次沒有回答：superAdmin＝false 或空的欄位只是「還不知道」，畫面沿用上一次的並自動再問。 */ unsure?: boolean };
 
 export const DEFAULT_KINDS: Record<ItemMode, Kind[]> = {
   count: ["photo", "video", "text"],
