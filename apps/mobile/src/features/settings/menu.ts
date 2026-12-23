@@ -40,7 +40,7 @@ const item = (route: string, title: string, short: string, icon: IconName, subti
  */
 export const FAMILIES: Record<string, { title: string; short: string; icon: IconName }> = {
   owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
-  space: { title: "儲存空間", short: "儲存空間", icon: "cloud-outline" }, // 2026-12-22：加了「全站統計總覽」後統計與容量超過 5 格，儲存空間＋沒在用的合成一格
+  space: { title: "額度與空間", short: "額度與空間", icon: "cloud-outline" }, // 2026-12-24 加「額度與花費」放第一個； 2026-12-22：加了「全站統計總覽」後統計與容量超過 5 格，儲存空間＋沒在用的合成一格
   roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
   lockerQuota: { title: "儲存櫃資格與容量", short: "資格與容量", icon: "ribbon-outline" },
   trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
@@ -256,6 +256,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/overview", "全站統計總覽", "總覽", "speedometer-outline", "一頁看懂全站：課程總時數、堂數、會員人數、今日登入、使用人數、觀看次數、按讚、訂閱、留言、報名，每日趨勢與各種排行，可點圖表看數字", stats, "總覽 儀表板 統計 會員 人數 登入 觀看 按讚 訂閱 時數 堂數 趨勢 排行 dashboard"),
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
+      item("admin/cloud-usage", "額度與花費", "額度與花費", "wallet-outline", "一頁查全部雲端用量：雲端瀏覽器、雲端伺服器主機、AI 點數、儲存空間、資料庫、寄信、影片流量…各用了多少、免費包含多少、這個月多花多少錢", sup, "額度 用量 花費 費用 帳單 Cloudflare 雲端 瀏覽器 伺服器 主機 容器 AI 點數 R2 D1 Mux Claude 錢", "space"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮", "space"),
       item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存", "space"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
