@@ -19,6 +19,10 @@ import { STAGE_VIDEO_FIT } from "@/ui/stage-frame";
 const IOS = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 const STALL_MS = 9000;
 const REBUILD_MAX = 2;
+/** 從別的頁面回來：播放器完全沒回應／有回應但沒前進，各等多久就重建；播到一半停住多久疊瓢蟲。 */
+const DEAD_MS = 2000;
+const RESUME_MS = 5000;
+const SLOW_MS = 1500;
 /** 先把 Mux 播放程式抓下來（瀏覽器會記住，真的要播時不用再等）。 */
 export function warmMux(): void {
   void import("hls.js").catch(() => undefined);
@@ -52,6 +56,12 @@ type Props = {
   onEnded?: () => void;
   /** 重建好幾次還是播不出來（true）；又動起來了（false）。 */
   onStuck?: (stuck: boolean) => void;
+  /** 播到一半停住了（true）；又動了（false）。 */
+  onSlow?: (slow: boolean) => void;
+  /** 自動重建播放器了：回到封面＋瓢蟲。 */
+  onRebuild?: () => void;
+  /** 播放器有回應（還活著）；由 ReelVideo 自己用。 */
+  onHeard?: () => void;
 };
 
 function reportStuck(p: Props) {
@@ -64,42 +74,62 @@ function reportStuck(p: Props) {
   }
 }
 
-/** 播放器＋看門狗：畫面上這支太久沒有前進就重建。 */
+/**
+ * 播放器＋看門狗：畫面上這支太久沒有前進就重建。
+ * 從別的頁面回來（杜杜龍 2026-12-23：回來要快）：播放器本來就播過、只是被暫停，直接接著播；
+ * 完全沒回應（瀏覽器把它收走了）DEAD_MS 就重建，有回應但沒前進（在等網路）給它 RESUME_MS。
+ * 播過之後停住超過 SLOW_MS 就通知外面疊瓢蟲（onSlow），重建時也通知（onRebuild，外面放回封面＋瓢蟲）。
+ */
 export function ReelVideo(p: Props) {
   const [build, setBuild] = useState(0);
-  const last = useRef({ abs: -1, at: 0, tries: 0 });
+  const last = useRef({ abs: -1, at: 0, tries: 0, moved: false, back: false, heard: false, slow: false });
   const cur = useRef(p);
   cur.current = p;
   const watching = p.active && !p.paused;
+  const slow = (on: boolean) => {
+    if (last.current.slow === on) return;
+    last.current.slow = on;
+    cur.current.onSlow?.(on);
+  };
   useEffect(() => {
     if (!watching) return;
-    last.current = { abs: -1, at: Date.now(), tries: 0 };
+    const l = last.current;
+    Object.assign(l, { abs: -1, at: Date.now(), tries: 0, back: l.moved, heard: false });
     const t = setInterval(() => {
-      const l = last.current;
       if (document.hidden || !navigator.onLine) return void (l.at = Date.now()); // 切到背景、沒網路：不算卡住
-      if (Date.now() - l.at < STALL_MS || l.tries > REBUILD_MAX) return;
+      const idle = Date.now() - l.at;
+      if (l.moved && idle > SLOW_MS) slow(true);
+      if (idle < (!l.back ? STALL_MS : l.heard ? RESUME_MS : DEAD_MS) || l.tries > REBUILD_MAX) return;
       l.tries += 1;
       l.at = Date.now();
       if (l.tries > REBUILD_MAX) {
         cur.current.onStuck?.(true);
         reportStuck(cur.current);
-      } else setBuild((n) => n + 1);
-    }, 1000);
-    return () => clearInterval(t);
-  }, [watching]);
+        return;
+      }
+      Object.assign(l, { abs: -1, moved: false, back: false });
+      slow(false);
+      cur.current.onRebuild?.();
+      setBuild((n) => n + 1);
+    }, 500);
+    return () => {
+      clearInterval(t);
+      slow(false);
+    };
+  }, [watching]); // eslint-disable-line react-hooks/exhaustive-deps
   const onProgress = (sec: number, len: number, abs: number) => {
     const l = last.current;
-    if (Math.abs(abs - l.abs) > 0.05) {
-      if (l.abs >= 0) {
-        if (l.tries > REBUILD_MAX) p.onStuck?.(false);
-        l.tries = 0;
-      }
-      l.abs = abs;
-      l.at = Date.now();
+    if (l.abs < 0) {
+      l.abs = abs; // 第一次回報只是「現在停在哪」，還不算前進
+      if (!l.back) l.at = Date.now();
+    } else if (Math.abs(abs - l.abs) > 0.05) {
+      if (l.tries > REBUILD_MAX) p.onStuck?.(false);
+      Object.assign(l, { abs, at: Date.now(), tries: 0, moved: true, back: false });
+      slow(false);
     }
     p.onProgress?.(sec, len, abs);
   };
-  return <Player key={build} {...p} onProgress={onProgress} />;
+  return <Player key={build} {...p} onProgress={onProgress} onHeard={() => (last.current.heard = true)} />;
 }
 
 function Player(p: Props) {
@@ -126,14 +156,14 @@ const frameStyle = (pad = 0) => ({
   backgroundColor: "transparent",
 });
 
-function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying, onSoundBlocked, cropPad, seek, onEnded, paused }: Props & { videoId: string }) {
+function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying, onSoundBlocked, onHeard, cropPad, seek, onEnded, paused }: Props & { videoId: string }) {
   const ref = useRef<HTMLIFrameElement | null>(null);
   const range = useRef<[number, number]>([start, end]);
   const mutedRef = useRef(muted);
   const activeRef = useRef(active);
   const pausedRef = useRef(!!paused);
-  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onEnded });
-  cbs.current = { onProgress, onPlaying, onSoundBlocked, onEnded };
+  const cbs = useRef({ onProgress, onPlaying, onSoundBlocked, onHeard, onEnded });
+  cbs.current = { onProgress, onPlaying, onSoundBlocked, onHeard, onEnded };
   const send = (func: string, args: unknown[] = []) =>
     ref.current?.contentWindow?.postMessage(
       JSON.stringify({
@@ -213,6 +243,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
       } catch {
         return;
       }
+      cbs.current.onHeard?.();
       const info = (m.info ?? {}) as {
         currentTime?: number;
         playerState?: number;
@@ -284,7 +315,7 @@ function YouTubeClip({ videoId, start, end, muted, active, onProgress, onPlaying
   });
 }
 
-function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, seek, onEnded, paused }: Props & { src: string }) {
+function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlaying, onSoundBlocked, onAspect, onHeard, seek, onEnded, paused }: Props & { src: string }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const activeRef = useRef(active);
   /** 目前要不要靜音（一律讀這個，不讀閉包裡舊的值：以前載入完成時用到第一次的「靜音」，之後就一直沒聲音）。 */
@@ -329,7 +360,7 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     const v = ref.current;
     if (!v) return;
     if (paused) v.pause();
-    else if (activeRef.current) play(v);
+    else if (activeRef.current) (onHeard?.(), play(v)); // 影片就在這個網頁裡，一定還活著；沒前進＝在等網路
   }, [paused]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     activeRef.current = active;

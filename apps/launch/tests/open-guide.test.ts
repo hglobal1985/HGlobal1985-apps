@@ -56,11 +56,11 @@ test("Telegram：開頭小程式只在 Telegram 裡動作、只重新整理一�
 });
 
 test("引導頁：保留標題與分享預覽，拿掉整個 App 的程式", () => {
-  const html = `<!doctype html><html><head><meta charset="utf-8"/><script id="hg-mf">1</script><title>台中中心</title><meta property="og:image" content="x.png"/><style id="hg-boot-css">#hg-boot{}</style></head><body><div id="root"><div id="hg-boot"></div></div><script src="/_expo/static/js/web/entry.js" defer></script></body></html>`;
+  const html = `<!doctype html><html><head><meta charset="utf-8"/><script id="hg-mf">1</script><title>台中中心</title><meta property="og:image" content="x.png"/><style id="hg-boot-css">#hg-boot{}</style><style id="hg-wait-css">#hg-wait{}</style></head><body><div id="root"><div id="hg-boot"></div></div><script src="/_expo/static/js/web/entry.js" defer></script></body></html>`;
   const page = guidePage(html, { "/open-guide.js": { type: "text/javascript", data: Buffer.from('mount("花園</script>")').toString("base64") } })!;
   assert.match(page, /<title>台中中心<\/title>/);
   assert.match(page, /og:image/);
-  assert.doesNotMatch(page, /_expo|hg-mf|hg-boot/);
+  assert.doesNotMatch(page, /_expo|hg-mf|hg-boot|hg-wait/);
   assert.equal(page.match(/<\/script>/g)!.length, 1, "程式裡的結尾標籤不可以把網頁切斷");
   assert.match(page, /花園/);
   assert.equal(guidePage(html, {}), null, "沒有引導頁程式就照常送 App");

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "n
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { createHash } from "node:crypto";
 import { extname, join, relative } from "node:path";
+import { createRequire } from "node:module";
 import { buildSync } from "esbuild";
 import { subsetFont, usedIconNames } from "./subset-icons.mjs";
 import { TELEGRAM_BOOT } from "../../../packages/server-shared/src/in-app-ua.ts";
@@ -42,6 +43,26 @@ function slimIcons(path, data) {
     console.warn("icon font subset skipped:", e instanceof Error ? e.message : e);
     return data;
   }
+}
+/** 共用的瓢蟲動畫（packages/ui 的 LoadingLadybug）畫成一段靜態網頁碼，給開站等待畫面用；改動畫只要改那個元件。 */
+function ladybugHtml() {
+  const r = buildSync({
+    stdin: {
+      contents: 'import{createElement}from"react";import{renderToStaticMarkup}from"react-dom/server";import{LoadingLadybug}from"./loading-ladybug.web.tsx";module.exports=renderToStaticMarkup(createElement(LoadingLadybug,{size:52}))',
+      resolveDir: join(mobile, "../../packages/ui/src/ui"),
+      loader: "js",
+    },
+    bundle: true,
+    write: false,
+    platform: "node",
+    format: "cjs",
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  const m = { exports: "" };
+  new Function("module", "exports", "require", r.outputFiles[0].text)(m, m.exports, createRequire(import.meta.url));
+  if (!/^<svg class="hgll"/.test(m.exports)) throw Error("開站等待畫面的瓢蟲畫不出來");
+  return m.exports;
 }
 for (const file of walk(root)) {
   const path = "/" + relative(root, file).split("\\").join("/");
@@ -114,11 +135,25 @@ if (files["/index.html"]) {
     const svg = '<svg viewBox="40 60 120 90" width="150" height="112" aria-hidden="true"><g class="g"><path d="M96 128 V92" stroke="#0C603C" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M96 100 C84 98 76 90 76 80 C88 80 96 88 96 100Z" fill="#2F8A5B"/><path d="M96 92 C106 90 114 82 114 72 C102 72 96 80 96 92Z" fill="#5DB383"/></g><ellipse cx="96" cy="132" rx="30" ry="8" fill="#8A6A4B"/><path d="M66 132 q30 14 60 0 v6 q-30 14 -60 0z" fill="#6E5239"/></svg>';
     out = out.replace("</head>", `<style id="hg-boot-css">${css}</style></head>`).replace('<div id="root"></div>', `<div id="root"><div id="hg-boot" role="status" aria-label="載入中">${svg}<div>灌溉中<span class="d"><span></span><span></span><span></span></span></div></div></div>`);
   }
-  // 短影音第一支：先跟 YouTube 連好線（杜杜龍 2026-12-22，scripts/reel0.js）：放在 App 程式之前、和它同時下載。
-  if (!out.includes("hg-reel0")) {
-    const reel0 = readFileSync(new URL("./reel0.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).map((l) => l.trim()).join("\n");
+  // 打開首頁（短影音）時的等待畫面：黑底＋白圓瓢蟲（杜杜龍 2026-12-23：第一次進短影音中間有約 2 秒完全空白、瓢蟲不見了）。
+  // 放在 #root 外面，App 掛載、頁面程式檔還在下載時都不會消失，等短影音頁畫好自己的瓢蟲才拿掉（apps/mobile/src/lib/first-feed.ts 的 dropBootWait）。
+  // 只有網址是首頁才顯示（<html> 加 hg-reel），其他頁面照舊是灌溉小樹苗。瓢蟲圖直接用共用元件畫一次，不另外抄一份。
+  if (!out.includes("hg-wait")) {
+    const css = "#hg-wait{display:none}.hg-reel #hg-boot{display:none}.hg-reel #hg-wait{position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding-bottom:calc(66px + env(safe-area-inset-bottom));background:#000;pointer-events:none}#hg-wait>div{width:88px;height:88px;border-radius:44px;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center}";
+    const flag = 'if(location.pathname==="/")document.documentElement.classList.add("hg-reel")';
+    out = out.replace("</head>", `<style id="hg-wait-css">${css}</style><script id="hg-wait-on">${flag}</script></head>`);
     const at = out.indexOf('<script src="/_expo');
-    if (at < 0) throw Error("找不到 App 程式的位置，短影音預先連線放不進網頁");
+    out = `${out.slice(0, at)}<div id="hg-wait" role="status" aria-label="載入中"><div>${ladybugHtml()}</div></div>${out.slice(at)}`;
+  }
+  // 開站第一刻先做的事（scripts/reel0.js）：放在 App 程式之前、和它同時下載。
+  if (!out.includes("hg-reel0")) {
+    const web = Object.keys(files).filter((p) => /^\/_expo\/static\/js\/web\/[^/]+\.js$/.test(p));
+    const layouts = web.filter((p) => /\/_layout-[0-9a-f]+\.js$/.test(p));
+    // 短影音頁的程式檔：檔名是 index-編號，和其他首頁檔同名，用內容認。
+    const reels = web.filter((p) => /\/index-[0-9a-f]+\.js$/.test(p) && Buffer.from(files[p].data, "base64").includes("/reels/share-path"));
+    const at = out.indexOf('<script src="/_expo');
+    if (at < 0 || !layouts.length || reels.length !== 1) throw Error("找不到版面或短影音頁的程式檔，開站先行小程式放不進網頁（scripts/reel0.js）");
+    const reel0 = readFileSync(new URL("./reel0.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).map((l) => l.trim()).join("\n").replace("__HG_LAYOUT__", JSON.stringify(layouts)).replace("__HG_REELS__", JSON.stringify(reels[0]));
     out = `${out.slice(0, at)}<script id="hg-reel0">${reel0}</script>${out.slice(at)}`;
   }
   files["/index.html"].data = Buffer.from(out, "utf8").toString("base64");
