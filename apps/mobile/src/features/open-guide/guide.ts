@@ -1,4 +1,4 @@
-import { inAppOf } from "../../../../../packages/server-shared/src/in-app-ua.ts";
+import { inAppNow } from "../../../../../packages/server-shared/src/in-app-ua.ts";
 import { openInSystemBrowser } from "../../../../../packages/ui/src/lib/open-system-browser.ts";
 import { DARK, flowColor, glowOf, LIGHT, shineOf, TEXT } from "../../ui/brand-title-colors.ts";
 import { artOf, type Layer } from "./art.ts";
@@ -115,7 +115,7 @@ function titleHtml(dark: boolean): string {
 export function mountGuide(root: HTMLElement, opts: GuideOptions = {}): () => void {
   const key = opts.garden ?? drawGarden(); // 只抽一次
   const garden = GARDENS.find((g) => g.key === key) ?? GARDENS[0]!;
-  const info = inAppOf(navigator.userAgent);
+  const info = inAppNow();
   const calm = matches("(prefers-reduced-motion: reduce)");
   const night = typeof matchMedia === "undefined" ? null : matchMedia("(prefers-color-scheme: dark)");
   const timers: ReturnType<typeof setTimeout>[] = [];

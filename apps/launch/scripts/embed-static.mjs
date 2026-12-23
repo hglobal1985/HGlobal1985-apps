@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { extname, join, relative } from "node:path";
 import { buildSync } from "esbuild";
 import { subsetFont, usedIconNames } from "./subset-icons.mjs";
+import { TELEGRAM_BOOT } from "../../../packages/server-shared/src/in-app-ua.ts";
 
 const root = new URL("../../mobile/dist/", import.meta.url).pathname;
 const out = new URL("../.generated/static-files.js", import.meta.url).pathname;
@@ -72,6 +73,8 @@ for (const path of Object.keys(files)) {
 // 桌面／主畫面圖示：Expo 單頁輸出不會自動加這些標籤，這裡統一補上（網頁「加到主畫面」與瀏覽器分頁都用同一個圖案）。
 if (files["/index.html"]) {
   const tags = [
+    // Telegram 的內建瀏覽器只有網頁裡認得出來：記下來並重新整理一次，伺服器就會送「花園大門」引導頁（in-app-ua.ts）。
+    `<script id="hg-tg">${TELEGRAM_BOOT}</script>`,
     '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2"/>',
     '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"/>',
     // manifest 由開頭小程式產生（杜杜龍 2026-12-19 iPhone 主畫面一直要重新登入）：iPhone 只在載入當下讀 manifest，
