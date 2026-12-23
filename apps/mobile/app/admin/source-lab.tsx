@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { api, OUTSIDE_NAME, type OutsideVideo, type Playback } from "@/api/client";
@@ -9,6 +9,7 @@ import { formatClock, playbackFingerprint, trackMode, type Track } from "@/featu
 import { LessonStage } from "@/features/player/lesson-stage";
 import { usePlayer } from "@/features/player/use-player";
 import { runChecks, segmentTrack, type CheckRow } from "@/features/source-lab/auto-check";
+import { SAMPLES } from "@/features/source-lab/samples";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -19,15 +20,6 @@ import { SegmentTabs } from "@/ui/segment-tabs";
 import { StageFrame } from "@/ui/stage-frame";
 
 const PAGE = "/admin/source-lab";
-/** 公開的樣本影片，杜杜龍還沒貼自己的網址也能先試。 */
-const SAMPLES = [
-  // YouTube 和乾淨世界這兩個是同一則新聞影片，方便直接比對。
-  { label: "YouTube", url: "https://www.youtube.com/watch?v=mG9_6GIWchY" },
-  { label: "乾淨世界", url: "https://www.ganjingworld.com/video/1j37ukefsce1wC8BtDPJYWSWO1uh1c" },
-  { label: "Google 雲端硬碟", url: "https://drive.google.com/file/d/1QZr02aKxEH2pHIOS_qub0CKXLKtLevfF/view" },
-  { label: "Odysee 已轉檔", url: "https://odysee.com/@amybient:e/dawnyoga:6" },
-  { label: "Odysee 沒轉檔", url: "https://odysee.com/@sushianddesserts:f/salmon-sushi-roll-recipe-how-to-make-2:e" },
-];
 /** 「1:30」「1:02:03」「90」→ 秒；看不懂回 null。 */
 const toSec = (s: string): number | null => {
   const p = s.trim().split(/[:：]/);
@@ -100,7 +92,9 @@ export default function SourceLabScreen() {
   };
   // 從小視窗按「放大」回來：網址帶著原本的影片，自動載入。
   useEffect(() => {
-    if (allowed && typeof params.u === "string" && params.u) void load(params.u);
+    if (!allowed || typeof params.u !== "string" || !params.u) return;
+    setUrl(params.u);
+    void load(params.u);
   }, [allowed, params.u]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!allowed)
@@ -168,6 +162,10 @@ export default function SourceLabScreen() {
             </View>
           ))}
         </View>
+      </View>
+      <View style={{ gap: space.xs }}>
+        <Button variant="secondary" label="用短影音畫面試播" icon="phone-portrait-outline" onPress={() => router.push({ pathname: "/admin/source-lab-reel", params: loaded ? { u: loaded.url } : {} })} fullWidth />
+        <AppText variant="caption" tone="muted">和首頁短影音同一個畫面，往上滑依序比較上面每一種來源，左上角會顯示滑到後幾秒開始播。{loaded ? "你現在載入的這支排第一。" : ""}</AppText>
       </View>
       {busy && !v ? <LoadingView /> : null}
       {v ? (

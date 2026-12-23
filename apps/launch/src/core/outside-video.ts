@@ -170,7 +170,7 @@ async function odysee(lbry: string, f: Fetch): Promise<OutsideVideo | null> {
     hls: ok ? hls : null,
     // 嵌入網址一定要帶完整的「頻道／影片」路徑，只給編號會顯示「Content unavailable」。
     embed: `https://odysee.com/$/embed/${(c.canonical_url ?? `lbry://${c.name ?? "x"}#${c.claim_id}`).replace("lbry://", "").split("/").map((p) => encodeURIComponent(p.replace("#", ":")).replace(/%40/g, "@").replace(/%3A/g, ":")).join("/")}`,
-    note: ok ? null : probe && [401, 402, 403].includes(probe.status) ? "Odysee 不開放在別的網站直接播這支影片的串流，只能用官方播放器。" : "Odysee 還沒把這支影片轉成通用格式，行動大學播放器播不了，只能用官方播放器。",
+    note: ok ? null : probe && [401, 402, 403].includes(probe.status) ? "Odysee 不開放在別的網站直接播這支影片的串流，只能用官方播放器。" : "Odysee 還沒把這支影片轉成通用格式（要不要轉由 Odysee 決定），行動大學播放器播不了，只能用官方播放器。",
   };
 }
 

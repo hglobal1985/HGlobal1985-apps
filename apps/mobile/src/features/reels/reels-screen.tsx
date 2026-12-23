@@ -97,7 +97,8 @@ function cuesOf(it: ReelItem): Promise<Cues> {
   const k = `${it.id}/${it.clipStart}`;
   let p = ccCache.get(k);
   if (!p) {
-    p = api<Cues>("GET", `/reels/captions?id=${encodeURIComponent(it.id)}&s=${it.clipStart}&e=${it.clipEnd}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
+    if (it.lab && !it.lab.captions) return Promise.resolve({ size: 2, cues: [] });
+    p = api<Cues>("GET", it.lab?.captions ?? `/reels/captions?id=${encodeURIComponent(it.id)}&s=${it.clipStart}&e=${it.clipEnd}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
     ccCache.set(k, p);
   }
   return p;
@@ -669,6 +670,7 @@ function Shade({ top, height }: { top?: boolean; height?: number }) {
   );
 }
 
+/** 單一支短影音的整頁畫面；影片來源測試的短影音試播（features/source-lab/reel-lab.tsx）也用同一個，不可另做一份。 */
 function ReelPage(p: {
   it: ReelItem;
   height: number;
@@ -806,7 +808,7 @@ function ReelPage(p: {
             kind={it.media}
             videoId={it.youtubeId}
             src={it.muxUrl}
-            clipped={it.media === "mux"}
+            clipped={it.media === "mux" && !it.lab}
             start={it.clipStart}
             end={it.clipEnd}
             active={p.active}
@@ -864,12 +866,12 @@ function ReelPage(p: {
         </View>
       ) : null}
       {!it.playable ? (
-        <View pointerEvents="box-none" style={styles.lockWrap}>
+        <View pointerEvents="box-none" style={[styles.lockWrap, st.box]}>
           <View style={styles.lockBox}>
             <Ionicons name="film-outline" size={28} color={WHITE} />
             <Text style={styles.lockText}>{it.lockText ?? "影片暫時無法試看，點這裡看課程"}</Text>
             <Pressable accessibilityRole="button" onPress={p.onFull} style={styles.lockBtn}>
-              <Text style={styles.lockBtnText}>看課程</Text>
+              <Text style={styles.lockBtnText}>{it.lab ? "用官方播放器看" : "看課程"}</Text>
             </Pressable>
           </View>
         </View>
@@ -1449,3 +1451,11 @@ function LikersLine({ likers, likes }: { likers: ReelLiker[]; likes: number }) {
     </View>
   );
 }
+
+/**
+ * 短影音畫面的零件，給「影片來源測試」的短影音試播用（features/source-lab/reel-lab.tsx），同一份畫面不可另做。
+ * 一律經由首頁路由 app/(tabs)/index.tsx 拿（那裡轉出），不可在別的頁面直接 import 這個檔：
+ * 被兩個頁面共用的程式會被打包工具搬進「每個人都要下載的共用程式檔」，開站先行小程式（reel0.js）也會找不到短影音頁，部署會停下來。
+ */
+export const reelKit = { ReelPage, Shade, WaitBug, soundBlocked, warmMux, useOneWheel, WARM, KEEP_BEHIND, WEB_SNAP_ONE };
+export type ReelKit = typeof reelKit;
