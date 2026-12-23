@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "n
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { createHash } from "node:crypto";
 import { extname, join, relative } from "node:path";
+import { buildSync } from "esbuild";
 import { subsetFont, usedIconNames } from "./subset-icons.mjs";
 
 const root = new URL("../../mobile/dist/", import.meta.url).pathname;
@@ -120,6 +121,14 @@ if (files["/index.html"]) {
   files["/index.html"].data = Buffer.from(out, "utf8").toString("base64");
 }
 if (!files["/index.html"]) throw Error("找不到 apps/mobile/dist/index.html，請先執行 npm run build:web -w @learn/mobile");
+// LINE 等 App 裡的「花園大門」引導頁（杜杜龍 2026-12-23）：單獨打包成一支小程式，由 src/open-guide.ts 直接寫進網頁，不必下載整個 App。
+{
+  const r = buildSync({ entryPoints: [join(mobile, "src/features/open-guide/boot.ts")], bundle: true, minify: true, format: "iife", target: "es2018", charset: "utf8", write: false });
+  const js = Buffer.from(r.outputFiles[0].contents);
+  if (js.length > 120_000) throw Error(`引導頁程式太大（${(js.length / 1024).toFixed(0)} KB），可能不小心把 App 的程式包進來了`);
+  files["/open-guide.js"] = { type: types[".js"], data: js.toString("base64") };
+  console.log(`open guide: ${(js.length / 1024).toFixed(0)} KiB`);
+}
 // 預先壓縮（杜杜龍 2026-12-12 健康檢查）：程式檔、字型等文字類檔案在這裡先用最高等級的 Brotli 壓好一份（br），
 // 瀏覽器支援就直接送這一份（site.ts）。以前交給 Cloudflare 邊送邊壓，為了速度只用低等級：
 // 共用程式檔 338KB、主程式 291KB；預先壓好是 258KB、230KB，每次改版後使用者第一次開啟少下載約 22%。
