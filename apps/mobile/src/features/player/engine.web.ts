@@ -980,7 +980,7 @@ export const engine = {
       // App 內建瀏覽器（例如 LINE）不准程式代按播放，而影片上的點擊一律封鎖：1.5 秒後還沒開始，提示改用系統瀏覽器開啟。
       const id = snap.loadId;
       setTimeout(() => {
-        if (snap.track?.mode === "youtube" && snap.loadId === id && !snap.playing && intent) inAppBrowser() && flashText("這個瀏覽器無法播放，請按上方紅色按鈕改用系統瀏覽器開啟");
+        if (snap.track?.mode === "youtube" && snap.loadId === id && !snap.playing && intent) inAppBrowser() && flashText("這個瀏覽器無法播放，請改用手機的瀏覽器開啟");
       }, 1500);
     } else void active()?.play().catch(() => undefined);
   },

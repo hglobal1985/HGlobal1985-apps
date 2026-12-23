@@ -45,7 +45,9 @@ import { InviteCodeSync } from "@/features/invite-code-sync";
 import { CaptionStyleSync } from "@/features/caption-style-sync";
 import { InstallBanner } from "@/ui/install-banner";
 import { FirstOpenPush } from "@/features/notices/first-open-push";
-import { BottomBar, InAppBrowserBanner, TopBar, TopBarShadow } from "@/ui";
+import { BottomBar, TopBar, TopBarShadow } from "@/ui";
+import { OpenGuide } from "@/features/open-guide";
+import { guideOn } from "@/lib/open-guide";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
 import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
 import { permPageOf } from "@/features/perm/contract";
@@ -206,6 +208,7 @@ function AppStack() {
             <Stack.Screen name="admin/parking-lists" options={{ title: "停車場清單" }} />
             <Stack.Screen name="admin/locker-exceptions" options={{ title: "儲存櫃權限例外" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
+            <Stack.Screen name="open-guide" options={{ title: "LINE 引導頁" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />
@@ -230,7 +233,7 @@ function AppStack() {
  * 讓白色的時間、訊號清楚可讀，也不會跟標題列混在一起。手機沒有這塊安全區時不顯示。
  */
 /**
- * 全站最上方的提示橫條（內建瀏覽器、檢視身份、預覽版）讓開手機／平板的狀態列（杜杜龍 2026-12-21 iPad 截圖：橫條被狀態列擋住）。
+ * 全站最上方的提示橫條（檢視身份、預覽版）讓開手機／平板的狀態列（杜杜龍 2026-12-21 iPad 截圖：橫條被狀態列擋住）。
  * 有橫條時：橫條往下讓出狀態列高度，下面的頁面（工具列）就不再自己讓一次（上方安全區當成 0），避免中間多一塊空白。
  */
 function TopBannerArea({ banners, children }: { banners: ReactNode; children: ReactNode }) {
@@ -281,7 +284,17 @@ function warmTabChunks(): () => void {
   };
 }
 
+const IN_GUIDE = guideOn(); // 開站當下判斷一次
+
+/**
+ * 在 LINE 等 App 的內建瀏覽器打開任何網址，都只顯示「花園大門」引導頁（杜杜龍 2026-12-23，取代原本最上方的紅色警示條）；
+ * 後面的頁面完全不載入、不讀資料。
+ */
 export default function RootLayout() {
+  return IN_GUIDE ? <OpenGuide /> : <AppLayout />;
+}
+
+function AppLayout() {
   const { scheme, c } = useTheme();
   useEffect(() => installVisitTracking(), []);
   useEffect(() => installNoPageZoom(), []);
@@ -312,12 +325,10 @@ export default function RootLayout() {
         <ThemeProvider value={navTheme}>
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <View style={{ flex: 1, backgroundColor: c.background }}>
-          {/* App 內建瀏覽器警示條：所有頁面最上方（杜杜龍 2026-11-17），只有這一處。 */}
           <NavTrailRecorder />
           <TopBannerArea
             banners={
               <>
-                <InAppBrowserBanner />
                 {/* 檢視身份（超級管理員用別人的身份看畫面）時，全站最上方的橘色提示＋結束檢視。 */}
                 <ViewAsBanner />
                 {/* 預覽版：全站最上方橘色橫條＋離開（杜杜龍 2026-12-13）。 */}

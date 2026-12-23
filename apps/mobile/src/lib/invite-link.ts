@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { api } from "@/api/client";
+import { guideOn } from "@/lib/open-guide";
 
 /**
  * 邀請連結自動綁定介紹人（杜杜龍 2026-12-15，規則見 docs/rules/member-central.md「邀請連結自動綁定介紹人」）：
@@ -35,7 +36,8 @@ export function rememberInvite(raw: string): void {
   setTimeout(() => void api("POST", "/invite/visit", { code, path }).catch(() => undefined), 0);
 }
 
-if (Platform.OS === "web" && typeof window !== "undefined") {
+// 引導頁（LINE 等 App 的內建瀏覽器）不讀邀請碼：原樣留在網址上，帶到手機的瀏覽器才記（杜杜龍 2026-12-23）。
+if (Platform.OS === "web" && typeof window !== "undefined" && !guideOn()) {
   try {
     const raw = new URL(window.location.href).searchParams.get(INVITE_PARAM)?.trim() ?? "";
     if (raw) {
