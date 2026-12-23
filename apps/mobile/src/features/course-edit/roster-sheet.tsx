@@ -1,3 +1,4 @@
+import { GoLine, goCenter, goPerson } from "@/ui/go-line";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { api, download, type CourseDetail, type Roster, type RosterRow } from "@/api/client";
@@ -105,12 +106,8 @@ export function RosterSheet({ course, onClose }: { course: CourseDetail; onClose
       {d?.rows.map((r) => (
         <Card key={r.orderId} style={{ gap: space.xs }}>
           <View style={styles.head}>
-            <AppText variant="headline" style={{ flex: 1 }}>
-              {r.name}
-            </AppText>
-            <AppText variant="caption" tone="muted">
-              {r.center || "—"}
-            </AppText>
+            <GoLine variant="headline" wrap={{ flex: 1 }} parts={[goPerson(r.name, r.memberSub)]} />
+            <GoLine variant="caption" tone="muted" parts={[r.center ? goCenter(r.center) : "—"]} />
           </View>
           <View style={styles.pills}>
             <Pill label={METHOD[r.method].label} tone={METHOD[r.method].tone} />

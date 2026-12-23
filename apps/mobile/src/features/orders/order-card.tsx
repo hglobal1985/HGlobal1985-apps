@@ -4,6 +4,7 @@ import { dateTime, orderStatus } from "@/features/format";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { AppText, Card, Pill } from "@/ui";
+import { GoLine, goCenter, goCourse, goPerson } from "@/ui/go-line";
 
 /**
  * 報名紀錄卡。plain＝簡潔版（「我」頁的報名紀錄清單，杜杜龍 2026-12-07）：不顯示報名編號、只留日期；
@@ -34,15 +35,15 @@ export function OrderCard({ order, onPress, showMember, plain }: { order: Order;
       </View>
       {showMember ? (
         <View style={styles.head}>
-          <AppText variant="headline">{applicantLabel(order.legalName, order.memberName)}</AppText>
+          <GoLine variant="headline" parts={[goPerson(applicantLabel(order.legalName, order.memberName), order.memberSub)]} />
           {order.memberSub ? <AppText variant="caption" tone="muted" selectable>會員 ID：{order.memberSub}</AppText> : null}
-          {order.centerLabel ? <Pill label={order.centerLabel} tone="accent" /> : null}
+          {order.centerLabel ? <GoLine variant="callout" tone="muted" parts={["中心：", goCenter(order.centerLabel)]} /> : null}
           {!order.hglobal ? <Pill label="非寰宇系統" tone="warning" /> : null}
         </View>
       ) : null}
       {order.items.map((i) => (
         <View key={i.courseId} style={styles.head}>
-          <AppText style={{ flex: 1 }}>{i.title}</AppText>
+          {showMember ? <GoLine variant="body" wrap={{ flex: 1 }} parts={[goCourse(i.title, i.courseId)]} /> : <AppText style={{ flex: 1 }}>{i.title}</AppText>}
           <AppText tone="muted">免費報名</AppText>
         </View>
       ))}

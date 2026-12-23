@@ -460,15 +460,15 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
   return (
     <View nativeID={`cm-${cm.id}`} style={[styles.row, isReply && styles.replyRow, focus && { backgroundColor: c.accentSoft, borderRadius: radius.sm }]}>
       <View style={[styles.leftCol, { width: colW }]}>
-        {cm.authorSharer ? (
-          // 留言者是分享者：點名字冒出「認識他」（浮起來暫時蓋住右邊，不改排版）。
+        {cm.authorSharer || cm.authorSub ? (
+          // 留言者是會員就能點（杜杜龍 2026-12-23 全站一致；分享者用分享者名字、其他會員用會員編號；訪客不能點）：點名字冒出「認識他」（浮起來暫時蓋住右邊，不改排版）。
           <View style={{ alignSelf: "stretch", zIndex: 3 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${cm.authorName}，點一下顯示「認識他」`} hitSlop={{ top: 8, bottom: 8 }} onPress={know.toggle}>
               <FitLine text={name} width={colW} bold />
             </Pressable>
             {know.open ? (
               <View style={styles.floatChipBelow}>
-                <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer}`} onPress={() => { know.close(); router.push(`/people?name=${encodeURIComponent(cm.authorSharer!)}`); }} />
+                <AskChip icon="eye-outline" label="認識他" a11y={`認識${cm.authorSharer || cm.authorName}`} onPress={() => { know.close(); router.push((cm.authorSharer ? `/people?name=${encodeURIComponent(cm.authorSharer)}` : `/people?sub=${encodeURIComponent(cm.authorSub!)}`) as never); }} />
               </View>
             ) : null}
           </View>

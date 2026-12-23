@@ -6,6 +6,7 @@ import { api, type CourseComment } from "@/api/client";
 import { dateTime } from "@/features/format";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
+import { GoLine, goCourse, goPerson } from "@/ui/go-line";
 import { AppText, Button, Card, EmptyState, ErrorView, LoadingView, Pill, Screen } from "@/ui";
 
 /** 管理員：被檢舉或已隱藏的留言。 */
@@ -28,15 +29,11 @@ export default function AdminCommentsScreen() {
       {data.map((c) => (
         <Card key={c.id}>
           <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap", alignItems: "center" }}>
-            <AppText variant="headline" style={{ flex: 1 }}>
-              {c.authorName}
-            </AppText>
+            <GoLine variant="headline" wrap={{ flex: 1 }} parts={[goPerson(c.authorName, c.authorSub)]} />
             {c.reports ? <Pill label={`被檢舉 ${c.reports} 次`} tone="warning" /> : null}
             {c.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
           </View>
-          <AppText variant="caption" tone="muted">
-            {c.courseTitle}·{dateTime(c.createdAt)}
-          </AppText>
+          <GoLine variant="caption" tone="muted" parts={[goCourse(c.courseTitle ?? "", c.courseId), `·${dateTime(c.createdAt)}`]} />
           <AppText>{c.body}</AppText>
           <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
             <Button variant={c.hidden ? "secondary" : "danger"} label={c.hidden ? "取消隱藏" : "隱藏留言"} disabled={busy} onPress={() => act(c.id, { hidden: !c.hidden })} />

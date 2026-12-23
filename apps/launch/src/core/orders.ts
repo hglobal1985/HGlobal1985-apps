@@ -297,7 +297,7 @@ export async function rosterOf(ctx: Ctx, courseId: string): Promise<Roster> {
   // 上手白金／鑽石只讀「這一頁」，由中央即時提供（不保存）。
   const uplines = await lookupUplines(ctx.env.CENTRAL_SERVICE_SECRET, rows.map((r) => r.member_sub)).catch(() => undefined);
   return {
-    rows: rows.map((r): RosterRow => ({ orderId: r.id, name: r.member_name_snapshot, center: r.center_label, method: rosterMethod(r), status: r.revoked_at ? "rejected" : r.status, createdAt: r.created_at, uplinePlatinum: uplines?.get(r.member_sub)?.platinum ?? null, uplineDiamond: uplines?.get(r.member_sub)?.diamond ?? null })),
+    rows: rows.map((r): RosterRow => ({ orderId: r.id, memberSub: r.member_sub, name: r.member_name_snapshot, center: r.center_label, method: rosterMethod(r), status: r.revoked_at ? "rejected" : r.status, createdAt: r.created_at, uplinePlatinum: uplines?.get(r.member_sub)?.platinum ?? null, uplineDiamond: uplines?.get(r.member_sub)?.diamond ?? null })),
     total,
     counts,
     page,
@@ -433,12 +433,13 @@ export async function reviewLog(ctx: Ctx): Promise<ReviewLogItem[]> {
   const { results } = await ctx.db
     .prepare(
       `SELECT o.id, o.member_sub, o.member_name_snapshot, o.legal_name, o.center_label, o.hglobal, o.status, o.revoked_at, o.reject_reason, o.reviewed_at,
-        (SELECT json_group_array(i.title_snapshot) FROM order_items i WHERE i.order_id = o.id) AS titles,
-        COALESCE((SELECT e.actor_name FROM order_events e WHERE e.order_id = o.id AND e.action IN ('paid', 'vip', 'reject', 'revoke') ORDER BY e.created_at DESC LIMIT 1), (SELECT p.name FROM member_profiles p WHERE p.sub = o.reviewed_by_sub), '') AS by_name
+        (SELECT json_group_array(json_object('id', COALESCE((SELECT k.id FROM courses k WHERE k.id = i.course_id), ''), 'title', i.title_snapshot)) FROM order_items i WHERE i.order_id = o.id) AS courses,
+        COALESCE((SELECT e.actor_name FROM order_events e WHERE e.order_id = o.id AND e.action IN ('paid', 'vip', 'reject', 'revoke') ORDER BY e.created_at DESC LIMIT 1), (SELECT p.name FROM member_profiles p WHERE p.sub = o.reviewed_by_sub), '') AS by_name,
+        COALESCE((SELECT e.actor_sub FROM order_events e WHERE e.order_id = o.id AND e.action IN ('paid', 'vip', 'reject', 'revoke') ORDER BY e.created_at DESC LIMIT 1), o.reviewed_by_sub) AS by_sub
        FROM orders o WHERE o.reviewed_at IS NOT NULL AND o.reviewed_by_sub IS NOT NULL AND o.status IN ('opened', 'rejected') AND (o.reviewed_by_sub = ? OR ${w.sql}) ORDER BY o.reviewed_at DESC LIMIT 1000`,
     )
     .bind(s.sub, ...w.args)
-    .all<{ id: string; member_sub: string; member_name_snapshot: string; legal_name: string | null; center_label: string | null; hglobal: number; status: string; revoked_at: string | null; reject_reason: string | null; reviewed_at: string; titles: string; by_name: string }>();
+    .all<{ id: string; member_sub: string; member_name_snapshot: string; legal_name: string | null; center_label: string | null; hglobal: number; status: string; revoked_at: string | null; reject_reason: string | null; reviewed_at: string; courses: string; by_name: string; by_sub: string }>();
   const subs = [...new Set(results.filter((r) => !r.legal_name).map((r) => r.member_sub))];
   const names = new Map<string, string>();
   const parts: string[][] = [];
@@ -446,8 +447,11 @@ export async function reviewLog(ctx: Ctx): Promise<ReviewLogItem[]> {
   for (const m of await Promise.all(parts.map((p) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, p).catch(() => new Map<string, string>())))) for (const [k, v] of m) names.set(k, v);
   return results.reverse().map((r) => ({
     id: r.id,
+    memberSub: r.member_sub,
+    courses: JSON.parse(r.courses) as { id: string; title: string }[],
+    bySub: r.by_sub,
     name: applicantLabel(r.legal_name || names.get(r.member_sub), r.member_name_snapshot) || "會員",
-    titles: JSON.parse(r.titles) as string[],
+    titles: (JSON.parse(r.courses) as { title: string }[]).map((x) => x.title),
     centerLabel: r.center_label ?? "",
     hglobal: !!r.hglobal,
     result: r.revoked_at ? "revoked" : r.status === "opened" ? "approved" : "rejected",
