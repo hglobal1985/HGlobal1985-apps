@@ -109,3 +109,12 @@ const sunField: Garden = {
 };
 
 export const GARDENS: Garden[] = [roseGarden, forest, sunField];
+
+/**
+ * 這次出現哪一種花園（杜杜龍 2026-12-23「每次點擊的花園都是隨機的」）：每次打開隨機抽，不會跟上一次一樣。
+ * last＝上一次的花園；dice＝0～1 的亂數。
+ */
+export function pickGarden(last: string | null, dice: number): string {
+  const pool = GARDENS.filter((g) => g.key !== last);
+  return pool[Math.min(pool.length - 1, Math.floor(dice * pool.length))]!.key;
+}

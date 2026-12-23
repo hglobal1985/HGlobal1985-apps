@@ -241,6 +241,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/line-replies", "LINE 自動回覆", "自動回覆", "chatbubbles-outline", "LINE 官方帳號所有自動回覆的文字（加好友歡迎、綁定教學、聊天、錯誤…）可以修改，另列出依情況組出的回覆規則", sup, "Line LINE 自動回覆 歡迎 加好友 綁定 教學 回覆 文字 機器人"),
       item("admin/line-undo", "LINE 收回設定", "收回設定", "arrow-undo-outline", "LINE 存好的檔案、上架的課表／EDM 幾天內可以按「收回」（預設 30 天）", sup, "Line LINE 收回 撤回 期限 天數 上架 課表 EDM"),
       item("admin/line-menu", "LINE 選單", "LINE選單", "grid-outline", "LINE 聊天室下方選單：還沒綁定（綁定／我的儲存櫃／小編專區）與已綁定（容量統計／我的儲存櫃／小編專區）兩張，狀態與重新設定", sup, "Line LINE 選單 圖文選單 下方選單 綁定 容量統計 小編專區 我的儲存櫃"),
+      item("admin/open-guide", "LINE 引導頁", "引導頁", "flower-outline", "在 LINE、Facebook 等 App 裡點行動大學網址時看到的花園大門：三種花園每次隨機出現，這裡可以看淺色、深色與開門動畫，只能看", sup, "Line LINE 引導頁 花園 大門 走進校園 內建瀏覽器 玫瑰 森林 向日葵"),
     ],
   },
   {

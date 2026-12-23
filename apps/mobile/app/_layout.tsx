@@ -202,13 +202,13 @@ function AppStack() {
             <Stack.Screen name="chat/broadcast" options={{ title: "群發訊息" }} />
             <Stack.Screen name="admin/media-tr-settings" options={{ title: "逐字稿批次設定" }} />
             <Stack.Screen name="admin/line-menu" options={{ title: "LINE 選單" }} />
+            <Stack.Screen name="admin/open-guide" options={{ title: "LINE 引導頁" }} />
             <Stack.Screen name="admin/line-undo" options={{ title: "LINE 收回設定" }} />
             <Stack.Screen name="admin/locker-rules" options={{ title: "Line儲存櫃規則" }} />
             <Stack.Screen name="admin/line-binds" options={{ title: "LINE 綁定狀況" }} />
             <Stack.Screen name="admin/parking-lists" options={{ title: "停車場清單" }} />
             <Stack.Screen name="admin/locker-exceptions" options={{ title: "儲存櫃權限例外" }} />
             <Stack.Screen name="comments/[courseId]" options={{ title: "留言板" }} />
-            <Stack.Screen name="open-guide" options={{ title: "LINE 引導頁" }} />
             <Stack.Screen name="orders/index" options={{ title: "報名紀錄" }} />
             <Stack.Screen name="admin/orders/index" options={{ title: "報名審核" }} />
             <Stack.Screen name="admin/orders/[id]" options={{ title: "審核報名" }} />

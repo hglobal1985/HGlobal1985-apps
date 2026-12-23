@@ -22,7 +22,7 @@ export function sceneSvg(g: Garden, dark: boolean): { scene: string; strip: stri
   const moon = `<circle cx="306" cy="58" r="40" fill="#FFE9A8" opacity=".12"/><path d="M302 32A27 27 0 1 0 330 71A24 24 0 0 1 302 32Z" fill="#FFE9A8"/>`;
   const cloud = (x: number, y: number, s: number, d: number) => `<g transform="translate(${x} ${y}) scale(${s})"><g class="og-cl" style="animation-delay:-${d}s" fill="${dark ? "#2C5560" : "#fff"}" opacity="${dark ? 0.5 : 0.92}"><ellipse rx="38" ry="13"/><circle cx="-14" cy="-9" r="14"/><circle cx="10" cy="-13" r="18"/></g></g>`;
   const bird = (x: number, y: number, d: number) => `<g transform="translate(${x} ${y})"><path class="og-cl" style="animation-delay:-${d}s" d="M-9-4Q-4-8 0 0Q4-8 9-4" fill="none" stroke="#5B7468" stroke-width="2" stroke-linecap="round"/></g>`;
-  const hill = (y: number, a: number, c: string) => `<path d="M-620 ${y}${`q40 ${-a} 80 0t80 0`.repeat(10)}V640H-620Z" fill="${c}"/>`;
+  const hill = (y: number, a: number, c: string) => `<path d="M-620 ${y}${`q40 ${-a} 80 0t80 0`.repeat(10)}V3000H-620Z" fill="${c}"/>`;
 
   // 拱門爬藤：沿著門框一路長葉子，隔幾片開一朵花。
   const w = HW + 12;

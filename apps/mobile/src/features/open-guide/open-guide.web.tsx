@@ -3,7 +3,7 @@ import { inAppBrowser, openInSystemBrowser } from "@/lib/in-app-browser";
 import { useTheme } from "@/theme/theme";
 import { BrandTitle } from "@/ui/brand-title";
 import { DOOR_DELAY, DOOR_TIME, doorProgress, doorSvg } from "./door";
-import { GARDENS } from "./gardens";
+import { GARDENS, pickGarden } from "./gardens";
 import { sceneSvg } from "./scene";
 
 /**
@@ -15,6 +15,7 @@ import { sceneSvg } from "./scene";
 const WALK_MS = 750; // 走進門的動畫
 const STUCK_MS = 2600; // 過這麼久還停在這一頁＝沒有成功打開
 const TRY_KEY = "hg:open-guide:try";
+const LAST_KEY = "hg:open-guide:garden";
 
 const CSS = `.og{position:fixed;inset:0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;justify-items:center;font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;-webkit-user-select:none;user-select:none}
 .og svg{display:block;overflow:visible}.og-bt{position:relative;z-index:3;padding-top:calc(16px + env(safe-area-inset-top,0px));min-height:76px}
@@ -66,6 +67,19 @@ const tries = {
   },
 };
 
+/** 隨機抽花園並記住（下次換別的）。剛按過「走進校園」就被重新載入時，維持同一種，畫面才不會突然換掉。 */
+function drawGarden(): string {
+  try {
+    const last = localStorage.getItem(LAST_KEY);
+    if (last && tries.recent()) return last;
+    const key = pickGarden(last, Math.random());
+    localStorage.setItem(LAST_KEY, key);
+    return key;
+  } catch {
+    return pickGarden(null, Math.random());
+  }
+}
+
 async function copyUrl(): Promise<boolean> {
   const url = window.location.href;
   try {
@@ -84,11 +98,12 @@ async function copyUrl(): Promise<boolean> {
   }
 }
 
-/** demo＝「看引導頁」頁面用：按了只播動畫、不真的打開。look＝強制淺色或深色（不給就跟著手機）。 */
-export function OpenGuide({ garden = "a", look, demo = false }: { garden?: string; look?: "light" | "dark"; demo?: boolean }) {
+/** garden＝指定花園（不給就每次隨機）。demo＝後台「LINE 引導頁」用：按了只播動畫、不真的打開。look＝強制淺色或深色（不給就跟著手機）。 */
+export function OpenGuide({ garden, look, demo = false }: { garden?: string; look?: "light" | "dark"; demo?: boolean }) {
   const { scheme } = useTheme();
   const dark = (look ?? scheme) === "dark";
-  const g = GARDENS.find((x) => x.key === garden) ?? GARDENS[0]!;
+  const [lucky] = useState(() => garden ?? drawGarden());
+  const g = GARDENS.find((x) => x.key === (garden ?? lucky)) ?? GARDENS[0]!;
   const art = useMemo(() => sceneSvg(g, dark), [g, dark]);
   const scene = useRef<SVGSVGElement>(null);
   const [walking, setWalking] = useState(false);
