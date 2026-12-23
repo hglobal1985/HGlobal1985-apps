@@ -64,7 +64,7 @@ test("頻道：訂閱／取消、按讚／收回、新內容通知訂閱者（�
   assert.equal(n.length, 1);
   assert.match(n[0]!.body, /檔案p1/);
   assert.equal(n[0]!.link, "/f/p1");
-  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_sub = 'demo-student'").first<{ n: number }>())!.n, 0, "不通知作者自己");
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE recipient_sub = 'demo-student' AND type = 'channel_new'").first<{ n: number }>())!.n, 0, "不通知作者自己");
   await add("g1", "platinum");
   await notifyChannels(db);
   n = await notes();

@@ -360,6 +360,16 @@ export function notifyMerged(db: D1Database, sub: string, type: NoticeType, grou
   ];
 }
 
+/** 只通知一次：同一個人、同一個 groupKey 已經有過一則（通知保存 90 天）就什麼都不做。跑完看 meta.changes 就知道這次有沒有發。 */
+export function notifyOnce(db: D1Database, sub: string, type: NoticeType, groupKey: string, title: string, body: string, link: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO notifications (id, recipient_sub, type, group_key, title, body, link, pushed)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE recipient_sub = ?2 AND group_key = ?4)`,
+    )
+    .bind(crypto.randomUUID(), sub, type, groupKey, title.slice(0, 200), body.slice(0, 600), link, NOTICE_TYPES[type].push ? 0 : 1);
+}
+
 /** 總部（超級管理員、秘書）：登入時記在 member_contacts.is_admin。 */
 export async function adminSubs(db: D1Database): Promise<string[]> {
   return (await db.prepare("SELECT member_sub FROM member_contacts WHERE is_admin = 1").all<{ member_sub: string }>()).results.map((r) => r.member_sub);

@@ -1,7 +1,7 @@
 /**
  * 頻道訂閱與檔案按讚（杜杜龍 2026-12-17）：「頻道」＝會員的 Line儲存櫃／個人資訊頁，兩個是同一個意思。
  * - GET  /channel/:sub?item=檔案編號：訂閱人數、我有沒有訂閱；帶 item 時一起回這個檔案的讚數、我有沒有按讚。訪客也看得到人數。
- * - POST /channel/:sub/subscribe：訂閱／取消訂閱（按了就生效，不再確認）；要登入；自己可以訂閱自己（杜杜龍 2026-12-17）。
+ * - POST /channel/:sub/subscribe：訂閱／取消訂閱（按了就生效，不再確認）；要登入；自己可以訂閱自己（杜杜龍 2026-12-17）。訂閱時通知雙方（core/sub-notice.ts，杜杜龍 2026-12-23）。
  * - GET  /channel/:sub/subscribers：訂閱者名單（最新的在前，最多 100 位）：頭像、本名、獎銜、中心、我有沒有訂閱他。訪客也看得到（和公開資訊頁一樣）。
  * - POST /locker/items/:id/like：按讚／收回；會員每人每個檔案一次；私密檔案只有主人自己能按。
  *   訪客也可以按（杜杜龍 2026-12-17）：只限「公開」與「有連結的人」的檔案；訪客沒有帳號，伺服器只累計人數（locker_items.guest_likes），
@@ -17,6 +17,7 @@ import { fail, notifyMerged, readJson, requireMember, type Ctx } from "../core/b
 import type { D1Database } from "../d1.ts";
 import { lookupCenterLabels, lookupLegalNames, lookupSharerRank } from "../central.ts";
 import { knownMember } from "../core/sharers.ts";
+import { announceSubscribed } from "../core/sub-notice.ts";
 
 /** 個人頻道訂閱人數的起始值：杜杜龍 2026-12-18 撤銷原本「從 688 起算」，改成顯示真正的訂閱人數（2026-12-22 起中心、系列、課程也一律真實人數）。 */
 export const CHANNEL_SUBS_BASE = 0;
@@ -66,7 +67,10 @@ export const channelRoutes: [string, RegExp, Handler][] = [
       // 還沒登入過行動大學的會員也可以訂閱（杜杜龍 2026-12-18）：共用 knownMember，再加上有儲存櫃的人。
       if (!(await ctx.db.prepare("SELECT 1 AS ok FROM lockers WHERE owner_sub = ? LIMIT 1").bind(owner).first()) && !(await knownMember(ctx.db, ctx.env.CENTRAL_SERVICE_SECRET, owner, ctx.env.CHAT))) fail(404, "not_found", "找不到這位會員");
       const had = await ctx.db.prepare("DELETE FROM channel_subs WHERE owner_sub = ? AND member_sub = ?").bind(owner, s.sub).run();
-      if (!had.meta?.changes) await ctx.db.prepare("INSERT OR IGNORE INTO channel_subs (owner_sub, member_sub) VALUES (?, ?)").bind(owner, s.sub).run();
+      if (!had.meta?.changes) {
+        await ctx.db.prepare("INSERT OR IGNORE INTO channel_subs (owner_sub, member_sub) VALUES (?, ?)").bind(owner, s.sub).run();
+        await announceSubscribed(ctx, s, { kind: "channel", owner });
+      }
       return channelState(ctx, owner);
     },
   ],

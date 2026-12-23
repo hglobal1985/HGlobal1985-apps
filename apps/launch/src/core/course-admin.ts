@@ -10,6 +10,7 @@ import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { isVideoLink, itemIconType } from "../link-rules.ts";
 import { gjThumbUrl, mediaKind } from "../contract/ganjing.ts";
 import { type LikeStat, courseLikes } from "./material-share.ts";
+import { announceSubscribed, type SubTarget } from "./sub-notice.ts";
 import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, eligibilityUnknown, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
@@ -788,6 +789,15 @@ export async function subscriptionState(ctx: Ctx, key: string): Promise<{ count:
   const n = await ctx.db.prepare("SELECT COUNT(*) AS n FROM center_subscriptions WHERE center_key = ?").bind(key).first<{ n: number }>();
   const mine = ctx.session ? await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(ctx.session.sub, key).first() : null;
   return { count: n?.n ?? 0, subscribed: !!mine };
+}
+/** 訂閱／取消訂閱中心、系列、課程（同一張表）：按一下訂閱、再按一下取消；訂閱時通知雙方（core/sub-notice.ts，杜杜龍 2026-12-23）。 */
+export async function toggleSubscription(ctx: Ctx, s: Session, key: string, target: SubTarget): Promise<{ count: number; subscribed: boolean }> {
+  const had = await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
+  if (!had.meta?.changes) {
+    await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
+    await announceSubscribed(ctx, s, target);
+  }
+  return subscriptionState(ctx, key);
 }
 
 /** 中心課表的月份參數（YYYY-MM）。 */

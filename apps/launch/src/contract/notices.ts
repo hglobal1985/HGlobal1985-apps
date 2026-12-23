@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "watch" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "sub_ok" | "sub_new" | "invite" | "watch" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -59,6 +59,9 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   channel_new: { label: "訂閱的頻道有新內容", desc: "你訂閱的會員頻道（Line儲存櫃）有新內容（同一位作者 12 小時內併成一則；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
   // 檔案總管的品牌訂閱（杜杜龍 2026-12-19）：同一個品牌同一天的新素材併成一則；只通知訂閱者看得到的檔案。
   brand_new: { label: "訂閱的品牌有新素材", desc: "你在檔案下載訂閱的品牌有新素材（同一個品牌一天併成一則；只通知你看得到的檔案；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
+  // 訂閱通知雙方（杜杜龍 2026-12-23）：全站每一種訂閱都走 core/sub-notice.ts。訂閱的人剛剛自己按的，手機不用響。
+  sub_ok: { label: "訂閱成功", desc: "你訂閱了頻道、中心、系列、課程或檔案標籤（同一個對象只通知一次；手機不響、不寄 Email）", group: "other", push: false, mail: "off", bridge: "subscribe" },
+  sub_new: { label: "有人訂閱你", desc: "有人訂閱你的頻道，或你負責的中心、系列、課程（同一個對象一天併成一則；同一個人只通知一次；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
   // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
   invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, mail: "digest", bridge: "other" },
   // 主動提醒（杜杜龍 2026-12-23）：只發給超級管理員；重複／合併／綁定的建議、額度用完、異常，同一件事只通知一次。

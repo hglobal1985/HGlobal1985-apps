@@ -13,7 +13,7 @@ import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, 
 import { loadPermRules } from "../core/perm.ts";
 import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { watchOnOpen } from "../core/owner-watch.ts";
-import { busy, requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { busy, requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact, toggleSubscription } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -441,10 +441,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const label = typeof body.center === "string" ? body.center.trim().slice(0, 60) : "";
       if (!label) fail(400, "invalid_center", "請指定中心");
       const key = centerKey(label);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "center", label });
     },
   ],
   [
@@ -467,10 +464,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const label = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!label) fail(400, "invalid_series", "請指定系列");
       const key = seriesSubKey(label);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "series", name: label });
     },
   ],
   [
@@ -493,10 +487,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const id = typeof body.course === "string" ? body.course.trim().slice(0, 40) : "";
       if (!id || !(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(id).first())) return fail(404, "not_found", "找不到這門課程");
       const key = courseSubKey(id);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "course", id });
     },
   ],
   [
@@ -635,7 +626,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return results.map((x): Notice => {
         const type: NoticeType = isNoticeType(x.type) ? x.type : "system";
         const count = x.cnt || 1;
-        const title = count > 1 ? (type === "badge" ? `獲得 ${count} 枚學習徽章` : type === "course_update" ? `${x.title}（共 ${count} 次更新）` : x.title) : x.title;
+        const title = count > 1 ? (type === "badge" ? `獲得 ${count} 枚學習徽章` : type === "course_update" ? `${x.title}（共 ${count} 次更新）` : type === "sub_new" ? `${x.title}（${count} 位）` : x.title) : x.title;
         return { id: x.id, type, group: NOTICE_TYPES[type].group, title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, count };
       });
     },
