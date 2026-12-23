@@ -110,7 +110,7 @@ export function IgBoard(p: Props) {
                 {center}
               </Text>
             ) : null}
-            <Text style={s.meta}>{`${short(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}</Text>
+            <Text numberOfLines={1} style={[s.meta, { flexShrink: 0 }]}>{`${short(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}</Text>
             {!p.readOnly && hasMenu(cm) ? (
               <Pressable accessibilityRole="button" accessibilityLabel="更多（置頂、編輯、刪除、檢舉）" hitSlop={10} onPress={() => setMenu(cm)} style={{ marginLeft: "auto", paddingHorizontal: 2 }}>
                 <Ionicons name="ellipsis-horizontal" size={16} color={IG.muted} />

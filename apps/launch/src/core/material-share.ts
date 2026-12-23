@@ -13,9 +13,9 @@ import { guestLikeStat } from "./reel-stats.ts";
  * 一門課頁面上看得到的教材（?1＝課程編號）：自己的，加上「連結區塊」從別的清單帶進來的（範圍和 course-admin.ts 的 LINKED_ITEMS_SQL 相同）。
  * own＝1 是這門課自己的。
  */
-export const COURSE_MATERIALS = `SELECT share_key, id, title, start_seconds, sharer, extra_sharers, 1 AS own FROM lessons WHERE course_id = ?1 AND kind <> 'section'
+export const COURSE_MATERIALS = `SELECT share_key, id, title, start_seconds, end_seconds, sharer, extra_sharers, 1 AS own FROM lessons WHERE course_id = ?1 AND kind <> 'section'
   UNION ALL
-  SELECT x.share_key, x.id, x.title, x.start_seconds, x.sharer, x.extra_sharers, 0 AS own
+  SELECT x.share_key, x.id, x.title, x.start_seconds, x.end_seconds, x.sharer, x.extra_sharers, 0 AS own
   FROM lessons k JOIN lessons s ON s.id = k.link_block_id AND s.kind = 'section'
   JOIN lessons x ON x.course_id = s.course_id AND x.kind <> 'section' AND x.is_full = 0 AND x.position > s.position
     AND x.position < COALESCE((SELECT MIN(n.position) FROM lessons n WHERE n.course_id = s.course_id AND n.kind = 'section' AND n.position > s.position), 1000000000)

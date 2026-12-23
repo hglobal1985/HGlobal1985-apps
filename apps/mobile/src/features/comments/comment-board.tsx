@@ -525,10 +525,12 @@ function FitLine({ text, width, bold, muted }: { text: string; width: number; bo
         {text}
       </AppText>
       {/* 量原本字級要多寬（看不到、不佔位置）。 */}
-      <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <AppText variant="callout" numberOfLines={1} style={look} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
-          {text}
-        </AppText>
+      <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={styles.measure}>
+          <AppText variant="callout" numberOfLines={1} style={look} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
+            {text}
+          </AppText>
+        </View>
       </View>
     </View>
   );
@@ -879,8 +881,10 @@ const styles = StyleSheet.create({
   // 右欄：讚、回覆那一列固定靠下（杜杜龍 2026-12-10），左欄比較高時也貼齊底部。
   rightCol: { flex: 1, minWidth: 0 },
   actionsBottom: { marginTop: "auto" },
-  tag: { flexDirection: "row", alignItems: "center", gap: 2, height: 17, borderRadius: 9, paddingHorizontal: 6, flexShrink: 0 },
-  measure: { position: "absolute", left: 0, top: 0, width: 2000, flexDirection: "row", opacity: 0 },
+  tag: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 17, borderRadius: 9, paddingHorizontal: 6, flexShrink: 0 },
+  // 外框 1×1 並裁掉：量寬度用的 2000 寬不可以把頁面撐出左右捲動的空間。
+  measureBox: { position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 },
+  measure: { width: 2000, flexDirection: "row" },
   replyRow: { marginLeft: 40 },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
   // 動作列一律一行（杜杜龍 2026-12-10：按讚後「刪除」被擠到第二行）：按鈕左右留白縮小，放不下時只縮時間文字。

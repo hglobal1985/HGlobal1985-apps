@@ -4,7 +4,7 @@ import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
 import { AppText, Icon, type IconName } from "@/ui";
 
-export type MeTileKey = "lists" | "learning" | "finished" | "stage" | "badges" | "locker" | "card" | "invite" | "space";
+export type MeTileKey = "lists" | "learning" | "finished" | "likes" | "stage" | "badges" | "locker" | "card" | "invite" | "space";
 export type MeTile = { key: MeTileKey; label: string; icon: IconName; note: string; /** 這個人不能用的原因（有值＝格子照樣顯示、可以點，點了在下方說明為什麼不能用；杜杜龍 2026-12-12）。 */ lock?: string };
 /** 所有格子的代碼與名稱（設定頁「『我』頁按鈕順序」、快捷按鈕共用；新增格子要加在這裡）。 */
 export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
@@ -12,6 +12,7 @@ export const ME_TILE_NAMES: { key: MeTileKey; label: string }[] = [
   { key: "lists", label: "我的最愛" },
   { key: "learning", label: "學習中" },
   { key: "finished", label: "已完成" },
+  { key: "likes", label: "說讚" },
   { key: "stage", label: "上台" },
   { key: "badges", label: "成就" },
   { key: "card", label: "我的名片" },

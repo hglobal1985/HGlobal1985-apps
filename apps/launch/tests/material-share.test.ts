@@ -148,3 +148,27 @@ test("置頂：分享者與管理員可以，一筆教材最多一則；分享�
   const after = await notes();
   assert.deepEqual([after.length, after.filter((n) => n.title.endsWith("提到你")).length, after.find((n) => !n.title.endsWith("提到你"))?.cnt], [2, 1, 2]);
 });
+
+test("留言的時間點：教材後來改短、落在外面就不顯示時間", async () => {
+  const { db, call, login, list } = await setup();
+  await call("POST", "/courses/ca/comments", { token: await login("demo-student"), body: { body: "這一段", lessonId: "a2", at: 380 } });
+  assert.equal((await list("/courses/ca/comments"))[0]?.atSec, 120);
+  await db.prepare("UPDATE lessons SET end_seconds = 300 WHERE id = 'a2'").run();
+  const [c] = await list("/courses/ca/comments");
+  assert.deepEqual([c?.lessonId, c?.atSec], ["a2", undefined]);
+});
+
+test("我說讚的教材：只列自己按過的、最近按的在最上面；收回就不見", async () => {
+  const { db, call, login } = await setup();
+  const t = await login("demo-student");
+  await call("POST", "/lessons/a1/like", { token: t, body: { on: true } });
+  await db.prepare("UPDATE lesson_likes SET created_at = '2026-01-01T00:00:00.000Z'").run();
+  await call("POST", "/lessons/b2/like", { token: t, body: { on: true } });
+  await call("POST", "/lessons/a2/like", { token: await login("demo-silver"), body: { on: true } });
+  const mine = async () => (await call<{ id: string; courseTitle: string }[]>("GET", "/my/likes", { token: t })).data.map((x) => [x.id, x.courseTitle]);
+  assert.deepEqual(await mine(), [["b2", "雅姿"], ["a1", "美護髮"]]);
+  // 在另一門課收回同一支影片的讚，這裡也不見
+  await call("POST", "/lessons/b1/like", { token: t, body: { on: false } });
+  assert.deepEqual(await mine(), [["b2", "雅姿"]]);
+  assert.equal((await call("GET", "/my/likes")).status, 401);
+});

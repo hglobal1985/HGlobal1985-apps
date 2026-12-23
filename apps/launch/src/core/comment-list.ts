@@ -60,6 +60,7 @@ type ListRow = CommentRow & {
   k_id: string | null;
   k_title: string | null;
   k_start: number | null;
+  k_end: number | null;
   k_sharer: string | null;
   k_extra: string | null;
   k_own: number | null;
@@ -72,18 +73,18 @@ export async function listComments(ctx: Ctx, courseId: string, lessonId?: string
   const s = ctx.session;
   const me = viewerSub(ctx); // 會員或訪客編號（判斷「我的留言」）
   // scope＝要看哪些教材；同一門課放了兩筆一樣的教材時，留言本來就在這門課的那一筆優先（own），否則取自己課的、再來是連結區塊的。
-  const scope = lessonId ? "SELECT share_key, id, title, start_seconds, sharer, extra_sharers, 1 AS own FROM lessons WHERE id = ?4 AND course_id = ?1 AND kind <> 'section'" : COURSE_MATERIALS;
+  const scope = lessonId ? "SELECT share_key, id, title, start_seconds, end_seconds, sharer, extra_sharers, 1 AS own FROM lessons WHERE id = ?4 AND course_id = ?1 AND kind <> 'section'" : COURSE_MATERIALS;
   // 一般會員看不到被隱藏的留言與自己封鎖的人；管理員看得到全部。
   // 頭像＝本站記的最新頭像（member_profiles）；獎銜、中心向中央讀（只放記憶體）；刪除權限＝本人、這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）。
   const [, { results }, moderator, myLinks] = await Promise.all([
     gate,
     ctx.db
       .prepare(
-        `WITH scope AS (${scope}), one AS (SELECT share_key, id, title, start_seconds, sharer, extra_sharers, MAX(own) AS own FROM scope GROUP BY share_key),
+        `WITH scope AS (${scope}), one AS (SELECT share_key, id, title, start_seconds, end_seconds, sharer, extra_sharers, MAX(own) AS own FROM scope GROUP BY share_key),
          ids AS (SELECT c.id, o.share_key FROM one o JOIN lessons z ON z.share_key = o.share_key JOIN course_comments c ON c.lesson_id = z.id
            ${lessonId ? "" : "UNION ALL SELECT c.id, NULL FROM course_comments c WHERE c.course_id = ?1 AND (c.lesson_id IS NULL OR NOT EXISTS (SELECT 1 FROM lessons z WHERE z.id = c.lesson_id))"})
          SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, c.lesson_id, c.at_sec, c.pinned_at, p.avatar AS avatar,
-           COALESCE(e.id, o.id) AS k_id, COALESCE(e.title, o.title) AS k_title, o.start_seconds AS k_start, o.sharer AS k_sharer, o.extra_sharers AS k_extra, o.own AS k_own,
+           COALESCE(e.id, o.id) AS k_id, COALESCE(e.title, o.title) AS k_title, o.start_seconds AS k_start, o.end_seconds AS k_end, o.sharer AS k_sharer, o.extra_sharers AS k_extra, o.own AS k_own,
            (SELECT COUNT(*) FROM comment_likes k WHERE k.comment_id = c.id) AS likes, EXISTS (SELECT 1 FROM comment_likes k WHERE k.comment_id = c.id AND k.liker_sub = ?3) AS liked
          FROM ids JOIN course_comments c ON c.id = ids.id LEFT JOIN one o ON o.share_key = ids.share_key LEFT JOIN lessons e ON e.id = c.lesson_id AND e.course_id = ?1
            LEFT JOIN member_profiles p ON p.sub = c.member_sub
@@ -104,7 +105,9 @@ export async function listComments(ctx: Ctx, courseId: string, lessonId?: string
     const keys = r.k_id ? sharerKeys(r.k_sharer, r.k_extra) : [];
     const has = (set: Set<string> | undefined) => !!set && keys.some((k) => set.has(k));
     const mod = moderator && (s?.role === "admin" || r.course_id === courseId || r.k_own === 1); // 連結區塊帶進來的別門課教材：由那門課的管理員管
-    const source: Source = r.k_id ? { id: r.k_id, title: r.k_title ?? "", ...(r.at_sec != null ? { at: Math.max(0, r.at_sec - (r.k_start ?? 0)) } : {}) } : r.lesson_id ? {} : { whole: true };
+    // 教材後來改了起訖秒數、時間點落在外面：不顯示時間（按下去也播不到）。
+    const at = r.at_sec != null && r.at_sec >= (r.k_start ?? 0) && (r.k_end == null || r.at_sec <= r.k_end) ? r.at_sec - (r.k_start ?? 0) : undefined;
+    const source: Source = r.k_id ? { id: r.k_id, title: r.k_title ?? "", ...(at !== undefined ? { at } : {}) } : r.lesson_id ? {} : { whole: true };
     return toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator: mod, sharer: links.get(r.member_sub)?.name, source, bySharer: has(links.get(r.member_sub)?.keys), canPin: !r.parent_id && (mod || has(mineKeys)) });
   });
 }
