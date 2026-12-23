@@ -231,7 +231,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       subKind: series ? "series" : "course",
       subscribed: subbed.has(series ? seriesSubKey(series) : courseSubKey(c.id)),
       lockText: playable ? null : "影片暫時無法試看，點這裡看課程",
-      href: `/course/${c.id}?lesson=${l.id}`,
+      href: `/course/${c.id}?lesson=${l.id}&mark=${l.id}`, // mark＝捲到那一列並金框高光（share-mark.tsx；杜杜龍 2026-12-23）
     };
   });
 }

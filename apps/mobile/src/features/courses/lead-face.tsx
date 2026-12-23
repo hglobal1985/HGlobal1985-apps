@@ -6,6 +6,7 @@ import { BrandIcon } from "@/ui/brand-icon";
 import { TYPE_INFO } from "@/features/link-types";
 import { LeadCaption } from "@/ui/lead-caption";
 import { LeadWithMarks, type ThumbMarkKind } from "@/ui/thumb-corner-mark";
+import { iconSizeFor } from "@/lib/icon-px";
 import { useTheme } from "@/theme/theme";
 import { UI_SCALE } from "@/theme/ui-scale";
 
@@ -37,7 +38,7 @@ export function LeadIcon({ lesson, color, size = 28, faceSize = FACE, matchFace 
   if (matchFace)
     return (
       <View style={{ width: faceSize, height: faceSize, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={Math.round((faceSize * 512) / 416)} color={color} />
+        <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={Math.round(iconSizeFor((faceSize * 512) / 416))} color={color} />
       </View>
     );
   return <Ionicons name={lesson.kind === "audio" ? "musical-notes-outline" : "play-circle-outline"} size={size} color={color} />;

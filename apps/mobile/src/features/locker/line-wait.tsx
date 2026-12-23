@@ -10,12 +10,12 @@ import type { LineWaitView } from "@/api/client";
  * LINE 傳來的大檔案還在存時的專屬連結 /f/L訊息編號（杜杜龍 2026-12-20 方案 A）：
  * 還沒存好＝顯示「正在存進雲頻道」並每 5 秒看一次；存好就直接換成這個檔案的頁面（不另外通知，同一件事不重複打擾）。
  */
-export function LineWaitScreen({ messageId }: { messageId: string }) {
+export function LineWaitScreen({ messageId, onDone }: { messageId: string; /** 存好了：不換網址，由外面直接顯示檔案（會員編號網址用）。 */ onDone?: () => void }) {
   const { data, error, reload } = useApi<LineWaitView>(`/locker/line-wait/${encodeURIComponent(messageId)}`);
   const status = data?.status;
   useEffect(() => {
-    if (status === "done" && data?.itemId) router.replace(`/f/${data.itemId}`);
-  }, [status, data?.itemId]);
+    if (status === "done" && data?.itemId) onDone ? onDone() : router.replace(`/f/${data.itemId}`);
+  }, [status, data?.itemId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (status && status !== "saving") return;
     const id = setInterval(reload, 5000);

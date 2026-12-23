@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { usePlayer } from "@/features/player/use-player";
+import { iconSizeFor } from "@/lib/icon-px";
 import { useTheme } from "@/theme/theme";
 import { LoadingLadybug } from "./loading-ladybug";
 
@@ -45,7 +46,7 @@ export function NowPlayingIcon({ size = 36, lessonId, color, state, face }: { /*
               <LoadingLadybug size={glyph} />
             ) : (
               <Animated.View style={{ transform: [{ scale }], opacity }}>
-                <Ionicons name={live ? "pause" : "play"} size={glyph} color="#fff" style={{ textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } } as object} />
+                <Ionicons name={live ? "pause" : "play"} size={iconSizeFor(glyph)} color="#fff" style={{ textShadowColor: "rgba(0,0,0,0.75)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } } as object} />
               </Animated.View>
             )}
           </View>
@@ -62,7 +63,7 @@ export function NowPlayingIcon({ size = 36, lessonId, color, state, face }: { /*
   }
   return (
     <Animated.View style={{ transform: [{ scale }], opacity }} accessibilityLabel={live ? "正在播放" : "已暫停"}>
-      <Ionicons name={live ? "pause-circle" : "play-circle"} size={size} color={color ?? c.accent} />
+      <Ionicons name={live ? "pause-circle" : "play-circle"} size={iconSizeFor(size)} color={color ?? c.accent} />
     </Animated.View>
   );
 }

@@ -10,7 +10,8 @@ import { notify, ranks } from "./core/base.ts";
 import { startGrab } from "./core/locker-grab.ts";
 import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, canOwnLocker, ensureLocker, LockerError, lockerGateRank, memberFacts, sameElsewhere, lockerDefault } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
-import { lockerCodePath } from "./core/locker-code.ts";
+import { lockerCodeOf, lockerCodePath } from "./core/locker-code.ts";
+import { holdShareCode } from "./core/locker-share-no.ts";
 import { babyName, chatOrSave, editorPraise, politeReply, praiseLine } from "./line-phrases.ts";
 import { lookupLegalNames } from "./central-lookups.ts";
 import { loadConfig } from "./ui-config.ts";
@@ -170,10 +171,18 @@ export function doneSummary(rows: BatchRow[], where: string): string {
   return `✅ ${countRows(done)}已上傳成功${where.startsWith("你") ? "" : `（存進${where}）`}`;
 }
 
+/** 還在存的檔案的專屬網址：和存好的檔案同一種 /TW9475831/2026-k7m（杜杜龍 2026-12-23）；查不到會員編號才用 /f/L訊息編號。 */
+export async function waitLink(env: Env, db: D1Database, origin: string, owner: string | null | undefined, r: BatchRow): Promise<string> {
+  if (!r.message_id || r.kind === "text" || (r.status !== "pending" && r.status !== "work")) return "";
+  const code = owner ? await lockerCodeOf(env, owner).catch(() => null) : null;
+  const no = code ? await holdShareCode(db, owner!, r.message_id).catch(() => null) : null;
+  return no ? `${origin}/${code}/${no}` : `${origin}/f/L${r.message_id}`;
+}
+
 /**
  * 一批的回覆文字。card＝已經有「上傳成功」卡片（杜杜龍 2026-12-16 方案 A）：存好的那一行與網址交給卡片，文字只留提醒、重複、失敗、處理中。
  */
-export function batchReplyText(rows: BatchRow[], where: string, link: string, card = false, /** 只有一個檔案還在存時，回覆附上這個檔案的專屬連結（origin，杜杜龍 2026-12-20 方案 A）；不給＝附儲存櫃網址。 */ origin = ""): string {
+export function batchReplyText(rows: BatchRow[], where: string, link: string, card = false, /** 只有一個檔案還在存時，這個檔案的專屬網址（waitLink，杜杜龍 2026-12-20 方案 A）；不給＝附儲存櫃網址。 */ own = ""): string {
   if (rows.length === 1) {
     const r = rows[0]!;
     const what = whatOf(r);
@@ -185,7 +194,6 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string, ca
     }
     const e = splitCode(r.error);
     // 檔案的專屬連結（杜杜龍 2026-12-20 方案 A）：還沒存好時打開會顯示「正在存」，存好自動變成這個檔案；只回這一則，不再另外通知（杜杜龍：同一個訊息不重複打擾）。
-    const own = origin && r.message_id && r.kind !== "text" ? `${origin}/f/L${r.message_id}` : "";
     return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再試" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成。${own ? "存好後點這個連結就能直接看：" : "請稍後到儲存櫃查看。"}${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}\n一直沒出現時可長按複製給管理員` : ""}\n${own || link}`;
   }
   const count = countRows;
@@ -450,7 +458,7 @@ ${await T("held", { 保留天數: HOLD_DAYS, 保留到: holdUntilText() })}` : "
               // 聊天「LINE助理」要記下這則網址（杜杜龍 2026-12-18：那裡只顯示上傳成功的網址）；整批上傳可能在別的執行個體回覆，這裡再登記一次回覆對象。
               if (ev.replyToken) replyUser.set(ev.replyToken, userId);
               await reply(env, ev.replyToken, pubText || (single ? `按此開啟檔案 👉 ${textLink}` : `按此開啟我的儲存櫃 👉 ${link}`), extra);
-            } else if (results.length) await say(batchReplyText(results, where, link, false, origin));
+            } else if (results.length) await say(batchReplyText(results, where, link, false, results.length === 1 ? await waitLink(env, db, origin, dest.owner, results[0]!) : ""));
           }
           await work.catch(() => undefined);
         })().catch(async (e) => {

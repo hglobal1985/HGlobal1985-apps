@@ -1,3 +1,4 @@
+import { GoLine, goCenter, goPerson, type GoPart } from "@/ui/go-line";
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChatAvatar, useChatColors } from "@/features/chat/chat-ui";
@@ -27,7 +28,13 @@ const text = (v: unknown): string => {
   return JSON.stringify(v);
 };
 
-type HistoryRow = { id: string; field_label: string; applicant_name: string; legal_name: string | null; upline_platinum: string | null; upline_diamond: string | null; has_member: boolean; from_text: string; to_text: string; final_text: string; status: string; decided_by_name: string; decided_at: string };
+type HistoryRow = { id: string; field_label: string; applicant_name: string; legal_name: string | null; upline_platinum: string | null; upline_diamond: string | null; has_member: boolean; member_id?: string | null; decided_by_sub?: string | null; from_text: string; to_text: string; final_text: string; status: string; decided_by_name: string; decided_at: string };
+
+/** 申請的內容；申請的是中心時，中心名稱可以點。 */
+const contentOf = (h: HistoryRow): GoPart[] => {
+  const v = h.final_text || h.to_text;
+  return [h.field_label.includes("中心") ? goCenter(v) : v, h.final_text ? "（審核者修改）" : ""];
+};
 
 export const hhmm = (iso: string) => {
   const d = new Date(iso);
@@ -94,6 +101,7 @@ function useCentralCore(onChanged: () => void) {
 export function useCentralChatItems(data: CentralReviews | null | undefined, onChanged: () => void, fs: number): { items: { key: string; at: string; node: ReactNode }[]; reloadHistory: () => void } {
   const { c, cc, history, decide, show } = useCentralCore(onChanged);
   const T = (p: { children: ReactNode; bold?: boolean; sub?: boolean; color?: string }) => <Text style={{ fontSize: p.sub ? fs - 3 : fs, lineHeight: (p.sub ? fs - 3 : fs) + 6, fontWeight: p.bold ? "700" : "400", color: p.color ?? (p.sub ? cc.cardSub : cc.ink) }}>{p.children}</Text>;
+  const L = (p: { parts: GoPart[]; bold?: boolean; sub?: boolean; color?: string }) => <GoLine parts={p.parts} style={{ fontSize: p.sub ? fs - 3 : fs, lineHeight: (p.sub ? fs - 3 : fs) + 6, fontWeight: p.bold ? "700" : "400", color: p.color ?? (p.sub ? cc.cardSub : cc.ink) }} />;
   const row = (key: string, bubble: ReactNode, time: string) => (
     <View key={key} style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, marginTop: 6, paddingHorizontal: 10 }}>
       <View style={{ width: 36, alignSelf: "flex-start" }}><ChatAvatar url={null} name="系統" size={36} system /></View>
@@ -117,10 +125,10 @@ export function useCentralChatItems(data: CentralReviews | null | undefined, onC
           `cr:${r.id}`,
           <View style={{ maxWidth: "82%", flexShrink: 1, borderRadius: 18, overflow: "hidden", backgroundColor: cc.theirs }}>
             <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 2 }}>
-              <T bold>{applicantLabel(r.legal_name, r.display_name) || "會員"} 申請{r.field_label}</T>
+              {L({ bold: true, parts: [goPerson(applicantLabel(r.legal_name, r.display_name) || "會員", r.member_id), ` 申請${r.field_label}`] })}
               {r.award_synced_with ? <T sub>夫妻二人同步：通過後配偶的獎銜也會一起改成同一個</T> : null}
               <T>{show(r, r.current_value)} → <Text style={{ fontWeight: "800" }}>{show(r, r.requested_value)}</Text></T>
-              <T sub>{[r.center ? `中心：${r.center}` : "", dateTime(r.created_at)].filter(Boolean).join("　")}</T>
+              {L({ sub: true, parts: [...(r.center ? ["中心：", goCenter(r.center), "　"] : []), dateTime(r.created_at)] })}
               {r.member_id ? <T sub>上手白金：{r.upline_platinum ?? "未提供"}　上手鑽石：{r.upline_diamond ?? "未提供"}</T> : null}
             </View>
             <View style={[{ flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth }, line]}>
@@ -141,10 +149,10 @@ export function useCentralChatItems(data: CentralReviews | null | undefined, onC
         node: row(
           `ch:${h.id}`,
           <View style={{ maxWidth: "82%", flexShrink: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, gap: 2, backgroundColor: cc.theirs }}>
-            <T bold>{name} 申請{h.field_label}</T>
-            <T>{h.final_text ? `${h.final_text}（審核者修改）` : h.to_text}</T>
+            {L({ bold: true, parts: [goPerson(name, h.member_id), ` 申請${h.field_label}`] })}
+            {L({ parts: contentOf(h) })}
             {h.has_member ? <T sub>上手白金：{h.upline_platinum ?? "未提供"}　上手鑽石：{h.upline_diamond ?? "未提供"}</T> : null}
-            <T sub color={ok ? (cc.dark ? "#7FD39A" : c.accentText) : c.danger}>{`${ok ? "已通過" : "已退回"}${h.decided_by_name ? `・審核 ${h.decided_by_name}` : ""}`}</T>
+            {L({ sub: true, color: ok ? (cc.dark ? "#7FD39A" : c.accentText) : c.danger, parts: [ok ? "已通過" : "已退回", ...(h.decided_by_name ? ["・審核 ", goPerson(h.decided_by_name, h.decided_by_sub)] : [])] })}
           </View>,
           hhmm(h.decided_at),
         ),
@@ -173,16 +181,12 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
       {list.length ? (
         list.map((r) => (
           <Card key={r.id} style={{ gap: space.xs }}>
-            <AppText variant="headline">
-              {applicantLabel(r.legal_name, r.display_name) || "會員"}　申請{r.field_label}
-            </AppText>
+            <GoLine variant="headline" parts={[goPerson(applicantLabel(r.legal_name, r.display_name) || "會員", r.member_id), `　申請${r.field_label}`]} />
             {r.award_synced_with ? <AppText variant="caption" style={{ fontWeight: "800" }}>夫妻二人同步：通過後配偶的獎銜也會一起改成同一個</AppText> : null}
             <AppText variant="body">
               {show(r, r.current_value)} → <AppText variant="body" style={{ fontWeight: "800" }}>{show(r, r.requested_value)}</AppText>
             </AppText>
-            <AppText variant="caption" tone="muted">
-              {[r.center ? `中心：${r.center}` : "", dateTime(r.created_at)].filter(Boolean).join("　")}
-            </AppText>
+            <GoLine variant="caption" tone="muted" parts={[...(r.center ? ["中心：", goCenter(r.center), "　"] : []), dateTime(r.created_at)]} />
             {r.member_id ? (
               <AppText variant="caption" tone="muted">
                 上手白金：{r.upline_platinum ?? "未提供"}　上手鑽石：{r.upline_diamond ?? "未提供"}
@@ -233,7 +237,6 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
                 {g.rows.map((h, i) => {
                   const ok = h.status === "approved";
                   const name = applicantLabel(h.legal_name, h.applicant_name) || "會員";
-                  const content = h.final_text ? `${h.final_text}（審核者修改）` : h.to_text;
                   return (
                     <View key={h.id} style={[styles.hrow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }]}>
                       <View style={[styles.avatar, { backgroundColor: c.accentSoft }]}>
@@ -242,13 +245,8 @@ export function CentralReviewList({ data, onChanged }: { data: CentralReviews; o
                         </AppText>
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <AppText variant="body" style={{ fontWeight: "800" }}>
-                          {name}
-                          <AppText variant="caption" tone="muted">{`　${h.field_label}`}</AppText>
-                        </AppText>
-                        <AppText variant="caption" tone="muted">
-                          {[content, h.decided_by_name ? `審核 ${h.decided_by_name}` : ""].filter(Boolean).join("·")}
-                        </AppText>
+                        <GoLine variant="body" style={{ fontWeight: "800" }} parts={[goPerson(name, h.member_id), `　${h.field_label}`]} />
+                        <GoLine variant="caption" tone="muted" parts={[...contentOf(h), ...(h.decided_by_name ? ["·審核 ", goPerson(h.decided_by_name, h.decided_by_sub)] : [])]} />
                         {h.has_member ? (
                           <AppText variant="caption" tone="muted">
                             上手白金：{h.upline_platinum ?? "未提供"}　上手鑽石：{h.upline_diamond ?? "未提供"}

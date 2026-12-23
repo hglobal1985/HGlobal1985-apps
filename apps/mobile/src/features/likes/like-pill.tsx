@@ -3,6 +3,7 @@ import Svg, { Path } from "react-native-svg";
 import type { Lesson } from "@/api/client";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
+import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText } from "@/ui";
 import { useLike } from "./like-store";
 
@@ -34,7 +35,7 @@ export function LikePill({ lesson, big }: { lesson: Pick<Lesson, "id" | "title" 
       onPress={toggle}
       style={({ pressed }) => [big ? styles.big : styles.pill, { borderColor: c.accent, backgroundColor: on ? c.accent : c.surface }, pressed && { opacity: 0.6 }]}
     >
-      <ThumbIcon on={on} size={big ? 20 : 15} color={color} />
+      <ThumbIcon on={on} size={px(big ? 20 : 15)} color={color} />
       {n > 0 ? (
         <Text style={[big ? styles.bigText : styles.text, { color }]} {...({ dataSet: { noScale: "" } } as object)}>
           {countText(n)}
@@ -61,10 +62,14 @@ export function NowLikeBar({ lesson }: { lesson: Lesson }) {
   );
 }
 
+/** 平板跟著介面倍數放大（手機 1 倍不變）。 */
+const px = (n: number) => Math.round(n * UI_SCALE);
+export const PILL_H = px(26);
+
 const styles = StyleSheet.create({
-  pill: { height: 26, minWidth: 40, borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
-  text: { fontSize: 13, lineHeight: 16, fontWeight: "700" },
-  big: { height: 36, minWidth: 64, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
-  bigText: { fontSize: 15, lineHeight: 19, fontWeight: "800" },
+  pill: { height: PILL_H, minWidth: px(40), borderRadius: px(13), borderWidth: 1, paddingHorizontal: px(9), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
+  text: { fontSize: px(13), lineHeight: px(16), fontWeight: "700" },
+  big: { height: px(36), minWidth: px(64), borderRadius: px(18), borderWidth: 1.5, paddingHorizontal: px(14), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  bigText: { fontSize: px(15), lineHeight: px(19), fontWeight: "800" },
   bar: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
 });

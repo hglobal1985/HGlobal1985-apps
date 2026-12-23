@@ -85,7 +85,7 @@ export type MyTasks = { reviews: Order[]; mine: Order[]; comments: number; recip
  * 報名審核紀錄（杜杜龍 2026-12-22「所有審核紀錄都要保留在本畫面，照時間排序」）：聊天 › AI助理(報名與審核) 裡已處理的報名，照審核時間排。
  * result＝approved 已通過／rejected 已退回／revoked 之後移除資格。
  */
-export type ReviewLogItem = { id: string; name: string; titles: string[]; centerLabel: string; hglobal: boolean; result: "approved" | "rejected" | "revoked"; reason: string; byName: string; at: string };
+export type ReviewLogItem = { id: string; name: string; /** 申請人、課程、審核者的編號：畫面點名稱可以前往（杜杜龍 2026-12-23）；課程已刪除＝空字串。 */ memberSub: string; courses: { id: string; title: string }[]; bySub: string; titles: string[]; centerLabel: string; hglobal: boolean; result: "approved" | "rejected" | "revoked"; reason: string; byName: string; at: string };
 
 /** 發送紀錄（取代「已送出〇〇通知」的回報通知）：誰在什麼時候通知了多少人。 */
 /** merged＝6 小時內又合併了幾次（0＝只有一次）。 */

@@ -465,6 +465,7 @@ export type OrderEvent = {
 /** 報名名單（杜杜龍 2026-11-20）：每位報名學員一列；上手白金／上手鑽石由中央即時提供（行動大學不保存），讀不到就是 null。 */
 export type RosterRow = {
   orderId: string;
+  memberSub: string;
   name: string;
   center: string;
   /** free＝免費報名；paid＝付費報名；invite＝邀請碼加入；invite_request＝按「無邀請碼」申請。 */

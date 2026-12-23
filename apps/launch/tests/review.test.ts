@@ -102,6 +102,7 @@ test("自己的報名：審核人員可以自己審核", async () => {
   const log = (await call<ReviewLogItem[]>("GET", "/my/review-log", { token: admin })).data;
   assert.deepEqual(log.map((x) => [x.id, x.result]), [[a.id, "approved"], [p.id, "approved"]]);
   assert.ok(log.every((x) => x.byName && x.titles.length === 1 && x.at));
+  assert.ok(log.every((x) => x.memberSub && x.bySub && x.courses[0]!.id === "share" && x.courses[0]!.title === x.titles[0]), "人、課程都帶編號，畫面可以點過去");
   assert.deepEqual((await call<ReviewLogItem[]>("GET", "/my/review-log", { token: pres })).data.map((x) => x.id).includes(p.id), true);
 });
 

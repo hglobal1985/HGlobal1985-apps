@@ -19,7 +19,7 @@ export function useAskChip(ms: number = ASK_CHIP_MS) {
     const t = setTimeout(() => setOpen(false), ms);
     return () => clearTimeout(t);
   }, [open, ms]);
-  return { open, toggle: () => setOpen((v) => !v), close: () => setOpen(false) };
+  return { open, show: () => setOpen(true), toggle: () => setOpen((v) => !v), close: () => setOpen(false) };
 }
 
 /** 綠底白字的確認小膠囊（圖示＋兩三個字）：按了才真的前往。 */

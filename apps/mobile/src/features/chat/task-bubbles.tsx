@@ -6,16 +6,19 @@ import { noticeTarget } from "@/features/format";
 import { approveOrder, ReasonSheet } from "@/features/orders/quick-review";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
+import { GoLine, goCenter, goCourses, goPerson, type GoPart } from "@/ui/go-line";
 import { ChatAvatar, clockLabel, useChatColors } from "./chat-ui";
 
 /** 系統對話裡的一個泡泡按鈕（泡泡最下面一排、細線分隔；和中央申請泡泡同一種樣式）。 */
 export type SysBtn = { label: string; onPress: () => void; strong?: boolean; danger?: boolean; disabled?: boolean };
 
+const partsOf = (t: string | GoPart[]): GoPart[] => (typeof t === "string" ? [t] : t);
+
 /**
  * 系統對話的「卡片泡泡」（杜杜龍 2026-12-19「對話介面要一致」）：左邊系統頭像、泡泡裡一行行文字、最下面一排按鈕、右邊時間。
  * 待辦（報名審核、我的報名、留言檢舉、食譜投稿）都用這個，和中央申請泡泡長得一樣，不再用另一種卡片樣式。
  */
-export function SysBubble({ fs, title, lines, sub, buttons, at }: { fs: number; title: string; lines?: string[]; sub?: (string | { text: string; color: string })[]; buttons?: SysBtn[]; at: string }) {
+export function SysBubble({ fs, title, lines, sub, buttons, at }: { fs: number; /** 每一行可以是純文字，或 GoLine 的片段（人名、課程、中心可以點）。 */ title: string | GoPart[]; lines?: (string | GoPart[])[]; sub?: (string | GoPart[] | { parts: GoPart[]; color: string })[]; buttons?: SysBtn[]; at: string }) {
   const cc = useChatColors();
   const { c } = useTheme();
   const line = { borderColor: cc.dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.12)" };
@@ -24,9 +27,12 @@ export function SysBubble({ fs, title, lines, sub, buttons, at }: { fs: number; 
       <View style={{ width: 36, alignSelf: "flex-start" }}><ChatAvatar url={null} name="系統" size={36} system /></View>
       <View style={{ maxWidth: "82%", flexShrink: 1, borderRadius: 18, overflow: "hidden", backgroundColor: cc.theirs }}>
         <View style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 2 }}>
-          <Text style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }}>{title}</Text>
-          {(lines ?? []).map((t, i) => <Text key={`l${i}`} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }}>{t}</Text>)}
-          {(sub ?? []).map((t, i) => <Text key={`s${i}`} style={{ fontSize: fs - 3, lineHeight: fs + 3, color: typeof t === "string" ? cc.cardSub : t.color }}>{typeof t === "string" ? t : t.text}</Text>)}
+          <GoLine parts={partsOf(title)} style={{ fontSize: fs, lineHeight: fs + 6, fontWeight: "700", color: cc.ink }} />
+          {(lines ?? []).map((t, i) => <GoLine key={`l${i}`} parts={partsOf(t)} style={{ fontSize: fs, lineHeight: fs + 6, color: cc.ink }} />)}
+          {(sub ?? []).map((t, i) => {
+            const rich = typeof t !== "string" && !Array.isArray(t);
+            return <GoLine key={`s${i}`} parts={rich ? t.parts : partsOf(t)} style={{ fontSize: fs - 3, lineHeight: fs + 3, color: rich ? t.color : cc.cardSub }} />;
+          })}
         </View>
         {buttons?.length ? (
           <View style={[{ flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth }, line]}>
@@ -43,7 +49,9 @@ export function SysBubble({ fs, title, lines, sub, buttons, at }: { fs: number; 
   );
 }
 
-const titleOf = (o: Order) => o.items.map((i) => i.title).join("、");
+const coursesOf = (o: Order) => goCourses(o.items.map((i) => ({ id: i.courseId, title: i.title })));
+/** 「中心：新竹中心 122　非寰宇系統」那一行；都沒有就是空的。 */
+const centerLine = (center: string, hglobal: boolean): GoPart[] => [...(center ? ["中心：", goCenter(center)] : []), !hglobal ? `${center ? "　" : ""}非寰宇系統` : ""].filter(Boolean);
 const days = (iso: string) => Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000));
 
 /**
@@ -70,9 +78,9 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, log: ReviewL
         <SysBubble
           fs={fs}
           at={o.createdAt}
-          title={`${applicantLabel(o.legalName ?? null, o.memberName) || "會員"} 報名課程`}
-          lines={[titleOf(o)]}
-          sub={[[o.centerLabel ? `中心：${o.centerLabel}` : "", !o.hglobal ? "非寰宇系統" : ""].filter(Boolean).join("　"), tag].filter(Boolean)}
+          title={[goPerson(applicantLabel(o.legalName ?? null, o.memberName) || "會員", o.memberSub), " 報名課程"]}
+          lines={[coursesOf(o)]}
+          sub={[centerLine(o.centerLabel, o.hglobal), tag]}
           buttons={[
             // 審核只有「退回」「通過」兩個按鈕（杜杜龍 2026-12-19：需補件、詳細已永久移除）。
             { label: "退回", onPress: () => setSheet(o.id), danger: true, disabled: busy === o.id },
@@ -94,13 +102,13 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, log: ReviewL
         <SysBubble
           fs={fs}
           at={r.at}
-          title={`${r.name} 報名課程`}
-          lines={[r.titles.join("、")]}
+          title={[goPerson(r.name, r.memberSub), " 報名課程"]}
+          lines={[goCourses(r.courses)]}
           sub={[
-            [r.centerLabel ? `中心：${r.centerLabel}` : "", !r.hglobal ? "非寰宇系統" : ""].filter(Boolean).join("　"),
+            centerLine(r.centerLabel, r.hglobal),
             r.reason ? `原因：${r.reason}` : "",
-            { text: `${word}${r.byName ? `・審核 ${r.byName}` : ""}`, color: ok ? (cc.dark ? "#7FD39A" : c.accentText) : c.danger },
-          ].filter(Boolean)}
+            { parts: [word, ...(r.byName ? ["・審核 ", goPerson(r.byName, r.bySub)] : [])], color: ok ? (cc.dark ? "#7FD39A" : c.accentText) : c.danger },
+          ]}
         />
       ),
     });
@@ -114,7 +122,7 @@ export function useTaskChatItems(tasks: MyTasks | null | undefined, log: ReviewL
           fs={fs}
           at={o.createdAt}
           title="你的報名等待審核中"
-          lines={[titleOf(o)]}
+          lines={[coursesOf(o)]}
           sub={["免費報名"]}
           buttons={[{ label: "查看課程", onPress: () => router.push(noticeTarget(`/course/${o.items[0]?.courseId ?? ""}`) as Href), strong: true }]}
         />

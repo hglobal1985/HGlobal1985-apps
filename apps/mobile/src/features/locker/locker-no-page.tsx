@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useApi } from "@/state/session";
 import { ErrorView, LoadingView, Screen } from "@/ui";
+import { LineWaitScreen } from "./line-wait";
 import { LockerItemScreen } from "./locker-item-page";
 
 /**
@@ -9,8 +10,9 @@ import { LockerItemScreen } from "./locker-item-page";
  */
 export function LockerNoScreen({ code, no }: { code: string; no: string }) {
   const { t } = useLocalSearchParams<{ t?: string }>(); // 單一檔案分享連結的分享碼（杜杜龍 2026-12-16）
-  const { data, error, reload } = useApi<{ id: string }>(`/locker/by-no?code=${encodeURIComponent(code)}&no=${encodeURIComponent(no.toLowerCase())}`);
+  const { data, error, reload } = useApi<{ id: string; wait?: string }>(`/locker/by-no?code=${encodeURIComponent(code)}&no=${encodeURIComponent(no.toLowerCase())}`);
   if (error && !data) return <Screen header={false}><ErrorView message={error} onRetry={reload} /></Screen>;
   if (!data) return <Screen header={false}><LoadingView /></Screen>;
+  if (data.wait) return <LineWaitScreen messageId={data.wait} onDone={reload} />;
   return <LockerItemScreen id={data.id} shareToken={typeof t === "string" ? t : undefined} />;
 }
