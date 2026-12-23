@@ -3,30 +3,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { Animated, Easing, Image, StyleSheet, View } from "react-native";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
+import { colorAt, DARK, glowOf, LIGHT, shineOf, TEXT } from "./brand-title-colors";
 
-/** 寰宇 logo 的色系：深綠 → 橄欖 → 橘 → 金黃 → 鮭粉 → 回到深綠。淺色模式用較深的色階、深色模式用較亮的色階。 */
-const LIGHT = ["#0c603c", "#486c48", "#cc6c0c", "#a86408", "#486c48", "#0c603c"]; // 規範色：主綠、橄欖、橘、警示橘褐
-const DARK = ["#cee49f", "#8fae78", "#f0a050", "#f2c063", "#8fae78", "#cee49f"]; // 品牌標題專用的深色模式流動色階（規範 2.0 的 brandFlow，不是介面色）
-const TEXT = "寰宇行動大學";
 const STEPS = 48; // 動畫取樣點數（越多越平順）
 /** 標題用極細字體：Noto Sans TC Thin（SIL OFL 授權），只含標題這 6 個字（約 3KB），網頁與 App 都內建，不依賴手機系統字型。 */
 const THIN_FONT = "BrandThin";
-
-const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
-const mix = (a: number[], b: number[], k: number) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
-const rgb = (c: number[]) => `rgb(${c[0]},${c[1]},${c[2]})`;
-
-/** 第 i 個字在時間 t（0～1）的顏色：基底色沿 logo 色系流動，再疊上一道由左掃到右的「反光」（顏色被拉向白色）。 */
-function colorAt(palette: string[], shine: number[], t: number, i: number, n: number): { color: string; glow: number } {
-  const u = (t + (i / n) * 0.6) % 1;
-  const pos = u * (palette.length - 1);
-  const k = Math.min(Math.floor(pos), palette.length - 2);
-  const base = mix(hex(palette[k]), hex(palette[k + 1]), pos - k);
-  const x = i / (n - 1);
-  const center = t * 1.5 - 0.25; // 反光帶的位置：從左側外面掃到右側外面
-  const glint = Math.max(0, 1 - Math.abs(x - center) / 0.2);
-  return { color: rgb(mix(base, shine, 0.9 * glint)), glow: glint };
-}
 
 /**
  * 寰宇 logo＋大標題（2026-12-21 起放在設定頁最上方與登入面板）：每個字的色彩沿 logo 色系緩慢流動，並週期性掃過一道由左到右的反光；logo 同步呼吸。
@@ -43,8 +24,7 @@ export function BrandTitle({ scale = 1, dark, light, logoSize, gap }: { scale?: 
     return () => loop.stop();
   }, [t]);
   const palette = scheme === "dark" ? DARK : LIGHT;
-  // 反光色：深色模式用白光；淺色模式背景是米白，白光會看不見，改用亮金色。
-  const shine = useMemo(() => (scheme === "dark" ? [255, 255, 255] : [242, 220, 39]), [scheme]);
+  const shine = useMemo(() => shineOf(scheme === "dark"), [scheme]);
   const n = TEXT.length;
   const input = useMemo(() => Array.from({ length: STEPS + 1 }, (_, s) => s / STEPS), []);
   const letters = useMemo(
@@ -73,7 +53,7 @@ export function BrandTitle({ scale = 1, dark, light, logoSize, gap }: { scale?: 
               { fontSize: 32 * scale, lineHeight: 42 * scale, letterSpacing: 2 * scale },
               {
                 color: t.interpolate({ inputRange: input, outputRange: l.color }),
-                textShadowColor: scheme === "dark" ? "rgba(255,255,255,0.95)" : "rgba(255,196,0,0.9)",
+                textShadowColor: glowOf(scheme === "dark"),
                 textShadowOffset: { width: 0, height: 0 },
                 textShadowRadius: t.interpolate({ inputRange: input, outputRange: l.glow }),
               },

@@ -17,6 +17,7 @@ import type { Env } from "./d1.ts";
 import { FRAME_CRON } from "./contract/media-misc.ts";
 import { lockerShareCard } from "./core/locker-code.ts";
 import { defaultShareMeta, resolveShareMeta, withShareMeta } from "./og.ts";
+import { guidePage, wantsGuide } from "./open-guide.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
 import { courseReminders, flushPushes } from "./push.ts";
 import { dailyDigest } from "./notice-delivery.ts";
@@ -77,6 +78,16 @@ export function createWorker(staticFiles: StaticFiles) {
           headers.delete("content-length");
           if (found || lockerCard) headers.set("cache-control", "no-cache"); // 預設卡維持原本的快取標頭
           res = new Response(withShareMeta(await res.text(), meta), { status: 200, headers });
+        }
+        // LINE 等 App 的內建瀏覽器：只送「花園大門」引導頁，不送整個 App（杜杜龍 2026-12-23，open-guide.ts）。分享預覽的標題與圖片照樣保留。
+        if (wantsGuide(req, url)) {
+          const page = guidePage(await res.clone().text(), staticFiles);
+          if (page) {
+            const headers = new Headers(res.headers);
+            headers.delete("content-length");
+            headers.set("cache-control", "no-store");
+            res = new Response(page, { status: 200, headers });
+          }
         }
       }
       res.headers.set("x-content-type-options", "nosniff");

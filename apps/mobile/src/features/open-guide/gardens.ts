@@ -1,6 +1,7 @@
-import type { Plants } from "./plants";
+import { GARDEN_NAMES } from "./names.ts";
+import type { Plants } from "./plants.ts";
 
-/** 種一棵植物：位置、大小、內容、會不會隨風搖。 */
+/** 種一棵植物：位置、大小、內容、會不會隨風搖。回傳空字串（植物收進各自的圖層）；直接回傳的圖案＝不會動的背景。 */
 export type Put = (x: number, y: number, scale: number, body: string, sway?: boolean) => string;
 
 export type Garden = {
@@ -13,102 +14,128 @@ export type Garden = {
   frame: string;
   door: string;
   path: string;
-  /** 拱門爬藤的花。 */ vine: { kind: "rose" | "daisy"; step: number; colors: string[] };
-  /** 飄落的花瓣或葉子。 */ petals: string[];
+  /** 拱門爬藤上開的花（每隔幾片葉子一朵）。 */ vine: { step: number; draw: (k: Plants, i: number) => string };
+  /** 飄落的花瓣。 */ petals: string[];
   /** 由遠到近：遠景、中景、門後、門前、畫面最下面一整排。 */
   far: (k: Plants, put: Put) => string;
-  mid: (k: Plants, put: Put) => string;
+  /** span＝左右看得到的範圍（畫面外的小花不畫，省時間）。 */ mid: (k: Plants, put: Put, span: [number, number]) => string;
   back: (k: Plants, put: Put) => string;
   front: (k: Plants, put: Put) => string;
   strip: (k: Plants, put: Put) => string;
 };
 
+/**
+ * 三種主題的架構完全一樣，但**各自獨立、元素不混合**（杜杜龍 2026-12-23）：綠櫻桃園只有綠櫻桃、紫錐花園只有紫錐花、白杭菊花海只有白杭菊
+ * （共用的只有青草、大門、天空）。位置都在 make()，各主題只給自己的植物。
+ */
+type Theme = Omit<Garden, "name" | "far" | "mid" | "back" | "front" | "strip"> & {
+  /** 遠方山坡。 */ far: (k: Plants, i: number) => string;
+  /** 門兩側最大的主角。 */ big: (k: Plants, i: number) => string;
+  /** 山坡上一排排的小花（沒有就是整片草地）。 */ field?: (k: Plants, r: number) => string;
+  /** 門後的一排（i＝第幾棵）。 */ tall: (k: Plants, i: number) => string;
+  /** 門兩邊的盆栽或籃子。 */ side: (k: Plants) => string;
+  /** 前排、點綴、畫面最下面一整排。 */ main: (k: Plants, i: number) => string;
+  small: (k: Plants, i: number) => string;
+  low: (k: Plants, i: number) => string;
+};
 const row = (xs: number[], draw: (x: number, i: number) => string) => xs.map(draw).join("");
-/** 畫面最下面那一排的位置：手機看得到中間 0～390，左右多種一些給平板、電腦。 */
-const STRIP = Array.from({ length: 52 }, (_, i) => -390 + i * 23);
+const zoom = (s: number, body: string) => `<g transform="scale(${s})">${body}</g>`;
+/** 畫面最下面那一排的位置：手機看得到中間 0～390，左右多種一些給平板、電腦（超出畫面的不會畫）。 */
+const STRIP = Array.from({ length: 58 }, (_, i) => -450 + i * 23);
 
-const roseGarden: Garden = {
-  key: "a",
-  name: "玫瑰花園",
-  seed: 11,
-  sky: ["#CBE8F2", "#EEF7EE"],
-  night: ["#071C2B", "#0F3540"],
-  hills: ["#C2E0B4", "#A5D08F", "#8CC274"],
-  frame: "#0C603C",
-  door: "#2F8A5B",
-  path: "#F0DDB4",
-  vine: { kind: "rose", step: 2, colors: ["#F06C86", "#FF9FB0", "#FFF0EC", "#E94F6E"] },
-  petals: ["#F7A8B8", "#FFD0D8", "#F48BA0"],
-  far: (k, put) => row([-250, -170, -20, 90, 270, 392, 520], (x, i) => put(x, 250, 0.62, i % 2 ? k.cypress() : k.blossomTree("#F4B3C4"), false)),
-  mid: (k, put) =>
-    put(40, 292, 0.98, k.blossomTree("#F2A3BA"), false) + put(326, 290, 1.02, k.blossomTree("#F6BCCB"), false) + put(-90, 296, 1.1, k.tree("#7DB56A"), false) + put(460, 296, 1.1, k.tree("#7DB56A"), false) + row([-200, -150, 560, 620], (x) => put(x, 296, 1, k.blossomTree("#F2A3BA"), false)),
-  back: (k, put) => row([-230, -160, -95, -30, 28, 78, 282, 334, 392, 460, 530, 600], (x, i) => put(x, 322, 1.1, i % 2 ? k.roseBush("#F06C86", "#FFD3DA") : k.hydrangea(i % 4 ? "#C39BE0" : "#8FA8E8"), false)),
-  front: (k, put) => {
-    const c = ["#F06C86", "#FFC24B", "#FF9FB0", "#B687DA", "#F4715F"];
-    return (
-      put(92, 346, 0.95, k.pot(k.roseBush("#F4715F", "#FFB59E")), false) +
-      put(268, 346, 0.95, k.pot(k.roseBush("#F4715F", "#FFB59E")), false) +
-      row([-190, -150, -108, -66, -30, 2, 28, 52, 308, 332, 358, 390, 430, 470, 520], (x, i) => put(x, 352 + (i % 3) * 6, 1.02, k.tulip(c[i % 5]!))) +
-      row([-170, -90, -10, 16, 42, 70, 290, 318, 346, 376, 450], (x, i) => put(x, 376 + (i % 2) * 6, 0.9, i % 3 === 2 ? k.grass() : k.daisy(i % 2 ? "#FFD9E0" : "#ffffff")))
-    );
+const make = (t: Theme): Garden => ({
+  ...t,
+  name: GARDEN_NAMES.find((n) => n.key === t.key)!.label,
+  far: (k, put) => row([-420, -330, -250, -170, -20, 84, 276, 380, 520, 610, 700], (x, i) => put(x, 250, 1, t.far(k, i), false)),
+  mid: (k, put, [from, to]) => {
+    const rows = t.field
+      ? [0, 1, 2, 3, 4, 5].map((r) => Array.from({ length: Math.ceil((to - from) / (8 + r * 2.4)) }, (_, i) => `<g transform="translate(${Math.round((from + (r % 2) * 5 + i * (8 + r * 2.4)) * 10) / 10} ${262 + r * (6 + r)})">${t.field!(k, 1.9 + r * 0.6)}</g>`).join("")).join("")
+      : "";
+    row([-380, -280, -180, -78, 47, 315, 440, 550, 650, 750], (x, i) => put(x, 294 + (i % 2) * 3, 1, t.big(k, i), false));
+    return rows;
   },
-  strip: (k, put) =>
-    row(STRIP, (x, i) => (i % 5 === 0 ? put(x, 104, 1.2, k.roseBush("#F06C86", "#FFD3DA"), false) : "")) +
-    row(STRIP, (x, i) => put(x + 6, 104, 0.95 + (i % 3) * 0.12, i % 5 === 1 ? k.tulip("#FFC24B") : i % 5 === 2 ? k.daisy("#ffffff") : i % 5 === 3 ? k.tulip("#B687DA") : i % 5 === 4 ? k.daisy("#FFD9E0") : k.grass())),
-};
+  back: (k, put) => row([-425, -380, -335, -290, -250, -205, -160, -115, -70, -30, 10, 48, 82, 280, 314, 352, 392, 436, 480, 525, 570, 615, 660, 705, 750], (x, i) => put(x, 326, 0.98 + (i % 3) * 0.12, t.tall(k, i))),
+  front: (k, put) => {
+    put(93, 348, 1, t.side(k), false);
+    put(267, 348, 1, t.side(k), false);
+    row([-415, -370, -325, -280, -235, -190, -145, -100, -60, -26, 6, 32, 58, 302, 330, 356, 386, 420, 460, 505, 550, 595, 640, 685], (x, i) => put(x, 354 + (i % 3) * 6, 1, t.main(k, i)));
+    row([-350, -260, -170, -80, -8, 20, 46, 72, 290, 316, 344, 372, 440, 530, 620], (x, i) => put(x, 380 + (i % 2) * 5, 1, i % 3 === 1 ? k.grass() : t.small(k, i)));
+    return "";
+  },
+  strip: (k, put) => {
+    row(STRIP, (x, i) => (i % 2 ? put(x, 104, 1.1, k.grass(), i % 4 === 1) : ""));
+    row(STRIP, (x, i) => put(x + 6, 102 + (i % 2) * 4, 1, t.low(k, i)));
+    return "";
+  },
+});
 
-const forest: Garden = {
-  key: "b",
-  name: "森林小學堂",
-  seed: 23,
-  sky: ["#D7EEDD", "#F3F6DC"],
-  night: ["#06171F", "#0C2F33"],
-  hills: ["#BFDDB4", "#96C28A", "#7DB06C"],
-  frame: "#6E4A2C",
-  door: "#B9793F",
-  path: "#E3CDA0",
-  vine: { kind: "daisy", step: 3, colors: ["#FFFFFF", "#FFE48A", "#FFC9A3"] },
-  petals: ["#BBD66B", "#F0C35A", "#8FC26B"],
-  far: (k, put) => row([-260, -200, -140, -80, -30, 20, 66, 300, 345, 390, 440, 500, 560], (x, i) => put(x, 254 + (i % 2) * 6, 0.72, k.pine(), false)),
-  mid: (k, put) =>
-    put(28, 300, 1.35, k.tree("#6FAE5C"), false) + put(338, 300, 1.4, k.tree("#83B95E"), false) + put(-70, 302, 1.4, k.pine(), false) + put(430, 302, 1.5, k.pine(), false) + put(-160, 302, 1.5, k.tree("#6FAE5C"), false) + put(520, 302, 1.5, k.tree("#6FAE5C"), false),
-  back: (k, put) => row([-220, -150, -90, -30, 30, 80, 280, 332, 390, 450, 520], (x, i) => put(x, 322, 1.05, k.bush(32, 34 + (i % 3) * 5, ["#3F8547", "#5B9C50", "#4A9150"][i % 3]!), false)) + put(60, 338, 1.12, k.lamp(), false) + put(300, 338, 1.12, k.lamp(), false),
-  front: (k, put) =>
-    [[180, 334, 30, 6], [160, 352, 26, 6], [206, 366, 30, 7]].map(([x, y, a, b]) => `<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="#000" opacity=".09"/>`).join("") +
-    row([-180, -110, -50, 6, 52, 306, 352, 410, 480], (x, i) => put(x, 350 + (i % 2) * 8, 1.02, k.fern())) +
-    row([-140, -20, 32, 70, 290, 330, 384, 440], (x, i) => put(x, 366 + (i % 3) * 5, i % 2 ? 0.8 : 1.15, k.mushroom(), false)) +
-    row([-160, -80, -6, 18, 50, 84, 276, 304, 346, 372, 420], (x, i) => put(x, 384, 0.85, i % 3 === 1 ? k.grass() : k.daisy(i % 3 ? "#CFE0FF" : "#ffffff"))),
-  strip: (k, put) =>
-    row(STRIP, (x, i) => (i % 4 === 0 ? put(x, 104, 1.3, k.fern()) : "")) +
-    row(STRIP, (x, i) => (i % 4 === 2 ? put(x + 4, 104, 1 + (i % 3) * 0.2, k.mushroom(), false) : put(x + 8, 104, 0.9 + (i % 3) * 0.1, i % 4 === 1 ? k.daisy("#ffffff") : i % 4 === 3 ? k.daisy("#FFE48A") : k.grass()))),
-};
+const PURPLES = ["#C46BC0", "#D585CD", "#AE55B0", "#CF74BE"];
+const purple = (i: number) => PURPLES[((i % 4) + 4) % 4]!;
 
-const sunField: Garden = {
-  key: "c",
-  name: "向日葵田園",
-  seed: 37,
-  sky: ["#BFE3F7", "#F2F7E4"],
-  night: ["#0A1838", "#1B3350"],
-  hills: ["#D8E3A2", "#B9A5DB", "#9CC572"],
-  frame: "#F6F1E2",
-  door: "#2F8A5B",
-  path: "#EFD9A6",
-  vine: { kind: "daisy", step: 2, colors: ["#FFC933", "#FFFFFF", "#FFDE7A"] },
-  petals: ["#FFD75E", "#CDB6EE", "#FFE9A0"],
-  far: (k, put) => row([-240, -120, 10, 60, 316, 370, 480], (x, i) => put(x, 248, 0.55, i % 2 ? k.tree("#8DBB5E") : k.cypress(), false)),
-  mid: (k) => [0, 1, 2].map((r) => Array.from({ length: 48 }, (_, i) => `<g transform="translate(${-300 + r * 9 + i * 20} ${284 + r * 9}) scale(${0.42 + r * 0.08})">${k.lavender()}</g>`).join("")).join(""),
-  back: (k, put) => row([-250, -205, -160, -115, -70, -28, 12, 46, 80, 282, 318, 352, 392, 436, 480, 525, 570], (x, i) => put(x, 322, 1.02 + (i % 3) * 0.16, k.sunflower())) + k.fence(-300, 100) + k.fence(264, 664),
-  front: (k, put) =>
-    put(90, 348, 0.95, k.pot(k.hydrangea("#A98BD6")), false) +
-    put(270, 348, 0.95, k.pot(k.hydrangea("#A98BD6")), false) +
-    row([-200, -140, -90, -46, -8, 14, 34, 56, 306, 326, 346, 368, 410, 460], (x, i) => put(x, 354 + (i % 3) * 5, 1.05, i % 4 === 3 ? k.daisy("#ffffff") : k.lavender())) +
-    row([-170, -60, 0, 26, 66, 296, 336, 362, 430], (x, i) => put(x, 382, 0.95, i % 2 ? k.grass() : i % 4 ? k.daisy("#FFD75E", "#B9762C") : k.daisy("#ffffff"))),
-  strip: (k, put) =>
-    row(STRIP, (x, i) => (i % 5 === 0 ? put(x, 108, 1.02, k.sunflower()) : "")) +
-    row(STRIP, (x, i) => put(x + 6, 104, 1 + (i % 3) * 0.12, i % 5 === 0 ? k.grass() : i % 5 === 3 ? k.daisy("#ffffff") : i % 5 === 4 ? k.daisy("#FFD75E", "#B9762C") : k.lavender())),
-};
-
-export const GARDENS: Garden[] = [roseGarden, forest, sunField];
+export const GARDENS: Garden[] = [
+  // 一、綠櫻桃：樹上長的是綠色的櫻桃，不是紅色的。
+  make({
+    key: "a",
+    seed: 11,
+    sky: ["#BFE3F5", "#F3F8E8"],
+    night: ["#071C2B", "#0F3540"],
+    hills: ["#D3E8BC", "#B7DA98", "#94C87A"],
+    frame: "#7B5433",
+    door: "#C08A50",
+    path: "#F0DDB4",
+    vine: { step: 2, draw: (k) => k.cherries(0.86) },
+    petals: ["#8CC63A", "#79B85A", "#A9D64F"],
+    far: (k) => zoom(0.6, k.cherryTree(false)),
+    big: (k) => zoom(1.12, k.cherryTree()),
+    tall: (k) => k.cherryBush(),
+    side: (k) => k.basket(),
+    main: (k, i) => (i % 3 === 1 ? k.cherrySprig() : zoom(0.92, k.cherryBush())),
+    small: (k) => zoom(0.62, k.cherrySprig()),
+    low: (k, i) => (i % 4 === 3 ? k.cherrySprig() : zoom(1.3, k.cherryBush())),
+  }),
+  // 二、紫錐花。
+  make({
+    key: "b",
+    seed: 23,
+    sky: ["#D9E6F8", "#F8F1F4"],
+    night: ["#120F2E", "#26264A"],
+    hills: ["#C4DDB6", "#9CCB8A", "#84BA70"],
+    frame: "#0C603C",
+    door: "#2F8A5B",
+    path: "#F0DDB4",
+    vine: { step: 3, draw: (k, i) => `<g transform="translate(0 -4)">${zoom(0.5, k.coneHead(purple(i)))}</g>` },
+    petals: ["#E3A6DD", "#CE86CB", "#F0C6EA"],
+    far: (k, i) => zoom(0.3, k.coneflower(purple(i), 60)),
+    big: (k, i) => zoom(1.2, k.coneflower(purple(i), 92)),
+    field: (k, r) => k.coneDot(r),
+    tall: (k, i) => zoom(0.9, k.coneflower(purple(i + 1), 52 + (i % 3) * 11)),
+    side: (k) => k.pot(k.coneClump()),
+    main: (k, i) => zoom(0.84, k.coneflower(purple(i + 1), 38 + (i % 3) * 7)),
+    small: (k, i) => zoom(0.6, k.coneflower(purple(i + 2), 26)),
+    low: (k, i) => zoom(i % 3 === 2 ? 0.74 : 1, k.coneflower(purple(i), 40 + (i % 3) * 7)),
+  }),
+  // 三、白杭菊花海。
+  make({
+    key: "c",
+    seed: 37,
+    sky: ["#A9D9F4", "#E9F5EE"],
+    night: ["#0A1838", "#1B3350"],
+    hills: ["#BFDDAE", "#8FC47E", "#79B469"],
+    frame: "#F6F1E2",
+    door: "#2F8A5B",
+    path: "#EFD9A6",
+    vine: { step: 2, draw: (k, i) => k.mumHead(0.62 + (i % 3) * 0.06) },
+    petals: ["#FFFFFF", "#FFF8DC", "#F4F9EE"],
+    far: (k) => zoom(0.34, k.mumBush()),
+    big: (k) => zoom(1.35, k.mum(56)),
+    field: (k, r) => k.mumDot(r),
+    tall: (k, i) => (i % 2 ? k.mum(30 + (i % 3) * 6) : zoom(0.86, k.mumBush())),
+    side: (k) => k.pot(k.mumBush()),
+    main: (k, i) => (i % 4 === 2 ? k.mumBush() : k.mum(24 + (i % 3) * 8)),
+    small: (k) => zoom(0.8, k.mum(18)),
+    low: (k, i) => (i % 3 === 2 ? zoom(1.2, k.mumBush()) : zoom(1.12, k.mum(28 + (i % 3) * 8))),
+  }),
+];
 
 /**
  * 這次出現哪一種花園（杜杜龍 2026-12-23「每次點擊的花園都是隨機的」）：每次打開隨機抽，不會跟上一次一樣。
