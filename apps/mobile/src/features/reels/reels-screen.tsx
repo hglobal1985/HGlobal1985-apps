@@ -1,7 +1,7 @@
 /**
  * 首頁＝短影音（杜杜龍 2026-12-21，照 IG Reels 的操作介面；規則見 docs/rules/reels-home.md）：
  * - 黑底、一次一支、佔滿整個畫面；手勢往上滑＝看下一支（整頁吸附）。可以一直滑下去，永遠滑不完：
- *   同一輪每一堂只出現一次，全部看過就開新的一輪（換一段不同的片段）。
+ *   同一輪每一堂只出現一次，全部看過就開新的一輪。同一支影片當天固定同一段，隔天再換（杜杜龍 2026-12-23）。
  * - 每支＝某堂課程影片中間隨機截一段（預設 50 秒（杜杜龍 2026-12-22 從 60 改 50），後台「首頁短影音設定」可改），播完從頭再播、無限重播，要自己滑才換下一支（超派、至尊都一樣）。
  * - 點畫面中間＝切換靜音（不是暫停，影片繼續播）。每次進來預設有聲音；瀏覽器不准時先靜音播＋「點一下開聲音」（見 soundBlocked）。
  * - 右側由上往下：靜音、讚、留言（上拉面板＝這門課的留言板，可以留言）、分享（＝邀請面板，連結打開同一支、同一段）、加到我的清單。
@@ -20,7 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from "react-native-svg";
-import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
+import { api, clipAt, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { ThumbIcon, countText } from "@/features/likes/like-pill";
 import { guestLiked, sendLike, useLikeWatch } from "@/features/likes/like-store";
@@ -97,7 +97,7 @@ function cuesOf(it: ReelItem): Promise<Cues> {
   let p = ccCache.get(k);
   if (!p) {
     if (it.lab && !it.lab.captions) return Promise.resolve({ size: 2, cues: [] });
-    p = api<Cues>("GET", it.lab?.captions ?? `/reels/captions?id=${encodeURIComponent(it.id)}&s=${it.clipStart}&e=${it.clipEnd}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
+    p = api<Cues>("GET", it.lab?.captions ?? `/reels/captions?id=${encodeURIComponent(it.id)}&at=${clipAt(it)}`).catch(() => (ccCache.delete(k), { size: 2, cues: [] }));
     ccCache.set(k, p);
   }
   return p;
@@ -134,13 +134,16 @@ export function ReelsScreen() {
   const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
   /** 分享連結指定的那一支（沒有＝空字串）。 */
-  const target = [params.reel, params.lesson, params.rp, params.c].map((v) => (typeof v === "string" ? v : "")).join("|").replace(/^\|+$/, "");
+  const link = [params.reel, params.lesson, params.rp, params.c].map((v) => (typeof v === "string" ? v : "")).join("|").replace(/^\|+$/, "");
+  const target = link && typeof params.at === "string" ? `${link}@${params.at}` : link; // 同一支、不同段也算另一個連結
   /** 這一頁被收掉過、又重新打開：放回剛才的清單和那一支（reel-memory.ts）。 */
   const [kept] = useState(() => (target ? null : keptReels(who)));
   const [list, setList] = useState<{ item: ReelItem; key: string }[]>(kept?.list ?? []);
   const [grid, setGrid] = useState(kept?.grid ?? { edm: 8, picks: 16, promo: 10 });
   const [loading, setLoading] = useState(!kept);
   const [error, setError] = useState<string | null>(null);
+  /** 打開的分享連結密碼不對（杜杜龍 2026-12-23）：先蓋住、不播放，按「看其他短影音」才開始。 */
+  const [badLink, setBadLink] = useState<{ text: string; wait: boolean } | null>(null);
   const [active, setActive] = useState(kept?.active ?? 0);
   /** 前後幾支可以開始預熱了（說明見下面「第一支開始播之前不預熱」）。 */
   const [firstUp, setFirstUp] = useState(false);
@@ -198,7 +201,7 @@ export function ReelsScreen() {
    * 杜杜龍 2026-12-22 再修正：預設離開一律暫停影片與聲音；只有在 設定 › 短影音播放 打開「離開後繼續播放聲音」才照上面的背景播。
    */
   const bgAudio = useReelBgAudio();
-  const hold = otherPlaying || (!live && (muted || !bgAudio));
+  const hold = otherPlaying || !!badLink || (!live && (muted || !bgAudio));
   /**
    * 離開很久再回來（杜杜龍 2026-12-22：離開 10 分鐘以上再回短影音會卡住不播、要重進一次；2026-12-23：回來要更快）：
    * - 只是在 App 裡逛別的頁面（網頁一直開著）：播放器還好好的，不論多久都**直接接著播**，不重建；
@@ -327,23 +330,27 @@ export function ReelsScreen() {
       try {
         let first: ReelItem | null = null;
         if (reset) {
+          setBadLink(null);
           cursor.current = null;
           round.current = 0;
           seenRound.current = new Set();
-          // 分享連結（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒（→ /?rp=課程網址/編號&at=秒，先換回教材）；
+          // 分享連結（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒（→ /?rp=課程網址/編號&at=秒-密碼，先換回教材）；
           // 舊的 /?reel=教材&at=秒、早上預覽版的 /reel/代碼（→ /?c=代碼）照常打得開。
           const w = want.current;
           let id = typeof w?.reel === "string" ? w.reel : typeof w?.lesson === "string" ? w.lesson : "";
           let at = w?.at ? String(w.at) : "";
           if (!id && typeof w?.rp === "string" && w.rp) id = await reelIdOfPath(w.rp);
           if (!id && typeof w?.c === "string" && w.c) {
-            const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(w.c)}`).catch(() => null);
+            const hit = await api<{ id: string; at: string }>("GET", `/reels/code/${encodeURIComponent(w.c)}`).catch(() => null);
             if (hit) {
               id = hit.id;
-              at = String(hit.at);
+              at = hit.at;
             }
           }
-          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
+          if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch((e: { code?: string; message: string }) => {
+            if (my === gen.current && e.code?.startsWith("reel_pass_")) setBadLink({ text: e.message, wait: e.code === "reel_pass_wait" });
+            return null;
+          });
         }
         // 秒開（杜杜龍 2026-12-22：關掉 App 再打開，瓢蟲要等約 3 秒）：上次還沒看的幾支先放上去馬上播，新的一批回來接在後面。
         const saved = reset && !want.current ? readSnap(who) : null;
@@ -369,7 +376,7 @@ export function ReelsScreen() {
         }
         if (r.cursor) cursor.current = r.cursor;
         else {
-          // 這一輪全部出現過：下一批開新的一輪（同一堂會再出現，但換一段不同的片段）。
+          // 這一輪全部出現過：下一批開新的一輪（同一堂會再出現；當天是同一段，隔天換）。
           cursor.current = null;
           round.current++;
           seenRound.current = new Set();
@@ -559,7 +566,7 @@ export function ReelsScreen() {
     router.push(it.href as never);
   };
 
-  // 分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒——用課程頁原本的網址和教材永久編號，不另外配代碼；秒數放在網址上。
+  // 分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒-密碼——用課程頁原本的網址和教材永久編號，不另外配代碼；秒數和三位數密碼放在網址上（密碼由伺服器給，杜杜龍 2026-12-23）。
   // 參數不可以用 t：首頁的 ?t= 是「加入主畫面」登入通行證（install-manifest.tsx 會把它拿掉、central.ts 會拿去兌換），所以用 at。
   const sharePaths = useRef(new Map<string, string>());
   const [sharePathOf, setSharePathOf] = useState("");
@@ -568,10 +575,10 @@ export function ReelsScreen() {
     const k = `${it.id}/${it.clipStart}`;
     let path = sharePaths.current.get(k);
     if (!path) {
-      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}&at=${it.clipStart}&sec=${Math.round(sec * 10) / 10}`).then((r) => r.path).catch(() => "");
+      path = await api<{ path: string }>("GET", `/reels/share-path?id=${encodeURIComponent(it.id)}&at=${clipAt(it)}&sec=${Math.round(sec * 10) / 10}`).then((r) => r.path).catch(() => "");
       if (path) sharePaths.current.set(k, path);
     }
-    setSharePathOf(path ? `${path}${path.includes("?") ? "&" : "?"}at=${it.clipStart}` : `/?reel=${encodeURIComponent(it.id)}&at=${it.clipStart}`);
+    setSharePathOf(path ? `${path}${path.includes("?") ? "&" : "?"}at=${clipAt(it)}` : `/?reel=${encodeURIComponent(it.id)}&at=${clipAt(it)}`);
     setShare(it);
   };
 
@@ -721,6 +728,22 @@ export function ReelsScreen() {
       ) : null}
       {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} reelSec={share.clipEnd - share.clipStart} onClose={() => setShare(null)} /> : null}
       {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
+      {badLink ? <BadLink {...badLink} onGo={() => setBadLink(null)} /> : null}
+    </View>
+  );
+}
+
+/** 分享連結的密碼不對（或猜錯太多次）：不播放那一支，說明原因＋「看其他短影音」（杜杜龍 2026-12-23）。 */
+function BadLink({ text, wait, onGo }: { text: string; wait: boolean; onGo: () => void }) {
+  return (
+    <View style={styles.badLink}>
+      <Ionicons name="link-outline" size={54} color={DIM} />
+      <Text style={styles.badLinkTitle}>{text}</Text>
+      <Text style={styles.badLinkSub}>{wait ? "這段時間可以先看其他影片。" : "請對方再分享一次，或直接看其他影片。"}</Text>
+      <Pressable accessibilityRole="button" onPress={onGo} style={({ pressed }) => [styles.badLinkBtn, { opacity: pressed ? 0.8 : 1 }]}>
+        <Ionicons name="play" size={20} color="#000000" />
+        <Text style={styles.badLinkBtnText}>看其他短影音</Text>
+      </Pressable>
     </View>
   );
 }
@@ -1452,6 +1475,11 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   emptyWrap: { flex: 1, justifyContent: "center", padding: 16 },
+  badLink: { ...StyleSheet.absoluteFill, zIndex: 30, alignItems: "center", justifyContent: "center", gap: 12, padding: 24, backgroundColor: "#000000" },
+  badLinkTitle: { color: WHITE, fontSize: 20, fontWeight: "700", textAlign: "center" },
+  badLinkSub: { color: DIM, fontSize: 16, textAlign: "center" },
+  badLinkBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, marginTop: 12, paddingHorizontal: 24, borderRadius: 999, backgroundColor: WHITE },
+  badLinkBtnText: { color: "#000000", fontSize: 18, fontWeight: "700" },
   flashWrap: {
     position: "absolute",
     left: 0,

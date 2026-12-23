@@ -46,6 +46,8 @@ export type ReelItem = {
   /** 這一次截取的片段（秒）：從 clipStart 播到 clipEnd，播完從頭重播。 */
   clipStart: number;
   clipEnd: number;
+  /** 這一段的三位數密碼（杜杜龍 2026-12-23）：分享網址、字幕、預覽圖都要帶（clipAt）。舊的秒開快取沒有這一欄。 */
+  pass?: string;
   /** 只有「影片來源測試」的短影音試播會帶（杜杜龍 2026-12-23）：muxUrl 是整支影片（不是剪好的一段）；captions＝字幕要去哪裡讀，null＝沒有字幕。 */
   lab?: { captions: string | null };
   /** 讚數＝會員的讚＋訪客的讚。 */
@@ -142,6 +144,13 @@ export function cleanReelsSettings(v: unknown): ReelsSettings {
 /** 前端送來的行為紀錄。 */
 export const REEL_EVENT_KINDS = ["impression", "dwell", "open", "view", "start"] as const;
 export type ReelEventKind = (typeof REEL_EVENT_KINDS)[number];
+
+/** 網址上的「秒數-密碼」（例 2083-k7f；杜杜龍 2026-12-23，伺服器在 core/reel-pass.ts 檢查）。 */
+export const clipAt = (it: { clipStart: number; pass?: string }): string => `${it.clipStart}${it.pass ? `-${it.pass}` : ""}`;
+export function parseClipAt(at: string | null | undefined): { start: number; pass: string | null } | null {
+  const m = /^(\d{1,6})(?:-([a-z0-9]{0,12}))?$/i.exec((at ?? "").trim());
+  return m ? { start: Number(m[1]), pass: m[2]?.toLowerCase() || null } : null;
+}
 
 /** 在 [lo, hi] 之間挑一段 len 秒的片段起點（r＝0～1 的亂數）；影片比片段短就從 lo 開始。 */
 export function clipRange(lo: number, hi: number | null, len: number, r: number): { start: number; end: number } {
