@@ -5,15 +5,15 @@ import { isFounder } from "../core/founder.ts";
 import { saveArtRight } from "../line-actions.ts";
 import { gated, gateText, loadGate } from "../core/content-gate.ts";
 import { homeworkTotal, loadHomeworkNotices, readHomeworkNotices } from "../homework-notices.ts";
-import { vapidPublicKey } from "../push.ts";
 import { type Duty, type Notice, type NoticeLogItem, type NoticeType, NOTICE_TYPES, isNoticeType, FEATURES, LIST_COVER_COLORS, UPGRADING_MSG, cleanDeviceRaw, describeDevice, deviceKey, MEMBER_DEVICES_MAX, type DeviceInfo, type MemberDevice } from "../contract.ts";
 import { checkTitle, copyList, createList, moveOwnerNumber, listStats, ownDetail, ownLists, ownedList, readItem, recordEvent, recordItemHit, setItem, refreshOwner, setNote, setSlug, viewPublic } from "../my-lists.ts";
 import { rememberPlatinumBadge } from "../core/locker-badge.ts";
 import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, lastSharerError, lookupMemberCard, lookupSharerRank, lookupSharerTitles, memberNumberOf, rankBadges, centerKey, centralProfileView, centralSetNumberUnknown, centralSuggest, centralWriteField, centralSetAmway, centralWriteMemberNumber, badgeSetView, centralSetBadgeSet, badgeArtOf, lookupLegalNames, restyleRank, viewerBadgeLookup, profileDoc, resolveCouple, couplePartner, forgetMember, profileGaps, rankOptions, rankValue, saveContactEmail, validEmail } from "../central.ts";
 import { loadPermRules } from "../core/perm.ts";
+import { setMonthly } from "../core/mail-prefs.ts";
 import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { watchOnOpen } from "../core/owner-watch.ts";
-import { busy, requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { busy, requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact, toggleSubscription } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -239,7 +239,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
     /^\/me\/notification-settings$/,
     async (ctx) => {
       const s = requireMember(ctx);
-      const body = await readJson<{ email?: unknown; notifyEmail?: unknown }>(ctx.req);
+      const body = await readJson<{ email?: unknown; notifyEmail?: unknown; monthly?: unknown }>(ctx.req);
       let email: string | null | undefined;
       if (body.email !== undefined) {
         if (body.email === null || body.email === "") email = null;
@@ -264,6 +264,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
           .bind(s.sub, body.notifyEmail ? 1 : 0)
           .run();
       }
+      if (typeof body.monthly === "boolean") await setMonthly(ctx.db, s.sub, body.monthly); // 每月學習報告信（core/monthly-report.ts）
       return contactSettings(ctx, s);
     },
   ],
@@ -441,10 +442,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const label = typeof body.center === "string" ? body.center.trim().slice(0, 60) : "";
       if (!label) fail(400, "invalid_center", "請指定中心");
       const key = centerKey(label);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "center", label });
     },
   ],
   [
@@ -467,10 +465,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const label = typeof body.series === "string" ? body.series.trim().slice(0, 60) : "";
       if (!label) fail(400, "invalid_series", "請指定系列");
       const key = seriesSubKey(label);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "series", name: label });
     },
   ],
   [
@@ -493,10 +488,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const id = typeof body.course === "string" ? body.course.trim().slice(0, 40) : "";
       if (!id || !(await ctx.db.prepare("SELECT 1 AS ok FROM courses WHERE id = ?").bind(id).first())) return fail(404, "not_found", "找不到這門課程");
       const key = courseSubKey(id);
-      const had = await ctx.db.prepare("SELECT 1 AS ok FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).first();
-      if (had) await ctx.db.prepare("DELETE FROM center_subscriptions WHERE member_sub = ? AND center_key = ?").bind(s.sub, key).run();
-      else await ctx.db.prepare("INSERT OR IGNORE INTO center_subscriptions (member_sub, center_key) VALUES (?, ?)").bind(s.sub, key).run();
-      return subscriptionState(ctx, key);
+      return toggleSubscription(ctx, s, key, { kind: "course", id });
     },
   ],
   [
@@ -635,7 +627,7 @@ export const myRoutes: [string, RegExp, Handler][] = [
       return results.map((x): Notice => {
         const type: NoticeType = isNoticeType(x.type) ? x.type : "system";
         const count = x.cnt || 1;
-        const title = count > 1 ? (type === "badge" ? `獲得 ${count} 枚學習徽章` : type === "course_update" ? `${x.title}（共 ${count} 次更新）` : x.title) : x.title;
+        const title = count > 1 ? (type === "badge" ? `獲得 ${count} 枚學習徽章` : type === "course_update" ? `${x.title}（共 ${count} 次更新）` : type === "sub_new" ? `${x.title}（${count} 位）` : x.title) : x.title;
         return { id: x.id, type, group: NOTICE_TYPES[type].group, title, body: x.body, link: x.link, read: !!x.read_at, createdAt: x.created_at, count };
       });
     },
@@ -1014,57 +1006,6 @@ export const myRoutes: [string, RegExp, Handler][] = [
       // 自訂關聯詞（公開，給搜尋用；杜杜龍 2026-11-25）。
       const { results } = await ctx.db.prepare("SELECT terms FROM search_synonyms ORDER BY id").all<{ terms: string }>();
       return { groups: results.map((r) => JSON.parse(r.terms) as string[]) };
-    },
-  ],
-  [
-    "GET",
-    /^\/push\/key$/,
-    // 手機推播：瀏覽器訂閱用的公鑰；沒設定金鑰時 publicKey 為 null（畫面顯示「尚未開放」）。
-    async (ctx) => ({ publicKey: vapidPublicKey(ctx.env) }),
-  ],
-  [
-    "POST",
-    /^\/push\/subscribe$/,
-    async (ctx) => {
-      const s = requireMember(ctx);
-      const body = await readJson<{ endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } }>(ctx.req);
-      const endpoint = typeof body.endpoint === "string" ? body.endpoint : "";
-      const p256dh = typeof body.keys?.p256dh === "string" ? body.keys.p256dh : "";
-      const auth = typeof body.keys?.auth === "string" ? body.keys.auth : "";
-      let ok = false;
-      try {
-        ok = new URL(endpoint).protocol === "https:" && endpoint.length < 1000 && /^[A-Za-z0-9_-]{80,100}$/.test(p256dh) && /^[A-Za-z0-9_-]{16,30}$/.test(auth);
-      } catch {
-        ok = false;
-      }
-      if (!ok) return fail(400, "invalid_subscription", "推播訂閱資料不正確，請重新開啟推播");
-      await ctx.db
-        .prepare("INSERT INTO push_subscriptions (endpoint, member_sub, p256dh, auth, role, roles, center_key, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET member_sub = excluded.member_sub, p256dh = excluded.p256dh, auth = excluded.auth, role = excluded.role, roles = excluded.roles, center_key = excluded.center_key, user_agent = excluded.user_agent, failures = 0")
-        .bind(endpoint, s.sub, p256dh, auth, s.role, s.roles.join(","), s.center?.key ?? null, (ctx.req.headers.get("user-agent") ?? "").slice(0, 200))
-        .run();
-      return { ok: true };
-    },
-  ],
-  [
-    "POST",
-    /^\/push\/unsubscribe$/,
-    async (ctx) => {
-      const s = requireMember(ctx);
-      const body = await readJson<{ endpoint?: unknown }>(ctx.req);
-      if (typeof body.endpoint === "string") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND member_sub = ?").bind(body.endpoint, s.sub).run();
-      return { ok: true };
-    },
-  ],
-  [
-    "POST",
-    /^\/push\/test$/,
-    async (ctx) => {
-      // 「傳一則測試通知給我」：建立一則站內通知，送出後會自動推播到自己所有已開啟的裝置。
-      const s = requireMember(ctx);
-      await notify(ctx.db, { sub: s.sub }, "system", "推播測試", "看到這則就代表手機推播已經開好了 🎉", "/notices").run();
-      // 回報這個帳號有幾支裝置開了推播（共用的推播設定卡會顯示「已送出到 N 支裝置」；0 支就提示重新開啟）。
-      const devices = (await ctx.db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE member_sub = ?").bind(s.sub).first<{ n: number }>())?.n ?? 0;
-      return { devices, ok: devices };
     },
   ],
   // 安麗會員消費者勾／取消「不知道編號」（串接指令 2026-12-15.1）：勾了改用系統自動編號，需要編號的功能照常使用。

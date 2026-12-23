@@ -58,7 +58,7 @@ function bind(p: VideoPlayer) {
     }),
     p.addListener("playToEnd", () => {
       endedFlag = true;
-      emit({ segmentEnded: true });
+      emit({ segmentEnded: true, loading: false }); // 播完就不是讀取中
     }),
   ];
 }

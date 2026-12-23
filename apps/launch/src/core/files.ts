@@ -14,6 +14,7 @@ import { assertCentralCenters, parseExtraSharers } from "./course-fields.ts";
 import { nameKey, sharerFaces } from "./sharers.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, isHash, releaseBlob, setBlobThumb, type BlobRow } from "./file-blobs.ts";
 import { isFileManager } from "./files-access.ts";
+import { announceSubscribed } from "./sub-notice.ts";
 import { manualTypeStmts, typeByOf } from "./item-type.ts";
 import { ITEM_COLS, type Access, type ItemRow, accessMany, addLockerLink, canSeeRow, lockerRow, cleanName, fmRow, lockerId, lockerThumbOf, rawUrl, toItem } from "./locker.ts";
 
@@ -866,9 +867,12 @@ export async function fileDetail(ctx: Ctx, it: ItemRow, manage: boolean): Promis
 
 /** 訂閱／取消訂閱品牌（按了就生效）。回傳現在的狀態與訂閱人數。 */
 export async function toggleBrandSub(ctx: Ctx, s: Session, brandId: string): Promise<{ subscribed: boolean; subs: number }> {
-  if (!(await allBrands(ctx.db)).some((b) => b.id === brandId)) fail(404, "not_found", "找不到這個品牌");
+  const brand = (await allBrands(ctx.db)).find((b) => b.id === brandId) ?? fail(404, "not_found", "找不到這個品牌");
   const had = await ctx.db.prepare("DELETE FROM brand_subs WHERE brand_id = ? AND member_sub = ?").bind(brandId, s.sub).run();
-  if (!had.meta?.changes) await ctx.db.prepare("INSERT OR IGNORE INTO brand_subs (brand_id, member_sub) VALUES (?, ?)").bind(brandId, s.sub).run();
+  if (!had.meta?.changes) {
+    await ctx.db.prepare("INSERT OR IGNORE INTO brand_subs (brand_id, member_sub) VALUES (?, ?)").bind(brandId, s.sub).run();
+    await announceSubscribed(ctx, s, { kind: "brand", id: brandId, name: brand.name });
+  }
   const n = (await ctx.db.prepare("SELECT COUNT(*) AS n FROM brand_subs WHERE brand_id = ?").bind(brandId).first<{ n: number }>())?.n ?? 0;
   return { subscribed: !had.meta?.changes, subs: n };
 }

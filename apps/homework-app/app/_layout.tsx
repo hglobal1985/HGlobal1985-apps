@@ -1,6 +1,6 @@
 import "@/lib/global-scale"; // 共用：全站字體、圖示、按鈕放大（平板、電腦、至尊模式）
 import "@/lib/install-app"; // 共用：「加入主畫面」要最早載入
-import { Stack, usePathname } from "expo-router";
+import { router, Stack, usePathname, type Href } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
@@ -15,6 +15,8 @@ import { installBottomGap } from "@/lib/bottom-gap";
 import { installErrorReporting } from "@/lib/error-report";
 import { BottomBar } from "@/ui/bottom-bar";
 import { installNoPageZoom } from "@/lib/no-page-zoom";
+import { listenPush } from "@/lib/push-messages";
+import { healPush } from "@/lib/web-push";
 import { installNoAutofill } from "@/lib/no-autofill";
 import { installStableScrollbar } from "@/lib/stable-scrollbar";
 import { installSound } from "@/lib/sound";
@@ -70,6 +72,18 @@ function Gate() {
   const theme = useFarmTheme();
   const insets = useSafeAreaInsets();
   const bleed = useIsFullBleed();
+  // 手機通知（與行動大學同一份共用模組，杜杜龍 2026-12-23）：登記壞掉自動修好；點通知由畫面自己換頁，不用整個重新載入。
+  const who = s.signedIn ? (s.me?.memberId ?? "") : "";
+  useEffect(() => {
+    if (!who) return;
+    const t = setTimeout(() => void healPush(who), 8_000);
+    const off = listenPush({ push: () => (s.invalidate(), false), open: (link) => (router.push(link as Href), true) });
+    return () => {
+      clearTimeout(t);
+      off();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [who]);
   if (s.gate === "paused") return <Message title="系統維護中" note="請稍後再回來，造成不便請見諒。" />;
   if (s.gate === "killed") return <Message title="這個 App 已停止服務" note="如有問題請聯絡你的助教。" />;
   if (s.gate === "update") return <Message title="請更新 App" note="目前的版本太舊了，請到 App Store 或 Google Play 更新後再使用。" />;

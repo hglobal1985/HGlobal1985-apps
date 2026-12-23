@@ -1,5 +1,5 @@
 /** 前後端共用的資料格式：畫面設定（課程排序、緞帶、分享、App 設定）（杜杜龍 2026-11-27 從 contract.ts 依功能拆出；contract.ts 會全部轉出，舊的 import 不用改）。 */
-import { DEFAULT_EMAIL_MODES, type EmailMode, type NoticeType } from "./notices.ts";
+import { DEFAULT_MAIL_MODES, DEFAULT_PUSH_MODES, type EmailMode, type NoticeType, type RingMode } from "./notices.ts";
 import { DEFAULT_TRANSCRIBE_TIERS, DEFAULT_YT_AUDIO, type YtAudioSettings } from "./transcribe.ts";
 
 // ---------- 畫面設定（課程排序與緞帶）----------
@@ -489,16 +489,22 @@ export type AppSettings = {
   payRemindDays: number;
   payRemindMax: number;
   /**
-   * 通知寄送設定（杜杜龍 2026-12-06 通知重新規劃第 3 階段，在「設定 > 通知寄送設定」調整）：
-   * emailModes＝每種通知的 Email 寄送方式（立即寄／每日摘要／不寄）；
-   * quietFrom～quietTo＝夜間勿擾（台灣時間整點；這段時間不推播，結束後同一人的多則合併成一則補推；兩個一樣＝不啟用）；
-   * digestHour＝每日摘要的時間（台灣時間 digestHour 點 30 分）；taskDigest＝每天這時候推播「今天有幾件待辦」給有待辦的人。
+   * 通知寄送設定（杜杜龍 2026-12-06；2026-12-23 全面優化，在「設定 > 通知寄送設定」調整）：
+   * pushModes＝每種通知手機怎麼響（馬上響／白天才響／不響）；mailModes＝每種通知的 Email 寄送方式（立即寄／每天一封／不寄）；
+   * quietFrom～quietTo＝「白天才響」的通知不響的時段；nightFrom～quietTo＝連「馬上響」的通知也不響的深夜；結束後同一人的多則合併成一則補送。
+   *   quietFrom 和 quietTo 一樣＝完全不限制時段。聊天訊息不受限制。
+   * digestHour＝「每天一封」與待辦提醒的時間（台灣時間 digestHour 點 30 分）；taskDigest＝有待辦放超過一天時提醒（同一件三天內只提醒一次）。
+   * mailModes 是新名字：舊的 emailModes（幾乎每種都寄）一律不採用，杜杜龍 2026-12-23 改成「只有重要的才寄」。
    */
-  emailModes: Record<NoticeType, EmailMode>;
+  pushModes: Record<NoticeType, RingMode>;
+  mailModes: Record<NoticeType, EmailMode>;
   quietFrom: number;
   quietTo: number;
+  nightFrom: number;
   digestHour: number;
   taskDigest: boolean;
+  /** 每月學習報告信（杜杜龍 2026-12-23）：每月 day 號 hour 點起，分批寄給每位會員。 */
+  monthlyReport: { on: boolean; day: number; hour: number };
 };
 export type ContentGate = { on: boolean; hosts: string[]; zones: string[]; series: string[]; centerArt: boolean };
 export const DEFAULT_CONTENT_GATE: ContentGate = { on: true, hosts: ["安麗公司"], zones: ["amway_brand", "amway_material"], series: ["寰宇文化", "美力之星"], centerArt: false };
@@ -556,11 +562,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   thumb: { enabled: false, widths: [320, 480, 640], height: 0, fit: "scale-down", gravity: "auto", format: "auto", quality: 70, qualityLevel: "", anim: true, metadata: "none", rotate: 0, flip: "", blur: 0, sharpen: 0, brightness: 1, contrast: 1, gamma: 1, saturation: 1, background: "", trim: 0, borderWidth: 0, borderColor: "#ffffff", quota: { monthly: 5000, edmPct: 90, albumPct: 70 } },
   payRemindDays: 1,
   payRemindMax: 7,
-  emailModes: DEFAULT_EMAIL_MODES,
+  pushModes: DEFAULT_PUSH_MODES,
+  mailModes: DEFAULT_MAIL_MODES,
   quietFrom: 22,
   quietTo: 8,
+  nightFrom: 22,
   digestHour: 8,
   taskDigest: true,
+  monthlyReport: { on: true, day: 1, hour: 10 },
 };
 export const STATS_ROLE_OPTIONS: { key: string; title: string }[] = [
   { key: "president", title: "會長" },

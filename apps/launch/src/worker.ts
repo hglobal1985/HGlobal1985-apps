@@ -20,8 +20,7 @@ import { lockerShareCard } from "./core/locker-code.ts";
 import { defaultShareMeta, resolveShareMeta, withShareMeta } from "./og.ts";
 import { guidePage, wantsGuide } from "./open-guide.ts";
 import { serveStatic, type StaticFiles } from "./site.ts";
-import { courseReminders, flushPushes } from "./push.ts";
-import { dailyDigest } from "./notice-delivery.ts";
+import { notifyTick, NOTIFY_CRON } from "./notify-tick.ts";
 import { setSharedKv } from "./ui-config.ts";
 import { currentPreview, handlePreview, previewCookieOn } from "./preview.ts";
 import { UPGRADING_MSG } from "./contract.ts";
@@ -122,8 +121,15 @@ export function createWorker(staticFiles: StaticFiles) {
       }
     },
     /** 排程（每 10 分鐘）：開課前一天提醒（台灣時間 20:00 後）、補推還沒推播的通知。 */
-    async scheduled(_event: unknown, env: Env, exec?: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
+    async scheduled(event: unknown, env: Env, exec?: { waitUntil(p: Promise<unknown>): void }): Promise<void> {
       setSharedKv(env.SHARED);
+      // 通知專用的每分鐘排程（杜杜龍 2026-12-23）：和下面那一長串整理工作完全分開。以前推播排在最後面，前面有一件做太久，通知就晚到或沒送。
+      if ((event as { cron?: string } | null)?.cron === NOTIFY_CRON) {
+        const tick = notifyTick(env);
+        if (exec) exec.waitUntil(tick);
+        else await tick;
+        return;
+      }
       const job = (async () => {
         await revokeLegacyDriveLink(env.DB).catch((e) => console.error("legacy drive cleanup", e instanceof Error ? e.message : "error")); // 舊的「杜杜龍雲端硬碟上傳」授權：撤銷並刪除（杜杜龍 2026-11-18 取消該功能）
         await backfillCourseUrls(env.DB).catch((e) => console.error("course urls", e instanceof Error ? e.message : "error")); // 舊羅馬拼音網址轉數字、補流水號（杜杜龍 2026-12-07）
@@ -135,7 +141,6 @@ export function createWorker(staticFiles: StaticFiles) {
         await import("./core/owner-watch.ts").then((m) => m.hourlyWatch(env)).catch((e) => console.error("owner watch", e instanceof Error ? e.message : "error")); // 主動提醒：重複影片、額度、異常，每小時檢查一次（杜杜龍 2026-12-23）
         if (env.CHAT) await Promise.all([import("./core/chat-broadcast.ts"), import("./core/chat-broadcast-env.ts")]).then(([m, e]) => m.tickBroadcasts(e.bcDeps(env))).catch((e) => console.error("chat broadcast tick", e instanceof Error ? e.message : "error")); // 秘書群發：佇列沒接著送的，排程補送一段（杜杜龍 2026-12-18）
         if (env.CHAT) await Promise.all([import("./core/chat-uplinks.ts"), import("./central-lookups.ts")]).then(([m, c]) => m.sweepUplines(env.CHAT!, env.DB, (subs) => c.lookupUplines(env.CENTRAL_SERVICE_SECRET, subs))).catch((e) => console.error("chat uplines sweep", e instanceof Error ? e.message : "error")); // 上手名字 → 聊天上線／下線（杜杜龍 2026-12-18）
-        await courseReminders(env).catch((e) => console.error("course reminders", e instanceof Error ? e.message : "error"));
         await import("./line.ts").then(async (m) => (await m.processLineInbox(env, env.DB, { budgetSec: 120 }), await m.holdLineInbox(env, env.DB, 60), await m.cleanLineInbox(env.DB, env))).catch((e) => console.error("line inbox", e instanceof Error ? e.message : "error")); // Line儲存櫃：LINE 傳來還沒存好的檔案（背景沒存完、LINE 還在轉檔）由排程補存；收件匣保留 30 天（杜杜龍 2026-12-11）
         await import("./routes/channel.ts").then((m) => m.notifyChannels(env.DB)).catch((e) => console.error("channel notify", e instanceof Error ? e.message : "error")); // 頻道訂閱：作者有新內容時站內通知訂閱者（杜杜龍 2026-12-17）
         await import("./core/files.ts").then(async (m) => (await m.notifyBrands(env.DB), await m.purgeExpiredTrash(env, env.DB), await import("./core/file-stats.ts").then(async (x) => (await x.trimStatDays(env.DB))))).catch((e) => console.error("files tick", e instanceof Error ? e.message : "error")); // 檔案總管：品牌訂閱通知、回收桶過期清除（杜杜龍 2026-12-19）
@@ -167,8 +172,6 @@ export function createWorker(staticFiles: StaticFiles) {
         await backfillYoutube(env).catch((e) => console.error("youtube backfill", e instanceof Error ? e.message : "error"));
         await syncAutoShorts(env.DB).catch((e) => console.error("auto shorts", e instanceof Error ? e.message : "error")); // 新匯入／補到片長的影片自動判斷短片（杜杜龍 2026-12-07，手動改過的不動）
         await indexSearchVectors(env).catch((e) => console.error("search vectors", e instanceof Error ? e.message : "error"));
-        await dailyDigest(env).catch((e) => console.error("daily digest", e instanceof Error ? e.message : "error")); // 每日待辦摘要＋每日摘要信（超級管理員在「通知寄送設定」調整，杜杜龍 2026-12-06）
-        await flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error")); // 夜間勿擾時段不推，結束後合併補推
         await pruneAuditLog(env.DB).catch((e) => console.error("audit prune", e instanceof Error ? e.message : "error")); // 稽核紀錄保存 3 個月；付費相關與留言永久保留（杜杜龍 2026-11-27）
         await runLaunchBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
         await pruneNotifications(env.DB).catch((e) => console.error("notice prune", e instanceof Error ? e.message : "error")); // 站內通知保存 90 天、「新的待辦」推播列 7 天（杜杜龍 2026-12-06 通知重新規劃）

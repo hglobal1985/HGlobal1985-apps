@@ -170,7 +170,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/quotes", title: "編輯學習金句", kind: "open", base: [], api: ["/admin/quotes*"] },
   { route: "admin/share-defaults", title: "分享預設值", kind: "open", base: [], api: [], config: ["share"] },
   { route: "admin/owner-watch", title: "主動提醒", kind: "locked", base: [], api: [], why: "提醒只發給超級管理員本人，內容包含額度與會員合併建議，固定只有超級管理員可以使用。" },
-  { route: "admin/notice-delivery", title: "通知寄送設定", kind: "open", base: [], api: [], config: ["app.emailModes", "app.quietFrom", "app.quietTo", "app.digestHour", "app.taskDigest"] },
+  { route: "admin/notice-delivery", title: "通知寄送設定", kind: "open", base: [], api: ["/admin/notice-health", "/admin/monthly-report*"], config: ["app.pushModes", "app.mailModes", "app.quietFrom", "app.quietTo", "app.nightFrom", "app.digestHour", "app.taskDigest", "app.monthlyReport"] },
   // 其他
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
   { route: "admin/assist-members", title: "我負責的會員", kind: "locked", base: [], api: [], why: "誰是協助窗口、負責哪些會員，是由會員中心的資料決定的，行動大學不另外分配。" },

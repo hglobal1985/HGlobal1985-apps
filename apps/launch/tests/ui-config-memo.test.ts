@@ -39,6 +39,6 @@ test("畫面設定：兩個請求同時讀，各自查各自的（不共用讀�
   assert.equal(reads() - start, 2, "同時進來的兩次都各自讀資料庫");
   // 回傳的是複本：改動不會弄髒快取
   const a = await loadConfig(db);
-  a.app.emailModes = { x: "now" } as never;
-  assert.notDeepEqual((await loadConfig(db)).app.emailModes, a.app.emailModes);
+  a.app.mailModes = { x: "now" } as never;
+  assert.notDeepEqual((await loadConfig(db)).app.mailModes, a.app.mailModes);
 });

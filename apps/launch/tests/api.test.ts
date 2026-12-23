@@ -18,7 +18,7 @@ function setup() {
     return { status: res.status, data: (await res.json()) as T };
   };
   const login = async (sub: string) => (await call<{ token: string }>("POST", "/auth/demo", { body: { sub } })).data.token;
-  return { call, login };
+  return { call, login, env };
 }
 
 test("未登入可看課程目錄，但不能領課", async () => {
@@ -141,10 +141,10 @@ test("播放與進度：付費課程需先開通；設定免費且符合資格�
 });
 
 test("通知已讀、登出、刪除 App 資料", async () => {
-  const { call, login } = setup();
+  const { call, login, env } = setup();
   const token = await login("demo-student");
   await call("POST", "/orders", { token, body: { courseIds: ["start"] } });
-  assert.equal((await call("POST", "/push/test", { token })).status, 200);
+  await env.DB.prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link) VALUES ('nx', 'demo-student', 'system', '測試', '', '/me')").run();
   const [n] = (await call<Notice[]>("GET", "/notifications", { token })).data;
   await call("POST", `/notifications/${n.id}/read`, { token });
   assert.equal((await call<Notice[]>("GET", "/notifications", { token })).data[0].read, true);

@@ -294,6 +294,8 @@ export type NotificationSettings = {
   email: string | null;
   /** 寄 Email 給我（總開關；每種通知怎麼寄由超級管理員在「通知寄送設定」統一設定，杜杜龍 2026-12-06 第 3 階段）。 */
   notifyEmail: boolean;
+  /** 每月學習報告信（一個月一封；杜杜龍 2026-12-23）。notifyEmail 關掉時這個也不寄。 */
+  monthly: boolean;
   /** 伺服器是否已啟用寄信（未啟用時畫面提示「Email 通知尚未開放」）。 */
   emailReady: boolean;
   source: "central" | "local";

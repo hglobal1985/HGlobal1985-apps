@@ -1,6 +1,6 @@
 import { readSharedUpload, SHARED_UPLOAD_KEYS, writeSharedUpload, type SharedKv } from "../../../packages/server-shared/src/upload-settings.ts";
 /** 超級管理員可調整的畫面設定：存在 ui_settings 一筆 JSON；讀取時和預設值合併，缺的欄位自動補上。 */
-import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_EMAIL_MODES, isEmailMode, DEFAULT_SHARE_SETTINGS, SHARE_TYPE_KEYS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig, cleanEmoji } from "./contract.ts";
+import { normalizeLockerMenuOrder, normalizeYtAudio, THUMB_WIDTH_CHOICES, type ThumbSettings, DEFAULT_APP_SETTINGS, DEFAULT_CONTENT_GATE, type ContentGate, ZONES, DEFAULT_MAIL_MODES, NOTICE_TYPES, isEmailMode, isRingMode, DEFAULT_SHARE_SETTINGS, SHARE_TYPE_KEYS, DEFAULT_UI_CONFIG, LOCKER_LEVEL_MAX, normalizeCenterTabs, type AppSettings, type NoticeType, type ShareSettings, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUPS, STATS_ROLE_OPTIONS, type RibbonColor, type SortGroup, type UiConfig, cleanEmoji } from "./contract.ts";
 import type { D1Database } from "./d1.ts";
 
 const KEY = "ui_config";
@@ -170,9 +170,14 @@ function normalizeListUnlocks(raw: unknown): { achievementId: string; extra: num
 
 /** 整理 APP 數值設定：數字夾在合理範圍（四捨五入成整數）、選項不合法退回預設、缺的欄位用預設補。 */
 /** 每種通知的 Email 寄送方式：沒設定或不認得的值用預設（NOTICE_TYPES 的 mail）。 */
-function normalizeEmailModes(raw: unknown): AppSettings["emailModes"] {
+function normalizeMailModes(raw: unknown): AppSettings["mailModes"] {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return Object.fromEntries(Object.entries(DEFAULT_EMAIL_MODES).map(([k, def]) => [k, isEmailMode(r[k]) ? r[k] : def])) as AppSettings["emailModes"];
+  return Object.fromEntries(Object.entries(DEFAULT_MAIL_MODES).map(([k, def]) => [k, isEmailMode(r[k]) ? r[k] : def])) as AppSettings["mailModes"];
+}
+/** 每種通知手機怎麼響：沒設定用預設；固定不響的種類（NOTICE_TYPES.push = false）不能改成會響。 */
+function normalizePushModes(raw: unknown): AppSettings["pushModes"] {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries((Object.keys(NOTICE_TYPES) as NoticeType[]).map((k) => [k, !NOTICE_TYPES[k].push ? "off" : isRingMode(r[k]) ? r[k] : NOTICE_TYPES[k].ring])) as AppSettings["pushModes"];
 }
 
 /** 非寰宇可用內容：字串清單去空白、去重複、最多 50 個；專區只收認得的。 */
@@ -241,11 +246,17 @@ export function normalizeApp(raw: unknown): AppSettings {
     thumb: normalizeThumb(r.thumb),
     payRemindDays: num(r.payRemindDays, d.payRemindDays, 0, 30),
     payRemindMax: num(r.payRemindMax, d.payRemindMax, 0, 60),
-    emailModes: normalizeEmailModes(r.emailModes),
+    pushModes: normalizePushModes(r.pushModes),
+    mailModes: normalizeMailModes(r.mailModes),
     quietFrom: num(r.quietFrom, d.quietFrom, 0, 23),
     quietTo: num(r.quietTo, d.quietTo, 0, 23),
+    nightFrom: num(r.nightFrom, d.nightFrom, 0, 23),
     digestHour: num(r.digestHour, d.digestHour, 5, 20),
     taskDigest: bool(r.taskDigest, d.taskDigest),
+    monthlyReport: (() => {
+      const m = (r.monthlyReport && typeof r.monthlyReport === "object" ? r.monthlyReport : {}) as Record<string, unknown>;
+      return { on: bool(m.on, d.monthlyReport.on), day: num(m.day, d.monthlyReport.day, 1, 28), hour: num(m.hour, d.monthlyReport.hour, 7, 20) };
+    })(),
   };
 }
 

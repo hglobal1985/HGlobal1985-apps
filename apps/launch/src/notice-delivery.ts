@@ -1,10 +1,9 @@
 /**
- * 通知寄送時間的安排（杜杜龍 2026-12-06 通知重新規劃第 3 階段；設定在「設定 > 通知寄送設定」，存在 AppSettings）：
- * 1. 夜間勿擾（quietFrom～quietTo，台灣時間）：這段時間不推播；結束後，同一個人夜裡累積兩則以上就合併成一則「夜間有 N 則新通知」補推，只有一則就照原樣補推。
- *    （Email 不受夜間勿擾影響：信不會吵人。）
- * 2. 每日待辦摘要（digestHour 點 30 分）：有待辦的人（窗口、會長、總部）收到一則推播「今天有 N 件待辦」（taskDigest 開啟時）；
- *    「新的待辦」設成每日摘要時，這則也放進每日摘要信。
- * 3. 每日摘要信（同一時間）：Email 寄送方式是「每日摘要」的通知，把昨天到今天早上還沒讀的合併成一封寄出（已讀的不寄）。
+ * 每天早上一次的提醒與摘要信（杜杜龍 2026-12-06；2026-12-23 改成「不重複打擾」；設定在「設定 > 通知寄送設定」，存在 AppSettings）：
+ * 1. 待辦提醒（digestHour 點 30 分）：新的報名一進來就已經通知過窗口，所以早上只提醒「放超過一天還沒處理」的，同一件三天內不再提醒；
+ *    沒有開手機通知的窗口收不到即時的那一次，所以隔天早上就會提醒他。
+ * 2. 每天一封的信（同一時間）：Email 寄送方式是「每天一封」的通知（預設只有待辦），把還沒讀的合併成一封寄出（已讀的不寄）。
+ * 手機什麼時候可以響在 core/ring.ts；推播送出在 push.ts；重要通知的信在 email.ts。
  */
 import type { AppSettings, NoticeType } from "./contract.ts";
 import { NOTICE_TYPES, isNoticeType } from "./contract.ts";
@@ -12,58 +11,13 @@ import { adminSubs } from "./core/base.ts";
 import { reviewerSubs } from "./core/orders.ts";
 import { lookupContactEmails } from "./central.ts";
 import type { D1Database, Env } from "./d1.ts";
-import { emailOn, esc, MAIL_FOOTER, mailerOf, SITE } from "./email.ts";
+import { emailOn, esc, logMail, mailButton, mailFrame, MAIL_FOOTER, mailerOf, sendMail, SITE } from "./email.ts";
 import { loadConfig } from "./ui-config.ts";
 
 const H = 3600_000;
 const TW = 8 * H;
-
-/** 夜間勿擾：now 是否在勿擾時段內；不在的話，最近一段已經結束的勿擾時段（UTC 毫秒）。from === to＝不啟用。 */
-export function quietWindow(now: number, from: number, to: number): { quiet: boolean; last: { start: number; end: number } | null } {
-  if (from === to) return { quiet: false, last: null };
-  const len = ((to - from + 24) % 24) * H;
-  const tw = now + TW;
-  const day0 = Math.floor(tw / 86_400_000) * 86_400_000;
-  for (let d = 0; d <= 2; d++) {
-    const start = day0 - d * 86_400_000 + from * H;
-    if (start > tw) continue;
-    if (tw < start + len) return { quiet: true, last: null };
-    return { quiet: false, last: { start: start - TW, end: start + len - TW } };
-  }
-  return { quiet: false, last: null };
-}
-
-/**
- * 推播前的夜間勿擾處理（push.ts 的 flushPushes 每次都會先問這裡）：
- * 回傳 null＝現在是勿擾時段、這次不推；否則回傳要找「還沒推播」通知的起點（平常是 30 分鐘內；勿擾結束後 4 小時內從勿擾開始時算）。
- * 勿擾結束後第一次執行時，同一人夜裡累積兩則以上的，標成已推播並改推一則合併的（type task：不進通知清單，原本的通知都還在）。
- */
-export async function pushWindow(db: D1Database, now = Date.now(), app?: AppSettings): Promise<number | null> {
-  const cfg = app ?? (await loadConfig(db)).app;
-  const q = quietWindow(now, cfg.quietFrom, cfg.quietTo);
-  if (q.quiet) return null;
-  const since = now - 30 * 60_000;
-  if (!q.last || now - q.last.end >= 4 * H) return since;
-  const from = new Date(q.last.start).toISOString();
-  const to = new Date(q.last.end).toISOString();
-  const { results } = await db
-    .prepare("SELECT recipient_sub AS sub, COUNT(*) AS n FROM notifications WHERE pushed = 0 AND recipient_sub IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY recipient_sub HAVING COUNT(*) >= 2 LIMIT 200")
-    .bind(from, to)
-    .all<{ sub: string; n: number }>();
-  for (const r of results) {
-    // 先標記（同時有兩個排程在跑也只合併一次）。
-    const claim = await db.prepare("UPDATE notifications SET pushed = 1 WHERE recipient_sub = ? AND pushed = 0 AND created_at >= ? AND created_at < ?").bind(r.sub, from, to).run();
-    const n = claim.meta?.changes ?? 0;
-    if (n < 1) continue;
-    const latest = await db.prepare("SELECT title FROM notifications WHERE recipient_sub = ? AND type <> 'task' AND created_at >= ? AND created_at < ? ORDER BY created_at DESC LIMIT 3").bind(r.sub, from, to).all<{ title: string }>();
-    const body = latest.results.map((x) => x.title).join("、") || "到「通知」查看";
-    await db
-      .prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link, pushed, emailed_at) VALUES (?, ?, 'task', ?, ?, '/notices', 0, ?)")
-      .bind(crypto.randomUUID(), r.sub, `夜間有 ${n} 則新通知`, body.slice(0, 600), new Date(now).toISOString())
-      .run();
-  }
-  return Math.min(since, q.last.start);
-}
+/** 同一批待辦隔幾天才再提醒一次。 */
+export const TASK_AGAIN_DAYS = 3;
 
 /** 台灣日期與今天的摘要時間（UTC 毫秒）。 */
 function digestMoment(now: number, hour: number): { day: string; at: number } {
@@ -71,64 +25,80 @@ function digestMoment(now: number, hour: number): { day: string; at: number } {
   return { day, at: Date.parse(`${day}T00:00:00Z`) + hour * H + 30 * 60_000 - TW };
 }
 
-type Counts = { orders: number; reported: number; comments: number; recipes: number };
-const total = (c: Counts) => c.orders + c.comments + c.recipes;
-const countsText = (c: Counts) =>
-  [c.orders ? `${c.orders} 筆報名待審核${c.reported ? `（${c.reported} 筆學員已回報繳費）` : ""}` : "", c.comments ? `${c.comments} 則留言被檢舉` : "", c.recipes ? `${c.recipes} 篇食譜待審核` : ""].filter(Boolean).join("、");
+type Item = { id: string; kind: "order" | "comment" | "recipe"; at: string };
+const countsText = (list: Item[]) => {
+  const n = (k: Item["kind"]) => list.filter((x) => x.kind === k).length;
+  return [n("order") ? `${n("order")} 筆報名待審核` : "", n("comment") ? `${n("comment")} 則留言被檢舉` : "", n("recipe") ? `${n("recipe")} 篇食譜待審核` : ""].filter(Boolean).join("、");
+};
 
 /**
- * 每日待辦摘要（一天一次）：算出每個人的待辦（報名審核依通知對象 reviewerSubs，不含自己的報名；總部另加被檢舉留言與待審食譜），
- * 有待辦的人各發一則 task「今天有 N 件待辦」（taskDigest＝推播；「新的待辦」設成每日摘要＝也放進摘要信）。回傳發了幾則。
+ * 待辦提醒（一天最多一次）：算出每個人的待辦（報名審核依通知對象 reviewerSubs，不含自己的報名；總部另加被檢舉留言與待審食譜），
+ * 放超過一天、而且三天內沒提醒過的才提醒。發一則 task（手機推播；「新的待辦」設成每天一封＝也寄信）。回傳發了幾則。
  */
 export async function taskDigest(db: D1Database, now: number, app: AppSettings, day: string, secret?: string): Promise<number> {
-  const mail = app.emailModes.task === "digest";
-  if (!app.taskDigest && !mail) return 0;
+  const mail = app.mailModes.task === "digest";
+  if (!app.taskDigest) return 0;
   const claim = await db.prepare("INSERT OR IGNORE INTO daily_jobs (name, day) VALUES ('task_digest', ?)").bind(day).run();
   if ((claim.meta?.changes ?? 0) === 0) return 0;
   const { results: orders } = await db
     .prepare(
-      `SELECT o.member_sub, o.center_key, o.hglobal,
+      `SELECT o.id, o.created_at, o.member_sub, o.center_key, o.hglobal,
               (SELECT c.review_group_id FROM order_items i JOIN courses c ON c.id = i.course_id WHERE i.order_id = o.id LIMIT 1) AS group_id,
-              (SELECT i.course_id FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS course_id,
-              EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = o.id) AS reported
+              (SELECT i.course_id FROM order_items i WHERE i.order_id = o.id LIMIT 1) AS course_id
          FROM orders o WHERE o.status = 'pending' LIMIT 2000`,
     )
-    .all<{ member_sub: string; center_key: string | null; hglobal: number; group_id: string | null; course_id: string | null; reported: number }>();
-  const per = new Map<string, Counts>();
-  const of = (sub: string) => per.get(sub) ?? (per.set(sub, { orders: 0, reported: 0, comments: 0, recipes: 0 }), per.get(sub)!);
+    .all<{ id: string; created_at: string; member_sub: string; center_key: string | null; hglobal: number; group_id: string | null; course_id: string | null }>();
+  const per = new Map<string, Item[]>();
+  const add = (sub: string, x: Item) => void per.set(sub, [...(per.get(sub) ?? []), x]);
   const memo = new Map<string, Promise<string[]>>();
-  for (const o of orders) {
-    for (const sub of await reviewerSubs(db, { centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id, memberSub: o.member_sub }, memo, secret)) {
-      if (sub === o.member_sub) continue;
-      const c = of(sub);
-      c.orders++;
-      if (o.reported) c.reported++;
-    }
-  }
-  const [comments, recipes] = await Promise.all([
-    db.prepare("SELECT COUNT(DISTINCT comment_id) AS n FROM comment_reports").first<{ n: number }>().then((r) => r?.n ?? 0),
-    db.prepare("SELECT COUNT(*) AS n FROM recipes WHERE status = 'pending'").first<{ n: number }>().then((r) => r?.n ?? 0),
+  for (const o of orders)
+    for (const sub of await reviewerSubs(db, { centerKey: o.center_key, hglobal: o.hglobal === 1, groupId: o.group_id, courseId: o.course_id, memberSub: o.member_sub }, memo, secret))
+      if (sub !== o.member_sub) add(sub, { id: `o:${o.id}`, kind: "order", at: o.created_at });
+  const [comments, recipes, admins] = await Promise.all([
+    db.prepare("SELECT comment_id AS id, MIN(created_at) AS at FROM comment_reports GROUP BY comment_id LIMIT 200").all<{ id: string; at: string }>(),
+    db.prepare("SELECT id, created_at AS at FROM recipes WHERE status = 'pending' LIMIT 200").all<{ id: string; at: string }>(),
+    adminSubs(db),
   ]);
-  if (comments || recipes) for (const sub of await adminSubs(db)) Object.assign(of(sub), { comments, recipes });
-  const stamp = new Date(now).toISOString();
-  const rows = [...per].filter(([, c]) => total(c) > 0);
-  const stmt = db.prepare("INSERT INTO notifications (id, recipient_sub, type, group_key, title, body, link, pushed, emailed_at, created_at) VALUES (?, ?, 'task', ?, ?, ?, '/notices', ?, ?, ?)");
-  for (let i = 0; i < rows.length; i += 50) {
-    await db.batch(rows.slice(i, i + 50).map(([sub, c]) => stmt.bind(crypto.randomUUID(), sub, `task-digest:${day}`, `今天有 ${total(c)} 件待辦`, countsText(c), app.taskDigest ? 0 : 1, mail ? null : stamp, stamp)));
+  for (const sub of admins) {
+    for (const x of comments.results) add(sub, { id: `c:${x.id}`, kind: "comment", at: x.at });
+    for (const x of recipes.results) add(sub, { id: `r:${x.id}`, kind: "recipe", at: x.at });
   }
-  return rows.length;
+  if (!per.size) return 0;
+  const people = JSON.stringify([...per.keys()]);
+  const [last, phones] = await Promise.all([
+    db.prepare("SELECT member_sub, items, at FROM task_remind WHERE member_sub IN (SELECT value FROM json_each(?))").bind(people).all<{ member_sub: string; items: string; at: string }>(),
+    db.prepare("SELECT DISTINCT member_sub AS s FROM push_subscriptions WHERE failures < 3 AND member_sub IN (SELECT value FROM json_each(?))").bind(people).all<{ s: string }>(),
+  ]);
+  const had = new Map(last.results.map((r) => [r.member_sub, r]));
+  const phone = new Set(phones.results.map((r) => r.s));
+  const stamp = new Date(now).toISOString();
+  const send: { sub: string; list: Item[] }[] = [];
+  for (const [sub, all] of per) {
+    // 有開手機通知的人，進來當下就響過了：放超過一天才算「該提醒」。沒開的人是第一次知道，隔天早上就提醒。
+    const due = all.filter((x) => !phone.has(sub) || Date.parse(x.at) < now - 24 * H);
+    if (!due.length) continue;
+    const prev = had.get(sub);
+    const known = new Set<string>(prev ? (JSON.parse(prev.items) as string[]) : []);
+    const again = !prev || Date.parse(prev.at) < now - TASK_AGAIN_DAYS * 24 * H + H;
+    if (again || due.some((x) => !known.has(x.id))) send.push({ sub, list: due });
+  }
+  const row = db.prepare("INSERT INTO notifications (id, recipient_sub, type, group_key, title, body, link, pushed, emailed_at, created_at) VALUES (?, ?, 'task', ?, ?, ?, '/notices', 0, ?, ?)");
+  const mark = db.prepare("INSERT INTO task_remind (member_sub, items, at) VALUES (?1, ?2, ?3) ON CONFLICT(member_sub) DO UPDATE SET items = excluded.items, at = excluded.at");
+  for (let i = 0; i < send.length; i += 25)
+    await db.batch(send.slice(i, i + 25).flatMap(({ sub, list }) => [row.bind(crypto.randomUUID(), sub, `task-digest:${day}`, `有 ${list.length} 件待辦等你處理`, countsText(list), mail ? null : stamp, stamp), mark.bind(sub, JSON.stringify(list.map((x) => x.id)), stamp)]));
+  return send.length;
 }
 
 type DigestRow = { id: string; recipient_sub: string; type: string; group_key: string | null; title: string; body: string; link: string; cnt: number };
 
 /**
- * 每日摘要信：寄送方式是「每日摘要」的通知，摘要時間以前 36 小時內建立、還沒讀、還沒寄的，每人合併成一封（今天的待辦摘要也算）。
- * 每次排程最多處理 25 人，沒寄完的下一次排程（10 分鐘後）接著寄。已讀的不寄；個別的「新的待辦」不逐則列出（由待辦摘要代替）。
+ * 每天一封的信：寄送方式是「每天一封」的通知，摘要時間以前 36 小時內建立、還沒讀、還沒寄的，每人合併成一封（今天的待辦提醒也算）。
+ * 每次排程最多處理 25 人，沒寄完的下一次排程（10 分鐘後）接著寄。已讀的不寄；個別的「新的待辦」不逐則列出（由待辦提醒代替）。
  */
 export async function digestEmails(env: Env, now: number, app: AppSettings, day: string, at: number): Promise<number> {
   const m = mailerOf(env);
   if (!m || !env.CENTRAL_SERVICE_SECRET) return 0;
-  const types = (Object.keys(app.emailModes) as NoticeType[]).filter((k) => app.emailModes[k] === "digest");
+  const types = (Object.keys(app.mailModes) as NoticeType[]).filter((k) => app.mailModes[k] === "digest");
   if (!types.length) return 0;
   const db = env.DB;
   const since = new Date(at - 36 * H).toISOString();
@@ -168,36 +138,32 @@ export async function digestEmails(env: Env, now: number, app: AppSettings, day:
   for (const x of go) {
     const to = (pay(x) ? payTo : courseTo).get(x.sub);
     if (!to) continue;
-    const mail = digestMail(x.summary, x.items);
-    try {
-      await m.mailer.send({ from: { email: m.from, name: "寰宇行動大學" }, to, subject: mail.subject, text: mail.text, html: mail.html });
-      sent++;
-    } catch (e) {
-      console.error("digest email failed", e instanceof Error ? e.message : "error");
-    }
+    const r = await sendMail(env, to, digestMail(x.summary, x.items));
+    await logMail(db, x.sub, x.items.length ? "digest" : "task", r, x.items.length || 1, now);
+    if (r === "ok") sent++;
   }
   return sent;
 }
 
-/** 每日摘要信的內容（純文字＋HTML）。 */
+/** 每天一封的內容（純文字＋HTML）。 */
 export function digestMail(summary: { title: string; body: string } | null, items: { title: string; body: string; link: string; cnt: number }[]): { subject: string; text: string; html: string } {
   const url = (l: string) => `${SITE}${l.startsWith("/") ? l : `/${l}`}`;
-  const head = [summary?.title.replace(/^今天有 /, "") ?? "", items.length ? `${items.length} 則新通知` : ""].filter(Boolean).join("、");
-  const subject = `每日摘要：${head}`;
+  const subject = [summary?.title ?? "", items.length ? `${items.length} 則新通知` : ""].filter(Boolean).join("、");
   const lines = items.map((n) => `・${n.title}${n.cnt > 1 ? `（${n.cnt} 次）` : ""}${n.body ? `\n  ${n.body.slice(0, 120)}` : ""}\n  ${url(n.link)}`);
-  const text = [summary ? `【${summary.title}】\n${summary.body}\n打開待辦：${url("/notices")}` : "", items.length ? `【新通知】\n${lines.join("\n")}` : "", `查看全部通知：${url("/notices")}`, `——\n${MAIL_FOOTER}`].filter(Boolean).join("\n\n");
+  const text = [summary ? `【${summary.title}】\n${summary.body}\n打開待辦：${url("/notices")}` : "", items.length ? `【新通知】\n${lines.join("\n")}` : "", `——\n${MAIL_FOOTER}`].filter(Boolean).join("\n\n");
+  const box = 'style="background:#ffffff;border:1px solid #e3e0d5;border-radius:14px;padding:18px;margin:0 0 14px"';
   const li = items
-    .map((n) => `<li style="margin:0 0 10px"><a href="${esc(url(n.link))}" style="font-weight:600;color:#14532d">${esc(n.title)}</a>${n.cnt > 1 ? `<span style="color:#888">（${n.cnt} 次）</span>` : ""}${n.body ? `<br><span style="color:#555">${esc(n.body.slice(0, 120))}</span>` : ""}</li>`)
+    .map((n) => `<div style="padding:10px 0;border-top:1px solid #eeebe0"><a href="${esc(url(n.link))}" style="font-size:17px;font-weight:700;color:#0c603c;text-decoration:none">${esc(n.title)}</a>${n.cnt > 1 ? `<span style="color:#7a7f78">（${n.cnt} 次）</span>` : ""}${n.body ? `<div style="font-size:15px;line-height:1.6;color:#55605a;margin-top:2px">${esc(n.body.slice(0, 120))}</div>` : ""}</div>`)
     .join("");
-  const html = `<div style="font-family:sans-serif;line-height:1.6;max-width:560px">
-<h3 style="margin:0 0 12px">每日摘要</h3>
-${summary ? `<div style="background:#eef6f0;border-radius:10px;padding:12px 14px;margin:0 0 16px"><b>${esc(summary.title)}</b><br>${esc(summary.body)}<br><a href="${esc(url("/notices"))}">打開待辦</a></div>` : ""}
-${items.length ? `<h4 style="margin:0 0 8px">新通知（${items.length}）</h4><ul style="padding-left:18px;margin:0 0 16px">${li}</ul>` : ""}
-<p><a href="${esc(url("/notices"))}">查看全部通知</a></p><hr><p style="color:#888;font-size:12px">${esc(MAIL_FOOTER)}</p></div>`;
+  const html = mailFrame(
+    `${summary ? `<div ${box}><div style="font-size:19px;font-weight:700">${esc(summary.title)}</div><div style="font-size:16px;color:#3b463f;margin:8px 0 16px">${esc(summary.body)}</div>${mailButton("打開待辦", url("/notices"))}</div>` : ""}
+${items.length ? `<div ${box}><div style="font-size:19px;font-weight:700;margin-bottom:10px">新通知</div>${li}</div>` : ""}`,
+    `<p style="margin:0">${esc(MAIL_FOOTER)}</p>`,
+  );
   return { subject, text, html };
 }
 
-/** 排程（每 10 分鐘）：到了每日摘要時間（台灣時間 digestHour:30～21:00）就做待辦摘要（一天一次）與每日摘要信（分批寄完）。 */
+/** 排程（每分鐘）：到了時間（台灣時間 digestHour:30～21:00）就做待辦提醒（一天一次）與每天一封的信（分批寄完）。 */
 export async function dailyDigest(env: Env, now = Date.now()): Promise<{ tasks: number; mailed: number }> {
   const app = (await loadConfig(env.DB)).app;
   const { day, at } = digestMoment(now, app.digestHour);

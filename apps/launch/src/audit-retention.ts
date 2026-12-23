@@ -36,5 +36,9 @@ export async function pruneNotifications(db: D1Database, now = new Date()): Prom
     .run();
   // 每日排程佔位（每日待辦摘要，杜杜龍 2026-12-06 第 3 階段）只留 30 天。
   await db.prepare("DELETE FROM daily_jobs WHERE day < ?").bind(new Date(now.getTime() - 30 * 86400_000).toISOString().slice(0, 10)).run();
+  // 手機通知送達紀錄 14 天、寄信紀錄 60 天（2026-12-23）。
+  const days = (n: number) => new Date(now.getTime() - n * 86400_000).toISOString();
+  await db.prepare("DELETE FROM push_log WHERE id IN (SELECT id FROM push_log WHERE at < ? LIMIT 5000)").bind(days(14)).run();
+  await db.prepare("DELETE FROM mail_log WHERE id IN (SELECT id FROM mail_log WHERE at < ? LIMIT 5000)").bind(days(60)).run();
   return r.meta?.changes ?? 0;
 }

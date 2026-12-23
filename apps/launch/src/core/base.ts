@@ -360,6 +360,16 @@ export function notifyMerged(db: D1Database, sub: string, type: NoticeType, grou
   ];
 }
 
+/** 只通知一次：同一個人、同一個 groupKey 已經有過一則（通知保存 90 天）就什麼都不做。跑完看 meta.changes 就知道這次有沒有發。 */
+export function notifyOnce(db: D1Database, sub: string, type: NoticeType, groupKey: string, title: string, body: string, link: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO notifications (id, recipient_sub, type, group_key, title, body, link, pushed)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE NOT EXISTS (SELECT 1 FROM notifications WHERE recipient_sub = ?2 AND group_key = ?4)`,
+    )
+    .bind(crypto.randomUUID(), sub, type, groupKey, title.slice(0, 200), body.slice(0, 600), link, NOTICE_TYPES[type].push ? 0 : 1);
+}
+
 /** 總部（超級管理員、秘書）：登入時記在 member_contacts.is_admin。 */
 export async function adminSubs(db: D1Database): Promise<string[]> {
   return (await db.prepare("SELECT member_sub FROM member_contacts WHERE is_admin = 1").all<{ member_sub: string }>()).results.map((r) => r.member_sub);
@@ -394,13 +404,20 @@ export async function logNoticeSend(db: D1Database, actor: { sub: string; name?:
 
 /**
  * 中央的獎銜／中心申請有結果時，通知申請人（站內通知＋手機推播；杜杜龍 2026-11-19 回報申請人沒收到通知）。
- * 中央自己的「已通知會員」只在會員中心，不會到行動大學，所以行動大學要自己發。兩個來源（審核回應、webhook）可能重複，2 分鐘內同一人只發一則。
+ * 中央自己的「已通知會員」只在會員中心，不會到行動大學，所以行動大學要自己發。兩個來源（審核回應、webhook）可能重複。
+ * 同一個人 12 小時內只留一則（杜杜龍 2026-12-23：獎銜、中心、系統分開核准時一連收到好幾則、好幾封信）：後到的併進同一則，把項目接在後面，手機不再響一次、信也不再寄一次。
  */
 export async function notifyReviewResult(db: D1Database, sub: string, what: string): Promise<void> {
-  const title = `你的${what}申請有結果了`;
-  const dup = await db.prepare("SELECT 1 AS x FROM notifications WHERE recipient_sub = ? AND type = 'apply' AND created_at > ?").bind(sub, new Date(Date.now() - 120_000).toISOString()).first();
-  if (dup) return;
-  await notify(db, { sub }, "apply", title, "到「設定」頁看最新的獎銜與中心資料", "/settings").run();
+  const title = (w: string) => `你的${w}申請有結果了`;
+  const cut = new Date(Date.now() - 12 * 3600_000).toISOString();
+  const old = await db.prepare("SELECT id, title FROM notifications WHERE recipient_sub = ? AND group_key = 'review-result' AND created_at > ? ORDER BY created_at DESC LIMIT 1").bind(sub, cut).first<{ id: string; title: string }>();
+  if (!old) {
+    await db.batch(notifyMerged(db, sub, "apply", "review-result", 12 * 60, title(what), "到「設定」頁看最新的獎銜與中心資料", "/settings"));
+    return;
+  }
+  const had = (/^你的(.+)申請有結果了$/.exec(old.title)?.[1] ?? "").split("、").filter(Boolean);
+  const all = [...new Set([...had, ...what.split("、")])];
+  if (all.length > had.length) await db.prepare("UPDATE notifications SET title = ? WHERE id = ?").bind(title(all.join("、")), old.id).run();
 }
 /** 申請內容轉成文字（中央的值可能是字串或 {option, custom_text}）。 */
 export const reviewText = (v: unknown): string => (v == null || v === "" ? "" : typeof v === "string" ? v : typeof v === "object" && "option" in (v as object) ? String((v as { option: unknown }).option ?? "") : String(v)).slice(0, 80);
@@ -540,6 +557,8 @@ export async function purgeMember(db: D1Database, sub: string, actor: string, ac
     db.prepare("DELETE FROM notice_log WHERE actor_sub = ?").bind(sub),
     db.prepare("DELETE FROM member_achievements WHERE member_sub = ?").bind(sub),
     db.prepare("DELETE FROM member_contacts WHERE member_sub = ?").bind(sub),
+    // 通知送達、寄信、每月報告的紀錄與偏好（2026-12-23）
+    ...["push_log", "mail_log", "task_remind", "mail_prefs", "monthly_reports"].map((t) => db.prepare(`DELETE FROM ${t} WHERE member_sub = ?`).bind(sub)),
     // 審核紀錄（中央串接指令 2026-11-22.4 三、16）：待審的直接刪；已處理的只清掉姓名與申請內容快照，整筆紀錄（結果、時間、審核者）保留。
     db.prepare("DELETE FROM review_log WHERE applicant_sub = ? AND status = 'pending'").bind(sub),
     db.prepare("UPDATE review_log SET applicant_name = '', from_text = '', to_text = '', final_text = '' WHERE applicant_sub = ?").bind(sub),

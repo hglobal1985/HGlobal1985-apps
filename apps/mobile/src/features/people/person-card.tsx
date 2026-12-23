@@ -1,5 +1,5 @@
 import { afterSheetClose } from "@/lib/sheet-back";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -241,6 +241,13 @@ export function ChannelBlock({ sub, onLeave }: { sub: string | null | undefined;
   const ch = useChannel(id);
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
+  // 聊天通知「你的頻道有新的訂閱者」點過來（網址帶 subs=1）：直接打開訂閱者名單（杜杜龍 2026-12-23）。先把 subs 從網址拿掉再開，返回或重新整理不會又跳出來。
+  const { subs: wantSubs } = useLocalSearchParams<{ subs?: string }>();
+  useEffect(() => {
+    if (wantSubs !== "1" || !id) return;
+    router.setParams({ subs: undefined } as never);
+    setTimeout(() => setOpen(true), 80); // 不可以在清除函式取消：上一行會馬上讓這個 effect 重跑
+  }, [wantSubs, id]);
   const faces = ch.st?.faces ?? [];
   const F = 30;
   const { width: winW } = useWindowDimensions();

@@ -7,6 +7,7 @@ import { useFeature } from "@/lib/app-mode";
 import { setMusicOn, setSfxOn, useMusicOn, useSfxOn } from "@/lib/sound";
 import { useData, useSession } from "@/state/session";
 import { PushCard } from "@/features/push-card";
+import { detachPush } from "@/lib/web-push";
 import { Tour } from "@/farm/tour";
 import { LevelCard } from "@/features/level-card";
 import { useState } from "react";
@@ -121,6 +122,7 @@ export default function MePage() {
             onPress={async () => {
               if (!(await confirmSheet("登出所有 App？", "這支裝置上所有寰宇 App 都會一起登出。", "登出"))) return;
               if (!webLoginAvailable()) return devSignOut();
+              await detachPush(); // 這支裝置不再收這位會員的通知
               await signOutAll();
             }}
           />

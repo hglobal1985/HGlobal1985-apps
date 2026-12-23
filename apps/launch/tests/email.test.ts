@@ -4,6 +4,7 @@ import { handleApi } from "../src/api.ts";
 import { setCentralFetch } from "../src/central.ts";
 import type { NotificationSettings, Order } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
+import { flushEmails } from "../src/email.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 type Sent = { to: string; subject: string; text: string; from: { email: string } };
@@ -53,27 +54,34 @@ test("通知設定：驗證格式、可關閉 Email、刪除資料時一併刪�
   assert.equal((await call<NotificationSettings>("GET", "/me/notification-settings", { token: t2 })).data.email, null);
 });
 
-test("Email 通知：依設定寄給學員與總部，關閉者不寄；沒綁定寄信時不寄", async () => {
-  const { call, login, sent } = setup();
+/** 等 10 分鐘還沒看才寄；一小時最多一封：每次把時間往後推，模擬每分鐘的排程。 */
+const later = (env: Env, hours: number) => flushEmails(env, Date.now() + hours * 3600_000 + 11 * 60_000);
+
+test("Email 通知：審核結果寄給學員；新的待辦不寄信；關閉者不寄", async () => {
+  const { call, login, sent, env } = setup();
   const lookups: string[][] = [];
   fakeCentral(new Map([["demo-admin", "hq@example.com"], ["demo-student", "stu@example.com"], ["demo-outsider", "out@example.com"]]), lookups);
   const [admin, student] = await Promise.all(["demo-admin", "demo-student"].map(login));
   void student;
-  // 非寰宇學員報名付費課 → 通知總部（角色型通知）
   const outsider = await login("demo-outsider");
   await Promise.all([admin, outsider].map((t) => call("GET", "/me", { token: t })));
   const [o] = (await call<Order[]>("POST", "/orders", { token: outsider, body: { courseIds: ["share"] } })).data;
   assert.ok(o, "已建立報名");
-  assert.ok(sent.some((m) => m.to === "hq@example.com" && /待審核/.test(m.subject)), "總部收到信");
-  assert.ok(sent.every((m) => m.from.email === "noreply@mail.example.test"));
+  assert.equal(sent.length, 0, "請求當下不寄信");
+  await later(env, 0);
+  assert.equal(sent.filter((m) => m.to === "hq@example.com").length, 0, "新的待辦不立即寄（早上提醒）");
   // 審核通過 → 通知學員本人
-  const before = sent.length;
   await call("POST", `/admin/orders/${o.id}/review`, { token: admin, body: { action: "paid", paidTwd: 0, payMethod: "cash" } });
-  assert.ok(sent.slice(before).some((m) => m.to === "out@example.com" && /課程已開通/.test(m.subject)));
+  await later(env, 2);
+  const got = sent.filter((m) => m.to === "out@example.com");
+  assert.ok(got.some((m) => /課程已開通/.test(m.subject) || /課程已開通/.test(m.text)));
+  assert.ok(sent.every((m) => m.from.email === "noreply@mail.example.test"));
   // 關閉 Email → 不再寄
   await call("PUT", "/me/notification-settings", { token: outsider, body: { notifyEmail: false } });
   const n = sent.length;
-  await call("POST", `/orders/${o.id}/events`, { token: admin, body: { note: "測試備註" } });
+  await env.DB.prepare("UPDATE notifications SET emailed_at = NULL").run();
+  await later(env, 5);
+  assert.equal(sent.filter((m) => m.to === "out@example.com").length, got.length);
   assert.equal(sent.length, n);
 });
 
@@ -86,20 +94,28 @@ test("沒有寄信綁定：API 照常運作、不寄信", async () => {
 });
 
 test("信箱不保存：寄信時才向中央查；沒有服務金鑰或中央查不到就不寄", async () => {
-  const { call, login, sent, env } = setup();
+  const { sent, env } = setup();
   const lookups: string[][] = [];
-  fakeCentral(new Map([["demo-admin", "hq@example.com"]]), lookups);
-  const admin = await login("demo-admin");
-  const outsider = await login("demo-outsider");
-  await Promise.all([admin, outsider].map((t) => call("GET", "/me", { token: t })));
-  await call("POST", "/orders", { token: outsider, body: { courseIds: ["share"] } });
-  assert.ok(sent.some((m) => m.to === "hq@example.com"), "透過中央查到總部信箱後寄出");
+  fakeCentral(new Map([["m1", "one@example.com"]]), lookups);
+  const add = (sub: string) => env.DB.prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link) VALUES (?, ?, 'order', '課程已開通', '', '/orders/1')").bind(crypto.randomUUID(), sub).run();
+  await add("m1");
+  await add("m2");
+  await later(env, 0);
+  assert.deepEqual(sent.map((m) => m.to), ["one@example.com"], "透過中央查到信箱後寄出；查不到的不寄");
   assert.ok(lookups.length > 0);
   const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM member_contacts WHERE email IS NOT NULL").first<{ n: number }>();
   assert.equal(rows?.n, 0, "資料庫沒有任何信箱副本");
-  // 中央金鑰錯誤 → 不寄
-  const n = sent.length;
-  env.CENTRAL_SERVICE_SECRET = "wrong";
-  await call("POST", `/orders/x/events`, { token: admin, body: { note: "x" } });
-  assert.equal(sent.length, n);
+  // 會員中心暫時沒有回答 → 不寄，也不算寄過；恢復後補寄
+  await add("m1");
+  setCentralFetch(async () => new Response("busy", { status: 503 }));
+  await later(env, 3);
+  assert.equal(sent.length, 1);
+  fakeCentral(new Map([["m1", "one@example.com"]]), lookups);
+  await flushEmails(env, Date.now() + 4 * 3600_000);
+  assert.equal(sent.length, 2, "恢復後補寄");
+  // 沒有服務金鑰 → 完全不寄
+  delete env.CENTRAL_SERVICE_SECRET;
+  await add("m1");
+  await later(env, 8);
+  assert.equal(sent.length, 2);
 });
