@@ -99,7 +99,11 @@ export async function attachAdtsSource(el: HTMLMediaElement, url: string, alive:
         // 拖到段落起點時，聲音資料常從起點之後零點幾秒才開始，播放器會卡在這個小空隙不動：直接跳過去。
         const b = el.buffered;
         for (let k = 0; k < b.length; k++) if (b.start(k) > el.currentTime && b.start(k) - el.currentTime < 0.5) el.currentTime = b.start(k) + 0.01;
-        if (done.size === plan.parts) {
+        // 後面都抓完了就告訴播放器「到此結束」，它才知道播到最後是播完、不是還要等資料。
+        // 以前要「全部段落都在手上」才說，但播過很久的段落會先清掉，超過兩三分鐘的影片永遠湊不齊：播完停在最後一格一直轉瓢蟲（杜杜龍 2026-12-23 錄影）。
+        let rest = Math.max(0, Math.floor(el.currentTime / PART_SEC));
+        while (rest < plan.parts && done.has(rest)) rest++;
+        if (rest >= plan.parts) {
           await waitIdle(sb);
           if (ms.readyState === "open") ms.endOfStream();
         }

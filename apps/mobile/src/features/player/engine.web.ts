@@ -100,6 +100,28 @@ function setSessionState(st: "playing" | "paused") {
   }
 }
 
+/** 播完了：停在最後一格、收起讀取中的瓢蟲、播放鈕出現（再按一次＝從頭播）。 */
+function finishPlay() {
+  endedFlag = true;
+  intent = false;
+  setSessionState("paused");
+  emit({ segmentEnded: true, playing: false, loading: false });
+}
+/**
+ * 播到最後不到 1 秒卻停在「等資料」（有些影片檔的聲音比畫面短、或長度寫得比實際長，瀏覽器不會說「播完」）：
+ * 等 1.5 秒還是不動，就當作播完，不要一直轉瓢蟲（杜杜龍 2026-12-23）。
+ */
+function endGuard(el: HTMLMediaElement) {
+  const id = snap.loadId;
+  const at = el.currentTime;
+  if (!Number.isFinite(el.duration) || el.duration - at > 1) return;
+  setTimeout(() => {
+    if (snap.loadId !== id || el !== active() || el.ended || el.paused || !snap.loading || Math.abs(el.currentTime - at) > 0.05) return;
+    el.pause();
+    finishPlay();
+  }, 1500);
+}
+
 function wire(el: HTMLMediaElement) {
   el.addEventListener("enterpictureinpicture", () => (pipActive = true));
   el.addEventListener("leavepictureinpicture", () => {
@@ -131,7 +153,11 @@ function wire(el: HTMLMediaElement) {
     if (start && el.currentTime < start - 1 && !hlsVideo && !hlsAudio) el.currentTime = start;
     emit({ duration: Number.isFinite(el.duration) ? el.duration : snap.duration }); // 讀取中瓢蟲要一直轉到真的開始播放（playing 事件）
   });
-  el.addEventListener("waiting", () => mine() && emit({ loading: true }));
+  el.addEventListener("waiting", () => {
+    if (!mine() || el.ended) return;
+    emit({ loading: true });
+    endGuard(el);
+  });
   for (const ev of ["stalled", "suspend", "seeking", "seeked"]) el.addEventListener(ev, () => mine() && snap.loading && perfMark(ev === "stalled" ? "停滯" : ev === "suspend" ? "休眠" : ev === "seeking" ? "跳轉開始" : "跳轉完成"));
   el.addEventListener("playing", () => {
     if (!mine()) return;
@@ -154,12 +180,7 @@ function wire(el: HTMLMediaElement) {
     }
     updateSessionPosition(el);
   });
-  el.addEventListener("ended", () => {
-    if (!mine()) return;
-    endedFlag = true;
-    intent = false;
-    emit({ segmentEnded: true });
-  });
+  el.addEventListener("ended", () => mine() && finishPlay());
   el.addEventListener("error", () => {
     if (ytBg && el === audio) {
       // 背景聲音檔讀不到（例如網址過期）：放棄改播，回到畫面時 YouTube 從原本的秒數繼續
