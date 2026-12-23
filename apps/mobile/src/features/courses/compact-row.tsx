@@ -22,6 +22,10 @@ const NO_SELECT = Platform.OS === "web" ? ({ userSelect: "none", WebkitUserSelec
  */
 export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPress, onLongPress, highlight, faded, label, anchor, kicker, corner }: { /** 右下角（按鈕區正下方）的小東西：教材的讚膠囊（杜杜龍 2026-12-23 甲款）。 */ corner?: ReactNode; /** 長按這一列（儲存櫃的多選編輯用，杜杜龍 2026-12-18）；有給的時候手機瀏覽器長按不會選到字。 */ onLongPress?: () => void; /** 標題上方的第一行小字（例如「系列 › 課程」，杜杜龍 2026-12-13 選 G 款）。 */ kicker?: ReactNode; /** 切換瀏覽／編輯時讓畫面停在這一列用的錨點（`scroll-anchor.ts`，格式 `anc-<教材編號>`）。 */ anchor?: string; /** 標題最多幾行（預設 1；教材列用 2，太長自動加高，杜杜龍 2026-11-23）。 */ titleLines?: number; leading?: ReactNode; title: string; meta?: ReactNode; actions?: ReactNode; onPress?: () => void; highlight?: boolean; faded?: boolean; label?: string }) {
   const { c } = useTheme();
+  // 有讚膠囊的列：按鈕區高度、膠囊寬度（預設值就是手機的實際大小，量到不同才重畫）。
+  const [actH, setActH] = useState(36);
+  const [cornerW, setCornerW] = useState(40);
+  const cornerTop = actH - 4 + CORNER_GAP;
   return (
     <View nativeID={anchor} style={faded ? fadedStyle : undefined}>
       <Pressable
@@ -34,24 +38,25 @@ export function CompactRow({ leading, title, titleLines = 1, meta, actions, onPr
         style={({ pressed }) => [styles.row, { borderBottomColor: c.border }, highlight && { backgroundColor: c.accentSoft, borderRadius: radius.md }, pressed && { opacity: 0.7 }, onLongPress ? NO_SELECT : null]}
       >
         {leading}
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={[{ flex: 1, minWidth: 0 }, corner ? styles.top : null]}>
           {kicker}
+          <View style={corner ? { minHeight: cornerTop + CORNER_H } : null}>
           {/* 加入清單、分享鈕靠右上，和標題同一列；下面的上台者等資料可以一路寬到最右邊（杜杜龍 2026-12-10，以「高雄場」為模板）。 */}
           <View style={styles.titleRow}>
             <AppText variant="headline" numberOfLines={titleLines} style={[styles.tight, { flex: 1, minWidth: 0 }]}>
               {title}
             </AppText>
             {/* 按鈕比一行標題高：上下各收 4，不把標題和下面的上台者撐開。 */}
-            {actions ? <View style={[styles.actions, { marginVertical: -4 }]}>{actions}</View> : null}
+            {actions ? <View onLayout={corner ? (e) => setActH(Math.round(e.nativeEvent.layout.height)) : undefined} style={[styles.actions, { marginVertical: -4 }]}>{actions}</View> : null}
           </View>
+          {/* 讚固定在按鈕區正下方、間隔一樣（杜杜龍 2026-12-23）：不跟著標題幾行、有沒有上台者上下跑。 */}
+          {corner ? <View style={{ paddingRight: cornerW + 6 }}>{meta}</View> : meta}
           {corner ? (
-            <View style={styles.foot}>
-              <View style={{ flex: 1, minWidth: 0 }}>{meta}</View>
-              <View style={styles.corner}>{corner}</View>
+            <View style={[styles.corner, { top: cornerTop }]} onLayout={(e) => setCornerW(Math.ceil(e.nativeEvent.layout.width))}>
+              {corner}
             </View>
-          ) : (
-            meta
-          )}
+          ) : null}
+          </View>
         </View>
       </Pressable>
     </View>
@@ -132,12 +137,16 @@ export function ListSection({ title, count, actions, open = true, onToggle }: { 
   );
 }
 
+/** 按鈕區與讚膠囊的間隔、膠囊高度（like-pill.tsx 的 pill）。 */
+const CORNER_GAP = 2;
+const CORNER_H = 26;
+
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 4, paddingLeft: space.sm, paddingRight: 0, borderBottomWidth: StyleSheet.hairlineWidth },
   actions: { marginRight: -space.xs },
-  foot: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  /** 讚膠囊貼齊右下角；右上角的按鈕比標題那一列多出 4，往下讓開才不會碰在一起。 */
-  corner: { alignSelf: "flex-end", marginTop: 5 },
+  /** 有讚膠囊的列一律從上緣排起，每一列的按鈕與讚高度才會一致。 */
+  top: { alignSelf: "flex-start" },
+  corner: { position: "absolute", right: 0, zIndex: 1 },
   titleRow: { flexDirection: "row", alignItems: "flex-start", gap: space.xs },
   buttons: { flexDirection: "row", alignItems: "center", gap: 0 },
   tight: { lineHeight: 20 },

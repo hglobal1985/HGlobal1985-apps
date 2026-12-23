@@ -18,7 +18,7 @@ import { lockerCodeOf, lockerCodePath, ownersByCode } from "../core/locker-code.
 import { decideBindRequest, pendingBindRequests } from "../core/chat-bind.ts";
 import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { unbindLines } from "../core/line-unbind.ts";
-import { ensureShareNos, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
+import { ensureShareNos, heldMessageId, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
 import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
@@ -369,7 +369,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
   [
     "GET",
     /^\/locker\/by-no$/,
-    async (ctx): Promise<{ id: string }> => {
+    async (ctx): Promise<{ id: string; wait?: string }> => {
       // 檔案的會員編號網址 /TW9475831/2026-k7m4x（杜杜龍 2026-12-12；舊的流水號 2026a001 也認）→ 檔案編號，
       // 畫面再照 /f/編號 的方式開（能不能看由 /locker/item 判斷）。
       const no = str(ctx.url.searchParams.get("no"), 20);
@@ -378,6 +378,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       for (const sub of hit.sub ? [hit.sub] : hit.subs) {
         const id = await itemIdByShareKey(ctx.db, sub, no);
         if (id) return { id };
+        const wait = await heldMessageId(ctx.db, sub, no); // LINE 大檔案還在存：畫面顯示「正在存」，存好自動打開
+        if (wait) return { id: "", wait };
       }
       return fail(404, "not_found", "找不到這個檔案，可能已經被刪除");
     },
@@ -757,7 +759,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const it = await ctx.db.prepare("SELECT id FROM locker_items WHERE source = 'line' AND src_ref = ? LIMIT 1").bind(mid).first<{ id: string }>();
       if (it) return { status: "done", itemId: it.id };
       const row = await ctx.db.prepare("SELECT status, error FROM line_inbox WHERE message_id = ?").bind(mid).first<{ status: string; error: string }>();
-      if (!row) return { status: "missing" };
+      if (!row || row.status === "done") return { status: "missing" }; // 存好過但檔案已經不在＝被刪掉了
       if (row.status === "skip" && row.error.startsWith("dup:")) return { status: "dup", message: row.error.slice(4) };
       if (row.status === "fail" || row.status === "skip") return { status: "fail", message: row.error.replace(/^E\d+\|/, "") || "這個檔案沒有存成功，請重新傳一次" };
       return { status: "saving" };

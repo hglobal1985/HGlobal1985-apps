@@ -60,6 +60,8 @@ export function normalizeShareKey(raw: string): { col: "share_code" | "share_no"
 export async function ensureShareNos(db: D1Database, owner: string): Promise<void> {
   const { results } = await db.prepare("SELECT id, created_at FROM locker_items WHERE owner_sub = ? AND share_code IS NULL ORDER BY created_at, rowid LIMIT 2000").bind(owner).all<{ id: string; created_at: string }>();
   if (!results.length) return;
+  const { results: held } = await db.prepare("SELECT i.id, a.code FROM locker_share_alias a JOIN locker_items i ON i.owner_sub = a.owner_sub AND i.source = 'line' AND a.item_id = 'L' || i.src_ref WHERE a.owner_sub = ? AND i.share_code IS NULL").bind(owner).all<{ id: string; code: string }>();
+  const mine = new Map(held.map((h) => [h.id, h.code])); // LINE 大檔案回覆時先保留的編號：存好就用同一個
   // 已用過的編號：檔案現在的編號＋已經發出去的舊編號（舊網址還要能開，不能再給別的檔案）。
   const [cur, old] = await Promise.all([
     db.prepare("SELECT share_code AS c FROM locker_items WHERE owner_sub = ? AND share_code IS NOT NULL").bind(owner).all<{ c: string }>(),
@@ -70,6 +72,8 @@ export async function ensureShareNos(db: D1Database, owner: string): Promise<voi
   for (const c of cur.results) perYear.set(Number(c.c.slice(0, 4)), (perYear.get(Number(c.c.slice(0, 4))) ?? 0) + 1);
   const upd = db.prepare("UPDATE locker_items SET share_code = ? WHERE id = ? AND share_code IS NULL");
   const stmts = results.map((r) => {
+    const kept = mine.get(r.id);
+    if (kept) return upd.bind(kept, r.id);
     const y = twYear(r.created_at);
     const len = codeLenFor(perYear.get(y) ?? 0);
     let code = newShareCode(y, len);
@@ -89,5 +93,30 @@ export async function itemIdByShareKey(db: D1Database, owner: string, raw: strin
   if (hit) return hit.id;
   if (key.col !== "share_code") return null;
   const old = await db.prepare("SELECT a.item_id AS id FROM locker_share_alias a JOIN locker_items i ON i.id = a.item_id WHERE a.owner_sub = ? AND a.code = ?").bind(owner, key.value).first<{ id: string }>().catch(() => null);
-  return old?.id ?? null;
+  if (old) return old.id;
+  const mid = await heldMessageId(db, owner, key.value);
+  return mid ? ((await db.prepare("SELECT id FROM locker_items WHERE owner_sub = ? AND source = 'line' AND src_ref = ? LIMIT 1").bind(owner, mid).first<{ id: string }>())?.id ?? null) : null;
+}
+
+/**
+ * LINE 大檔案還沒存好就要先回網址（杜杜龍 2026-12-23：每個檔案的網址格式要一樣）：先保留一個編號，存好後這個檔案就用它。
+ * 記在 locker_share_alias，item_id＝「L＋LINE 訊息編號」；同一則訊息重複呼叫拿到同一個。保留不到回 null。
+ */
+export async function holdShareCode(db: D1Database, owner: string, messageId: string): Promise<string | null> {
+  const ref = `L${messageId}`;
+  const now = await db.prepare("SELECT code FROM locker_share_alias WHERE owner_sub = ? AND item_id = ?").bind(owner, ref).first<{ code: string }>();
+  if (now) return now.code;
+  const year = twYear(new Date().toISOString());
+  const used = (await db.prepare("SELECT COUNT(*) AS n FROM locker_items WHERE owner_sub = ? AND share_code LIKE ?").bind(owner, `${year}-%`).first<{ n: number }>())?.n ?? 0;
+  for (let i = 0; i < 20; i++) {
+    const code = newShareCode(year, codeLenFor(used) + (i > 10 ? 1 : 0));
+    const r = await db.prepare("INSERT OR IGNORE INTO locker_share_alias (owner_sub, code, item_id) SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM locker_items WHERE owner_sub = ?1 AND share_code = ?2)").bind(owner, code, ref).run();
+    if (r.meta?.changes) return code;
+  }
+  return null;
+}
+/** 這個編號是不是替 LINE 訊息先保留的；是就回 LINE 訊息編號。 */
+export async function heldMessageId(db: D1Database, owner: string, raw: string): Promise<string | null> {
+  const a = await db.prepare("SELECT item_id FROM locker_share_alias WHERE owner_sub = ? AND code = ?").bind(owner, raw.trim().toLowerCase()).first<{ item_id: string }>();
+  return /^L\d+$/.test(a?.item_id ?? "") ? a!.item_id.slice(1) : null;
 }

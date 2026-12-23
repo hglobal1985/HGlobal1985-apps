@@ -91,7 +91,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const { data, error, loading, reload } = useApi<CourseDetail>(`/courses/${id}`);
   // 網址 ?b=數字＝永久編號那個區塊（排序改變不會變；杜杜龍 2026-12-12）；舊網址 ?block=區塊id 照樣有效。資料載入後才找得到。
   const block = blockParam ?? (blockNo && data ? data.lessons.find((l) => l.section && l.blockNo === Number(blockNo))?.id : undefined);
-  useScrollToMark(mark, jump ? jump.block : block, jump?.n); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
+  useScrollToMark(mark, jump ? jump.block : block, jump?.n, !jump && !!lesson && lesson === mark ? STAGE_ANCHOR : undefined); // 我的上台點卡進來：捲到那一列（沒有 mark 時捲到區塊）
   // 剛儲存回來的最新資料（重新載入完成前先用它，避免下一次儲存誤判「別人剛改過」）。
   const [saved, setSaved] = useState<CourseDetail | null>(null);
   const base = saved && saved.id === data?.id && (saved.admin?.updatedAt ?? "") > (data?.admin?.updatedAt ?? "") ? saved : data;
@@ -754,7 +754,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           locked={allLocked}
           lockedLines={course.gateLines ?? [lockedText, ...(needRank ? [needRank] : [])]}
           albumFocus={album}
-          openBlock={block}
+          openBlock={block ?? (mark && course ? blockOfLesson(course.lessons, mark) : undefined)}
           markLesson={mark}
           hideCover={hideTop}
         />

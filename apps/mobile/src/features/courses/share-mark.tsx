@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react";
 import { View, type ViewStyle } from "react-native";
+import { scrollToVisible } from "@/lib/scroll-visible";
 
 /**
  * 「我的上台」點卡進課程頁：只把「有這位分享者的那一列教材」標成金色並捲到畫面中間（杜杜龍 2026-12-05：不要框整個區塊；
@@ -7,7 +8,7 @@ import { View, type ViewStyle } from "react-native";
  * 網址參數：block＝那一堂所在的區塊（自動展開），mark＝那一堂的編號（標色、捲動）。
  */
 export const SHARED_GOLD = "#D9A21B";
-const MARK: ViewStyle = { borderWidth: 3, borderLeftWidth: 8, borderColor: SHARED_GOLD, borderRadius: 12, overflow: "hidden", scrollMarginTop: 72, ...({ boxShadow: "0 0 0 4px #FFE9A8" } as object) } as ViewStyle;
+const MARK: ViewStyle = { borderWidth: 3, borderLeftWidth: 8, borderColor: SHARED_GOLD, borderRadius: 12, overflow: "hidden", scrollMarginTop: 72, paddingRight: 4, ...({ boxShadow: "0 0 0 4px #FFE9A8" } as object) } as ViewStyle;
 
 /** 被標記的那一列：外面包一層金框（不是那一列就原樣回傳）。 */
 export function markRow(id: string, mark: string | undefined, row: ReactNode): ReactNode {
@@ -48,16 +49,27 @@ export function lessonMarkHref(courseId: string, lessons: { id: string; section?
  * 進課程頁後捲到被標記的那一列（放在畫面中間）；沒有 mark 時捲到 block 區塊。
  * 課程資料、區塊展開都要一點時間：每 150ms 找一次（最多約 5 秒），找到就捲過去，展開動畫之後再校正一次。
  * again：同一頁再跳一次（留言附上的影片按「前往」，杜杜龍 2026-12-10）；數字變了就重新找、重新捲，同一堂再按也會捲過去。
+ * stage：這一堂同時在頁面上方播放（短影音「看完整版」，杜杜龍 2026-12-23）時給播放器的錨點——影片和那一列放得進同一個畫面，就停在影片完整露出的位置；
+ * 放不下才捲到那一列（放在畫面上方，影片整個捲出去；只露一半的話，開始播放時頁面會自動捲回影片，那一列又不見了）。
  */
-export function useScrollToMark(mark: string | undefined, block: string | undefined, again?: number): void {
+export function useScrollToMark(mark: string | undefined, block: string | undefined, again?: number, stage?: string): void {
   useEffect(() => {
     if ((!mark && !block) || typeof document === "undefined") return;
     let tries = 0;
     let fix: ReturnType<typeof setTimeout> | undefined;
-    const go = (el: Element) => el.scrollIntoView({ behavior: "smooth", block: mark ? "center" : "start" });
+    const go = (el: Element) => {
+      const top = stage ? document.getElementById(stage)?.getBoundingClientRect().top : undefined;
+      if (stage && top !== undefined) {
+        const view = el.closest("[data-stable-gutter]")?.getBoundingClientRect();
+        if (el.getBoundingClientRect().bottom - top <= (view?.height ?? window.innerHeight)) return scrollToVisible(stage);
+        return el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      el.scrollIntoView({ behavior: "smooth", block: mark ? "center" : "start" });
+    };
     const t = setInterval(() => {
       const el = document.getElementById(mark ? `les-${mark}` : `blk-${block}`);
-      if (el) {
+      // 播放器比清單晚一點出來：先等它（最多約 3 秒），才知道放不放得進同一個畫面。
+      if (el && (!stage || tries > 20 || document.getElementById(stage))) {
         clearInterval(t);
         go(el);
         fix = setTimeout(() => go(el), 500);
@@ -67,7 +79,7 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
       clearInterval(t);
       if (fix) clearTimeout(fix);
     };
-  }, [mark, block, again]);
+  }, [mark, block, again, stage]);
 }
 
 /** 「我的上台」課程卡要去的網址：那一堂所在的區塊（block）＋那一堂（mark）；都沒有就是課程首頁。超派、至尊共用。 */
