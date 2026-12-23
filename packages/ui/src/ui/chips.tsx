@@ -49,5 +49,6 @@ export function Chips<T extends string>({ options: all, value, onChange, label, 
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  chip: { minHeight: minTouch - 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
+  // 字太長時在框裡換行，不可超出畫面被切掉（杜杜龍 2026-12-23 截圖：排序規則第一個選項右邊看不到）
+  chip: { maxWidth: "100%", minHeight: minTouch - 8, paddingHorizontal: space.md, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1, justifyContent: "center" },
 });

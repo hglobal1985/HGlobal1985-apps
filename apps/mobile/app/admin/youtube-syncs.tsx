@@ -93,7 +93,7 @@ export default function YoutubeSyncsScreen() {
             <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
             <AppText variant="caption">{s.splitMonthly ? "命名規則：課程名稱＝系列名稱＋X年X月（依影片上傳月份）" : `命名規則：${s.titleFormat}`}</AppText>
             {s.splitMonthly ? null : <AppText variant="caption">{`排序規則：${list.data!.sortLabels[s.sortMode] ?? s.sortMode}`}</AppText>}
-            <AppText variant="caption">{`自動同步：${s.autoSync === 0 ? "關閉（只手動同步）" : syncDaysLabel(s.syncDays ?? 7, s.syncWeekday ?? -1)}`}</AppText>
+            <AppText variant="caption">{`自動同步：${s.autoSync === 0 ? "永不（只手動同步）" : syncDaysLabel(s.syncDays ?? 7, s.syncWeekday ?? -1)}`}</AppText>
             {s.sortLocked ? <AppText variant="caption" tone="muted">已鎖定手動排序：你手動調整過這張卡的順序，同步不會重排你排好的，只會把新影片依日期插入正確位置。要恢復自動整張依日期排序，請按「修改規則」解除鎖定。</AppText> : null}
             <AppText variant="caption" tone="muted">{`上次同步：${when(s.lastSyncedAt)}${s.lastSyncedAt ? `（新增 ${s.lastImported} 支）` : ""}`}</AppText>
             {s.lastNote ? <AppText variant="caption" tone="muted" numberOfLines={6}>{s.lastNote}</AppText> : null}
