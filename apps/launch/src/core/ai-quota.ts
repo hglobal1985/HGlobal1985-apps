@@ -47,6 +47,7 @@ type Pick = { src: string; label: string; minutes: number };
 const MINUTES = `CASE WHEN t.parts_total > 0 THEN MAX(1, t.parts_total - t.parts_done) ELSE COALESCE((SELECT CASE WHEN MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) > 0 THEN CAST((MAX(COALESCE(l.end_seconds, l.duration_minutes * 60, 0)) + 59) / 60 AS INTEGER) + 1 ELSE 0 END FROM lessons l WHERE l.media_ref = t.ref AND l.media_type = t.kind), 0) END`;
 
 export async function quoteGrant(db: D1Database, by: string, o: { srcs?: string[]; first?: number }, now = new Date()): Promise<AiQuote> {
+  // 沒指定檔案：從排隊最前面、算得出長度的開始選
   const rows = o.srcs?.length
     ? (
         await db
@@ -56,12 +57,12 @@ export async function quoteGrant(db: D1Database, by: string, o: { srcs?: string[
       ).results
     : (
         await db
-          .prepare(`SELECT t.src, t.label, ${MINUTES} AS minutes FROM media_tr t WHERE t.status IN ('queued', 'paused') ORDER BY t.prio DESC, t.created_at, t.src LIMIT ?`)
+          .prepare(`SELECT t.src, t.label, ${MINUTES} AS minutes FROM media_tr t WHERE t.status IN ('queued', 'paused') AND ${MINUTES} > 0 ORDER BY t.prio DESC, t.created_at, t.src LIMIT ?`)
           .bind(Math.max(1, Math.min(GRANT_FILES_MAX, Math.floor(o.first ?? 1))))
           .all<Pick>()
       ).results;
   const ok = rows.filter((r) => r.minutes > 0);
-  if (!ok.length) fail(409, "nothing", rows.length ? "這些檔案不知道長度，算不出最高金額，不能付費做" : "沒有還在排隊的檔案");
+  if (!ok.length) fail(409, "nothing", rows.length ? "這些檔案不知道長度，算不出最高金額，不能付費做" : "沒有可以付費做的檔案（都做完了，或是不知道長度、算不出最高金額）");
   const [sel, lim, over, held, mode, tr] = await Promise.all([
     loadSelection(db),
     readLimits(db),

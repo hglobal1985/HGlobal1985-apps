@@ -68,7 +68,7 @@ export function AiQuotaCard({ onChanged }: { onChanged?: () => void }) {
     <Card style={{ gap: space.sm }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
         <AppText variant="headline" style={{ flex: 1, fontWeight: "800" }}>AI 每日用量上限</AppText>
-        <Pill tone={tone} label={!q.readable ? "全部 AI 已停" : q.full ? "今天用完了" : `用了 ${Math.round(pct)}%`} />
+        <Pill tone={tone} label={!q.readable ? "全部 AI 已停" : q.full ? (q.used < q.cap - 100 ? "逐字稿今天用完了" : "今天用完了") : `用了 ${Math.round(pct)}%`} />
       </View>
       {!q.readable ? <NoticeBox tone="danger" text="讀不到每日上限的設定，為了不亂花錢，全部 AI 都先停下來了。按「改每日上限」重新設定一次就會恢復。" /> : null}
       <AppText variant="title" style={{ fontWeight: "800" }}>
@@ -129,7 +129,7 @@ function CapSheet({ q, onClose, onDone }: { q: AiQuotaView; onClose: () => void;
     setError(null);
     try {
       await api("PUT", "/admin/ai-quota/cap", { from: q.cap, to, ...(to > AI_CAP_DEFAULT ? { agreeUsd: extra } : {}) });
-      flashText(`每日上限已改成 ${num(to)} 點`);
+      flashText(`每日上限已改成 ${to} 點`);
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -186,7 +186,7 @@ export function PaySheet({ srcs, waiting = 0, onClose, onDone }: { srcs?: string
     }
   };
   return (
-    <EditSheet title={`${PAY_LABEL}：今天就做完`} onClose={onClose} hideSave={!v?.ok} onSave={() => void agree()} saveLabel={v ? `同意，最多 US$${v.maxUsd.toFixed(2)}` : "同意"} busy={busy} error={failed ?? ask.error}>
+    <EditSheet title={`${PAY_LABEL}：今天就做完`} onClose={onClose} hideSave={!v?.ok} onSave={() => void agree()} saveLabel="同意付費" busy={busy} error={failed ?? ask.error}>
       <AppText variant="callout">不付費的話，這些檔案會用每天的免費額度慢慢做完，不用錢。</AppText>
       {srcs ? null : (
         <>
@@ -207,7 +207,7 @@ export function PaySheet({ srcs, waiting = 0, onClose, onDone }: { srcs?: string
       )}
       {v?.unknown ? <AppText variant="caption" tone="muted">另外 {v.unknown} 支不知道長度，算不出金額，這次不做，會照樣排隊用免費額度。</AppText> : null}
       {v && !v.ok ? <NoticeBox tone="danger" text={v.why} /> : null}
-      {v?.ok ? <AppText variant="caption" tone="muted">按「同意」才會開始花錢。最多只會花到上面的金額，到了就自動停，沒做完的改用免費額度。24 小時內有效。{v.reviewUsd ? `轉好後會自動請 Claude 校稿，另外大約用掉 US$${v.reviewUsd.toFixed(2)} 的 Claude 額度（不算在上面）。` : ""}</AppText> : null}
+      {v?.ok ? <AppText variant="caption" tone="muted">按「同意付費」才會開始花錢。最多只會花到上面的金額，到了就自動停，沒做完的改用免費額度。24 小時內有效。{v.reviewUsd ? `轉好後會自動請 Claude 校稿，另外大約用掉 US$${v.reviewUsd.toFixed(2)} 的 Claude 額度（不算在上面）。` : ""}</AppText> : null}
     </EditSheet>
   );
 }
