@@ -8,6 +8,7 @@ import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
 import { useTheme } from "@/theme/theme";
+import { TEXT_SCALE } from "@/theme/ui-scale";
 import { minTouch, space } from "@/theme/tokens";
 import { AppText, Card, EmptyState, NoticeBox, Screen, Section, SegmentTabs, SettingsFooter } from "@/ui";
 import { Stepper } from "@/ui/stepper";
@@ -94,7 +95,7 @@ export default function NoticeDeliveryScreen() {
                   </AppText>
                 </View>
                 <View style={styles.pick}>
-                  <AppText variant="callout" style={styles.pickName}>
+                  <AppText variant="callout" numberOfLines={1} style={styles.pickName}>
                     手機
                   </AppText>
                   <View style={{ flex: 1 }}>
@@ -102,7 +103,7 @@ export default function NoticeDeliveryScreen() {
                   </View>
                 </View>
                 <View style={styles.pick}>
-                  <AppText variant="callout" style={styles.pickName}>
+                  <AppText variant="callout" numberOfLines={1} style={styles.pickName}>
                     Email
                   </AppText>
                   <View style={{ flex: 1 }}>
@@ -154,5 +155,5 @@ export default function NoticeDeliveryScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: minTouch },
   pick: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  pickName: { width: 48, fontWeight: "700" },
+  pickName: { width: Math.round(48 * TEXT_SCALE), fontWeight: "700" },
 });

@@ -28,7 +28,7 @@
   - **錯誤回報 `lib/error-report.ts`**：轉接檔 `@/lib/app-assets` 要多提供 `APP_ORIGIN`、`ERROR_REPORT_PATH`（行動大學 `/api/v2/client-errors`、繳作業系統 `/api/client-errors`）。
 - **第五批（2026-11-27）**：
   - **中央登入共用工具 `lib/central-client.ts`**：`CentralError`、`createCentralRequest`（呼叫中央、錯誤轉中文）、`createTokenVault`（手機安全儲存／網頁 localStorage、跨分頁換發鎖 `withLock`、`onExternalChange`、`migrateFromSession`）、`isOutdated`、`nonceHash`、`randomHex`。行動大學 `api/central.ts` 與繳作業系統 `central/auth.ts` 都改用它（鍵名沿用各自原本的，不會讓人被登出）；各 App 的登入流程（回傳網址、畫面）仍在自己的檔。
-  - **站內通知→推播的共用流程 `packages/server-shared/src/notice-push.ts`**（`flushNoticePushes`）：先標記再推、失效裝置刪除、失敗累計、清理；兩個後端的 `flushPushes` 只提供讀寫資料表的小函式。
+  - **站內通知→推播的共用流程 `packages/server-shared/src/notice-push.ts`**（`flushNoticePushes`）：先標記再推、失效裝置刪除、失敗累計、清理。繳作業系統用這一份；行動大學 2026-12-23 起改用自己的 `src/push.ts`（會重試、合併、記錄送達），兩邊共用 `eachLimit`（一支裝置沒回應不會卡住後面的人）。
   - **新 App 範本**：見 `docs/rules/new-app.md`。
 - **還沒共用的**：行動大學的播放引擎本身（YouTube／Mux／音檔、迷你播放器、續播；`features/player/engine*`）、行動大學「儲存空間管理」頁本身（它還有其他行動大學專屬設定；上傳壓縮那幾欄改的是同一份）。
 
