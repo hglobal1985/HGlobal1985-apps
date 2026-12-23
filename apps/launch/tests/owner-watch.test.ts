@@ -104,15 +104,15 @@ test("排程一小時只跑一次；要登入才查得到的種類，排程不�
 test("額度：轉文字每月付費上限用完，同一個月只通知一次，下個月又用完再通知", async () => {
   const { db, run, notes, watch } = await setup();
   const { DEFAULT_MEDIA_TR } = await import("../src/contract.ts");
-  const { saveMediaTr, USD_PER_NEURON } = await import("../src/core/media-tr.ts");
-  await saveMediaTr(db, { ...DEFAULT_MEDIA_TR, running: true, paid: true, monthlyUsd: 5 });
-  const full = Math.ceil(5 / USD_PER_NEURON);
-  await run("INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES ('2026-12-20', 10, ?)", full);
+  const { saveMediaTr } = await import("../src/core/media-tr.ts");
+  await saveMediaTr(db, { ...DEFAULT_MEDIA_TR, running: true, monthlyUsd: 5 });
+  const full = 10_000 + Math.ceil((5 / 0.011) * 1000); // 每天免費 10,000 點以外的才算錢
+  await run("INSERT INTO ai_usage (day, neurons, paid) VALUES ('2026-12-20', 8000, ?)", full - 8000);
   assert.equal(await watch(0), 1);
   assert.equal(await watch(48), 0);
   assert.match((await notes())[0]!.title, /付費上限用完了/);
   assert.equal(await watch(24 * 12), 0, "一月還沒用完");
-  await run("INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES ('2027-01-20', 10, ?)", full);
+  await run("INSERT INTO ai_usage (day, neurons, paid) VALUES ('2027-01-20', 0, ?)", full);
   assert.equal(await watch(24 * 29), 1);
 });
 
@@ -149,7 +149,7 @@ test("乾淨世界的影片：整批轉文字自動略過並寫出支數；雲�
   assert.deepEqual((await db.prepare("SELECT src FROM media_tr").all<{ src: string }>()).results.map((r) => r.src), ["youtube:dQw4w9WgXcQ"]);
   const { mediaTrOverview } = await import("../src/core/media-tr.ts");
   const o: MediaTrOverview = await mediaTrOverview(env, db);
-  assert.deepEqual([o.site.total, o.skippedGj], [1, 1]);
+  assert.deepEqual([o.site!.total, o.skippedGj], [1, 1]);
   const no = await setTranscript(env, db, { id: "i1", kind: "link", mime: "", url: `https://www.ganjingworld.com/video/${GJ}`, owner_sub: "boss", created_by: null } as never, "boss", true);
   assert.deepEqual(no, { ok: false, message: "乾淨世界的影片自動略過逐字稿與轉音檔" });
 });

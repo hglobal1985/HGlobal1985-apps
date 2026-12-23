@@ -87,17 +87,19 @@ async function reserve(env: Env, db: D1Database, o: AiRun, est: number, lim: AiL
       .bind(est, day, top, monthStart(day), lim.monthNeurons)
       .first<UsageRow>();
   let row = await free();
+  let used = 0;
   if (!row) {
-    // 今天的第一件：先建立今天這一列再扣一次
-    const made = await db.prepare("INSERT OR IGNORE INTO ai_usage (day, neurons) VALUES (?, 0)").bind(day).run();
-    if (made.meta?.changes) row = await free();
+    // 沒扣到：可能是今天的第一件（還沒有今天這一列）。早上 8 點剛過會有很多工作同時來，所以只要看起來還放得下就再扣一次，不可以誤當成用完。
+    const cur = await db.prepare("SELECT neurons FROM ai_usage WHERE day = ?").bind(day).first<{ neurons: number }>();
+    if (!cur) await db.prepare("INSERT OR IGNORE INTO ai_usage (day, neurons) VALUES (?, 0)").bind(day).run();
+    used = cur?.neurons ?? 0;
+    if (used + est <= top) row = await free();
   }
   if (row) {
     if (row.neurons >= lim.cap * 0.8 && !row.warn_at) await mark(env, db, day, "warn_at", now);
     return { day, est, grant: null };
   }
   // 連一分鐘錄音（或這件小工作）都放不下＝今天用完了，通知一次；只是這件特別大、放不下的不算用完
-  const used = (await db.prepare("SELECT neurons FROM ai_usage WHERE day = ?").bind(day).first<{ neurons: number }>())?.neurons ?? 0;
   if (used + Math.min(est, 300) > top) await mark(env, db, day, "full_at", now);
   const paid = o.paidItem ? await reserveGrant(db, o.paidItem, est, now) : null;
   if (!paid) throw new AiStopped(AI_WAIT_TEXT, "quota");
@@ -140,10 +142,10 @@ async function settle(db: D1Database, h: Hold, actual: number): Promise<void> {
   }
 }
 
-/** 今天第一次用到 80%、第一次用完：各通知超級管理員一次（同一天只會搶到一次）。通知失敗不影響工作，每小時的主動提醒會補發。 */
+/** 今天第一次用到 80%、第一次用完：各通知超級管理員一次（同一天只會搶到一次；一口氣就用完的，80% 那一次記成「-」不再另外通知）。通知失敗不影響工作，每小時的主動提醒會補發。 */
 async function mark(env: Env, db: D1Database, day: string, col: "warn_at" | "full_at", now: Date): Promise<void> {
   try {
-    const r = await db.prepare(`UPDATE ai_usage SET ${col} = ?1${col === "full_at" ? ", warn_at = CASE WHEN warn_at = '' THEN ?1 ELSE warn_at END" : ""} WHERE day = ?2 AND ${col} = ''`).bind(now.toISOString(), day).run();
+    const r = await db.prepare(`UPDATE ai_usage SET ${col} = ?1${col === "full_at" ? ", warn_at = CASE WHEN warn_at = '' THEN '-' ELSE warn_at END" : ""} WHERE day = ?2 AND ${col} = ''`).bind(now.toISOString(), day).run();
     if (r.meta?.changes) await import("./owner-watch.ts").then((m) => m.runWatch({ env, db, now, only: [col === "warn_at" ? "ai-80" : "ai-100"] }));
   } catch (e) {
     console.error("ai quota notice", e instanceof Error ? e.message : "error");

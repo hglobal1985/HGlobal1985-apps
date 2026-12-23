@@ -34,14 +34,16 @@ const WHERE: Record<SpeechPlace["kind"], string> = {
   locker: "SELECT text AS final, CASE WHEN raw <> '' THEN raw ELSE text END AS text, segs FROM locker_transcript_parts WHERE item_id = ? AND part = ?",
   lesson: "SELECT text AS final, text, '' AS segs FROM lesson_transcript_parts WHERE lesson_id = ? AND part = ?",
 };
-async function kept(db: D1Database, p: SpeechPlace, needCues: boolean): Promise<Heard | null> {
+/** 以前那一份還在不在：gone＝那份文字不在了；nocues＝在，但沒有字幕時間軸，這裡要用就得重轉。 */
+async function kept(db: D1Database, p: SpeechPlace, needCues: boolean): Promise<Heard | "gone" | "nocues"> {
   const r = await db.prepare(WHERE[p.kind]).bind(p.ref, p.part).first<{ text: string; final: string; segs: string }>();
-  if (!r || (needCues && r.text && !r.segs)) return null; // 舊版沒有字幕時間軸的不能拿來用
+  if (!r) return "gone";
+  if (needCues && r.text && !r.segs) return "nocues";
   let cues: Cue[] = [];
   try {
     cues = r.segs ? (JSON.parse(r.segs) as Cue[]) : [];
   } catch {
-    return null;
+    return "nocues";
   }
   return { text: r.text, cues, reused: true, final: r.final };
 }
@@ -83,10 +85,10 @@ export async function hear(env: Env, db: D1Database, o: Speech): Promise<Heard> 
       const r = await db.prepare("SELECT state, kind, ref, part, at FROM ai_speech WHERE hash = ?").bind(hash).first<SpeechPlace & { state: string; at: string }>();
       if (r?.state === "done") {
         const old = await kept(db, r, needCues);
-        if (old) return old;
+        if (typeof old !== "string") return old;
         // 剛轉好、文字正要存進去（一瞬間）：等它存好，不要搶著再轉一次
         const mineToo = r.kind === o.place.kind && r.ref === o.place.ref && r.part === o.place.part;
-        if (!mineToo && Date.parse(r.at) > now.getTime() - 60_000) throw new SpeechBusy("一模一樣的聲音剛轉好，正在存");
+        if (old === "gone" && !mineToo && Date.parse(r.at) > now.getTime() - 60_000) throw new SpeechBusy("一模一樣的聲音剛轉好，正在存");
         // 原本的文字已經不在了（被刪掉、或正要重做的就是它）：換我來轉
         const took = await db.prepare("UPDATE ai_speech SET state = 'busy', at = ?1 WHERE hash = ?2 AND state = 'done' AND at = ?3").bind(now.toISOString(), hash, r.at).run();
         if (!took.meta?.changes) throw new SpeechBusy("一模一樣的聲音正在轉");

@@ -118,7 +118,7 @@ export async function transcribeNext(env: Env, db: D1Database, lessonId: string,
   const bytes = new Uint8Array(await new Response(obj.body).arrayBuffer());
   let text = "";
   try {
-    text = (await hear(env, db, { model, bytes, minutes: await mostMinutes(bytes, minutes * 2), place: { kind: "lesson", ref: lessonId, part: next }, now: opts.now })).text;
+    text = (await hear(env, db, { model, bytes, minutes: await mostMinutes(bytes, minutes), place: { kind: "lesson", ref: lessonId, part: next }, now: opts.now })).text;
   } catch (e) {
     if (e instanceof AiStopped) throw e; // 額度用完：隔天自動恢復，再按一次就從這一段接著做
     throw new TranscribeError("ai_failed", `逐字稿失敗：${String((e as Error)?.message ?? e).slice(0, 200)}`);

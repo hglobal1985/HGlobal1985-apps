@@ -106,7 +106,7 @@ export const KINDS: Kind[] = [
     title: () => "今天的 AI 用量到 80% 了",
     run: async ({ db, now }) => {
       const t = await aiDay(db, now);
-      return t.warn_at && t.warn_at !== t.full_at ? [{ k: t.day, label: `用了 ${num(t.used)} 點（每日上限 ${num(t.cap)}），用完後會自動排隊，明天早上 8 點後繼續` }] : [];
+      return t.warn_at && t.warn_at !== "-" ? [{ k: t.day, label: `用了 ${num(t.used)} 點（每日上限 ${num(t.cap)}），用完後會自動排隊，明天早上 8 點後繼續` }] : [];
     },
   },
   {
