@@ -69,7 +69,7 @@ export const mediaTrRoutes: [string, RegExp, Handler][] = [
       const before = await loadMediaTr(ctx.db);
       const st = await saveMediaTr(ctx.db, await readJson(ctx.req));
       // 打開總開關、開了付費或調高預算：把暫停的叫回來
-      if (st.running && (!before.running || st.paid !== before.paid || st.monthlyUsd > before.monthlyUsd || st.freeShare > before.freeShare)) await resumeMediaTr(ctx.env, ctx.db);
+      if (st.running && (!before.running || st.paid !== before.paid || st.monthlyUsd > before.monthlyUsd || st.dailyUsd > before.dailyUsd || st.freeShare > before.freeShare)) await resumeMediaTr(ctx.env, ctx.db);
       return { settings: st };
     },
   ],

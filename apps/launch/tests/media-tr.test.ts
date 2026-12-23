@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Env } from "../src/d1.ts";
-import { enqueueMediaTr, lessonTranscript, mediaTrCourses, mediaTrCourseSources, mediaTrOverview, runMediaTr, saveMediaTr, stopMediaTr, tickMediaTr } from "../src/core/media-tr.ts";
+import { enqueueMediaTr, lessonTranscript, mediaTrCourses, mediaTrCourseSources, mediaTrOverview, runMediaTr, saveMediaTr, stopMediaTr, tickMediaTr, USD_PER_NEURON } from "../src/core/media-tr.ts";
 import { DEFAULT_MEDIA_TR, normalizeMediaTr } from "../src/contract/transcribe.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -14,6 +14,9 @@ test("逐字稿批次的設定：範圍外的值會被拉回來", () => {
   assert.equal(s.freeShare, 10);
   assert.equal(s.monthlyUsd, 0);
   assert.equal(s.paid, true);
+  // 每天付費上限（杜杜龍 2026-12-24）：以前存的設定沒有這一欄，自動用 0.2 美元
+  assert.equal(s.dailyUsd, 0.2);
+  assert.deepEqual([0, 0.05, 1.239, -1, "3"].map((dailyUsd) => normalizeMediaTr({ dailyUsd }).dailyUsd), [0, 0.05, 1.24, 0, 0.2]);
 });
 
 test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 → 章節拿到自己那一段；同一個音檔只轉一次；額度用完等明天", async (t) => {
@@ -97,6 +100,102 @@ test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 �
   const ov = await mediaTrOverview(env, db);
   assert.ok(ov.site.total >= 1);
   assert.equal(ov.today.minutes, 3);
+});
+
+/** 一個 12 分鐘的假音檔（CBR MP3，一分鐘一段），AI 用假的：只看有沒有照上限停下來。 */
+async function paidSetup() {
+  const db = createTestDb();
+  // 128 kbps、44.1 kHz 的 MP3：一格 417 位元組（26.12 毫秒）
+  const frame = new Uint8Array(417);
+  frame.set([0xff, 0xfb, 0x90, 0x00]);
+  const n = Math.ceil((12 * 60 * 1000) / (1152 / 44.1));
+  const mp3 = new Uint8Array(n * 417);
+  for (let i = 0; i < n; i++) mp3.set(frame, i * 417);
+  const box = { calls: 0, fail: 0 };
+  const env = {
+    DB: db,
+    MEDIA: {
+      head: async () => ({ size: mp3.length }),
+      get: async (_k: string, o?: { range?: { offset: number; length: number } }) => ({ body: new Response((o?.range ? mp3.subarray(o.range.offset, o.range.offset + o.range.length) : mp3) as unknown as BodyInit).body, size: mp3.length }),
+      delete: async () => undefined,
+    },
+    AI: {
+      run: async () => {
+        box.calls++;
+        await new Promise((r) => setTimeout(r, 1));
+        if (box.fail-- > 0) throw new Error("AI 忙");
+        return { text: "你好" };
+      },
+    },
+  } as unknown as Env;
+  await db.prepare("INSERT INTO courses (id, title, series, host_unit, status) VALUES ('cp1', '付費測試', '付費測試', '甲中心 001', 'published')").run();
+  await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref) VALUES ('lp1', 'cp1', 1, '一', 12, 'audio', 'audio/p.mp3')").run();
+  const today = new Date().toISOString().slice(0, 10);
+  await db.prepare("INSERT INTO ai_usage (day, neurons) VALUES (?, 10000)").bind(today).run(); // 今天的免費額度已經用完
+  await enqueueMediaTr(env, db, { scope: "course", id: "cp1" }, "boss");
+  const paid = async () => (await db.prepare("SELECT COALESCE(SUM(paid_neurons), 0) AS n FROM media_tr_usage").first<{ n: number }>())!.n;
+  const one = async () => (await mediaTrCourseSources(db, "cp1"))[0]!;
+  const save = (over: Record<string, unknown>) => saveMediaTr(db, { ...DEFAULT_MEDIA_TR, paid: true, parallel: 3, ...over });
+  return { db, env, box, today, paid, one, save };
+}
+const NEURON = 47; // 一分鐘約 46.63 點，無條件進位後是 47
+const usedUp = (usd: number, left: number) => usd / USD_PER_NEURON - NEURON * left;
+
+test("每天付費上限：同時轉三段也不會超過；到了就停、寫明原因；隔天自動接著做", async () => {
+  const { db, env, box, today, paid, one, save } = await paidSetup();
+  await save({ monthlyUsd: 5, dailyUsd: 0.2 });
+  // 今天只剩 4 段的錢
+  await db.prepare("INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES (?, 0, ?)").bind(today, usedUp(0.2, 4)).run();
+  await runMediaTr(env, db, 20_000);
+  let s = await one();
+  assert.deepEqual([box.calls, s.partsDone, s.status], [4, 4, "paused"]);
+  assert.match(s.note, /今天的付費上限（0.2 美元）用完了/);
+  assert.ok((await paid()) * USD_PER_NEURON <= 0.2 + 1e-9, "不可以超過上限");
+  const ov = await mediaTrOverview(env, db);
+  assert.deepEqual([ov.today.paidUsd, ov.month.paidUsd], [0.2, 0.2]);
+  // 當天排程不會叫回來
+  await tickMediaTr(env, db);
+  assert.equal((await one()).status, "paused");
+  // 隔天：昨天花的不算在今天的上限裡，接著做完剩下的 8 段
+  await db.prepare("UPDATE media_tr_usage SET day = '2000-01-01'").run();
+  await db.prepare("UPDATE media_tr SET updated_at = '2000-01-01T00:00:00.000Z'").run();
+  await tickMediaTr(env, db);
+  await runMediaTr(env, db, 20_000);
+  s = await one();
+  assert.deepEqual([box.calls, s.status], [12, "done"]);
+});
+
+test("每月付費上限照舊：先到的那個先停；AI 失敗的那一段不算錢", async () => {
+  const { db, env, box, today, paid, one, save } = await paidSetup();
+  await save({ monthlyUsd: 1, dailyUsd: 5, parallel: 1 });
+  const first = usedUp(1, 2);
+  await db.prepare("INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES (?, 0, ?)").bind(`${today.slice(0, 8)}00`, first).run(); // 這個月其他天用掉的
+  box.fail = 1; // 第一次失敗，退回來再做
+  await runMediaTr(env, db, 20_000);
+  const s = await one();
+  assert.deepEqual([box.calls, s.partsDone, s.status], [3, 2, "paused"]);
+  assert.match(s.note, /這個月的付費上限（1 美元）用完了/);
+  assert.equal(Math.round((await paid()) - first), NEURON * 2);
+});
+
+test("關掉付費：只用免費額度，一毛錢都不花；每天上限填 0 也一樣；做到一半關掉馬上停", async () => {
+  const { db, env, box, paid, one, save } = await paidSetup();
+  for (const over of [{ paid: false }, { dailyUsd: 0 }]) {
+    await save(over);
+    await db.prepare("UPDATE media_tr SET status = 'queued'").run();
+    await runMediaTr(env, db, 20_000);
+    assert.deepEqual([box.calls, await paid(), (await one()).status], [0, 0, "paused"]);
+  }
+  await save({ parallel: 1 });
+  const run = env.AI!.run.bind(env.AI);
+  (env.AI as unknown as { run: unknown }).run = async (...a: unknown[]) => {
+    if (box.calls === 2) await save({ paid: false });
+    return (run as (...x: unknown[]) => Promise<unknown>)(...a);
+  };
+  await db.prepare("UPDATE media_tr SET status = 'queued'").run();
+  await runMediaTr(env, db, 20_000);
+  assert.equal(box.calls, 3, "正在轉的那一段做完就停");
+  assert.match((await one()).note, /免費額度/);
 });
 
 test("whisperCues：照逐字時間切成短句；沒有逐字時間就用整段", async () => {

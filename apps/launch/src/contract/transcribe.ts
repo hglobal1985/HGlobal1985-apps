@@ -200,6 +200,8 @@ export type MediaTrSettings = {
   paid: boolean;
   /** 開了付費時，每個月最多花幾美元。 */
   monthlyUsd: number;
+  /** 開了付費時，每一天最多花幾美元（杜杜龍 2026-12-24）：和每月上限哪個先到就先停；0＝今天起不付費。 */
+  dailyUsd: number;
   /** 每天的免費額度最多讓逐字稿用掉幾成（10～100），其餘留給網站其他 AI 功能。 */
   freeShare: number;
   /** YouTube 影片每天最多取得幾支的聲音（保護外部服務的每月額度）；0＝不限。 */
@@ -223,7 +225,7 @@ export type MediaTrSettings = {
   /** 校稿每個月最多花幾美元。 */
   reviewUsd: number;
 };
-export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: true, reviewUsd: 50 };
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, dailyUsd: 0.2, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: true, reviewUsd: 50 };
 export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
@@ -232,6 +234,7 @@ export function normalizeMediaTr(raw: unknown): MediaTrSettings {
     running: typeof o.running === "boolean" ? o.running : d.running,
     paid: typeof o.paid === "boolean" ? o.paid : d.paid,
     monthlyUsd: Math.round(num(o.monthlyUsd, d.monthlyUsd, 0, 500) * 100) / 100,
+    dailyUsd: Math.round(num(o.dailyUsd, d.dailyUsd, 0, 500) * 100) / 100,
     freeShare: Math.round(num(o.freeShare, d.freeShare, 10, 100)),
     ytPerDay: Math.round(num(o.ytPerDay, d.ytPerDay, 0, 500)),
     parallel: Math.round(num(o.parallel, d.parallel, 1, 6)),
@@ -262,7 +265,7 @@ export type MediaTrOverview = {
   active: MediaTrSource[];
   failed: MediaTrSource[];
   recent: MediaTrSource[];
-  today: { minutes: number; freeUsed: number; freeCap: number; freeShareCap: number; stopped: boolean; resumesAt: string };
+  today: { minutes: number; freeUsed: number; freeCap: number; freeShareCap: number; stopped: boolean; resumesAt: string; /** 今天超過免費額度、要付費的金額（美元）。 */ paidUsd: number };
   month: { paidUsd: number; minutes: number };
   yt: { keySet: boolean; pointsMonth: number; usedToday: number };
   mux: { apiSet: boolean };

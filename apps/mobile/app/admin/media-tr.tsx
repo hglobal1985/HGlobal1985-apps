@@ -74,9 +74,10 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
 }
 
 /** 停在一半的原因與怎麼加快：付費上限用完、還是只有免費額度用完，要做的事不一樣（杜杜龍 2026-12-23 問「我沒有設定什麼五美元」）。 */
-function pausedText(n: number, s: MediaTrOverview["settings"], paidUsd: number): string {
+function pausedText(n: number, s: MediaTrOverview["settings"], paidUsd: number, paidToday: number): string {
   const later = "明天早上 8 點（台灣時間）會用每天的免費額度自動接著做，不會重頭來。";
   if (s.paid && paidUsd >= s.monthlyUsd - 0.01) return `Cloudflare 轉文字這個月的付費上限（${s.monthlyUsd} 美元）用完了，還有 ${n} 個沒做完。這是月租費以外另外付的錢（聽聲音打成字），和 Claude 的額度分開算。${later}想快一點做完，可以到上面的「批次設定」調高「轉文字每月最多花多少」。`;
+  if (s.paid && paidToday >= s.dailyUsd - 0.01) return `Cloudflare 轉文字今天的付費上限（${s.dailyUsd} 美元）用完了，有 ${n} 個停在一半。明天早上 8 點（台灣時間）自動接著做，不會重頭來。每天的上限在上面的「批次設定」。`;
   if (s.paid) return `今天的 AI 額度用完了，有 ${n} 個停在一半。${later}`;
   return `今天分給逐字稿的免費額度用完了，有 ${n} 個停在一半。${later}想要今天就做完，可以到上面的「批次設定」打開「允許超過免費額度」。`;
 }
@@ -215,10 +216,10 @@ export default function MediaTrScreen() {
               {o.skippedGj ? <AppText variant="caption" tone="muted">{GJ_NO_TR}：{o.skippedGj} 支（不算在上面的進度裡）。</AppText> : null}
               <View style={{ height: 1, backgroundColor: c.border }} />
               <AppText variant="caption" tone="muted">
-                今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。本月付費 {o.month.paidUsd.toFixed(2)} 美元。
+                今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。超過免費額度的付費：{o.settings.paid ? `今天 ${o.today.paidUsd.toFixed(2)}／${o.settings.dailyUsd} 美元、` : "已關閉；"}本月 {o.month.paidUsd.toFixed(2)}{o.settings.paid ? `／${o.settings.monthlyUsd}` : ""} 美元。
               </AppText>
               {!o.settings.running ? <NoticeBox tone="warning" text="目前是「全部暫停」，排隊的都停在原地。按下面的「繼續執行」就會接著做。" /> : null}
-              {o.settings.running && paused ? <NoticeBox tone="warning" text={pausedText(paused, o.settings, o.month.paidUsd)} /> : null}
+              {o.settings.running && paused ? <NoticeBox tone="warning" text={pausedText(paused, o.settings, o.month.paidUsd, o.today.paidUsd)} /> : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Mini label={o.settings.running ? "全部暫停" : "繼續執行"} icon={o.settings.running ? "pause-outline" : "play-outline"} onPress={() => run(() => api("PUT", "/admin/media-tr/settings", { ...o.settings, running: !o.settings.running }), () => (o.settings.running ? "已全部暫停" : "已繼續執行"))} />
                 <Mini label="馬上再試" icon="refresh-outline" disabled={!paused} onPress={() => run(() => api("POST", "/admin/media-tr/resume"), () => "已叫回來再試一次")} />

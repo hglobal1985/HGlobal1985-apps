@@ -301,19 +301,20 @@ async function clearSource(
 
 // ---------- 額度 ----------
 type Gate =
-  | { ok: true; est: number; paid: boolean }
+  | { ok: true; est: number; paid: false }
+  | { ok: true; est: number; paid: true; day: string }
   | { ok: false; note: string };
-/** 轉一段之前先問額度：先用免費額度裡分給逐字稿的那幾成；用完了，有開付費且這個月預算還夠才繼續。 */
+/** 轉一段之前先問額度：先用免費額度裡分給逐字稿的那幾成；用完了，有開付費、而且今天和這個月的付費上限都還夠才繼續。 */
 async function aiGate(
   db: D1Database,
-  st: MediaTrSettings,
+  begin: MediaTrSettings,
   model: string,
   minutes: number,
 ): Promise<Gate> {
   const est = estimateNeurons(model, { minutes }) ?? Math.ceil(minutes * 47);
   const ai = await loadSettings(db);
   const cap =
-    (ai.capEnabled ? ai.dailyCap : FREE_DAILY_NEURONS) * (st.freeShare / 100);
+    (ai.capEnabled ? ai.dailyCap : FREE_DAILY_NEURONS) * (begin.freeShare / 100);
   if ((await todayUsed(db)) + est <= cap) {
     try {
       return {
@@ -325,11 +326,28 @@ async function aiGate(
       if (!(e instanceof AiStopped)) throw e;
     }
   }
+  // 要花錢之前重讀一次設定：關掉付費或調低上限，做到一半的也馬上停
+  const st = await loadMediaTr(db);
   if (!st.paid)
     return {
       ok: false,
       note: `今天分給逐字稿的免費額度（${st.freeShare}%）用完了，明天早上 8 點自動接著做`,
     };
+  // 要付費的：先把這一段的錢記進去（同一句 SQL 檢查兩個上限），記得進去才做。
+  // 好幾段同時在轉也不會超過上限；AI 沒做成再退回來（refundPaid）。
+  const day = usageDay();
+  const limit = (usd: number) => usd / USD_PER_NEURON;
+  const r = await db
+    .prepare(
+      `INSERT INTO media_tr_usage (day, minutes, paid_neurons)
+       SELECT ?1, 0, ?2
+       WHERE (SELECT COALESCE(SUM(paid_neurons), 0) FROM media_tr_usage WHERE day LIKE ?3) + ?2 <= ?4
+         AND (SELECT COALESCE(SUM(paid_neurons), 0) FROM media_tr_usage WHERE day = ?1) + ?2 <= ?5
+       ON CONFLICT(day) DO UPDATE SET paid_neurons = paid_neurons + ?2`,
+    )
+    .bind(day, est, `${monthKey()}%`, limit(st.monthlyUsd), limit(st.dailyUsd))
+    .run();
+  if (r.meta?.changes) return { ok: true, est, paid: true, day };
   const month =
     (
       await db
@@ -339,19 +357,28 @@ async function aiGate(
         .bind(`${monthKey()}%`)
         .first<{ n: number }>()
     )?.n ?? 0;
-  if ((month + est) * USD_PER_NEURON > st.monthlyUsd)
-    return {
-      ok: false,
-      note: `Cloudflare 轉文字這個月的付費上限（${st.monthlyUsd} 美元）用完了；明天早上 8 點用免費額度接著做，想快一點可到「批次設定」調高`,
-    };
-  return { ok: true, est, paid: true };
+  return {
+    ok: false,
+    note:
+      month + est > limit(st.monthlyUsd)
+        ? `Cloudflare 轉文字這個月的付費上限（${st.monthlyUsd} 美元）用完了；明天早上 8 點用免費額度接著做，想快一點可到「批次設定」調高`
+        : `Cloudflare 轉文字今天的付費上限（${st.dailyUsd} 美元）用完了；明天早上 8 點自動接著做`,
+  };
 }
-const addUsage = (db: D1Database, minutes: number, paidNeurons: number) =>
+const addMinutes = (db: D1Database, minutes: number) =>
   db
     .prepare(
-      "INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES (?1, ?2, ?3) ON CONFLICT(day) DO UPDATE SET minutes = minutes + ?2, paid_neurons = paid_neurons + ?3",
+      "INSERT INTO media_tr_usage (day, minutes, paid_neurons) VALUES (?1, ?2, 0) ON CONFLICT(day) DO UPDATE SET minutes = minutes + ?2",
     )
-    .bind(usageDay(), minutes, paidNeurons)
+    .bind(usageDay(), minutes)
+    .run();
+/** AI 沒做成：把先記進去的付費點數退回來。 */
+const refundPaid = (db: D1Database, day: string, est: number) =>
+  db
+    .prepare(
+      "UPDATE media_tr_usage SET paid_neurons = MAX(0, paid_neurons - ?2) WHERE day = ?1",
+    )
+    .bind(day, est)
     .run();
 
 // ---------- 準備聲音 ----------
@@ -677,6 +704,7 @@ async function workOne(
           todo.unshift(i);
           return;
         }
+        let ran = false; // AI 已經做完（錢已經算了），後面存檔失敗就不退
         try {
           const bytes = await audio.part(i);
           const out =
@@ -691,6 +719,7 @@ async function workOne(
                   } as never)) as { text?: string },
                   prompt,
                 ); // 減少幻覺文字（杜杜龍 2026-12-20）
+          ran = bytes.length >= 400;
           const segs = whisperCues(out, st.ccChars); // 時間軸（CC 字幕用，杜杜龍 2026-12-16）
           await db.batch([
             db
@@ -709,10 +738,14 @@ async function workOne(
               )
               .bind(row.src, iso()),
           ]);
-          await addUsage(db, 1, gate.paid ? gate.est : 0);
+          await addMinutes(db, 1);
         } catch (e) {
           const msg = String((e as Error)?.message ?? e);
-          if (!gate.paid) await refundAi(db, gate.est).catch(() => undefined);
+          if (!ran)
+            await (gate.paid
+              ? refundPaid(db, gate.day, gate.est)
+              : refundAi(db, gate.est)
+            ).catch(() => undefined);
           todo.unshift(i);
           if (/3036|daily free allocation/i.test(msg)) {
             await markExhausted(db);
@@ -1180,10 +1213,11 @@ export async function mediaTrOverview(
   const used = await todayUsed(db);
   const usage = await db
     .prepare(
-      "SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN minutes END), 0) AS today, COALESCE(SUM(minutes), 0) AS month, COALESCE(SUM(paid_neurons), 0) AS paid FROM media_tr_usage WHERE day LIKE ?2",
+      "SELECT COALESCE(SUM(CASE WHEN day = ?1 THEN minutes END), 0) AS today, COALESCE(SUM(minutes), 0) AS month, COALESCE(SUM(paid_neurons), 0) AS paid, COALESCE(SUM(CASE WHEN day = ?1 THEN paid_neurons END), 0) AS paidToday FROM media_tr_usage WHERE day LIKE ?2",
     )
     .bind(usageDay(), `${monthKey()}%`)
-    .first<{ today: number; month: number; paid: number }>();
+    .first<{ today: number; month: number; paid: number; paidToday: number }>();
+  const usd2 = (n = 0) => Math.round(n * USD_PER_NEURON * 100) / 100;
   const now = new Date();
   const twDay = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const model =
@@ -1209,9 +1243,10 @@ export async function mediaTrOverview(
       resumesAt: new Date(
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
       ).toISOString(),
+      paidUsd: usd2(usage?.paidToday),
     },
     month: {
-      paidUsd: Math.round((usage?.paid ?? 0) * USD_PER_NEURON * 100) / 100,
+      paidUsd: usd2(usage?.paid),
       minutes: usage?.month ?? 0,
     },
     yt: {
