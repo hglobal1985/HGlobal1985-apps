@@ -18,7 +18,7 @@ const arr = (v: unknown): Obj[] => (Array.isArray(v) ? (v as Obj[]) : []);
 const fmt = (n: number, d = 0) => n.toLocaleString("en-US", { maximumFractionDigits: d });
 const dayStr = (d: Date) => d.toISOString().slice(0, 10);
 
-function whyFailed(e: unknown, data = false): string {
+export function whyFailed(e: unknown, data = false): string {
   if (e instanceof MuxApiError) {
     if (e.code === "mux_api_not_configured") return "尚未設定 Mux API 存取權杖（MUX_TOKEN_ID／MUX_TOKEN_SECRET）";
     if (e.code === "mux_api_unauthorized") return data ? "這組 Mux 存取權杖沒有「Mux Data」讀取權限；請到 Mux 後台 Settings → API Access Tokens 建立含 Mux Data「Read」的權杖" : "這組 Mux 存取權杖沒有讀取權限";
@@ -36,7 +36,7 @@ async function block(id: string, title: string, level: StatBlock["level"], data:
 }
 
 /** 影片傳輸量（Video API delivery-usage）：近 N 天，依影片加總的秒數。 */
-async function deliveryUsage(env: Env, from0: Date, to0: Date): Promise<Obj[]> {
+export async function deliveryUsage(env: Env, from0: Date, to0: Date): Promise<Obj[]> {
   // Mux 規定結束時間至少要在 12 小時前（最新半天的資料尚未結算）；月初資料未結算時回傳空。
   const to = new Date(Math.floor((to0.getTime() - 13 * 3600_000) / 3600_000) * 3600_000); // 時間必須是整點
   const from = new Date(Math.floor(from0.getTime() / 3600_000) * 3600_000);

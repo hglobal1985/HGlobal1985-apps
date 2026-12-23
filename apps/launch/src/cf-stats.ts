@@ -17,10 +17,10 @@ const FREE_DAILY_REQUESTS = 100_000;
 const SCRIPT = "learn";
 const BUCKET = "learn";
 
-class CfError extends Error {}
+export class CfError extends Error {}
 const NO_PERMISSION = "這組 Cloudflare 權杖權限不足：請確認含「帳戶 → Account Analytics → 讀取」與「區域 → Analytics → 讀取」兩項";
 
-async function gql(env: Env, query: string, variables: Obj, kind: "accounts" | "zones" = "accounts"): Promise<Obj> {
+export async function gql(env: Env, query: string, variables: Obj, kind: "accounts" | "zones" = "accounts"): Promise<Obj> {
   let res: Response;
   try {
     res = await fetch("https://api.cloudflare.com/client/v4/graphql", {

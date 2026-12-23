@@ -121,6 +121,11 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     return { devices: list };
   }],
   // 全站統計總覽（杜杜龍 2026-12-22）：課程、會員、使用、觀看、按讚、訂閱…一頁看懂；?days=1|7|30|90。
+  // 設定 › 額度與花費（杜杜龍 2026-12-24）：各種雲端服務用了多少、免費包含多少、多花了多少。fresh＝不用 1 分鐘內的快取。
+  ["GET", /^\/admin\/cloud-usage$/, async (ctx) => {
+    requireSuperAdmin(ctx);
+    return (await import("../core/cloud-usage.ts")).cloudUsage(ctx.env, ctx.db, new Date(), ctx.url.searchParams.has("fresh"));
+  }],
   ["GET", /^\/admin\/overview$/, async (ctx) => {
     const s = requireMember(ctx);
     if (!(await canViewStats(ctx, s))) fail(403, "forbidden", "沒有查看統計分析的權限");

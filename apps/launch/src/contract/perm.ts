@@ -70,6 +70,7 @@ export const PERM_PAGES: PermPage[] = [
   // 「本人裝置」登記（/admin/usage/devices）是杜杜龍本人專用，不跟著這一頁開放。
   { route: "admin/overview", title: "全站統計總覽", kind: "open", base: ["secretary"], statsBase: true, api: ["/admin/overview"] },
   { route: "admin/usage", title: "使用統計", kind: "open", base: ["secretary"], statsBase: true, api: ["/admin/usage"] },
+  { route: "admin/cloud-usage", title: "額度與花費", kind: "open", base: [], api: ["/admin/cloud-usage"] },
   {
     route: "admin/storage",
     title: "儲存空間管理",
