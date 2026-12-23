@@ -153,7 +153,8 @@ if (files["/index.html"]) {
     const reels = web.filter((p) => /\/index-[0-9a-f]+\.js$/.test(p) && Buffer.from(files[p].data, "base64").includes("/reels/share-path"));
     const at = out.indexOf('<script src="/_expo');
     if (at < 0 || !layouts.length || reels.length !== 1) throw Error("找不到版面或短影音頁的程式檔，開站先行小程式放不進網頁（scripts/reel0.js）");
-    const reel0 = readFileSync(new URL("./reel0.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).map((l) => l.trim()).join("\n").replace("__HG_LAYOUT__", JSON.stringify(layouts)).replace("__HG_REELS__", JSON.stringify(reels[0]));
+    const reel0 = readFileSync(new URL("./reel0.js", import.meta.url), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).filter((l) => !l.startsWith("/* global")).map((l) => l.trim()).join("\n").replaceAll("__HG_LAYOUT__", JSON.stringify(layouts)).replaceAll("__HG_REELS__", JSON.stringify(reels[0]));
+    if (/__HG_/.test(reel0)) throw Error("開站先行小程式還有沒換掉的檔名（scripts/reel0.js）");
     out = `${out.slice(0, at)}<script id="hg-reel0">${reel0}</script>${out.slice(at)}`;
   }
   files["/index.html"].data = Buffer.from(out, "utf8").toString("base64");
