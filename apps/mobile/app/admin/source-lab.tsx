@@ -5,7 +5,7 @@ import { api, OUTSIDE_NAME, type OutsideVideo, type Playback } from "@/api/clien
 import { EmbedFrame } from "@/features/locker/embed-frame";
 import { canUseSuperPage } from "@/features/perm/access";
 import { engine } from "@/features/player/engine";
-import { formatClock, playbackFingerprint, type Track } from "@/features/player/engine.types";
+import { formatClock, playbackFingerprint, trackMode, type Track } from "@/features/player/engine.types";
 import { LessonStage } from "@/features/player/lesson-stage";
 import { usePlayer } from "@/features/player/use-player";
 import { runChecks, segmentTrack, type CheckRow } from "@/features/source-lab/auto-check";
@@ -21,9 +21,12 @@ import { StageFrame } from "@/ui/stage-frame";
 const PAGE = "/admin/source-lab";
 /** 公開的樣本影片，杜杜龍還沒貼自己的網址也能先試。 */
 const SAMPLES = [
-  { label: "乾淨世界樣本", url: "https://www.ganjingworld.com/video/1j37ukefsce1wC8BtDPJYWSWO1uh1c" },
-  { label: "Odysee 樣本（已轉檔）", url: "https://odysee.com/@amybient:e/dawnyoga:6" },
-  { label: "Odysee 樣本（沒轉檔）", url: "https://odysee.com/@sushianddesserts:f/salmon-sushi-roll-recipe-how-to-make-2:e" },
+  // YouTube 和乾淨世界這兩個是同一則新聞影片，方便直接比對。
+  { label: "YouTube", url: "https://www.youtube.com/watch?v=mG9_6GIWchY" },
+  { label: "乾淨世界", url: "https://www.ganjingworld.com/video/1j37ukefsce1wC8BtDPJYWSWO1uh1c" },
+  { label: "Google 雲端硬碟", url: "https://drive.google.com/file/d/1QZr02aKxEH2pHIOS_qub0CKXLKtLevfF/view" },
+  { label: "Odysee 已轉檔", url: "https://odysee.com/@amybient:e/dawnyoga:6" },
+  { label: "Odysee 沒轉檔", url: "https://odysee.com/@sushianddesserts:f/salmon-sushi-roll-recipe-how-to-make-2:e" },
 ];
 /** 「1:30」「1:02:03」「90」→ 秒；看不懂回 null。 */
 const toSec = (s: string): number | null => {
@@ -33,8 +36,9 @@ const toSec = (s: string): number | null => {
 
 /** 站外影片 → 全站播放器的播放軌（和課程教材同一個播放器）。 */
 function trackOf(v: OutsideVideo, url: string): Track | null {
-  if (!v.hls) return null;
-  const playback: Playback = { kind: "hls", url: v.hls, start: null, end: null };
+  const cut = { start: null, end: null };
+  const playback: Playback | null = v.source === "youtube" ? { kind: "youtube", videoId: v.id, ...cut } : v.hls ? { kind: "hls", url: v.hls, ...cut } : v.file ? { kind: "video", url: v.file, ...cut } : null;
+  if (!playback) return null;
   return {
     key: `lab:${v.id}`,
     fp: playbackFingerprint(playback),
@@ -42,19 +46,19 @@ function trackOf(v: OutsideVideo, url: string): Track | null {
     lessonId: v.id,
     title: v.title,
     subtitle: `影片來源測試．${OUTSIDE_NAME[v.source]}`,
-    mode: "video",
+    mode: trackMode(playback),
     playback,
     artwork: v.poster,
     cover: v.poster,
     ownArt: !!v.poster,
     frame: v.poster ?? undefined,
-    origin: { href: `${PAGE}?u=${encodeURIComponent(url)}`, captions: null },
+    origin: { href: `${PAGE}?u=${encodeURIComponent(url)}`, captions: v.captions?.url ?? null },
   };
 }
 
 /**
  * 設定 › 匯入同步 › 影片來源測試（杜杜龍 2026-12-23，短期測試用，只有超級管理員）：
- * 貼乾淨世界、Odysee 影片網址，直接用「行動大學播放器」（和課程頁同一個 LessonStage）試播，並可切換官方播放器比較。
+ * 貼乾淨世界、Odysee 影片網址（YouTube、Google 雲端硬碟是拿來比對的），直接用「行動大學播放器」（和課程頁同一個 LessonStage）試播，並可切換官方播放器比較。
  * 只試播，不存任何資料；杜杜龍決定全面使用後，才把這兩種來源接到新增教材與匯入。
  */
 export default function SourceLabScreen() {
@@ -83,7 +87,7 @@ export default function SourceLabScreen() {
       const v = await api<OutsideVideo>("GET", `/admin/source-lab?url=${encodeURIComponent(u.trim())}`);
       if (engine.getSnapshot().track?.courseId === "lab" && engine.getSnapshot().track?.lessonId !== v.id) engine.close();
       setLoaded({ url: u.trim(), v });
-      setMode(v.hls ? "own" : "official");
+      setMode(trackOf(v, u) ? "own" : "official");
       setOfficialOn(false);
       setRows([]);
       setFrom("");
@@ -150,16 +154,20 @@ export default function SourceLabScreen() {
   return (
     <Screen header={false} stage={stage}>
       <AppText variant="callout" tone="muted">
-        短期測試用，只有超級管理員看得到。貼上影片網址就能試播，不會存進任何課程。
+        短期測試用，只有超級管理員看得到。貼上乾淨世界、Odysee、YouTube 或 Google 雲端硬碟的影片網址就能試播，不會存進任何課程。
       </AppText>
-      <Field label="乾淨世界或 Odysee 的影片網址" value={url} onChange={setUrl} placeholder="https://…" />
+      <Field label="影片網址" value={url} onChange={setUrl} placeholder="https://…" />
       {error ? <NoticeBox tone="danger" text={error} /> : null}
       <Button label="載入影片" icon="download-outline" loading={busy} onPress={() => void load(url)} fullWidth />
       <View style={{ gap: space.sm }}>
-        <AppText variant="caption" tone="muted">還沒有網址？先用公開的樣本試：</AppText>
-        {SAMPLES.map((x) => (
-          <Button key={x.url} variant="secondary" label={x.label} onPress={() => (setUrl(x.url), void load(x.url))} disabled={busy} fullWidth />
-        ))}
+        <AppText variant="caption" tone="muted">或按樣本直接比對（YouTube 和乾淨世界是同一支影片）：</AppText>
+        <View style={styles.samples}>
+          {SAMPLES.map((x) => (
+            <View key={x.url} style={styles.sample}>
+              <Button variant={loaded?.url === x.url ? "primary" : "secondary"} label={x.label} onPress={() => (setUrl(x.url), void load(x.url))} disabled={busy} fullWidth />
+            </View>
+          ))}
+        </View>
       </View>
       {busy && !v ? <LoadingView /> : null}
       {v ? (
@@ -171,6 +179,7 @@ export default function SourceLabScreen() {
             </AppText>
             <SegmentTabs options={[{ key: "own", label: "行動大學播放器", off: track ? undefined : (v.note ?? "這支影片不能用行動大學播放器") }, { key: "official", label: "官方播放器" }]} value={mode} onChange={pick} />
             {v.note ? <NoticeBox tone="warning" text={v.note} /> : null}
+            {v.source === "ganjing" && mode === "own" ? <AppText variant="caption" tone="muted">{v.captions ? `字幕：乾淨世界的「${v.captions.label}」，播放時套用你在「設定 › 字幕設定」選的字體、大小、顏色。` : "字幕：乾淨世界還沒有這支影片的字幕。"}</AppText> : null}
             {mode === "official" ? <AppText variant="caption" tone="muted">官方播放器的按鈕、時間軸是對方網站的；裁切、倍速記憶、縮成小視窗、鎖螢幕繼續播都不能用。</AppText> : null}
           </Card>
           <Card style={{ gap: space.sm }}>
@@ -208,6 +217,8 @@ export default function SourceLabScreen() {
 }
 
 const styles = StyleSheet.create({
+  samples: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  sample: { flexGrow: 1, flexBasis: "45%" },
   row: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   play: { position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,.25)" },
 });

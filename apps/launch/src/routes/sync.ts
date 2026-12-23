@@ -46,19 +46,24 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       const body = await readJson<{ url?: unknown; courseId?: unknown; titleFormat?: unknown; stripText?: unknown; includeText?: unknown; titlePrefix?: unknown; arabicNum?: unknown }>(ctx.req);
       if (typeof body.courseId === "string" && body.courseId) await requireCourseManager(ctx, body.courseId);
       else requireSuperAdmin(ctx);
-      const { playlistIdOf, readPlaylist, defaultSyncFormat, syncNamesFor, parseStrip, filterInclude } = await import("../imports.ts");
+      const { playlistIdOf, readPlaylist, defaultSyncFormat, syncNamesFor, parseStrip, filterInclude, existingVideoIds } = await import("../imports.ts");
+      const { splitDuplicates } = await import("../core/yt-dedupe.ts");
       const playlistId = typeof body.url === "string" ? playlistIdOf(body.url) : null;
       if (!playlistId) return fail(400, "invalid_playlist", "請貼上 YouTube 播放清單的網址（網址裡要有 list=…）");
       if (!ctx.env.YOUTUBE_API_KEY) return fail(503, "youtube_key_missing", "尚未設定 YouTube 金鑰，無法預覽");
       // 預覽整份播放清單（杜杜龍 2026-12-06）：同步會把已匯入的舊教材一起改名，所以預覽不再略過已匯入的影片。
-      const have = new Set<string>();
-      const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, playlistId, have);
+      const read = await readPlaylist(ctx.env.YOUTUBE_API_KEY, playlistId, new Set<string>());
       if ("error" in read) return fail(502, "playlist_unreadable", read.error);
       const fmt = (typeof body.titleFormat === "string" ? body.titleFormat.trim() : "").slice(0, 120) || defaultSyncFormat(typeof body.titlePrefix === "string" ? body.titlePrefix.trim().slice(0, 80) : "");
-      const items = filterInclude(read.items, typeof body.includeText === "string" ? body.includeText : "").sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+      // 重複的影片不會匯入（杜杜龍 2026-12-23）：從名稱清單拿掉，另外列出來；這張卡自己已經有的照舊列出（會一起改名）。
+      const all = filterInclude(read.items, typeof body.includeText === "string" ? body.includeText : "");
+      const mine = typeof body.courseId === "string" && body.courseId ? await existingVideoIds(ctx.db, body.courseId) : new Set<string>();
+      const { dups } = await splitDuplicates(ctx.db, ctx.env.YOUTUBE_API_KEY, all.filter((x) => !mine.has(x.id)));
+      const gone = new Set(dups.map((d) => d.id));
+      const items = all.filter((x) => !gone.has(x.id)).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
       const existing = new Set<string>(); // 舊教材會一起改名，不會跟自己撞名
       const names = syncNamesFor(items, fmt, parseStrip(typeof body.stripText === "string" ? body.stripText : ""), existing, body.arabicNum === true);
-      return { total: items.length, names: names.slice(0, 30) };
+      return { total: items.length, names: names.slice(0, 30), skipped: dups.length, skippedNames: dups.slice(0, 10).map((d) => `${d.title}（和${d.where}相同）`) };
     },
   ],
   [
@@ -95,7 +100,7 @@ export const syncRoutes: [string, RegExp, Handler][] = [
       if (body.syncNow === true) {
         const { runYoutubeSync } = await import("../imports.ts");
         const out = await runYoutubeSync(ctx.env, id);
-        return { id, courseId, imported: out.imported, note: out.note };
+        return { id, courseId, imported: out.imported, skipped: out.skipped ?? 0, note: out.note };
       }
       return { id, courseId };
     },
