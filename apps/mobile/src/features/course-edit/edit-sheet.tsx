@@ -4,7 +4,8 @@ import { confirmSheet } from "@/features/confirm";
 import { space } from "@/theme/tokens";
 import { AppText, BlockOrderProvider, ReorderButton, ReorderHostCtx, Button, NoticeBox, SettingsBlocks } from "@/ui";
 import { useBlockOrder } from "@/lib/block-order";
-import { BottomSheet } from "@/ui/bottom-sheet";
+import { BottomSheet, useVisibleArea } from "@/ui/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardDismissButton } from "@/ui/keyboard-bar";
 import { useKeyboardOwner, type KeyboardActions } from "@/lib/keyboard";
 /** 編輯面板標題列最左邊的小圖示按鈕（杜杜龍 2026-12-21：教材的複製、移到其他區塊、刪除，原本第一階段選單合併進來）。 */
@@ -69,6 +70,15 @@ export function EditSheet({
   children: ReactNode;
 }) {
   const { height } = useWindowDimensions();
+  // 「取消／儲存」永遠看得到（杜杜龍 2026-12-23）：iPhone 打字時可視範圍只剩一半，紅字提醒一出現就把按鈕擠出畫面。
+  // 捲動區的高度＝看得到的高度扣掉標題、紅字、按鈕列（實際量的），剩多少給多少；外框和 BottomSheet 的最高高度同一套算法。
+  const seen = useVisibleArea()?.height ?? height;
+  const insets = useSafeAreaInsets();
+  const [chrome, setChrome] = useState({ top: 0, err: 0, btn: 60 });
+  const measure = (k: "top" | "err" | "btn") => (e: { nativeEvent: { layout: { height: number } } }) => {
+    const h = Math.ceil(e.nativeEvent.layout.height);
+    setChrome((o) => (o[k] === h ? o : { ...o, [k]: h }));
+  };
   const blockOrder = useBlockOrder();
   const [slots, setSlots] = useState<Record<string, SheetSave>>({});
   const setSlot = useCallback((id: string, s: SheetSave | null) => setSlots((m) => {
@@ -118,13 +128,16 @@ export function EditSheet({
         : undefined;
   const extra = useContext(EditSheetHeadCtx);
   const kbMine = useKeyboardOwner({ inline: !asPage, actions: { cancel: { label: cancelLabel, onPress: () => void close(), disabled: isBusy }, save: kbSave } });
+  const hasTop = !!(title || headRight || reorderBtn || extra);
+  const room = seen - insets.top - 16 - space.lg * 2 - 24 - (asPage ? 64 : 0) - (hasTop ? chrome.top : 0) - (error ? chrome.err : 0) - chrome.btn;
+  const bodyMax = Math.max(96, Math.min(height * 0.68, room));
   return (
     <BottomSheet onClose={close} ownKeyboard>
       <SaveSlot.Provider value={setSlot}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {/* title 給空字串＝不顯示大標題（內容第一欄就是標題輸入框時，避免同一個名字出現兩次；杜杜龍 2026-12-04） */}
-        {title || headRight || reorderBtn || extra ? (
-          <View style={styles.titleRow}>
+        {hasTop ? (
+          <View style={styles.titleRow} onLayout={measure("top")}>
             {extra}
             <AppText variant="title" accessibilityRole="header" style={{ flex: 1 }}>
               {title}
@@ -133,7 +146,7 @@ export function EditSheet({
             {reorderBtn}
           </View>
         ) : null}
-        <ScrollView style={{ maxHeight: height * 0.68 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ maxHeight: bodyMax }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {/* 所有編輯面板的區塊一律「預設收起＋超級管理員可調整上下順序」（杜杜龍 2026-12-09、2026-12-11 全站統一）。 */}
           <BlockOrderProvider value={blockOrder}>
             <ReorderHostCtx.Provider value={reorderHost}>
@@ -141,8 +154,12 @@ export function EditSheet({
             </ReorderHostCtx.Provider>
           </BlockOrderProvider>
         </ScrollView>
-        {error ? <NoticeBox tone="danger" text={error} /> : null}
-        <View style={styles.buttons}>
+        {error ? (
+          <View onLayout={measure("err")}>
+            <NoticeBox tone="danger" text={error} />
+          </View>
+        ) : null}
+        <View style={styles.buttons} onLayout={measure("btn")}>
           <View style={{ flex: 1 }}>
             <Button variant="cancel" label={cancelLabel} fullWidth disabled={isBusy} onPress={close} />
           </View>

@@ -272,20 +272,27 @@ function warmTabChunks(): () => void {
   let off = false;
   // 等首頁短影音第一支動了再預載（杜杜龍 2026-12-22）：預載的分頁會一起抓十幾種資料，跟短影音搶網路，第一次進首頁的瓢蟲會轉比較久。
   // 不是從首頁打開的不用等它，6 秒後就開始。
-  void afterFirstFeed(window.location.pathname === "/" ? undefined : 6000).then(() => {
-    if (off) return;
-    t = setTimeout(() => {
-    for (const href of ["/notices", "/courses", "/learning", "/me"]) {
+  // 杜杜龍 2026-12-23「第一支優先」：以前第一支一動，四個分頁就同時開始抓（同一秒 30 幾個請求），第一支的影片反而搶不到網路又卡住。
+  // 現在等它先順順播 2.5 秒，再一頁一頁來、中間各隔 1.2 秒；先點進哪一頁，那一頁照常馬上載入。
+  const jobs: (() => void)[] = [
+    ...["/courses", "/me", "/notices", "/learning"].map((href) => () => {
       // 現在所在的分頁不預載：預載會把這一頁的網址參數清掉（杜杜龍 2026-12-07：「我」頁的 ?tab= 被吃掉）。
-      if (typeof window !== "undefined" && window.location.pathname === href) continue;
+      if (window.location.pathname === href) return;
       try {
         router.prefetch(href as never);
       } catch {
         /* 預載失敗不影響使用，點進去時照常載入 */
       }
-    }
-    reelsAhead(); // 還沒進過短影音的裝置：先備好第一批，第一次按「短影音」直接播（杜杜龍 2026-12-23）
-    }, 400);
+    }),
+    reelsAhead, // 還沒進過短影音的裝置：先備好第一批，第一次按「短影音」直接播（杜杜龍 2026-12-23）
+  ];
+  const next = () => {
+    if (off) return;
+    jobs.shift()?.();
+    if (jobs.length) t = setTimeout(next, 1200);
+  };
+  void afterFirstFeed(window.location.pathname === "/" ? undefined : 6000).then(() => {
+    if (!off) t = setTimeout(next, window.location.pathname === "/" ? 2500 : 400);
   });
   return () => {
     off = true;

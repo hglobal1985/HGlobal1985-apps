@@ -19,7 +19,7 @@ import { openTab } from "@/lib/open-tab";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { ThumbIcon, countText } from "@/features/likes/like-pill";
@@ -674,7 +674,7 @@ export function ReelsScreen() {
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {/* 最上面一層由黑變透明的漸層（杜杜龍 2026-12-22）：影片上方是白底或亮色時，logo 和「寰宇行動大學」字也永遠清楚。 */}
       {/* 訪客登入頁（天空藍底）不壓黑，品牌字改用淺色底的深色色階。 */}
-      {!talk && pageH && cur?.grid !== "promo" ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} /> : null}
+      {!talk && pageH && cur?.grid !== "promo" ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} width={winW - splitPanelW(winW, pageH)} /> : null}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
           <BrandTitle scale={0.62} dark={cur?.grid !== "promo"} light={cur?.grid === "promo"} logoSize={AVATAR_SIZE} gap={INFO_GAP} />
@@ -755,18 +755,41 @@ export function kText(n: number): string {
   return String(v);
 }
 
-/** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
-function Shade({ top, height }: { top?: boolean; height?: number }) {
+/** 底部暗化，讓白字在亮的畫面上也看得清楚。下方的文字集中在最下面四成，那一段要夠深（杜杜龍 2026-12-23：白色封面上看不清楚）。 */
+function Shade({ top, height, width }: { top?: boolean; height?: number; /** 橫拿時右邊是資訊欄，不可以蓋到（字會變灰）。 */ width?: number }) {
   const id = top ? "reelShadeTop" : "reelShade";
   return (
-    <Svg pointerEvents="none" width="100%" height={top ? height ?? 120 : "45%"} style={top ? { position: "absolute", left: 0, right: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
+    <Svg pointerEvents="none" width={width ?? "100%"} height={top ? height ?? 120 : "45%"} style={top ? { position: "absolute", left: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
       <Defs>
         <LinearGradient id={id} x1="0" y1={top ? "1" : "0"} x2="0" y2={top ? "0" : "1"}>
           <Stop offset="0" stopColor="#000" stopOpacity="0" />
-          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.7" : "0.75"} />
+          <Stop offset="0.45" stopColor="#000" stopOpacity="0.5" />
+          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.75" : "0.85"} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="1" height="1" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+/** 右側按鈕後面一條由右往左變透明的暗底：白色封面上也看得到圖示和數字（杜杜龍 2026-12-23）。 */
+function SideShade() {
+  return (
+    <Svg pointerEvents="none" width={104} height={SIDE_BOTTOM + 430} preserveAspectRatio="none" viewBox="0 0 1 1" style={{ position: "absolute", right: 0, bottom: 0 }}>
+      <Defs>
+        <LinearGradient id="reelShadeSide" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#000" stopOpacity="0" />
+          <Stop offset="1" stopColor="#000" stopOpacity="0.55" />
+        </LinearGradient>
+        <LinearGradient id="reelShadeSideFade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#000" />
+          <Stop offset="0.25" stopColor="#fff" />
+        </LinearGradient>
+        <Mask id="reelShadeSideMask">
+          <Rect x="0" y="0" width="1" height="1" fill="url(#reelShadeSideFade)" />
+        </Mask>
+      </Defs>
+      <Rect x="0" y="0" width="1" height="1" fill="url(#reelShadeSide)" mask="url(#reelShadeSideMask)" />
     </Svg>
   );
 }
@@ -837,6 +860,7 @@ function ReelPage(p: {
     abs: it.clipStart,
   });
   const [flash, setFlash] = useState(false);
+  const [infoH, setInfoH] = useState(84); // 左下資訊的實際高度：字幕排在它正上方
   const [cc, setCc] = useState<Cues | null>(null);
   const inList = useMark({ kind: "lesson", ref: it.id }) > 0;
   const canPlay = it.playable && Platform.OS === "web";
@@ -982,6 +1006,7 @@ function ReelPage(p: {
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
         <Shade />
+        {st.split ? null : <SideShade />}
       </Animated.View>
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
       {(stuck === "through" && !T ? aroundHole(pageW, p.height, st.top + st.h / 2) : [{ left: 0, right: 0, top: p.topPad, bottom: 0 }]).map((box, i) => (
@@ -1032,7 +1057,7 @@ function ReelPage(p: {
       <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
         {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
         {cue && !st.wide ? (
-          <View pointerEvents="none" style={styles.ccWrap}>
+          <View pointerEvents="none" style={[styles.ccWrap, { bottom: INFO_BOTTOM + infoH + 10 }]}>
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
           </View>
         ) : null}
@@ -1066,7 +1091,10 @@ function ReelPage(p: {
           ) : null}
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
-        <View style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
+        <View
+          onLayout={(e) => setInfoH(Math.round(e.nativeEvent.layout.height))}
+          style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : styles.infoOver]}
+        >
           <View style={{ flexDirection: "row", alignItems: "center", gap: INFO_GAP }}>
             <View style={styles.avatar}>
               {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
@@ -1274,8 +1302,8 @@ const styles = StyleSheet.create({
   soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
   soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   sideCol: {
-    // 右邊按鈕加一點點陰影（杜杜龍 2026-12-22：不要太明顯），亮色畫面上也看得到圖示和數字。
-    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))" } as object) : { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }),
+    // 右邊按鈕的陰影：亮色畫面上也看得到圖示和數字（2026-12-22 一點點；2026-12-23 白色封面看不清楚，加深並墊 SideShade）。
+    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.75))" } as object) : { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }),
     position: "absolute",
     right: 6,
     bottom: SIDE_BOTTOM,
@@ -1305,11 +1333,12 @@ const styles = StyleSheet.create({
     zIndex: 5,
     gap: 8,
   },
+  // 直式影片：資訊疊在畫面上，影片自己的字幕常常就在這個位置 → 墊一塊深底，兩種字不會疊在一起（杜杜龍 2026-12-23）。
+  infoOver: { left: space.md - 8, right: 64, padding: 8, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.66)" },
   ccWrap: {
     position: "absolute",
     left: space.md,
     right: 72,
-    bottom: INFO_BOTTOM + 84,
     alignItems: "center",
     zIndex: 4,
   },

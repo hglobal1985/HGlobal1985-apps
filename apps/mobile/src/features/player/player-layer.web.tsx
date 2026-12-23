@@ -21,12 +21,12 @@ import { trackHref } from "./engine.types";
 import { setStayMini } from "./stay-mini";
 import { usePlayer } from "./use-player";
 import { PipHelp } from "./pip-help";
+import { neverRotateHint, rotateHintOff, setRotateHint, useRotateHintPill } from "./rotate-hint";
 import { useRotateFullscreen } from "./rotate-fullscreen.web";
 import { LoadingLadybug } from "@/ui/loading-ladybug";
 import { pageZoom } from "@/lib/page-zoom";
 import { useBackToClose } from "@/lib/back-close";
 
-const ROTATE_HINT_OFF = "hglobal:learn:rotate-hint-off";
 
 
 function bottomEdge() {
@@ -71,9 +71,10 @@ export function PlayerLayer() {
   const [manFull, setManFull] = useState(false);
   const filled = pFull || manFull;
   const [fsHint, setFsHint] = useState(false); // 橫放時只能鋪滿視窗（網址列還在）：提示「點一下」升級成真正全螢幕
-  // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。
-  const [rotateHint, setRotateHint] = useState(false);
+  // 直式播放影片時的提示「轉橫式會自動全螢幕」（杜杜龍 2026-12-05）：每支影片開始播放時顯示 3 秒，可按「不再提醒」永久關閉。顯示位置見 rotate-hint.ts（不蓋住影片）。
+  const hintPill = useRotateHintPill();
   const hintKey = useRef("");
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // 影片跟著頁面一起上下捲動，不縮小成迷你播放器（杜杜龍 2026-12-06 永久）；只有離開這一頁才由迷你播放器接手。
   const prefApplied = useRef(false); // 離開頁面後的迷你狀態，已套用「最後一次的縮小狀態」
   const audioInit = useRef<string | null>(null); // 純音檔從別頁播放時，每首只在開始時套用一次預設狀態
@@ -173,19 +174,12 @@ export function PlayerLayer() {
   useEffect(() => {
     if (!s.playing || !t || t.mode === "audio" || hintKey.current === t.key) return;
     hintKey.current = t.key;
-    try {
-      if (localStorage.getItem(ROTATE_HINT_OFF) === "1") return;
-    } catch {
-      /* 讀不到就照常提醒 */
-    }
+    if (rotateHintOff()) return;
     if (!window.matchMedia?.("(pointer: coarse)").matches || window.matchMedia("(orientation: landscape)").matches || fullRef.current || manRef.current) return;
     setRotateHint(true);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setRotateHint(false), 3000);
   }, [s.playing, t?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!rotateHint) return;
-    const id = setTimeout(() => setRotateHint(false), 3000);
-    return () => clearTimeout(id);
-  }, [rotateHint]);
   const isAudio = t?.mode === "audio";
   const inlineSlot = !!t && s.slotKey === t.key;
   // 影片／YouTube：在課程頁內嵌，其餘時間是浮動小視窗；純音檔只有「縮小」時才有畫面（小圓圖）。
@@ -471,7 +465,7 @@ export function PlayerLayer() {
           <div ref={bigRef} style={{ display: "flex" }}>
             <CenterPlayButton
               playing={s.playing}
-              visible={barOn && !s.loading && !rotateHint && (bigOn || !s.playing)}
+              visible={barOn && !s.loading && (bigOn || !s.playing)}
               size={Math.max(56, Math.min(CENTER_PLAY_SIZE, (boxH || 999) - 12))}
               onPress={() => (engine.toggle(), setBig(true), wakeBar())}
             />
@@ -532,23 +526,14 @@ export function PlayerLayer() {
           <div style={{ color: "#fff", font: "800 18px/1.3 sans-serif", background: "rgba(0,0,0,0.6)", borderRadius: 999, padding: "8px 18px" }}>點一下畫面，隱藏網址列</div>
         </div>
       ) : null}
-      {rotateHint && mini === "off" && !filled ? (
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, background: "rgba(0,0,0,0.55)", pointerEvents: "none" }} role="status">
-          <div style={{ color: "#fff", font: "800 22px/1.25 sans-serif", textAlign: "center", textShadow: "0 1px 4px rgba(0,0,0,0.9)", padding: "0 12px" }}>轉橫式會自動全螢幕</div>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                localStorage.setItem(ROTATE_HINT_OFF, "1");
-              } catch {
-                /* 存不了就只關這一次 */
-              }
-              setRotateHint(false);
-            }}
-            style={{ pointerEvents: "auto", minHeight: 40, padding: "0 16px", borderRadius: 999, border: "2px solid #fff", background: "transparent", color: "#fff", font: "700 15px sans-serif" }}
-          >
-            不再提醒
-          </button>
+      {hintPill && mini === "off" && !filled ? (
+        <div style={{ position: "absolute", left: 0, right: 0, top: 6, display: "flex", justifyContent: "center", pointerEvents: "none" }} role="status">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fff", font: "700 13px/1.2 sans-serif", background: "rgba(0,0,0,0.6)", borderRadius: 999, padding: "0 4px 0 12px" }}>
+            轉橫式會自動全螢幕
+            <button type="button" onClick={neverRotateHint} style={{ pointerEvents: "auto", minHeight: 32, padding: "0 10px", border: 0, background: "transparent", color: "#fff", font: "700 13px sans-serif", textDecoration: "underline" }}>
+              不再提醒
+            </button>
+          </div>
         </div>
       ) : null}
       {s.loading && !s.error ? (
