@@ -340,7 +340,7 @@ async function aiGate(
   if ((month + est) * USD_PER_NEURON > st.monthlyUsd)
     return {
       ok: false,
-      note: `這個月的付費預算（${st.monthlyUsd} 美元）用完了；到「設定」調高預算，或等下個月`,
+      note: `Cloudflare 轉文字這個月的付費上限（${st.monthlyUsd} 美元）用完了；明天早上 8 點用免費額度接著做，想快一點可到「批次設定」調高`,
     };
   return { ok: true, est, paid: true };
 }

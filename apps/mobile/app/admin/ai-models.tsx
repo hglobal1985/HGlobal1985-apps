@@ -26,7 +26,7 @@ type Usage = {
   claudeEffort: string;
   claudeEfforts: { key: string; label: string }[];
   claudeJobs: string[];
-  claude: { month: string; spentUsd: number; model: string };
+  claude: { month: string; spentUsd: number; totalUsd: number; freeUsd: number; model: string };
   capEnabled: boolean;
   dailyCap: number;
   day: string;
@@ -41,6 +41,26 @@ const KIND_LABEL: Record<Kind, string> = { speech: "語音轉文字", text: "文
 type SettingsDraft = Partial<Pick<Usage, "dailyCap" | "capEnabled" | "autoReturn" | "claudeEffort">>;
 
 const twTime = (iso: string) => (iso ? new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+
+/** Claude 免費額度（杜杜龍 2026-12-23「要顯示 claude 免費額度只有100美元，滿了會自動暫停，然後需要另外儲值付費，標示清楚」）：總額、已用、還剩，和用滿之後會怎樣。 */
+function ClaudeQuota({ claude, autoReturn }: { claude: Usage["claude"]; autoReturn: boolean }) {
+  const { c } = useTheme();
+  const left = claude.freeUsd - claude.totalUsd;
+  const near = left <= claude.freeUsd * 0.2;
+  const usd = (n: number) => `${n.toFixed(2)} 美元`;
+  return (
+    <>
+      <AppText variant="callout" tone="muted">Claude 免費額度（總共 {claude.freeUsd} 美元）</AppText>
+      <AppText variant="headline">已用約 {usd(claude.totalUsd)} ／ {claude.freeUsd} 美元</AppText>
+      <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
+        <View style={{ height: 10, width: `${Math.min(100, (claude.totalUsd / claude.freeUsd) * 100)}%`, backgroundColor: near ? c.dangerFill : c.accent }} />
+      </View>
+      <AppText variant="callout" style={{ fontWeight: "700", color: near ? c.danger : c.text }}>{left > 0 ? `還剩約 ${usd(left)}` : "估算已經用滿，Claude 隨時會自動暫停"}</AppText>
+      <NoticeBox tone="warning" text={`免費額度只有 ${claude.freeUsd} 美元。用滿後 Claude 會自動暫停：能改用 Cloudflare 的工作自動改用，逐字稿校稿會先停下。要繼續用 Claude，需要另外到 Anthropic 後台儲值付費${autoReturn ? "，儲值後系統會自動切回 Claude" : "，儲值後請按上面的「Claude」切回來"}。`} />
+      <AppText variant="caption" tone="muted">這個月（{claude.month}）用了約 {usd(claude.spentUsd)}。金額是程式依牌價估算，實際以 Anthropic 後台為準。</AppText>
+    </>
+  );
+}
 
 /**
  * AI 中心（超級管理員，杜杜龍 2026-12-16）：全站 AI 的總控台。
@@ -170,7 +190,7 @@ export default function AiCenterScreen() {
                       {m === "claude" ? "Claude" : "Cloudflare"}
                     </AppText>
                     <AppText variant="caption" style={{ color: on ? c.textOnAccent : c.textMuted }}>
-                      {m === "claude" ? (locked ? "還沒設定金鑰" : "品質最好，用預付額度") : "免費，每天有額度"}
+                      {m === "claude" ? (locked ? "還沒設定金鑰" : `品質最好，免費額度共 ${u.claude.freeUsd} 美元`) : "免費，每天有額度"}
                     </AppText>
                   </Pressable>
                 );
@@ -187,7 +207,7 @@ export default function AiCenterScreen() {
               </View>
             ) : null}
             <AppText variant="caption" tone="muted">
-              Claude 模式：能用 Claude 的工作統一用 {modelName(u.claude.model)}，一直用到 Anthropic 額度用完為止，用完系統自動切回 Cloudflare 並通知你。逐字稿、語意搜尋 Claude 做不到，固定用 Cloudflare。
+              Claude 模式：能用 Claude 的工作統一用 {modelName(u.claude.model)}，免費額度共 {u.claude.freeUsd} 美元，用滿會自動暫停、切回 Cloudflare 並通知你，要繼續用需要另外儲值付費。逐字稿、語意搜尋 Claude 做不到，固定用 Cloudflare。
             </AppText>
             <AppText variant="callout">Claude 投入程度</AppText>
             <View style={styles.chips}>{(u.claudeEfforts ?? []).map((e) => chip(u.claudeEffort === e.key, e.label, () => draft({ claudeEffort: e.key })))}</View>
@@ -204,13 +224,7 @@ export default function AiCenterScreen() {
           {/* ② 用量 */}
           <Section fold title="用量">
             <Card>
-              <AppText variant="callout" tone="muted">
-                Claude 本月（{u.claude.month}）
-              </AppText>
-              <AppText variant="headline">約 US${u.claude.spentUsd.toFixed(2)}</AppText>
-              <AppText variant="caption" tone="muted">
-                程式依 Anthropic 牌價估算，實際以 Anthropic 後台為準。不設上限，用到預付額度用完為止。
-              </AppText>
+              <ClaudeQuota claude={u.claude} autoReturn={u.autoReturn} />
             </Card>
             <Card>
               <AppText variant="callout" tone="muted">

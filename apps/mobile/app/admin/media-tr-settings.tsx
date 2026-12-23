@@ -68,8 +68,8 @@ export default function MediaTrSettingsScreen() {
           <View style={{ gap: space.md }}>
             <NoticeBox text={`費用怎麼算：轉文字用的是 Cloudflare 的 AI（Whisper）。網站每天有一份免費額度，分給逐字稿的部分一天大約可以轉 ${freeMinPerDay} 分鐘的聲音，不用錢。超過的部分每分鐘大約 ${mo ? (mo.usdPerMinute * 32).toFixed(3) : "0.016"} 元台幣（1 小時約 1 元），要不要付由下面的開關決定。`} />
             <Check label="允許超過免費額度（會收費）" value={tr.paid} onChange={(paid) => setT({ paid })} />
-            <AppText variant="caption" tone="muted">關著（預設）：每天只用免費額度，用完就停，隔天自動接著做，完全不花錢，但比較慢。打開：免費的用完後繼續做，費用算在 Cloudflare 帳單，最多花到下面的每月上限就停。</AppText>
-            <NumRow title="每月最多花多少" hint="打開「允許超過免費額度」才有用。這個月付費累計到這個金額就自動停，下個月再繼續。5 美元大約可以轉 160 小時。" unit="美元" value={tr.monthlyUsd} max={500} onChange={(monthlyUsd) => setT({ monthlyUsd })} />
+            <AppText variant="caption" tone="muted">關著（預設）：每天只用免費額度，用完就停，隔天自動接著做，完全不花錢，但比較慢。打開：免費的用完後繼續做，費用是月租費以外另外加在 Cloudflare 帳單上，最多花到下面的每月上限就停。</AppText>
+            <NumRow title="轉文字每月最多花多少" hint="這是 Cloudflare 月租費以外另外要付的錢（聽聲音打成字），和 Claude 的額度也分開算；Claude 聽不了聲音，切到 Claude 模式一樣會用到。打開「允許超過免費額度」才有用：累計到這個金額就停止付費，改用每天的免費額度慢慢做，下個月再繼續。5 美元大約可以轉 160 小時。" unit="美元" value={tr.monthlyUsd} max={500} onChange={(monthlyUsd) => setT({ monthlyUsd })} />
             <NumRow title="免費額度最多用幾成" hint="每天的免費額度是全站 AI 功能共用的（儲存櫃逐字稿、AI 摘要…）。設 70＝逐字稿批次最多用掉 70%，剩下 30% 留給其他功能。可以填 10～100。" unit="%" value={tr.freeShare} max={100} onChange={(freeShare) => setT({ freeShare })} />
             <NumRow title="YouTube 每天最多幾支" hint={`YouTube 影片要先請外部服務（RapidAPI）取得聲音，它每個月的免費點數有限（越長的影片扣越多點）。這裡限制一天最多取幾支，0＝不限。${mo ? `今天已取 ${mo.yt.usedToday} 支；${mo.yt.keySet ? "金鑰已設定" : "金鑰還沒設定，YouTube 影片會做不了"}。` : ""}`} unit="支" value={tr.ytPerDay} max={500} onChange={(ytPerDay) => setT({ ytPerDay })} />
             <NumRow title="同時轉幾段" hint="聲音會切成一分鐘一段，同時送幾段給 AI。數字大比較快；如果常常失敗就調小。可以填 1～6，建議 3。" unit="段" value={tr.parallel} max={6} onChange={(parallel) => setT({ parallel })} />
