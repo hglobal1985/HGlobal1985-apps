@@ -5,6 +5,6 @@
 export const TITLE_ONLY = "{標題}";
 /** 教材名稱＝影片上傳日期（杜杜龍 2026-12-06），例如「2026年11月16日」；用 YouTube 的上傳日期，不看標題。 */
 export const UPLOAD_DATE = "{上傳日期}";
-/** 同步完的一句話：「已同步 3 支新影片，略過 1 支重複的」。設定頁與課程頁共用。 */
-export const syncDone = (r: { imported?: number; skipped?: number; note?: string }, did: string, tail = ""): string =>
-  r.imported ? `${did} ${r.imported} 支${did === "已同步" ? "新" : ""}影片${r.skipped ? `，略過 ${r.skipped} 支重複的` : ""}${tail}` : r.skipped ? `沒有新的影片（略過 ${r.skipped} 支重複的）` : r.note || "沒有新的影片";
+/** 同步完的一句話：「已同步 3 支新影片（1 支和別的影片重複）」。設定頁與課程頁共用；重複的到「設定 › 重複影片」決定。 */
+export const syncDone = (r: { imported?: number; dups?: number; note?: string }, did: string, tail = ""): string =>
+  r.imported ? `${did} ${r.imported} 支${did === "已同步" ? "新" : ""}影片${r.dups ? `（${r.dups} 支和別的影片重複）` : ""}${tail}` : r.note || "沒有新的影片";

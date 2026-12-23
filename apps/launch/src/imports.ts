@@ -8,10 +8,10 @@ import { taipeiDay } from "./youtube.ts";
 import { gjPlaylistOf, gjWatchUrl, isGjId } from "./contract/ganjing.ts";
 import { expandGj, gjMinutes, readGjPlaylist, type GjVideo } from "./core/ganjing.ts";
 import { runPlaylistCourse } from "./u40-import.ts";
-import { dupNote, splitDuplicates, videoIdIn } from "./core/yt-dedupe.ts";
+import { droppedVideos, dupNote, scanVideoDups, videoIdIn } from "./core/yt-dedupe.ts";
 
-/** 同步一次的結果：imported＝新匯入幾支、skipped＝略過幾支重複的（杜杜龍 2026-12-23）。 */
-type SyncOut = { imported: number; skipped?: number; note: string };
+/** 同步一次的結果：imported＝新匯入幾支、dups＝其中幾支和別的影片重複（一樣上架，等杜杜龍決定；2026-12-23）。 */
+type SyncOut = { imported: number; dups?: number; note: string };
 
 type Job = { id: string; course_id: string; block_id: string; kind: "playlist" | "video" | "cover" | "photo" | "link"; url: string; title: string; start_sec: number | null };
 const short = () => crypto.randomUUID().slice(0, 6);
@@ -329,6 +329,9 @@ async function runCoursePlaylist(db: D1Database, job: Job, key: string, have: Se
   return { imported: read.items.length, note: lines.join("\n").slice(0, 4000) };
 }
 
+/** 剛匯入的教材和全站比一次，重複的記進 video_dups（杜杜龍 2026-12-23：重複的一樣上架，由他決定要不要合併）。比對失敗不影響同步。 */
+const markDups = (env: Env, ids: string[]): Promise<number> => scanVideoDups(env.DB, env.YOUTUBE_API_KEY, { fresh: ids, budget: 60 }).then((r) => r.fresh, (e) => (console.error("video dups", e instanceof Error ? e.message : "error"), 0));
+
 /**
  * 同步 YouTube 清單「依月份分課」（杜杜龍 2026-12-15 選方案 2，銅章會議）：每支新影片依上傳月份（台灣時間）放進同系列
  * 「示範課程名稱前綴＋X年X月」那門課（例如「銅章會議2026年12月」）；那個月還沒有課就照示範課程的設定建一門（直接上架，
@@ -340,25 +343,28 @@ export async function runMonthlySplit(env: Env, sync: { course_id: string; playl
   if (!tpl) return { imported: 0, note: "找不到示範課程" };
   const series = String(tpl.series ?? "");
   const have = new Set((await db.prepare("SELECT l.media_ref FROM lessons l JOIN courses c ON c.id = l.course_id WHERE c.series = ? AND l.media_ref IS NOT NULL").bind(series).all<{ media_ref: string }>()).results.map((r) => r.media_ref));
+  const inSeries = (await db.prepare("SELECT id FROM courses WHERE series = ?").bind(series).all<{ id: string }>()).results.map((r) => r.id);
+  for (const v of await droppedVideos(db, inSeries)) have.add(v); // 杜杜龍合併時決定不要的那一支
   const read = await readList(env, sync.playlist_id, have);
   if ("error" in read) return { imported: 0, note: read.error };
-  const { fresh: items, dups, wait } = await splitDuplicates(db, env.YOUTUBE_API_KEY, filterInclude(read.items, sync.include_text));
-  const skipNote = [dupNote(dups, wait), read.lost].filter(Boolean).join("\n");
-  if (!items.length) return { imported: 0, skipped: dups.length, note: ["沒有新的影片（都已經同步過了）", skipNote].filter(Boolean).join("\n") };
+  const items = filterInclude(read.items, sync.include_text);
+  if (!items.length) return { imported: 0, note: ["沒有新的影片（都已經同步過了）", read.lost].filter(Boolean).join("\n") };
   const snap = await db.prepare("SELECT value FROM central_snapshots WHERE key = 'centers'").first<{ value: string }>();
   const centers: string[] = (() => { try { return (JSON.parse(snap?.value ?? "[]") as unknown[]).filter((x): x is string => typeof x === "string"); } catch { return []; } })();
   const cols = (await db.prepare("SELECT name FROM pragma_table_info('courses')").all<{ name: string }>()).results.map((c) => c.name).filter((c) => !NOT_COPIED.has(c));
   const prefix = String(tpl.title ?? "").replace(/\s*\d{4}\s*年.*$/, "").trim() || series;
   const byTitle = new Map((await db.prepare("SELECT id, title FROM courses WHERE series = ?").bind(series).all<{ id: string; title: string }>()).results.map((r) => [r.title, r.id]));
   const lines: string[] = [];
+  const added: string[] = [];
   for (const it of [...items].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))) {
+    const tail = short();
     const date = it.date ?? "";
     const m = /^(\d{4})-(\d{2})/.exec(date);
     const name = m ? `${prefix}${m[1]}年${Number(m[2])}月` : prefix;
     let cid = byTitle.get(name);
     if (cid) {
       // 那個月已經有課：影片加成這門課的下一堂。
-      await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'material')").bind(`${cid}-${short()}`, cid, await nextPos(db, cid), it.title || name, mediaOf(it).minutes, mediaOf(it).type, it.id, date || null).run();
+      await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'material')").bind(added[added.push(`${cid}-${tail}`) - 1]!, cid, await nextPos(db, cid), it.title || name, mediaOf(it).minutes, mediaOf(it).type, it.id, date || null).run();
       lines.push(`${name}（加進現有的課）｜${it.title}`);
       continue;
     }
@@ -369,13 +375,14 @@ export async function runMonthlySplit(env: Env, sync: { course_id: string; playl
     const keys = Object.keys(base);
     await db.batch([
       db.prepare(`INSERT INTO courses (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`).bind(...keys.map((k) => base[k] ?? null)),
-      db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'material')").bind(`${cid}-${short()}`, cid, name, mediaOf(it).minutes, mediaOf(it).type, it.id, date || null),
+      db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) VALUES (?, ?, 1, ?, ?, ?, ?, ?, 'material')").bind(added[added.push(`${cid}-${tail}`) - 1]!, cid, name, mediaOf(it).minutes, mediaOf(it).type, it.id, date || null),
     ]);
     await ensureCourseNo(db, cid); // 課程流水號（全站唯一）另外補，不照抄示範課程的
     byTitle.set(name, cid);
     lines.push(`${name}（新建課程）｜${center || "主辦中心未判讀"}｜${it.title}`);
   }
-  return { imported: items.length, skipped: dups.length, note: [skipNote, ...lines].filter(Boolean).join("\n").slice(0, 4000) };
+  const dups = await markDups(env, added);
+  return { imported: items.length, dups, note: [dupNote(dups), read.lost, ...lines].filter(Boolean).join("\n").slice(0, 4000) };
 }
 
 async function runJob(env: Env, job: Job, key: string | undefined, side: number): Promise<{ imported: number; note: string }> {
@@ -544,7 +551,7 @@ export async function existingVideoIds(db: D1Database, courseId: string): Promis
 }
 
 /**
- * 同步一份播放清單（YouTube 或乾淨世界，看清單編號自動判斷，杜杜龍 2026-12-23）到教材卡（杜杜龍 2026-11-20）：只加還沒有的影片，相同影片全站只匯入一次（杜杜龍 2026-12-23，core/yt-dedupe.ts），
+ * 同步一份播放清單（YouTube 或乾淨世界，看清單編號自動判斷，杜杜龍 2026-12-23）到教材卡（杜杜龍 2026-11-20）：只加這張卡還沒有的影片；和別的影片重複的一樣上架，由杜杜龍在「重複影片」決定（杜杜龍 2026-12-23，core/yt-dedupe.ts），
  * 每支影片一個教材（不開區塊），名稱依 syncTitle，日期＝影片日期，分鐘數由排程補。結果記在這份同步設定上。
  */
 export async function runYoutubeSync(env: Env, syncId: string): Promise<SyncOut> {
@@ -568,16 +575,16 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<SyncOut>
   const renamed = await renameYoutubeSync(env, syncId).catch(() => ({ renamed: 0, note: "" }));
   const finishAll = renamed.renamed ? async (out: SyncOut) => finish({ ...out, note: `已更新 ${renamed.renamed} 個舊教材名稱\n${out.note}` }) : finish;
   const have = await existingVideoIds(db, sync.course_id);
+  for (const v of await droppedVideos(db, [sync.course_id])) have.add(v); // 杜杜龍合併時決定不要的那一支
   const read = await readList(env, sync.playlist_id, have);
   if ("error" in read) return finishAll({ imported: 0, note: read.error });
-  const { fresh: picked, dups, wait } = await splitDuplicates(db, env.YOUTUBE_API_KEY, filterInclude(read.items, sync.include_text));
-  const skipNote = [dupNote(dups, wait), read.lost].filter(Boolean).join("\n");
-  if (!picked.length) return finishAll({ imported: 0, skipped: dups.length, note: ["沒有新的影片（都已經同步過了）", skipNote].filter(Boolean).join("\n") });
+  const picked = filterInclude(read.items, sync.include_text);
+  if (!picked.length) return finishAll({ imported: 0, note: ["沒有新的影片（都已經同步過了）", read.lost].filter(Boolean).join("\n") });
   // 最新的在最上面（杜杜龍 2026-11-20）：新影片依日期由新到舊，加在這份清單所有教材的最前面。
   const items = [...picked].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   const pos = await nextPos(db, sync.course_id);
   const ids = items.map(() => `${sync.course_id}-${short()}`);
-  const lines: string[] = skipNote ? [skipNote] : [];
+  const lines: string[] = read.lost ? [read.lost] : [];
   // 名稱一樣的教材才加日期（杜杜龍 2026-11-20）：同一批裡、或和這張卡原本就有的教材同名，就在名稱後面加「（月/日）」。
   const existing = new Set((await db.prepare("SELECT title FROM lessons WHERE course_id = ?").bind(sync.course_id).all<{ title: string }>()).results.map((r) => r.title));
   const names = syncNamesFor(items, sync.title_format || defaultSyncFormat(sync.title_prefix), parseStrip(sync.strip_text), existing, sync.arabic_num === 1);
@@ -589,28 +596,30 @@ export async function runYoutubeSync(env: Env, syncId: string): Promise<SyncOut>
       lines.push(`${name}｜${it.title}`);
       // 寫入前最後一道：排程和手動同步剛好同時跑時，另一邊已經寫進去的就不再寫
       const m = mediaOf(it);
-      if (appPlayer && (!it.gj || it.gj.hls)) return [db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) SELECT ?1, ?2, ?3, ?4, ?7, ?8, ?5, ?6, 'material' WHERE NOT EXISTS (SELECT 1 FROM lessons WHERE media_type = ?8 AND media_ref = ?5)").bind(ids[i]!, sync.course_id, pos + i, name, it.id, it.date, m.minutes, m.type)];
+      if (appPlayer && (!it.gj || it.gj.hls)) return [db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, event_date, kind) SELECT ?1, ?2, ?3, ?4, ?7, ?8, ?5, ?6, 'material' WHERE NOT EXISTS (SELECT 1 FROM lessons WHERE course_id = ?2 AND media_type = ?8 AND media_ref = ?5)").bind(ids[i]!, sync.course_id, pos + i, name, it.id, it.date, m.minutes, m.type)];
       return [
         db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, event_date, kind) VALUES (?, ?, ?, ?, ?, 'demo', ?, 'material')").bind(ids[i]!, sync.course_id, pos + i, name, m.minutes, it.date),
         db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, 'system')").bind(crypto.randomUUID(), ids[i]!, sync.course_id, name, it.gj ? gjWatchUrl(it.id) : `https://www.youtube.com/watch?v=${it.id}`, it.gj ? "ganjing" : "youtube"),
       ];
     }),
   );
+  const dups = await markDups(env, ids); // 重複的一樣上架，記進「重複影片」等杜杜龍決定
+  if (dups) lines.unshift(dupNote(dups));
   // 新影片的位置：依排序規則。依日期（預設）：沒鎖定＝finish 時整張重排；已手動排序鎖定＝只把新影片依日期插入、不動其餘。
   // 「放最上面」「放最後面」是使用者明確選的規則，照選的放，其餘順序一律不動。
   const mode = asSortMode(sync.sort_mode);
   const fresh = items.map((it, i) => ({ id: ids[i]!, date: it.date, title: names[i]! }));
   if (sync.block_id) {
-    if (await placeInSyncBlock(db, sync.course_id, sync.block_id, mode, fresh)) return finishAll({ imported: items.length, skipped: dups.length, note: lines.join("\n").slice(0, 600) });
+    if (await placeInSyncBlock(db, sync.course_id, sync.block_id, mode, fresh)) return finishAll({ imported: items.length, dups, note: lines.join("\n").slice(0, 600) });
     lines.unshift("指定的區塊已經刪除，這次放在整張卡裡；請按「修改規則」重新選區塊");
   }
-  if (mode === "date_desc" && (await placeIntoYearBlocks(db, sync.course_id, fresh))) return finishAll({ imported: items.length, skipped: dups.length, note: lines.join("\n").slice(0, 600) }); // 依年份分區塊的卡（杜杜龍 2026-12-13）
+  if (mode === "date_desc" && (await placeIntoYearBlocks(db, sync.course_id, fresh))) return finishAll({ imported: items.length, dups, note: lines.join("\n").slice(0, 600) }); // 依年份分區塊的卡（杜杜龍 2026-12-13）
   if (mode === "bottom") await placeAtEnd(db, sync.course_id, ids);
   else if (mode === "top") await placeOnTop(db, sync.course_id, ids);
   else if (mode === "num_asc") await placeAtEnd(db, sync.course_id, ids); // 馬上會在 finish 依數字整張重排（鎖定時就放最後面）
   else if (sync.sort_locked) await placeByDate(db, sync.course_id, fresh);
   else await placeOnTop(db, sync.course_id, ids); // 馬上會在 finish 依日期整張重排
-  return finishAll({ imported: items.length, skipped: dups.length, note: lines.join("\n").slice(0, 600) });
+  return finishAll({ imported: items.length, dups, note: lines.join("\n").slice(0, 600) });
 }
 
 /**

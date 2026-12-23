@@ -119,10 +119,10 @@
 - `docs/rules/registration-access.md`：報名、誰能瀏覽、費用與權限（6 條）
 - `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播（39 條）
 - `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的最愛／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
-- `docs/rules/notices.md`：**通知頁、待辦、推播與 Email**（2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
+- `docs/rules/notices.md`：**通知頁、待辦、推播與 Email、主動提醒**（**新增建議清單、額度、背景工作一律登記到主動提醒**；2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
 - `docs/rules/comments.md`：**課程留言板與教材的讚**（**留言與讚以每一筆教材為單位**、時間點、置頂、@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
 - `docs/rules/my-lists-library.md`：我的最愛（我的書櫃已於 2026-12-15 永久移除）
-- `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入、**清單同步自動排除重複影片**、**乾淨世界影片（和 YouTube 同一個欄位、自動判斷來源）**、影片來源測試頁
+- `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入、**重複影片照樣上架、由杜杜龍決定要不要合併**、**乾淨世界影片（和 YouTube 同一個欄位、自動判斷來源）**、影片來源測試頁
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運、**預覽版與功能開關**
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）

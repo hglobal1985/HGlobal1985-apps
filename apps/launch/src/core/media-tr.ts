@@ -56,7 +56,7 @@ import { loadConfig } from "../ui-config.ts";
 const KEY = "media_tr_settings";
 const PART_SEC = 60;
 /** Cloudflare 超過免費額度後的價格：每 1000 點 0.011 美元。 */
-const USD_PER_NEURON = 0.011 / 1000;
+export const USD_PER_NEURON = 0.011 / 1000;
 const STALE_MS = 180_000;
 const MAX_TRIES = 4;
 const TMP_MAX = 1024 * 1024 * 1024;
@@ -1162,6 +1162,11 @@ export async function mediaTrOverview(
   }
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.status] = (counts[r.status] ?? 0) + 1;
+  const gj = await db
+    .prepare(
+      `SELECT COUNT(DISTINCT l.media_ref) AS n FROM lessons l WHERE ${gjSql("l.")}`,
+    )
+    .first<{ n: number }>();
   const list = async (where: string, order: string, limit: number) =>
     (
       await db
@@ -1186,6 +1191,7 @@ export async function mediaTrOverview(
   return {
     settings,
     site,
+    skippedGj: gj?.n ?? 0,
     counts,
     active: await list(
       "status IN ('preparing', 'working', 'queued', 'paused')",

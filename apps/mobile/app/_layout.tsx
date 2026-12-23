@@ -183,6 +183,8 @@ function AppStack() {
             <Stack.Screen name="admin/search-settings" options={{ title: "搜尋與 AI 設定" }} />
             <Stack.Screen name="admin/source-lab" options={{ title: "影片來源測試" }} />
             <Stack.Screen name="admin/source-lab-reel" options={{ title: "短影音試播", headerShown: false }} />
+            <Stack.Screen name="admin/video-dups" options={{ title: "重複影片" }} />
+            <Stack.Screen name="admin/owner-watch" options={{ title: "主動提醒" }} />
             <Stack.Screen name="admin/youtube-syncs" options={{ title: "同步影片清單" }} />
             <Stack.Screen name="admin/drive-syncs" options={{ title: "同步雲端資料夾" }} />
             <Stack.Screen name="admin/schedule-progress" options={{ title: "課表上傳進度" }} />

@@ -33,7 +33,7 @@ export const fail = (status: number, code: string, message: string): never => {
 };
 
 /** demo：模擬會員（rankCode 為示範獎銜）；central：中央會員（不持有獎銜，資格每次向中央查詢）。 */
-export type SessionBase = { /** 「檢視身份」模式（core/view-as.ts）：超級管理員用這位會員的身份看畫面；by＝真正登入的超級管理員；token＝超級管理員本人的中央登入（只放記憶體，代看團隊用，串接指令 2026-12-12.3）。只能讀、不能寫。 */ viewAs?: { by: string; token?: string }; sub: string; name: string; role: "student" | "admin"; roles: string[]; hglobal: boolean; center: { key: string; label: string } | null };
+export type SessionBase = { /** 會員中心這一刻沒有回答，職務是用最近一次記下的：不可以拿來更新資料庫裡的身分，權限不足時要請他稍後再試（不可以說他沒有權限）。 */ unsure?: boolean; /** 「檢視身份」模式（core/view-as.ts）：超級管理員用這位會員的身份看畫面；by＝真正登入的超級管理員；token＝超級管理員本人的中央登入（只放記憶體，代看團隊用，串接指令 2026-12-12.3）。只能讀、不能寫。 */ viewAs?: { by: string; token?: string }; sub: string; name: string; role: "student" | "admin"; roles: string[]; hglobal: boolean; center: { key: string; label: string } | null };
 export type Session = SessionBase & ({ kind: "demo"; rankCode: string } | { kind: "central"; token: string; avatarUrl: string | null; rankValue?: string | null; rankLabel?: string });
 export type Ctx = { env: Env; db: D1Database; req: Request; url: URL; platform: ClientPlatform; session: Session | null; /** 回應送出後才做的背景工作（沒有執行環境時為 undefined，呼叫端就改成等它做完）。 */ defer?: (p: Promise<unknown>) => void; touched?: string; /** 功能權限模組放行（core/perm.ts 的 permGate）：這個請求屬於「已開放給這個人」的設定頁，超級管理員／管理員專用的檢查看到它就放行（只限這個請求）。 */ permGrant?: { route: string; level: "view" | "edit" }; /** 品牌 logo（組課程封面用，列表／詳情載入）。 */ brands?: BrandRow[]; /** 清單的區塊（顯示在上拉選單的）：courseId → 區塊。 */ blocks?: Map<string, SheetBlock[]>; /** 中心縮寫（centerKey → slug），列表／詳情組課程網址用。 */ centerSlugs?: Map<string, string>; seriesSlugs?: Map<string, string>; /** 只有一門課的系列（邀請／分享直接用系列短網址）。 */ singleSeries?: Set<string>; /** 非寰宇可用內容設定（core/content-gate.ts 的 loadGate 放的）。 */ gate?: ContentGate };
 
@@ -195,6 +195,20 @@ export async function touchProfile(db: D1Database, sub: string, name: string, av
     .catch(() => void profMemo.delete(sub));
 }
 
+/**
+ * 會員中心一時沒有回答時用的身分：最近 7 天內登入時記下的職務（member_contacts）與是不是寰宇（member_hglobal，每天更新）。
+ * 只在當下這一次請求用，不寫回任何資料；都沒有就是空的，權限不足的回應會改成「請稍後再試」（api.ts）。
+ */
+async function storedContext(db: D1Database, sub: string): Promise<{ roles: string[]; hglobal: boolean; center: { key: string; label: string } | null }> {
+  const r = await db
+    .prepare("SELECT c.is_super AS sup, c.is_admin AS adm, c.president_center_key AS pre, c.staff_center_key AS staff, (SELECT h.hglobal FROM member_hglobal h WHERE h.member_sub = ?1) AS hg FROM (SELECT ?1 AS sub) x LEFT JOIN member_contacts c ON c.member_sub = x.sub AND c.synced_at > ?2")
+    .bind(sub, new Date(Date.now() - 7 * 86400_000).toISOString())
+    .first<{ sup: number | null; adm: number | null; pre: string | null; staff: string | null; hg: number | null }>()
+    .catch(() => null);
+  const key = r?.pre ?? r?.staff ?? null;
+  return { roles: [...(r?.sup ? ["super_admin"] : r?.adm ? ["secretary"] : []), ...(r?.pre ? ["president"] : r?.staff ? ["sound"] : [])], hglobal: r?.hg === 1, center: key ? { key, label: key } : null };
+}
+
 export async function loadSession(env: Env, req: Request, warmAmway = false, light = false): Promise<Session | null> {
   const db = env.DB;
   const auth = req.headers.get("authorization") ?? "";
@@ -206,11 +220,13 @@ export async function loadSession(env: Env, req: Request, warmAmway = false, lig
     if (light) return { kind: "central", sub, name: "", avatarUrl: null, role: "student", token: jwt, roles: [], hglobal: false, center: null };
     // 向會員中心的查詢同時送出（/me 還會順便預先查好 Amway 資料，後面直接用快取）。
     // 名稱頭像、Amway 預查只是顯示用：查詢本身出錯也不能讓整個請求失敗（2026-11-21）；權限（職務）不在這裡吞掉錯誤，避免管理員被誤判降級。
-    const [prof, superAdmin, mc, founder] = await Promise.all([profileSummary(sub, jwt).catch(() => ({ name: "會員", avatarUrl: null })), isAdmin(sub, jwt, env.LEARN_ADMIN_SUBS), memberContext(sub, jwt), isFounder(db, sub), warmAmway ? amwayMe(sub, jwt).catch(() => undefined) : undefined]);
+    const [prof, superAdmin, ask, founder] = await Promise.all([profileSummary(sub, jwt).catch(() => ({ name: "會員", avatarUrl: null })), isAdmin(sub, jwt, env.LEARN_ADMIN_SUBS), memberContext(sub, jwt), isFounder(db, sub), warmAmway ? amwayMe(sub, jwt).catch(() => undefined) : undefined]);
+    // 會員中心沒有回答（已經自動重問過）：改用最近一次記下的身分，不可以當成「沒有職務」（杜杜龍 2026-12-23 回報「需要課程管理權限」）
+    const mc = ask.unsure ? await storedContext(db, sub) : ask;
     // 管理員（可管理課程、審核全部報名）＝超級管理員、總部秘書，或 LEARN_ADMIN_SUBS 指定的會員。
     const admin = superAdmin || mc.roles.includes("super_admin") || mc.roles.includes("secretary");
     await touchProfile(db, sub, prof.name, prof.avatarUrl);
-    return { kind: "central", sub, name: prof.name, avatarUrl: prof.avatarUrl, role: admin ? "admin" : "student", token: jwt, roles: founder ? [FOUNDER_ROLE, ...mc.roles] : mc.roles, hglobal: mc.hglobal, center: mc.center };
+    return { kind: "central", sub, name: prof.name, avatarUrl: prof.avatarUrl, role: admin ? "admin" : "student", token: jwt, roles: founder ? [FOUNDER_ROLE, ...mc.roles] : mc.roles, hglobal: mc.hglobal, center: mc.center, ...(ask.unsure ? { unsure: true } : {}) };
   }
   if (!demoEnabled(env)) return null;
   const m = /^Bearer ([A-Za-z0-9_-]{20,})$/.exec(auth);

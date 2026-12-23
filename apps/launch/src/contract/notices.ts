@@ -7,7 +7,7 @@
 import type { NoticeCategory } from "./orders-central.ts";
 import type { Order } from "./members-courses.ts";
 
-export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "system" | "task";
+export type NoticeType = "order" | "order_msg" | "pay_remind" | "schedule_remind" | "enroll" | "apply" | "role" | "course_new" | "course_update" | "broadcast" | "reminder" | "badge" | "recipe" | "comment" | "locker_comment" | "channel_new" | "brand_new" | "invite" | "watch" | "system" | "task";
 /** 通知頁上方的分類。 */
 export type NoticeGroup = "order" | "course" | "achievement" | "other";
 export const NOTICE_GROUPS: { key: NoticeGroup | "all"; label: string }[] = [
@@ -61,6 +61,8 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   brand_new: { label: "訂閱的品牌有新素材", desc: "你在檔案下載訂閱的品牌有新素材（同一個品牌一天併成一則；只通知你看得到的檔案；不寄 Email）", group: "other", push: true, mail: "off", bridge: "subscribe" },
   // 邀請成功（杜杜龍 2026-12-15）：朋友用你的邀請連結註冊、存好會員資料（朋友介紹＝你）時通知你一次。
   invite: { label: "邀請成功", desc: "朋友透過你的邀請連結加入行動大學（每位朋友只通知一次）", group: "other", push: true, mail: "digest", bridge: "other" },
+  // 主動提醒（杜杜龍 2026-12-23）：只發給超級管理員；重複／合併／綁定的建議、額度用完、異常，同一件事只通知一次。
+  watch: { label: "主動提醒", desc: "有重複、待合併、待綁定的建議，或 AI、音檔額度用完、同步失敗等異常（只給超級管理員；同一件事只通知一次；要通知哪些到「主動提醒」調整）", group: "other", push: true, mail: "off", bridge: "other" },
   system: { label: "系統", desc: "其他系統通知", group: "other", push: true, mail: "digest", bridge: "other" },
   task: { label: "新的待辦", desc: "有新的報名要審核、留言被檢舉、食譜待審核（給窗口與總部；不在通知清單，看「待辦」）", group: "other", push: true, mail: "now", bridge: "review" },
 };

@@ -398,6 +398,7 @@ export async function callClaude(env: Env, db: D1Database, modelId: string, opts
       await switchOffClaude(env, db, message.slice(0, 300));
       throw new ClaudeExhausted("Claude 額度用完了，已自動切回 Cloudflare 模式");
     }
+    if (status === 401) await import("./core/owner-watch.ts").then((m) => m.recordIncident(db, "claude-key", "Claude 回覆金鑰不正確，AI 功能暫時不能用；請到 Cloudflare 後台更新金鑰"));
     if (status === 401) throw new AiStopped("Claude 金鑰不正確，請到「設定 › AI 中心」檢查");
     throw new Error(`Claude 連線失敗${status ? `（${status}）` : ""}：${message.slice(0, 200)}`);
   }

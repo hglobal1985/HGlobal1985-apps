@@ -13,10 +13,11 @@ import { audioPlan, extractAudioPart, openAudio as openLocalAudio, readAudioTrac
 import { rawGet } from "./raw-http.ts";
 import { catcherAuth, catcherJob } from "./catcher.ts";
 import { AiStopped, callClaude, CLAUDE_MODEL, estimateTokens, loadSelection, loadSettings, markExhausted, refundAi, reserveAi } from "../ai-models.ts";
-import { dropWhisperHallucinations, whisperGuardOpts, hasPunctuation, mp3Parts, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus, YT_PROVIDERS, type YtProvider, ytAudioCost } from "../contract/transcribe.ts";
+import { dropWhisperHallucinations, whisperGuardOpts, hasPunctuation, mp3Parts, ytProviderLabel, normalizeMediaTr, retimeCues, whisperCues, TRANSCRIPT_SUMMARY_MAX, type CaptionCue, type LessonCaptions, type YtAudioSettings, type YtAudioTest, type LockerTranscript, type TranscribeQuota, type TranscriptStatus, YT_PROVIDERS, type YtProvider, ytAudioCost } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
 import { toBase64 } from "../transcribe.ts";
+import { GJ_NO_TR, gjIdOf } from "../contract/ganjing.ts";
 import { lockerYoutubeId } from "../contract/locker.ts";
 import { loadConfig } from "../ui-config.ts";
 import { ranks } from "./base.ts";
@@ -181,6 +182,7 @@ const partsOf = (durationSec: number) => (durationSec > 0 ? Math.max(1, Math.cei
 /** 上傳者打開／關掉逐字稿。打開時今天沒有分鐘數就不讓開（回錯誤訊息）。durationSec＝畫面量到的長度（檔案沒記長度時補上）。 */
 export async function setTranscript(env: Env, db: D1Database, it: Item & { owner_sub: string; created_by: string | null }, by: string, on: boolean, durationSec = 0, redo = false): Promise<{ ok: true } | { ok: false; message: string }> {
   const now = new Date().toISOString();
+  if (it.kind === "link" && gjIdOf((it as { url?: string | null }).url)) return { ok: false, message: GJ_NO_TR };
   if (!isMediaItem(it)) {
     // YouTube 影片：聲音由伺服器自動取得（fetchYoutubeAudio），這裡只能開關已經有的逐字稿。
     const has = await db.prepare("SELECT 1 AS x FROM locker_transcripts WHERE item_id = ?").bind(it.id).first();
@@ -764,6 +766,16 @@ export async function providersNow(db: D1Database): Promise<ProviderNow[]> {
 }
 /** 這次可以用的順序：指定只用某一款就只有它；「只取一段」只有 youtube-mp36 做得到。 */
 const picked = (all: ProviderNow[], cfg: YtAudioSettings) => all.filter((x) => (cfg.only ? x.p.id === cfg.only : true) && (!cfg.cut || x.p.id === "mp36"));
+/**
+ * 「主動提醒」用（杜杜龍 2026-12-23）：要告訴杜杜龍的狀況——哪一款金鑰失效；或能用的全部休息、而且不是休息一下就好（額度用完，或連續被擋 3 次以上）。
+ * 一款額度用完自動換下一款、休息幾分鐘就恢復的，屬於正常運作，不列。
+ */
+export function ytAudioTrouble(all: ProviderNow[], cfg: YtAudioSettings, now: Date): { k: string; label: string }[] {
+  const use = picked(all, cfg);
+  const keys = use.filter((x) => x.until && x.why === NO_KEY).map((x) => ({ k: `key:${x.p.id}`, label: `${ytProviderLabel(x.p.id)}：${x.why}` }));
+  const stuck = use.length > 0 && use.every((x) => x.until) && !keys.length && Math.min(...use.map((x) => Date.parse(x.until))) - now.getTime() > 45 * 60_000;
+  return stuck ? [{ k: "rest", label: `${use.map((x) => `${ytProviderLabel(x.p.id)}：${x.why}`).join("；")}；恢復後會自動接著做` }] : keys;
+}
 const twTime = (iso: string) => {
   const d = new Date(Date.parse(iso) + 8 * 3600_000);
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;

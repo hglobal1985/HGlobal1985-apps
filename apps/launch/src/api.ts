@@ -27,6 +27,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { permRoutes } from "./routes/perm.ts";
 import { lockerRoutes } from "./routes/locker.ts";
 import { mediaTrRoutes } from "./routes/media-tr.ts";
+import { ownerWatchRoutes } from "./routes/owner-watch.ts";
 import { glossaryRoutes } from "./routes/glossary.ts";
 import { trEditRoutes } from "./routes/tr-edits.ts";
 import { chatRoutes } from "./routes/chat.ts";
@@ -47,7 +48,7 @@ import { reelsRoutes } from "./routes/reels.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...ownerWatchRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -83,6 +84,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
   const path = url.pathname.replace(/^\/api\/v2/, "") || "/";
   const started = Date.now();
   let res: Response;
+  let unsure = false; // 會員中心這一刻沒有回答，不確定他的職務
   try {
     const route = routes.find(([m, re]) => m === req.method && re.test(path));
     if (!route) {
@@ -92,6 +94,7 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
     const [, re, handler] = route!;
     setBackground(exec ? (p) => exec.waitUntil(p) : null);
     const ctx = await context(req, env, url);
+    unsure = !!ctx.session?.unsure;
     if (exec) ctx.defer = (p) => exec.waitUntil(p);
     // 功能權限模組（core/perm.ts）：設定功能頁的網址先過權限關卡（沒有任何設定、或是超級管理員＝什麼都不做）。
     await permGate(ctx, req.method, path);
@@ -99,7 +102,9 @@ export async function handleApi(req: Request, env: Env, exec?: { waitUntil(p: Pr
     if (ctx.touched && ctx.session && !ctx.session.viewAs) await touchCourse(env.DB, ctx.touched, ctx.session).run().catch(() => undefined);
     res = out instanceof Response ? out : json(out);
   } catch (e) {
-    if (e instanceof HttpError) res = json({ error: { code: e.code, message: e.message } }, e.status);
+    // 不確定職務時的「沒有權限」不可以當真（杜杜龍 2026-12-23：是管理員卻跳出「需要課程管理權限」）：改回「請稍後再試」，App 收到會自動再送一次
+    if (e instanceof HttpError && e.status === 403 && unsure) res = json({ error: { code: "identity_busy", message: UPGRADING_MSG } }, 503);
+    else if (e instanceof HttpError) res = json({ error: { code: e.code, message: e.message } }, e.status);
     else {
       // 錯誤訊息要寫成文字放第一行（2026-12-14 健康檢查：資料庫錯誤只記到呼叫堆疊、看不到原因，例如教材排序失敗查不出是哪個限制）。
       const why = e instanceof Error ? `${e.name}: ${e.message}${e.cause ? ` (cause: ${String((e.cause as Error)?.message ?? e.cause)})` : ""}` : String(e);

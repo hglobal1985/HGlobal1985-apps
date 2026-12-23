@@ -396,22 +396,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
         const names = (Array.isArray(x.names) ? x.names : []).filter((n): n is string => typeof n === "string" && !!n.trim()).map((n) => n.trim().slice(0, 40));
         return typeof x.id === "string" && names.length ? [{ id: x.id, names: [...new Set(names)] }] : [];
       });
-      const { nameTypoMatch } = await import("../phonetic-search.ts");
-      // 同音字／錯字一定字數相同：先照字數分組，只比同一組
-      const byLen = new Map<number, { id: string; name: string }[]>();
-      for (const m of list) for (const n of m.names) { const k = [...n.replace(/\s+/g, "")].length; byLen.set(k, [...(byLen.get(k) ?? []), { id: m.id, name: n }]); }
-      const seen = new Set<string>();
-      const pairs: { a: string; b: string }[] = [];
-      for (const group of byLen.values())
-        for (let i = 0; i < group.length && pairs.length < 200; i++)
-          for (let j = i + 1; j < group.length; j++) {
-            const x = group[i]!, y = group[j]!;
-            if (x.id === y.id || !nameTypoMatch(x.name, y.name)) continue;
-            const key = x.id < y.id ? `${x.id}|${y.id}` : `${y.id}|${x.id}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            pairs.push({ a: x.id, b: y.id });
-          }
+      const pairs = await typoPairs(list);
       const skipped = await mergeSkipped(ctx.db);
       return { pairs, skipped: [...skipped] };
     },
@@ -437,63 +422,7 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
       // 自動比對（方案四）：還沒綁定的分享者名字和會員的本名比對（杜杜龍 2026-12-12 起不比暱稱），完全相同者列成建議，由超級管理員確認。
       // 本名只在這一次比對時向會員中心讀（不存、不寫日誌）。
       requireSuperAdmin(ctx);
-      const [shIdx, links, pool, ups] = await Promise.all([
-        sharerIndex(ctx.db),
-        ctx.db.prepare("SELECT name_key FROM sharer_links").all<{ name_key: string }>(),
-        ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string; name: string; avatar: string }>(),
-        uplineNameIndex(ctx.env, ctx.db).catch(() => new Map<string, { name: string; plat: number; diam: number }>()),
-      ]);
-      // 比對名單＝分享者＋會員自己填的上手白金、上手鑽石名字（杜杜龍 2026-12-12；上手名字沒有教材，堂數算 0）。
-      const idx = new Map<string, { name: string; lessons: number }>([...ups].map(([k, u]) => [k, { name: u.name, lessons: 0 }]));
-      for (const [k, e] of shIdx) idx.set(k, { name: e.name, lessons: e.lessons });
-      const done = new Set(links.results.map((l) => l.name_key));
-      const wanted = new Set([...idx.keys()].filter((k) => !done.has(k)));
-      const legal = new Map<string, string>();
-      const chunks: string[][] = [];
-      for (let i = 0; i < pool.results.length; i += 100) chunks.push(pool.results.slice(i, i + 100).map((p) => p.sub));
-      for (const m of await Promise.all(chunks.map((c) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, c).catch(() => new Map<string, string>())))) for (const [k, v] of m) legal.set(k, v);
-      const out: { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] }[] = [];
-      for (const k of wanted) {
-        const cands: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] = [];
-        for (const p of pool.results) {
-          const ln = legal.get(p.sub) ?? "";
-          // 只比對本名（杜杜龍 2026-12-12 全站不用暱稱）；本站記的名稱也已經是本名。
-          const by = nameKey(ln || p.name) === k ? "legal" : null;
-          if (by) cands.push({ sub: p.sub, name: ln || p.name, legalName: ln || p.name, avatar: p.avatar || null, by });
-        }
-        // 優先核對「本名」（杜杜龍 2026-12-06）：有本名相符的會員就只列他們；完全沒有才退而求其次列暱稱相符的。
-        const legalHits = cands.filter((x) => x.by === "legal");
-        const use = legalHits.length ? legalHits : cands;
-        if (use.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: use.slice(0, 5) });
-      }
-      // 還沒用過行動大學的會員不在本站名單：沒有找到建議的分享者名字，再向會員中心依暱稱查（完全相同才列；暱稱與本名都以會員中心為準，不存）。
-      // 一次最多查 60 個名字（出現堂數多的優先）、同時 10 個，避免拖慢；已用本站名單找到的不再查。
-      const token = ctx.session?.kind === "central" && mayManageStaff(ctx.session.roles) ? ctx.session.token : null;
-      if (token) {
-        const found = new Set(out.map((o) => o.key));
-        const todo = [...wanted].filter((k) => !found.has(k) && [...idx.get(k)!.name].length >= 2).sort((a, b) => idx.get(b)!.lessons - idx.get(a)!.lessons).slice(0, 60);
-        const hits: { key: string; m: { memberId: string; name: string; center: string } }[] = [];
-        for (let i = 0; i < todo.length; i += 10) {
-          const part = await Promise.all(
-            todo.slice(i, i + 10).map(async (k) => {
-              const st = await staffSearch(token, idx.get(k)!.name).catch(() => null);
-              return (st?.members ?? []).map((m) => ({ key: k, m }));
-            }),
-          );
-          for (const h of part.flat()) hits.push(h);
-        }
-        const names = hits.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(hits.map((h) => h.m.memberId))].slice(0, 200)).catch(() => new Map<string, string>()) : new Map<string, string>();
-        const by = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[]>();
-        for (const h of hits) {
-          const ln = names.get(h.m.memberId) ?? "";
-          if (nameKey(ln) !== h.key) continue; // 本名完全相同才列（不用暱稱）
-          const list = by.get(h.key) ?? [];
-          if (list.length < 5) list.push({ sub: h.m.memberId, name: ln, legalName: ln, avatar: null, by: "legal" });
-          by.set(h.key, list);
-        }
-        for (const [k, cands] of by) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands });
-      }
-      return { suggestions: out.sort((a, b) => a.candidates.length - b.candidates.length || b.lessons - a.lessons) };
+      return { suggestions: await sharerSuggestions(ctx) };
     },
   ],
   [
@@ -810,9 +739,92 @@ export const sharersRoutes: [string, RegExp, Handler][] = [
 ];
 
 /** 帳號合併頁按過「不是同一個人」的組合（兩個會員編號，小的在前）。 */
+/** 同音字或 3 字以上錯 1 字的兩個帳號（全站人名規則 nameTypoMatch）：帳號合併頁與「主動提醒」共用。只比對、不存名字。 */
+export async function typoPairs(list: { id: string; names: string[] }[]): Promise<{ a: string; b: string }[]> {
+  const { nameTypoMatch } = await import("../phonetic-search.ts");
+  // 同音字／錯字一定字數相同：先照字數分組，只比同一組
+  const byLen = new Map<number, { id: string; name: string }[]>();
+  for (const m of list) for (const n of m.names) { const k = [...n.replace(/\s+/g, "")].length; byLen.set(k, [...(byLen.get(k) ?? []), { id: m.id, name: n }]); }
+  const seen = new Set<string>();
+  const pairs: { a: string; b: string }[] = [];
+  for (const group of byLen.values())
+    for (let i = 0; i < group.length && pairs.length < 200; i++)
+      for (let j = i + 1; j < group.length; j++) {
+        const x = group[i]!, y = group[j]!;
+        if (x.id === y.id || !nameTypoMatch(x.name, y.name)) continue;
+        const key = x.id < y.id ? `${x.id}|${y.id}` : `${y.id}|${x.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pairs.push({ a: x.id, b: y.id });
+      }
+  return pairs;
+}
+
+type SharerSuggestion = { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] };
+/** 還沒綁定的上台者名字和會員本名完全相同的建議（綁定頁與「主動提醒」共用；要超級管理員本人的登入才查得到還沒用過行動大學的會員）。 */
+export async function sharerSuggestions(ctx: Pick<Ctx, "db" | "env" | "session">): Promise<SharerSuggestion[]> {
+  const [shIdx, links, pool, ups] = await Promise.all([
+    sharerIndex(ctx.db),
+    ctx.db.prepare("SELECT name_key FROM sharer_links").all<{ name_key: string }>(),
+    ctx.db.prepare("SELECT sub, name, avatar FROM member_profiles WHERE name <> '' ORDER BY updated_at DESC LIMIT 2000").all<{ sub: string; name: string; avatar: string }>(),
+    uplineNameIndex(ctx.env, ctx.db).catch(() => new Map<string, { name: string; plat: number; diam: number }>()),
+  ]);
+  // 比對名單＝分享者＋會員自己填的上手白金、上手鑽石名字（杜杜龍 2026-12-12；上手名字沒有教材，堂數算 0）。
+  const idx = new Map<string, { name: string; lessons: number }>([...ups].map(([k, u]) => [k, { name: u.name, lessons: 0 }]));
+  for (const [k, e] of shIdx) idx.set(k, { name: e.name, lessons: e.lessons });
+  const done = new Set(links.results.map((l) => l.name_key));
+  const wanted = new Set([...idx.keys()].filter((k) => !done.has(k)));
+  const legal = new Map<string, string>();
+  const chunks: string[][] = [];
+  for (let i = 0; i < pool.results.length; i += 100) chunks.push(pool.results.slice(i, i + 100).map((p) => p.sub));
+  for (const m of await Promise.all(chunks.map((c) => lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, c).catch(() => new Map<string, string>())))) for (const [k, v] of m) legal.set(k, v);
+  const out: { key: string; name: string; lessons: number; candidates: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] }[] = [];
+  for (const k of wanted) {
+    const cands: { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[] = [];
+    for (const p of pool.results) {
+      const ln = legal.get(p.sub) ?? "";
+      // 只比對本名（杜杜龍 2026-12-12 全站不用暱稱）；本站記的名稱也已經是本名。
+      const by = nameKey(ln || p.name) === k ? "legal" : null;
+      if (by) cands.push({ sub: p.sub, name: ln || p.name, legalName: ln || p.name, avatar: p.avatar || null, by });
+    }
+    // 優先核對「本名」（杜杜龍 2026-12-06）：有本名相符的會員就只列他們；完全沒有才退而求其次列暱稱相符的。
+    const legalHits = cands.filter((x) => x.by === "legal");
+    const use = legalHits.length ? legalHits : cands;
+    if (use.length) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: use.slice(0, 5) });
+  }
+  // 還沒用過行動大學的會員不在本站名單：沒有找到建議的分享者名字，再向會員中心依暱稱查（完全相同才列；暱稱與本名都以會員中心為準，不存）。
+  // 一次最多查 60 個名字（出現堂數多的優先）、同時 10 個，避免拖慢；已用本站名單找到的不再查。
+  const token = ctx.session?.kind === "central" && mayManageStaff(ctx.session.roles) ? ctx.session.token : null;
+  if (token) {
+    const found = new Set(out.map((o) => o.key));
+    const todo = [...wanted].filter((k) => !found.has(k) && [...idx.get(k)!.name].length >= 2).sort((a, b) => idx.get(b)!.lessons - idx.get(a)!.lessons).slice(0, 60);
+    const hits: { key: string; m: { memberId: string; name: string; center: string } }[] = [];
+    for (let i = 0; i < todo.length; i += 10) {
+      const part = await Promise.all(
+        todo.slice(i, i + 10).map(async (k) => {
+          const st = await staffSearch(token, idx.get(k)!.name).catch(() => null);
+          return (st?.members ?? []).map((m) => ({ key: k, m }));
+        }),
+      );
+      for (const h of part.flat()) hits.push(h);
+    }
+    const names = hits.length ? await lookupLegalNames(ctx.env.CENTRAL_SERVICE_SECRET, [...new Set(hits.map((h) => h.m.memberId))].slice(0, 200)).catch(() => new Map<string, string>()) : new Map<string, string>();
+    const by = new Map<string, { sub: string; name: string; legalName: string; avatar: string | null; by: "legal" | "nick" }[]>();
+    for (const h of hits) {
+      const ln = names.get(h.m.memberId) ?? "";
+      if (nameKey(ln) !== h.key) continue; // 本名完全相同才列（不用暱稱）
+      const list = by.get(h.key) ?? [];
+      if (list.length < 5) list.push({ sub: h.m.memberId, name: ln, legalName: ln, avatar: null, by: "legal" });
+      by.set(h.key, list);
+    }
+    for (const [k, cands] of by) out.push({ key: k, name: idx.get(k)!.name, lessons: idx.get(k)!.lessons, candidates: cands });
+  }
+  return out.sort((a, b) => a.candidates.length - b.candidates.length || b.lessons - a.lessons);
+}
+
 const MERGE_SKIP_KEY = "account_merge_skipped";
-const mergePairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-async function mergeSkipped(db: D1Database): Promise<Set<string>> {
+export const mergePairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+export async function mergeSkipped(db: D1Database): Promise<Set<string>> {
   const row = await db.prepare("SELECT value FROM ui_settings WHERE key = ?").bind(MERGE_SKIP_KEY).first<{ value: string }>().catch(() => null);
   try {
     const v = JSON.parse(row?.value ?? "[]");

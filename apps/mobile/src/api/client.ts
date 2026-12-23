@@ -14,6 +14,7 @@ export * from "../../../launch/src/contract/space";
 export * from "../../../launch/src/contract/reels";
 export * from "../../../launch/src/contract/outside-video";
 export * from "../../../launch/src/contract/ganjing";
+export * from "../../../launch/src/contract/owner-watch";
 export * from "../../../launch/src/contract/reel-rec";
 export * from "../../../launch/src/contract/reel-stats";
 export * from "../../../launch/src/contract/skins";
@@ -285,6 +286,7 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
   } catch {
     data = null;
   }
+  if (data?.error?.code === "identity_busy" && !retried) return new Promise((r) => setTimeout(r, 1200)).then(() => apiUpload<T>(method, path, body, onProgress, signal, true));
   if (done.status < 200 || done.status >= 300) throw new RequestError(done.status, data?.error?.code ?? "http_error", data?.error?.message ?? UPGRADING_MSG);
   return data as T;
 }
@@ -313,6 +315,8 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   const data = (await res.json().catch(() => null)) as T | ApiError | null;
   if (!res.ok) {
     const err = (data as ApiError | null)?.error;
+    // 會員中心一瞬間沒回答、伺服器還沒動手就先擋下：等一下自動再送一次，不必讓使用者重按（杜杜龍 2026-12-23）
+    if (err?.code === "identity_busy" && !retried) return new Promise((r) => setTimeout(r, 1200)).then(() => api<T>(method, path, body, true));
     throw new RequestError(res.status, err?.code ?? "http_error", err?.message ?? UPGRADING_MSG);
   }
   return data as T;

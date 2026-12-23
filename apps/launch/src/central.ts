@@ -129,13 +129,14 @@ export async function memberNumberOf(sub: string, token: string): Promise<string
   return typeof first?.number === "string" ? first.number : null;
 }
 
-export type MemberContext = { roles: string[]; hglobal: boolean; center: { key: string; label: string } | null };
-const NO_CONTEXT: MemberContext = { roles: [], hglobal: false, center: null };
+/** unsure＝會員中心沒有回答（不是「沒有職務」）：呼叫端要改用最近一次記下的身分，不可以當成沒有權限。 */
+export type MemberContext = { roles: string[]; hglobal: boolean; center: { key: string; label: string } | null; unsure?: boolean };
+const NO_CONTEXT: MemberContext = { roles: [], hglobal: false, center: null, unsure: true };
 
 /** 與會員中心相同的中心比對鍵（normTerm）。 */
 export const centerKey = (label: string) => label.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
-/** 登入者自己的職務、是否為已驗證的寰宇、已核准的中心（GET /v1/eligibility/context）。查不到一律視為沒有。 */
+/** 登入者自己的職務、是否為已驗證的寰宇、已核准的中心（GET /v1/eligibility/context）。查不到時回 unsure（見 core/base.ts 的 storedContext）。 */
 const lastGoodContext = new Map<string, MemberContext>();
 export async function memberContext(sub: string, token: string): Promise<MemberContext> {
   // 查詢失敗（會員中心暫時連不上、逾時、5xx）時，不可把「沒有任何職務」記起來：

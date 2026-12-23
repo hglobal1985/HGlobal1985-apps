@@ -144,6 +144,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/brand-logos", title: "品牌 Logo", kind: "open", base: [], api: ["/admin/brand-logos*"] },
   { route: "admin/file-cats", title: "分類圖片", kind: "open", base: [], api: ["/admin/file-cats*"] },
   { route: "admin/file-tag-links", title: "檔案標籤圖示與網址", kind: "open", base: [], api: ["/admin/file-tags*"] },
+  { route: "admin/video-dups", title: "重複影片", kind: "open", base: [], api: ["/admin/video-dups*"] },
   { route: "admin/tag-requests", title: "標籤申請", kind: "open", base: [], api: ["/admin/tag-requests*"] },
   { route: "admin/attach-icons", title: "附件圖示", kind: "open", base: [], api: [] },
   { route: "admin/file-formats", title: "檔案下載格式", kind: "open", base: [], api: [] },
@@ -168,6 +169,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/app-settings", title: "APP 數值設定", kind: "open", base: [], api: [], config: ["app.*"] },
   { route: "admin/quotes", title: "編輯學習金句", kind: "open", base: [], api: ["/admin/quotes*"] },
   { route: "admin/share-defaults", title: "分享預設值", kind: "open", base: [], api: [], config: ["share"] },
+  { route: "admin/owner-watch", title: "主動提醒", kind: "locked", base: [], api: [], why: "提醒只發給超級管理員本人，內容包含額度與會員合併建議，固定只有超級管理員可以使用。" },
   { route: "admin/notice-delivery", title: "通知寄送設定", kind: "open", base: [], api: [], config: ["app.emailModes", "app.quietFrom", "app.quietTo", "app.digestHour", "app.taskDigest"] },
   // 其他
   { route: "admin/comments", title: "留言檢舉", kind: "open", base: ["secretary"], api: ["/admin/comments*"] },
