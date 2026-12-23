@@ -37,7 +37,7 @@ import { dropBootWait, markFirstFeed } from "@/lib/first-feed";
 import { BOOT_SUB } from "@/lib/boot-sub";
 import { useThumb } from "@/lib/thumb";
 import { space } from "@/theme/tokens";
-import { AppText, CenterRound, EmptyState, LoadingLadybug, ShareIcon, ThumbFallback } from "@/ui";
+import { AppText, CenterRound, EmptyState, ErrorView, LoadingLadybug, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
 import { BrandTitle } from "@/ui/brand-title";
 import { useBackToClose } from "@/lib/back-close";
@@ -364,6 +364,18 @@ export function ReelsScreen() {
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
     void loadMore(true);
   }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 第一批就讀不到（會員中心或伺服器暫時沒有回答）：隔幾秒自己再讀，好了就直接播，不用使用者重新整理（杜杜龍 2026-12-23）。
+  const [tries, setTries] = useState(0);
+  const retry = useCallback(() => {
+    setTries((n) => n + 1);
+    void loadMore(true);
+  }, [loadMore]);
+  const stuck = !!error && !list.length;
+  useEffect(() => {
+    if (!stuck) return void setTries(0);
+    const t = setTimeout(retry, Math.min(60_000, 4000 * 2 ** Math.min(tries, 4)));
+    return () => clearTimeout(t);
+  }, [stuck, tries, retry]);
   useReportAway("home", active > 0);
   // 開站時的瓢蟲等待畫面（embed-static.mjs 的 #hg-wait）：這一頁自己的瓢蟲畫好了才拿掉，中間不會空白（杜杜龍 2026-12-23）。
   useEffect(() => dropBootWait(), []);
@@ -494,7 +506,7 @@ export function ReelsScreen() {
           <WaitBug />
         </View>
       ) : !rows.length ? (
-        <EmptyState icon={error ? "cloud-offline-outline" : "film-outline"} title={error ?? "這裡還沒有影片"} />
+        <View style={styles.emptyWrap}>{error ? <ErrorView message={error} onRetry={retry} /> : <EmptyState icon="film-outline" title="這裡還沒有影片" />}</View>
       ) : pageH ? (
         <FlatList
           ref={listRef}
@@ -1273,6 +1285,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: "800",
   },
+  emptyWrap: { flex: 1, justifyContent: "center", padding: 16 },
   flashWrap: {
     position: "absolute",
     left: 0,

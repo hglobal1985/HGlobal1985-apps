@@ -9,6 +9,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from "react-native";
 import { CentralError, createCentralRequest, createTokenVault, isOutdated } from "@/lib/central-client";
+import { isUnknown } from "../../../../packages/server-shared/src/central-ask";
 import { memberOfToken, nativeSsoEnabled, readNativeSso, writeNativeSso } from "@/lib/sso-keychain";
 import { APP_ID, CENTRAL_URL, NATIVE_RETURN, WEB_ORIGIN } from "./config";
 
@@ -72,6 +73,10 @@ let access: string | null = null;
 let accessExp = 0;
 let memberId: string | null = null;
 let inflight: Promise<boolean> | null = null;
+/** 換發時會員中心沒有回答：這個時間以前先不要再換（免得每個請求都去撞一次）。 */
+let unknownUntil = 0;
+/** 有登入、但這一刻換不到憑證（會員中心沒有回答，不是拒絕）：不可以當成沒登入（串接指令 2026-12-23.1）。 */
+export const loginPending = (): boolean => Date.now() < unknownUntil;
 const listeners = new Set<() => void>();
 export const onAuthChange = (fn: () => void) => {
   listeners.add(fn);
@@ -110,13 +115,16 @@ export async function restore(): Promise<boolean> {
       return true;
     }
   }
-  if (await store.get(K.refresh)) return refresh();
-  return false;
+  if (!(await store.get(K.refresh))) return false;
+  // 先認得是誰，再去換新憑證：會員中心這一刻沒有回答時，登入還在，不可以顯示成未登入（只有明確回 401 才會清掉）。
+  const old = await store.get(K.access);
+  if (old) memberId = memberOf(old);
+  return (await refresh()) || !!(await store.get(K.refresh));
 }
 
 export const currentMember = () => memberId;
 
-/** 換發（加鎖）。成功回 true；被撤銷或失效就清掉登入回 false。 */
+/** 換發（加鎖）。成功回 true；會員中心明確回 401 才清掉登入，其他（5xx、429、逾時、斷線、400）一律保留登入、稍後再試。 */
 const withRefreshLock = vault.withLock;
 // 別的分頁換發或登出時，這個分頁的記憶體跟著更新（不會拿已作廢的舊憑證）。
 vault.onExternalChange([K.access, K.refresh], () => {
@@ -138,21 +146,20 @@ export function refresh(): Promise<boolean> {
       return true;
     }
     const rt = await store.get(K.refresh);
-    if (!rt) return false;
+    if (!rt || loginPending()) return false;
     try {
       const t = await central<Tokens>("/v1/auth/refresh", "POST", { refresh_token: rt });
       await saveTokens(t);
+      unknownUntil = 0;
       return true;
     } catch (e) {
-      if (e instanceof CentralError && (e.status === 401 || e.status === 400)) {
+      if (e instanceof CentralError && e.status === 401) {
         await clearLocal();
         emit();
-      }
+      } else if (e instanceof CentralError && isUnknown(e.status)) unknownUntil = Date.now() + 3000;
       return false;
-    } finally {
-      setTimeout(() => (inflight = null), 0);
     }
-  });
+  }).finally(() => void setTimeout(() => (inflight = null), 0)); // 每一種結果都要放掉，否則之後永遠拿到同一個舊答案
   return inflight;
 }
 
@@ -239,11 +246,8 @@ export async function handleWebReturn(): Promise<{ back: string } | null> {
     throw new CentralError(400, "state", "登入逾時，請再試一次");
   }
   if (pending.purpose === "sso") {
-    if (q.get("sso_none")) {
-      if (memberId) await clearLocal();
-      emit();
-      return { back: pending.back };
-    }
+    // 沒有共用登入：只代表「別的 App 沒有登入」，不可以把這個 App 已有的登入清掉（登入永久維持，只有本人登出或換發回 401 才清）。
+    if (q.get("sso_none")) return { back: pending.back };
     const code = q.get("sso_code");
     const who = q.get("sso_member");
     if (code && who && who !== memberId) {
@@ -275,10 +279,12 @@ export async function handleWebReturn(): Promise<{ back: string } | null> {
 
 /**
  * 啟動與回到前景的共用登入檢查。
- * - 手機：有 sso_token 而自己沒登入 → exchange；已登入 → status，不同人或失效就清掉（不同人再 exchange）。
- * - 網頁：每次載入頁面（5 分鐘節流）整頁導向中央詢問；回傳 true 表示已導向。
+ * - 已經登入：維持這個 App 自己的登入，不因為共用登入的狀態改變就登出，也不整頁跳去問（會員中心忙碌時會把人帶到打不開的頁面；與行動大學相同，2026-12-23）。
+ * - 手機：有 sso_token 而自己沒登入 → exchange。
+ * - 網頁：沒登入時每次載入頁面（5 分鐘節流）整頁導向中央詢問；回傳 true 表示已導向。
  */
 export async function ssoCheck(): Promise<boolean> {
+  if (memberId || (await store.get(K.refresh))) return false;
   if (web) {
     if (!webLoginAvailable() || location.pathname.startsWith("/auth/")) return false;
     const last = Number(ss()?.getItem(K.ssoCheckAt) ?? 0);
@@ -297,27 +303,11 @@ export async function ssoCheck(): Promise<boolean> {
   const sso = await ssoStore.get();
   if (!sso) return false;
   try {
-    if (!memberId) {
-      const t = await central<Tokens>("/v1/auth/sso/exchange", "POST", { app_id: APP_ID, sso_token: sso, device_label: deviceLabel() });
-      await saveTokens(t);
-      emit();
-      return false;
-    }
-    const s = await central<{ active: boolean; member_id: string }>("/v1/auth/sso/status", "POST", { sso_token: sso });
-    if (!s.active || s.member_id !== memberId) {
-      await clearLocal();
-      if (s.active) {
-        const t = await central<Tokens>("/v1/auth/sso/exchange", "POST", { app_id: APP_ID, sso_token: sso, device_label: deviceLabel() });
-        await saveTokens(t);
-      }
-      emit();
-    }
+    const t = await central<Tokens>("/v1/auth/sso/exchange", "POST", { app_id: APP_ID, sso_token: sso, device_label: deviceLabel() });
+    await saveTokens(t);
+    emit();
   } catch (e) {
-    if (e instanceof CentralError && e.code === "invalid_sso") {
-      await ssoStore.set(null);
-      await clearLocal();
-      emit();
-    }
+    if (e instanceof CentralError && e.code === "invalid_sso") await ssoStore.set(null);
   }
   return false;
 }

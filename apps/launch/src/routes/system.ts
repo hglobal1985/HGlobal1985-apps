@@ -16,7 +16,7 @@ export const systemRoutes: [string, RegExp, Handler][] = [
   ["GET", /^\/ranks$/, async (ctx) => [...(await ranks(ctx.db)).values()]],
   ["GET", /^\/config$/, async (ctx) => ({ demoLogin: demoEnabled(ctx.env) })],
   // 正式站目前的程式版本（多個 AI 接手開發時，部署前用它確認自己的程式包含線上版本，才不會蓋掉別人的成果）。
-  ["GET", /^\/version$/, async (ctx) => ({ sha: ctx.env.GIT_SHA ?? null, preview: previewMeta(ctx.env) })],
+  ["GET", /^\/version$/, async (ctx) => ({ sha: ctx.env.GIT_SHA ?? null, preview: previewMeta(ctx.env, ctx.req) })],
   // 前台錯誤回報（杜杜龍 2026-11-21）：使用者畫面出錯時 App 自動送來，只寫進 Cloudflare 錯誤紀錄（不存資料庫、不記會員身分），每週自動檢查會看。
   ["POST", /^\/client-errors$/, async (ctx) => {
     const ip = ctx.req.headers.get("cf-connecting-ip") ?? "";

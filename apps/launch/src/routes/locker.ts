@@ -8,7 +8,7 @@ import { lockerYoutubeId, type FileFacts, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DE
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
 import { LINE_REPLY_DEFS, LINE_REPLY_RULES, type LineRepliesView } from "../contract/line-replies.ts";
 import type { Handler } from "../api-core.ts";
-import { fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
+import { busy, fail, randomToken, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { cleanSlug } from "../core/album-paths.ts";
 import { CHAT_FOLDER_LOCKED, ensureChatFolder, isChatFolder, canSeeRow, levelDeniedText, setFolderLevel, levelsUpTo, reachableFolderIds, folderPath, folderSlugOf, lockerRootPath, lockerSlugOf, ITEM_COLS, LockerError, accessMany, addLockerFile, finishLockerUpload, putLockerUploadPart, startLockerUpload, addLockerLink, lockerEligibility, lockerGateRank, cleanName, ensureLocker, folderCounts, folderDepth, foldersOf, itemViewAccess, lockerAccess, lockerId, lockerInfo, lockerRow, memberFacts, requireLockerEdit, toFolder, toItem, verifyRawUrl, type FolderRow, type ItemRow, type LockerRow } from "../core/locker.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -106,7 +106,12 @@ async function mine(ctx: Ctx): Promise<LockerMine> {
   const eligible = elig === "yes";
   // 符合資格的人打開這一格就自動建立儲存櫃（資料夾名稱＝真實姓名），並跟著會員中心更新姓名與中心。
   let row = await rowP;
-  if (eligible && !s.viewAs) row = await ensureLocker(ctx.db, s.sub, await memberFacts(ctx.env, s.sub, s.name));
+  if (eligible && !s.viewAs) {
+    const facts = await memberFacts(ctx.env, s.sub, s.name);
+    // 第一次建立卻問不到名字與中心：先不建（網址名稱會跟著名字，建錯了改不回來），App 會自動再問一次。
+    if (!row && facts.unsure) return busy();
+    row = await ensureLocker(ctx.db, s.sub, facts);
+  }
   const [lines, locker, codePath, bindRequests] = await Promise.all([linesP, row ? lockerAccess(ctx, row).then((acc) => lockerInfo(ctx, row!, acc)) : null, codeP, reqP]);
   return {
     configured: lineConfigured(ctx.env),

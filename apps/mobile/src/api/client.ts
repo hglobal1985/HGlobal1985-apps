@@ -2,7 +2,7 @@ import { markErrorText } from "@/lib/error-text";
 import { afterFirstFeed } from "@/lib/first-feed";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
-import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launch/src/contract";
+import { UPGRADING_HINT, UPGRADING_MSG, UPGRADING_TITLE, networkFailMessage, type ApiError } from "../../../launch/src/contract";
 export { classifyLink, parseHttpsUrl } from "../../../launch/src/links";
 export { isVideoLink } from "../../../launch/src/link-rules";
 export { CENTER_TAB_KEYS, CENTER_TAB_DEFAULT_LABEL, DEFAULT_CENTER_TABS, HQ_HIDDEN_CENTER_TABS, HQ_TRAFFIC_TAB, centerTabsFor, normalizeCenterTabs } from "../../../launch/src/contract";
@@ -44,7 +44,7 @@ export { NOTICE_GROUPS, NOTICE_TYPES, NOTICE_COMMENT_TYPES, isCommentNotice, EMA
 export { AUTO_FRAME_OFFSET, autoFrameSecond, FRAME_CRON, FRAME_RETRY_HOURS, type CoverRulesStatus, type CoverRuleFailed } from "../../../launch/src/contract";
 export { COVER_AI_MODELS, COVER_AI_WEIGHT_LABELS, DEFAULT_COVER_AI, type CoverAiCand, type CoverAiPick, type CoverAiSettings, type CoverAiStatus, type CoverAiWeights } from "../../../launch/src/contract";
 export { reelShareMessage, LIST_COVER_COLORS, SERIES_APPLY_GROUPS, THUMB_WIDTH_CHOICES, THUMB_AVATAR_WIDTH, ZONES, VIEW_SCOPES, VIEW_SCOPE_LABEL, PAYMENT_METHODS, KEYWORD_INFO, ACHIEVEMENT_TYPES, ACHIEVEMENT_CATEGORIES, ACH_VERBS, ACH_TIMES, ACH_UNITS, ACH_ICON_POOL, achTypeOf, achRecipeOf, achDefaultIcon, isImageIcon, textCoverLines, UNCATEGORIZED, FEATURES, applicantLabel, reviewerInviteMessage, REVIEW_ROLES, REVIEW_ROLE_LABEL, DEFAULT_APP_SETTINGS, DEFAULT_SHARE_SETTINGS, DEFAULT_UI_CONFIG, shareMessage, centerShareMessage, lessonShareLine, lessonShareMessage, shareTitleLine, shareSeries, shareTypeLead, shareDurationText, lessonShareMedia, lockerShareMedia, SHARE_TYPE_KEYS, SHARE_TYPE_RULES, DUTY_LABELS, HQ_UNIT, REVIEW_REASONS, RIBBON_INFO, RIBBON_KEYS, RIBBON_PALETTE, SORT_GROUP_INFO, SORT_GROUPS, STATS_ROLE_OPTIONS } from "../../../launch/src/contract";
-import { centralToken, refresh as refreshCentral } from "./central";
+import { centralToken, hasCentralSession, loginPending, refresh as refreshCentral } from "./central";
 
 export type {
   MuxStats,
@@ -255,7 +255,7 @@ export class RequestError extends Error {
 
 /** 上傳檔案並回報進度 0～100（網頁版用 XMLHttpRequest，fetch 拿不到上傳進度）。 */
 /** 伺服器暫時回不出正常結果（部署更新、系統忙碌…）時，全站統一顯示的白話提示「網站正在升級中，請3分鐘後再試」（杜杜龍 2026-12-07 定稿；唯一一份在 packages/server-shared/src/upgrading.ts）。畫面用 UpgradingView／ErrorView。 */
-export { UPGRADING_MSG };
+export { UPGRADING_MSG, UPGRADING_TITLE, UPGRADING_HINT };
 
 /** 使用者按 ✕ 取消上傳時的錯誤訊息（呼叫端看到這個就不必再跳錯誤提示）。 */
 export const UPLOAD_CANCELLED = "已取消上傳";
@@ -265,7 +265,8 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
   if (guestViewing()) throw new RequestError(403, "view_as_readonly", GUEST_VIEW_READONLY);
   const central = token ? null : await centralToken();
   const bearer = token ?? central;
-  const done = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+  if (!bearer && loginPending()) throw identityBusy();
+  const done = await new Promise<{ status: number; text: string; wait: string | null }>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, `${API_BASE}/api/v2${path}`);
     xhr.setRequestHeader("x-client-platform", "web");
@@ -273,7 +274,7 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
     if (bearer) xhr.setRequestHeader("authorization", `Bearer ${bearer}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && e.total > 0 && onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100)));
     xhr.onerror = () => reject(new RequestError(0, "network", networkFailMessage()));
-    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText, wait: xhr.getResponseHeader("retry-after") });
     xhr.onabort = () => reject(new RequestError(0, "aborted", UPLOAD_CANCELLED));
     if (signal?.aborted) return reject(new RequestError(0, "aborted", UPLOAD_CANCELLED));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
@@ -286,10 +287,19 @@ export async function apiUpload<T>(method: "POST" | "PUT", path: string, body: B
   } catch {
     data = null;
   }
-  if (data?.error?.code === "identity_busy" && !retried) return new Promise((r) => setTimeout(r, 1200)).then(() => apiUpload<T>(method, path, body, onProgress, signal, true));
+  if (data?.error?.code === "identity_busy" && !retried) return waitBusy(done.wait).then(() => apiUpload<T>(method, path, body, onProgress, signal, true));
   if (done.status < 200 || done.status >= 300) throw new RequestError(done.status, data?.error?.code ?? "http_error", data?.error?.message ?? UPGRADING_MSG);
   return data as T;
 }
+
+/** 登入還在、只是這一刻確認不了身分（會員中心沒有回答）：和伺服器回的「請稍後再試」同一種錯誤。 */
+const identityBusy = () => new RequestError(503, "identity_busy", UPGRADING_MSG);
+/** 不看登入身分的公開資料（和 apps/launch/src/api.ts 的 NO_SESSION 對應）：換不到登入憑證時照樣可以抓。 */
+const PUBLIC_GET = /^\/(quotes\/random|config|version|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|center-art|short-links)([/?]|$)/;
+/** 伺服器說「請稍後再試」時等多久再自動送一次：照 Retry-After，最少 1.2 秒、最多 5 秒。 */
+const waitBusy = (header: string | null) => new Promise((r) => setTimeout(r, Math.min(5000, Math.max(1200, (Number(header) || 0) * 1000))));
+/** 重問過還是不完整（會員中心還沒好）：這個時間以前先不再重問，免得每個畫面都多等 2 秒。 */
+let unsureUntil = 0;
 
 export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown, retried = false): Promise<T> {
   const raw = typeof Blob !== "undefined" && body instanceof Blob;
@@ -299,6 +309,8 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   if (guest && method !== "GET") throw new RequestError(403, "view_as_readonly", GUEST_VIEW_READONLY);
   const central = token || guest ? null : await centralToken();
   const bearer = guest ? null : (token ?? central);
+  // 有登入但換不到憑證（會員中心沒有回答）：不可以用訪客身分去問，會把會員的畫面換成訪客的（串接指令 2026-12-23.1）。
+  if (!bearer && !guest && loginPending() && !(method === "GET" && PUBLIC_GET.test(path))) throw identityBusy();
   if (bearer) headers.authorization = `Bearer ${bearer}`;
   else headers["x-guest-id"] = await loadGuestId();
   if (bearer && viewAs) headers["x-view-as"] = viewAs;
@@ -311,13 +323,22 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
     throw new RequestError(0, "network", networkFailMessage());
   }
   // 中央 Access Token 過期：換發一次後重試。
-  if (res.status === 401 && central && !retried && (await refreshCentral())) return api<T>(method, path, body, true);
+  if (res.status === 401 && central && !retried) {
+    if (await refreshCentral()) return api<T>(method, path, body, true);
+    if (loginPending()) throw identityBusy();
+    if (method === "GET" && !(await hasCentralSession())) return api<T>(method, path, body, true); // 登入真的失效了：公開內容照樣看得到
+  }
   const data = (await res.json().catch(() => null)) as T | ApiError | null;
   if (!res.ok) {
     const err = (data as ApiError | null)?.error;
     // 會員中心一瞬間沒回答、伺服器還沒動手就先擋下：等一下自動再送一次，不必讓使用者重按（杜杜龍 2026-12-23）
-    if (err?.code === "identity_busy" && !retried) return new Promise((r) => setTimeout(r, 1200)).then(() => api<T>(method, path, body, true));
+    if (err?.code === "identity_busy" && !retried) return waitBusy(res.headers.get("retry-after")).then(() => api<T>(method, path, body, true));
     throw new RequestError(res.status, err?.code ?? "http_error", err?.message ?? UPGRADING_MSG);
+  }
+  // 會員中心有一項沒回答、這份內容可能比他應有的少（例如少了管理按鈕）：隔 2 秒自動再問一次；再問失敗就用手上這份。
+  if (method === "GET" && res.headers.get("x-identity-unsure")) {
+    if (retried) unsureUntil = Date.now() + 30_000;
+    else if (Date.now() > unsureUntil) return waitBusy(res.headers.get("x-identity-unsure")).then(() => api<T>(method, path, body, true)).catch(() => data as T);
   }
   return data as T;
 }

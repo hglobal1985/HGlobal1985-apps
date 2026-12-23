@@ -10,9 +10,7 @@
   function show(html) { box.innerHTML = html; }
   var BIG = 'style="font-size:1.2rem;font-weight:800;margin:8px 0 16px"';
   function call(method, path) {
-    return HJAuth.accessToken().then(function (t) {
-      return fetch("/api" + path, { method: method, headers: t ? { authorization: "Bearer " + t } : {} });
-    }).then(function (res) {
+    return HJAuth.send(method, path).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (d) {
         if (!res.ok) { var e = new Error((d && d.error && d.error.message) || "網站正在升級中，請3分鐘後再試"); e.status = res.status; throw e; }
         return d;

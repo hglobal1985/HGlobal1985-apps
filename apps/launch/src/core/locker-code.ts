@@ -4,13 +4,14 @@
  * 「#」不能用：瀏覽器不會把 # 後面的字送到伺服器，LINE 裡的連結也會斷掉，所以改用連字號。
  * 編號與代碼一律即時向會員中心查（只放記憶體最多 10 分鐘），不寫進資料庫。
  */
-import { lookupLegalNames, lookupPublicCodes, resolvePublicCode } from "../central-lookups.ts";
+import { lookupLegalNames, lookupPublicCodes, resolvePublicCodeInfo } from "../central-lookups.ts";
 import { sharerPhotos } from "./sharers.ts";
 import { itemIdByShareKey } from "./locker-share-no.ts";
 import { rawUrl } from "./locker.ts";
 import { youtubeId } from "./series.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { FM_OWNER } from "../contract/files.ts";
+import { busy } from "./base.ts";
 
 /** 網址第二段固定用這個字（大小寫都認）。 */
 export const LOCKER_URL_WORD = "LINE";
@@ -24,7 +25,9 @@ export async function lockerCodeOf(env: Env, sub: string): Promise<string | null
   if (sub === FM_OWNER) return null; // 檔案總管不是會員，沒有會員編號網址
   const code = (await lookupPublicCodes(env.CENTRAL_SERVICE_SECRET, [sub]).catch(() => new Map<string, string>())).get(sub);
   if (!code) return null;
-  const subs = ordered(await resolvePublicCode(env.CENTRAL_SERVICE_SECRET, code).catch(() => []));
+  const got = await resolvePublicCodeInfo(env.CENTRAL_SERVICE_SECRET, code);
+  if (got.unknown) return null; // 會員中心沒有回答：不知道是不是夫妻共用，先不給可能錯的網址
+  const subs = ordered(got.subs);
   const i = subs.indexOf(sub);
   return subs.length > 1 && i >= 0 ? `${code}-${i + 1}` : code;
 }
@@ -38,7 +41,9 @@ export async function ownersByCode(env: Env, raw: string): Promise<{ sub: string
   const m = CODE_RE.exec(raw.trim());
   if (!m) return { sub: null, subs: [], code: "" };
   const code = m[1]!.toUpperCase();
-  const subs = ordered(await resolvePublicCode(env.CENTRAL_SERVICE_SECRET, code).catch(() => []));
+  const got = await resolvePublicCodeInfo(env.CENTRAL_SERVICE_SECRET, code);
+  if (got.unknown) return busy(); // 會員中心沒有回答：請稍後再試，不可以說「找不到這個人」
+  const subs = ordered(got.subs);
   if (m[2]) return { sub: subs[Number(m[2]) - 1] ?? null, subs: [], code };
   return subs.length === 1 ? { sub: subs[0]!, subs: [], code } : { sub: null, subs, code };
 }

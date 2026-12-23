@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { DEFAULT_KINDS, GROUP_MODES, KINDS, MODES, type GroupMode, type ActivitySettings, type ActivityView, type ItemCard, type ItemMode, type Kind, type LessonView } from "@homework/contract";
-import { api, API_BASE } from "@/api/client";
+import { api, API_BASE, UPGRADING_MSG } from "@/api/client";
 import { accessToken } from "@/central/auth";
 import { ThemePicker } from "@/farm/theme-picker";
 import { useApplyTheme } from "@/farm/themes";
@@ -201,7 +201,7 @@ async function downloadScores(id: string, title: string) {
   try {
     const token = await accessToken();
     const res = await fetch(`${API_BASE}/api/activities/${id}/scores`, { headers: { authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error("下載失敗，請再試一次");
+    if (!res.ok) throw new Error(!token || res.status === 503 ? UPGRADING_MSG : "下載失敗，請再試一次");
     if (Platform.OS === "web") {
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");

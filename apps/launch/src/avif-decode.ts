@@ -7,8 +7,13 @@ import decode, { init } from "@jsquash/avif/decode.js";
 import AVIF_WASM from "@jsquash/avif/codec/dec/avif_dec.wasm";
 import { encodePng, shrink } from "./avif-png.ts";
 
-let ready: Promise<void> | null = null;
-const boot = (): Promise<void> => (ready ??= init(AVIF_WASM as unknown as WebAssembly.Module).then(() => undefined));
+/** 解碼程式準備好了沒有（只記「好了」，不放還沒完成的等待：發起的請求被取消時，其他請求會永遠等不到）。 */
+let ready = false;
+const boot = async (): Promise<void> => {
+  if (ready) return;
+  await init(AVIF_WASM as unknown as WebAssembly.Module);
+  ready = true;
+};
 
 /** AVIF 原圖太大就不解（避免伺服器記憶體與時間不夠）：檔案 12MB、畫素 2400 萬。 */
 const MAX_BYTES = 12 * 1024 * 1024;

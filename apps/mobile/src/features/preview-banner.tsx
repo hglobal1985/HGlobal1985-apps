@@ -16,6 +16,18 @@ import { AppText, Icon } from "@/ui";
 /** 預覽版備註寫這句＝內容已全部上線（和 CLAUDE.md、docs/rules/performance-ops.md 的上線流程對應，不可改字）。 */
 const PREVIEW_ALL_LIVE = "已全部上線";
 
+/** 這個分頁還沒自動離開過預覽模式＝true（並記下來）；瀏覽器不讓存就不自動離開，寧可留在預覽也不要一直重新整理。 */
+function leaveOnce(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem("hg:preview-left") ?? 0);
+    if (Date.now() - at < 10 * 60_000) return false;
+    sessionStorage.setItem("hg:preview-left", String(Date.now()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function PreviewBanner() {
   const { c } = useTheme();
   const [info, setInfo] = useState<{ branch: string; note: string; changes?: string[] } | null>(null);
@@ -27,7 +39,8 @@ export function PreviewBanner() {
       .then((r) => {
         // 預覽版的內容已經全部正式上線（杜杜龍 2026-12-17 回報「已經上線了，為何還顯示預覽版 13 項修改」）：
         // 上線後 AI 會把預覽版換成和正式版一樣、備註寫 PREVIEW_ALL_LIVE，這時自動離開預覽模式回到正式版，不用再按「離開」。
-        if (r.preview && r.preview.note === PREVIEW_ALL_LIVE && !(r.preview.changes ?? []).length) return void globalThis.location?.replace("/preview/off");
+        // 同一個分頁只自動離開一次（2026-12-22：離開後又被判斷成預覽版，整站每 2 秒重新整理一次）：第二次還在就不再換頁，也不顯示橫條。
+        if (r.preview && r.preview.note === PREVIEW_ALL_LIVE && !(r.preview.changes ?? []).length) return leaveOnce() ? void globalThis.location?.replace("/preview/off") : undefined;
         setInfo(r.preview ?? null);
       })
       .catch(() => undefined);

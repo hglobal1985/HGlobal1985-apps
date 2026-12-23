@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：系列套用到全系列、小編與中心 EDM 檢查（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { HQ_UNIT, REVIEW_REASONS, SERIES_APPLY_FIELDS, SERIES_PRICE_FIELDS, type SeriesApplyPlan, type SeriesApplyResult, type SeriesRosterPlan, type OrderEvent, type ReviewAction, type ReviewReason, type CourseEditor, type NotificationSettings, type Order, type PayInfo } from "../contract.ts";
-import { centerKey, contactEmail, reportIntegration } from "../central.ts";
+import { centerKey, contactEmail, inBackground, reportIntegration } from "../central.ts";
 import type { D1PreparedStatement } from "../d1.ts";
 import { type Ctx, HttpError, type Session, audit, eligibilityFor, fail, iso, notify, orderId, ranks, readJson, requireMember, requireSuperAdmin } from "./base.ts";
 import { DIAMOND, MATERIAL_LIKE_SQL, byPresident, memberCourseState, scopeAllows } from "./courses.ts";
@@ -326,7 +326,8 @@ export async function syncContact(ctx: Ctx, s: Session): Promise<void> {
     .bind(s.sub, s.role === "admin" ? 1 : 0, s.roles.includes("super_admin") ? 1 : 0, president, staff)
     .run();
   // 超級管理員登入時順便向中央回報採用的串接版本（背景、每小時一次、失敗不影響）。
-  if (s.kind === "central" && s.role === "admin") void reportIntegration(s.token).catch(() => undefined);
+  // 一定要用 inBackground（ctx.waitUntil）包住：沒包的話 App 一回應完連線就被切斷，版本回報可能沒記到（串接指令 2026-12-23.1）。
+  if (s.kind === "central" && s.role === "admin") await inBackground(reportIntegration(s.token));
 }
 
 /** 會員的 Email 情境開關：存的是改過的項目，沒存的用預設（只有付費課程審核通知預設要寄）。 */

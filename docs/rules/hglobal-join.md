@@ -39,3 +39,8 @@
 
 ## 部署
 - `npm run deploy -w @hglobal-join/api`（`scripts/safe-deploy.mjs`，共用 `guard.mjs`：打包網頁 → 套用 migration → 部署並寫入 GIT_SHA）；全自動，不必先問。測試 `npm test -w @hglobal-join/api`；本機 `npm run dev -w @hglobal-join/api`（先 `wrangler d1 migrations apply hglobal-join --local`，加 `--var DEV_LOGIN:on` 可用 `Bearer dev:<會員編號>` 測）。
+
+## 會員中心沒有回答＝暫時不知道（2026-12-23，串接指令 2026-12-23.1 第 92 項）
+- 規則正本在 member-central.md。`src/central.ts`：`CentralBusy`（問不到）、`TokenExpired`（401，換憑證）、`isAdmin(..., live)`；管理動作一定要當場問到，問不到回 503、`Retry-After: 2`，不說「沒有權限」。
+- 網頁：`HJAuth.send` 自動照秒數重問；只有 401 `invalid_refresh` 才登出；`/me` 回 `unsure` 時保留管理按鈕再問。
+- `INTEGRATED_VERSION` 仍是 `pending`（其他檢查項目還沒補）。測試 `tests/central-unknown.test.ts`。

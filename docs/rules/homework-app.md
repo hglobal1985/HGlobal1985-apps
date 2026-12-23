@@ -249,3 +249,9 @@
 3. `apps/homework-app/package.json` 拿掉 `react-native-webview`，執行 `npm install`。
 4. 交誼廳排版的 `wideLayout(..., n)` 與測試可以留著（6 顆時數字和原本完全一樣）。
 5. 資料表：新增一個 migration（下一個編號）寫 `DROP TABLE IF EXISTS flower_thanks; DROP TABLE IF EXISTS flower_prefs;`（會刪掉所有感謝資料，先問杜杜龍）。通知表裡已送出的花園通知可以留著（點了只會回到交誼廳）。
+
+## 會員中心沒有回答＝暫時不知道（2026-12-23，串接指令 2026-12-23.1 第 92 項）
+- 規則正本在 member-central.md。繳作業系統的做法：`src/central.ts` 問不到回 `undefined`、不存快取；`isSuperAdmin(sub, token, live)` 看畫面可沿用 5 分鐘內的結果，**管理動作一定要當場問到**；問不到回 503 `identity_busy`（`Retry-After: 2`）。
+- App：只有 401 `invalid_refresh` 才登出；不確定時保留管理按鈕，背景自動再問（`src/central/auth.ts`、`src/state/session.tsx`）。
+- 通知寄送、推播改成每個請求自己的背景工作（`core/notify.ts`）。
+- **`INTEGRATED_VERSION` 仍是 2026-12-09.11**：第 92 項已做，但中間還有別的項目沒做（徽章 63～67、同一部裝置登入一次 83、LINE／Apple 登入 89、記住登入 90），全部補完才能升版本號。測試 `tests/central-unknown.test.ts`。

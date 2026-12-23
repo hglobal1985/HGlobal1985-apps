@@ -13,7 +13,7 @@ import { lookupAvatar, centralCardInfo, centralSetAvatar, centralDeleteAccount, 
 import { loadPermRules } from "../core/perm.ts";
 import { type ClickIdentity, cleanClickPath, claimInvite, inviteNameOf, inviteStats, inviterFields, inviterOf, myInviteCode, recordInviteVisit, referrerFor, validInviteCode } from "../core/invite.ts";
 import { watchOnOpen } from "../core/owner-watch.ts";
-import { requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
+import { busy, requireSuperAdmin, syncRanks, profMemo, REVIEW_FIELD_LABEL, canCreateCourse, canViewStats, contactSettings, courseSubKey, fail, grantAchievements, iso, json, listGuard, memberPermOf, memberUrlNumber, listNumber, listQuota, lockStatesOf, memberOf, badgeNotice, myTasks, reviewLog, noticeScope, notify, pubUrl, purgeMember, rankLabelOf, ranks, readJson, requireMember, rightsOf, seriesSubKey, subscriptionState, syncContact } from "../api-core.ts";
 import { cardMine, saveCard } from "../core/member-card.ts";
 import { TYPO_BELOW, centralTypoHints, diamondHintsFor, friendHints, nearNorm, popularJobTitles, rankBySameCenter } from "../core/upline-hints.ts";
 import { loadConfig } from "../ui-config.ts";
@@ -274,7 +274,9 @@ export const myRoutes: [string, RegExp, Handler][] = [
       const s = ctx.session;
       if (!s) return { member: null };
       // fresh=1（開啟 App／重新整理／回到前景時）：丟掉這位會員在記憶體裡的會員中心資料快取，獎銜等資料立刻拿最新的。
-      if (s.kind === "central" && ctx.url.searchParams.get("fresh") === "1") forgetMember(s.sub);
+      // 已經改在讀取登入身分之前處理（core/base.ts loadSession 的 fresh）：同一個請求才不會先問一次、丟掉、再問第二次。
+      // 會員中心這次沒有回答、這台機器也沒有 5 分鐘內的職務：先不要回「一般會員」，App 會沿用原本的畫面、稍後再問（不可以讓管理按鈕消失）。
+      if (s.blank) return busy();
       const labels: Record<Duty, string> = { register: "報名窗口", collect: "收費窗口", review: "審核員" };
       // 向會員中心的幾個查詢彼此獨立，同時送出（以前是一個接一個，首頁會慢）。
       const central = s.kind === "central" ? s : null;

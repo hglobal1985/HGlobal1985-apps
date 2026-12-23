@@ -7,7 +7,7 @@ import { captureAnchor, restoreAnchor } from "@/features/courses/scroll-anchor";
 import { useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { BlurredContain, StageFrame } from "@/ui/stage-frame";
-import { api, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
+import { UPGRADING_HINT, UPGRADING_MSG, UPGRADING_TITLE, api, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { courseShareParts } from "@/lib/share";
 import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
 import { NowLikeBar } from "@/features/likes/like-pill";
@@ -392,7 +392,10 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const feeText = isFree ? "免費" : course.priceTwd ? `原價 ${course.priceTwd.toLocaleString()} 元` : "審核後開通";
   const rankText = course.inviteOnly ? "邀請制" : course.minRank.code !== "none" ? `限${course.minRank.name}以上${course.allowPresident ? "或會長" : ""}` : "所有會員可報名";
   const regSub = `${feeText}・${rankText}`;
+  // 會員中心這次沒有回答他的獎銜（2026-12-23）：還不知道符不符合，不可以寫「獎銜不符」「目前不能報名」。
+  const unsure = !!member && !course.eligible && !!course.eligibleUnsure;
   const registerButton = (free: boolean, key: string) => {
+    if (unsure) return <Button variant="secondary" label={UPGRADING_TITLE} sub={UPGRADING_HINT} icon="time-outline" disabled onPress={() => undefined} fullWidth />;
     // 還不能報名（杜杜龍 2026-12-22 回報「沒有報名的按鈕」）：按鈕一樣在原位，變灰色不能按，第二行寫原因，不可以整顆不見。
     if (member && !course.eligible) return <Button variant="secondary" label="目前不能報名" sub={rankText} icon="lock-closed-outline" disabled onPress={() => undefined} fullWidth />;
     if (course.priceTba) return <Button variant="secondary" label="尚未開放報名" sub="費用公布後開放" icon="time-outline" disabled onPress={() => undefined} fullWidth />;
@@ -423,7 +426,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const allLocked = noAccess;
   // 清單／素材類沒有報名：符合獎銜就能直接使用，不符合＝鎖頭（杜杜龍 2026-11-18）。
   // 課程的灰色遮罩文字一律統一（杜杜龍 2026-12-12：不論報名條件都顯示一樣的兩行）；清單／素材類維持原本說明。
-  const lockedText = course.isList ? (member ? "獎銜不符，目前無法使用" : "登入並符合獎銜才能使用") : "報名後才能觀看";
+  const lockedText = unsure ? UPGRADING_MSG : course.isList ? (member ? "獎銜不符，目前無法使用" : "登入並符合獎銜才能使用") : "報名後才能觀看";
   // 報名／審核中的操作固定在頁面下方（底部選單上方），往下看章節、留言時仍然按得到；還不能報名（費用未公布、獎銜不符）也留在原位，灰色不能按、第二行寫原因（杜杜龍 2026-12-22）。
   // 課程類一律手動報名（即使免費或完全公開，登入後都有報名鈕；報名＝訂閱，有更新會通知）；清單／素材類永遠沒有報名鈕（杜杜龍 2026-11-18）。
   const canRegister = course.enrollment === null && !course.isList && !course.gateLines?.length; // 非寰宇限制擋住的課不給報名（報了也不能看，杜杜龍 2026-12-16） // 訪客也顯示（按下去先登入）；課程類即使免費、完全公開都要先報名（杜杜龍 2026-11-22）
@@ -431,7 +434,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const stickyAction = course.enrollment === "pending" ? pendingRow() : registerNode;
   // 遮罩第二行：能報名才寫「請按下方報名按鈕」；獎銜不符、費用未公布時改寫真正的原因（杜杜龍 2026-12-22，原本一律叫人按不存在的按鈕）。清單／素材類訪客也看得到門檻（杜杜龍 2026-11-24）。
   const rankLimit = !course.eligible && course.minRank.code !== "none" ? `限${course.minRank.name}獎銜以上${course.isList ? "使用" : "報名"}${course.allowPresident ? `（會長也可${course.isList ? "使用" : "報名"}）` : ""}` : null;
-  const needRank = course.isList || (member && rankLimit) ? rankLimit : course.priceTba ? "費用公布後開放報名" : "請按下方報名按鈕";
+  const needRank = unsure ? null : course.isList || (member && rankLimit) ? rankLimit : course.priceTba ? "費用公布後開放報名" : "請按下方報名按鈕";
   // 非寰宇限制最優先（杜杜龍 2026-12-16）：只顯示「請先註冊登入」或「本內容只限寰宇夥伴瀏覽」。
   const maskLines = course.gateLines ?? [lockedText, ...(needRank ? [needRank] : []), ...(course.reviewDesk ? [course.reviewDesk] : [])];
 
@@ -484,7 +487,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     const blocked = !!member && !course.eligible;
     const chips = course.priceTba ? ["費用公布後開放", rankText] : [...new Set([feeText, rankText, course.free && !course.inviteOnly ? "有更新會通知" : "審核後開通"])];
     const main = blocked || course.priceTba ? (
-      <Button variant="secondary" label={blocked ? "目前不能報名" : "尚未開放報名"} disabled onPress={() => undefined} fullWidth />
+      <Button variant="secondary" label={unsure ? UPGRADING_TITLE : blocked ? "目前不能報名" : "尚未開放報名"} disabled onPress={() => undefined} fullWidth />
     ) : (
       <Button variant="register" label={member ? "免費報名" : "登入後免費報名"} loading={busy === "course"} disabled={!!busy} onPress={member ? () => void register() : goLogin} fullWidth />
     );

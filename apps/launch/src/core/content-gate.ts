@@ -3,7 +3,7 @@
  * 「主辦單位、專區、系列」符合設定（設定 › 非寰宇可瀏覽內容）的課程；其餘內容看得到標題與課程頁，但一律鎖住並寫原因。
  * 規則在獎銜、報名之上（可以看的內容仍照課程自己的獎銜與報名規則）。超級管理員、寰宇夥伴、課程管理者、本人分享的課不受限。
  */
-import { type ContentGate, GATE_GUEST_TEXT, GATE_MEMBER_TEXT, zoneOf } from "../contract.ts";
+import { type ContentGate, GATE_GUEST_TEXT, GATE_MEMBER_TEXT, UPGRADING_MSG, zoneOf } from "../contract.ts";
 import { loadConfig } from "../ui-config.ts";
 import type { Ctx, Session } from "./base.ts";
 
@@ -22,8 +22,8 @@ export function gateAllows(row: GateRow, g: ContentGate): boolean {
 }
 /** 這個人受不受限制：訪客、或登入但不是寰宇夥伴（超級管理員除外）。 */
 export const gated = (s: Session | null): boolean => !s || (!s.hglobal && s.role !== "admin");
-/** 鎖住時給畫面的原因（一行）。 */
-export const gateText = (s: Session | null): string => (s ? GATE_MEMBER_TEXT : GATE_GUEST_TEXT);
+/** 鎖住時給畫面的原因（一行）。會員中心沒有回答、還不知道他是不是寰宇夥伴時，不可以說他不是。 */
+export const gateText = (s: Session | null): string => (s ? (s.blank ? UPGRADING_MSG : GATE_MEMBER_TEXT) : GATE_GUEST_TEXT);
 /** 非寰宇鎖住的原因；不受限回 null。exempt＝管理者、本人分享等例外。 */
 export function gateLinesOf(s: Session | null, row: GateRow, g: ContentGate | undefined, exempt = false): string[] | null {
   if (!g || exempt || !gated(s) || gateAllows(row, g)) return null;

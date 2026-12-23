@@ -10,9 +10,10 @@ import { createTokenVerifier, looksLikeJwt, SIGNATURE_TOLERANCE_SECONDS, verifyW
 import { validEmail } from "../../../packages/server-shared/src/central-service.ts";
 import { createErrorDigest } from "../../../packages/server-shared/src/error-digest.ts";
 import { fetchBackupConfig } from "../../../packages/server-shared/src/weekly-backup.ts";
-import { APP_ID, CENTRAL, background, cached, callCentral, centralFetch, memo, setFetch, type Fetch } from "./central-base.ts";
+import { APP_ID, CENTRAL, background, cached, callCentral, centralFetch, centralTurn, isUnknown, memo, setFetch, type Fetch } from "./central-base.ts";
 import { profileDoc } from "./central-member.ts";
-export { APP_ID, CENTRAL, cached, setBackground, takeCentralTimings } from "./central-base.ts";
+import type { Need } from "./core/request-need.ts";
+export { APP_ID, CENTRAL, cached, inBackground, isUnknown, runInRequest, takeCentralTimings } from "./central-base.ts";
 export * from "./central-member.ts";
 export * from "./central-staff.ts";
 export * from "./central-profile.ts";
@@ -29,7 +30,7 @@ export function setCentralFetch(f: Fetch): void {
   setFetch(f);
   keys.clear();
   memo.clear();
-  lastGoodContext.clear();
+  ctxMemory.clear();
 }
 
 // Access Token 驗證：伺服器共用模組（packages/server-shared/src/central-verify.ts，兩個 App 同一份）。
@@ -52,24 +53,29 @@ export async function isAdmin(sub: string, token: string, extraAdmins = ""): Pro
 
 /** 獎銜資格答案在記憶體裡記多久（10 分鐘）。 */
 const ELIG_MEMO_MS = 600_000;
-/** 獎銜資格（批次）：min_rank 為 none 的課程只需登入；其餘向中央查詢，失敗一律不符合。 */
+/** 獎銜資格（批次）：min_rank 為 none 的課程只需登入；其餘向中央查詢。回 null＝會員中心沒有回答（5xx、429、逾時，或登入憑證要換一張），不進快取；403＝明確不行。 */
 async function askEligibility(sub: string, token: string, rules: string[]): Promise<Map<string, boolean> | null> {
   const res = await callCentral(token, "/v1/eligibility/check-batch", {
     method: "POST",
     body: JSON.stringify({ rules: rules.map((min_rank) => ({ audience: "hglobal_verified", min_rank })) }),
   });
+  if (res?.status === 403) return new Map(rules.map((r) => [r, false]));
   if (!res?.ok) return null;
   const body = (await res.json().catch(() => null)) as { results?: { allowed?: unknown }[] } | null;
-  const results = Array.isArray(body?.results) ? body!.results : [];
+  if (!Array.isArray(body?.results)) return null; // 內容讀不懂＝不知道，不可以當成全部不符合
+  const results = body!.results;
   const out = new Map<string, boolean>();
   rules.forEach((r, i) => {
     const allowed = results[i]?.allowed === true;
     out.set(r, allowed);
     // 只快取成功的結果 10 分鐘（規範上限 1 日）；失敗不快取，下次重試。
-    memo.set(`elig:${sub}:${r}`, { value: allowed, until: Date.now() + ELIG_MEMO_MS });
+    memo.set(`elig:${sub}:${r}`, { value: allowed, until: Date.now() + ELIG_MEMO_MS, at: Date.now() });
   });
   return out;
 }
+/**
+ * 回傳裡**沒有**的獎銜＝會員中心這次沒有回答（不是「不符合」）：呼叫端用 .get(r) === true 判斷可以，但不可以把沒有的當成「獎銜不符」告訴會員。
+ */
 export async function rankEligibility(sub: string, token: string, minRanks: string[]): Promise<Map<string, boolean>> {
   const out = new Map<string, boolean>();
   const need = [...new Set(minRanks.filter((r) => r !== "none"))];
@@ -77,27 +83,31 @@ export async function rankEligibility(sub: string, token: string, minRanks: stri
   if (!need.length) return out;
   // 快取過期後 5 分鐘內：這次先用舊結果、背景更新（杜杜龍 2026-11-20；權限舊資料最長可用 5 分鐘）。
   const now = Date.now();
+  const bg = background();
   const missing: string[] = [];
   const stale: string[] = [];
   for (const r of need) {
     const hit = memo.get(`elig:${sub}:${r}`);
     if (hit && hit.until > now) out.set(r, hit.value as boolean);
-    else if (hit && hit.until + 300_000 > now && background) {
+    else if (hit && hit.until + 300_000 > now && bg) {
       out.set(r, hit.value as boolean);
       stale.push(r);
     } else missing.push(r);
   }
-  if (stale.length) {
-    const job = askEligibility(sub, token, stale).catch(() => null);
-    try {
-      background!(job);
-    } catch {
-      /* 照樣在背景跑完 */
-    }
-  }
+  const ask = (rules: string[]) => {
+    const done = () => {
+      const hits = rules.map((r) => [r, memo.get(`elig:${sub}:${r}`)] as const);
+      return hits.every(([, h]) => h && h.until > Date.now()) ? { v: new Map(hits.map(([r, h]) => [r, h!.value as boolean])) } : undefined;
+    };
+    return centralTurn<Map<string, boolean> | null>(`elig:${sub}:${[...rules].sort().join(",")}`, done, () => askEligibility(sub, token, rules));
+  };
+  if (stale.length) bg!(ask(stale).catch(() => null));
   if (!missing.length) return out;
-  const got = await askEligibility(sub, token, missing);
-  for (const r of missing) out.set(r, got?.get(r) === true);
+  const got = await ask(missing).catch(() => null);
+  for (const r of missing) {
+    const v = got?.get(r);
+    if (v !== undefined) out.set(r, v);
+  }
   return out;
 }
 
@@ -129,35 +139,72 @@ export async function memberNumberOf(sub: string, token: string): Promise<string
   return typeof first?.number === "string" ? first.number : null;
 }
 
-/** unsure＝會員中心沒有回答（不是「沒有職務」）：呼叫端要改用最近一次記下的身分，不可以當成沒有權限。 */
-export type MemberContext = { roles: string[]; hglobal: boolean; center: { key: string; label: string } | null; unsure?: boolean };
-const NO_CONTEXT: MemberContext = { roles: [], hglobal: false, center: null, unsure: true };
+/**
+ * unsure＝會員中心暫時沒有回答（不是「沒有職務」）；refused＝會員中心明確說這張登入憑證無效（401），要請 App 換一張再來。
+ */
+export type MemberContext = { roles: string[]; hglobal: boolean; center: { key: string; label: string } | null; unsure?: boolean; /** 連 5 分鐘內的舊結果都沒有：這時的「沒有職務」完全不能當真。 */ blank?: boolean; refused?: boolean };
+const NO_CONTEXT: MemberContext = { roles: [], hglobal: false, center: null, unsure: true, blank: true };
 
 /** 與會員中心相同的中心比對鍵（normTerm）。 */
 export const centerKey = (label: string) => label.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
-/** 登入者自己的職務、是否為已驗證的寰宇、已核准的中心（GET /v1/eligibility/context）。查不到時回 unsure（見 core/base.ts 的 storedContext）。 */
-const lastGoodContext = new Map<string, MemberContext>();
-export async function memberContext(sub: string, token: string): Promise<MemberContext> {
-  // 查詢失敗（會員中心暫時連不上、逾時、5xx）時，不可把「沒有任何職務」記起來：
-  // 否則超級管理員會被當成一般學員 60 秒（2026-11-19 杜杜龍回報：點通知「前往查看」顯示沒權限）。
-  // 失敗時回「最近一次成功的結果」（沒有就暫時視為沒有職務），而且這次失敗不進快取，下個請求馬上重試。
-  const fresh = await cached<MemberContext | undefined>(`ctx:${sub}`, 60_000, async () => {
-    const res = await callCentral(token, "/v1/eligibility/context");
-    if (!res?.ok) return undefined;
-    const b = (await res.json().catch(() => null)) as { member_id?: string; roles?: { role?: string }[]; hglobal_verified?: boolean; center?: { key?: string; label?: string } | null } | null;
-    if (!b || b.member_id !== sub) return undefined;
-    const label = typeof b.center?.label === "string" ? b.center.label.trim().slice(0, 100) : "";
-    const ctx: MemberContext = {
-      roles: (b.roles ?? []).map((r) => String(r.role ?? "")).filter(Boolean),
-      hglobal: b.hglobal_verified === true,
-      center: label ? { key: typeof b.center?.key === "string" && b.center.key ? b.center.key : centerKey(label), label } : null,
-    };
-    lastGoodContext.set(sub, ctx);
-    if (lastGoodContext.size > 2000) lastGoodContext.delete(lastGoodContext.keys().next().value!);
-    return ctx;
-  }, 240_000);
-  return fresh ?? lastGoodContext.get(sub) ?? NO_CONTEXT;
+/** 職務答案：這麼久以內直接用，不再問。 */
+const CTX_FRESH_MS = 60_000;
+/** 最近一次成功的職務最多用這麼久（串接指令 2026-12-23.1：只放記憶體、最多 5 分鐘）。 */
+const CTX_KEEP_MS = 300_000;
+/** 每位會員最近一次「成功查到」的職務（只放讀好的資料）；failed＝在那之後有一次沒問到；old＝資料剛改過，下次一定要重問。 */
+const ctxMemory = new Map<string, { value: MemberContext; at: number; failed?: boolean; old?: boolean }>();
+
+/**
+ * 登入者自己的職務、是否為已驗證的寰宇、已核准的中心（GET /v1/eligibility/context）。
+ * need：這次拿來做什麼——
+ * - "show"（決定畫面）：5 分鐘內問過就先用、背景更新；問不到就沿用 5 分鐘內最近一次的結果。
+ * - "content"、"manage"（給看限定內容、管理資料）：同上，但最近一次沒問到時，這次要當場問到。
+ * - "act"（寫入、管理動作）：超過 1 分鐘就當場問。
+ * 問不到時回 unsure:true（呼叫端 core/base.ts、api.ts 會擋下管理動作，回「請稍後再試」，不可以說「沒有權限」）。「沒有回答」不存進快取。
+ */
+export async function memberContext(sub: string, token: string, need: Need = "show"): Promise<MemberContext> {
+  const peek = () => {
+    const h = ctxMemory.get(sub);
+    return h && !h.old && Date.now() - h.at < CTX_FRESH_MS ? { v: h.value as MemberContext | undefined } : undefined;
+  };
+  const ready = peek();
+  if (ready?.v) return ready.v;
+  const ask = () => centralTurn<MemberContext | undefined>(`ctx:${sub}`, peek, () => askContext(sub, token));
+  const hit = ctxMemory.get(sub);
+  const bg = background();
+  if (hit && !hit.old && bg && need !== "act" && !(need !== "show" && hit.failed) && Date.now() - hit.at < CTX_KEEP_MS) {
+    if (!centralTurn.busy(`ctx:${sub}`)) bg(ask().catch(() => undefined));
+    return hit.value;
+  }
+  const got = await ask().catch(() => undefined);
+  if (got) return got;
+  const kept = ctxMemory.get(sub);
+  return kept && Date.now() - kept.at < CTX_KEEP_MS ? { ...kept.value, unsure: true } : NO_CONTEXT;
+}
+async function askContext(sub: string, token: string): Promise<MemberContext | undefined> {
+  const res = await callCentral(token, "/v1/eligibility/context");
+  const unknown = () => {
+    const h = ctxMemory.get(sub);
+    if (h) h.failed = true;
+    return undefined;
+  };
+  if (!res || isUnknown(res.status)) return unknown();
+  if (res.status === 401) return { roles: [], hglobal: false, center: null, refused: true };
+  if (res.status === 403) return { roles: [], hglobal: false, center: null };
+  if (!res.ok) return unknown();
+  const b = (await res.json().catch(() => null)) as { member_id?: string; roles?: { role?: string }[]; hglobal_verified?: boolean; center?: { key?: string; label?: string } | null } | null;
+  if (!b || b.member_id !== sub) return unknown();
+  const label = typeof b.center?.label === "string" ? b.center.label.trim().slice(0, 100) : "";
+  const value: MemberContext = {
+    roles: (b.roles ?? []).map((r) => String(r.role ?? "")).filter(Boolean),
+    hglobal: b.hglobal_verified === true,
+    center: label ? { key: typeof b.center?.key === "string" && b.center.key ? b.center.key : centerKey(label), label } : null,
+  };
+  ctxMemory.delete(sub);
+  ctxMemory.set(sub, { value, at: Date.now() });
+  if (ctxMemory.size > 2000) ctxMemory.delete(ctxMemory.keys().next().value!);
+  return value;
 }
 
 export type CenterMember = { memberId: string; name: string; avatarUrl: string | null; signedIn: boolean };
@@ -244,20 +291,26 @@ export async function centralDeleteAccount(sub: string, token: string): Promise<
   return { ok: false, status: res.status, code, message };
 }
 
-/** 寫入或查詢後，丟掉這位會員在記憶體裡的中央資料快取（下一次讀取會拿到最新的）。 */
-export function forgetMember(sub: string): void {
-  for (const k of [...memo.keys()]) if (k.includes(`:${sub}`)) memo.delete(k);
+/**
+ * 寫入後，丟掉這位會員在記憶體裡的中央資料快取（下一次讀取會拿到最新的）。職務只標成「要重問」，問不到時還有 5 分鐘內的可以決定畫面。
+ * minAgeMs：剛讀到還不到這麼久的不丟（打開 App 帶 fresh=1 時用：短時間一直重新整理不必每次都重問，2026-12-22 一分鐘被擋 1,021 次）。
+ */
+export function forgetMember(sub: string, minAgeMs = 0): void {
+  const keep = (at: number | undefined) => minAgeMs > 0 && at !== undefined && Date.now() - at < minAgeMs;
+  for (const [k, h] of [...memo]) if (k.includes(`:${sub}`) && !keep(h.at)) memo.delete(k);
+  const c = ctxMemory.get(sub);
+  if (c && !keep(c.at)) c.old = true;
 }
 
 // ---------- 中央新標準（2026-11-12.10）：webhook 驗簽、服務金鑰查信箱、版本回報 ----------
 
 /** 這份程式採用的中央串接指令版本，以及已做到的平台標準（least_scope 由杜杜龍在中央後台勾選，不在程式內宣稱）。 */
-export const INTEGRATED_VERSION = "2026-12-21.1";
+export const INTEGRATED_VERSION = "2026-12-23.1";
 export const STANDARDS = ["webhook", "delete_copy", "no_email_copy", "snapshot_reconcile", "in_app_delete"];
 export { SIGNATURE_TOLERANCE_SECONDS, verifyWebhook };
 
 let lastReport = 0;
-/** 向中央回報採用的串接指令版本與已符合的標準（只有超級管理員的 token 會被接受；每小時最多一次，失敗不影響任何功能）。 */
+/** 向中央回報採用的串接指令版本與已符合的標準（只有超級管理員的 token 會被接受；每小時最多一次，失敗不影響任何功能）。不等結果的呼叫：一定要用 inBackground() 包住（ctx.waitUntil），否則 App 一回應完連線就被切斷（2026-12-23.1）。 */
 export async function reportIntegration(token: string): Promise<void> {
   if (Date.now() - lastReport < 3_600_000) return;
   lastReport = Date.now();

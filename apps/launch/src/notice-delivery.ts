@@ -156,10 +156,14 @@ export async function digestEmails(env: Env, now: number, app: AppSettings, day:
   const want = await emailOn(db, mails.map((x) => x.sub));
   const pay = (x: (typeof mails)[number]) => !!x.summary || x.items.some((r) => isNoticeType(r.type) && NOTICE_TYPES[r.type].group === "order");
   const go = mails.filter((x) => want.includes(x.sub));
+  // 會員中心這次沒有回答的人：信還沒寄出，把記號拿掉，下次摘要再一起寄；不會重複寄。
+  const unknown = new Set<string>();
+  const later = (subs: string[]) => subs.forEach((x) => unknown.add(x));
   const [payTo, courseTo] = await Promise.all([
-    lookupContactEmails(env.CENTRAL_SERVICE_SECRET, go.filter(pay).map((x) => x.sub), "payment_notice"),
-    lookupContactEmails(env.CENTRAL_SERVICE_SECRET, go.filter((x) => !pay(x)).map((x) => x.sub), "course_notice"),
+    lookupContactEmails(env.CENTRAL_SERVICE_SECRET, go.filter(pay).map((x) => x.sub), "payment_notice", later),
+    lookupContactEmails(env.CENTRAL_SERVICE_SECRET, go.filter((x) => !pay(x)).map((x) => x.sub), "course_notice", later),
   ]);
+  for (const x of unknown) await db.prepare("UPDATE notifications SET emailed_at = NULL WHERE recipient_sub = ? AND emailed_at = ?").bind(x, stamp).run();
   let sent = 0;
   for (const x of go) {
     const to = (pay(x) ? payTo : courseTo).get(x.sub);

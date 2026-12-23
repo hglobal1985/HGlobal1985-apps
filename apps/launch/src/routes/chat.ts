@@ -23,7 +23,7 @@ async function chatCtx(ctx: Ctx) {
   const s = requireMember(ctx);
   const db = chatDb(ctx.env);
   const me = meOf(s);
-  const code = await touchChatPerson(db, me);
+  const code = await touchChatPerson(db, me, s.kind === "central" && s.blank);
   return { s, db, me, code };
 }
 /**
@@ -288,7 +288,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     const db = chatDb(ctx.env);
     // 每位登入的會員打開 App 都會問未讀數：順便登記進聊天名錄（名字、頭像、中心），同中心的夥伴才會自動出現在彼此的「中心」分類
     // （不用等他點進聊天頁；杜杜龍 2026-12-18）。資料沒變時 10 分鐘內不碰資料庫。
-    if (!ctx.session.viewAs) await touchChatPerson(db, meOf(ctx.session)).catch(() => undefined);
+    if (!ctx.session.viewAs) await touchChatPerson(db, meOf(ctx.session), ctx.session.kind === "central" && ctx.session.blank).catch(() => undefined);
     // 目前擔任秘書的會員：秘書信箱的未讀也算進來。
     const isSec = !ctx.session.viewAs && (await isSecretary(db, ctx.session.sub).catch(() => false));
     // 還沒拿到的群發先放進對話（一定要在讀版本之前：放進去會讓版本加 1）。

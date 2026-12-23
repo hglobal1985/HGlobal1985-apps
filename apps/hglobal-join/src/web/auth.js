@@ -47,7 +47,15 @@
     } catch (e) { return null; }
   }
 
+  // 會員中心回 5xx、429、逾時、斷線＝「暫時不知道」（不是登出；串接指令 2026-12-23.1，和 packages/server-shared/src/central-ask.ts 同一個判斷）
+  function isUnknown(status) { return !status || status >= 500 || status === 429 || status === 408; }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  /** 照對方說的秒數（Retry-After），最少 1 秒、最多 5 秒。 */
+  function waitOf(res) { return Math.min(5000, Math.max(1000, (Number(res.headers.get("retry-after")) || 0) * 1000)); }
+
   var access = null, accessExp = 0, memberId = null, inflight = null, listeners = [];
+  // 換憑證時會員中心沒有回答：這個時間以前先不要再換
+  var unknownUntil = 0;
   function emit() { listeners.forEach(function (f) { try { f(); } catch (e) {} }); }
 
   function saveTokens(t) {
@@ -76,6 +84,14 @@
     }
   });
 
+  /** 換憑證只是查詢：會員中心一瞬間沒回答時隔一下再問，最多 3 次；問得太頻繁（429）就先停。 */
+  function askRefresh(rt, n) {
+    return central("/v1/auth/refresh", "POST", { refresh_token: rt }).catch(function (e) {
+      if (n >= 3 || !isUnknown(e.status) || e.status === 429) throw e;
+      return wait(n * 1000).then(function () { return askRefresh(rt, n + 1); });
+    });
+  }
+
   function refresh() {
     if (inflight) return inflight;
     var stale = access;
@@ -87,10 +103,11 @@
         return true;
       }
       var rt = get(K.refresh);
-      if (!rt) return false;
-      return central("/v1/auth/refresh", "POST", { refresh_token: rt }).then(function (t) { saveTokens(t); return true; }, function (e) {
+      if (!rt || Date.now() < unknownUntil) return false;
+      return askRefresh(rt, 1).then(function (t) { unknownUntil = 0; saveTokens(t); return true; }, function (e) {
         // 只有會員中心明確說這張憑證無效才登出；其他（升級中、斷線、忙碌）一律保留登入
         if (e && e.status === 401 && e.code === "invalid_refresh") { clearLocal(); emit(); }
+        else if (e && isUnknown(e.status)) unknownUntil = Date.now() + 3000;
         return false;
       });
     }).then(function (ok) { setTimeout(function () { inflight = null; }, 0); return ok; }, function () { setTimeout(function () { inflight = null; }, 0); return false; });
@@ -111,6 +128,33 @@
     if (access && accessExp > Date.now()) return Promise.resolve(access);
     if (!get(K.refresh)) return Promise.resolve(null);
     return refresh().then(function (ok) { return ok ? access : null; });
+  }
+
+  /**
+   * 呼叫自己的後端（點餐頁、管理頁、邀請頁共用）：自動帶登入憑證；401 先換新的憑證再送一次；讀取遇到 503 照秒數再問一次（寫入不自動重送）。
+   * 有登入但這一刻換不到憑證（會員中心沒有回答）時，被說「沒登入／沒權限」不算數，改成「網站正在升級中」（2026-12-23）。
+   */
+  function send(method, path, headers, body, tried) {
+    var h = {};
+    for (var k in headers || {}) h[k] = headers[k];
+    if (body) h["content-type"] = "application/json";
+    return accessToken().then(function (t) {
+      if (t) h.authorization = "Bearer " + t;
+      return fetch("/api" + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined }).then(function (res) {
+        if (res.status === 401 && t && !tried) {
+          return refresh().then(function (ok) { return ok ? send(method, path, headers, body, true) : settle(res, !!get(K.refresh)); });
+        }
+        if (res.status === 503 && method === "GET" && !tried) return wait(waitOf(res)).then(function () { return send(method, path, headers, body, true); });
+        return settle(res, !t && !!get(K.refresh));
+      });
+    });
+  }
+  function settle(res, pending) {
+    if (!pending || (res.status !== 401 && res.status !== 403)) return res;
+    return res.clone().json().catch(function () { return null; }).then(function (d) {
+      if (d && d.error && d.error.code === "closed") return res; // 點餐已關閉：這是活動的狀態，不是權限
+      return new Response(JSON.stringify({ ok: false, error: { code: "identity_busy", message: UPGRADING } }), { status: 503, headers: { "content-type": "application/json" } });
+    });
   }
 
   function loginAvailable() { return ORIGINS.indexOf(location.origin) >= 0; }
@@ -219,6 +263,7 @@
   window.HJAuth = {
     restore: restore,
     accessToken: accessToken,
+    send: send,
     member: function () { return memberId; },
     hasLogin: function () { return !!get(K.refresh); },
     onChange: function (f) { listeners.push(f); },

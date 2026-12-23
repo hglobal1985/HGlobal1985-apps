@@ -24,9 +24,11 @@ import "./routes/gtasks.ts";
 import "./routes/music.ts";
 import "./routes/levels.ts";
 import "./routes/flower-garden.ts"; // 花園（杜杜龍 2026-12-10；可整包移除，見 docs/rules/homework-app.md「花園：移除方法」）
+import { runInRequest } from "../../../packages/server-shared/src/request-scope.ts";
+import { KeysUnavailable } from "../../../packages/server-shared/src/central-verify.ts";
 import { verifyWebhook, forgetMember, INTEGRATED_VERSION } from "./central.ts";
 import type { Env } from "./env.ts";
-import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, setPushSoon } from "./core.ts";
+import { API_VERSION, type Ctx, HttpError, type Row, authenticate, deleteR2, flushEmails, flushPushes, json, notify, refreshPerson, retentionOf, routes, onNotices } from "./core.ts";
 import { notSubmitted, purgeFiles, twTime } from "./routes/files.ts";
 import { clientError } from "./routes/system.ts";
 import { musicFile, musicList } from "./routes/music.ts";
@@ -34,9 +36,25 @@ import { runHomeworkBackup } from "./weekly-backup.ts";
 import { bridgeNotices, bridgeStats } from "./routes/bridge.ts";
 
 // ───────────── 進入點 ─────────────
-export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>) => void = () => {}): Promise<Response> {
+/** 整個請求包在自己的小抽屜裡執行（request-scope.ts）：背景工作一定用「這個請求自己的」waitUntil。 */
+export function handleApi(req: Request, env: Env, bg?: (p: Promise<unknown>) => void): Promise<Response> {
+  const mine = bg ?? ((p: Promise<unknown>) => void p.catch(() => undefined));
+  return runInRequest(mine, () => handleRequest(req, env, mine));
+}
+/** 會員中心這次沒有回答：請稍後再試（畫面照 Retry-After 自動再問；不是「沒有權限」也不是「沒登入」）。 */
+const busyResponse = () => json({ error: { code: "identity_busy", message: UPGRADING_MSG } }, 503, { "retry-after": "2" });
+async function handleRequest(req: Request, env: Env, bg: (p: Promise<unknown>) => void): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname.replace(/^\/api/, "") || "/";
+  let c: Ctx | null = null;
+  // 這個請求新增了通知：做完後推播與寄信各跑一次（回應之後才新增的就馬上跑）。
+  let wanted = false;
+  let done = false;
+  const flush = () => {
+    bg(flushPushes(env));
+    bg(flushEmails(env).catch(() => 0));
+  };
+  onNotices(bg, () => (done ? flush() : void (wanted = true)));
   try {
     if (path === "/version") return json({ version: API_VERSION, integrated: INTEGRATED_VERSION, sha: env.GIT_SHA ?? null });
     if (path === "/central/webhook" && req.method === "POST") return await webhook(req, env);
@@ -49,27 +67,27 @@ export async function handleApi(req: Request, env: Env, bg: (p: Promise<unknown>
     if (pm) return await musicFile(env, decodeURIComponent(pm[1]!), req, "public");
     const auth = await authenticate(req, env);
     if (!auth) return json({ error: { code: "unauthenticated", message: "請先登入" } }, 401);
-    const c: Ctx = { env, sub: auth.sub, token: auth.token, bg };
-    let queued = false;
-    setPushSoon(() => {
-      if (queued) return;
-      queued = true;
-      bg(flushPushes(env));
-      bg(flushEmails(env).catch(() => 0));
-    });
+    c = { env, sub: auth.sub, token: auth.token, bg, read: req.method === "GET" };
     for (const [method, re, h] of routes) {
       if (method !== req.method) continue;
       const m = re.exec(path);
       if (!m) continue;
       bg(refreshPersonThrottled(c));
       const out = await h(c, m.slice(1).map(decodeURIComponent), req);
-      return out instanceof Response ? out : json(out);
+      if (out instanceof Response) return out;
+      return json(out, 200, req.method === "GET" && (c.unsure || c.partial) ? { "x-identity-unsure": "2" } : {});
     }
     return json({ error: { code: "not_found", message: "找不到這個功能" } }, 404);
   } catch (e) {
+    if (e instanceof KeysUnavailable) return busyResponse();
+    // 不知道他是不是超級管理員，卻因此被擋下：不可以說「沒有權限」「找不到」（2026-12-23.1）。
+    if (e instanceof HttpError && ((c?.unsure && (e.status === 403 || e.status === 404)) || (e.status === 503 && e.message === UPGRADING_MSG))) return busyResponse();
     if (e instanceof HttpError) return json({ error: { code: "error", message: e.message } }, e.status);
     console.error("api_error", req.method, path, String((e as Error)?.message ?? e).slice(0, 200));
     return json({ error: { code: "server_error", message: UPGRADING_MSG } }, 500); // 與行動大學同一句（杜杜龍 2026-12-07）
+  } finally {
+    done = true;
+    if (wanted) flush();
   }
 }
 export const lastRefresh = new Map<string, number>();
@@ -80,11 +98,8 @@ export async function refreshPersonThrottled(c: Ctx): Promise<void> {
     if (stale && !stale.stale) return;
   }
   lastRefresh.set(c.sub, Date.now());
-  try {
-    await refreshPerson(c);
-  } catch {
-    /* 讀不到名字不影響功能 */
-  }
+  // 讀不到名字不影響功能；會員中心這次沒有回答就半分鐘後再問（不要等滿 10 分鐘，也不要每個請求都問）。
+  if (!(await refreshPerson(c).catch(() => false))) lastRefresh.set(c.sub, Date.now() - 570_000);
 }
 
 /** 下載：GET /f/<憑證>（10 分鐘內有效，支援影片分段讀取）。 */
@@ -176,7 +191,6 @@ export async function deleteMemberData(env: Env, member: string): Promise<void> 
 /** 排程（每小時）：截止前 24 小時、2 小時自動提醒沒交的人（杜杜龍 2026-12-03，取代原本的 3 天、1 天）；到期自動刪除檔案（前 30／7／1 天預告）；清掉過期下載憑證。 */
 export async function scheduled(env: Env): Promise<void> {
   const db = env.DB;
-  setPushSoon(null);
   await runHomeworkBackup(env, new Date()).catch((e) => console.error("weekly backup", e instanceof Error ? e.message : "error")); // 每週備份永久資料到 R2（生態系統功能 4，杜杜龍 2026-11-27；中央設定的星期、台北 03:00）
   await db.prepare("DELETE FROM tickets WHERE expires_at < ?").bind(Date.now()).run();
   await db.prepare("DELETE FROM zip_tickets WHERE expires_at < ?").bind(Date.now()).run();

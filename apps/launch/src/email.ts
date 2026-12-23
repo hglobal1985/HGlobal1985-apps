@@ -47,7 +47,13 @@ export async function flushEmails(env: Env): Promise<number> {
     const claim = await db.prepare("UPDATE notifications SET emailed_at = ? WHERE id = ? AND emailed_at IS NULL").bind(new Date().toISOString(), n.id).run();
     if (claim.meta?.changes === 0) continue;
     const purpose: ContactPurpose = /^\/(admin\/)?orders\//.test(n.link) ? "payment_notice" : "course_notice";
-    const to = [...(await lookupContactEmails(env.CENTRAL_SERVICE_SECRET, await emailOn(db, n.recipient_sub ? [n.recipient_sub] : []), purpose)).values()];
+    let unknown = false;
+    const to = [...(await lookupContactEmails(env.CENTRAL_SERVICE_SECRET, await emailOn(db, n.recipient_sub ? [n.recipient_sub] : []), purpose, () => void (unknown = true))).values()];
+    // 會員中心這次沒有回答：信還沒寄出，把記號拿掉、下次再寄（30 分鐘內的都還會再試）；不會重複寄。
+    if (unknown) {
+      await db.prepare("UPDATE notifications SET emailed_at = NULL WHERE id = ?").bind(n.id).run();
+      break; // 這一刻都問不到，剩下的也留到下次
+    }
     for (const email of to) {
       try {
         const link = `${SITE}${n.link.startsWith("/") ? n.link : `/${n.link}`}`;

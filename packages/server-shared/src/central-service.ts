@@ -5,6 +5,8 @@
  * 服務金鑰只放在 Worker 的 Secret（CENTRAL_SERVICE_SECRET），絕不放在手機或網頁。
  */
 import type { Fetch } from "./central-verify.ts";
+import { isUnknown } from "./central-ask.ts";
+import { createTurns } from "./request-scope.ts";
 
 export type ContactPurpose = "payment_notice" | "course_notice" | "account_security";
 
@@ -13,36 +15,14 @@ export const validEmail = (s: string) => s.length <= 254 && EMAIL_RE.test(s);
 
 export function createServiceClient(central: string, appId: string, getFetch: () => Fetch) {
   let cached: { token: string; until: number } | null = null;
-  let inflight: Promise<string | null> | null = null;
+  const turn = createTurns();
 
   /**
-   * 取得服務 Token（拿不到回 null）。有效 10 分鐘，重複使用到快過期（剩 30 秒）才換（串接指令 2026-12-09.5 效率建議）；
-   * 同時有很多查詢在等 Token 時共用同一次換發，不會一起各換一次。
+   * 取得服務 Token（拿不到回 null＝暫時不知道）。有效 10 分鐘，重複使用到快過期（剩 30 秒）才換（串接指令 2026-12-09.5 效率建議）；
+   * 同時有很多查詢在等 Token 時只讓一個去換，其他的看換好了沒有（request-scope.ts：不共用還沒完成的等待，2026-12-23.1）。
    */
-  async function token(secret: string): Promise<string | null> {
-    if (cached && cached.until > Date.now() + 30_000) return cached.token;
-    // 同一時間很多查詢在等：共用同一次換發。但 Workers 的 Promise 只能在建立它的請求裡完成——
-    // 原請求一結束（使用者切頁取消），搭便車的請求會等不到或直接丟錯（2026-12-11 正式站個人頁 500 的原因）。
-    // 所以等別人最多 1.5 秒，等不到、丟錯或拿到空的，就自己換一次（杜杜龍 2026-12-12 健康檢查）。
-    const other = inflight;
-    if (other) {
-      try {
-        const t = await Promise.race([other, new Promise<undefined>((r) => setTimeout(() => r(undefined), 1500))]);
-        if (t) return t;
-      } catch {
-        /* 別的請求的等待已經不能用了：自己換 */
-      }
-      if (cached && cached.until > Date.now() + 30_000) return cached.token;
-      return exchange(secret);
-    }
-    const mine = exchange(secret);
-    inflight = mine;
-    try {
-      return await mine;
-    } finally {
-      if (inflight === mine) inflight = null;
-    }
-  }
+  const ready = () => (cached && cached.until > Date.now() + 30_000 ? { v: cached.token as string | null } : undefined);
+  const token = (secret: string): Promise<string | null> => turn("token", ready, () => exchange(secret));
   /** 分段量測（中央串接指令 2026-12-09.9 第 61 項，可選）：這一趟的總毫秒與中央 Server-Timing 的處理毫秒，只記數字，不記會員資料。 */
   function logTiming(what: string, res: Response, t0: number) {
     const st = res.headers?.get?.("server-timing") ?? "";
@@ -77,29 +57,35 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
 
   /**
    * 寄信時才向中央查聯絡信箱。查不到的會員不在結果裡；中央無法連線或金鑰無效時回傳空表（寧可不寄，也不用舊副本）。
+   * onUnknown：會員中心這次沒有回答的那些會員（5xx、429、逾時）——還不知道信箱，不是「沒有信箱」；呼叫端把信留到下次再寄（2026-12-23.1）。
    */
-  async function lookupContactEmails(secret: string | undefined, subs: string[], purpose: ContactPurpose): Promise<Map<string, string>> {
+  async function lookupContactEmails(secret: string | undefined, subs: string[], purpose: ContactPurpose, onUnknown?: (subs: string[]) => void): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     const ids = [...new Set(subs)];
     if (!secret || !ids.length) return out;
     const t = await token(secret);
-    if (!t) return out;
+    if (!t) {
+      onUnknown?.(ids);
+      return out;
+    }
     for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
       try {
         const t0 = Date.now();
         const res = await getFetch()(`${central}/v1/apps/${appId}/contacts/lookup`, {
           method: "POST",
           headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
-          body: JSON.stringify({ member_ids: ids.slice(i, i + 50), purpose }),
+          body: JSON.stringify({ member_ids: chunk, purpose }),
           signal: AbortSignal.timeout(5000),
         });
         logTiming("contacts/lookup", res, t0);
         if (res.status === 401) forget();
+        if (res.status === 401 || isUnknown(res.status)) onUnknown?.(chunk);
         if (!res.ok) continue;
         const b = (await res.json()) as { contacts?: { member_id?: unknown; email?: unknown }[] };
         for (const c of b.contacts ?? []) if (typeof c.member_id === "string" && typeof c.email === "string" && validEmail(c.email)) out.set(c.member_id, c.email);
       } catch {
-        /* 查不到就不寄 */
+        onUnknown?.(chunk); // 逾時、斷線
       }
     }
     return out;
@@ -110,28 +96,33 @@ export function createServiceClient(central: string, appId: string, getFetch: ()
    * 只讀杜杜龍在中央「平台設定」替這款 App 勾選的欄位（沒勾回 403，這裡回空表）；use＝display 表示顯示給生態系內其他會員看。
    * 獎銜（fields 含 "rank"）每位會員另有 rank_label（中文名稱，沒有已審核的獎銜為 null）。結果只給呼叫端放記憶體，不寫資料庫與日誌。
    */
-  async function lookupMembers(secret: string | undefined, subs: string[], fields: string[], use: "process" | "display"): Promise<Map<string, Record<string, unknown>>> {
+  async function lookupMembers(secret: string | undefined, subs: string[], fields: string[], use: "process" | "display", /** 會員中心這次沒有回答的那些會員（不是「沒有資料」）：不可以存成空的。 */ onUnknown?: (subs: string[]) => void): Promise<Map<string, Record<string, unknown>>> {
     const out = new Map<string, Record<string, unknown>>();
     const ids = [...new Set(subs)];
     if (!secret || !ids.length) return out;
     const t = await token(secret);
-    if (!t) return out;
+    if (!t) {
+      onUnknown?.(ids);
+      return out;
+    }
     for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
       try {
         const t0 = Date.now();
         const res = await getFetch()(`${central}/v1/apps/${appId}/members/lookup`, {
           method: "POST",
           headers: { authorization: `Bearer ${t}`, "content-type": "application/json" },
-          body: JSON.stringify({ member_ids: ids.slice(i, i + 100), fields, use }),
+          body: JSON.stringify({ member_ids: chunk, fields, use }),
           signal: AbortSignal.timeout(5000),
         });
         logTiming("members/lookup", res, t0);
         if (res.status === 401) forget();
+        if (res.status === 401 || isUnknown(res.status)) onUnknown?.(chunk);
         if (!res.ok) continue;
         const b = (await res.json()) as { members?: Record<string, unknown>[] };
         for (const m of b.members ?? []) if (typeof m.member_id === "string") out.set(m.member_id, m);
       } catch {
-        /* 查不到就不顯示 */
+        onUnknown?.(chunk); // 逾時、斷線：查不到就不顯示
       }
     }
     return out;

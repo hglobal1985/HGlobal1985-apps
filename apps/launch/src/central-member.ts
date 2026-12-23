@@ -14,14 +14,19 @@ export async function profileDoc(sub: string, token: string): Promise<ProfileDoc
   }, 180_000);
 }
 
-export async function profileSummary(sub: string, token: string): Promise<{ name: string; avatarUrl: string | null }> {
+/** 名稱與頭像；會員中心這次沒有回答時回 undefined（呼叫端改用本站記下的名字，不可以當成「沒有名字」寫回去）。 */
+export async function profileKnown(sub: string, token: string): Promise<{ name: string; avatarUrl: string | null } | undefined> {
   const body = await profileDoc(sub, token);
-  if (!body) return { name: "會員", avatarUrl: null };
+  if (!body) return undefined;
   // 全站只用本名（杜杜龍 2026-12-12）：名稱＝會員中心的真實姓名（legal_name）；暱稱（display_name）只建檔在會員中心、本站不使用。沒填本名＝NO_LEGAL_NAME。
   const v = body.fields?.legal_name?.value;
   const a = typeof body.avatar?.url === "string" ? body.avatar.url : "";
   const avatarUrl = a.startsWith("/") ? `${CENTRAL}${a}` : /^https:\/\//.test(a) ? a : null;
   return { name: typeof v === "string" && v.trim() ? v.trim().slice(0, 50) : NO_LEGAL_NAME, avatarUrl };
+}
+
+export async function profileSummary(sub: string, token: string): Promise<{ name: string; avatarUrl: string | null }> {
+  return (await profileKnown(sub, token)) ?? { name: "會員", avatarUrl: null };
 }
 
 /** 會員在會員中心的獎銜（只放記憶體快取供首頁顯示，不寫入資料庫；杜杜龍 2026-11-12 授權讀取）。查不到回 undefined。 */

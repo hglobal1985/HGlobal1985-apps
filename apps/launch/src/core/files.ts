@@ -644,7 +644,6 @@ export async function trashFiles(db: D1Database, ids: string[], by: { sub: strin
   if (n && owner === FM_OWNER) (forgetFileCounts(), await logFiles(db, by, logs));
   return n;
 }
-const colsMemo = new Map<string, Promise<Set<string>>>();
 /** 資料表現在有哪些欄位（還原時只放回現在還有的欄位；之後資料表多了欄位也不會壞）。 */
 const colsOf = (db: D1Database, table: "locker_items" | "file_meta"): Promise<Set<string>> => db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>().then((r) => new Set(r.results.map((x) => x.name)));
 function insertOf(db: D1Database, table: "locker_items" | "file_meta", row: Record<string, unknown>, cols: Set<string>): D1PreparedStatement | null {
@@ -656,7 +655,6 @@ function insertOf(db: D1Database, table: "locker_items" | "file_meta", row: Reco
 export async function restoreFiles(db: D1Database, ids: string[], by?: LogBy, owner: string = FM_OWNER): Promise<number> {
   let n = 0;
   const logs: LogEntry[] = [];
-  void colsMemo;
   const [itemCols, metaCols] = await Promise.all([colsOf(db, "locker_items"), colsOf(db, "file_meta")]);
   for (const id of ids.slice(0, FM_BATCH_MAX)) {
     const t = await db.prepare("SELECT row, meta, brands FROM file_trash WHERE item_id = ? AND owner_sub = ?").bind(id, owner).first<{ row: string; meta: string; brands: string }>();

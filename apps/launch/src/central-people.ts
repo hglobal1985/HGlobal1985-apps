@@ -4,8 +4,9 @@
  * - 讀（顯示用）：服務 Token 的 POST /v1/people/lookup（名字也比對其他寫法），結果放記憶體最多 10 分鐘；全部清單 GET /v1/people（同音搜尋用）。
  * - 寫（只有超級管理員）：用他本人在行動大學登入的會員 Token；非 200 一律當作沒有權限。寫完清掉這裡的快取。
  */
-import { CENTRAL, centralFetch, logCall, memo } from "./central-base.ts";
+import { CENTRAL, centralFetch, centralTurn, isUnknown, logCall, memo } from "./central-base.ts";
 import { serviceToken } from "./central-lookups.ts";
+import { UPGRADING_MSG } from "../../../packages/server-shared/src/upgrading.ts";
 
 /** 人名簿的一個人（已換成行動大學「預設基本資料」用的欄位名稱，和前端會員資料共用模組 MemberVals 一致）。 */
 export type Person = {
@@ -77,31 +78,31 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
     if (t) want.set(personKey(t), t);
   }
   const need: string[] = [];
-  const waiting = new Set<Promise<void>>();
-  const borrowed = new Set<string>(); // 這些名字是等「別的請求」查的
   const now = Date.now();
   for (const [k, n] of want) {
     const hit = fresh ? undefined : memo.get(`ppl:n:${k}`);
     if (hit && hit.until > now) {
       if (hit.value) out.set(k, hit.value as Person);
-    } else if (!fresh && inflight.has(k)) (waiting.add(inflight.get(k)!), borrowed.add(k));
-    else need.push(n);
+    } else need.push(n);
   }
   if (need.length && secret) {
-    // 同一時間別的請求正在查同一個名字就等它（例如人物清單同時算獎銜與中心），不要重複問中央。
-    const job = fetchPeople(secret, need);
-    for (const n of need) inflight.set(personKey(n), job);
-    waiting.add(job);
-    void job.finally(() => {
-      for (const n of need) if (inflight.get(personKey(n)) === job) inflight.delete(personKey(n));
-    });
-  }
-  // 等別的請求的查詢最多 2.5 秒、而且不讓它的錯誤傳過來（Workers 的 Promise 只能在建立它的請求裡完成，原請求被取消後會等不到或丟錯）；
-  // 等不到的名字自己再查一次（杜杜龍 2026-12-12 健康檢查）。
-  await Promise.all([...waiting].map((w) => Promise.race([w.catch(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))])));
-  if (secret && borrowed.size) {
-    const again = [...want].filter(([k]) => borrowed.has(k) && !memo.get(`ppl:n:${k}`)).map(([, n]) => n);
-    if (again.length) await fetchPeople(secret, again).catch(() => undefined);
+    // 同一時間正在查同一批名字（例如人物清單同時算獎銜與中心）就等「讀好的資料」出現，不重複問中央；
+    // 只記時間、不共用還沒完成的等待：先查的那個請求被取消，後面的會自己再查一次（串接指令 2026-12-23.1）。
+    if (fresh) await fetchPeople(secret, need);
+    else {
+      // 每個名字各自排隊；輪到這個請求問的名字，湊成一批一起問。
+      let batch: { names: string[]; run: Promise<void> } | null = null;
+      const ask = (n: string): Promise<void> => {
+        if (!batch) {
+          const names: string[] = [];
+          batch = { names, run: Promise.resolve().then(() => ((batch = null), fetchPeople(secret, names))) };
+        }
+        batch.names.push(n);
+        return batch.run;
+      };
+      const ready = (n: string) => ((memo.get(`ppl:n:${personKey(n)}`)?.until ?? 0) > Date.now() ? { v: undefined } : undefined);
+      await Promise.all(need.map((n) => centralTurn<void>(`ppl:${personKey(n)}`, () => ready(n), () => ask(n))));
+    }
   }
   for (const [k] of want) {
     if (out.has(k)) continue;
@@ -111,7 +112,6 @@ export async function lookupPeople(secret: string | undefined, names: string[], 
   return out;
 }
 
-const inflight = new Map<string, Promise<void>>();
 /** 向中央查這些名字（每次最多 200 個），結果（含查不到的）放進快取。中央沒回應的這次略過、不快取。 */
 async function fetchPeople(secret: string, need: string[]): Promise<void> {
   const token = await serviceToken(secret).catch(() => null);
@@ -241,6 +241,8 @@ export async function peopleError(secret: string | undefined, r: PeopleWrite): P
     return { status: 422, code: `invalid_field:${field}`, message: `${label[field] ?? "欄位"}${why[reason] ?? "不符合規定"}${str(e.message) && !why[reason] ? `（${str(e.message)}）` : ""}` };
   }
   if (r.status === 404) return { status: 404, code: "not_found", message: "人名簿裡找不到這個人（可能已被刪除），請重新整理" };
-  if (r.status === 0) return { status: 502, code: "central_unavailable", message: "會員中心暫時連不上，請稍後再試" };
+  // 5xx、429、逾時、斷線＝暫時不知道，不可以說成「沒有權限」（串接指令 2026-12-23.1）；401＝登入憑證要換一張，App 會自己換好再送。
+  if (isUnknown(r.status)) return { status: 502, code: "central_unavailable", message: UPGRADING_MSG };
+  if (r.status === 401) return { status: 401, code: "unauthenticated", message: "登入憑證需要更新，請再試一次" };
   return { status: 403, code: "forbidden", message: "沒有權限修改人名簿（只有超級管理員）" };
 }

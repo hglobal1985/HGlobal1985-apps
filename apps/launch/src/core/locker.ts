@@ -84,15 +84,17 @@ const IMAGE_MEM_MAX = 40 * MB;
 
 // ---------- 會員的基本資料（真實姓名、中心、獎銜） ----------
 
-export type MemberFacts = { name: string; centerKey: string | null; centerLabel: string; rankCode: string | null };
+export type MemberFacts = { name: string; centerKey: string | null; centerLabel: string; rankCode: string | null; /** 會員中心這次有一項沒有回答：空的欄位是「還不知道」，不可以寫回資料庫、也不可以拿來說他不符合。 */ unsure?: boolean };
 /** 用會員編號向會員中心查：真實姓名（只用本名，杜杜龍 2026-12-12；沒填顯示「（未填本名）」）、中心、獎銜代碼。示範會員直接用內建資料。只在記憶體用，獎銜不存資料庫。 */
 export async function memberFacts(env: Env, sub: string, nickname = ""): Promise<MemberFacts> {
   const demo = DEMO_MEMBERS.find((m) => m.sub === sub);
   if (demo) return { name: demo.name, centerKey: demo.center ? centerKey(demo.center) : null, centerLabel: demo.center ?? "", rankCode: demo.rankCode };
   const secret = env.CENTRAL_SERVICE_SECRET;
-  const [legal, centers, rank] = await Promise.all([lookupLegalNames(secret, [sub]).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub]).catch(() => new Map<string, string>()), lookupSharerRank(secret, sub).catch(() => null)]);
+  let unsure = false;
+  const noAnswer = () => void (unsure = true);
+  const [legal, centers, rank] = await Promise.all([lookupLegalNames(secret, [sub], noAnswer).catch(() => new Map<string, string>()), lookupCenterLabels(secret, [sub], noAnswer).catch(() => new Map<string, string>()), lookupSharerRank(secret, sub, noAnswer).catch(() => null)]);
   const label = centers.get(sub) ?? "";
-  return { name: (legal.get(sub) || (nickname && nickname !== NO_LEGAL_NAME ? nickname : "") || NO_LEGAL_NAME).trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null };
+  return { name: (legal.get(sub) || (nickname && nickname !== NO_LEGAL_NAME ? nickname : "") || NO_LEGAL_NAME).trim().slice(0, 50), centerKey: label ? centerKey(label) : null, centerLabel: label, rankCode: rank?.rankCode ?? null, ...(unsure ? { unsure: true } : {}) };
 }
 
 /** 實際的門檻獎銜：最低獎銜和「最低一級容量」取比較高的那個（沒有對應任何一級容量＝不開放，杜杜龍 2026-12-16）。 */
@@ -110,10 +112,18 @@ export async function canOwnLocker(env: Env, db: D1Database, sub: string, sessio
     if (session.roles.includes("super_admin")) return true;
     return (await eligibilityFor(session, rankMap, [min])).get(min) === true;
   }
-  const code = (await memberFacts(env, sub)).rankCode;
+  return rankReaches((await memberFacts(env, sub)).rankCode, min, rankMap);
+}
+const rankReaches = (code: string | null, min: string, rankMap: Map<string, { order: number }>): boolean => {
   const mine = code ? rankMap.get(code)?.order : undefined;
   const need = rankMap.get(min)?.order;
   return mine !== undefined && need !== undefined && mine >= need;
+};
+/** LINE 收訊用（沒有登入身分）：yes＝可以收、no＝會員中心明確說獎銜不夠、unknown＝會員中心這次沒有回答（先留著、排程再存，不可以回「不符合資格」把東西丟掉）。 */
+export async function lineOwnerState(env: Env, db: D1Database, sub: string): Promise<{ state: "yes" | "no" | "unknown"; facts: MemberFacts }> {
+  const [rankMap, cfg, facts] = await Promise.all([ranks(db), loadConfig(db), memberFacts(env, sub)]);
+  const ok = rankReaches(facts.rankCode, lockerGateRank(cfg.app, rankMap), rankMap);
+  return { state: ok ? "yes" : facts.unsure && !facts.rankCode ? "unknown" : "no", facts };
 }
 
 /**
@@ -145,6 +155,7 @@ export const lockerRowOf = (db: D1Database, owner: string): Promise<LockerRow | 
 /** 沒有就建立（資料夾名稱＝真實姓名）；有的話，姓名或中心變了就跟著更新。 */
 export async function ensureLocker(db: D1Database, owner: string, facts: MemberFacts): Promise<LockerRow> {
   const cur = await lockerRow(db, owner);
+  if (cur && facts.unsure) return cur; // 會員中心這次沒有回答：不可以把名字、中心改成空的
   if (cur) {
     if (cur.owner_name !== facts.name || (cur.center_key ?? "") !== (facts.centerKey ?? "") || cur.center_label !== facts.centerLabel) {
       await db.prepare("UPDATE lockers SET owner_name = ?, center_key = ?, center_label = ? WHERE owner_sub = ?").bind(facts.name, facts.centerKey, facts.centerLabel, owner).run();
@@ -185,7 +196,7 @@ export async function accessMany(ctx: Ctx, rows: LockerRow[], _linkToken = ""): 
   const platinum = superAdmin || !!s?.roles.includes(FOUNDER_ROLE) || (!!s?.hglobal && elig.get(LOCKER_VIEW_ALL_RANK) === true);
   // 團隊上線＋下線（串接指令 2026-12-12.2）：白金以上本來就看得比團隊多，不用問；其他人才問中央。
   const askTeam = s && s.kind === "central" && !platinum ? rows.map((r) => r.owner_sub).filter((o) => o !== s.sub && o !== FM_OWNER) : [];
-  const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam).catch(() => new Set<string>()) : new Set<string>();
+  const team = askTeam.length && s && s.kind === "central" ? await teamRelated({ sub: s.sub, token: s.token }, askTeam, () => void (s.unsure = s.partial = true)).catch(() => new Set<string>()) : new Set<string>();
   // 自訂權限用的身分（杜杜龍 2026-12-17）：所屬中心、符合哪些獎銜門檻。
   const viewer: LockerViewer | null = s ? { sub: s.sub, centers: s.center ? [...new Set([centerKey(s.center.label), centerKey(s.center.key)])] : [], ranks: [...elig].filter(([, ok]) => ok).map(([c]) => c) } : null;
   const rel = viewer ? await ownerRelations(ctx, viewer, rows.map((r) => r.owner_sub).filter((o) => o !== FM_OWNER && o !== viewer.sub)) : new Map<string, LockerViewer>();
@@ -322,11 +333,10 @@ export async function requireLockerEdit(ctx: Ctx, owner: string): Promise<{ row:
 
 const enc = new TextEncoder();
 const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-const hmacKeys = new Map<string, Promise<CryptoKey>>(); // 同一把金鑰只匯入一次（整櫃清單一次要簽上千個分享碼）
+const hmacKeys = new Map<string, CryptoKey>(); // 同一把金鑰只匯入一次（整櫃清單一次要簽上千個分享碼）；只放匯入好的金鑰，不放還沒完成的等待
 async function hmac(secret: string, data: string): Promise<string> {
-  let kp = hmacKeys.get(secret);
-  if (!kp) hmacKeys.set(secret, (kp = crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])));
-  const key = await kp;
+  let key = hmacKeys.get(secret);
+  if (!key) hmacKeys.set(secret, (key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])));
   return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
 /** 替一段文字簽名（影片來源測試的雲端硬碟轉送網址也用）；正式站沒設定金鑰時回 null。 */

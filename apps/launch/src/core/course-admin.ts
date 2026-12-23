@@ -4,13 +4,13 @@ import { reviewDeskLine } from "./reviewer-rules.ts";
 import { fileMediaOf, type FileMedia } from "./file-media.ts";
 import { blockShareNos, lessonShareNos, readShareNos } from "./share-nos.ts";
 import { kickFilePhotos } from "../block-photos.ts";
-import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
+import { HQ_UNIT, UPGRADING_MSG, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { isVideoLink, itemIconType } from "../link-rules.ts";
 import { gjThumbUrl, mediaKind } from "../contract/ganjing.ts";
 import { type LikeStat, courseLikes } from "./material-share.ts";
-import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
+import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, eligibilityUnknown, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
 import type { MediaType } from "./series.ts";
@@ -382,6 +382,9 @@ export async function lockStateOf(ctx: Ctx, row: CourseRow, rankMap: Map<string,
   const locked = !state.sharer.has(row.id) && (scopeBlocked || ((!manages || !materialLike(row)) && (rankLocked || !(state.enrolled.has(row.id) || state.sharer.has(row.id) || (row.is_public === 1 && materialLike(row)) || watchFree))));
   if (!locked) return { locked: false, manages, lines: [] };
   const need = row.min_rank_code !== "none" ? `限${rankMap.get(row.min_rank_code)?.name ?? row.min_rank_code}獎銜以上使用${row.allow_president === 1 ? "（會長也可）" : ""}` : "";
+  // 會員中心沒有回答（獎銜或身分問不到）：還不知道符不符合，不可以說「獎銜不符」。
+  const unsure = !!s && (!!s.blank || (!eligible && eligibilityUnknown(s, row.min_rank_code, eligibility)));
+  if (unsure) return { locked: true, manages, lines: [UPGRADING_MSG] };
   const first = !s ? "登入並符合獎銜才能使用" : !eligible ? "獎銜不符，目前無法使用" : "報名後才能使用";
   return { locked: true, manages, lines: [first, ...(need && !eligible ? [need] : [])] };
 }

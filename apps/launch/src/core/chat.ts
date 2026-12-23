@@ -87,13 +87,22 @@ export async function setSecretaries(db: D1Database, list: SecretaryPerson[]): P
 /** 用「秘書」這個角色的身分看清單、回訊息（只有目前擔任秘書的會員可以）。 */
 export const secretaryMe = (): ChatMe => ({ sub: CHAT_SECRETARY, name: CHAT_SECRETARY_NAME, avatar: "", centerKey: "", centerLabel: "", rankLabel: "" });
 
-/** 把自己登記進會員名錄（名字、頭像、中心有變才寫）。回傳自己的加好友短碼。 */
-export async function touchChatPerson(db: D1Database, me: ChatMe): Promise<string> {
+/**
+ * 把自己登記進會員名錄（名字、頭像、中心有變才寫）。回傳自己的加好友短碼。
+ * unsure＝會員中心這次沒有回答、不知道他的中心：沿用名錄裡記的中心（同時填回 me，這次的「中心」分類才不會變空的），不可以寫成沒有中心。
+ */
+export async function touchChatPerson(db: D1Database, me: ChatMe, unsure = false): Promise<string> {
   const sig = [me.name, me.avatar, me.centerKey, me.centerLabel, me.rankLabel].join("|");
   const memo = seen.get(me.sub);
   // 10 分鐘內資料沒變：完全不碰資料庫（底部選單的未讀數每 30 秒會經過這裡）。
   if (memo && memo.sig === sig && Date.now() - memo.at < 600_000) return memo.code;
   const row = await db.prepare("SELECT code, name, avatar, center_key, center_label, rank_label FROM chat_people WHERE sub = ?").bind(me.sub).first<{ code: string; name: string; avatar: string; center_key: string; center_label: string; rank_label: string }>();
+  if (row && unsure) {
+    me.centerKey = row.center_key ?? "";
+    me.centerLabel = row.center_label ?? "";
+    me.rankLabel ||= row.rank_label ?? "";
+    return row.code;
+  }
   if (row && [row.name, me.avatar ? row.avatar : me.avatar, row.center_key, row.center_label, row.rank_label].join("|") === sig) {
     seen.set(me.sub, { sig, at: Date.now(), code: row.code });
     return row.code;
