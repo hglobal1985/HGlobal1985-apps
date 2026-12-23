@@ -12,8 +12,10 @@ import { BlockPick, SyncScheduleFields } from "@/features/sync-auto";
 type Sync = { /** 新影片放進哪個區塊（空字串＝不放區塊，杜杜龍 2026-12-22）。 */ blockId?: string; blockTitle?: string; arabicNum?: number; appPlayer?: number; stripText?: string; includeText?: string; autoSync?: number; syncDays?: number; courseId?: string; id: string; label: string; url: string; titleFormat: string; sortMode: string; sortLocked: number; lastSyncedAt: string | null; lastImported: number; lastNote: string };
 type SyncList = { syncs: Sync[]; keyReady: boolean; formatHelp: string; sortLabels: Record<string, string> };
 
-import { TITLE_ONLY, UPLOAD_DATE } from "./youtube-format";
+import { syncDone, TITLE_ONLY, UPLOAD_DATE } from "./youtube-format";
 export { TITLE_ONLY, UPLOAD_DATE };
+
+type Preview = { total: number; names: string[]; /** 重複、不會匯入的影片（杜杜龍 2026-12-23）。 */ skipped?: number; skippedNames?: string[] };
 
 /**
  * 命名設定（杜杜龍 2026-11-23）：勾選「教材名稱＝YouTube 影片名稱」＝規則 {標題}；否則自訂命名規則；
@@ -21,7 +23,7 @@ export { TITLE_ONLY, UPLOAD_DATE };
  * 課程頁的匯入／修改規則與設定頁的新增／修改規則共用。
  */
 export function SyncNamingFields({ url, courseId, prefix, format, setFormat, strip, setStrip, include, setInclude, arabic, setArabic, help }: { url: string; courseId?: string; prefix?: string; format: string; setFormat: (v: string) => void; strip: string; setStrip: (v: string) => void; /** 只匯入標題包含的文字（杜杜龍 2026-12-11）。 */ include: string; setInclude: (v: string) => void; /** 開頭的國字數字改成阿拉伯數字（杜杜龍 2026-12-11）。 */ arabic: boolean; setArabic: (v: boolean) => void; help?: string }) {
-  const [preview, setPreview] = useState<{ total: number; names: string[] } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const same = format.trim() === TITLE_ONLY;
@@ -31,7 +33,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
     setBusy(true);
     setErr(null);
     try {
-      setPreview(await api<{ total: number; names: string[] }>("POST", "/admin/youtube-syncs/preview", { url: url.trim(), ...(courseId ? { courseId } : {}), titlePrefix: prefix ?? "", titleFormat: format.trim(), stripText: strip, includeText: include, arabicNum: arabic }));
+      setPreview(await api<Preview>("POST", "/admin/youtube-syncs/preview", { url: url.trim(), ...(courseId ? { courseId } : {}), titlePrefix: prefix ?? "", titleFormat: format.trim(), stripText: strip, includeText: include, arabicNum: arabic }));
     } catch (e) {
       setPreview(null);
       setErr((e as Error).message);
@@ -54,6 +56,8 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
         <Card style={{ gap: 4 }}>
           <AppText variant="caption" tone="muted">{preview.total ? `同步後的教材名稱（含已匯入的舊教材，共 ${preview.total} 支${preview.total > preview.names.length ? `，只列前 ${preview.names.length} 支` : ""}）` : "播放清單裡沒有影片"}</AppText>
           {preview.names.map((n, i) => <AppText key={`${i}-${n}`} variant="callout">{`${i + 1}. ${n}`}</AppText>)}
+          {preview.skipped ? <AppText variant="caption" tone="danger">{`另外 ${preview.skipped} 支是重複的影片，不會匯入：`}</AppText> : null}
+          {(preview.skipped ? preview.skippedNames ?? [] : []).map((n, i) => <AppText key={`skip-${i}`} variant="caption" tone="muted">{`・${n}`}</AppText>)}
         </Card>
       ) : null}
     </>
@@ -100,8 +104,8 @@ export function YoutubeImportSheet({ course, afterBlock, onClose, onDone }: { co
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ imported?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, blockId: block, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days, syncNow: true });
-      flashText(r.imported ? `已匯入 ${r.imported} 支影片，並加入同步清單` : r.note || "已加入同步清單");
+      const r = await api<{ imported?: number; skipped?: number; note?: string }>("POST", "/admin/youtube-syncs", { url: url.trim(), courseId: course.id, blockId: block, titlePrefix: course.title, ...(format.trim() ? { titleFormat: format.trim() } : {}), stripText: strip, includeText: include, arabicNum: arabic, sortMode, appPlayer, autoSync: auto, syncDays: days, syncNow: true });
+      flashText(syncDone(r, "已匯入", "，並加入同步清單"));
       invalidate();
       onDone?.();
       onClose();
@@ -135,8 +139,8 @@ export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; on
   const run = async (s: Sync) => {
     setBusyId(s.id);
     try {
-      const r = await api<{ imported: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
-      flashText(r.imported ? `已同步 ${r.imported} 支新影片` : r.note || "沒有新的影片");
+      const r = await api<{ imported: number; skipped?: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
+      flashText(syncDone(r, "已同步"));
       invalidate();
       list.reload();
     } catch (e) {

@@ -7,7 +7,7 @@ import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { BlockPick, SyncAutoCard, SyncCardTitle, SyncScheduleFields } from "@/features/sync-auto";
 import { syncDaysLabel } from "@/api/client";
 import { AppPlayerCheck, SyncNamingFields } from "@/features/admin-parts";
-import { TITLE_ONLY } from "@/features/course-edit/youtube-format";
+import { syncDone, TITLE_ONLY } from "@/features/course-edit/youtube-format";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
 import { AppText, Button, Card, Chips, EmptyState, ErrorView, Field, LoadingView, NoticeBox, Screen } from "@/ui";
@@ -33,8 +33,8 @@ export default function YoutubeSyncsScreen() {
   const run = async (s: Sync) => {
     setBusyId(s.id);
     try {
-      const r = await api<{ imported: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
-      flashText(r.imported ? `已同步 ${r.imported} 支新影片` : r.note || "沒有新的影片");
+      const r = await api<{ imported: number; skipped?: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
+      flashText(syncDone(r, "已同步"));
       list.reload();
     } catch (e) {
       flashText((e as Error).message);
@@ -80,7 +80,7 @@ export default function YoutubeSyncsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        貼上 YouTube 播放清單的網址，之後清單有新影片，到這裡按「同步」就會自動加進教材卡（已經加過的影片不會重複）。
+        貼上 YouTube 播放清單的網址，之後清單有新影片，到這裡按「同步」就會自動加進教材卡。相同影片全站只會匯入一次：別的課程已經有的、同一支上傳兩次的，都會自動略過。
       </AppText>
       {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法同步。" /> : null}
       <SyncAutoCard />

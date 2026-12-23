@@ -327,6 +327,8 @@ async function hmac(secret: string, data: string): Promise<string> {
   const key = await kp;
   return b64url(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
+/** 替一段文字簽名（影片來源測試的雲端硬碟轉送網址也用）；正式站沒設定金鑰時回 null。 */
+export const signText = async (env: Env, text: string): Promise<string | null> => (urlSecret(env) ? hmac(urlSecret(env), text) : null);
 /** 簽章金鑰＝既有的 MEDIA_URL_SECRET；本機與測試（示範登入開著）用固定字串。正式站沒設定就不發網址。 */
 const urlSecret = (env: Env) => env.MEDIA_URL_SECRET ?? (demoEnabled(env) ? "local-dev-locker" : "");
 const DAY = 86400;
