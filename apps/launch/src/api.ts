@@ -6,7 +6,6 @@ export * from "./api-core.ts";
 import type { Handler } from "./api-core.ts";
 import { flushPushes } from "./push.ts";
 import { UPGRADING_MSG } from "./contract.ts";
-import { flushEmails } from "./email.ts";
 import { runInRequest, takeCentralTimings } from "./central.ts";
 import { KeysUnavailable } from "../../../packages/server-shared/src/central-verify.ts";
 import { requestNeed, type Need } from "./core/request-need.ts";
@@ -14,6 +13,7 @@ import type { Env } from "./d1.ts";
 import { type Ctx, HttpError, fail, json, loadSession, permGate, platformOf, touchCourse } from "./api-core.ts";
 import { systemRoutes } from "./routes/system.ts";
 import { myRoutes } from "./routes/my.ts";
+import { notifyRoutes } from "./routes/notify.ts";
 import { coursesRoutes } from "./routes/courses.ts";
 import { commentRoutes } from "./routes/comments.ts";
 import { ordersRoutes } from "./routes/orders.ts";
@@ -50,7 +50,7 @@ import { reelsRoutes } from "./routes/reels.ts";
 import { VIEW_AS_HEADER, VIEW_AS_READONLY, viewAsSession } from "./core/view-as.ts";
 
 // 總路由表：依序比對，第一個符合的處理（各功能檔之間的網址不會重疊）。
-const routes: [string, RegExp, Handler][] = [...systemRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...ownerWatchRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
+const routes: [string, RegExp, Handler][] = [...systemRoutes, ...notifyRoutes, ...myRoutes, ...coursesRoutes, ...commentRoutes, ...ordersRoutes, ...assistRoutes, ...centersRoutes, ...mediaRoutes, ...recipesRoutes, ...sharersRoutes, ...peopleBookRoutes, ...syncRoutes, ...adminCoursesRoutes, ...adminRoutes, ...permRoutes, ...trEditRoutes, ...chatRoutes, ...lockerRoutes, ...lockerBatchRoutes, ...lockerCommentRoutes, ...channelRoutes, ...filesRoutes, ...storageRoutes, ...viewAsRoutes, ...featureFlagRoutes, ...lineBindRoutes, ...parkingListRoutes, ...sourceLabRoutes, ...ownerWatchRoutes, ...mediaTrRoutes, ...glossaryRoutes, ...spaceRoutes, ...reelsRoutes, ...reelRecRoutes, ...reelSayRoutes];
 
 
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -134,14 +134,9 @@ async function handleRequest(req: Request, env: Env, exec?: Exec): Promise<Respo
   // 伺服器處理時間（含向會員中心查詢），方便在瀏覽器開發者工具的 Network → Timing 看哪一步慢。
   const centralTiming = takeCentralTimings(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]);
   res.headers.set("server-timing", `app;dur=${Date.now() - started}${centralTiming ? `, ${centralTiming}` : ""}`);
-  // 有寫入動作時，把新產生的站內通知也寄成 Email、推播到手機（背景處理，失敗不影響回應）。
+  // 有寫入動作時，馬上把新產生的站內通知推播到手機（背景處理，失敗不影響回應；沒推到的由每分鐘的排程補）。Email 一律由每分鐘的排程寄（notify-tick.ts）：先等 10 分鐘，看過就不寄。
   // 純統計／已讀回報的 POST（使用統計、瀏覽次數、標已讀、前台錯誤回報）不會產生通知，不必每次多查幾趟資料庫（杜杜龍 2026-12-08 健康檢查：3 天約 3000 次）。
   const mayNotify = req.method !== "GET" && res.status < 400 && !NO_NOTICE_WRITE.test(path);
-  if (mayNotify && env.EMAIL) {
-    const job = flushEmails(env).catch((e) => console.error("flush emails", e instanceof Error ? e.message : "error"));
-    if (exec) exec.waitUntil(job);
-    else await job;
-  }
   if (mayNotify && env.VAPID_PRIVATE_JWK) {
     const job = flushPushes(env).catch((e) => console.error("flush pushes", e instanceof Error ? e.message : "error"));
     if (exec) exec.waitUntil(job);
@@ -150,13 +145,13 @@ async function handleRequest(req: Request, env: Env, exec?: Exec): Promise<Respo
   return res;
 }
 
-/** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補寄 Email／補推播）。新增「會發通知」的功能不要放進來。 */
-const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|me\/device|course-views|series-views|center-views|client-errors|notifications\/[^/]+\/read|my-lists\/view\/.*|cover-media\/[^/]+\/view|invite\/visit|chat\/.*)$/;
+/** 只記錄統計或已讀、不會產生新通知的寫入網址（寫入後不必補推播）。新增「會發通知」的功能不要放進來。 */
+const NO_NOTICE_WRITE = /^\/(usage(\/owner)?|me\/device|course-views|series-views|center-views|client-errors|notifications\/([^/]+\/read|read-many|read-all)|my-lists\/view\/.*|cover-media\/[^/]+\/view|invite\/visit|chat\/.*|push\/.*|mail\/.*)$/;
 
 /** 不需要登入身分的公開路徑：不必為它們向會員中心查詢（金句、設定每次都會打）。 */
 // 杜杜龍 2026-12-04 健康檢查：下列公開資料（畫面設定、獎銜、品牌、分類、系列與中心封面、搜尋設定…）完全不看登入身分，
 // 以前每次都先向會員中心確認身分（冷啟動時要多等 0.1～1 秒）；現在直接查資料。新增這類公開 GET 時，確認處理函式沒用到 ctx.session 再加進來。
-const NO_SESSION = /^\/api\/v2\/(quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art)(\?|$)/;
+const NO_SESSION = /^\/api\/v2\/(quotes\/random|config|version|client-errors|central\/webhook|internal\/(?:notices|people)|media\/(pub|img|file|audio|dl)|ui-config|ranks|series-settings|series-art|brands|categories|search-settings|search-synonyms|short-links(?:\/[A-Za-z0-9-]+){0,2}|center-art|mail\/(?:unsub|go)|push\/(?:key|renew))(\?|$)/;
 
 async function context(req: Request, env: Env, url: URL, need: Need): Promise<Ctx> {
   const me = req.method === "GET" && url.pathname === "/api/v2/me";

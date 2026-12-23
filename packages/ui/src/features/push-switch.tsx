@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Platform, Pressable, Switch, View } from "react-native";
 import { trackFeature } from "@/lib/feature-track";
+import { isIos } from "@/lib/install-app";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/web-push";
 import { useTheme } from "@/theme/theme";
 import { radius, space } from "@/theme/tokens";
@@ -18,7 +19,7 @@ import { AppText } from "@/ui/text";
  */
 
 export const PUSH_TEXT: Record<PushState, string> = {
-  on: "開啟：有新通知時，手機會跳出提醒（關掉 App 也收得到）。",
+  on: "開啟：有新消息時會跳出提醒（關掉 App 也收得到）。",
   off: "關閉：只在 App 內的「通知」分頁看得到。",
   denied: "你之前拒絕了通知權限。請到瀏覽器或手機的「網站設定 > 通知」允許本網站，再回來開啟。",
   "ios-needs-install": "iPhone／iPad 要先把本網站「加入主畫面」：按 Safari 下方的分享鈕 →「加入主畫面」，再從主畫面的圖示開啟，就能在這裡開啟推播（需要 iOS 16.4 以上）。",
@@ -138,16 +139,24 @@ export function PushSwitchRow({ banner, compact }: { banner?: boolean; /** 縮�
   );
 }
 
-/** 收不到推播時的排查步驟（杜杜龍 2026-11-27：讓杜杜龍自己就能一步一步檢查）。 */
-export const PUSH_TROUBLESHOOT =
-  "沒跳出通知？請檢查：①手機設定 › 應用程式 › Chrome › 通知：要開啟 ②Chrome 右上角 ⋮ › 設定 › 通知：這個網站要「允許」③iPhone：設定 › 通知 › 這個 App 要允許 ④手機的勿擾／專注模式要關閉。按完測試鈕先回到手機桌面等幾秒，比較看得出來。";
+/** 收不到推播時的排查步驟（杜杜龍 2026-11-27：讓杜杜龍自己就能一步一步檢查；2026-12-23 只列這支裝置用得到的）。 */
+export function pushTroubleshoot(): string {
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  const steps = isIos()
+    ? ["iPhone 的「設定 › 通知 › 這個 App」要打開「允許通知」和「橫幅」", "同一頁的「即時通知摘要」要關掉，不然會集中到固定時間才一起出現", "「勿擾」「專注模式」要關閉", "一定要從主畫面的圖示打開，不是從 Safari"]
+    : /Android/.test(ua)
+      ? ["手機的「設定 › 應用程式 › Chrome（或這個 App）› 通知」要開啟", "同一頁的「電池」要選「不受限制」，不然關著螢幕時會很晚才跳出來", "Chrome 右上角 ⋮ › 設定 › 通知：這個網站要「允許」", "「勿擾模式」要關閉"]
+      : ["電腦的「系統設定 › 通知 › Chrome」要允許，樣式選「橫幅」或「提示」", "Chrome 網址列左邊的圖示 › 通知：要「允許」", "「勿擾」「專注模式」要關閉", "Chrome 要開著（縮小沒關係），完全關掉就收不到"];
+  return `伺服器說送到了、裝置卻沒跳出來，請檢查：${steps.map((x, i) => `${"①②③④"[i]}${x}`).join(" ")}`;
+}
 
 /** 手機推播設定卡（杜杜龍 2026-11-17）：這個裝置的開關＋傳一則測試通知＋排查說明。每個裝置各自開啟。 */
-export function PushCard({ title = "手機推播", note = "所有通知都會直接推到這支手機（不能逐項關閉，要收就是全部收）。" }: { title?: string; note?: string } = {}) {
+export function PushCard({ title = "這支裝置的通知", note = "每支手機、每台電腦各自開啟。", onTested, onChange }: { title?: string; note?: string; /** 送完測試（裝置清單要重讀）。 */ onTested?: () => void; /** 開啟或關閉之後。 */ onChange?: () => void } = {}) {
   const { c } = useTheme();
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [tested, setTested] = useState(false);
   useEffect(() => {
     pushState().then(setState).catch(() => setState("unsupported"));
   }, []);
@@ -158,8 +167,9 @@ export function PushCard({ title = "手機推播", note = "所有通知都會直
       const next = v ? await enablePush() : await disablePush();
       if (v && next === "on") trackFeature("push_enable");
       setState(next);
-      if (v && next === "on") setMsg({ text: "已開啟手機推播", ok: true });
-      if (!v) setMsg({ text: "已關閉這個裝置的推播", ok: true });
+      if (v && next === "on") setMsg({ text: "已開啟這支裝置的通知", ok: true });
+      if (!v) setMsg({ text: "已關閉這支裝置的通知", ok: true });
+      onChange?.();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "開啟失敗，請稍後再試", ok: false });
     }
@@ -169,12 +179,17 @@ export function PushCard({ title = "手機推播", note = "所有通知都會直
     setBusy(true);
     setMsg(null);
     try {
-      // 伺服器可回報送到幾支裝置（{ devices, ok }）；只回 { ok: true } 時照常顯示已送出。
-      const r = await api<{ devices?: number; ok?: number | boolean }>("POST", "/push/test");
-      if (typeof r?.devices === "number" && typeof r.ok === "number") {
+      // 伺服器當場送到這個帳號的每一支裝置，回報每一支真正的結果（results，行動大學）；只回 { devices, ok } 的照數量說明（繳作業系統）。
+      const r = await api<{ devices?: number; ok?: number | boolean; results?: { name: string; ok: boolean; reason: string }[] }>("POST", "/push/test");
+      if (r?.results) {
+        if (!r.results.length) setMsg({ text: "這個帳號還沒有裝置開啟通知：請把開關關掉再重新開啟一次。", ok: false });
+        else setMsg({ text: r.results.map((x) => (x.ok ? `✓ ${x.name}：已送達` : `✕ ${x.name}：${x.reason}`)).join("\n"), ok: r.results.some((x) => x.ok) });
+      } else if (typeof r?.devices === "number" && typeof r.ok === "number") {
         if (r.ok > 0) setMsg({ text: `已送出到 ${r.ok} 支裝置，幾秒內手機會跳出提醒。`, ok: true });
         else setMsg({ text: r.devices ? "送出失敗：請把開關關掉再重新開啟一次。" : "這個帳號還沒有裝置開啟推播：請把開關關掉再重新開啟一次。", ok: false });
       } else setMsg({ text: "已送出測試通知，幾秒內手機會跳出提醒。", ok: true });
+      setTested(true);
+      onTested?.();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : "送出失敗", ok: false });
     }
@@ -210,7 +225,7 @@ export function PushCard({ title = "手機推播", note = "所有通知都會直
       {state ? <NoticeBox tone={state === "on" ? "success" : state === "off" ? "info" : "warning"} text={PUSH_TEXT[state]} /> : <LoadingLadybug />}
       {state === "on" ? <Button variant="secondary" icon="notifications-outline" label="傳一則測試通知給我" disabled={busy} onPress={test} /> : null}
       {msg ? <NoticeBox text={msg.text} tone={msg.ok ? "success" : "danger"} /> : null}
-      {state === "on" ? <NoticeBox tone="info" text={PUSH_TROUBLESHOOT} /> : null}
+      {state === "on" && tested ? <NoticeBox tone="info" text={pushTroubleshoot()} /> : null}
     </Card>
   );
 }

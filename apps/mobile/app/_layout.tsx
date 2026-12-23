@@ -45,6 +45,7 @@ import { InviteCodeSync } from "@/features/invite-code-sync";
 import { CaptionStyleSync } from "@/features/caption-style-sync";
 import { InstallBanner } from "@/ui/install-banner";
 import { FirstOpenPush } from "@/features/notices/first-open-push";
+import { NoticeLive } from "@/features/notices/notice-live";
 import { BottomBar, TopBar, TopBarShadow } from "@/ui";
 import { OpenGuide } from "@/features/open-guide";
 import { guideOn } from "@/lib/open-guide";
@@ -383,6 +384,8 @@ function AppLayout() {
           {/* 上方浮動「安裝」橫幅（每換一頁滑下來，直到安裝）＋安裝後第一次開啟請開手機通知（杜杜龍 2026-12-15）。 */}
           <InstallBanner />
           <FirstOpenPush />
+          {/* App 開著時的即時提醒橫幅＋通知登記自動修復（杜杜龍 2026-12-23）。 */}
+          <NoticeLive />
           </View>
         </ThemeProvider>
         </CenterNamesProvider>

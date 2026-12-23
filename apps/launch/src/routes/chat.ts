@@ -6,7 +6,7 @@ import { CHAT_MEMBER_CODE_RE, CHAT_SECRETARY, CHAT_SECRETARY_BOX_NAME, CHAT_SECR
 import { NO_LEGAL_NAME } from "../contract/members-courses.ts";
 import { eligibilityFor, fail, ranks, readJson, requireMember, requireSuperAdmin, type Ctx } from "../core/base.ts";
 import { FOUNDER_ROLE, isFounder } from "../core/founder.ts";
-import { newCode, addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, searchPeople, seqOnDate, openConv, pinConv, setChatTag, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
+import { newCode, addFriendByCode, addFriendBySub, chatTexts, chatVer, isFriend, personFor, chatDb, chatFriends, chatHome, chatLastUnread, chatRoom, chatUnreadTotal, findInConv, forwardMsgs, forwardTexts, CHAT_FWD_MAX, searchMyMsgs, searchPeople, seqOnDate, openConv, pinConv, setChatTag, saveDownline, secretaryMe, secretariesOf, isSecretary, sendMsg, setSecretaries, teamAge, touchChatPerson, type ChatMe, type ChatMsgRef, recallMsg, eraseMsgs } from "../core/chat.ts";
 import { chatLinkOg } from "../core/chat-link.ts";
 import { chatDirectory, clearChatDirectory, ensurePeople, liveFor } from "../core/chat-directory.ts";
 import { badgeArtOf, centerList, lookupAfterMeeting, lookupRankCenter, lookupUplines, viewerBadgeLookup } from "../central.ts";
@@ -15,7 +15,7 @@ import { knownMember } from "../core/sharers.ts";
 import { defaultShareMeta, resolveShareMeta } from "../og.ts";
 import { lockerCodeOf, lockerShareCard, ownersByCode } from "../core/locker-code.ts";
 import { ITEM_COLS, addLockerLink, ensureChatFolder, lockerRow, toItem, type ItemRow } from "../core/locker.ts";
-import { sendPush } from "../push.ts";
+import { pushToMember } from "../push.ts";
 
 /** 登入的人＋聊天資料庫；順便把自己登記進名錄。 */
 const meOf = (s: NonNullable<Ctx["session"]>): ChatMe => ({ sub: s.sub, name: s.name, avatar: s.kind === "central" ? (s.avatarUrl ?? "") : "", centerKey: s.center?.key ?? "", centerLabel: s.center?.label ?? "", rankLabel: s.kind === "central" ? (s.rankLabel ?? "") : "" });
@@ -37,12 +37,10 @@ async function chatCtx(ctx: Ctx) {
 async function pushTargets(db: ReturnType<typeof chatDb>, to: string, self = ""): Promise<string[]> {
   return to === CHAT_SECRETARY ? (await secretariesOf(db)).map((x) => x.sub).filter((x) => x && x !== self) : [to].filter(Boolean);
 }
-/** 推播給一位會員（寫給秘書的＝推給所有擔任秘書的會員）；沒有開通知的裝置就沒有。 */
-async function pushTo(ctx: Ctx, db: ReturnType<typeof chatDb>, to: string, title: string, body: string, link = "/notices"): Promise<void> {
-  for (const target of await pushTargets(db, to)) {
-    const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
-    for (const d of results) if ((await sendPush(ctx.env, d, { title, body, link, now: true })) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
-  }
+/** 聊天推播（寫給秘書的＝推給所有擔任秘書的會員）；沒有開通知的裝置就沒有。有人傳訊息一律馬上響，不分時段。 */
+async function pushTo(ctx: Ctx, db: ReturnType<typeof chatDb>, to: string, title: string, body: string, link = "/notices", opts: { self?: string; id?: string } = {}): Promise<void> {
+  const targets = await pushTargets(db, to, opts.self);
+  await Promise.all(targets.map((sub) => pushToMember(ctx.env, sub, { title, body, link, ...(opts.id ? { id: opts.id } : {}) }, { kind: "chat" })));
 }
 /** 對方的獎銜徽章圖（角色、訪客、查不到就沒有）。 */
 async function peerBadge(ctx: Ctx, sub: string, fallback: string): Promise<{ url: string; art: ReturnType<typeof badgeArtOf>; label: string } | null> {
@@ -299,7 +297,8 @@ export const chatRoutes: [string, RegExp, Handler][] = [
     const n = await chatUnreadTotal(db, ctx.session.sub);
     // AI助理(LINE) 沒看過的網址也算進底部「聊天」的數字（杜杜龍 2026-12-20）。
     const ln = await lineUnreadOf(ctx, ctx.session.sub);
-    return { n: n + ln + (isSec ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0), v }; // LINE 的新網址不改版本號：省力詢問照舊，最慢 2 分鐘那次整份詢問會帶到
+    const last = n > 0 && !ctx.session.viewAs ? await chatLastUnread(db, ctx.session.sub).catch(() => null) : null;
+    return { n: n + ln + (isSec ? await chatUnreadTotal(db, CHAT_SECRETARY) : 0), v, last }; // LINE 的新網址不改版本號：省力詢問照舊，最慢 2 分鐘那次整份詢問會帶到
   }],
   [
     "GET",
@@ -488,13 +487,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       CHAT_URL_RE.lastIndex = 0;
       const [msg] = await withFiles(ctx, [sent.msg], { db, me: act });
       // 推播給對方（背景做；沒有開通知的裝置就沒有）。聊天訊息不進「系統」通知清單。寫給秘書的＝推給目前擔任秘書的會員。
-      const push = (async () => {
-        const payload = { title: to === CHAT_SECRETARY ? `${me.name}（寫給${CHAT_SECRETARY_NAME}）` : act.name, body: chatPreview(msg!.kind, msg!.body).slice(0, 120), link: `/chat/${id}${to === CHAT_SECRETARY ? "?as=sec" : ""}`, now: true };
-        for (const target of await pushTargets(db, to, s.sub)) {
-          const { results } = await ctx.db.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(target).all<{ endpoint: string; p256dh: string; auth: string }>();
-          for (const d of results) if ((await sendPush(ctx.env, d, payload)) === "gone") await ctx.db.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
-        }
-      })().catch(() => undefined);
+      const push = pushTo(ctx, db, to, to === CHAT_SECRETARY ? `${me.name}（寫給${CHAT_SECRETARY_NAME}）` : act.name, chatPreview(msg!.kind, msg!.body).slice(0, 120), `/chat/${id}${to === CHAT_SECRETARY ? "?as=sec" : ""}`, { self: s.sub, id: `c-${id}-${msg!.seq}` }).catch(() => undefined);
       if (ctx.defer) ctx.defer(push);
       return { msg };
     },
@@ -518,7 +511,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
         // 分享出去的文字（含那一句話）裡的網址也存進自己的「聊天檔案」；別人的檔案不存（不另存副本）。
         const texts = await chatTexts(db, act, convId(id), seqs);
         await archiveToChatFolder(ctx, { sub: s0.sub, name: s0.name }, { texts: [...texts, note] }).catch(() => undefined);
-        for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`).catch(() => undefined);
+        for (const sub of done) await pushTo(ctx, db, sub, act.name, `分享了 ${seqs.length} 則訊息給你`, `/chat/to?sub=${encodeURIComponent(act.sub)}`).catch(() => undefined);
         return done.length;
       })();
       // 人少就等送完再回（失敗看得到）；人多就背景送。
@@ -546,7 +539,7 @@ export const chatRoutes: [string, RegExp, Handler][] = [
       const job = (async () => {
         const done = await forwardTexts(db, me, texts, to, live, note);
         await archiveToChatFolder(ctx, { sub: s0.sub, name: s0.name }, { texts: [...texts, note] }).catch(() => undefined);
-        for (const sub of done) await pushTo(ctx, db, sub, me.name, `分享了 ${texts.length} 則訊息給你`).catch(() => undefined);
+        for (const sub of done) await pushTo(ctx, db, sub, me.name, `分享了 ${texts.length} 則訊息給你`, `/chat/to?sub=${encodeURIComponent(me.sub)}`).catch(() => undefined);
         return done.length;
       })();
       if (to.length * texts.length > 40 && ctx.defer) {

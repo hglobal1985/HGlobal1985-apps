@@ -297,6 +297,15 @@ export async function chatUnreadTotal(db: D1Database, sub: string): Promise<numb
   return (await db.prepare("SELECT COALESCE(SUM(unread), 0) AS n FROM chat_members WHERE sub = ? AND unread > 0").bind(sub).first<{ n: number }>())?.n ?? 0;
 }
 
+/** 最新一則還沒看的聊天（App 開著時上方橫幅用，杜杜龍 2026-12-23）。 */
+export async function chatLastUnread(db: D1Database, sub: string): Promise<{ conv: number; name: string; text: string; at: string } | null> {
+  const r = await db
+    .prepare("SELECT m.conv_id AS conv, m.peer_sub AS peer, p.name AS name, m.last_text AS text, m.last_at AS at FROM chat_members m LEFT JOIN chat_people p ON p.sub = m.peer_sub WHERE m.sub = ? AND m.unread > 0 AND m.last_mine = 0 ORDER BY m.last_at DESC LIMIT 1")
+    .bind(sub)
+    .first<{ conv: number; peer: string; name: string | null; text: string; at: string }>();
+  return r ? { conv: r.conv, name: r.peer === CHAT_SECRETARY ? CHAT_SECRETARY_NAME : r.name || "新訊息", text: r.text, at: r.at } : null;
+}
+
 /**
  * 打開和某個人的對話（沒有就建立）。只能找「有關係的人」：好友、同中心、上線、下線，或已經聊過的人；
  * 其他人要先掃行動條碼加好友（避免陌生人亂傳訊息）。

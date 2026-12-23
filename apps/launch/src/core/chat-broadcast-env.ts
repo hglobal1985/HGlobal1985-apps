@@ -1,7 +1,7 @@
 import type { Env } from "../d1.ts";
 import { lookupRankCenter } from "../central-lookups.ts";
 import { staffSearch } from "../central-staff.ts";
-import { sendPush } from "../push.ts";
+import { pushToMember } from "../push.ts";
 import type { BcDeps } from "./chat-broadcast.ts";
 import { chatDb } from "./chat.ts";
 
@@ -24,16 +24,7 @@ export function bcDeps(env: Env, token = ""): BcDeps {
     },
     skip: async () => (await import("./founder.ts")).founderSubs(main),
     pushable: async (after, limit) => (await main.prepare("SELECT DISTINCT member_sub AS s FROM push_subscriptions WHERE member_sub > ? AND failures < 3 ORDER BY member_sub LIMIT ?").bind(after, limit).all<{ s: string }>()).results.map((x) => x.s),
-    push: async (sub, msg) => {
-      const { results } = await main.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE member_sub = ?").bind(sub).all<{ endpoint: string; p256dh: string; auth: string }>();
-      let n = 0;
-      for (const d of results) {
-        const r = await sendPush(env, d, { ...msg, now: true });
-        if (r === "ok") n++;
-        else if (r === "gone") await main.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(d.endpoint).run();
-      }
-      return n;
-    },
+    push: async (sub, msg) => (await pushToMember(env, sub, msg, { kind: "bc", light: true })).ok,
     ...(q ? { enqueue: (job, delaySec) => q.send(job, delaySec ? { delaySeconds: Math.min(43_200, Math.max(1, delaySec)) } : undefined) } : {}),
   };
 }

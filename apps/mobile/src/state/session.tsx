@@ -6,6 +6,7 @@ import { AppState, Platform } from "react-native";
 import { setFeatureTrackSignedIn } from "@/lib/feature-track";
 import { markOwnerDevice } from "@/lib/usage";
 import { reportClientError } from "@/lib/error-report";
+import { detachPush } from "@/lib/web-push";
 import { clearCentral, redeemTransferFromUrl, handleWebSsoReturn, hasCentralSession, nativeSsoCheck, refresh as refreshCentral, signInWith, type AuthProvider, signOutCentral, webSsoCheck, webSsoCheckDue, onCentralMemberChanged } from "@/api/central";
 import { RequestError, api, cachedGet, clearApiCache, guestViewing, loadToken, setViewAs, peekCache, prefetchCommon, saveToken, type Member } from "@/api/client";
 
@@ -270,6 +271,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [invalidate, setCart],
   );
   const signOut = useCallback(async () => {
+    await detachPush(); // 這支裝置不再收這位會員的通知（最多等 2 秒；手機的通知權限留著，下次登入自動接上）
     if (member?.demo) await api("POST", "/auth/logout").catch(() => undefined);
     else {
       await signOutCentral(true); // 「登出所有 App」：中央會結束這位會員所有 App、所有裝置與會員中心網站的登入

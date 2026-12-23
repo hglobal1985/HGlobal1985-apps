@@ -26,18 +26,29 @@ export type NoticePushPlan<N extends NoticeRow> = {
   defaultLink?: string;
 };
 
+/** 同時做幾件、一件做完接下一件（不會因為前面一支裝置沒回應就卡住後面全部的人；杜杜龍 2026-12-23）。 */
+export async function eachLimit<T>(list: readonly T[], limit: number, run: (x: T) => Promise<unknown>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, async () => {
+    while (i < list.length) await run(list[i++]!);
+  }));
+}
+
 /** 依計畫把通知推出去，回傳成功推到的裝置次數。 */
 export async function flushNoticePushes<N extends NoticeRow>(plan: NoticePushPlan<N>): Promise<number> {
   let sent = 0;
-  for (const n of await plan.pending()) {
-    if (!(await plan.claim(n))) continue;
-    for (const d of await plan.devices(n)) {
-      const r = await plan.send(d, { title: String(n.title), body: String(n.body), link: String(n.link || plan.defaultLink || "/notices") });
-      if (r === "ok") sent++;
-      else if (r === "gone") await plan.onGone(d);
-      else await plan.onError(d);
-    }
-  }
+  await eachLimit(await plan.pending(), 6, async (n) => {
+    if (!(await plan.claim(n))) return;
+    const msg: PushMessage = { title: String(n.title), body: String(n.body), link: String(n.link || plan.defaultLink || "/notices"), id: `n-${n.id}`, kind: "notice", now: true };
+    await Promise.all(
+      (await plan.devices(n)).map(async (d) => {
+        const r = await plan.send(d, msg);
+        if (r === "ok") sent++;
+        else if (r === "gone") await plan.onGone(d);
+        else await plan.onError(d);
+      }),
+    );
+  });
   await plan.cleanup?.();
   return sent;
 }

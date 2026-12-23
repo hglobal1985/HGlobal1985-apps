@@ -229,7 +229,7 @@ test("寄信：會員中心沒有回答聯絡信箱時，信留到下次再寄�
   const db = createTestDb();
   const sent: string[] = [];
   const env = { DB: db, CENTRAL_SERVICE_SECRET: "svc-mail", EMAIL_FROM: "noreply@mail.example.test", EMAIL: { send: async (m: { to: string }) => void sent.push(m.to) } } as unknown as Env;
-  await db.prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link, created_at) VALUES ('n1', 'm_mail', 'order_msg', '報名留言', '內容', '/orders/1', ?)").bind(new Date().toISOString()).run();
+  await db.prepare("INSERT INTO notifications (id, recipient_sub, type, title, body, link, created_at) VALUES ('n1', 'm_mail', 'order', '課程已開通', '內容', '/orders/1', ?)").bind(new Date().toISOString()).run();
   let down = true;
   setCentralFetch(async (url) => {
     if (url.endsWith("/v1/service/token")) return Response.json({ access_token: "svc-m", expires_in: 300 });
@@ -237,11 +237,12 @@ test("寄信：會員中心沒有回答聯絡信箱時，信留到下次再寄�
     return Response.json({ contacts: [{ member_id: "m_mail", email: "a@example.com" }] });
   });
   const mark = async () => (await db.prepare("SELECT emailed_at AS e FROM notifications WHERE id = 'n1'").first<{ e: string | null }>())!.e;
-  await flushEmails(env);
+  const later = (min: number) => flushEmails(env, Date.now() + min * 60_000); // 等 10 分鐘還沒看才寄
+  await later(11);
   assert.deepEqual([sent.length, await mark()], [0, null]);
   down = false;
-  await flushEmails(env);
-  await flushEmails(env);
+  await later(12);
+  await later(13);
   assert.deepEqual(sent, ["a@example.com"]);
   assert.ok(await mark());
   setCentralFetch(fetch);

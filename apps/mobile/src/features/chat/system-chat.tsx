@@ -6,7 +6,10 @@ import { noticeTarget } from "@/features/format";
 import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
 import { useMyTasks } from "@/features/notices/task-list";
 import { useTaskChatItems } from "./task-bubbles";
+import { closeShown } from "@/lib/push-messages";
+import { bump } from "@/state/notice-bus";
 import { useApi, useSession } from "@/state/session";
+import { useNotices } from "@/state/unread";
 import { space } from "@/theme/tokens";
 import { ErrorView, LoadingView } from "@/ui";
 import { NO_PULL } from "@/ui/screen";
@@ -34,7 +37,7 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const cc = useChatColors();
   const fs = useChatFont();
   const { invalidate } = useSession();
-  const { data, error, loading, reload } = useApi<Notice[]>("/notifications");
+  const { data, error, loading, reload } = useNotices();
   const sys = kind === "system";
   const who = sys ? "AI助理(報名與審核)" : "AI助理(網友留言)";
   const tasks = useMyTasks();
@@ -70,14 +73,16 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const timeline: Entry[] = [...all.map((n) => ({ key: n.id, at: n.createdAt, n })), ...(sys ? [...cr.items, ...tk.items] : [])].sort((a, b) => a.at.localeCompare(b.at));
   const [history, setHistory] = useState(false);
 
-  // 打開這一頁＝全部已讀（和打開聊天室一樣）；每種只送一次。
-  const sent = useRef({ main: false, hw: false });
+  // 打開這一頁＝全部已讀（和打開聊天室一樣），開著時新來的也算看過（杜杜龍 2026-12-23）；同一則只送一次。
+  const sent = useRef({ ids: new Set<string>(), hw: false });
   useEffect(() => {
-    const unread = (data ?? []).filter((n) => !n.read && isCommentNotice(n) !== sys);
-    if (sent.current.main || !unread.length) return;
-    sent.current.main = true;
     // 只把這個分類看得到的標成已讀（另一個分類的不動）。
-    Promise.all(unread.map((n) => api("POST", `/notifications/${n.id}/read`).catch(() => undefined))).then(invalidate, () => undefined);
+    const ids = (data ?? []).filter((n) => !n.read && isCommentNotice(n) !== sys && !sent.current.ids.has(n.id)).map((n) => n.id);
+    if (!ids.length) return;
+    const first = !sent.current.ids.size;
+    ids.forEach((id) => sent.current.ids.add(id));
+    api("POST", "/notifications/read-many", { ids }).then(first ? invalidate : () => bump("notices"), () => ids.forEach((id) => sent.current.ids.delete(id)));
+    closeShown((n) => n.kind === "notice"); // 手機通知列上還掛著的一起收掉
   }, [data, invalidate, sys]);
   useEffect(() => {
     if (sys && !sent.current.hw && hw.data?.notices.some((n) => !n.read)) {

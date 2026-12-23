@@ -23,6 +23,7 @@ export * from "./contract/email.ts";
 export * from "./contract/space.ts";
 export * from "./contract/reels.ts";
 export * from "./contract/reel-rec.ts";
+export * from "./contract/monthly-report.ts";
 export * from "./contract/reel-stats.ts";
 export * from "./contract/skins.ts";
 export * from "./contract/overview.ts";

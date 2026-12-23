@@ -215,6 +215,27 @@ export const KINDS: Kind[] = [
     run: (d) => incident(d, "email", 3),
   },
   {
+    kind: "push", group: "error", label: "手機通知送不出去", desc: "24 小時內送了 10 次以上，三成以上失敗", link: "/admin/notice-delivery",
+    title: () => "手機通知有很多沒送到",
+    run: async ({ db, now }) => {
+      const [r] = await rows<{ n: number; bad: number }>(db, "SELECT COUNT(*) AS n, COALESCE(SUM(result = 'fail'), 0) AS bad FROM push_log WHERE at > ?", ago(now, 24));
+      return r && r.n >= 10 && r.bad / r.n > 0.3 ? [{ k: "now", label: `${r.n} 次裡有 ${r.bad} 次沒送到` }] : [];
+    },
+  },
+  {
+    kind: "monthly-report", group: "error", label: "每月學習報告沒寄完", desc: "寄了超過一天還沒寄完，或兩成以上寄失敗", link: "/admin/notice-delivery",
+    title: () => "每月學習報告沒有寄完",
+    run: async ({ db, now }) => {
+      const [r] = await rows<{ m: string | null; n: number; wait: number; bad: number; first: string | null }>(
+        db,
+        "SELECT month AS m, COUNT(*) AS n, COALESCE(SUM(state = 'wait'), 0) AS wait, COALESCE(SUM(state = 'fail'), 0) AS bad, MIN(sent_at) AS first FROM monthly_reports WHERE month = (SELECT MAX(month) FROM monthly_reports)",
+      );
+      if (!r?.m || !r.first) return [];
+      const late = r.wait > 0 && r.first < ago(now, 24) && r.first > ago(now, 24 * 6);
+      return late || (r.n >= 10 && r.bad / r.n > 0.2) ? [{ k: r.m, label: `${Number(r.m.slice(5))} 月的報告：${late ? `還有 ${r.wait} 封沒寄` : `${r.bad} 封寄不出去`}` }] : [];
+    },
+  },
+  {
     kind: "claude-key", group: "error", label: "Claude 金鑰被拒絕", desc: "Claude 回覆金鑰不正確，AI 功能不能用", link: "/admin/ai-models",
     title: () => "Claude 的金鑰不能用了",
     run: (d) => incident(d, "claude-key", 1),
