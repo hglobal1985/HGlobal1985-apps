@@ -48,6 +48,7 @@ export const FAMILIES: Record<string, { title: string; short: string; icon: Icon
   lockerMembers: { title: "儲存櫃會員", short: "儲存櫃會員", icon: "pie-chart-outline" },
   algo: { title: "推薦演算法", short: "推薦演算法", icon: "pulse-outline" }, // Line雲端頻道動態牆＋首頁短影音的推薦設定（2026-12-21）
   trial: { title: "預覽與介面樣式", short: "預覽與介面", icon: "flask-outline" }, // 預覽版與功能開關＋介面樣式（2026-12-22）
+  notices: { title: "通知設定", short: "通知設定", icon: "notifications-outline" }, // 通知寄送設定＋主動提醒（2026-12-23）
   fileTags: { title: "檔案標籤", short: "檔案標籤", icon: "pricetags-outline" }, // 分類圖片＋標籤圖示與網址＋標籤申請（2026-12-21）
 };
 export type TabEntry = { key: string; title: string; short: string; icon: IconName; path: string; items: SettingsItem[] };
@@ -171,6 +172,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     icon: "sync-outline",
     items: [
       item("admin/youtube-syncs", "同步影片清單", "影片清單", "albums-outline", "貼上 YouTube 或乾淨世界的播放清單網址，自動判斷來源，把新影片匯成教材", sup, "YouTube 乾淨世界 影片 匯入 播放清單"),
+      item("admin/video-dups", "重複影片", "重複影片", "copy-outline", "清單同步照樣上架，但和站上別的影片是同一支：由你決定合併、保留哪一邊，或兩支都保留", sup, "重複 影片 合併 去重 YouTube 乾淨世界"),
       item("admin/drive-syncs", "同步雲端資料夾", "雲端資料夾", "folder-open-outline", "貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）", sup, "Google 雲端 Drive 匯入 檔案"),
       item("admin/page-syncs", "同步網頁檔案", "網頁檔案", "globe-outline", "貼上官方網頁的網址，把那一頁的檔案（PDF、簡報…）加成教材放進「附件」分頁（每週也會自動檢查有沒有新檔案）", sup, "網頁 官網 PDF 年度報告 匯入 檔案 下載 自動"),
       item("admin/source-lab", "影片來源測試", "來源測試", "flask-outline", "短期測試：貼乾淨世界影片網址，試試看能不能用行動大學播放器播放（不會存進課程）", sup, "乾淨世界 影片 測試 播放器"),
@@ -267,7 +269,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     items: [
       item("admin/share-defaults", "分享預設值", "分享預設", shareIconName(), "分享選單的文字、LINE 預覽卡片的標題與備註格式", sup, "分享 LINE 文字"),
       item("admin/quotes", "編輯學習金句", "學習金句", "chatbubble-ellipses-outline", "分享連結時 LINE 預覽卡的說明文字，會隨機抽一則金句", sup, "金句 預覽卡 分享"),
-      item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾"),
+      item("admin/owner-watch", "主動提醒", "主動提醒", "alert-circle-outline", "重複、待合併、待綁定、額度用完、異常：一發生就用站內聊天通知你", sup, "提醒 通知 異常 額度 合併 綁定 錯誤", "notices"),
+      item("admin/notice-delivery", "通知寄送設定", "通知寄送", "mail-outline", "每種通知的 Email 立即寄／每日摘要／不寄、夜間勿擾", sup, "通知 Email 推播 勿擾", "notices"),
       item("admin/chat-secretary", "聊天秘書", "聊天秘書", "headset-outline", "指定哪些會員擔任「寰宇總部」聊天秘書（每位會員聊天頁最上面固定的那一列）；可以多位、共用同一個「寰宇總部廣播系統」，秘書彼此看得到是誰傳的，會員看不到", sup, "聊天 秘書 總部 客服 信箱"),
       item("admin/chat-amg-centers", "聊天：會後會優先的中心", "會後會中心", "people-circle-outline", "這些中心的會員打開聊天時，「中心」膠囊一開始就是「會後會」（同一個會後會小組的人）；可以新增、刪除中心", sup, "聊天 會後會 小組 中心 膠囊 預設"),
     ],

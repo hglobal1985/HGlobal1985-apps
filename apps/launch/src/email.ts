@@ -6,6 +6,7 @@
  * - 沒有設定 EMAIL 綁定（或沒有寄件地址）就完全不動作，通知維持原樣。
  * - 失敗不影響主流程；信箱不寫入日誌。
  */
+import { recordIncident } from "./core/owner-watch.ts";
 import { lookupContactEmails, type ContactPurpose } from "./central.ts";
 import type { Env } from "./d1.ts";
 import { loadConfig } from "./ui-config.ts";
@@ -56,6 +57,7 @@ export async function flushEmails(env: Env): Promise<number> {
         sent++;
       } catch (e) {
         console.error("email send failed", e instanceof Error ? e.message : "error");
+        await recordIncident(db, "email", e instanceof Error ? e.message : "寄信服務沒有回應");
       }
     }
   }

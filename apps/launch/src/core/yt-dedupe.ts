@@ -1,7 +1,9 @@
 /**
- * 清單同步（YouTube、乾淨世界）排除重複（杜杜龍 2026-12-23「清單同步時，要自動排除已重複的內容，相同影片只能匯入一次」）。
- * 兩種都算「相同影片」，全站只匯入一次：
- *  ① 影片編號一樣：這門課、別的課都算。
+ * 重複影片（YouTube、乾淨世界）。
+ * 杜杜龍 2026-12-23 改定：「下次遇到重複的，一樣上架，但是後台有一個管理頁面，讓我手動決定，是否要合併，要保留哪一邊」——
+ * 清單同步不再略過重複的影片，照樣匯入；這裡負責把重複的找出來、記進 video_dups，由杜杜龍在「設定 › 重複影片」自己選。
+ * 哪些算「同一支影片」：
+ *  ① 影片編號一樣、放在不同課程（同一門課裡把一支影片切成好幾章不算）。
  *  ② 編號不同、內容相同（同一個檔案在 YouTube 上傳了兩次）：片長相差 1 秒內，而且 YouTube 自動截的三張畫面檔案完全一樣；
  *     或標題相同、三張畫面的檔案大小相差 1% 內（YouTube 重新壓縮過）。只有標題一樣、只有片長一樣都不算（例如每月表揚大會、每週對焦會）。
  *  ③ 有一支是乾淨世界的（沒有自動截圖可以比）：片長相差 1 秒內，而且標題相同——兩支都是乾淨世界要完全一樣；和 YouTube 比時，一個包含另一個就算（至少 6 個字），
@@ -13,8 +15,7 @@ import { gjIdOf, gjSql, isGjId } from "../contract/ganjing.ts";
 import { loadGj } from "./ganjing.ts";
 import { fetchYoutubeMeta } from "../youtube.ts";
 
-type Item = { id: string; title: string; date: string | null }; // imports.ts 的 PlItem（多的欄位原樣留著）
-/** 略過的影片：where＝和它相同的那一支放在哪裡。 */
+/** 和站上重複的影片：where＝和它相同的那一支放在哪裡。 */
 export type Dup = { id: string; title: string; where: string };
 type Print = { id: string; seconds: number; title: string; stills: string };
 
@@ -53,19 +54,14 @@ async function readStills(id: string): Promise<string> {
   return got.every(Boolean) ? got.join(",") : "";
 }
 
-/** 全站教材已經用到的 YouTube、乾淨世界影片 → 放在哪一門課（影片來源與存成外部連結的都算）。 */
-async function siteVideos(db: D1Database): Promise<Map<string, string>> {
+/** 全站用到 YouTube、乾淨世界影片的教材（影片來源與存成外部連結的都算）。 */
+type Use = { lesson: string; course: string; courseTitle: string; ref: string };
+async function siteUses(db: D1Database): Promise<Use[]> {
   const [a, b] = await Promise.all([
-    db.prepare("SELECT l.media_ref AS r, c.title AS c FROM lessons l JOIN courses c ON c.id = l.course_id WHERE (l.media_type = 'youtube' OR " + gjSql("l.") + ") AND l.media_ref IS NOT NULL").all<{ r: string; c: string }>(),
-    db.prepare("SELECT a.link_url AS r, c.title AS c FROM lesson_attachments a JOIN courses c ON c.id = a.course_id WHERE a.kind = 'link' AND a.att_type IN ('youtube', 'ganjing')").all<{ r: string; c: string }>(),
+    db.prepare("SELECT l.id AS lesson, l.course_id AS course, c.title AS courseTitle, l.media_ref AS ref FROM lessons l JOIN courses c ON c.id = l.course_id WHERE (l.media_type = 'youtube' OR " + gjSql("l.") + ") AND l.media_ref IS NOT NULL ORDER BY l.course_id, l.position").all<Use>(),
+    db.prepare("SELECT a.lesson_id AS lesson, a.course_id AS course, c.title AS courseTitle, a.link_url AS ref FROM lesson_attachments a JOIN courses c ON c.id = a.course_id WHERE a.kind = 'link' AND a.att_type IN ('youtube', 'ganjing') ORDER BY a.course_id, a.lesson_id").all<Use>(),
   ]);
-  const out = new Map<string, string>();
-  for (const x of a.results) if (!out.has(x.r)) out.set(x.r, x.c);
-  for (const x of b.results) {
-    const id = videoIdIn(x.r);
-    if (id && !out.has(id)) out.set(id, x.c);
-  }
-  return out;
+  return [...a.results, ...b.results.map((x) => ({ ...x, ref: videoIdIn(x.ref) ?? "" })).filter((x) => x.ref)];
 }
 
 /** 補齊秒數與原始標題（YouTube 官方 API，50 支一次；查過就記住，之後不再查。沒有金鑰就只用記住的；乾淨世界的在 gj_videos）。 */
@@ -93,71 +89,98 @@ async function loadPrints(db: D1Database, key: string | undefined, all: string[]
   return out;
 }
 
+type Same = { a: string; b: string; why: "same" | "stills" | "title" };
 /**
- * 把播放清單讀到的影片分成「真的新的」與「重複的」。items 不含這門課已經有的（readPlaylist 已略過）。
- * 清單裡同一支上傳兩次時，留最早上傳的那一支。wait＝標題、片長都一樣但 YouTube 還沒產生截圖，無法確定，留到下次同步再判斷。
+ * 這些影片裡哪幾對是同一支（編號不同的）。focus＝只看和這幾支有關的（清單預覽用）；budget＝這次最多向 YouTube 補讀幾支影片的畫面，
+ * 標題一樣的先讀；left＝還有幾支沒讀到畫面（下次再比）。讀過的畫面記在 yt_prints，之後不再讀。
  */
-export async function splitDuplicates<T extends Item>(db: D1Database, key: string | undefined, items: T[]): Promise<{ fresh: T[]; dups: Dup[]; wait: number }> {
-  if (!items.length) return { fresh: [], dups: [], wait: 0 };
-  const site = await siteVideos(db);
-  const dups: Dup[] = [];
-  const rest = items.filter((it) => {
-    const where = site.get(it.id);
-    if (where !== undefined) dups.push({ id: it.id, title: it.title, where: `「${where}」` });
-    return where === undefined;
-  });
-  if (!rest.length) return { fresh: [], dups, wait: 0 };
-  const prints = await loadPrints(db, key, [...site.keys(), ...rest.map((r) => r.id)]);
-  const bySec = new Map<number, string[]>();
-  const add = (id: string) => {
-    const s = prints.get(id)?.seconds ?? 0;
-    if (s > 0) bySec.set(s, [...(bySec.get(s) ?? []), id]);
-  };
-  for (const id of site.keys()) add(id);
-  const learned = new Map<string, string>();
-  const stillsOf = async (id: string): Promise<string> => {
-    const p = prints.get(id)!;
-    if (isGjId(id)) return ""; // 乾淨世界沒有自動截圖
-    if (!p.stills && (p.stills = await readStills(id))) learned.set(id, p.stills);
-    return p.stills;
-  };
-  const drop = new Set<string>();
-  let wait = 0;
-  const inList = new Map(rest.map((r) => [r.id, r]));
-  for (const it of [...rest].sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9"))) {
-    const s = prints.get(it.id)?.seconds ?? 0;
-    // 片長相差 1 秒內的才比畫面，一次比 6 支
-    const near = s > 0 ? [s, s - 1, s + 1].flatMap((x) => bySec.get(x) ?? []) : [];
-    let hit = "";
-    let unsure = false;
-    const mine = near.length ? await stillsOf(it.id) : "";
-    for (let i = 0; i < near.length && !hit; i += 6) {
-      const group = near.slice(i, i + 6);
-      const theirs = await Promise.all(group.map(stillsOf));
-      group.forEach((id, k) => {
-        if (isGjId(id) || isGjId(it.id)) {
-          if (!hit && sameGjTitle(prints.get(id)!.title, prints.get(it.id)!.title, isGjId(id) !== isGjId(it.id))) hit = id;
-          return;
-        }
-        const alike = sameTitle(prints.get(id)!.title, prints.get(it.id)!.title);
-        if (!hit && sameStills(mine, theirs[k]!, alike)) hit = id;
-        else if (alike && (!mine || !theirs[k])) unsure = true;
-      });
+async function findSame(db: D1Database, key: string | undefined, refs: string[], o: { focus?: Set<string>; first?: Set<string>; budget: number }): Promise<{ pairs: Same[]; left: number }> {
+  const prints = await loadPrints(db, key, refs);
+  const list = refs.map((id) => prints.get(id)).filter((p): p is Print => !!p && p.seconds > 0).sort((a, b) => a.seconds - b.seconds);
+  const pairs: Same[] = [];
+  const near: { x: Print; y: Print; alike: boolean }[] = [];
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length && list[j]!.seconds - list[i]!.seconds <= 1; j++) {
+      const [x, y] = [list[i]!, list[j]!];
+      if (o.focus && !o.focus.has(x.id) && !o.focus.has(y.id)) continue;
+      const [gx, gy] = [isGjId(x.id), isGjId(y.id)];
+      if (gx || gy) {
+        if (sameGjTitle(x.title, y.title, gx !== gy)) pairs.push({ a: x.id, b: y.id, why: "title" });
+      } else near.push({ x, y, alike: sameTitle(x.title, y.title) });
     }
-    if (hit) (drop.add(it.id), dups.push({ id: it.id, title: it.title, where: inList.has(hit) ? "同一份清單裡的另一支" : `「${site.get(hit)}」` }));
-    else if (unsure) (drop.add(it.id), wait++);
-    else add(it.id);
   }
-  const save = [...learned];
-  for (let i = 0; i < save.length; i += 100) await db.batch(save.slice(i, i + 100).map(([id, v]) => db.prepare("UPDATE yt_prints SET stills = ? WHERE video_id = ?").bind(v, id)));
-  return { fresh: rest.filter((r) => !drop.has(r.id)), dups, wait };
+  // 補讀畫面：和這次新匯入有關的、標題一樣的排前面，其餘隨機（讀不到的影片才不會每次都卡在最前面）
+  const want = new Map<string, number>();
+  for (const n of near) {
+    const w = (o.first?.has(n.x.id) || o.first?.has(n.y.id) ? 0 : 4) + (n.alike ? 0 : 2) + Math.random();
+    for (const p of [n.x, n.y]) if (!p.stills) want.set(p.id, Math.min(want.get(p.id) ?? 99, w));
+  }
+  const todo = [...want].sort((a, b) => a[1] - b[1]).slice(0, o.budget).map(([id]) => id);
+  const learned: [string, string][] = [];
+  for (let i = 0; i < todo.length; i += 8) {
+    await Promise.all(
+      todo.slice(i, i + 8).map(async (id) => {
+        const s = await readStills(id);
+        if (s) (prints.get(id)!.stills = s), learned.push([id, s]);
+      }),
+    );
+  }
+  for (let i = 0; i < learned.length; i += 100) await db.batch(learned.slice(i, i + 100).map(([id, v]) => db.prepare("UPDATE yt_prints SET stills = ? WHERE video_id = ?").bind(v, id)));
+  for (const n of near) if (sameStills(n.x.stills, n.y.stills, n.alike)) pairs.push({ a: n.x.id, b: n.y.id, why: "stills" });
+  return { pairs, left: want.size - learned.length };
 }
 
-/** 寫在同步結果裡的說明（沒有略過就是空字串）。 */
-export function dupNote(dups: Dup[], wait: number): string {
-  const lines = dups.slice(0, 5).map((d) => `・${d.title.slice(0, 40)}（和${d.where}相同）`);
-  return [
-    dups.length ? `略過 ${dups.length} 支重複的影片：\n${lines.join("\n")}${dups.length > 5 ? `\n…還有 ${dups.length - 5} 支` : ""}` : "",
-    wait ? `${wait} 支可能重複，YouTube 還在處理畫面，下次同步再判斷` : "",
-  ].filter(Boolean).join("\n");
+/** 清單預覽用：這批影片裡，哪幾支和站上（或同一份清單裡）的重複。只查、不寫入。items 不含這門課已經有的。 */
+export async function previewDups(db: D1Database, key: string | undefined, items: { id: string; title: string }[]): Promise<Dup[]> {
+  if (!items.length) return [];
+  const site = new Map<string, string>();
+  for (const u of await siteUses(db)) if (!site.has(u.ref)) site.set(u.ref, u.courseTitle);
+  const fresh = items.filter((it) => !site.has(it.id));
+  const focus = new Set(fresh.map((it) => it.id));
+  const { pairs } = fresh.length ? await findSame(db, key, [...new Set([...site.keys(), ...focus])], { focus, budget: 90 }) : { pairs: [] };
+  return items.flatMap((it) => {
+    const where = site.get(it.id);
+    if (where !== undefined) return [{ id: it.id, title: it.title, where: `「${where}」` }];
+    const other = pairs.flatMap((p) => (p.a === it.id ? [p.b] : p.b === it.id ? [p.a] : []));
+    const on = other.find((id) => site.has(id));
+    return other.length ? [{ id: it.id, title: it.title, where: on ? `「${site.get(on)}」` : "同一份清單裡的另一支" }] : [];
+  });
 }
+
+/**
+ * 全站找一次重複影片，新的記進 video_dups 等杜杜龍決定（排程每小時一次、清單同步有新影片時、後台按「重新檢查」）。
+ * fresh＝剛匯入的教材編號：回傳的 fresh 數＝其中有幾筆和別的影片重複。
+ * 一支影片在同一門課裡切成好幾章的，不列入（合併會弄壞章節）。
+ */
+export async function scanVideoDups(db: D1Database, key: string | undefined, o: { fresh?: string[]; budget?: number } = {}): Promise<{ added: number; fresh: number; left: number }> {
+  const uses = await siteUses(db);
+  const sides = new Map<string, Use[]>();
+  for (const u of uses) sides.set(`${u.ref}|${u.course}`, [...(sides.get(`${u.ref}|${u.course}`) ?? []), u]);
+  const byRef = new Map<string, string[]>();
+  for (const list of sides.values()) if (list.length === 1) byRef.set(list[0]!.ref, [...(byRef.get(list[0]!.ref) ?? []), list[0]!.lesson]);
+  const freshIds = new Set(o.fresh ?? []);
+  const { pairs, left } = await findSame(db, key, [...byRef.keys()], { first: new Set(uses.filter((u) => freshIds.has(u.lesson)).map((u) => u.ref)), budget: o.budget ?? 40 });
+  const found = new Map<string, { a: string; b: string; why: string }>();
+  const put = (a: string, b: string, why: string) => found.set([a, b].sort().join("|"), { a: a < b ? a : b, b: a < b ? b : a, why });
+  for (const ls of byRef.values()) for (let i = 1; i < ls.length; i++) put(ls[0]!, ls[i]!, "same");
+  for (const p of pairs) put(byRef.get(p.a)![0]!, byRef.get(p.b)![0]!, p.why);
+  const had = new Map((await db.prepare("SELECT id, status FROM video_dups").all<{ id: string; status: string }>()).results.map((r) => [r.id, r.status]));
+  const add = [...found].filter(([id]) => !had.has(id));
+  // 已經不成立的（教材刪了、影片換了）拿掉；還有畫面沒讀完時不動，免得誤刪
+  const gone = left ? [] : [...had].filter(([id, st]) => st === "open" && !found.has(id)).map(([id]) => id);
+  const stmts = [
+    ...add.map(([id, p]) => db.prepare("INSERT OR IGNORE INTO video_dups (id, lesson_a, lesson_b, why) VALUES (?, ?, ?, ?)").bind(id, p.a, p.b, p.why)),
+    ...gone.map((id) => db.prepare("DELETE FROM video_dups WHERE id = ? AND status = 'open'").bind(id)),
+  ];
+  for (let i = 0; i < stmts.length; i += 100) await db.batch(stmts.slice(i, i + 100));
+  return { added: add.length, fresh: new Set([...found.values()].flatMap((p) => [p.a, p.b]).filter((id) => freshIds.has(id))).size, left };
+}
+
+/** 杜杜龍已經決定不要的影片（合併時移除的那一邊）：這些課的清單同步不可以再把它匯入回來。 */
+export async function droppedVideos(db: D1Database, courses: string[]): Promise<string[]> {
+  const { results } = await db.prepare("SELECT drop_video AS v FROM video_dups WHERE status = 'merged' AND drop_video <> '' AND drop_course IN (SELECT value FROM json_each(?))").bind(JSON.stringify(courses)).all<{ v: string }>();
+  return results.map((r) => r.v);
+}
+
+/** 寫在同步結果裡的說明（沒有重複就是空字串）。 */
+export const dupNote = (n: number): string => (n ? `其中 ${n} 支和別的影片重複，已照樣上架；請到「設定 › 重複影片」決定要不要合併` : "");

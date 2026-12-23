@@ -27,7 +27,8 @@ const isMemberCol = (name: string) => /(^|_)sub$/.test(name) || /_by$/.test(name
 
 type Col = { t: string; c: string; pk: number };
 async function memberCols(db: D1Database): Promise<Col[]> {
-  const { results } = await db.prepare("SELECT m.name AS t, p.name AS c, p.pk AS pk FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table'").all<Col>();
+  // 「_cf_」開頭的是 Cloudflare 內部表：連讀欄位都會被拒絕（not authorized），一定要在查詢裡就排除（2026-12-22 起每小時的合併補做因此全部失敗，12-23 找到）
+  const { results } = await db.prepare("SELECT m.name AS t, p.name AS c, p.pk AS pk FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND m.name NOT GLOB '_cf_*'").all<Col>();
   return results.filter((r) => !SKIP.test(r.t) && isMemberCol(r.c) && /^[A-Za-z0-9_]+$/.test(r.t) && /^[A-Za-z0-9_]+$/.test(r.c));
 }
 

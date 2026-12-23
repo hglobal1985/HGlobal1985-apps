@@ -58,3 +58,6 @@ export const gjThumbUrl = (id: string, og = false): string => `/api/v2/gj/${id}.
 
 /** 貼上的網址查到的影片（GET /video-source）：編輯畫面用來顯示名稱、長度、預覽。hls 是空的＝只能到官方網站看，原因在 note。 */
 export type VideoSource = { source: "youtube" | "ganjing"; id: string; url: string; title: string; seconds: number; date: string | null; hls: string | null; note: string | null };
+
+/** 乾淨世界的影片一律不用逐字稿與轉音檔（杜杜龍 2026-12-23：「自動關閉略過」）；說明文字只寫在這裡。 */
+export const GJ_NO_TR = "乾淨世界的影片自動略過逐字稿與轉音檔";

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { Pressable, TextInput, View } from "react-native";
-import { api, classifyLink, gjWatchUrl, isVideoLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
+import { api, classifyLink, GJ_NO_TR, gjWatchUrl, isVideoLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { commitMediaDraft, MediaUploadModule, TimeRangeFields, mediaDraftBody, mediaDraftDirty, mediaDraftError, mediaDraftOf, type MediaDraft } from "@/features/uploads";
@@ -434,6 +434,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
           貼 YouTube 或乾淨世界的影片網址，系統自動判斷來源，都在 App 內播放；其他連結（簡報、PDF、雲端檔案…）點了開啟外部網頁。
         </AppText>
         {gj.note ? <AppText variant="caption" tone="danger">{gj.video ? `${gj.note}。存檔後點教材會開新網頁到乾淨世界。` : gj.note}</AppText> : null}
+        {gj.video ? <AppText variant="caption" tone="muted">{GJ_NO_TR}；影片本身有字幕時照樣顯示。</AppText> : null}
       </View>
       {fileType === "youtube" || gj.video?.hls ? <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} /> : null}
       {inApp && appPlayer ? (

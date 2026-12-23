@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import type { CourseDetail, LockerItemPage, Playback, ReelFeed, VideoSource } from "../src/contract.ts";
+import type { CourseDetail, LockerItemPage, MediaTrOverview, Playback, ReelFeed, VideoDupPage, VideoSource } from "../src/contract.ts";
 import { gjIdOf, gjPlaylistOf, gjShortCode, isGjId, isGjUrl, mediaKind } from "../src/contract/ganjing.ts";
 import { loadGj, refreshGj, setGjFetch } from "../src/core/ganjing.ts";
 import { sameGjTitle } from "../src/core/yt-dedupe.ts";
@@ -145,7 +145,7 @@ test("新增教材貼乾淨世界網址（含短網址）：自動判斷、在 A
   }
 });
 
-test("播放清單：貼頻道裡的清單網址就能預覽、匯入、同步；不公開的也匯得進來，站上已有的 YouTube 版會略過", async () => {
+test("播放清單：貼頻道裡的清單網址就能預覽、匯入、同步；不公開的也匯得進來，站上已有 YouTube 版的照樣上架並列為重複", async () => {
   const gj = fakeGj();
   try {
     const { call, admin, course, db, env } = await setup();
@@ -161,18 +161,19 @@ test("播放清單：貼頻道裡的清單網址就能預覽、匯入、同步�
       { title: "公開影片", media_type: "mux", media_ref: A, m: 1, d: "2026-12-21" },
     ]);
     assert.equal((await runYoutubeSync(env, made.data.id)).imported, 0, "再同步不重複");
-    // 清單多一支：站上已經有同一支的 YouTube 版（標題前面多了「營之有道」、片長相差 1 秒）→ 略過
+    // 清單多一支：站上已經有同一支的 YouTube 版（標題前面多了「營之有道」、片長相差 1 秒）→ 照樣上架，列進「重複影片」
     const C = "1j3915mcjvm7a5yNmx66NrErs1e81c";
     gj.hidden.set(C, page(C, "02-實驗室助理小張的故事", 300));
     await db.prepare("INSERT INTO lessons (id, course_id, position, title, duration_minutes, media_type, media_ref, kind) VALUES ('y1', ?, 9, '實驗室助理小張的故事', 6, 'youtube', 'G7ztD4dO76I', 'material')").bind(yt).run();
     await db.prepare("INSERT INTO yt_prints (video_id, seconds, title) VALUES ('G7ztD4dO76I', 301, '營之有道 02 實驗室助理小張的故事')").run();
     await db.prepare("DELETE FROM gj_videos WHERE id = ?").bind(C).run();
     const again = await runYoutubeSync(env, made.data.id);
-    assert.deepEqual([again.imported, again.skipped], [0, 1]);
-    assert.match(again.note, /營之有道 YouTube 版/);
+    assert.deepEqual([again.imported, again.dups], [1, 1]);
+    const dup = (await call<VideoDupPage>("GET", "/admin/video-dups", admin)).data.open;
+    assert.deepEqual([dup.length, dup[0]!.why, [dup[0]!.a.source, dup[0]!.b.source].sort()], [1, "title", ["ganjing", "youtube"]]);
     assert.equal((await call("POST", "/admin/youtube-syncs", admin, { url: `https://www.ganjingworld.com/video/${A}`, courseId: id })).status, 400, "單一影片不是播放清單");
     const del = await call<{ deleted: number }>("POST", `/admin/youtube-syncs/${made.data.id}/delete-with-materials`, admin);
-    assert.deepEqual([del.status, del.data.deleted], [200, 2]);
+    assert.deepEqual([del.status, del.data.deleted], [200, 3]);
   } finally {
     setGjFetch(null);
   }

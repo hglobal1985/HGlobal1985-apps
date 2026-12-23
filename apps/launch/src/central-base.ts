@@ -3,10 +3,31 @@ export const CENTRAL = "https://id.hglobal1985.com";
 export const APP_ID = "learn";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-export let centralFetch: Fetch = (input, init) => fetch(input, init);
+let inner: Fetch = (input, init) => fetch(input, init);
+/** 內容只是「查詢」的 POST（查名單、問資格、換服務憑證）：重問一次不會多做事。 */
+const READ_POST = /\/(lookup|check-batch|resolve-code|service\/token)(\?|$)/;
+/**
+ * 對中央的請求。會員中心偶爾會有一瞬間回 5xx（不到 10 毫秒就回錯，下一個請求又正常；2026-12-22～23 每天約二、三十次），
+ * 以前一次失敗就當成「查不到」：超級管理員因此被當成一般會員，跳出「需要課程管理權限」（杜杜龍 2026-12-23 回報）。
+ * 所以「只是查詢」的請求很快就失敗時，等一下自動再問一次；會改資料的請求不重送。
+ */
+export const centralFetch: Fetch = async (input, init) => {
+  const method = init?.method ?? "GET";
+  const again = method === "GET" || (method === "POST" && READ_POST.test(input));
+  const t0 = Date.now();
+  try {
+    const res = await inner(input, init);
+    if (res.status < 500 || !again || Date.now() - t0 > 1500) return res;
+    await res.body?.cancel().catch(() => undefined);
+  } catch (e) {
+    if (!again || Date.now() - t0 > 1500) throw e;
+  }
+  await new Promise((r) => setTimeout(r, 150));
+  return inner(input, init);
+};
 /** 替換對中央的網路請求（測試用；請用 central.ts 的 setCentralFetch，它會一起清快取）。 */
 export function setFetch(f: Fetch): void {
-  centralFetch = f;
+  inner = f;
 }
 
 /** 背景工作執行器（handleApi 每個請求設定為該請求的 waitUntil；沒有時照舊等完成）。 */

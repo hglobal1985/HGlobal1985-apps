@@ -34,6 +34,7 @@ import { syncAutoShorts } from "../core/short-rules.ts";
 import { AI_MODELS, AiStopped, CLAUDE_MODEL, loadSettings } from "../ai-models.ts";
 import type { Ctx } from "../core/base.ts";
 import { dropImage } from "../core/image-store.ts";
+import { deleteLessons } from "../core/lesson-delete.ts";
 
 /** 每個教材最多幾個附件（杜杜龍 2026-12-10）。 */
 const EXTRA_MAX = 20;
@@ -61,28 +62,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
           if (r.is_full !== 1) ids.push(r.id);
         }
       }
-      const files: string[] = [];
-      const audios: string[] = [];
-      for (const one of ids) {
-        files.push(...(await attachmentKeys(ctx.db, "lesson_id", one)));
-        const extras = await ctx.db.prepare("SELECT r2_key FROM lesson_extras WHERE lesson_id = ? AND r2_key IS NOT NULL").bind(one).all<{ r2_key: string }>().catch(() => ({ results: [] as { r2_key: string }[] }));
-        files.push(...extras.results.map((r) => r.r2_key));
-        const lart = await ctx.db.prepare("SELECT media_type, media_ref, cover_key, poster_key, photo_key, frame_key FROM lessons WHERE id = ?").bind(one).first<{ media_type: string; media_ref: string | null; cover_key: string | null; poster_key: string | null; photo_key: string | null; frame_key: string | null }>();
-        files.push(...[lart?.cover_key, lart?.poster_key, lart?.photo_key, lart?.frame_key].filter((k): k is string => !!k));
-        if (lart?.media_type === "audio" && lart.media_ref) audios.push(lart.media_ref);
-      }
-      await ctx.db.batch([
-        ...ids.map((one) => ctx.db.prepare("DELETE FROM lesson_extras WHERE lesson_id = ?").bind(one)),
-        ...ids.map((one) => ctx.db.prepare("DELETE FROM lessons WHERE id = ?").bind(one)),
-        ...ids.map((one) => audit(ctx.db, admin.sub, "lesson.delete", "lesson", one)),
-      ]);
-      await renumber(ctx.db, lesson.course_id);
-      // 完整版影片可能與章節共用同一個音檔：還有別的章節在用就不刪檔。
-      for (const ref of new Set(audios)) {
-        const shared = await ctx.db.prepare("SELECT 1 AS ok FROM lessons WHERE media_ref = ? LIMIT 1").bind(ref).first();
-        if (!shared) await ctx.env.MEDIA?.delete(ref).catch(() => undefined);
-      }
-      await deleteR2Files(ctx.env, files); // 附件檔案與封面徹底從儲存空間刪除
+      await deleteLessons(ctx.env, ctx.db, ids, lesson.course_id, admin.sub);
       return { ok: true, deleted: ids.length };
     },
   ],

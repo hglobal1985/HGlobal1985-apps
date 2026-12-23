@@ -767,3 +767,13 @@
 - 存在 `member_devices`（migration 0324，每位最多 8 種裝置，記第一次與最近一次時間；瀏覽器更新版本不算新裝置）。刪除帳號時一起刪（`purgeMember`）。判讀唯一一份在 `contract/device.ts`。
 - **iPhone 不提供型號**，只能用螢幕大小列出可能的幾款；加到主畫面後也看不出當初是用哪個瀏覽器加的（系統一律用 Safari 核心）。安卓 Chrome、三星瀏覽器有真正型號。
 - 看的地方：會員資訊面板（`MemberSheet`）的「使用裝置」，**只有超級管理員看得到**（`GET /admin/member-devices`）。只用來排除程式問題，不可拿去做別的用途。
+
+## 會員中心一瞬間沒回答時，不可以當成「沒有權限」（杜杜龍 2026-12-23 回報，全站規則）
+- 杜杜龍是超級管理員，課程頁卻跳出紅字「需要課程管理權限」。原因：會員中心偶爾會有一瞬間回 500（不到 10 毫秒、下一個請求又正常；12/22 晚上～12/23 查職務就有 34 次），行動大學以前把「查不到」當成「沒有任何職務」。和課程的權限設定無關。
+- 現在分四層：①`centralFetch`（`central-base.ts`）：只是查詢的請求（GET，以及 lookup、check-batch、resolve-code、service/token）很快就失敗時，150 毫秒後自動再問一次；會改資料的請求**不重送**。②還是失敗：`memberContext` 回 `unsure`，`loadSession` 改用最近 7 天記下的職務（`storedContext`：`member_contacts`、`member_hglobal`）。③`Session.unsure` 時任何 403 都改回 503 `identity_busy`＋「網站正在升級中…」，不可以說他沒有權限（`api.ts`）。④App 收到 `identity_busy` 會等 1.2 秒自動再送一次（`api/client.ts`）。
+- **新增任何會把職務、是不是寰宇寫進資料庫的程式，`s.unsure` 時都不可以寫**（`syncContact`、`saveArtRight` 已擋），否則會把管理員記成一般會員、漏掉通知。
+- 會員中心本身偶爾回 500 的原因在中央會員系統，行動大學不能改；點餐系統、繳作業系統有自己的連線程式，還沒套用這套做法。測試 `tests/central-flaky.test.ts`。
+
+## 帳號合併搬資料：不可以碰 `_cf_` 開頭的表（2026-12-23 修正）
+- `catchUpMerges` 每小時把會員中心合併過的帳號資料搬過來。2026-12-22 08:00（UTC）起每次都失敗（`not authorized: SQLITE_AUTH`）：Cloudflare 在資料庫裡多了一張自己用的隱藏表 `_cf_KV`，讀它的欄位會被擋，整個工作就停住。`memberCols` 已排除 `_cf_*`；以後列出全部資料表的程式都要排除 `sqlite_*` 與 `_cf_*`。
+- 停住超過 6 小時會主動提醒（`member-merge`）。

@@ -14,7 +14,11 @@ test("帳號合併：被併掉那位的資料搬到保留的那位，兩邊都�
     db.prepare("INSERT INTO lesson_watch (member_sub, lesson_id, course_id, ratio, position_sec) VALUES (?, ?, ?, 0.2, 10), (?, ?, ?, 0.9, 90)").bind(K, lesson.id, lesson.course_id, D, lesson.id, lesson.course_id),
     db.prepare("INSERT INTO notifications (id, recipient_sub, title, body) VALUES ('n1', ?, 't', 'b')").bind(D),
   ]);
+  // Cloudflare 自己放在資料庫裡的隱藏表（_cf_…）正式站不准讀，讀了整個搬家會失敗（2026-12-22～23 每小時失敗）：不可以碰
+  await db.prepare('CREATE TABLE "_cf_KV" (member_sub TEXT)').run();
+  await db.prepare('INSERT INTO "_cf_KV" VALUES (?)').bind(D).run();
   const moved = await applyMerge({ DB: db }, K, D);
+  assert.equal((await db.prepare('SELECT member_sub AS s FROM "_cf_KV"').first<{ s: string }>())!.s, D);
   assert.ok(moved > 0);
   const w = await db.prepare("SELECT member_sub, ratio, position_sec FROM lesson_watch").all<{ member_sub: string; ratio: number; position_sec: number }>();
   assert.deepEqual(JSON.parse(JSON.stringify(w.results)), [{ member_sub: K, ratio: 0.9, position_sec: 90 }]);

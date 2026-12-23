@@ -255,6 +255,8 @@ export type MediaTrOverview = {
   settings: MediaTrSettings;
   /** 全站可以做逐字稿的聲音來源數、已完成數、估計總分鐘數。 */
   site: { total: number; done: number; minutes: number; doneMinutes: number };
+  /** 乾淨世界的影片支數：自動略過，不轉逐字稿、不轉音檔（杜杜龍 2026-12-23），不算在上面的數字裡。 */
+  skippedGj?: number;
   counts: Record<string, number>;
   /** 正在做與排隊中的（最多 30 筆，正在做的排前面）。 */
   active: MediaTrSource[];

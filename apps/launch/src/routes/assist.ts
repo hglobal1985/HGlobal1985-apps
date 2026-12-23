@@ -12,7 +12,7 @@ import { lookupPeople, personKey, type Person } from "../central.ts";
 import { CENTRAL } from "../central-base.ts";
 import type { Ctx, Handler } from "../api-core.ts";
 import { enrichPeople } from "./orders.ts";
-import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases } from "../core/name-merge.ts";
+import { findMergePairs, isMergeType, mergePairKey, noteAliasChange, syncAliases, type MergeType } from "../core/name-merge.ts";
 import type { NameMergePage } from "../contract.ts";
 import { rewriteMemberValues, type RewriteResult } from "../core/name-rewrite.ts";
 
@@ -426,22 +426,7 @@ export const assistRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const type = ctx.url.searchParams.get("type") ?? "";
       if (!isMergeType(type)) return fail(400, "invalid_type", "群組種類不正確");
-      const groups: { name: string; aliases: string[]; memberCount: number }[] = [];
-      let cursor = "";
-      for (let i = 0; i < 20; i++) {
-        const qs = new URLSearchParams({ type, limit: "50" });
-        if (cursor) qs.set("cursor", cursor);
-        const r = await assistCall(s.token, `assist/groups?${qs}`);
-        if (r.status !== 200 || !r.body) return deny(r, "只有超級管理員可以使用");
-        for (const g of Array.isArray(r.body.groups) ? (r.body.groups as Record<string, unknown>[]) : []) {
-          if (typeof g.name === "string" && g.name) groups.push({ name: g.name, aliases: Array.isArray(g.aliases) ? g.aliases.filter((x): x is string => typeof x === "string") : [], memberCount: typeof g.member_count === "number" ? g.member_count : 0 });
-        }
-        cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
-        if (!cursor) break;
-      }
-      await syncAliases(ctx.db, type, groups).catch(() => undefined);
-      const rej = (await ctx.db.prepare("SELECT pair_key, a_name, b_name, created_at FROM name_merge_rejects WHERE type = ? ORDER BY created_at DESC").bind(type).all<{ pair_key: string; a_name: string; b_name: string; created_at: string }>()).results;
-      return { items: findMergePairs(type, groups, new Set(rej.map((r) => r.pair_key))), rejected: rej.map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at })) };
+      return nameSuggestions(ctx.db, s.token, type);
     },
   ],
   [
@@ -559,7 +544,27 @@ export function adjacentPairs(names: string[], inCouple: (n: string) => boolean,
   return out;
 }
 
-async function coupleSuggestions(ctx: Ctx, token: string): Promise<CoupleSuggestionsPage> {
+/** 可能是同一個人（同一種群組裡名字寫法不同的兩組）：審核人員規則頁與「主動提醒」共用。 */
+export async function nameSuggestions(db: Ctx["db"], token: string, type: MergeType): Promise<NameMergePage> {
+  const groups: { name: string; aliases: string[]; memberCount: number }[] = [];
+  let cursor = "";
+  for (let i = 0; i < 20; i++) {
+    const qs = new URLSearchParams({ type, limit: "50" });
+    if (cursor) qs.set("cursor", cursor);
+    const r = await assistCall(token, `assist/groups?${qs}`);
+    if (r.status !== 200 || !r.body) return deny(r, "只有超級管理員可以使用");
+    for (const g of Array.isArray(r.body.groups) ? (r.body.groups as Record<string, unknown>[]) : []) {
+      if (typeof g.name === "string" && g.name) groups.push({ name: g.name, aliases: Array.isArray(g.aliases) ? g.aliases.filter((x): x is string => typeof x === "string") : [], memberCount: typeof g.member_count === "number" ? g.member_count : 0 });
+    }
+    cursor = typeof r.body.next_cursor === "string" ? r.body.next_cursor : "";
+    if (!cursor) break;
+  }
+  await syncAliases(db, type, groups).catch(() => undefined);
+  const rej = (await db.prepare("SELECT pair_key, a_name, b_name, created_at FROM name_merge_rejects WHERE type = ? ORDER BY created_at DESC").bind(type).all<{ pair_key: string; a_name: string; b_name: string; created_at: string }>()).results;
+  return { items: findMergePairs(type, groups, new Set(rej.map((r) => r.pair_key))), rejected: rej.map((r) => ({ key: r.pair_key, a: r.a_name, b: r.b_name, at: r.created_at })) };
+}
+
+export async function coupleSuggestions(ctx: Pick<Ctx, "db" | "env">, token: string): Promise<CoupleSuggestionsPage> {
   // /Award 短網址指到哪個系列（讀不到就用預設的「安麗表揚大會」）。
   const link = await ctx.db.prepare("SELECT value FROM short_links WHERE slug = 'Award' AND kind = 'series'").first<{ value: string }>().catch(() => null);
   const series = link?.value || "安麗表揚大會";

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
+import { api, GJ_NO_TR, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useApi, useSession } from "@/state/session";
@@ -212,6 +212,7 @@ export default function MediaTrScreen() {
               <AppText style={{ fontWeight: "700" }}>全站進度：已完成 {o.site.done}／{o.site.total} 個（{Math.round(sitePct)}%）</AppText>
               <Bar pct={sitePct} tone="success" />
               <AppText variant="caption" tone="muted">已轉 {minText(o.site.doneMinutes)}，還剩大約 {minText(leftMin)}。排隊 {o.counts.queued ?? 0}・進行中 {(o.counts.preparing ?? 0) + (o.counts.working ?? 0)}・等明天 {paused}・失敗 {o.counts.failed ?? 0}</AppText>
+              {o.skippedGj ? <AppText variant="caption" tone="muted">{GJ_NO_TR}：{o.skippedGj} 支（不算在上面的進度裡）。</AppText> : null}
               <View style={{ height: 1, backgroundColor: c.border }} />
               <AppText variant="caption" tone="muted">
                 今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。本月付費 {o.month.paidUsd.toFixed(2)} 美元。

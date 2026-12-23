@@ -33,7 +33,7 @@ export default function YoutubeSyncsScreen() {
   const run = async (s: Sync) => {
     setBusyId(s.id);
     try {
-      const r = await api<{ imported: number; skipped?: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
+      const r = await api<{ imported: number; dups?: number; note: string }>("POST", `/admin/youtube-syncs/${s.id}/sync`);
       flashText(syncDone(r, "已同步"));
       list.reload();
     } catch (e) {
@@ -80,7 +80,7 @@ export default function YoutubeSyncsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        貼上 YouTube 或乾淨世界播放清單的網址（系統自動判斷來源），之後清單有新影片，到這裡按「同步」就會自動加進教材卡。相同影片全站只會匯入一次：別的課程已經有的、同一支上傳兩次的，都會自動略過。
+        貼上 YouTube 或乾淨世界播放清單的網址（系統自動判斷來源），之後清單有新影片，到這裡按「同步」就會自動加進教材卡。和站上別的影片重複時照樣上架，再到「設定 › 重複影片」由你決定要不要合併。
       </AppText>
       {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前只能同步乾淨世界的清單。" /> : null}
       <SyncAutoCard />
