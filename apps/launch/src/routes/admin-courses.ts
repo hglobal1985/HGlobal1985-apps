@@ -197,7 +197,8 @@ export const adminCoursesRoutes: [string, RegExp, Handler][] = [
       const art = await ctx.db.prepare("SELECT edm_key, cover_key FROM courses WHERE id = ?").bind(id).first<{ edm_key: string | null; cover_key: string | null }>(); // cover_key 是舊版封面（已不再使用，刪課程時順便清掉）
       // 只含這門課的報名紀錄整筆刪除；同時報名多門課的紀錄只移除這門課並扣掉金額。
       const onlyThis = "id IN (SELECT order_id FROM order_items WHERE course_id = ?1) AND NOT EXISTS (SELECT 1 FROM order_items x WHERE x.order_id = orders.id AND x.course_id <> ?1)";
-      const [, , , , , , res] = await ctx.db.batch([
+      const [, , , , , , , res] = await ctx.db.batch([
+        ctx.db.prepare("DELETE FROM lessons WHERE course_id = ?").bind(id), // 先刪教材：同一支影片別的地方還有時，留言與讚會先搬過去（0332 的觸發器），不會跟著課程不見
         ctx.db.prepare(`DELETE FROM notifications WHERE (link LIKE '/orders/%' AND substr(link, 9) IN (SELECT id FROM orders WHERE ${onlyThis})) OR (link LIKE '/admin/orders/%' AND substr(link, 15) IN (SELECT id FROM orders WHERE ${onlyThis}))`).bind(id),
         ctx.db.prepare("DELETE FROM enrollments WHERE course_id = ?").bind(id),
         ctx.db.prepare(`DELETE FROM orders WHERE ${onlyThis}`).bind(id),

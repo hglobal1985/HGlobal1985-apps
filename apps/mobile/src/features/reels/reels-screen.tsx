@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
+import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
 import { CaptionText } from "@/features/player/caption-text";
@@ -156,7 +157,12 @@ export function ReelsScreen() {
   const [visible, setVisible] = useState(true);
   const live = focused && visible;
   // 全站播放器（課程頁、看完整版、音檔）正在播：短影音一律暫停，不能兩個同時有聲。
-  const otherPlaying = usePlayer().playing;
+  const { playing: otherPlaying, track: otherTrack } = usePlayer();
+  // 短影音頁面禁止出現迷你播放器（杜杜龍 2026-12-23）：只要停在短影音，全站播放器一有內容就直接關掉
+  // （看完整版後按上一頁回來、從別頁切過來、重新開啟 App 時放回上次的影片，都走這裡）。播到哪裡課程頁離開時已經記住，再進去會從那裡接著播。
+  useEffect(() => {
+    if (focused && otherTrack) engine.close();
+  }, [focused, otherTrack]);
   /**
    * 離開短影音時要不要暫停（杜杜龍 2026-12-22 第 27 項更正）：
    * 靜音狀態離開＝暫停所有播放器、停計時；有聲音狀態離開＝目前這一支繼續在背景播（像聽音檔，播完照常自動滑下一支），預載的照舊停著；

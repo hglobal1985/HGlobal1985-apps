@@ -1,4 +1,5 @@
 /** 短影音推薦後台的資料（杜杜龍 2026-12-22，規則見 docs/rules/reels-recommend.md）：影片清單、標籤、試滑、單支影片的標籤。 */
+import { allLikes } from "./material-share.ts";
 import { cleanRec, groupOf, planOf, tagKind, tagsLabel, type RecDoc, type RecLogRow, type RecStudio, type RecTagInfo, type RecTry, type RecVideoDetail, type RecVideoRow, type RecVideoTag, type RecWho } from "../contract/reel-rec.ts";
 import { fail, type Ctx } from "./base.ts";
 import { pubUrl } from "./course-admin.ts";
@@ -47,7 +48,7 @@ export async function tryFeed(ctx: Ctx, raw: unknown, who: RecWho, seed: number)
   const mix = await recMix(ctx, w.s, w.cand, doc, who, w.kw, Object.fromEntries(plan.rows.map((r) => [r.group.id, r.n])));
   const lessons = mix?.lessons ?? w.cand.lessons;
   const now = Date.now();
-  const likes = new Map((await ctx.db.prepare("SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id").all<{ id: string; n: number }>()).results.map((x) => [x.id, x.n]));
+  const likes = await allLikes(ctx.db);
   const ranked = rankFeed(asSpace(w.s), [...featsOf(lessons, w.cand.courses, likes).values()], new Map(), { now, rand: seeded(seed), seen: new Set() });
   const order = mix
     ? diversify(ranked, mix.meta, new Set(), { ...w.s, zoneRotate: 1, exact: true }, seeded(seed ^ 0x5bd1e995), 100, mix.zoneW)

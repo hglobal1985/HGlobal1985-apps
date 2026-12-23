@@ -21,7 +21,11 @@ export const LAUNCH_BACKUP_TABLES: Readonly<Record<string, readonly string[]>> =
   order_payments: ["id", "order_id", "method", "last5", "friend_name", "paid_at", "created_at"],
   order_events: ["id", "order_id", "actor_sub", "actor_name", "actor_title", "action", "reason_code", "message", "note", "created_at"],
   enrollments: ["member_sub", "course_id", "run_id", "source_order_id", "granted_at", "hidden"],
-  course_comments: ["id", "course_id", "member_sub", "member_name", "body", "status", "hidden_by_sub", "created_at"],
+  course_comments: ["id", "course_id", "member_sub", "member_name", "body", "status", "hidden_by_sub", "created_at", "lesson_id", "parent_id", "edited_at", "mentions", "at_sec", "pinned_at", "pinned_by"],
+  // 讚（杜杜龍 2026-12-23）：每一筆教材的讚（會員、訪客人數）、留言的讚。
+  lesson_likes: ["lesson_id", "member_sub", "created_at"],
+  lesson_guest_likes: ["lesson_id", "n"],
+  comment_likes: ["comment_id", "liker_sub", "created_at"],
   course_editors: ["center_key", "center_label", "member_sub", "member_name", "can_create", "can_edit_others", "can_delete_others", "added_by_sub", "created_at", "updated_at"],
   review_groups: ["id", "name", "owner_center_key", "owner_center_label", "created_by_sub", "created_at"],
   review_group_members: ["group_id", "center_key", "center_label", "member_sub", "member_name", "duty", "added_by_sub", "created_at"],

@@ -19,6 +19,7 @@ import type { CaptionCue } from "../contract/transcribe.ts";
 import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
+import { allLikes, commentCounts, likesOf } from "./material-share.ts";
 import { keywordMap, loadRec, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
 import { blockedBy, groupOf, hasRules, type RecDoc, type RecVideo, type RecWho } from "../contract/reel-rec.ts";
 import { blocksOf, itemTune, loadReelTune, mediaRatios, tallArt, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
@@ -136,11 +137,10 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   });
   const uniqSubKeys = [...new Set(subKeys)];
   const ratiosP = mediaRatios(ctx, rows); // 影片比例和下面的查詢同時查
-  const [likes, mine, cmts, subs, titles, descs, views, firsts, subCounts, likerRows] = await Promise.all([
-    // 讚數＝會員的讚＋訪客的讚（杜杜龍 2026-12-22：訪客也可以按讚，只累計人數）。
-    ctx.db.prepare(`SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes WHERE lesson_id IN (${marks(ids.length)}) GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes WHERE lesson_id IN (${marks(ids.length)})) GROUP BY id`).bind(...ids, ...ids).all<{ id: string; n: number }>().then((r) => r.results),
-    me ? ctx.db.prepare(`SELECT lesson_id AS id FROM lesson_likes WHERE member_sub = ? AND lesson_id IN (${marks(ids.length)})`).bind(me, ...ids).all<{ id: string }>().then((r) => r.results) : [],
-    ctx.db.prepare(`SELECT course_id AS id, COUNT(*) AS n FROM course_comments WHERE status = 'visible' AND course_id IN (${marks(cids.length)}) GROUP BY course_id`).bind(...cids).all<{ id: string; n: number }>().then((r) => r.results).catch(() => [] as { id: string; n: number }[]),
+  const [likes, cmtN, subs, titles, descs, views, firsts, subCounts, likerRows] = await Promise.all([
+    // 讚與留言以「每一筆教材」計算，同一支影片放在好幾個地方共用（杜杜龍 2026-12-23，見 material-share.ts）；讚數＝會員＋訪客（杜杜龍 2026-12-22）。
+    likesOf(ctx.db, me, ids),
+    commentCounts(ctx.db, ids).catch(() => new Map<string, number>()),
     me ? ctx.db.prepare(`SELECT center_key AS k FROM center_subscriptions WHERE member_sub = ? AND center_key IN (${marks(subKeys.length)})`).bind(me, ...subKeys).all<{ k: string }>().then((r) => r.results) : [],
     seriesNames.length ? ctx.db.prepare(`SELECT series, title FROM series_settings WHERE series IN (${marks(seriesNames.length)})`).bind(...seriesNames).all<{ series: string; title: string }>().then((r) => r.results).catch(() => [] as { series: string; title: string }[]) : [],
     ctx.db.prepare(`SELECT id, COALESCE(description, '') AS d FROM courses WHERE id IN (${marks(cids.length)})`).bind(...cids).all<{ id: string; d: string }>().then((r) => r.results),
@@ -160,9 +160,10 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     // 誰說讚（杜杜龍 2026-12-22）：每支最多 3 位，自己排第一，其餘最近按的在前；名字與頭像取本站記的會員資料。
     ctx.db
       .prepare(
-        `SELECT id, sub, name, avatar FROM (SELECT k.lesson_id AS id, k.member_sub AS sub, COALESCE(p.name, '') AS name, COALESCE(p.avatar, '') AS avatar,
-           ROW_NUMBER() OVER (PARTITION BY k.lesson_id ORDER BY (k.member_sub = ?1) DESC, k.created_at DESC) AS rn
-         FROM lesson_likes k LEFT JOIN member_profiles p ON p.sub = k.member_sub WHERE k.lesson_id IN (${marks(ids.length)})) WHERE rn <= 3 ORDER BY id, rn`,
+        `SELECT id, sub, name, avatar FROM (SELECT x.id, x.sub, COALESCE(p.name, '') AS name, COALESCE(p.avatar, '') AS avatar,
+           ROW_NUMBER() OVER (PARTITION BY x.id ORDER BY (x.sub = ?1) DESC, x.at DESC) AS rn
+         FROM (SELECT a.id, k.member_sub AS sub, MAX(k.created_at) AS at FROM lessons a JOIN lessons z ON z.share_key = a.share_key JOIN lesson_likes k ON k.lesson_id = z.id
+           WHERE a.id IN (${marks(ids.length)}) GROUP BY a.id, k.member_sub) x LEFT JOIN member_profiles p ON p.sub = x.sub) WHERE rn <= 3 ORDER BY id, rn`,
       )
       .bind(me, ...ids)
       .all<{ id: string; sub: string; name: string; avatar: string }>()
@@ -186,9 +187,6 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     }),
   );
   const viewN = new Map(views.map((x) => [x.id, x.n]));
-  const likeN = new Map(likes.map((x) => [x.id, x.n]));
-  const liked = new Set(mine.map((x) => x.id));
-  const cmtN = new Map(cmts.map((x) => [x.id, x.n]));
   const subbed = new Set(subs.map((x) => x.k));
   const descOf = new Map(descs.map((x) => [x.id, x.d]));
   const titleOf = new Map(titles.filter((t) => t.title?.trim()).map((t) => [t.series, t.title.trim()]));
@@ -224,12 +222,12 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       muxUrl,
       clipStart: clip.start,
       clipEnd: clip.end,
-      likes: likeN.get(l.id) ?? 0,
-      liked: liked.has(l.id),
+      likes: likes.get(l.id)?.n ?? 0,
+      liked: !!likes.get(l.id)?.mine,
       likers: likersOf.get(l.id) ?? [],
       views: viewN.get(l.id) ?? 0,
       subs: subN.get(series ? seriesSubKey(series) : courseSubKey(c.id)) ?? 0,
-      comments: cmtN.get(c.id) ?? 0,
+      comments: cmtN.get(l.id) ?? 0,
       subKind: series ? "series" : "course",
       subscribed: subbed.has(series ? seriesSubKey(series) : courseSubKey(c.id)),
       lockText: playable ? null : "影片暫時無法試看，點這裡看課程",
@@ -418,16 +416,16 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const offset = m ? Number(m[3]) : 0;
   const nowIso = new Date(now).toISOString();
   // 設定、候選清單、讚與觀看紀錄全部同時查（杜杜龍 2026-12-22：第一次進短影音約 3 秒，以前一步等一步）。
-  const [s, cand, rec, who, [likes, events, allLikes]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), loadRecKw(ctx), viewerWho(ctx), Promise.all([
+  const [s, cand, rec, who, [likes, events, likeN]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), loadRecKw(ctx), viewerWho(ctx), Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
-    ctx.db.prepare("SELECT id, SUM(n) AS n FROM (SELECT lesson_id AS id, COUNT(*) AS n FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id AS id, n FROM lesson_guest_likes) GROUP BY id").all<{ id: string; n: number }>().then((r) => r.results),
+    allLikes(ctx.db),
   ])]);
   const { courses, paths, tune } = cand;
   // 三種身分各看到什麼（杜杜龍 2026-12-22，core/reel-rec.ts）：這種身分沒有任何設定＝照原本的四大專區輪流。
   const mix = await recMix(ctx, s, cand, rec.doc, who, rec.kw);
   const lessons = mix ? mix.lessons : cand.lessons;
-  const feats = featsOf(lessons, courses, new Map(allLikes.map((x) => [x.id, x.n])));
+  const feats = featsOf(lessons, courses, likeN);
   const ss = asSpace(s);
   const signals = signalsFrom(ss, {
     likes: likes.map((x) => ({ id: x.id, at: ts(x.at) })),
@@ -492,18 +490,6 @@ export async function countReelViews(db: D1Database, ids: string[]): Promise<num
   // 課程封面的點閱照舊一起加；另外記在這一支教材自己（短影音顯示的「觀看」，杜杜龍 2026-12-22）。
   for (const r of results) await Promise.all([bumpView(db, "course", r.c), bumpView(db, "lesson", r.id)]);
   return results.length;
-}
-
-/** 一堂的讚數＝會員的讚＋訪客的讚。 */
-export async function reelLikeCount(db: D1Database, id: string): Promise<number> {
-  const r = await db.prepare("SELECT (SELECT COUNT(*) FROM lesson_likes WHERE lesson_id = ?1) + COALESCE((SELECT n FROM lesson_guest_likes WHERE lesson_id = ?1), 0) AS n").bind(id).first<{ n: number }>();
-  return r?.n ?? 0;
-}
-
-/** 按讚之前確認看得到這一堂。 */
-export async function requireReel(ctx: Ctx, id: string): Promise<void> {
-  const { lessons } = await candidates(ctx, true);
-  if (!lessons.some((l) => l.id === id)) fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
 }
 
 /** 為你推薦（四張）：隨機推薦系列、課程、會員公開的我的最愛清單。 */

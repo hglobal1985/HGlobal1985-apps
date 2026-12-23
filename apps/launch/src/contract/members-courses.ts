@@ -293,6 +293,9 @@ export type Lesson = {
   id: string;
   /** 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款合成同一行）：在上台者名單（第 1 位＋其他上台者）裡的位置 [i, j]。 */
   couples?: [number, number][];
+  /** 讚（杜杜龍 2026-12-23）：以這一筆教材計算，和短影音同一個數字（同一支影片放在好幾個地方也共用）；0 就沒有這一欄。liked＝我（會員）按過。 */
+  likes?: number;
+  liked?: boolean;
   position: number;
   /** 分享網址的永久編號（課程網址?數字；排序改變不會變，刪除後號碼不再使用；杜杜龍 2026-12-11）。 */
   shareNo?: number;
