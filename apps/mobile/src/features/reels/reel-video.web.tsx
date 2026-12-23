@@ -427,7 +427,9 @@ function MuxClip({ src, start, end, clipped, muted, active, onProgress, onPlayin
     v.addEventListener("waiting", waiting);
     // 一律先用 hls.js，只有不支援的瀏覽器（iPhone Safari）才交給瀏覽器自己播（和課程播放器同一個順序）。
     // 以前先問瀏覽器：新版安卓 Chrome 也說「能播」，結果自己播 Mux 剪好的一段會卡住不動（杜杜龍 2026-12-22 回報）。
-    void import("hls.js").then(({ default: Hls }) => {
+    // 一般影片檔（不是串流；目前只有影片來源測試的 Google 雲端硬碟）直接交給瀏覽器播。
+    if (!src.includes(".m3u8")) v.src = src;
+    else void import("hls.js").then(({ default: Hls }) => {
         if (gone) return;
         if (!Hls.isSupported()) return void (v.src = src);
         const h = new Hls({

@@ -44,6 +44,8 @@ export type ReelItem = {
   /** 這一次截取的片段（秒）：從 clipStart 播到 clipEnd，播完從頭重播。 */
   clipStart: number;
   clipEnd: number;
+  /** 只有「影片來源測試」的短影音試播會帶（杜杜龍 2026-12-23）：muxUrl 是整支影片（不是剪好的一段）；captions＝字幕要去哪裡讀，null＝沒有字幕。 */
+  lab?: { captions: string | null };
   /** 讚數＝會員的讚＋訪客的讚。 */
   likes: number;
   liked: boolean;

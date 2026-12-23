@@ -23,7 +23,7 @@ test("功能總表：每個功能都有頁面檔與標題列設定，路徑不�
 });
 
 test("功能總表：管理功能頁（admin/…）都要登記，只有明細與挑選頁例外", () => {
-  const skip = new Set(["admin/orders/[id]", "admin/synonyms", "admin/mux-picker"]);
+  const skip = new Set(["admin/orders/[id]", "admin/synonyms", "admin/mux-picker", "admin/source-lab-reel"]); // source-lab-reel＝「影片來源測試」裡的短影音試播子頁
   const routes = [...layout.matchAll(/name="(admin\/[^"]+)"/g)].map((m) => m[1]!);
   for (const r of routes) if (!skip.has(r)) assert.ok(findSettingsRoute(r), `${r} 沒有加進功能總表（features/settings/menu.ts）`);
 });
