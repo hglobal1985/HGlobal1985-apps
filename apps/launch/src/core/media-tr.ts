@@ -49,6 +49,8 @@ import {
   ytKeepKey,
 } from "./locker-transcribe.ts";
 import { lockerYoutubeId } from "../contract/locker.ts";
+import { gjSql, mediaKind } from "../contract/ganjing.ts";
+import { gjCues } from "./ganjing.ts";
 import { loadConfig } from "../ui-config.ts";
 
 const KEY = "media_tr_settings";
@@ -138,7 +140,7 @@ function scopeSql(s: MediaTrScope): { where: string; binds: string[] } {
   return { where: "(l.media_type || ':' || l.media_ref) = ?", binds: [id] };
 }
 const LESSON_FROM =
-  "FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type IN ('audio', 'mux', 'youtube') AND COALESCE(l.media_ref, '') <> ''";
+  `FROM lessons l JOIN courses c ON c.id = l.course_id WHERE l.media_type IN ('audio', 'mux', 'youtube') AND COALESCE(l.media_ref, '') <> '' AND NOT ${gjSql("l.")}`; // 乾淨世界的影片不轉逐字稿，字幕用它自己的（gjCues）
 
 /**
  * 把對象底下的聲音來源排進佇列。已完成的不動（redo＝true 才清掉重做）；失敗、停止、暫停的重新排隊；正在做的不動。
@@ -1315,6 +1317,17 @@ export async function lessonCaptions(
     return base;
   const from = Math.max(0, l.start_seconds ?? 0);
   const to = l.end_seconds && l.end_seconds > 0 ? l.end_seconds : 0;
+  // 乾淨世界的影片：用它自己的字幕檔（core/ganjing.ts 已轉成繁體）。
+  if (mediaKind(l.media_type, l.media_ref) === "ganjing") {
+    const [cues, tidy] = await Promise.all([
+      gjCues(db, l.media_ref),
+      glossaryFixer(db),
+    ]);
+    base.cues = cues
+      .filter((c) => c.e >= from && (to <= 0 || c.s <= to))
+      .map((c) => ({ ...c, t: tidy(c.t) }));
+    return base;
+  }
   const a = Math.floor(from / PART_SEC);
   const b = to > 0 ? Math.ceil(to / PART_SEC) - 1 : 1e9;
   const { results } = await db

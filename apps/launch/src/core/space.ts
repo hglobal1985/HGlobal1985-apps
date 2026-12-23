@@ -10,6 +10,8 @@
  *   同一位上傳者連續不超過 K 則、最近看過的排到最後。所有權重存在 space_settings（後台「Line雲端頻道演算法」）。
  */
 import { FM_OWNER } from "../contract/files.ts";
+import { gjIdOf, gjThumbUrl } from "../contract/ganjing.ts";
+import { loadGj, type GjVideo } from "./ganjing.ts";
 import { cleanSpaceSettings, DEFAULT_SPACE_SETTINGS, lockerYoutubeId, youtubeThumbUrl, type SpaceCard, type SpaceFeed, type SpaceSettings } from "../contract.ts";
 import { lookupJoinDate } from "../central-lookups.ts";
 import { fail, type Ctx } from "./base.ts";
@@ -194,14 +196,16 @@ export async function requireSpaceItem(ctx: Ctx, id: string): Promise<Cand> {
   return rows[0] ?? fail(404, "not_found", "找不到這則內容，可能已經刪除或沒有權限");
 }
 
-/** 類型分組（演算法的 k: 特徵與類型多樣性用）：YouTube 連結算影片；簡報、文件、PDF 都算 file。 */
-export const spaceKind = (r: ItemRow): string => (r.kind === "link" && lockerYoutubeId(r) ? "video" : r.kind);
+/** 類型分組（演算法的 k: 特徵與類型多樣性用）：YouTube、乾淨世界連結算影片；簡報、文件、PDF 都算 file。 */
+export const spaceKind = (r: ItemRow): string => (r.kind === "link" && (lockerYoutubeId(r) || gjIdOf(r.url)) ? "video" : r.kind);
 
 /** 縮圖和單一檔案頁的預覽同一個來源：自己的縮圖（影片截圖、簡報第一頁封面、連結 og 圖）＞照片本身＞YouTube 縮圖＞連結附的縮圖。 */
 export function spaceThumb(r: ItemRow, it: { thumbUrl: string | null; url: string }): string | null {
   if (it.thumbUrl) return it.thumbUrl;
   const yt = r.kind === "link" ? lockerYoutubeId(r) : null;
   if (yt) return youtubeThumbUrl(yt);
+  const gj = r.kind === "link" ? gjIdOf(r.url) : null;
+  if (gj) return gjThumbUrl(gj);
   if (r.kind === "image" && it.url) return it.url;
   return null;
 }
@@ -257,6 +261,7 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
   const prof = new Map(profiles.map((p) => [p.sub, p]));
   const cmtN = new Map(cmts.map((x) => [x.item_id, x.n]));
   const joinOf = new Map(joins);
+  const gjs = await loadGj(ctx.db, pageRows.flatMap((r) => (r.kind === "link" ? gjIdOf(r.url) ?? [] : [])), Infinity).catch(() => new Map<string, GjVideo>());
   const items: SpaceCard[] = await Promise.all(
     pageRows.map(async (r) => {
       const it = await toItem(ctx.env, r);
@@ -266,7 +271,7 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
         kind: r.kind,
         title: r.name,
         thumbUrl: spaceThumb(r, it),
-        videoUrl: r.kind === "video" && it.url ? it.url : null,
+        videoUrl: r.kind === "video" && it.url ? it.url : r.kind === "link" ? gjs.get(gjIdOf(r.url) ?? "")?.hls ?? null : null, // 乾淨世界：串流網址（SpaceVideo 會播）
         youtubeId: r.kind === "link" ? lockerYoutubeId(r) : null,
         durationSec: r.duration_sec || 0,
         width: r.width || 0,

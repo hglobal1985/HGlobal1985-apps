@@ -1,11 +1,11 @@
 import type { OutsideVideo } from "../contract/outside-video.ts";
-import type { CaptionCue } from "../contract/transcribe.ts";
+import { gjIdOf, isGjUrl } from "../contract/ganjing.ts";
+import { expandGj, readGjPage } from "./ganjing.ts";
 import { fetchYoutubeMeta } from "../youtube.ts";
 
 /**
  * 站外影片來源：乾淨世界（ganjingworld.com；杜杜龍 2026-12-23）。Odysee 已移除（杜杜龍 2026-12-23「Odysee 移除」），不要再加回來。
- * 先只給「影片來源測試」頁用（routes/source-lab.ts），杜杜龍試過決定全面使用後，才接到新增教材、匯入等功能。
- * - 乾淨世界：讀官方嵌入頁（/embed/編號）裡的影片資料，串流允許別的網站播放，聲音另有一條，所以全站播放器可以完整使用。
+ * 這個檔案只給「影片來源測試」頁用（routes/source-lab.ts）。乾淨世界已全面使用（杜杜龍 2026-12-23），正式的程式在 core/ganjing.ts。
  * - YouTube：只給測試頁拿來比對（杜杜龍 2026-12-23「增加 youtube 樣本 選項，方便我比對」）。
  * - Google 雲端硬碟（杜杜龍 2026-12-23「增加 google雲端硬碟 影片的選項，方便我比對」）：用官方 Drive API 讀「知道連結的人可檢視」的影片，
  *   瀏覽器不能直接讀 Google 的檔案（Google 擋跨網站），所以由伺服器分段轉送（`GET /source-lab/drive/編號`，網址有簽名、一天後失效）。
@@ -13,8 +13,6 @@ import { fetchYoutubeMeta } from "../youtube.ts";
  */
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 export type OutsideRef = { source: "ganjing"; id: string } | { source: "youtube"; id: string } | { source: "drive"; id: string };
-
-const GJ_ID = /^1[0-9A-Za-z]{19,39}$/;
 
 /** 看得懂的網址才回傳；其他（別的網站、頻道頁、首頁）回 null。 */
 export function outsideRef(input: string): OutsideRef | null {
@@ -30,10 +28,8 @@ export function outsideRef(input: string): OutsideRef | null {
   } catch {
     return null;
   }
-  if (/(^|\.)(ganjingworld|ganjing)\.com$/i.test(u.hostname)) {
-    // /video/編號、/zh-TW/video/編號、/shorts/編號、/live/編號、/embed/編號（後面可能再接標題）
-    const at = parts.findIndex((p) => /^(video|shorts|live|embed)$/.test(p));
-    const id = at >= 0 ? parts.slice(at + 1).find((p) => GJ_ID.test(p)) : undefined;
+  if (isGjUrl(input)) {
+    const id = gjIdOf(input);
     return id ? { source: "ganjing", id } : null;
   }
   if (/^((www|m)\.)?youtube\.com$|^youtu\.be$/i.test(u.hostname)) {
@@ -47,89 +43,8 @@ export function outsideRef(input: string): OutsideRef | null {
   return null;
 }
 
-/**
- * 乾淨世界「分享 › 複製連結」給的是短網址（/s/代碼，杜杜龍 2026-12-23 貼了顯示「請貼單一影片的網址」）：問乾淨世界它轉到哪一支影片。
- * 只讀轉址的目的地、不跟著跳；轉到的不是單一影片（例如頻道、播放清單）一樣回 null。
- */
-export async function findOutsideRef(input: string, f: Fetch = (i, o) => fetch(i, o)): Promise<OutsideRef | null> {
-  const direct = outsideRef(input);
-  if (direct) return direct;
-  const code = /^(?:https?:\/\/)?(?:www\.)?ganjing(?:world)?\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?s\/([0-9a-z_-]{4,32})\/?(?:[?#]|$)/i.exec(input.trim())?.[1];
-  if (!code) return null;
-  const res = await f(`https://www.ganjingworld.com/s/${code}`, { redirect: "manual", headers: { "user-agent": "Mozilla/5.0 (compatible; video-embed)" }, signal: AbortSignal.timeout(8000) });
-  if (res.status >= 500) throw new Error("ganjing");
-  const to = res.headers.get("location");
-  return to ? outsideRef(new URL(to, "https://www.ganjingworld.com").toString()) : null;
-}
-
-const num = (s: string | undefined): number | null => (s && Number(s) > 0 ? Number(s) : null);
-const httpsOnly = (s: string | undefined | null): string | null => (s && /^https:\/\//.test(s) ? s : null);
-
-/** 乾淨世界嵌入頁 → 影片資料。頁面把資料拆成好幾段字串放在程式碼裡，先接回來再找這支影片的欄位。 */
-/** 乾淨世界的字幕檔都放在它自己的檔案主機；其他網址一律不讀。 */
-export const GJ_VTT = /^https:\/\/[a-z0-9-]+\.cloudokyo\.cloud\/[^\s"?#]+\.vtt$/;
-/**
- * 挑字幕（杜杜龍 2026-12-23「乾淨世界的自動字幕能否套用行動大學的字幕格式」）：正體中文 → 簡體中文（之後轉繁體）→ 影片原本的語言；同一種語言先用人工上傳的，再用自動產生的。
- */
-export function pickCaptions(meta: string, main: string | undefined): { label: string; url: string } | null {
-  const rank = (lang: string, auto: boolean) => (/^zh-(TW|HK|Hant)/i.test(lang) ? 0 : /^zh/i.test(lang) ? 2 : 9) + (auto ? 1 : 0);
-  const best = [...meta.matchAll(/"([a-z]{2}(?:-[A-Za-z]{2,4})?)(_auto)?":\{"id":\d+,"name":"([^"]*)"[^{}]*?"caption_url":"([^"\s]+)"/g)]
-    .filter((m) => GJ_VTT.test(m[4]!))
-    .map((m) => ({ label: m[3]!.trim() || m[1]!, url: m[4]!, r: rank(m[1]!, !!m[2]) }))
-    .sort((a, b) => a.r - b.r)[0];
-  if (best && best.r < 9) return { label: best.label, url: best.url };
-  return main && GJ_VTT.test(main) ? { label: "影片原本的語言", url: main } : null;
-}
-/** 字幕檔（WebVTT）→ 行動大學播放器的一句一句字幕；斷句照對方檔案的時間，不重切。上一句還沒結束下一句就開始時，提早收掉上一句。 */
-export function parseVtt(vtt: string): CaptionCue[] {
-  const sec = (h: string | undefined, m: string, s: string) => Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s);
-  const cues: CaptionCue[] = [];
-  for (const block of vtt.replace(/\r/g, "").split(/\n{2,}/)) {
-    const m = /(?:(\d+):)?(\d{1,2}):(\d{1,2}\.\d+)\s*-->\s*(?:(\d+):)?(\d{1,2}):(\d{1,2}\.\d+)[^\n]*\n([\s\S]+)/.exec(block);
-    if (!m) continue;
-    const t = m[7]!.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-    const s = sec(m[1], m[2]!, m[3]!);
-    const e = sec(m[4], m[5]!, m[6]!);
-    if (t && e > s) cues.push({ s, e, t });
-  }
-  cues.sort((a, b) => a.s - b.s);
-  return cues.map((c, i) => ({ ...c, e: Math.min(c.e, Math.max(cues[i + 1]?.s ?? c.e, c.s + 0.3)) }));
-}
-
-export function parseGanjing(html: string, id: string): OutsideVideo | null {
-  let t = "";
-  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) {
-    try {
-      t += JSON.parse(m[1]!) as string;
-    } catch {
-      /* 這一段格式不對就略過 */
-    }
-  }
-  const at = t.indexOf(`"id":"${id}"`);
-  if (at < 0) return null;
-  const after = t.slice(at, at + 20_000);
-  const before = t.slice(Math.max(0, at - 6000), at);
-  const text = (k: string) => {
-    for (const m of after.matchAll(new RegExp(`"${k}":("(?:[^"\\\\]|\\\\.)+")`, "g"))) return JSON.parse(m[1]!) as string;
-    return undefined;
-  };
-  const size = [...before.matchAll(/"extra":\{([^{}]*)\}/g)].at(-1)?.[1] ?? "";
-  const stream = /^https:\/\/[a-z0-9-]+\.cloudokyo\.cloud\/[^\s"]+\.m3u8$/.exec(text("video_url") ?? "")?.[0] ?? null;
-  const locked = /"no_access_right":true/.test(after) || !![...before.matchAll(/"encrypt_method":"([^"]*)"/g)].at(-1)?.[1];
-  return {
-    source: "ganjing",
-    id,
-    title: (text("title") ?? "").trim().slice(0, 200) || "乾淨世界影片",
-    seconds: num(/"duration":([\d.]+)/.exec(after)?.[1]),
-    width: num(/"width":(\d+)/.exec(size)?.[1]),
-    height: num(/"height":(\d+)/.exec(size)?.[1]),
-    poster: httpsOnly(text("poster_url")),
-    hls: locked ? null : stream,
-    captions: locked ? null : pickCaptions(after, [...before.matchAll(/"caption_url":"([^"]*)"/g)].at(-1)?.[1]),
-    embed: `https://www.ganjingworld.com/embed/${id}`,
-    note: locked ? "這支影片在乾淨世界設了觀看限制，只能用官方播放器。" : stream ? null : "乾淨世界還沒有提供這支影片的串流（可能剛上傳還在處理，或正在直播），先用官方播放器。",
-  };
-}
+/** 同上，多認得乾淨世界的短網址（「分享 › 複製連結」給的 /s/代碼）；轉到的不是單一影片（頻道、播放清單）一樣回 null。 */
+export const findOutsideRef = async (input: string, f?: Fetch): Promise<OutsideRef | null> => outsideRef(input) ?? (isGjUrl(input) ? outsideRef(await expandGj(input, f)) : null);
 
 const DRIVE_ID = /^[\w-]{20,80}$/;
 /** 向官方 Drive API 要影片內容（可只要其中一段）。金鑰放標頭，不寫進網址。 */
@@ -176,8 +91,5 @@ async function youtube(id: string, key: string | undefined, f: Fetch): Promise<O
 export async function readOutsideVideo(ref: OutsideRef, f: Fetch = (i, o) => fetch(i, o), keys: { youtube?: string; drive?: string } = {}): Promise<OutsideVideo | null> {
   if (ref.source === "youtube") return youtube(ref.id, keys.youtube, f);
   if (ref.source === "drive") return drive(ref.id, keys.drive, f);
-  const res = await f(`https://www.ganjingworld.com/embed/${ref.id}`, { headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; video-embed)" }, signal: AbortSignal.timeout(12_000) });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("ganjing");
-  return parseGanjing(await res.text(), ref.id);
+  return readGjPage(ref.id, f);
 }

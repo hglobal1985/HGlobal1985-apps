@@ -527,7 +527,7 @@ export function SectionList({ course, onOpen }: { course: CourseDetail; onOpen: 
       <ListRow icon="options-outline" title="進階設定" subtitle={`主辦：${course.hostUnit || "未設定"}${course.guidanceUnit === HQ_UNIT ? `・指導：${HQ_UNIT}` : ""}${course.admin?.editedAt ? `・最後修改 ${course.admin.editedByName}` : ""}`} onPress={() => onOpen("advanced")} />
       <ListRow icon="eye-outline" title="上架與刪除" subtitle={statusText} onPress={() => onOpen("status")} />
       {/* 報名名單／訂閱名單改成上方工具列按鈕（杜杜龍 2026-12-13），設定清單不再重複一列。 */}
-      <ListRow icon="logo-youtube" title="YouTube 播放清單" subtitle="匯入播放清單、同步新影片" onPress={() => onOpen("youtube")} />
+      <ListRow icon="albums-outline" title="影片播放清單" subtitle="匯入 YouTube、乾淨世界的播放清單，同步新影片" onPress={() => onOpen("youtube")} />
     </Card>
   );
 }

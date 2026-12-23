@@ -8,6 +8,7 @@
  */
 import type { D1Database, Env } from "../d1.ts";
 import { muxThumbnail } from "../mux.ts";
+import { mediaKind } from "../contract/ganjing.ts";
 
 /** LINE 等圖的耐心：2026-12-22 實測等 12 秒它就放棄、改用 App 圖示，所以最多等 9 秒，來不及就先給教材封面。 */
 const WAIT_MS = 9_000;
@@ -86,7 +87,7 @@ export async function ensureReelFrame(env: Env, id: string, start: number, sec: 
   const db = env.DB;
   const bucket = env.MEDIA;
   const l = bucket ? await lessonOf(db, id, start) : null;
-  if (!l || !bucket) return null;
+  if (!l || !bucket || mediaKind(l.media, l.ref) === "ganjing") return null; // 乾淨世界的影片用它自己的封面圖
   const src = `${l.media}:${l.ref}`;
   const old = await rowOf(db, id, start);
   const now = Date.now();

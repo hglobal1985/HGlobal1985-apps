@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { afterSheetClose } from "@/lib/sheet-back";
 import { Pressable, TextInput, View } from "react-native";
-import { api, classifyLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
+import { api, classifyLink, gjWatchUrl, isVideoLink, parseHttpsUrl, type CourseDetail, type Lesson } from "@/api/client";
 import { TYPE_INFO } from "@/features/link-types";
 import { fromHms, toHms, type Hms } from "@/features/uploads/hms";
 import { commitMediaDraft, MediaUploadModule, TimeRangeFields, mediaDraftBody, mediaDraftDirty, mediaDraftError, mediaDraftOf, type MediaDraft } from "@/features/uploads";
@@ -17,6 +17,7 @@ import { AppText, Button, Check, FormBlock, Icon, LoadingView } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { FileUploadModule } from "@/features/uploads/file-upload-module";
+import { useGanjing } from "@/features/uploads/ganjing";
 import { BrandIcon } from "@/ui/brand-icon";
 import { PasteButton } from "@/ui/paste-button";
 import { FilePickerSheet } from "@/features/files/file-picker";
@@ -108,12 +109,12 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const [ytOpen, setYtOpen] = useState(false);
   const [driveSync, setDriveSync] = useState(false); // 貼的是雲端資料夾：勾選＝一列列匯入並自動同步（杜杜龍 2026-11-26）
   const [driveFmt, setDriveFmt] = useState("{標題}");
-  // 清單卡的影片教材存的是影片來源（不是外部連結）：編輯時把它還原成 YouTube 網址顯示。
-  const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : "");
+  // 清單卡的影片教材存的是影片來源（不是外部連結）：編輯時把它還原成 YouTube（乾淨世界）網址顯示。
+  const baseLink = lesson?.linkUrl ?? (lesson?.media?.type === "youtube" && lesson.media.ref ? `https://www.youtube.com/watch?v=${lesson.media.ref}` : lesson?.media?.type === "ganjing" && lesson.media.ref ? gjWatchUrl(lesson.media.ref) : "");
   const [url, setUrl] = useState(baseLink);
   const [library, setLibrary] = useState(false); // 從檔案總管挑選（杜杜龍 2026-12-19）
   // 使用行動大學播放器（杜杜龍 2026-11-24，預設勾選）：新增一律先勾；編輯時，存成影片來源的＝勾、存成外部連結的＝不勾。
-  const baseApp = lesson ? lesson.media?.type === "youtube" || !lesson.linkUrl : true;
+  const baseApp = lesson ? lesson.media?.type === "youtube" || lesson.media?.type === "ganjing" || !lesson.linkUrl : true;
   const [appPlayer, setAppPlayer] = useState(baseApp);
   // 教材基本資料（主題／總結、分享者、標題、獎銜、職稱、活動日期＋同課程）：全站共用模組 lesson-info.tsx（杜杜龍 2026-12-04）。
   const [info, setInfoState] = useState<LessonInfo>(() => lessonInfoOf(course, lesson));
@@ -153,7 +154,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
     infoRef.current = next;
     setInfoState(next);
   };
-  // 影片時間軸區間（只有 YouTube 影片；杜杜龍 2026-11-17）。
+  // 影片時間軸區間（只有 YouTube、乾淨世界影片；杜杜龍 2026-11-17）。
   const [trim, setTrim] = useState<{ start: Hms; end: Hms }>({ start: toHms(lesson?.start ?? null), end: toHms(lesson?.end ?? null) });
   const [toEnd, setToEnd] = useState(false);
   const secOf = (h: Hms) => (fromHms(h) === "invalid" ? null : (fromHms(h) as number | null));
@@ -165,11 +166,13 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const driveMode = driveFolder && driveSync;
   const fileType = parsed ? classifyLink(parsed) : null;
   const ytId = fileType === "youtube" ? ytIdOfUrl(parsed) : null;
+  const gj = useGanjing(fileType === "ganjing" ? parsed!.toString() : null); // 乾淨世界（杜杜龍 2026-12-23）：貼上網址自動判斷，和 YouTube 同一個欄位
+  const inApp = !!ytId || !!gj.video?.hls; // 可以用行動大學播放器播的影片
   const showOpenNew = true; // 「顯示在 列表／附件」二選一：YouTube 也可以選（杜杜龍 2026-12-19）
-  // 新增連結：沒自己選過時，YouTube／Vimeo 預設放列表，其他連結預設放附件。
+  // 新增連結：沒自己選過時，YouTube／Vimeo／乾淨世界預設放列表，其他連結預設放附件。
   useEffect(() => {
     if (lesson || openTouched.current || !fileType) return;
-    const want = fileType !== "youtube" && fileType !== "vimeo";
+    const want = !isVideoLink(fileType);
     if (infoRef.current.openNew !== want) {
       infoRef.current = { ...infoRef.current, openNew: want };
       setInfoState(infoRef.current);
@@ -217,7 +220,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   const toggleFull = (on: boolean) => {
     if (!on) return setInfo({ ...infoRef.current, isFull: false, fullMark: false });
     const src = peersOf(course, undefined, afterBlock)
-      .map((l) => (l.media?.type === "youtube" && l.media.ref ? `https://www.youtube.com/watch?v=${l.media.ref}` : l.linkType === "youtube" ? (l.linkUrl ?? "") : ""))
+      .map((l) => (l.media?.type === "youtube" && l.media.ref ? `https://www.youtube.com/watch?v=${l.media.ref}` : l.media?.type === "ganjing" && l.media.ref ? gjWatchUrl(l.media.ref) : l.linkType === "youtube" || l.linkType === "ganjing" ? (l.linkUrl ?? "") : ""))
       .find((u) => !!u);
     if (!src) return flashText("這個區塊還沒有影片教材可以帶入來源，請先新增一個影片教材");
     setUrl(src);
@@ -228,10 +231,10 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
   };
   const copyLink = async () => {
     if (!parsed) return;
-    const link = ytId ? `https://www.youtube.com/watch?v=${ytId}` : parsed.toString();
+    const link = ytId ? `https://www.youtube.com/watch?v=${ytId}` : (gj.video?.url ?? parsed.toString());
     try {
       await Clipboard.setStringAsync(link);
-      flashText(ytId ? "已複製影片連結" : "已複製連結");
+      flashText(ytId || gj.video ? "已複製影片連結" : "已複製連結");
     } catch {
       flashText("無法複製，請長按輸入框手動複製");
     }
@@ -330,7 +333,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       const extra = lessonInfoBody(info, course, lesson, ["title", "eventDate"], showOpenNew);
       if (lessonId && Object.keys(extra).length) await api("PATCH", `/admin/lessons/${lessonId}`, extra);
       // 影片時間軸區間：連結換成別支影片時伺服器會清空區間，所以一律在儲存連結之後再寫入。
-      if (ytId && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
+      if (inApp && appPlayer && lessonId && (secOf(trim.start) !== null || secOf(trim.end) !== null || lesson?.start != null || lesson?.end != null)) await api("PATCH", `/admin/lessons/${lessonId}`, { startSeconds: secOf(trim.start), endSeconds: secOf(trim.end) });
       // 附件（杜杜龍 2026-12-10）：新增、改名、刪除都在這裡一起送出。
       if (lessonId) await commitExtras(lessonId, extras, lesson);
       invalidate();
@@ -363,10 +366,10 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         />
       )}
       {!lesson ? (
-        <FormBlock collapsible title="YouTube 播放清單" hint="貼播放清單網址，一次匯入所有影片當教材；之後可再同步新影片，也會出現在「設定 › 同步 YouTube 清單」。">
-          <Pressable accessibilityRole="button" accessibilityLabel="匯入 YouTube 播放清單" onPress={() => setYtOpen(true)} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
-            <Icon name="logo-youtube" size={22} color={c.accentText} />
-            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>匯入 YouTube 播放清單</AppText>
+        <FormBlock collapsible title="影片播放清單" hint="貼 YouTube 或乾淨世界的播放清單網址，系統自動判斷來源，一次匯入所有影片當教材；之後可再同步新影片，也會出現在「設定 › 同步影片清單」。">
+          <Pressable accessibilityRole="button" accessibilityLabel="匯入影片播放清單" onPress={() => setYtOpen(true)} style={({ pressed }) => [{ minHeight: minTouch, borderRadius: radius.md, borderWidth: 1.5, borderColor: c.accent, backgroundColor: pressed ? c.accentSoft : c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm }]}>
+            <Icon name="albums-outline" size={22} color={c.accentText} />
+            <AppText variant="callout" style={{ color: c.accentText, fontWeight: "800" }}>匯入影片播放清單</AppText>
           </Pressable>
         </FormBlock>
       ) : null}
@@ -405,7 +408,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         <Button variant="secondary" icon="folder-open-outline" label="從「檔案下載」挑選" onPress={() => setLibrary(true)} fullWidth />
         {library ? <FilePickerSheet onClose={() => setLibrary(false)} onPick={(f) => (setError(null), setUrl(f.url), pickedTitle(f.name))} /> : null}
         {parsed ? (
-          // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube 複製標準影片網址，其他連結照原樣複製。
+          // 複製連結（杜杜龍 2026-12-04：新增／編輯教材一律有）：YouTube、乾淨世界複製標準影片網址，其他連結照原樣複製。
           <View style={{ alignSelf: "flex-start" }}>
             <Button variant="secondary" label="複製連結" icon="copy-outline" onPress={() => void copyLink()} />
           </View>
@@ -425,16 +428,17 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
         </AppText>
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch }}>
           {fileType ? <BrandIcon type={fileType} fallback={typeInfo!.icon as never} size={36} /> : <Icon name="link-outline" size={36} color={c.textMuted} />}
-          <AppText variant="body">{typeInfo ? `${typeInfo.label}${fileType === "youtube" ? "（在 App 內播放）" : ""}` : "貼上連結後自動判斷"}</AppText>
+          <AppText variant="body">{typeInfo ? `${typeInfo.label}${fileType === "youtube" || gj.video?.hls ? "（在 App 內播放）" : gj.loading ? "（查詢中…）" : ""}` : "貼上連結後自動判斷"}</AppText>
         </View>
         <AppText variant="caption" tone="muted">
-          YouTube 影片會在 App 內播放；其他連結（簡報、PDF、雲端檔案…）點了開啟外部網頁。
+          貼 YouTube 或乾淨世界的影片網址，系統自動判斷來源，都在 App 內播放；其他連結（簡報、PDF、雲端檔案…）點了開啟外部網頁。
         </AppText>
+        {gj.note ? <AppText variant="caption" tone="danger">{gj.video ? `${gj.note}。存檔後點教材會開新網頁到乾淨世界。` : gj.note}</AppText> : null}
       </View>
-      {fileType === "youtube" ? <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} /> : null}
-      {ytId && appPlayer ? (
+      {fileType === "youtube" || gj.video?.hls ? <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} /> : null}
+      {inApp && appPlayer ? (
         <TimeRangeFields
-          draft={{ kind: "youtube", ref: ytId, start: trim.start, end: trim.end, audio: null, toEnd: toEnd }}
+          draft={{ kind: "youtube", ref: ytId ?? gj.video!.url, start: trim.start, end: trim.end, audio: null, toEnd: toEnd }}
           set={(patch) => {
             if (patch.start || patch.end) setTrim((x) => ({ start: patch.start ?? x.start, end: patch.end ?? x.end }));
             if ("toEnd" in patch) setToEnd(!!patch.toEnd);
@@ -447,7 +451,7 @@ function LinkMaterialSheet({ course, lesson, onClose, afterBlock }: { course: Co
       )}
       </FormBlock>
       {/* 影片教材一律可自訂封面（杜杜龍 2026-12-08 統一）：上傳圖片，或從影片截取畫面（YouTube 由伺服器擷取，手機、電腦都可以）。新增時要先建立。 */}
-      {!driveMode && ytId && lesson?.media?.type === "youtube" ? (
+      {!driveMode && ((ytId && lesson?.media?.type === "youtube") || (gj.on && lesson?.media?.type === "ganjing")) ? (
         <FormBlock collapsible title="封面">
           <LessonArt lesson={lesson} onChanged={invalidate} />
         </FormBlock>
@@ -496,7 +500,7 @@ function FullVersionSheet({ course, lesson, onClose }: { course: CourseDetail; l
           <LessonArt lesson={lesson} audio onChanged={invalidate} />
         </FormBlock>
       ) : null}
-      {(lesson.media?.type === "mux" || lesson.media?.type === "youtube") && !lesson.full ? (
+      {(lesson.media?.type === "mux" || lesson.media?.type === "youtube" || lesson.media?.type === "ganjing") && !lesson.full ? (
         <FormBlock collapsible title="封面">
           <LessonArt lesson={lesson} onChanged={invalidate} />
         </FormBlock>

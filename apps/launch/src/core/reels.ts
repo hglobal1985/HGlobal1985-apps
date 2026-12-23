@@ -16,6 +16,8 @@ import type { D1Database } from "../d1.ts";
 import { fail, type Ctx } from "./base.ts";
 import { muxClipUrl, muxThumbUrl } from "../mux.ts";
 import type { CaptionCue } from "../contract/transcribe.ts";
+import { gjThumbUrl, mediaKind } from "../contract/ganjing.ts";
+import { loadGj } from "./ganjing.ts";
 import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
@@ -72,6 +74,8 @@ export function hashOf(s: string): number {
 export const inReelZones = (c: Pick<Course, "zone" | "centerCourse">) => c.centerCourse || c.zone === "hglobal" || c.zone === "amway_material" || c.zone === "amway_brand";
 const zoneKey = (c: Course) => (c.centerCourse ? "centers" : c.zone);
 export const ytPoster = (id: string) => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+/** 影片自己的封面圖：YouTube、乾淨世界有；Mux 沒有公開網址回 null。 */
+export const sitePoster = (type: string, ref: string): string | null => (type === "youtube" ? ytPoster(ref) : mediaKind(type, ref) === "ganjing" ? gjThumbUrl(ref) : null);
 
 /** 演算法沿用Line雲端頻道的設定格式：類型多樣性在短影音不用（專區只有四種）。 */
 export const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind: 999, wKindMix: 0, wSave: 0 });
@@ -185,7 +189,7 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
   await Promise.all(
     firsts.map(async (f) => {
       if (firstThumb.has(f.c)) return;
-      const u = f.poster_key ? pubUrl(f.poster_key, f.v) : f.cover_key ? pubUrl(f.cover_key, f.v) : f.frame_key ? pubUrl(f.frame_key, 0) : f.t === "youtube" ? ytPoster(f.ref) : await muxThumbUrl(ctx.env, f.ref, (f.st ?? 0) + 20).catch(() => null);
+      const u = f.poster_key ? pubUrl(f.poster_key, f.v) : f.cover_key ? pubUrl(f.cover_key, f.v) : f.frame_key ? pubUrl(f.frame_key, 0) : sitePoster(f.t, f.ref) ?? await muxThumbUrl(ctx.env, f.ref, (f.st ?? 0) + 20).catch(() => null);
       if (u) firstThumb.set(f.c, u);
     }),
   );
@@ -198,7 +202,9 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
     return forceStart != null ? { start: forceStart, end: forceStart + s.clipSec } : clipOf(l, s.clipSec, r);
   });
   // Mux 試看網址：每支簽一次（只開放這一段），放進資料裡，畫面不必再多問一趟（滑到就能播）。
-  const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map((l, i) => (l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : Promise.resolve(null)))), ratiosP]);
+  // 乾淨世界的影片沒有「只給一段」的網址，直接給整支串流（whole），畫面自己跳到那一段。
+  const gjP = loadGj(ctx.db, rows.filter((l) => mediaKind(l.media_type, l.media_ref) === "ganjing").map((l) => l.media_ref), Infinity);
+  const [muxUrls, ratios] = await Promise.all([Promise.all(rows.map(async (l, i) => (mediaKind(l.media_type, l.media_ref) === "ganjing" ? (await gjP).get(l.media_ref)?.hls ?? null : l.media_type === "mux" ? muxClipUrl(ctx.env, l.media_ref, clips[i]!.start, clips[i]!.end).catch(() => null) : null))), ratiosP]);
   return rows.map((l, i): ReelItem => {
     const c = courses.get(l.course_id)!;
     const series = serOf(c);
@@ -216,13 +222,14 @@ async function buildItems(ctx: Ctx, s: ReelsSettings, rows: LessonRow[], courses
       avatarUrl: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl || (c.brand ? null : firstThumb.get(c.id) ?? null),
       ratio: ratios.get(l.media_ref) ?? null,
       avatarBrand: c.coverUrl || c.seriesCoverUrl || c.edmUrl || c.seriesEdmUrl ? null : c.brand ?? null,
-      posterUrl: own || (l.media_type === "youtube" ? ytPoster(l.media_ref) : null) || c.edmUrl || c.coverUrl || null,
+      posterUrl: own || sitePoster(l.media_type, l.media_ref) || c.edmUrl || c.coverUrl || null,
       description: (c.subtitle ? `${c.subtitle}\n` : "") + (descOf.get(c.id) ?? ""),
       date: dateOf(l, c),
       media: l.media_type,
       playable,
       youtubeId: l.media_type === "youtube" ? l.media_ref : null,
       muxUrl,
+      ...(mediaKind(l.media_type, l.media_ref) === "ganjing" ? { whole: true } : {}),
       clipStart: clip.start,
       clipEnd: clip.end,
       likes: likes.get(l.id)?.n ?? 0,

@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Linking, Platform, Pressable, View, useWindowDimensions } from "react-native";
-import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, isLockerAudio, lockerYoutubeId, resolveUrl, itemTypeOf, FILE_TYPE_LABEL as FILE_TYPE_NAME, type FileFacts, type LockerItem, type LockerItemPage } from "@/api/client";
+import { LOCKER_KIND_LABEL, LOCKER_NAME, api, lockerShareMedia, gjIdOf, isLockerAudio, lockerYoutubeId, resolveUrl, itemTypeOf, FILE_TYPE_LABEL as FILE_TYPE_NAME, type FileFacts, type LockerItem, type LockerItemPage } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { EdmLightbox } from "@/features/courses/edm-viewer";
 import { OfficeViewer, isOfficeItem } from "./office-view";
@@ -98,6 +98,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const { config } = useUiConfig();
   const it = data.item;
   const ytId = lockerYoutubeId(it);
+  const gjId = it.kind === "link" ? gjIdOf(it.url) : null; // 乾淨世界的影片（杜杜龍 2026-12-23）
   const audio = isLockerAudio(it);
   const media = it.kind === "video" || audio;
   const duration = useMediaDuration(resolveUrl(it.url), it.durationSec, media);
@@ -124,8 +125,8 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   // 四個分頁永遠都在；這個檔案用不到的分頁變灰，點了說明原因（杜杜龍 2026-12-11：不能用的保持顯示、灰色）。
   const tabs: { key: Tab; label: string; off?: string }[] = [
     { key: "comments", label: "留言", off: data.viaShare ? "用分享連結打開的頁面不開放留言" : undefined },
-    { key: "summary", label: "摘要", off: data.transcriptSummary || data.sourceSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
-    { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
+    { key: "summary", label: "摘要", off: data.transcriptSummary || data.sourceSummary ? undefined : media || ytId ? "逐字稿完成後才會有 AI 摘要" : gjId ? "乾淨世界的影片沒有 AI 摘要" : "只有影片、聲音檔才有 AI 摘要" },
+    { key: "transcript", label: "逐字稿", off: trText || data.docText || (!!data.isUploader && (media || !!ytId)) ? undefined : media || ytId ? "這個檔案還沒有逐字稿" : gjId ? "乾淨世界的影片用它自己的字幕，沒有逐字稿" : "只有影片、聲音檔、簡報、文件、PDF 才有逐字稿" },
     { key: "info", label: "資訊" },
   ];
   const trCan = !!data.isUploader && (media || !!ytId);
@@ -151,14 +152,14 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   const more = (has: string[] = []) => factRows(it, facts.data, { audio, slide, sec: media ? duration : 0, size: sizeText, has }) as [string, string][];
   const fmt = it.kind === "link" ? "" : formatName(it);
   const withFmt = (t: string) => (fmt ? `${t}（${fmt}）` : t);
-  const len: [string, string][] = (media || ytId) && minSecText(media ? duration : it.durationSec) ? [["長度", minSecText(media ? duration : it.durationSec)]] : [];
+  const len: [string, string][] = (media || ytId || gjId) && minSecText(media ? duration : it.durationSec) ? [["長度", minSecText(media ? duration : it.durationSec)]] : [];
   const origin = originRows(facts.data?.origin);
   const fromSph = new Set(origin.map(([k]) => k));
   const libRows = lib ? libraryInfoRows(data, lib, openLib) : [];
   const info: [string, string, (() => void)?][] = lib ? libRows.flatMap((r) => (r[0] === "類型" ? [[r[0], withFmt(r[1]), r[2]] as [string, string, (() => void)?], ...len, ...(it.kind === "link" ? more(libRows.map((x) => x[0])) : [])] : r[0] === "大小" ? [["大小", sizeDetail(it.bytes, sizeText) || r[1]] as [string, string], ...more(libRows.map((x) => x[0]))] : [r])) : [
     ...(canEdit ? ([["權限", LEVEL_TITLE(it.level), () => setSheet("level")]] as [string, string, () => void][]) : []),
-    ["類型", ytId ? "YouTube 影片" : withFmt(audio ? "聲音檔" : isTextItem(it) ? "純文字" : it.kind === "file" ? FILE_TYPE_NAME[itemTypeOf(it)] ?? LOCKER_KIND_LABEL.file : LOCKER_KIND_LABEL[it.kind])],
-    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeDetail(it.bytes, sizeText)]] as [string, string][])),
+    ["類型", ytId ? "YouTube 影片" : gjId ? "乾淨世界影片" : withFmt(audio ? "聲音檔" : isTextItem(it) ? "純文字" : it.kind === "file" ? FILE_TYPE_NAME[itemTypeOf(it)] ?? LOCKER_KIND_LABEL.file : LOCKER_KIND_LABEL[it.kind])],
+    ...(it.kind === "link" ? ([["來源", ytId ? "YouTube" : gjId ? "乾淨世界" : linkHost(it.url)]] as [string, string][]) : ([["大小", sizeDetail(it.bytes, sizeText)]] as [string, string][])),
     ...len,
     ...origin,
     ...more(),
@@ -266,7 +267,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
           <SheetRow leading={<Icon name="images-outline" size={22} color={it.kind === "video" ? c.accent : c.textMuted} />} title="AI 挑封面（5 選 1）" subtitle={it.kind === "video" ? undefined : "只有上傳的影片檔可以挑封面"} disabled={it.kind !== "video"} onPress={() => setSheet("cover")} />
           {/* 更換內容（杜杜龍 2026-12-17）：連結換網址、檔案換成另一個檔案；分享網址、留言、讚都不變。 */}
           {it.kind === "link" ? (
-            <SheetRow leading={lead("swap-horizontal-outline")} title={ytId ? "更換 YouTube 連結" : "更換連結"} subtitle="分享網址、留言都不變" onPress={() => setSheet("url")} />
+            <SheetRow leading={lead("swap-horizontal-outline")} title={ytId || gjId ? "更換影片連結" : "更換連結"} subtitle="分享網址、留言都不變" onPress={() => setSheet("url")} />
           ) : lib ? null : (
             <SheetRow leading={<Icon name="swap-horizontal-outline" size={22} color={lockerUploadSupported ? c.accent : c.textMuted} />} title="更換檔案" subtitle={lockerUploadSupported ? "分享網址、留言都不變" : "請用網頁版更換檔案"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void swapFile())} />
           )}
@@ -294,7 +295,7 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
       {sheet === "tags" ? <ChannelTagSheet itemId={it.id} initial={(data.tags ?? []).map((t) => t.id)} onClose={() => setSheet(null)} onSaved={reload} /> : null}
       {lib ? <LibrarySheets data={data} lib={lib} sheet={libSheet} files={newFiles} onClose={() => (setLibSheet(null), setNewFiles(null))} reload={reload} /> : null}
       {sheet === "level" ? <LevelSheet name={it.name} level={it.level} ruleFrom={`item=${it.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => (setSheet(null), void run(() => api("PUT", `/locker/items/${it.id}`, { level: l, rule }), reload, `已改成「${LEVEL_TITLE(l)}」`))} /> : null}
-      {sheet === "url" ? <NameSheet title={ytId ? "更換 YouTube 連結" : "更換連結"} label="網址" initial={it.url ?? ""} max={2000} onClose={() => setSheet(null)} onSave={async (url) => (await api("POST", `/locker/items/${it.id}/replace`, { url }), flashText("已更換連結"), reload())} /> : null}
+      {sheet === "url" ? <NameSheet title={ytId || gjId ? "更換影片連結" : "更換連結"} label="網址" initial={it.url ?? ""} max={2000} onClose={() => setSheet(null)} onSave={async (url) => (await api("POST", `/locker/items/${it.id}/replace`, { url }), flashText("已更換連結"), reload())} /> : null}
       {sheet === "rename" ? <NameSheet title="重新命名" label="名稱" initial={it.name} max={ITEM_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/items/${it.id}`, { name }), reload())} /> : null}
       {sheet === "move" ? <MoveSheet owner={it.ownerSub} current={it.folderId} onClose={() => setSheet(null)} onPick={(fid) => (setSheet(null), void api("PUT", `/locker/items/${it.id}`, { folderId: fid }).then(() => (flashText("已搬過去"), reload()), (e: Error) => flashText(e.message)))} /> : null}
     </Screen>

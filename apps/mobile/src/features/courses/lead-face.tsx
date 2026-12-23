@@ -47,7 +47,7 @@ export function LeadIcon({ lesson, color, size = 28, faceSize = FACE, matchFace 
 /**
  * 【全站教材列左側圖示：唯一模組】（杜杜龍 2026-12-09「教材清單要套同一個模組，不要一個個查」）
  * 課程頁章節列與其他教材（`ChapterList`／`MaterialRow`）、中心頁與系列頁「重播／附件」（`CenterMaterialsCard`）、系列上拉選單…凡是列出教材的地方一律用它：
- * - 主圖示：真正的連結／檔案類型（PDF、Google 文件、Facebook…）＝官方 Logo；其他（含 YouTube、Mux 影片、音檔）＝分享者大頭照，沒有大頭照才是播放三角形。
+ * - 主圖示：真正的連結／檔案類型（PDF、Google 文件、Facebook…）＝官方 Logo；其他（含 YouTube、乾淨世界、Mux 影片、音檔）＝分享者大頭照，沒有大頭照才是播放三角形。
  *   （YouTube 影片教材後端會帶 iconType "youtube"，它的 Logo 只是實心播放圓圈，所以當成一般影片：有大頭照就顯示大頭照。）
  * - 右下角小徽章（箱子、學士帽、電源、看完綠勾勾、鎖住綠色鎖頭）：`marks`／`done`／`locked`。
  * - 底下淡色小字：影音長度（`caption`，`LeadCaption`）。
@@ -55,7 +55,7 @@ export function LeadIcon({ lesson, color, size = 28, faceSize = FACE, matchFace 
  */
 export function LessonLead({ lesson, marks = [], done, locked, caption, soon, logoSize = 30, faceSize = LEAD_FACE }: { lesson: Pick<Lesson, "sharerFace" | "sharerFaceUrls" | "kind" | "sharer"> & { iconType?: Attachment["type"] }; marks?: ThumbMarkKind[]; done?: boolean; locked?: boolean; caption?: string; /** 準備中：沙漏、不加徽章。 */ soon?: boolean; logoSize?: number; /** 大頭照與播放三角形的直徑（兩者一樣大，杜杜龍 2026-12-10）。 */ faceSize?: number }) {
   const { c } = useTheme();
-  const logo = lesson.iconType && lesson.iconType !== "youtube" ? lesson.iconType : undefined;
+  const logo = lesson.iconType && lesson.iconType !== "youtube" && lesson.iconType !== "ganjing" ? lesson.iconType : undefined;
   const main = soon ? <Ionicons name="hourglass-outline" size={28} color={c.textMuted} /> : logo ? <BrandIcon type={logo} fallback={TYPE_INFO[logo].icon as never} size={logoSize} /> : <LeadIcon lesson={lesson} color={c.textMuted} faceSize={faceSize} matchFace />;
   return (
     <>

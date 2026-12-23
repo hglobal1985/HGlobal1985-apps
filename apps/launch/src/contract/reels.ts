@@ -41,6 +41,8 @@ export type ReelItem = {
   youtubeId: string | null;
   /** Mux 試看網址（簽章只開放 clipStart～clipEnd 這一段：Mux 即時剪輯，畫面時間從 0 開始）；null＝拿不到。 */
   muxUrl: string | null;
+  /** muxUrl 是整支影片、時間從頭算（乾淨世界的影片，杜杜龍 2026-12-23）：畫面自己跳到 clipStart。沒有這一欄＝已經剪好那一段。 */
+  whole?: boolean;
   /** 這一次截取的片段（秒）：從 clipStart 播到 clipEnd，播完從頭重播。 */
   clipStart: number;
   clipEnd: number;

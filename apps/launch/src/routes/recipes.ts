@@ -1,5 +1,5 @@
 /** 行動大學 API 路由：食譜（杜杜龍 2026-11-27 從 api.ts 拆出；順序會影響比對，同一檔內照原本順序）。 */
-import { BODY_MAX, CATEGORY_MAX, cleanBody, cleanTitle as cleanRecipeTitle, assignNumber, deleteRecipe, listRecipes, newId as newRecipeId, purgeStaleDrafts } from "../recipes.ts";
+import { BODY_MAX, CATEGORY_MAX, cleanBody, expandVideoLines, cleanTitle as cleanRecipeTitle, assignNumber, deleteRecipe, listRecipes, newId as newRecipeId, purgeStaleDrafts } from "../recipes.ts";
 import { lookupLegalNames, lookupCenterLabels, staffSearch, mayManageStaff, centerKey } from "../central.ts";
 import { adminSubs, audit, fail, notify, notifyEach, pubUrl, readJson, recipeDetail, recipeManager, recipeRow, requireMember, requireRecipeEdit, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
@@ -40,7 +40,7 @@ export const recipesRoutes: [string, RegExp, Handler][] = [
       const { s, row, manager } = await requireRecipeEdit(ctx, id!);
       const b = await readJson<{ title?: unknown; categoryId?: unknown; body?: unknown; finish?: unknown }>(ctx.req);
       const title = cleanRecipeTitle(b.title);
-      const body = cleanBody(b.body);
+      const body = await expandVideoLines(ctx.db, cleanBody(b.body));
       const categoryId = typeof b.categoryId === "string" ? b.categoryId.slice(0, 20) : "";
       if (b.finish === true && !title) return fail(400, "title_required", "請輸入食譜名稱");
       if (typeof b.body === "string" && b.body.length > BODY_MAX) return fail(400, "body_too_long", `食譜文字最多 ${BODY_MAX} 字`);

@@ -1,6 +1,7 @@
 import { centerKey } from "./central.ts";
 import type { D1Database, Env } from "./d1.ts";
 import { DEFAULT_SHARE_SETTINGS, lessonShareLine, type ShareSettings } from "./contract.ts";
+import { gjThumbUrl, isGjId } from "./contract/ganjing.ts";
 import { ytThumbOf } from "./core/course-admin.ts";
 import { autoSharerInfo, nameKey as sharerKey } from "./core/sharers.ts";
 import { parseExtraSharers } from "./core/course-fields.ts";
@@ -115,7 +116,7 @@ async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ s
 /** 教材的預覽圖：手動上傳＞影片固定縮圖＞YouTube 縮圖；都沒有回 null。 */
 function lessonImage(origin: string, l: { cover_key: string | null; frame_key: string | null; art_version: number; media_type: string; media_ref: string | null }): string | null {
   const yt = ytThumbOf(l.media_type, l.media_ref);
-  return l.cover_key ? pubImage(origin, l.cover_key, l.art_version) : l.frame_key ? pubImage(origin, l.frame_key, 0) : yt ? yt.replace("/mqdefault.jpg", "/hqdefault.jpg") : null;
+  return l.cover_key ? pubImage(origin, l.cover_key, l.art_version) : l.frame_key ? pubImage(origin, l.frame_key, 0) : l.media_type === "mux" && isGjId(l.media_ref) ? `${origin}${gjThumbUrl(l.media_ref!, true)}` : yt ? yt.replace("/mqdefault.jpg", "/hqdefault.jpg") : null;
 }
 /** 短影音擷取不到畫面時的備用圖：這個教材原本的預覽圖，沒有就網站圖示（只給已上架課程的教材）。 */
 export async function lessonImageUrl(db: D1Database, origin: string, id: string): Promise<string> {

@@ -1,6 +1,7 @@
 import type { Env } from "../d1.ts";
 import { canvaInfo, isPublicHost } from "../link-title.ts";
 import { parseHttpsUrl } from "../links.ts";
+import { gjPreview } from "./ganjing.ts";
 
 /**
  * 儲存櫃連結的預覽圖與 Facebook／Instagram 影片站內播放（杜杜龍 2026-12-18）。
@@ -107,7 +108,7 @@ export async function fillLinkPreview(env: Env, id: string): Promise<void> {
   await db.prepare("UPDATE locker_items SET preview_at = datetime('now') WHERE id = ?").bind(id).run();
   const { lockerYoutubeId } = await import("../contract/locker.ts");
   if (lockerYoutubeId({ kind: "link", url: it.url })) return;
-  const p = await readLinkPreview(it.url, previewFetch);
+  const p = (await gjPreview(db, it.url)) ?? (await readLinkPreview(it.url, previewFetch)); // 乾淨世界的影片讀它的公開資料
   let thumbKey: string | null = null;
   if (p.image && env.MEDIA) {
     const res = await previewFetch(p.image, { headers: { "user-agent": UA, accept: "image/*" } }).catch(() => null);

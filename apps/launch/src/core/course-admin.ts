@@ -7,7 +7,8 @@ import { kickFilePhotos } from "../block-photos.ts";
 import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type AttachmentType, type Attachment, type CourseDeleteImpact, type Rank, REVIEW_ROLES, type ReviewDesk, type ReviewRole, type ViewScope, type ThumbSettings, type CoverScope, type CoverMediaItem } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
-import { itemIconType } from "../link-rules.ts";
+import { isVideoLink, itemIconType } from "../link-rules.ts";
+import { gjThumbUrl, mediaKind } from "../contract/ganjing.ts";
 import { type LikeStat, courseLikes } from "./material-share.ts";
 import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
@@ -547,7 +548,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   // 上傳的檔案（雲端硬碟或舊的網站儲存空間）：網址一律是 dl://附件編號，不是真正的網址；畫面按下載時要先通過權限檢查才拿得到一次性下載連結。外部連結直接給原網址。
   // 有影音的教材（Mux、音檔、YouTube）：舊附件表裡不是同一支影片的項目不算教材本體（否則整列變成下載檔，杜杜龍 2026-12-11 回報；資料已由 0212 搬到新版附件）。
   const mediaLessons = new Set(lessonRows.filter((l) => l.kind !== "section" && l.media_ref && l.media_type !== "demo").map((l) => l.id));
-  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && r.att_type !== "youtube" && r.att_type !== "vimeo")) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" && r.fm_id && !fileMediaOf(r.name ?? "", r.content_type) ? `${ctx.url.origin}/f/${r.fm_id}` : r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
+  for (const r of linkRows.results) if (!linkOf.has(r.lesson_id) && !(mediaLessons.has(r.lesson_id) && !isVideoLink(r.att_type))) linkOf.set(r.lesson_id, { type: r.att_type, url: r.kind === "file" && r.fm_id && !fileMediaOf(r.name ?? "", r.content_type) ? `${ctx.url.origin}/f/${r.fm_id}` : r.kind === "file" || (r.link_url ?? "").startsWith("drive:") ? `dl://${r.id}` : (r.link_url ?? ""), bytes: r.kind === "file" ? Number(r.size) || 0 : 0, media: r.kind === "file" ? fileMediaOf(r.name, r.content_type) : undefined });
   // 同一支影片（同一個網址）給同一個編號：「縮圖」分頁的區塊總時間，同一支影片重疊的時間段只算一次（杜杜龍 2026-12-10）。只給編號，不給影片網址。
   const mediaKeyOf = new Map<string, number>();
   {
@@ -643,14 +644,14 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       // 完全公開的課程：任何人（含訪客與會員）都可以看章節，不需要報名。
       locked: l.kind === "section" ? lockedAll : (lockOf(l)?.locked ?? lockedAll),
       // 清單項目的圖示類型（連結類型，或清單裡的 YouTube 影片）；規則在 link-rules.ts（杜杜龍 2026-11-18）。
-      ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, l.media_type, true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, l.media_type, true) } : {}),
+      ...(l.kind !== "section" && !l.is_full && itemIconType(linkOf.get(l.id)?.type, mediaKind(l.media_type, l.media_ref), true) ? { iconType: itemIconType(linkOf.get(l.id)?.type, mediaKind(l.media_type, l.media_ref), true) } : {}),
       // 「開新視窗下載」（杜杜龍 2026-12-06）：明確勾選／取消的照設定；沒設定過（NULL）的，影片以外的檔案或連結視為已勾選（沿用原本「下載」標籤的規則）。
-      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : linkOf.get(l.id)!.media ? l.open_new === 1 /* 上傳的影片／音檔：預設放列表，選了「附件」才算（杜杜龍 2026-12-19） */ : l.open_new === null || l.open_new === undefined ? !["youtube", "vimeo"].includes(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
+      ...(l.kind !== "section" && !l.is_full && linkOf.get(l.id) ? { openNew: linkOf.get(l.id)!.type === "amway_learn" ? false /* 安麗行動大學＝短片，不算附件（杜杜龍 2026-12-11） */ : linkOf.get(l.id)!.media ? l.open_new === 1 /* 上傳的影片／音檔：預設放列表，選了「附件」才算（杜杜龍 2026-12-19） */ : l.open_new === null || l.open_new === undefined ? !isVideoLink(linkOf.get(l.id)!.type) : l.open_new === 1 } : {}),
       ...(l.kind !== "section" && (linkOf.get(l.id)?.bytes ?? 0) > 0 ? { fileBytes: linkOf.get(l.id)!.bytes } : {}),
       ...(l.kind !== "section" && linkOf.get(l.id)?.media ? { fileMedia: linkOf.get(l.id)!.media } : {}), // 附件裡的影片／音檔（杜杜龍 2026-12-12）：點了在上方封面處直接播放 // 上傳檔案的大小（畫面統一顯示 MB，杜杜龍 2026-12-07）
       ...(l.kind !== "section" && linkOf.get(l.id) ? { linkType: linkOf.get(l.id)!.type, ...((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? {} : { linkUrl: linkOf.get(l.id)!.url }) } : {}),
       // 影片來源只給管理員（編輯用）；學員一律透過 playback API 取得授權後的播放資訊。
-      ...(admin ? { media: { type: l.media_type, ref: l.media_ref } } : {}),
+      ...(admin ? { media: { type: mediaKind(l.media_type, l.media_ref), ref: l.media_ref } } : {}),
       ...(extrasOf.get(l.id)?.length ? { extras: extrasOf.get(l.id)!.map((x) => ((lockOf(l)?.locked ?? lockedAll) && !(lockOf(l)?.manages ?? admin) ? { ...x, url: undefined } : x)) } : {}),
     }))],
     ...(admin
@@ -903,8 +904,8 @@ export function thumbTransform(t: ThumbSettings, w: number): Record<string, unkn
 /** 圓形大頭照的小縮圖（杜杜龍 2026-12-08）：160×160 正方形、填滿裁切、以人臉為中心（找不到臉就取中央）；其餘調整（銳利化、亮度…）照設定頁。 */
 export const avatarTransform = (t: ThumbSettings, w: number): Record<string, unknown> => ({ ...thumbTransform({ ...t, height: 0, trim: 0, borderWidth: 0 }, w), height: w, fit: "cover", gravity: "face" });
 export const thumbOutput = (t: ThumbSettings): Record<string, unknown> => ({ quality: t.qualityLevel || t.quality, ...(t.anim ? {} : { anim: false }), ...(t.metadata !== "none" ? { metadata: t.metadata } : {}) });
-/** YouTube 教材沒有指定封面時的預設縮圖（杜杜龍 2026-11-25 全網新規則，取代 2026-11-22「完全移除 YouTube 抓封面」）：用 YouTube 自己的 16:9 縮圖。 */
-export const ytThumbOf = (type: string | null | undefined, ref: string | null | undefined) => (type === "youtube" && ref ? `https://i.ytimg.com/vi/${encodeURIComponent(ref)}/mqdefault.jpg` : null);
+/** YouTube、乾淨世界教材沒有指定封面時的預設縮圖（杜杜龍 2026-11-25 全網新規則，取代 2026-11-22「完全移除 YouTube 抓封面」）：用影片自己的縮圖（乾淨世界的由我們的伺服器轉送）。 */
+export const ytThumbOf = (type: string | null | undefined, ref: string | null | undefined) => (type === "youtube" && ref ? `https://i.ytimg.com/vi/${encodeURIComponent(ref)}/mqdefault.jpg` : mediaKind(type, ref) === "ganjing" ? gjThumbUrl(ref!) : null);
 export const pubUrl = (key: string, v: number) => `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${v}`;
 /** 學習金句內容（分享連結的 LINE 預覽卡說明文字會隨機抽一則）：去掉換行等控制字元、最多 120 字。 */
 export const cleanQuote = (v: unknown) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 120) : "");

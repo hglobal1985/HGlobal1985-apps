@@ -170,7 +170,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "匯入同步",
     icon: "sync-outline",
     items: [
-      item("admin/youtube-syncs", "同步 YouTube 清單", "YouTube 清單", "logo-youtube", "貼上播放清單網址，手動按同步就把新影片匯成教材", sup, "YouTube 影片 匯入 播放清單"),
+      item("admin/youtube-syncs", "同步影片清單", "影片清單", "albums-outline", "貼上 YouTube 或乾淨世界的播放清單網址，自動判斷來源，把新影片匯成教材", sup, "YouTube 乾淨世界 影片 匯入 播放清單"),
       item("admin/drive-syncs", "同步雲端資料夾", "雲端資料夾", "folder-open-outline", "貼上 Google 雲端資料夾連結，按同步把檔案一個個匯成教材（每週也會自動同步）", sup, "Google 雲端 Drive 匯入 檔案"),
       item("admin/page-syncs", "同步網頁檔案", "網頁檔案", "globe-outline", "貼上官方網頁的網址，把那一頁的檔案（PDF、簡報…）加成教材放進「附件」分頁（每週也會自動檢查有沒有新檔案）", sup, "網頁 官網 PDF 年度報告 匯入 檔案 下載 自動"),
       item("admin/source-lab", "影片來源測試", "來源測試", "flask-outline", "短期測試：貼乾淨世界影片網址，試試看能不能用行動大學播放器播放（不會存進課程）", sup, "乾淨世界 影片 測試 播放器"),

@@ -808,7 +808,7 @@ function ReelPage(p: {
             kind={it.media}
             videoId={it.youtubeId}
             src={it.muxUrl}
-            clipped={it.media === "mux" && !it.lab}
+            clipped={it.media === "mux" && !it.lab && !it.whole}
             start={it.clipStart}
             end={it.clipEnd}
             active={p.active}

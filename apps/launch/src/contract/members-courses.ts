@@ -288,7 +288,8 @@ export type CourseSummary = {
   hasFiles?: boolean;
 };
 
-export type MediaType = "demo" | "youtube" | "mux" | "audio";
+/** ganjing＝乾淨世界（資料庫存成 mux＋乾淨世界的影片編號，見 contract/ganjing.ts 的 mediaKind）。 */
+export type MediaType = "demo" | "youtube" | "mux" | "audio" | "ganjing";
 export type Lesson = {
   id: string;
   /** 同一則教材裡的夫妻（杜杜龍 2026-12-13 B 款合成同一行）：在上台者名單（第 1 位＋其他上台者）裡的位置 [i, j]。 */

@@ -43,6 +43,7 @@ export const HostField = lazyPart(bundle, "HostField");
 export const ShortLinkSheet = lazyPart(bundle, "ShortLinkSheet");
 export const AppPlayerCheck = lazyPart(bundle, "AppPlayerCheck");
 export const SyncNamingFields = lazyPart(bundle, "SyncNamingFields");
+export const PlaylistUrlField = lazyPart(bundle, "PlaylistUrlField");
 
 /** 有管理權限的人進入課程頁時，先在背景下載課程編輯工具（按「編輯」時立刻出現）。 */
 export const preloadCourseEditor = () => preload(bundle);

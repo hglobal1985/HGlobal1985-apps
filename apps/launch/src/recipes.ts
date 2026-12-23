@@ -1,11 +1,13 @@
 /**
  * 食譜專區的資料庫與規則（杜杜龍 2026-11-26；路由在 api.ts）。
  * 一道食譜＝名稱＋分類＋多張照片＋一篇純文字。照片沿用相簿的 cover_media（owner_kind='course'、owner_key＝`rcp:`＋食譜編號），上傳、壓縮、排序、刪除、辨識都用同一套。
- * 文字裡「獨立一行」的 YouTube 網址，看食譜時變成站內影片卡片。
+ * 文字裡「獨立一行」的 YouTube 或乾淨世界網址，看食譜時變成站內影片卡片。
  */
 import type { D1Database, Env } from "./d1.ts";
 import type { RecipeCard, RecipeCategory } from "./contract.ts";
 import { loadConfig } from "./ui-config.ts";
+import { gjIdOf, gjWatchUrl, isGjUrl } from "./contract/ganjing.ts";
+import { gjOfUrl } from "./core/ganjing.ts";
 import { dropImage } from "./core/image-store.ts";
 
 export const RECIPE_KEY = "rcp:";
@@ -50,7 +52,18 @@ export function youtubeIdOfLine(line: string): string | null {
     return null;
   }
 }
-export const videoCount = (body: string) => body.split(/\r?\n/).filter((l) => youtubeIdOfLine(l)).length;
+const GJ_LINE = /^\s*\S+\s*$/;
+export const videoCount = (body: string) => body.split(/\r?\n/).filter((l) => youtubeIdOfLine(l) || (GJ_LINE.test(l) && gjIdOf(l))).length;
+/** 存檔前（杜杜龍 2026-12-23）：獨立一行的乾淨世界網址先查好影片資料（封面圖要用）、短網址換成正式網址；連不上就照原文存。 */
+export async function expandVideoLines(db: D1Database, body: string): Promise<string> {
+  const lines = body.split("\n");
+  const at = lines.flatMap((l, i) => (GJ_LINE.test(l) && isGjUrl(l) ? [i] : [])).slice(0, 20);
+  for (const i of at) {
+    const v = await gjOfUrl(db, lines[i]!.trim()).catch(() => null);
+    if (v) lines[i] = gjWatchUrl(v.id);
+  }
+  return lines.join("\n");
+}
 
 export function cleanTitle(raw: unknown): string {
   return (typeof raw === "string" ? raw : "").replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);

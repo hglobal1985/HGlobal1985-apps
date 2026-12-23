@@ -2,6 +2,7 @@ import type { D1Database, Env } from "../d1.ts";
 import { normalizeCoverAi, type CoverAiCand, type CoverAiSettings, type CoverAiWeights } from "../contract/media-misc.ts";
 import { AiStopped, markExhausted, refundAi, reserveAi, todayUsed, loadSettings, callClaude, CLAUDE_MODEL } from "../ai-models.ts";
 import { aiResponseText } from "../ai-image.ts";
+import { gjSql } from "../contract/ganjing.ts";
 import { dropImage } from "./image-store.ts";
 
 /**
@@ -40,7 +41,7 @@ export async function saveCoverAi(db: D1Database, v: CoverAiSettings): Promise<v
 
 /** 教材的「挑的時候的影片與時間」：改了影片或剪輯時間就重挑。 */
 export const LESSON_BASIS = "(l.media_type || ':' || l.media_ref || ':' || COALESCE(CAST(l.start_seconds AS TEXT), '') || ':' || COALESCE(CAST(l.end_seconds AS TEXT), ''))";
-const LESSON_VIDEO = "l.media_type IN ('youtube','mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.kind <> 'section'";
+const LESSON_VIDEO = `l.media_type IN ('youtube','mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND NOT ${gjSql("l.")} AND l.kind <> 'section'`; // 乾淨世界的影片用它自己的封面圖
 /** 需要 AI 挑的教材：影片、沒有手動上傳封面、沒有指定那一格。 */
 export const LESSON_ELIGIBLE = `${LESSON_VIDEO} AND l.thumb_second IS NULL AND l.cover_key IS NULL`;
 export const VIDEO_COVER_MAX = 100 * 1024 * 1024;

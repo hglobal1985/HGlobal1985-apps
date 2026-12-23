@@ -345,7 +345,7 @@ function ChapterSheet({ course, lesson, onClose }: { course: CourseDetail; lesso
       error={msg?.tone === "danger" ? msg.text : null}
     >
       <LessonInfoFields course={course} lesson={lesson} value={info} onChange={setInfo} extras={{ value: extras, onChange: setExtras }} />
-      {lesson && (course.chapterCovers || lesson.media?.type === "youtube" || lesson.media?.type === "mux") ? (
+      {lesson && (course.chapterCovers || lesson.media?.type === "youtube" || lesson.media?.type === "mux" || lesson.media?.type === "ganjing") ? (
         <FormBlock collapsible title="封面">
           <LessonArt lesson={lesson} onChanged={invalidate} />
         </FormBlock>

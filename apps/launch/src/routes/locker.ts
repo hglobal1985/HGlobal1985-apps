@@ -1,6 +1,8 @@
 import { cleanBrandIds } from "../core/files.ts";
 /** 行動大學 API 路由：Line儲存櫃（杜杜龍 2026-12-11，規則見 docs/rules/line-locker.md）：LINE 收訊與綁定、儲存櫃的瀏覽／上傳／資料夾／瀏覽權限／共同協作者、單一檔案頁、後台空間統計。 */
 import { youtubeId } from "../core/series.ts";
+import { gjEmbedUrl, gjIdOf, gjWatchUrl } from "../contract/ganjing.ts";
+import { gjCues, gjOfUrl, loadGj } from "../core/ganjing.ts";
 import type { R2ObjectBody, R2Range } from "../d1.ts";
 import { lockerYoutubeId, type FileFacts, LOCKER_TERMS_VERSION, LOCKER_FOLDER_DEPTH_MAX, LOCKER_FOLDER_NAME_MAX, LOCKER_KINDS, LOCKER_DEFAULT_KINDS, LOCKER_LEVEL_DEFAULT, LOCKER_LEVELS, toLevel, type LockerLevel, type LockerRule, type LockerByCode, type LockerItemPage, type LockerKind, type LockerMine, type LockerSearch, type LockerStats, type LockerView } from "../contract.ts";
 import { loadCustomReplies, saveReplies } from "../core/line-replies.ts";
@@ -774,6 +776,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const row = (await lockerRowOf(ctx.db, it.owner_sub)) ?? fail(404, "not_found", "找不到這個檔案");
       await itemViewAccess(ctx, row, it, str(ctx.url.searchParams.get("k"), 60), str(ctx.url.searchParams.get("t"), 20));
       const cap = await lockerCaptions(ctx.db, it.id);
+      const gjId = it.kind === "link" ? gjIdOf(it.url) : null;
+      if (gjId) return cap.enabled ? { ...cap, cues: await gjCues(ctx.db, gjId) } : cap; // 乾淨世界的影片用它自己的字幕
       const isUp = !!ctx.session && (await canTr(ctx, ctx.session.sub, it));
       const tr = cap.cues.length ? await transcriptOf(ctx.db, it.id) : null;
       return tr && (tr.enabled || isUp) ? cap : { ...cap, cues: [] };
@@ -841,11 +845,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const ytId = lockerYoutubeId(it);
       const keptAudio = ytId ? await ctx.db.prepare("SELECT r2_key FROM yt_audio_files WHERE video_id = ?").bind(ytId).first<{ r2_key: string }>().catch(() => null) : null;
       const bgAudio = keptAudio?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, keptAudio.r2_key, 24 * 3600) : null;
+      // 乾淨世界的影片（杜杜龍 2026-12-23）：帶串流網址，用全站播放器播；設了觀看限制的沒有，照舊用官方嵌入播放器。
+      const gjId = it.kind === "link" ? gjIdOf(it.url) : null;
+      const stream = gjId ? (await loadGj(ctx.db, [gjId]).catch(() => null))?.get(gjId)?.hls ?? null : null;
       // 可以編輯的人分享出去的網址帶分享碼（杜杜龍 2026-12-16）：拿到連結的人（訪客也可以）只看得到這一個檔案。
       const tok: string | null = null; // 分享碼已取消（杜杜龍 2026-12-17）
       const base = code && item.shareNo ? `/${code}/${item.shareNo}` : `/f/${item.id}`;
       const srcSummary = it.grab === "done" ? await originCaption(ctx.db, it.id) : ""; // 視頻號的原始說明（摘要分頁）
-      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(srcSummary ? { sourceSummary: srcSummary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}) };
+      return { item: { ...item, ...(code && item.shareNo ? { shareUrl: base } : {}), ...(tok ? { shareUrl: `${base}?t=${tok}` } : {}) }, ownerName: row.owner_name, folderName: folder?.name ?? "", can: { edit: access.edit }, canOpenLocker: lib ? false : full, views: viewsNow, ...(viaShare ? { viaShare: true } : {}), uploaderInvite: lib ? null : uploaderInvite, isUploader: isUp, ...(lib ? { library: await fileDetail(ctx, it, access.edit) } : { tags: await channelTags(ctx.db, it.id) }), ...(media ? { transcript } : {}), ...(docText ? { docText } : {}), ...(tr?.summary ? { transcriptSummary: tr.summary } : {}), ...(srcSummary ? { sourceSummary: srcSummary } : {}), ...(transcribeQ ? { transcribeQuota: transcribeQ } : {}), ...(bgAudio ? { bgAudio } : {}), ...(stream ? { stream } : {}) };
     },
   ],
   [
@@ -1131,6 +1138,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           u = null;
         }
         if (!u || !/^https?:$/.test(u.protocol)) return fail(400, "bad_url", "只能填 http 或 https 開頭的網址");
+        const gj = await gjOfUrl(ctx.db, u.href).catch(() => null); // 乾淨世界的影片：短網址換成正式網址（和新增同一套）
+        if (gj) u = new URL(gjWatchUrl(gj.id));
         if (u.href === it.url) return { ok: true };
         // 【永久・不可誤改】更換連結絕不刪逐字稿、摘要與綁定的聲音檔（杜杜龍 2026-12-17 回報換網址後全部不見）：
         // 逐字稿紀錄原封不動、影片長度保留；舊影片綁定的聲音檔（yt_audio_files）同時登記到新影片編號，背景播放照樣接得上。
@@ -1140,7 +1149,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           ...(oldYt && newYt && oldYt !== newYt ? [ctx.db.prepare("INSERT OR IGNORE INTO yt_audio_files (video_id, r2_key, bytes, seconds, mime, created_at, used_at) SELECT ?1, r2_key, bytes, seconds, mime, created_at, used_at FROM yt_audio_files WHERE video_id = ?2").bind(newYt, oldYt)] : []),
         ]);
         // 換了連結：預覽圖與站內播放資訊重新抓（抓不到新圖就留著舊圖）。
-        await ctx.db.prepare("UPDATE locker_items SET embed_url = NULL, preview_at = NULL WHERE id = ?").bind(it.id).run();
+        await ctx.db.prepare("UPDATE locker_items SET embed_url = ?, preview_at = NULL WHERE id = ?").bind(gj ? gjEmbedUrl(gj.id) : null, it.id).run();
         // 換了網址，類型重新判斷（兩邊同一套；手動改過的不動；core/link-type.ts）。
         await ctx.db.batch(linkStartStmts(ctx.db, it.id, u.href));
         await ctx.env.JOBS?.send({ type: "link-type" }, { delaySeconds: 3 }).catch(() => undefined);

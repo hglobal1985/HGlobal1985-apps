@@ -7,9 +7,8 @@ import { fail, requireSuperAdmin } from "../api-core.ts";
 import type { Handler } from "../api-core.ts";
 import { OUTSIDE_NAME } from "../contract/outside-video.ts";
 import { signText } from "../core/locker.ts";
-import { glossaryFixer } from "../core/glossary.ts";
-import { driveMedia, findOutsideRef, GJ_VTT, parseVtt, readOutsideVideo } from "../core/outside-video.ts";
-import { toTraditional } from "../core/tr-review.ts";
+import { GJ_VTT, readGjCaptions } from "../core/ganjing.ts";
+import { driveMedia, findOutsideRef, readOutsideVideo } from "../core/outside-video.ts";
 import type { LessonCaptions } from "../contract/transcribe.ts";
 
 const driveSig = (env: Env, id: string, exp: number) => signText(env, `source-lab|${id}|${exp}`);
@@ -37,11 +36,8 @@ export const sourceLabRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const url = ctx.url.searchParams.get("u") ?? "";
       if (!GJ_VTT.test(url)) return fail(400, "bad_url", "這不是乾淨世界的字幕檔");
-      const [res, trad, fix] = await Promise.all([fetch(url, { signal: AbortSignal.timeout(8000) }).catch(() => null), toTraditional(), glossaryFixer(ctx.db)]);
-      if (!res?.ok) return fail(502, "outside_down", "乾淨世界的字幕現在讀不到，請稍後再試");
-      const vtt = (await res.text()).slice(0, 2_000_000);
-      const tidy = /[\u3040-\u30ff]/.test(vtt) ? fix : (t: string) => fix(trad(t)); // 有假名＝日文，漢字不轉
-      return { enabled: true, defaultOn: true, size: 2, cues: parseVtt(vtt).map((c) => ({ ...c, t: tidy(c.t) })) };
+      const cues = (await readGjCaptions(ctx.db, url)) ?? fail(502, "outside_down", "乾淨世界的字幕現在讀不到，請稍後再試");
+      return { enabled: true, defaultOn: true, size: 2, cues };
     },
   ],
   [

@@ -182,7 +182,9 @@ export async function processWeeklySyncs(env: Env): Promise<number> {
   if (!weekly) return 0;
   const cutoff = new Date(Date.now() - 7 * 86_400_000).toISOString();
   let n = 0;
-  if (env.YOUTUBE_API_KEY) {
+  {
+    // 沒有 YouTube 金鑰時只同步乾淨世界的清單（清單編號 1 開頭，杜杜龍 2026-12-23）。
+    const only = env.YOUTUBE_API_KEY ? "" : " AND playlist_id LIKE '1%'";
     // 每張清單自己的開關與週期（杜杜龍 2026-12-11）：auto_sync＝0 的只手動；其餘距離上次同步超過 sync_days 天才自動同步。
     // 指定星期幾（杜杜龍 2026-12-15，只在「每週」）：台灣時間今天是那一天、而且今天還沒同步過，就同步。
     const { results } = await env.DB.prepare(

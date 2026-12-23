@@ -95,7 +95,7 @@ export type LockerItem = {
   ftype?: import("./files.ts").FileType;
   /** 連結的分類怎麼來的（能編輯的人才拿得到）：auto 系統判斷、pending 判斷中、manual 手動指定。 */
   typeBy?: "auto" | "pending" | "manual";
-  /** Facebook／Instagram 影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
+  /** Facebook／Instagram／乾淨世界影片連結：官方嵌入播放器網址（可以在站內直接播放，杜杜龍 2026-12-18）；其他為 null。 */
   embedUrl?: string | null;
   /** 視頻號連結自動下載成影片（杜杜龍 2026-12-22）：doing 下載中、fail 沒有成功（grabNote 是原因）；其他沒有這個欄位。 */
   grab?: "doing" | "fail";
@@ -203,7 +203,7 @@ export type FileFacts = {
   unzipped?: number;
 };
 /** 單一檔案頁（/f/編號）。 */
-export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 觀看人數（含這一次；杜杜龍 2026-12-21 顯示在標題右邊）。 */ views?: number; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean; /** 上傳者的邀請碼（沒登入的人按「邀請」分享出去時沿用，杜杜龍 2026-12-16）；沒有＝null。 */ uploaderInvite?: string | null; /** 看的人就是上傳者本人（只有他能下載影片、照片、音檔，杜杜龍 2026-12-16）。 */ isUploader?: boolean; /** AI 逐字稿（杜杜龍 2026-12-16）：沒開過＝null；關掉時看的人拿不到（只有上傳者看得到狀態）。 */ transcript?: import("./transcribe.ts").LockerTranscript | null; /** 逐字稿的 AI 摘要（杜杜龍 2026-12-17）：看得到這一頁的人都拿得到，含訪客；不受「啟用逐字稿」開關影響。沒有＝不帶。 */ transcriptSummary?: string; /** 視頻號的原始說明，放在「摘要」分頁（杜杜龍 2026-12-22）。 */ sourceSummary?: string; /** 上傳者今天的逐字稿分鐘數（只有上傳者本人拿得到）。 */ transcribeQuota?: import("./transcribe.ts").TranscribeQuota; /** YouTube 影片永久保存的聲音檔網址（有才給）：手機縮小畫面時播放器改用它出聲（杜杜龍 2026-12-17）。 */ bgAudio?: string; /** 檔案總管的檔案才有（杜杜龍 2026-12-19）：品牌、版本、哪裡在用。 */ library?: import("./files.ts").FileDetail; /** 簡報、文件、PDF 每一頁的文字＋插圖讀出的字（「逐字稿」分頁；杜杜龍 2026-12-19）。 */ docText?: import("./files.ts").DocText; /** 個人頻道檔案貼的標籤（杜杜龍 2026-12-21；檔案總管的檔案在 library 裡）。 */ tags?: { id: string; name: string }[] };
+export type LockerItemPage = { item: LockerItem; ownerName: string; folderName: string; can: { edit: boolean }; /** 這個人能不能進整個儲存櫃（不行就不顯示「看更多」）。 */ canOpenLocker: boolean; /** 觀看人數（含這一次；杜杜龍 2026-12-21 顯示在標題右邊）。 */ views?: number; /** 這次是靠單一檔案分享連結（?t=分享碼）才看得到（杜杜龍 2026-12-16）：畫面改成分享專用的展示頁。 */ viaShare?: boolean; /** 上傳者的邀請碼（沒登入的人按「邀請」分享出去時沿用，杜杜龍 2026-12-16）；沒有＝null。 */ uploaderInvite?: string | null; /** 看的人就是上傳者本人（只有他能下載影片、照片、音檔，杜杜龍 2026-12-16）。 */ isUploader?: boolean; /** AI 逐字稿（杜杜龍 2026-12-16）：沒開過＝null；關掉時看的人拿不到（只有上傳者看得到狀態）。 */ transcript?: import("./transcribe.ts").LockerTranscript | null; /** 逐字稿的 AI 摘要（杜杜龍 2026-12-17）：看得到這一頁的人都拿得到，含訪客；不受「啟用逐字稿」開關影響。沒有＝不帶。 */ transcriptSummary?: string; /** 視頻號的原始說明，放在「摘要」分頁（杜杜龍 2026-12-22）。 */ sourceSummary?: string; /** 上傳者今天的逐字稿分鐘數（只有上傳者本人拿得到）。 */ transcribeQuota?: import("./transcribe.ts").TranscribeQuota; /** YouTube 影片永久保存的聲音檔網址（有才給）：手機縮小畫面時播放器改用它出聲（杜杜龍 2026-12-17）。 */ bgAudio?: string; /** 乾淨世界影片的串流網址（杜杜龍 2026-12-23，有才給）：用全站播放器播。 */ stream?: string; /** 檔案總管的檔案才有（杜杜龍 2026-12-19）：品牌、版本、哪裡在用。 */ library?: import("./files.ts").FileDetail; /** 簡報、文件、PDF 每一頁的文字＋插圖讀出的字（「逐字稿」分頁；杜杜龍 2026-12-19）。 */ docText?: import("./files.ts").DocText; /** 個人頻道檔案貼的標籤（杜杜龍 2026-12-21；檔案總管的檔案在 library 裡）。 */ tags?: { id: string; name: string }[] };
 
 /** 「我」頁 Line儲存櫃格子的狀態。 */
 export type LockerMine = {

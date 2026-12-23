@@ -6,7 +6,7 @@ import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { BlockPick, SyncAutoCard, SyncCardTitle, SyncScheduleFields } from "@/features/sync-auto";
 import { syncDaysLabel } from "@/api/client";
-import { AppPlayerCheck, SyncNamingFields } from "@/features/admin-parts";
+import { AppPlayerCheck, PlaylistUrlField, SyncNamingFields } from "@/features/admin-parts";
 import { syncDone, TITLE_ONLY } from "@/features/course-edit/youtube-format";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -18,7 +18,7 @@ type Sync = { /** 新影片放進哪個區塊（空字串＝不放區塊，杜�
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "還沒同步過");
 
 /**
- * 設定 › 同步 YouTube 清單（杜杜龍 2026-11-20，超級管理員）：貼上播放清單網址、選要放進哪一張教材卡（或直接新建一張），
+ * 設定 › 同步影片清單（YouTube、乾淨世界，杜杜龍 2026-12-23 合併；原「同步 YouTube 清單」，杜杜龍 2026-11-20，超級管理員）：貼上播放清單網址、選要放進哪一張教材卡（或直接新建一張），
  * 之後清單有新影片，按該列的「同步」就會把新影片匯成教材（已經同步過的不重複）。每份清單各自有「命名規則」與「排序規則」，可在清單卡上修改；你手動調整過順序的卡會自動鎖定，同步不會重排。
  */
 export default function YoutubeSyncsScreen() {
@@ -80,9 +80,9 @@ export default function YoutubeSyncsScreen() {
   return (
     <Screen header={false}>
       <AppText variant="callout" tone="muted">
-        貼上 YouTube 播放清單的網址，之後清單有新影片，到這裡按「同步」就會自動加進教材卡。相同影片全站只會匯入一次：別的課程已經有的、同一支上傳兩次的，都會自動略過。
+        貼上 YouTube 或乾淨世界播放清單的網址（系統自動判斷來源），之後清單有新影片，到這裡按「同步」就會自動加進教材卡。相同影片全站只會匯入一次：別的課程已經有的、同一支上傳兩次的，都會自動略過。
       </AppText>
-      {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法同步。" /> : null}
+      {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前只能同步乾淨世界的清單。" /> : null}
       <SyncAutoCard />
       <Button label="新增同步清單" icon="add-circle-outline" onPress={() => setAdding(true)} fullWidth />
       {list.data.syncs.length ? (
@@ -118,7 +118,7 @@ export default function YoutubeSyncsScreen() {
           </Card>
         ))
       ) : (
-        <EmptyState icon="logo-youtube" title="還沒有同步清單" body="按上面的「新增同步清單」開始。" />
+        <EmptyState icon="albums-outline" title="還沒有同步清單" body="按上面的「新增同步清單」開始。" />
       )}
       {editing ? <FormatSheet sync={editing} help={list.data.formatHelp} sortLabels={list.data.sortLabels} onClose={() => setEditing(null)} onDone={() => { setEditing(null); list.reload(); }} /> : null}
       {adding ? <AddSheet help={list.data.formatHelp} sortLabels={list.data.sortLabels} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} /> : null}
@@ -182,7 +182,7 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
   const [courseId, setCourseId] = useState("");
   const [block, setBlock] = useState("");
   const [prefix, setPrefix] = useState("");
-  const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
+  const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
   const [include, setInclude] = useState("");
   const [arabic, setArabic] = useState(false);
@@ -210,7 +210,7 @@ function AddSheet({ help, sortLabels, onClose, onDone }: { help: string; sortLab
   };
   return (
     <EditSheet title="新增同步清單" onClose={onClose} onSave={submit} saveLabel="新增" dirty={!!url.trim()} busy={busy} error={error}>
-      <Field label="YouTube 播放清單網址" value={url} onChange={setUrl} placeholder="https://www.youtube.com/playlist?list=…" />
+      <PlaylistUrlField value={url} onChange={setUrl} />
       <Chips label="放進哪一張教材卡" options={[{ key: "new", label: "新建一張教材卡" }, { key: "old", label: "放進現有的教材卡" }]} value={mode} onChange={(v) => setMode(v as "new" | "old")} />
       {mode === "new" ? (
         <Field label="新教材卡的名稱" value={newTitle} onChange={setNewTitle} placeholder="例如：會長翡翠鑽石會議" />

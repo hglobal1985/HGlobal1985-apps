@@ -4,7 +4,8 @@ import { handleApi } from "../src/api.ts";
 import { signText } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
-import { findOutsideRef, outsideRef, parseGanjing, parseVtt, pickCaptions, readOutsideVideo } from "../src/core/outside-video.ts";
+import { parseGanjing, parseVtt, pickCaptions } from "../src/core/ganjing.ts";
+import { findOutsideRef, outsideRef, readOutsideVideo } from "../src/core/outside-video.ts";
 
 const GJ = "1j37ukefsce1wC8BtDPJYWSWO1uh1c";
 

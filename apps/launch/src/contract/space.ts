@@ -12,7 +12,7 @@ export type SpaceCard = {
   title: string;
   /** 縮圖網址（沒有＝畫面用 App 圖示）。 */
   thumbUrl: string | null;
-  /** 可以直接播放的影片網址（雲端影片檔；YouTube 等連結沒有）。 */
+  /** 可以直接播放的影片網址（雲端影片檔；乾淨世界連結是串流 .m3u8；YouTube 等連結沒有）。 */
   videoUrl: string | null;
   /** YouTube 連結的影片編號（Line雲端頻道滑到畫面中用課程播放頁同一個 YouTubePlayer 靜音自動播放）。 */
   youtubeId: string | null;

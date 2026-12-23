@@ -169,6 +169,7 @@ export function LessonArt({ lesson, onChanged, audio }: { lesson: Lesson; onChan
         {/* 不能用的功能保持顯示、灰色不能按（杜杜龍 2026-12-11，畫面一致）：音檔沒有影片畫面可選。 */}
         <Button variant="secondary" label="從影片選畫面" icon="film-outline" disabled={busy || !canFrames} onPress={() => setFrames(true)} />
       </View>
+      {media?.type === "ganjing" ? <AppText variant="caption" tone="muted">乾淨世界的影片不能從影片選畫面；沒有上傳圖片時，會直接用它在乾淨世界的封面圖。</AppText> : null}
       {msg ? (
         <AppText variant="caption" style={{ color: "#b3261e" }}>
           {msg}
