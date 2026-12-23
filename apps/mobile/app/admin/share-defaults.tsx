@@ -164,7 +164,7 @@ export default function ShareDefaultsScreen() {
           {input("短影音分享的第一行", "{秒數}＝這一段幾秒；{名稱}＝影片名稱（可以不寫）", s.reelShareLine, (v) => set("reelShareLine", v), { multiline: true, placeholder: DEFAULT_SHARE_SETTINGS.reelShareLine })}
           <AppText variant="callout" tone="muted">範例：</AppText>
           <View style={[styles.line, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-            <AppText variant="body">{reelShareMessage(s, "https://learn.hglobal1985.com/reel/Crown/2/23?at=8466", { seconds: 50, name: "會長翡翠鑽石會議 – 2024年1月" })}</AppText>
+            <AppText variant="body">{reelShareMessage(s, "https://learn.hglobal1985.com/reel/Crown/2/23?at=8466-k7f", { seconds: 50, name: "會長翡翠鑽石會議 – 2024年1月" })}</AppText>
           </View>
         </Card>
       </Section>

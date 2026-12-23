@@ -2,10 +2,10 @@ import { lightboxItem } from "@/features/courses/edm-viewer";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { THUMB_TEXT_FX, THUMB_TEXT_ROOM } from "@/ui/thumb-fx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeImage as Image } from "@/ui/safe-image";
-import { api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMediaItem } from "@/api/client";
+import { albumGroupPhotos, albumPhotosUnder, api, resolveUrl, type AlbumFolder, type AlbumsResponse, type CoverMediaItem } from "@/api/client";
 import { centerTitle } from "@/features/format";
 import { LockerBody } from "@/features/locker/locker-body";
 import { ALBUM_PAD_X, LightboxGrid } from "@/features/courses/lightbox-grid";
@@ -76,6 +76,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const groups = data?.groups ?? [];
   // 自建相簿（杜杜龍 2026-12-09「新增相簿」）：parent 決定顯示在哪個畫面（''＝相簿首頁、group:類別、資料夾 id＝那個資料夾裡），可多層。
   const customs = data?.customs ?? [];
+  const under = useMemo(() => albumPhotosUnder(data?.customs ?? []), [data?.customs]); // 自建相簿（含各層）的照片張數
   const kidsOf = (pid: string) => customs.filter((c) => (c.parent ?? "") === pid);
   const allFolders = [...groups.flatMap((g) => g.folders), ...customs];
   // 搜尋與首頁不列「Line儲存櫃」（hidden，杜杜龍 2026-12-20）；網址直接打開仍找得到（allFolders 照舊）。
@@ -156,7 +157,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
     // 「Line儲存櫃」相簿的縮圖一律是 LINE 標誌；會員的儲存櫃還沒有照片時也用它（杜杜龍 2026-12-12）。
     const lineLogo = !f.locked && ((own && kidsOf(f.id).some((k) => k.kind === "locker")) || (f.kind === "locker" && !f.thumbs.length));
     return (
-      <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`${own ? "相簿 " : ""}${folderName(f)}，${f.count} 張${f.locked ? "，沒有權限" : ""}`} onPress={() => void openFolder(f)} style={({ pressed }) => [{ width: w, borderRadius: 12, backgroundColor: ink.card, padding: 3, opacity: pressed ? 0.75 : 1 }]}>
+      <Pressable key={f.id} accessibilityRole="button" accessibilityLabel={`${own ? "相簿 " : ""}${folderName(f)}，${f.count + under(f.id)} 張${f.locked ? "，沒有權限" : ""}`} onPress={() => void openFolder(f)} style={({ pressed }) => [{ width: w, borderRadius: 12, backgroundColor: ink.card, padding: 3, opacity: pressed ? 0.75 : 1 }]}>
         <View style={{ width: w - 6, height: w - 6, borderRadius: 9, overflow: "hidden", flexDirection: "row", flexWrap: "wrap", gap: 2, backgroundColor: ink.tile }}>
           {[0, 1, 2, 3].map((i) => (
             <View key={i} style={{ width: half - 1, height: half - 1, backgroundColor: ink.tile2 }}>
@@ -191,7 +192,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           {own ? <Ionicons name="albums" size={16} color={ink.muted} {...UI_ONLY} /> : null}
           <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{folderName(f)}</AppText>
-          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{own && f.superOnly ? kidsOf(f.id).length : f.count}</AppText>
+          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{own && f.superOnly ? kidsOf(f.id).length : f.count + under(f.id)}</AppText>
         </View>
         {f.subtitle ? <AppText variant="caption" numberOfLines={1} {...UI_ONLY_TEXT} style={{ color: ink.muted, paddingHorizontal: 6, paddingBottom: 6 }}>{f.subtitle}</AppText> : null}
       </Pressable>
@@ -218,7 +219,8 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
   const homeFolderHits = key ? listable.filter((f) => `${folderName(f)} ${f.subtitle ?? ""}`.toLowerCase().includes(key)) : [];
   const catCard = (g: (typeof groups)[number]) => {
     const half = Math.floor((cardW - 6) / 2);
-    const photos = g.folders.reduce((n, f) => n + f.count, 0);
+    // 類別格子寫照片張數（杜杜龍 2026-12-23）：和課程頁色帶的總數同一個單位，全部格子加起來＝色帶的數字。
+    const photos = albumGroupPhotos(g, under);
     const nFolders = g.folders.length + kidsOf(`group:${g.id}`).length;
     return (
       <Pressable key={g.id} accessibilityRole="button" accessibilityLabel={`${g.label}，${nFolders} 個資料夾，${photos} 張`} onPress={() => (setGroup(g.id), setQ(""))} style={({ pressed }) => [{ width: cardW, borderRadius: 12, backgroundColor: ink.card, padding: 3, opacity: pressed ? 0.75 : 1 }]}>
@@ -232,7 +234,7 @@ export function LightboxLibrary({ onPick, initial, restore }: { onPick: (p: Libr
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 }}>
           <Ionicons name="folder" size={16} color={ink.muted} {...UI_ONLY} />
           <AppText variant="callout" numberOfLines={1} {...UI_ONLY_TEXT} style={{ flex: 1, color: ink.text, fontWeight: ink.nameWeight }}>{g.label}</AppText>
-          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{nFolders}</AppText>
+          <AppText variant="caption" {...UI_ONLY_TEXT} style={{ color: ink.muted }}>{`${photos} 張`}</AppText>
         </View>
       </Pressable>
     );

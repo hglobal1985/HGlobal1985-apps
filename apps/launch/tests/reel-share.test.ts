@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
 import { DEFAULT_SHARE_SETTINGS, reelShareMessage } from "../src/contract.ts";
+import { reelPass } from "../src/core/reel-pass.ts";
 import { ensureReelFrame, hedge, waitReelFrame } from "../src/core/reel-frames.ts";
 import { usedImageKeys } from "../src/cover-library.ts";
 import type { Env } from "../src/d1.ts";
@@ -11,7 +12,7 @@ import { createTestDb } from "./sqlite-d1.ts";
 
 // 杜杜龍 2026-12-22：短影音分享的 LINE 預覽卡要用這一段影片的畫面；分享文字統一一種格式、後台可改。
 test("短影音分享文字：預設格式、秒數與名稱會換掉、舊設定沒有這欄＝預設", () => {
-  const url = "https://learn.hglobal1985.com/reel/Crown/2/23?at=8466";
+  const url = "https://learn.hglobal1985.com/reel/Crown/2/23?at=8466-k7f";
   assert.equal(reelShareMessage(DEFAULT_SHARE_SETTINGS, url, { seconds: 50, name: "片名" }), `我發現這個短影音超讚，只有50秒，特別分享給你 😄\n\n按此開啟 👉\n${url}`);
   assert.equal(normalizeShare({}).reelShareLine, DEFAULT_SHARE_SETTINGS.reelShareLine);
   const s = normalizeShare({ reelShareLine: "{名稱}（{秒數}秒）" });
@@ -56,11 +57,13 @@ test("短影音預覽圖：用分享當下那一秒、同一段只擷取一次�
   await db.prepare("UPDATE lessons SET media_ref = 'zzzzzzzzzzz' WHERE id = 'fl1'").run();
   assert.notEqual(await ensureReelFrame(env, "fl1", 200, null, 50, cap), a);
 
-  const meta = await resolveShareMeta(db, new URL("https://learn.test/reel/course/135/1?at=200"), env);
-  assert.equal(meta?.image, "https://learn.test/api/v2/reels/frame?id=fl1&at=200");
+  const meta = await resolveShareMeta(db, new URL(`https://learn.test/reel/course/135/1?at=200-${await reelPass(env, "fl1", 200)}`), env);
+  assert.equal(meta?.image, `https://learn.test/api/v2/reels/frame?id=fl1&at=200-${await reelPass(env, "fl1", 200)}`);
+  const old = await resolveShareMeta(db, new URL("https://learn.test/reel/course/135/1?at=200"), env);
+  assert.match(old!.image, /i\.ytimg\.com/, "沒有密碼的舊網址＝教材原本的圖（杜杜龍 2026-12-23）");
   const plain = await resolveShareMeta(db, new URL("https://learn.test/reel/course/135/1"), env);
   assert.match(plain!.image, /i\.ytimg\.com/, "沒帶秒數＝教材原本的圖");
-  const res = await handleApi(new Request("https://learn.test/api/v2/reels/frame?id=fl1&at=200"), env);
+  const res = await handleApi(new Request(`https://learn.test/api/v2/reels/frame?id=fl1&at=200-${await reelPass(env, "fl1", 200)}`), env);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "image/jpeg");
 });
@@ -75,7 +78,7 @@ test("短影音預覽圖：擷取失敗就轉到教材原本的封面，一小�
   assert.equal(await waitReelFrame(env, "fl1", 200, 50, undefined, 1000, bad), null);
   assert.equal(await waitReelFrame(env, "fl1", 200, 50, undefined, 1000, bad), null);
   assert.equal(n, 1);
-  const res = await handleApi(new Request("https://learn.test/api/v2/reels/frame?id=fl1&at=200"), env);
+  const res = await handleApi(new Request(`https://learn.test/api/v2/reels/frame?id=fl1&at=200-${await reelPass(env, "fl1", 200)}`), env);
   assert.equal(res.status, 302);
   assert.match(res.headers.get("location")!, /i\.ytimg\.com/);
   const secret = await handleApi(new Request("https://learn.test/api/v2/reels/frame?id=fl2&at=10"), env);

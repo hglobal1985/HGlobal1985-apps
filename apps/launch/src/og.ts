@@ -1,6 +1,6 @@
 import { centerKey } from "./central.ts";
 import type { D1Database, Env } from "./d1.ts";
-import { DEFAULT_SHARE_SETTINGS, lessonShareLine, type ShareSettings } from "./contract.ts";
+import { DEFAULT_SHARE_SETTINGS, lessonShareLine, parseClipAt, type ShareSettings } from "./contract.ts";
 import { gjThumbUrl, isGjId } from "./contract/ganjing.ts";
 import { ytThumbOf } from "./core/course-admin.ts";
 import { autoSharerInfo, nameKey as sharerKey } from "./core/sharers.ts";
@@ -265,7 +265,7 @@ export async function resolveShareMeta(db: D1Database, url: URL, env?: Env): Pro
   if (tag) return tagMeta(db, [tag[1]!, tag[2] ?? ""], `${origin}${path}`, origin);
   const rcp = /^\/recipe\/([a-z0-9]{6,16})$/.exec(path);
   if (rcp) return recipeMeta(db, rcp[1]!, `${origin}${path}`, origin);
-  // 短影音分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒 → 預覽卡和課程頁分享那個教材完全一樣（標題、上台者、縮圖），網址維持 /reel/…。
+  // 短影音分享網址（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒-密碼 → 預覽卡和課程頁分享那個教材完全一樣（標題、上台者、縮圖），網址維持 /reel/…。
   // /reel/代碼（早上預覽版的舊格式）：照樣認得。
   const reel = /^\/reel\/(.+?)\/?$/.exec(path);
   if (reel) {
@@ -282,9 +282,9 @@ export async function resolveShareMeta(db: D1Database, url: URL, env?: Env): Pro
     }
     const m = inner && !inner.pathname.startsWith("/reel/") ? await resolveShareMeta(db, inner, env) : null;
     if (!m) return null;
-    // 圖＝這一段影片的畫面（杜杜龍 2026-12-22，core/reel-frames.ts），不用整支影片的預設縮圖；網址沒帶秒數才用教材原本的封面。
-    const at = Number(url.searchParams.get("at") || NaN);
-    const clipImage = m.lessonId && Number.isInteger(at) && at >= 0 ? `${origin}/api/v2/reels/frame?id=${encodeURIComponent(m.lessonId)}&at=${at}` : null;
+    // 圖＝這一段影片的畫面（杜杜龍 2026-12-22，core/reel-frames.ts），不用整支影片的預設縮圖；網址沒帶秒數與密碼（舊網址）就用教材原本的封面。密碼對不對由拿圖的網址檢查（core/reel-pass.ts）。
+    const at = parseClipAt(url.searchParams.get("at"));
+    const clipImage = m.lessonId && at?.pass ? `${origin}/api/v2/reels/frame?id=${encodeURIComponent(m.lessonId)}&at=${at.start}-${at.pass}` : null;
     return { ...m, image: clipImage ?? m.image, url: `${origin}${path}${url.search}` };
   }
   const rnum = /^\/([A-Za-z-]{2,20})\/(\d{3,9})$/.exec(path);

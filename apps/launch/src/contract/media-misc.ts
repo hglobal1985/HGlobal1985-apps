@@ -29,6 +29,20 @@ export type RecipeDetail = { authorCenter: string; /** 超級管理員（可更�
 export type AlbumSubfolders = { folders: AlbumSubfolder[]; uncat: { count: number; thumbs: string[] }; canManage: boolean };
 export type AlbumGroup = { id: string; label: string; folders: AlbumFolder[]; /** 這個類別的網址路徑（/album/ 後面的部分，杜杜龍 2026-12-11）。 */ path?: string };
 export type AlbumsResponse = { total: number; groups: AlbumGroup[]; /** 相簿首頁與側邊欄的類別順序（含「食譜」專區 `recipe`；依設定的 albumOrder，超級管理員可調）。 */ order: string[]; /** 自建相簿（杜杜龍 2026-12-09，kind album，用 parent 決定顯示在哪個畫面）。 */ customs?: AlbumFolder[]; /** 看的人能不能在相簿首頁／類別裡新增相簿（超級管理員）。 */ canAddAlbum?: boolean; /** 食譜專區的網址路徑（食譜不是照片資料夾，不在 groups 裡）。 */ recipePath?: string; /** 看的人可以改每一層的網址名稱（超級管理員）。 */ canEditUrl?: boolean };
+/**
+ * 相簿張數（杜杜龍 2026-12-23「相簿張數修」）：課程頁色帶的總數、相簿首頁每個類別格子、資料夾格子都用這一個算，單位一律是「張」，加起來一定對得上。
+ * 回傳的函式＝某個位置（資料夾編號、`group:類別`、相簿首頁＝空字串）底下所有自建相簿（含各層）的照片張數；
+ * 不列在相簿裡的（hidden，Line儲存櫃）和只有超級管理員看得到的「非寰宇」（superOnly）不算。
+ */
+export function albumPhotosUnder(customs: AlbumFolder[]): (id: string) => number {
+  const kids = new Map<string, AlbumFolder[]>();
+  for (const c of customs) if (!c.hidden && !c.superOnly) kids.set(c.parent ?? "", [...(kids.get(c.parent ?? "") ?? []), c]);
+  const under = (id: string, d = 0): number => (d > 20 ? 0 : (kids.get(id) ?? []).reduce((n, c) => n + c.count + under(c.id, d + 1), 0));
+  return (id) => under(id);
+}
+/** 一個類別的照片總張數（底下資料夾＋自建相簿）。 */
+export const albumGroupPhotos = (g: AlbumGroup, under: (id: string) => number): number => g.folders.reduce((n, f) => n + f.count + under(f.id), 0) + under(`group:${g.id}`);
+
 /** 用網址路徑找到的位置（GET /albums/resolve）：home 首頁、group 類別、folder 資料夾或自建相簿、locker 某位會員的 Line儲存櫃、none 找不到。 */
 export type AlbumResolved = { kind: "home" | "group" | "folder" | "locker" | "none"; group: string | null; folderId: string | null; /** locker：會員編號、裡面的資料夾（最上層＝空字串）、有沒有列在相簿總覽裡（不公開的儲存櫃沒有）。 */ owner?: string; lockerFolderId?: string; listed?: boolean };
 /** 封面輪播／相簿的一個項目：image 或短片；width／height 為 0＝尺寸未知（當橫式）。 */

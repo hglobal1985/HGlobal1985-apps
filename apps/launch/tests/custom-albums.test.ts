@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
+import { albumGroupPhotos, albumPhotosUnder, type AlbumFolder } from "../src/contract.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -55,4 +56,17 @@ test("自建相簿：相簿改唯讀後（杜杜龍 2026-12-20）任何人都不
   assert.deepEqual(recent.items.map((x) => x.id), ["m1"]);
   const info = (await call<{ usedAt?: { label: string; href: string }[]; canEdit?: boolean }>("GET", "/cover-media/m1/info", { token: admin })).data;
   assert.ok(info.usedAt?.some((u) => u.href === "/course/c1"), JSON.stringify(info.usedAt));
+});
+
+// 杜杜龍 2026-12-23「先做 6」：課程頁色帶的總數＝相簿首頁每個格子的張數加起來；不列出來的不算。
+test("相簿張數：類別格子加起來＝總數；非寰宇、Line儲存櫃不算，自建相簿各層都算", () => {
+  const f = (id: string, count: number, parent?: string, more: Partial<AlbumFolder> = {}): AlbumFolder => ({ id, kind: "album", key: id, title: id, groupId: "album", count, thumb: null, thumbs: [], locked: false, canEdit: false, ...(parent === undefined ? {} : { parent }), ...more }) as AlbumFolder;
+  const customs = [f("a", 2, ""), f("b", 3, "a"), f("c", 4, "center:x:edm"), f("d", 5, "group:edm"), f("line", 9, "", { hidden: true }), f("m", 99, "line"), f("non", 0, "group:person", { superOnly: true }), f("p2", 7, "non")];
+  const under = albumPhotosUnder(customs);
+  const edm = { id: "edm", label: "中心 EDM", folders: [f("center:x:edm", 10), f("center:y:edm", 20)] };
+  const person = { id: "person", label: "人物封面照", folders: [f("person:1", 1)] };
+  assert.equal(under("center:x:edm"), 4);
+  assert.equal(albumGroupPhotos(edm, under), 39);
+  assert.equal(albumGroupPhotos(person, under), 1, "只有超級管理員看得到的不算，大家看到的數字一樣");
+  assert.equal(under(""), 5);
 });

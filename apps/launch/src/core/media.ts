@@ -2,7 +2,7 @@
 import { albumSlugMap, withPaths } from "./album-paths.ts";
 import { lockerAlbumFolders } from "./locker.ts";
 import { LOCKER_NAME } from "../contract/locker.ts";
-import { HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
+import { albumGroupPhotos, albumPhotosUnder, HQ_UNIT, type CoverMediaKind, type CoverScope, type CoverMediaItem, type AlbumFolder, type AlbumSubfolders, type AlbumsResponse } from "../contract.ts";
 import { recipePrefixes, recipeIdOfKey } from "../recipes.ts";
 import { recipeShortPath, type RecipeDetail } from "../contract.ts";
 import { centerKey } from "../central.ts";
@@ -164,7 +164,8 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
     .filter((g) => g.folders.length || shown.some((c) => c.parent === `group:${g.id}`))
     .sort((a, b) => pos(a.id) - pos(b.id));
   const orderAll = [...out.map((g) => g.id), "recipe"].sort((a, b) => pos(a) - pos(b)); // 食譜專區不是照片資料夾，但和其他類別一起排順序
-  const res: AlbumsResponse = { total: out.reduce((n, g) => n + g.folders.reduce((m, f) => m + f.count, 0), 0) + shown.reduce((n, c) => n + (c.hidden ? 0 : c.count), 0), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
+  const under = albumPhotosUnder(shown);
+  const res: AlbumsResponse = { total: out.reduce((n, g) => n + albumGroupPhotos(g, under), 0) + under(""), groups: out, order: orderAll, ...(shown.length ? { customs: shown.sort(sort) } : {}), ...(superAdmin ? { canAddAlbum: true, canEditUrl: true } : {}) };
   // 每個類別、資料夾、相簿、會員儲存櫃的網址路徑（杜杜龍 2026-12-11，core/album-paths.ts）。
   withPaths(res, slugMap);
   return res;
