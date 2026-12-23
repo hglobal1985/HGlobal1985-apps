@@ -451,7 +451,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
         <BottomSheet onClose={() => setSheet(null)}>
           <AppText variant="headline">新增到「{data.folder?.name ?? `${locker.ownerName}的${LOCKER_NAME}`}」</AppText>
           <SheetRow leading={<Icon name="cloud-upload-outline" size={22} color={c.accent} />} title="上傳檔案" subtitle={lockerUploadSupported ? undefined : "這個裝置不能上傳，請用瀏覽器開"} disabled={!lockerUploadSupported} onPress={() => (setSheet(null), void upload())} />
-          <SheetRow leading={<Icon name="logo-youtube" size={22} color={c.accent} />} title="YouTube 影片" subtitle="很大的影片先上傳到你自己的 YouTube，再把連結貼進來" onPress={() => setSheet({ t: "link", yt: true })} />
+          <SheetRow leading={<Icon name="videocam-outline" size={22} color={c.accent} />} title="YouTube／乾淨世界影片" subtitle="很大的影片先上傳到你自己的 YouTube 或乾淨世界，再把連結貼進來" onPress={() => setSheet({ t: "link", yt: true })} />
           <SheetRow leading={<Icon name="link-outline" size={22} color={c.accent} />} title="新增連結" onPress={() => setSheet({ t: "link" })} />
           <SheetRow leading={<Icon name="folder-open-outline" size={22} color={c.accent} />} title="新增資料夾" onPress={() => setSheet({ t: "newFolder" })} />
           <Button variant="cancel" label="關閉" onPress={() => setSheet(null)} fullWidth />
@@ -465,7 +465,7 @@ export function LockerBody({ lines, onUnbind, owner, linkToken: linkProp, folder
       {sheet?.t === "linkLevel" ? <LevelSheet title="這個連結誰看得到？" onClose={() => setSheet(null)} onPick={(l, rule) => void api("POST", "/locker/links", { owner, folderId, url: sheet.url, name: sheet.name, level: l, rule }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "newFolder" ? <NameSheet title="新增資料夾" label="資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: folderId, name }), reload())} /> : null}
       {sheet?.t === "newSub" ? <NameSheet title={`在「${sheet.f.name}」裡新增子資料夾`} label="子資料夾名稱" max={FOLDER_MAX} saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name) => (await api("POST", "/locker/folders", { owner, parentId: sheet.f.id, name }), flashText(`已在「${sheet.f.name}」裡新增「${name}」`), reload())} /> : null}
-      {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增 YouTube 影片" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.defaults?.upload && !data.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.defaults.upload.level, rule: data.locker.defaults.upload.rule }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
+      {sheet?.t === "link" ? <NameSheet title={sheet.yt ? "新增影片連結" : "新增連結"} note={sheet.yt ? YT_STEPS : undefined} label="名稱（可不填）" max={ITEM_MAX} withUrl saveLabel="新增" onClose={() => setSheet(null)} onSave={async (name, url) => afterSheetClose(() => (data?.locker.defaults?.upload && !data.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.defaults.upload.level, rule: data.locker.defaults.upload.rule }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : data?.locker.fixedLevel ? void api("POST", "/locker/links", { owner, folderId, url: url ?? "", name, level: data.locker.fixedLevel }).then(() => (flashText("已新增連結"), reload()), (e: Error) => flashText(e.message)) : setSheet({ t: "linkLevel", name, url: url ?? "" })))} /> : null}
       {sheet?.t === "renameFolder" ? <NameSheet title="資料夾重新命名" label="資料夾名稱" initial={sheet.f.name} max={FOLDER_MAX} onClose={() => setSheet(null)} onSave={async (name) => (await api("PUT", `/locker/folders/${sheet.f.id}`, { name }), reload())} /> : null}
       {sheet?.t === "folderLevel" ? <LevelSheet name={sheet.f.name} folder level={sheet.f.level} ruleFrom={`folder=${sheet.f.id}`} onClose={() => setSheet(null)} onPick={(l, rule) => void api("PUT", `/locker/folders/${sheet.f.id}`, { level: l, rule }).then(() => (flashText(`已改成「${LEVEL_TITLE(l)}」`), reload()), (e: Error) => flashText(e.message))} /> : null}
       {sheet?.t === "folder" ? <FolderMenu byCode={data.byCode} f={sheet.f} onClose={() => setSheet(null)} onUrl={data.lockerPath ? () => setSheet({ t: "folderUrl", f: sheet.f }) : undefined} onRename={() => setSheet({ t: "renameFolder", f: sheet.f })} onNewSub={() => setSheet({ t: "newSub", f: sheet.f })} onPublic={() => setSheet({ t: "folderLevel", f: sheet.f })} onDelete={() => (setSheet(null), void delFolder(sheet.f))} /> : null}
@@ -517,8 +517,8 @@ function FolderMenu({ byCode, f, onClose, onRename, onNewSub, onPublic, onDelete
 }
 
 /** 上方一列的間距：圓鈕之間、兩顆排序鈕之間。 */
-/** 「YouTube 影片」面板上的教學（杜杜龍 2026-12-16）。 */
-const YT_STEPS = "① 打開手機的 YouTube App，按下方「＋」上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上。\n也可以在 YouTube 按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
+/** 「YouTube／乾淨世界影片」面板上的教學（杜杜龍 2026-12-16）。 */
+const YT_STEPS = "① 在 YouTube 或乾淨世界上傳影片，瀏覽權限選「不公開」（有連結的人才看得到）。\n② 上傳完按「分享」›「複製連結」，回到這裡貼上，系統會自動判斷是哪一個網站。\n也可以按「分享」› LINE，直接傳給「寰宇行動大學」官方帳號，會自動存進來。";
 /** 整批搬移時，勾選的檔案不在同一個資料夾：沒有「目前在這裡」那一列（給一個不可能存在的資料夾編號）。 */
 const NO_FOLDER = "\u0000";
 const HEAD_GAP = 6;

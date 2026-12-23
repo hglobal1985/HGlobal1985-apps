@@ -10,6 +10,7 @@ import type { AttachmentType } from "./contract.ts";
 /** 每種類型的顯示名稱（label：類型文字）與預設教材名稱（defaultTitle：抓不到網頁標題時用）。 */
 export const LINK_TYPES: Record<AttachmentType, { label: string; defaultTitle: string }> = {
   youtube: { label: "YouTube 影片", defaultTitle: "YouTube 影片" },
+  ganjing: { label: "乾淨世界影片", defaultTitle: "乾淨世界影片" },
   vimeo: { label: "Vimeo 影片", defaultTitle: "Vimeo 影片" },
   canva: { label: "Canva 簡報", defaultTitle: "Canva 簡報" },
   google_slides: { label: "Google 簡報", defaultTitle: "Google 簡報" },
@@ -44,6 +45,7 @@ export type LinkRule = { type: AttachmentType; hosts?: string[]; exact?: string[
 export const LINK_RULES: LinkRule[] = [
   { type: "youtube", hosts: ["youtube.com", "youtube-nocookie.com"] },
   { type: "youtube", exact: ["youtu.be"] },
+  { type: "ganjing", hosts: ["ganjingworld.com", "ganjing.com"] },
   { type: "vimeo", hosts: ["vimeo.com"] },
   { type: "canva", hosts: ["canva.com"] },
   { type: "canva", exact: ["canva.link"] },
@@ -80,8 +82,11 @@ export function classifyUrl(u: { hostname: string; pathname: string }): Attachme
   return LINK_FALLBACK;
 }
 
-/** 清單項目的圖示類型：外部連結用連結類型；清單裡貼的 YouTube 影片（存成影片來源）也是 YouTube；其餘沒有。 */
+/** 影片平台的連結（不是檔案、附件）：預設放「列表」分頁，不放「檔案」。SQL 裡同一份清單寫成 NOT IN ('youtube', 'vimeo', 'ganjing')，要改一起改。 */
+export const isVideoLink = (t: string | null | undefined): boolean => t === "youtube" || t === "vimeo" || t === "ganjing";
+
+/** 清單項目的圖示類型：外部連結用連結類型；清單裡貼的 YouTube、乾淨世界影片（存成影片來源）也是；其餘沒有。 */
 export function itemIconType(linkType: AttachmentType | undefined, mediaType: string | null | undefined, isList: boolean): AttachmentType | undefined {
   if (linkType) return linkType;
-  return isList && mediaType === "youtube" ? "youtube" : undefined;
+  return isList && (mediaType === "youtube" || mediaType === "ganjing") ? mediaType : undefined;
 }

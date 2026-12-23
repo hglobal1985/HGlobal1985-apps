@@ -491,6 +491,7 @@
 - **之後畫面上的圖示一律用 `Icon`（線條圖示），不可用表情符號**。
 
 ## YouTube 影片連結（杜杜龍 2026-12-16：很大的影片放會員自己的 YouTube，連結存進儲存櫃）
+- **乾淨世界的影片連結也一樣可以存、直接在 App 播（杜杜龍 2026-12-23）**：＋選單是同一個「YouTube／乾淨世界影片」，貼網址自動判斷；LINE 傳乾淨世界連結（含短網址）也會存成影片。規則見 docs/rules/youtube-sync-import.md「乾淨世界影片」。
 - **做法**：會員用 YouTube App 把影片傳到自己的頻道（不公開），再把連結存進儲存櫃（＋›「YouTube 影片」貼上、＋›「新增連結」、或在 YouTube 按分享傳給 LINE 官方帳號都可以）。不佔儲存櫃容量、不用我們的流量。**不做「在行動大學裡直接上傳到 YouTube」**（Google 審核、每日額度太小）。
 - **判斷**：`lockerYoutubeId(item)`（`contract/locker.ts`，認得 youtu.be、watch?v=、shorts、live、embed）。資料仍是 `kind = 'link'`，不另開類型。
 - **顯示**：YouTube 連結和影片一樣排在縮圖格（縮圖＝`youtubeThumbUrl`、播放鈕、左上角 YouTube 圖示＋長度、左下角日期），同時列在「影片」與「連結」分類；點了用 `YouTubeViewer`（`features/locker/youtube-viewer.tsx`，全螢幕、✕ 或上一頁關閉）在站內播放。「⋯」選單第一列＝播放影片；單一檔案頁＝縮圖＋「播放影片」「到 YouTube 看」同一列。

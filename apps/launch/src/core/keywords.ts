@@ -9,6 +9,7 @@ import { loadConfig } from "../ui-config.ts";
 import { type Ctx, type Session, audit, fail, iso, readJson, requireMember } from "./base.ts";
 export { splitBrandIds } from "./base.ts";
 import { SUMMARY_TITLE, courseDetail, courseRightsFor, ensureCourseUrl, hostCenterOf, notifyEnrolled, notifyNewCourse, pubUrl, rightsOf } from "./course-admin.ts";
+import { gjForSave, gjMinutes } from "./ganjing.ts";
 import { type MediaType, forceSeriesHost, youtubeId } from "./series.ts";
 import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
@@ -297,7 +298,7 @@ function sharerMoves(db: D1Database, cur: { sharer: string; extra_sharers: strin
 }
 export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
   const body = await readJson<{ isSpeaker?: unknown; isSummary?: unknown; eventDate?: unknown; title?: unknown; sharer?: unknown; sharerRank?: unknown; sharerTitle?: unknown; sharerHost?: unknown; extraSharers?: unknown; isLead?: unknown; mediaType?: unknown; mediaRef?: unknown; minutes?: unknown; startSeconds?: unknown; endSeconds?: unknown; inSheet?: unknown; brandId?: unknown; brandIds?: unknown; categories?: unknown; openNew?: unknown; isShort?: unknown; fullMark?: unknown; sharerProfiles?: unknown; sharerRanks?: unknown }>(ctx.req);
-  if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube 或音檔");
+  if (body.mediaType === "mux" && !admin.roles.includes("super_admin")) fail(403, "forbidden", "Mux 影片只有超級管理員可以設定，請改用 YouTube、乾淨世界或音檔");
   const cur = await ctx.db
     .prepare("SELECT course_id, kind, is_speaker, is_summary, media_type, media_ref, start_seconds, end_seconds, sharer, extra_sharers FROM lessons WHERE id = ?")
     .bind(id)
@@ -400,13 +401,18 @@ export async function updateLesson(ctx: Ctx, id: string, admin: Session) {
     const ref = typeof body.mediaRef === "string" ? body.mediaRef.trim() : "";
     if (t !== "demo" && t !== "youtube" && t !== "mux") fail(400, "invalid_media", "影片來源不正確");
     let mediaRef: string | null = null;
-    if (t === "youtube") mediaRef = youtubeId(ref) ?? fail(400, "invalid_youtube", "請貼上 YouTube 影片網址或 11 碼影片 ID");
+    // 同一格可以貼 YouTube 或乾淨世界，自動判斷來源（杜杜龍 2026-12-23）；乾淨世界存成 mux＋它的影片編號（contract/ganjing.ts）。
+    const gj = t === "youtube" && !youtubeId(ref) ? await gjForSave(ctx.db, ref) : null;
+    if (gj) {
+      mediaRef = gj.id;
+      if (body.minutes === undefined) sets.push(["duration_minutes", gjMinutes(gj)]);
+    } else if (t === "youtube") mediaRef = youtubeId(ref) ?? fail(400, "invalid_youtube", "請貼上 YouTube 或乾淨世界「單一影片」的網址");
     else if (t === "mux") {
       if (!/^[A-Za-z0-9]{10,80}$/.test(ref)) fail(400, "invalid_mux", "請從 Mux 選擇影片");
       mediaRef = ref;
     }
-    type = t as MediaType;
-    sets.push(["media_type", t], ["media_ref", mediaRef], ["yt_checked_at", null]);
+    type = gj ? "mux" : (t as MediaType);
+    sets.push(["media_type", type], ["media_ref", mediaRef], ["yt_checked_at", null]);
   }
   const start = seconds(body.startSeconds);
   const end = seconds(body.endSeconds);

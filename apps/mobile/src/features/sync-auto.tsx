@@ -31,7 +31,7 @@ export function SyncAutoCard() {
     <Card style={{ gap: space.xs }}>
       <Check label="開啟自動同步（總開關）" value={weekly} onChange={(v) => void change(v)} disabled={!s.data} />
       <AppText variant="caption" tone="muted">
-        同步 YouTube 清單、雲端資料夾、網頁檔案共用這個總開關。YouTube 清單依每份清單自己設定的開關與週期（在「修改規則」裡設定）；雲端資料夾、網頁檔案超過 7 天沒同步的會自動同步。隨時都能手動按「同步」。
+        同步影片清單、雲端資料夾、網頁檔案共用這個總開關。影片清單依每份清單自己設定的開關與週期（在「修改規則」裡設定）；雲端資料夾、網頁檔案超過 7 天沒同步的會自動同步。隨時都能手動按「同步」。
       </AppText>
     </Card>
   );

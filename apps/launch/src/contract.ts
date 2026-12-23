@@ -27,3 +27,4 @@ export * from "./contract/reel-stats.ts";
 export * from "./contract/skins.ts";
 export * from "./contract/overview.ts";
 export * from "./contract/device.ts";
+export * from "./contract/ganjing.ts";

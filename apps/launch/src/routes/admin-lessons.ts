@@ -20,7 +20,17 @@ import type { Handler } from "../api-core.ts";
 async function queueLibraryScan(ctx: { env: { JOBS?: { send(b: unknown, o?: { delaySeconds?: number }): Promise<unknown> } } }): Promise<void> {
   await ctx.env.JOBS?.send({ type: "file-scan" }, { delaySeconds: 5 }).catch(() => undefined);
 }
+/** 貼上的是乾淨世界的單一影片就查出它的資料；其他網址回 null。連不上就請他等一下，不存成打不開的教材。 */
+const gjForLink = (ctx: Ctx, u: URL): Promise<GjVideo | null> => gjOfUrl(ctx.db, u.toString()).catch(() => fail(502, "ganjing_down", "乾淨世界現在連不上，請稍後再試"));
+/** 可以在行動大學播放器播的影片（YouTube、乾淨世界自動判斷，杜杜龍 2026-12-23）；其他連結、乾淨世界設了觀看限制的影片＝null（存成外部連結）。 */
+function videoOf(u: URL, gj: GjVideo | null): { type: "youtube" | "mux"; ref: string } | null {
+  const yt = youtubeId(u.toString());
+  return yt ? { type: "youtube", ref: yt } : gj?.hls ? { type: "mux", ref: gj.id } : null;
+}
 import type { CoverAiPick, CoverAiStatus, CoverRulesStatus } from "../contract.ts";
+import { gjSql, gjWatchUrl, mediaKind } from "../contract/ganjing.ts";
+import { gjMinutes, gjOfUrl, type GjVideo } from "../core/ganjing.ts";
+import { syncAutoShorts } from "../core/short-rules.ts";
 import { AI_MODELS, AiStopped, CLAUDE_MODEL, loadSettings } from "../ai-models.ts";
 import type { Ctx } from "../core/base.ts";
 import { dropImage } from "../core/image-store.ts";
@@ -83,7 +93,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       await requireLessonManager(ctx, id);
       const l = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
       if (!l) return fail(404, "not_found", "找不到這個章節");
-      if (l.media_type === "mux" && l.media_ref) return checkMuxPlayback(ctx.env, l.media_ref);
+      if (mediaKind(l.media_type, l.media_ref) === "mux" && l.media_ref) return checkMuxPlayback(ctx.env, l.media_ref);
       if (l.media_type === "audio" && l.media_ref) {
         const head = await ctx.env.MEDIA?.head(l.media_ref);
         return head ? { ok: true, message: `音檔正常（${Math.round(head.size / 1024 / 1024)} MB）` } : { ok: false, message: "找不到音檔，請重新上傳" };
@@ -193,24 +203,26 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
       const lib = await libraryItemOfUrl(ctx.db, u, ctx.url.origin);
       const att = lib ? classifyAnyFile(lib.name).type : classifyLink(u); // 檔案下載的檔案照檔案類型配圖示（杜杜龍 2026-12-21）
-      const title = cleanTitle(body.title) || cleanTitle(lib?.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const gj = await gjForLink(ctx, u); // 乾淨世界的影片（杜杜龍 2026-12-23：同一格自動判斷來源）
+      const title = cleanTitle(body.title) || cleanTitle(lib?.name) || cleanTitle(gj?.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       const itemDate = body.eventDate === undefined ? null : dayOrNull(body.eventDate); // 項目自己的日期（杜杜龍 2026-11-17：素材可單獨設定日期）
       const course = await ctx.db.prepare("SELECT c.is_list, (SELECT COALESCE(MAX(position), 0) FROM lessons WHERE course_id = c.id) AS maxpos FROM courses c WHERE c.id = ?").bind(courseId).first<{ maxpos: number; is_list: number }>();
       if (!course) return fail(404, "not_found", "找不到這門課程");
       const id = `${courseId}-${randomId(6)}`;
       // 清單卡貼 YouTube 影片：存成影片來源，在 App 內原地播放（計入學習進度）；其他連結照常開外部網頁。
       // 「使用行動大學播放器」（杜杜龍 2026-11-24，預設勾選）：沒勾＝存成外部連結，點了開新網頁到 YouTube。
-      const yt = body.appPlayer === false ? null : youtubeId(u.toString());
+      const yt = body.appPlayer === false ? null : videoOf(u, gj);
       // 「完整版影片」永遠是教材的最後一列：新教材插在它前面，它往後挪一格。
       const slot = await materialSlot(ctx.db, courseId);
       const attId = crypto.randomUUID();
       await ctx.db.batch([
         ...slot.pre,
-        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', 0, ?, ?, ?, 0, 'material')").bind(id, courseId, slot.at, title, yt ? "youtube" : "demo", yt, itemDate),
-        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(attId, id, courseId, title, u.toString(), att, admin.sub)]),
+        ctx.db.prepare("INSERT INTO lessons (id, course_id, position, title, sharer, sharer_rank, sharer_title, duration_minutes, media_type, media_ref, event_date, auto_cover, kind) VALUES (?, ?, ?, ?, '', '', '', ?, ?, ?, ?, 0, 'material')").bind(id, courseId, slot.at, title, gj ? gjMinutes(gj) : 0, yt?.type ?? "demo", yt?.ref ?? null, itemDate ?? gj?.day ?? null),
+        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(attId, id, courseId, title, gj ? gjWatchUrl(gj.id) : u.toString(), att, admin.sub)]),
         audit(ctx.db, admin.sub, "material.create", "lesson", id, `${classifyLink(u)}:${title}`),
       ]);
       if (!yt) await syncLinkUse(ctx.db, "mlink", id, u, ctx.url.origin, courseId, id);
+      if (gj) await syncAutoShorts(ctx.db, courseId).catch(() => undefined); // 乾淨世界的長度當場就知道，短片立刻判斷
       await notifyNewContent(ctx, courseId, "教材");
       return courseDetail(ctx, courseId);
     },
@@ -229,21 +241,24 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
       const lib = await libraryItemOfUrl(ctx.db, u, ctx.url.origin);
       const att = lib ? classifyAnyFile(lib.name).type : classifyLink(u); // 檔案下載的檔案照檔案類型配圖示（杜杜龍 2026-12-21）
-      const title = cleanTitle(body.title) || cleanTitle(lib?.name) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
+      const gj = await gjForLink(ctx, u); // 乾淨世界的影片（杜杜龍 2026-12-23：同一格自動判斷來源）
+      const title = cleanTitle(body.title) || cleanTitle(lib?.name) || cleanTitle(gj?.title) || cleanTitle(await fetchLinkTitle(u)) || LINK_DEFAULT_TITLE[classifyLink(u)];
       // 清單卡：YouTube 影片存成影片來源（App 內播放；同一支影片保留原本的分鐘數與區間），其他連結存成外部連結。
-      const yt = body.appPlayer === false ? null : youtubeId(u.toString()); // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
-      const sameVideo = !!yt && lesson.media_type === "youtube" && lesson.media_ref === yt;
+      const yt = body.appPlayer === false ? null : videoOf(u, gj); // 沒勾「使用行動大學播放器」＝存成外部連結（杜杜龍 2026-11-24）
+      const sameVideo = !!yt && lesson.media_type === yt.type && lesson.media_ref === yt.ref;
+      const wasVideo = lesson.media_type === "youtube" || mediaKind(lesson.media_type, lesson.media_ref) === "ganjing";
       await ctx.db.batch([
         ctx.db.prepare("UPDATE lessons SET title = ? WHERE id = ?").bind(title, id),
         ...(body.eventDate !== undefined ? [ctx.db.prepare("UPDATE lessons SET event_date = ? WHERE id = ?").bind(dayOrNull(body.eventDate), id)] : []),
         ctx.db.prepare("UPDATE lessons SET yt_checked_at = NULL WHERE id = ?").bind(id),
-        ...(yt && !sameVideo ? [ctx.db.prepare("UPDATE lessons SET media_type = 'youtube', media_ref = ?, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(yt, id)] : []),
-        ...(!yt && lesson.media_type === "youtube" ? [ctx.db.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL, duration_minutes = 0, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(id)] : []),
+        ...(yt && !sameVideo ? [ctx.db.prepare("UPDATE lessons SET media_type = ?, media_ref = ?, duration_minutes = ?, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(yt.type, yt.ref, gj ? gjMinutes(gj) : 0, id)] : []),
+        ...(!yt && (wasVideo || gj) ? [ctx.db.prepare("UPDATE lessons SET media_type = 'demo', media_ref = NULL, duration_minutes = ?, start_seconds = NULL, end_seconds = NULL WHERE id = ?").bind(gj ? gjMinutes(gj) : 0, id)] : []),
         ctx.db.prepare("DELETE FROM lesson_attachments WHERE lesson_id = ? AND kind = 'link'").bind(id),
-        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(crypto.randomUUID(), id, lesson.course_id, title, u.toString(), att, admin.sub)]),
+        ...(yt ? [] : [ctx.db.prepare("INSERT INTO lesson_attachments (id, lesson_id, course_id, name, kind, link_url, att_type, created_by) VALUES (?, ?, ?, ?, 'link', ?, ?, ?)").bind(crypto.randomUUID(), id, lesson.course_id, title, gj ? gjWatchUrl(gj.id) : u.toString(), att, admin.sub)]),
         audit(ctx.db, admin.sub, "material.update", "lesson", id, `${classifyLink(u)}:${title}`),
       ]);
       await syncLinkUse(ctx.db, "mlink", id, yt ? null : u, ctx.url.origin, lesson.course_id, id);
+      if (gj) await syncAutoShorts(ctx.db, lesson.course_id).catch(() => undefined);
       return courseDetail(ctx, lesson.course_id);
     },
   ],
@@ -556,7 +571,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
         ctx.db
           .prepare(
             `SELECT COUNT(*) AS total, SUM(p.status = 'done' AND p.basis = ${cp.LESSON_BASIS}) AS done, SUM(p.status = 'fail' AND p.basis = ${cp.LESSON_BASIS}) AS failed,
-              (SELECT COUNT(*) FROM lessons l WHERE l.media_type IN ('youtube','mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND l.kind <> 'section' AND (l.thumb_second IS NOT NULL OR l.cover_key IS NOT NULL)) AS manual
+              (SELECT COUNT(*) FROM lessons l WHERE l.media_type IN ('youtube','mux') AND l.media_ref IS NOT NULL AND l.media_ref <> '' AND NOT ${gjSql("l.")} AND l.kind <> 'section' AND (l.thumb_second IS NOT NULL OR l.cover_key IS NOT NULL)) AS manual
              FROM lessons l LEFT JOIN cover_picks p ON p.target = 'lesson:' || l.id WHERE ${cp.LESSON_ELIGIBLE}`,
           )
           .first<Record<string, number | null>>(),
@@ -704,7 +719,7 @@ export const adminLessonRoutes: [string, RegExp, Handler][] = [
       // Mux 影片任一秒的截圖（簽名縮圖），讓管理員挑章節封面。只代理圖片，不回傳 Playback ID。
       await requireLessonManager(ctx, id);
       const l = await ctx.db.prepare("SELECT media_type, media_ref FROM lessons WHERE id = ?").bind(id).first<{ media_type: string; media_ref: string | null }>();
-      if (!l || l.media_type !== "mux" || !l.media_ref) return fail(400, "not_mux", "這個章節不是 Mux 影片");
+      if (!l || mediaKind(l.media_type, l.media_ref) !== "mux" || !l.media_ref) return fail(400, "not_mux", "這個章節不是 Mux 影片");
       const t = Number(ctx.url.searchParams.get("time"));
       if (!Number.isFinite(t) || t < 0 || t > 86400) return fail(400, "invalid_time", "時間不正確");
       const frame = await muxThumbnail(ctx.env, l.media_ref, t);

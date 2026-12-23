@@ -3,6 +3,7 @@ import { muxThumbnail } from "./mux.ts";
 import { shrinkImage } from "./image-store.ts";
 import { FRAME_RETRY_HOURS } from "./contract/media-misc.ts";
 import { dropImage } from "./core/image-store.ts";
+import { gjSql } from "./contract/ganjing.ts";
 
 /**
  * 影片固定縮圖（封面）：伺服器擷取影片某一秒的畫面存起來，課程頁、清單、播放器載入前都共用這一張。
@@ -25,8 +26,8 @@ const AUTO_SEC = "(CASE WHEN end_seconds IS NOT NULL AND end_seconds > COALESCE(
 // AI 挑的那一格（ai_second，杜杜龍 2026-12-21，core/cover-pick.ts）排在「你指定的那一格」之後、「開始時間＋20 秒」之前；剪輯時間改了、不在區間內就不用。
 const AI_SEC = "(CASE WHEN ai_second IS NOT NULL AND ai_second >= COALESCE(start_seconds, 0) AND (end_seconds IS NULL OR ai_second <= end_seconds) THEN ai_second END)";
 export const FRAME_SEC = `COALESCE(thumb_second, ${AI_SEC}, ${AUTO_SEC})`;
-/** 這一堂要哪一張固定縮圖（「來源:影片@秒數」）；NULL＝不需要（不是影片）。 */
-export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND kind <> 'section' THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
+/** 這一堂要哪一張固定縮圖（「來源:影片@秒數」）；NULL＝不需要（不是影片，或是乾淨世界的影片：用它自己的封面圖）。 */
+export const FRAME_WANT = `CASE WHEN media_type IN ('youtube','mux') AND media_ref IS NOT NULL AND media_ref <> '' AND NOT ${gjSql("")} AND kind <> 'section' THEN media_type || ':' || media_ref || '@' || CAST(${FRAME_SEC} AS TEXT) END`;
 const WANT = FRAME_WANT;
 /** 失敗後多久再試：第 1 次 1 小時、第 2 次 6 小時、第 3 次 1 天、之後每 7 天（YouTube 偶爾一次讀不到；已下架、不允許嵌入的影片不要一直試）。 */
 export const RETRY_AFTER_MS = FRAME_RETRY_HOURS.map((h) => h * 3600_000);

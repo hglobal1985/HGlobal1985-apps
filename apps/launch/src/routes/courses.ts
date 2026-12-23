@@ -4,9 +4,11 @@ import { autoFrameSecond } from "../contract.ts";
 import { setLike } from "../core/material-share.ts";
 import { autoSharerInfo, nameKey, pickSharerFace, sharerFaces, type SharerFace } from "../core/sharers.ts";
 import { parseExtraSharers } from "../core/course-fields.ts";
-import { itemIconType } from "../link-rules.ts";
+import { isVideoLink, itemIconType } from "../link-rules.ts";
 import { loadFileSettings } from "../material-files.ts";
 import { audioUrl } from "../media.ts";
+import { gjSql, mediaKind } from "../contract/ganjing.ts";
+import { loadGj } from "../core/ganjing.ts";
 import { lessonCaptions, loadMediaTr } from "../core/media-tr.ts";
 import { muxPlaybackUrl, muxThumbUrl } from "../mux.ts";
 import { extraSharersView, MB, bumpView, canWatch, cancelOrder, courseDetail, fail, grantAchievements, iso, keywordChoices, lessonOf, listCourses, loadBrands, openFreeCourse, parseCoverRect, pubUrl, randomId, ranks, readJson, requireMember, resumePoint } from "../api-core.ts";
@@ -141,6 +143,17 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
         const bgAudio = kept?.r2_key && (await loadMediaTr(ctx.db)).bgAudio ? await audioUrl(ctx.env, kept.r2_key, 24 * 3600) : null;
         return { kind: "youtube", videoId: lesson.media_ref, ...(bgAudio ? { bgAudio } : {}), ...seg };
       }
+      if (mediaKind(lesson.media_type, lesson.media_ref) === "ganjing") {
+        // 乾淨世界（杜杜龍 2026-12-23）：直接播它的串流；記下的資料超過一天就在背景重問，不耽誤這次播放。
+        const id = lesson.media_ref!;
+        const v = (await loadGj(ctx.db, [id], Infinity)).get(id);
+        const fresh = loadGj(ctx.db, [id]).catch(() => undefined);
+        if (ctx.defer) ctx.defer(fresh);
+        else await fresh;
+        if (!v) return fail(502, "ganjing_down", "乾淨世界現在連不上，請稍後再試");
+        if (!v.hls) return fail(409, "ganjing_official_only", v.note ?? "這支影片現在不能播放");
+        return { kind: "hls", url: v.hls, ...seg };
+      }
       if (lesson.media_type === "mux" && lesson.media_ref) {
         const url = await muxPlaybackUrl(ctx.env, lesson.media_ref, ctx.url.searchParams.get("preview") === "1" ? 3600 : undefined, ctx.url.searchParams.get("preview") === "1");
         if (!url) fail(503, "media_not_ready", "影片授權服務尚未設定，請稍後再試");
@@ -162,7 +175,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 通知欄封面（杜杜龍 2026-12-04）：和播放同一個權限（要能看這堂），回傳指定秒數（?time=）的 Mux 縮圖網址（秒數簽進 JWT）。
       const lesson = await lessonOf(ctx, courseId, lessonId);
       if (!(await canWatch(ctx, lesson.course_id))) fail(ctx.session ? 403 : 401, ctx.session ? "not_enrolled" : "unauthenticated", ctx.session ? "請先報名並通過審核" : "請先登入");
-      if (lesson.media_type !== "mux" || !lesson.media_ref) return { url: null };
+      if (mediaKind(lesson.media_type, lesson.media_ref) !== "mux" || !lesson.media_ref) return { url: null };
       return { url: await muxThumbUrl(ctx.env, lesson.media_ref, Number(ctx.url.searchParams.get("time")) || 0) };
     },
   ],
@@ -174,7 +187,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 和播放同一個權限（要能看這門課）；沒有權限、金鑰未設定回空。
       if (!(await canWatch(ctx, courseId!, { soft: true }))) return { urls: {} };
       const { results } = await ctx.db
-        .prepare("SELECT id, media_ref, start_seconds, end_seconds, thumb_second FROM lessons WHERE course_id = ? AND media_type = 'mux' AND media_ref IS NOT NULL AND cover_key IS NULL AND poster_key IS NULL AND frame_key IS NULL LIMIT 300")
+        .prepare("SELECT id, media_ref, start_seconds, end_seconds, thumb_second FROM lessons WHERE course_id = ? AND media_type = 'mux' AND media_ref IS NOT NULL AND NOT " + gjSql("") + " AND cover_key IS NULL AND poster_key IS NULL AND frame_key IS NULL LIMIT 300")
         .bind(courseId)
         .all<{ id: string; media_ref: string; start_seconds: number | null; end_seconds: number | null; thumb_second: number | null }>();
       const urls: Record<string, string> = {};
@@ -206,7 +219,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
       // 連同區塊標題一起讀（依課程、順序）：區塊底下的教材帶 block 名稱，畫面用「區塊或課程名稱」分組。
       const { results } = await ctx.db
         .prepare(
-          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, c.series AS series, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType, l.open_new AS openNew, l.duration_minutes AS minutes, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) AS playable,
+          `SELECT l.id AS id, l.course_id AS courseId, c.title AS courseTitle, c.series AS series, l.position AS position, l.title AS title, l.kind AS kind, l.sharer AS sharer, l.sharer_rank AS sharerRank, l.sharer_title AS sharerTitle, l.extra_sharers AS extra, c.show_lesson_dates AS showDates, COALESCE(l.event_date, c.event_start) AS eventDate, l.media_type AS mediaType, l.media_ref AS mediaRef, l.open_new AS openNew, l.duration_minutes AS minutes, (l.media_type <> 'demo' AND l.media_ref IS NOT NULL) AS playable,
             ((l.media_type <> 'demo' AND l.media_ref IS NOT NULL) OR l.duration_minutes > 0 OR EXISTS (SELECT 1 FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file'))) AS ok,
             (SELECT a.att_type FROM lesson_attachments a WHERE a.lesson_id = l.id AND a.kind IN ('link', 'file') ORDER BY a.created_at LIMIT 1) AS attType,
             (SELECT COUNT(*) FROM lesson_extras x WHERE x.lesson_id = l.id) AS extras,
@@ -216,7 +229,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
            ORDER BY l.course_id, l.position`,
         )
         .bind(...ids, ...(me && me.role !== "admin" ? [sub] : []))
-        .all<{ id: string; courseId: string; courseTitle: string; series: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; openNew: number | null; minutes: number | null; playable: number; ok: number; attType: string | null; extras: number; blockNo: number | null }>();
+        .all<{ id: string; courseId: string; courseTitle: string; series: string; position: number; title: string; kind: string; sharer: string; sharerRank: string; sharerTitle: string; extra: string; showDates: number; eventDate: string | null; mediaType: string; mediaRef: string | null; openNew: number | null; minutes: number | null; playable: number; ok: number; attType: string | null; extras: number; blockNo: number | null }>();
       // 分享者大頭照（杜杜龍 2026-12-09：中心頁「重播」也和課程頁一樣用大頭照當播放圖示）。
       const [auto, faces] = await Promise.all([
         autoSharerInfo(ctx.db, ctx.env, results.flatMap((r) => [r.sharer, ...parseExtraSharers(r.extra).map((x) => x.name)]).filter(Boolean)).catch(() => new Map<string, { rankName: string; title: string; linked?: boolean; legal?: string }>()),
@@ -241,7 +254,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           continue;
         }
         if (!r.ok) continue;
-        const icon = itemIconType((r.attType ?? undefined) as never, r.mediaType, true);
+        const icon = itemIconType((r.attType ?? undefined) as never, mediaKind(r.mediaType, r.mediaRef), true);
         items.push({
           id: r.id,
           courseId: r.courseId,
@@ -266,7 +279,7 @@ export const coursesRoutes: [string, RegExp, Handler][] = [
           ...(icon ? { iconType: icon } : {}),
           // 「檔案」分類（杜杜龍 2026-12-08，與課程頁 Lesson.openNew 同一個判斷）：勾了「開新視窗下載」的檔案／連結教材，只放在「檔案」分頁。
           ...(r.kind !== "section" && r.attType === "amway_learn" ? { amway: true } : {}), // 「安麗行動大學」分類（杜杜龍 2026-12-11）
-          ...(r.kind !== "section" && r.attType && r.attType !== "amway_learn" && (r.openNew === null ? !["youtube", "vimeo"].includes(r.attType) : r.openNew === 1) ? { download: true } : {}),
+          ...(r.kind !== "section" && r.attType && r.attType !== "amway_learn" && (r.openNew === null ? !isVideoLink(r.attType) : r.openNew === 1) ? { download: true } : {}),
           // 教材附件數（杜杜龍 2026-12-10）：帶了附件的教材也列進「附件」分頁（網址不在這裡，點下去進課程頁）。
           ...(r.extras ? { extras: r.extras } : {}),
         });

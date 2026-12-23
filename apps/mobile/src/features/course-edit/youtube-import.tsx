@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { api, type CourseDetail } from "@/api/client";
+import { api, isGjUrl, type CourseDetail } from "@/api/client";
 import { confirmAsk, confirmDanger } from "@/features/confirm";
 import { useApi, useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -18,7 +18,7 @@ export { TITLE_ONLY, UPLOAD_DATE };
 type Preview = { total: number; names: string[]; /** 重複、不會匯入的影片（杜杜龍 2026-12-23）。 */ skipped?: number; skippedNames?: string[] };
 
 /**
- * 命名設定（杜杜龍 2026-11-23）：勾選「教材名稱＝YouTube 影片名稱」＝規則 {標題}；否則自訂命名規則；
+ * 命名設定（杜杜龍 2026-11-23）：勾選「教材名稱＝影片名稱」＝規則 {標題}；否則自訂命名規則；
  * 另有「移除文字」（多段用逗號或換行分開，會從最後的名稱裡拿掉）與「預覽」（純文字列出匯入後的教材名稱，不寫入任何資料）。
  * 課程頁的匯入／修改規則與設定頁的新增／修改規則共用。
  */
@@ -44,7 +44,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
   return (
     <>
       <Field label="只匯入標題包含的文字（選填；空白＝全部影片，多段用逗號或換行分開）" value={include} onChange={setInclude} placeholder="例如：安麗價值系列｜" />
-      <Check label="教材名稱＝YouTube 影片名稱" value={same} onChange={(v) => setFormat(v ? TITLE_ONLY : "")} />
+      <Check label="教材名稱＝影片名稱" value={same} onChange={(v) => setFormat(v ? TITLE_ONLY : "")} />
       <Check label="教材名稱＝影片上傳日期（例如 2026年11月16日）" value={byDate} onChange={(v) => setFormat(v ? UPLOAD_DATE : "")} />
       {same || byDate ? null : <Field label="命名規則（選填，沒填＝「2026年11月 名稱（主持xxx）」）" value={format} onChange={setFormat} placeholder="{年}年{月}月{日}日 王老師小線對焦" />}
       {same || byDate || !help ? null : <AppText variant="caption" tone="muted">{help}</AppText>}
@@ -65,7 +65,7 @@ export function SyncNamingFields({ url, courseId, prefix, format, setFormat, str
 }
 
 /**
- * 「使用行動大學播放器」勾選（杜杜龍 2026-11-24，全站同一個元件）：新增教材貼 YouTube 連結、匯入／同步 YouTube 清單都用它，預設勾選。
+ * 「使用行動大學播放器」勾選（杜杜龍 2026-11-24，全站同一個元件）：新增教材貼 YouTube／乾淨世界連結、匯入／同步影片清單都用它，預設勾選。
  * 勾選＝影片存成影片來源，在 App 內用行動大學播放器播放（沒有權限的人拿不到 YouTube 網址）；
  * 不勾＝存成外部連結，點教材會開新網頁到 YouTube 的網頁播放器。
  */
@@ -73,7 +73,19 @@ export function AppPlayerCheck({ value, onChange }: { value: boolean; onChange: 
   return (
     <View style={{ gap: space.xs }}>
       <Check label="使用行動大學播放器" value={value} onChange={onChange} />
-      {!value ? <AppText variant="caption" tone="muted">沒有勾選：點教材會開啟新網頁視窗，到 YouTube 的網頁播放器觀看。</AppText> : null}
+      {!value ? <AppText variant="caption" tone="muted">沒有勾選：點教材會開啟新網頁視窗，到影片原本的網站（YouTube／乾淨世界）觀看。</AppText> : null}
+    </View>
+  );
+}
+
+/** 播放清單網址（杜杜龍 2026-12-23：YouTube、乾淨世界同一個欄位，自動判斷來源）；課程頁匯入與「設定 › 同步影片清單」共用。 */
+export function PlaylistUrlField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const v = value.trim();
+  const from = isGjUrl(v) ? "來源：乾淨世界" : /youtu\.?be/i.test(v) || /^(PL|UU|OL|FL)[\w-]{10,}$/.test(v) ? "來源：YouTube" : "YouTube、乾淨世界都可以，系統自動判斷來源";
+  return (
+    <View style={{ gap: space.xs }}>
+      <Field label="播放清單網址" value={value} onChange={onChange} placeholder="貼上播放清單的網址" />
+      <AppText variant="caption" tone="muted">{from}</AppText>
     </View>
   );
 }
@@ -81,15 +93,15 @@ export function AppPlayerCheck({ value, onChange }: { value: boolean; onChange: 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "還沒同步過");
 
 /**
- * 匯入 YouTube 播放清單（杜杜龍 2026-11-23，B：「新增教材」面板裡的入口）：貼播放清單網址，立刻把影片匯成這張教材卡的教材，
- * 同時建立一份同步設定——之後清單有新影片，在課程設定「YouTube 播放清單」或「設定 › 同步 YouTube 清單」按「同步」就會補進來。
+ * 匯入影片播放清單（YouTube、乾淨世界，貼上網址自動判斷，杜杜龍 2026-12-23；原「匯入 YouTube 播放清單」，杜杜龍 2026-11-23，B：「新增教材」面板裡的入口）：貼播放清單網址，立刻把影片匯成這張教材卡的教材，
+ * 同時建立一份同步設定——之後清單有新影片，在課程設定「影片播放清單」或「設定 › 同步影片清單」按「同步」就會補進來。
  */
 export function YoutubeImportSheet({ course, afterBlock, onClose, onDone }: { course: CourseDetail; /** 在某個區塊裡按「新增教材」進來：影片（含之後同步的）都放進這個區塊（杜杜龍 2026-12-22）。 */ afterBlock?: string; onClose: () => void; onDone?: () => void }) {
   const { invalidate } = useSession();
   const list = useApi<SyncList>(`/admin/courses/${course.id}/youtube-syncs`);
   const [url, setUrl] = useState("");
   const [block, setBlock] = useState(afterBlock ?? "");
-  const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝YouTube 影片名稱」（杜杜龍 2026-11-23）
+  const [format, setFormat] = useState(TITLE_ONLY); // 預設勾選「教材名稱＝影片名稱」（杜杜龍 2026-11-23）
   const [strip, setStrip] = useState("");
   const [include, setInclude] = useState("");
   const [arabic, setArabic] = useState(false);
@@ -116,20 +128,20 @@ export function YoutubeImportSheet({ course, afterBlock, onClose, onDone }: { co
     }
   };
   return (
-    <EditSheet title="匯入 YouTube 播放清單" onClose={onClose} onSave={submit} saveLabel="匯入" dirty={!!url.trim()} busy={busy} error={error}>
-      {list.data && !list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法匯入。" /> : null}
-      <Field label="YouTube 播放清單網址" value={url} onChange={setUrl} placeholder="https://www.youtube.com/playlist?list=…" />
+    <EditSheet title="匯入影片播放清單" onClose={onClose} onSave={submit} saveLabel="匯入" dirty={!!url.trim()} busy={busy} error={error}>
+      {list.data && !list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前只能匯入乾淨世界的播放清單。" /> : null}
+      <PlaylistUrlField value={url} onChange={setUrl} />
       <BlockPick courseId={course.id} value={block} onChange={setBlock} />
       <SyncNamingFields url={url} courseId={course.id} prefix={course.title} format={format} setFormat={setFormat} strip={strip} setStrip={setStrip} include={include} setInclude={setInclude} arabic={arabic} setArabic={setArabic} help={list.data?.formatHelp} />
       {list.data ? <Chips title="排序規則" label="排序規則" options={Object.entries(list.data.sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} /> : null}
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <SyncScheduleFields auto={auto} setAuto={setAuto} days={days} setDays={setDays} />
-      <AppText variant="caption" tone="muted">{block ? "匯入的影片會放進上面選的區塊，之後自動同步的新影片也一樣" : "匯入的影片會放在這張教材卡的最上面"}；已經加過的影片不會重複。這份清單也會出現在「設定 › 同步 YouTube 清單」。</AppText>
+      <AppText variant="caption" tone="muted">{block ? "匯入的影片會放進上面選的區塊，之後自動同步的新影片也一樣" : "匯入的影片會放在這張教材卡的最上面"}；已經加過的影片不會重複。這份清單也會出現在「設定 › 同步影片清單」。</AppText>
     </EditSheet>
   );
 }
 
-/** 課程設定「YouTube 播放清單」（C）：這張教材卡的同步清單——匯入新的、立刻同步、修改規則、刪除。 */
+/** 課程設定「影片播放清單」（C）：這張教材卡的同步清單——匯入新的、立刻同步、修改規則、刪除。 */
 export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; onClose: () => void }) {
   const { invalidate } = useSession();
   const list = useApi<SyncList>(`/admin/courses/${course.id}/youtube-syncs`);
@@ -174,14 +186,14 @@ export function YoutubeSyncSheet({ course, onClose }: { course: CourseDetail; on
     }
   };
   return (
-    <EditSheet title="YouTube 播放清單" onClose={onClose} hideSave>
+    <EditSheet title="影片播放清單" onClose={onClose} hideSave>
       {!list.data ? (
         list.error ? <ErrorView message={list.error} onRetry={list.reload} /> : <LoadingView />
       ) : (
         <>
-          <AppText variant="callout" tone="muted">貼上 YouTube 播放清單的網址就會匯入影片；之後清單有新影片，按「同步」補進來（已加過的不會重複）。這裡的清單也會出現在「設定 › 同步 YouTube 清單」。</AppText>
-          {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前無法同步。" /> : null}
-          <Button label="匯入 YouTube 播放清單" icon="logo-youtube" onPress={() => setAdding(true)} fullWidth />
+          <AppText variant="callout" tone="muted">貼上 YouTube 或乾淨世界播放清單的網址，系統自動判斷來源並匯入影片；之後清單有新影片，按「同步」補進來（已加過的不會重複）。這裡的清單也會出現在「設定 › 同步影片清單」。</AppText>
+          {!list.data.keyReady ? <NoticeBox tone="warning" text="尚未設定 YouTube 金鑰，目前只能同步乾淨世界的清單。" /> : null}
+          <Button label="匯入影片播放清單" icon="albums-outline" onPress={() => setAdding(true)} fullWidth />
           {list.data.syncs.map((s) => (
             <Card key={s.id} style={{ gap: space.sm }}>
               <AppText variant="caption" tone="muted" numberOfLines={1}>{s.url}</AppText>
@@ -241,7 +253,7 @@ function RulesSheet({ sync, help, sortLabels, onClose, onDone }: { sync: Sync; h
       <Chips title="排序規則" label="排序規則" options={Object.entries(sortLabels).map(([key, label]) => ({ key, label }))} value={sortMode} onChange={setSortMode} />
       <AppPlayerCheck value={appPlayer} onChange={setAppPlayer} />
       <SyncScheduleFields auto={auto} setAuto={setAuto} days={days} setDays={setDays} />
-      <AppText variant="caption" tone="muted">按「同步」時，已匯入的舊教材名稱也會依這個規則一起更新。要解除手動排序鎖定，請到「設定 › 同步 YouTube 清單」。</AppText>
+      <AppText variant="caption" tone="muted">按「同步」時，已匯入的舊教材名稱也會依這個規則一起更新。要解除手動排序鎖定，請到「設定 › 同步影片清單」。</AppText>
     </EditSheet>
   );
 }

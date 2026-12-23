@@ -136,7 +136,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/ai-models", title: "AI 中心", kind: "open", base: [], api: ["/admin/ai-models*"] },
   { route: "admin/ai-text", title: "AI 辨識與整理", kind: "open", base: [], api: ["/admin/ai/*", "/admin/edm-fields*"], shared: ["GET /admin/ai-models", "/admin/search-settings"] },
   // 匯入同步
-  { route: "admin/youtube-syncs", title: "同步 YouTube 清單", kind: "open", base: [], api: ["/admin/youtube-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
+  { route: "admin/youtube-syncs", title: "同步影片清單", kind: "open", base: [], api: ["/admin/youtube-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/drive-syncs", title: "同步雲端資料夾", kind: "open", base: [], api: ["/admin/drive-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/page-syncs", title: "同步網頁檔案", kind: "open", base: [], api: ["/admin/page-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/source-lab", title: "影片來源測試", kind: "open", base: [], api: ["/admin/source-lab"] },

@@ -36,7 +36,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const { c } = useTheme();
   const s = usePlayer();
   const it = data.item;
-  // Facebook／Instagram 影片（杜杜龍 2026-12-18）：按「播放影片」＝預覽區換成官方嵌入播放器，在站內直接播。
+  // Facebook／Instagram 影片、設了觀看限制的乾淨世界影片（杜杜龍 2026-12-18）：按「播放影片」＝預覽區換成官方嵌入播放器，在站內直接播。
   const embed = Platform.OS === "web" ? (it.embedUrl ?? null) : null;
   const [embedOn, setEmbedOn] = useState(false);
   const yt = lockerYoutubeId(it);
@@ -89,7 +89,7 @@ export function ItemPreview({ data, track, onZoom, onReadText, onReadPdf }: { da
   const dl = (off?: string): Pill => ({ icon: "download-outline", label: "下載", off: off ?? (fileUrl ? undefined : "這個檔案不能下載"), onPress: () => openItemFile(it) });
   const play = (label: string): Pill => ({ icon: "play", label, onPress: () => void (track && engine.request(track)) });
   // 每一種檔案的「開啟」鈕與「下載」鈕（要改文字、圖示、誰能下載，只改這裡）。
-  const pills: Pill[] = yt
+  const pills: Pill[] = yt || data.stream
     ? [play("播放影片")]
     : it.kind === "video"
       ? [play("播放影片"), dl(ownerOnly)]

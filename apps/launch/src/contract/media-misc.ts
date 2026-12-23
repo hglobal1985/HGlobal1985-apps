@@ -303,6 +303,7 @@ export type NotificationSettings = {
 export type AttachmentType =
   | "youtube"
   | "vimeo"
+  | "ganjing"
   | "canva"
   | "google_slides"
   | "google_docs"

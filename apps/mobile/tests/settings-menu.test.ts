@@ -53,7 +53,7 @@ test("找功能：名稱有中的排前面，也比對其他說法；只找得�
   const all = visibleGroups(who({ role: "admin", titles: ["超級管理員"], reviewer: true, canViewStats: true }, { staff: true, isHelper: true }));
   assert.deepEqual(searchSettings(all, "縮圖").slice(0, 1).map((h) => h.item.short), ["即時縮圖"]);
   assert.equal(searchSettings(all, " 審核人員 ")[0]!.item.title, "審核人員");
-  assert.ok(searchSettings(all, "youtube").some((h) => h.item.title === "同步 YouTube 清單"), "不分大小寫");
+  assert.ok(searchSettings(all, "youtube").some((h) => h.item.title === "同步影片清單"), "不分大小寫");
   assert.ok(searchSettings(all, "徽章").some((h) => h.item.title === "徽章任務設定"));
   assert.equal(searchSettings(all, "").length, 0);
   assert.equal(searchSettings(visibleGroups(who({ reviewer: true })), "縮圖").length, 0);

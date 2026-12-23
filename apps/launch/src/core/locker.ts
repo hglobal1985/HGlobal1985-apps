@@ -13,6 +13,8 @@ import { exifTakenDate } from "./exif-date.ts";
 import { cleanLockerRule, ruleAllows, type LockerViewer } from "../contract/locker.ts";
 import { isSphUrl, lockerYoutubeId, DEMO_MEMBERS, LOCKER_FOLDER_DEPTH_MAX, LOCKER_ITEM_NAME_MAX, LOCKER_KINDS, LOCKER_NAME, FOUNDER_LOCKER_LEVEL, LOCKER_LEVELS, LOCKER_LEVEL_DEFAULT, LOCKER_TIER, LOCKER_VIEW_ALL_RANK, levelRank, lockerKindOf, toLevel, type AlbumFolder, type LockerFolder, type LockerDefault, type LockerDefaultKind, type LockerInfo, type LockerItem, type LockerKind, type LockerLevel, type LockerVisibility } from "../contract.ts";
 import { lookupAfterMeeting, lookupCenterLabels, lookupDisplayName, lookupLegalNames, lookupSharerRank } from "../central-lookups.ts";
+import { gjEmbedUrl, gjIdOf, gjThumbUrl, gjWatchUrl } from "../contract/ganjing.ts";
+import { gjOfUrl } from "./ganjing.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fetchLinkTitle, isPublicHost } from "../link-title.ts";
 import { ImportError, streamToR2 } from "../material-files.ts";
@@ -360,6 +362,7 @@ export async function verifyRawUrl(env: Env, url: URL): Promise<string | null> {
 
 export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
   const link = r.kind === "link";
+  const gj = link && !r.thumb_key ? gjIdOf(r.url) : null; // 乾淨世界：封面還沒抓回來之前，先用我們轉送的那一張
   const [url, thumbUrl, downloadUrl] = link ? [r.url ?? "", await rawUrl(env, r.thumb_key), null] : await Promise.all([rawUrl(env, r.r2_key), rawUrl(env, r.thumb_key), rawUrl(env, r.r2_key, { name: r.name, download: true })]);
   return {
     id: r.id,
@@ -368,7 +371,7 @@ export async function toItem(env: Env, r: ItemRow): Promise<LockerItem> {
     folderId: r.folder_id,
     ownerSub: r.owner_sub,
     url: url ?? "",
-    thumbUrl: thumbUrl ?? (r.kind === "image" ? url : link ? (r.ext_thumb ?? null) : null),
+    thumbUrl: thumbUrl ?? (r.kind === "image" ? url : link ? (r.ext_thumb ?? (gj ? gjThumbUrl(gj) : null)) : null),
     downloadUrl,
     mime: r.mime,
     bytes: r.bytes,
@@ -901,6 +904,9 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
     throw new LockerError("bad_url", "網址格式不正確");
   }
   if (!/^https?:$/.test(u.protocol)) throw new LockerError("bad_url", "只能存 http 或 https 開頭的網址");
+  // 乾淨世界的影片（杜杜龍 2026-12-23，和 YouTube 一樣自動判斷）：短網址換成正式網址再存，才能在站內播放、認得出重複。連不上就先照原網址存。
+  const gj = await gjOfUrl(db, u.href).catch(() => null);
+  if (gj) u = new URL(gjWatchUrl(gj.id));
   if (o.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(o.srcRef).first())) return null;
   const same = await db.prepare("SELECT name FROM locker_items WHERE owner_sub = ? AND (kind = 'link' OR grab = 'done') AND url = ? LIMIT 1").bind(o.owner, u.href.slice(0, 2000)).first<{ name: string }>();
   if (same) throw new LockerError("duplicate", `這個連結已經存過了（「${same.name}」），這次不重複存。`);
@@ -909,13 +915,13 @@ export async function addLockerLink(db: D1Database, o: { owner: string; folderId
   // YouTube 影片（杜杜龍 2026-12-16）：標題用 YouTube 官方的影片資訊（不公開的影片也讀得到），順便試著讀影片長度（讀不到就不顯示）。
   const yt = lockerYoutubeId({ kind: "link", url: u.href });
   const ytInfo = yt ? await youtubeInfo(yt).catch(() => null) : null;
-  if (!name && ytInfo?.title) name = cleanName(ytInfo.title);
+  if (!name && (ytInfo?.title || gj?.title)) name = cleanName(ytInfo?.title || gj!.title);
   if (!name && isPublicHost(u)) name = cleanName(((await fetchLinkTitle(u, linkFetcher).catch(() => null)) ?? "").replace(/\s*-\s*YouTube\s*$/i, ""));
   if (!name) name = u.hostname.replace(/^www\./, "");
   const id = lockerId();
   const res = await db
-    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending, duration_sec) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0, ytInfo?.seconds ?? 0)
+    .prepare("INSERT OR IGNORE INTO locker_items (id, owner_sub, folder_id, kind, name, url, source, src_ref, created_by, created_name, level, level_pending, duration_sec, embed_url, width, height) VALUES (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, o.owner, o.folderId ?? "", name, u.href.slice(0, 2000), o.source, o.srcRef ?? null, o.by.sub, o.by.name.slice(0, 50), o.level ?? LOCKER_LEVEL_DEFAULT, o.pending ? 1 : 0, ytInfo?.seconds ?? Math.round(gj?.seconds ?? 0), gj ? gjEmbedUrl(gj.id) : null, gj?.width ?? 0, gj?.height ?? 0)
     .run();
   if (!res.meta?.changes) return null;
   // 分類（兩邊共用，杜杜龍 2026-12-19）：網址看得出來的直接定；社群媒體、Canva 交給背景看內容（core/link-type.ts）。

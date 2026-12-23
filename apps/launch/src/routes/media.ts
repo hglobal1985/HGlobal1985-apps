@@ -8,6 +8,9 @@ import { isRecipePrefix, recipeByShortPath } from "../recipes.ts";
 import { centerKey } from "../central.ts";
 import { LINK_DEFAULT_TITLE, classifyLink, parseHttpsUrl } from "../links.ts";
 import { fetchLinkInfo } from "../link-title.ts";
+import { gjIdOf, gjWatchUrl, isGjUrl, type VideoSource } from "../contract/ganjing.ts";
+import { gjOfUrl, gjPoster } from "../core/ganjing.ts";
+import { youtubeId } from "../core/series.ts";
 import { loadFileSettings, normalizeFileSettings, saveFileSettings } from "../material-files.ts";
 import type { StorageKind } from "../files.ts";
 import { isCoverKey, isKeyInUse, listInUseCards, listUnusedCovers, type InUseCard } from "../cover-library.ts";
@@ -196,9 +199,30 @@ export const mediaRoutes: [string, RegExp, Handler][] = [
       const u = parseHttpsUrl(ctx.url.searchParams.get("url"));
       if (!u) return fail(400, "invalid_url", "請輸入 https 開頭的有效網址");
       const type = classifyLink(u);
+      const gj = isGjUrl(u.href) ? await gjOfUrl(ctx.db, u.href).catch(() => null) : null; // 乾淨世界的影片（杜杜龍 2026-12-23）：讀它的公開資料
+      if (gj) return { type, title: gj.title || null, date: gj.day, defaultTitle: LINK_DEFAULT_TITLE[type] };
       const info = await fetchLinkInfo(u, fetch, ctx.env.YOUTUBE_API_KEY);
       return { type, title: info.title, date: info.date, defaultTitle: LINK_DEFAULT_TITLE[type] };
     },
+  ],
+  [
+    "GET",
+    /^\/video-source$/,
+    // 貼上的影片網址是哪裡的（杜杜龍 2026-12-23「合併一個按鈕，讓他自動判斷網址來源」）：乾淨世界的短網址只有伺服器查得到；會員才能用。不是單一影片回 null。
+    async (ctx): Promise<VideoSource | null> => {
+      requireMember(ctx);
+      const url = (ctx.url.searchParams.get("url") ?? "").trim().slice(0, 500);
+      const v = await gjOfUrl(ctx.db, url).catch(() => fail(502, "ganjing_down", "乾淨世界現在連不上，請稍後再試"));
+      if (v) return { source: "ganjing", id: v.id, url: gjWatchUrl(v.id), title: v.title, seconds: v.seconds, date: v.day, hls: v.hls, note: v.note };
+      const yt = youtubeId(url);
+      return yt ? { source: "youtube", id: yt, url: `https://www.youtube.com/watch?v=${yt}`, title: "", seconds: 0, date: null, hls: null, note: null } : null;
+    },
+  ],
+  [
+    "GET",
+    /^\/gj\/(\w{20,40})\.jpg$/,
+    // 乾淨世界影片的封面（我們轉送，網址固定）：清單、短影音、LINE 預覽共用；只有站內查過的影片才有。
+    async (ctx, [id]) => (await gjPoster(ctx.db, id!, ctx.url.searchParams.get("og") === "1")) ?? fail(404, "not_found", "沒有封面圖"),
   ],
   [
     "GET",

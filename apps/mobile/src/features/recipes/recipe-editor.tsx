@@ -3,12 +3,12 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api, resolveUrl, type CoverMediaItem, type RecipeCategory, type RecipeDetail } from "@/api/client";
+import { api, isGjUrl, resolveUrl, type CoverMediaItem, type RecipeCategory, type RecipeDetail, type VideoSource } from "@/api/client";
 import { choiceSheet, confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { centerTitle } from "@/features/format";
 import { Sheet } from "@/features/courses/album-admin";
 import { AlbumUploadButton } from "@/features/uploads/album-upload";
-import { youtubeIdOfLine } from "@/lib/recipe-text";
+import { ganjingIdOfLine, youtubeIdOfLine } from "@/lib/recipe-text";
 import { useInsets } from "@/lib/inline-page";
 import { usePageBack } from "@/lib/page-back";
 import { useSheetBack } from "@/lib/sheet-back";
@@ -77,7 +77,7 @@ const chip = (ink: AlbumInk, label: string, on: boolean, onPress: () => void, ke
 );
 
 /**
- * 新增／修改一道食譜（杜杜龍 2026-11-26）：名稱、分類、照片（可一次選很多張，第一張＝封面）、一篇食譜文字（一鍵貼上整篇；獨立一行的 YouTube 網址＝影片卡片）。
+ * 新增／修改一道食譜（杜杜龍 2026-11-26）：名稱、分類、照片（可一次選很多張，第一張＝封面）、一篇食譜文字（一鍵貼上整篇；獨立一行的 YouTube 或乾淨世界網址＝影片卡片）。
  * 新增時先建一筆草稿（照片要有地方放）：按「儲存」才送出（管理者直接發佈、會員進待審核）；取消／放棄會刪掉草稿。有改動就離開（取消、上一頁、返回手勢）會問「儲存／放棄／繼續編輯」。
  */
 export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged, onDeleted }: { id: string; isNew: boolean; cats: RecipeCategory[]; manager: boolean; onClose: (saved: boolean) => void; onCatsChanged: () => void; /** 在編輯頁刪除這道食譜之後（呼叫端要把食譜頁一起關掉）。 */ onDeleted?: () => void }) {
@@ -176,7 +176,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
       if (!title.trim() && !body.trim()) {
         const lines = t.trim().split("\n");
         const first = lines[0]!.trim();
-        if (lines.length > 1 && first.length <= TITLE_MAX && !youtubeIdOfLine(first)) {
+        if (lines.length > 1 && first.length <= TITLE_MAX && !youtubeIdOfLine(first) && !isGjUrl(first)) {
           setTitle(first);
           setBody(lines.slice(1).join("\n").trim().slice(0, BODY_MAX));
           flashText("已貼上，並把第一行當作食譜名稱");
@@ -188,9 +188,17 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
       flashText("無法讀取剪貼簿，請長按文字框手動貼上");
     }
   };
-  const addVideo = (raw: string) => {
-    const link = raw.trim();
-    if (!youtubeIdOfLine(link)) return void flashText("請貼上 YouTube 影片網址");
+  // YouTube 或乾淨世界，貼上網址自動判斷（杜杜龍 2026-12-23）；乾淨世界的短網址先問伺服器換成正式網址。
+  const addVideo = async (raw: string) => {
+    let link = raw.trim();
+    if (isGjUrl(link)) {
+      try {
+        link = (await api<VideoSource | null>("GET", `/video-source?url=${encodeURIComponent(link)}`))?.url ?? "";
+      } catch (e) {
+        return void flashText((e as Error).message);
+      }
+    }
+    if (!youtubeIdOfLine(link) && !ganjingIdOfLine(link)) return void flashText("請貼上 YouTube 或乾淨世界的影片網址");
     const before = body.slice(0, Math.min(sel.start, sel.end));
     insertAt(`${before && !before.endsWith("\n") ? "\n" : ""}${link}\n`);
     setYt(null);
@@ -296,16 +304,16 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
             {label("食譜文字", "只有一篇")}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {tool("貼上", "clipboard-outline", () => void paste())}
-              {tool("插入影片連結", "logo-youtube", () => setYt(yt === null ? "" : null))}
+              {tool("插入影片連結", "videocam-outline", () => setYt(yt === null ? "" : null))}
               {body ? tool("清空", "trash-outline", () => void confirmSheet({ title: "清空食譜文字", message: "整篇文字會被清掉。", confirmLabel: "清空", danger: true }).then((ok) => ok && setBody(""))) : null}
             </View>
             {yt !== null ? (
               <View style={{ gap: 8, borderRadius: 12, backgroundColor: ink.card, padding: 10 }}>
-                <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted2, fontSize: 14 }}>貼上 YouTube 網址，會插在文字游標的位置（獨立一行）。</AppText>
-                <TextInput {...NO_AUTOFILL} value={yt} onChangeText={setYt} placeholder="https://youtu.be/…" placeholderTextColor={ink.muted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="YouTube 網址" style={field} />
+                <AppText {...UI_ONLY_TEXT} style={{ color: ink.muted2, fontSize: 14 }}>貼上 YouTube 或乾淨世界的影片網址（系統自動判斷），會插在文字游標的位置（獨立一行）。</AppText>
+                <TextInput {...NO_AUTOFILL} value={yt} onChangeText={setYt} placeholder="YouTube 或乾淨世界的影片網址" placeholderTextColor={ink.muted} autoCapitalize="none" autoCorrect={false} accessibilityLabel="影片網址" style={field} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {tool("貼上網址", "clipboard-outline", () => void pasteYt())}
-                  <Pressable accessibilityRole="button" onPress={() => addVideo(yt)} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: "#2e7d32", justifyContent: "center" }}>
+                  <Pressable accessibilityRole="button" onPress={() => void addVideo(yt)} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: "#2e7d32", justifyContent: "center" }}>
                     <AppText {...UI_ONLY_TEXT} style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>插入</AppText>
                   </Pressable>
                 </View>
@@ -317,7 +325,7 @@ export function RecipeEditor({ id, isNew, cats, manager, onClose, onCatsChanged,
               onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
               multiline
               textAlignVertical="top"
-              placeholder={"從 LINE 或備忘錄複製整篇食譜後按「貼上」，或直接輸入。\n獨立一行的 YouTube 網址會變成影片卡片。"}
+              placeholder={"從 LINE 或備忘錄複製整篇食譜後按「貼上」，或直接輸入。\n獨立一行的 YouTube 或乾淨世界網址會變成影片卡片。"}
               placeholderTextColor={ink.muted}
               accessibilityLabel="食譜文字"
               style={[field, { minHeight: 260, fontSize: 16, lineHeight: 26 }]}

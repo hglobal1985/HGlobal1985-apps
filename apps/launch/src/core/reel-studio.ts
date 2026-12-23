@@ -5,10 +5,10 @@ import { fail, type Ctx } from "./base.ts";
 import { pubUrl } from "./course-admin.ts";
 import { keywordMap, loadRec, tagsOf } from "./reel-rec.ts";
 import { kwLines, kwProgress } from "./reel-keywords.ts";
-import { asSpace, candidates, diversify, featsOf, loadReelsSettings, naturalVideos, recMix, ytPoster, zoneMeta, zoneWeights, type Candidates, type LessonRow } from "./reels.ts";
+import { asSpace, candidates, diversify, featsOf, loadReelsSettings, naturalVideos, recMix, sitePoster, zoneMeta, zoneWeights, type Candidates, type LessonRow } from "./reels.ts";
 import { rankFeed, seeded } from "./space.ts";
 
-export const posterOf = (l: LessonRow): string | null => (l.poster_key ? pubUrl(l.poster_key, l.art_version) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : l.media_type === "youtube" ? ytPoster(l.media_ref) : null);
+export const posterOf = (l: LessonRow): string | null => (l.poster_key ? pubUrl(l.poster_key, l.art_version) : l.cover_key ? pubUrl(l.cover_key, l.art_version) : l.frame_key ? pubUrl(l.frame_key, 0) : sitePoster(l.media_type, l.media_ref));
 
 type World = { cand: Candidates; kw: Map<string, string[]>; videos: RecVideoRow[]; tags: RecTagInfo[]; s: Awaited<ReturnType<typeof loadReelsSettings>> };
 /** 目前短影音會用到的影片（含標籤、平常每 100 支出現幾次）與全部標籤。 */

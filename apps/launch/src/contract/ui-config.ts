@@ -274,7 +274,7 @@ export function lessonShareMedia(l: { kind?: string; minutes?: number; start?: n
   if (l.section) return null;
   const seconds = l.start != null && l.end != null && l.end > l.start ? l.end - l.start : (l.minutes ?? 0) * 60;
   const t = l.linkType;
-  if (!t || t === "youtube" || t === "vimeo") return { kind: l.kind === "audio" ? "audio" : "video", seconds };
+  if (!t || t === "youtube" || t === "vimeo" || t === "ganjing") return { kind: l.kind === "audio" ? "audio" : "video", seconds };
   if (l.fileMedia) return { kind: l.fileMedia, seconds };
   if (t === "ppt" || t === "canva" || t === "google_slides") return { kind: "slides" };
   if (t === "text") return { kind: "article" };

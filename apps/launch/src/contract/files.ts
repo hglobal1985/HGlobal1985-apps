@@ -73,7 +73,7 @@ export const FILE_FORMAT_GUIDE: { type: Exclude<FileType, "audio">; exts: string
  */
 export const VIDEO_SITE_HOSTS = [
   // 影音平台
-  "youtube.com", "youtu.be", "youtube-nocookie.com", "vimeo.com", "dailymotion.com", "dai.ly", "twitch.tv", "rumble.com", "odysee.com", "bilibili.com", "b23.tv", "nicovideo.jp", "nico.ms",
+  "youtube.com", "youtu.be", "youtube-nocookie.com", "ganjingworld.com", "ganjing.com", "vimeo.com", "dailymotion.com", "dai.ly", "twitch.tv", "rumble.com", "odysee.com", "bilibili.com", "b23.tv", "nicovideo.jp", "nico.ms",
   "youku.com", "iqiyi.com", "ixigua.com", "v.qq.com", "loom.com", "streamable.com", "wistia.com", "mux.com", "cloudflarestream.com", "videos.cloudflarestream.com",
   // 社群媒體
   "facebook.com", "fb.com", "fb.watch", "fb.me", "instagram.com", "instagr.am", "threads.net", "threads.com", "x.com", "twitter.com", "t.co",

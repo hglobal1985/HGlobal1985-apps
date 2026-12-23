@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import { api, autoFrameSecond, type Lesson, type MediaType } from "@/api/client";
+import { api, autoFrameSecond, gjWatchUrl, isGjUrl, type Lesson, type MediaType } from "@/api/client";
 import { CoverAiPicker } from "@/features/cover-ai/cover-ai-picker";
 import { confirmSheet } from "@/features/confirm";
 import { LessonTranscript } from "@/features/admin/lesson-transcript";
@@ -12,6 +12,7 @@ import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space, type } from "@/theme/tokens";
 import { AppText, Button, Icon, NoticeBox } from "@/ui";
 import { formatDuration, fromHms, toHms, type Hms } from "@/features/uploads/hms";
+import { askGanjing, useGanjing } from "./ganjing";
 import { TimeRangePicker } from "./time-range-picker";
 import { flashText } from "@/ui/flash-notice";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
@@ -30,8 +31,9 @@ export type MediaDraft = { kind: MediaType; ref: string; start: Hms; end: Hms; a
 export const emptyMediaDraft = (): MediaDraft => ({ kind: "demo", ref: "", start: toHms(null), end: toHms(null), audio: null });
 
 export const mediaDraftOf = (lesson: Lesson): MediaDraft => ({
-  kind: lesson.media?.type ?? "demo",
-  ref: lesson.media?.type === "youtube" ? lesson.media.ref ?? "" : "",
+  // 乾淨世界和 YouTube 同一個欄位（貼上網址自動判斷，杜杜龍 2026-12-23）：kind 都是 youtube，ref 放網址。
+  kind: lesson.media?.type === "ganjing" ? "youtube" : (lesson.media?.type ?? "demo"),
+  ref: lesson.media?.type === "youtube" ? lesson.media.ref ?? "" : lesson.media?.type === "ganjing" && lesson.media.ref ? gjWatchUrl(lesson.media.ref) : "",
   start: toHms(lesson.start),
   end: toHms(lesson.end),
   audio: null,
@@ -58,7 +60,7 @@ export function mediaDraftDirty(d: MediaDraft, lesson?: Lesson): boolean {
   );
 }
 
-/** 要送給 PATCH /admin/lessons/:id 的影音欄位（示範／YouTube 才送來源；Mux 與音檔各有自己的流程）。 */
+/** 要送給 PATCH /admin/lessons/:id 的影音欄位（示範／YouTube／乾淨世界才送來源，是哪一個由伺服器看網址判斷；Mux 與音檔各有自己的流程）。 */
 export function mediaDraftBody(d: MediaDraft): Record<string, unknown> {
   const body: Record<string, unknown> = { startSeconds: fromHms(d.start) === "invalid" ? null : fromHms(d.start), endSeconds: fromHms(d.end) === "invalid" ? null : fromHms(d.end) };
   if (d.kind === "demo" || d.kind === "youtube") body.mediaType = d.kind;
@@ -84,7 +86,7 @@ type ChannelCtx = {
 /** 匯入管道清單：新增管道＝加一項（label 是按鈕文字；staged＝新增中（還沒有教材）也能用；superAdminOnly＝只有超級管理員看得到；
  * action＝放在來源按鈕同一列右邊的動作鈕（杜杜龍 2026-12-04：「更換影片」跟來源按鈕放同一列）。 */
 const MEDIA_CHANNELS: { key: MediaType; label: string; staged: boolean; superAdminOnly?: boolean; render: (ctx: ChannelCtx) => ReactNode; action?: (ctx: ChannelCtx) => ReactNode }[] = [
-  { key: "youtube", label: "YouTube", staged: true, render: (ctx) => <YoutubeInput {...ctx} /> },
+  { key: "youtube", label: "YouTube／乾淨世界", staged: true, render: (ctx) => <YoutubeInput {...ctx} /> },
   { key: "mux", label: "Mux", staged: false, superAdminOnly: true, render: (ctx) => <MuxInput {...ctx} />, action: (ctx) => <MuxPickButton {...ctx} /> },
   { key: "audio", label: "音檔", staged: true, render: (ctx) => <AudioInput {...ctx} /> },
 ];
@@ -92,6 +94,7 @@ const MEDIA_CHANNELS: { key: MediaType; label: string; staged: boolean; superAdm
 /** 從使用者貼的 YouTube 網址或 11 碼編號取出影片編號（取不到回 null）。 */
 function youtubeIdOf(ref: string): string | null {
   const s = ref.trim();
+  if (isGjUrl(s)) return null; // 乾淨世界的 /shorts/、/embed/ 網址不要誤認成 YouTube
   if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
   return /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/.exec(s)?.[1] ?? null;
 }
@@ -101,6 +104,7 @@ async function detectLength(draft: MediaDraft, lesson?: Lesson, known?: number |
   let sec: number | null = null;
   if (draft.kind === "mux" && known && known > 0) return { sec: known, approx: false }; // 預覽讀到的整支影片真正長度（不是這一段的長度）
   if (draft.kind === "youtube" && youtubeIdOf(draft.ref)) sec = await detectYoutubeSeconds(youtubeIdOf(draft.ref)!);
+  else if (draft.kind === "youtube" && isGjUrl(draft.ref)) sec = (await askGanjing(draft.ref).catch(() => null))?.seconds || null;
   else if (draft.kind === "audio" && draft.audio) sec = await audioDuration(draft.audio.file, draft.audio.uri);
   if (sec == null && lesson && lesson.media?.type === draft.kind && lesson.minutes > 0 && draft.kind !== "youtube") return { sec: lesson.minutes * 60, approx: true };
   return { sec, approx: false };
@@ -198,6 +202,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const s = fromHms(draft.start);
   const e = fromHms(draft.end);
   const error = mediaDraftError(draft);
+  const gj = useGanjing(draft.kind === "youtube" ? draft.ref : null); // 乾淨世界：用串流網址預覽（和 Mux 同一個預覽視窗）
   const length = !error && e != null ? (e as number) - ((s as number | null) ?? 0) : null;
   // 「到影片結尾」：勾選後自動偵測影片長度並填入結束欄位；來源或選好的檔案換了就重新偵測。
   const [videoLen, setVideoLen] = useState<number | null>(null); // Mux 預覽讀到的整支影片長度（秒）
@@ -211,7 +216,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
       if (!alive) return;
       if (sec == null || sec <= 0) {
         set({ toEnd: false });
-        return setEndNote({ tone: "danger", text: draft.kind === "youtube" ? "抓不到影片長度（手機 App 不支援偵測，請在網頁版操作，或自行輸入結束時間）" : "抓不到影片長度，請自行輸入結束時間" });
+        return setEndNote({ tone: "danger", text: draft.kind === "youtube" && !gj.on ? "抓不到影片長度（手機 App 不支援偵測，請在網頁版操作，或自行輸入結束時間）" : "抓不到影片長度，請自行輸入結束時間" });
       }
       set({ end: toHms(Math.floor(sec)) });
       setEndNote({ tone: "info", text: approx ? `已填入影片結尾（依章節長度 ${lesson!.minutes} 分鐘估算，不一定精確到秒）` : "已填入影片最後一秒" });
@@ -273,17 +278,18 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   const coverDirty = typeof coverVal === "number" && (thumbSec == null || Math.floor(thumbSec) !== coverVal);
   const secOf = (v: number | null | "invalid") => (typeof v === "number" ? v : null); // 時間還沒填好＝當作沒填
   const autoSec = autoFrameSecond(secOf(fromHms(draft.start)), draft.toEnd ? null : secOf(fromHms(draft.end)));
-  const coverOk = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
-  const canPick = (draft.kind === "youtube" && !!youtubeIdOf(draft.ref)) || draft.kind === "audio" || draft.kind === "mux";
+  const coverRow = (draft.kind === "mux" || draft.kind === "youtube") && !!lesson;
+  const coverOk = coverRow && !gj.on; // 乾淨世界不能指定某一格當封面：欄位照樣顯示，灰色不能按
+  const canPick = (draft.kind === "youtube" && (!!youtubeIdOf(draft.ref) || !!gj.video?.hls)) || draft.kind === "audio" || draft.kind === "mux";
   return (
     <View style={{ gap: space.md }}>
       {/* 原本最上面的「時間軸區間（選填；空白＝從頭播到結束）」說明文字已刪除（杜杜龍 2026-12-10）。 */}
       {canPick && pickOpen ? (
         <TimeRangePicker
-          kind={draft.kind}
-          ytId={draft.kind === "youtube" ? youtubeIdOf(draft.ref) : null}
+          kind={gj.on ? "mux" : draft.kind}
+          ytId={draft.kind === "youtube" && !gj.on ? youtubeIdOf(draft.ref) : null}
           audioFile={draft.kind === "audio" ? (draft.audio?.file ?? null) : null}
-          hlsUrl={hlsUrl}
+          hlsUrl={gj.on ? (gj.video?.hls ?? null) : hlsUrl}
           duration={videoLen ?? duration}
           onDuration={setVideoLen}
           start={draft.start}
@@ -295,7 +301,7 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
         />
       ) : null}
       {/* 新增教材還沒存檔：沒有教材編號，存檔後再打開編輯才能「設為封面圖」。 */}
-      {(draft.kind === "mux" || draft.kind === "youtube") && !lesson && canPick ? (
+      {(draft.kind === "mux" || draft.kind === "youtube") && !gj.on && !lesson && canPick ? (
         <AppText variant="caption" tone="muted">
           封面圖：存檔後系統會自動抓「開始時間＋20 秒」那一格；想指定別的畫面，存檔後再打開編輯，在時間軸按「設為封面圖」。
         </AppText>
@@ -306,6 +312,12 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
         <Icon name={draft.toEnd ? "checkbox" : "square-outline"} size={28} color={draft.toEnd ? c.accent : c.textMuted} />
         <AppText variant="body">到影片結尾（自動填入影片最後一秒）</AppText>
       </Pressable>
+      {coverRow && gj.on ? (
+        <View style={{ gap: space.sm }}>
+          <TimeInput label="封面" value={toHms(null)} onChange={() => undefined} disabled />
+          <AppText variant="caption" tone="muted">乾淨世界的影片直接用它自己的封面圖，不能指定某一格；想換別張，請在「封面」上傳圖片。</AppText>
+        </View>
+      ) : null}
       {coverOk ? (
         <View style={{ gap: space.sm }}>
           <TimeInput label="封面" value={coverDraft} onChange={setCoverDraft} />
@@ -363,23 +375,31 @@ export function TimeRangeFields({ draft, set, lesson, courseId, lengthLabel = "�
   );
 }
 
+/** 影片網址（杜杜龍 2026-12-23 YouTube、乾淨世界合併成一個欄位，貼上自動判斷來源）。 */
 function YoutubeInput({ draft, set, lesson }: ChannelCtx) {
   const { c } = useTheme();
   const id = youtubeIdOf(draft.ref);
+  const gj = useGanjing(draft.ref);
+  const link = id ? `https://www.youtube.com/watch?v=${id}` : gj.video?.url;
   return (
+    <View style={{ gap: space.xs }}>
     <View style={styles.row}>
       <TextInput {...NO_AUTOFILL}
         value={draft.ref}
         onChangeText={(t) => set({ ref: t })}
-        placeholder="貼上 YouTube 影片網址（建議設為「不公開」）"
+        placeholder="貼上 YouTube 或乾淨世界的影片網址"
         placeholderTextColor={c.textMuted}
         autoCapitalize="none"
         autoCorrect={false}
-        accessibilityLabel={`${lesson?.title ?? "教材"} YouTube 網址`}
+        accessibilityLabel={`${lesson?.title ?? "教材"} 影片網址`}
         style={[styles.input, type.body, { color: c.text, borderColor: c.border, backgroundColor: c.surface, flexGrow: 1, flexBasis: 200 }]}
       />
       {/* 目前的影片連結可以一鍵複製（杜杜龍 2026-12-04） */}
-      {id ? <Button variant="secondary" label="複製連結" icon="copy-outline" onPress={() => void Clipboard.setStringAsync(`https://www.youtube.com/watch?v=${id}`).then(() => flashText("已複製影片連結"))} /> : null}
+      {link ? <Button variant="secondary" label="複製連結" icon="copy-outline" onPress={() => void Clipboard.setStringAsync(link).then(() => flashText("已複製影片連結"))} /> : null}
+    </View>
+      <AppText variant="caption" tone={gj.note ? "danger" : "muted"}>
+        {gj.note ?? (gj.on ? (gj.loading ? "乾淨世界影片，查詢中…" : `來源：乾淨世界｜${gj.video?.title ?? ""}`) : id ? "來源：YouTube（建議把影片設為「不公開」）" : "系統會自動判斷是 YouTube 還是乾淨世界")}
+      </AppText>
     </View>
   );
 }

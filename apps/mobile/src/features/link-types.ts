@@ -6,6 +6,7 @@ import { LINK_TYPES } from "../../../launch/src/link-rules";
 const ICONS: Record<Attachment["type"], IconName> = {
   youtube: "logo-youtube",
   vimeo: "logo-vimeo",
+  ganjing: "play-circle",
   canva: "color-palette-outline",
   google_slides: "easel-outline",
   google_docs: "document-text-outline",

@@ -602,7 +602,8 @@ export function lessonThumb(t: Track): Promise<string | null> {
   const k = `${t.key}|${time}`;
   let p = thumbCache.get(k);
   if (!p) {
-    p = api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${time}`)
+    // 雲端頻道的檔案不是課程教材（乾淨世界影片也是串流），沒有這個網址可問，直接用它的封面圖。
+    p = (t.courseId === "locker" ? Promise.resolve({ url: null }) : api<{ url: string | null }>("GET", `/courses/${t.courseId}/lessons/${t.lessonId}/thumb?time=${time}`))
       .then((r) => r.url)
       .catch(() => {
         thumbCache.delete(k); // 失敗不記住，下次再問

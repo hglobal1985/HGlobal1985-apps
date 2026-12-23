@@ -4,19 +4,16 @@ import { handleApi } from "../src/api.ts";
 import { signText } from "../src/core/locker.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
-import { findOutsideRef, outsideRef, parseGanjing, parseVtt, pickCaptions, readOutsideVideo } from "../src/core/outside-video.ts";
+import { parseGanjing, parseVtt, pickCaptions } from "../src/core/ganjing.ts";
+import { findOutsideRef, outsideRef, readOutsideVideo } from "../src/core/outside-video.ts";
 
 const GJ = "1j37ukefsce1wC8BtDPJYWSWO1uh1c";
-const CLAIM = "a".repeat(40);
 
-test("只認得乾淨世界、Odysee、YouTube 的單一影片網址", () => {
+test("只認得乾淨世界、YouTube 的單一影片網址（Odysee 已移除，不收）", () => {
   for (const u of [`https://www.ganjingworld.com/video/${GJ}`, `https://www.ganjingworld.com/zh-TW/video/${GJ}?from=x`, `ganjingworld.com/shorts/${GJ}`, `https://www.ganjingworld.com/embed/${GJ}`]) assert.deepEqual(outsideRef(u), { source: "ganjing", id: GJ }, u);
-  assert.deepEqual(outsideRef("https://odysee.com/@ch:8/%E5%BD%B1%E7%89%87:0?src=x"), { source: "odysee", lbry: "lbry://@ch#8/影片#0" });
-  assert.deepEqual(outsideRef(`https://odysee.com/$/embed/abc/${CLAIM}`), { source: "odysee", lbry: `lbry://abc#${CLAIM}` });
   for (const u of ["https://www.youtube.com/watch?v=mG9_6GIWchY&t=3", "https://youtu.be/mG9_6GIWchY?si=x", "m.youtube.com/shorts/mG9_6GIWchY", "https://www.youtube.com/embed/mG9_6GIWchY"]) assert.deepEqual(outsideRef(u), { source: "youtube", id: "mG9_6GIWchY" }, u);
   for (const u of ["https://www.youtube.com/playlist?list=PLabcdefghijk", "https://www.youtube.com/@abc", "https://youtube.com.evil.com/watch?v=mG9_6GIWchY"]) assert.equal(outsideRef(u), null, u);
-  assert.deepEqual(outsideRef("https://odysee.com/$/embed/@ch:8/abc:0"), { source: "odysee", lbry: "lbry://@ch#8/abc#0" });
-  for (const u of ["", "https://www.ganjingworld.com/", "https://www.ganjingworld.com/channel/1imqsgpe3tt2nE7Tk7cmrV1Iq1fs0c", "https://odysee.com/@ch:8", "https://odysee.com/$/latest", "https://evil.com/video/" + GJ, `https://odysee.com.evil.com/@a:1/b:2`, "https://odysee.com/%E0%A4%A"]) assert.equal(outsideRef(u), null, u);
+  for (const u of ["", "https://www.ganjingworld.com/", "https://www.ganjingworld.com/channel/1imqsgpe3tt2nE7Tk7cmrV1Iq1fs0c", "https://odysee.com/@ch:8/abc:0", "https://evil.com/video/" + GJ, "https://www.ganjingworld.com/%E0%A4%A"]) assert.equal(outsideRef(u), null, u);
 });
 
 test("乾淨世界「複製連結」的短網址：查出是哪一支影片，不會跳去別的網站", async () => {
@@ -72,18 +69,6 @@ test("Google 雲端硬碟（比對用）：認得分享連結、不收資料夾�
   assert.equal((await read({ mime: "application/pdf" })).v, null);
   assert.equal((await read({ meta: 404 })).v, null);
   assert.equal((await read({}, null)).v!.file, null);
-});
-
-test("Odysee：已轉檔才能用行動大學播放器，沒轉檔或有限制改用官方播放器", async () => {
-  const run = (status: number, claim: unknown = { claim_id: CLAIM, canonical_url: "lbry://@頻道#8/影片#a", value: { title: "片", video: { duration: 60, width: 576, height: 1024 }, source: { sd_hash: "b".repeat(96), media_type: "video/mp4" } } }) =>
-    readOutsideVideo({ source: "odysee", lbry: "lbry://x" }, async (u) => (u.includes("/proxy") ? Response.json({ result: { a: claim } }) : new Response(status === 200 ? "#EXTM3U" : "", { status })));
-  const ok = (await run(200))!;
-  assert.equal(ok.hls, `https://player.odycdn.com/v6/streams/${CLAIM}/bbbbbb/master.m3u8`);
-  assert.equal(ok.embed, `https://odysee.com/$/embed/@${encodeURIComponent("頻道")}:8/${encodeURIComponent("影片")}:a`);
-  assert.match((await run(404))!.note!, /還沒把這支影片轉成通用格式/);
-  assert.match((await run(401))!.note!, /不開放/);
-  assert.equal((await run(404))!.hls, null);
-  assert.equal(await run(200, { error: { name: "NOT_FOUND" } }), null);
 });
 
 test("雲端硬碟轉送網址：沒有簽名、過期、換成別的檔案都不給；有簽名才分段轉送", async () => {

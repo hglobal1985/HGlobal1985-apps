@@ -7,6 +7,8 @@ import { cleanReelTune, UNCATEGORIZED, type ReelTuneNode, type ReelTuneScope, ty
 import type { D1Database } from "../d1.ts";
 import { muxGetJson } from "../mux.ts";
 import type { Ctx } from "./base.ts";
+import { mediaKind } from "../contract/ganjing.ts";
+import { loadGj } from "./ganjing.ts";
 
 type Fetcher = (url: string, init?: RequestInit) => Promise<Response>;
 let aspectFetch: Fetcher = (u, i) => fetch(u, i);
@@ -81,13 +83,15 @@ export async function mediaRatios(ctx: Ctx, rows: { media_type: string; media_re
   if (!miss.length) return out;
   const srcOf = new Map<string, string>();
   const ytIds = miss.filter((r) => r.media_type === "youtube").map((r) => r.media_ref);
+  const gjIds = miss.filter((r) => mediaKind(r.media_type, r.media_ref) === "ganjing").map((r) => r.media_ref);
   const lookup = async (): Promise<(readonly [string, number | null])[]> => {
-    const [yt, mux] = await Promise.all([
+    const [gj, yt, mux] = await Promise.all([
+      gjIds.length ? loadGj(ctx.db, gjIds, Infinity).catch(() => null) : null,
       ytIds.length ? ytAspects(ytIds, ctx.env.YOUTUBE_API_KEY).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),
-      Promise.all(miss.filter((r) => r.media_type !== "youtube").map(async (r) => [r.media_ref, await muxAspect(ctx, r.media_ref).catch(() => null)] as const)),
+      Promise.all(miss.filter((r) => r.media_type !== "youtube" && !gjIds.includes(r.media_ref)).map(async (r) => [r.media_ref, await muxAspect(ctx, r.media_ref).catch(() => null)] as const)),
     ]);
     for (const id of yt.keys()) srcOf.set(id, ctx.env.YOUTUBE_API_KEY ? "api" : "oembed");
-    return [...ytIds.map((id) => [id, yt.get(id) ?? null] as const), ...mux];
+    return [...gjIds.map((id) => [id, ((v) => (v?.width && v.height ? v.width / v.height : null))(gj?.get(id))] as const), ...ytIds.map((id) => [id, yt.get(id) ?? null] as const), ...mux];
   };
   const found = await Promise.race([lookup(), new Promise<(readonly [string, number | null])[]>((ok) => setTimeout(() => ok([]), 2800))]);
   const save = found.filter((x): x is readonly [string, number] => typeof x[1] === "number" && x[1] > 0.2 && x[1] < 5);

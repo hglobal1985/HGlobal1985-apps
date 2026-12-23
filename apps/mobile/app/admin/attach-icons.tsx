@@ -21,6 +21,7 @@ const GROUPS: { title: string; types: Kind[]; source: string; /** 這一類的�
   { title: "Facebook", types: ["facebook"], source: "中央會員系統" },
   { title: "Instagram", types: ["instagram"], source: "中央會員系統" },
   { title: "YouTube", types: ["youtube"], source: "官方紅色標誌（只有附件這樣顯示，其他地方是綠色播放鈕）" },
+  { title: "乾淨世界", types: ["ganjing"], source: "綠色播放鈕（和 YouTube 影片一樣）" },
   { title: "PDF", types: ["pdf"], source: "官方標誌" },
   { title: "簡報", types: ["google_slides", "ppt"], source: "官方標誌" },
   { title: "Canva 簡報", types: ["canva"], source: "官方標誌" },
