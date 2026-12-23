@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "deploy": "node scripts/deploy.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test tests/*.test.ts",
+    "test:container": "node scripts/test-container.mjs"
   },
   "dependencies": {
     "@cloudflare/containers": "^0.3.7"

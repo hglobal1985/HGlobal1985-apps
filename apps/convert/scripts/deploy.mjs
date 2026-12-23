@@ -12,4 +12,9 @@ try {
   console.error("Docker 沒有開著，沒辦法建轉檔容器的映像。請先啟動 Docker 再部署。");
   process.exit(1);
 }
-execSync("npx wrangler deploy", { stdio: "inherit", cwd: new URL("..", import.meta.url) });
+const run = (cmd) => execSync(cmd, { stdio: "inherit", cwd: new URL("..", import.meta.url) });
+// 沒過就不部署（杜杜龍 2026-12-24）：型別檢查 → 閒置一定關得掉、轉檔中不會被關 → 真的開容器轉檔再關機。任何一步失敗都會直接停下。
+run("npm run typecheck");
+run("npm test");
+run("npm run test:container");
+run("npx wrangler deploy");
