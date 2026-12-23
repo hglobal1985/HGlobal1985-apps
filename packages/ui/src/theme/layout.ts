@@ -1,4 +1,5 @@
-import { useWindowDimensions } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
+import { useIsLandscape } from "@/lib/orientation";
 
 /**
  * 大螢幕版面規則（杜杜龍 2026-11-18：平板、電腦不可直接套用手機版面，全站統一從這裡取）。
@@ -40,9 +41,10 @@ export type Layout = {
 };
 
 
-export function layoutOf(width: number, height: number): Layout {
+/** land＝實際方向（網頁版一定要給：鍵盤打開時看得到的高度會變矮，直拿的大平板會被誤認成橫拿、版面突然變兩欄）。 */
+export function layoutOf(width: number, height: number, land?: boolean): Layout {
   const size = sizeClassOf(width);
-  const landscape = width > height;
+  const landscape = land ?? width > height;
   const compact = size === "compact";
   return {
     width,
@@ -61,7 +63,8 @@ export function layoutOf(width: number, height: number): Layout {
 
 export function useLayout(): Layout {
   const { width, height } = useWindowDimensions();
-  return layoutOf(width, height);
+  const land = useIsLandscape();
+  return layoutOf(width, height, Platform.OS === "web" ? land : undefined);
 }
 
 /** 16:9 系列小卡、中心卡一列幾張（依格子實際寬度）：手機 2～3 張，平板 3～4 張，電腦 4～6 張。 */
