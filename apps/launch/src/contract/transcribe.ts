@@ -196,9 +196,7 @@ export type MediaTrStatus = "none" | "queued" | "preparing" | "working" | "done"
 export type MediaTrSettings = {
   /** 總開關：關掉＝全部暫停（做到一半的會停在原地，打開接著做）。 */
   running: boolean;
-  /** 可以超過每天的免費額度（超過的部分 Cloudflare 會收費）。 */
-  paid: boolean;
-  /** 開了付費時，每個月最多花幾美元。 */
+  /** Cloudflare AI 超過免費額度的部分，每個月最多花幾美元（全站一起算；要付費一定要先按「需付費」同意，或把每日上限調到 10,000 點以上）。 */
   monthlyUsd: number;
   /** 每天的免費額度最多讓逐字稿用掉幾成（10～100），其餘留給網站其他 AI 功能。 */
   freeShare: number;
@@ -223,14 +221,13 @@ export type MediaTrSettings = {
   /** 校稿每個月最多花幾美元。 */
   reviewUsd: number;
 };
-export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, paid: false, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: true, reviewUsd: 50 };
+export const DEFAULT_MEDIA_TR: MediaTrSettings = { running: true, monthlyUsd: 5, freeShare: 70, ytPerDay: 10, parallel: 3, glossary: "安麗、寰宇、紐崔萊、雅芝、白金、鑽石、翡翠、藍寶石、OPP", cc: true, ccDefaultOn: false, ccSize: 2, ccChars: 18, bgAudio: true, review: true, reviewUsd: 50 };
 export function normalizeMediaTr(raw: unknown): MediaTrSettings {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
   const d = DEFAULT_MEDIA_TR;
   return {
     running: typeof o.running === "boolean" ? o.running : d.running,
-    paid: typeof o.paid === "boolean" ? o.paid : d.paid,
     monthlyUsd: Math.round(num(o.monthlyUsd, d.monthlyUsd, 0, 500) * 100) / 100,
     freeShare: Math.round(num(o.freeShare, d.freeShare, 10, 100)),
     ytPerDay: Math.round(num(o.ytPerDay, d.ytPerDay, 0, 500)),
@@ -253,8 +250,8 @@ export type MediaTrList = { counts: Record<string, number>; total: number; items
 export type MediaTrCourse = { id: string; title: string; series: string; centers: string[]; total: number; done: number; active: number; failed: number; minutes: number; doneMinutes: number; kinds: MediaTrKind[] };
 export type MediaTrOverview = {
   settings: MediaTrSettings;
-  /** 全站可以做逐字稿的聲音來源數、已完成數、估計總分鐘數。 */
-  site: { total: number; done: number; minutes: number; doneMinutes: number };
+  /** 全站可以做逐字稿的聲音來源數、已完成數、估計總分鐘數；每 15 秒的更新（live）不重算＝null，畫面沿用上一次的。 */
+  site: null | { total: number; done: number; minutes: number; doneMinutes: number };
   /** 乾淨世界的影片支數：自動略過，不轉逐字稿、不轉音檔（杜杜龍 2026-12-23），不算在上面的數字裡。 */
   skippedGj?: number;
   counts: Record<string, number>;
@@ -267,7 +264,7 @@ export type MediaTrOverview = {
   yt: { keySet: boolean; pointsMonth: number; usedToday: number };
   mux: { apiSet: boolean };
   /** Claude 校稿：已校完／可以校的支數、這個月花了幾美元。 */
-  review: { done: number; total: number; usdMonth: number };
+  review: null | { done: number; total: number; usdMonth: number };
   /** 每分鐘聲音大約幾美元（估價用）。 */
   usdPerMinute: number;
 };

@@ -6,6 +6,7 @@ import { canUseSuperPage } from "@/features/perm/access";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
 import { confirmSheet } from "@/features/confirm";
+import { AiQuotaCard } from "@/features/admin/ai-quota";
 import { useApi, useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
@@ -27,18 +28,11 @@ type Usage = {
   claudeEfforts: { key: string; label: string }[];
   claudeJobs: string[];
   claude: { month: string; spentUsd: number; totalUsd: number; freeUsd: number; model: string };
-  capEnabled: boolean;
-  dailyCap: number;
-  day: string;
-  used: number;
-  freeDaily: number;
-  stopped: boolean;
-  capChoices: number[];
 };
 type KeyInfo = { key: string; label: string; ready: boolean; need: string; steps: string };
 type Data = { jobs: Job[]; extra: ExtraJob[]; models: Model[]; selection: Record<string, string>; effective: Record<string, string>; usage: Usage; keys: KeyInfo[] };
 const KIND_LABEL: Record<Kind, string> = { speech: "語音轉文字", text: "文字整理", embedding: "語意搜尋", vision: "圖片辨識" };
-type SettingsDraft = Partial<Pick<Usage, "dailyCap" | "capEnabled" | "autoReturn" | "claudeEffort">>;
+type SettingsDraft = Partial<Pick<Usage, "autoReturn" | "claudeEffort">>;
 
 const twTime = (iso: string) => (iso ? new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "");
 
@@ -65,7 +59,7 @@ function ClaudeQuota({ claude, autoReturn }: { claude: Usage["claude"]; autoRetu
 /**
  * AI 中心（超級管理員，杜杜龍 2026-12-16）：全站 AI 的總控台。
  * 最上面一鍵切換「Claude 模式／Cloudflare 免費模式」（立刻生效）；Claude 額度用完系統會自動切回 Cloudflare，每天試一次恢復就自動切回。
- * 下面依序是用量、各項工作現在用的模型（Cloudflare 模式時可選模型）、金鑰與連線、模型總表；除了模式切換，其他修改按下方「儲存」才生效。
+ * 下面依序是每日用量上限、Claude 用量、各項工作現在用的模型（Cloudflare 模式時可選模型）、金鑰與連線、模型總表；除了模式切換，其他修改按下方「儲存」才生效。
  */
 export default function AiCenterScreen() {
   const { c } = useTheme();
@@ -221,33 +215,12 @@ export default function AiCenterScreen() {
             </View>
           </Card>
 
-          {/* ② 用量 */}
-          <Section fold title="用量">
+          {/* ② 每日用量上限（杜杜龍 2026-12-24）：全部 Cloudflare AI 共用一個上限，和逐字稿批次頁同一個小區塊 */}
+          <AiQuotaCard />
+
+          <Section fold title="Claude 用量">
             <Card>
               <ClaudeQuota claude={u.claude} autoReturn={u.autoReturn} />
-            </Card>
-            <Card>
-              <AppText variant="callout" tone="muted">
-                Cloudflare 今天
-              </AppText>
-              <AppText variant="headline">
-                {u.used.toLocaleString()} ／ {u.dailyCap.toLocaleString()} 點{u.stopped ? "　已自動停止" : ""}
-              </AppText>
-              <View style={{ height: 10, borderRadius: 5, backgroundColor: c.border, overflow: "hidden" }}>
-                <View style={{ height: 10, width: `${Math.min(100, (u.used / u.dailyCap) * 100)}%`, backgroundColor: u.stopped ? c.dangerFill : c.accent }} />
-              </View>
-              <AppText variant="callout">限制在免費額度內（用完自動停止）</AppText>
-              <View style={styles.chips}>
-                {chip(u.capEnabled, "開（建議）", () => draft({ capEnabled: true }))}
-                {chip(!u.capEnabled, "關", () => draft({ capEnabled: false }))}
-              </View>
-              <AppText variant="caption" tone={u.capEnabled ? "muted" : undefined} style={u.capEnabled ? undefined : { color: c.danger }}>
-                {u.capEnabled ? `Cloudflare 每天免費 ${u.freeDaily.toLocaleString()} 點，用到下面的上限就停止，明天早上 8:00（台灣時間）自動恢復。` : "已關閉：不會自動停止，超過免費額度的部分 Cloudflare 會計費（每 1,000 點 US$0.011）。"}
-              </AppText>
-              <View style={{ opacity: u.capEnabled ? 1 : 0.45, gap: space.sm }} pointerEvents={u.capEnabled ? "auto" : "none"}>
-                <AppText variant="callout">每天最多用</AppText>
-                <View style={styles.chips}>{u.capChoices.map((n) => chip(u.dailyCap === n, n.toLocaleString(), () => draft({ dailyCap: n }), false))}</View>
-              </View>
             </Card>
           </Section>
 

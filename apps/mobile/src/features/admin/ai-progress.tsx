@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRef, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
-import { api } from "@/api/client";
+import { AI_WAIT_TEXT, api } from "@/api/client";
 import { flashText } from "@/ui/flash-notice";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
@@ -9,7 +9,7 @@ import { AppText, Fold } from "@/ui";
 
 type Pack = { total: number; done: number; failed: number; pending: number; groups: { label: string; total: number; done: number; failed: number }[] };
 export type JobRow = { key: "edm" | "photoOcr" | "scene" | "locker" | "stamp"; label: string; on: boolean; prio: number };
-export type Progress = { jobs?: JobRow[]; ocr: Pack; scene: Pack; photoOcr?: Pack; locker?: Pack; stamp?: Pack & { found?: number }; ai: { capEnabled: boolean; dailyCap: number; used: number; remaining: number } };
+export type Progress = { jobs?: JobRow[]; ocr: Pack; scene: Pack; photoOcr?: Pack; locker?: Pack; stamp?: Pack & { found?: number }; ai: { dailyCap: number; used: number; remaining: number } };
 
 function Bar({ done, total }: { done: number; total: number }) {
   const { c } = useTheme();
@@ -145,8 +145,8 @@ export function AiProgressPanel({ data, reload, jobs, setJobs, dirty }: { data: 
     <View style={{ gap: space.md }}>
       <Fold title="今天的 AI 額度">
         <Bar done={a.used} total={a.dailyCap} />
-        <AppText variant="callout">{a.capEnabled ? `已用 ${a.used} 點／上限 ${a.dailyCap} 點・剩餘 ${a.remaining} 點` : `已用 ${a.used} 點（額度限制已關閉）`}</AppText>
-        <AppText variant="caption" tone="muted">優先順序可在下方「辨識優先順序與開關」自訂。封面（課程、系列、中心照片）不辨識。每天台灣時間早上 8:00 重置。</AppText>
+        <AppText variant="callout">{a.remaining > 0 ? `已用 ${a.used} 點／上限 ${a.dailyCap} 點・剩餘 ${a.remaining} 點` : `${AI_WAIT_TEXT}（已用 ${a.used} 點／上限 ${a.dailyCap} 點）`}</AppText>
+        <AppText variant="caption" tone="muted">優先順序可在下方「辨識優先順序與開關」自訂。封面（課程、系列、中心照片）不辨識。每天台灣時間早上 8:00 重置。上限到「設定 › AI 中心」改。</AppText>
       </Fold>
       {jobs ? <JobOrder jobs={jobs} setJobs={setJobs} dirty={dirty} reload={reload} /> : null}
       <PackCard title="中心 EDM 文字辨識" rule="只辨識中心 EDM；套用「欄位格式範本」，可被文字搜尋。" pack={data.ocr} />

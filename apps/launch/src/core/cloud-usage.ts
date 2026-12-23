@@ -116,21 +116,21 @@ const modelName = (id: string) => MODELS.find(([re]) => re.test(id))?.[1] ?? (id
 const R2_B = /^(HeadBucket|HeadObject|GetObject|UsageSummary|GetBucket)/;
 const R2_FREE = /^(Delete|Abort)/;
 
-type Base = Pick<CloudItem, "key" | "group" | "icon" | "title" | "tech" | "what" | "link">;
-const HOST: Base = { key: "host", group: "host", icon: "server-outline", title: "雲端伺服器主機", tech: "Containers（帳單上的 Container Memory／vCPU／Disk）", what: "轉檔：舊版 Office 檔轉封面、讀簡報文件每一頁的文字與插圖、從影片抽出聲音。沒有人用就自己關機。" };
-const BROWSER: Base = { key: "browser", group: "host", icon: "browsers-outline", title: "雲端瀏覽器", tech: "Browser Run（Browser Rendering）", what: "擷取 YouTube 畫面當封面與短影音預覽圖、文件與簡報的封面、網頁連結的預覽圖、判斷 Canva 連結是影片還是簡報。" };
-const SITE: Base = { key: "site", group: "host", icon: "globe-outline", title: "網站主程式", tech: "Workers", what: "每次打開 App、載入畫面和資料都會用到。行動大學、會員中心、繳作業、點餐共用同一份額度。" };
-const ROOM: Base = { key: "room", group: "host", icon: "chatbubbles-outline", title: "聊天室即時連線", tech: "Durable Objects", what: "聊天訊息即時送達與未讀數、轉檔排隊。" };
-const QUEUE: Base = { key: "queue", group: "host", icon: "list-outline", title: "背景工作排隊", tech: "Queues", what: "逐字稿、影片取得聲音、群發手機通知等在背景慢慢做的工作。" };
-const AI: Base = { key: "ai", group: "ai", icon: "sparkles-outline", title: "Cloudflare AI 點數", tech: "Workers AI（帳單上的 Neurons）", what: "語音轉文字、圖片文字辨識、挑封面、搜尋關聯。", link: { path: "/admin/media-tr-settings", label: "逐字稿花費設定" } };
-const CLAUDE: Base = { key: "claude", group: "ai", icon: "color-wand-outline", title: "Claude 額度", tech: "Anthropic", what: "逐字稿校稿、重點整理、關鍵字、EDM 辨識（「AI 中心」切到 Claude 時）。", link: { path: "/admin/ai-models", label: "AI 中心" } };
-const FILES: Base = { key: "files", group: "store", icon: "folder-open-outline", title: "檔案儲存空間", tech: "R2", what: "音檔、封面、EDM、相簿照片、課表、雲端頻道與檔案下載的檔案。", link: { path: "/admin/storage", label: "儲存空間管理" } };
-const DATA: Base = { key: "data", group: "store", icon: "server-outline", title: "資料庫", tech: "D1", what: "課程、報名、留言、聊天、會員資料等所有文字資料。" };
-const CACHE: Base = { key: "cache", group: "store", icon: "flash-outline", title: "快速設定區", tech: "KV", what: "各 App 共用的設定，讓畫面開得比較快。" };
-const THUMB: Base = { key: "thumb", group: "store", icon: "image-outline", title: "即時縮圖", tech: "Images（Unique Transformations）", what: "手機小螢幕的卡片縮圖。", link: { path: "/admin/thumbnails", label: "縮圖設定" } };
-const EMAIL: Base = { key: "email", group: "other", icon: "mail-outline", title: "寄 Email", tech: "Email Sending", what: "報名結果、待辦、每日摘要、每月學習報告。", link: { path: "/admin/notice-delivery", label: "通知寄送設定" } };
-const MUX: Base = { key: "mux", group: "other", icon: "videocam-outline", title: "影片播放流量", tech: "Mux", what: "放在 Mux 的課程影片被播放的分鐘數（YouTube、乾淨世界不算）。", link: { path: "/admin/stats", label: "統計分析" } };
-const YT: Base = { key: "yt", group: "other", icon: "logo-youtube", title: "YouTube 取得聲音", tech: "RapidAPI", what: "把 YouTube 影片的聲音存下來做逐字稿與背景播放。", link: { path: "/admin/yt-audio", label: "YouTube 取得聲音" } };
+type Base = Pick<CloudItem, "key" | "group" | "title" | "tech" | "what" | "link">;
+const HOST: Base = { key: "host", group: "host", title: "雲端伺服器主機", tech: "Containers（帳單上的 Container Memory／vCPU／Disk）", what: "轉檔：舊版 Office 檔轉封面、讀簡報文件每一頁的文字與插圖、從影片抽出聲音。沒有人用就自己關機。" };
+const BROWSER: Base = { key: "browser", group: "host", title: "雲端瀏覽器", tech: "Browser Run（Browser Rendering）", what: "擷取 YouTube 畫面當封面與短影音預覽圖、文件與簡報的封面、網頁連結的預覽圖、判斷 Canva 連結是影片還是簡報。" };
+const SITE: Base = { key: "site", group: "host", title: "網站主程式", tech: "Workers", what: "每次打開 App、載入畫面和資料都會用到。行動大學、會員中心、繳作業、點餐共用同一份額度。" };
+const ROOM: Base = { key: "room", group: "host", title: "聊天室即時連線", tech: "Durable Objects", what: "聊天訊息即時送達與未讀數、轉檔排隊。" };
+const QUEUE: Base = { key: "queue", group: "host", title: "背景工作排隊", tech: "Queues", what: "逐字稿、影片取得聲音、群發手機通知等在背景慢慢做的工作。" };
+const AI: Base = { key: "ai", group: "ai", title: "Cloudflare AI 點數", tech: "Workers AI（帳單上的 Neurons）", what: "語音轉文字、圖片文字辨識、挑封面、搜尋關聯。", link: { path: "/admin/ai-models", label: "改每日上限" } };
+const CLAUDE: Base = { key: "claude", group: "ai", title: "Claude 額度", tech: "Anthropic", what: "逐字稿校稿、重點整理、關鍵字、EDM 辨識（「AI 中心」切到 Claude 時）。", link: { path: "/admin/ai-models", label: "AI 中心" } };
+const FILES: Base = { key: "files", group: "store", title: "檔案儲存空間", tech: "R2", what: "音檔、封面、EDM、相簿照片、課表、雲端頻道與檔案下載的檔案。", link: { path: "/admin/storage", label: "儲存空間管理" } };
+const DATA: Base = { key: "data", group: "store", title: "資料庫", tech: "D1", what: "課程、報名、留言、聊天、會員資料等所有文字資料。" };
+const CACHE: Base = { key: "cache", group: "store", title: "快速設定區", tech: "KV", what: "各 App 共用的設定，讓畫面開得比較快。" };
+const THUMB: Base = { key: "thumb", group: "store", title: "即時縮圖", tech: "Images（Unique Transformations）", what: "手機小螢幕的卡片縮圖。", link: { path: "/admin/thumbnails", label: "縮圖設定" } };
+const EMAIL: Base = { key: "email", group: "other", title: "寄 Email", tech: "Email Sending", what: "報名結果、待辦、每日摘要、每月學習報告。", link: { path: "/admin/notice-delivery", label: "通知寄送設定" } };
+const MUX: Base = { key: "mux", group: "other", title: "影片播放流量", tech: "Mux", what: "放在 Mux 的課程影片被播放的分鐘數（YouTube、乾淨世界不算）。", link: { path: "/admin/stats", label: "統計分析" } };
+const YT: Base = { key: "yt", group: "other", title: "YouTube 取得聲音", tech: "RapidAPI", what: "把 YouTube 影片的聲音存下來做逐字稿與背景播放。", link: { path: "/admin/yt-audio", label: "YouTube 取得聲音" } };
 
 const BILL = "每個帳單月（12 日起）";
 const MONTH = "每月 1 日（台灣時間早上 8 點）";
@@ -343,7 +343,7 @@ export async function cloudUsage(env: Env, db: D1Database, now = new Date(), fre
 }
 
 /** 已經跟杜杜龍說過的（2026-12-24 回報過轉檔伺服器關不掉、12/22 整批轉文字），不再通知一次。 */
-const TOLD = new Set(["2026-12-12:host", "2026-12-12:ai", "2026-12-12:total:5"]);
+const TOLD = new Set(["2026-12-12:host", "2026-12-12:total:5"]);
 const ready = (env: Env) => !!env.CF_API_TOKEN?.trim() && !!env.CF_ACCOUNT_ID?.trim();
 /** 「主動提醒」用（杜杜龍 2026-12-24「不可以在我不知情時產生費用」）：哪一項開始收費（每個帳單月每一項一次）、合計每多 5 美元一次。 */
 export async function cloudCostHits(env: Env, now: Date): Promise<{ k: string; label: string }[]> {
@@ -353,7 +353,8 @@ export async function cloudCostHits(env: Env, now: Date): Promise<{ k: string; l
   if (bad) throw new Error(bad.error);
   const { from } = billPeriod(now);
   const sum = items.reduce((s, i) => s + i.usd, 0);
-  const hits = items.filter((i) => i.usd >= 0.1).map((i) => ({ k: `${from}:${i.key}`, label: `${i.title}超過免費額度，這個帳單月約 ${i.usd.toFixed(2)} 美元` }));
+  // AI 點數不在這裡單獨通知：每日上限會各通知 80%／用完，要多花錢也一定先經過同意（同一件事不重複通知）
+  const hits = items.filter((i) => i.usd >= 0.1 && i.key !== "ai").map((i) => ({ k: `${from}:${i.key}`, label: `${i.title}超過免費額度，這個帳單月約 ${i.usd.toFixed(2)} 美元` }));
   // 一次跨過好幾個 5 美元時，只有最後一筆寫字
   for (let s = 5; s <= sum; s += 5) hits.push({ k: `${from}:total:${s}`, label: s + 5 > sum ? `Cloudflare 這個帳單月合計多花約 ${sum.toFixed(2)} 美元` : "" });
   return hits.filter((h) => !TOLD.has(h.k));

@@ -31,3 +31,4 @@ export * from "./contract/device.ts";
 export * from "./contract/ganjing.ts";
 export * from "./contract/owner-watch.ts";
 export * from "./contract/cloud-usage.ts";
+export * from "./contract/ai-quota.ts";

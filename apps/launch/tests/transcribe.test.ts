@@ -20,7 +20,7 @@ function fakeBucket(files: Record<string, { data: Uint8Array; type: string }>): 
 /** 假 MP3：每 1000 位元組放一個同步字 FF FB。 */
 function fakeMp3(size: number): Uint8Array {
   const d = new Uint8Array(size);
-  for (let i = 0; i < size; i += 1000) (d[i] = 0xff), (d[i + 1] = 0xfb);
+  for (let i = 0; i < size; i += 1000) (d[i] = 0xff), (d[i + 1] = 0xfb), (d[i + 2] = Math.floor(i / 1e5)); // 每一段內容不同（一樣的內容不會重複轉）
   return d;
 }
 
@@ -91,15 +91,15 @@ test("每日額度用完就停、隔天接著做", async () => {
   assert.equal(v.partsDone, 2);
 });
 
-test("AI 失敗時還回預扣；回報額度用完時當天停止", async () => {
+test("AI 失敗：不知道有沒有執行的不退額度；回報額度用完時當天停止", async () => {
   const { db, env, id } = await setup({ "audio/x/a.m4a": { data: new Uint8Array(1000), type: "audio/mp4" } });
   const now = new Date("2026-11-14T10:00:00Z");
   env.AI = { run: async () => { throw new Error("boom"); } };
   await assert.rejects(() => transcribeNext(env, db, id, { now }), /逐字稿失敗/);
   const used = await db.prepare("SELECT neurons FROM ai_usage").first<{ neurons: number }>();
-  assert.equal(used?.neurons ?? 0, 0);
+  assert.ok(used!.neurons > 0);
   env.AI = { run: async () => { throw new Error("3036: You have used up your daily free allocation of 10,000 neurons"); } };
-  await assert.rejects(() => transcribeNext(env, db, id, { now }), /額度已用完/);
+  await assert.rejects(() => transcribeNext(env, db, id, { now }), /額度用完了/);
   env.AI = { run: async () => ({ text: "x" }) };
   await assert.rejects(() => transcribeNext(env, db, id, { now }), AiStopped); // 當天不再送出
 });

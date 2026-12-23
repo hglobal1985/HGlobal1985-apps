@@ -13,8 +13,8 @@ function scopeOf(b: { scope?: unknown; id?: unknown }): MediaTrScope {
 }
 
 export const mediaTrRoutes: [string, RegExp, Handler][] = [
-  // 總覽：設定、全站進度、正在做的、失敗的、今天與本月用量（頁面每幾秒問一次）
-  ["GET", /^\/admin\/media-tr$/, async (ctx) => (requireSuperAdmin(ctx), mediaTrOverview(ctx.env, ctx.db))],
+  // 總覽：設定、全站進度、正在做的、失敗的、今天與本月用量（live＝頁面每 15 秒的更新，不重算全站總計）
+  ["GET", /^\/admin\/media-tr$/, async (ctx) => (requireSuperAdmin(ctx), mediaTrOverview(ctx.env, ctx.db, new URL(ctx.req.url).searchParams.get("live") === "1"))],
   // 每個教材的進度查詢（分類：已完成／進行中／還沒做／異常／沒有字幕時間軸；可搜尋課程、章節名稱）
   [
     "GET",
@@ -68,8 +68,8 @@ export const mediaTrRoutes: [string, RegExp, Handler][] = [
       requireSuperAdmin(ctx);
       const before = await loadMediaTr(ctx.db);
       const st = await saveMediaTr(ctx.db, await readJson(ctx.req));
-      // 打開總開關、開了付費或調高預算：把暫停的叫回來
-      if (st.running && (!before.running || st.paid !== before.paid || st.monthlyUsd > before.monthlyUsd || st.freeShare > before.freeShare)) await resumeMediaTr(ctx.env, ctx.db);
+      // 打開總開關、調高預算或免費額度的比例：把暫停的叫回來
+      if (st.running && (!before.running || st.monthlyUsd > before.monthlyUsd || st.freeShare > before.freeShare)) await resumeMediaTr(ctx.env, ctx.db);
       return { settings: st };
     },
   ],

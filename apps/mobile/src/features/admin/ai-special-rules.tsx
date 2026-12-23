@@ -20,7 +20,7 @@ const RULES: { title: string; body: string; where: string; setup?: string }[] = 
   { title: "辨識失敗用紅色標示、不默默卡住", body: "失敗的張數與狀態一律用紅色粗體；處理出錯會直接標為失敗，不會一直停在「處理中」。", where: "ai-progress.tsx／edm-info.tsx", setup: "不需要設定。失敗太多時，先看本頁上方失敗張數與原因，再到「設定 › AI 模型」確認模型能用。" },
   { title: "辨識結果所有人都看得到", body: "圖片資訊（驚嘆號）裡的辨識文字、狀態、儲存格式，所有人都能看。", where: "edm-info.tsx", setup: "不需要設定。" },
   { title: "「活動日期排序」鈕只出現在中心 EDM 相簿", body: "相簿裡日曆圖示的「活動日期排序」只在中心 EDM 的資料夾出現；課程、系列、區塊相簿只有「上傳時間排序」。", where: "lightbox-library.tsx", setup: "不需要設定。" },
-  { title: "AI 每日額度上限", body: "AI 辨識和其他 AI 工作共用每日額度，預設上限 9,000 點，用完自動停、隔天早上 8:00（台灣時間）自動續辨，避免出錯時一天燒掉大量點數。帳號是 Cloudflare Workers 付費方案（每月 US$5），超過免費額度的部分依用量計費。", where: "ai-models.ts reserveAi", setup: "設定 › AI 模型：「每日額度上限」開關與數字。要一次大量辨識時可暫時關閉，做完請記得重新開啟。" },
+  { title: "AI 每日用量上限", body: "全站所有 Cloudflare AI 工作共用每日上限，預設 9,000 點（免費額度是 10,000 點）。每次呼叫前先預扣，扣不到就不呼叫；用完就排隊，隔天早上 8:00（台灣時間）自動繼續，不算失敗。用到 80% 和用完時各通知一次。要超過免費額度，一定要先看過金額並同意。", where: "core/ai-gate.ts runAi", setup: "設定 › AI 中心：「改每日上限」和「需付費」。" },
   { title: "AI 辨識排程的速度", body: "平常每 10 分鐘自動辨識一批：每輪 12 張、同時 4 張、最多跑 240 秒。大量辨識時可臨時調高（同時最多 8 張、600 秒），做完請調回。", where: "ai-batch.ts", setup: "設定 › 搜尋與 AI 設定 › AI 辨識排程（三個數字）。急的話可直接按本頁上方「立即開始辨識」。" },
   { title: "預設辨識模型", body: "中心 EDM 圖片辨識、相簿照片文字辨識，預設都用 Llama 4 Scout（繁體中文比 Llama 3.2 準）。Gemma 3 這個帳號沒有權限，選了會被擋下。", where: "ai-models.ts", setup: "設定 › AI 模型：每一類工作各自選模型。" },
 ];

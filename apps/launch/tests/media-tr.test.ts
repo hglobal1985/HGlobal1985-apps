@@ -9,11 +9,10 @@ type Bucket = NonNullable<Env["MEDIA"]>;
 
 test("逐字稿批次的設定：範圍外的值會被拉回來", () => {
   assert.deepEqual(normalizeMediaTr(null), DEFAULT_MEDIA_TR);
-  const s = normalizeMediaTr({ parallel: 99, freeShare: 1, monthlyUsd: -3, paid: true });
+  const s = normalizeMediaTr({ parallel: 99, freeShare: 1, monthlyUsd: -3 });
   assert.equal(s.parallel, 6);
   assert.equal(s.freeShare, 10);
   assert.equal(s.monthlyUsd, 0);
-  assert.equal(s.paid, true);
 });
 
 test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 → 章節拿到自己那一段；同一個音檔只轉一次；額度用完等明天", async (t) => {
@@ -95,7 +94,7 @@ test("教材逐字稿批次：選課程開始 → 背景一分鐘一段轉完 �
   courses = (await mediaTrCourses(db)).filter((c) => c.id === "ct1");
   assert.equal(courses[0]!.done, 0);
   const ov = await mediaTrOverview(env, db);
-  assert.ok(ov.site.total >= 1);
+  assert.ok(ov.site!.total >= 1);
   assert.equal(ov.today.minutes, 3);
 });
 

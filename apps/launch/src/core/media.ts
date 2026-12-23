@@ -8,7 +8,7 @@ import { recipeShortPath, type RecipeDetail } from "../contract.ts";
 import { centerKey } from "../central.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { cleanOcrText, fmtOf, loadFields, structureEdm, type Structured } from "../edm-structure.ts";
-import { loadSettings as loadAiSettings, todayUsed as aiTodayUsed } from "../ai-models.ts";
+import { aiToday } from "./ai-gate.ts";
 import { loadConfig } from "../ui-config.ts";
 import { imageSize } from "../image-size.ts";
 import { type Ctx, type Session, audit, eligibilityFor, fail, ranks, requireMember, requireSuperAdmin } from "./base.ts";
@@ -173,7 +173,7 @@ export async function albumsIndex(ctx: Ctx): Promise<AlbumsResponse> {
 export async function aiQueueInfo(db: D1Database, edm: boolean): Promise<{ pending: number; perHour: number; etaMin: number | null; quotaOut: boolean; sceneOn: boolean; ocrOn: boolean }> {
   // 只算「這張圖所屬那一類」的待辨識張數：中心 EDM 只有文字辨識；相簿（區塊）照片有文字＋場景（杜杜龍 2026-11-26）。
   const since = new Date(Date.now() - 3 * 3600_000).toISOString();
-  const [q, st, used, ss] = await Promise.all([
+  const [q, ai, ss] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -186,15 +186,14 @@ export async function aiQueueInfo(db: D1Database, edm: boolean): Promise<{ pendi
       )
       .bind(since)
       .first<{ po: number | null; ps: number | null; pe: number | null; dof: number | null; dsc: number | null }>(),
-    loadAiSettings(db),
-    aiTodayUsed(db),
+    aiToday(db),
     (await import("../search-settings.ts")).loadSearchSettings(db),
   ]);
   const sceneOn = ss.aiOnScene !== false;
   const ocrOn = edm ? ss.aiOnEdm !== false : ss.photoOcrEnabled !== false;
   const pending = edm ? (q?.pe ?? 0) : (q?.po ?? 0) - (q?.pe ?? 0) + (sceneOn ? (q?.ps ?? 0) : 0);
   const perHour = Math.round((((q?.dof ?? 0) + (edm ? 0 : sceneOn ? (q?.dsc ?? 0) : 0)) / 3) * 10) / 10;
-  return { pending, perHour, etaMin: pending && perHour > 0 ? Math.ceil((pending / perHour) * 60) : null, quotaOut: !!st.capEnabled && used >= st.dailyCap, sceneOn, ocrOn };
+  return { pending, perHour, etaMin: pending && perHour > 0 ? Math.ceil((pending / perHour) * 60) : null, quotaOut: ai.out, sceneOn, ocrOn };
 }
 
 /** 照片的拍攝日期（杜杜龍 2026-12-16）：上傳時瀏覽器讀出的 EXIF（存在 meta，時間已換成國際時間）換回台灣的年月日；沒有就 NULL。a＝cover_media 的別名。 */

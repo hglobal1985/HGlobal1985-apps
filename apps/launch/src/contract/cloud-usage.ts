@@ -16,7 +16,6 @@ export type CloudDay = { day: string; n: number; usd: number };
 export type CloudItem = {
   key: string;
   group: CloudGroup;
-  icon: string;
   /** 白話名稱。 */
   title: string;
   /** Cloudflare 帳單上的名稱（對帳用）。 */

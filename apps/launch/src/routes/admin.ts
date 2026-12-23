@@ -2,7 +2,8 @@
 import { siteOverview } from "../core/overview.ts";
 import { HQ_SLUG, RESERVED_SLUGS } from "../short-links.ts";
 import { drawZoneVideoBadges } from "../zone-video-badges.ts";
-import { AI_JOBS, AiStopped, isClaudeModel, loadStoredSelection, testConnection, loadSettings, loadSettings as loadAiSettings, todayUsed as aiTodayUsed, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
+import { aiToday } from "../core/ai-gate.ts";
+import { AI_JOBS, AiStopped, isClaudeModel, loadStoredSelection, testConnection, loadSettings, normalizeSelection, normalizeSettings, saveSelection, saveSettings } from "../ai-models.ts";
 import { loadConfig, normalizeConfig, saveConfig } from "../ui-config.ts";
 import { collectCfStats } from "../cf-stats.ts";
 import { collectAppStats } from "../app-stats.ts";
@@ -120,12 +121,12 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     await audit(ctx.db, s.sub, "usage.owner_device.remove", "usage", "device", String(body.fp ?? "")).run();
     return { devices: list };
   }],
-  // 全站統計總覽（杜杜龍 2026-12-22）：課程、會員、使用、觀看、按讚、訂閱…一頁看懂；?days=1|7|30|90。
   // 設定 › 額度與花費（杜杜龍 2026-12-24）：各種雲端服務用了多少、免費包含多少、多花了多少。fresh＝不用 1 分鐘內的快取。
   ["GET", /^\/admin\/cloud-usage$/, async (ctx) => {
     requireSuperAdmin(ctx);
     return (await import("../core/cloud-usage.ts")).cloudUsage(ctx.env, ctx.db, new Date(), ctx.url.searchParams.has("fresh"));
   }],
+  // 全站統計總覽（杜杜龍 2026-12-22）：課程、會員、使用、觀看、按讚、訂閱…一頁看懂；?days=1|7|30|90。
   ["GET", /^\/admin\/overview$/, async (ctx) => {
     const s = requireMember(ctx);
     if (!(await canViewStats(ctx, s))) fail(403, "forbidden", "沒有查看統計分析的權限");
@@ -290,7 +291,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
     async (ctx) => {
       // 設定 › AI 文字辨識：中心 EDM 文字辨識、相簿場景辨識的完成張數與進度，以及今天的 AI 額度（已用、剩餘）。
       requireSuperAdmin(ctx);
-      const [ocr, scene, photoOcr, st, used, lockerOcr, stamp] = await Promise.all([
+      const [ocr, scene, photoOcr, ai, lockerOcr, stamp] = await Promise.all([
         ctx.db
           .prepare("SELECT center_key AS grp, COUNT(*) AS total, SUM(ocr_status = 'done') AS done, SUM(ocr_status = 'failed') AS failed FROM cover_media WHERE owner_kind = 'center' AND scope = 'edm' AND kind = 'image' GROUP BY center_key ORDER BY total DESC")
           .all<{ grp: string | null; total: number; done: number; failed: number }>(),
@@ -300,8 +301,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         ctx.db
           .prepare("SELECT cm.owner_key AS grp, c.title || ' › ' || l.title AS label, COUNT(*) AS total, SUM(cm.ocr_status = 'done') AS done, SUM(cm.ocr_status = 'failed') AS failed FROM cover_media cm JOIN lessons l ON l.id = cm.owner_key AND l.kind = 'section' JOIN courses c ON c.id = l.course_id WHERE cm.owner_kind = 'course' AND cm.kind = 'image' GROUP BY cm.owner_key ORDER BY total DESC")
           .all<{ grp: string; label: string; total: number; done: number; failed: number }>(),
-        loadAiSettings(ctx.db),
-        aiTodayUsed(ctx.db),
+        aiToday(ctx.db),
         ctx.db
           .prepare("SELECT l.owner_name AS label, COUNT(*) AS total, SUM(i.ocr_status = 'done') AS done, SUM(i.ocr_status = 'failed') AS failed FROM locker_items i JOIN lockers l ON l.owner_sub = i.owner_sub WHERE i.source = 'line' AND i.kind = 'image' GROUP BY i.owner_sub ORDER BY total DESC")
           .all<{ label: string; total: number; done: number; failed: number }>()
@@ -324,7 +324,7 @@ export const adminRoutes: [string, RegExp, Handler][] = [
         photoOcr: pack(photoOcr.results),
         locker: pack(lockerOcr.results),
         stamp: { ...pack(stamp.results), found: stamp.results.reduce((n, r) => n + (r.found ?? 0), 0) },
-        ai: { capEnabled: st.capEnabled, dailyCap: st.dailyCap, used, remaining: Math.max(0, st.dailyCap - used) },
+        ai: { capEnabled: true, dailyCap: ai.cap, used: ai.used, remaining: Math.max(0, ai.cap - ai.used) },
         jobs: await (async () => {
           const ss = await (await import("../search-settings.ts")).loadSearchSettings(ctx.db);
           return [

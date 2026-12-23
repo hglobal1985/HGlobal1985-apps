@@ -136,6 +136,7 @@ function AppStack() {
             <Stack.Screen name="admin/stats" options={{ title: "統計分析" }} />
             <Stack.Screen name="admin/reg-stats" options={{ title: "報名人數統計" }} />
             <Stack.Screen name="admin/reviewer-rules" options={{ title: "審核人員" }} />
+            <Stack.Screen name="admin/cloud-usage" options={{ title: "額度與花費" }} />
             <Stack.Screen name="admin/overview" options={{ title: "全站統計總覽" }} />
             <Stack.Screen name="admin/usage" options={{ title: "使用統計" }} />
             <Stack.Screen name="admin/keywords" options={{ title: "關鍵字管理" }} />

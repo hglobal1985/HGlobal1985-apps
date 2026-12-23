@@ -40,7 +40,7 @@ const item = (route: string, title: string, short: string, icon: IconName, subti
  */
 export const FAMILIES: Record<string, { title: string; short: string; icon: IconName }> = {
   owner: { title: "負責人指派", short: "負責人", icon: "git-network-outline" },
-  space: { title: "儲存空間", short: "儲存空間", icon: "cloud-outline" }, // 2026-12-22：加了「全站統計總覽」後統計與容量超過 5 格，儲存空間＋沒在用的合成一格
+  space: { title: "額度與空間", short: "額度與空間", icon: "cloud-outline" }, // 2026-12-24 加「額度與花費」放第一個； 2026-12-22：加了「全站統計總覽」後統計與容量超過 5 格，儲存空間＋沒在用的合成一格
   roles: { title: "職務與權限", short: "職務權限", icon: "key-outline" },
   lockerQuota: { title: "儲存櫃資格與容量", short: "資格與容量", icon: "ribbon-outline" },
   trBatch: { title: "逐字稿批次", short: "逐字稿批次", icon: "albums-outline" },
@@ -198,7 +198,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "AI 與搜尋",
     icon: "sparkles-outline",
     items: [
-      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、Claude 投入程度、用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度"),
+      item("admin/ai-models", "AI 中心", "AI 中心", "sparkles-outline", "一鍵切換 Claude／Cloudflare 免費模式、AI 每日用量上限、Claude 投入程度與用量、各項 AI 工作用的模型", sup, "AI 模型 Claude Cloudflare 切換 花費 逐字稿 投入程度 每日 上限 額度 付費"),
       item("admin/ai-text", "AI 辨識與整理", "辨識整理", "document-text-outline", "EDM 與照片辨識的進度、優先順序與開關，以及 EDM 文字要整理成哪些欄位", sup, "EDM 辨識 OCR 文字辨識 進度"),
       item("admin/search-settings", "搜尋與 AI 設定", "搜尋設定", "git-compare-outline", "語意搜尋（AI）、同音、打錯字的參數與建議值，含搜尋關聯詞", sup, "搜尋 關聯詞 同音 錯字"),
       item("admin/cover-ai", "AI 挑封面", "AI 挑封面", "sparkles-outline", "AI 從每支影片抽格評分、自動挑封面（字卡加分、前 5 名 5 選 1），可調抽幾格、各項比重、每天上限，看進度與最近結果", sup, "封面 縮圖 影格 AI 挑選 youtube mux 影片 字卡 5選1"),
@@ -210,8 +210,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "逐字稿與字幕",
     icon: "mic-outline",
     items: [
-      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、花費上限設定", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度", "trBatch"),
-      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：要不要超過免費額度（會收費）、每月最多花多少、免費額度用幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
+      item("admin/media-tr", "逐字稿批次", "逐字稿批次", "albums-outline", "把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿：選系列／中心／課程開始、看哪些做完哪些還沒、即時進度、今天的額度、需付費當天做完", sup, "逐字稿 批次 語音 辨識 轉文字 Whisper 全站 系列 中心 進度 額度 上限 付費", "trBatch"),
+      item("admin/media-tr-settings", "逐字稿批次設定", "批次設定", "cash-outline", "逐字稿批次的設定：每月最多多花多少、逐字稿用每日上限的幾成、YouTube 每天幾支、同時轉幾段、常出現的專有名詞", sup, "逐字稿 批次 設定 費用 免費額度 付費 上限 每月 YouTube 專有名詞 Whisper", "trBatch"),
       item("admin/glossary", "逐字稿詞庫", "詞庫", "book-outline", "專有名詞、人名、產品、品牌的標準寫法與常見錯字：逐字稿與字幕自動換成標準寫法，新增後已轉好的逐字稿馬上套用。", sup, "逐字稿 詞庫 專有名詞 錯字 人名 產品 品牌 健康 校正 字幕"),
       item("admin/tr-edits", "逐字稿改錯字審核", "改錯字審核", "create-outline", "會員幫忙改的逐字稿錯字在這裡審核：AI 先找出哪些是專有名詞，杜杜龍決定要不要採用、哪些詞加進詞庫；通過才會更新逐字稿。", sup, "逐字稿 改錯字 審核 建議 校對 詞庫 會員 錯字"),
       item("admin/transcribe-quota", "AI 逐字稿額度", "逐字稿額度", "mic-outline", "影片、音檔的 AI 逐字稿：各獎銜每天可以轉幾分鐘、年資每多一年加幾分鐘、指定特殊會員加碼或無限量使用", sup, "Line LINE 儲存櫃 AI 逐字稿 字幕 分鐘 額度 獎銜 年資 加碼 無限 影片 音檔"),
@@ -256,6 +256,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/overview", "全站統計總覽", "總覽", "speedometer-outline", "一頁看懂全站：課程總時數、堂數、會員人數、今日登入、使用人數、觀看次數、按讚、訂閱、留言、報名，每日趨勢與各種排行，可點圖表看數字", stats, "總覽 儀表板 統計 會員 人數 登入 觀看 按讚 訂閱 時數 堂數 趨勢 排行 dashboard"),
       item("admin/stats", "統計分析", "統計分析", "stats-chart-outline", "Mux 免費額度用量、觀看與播放品質統計", stats, "觀看 播放 影片 Mux 額度"),
       item("admin/usage", "使用統計", "使用統計", "analytics-outline", "手機／電腦／平板、iOS／Android、時段與首頁卡片點閱，可交叉統計", stats, "點閱 裝置 時段"),
+      item("admin/cloud-usage", "額度與花費", "額度與花費", "wallet-outline", "一頁查全部雲端用量：雲端瀏覽器、雲端伺服器主機、AI 點數、儲存空間、資料庫、寄信、影片流量…各用了多少、免費包含多少、這個月多花多少錢", sup, "額度 用量 花費 費用 帳單 Cloudflare 雲端 瀏覽器 伺服器 主機 容器 AI 點數 R2 D1 Mux Claude 錢", "space"),
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮", "space"),
       item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存", "space"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),

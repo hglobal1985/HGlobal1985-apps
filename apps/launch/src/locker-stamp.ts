@@ -120,7 +120,7 @@ export async function stampLockerItem(env: Env, db: D1Database, id: string): Pro
   const model = (await loadSelection(db)).edm_vision!;
   let r;
   try {
-    r = await askVision(env, db, model, { prompt: STAMP_PROMPT, bytes: img.bytes, type: img.type, maxTokens: 60, inputTokens: 900, outputTokens: 40 });
+    r = await askVision(env, db, model, { prompt: STAMP_PROMPT, bytes: img.bytes, type: img.type, maxTokens: 60 });
   } catch (e) {
     await release();
     throw e;

@@ -130,7 +130,7 @@
 - `docs/rules/hglobal-join.md`：**寰宇點餐系統 hglobal-join**（第一個「輕量網頁版 App」：Worker＋原生網頁、D1、多場活動、不登入也能點餐、中央登入、管理員用 App 內邀請網址新增）
 - `docs/rules/new-app.md`：**新增一款寰宇 App 的範本與檢查清單**（照繳作業系統做；要用哪些共用模組、上線前檢查）
 - `docs/rules/line-locker.md`：**Line儲存櫃**（官方 LINE 帳號收照片／影片／連結／檔案、綁定、瀏覽權限、共同協作者、只用免費的回覆訊息、金鑰放哪）
-- `docs/rules/ai-center.md`：**AI 中心與 AI 模式**（Claude／Cloudflare 一鍵切換、Claude 一律 Sonnet 最新版、額度用光自動切回並每天試一次、呼叫 Claude 一律 `callClaude`）
+- `docs/rules/ai-center.md`：**AI 中心與 AI 模式、AI 每日用量上限**（**所有 Cloudflare AI 只能經過 `core/ai-gate.ts` 的 `runAi`，要花錢一定先看金額並同意**、Claude／Cloudflare 一鍵切換、Claude 一律 Sonnet 最新版、額度用光自動切回並每天試一次、呼叫 Claude 一律 `callClaude`）
 - `docs/rules/media-transcribe.md`：**教材逐字稿批次**（後台「逐字稿批次」頁：全站聲音檔／影片／YouTube 整批轉文字、背景佇列、免費額度與付費上限、Mux 純聲音檔）
 - `docs/rules/chat.md`：**聊天**（底部選單「通知」改「聊天」、獨立資料庫 learn-chat、速度原則、好友與行動條碼、訊息永久保留、分階段進度）
 - `docs/rules/file-manager.md`：**檔案總管**（全站素材照品牌集中、同一份內容只存一份的底層檔案庫、指紋比對與分段續傳、誰看得到五種、品牌訂閱、回收桶、版本、哪裡在用、舊檔盤點；和 Line雲端頻道共用檔案頁與縮放模組）
