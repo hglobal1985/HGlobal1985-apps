@@ -9,8 +9,8 @@ import type { CourseComment } from "../contract.ts";
 import type { Handler } from "../api-core.ts";
 import { audit, fail, iso, notify, readJson, type Ctx } from "../core/base.ts";
 import { text } from "../api-core.ts";
-import { authorInfo, commentNotices, commenter, findMentions, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "../core/comments.ts";
-import { toComment, type CommentRow } from "../core/keywords.ts";
+import { authorInfo, commentNotices, commenter, findMentions, isGuestSub, parseMentions, sharerLinksOf, viewerSub } from "../core/comments.ts";
+import { toComment, type CommentRow } from "../core/comment-list.ts";
 import { FM_OWNER } from "../contract/files.ts";
 import { ITEM_COLS, itemViewAccess, lockerRowOf, type ItemRow } from "../core/locker.ts";
 import { netHash } from "../usage.ts";
@@ -40,9 +40,9 @@ async function listLockerComments(ctx: Ctx, itemId: string, edit?: boolean): Pro
     .bind(itemId, me)
     .all<Row>();
   const subs = results.map((r) => r.member_sub);
-  const [info, sharers] = await Promise.all([authorInfo(ctx, s, subs), sharerNamesOf(ctx.db, subs)]);
+  const [info, sharers] = await Promise.all([authorInfo(ctx, s, subs), sharerLinksOf(ctx.db, subs)]);
   const myAvatar = s?.kind === "central" ? s.avatarUrl : null;
-  return results.map((r) => toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator: canMod, sharer: sharers.get(r.member_sub) }));
+  return results.map((r) => toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator: canMod, sharer: sharers.get(r.member_sub)?.name }));
 }
 
 /** 留言通知上傳者（杜杜龍 2026-12-12「所有的留言都會主動通知上傳者」）：主人＋實際傳檔的人；不通知留言者自己、不通知已經因為回覆／標記收到通知的人。 */

@@ -13,6 +13,8 @@ export * from "./core/series.ts";
 export * from "./core/media.ts";
 export * from "./core/course-fields.ts";
 export * from "./core/keywords.ts";
+export * from "./core/comment-list.ts";
+export * from "./core/material-share.ts";
 export * from "./core/sharers.ts";
 export * from "./core/short-rules.ts";
 export * from "./core/perm.ts";

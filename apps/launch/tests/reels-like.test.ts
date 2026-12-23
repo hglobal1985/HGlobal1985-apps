@@ -18,14 +18,14 @@ test("短影音：訪客按讚只累計人數、不會扣成負的，會員與�
   };
   await db.prepare("INSERT INTO courses (id, title, category, status, zone, view_scope) VALUES ('rc1', '短影音課', '事業', 'published', 'hglobal', 'members')").run();
   await db.prepare("INSERT INTO lessons (id, course_id, title, position, media_type, media_ref) VALUES ('rl1', 'rc1', '第一堂', 1, 'youtube', 'abcdefghijk')").run();
-  type L = { id: string; on: boolean; likes: number };
+  type L = { id: string; on: boolean; likes: number; ids: string[] };
   // 只限會員瀏覽的課，訪客也看得到、可以試看
   const feed = (await call<{ items: { id: string; playable: boolean; youtubeId: string | null }[] }>("GET", "/reels/feed")).data;
   assert.equal(feed.items[0]?.id, "rl1");
   assert.equal(feed.items[0]?.playable, true);
   assert.equal(feed.items[0]?.youtubeId, "abcdefghijk");
   assert.equal((await call("POST", "/reels/like", { body: { id: "rl1" } })).status, 400, "訪客要帶 on");
-  assert.deepEqual((await call<L>("POST", "/reels/like", { body: { id: "rl1", on: true } })).data, { id: "rl1", on: true, likes: 1 });
+  assert.deepEqual((await call<L>("POST", "/reels/like", { body: { id: "rl1", on: true } })).data, { id: "rl1", on: true, likes: 1, ids: ["rl1"] });
   assert.equal((await call<L>("POST", "/reels/like", { body: { id: "rl1", on: true } })).data.likes, 2, "另一位訪客");
   const token = (await call<{ token: string }>("POST", "/auth/demo", { body: { sub: "demo-student" } })).data.token;
   assert.equal((await call<L>("POST", "/reels/like", { token, body: { id: "rl1" } })).data.likes, 3, "會員的讚和訪客的讚加在一起");

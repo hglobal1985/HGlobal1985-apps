@@ -52,7 +52,7 @@ export const NOTICE_TYPES: Record<NoticeType, { label: string; desc: string; gro
   badge: { label: "學習徽章", desc: "獲得學習徽章（每天合併一則，不推播）", group: "achievement", push: false, mail: "off", bridge: "achievement" },
   recipe: { label: "食譜投稿", desc: "食譜投稿的審核結果", group: "other", push: true, mail: "digest", bridge: "other" },
   // 留言板（杜杜龍 2026-12-10）：有人回覆你的留言、或用 @ 標記你（分享者要先和會員綁定才收得到）。
-  comment: { label: "留言回覆與標記", desc: "有人回覆你的留言，或在留言中用 @ 標記你", group: "course", push: true, mail: "digest", bridge: "comment" },
+  comment: { label: "留言回覆與標記", desc: "有人回覆你的留言、在留言中用 @ 標記你，或在你分享的教材留言（同一筆教材 24 小時內併成一則）", group: "course", push: true, mail: "digest", bridge: "comment" },
   // Line儲存櫃檔案留言（杜杜龍 2026-12-12）：有人在你的儲存櫃檔案頁留言（每一則都通知上傳者）。
   locker_comment: { label: "儲存櫃檔案留言", desc: "有人在你的 Line儲存櫃檔案頁留言（每一則都通知儲存櫃主人與傳檔的人）", group: "other", push: true, mail: "digest", bridge: "comment" },
   // 頻道訂閱（杜杜龍 2026-12-17）：你訂閱的會員頻道（＝他的 Line儲存櫃）有新內容；只在站內通知、不寄 Email。

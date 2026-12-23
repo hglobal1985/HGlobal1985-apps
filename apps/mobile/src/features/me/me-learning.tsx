@@ -105,6 +105,22 @@ export function LearningPanel({ l }: { l: MyLearning }) {
   );
 }
 
+/** 說讚格（杜杜龍 2026-12-23）：在短影音或課程頁按過讚的教材，最近按的在最上面；點了進課程頁、捲到那一列。 */
+export function LikesPanel() {
+  const { member } = useSession();
+  const { data, error, loading, reload } = useApi<PersonLesson[]>(member ? "/my/likes" : null);
+  if (error && !data) return <ErrorView message={error} onRetry={reload} />;
+  if (loading && !data) return <LoadingView />;
+  if (!data?.length) return <EmptyState icon="thumbs-up-outline" title="還沒有說讚的教材" body="在短影音或課程頁按下大拇指，教材就會列在這裡，方便以後再找來看。" />;
+  return (
+    <Card style={LIST_CARD}>
+      {data.map((l) => (
+        <PersonLessonRow key={l.id} l={l} />
+      ))}
+    </Card>
+  );
+}
+
 /** 已完成格：整門看完的課程（有才顯示）＋看完的每一堂（最新看完的在最上面，縮圖左下角綠勾勾，和列表同一種列）。 */
 export function FinishedPanel({ l }: { l: MyLearning }) {
   if (l.error && !l.data) return <ErrorView message={l.error} onRetry={l.reload} />;

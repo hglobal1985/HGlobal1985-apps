@@ -109,7 +109,8 @@ export async function siteOverview(db: D1Database, daysRaw: number): Promise<Sit
     all(`SELECT key, total AS n FROM page_views WHERE kind = 'center' ORDER BY total DESC LIMIT 10`),
     all(`SELECT key, total AS n FROM page_views WHERE kind = 'series' ORDER BY total DESC LIMIT 10`),
     all(`SELECT s.center_key AS key, COUNT(*) AS n, c.title AS ct FROM center_subscriptions s LEFT JOIN courses c ON s.center_key = 'course:' || c.id GROUP BY s.center_key ORDER BY n DESC LIMIT 10`),
-    all(`SELECT l.id, l.title, c.id AS cid, c.title AS ct, x.likes AS n FROM (SELECT id, SUM(k) AS likes FROM (SELECT lesson_id AS id, COUNT(*) AS k FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id, n FROM lesson_guest_likes WHERE n > 0) GROUP BY id) x JOIN lessons l ON l.id = x.id JOIN courses c ON c.id = l.course_id ORDER BY x.likes DESC LIMIT 10`),
+    // 同一支影片放在好幾個地方＝同一筆教材，讚數合在一起（杜杜龍 2026-12-23）。
+    all(`SELECT l.id, l.title, c.id AS cid, c.title AS ct, x.likes AS n FROM (SELECT MIN(a.id) AS id, SUM(y.k) AS likes FROM (SELECT lesson_id AS id, COUNT(*) AS k FROM lesson_likes GROUP BY lesson_id UNION ALL SELECT lesson_id, n FROM lesson_guest_likes WHERE n > 0) y JOIN lessons a ON a.id = y.id GROUP BY a.share_key) x JOIN lessons l ON l.id = x.id JOIN courses c ON c.id = l.course_id ORDER BY x.likes DESC LIMIT 10`),
     all(`SELECT a.who, COUNT(*) AS n, p.name FROM daily_active a LEFT JOIN member_profiles p ON p.sub = a.who WHERE a.member = 1 AND a.day >= ? GROUP BY a.who ORDER BY n DESC LIMIT 10`, since),
   ]);
   const hours = Array.from({ length: 24 }, () => 0);

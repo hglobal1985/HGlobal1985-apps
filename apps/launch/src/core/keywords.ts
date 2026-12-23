@@ -1,6 +1,6 @@
 /** 行動大學 API 共用核心：關鍵字、審核群組、課程留言板、路由輔助（杜杜龍 2026-11-27 從 api-core.ts 依功能拆出；api-core.ts 會全部轉出，舊的 import 不用改）。 */
 import { currentRankCode } from "../rank-codes.ts";
-import { UNCATEGORIZED, type CourseComment, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
+import { UNCATEGORIZED, type Duty, type ReviewGroup, type GroupPayInfo, type CourseDetail } from "../contract.ts";
 import { ListError, quotaOf } from "../my-lists.ts";
 import { memberNumberOf, centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
@@ -14,7 +14,6 @@ import { randomId } from "./media.ts";
 import { syncAutoShorts } from "./short-rules.ts";
 import { CAT_SEP, assertCentralRank, checkGuidanceGroup, checkPublicFree, courseFields, dayOrNull, deriveIsPublic, joinCats, noteJobTitle, parseExtraSharers, splitCats, text } from "./course-fields.ts";
 import { nameKey as sharerKey } from "./sharers.ts";
-import { type AuthorInfo, authorInfo, canModerateCourse, isGuestSub, parseMentions, sharerNamesOf, viewerSub } from "./comments.ts";
 
 // ---------- 關鍵字（分類、系列、場地）：超級管理員集中管理 ----------
 export const KEYWORD_COLUMN = { category: "category", series: "series", location: "location" } as const;
@@ -508,68 +507,6 @@ export const isoOrNull = (v: unknown): string | null | undefined => {
   if (Number.isNaN(d.getTime())) fail(400, "invalid_date", "日期格式不正確");
   return d.toISOString();
 };
-
-// ---------- 課程留言板 ----------
-
-export type CommentRow = { id: string; course_id: string; member_sub: string; member_name: string; body: string; status: "visible" | "hidden"; created_at: string; reports?: number; course_title?: string; parent_id?: string | null; edited_at?: string | null; mentions?: string | null; avatar?: string | null; lesson_id?: string | null; lesson_title?: string | null; likes?: number; liked?: number };
-export const toComment = (r: CommentRow, s: { sub: string }, extra?: { info?: AuthorInfo; moderator?: boolean; sharer?: string }): CourseComment => ({
-  id: r.id,
-  courseId: r.course_id,
-  authorName: r.member_name,
-  mine: !!s.sub && r.member_sub === s.sub,
-  ...(isGuestSub(r.member_sub) ? { guest: true } : {}),
-  body: r.body,
-  hidden: r.status === "hidden",
-  createdAt: r.created_at,
-  ...(r.parent_id ? { parentId: r.parent_id } : {}),
-  ...(r.edited_at ? { editedAt: r.edited_at } : {}),
-  ...(r.mentions && r.mentions !== "[]" ? { mentions: parseMentions(r.mentions) } : {}),
-  ...(r.avatar ? { authorAvatar: r.avatar } : {}),
-  ...(r.member_sub && !isGuestSub(r.member_sub) ? { authorSub: r.member_sub } : {}),
-  ...(r.lesson_id && r.lesson_title ? { lessonId: r.lesson_id, lessonTitle: r.lesson_title } : {}),
-  ...(extra?.info?.rank ? { authorRank: extra.info.rank } : {}),
-  ...(extra?.info?.center ? { authorCenter: extra.info.center } : {}),
-  ...(extra?.info?.badge ? { authorBadge: extra.info.badge, authorBadgeArt: extra.info.badgeArt ?? null } : {}),
-  ...(extra?.sharer ? { authorSharer: extra.sharer } : {}),
-  ...(extra ? { canEdit: !!s.sub && r.member_sub === s.sub, canDelete: (!!s.sub && r.member_sub === s.sub) || !!extra.moderator } : {}),
-  ...(r.reports !== undefined ? { reports: r.reports, courseTitle: r.course_title } : {}),
-  ...(r.likes !== undefined ? { likes: r.likes, liked: !!r.liked } : {}), // 按讚數、我按過讚沒（杜杜龍 2026-12-10）
-});
-
-/** 留言板全面開放（杜杜龍 2026-12-10）：會員、訪客都可以看與留言；只檢查課程存在而且不是草稿（草稿只有超級管理員）。 */
-export async function requireCourseForComments(ctx: Ctx, courseId: string): Promise<void> {
-  const c = await ctx.db.prepare("SELECT status FROM courses WHERE id = ?").bind(courseId).first<{ status: string }>();
-  // 未上架的課程不開放留言；下架封存的課程照常可以看與留言。
-  if (!c || (c.status === "draft" && ctx.session?.role !== "admin")) fail(404, "not_found", "找不到這門課程");
-}
-
-export async function listComments(ctx: Ctx, courseId: string): Promise<CourseComment[]> {
-  // 課程檢查與留言查詢同時送出（2026-12-14 健康檢查：少一趟資料庫）；課程不能看時照樣丟錯，查到的留言不會回傳。
-  const gate = requireCourseForComments(ctx, courseId);
-  const s = ctx.session;
-  const me = viewerSub(ctx); // 會員或訪客編號（判斷「我的留言」）
-  // 一般會員看不到被隱藏的留言與自己封鎖的人；管理員看得到全部。
-  // 頭像＝本站記的最新頭像（member_profiles）；獎銜、中心向中央讀（只放記憶體）；刪除權限＝本人、這門課主辦中心的中心卡管理員、超級管理員（杜杜龍 2026-12-10）。
-  const [, { results }, moderator] = await Promise.all([
-    gate,
-    ctx.db
-      .prepare(
-        `SELECT c.id, c.course_id, c.member_sub, c.member_name, c.body, c.status, c.created_at, c.parent_id, c.edited_at, c.mentions, p.avatar AS avatar, c.lesson_id, l.title AS lesson_title,
-         (SELECT COUNT(*) FROM comment_likes k WHERE k.comment_id = c.id) AS likes, EXISTS (SELECT 1 FROM comment_likes k WHERE k.comment_id = c.id AND k.liker_sub = ?3) AS liked FROM course_comments c LEFT JOIN member_profiles p ON p.sub = c.member_sub LEFT JOIN lessons l ON l.id = c.lesson_id WHERE c.course_id = ?1
-         AND (?2 = 'admin' OR (c.status = 'visible' AND NOT EXISTS (SELECT 1 FROM comment_blocks b WHERE b.member_sub = ?3 AND b.blocked_sub = c.member_sub)))
-         ORDER BY c.created_at DESC LIMIT 300`,
-      )
-      .bind(courseId, s?.role ?? "guest", me)
-      .all<CommentRow>(),
-    canModerateCourse(ctx, courseId),
-  ]);
-  const subs = results.map((r) => r.member_sub);
-  const [info, sharers] = await Promise.all([authorInfo(ctx, s, subs), sharerNamesOf(ctx.db, subs)]);
-  // 留言附上的影片（杜杜龍 2026-12-10）：JOIN lessons 取現在的名稱；那一堂被刪掉就不顯示。
-  // 自己的頭像用登入資料（剛換的頭像馬上看得到）。
-  const myAvatar = s?.kind === "central" ? s.avatarUrl : null;
-  return results.map((r) => toComment(r.member_sub === me && myAvatar ? { ...r, avatar: myAvatar } : r, { sub: me }, { info: info.get(r.member_sub), moderator, sharer: sharers.get(r.member_sub) }));
-}
 
 // ---------- router ----------
 

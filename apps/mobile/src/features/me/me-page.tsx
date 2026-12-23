@@ -27,7 +27,7 @@ import { useUiConfig } from "@/state/ui-config";
 import { openChatTab } from "@/features/chat/chat-topbar";
 import { AchievementsPanel } from "./me-achievements";
 import { MeGrid, type MeTile, type MeTileKey } from "./me-grid";
-import { FinishedPanel, LearningPanel, useMyLearning } from "./me-learning";
+import { FinishedPanel, LearningPanel, LikesPanel, useMyLearning } from "./me-learning";
 import { MyListsPanel } from "./me-lists";
 import { StagePanel, type MyPeople } from "./me-misc";
 import { SpacePanel } from "./me-space";
@@ -103,6 +103,8 @@ export function MePage() {
     isWeb && features.myLists && { key: "lists", label: "我的最愛", icon: "list-outline", note: n(lists.data?.quota.used, "份") },
     { key: "learning", label: "學習中", icon: "play-circle-outline", note: n(learning.data ? learning.counts.learning : undefined, "門") },
     features.meFinished && { key: "finished", label: "已完成", icon: "checkmark-circle-outline", note: n(learning.data && learning.idx.ready ? learning.counts.doneLessons : undefined, "堂") },
+    // 說讚（杜杜龍 2026-12-23）：我按過讚的教材。
+    { key: "likes", label: "說讚", icon: "thumbs-up-outline", note: "" },
     { key: "stage", label: "上台", icon: "mic-outline", note: n(people.data ? (people.data.sharer?.lessons.length ?? 0) : undefined, "堂") }, // 個人上台的數量＝上台的教材堂數，和課程頁「我的上台」標題數字一樣（杜杜龍 2026-12-10）
     features.achievements && { key: "badges", label: "成就", icon: "trophy-outline", note: n(ach.data ? earned : undefined, "枚") },
     // Line儲存櫃（杜杜龍 2026-12-11）：用 LINE 傳來的照片、影片、連結、檔案；排在最後一格。
@@ -178,6 +180,7 @@ export function MePage() {
       {cur === "lists" ? <MyListsPanel /> : null}
       {cur === "learning" ? <LearningPanel l={learning} /> : null}
       {cur === "finished" ? <FinishedPanel l={learning} /> : null}
+      {cur === "likes" ? <LikesPanel /> : null}
       {cur === "stage" ? <StagePanel p={people} /> : null}
       {cur === "badges" ? <AchievementsPanel /> : null}
       {cur === "locker" ? <LockerPanel /> : null}

@@ -8,6 +8,7 @@ import { HQ_UNIT, type NoticeType, type CourseDetail, type CourseCan, type Attac
 import { centerKey } from "../central.ts";
 import type { D1Database, D1PreparedStatement, Env } from "../d1.ts";
 import { itemIconType } from "../link-rules.ts";
+import { type LikeStat, courseLikes } from "./material-share.ts";
 import { type Ctx, type Session, flatTitle, audit, brandForBlock, splitBrandIds, eligibilityFor, fail, iso, loadBlocks, loadBrands, logNoticeSend, notify, notifyEach, notifyMerged, ranks, requireMember, requireSuperAdmin, sha256 } from "./base.ts";
 import { COURSE_SELECT, type CourseRow, DIAMOND, MATERIAL_LIKE_SQL, type MemberState, byPresident, isPrivate, keepsAccess, materialLike, memberCourseState, scopeAllows, singleSeriesSet, summarize } from "./courses.ts";
 import { canSeeRoster } from "./orders.ts";
@@ -418,7 +419,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
   const blockNosP = readShareNos(ctx.db, "block", id);
   const ownExtrasP = extraRowsOf(ctx.db, [id]);
   ownExtrasP.catch(() => undefined);
-  const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks, singleSeries] = await Promise.all([
+  const [row, rights, rankMap, state, lessons, done, ownLinks, centerSlugs, seriesSlugs, brands, blocks, singleSeries, likes] = await Promise.all([
     ctx.db.prepare(`${COURSE_SELECT} WHERE c.id = ?`).bind(id).first<CourseRow>(),
     s ? rightsOf(ctx) : Promise.resolve(null),
     ranks(ctx.db),
@@ -434,6 +435,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
     brandsP,
     loadBlocks(ctx.db, brandsP),
     singleSeriesSet(ctx.db),
+    courseLikes(ctx.db, s?.sub ?? "", id).catch(() => new Map<string, LikeStat>()), // 每一筆教材的讚（和短影音同一個數字，杜杜龍 2026-12-23）
   ]);
   // 未登入的訪客：只有「完全公開」且已上架的課程可以看；其他一律要求登入。
   if (!s && (!row || row.status !== "published" || (row.view_scope !== "all" && row.view_scope !== "link_guest"))) return fail(401, "unauthenticated", "請先登入");
@@ -604,6 +606,7 @@ export async function courseDetail(ctx: Ctx, id: string): Promise<CourseDetail> 
       minutes: l.duration_minutes,
       ...(mediaKeyOf.has(l.id) ? { mediaKey: mediaKeyOf.get(l.id) } : {}),
       completed: completed.has(l.id),
+      ...(likes.has(l.id) ? { likes: likes.get(l.id)!.n, ...(likes.get(l.id)!.mine ? { liked: true } : {}) } : {}),
       kind: l.media_type === "audio" ? ("audio" as const) : ("video" as const),
       start: l.start_seconds,
       end: l.end_seconds,
@@ -762,7 +765,8 @@ export async function courseDeleteImpact(db: D1Database, id: string): Promise<Co
     .first<{ registrations: number; pending: number; opened: number; paid: number }>();
   const [students, comments] = await Promise.all([
     db.prepare("SELECT COUNT(DISTINCT member_sub) AS n FROM enrollments WHERE course_id = ?").bind(id).first<{ n: number }>(),
-    db.prepare("SELECT COUNT(*) AS n FROM course_comments WHERE course_id = ?").bind(id).first<{ n: number }>(),
+    // 會跟著消失的留言：同一支影片別門課還有的不算（留言會搬過去，杜杜龍 2026-12-23）。
+    db.prepare("SELECT COUNT(*) AS n FROM course_comments k WHERE k.course_id = ?1 AND NOT EXISTS (SELECT 1 FROM lessons a JOIN lessons z ON z.share_key = a.share_key AND z.course_id <> ?1 WHERE a.id = k.lesson_id)").bind(id).first<{ n: number }>(),
   ]);
   return { title: c.title, registrations: r?.registrations ?? 0, pending: r?.pending ?? 0, opened: r?.opened ?? 0, students: students?.n ?? 0, comments: comments?.n ?? 0, paidTwd: r?.paid ?? 0 };
 }

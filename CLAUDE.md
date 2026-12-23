@@ -120,7 +120,7 @@
 - `docs/rules/member-central.md`：中央會員串接、登入、審核、職務、通知推播（39 條）
 - `docs/rules/me-page.md`：**底部選單「我」頁**（個人資訊卡＋學習中＋我的最愛／報名紀錄＋上台／留言／成就合併成唯一窗口，宮格入口）
 - `docs/rules/notices.md`：**通知頁、待辦、推播與 Email**（2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
-- `docs/rules/comments.md`：**課程留言板**（@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
+- `docs/rules/comments.md`：**課程留言板與教材的讚**（**留言與讚以每一筆教材為單位**、時間點、置頂、@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
 - `docs/rules/my-lists-library.md`：我的最愛（我的書櫃已於 2026-12-15 永久移除）
 - `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入（13 條）
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運、**預覽版與功能開關**

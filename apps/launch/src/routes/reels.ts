@@ -19,10 +19,11 @@ import { audit, fail, readJson, requireMember, type Ctx } from "../core/base.ts"
 import { REEL_EVENT_KINDS, type ReelEventKind } from "../contract.ts";
 import { saveReelTune } from "../core/reels-tune.ts";
 import { reelByCode, reelByNo, reelSharePath } from "../core/reel-codes.ts";
+import { setLike } from "../core/material-share.ts";
 import { ensureReelFrame, waitReelFrame } from "../core/reel-frames.ts";
 import { lessonImageUrl } from "../og.ts";
-import { guestLikeStat, guestStats } from "../core/reel-stats.ts";
-import { countReelViews, reelsTuneTree, loadReelsSettings, reelEdmGrid, reelCaptions, reelLikeCount, reelOne, reelPicks, reelsFeed, requireReel, saveReelsSettings } from "../core/reels.ts";
+import { guestStats } from "../core/reel-stats.ts";
+import { countReelViews, reelsTuneTree, loadReelsSettings, reelEdmGrid, reelCaptions, reelOne, reelPicks, reelsFeed, saveReelsSettings } from "../core/reels.ts";
 
 const EVENT_BATCH_MAX = 100;
 const idOf = (v: unknown): string => (typeof v === "string" && /^[\w-]{1,60}$/.test(v) ? v : "");
@@ -122,29 +123,8 @@ export const reelsRoutes: [string, RegExp, Handler][] = [
     /^\/reels\/like$/,
     async (ctx) => {
       const b = await readJson<{ id?: unknown; on?: unknown }>(ctx.req);
-      const id = idOf(b.id);
-      await requireReel(ctx, id);
-      const s = ctx.session;
-      if (!s) {
-        // 訪客也可以按讚（杜杜龍 2026-12-22，同 Line儲存櫃的訪客讚）：只累計人數，不記是誰、不記裝置；
-        // 「我按過了」記在訪客自己的瀏覽器，畫面帶 on（true＝按讚、false＝收回）。一次只加或減 1，數字不低於 0。
-        if (typeof b.on !== "boolean") fail(400, "bad_request", "缺少 on");
-        await ctx.db
-          .prepare(b.on ? "INSERT INTO lesson_guest_likes (lesson_id, n) VALUES (?1, 1) ON CONFLICT(lesson_id) DO UPDATE SET n = n + 1" : "UPDATE lesson_guest_likes SET n = MAX(0, n - 1) WHERE lesson_id = ?1")
-          .bind(id)
-          .run();
-        await guestLikeStat(ctx.db, id, b.on === true).run();
-        return { id, on: b.on, likes: await reelLikeCount(ctx.db, id) };
-      }
-      const had = !!(await ctx.db.prepare("SELECT 1 AS ok FROM lesson_likes WHERE lesson_id = ? AND member_sub = ?").bind(id, s.sub).first());
-      const want = typeof b.on === "boolean" ? b.on : !had;
-      if (want !== had) {
-        await ctx.db.batch([
-          want ? ctx.db.prepare("INSERT OR IGNORE INTO lesson_likes (lesson_id, member_sub) VALUES (?, ?)").bind(id, s.sub) : ctx.db.prepare("DELETE FROM lesson_likes WHERE lesson_id = ? AND member_sub = ?").bind(id, s.sub),
-          ctx.db.prepare("INSERT INTO reel_events (sub, lesson_id, kind) VALUES (?, ?, ?)").bind(s.sub, id, want ? "like" : "unlike"),
-        ]);
-      }
-      return { id, on: want, likes: await reelLikeCount(ctx.db, id) };
+      // 和課程頁的讚是同一個（杜杜龍 2026-12-23）；訪客也可以按（杜杜龍 2026-12-22）：只累計人數，不記是誰。
+      return setLike(ctx, idOf(b.id), typeof b.on === "boolean" ? b.on : null, true);
     },
   ],
   [

@@ -1,12 +1,13 @@
 /**
  * 課程留言板升級（杜杜龍 2026-12-10）：回覆、編輯、刪除權限、@ 標記分享者與通知、留言者頭像＋獎銜＋中心。
- * 列出留言、新增留言的路由在 routes/courses.ts；這裡放共用的判斷，keywords.ts 的 listComments 也用這裡的補資料。
+ * 新增、編輯、刪除、置頂的路由在 routes/comments.ts；列出留言在 core/comment-list.ts；這裡放共用的判斷與通知。
  */
 import { lookupCenterLabels, lookupSharerRank, prefetchMemberFields, restyleRank, viewerBadgeLookup } from "../central.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
-import { type Ctx, type Session, fail, notify } from "./base.ts";
+import { type Ctx, type Session, fail, notify, notifyMerged } from "./base.ts";
 import type { RankBadgeArt } from "../contract.ts";
 import { rightsOf } from "./course-admin.ts";
+import { parseExtraSharers } from "./course-fields.ts";
 import { nameKey, sharerIndex } from "./sharers.ts";
 
 /**
@@ -51,33 +52,39 @@ export async function findMentions(db: D1Database, body: string): Promise<string
   return out;
 }
 
+/** 留言通知要用到的「這筆教材是誰分享的」（杜杜龍 2026-12-23）：names＝分享者名字的比對鍵；key＝同一筆教材的代號（通知合併用）。 */
+export type CommentedMaterial = { key: string; title: string; names: string[] };
 /**
- * 留言通知：被 @ 標記、已綁定會員的分享者，以及被回覆的那則留言的作者（同一個人只通知一次，不通知自己）。
+ * 留言通知：被 @ 標記、已綁定會員的分享者，被回覆的那則留言的作者，以及這筆教材的分享者（同一個人只通知一次，不通知自己）。
  * 只通知「新增」的標記（編輯時舊的已通知過）。連結＝完整留言板並強調這一則。
+ * 分享者的通知盡量不打擾：同一筆教材 24 小時內併成同一則、只推播一次；只有主留言才通知（回覆由被回覆的人收）。
  */
-export async function commentNotices(db: D1Database, s: { sub: string; name: string; guest?: boolean }, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null; /** 別的留言板（Line儲存櫃檔案頁）：通知連結與標題。 */ link?: string; title?: string; /** 已通知的人（呼叫端拿來避免重複通知）。 */ done?: Set<string> }): Promise<D1PreparedStatement[]> {
+export async function commentNotices(db: D1Database, s: { sub: string; name: string; guest?: boolean }, o: { courseId: string; commentId: string; body: string; mentions: string[]; before?: string[]; replyTo?: string | null; /** 別的留言板（Line儲存櫃檔案頁）：通知連結與標題。 */ link?: string; title?: string; /** 已通知的人（呼叫端拿來避免重複通知）。 */ done?: Set<string>; material?: CommentedMaterial | null }): Promise<D1PreparedStatement[]> {
   const fresh = o.mentions.filter((n) => !(o.before ?? []).includes(n));
-  const course = o.title === undefined ? await db.prepare("SELECT title FROM courses WHERE id = ?").bind(o.courseId).first<{ title: string }>() : { title: o.title };
+  const at = new Set(fresh.map(nameKey));
+  const shared = new Set(o.replyTo ? [] : (o.material?.names ?? []));
+  const [course, links] = await Promise.all([
+    o.title === undefined ? db.prepare("SELECT title FROM courses WHERE id = ?").bind(o.courseId).first<{ title: string }>() : { title: o.title },
+    at.size || shared.size
+      ? db.prepare("SELECT name_key, member_sub FROM sharer_links WHERE name_key IN (SELECT value FROM json_each(?))").bind(JSON.stringify([...at, ...shared])).all<{ name_key: string; member_sub: string }>().then((r) => r.results)
+      : [],
+  ]);
   const link = o.link ?? `/comments/${o.courseId}?focus=${o.commentId}`;
-  const snippet = `${course?.title ?? "課程"}：${o.body.replace(/\s+/g, " ").slice(0, 80)}`;
+  const text = o.body.replace(/\s+/g, " ").slice(0, 80);
+  const snippet = `${course?.title ?? "課程"}：${text}`;
   const who = s.guest ? `${s.name}（訪客）` : s.name;
   const done = o.done ?? new Set<string>();
   done.add(s.sub);
   const out: D1PreparedStatement[] = [];
-  if (fresh.length) {
-    const want = new Set(fresh.map(nameKey));
-    const links = (await db.prepare("SELECT name_key, member_sub FROM sharer_links").all<{ name_key: string; member_sub: string }>()).results.filter((r) => want.has(r.name_key));
-    for (const r of links) {
-      if (done.has(r.member_sub)) continue;
-      done.add(r.member_sub);
-      out.push(notify(db, { sub: r.member_sub }, "comment", `${who} 在留言中提到你`, snippet, link));
-    }
-  }
+  const once = (sub: string, send: () => D1PreparedStatement[]) => {
+    if (done.has(sub)) return;
+    done.add(sub);
+    out.push(...send());
+  };
+  for (const r of links) if (at.has(r.name_key)) once(r.member_sub, () => [notify(db, { sub: r.member_sub }, "comment", `${who} 在留言中提到你`, snippet, link)]);
   // 被回覆的是訪客：訪客沒有通知頁，不通知。
-  if (o.replyTo && !done.has(o.replyTo) && !isGuestSub(o.replyTo)) {
-    done.add(o.replyTo);
-    out.push(notify(db, { sub: o.replyTo }, "comment", `${who} 回覆了你的留言`, snippet, link));
-  }
+  if (o.replyTo && !isGuestSub(o.replyTo)) once(o.replyTo, () => [notify(db, { sub: o.replyTo! }, "comment", `${who} 回覆了你的留言`, snippet, link)]);
+  for (const r of links) if (shared.has(r.name_key)) once(r.member_sub, () => notifyMerged(db, r.member_sub, "comment", `cmt:${o.material!.key}`, 24 * 60, `${who} 在你分享的教材留言`, `「${o.material!.title}」：${text}`, link));
   return out;
 }
 
@@ -88,6 +95,22 @@ export async function canModerateCourse(ctx: Ctx, courseId: string): Promise<boo
   if (!(r.staff || r.editor?.editOthers)) return false;
   const c = await ctx.db.prepare("SELECT host_center_key FROM courses WHERE id = ?").bind(courseId).first<{ host_center_key: string | null }>();
   return !!c?.host_center_key && r.centerKeys.has(c.host_center_key);
+}
+
+/**
+ * 可不可以管理某一則留言（刪除、置頂）：留言所屬的課程，或這筆教材（含同一支影片放在別處的那一筆）所在的任何一門課，主辦中心的管理員都可以；超級管理員全部可以。
+ */
+export async function canModerateComment(ctx: Ctx, c: { course_id: string; lesson_id: string | null }): Promise<boolean> {
+  const r = await rightsOf(ctx);
+  if (r.admin) return true;
+  if (!(r.staff || r.editor?.editOthers) || !r.centerKeys.size) return false;
+  return !!(await ctx.db
+    .prepare(
+      `SELECT 1 AS ok FROM courses WHERE host_center_key IN (SELECT value FROM json_each(?1))
+       AND (id = ?2 OR id IN (SELECT z.course_id FROM lessons a JOIN lessons z ON z.share_key = a.share_key WHERE a.id = ?3)) LIMIT 1`,
+    )
+    .bind(JSON.stringify([...r.centerKeys]), c.course_id, c.lesson_id)
+    .first());
 }
 
 /**
@@ -114,14 +137,35 @@ export async function authorInfo(ctx: Ctx, s: Session | null, subs: string[]): P
   return out;
 }
 
-/** 留言者是不是分享者（杜杜龍 2026-12-10：分享者的名字點了冒出「認識他」）：sharer_links 綁定的分享者名字（會員編號 → 分享者名字）。 */
-export async function sharerNamesOf(db: D1Database, subs: string[]): Promise<Map<string, string>> {
+/**
+ * 會員綁定的分享者名字（sharer_links；會員編號 → 名字＋所有綁定名字的比對鍵）。
+ * 名字給「認識他」用（杜杜龍 2026-12-10）；比對鍵用來判斷「這位是不是這筆教材的分享者」（分享者標籤、置頂權限，杜杜龍 2026-12-23）。
+ */
+export async function sharerLinksOf(db: D1Database, subs: string[]): Promise<Map<string, { name: string; keys: Set<string> }>> {
   const list = [...new Set(subs)].filter((x) => x && !isGuestSub(x));
   if (!list.length) return new Map();
-  const { results } = await db.prepare(`SELECT member_sub, sharer_name FROM sharer_links WHERE member_sub IN (${list.map(() => "?").join(",")}) ORDER BY created_at`).bind(...list).all<{ member_sub: string; sharer_name: string }>();
-  const out = new Map<string, string>();
-  for (const r of results) if (!out.has(r.member_sub) && r.sharer_name.trim()) out.set(r.member_sub, r.sharer_name.trim());
+  const { results } = await db.prepare("SELECT member_sub, sharer_name, name_key FROM sharer_links WHERE member_sub IN (SELECT value FROM json_each(?)) ORDER BY created_at").bind(JSON.stringify(list)).all<{ member_sub: string; sharer_name: string; name_key: string }>();
+  const out = new Map<string, { name: string; keys: Set<string> }>();
+  for (const r of results) {
+    if (!r.sharer_name.trim()) continue;
+    const one = out.get(r.member_sub);
+    if (one) one.keys.add(r.name_key);
+    else out.set(r.member_sub, { name: r.sharer_name.trim(), keys: new Set([r.name_key]) });
+  }
   return out;
+}
+
+/** 一筆教材的分享者名字（第一位＋其他分享者）的比對鍵。 */
+export const sharerKeys = (sharer: string | null | undefined, extra: string | null | undefined): string[] => [sharer ?? "", ...parseExtraSharers(extra ?? "[]").map((x) => x.name)].map((n) => nameKey(n)).filter(Boolean);
+
+/** 這位會員是不是這筆教材的分享者（同一支影片放在好幾個地方，任何一處寫他是分享者都算）。 */
+export async function isMaterialSharer(db: D1Database, sub: string, lessonId: string): Promise<boolean> {
+  const [links, { results }] = await Promise.all([
+    sharerLinksOf(db, [sub]),
+    db.prepare("SELECT z.sharer, z.extra_sharers FROM lessons a JOIN lessons z ON z.share_key = a.share_key WHERE a.id = ?").bind(lessonId).all<{ sharer: string | null; extra_sharers: string | null }>(),
+  ]);
+  const keys = links.get(sub)?.keys;
+  return !!keys && results.some((r) => sharerKeys(r.sharer, r.extra_sharers).some((k) => keys.has(k)));
 }
 
 /** 解析存在資料庫的 mentions 欄位。 */

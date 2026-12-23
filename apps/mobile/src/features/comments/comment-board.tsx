@@ -21,9 +21,11 @@ import { BottomSheet } from "@/ui/bottom-sheet";
 import { flashText } from "@/ui/flash-notice";
 import { StaticRankBadge, capOverlayBadgeWidth } from "@/features/rank-badge";
 import { AskChip, useAskChip } from "@/ui/ask-chip";
+import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { useRegisterJump } from "@/lib/fab-registry";
 import { NO_AUTOFILL } from "@/lib/no-autofill";
+import { scrollToVisible } from "@/lib/scroll-visible";
 import { IgBoard } from "./comment-board-ig";
 
 /**
@@ -37,6 +39,8 @@ import { IgBoard } from "./comment-board-ig";
  * 課程頁只列最新 5 串，其餘按「看全部留言」到完整留言頁（full）；通知連結 /comments/課程?focus=留言 會把那一則標亮並捲到畫面中間。
  * 附上影片（杜杜龍 2026-12-10）：留言當下這門課有影片正在播放（或播到一半暫停），送出時自動一起存那一堂（輸入框下方不顯示「附上影片」字樣，杜杜龍 2026-12-10）；
  * 留言的「X 分鐘前」上面用同樣大小的小字顯示那一堂，點名稱旁邊冒出「看影片」小膠囊（共用模組 ui/ask-chip.tsx，和「認識他」同一個），按了才跳到那一堂並用金框高光（share-mark.tsx）。
+ * 以教材為單位（杜杜龍 2026-12-23，docs/rules/comments.md）：lessonId 有給（短影音）＝只看、只留那一筆教材的留言；沒給（課程頁）＝這門課所有教材的留言，每一則標出是哪一筆，
+ * 沒在看任何教材時留的標「整門課程」；留言會記住開始打字時播到第幾秒，點了從那一秒播。可以依「最新／最多讚」排序、可以置頂（這筆教材的分享者與管理員）、分享者本人的留言標「分享者」。
  * 留言者是分享者（sharer_links 綁定，杜杜龍 2026-12-10）：點名字冒出「認識他」小膠囊，按了到那位分享者的個人頁；名字旁小字＝獎銜・中心。
  * 訪客（杜杜龍 2026-12-10「全站頁面的留言板全開放，訪客也可以留言，不需審查」）：沒登入也看得到、可以留言與回覆，稱呼選填（記在這台裝置，不填＝「訪客」），
  * 名字後面標「（訪客）」；自己的留言可以編輯、刪除（靠 api/client.ts 的訪客編號認人）；檢舉、封鎖要登入，所以訪客不顯示「⋯」。
@@ -48,10 +52,14 @@ type Props = {
   focusId?: string;
   /** 留言總數（課程頁封面的留言數標籤用）。 */
   onCount?: (n: number) => void;
-  /** 課程頁目前播放（或暫停）的那一堂；不給就看全站播放器是不是正在播這門課。 */
-  playing?: { id: string; title: string } | null;
+  /** 只看這一筆教材的留言（短影音的留言面板）。 */
+  lessonId?: string;
+  /** 課程頁目前播放（或暫停）的那一堂；不給就看全站播放器是不是正在播這門課。at＝現在播到影片的第幾秒（影片原始秒數）；不給就問全站播放器。 */
+  playing?: { id: string; title: string; at?: () => number | null } | null;
   /** 課程頁：同一頁跳到那一堂（展開區塊、捲過去、金框高光）。不給（完整留言頁）＝打開課程頁並標記那一堂。 */
-  onJump?: (lessonId: string) => void;
+  onJump?: (lessonId: string, sec?: number) => void;
+  /** 只處理「從留言的時間點開始播」，其他照沒給 onJump 的做法（至尊模式課程頁）。 */
+  onTime?: (lessonId: string, sec: number) => void;
   /**
    * 別的留言板（杜杜龍 2026-12-12：Line儲存櫃檔案頁）：list＝列出／新增留言的網址，base＝單則留言（編輯、刪除、按讚）的網址前綴，
    * note＝輸入框下面的小字（「你的留言會通知上傳者 ○○○」）。給了就一次列出全部、不附上影片、沒有檢舉／封鎖（主人自己就能刪）。
@@ -78,10 +86,7 @@ export const COMMENTS_ANCHOR = "course-comments";
 const COMMENT_AVATAR = 40;
 
 export function scrollToComments(): void {
-  if (Platform.OS !== "web" || typeof document === "undefined") return;
-  // 網頁版上一頁還留在畫面底下（被藏起來）時也有同名錨點：挑目前看得到的那一個。
-  const all = Array.from(document.querySelectorAll<HTMLElement>(`[id="${COMMENTS_ANCHOR}"]`));
-  (all.find((el) => el.getClientRects().length) ?? all[0])?.scrollIntoView({ behavior: "smooth", block: "start" });
+  scrollToVisible(COMMENTS_ANCHOR);
 }
 
 export function CommentBoard(props: Props) {
@@ -94,8 +99,10 @@ const INPUT_MIN = 44;
 
 type Thread = { top: CourseComment; replies: CourseComment[] };
 
-function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, onJump, board, readOnly, variant, target, onAtTop }: Props) {
-  const listPath = board?.list ?? `/courses/${courseId}/comments`;
+function CommentBoardInner({ courseId, lessonId, full = false, focusId, onCount, playing, onJump, onTime, board, readOnly, variant, target, onAtTop }: Props) {
+  const listPath = board?.list ?? `/courses/${courseId}/comments${lessonId ? `?lesson=${encodeURIComponent(lessonId)}` : ""}`;
+  // 編輯、置頂之後伺服器回傳「畫面正在看的這一份」清單。
+  const scope = board ? "" : `?course=${encodeURIComponent(courseId)}${lessonId ? `&lesson=${encodeURIComponent(lessonId)}` : ""}`;
   const base = board?.base ?? "/comments";
   // 右下角浮動鈕組多一顆「留言」（杜杜龍 2026-12-10）：在回到頁首／往下鈕正上方、樣式一樣，按了跳到這個留言板。完整留言頁不需要。
   useRegisterJump(full || readOnly || variant ? null : { key: `comments-${courseId}`, label: "跳到留言板", icon: "chatbubble-ellipses-outline", onPress: scrollToComments, anchorId: COMMENTS_ANCHOR });
@@ -108,6 +115,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   const list = fresh ?? data;
   const [text, setText] = useState("");
   const [reply, setReply] = useState<{ to: CourseComment; text: string } | null>(null);
+  const [sort, setSort] = useState<Sort>("new");
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState<CourseComment | null>(null);
   const [edit, setEdit] = useState<{ cm: CourseComment; text: string } | null>(null);
@@ -116,7 +124,23 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   const attach = board ? null : playing !== undefined ? playing : track && track.courseId === courseId ? { id: track.lessonId, title: track.title } : null;
   // 訪客的稱呼：選填，記在這台裝置，下次不用再打。
   const [guestName, setGuestName] = useGuestName(!member);
-  const jump = (lessonId: string) => (onJump ? onJump(lessonId) : router.push({ pathname: "/course/[id]", params: { id: courseId, mark: lessonId } }));
+  // 留言的時間點＝「開始打字」的那一刻（打字時影片還在播，送出時已經過了一段）；清空重打重新算。
+  const stamp = useRef<{ id: string; at: number | null } | null>(null);
+  const nowAt = (): number | null => {
+    if (!attach) return null;
+    if (playing?.at) return playing.at();
+    const sn = engine.getSnapshot();
+    return sn.track?.lessonId === attach.id && !sn.segmentEnded ? sn.position : null;
+  };
+  useEffect(() => {
+    stamp.current = text && attach ? { id: attach.id, at: nowAt() } : null;
+  }, [!text]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 有時間點＝從那一秒開始播；沒有＝帶到清單上那一列（金框）。
+  const jump = (id: string, sec?: number) => {
+    if (sec != null && onTime) return onTime(id, sec);
+    if (onJump) return onJump(id, sec);
+    router.push({ pathname: "/course/[id]", params: { id: courseId, ...(sec != null ? { lesson: id, at: String(sec) } : { mark: id }) } });
+  };
 
   const threads = useMemo<Thread[]>(() => {
     const all = list ?? [];
@@ -126,9 +150,10 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     for (const arr of kids.values()) arr.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return all
       .filter((x) => !x.parentId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      // 置頂的永遠在最前面；其餘照選的順序（讚一樣多＝新的在前）。
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (sort === "top" ? (b.likes ?? 0) - (a.likes ?? 0) : 0) || b.createdAt.localeCompare(a.createdAt))
       .map((top) => ({ top, replies: kids.get(top.id) ?? [] }));
-  }, [list]);
+  }, [list, sort]);
   const count = threads.reduce((n, t) => n + 1 + t.replies.length, 0);
   useEffect(() => {
     if (list) onCount?.(count);
@@ -146,7 +171,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     if (!body.trim()) return false;
     setBusy(true);
     try {
-      setFresh(await api<CourseComment[]>("POST", listPath, { body, ...(parentId ? { parentId } : {}), ...(attach ? { lessonId: attach.id } : {}), ...(member ? {} : { guestName }) }));
+      setFresh(await api<CourseComment[]>("POST", listPath, { body, ...(parentId ? { parentId } : {}), ...(attach && !parentId ? { lessonId: attach.id, at: stamp.current?.id === attach.id ? stamp.current.at : nowAt() } : {}), ...(member ? {} : { guestName }) }));
       return true;
     } catch (e) {
       flashText((e as Error).message);
@@ -205,7 +230,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
     if (!edit || !edit.text.trim()) return;
     setBusy(true);
     try {
-      setFresh(await api<CourseComment[]>("PATCH", `${base}/${edit.cm.id}`, { body: edit.text }));
+      setFresh(await api<CourseComment[]>("PATCH", `${base}/${edit.cm.id}${scope}`, { body: edit.text }));
       setEdit(null);
       flashText("已更新留言");
     } catch (e) {
@@ -214,13 +239,14 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       setBusy(false);
     }
   };
+  const pin = (cm: CourseComment) => act(async () => setFresh(await api<CourseComment[]>("POST", `/comments/${cm.id}/pin${scope}`, { on: !cm.pinned })), cm.pinned ? "已取消置頂" : "已置頂");
   /** 「⋯」選單裡的動作：先收起選單再做（確認面板不要疊在選單上）。 */
   const fromMore = (fn: () => void) => {
     setMore(null);
     afterSheetClose(fn);
   };
 
-  const goFull = () => router.push({ pathname: "/comments/[courseId]", params: { courseId } });
+  const goFull = () => router.push({ pathname: "/comments/[courseId]", params: { courseId, ...(lessonId ? { lesson: lessonId } : {}) } });
   const shown = full || board ? threads : threads.slice(0, PREVIEW);
   const row = (cm: CourseComment, isReply: boolean) => (
     <CommentRow
@@ -231,7 +257,8 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       onReply={readOnly ? undefined : () => void startReply(cm)}
       onEdit={!readOnly && cm.canEdit ? () => setEdit({ cm, text: cm.body }) : undefined}
       onDelete={!readOnly && cm.canDelete ? () => void remove(cm) : undefined} // 本人與管理員共用同一個「刪除」鈕（杜杜龍 2026-12-10 取消管理員專屬鈕）
-      onMore={!readOnly && member && !cm.mine && !board ? () => setMore(cm) : undefined}
+      onMore={!readOnly && member && !board && (!cm.mine || cm.canPin) ? () => setMore(cm) : undefined}
+      source={board ? "none" : lessonId ? "time" : "full"}
       likeBase={base}
       onJump={jump}
     />
@@ -242,6 +269,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
       {more ? (
         <BottomSheet onClose={() => setMore(null)}>
           <AppText variant="headline">{`${more.authorName} 的留言`}</AppText>
+          {more.canPin ? <PinRow cm={more} color={c.text} onPress={() => fromMore(() => void pin(more))} /> : null}
           {!more.mine ? (
             <>
               <SheetRow
@@ -299,6 +327,10 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
           onEdit={(cm) => setEdit({ cm, text: cm.body })}
           onDelete={(cm) => void remove(cm)}
           onMore={member && !board ? (cm) => setMore(cm) : undefined}
+          onPin={(cm) => void pin(cm)}
+          sort={sort}
+          setSort={setSort}
+          oneLesson={!!lessonId}
           onJump={jump}
         />
         {sheets}
@@ -307,7 +339,7 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
 
   return (
     <View nativeID={full || readOnly ? undefined : COMMENTS_ANCHOR}>
-      <Section title={`留言板${list ? `（${count}）` : ""}`}>
+      <Section title={`留言板${list ? `（${count}）` : ""}`} action={threads.length > 1 ? <SortTabs sort={sort} setSort={setSort} color={c.accentText} muted={c.textMuted} /> : undefined}>
         {member || readOnly ? null : (
           <TextInput {...NO_AUTOFILL}
             value={guestName}
@@ -364,6 +396,41 @@ function CommentBoardInner({ courseId, full = false, focusId, onCount, playing, 
   );
 }
 
+/** 排序：最新／最多讚（杜杜龍 2026-12-23）；兩串以上留言才出現。一般留言板與短影音面板共用。 */
+export type Sort = "new" | "top";
+export function SortTabs({ sort, setSort, color, muted }: { sort: Sort; setSort: (s: Sort) => void; color: string; muted: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+      {([["new", "最新"], ["top", "最多讚"]] as const).map(([k, label]) => (
+        <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: sort === k }} accessibilityLabel={`留言排序：${label}`} hitSlop={{ top: 12, bottom: 12, left: 7, right: 7 }} onPress={() => setSort(k)}>
+          <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: sort === k ? "800" : "500", color: sort === k ? color : muted }}>{label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** 選單裡的「置頂／取消置頂」（這筆教材的分享者、主辦中心管理員、超級管理員）。 */
+export function PinRow({ cm, color, onPress }: { cm: CourseComment; color?: string; onPress: () => void }) {
+  return (
+    <SheetRow
+      chevron={false}
+      leading={<Ionicons name={cm.pinned ? "pin" : "pin-outline"} size={22} color={color} />}
+      title={cm.pinned ? "取消置頂" : "置頂這則留言"}
+      subtitle={cm.pinned ? undefined : cm.whole ? "排在最前面；整門課程的留言最多置頂一則" : "排在最前面；同一筆教材最多置頂一則"}
+      onPress={onPress}
+    />
+  );
+}
+
+/** 播到第幾秒 → 12:35、1:02:03。 */
+export function atText(sec: number): string {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const ss = String(sec % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
 /** 留言者頭像＋獎銜獎章重疊（全站留言同一個；獎章在照片右上角、突出約 20%）。 */
 export function CommentAvatar({ cm, small, size = COMMENT_AVATAR }: { cm: CourseComment; small?: boolean; size?: number }) {
   const b = small ? 22 : 26;
@@ -380,7 +447,7 @@ export function CommentAvatar({ cm, small, size = COMMENT_AVATAR }: { cm: Course
 }
 
 /** 一則留言（主留言或回覆）。 */
-function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump, likeBase }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string) => void; likeBase: string }) {
+function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJump, likeBase, source }: { cm: CourseComment; isReply: boolean; focus: boolean; onReply?: () => void; onEdit?: () => void; onDelete?: () => void; onMore?: () => void; onJump: (lessonId: string, sec?: number) => void; likeBase: string; /** 上面那行小字：full＝哪一筆教材＋時間點、time＝只有時間點（畫面上全是同一筆）、none＝不顯示。 */ source: "full" | "time" | "none" }) {
   const { c } = useTheme();
   const [open, setOpen] = useState(false);
   const know = useAskChip();
@@ -417,7 +484,7 @@ function CommentRow({ cm, isReply, focus, onReply, onEdit, onDelete, onMore, onJ
         {cm.hidden ? <Pill label="已隱藏" tone="danger" /> : null}
       </View>
       <View style={styles.rightCol}>
-        {cm.lessonId && cm.lessonTitle ? <LessonLink id={cm.lessonId} title={cm.lessonTitle} onJump={onJump} /> : null}
+        <SourceLine cm={cm} isReply={isReply} source={source} onJump={onJump} />
         <Pressable disabled={!long} onPress={() => setOpen((v) => !v)} accessibilityLabel={long ? (open ? "收起留言" : "展開完整留言") : undefined}>
           <Body cm={cm} lines={long && !open ? 4 : undefined} />
           {long && !open ? (
@@ -458,32 +525,71 @@ function FitLine({ text, width, bold, muted }: { text: string; width: number; bo
         {text}
       </AppText>
       {/* 量原本字級要多寬（看不到、不佔位置）。 */}
-      <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <AppText variant="callout" numberOfLines={1} style={look} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
-          {text}
-        </AppText>
+      <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={styles.measure}>
+          <AppText variant="callout" numberOfLines={1} style={look} onLayout={(e) => setNeed(e.nativeEvent.layout.width)}>
+            {text}
+          </AppText>
+        </View>
       </View>
     </View>
   );
 }
 
 /**
- * 留言附上的影片（杜杜龍 2026-12-10）：在「X 分鐘前」上面，和時間一樣大小的小字「▶ 那一堂的名稱」；點名稱旁邊冒出「看影片」小膠囊（和「認識他」同一個共用模組 ui/ask-chip.tsx），
- * 按了才跳過去；約 3 秒沒點自動收起。
+ * 內容上面那行小字（杜杜龍 2026-12-23）：「置頂」「分享者」小標籤＋這則留言是哪一筆教材的（同一則主留言底下的回覆都是同一筆，不重複寫）。
+ * 沒在看任何教材時留的＝「整門課程」；教材已經刪掉＝「教材已移除」。
  */
-function LessonLink({ id, title, onJump }: { id: string; title: string; onJump: (lessonId: string) => void }) {
+function SourceLine({ cm, isReply, source, onJump }: { cm: CourseComment; isReply: boolean; source: "full" | "time" | "none"; onJump: (lessonId: string, sec?: number) => void }) {
+  const { c } = useTheme();
+  const tag = (label: string, icon: keyof typeof Ionicons.glyphMap | null, solid: boolean) => (
+    <View style={[styles.tag, { backgroundColor: solid ? c.accent : c.accentSoft }]}>
+      {icon ? <Ionicons name={icon} size={11} color={solid ? c.textOnAccent : c.accentText} /> : null}
+      <Text style={{ fontSize: 11, lineHeight: 15, fontWeight: "700", color: solid ? c.textOnAccent : c.accentText }}>{label}</Text>
+    </View>
+  );
+  const link = source !== "none" && !isReply && cm.lessonId && cm.lessonTitle && (source === "full" || cm.atSec != null);
+  const plain = source === "full" && !isReply && !cm.lessonId ? (cm.whole ? "整門課程" : "教材已移除") : "";
+  if (!cm.pinned && !cm.bySharer && !link && !plain) return null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+      {cm.pinned ? tag("置頂", "pin", true) : null}
+      {cm.bySharer ? tag("分享者", null, false) : null}
+      {link ? <LessonLink id={cm.lessonId!} title={source === "time" ? "" : cm.lessonTitle!} sec={cm.atSec} onJump={onJump} /> : null}
+      {plain ? (
+        <AppText variant="callout" tone="muted" numberOfLines={1} style={[styles.line, { flexShrink: 1 }]}>
+          {plain}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 留言附上的影片（杜杜龍 2026-12-10）：和時間一樣大小的小字「▶ 那一堂的名稱 12:35」；點名稱旁邊冒出「看影片」小膠囊（和「認識他」同一個共用模組 ui/ask-chip.tsx），
+ * 按了才跳過去（有時間點就從那一秒播，杜杜龍 2026-12-23）；約 3 秒沒點自動收起。title 空白＝只顯示時間點。
+ */
+function LessonLink({ id, title, sec, onJump }: { id: string; title: string; sec?: number; onJump: (lessonId: string, sec?: number) => void }) {
   const { c } = useTheme();
   const ask = useAskChip();
+  const time = sec != null ? atText(sec) : "";
   return (
-    <View style={styles.lessonLine}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`留言提到的影片：${title}，點一下顯示「看影片」`} hitSlop={{ top: 8, bottom: 8 }} onPress={ask.toggle} style={styles.lessonName}>
+    <View style={[styles.lessonLine, { flexShrink: 1, minWidth: 0 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`留言提到的影片：${[title, time].filter(Boolean).join(" ")}，點一下顯示「看影片」`} hitSlop={{ top: 8, bottom: 8 }} onPress={ask.toggle} style={styles.lessonName}>
         <Ionicons name="play-circle" size={13} color={c.accentText} />
-        <AppText variant="callout" numberOfLines={1} style={[styles.line, { flexShrink: 1, color: c.accentText }]}>
-          {title}
-        </AppText>
+        {title ? (
+          <AppText variant="callout" numberOfLines={1} style={[styles.line, { flexShrink: 1, color: c.accentText }]}>
+            {title}
+          </AppText>
+        ) : null}
+        {time ? (
+          <AppText variant="callout" numberOfLines={1} style={[styles.line, { flexShrink: 0, color: c.accentText, fontWeight: "700" }]}>
+            {time}
+          </AppText>
+        ) : null}
       </Pressable>
       {ask.open ? (
-        <AskChip icon="eye-outline" label="看影片" a11y={`看影片「${title}」`} onPress={() => { ask.close(); onJump(id); }} />
+        <AskChip icon="eye-outline" label="看影片" a11y={`看影片${title ? `「${title}」` : ""}${time ? `，從 ${time} 開始` : ""}`} onPress={() => { ask.close(); onJump(id, sec); }} />
       ) : null}
     </View>
   );
@@ -775,7 +881,10 @@ const styles = StyleSheet.create({
   // 右欄：讚、回覆那一列固定靠下（杜杜龍 2026-12-10），左欄比較高時也貼齊底部。
   rightCol: { flex: 1, minWidth: 0 },
   actionsBottom: { marginTop: "auto" },
-  measure: { position: "absolute", left: 0, top: 0, width: 2000, flexDirection: "row", opacity: 0 },
+  tag: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 17, borderRadius: 9, paddingHorizontal: 6, flexShrink: 0 },
+  // 外框 1×1 並裁掉：量寬度用的 2000 寬不可以把頁面撐出左右捲動的空間。
+  measureBox: { position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 },
+  measure: { width: 2000, flexDirection: "row" },
   replyRow: { marginLeft: 40 },
   replyBox: { marginLeft: 40, paddingVertical: 4 },
   // 動作列一律一行（杜杜龍 2026-12-10：按讚後「刪除」被擠到第二行）：按鈕左右留白縮小，放不下時只縮時間文字。

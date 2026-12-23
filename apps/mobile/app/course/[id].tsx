@@ -10,6 +10,8 @@ import { BlurredContain, StageFrame } from "@/ui/stage-frame";
 import { api, resolveUrl, type CourseDetail, type Lesson, type Order } from "@/api/client";
 import { courseShareParts } from "@/lib/share";
 import { CommentBoard, scrollToComments } from "@/features/comments/comment-board";
+import { NowLikeBar } from "@/features/likes/like-pill";
+import { scrollToVisible } from "@/lib/scroll-visible";
 import { confirmAsk, confirmSheet , confirmDanger } from "@/features/confirm";
 import { InviteJoin } from "@/features/courses/invite-join";
 import { RegisterActions, RegisterMask } from "@/features/courses/register-mask";
@@ -47,23 +49,26 @@ import { courseSpecialRules } from "@/features/special-rules";
 type Mode = "view" | "edit";
 
 
+/** 播放器所在的位置（留言的時間點按下去捲到這裡）。 */
+const STAGE_ANCHOR = "course-stage";
+
 /**
  * 課程介紹頁：上方只有 EDM（可上下拖曳、點一下放大），下面不再放任何課程說明文字，
  * 只有報名按鈕（依狀態）與課程章節。標題在上方導覽列。
  * 點章節＝原地播放（杜杜龍 2026-11-16）：上方的 EDM 換成播放器（同一個位置），章節清單不動；網址的 ?lesson=章節編號 記住播放哪一堂，舊的 /learn/… 網址會轉到這裡。
  */
 export default function CourseRoute() {
-  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string }>();
+  const params = useLocalSearchParams<{ id: string; edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string; /** 留言的時間點：?lesson=教材&at=秒（從教材開頭算）。 */ at?: string }>();
   // /course/流水號（沒有系列／中心網址的課程，杜杜龍 2026-12-07）：先換成課程編號再顯示；原本的 /course/亂數編號照常開。
   if (/^\d{1,9}$/.test(params.id)) return <CourseByNo no={params.id} params={params} />;
-  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
+  return <CourseDetailScreen id={params.id} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} at={params.at} chapter={chapterFromParams(params)} />;
 }
 
-function CourseByNo({ no, params }: { no: string; params: { edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string } }) {
+function CourseByNo({ no, params }: { no: string; params: { edit?: string; lesson?: string; block?: string; b?: string; mark?: string; album?: string; at?: string } }) {
   const r = useApi<{ courseId: string }>(`/course-no/${no}`);
   if (r.loading && !r.data) return <LoadingView />;
   if (!r.data) return <ErrorView message="找不到這門課程" onRetry={r.reload} />;
-  return <CourseDetailScreen id={r.data.courseId} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} chapter={chapterFromParams(params)} />;
+  return <CourseDetailScreen id={r.data.courseId} edit={params.edit} lesson={params.lesson} block={params.block} blockNo={params.b} mark={params.mark} album={params.album} at={params.at} chapter={chapterFromParams(params)} />;
 }
 
 /** 課程介紹頁本體（/course/編號 與課程專屬網址 /系列或中心縮寫/編號 共用）。 */
@@ -73,7 +78,7 @@ export function chapterFromParams(params: Record<string, unknown>): number | und
   return k ? Number(k) : undefined;
 }
 
-export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockParam, blockNo, mark: markParam, album }: { id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 網址 ?b=數字：區塊的永久編號（杜杜龍 2026-12-12）。 */ blockNo?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
+export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockParam, blockNo, mark: markParam, album, at }: { /** 留言的時間點（從教材開頭算的秒數）。 */ at?: string; id: string; edit?: string; lesson?: string; chapter?: number; block?: string; /** 網址 ?b=數字：區塊的永久編號（杜杜龍 2026-12-12）。 */ blockNo?: string; /** 我的上台：標成金色並捲到的那一堂（share-mark.tsx）。 */ mark?: string; album?: string }) {
   const { member, ready, invalidate } = useSession();
   // 留言附上的影片按「前往」（杜杜龍 2026-12-10）：不換頁，同一頁標記那一堂（金框高光）、展開它的區塊並捲過去；n＝第幾次跳（同一堂再按一次也會重新捲）。
   const [jump, setJump] = useState<{ id: string; block?: string; n: number } | null>(null);
@@ -237,7 +242,12 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     if (goneNo) flashText("這個教材已經刪除或移除，請看看這門課的其他教材");
   }, [goneNo]);
   // 按「編輯」不停播放器、不縮成迷你播放器（杜杜龍 2026-12-22：不論什麼狀態按編輯，畫面版面與捲軸位置都和編輯前一樣）。
-  const session = useLessonSession(course, playingId, reload);
+  // 從留言的時間點開始播（杜杜龍 2026-12-23）。
+  const [from, setFrom] = useState<{ lessonId: string; sec: number } | null>(null);
+  useEffect(() => {
+    if (lesson && Number(at) > 0) setFrom({ lessonId: lesson, sec: Number(at) });
+  }, [lesson, at]);
+  const session = useLessonSession(course, playingId, reload, from);
   // 換章節的空檔（新的播放授權還沒回來）繼續顯示上一個播放器，避免畫面閃回 EDM。
   const lastStage = useRef<{ key: string; audio: boolean } | null>(null);
   if (session.pinned && session.track) lastStage.current = { key: session.track.key, audio: session.track.mode === "audio" };
@@ -251,7 +261,8 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 可以學習的教材（不含區塊標題、完整版影片、只有附件或連結的教材）：判斷「是不是最後一堂」用。
   const playChapters = course ? course.lessons.filter((l) => !l.section && !l.full && !isFileItem(l)) : [];
   const playNext = playLesson ? playChapters[playChapters.findIndex((l) => l.id === playLesson.id) + 1] : undefined;
-  const playLesson_ = (lid: string) => {
+  const playLesson_ = (lid: string, sec?: number) => {
+    setFrom(sec != null ? { lessonId: lid, sec } : null);
     stopFile(); // 改播課程影片：附件影音收起
     const sn = engine.getSnapshot();
     if (sn.track && sn.collapsed) engine.keepMiniOnce();
@@ -306,12 +317,21 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 留言板：正在播放（或暫停）的這一堂，留言時自動附上（杜杜龍 2026-12-10）。
   const nowLesson = nowPlayingId ? course?.lessons.find((l) => l.id === nowPlayingId) : undefined;
   // 留言附上的影片按「前往」：切回「列表」（相簿、附件分頁沒有那一列）、展開它所在的區塊，重畫教材清單讓展開狀態照新的來，再捲過去高光。
-  const jumpToLesson = (lid: string) => {
+  // sec＝留言的時間點（杜杜龍 2026-12-23）：直接在上方播放器從那一秒播，不必再找到那一列按播放。
+  const jumpToLesson = (lid: string, sec?: number) => {
     if (!course) return;
     const target = course.lessons.find((l) => l.id === lid);
     if (!target) return void flashText("這一堂已刪除，無法前往");
     // 學員看不到還沒有內容的教材（lesson-list.tsx 的 shown；章節則照樣列出「敬請期待」）：清單裡沒有那一列，給一句話，不要按了沒反應。
     if (target.material && !target.ready && !course.can?.edit) return void flashText("這一堂還沒開放，無法前往");
+    if (sec != null && !target.locked && !isFileItem(target)) {
+      const cur = engine.getSnapshot().track;
+      if (cur?.courseId === course.id && cur.lessonId === lid) {
+        engine.seek((cur.playback.start ?? 0) + sec);
+        engine.play();
+      } else playLesson_(lid, sec);
+      return scrollToVisible(STAGE_ANCHOR);
+    }
     const b = blockOfLesson(course.lessons, lid);
     if (b) {
       openBlocks.current = [b];
@@ -693,8 +713,17 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
       : undefined;
   const onSaved = (d: CourseDetail) => setSaved(d);
 
+  // 播放器下方：正在播的那一筆教材＋讚（杜杜龍 2026-12-23）；縮成迷你播放器、編輯中不顯示（清單每一列也有同一顆讚）。
+  const likeBar = !editing && !hideTop && !filePlay && playLesson && nowLesson?.id === playLesson.id && (stage || playLegacy) ? <NowLikeBar lesson={playLesson} /> : null;
+
   if (elder) {
-    const player = stage || (playLegacy && session.playback) ? <LessonStage stage={stage} legacy={playLegacy ? session.playback : null} onLegacyEnd={session.onLegacyEnd} /> : null;
+    const player = stage || (playLegacy && session.playback) ? (
+      <>
+        <View nativeID={STAGE_ANCHOR} />
+        <LessonStage stage={stage} legacy={playLegacy ? session.playback : null} onLegacyEnd={session.onLegacyEnd} />
+        {likeBar}
+      </>
+    ) : null;
     return (
       <View style={{ flex: 1 }}>
         <PageHeader
@@ -712,6 +741,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           cover={<EdmStage course={course} stats={{ ...stats, subscribe: undefined }} />}
           playingId={playLesson ? playLesson.id : null}
           onPlay={playLesson_}
+          onTime={jumpToLesson}
           action={stickyAction}
           message={
             <>
@@ -735,6 +765,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   // 影片／封面舞台（杜杜龍 2026-12-06 永久：跟著頁面一起上下捲動，不縮小、不釘住；手機與直式放在 Screen 的 lead，大螢幕左右分欄時放左欄）。
   const stageNode = (
     <>
+        <View nativeID={STAGE_ANCHOR} />
         {/* 迷你播放器／小圓圖播放中：上方不放封面與時間軸（杜杜龍 2026-11-25）。 */}
         {filePlay ? (
           // 附件影音：全站同一個播放器（杜杜龍 2026-12-21：時間軸、半透明控制列、離開頁面縮成小視窗都和課程影片一樣）。
@@ -756,6 +787,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
           }
         />
         )}
+        {likeBar}
     </>
   );
 
