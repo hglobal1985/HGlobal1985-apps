@@ -35,6 +35,7 @@ import { onHomeReset, useReportAway } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
 import { dropBootWait, markFirstFeed } from "@/lib/first-feed";
 import { BOOT_SUB } from "@/lib/boot-sub";
+import { useThumb } from "@/lib/thumb";
 import { space } from "@/theme/tokens";
 import { AppText, CenterRound, EmptyState, LoadingLadybug, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
@@ -781,7 +782,8 @@ function ReelPage(p: {
   const lerp = (a: number, b: number) => T!.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
   const stageStyle = T ? { position: "absolute" as const, left: lerp(0, mini.box.left), top: lerp(st.top, mini.top), width: lerp(pageW, mini.box.width), height: lerp(st.h, mini.h), borderRadius: lerp(0, 16) } : st.box;
   const fade = T ? { opacity: T.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: "clamp" }) } : null;
-  const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
+  const thumb = useThumb();
+  const avatar = it.avatarUrl ? thumb(resolveUrl(it.avatarUrl), AVATAR_SIZE) : null; // 頭像只有 34 點，抓縮圖就好，不跟影片搶網路（杜杜龍 2026-12-23）
   const hasCc = !!cc?.cues.length;
   const cue = p.active && playing && cc && p.ccOn ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));

@@ -1,4 +1,5 @@
 import { markErrorText } from "@/lib/error-text";
+import { afterFirstFeed } from "@/lib/first-feed";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { UPGRADING_MSG, networkFailMessage, type ApiError } from "../../../launch/src/contract";
@@ -400,7 +401,12 @@ export function cachedGet<T>(path: string, maxAgeMs = 0): Promise<T> {
 /** 開啟網站時先把首頁、寰宇大學會用到的公開資料抓起來（跟登入檢查同時進行，不必等登入完成才開始）。 */
 export function prefetchCommon(pathname: string) {
   if (/^\/(course|admin|auth|learn|series|orders|settings)(\/|$)/.test(pathname)) return;
-  for (const p of ["/courses", "/center-art", "/series-art", "/centers"]) cachedGet(p).catch(() => undefined);
+  const go = () => {
+    for (const p of ["/courses", "/center-art", "/series-art", "/centers"]) cachedGet(p).catch(() => undefined);
+  };
+  // 打開首頁（短影音）用不到這些：等第一支影片動了再抓，不跟它搶網路和手機運算（杜杜龍 2026-12-23）。
+  if (pathname === "/") void afterFirstFeed().then(go);
+  else go();
 }
 
 /** 取得需要登入的圖片（例如 Mux 影片截圖）：回傳 Blob。只在 Web 使用。 */
