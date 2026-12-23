@@ -11,7 +11,7 @@ import "@/lib/invite-link"; // 分享網址的 ?r=邀請碼：記住介紹人（
 import "@/lib/url-alias"; // 要早於導覽套件登記「上一頁」事件（短網址不讓導覽紀錄被重設，杜杜龍 2026-12-06） // 要最早載入，才接得到瀏覽器只送一次的「可安裝」事件
 import { installErrorReporting, reloadIfStaleChunk, reportClientError } from "@/lib/error-report";
 import { Stack } from "expo-router/stack";
-import { router } from "expo-router";
+import { router, usePathname } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { installVisitTracking } from "@/lib/usage";
 import { DeviceReport } from "@/lib/device-report";
@@ -54,7 +54,8 @@ import { permPageOf } from "@/features/perm/contract";
 import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
 import { PermHost } from "@/features/perm/perm-host";
 import { UploadStatusBar } from "@/features/upload/upload-status-bar";
-import { afterFirstFeed } from "@/lib/first-feed";
+import { afterFirstFeed, dropBootWait } from "@/lib/first-feed";
+import { reelsAhead } from "@/features/reels/reel-early";
 import { IphoneTopInset, useStatusBarHeight } from "@/lib/iphone-top";
 
 installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
@@ -62,6 +63,7 @@ installErrorReporting(); // 前台錯誤自動回報（lib/error-report.ts）
 /** 任何頁面畫面出錯時顯示的白話畫面（Expo Router 的根錯誤邊界）：自動回報錯誤，提供「重新載入」。 */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
   useEffect(() => {
+    dropBootWait();
     reportClientError("render", error);
     reloadIfStaleChunk(error); // 網站剛更新、舊網頁找不到新的頁面檔：自動重新載入最新版（lib/error-report.ts）
   }, [error]);
@@ -179,6 +181,7 @@ function AppStack() {
             <Stack.Screen name="admin/list-cover-bgs" options={{ title: "清單封面底圖" }} />
             <Stack.Screen name="admin/synonyms" options={{ title: "搜尋關聯詞" }} />
             <Stack.Screen name="admin/search-settings" options={{ title: "搜尋與 AI 設定" }} />
+            <Stack.Screen name="admin/source-lab" options={{ title: "影片來源測試" }} />
             <Stack.Screen name="admin/youtube-syncs" options={{ title: "同步 YouTube 清單" }} />
             <Stack.Screen name="admin/drive-syncs" options={{ title: "同步雲端資料夾" }} />
             <Stack.Screen name="admin/schedule-progress" options={{ title: "課表上傳進度" }} />
@@ -263,8 +266,9 @@ function warmTabChunks(): () => void {
   if (Platform.OS !== "web") return () => undefined;
   let t: ReturnType<typeof setTimeout> | undefined;
   let off = false;
-  // 等首頁短影音第一批出來再預載（杜杜龍 2026-12-22）：預載的分頁會一起抓十幾種資料，跟短影音搶網路，第一次進首頁的瓢蟲會轉比較久。
-  void afterFirstFeed().then(() => {
+  // 等首頁短影音第一支動了再預載（杜杜龍 2026-12-22）：預載的分頁會一起抓十幾種資料，跟短影音搶網路，第一次進首頁的瓢蟲會轉比較久。
+  // 不是從首頁打開的不用等它，6 秒後就開始。
+  void afterFirstFeed(window.location.pathname === "/" ? undefined : 6000).then(() => {
     if (off) return;
     t = setTimeout(() => {
     for (const href of ["/notices", "/courses", "/learning", "/me"]) {
@@ -276,12 +280,24 @@ function warmTabChunks(): () => void {
         /* 預載失敗不影響使用，點進去時照常載入 */
       }
     }
+    reelsAhead(); // 還沒進過短影音的裝置：先備好第一批，第一次按「短影音」直接播（杜杜龍 2026-12-23）
     }, 400);
   });
   return () => {
     off = true;
     if (t) clearTimeout(t);
   };
+}
+
+/** 開站的黑底瓢蟲等待畫面（只蓋首頁，lib/first-feed.ts）：不在首頁就拿掉；首頁由短影音頁自己拿掉，最多蓋 12 秒。 */
+function BootWaitGuard() {
+  const path = usePathname();
+  useEffect(() => {
+    if (path !== "/") return dropBootWait();
+    const t = setTimeout(dropBootWait, 12_000);
+    return () => clearTimeout(t);
+  }, [path]);
+  return null;
 }
 
 const IN_GUIDE = guideOn(); // 開站當下判斷一次
@@ -326,6 +342,7 @@ function AppLayout() {
           <StatusBar style={scheme === "dark" ? "light" : "dark"} />
           <View style={{ flex: 1, backgroundColor: c.background }}>
           <NavTrailRecorder />
+          <BootWaitGuard />
           <TopBannerArea
             banners={
               <>

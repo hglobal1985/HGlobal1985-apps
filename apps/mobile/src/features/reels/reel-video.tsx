@@ -20,6 +20,8 @@ export function ReelVideo(_: {
   onEnded?: () => void;
   paused?: boolean;
   onStuck?: (stuck: boolean) => void;
+  onSlow?: (slow: boolean) => void;
+  onRebuild?: () => void;
 }) {
   return null;
 }

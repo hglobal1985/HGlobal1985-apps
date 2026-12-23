@@ -33,10 +33,11 @@ import { useMark } from "@/features/my-lists/store";
 import { useModeProfile } from "@/lib/app-mode";
 import { onHomeReset, useReportAway } from "@/lib/home-reset";
 import { useSession } from "@/state/session";
-import { markFirstFeed } from "@/lib/first-feed";
+import { dropBootWait, markFirstFeed } from "@/lib/first-feed";
 import { BOOT_SUB } from "@/lib/boot-sub";
+import { useThumb } from "@/lib/thumb";
 import { space } from "@/theme/tokens";
-import { AppText, CenterRound, EmptyState, LoadingLadybug, LoadingView, ShareIcon, ThumbFallback } from "@/ui";
+import { AppText, CenterRound, EmptyState, LoadingLadybug, ShareIcon, ThumbFallback } from "@/ui";
 import { BottomSheet, SheetScroll, useVisibleArea } from "@/ui/bottom-sheet";
 import { BrandTitle } from "@/ui/brand-title";
 import { useBackToClose } from "@/lib/back-close";
@@ -45,6 +46,7 @@ import { FLASH_ICON, flashText, showFlash } from "@/ui/flash-notice";
 import { ListIcon } from "@/ui/list-icon";
 import { BrandCover } from "@/ui/brand-cover";
 import { SafeImage as Image } from "@/ui/safe-image";
+import { BOOT_HOME, fetchedAt, readSnap, SNAP_N, takeEarlyFeed, writeSnap } from "./reel-early";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
 import { useOneWheel } from "./reel-wheel";
@@ -85,6 +87,8 @@ const KEEP_BEHIND = IOS_WEB ? 1 : 2;
  * 只有真的點畫面中間或喇叭才再試一次；不然每滑一支都會先停一下再改靜音（杜杜龍 2026-12-22）。
  */
 let soundStrict = false;
+/** 整個網頁在背景超過這麼久，回來時播放器一律重建（見 ReelsScreen 的 cold）。 */
+const COLD_MS = 180_000;
 const ratioSeen = new Map<string, number>();
 type Cues = { size: number; cues: { s: number; e: number; t: string }[] };
 /** 字幕暫存（同一支、同一段只問一次）。 */
@@ -134,6 +138,13 @@ export function ReelsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState(0);
+  /** 前後幾支可以開始預熱了（說明見下面「第一支開始播之前不預熱」）。 */
+  const [firstUp, setFirstUp] = useState(false);
+  const upFrom = useRef(0);
+  // 第一支真的動了，其他分頁才開始預先載入（app/_layout.tsx 的 warmTabChunks），不跟它搶網路和手機運算（杜杜龍 2026-12-23）。
+  useEffect(() => {
+    if (firstUp) markFirstFeed();
+  }, [firstUp]);
   /** 使用者自己按了靜音（這次瀏覽期間）。 */
   const [userMuted, setUserMuted] = useState(false);
   /** 瀏覽器還不准有聲播放（使用者還沒點過）。 */
@@ -160,11 +171,15 @@ export function ReelsScreen() {
   const bgAudio = useReelBgAudio();
   const hold = otherPlaying || (!live && (muted || !bgAudio));
   /**
-   * 離開很久再回來（杜杜龍 2026-12-22：離開 10 分鐘以上再回短影音會卡住不播、要重進一次）：瀏覽器會把背景的影片連線與緩衝收走，
-   * 播放器以為還在播其實停住了。離開超過 60 秒再回來＝畫面上這一支的播放器整個重建（wake +1），這一段從頭播；
-   * 離開超過 4 小時（Mux 試看網址 6 小時到期）＝整串重新推薦。
+   * 離開很久再回來（杜杜龍 2026-12-22：離開 10 分鐘以上再回短影音會卡住不播、要重進一次；2026-12-23：回來要更快）：
+   * - 只是在 App 裡逛別的頁面（網頁一直開著）：播放器還好好的，不論多久都**直接接著播**，不重建；
+   *   萬一它沒反應或沒前進，ReelVideo 的看門狗 2～5 秒內就重建（以前離開 60 秒就一律重建，每次回來都要重等 3～4 秒）。
+   * - 整個網頁被切到背景超過 COLD_MS：瀏覽器會把背景的影片連線與緩衝收走，播放器以為還在播其實停住了，回來一律重建（wake +1），這一段從頭播。
+   * - 離開超過 4 小時（Mux 試看網址 6 小時到期）＝整串重新推薦。
    */
   const awayAt = useRef(0);
+  const hiddenAt = useRef(0);
+  const cold = useRef(false);
   const [wake, setWake] = useState(0);
   const [stale, setStale] = useState(0);
   useEffect(() => {
@@ -174,9 +189,15 @@ export function ReelsScreen() {
       return;
     }
     const gone = awayAt.current ? Date.now() - awayAt.current : 0;
+    const dead = cold.current && gone > 0;
     awayAt.current = 0;
+    cold.current = false;
     if (gone > 4 * 3600_000) setStale((n) => n + 1);
-    else if (gone > 60_000) setWake((n) => n + 1);
+    if (dead || gone > 4 * 3600_000) {
+      upFrom.current = active;
+      setFirstUp(false); // 先讓畫面上這一支自己重建，它動了才重建前後幾支，不搶網路
+      setWake((n) => n + 1);
+    }
   }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(
     useCallback(() => {
@@ -188,7 +209,15 @@ export function ReelsScreen() {
   );
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
-    const on = () => setVisible(document.visibilityState !== "hidden");
+    const on = () => {
+      const hidden = document.visibilityState === "hidden";
+      if (hidden) hiddenAt.current ||= Date.now();
+      else {
+        if (hiddenAt.current && Date.now() - hiddenAt.current > COLD_MS) cold.current = true;
+        hiddenAt.current = 0;
+      }
+      setVisible(!hidden);
+    };
     document.addEventListener("visibilitychange", on);
     window.addEventListener("pagehide", on);
     window.addEventListener("pageshow", on);
@@ -285,7 +314,6 @@ export function ReelsScreen() {
           snap.forEach((it, i) => fetchedAt.set(it.id, saved!.ats[i]!));
           setList(snap.map((it) => ({ item: it, key: `s-${it.id}` })));
           setLoading(false);
-          markFirstFeed();
         }
         // 第一批：用開站時就先發出去的那一個請求（不用等畫面準備好才開始抓，杜杜龍 2026-12-22）。
         const pre = reset && !first ? takeEarlyFeed() : null;
@@ -310,7 +338,6 @@ export function ReelsScreen() {
         const marked = who ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
         setList((x) => (reset && !snap ? marked : [...x, ...marked]));
         setError(null);
-        markFirstFeed();
       } catch (e) {
         if (my === gen.current) setError((e as Error).message);
       } finally {
@@ -337,6 +364,8 @@ export function ReelsScreen() {
     void loadMore(true);
   }, [stale]); // eslint-disable-line react-hooks/exhaustive-deps
   useReportAway("home", active > 0);
+  // 開站時的瓢蟲等待畫面（embed-static.mjs 的 #hg-wait）：這一頁自己的瓢蟲畫好了才拿掉，中間不會空白（杜杜龍 2026-12-23）。
+  useEffect(() => dropBootWait(), []);
   // 已經在首頁再按一次底部「首頁」＝回到第一支、重新推薦（和其他分頁一樣，lib/home-reset）。
   useEffect(
     () =>
@@ -352,12 +381,11 @@ export function ReelsScreen() {
   const cur = rows[active];
   /**
    * 第一支開始播之前不預熱後面幾支（杜杜龍 2026-12-22：安卓進首頁第一支要等約 3 秒）：以前三個播放器同時啟動，互相搶網路和手機運算。
-   * 第一支動了、使用者已經往下滑、或等了 6 秒，才開始預熱。
+   * 第一支動了、使用者已經往下滑、或等了 6 秒，才開始預熱。離開很久回來重建時也一樣（upFrom＝重建時停在第幾支）。
    */
-  const [firstUp, setFirstUp] = useState(false);
   useEffect(() => {
     if (firstUp || !rows.length) return;
-    if (active > 0) return setFirstUp(true);
+    if (active !== upFrom.current) return setFirstUp(true);
     const t = setTimeout(() => setFirstUp(true), 6000);
     return () => clearTimeout(t);
   }, [firstUp, active, rows.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -460,8 +488,10 @@ export function ReelsScreen() {
   return (
     // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
     <View {...NO_PULL} style={styles.root} onLayout={(e) => !talkRef.current && setPageH(Math.floor(e.nativeEvent.layout.height))}>
-      {loading && !list.length ? (
-        <LoadingView />
+      {(loading && !list.length) || (rows.length && !pageH) ? (
+        <View pointerEvents="none" style={styles.flashWrap}>
+          <WaitBug />
+        </View>
       ) : !rows.length ? (
         <EmptyState icon={error ? "cloud-offline-outline" : "film-outline"} title={error ?? "這裡還沒有影片"} />
       ) : pageH ? (
@@ -593,6 +623,18 @@ export function ReelsScreen() {
   );
 }
 
+/**
+ * 等待時的瓢蟲（白色圓底，疊在黑底、封面、影片上都看得清楚）。一定要指定 size：沒指定的瓢蟲會被全站「同一時間只播一個讀取動畫」
+ * 收掉——別的分頁（看不到的）正在讀取時，這裡就只剩一個白圓、瓢蟲不見了（杜杜龍 2026-12-23 回報）。
+ */
+function WaitBug() {
+  return (
+    <View style={styles.wait}>
+      <LoadingLadybug size={52} />
+    </View>
+  );
+}
+
 function SideBtn({ label, count, onPress, children }: { label: string; count?: string; onPress: () => void; children: React.ReactNode }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.side, { opacity: pressed ? 0.6 : 1 }]}>
@@ -672,6 +714,8 @@ function ReelPage(p: {
   const [playing, setPlaying] = useState(false);
   /** 自動重建好幾次還是播不出來：改顯示「點一下重新播放」，點了整個重來。 */
   const [stuck, setStuck] = useState(false);
+  /** 播到一半停住了（網路慢、剛從別的頁面回來）：影片畫面留著，上面疊瓢蟲。 */
+  const [slow, setSlow] = useState(false);
   const [retry, setRetry] = useState(0);
   const [pos, setPos] = useState({
     sec: 0,
@@ -684,7 +728,7 @@ function ReelPage(p: {
   const canPlay = it.playable && Platform.OS === "web";
   const mounted = canPlay && (p.active || p.warm);
   useEffect(() => {
-    if (!p.active) (setPlaying(false), setStuck(false));
+    if (!p.active) (setPlaying(false), setStuck(false), setSlow(false));
   }, [p.active]);
   // 重建播放器（離開很久回來）：這一段從頭重新播（新的播放器還沒準備好前跳秒數不可靠）。
   useEffect(() => {
@@ -738,7 +782,8 @@ function ReelPage(p: {
   const lerp = (a: number, b: number) => T!.interpolate({ inputRange: [0, 1], outputRange: [a, b] });
   const stageStyle = T ? { position: "absolute" as const, left: lerp(0, mini.box.left), top: lerp(st.top, mini.top), width: lerp(pageW, mini.box.width), height: lerp(st.h, mini.h), borderRadius: lerp(0, 16) } : st.box;
   const fade = T ? { opacity: T.interpolate({ inputRange: [0, 0.6], outputRange: [1, 0], extrapolate: "clamp" }) } : null;
-  const avatar = it.avatarUrl ? resolveUrl(it.avatarUrl) : null;
+  const thumb = useThumb();
+  const avatar = it.avatarUrl ? thumb(resolveUrl(it.avatarUrl), AVATAR_SIZE) : null; // 頭像只有 34 點，抓縮圖就好，不跟影片搶網路（杜杜龍 2026-12-23）
   const hasCc = !!cc?.cues.length;
   const cue = p.active && playing && cc && p.ccOn ? cc.cues.find((c) => pos.abs >= c.s && pos.abs < c.e) : undefined;
   const left = Math.max(0, Math.ceil(pos.len - pos.sec));
@@ -751,6 +796,8 @@ function ReelPage(p: {
           <ReelVideo
             key={`w${p.wake}-${retry}`}
             onStuck={setStuck}
+            onSlow={setSlow}
+            onRebuild={() => setPlaying(false)}
             cropPad={st.pad}
             onAspect={setRatio}
             seek={seek}
@@ -779,8 +826,8 @@ function ReelPage(p: {
               YouTube 直式影片的縮圖是橫式加黑邊，以前用 contain 會先顯示成「橫式縮小」再跳成直式全螢幕（杜杜龍 2026-12-22 錄影回報）。 */}
           {poster ? <Image source={{ uri: poster }} resizeMode="cover" style={fitBox(st.w, st.h, ratio)} /> : <ThumbFallback size={96} />}
         </View>
-        {/* 等待開始播放：封面上疊瓢蟲動畫，才不會以為當機。 */}
-        {p.active && canPlay && (!playing || stuck) ? (
+        {/* 等待開始播放、播到一半停住等資料：疊瓢蟲動畫，才不會以為當機。 */}
+        {p.active && canPlay && (!playing || stuck || slow) ? (
           <View pointerEvents="none" style={styles.flashWrap}>
             {stuck ? (
               <View style={styles.soundPill}>
@@ -788,9 +835,7 @@ function ReelPage(p: {
                 <Text style={styles.soundText}>暫時播不出來，點一下重播</Text>
               </View>
             ) : (
-              <View style={styles.wait}>
-                <LoadingLadybug />
-              </View>
+              <WaitBug />
             )}
           </View>
         ) : null}
@@ -1064,51 +1109,8 @@ const shadow = {
 /** 網頁版每一頁都是「必停點」：瀏覽器不會因為滑太大力越過它（手機 App 不需要，用 disableIntervalMomentum）。 */
 const WEB_SNAP_ONE = (Platform.OS === "web" ? { scrollSnapAlign: "start", scrollSnapStop: "always" } : null) as object | null;
 
-/**
- * 秒開快取：每位使用者記接下來還沒看的幾支。只在網頁版。
- * 期限（杜杜龍 2026-12-22 再優化）：Mux 試看網址 6 小時到期，超過 4 小時不用；YouTube 沒有到期問題，留 7 天——以前一律 4 小時，隔天打開又要等。
- */
-const SNAP_N = 4;
-const SNAP_MAX_MS = { mux: 4 * 3600_000, youtube: 7 * 86400_000 };
-const snapKey = (sub: string) => `hg-reels-snap:${sub || "guest"}`;
-type ReelSnap = { at: number; ats?: number[]; items: ReelItem[] };
-function readSnap(sub: string): { ats: number[]; items: ReelItem[] } | null {
-  if (Platform.OS !== "web" || typeof localStorage === "undefined") return null;
-  try {
-    const v = JSON.parse(localStorage.getItem(snapKey(sub)) ?? "null") as ReelSnap | null;
-    const ok = (v?.items ?? []).map((it, i) => ({ it, at: v!.ats?.[i] ?? v!.at })).filter((x) => Date.now() - x.at < (x.it.media === "youtube" ? SNAP_MAX_MS.youtube : SNAP_MAX_MS.mux));
-    return ok.length ? { ats: ok.map((x) => x.at), items: ok.map((x) => x.it) } : null;
-  } catch {
-    return null;
-  }
-}
-/** 每支是什麼時候從伺服器拿到的（期限從那時起算）。 */
-const fetchedAt = new Map<string, number>();
-function writeSnap(sub: string, items: ReelItem[]): void {
-  if (Platform.OS !== "web" || typeof localStorage === "undefined") return;
-  try {
-    const ats = items.map((it) => fetchedAt.get(it.id) ?? Date.now());
-    localStorage.setItem(snapKey(sub), JSON.stringify({ at: Math.min(...ats), ats, items } satisfies ReelSnap));
-  } catch {
-    /* 空間不夠就不記 */
-  }
-}
-
-/**
- * 開站就先抓短影音第一批（杜杜龍 2026-12-22 嫌第一次進短影音的瓢蟲要等約 3 秒）：
- * 程式檔一載入就發出請求，不等功能開關、畫面量好高度；首頁畫面第一次要資料時直接拿這一個。
- * 只在網頁版、直接打開首頁（不是分享連結）時才先抓；登入狀態不變（請求帶的就是目前的登入憑證），換人登入時照常重抓。
- */
-let earlyFeed: Promise<ReelFeed> | null =
-  Platform.OS === "web" && typeof window !== "undefined" && window.location.pathname === "/" && !/[?&](reel|lesson|rp|c|at)=/.test(window.location.search) ? api<ReelFeed>("GET", "/reels/feed") : null;
-earlyFeed?.catch(() => undefined);
 // 第一支是 Mux：播放程式（hls.js）現在就開始下載，不等畫面畫好。
-if (earlyFeed && readSnap(BOOT_SUB)?.items[0]?.media === "mux") warmMux();
-function takeEarlyFeed(): Promise<ReelFeed> | null {
-  const p = earlyFeed;
-  earlyFeed = null;
-  return p;
-}
+if (BOOT_HOME && readSnap(BOOT_SUB)?.items[0]?.media === "mux") warmMux();
 
 const styles = StyleSheet.create({
   // 左上角 logo 和下方課程頭像一樣大、左邊切齊（杜杜龍 2026-12-22）。

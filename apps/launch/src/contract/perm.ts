@@ -139,6 +139,7 @@ export const PERM_PAGES: PermPage[] = [
   { route: "admin/youtube-syncs", title: "同步 YouTube 清單", kind: "open", base: [], api: ["/admin/youtube-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/drive-syncs", title: "同步雲端資料夾", kind: "open", base: [], api: ["/admin/drive-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
   { route: "admin/page-syncs", title: "同步網頁檔案", kind: "open", base: [], api: ["/admin/page-syncs*"], shared: ["/admin/sync-settings", "GET /admin/courses"] },
+  { route: "admin/source-lab", title: "影片來源測試", kind: "open", base: [], api: ["/admin/source-lab"] },
   // 圖片與外觀（縮圖符號在課程、中心的編輯面板也能改，所以只有總覽清單算這一頁專用）
   { route: "admin/brand-logos", title: "品牌 Logo", kind: "open", base: [], api: ["/admin/brand-logos*"] },
   { route: "admin/file-cats", title: "分類圖片", kind: "open", base: [], api: ["/admin/file-cats*"] },

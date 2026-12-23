@@ -157,15 +157,21 @@ export async function blocksOf(db: D1Database, courseIds: string[]): Promise<{ b
   const blockOf = new Map<string, string>();
   const blocks = new Map<string, { id: string; course: string; title: string }[]>();
   if (!courseIds.length) return { blockOf, blocks };
-  const rows: { id: string; course_id: string; kind: string | null; title: string }[] = [];
-  for (let i = 0; i < courseIds.length; i += 90) {
-    const part = courseIds.slice(i, i + 90);
-    const r = await db
-      .prepare(`SELECT id, course_id, kind, COALESCE(title, '') AS title FROM lessons WHERE course_id IN (${part.map(() => "?").join(",")}) ORDER BY course_id, position`)
-      .bind(...part)
-      .all<{ id: string; course_id: string; kind: string | null; title: string }>();
-    rows.push(...r.results);
-  }
+  type Row = { id: string; course_id: string; kind: string | null; title: string };
+  const parts: string[][] = [];
+  for (let i = 0; i < courseIds.length; i += 90) parts.push(courseIds.slice(i, i + 90));
+  // 每批 90 門同時查，不排隊（同一門課一定在同一批，順序不受影響）。
+  const rows = (
+    await Promise.all(
+      parts.map((part) =>
+        db
+          .prepare(`SELECT id, course_id, kind, COALESCE(title, '') AS title FROM lessons WHERE course_id IN (${part.map(() => "?").join(",")}) ORDER BY course_id, position`)
+          .bind(...part)
+          .all<Row>()
+          .then((r) => r.results),
+      ),
+    )
+  ).flat();
   let course = "";
   let cur = "";
   for (const r of rows) {

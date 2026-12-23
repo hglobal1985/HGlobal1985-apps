@@ -15,12 +15,14 @@ import { useTheme } from "@/theme/theme";
 export function BrandCover({ brand, fill, style, scheme }: { brand: Brand; fill?: boolean; style?: StyleProp<ViewStyle>; scheme?: "light" | "dark" }) {
   const theme = useTheme();
   const thumb = useThumbAlpha();
-  const [w, setW] = useState(480); // 實際寬度量到後才挑縮圖尺寸（杜杜龍 2026-11-20：品牌 logo 也用即時縮圖，WebP 保留透明）
+  // 實際寬度量到後才挑縮圖尺寸（杜杜龍 2026-11-20：品牌 logo 也用即時縮圖，WebP 保留透明）；還沒量到（第一格畫面）先不抓，
+  // 以前先當 480 寬抓一張大的、量到後又抓一張小的（杜杜龍 2026-12-23）。
+  const [w, setW] = useState(0);
   const dark = (scheme ?? theme.scheme) === "dark" && !!brand.bgColorDark;
   return (
     <View style={[fill ? StyleSheet.absoluteFill : styles.ratio, { backgroundColor: dark ? brand.bgColorDark! : brand.bgColor ?? "#fff", overflow: "hidden" }, style]} accessibilityRole="image" accessibilityLabel="品牌封面" onLayout={(e) => setW(Math.max(100, Math.round(e.nativeEvent.layout.width)))}>
-      {brand.bgUrl && !dark ? <Image source={{ uri: thumb(resolveUrl(brand.bgUrl), w) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
-      <Image source={{ uri: thumb(resolveUrl(brand.logoUrl), Math.round(w * 0.76)) }} style={styles.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
+      {w && brand.bgUrl && !dark ? <Image source={{ uri: thumb(resolveUrl(brand.bgUrl), w) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+      {w ? <Image source={{ uri: thumb(resolveUrl(brand.logoUrl), Math.round(w * 0.76)) }} style={styles.logo} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
     </View>
   );
 }

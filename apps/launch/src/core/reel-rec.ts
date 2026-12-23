@@ -82,6 +82,18 @@ const hash = (s: string): string => {
   return (h >>> 0).toString(36);
 };
 const FRESH_MS = 6 * 3600_000;
+const readPlan = async (db: D1Database): Promise<Plan | null> => {
+  const r = await db.prepare("SELECT v FROM space_settings WHERE k = ?").bind(PLAN_KEY).first<{ v: string }>().catch(() => null);
+  try {
+    return r?.v ? (JSON.parse(r.v) as Plan) : null;
+  } catch {
+    return null; // 重算
+  }
+};
+/** 這一個請求先讀好的分配表（只在同一個請求裡共用；Cloudflare 不准跨請求等同一個查詢）。 */
+const planOfReq = new WeakMap<Ctx, Promise<Plan | null>>();
+/** 和其他查詢同時先讀分配表（杜杜龍 2026-12-23：短影音第一次進入少排隊一趟）；這台伺服器已經記得就不用讀。 */
+export const primePlan = (ctx: Ctx): void => void (planMemo || planOfReq.set(ctx, readPlan(ctx.db)));
 /** 每一色在這種身分要佔幾支（算一次存起來，打開短影音不用重算；設定改了或超過 6 小時才重算）。 */
 export async function recTargets(ctx: Ctx, doc: RecDoc, who: RecWho, videos: () => RecVideo[]): Promise<Record<string, number>> {
   const sig = hash(JSON.stringify(doc));
@@ -92,13 +104,8 @@ export async function recTargets(ctx: Ctx, doc: RecDoc, who: RecWho, videos: () 
   const store = async (p: Plan) => void (await ctx.db.prepare("INSERT INTO space_settings (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2").bind(PLAN_KEY, JSON.stringify(p)).run().catch(() => undefined));
   let p = planMemo?.sig === sig ? planMemo : null;
   if (!p) {
-    const r = await ctx.db.prepare("SELECT v FROM space_settings WHERE k = ?").bind(PLAN_KEY).first<{ v: string }>().catch(() => null);
-    try {
-      const got = r?.v ? (JSON.parse(r.v) as Plan) : null;
-      if (got?.sig === sig) p = got;
-    } catch {
-      /* 重算 */
-    }
+    const got = await (planOfReq.get(ctx) ?? readPlan(ctx.db));
+    if (got?.sig === sig) p = got;
   }
   if (!p || Date.now() - p.at > FRESH_MS) {
     p = calc();

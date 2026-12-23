@@ -20,7 +20,7 @@ import { lessonCaptions } from "./media-tr.ts";
 import { bumpView, courseSubKey, pubUrl, seriesSubKey } from "./course-admin.ts";
 import { listCourses } from "./courses.ts";
 import { allLikes, commentCounts, likesOf } from "./material-share.ts";
-import { keywordMap, loadRec, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
+import { keywordMap, loadRec, primePlan, recTargets, tagsOf, usesKeywords, viewerWho } from "./reel-rec.ts";
 import { blockedBy, groupOf, hasRules, type RecDoc, type RecVideo, type RecWho } from "../contract/reel-rec.ts";
 import { blocksOf, itemTune, loadReelTune, mediaRatios, tallArt, tuneOf, tuneTree, type TunePath } from "./reels-tune.ts";
 import { interestOf, rankFeed, seeded, signalsFrom, type SpaceFeat } from "./space.ts";
@@ -82,10 +82,13 @@ export const asSpace = (s: ReelsSettings): SpaceSettings => ({ ...s, maxSameKind
  * all＝true 時不排除倍數 0 的（後台樹狀清單要全部列出來）。
  */
 export type Candidates = { courses: Map<string, Course>; lessons: LessonRow[]; paths: Map<string, TunePath>; tune: Map<string, number> };
-export async function candidates(ctx: Ctx, all = false): Promise<Candidates> {
+export async function candidates(ctx: Ctx, all = false, withBlocks = all): Promise<Candidates> {
   const tuneP = loadReelTune(ctx.db); // 調整權重和課程清單同時查
   const base = await candidatesRaw(ctx);
-  const [tune, { blockOf }] = await Promise.all([tuneP, blocksOf(ctx.db, [...base.courses.keys()])]);
+  const tune = await tuneP;
+  // 「教材在哪個區塊」只有後台有設定區塊倍數（或後台要列整棵樹）才需要查（杜杜龍 2026-12-23 短影音第一次進入要更快：以前每次都多排隊查好幾趟）。
+  const needBlock = withBlocks || [...tune.keys()].some((k) => k.startsWith("block|"));
+  const blockOf = needBlock ? (await blocksOf(ctx.db, [...base.courses.keys()])).blockOf : new Map<string, string>();
   const paths = new Map<string, TunePath>();
   for (const l of base.lessons) {
     const c = base.courses.get(l.course_id)!;
@@ -416,6 +419,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
   const offset = m ? Number(m[3]) : 0;
   const nowIso = new Date(now).toISOString();
   // 設定、候選清單、讚與觀看紀錄全部同時查（杜杜龍 2026-12-22：第一次進短影音約 3 秒，以前一步等一步）。
+  primePlan(ctx); // 各身分的分配表也先讀（recMix 要用），不排在後面多等一趟
   const [s, cand, rec, who, [likes, events, likeN]] = await Promise.all([loadReelsSettings(ctx.db), candidates(ctx), loadRecKw(ctx), viewerWho(ctx), Promise.all([
     me ? ctx.db.prepare("SELECT lesson_id AS id, created_at AS at FROM lesson_likes WHERE member_sub = ? AND created_at <= ? ORDER BY created_at DESC LIMIT 2000").bind(me, nowIso).all<{ id: string; at: string }>().then((r) => r.results) : [],
     me ? ctx.db.prepare(`SELECT lesson_id AS id, kind, sec, at FROM reel_events WHERE sub = ? AND at <= ? AND kind IN ('dwell', 'open', 'impression') ORDER BY at DESC LIMIT ${EVENT_MAX}`).bind(me, nowIso).all<{ id: string; kind: string; sec: number; at: string }>().then((r) => r.results) : [],
@@ -450,7 +454,7 @@ export async function reelsFeed(ctx: Ctx, cursor: string): Promise<ReelFeed> {
 /** 分享連結打開的那一支（同一堂、同一段）：放在動態牆最前面。 */
 export async function reelOne(ctx: Ctx, id: string, start: number | null): Promise<ReelItem> {
   const s = await loadReelsSettings(ctx.db);
-  const { courses, lessons } = await candidates(ctx, true);
+  const { courses, lessons } = await candidates(ctx, true, false);
   const l = lessons.find((x) => x.id === id) ?? fail(404, "not_found", "找不到這支影片，可能已經下架或沒有權限");
   const [it] = await buildItems(ctx, s, [l], courses, Math.floor(Math.random() * 2 ** 31), start != null && Number.isFinite(start) && start >= 0 ? Math.floor(start) : undefined);
   return it!;

@@ -2,6 +2,7 @@ import Constants from "expo-constants";
 import { useEffect, useState, type ReactNode } from "react";
 import { AppState, Linking, Platform, StyleSheet, View } from "react-native";
 import { appStatus, isOutdated, type AppStatus } from "@/api/central";
+import { dropBootWait } from "@/lib/first-feed";
 import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { Button, EmptyState } from "@/ui";
@@ -40,6 +41,10 @@ export function AppGate({ children }: { children: ReactNode }) {
         action={<Button label="前往更新" onPress={() => Linking.openURL(STORE_URL)} />}
       />
     );
+  const blocked = !!gate;
+  useEffect(() => {
+    if (blocked) dropBootWait(); // 維護中等畫面不可以被開站的等待畫面蓋住
+  }, [blocked]);
   if (!gate) return <>{children}</>;
   return <View style={[styles.fill, { backgroundColor: c.background }]}>{gate}</View>;
 }
