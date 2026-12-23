@@ -3,6 +3,6 @@
  * 只放官方的嵌入頁（網址由伺服器組好，限定 facebook.com／instagram.com），不經過任何第三方服務。
  */
 export function EmbedFrame({ url, title }: { url: string; title: string }) {
-  if (!/^https:\/\/www\.(facebook|instagram)\.com\//.test(url)) return null;
+  if (!/^https:\/\/(www\.(facebook|instagram)\.com\/|www\.ganjingworld\.com\/embed\/|odysee\.com\/\$\/embed\/)/.test(url)) return null;
   return <iframe src={url} title={title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowFullScreen scrolling="no" referrerPolicy="strict-origin-when-cross-origin" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0, backgroundColor: "#000" }} />;
 }

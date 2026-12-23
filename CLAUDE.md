@@ -122,7 +122,7 @@
 - `docs/rules/notices.md`：**通知頁、待辦、推播與 Email**（2026-12-06 全面重新規劃，取代所有舊的通知頁規則；新增通知一律 `notify()`＋`NOTICE_TYPES`）
 - `docs/rules/comments.md`：**課程留言板與教材的讚**（**留言與讚以每一筆教材為單位**、時間點、置頂、@ 標記分享者與通知、回覆、編輯刪除權限、頭像獎銜中心、封面留言數）
 - `docs/rules/my-lists-library.md`：我的最愛（我的書櫃已於 2026-12-15 永久移除）
-- `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入（13 條）
+- `docs/rules/youtube-sync-import.md`：YouTube 同步、匯入工作、一次性匯入、**影片來源測試（乾淨世界、Odysee）**
 - `docs/rules/performance-ops.md`：載入速度、部署、伺服器效能與維運、**預覽版與功能開關**
 - `docs/rules/elder-mode.md`：至尊模式（長輩大字簡易版）／超派模式切換、字體放大、跟著手機字體（1 條）
 - `docs/rules/shared-ui.md`：**共用元件資料夾 packages/ui**（行動大學與繳作業系統共用同一套元件、轉接檔、哪些已搬、共用上傳設定、推播）（11 條）

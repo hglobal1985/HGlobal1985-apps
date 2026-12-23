@@ -11,6 +11,7 @@ export * from "../../../launch/src/contract/files";
 export * from "../../../launch/src/contract/storage";
 export * from "../../../launch/src/contract/space";
 export * from "../../../launch/src/contract/reels";
+export * from "../../../launch/src/contract/outside-video";
 export * from "../../../launch/src/contract/reel-rec";
 export * from "../../../launch/src/contract/reel-stats";
 export * from "../../../launch/src/contract/skins";
