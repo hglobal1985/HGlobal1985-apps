@@ -1,5 +1,5 @@
 /**
- * 影片來源測試（杜杜龍 2026-12-23，短期測試用）：貼乾淨世界、Odysee（或拿來比對的 YouTube、Google 雲端硬碟）網址，查出影片資料給測試頁播放。
+ * 影片來源測試（杜杜龍 2026-12-23，短期測試用）：貼乾淨世界（或拿來比對的 YouTube、Google 雲端硬碟）網址，查出影片資料給測試頁播放。
  * 只查不存：不寫資料庫、不會變成教材。決定全面使用或不使用後，整個檔案連同 app/admin/source-lab.tsx 一起移除。
  */
 import type { Env } from "../d1.ts";
@@ -20,7 +20,7 @@ export const sourceLabRoutes: [string, RegExp, Handler][] = [
     /^\/admin\/source-lab$/,
     async (ctx) => {
       requireSuperAdmin(ctx);
-      const ref = (await findOutsideRef(ctx.url.searchParams.get("url") ?? "").catch(() => fail(502, "outside_down", "乾淨世界現在連不上，請稍後再試"))) ?? fail(400, "bad_url", "請貼乾淨世界、Odysee、YouTube 或 Google 雲端硬碟「單一影片」的網址（不是頻道、播放清單、資料夾或首頁）");
+      const ref = (await findOutsideRef(ctx.url.searchParams.get("url") ?? "").catch(() => fail(502, "outside_down", "乾淨世界現在連不上，請稍後再試"))) ?? fail(400, "bad_url", "請貼乾淨世界、YouTube 或 Google 雲端硬碟「單一影片」的網址（不是頻道、播放清單、資料夾或首頁）");
       const video = await readOutsideVideo(ref, undefined, { youtube: ctx.env.YOUTUBE_API_KEY, drive: ctx.env.GOOGLE_DRIVE_API_KEY }).catch(() => fail(502, "outside_down", `${OUTSIDE_NAME[ref.source]}現在連不上，請稍後再試`));
       if (!video) return fail(404, "not_found", ref.source === "drive" ? "讀不到這個檔案：請確認是影片，而且共用設為「知道連結的任何人可檢視」" : "找不到這支影片：可能已刪除、設為私人，或這個網址不是影片");
       if (video.captions) video.captions.url = `/admin/source-lab/captions?u=${encodeURIComponent(video.captions.url)}`;

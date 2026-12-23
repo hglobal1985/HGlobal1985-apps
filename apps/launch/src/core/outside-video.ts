@@ -3,21 +3,18 @@ import type { CaptionCue } from "../contract/transcribe.ts";
 import { fetchYoutubeMeta } from "../youtube.ts";
 
 /**
- * 站外影片來源：乾淨世界（ganjingworld.com）與 Odysee（杜杜龍 2026-12-23）。
+ * 站外影片來源：乾淨世界（ganjingworld.com；杜杜龍 2026-12-23）。Odysee 已移除（杜杜龍 2026-12-23「Odysee 移除」），不要再加回來。
  * 先只給「影片來源測試」頁用（routes/source-lab.ts），杜杜龍試過決定全面使用後，才接到新增教材、匯入等功能。
  * - 乾淨世界：讀官方嵌入頁（/embed/編號）裡的影片資料，串流允許別的網站播放，聲音另有一條，所以全站播放器可以完整使用。
- * - Odysee：用公開 API 查影片；只有 Odysee 已經轉成通用格式（HLS）的影片，別的網站才播得了。
- *   還沒轉好的原始檔有防盜連（回 401）——**不可以假冒來源或借用下載簽章繞過**，改用官方嵌入播放器。
- * - YouTube：只給測試頁拿來和另外兩種比對（杜杜龍 2026-12-23「增加 youtube 樣本 選項，方便我比對」）。
+ * - YouTube：只給測試頁拿來比對（杜杜龍 2026-12-23「增加 youtube 樣本 選項，方便我比對」）。
  * - Google 雲端硬碟（杜杜龍 2026-12-23「增加 google雲端硬碟 影片的選項，方便我比對」）：用官方 Drive API 讀「知道連結的人可檢視」的影片，
  *   瀏覽器不能直接讀 Google 的檔案（Google 擋跨網站），所以由伺服器分段轉送（`GET /source-lab/drive/編號`，網址有簽名、一天後失效）。
- * 只連這四個網站的固定網址，不接受其他網域。
+ * 只連這三個網站的固定網址，不接受其他網域。
  */
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
-export type OutsideRef = { source: "ganjing"; id: string } | { source: "odysee"; lbry: string } | { source: "youtube"; id: string } | { source: "drive"; id: string };
+export type OutsideRef = { source: "ganjing"; id: string } | { source: "youtube"; id: string } | { source: "drive"; id: string };
 
 const GJ_ID = /^1[0-9A-Za-z]{19,39}$/;
-const ODY_API = "https://api.na-backend.odysee.com/api/v1/proxy";
 
 /** 看得懂的網址才回傳；其他（別的網站、頻道頁、首頁）回 null。 */
 export function outsideRef(input: string): OutsideRef | null {
@@ -46,17 +43,6 @@ export function outsideRef(input: string): OutsideRef | null {
   if (/^(drive|docs)\.google\.com$/i.test(u.hostname)) {
     const id = /\/file\/(?:u\/\d+\/)?d\/([\w-]{20,80})/.exec(u.pathname)?.[1] ?? (/^\/(open|uc)$/.test(u.pathname) ? u.searchParams.get("id") : null);
     return id && DRIVE_ID.test(id) ? { source: "drive", id } : null;
-  }
-  if (/(^|\.)odysee\.com$/i.test(u.hostname)) {
-    if (parts[0] === "$") {
-      if (parts[1] !== "embed" && parts[1] !== "download") return null;
-      parts = parts.slice(2);
-      const full = parts.find((p) => /^[0-9a-f]{40}$/.test(p));
-      if (full) return { source: "odysee", lbry: `lbry://${parts[0] === full ? "x" : parts[0]}#${full}` };
-    }
-    // @頻道:8/影片:0 或 影片:abc；只有 @頻道＝頻道頁，不是影片
-    if (!parts.length || parts.length > 2 || (parts.length === 1 && parts[0]!.startsWith("@"))) return null;
-    return { source: "odysee", lbry: `lbry://${parts.map((p) => p.replace(":", "#")).join("/")}` };
   }
   return null;
 }
@@ -145,35 +131,6 @@ export function parseGanjing(html: string, id: string): OutsideVideo | null {
   };
 }
 
-type Claim = { claim_id?: string; name?: string; canonical_url?: string; error?: unknown; value?: { title?: string; thumbnail?: { url?: string }; video?: { duration?: number; width?: number; height?: number }; source?: { sd_hash?: string; media_type?: string } } };
-
-async function odysee(lbry: string, f: Fetch): Promise<OutsideVideo | null> {
-  const res = await f(`${ODY_API}?m=resolve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", method: "resolve", params: { urls: [lbry] } }), signal: AbortSignal.timeout(12_000) });
-  if (!res.ok) throw new Error("odysee");
-  const c = Object.values(((await res.json()) as { result?: Record<string, Claim> }).result ?? {})[0];
-  const sd = c?.value?.source?.sd_hash ?? "";
-  if (!c?.claim_id || c.error || !/^[0-9a-f]{40}$/.test(c.claim_id) || !/^[0-9a-f]{12,}$/.test(sd)) return null;
-  if (!/^video\//.test(c.value?.source?.media_type ?? "")) return null;
-  // Odysee 轉好通用格式後固定放在這個網址；還沒轉好回 404，有觀看限制回 401／402／403。
-  const hls = `https://player.odycdn.com/v6/streams/${c.claim_id}/${sd.slice(0, 6)}/master.m3u8`;
-  const probe = await f(hls, { signal: AbortSignal.timeout(6000) }).catch(() => null);
-  const ok = !!probe?.ok && (await probe.text()).startsWith("#EXTM3U");
-  const v = c.value?.video;
-  return {
-    source: "odysee",
-    id: c.claim_id,
-    title: (c.value?.title ?? "").trim().slice(0, 200) || "Odysee 影片",
-    seconds: v?.duration && v.duration > 0 ? v.duration : null,
-    width: v?.width || null,
-    height: v?.height || null,
-    poster: httpsOnly(c.value?.thumbnail?.url),
-    hls: ok ? hls : null,
-    // 嵌入網址一定要帶完整的「頻道／影片」路徑，只給編號會顯示「Content unavailable」。
-    embed: `https://odysee.com/$/embed/${(c.canonical_url ?? `lbry://${c.name ?? "x"}#${c.claim_id}`).replace("lbry://", "").split("/").map((p) => encodeURIComponent(p.replace("#", ":")).replace(/%40/g, "@").replace(/%3A/g, ":")).join("/")}`,
-    note: ok ? null : probe && [401, 402, 403].includes(probe.status) ? "Odysee 不開放在別的網站直接播這支影片的串流，只能用官方播放器。" : "Odysee 還沒把這支影片轉成通用格式（要不要轉由 Odysee 決定），行動大學播放器播不了，只能用官方播放器。",
-  };
-}
-
 const DRIVE_ID = /^[\w-]{20,80}$/;
 /** 向官方 Drive API 要影片內容（可只要其中一段）。金鑰放標頭，不寫進網址。 */
 export const driveMedia = (id: string, key: string, range: string | null, f: Fetch = (i, o) => fetch(i, o)) =>
@@ -219,7 +176,6 @@ async function youtube(id: string, key: string | undefined, f: Fetch): Promise<O
 export async function readOutsideVideo(ref: OutsideRef, f: Fetch = (i, o) => fetch(i, o), keys: { youtube?: string; drive?: string } = {}): Promise<OutsideVideo | null> {
   if (ref.source === "youtube") return youtube(ref.id, keys.youtube, f);
   if (ref.source === "drive") return drive(ref.id, keys.drive, f);
-  if (ref.source === "odysee") return odysee(ref.lbry, f);
   const res = await f(`https://www.ganjingworld.com/embed/${ref.id}`, { headers: { accept: "text/html", "user-agent": "Mozilla/5.0 (compatible; video-embed)" }, signal: AbortSignal.timeout(12_000) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("ganjing");

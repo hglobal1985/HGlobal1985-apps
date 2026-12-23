@@ -50,7 +50,7 @@ function trackOf(v: OutsideVideo, url: string): Track | null {
 
 /**
  * 設定 › 匯入同步 › 影片來源測試（杜杜龍 2026-12-23，短期測試用，只有超級管理員）：
- * 貼乾淨世界、Odysee 影片網址（YouTube、Google 雲端硬碟是拿來比對的），直接用「行動大學播放器」（和課程頁同一個 LessonStage）試播，並可切換官方播放器比較。
+ * 貼乾淨世界影片網址（YouTube、Google 雲端硬碟是拿來比對的），直接用「行動大學播放器」（和課程頁同一個 LessonStage）試播，並可切換官方播放器比較。
  * 只試播，不存任何資料；杜杜龍決定全面使用後，才把這兩種來源接到新增教材與匯入。
  */
 export default function SourceLabScreen() {
@@ -139,7 +139,7 @@ export default function SourceLabScreen() {
   );
   const stage = !v ? undefined : mode === "official" && officialOn ? (
     <StageFrame>
-      <EmbedFrame url={`${v.embed}?${v.source === "odysee" ? "autoplay=true" : "autoplay=1"}`} title={v.title} />
+      <EmbedFrame url={`${v.embed}?autoplay=1`} title={v.title} />
     </StageFrame>
   ) : (
     <LessonStage stage={playing && track ? { key: track.key, audio: false } : null} idle={idle} />
@@ -148,7 +148,7 @@ export default function SourceLabScreen() {
   return (
     <Screen header={false} stage={stage}>
       <AppText variant="callout" tone="muted">
-        短期測試用，只有超級管理員看得到。貼上乾淨世界、Odysee、YouTube 或 Google 雲端硬碟的影片網址就能試播，不會存進任何課程。
+        短期測試用，只有超級管理員看得到。貼上乾淨世界、YouTube 或 Google 雲端硬碟的影片網址就能試播，不會存進任何課程。
       </AppText>
       <Field label="影片網址" value={url} onChange={setUrl} placeholder="https://…" />
       {error ? <NoticeBox tone="danger" text={error} /> : null}
