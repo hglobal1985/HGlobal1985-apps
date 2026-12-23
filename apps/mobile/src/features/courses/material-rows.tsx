@@ -17,6 +17,7 @@ import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLesson, shareLink } from "@/lib/share";
 import { useTheme } from "@/theme/theme";
+import { iconPx } from "@/lib/icon-px";
 import { ROW_THUMB_STYLE, RowThumb } from "@/ui/row-thumb";
 import { ShareIcon } from "@/ui";
 import { NowPlayingIcon } from "@/ui/now-playing-icon";
@@ -153,7 +154,7 @@ export function RowShare({ label, onShare }: { label: string; onShare: () => Pro
     if ((await onShare()) === "copied") flashText("已複製連結");
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} hitSlop={{ top: 8, bottom: 8, left: 3, right: 6 }} style={({ pressed }) => [{ width: 30, height: 28, alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.6 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={press} hitSlop={{ top: 8, bottom: 8, left: 3, right: 6 }} style={({ pressed }) => [{ width: iconPx(22) + 8, height: iconPx(22) + 6, alignItems: "center", justifyContent: "center" }, pressed && { opacity: 0.6 }]}>
       <ShareIcon size={22} color={c.accent} />
     </Pressable>
   );

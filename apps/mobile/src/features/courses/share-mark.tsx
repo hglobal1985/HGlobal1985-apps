@@ -58,10 +58,11 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
     let tries = 0;
     let fix: ReturnType<typeof setTimeout> | undefined;
     const go = (el: Element) => {
-      const top = stage ? document.getElementById(stage)?.getBoundingClientRect().top : undefined;
-      if (stage && top !== undefined) {
-        const view = el.closest("[data-stable-gutter]")?.getBoundingClientRect();
-        if (el.getBoundingClientRect().bottom - top <= (view?.height ?? window.innerHeight)) return scrollToVisible(stage);
+      const st = stage ? document.getElementById(stage) : null;
+      const box = el.closest("[data-stable-gutter]");
+      // 平板橫式左右分欄：影片在左邊那一欄不會跟著捲，照一般方式捲到那一列就好。
+      if (stage && st && box?.contains(st)) {
+        if (el.getBoundingClientRect().bottom - st.getBoundingClientRect().top <= box.clientHeight) return scrollToVisible(stage);
         return el.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       el.scrollIntoView({ behavior: "smooth", block: mark ? "center" : "start" });

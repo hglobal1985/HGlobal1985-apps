@@ -4,6 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/theme/theme";
+import { UI_SCALE } from "@/theme/ui-scale";
 import { radius, space, type as typo } from "@/theme/tokens";
 import { AppText, NARROW, narrowDate } from "@/ui";
 import { AskChipOver, useAskChip } from "@/ui/ask-chip";
@@ -139,7 +140,7 @@ export function ListSection({ title, count, actions, open = true, onToggle }: { 
 
 /** 按鈕區與讚膠囊的間隔、膠囊高度（like-pill.tsx 的 pill）。 */
 const CORNER_GAP = 2;
-const CORNER_H = 26;
+const CORNER_H = Math.round(26 * UI_SCALE);
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 4, paddingLeft: space.sm, paddingRight: 0, borderBottomWidth: StyleSheet.hairlineWidth },

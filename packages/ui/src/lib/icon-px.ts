@@ -8,4 +8,6 @@ import { elderTextScale } from "./elder-mode";
  * 凡是「外框尺寸寫死、裡面放圖示」的地方，外框一律用這裡算：iconPx(圖示 size) ＝ 圖示實際大小；iconScale() ＝ 倍數。手機是 1 倍，不變。
  */
 export const iconScale = () => UI_SCALE * UI_SCALE * elderTextScale();
+/** 反過來：要圖示在平板「實際畫出來」剛好是 px 大小時，size 要給多少（例如播放圓圈要和大頭照一樣大）。手機不變。 */
+export const iconSizeFor = (px: number) => px / (UI_SCALE * UI_SCALE);
 export const iconPx = (size: number) => Math.round(size * iconScale());

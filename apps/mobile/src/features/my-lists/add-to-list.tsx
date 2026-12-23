@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import { trackFeature } from "@/lib/feature-track";
 import { useSession } from "@/state/session";
 import { useTheme } from "@/theme/theme";
+import { iconPx } from "@/lib/icon-px";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Button } from "@/ui";
 import { BottomSheet, useSheetDismiss, SheetScroll } from "@/ui/bottom-sheet";
@@ -96,9 +97,9 @@ function RowAddToListInner({ target, title }: { target: ListRef; title: string }
         accessibilityLabel={on ? `已加入 ${n} 份清單：${title}` : `加入我的最愛：${title}`}
         onPress={() => login() && setOpen(true)}
         hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
-        style={({ pressed }) => [styles.rowBtn, on && { backgroundColor: "#FFD43B", borderRadius: 15 }, pressed && { opacity: 0.6 }]}
+        style={({ pressed }) => [styles.rowBtn, { width: iconPx(22) + 10, height: iconPx(22) + 10 }, on && { backgroundColor: "#FFD43B", borderRadius: iconPx(15) }, pressed && { opacity: 0.6 }]}
       >
-        <ListIcon size={22} color={c.accent} added={on} />
+        <ListIcon size={iconPx(22)} color={c.accent} added={on} />
       </Pressable>
       {open ? <AddToListSheet target={target} title={title} onClose={() => setOpen(false)} /> : null}
     </>
@@ -251,7 +252,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
 const styles = StyleSheet.create({
   headBtn: { minWidth: 40, height: 40, borderRadius: 20, flexDirection: "row", gap: 4, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  rowBtn: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  rowBtn: { alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: minTouch + 8, borderTopWidth: StyleSheet.hairlineWidth },
   newBox: { gap: space.sm, paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   input: { minHeight: minTouch, borderWidth: 1.5, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16 },
