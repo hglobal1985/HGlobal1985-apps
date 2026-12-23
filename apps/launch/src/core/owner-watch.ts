@@ -100,21 +100,32 @@ export const KINDS: Kind[] = [
       return st.mode === "claude" && spent >= CLAUDE_FREE_USD * 0.9 && spent < CLAUDE_FREE_USD * 1.2 ? [{ k: "90", label: `已經用了約 ${usd(spent)} 美元（免費額度 ${CLAUDE_FREE_USD} 美元），用完會自動改用 Cloudflare 免費模型` }] : [];
     },
   },
+  // 杜杜龍 2026-12-24：「用到 80% 和 100% 時各通知我一次，同一天不重複通知」。時間點由 ai-gate.ts 記在 ai_usage（warn_at／full_at），發生的當下就會來查一次。
   {
-    kind: "ai-daily", group: "quota", label: "每天的免費 AI 點數", desc: "Cloudflare 每天的免費點數用完（連續好幾天用完只通知第一天）", link: "/admin/ai-models",
-    title: () => "今天的免費 AI 點數用完了",
+    kind: "ai-80", group: "quota", label: "AI 每日用量到 80%", desc: "今天的 Cloudflare AI 用量到每日上限的 80%（每天最多一次）", link: "/admin/ai-models",
+    title: () => "今天的 AI 用量到 80% 了",
     run: async ({ db, now }) => {
-      const s = await (await import("../ai-models.ts")).usageSummary(db, now);
-      return s.capEnabled && s.used >= s.dailyCap * FULL ? [{ k: "full", label: `用了 ${s.used} 點（上限 ${s.dailyCap}），要用到免費 AI 的工作先暫停，早上 8 點自動恢復` }] : [];
+      const t = await aiDay(db, now);
+      return t.warn_at && t.warn_at !== t.full_at ? [{ k: t.day, label: `用了 ${num(t.used)} 點（每日上限 ${num(t.cap)}），用完後會自動排隊，明天早上 8 點後繼續` }] : [];
     },
   },
   {
-    kind: "tr-month", group: "quota", label: "轉文字每月付費上限", desc: "逐字稿這個月的付費上限用完", link: "/admin/media-tr-settings",
-    title: () => "轉文字這個月的付費上限用完了",
+    kind: "ai-100", group: "quota", label: "AI 每日用量用完", desc: "今天的 Cloudflare AI 額度用完，剩下的自動排隊等明天早上 8 點（每天最多一次）", link: "/admin/ai-models",
+    title: () => "今天的 AI 免費額度用完了",
     run: async ({ db, now }) => {
-      const { loadMediaTr, USD_PER_NEURON } = await import("./media-tr.ts");
-      const [st, [u], [w]] = await Promise.all([loadMediaTr(db), rows<{ n: number }>(db, "SELECT COALESCE(SUM(paid_neurons), 0) AS n FROM media_tr_usage WHERE day LIKE ?", `${utcMonth(now)}%`), rows<{ n: number }>(db, "SELECT COUNT(*) AS n FROM media_tr WHERE status IN ('paused', 'queued')")]);
-      return st.running && st.paid && st.monthlyUsd > 0 && (u?.n ?? 0) * USD_PER_NEURON >= st.monthlyUsd * FULL ? [{ k: utcMonth(now), label: `${usd(st.monthlyUsd)} 美元用完了，還有 ${w?.n ?? 0} 支在排隊；接下來每天用免費點數慢慢做，下個月 1 號恢復` }] : [];
+      const t = await aiDay(db, now);
+      if (!t.full_at) return [];
+      const [w] = await rows<{ n: number }>(db, "SELECT COUNT(*) AS n FROM media_tr WHERE status IN ('paused', 'queued')");
+      return [{ k: t.day, label: `用了 ${num(t.used)} 點（每日上限 ${num(t.cap)}，留一點給其他 AI 功能）。${w?.n ? `還有 ${num(w.n)} 支逐字稿在排隊，` : ""}明天早上 8 點後自動繼續，不會多花錢` }];
+    },
+  },
+  {
+    kind: "tr-month", group: "quota", label: "AI 每月付費上限", desc: "這個月超過免費額度的花費到每月上限", link: "/admin/media-tr-settings",
+    title: () => "這個月的 AI 付費上限用完了",
+    run: async ({ db, now }) => {
+      const [{ monthOver }, { readLimits }, { neuronsUsd }] = await Promise.all([import("./ai-quota.ts"), import("./ai-gate.ts"), import("../contract/ai-quota.ts")]);
+      const [over, lim] = await Promise.all([monthOver(db, now), readLimits(db)]);
+      return lim.monthNeurons > 0 && over >= lim.monthNeurons * FULL ? [{ k: utcMonth(now), label: `${usd(neuronsUsd(lim.monthNeurons))} 美元用完了；接下來每天只用免費額度慢慢做，下個月 1 號早上 8 點重新計算` }] : [];
     },
   },
   {
@@ -265,6 +276,15 @@ async function incident(d: Deps, kind: string, least: number): Promise<Hit[]> {
   return r && r.n >= least ? [{ k: "now", label: r.note }] : [];
 }
 
+const num = (n: number) => Math.round(n).toLocaleString("en-US");
+/** 今天（UTC）的 AI 用量與兩個通知時間點。 */
+async function aiDay(db: D1Database, now: Date) {
+  const { readLimits } = await import("./ai-gate.ts");
+  const day = now.toISOString().slice(0, 10);
+  const [r] = await rows<{ neurons: number; warn_at: string; full_at: string }>(db, "SELECT neurons, warn_at, full_at FROM ai_usage WHERE day = ?", day);
+  return { day, cap: (await readLimits(db)).cap, used: r?.neurons ?? 0, warn_at: r?.warn_at ?? "", full_at: r?.full_at ?? "" };
+}
+
 type State = { kind: string; n: number; note: string; off: number; checked_at: string | null; notified_at: string | null };
 const loadState = async (db: D1Database) => new Map((await rows<State>(db, "SELECT * FROM owner_watch")).map((r) => [r.kind, r]));
 const superSubs = async (db: D1Database) => (await rows<{ s: string }>(db, "SELECT member_sub AS s FROM member_contacts WHERE is_super = 1")).map((r) => r.s);
@@ -278,14 +298,15 @@ const listed = (hits: Hit[]) => {
   return names.length ? `${names.slice(0, 5).join("、")}${hits.length > 5 ? `…等 ${hits.length} 筆` : ""}` : "";
 };
 
-/** 檢查一輪並通知。live＝只查要超級管理員登入的那幾種；force＝全部馬上查一次（後台按「立即檢查」）。回傳這次通知了幾種。 */
-export async function runWatch(d: Omit<Deps, "now"> & { now?: Date; force?: boolean }): Promise<number> {
+/** 檢查一輪並通知。live＝只查要超級管理員登入的那幾種；force＝全部馬上查一次（後台按「立即檢查」）；only＝只查這幾種（AI 用量剛到 80%、剛用完時）。回傳這次通知了幾種。 */
+export async function runWatch(d: Omit<Deps, "now"> & { now?: Date; force?: boolean; only?: string[] }): Promise<number> {
   const { db } = d;
   const now = d.now ?? new Date();
   const deps: Deps = { ...d, now };
   const [state, subs] = [await loadState(db), await superSubs(db)];
   const send: { kind: Kind; hits: Hit[] }[] = [];
   for (const kind of KINDS) {
+    if (d.only && !d.only.includes(kind.kind)) continue;
     if (kind.live ? !d.token : !!d.token && !d.force) continue;
     const st = state.get(kind.kind);
     if (!d.force && kind.everyH && st?.checked_at && st.checked_at > ago(now, kind.everyH)) continue;

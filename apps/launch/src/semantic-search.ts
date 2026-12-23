@@ -6,7 +6,8 @@
 import type { D1Database, Env } from "./d1.ts";
 import { loadSearchSettings } from "./search-settings.ts";
 import { SOURCES, candidates, resolveHits, tagOf, type Hit, type SourceKind } from "./search-sources.ts";
-import { AiStopped, loadSelection, markExhausted, refundAi, reserveAi } from "./ai-models.ts";
+import { AiStopped, loadSelection } from "./ai-models.ts";
+import { AiFailed, runAi } from "./core/ai-gate.ts";
 
 /** 相似度門檻：低於這個不算相近（BGE-M3 的餘弦相似度；偏保守，寧可少一點也不要不相干）。 */
 export const SEMANTIC_MIN = 0.62; // 2026-11-25 由 0.55 小幅提高（搜「水機」連雅姿、紐崔萊都被撈進來）
@@ -35,23 +36,12 @@ export function cosine(a: Int8Array, b: Int8Array): number {
   return d / (127 * 127);
 }
 
-async function embed(env: Env, db: D1Database, texts: string[]): Promise<number[][]> {
-  if (!env.AI) throw new AiStopped("尚未綁定 Workers AI");
+/** item＝這一批的名字（排程用）：同一批失敗最多重試 3 次，之後跳過。 */
+async function embed(env: Env, db: D1Database, texts: string[], item?: string): Promise<number[][]> {
   const model = (await loadSelection(db)).embedding!;
-  const est = await reserveAi(db, model, { inputTokens: texts.reduce((n, t) => n + t.length + 2, 0) });
-  try {
-    const res = (await env.AI.run(model as never, { text: texts } as never)) as { data?: number[][] };
-    if (!res?.data || res.data.length !== texts.length) throw new Error("embedding_failed");
-    return res.data;
-  } catch (e) {
-    const msg = String((e as Error)?.message ?? e);
-    if (/3036|daily free allocation/i.test(msg)) {
-      await markExhausted(db);
-      throw new AiStopped("今天的 AI 免費額度已用完");
-    }
-    await refundAi(db, est);
-    throw e;
-  }
+  const res = await runAi<{ data?: number[][] }>(env, db, { model, input: { text: texts }, work: { inputTokens: texts.reduce((n, t) => n + t.length * 2 + 2, 0) }, item });
+  if (!res?.data || res.data.length !== texts.length) throw new Error("embedding_failed");
+  return res.data;
 }
 
 /** 排程：替還沒有向量（或文字改過）的各類資料補向量（課程、教材、區塊、系列、中心、課程介紹、EDM、相片；見 search-sources.ts），每次最多 3 批。額度用完或沒綁定 AI 就停。 */
@@ -71,11 +61,12 @@ export async function indexSearchVectors(env: Env, db: D1Database = env.DB): Pro
     const batch = todo.slice(round * BATCH, (round + 1) * BATCH);
     if (!batch.length) break;
     try {
-      const vecs = await embed(env, db, batch.map((r) => r.txt.slice(0, 200)));
+      const vecs = await embed(env, db, batch.map((r) => r.txt.slice(0, 200)), `vec:${batch[0]!.kind}:${batch[0]!.ref}:${batch.length}`);
       await db.batch(batch.map((r, i) => db.prepare("INSERT OR REPLACE INTO search_vectors (kind, ref_id, txt, vec) VALUES (?, ?, ?, ?)").bind(r.kind, r.ref, r.txt, packVec(vecs[i]!))));
       done += batch.length;
     } catch (e) {
       if (e instanceof AiStopped) break;
+      if (e instanceof AiFailed && e.gaveUp) continue; // 這一批試了 4 次都不行：跳過，不要卡住後面的
       console.error("search vectors", e instanceof Error ? e.message : "error");
       break;
     }
