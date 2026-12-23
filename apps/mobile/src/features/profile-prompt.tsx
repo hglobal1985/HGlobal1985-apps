@@ -16,6 +16,7 @@ import { radius, space } from "@/theme/tokens";
 import { AppText, Icon } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { sendableKey, type ProfileKey } from "@/features/profile/identity-keys";
+import { readDraft, writeDraft } from "@/features/profile/profile-draft";
 import { realEmail } from "../../../launch/src/contract/email";
 import { MEMBER_KEY_LABEL, MemberEditSheet, MemberFields, memberMissing, type MemberKey, type MemberVals, type MissKey } from "@/features/profile/member-fields";
 
@@ -221,6 +222,23 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (first) apply(first);
     else load();
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 上次填到一半的內容（profile-draft.ts，杜杜龍 2026-12-23；要排在上面「帶入已存資料」之後，才不會被蓋掉）：第一次拿到資料時接著填；之後只要有改動就記下來，存好或放棄就刪掉。
+  const owner = member?.viewAs ? undefined : member?.sub;
+  const [drafted, setDrafted] = useState(false);
+  useEffect(() => {
+    if (!data || drafted) return;
+    const d = readDraft(owner);
+    if (d) {
+      setVals((v) => ({ ...v, ...(d.vals as Partial<Record<Key, string>>) }));
+      setTick(d.tick);
+      setNcTick(d.nc);
+      setPicked(d.picked);
+      setSheetEdit(true);
+      if (inline) setEditing(true);
+      setVer((n) => n + 1);
+    }
+    setDrafted(true);
+  }, [data, drafted, owner, inline]);
   // 邀請連結自動帶入介紹人（杜杜龍 2026-12-15，lib/invite-link.ts、launch core/invite.ts）：
   // 還沒填完基本資料的新會員，這台裝置是用某位會員的邀請連結打開的 → 伺服器記一筆註冊並通知邀請人；
   // 「如何得知本App？」自動選「朋友介紹」、朋友名字＝邀請人的真實本名；系統、中心、上手白金、上手鑽石預先填邀請人的（都可以改）。
@@ -257,7 +275,15 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   const amwayChanged = !!data && tick !== data.enabled; // 勾選狀態跟已儲存的不同（要打勾或取消，按儲存才生效）
   // 安麗新朋友勾勾有改（勾了「非安麗會員」就不送：中央會自動存成 false）。
   const ncChanged = !!data?.newcomer && amway && ncTick !== data.newcomer.on;
-  const dirty = inline && (changed.length > 0 || amwayChanged || ncChanged);
+  const touched = changed.length > 0 || amwayChanged || ncChanged;
+  const dirty = inline && touched;
+  // 停手半秒才寫進手機，打字不會卡；欄位以外只有「選過身份」也算（還沒改任何字也要記得）。
+  const draftText = drafted && data && (touched || (picked && (needIdentity || !data.legalName.trim()))) ? JSON.stringify({ vals: Object.fromEntries(changed.map((k) => [k, vals[k]])), tick, nc: ncTick, picked }) : "";
+  useEffect(() => {
+    if (!drafted) return;
+    const t = setTimeout(() => writeDraft(owner, draftText ? (JSON.parse(draftText) as Parameters<typeof writeDraft>[1]) : null), draftText ? 400 : 0);
+    return () => clearTimeout(t);
+  }, [drafted, draftText, owner]);
   // 檢視／編輯狀態（杜杜龍 2026-11-25，只有至尊頁）：資料沒填完＝每次進頁都是編輯狀態，離開前一定先問「資料未完成是否放棄？」；
   // 資料全部填完並儲存之後，再進頁是檢視狀態（欄位不能點），要按「編輯」才能改。
   const savedComplete = formComplete(data);
@@ -275,7 +301,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
   // 上拉面板也一樣（杜杜龍 2026-12-12）：資料全部填完、而且沒有等待審核的欄位（獎銜、中心都審核通過）→ 打開時淡色鎖住，按「編輯」才能改；沒填完或審核中照舊直接可改。
   const reviewDone = !!data && (!data.enabled || (["rank", "education_center"] as const).every((k) => { const f = data.fields[k]; return !f || (f.pending === null && f.status !== "pending"); }));
   const [sheetEdit, setSheetEdit] = useState(false);
-  const sheetLocked = !inline && !!data && savedComplete && reviewDone && !sheetEdit;
+  const sheetLocked = !inline && !!data && savedComplete && reviewDone && !sheetEdit && !needIdentity; // 還沒選過身份的人一律直接可以選、可以填
   const readOnly = (inline && editing === false) || sheetLocked;
   const incomplete = inline && editing === true && !savedComplete;
   const guarded = inline && editing === true && (dirty || !savedComplete);
@@ -359,7 +385,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     if (Platform.OS === "web" && typeof document !== "undefined") setTimeout(() => document.getElementById(`pf-${firstMissing}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 400);
   }, [focusMissing, data, firstMissing]);
   // 不填寫也可以直接關閉（杜杜龍 2026-12-03 改：取消「有勾選就關不掉」；沒填完下次進來仍會自動彈出提醒）。
-  const tryClose = onClose;
+  // 有改動時面板會先問「放棄修改嗎？」，按了放棄才會走到這裡 → 草稿一起刪掉；什麼都沒改（只選了身份）就留著，下次不用重選。
+  const tryClose = () => {
+    if (touched) writeDraft(owner, null);
+    onClose();
+  };
   const save = async () => {
     if (needIdentity && !picked) {
       setMsg({ ok: false, text: "請先選擇你的身份" });
@@ -400,6 +430,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
       // 儲存成功後立刻重新取一次會員資料（杜杜龍 2026-11-23 回報本名按儲存後再進來又變空白）：
       // 首頁／設定頁保存的是開啟 App 時帶來的舊資料（含 profileForm、profileMissing），不更新的話再開面板會看到舊值，還會再次誤判「資料不全」而彈出。
       if (!r.errors.length && !r.systemNotice) await refreshMember(0).catch(() => undefined);
+      if (!r.errors.length && !r.systemNotice) writeDraft(owner, null); // 存好了，草稿刪掉
       if (!r.errors.length && !r.systemNotice && !inline) flashText(r.pending ? "已儲存，部分欄位等待審核" : "已儲存到會員中心");
       if (!r.errors.length && !r.systemNotice && !inline) onClose(); // 儲存成功就自動關閉視窗（杜杜龍 2026-11-19）；放在頁面裡的不關閉
     } catch (e) {
@@ -441,7 +472,7 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
     // 身份三選一（杜杜龍 2026-12-14）：還沒存過真實姓名的新會員一打開先選身份；之後用姓名列右邊的「重選身份」改。
     identity: data
       ? {
-          ask: needIdentity ? !picked : !data.legalName.trim() && !data.newcomer?.on,
+          ask: !picked && (needIdentity || (!data.legalName.trim() && !data.newcomer?.on)),
           onPick: (id) => { setTick(id !== "non"); setNcTick(id === "newcomer"); setPicked(true); setShowBad(false); setMsg(null); },
         }
       : undefined,
@@ -472,11 +503,11 @@ export function ProfilePrompt({ onClose, initial: first, inline = false, focusMi
         key={ver}
         {...fieldProps}
         selfCouple
-        loading={!data}
+        loading={!data || !drafted}
         onClose={tryClose}
         onSave={save}
         onEdit={sheetLocked ? () => setSheetEdit(true) : undefined}
-        dirty={changed.length > 0 || amwayChanged || ncChanged}
+        dirty={touched}
         busy={busy}
         error={error ?? (msg && !msg.ok ? msg.text : null)}
       />

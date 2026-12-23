@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconBtn, LookProvider, OwnTopBar, NavRow, T, usePal } from "@/features/skin/kit";
 import { leavePage } from "@/lib/nav-trail";
 import { DeskSize, useWide } from "@/features/skin/real-size";
-import { ColorBars, Daily, Filters, Headline, Hours, HowCounted, Kpis, Leave, Mix, Never, NeverList, Ranking, TagRank, Tip } from "../parts";
+import { ColorBars, Daily, Filters, Headline, Hours, HowCounted, Kpis, Leave, Mix, Never, NeverList, Ranking, Starts, TagRank, Tip } from "../parts";
 import type { Stats } from "../use-stats";
 
 export function StorySkin({ data }: { data: Stats }) {
@@ -37,6 +37,7 @@ function Story({ s }: { s: Stats }) {
   const right = (
     <>
       {wide ? <Ranking s={s} /> : <Leave s={s} />}
+      <Starts s={s} />
       <TagRank s={s} />
       <Hours s={s} />
       <Daily s={s} />

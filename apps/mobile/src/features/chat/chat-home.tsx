@@ -1,5 +1,6 @@
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { router, useFocusEffect } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset, useReportAway } from "@/lib/home-reset";
@@ -209,7 +210,7 @@ export function ChatHome() {
   // 訪客（杜杜龍 2026-12-21）：照樣顯示聊天頁原本的樣子（上方工具列、分類、留言／系統／LINE助理三列），
   // 最上面放全站同一顆登入鈕（LoginPrompt，和首頁、課程、搜尋一樣）；點任何一處都先去登入。
   if (!member) {
-    const goLogin = () => router.push({ pathname: "/me", params: { next: typeof window !== "undefined" ? window.location.pathname : "/chat" } } as never);
+    const goLogin = () => openTab({ pathname: "/me", params: { next: typeof window !== "undefined" ? window.location.pathname : "/chat" } } as never);
     return (
       <Screen noPull header={false} gutter={0} gap={0} topBar={<ChatTopFrame><ChatTopBar current="all" onTab={goLogin} onSearch={goLogin} title={<Text style={{ fontSize: 22, fontWeight: "800", color: c.text }}>聊天</Text>} /></ChatTopFrame>}>
         <View style={{ padding: space.md }}>

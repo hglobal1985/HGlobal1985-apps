@@ -5,6 +5,7 @@ import { useTheme } from "@/theme/theme";
 import { space } from "@/theme/tokens";
 import { UI_SCALE } from "@/theme/ui-scale";
 import { AppText } from "@/ui";
+import { neverRotateHint, useRotateHintBar } from "@/features/player/rotate-hint";
 import { useLike } from "./like-store";
 
 /** 讚的大拇指（短影音、課程頁、Line雲端頻道同一款）。 */
@@ -33,6 +34,8 @@ export function LikePill({ lesson, big }: { lesson: Pick<Lesson, "id" | "title" 
       accessibilityLabel={`${on ? "收回讚" : "按讚"}：${lesson.title}，目前 ${n} 個讚`}
       hitSlop={big ? { top: 6, bottom: 6, left: 6, right: 6 } : { top: 6, bottom: 8, left: 10, right: 4 }}
       onPress={toggle}
+      // 右下角浮動鈕（回到頁首、留言）停下來時會讓開有這個記號的鈕（ui/scroll-top.tsx，杜杜龍 2026-12-23）。
+      {...({ dataSet: { floatAvoid: "" } } as object)}
       style={({ pressed }) => [big ? styles.big : styles.pill, { borderColor: c.accent, backgroundColor: on ? c.accent : c.surface }, pressed && { opacity: 0.6 }]}
     >
       <ThumbIcon on={on} size={px(big ? 20 : 15)} color={color} />
@@ -52,11 +55,26 @@ export function LikePill({ lesson, big }: { lesson: Pick<Lesson, "id" | "title" 
 /** 播放器下方一列（杜杜龍 2026-12-23）：左邊正在播的那一筆教材名稱，右邊讚膠囊。 */
 export function NowLikeBar({ lesson }: { lesson: Lesson }) {
   const { c } = useTheme();
+  const hint = useRotateHintBar(); // 直式開始播影片的前 3 秒，教材名稱的位置改寫「轉橫式會自動全螢幕」（不蓋住影片、高度不變）
   return (
     <View style={[styles.bar, { backgroundColor: c.surface, borderBottomColor: c.border }]}>
-      <AppText variant="headline" numberOfLines={2} style={{ flex: 1, minWidth: 0 }}>
-        {lesson.title}
-      </AppText>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <AppText variant="headline" numberOfLines={2} style={{ opacity: hint ? 0 : 1 }}>
+          {lesson.title}
+        </AppText>
+        {hint ? (
+          <View style={styles.hint} accessibilityLiveRegion="polite">
+            <AppText variant="callout" numberOfLines={1} style={{ flexShrink: 1, fontWeight: "700" }}>
+              轉橫式會自動全螢幕
+            </AppText>
+            <Pressable accessibilityRole="button" onPress={neverRotateHint} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
+              <AppText variant="callout" style={{ color: c.accentText, fontWeight: "700", textDecorationLine: "underline" }}>
+                不再提醒
+              </AppText>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
       <LikePill lesson={lesson} big />
     </View>
   );
@@ -71,5 +89,6 @@ const styles = StyleSheet.create({
   text: { fontSize: px(13), lineHeight: px(16), fontWeight: "700" },
   big: { height: px(36), minWidth: px(64), borderRadius: px(18), borderWidth: 1.5, paddingHorizontal: px(14), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   bigText: { fontSize: px(15), lineHeight: px(19), fontWeight: "800" },
+  hint: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, flexDirection: "row", alignItems: "center", gap: space.md },
   bar: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
 });

@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { Btn, LookProvider, SiteTopBar, usePal } from "@/features/skin/kit";
-import { ColorBars, Daily, Filters, Hours, HowCounted, Kpis, Leave, Mix, Never, NeverList, Ranking, Section, TagRank, Tip } from "../parts";
+import { ColorBars, Daily, Filters, Hours, HowCounted, Kpis, Leave, Mix, Never, NeverList, Ranking, Section, Starts, TagRank, Tip } from "../parts";
 import type { Stats } from "../use-stats";
 
 export function ClassicStats({ data }: { data: Stats }) {
@@ -26,6 +26,7 @@ function Body({ s }: { s: Stats }) {
         <Tip s={s} />
         <ColorBars s={s} />
         <Leave s={s} />
+        <Starts s={s} />
         <TagRank s={s} />
         <Hours s={s} />
         <Daily s={s} />

@@ -6,9 +6,12 @@ import { useSession } from "@/state/session";
 
 /**
  * 會員裝置登記（杜杜龍 2026-12-22：排除程式問題用；規則見 docs/rules/member-central.md）：登入後在背景送一次瀏覽器、型號、系統、螢幕。
- * 同一位會員在同一個瀏覽器一天最多送一次；沒有畫面、不詢問、失敗不影響使用。測試身分、檢視別人身分時不送。
+ * 沒有畫面、不詢問、失敗不影響使用。測試身分、檢視別人身分時不送。
+ * 「最近使用」要準（杜杜龍 2026-12-23）：以前一天只送一次、而且只在整個 App 重新開啟時才送，手機從背景切回來都不算，時間停在很久以前。
+ * 現在開啟、從背景切回來、一直開著用，只要離上次登記超過一小時就再送一次。
  */
 const KEY = "hglobal:learn:device-report";
+const EVERY = 3600_000;
 
 async function collect(): Promise<DeviceRaw> {
   const nav = navigator as Navigator & {
@@ -41,20 +44,39 @@ export function DeviceReport() {
   const sub = member && !member.demo && !member.viewAs ? member.sub : null;
   useEffect(() => {
     if (Platform.OS !== "web" || !sub) return;
-    const mark = `${sub}|${new Date().toISOString().slice(0, 10)}`;
-    try {
-      if (localStorage.getItem(KEY) === mark) return;
-    } catch {
-      /* 無痕模式讀不到就照送 */
-    }
-    // 等開站的重要請求先跑完再送，不搶網路。
-    const t = setTimeout(() => {
+    let busy = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const last = () => {
+      try {
+        const [who, at] = (localStorage.getItem(KEY) ?? "").split("|");
+        return who === sub ? Number(at) || 0 : 0;
+      } catch {
+        return 0; // 無痕模式讀不到就照送
+      }
+    };
+    const send = () => {
+      if (busy || document.visibilityState !== "visible" || Date.now() - last() < EVERY) return;
+      busy = true;
       void collect()
         .then((d) => api("POST", "/me/device", d))
-        .then(() => localStorage.setItem(KEY, mark))
-        .catch(() => undefined);
-    }, 8000);
-    return () => clearTimeout(t);
+        .then(() => localStorage.setItem(KEY, `${sub}|${Date.now()}`))
+        .catch(() => undefined)
+        .finally(() => (busy = false));
+    };
+    // 等開站（或切回來）的重要請求先跑完再送，不搶網路。
+    const soon = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(send, ms);
+    };
+    const seen = () => document.visibilityState === "visible" && soon(3000);
+    soon(8000);
+    document.addEventListener("visibilitychange", seen);
+    const again = setInterval(send, EVERY / 4);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(again);
+      document.removeEventListener("visibilitychange", seen);
+    };
   }, [sub]);
   return null;
 }

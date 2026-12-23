@@ -1,6 +1,7 @@
 import { UniversityIcon } from "@/ui/university-icon";
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Linking, Platform, Pressable, View, useWindowDimensions } from "react-native";
@@ -63,7 +64,7 @@ export function LockerItemScreen({ id, linkToken, shareToken }: { id: string; li
       <Screen>
         {head}
         <EmptyState icon="lock-closed-outline" title="看不到這個檔案" body={error} />
-        {member ? <Button variant="secondary" label="重新整理" icon="refresh-outline" onPress={reload} fullWidth /> : <Button label="登入" icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: itemHref(id) } })} fullWidth />}
+        {member ? <Button variant="secondary" label="重新整理" icon="refresh-outline" onPress={reload} fullWidth /> : <Button label="登入" icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: itemHref(id) } })} fullWidth />}
       </Screen>
     );
   if (!data) return <Screen>{head}{loading ? <LoadingView /> : null}</Screen>;

@@ -8,7 +8,7 @@ import { runKeywords } from "../src/core/reel-keywords.ts";
 import { forgetPlan, forgetRec } from "../src/core/reel-rec.ts";
 import { rollReels } from "../src/core/reel-stats.ts";
 import { setAspectFetch } from "../src/core/reels-tune.ts";
-import { statView } from "../src/contract/reel-stats.ts";
+import { startView, statView } from "../src/contract/reel-stats.ts";
 import type { Env } from "../src/d1.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
@@ -171,6 +171,22 @@ test("短影音成效：會員與訪客都算、重複加總不會多算、管�
   assert.equal(all.never.length, 89);
   assert.equal((await call("POST", "/admin/reels-stats/weight", admin, { id: "kc0", w: 0 })).status, 200);
   assert.ok(!(await call<RecStudio>("GET", "/admin/reels-rec", admin)).data.videos.some((v) => v.id === "kc0"), "不要出現的就不在短影音裡");
+});
+
+test("短影音成效：幾秒開始播——會員訪客都算、分裝置、不寫進個人紀錄", async () => {
+  const user = await login("demo-student"), admin = await login("demo-admin");
+  const st = (sec: number, plat: string, more = {}) => ({ id: "kc0", kind: "start", sec, plat, first: false, ok: true, ...more });
+  const before = (await env.DB.prepare("SELECT COUNT(*) AS n FROM reel_events").first<{ n: number }>())!.n;
+  await call("POST", "/reels/event", user, { events: [st(0.6, "iphone"), st(3, "iphone"), st(12, "iphone"), st(5, "iphone", { ok: false }), st(2.5, "iphone", { first: true })] });
+  await call("POST", "/reels/event", undefined, { events: [st(1.5, "android"), st(1, "亂填的"), { ...st(1, "iphone"), id: "沒有這支" }] });
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM reel_events").first<{ n: number }>())!.n, before);
+  const s = (await call<ReelStats>("GET", "/admin/reels-stats?days=7", admin)).data;
+  const v = startView(s.starts, "iphone");
+  assert.deepEqual(v.next, { n: 3, secs: 15.6, b1: 1, b2: 0, b4: 1, b8: 0, fails: 1 });
+  assert.equal(v.first.n, 1);
+  assert.deepEqual(v.slowest, [{ id: "kc0", avg: 5.2, n: 3, fails: 1 }]);
+  assert.equal(startView(s.starts, "android").next.b2, 1);
+  assert.equal(startView(s.starts, "other").next.n, 1);
 });
 
 test("短影音成效：某一色明顯比較常滑走，會建議少一點；先不要就不再提", async () => {

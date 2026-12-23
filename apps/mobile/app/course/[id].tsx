@@ -1,5 +1,6 @@
 import { UploadSheet } from "@/features/uploads/add-fab";
-import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { PendingSheet } from "@/features/orders/pending-sheet";
 import { showUrlAlias } from "@/lib/url-alias";
 import { blockOfLesson, useScrollToMark } from "@/features/courses/share-mark";
@@ -399,7 +400,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
     // 還不能報名（杜杜龍 2026-12-22 回報「沒有報名的按鈕」）：按鈕一樣在原位，變灰色不能按，第二行寫原因，不可以整顆不見。
     if (member && !course.eligible) return <Button variant="secondary" label="目前不能報名" sub={rankText} icon="lock-closed-outline" disabled onPress={() => undefined} fullWidth />;
     if (course.priceTba) return <Button variant="secondary" label="尚未開放報名" sub="費用公布後開放" icon="time-outline" disabled onPress={() => undefined} fullWidth />;
-    if (!member) return <Button variant="register" label="登入後免費報名" sub={regSub} icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } })} fullWidth />;
+    if (!member) return <Button variant="register" label="登入後免費報名" sub={regSub} icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: `/course/${course.id}` } })} fullWidth />;
     // 指定邀請制：按下去原地變成輸入邀請碼（有「無邀請碼」改走人工審核）；不看獎銜。
     if (course.inviteOnly) return <InviteJoin label="免費報名" sub={regSub} hasCode={course.inviteHasCode} busy={busy === key} error={message?.tone === "danger" ? message.text : null} onSubmit={(code) => void register(code)} />;
     if (free) return <Button variant="register" label="免費報名" sub={`${regSub}・有更新會通知你`} icon="gift-outline" loading={busy === key} disabled={!!busy} onPress={() => register()} fullWidth />;
@@ -481,7 +482,7 @@ export function CourseDetailScreen({ id, edit, lesson, chapter, block: blockPara
   const chapterMask = !editing && allLocked && chapterBlock;
   const sectionMask = !editing && sectionBlock && (chapterThumb ? allLocked || materialsLocked : materialsLocked);
   const inMask = !!stickyAction && allLocked && !elder && (chapterMask || sectionMask);
-  const goLogin = () => router.push({ pathname: "/me", params: { next: `/course/${course.id}` } });
+  const goLogin = () => openTab({ pathname: "/me", params: { next: `/course/${course.id}` } });
   const maskNode = () => {
     const pending = course.enrollment === "pending";
     const blocked = !!member && !course.eligible;

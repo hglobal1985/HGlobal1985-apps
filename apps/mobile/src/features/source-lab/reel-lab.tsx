@@ -62,8 +62,8 @@ function LabFeed({ kit }: { kit: ReelKit }) {
   const [firstUp, setFirstUp] = useState(false);
   const [userMuted, setUserMuted] = useState(false);
   const [blocked, setBlocked] = useState(soundBlocked);
-  /** 點過畫面系統還是不准有聲（iPhone 的內嵌 YouTube）：之後只有真的點喇叭或畫面才再試。 */
-  const strict = useRef(false);
+  /** 系統只不准這一支有聲（iPhone 的內嵌 YouTube）：滑到下一支照樣試。 */
+  const [quiet, setQuiet] = useState(-1);
   const [muteFlash, setMuteFlash] = useState(0);
   const [ccOn, setCcOn] = useState(true);
   const [scrubbing, setScrubbing] = useState(false);
@@ -72,7 +72,8 @@ function LabFeed({ kit }: { kit: ReelKit }) {
   const [took, setTook] = useState<Record<string, number>>({});
   const since = useRef(0);
   const listRef = useRef<FlatList<LabReel>>(null);
-  const muted = userMuted || blocked;
+  const hushed = blocked || quiet === active;
+  const muted = userMuted || hushed;
 
   useEffect(() => {
     let off = false;
@@ -104,7 +105,7 @@ function LabFeed({ kit }: { kit: ReelKit }) {
   }, []);
   // 被瀏覽器擋下有聲播放：點任何地方就開聲音（和正式短影音一樣）。
   useEffect(() => {
-    if (!blocked || strict.current || Platform.OS !== "web") return;
+    if (!blocked || Platform.OS !== "web") return;
     const open = () => setBlocked(false);
     const evs = ["pointerup", "touchend", "keydown"] as const;
     for (const e of evs) window.addEventListener(e, open, { capture: true, passive: true });
@@ -166,16 +167,13 @@ function LabFeed({ kit }: { kit: ReelKit }) {
                 muted={muted}
                 muteFlash={index === active ? muteFlash : 0}
                 onToggleMute={() => {
-                  if (blocked) (setBlocked(false), setUserMuted(false));
+                  if (hushed) (setBlocked(false), setQuiet(-1), setUserMuted(false));
                   else setUserMuted((m) => !m);
                   setMuteFlash((n) => n + 1);
                 }}
                 ccOn={ccOn}
                 onToggleCc={() => setCcOn((v) => !v)}
-                onSoundBlocked={() => {
-                  if (!soundBlocked()) strict.current = true;
-                  setBlocked(true);
-                }}
+                onSoundBlocked={() => (soundBlocked() ? setBlocked(true) : setQuiet(index))}
                 onScrub={setScrubbing}
                 onEnded={() => index === active && !scrubbing && to(index + 1)}
                 paused={!focused || !visible}

@@ -98,7 +98,12 @@ export function MetaLine({ date, text, lead, sharers }: { date?: string; text?: 
 
 /** 右側按鈕區：按鈕之間靠得很近，整組貼齊列的最右邊。 */
 export function RowButtons({ children }: { children: ReactNode }) {
-  return <View style={styles.buttons}>{children}</View>;
+  // floatAvoid：右下角浮動鈕停下來時會讓開（ui/scroll-top.tsx）
+  return (
+    <View style={styles.buttons} {...({ dataSet: { floatAvoid: "" } } as object)}>
+      {children}
+    </View>
+  );
 }
 
 /** 清單卡的外框樣式：列與列之間不留空（Card 預設有 gap，會讓第一列上方多出一截，杜杜龍 2026-11-21 回報）。 */

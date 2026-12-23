@@ -1,4 +1,5 @@
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
@@ -130,7 +131,7 @@ export function LockerPanel() {
           {owner ? null : <Button variant="secondary" label="解除 LINE 綁定" onPress={() => void unbind()} disabled={!!data.bindLocked} fullWidth />}
         </>
       ) : null}
-      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound && !data.bindLocked ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => router.push({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
+      {owner ? <LockerBody key={owner} lines={bound ? data.lines.map((l) => l.lineName || "LINE 帳號") : undefined} onUnbind={bound && !data.bindLocked ? () => void unbind() : undefined} owner={owner} folderId={lf ?? ""} onFolder={(id) => openTab({ pathname: "/learning", params: { tab: "locker", lo: owner, lf: id } })} /> : null}
     </View>
   );
 }

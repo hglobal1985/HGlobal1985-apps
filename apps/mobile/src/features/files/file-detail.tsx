@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { api, resolveUrl, FILE_TYPE_LABEL, FM_KEEP_VERSIONS, LINK_TYPES, type FileBrand, type FileHome, type LockerItemPage } from "@/api/client";
@@ -30,7 +31,7 @@ export function LibraryTagChips({ lib, itemId, onChanged }: { lib: Lib; itemId: 
   const { c } = useTheme();
   const { member } = useSession();
   const toggle = async (b: Lib["brands"][number]) => {
-    if (!member) return router.push({ pathname: "/me", params: { next: `/f/${itemId}` } });
+    if (!member) return openTab({ pathname: "/me", params: { next: `/f/${itemId}` } });
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), onChanged()), (e: Error) => flashText(e.message));
   };
   if (!lib.brands.length) return <AppText tone="muted" style={{ flex: 1 }}>未分類</AppText>;

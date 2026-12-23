@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { CourseSummary } from "@/api/client";
@@ -39,7 +40,7 @@ export function CourseCard({ course, siblings = [], footer, onPress, onPickSibli
           {hostLine(course) ? (
             course.hostCenter ? (
               // 點「XX主辦」：到全部課程並選好該中心，看同中心的其他課。
-              <Pressable accessibilityRole="link" accessibilityLabel={`看${centerTitle(course.hostCenter)}的所有課程`} hitSlop={6} onPress={() => router.push({ pathname: "/courses", params: { center: course.hostCenter } })}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`看${centerTitle(course.hostCenter)}的所有課程`} hitSlop={6} onPress={() => openTab({ pathname: "/courses", params: { center: course.hostCenter } })}>
                 <Pill label={hostLine(course)} tone="accent" />
               </Pressable>
             ) : (

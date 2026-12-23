@@ -33,12 +33,37 @@ export const addNums = (a: StatNums, b: StatNums): StatNums => {
   for (const k of Object.keys(a) as (keyof StatNums)[]) a[k] += b[k];
   return a;
 };
+/** 「幾秒開始播」分哪幾種裝置（iPhone 的瀏覽器限制最多，要分開看；杜杜龍 2026-12-23）。 */
+export const REEL_PLATS = ["iphone", "android", "ipad", "other"] as const;
+export type ReelPlat = (typeof REEL_PLATS)[number];
+export const PLAT_NAME: Record<ReelPlat, string> = { iphone: "iPhone", android: "安卓", ipad: "iPad", other: "電腦" };
+/** n 開始播的次數、secs 總共等了幾秒、b1～b8 分別在 1／2／4／8 秒內（不重疊）、fails 等超過 3 秒沒等到就滑走。 */
+export type StartNums = { n: number; secs: number; b1: number; b2: number; b4: number; b8: number; fails: number };
+const START_KEYS = ["n", "secs", "b1", "b2", "b4", "b8", "fails"] as const;
+export type StartRow = { id: string; plat: ReelPlat; first: 0 | 1 } & StartNums;
+/** 一種裝置的「幾秒開始播」：next＝滑到下一支、first＝剛打開 App 的第一支、slowest＝平均最慢的幾支（至少 3 次）。 */
+export function startView(rows: StartRow[], plat: ReelPlat): { next: StartNums; first: StartNums; slowest: { id: string; avg: number; n: number; fails: number }[] } {
+  const zero = (): StartNums => ({ n: 0, secs: 0, b1: 0, b2: 0, b4: 0, b8: 0, fails: 0 });
+  const next = zero(), first = zero();
+  const per = new Map<string, StartNums>();
+  for (const r of rows) {
+    if (r.plat !== plat) continue;
+    const to = [r.first ? first : next];
+    if (!r.first) to.push(per.get(r.id) ?? per.set(r.id, zero()).get(r.id)!);
+    for (const t of to) for (const k of START_KEYS) t[k] += r[k];
+  }
+  const slowest = [...per].filter(([, x]) => x.n + x.fails >= 3).map(([id, x]) => ({ id, avg: x.n ? Math.round((x.secs / x.n) * 10) / 10 : 99, n: x.n, fails: x.fails }));
+  return { next, first, slowest: slowest.filter((x) => x.avg > 2 || x.fails).sort((a, b) => b.fails - a.fails || b.avg - a.avg).slice(0, 5) };
+}
+
 export type StatVideo = RecVideo & { t: string; c: string; p: string | null };
 export type ReelStats = {
   days: StatPeriod;
   rows: ({ id: string; who: StatWho } & StatNums)[];
   daily: { day: string; who: StatWho; shows: number; skips: number; fulls: number }[];
   hours: { hour: number; who: StatWho; shows: number }[];
+  /** 幾秒開始播（不分身分）。 */
+  starts: StartRow[];
   videos: StatVideo[];
   doc: RecDoc;
   /** 按過「先不要」的建議。 */

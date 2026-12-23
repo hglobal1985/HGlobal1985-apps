@@ -1,4 +1,5 @@
 import { isBigStatic, serveBigStatic } from "./big-static.ts";
+import { isBuildFile, serveOldStatic } from "./old-static.ts";
 import { backfillCourseUrls, backfillMatUrls } from "./core/course-admin.ts";
 import { syncAutoShorts } from "./core/short-rules.ts";
 import { revokeLegacyDriveLink } from "./material-files.ts";
@@ -66,6 +67,8 @@ export function createWorker(staticFiles: StaticFiles) {
       if (url.pathname === "/office/cover") return import("./core/doc-cover.ts").then((m) => m.coverPage()); // 雲端瀏覽器畫第一頁封面用（core/doc-cover.ts）
       if (isBigStatic(url.pathname)) return serveBigStatic(req, env, url.pathname);
       let res = serveStatic(req, staticFiles);
+      // 這一版沒有的程式檔：可能是手機裡還開著更新前的畫面，從保留的前幾版裡找（old-static.ts，杜杜龍 2026-12-23）。
+      if (res.status === 404 && isBuildFile(url.pathname)) res = (await serveOldStatic(req, env, url.pathname).catch(() => null)) ?? res;
       // 分享預覽（LINE 等不會執行 JavaScript）：所有會被分享的網址形狀（短網址、課程專屬網址、中心／分類／系列／課程／章節）都由 resolveShareMeta 統一帶入標題與圖；找不到（首頁、草稿課程…）就用 defaultShareMeta：「寰宇行動大學 🎓」＋隨機學習金句（杜杜龍 2026-12-08 全站統一）。
       if (req.method === "GET" && res.status === 200 && (res.headers.get("content-type") ?? "").includes("text/html")) {
         const found = await resolveShareMeta(env.DB, url, env).catch(() => null);

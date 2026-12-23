@@ -1,6 +1,7 @@
 import { useFeature } from "@/lib/app-mode";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { api } from "@/api/client";
@@ -34,7 +35,7 @@ function useRequireLogin() {
   return () => {
     if (member) return true;
     const back = Platform.OS === "web" && typeof window !== "undefined" ? window.location.pathname + window.location.search : path;
-    router.push({ pathname: "/me", params: { next: back } });
+    openTab({ pathname: "/me", params: { next: back } });
     return false;
   };
 }
@@ -240,7 +241,7 @@ export function AddToListSheet({ target, title, onClose }: { target: ListRef; ti
               <SheetCloseButton onClose={onClose} />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label="我的最愛" onPress={() => { onClose(); afterSheetClose(() => router.push({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
+              <Button label="我的最愛" onPress={() => { onClose(); afterSheetClose(() => openTab({ pathname: "/learning", params: { tab: "lists" } } as never)); }} fullWidth />
             </View>
           </View>
         )}

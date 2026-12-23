@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, TextInput, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -185,7 +186,7 @@ export function FilesScreen({ brand: brandProp }: { /** /tag/… 網址已經找
     if (fs.length) setFiles(fs);
   };
   const toggleSub = async (b: FileBrand) => {
-    if (!member) return router.push({ pathname: "/me", params: { next: brandHref(b) } });
+    if (!member) return openTab({ pathname: "/me", params: { next: brandHref(b) } });
     await api<{ subscribed: boolean }>("POST", `/files/brands/${encodeURIComponent(b.id)}/subscribe`).then((r) => (flashText(r.subscribed ? `已訂閱「${b.name}」，有新素材會通知你` : `已取消訂閱「${b.name}」`), refresh()), (e: Error) => flashText(e.message));
   };
 

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { byRecentOpen, inLearning, stillLearning } from "@/lib/course-opens";
 import { useMemo } from "react";
 import { View } from "react-native";
@@ -99,7 +99,7 @@ export function LearningPanel({ l }: { l: MyLearning }) {
           ))}
         </Card>
       ) : (
-        <EmptyState icon="play-circle-outline" title="還沒有播放紀錄" body="到課程頁挑一堂教材開始看，播放過的教材會依時間列在這裡。" action={<Button label="去找課程" onPress={() => router.navigate("/courses")} />} />
+        <EmptyState icon="play-circle-outline" title="還沒有播放紀錄" body="到課程頁挑一堂教材開始看，播放過的教材會依時間列在這裡。" action={<Button label="去找課程" onPress={() => openTab("/courses")} />} />
       )}
     </View>
   );

@@ -1,7 +1,7 @@
 /** 短影音成效的各個區塊（杜杜龍 2026-12-22）：兩種樣式共用同一份，只是排法和外觀不同。 */
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { REC_WHO, STAT_PERIODS, STAT_WHO, type StatBar, type StatWho } from "@/api/client";
+import { PLAT_NAME, REC_WHO, REEL_PLATS, startView, STAT_PERIODS, STAT_WHO, type ReelPlat, type StartNums, type StatBar, type StatWho } from "@/api/client";
 import { VideoRow } from "@/features/reel-rec/parts";
 import { Btn, Card, Head, Layer, Meter, Segs, T, Tag, Toggle, usePal } from "@/features/skin/kit";
 import { RANKS, rankOf, type Stats } from "./use-stats";
@@ -177,6 +177,59 @@ export function Leave({ s }: { s: Stats }) {
           </View>
         );
       })}
+    </Section>
+  );
+}
+
+/**
+ * 幾秒開始播（杜杜龍 2026-12-23：很多 iPhone 會員反應瓢蟲轉很久）：分 iPhone、安卓、iPad、電腦看，改版後有沒有變快一看就知道。
+ * 不分身分（會員、訪客都算），上方的身分篩選不影響這一塊。
+ */
+export function Starts({ s }: { s: Stats }) {
+  const p = usePal();
+  const [plat, setPlat] = useState<ReelPlat>("iphone");
+  const v = startView(s.starts, plat);
+  const avg = (x: StartNums) => (x.n ? `${Math.round((x.secs / x.n) * 10) / 10} 秒` : "–");
+  const n = v.next;
+  const all = n.n + n.fails;
+  const bars: [string, number, string][] = [
+    ["1 秒內", n.b1, p.good],
+    ["1～2 秒", n.b2, p.good],
+    ["2～4 秒", n.b4, p.blue],
+    ["4～8 秒", n.b8, p.bad],
+    ["超過 8 秒", n.n - n.b1 - n.b2 - n.b4 - n.b8, p.bad],
+    ["等不到就滑走", n.fails, p.bad],
+  ];
+  const name = new Map(s.videos.map((x) => [x.id, x]));
+  return (
+    <Section title="影片幾秒開始播" note="從滑到這一支，到影片真的開始動，等了多久">
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{REEL_PLATS.map((x) => <Tag key={x} label={PLAT_NAME[x]} on={x === plat} onPress={() => setPlat(x)} />)}</View>
+      {all || v.first.n || v.first.fails ? (
+        <>
+          <View style={{ flexDirection: "row" }}>
+            {([["滑到下一支", avg(n)], ["剛打開第一支", avg(v.first)], ["等不到就滑走", `${num(n.fails + v.first.fails)} 次`]] as const).map(([k, x]) => (
+              <View key={k} style={{ flex: 1 }}>
+                <T size={14} color={p.sub}>{k}</T>
+                <T size={22} w="800">{x}</T>
+              </View>
+            ))}
+          </View>
+          {all ? bars.map(([k, x, color]) => {
+            const pct = Math.round((x / all) * 100);
+            return (
+              <View key={k} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 34 }}>
+                <T size={15} style={{ width: 96 }}>{k}</T>
+                <View style={{ flex: 1 }}><Meter pct={pct} color={color} /></View>
+                <T size={16} w="800" right style={{ width: 46 }}>{pct}%</T>
+              </View>
+            );
+          }) : null}
+          {v.slowest.length ? <T size={16} w="700">最慢的幾支</T> : null}
+          {v.slowest.map((x, i) => (name.has(x.id) ? <VideoRow key={x.id} v={name.get(x.id)!} no={i + 1} note={`播 ${x.n} 次${x.fails ? `，等不到 ${x.fails} 次` : ""}`} right={<T size={18} w="800" right style={{ minWidth: 58 }}>{x.n ? `${x.avg} 秒` : "–"}</T>} /> : null))}
+        </>
+      ) : (
+        <T size={15} color={p.sub}>這段時間還沒有{PLAT_NAME[plat]}的紀錄。</T>
+      )}
     </Section>
   );
 }

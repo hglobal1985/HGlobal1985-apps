@@ -14,11 +14,12 @@
 import { useReelBgAudio } from "./reel-bg-pref";
 import { NO_PULL } from "@/ui/screen";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
+import { openTab } from "@/lib/open-tab";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Mask, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
 import { ThumbIcon, countText } from "@/features/likes/like-pill";
@@ -49,9 +50,12 @@ import { SafeImage as Image } from "@/ui/safe-image";
 import { BOOT_HOME, fetchedAt, readSnap, SNAP_N, takeEarlyFeed, writeSnap } from "./reel-early";
 import { ReelEdmPage, ReelPicksPage } from "./reel-grids";
 import { ReelPromoPage } from "./reel-promo";
+import { keepReels, keepSec, keptReels } from "./reel-memory";
+import { useReelOwner } from "./reel-owner";
 import { useOneWheel } from "./reel-wheel";
 import { useReelTracker } from "./reel-track";
 import { ReelVideo, warmMux } from "./reel-video";
+import type { ReelAsk } from "./reel-video-props";
 
 /** 左下課程頭像的直徑；左上角寰宇 logo 也用同一個大小（杜杜龍 2026-12-22）。 */
 const AVATAR_SIZE = 34;
@@ -82,11 +86,6 @@ const IOS_WEB = Platform.OS === "web" && typeof navigator !== "undefined" && (/i
 const WARM = IOS_WEB ? 1 : 2;
 /** 往回滑也要立刻播（杜杜龍 2026-12-22 回報：回到上一支直式影片要等很久）：前面 2 支的播放器也保留不銷毀（暫停、停在原位）。 */
 const KEEP_BEHIND = IOS_WEB ? 1 : 2;
-/**
- * 使用者點過畫面之後，系統還是不准有聲播放（iPhone 的內嵌 YouTube）：這次開啟期間改成「滑動不會自動開聲音」，
- * 只有真的點畫面中間或喇叭才再試一次；不然每滑一支都會先停一下再改靜音（杜杜龍 2026-12-22）。
- */
-let soundStrict = false;
 /** 整個網頁在背景超過這麼久，回來時播放器一律重建（見 ReelsScreen 的 cold）。 */
 const COLD_MS = 180_000;
 const ratioSeen = new Map<string, number>();
@@ -134,14 +133,18 @@ export function ReelsScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ reel?: string; at?: string; c?: string; rp?: string; lesson?: string }>();
   const [pageH, setPageH] = useState(0);
-  const [list, setList] = useState<{ item: ReelItem; key: string }[]>([]);
-  const [grid, setGrid] = useState({ edm: 8, picks: 16, promo: 10 });
-  const [loading, setLoading] = useState(true);
+  /** 分享連結指定的那一支（沒有＝空字串）。 */
+  const target = [params.reel, params.lesson, params.rp, params.c].map((v) => (typeof v === "string" ? v : "")).join("|").replace(/^\|+$/, "");
+  /** 這一頁被收掉過、又重新打開：放回剛才的清單和那一支（reel-memory.ts）。 */
+  const [kept] = useState(() => (target ? null : keptReels(who)));
+  const [list, setList] = useState<{ item: ReelItem; key: string }[]>(kept?.list ?? []);
+  const [grid, setGrid] = useState(kept?.grid ?? { edm: 8, picks: 16, promo: 10 });
+  const [loading, setLoading] = useState(!kept);
   const [error, setError] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(kept?.active ?? 0);
   /** 前後幾支可以開始預熱了（說明見下面「第一支開始播之前不預熱」）。 */
   const [firstUp, setFirstUp] = useState(false);
-  const upFrom = useRef(0);
+  const upFrom = useRef(kept?.active ?? 0);
   // 第一支真的動了，其他分頁才開始預先載入（app/_layout.tsx 的 warmTabChunks），不跟它搶網路和手機運算（杜杜龍 2026-12-23）。
   useEffect(() => {
     if (firstUp) markFirstFeed();
@@ -150,18 +153,43 @@ export function ReelsScreen() {
   const [userMuted, setUserMuted] = useState(false);
   /** 瀏覽器還不准有聲播放（使用者還沒點過）。 */
   const [blocked, setBlocked] = useState(soundBlocked);
-  const muted = userMuted || blocked;
+  /**
+   * 系統只不准「這一支」有聲（iPhone 的內嵌 YouTube 常這樣）：只有這一支改靜音，滑到下一支照樣試著開聲音
+   * （杜杜龍 2026-12-23：以前停一次就整串都變靜音，開過聲音又自己變回去）。
+   */
+  const [quiet, setQuiet] = useState(-1);
+  /** 剛剛因為「點任何地方就開聲音」打開的時間：同一次點擊接著又觸發「切換靜音」，不可以馬上又關掉（杜杜龍 2026-12-23 實測抓到）。 */
+  const openedAt = useRef(0);
+  const hushed = blocked || quiet === active;
+  const muted = userMuted || hushed;
   // 每次進到短影音（包括從別的分頁回來）：回到預設有聲。
   /** 短影音在畫面上（分頁有焦點、網頁沒被切走）；離開＝全部暫停（杜杜龍 2026-12-22 第 27 項：靜音離開後還在背景播）。 */
-  const [focused, setFocused] = useState(true);
+  const nav = useNavigation();
+  const [focused, setFocused] = useState(() => nav.isFocused());
+  /** 同一時間只有一份短影音在動（reel-owner.ts）。 */
+  const mine = useReelOwner(focused);
   const [visible, setVisible] = useState(true);
   const live = focused && visible;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   // 全站播放器（課程頁、看完整版、音檔）正在播：短影音一律暫停，不能兩個同時有聲。
   const { playing: otherPlaying, track: otherTrack } = usePlayer();
   // 短影音頁面禁止出現迷你播放器（杜杜龍 2026-12-23）：只要停在短影音，全站播放器一有內容就直接關掉
   // （看完整版後按上一頁回來、從別頁切過來、重新開啟 App 時放回上次的影片，都走這裡）。播到哪裡課程頁離開時已經記住，再進去會從那裡接著播。
   useEffect(() => {
     if (focused && otherTrack) engine.close();
+  }, [focused, otherTrack]);
+  /**
+   * iPhone 能同時開的影片很少（杜杜龍 2026-12-23：課程頁的影片一直轉瓢蟲）：離開短影音就先放掉前後幾支的播放器；
+   * 別的頁面真的要播影片了，連畫面上這一支也放掉，回來再從同一秒接著播。其他手機、電腦維持原本的「停著等你回來」，回來最快。
+   */
+  const [gave, setGave] = useState(false);
+  useEffect(() => {
+    if (!IOS_WEB) return;
+    if (focused) return void setGave(false);
+    upFrom.current = activeRef.current;
+    setFirstUp(false);
+    if (otherTrack) setGave(true);
   }, [focused, otherTrack]);
   /**
    * 離開短影音時要不要暫停（杜杜龍 2026-12-22 第 27 項更正）：
@@ -204,7 +232,8 @@ export function ReelsScreen() {
     useCallback(() => {
       setFocused(true);
       setUserMuted(false);
-      setBlocked(soundStrict || soundBlocked());
+      setBlocked(soundBlocked());
+      setQuiet(-1);
       return () => setFocused(false);
     }, []),
   );
@@ -230,9 +259,15 @@ export function ReelsScreen() {
   }, []);
   // 被擋的時候：使用者點任何地方、做任何手勢就開聲音（瀏覽器把這些算「使用者有互動」）。
   useEffect(() => {
-    if (!blocked || soundStrict || Platform.OS !== "web" || typeof window === "undefined") return;
-    const open = () => setBlocked(false);
-    const evs = ["pointerdown", "pointerup", "touchend", "keydown", "click"] as const;
+    if (!blocked || Platform.OS !== "web" || typeof window === "undefined") return;
+    // 手指剛按下還不算（iPhone 會把聲音擋掉、以為系統不准）；放開、點下去才算。
+    const open = () => {
+      const ua = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+      if (ua && !ua.isActive) return;
+      openedAt.current = Date.now();
+      setBlocked(false);
+    };
+    const evs = ["pointerup", "touchend", "keydown", "click"] as const;
     for (const e of evs) window.addEventListener(e, open, { capture: true, passive: true });
     return () => {
       for (const e of evs) window.removeEventListener(e, open, { capture: true });
@@ -270,9 +305,11 @@ export function ReelsScreen() {
     });
   const [collect, setCollect] = useState<ReelItem | null>(null);
   const [muteFlash, setMuteFlash] = useState(0);
-  const cursor = useRef<string | null>(null);
-  const round = useRef(0);
-  const seenRound = useRef(new Set<string>());
+  const cursor = useRef<string | null>(kept?.cursor ?? null);
+  const round = useRef(kept?.round ?? 0);
+  const seenRound = useRef(new Set<string>(kept?.seen));
+  /** 還沒打開的分享連結（打開過、或使用者再按一次「短影音」重新推薦後就清掉，不會一直跳回那一支）。 */
+  const want = useRef(target ? params : null);
   const busy = useRef(false);
   const gen = useRef(0);
   const tracker = useReelTracker(!!member);
@@ -295,11 +332,12 @@ export function ReelsScreen() {
           seenRound.current = new Set();
           // 分享連結（杜杜龍 2026-12-22）：/reel/課程網址/教材永久編號?at=秒（→ /?rp=課程網址/編號&at=秒，先換回教材）；
           // 舊的 /?reel=教材&at=秒、早上預覽版的 /reel/代碼（→ /?c=代碼）照常打得開。
-          let id = typeof params.reel === "string" ? params.reel : typeof params.lesson === "string" ? params.lesson : "";
-          let at = params.at ? String(params.at) : "";
-          if (!id && typeof params.rp === "string" && params.rp) id = await reelIdOfPath(params.rp);
-          if (!id && typeof params.c === "string" && params.c) {
-            const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(params.c)}`).catch(() => null);
+          const w = want.current;
+          let id = typeof w?.reel === "string" ? w.reel : typeof w?.lesson === "string" ? w.lesson : "";
+          let at = w?.at ? String(w.at) : "";
+          if (!id && typeof w?.rp === "string" && w.rp) id = await reelIdOfPath(w.rp);
+          if (!id && typeof w?.c === "string" && w.c) {
+            const hit = await api<{ id: string; at: number }>("GET", `/reels/code/${encodeURIComponent(w.c)}`).catch(() => null);
             if (hit) {
               id = hit.id;
               at = String(hit.at);
@@ -308,7 +346,7 @@ export function ReelsScreen() {
           if (id) first = await api<ReelItem>("GET", `/reels/item?id=${encodeURIComponent(id)}${at ? `&t=${encodeURIComponent(at)}` : ""}`).catch(() => null);
         }
         // 秒開（杜杜龍 2026-12-22：關掉 App 再打開，瓢蟲要等約 3 秒）：上次還沒看的幾支先放上去馬上播，新的一批回來接在後面。
-        const saved = reset && !first && !params.reel && !params.lesson && !params.rp && !params.c ? readSnap(who) : null;
+        const saved = reset && !want.current ? readSnap(who) : null;
         const snap = saved?.items ?? null;
         if (snap && my === gen.current) {
           for (const it of snap) seenRound.current.add(it.id);
@@ -339,6 +377,7 @@ export function ReelsScreen() {
         const marked = who ? fresh : fresh.map((x) => (guestLiked(x.item.id) ? { ...x, item: { ...x.item, liked: true } } : x));
         setList((x) => (reset && !snap ? marked : [...x, ...marked]));
         setError(null);
+        if (reset) want.current = null;
       } catch (e) {
         if (my === gen.current) setError((e as Error).message);
       } finally {
@@ -348,15 +387,31 @@ export function ReelsScreen() {
         }
       }
     },
-    [who, params.reel, params.at, params.c, params.rp, params.lesson],
+    [who],
   );
 
+  /**
+   * 什麼時候重新讀整串：第一次打開、換人登入、打開另一個分享連結。
+   * 從別的頁面回來（網址變回單純的「/」）不算，停在剛才那一支（杜杜龍 2026-12-23）。看不到的那一份不讀，輪到它時才讀。
+   */
+  const asked = useRef<{ who: string; target: string } | null>(kept ? { who, target: "" } : null);
   useEffect(() => {
+    const a = asked.current;
+    if (!mine || (a && a.who === who && (!target || a.target === target))) return;
+    asked.current = { who, target };
+    want.current = target ? params : null;
     setLoading(true);
     setActive(0);
     void loadMore(true);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [who, params.reel, params.c, params.rp, params.lesson]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [who, target, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 記住看到哪裡：這一頁被收掉再打開時放回來。
+  const secNow = useRef({ i: active, sec: kept?.sec ?? 0 });
+  const secOf = (i: number) => (secNow.current.i === i ? secNow.current.sec : 0);
+  useEffect(() => {
+    if (mine && list.length) keepReels({ who, list, active, sec: secNow.current.i === active ? secNow.current.sec : 0, cursor: cursor.current, round: round.current, seen: seenRound.current, grid });
+  }, [mine, who, list, active, grid]);
+  useEffect(() => setQuiet(-1), [active]); // 滑到下一支、再滑回來：聲音重新試
 
   useEffect(() => {
     if (!stale) return;
@@ -383,6 +438,7 @@ export function ReelsScreen() {
   useEffect(
     () =>
       onHomeReset(() => {
+        want.current = null;
         setActive(0);
         listRef.current?.scrollToOffset({ offset: 0, animated: false });
         void loadMore(true);
@@ -397,11 +453,11 @@ export function ReelsScreen() {
    * 第一支動了、使用者已經往下滑、或等了 6 秒，才開始預熱。離開很久回來重建時也一樣（upFrom＝重建時停在第幾支）。
    */
   useEffect(() => {
-    if (firstUp || !rows.length) return;
+    if (firstUp || !rows.length || (IOS_WEB && !focused)) return;
     if (active !== upFrom.current) return setFirstUp(true);
     const t = setTimeout(() => setFirstUp(true), 6000);
     return () => clearTimeout(t);
-  }, [firstUp, active, rows.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [firstUp, active, rows.length > 0, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // 記下接下來還沒看的幾支（下次打開 App 秒開用）。
   useEffect(() => {
     const next = rows.slice(active + 1).flatMap((r) => (r.item ? [r.item] : [])).slice(0, SNAP_N);
@@ -409,15 +465,36 @@ export function ReelsScreen() {
   }, [active, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // 離開短影音時停止停留計時（回來重新計時）。
-    tracker.setActive(!hold ? (cur?.item?.id ?? null) : null, cur?.item ? cur.item.clipEnd - cur.item.clipStart : 0);
-    if (rows.length - active < 4) void loadMore();
-  }, [active, rows.length, hold]); // eslint-disable-line react-hooks/exhaustive-deps
+    tracker.setActive(!hold && mine ? (cur?.item?.id ?? null) : null, cur?.item ? cur.item.clipEnd - cur.item.clipStart : 0);
+    if (mine && asked.current && rows.length - active < 4) void loadMore();
+  }, [active, rows.length, hold, mine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!pageH) return;
+    if (!pageH || !focused) return;
     const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.y / pageH));
     if (i !== active) setActive(i);
+    align();
   };
+  /**
+   * 每次都停在整頁的位置（杜杜龍 2026-12-23 iPhone 錄影：停下來時露出上一支或下一支的邊）：
+   * 手指放開、不再捲動後還差一點，就自己補滑到最近的那一頁。畫面高度變了（轉橫、網址列收起）也一起對齊，不會跳到別支。
+   */
+  const touching = useRef(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const align = () => {
+    if (Platform.OS !== "web") return;
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      const el = listRef.current?.getScrollableNode() as HTMLElement | undefined;
+      if (!el || !pageH || touching.current) return;
+      const to = Math.round(el.scrollTop / pageH) * pageH;
+      if (Math.abs(el.scrollTop - to) > 1) listRef.current?.scrollToOffset({ offset: to, animated: true });
+    }, 220);
+  };
+  useEffect(() => () => clearTimeout(settle.current), []);
+  useLayoutEffect(() => {
+    if (pageH && focused) listRef.current?.scrollToOffset({ offset: activeRef.current * pageH, animated: false });
+  }, [pageH, focused]);
   // 電腦滑鼠滾輪：強制一次一支（杜杜龍 2026-12-22；reel-wheel.ts）。
   useOneWheel(
     () => (listRef.current?.getScrollableNode() as HTMLElement | undefined) ?? null,
@@ -440,8 +517,8 @@ export function ReelsScreen() {
   };
   const toggleMute = () => {
     // 被瀏覽器擋著時，第一次點＝開聲音（不是切成靜音）。
-    if (blocked) return void (setBlocked(false), setUserMuted(false), setMuteFlash((n) => n + 1));
-    setUserMuted((m) => !m);
+    if (hushed) return void (setBlocked(false), setQuiet(-1), setUserMuted(false), setMuteFlash((n) => n + 1));
+    if (Date.now() - openedAt.current > 700) setUserMuted((m) => !m);
     setMuteFlash((n) => n + 1);
   };
   // 讚（杜杜龍 2026-12-23）：和課程頁是同一個讚、同一份狀態（features/likes）；在課程頁按的，回到這裡也一起變。訪客也可以按（杜杜龍 2026-12-22）。
@@ -462,7 +539,7 @@ export function ReelsScreen() {
   );
   const like = (it: ReelItem) => sendLike(it.id, { on: it.liked, n: it.likes }, it.likes, member?.sub ?? "", true);
   const subscribe = async (it: ReelItem) => {
-    if (!member) return void router.push({ pathname: "/me", params: { next: "/" } });
+    if (!member) return void openTab({ pathname: "/me", params: { next: "/" } });
     const kind = it.subKind;
     try {
       const r = await api<{ subscribed: boolean }>("POST", `/${kind}-subscription`, { [kind]: kind === "series" ? it.series : it.courseId });
@@ -500,7 +577,17 @@ export function ReelsScreen() {
 
   return (
     // 留言面板開著時主選單收起來、畫面變高；短影音每一頁的高度維持不變（不然整串會跳動），多出來的底部由面板蓋住。
-    <View {...NO_PULL} style={styles.root} onLayout={(e) => !talkRef.current && setPageH(Math.floor(e.nativeEvent.layout.height))}>
+    <View
+      {...NO_PULL}
+      style={styles.root}
+      onLayout={(e) => {
+        const h = Math.floor(e.nativeEvent.layout.height);
+        if (h > 0 && !talkRef.current) setPageH(h); // 別的頁面蓋在上面時高度會變 0：不理它，不然整串拆掉重來、回來又從第一支開始（杜杜龍 2026-12-23）
+      }}
+      onTouchStart={() => void (touching.current = true)}
+      onTouchEnd={() => ((touching.current = false), align())}
+      onTouchCancel={() => ((touching.current = false), align())}
+    >
       {(loading && !list.length) || (rows.length && !pageH) ? (
         <View pointerEvents="none" style={styles.flashWrap}>
           <WaitBug />
@@ -527,6 +614,7 @@ export function ReelsScreen() {
             offset: pageH * i,
             index: i,
           })}
+          initialScrollIndex={kept?.active || undefined}
           windowSize={5}
           initialNumToRender={3}
           maxToRenderPerBatch={3}
@@ -548,6 +636,10 @@ export function ReelsScreen() {
                 topPad={insets.top}
                 active={index === active}
                 wake={wake}
+                off={!mine || (gave && !focused)}
+                from={secOf(index)}
+                onSec={(sec) => ((secNow.current = { i: index, sec }), keepSec(sec))}
+                onTimed={(ms, ok) => tracker.timed(r.item!.id, ms, ok)}
                 warm={firstUp && ((index > active && index <= active + WARM) || (index < active && index >= active - KEEP_BEHIND))}
                 onStart={() => setFirstUp(true)}
                 muted={muted}
@@ -555,10 +647,7 @@ export function ReelsScreen() {
                 onToggleMute={toggleMute}
                 ccOn={ccOn}
                 onToggleCc={() => setCcOn((v) => !v)}
-                onSoundBlocked={() => {
-                  if (!soundBlocked()) soundStrict = true;
-                  setBlocked(true);
-                }}
+                onSoundBlocked={() => (soundBlocked() ? setBlocked(true) : setQuiet(index))}
                 onScrub={setScrubbing}
                 onEnded={() => autoNext(index)}
                 paused={hold}
@@ -585,14 +674,14 @@ export function ReelsScreen() {
       {/* 左上角寰宇 logo＋「寰宇行動大學」流光字（杜杜龍 2026-12-22；和設定頁、登入面板同一個 BrandTitle，縮小、固定深色色階）；開留言時影片縮到上方，先藏起來。 */}
       {/* 最上面一層由黑變透明的漸層（杜杜龍 2026-12-22）：影片上方是白底或亮色時，logo 和「寰宇行動大學」字也永遠清楚。 */}
       {/* 訪客登入頁（天空藍底）不壓黑，品牌字改用淺色底的深色色階。 */}
-      {!talk && pageH && cur?.grid !== "promo" ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} /> : null}
+      {!talk && pageH && cur?.grid !== "promo" ? <Shade top height={insets.top + 16 + AVATAR_SIZE + 44} width={winW - splitPanelW(winW, pageH)} /> : null}
       {!talk ? (
         <View pointerEvents="none" style={[styles.brand, { top: insets.top + 16 }]}>
           <BrandTitle scale={0.62} dark={cur?.grid !== "promo"} light={cur?.grid === "promo"} logoSize={AVATAR_SIZE} gap={INFO_GAP} />
         </View>
       ) : null}
       {/* 瀏覽器擋下有聲播放時：畫面中央「點一下開聲音」（點任何地方都會開）。 */}
-      {blocked && cur?.item && Platform.OS === "web" ? (
+      {hushed && !userMuted && cur?.item && Platform.OS === "web" ? (
         <View pointerEvents="none" style={[styles.soundWrap, { right: splitPanelW(winW, pageH) }]}>
           <View style={styles.soundPill}>
             <Ionicons name="volume-high" size={22} color={WHITE} />
@@ -666,18 +755,41 @@ export function kText(n: number): string {
   return String(v);
 }
 
-/** 底部暗化，讓白字在亮的畫面上也看得清楚。 */
-function Shade({ top, height }: { top?: boolean; height?: number }) {
+/** 底部暗化，讓白字在亮的畫面上也看得清楚。下方的文字集中在最下面四成，那一段要夠深（杜杜龍 2026-12-23：白色封面上看不清楚）。 */
+function Shade({ top, height, width }: { top?: boolean; height?: number; /** 橫拿時右邊是資訊欄，不可以蓋到（字會變灰）。 */ width?: number }) {
   const id = top ? "reelShadeTop" : "reelShade";
   return (
-    <Svg pointerEvents="none" width="100%" height={top ? height ?? 120 : "45%"} style={top ? { position: "absolute", left: 0, right: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
+    <Svg pointerEvents="none" width={width ?? "100%"} height={top ? height ?? 120 : "45%"} style={top ? { position: "absolute", left: 0, top: 0 } : { position: "absolute", left: 0, right: 0, bottom: 0 }} preserveAspectRatio="none" viewBox="0 0 1 1">
       <Defs>
         <LinearGradient id={id} x1="0" y1={top ? "1" : "0"} x2="0" y2={top ? "0" : "1"}>
           <Stop offset="0" stopColor="#000" stopOpacity="0" />
-          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.7" : "0.75"} />
+          <Stop offset="0.45" stopColor="#000" stopOpacity="0.5" />
+          <Stop offset="1" stopColor="#000" stopOpacity={top ? "0.75" : "0.85"} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="1" height="1" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+/** 右側按鈕後面一條由右往左變透明的暗底：白色封面上也看得到圖示和數字（杜杜龍 2026-12-23）。 */
+function SideShade() {
+  return (
+    <Svg pointerEvents="none" width={104} height={SIDE_BOTTOM + 430} preserveAspectRatio="none" viewBox="0 0 1 1" style={{ position: "absolute", right: 0, bottom: 0 }}>
+      <Defs>
+        <LinearGradient id="reelShadeSide" x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor="#000" stopOpacity="0" />
+          <Stop offset="1" stopColor="#000" stopOpacity="0.55" />
+        </LinearGradient>
+        <LinearGradient id="reelShadeSideFade" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#000" />
+          <Stop offset="0.25" stopColor="#fff" />
+        </LinearGradient>
+        <Mask id="reelShadeSideMask">
+          <Rect x="0" y="0" width="1" height="1" fill="url(#reelShadeSideFade)" />
+        </Mask>
+      </Defs>
+      <Rect x="0" y="0" width="1" height="1" fill="url(#reelShadeSide)" mask="url(#reelShadeSideMask)" />
     </Svg>
   );
 }
@@ -690,6 +802,13 @@ function ReelPage(p: {
   active: boolean;
   /** 預熱：先建好播放器、緩衝到起點，不播。 */
   warm: boolean;
+  /** 放掉播放器（看不到的那一份、iPhone 上別的頁面在播影片）；拿回來時從同一秒接著播。 */
+  off?: boolean;
+  /** 第一次從這一段的第幾秒開始播。 */
+  from?: number;
+  onSec?: (sec: number) => void;
+  /** 等了幾毫秒才開始播（ok＝false：沒等到就滑走了）。 */
+  onTimed?: (ms: number, ok: boolean) => void;
   muted: boolean;
   muteFlash: number;
   onToggleMute: () => void;
@@ -726,29 +845,46 @@ function ReelPage(p: {
   const { it } = p;
   const profile = useModeProfile();
   const [playing, setPlaying] = useState(false);
-  /** 自動重建好幾次還是播不出來：改顯示「點一下重新播放」，點了整個重來。 */
-  const [stuck, setStuck] = useState(false);
+  /** 從「輪到這一支」到「真的動了」幾毫秒（後台「短影音成效」看各種手機要等多久，杜杜龍 2026-12-23）。 */
+  const t0 = useRef(0);
+  /** 影片自己動不了，請使用者「點一下播放」（怎麼點見 reel-video-props.ts 的 ReelAsk）。 */
+  const [stuck, setStuck] = useState<ReelAsk | false>(false);
+  const tap = useRef<(() => void) | null>(null);
+  /** 目前播到這一段第幾秒：播放器被放掉、重建後從這裡接著播；滑走就歸零（下次從頭播）。 */
+  const at = useRef(p.from ?? 0);
   /** 播到一半停住了（網路慢、剛從別的頁面回來）：影片畫面留著，上面疊瓢蟲。 */
   const [slow, setSlow] = useState(false);
-  const [retry, setRetry] = useState(0);
   const [pos, setPos] = useState({
     sec: 0,
     len: Math.max(1, it.clipEnd - it.clipStart),
     abs: it.clipStart,
   });
   const [flash, setFlash] = useState(false);
+  const [infoH, setInfoH] = useState(84); // 左下資訊的實際高度：字幕排在它正上方
   const [cc, setCc] = useState<Cues | null>(null);
   const inList = useMark({ kind: "lesson", ref: it.id }) > 0;
   const canPlay = it.playable && Platform.OS === "web";
-  const mounted = canPlay && (p.active || p.warm);
+  const mounted = canPlay && !p.off && (p.active || p.warm);
   useEffect(() => {
-    if (!p.active) (setPlaying(false), setStuck(false), setSlow(false));
+    if (!p.active) at.current = 0;
   }, [p.active]);
-  // 重建播放器（離開很久回來）：這一段從頭重新播（新的播放器還沒準備好前跳秒數不可靠）。
+  const { onTimed } = p;
   useEffect(() => {
-    if (!p.wake || !p.active) return;
-    setPlaying(false);
-    setPos((x) => ({ ...x, sec: 0, abs: it.clipStart }));
+    if (!canPlay || !p.active || p.paused || p.off || playing) return;
+    const at0 = (t0.current = performance.now());
+    return () => {
+      if (t0.current !== at0) return;
+      t0.current = 0;
+      const ms = performance.now() - at0;
+      if (ms > 3000) onTimed?.(ms, false); // 等超過 3 秒還沒動就走了
+    };
+  }, [p.active, p.paused, p.off]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 滑走、播放器被放掉或整個重建（離開很久回來）：先回到封面＋瓢蟲，新的播放器從剛才那一秒接著播。
+  useEffect(() => {
+    if (!p.active || p.off) (setPlaying(false), setStuck(false), setSlow(false));
+  }, [p.active, p.off]);
+  useEffect(() => {
+    if (p.wake && p.active) (setPlaying(false), setStuck(false));
   }, [p.wake]); // eslint-disable-line react-hooks/exhaustive-deps
   // 字幕：畫面上這支或預熱中的才去拿（同一段只拿一次）。
   useEffect(() => {
@@ -808,7 +944,10 @@ function ReelPage(p: {
       <Animated.View pointerEvents="none" style={[styles.stage, stageStyle]}>
         {mounted ? (
           <ReelVideo
-            key={`w${p.wake}-${retry}`}
+            key={`w${p.wake}`}
+            from={p.active ? at.current : 0}
+            tap={tap}
+            through={stuck === "through"}
             onStuck={setStuck}
             onSlow={setSlow}
             onRebuild={() => setPlaying(false)}
@@ -827,10 +966,15 @@ function ReelPage(p: {
             muted={p.muted}
             onProgress={(sec, len, abs) => {
               setPos({ sec, len, abs });
-              if (p.active) Object.assign(reelAt, { id: it.id, sec: abs });
+              if (p.active) (Object.assign(reelAt, { id: it.id, sec: abs }), (at.current = sec), p.onSec?.(sec));
               if (sec >= 3) p.onWatched();
             }}
-            onPlaying={() => (setPlaying(true), p.onStart())}
+            onPlaying={() => {
+              setPlaying(true);
+              p.onStart();
+              if (t0.current) p.onTimed?.(performance.now() - t0.current, true);
+              t0.current = 0;
+            }}
             onSoundBlocked={p.onSoundBlocked}
           />
         ) : null}
@@ -845,8 +989,8 @@ function ReelPage(p: {
           <View pointerEvents="none" style={styles.flashWrap}>
             {stuck ? (
               <View style={styles.soundPill}>
-                <Ionicons name="refresh" size={22} color={WHITE} />
-                <Text style={styles.soundText}>暫時播不出來，點一下重播</Text>
+                <Ionicons name="play" size={22} color={WHITE} />
+                <Text style={styles.soundText}>點一下播放</Text>
               </View>
             ) : (
               <WaitBug />
@@ -862,9 +1006,12 @@ function ReelPage(p: {
       </Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
         <Shade />
+        {st.split ? null : <SideShade />}
       </Animated.View>
       {/* 點畫面中間＝切換靜音（不是暫停）。 */}
-      <Pressable accessibilityRole="button" accessibilityLabel={stuck ? "重新播放" : p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : stuck ? () => (setStuck(false), setPlaying(false), setRetry((n) => n + 1)) : canPlay ? p.onToggleMute : p.onFull} style={[StyleSheet.absoluteFill, { top: p.topPad }]} />
+      {(stuck === "through" && !T ? aroundHole(pageW, p.height, st.top + st.h / 2) : [{ left: 0, right: 0, top: p.topPad, bottom: 0 }]).map((box, i) => (
+        <Pressable key={i} accessibilityRole="button" accessibilityLabel={stuck ? "點一下播放" : p.muted ? "打開聲音" : "靜音"} onPress={T ? p.onCloseTalk : stuck ? () => tap.current?.() : canPlay ? p.onToggleMute : p.onFull} style={[{ position: "absolute" }, box]} />
+      ))}
       {/* YouTube 影片中央會自己冒出「暫停」圖示（滑動時），短影音鎖住了 YouTube 本身的操作、按了沒用（杜杜龍 2026-12-22）：
           用共用圓鈕 CenterRound（黑色半透明、和 Mux 影片中央按鈕同一款、和 YouTube 的圖示一模一樣大）蓋住它，按了＝靜音／打開聲音；
           點畫面切換靜音的提示也是同一顆。 */}
@@ -910,7 +1057,7 @@ function ReelPage(p: {
       <Animated.View pointerEvents={T ? "none" : "box-none"} style={[StyleSheet.absoluteFill, fade]}>
         {/* 字幕（杜杜龍 2026-12-22）：有時間軸就預設顯示，右側工具列的 CC 鈕可以關掉，只顯示這一段，放在下方資訊區塊上方。樣式照「字幕設定」，至尊模式放大。 */}
         {cue && !st.wide ? (
-          <View pointerEvents="none" style={styles.ccWrap}>
+          <View pointerEvents="none" style={[styles.ccWrap, { bottom: INFO_BOTTOM + infoH + 10 }]}>
             <CaptionText text={cue.t} adminSize={cc?.size ?? 2} scale={profile.bigNav ? 1.3 : 1} />
           </View>
         ) : null}
@@ -944,7 +1091,10 @@ function ReelPage(p: {
           ) : null}
         </View>
         {/* 左下：課程封面圓圖＋系列名稱＋課程名稱＋訂閱；說明一行；看完整版。 */}
-        <View style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : null]}>
+        <View
+          onLayout={(e) => setInfoH(Math.round(e.nativeEvent.layout.height))}
+          style={st.split ? styles.infoSplit : [styles.info, st.wide ? { top: st.top + st.h + space.md, bottom: undefined } : styles.infoOver]}
+        >
           <View style={{ flexDirection: "row", alignItems: "center", gap: INFO_GAP }}>
             <View style={styles.avatar}>
               {/* 頭像順序：課程封面→系列封面→EDM→品牌 logo（圓形內完整顯示）→第一支影片縮圖→App 圖示（見 docs/rules/reels-home.md）。 */}
@@ -1077,6 +1227,21 @@ function fitBox(w: number, h: number, ratio: number) {
   return { position: "absolute" as const, left: Math.round((w - bw) / 2), top: Math.round((h - bh) / 2), width: Math.round(bw), height: Math.round(bh) };
 }
 
+/**
+ * 「點一下播放」要直接點到 YouTube 才算數（iPhone 低耗電模式）：點擊層在影片正中央留一個洞，四周照常（點了也會再叫它播一次）。
+ */
+const HOLE = 180;
+function aroundHole(w: number, h: number, cy: number) {
+  const l = Math.max(0, Math.round((w - HOLE) / 2));
+  const t = Math.max(0, Math.round(cy - HOLE / 2));
+  return [
+    { left: 0, right: 0, top: 0, height: t },
+    { left: 0, right: 0, top: t + HOLE, height: Math.max(0, h - t - HOLE) },
+    { left: 0, width: l, top: t, height: HOLE },
+    { right: 0, width: l, top: t, height: HOLE },
+  ];
+}
+
 /** 留言面板開著時的影片小卡（照 IG）：畫面上方置中、高度約 40%、照原比例、圓角。 */
 function compactBox(w: number, h: number, topPad: number, ratio: number) {
   const maxH = Math.round(h * 0.4);
@@ -1137,8 +1302,8 @@ const styles = StyleSheet.create({
   soundPill: { flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)" },
   soundText: { color: WHITE, fontSize: 17, lineHeight: 22, fontWeight: "800" },
   sideCol: {
-    // 右邊按鈕加一點點陰影（杜杜龍 2026-12-22：不要太明顯），亮色畫面上也看得到圖示和數字。
-    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.45))" } as object) : { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }),
+    // 右邊按鈕的陰影：亮色畫面上也看得到圖示和數字（2026-12-22 一點點；2026-12-23 白色封面看不清楚，加深並墊 SideShade）。
+    ...(Platform.OS === "web" ? ({ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.75))" } as object) : { shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } }),
     position: "absolute",
     right: 6,
     bottom: SIDE_BOTTOM,
@@ -1168,11 +1333,12 @@ const styles = StyleSheet.create({
     zIndex: 5,
     gap: 8,
   },
+  // 直式影片：資訊疊在畫面上，影片自己的字幕常常就在這個位置 → 墊一塊深底，兩種字不會疊在一起（杜杜龍 2026-12-23）。
+  infoOver: { left: space.md - 8, right: 64, padding: 8, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.66)" },
   ccWrap: {
     position: "absolute",
     left: space.md,
     right: 72,
-    bottom: INFO_BOTTOM + 84,
     alignItems: "center",
     zIndex: 4,
   },

@@ -140,7 +140,7 @@ export function cleanReelsSettings(v: unknown): ReelsSettings {
 }
 
 /** 前端送來的行為紀錄。 */
-export const REEL_EVENT_KINDS = ["impression", "dwell", "open", "view"] as const;
+export const REEL_EVENT_KINDS = ["impression", "dwell", "open", "view", "start"] as const;
 export type ReelEventKind = (typeof REEL_EVENT_KINDS)[number];
 
 /** 在 [lo, hi] 之間挑一段 len 秒的片段起點（r＝0～1 的亂數）；影片比片段短就從 lo 開始。 */

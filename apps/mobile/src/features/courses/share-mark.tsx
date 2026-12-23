@@ -49,8 +49,8 @@ export function lessonMarkHref(courseId: string, lessons: { id: string; section?
  * 進課程頁後捲到被標記的那一列（放在畫面中間）；沒有 mark 時捲到 block 區塊。
  * 課程資料、區塊展開都要一點時間：每 150ms 找一次（最多約 5 秒），找到就捲過去，展開動畫之後再校正一次。
  * again：同一頁再跳一次（留言附上的影片按「前往」，杜杜龍 2026-12-10）；數字變了就重新找、重新捲，同一堂再按也會捲過去。
- * stage：這一堂同時在頁面上方播放（短影音「看完整版」，杜杜龍 2026-12-23）時給播放器的錨點——影片和那一列放得進同一個畫面，就停在影片完整露出的位置；
- * 放不下才捲到那一列（放在畫面上方，影片整個捲出去；只露一半的話，開始播放時頁面會自動捲回影片，那一列又不見了）。
+ * stage：這一堂同時在頁面上方播放（短影音「看完整版」，杜杜龍 2026-12-23）時給播放器的錨點——頁面一律停在影片完整露出的位置，
+ * 那一列照樣展開、金框亮起，往下滑就看得到（同日改：以前放不下時會捲到那一列，影片被捲出畫面、只聽得到聲音）。
  */
 export function useScrollToMark(mark: string | undefined, block: string | undefined, again?: number, stage?: string): void {
   useEffect(() => {
@@ -62,8 +62,7 @@ export function useScrollToMark(mark: string | undefined, block: string | undefi
       const box = el.closest("[data-stable-gutter]");
       // 平板橫式左右分欄：影片在左邊那一欄不會跟著捲，照一般方式捲到那一列就好。
       if (stage && st && box?.contains(st)) {
-        if (el.getBoundingClientRect().bottom - st.getBoundingClientRect().top <= box.clientHeight) return scrollToVisible(stage);
-        return el.scrollIntoView({ behavior: "smooth", block: "start" });
+        return scrollToVisible(stage);
       }
       el.scrollIntoView({ behavior: "smooth", block: mark ? "center" : "start" });
     };

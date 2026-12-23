@@ -4,7 +4,7 @@
  * - 訪客不留逐筆紀錄：收到時直接加進總數，不記是誰、不記裝置。
  * - 日期、時段用台灣時間。
  */
-import { SKIP_SEC, type ReelStats, type StatPeriod } from "../contract/reel-stats.ts";
+import { REEL_PLATS, SKIP_SEC, type ReelPlat, type ReelStats, type StartRow, type StatPeriod } from "../contract/reel-stats.ts";
 import type { D1Database, D1PreparedStatement } from "../d1.ts";
 
 const NUMS = ["shows", "skips", "s10", "s30", "fulls", "agains", "secs", "opens", "likes"] as const;
@@ -58,6 +58,19 @@ export function guestStats(db: D1Database, events: { id: string; kind: string; s
   if (shows) out.push(db.prepare(`INSERT INTO reel_hour (day, hour, who, shows) VALUES (?, ?, 'guest', ?) ${ADD_HOUR}`).bind(day, hour, shows));
   return out;
 }
+/** 幾秒開始播（杜杜龍 2026-12-23）：會員、訪客都直接加進總數，不記是誰。ok＝false：等超過 3 秒沒等到就滑走。 */
+export type StartEvent = { id: string; sec: number; plat: ReelPlat; first: boolean; ok: boolean };
+export const platOf = (v: unknown): ReelPlat => (REEL_PLATS.includes(v as ReelPlat) ? (v as ReelPlat) : "other");
+export function startStats(db: D1Database, events: StartEvent[], now = Date.now()): D1PreparedStatement[] {
+  const day = new Date(now + 8 * 3600_000).toISOString().slice(0, 10);
+  const K = ["n", "secs", "b1", "b2", "b4", "b8", "fails"] as const;
+  const sql = `INSERT INTO reel_starts (day, lesson_id, plat, first, ${K.join(", ")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(day, lesson_id, plat, first) DO UPDATE SET ${K.map((k) => `${k} = ${k} + excluded.${k}`).join(", ")}`;
+  return events.map(({ id, sec, plat, first, ok }) => {
+    const s = Math.min(60, sec); // 放著等很久的不要把平均拉歪
+    const in_ = (lo: number, hi: number) => Number(ok && s > lo && s <= hi);
+    return db.prepare(sql).bind(day, id, plat, Number(first), Number(ok), ok ? s : 0, in_(-1, 1), in_(1, 2), in_(2, 4), in_(4, 8), Number(!ok));
+  });
+}
 /** 訪客按讚／收回：成效的讚數跟著加減。 */
 export const guestLikeStat = (db: D1Database, id: string, on: boolean): D1PreparedStatement =>
   db.prepare(`INSERT INTO reel_day (day, lesson_id, who, likes) VALUES (date('now', '+8 hours'), ?, 'guest', ?) ON CONFLICT(day, lesson_id, who) DO UPDATE SET likes = likes + excluded.likes`).bind(id, on ? 1 : -1);
@@ -81,12 +94,13 @@ export async function skipTip(db: D1Database, key: string): Promise<void> {
 export async function loadStats(db: D1Database, days: StatPeriod): Promise<Omit<ReelStats, "videos" | "doc" | "brands">> {
   await rollReels(db).catch((e) => console.error("reel roll", e instanceof Error ? e.message : "error"));
   const w = days ? `WHERE day > date('now', '+8 hours', '-${days} days')` : "";
-  const [rows, daily, hours, no, since] = await Promise.all([
+  const [rows, daily, hours, starts, no, since] = await Promise.all([
     db.prepare(`SELECT lesson_id AS id, who, ${NUMS.map((k) => `SUM(${k}) AS ${k}`).join(", ")} FROM reel_day ${w} GROUP BY lesson_id, who`).all<ReelStats["rows"][number]>().then((r) => r.results),
     db.prepare(`SELECT day, who, SUM(shows) AS shows, SUM(skips) AS skips, SUM(fulls) AS fulls FROM reel_day ${w} GROUP BY day, who ORDER BY day`).all<ReelStats["daily"][number]>().then((r) => r.results),
     db.prepare(`SELECT hour, who, SUM(shows) AS shows FROM reel_hour ${w} GROUP BY hour, who`).all<ReelStats["hours"][number]>().then((r) => r.results),
+    db.prepare(`SELECT lesson_id AS id, plat, first, SUM(n) AS n, SUM(secs) AS secs, SUM(b1) AS b1, SUM(b2) AS b2, SUM(b4) AS b4, SUM(b8) AS b8, SUM(fails) AS fails FROM reel_starts ${w} GROUP BY lesson_id, plat, first`).all<StartRow>().then((r) => r.results),
     loadNo(db),
     db.prepare("SELECT MIN(day) AS d FROM reel_day").first<{ d: string | null }>(),
   ]);
-  return { days, rows, daily, hours, no: Object.keys(no), since: since?.d ?? null };
+  return { days, rows, daily, hours, starts, no: Object.keys(no), since: since?.d ?? null };
 }

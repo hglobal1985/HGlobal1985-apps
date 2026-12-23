@@ -1,4 +1,5 @@
 import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { rememberInvite } from "@/lib/invite-link";
@@ -30,7 +31,7 @@ export default function JoinRoute() {
           {info.data?.avatar ? <Image source={{ uri: info.data.avatar }} style={styles.av} accessibilityIgnoresInvertColors /> : <Image source={{ uri: "/icon-192.png" }} style={styles.av} accessibilityIgnoresInvertColors />}
           <AppText variant="headline" style={{ textAlign: "center" }}>{name ? `${name} 邀請你加入寰宇行動大學` : "歡迎加入寰宇行動大學"}</AppText>
           <AppText tone="muted" style={{ textAlign: "center" }}>免費註冊後就能報名課程、收看重播。基本資料會自動幫你填好一部分，你可以再修改。</AppText>
-          <Button label="免費註冊／登入" icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: "/" } })} fullWidth />
+          <Button label="免費註冊／登入" icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: "/" } })} fullWidth />
           <Button variant="ghost" label="先逛逛" onPress={() => router.replace("/")} fullWidth />
           <View style={{ height: 1, alignSelf: "stretch", backgroundColor: c.border }} />
           <AppText variant="caption" tone="muted" style={{ textAlign: "center" }}>邀請碼 {code}</AppText>

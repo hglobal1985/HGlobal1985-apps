@@ -1,4 +1,5 @@
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useState, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
@@ -46,7 +47,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
   const mine = member?.sub === data.ownerSub;
   const copy = async () => {
     if (!member) {
-      router.push({ pathname: "/me", params: { next: Platform.OS === "web" && typeof window !== "undefined" ? window.location.pathname : path } });
+      openTab({ pathname: "/me", params: { next: Platform.OS === "web" && typeof window !== "undefined" ? window.location.pathname : path } });
       return;
     }
     setBusy(true);
@@ -54,7 +55,7 @@ export function PublicListScreen({ number, slug, notFound }: { number: string; s
       await api("POST", `/my-lists/view/${number}/${slug}/copy`);
       trackFeature("list_copy");
       flashText("已複製到我的最愛");
-      router.push({ pathname: "/learning", params: { tab: "lists" } } as never);
+      openTab({ pathname: "/learning", params: { tab: "lists" } } as never);
     } catch (e) {
       flashText(e instanceof Error ? e.message : "複製失敗");
     } finally {

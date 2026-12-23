@@ -7,10 +7,13 @@ import { deployGuard, die, run, sh } from "../../../packages/server-shared/deplo
 const head = await deployGuard({ versionUrl: "https://learn.hglobal1985.com/api/v2/version" });
 
 import { buildAll, PREVIEW_KEY, SHARED_KV } from "./build-steps.mjs";
+import { keepThisBuild } from "./keep-static.mjs";
 buildAll();
 // 更新絕不登出（杜杜龍 2026-12-15，串接指令三、28 (4)）：清除登入的地方只能有兩種＋「舊版登入資料 → 新版仍然已登入」實測，沒過就不部署。
 run("node ../mobile/scripts/check-login-clear.mjs");
 run("node scripts/login-persist-check.mjs");
+// 這一版的程式檔先留一份：下次更新後，還開著這一版的手機照樣讀得到（keep-static.mjs）。
+await keepThisBuild(head);
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 // 聊天專用資料庫（migrations-chat/）。
 run("npx --yes wrangler@4 d1 migrations apply learn-chat --remote");

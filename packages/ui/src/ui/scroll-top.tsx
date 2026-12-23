@@ -74,11 +74,42 @@ export function ScrollTopButton({ onPress, dir = "up" }: { onPress: () => void; 
       if (timer.current) clearTimeout(timer.current);
     };
   }, [idle]);
+  // 停下來時壓到「讚」就往左讓開（杜杜龍 2026-12-23）：會被壓到的鈕標記 data-float-avoid；滑動中和沒壓到時都在原本的右下角。
+  const aside = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let now = 0;
+    const check = () => {
+      const me = ref.current as unknown as HTMLElement | null;
+      const r = me?.getBoundingClientRect();
+      if (!me || !r || !r.width) return;
+      let left = Infinity;
+      for (const el of Array.from(me.parentElement?.querySelectorAll("[data-float-avoid]") ?? [])) {
+        const b = el.getBoundingClientRect();
+        if (b.width && b.right > r.left - 4 && b.left < r.right + 4 && b.bottom > r.top - 4 && b.top < r.bottom + 4) left = Math.min(left, b.left);
+      }
+      const x = left === Infinity ? 0 : Math.min(0, Math.round(left - 8 - r.right));
+      if (x === now) return;
+      now = x;
+      Animated.timing(aside, { toValue: x, duration: 140, useNativeDriver: false }).start();
+    };
+    const later = () => {
+      clearTimeout(t);
+      t = setTimeout(check, 120);
+    };
+    wakers.add(later);
+    later();
+    return () => {
+      wakers.delete(later);
+      clearTimeout(t);
+    };
+  }, [aside, jump]);
   // 登記自己（lib/fab-registry）：＋按鈕看到這組鈕就往上移到它的正上方（杜杜龍 2026-12-13）。
   useRegisterFloat(ref, jump ? 2 : 1);
   return (
     <View ref={ref} pointerEvents={hidden ? "none" : "box-none"} style={styles.wrap}>
-      <Animated.View style={{ opacity: Animated.multiply(fade, idle), gap: space.md }} onTouchStart={wakeFloats} {...(Platform.OS === "web" ? { onPointerEnter: wakeFloats } : {})}>
+      <Animated.View style={{ opacity: Animated.multiply(fade, idle), gap: space.md, transform: [{ translateX: aside }] }} onTouchStart={wakeFloats} {...(Platform.OS === "web" ? { onPointerEnter: wakeFloats } : {})}>
         {/* 同一組的跳轉鈕（例如「留言」，杜杜龍 2026-12-10）：放在上下鈕的正上方，樣式完全一樣。 */}
         {jump ? (
           <Pressable
