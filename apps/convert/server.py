@@ -6,8 +6,11 @@ POST /audio?ext=avi 內容＝影片或音檔 → 只抽出聲音，回單聲道 
      不處理畫面，1 小時的影片約 1～2 分鐘。
 GET  /health         → ok
 Office 一次只轉一份（LibreOffice 同時開兩份容易出錯）；每份最多 150 秒。
+
+關機（杜杜龍 2026-12-24）：收到 SIGTERM 就不再接新工作、結束 LibreOffice 等子程序，然後自己結束（幾秒內）。
+以前沒有處理這個訊號，容器裡的 1 號程序又會直接忽略沒處理的訊號，所以閒置時一直關不掉、一直計費。
 """
-import base64, hashlib, io, json, os, re, shutil, subprocess, tempfile, threading
+import base64, hashlib, io, json, os, re, shutil, signal, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -19,12 +22,52 @@ MIN_PX = (200, 100)  # 圖片本身太小（小圖示、項目符號）不看
 MIN_IN = (1.5, 1.0)  # 在頁面上顯示得太小（角落的 Logo）不看，單位：英吋
 EMPTY_PAGE = 20      # 一頁文字少於這麼多字、又沒有大圖＝整頁畫成圖給 AI 看（掃描檔、文字轉成外框的簡報）
 
+STOPPING = threading.Event()  # 正在關機
+PLOCK = threading.Lock()
+PROCS = set()   # 正在跑的子程序（關機時全部結束）
+ACTIVE = set()  # 正在處理的請求
+
+
+class Stopping(Exception):
+    pass
+
+
+def kill_group(p):
+    """連同它開出來的子程序一起結束（soffice 只是外殼，真正在跑的是它再開的 soffice.bin）。"""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run(args, timeout):
+    """跑一個外部程式並收下輸出；超過時間或正在關機就整組結束。"""
+    with PLOCK:
+        if STOPPING.is_set():
+            raise Stopping()
+        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        PROCS.add(p)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_group(p)
+        p.wait()
+        raise
+    finally:
+        with PLOCK:
+            PROCS.discard(p)
+        p.stdout.close()
+        p.stderr.close()
+    if STOPPING.is_set():
+        raise Stopping()  # 可能是被關機中斷的，結果不能用
+    return subprocess.CompletedProcess(args, p.returncode, out, err)
+
 
 def to_pdf(d, src, ext):
     if ext == "pdf":
         return src
     with LOCK:
-        subprocess.run(["soffice", "--headless", "--norestore", f"-env:UserInstallation=file://{d}/lo", "--convert-to", "pdf", "--outdir", d, src], capture_output=True, timeout=150)
+        run(["soffice", "--headless", "--norestore", f"-env:UserInstallation=file://{d}/lo", "--convert-to", "pdf", "--outdir", d, src], timeout=150)
     pdf = os.path.join(d, "in.pdf")
     return pdf if os.path.exists(pdf) else None
 
@@ -40,15 +83,15 @@ def jpeg(path):
 
 
 def extract_text(d, pdf):
-    info = subprocess.run(["pdfinfo", pdf], capture_output=True, timeout=30).stdout.decode(errors="ignore")
+    info = run(["pdfinfo", pdf], timeout=30).stdout.decode(errors="ignore")
     m = re.search(r"^Pages:\s+(\d+)", info, re.M)
     total = int(m.group(1)) if m else 0
     n = min(total, MAX_PAGES)
-    raw = subprocess.run(["pdftotext", "-f", "1", "-l", str(max(n, 1)), "-enc", "UTF-8", pdf, "-"], capture_output=True, timeout=120).stdout.decode("utf-8", errors="ignore")
+    raw = run(["pdftotext", "-f", "1", "-l", str(max(n, 1)), "-enc", "UTF-8", pdf, "-"], timeout=120).stdout.decode("utf-8", errors="ignore")
     texts = raw.split("\f")
     pages = [{"n": i + 1, "text": re.sub(r"[ \t]+\n", "\n", (texts[i] if i < len(texts) else "")).strip(), "imgs": []} for i in range(n)]
     # 頁面裡的圖：先列清單（頁碼、大小、在頁面上的解析度），挑夠大的
-    lst = subprocess.run(["pdfimages", "-f", "1", "-l", str(max(n, 1)), "-list", pdf], capture_output=True, timeout=60).stdout.decode(errors="ignore").splitlines()[2:]
+    lst = run(["pdfimages", "-f", "1", "-l", str(max(n, 1)), "-list", pdf], timeout=60).stdout.decode(errors="ignore").splitlines()[2:]
     want = {}
     for line in lst:
         c = line.split()
@@ -65,7 +108,7 @@ def extract_text(d, pdf):
     seen = set()
     count = 0
     if want:
-        subprocess.run(["pdfimages", "-f", "1", "-l", str(max(n, 1)), "-png", "-p", pdf, os.path.join(d, "im")], capture_output=True, timeout=180)
+        run(["pdfimages", "-f", "1", "-l", str(max(n, 1)), "-png", "-p", pdf, os.path.join(d, "im")], timeout=180)
         for f in sorted(os.listdir(d)):
             mm = re.match(r"im-(\d+)-(\d+)\.png$", f)
             if not mm or int(mm.group(2)) not in want or count >= MAX_IMGS:
@@ -91,7 +134,7 @@ def extract_text(d, pdf):
         if len(re.sub(r"\s", "", p["text"])) >= EMPTY_PAGE or p["imgs"]:
             continue
         base = os.path.join(d, f"pg{p['n']}")
-        subprocess.run(["pdftoppm", "-f", str(p["n"]), "-l", str(p["n"]), "-singlefile", "-png", "-scale-to", "1400", pdf, base], capture_output=True, timeout=60)
+        run(["pdftoppm", "-f", str(p["n"]), "-l", str(p["n"]), "-singlefile", "-png", "-scale-to", "1400", pdf, base], timeout=60)
         if not os.path.exists(base + ".png"):
             continue
         try:
@@ -111,7 +154,7 @@ LOCK = threading.Lock()
 def to_mp3(d, src):
     """只抽聲音：單聲道、32kHz、48kbps 的 MP3（1 小時約 21MB；語音辨識夠用）。不解碼畫面（-vn），所以很快。"""
     out = os.path.join(d, "out.mp3")
-    subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-sn", "-dn", "-ac", "1", "-ar", "32000", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", out], capture_output=True, timeout=1200)
+    run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-vn", "-sn", "-dn", "-ac", "1", "-ar", "32000", "-c:a", "libmp3lame", "-b:a", "48k", "-f", "mp3", out], timeout=1200)
     return out if os.path.exists(out) and os.path.getsize(out) > 2000 else None
 
 
@@ -132,6 +175,15 @@ class H(BaseHTTPRequestHandler):
         self.send(200, b"ok") if self.path == "/health" else self.send(404, b"not found")
 
     def do_POST(self):
+        if STOPPING.is_set():
+            return self.send(503, "正在關機".encode())
+        ACTIVE.add(self)
+        try:
+            self.convert()
+        finally:
+            ACTIVE.discard(self)
+
+    def convert(self):
         u = urlparse(self.path)
         ext = (parse_qs(u.query).get("ext") or [""])[0].lower()
         n = int(self.headers.get("content-length") or 0)
@@ -163,9 +215,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/text":
                 body = json.dumps(extract_text(d, pdf), ensure_ascii=False).encode()
                 return self.send(200, body, "application/json; charset=utf-8")
-            info = subprocess.run(["pdfinfo", pdf], capture_output=True, timeout=30).stdout.decode(errors="ignore")
+            info = run(["pdfinfo", pdf], timeout=30).stdout.decode(errors="ignore")
             m = re.search(r"^Pages:\s+(\d+)", info, re.M)
-            subprocess.run(["pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-jpeg", "-jpegopt", "quality=85", "-scale-to", "1400", pdf, os.path.join(d, "p1")], capture_output=True, timeout=60)
+            run(["pdftoppm", "-f", "1", "-l", "1", "-singlefile", "-jpeg", "-jpegopt", "quality=85", "-scale-to", "1400", pdf, os.path.join(d, "p1")], timeout=60)
             jpg = os.path.join(d, "p1.jpg")
             if not os.path.exists(jpg):
                 return self.send(422, "畫不出第一頁".encode())
@@ -174,8 +226,30 @@ class H(BaseHTTPRequestHandler):
             self.send(200, body, "image/jpeg", {"x-pages": m.group(1) if m else "0"})
         except subprocess.TimeoutExpired:
             self.send(504, "轉太久".encode())
+        except Stopping:
+            self.send(503, "正在關機".encode())
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
 
-ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
+def main():
+    srv = ThreadingHTTPServer(("0.0.0.0", 8080), H)
+    srv.daemon_threads = True
+    r, w = os.pipe()
+    for s in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(s, lambda *_: os.write(w, b"x"))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    os.read(r, 1)  # 一直等到收到關機訊號
+    print("收到關機訊號，停止接新工作並結束", flush=True)
+    STOPPING.set()
+    srv.shutdown()
+    with PLOCK:
+        for p in PROCS:
+            kill_group(p)
+    end = time.monotonic() + 3  # 讓正在處理的請求回一句「正在關機」，最多等 3 秒
+    while ACTIVE and time.monotonic() < end:
+        time.sleep(0.05)
+    os._exit(0)
+
+
+main()
