@@ -245,10 +245,10 @@ export async function usageSummary(db: D1Database, now = new Date()) {
   const used = await todayUsed(db, usageDay(now));
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
   const month = monthKey(now);
-  const spent = await monthSpentMicro(db, month);
+  const [spent, total] = await Promise.all([monthSpentMicro(db, month), totalSpentMicro(db)]);
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
   // capUsd／stopped／capChoices、freeOnly、claudeMonthlyCapUsd：舊版「AI 模型」頁還在正式站時用（AI 中心上線後可刪）
-  const claude = { month, spentUsd: spent / 1e6, resetsAt: nextMonth.toISOString(), model: CLAUDE_MODEL, capUsd: 0, stopped: false, capChoices: [] as number[] };
+  const claude = { month, spentUsd: spent / 1e6, totalUsd: total / 1e6, freeUsd: CLAUDE_FREE_USD, resetsAt: nextMonth.toISOString(), model: CLAUDE_MODEL, capUsd: 0, stopped: false, capChoices: [] as number[] };
   return { ...st, freeOnly: st.mode !== "claude", claudeMonthlyCapUsd: 0, claudeJobs: CLAUDE_JOBS, claudeEfforts: CLAUDE_EFFORTS, claude, day: usageDay(now), used: Math.round(used), freeDaily: FREE_DAILY_NEURONS, stopped: st.capEnabled && used >= st.dailyCap, resumesAt: next.toISOString(), capChoices: CAP_CHOICES };
 }
 
@@ -295,6 +295,13 @@ export async function testConnection(env: Env, db: D1Database, target: string): 
 
 // ───────────── Claude 用量記帳（不設上限：杜杜龍 2026-12-16「用光為止，用完才自動切回 Cloudflare」） ─────────────
 // 單位用「微美元」整數（1 美元＝1,000,000），避免小數誤差。月份以 UTC 計。只記帳給畫面看，不會擋。
+
+/** Claude 的免費額度總共 100 美元（杜杜龍 2026-12-23：「免費額度只有100美元，滿了會自動暫停，然後需要另外儲值付費」）。只給畫面顯示；真正停下來是 Anthropic 說沒有餘額的時候。 */
+export const CLAUDE_FREE_USD = 100;
+/** 從開始用 Claude 到現在總共花了多少（免費額度當成一筆總額來算，不是每月重算）。 */
+export async function totalSpentMicro(db: D1Database): Promise<number> {
+  return (await db.prepare("SELECT COALESCE(SUM(micro_usd), 0) AS n FROM ai_spend").first<{ n: number }>())?.n ?? 0;
+}
 
 export const monthKey = (now = new Date()): string => now.toISOString().slice(0, 7);
 

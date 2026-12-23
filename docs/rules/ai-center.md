@@ -11,6 +11,7 @@
 
 ## 額度用光才切回（杜杜龍 2026-12-16：「把它用光直到無法再用的時候，才自動切換回免費 Cloudflare 模型」）
 - 杜杜龍的 Claude 是開發者平台（API）預付額度、沒綁信用卡，用完 Anthropic 自己會停。所以**程式不設每月美元上限**（舊的 25／50／100 美元上限已移除），只記帳（`ai_spend`，給畫面看本月花了多少）。
+- **Claude 免費額度標示清楚（杜杜龍 2026-12-23「要顯示 claude 免費額度只有100美元，滿了會自動暫停，然後需要另外儲值付費，標示清楚」）**：「用量」卡 `ClaudeQuota` 顯示總額 100 美元（`CLAUDE_FREE_USD`）、從開始到現在已用多少（`totalSpentMicro`，各月加總）、還剩多少、進度條（剩不到兩成變紅），並寫明「用滿後自動暫停、要另外儲值付費」。這只是顯示，程式不會在 100 美元時自己擋；真正停下來是 Anthropic 說沒有餘額。
 - **呼叫 Claude 一律走 `callClaude`**（`ai-models.ts`，用官方 `@anthropic-ai/sdk`），不可自己 fetch。它會：只在 Claude 模式送出；可帶圖片（`images`）；`effort: low`；Sonnet 開「安全審查誤擋時自動換備用模型」（`fallbacks: "default"`）；記帳。
 - Anthropic 回「額度不足」（400/402/403 且訊息含 credit balance／billing，`isCreditError`）→ `switchOffClaude`：自動改成 Cloudflare 模式、記下 `autoOffAt`／`autoOffReason`、發站內通知給管理員（type `system`），並丟 `ClaudeExhausted`（是 `AiStopped` 的一種，呼叫端照「額度用完」處理：這張退回排隊）。
 - 看圖的三個功能（`edm-vision.ts`、`photo-ocr.ts`、`scene-vision.ts`）：模型是 `claude-` 開頭就走 `callClaude`（同一段提示＋圖片），catch 到 `AiStopped` 先把狀態退回排隊再往外丟。

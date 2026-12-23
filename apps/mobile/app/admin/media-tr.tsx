@@ -73,6 +73,14 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: "bump" | "text" 
   );
 }
 
+/** 停在一半的原因與怎麼加快：付費上限用完、還是只有免費額度用完，要做的事不一樣（杜杜龍 2026-12-23 問「我沒有設定什麼五美元」）。 */
+function pausedText(n: number, s: MediaTrOverview["settings"], paidUsd: number): string {
+  const later = "明天早上 8 點（台灣時間）會用每天的免費額度自動接著做，不會重頭來。";
+  if (s.paid && paidUsd >= s.monthlyUsd - 0.01) return `Cloudflare 轉文字這個月的付費上限（${s.monthlyUsd} 美元）用完了，還有 ${n} 個沒做完。這是月租費以外另外付的錢（聽聲音打成字），和 Claude 的額度分開算。${later}想快一點做完，可以到上面的「批次設定」調高「轉文字每月最多花多少」。`;
+  if (s.paid) return `今天的 AI 額度用完了，有 ${n} 個停在一半。${later}`;
+  return `今天分給逐字稿的免費額度用完了，有 ${n} 個停在一半。${later}想要今天就做完，可以到上面的「批次設定」打開「允許超過免費額度」。`;
+}
+
 /**
  * 設定 › 逐字稿批次（只有超級管理員，杜杜龍 2026-12-17）：把課程裡的聲音檔、影片、YouTube 整批轉成逐字稿。
  * 上面看正在執行的進度（每 3 秒自動更新）；中間選系列／中心／課程開始做，看得出哪些做完、哪些還沒；花費與速度的設定在「YouTube 取得聲音」頁（杜杜龍 2026-12-17 指定搬過去）。
@@ -209,7 +217,7 @@ export default function MediaTrScreen() {
                 今天已轉 {minText(o.today.minutes)}；免費額度已用 {Math.round((o.today.freeUsed / Math.max(1, o.today.freeCap)) * 100)}%（逐字稿最多用到 {o.settings.freeShare}%，其餘留給網站其他 AI 功能）。本月付費 {o.month.paidUsd.toFixed(2)} 美元。
               </AppText>
               {!o.settings.running ? <NoticeBox tone="warning" text="目前是「全部暫停」，排隊的都停在原地。按下面的「繼續執行」就會接著做。" /> : null}
-              {o.settings.running && paused ? <NoticeBox tone="warning" text={`今天分給逐字稿的免費額度用完了，有 ${paused} 個停在一半，明天早上 8 點（台灣時間）額度恢復後會自動接著做，不會重頭來。想要今天就做完，可以到上方分頁「YouTube 聲音」最下面的「逐字稿批次設定」打開「允許超過免費額度」。`} /> : null}
+              {o.settings.running && paused ? <NoticeBox tone="warning" text={pausedText(paused, o.settings, o.month.paidUsd)} /> : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Mini label={o.settings.running ? "全部暫停" : "繼續執行"} icon={o.settings.running ? "pause-outline" : "play-outline"} onPress={() => run(() => api("PUT", "/admin/media-tr/settings", { ...o.settings, running: !o.settings.running }), () => (o.settings.running ? "已全部暫停" : "已繼續執行"))} />
                 <Mini label="馬上再試" icon="refresh-outline" disabled={!paused} onPress={() => run(() => api("POST", "/admin/media-tr/resume"), () => "已叫回來再試一次")} />

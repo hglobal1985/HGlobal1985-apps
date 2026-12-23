@@ -17,7 +17,8 @@ export async function ensureBrandCards(env: Env, only?: string): Promise<number>
   const db: D1Database = env.DB;
   const brands = (await db.prepare("SELECT id, name FROM brand_logos ORDER BY name").all<{ id: string; name: string }>()).results.filter((b) => !only || b.id === only);
   if (!brands.length) return 0;
-  const have = new Set((await db.prepare("SELECT id FROM courses WHERE id LIKE 'cb%' AND is_list = 1 AND zone = 'amway_brand'").all<{ id: string }>()).results.map((r) => r.id));
+  // 只看編號、不看專區：品牌卡就算被搬到別的專區也算「已經有了」，不可以再建一張同編號的（會失敗）。
+  const have = new Set((await db.prepare("SELECT id FROM courses WHERE id LIKE 'cb%'").all<{ id: string }>()).results.map((r) => r.id));
   const missing = brands.filter((b) => !have.has(brandCardId(b.id)));
   if (!missing.length) return 0;
   const source = await db.prepare("SELECT id FROM courses WHERE is_list = 1 AND (id = ? OR title = ?) ORDER BY id = ? DESC LIMIT 1").bind(NEW_PRODUCT_LIST_ID, NEW_PRODUCT_LIST_TITLE, NEW_PRODUCT_LIST_ID).first<{ id: string }>();

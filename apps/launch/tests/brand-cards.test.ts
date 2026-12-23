@@ -28,6 +28,10 @@ test("品牌資訊卡：每個品牌一張、6 個預設區塊、第一區塊連
   await run("INSERT INTO series_art (series, edm_key, cover_key, art_version) VALUES (?, 'series/x/edm.jpg', 'series/x/cover.jpg', 3)", NEW_PRODUCT_LIST_TITLE);
   assert.equal(await ensureBrandCards(env), 2);
   assert.equal(await ensureBrandCards(env), 0); // 可重複執行
+  // 品牌卡被搬到別的專區也算已經有了，不會再建一張同編號的而失敗（2026-12-23）
+  await run("UPDATE courses SET zone = 'amway_material' WHERE id = 'cbbn'");
+  assert.equal(await ensureBrandCards(env), 0);
+  await run("UPDATE courses SET zone = 'amway_brand' WHERE id = 'cbbn'");
   const call = async <T = Record<string, unknown>,>(method: string, path: string, opts: { token?: string; body?: unknown } = {}) => {
     const res = await handleApi(new Request(`https://learn.test/api/v2${path}`, { method, headers: { "content-type": "application/json", ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}) }, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }), env);
     return { status: res.status, data: (await res.json()) as T };
