@@ -10,6 +10,7 @@
 - **【2026-12-23 起】LINE 等 App 內建瀏覽器一律顯示「花園大門」引導頁（杜杜龍指定，取代下一條的紅色警示條；使用者說紅色警示像詐騙、不敢按）**：
   - 不論點行動大學哪一個網址，都只看到同一個整頁引導頁，**看不到、也不載入網址後面的內容**；按「走進校園」用手機自己的瀏覽器打開**同一個網址**。`/auth/…` 登入回程例外。
   - **由伺服器直接送一個很小的網頁**（`apps/launch/src/open-guide.ts`：看瀏覽器識別字串，保留標題與分享預覽，拿掉整個 App 的程式，換成 `boot.ts` 打包的 `/open-guide.js`，約 30 KB；`scripts/embed-static.mjs` 打包，超過 120 KB 會停止部署）。App 裡的 `guideOn`（`lib/open-guide.ts`、`app/_layout.tsx` 最外層）只是備援，兩邊的規則要一致；App 清單共用 `packages/server-shared/src/in-app-ua.ts`。
+  - **哪些 App 會出現**（杜杜龍 2026-12-23 加後四個）：LINE、Facebook、Messenger、Instagram、微信、TikTok、KakaoTalk、Snapchat、Threads、X、Telegram、WhatsApp。不管從聊天、貼文還是限時動態點，看的是「在哪個 App 裡打開」。各 App 抓分享預覽的程式（Twitterbot、TelegramBot、`WhatsApp/2.x`）不可以比對到，否則分享沒有縮圖（有測試）。Telegram 故意不報名字，靠它放在網頁裡的物件認：網頁開頭小程式 `TELEGRAM_BOOT` 記一個 Cookie `hg_inapp=tg` 並重新整理一次，伺服器之後就直接送引導頁。用手機預設瀏覽器視窗開連結的 App（蘋果的 Safari 視窗、安卓的 Chrome 分頁）本來就是 Safari、Chrome，認不出也不需要引導頁。
   - 畫面（`features/open-guide/`，全部用程式畫、不依賴 React）：標題和 `BrandTitle` 同一套字型、標誌、色階（`ui/brand-title-colors.ts`）；中間拱門慢慢打開，門裡是翻開的書與小樹苗；花草長出來並隨風搖、蝴蝶／花瓣（深色是星空、月亮、螢火蟲）；最下面一排花。深淺色跟著手機。
   - **動畫要慢、要看得完整、舊手機也要順（杜杜龍 2026-12-23 實機錄影：太快、會頓、沒播完）**：① 每一層先畫成點陣圖（`guide.ts` 的 `bake`），**全部畫好才開始播**；② 播放中只准改「移動、縮放、旋轉、透明度」，不可以每一格重畫圖案、重新上色、改 svg 內容；③ 時間在 `style.ts` 的 `T`（開門 3.8 秒、整段約 6 秒、走進門 1.7 秒，有測試把關）；④ 前 2 秒量到每秒不到 22 格，自動收掉花瓣、蝴蝶與搖動（`og-lite`）；手機設定「減少動態效果」直接顯示開好的門。
   - 排版（`layout.ts`，有測試）：由下往上排，花排貼底、按鈕貼著花、花園貼著按鈕，**下方不留白**；多的高度給天空，**標題往下放、放大到接近滿版**（第一眼就看到）。

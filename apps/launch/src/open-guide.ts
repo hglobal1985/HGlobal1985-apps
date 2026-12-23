@@ -1,4 +1,4 @@
-import { inAppOf } from "../../../packages/server-shared/src/in-app-ua.ts";
+import { inAppOf, telegramCookieOn } from "../../../packages/server-shared/src/in-app-ua.ts";
 import type { StaticFiles } from "./site.ts";
 
 /**
@@ -7,7 +7,7 @@ import type { StaticFiles } from "./site.ts";
  * 引導頁本身在 apps/mobile/src/features/open-guide（boot.ts），部署時由 scripts/embed-static.mjs 打包。
  * 登入完成的回程網址（/auth/…）例外，和前台 lib/open-guide.ts 的 guideOn 同一條規則。
  */
-export const wantsGuide = (req: Request, url: URL): boolean => !url.pathname.startsWith("/auth/") && !!inAppOf(req.headers.get("user-agent") ?? "");
+export const wantsGuide = (req: Request, url: URL): boolean => !url.pathname.startsWith("/auth/") && (!!inAppOf(req.headers.get("user-agent") ?? "") || telegramCookieOn(req.headers.get("cookie")));
 
 let script: string | undefined;
 
