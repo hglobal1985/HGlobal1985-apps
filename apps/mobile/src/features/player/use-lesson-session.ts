@@ -17,9 +17,10 @@ import { perfMark, perfStart } from "./perf";
  * - 向伺服器要播放授權、組成播放軌、交給全站單一播放器（同一堂直接接上；別堂正在播放就詢問是否中斷）。
  * - 手機 App 的 YouTube 仍用內嵌播放器（legacyYoutube）。
  * - 學習進度：記住最後學習的章節、播放 1% 回報「開始學習」、每前進 1% 且超過 10 秒回報進度、離開時補送、播到 95%／結尾自動標記完成。
+ * from＝留言的時間點（杜杜龍 2026-12-23）：這一堂從第幾秒（從這一堂開頭算）開始播，優先於上次的進度。
  * lessonId 為 null＝沒有在播放，全部閒置。onSwitch＝被別堂佔用、使用者選「繼續原本的」時，要切到正在播的那一堂。
  */
-export function useLessonSession(c: CourseDetail | null | undefined, lessonId: string | null, reload: () => void) {
+export function useLessonSession(c: CourseDetail | null | undefined, lessonId: string | null, reload: () => void, from?: { lessonId: string; sec: number } | null) {
   const { invalidate, ready, member } = useSession();
   // 學習紀錄的三個數字由超級管理員在「設定 > APP 數值設定」調整。
   const { learnStartPct, learnDonePct, watchReportSec } = useUiConfig().config.app;
@@ -27,7 +28,9 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
   const doneAt = learnDonePct / 100;
   // 播放授權連同「它屬於哪一堂」一起存：換章節時，上一堂的授權絕對不能拿來組這一堂的播放軌（會變成「高亮 2、內容是 3」）。
   const [pb, setPb] = useState<{ courseId: string; lessonId: string; data: Playback } | null>(null);
-  const playback = pb && pb.courseId === c?.id && pb.lessonId === lessonId ? pb.data : null;
+  const got = pb && pb.courseId === c?.id && pb.lessonId === lessonId ? pb.data : null;
+  const fromSec = from && from.lessonId === lessonId ? from.sec : null;
+  const playback = useMemo<Playback | null>(() => (got && fromSec != null ? { ...got, resumeAt: (got.start ?? 0) + fromSec } : got), [got, fromSec]);
   const [playError, setPlayError] = useState<string | null>(null);
   const player = usePlayer();
   // 只有「正在看的這一頁」可以開始播放（杜杜龍 2026-11-24 回報：切換至尊模式時迷你播放器自己跳出來、自動播放）。
@@ -79,7 +82,7 @@ export function useLessonSession(c: CourseDetail | null | undefined, lessonId: s
         setClaimed(track.key);
         // 續播記憶：告訴學員是從上次的位置接著播（杜杜龍 2026-11-17）。
         const r = track.playback.resumeAt;
-        if (r != null && !already) flashText(`接續上次進度，從 ${clock(r - (track.playback.start ?? 0))} 繼續播放`);
+        if (r != null && !already) flashText(`${fromSec != null ? "跳到留言的時間點" : "接續上次進度"}，從 ${clock(r - (track.playback.start ?? 0))} 繼續播放`);
         return;
       }
     });

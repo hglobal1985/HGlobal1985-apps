@@ -209,6 +209,7 @@ export function ElderCourse({
   cover,
   playingId,
   onPlay,
+  onTime,
   action,
   message,
   locked,
@@ -231,6 +232,8 @@ export function ElderCourse({
   cover: ReactNode;
   playingId: string | null;
   onPlay: (id: string) => void;
+  /** 按了留言的時間點：從那一秒開始播（杜杜龍 2026-12-23）。 */
+  onTime: (id: string, sec: number) => void;
   /** 報名／審核中按鈕（沒有為 null）。 */
   action: ReactNode;
   /** 報名結果、播放錯誤等訊息。 */
@@ -297,7 +300,7 @@ export function ElderCourse({
         </View>
         {message}
         {tab === "comments" && hasComments ? (
-          <CommentBoard courseId={course.id} playing={current ? { id: current.id, title: current.title } : null} />
+          <CommentBoard courseId={course.id} playing={current ? { id: current.id, title: current.title } : null} onTime={onTime} />
         ) : tab === "download" && hasFiles ? (
           <>
             {downloads.map((l) => <LessonRow key={l.id} showDate={course.showLessonDates} lesson={l} highlight={false} playing={false} hideExtras onPress={() => (l.locked ? setTab("intro") : can(l) ? (openMaterial(l) ? undefined : onPlay(l.id)) : undefined)} />)}

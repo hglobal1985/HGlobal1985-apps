@@ -18,9 +18,11 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, FlatList, Image as RNImage, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { api, resolveUrl, type ReelFeed, type ReelItem, type ReelLiker } from "@/api/client";
 import { CommentBoard } from "@/features/comments/comment-board";
+import { ThumbIcon, countText } from "@/features/likes/like-pill";
+import { guestLiked, sendLike, useLikeWatch } from "@/features/likes/like-store";
 import { engine } from "@/features/player/engine";
 import { usePlayer } from "@/features/player/use-player";
 import { InvitePanel } from "@/features/invite-button";
@@ -68,23 +70,9 @@ function soundBlocked(): boolean {
   const ua = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
   return ua ? !ua.hasBeenActive : true; // 舊瀏覽器判斷不了：當作會被擋，先靜音＋提示
 }
-/** 訪客按過讚的記號（只存在這台裝置的瀏覽器，和 Line儲存櫃的訪客讚同一個做法）。 */
-const guestKey = (id: string) => `reels.guestLike.${id}`;
-function guestLiked(id: string): boolean {
-  try {
-    return globalThis.localStorage?.getItem(guestKey(id)) === "1";
-  } catch {
-    return false;
-  }
-}
-function setGuestLike(id: string, on: boolean) {
-  try {
-    if (on) globalThis.localStorage?.setItem(guestKey(id), "1");
-    else globalThis.localStorage?.removeItem(guestKey(id));
-  } catch {
-    /* 無痕模式存不了就只記在這次開啟期間 */
-  }
-}
+/** 畫面上這一支現在播到影片的第幾秒（影片原始秒數）：留言時記下時間點用（杜杜龍 2026-12-23）；放在模組變數，不必每一拍重畫。 */
+const reelAt = { id: "", sec: 0 };
+const reelSec = (id: string) => () => (reelAt.id === id ? reelAt.sec : null);
 
 /** 預熱幾支（畫面上這支之後）。 */
 const IOS_WEB = Platform.OS === "web" && typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
@@ -399,9 +387,8 @@ export function ReelsScreen() {
       listRef.current?.scrollToIndex({ index: to, animated: true });
     },
   );
-  /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新，同一門課已載入的每一支都一起改）。 */
-  const setComments = (courseId: string, n: number) => setList((x) => x.map((y) => (y.item.courseId === courseId && y.item.comments !== n ? { ...y, item: { ...y.item, comments: n } } : y)));
-  const patch = (id: string, p: Partial<ReelItem>) => setList((x) => x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, ...p } } : y)));
+  /** 留言數（杜杜龍 2026-12-22 第 24 項：新增／刪除留言後立刻更新）：以這一筆教材計算（杜杜龍 2026-12-23）。 */
+  const setComments = (id: string, n: number) => setList((x) => (x.some((y) => y.item.id === id && y.item.comments !== n) ? x.map((y) => (y.item.id === id ? { ...y, item: { ...y.item, comments: n } } : y)) : x));
   /**
    * 播完自動滑下一支（杜杜龍 2026-12-22 第 26 項，取代 2026-12-21「播完從頭無限重播、要手動滑」）：超派、至尊都一樣，平滑捲動。
    * 留言面板開著、正在拖曳時間軸時不滑（原地重播，下一次播完再判斷）。下一張是四格或登入介紹頁也照常滑過去，但那些頁本身不會自己滑走。
@@ -416,24 +403,23 @@ export function ReelsScreen() {
     setUserMuted((m) => !m);
     setMuteFlash((n) => n + 1);
   };
-  const like = async (it: ReelItem) => {
-    // 訪客也可以按讚（杜杜龍 2026-12-22）：伺服器只累計人數；「我按過了」只記在這台裝置的瀏覽器。
-    const on = !it.liked;
-    // 「誰說讚」跟著改（會員才有名字）：按讚＝自己排第一，收回＝拿掉自己。
-    const likersFor = (yes: boolean) => {
-      const rest = (it.likers ?? []).filter((x) => !x.me);
-      return member && yes ? [{ name: member.name || "我", avatar: member.avatarUrl ?? null, me: true }, ...rest].slice(0, 3) : rest;
-    };
-    patch(it.id, { liked: on, likes: Math.max(0, it.likes + (on ? 1 : -1)), likers: likersFor(on) });
-    try {
-      const r = await api<{ on: boolean; likes: number }>("POST", "/reels/like", { id: it.id, on });
-      if (!member) setGuestLike(it.id, r.on);
-      patch(it.id, { liked: r.on, likes: r.likes, likers: likersFor(r.on) });
-    } catch (e) {
-      patch(it.id, { liked: it.liked, likes: it.likes, likers: it.likers });
-      flashText((e as Error).message);
-    }
-  };
+  // 讚（杜杜龍 2026-12-23）：和課程頁是同一個讚、同一份狀態（features/likes）；在課程頁按的，回到這裡也一起變。訪客也可以按（杜杜龍 2026-12-22）。
+  // 「誰說讚」跟著改（會員才有名字）：按讚＝自己排第一，收回＝拿掉自己。
+  useLikeWatch(
+    useCallback(
+      (ids, s) =>
+        setList((x) =>
+          x.map((y) => {
+            if (!ids.includes(y.item.id)) return y;
+            const rest = (y.item.likers ?? []).filter((k) => !k.me);
+            const likers = member && s.on ? [{ name: member.name || "我", avatar: member.avatarUrl ?? null, me: true as const }, ...rest].slice(0, 3) : rest;
+            return { ...y, item: { ...y.item, liked: s.on, likes: s.n, likers } };
+          }),
+        ),
+      [member],
+    ),
+  );
+  const like = (it: ReelItem) => sendLike(it.id, { on: it.liked, n: it.likes }, it.likes, member?.sub ?? "", true);
   const subscribe = async (it: ReelItem) => {
     if (!member) return void router.push({ pathname: "/me", params: { next: "/" } });
     const kind = it.subKind;
@@ -580,7 +566,7 @@ export function ReelsScreen() {
             return b.top + b.h + 8;
           })()}
           onClose={closeTalk}
-          onCount={(n) => setComments(talk.courseId, n)}
+          onCount={(n) => setComments(talk.id, n)}
         />
       ) : null}
       {about ? (
@@ -597,22 +583,13 @@ export function ReelsScreen() {
               </AppText>
             ) : null}
             <View style={{ height: space.md }} />
-            <CommentBoard courseId={about.courseId} playing={{ id: about.id, title: about.title }} onCount={(n) => setComments(about.courseId, n)} />
+            <CommentBoard courseId={about.courseId} lessonId={about.id} playing={{ id: about.id, title: about.title, at: reelSec(about.id) }} onCount={(n) => setComments(about.id, n)} />
           </SheetScroll>
         </BottomSheet>
       ) : null}
       {share ? <InvitePanel title={share.title} path={sharePathOf} parts={[share.seriesTitle, share.courseTitle, share.title]} reelSec={share.clipEnd - share.clipStart} onClose={() => setShare(null)} /> : null}
       {collect ? <AddToListSheet target={{ kind: "lesson", ref: collect.id, ref2: collect.courseId }} title={collect.title} onClose={() => setCollect(null)} /> : null}
     </View>
-  );
-}
-
-/** 讚（和播放頁、Line雲端頻道同一款大拇指，白色）。 */
-function ThumbIcon({ on }: { on: boolean }) {
-  return (
-    <Svg width={30} height={30} viewBox="0 0 24 24" fill={on ? WHITE : "none"} stroke={WHITE} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-      <Path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" />
-    </Svg>
   );
 }
 
@@ -625,7 +602,6 @@ function SideBtn({ label, count, onPress, children }: { label: string; count?: s
   );
 }
 
-const countText = (n: number) => (n >= 10000 ? `${Math.round(n / 1000) / 10}萬` : String(n));
 /** 頭像右邊第二行的訂閱數、觀看次數：超過一千用 K（1.2K、15K、1.2M；杜杜龍 2026-12-22）。 */
 export function kText(n: number): string {
   const v = Math.max(0, Math.floor(n || 0));
@@ -790,6 +766,7 @@ function ReelPage(p: {
             muted={p.muted}
             onProgress={(sec, len, abs) => {
               setPos({ sec, len, abs });
+              if (p.active) Object.assign(reelAt, { id: it.id, sec: abs });
               if (sec >= 3) p.onWatched();
             }}
             onPlaying={() => (setPlaying(true), p.onStart())}
@@ -1399,7 +1376,7 @@ function TalkPanel({ it, t, top, onClose, onCount }: { it: ReelItem; t: Animated
         <View style={styles.talkBar} />
       </View>
       <View style={{ flex: 1 }} {...pan.list.panHandlers}>
-        <CommentBoard courseId={it.courseId} playing={{ id: it.id, title: it.title }} variant="ig" target={it.seriesTitle || it.courseTitle} onCount={onCount} onAtTop={(v) => (atTop.current = v)} />
+        <CommentBoard courseId={it.courseId} lessonId={it.id} playing={{ id: it.id, title: it.title, at: reelSec(it.id) }} variant="ig" target={it.seriesTitle || it.courseTitle} onCount={onCount} onAtTop={(v) => (atTop.current = v)} />
       </View>
     </Animated.View>
   );

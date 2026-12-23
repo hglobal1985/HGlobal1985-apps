@@ -12,7 +12,7 @@ import { useSession } from "@/state/session";
 import { Button } from "@/ui";
 import { BottomSheet } from "@/ui/bottom-sheet";
 import { SheetRow } from "@/ui/sheet-row";
-import { Avatar, Body, CommentAvatar, LikeAct, ago, useMentionHints } from "./comment-board";
+import { Avatar, Body, CommentAvatar, LikeAct, PinRow, SortTabs, type Sort, ago, atText, useMentionHints } from "./comment-board";
 
 /**
  * 短影音的留言面板（杜杜龍 2026-12-22 第 25 項，照 IG 截圖）：深色底、每則「頭像＋名字・中心・時間／內容／回覆」右邊直排愛心＋數字；
@@ -46,7 +46,12 @@ type Props = {
   onEdit: (cm: CourseComment) => void;
   onDelete: (cm: CourseComment) => void;
   onMore?: (cm: CourseComment) => void;
-  onJump: (lessonId: string) => void;
+  onPin: (cm: CourseComment) => void;
+  onJump: (lessonId: string, sec?: number) => void;
+  sort: Sort;
+  setSort: (s: Sort) => void;
+  /** 只看一筆教材（短影音）：每則不必重複寫教材名稱，只顯示時間點。 */
+  oneLesson: boolean;
 };
 
 /** IG 的時間寫法：剛剛、N分鐘、N小時、N天、N週，更早＝月/日。 */
@@ -82,13 +87,14 @@ export function IgBoard(p: Props) {
   };
   const q = /[@＠]([^\s@＠]{0,20})$/.exec(value)?.[1] ?? null;
   const hints = useMentionHints(q);
-  const hasMenu = (cm: CourseComment) => !!cm.canEdit || !!cm.canDelete || (!!p.onMore && !cm.mine);
+  const hasMenu = (cm: CourseComment) => !!cm.canPin || !!cm.canEdit || !!cm.canDelete || (!!p.onMore && !cm.mine);
   const fromMenu = (fn: () => void) => {
     setMenu(null);
     afterSheetClose(fn);
   };
   const row = (cm: CourseComment, isReply: boolean) => {
     const center = cm.authorCenter ? centerTitle(cm.authorCenter) : "";
+    const link = !isReply && !!cm.lessonId && (cm.atSec != null || (!p.oneLesson && !!cm.lessonTitle));
     return (
       <Pressable key={cm.id} nativeID={`cm-${cm.id}`} onLongPress={!p.readOnly && hasMenu(cm) ? () => setMenu(cm) : undefined} delayLongPress={450} style={[s.row, isReply && s.replyRow, p.focusId === cm.id && s.focus]}>
         <View style={{ paddingTop: 4 }}>
@@ -106,18 +112,24 @@ export function IgBoard(p: Props) {
             ) : null}
             <Text style={s.meta}>{`${short(cm.createdAt)}${cm.editedAt ? "・已編輯" : ""}`}</Text>
             {!p.readOnly && hasMenu(cm) ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="更多（編輯、刪除、檢舉）" hitSlop={10} onPress={() => setMenu(cm)} style={{ marginLeft: "auto", paddingHorizontal: 2 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="更多（置頂、編輯、刪除、檢舉）" hitSlop={10} onPress={() => setMenu(cm)} style={{ marginLeft: "auto", paddingHorizontal: 2 }}>
                 <Ionicons name="ellipsis-horizontal" size={16} color={IG.muted} />
               </Pressable>
             ) : null}
           </View>
-          {cm.lessonTitle && cm.lessonId ? (
-            <Pressable accessibilityRole="link" onPress={() => p.onJump(cm.lessonId!)} hitSlop={4} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Ionicons name="play-circle" size={13} color={IG.muted} />
-              <Text numberOfLines={1} style={[s.meta, { flexShrink: 1 }]}>
-                {cm.lessonTitle}
-              </Text>
-            </Pressable>
+          {cm.pinned || cm.bySharer || link ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {cm.pinned ? <Text style={s.tag}>置頂</Text> : null}
+              {cm.bySharer ? <Text style={s.tag}>分享者</Text> : null}
+              {link ? (
+                <Pressable accessibilityRole="link" accessibilityLabel={`看影片${cm.atSec != null ? `，從 ${atText(cm.atSec)} 開始` : ""}`} onPress={() => p.onJump(cm.lessonId!, cm.atSec)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
+                  <Ionicons name="play-circle" size={13} color={IG.muted} />
+                  <Text numberOfLines={1} style={[s.meta, { flexShrink: 1 }]}>
+                    {[p.oneLesson ? "" : cm.lessonTitle, cm.atSec != null ? atText(cm.atSec) : ""].filter(Boolean).join(" ")}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
           ) : null}
           <Body cm={cm} style={s.body} mentionColor={IG.mention} />
           {p.readOnly ? null : (
@@ -142,6 +154,11 @@ export function IgBoard(p: Props) {
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 8, gap: 16 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(e) => p.onAtTop?.(e.nativeEvent.contentOffset.y <= 1)}>
           {p.error ? <Text style={[s.meta, { textAlign: "center" }]}>{p.error}</Text> : null}
           {!p.loaded && !p.error ? <Text style={[s.meta, { textAlign: "center", paddingVertical: 24 }]}>讀取中…</Text> : null}
+          {p.threads.length > 1 ? (
+            <View style={{ alignItems: "flex-end" }}>
+              <SortTabs sort={p.sort} setSort={p.setSort} color={IG.text} muted={IG.muted} />
+            </View>
+          ) : null}
           {p.threads.map(({ top, replies }) => {
             const all = open.has(top.id) || replies.some((r) => r.id === p.focusId);
             const shown = all ? replies : replies.slice(0, 1);
@@ -210,6 +227,7 @@ export function IgBoard(p: Props) {
       )}
       {menu ? (
         <BottomSheet onClose={() => setMenu(null)}>
+          {menu.canPin ? <PinRow cm={menu} onPress={() => fromMenu(() => p.onPin(menu))} /> : null}
           {menu.canEdit ? <SheetRow chevron={false} leading={<Ionicons name="create-outline" size={22} />} title="編輯留言" onPress={() => fromMenu(() => p.onEdit(menu))} /> : null}
           {menu.canDelete ? <SheetRow chevron={false} leading={<Ionicons name="trash-outline" size={22} color="#D33" />} title="刪除留言" onPress={() => fromMenu(() => p.onDelete(menu))} /> : null}
           {p.onMore && !menu.mine ? <SheetRow chevron={false} leading={<Ionicons name="flag-outline" size={22} />} title="檢舉或封鎖" onPress={() => fromMenu(() => p.onMore!(menu))} /> : null}
@@ -227,6 +245,7 @@ const s = StyleSheet.create({
   name: { color: IG.text, fontSize: 14, lineHeight: 18, fontWeight: "700" },
   meta: { color: IG.muted, fontSize: 12, lineHeight: 16 },
   body: { color: IG.text, fontSize: 15, lineHeight: 21, fontWeight: "400" },
+  tag: { color: IG.text, fontSize: 11, lineHeight: 16, fontWeight: "700", paddingHorizontal: 6, borderRadius: 8, backgroundColor: "#3A3D42", overflow: "hidden" },
   replyBtn: { color: IG.muted, fontSize: 13, lineHeight: 17, fontWeight: "700" },
   moreReplies: { marginLeft: 48, flexDirection: "row", alignItems: "center", gap: 8 },
   moreLine: { width: 24, height: 1, backgroundColor: IG.muted },

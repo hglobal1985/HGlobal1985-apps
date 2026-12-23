@@ -12,6 +12,7 @@ import { trackFeature } from "@/lib/feature-track";
 import { minutesText, sizeText } from "@/features/format";
 import { useFileMinutes } from "@/features/file-play/duration";
 import { engine } from "@/features/player/engine";
+import { LikePill } from "@/features/likes/like-pill";
 import { RowAddToList } from "@/features/my-lists/add-to-list";
 import { lessonHref, lessonShareHref } from "@/lib/lesson-href";
 import { shareLesson, shareLink } from "@/lib/share";
@@ -110,6 +111,7 @@ export function MaterialRow({ course, lesson, listStyle, thumbLead, thumbUrl, pl
           {edit && !edit.side ? edit.tools : null}
         </>
       }
+      corner={edit || !(lesson.ready || lesson.linkUrl) ? undefined : <LikePill lesson={lesson} />}
       // 編輯狀態：右側的「加入清單、分享」換成文字下方的一排編輯鈕（和區塊標題列同一個原則，杜杜龍 2026-12-10）。
       actions={edit ? (edit.side ? edit.tools : undefined) : <RowActions course={course} lesson={lesson} lead={fm ? <DownloadButton url={lesson.linkUrl!} title={lesson.title} /> : undefined}>{link?.linkUrl && !isDownloadUrl(link.linkUrl) ? <MaterialShare course={course} lesson={link} /> : lesson.ready && !lesson.locked ? ls ? <ListItemShare course={course} lesson={lesson} /> : <MediaShare course={course} lesson={lesson} /> : null}</RowActions>}
       onPress={
