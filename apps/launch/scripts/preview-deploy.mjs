@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
 import { buildAll, PREVIEW_KEY, SHARED_KV, setPreviewRule } from "./build-steps.mjs";
+import { keepThisBuild } from "./keep-static.mjs";
 
 if (!/^[0-9a-f]{32}$/.test(process.env.CLOUDFLARE_ACCOUNT_ID ?? "")) die("沒有設定環境變數 CLOUDFLARE_ACCOUNT_ID（寰宇 Cloudflare 帳號編號）。");
 if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，預覽版才對得上是哪一份程式。");
@@ -48,6 +49,7 @@ buildAll();
 // 更新絕不登出（杜杜龍 2026-12-15，串接指令三、28 (4)）：清除登入的地方只能有兩種＋「舊版登入資料 → 新版仍然已登入」實測，沒過就不部署。
 run("node ../mobile/scripts/check-login-clear.mjs");
 run("node scripts/login-persist-check.mjs");
+await keepThisBuild(head); // 預覽版換新、離開預覽時，開著的畫面照樣讀得到程式檔（keep-static.mjs）
 run("npx --yes wrangler@4 d1 migrations apply learn-v2 --remote");
 // 聊天專用資料庫（migrations-chat/）。
 run("npx --yes wrangler@4 d1 migrations apply learn-chat --remote");

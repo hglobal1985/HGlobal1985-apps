@@ -1,6 +1,7 @@
 import { SelfInfoCard } from "@/features/me/self-info-card";
 import { openChatTab } from "@/features/chat/chat-topbar";
-import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect } from "react";
 import { hasUnsaved, runGuarded } from "@/lib/unsaved-guard";
 import { Pressable, View } from "react-native";
@@ -52,7 +53,7 @@ export function ModePage() {
         <AppText style={{ color: c.danger, fontWeight: "800", textAlign: "center" }}>{`回${MODE_PROFILES.super.name}模式/正常字體`}</AppText>
       </Pressable>
       {/* 報名紀錄搬到聊天 › AI助理(報名與審核)（杜杜龍 2026-12-20）。 */}
-      <Button variant="secondary" label="報名紀錄" onPress={() => runGuarded(() => (member ? openChatTab("system") : router.push("/me" as never)))} fullWidth />
+      <Button variant="secondary" label="報名紀錄" onPress={() => runGuarded(() => (member ? openChatTab("system") : openTab("/me" as never)))} fullWidth />
       {member && !member.demo ? <AccountCenterLink /> : null}
       {!ready ? <LoadingView /> : null}
       {member ? (
@@ -64,7 +65,7 @@ export function ModePage() {
         <GuestGate body="登入後即可報名課程、記錄學習進度。" />
       ) : null}
       <FontSizeCard />
-      {member ? null : <Button variant="secondary" icon="person-circle-outline" label="登入" onPress={() => runGuarded(() => router.push("/me"))} fullWidth />}
+      {member ? null : <Button variant="secondary" icon="person-circle-outline" label="登入" onPress={() => runGuarded(() => openTab("/me"))} fullWidth />}
       </View>
     </Screen>
   );

@@ -1,4 +1,5 @@
-import { router, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { Platform, StyleSheet, View } from "react-native";
 import { useSession } from "@/state/session";
 import { space } from "@/theme/tokens";
@@ -16,7 +17,7 @@ export function LoginPrompt({ next }: { next?: string }) {
   const back = next ?? (Platform.OS === "web" && typeof window !== "undefined" ? window.location.pathname + window.location.search : path);
   return (
     <View style={styles.row} accessibilityLabel="登入提示">
-      <Button variant="secondary" label="尚未登入 免費註冊" icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: back } })} />
+      <Button variant="secondary" label="尚未登入 免費註冊" icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: back } })} />
     </View>
   );
 }

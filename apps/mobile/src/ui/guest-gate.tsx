@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import type { ComponentProps } from "react";
 import { Button } from "@/ui/button";
 import { useSession } from "@/state/session";
@@ -14,5 +14,5 @@ import { LoadingView } from "@/ui/state-views";
 export function GuestGate({ body, icon = "person-circle-outline", onLogin, loading }: { body: string; icon?: ComponentProps<typeof EmptyState>["icon"]; onLogin?: () => void; loading?: boolean }) {
   const { ready } = useSession();
   if (!ready) return <LoadingView />;
-  return <EmptyState icon={icon} title="尚未登入" body={body} action={<Button label="前往登入" loading={loading} onPress={onLogin ?? (() => router.navigate("/me"))} />} />;
+  return <EmptyState icon={icon} title="尚未登入" body={body} action={<Button label="前往登入" loading={loading} onPress={onLogin ?? (() => openTab("/me"))} />} />;
 }

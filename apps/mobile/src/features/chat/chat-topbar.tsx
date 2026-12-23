@@ -1,4 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -30,7 +31,7 @@ export const chatNav = {
 export function openChatTab(tab: ChatTab, replace = false) {
   chatNav.set({ tab });
   if (replace) router.replace("/notices");
-  else router.push("/notices");
+  else openTab("/notices");
 }
 export function useChatNav(): NavState {
   return useSyncExternalStore(

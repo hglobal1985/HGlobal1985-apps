@@ -60,6 +60,6 @@ export function useStats() {
       setBusy(false);
     }
   };
-  return { can, loading: !data, error: data ? null : res.error, reload: res.reload, since: data?.since ?? null, days, setDays, who, setWho, withAdm, setWithAdm, view, weights, weigh, answer, busy };
+  return { can, loading: !data, error: data ? null : res.error, reload: res.reload, since: data?.since ?? null, starts: data?.starts ?? [], videos: data?.videos ?? [], days, setDays, who, setWho, withAdm, setWithAdm, view, weights, weigh, answer, busy };
 }
 export type Stats = ReturnType<typeof useStats> & { view: NonNullable<ReturnType<typeof useStats>["view"]> };

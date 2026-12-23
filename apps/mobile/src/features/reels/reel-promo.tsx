@@ -6,7 +6,7 @@
  * 版面：整棵樹照這一頁的寬高等比例縮放，山丘永遠鋪滿寬度、貼著底部；手機開「減少動態效果」時不動。
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from "react-native-svg";
@@ -211,7 +211,7 @@ export function ReelPromoPage({ height, topPad, active }: { height: number; topP
         登入，開始長大
       </Text>
       <View style={[styles.bottom, { alignItems: "center", paddingBottom: 10 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="免費登入或註冊" onPress={() => router.push({ pathname: "/me", params: { next: "/" } })} style={({ pressed }) => [styles.btn, { height: btnH, borderRadius: btnH / 2, opacity: pressed ? 0.85 : 1 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="免費登入或註冊" onPress={() => openTab({ pathname: "/me", params: { next: "/" } })} style={({ pressed }) => [styles.btn, { height: btnH, borderRadius: btnH / 2, opacity: pressed ? 0.85 : 1 }]}>
           <Text {...NO_SCALE} style={{ color: "#FFFFFF", fontWeight: "900", fontSize: 21 * k }}>
             免費登入
           </Text>

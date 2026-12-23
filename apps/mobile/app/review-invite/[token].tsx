@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useState } from "react";
 import { View } from "react-native";
 import { api } from "@/api/client";
@@ -38,7 +39,7 @@ export default function ReviewInviteScreen() {
     return (
       <Screen header={false}>
         <EmptyState icon="person-add-outline" title="審核人員邀請" body="請先登入寰宇行動大學，登入後會回到這一頁。" />
-        <Button label="登入" icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/review-invite/${token}` } })} fullWidth />
+        <Button label="登入" icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: `/review-invite/${token}` } })} fullWidth />
       </Screen>
     );
   if (inv.error && !inv.data) return <Screen header={false}><ErrorView message={inv.error} onRetry={inv.reload} /></Screen>;

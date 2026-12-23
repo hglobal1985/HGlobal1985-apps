@@ -1,6 +1,6 @@
 import { trackFeature } from "@/lib/feature-track";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "@/api/client";
@@ -54,7 +54,7 @@ export function useSubscribe(kind: SubKind, name: string | null, loginNext: stri
   }, [name, kind, path, member?.sub]);
   const toggle = useCallback(async () => {
     if (!name) return;
-    if (!member) return void router.push({ pathname: "/me", params: { next: loginNext } });
+    if (!member) return void openTab({ pathname: "/me", params: { next: loginNext } });
     try {
       const r = await api<SubState>("POST", path, { [kind]: name });
       setSub(r);

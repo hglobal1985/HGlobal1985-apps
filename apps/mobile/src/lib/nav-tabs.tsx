@@ -1,7 +1,8 @@
-import { router, type Href } from "expo-router";
+import type { Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { getCoursesHome, onCoursesHome, requestCoursesReset } from "@/lib/courses-reset";
 import { requestHomeReset, useTabAway } from "@/lib/home-reset";
+import { openTab } from "@/lib/open-tab";
 import { lastTab, rememberTab, tabKeyOf } from "@/lib/nav-current";
 import { MODE_PROFILES } from "@/lib/app-mode";
 import { currentModeKey } from "@/lib/elder-mode";
@@ -50,7 +51,7 @@ export const NAV_TABS: NavTab[] = [
     // 已經在首頁再按一次首頁＝清掉首頁狀態、回到預設值（杜杜龍 2026-11-25）。
     onPress: (on) => {
       if (on) requestHomeReset();
-      router.navigate("/");
+      openTab("/");
     },
   },
   // 搜尋（杜杜龍 2026-12-18）：大搜尋框＋大麥克風，可以先選搜尋類型（features/search/search-tab.tsx）。
@@ -58,7 +59,7 @@ export const NAV_TABS: NavTab[] = [
   { key: "search", href: "/search", title: "搜尋", a11y: "搜尋（打字或用說的）", icon: "search-outline", active: "search", match: (p) => p === "/search",
     onPress: (on) => {
       if (on) requestHomeReset("search");
-      router.navigate("/search");
+      openTab("/search");
     } },
   {
     key: "courses",
@@ -72,8 +73,8 @@ export const NAV_TABS: NavTab[] = [
     onPress: (on) => {
       if (on) {
         requestCoursesReset();
-        router.navigate("/courses");
-      } else router.navigate((lastCoursesHref ?? "/courses") as Href);
+        openTab("/courses");
+      } else openTab((lastCoursesHref ?? "/courses") as Href);
     },
   },
   { key: "learning", href: "/learning", title: "我", a11y: "我（學習進度、清單、成就）", icon: "person-circle-outline", active: "person-circle", match: (p) => p === "/learning" || p.startsWith("/learn/") || p.startsWith("/my-list"),
@@ -81,13 +82,13 @@ export const NAV_TABS: NavTab[] = [
     // 明確帶空的 tab，蓋掉上次留在網址的 ?tab=…；其他頁面要直接開某一格，照樣用 /learning?tab=… 連過來。
     onPress: (on) => {
       if (on) requestHomeReset("learning");
-      router.navigate({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never);
+      openTab({ pathname: "/learning", params: { tab: "", lo: "", lf: "" } } as never);
     } },
   // 「通知」改成「聊天」（杜杜龍 2026-12-18）：分頁代號與網址沿用 notices／/notices（舊通知連結、推播都還連得到）；原本的通知在聊天頁的「系統」分類。
   { key: "notices", href: "/notices", title: "聊天", a11y: "聊天（好友、訊息、系統通知）", icon: "chatbubble-ellipses-outline", active: "chatbubble-ellipses", match: (p) => p === "/notices" || p.startsWith("/chat/"),
     onPress: (on) => {
       if (on) requestHomeReset("chat"); // 聊天首頁切回「全部」、捲回最上面
-      router.navigate("/notices");
+      openTab("/notices");
     } },
   // 設定：超派模式＝設定頁（/me）；至尊模式＝至尊的設定頁（/mode：字體大小、會員資料、換回超派）。模式切換鍵已從主選單移到這兩頁裡（杜杜龍 2026-12-18）。
   {
@@ -99,7 +100,7 @@ export const NAV_TABS: NavTab[] = [
     match: (p) => p === "/me" || p === MODE_PAGE || p.startsWith("/admin") || p.startsWith("/settings"),
     onPress: (on) => {
       if (on) requestHomeReset("settings");
-      router.navigate(MODE_PROFILES[currentModeKey()].modeKey === "page" ? MODE_PAGE : "/me");
+      openTab(MODE_PROFILES[currentModeKey()].modeKey === "page" ? MODE_PAGE : "/me");
     },
   },
 ];
@@ -130,7 +131,7 @@ export function useNavSkin(): { bg: string; fg: string } | null {
 
 /** 模式鍵：超派模式＝直接切到至尊模式；至尊模式＝打開模式頁（字體大小、報名紀錄、帳號、換回超派模式）。 */
 export function onModeKey(): void {
-  if (MODE_PROFILES[currentModeKey()].modeKey === "page") router.navigate(MODE_PAGE);
+  if (MODE_PROFILES[currentModeKey()].modeKey === "page") openTab(MODE_PAGE);
   else switchToElder();
 }
 

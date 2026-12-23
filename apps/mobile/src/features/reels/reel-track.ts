@@ -4,18 +4,28 @@
  * 按「看完整版」記 open。先存在記憶體，每 10 秒或離開頁面時一次送出。
  * 訪客（杜杜龍 2026-12-22 短影音成效）：view、dwell、open 都送，伺服器只加總成「每天每支幾次」，不記是誰；impression 只有會員送。clip＝這支片段幾秒（算「看完一整段」用）。
  * 觀看次數（杜杜龍 2026-12-22）：真的播放滿 3 秒記一次 view（訪客也算）；每「滑到一次」算一次（滑走再滑回來會再算，原地無限重播不重複算）；伺服器加到這一支教材的觀看次數與課程點閱數。
+ * 幾秒開始播（杜杜龍 2026-12-23）：每支從輪到它到真的動了等多久記一次 start（訪客也記；伺服器只加總成每天每支每種手機，不記是誰）。
  * 試看一分鐘不算「學習中」：這裡只記短影音自己的行為，不碰課程的學習紀錄。
  */
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
-import { api } from "@/api/client";
+import { api, type ReelPlat } from "@/api/client";
 
-type ReelEvent = { id: string; kind: "impression" | "dwell" | "open" | "view"; sec?: number; clip?: number };
+type ReelEvent = { id: string; kind: "impression" | "dwell" | "open" | "view" | "start"; sec?: number; clip?: number; plat?: ReelPlat; first?: boolean; ok?: boolean };
 /** 這一次停在畫面上已經算過觀看的短影音（滑走就清掉，滑回來再看滿 3 秒會再算一次；原地重播不重複算）。 */
 const viewed = new Set<string>();
 const FLUSH_MS = 10_000;
 const queue: ReelEvent[] = [];
 let enabled = false;
+/** 這次打開 App 之後第一支（連播放程式都要重新下載，本來就比較慢，分開看）。 */
+let opening = true;
+function platOf(): ReelPlat {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return "other";
+  const ua = navigator.userAgent;
+  if (/iPhone|iPod/.test(ua)) return "iphone";
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ipad";
+  return /Android/.test(ua) ? "android" : "other";
+}
 
 function flush() {
   if (!queue.length) return;
@@ -77,5 +87,10 @@ export function useReelTracker(loggedIn: boolean) {
     push({ id, kind: "view" });
     return true;
   };
-  return { setActive, opened, pause: close, watched };
+  /** 這一支等了幾毫秒才開始播（ok＝false：沒等到就滑走了）。 */
+  const timed = (id: string, ms: number, ok: boolean) => {
+    push({ id, kind: "start", sec: Math.round(ms / 10) / 100, plat: platOf(), first: opening, ok });
+    opening = false;
+  };
+  return { setActive, opened, pause: close, watched, timed };
 }

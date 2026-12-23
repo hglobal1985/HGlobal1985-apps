@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useRef, useState } from "react";
 import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
 import { useApi, useSession } from "@/state/session";
@@ -40,7 +41,7 @@ export default function LineBindScreen() {
     return (
       <Screen header={false}>
         <EmptyState icon="chatbubble-ellipses-outline" title={`綁定 LINE 帳號${info.data.lineName ? `「${info.data.lineName}」` : ""}`} body="請先登入寰宇行動大學，登入後會回到這一頁自動完成綁定。" />
-        <Button label="登入" icon="log-in-outline" onPress={() => router.push({ pathname: "/me", params: { next: `/line-bind?c=${c}` } })} fullWidth />
+        <Button label="登入" icon="log-in-outline" onPress={() => openTab({ pathname: "/me", params: { next: `/line-bind?c=${c}` } })} fullWidth />
       </Screen>
     );
   return (

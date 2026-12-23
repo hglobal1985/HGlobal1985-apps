@@ -7,6 +7,7 @@
  */
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
+import { openTab } from "@/lib/open-tab";
 import { useEffect, useState } from "react";
 import { centerShort, centerTitle } from "@/features/format";
 import { textScale } from "@/lib/text-scale";
@@ -80,7 +81,7 @@ export function ReelPicksPage({ height, topPad }: { height: number; topPad: numb
     return () => void (off = true);
   }, [member?.sub]);
   const toggle = async (p: ReelPick) => {
-    if (!member) return void router.push({ pathname: "/me", params: { next: "/" } });
+    if (!member) return void openTab({ pathname: "/me", params: { next: "/" } });
     try {
       const r = await api<{ subscribed: boolean }>("POST", `/${p.kind}-subscription`, { [p.kind]: p.key });
       setItems((x) => x?.map((y) => (y.kind === p.kind && y.key === p.key ? { ...y, subscribed: r.subscribed } : y)) ?? x);
