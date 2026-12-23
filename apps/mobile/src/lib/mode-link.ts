@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { restoreSavedElder, setElder } from "@/lib/elder-mode";
+import { guideOn } from "@/lib/open-guide";
 
 let pending = false; // 這次開啟的至尊模式是網址帶的（尚未被使用者自己改過）
 /** 登入的人：網址帶的模式作廢，回到他自己習慣的模式（杜杜龍 2026-12-07）。 */
@@ -14,7 +15,7 @@ export function endModeLinkForMember() {
  * 沒登入的人以網址為準；已登入的人在登入狀態確認後（`endModeLinkForMember`）改回自己習慣的模式。讀完就把 `m=XL` 從網址列拿掉（避免重新整理或之後切回超派又被拉回至尊）。
  * 本檔要在 app/_layout.tsx 最早載入（早於短網址處理與導覽套件讀網址）。
  */
-if (Platform.OS === "web" && typeof window !== "undefined") {
+if (Platform.OS === "web" && typeof window !== "undefined" && !guideOn()) {
   try {
     const u = new URL(window.location.href);
     if (u.searchParams.get("m") === "XL") {

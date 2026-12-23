@@ -35,7 +35,9 @@ export function visitorId(): string {
 /** 點擊來源提示：App 內建瀏覽器（LINE、Facebook…）的名稱，加上上一頁網址，交給伺服器分類。 */
 export function clickSource(): { hint: string; referrer: string } {
   const app = Platform.OS === "web" ? inAppBrowser() : null;
-  return { hint: app?.app ?? "", referrer: Platform.OS === "web" && typeof document !== "undefined" ? document.referrer : "" };
+  // 從 LINE 的引導頁按「走進校園」過來的（網址帶 openExternalBrowser=1），來源仍算 LINE（杜杜龍 2026-12-23）。
+  const viaLine = Platform.OS === "web" && typeof location !== "undefined" && /[?&]openExternalBrowser=1/.test(location.search);
+  return { hint: app?.app ?? (viaLine ? "LINE" : ""), referrer: Platform.OS === "web" && typeof document !== "undefined" ? document.referrer : "" };
 }
 
 export const SOURCE_LABEL: Record<string, string> = { line: "LINE", facebook: "Facebook", instagram: "Instagram", wechat: "微信", direct: "直接開啟", other: "其他網站" };
