@@ -1,6 +1,6 @@
 /* 寰宇行動大學：手機推播通知（Web Push）的背景接收程式。只處理推播與點通知，不快取任何網頁內容。 */
 /* 行動大學與繳作業系統同一份：只有下面 APP 這一段不同（apps/mobile/tests/push-sw.test.ts 會檢查）。 */
-/* global self, URL, clients, navigator, MessageChannel, setTimeout, clearTimeout, fetch */
+/* global self, URL, navigator, MessageChannel, setTimeout, clearTimeout, fetch */
 const APP = { title: "寰宇行動大學", api: "/api/v2", icon: "/icon-192.png?v=2" };
 /* ---- 以下兩個 App 完全相同 ---- */
 /* 規則見 docs/rules/notices.md「手機通知」（杜杜龍 2026-12-23 重做）。 */
