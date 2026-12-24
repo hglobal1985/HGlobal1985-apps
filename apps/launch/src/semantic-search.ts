@@ -8,6 +8,7 @@ import { loadSearchSettings } from "./search-settings.ts";
 import { SOURCES, candidates, resolveHits, tagOf, type Hit, type SourceKind } from "./search-sources.ts";
 import { AiStopped, loadSelection } from "./ai-models.ts";
 import { AiFailed, runAi } from "./core/ai-gate.ts";
+import { pausedNow } from "./core/guard.ts";
 
 /** 相似度門檻：低於這個不算相近（BGE-M3 的餘弦相似度；偏保守，寧可少一點也不要不相干）。 */
 export const SEMANTIC_MIN = 0.62; // 2026-11-25 由 0.55 小幅提高（搜「水機」連雅姿、紐崔萊都被撈進來）
@@ -59,7 +60,7 @@ export async function indexSearchVectors(env: Env, db: D1Database = env.DB): Pro
   let done = 0;
   for (let round = 0; round < 3; round++) {
     const batch = todo.slice(round * BATCH, (round + 1) * BATCH);
-    if (!batch.length) break;
+    if (!batch.length || (await pausedNow())) break;
     try {
       const vecs = await embed(env, db, batch.map((r) => r.txt.slice(0, 200)), `vec:${batch[0]!.kind}:${batch[0]!.ref}:${batch.length}`);
       await db.batch(batch.map((r, i) => db.prepare("INSERT OR REPLACE INTO search_vectors (kind, ref_id, txt, vec) VALUES (?, ?, ?, ?)").bind(r.kind, r.ref, r.txt, packVec(vecs[i]!))));

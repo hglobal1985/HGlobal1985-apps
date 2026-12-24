@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { canUseSuperPage } from "@/features/perm/access";
+import { usePoll } from "@/lib/poll";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { api } from "@/api/client";
 import { useUiConfig } from "@/state/ui-config";
@@ -83,11 +84,7 @@ function RecompressSection() {
   const { c } = useTheme();
   const { data, reload } = useApi<RecompressStatus>("/admin/recompress/status");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!data?.job.running) return;
-    const t = setInterval(reload, 10000);
-    return () => clearInterval(t);
-  }, [data?.job.running]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePoll(reload, !!data?.job.running);
   const act = async (a: "start" | "stop") => {
     if (a === "start" && !(await confirmDanger("重新壓縮所有舊照片", `會把相簿裡所有舊照片，依目前「相簿照片」設定（${data?.target.format.toUpperCase()}、畫質 ${data?.target.quality}%）重新壓縮並覆蓋原檔。站內不保留原圖，覆蓋後無法復原；已經是目標格式的會跳過。要先調整格式或畫質，請先取消、改好並儲存設定。確定開始？`, "開始重新壓縮"))) return;
     setBusy(true);

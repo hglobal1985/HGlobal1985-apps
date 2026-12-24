@@ -133,6 +133,8 @@ export interface Env {
   HOMEWORK?: { fetch(input: string, init?: RequestInit): Promise<Response> };
   /** 轉檔容器（apps/convert，Worker learn-convert）：舊版 Office 封面、文件每頁文字與插圖（杜杜龍 2026-12-19）。 */
   CONVERT?: { fetch(input: string, init?: RequestInit): Promise<Response> };
+  /** 用量保全（會員中心的 Worker hglobal-guard，services 綁定；杜杜龍 2026-12-24）。只有背景工作可以問，一律經過 core/guard.ts。 */
+  GUARD?: { paused(app: string): Promise<{ at: number; reason: string } | null> };
   /** 中央會員「服務金鑰」（Secret）：寄信時向中央查詢聯絡信箱。沒設定就不寄 Email。 */
   CENTRAL_SERVICE_SECRET?: string;
 }

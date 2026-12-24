@@ -45,6 +45,8 @@ const prodEntry = () => {
 };
 const before = prodEntry();
 
+// 用量保全（杜杜龍 2026-12-24）與 AI 每日上限：暫停時背景工作不執行、恢復後接著做、不遺失不重複付費、會員功能不受影響。沒過就不能部署。
+run("node --no-warnings --test --test-reporter=dot tests/guard.test.ts tests/ai-gate.test.ts");
 buildAll();
 // 更新絕不登出（杜杜龍 2026-12-15，串接指令三、28 (4)）：清除登入的地方只能有兩種＋「舊版登入資料 → 新版仍然已登入」實測，沒過就不部署。
 run("node ../mobile/scripts/check-login-clear.mjs");

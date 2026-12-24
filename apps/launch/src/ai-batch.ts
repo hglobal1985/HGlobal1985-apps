@@ -13,6 +13,7 @@ import { sceneIds, sceneImage } from "./scene-vision.ts";
 import { loadSearchSettings } from "./search-settings.ts";
 import { lockerOcrIds, ocrLockerImage } from "./locker-ocr.ts";
 import { stampIds, stampLockerItem } from "./locker-stamp.ts";
+import { pausedNow } from "./core/guard.ts";
 
 type Job = { name: string; on: string; prio: string; ids: (db: D1Database, n: number) => Promise<string[]>; run: (env: Env, db: D1Database, id: string) => Promise<void> };
 const JOBS: Job[] = [
@@ -36,15 +37,16 @@ export async function runAiBatch(env: Env, db: D1Database, opts: { budgetSec?: n
   // 依「設定 › AI 文字辨識」的優先順序（數字小的先）與開關（杜杜龍 2026-11-26）。
   const order = JOBS.filter((j) => st[j.on] !== false).sort((a, b) => Number(st[a.prio] ?? 9) - Number(st[b.prio] ?? 9));
   for (const job of order) {
-    while (!stopped && Date.now() < until) {
+    while (!stopped && Date.now() < until && !(await pausedNow())) {
       const ids = await job.ids(db, size);
       if (!ids.length) break;
       const queue = [...ids];
       let failedAll = true;
       await Promise.all(
         Array.from({ length: Math.min(conc, queue.length) }, async () => {
-          while (queue.length && !stopped && Date.now() < until) {
-            const id = queue.shift()!;
+          while (queue.length && !stopped && Date.now() < until && !(await pausedNow())) {
+            const id = queue.shift(); // 上面問保全時可能已經被別條線拿走
+            if (!id) break;
             try {
               await job.run(env, db, id);
               done++;
@@ -60,6 +62,6 @@ export async function runAiBatch(env: Env, db: D1Database, opts: { budgetSec?: n
     }
     if (stopped) break;
   }
-  if (!stopped && Date.now() < until) await structurePending(env, db, 10).catch(() => undefined); // EDM 欄位整理
+  if (!stopped && Date.now() < until && !(await pausedNow())) await structurePending(env, db, 10).catch(() => undefined); // EDM 欄位整理
   return { done, stopped };
 }

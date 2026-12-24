@@ -28,7 +28,12 @@
   // Cloudflare Email Service（網域 learn.hglobal1985.com 已開通寄信）；只用來寄通知，不需要金鑰。
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@learn.hglobal1985.com"] }],
   // 直接呼叫寰宇繳作業系統（2026-12-14 健康檢查）：同帳號 Worker 之間走內部通道，不繞公開網路（通知頁「繳作業」原本中位數 0.48 秒）。
-  "services": [{ "binding": "HOMEWORK", "service": "homework" }, { "binding": "CONVERT", "service": "learn-convert" }],
+  // GUARD＝用量保全（杜杜龍 2026-12-24，會員中心做的 Worker）：背景工作開始前先問要不要暫停；只能從 src/core/guard.ts 使用。
+  "services": [
+    { "binding": "HOMEWORK", "service": "homework" },
+    { "binding": "CONVERT", "service": "learn-convert" },
+    { "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Gate" }
+  ],
   "vars": { "DEMO_LOGIN": "off", "EMAIL_FROM": "noreply@learn.hglobal1985.com", "CF_ZONE_ID": "1c9558ed07ec981a87ff0f9a005ec9c4", "LINE_BOT_ID": "@113kwmli" },
   // MUX_SIGNING_KEY_ID 由杜杜龍在 Cloudflare 後台設定；部署時保留後台的變數，避免被清掉。
   "keep_vars": true,

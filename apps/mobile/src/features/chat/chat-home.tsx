@@ -4,6 +4,7 @@ import { openTab } from "@/lib/open-tab";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, type ScrollViewInstance } from "react-native";
 import { onHomeReset, useReportAway } from "@/lib/home-reset";
+import { usePoll } from "@/lib/poll";
 import { convRowId, scrollToConv, takeChatReturn, type ConvRowEl } from "./chat-return";
 import { api, CHAT_PIN_MAX, CHAT_SECRETARY_BOX_NAME, CHAT_REL, CHAT_TAG_TABS, type ChatTagTab, CHAT_SECRETARY, CHAT_TAB_LABEL, type ChatConv, type ChatFilter, type ChatFriends, type ChatHome as Home, type ChatPerson, type ChatTab } from "@/api/client";
 import { enablePush, pushState, type PushState } from "@/lib/web-push";
@@ -182,14 +183,9 @@ export function ChatHome() {
     setNext("");
     ver.current = { v: "", at: 0 };
   }, [key]);
-  // 在這一頁時：馬上讀一次，之後每 10 秒更新第一頁（切到別頁或手機關螢幕就停）。
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-      const t = setInterval(() => (typeof document === "undefined" || document.visibilityState === "visible") && void load(false, true), 10_000);
-      return () => clearInterval(t);
-    }, [load]),
-  );
+  // 在這一頁時：馬上讀一次，之後每 15 秒更新第一頁（切到別頁或手機關螢幕就停；杜杜龍 2026-12-24 全站自動更新至少隔 15 秒）。
+  useFocusEffect(useCallback(() => void load(), [load]));
+  usePoll(() => void load(false, true));
   const loadMore = async () => {
     if (!next || busy) return;
     setBusy(true);

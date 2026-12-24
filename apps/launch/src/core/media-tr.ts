@@ -40,6 +40,7 @@ import { lockerYoutubeId } from "../contract/locker.ts";
 import { gjSql, mediaKind } from "../contract/ganjing.ts";
 import { gjCues } from "./ganjing.ts";
 import { loadConfig } from "../ui-config.ts";
+import { pausedNow, pauseState } from "./guard.ts";
 
 const KEY = "media_tr_settings";
 const PART_SEC = 60;
@@ -624,7 +625,13 @@ async function workOne(
     const prompt = promptOf(st, await glossaryPrompt(db));
     const worker = async () => {
       while (todo.length && !halt && !dead && !stopped && errors < 3 && Date.now() < deadline) {
-        const i = todo.shift()!;
+        // 用量保全：每一分鐘的聲音送出去之前都再問一次（結果記 30 秒）；轉好的已經存起來，恢復後從下一段接著做
+        if (await pausedNow()) {
+          stopped = true;
+          return;
+        }
+        const i = todo.shift(); // 上面問保全時可能已經被別條線拿走
+        if (i === undefined) return;
         let got: { text: string; cues: [number, number, string][]; reused: boolean };
         try {
           const bytes = await audio.part(i);
@@ -657,7 +664,7 @@ async function workOne(
         if (!got.reused) await addUsage(db, 1);
         // 每幾段看一下有沒有被手動停止、或總開關被關掉
         if (i % 5 === 0)
-          stopped =
+          stopped ||=
             (
               await db
                 .prepare("SELECT status FROM media_tr WHERE src = ?")
@@ -752,7 +759,7 @@ export async function runMediaTr(
   // 開始 2 分半之後就不再接新的一支（留給下一輪）：長影片光下載就可能要 10 分鐘，背景工作最多 15 分鐘
   while (Date.now() < Math.min(deadline - 5000, began + 150_000)) {
     const st = await loadMediaTr(db);
-    if (!st.running) return;
+    if (!st.running || (await pausedNow())) return; // 用量保全暫停：不接下一支、不自己排下一輪，恢復後由每 10 分鐘的排程叫起來
     const row = await claimNext(db);
     if (!row) break;
     const r = await workOne(env, db, row, st, deadline);
@@ -765,6 +772,7 @@ export async function runMediaTr(
         .run();
     }
   }
+  if (await pausedNow()) return; // 暫停中不再叫自己
   const left = await db
     .prepare(
       "SELECT MIN(wake_at) AS w, COUNT(*) AS n FROM media_tr WHERE status IN ('queued', 'preparing', 'working')",
@@ -844,7 +852,7 @@ export async function backfillHashes(env: Env, db: D1Database): Promise<void> {
   const { results } = await db.prepare("SELECT part FROM media_tr_parts WHERE src = ? ORDER BY part").bind(row.src).all<{ part: number }>();
   const end = Date.now() + 60_000;
   for (const p of results) {
-    if (p.part >= audio.parts || Date.now() > end) break;
+    if (p.part >= audio.parts || Date.now() > end || (await pausedNow())) break;
     const bytes = await audio.part(p.part);
     if (bytes.length >= 400) await rememberSpeech(db, bytes, { kind: "tr", ref: row.src, part: p.part });
   }
@@ -1151,6 +1159,7 @@ export async function mediaTrOverview(env: Env, db: D1Database, live = false): P
     settings,
     ...totals,
     counts,
+    ...((await pauseState(db)) ? { held: true } : {}),
     active: [...working, ...preparing, ...queued, ...paused].slice(0, 30),
     failed,
     recent,

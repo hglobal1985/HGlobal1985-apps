@@ -3,10 +3,11 @@ import { Platform, Pressable, Text, View } from "react-native";
 import { activeAt, seekSegments, type SeekCue, type SeekSeg } from "./transcript-seek";
 import { usePlayer } from "@/features/player/use-player";
 import { reloadCaptions } from "@/features/player/captions";
-import { api, type LockerTranscript, type TranscribeQuota, type TrTerm } from "@/api/client";
+import { api, GUARD_WAIT_TEXT, type LockerTranscript, type TranscribeQuota, type TrTerm } from "@/api/client";
 import { canUseSuperPage } from "@/features/perm/access";
 import { useSession } from "@/state/session";
 import { useUiConfig } from "@/state/ui-config";
+import { usePoll } from "@/lib/poll";
 import { shareText } from "@/lib/share";
 import { space } from "@/theme/tokens";
 import { useTheme } from "@/theme/theme";
@@ -161,7 +162,7 @@ function SeekParas({ paras, trackKey, onSeek, block }: { paras: SeekSeg[][]; /**
 
 /**
  * 檔案頁的「AI 逐字稿」卡（杜杜龍 2026-12-16，規則見 docs/rules/line-locker.md「AI 逐字稿」）：
- * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 8 秒自動更新）。不能用時勾選照樣顯示、灰色並說明原因。
+ * 上傳者本人：勾選啟用（按了就生效、不再確認）＋今天的分鐘數＋轉換進度（轉換中每 15 秒自動更新，沒在看就停）。不能用時勾選照樣顯示、灰色並說明原因。
  * 所有看得到檔案的人：打開且有文字時，直接顯示全文，右上角圖示可下載文字檔、分享（系統分享選單，可傳到手機其他 App）。
  */
 export function TranscriptCard({ itemId, name, isUploader, transcript, quota, durationSec, fromAudio, editable, manage = "auto", captionsPath, onSeek, trackKey }: { /** 這個檔案在播放器裡的編號（正在講的那一句醒目顯示用）。 */ trackKey?: string; /** 檢視模式點文字跳到那一句的時間（杜杜龍 2026-12-17）：captionsPath＝這個檔案的字幕網址（每一句的秒數），onSeek＝跳到第幾秒。 */ captionsPath?: string | null; onSeek?: (sec: number) => void; /** 管理區塊（啟用、取得聲音、進度）什麼時候顯示（杜杜龍 2026-12-17）：auto＝上傳者還沒設定完成時才顯示，啟用並轉好之後自動隱藏；only＝只顯示管理區塊、不顯示文字（編輯模式 › 設定 › AI 逐字稿）。 */ manage?: "auto" | "only"; /** 編輯模式（杜杜龍 2026-12-17）：每個段落可以直接點擊修改（只有上傳者）。 */ editable?: boolean; itemId: string; name: string; isUploader: boolean; transcript: LockerTranscript | null; quota?: TranscribeQuota; durationSec: number; /** YouTube 影片：影片檔不在我們的系統，聲音由伺服器自動取得（杜杜龍 2026-12-17）。 */ fromAudio?: boolean }) {
@@ -184,13 +185,8 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
     api<TrReply>("GET", path).then(take).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isUploader, fromAudio, path]);
-  // 取得聲音中每 2 秒、轉換中每 8 秒問一次進度（只有上傳者）。
-  useEffect(() => {
-    if (!isUploader || !(running || fetching)) return;
-    const t = setInterval(() => void api<TrReply>("GET", path).then(take).catch(() => undefined), fetching ? 2000 : 8000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUploader, running, fetching, path]);
+  // 取得聲音中、轉換中每 15 秒問一次進度（只有上傳者；杜杜龍 2026-12-24 全站自動更新至少隔 15 秒）。
+  usePoll(() => void api<TrReply>("GET", path).then(take).catch(() => undefined), !!isUploader && (running || fetching));
   const toggle = async (on: boolean, redo = false) => {
     setBusy(true);
     setErr(null);
@@ -267,8 +263,9 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
   const noQuota = !!q && !q.unlimited && q.limit <= 0;
   // YouTube 影片還沒有逐字稿時，勾選不能按（要先按「自動取得聲音」）。
   const canTurnOn = fromAudio ? !!tr : !noQuota || done || !!tr?.enabled;
-  const trPct = tr && running && !fetching && tr.partsTotal ? (tr.partsDone / tr.partsTotal) * 100 : null;
-  const progress = fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
+  const held = !!tr?.held && !!tr.enabled && !done; // 用量保全暫停中（杜杜龍 2026-12-24）：不是失敗，恢復後自動接著轉
+  const trPct = tr && running && !held && !fetching && tr.partsTotal ? (tr.partsDone / tr.partsTotal) * 100 : null;
+  const progress = held && !fetching ? `${GUARD_WAIT_TEXT}。已經轉好的都留著，恢復後會自動接著轉。` : fetching || trPct != null ? "" : tr && tr.enabled && !done ? (tr.status === "paused" || tr.status === "failed" ? tr.note : `AI 正在轉換中${tr.partsTotal ? `（${tr.partsDone}／${tr.partsTotal} 分鐘）` : tr.partsDone ? `（已完成 ${tr.partsDone} 分鐘）` : ""}，可以先離開，轉好會留在這裡`) : "";
   const showCtl = isUploader && (manage === "only" || !(tr?.enabled && done));
   const floatTools = Platform.OS === "web" && !canEditText;
   // 檢視模式：點文字跳到那一句的時間（杜杜龍 2026-12-17）。每一句的秒數來自字幕（和 CC 字幕同一份），抓不到就只是一般文字。
@@ -317,7 +314,7 @@ export function TranscriptCard({ itemId, name, isUploader, transcript, quota, du
           ) : null}
           {fetching ? (
             <>
-              <PctBar pct={fp!.pct} label={`正在取得聲音：${fp!.stage}`} />
+              <PctBar pct={fp!.pct} label={fp!.stage === GUARD_WAIT_TEXT ? GUARD_WAIT_TEXT : `正在取得聲音：${fp!.stage}`} />
               <AppText variant="caption" tone="muted">全部在背景進行，可以先離開這一頁，做好會留在這裡。</AppText>
             </>
           ) : null}

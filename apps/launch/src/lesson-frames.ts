@@ -4,6 +4,7 @@ import { shrinkImage } from "./image-store.ts";
 import { FRAME_RETRY_HOURS } from "./contract/media-misc.ts";
 import { dropImage } from "./core/image-store.ts";
 import { gjSql } from "./contract/ganjing.ts";
+import { pausedNow } from "./core/guard.ts";
 
 /**
  * 影片固定縮圖（封面）：伺服器擷取影片某一秒的畫面存起來，課程頁、清單、播放器載入前都共用這一張。
@@ -87,7 +88,7 @@ export async function refreshFrames(env: Env, opts: { ids?: string[]; limit?: nu
   const shared: { browser?: { close(): Promise<void> } } = {};
   try {
     for (const r of todo) {
-      if (tried >= limit || Date.now() >= deadline) break;
+      if (tried >= limit || Date.now() >= deadline || (await pausedNow())) break;
       if (ytStopped && r.media_type === "youtube") continue; // 這一輪 YouTube 已經失敗過：剩下的 YouTube 留到下一輪
       tried++;
       try {

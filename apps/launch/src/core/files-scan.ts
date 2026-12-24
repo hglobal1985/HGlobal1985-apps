@@ -16,6 +16,7 @@ import { AUDIO_EXT, FM_FILE_MAX_MB, FM_OWNER, type FileNoCover, type FileScan } 
 import { rawUrl } from "./locker.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { streamToR2 } from "../material-files.ts";
+import { pausedNow } from "./guard.ts";
 
 type Src = { kind: "attachment" | "extra"; ref_id: string; r2_key: string; name: string; mime: string; course_id: string; lesson_id: string; brands: string; course: string };
 /** 不是音檔（類型或副檔名）。 */
@@ -64,7 +65,7 @@ export async function runScan(env: Env, db: D1Database, by: { sub: string; name:
   const { results } = await db.prepare(`SELECT s.* FROM (${SRC_SQL}) s LEFT JOIN file_scan f ON f.kind = s.kind AND f.ref_id = s.ref_id WHERE f.ref_id IS NULL LIMIT 40`).all<Src>();
   const brandOk = new Set((await db.prepare("SELECT id FROM brand_logos").all<{ id: string }>()).results.map((r) => r.id));
   for (const f of results) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     const mark = (status: string, hash: string | null, bytes: number, note = "") => db.prepare("INSERT OR REPLACE INTO file_scan (kind, ref_id, status, hash, bytes, note, at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(f.kind, f.ref_id, status, hash, bytes, note.slice(0, 200), new Date().toISOString()).run();
     try {
       const got = await hashOfObject(bucket, f.r2_key);
@@ -134,7 +135,7 @@ export async function relinkLegacy(env: Env, db: D1Database, until = Date.now() 
     .all<{ kind: "attachment" | "extra"; ref_id: string; hash: string; bytes: number; r2_key: string; name: string }>();
   let n = 0;
   for (const r of results) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     if (await relinkRow(env, db, r.kind, r.ref_id, r.r2_key, r.hash, r.name, r.bytes, true)) n++;
   }
   return n;

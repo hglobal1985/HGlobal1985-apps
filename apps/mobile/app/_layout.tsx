@@ -50,6 +50,8 @@ import { BottomBar, TopBar, TopBarShadow } from "@/ui";
 import { OpenGuide } from "@/features/open-guide";
 import { guideOn } from "@/lib/open-guide";
 import { SettingsGroupTabs } from "@/features/settings/group-tabs";
+import { findSettingsRoute } from "@/features/settings/menu";
+import { GuardBanner } from "@/features/admin/guard-banner";
 import "@/features/perm/driver"; // 功能權限模組：把「這個元素要不要畫、編輯模式的鑰匙標記」接到共用元件（packages/ui 的 lib/perm-point）
 import { permPageOf } from "@/features/perm/contract";
 import { PermEditBar, PermEditButton } from "@/features/perm/perm-header";
@@ -112,6 +114,7 @@ function AppStack() {
                       safeTop
                     />
                     <SettingsGroupTabs route={route.name} />
+                    {findSettingsRoute(route.name) ? <GuardBanner bar /> : null}
                     {perm ? <PermEditBar route={route.name} /> : null}
                   </>
                 );

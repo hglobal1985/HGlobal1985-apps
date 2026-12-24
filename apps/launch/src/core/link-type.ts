@@ -2,6 +2,7 @@ import { linkGuess, type FileType } from "../contract/files.ts";
 import type { Env } from "../d1.ts";
 import { readLinkPreview } from "./link-preview.ts";
 import { typeStmts } from "./item-type.ts";
+import { pausedNow } from "./guard.ts";
 
 /**
  * 連結類型先看內容（杜杜龍 2026-12-19「萬一這些平台的某連結不是影片內容呢？例如照片或文章，系統會不會誤判？」→「是」：確定是影片才歸影片；
@@ -46,7 +47,7 @@ export async function classifyLinks(env: Env, o: { limit?: number; budgetMs?: nu
   let failed = 0;
   try {
     for (const r of results) {
-      if (Date.now() > until) break;
+      if (Date.now() > until || (await pausedNow())) break;
       const g = linkGuess(r.url);
       if (g === "video" || g === "other") {
         await set(r.id, g, "ok");

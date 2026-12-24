@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { api, GJ_NO_TR, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
+import { api, GJ_NO_TR, GUARD_WAIT_TEXT, type MediaTrCourse, type MediaTrList, type MediaTrOverview, type MediaTrSource, type MediaTrText } from "@/api/client";
 import { confirmDanger } from "@/features/confirm";
 import { AiQuotaCard, PAY_LABEL, PaySheet } from "@/features/admin/ai-quota";
 import { canUseSuperPage } from "@/features/perm/access";
@@ -47,7 +47,7 @@ function Mini({ label, icon, onPress, disabled, danger }: { label: string; icon:
 
 /** 一個聲音來源（一個聲音檔／一支影片）的狀況列。 */
 type Act = "bump" | "text" | "redo" | "delete" | "start" | "stop" | "pay";
-function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: Act, s: MediaTrSource) => void }) {
+function SourceRow({ s, held, onDo }: { s: MediaTrSource; /** 用量保全暫停中：還沒做完的一律寫「已暫停，等待恢復」。 */ held?: boolean; onDo: (act: Act, s: MediaTrSource) => void }) {
   const { c } = useTheme();
   const busy = s.status === "queued" || s.status === "preparing" || s.status === "working" || s.status === "paused";
   const has = s.partsDone > 0;
@@ -56,12 +56,12 @@ function SourceRow({ s, onDo }: { s: MediaTrSource; onDo: (act: Act, s: MediaTrS
       {s.course ? <AppText variant="caption" tone="muted" numberOfLines={1}>{s.course}</AppText> : null}
       <AppText style={{ fontWeight: "700" }} numberOfLines={2}>{s.label || s.src}</AppText>
       <AppText variant="caption" tone="muted">
-        {KIND[s.kind] ?? s.kind}・約 {minText(s.minutes)}・{STATUS[s.status] ?? s.status}
+        {KIND[s.kind] ?? s.kind}・約 {minText(s.minutes)}・{held && busy ? GUARD_WAIT_TEXT : (STATUS[s.status] ?? s.status)}
         {s.partsTotal ? `・${s.partsDone}／${s.partsTotal} 段` : ""}
         {s.status === "done" && s.timed === false ? "・沒有字幕時間軸（按「重做」才有 CC 字幕）" : ""}
       </AppText>
-      {busy || (s.status !== "done" && has) ? <Bar pct={s.pct} tone={s.status === "paused" ? "warning" : "accent"} /> : null}
-      {busy && s.stage ? <AppText variant="caption" tone="muted">{s.stage}（{Math.round(s.pct)}%）</AppText> : null}
+      {busy || (s.status !== "done" && has) ? <Bar pct={s.pct} tone={held || s.status === "paused" ? "warning" : "accent"} /> : null}
+      {busy && s.stage && !held ? <AppText variant="caption" tone="muted">{s.stage}（{Math.round(s.pct)}%）</AppText> : null}
       {s.note && s.status !== "done" ? <AppText variant="caption" style={{ color: s.status === "failed" ? c.danger : c.textMuted }}>{s.note}</AppText> : null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {s.status === "none" || s.status === "stopped" || s.status === "failed" ? <Mini label={s.status === "failed" ? "重試" : "開始"} icon="play-outline" onPress={() => onDo("start", s)} /> : null}
@@ -213,6 +213,7 @@ export default function MediaTrScreen() {
               {o.skippedGj ? <AppText variant="caption" tone="muted">{GJ_NO_TR}：{o.skippedGj} 支（不算在上面的進度裡）。</AppText> : null}
               <View style={{ height: 1, backgroundColor: c.border }} />
               <AppText variant="caption" tone="muted">今天已轉 {minText(o.today.minutes)}。</AppText>
+              {o.held ? <NoticeBox tone="warning" text={`${GUARD_WAIT_TEXT}：用量保全先停下背景工作。排隊的都留著，不是失敗；恢復後 10 分鐘內會自動接著做。`} /> : null}
               {!o.settings.running ? <NoticeBox tone="warning" text="目前是「全部暫停」，排隊的都停在原地。按下面的「繼續執行」就會接著做。" /> : null}
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 <Mini label={o.settings.running ? "全部暫停" : "繼續執行"} icon={o.settings.running ? "pause-outline" : "play-outline"} onPress={() => run(() => api("PUT", "/admin/media-tr/settings", { ...o.settings, running: !o.settings.running }), () => (o.settings.running ? "已全部暫停" : "已繼續執行"))} />
@@ -225,7 +226,7 @@ export default function MediaTrScreen() {
         {o?.active.length ? (
           <Card>
             <AppText style={{ fontWeight: "700" }}>正在做與排隊中（每 15 秒自動更新）</AppText>
-            {o.active.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+            {o.active.map((s) => <SourceRow key={s.src} s={s} held={o?.held} onDo={onDo} />)}
           </Card>
         ) : o ? (
           <Card><AppText tone="muted">目前沒有正在做的。到下面「指定要轉的對象」按「開始」或「全部優先轉」。</AppText></Card>
@@ -276,12 +277,12 @@ export default function MediaTrScreen() {
                         </View>
                         <Icon name={openCourse === x.id ? "chevron-up" : "chevron-down"} size={16} color={c.textMuted} />
                       </Pressable>
-                      {openCourse === x.id ? (src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>) : null}
+                      {openCourse === x.id ? (src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} held={o?.held} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>) : null}
                     </View>
                   ))}
                 </View>
               ) : null}
-              {isOpen && r.scope === "course" ? <View style={{ marginTop: space.sm }}>{src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>}</View> : null}
+              {isOpen && r.scope === "course" ? <View style={{ marginTop: space.sm }}>{src.data ? src.data.sources.map((s) => <SourceRow key={s.src} s={s} held={o?.held} onDo={onDo} />) : <AppText variant="caption" tone="muted">讀取中…</AppText>}</View> : null}
             </Card>
           );
         })}
@@ -296,7 +297,7 @@ export default function MediaTrScreen() {
         <Section title={`失敗的（${o.failed.length}）`}>
           <Card>
             <AppText variant="caption" tone="muted">試了 4 次都沒成功的會放在這裡，下面寫著原因。按「重試」再做一次。</AppText>
-            {o.failed.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+            {o.failed.map((s) => <SourceRow key={s.src} s={s} held={o?.held} onDo={onDo} />)}
           </Card>
         </Section>
       ) : null}
@@ -312,7 +313,7 @@ export default function MediaTrScreen() {
           <Field label="搜尋" value={lq} onChange={(v) => (setLq(v), setLpage(0))} placeholder="輸入課程或章節名稱" />
           {!listKeep ? <AppText tone="muted">讀取中…</AppText> : null}
           {listKeep && !listKeep.items.length ? <AppText tone="muted">這個分類目前沒有教材。</AppText> : null}
-          {listKeep?.items.map((s) => <SourceRow key={s.src} s={s} onDo={onDo} />)}
+          {listKeep?.items.map((s) => <SourceRow key={s.src} s={s} held={o?.held} onDo={onDo} />)}
           {listKeep && listKeep.total > 50 ? (
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: space.sm }}>
               <Mini label="上一頁" icon="chevron-back-outline" disabled={lpage === 0} onPress={() => setLpage(lpage - 1)} />

@@ -2,6 +2,7 @@ import { UniversityIcon } from "@/ui/university-icon";
 import { sizeText } from "@/features/format";
 import { router, useLocalSearchParams } from "expo-router";
 import { openTab } from "@/lib/open-tab";
+import { usePoll } from "@/lib/poll";
 import { useEffect, useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Linking, Platform, Pressable, View, useWindowDimensions } from "react-native";
@@ -303,16 +304,12 @@ function ItemBody({ data, linkToken, shareToken, shareMode, focus, reload }: { d
   );
 }
 
-/** 視頻號連結自動下載成影片（杜杜龍 2026-12-22）：下載中每 5 秒看一次，好了這一頁直接換成影片；沒成功寫明原因，能管理的人可以按「重新下載」。 */
+/** 視頻號連結自動下載成影片（杜杜龍 2026-12-22）：下載中每 15 秒看一次，好了這一頁直接換成影片；沒成功寫明原因，能管理的人可以按「重新下載」。 */
 function GrabCard({ it, canEdit, reload }: { it: LockerItem; canEdit: boolean; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const doing = it.grab === "doing";
-  useEffect(() => {
-    if (!doing) return;
-    // 只問狀態（不算瀏覽次數），做完了才重新讀這一頁。
-    const id = setInterval(() => void api<{ doing: boolean }>("GET", `/locker/items/${encodeURIComponent(it.id)}/grab`).then((r) => (r.doing ? undefined : reload()), () => undefined), 5000);
-    return () => clearInterval(id);
-  }, [doing, it.id, reload]);
+  // 只問狀態（不算瀏覽次數），做完了才重新讀這一頁。
+  usePoll(() => void api<{ doing: boolean }>("GET", `/locker/items/${encodeURIComponent(it.id)}/grab`).then((r) => (r.doing ? undefined : reload()), () => undefined), doing);
   if (doing) return <NoticeBox text="正在把這支視頻號影片下載成 MP4，通常幾分鐘內完成；好了這一頁會自動換成影片，不用重新整理。" />;
   if (!canEdit) return null;
   const again = () => {

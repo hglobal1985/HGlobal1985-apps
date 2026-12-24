@@ -4,6 +4,7 @@ import { FM_OWNER, type FileCoverStatus } from "../contract/files.ts";
 import { setBlobThumb } from "./file-blobs.ts";
 import { rawUrl } from "./locker.ts";
 import { PREVIEW_COOKIE } from "../preview.ts";
+import { pausedNow } from "./guard.ts";
 
 /**
  * 背景封面（杜杜龍 2026-12-19「上傳檔案後，在後台背景由系統自動讀取第一頁作為封面圖，並自動存入後台封面圖」）。
@@ -55,7 +56,7 @@ export async function renderDocCovers(env: Env, o: { limit?: number; budgetMs?: 
   let failed = 0;
   try {
     for (const r of results) {
-      if (Date.now() > until) break;
+      if (Date.now() > until || (await pausedNow())) break;
       const url = await rawUrl(env, r.key, { name: r.name });
       if (!url) break;
       let res: Awaited<ReturnType<CoverShot>>;
@@ -105,7 +106,7 @@ async function renderVideoCovers(env: Env, o: { limit: number; until: number }):
   let done = 0;
   let failed = 0;
   for (const r of results) {
-    if (Date.now() > o.until) break;
+    if (Date.now() > o.until || (await pausedNow())) break;
     let jpg: ArrayBuffer | null = null;
     for (const time of ["1s", "0s"]) {
       const obj = await env.MEDIA.get(r.key);

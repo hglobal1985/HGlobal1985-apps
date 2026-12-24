@@ -11,6 +11,7 @@ import type { Env } from "./d1.ts";
 import { renameForType, shrinkImage } from "./image-store.ts";
 import { loadConfig } from "./ui-config.ts";
 import { dropImage } from "./core/image-store.ts";
+import { pausedNow } from "./core/guard.ts";
 
 type Fmt = "jpeg" | "webp" | "avif";
 export const scheduleOverride = (app: { albumScope: "off" | "all"; albumFormat: Fmt; albumQuality: number }): { format: Fmt; quality: number } | undefined =>
@@ -62,7 +63,12 @@ export async function convertSchedules(env: Env, budgetSec = 120): Promise<numbe
   };
   await Promise.all(
     Array.from({ length: 4 }, async () => {
-      while (queue.length && Date.now() < until) await one(queue.shift()!);
+      // 先問、再拿下一張（四個一起做，問完時可能已經被別人拿走）
+      while (Date.now() < until && !(await pausedNow())) {
+        const next = queue.shift();
+        if (!next) break;
+        await one(next);
+      }
     }),
   );
   if (newFail)

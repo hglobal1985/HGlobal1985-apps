@@ -26,6 +26,8 @@ import { loadConfig } from "../ui-config.ts";
 import { ranks } from "./base.ts";
 import { isFounder } from "./founder.ts";
 import { tierQuota } from "./locker-quota.ts";
+import { pausedNow, pauseState } from "./guard.ts";
+import { GUARD_WAIT_TEXT } from "../contract/guard.ts";
 
 /** 每段長度（秒）。Cloudflare 影片處理一次最多取 60 秒。 */
 export const PART_SEC = 60;
@@ -103,7 +105,8 @@ export async function transcriptOf(db: D1Database, itemId: string): Promise<Lock
   const polish = (await loadConfig(db).catch(() => null))?.app.transcribePolish !== false;
   const fix = await ownerGlossaryFixer(db, await uploaderOf(db, itemId)); // 顯示時套詞庫＋上傳者自己的關鍵字庫（原始辨識文字不動）
   const parts = results.map((r) => ({ n: r.part, text: fix((polish ? r.text : r.raw || r.text).trim()) })).filter((x) => x.text);
-  return { enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
+  const held = ["queued", "working", "paused"].includes(row.status) && !!(await pauseState(db)); // 還沒轉完才需要看
+  return { ...(held ? { held } : {}), enabled: !!row.enabled, status: row.status, partsDone: results.length, partsTotal: row.parts_total, parts, text: parts.map((x) => x.text).join("\n"), summary: row.summary ?? "", note: row.note, updatedAt: row.updated_at };
 }
 
 /**
@@ -564,7 +567,7 @@ export const ytAudioUsedToday = async (db: D1Database) => (await db.prepare("SEL
 
 /**
  * 自動取得聲音的即時進度（杜杜龍 2026-12-17）：整個過程是一個很長的請求，所以把「做到哪裡」寫進資料表，
- * 畫面另外每 2 秒來問一次。0～40％＝對方製作 MP3、40～85％＝下載回來、85～100％＝切成一分鐘一段。寫入最多每 1.5 秒一次。
+ * 畫面另外每 15 秒來問一次。0～40％＝對方製作 MP3、40～85％＝下載回來、85～100％＝切成一分鐘一段。寫入最多每 1.5 秒一次。
  */
 export type FetchProgress = { pct: number; stage: string; /** 取得失敗的原因（有這個就代表已經停下來了）。 */ error?: string };
 function progressWriter(db: D1Database, itemId: string) {
@@ -578,9 +581,10 @@ function progressWriter(db: D1Database, itemId: string) {
     await db.prepare("INSERT INTO yt_audio_progress (item_id, pct, stage, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(item_id) DO UPDATE SET pct = ?2, stage = ?3, at = ?4").bind(itemId, p, stage, new Date().toISOString()).run().catch(() => undefined);
   };
 }
-/** 目前的進度；沒有在取得（或那一列超過 10 分鐘沒更新＝上次中斷留下的）就是 null。 */
+/** 目前的進度；沒有在取得（或已經開始、但那一列超過 10 分鐘沒更新＝上次中斷留下的）就是 null。還在排隊的不會過期（排程會補叫）。 */
 export async function fetchProgressOf(db: D1Database, itemId: string): Promise<FetchProgress | null> {
-  const r = await db.prepare("SELECT pct, stage, at FROM yt_audio_progress WHERE item_id = ?").bind(itemId).first<{ pct: number; stage: string; at: string }>().catch(() => null);
+  const r = await db.prepare("SELECT pct, stage, at, job FROM yt_audio_progress WHERE item_id = ?").bind(itemId).first<{ pct: number; stage: string; at: string; job: string }>().catch(() => null);
+  if (r?.job === "wait" && r.pct === WAIT_PCT) return { pct: r.pct, stage: (await pauseState(db)) ? GUARD_WAIT_TEXT : r.stage };
   if (!r || Date.now() - Date.parse(r.at) > 600_000) return null;
   return r.pct < 0 ? { pct: 0, stage: "", error: r.stage } : { pct: r.pct, stage: r.stage };
 }
@@ -598,13 +602,44 @@ export async function canFetchYoutubeAudio(env: Env, db: D1Database, by: string)
   const rest = await relayRest(db, cfg);
   return rest ? rest.message : null;
 }
-/** 標記「已排進背景」：畫面馬上看得到進度條。 */
-export const queueFetchProgress = (db: D1Database, itemId: string) => setFetchRow(db, itemId, 1, "排隊中，馬上開始");
+const WAIT_PCT = 1;
+const WAIT_STAGE = "排隊中，馬上開始";
+/** 排進背景：先記在資料庫（job＝wait），畫面馬上看得到進度條；佇列的訊息不見了、或用量保全暫停中，都由排程照這一列補叫。 */
+export const queueFetchProgress = (db: D1Database, itemId: string, by: string) =>
+  db
+    .prepare("INSERT INTO yt_audio_progress (item_id, pct, stage, at, by_sub, job, kicks) VALUES (?1, ?2, ?3, ?4, ?5, 'wait', 0) ON CONFLICT(item_id) DO UPDATE SET pct = ?2, stage = ?3, at = ?4, by_sub = ?5, job = 'wait', kicks = 0")
+    .bind(itemId, WAIT_PCT, WAIT_STAGE, new Date().toISOString(), by)
+    .run();
+/** 補叫最多幾次（每 10 分鐘一次，約兩小時）；還是沒有開始就告訴上傳者重按，不會一直叫。 */
+const FETCH_KICKS = 12;
+/** 每 10 分鐘的排程：排隊超過 5 分鐘還沒開始的，重新叫一次。已經開始做的不補叫（可能已經扣了對方的額度）。 */
+export async function tickFetchJobs(env: Env, db: D1Database): Promise<number> {
+  if (!env.JOBS) return 0;
+  const { results } = await db
+    .prepare("SELECT item_id, by_sub, kicks FROM yt_audio_progress WHERE job = 'wait' AND at < ?1 AND pct = ?2 ORDER BY at LIMIT 10")
+    .bind(new Date(Date.now() - 300_000).toISOString(), WAIT_PCT)
+    .all<{ item_id: string; by_sub: string; kicks: number }>();
+  let sent = 0;
+  for (const r of results) {
+    if (await pausedNow()) break;
+    if (r.kicks >= FETCH_KICKS || !r.by_sub) {
+      await setFetchRow(db, r.item_id, -1, "排隊太久沒有開始，請再按一次");
+      continue;
+    }
+    await db.prepare("UPDATE yt_audio_progress SET kicks = kicks + 1, at = ? WHERE item_id = ? AND job = 'wait'").bind(new Date().toISOString(), r.item_id).run();
+    await env.JOBS.send({ type: "yt-audio", itemId: r.item_id, by: r.by_sub });
+    sent++;
+  }
+  return sent;
+}
 /**
  * 背景工作（杜杜龍 2026-12-17「按下去之後全部在背景作業，我可以立即離開畫面」）：
  * 取得聲音 → 接著轉逐字稿。成功就清掉進度列；失敗把原因留在進度列（pct＝-1），上傳者回到檔案頁看得到。
  */
 export async function runFetchJob(env: Env, db: D1Database, itemId: string, by: string, budgetMs: number): Promise<void> {
+  // 先搶下這一列（wait → run）：佇列和排程同時叫到、或叫了兩次，只有一個會做，不會重複付費
+  const took = await db.prepare("UPDATE yt_audio_progress SET job = 'run', at = ?1 WHERE item_id = ?2 AND job = 'wait'").bind(new Date().toISOString(), itemId).run();
+  if (!took.meta?.changes) return;
   const it = await db.prepare("SELECT id, owner_sub, url FROM locker_items WHERE id = ?").bind(itemId).first<{ id: string; owner_sub: string; url: string | null }>();
   if (!it) return void (await db.prepare("DELETE FROM yt_audio_progress WHERE item_id = ?").bind(itemId).run().catch(() => undefined));
   const r = await fetchYoutubeAudio(env, db, it, by).catch((e) => ({ ok: false as const, message: `取得聲音時出錯（${String((e as Error)?.message ?? e).slice(0, 80)}）` }));
@@ -1227,7 +1262,10 @@ async function giveUpAfter3(db: D1Database, item: string, itemId: string, note: 
 /** 排程：替已完成、還沒有摘要的逐字稿補寫摘要（每輪最多 limit 份；寫失敗的 6 小時後才再試）。 */
 export async function backfillSummaries(env: Env, db: D1Database, limit = 2): Promise<void> {
   const { results } = await db.prepare("SELECT item_id FROM locker_transcripts WHERE status = 'done' AND summary = '' AND summary_at < ? ORDER BY updated_at DESC LIMIT ?").bind(new Date(Date.now() - 6 * 3600_000).toISOString(), limit).all<{ item_id: string }>();
-  for (const r of results) await summarizeTranscript(env, db, r.item_id).catch(() => false);
+  for (const r of results) {
+    if (await pausedNow()) break;
+    await summarizeTranscript(env, db, r.item_id).catch(() => false);
+  }
 }
 
 /** 幾秒沒有動靜才算「沒有人在轉」（避免兩邊同時轉同一段、重複扣分鐘）。 */
@@ -1257,6 +1295,7 @@ export async function processTranscripts(env: Env, db: D1Database, o: { itemId?:
   let current: string | null = o.itemId ?? null;
   let guard = 0;
   while (Date.now() < end && guard++ < 200) {
+    if (await pausedNow()) return; // 用量保全暫停：手上這一段已經存好，剩下的留在排隊
     const row = await (current ? byId(current) : next()).catch(() => null);
     if (!row) {
       if (current && !o.itemId) {
@@ -1311,16 +1350,16 @@ export async function kickTranscriptJob(env: Env, db: D1Database, force = false)
   return true;
 }
 
+/** 放掉「正在跑」的記號：下次馬上就能再叫。 */
+export const freeTranscriptJob = (db: D1Database) => db.prepare("UPDATE ui_settings SET value = '' WHERE key = ?").bind(TR_JOB_KEY).run().catch(() => undefined);
+
 /** 背景工作本體：同時開 3 條線各自挑沒人在轉的檔案，最多跑 budgetMs；還有沒轉完的就再排下一輪。 */
 export async function runTranscriptJob(env: Env, db: D1Database, budgetMs = 600_000): Promise<void> {
   const end = Date.now() + budgetMs;
   while (Date.now() < end - 5_000) {
     await Promise.all(Array.from({ length: TR_JOB_LANES }, () => processTranscripts(env, db, { budgetMs: end - Date.now(), slow: true }).catch(() => undefined)));
-    if ((await pendingTranscripts(db)) === 0) {
-      // 全部轉完：放掉「正在跑」的記號，下次有新的馬上就能叫
-      await db.prepare("UPDATE ui_settings SET value = '' WHERE key = ?").bind(TR_JOB_KEY).run().catch(() => undefined);
-      return;
-    }
+    // 全部轉完、或用量保全暫停了：放掉「正在跑」的記號，下次有新的（或恢復後排程來看時）馬上就能叫
+    if ((await pausedNow()) || (await pendingTranscripts(db)) === 0) return void (await freeTranscriptJob(db));
     // 還有排隊的，但正被別人轉（打開頁面那 25 秒、或轉檔伺服器正在抽聲音）：等一下再看
     if (Date.now() < end - 20_000) await new Promise((r) => setTimeout(r, 15_000));
     else break;

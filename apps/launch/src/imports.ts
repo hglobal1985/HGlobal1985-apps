@@ -9,6 +9,7 @@ import { gjPlaylistOf, gjWatchUrl, isGjId } from "./contract/ganjing.ts";
 import { expandGj, gjMinutes, readGjPlaylist, type GjVideo } from "./core/ganjing.ts";
 import { runPlaylistCourse } from "./u40-import.ts";
 import { droppedVideos, dupNote, scanVideoDups, videoIdIn } from "./core/yt-dedupe.ts";
+import { pausedNow } from "./core/guard.ts";
 
 /** 同步一次的結果：imported＝新匯入幾支、dups＝其中幾支和別的影片重複（一樣上架，等杜杜龍決定；2026-12-23）。 */
 type SyncOut = { imported: number; dups?: number; note: string };
@@ -452,6 +453,7 @@ export async function processImportJobs(env: Env, limit = 8): Promise<number> {
   if (!results.length) return 0;
   const side = (await loadConfig(env.DB)).app.imageMaxSide;
   for (const job of results) {
+    if (await pausedNow()) break; // 還沒做的維持 pending，恢復後接著做
     let out: { imported: number; note: string };
     try {
       out = await runJob(env, job, env.YOUTUBE_API_KEY, side);
@@ -657,6 +659,9 @@ export async function renameYoutubeSync(env: Env, syncId: string): Promise<{ ren
 export async function processFirstSyncs(env: Env): Promise<number> {
   // 沒有 YouTube 金鑰時，YouTube 的清單留著等，乾淨世界的照做（清單編號 1 開頭）。
   const { results } = await env.DB.prepare(`SELECT id FROM youtube_syncs WHERE last_synced_at IS NULL${env.YOUTUBE_API_KEY ? "" : " AND playlist_id LIKE '1%'"} ORDER BY created_at LIMIT 2`).all<{ id: string }>();
-  for (const r of results) await runYoutubeSync(env, r.id);
+  for (const r of results) {
+    if (await pausedNow()) break;
+    await runYoutubeSync(env, r.id);
+  }
   return results.length;
 }
