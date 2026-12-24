@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { audioPlan, extractAudioPart, readAudioTrack } from "../src/core/audio-extract.ts";
+import { audioPlan, extractAudioPart, openAudio, readAudioTrack } from "../src/core/audio-extract.ts";
 
 const hasFfmpeg = (() => {
   try {
@@ -78,4 +78,23 @@ test("分段式影片（錄影軟體、直播錄影、YouTube 聲音檔）：取
   const moofs = file.toString("latin1").split("moof").length - 1;
   assert.ok(moofs > 50, `真的是分段式（${moofs} 段）`);
   assert.ok(scan * 4 < moofs, `讀目錄 ${scan} 次，比段數 ${moofs} 少很多`);
+});
+
+test("好幾個小時的分段式聲音檔也打得開（杜杜龍 2026-12-24：5.5 小時的「翻轉未來」轉不出來）", async () => {
+  // 自己組一個最小的分段式 M4A：50 段、每段 1.8 萬格，共 90 萬格（約 5.8 小時）；每格大小用預設值，檔案很小
+  const w32 = (...n: number[]) => Buffer.concat(n.map((x) => (b => (b.writeUInt32BE(x >>> 0), b))(Buffer.alloc(4))));
+  const box = (name: string, ...body: Buffer[]) => ((b) => Buffer.concat([w32(b.length + 8), Buffer.from(name), b]))(Buffer.concat(body));
+  const SIZE = 1;
+  const PER = 18_000;
+  const N = 50;
+  const esds = box("esds", w32(0), Buffer.from([0x05, 2, 0x12, 0x10])); // AAC-LC、44100、雙聲道
+  const stbl = box("stbl", box("stsd", w32(0, 1), box("mp4a", Buffer.alloc(28), esds)), box("stsz", w32(0, 0, 0)), box("stsc", w32(0, 0)), box("stco", w32(0, 0)));
+  const trak = box("trak", box("tkhd", w32(0, 0, 0, 1)), box("mdia", box("hdlr", w32(0, 0), Buffer.from("soun"), Buffer.alloc(12)), box("minf", stbl)));
+  const moov = box("moov", trak, box("mvex", box("trex", w32(0, 1, 1, 1024, SIZE, 0))));
+  const frag = Buffer.concat([box("moof", box("traf", box("tfhd", w32(0, 1)), box("trun", w32(0, PER)))), box("mdat", Buffer.alloc(PER * SIZE))]);
+  const file = Buffer.concat([box("ftyp", Buffer.from("iso6")), moov, ...Array.from({ length: N }, () => frag)]);
+  const read = async (o: number, l: number) => new Uint8Array(file.subarray(o, o + l));
+  const a = await openAudio(read, file.length, 60);
+  assert.equal(a.parts, Math.ceil((PER * N) / Math.round((60 * 44100) / 1024)));
+  assert.ok((await a.part(a.parts - 1)).length > 0);
 });
