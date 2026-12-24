@@ -62,7 +62,7 @@ export default function AdminPerms() {
       {s.error ? <ErrorView message={s.error} onRetry={() => void loadRules()} /> : null}
       {s.loading && !any ? <LoadingView /> : null}
       <Section fold title="每一頁開放給誰">
-        {SETTINGS_GROUPS.map((g) => (
+        {SETTINGS_GROUPS.filter((g) => g.items.some((i) => !i.url)).map((g) => (
           <Card key={g.key} style={{ paddingVertical: 0 }}>
             <AppText variant="callout" tone="muted" style={{ fontWeight: "700", paddingTop: 12 }}>
               {g.title}

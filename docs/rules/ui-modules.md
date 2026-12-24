@@ -86,6 +86,7 @@
   - **未儲存攔截不可繞過**：分頁切換一律走 `runGuarded`，有未存的修改會先跳出「儲存後離開／放棄修改並離開／繼續編輯」。網頁上要等 `useUnsavedPrompt` 多記的那筆瀏覽紀錄退掉才換頁（`switchTo`，否則會被退回原頁）。2026-12-08 實測：放棄、繼續編輯、儲存後離開、瀏覽器上一頁四種都正確。
   - 開過哪個設定功能頁，就記進「常用」。
 - **新增管理功能頁的檢查清單（2026-12-08 補；當天新增「課表上傳進度」「同步網頁檔案」後共 36 個）**：①頁面檔 `app/admin/xxx.tsx`；②`menu.ts` 加一項（權限函式：`sup` 超級管理員、`hq` 超級管理員＋總部秘書…）；③`app/_layout.tsx` 加 `Stack.Screen` 標題；④**`apps/mobile/tests/settings-menu.test.ts` 的功能總數要跟著改**（這個測試故意寫死總數，防止功能被不小心刪掉）。⑤**在權限總表 `apps/launch/src/contract/perm.ts` 的 `PERM_PAGES` 登記這一頁**（2026-12-10 功能權限模組；頁面的身分判斷用 `canUsePage`／`canUseSuperPage`，見 docs/rules/permissions.md；當天新增「功能權限設定」後共 37 個）。合併前本機要跑完 `.github/workflows/checks.yml` 列的每一步（含 `npm test -w @learn/mobile`、`npm run lint`、繳作業系統的測試），不能只跑後端測試與型別檢查。
+- **頁面在別的網站的入口（杜杜龍 2026-12-24，第一個是「用量保全」）**：在 `menu.ts` 自成一組，填 `url`（點了直接開那個網址、一樣可以搜尋、會記進「常用」）；不用頁面檔、標題與 `PERM_PAGES`（那邊的網站自己管權限），但功能總數測試照樣要改。
 
 - **檔案大小與長度的顯示模組（杜杜龍 2026-12-07）**：可下載的檔案一律顯示大小，統一 `sizeText(bytes)`（`features/format.ts`）＝MB、小數一位（例如 2.3MB）；位置比照影音長度——縮圖模式用 `ThumbDuration text={sizeText(…)}`（`RowThumb` 給 `fileBytes` 就會自動顯示，縮圖內下方置中），圖示模式用 `LeadCaption`（`ui/lead-caption.tsx`，圖示下方很小的字；影音給長度、檔案給大小），至尊模式縮圖用 `ElderThumbDuration fileBytes`、教材列狀態寫「按一下下載・x.xMB」。伺服器：課程頁每個上傳檔案教材給 `fileBytes`，`/search-index` 的檔案教材也給。新畫面要顯示長度或大小，一律用這幾個，不要另寫。
 - **縮圖文字與直式封面（杜杜龍 2026-12-07）**：縮圖上的長度／大小文字（`ThumbDuration`）陰影加深＋極細灰色描邊，封面花俏也看得清楚。橫式縮圖框裡的封面一律用 `CoverFill`（`ui/cover-fill.tsx`）：直式圖完整置中、兩側用同一張圖超模糊填滿，參數與影片播放器底圖相同（共用 `BlurredContain`）；`RowThumb` 已套用。

@@ -2,10 +2,11 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { SuggestField } from "@/features/admin/suggest-input";
+import { openExternal } from "@/features/locker/locker-util";
 import { useTheme } from "@/theme/theme";
 import { minTouch, radius, space } from "@/theme/tokens";
 import { AppText, Card, Icon, ListRow, Section } from "@/ui";
-import { SETTINGS_SECTIONS, recentItems, searchSettings, tabEntries, type SettingsGroup, type SettingsItem } from "./menu";
+import { SETTINGS_SECTIONS, recentItems, searchSettings, tabEntries, touchRecent, type SettingsGroup, type SettingsItem } from "./menu";
 
 /**
  * 設定頁的管理功能區（杜杜龍 2026-12-08 選定款 5）：最上面「找功能」搜尋框 → 「常用」（自動記住最近用過的 4 個）→ 「全部功能」分組清單。
@@ -20,7 +21,13 @@ export function SettingsMenu({ groups }: { groups: SettingsGroup[] }) {
   useFocusEffect(useCallback(() => setTick((n) => n + 1), []));
   const recent = useMemo(() => recentItems(groups), [groups, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const hits = useMemo(() => searchSettings(groups, q), [groups, q]);
-  const open = (it: SettingsItem) => router.push(it.path as never);
+  const open = (it: SettingsItem) => {
+    if (!it.url) return router.push(it.path as never);
+    // 別的網站的頁面：沒有「同組分頁」幫忙記，自己記進常用
+    touchRecent(it.path);
+    setTick((n) => n + 1);
+    openExternal(it.url);
+  };
   const total = groups.reduce((n, g) => n + g.items.length, 0);
   if (!total) return null;
   const searching = !!q.trim();

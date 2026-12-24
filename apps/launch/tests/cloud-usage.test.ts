@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { billPeriod, cloudCostHits, cloudflareItems, hostStuckHits, overCost } from "../src/core/cloud-usage.ts";
+import { billPeriod, cloudflareItems, hostStuckHits, overCost } from "../src/core/cloud-usage.ts";
 import { cloudPct } from "../src/contract/cloud-usage.ts";
 import type { Env } from "../src/d1.ts";
 
@@ -44,22 +44,11 @@ test("雲端瀏覽器、雲端伺服器主機、AI 點數：用量、免費額�
   assert.equal(get("ai").meters[0]!.used, 9000, "AI 每天重新計算，顯示今天的");
   assert.equal(get("ai").parts![0]!.label, "語音轉文字（逐字稿）");
 });
-test("讀不到的只影響那一組，並寫出原因；主動提醒不可以當成沒花錢", async () => {
+test("讀不到的只影響那一組，並寫出原因", async () => {
   fake({ br: [{ count: 1, sum: { totalSessionDurationMs: 3600_000 }, dimensions: { date: "2026-12-21" } }] }, /r2StorageAdaptiveGroups/);
   const items = await cloudflareItems(env, NOW);
   assert.deepEqual(items.filter((i) => i.error).map((i) => i.key), ["files", "data", "cache"]);
   assert.equal(items.find((i) => i.key === "browser")!.error, undefined);
-  await assert.rejects(cloudCostHits(env, NOW));
-});
-test("主動提醒：開始收費每項一次、合計每 5 美元一次；AI 點數交給每日上限通知，不重複", async () => {
-  const at = new Date("2027-01-20T00:00:00Z");
-  fake({
-    br: [{ count: 1, sum: { totalSessionDurationMs: 90 * 3600_000 }, dimensions: { date: "2027-01-15" } }],
-    ai: [{ sum: { totalNeurons: 510_000 }, dimensions: { date: "2027-01-15", modelId: "x" } }],
-  });
-  const hits = await cloudCostHits(env, at);
-  assert.deepEqual(hits.map((h) => h.k), ["2027-01-12:browser", "2027-01-12:total:5", "2027-01-12:total:10"]);
-  assert.equal(hits.filter((h) => h.k.includes("total") && h.label).length, 1, "一次跨過好幾個 5 美元只寫一句");
 });
 test("主機連續 6 小時沒關機才提醒；正常用完就關的不提醒", async () => {
   const rows = (mins: number) => Array.from({ length: mins }, (_, i) => ({ sum: { allocatedMemory: 4 * 1024 ** 3 * 60 }, dimensions: { datetimeMinute: new Date(NOW.getTime() - i * 60_000).toISOString().slice(0, 19) + "Z" } }));

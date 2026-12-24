@@ -101,6 +101,14 @@ test("排程一小時只跑一次；要登入才查得到的種類，排程不�
   assert.ok(page.items.every((x) => (live.has(x.kind) ? x.checkedAt === null : x.checkedAt !== null)), JSON.stringify(page.items.filter((x) => live.has(x.kind) !== (x.checkedAt === null)).map((x) => x.kind)));
 });
 
+test("用量保全啟用後：不再自己提醒 Cloudflare 收費（同一件事只通知一次）；主機沒關機照舊提醒", async () => {
+  const kinds = KINDS.map((k) => k.kind);
+  assert.ok(!kinds.includes("cloud-cost"), "cloud-cost 已由會員中心的用量保全負責，不要加回來");
+  assert.ok(kinds.includes("cloud-host"));
+  const { db } = await setup();
+  assert.ok((await watchPage(db)).already.some((x) => x.desc.includes("用量保全")));
+});
+
 test("額度：轉文字每月付費上限用完，同一個月只通知一次，下個月又用完再通知", async () => {
   const { db, run, notes, watch } = await setup();
   const { DEFAULT_MEDIA_TR } = await import("../src/contract.ts");

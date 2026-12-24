@@ -342,23 +342,7 @@ export async function cloudUsage(env: Env, db: D1Database, now = new Date(), fre
   return data;
 }
 
-/** 已經跟杜杜龍說過的（2026-12-24 回報過轉檔伺服器關不掉、12/22 整批轉文字），不再通知一次。 */
-const TOLD = new Set(["2026-12-12:host", "2026-12-12:total:5"]);
 const ready = (env: Env) => !!env.CF_API_TOKEN?.trim() && !!env.CF_ACCOUNT_ID?.trim();
-/** 「主動提醒」用（杜杜龍 2026-12-24「不可以在我不知情時產生費用」）：哪一項開始收費（每個帳單月每一項一次）、合計每多 5 美元一次。 */
-export async function cloudCostHits(env: Env, now: Date): Promise<{ k: string; label: string }[]> {
-  if (!ready(env)) return [];
-  const items = await cloudflareItems(env, now);
-  const bad = items.find((i) => i.error);
-  if (bad) throw new Error(bad.error);
-  const { from } = billPeriod(now);
-  const sum = items.reduce((s, i) => s + i.usd, 0);
-  // AI 點數不在這裡單獨通知：每日上限會各通知 80%／用完，要多花錢也一定先經過同意（同一件事不重複通知）
-  const hits = items.filter((i) => i.usd >= 0.1 && i.key !== "ai").map((i) => ({ k: `${from}:${i.key}`, label: `${i.title}超過免費額度，這個帳單月約 ${i.usd.toFixed(2)} 美元` }));
-  // 一次跨過好幾個 5 美元時，只有最後一筆寫字
-  for (let s = 5; s <= sum; s += 5) hits.push({ k: `${from}:total:${s}`, label: s + 5 > sum ? `Cloudflare 這個帳單月合計多花約 ${sum.toFixed(2)} 美元` : "" });
-  return hits.filter((h) => !TOLD.has(h.k));
-}
 /** 「主動提醒」用：雲端伺服器主機連續 6 小時沒關機（2026-12-20～24 發生過一次，每天多花約 1 美元）。 */
 export async function hostStuckHits(env: Env, now: Date): Promise<{ k: string; label: string }[]> {
   if (!ready(env)) return [];
