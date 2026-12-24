@@ -567,7 +567,7 @@ export const ytAudioUsedToday = async (db: D1Database) => (await db.prepare("SEL
 
 /**
  * 自動取得聲音的即時進度（杜杜龍 2026-12-17）：整個過程是一個很長的請求，所以把「做到哪裡」寫進資料表，
- * 畫面另外每 2 秒來問一次。0～40％＝對方製作 MP3、40～85％＝下載回來、85～100％＝切成一分鐘一段。寫入最多每 1.5 秒一次。
+ * 畫面另外每 15 秒來問一次。0～40％＝對方製作 MP3、40～85％＝下載回來、85～100％＝切成一分鐘一段。寫入最多每 1.5 秒一次。
  */
 export type FetchProgress = { pct: number; stage: string; /** 取得失敗的原因（有這個就代表已經停下來了）。 */ error?: string };
 function progressWriter(db: D1Database, itemId: string) {

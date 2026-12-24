@@ -45,7 +45,8 @@ export async function runAiBatch(env: Env, db: D1Database, opts: { budgetSec?: n
       await Promise.all(
         Array.from({ length: Math.min(conc, queue.length) }, async () => {
           while (queue.length && !stopped && Date.now() < until && !(await pausedNow())) {
-            const id = queue.shift()!;
+            const id = queue.shift(); // 上面問保全時可能已經被別條線拿走
+            if (!id) break;
             try {
               await job.run(env, db, id);
               done++;

@@ -76,7 +76,11 @@ export async function runRecompress(env: Env, db: D1Database, budgetSec = 240): 
     const queue = results.map((r) => r.id);
     await Promise.all(
       Array.from({ length: 4 }, async () => {
-        while (queue.length && Date.now() < until && !(await pausedNow())) await one(env, db, queue.shift()!, target);
+        while (Date.now() < until && !(await pausedNow())) {
+          const id = queue.shift();
+          if (!id) break;
+          await one(env, db, id, target);
+        }
       }),
     );
     done += results.length;

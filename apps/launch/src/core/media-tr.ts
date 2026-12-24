@@ -630,7 +630,8 @@ async function workOne(
           stopped = true;
           return;
         }
-        const i = todo.shift()!;
+        const i = todo.shift(); // 上面問保全時可能已經被別條線拿走
+        if (i === undefined) return;
         let got: { text: string; cues: [number, number, string][]; reused: boolean };
         try {
           const bytes = await audio.part(i);
