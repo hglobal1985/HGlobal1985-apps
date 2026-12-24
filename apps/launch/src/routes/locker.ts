@@ -27,6 +27,7 @@ import { trAudioStats } from "../core/tr-audio-stats.ts";
 import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
 import { providersNow, editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, kickTranscriptJob, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
 import { analyzeEdit, recordEdit, watchEdits } from "../core/tr-edits.ts";
+import { pauseState } from "../core/guard.ts";
 import type { TranscribeOverride, YtAudioStatus } from "../contract/transcribe.ts";
 import { requireCenterArt } from "../core/media.ts";
 import { forceMenu, linkBoundMenu, MENU_BOUND_DEF, MENU_DEF, MENU_IMAGES, MENU_VERSION, menuState, unlinkBoundMenu, type MenuState } from "../line-menu.ts";
@@ -871,7 +872,8 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const b = await readJson<{ on?: unknown; durationSec?: unknown; redo?: unknown }>(ctx.req);
       const r = await setTranscript(ctx.env, ctx.db, it, s.sub, b.on === true, typeof b.durationSec === "number" && Number.isFinite(b.durationSec) ? b.durationSec : 0, b.redo === true);
       if (!r.ok) fail(400, "transcribe_denied", r.message);
-      if (b.on === true) {
+      // 用量保全暫停中：只排隊、不開始（這裡讀資料庫記下來的狀態，不問保全）
+      if (b.on === true && !(await pauseState(ctx.db))) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
         await kickTranscriptJob(ctx.env, ctx.db).catch(() => false); // 離開頁面也會繼續轉（杜杜龍 2026-12-20）
@@ -949,7 +951,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       if (no) fail(400, "fetch_failed", no);
       const running = await fetchProgressOf(ctx.db, it.id);
       if (!running || running.error) {
-        await queueFetchProgress(ctx.db, it.id);
+        await queueFetchProgress(ctx.db, it.id, s.sub);
         if (ctx.env.JOBS) await ctx.env.JOBS.send({ type: "yt-audio", itemId: it.id, by: s.sub });
         else await runFetchJob(ctx.env, ctx.db, it.id, s.sub, 25_000); // 沒有佇列（測試、本機）：當場做完
       }
@@ -1007,13 +1009,14 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const s = requireMember(ctx);
       const it = (await itemRow(ctx, id!)) ?? fail(404, "not_found", "找不到這個檔案");
       if (!(await canTr(ctx, s.sub, it))) fail(403, "forbidden", "只有上傳者本人可以查看");
-      // 沒有人在轉（上一輪時間到了）就接手繼續，不必等每 10 分鐘的排程。
-      if (await claimTranscript(ctx.db, it.id).catch(() => false)) {
+      const transcript = await transcriptOf(ctx.db, it.id);
+      // 沒有人在轉（上一輪時間到了）就接手繼續，不必等每 10 分鐘的排程。用量保全暫停中（held）不接手，等恢復後排程接著做。
+      if (!transcript?.held && (await claimTranscript(ctx.db, it.id).catch(() => false))) {
         const work = processTranscripts(ctx.env, ctx.db, { itemId: it.id, budgetMs: 25_000 }).catch(() => undefined);
         if (ctx.defer) ctx.defer(work);
         await kickTranscriptJob(ctx.env, ctx.db).catch(() => false);
       }
-      return { transcript: await transcriptOf(ctx.db, it.id), transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub), fetchProgress: await fetchProgressOf(ctx.db, it.id) };
+      return { transcript, transcribeQuota: await transcribeQuota(ctx.env, ctx.db, s.sub), fetchProgress: await fetchProgressOf(ctx.db, it.id) };
     },
   ],
   [

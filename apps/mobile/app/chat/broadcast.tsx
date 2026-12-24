@@ -7,6 +7,7 @@ import { useChatPlus } from "@/features/chat/chat-plus-kit";
 import { confirmDanger } from "@/features/confirm";
 import { EditSheet } from "@/features/course-edit/edit-sheet";
 import { useApi } from "@/state/session";
+import { usePoll } from "@/lib/poll";
 import { useUnsavedPrompt } from "@/lib/settings-page";
 import { useTheme } from "@/theme/theme";
 import { radius, space, type } from "@/theme/tokens";
@@ -97,13 +98,9 @@ export default function ChatBroadcastPage() {
       return undefined;
     }, [load]),
   );
-  // 還有沒送完的群發：每 5 秒更新一次進度。
+  // 還有沒送完的群發：每 15 秒更新一次進度，沒在看就停。
   const running = !!info?.list.some((b) => b.status === "running");
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => void load(), 5000);
-    return () => clearInterval(t);
-  }, [running, load]);
+  usePoll(() => void load(), running);
   const picked = KINDS.some((k) => sel[k.key].length);
   // 篩選條件一改就重算人數（停手 0.3 秒後才問伺服器）。
   const ask = useRef(0);

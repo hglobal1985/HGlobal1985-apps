@@ -7,6 +7,7 @@
 import type { D1Database, Env } from "./d1.ts";
 import { shrinkImage } from "./image-store.ts";
 import { loadConfig } from "./ui-config.ts";
+import { pausedNow } from "./core/guard.ts";
 
 const KEY = "recompress_job";
 export type RecompressJob = { running: boolean; startedAt: string | null; stoppedAt: string | null };
@@ -66,7 +67,7 @@ export async function runRecompress(env: Env, db: D1Database, budgetSec = 240): 
   const target = { format: app.albumFormat, quality: app.albumQuality };
   const until = Date.now() + budgetSec * 1000;
   let done = 0;
-  while (Date.now() < until) {
+  while (Date.now() < until && !(await pausedNow())) {
     const { results } = await db.prepare("SELECT id FROM cover_media WHERE kind = 'image' AND recompress = '' ORDER BY created_at DESC LIMIT 12").all<{ id: string }>();
     if (!results.length) {
       await saveJob(db, { running: false, startedAt: job.startedAt, stoppedAt: new Date().toISOString() });
@@ -75,7 +76,7 @@ export async function runRecompress(env: Env, db: D1Database, budgetSec = 240): 
     const queue = results.map((r) => r.id);
     await Promise.all(
       Array.from({ length: 4 }, async () => {
-        while (queue.length && Date.now() < until) await one(env, db, queue.shift()!, target);
+        while (queue.length && Date.now() < until && !(await pausedNow())) await one(env, db, queue.shift()!, target);
       }),
     );
     done += results.length;

@@ -25,6 +25,7 @@ import { teamRelated } from "../central-team.ts";
 import { realImageType, transformableInput } from "../thumb-store.ts";
 import { centerKey, rankEligibilityChecked } from "../central.ts";
 import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
+import { pausedNow } from "./guard.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number; /** 新檔案預設誰看得到（JSON，見 readLockerDefault）。 */ def_line?: string | null; def_upload?: string | null };
 export type ItemRow = { id: string; owner_sub: string; folder_id: string; kind: LockerKind; name: string; r2_key: string | null; thumb_key: string | null; url: string | null; mime: string; bytes: number; bytes_before: number; width: number; height: number; duration_sec: number; compress: string; source: string; embed_url?: string | null; ext_thumb?: string | null; /** 視頻號連結下載成影片的狀態（core/locker-grab.ts）。 */ grab?: string; grab_note?: string; created_by: string | null; created_name: string; created_at: string; ocr_text?: string; event_date?: string | null; taken_at?: string | null; public?: number; level?: string; level_rule?: string | null; share_no?: string | null; share_code?: string | null; /** 檔案本體在底層檔案庫（內容指紋）；有值＝不可以直接刪雲端檔案。 */ blob_hash?: string | null; /** 分類（兩邊共用，core/item-type.ts）。 */ ftype?: string | null; link_chk?: number; ftype_lock?: number; /** 沒有底層檔案庫的檔案自己的背景封面狀態（1＝做好了）。 */ cover_srv?: number };
@@ -558,6 +559,7 @@ export async function backfillLockerThumbs(env: Env, limit = 25): Promise<number
   const { results } = await env.DB.prepare("SELECT id, r2_key, blob_hash FROM locker_items WHERE kind = 'image' AND thumb_key IS NULL AND r2_key IS NOT NULL ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string; r2_key: string; blob_hash: string | null }>();
   let done = 0;
   for (const r of results) {
+    if (await pausedNow()) break;
     let thumbKey = r.r2_key;
     try {
       const obj = await bucket.get(r.r2_key);

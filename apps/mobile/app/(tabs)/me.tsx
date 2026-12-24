@@ -8,6 +8,7 @@ import { useProfileGate } from "@/features/profile-gate";
 import { openAccountCenter } from "@/features/account-link";
 import type { AppConfig, Member } from "@/api/client";
 import { visibleGroups } from "@/features/settings/menu";
+import { GuardBanner } from "@/features/admin/guard-banner";
 import { SettingsMenu } from "@/features/settings/settings-menu";
 import { PreviewEntry } from "@/features/preview-entry";
 import { MODE_PROFILES, useModeProfile } from "@/lib/app-mode";
@@ -129,6 +130,7 @@ export default function MeScreen() {
 
 
       {/* 預覽版入口（杜杜龍 2026-12-13）：設定頁最上面第一個，只有超級管理員、網頁版看得到。 */}
+      {features.manageSection ? <GuardBanner /> : null}
       {features.manageSection ? <PreviewEntry member={member} /> : null}
       <SettingsMenu groups={groups} />
 

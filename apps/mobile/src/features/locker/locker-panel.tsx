@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { openTab } from "@/lib/open-tab";
+import { POLL_MIN, usePoll } from "@/lib/poll";
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { api, LOCKER_NAME, type LockerMine } from "@/api/client";
@@ -22,11 +23,11 @@ import { saveLockerSnap, warmLocker } from "./locker-snap";
  * 「我 › Line儲存櫃」（杜杜龍 2026-12-11）：
  * ①還沒綁定 LINE（不論獎銜夠不夠、也不論問不問得到資格；杜杜龍 2026-12-18：「還沒綁定的人一進來第一個看到的就是加好友的紅色按鈕」）：
  *   兩個步驟一次只顯示一步（加官方帳號好友 → 在 LINE 點官方帳號回覆的綁定連結；杜杜龍 2026-12-15：會員、非會員一律按連結綁定，不再傳會員編號）；
- *   綁好後這裡幾秒內自動換成②或③。獎銜還沒到門檻的人，綁定步驟「下面」才接著說明獎銜到了才開始存檔＋資格表。
+ *   綁好後從 LINE 切回來這裡自動換成②或③。獎銜還沒到門檻的人，綁定步驟「下面」才接著說明獎銜到了才開始存檔＋資格表。
  * ②自己的儲存櫃（白金以上自動有）；LINE 傳進來一律放自己的（共同協作者 2026-12-16 已永久移除）。
  * ③已綁定、但獎銜還沒到門檻：顯示「LINE 已綁定」＋資格表＋「解除 LINE 綁定」（他們沒有儲存櫃設定 ⚙ 可以解除）。
- * ④已綁定、還不知道資格（`eligibleUnsure`＝會員中心一時沒回應）：不可以顯示資格表；顯示讀取中、每 4 秒自動再問，問到就換成②或③。
- *   超過 12 秒還問不到才顯示「網站正在升級中」。
+ * ④已綁定、還不知道資格（`eligibleUnsure`＝會員中心一時沒回應）：不可以顯示資格表；顯示讀取中、每 15 秒自動再問，問到就換成②或③。
+ *   超過 20 秒還問不到才顯示「網站正在升級中」。
  * 目前看哪個儲存櫃、哪個資料夾記在網址（?lo=、?lf=），瀏覽器上一頁可以退回上一層。
  */
 export function LockerPanel() {
@@ -47,23 +48,20 @@ export function LockerPanel() {
   const eligible = !!data?.eligible;
   const configured = !!data?.configured;
   // 自動再看一次（畫面不用離開再回來）：
-  // ①還不知道資格（會員中心一時沒回應）：每 4 秒再問，問到就換成正確的畫面（杜杜龍 2026-12-18）。
-  // ②還沒綁定（不論獎銜）：每 4 秒看一次綁好了沒（在 LINE 點了綁定連結、登入完成後，這裡幾秒內自動換畫面）。
-  // ③已綁定、獎銜還沒到門檻：每 20 秒再問一次（剛補好獎銜、剛通過審核的人，不用離開這一頁就會換成儲存櫃）。
-  const pollMs = !data ? 0 : unsure || (!linked && configured) ? 4000 : !eligible ? 20_000 : 0;
-  useEffect(() => {
-    if (!pollMs) return;
-    const t = setInterval(reload, pollMs);
-    return () => clearInterval(t);
-  }, [pollMs]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 還不知道資格超過 12 秒：改顯示「網站正在升級中」（仍然每 4 秒自動再問）。
+  // 一律每 15 秒（杜杜龍 2026-12-24 全站自動更新至少隔 15 秒）；切到 LINE 時完全停止，從 LINE 切回來會馬上看一次。
+  // ①還不知道資格（會員中心一時沒回應）：問到就換成正確的畫面（杜杜龍 2026-12-18）。
+  // ②還沒綁定（不論獎銜）：在 LINE 點了綁定連結、登入完成後，回到這裡自動換畫面。
+  // ③已綁定、獎銜還沒到門檻：每 20 秒（剛補好獎銜、剛通過審核的人，不用離開這一頁就會換成儲存櫃）。
+  const fast = unsure || (!linked && configured);
+  usePoll(reload, !!data && (fast || !eligible), fast ? POLL_MIN : 20_000);
+  // 還不知道資格超過 20 秒（已經自動再問過一次）：改顯示「網站正在升級中」（仍然每 15 秒自動再問）。
   const [unsureLong, setUnsureLong] = useState(false);
   useEffect(() => {
     if (!unsure) {
       setUnsureLong(false);
       return;
     }
-    const t = setTimeout(() => setUnsureLong(true), 12_000);
+    const t = setTimeout(() => setUnsureLong(true), 20_000);
     return () => clearTimeout(t);
   }, [unsure]);
   // 打開和官方帳號的聊天室，訊息框先填好「綁定」：按送出，官方帳號就會回綁定連結（回覆訊息不花額度）。

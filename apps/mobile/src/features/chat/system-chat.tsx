@@ -6,6 +6,7 @@ import { noticeTarget } from "@/features/format";
 import { CentralReviewList, useCentralChatItems, useCentralReviews } from "@/features/notices/central-reviews";
 import { useMyTasks } from "@/features/notices/task-list";
 import { useTaskChatItems } from "./task-bubbles";
+import { usePoll } from "@/lib/poll";
 import { closeShown } from "@/lib/push-messages";
 import { bump } from "@/state/notice-bus";
 import { useApi, useSession } from "@/state/session";
@@ -54,21 +55,16 @@ export function SystemChat({ kind, top, banner, find = null }: { /** system＝�
   const log = useApi<ReviewLogItem[]>(sys ? "/my/review-log" : null);
   const tk = useTaskChatItems(sys ? tasks.data : null, log.data, () => (tasks.reload(), log.reload(), invalidate()), fs);
   // 即時同步（杜杜龍 2026-12-19：超級管理員按了通過，秘書畫面也要自動變成已通過，不用手動重新整理）：
-  // 開著「系統」這一頁時每 8 秒更新一次中央申請、已處理紀錄、待辦（切到別頁、手機關螢幕就停）；伺服器發現審核紀錄有變動就不用舊快取。
+  // 開著「系統」這一頁時每 15 秒更新一次中央申請、已處理紀錄、待辦（切到別頁、手機關螢幕就停）；伺服器發現審核紀錄有變動就不用舊快取。
   const live = useRef({ central, tasks, cr, log });
   live.current = { central, tasks, cr, log };
-  useEffect(() => {
-    if (!sys) return;
-    const t = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      const l = live.current;
-      l.central.reload();
-      l.cr.reloadHistory();
-      l.tasks.reload();
-      l.log.reload();
-    }, 8_000);
-    return () => clearInterval(t);
-  }, [sys]);
+  usePoll(() => {
+    const l = live.current;
+    l.central.reload();
+    l.cr.reloadHistory();
+    l.tasks.reload();
+    l.log.reload();
+  }, sys);
   type Entry = { key: string; at: string; n?: Notice; node?: ReactNode };
   const timeline: Entry[] = [...all.map((n) => ({ key: n.id, at: n.createdAt, n })), ...(sys ? [...cr.items, ...tk.items] : [])].sort((a, b) => a.at.localeCompare(b.at));
   const [history, setHistory] = useState(false);

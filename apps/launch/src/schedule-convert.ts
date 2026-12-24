@@ -11,6 +11,7 @@ import type { Env } from "./d1.ts";
 import { renameForType, shrinkImage } from "./image-store.ts";
 import { loadConfig } from "./ui-config.ts";
 import { dropImage } from "./core/image-store.ts";
+import { pausedNow } from "./core/guard.ts";
 
 type Fmt = "jpeg" | "webp" | "avif";
 export const scheduleOverride = (app: { albumScope: "off" | "all"; albumFormat: Fmt; albumQuality: number }): { format: Fmt; quality: number } | undefined =>
@@ -62,7 +63,7 @@ export async function convertSchedules(env: Env, budgetSec = 120): Promise<numbe
   };
   await Promise.all(
     Array.from({ length: 4 }, async () => {
-      while (queue.length && Date.now() < until) await one(queue.shift()!);
+      while (queue.length && Date.now() < until && !(await pausedNow())) await one(queue.shift()!);
     }),
   );
   if (newFail)

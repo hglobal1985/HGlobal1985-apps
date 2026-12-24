@@ -41,6 +41,8 @@ export type LockerTranscript = {
   text: string;
   /** AI 寫的摘要（200 字以內；還沒寫好是空字串）。 */
   summary: string;
+  /** 用量保全暫停中（杜杜龍 2026-12-24）：還沒轉完的先留著，畫面寫「已暫停，等待恢復」，不是失敗。 */
+  held?: boolean;
   /** 狀態說明（例：今天的逐字稿分鐘數用完了，明天自動接著做）。 */
   note: string;
   updatedAt: string | null;
@@ -255,6 +257,8 @@ export type MediaTrOverview = {
   /** 乾淨世界的影片支數：自動略過，不轉逐字稿、不轉音檔（杜杜龍 2026-12-23），不算在上面的數字裡。 */
   skippedGj?: number;
   counts: Record<string, number>;
+  /** 用量保全暫停中（杜杜龍 2026-12-24）：排隊、做到一半的一律顯示「已暫停，等待恢復」。 */
+  held?: boolean;
   /** 正在做與排隊中的（最多 30 筆，正在做的排前面）。 */
   active: MediaTrSource[];
   failed: MediaTrSource[];

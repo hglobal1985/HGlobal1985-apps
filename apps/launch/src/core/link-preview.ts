@@ -2,6 +2,7 @@ import type { Env } from "../d1.ts";
 import { canvaInfo, isPublicHost } from "../link-title.ts";
 import { parseHttpsUrl } from "../links.ts";
 import { gjPreview } from "./ganjing.ts";
+import { pausedNow } from "./guard.ts";
 
 /**
  * 儲存櫃連結的預覽圖與 Facebook／Instagram 影片站內播放（杜杜龍 2026-12-18）。
@@ -137,7 +138,10 @@ export async function fillLinkPreview(env: Env, id: string): Promise<void> {
 /** 排程補抓：還沒抓過預覽的連結（LINE 傳來的新連結、功能上線前的舊連結），一輪最多 8 個。 */
 export async function backfillLinkPreviews(env: Env, limit = 8): Promise<number> {
   const { results } = await env.DB.prepare("SELECT id FROM locker_items WHERE kind = 'link' AND preview_at IS NULL ORDER BY created_at DESC LIMIT ?").bind(limit).all<{ id: string }>();
-  for (const r of results) await fillLinkPreview(env, r.id).catch((e) => console.log("link_preview_failed", r.id, e instanceof Error ? e.message : String(e)));
+  for (const r of results) {
+    if (await pausedNow()) break;
+    await fillLinkPreview(env, r.id).catch((e) => console.log("link_preview_failed", r.id, e instanceof Error ? e.message : String(e)));
+  }
   return results.length;
 }
 
@@ -155,6 +159,7 @@ export async function backfillLinkShots(env: Env, limit = 3): Promise<number> {
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   try {
     for (const r of results) {
+      if (await pausedNow()) break;
       await env.DB.prepare("UPDATE locker_items SET shot_try = shot_try + 1 WHERE id = ?").bind(r.id).run();
       const u = r.url ? parseHttpsUrl(r.url) : null;
       if (!u || !isPublicHost(u) || lockerYoutubeId({ kind: "link", url: r.url! })) {

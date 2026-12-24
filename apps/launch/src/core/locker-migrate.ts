@@ -14,6 +14,7 @@ import type { D1Database, Env } from "../d1.ts";
 import { FM_OWNER } from "../contract/files.ts";
 import { streamToR2 } from "../material-files.ts";
 import { addBlob, blobKey, blobRow, hashOfObject, releaseBlob } from "./file-blobs.ts";
+import { pausedNow } from "./guard.ts";
 
 type Row = { id: string; r2_key: string; mime: string; bytes: number; created_by: string | null; blob_mig: number };
 export type MigrateResult = { moved: number; shared: number; failed: number; left: number };
@@ -74,7 +75,7 @@ export async function migrateLockerBlobs(env: Env, db: D1Database, o: { limit?: 
   const until = Date.now() + (o.budgetMs ?? 60_000);
   const { results } = await db.prepare(`SELECT id, r2_key, mime, bytes, created_by, blob_mig FROM locker_items WHERE ${PENDING} ORDER BY blob_mig DESC, bytes LIMIT ?`).bind(o.limit ?? 20).all<Row>();
   for (const it of results) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     try {
       const r = await migrateOne(env, db, it);
       if (r === "moved") out.moved++;

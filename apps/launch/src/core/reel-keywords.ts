@@ -9,6 +9,7 @@ import { cleanKw, type KwBook, type KwProgress, type KwWord, type RecVideoDetail
 import type { D1Database, Env } from "../d1.ts";
 import { askAi, jsonIn } from "./ai-ask.ts";
 import { fail } from "./base.ts";
+import { pausedNow } from "./guard.ts";
 
 /** 短影音會用到的影片（和 core/reels.ts 的 candidates 同範圍）。 */
 export const REEL_LESSONS = `FROM lessons l JOIN courses c ON c.id = l.course_id
@@ -192,7 +193,7 @@ export async function runKeywords(env: Env, db: D1Database, budgetMs: number): P
       const n = (await kwFromTitles(env, db)) || (await kwFromTranscript(env, db));
       if (!n) break;
       did += n;
-    } while (Date.now() < end);
+    } while (Date.now() < end && !(await pausedNow()));
     return { did, stop: null };
   } catch (e) {
     return { did, stop: e instanceof Error ? e.message : "AI 暫時沒有回應" };

@@ -3,6 +3,7 @@
  * 做法：一格一格跳過最外層的區塊找到 moov，再在 moov 裡找 mvhd（裡面記著「時間刻度」和「總長度」）。
  */
 import type { Env } from "../d1.ts";
+import { pausedNow } from "./guard.ts";
 
 type Read = (offset: number, length: number) => Promise<Uint8Array>;
 const u32 = (b: Uint8Array, i: number) => ((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0;
@@ -151,6 +152,7 @@ export async function backfillLockerDurations(env: Env, limit = 20): Promise<num
     .all<{ id: string; r2_key: string; bytes: number }>();
   let done = 0;
   for (const r of results) {
+    if (await pausedNow()) break;
     let info = EMPTY;
     try {
       const read: Read = async (offset, length) => {

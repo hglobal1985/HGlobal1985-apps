@@ -1,5 +1,6 @@
 import type { D1Database, Env } from "./d1.ts";
 import { dropImage } from "./core/image-store.ts";
+import { pausedNow } from "./core/guard.ts";
 
 /**
  * 區塊照片（杜杜龍 2026-11-24）：開放區塊照片的課程（courses.block_photos = 1），區塊裡「以教材檔案上傳的圖片」自動搬進相簿——
@@ -25,6 +26,7 @@ export async function migrateFilePhotos(env: Env): Promise<number> {
     .all<{ lesson_id: string; course_id: string; att_id: string; r2_key: string | null; content_type: string; size: number; block_id: string | null }>();
   let done = 0;
   for (const r of results) {
+    if (await pausedNow()) break;
     if (!r.r2_key || !r.block_id) continue; // 不在任何區塊裡的圖片教材不動
     // 先「認領」：刪掉附件列，只有一個執行者會刪成功（排程和打開頁面可能同時在跑，避免同一張搬兩次）。
     const claim = await db.prepare("DELETE FROM lesson_attachments WHERE id = ?").bind(r.att_id).run();

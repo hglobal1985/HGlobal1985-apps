@@ -3,6 +3,7 @@ import { AiStopped, loadSelection } from "../ai-models.ts";
 import { ocrBytes } from "../photo-ocr.ts";
 import { loadSearchSettings } from "../search-settings.ts";
 import { FM_TEXT_MAX, type DocText } from "../contract/files.ts";
+import { pausedNow } from "./guard.ts";
 
 /**
  * 文件內容讀字（杜杜龍 2026-12-19「所有的檔案內的文字，都辨識並納入文字辨識資料庫，作為日後搜尋用途的資料來源，尤其是簡報類、文件類的每一頁」
@@ -70,7 +71,7 @@ export async function readDocPages(env: Env, o: { limit?: number; budgetMs?: num
   let done = 0;
   let failed = 0;
   for (const r of results) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     // 先記一次失敗（中途當掉也算一次），做完再改成 1
     await db.prepare("UPDATE locker_items SET dtext = dtext - 1 WHERE id = ?").bind(r.id).run();
     const obj = r.key ? await env.MEDIA.get(r.key) : null;
@@ -140,7 +141,7 @@ export async function readDocImages(env: Env, o: { limit?: number; budgetMs?: nu
   let done = 0;
   let failed = 0;
   for (const r of results) {
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     const obj = r.r2_key ? await env.MEDIA.get(r.r2_key) : null;
     if (!obj) {
       await db.prepare("UPDATE ocr_cache SET status = 'failed' WHERE hash = ?").bind(r.hash).run();

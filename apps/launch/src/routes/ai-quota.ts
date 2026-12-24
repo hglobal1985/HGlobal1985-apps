@@ -2,11 +2,15 @@
 import type { Handler } from "../api-core.ts";
 import { AI_CAP_DEFAULT, capExtraUsd } from "../contract/ai-quota.ts";
 import { approveGrant, changeCap, GRANT_FILES_MAX, quotaView, quoteGrant, stopGrant } from "../core/ai-quota.ts";
+import type { GuardStatus } from "../contract/guard.ts";
 import { audit, fail, readJson, requireSuperAdmin } from "../core/base.ts";
+import { guardPaused } from "../core/guard.ts";
 import { wakeQuotaWaiting } from "../core/locker-transcribe.ts";
 import { resumeMediaTr } from "../core/media-tr.ts";
 
 export const aiQuotaRoutes: [string, RegExp, Handler][] = [
+  // 用量保全（杜杜龍 2026-12-24）：後台「已自動暫停」橫幅。整個 API 只有這一個網址會去問保全，而且只有杜杜龍的後台會用到。
+  ["GET", /^\/admin\/guard$/, async (ctx): Promise<GuardStatus> => (requireSuperAdmin(ctx), { paused: await guardPaused(ctx.env) })],
   // 小區塊：今天用了多少、上限、排隊幾支、這個月多花多少（畫面最少隔 15 秒問一次，在背景時不問）
   ["GET", /^\/admin\/ai-quota$/, async (ctx) => (requireSuperAdmin(ctx), quotaView(ctx.db))],
   // 改每日上限：畫面先列出「原本 → 改成」，按「確認修改」才送來

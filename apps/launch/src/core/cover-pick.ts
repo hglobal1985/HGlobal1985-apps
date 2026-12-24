@@ -6,6 +6,8 @@ import { aiRoom, runAi, VISION_IMAGE_TOKENS } from "./ai-gate.ts";
 import { aiResponseText } from "../ai-image.ts";
 import { gjSql } from "../contract/ganjing.ts";
 import { dropImage } from "./image-store.ts";
+import { pausedNow } from "./guard.ts";
+import { GUARD_WAIT_TEXT } from "../contract/guard.ts";
 
 /**
  * AI 挑封面（杜杜龍 2026-12-21「舊影片也重挑，字卡加分，要 5 選 1，可接受分天跑，要有一個後台專屬頁面可以讓我改設定參數」）。
@@ -454,6 +456,10 @@ export async function runCoverAi(env: Env, o: { limit?: number; budgetMs?: numbe
     for (const job of jobs) {
       if (Date.now() > until) {
         res.stopped = "這一輪時間到了，下一輪繼續";
+        break;
+      }
+      if (await pausedNow()) {
+        res.stopped = GUARD_WAIT_TEXT; // 用量保全暫停：做完手上這支就停，恢復後排程接著做
         break;
       }
       if (job !== jobs[0] && !(await loadCoverAi(db)).enabled) {

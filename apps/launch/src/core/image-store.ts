@@ -9,6 +9,7 @@
 import { COVER_PREFIXES, IMAGE_REFS, imageRefCount } from "../cover-library.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { hashOfObject } from "./file-blobs.ts";
+import { pausedNow } from "./guard.ts";
 
 export const IMAGE_TRASH_DAYS = 30;
 const isCoverPath = (key: string) => COVER_PREFIXES.some((p) => key.startsWith(p));
@@ -123,7 +124,7 @@ export async function dedupeImages(env: Env, db: D1Database, opt: { budgetMs?: n
   }
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    if (Date.now() > until) break;
+    if (Date.now() > until || (await pausedNow())) break;
     const byHash = new Map<string, Obj[]>();
     for (const o of list) {
       const h = await hashOf(env, db, o);

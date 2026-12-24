@@ -2,6 +2,7 @@ import type { D1Database, Env } from "./d1.ts";
 import { classifyLink } from "./links.ts";
 import { taipeiDay } from "./youtube.ts";
 import { nextPos, placeInBlock, placeOnTop, runYoutubeSync, sortMaterialsByDate } from "./imports.ts";
+import { pausedNow } from "./core/guard.ts";
 
 /**
  * 同步 Google 雲端資料夾（杜杜龍 2026-11-26）：讀「知道連結的人可檢視」的資料夾，每個檔案一列教材（只存 Drive 連結，不複製檔案）。
@@ -187,14 +188,21 @@ export async function processWeeklySyncs(env: Env): Promise<number> {
     const only = env.YOUTUBE_API_KEY ? "" : " AND playlist_id LIKE '1%'";
     // 每張清單自己的開關與週期（杜杜龍 2026-12-11）：auto_sync＝0 的只手動；其餘距離上次同步超過 sync_days 天才自動同步。
     // 指定星期幾（杜杜龍 2026-12-15，只在「每週」）：台灣時間今天是那一天、而且今天還沒同步過，就同步。
+    // 指定的那一天剛好整天都在暫停（用量保全，杜杜龍 2026-12-24）：超過 8 天沒同步就補做，不用再等一個星期。
     const { results } = await env.DB.prepare(
-      "SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND auto_sync = 1 AND ((sync_weekday >= 0 AND sync_days = 7 AND CAST(strftime('%w', 'now', '+8 hours') AS INTEGER) = sync_weekday AND date(last_synced_at, '+8 hours') < date('now', '+8 hours')) OR ((sync_weekday < 0 OR sync_days <> 7) AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || sync_days || ' days'))) ORDER BY last_synced_at LIMIT 2",
+      "SELECT id FROM youtube_syncs WHERE last_synced_at IS NOT NULL AND auto_sync = 1 AND ((sync_weekday >= 0 AND sync_days = 7 AND CAST(strftime('%w', 'now', '+8 hours') AS INTEGER) = sync_weekday AND date(last_synced_at, '+8 hours') < date('now', '+8 hours')) OR (sync_weekday >= 0 AND sync_days = 7 AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days')) OR ((sync_weekday < 0 OR sync_days <> 7) AND last_synced_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || sync_days || ' days'))) ORDER BY last_synced_at LIMIT 2",
     ).all<{ id: string }>();
-    for (const r of results) (await runYoutubeSync(env, r.id), n++);
+    for (const r of results) {
+      if (await pausedNow()) return n;
+      (await runYoutubeSync(env, r.id), n++);
+    }
   }
   if (env.GOOGLE_DRIVE_API_KEY) {
     const { results } = await env.DB.prepare("SELECT id FROM drive_syncs WHERE last_synced_at IS NOT NULL AND last_synced_at < ? ORDER BY last_synced_at LIMIT 2").bind(cutoff).all<{ id: string }>();
-    for (const r of results) (await runDriveSync(env, r.id), n++);
+    for (const r of results) {
+      if (await pausedNow()) return n;
+      (await runDriveSync(env, r.id), n++);
+    }
   }
   // 網頁檔案（杜杜龍 2026-12-08，page-sync.ts）：不需要金鑰；還沒同步過的也在這裡跑第一次。
   const { processWeeklyPageSyncs } = await import("./page-sync.ts");

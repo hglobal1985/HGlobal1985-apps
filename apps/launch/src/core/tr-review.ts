@@ -10,6 +10,7 @@ import type { MediaTrReview, MediaTrSettings } from "../contract/transcribe.ts";
 import type { D1Database, Env } from "../d1.ts";
 import { fail } from "./base.ts";
 import { listGlossary } from "./glossary.ts";
+import { pausedNow } from "./guard.ts";
 
 type Cue = [number, number, string];
 /** 一次交給 Claude 幾段（一段一分鐘）。 */
@@ -294,7 +295,7 @@ export async function runReview(env: Env, db: D1Database, load: () => Promise<Me
   const end = Date.now() + budgetMs;
   const worker = async () => {
     while (Date.now() < end - 60_000) {
-      if (!(await allowed(db, await load()))) return;
+      if ((await pausedNow()) || !(await allowed(db, await load()))) return; // 用量保全暫停：沒校的留著，恢復後排程再叫
       const row = await db
         .prepare(`UPDATE media_tr SET review_at = ?2 WHERE src = (SELECT t.src FROM media_tr t WHERE ${TODO} AND t.review_at < ?3 ORDER BY t.prio DESC, t.done_at DESC LIMIT 1) RETURNING src`)
         .bind(MAX_TRIES, iso(), iso(Date.now() - CLAIM_MS))
