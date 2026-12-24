@@ -156,11 +156,6 @@ export const KINDS: Kind[] = [
       return u.used >= u.monthly * 0.9 ? [{ k: u.month, label: `用了 ${u.used}／${u.monthly} 張，用完後新照片先顯示原圖，下個月 1 號恢復` }] : [];
     },
   },
-  {
-    kind: "cloud-cost", group: "quota", label: "雲端用量開始收費", desc: "Cloudflare 任何一項超過免費額度，或合計每多花 5 美元", link: "/admin/cloud-usage", everyH: 3,
-    title: () => "Cloudflare 用量開始產生費用",
-    run: async ({ env, now }) => (await import("./cloud-usage.ts")).cloudCostHits(env, now),
-  },
   // ---------- 異常 ----------
   {
     kind: "cloud-host", group: "error", label: "雲端伺服器主機沒有關機", desc: "轉檔用的主機連續開著 6 小時（正常用完幾分鐘就自己關）", link: "/admin/cloud-usage",
@@ -271,6 +266,8 @@ const ALREADY: WatchPage["already"] = [
   { label: "逐字稿改錯字", desc: "會員建議修改逐字稿時通知", link: "/admin/media-tr" },
   { label: "Claude 額度用完、恢復", desc: "自動切換模型時通知", link: "/admin/ai-models" },
   { label: "每週備份失敗", desc: "備份當下失敗就通知", link: "/admin/backups" },
+  // 杜杜龍 2026-12-24 啟用用量保全後，這裡原本的「雲端用量開始收費」（cloud-cost）就關掉：同一件事只通知一次。不要加回來。
+  { label: "Cloudflare 用量與費用", desc: "會員中心的用量保全每 5 分鐘檢查，異常就寄信，必要時自動暫停背景工作", link: "/admin/cloud-usage" },
 ];
 
 /** 發生在當下、沒有別的地方可查的異常記一筆（24 小時內累計次數）。失敗不影響原本的工作。 */

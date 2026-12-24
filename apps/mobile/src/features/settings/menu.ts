@@ -2,6 +2,7 @@ import type { Member } from "@/api/client";
 import type { IconName } from "@/ui";
 // 純函式（不依賴 react-native），這份總表要能在測試裡直接跑。
 import { shareIconNameByUa as shareIconName } from "../../../../../packages/ui/src/ui/share-icon-name.ts";
+import { GUARD_PAGE } from "../../../../launch/src/contract/guard.ts";
 import { canUsePage } from "../perm/access.ts";
 
 /**
@@ -23,6 +24,8 @@ export type SettingsItem = {
   words?: string;
   /** 合併成同一個入口的「家族」（FAMILIES 的鍵；杜杜龍 2026-12-16 後台整併）：同組分頁只佔一格，點進去上方再有家族分頁。 */
   fam?: string;
+  /** 頁面在別的網站（例如會員中心）：點了直接開這個網址。這種項目自成一組、沒有自己的頁面檔，也不登記權限總表（那邊的網站自己管權限）。 */
+  url?: string;
   show: (x: SettingsCtx) => boolean;
 };
 export type SettingsGroup = { key: string; /** 屬於哪一個大類（SETTINGS_SECTIONS 的鍵）。 */ section: string; title: string; icon: IconName; items: SettingsItem[] };
@@ -260,6 +263,16 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       item("admin/storage", "儲存空間管理", "儲存空間", "cloud-outline", "各中心已使用的檔案容量，以及圖片、文件、音檔的佔用比例", sup, "容量 檔案 上傳 壓縮", "space"),
       item("admin/unused-images", "沒人在用的圖與檔案", "沒在用的", "images-outline", "雲端儲存裡已經沒有任何地方在用的封面、EDM、相簿照片、課表，以及沒有課程、檔案總管、雲頻道在用的檔案與以前多存的一份，確定不要可以永久刪除", sup, "沒在用 未使用 清理 刪除 封面 EDM 相簿 照片 課表 空間 檔案 孤兒 重複 多存", "space"),
       item("admin/schedule-progress", "課表上傳進度", "課表進度", "calendar-outline", "各中心每個月有沒有上傳課表、誰還沒上傳，以及歷年紀錄", hq, "課表 上傳 進度 紀錄 中心 月份"),
+    ],
+  },
+  {
+    // 用量保全在會員中心（杜杜龍 2026-12-24 在設定頁搜尋「保全」找不到，要求加入口）
+    key: "guard",
+    section: "system",
+    title: "用量保全",
+    icon: "shield-checkmark-outline",
+    items: [
+      { route: "link/guard", path: GUARD_PAGE, url: GUARD_PAGE, title: "用量保全", short: "用量保全", icon: "shield-checkmark-outline", subtitle: "用量異常會寄信給你並自動暫停；點了開會員中心的用量頁", show: sup, words: "保全 用量 花費 費用 暫停 恢復 Cloudflare 會員中心 錢" },
     ],
   },
   {
