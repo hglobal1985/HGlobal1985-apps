@@ -82,7 +82,7 @@ test("短影音預覽圖：擷取失敗就轉到教材原本的封面，一小�
   assert.equal(res.status, 302);
   assert.match(res.headers.get("location")!, /i\.ytimg\.com/);
   const secret = await handleApi(new Request("https://learn.test/api/v2/reels/frame?id=fl2&at=10"), env);
-  assert.match(secret.headers.get("location")!, /icon-512/);
+  assert.match(secret.headers.get("location")!, /share-card/);
 });
 
 test("YouTube 卡住時再開一個瀏覽器一起抓：先成功的算數、其他中止；全部失敗才算失敗（杜杜龍 2026-12-22）", async () => {

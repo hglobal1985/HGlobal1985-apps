@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Env } from "../src/d1.ts";
-import { centerShareName, withShareMeta } from "../src/og.ts";
+import { centerShareName, SITE_CARD, withShareMeta } from "../src/og.ts";
 import { createWorker } from "../src/worker.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 const html = '<!doctype html><html><head><title>寰宇行動大學</title></head><body><noscript> You need to enable JavaScript to run this app. </noscript><div id="root"></div></body></html>';
 const files = { "/index.html": { type: "text/html; charset=utf-8", data: btoa(unescape(encodeURIComponent(html))) } };
+
+test("網站預覽圖：滿版橫圖（不是圓角透明的 App 圖示），圖檔存在，網頁預設標籤也用同一張", () => {
+  const file = new URL(`../../mobile/public${SITE_CARD.split("?")[0]}`, import.meta.url);
+  assert.ok(existsSync(file));
+  const b = readFileSync(file);
+  assert.deepEqual([b[0], b[1]], [0xff, 0xd8], "JPEG 沒有透明，LINE 四角才不會露白");
+  assert.ok(b.length < 300_000);
+  assert.ok(readFileSync(new URL("../scripts/embed-static.mjs", import.meta.url), "utf8").includes(`content="https://learn.hglobal1985.com${SITE_CARD}"`));
+});
 
 test("分享預覽：短網址標題＝名稱 | 寰宇行動大學，說明＝隨機學習金句；其他網址不變", async () => {
   const db = createTestDb();
@@ -21,7 +31,7 @@ test("分享預覽：短網址標題＝名稱 | 寰宇行動大學，說明＝�
   assert.match(page, /<title>美國洛杉磯中心 \| 寰宇行動大學 🎓<\/title>/);
   assert.match(page, /property="og:title" content="美國洛杉磯中心 \| 寰宇行動大學 🎓"/);
   assert.match(page, /property="og:description" content="心若向陽，無畏悲傷 &amp; &quot;成長&quot;"/);
-  assert.match(page, /property="og:image" content="https:\/\/learn\.test\/icon-512\.png\?v=2"/);
+  assert.match(page, /property="og:image" content="https:\/\/learn\.test\/share-card\.jpg\?v=1"/);
   assert.match(page, /property="og:url" content="https:\/\/learn\.test\/us"/);
   // 不存在的縮寫、一般頁面：預設預覽卡「寰宇行動大學 🎓」＋隨機金句（杜杜龍 2026-12-08 全站統一）
   for (const pth of ["/nope", "/courses", "/"]) {
@@ -179,7 +189,7 @@ test("中心分享預覽圖＝中心封面照片（封面輪播第一張）；�
   await db.prepare("INSERT INTO short_links (slug, kind, value) VALUES ('061', 'center', '自強中心 061')").run();
   const w = createWorker(files);
   const img = async (path: string) => /property="og:image" content="([^"]*)"/.exec(await (await w.fetch(new Request(`https://learn.test${path}`), env)).text())?.[1];
-  assert.equal(await img("/061"), "https://learn.test/icon-512.png?v=2", "還沒有封面照片");
+  assert.equal(await img("/061"), "https://learn.test/share-card.jpg?v=1", "還沒有封面照片");
   await db.prepare("INSERT INTO cover_media (id, owner_kind, owner_key, center_key, scope, kind, r2_key, position) VALUES ('m2', 'center', '自強中心 061', '自強中心 061', 'cover', 'image', 'album/b/22222222.jpg', 2), ('m1', 'center', '自強中心 061', '自強中心 061', 'cover', 'image', 'album/a/11111111.jpg', 1)").run();
   const want = "https://learn.test/api/v2/media/pub?k=album%2Fa%2F11111111.jpg&amp;v=11111111&amp;og=1";
   assert.equal(await img("/061"), want, "短網址");

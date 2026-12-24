@@ -95,11 +95,13 @@ async function centerOgArt(db: D1Database, label: string): Promise<{ k: string |
   return { k: art?.k ?? null, v: art?.v ?? null };
 }
 /**
- * 網站圖示（沒有封面、封面失聯時的預覽卡片圖）：新版 App 圖示「書本幼苗」（杜杜龍 2026-12-09 永久：舊版綠色學士帽全站永久刪除）。
- * 網址帶 ?v=2：LINE、瀏覽器會把同一個網址的舊圖記很久，換新圖示一定要換網址；以後再換圖示就把數字加 1（manifest、embed-static、sw.js 一起改）。
+ * 網站的預覽卡片圖（首頁、沒有封面、封面失聯時）：深綠底色鋪滿整張的橫圖，中間是「書本幼苗」（杜杜龍 2026-12-24：
+ * 「預覽資訊卡的圖示很醜，滿版的底色才是對的」；原本用圓角的 App 圖示 icon-512.png，LINE 會在四角露出白底、兩側糊成一片）。
+ * 圖案都在中間的正方形裡，有些 App 裁成方形也完整。預覽卡一律用這張，不可以用圓角透明的 App 圖示。
+ * LINE 會把同一個網址的舊圖記很久：以後換圖就把 v 加 1（embed-static.mjs 的 og:image 一起改）。
  */
-export const SITE_ICON = "/icon-512.png?v=2";
-const pubImage = (origin: string, k: string | null | undefined, v: string | number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${encodeURIComponent(String(v ?? 0))}&og=1` : `${origin}${SITE_ICON}`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
+export const SITE_CARD = "/share-card.jpg?v=1";
+const pubImage = (origin: string, k: string | null | undefined, v: string | number | null | undefined) => (k ? `${origin}/api/v2/media/pub?k=${encodeURIComponent(k)}&v=${encodeURIComponent(String(v ?? 0))}&og=1` : `${origin}${SITE_CARD}`) /* og=1：一律給 JPEG（LINE 看不懂 AVIF，杜杜龍 2026-12-08） */;
 
 /** 縮寫 → {現在的縮寫, 種類, 值}；改名前的舊縮寫（別名）也認得，但回傳現在的縮寫，預覽網址永遠是最新的（杜杜龍 2026-11-26）。 */
 async function slugRow(db: D1Database, slug: string, kind?: string): Promise<{ slug: string; kind: string; value: string } | null> {
@@ -125,7 +127,7 @@ export async function lessonImageUrl(db: D1Database, origin: string, id: string)
     .bind(id)
     .first<Parameters<typeof lessonImage>[1]>()
     .catch(() => null);
-  return (l && lessonImage(origin, l)) || `${origin}${SITE_ICON}`;
+  return (l && lessonImage(origin, l)) || `${origin}${SITE_CARD}`;
 }
 
 /**
@@ -245,7 +247,7 @@ async function recipeMeta(db: D1Database, id: string, url: string, origin: strin
   if (!r) return null;
   const S = await shareCfg(db);
   // 縮圖＝食譜封面照片（第一張），一律轉成 JPEG 讓 LINE 讀得到（v＝照片檔名，換封面時網址跟著變，LINE 才會重抓）。
-  return { title: titleOf(S, r.t), description: await describe(db, S), url, image: r.k ? `${origin}/api/v2/recipes/${id}/cover?v=${encodeURIComponent(r.k.split("/").pop()!.slice(0, 12))}` : `${origin}${SITE_ICON}` };
+  return { title: titleOf(S, r.t), description: await describe(db, S), url, image: r.k ? `${origin}/api/v2/recipes/${id}/cover?v=${encodeURIComponent(r.k.split("/").pop()!.slice(0, 12))}` : `${origin}${SITE_CARD}` };
 }
 
 /**

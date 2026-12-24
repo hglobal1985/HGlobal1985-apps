@@ -114,7 +114,7 @@ if (files["/index.html"]) {
     '<meta property="og:type" content="website"/>',
     '<meta property="og:title" content="寰宇行動大學"/>',
     '<meta property="og:description" content="寰宇行動大學"/>',
-    '<meta property="og:image" content="https://learn.hglobal1985.com/icon-512.png?v=2"/>',
+    '<meta property="og:image" content="https://learn.hglobal1985.com/share-card.jpg?v=1"/>',
   ].join("");
   const html = Buffer.from(files["/index.html"].data, "base64").toString("utf8");
   let out = html;

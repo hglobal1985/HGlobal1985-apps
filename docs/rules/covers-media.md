@@ -178,7 +178,8 @@
 - **舊版綠色學士帽 App 圖示永久刪除；沒封面、封面失聯一律用新版 App 圖示（杜杜龍 2026-12-09 永久，取代前面所有「綠色學士帽預設圖」的寫法）**：
   - 預設封面 `ThumbFallback`（`packages/ui/src/ui/thumb-fallback.tsx`）＝深綠底（`#01481A`，圖示四邊的顏色）＋新版「書本幼苗」圖示置中（圖檔 `apps/mobile/assets/cover-fallback.jpg`，由 `assets/icon.png` 縮成 320px）。
   - **封面失聯保護 `SafeImage`**（`packages/ui/src/ui/safe-image.tsx`，用法同 Image：`import { SafeImage as Image } from "@/ui/safe-image"`）：網址圖片載入失敗時原地換成 `ThumbFallback`。已套用在所有封面、縮圖、EDM、課表、相簿、看圖、食譜、清單封面、中心封面輪播；**新增任何顯示封面／照片的畫面一律用它**。大頭照（失敗會退回文字頭像）、獎章、編輯器預覽不用。
-  - 分享預覽卡片（LINE）沒封面時用 `SITE_ICON`（`apps/launch/src/og.ts`，`/icon-512.png?v=2`）；封面轉不了格式時也轉到它。**換 App 圖示一定要把網址的版號加 1**（og.ts 的 `SITE_ICON`、`embed-static.mjs` 的 og:image／apple-touch-icon／favicon、`manifest.webmanifest`、`sw.js`、播放器的 `engine.web.ts`／`player-layer.web.tsx`），否則 LINE、瀏覽器、手機桌面會一直顯示舊圖。
+  - 分享預覽卡片（LINE）：首頁、沒封面、封面轉不了格式時一律用**滿版橫圖** `SITE_CARD`（`apps/launch/src/og.ts`，`/share-card.jpg?v=1`，圖檔 `apps/mobile/public/share-card.jpg`，1200×630）。杜杜龍 2026-12-24：「圖示很醜，滿版的底色才是對的」——圓角透明的 App 圖示在 LINE 會四角露白、兩側糊掉，**預覽卡不可以再用 `icon-512.png`**。圖案放在中間正方形內，被裁成方形也完整。換這張圖要把 `v` 加 1（og.ts 與 `embed-static.mjs` 的 og:image），LINE 才會換新。
+  - **換 App 圖示一定要把網址的版號加 1**（`embed-static.mjs` 的 apple-touch-icon／favicon、`manifest.webmanifest`、`sw.js`、播放器的 `engine.web.ts`／`player-layer.web.tsx`），否則 LINE、瀏覽器、手機桌面會一直顯示舊圖。
   - 「主題」章節的小學士帽徽章（`speaker-mark.tsx`、縮圖右上角標記）是另一個意思的小圖示，不是 App 圖示，維持不變。
 - **放大鏡最大倍數減半（杜杜龍 2026-12-10）**：`TimeRangePicker` 放大鏡拉到最右＝每秒 30 像素（手機一整條約 10 秒；原本 60 像素約 5 秒），短影片的下限也從總覽的 4 倍改成 2 倍。
 - **人物照裁切面板精簡（杜杜龍 2026-12-10）**：`PersonPhotoCropSheet`（人物照、音檔封面共用）移除最上面的說明小字，也不顯示「縮小框／放大框」按鈕（`EdmCropper` 新增 `noZoom`，只有這個面板帶）；調整方式只剩拖曳框內移動、拖四個角改大小。其他裁切（EDM、課程封面、頭像）維持原樣。
