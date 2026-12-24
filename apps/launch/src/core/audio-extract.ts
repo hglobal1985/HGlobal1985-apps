@@ -172,7 +172,7 @@ export async function readAudioTrack(read: ByteReader, size: number): Promise<Au
     const chunks = u32(b, (stco ?? co64)![0] + 4);
     const chunkAt = (i: number) => (stco ? u32(b, stco[0] + 8 + 4 * i) : u64(b, co64![0] + 8 + 8 * i));
     const runs = u32(b, stsc[0] + 4);
-    const frames: { offset: number; size: number }[] = [];
+    let frames: { offset: number; size: number }[] = [];
     for (let r = 0, s = 0; r < runs && s < count; r++) {
       const first = u32(b, stsc[0] + 8 + 12 * r) - 1;
       const per = u32(b, stsc[0] + 12 + 12 * r);
@@ -190,7 +190,8 @@ export async function readAudioTrack(read: ByteReader, size: number): Promise<Au
     if (!frames.length) {
       const tkhd = child(b, trak[0], trak[1], "tkhd");
       const trackId = tkhd ? u32(b, tkhd[0] + (b[tkhd[0]] === 1 ? 20 : 12)) : 0;
-      frames.push(...(await readFragments(read, size, b, trackId)));
+      // 直接換成讀到的清單，不可以用 push(...清單)：幾小時的聲音有幾十萬格，一次塞進去會超過程式上限（杜杜龍 2026-12-24，5.5 小時的影片轉不出來）
+      frames = await readFragments(read, size, b, trackId);
     }
     if (!frames.length) throw new AudioExtractError("這支影片沒有聲音");
     return { rate: RATES[freq]!, channels, profile: type - 1, frames };
