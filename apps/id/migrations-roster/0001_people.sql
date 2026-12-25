@@ -52,6 +52,8 @@ CREATE INDEX persons_unpassed ON persons (id) WHERE passed_by = 'legacy';
 CREATE INDEX persons_system ON persons (system) WHERE system IS NOT NULL;
 CREATE INDEX persons_system_text ON persons (system_text) WHERE system_text IS NOT NULL;
 CREATE INDEX persons_unit_text ON persons (unit_text) WHERE unit_text IS NOT NULL;
+-- 詞庫改名時要找出誰填過這個職稱
+CREATE INDEX persons_titled ON persons (id) WHERE titles_json <> '[]';
 
 -- 公開代碼（個人頁網址，例 TW1234567）：現在的和以前的都在，舊名片網址永遠打得開。
 CREATE TABLE person_codes (
