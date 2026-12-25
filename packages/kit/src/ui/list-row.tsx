@@ -53,7 +53,8 @@ export function ListRow({ title, subtitle, note, icon, iconColor, leading, right
           </Text>
         ) : null}
       </View>
-      {right ?? (href || onPress ? <Icon name="chevron-forward" size={20} color={c.textMuted} /> : null)}
+      {/* 多包一層：小標籤（Pill）自己會靠上，包起來才會跟著整列置中。 */}
+      {right ? <View style={{ flexShrink: 0 }}>{right}</View> : href || onPress ? <Icon name="chevron-forward" size={20} color={c.textMuted} /> : null}
     </>
   );
   return href || onPress ? (

@@ -32,3 +32,12 @@ declare module "cloudflare:workers" {
     getTags(ws: WebSocket): string[];
   }
 }
+/** 即時連線的一對（一頭給瀏覽器、一頭留在 Durable Object）。 */
+declare class WebSocketPair {
+  0: WebSocket;
+  1: WebSocket;
+}
+/** 收到 ask 就自動回 answer，不用叫醒 Durable Object。 */
+declare class WebSocketRequestResponsePair {
+  constructor(ask: string, answer: string);
+}

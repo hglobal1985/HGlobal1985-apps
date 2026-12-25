@@ -53,12 +53,12 @@ function useMove(state: Content["state"]): { from: string | null; dir: 1 | -1 | 
 
 function StackView({ state, descriptors }: Content) {
   const move = useMove(state);
-  // 新的一頁滑進來時，舊的那一頁多留一下，才不會中間露出底色。
-  const [under, setUnder] = useState<string | null>(null);
-  if (move.dir === 1 && move.from && under !== move.from && state.routes.some((r) => r.key === move.from)) setUnder(move.from);
+  // 新的一頁滑進來時，舊的那一頁多留一下，才不會中間露出底色。只在換頁的那一刻決定，時間到就收掉。
+  const [under, setUnder] = useState({ move, key: null as string | null });
+  if (under.move !== move) setUnder({ move, key: move.dir === 1 ? move.from : null });
   useEffect(() => {
-    if (!under) return;
-    const t = setTimeout(() => setUnder(null), 260);
+    if (!under.key) return;
+    const t = setTimeout(() => setUnder((u) => ({ ...u, key: null })), 260);
     return () => clearTimeout(t);
   }, [under]);
   const { page } = currentSkin();
@@ -69,7 +69,7 @@ function StackView({ state, descriptors }: Content) {
         if (!on && state.index - i > KEEP) return null;
         const back: Keyframes = { from: { x: -24, opacity: 0.6 } };
         return (
-          <Layer key={r.key} on={on} show={on || r.key === under} enter={!move.dir || move.gesture ? null : move.dir === 1 ? page.push : back}>
+          <Layer key={r.key} on={on} show={on || r.key === under.key} enter={!move.dir || move.gesture ? null : move.dir === 1 ? page.push : back}>
             {descriptors[r.key]!.render()}
           </Layer>
         );

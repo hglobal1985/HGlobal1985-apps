@@ -1,5 +1,5 @@
 /** 伺服器寫在網頁裡、給舞台用的東西（window.__HG），以及背後載入 App 的方法。 */
-import type { ReelFeed, ReelMe } from "../../../../packages/shared/src/stage.ts";
+import type { ReelFeed, ReelMe, ReelStage } from "../../../../packages/shared/src/stage.ts";
 import { later } from "./env.ts";
 
 export type StageBoot = {
@@ -17,13 +17,13 @@ export type StageBoot = {
   app: { js: string[]; css: string[]; page?: string[] };
   /** 按上一頁回來：接著看這一支（memory.ts）。 */
   spot?: { i: number; sec: number };
-  /** 打開網址指定的那一支找不到或密碼不對。 */
-  lost?: string;
   unread?: number;
 };
 declare global {
   interface Window {
     __HG?: StageBoot;
+    /** 單獨的舞台檔載好以後才有：自己把舞台畫出來。hidden＝先畫好藏著，等 App 說 show() 才開始播。 */
+    __mountStage?: (boot: StageBoot, hidden?: boolean) => ReelStage;
   }
 }
 
@@ -45,6 +45,8 @@ export function appLoader(busy: () => boolean): { start(): void; hurry(): void; 
     if (state !== 1) return;
     if (busy() && !rush) return void setTimeout(run, 250);
     state = 2;
+    // 從分享連結進來的（/reel/…）：看到了就把網址換成短影音的，App 才認得這是短影音分頁。
+    if (location.pathname !== "/") history.replaceState(history.state, "", "/");
     for (const src of js) (tag("script", { src }) as HTMLScriptElement).async = false;
   };
   const start = () => {

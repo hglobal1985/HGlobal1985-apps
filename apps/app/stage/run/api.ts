@@ -39,8 +39,9 @@ export async function call<T>(method: "GET" | "POST" | "PUT", path: string, body
   if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
-export const feedPath = (tab: ReelTab, cursor: string | null): string => `/reels/feed?tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
-export const getFeed = (tab: ReelTab, cursor: string | null): Promise<ReelFeed> => call("GET", feedPath(tab, cursor));
+/** open＝打開別人分享的那一段（整個網址）：第一支放它，後面接平常的推薦。 */
+export const feedPath = (tab: ReelTab, cursor: string | null, open = ""): string => `/reels/feed?tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}${open ? `&open=${encodeURIComponent(open)}` : ""}`;
+export const getFeed = (tab: ReelTab, cursor: string | null, open = ""): Promise<ReelFeed> => call("GET", feedPath(tab, cursor, open));
 export const putLike = (t: { kind: string; id: string }, on: boolean): Promise<{ likes: number }> => call("PUT", `/likes/${t.kind}/${encodeURIComponent(t.id)}`, { on });
 export const putFollow = (t: { kind: string; id: string }, on: boolean): Promise<{ subs: number }> => call("PUT", `/follows/${t.kind}/${encodeURIComponent(t.id)}`, { on });
 

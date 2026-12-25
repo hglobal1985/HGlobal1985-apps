@@ -1,4 +1,5 @@
 /** 通知、待辦、主動提醒：前後端共用的格式（聊天在 chat.ts、雲端檔案在 space.ts）。 */
+import type { Pic } from "./content.ts";
 import type { NoticeGroup } from "./notice-types/def.ts";
 import type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
@@ -7,7 +8,14 @@ export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 export type NoticeItem = { id: string; type: string; group: NoticeGroup; icon: string; title: string; body: string; link: string; read: boolean; n: number; at: string };
 export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒讀的有幾則。 */ unread: number };
 /** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
-export type NoticePulse = { n: number; /** 還沒讀的聊天訊息有幾則。 */ chat: number; last: { id: string; type: string; title: string; body: string; link: string; at: string } | null };
+export type NoticePulse = {
+  n: number;
+  /** 還沒讀的聊天訊息有幾則（自己的、總部信箱、官方 LINE）。 */
+  chat: number;
+  last: { id: string; type: string; title: string; body: string; link: string; at: string } | null;
+  /** 最新一則還沒讀的聊天：即時連線斷掉時，靠這個跳出上方的提醒。 */
+  say?: { id: number; name: string; avatar: string | null; text: string; at: string } | null;
+};
 
 /** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */
 export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };
@@ -35,15 +43,15 @@ export type NoticeHealth = {
 };
 /** 後台「通知設定」一次拿齊的內容。 */
 export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; monthly: MonthlyState };
-/** 後台「課表上傳提醒」。missing＝null：現在查不到。 */
-export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] | null };
+/** 後台「課表上傳提醒」。 */
+export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] };
 export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
 export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string } };
 /** 一件要人處理的事。聊天的「AI助理」和管理中心的「今天」用同一份。 */
-export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string };
-export type TodoGroup = { kind: string; label: string; n: number; items: Todo[] };
+export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string; /** 看圖就能決定的（課程封面、重複的影片…）。 */ pic?: Pic | null };
+export type TodoGroup = { kind: string; label: string; /** 圖示名稱、顏色（登記待辦時給；不給就用預設的）。 */ icon?: string; tint?: string; n: number; items: Todo[] };
 
 /** 主動提醒的一種（後台「今天」和「系統」看得到現在有幾筆、可以關掉）。 */
 export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null };

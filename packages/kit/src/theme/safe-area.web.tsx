@@ -35,10 +35,12 @@ function subscribe(fn: () => void): () => void {
   };
 }
 const Edges = createContext<EdgeInsets>(now);
+/** 整台手機真正的瀏海、底部橫條。蓋滿整個畫面的東西（面板、放大看圖）用這一份：底下的分頁列也被蓋住了，不可以再多留一截。 */
+export const useDeviceInsets = (): EdgeInsets => useSyncExternalStore(subscribe, () => now, () => now);
 
 /** App 最外層包一次。 */
 export function SafeArea({ children }: { children: ReactNode }) {
-  const value = useSyncExternalStore(subscribe, () => now, () => now);
+  const value = useDeviceInsets();
   return (
     <Edges.Provider value={value}>
       <SafeAreaInsetsContext.Provider value={value}>{children}</SafeAreaInsetsContext.Provider>

@@ -20,8 +20,8 @@ function cover(c) {
   const [w, h] = c.size;
   const png = join(MEDIA, `${c.id}.png`);
   ff("-f", "lavfi", "-i", back(c.color, w, h, 1), "-frames:v", "1", "-vf", `${deco(w, h)},${words(c.title, Math.round(w / 13), "h*0.42")},${words(c.sub, Math.round(w / 26), "h*0.6")}`, png);
-  // 加一點雜點：檔案大小才會像真的照片（約 30～45 KB），量速度才準。
-  ff("-i", png, "-vf", `scale=${Math.min(w, 720)}:-2,noise=alls=${w > h ? 7 : 6}`, "-c:v", "libwebp", "-quality", "70", join(MEDIA, `${c.id}.webp`));
+  // 寬 540：第一支要一秒內看到，封面不用做到最細（馬上就換成影片）。加一點雜點，檔案大小才像真的照片（約 20～25 KB），量速度才準。
+  ff("-i", png, "-vf", `scale=${Math.min(w, 540)}:-2,noise=alls=${w > h ? 7 : 6}`, "-c:v", "libwebp", "-quality", "70", join(MEDIA, `${c.id}.webp`));
   ff("-i", png, "-vf", w > h ? "scale=16:9" : "scale=9:16", "-c:v", "libwebp", "-quality", "40", join(MEDIA, `${c.id}.tiny.webp`));
 }
 function movie(c, sec) {

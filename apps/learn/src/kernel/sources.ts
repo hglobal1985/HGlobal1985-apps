@@ -13,6 +13,9 @@ export type TodoSource = {
   label: string;
   /** 「筆」：早上那一則會寫「3 筆報名待審核」。 */
   unit: string;
+  /** 「今天」那張卡片左上角的圖示（"ph-ticket-fill"、"ph-users-fill"、"ph-tag-fill"…）和顏色（green red blue purple orange teal gray）。 */
+  icon?: string;
+  tint?: string;
   /** 這位會員現在要處理的（放最久的在前面）；輪不到他的回 { n: 0, items: [] }。 */
   mine: (c: Ctx) => Promise<{ n: number; items: Todo[] }>;
   /** 全部還沒處理的：編號、什麼時候來的、由誰處理。早上的提醒用；最多給 2000 件。 */

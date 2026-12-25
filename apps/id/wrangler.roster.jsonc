@@ -9,8 +9,8 @@
   "preview_urls": false,
   // 不開智慧放置：它要跟著叫它的那款 App 一起跑，搬去別的機房反而每次多繞一趟。
   "d1_databases": [
-    // database_id：帶頭的建好 hg-roster 之後換成真的編號（和 wrangler.jsonc 那一份相同）。
-    { "binding": "DB", "database_name": "hg-roster", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations-roster" }
+    // 編號要和 wrangler.jsonc 那一份相同。
+    { "binding": "DB", "database_name": "hg-roster", "database_id": "b15288eb-7c32-401b-b678-497a05f96503", "migrations_dir": "migrations-roster" }
   ],
   "vars": { "ISSUER": "https://id.hglobal1985.com" },
   "observability": { "enabled": true }

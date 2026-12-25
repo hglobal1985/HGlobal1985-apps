@@ -26,6 +26,11 @@ export function contentPolicy(a: Pick<ShellAssets, "hashes">): string {
     "frame-ancestors 'none'",
   ].join("; ");
 }
+/**
+ * 手機已經存好下一次要用的短影音頁：瀏覽器還是會順便來問一次，回一個空的（204）就好，不用查資料庫、也不跟影片搶網路。
+ * 只看 `/`；其他頁照常畫。
+ */
+export const hasNext = (path: string, h: Headers): boolean => path === "/" && h.get("service-worker-navigation-preload") === "have";
 /** 每一頁網頁都要加的檔頭。guide＝內建瀏覽器那一頁：每次都要重新問，不可以存起來。 */
 export function pageHeaders(a: Pick<ShellAssets, "hashes">, kind: "page" | "guide" = "page"): Record<string, string> {
   return {
@@ -33,6 +38,8 @@ export function pageHeaders(a: Pick<ShellAssets, "hashes">, kind: "page" | "guid
     // 網頁裡有這個人的資料：瀏覽器可以留著給「上一頁」用，但不可以存在中間的伺服器、也不可以直接拿舊的。
     "cache-control": kind === "guide" ? "no-store" : "private, no-cache",
     vary: "cookie, user-agent",
+    // 離線程式只存有這個記號的頁（apps/app/sw/store.ts）；引導頁、停機頁不可以存。
+    ...(kind === "page" ? { "x-hg-page": "1" } : {}),
     "content-security-policy": contentPolicy(a),
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",

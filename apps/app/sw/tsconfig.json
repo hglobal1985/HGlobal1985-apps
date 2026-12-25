@@ -1,0 +1,6 @@
+{
+  "extends": "../stage/tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022", "WebWorker"], "types": [] },
+  "include": ["."],
+  "exclude": ["tests"]
+}

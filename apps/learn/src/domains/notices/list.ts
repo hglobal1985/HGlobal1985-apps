@@ -3,7 +3,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st } from "../../kernel/db.ts";
 import { fail, newId } from "../../kernel/http.ts";
 import { NOTICE_GROUP_LABEL, NOTICE_TYPES, type NoticeItem, type NoticePage, type NoticePulse, type NoticeSent, iso, isSuper, noticeDef } from "../../shared.ts";
-import { chatUnread } from "../chat/unread.ts";
+import { chatPulse } from "../chat/unread.ts";
 import { noticeUnread } from "./push.ts";
 
 const PAGE = 30;
@@ -42,11 +42,12 @@ export async function pulse(c: Ctx): Promise<NoticePulse> {
   const me = c.self.id;
   const [n, chat, last] = await Promise.all([
     noticeUnread(c, me),
-    chatUnread(c, me),
+    // 聊天資料庫一時忙不過來，不可以連通知的數字都看不到。
+    chatPulse(c).catch(() => ({ n: 0, say: null })),
     rows<Row>(c.db, "SELECT id, type, title, body, link, read_at, created_at, n FROM notices WHERE member_id = ? AND read_at IS NULL ORDER BY created_at DESC LIMIT 1", me),
   ]);
   const x = last[0];
-  return { n, chat, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
+  return { n, chat: chat.n, say: chat.say, last: x ? { id: x.id, type: x.type, title: mergedTitle(x), body: x.body, link: x.link, at: x.created_at } : null };
 }
 /** 看過了：ids＝這幾則；沒給＝全部。 */
 export async function readNotices(c: Ctx, ids: unknown): Promise<{ unread: number }> {

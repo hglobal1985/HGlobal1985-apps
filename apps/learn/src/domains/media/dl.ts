@@ -3,7 +3,7 @@
  * 直接在畫面裡看或播（play）的連結三小時內可以重複讀，因為播放器、PDF 是一段一段拿的；不算下載次數。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, run, st, write } from "../../kernel/db.ts";
+import { row, run } from "../../kernel/db.ts";
 import { fail, newId, randomText } from "../../kernel/http.ts";
 import { iso, isHq } from "../../shared.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";

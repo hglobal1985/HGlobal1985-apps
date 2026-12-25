@@ -1,0 +1,67 @@
+/**
+ * 上線前後的自動檢查：照會員打開網站的方式，一個一個打開看。有一個不對就回報，部署腳本會換回上一版。
+ * 新版還沒有流量時，用 Cloudflare 的指定版本檔頭（version）單獨試那一版，會員不受影響。
+ */
+const JS = /\/_expo\/static\/js\/web\/entry-[0-9a-f]+\.js/;
+
+export async function smoke({ url, name, version, sha, paths = [], roster = true, tries = 1, wait = 4000 }) {
+  const base = { "user-agent": "hg-deploy-check", ...(version ? { "Cloudflare-Workers-Version-Overrides": `${name}="${version}"` } : {}) };
+  const get = async (path, headers = {}) => {
+    const res = await fetch(new URL(path, url), { headers: { ...base, ...headers }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
+    return { status: res.status, type: res.headers.get("content-type") ?? "", to: res.headers.get("location") ?? "", text: /image|font|audio|video/.test(res.headers.get("content-type") ?? "") ? "" : await res.text() };
+  };
+  const bad = [];
+  const see = async (what, run) => {
+    try {
+      const say = await run();
+      if (say) bad.push(`${what}：${say}`);
+    } catch (e) {
+      bad.push(`${what}：${e?.message ?? e}`);
+    }
+  };
+  const json = async (path) => {
+    const r = await get(path);
+    if (r.status !== 200) throw new Error(`回 ${r.status}`);
+    return JSON.parse(r.text);
+  };
+  /** 一般頁面：打得開、不是升級中、有帶 App 的程式檔。 */
+  const pageOk = (path) => see(`打開 ${path}`, async () => {
+    const r = await get(path, { accept: "text/html" });
+    if (r.status !== 200) return `回 ${r.status}${r.to ? `，轉去 ${r.to}` : ""}`;
+    if (r.text.includes("網站正在升級中")) return "顯示網站正在升級中";
+    return JS.test(r.text) || path === "/" ? "" : "沒有帶 App 的程式檔";
+  });
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => setTimeout(r, wait));
+    bad.length = 0;
+    await Promise.all([
+      see("版本", async () => {
+        const v = await json("/api/v2/version");
+        return v.sha !== sha ? `是 ${String(v.sha).slice(0, 7)}，不是這一版` : v.closed ? "還在停機" : "";
+      }),
+      ...["/", "/home", "/find", "/chat", "/me", ...paths].map(pageOk),
+      see("登入方式", async () => ((await json("/api/v3/session/ways")).ways?.length || !roster ? "" : "一個都沒有")),
+      see("短影音", async () => ((await json("/api/v3/reels/feed?tab=for")).items?.length ? "" : "一支都沒有")),
+      see("舊網址", async () => {
+        const r = await get("/learning?tab=badges");
+        return r.status === 302 && r.to.startsWith("/me") ? "" : `回 ${r.status}，轉去 ${r.to || "（沒有）"}`;
+      }),
+      see("程式檔", async () => {
+        const js = JS.exec((await get("/home", { accept: "text/html" })).text)?.[0];
+        if (!js) return "首頁沒有寫程式檔的網址";
+        const r = await get(js);
+        return r.status === 200 && r.type.includes("javascript") ? "" : `${js} 回 ${r.status}`;
+      }),
+      see("離線程式", async () => {
+        const r = await get("/sw.js");
+        return r.status === 200 && r.type.includes("javascript") ? "" : `回 ${r.status}`;
+      }),
+      see("圖示", async () => {
+        const r = await get("/icon-192.png");
+        return r.status === 200 && r.type === "image/png" ? "" : `回 ${r.status}`;
+      }),
+    ]);
+    if (!bad.length) return [];
+  }
+  return [...bad];
+}

@@ -12,11 +12,6 @@ import { runStage } from "./stage.ts";
 
 /** 打包時填入：單獨的檔案才帶樣式，網頁裡的那一份樣式已經在 <style> 了。 */
 declare const __STAGE_CSS__: string;
-declare global {
-  interface Window {
-    __mountStage?: (boot: StageBoot) => ReelStage;
-  }
-}
 /** 舊手機（iOS 15 以前）沒有容器單位：把「百分之一寬、高」換成點數。 */
 function units(root: HTMLElement) {
   if (CSS.supports("width", "1cqw")) return;
@@ -28,7 +23,8 @@ function units(root: HTMLElement) {
   fit();
   addEventListener("resize", fit);
 }
-function mount(boot: StageBoot): ReelStage {
+/** hidden＝先畫好藏著，等 App 說 show() 才開始播。 */
+function mount(boot: StageBoot, hidden = false): ReelStage {
   if (window.__stage) return window.__stage;
   let root = document.getElementById("stage");
   if (!root) {
@@ -39,14 +35,15 @@ function mount(boot: StageBoot): ReelStage {
       document.head.append(s);
     }
     const box = document.createElement("template");
-    box.innerHTML = stageHtml({ feed: boot.feed ?? { items: [], cursor: null, tab: "for" }, origin: location.origin, ios: IOS, unread: boot.unread });
+    box.innerHTML = stageHtml({ feed: boot.feed ?? { items: [], cursor: null, tab: "for" }, origin: location.origin, ios: IOS, unread: boot.unread, still: hidden });
     root = box.content.firstElementChild as HTMLElement;
+    root.hidden = hidden;
     document.body.append(root);
   }
   units(root);
   window.__HG = boot;
   const spot = take(boot.me?.id ?? "-");
-  if (spot && !boot.lost) {
+  if (spot && !boot.feed?.lost) {
     boot.feed = { items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
     boot.spot = { i: spot.i, sec: spot.sec };
   }

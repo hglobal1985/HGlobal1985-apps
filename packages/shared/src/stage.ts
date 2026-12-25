@@ -94,6 +94,11 @@ export interface ReelStage {
   /** 顯示並播放／藏起來並停住（影片留在原地，回來馬上接著播）。 */
   show(): void;
   hide(): void;
+  /**
+   * App 的分頁列畫好了：舞台讓出位置（離畫面上、右、下、左各幾點），自己畫的那一條收起來；null＝佔滿整個畫面。
+   * 位置由 App 量好告訴它，換佈景、多一條提示、平板的側邊欄都不用改舞台。
+   */
+  fit(box: { top: number; right: number; bottom: number; left: number } | null): void;
   /** App 說它好了：之後的動作都交給它；還沒好之前按的，這時一次補給它。 */
   attach(on: { action: (a: StageAction) => void; events: (e: StageEvent[]) => void }): () => void;
   /** 換一批（換分頁、換帳號、重新整理）。keep＝正在播的那一支留著。 */

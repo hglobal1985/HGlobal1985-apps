@@ -19,9 +19,10 @@ const topHtml = (tab: ReelTab) => `<div class="tp">${REEL_TABS.map(([k, t]) => `
 export const pageHtml = (e: ReelEntry, i: number, first = false): string => (isReel(e) ? reelHtml(e, i, first) : entryHtml(e, i));
 
 /** origin＝本站網址（YouTube 要核對）；ios＝這台是不是蘋果手機平板（串流可以直接寫網址）。 */
-export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?: number };
+export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?: number; /** 先不要放播放器（App 在別的分頁先準備好、藏著的）。 */ still?: boolean };
 export function stageHtml(v: StageView): string {
-  const one = v.feed.items[0];
+  const { lost } = v.feed;
+  const one = lost ? undefined : v.feed.items[0];
   const back = isReel(one) ? one.tiny ?? one.poster : null;
-  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div></div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
+  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) && !v.still ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div>${lost ? `<div class="em"><b>${esc(lost)}</b></div>` : ""}</div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
 }

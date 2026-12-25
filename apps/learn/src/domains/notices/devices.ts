@@ -5,7 +5,7 @@
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows, run, st, write } from "../../kernel/db.ts";
-import { fail } from "../../kernel/http.ts";
+import { fail, json } from "../../kernel/http.ts";
 import { type PushDevice, type PushTest, iso } from "../../shared.ts";
 import { deviceId, deviceName, pushTo } from "./push.ts";
 
@@ -44,18 +44,24 @@ export async function saveDevice(c: Ctx, v: unknown): Promise<{ ok: boolean; dea
 }
 /**
  * 手機自己把推播網址換掉了（背景程式發現的）：這時 App 沒有開著、拿不到登入，用「知道舊網址」當作證明，
- * 只能把同一筆換成新的，不能新增、也不會換人。
+ * 只能把同一筆換成新的，不能新增、也不會換人。認不出來就安靜回 204，不說原因。
  */
-export async function renewDevice(c: Ctx): Promise<{ ok: boolean }> {
-  const b = await c.body<{ old?: unknown; sub?: unknown }>();
+export async function renewDevice(c: Ctx): Promise<Response> {
+  const quiet = () => new Response(null, { status: 204 });
+  const b = await c.body<{ old?: unknown; sub?: unknown }>().catch(() => ({}) as { old?: unknown; sub?: unknown });
   const old = typeof b.old === "string" ? b.old : "";
-  const s = cleanSub(b.sub);
-  if (!old || !(await rows(c.db, "SELECT 1 FROM push_devices WHERE endpoint = ?", old)).length) return { ok: false };
+  let s: Sub;
+  try {
+    s = cleanSub(b.sub);
+  } catch {
+    return quiet();
+  }
+  if (!old || !(await rows(c.db, "SELECT 1 FROM push_devices WHERE endpoint = ?", old)).length) return quiet();
   await write(c.db, [
     st(c.db, "DELETE FROM push_devices WHERE endpoint = ?1 AND endpoint <> ?2", s.endpoint, old),
     st(c.db, "UPDATE push_devices SET endpoint = ?1, id = ?2, p256dh = ?3, auth = ?4, seen_at = ?5, fails = 0 WHERE endpoint = ?6", s.endpoint, await deviceId(s.endpoint), s.p256dh, s.auth, c.now, old),
   ]);
-  return { ok: true };
+  return json({ ok: true });
 }
 /** 關掉這一台（在這支手機上關、或登出時）。 */
 export async function dropDevice(c: Ctx): Promise<{ ok: true }> {
@@ -66,6 +72,10 @@ export async function dropDevice(c: Ctx): Promise<{ ok: true }> {
 export async function myDevices(b: Base, member: string): Promise<PushDevice[]> {
   const list = await rows<{ id: string; ua: string; created_at: string; ok_at: string | null; fails: number }>(b.db, "SELECT id, ua, created_at, ok_at, fails FROM push_devices WHERE member_id = ? ORDER BY seen_at DESC LIMIT ?", member, MAX);
   return list.map((r) => ({ id: r.id, name: deviceName(r.ua), at: r.created_at, okAt: r.ok_at, bad: r.fails >= 3 }));
+}
+/** 這幾位之中，誰開了手機通知（聊天頭像旁的鈴鐺）。 */
+export async function pushOn(b: Base, ids: readonly string[]): Promise<Set<string>> {
+  return new Set(ids.length ? (await rows<{ m: string }>(b.db, "SELECT DISTINCT member_id AS m FROM push_devices WHERE member_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map((r) => r.m) : []);
 }
 
 /** 沒送到的原因，用看得懂的話說。 */

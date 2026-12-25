@@ -5,8 +5,11 @@ export type Method = "GET" | "POST" | "PUT" | "DELETE";
 /** 誰可以用（docs/new/02-伺服器.md）。 */
 export type Need = "open" | "guest" | "member" | "ready" | "editor" | "super" | "internal" | `page:${string}`;
 export type Handler = (c: Ctx) => unknown;
-/** calm＝會員中心沒回答時照常做（按讚、學習進度這種和身分權限無關的寫入）；平常不用寫。 */
-export type RouteOptions = { calm?: boolean };
+/**
+ * calm＝會員中心沒回答時照常做（按讚、學習進度這種和身分權限無關的寫入）；平常不用寫。
+ * hold＝停機時先收下來，開放後再處理（LINE、會員中心送來的通知，錯過就沒有了；見 hold.ts）。
+ */
+export type RouteOptions = { calm?: boolean; hold?: boolean };
 export type Route = { method: Method; path: string; need: Need; run: Handler } & RouteOptions;
 export type Routes = Route[];
 

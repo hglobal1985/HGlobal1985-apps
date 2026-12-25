@@ -1,0 +1,63 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // 寰宇行動大學 https://learn.hglobal1985.com。
+  // Worker 名稱、網域、佇列、聊天室都沿用舊的：機密（LINE、Mux、YouTube、Claude、推播…）存在這個名稱底下，讀不出來也搬不走。
+  // 帳號編號不寫在這裡（公開程式庫），由部署環境的 CLOUDFLARE_ACCOUNT_ID 決定。部署只用 npm run deploy -w @hg/learn。
+  "name": "learn",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "minify": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "learn.hglobal1985.com", "custom_domain": true }],
+  // 前台打包好的檔案分兩處（部署環境不能用 Cloudflare 的「靜態檔案」上傳，見 docs/new/01-架構.md「檔案放哪裡」）：
+  // 一定要和程式同一版的三個檔包進程式（scripts/pack.mjs 產生 .generated/front.js）；其他的在檔案桶（scripts/keep.mjs 放、edge/ 送）。
+  "alias": { "hg:front": "./.generated/front.js" },
+  // 六個新資料庫（這四個和會員中心的兩個）都建在新加坡：將近一半的台灣會員連到那裡，放在一起一次查好幾個才不會繞路。
+  "d1_databases": [
+    { "binding": "DB", "database_name": "hg-learn", "database_id": "43803979-aec6-44e5-b13d-fe290895f94b", "migrations_dir": "migrations" },
+    { "binding": "WATCH", "database_name": "hg-learn-watch", "database_id": "b203fa43-1bd2-4c79-9888-9a399d054b35", "migrations_dir": "migrations-watch" },
+    { "binding": "EVENTS", "database_name": "hg-learn-events", "database_id": "937c0ea4-33f9-46f1-a6bb-be9ac02c6421", "migrations_dir": "migrations-events" },
+    { "binding": "CHAT", "database_name": "hg-chat", "database_id": "5db77c19-6bfc-441e-8fda-945cbe48395d", "migrations_dir": "migrations-chat" }
+  ],
+  // 聊天的訊息存在這兩種「小房間」裡。類別名稱、標籤 chat-v1、房間名字永遠不能改，改了舊訊息就找不到。
+  "durable_objects": { "bindings": [{ "name": "CHAT_ROOM", "class_name": "ChatRoom" }, { "name": "CHAT_INBOX", "class_name": "ChatInbox" }] },
+  "migrations": [{ "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom", "ChatInbox"] }],
+  // 圖片、影片、聲音、附件和前台的程式檔。放在亞洲；舊的檔案桶 learn 在美國東岸，搬完留著當備份，不刪。
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "hg-learn-files" }],
+  // 和繳作業共用的設定（上傳壓縮），也存首頁、找課的快照。
+  "kv_namespaces": [{ "binding": "SHARED", "id": "0287ee74946943298b5a7b7885930829" }],
+  "ai": { "binding": "AI" },
+  "images": { "binding": "IMAGES" },
+  "media": { "binding": "VIDEO" },
+  "browser": { "binding": "BROWSER" },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@learn.hglobal1985.com"] }],
+  // 同一個帳號裡的其他程式，走內部連線，不繞公開網路。
+  "services": [
+    { "binding": "ROSTER", "service": "hglobal-roster" },
+    { "binding": "ID", "service": "hglobal-id", "entrypoint": "Internal" },
+    { "binding": "HOMEWORK", "service": "homework" },
+    { "binding": "CONVERT", "service": "learn-convert" },
+    { "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Gate" }
+  ],
+  // 每位會員一分鐘最多寫幾次（擋住壞掉的畫面一直重送；正常操作碰不到）。
+  "ratelimits": [{ "name": "RL_WRITE", "namespace_id": "3001", "simple": { "limit": 150, "period": 60 } }],
+  // 後台手動設定的變數（MUX_SIGNING_KEY_ID、CF_ACCOUNT_ID…）部署時留著。會變的（GIT_SHA、CLOSED、PREVIEW）由部署腳本每次明確寫入。
+  "keep_vars": true,
+  "vars": { "EMAIL_FROM": "noreply@learn.hglobal1985.com", "CF_ZONE_ID": "1c9558ed07ec981a87ff0f9a005ec9c4", "LINE_BOT_ID": "@113kwmli" },
+  // 每分鐘醒一次；哪一件該做由程式自己看時間（kernel/cron.ts）。
+  "triggers": { "crons": ["* * * * *"] },
+  // 背景工作：重的一次兩件，通知推播一次十件。失敗重試由程式自己記次數（kernel/jobs.ts），佇列不重送。
+  "queues": {
+    "producers": [{ "binding": "JOBS", "queue": "learn-jobs" }, { "binding": "PUSH_JOBS", "queue": "learn-push" }],
+    "consumers": [
+      { "queue": "learn-jobs", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 0, "max_concurrency": 2 },
+      { "queue": "learn-push", "max_batch_size": 1, "max_batch_timeout": 1, "max_retries": 0, "max_concurrency": 10 }
+    ]
+  },
+  "observability": { "enabled": true },
+  // 程式知道自己是哪一版：上線紀錄、新版壞了自己換回上一版（domains/ops/release.ts）。
+  "version_metadata": { "binding": "VERSION" },
+  // 程式自動放到離資料庫最近的機房跑；圖片和程式檔由最前面那一層（edge/）在離會員最近的機房送。
+  "placement": { "mode": "smart" }
+}

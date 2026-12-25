@@ -36,7 +36,8 @@ test("第一次來的人：先問以前來過嗎，按「第一次來」開好�
   const end = await b.press(stop.res, { choice: "new" });
   assert.equal(end.url.pathname, "/me");
   const boot = await b.api("/boot?path=/me");
-  assert.deepEqual([boot.body.viewer.name, boot.body.viewer.needsSetup], ["新朋友", true]);
+  // LINE 上的名字是暱稱，不拿來當本名（行動大學不顯示暱稱）：等他自己填。
+  assert.deepEqual([boot.body.viewer.name, boot.body.viewer.needsSetup], ["（未填本名）", true]);
 });
 
 test("別人把他自己的登入網址丟給你：不會變成登入他的帳號", async () => {

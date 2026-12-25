@@ -30,15 +30,14 @@ export function remindMonth(s: Pick<ScheduleRemind, "target">, now: number): str
   const n = y * 12 + (m - 1) + (s.target === "next" ? 1 : 0);
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
 }
-/** 還沒上傳那個月課表的中心，和會收到提醒的人（會長、音控）；null＝現在查不到。 */
-export async function schedulesMissing(b: Base, ym: string): Promise<{ id: string; name: string; staff: string[] }[] | null> {
+/** 還沒上傳那個月課表的中心，和會收到提醒的人（會長、音控）。 */
+export async function schedulesMissing(b: Base, ym: string): Promise<{ id: string; name: string; staff: string[] }[]> {
   const [done, units] = await Promise.all([uploadedSchedules(b, ym), unitsList(b)]);
-  if (!done) return null;
   return Promise.all(units.filter((u) => u.kind === "center" && u.active && !done.has(u.id)).map(async (u) => ({ id: u.id, name: u.name, staff: await holders(b, ["president", "sound"], u.id) })));
 }
 /** 提醒一次：每個中心每個月只留一則，再催就更新它、再響一次。 */
 export async function remindSchedules(b: Base, ym: string): Promise<{ centers: number; people: number }> {
-  const list = ((await schedulesMissing(b, ym)) ?? []).filter((x) => x.staff.length);
+  const list = (await schedulesMissing(b, ym)).filter((x) => x.staff.length);
   const cat = await b.catalog();
   const month = `${ym.slice(0, 4)} 年 ${Number(ym.slice(5))} 月`;
   for (const x of list)

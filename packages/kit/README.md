@@ -74,7 +74,7 @@ export default function CenterPage() {
 **頁面**
 | 元件 | 說明 |
 |---|---|
-| `Screen` | 每一頁的底。`title subtitle up root right top hero footer fab width gap bare onRefresh scroll`。`up`＝沒有上一頁可退時去哪；`root`＝分頁第一頁；`top`＝固定在工具列下面（搜尋框、分頁鈕）；`footer`＝固定在最下面；`width="wide"` 卡片牆、`"full"` 滿版 |
+| `Screen` | 每一頁的底。`title subtitle up root right top hero footer fab aside width gap bare onRefresh scroll`。`aside`＝電腦寬螢幕放右邊那一欄（其他裝置接在最下面）。`up`＝沒有上一頁可退時去哪；`root`＝分頁第一頁；`top`＝固定在工具列下面（搜尋框、分頁鈕）；`footer`＝固定在最下面；`width="wide"` 卡片牆、`"full"` 滿版 |
 | `TopBar` `TopBarButton` `AppMark` | 工具列（Screen 會自己畫）；右邊的按鈕給 `icon` 或字 |
 | `PageHeader` | 頁面裡的大標題 |
 | `Section` | 分區：`title icon tint count href`，右邊自動有「看全部 ›」。`tint` 用名稱（green red blue purple orange teal gray）或伺服器給的色碼 |
@@ -122,7 +122,7 @@ export default function CenterPage() {
 | `Img` | 畫面上每一張圖。`src w ratio`（或 `fill`）`radius fit eager`；`w`＝大約顯示多寬，自動拿剛好的大小 |
 | `Avatar` `PersonName` `PersonRow` `RankBadge` | 頭像；名字＋獎銜＋中心一行；一整列；獎章 |
 | `Lightbox` `ZoomBox` | 放大看圖；可以兩指放大的框 |
-| `QrCode` | 行動條碼（檔案較大，用 `lazyPart` 載入） |
+| `QrCode` | 行動條碼（畫的程式自己會用到才下載） |
 | `ProgressRing` `ProgressBar` `LockMask` | 進度；不能看的封面 |
 
 **狀態**

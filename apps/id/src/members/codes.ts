@@ -48,13 +48,13 @@ export async function codesWork(c: Ctx, list: CodeInput[]): Promise<Stmt[]> {
     const have = await rows<CodeRow>(c.roster, `SELECT code, member_id, kind, now FROM person_codes WHERE member_id IN (${marks(x.members.length)})${tails.length ? ` UNION SELECT code, member_id, kind, now FROM person_codes WHERE code IN (${marks(tails.length)})` : ""}`, ...x.members, ...tails);
     const plan = planCodes(x, have);
     if (base && x.members.length > 1) out.push(st("INSERT OR IGNORE INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, 'number', 0, ?)", base, x.members[0]!, c.at));
-    for (const p of plan) out.push(...useCode(c, p.member, p.code, x.country));
+    for (const p of plan) out.push(...takeCode(c, p.member, p.code, x.country));
     for (const m of x.members) out.push(...partsWork(m));
   }
   return out;
 }
 /** 換成這個代碼；舊的留著、標成以前用過。 */
-function useCode(c: Ctx, member: string, code: string | null, country: string): Stmt[] {
+function takeCode(c: Ctx, member: string, code: string | null, country: string): Stmt[] {
   const retire = (keep: string, ...args: string[]) => st(`UPDATE person_codes SET now = 0, kind = CASE kind WHEN 'number' THEN 'old' ELSE kind END WHERE member_id = ? AND now = 1 AND ${keep}`, member, ...args);
   if (!code) {
     return [
