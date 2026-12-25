@@ -16,7 +16,7 @@ export function contentPolicy(a: Pick<ShellAssets, "hashes">): string {
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https: wss:",
+    "connect-src 'self' blob: https: wss:",
     "frame-src 'self' https: blob:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
