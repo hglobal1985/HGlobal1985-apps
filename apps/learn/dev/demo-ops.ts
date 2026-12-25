@@ -2,7 +2,7 @@
 import { rows, st, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
 import type { Cron } from "../src/kernel/cron.ts";
-import { daysAgo, iso, speedBox } from "../src/shared.ts";
+import { cloudDay, daysAgo, iso, speedBox } from "../src/shared.ts";
 
 const ago = (min: number) => iso(Date.now() - min * 60_000);
 export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
@@ -31,5 +31,34 @@ export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
       st(env.DB, "INSERT OR IGNORE INTO app_checks (app, ok, ms, ver, note, bad, since, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", app!, ok!, ms!, ver!, note!, ok ? 0 : 4, ago(22), ago(2))),
     st(env.DB, "INSERT OR IGNORE INTO releases (id, sha, note, at, live, prev_id, bad) VALUES ('v3', 'c3c3c3c9', '首頁換新的樣子、找課變快', ?, 0, 'v2', '上線後多了 52 次以前沒有的錯誤，例如「這張卡片沒有封面」'), ('v2', 'b2b2b2b9', '聊天可以回覆訊息', ?, 1, 'v1', ''), ('v1', 'a1a1a1a9', '', ?, 0, '', '')", ago(130), ago(60 * 27), ago(60 * 80)),
   ]);
+  const cost = [];
+  for (let d = 0; d <= 13; d++) {
+    const nth = 13 - d;
+    const day = cloudDay(START + nth * 86_400_000);
+    cost.push(st(env.DB, "INSERT OR IGNORE INTO cloud_days (day, item, used, usd, now) VALUES (?, 'd1Read', ?, ?, NULL), (?, 'r2Size', ?, ?, ?), (?, 'mux', ?, 0, NULL)", day, nth * 20, [0, 0, 0, 0, 0, 0.1, 0.22, 0.6, 0.64, 0.7, 0.78, 0.8, 0.86, 0.9][nth]!, day, nth * 0.4, nth * 0.004, 12.66 + nth * 0.05, day, nth * 900));
+  }
+  await write(env.DB, [...cost, st(env.DB, "INSERT OR IGNORE INTO ai_spend (month, micro_usd) VALUES (?, 3200000)", cloudDay(Date.now()).slice(0, 7)), st(env.DB, "INSERT OR IGNORE INTO thumb_use (month, kind, n) VALUES (?, 'cover', 1240)", cloudDay(Date.now()).slice(0, 7))]);
   await env.SHARED.put("learn:preview", JSON.stringify({ id: "p1", sha: "d4d4d4d", branch: "示範", note: "中心頁換新的樣子", at: ago(300) }));
+}
+/** 假的用量保全：數字是編的，有一款自動暫停了，可以試「恢復」。 */
+const START = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 13 * 86_400_000;
+export function demoGuard(): NonNullable<Env["GUARD_ADMIN"]> {
+  let day = 12;
+  let paused: { at: number; reason: string } | null = { at: Date.now() - 25 * 60_000, reason: "資料庫讀取用得太快，照這個速度一天會多花 12 美元" };
+  const x = (id: string, name: string, unit: string, used: number, included: number, more: object = {}) => ({ id, name, unit, used, included, share: used / included, extra_usd: 0, period: "這期", now: null, unknown: false, ...more });
+  return {
+    overview: async () => ({
+      ready: true, problem: "", checked_at: Date.now() - 120_000, ok_at: Date.now() - 120_000, cycle_day: day, cycle_start: START, cycle_end: START + 31 * 86_400_000,
+      account_name: "示範帳號", notify_email: "owner@example.com", plan_usd: 5, extra_usd: 0.95,
+      items: [
+        x("d1Read", "資料庫讀取", "億列", 259, 250, { extra_usd: 0.9 }), x("r2Size", "檔案空間", "GB", 5.8, 10, { extra_usd: 0.05, now: 13.31 }), x("ai", "AI 運算", "點", 8420, 10_000, { period: "今天" }),
+        x("requests", "網站請求", "萬次", 212, 1000), x("cpu", "網站運算", "分鐘", 96, 500), x("d1Write", "資料庫寫入", "萬列", 410, 5000), x("d1Size", "資料庫空間", "GB", 0.21, 5, { now: 0.46 }), x("queue", "背景工作排隊", "萬次", 1.2, 100),
+        x("email", "寄出的信", "封", 380, 3000), x("browser", "雲端瀏覽器", "小時", 1.4, 10), x("kvRead", "設定區讀取", "萬次", 0.003, 1000), x("build", "自動部署時間", "分鐘", 0, 6000, { unknown: true }),
+      ],
+      apps: [{ id: "learn", name: "行動大學", connected: true, paused }],
+    }),
+    resume: async () => ((paused = null), true),
+    setCycleDay: async (n) => void (day = n),
+    saveKey: async ({ key }) => (key.length < 30 ? "這不像是 Cloudflare 的金鑰，請重新複製一次（只要金鑰本身，不要有空白或其他文字）" : ""),
+  };
 }

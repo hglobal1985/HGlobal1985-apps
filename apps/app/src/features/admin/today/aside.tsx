@@ -34,7 +34,7 @@ function SiteCards({ site, row }: { site: SiteState | null; row?: boolean }) {
       <View style={{ flexDirection: row ? "row" : "column", gap: sp(10) }}>
         <Tile row={row} code="health" icon="ph-lightning-fill" big={site.openSec === null ? "－" : `${site.openSec.toFixed(1)} 秒`} small="打開首頁" bad={(site.openSec ?? 0) > 3} />
         <Tile row={row} code="health" icon="ph-shield-check-fill" big={`${site.errors} 件`} small="今天的錯誤" bad={site.errors > 20} />
-        <Tile row={row} code="cloud-usage" icon="ph-coins-fill" big={site.cost === null ? "－" : `${site.cost} 元`} small="今天多花的錢" bad={(site.cost ?? 0) > 100} />
+        <Tile row={row} code="cost" icon="ph-coins-fill" big={site.cost === null ? "－" : `${site.cost} 元`} small="今天多花的錢" bad={(site.cost ?? 0) > 100} />
       </View>
     </View>
   );

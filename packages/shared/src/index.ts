@@ -10,6 +10,7 @@ export * from "./gate.ts";
 export * from "./links.ts";
 export * from "./member.ts";
 export * from "./notice-types/index.ts";
+export * from "./cost.ts";
 export * from "./ops.ts";
 export * from "./pages/index.ts";
 export * from "./routes.ts";
