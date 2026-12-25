@@ -1,8 +1,10 @@
 /** 一區（domains/<名字>/index.ts）要交出來的東西。全部可以不寫，只有 name 和 tables 一定要。 */
+import type { AtHook, CardHook } from "./at.ts";
 import type { Base } from "./base.ts";
 import type { Crons } from "./cron.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Routes } from "./router.ts";
+import type { ReportParts, TodoSource, Watch } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import type { Undos } from "./undo.ts";
 
@@ -12,11 +14,23 @@ export type Domain = {
   routes?: Routes;
   /** 還要繼續能用的舊網址：/api/v2 底下（圖片、檔案、LINE、別的 App 在用的）。 */
   compat?: Routes;
+  /** 不在 /api 底下、也不是 App 畫面的網址（例：雲端瀏覽器畫檔案封面用的那一頁）：自己回整個 Response，need 一律 "open"。 */
+  site?: Routes;
+  /** 這個網址是不是我這一區的（/icook/001、/TW…/LINE、/TW…/清單名稱）；不是就回 null（kernel/at.ts）。 */
+  at?: AtHook;
+  /** 我這一區的網址分享出去的預覽卡；不是我的、不給看的回 null（用網站的預覽卡）。 */
+  card?: CardHook;
   jobs?: Jobs;
   crons?: Crons;
   /** 這一區負責寫的資料表，一張都不能漏（kernel/tables.ts）。 */
   tables: Tables;
   undos?: Undos;
+  /** 要人處理的事：聊天的「AI助理」、管理中心的「今天」、早上的提醒都用這一份（kernel/sources.ts）。 */
+  todos?: TodoSource[];
+  /** 主動提醒：重複待決定、額度快用完、同步失敗…有新的狀況就通知超級管理員一次（kernel/sources.ts）。 */
+  watches?: Watch[];
+  /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
+  report?: ReportParts;
   /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
   merged?: (b: Base, from: string, to: string) => Promise<void>;
   gone?: (b: Base, id: string) => Promise<void>;
