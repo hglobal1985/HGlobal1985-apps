@@ -9,11 +9,12 @@ import { createContext, useContext, useMemo } from "react";
 import { api } from "@kit/data";
 import { createStore, kv, type Store } from "@kit/store";
 import { type BlockDoc, type Clash, type CourseFields, describe, diff, type Edits, type LessonDoc, type MediaInfo, OWNER_FIELDS, type Problem, SPEAKER_FIELDS, type StudioCourse, type StudioDoc } from "@shared/studio.ts";
+import type { After } from "./imports/pour.ts";
 import { back, begin, change, forward, rebase, resume, type Steps } from "./steps.ts";
 
 /** 現在打開哪一個的設定。 */
 export type Open = { on: "course"; tab?: string } | { on: "lesson"; id: string; tab?: string } | { on: "block"; id: string } | null;
-type Kept = { at: number; edits: Edits };
+type Kept = { at: number; edits: Edits; after?: After[] };
 
 export class Desk {
   readonly id: string;
@@ -39,6 +40,8 @@ export class Desk {
   readonly busy = createStore(false);
   readonly clashes = createStore<Clash[] | null>(null);
   readonly problems = createStore<Problem[]>([]);
+  /** 發布成功之後才做：這些播放清單、資料夾以後自動檢查。 */
+  after: After[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(course: StudioCourse, fresh: boolean) {
@@ -109,6 +112,7 @@ export class Desk {
     this.take(await api<StudioCourse>("GET", `/studio/courses/${this.id}`));
   }
   drop(): void {
+    this.after = [];
     this.steps.set((s) => begin(s.base));
     this.forget();
   }
@@ -121,7 +125,7 @@ export class Desk {
   keepNow(): void {
     clearTimeout(this.timer);
     const edits = this.edits();
-    if (Object.keys(edits).length) kv.set(this.slot, JSON.stringify({ at: Date.now(), edits } satisfies Kept));
+    if (Object.keys(edits).length) kv.set(this.slot, JSON.stringify({ at: Date.now(), edits, after: this.after } satisfies Kept));
     else kv.del(this.slot);
   }
   forget(): void {
@@ -136,7 +140,7 @@ export class Desk {
       const next = resume(this.steps.get().base, old.edits);
       const n = describe(diff(next.steps.base, next.steps.doc), next.steps.doc).length;
       if (!n) return null;
-      return { n, at: old.at, take: () => (this.steps.set(next.steps), next.skipped) };
+      return { n, at: old.at, take: () => ((this.after = old.after ?? []), this.steps.set(next.steps), next.skipped) };
     } catch {
       return null;
     }

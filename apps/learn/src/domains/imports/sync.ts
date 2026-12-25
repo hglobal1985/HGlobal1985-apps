@@ -8,7 +8,7 @@ import { type FoundItem, type StudioDoc, type SyncKind, type SyncMark, type Sync
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, run, st, write } from "../../kernel/db.ts";
-import { HttpError, newId, notFound } from "../../kernel/http.ts";
+import { HttpError, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
 import { unitsList } from "../../kernel/org.ts";
@@ -64,7 +64,7 @@ export function nextRun(every: number, weekday: number | null, id: string, now =
   return iso(Date.parse(`${day}T02:00:00+08:00`) + minute * 60_000);
 }
 
-export type Ran = { added: number; total: number; note: string; undo: UndoInfo | null; courses: string[] };
+export type Ran = { name: string; added: number; total: number; note: string; undo: UndoInfo | null; courses: string[] };
 const listed = (titles: readonly string[]): string => `${titles.slice(0, 8).map((t) => `「${t}」`).join("")}${titles.length > 8 ? `…等 ${titles.length} 筆` : ""}`;
 
 async function fillCard(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, SyncMark>): Promise<Ran> {
@@ -82,7 +82,7 @@ async function fillCard(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, SyncM
   if (!out.done[0]!.changed) await write(c.db, extra);
   const { added, renamed } = got as unknown as SyncTaken;
   const note = [added.length ? listed(added.map((l) => l.title)) : "", renamed ? `${renamed} 筆照新的規則改了名稱` : "", noBlock ? "原本指定的區塊已經不在，放在卡片最上面" : "", src.note].filter(Boolean).join("。");
-  return { added: added.length, total: src.items.length, note, undo: out.undo, courses: [r.course_id] };
+  return { name: src.name, added: added.length, total: src.items.length, note, undo: out.undo, courses: [r.course_id] };
 }
 
 /** 標題裡寫的是哪個中心：去掉「中心」和結尾的數字來比，剛好一個才算；都沒有再比後兩個字。 */
@@ -128,7 +128,7 @@ async function fillMonths(c: Ctx, r: Raw, rule: SyncRule, known: Map<string, Syn
     lines.push(`${title}${old ? "" : "（新開的）"}`);
   }
   const note = [listed(lines), list.length > 12 ? `還有 ${list.length - 12} 個月，再檢查一次會繼續` : "", src.note].filter(Boolean).join("。");
-  return { added, total: src.items.length, note, undo: null, courses };
+  return { name: src.name, added, total: src.items.length, note, undo: null, courses };
 }
 
 /** 檢查一次。back＝把刪掉過的也加回來。讀不到時把原因記在設定上，再丟出去。 */
@@ -139,7 +139,7 @@ export async function runSync(c: Ctx, id: string, o: { back?: boolean } = {}): P
   const known = await knownOf(c, r.course_id);
   try {
     const out = await (rule.monthly && r.kind === "list" ? fillMonths : fillCard)(c, r, rule, known);
-    await run(c.db, "UPDATE syncs SET last_at = ?, last_added = ?, last_total = ?, last_note = ?, fails = 0, next_at = ? WHERE id = ?", iso(), out.added, out.total, out.note.slice(0, 600), nextRun(r.every, r.weekday, r.id), id);
+    await run(c.db, "UPDATE syncs SET label = CASE WHEN label = '' THEN ? ELSE label END, last_at = ?, last_added = ?, last_total = ?, last_note = ?, fails = 0, next_at = ? WHERE id = ?", out.name.slice(0, 60), iso(), out.added, out.total, out.note.slice(0, 600), nextRun(r.every, r.weekday, r.id), id);
     if (out.added && r.kind === "list") c.after(() => enqueue(c, { kind: "imports.dups", key: "imports.dups", delay: 20 }), "找重複的影片");
     return out;
   } catch (e) {
@@ -150,4 +150,3 @@ export async function runSync(c: Ctx, id: string, o: { back?: boolean } = {}): P
     throw e;
   }
 }
-export const makeId = (): string => newId("sy");

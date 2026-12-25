@@ -68,7 +68,7 @@ test("放進卡裡：指定的區塊、照年份分、還沒有那一年就新�
 
 const yt = (n: number, title: string, on: string | null = null): FoundItem => {
   const ref = `video${String(n).padStart(6, "0")}`;
-  return { ref: `yt:${ref}`, title, on, media: { id: `yt:${ref}`, type: "youtube", ref, seconds: 90, ratio: null, title, poster: null, hls: null, dead: null }, file: null, people: [], same: "", gone: false };
+  return { ref: `yt:${ref}`, title, on, media: { id: `yt:${ref}`, type: "youtube", ref, seconds: 90, ratio: null, title, poster: null, hls: null, dead: null }, file: null, people: [], same: "", have: false, gone: false };
 };
 test("加進卡裡：已經有的不重複、刪掉過的不加回來；規則改了只改還沒被人改過名稱的", () => {
   const list = [yt(1, "一月會議", "2026-01-05"), yt(2, "二月會議", "2026-02-05"), yt(3, "三月會議", "2026-03-05")];
@@ -90,7 +90,7 @@ test("加進卡裡：不在網站上播的存成連結，下次一樣認得；�
   const l = out.added[0]!;
   assert.deepEqual([l.media, l.files[0]!.url], [null, "https://www.youtube.com/watch?v=video000001"]);
   assert.equal(refsIn(out.doc).get("yt:video000001"), l.id);
-  const file = (url: string): FoundItem => ({ ref: "page:年度報告", title: "年度報告", on: null, media: null, people: [], same: "", gone: false, file: { id: "f", main: true, name: "年度報告", kind: "link", type: "pdf", key: null, hash: null, url, size: 0, mime: "" } });
+  const file = (url: string): FoundItem => ({ ref: "page:年度報告", title: "年度報告", on: null, media: null, people: [], same: "", have: false, gone: false, file: { id: "f", main: true, name: "年度報告", kind: "link", type: "pdf", key: null, hash: null, url, size: 0, mime: "" } });
   const a = takeIn(doc([]), [file("https://example.com/a.pdf")], rule({ place: "top" }), "");
   const b = takeIn(a.doc, [file("https://example.com/b.pdf")], rule({ place: "top" }), "", new Map(a.marks.map((m) => [m.ref, m])));
   assert.deepEqual([b.added.length, b.doc.lessons[a.added[0]!.id]!.files[0]!.url], [0, "https://example.com/b.pdf"]);

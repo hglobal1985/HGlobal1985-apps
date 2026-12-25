@@ -40,7 +40,13 @@ async function read(c: Ctx): Promise<FoundList> {
   else if (!(await c.reach()).any) return fail(403, "forbidden", "你沒有編輯課程的權限");
   const src = sourceOf(String(b.url ?? "")) ?? fail(400, "bad_url", NOT);
   const [known, cur] = course ? await Promise.all([knownOf(c, course), loadCourse(c, course)]) : [new Map<string, SyncMark>(), null];
-  return readSource(c, src, course, known, new Set(Object.keys(cur?.doc.lessons ?? {})));
+  return readSource(c, src, course, known, cur?.doc ?? null);
+}
+/** 設好的那一份現在讀到什麼：改規則時，看得到名稱會變成什麼。 */
+async function found(c: Ctx): Promise<FoundList> {
+  const r = await mine(c);
+  const [known, cur] = await Promise.all([knownOf(c, r.course_id), loadCourse(c, r.course_id)]);
+  return readSource(c, r, r.course_id, known, cur?.doc ?? null);
 }
 const list = async (c: Ctx, where = "", ...p: string[]): Promise<{ items: SyncRow[] }> => ({ items: await rowsOf(c, await rows<Raw>(c.db, `SELECT * FROM syncs ${where} ORDER BY pos, created_at`, ...p)) });
 
@@ -58,7 +64,11 @@ async function add(c: Ctx): Promise<SyncDone> {
     marksStmt(c, course, id, skip.map((ref) => ({ ref, lesson: null, name: "" }))),
     audit(c, "import.add", "course", course, src.url),
   ]);
-  const out = await runSync(c, id);
+  // 第一次就讀不到（清單設成私人、網址不對）：什麼都不留，修好再加。
+  const out = await runSync(c, id).catch(async (e: unknown) => {
+    await write(c.db, [st(c.db, "DELETE FROM syncs WHERE id = ?", id), st(c.db, "DELETE FROM sync_items WHERE sync_id = ?", id)]);
+    throw e;
+  });
   return { item: await one(c, id), added: out.added, undo: out.undo };
 }
 async function edit(c: Ctx): Promise<{ item: SyncRow }> {
@@ -133,6 +143,7 @@ export const routes: Routes = [
   post("/imports/syncs", "member", add),
   put("/imports/syncs/order", "page:imports", order),
   put("/imports/syncs/:id", "member", edit),
+  get("/imports/syncs/:id/found", "member", found),
   post("/imports/syncs/:id/run", "member", check),
   del("/imports/syncs/:id", "member", remove),
   get("/imports/dups", "page:dups", dupView),

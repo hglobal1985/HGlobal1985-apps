@@ -52,6 +52,8 @@ export type FoundItem = {
   people: PersonDoc[];
   /** 同一支影片已經在哪一張別的卡（卡片名稱）；沒有是空白。 */
   same: string;
+  /** 這張卡已經有了。 */
+  have: boolean;
   /** 這張卡加過、後來刪掉了（或合併時決定不要）：預設不勾。 */
   gone: boolean;
 };

@@ -1,21 +1,30 @@
 /** 新增內容的上半部：貼網址、選檔案、照片、錄音，和下面認出來的每一個。編輯畫面和管理中心的「＋」共用。 */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { errorText, useApi } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Field, Icon, IconButton, type IconName, Img, pickFiles, pickImages, Press, Text } from "@kit/ui";
+import { Field, flashText, Icon, IconButton, type IconName, Img, pickFiles, pickImages, Press, Text } from "@kit/ui";
 import { fileKind } from "@shared/links.ts";
 import { clock, dayText } from "@shared/time.ts";
+import { ListRow } from "./imports/list-row.tsx";
+import { canDrive, pickDrive, warmDrive } from "../files/google-drive";
+import type { PickerKeys } from "../files/google-drive-types.ts";
 import type { IntakeBox, Item } from "./intake-box.ts";
 import { Hint } from "./parts.tsx";
 import { canRecord } from "./record";
 import { Recorder } from "./recorder.tsx";
 import { Thumb } from "./thumb.tsx";
 
-export function IntakeList({ box, autoFocus }: { box: IntakeBox; autoFocus?: boolean }) {
+/** here＝這張卡現在有的影片和檔案（還沒發布的也算）；不知道要加進哪一張卡時不給。 */
+export function IntakeList({ box, autoFocus, here = null }: { box: IntakeBox; autoFocus?: boolean; here?: ReadonlyMap<string, string> | null }) {
   const { c, sp } = useTheme();
   const [text, setText] = useState("");
   const [rec, setRec] = useState(false);
   const items = box.items.use();
+  const drive = useApi<{ picker: PickerKeys | null }>(canDrive() ? "/imports/picker" : null, { fresh: 3600 }).data?.picker ?? null;
+  useEffect(() => {
+    if (drive) void warmDrive().catch(() => undefined);
+  }, [drive]);
   const ok = items.filter((x) => x.state === "ok").length;
   const busy = items.filter((x) => x.state === "wait" || x.state === "busy").length;
   return (
@@ -25,18 +34,17 @@ export function IntakeList({ box, autoFocus }: { box: IntakeBox; autoFocus?: boo
         <View style={{ flexDirection: "row", gap: sp(8) }}>
           <Way icon="ph-file-text-fill" label="選檔案" onPress={async () => box.files(await pickFiles({ many: true }))} />
           <Way icon="ph-image-bold" label="照片" onPress={async () => box.files(await pickImages({ many: true, max: 2560 }))} />
+          {drive ? <Way icon="ph-google-logo-bold" label="雲端硬碟" onPress={() => void pickDrive(drive).then((l) => box.cloud(l), (e) => flashText(errorText(e), "bad"))} /> : null}
           {canRecord() ? <Way icon="ph-microphone-fill" label="錄音" onPress={() => setRec(true)} /> : null}
         </View>
       </View>
       {items.length ? (
         <>
           <Text bold>{busy ? `正在讀取，還有 ${busy} 個…` : `認出 ${ok} 個${items.length > ok ? `，${items.length - ok} 個讀不到` : ""}`}</Text>
-          {items.map((x) => (
-            <Row key={x.key} x={x} box={box} />
-          ))}
+          {items.map((x) => (x.plan ? <ListRow key={x.key} x={x} plan={x.plan} box={box} here={here} /> : <Row key={x.key} x={x} box={box} />))}
         </>
       ) : (
-        <Hint>YouTube、乾淨世界、Google 雲端、一般網頁都可以。影片會自動帶出標題、長度、封面、日期和分享人；檔案用檔名當標題。加進去之後都還可以改。</Hint>
+        <Hint>YouTube、乾淨世界、Google 雲端、一般網頁都可以；貼播放清單就一次加整份，之後有新的也會自動加。影片會自動帶出標題、長度、封面、日期和分享人；檔案用檔名當標題。加進去之後都還可以改。</Hint>
       )}
       {rec ? <Recorder onDone={(p) => box.files([p])} onClose={() => setRec(false)} /> : null}
     </View>
@@ -60,7 +68,7 @@ function Row({ x, box }: { x: Item; box: IntakeBox }) {
   const kind = m ? { youtube: "YouTube 影片", mux: "影片", gj: "乾淨世界影片", audio: "聲音", clip: "影片" }[m.type] : fileKind(x.got?.probe.file?.type ?? "file").label;
   const same = x.got?.probe.same.filter((s, i, all) => all.findIndex((o) => o.path === s.path) === i) ?? [];
   const facts = l ? [kind, m?.seconds ? clock(m.seconds) : "", l.people.map((p) => p.name).join("、"), l.on ? dayText(l.on) : ""].filter(Boolean).join("・") : "";
-  return (
+  const row = (
     <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10), padding: sp(8), borderRadius: 16, backgroundColor: c.surface, borderWidth: 1, borderColor: x.state === "bad" ? c.danger : c.border, opacity: x.on ? 1 : 0.5 }}>
       <Press squeeze="row" disabled={x.state !== "ok"} role="checkbox" aria-checked={x.on} onPress={() => box.flip(x.key)} label={l?.title || x.name} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(10) }}>
         {l && !x.pic ? <Thumb lesson={l} media={m} w={76} /> : x.pic ? <Img src={x.pic} w={76} radius={11} ratio={16 / 9} /> : <View style={{ width: sz(76), height: sz(43), borderRadius: 11, backgroundColor: c.surfaceMuted }} />}
@@ -87,6 +95,19 @@ function Row({ x, box }: { x: Item; box: IntakeBox }) {
       </Press>
       {x.state === "bad" ? <IconButton icon="ph-arrow-clockwise-bold" size={20} label="再試一次" onPress={() => box.retry(x.key)} /> : null}
       {x.state === "ok" ? null : <IconButton icon="ph-x-bold" size={18} label={`拿掉${x.name}`} onPress={() => box.remove(x.key)} />}
+    </View>
+  );
+  if (!x.folder || x.state !== "ok") return row;
+  return (
+    <View style={{ gap: sp(6) }}>
+      {row}
+      <Press squeeze="row" onPress={() => box.unfold(x.key)} style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: sz(48), borderRadius: 12, backgroundColor: c.accentSoft, paddingHorizontal: sp(12) }}>
+        <Icon name="ph-folder-open-fill" size={20} color={c.accentText} />
+        <Text variant="callout" bold tone="accent" style={{ flex: 1 }}>
+          改成把裡面的檔案一個一個加進來
+        </Text>
+        <Icon name="chevron-forward" size={18} color={c.accentText} />
+      </Press>
     </View>
   );
 }

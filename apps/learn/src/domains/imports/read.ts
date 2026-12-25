@@ -2,7 +2,7 @@
  * 讀一整份：YouTube、乾淨世界的播放清單，Google 雲端資料夾，網頁上的檔案。
  * 讀不到就整個停下來說明原因；只讀到一半不會往下做，才不會漏加或誤刪。
  */
-import { type FileDoc, type FoundItem, type FoundList, type SyncKind, type SyncMark, extOfName, httpsUrl, kindOfUrl, listLink, nameWithoutExt, studioId, twDay } from "../../shared.ts";
+import { type FileDoc, type FoundItem, type FoundList, type StudioDoc, type SyncKind, type SyncMark, extOfName, httpsUrl, kindOfUrl, listLink, nameWithoutExt, refsIn, studioId, twDay } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { fail } from "../../kernel/http.ts";
 import { net } from "../../kernel/net.ts";
@@ -125,29 +125,33 @@ async function pageFiles(url: string): Promise<{ name: string; files: { name: st
 }
 
 // ───────────── 合成同一種格式 ─────────────
-/** course＝要加進哪一張卡（用來看「別張卡已經有」和「加過又刪掉的」）。讀到的影片會順便記下來，發布時才認得。 */
-export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), here: ReadonlySet<string> = new Set()): Promise<FoundList> {
+/** course＝要加進哪一張卡（用來標出「這張卡已經有」「加過又刪掉的」「別張卡也有」）。讀到的影片會順便記下來，發布時才認得。 */
+export async function readSource(b: Base, src: Source, course = "", known: ReadonlyMap<string, SyncMark> = new Map(), doc: StudioDoc | null = null): Promise<FoundList> {
   const cat = await b.catalog();
-  const gone = (ref: string): boolean => known.has(ref) && !here.has(known.get(ref)!.lesson ?? "");
+  const here = doc ? refsIn(doc) : new Map<string, string>();
+  const flags = (ref: string) => {
+    const have = here.has(ref) || !!doc?.lessons[known.get(ref)?.lesson ?? ""];
+    return { have, gone: !have && known.has(ref) };
+  };
   const base = { same: "", people: [], media: null, file: null };
   if (src.kind === "drive") {
     const got = await driveFolder(b, src.ref);
     const items = got.files.map((f): FoundItem => {
       const title = nameWithoutExt(f.name).slice(0, 120);
-      return { ...base, ref: `drive:${f.id}`, title, on: day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, Number(f.size) || 0), gone: gone(`drive:${f.id}`) };
+      return { ...base, ref: `drive:${f.id}`, title, on: day(f.createdTime) ?? day(f.modifiedTime), file: linkFile(title, f.webViewLink && httpsUrl(f.webViewLink) ? f.webViewLink : `https://drive.google.com/file/d/${f.id}/view`, Number(f.size) || 0), ...flags(`drive:${f.id}`) };
     });
     return { ...src, name: got.name, items, note: "" };
   }
   if (src.kind === "page") {
     const got = await pageFiles(src.url);
     if (!got.files.length) return fail(404, "no_files", "這個網頁上找不到檔案（PDF、簡報、文件…）");
-    return { ...src, name: got.name, items: got.files.map((f): FoundItem => ({ ...base, ref: `page:${f.name}`, title: f.name, on: null, file: linkFile(f.name, f.url), gone: gone(`page:${f.name}`) })), note: "" };
+    return { ...src, name: got.name, items: got.files.map((f): FoundItem => ({ ...base, ref: `page:${f.name}`, title: f.name, on: null, file: linkFile(f.name, f.url), ...flags(`page:${f.name}`) })), note: "" };
   }
   const got = src.url.includes("ganjing") ? await ganjingList(src.ref) : await youtubeList(b, src.ref);
   if (got.found.length) await saveMedia(b, ...got.found).run();
   const people = await guessPeople(b, cat, got.found.map((f) => f.title));
   const at = new Map<string, string>();
   for (const l of cat.lessons.values()) if (l.media && l.course.id !== course && !at.has(l.media.id)) at.set(l.media.id, l.course.title);
-  const items = got.found.map(({ on, ...media }, i): FoundItem => ({ ref: media.id, title: media.title, on, media, file: null, people: people[i]!, same: at.get(media.id) ?? "", gone: gone(media.id) }));
+  const items = got.found.map(({ on, ...media }, i): FoundItem => ({ ref: media.id, title: media.title, on, media, file: null, people: people[i]!, same: at.get(media.id) ?? "", ...flags(media.id) }));
   return { ...src, name: got.name, items, note: got.lost ? `有 ${got.lost} 支讀不到（已刪除、設成私人，或還在處理）` : "" };
 }
