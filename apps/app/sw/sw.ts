@@ -2,10 +2,11 @@
  * 離線程式：再打開時馬上有畫面、沒網路時用存好的、推播通知。
  * 規矩：新版上線安靜換新，不打斷正在看的人；登入憑證不存；換人登入或登出，個人的內容整個清掉。
  */
+import { FILES, H, NEXT, PAGE_KEY, PAGES } from "./names.ts";
 import { file, refill, take, used, video } from "./next.ts";
 import { page } from "./pages.ts";
 import "./push.ts";
-import { APPLE, FILES, forget, H, NEXT, PAGE_KEY, PAGES } from "./store.ts";
+import { APPLE, forget } from "./store.ts";
 
 declare const self: ServiceWorkerGlobalScope;
 type Routes = { addRoutes?(r: object[]): Promise<void> };
@@ -56,12 +57,19 @@ async function front(e: FetchEvent, icon: boolean): Promise<Response> {
   return had;
 }
 
-/** 畫面說的話：閒下來了、離開了（看了幾支）、現在是誰、要登出了。 */
+/** 畫面說的話：閒下來了、離開了（看了幾支）、存好的那一頁拿去用了、現在是誰、要登出了。 */
 self.addEventListener("message", (e) => {
-  const m = (e.data ?? {}) as { hg?: "idle" | "bye" | "who" | "out"; id?: string | null; seen?: number };
+  const m = (e.data ?? {}) as { hg?: "idle" | "bye" | "took" | "who" | "out"; id?: string | null; seen?: number };
   if (m.hg === "idle") e.waitUntil(refill());
   else if (m.hg === "bye") e.waitUntil(refill((m.seen ?? 0) >= 3));
   else if (m.hg === "out") e.waitUntil(forget());
+  else if (m.hg === "took")
+    e.waitUntil(
+      caches
+        .match(PAGE_KEY, { cacheName: NEXT })
+        .then(used)
+        .then(() => refill()),
+    );
   else if (m.hg === "who")
     e.waitUntil(
       (async () => {

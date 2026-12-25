@@ -1,5 +1,5 @@
 /** 跟離線程式（apps/app/sw）說話。它在背後把下一次要用的整頁準備好，下次一打開就有畫面。 */
-export type SwNote = { hg: "idle" } | { hg: "bye"; seen: number } | { hg: "who"; id: string | null } | { hg: "out" };
+export type SwNote = { hg: "idle" } | { hg: "bye"; seen: number } | { hg: "took" } | { hg: "who"; id: string | null } | { hg: "out" };
 
 /** 第一次來的這一頁還不歸它管，所以從登記簿找它，不用 controller。 */
 export const tellSw = (m: SwNote): void => void navigator.serviceWorker?.getRegistration("/").then((r) => r?.active?.postMessage(m)).catch(() => undefined);

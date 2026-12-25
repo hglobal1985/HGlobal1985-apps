@@ -48,7 +48,7 @@ export const BUG_CSS = `
 
 export const STAGE_CSS = `
 .sg{--cw:1cqw;--ch:1cqh;--nav:calc(66px*var(--ui,1) + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--tx,1),1.6);--pw:0px;--sw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
-.sg[hidden]{display:none}
+.sg[hidden],.sg.up .nv{display:none}
 .sg.bk{z-index:-1}
 .sg *{box-sizing:border-box}
 .sg button,.sg a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;text-decoration:none;cursor:pointer;touch-action:none;-webkit-user-drag:none}
@@ -151,13 +151,13 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .sg.thru .ps,.sg.thru .pg,.sg.thru .vl{pointer-events:none}.sg.thru .pl.cu iframe{pointer-events:auto}.sg.thru .pg button,.sg.thru .pg a{pointer-events:auto}
 @media(max-height:700px){.sd{gap:1px}.sd i{height:42px;padding:7px}.tx{gap:6px}.ti{-webkit-line-clamp:2}}
 @media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
-.s .sg{--sw:232px;--nav:0px}
+.s .sg{--sw:232px;--lf:232px;--nav:0px}.sg.up{--sw:0px;--nav:0px}
 @media(prefers-reduced-motion:reduce){.dk.go{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
 `;
 
 /** 橫著拿手機、平板橫放、電腦：左邊影片，右邊一整欄放文字和按鈕（html.w 由開頭的小程式決定，不是直接比寬高：鍵盤打開時會騙人）。 */
 export const WIDE_CSS = `
-.w .sg{--fs:max(1.1,min(var(--tx,1),1.35));--pw:clamp(270px,(100vw - var(--sw))*.33,400px)}
+.w .sg{--fs:max(1.1,min(var(--tx,1),1.35));--pw:clamp(270px,(100vw - var(--lf,0px))*.33,400px)}
 .w .sg.in .tp{right:0}
 .w .fx,.w .fx.v{--fw:min(var(--aw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
 .w .vl{right:var(--pw);background:linear-gradient(#0007,#0000 22%,#0000 82%,#0006)}

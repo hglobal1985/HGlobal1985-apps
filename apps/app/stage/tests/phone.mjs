@@ -9,7 +9,8 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 export const PIXEL = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 export const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export const demo = await startDemo({ port: Number(process.env.PORT ?? 8823) });
+/** APP=real：連打包好的整個 App 一起（要先 npm run build -w @hg/app）。 */
+export const demo = await startDemo({ port: Number(process.env.PORT ?? 8823), ...(process.env.APP ? { app: process.env.APP } : {}) });
 export const browser = await chromium.launch();
 
 /** 新的一支手機（自己的記憶、自己的離線程式）。 */
