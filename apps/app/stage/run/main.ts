@@ -27,6 +27,7 @@ function units(root: HTMLElement) {
 function mount(boot: StageBoot, hidden = false): ReelStage {
   if (window.__stage) return window.__stage;
   let root = document.getElementById("stage");
+  const drawn = !!root;
   if (!root) {
     if (__STAGE_CSS__ && !document.getElementById("sg-css")) {
       const s = document.createElement("style");
@@ -47,7 +48,7 @@ function mount(boot: StageBoot, hidden = false): ReelStage {
     boot.feed = { items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
     boot.spot = { i: spot.i, sec: spot.sec };
   }
-  return (window.__stage = runStage(root, boot));
+  return (window.__stage = runStage(root, boot, drawn));
 }
 window.__mountStage = mount;
 // 伺服器先畫的頁面：資料放在網頁的 #hg-data（舞台的一份、App 的一份）。
