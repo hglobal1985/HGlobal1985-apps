@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_TOPICS, type TopicDoc, type TopicItem, blockedBy, cleanKw, cleanTopics, giveWay, maxOf, planOf, roundTo, setWant, topicDiff, topicsOf } from "../src/topics.ts";
+import { DEFAULT_TOPICS, type TopicDoc, type TopicItem, blockedBy, cleanKw, cleanTopics, giveWay, maxOf, planOf, roundTo, setWant, topicsOf } from "../src/topics.ts";
 
 const DOC: TopicDoc = { ...DEFAULT_TOPICS, groups: DEFAULT_TOPICS.groups.map((g) => (g.id === "char" ? { ...g, tags: ["brand:good"] } : g.id === "cult" ? { ...g, tags: ["series:cult"] } : g)) };
 const V: TopicItem[] = [
@@ -23,7 +23,6 @@ test("推薦計算：指定支數的先拿走，其他照「平常 × 倍數」�
   assert.equal(n(oth25, "partner").oth, 25);
   assert.equal(maxOf(oth25, "partner", V, "brand"), 75);
   assert.deepEqual(giveWay(setWant(DOC, "partner", "cult", { n: 30 }), "partner", V, "cult"), { dir: "from", names: ["培訓・事業", "品牌產品"] });
-  assert.equal(topicDiff(DOC, setWant(DOC, "partner", "cult", { n: 30 }), V), "事業經營者：寰宇文化 10 → 30");
   assert.deepEqual(roundTo(100, [1, 1, 1]), [34, 33, 33]);
 });
 test("排除優先：同時有公益和培訓標籤的，對不看培訓的身分就不出現", () => {

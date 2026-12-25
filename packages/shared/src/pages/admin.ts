@@ -3,7 +3,7 @@ import { type AdminPage, CENTER_STAFF, HQ, SUPER } from "./def.ts";
 /** 「admin」這一區的後台頁。房間裡的順序就是這裡的順序。 */
 export const adminPages: AdminPage[] = [
   { code: "today", room: "today", title: "今天要處理", path: "/admin", roles: CENTER_STAFF, words: "待辦 審核 報名 決定 通過 退回", hint: "要你決定的都排在這裡：左右滑，或按下面兩顆按鈕。處理完就沒有了。" },
-  { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按儲存才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
+  { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按發布才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
   { code: "share", room: "talk", title: "分享文字", path: "/admin/share", roles: SUPER, words: "分享預設值 LINE 預覽 複製 課程網址 食譜網址 開頭", hint: "會員按「分享」時帶出去的那幾行字，改了馬上生效。", old: ["/admin/share-defaults"] },
   { code: "quotes", room: "talk", title: "學習金句", path: "/admin/quotes", roles: HQ, words: "金句 一句話 首頁輪播 預覽卡", hint: "出現在首頁，和 LINE 分享卡片的第二行。", old: ["/admin/quotes"] },
 ];
