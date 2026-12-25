@@ -1,0 +1,135 @@
+/** 存圖、刪圖：同一張圖只存一份；有人用就絕對不刪，沒人用的進回收桶 30 天。 */
+import { DEFAULT_SHARED_UPLOAD, type SharedUploadSettings, readSharedUpload } from "../../../../../packages/server-shared/src/upload-settings.ts";
+import { iso } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
+import { type Stmt, inChunks, inserts, many, marks, row, st, write } from "../../kernel/db.ts";
+import { fail, sha256 } from "../../kernel/http.ts";
+import type { Job } from "../../kernel/jobs.ts";
+import { type DbName, dbOf } from "../../kernel/tables.ts";
+import { extOf, imageSize, realImage } from "./image.ts";
+import { type Folder, isPicture, newKey, pubUrl } from "./keys.ts";
+import { readable, thumbsOf } from "./thumbs.ts";
+
+/** cover 一般封面、edm 海報、center 中心首頁大圖、photo 人物照（不縮尺寸）、logo（保留透明背景）、album 相簿照片（AVIF）。 */
+export type PicKind = "cover" | "edm" | "center" | "photo" | "logo" | "album";
+export type SavedImage = { key: string; url: string; width: number; height: number; bytes: number };
+const MAX = 25 * 1024 * 1024;
+
+/** 上傳壓縮設定和繳作業共用同一份（KV 的 upload）；讀不到用預設。記一分鐘。 */
+export async function uploadRules(b: Base): Promise<SharedUploadSettings> {
+  const had = b.mem.note<SharedUploadSettings>("upload-rules");
+  if (had) return had;
+  const r = (await readSharedUpload(b.env.SHARED).catch(() => null)) ?? DEFAULT_SHARED_UPLOAD;
+  b.mem.keep("upload-rules", r, 60_000);
+  return r;
+}
+
+/** 壓縮成要存的樣子；壓不了、沒有變小就用原本的，不擋上傳。 */
+async function squeeze(b: Base, data: ArrayBuffer, kind: PicKind): Promise<{ data: ArrayBuffer; ext: string }> {
+  const real = realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength)))!;
+  const same = { data, ext: extOf(real) };
+  if (real === "gif" || !b.env.IMAGES) return same;
+  const r = await uploadRules(b);
+  const size = imageSize(new Uint8Array(data));
+  const side = kind === "photo" ? 4096 : kind === "center" ? r.centerMaxSide : kind === "edm" ? r.edmMaxSide : r.imageMaxSide;
+  const quality = kind === "center" ? r.centerQuality : kind === "edm" ? r.edmQuality : r.imageQuality;
+  const long = size ? Math.max(size.width, size.height) : Infinity;
+  const format = kind === "logo" ? (real === "avif" ? "webp" : real) : kind === "album" ? "avif" : "jpeg";
+  // 手機已經壓好的（夠小、格式對）就不用再壓一次：又快，又不佔每月的縮圖張數。
+  if (real === format && long <= side && data.byteLength <= (kind === "logo" ? 1024 : 400) * 1024) return same;
+  try {
+    const input = await readable(data, side);
+    if (!input) return same;
+    const out = await (await b.env.IMAGES.input(input.body).transform({ width: side, height: side, fit: "scale-down", ...(format === "png" || kind === "logo" ? {} : { background: "#ffffff" }) }).output({ format: `image/${format}`, ...(format === "png" ? {} : { quality }) })).response().arrayBuffer();
+    return out.byteLength && (format !== real || long > side || out.byteLength < data.byteLength) ? { data: out, ext: extOf(format as "jpeg") } : same;
+  } catch (e) {
+    console.error("壓縮圖片失敗，照原樣存：", e instanceof Error ? e.message : e);
+    return same;
+  }
+}
+
+/** 存一張圖，回它的鑰匙和網址。同一張圖、同一種規格已經有了就直接沿用。 */
+export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder; id: string; kind: PicKind; by?: string }): Promise<SavedImage> {
+  if (!data.byteLength) return fail(400, "empty", "沒有收到圖片，請再選一次");
+  if (data.byteLength > MAX) return fail(413, "too_big", "圖片太大了，請選 25 MB 以內的");
+  const real = realImage(new Uint8Array(data, 0, Math.min(32, data.byteLength)));
+  if (!real) return fail(400, "not_image", "這個檔案不是可以用的圖片，請選 JPG、PNG 或 WebP");
+  const hash = await sha256(data);
+  const had = await row<{ key: string; bytes: number; width: number; height: number }>(b.db, "SELECT key, bytes, width, height FROM images WHERE hash = ? AND kind = ? LIMIT 1", hash, o.kind);
+  if (had && (await b.env.MEDIA.head(had.key))) {
+    await write(b.db, [keepImages(b, [had.key]), st(b.db, "UPDATE images SET checked = 0, at = ? WHERE key = ?", b.now, had.key)]);
+    return { ...had, url: pubUrl(had.key) };
+  }
+  const x = await squeeze(b, data, o.kind);
+  const size = imageSize(new Uint8Array(x.data)) ?? { width: 0, height: 0 };
+  const key = newKey(o.folder, o.id, x.ext);
+  await b.env.MEDIA.put(key, x.data, { httpMetadata: { contentType: `image/${x.ext === "jpg" ? "jpeg" : x.ext}` } });
+  await st(b.db, "INSERT OR REPLACE INTO images (key, hash, kind, bytes, width, height, by_id, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", key, hash, o.kind, x.data.byteLength, size.width, size.height, o.by ?? "", b.now).run();
+  return { key, url: pubUrl(key), bytes: x.data.byteLength, ...size };
+}
+
+/** 這些檔案裡，現在還有人在用的（讀每一區 tables.ts 登記的 files 欄位，一欄都不會漏）。 */
+export async function usedKeys(b: Base, keys: readonly string[]): Promise<Set<string>> {
+  const { domains } = await import("../index.ts"); // 用的時候才載入：每一區也會用到這支，先載入會繞成一圈
+  const cols = new Map<DbName, [table: string, col: string][]>();
+  for (const d of domains) for (const [t, r] of Object.entries(d.tables)) for (const c of r.files ?? []) cols.set(r.db ?? "db", [...(cols.get(r.db ?? "db") ?? []), [t, c]]);
+  const found = await inChunks([...new Set(keys)], 90, async (part) => {
+    const out: string[] = [];
+    for (const [name, list] of cols) {
+      const db = dbOf(b.env, name);
+      const got = await many<{ k: string }[]>(db, ...list.map(([t, c]) => st(db, `SELECT ${c} k FROM ${t} WHERE ${c} IN (${marks(part.length)})`, ...part)));
+      out.push(...got.flat().map((r) => r.k));
+    }
+    return out;
+  });
+  return new Set(found);
+}
+/** 又要用了：從回收桶拿出來。 */
+export const keepImages = (b: Base, keys: (string | null | undefined)[]): Stmt | null => {
+  const list = keys.filter((k): k is string => !!k).slice(0, 90);
+  return list.length ? st(b.db, `DELETE FROM image_trash WHERE key IN (${marks(list.length)})`, ...list) : null;
+};
+/**
+ * 換掉或刪掉圖之後叫它（放在回應後面做：c.after(dropImages(…))）：還有別的地方在用就不動，沒人用的進回收桶，30 天後才真的刪。
+ */
+export async function dropImages(b: Base, keys: (string | null | undefined)[], reason: "replaced" | "deleted" | "unused" = "replaced", by = ""): Promise<number> {
+  const list = [...new Set(keys)].filter((k): k is string => !!k && isPicture(k));
+  if (!list.length) return 0;
+  const used = await usedKeys(b, list);
+  const gone = list.filter((k) => !used.has(k));
+  const bytes = await Promise.all(gone.map((k) => b.env.MEDIA.head(k).then((h) => h?.size ?? 0, () => 0)));
+  if (!gone.length) return 0;
+  await write(b.db, inserts(b.db, "image_trash", ["key", "bytes", "reason", "by_id", "at", "purge_at"], gone.map((k, i) => [k, bytes[i]!, reason, by, b.now, iso(b.ms + 30 * 86_400_000)]), "OR IGNORE"));
+  return gone.length;
+}
+/** 真的刪掉一張圖和它的縮圖。 */
+export async function eraseImage(b: Base, key: string): Promise<void> {
+  const small = await b.env.MEDIA.list({ prefix: thumbsOf(key), limit: 100 });
+  await b.env.MEDIA.delete([key, ...small.objects.map((o) => o.key)]);
+}
+
+/** 每天：回收桶滿 30 天的真的刪掉；刪之前再看一次，又有人用的拿出來。 */
+export async function purgeTrash(j: Job): Promise<{ note: string }> {
+  let n = 0;
+  while (j.left() > 60_000) {
+    const list = (await many<{ key: string }[]>(j.db, st(j.db, "SELECT key FROM image_trash WHERE purge_at < ? ORDER BY purge_at LIMIT 50", j.now)))[0]!.map((r) => r.key);
+    if (!list.length) break;
+    const used = await usedKeys(j, list);
+    const gone = list.filter((k) => !used.has(k));
+    for (const k of gone) await eraseImage(j, k);
+    await write(j.db, [st(j.db, `DELETE FROM image_trash WHERE key IN (${marks(list.length)})`, ...list), !!gone.length && st(j.db, `DELETE FROM images WHERE key IN (${marks(gone.length)})`, ...gone)]);
+    n += gone.length;
+  }
+  return { note: `刪掉 ${n} 張` };
+}
+/** 每天：上傳七天了還沒有放進任何地方的圖（選了又取消的），放進回收桶。 */
+export async function sweepNew(j: Job): Promise<{ note: string }> {
+  let n = 0;
+  while (j.left() > 60_000) {
+    const list = (await many<{ key: string }[]>(j.db, st(j.db, "SELECT key FROM images WHERE checked = 0 AND at < ? ORDER BY at LIMIT 80", iso(j.ms - 7 * 86_400_000))))[0]!.map((r) => r.key);
+    if (!list.length) break;
+    n += await dropImages(j, list, "unused");
+    await write(j.db, [st(j.db, `UPDATE images SET checked = 1 WHERE key IN (${marks(list.length)})`, ...list)]);
+  }
+  return { note: `沒用到的 ${n} 張` };
+}
