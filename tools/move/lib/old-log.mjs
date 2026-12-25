@@ -187,7 +187,10 @@ export function squash(list, minutes = 10) {
     const k = [r.by_id, r.action, r.kind, r.target_id, r.detail].join("|");
     const had = last.get(k);
     if (had && Date.parse(r.at) - Date.parse(had.at) <= minutes * 60_000) had.at = r.at;
-    else last.set(k, r), out.push(r);
+    else {
+      last.set(k, r);
+      out.push(r);
+    }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
