@@ -4,15 +4,23 @@
  */
 import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { reportCrash } from "@kit/data";
+import { warmPage } from "@kit/layers";
+import { TABS } from "@shared/routes.ts";
 
 const PARTS: Record<string, ComponentType> = {
   icons: lazy(() => import("./load-icons")),
+  reels: lazy(() => import("@/features/reels/part")),
 };
 
 export function Always() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setReady(true), 1500);
+    const t = setTimeout(() => {
+      setReady(true);
+      // 其他分頁的程式也先下載好：第一次按過去就不用等。斷線那一條提示要先有，斷了線才下載得到。
+      for (const x of TABS) void warmPage(x.path);
+      void import("./bar-rows").catch(() => undefined);
+    }, 1500);
     return () => clearTimeout(t);
   }, []);
   if (!ready) return null;

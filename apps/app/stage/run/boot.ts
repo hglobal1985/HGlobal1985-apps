@@ -1,5 +1,5 @@
 /** 伺服器寫在網頁裡、給舞台用的東西（window.__HG），以及背後載入 App 的方法。 */
-import type { ReelFeed, ReelMe } from "../../../../packages/shared/src/stage.ts";
+import type { ReelFeed, ReelMe, ReelStage } from "../../../../packages/shared/src/stage.ts";
 import { later } from "./env.ts";
 
 export type StageBoot = {
@@ -22,6 +22,8 @@ export type StageBoot = {
 declare global {
   interface Window {
     __HG?: StageBoot;
+    /** 單獨的舞台檔載好以後才有：自己把舞台畫出來。hidden＝先畫好藏著，等 App 說 show() 才開始播。 */
+    __mountStage?: (boot: StageBoot, hidden?: boolean) => ReelStage;
   }
 }
 
