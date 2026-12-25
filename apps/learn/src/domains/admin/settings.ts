@@ -16,6 +16,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   "list-limits": { page: "list-limits", keys: ["lists"], label: "已改清單份數" },
   heads: { page: "heads", keys: ["heads"], label: "已改找課的標題列" },
   tasks: { page: "tasks", keys: ["tasks"], label: "已改三件小事" },
+  search: { page: "search", keys: ["search"], label: "已改搜尋設定" },
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
 };
 function groupOf(c: Ctx) {

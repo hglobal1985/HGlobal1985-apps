@@ -14,4 +14,5 @@ export const walkPages: AdminPage[] = [
   { code: "tasks", room: "look", title: "三件小事", path: "/admin/tasks", roles: HQ, words: "任務 每天 小事 目標 分鐘 預覽 澆水", hint: "每位會員每天看到哪幾件事、給誰看、什麼時候出現", icon: "ph-check-circle" },
   { code: "badges", room: "look", title: "學習成就與徽章", path: "/admin/badges", roles: HQ, words: "徽章 成就 任務 條件 解鎖 抽選 影片", hint: "做到什麼可以拿到哪一枚徽章", icon: "ph-medal", old: ["/admin/achievements"] },
   { code: "rank", room: "look", title: "排行榜", path: "/admin/rank", roles: SUPER, words: "排行 名次 學習時數 中心 平均", hint: "要不要開、列前幾名、幾人以上的中心才排平均", icon: "ph-trophy" },
+  { code: "search", room: "system", title: "搜尋", path: "/admin/search", roles: SUPER, words: "搜尋 關聯詞 同音 錯字 相似度 門檻 找不到 標籤 試搜尋", hint: "關聯詞、大家在找什麼、每一個門檻、試搜尋", icon: "ph-magnifying-glass", old: ["/admin/search-settings", "/admin/synonyms"] },
 ];

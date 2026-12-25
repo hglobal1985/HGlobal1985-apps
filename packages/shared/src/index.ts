@@ -38,5 +38,6 @@ export * from "./walk/list.ts";
 export * from "./walk/order.ts";
 export * from "./walk/rank.ts";
 export * from "./walk/recipe.ts";
+export * from "./walk/search.ts";
 export * from "./walk/task.ts";
 export * from "./walk/tile.ts";

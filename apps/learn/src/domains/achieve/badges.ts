@@ -5,7 +5,7 @@ import { type Stmt, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
-import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm } from "../../shared.ts";
+import { type AdminBadge, BADGE_UNITS, type BadgeKind, FEATURES, type MyBadge, type MyBadges, badgeKind, badgeLine, clip, norm, wordsOf } from "../../shared.ts";
 import type { Catalog } from "../catalog/index.ts";
 import { type BadgeRow, badgeRows } from "./data.ts";
 import { factsOf } from "./facts.ts";
@@ -113,7 +113,7 @@ export async function orderBadges(c: Ctx) {
 /** GET /admin/badge-targets?kind=lesson|course|series&q=：指定學習要選哪一個（最多 20 筆）。 */
 export async function badgeTargets(c: Ctx): Promise<{ items: { id: string; title: string; sub: string }[] }> {
   const cat = await c.catalog();
-  const words = norm(c.q("q") ?? "").split(/\s+/).filter(Boolean);
+  const words = wordsOf(c.q("q"));
   const hit = (t: string) => words.every((w) => norm(t).includes(w));
   const kind = c.q("kind");
   if (kind === "series") return { items: [...cat.series.values()].filter((s) => hit(`${s.name} ${s.title}`)).slice(0, 20).map((s) => ({ id: s.id, title: s.title || s.name, sub: `${s.courses.length} 門課` })) };
