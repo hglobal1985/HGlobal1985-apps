@@ -26,7 +26,7 @@ test("人名簿：新增、改名留舊名、名字和別人重複會說是誰�
 
   const x = await boss.ok<Saved>("book/save", { name: "按錯的人", fields: { job_title: ["講師"], upline_platinum: { id: "partner" } } });
   await boss.ok("changes/undo", { batch: x.batch });
-  for (const [t, col] of [["persons", "id"], ["person_names", "member_id"], ["person_parts", "member_id"], ["person_codes", "member_id"], ["uplines", "member_id"], ["dists", "id"]]) assert.deepEqual(rowsOf(w.roster, `SELECT * FROM ${t} WHERE ${col} = ?`, x.id), [], t);
+  for (const [t, col] of [["persons", "id"], ["person_names", "member_id"], ["person_parts", "member_id"], ["person_codes", "member_id"], ["uplines", "member_id"], ["dists", "id"]]) assert.deepEqual(rowsOf(w.roster, `SELECT * FROM ${t} WHERE ${col} = ?`, x.id), [], `${t} 還留著東西`);
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
 
