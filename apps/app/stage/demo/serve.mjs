@@ -3,9 +3,10 @@
  *   node --no-warnings apps/app/stage/demo/serve.mjs --port 8820
  *   http://localhost:8820/            訪客
  *   http://localhost:8820/?as=member  會員；?first=y1 指定第一支；?only=y 只留 YouTube
+ *   --app 連整個 App 一起（要先 npm run build -w @hg/app）
  *   http://localhost:8820/home        其他頁的外框（/find、/chat、/me、/course/1…）；/demo/down 升級中、/demo/offline 沒網路；用 LINE 的識別字串打開＝引導頁
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -21,6 +22,11 @@ import { demoCaptions, demoFeed } from "./data.ts";
 import { makeMedia, tinyOf } from "./make.mjs";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
+const LEARN = fileURLToPath(new URL("../../../learn/dist/", import.meta.url));
+const NONE = { js: [], css: [] };
+/** 打包好的整個 App 的檔名。 */
+const built = () => (existsSync(join(LEARN, "shell.json")) ? JSON.parse(readFileSync(join(LEARN, "shell.json"), "utf8")).app : NONE);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 /** 和正式站一樣壓縮再送，量到的大小才是真的。 */
 const packed = (body, assets, kind) => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "content-encoding": "gzip" } });
@@ -34,15 +40,18 @@ function ranged(req, file, type) {
   return new Response(all.subarray(from, to + 1), { status: 206, headers: { "content-type": type, "accept-ranges": "bytes", "content-range": `bytes ${from}-${to}/${all.length}`, "content-length": String(to - from + 1) } });
 }
 
-export async function startDemo({ port = 8820, minify = true, app = { js: [], css: [] } } = {}) {
+/** app："real"＝背後真的載入打包好的 App；hello＝每次打開網頁先等幾毫秒，當作第一次連線的時間。 */
+export async function startDemo({ port = 8820, minify = true, app = NONE, hello = 0 } = {}) {
   const MEDIA = makeMedia();
-  const assets = await buildStage({ minify, app });
+  const assets = await buildStage({ minify, app: app === "real" ? built() : app });
   const events = [];
   const s = await serve({
     port,
     async fetch(req) {
       const u = new URL(req.url);
       const p = u.pathname;
+      if (p.startsWith("/_expo/") || p.startsWith("/assets/")) return assetResponse(LEARN, p) ?? new Response("沒有這個檔案", { status: 404 });
+      if (hello && !p.startsWith("/api/")) await wait(hello);
       const member = u.searchParams.get("as") === "member" || /as=member/.test(req.headers.get("cookie") ?? "");
       if (p.startsWith("/api/v2/media/demo/")) {
         const f = join(MEDIA, p.slice(19).replace(/\.\./g, ""));
@@ -78,6 +87,6 @@ export async function startDemo({ port = 8820, minify = true, app = { js: [], cs
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--port");
-  const s = await startDemo({ port: at > 0 ? Number(process.argv[at + 1]) : 8820, minify: !process.argv.includes("--dev") });
+  const s = await startDemo({ port: at > 0 ? Number(process.argv[at + 1]) : 8820, minify: !process.argv.includes("--dev"), app: process.argv.includes("--app") ? "real" : NONE });
   console.log(`短影音示範：${s.url}/ （會員：${s.url}/?as=member）`);
 }
