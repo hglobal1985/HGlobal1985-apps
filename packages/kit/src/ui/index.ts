@@ -31,6 +31,7 @@ export { SheetScroll } from "./sheet-scroll.tsx";
 export { SheetRow, type SheetRowProps } from "./sheet-row.tsx";
 export { EditSheet, type EditSheetProps } from "./edit-sheet.tsx";
 export { Overlay } from "./overlay";
+export { askLogin } from "./ask-login.ts";
 export { choiceSheet, confirmAsk, confirmDanger, confirmSheet, type Choice } from "./confirm.tsx";
 export { flashText, showFlash } from "./flash.ts";
 export { undoBar, type UndoInfo } from "./undo.ts";

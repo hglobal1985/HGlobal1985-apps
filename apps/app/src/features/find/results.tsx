@@ -46,7 +46,7 @@ export function Results({ q, onWord }: { q: string; onWord: (q: string) => void 
     <View style={{ gap: sp(14), opacity: busy ? 0.6 : 1 }}>
       {data.terms.length ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(8) }}>
-          {data.terms.map((t) => (
+          {data.terms.slice(0, 3).map((t) => (
             <Tag key={t} label={t} onPress={() => onWord(t)} />
           ))}
         </View>

@@ -1,6 +1,7 @@
 /** 找課頁、系列頁、品牌頁的資料。 */
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
+import type { Badge } from "../member.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -80,6 +81,25 @@ export type BrandPage = {
 };
 
 /** 找課頁標題列的名稱和順序（誰看得到在「三種身分看得到什麼」）。 */
+/** GET /find/people 的一位。 */
+export type FindPerson = {
+  id: string;
+  name: string;
+  path: string;
+  pic: Pic | null;
+  rank: string;
+  badge: Badge | null;
+  center: string;
+  titles: string[];
+  lessons: number;
+  /** 我訂閱他的頻道。 */
+  followed: boolean;
+  /** 和我同一個中心。 */
+  near: boolean;
+  /** 不是寰宇的人：只有超級管理員看得到。 */
+  outside: boolean;
+};
+
 export type HeadsSetting = { list: { key: HeadKey; title: string }[] };
 export function cleanHeads(v: unknown): HeadsSetting {
   const had = (Array.isArray((v as HeadsSetting | null)?.list) ? (v as HeadsSetting).list : []).filter((x) => x && HEADS.includes(x.key));

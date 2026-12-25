@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import type { CourseCard, LessonRow } from "../../../shared/src/content.ts";
+import type { GateResult } from "../../../shared/src/gate.ts";
 import type { BigTile } from "../../../shared/src/walk/find.ts";
 import { TILE_LABEL, type Tile } from "../../../shared/src/walk/tile.ts";
 import { clock } from "../../../shared/src/time.ts";
@@ -17,11 +18,11 @@ import { Press } from "../ui/press";
 import { Text } from "../ui/text.tsx";
 import { Cover } from "./cover.tsx";
 import { count } from "../../../shared/src/text.ts";
-import { amountText, courseLines, lessonLines, lessonTime, lockText, whenTag } from "./say.ts";
+import { amountText, courseLines, lessonLines, lessonTime, lockText, stepText, whenTag } from "./say.ts";
 
 type Common = { href?: string; onPress?: () => void; /** 右邊的按鈕（加到清單、⋯）。 */ action?: ReactNode; progress?: number };
 
-function Words({ title, sub, meta, lines = 2, dim }: { title: string; sub?: string; meta?: string; lines?: number; dim?: boolean }) {
+function Words({ title, sub, meta, lines = 3, dim }: { title: string; sub?: string; meta?: string; lines?: number; dim?: boolean }) {
   return (
     <>
       <Text bold lines={lines} tone={dim ? "muted" : "default"}>
@@ -39,6 +40,19 @@ function Words({ title, sub, meta, lines = 2, dim }: { title: string; sub?: stri
       ) : null}
     </>
   );
+}
+/** 還差一步就能看的：小鎖頭加一句短的。 */
+function Step({ gate }: { gate: GateResult | null }) {
+  const { c } = useTheme();
+  const text = stepText(gate);
+  return text ? (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+      <Icon name="lock-closed" size={13} color={c.textMuted} />
+      <Text variant="caption" tone="muted" lines={1}>
+        {text}
+      </Text>
+    </View>
+  ) : null;
 }
 /** 卡片的外框：白底、圓角、陰影照佈景。 */
 function Frame({ href, onPress, label, children, action }: Omit<Common, "progress"> & { label: string; children: ReactNode }) {
@@ -66,12 +80,17 @@ function Line({ href, onPress, action, cover, label, children, highlight }: Omit
   );
 }
 
+/** 已經結束、但是有教材可以看的不標「已結束」：看的人在意的是有沒有東西看，每一張都標只會變成雜訊。 */
+const tagOf = (x: CourseCard, day: string) => {
+  const tag = whenTag(x.starts, x.ends, day);
+  return tag?.over && x.lessons ? null : tag;
+};
 /** ratio 3/4＝直式海報（有海報就用海報）；title＝改用別的名稱（系列頁顯示日期、幾月）。 */
 export function CourseTile({ card, width = 200, ratio = 16 / 9, title, brief, href = card.path, ...rest }: Common & { card: CourseCard; width?: number; ratio?: number; title?: string; /** 只要名稱，不要第二、三行。 */ brief?: boolean }) {
   const { sp } = useTheme();
   const day = today();
   const { sub, meta } = courseLines(card, day);
-  const when = whenTag(card.starts, card.ends, day);
+  const when = tagOf(card, day);
   const name = title || card.title;
   return (
     <Frame href={href} label={name} {...rest}>
@@ -86,37 +105,34 @@ export function CourseLine({ card, href = card.path, highlight, ...rest }: Commo
   const { sz } = useTheme();
   const day = today();
   return (
-    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={sz(118)} radius={10} when={whenTag(card.starts, card.ends, day)} lock={lockText(card.gate)} progress={rest.progress} />}>
+    <Line href={href} highlight={highlight} {...rest} cover={<Cover pic={card.pic} title={card.title} tint={card.tint} w={sz(118)} radius={10} when={tagOf(card, day)} lock={lockText(card.gate)} progress={rest.progress} />}>
       <Words title={card.title} {...courseLines(card, day)} />
     </Line>
   );
 }
 export function LessonLine({ row, href, where, highlight, ...rest }: Common & { row: LessonRow; /** false＝已經在那門課裡，不用再寫課名。 */ where?: boolean; highlight?: boolean }) {
-  const { c, sz } = useTheme();
+  const { sz } = useTheme();
   const { sub, meta } = lessonLines(row, where);
   const lock = lockText(row.gate);
   return (
     <Line href={href ?? (rest.onPress ? undefined : row.no ? `${row.course.path}?${row.no}` : row.course.path)} highlight={highlight} {...rest} cover={<Cover pic={row.pic} title={row.title} w={sz(118)} radius={10} time={lessonTime(row)} lock={lock} progress={rest.progress} />}>
       <Words title={row.title} sub={sub} meta={meta} />
-      {!row.gate.open && !lock ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-          <Icon name="lock-closed" size={13} color={c.textMuted} />
-          <Text variant="caption" tone="muted" lines={1}>
-            {row.gate.text}
-          </Text>
-        </View>
-      ) : null}
+      <Step gate={row.gate} />
     </Line>
   );
 }
 
+/** 只標還沒開始的。 */
+const soon = (on: string | null) => {
+  const tag = whenTag(on, on, today());
+  return tag?.over ? null : tag;
+};
 const PLACE: Record<BigTile["kind"], string> = { series: "門課程", course: "", brand: "門課程", center: "門課程" };
 /** 系列、只有一門的課、品牌、中心：一張大封面，左下角寫訂閱和點閱。 */
 export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean }) {
   const { c, sp } = useTheme();
   // 有好幾門課的只寫幾門、幾個教材：手機上一行放不下總時數。
   const sub = PLACE[t.kind] && t.courses ? [`${t.courses} ${PLACE[t.kind]}`, amountText(t.lessons, 0)].filter(Boolean).join("・") : amountText(t.lessons, t.minutes);
-  const over = whenTag(t.on, t.on, today());
   return (
     <Frame href={t.path} label={t.title} {...rest}>
       <Cover
@@ -126,7 +142,7 @@ export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { til
         w={width}
         eager={eager}
         logo={t.logo}
-        when={over && !over.over ? over : null}
+        when={soon(t.on)}
         stats={
           t.follows || t.views ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, backgroundColor: "rgba(0,0,0,0.6)" }}>
@@ -137,7 +153,7 @@ export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { til
         }
       />
       <View style={{ padding: sp(12), gap: 2, paddingRight: rest.action ? sp(46) : sp(12) }}>
-        <Text variant="headline" lines={2}>
+        <Text variant="headline" lines={3}>
           {t.title}
         </Text>
         {sub ? (
@@ -178,7 +194,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
             </View>
           </View>
         ) : (
-          <Cover pic={t.pic} title={t.title} tint={t.tint} w={sz(118)} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" ? whenTag(t.on, t.on, today()) : null} />
+          <Cover pic={t.pic} title={t.title} tint={t.tint} w={sz(118)} radius={10} time={t.seconds ? clock(t.seconds) : ""} lock={lock} progress={rest.progress} when={t.kind === "course" ? soon(t.on) : null} />
         )
       }
     >
@@ -196,11 +212,7 @@ export function TileLine({ tile: t, href = t.path, highlight, kind = true, note,
           </Text>
         </View>
       ) : null}
-      {t.gate && !t.gate.open && !lock ? (
-        <Text variant="caption" tone="muted" lines={1}>
-          {t.gate.text}
-        </Text>
-      ) : null}
+      <Step gate={t.gate} />
     </Line>
   );
 }

@@ -1,5 +1,5 @@
 export { ThemeProvider, useTheme, SITE_LOOK, ADMIN_LOOK, type Look, type Theme } from "./theme.tsx";
-export { BoxWidth, useLayout } from "./layout.ts";
+export { BoxWidth, useLayout, useRoom } from "./layout.ts";
 export { columnsFor, portraitColumns, tileColumns, type Layout, type Size } from "./layout-core.ts";
 export { barHeight, covers, gradients, light, dark, minTouch, motion, navHeight, radius, shadow, space, type, z, type Colors, type Tint, type TypeName } from "./tokens.ts";
 export { Insets, SafeArea, useDeviceInsets } from "./safe-area";

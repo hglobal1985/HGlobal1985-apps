@@ -27,6 +27,17 @@ export function TextCover({ title, tint, w, h }: { title: string; tint?: string;
   );
 }
 
+/** 標誌：白底、四周留白，整個放得進去（標誌多半是照白底設計的，深色畫面也用白底）。 */
+function LogoFace({ pic, w }: { pic: Pic; w: number }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, paddingVertical: "5%", paddingHorizontal: "11%", backgroundColor: c.textOnAccent }}>
+      <View style={{ flex: 1 }}>
+        <Img {...fromPic(pic)} w={w} fill fit="contain" clear />
+      </View>
+    </View>
+  );
+}
 export type CoverProps = {
   pic: Pic | null;
   title: string;
@@ -55,7 +66,7 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
   const small = w < 190;
   const done = progress >= 0.98;
   return (
-    <Img {...fromPic(pic)} w={w} ratio={ratio} radius={radius} eager={eager} fit={logo ? "contain" : "cover"} fallback={<TextCover title={title} tint={tint} w={w} h={w / ratio} />}>
+    <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} />}>
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>
