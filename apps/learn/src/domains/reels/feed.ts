@@ -1,0 +1,156 @@
+/**
+ * 短影音的一批：替這個人排順序、前面放開場短影音、中間插四格。
+ * 速度是這裡最重要的事：第一批先同時問「他報名了什麼、喜歡什麼、看過什麼」，再問一次這幾支的數字，一共兩趟；下一批只要一趟。
+ */
+import { REEL_TABS, type ReelEntry, type ReelFeed, type ReelRules, type ReelTab, type Taste, interestOf, rankOf, seeded, spread } from "../../shared.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { many, rows, st } from "../../kernel/db.ts";
+import { cookies } from "../../kernel/http.ts";
+import type { CourseGate } from "../catalog/access.ts";
+import type { Catalog } from "../catalog/types.ts";
+import { apart, clipReel, clipsOf, pickClips, quickFirst } from "./clips.ts";
+import { type Line, readLine, writeLine } from "./cursor.ts";
+import { type Grid, pickGrid, posterGrid } from "./grids.ts";
+import { type Show, reelsOf } from "./items.ts";
+import { openShared } from "./open.ts";
+import { dayClip } from "./pass.ts";
+import { type Choice, type Pool, poolOf, sharesOf } from "./pool.ts";
+import { slotsOf } from "./weave.ts";
+
+/** 一批幾支、一輪排幾支。 */
+const SIZE = 8;
+const ROUND = 120;
+
+export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
+  const line = readLine(c.q("cursor"));
+  const tab = line?.tab ?? REEL_TABS.find((t) => t === c.q("tab")) ?? "for";
+  const [pool, s] = await Promise.all([poolOf(c), c.settings("reels")]);
+  const more = !!line?.rest.length && line.mark === pool.mark;
+  const open = line ? null : c.q("open");
+  const [g, mine, shared] = await Promise.all([c.gate(), more ? null : tasteOf(c, tab), open ? openShared(c, open, s.clipSec) : null]);
+  const now: Line = more ? { ...line } : await draw(c, g, pool, s, mine!, line ?? { tab, round: 0, given: 0, drawn: 0, seed: Math.floor(Math.random() * 2 ** 31), mark: "", rest: [] });
+
+  const shows: Show[] = shared && "show" in shared ? [shared.show] : [];
+  if (!line && tab !== "center") await opening(c, pool, s, now, mine!, shows);
+  const had = new Set(shows.flatMap((x) => ("l" in x ? [x.l.play] : [])));
+  while (shows.length < SIZE && now.rest.length) {
+    const x = pool.list[now.rest.shift()!];
+    now.drawn++;
+    if (x && g.reel(x.l) && !had.has(x.l.play)) shows.push({ id: now.round > 1 ? `${x.id}~${now.round}` : x.id, l: x.l, ...dayClip(x.l, s.clipSec, c.ms) });
+  }
+  const reels = await reelsOf(c, g, shows);
+  const items = await weave(c, g, s, reels, now.given);
+  now.given += reels.length;
+  return {
+    items, tab, loops: s.loops, cursor: pool.list.length && (now.drawn || now.rest.length) ? writeLine(now) : null,
+    ...(shared && "lost" in shared ? { lost: shared.lost } : {}),
+  };
+}
+
+// ───────────── 這個人喜歡什麼、看過什麼 ─────────────
+type Mine = { tastes: Taste[]; /** 最近看過的（教材編號、clip:編號）。 */ seen: Set<string>; follows: { kind: string; id: string }[] };
+async function tasteOf(c: Ctx, tab: ReelTab): Promise<Mine> {
+  const me = c.viewer?.id;
+  if (!me) return { tastes: [], seen: new Set(), follows: [] };
+  const [[likes, follows], seen, pool, s] = await Promise.all([
+    many<[{ id: string; at: string }, { kind: string; id: string }]>(
+      c.db,
+      st(c.db, "SELECT target_id AS id, at FROM likes WHERE member_id = ? AND kind = 'play' ORDER BY at DESC LIMIT 300", me),
+      st(c.db, "SELECT kind, target_id AS id FROM follows WHERE member_id = ? AND ? = 'subs'", me, tab),
+    ),
+    rows<{ reel: string; sec: number; opened: number; at: string }>(c.events, "SELECT reel, sec, opened, at FROM reel_me WHERE member_id = ? ORDER BY at DESC LIMIT 500", me),
+    poolOf(c),
+    c.settings("reels"),
+  ]);
+  const byPlay = new Map(pool.list.map((x) => [x.l.play, x.id]));
+  const after = c.ms - s.seenHours * 3600_000;
+  return {
+    tastes: [
+      ...likes.flatMap((r) => (byPlay.has(r.id) ? [{ id: byPlay.get(r.id)!, at: Date.parse(r.at), liked: true }] : [])),
+      ...seen.map((r) => ({ id: r.reel, at: Date.parse(r.at), sec: r.sec, opened: r.opened > 0 })),
+    ],
+    seen: new Set(seen.filter((r) => Date.parse(r.at) >= after).map((r) => r.reel)),
+    follows,
+  };
+}
+
+// ───────────── 排一輪 ─────────────
+async function draw(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, mine: Mine, was: Line): Promise<Line> {
+  const cat = await c.catalog();
+  const list = visible(cat, pool, g, was.tab, mine);
+  const round = was.round + 1;
+  // 訪客看過什麼伺服器不知道：接著同一個順序往下拿，全部輪過一遍才重新洗牌。會員就照他看過的重排。
+  const skip = c.viewer || !list.length ? 0 : was.drawn % list.length;
+  const seed = c.viewer ? was.seed + round : was.seed + Math.floor(was.drawn / Math.max(1, list.length));
+  const plays = new Set([...mine.seen].flatMap((id) => cat.lessons.get(id)?.play ?? []));
+  const seen = new Set(list.filter((x) => plays.has(x.l.play)).map((x) => x.id));
+  const order = await sorted(c, pool, s, list, mine, seen, seed, was.tab, skip + ROUND);
+  const at = new Map(pool.list.map((x, i) => [x.id, i]));
+  return { ...was, round, mark: pool.mark, rest: order.slice(skip).map((id) => at.get(id)!) };
+}
+async function sorted(c: Ctx, pool: Pool, s: ReelRules, list: Choice[], mine: Mine, seen: ReadonlySet<string>, seed: number, tab: ReelTab, limit: number): Promise<string[]> {
+  const rand = seeded(seed ^ 0x5bd1e995);
+  // 訂閱的：沒看過的新影片在前面，只稍微打散，同一個系列不連續太多支。
+  if (tab === "subs") return spread([...list].sort((a, b) => b.on - a.on), { ...s, zoneRotate: false, randomPct: 15, seriesBalance: 0 }, { seen, rand, limit }).map((x) => x.id);
+  const ranked = rankOf(s, list, { interest: interestOf(s, mine.tastes, pool.at, c.ms), pop: popOf(c, pool), seen, now: c.ms, rand: seeded(seed) }) as Choice[];
+  if (tab === "center") return spread(ranked, { ...s, zoneRotate: false }, { seen, rand, limit }).map((x) => x.id);
+  const shares = await sharesOf(c, ranked, await c.settings("topics"), c.viewer?.kind ?? "outsider");
+  return (shares ? spread(shares.list, { ...s, zoneRotate: true }, { seen, rand, limit, zones: shares.zones, exact: true }) : spread(ranked, s, { seen, rand, limit, zones: pool.zones })).map((x) => x.id);
+}
+/** 這個分頁、這個人看得到的影片；同一支影片放在好幾門課裡只留一支。 */
+function visible(cat: Catalog, pool: Pool, g: CourseGate, tab: ReelTab, mine: Mine): Choice[] {
+  const ok = tab === "for" ? () => true : tab === "center" ? inCenter(g) : followed(cat, mine.follows);
+  const had = new Set<string>();
+  return pool.list.filter((x) => ok(x) && !had.has(x.l.play) && g.reel(x.l) && !!had.add(x.l.play));
+}
+function inCenter(g: CourseGate): (x: Choice) => boolean {
+  const unit = g.viewer?.center?.id;
+  return (x) => !!unit && x.c.hosts.some((h) => h.unit === unit);
+}
+function followed(cat: Catalog, follows: Mine["follows"]): (x: Choice) => boolean {
+  const on = new Set(follows.map((f) => `${f.kind}:${f.id}`));
+  // 訂閱會員的頻道＝他上台分享的影片。
+  const talks = new Set(follows.filter((f) => f.kind === "channel").flatMap((f) => (cat.speakers.get(f.id) ?? []).flatMap((p) => p.lessons.map((l) => l.id))));
+  return (x) => on.has(`series:${x.series}`) || on.has(`course:${x.c.id}`) || x.brands.some((b) => on.has(`brand:${b}`)) || x.c.hosts.some((h) => on.has(`center:${h.unit}`)) || talks.has(x.id);
+}
+/** 每支有幾個讚（排序時稍微加分用）：每台機器十分鐘讀一次；還沒讀到就先不看，不讓人等。 */
+function popOf(c: Ctx, pool: Pool): ReadonlyMap<string, number> {
+  const had = c.mem.note<Map<string, number>>("reel-pop");
+  if (had) return new Map(pool.list.flatMap((x) => (had.has(x.l.play) ? [[x.id, had.get(x.l.play)!]] : [])));
+  c.mem.keep("reel-pop", new Map(), 30_000);
+  c.after(async () => {
+    const list = await rows<{ id: string; n: number }>(c.db, "SELECT target_id AS id, likes + guest_likes AS n FROM counts WHERE kind = 'play' AND likes + guest_likes > 0");
+    c.mem.keep("reel-pop", new Map(list.map((r) => [r.id, r.n])), 600_000);
+  }, "短影音的讚數");
+  return new Map();
+}
+
+// ───────────── 開場 ─────────────
+/** 最前面放幾支自己主機的短片：一秒多就開始播。keep＝正在看的那一支會留著，少放一支。 */
+async function opening(c: Ctx, pool: Pool, s: ReelRules, line: Line, mine: Mine, shows: Show[]): Promise<void> {
+  const order = line.rest.map((i) => pool.list[i]!);
+  const all = await clipsOf(c);
+  const last = new Set((cookies(c.req).get("hg_clip") ?? "").split("."));
+  const clips = pickClips(all, order, Math.max(0, s.openers - (c.q("keep") ? 1 : 0)), { rand: Math.random, seen: mine.seen, last });
+  shows.push(...clips.map((clip) => ({ id: clipReel(clip.id), clip })));
+  const first = !all.length && s.openers && !c.q("keep") ? quickFirst(order) : undefined;
+  const at = new Map(pool.list.map((x, i) => [x.id, i]));
+  line.rest = (first ? [first, ...order.filter((x) => x !== first)] : apart(order, clips)).map((x) => at.get(x.id)!);
+}
+
+// ───────────── 穿插 ─────────────
+async function weave(c: Ctx, g: CourseGate, s: ReelRules, reels: ReelEntry[], given: number): Promise<ReelEntry[]> {
+  const slots = slotsOf(s, !c.viewer && !c.unknown, given + reels.length);
+  const pages = await Promise.all(
+    reels.map(async (_, i): Promise<ReelEntry | null> => {
+      const n = given + i + 1;
+      const slot = slots.get(n);
+      const id = `${slot}-${n}-${Math.floor(Math.random() * 1e6)}`;
+      if (!slot) return null;
+      if (slot === "promo") return { insert: true, kind: "promo", id };
+      const grid: Grid | null = await (slot === "posters" ? posterGrid(c, g, s, id, Math.random) : pickGrid(c, g, id, Math.random));
+      return grid && { insert: true, ...grid };
+    }),
+  );
+  return reels.flatMap((r, i) => (pages[i] ? [r, pages[i]] : [r]));
+}

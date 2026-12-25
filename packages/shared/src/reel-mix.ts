@@ -4,6 +4,7 @@
  * 影片少的系列也常出現、每次打開都不太一樣、看過的先往後排。
  */
 import type { ReelRules, ReelTune } from "./settings/watch.ts";
+export { REEL_LIMITS, TUNE_LAYERS, TUNE_STEPS, type ReelRules, type ReelTune, type TuneLayer } from "./settings/watch.ts";
 
 /** 短影音的四大專區：寰宇課程、寰宇教育中心、安麗官方資源、安麗品牌館。 */
 export const REEL_ZONES = ["courses", "centers", "amway", "brands"] as const;

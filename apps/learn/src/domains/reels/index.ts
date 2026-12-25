@@ -1,5 +1,11 @@
-/** 短影音：排什麼、開場短影音、成效（負責：2 看）。 */
+/** 短影音：排什麼、開場短影音、分享網址、行為紀錄、成效（負責：2 看）。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { cleanReels } from "./events.ts";
+import { cardOfReel } from "./open.ts";
+import { reelReport } from "./report.ts";
+import { compat, routes } from "./routes.ts";
 import { tables } from "./tables.ts";
 
-export const reels: Domain = { name: "reels", tables };
+export const reels: Domain = { name: "reels", routes, compat, tables, card: cardOfReel, crons: [cleanReels], report: reelReport };
+/** 給後台「三種身分」頁的格子：平常每 100 支，每一支影片出現幾次。 */
+export { usualOf } from "./pool.ts";

@@ -94,4 +94,9 @@ export const watchSettings = {
     return r;
   }),
   reel_tune: setting(NO_TUNE, cleanTune),
+  /** 短影音成效的建議按過「先不要」：哪一個 → 到哪一天以前不再出現。 */
+  reel_tips: setting({ no: {} as Record<string, string> }, (v) => {
+    const no = (v as { no?: unknown } | null)?.no;
+    return { no: Object.fromEntries(Object.entries(no && typeof no === "object" ? no : {}).filter((x): x is [string, string] => typeof x[1] === "string").slice(-100)) };
+  }),
 };
