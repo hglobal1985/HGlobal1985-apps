@@ -69,6 +69,20 @@ const rule = (def: AiUseRule, v: unknown): AiUseRule => {
   return { ranks, others: n(s.others, def.others), guest: n(s.guest, def.guest), perYear: n(s.perYear, def.perYear) };
 };
 
+export type PosterField = { name: string; hint: string };
+const POSTER_FIELDS: PosterField[] = [
+  { name: "日期", hint: "活動舉辦日期（含星期）" },
+  { name: "時間", hint: "活動開始與結束時間；線上、現場時間不同要分開寫" },
+  { name: "主題", hint: "活動名稱或演講主題（最大的標題）" },
+  { name: "活動介紹", hint: "活動內容、特色、亮點的說明" },
+  { name: "講師", hint: "主講人姓名與稱謂" },
+  { name: "講師資歷", hint: "講師的經歷、獎銜、成就" },
+  { name: "講師介紹", hint: "對講師的文字介紹" },
+  { name: "地點", hint: "實體地址、場地名稱、線上連結或會議資訊" },
+  { name: "費用", hint: "報名費、票價、是否免費" },
+  { name: "主辦單位", hint: "主辦、協辦單位與聯絡方式" },
+];
+
 /** 「studio」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const studioSettings = {
   thumbs: setting(THUMBS, (v) => {
@@ -77,10 +91,22 @@ export const studioSettings = {
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
   downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),
-  ai: setting(AI, (v) => {
+  ai: setting<AiRules>(AI, (v) => {
     const r = aiRules(v);
     const models = Object.fromEntries(Object.entries(r.models).filter(([k, id]) => isAiJob(k) && typeof id === "string" && !isClaude(id) && aiModel(id)?.kind === AI_JOBS[k].kind && id !== AI_JOBS[k].model));
     return { ...r, mode: r.mode === "claude" ? r.mode : "cloudflare", effort: ["low", "medium", "high", "xhigh"].includes(r.effort) ? r.effort : AI.effort, models };
+  }),
+  /** 海報上的字要整理成哪些欄位（日期、時間、主題…），hint 是告訴 AI 這一欄放什麼。 */
+  posterFields: setting<{ list: PosterField[] }>({ list: POSTER_FIELDS }, (v) => {
+    const seen = new Set<string>(["其他內容"]);
+    const said = (v as { list?: unknown } | undefined)?.list;
+    const list = (Array.isArray(said) ? (said as Partial<PosterField>[]) : []).flatMap((x) => {
+      const name = String(x?.name ?? "").trim().slice(0, 20);
+      if (!name || seen.has(name)) return [];
+      seen.add(name);
+      return [{ name, hint: String(x.hint ?? "").trim().slice(0, 120) }];
+    });
+    return { list: list.length ? list.slice(0, 20) : POSTER_FIELDS };
   }),
   /** 會員用的 AI 一天幾次，照獎銜（後台「AI 使用次數」）。 */
   aiUses: setting(USES, (v) => Object.fromEntries((Object.keys(AI_USES) as AiUse[]).map((k) => [k, rule(USES[k], (v as Partial<AiUseRules> | undefined)?.[k])])) as AiUseRules),

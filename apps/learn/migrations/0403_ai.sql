@@ -8,6 +8,14 @@ CREATE TABLE ai_usage (                -- 全站每天用掉幾點；日期照�
   full_at TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
 
+CREATE TABLE ai_job_days (             -- 今天的額度是哪一項工作用掉的（後台「AI 中心」）
+  day TEXT NOT NULL,
+  job TEXT NOT NULL,                   -- packages/shared/src/ai-models.ts 的 AI_JOBS
+  n INTEGER NOT NULL DEFAULT 0,
+  neurons REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, job)
+) WITHOUT ROWID;
+
 CREATE TABLE ai_tries (                -- 同一件工作失敗幾次（最多再試三次；成功就刪掉）
   item TEXT PRIMARY KEY,
   n INTEGER NOT NULL DEFAULT 0,
