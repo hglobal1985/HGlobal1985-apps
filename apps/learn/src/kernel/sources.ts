@@ -1,8 +1,8 @@
 /**
- * 各區登記的「待辦」和「主動提醒」（domain.ts 的 todos、watches）。App 啟動時收在這裡，
- * 通知那一區（早上的提醒、主動提醒）和管理中心的「今天」從這裡拿，不用互相引用。
+ * 各區登記的「待辦」「主動提醒」「每月報告的段落」（domain.ts 的 todos、watches、report）。App 啟動時收在這裡，
+ * 通知那一區和管理中心的「今天」從這裡拿，不用互相引用。
  */
-import type { Todo, WatchItem } from "../shared.ts";
+import type { MemberKind, Todo, WatchItem } from "../shared.ts";
 import type { Base } from "./base.ts";
 import type { Ctx } from "./ctx.ts";
 
@@ -30,9 +30,22 @@ export type Watch = Pick<WatchItem, "kind" | "group" | "label" | "desc" | "link"
   run: (b: Base) => Promise<{ k: string; label: string }[]>;
 };
 
+/** 每月學習報告裡由別區算的段落；還沒有人登記＝那一段不出現，信照寄。from、to＝那個月的起訖（ISO）。 */
+export type ReportParts = {
+  /** 短影音那一套推薦：這個月看了幾支短影音、替他挑 n 支（看過的不挑、一門課最多一支）。 */
+  reels?: (b: Base, o: { members: string[]; from: string; to: string; n: number }) => Promise<Map<string, { seen: number; picks: { lesson: string; why: string }[] }>>;
+  /** 這個月的熱門教材，三種身分各一份（最熱門的在前面）。 */
+  hot?: (b: Base, o: { from: string; to: string; n: number }) => Promise<Record<MemberKind, string[]>>;
+  /** 這個月拿到的徽章名稱（最難的在前面）。 */
+  badges?: (b: Base, o: { members: string[]; from: string; to: string }) => Promise<Map<string, string[]>>;
+  /** 一句學習金句。 */
+  quote?: (b: Base) => Promise<string>;
+};
+
 let todos: readonly TodoSource[] = [];
 let watches: readonly Watch[] = [];
-export function knowSources(list: readonly { name: string; todos?: TodoSource[]; watches?: Watch[] }[]): void {
+let parts: ReportParts = {};
+export function knowSources(list: readonly { name: string; todos?: TodoSource[]; watches?: Watch[]; report?: ReportParts }[]): void {
   const one = <T extends { kind: string }>(all: T[], what: string): T[] => {
     const seen = new Set<string>();
     for (const x of all) {
@@ -43,6 +56,8 @@ export function knowSources(list: readonly { name: string; todos?: TodoSource[];
   };
   todos = one(list.flatMap((d) => d.todos ?? []), "待辦");
   watches = one(list.flatMap((d) => d.watches ?? []), "主動提醒");
+  parts = Object.assign({}, ...list.map((d) => d.report ?? {})) as ReportParts;
 }
 export const todoSources = (): readonly TodoSource[] => todos;
 export const watchSources = (): readonly Watch[] => watches;
+export const reportParts = (): ReportParts => parts;
