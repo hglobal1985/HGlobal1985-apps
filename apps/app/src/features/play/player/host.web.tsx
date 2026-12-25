@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useWindowDimensions } from "react-native";
 import { useSession } from "@kit/session";
 import { useFloor } from "@kit/theme";
-import { shadow, z } from "@kit/theme/tokens.ts";
+import { shadow, video, z } from "@kit/theme/tokens.ts";
 import { Captions } from "./captions.tsx";
 import { Blur, Controls, poke } from "./controls.tsx";
 import { useLockScreen } from "./lock-screen.web.ts";
@@ -74,7 +74,7 @@ export default function PlayerHost() {
   // 圓球裡的影片填滿圓圈，其他地方整支看得到。
   const pic = isBall ? { w: Math.round(at.h * Math.max(ratio, 1)), h: Math.round(at.h * Math.max(1, 1 / ratio)) } : fitBox(at.w, at.h - top, ratio);
   const style: CSSProperties = {
-    position: "fixed", left: at.x, top: at.y, width: at.w, height: at.h, overflow: "hidden", background: "#000", transformOrigin: "50% 50%",
+    position: "fixed", left: at.x, top: at.y, width: at.w, height: at.h, overflow: "hidden", background: video.black, transformOrigin: "50% 50%",
     zIndex: view === "full" ? z.layer : z.mini, visibility: view === "none" ? "hidden" : "visible", pointerEvents: view === "none" ? "none" : "auto",
     borderRadius: isBall ? at.h / 2 : isMini ? 14 : 0, boxShadow: view === "small" ? shadow.float : undefined, touchAction: view === "small" ? "none" : "manipulation", userSelect: "none",
   };

@@ -1,4 +1,5 @@
 /** 換影片時決定用哪一個播放程式：YouTube 或自己的。兩個都只建一次，換過去時另一個停住、藏在下面。 */
+import { video } from "@kit/theme/tokens.ts";
 import { av } from "./av.web.ts";
 import type { Driver } from "./driver.ts";
 import { type Engine, type Report, isYt } from "./types.ts";
@@ -8,7 +9,7 @@ type Kind = "yt" | "av";
 export function makeDriver(out: Report): Driver {
   /** 影片的家：React 畫好外框以後放進去，之後不再搬動（YouTube 一搬就重新載入）。 */
   const home = document.createElement("div");
-  home.style.cssText = "position:absolute;inset:0;overflow:hidden;background:#000";
+  home.style.cssText = `position:absolute;inset:0;overflow:hidden;background:${video.black}`;
   const made: Partial<Record<Kind, { box: HTMLElement; e: Engine }>> = {};
   let now: Kind | null = null;
   const get = (k: Kind): Engine => {

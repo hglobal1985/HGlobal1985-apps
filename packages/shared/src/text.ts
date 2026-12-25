@@ -11,5 +11,7 @@ export const clip = (s: string, n: number): string => (s.length > n ? `${s.slice
 export function count(n: number): string {
   return n >= 10_000 ? `${(Math.floor(n / 1000) / 10).toString()}萬` : n.toLocaleString("en-US");
 }
+/** 全站沒有繳費，金額只拿來顯示「原價」（杜杜龍 2026-12-13）。null＝手機 App 裡不出現金額，回空白。 */
+export const priceText = (n: number | null): string => (n === null ? "" : n > 0 ? `原價 ${n.toLocaleString("en-US")} 元` : "免費");
 /** 檔案大小：「3.2 MB」。0 是空白。 */
 export const sizeText = (n: number): string => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1024))} KB` : "");

@@ -34,8 +34,8 @@ export type CoursePage = {
   /** 打開時先準備好哪一筆：上次看到一半的 > 還沒看的第一筆 > 第一筆。 */
   now: string | null;
   done: number;
-  /** 我能不能改這門課、發布教材。 */
-  can: { edit: boolean; materials: boolean };
+  /** 我能不能改這門課、發布教材、看名單（要報名的課是報名名單，不用報名的是訂閱名單）。 */
+  can: { edit: boolean; materials: boolean; roster: boolean };
   /** 分享出去以後搬到別門課的教材：分享編號 → 現在的網址（App 裡點連結不經過伺服器轉址，由畫面換過去）。 */
   moved: Record<string, string>;
 };

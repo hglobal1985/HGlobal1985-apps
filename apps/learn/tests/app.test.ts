@@ -5,6 +5,7 @@ import type { Domain } from "../src/kernel/domain.ts";
 import { fail } from "../src/kernel/http.ts";
 import { del, get, post } from "../src/kernel/router.ts";
 import { cookieName } from "../src/kernel/session.ts";
+import { saveSetting } from "../src/kernel/setting.ts";
 import { ORIGIN, world } from "./world.ts";
 
 const who = (c: { viewer: { id: string } | null }) => ({ who: c.viewer?.id ?? null });
@@ -16,6 +17,13 @@ const probe: Domain = {
     get("/t/inside", "internal", () => ({ ok: true })), del("/t/member/:id", "member", (c) => ({ id: c.params.id })),
     get("/t/boom", "guest", () => { throw new Error("壞掉了 a@b.com 0912345678"); }),
     get("/t/no", "guest", () => fail(409, "taken", "已經有人用了", { by: "x" })),
+    post("/t/save", "super", async (c) => {
+      const done = () => c.settings("learn").then((x) => x.donePct);
+      const both = () => Promise.all([done(), c.snapshot("probe", ["settings"], done)]);
+      const was = await both();
+      await saveSetting(c, "learn", { donePct: c.qn("n", 90, 1, 100) });
+      return { was, now: await both() };
+    }),
   ],
 };
 
@@ -89,6 +97,11 @@ test("舊版畫面叫舊網址：說網站升級中；沒有這個網址是 404�
   const w = await world({ more: [probe] });
   assert.deepEqual([(await w.as("guest").get("/api/v2/courses")).body.error.code, (await w.as("guest").get("/t/none")).status, (await w.as("guest").post("/t/open")).status], ["old_app", 404, 405]);
   assert.equal((await w.as("guest").get("/api/v2/version")).body.sha, "test");
+});
+test("改完設定，同一次請求接下來讀到的就是新的", async () => {
+  const w = await world({ more: [probe] });
+  assert.deepEqual((await w.as("super").post("/t/save?n=80")).body, { was: [95, 95], now: [80, 80] });
+  assert.deepEqual((await w.as("super").post("/t/save?n=70")).body, { was: [80, 80], now: [70, 70] });
 });
 test("停機搬家中：只有版本看得到，排程不跑", async () => {
   const w = await world({ more: [probe], env: { CLOSED: "1" } });

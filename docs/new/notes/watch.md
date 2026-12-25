@@ -7,10 +7,14 @@
 - [x] 伺服器先畫的殼 `apps/learn/src/shell/`：短影音頁、其他頁的外框、引導頁、升級中、沒網路。
 - [x] 離線程式 `apps/app/sw/`：再打開馬上有畫面、沒網路用存好的、推播、換人清乾淨。
 - [x] App 接手 `apps/app/src/features/reels/`：`host.web.tsx`（告訴舞台擺哪裡、播不播、按了做什麼）、`open-stage.web.ts`（先開在別的分頁時先準備）、`open-reel.web.ts`（App 裡點分享連結）。手機 App 版 `host.tsx` 只留接口，沒有在手機上跑過。
-- [ ] `reels` 伺服器（推薦、三個分頁、穿插、開場短影音、行為紀錄、成效）和搬資料。
-- [ ] `play` 伺服器＋課程頁＋全站唯一的播放器。
-- [ ] `social`（讚、留言、分享、訂閱）。
-- [ ] 聽課模式、離線、影片裡找一句話。
+- [x] `reels` 伺服器（推薦、三個分頁、穿插、開場短影音、行為紀錄、成效）和搬資料 `tools/move/domains/reels.mjs`。
+- [x] `play` 伺服器（課程頁、播放資料、學習時數、字幕、點閱）。
+- [x] 課程頁 `apps/app/src/features/play/course-page.tsx`、全站唯一的播放器 `features/play/player/`（課程頁那一格、小圓球、小視窗、全螢幕、鎖定畫面）。
+- [x] `social`：讚、留言、分享的伺服器和畫面（`features/social/`）。
+- [x] 在 App 裡看檔案 `features/files/view.ts` 的 `viewFile()`：PDF、簡報、Word、Excel、圖片、文字，全站共用。
+- [ ] 短影音第一頁瘦身（壓縮後 60 KB 內、伺服器 300 毫秒內）。
+- [ ] 搬資料 `tools/move/domains/watch.mjs`。
+- [ ] 短影音的兩個後台頁、字幕設定頁、聽課模式、離線、影片裡找一句話。
 - [ ] 量速度整頁（`tools/speed/run.mjs` 目前量舞台示範站）、填 `09-速度.md`。
 
 ## 決定過什麼
@@ -22,8 +26,15 @@
 - 引導頁只有標題「寰宇行動大學」和一顆「走進校園」（杜杜龍 2026-12-23 指定，和正式站一樣）。改字要重切字型，見 `guide/words.ts`。
 - 開場短片給上傳的人的要求：faststart、每 1 秒一個關鍵畫面、封面 540 寬。
 
+- 課程頁的影片固定在最上面、內容從下面捲過（杜杜龍看過的樣品），取代 2026-12-06「往下捲不縮小、不釘住」。
+- 播放器的盒子永遠待在 App 最外層、自己對齊頁面留的那一格：YouTube 的外框一搬動就會重新載入，所以不可以搬進頁面裡。
+- 學習時數：把影片切 100 格，真的播過才打勾；每 60 秒、暫停、離開時送；送不出去先留在手機，下次再送。
+- 瀏覽器只准先靜音播時，整個畫面都是「點一下開聲音」，其他按鈕先不出來。
+- 網頁版 `pointerEvents: "box-none"` 直接寫在 style 裡沒有作用，一律用 `@kit/theme` 的 `through`。
+- 看 Word、簡報的程式跑在隔離的小框裡，拿不到登入資料；`/office/` 的檔頭要有 `access-control-allow-origin: *`（`apps/learn/src/shell/stored.ts`）。
+
 ## 動到的共用檔案
-`packages/shared/src/stage.ts`、`packages/devkit/src/http.ts`、`apps/learn/src/shell/index.ts`（接 `hasNext`）、`apps/app/src/shell/always.tsx`（其他分頁的程式先下載、`reels` 一行）、`apps/app/src/shell/bars.tsx`（斷線時下載不到不會壞）、`apps/app/package.json`、`.gitignore`。
+`packages/shared/src/stage.ts`、`packages/devkit/src/http.ts`、`apps/learn/src/shell/index.ts`（接 `hasNext`）、`apps/app/src/shell/always.tsx`（其他分頁的程式先下載、`reels` 一行）、`apps/app/src/shell/bars.tsx`（斷線時下載不到不會壞）、`apps/app/src/shell/slots.ts`（`needNow`）、`short.tsx`、`search.ts`、`apps/app/package.json`、`.gitignore`；共用元件 `through`、`progress.tsx`（從最上面開始畫）、`course-card.tsx`（`who`、`going`）、`bottom-sheet`、`lightbox`、`screen`、佈景的 `route`、`player`。
 
 ## 怎麼測
 - `node --no-warnings --test 'apps/app/stage/tests/*.test.ts' apps/learn/tests/shell.test.ts`

@@ -1,12 +1,12 @@
 /**
  * 量速度，印成表格；有一項超過目標就算失敗（docs/new/09-速度.md）。
- *   node --no-warnings tools/speed/run.mjs                     自己開示範網站（假資料），全部量
+ *   node --no-warnings tools/speed/run.mjs                     自己開一個整站（示範資料），全部量；要先打包前台
  *   node --no-warnings tools/speed/run.mjs --only 短影音        只量名字裡有這幾個字的
  *   node --no-warnings tools/speed/run.mjs --url <網址>         量別的網站（本機 dev:learn，或上線後的正式站）
  *   --runs 5  每一項量幾次取中間（預設 3）　--phone 安卓　--json <檔案>
  *
  * 條件：中階手機（比這台電腦慢 4 倍）、4G 1.6 Mbps、來回 150 毫秒、每次都是全新的手機。
- * 示範網站每次打開網頁多等 400 毫秒，當作「第一次連線」和伺服器查資料的時間（本機量不到）。
+ * 自己開的整站是真的伺服器程式，資料庫照雲端的來回時間回答（cloud.mjs），每次打開都當成剛開的機器，再加 300 毫秒的連線時間。
  * YouTube 是真的連到 YouTube 播；其他影片是自己畫的示範片（每秒 600 Kb）。
  */
 import { writeFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const RUNS = Number(opt("--runs") ?? 3);
 const only = opt("--only");
 const phones = opt("--phone") ? [opt("--phone")] : Object.keys(PHONES);
-const demo = opt("--url") ? null : await (await import("../../apps/app/stage/demo/serve.mjs")).startDemo({ port: Number(opt("--port") ?? 8824), app: "real", hello: 150 + 400 });
+const demo = opt("--url") ? null : await (await import("./cloud.mjs")).startSite({ port: Number(opt("--port") ?? 8824), hello: 300, cold: true });
 const site = (opt("--url") ?? demo.url).replace(/\/$/, "");
 const browser = await launch();
 const rows = [];
@@ -90,9 +90,9 @@ await item("短影音：再打開一次", async (ctx) => {
   return { "短影音：再打開，有畫面": t.poster, "短影音：再打開，開始播": t.play };
 });
 await item("短影音：YouTube", async (ctx) => {
-  const a = await watchFirst(ctx, "/?first=y1");
+  const a = await watchFirst(ctx, "/reel/speed/1");
   await a.p.close();
-  const b = await watchFirst(ctx, "/?first=y2");
+  const b = await watchFirst(ctx, "/reel/speed/2");
   return { "短影音：YouTube 第一支的畫面": a.t.poster, "短影音：YouTube 開始播（從來沒看過）": a.t.play, "短影音：YouTube 開始播（看過 YouTube 影片）": b.t.play };
 });
 await item("換頁", async (ctx) => {
@@ -103,7 +103,7 @@ await item("換頁", async (ctx) => {
   await p.until(() => document.getElementById("stage").hidden, null, 5000);
   return { "換頁：短影音到首頁": await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => r(performance.now() - window.__up))))) };
 });
-for (const [name, path] of [["首頁", "/home"], ["課程頁", "/course/1"]])
+for (const [name, path] of [["首頁", "/home"], ["課程頁", "/night/2026"]])
   await item(`${name}：第一次打開`, async (ctx) => {
     const p = await tab(ctx);
     await p.goto(site + path, { waitUntil: "commit" });

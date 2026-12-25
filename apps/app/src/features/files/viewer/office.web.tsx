@@ -4,14 +4,15 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { errorText } from "@kit/data";
+import { paper } from "./paper.ts";
 import { Bar, Note } from "./parts.tsx";
-import { type Progress, type SlimDoc, slimOffice } from "./slim.ts";
+import { type Progress, type SlimDoc, slimOffice } from "./slim.web.ts";
 
 /** 小框裡那支程式的版本（檔名帶版本號，換新的不會影響還開著的人）。 */
 const VER = 6;
 const page = (): string => {
   const o = location.origin;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:#e9ecea;overflow:auto;-webkit-overflow-scrolling:touch}.docx-wrapper{background:#e9ecea!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${VER}.min.mjs"></script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${o}/office/; style-src 'unsafe-inline'; img-src blob: data:; font-src data: blob:"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:${paper.desk};overflow:auto;-webkit-overflow-scrolling:touch}.docx-wrapper{background:${paper.desk}!important;padding:8px!important}.docx-wrapper>section.docx{margin-bottom:8px!important}</style></head><body><div id="root"></div><script type="module" src="${o}/office/office-${VER}.min.mjs"></script></body></html>`;
 };
 type Say = { hgOffice?: number; type?: string; zoom?: number; zmin?: number; page?: number; pages?: number };
 const MAX = 4;
@@ -68,10 +69,10 @@ function Frame({ doc, kind }: { doc: SlimDoc; kind: "docx" | "pptx" }) {
   const note = [doc.skipped ? `裡面有 ${doc.skipped} 個影片或聲音，要下載才能播` : "", doc.shrunk ? "圖片縮小過，原圖請下載" : ""].filter(Boolean).join("；");
   return (
     <>
-      <div style={{ position: "relative", flex: 1, minHeight: 0, background: "#e9ecea" }}>
+      <div style={{ position: "relative", flex: 1, minHeight: 0, background: paper.desk }}>
         <iframe ref={box} title="文件內容" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={page()} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
         {state === "done" ? null : (
-          <div style={{ position: "absolute", inset: 0, display: "flex", background: "#2a2d2c" }}>
+          <div style={{ position: "absolute", inset: 0, display: "flex", background: paper.wall }}>
             <Note text={state === "bad" ? "這份文件排版不出來，可以按右上角的「下載」。" : `正在排版…${at}`} />
           </div>
         )}

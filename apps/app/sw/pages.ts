@@ -53,8 +53,10 @@ async function save(path: string, r: Response, mine: number): Promise<void> {
   const who = r.headers.get("x-hg-who");
   // 短影音另外準備（next.ts）；這一刻不知道是誰的不存。
   if (path === "/" || !who || who === "?") return;
-  const body = markKept(await r.text());
-  if (mine !== now()) return;
+  const text = await r.text();
+  // 網頁的後半沒有查到資料（伺服器那一刻剛好忙）：不存，留著原本那一份。
+  if (mine !== now() || text.includes('"boot":null}</script>')) return;
+  const body = markKept(text);
   const c = await caches.open(PAGES);
   await c.delete(path);
   await c.put(path, new Response(body, { headers: clean(r, { [H.who]: who, [H.at]: String(Date.now()) }) }));

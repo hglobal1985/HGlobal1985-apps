@@ -4,7 +4,7 @@ import type { TextStyle } from "react-native";
 import { findMarks } from "@shared/watch/comments.ts";
 import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
-import { Text } from "@kit/ui";
+import { fullUrl, Text } from "@kit/ui";
 
 type Part = { from: number; to: number; text: string; press: () => void };
 const URL_RE = /https?:\/\/[^\s<>"'，。、；！？「」（）]+/g;
@@ -36,6 +36,6 @@ export function Linked({ text, marks = [], onMark, lines, style }: { text: strin
 }
 /** 自己網站的網址在 App 裡面開，不要另開分頁。 */
 function inside(url: string): string {
-  if (typeof location === "undefined" || !url.startsWith(`${location.origin}/`)) return url;
-  return url.slice(location.origin.length);
+  const home = fullUrl("/");
+  return url.startsWith(home) ? url.slice(home.length - 1) : url;
 }

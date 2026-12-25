@@ -9,9 +9,10 @@ import { saveUrl } from "./save";
 import { type ViewFile, viewing } from "./view.ts";
 import { lookOf } from "./viewer/kind.ts";
 import { OfficeView } from "./viewer/office.web.tsx";
+import { paper } from "./viewer/paper.ts";
 import { Note } from "./viewer/parts.tsx";
 import { PdfView } from "./viewer/pdf.web.tsx";
-import { SheetView } from "./viewer/sheet.web.tsx";
+import { SheetView } from "./viewer/excel.web.tsx";
 
 const close = () => viewing.set(null);
 export default function Viewer() {
@@ -43,8 +44,8 @@ function Page({ file }: { file: ViewFile }) {
     }
   };
   return (
-    <View style={{ flex: 1, minHeight: 0, backgroundColor: "#2a2d2c" }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: safe.top + 4, paddingBottom: 4, paddingHorizontal: 4, backgroundColor: "#141716" }}>
+    <View style={{ flex: 1, minHeight: 0, backgroundColor: paper.wall }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: safe.top + 4, paddingBottom: 4, paddingHorizontal: 4, backgroundColor: paper.strip }}>
         <IconButton icon="close" label="關閉" color={c.textOnAccent} size={28} onPress={close} />
         <Text bold lines={1} style={{ flex: 1, color: c.textOnAccent }}>
           {file.name}
@@ -96,5 +97,5 @@ function TextView({ url }: { url: string }) {
     };
   }, [url]);
   if (text === null) return <Note text="正在打開…" />;
-  return <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 16, background: "white", color: "#1c1f1e", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 17, lineHeight: 1.7 }}>{text}</div>;
+  return <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 16, background: paper.sheet, color: paper.ink, whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 17, lineHeight: 1.7 }}>{text}</div>;
 }

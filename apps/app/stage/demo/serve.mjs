@@ -29,7 +29,7 @@ const built = () => (existsSync(join(LEARN, "shell.json")) ? JSON.parse(readFile
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 /** 和正式站一樣壓縮再送，量到的大小才是真的。 */
-const packed = (body, assets, kind) => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "content-encoding": "gzip" } });
+const packed = (body, assets, kind, who = "-") => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "x-hg-who": who, "content-encoding": "gzip" } });
 /** 登入、登出（假的）：和正式站一樣，登入憑證網頁讀不到，另外有一個讀得到的小記號 hg_in。 */
 const session = (path) => {
   const inside = !path.endsWith("/end");
@@ -84,13 +84,13 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       const who = member ? "member" : "guest";
       const meta = { title: "寰宇行動大學", url: u.origin + p };
       if (wantsGuide(p, ua, req.headers.get("cookie"))) return packed(guidePage({ meta, assets }), assets, "guide");
-      if (p !== "/") return packed(framePage({ who, boot, assets, ua, tab: tabOf(p), meta: { ...meta, title: u.searchParams.get("title") ?? "如何開一場讀書會" }, unread: member ? 3 : 0 }), assets);
+      if (p !== "/") return packed(framePage({ who, boot, assets, ua, tab: tabOf(p), meta: { ...meta, title: u.searchParams.get("title") ?? "如何開一場讀書會" }, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
       const feed = demoFeed("for", 0, tinyOf, !member);
       const first = u.searchParams.get("first");
       if (first) feed.items.unshift(...feed.items.splice(feed.items.findIndex((e) => e.id === `r-${first}`), 1));
       const only = u.searchParams.get("only"); // ?only=y：只留 YouTube；m＝自己的影片、h＝串流
       if (only) feed.items = feed.items.filter((e) => e.id.startsWith(`r-${only}`));
-      return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0 }), assets);
+      return packed(reelPage({ feed, who, boot, assets, meta, ua, unread: member ? 3 : 0 }), assets, "page", viewer?.id);
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });
