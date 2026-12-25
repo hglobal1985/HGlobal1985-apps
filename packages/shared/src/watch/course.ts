@@ -65,6 +65,8 @@ export type PlayInfo = {
   ratio: number | null;
   pic: Pic | null;
   who: Who | null;
+  /** 分享者的照片（縮成小圓球時輪流出現）；沒有照片是空的。 */
+  faces: string[];
   captions: boolean;
   /** 播完自動接哪一筆。 */
   next: { id: string; title: string } | null;

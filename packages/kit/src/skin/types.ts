@@ -67,8 +67,33 @@ export type ContinueProps = { title: string; sub: string; cover: string | null; 
 /** 6 課程路線：一堂一堂往下走。 */
 export type RouteStep = { key: string; title: string; sub?: string; progress: number; done: boolean; now?: boolean; locked?: string | null; kind?: "play" | "sound" | "file" | "image"; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
 export type RouteProps = { steps: readonly RouteStep[] };
-/** 7 播放器外框：控制鈕、進度條的樣子。影片本身和操作由播放器負責。 */
-export type PlayerFrameProps = { children: ReactNode; /** 0～1。 */ progress: number; buffered: number; playing: boolean; waiting: boolean; title: string; onToggle: () => void; onSeek: (ratio: number) => void; controls: ReactNode; showControls: boolean };
+/**
+ * 7 播放器外框：封面和影片上面的控制鈕、進度條長什麼樣子。影片本身和操作由播放器負責（features/play/player）。
+ * 裡面空的地方要讓手指點得到下面的影片（pointerEvents: "box-none"）。
+ */
+export type PlayerFrameProps = {
+  children?: ReactNode;
+  /** 0～1。 */
+  progress: number;
+  buffered: number;
+  /** 「1:08:49」「1:51:00」；還不知道多長時是空的。 */
+  time: string;
+  total: string;
+  playing: boolean;
+  /** 正在讀取：中間換成讀取中的圖，大按鈕先不出現。 */
+  waiting: boolean;
+  /** 還沒按過播放：只有封面、大按鈕、時間。 */
+  idle: boolean;
+  title: string;
+  onToggle: () => void;
+  onSeek: (ratio: number) => void;
+  /** 倒退、快轉幾秒；沒給就不畫。 */
+  onSkip?: (by: number) => void;
+  /** 左上角（返回）、右上角（字幕、倍速、全螢幕）。 */
+  lead?: ReactNode;
+  controls?: ReactNode;
+  showControls: boolean;
+};
 /** 8 短影音外框：四周的裝飾（舞台本身在 apps/app/stage，不歸佈景管）。 */
 export type ReelsFrameProps = { children?: ReactNode };
 /** 9 分頁列。 */
