@@ -104,6 +104,8 @@ export async function dropFiles(b: Base, keys: (string | null | undefined)[], re
   await write(b.db, inserts(b.db, "file_trash", ["key", "bytes", "reason", "by_id", "at", "purge_at"], gone.map((k, i) => [k, bytes[i]!, reason, by, b.now, iso(b.ms + 30 * 86_400_000)]), "OR IGNORE"));
   return gone.length;
 }
+/** 一樣的東西，圖片用這兩個名字也可以（中心、相簿那幾區在用）。 */
+export { dropFiles as dropImages, keepFiles as keepImages };
 /** 真的刪掉一個檔案；圖片連它的縮圖一起。 */
 export async function eraseFile(b: Base, key: string): Promise<void> {
   const small = isPublic(key) ? (await b.env.MEDIA.list({ prefix: thumbsOf(key), limit: 100 })).objects.map((o) => o.key) : [];

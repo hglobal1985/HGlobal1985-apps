@@ -84,11 +84,11 @@ test("課表：會長、音控、總部可以上傳；新月份等一分鐘通�
   assert.equal(w.one("SELECT COUNT(*) AS n FROM jobs WHERE kind = 'centers.announce' AND status = 'wait'").n, 0);
   const key1 = w.one("SELECT pic_key FROM center_schedules").pic_key;
   await w.drain();
-  assert.equal(w.one("SELECT COUNT(*) AS n FROM image_trash").n, 1, "舊的那一張進回收桶");
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM file_trash").n, 1, "舊的那一張進回收桶");
   assert.equal((await w.as("president").post(`/undo/${again.body.undo.id}`)).status, 200);
   await w.drain();
   assert.notEqual(w.one("SELECT pic_key FROM center_schedules").pic_key, key1);
-  assert.deepEqual(w.all("SELECT key FROM image_trash").map((r) => r.key), [key1], "拿掉的換成第二張");
+  assert.deepEqual(w.all("SELECT key FROM file_trash").map((r) => r.key), [key1], "拿掉的換成第二張");
   // 刪除：通知一起收回；復原又回來
   const gone = (await w.as("sound").del(`/centers/u1/schedules/${now}`)).body;
   assert.deepEqual([(await page(w, "sound")).schedules.length, w.one("SELECT COUNT(*) AS n FROM notices WHERE type = 'broadcast'").n], [0, 0]);
