@@ -4,7 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { many, parse, st } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import type { TileSource } from "../../kernel/tiles.ts";
-import { ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, canPage, norm, twDay } from "../../shared.ts";
+import { ALBUM_GROUPS, type AlbumHome, type AlbumPage, type AlbumSearch, type AlbumShot, type ShotInfo, canPage, norm, twDay, wordsOf } from "../../shared.ts";
 import { ogImage } from "../share/cards.ts";
 import { type Folder, type Shot, findShot, folderOf, foldersOf, groupsOf, myFolders, resolve, shotOf, sorted } from "./book.ts";
 
@@ -40,7 +40,7 @@ const MOST = 200;
 /** GET /albums/search?q=：資料夾名稱、圖上的字、看圖說的場面、活動日期。 */
 export async function albumSearch(c: Ctx): Promise<AlbumSearch> {
   const q = (c.q("q") ?? "").slice(0, 60);
-  const words = norm(q).split(/\s+/).filter(Boolean);
+  const words = wordsOf(q);
   if (!words.length) return { folders: [], items: [], more: false };
   const day = dayWords(q);
   const mine = await myFolders(c);

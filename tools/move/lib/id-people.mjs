@@ -144,7 +144,9 @@ function couples(m, all, names) {
       const id = m.member(c[`${s}_member_id`]) ?? m.maps.bookTo.get(book?.id) ?? book?.id;
       if (id && all.has(id)) return all.get(id);
       const same = byName.get(m.norm(c[`${s}_name`])) ?? [];
-      return same.length === 1 ? same[0] : made(m, all, c, c[`${s}_name`]);
+      if (same.length !== 1) return made(m, all, c, c[`${s}_name`]);
+      m.note(`夫妻「${c.display}」：名單上的「${c[`${s}_name`]}」以前只有名字，搬家時對到同名的${same[0].registered ? "會員" : "人名簿"}（只有一位這樣叫）；不對的話到後台「夫妻」解除`);
+      return same[0];
     };
     const [a, b] = [side("a"), side("b")];
     if (a.id === b.id || done.has(a.id) || done.has(b.id)) {
@@ -249,7 +251,7 @@ export function people(m) {
     ...m.old.id.all("SELECT id, created_at, updated_at FROM members WHERE status = 'deleted'").map((r) => shell({ id: r.id, registered: 1, created_at: m.iso(r.created_at) ?? m.now, updated_at: m.iso(r.updated_at) ?? m.now }, m.member(r.id) === r.id ? null : m.member(r.id))),
     ...book.filter((x) => x.row.state === "gone").map((x) => shell(x.row, x.into)),
   ]);
-  m.put("roster", "dists", dists.map(({ numbers: _n, people: _p, ...d }) => d));
+  m.put("roster", "dists", dists.map((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== "numbers" && k !== "people"))));
   m.put("roster", "dist_numbers", dists.flatMap((d) => d.numbers.map((n, pos) => ({ dist: d.id, pos, ...n, updated_at: d.updated_at }))));
   m.put("roster", "person_codes", codes(m, all, dists));
   // 以前夫妻寫在一起的別種寫法：打舊的也找得到
