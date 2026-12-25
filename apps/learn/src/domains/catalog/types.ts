@@ -1,0 +1,161 @@
+/** 目錄：全站上架內容的樣子。都在記憶體裡、互相指得到（course.blocks、lesson.course…），讀它不花資料庫。不可以改它的內容。 */
+import type { CourseHead, ViewScope } from "../../shared.ts";
+
+export type Art = { edm: string | null; cover: string | null; rect: Rect | null; viewY: number; ver: number };
+export type Rect = { x: number; y: number; w: number };
+
+export type Brand = { id: string; name: string; pos: number; cats: string[]; logo: string | null; bg: string | null; bgColor: string; ver: number; slug: string | null };
+export type Series = {
+  id: string;
+  name: string;
+  /** 清單上顯示的名稱。 */
+  title: string;
+  pos: number;
+  listType: string;
+  sheetTitle: string;
+  sheetOrder: string;
+  sheetStrip: string;
+  urlMode: string;
+  showInAll: boolean;
+  guidanceUnit: string;
+  host: { unit: string | null; name: string } | null;
+  art: Art;
+  slug: string | null;
+  courses: Course[];
+};
+export type Host = { unit: string | null; name: string };
+export type Course = {
+  id: string;
+  no: number;
+  kind: "course" | "list";
+  head: CourseHead;
+  status: "draft" | "published" | "archived";
+  title: string;
+  about: string;
+  cats: string[];
+  series: Series | null;
+  listType: string;
+  pos: number;
+  scope: ViewScope;
+  /** 最低獎銜代碼；none＝不限。 */
+  minRank: string;
+  presidentOk: boolean;
+  inviteOnly: boolean;
+  price: number;
+  priceTba: boolean;
+  early: { price: number; until: string } | null;
+  diamondFree: boolean;
+  /** 要報名通過才打得開。 */
+  needsEnroll: boolean;
+  /** 有原價、費用待定：報名要審核。 */
+  paid: boolean;
+  starts: string | null;
+  ends: string | null;
+  location: string;
+  noLocation: boolean;
+  online: boolean;
+  guidanceUnit: string;
+  isPackage: boolean;
+  chapterCovers: boolean;
+  blockPhotos: boolean;
+  showDates: boolean;
+  sheetStrip: string;
+  tint: string;
+  coverBg: string | null;
+  art: Art;
+  ver: number;
+  by: string;
+  createdAt: string;
+  updatedAt: string;
+  hosts: Host[];
+  brands: Brand[];
+  /** 唯一的網址（/013/5、/u40/12、/course/88）。 */
+  path: string;
+  blocks: Block[];
+  /** 自己的教材（不含完整版影片），照順序。 */
+  lessons: Lesson[];
+  /** 頁面上看得到的全部教材：自己的，加上連結區塊帶進來的。 */
+  items: Lesson[];
+  /** 整堂課的完整版影片。 */
+  full: Lesson[];
+  /** 可以學習的教材（堂數、總時數、完課都用這一份）。 */
+  learn: Lesson[];
+  minutes: number;
+  /** 卡片上寫的分享人那一筆。 */
+  lead: Lesson | null;
+};
+export type Block = {
+  id: string;
+  course: Course;
+  no: number | null;
+  title: string;
+  pos: number;
+  inSheet: boolean;
+  cats: string[];
+  brands: Brand[];
+  /** 內容來自別的清單的這個區塊。 */
+  link: Block | null;
+  cover: string | null;
+  poster: string | null;
+  ver: number;
+  /** 這個區塊的教材（連結區塊＝來源那一塊的）。 */
+  lessons: Lesson[];
+};
+export type Speaker = { person: Person; role: "speaker" | "host"; /** 上台當時的獎銜、職稱。 */ rank: string; title: string; face: boolean };
+export type Attach = { id: string; main: boolean; name: string; kind: "file" | "link"; type: string; key: string | null; url: string | null; size: number; contentType: string };
+export type Lesson = {
+  id: string;
+  course: Course;
+  block: Block | null;
+  no: number | null;
+  pos: number;
+  title: string;
+  /** 播放編號：同一段影片放在好幾門課裡共用一個。 */
+  play: string;
+  media: Media | null;
+  start: number | null;
+  end: number | null;
+  minutes: number;
+  on: string | null;
+  isFull: boolean;
+  fullMark: boolean;
+  isLead: boolean;
+  isTopic: boolean;
+  isSummary: boolean;
+  isShort: boolean;
+  openNew: boolean | null;
+  still: string | null;
+  thumbSec: number | null;
+  aiSec: number | null;
+  ver: number;
+  people: Speaker[];
+  files: Attach[];
+};
+export type Media = { id: string; type: "youtube" | "mux" | "gj" | "audio" | "clip"; ref: string; seconds: number; ratio: number | null; hls: string | null; poster: string | null; dead: boolean };
+export type Person = { id: string; name: string; code: string | null; member: string | null; askOff: boolean; photos: { id: string; key: string; ver: number }[]; lessons: Lesson[] };
+export type Editor = { unit: string; member: string; create: boolean; editOthers: boolean; deleteOthers: boolean };
+export type Helper = { course: string; member: string; review: boolean; edit: boolean };
+
+export type Catalog = {
+  courses: Map<string, Course>;
+  /** 照順序排好的全部課程（含還沒上架和封存的，拿來用之前要過 gate）。 */
+  list: Course[];
+  blocks: Map<string, Block>;
+  lessons: Map<string, Lesson>;
+  plays: Map<string, Lesson[]>;
+  series: Map<string, Series>;
+  brands: Map<string, Brand>;
+  people: Map<string, Person>;
+  /** 名字（整理過的）→ 人。 */
+  names: Map<string, Person>;
+  /** 會員編號 → 他上台分享的那個人。 */
+  speakers: Map<string, Person[]>;
+  editors: Editor[];
+  helpers: Helper[];
+  /** 網址第一段 → 中心或系列；moved＝舊名稱。 */
+  slugs: Map<string, { kind: string; id: string; moved: boolean }>;
+  /** `中心或系列編號/名稱` → 課程。 */
+  courseSlugs: Map<string, { course: Course; moved: boolean }>;
+  /** `center:編號`、`series:編號` → 現在的網址名稱。 */
+  slugOf: Map<string, string>;
+};

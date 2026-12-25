@@ -4,10 +4,10 @@ import type { RoleCode } from "../member.ts";
 export const ROOMS = [
   { key: "today", label: "今天", hint: "要你決定的都在這" },
   { key: "content", label: "內容", hint: "課程、影片、檔案、相簿、標籤、逐字稿、封面、匯入" },
-  { key: "people", label: "人", hint: "會員、上台的人、夫妻、職務、每個人的空間" },
+  { key: "people", label: "人", hint: "會員、三種身分看得到什麼、上台的人、夫妻、職務、每個人的空間" },
   { key: "places", label: "中心與活動", hint: "中心、課表、停車場、報名統計" },
   { key: "talk", label: "溝通", hint: "廣播、通知、LINE、分享文字" },
-  { key: "look", label: "前台長相", hint: "誰看得到、首頁順序、短影音推薦、成就、佈景" },
+  { key: "look", label: "前台長相", hint: "首頁順序、開場短影音、三件小事、成就、佈景、音樂" },
   { key: "data", label: "數據", hint: "使用情形、短影音成效、空間" },
   { key: "system", label: "系統", hint: "每一款 App、花費、AI、備份、預覽版" },
 ] as const;
