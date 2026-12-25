@@ -15,7 +15,8 @@ import type { Lesson } from "../catalog/types.ts";
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"; // 沒有容易看錯的 i、l、o、0、1
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const LENGTH = 3;
-const secretOf = (env: Env): string => env.MEDIA_URL_SECRET || (env.DEV === "1" ? "dev" : "");
+/** 簽名用的鑰匙（分享密碼、播放憑據共用）；沒設定是空字串。 */
+export const secretOf = (env: Env): string => env.MEDIA_URL_SECRET || (env.DEV === "1" ? "dev" : "");
 
 /** 一段文字 → 一個數字（每天那一段從哪裡開始用的）。 */
 export function hashOf(s: string): number {

@@ -26,6 +26,7 @@ export abstract class Base {
   /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
   fresh = false;
   private seen: Record<string, number> | null = null;
+  private kept: { at: string; cat: Promise<Catalog> } | null = null;
 
   constructor(env: Env, exec: ExecutionContext, deps: Deps) {
     this.env = env;
@@ -92,9 +93,14 @@ export abstract class Base {
     return clean.get(key) as SettingValue<K>;
   }
 
-  /** 全站內容的目錄（課程、區塊、教材、系列、品牌、人物）：在記憶體裡，查它不花資料庫。 */
-  catalog(): Promise<Catalog> {
-    return catalogOf(this);
+  /**
+   * 全站內容的目錄（課程、區塊、教材、系列、品牌、人物）：在記憶體裡，查它不花資料庫。
+   * 同一個請求從頭到尾用同一份：背後剛好換成新的時候，一半舊一半新會把「誰看得到」記錯。
+   */
+  async catalog(): Promise<Catalog> {
+    const at = `${await this.stamp(["catalog"])}|${this.fresh}`;
+    if (this.kept?.at !== at) this.kept = { at, cat: catalogOf(this) };
+    return this.kept!.cat;
   }
 
   /**
