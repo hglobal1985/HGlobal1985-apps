@@ -11,12 +11,13 @@ import { act } from "./act.ts";
 
 type Handle = { injectJavaScript(code: string): void };
 const Web = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<Handle> }>;
-/** 在舞台裡跑：舞台好了就接上，動作用訊息傳出來。 */
+/** 在舞台裡跑：舞台好了就接上，動作用訊息傳出來。（規矩例外：這一行在內嵌網頁裡跑） */
 const WIRE = `(function f(){var s=window.__stage;if(!s)return setTimeout(f,50);s.fit({top:0,right:0,bottom:0,left:0});s.attach({action:function(a){ReactNativeWebView.postMessage(JSON.stringify(a))},events:function(){}})})();true;`;
 
 export function Host() {
   const web = useRef<Handle>(null);
   const on = useIsFocused();
+  // 規矩例外：這一行在內嵌網頁裡跑。
   useEffect(() => web.current?.injectJavaScript(`window.__stage&&window.__stage.${on ? "show" : "hide"}();true;`), [on]);
   return (
     <Web

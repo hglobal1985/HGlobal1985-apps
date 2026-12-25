@@ -35,8 +35,8 @@ export type NoticeHealth = {
 };
 /** 後台「通知設定」一次拿齊的內容。 */
 export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; monthly: MonthlyState };
-/** 後台「課表上傳提醒」。missing＝null：現在查不到。 */
-export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] | null };
+/** 後台「課表上傳提醒」。 */
+export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] };
 export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */

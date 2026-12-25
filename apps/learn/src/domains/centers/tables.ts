@@ -1,4 +1,8 @@
 /** 這一區負責寫的資料表（kernel/tables.ts）。新增資料表時，建表檔和這裡要一起改。 */
-import type { Tables } from "../../kernel/tables.ts";
+import { type Tables, stay } from "../../kernel/tables.ts";
 
-export const tables: Tables = {};
+export const tables: Tables = {
+  center_info: { what: "中心的地址、停車、另外顯示的名字", members: { by_id: stay("blank") }, backup: true },
+  parking_lists: { what: "好幾個中心共用的停車場", backup: true },
+  center_schedules: { what: "每月課表", members: { by_id: stay("blank") }, files: ["pic_key"], backup: true },
+};

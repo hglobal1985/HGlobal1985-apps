@@ -1,4 +1,5 @@
 import { inAppNow } from "../../../../packages/server-shared/src/in-app-ua.ts";
+// 規矩例外：跳出內建瀏覽器的做法和繳作業共用同一份。
 import { openInSystemBrowser } from "../../../../packages/ui/src/lib/open-system-browser.ts";
 import { artOf, type Layer } from "./art.ts";
 import { DOOR, DOOR_TOP } from "./door.ts";

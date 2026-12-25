@@ -28,3 +28,8 @@ export function dayText(day: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? "");
   return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : "";
 }
+/** 別人送來的日期：真的有這一天才收，不然 null。 */
+export function realDay(v: unknown): string | null {
+  const t = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v ? null : (v as string);
+}
