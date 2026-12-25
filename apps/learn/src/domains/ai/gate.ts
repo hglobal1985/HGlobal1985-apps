@@ -7,7 +7,7 @@
  */
 import { AI_FREE_DAILY, AI_JOBS, AI_USD_PER_1000, type AiJob, type AiWork, aiModel, neuronsOf } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { row, run } from "../../kernel/db.ts";
+import { row, run, st, write } from "../../kernel/db.ts";
 import { logError } from "../../kernel/log.ts";
 
 /** 同一件工作失敗後最多再試幾次。 */
@@ -115,13 +115,15 @@ async function reserveGrant(b: Base, item: string, est: number): Promise<string 
   await run(b.db, "UPDATE ai_grants SET status = 'spent' WHERE status = 'active' AND used + ?1 > max_neurons AND id IN (SELECT grant_id FROM ai_grant_items WHERE item = ?2)", est, item);
   return null;
 }
-/** 做完改成實際用量。改不了就照預扣的算，不影響已經拿到的結果。 */
-async function settle(b: Base, h: Hold, actual: number): Promise<void> {
+/** 做完改成實際用量，並記下是哪一項工作用掉的。改不了就照預扣的算，不影響已經拿到的結果。 */
+async function settle(b: Base, h: Hold, actual: number, job: AiJob | null): Promise<void> {
   const delta = actual - h.est;
-  if (!delta) return;
   try {
-    if (h.grant) await run(b.db, "UPDATE ai_grants SET used = MAX(0, used + ?) WHERE id = ?", delta, h.grant);
-    await run(b.db, `UPDATE ai_usage SET ${h.grant ? "paid = MAX(0, paid + ?)" : "neurons = MAX(0, neurons + ?)"} WHERE day = ?`, delta, h.day);
+    await write(b.db, [
+      delta && h.grant ? st(b.db, "UPDATE ai_grants SET used = MAX(0, used + ?) WHERE id = ?", delta, h.grant) : null,
+      delta ? st(b.db, `UPDATE ai_usage SET ${h.grant ? "paid = MAX(0, paid + ?)" : "neurons = MAX(0, neurons + ?)"} WHERE day = ?`, delta, h.day) : null,
+      job ? st(b.db, "INSERT INTO ai_job_days (day, job, n, neurons) VALUES (?1, ?2, 1, ?3) ON CONFLICT(day, job) DO UPDATE SET n = n + 1, neurons = neurons + ?3", h.day, job, actual) : null,
+    ]);
   } catch (e) {
     await logError(b, "ai settle", e);
   }
@@ -176,7 +178,7 @@ export async function runAi<T>(b: Base, o: AiRun, agreed = false): Promise<T> {
     res = await ai.run(model, o.input);
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (NOT_RUN.test(msg)) await settle(b, hold, 0);
+    if (NOT_RUN.test(msg)) await settle(b, hold, 0, null);
     if (USED_UP.test(msg)) {
       // Cloudflare 自己說今天的免費額度用完（別款 App 也在用）：今天直接記成用完。
       await run(b.db, "UPDATE ai_usage SET neurons = MAX(neurons, ?) WHERE day = ?", AI_FREE_DAILY, hold.day).catch(() => undefined);
@@ -194,8 +196,7 @@ export async function runAi<T>(b: Base, o: AiRun, agreed = false): Promise<T> {
     }
     throw new AiFailed(msg.slice(0, 300), o.item ? await noteFail(b, o.item, msg).catch(() => tries + 1) : 0);
   }
-  const real = actualOf(model, res);
-  if (real !== null) await settle(b, hold, real);
+  await settle(b, hold, actualOf(model, res) ?? hold.est, o.job);
   if (tries && o.item) await clearTries(b, o.item).catch(() => undefined);
   return res as T;
 }

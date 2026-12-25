@@ -59,7 +59,7 @@ export type AiUsesView = {
 };
 export type AiExtra = { member: string; name: string; avatar: string | null; rank: string; center: string; use: AiUse; n: number; note: string };
 
-/** GET /admin/ai：後台「AI 中心」。 */
+/** GET /admin/ai：後台「AI 中心」。調高每日或每月上限時，要把畫面上寫的「最多可能多花」一起送回來（agree），對得上才會改。 */
 export type AiView = {
   ver: number;
   mode: "claude" | "cloudflare";
@@ -72,5 +72,6 @@ export type AiView = {
   daily: { cap: number; used: number; paid: number; free: number; full: boolean; /** 讀不到額度＝全部停下來。 */ readable: boolean; resumesAt: string };
   month: { usd: number; capUsd: number };
   claude: { month: number; total: number; free: number };
-  jobs: { key: AiJob; label: string; desc: string; now: string; model: string; claude: boolean; choices: { id: string; name: string; note: string }[] }[];
+  /** now＝現在實際用的模型名稱；model＝選的 Cloudflare 模型；today＝今天做了幾次、用掉幾點。 */
+  jobs: { key: AiJob; label: string; desc: string; now: string; model: string; claude: boolean; choices: { id: string; name: string; note: string }[]; today: { n: number; neurons: number } }[];
 };

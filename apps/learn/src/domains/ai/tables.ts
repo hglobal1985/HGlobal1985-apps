@@ -3,6 +3,7 @@ import { type Tables, drop, move, stay } from "../../kernel/tables.ts";
 
 export const tables: Tables = {
   ai_usage: { what: "全站每天用掉多少 AI 額度", backup: true },
+  ai_job_days: { what: "每天的 AI 額度是哪一項工作用掉的", backup: { skip: "只給後台看的計數" } },
   ai_tries: { what: "同一件 AI 工作失敗幾次", backup: { skip: "幾天內的計數" } },
   ai_spend: { what: "Claude 每個月花多少", backup: true },
   ai_grants: { what: "看過金額同意付費的那幾次", members: { by_id: stay() }, backup: true },
