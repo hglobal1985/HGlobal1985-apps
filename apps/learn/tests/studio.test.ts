@@ -150,6 +150,7 @@ test("恢復舊版本時已經永久刪除的圖片、檔案會拿掉並告訴�
   const s = w.as("super");
   await w.env.MEDIA.put("edm/demo/one.webp", new Uint8Array([1]));
   await publish(s, "c-night", (d) => void (d.course.edm = "edm/demo/one.webp"));
+  assert.equal(w.one("SELECT kind FROM image_texts WHERE image = 'edm/demo/one.webp'").kind, "poster", "換了海報就排隊讀上面的字");
   await publish(s, "c-night", (d) => void (d.course.edm = null));
   await w.env.MEDIA.delete("edm/demo/one.webp");
   const r = await s.post("/studio/courses/c-night/restore", { ver: 2 });

@@ -10,6 +10,7 @@ import { fail, newId, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
+import { readLater } from "../albums/texts.ts";
 import { dropFiles } from "../media/store.ts";
 import { derive } from "./derive.ts";
 import { type Loaded, loadCourse } from "./load.ts";
@@ -74,6 +75,9 @@ async function prepare(c: Ctx, d: Desk, x: Change): Promise<Ready | null> {
   if (cur && !Object.keys(out.edits).length) return null;
   const titles = await rememberTitles(c, d.ranks, base, got.doc);
   if (titles) out.list.push(titles);
+  // 換了海報：請 AI 讀上面的字和日期（搜尋、排活動日期用）；同一張圖只讀一次。
+  const poster = got.doc.course.edm;
+  if (poster && poster !== base?.course.edm) out.list.push(readLater(c, poster, "poster"));
   // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區。
   if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
   return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !base?.lessons[k]).length };
