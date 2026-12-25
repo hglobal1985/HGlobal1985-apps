@@ -76,7 +76,7 @@ export default function PlayerHost() {
   const style: CSSProperties = {
     position: "fixed", left: at.x, top: at.y, width: at.w, height: at.h, overflow: "hidden", background: "#000", transformOrigin: "50% 50%",
     zIndex: view === "full" ? z.layer : z.mini, visibility: view === "none" ? "hidden" : "visible", pointerEvents: view === "none" ? "none" : "auto",
-    borderRadius: isBall ? at.h : isMini ? 14 : 0, boxShadow: view === "small" ? shadow.float : undefined, touchAction: view === "small" ? "none" : "manipulation", userSelect: "none",
+    borderRadius: isBall ? at.h / 2 : isMini ? 14 : 0, boxShadow: view === "small" ? shadow.float : undefined, touchAction: view === "small" ? "none" : "manipulation", userSelect: "none",
   };
   return (
     <div ref={box} style={style} data-player={view} {...(view === "small" ? drag.on : {})} onPointerMove={view === "small" ? drag.on.onPointerMove : (e) => e.pointerType === "mouse" && poke()}>

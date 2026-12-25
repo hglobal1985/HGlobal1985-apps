@@ -67,7 +67,7 @@ export function useTalkParts({ of, to, why, when, onSeek, focus, first, onAll, o
       {talk.items.length > 1 ? <Chips<CommentSort> options={[{ key: "new", label: "最新" }, { key: "top", label: "最多讚" }]} value={sort} onChange={setSort} /> : null}
       {talk.loading ? <SkeletonRows count={2} /> : null}
       {talk.error ? <ErrorView compact fail={talk.fail!} onRetry={() => void talk.reload()} /> : null}
-      {talk.first && !talk.items.length ? <EmptyState compact icon="ph-chat-circle" title="還沒有人留言" body={to ? "第一個說說你的收穫吧" : undefined} /> : null}
+      {to && talk.first && !talk.items.length ? <EmptyState compact icon="ph-chat-circle" title="還沒有人留言" body="第一個說說你的收穫吧" /> : null}
       <List items={first ? talk.items.slice(0, first) : talk.items} keyOf={(r) => r.id} gap={sp(10)} rowHeight={120} more={onAll ? null : talk.more} render={(r) => <TalkRow row={r} tools={tools} />} />
       {onAll && talk.n > (first ?? 0) ? <Button variant="secondary" fullWidth label={`看全部 ${talk.n} 則留言`} onPress={onAll} /> : null}
     </View>

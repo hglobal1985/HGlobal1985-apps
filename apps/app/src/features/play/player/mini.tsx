@@ -29,7 +29,7 @@ export function Mini({ kind, still }: { kind: Small; still: () => boolean }) {
   const press = (act: () => void) => () => still() || act();
   if (kind === "ball")
     return (
-      <Press label="展開成小視窗（按住可以拖）" squeeze="none" onPress={press(() => setSmall("mini"))} style={[FILL, { borderRadius: BALL, overflow: "hidden", backgroundColor: "black" }]}>
+      <Press label="展開成小視窗（按住可以拖）" squeeze="none" onPress={press(() => setSmall("mini"))} style={[FILL, { borderRadius: BALL / 2, overflow: "hidden", backgroundColor: "black" }]}>
         <Face track={track} going={!paused} />
         {paused || busy ? <Middle size={30} busy={busy} /> : null}
         <Round />

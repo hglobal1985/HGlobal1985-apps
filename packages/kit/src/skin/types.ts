@@ -69,7 +69,7 @@ export type RouteStep = { key: string; title: string; /** 上台的人。 */ who
 export type RouteProps = { steps: readonly RouteStep[] };
 /**
  * 7 播放器外框：封面和影片上面的控制鈕、進度條長什麼樣子。影片本身和操作由播放器負責（features/play/player）。
- * 裡面空的地方要讓手指點得到下面的影片（pointerEvents: "box-none"）。
+ * 裡面空的地方要讓手指點得到下面的影片（style 加上 theme/through.ts 的 through）。
  */
 export type PlayerFrameProps = {
   children?: ReactNode;

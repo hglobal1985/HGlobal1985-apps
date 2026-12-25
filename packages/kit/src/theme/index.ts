@@ -5,3 +5,4 @@ export { barHeight, light, dark, minTouch, motion, navHeight, radius, shadow, sp
 export { Insets, SafeArea, useDeviceInsets } from "./safe-area";
 export { useFloor, useSetFloor } from "./floor.ts";
 export { isDesk, isWeb, useReducedMotion } from "./device";
+export { through } from "./through.ts";

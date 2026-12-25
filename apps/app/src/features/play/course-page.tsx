@@ -22,7 +22,7 @@ import { JoinMask } from "./course/join.tsx";
 import { openFile } from "./course/open.ts";
 import { About, People } from "./course/people.tsx";
 import { blocksOf } from "./course/steps.ts";
-import { paintCount, secondNow, seekTo, spotFor } from "./course/talk.ts";
+import { paintCount, secondNow, seekTo, spotFor, talkShut } from "./course/talk.ts";
 import { Tabs } from "./course/tabs.tsx";
 import { player, playing } from "./player/store.ts";
 import { PlayerSlot } from "./player/slot.tsx";
@@ -88,7 +88,7 @@ function Course({ page, search }: { page: Page; search: string }) {
   const talk = (
     <View id={`talk-of-${card.id}`} style={{ gap: sp(10) }}>
       <Section title="留言" icon="ph-chat-circle" look="plain">
-        <Talk of={{ course: card.id }} to={card.gate.open ? spotFor(card, now) : null} why={card.gate.open ? undefined : "報名開通後就可以留言"} when={() => (now ? secondNow(now.id) : null)} onSeek={seekTo(card.id)} first={5} onAll={() => go(`/course/${card.id}/comments`)} onCount={paintCount(card.id)} />
+        <Talk of={{ course: card.id }} to={card.gate.open ? spotFor(card, now) : null} why={talkShut(card)} when={() => (now ? secondNow(now.id) : null)} onSeek={seekTo(card.id)} first={5} onAll={() => go(`/course/${card.id}/comments`)} onCount={paintCount(card.id)} />
       </Section>
     </View>
   );

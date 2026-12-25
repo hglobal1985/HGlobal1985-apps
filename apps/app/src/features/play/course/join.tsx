@@ -25,7 +25,7 @@ export function JoinMask({ page }: { page: CoursePage }) {
       </View>
       <Terms page={page} />
       {why === "login" ? <Actions left={<Button variant="register" fullWidth label={card.needsEnroll ? "登入後報名" : "登入後觀看"} onPress={() => go(`/gate?back=${encodeURIComponent(card.path)}`)} />} /> : null}
-      {why === "enroll" || why === "pending" || why === "rank" ? <Register page={page} /> : null}
+      {why === "enroll" || why === "pending" || (why === "rank" && card.needsEnroll) ? <Register page={page} /> : null}
     </View>
   );
 }

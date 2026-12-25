@@ -8,6 +8,7 @@ import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, ty
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
+import { through } from "../theme/through.ts";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
@@ -109,7 +110,7 @@ export function Screen({ title, subtitle, up, root, leading, right, bar, top, he
               {body}
             </>
           )}
-          {fab ? <View style={{ position: "absolute", right: sp(16), bottom: sp(16), pointerEvents: "box-none" }}>{fab}</View> : null}
+          {fab ? <View style={[{ position: "absolute", right: sp(16), bottom: sp(16) }, through]}>{fab}</View> : null}
         </View>
         {asideRight ? (
           <ScrollView style={{ flexGrow: 0, flexBasis: 320 }} contentContainerStyle={{ gap: sp(gap), paddingTop: sp(14), paddingBottom: sp(28), paddingRight: l.gutter }}>

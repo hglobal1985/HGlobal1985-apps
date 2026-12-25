@@ -9,7 +9,7 @@ import type { Pic } from "@shared/content.ts";
 import { clock as clockText } from "@shared/time.ts";
 import { pressBack } from "@kit/layers";
 import { SkinPart } from "@kit/skin";
-import { useLayout, useTheme } from "@kit/theme";
+import { through, useLayout, useTheme } from "@kit/theme";
 import { useVisible } from "@kit/theme/visible";
 import { fromPic, IconButton, Img } from "@kit/ui";
 import { needNow } from "@/shell/slots.ts";
@@ -59,7 +59,7 @@ export function PlayerSlot({ course, title, up, edit, pic, ratio, ready, onPlay,
         {ready && !lock ? (
           <Ready {...ready} title={title} onPlay={onPlay} lead={<IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />} controls={edit ? <IconButton icon="create-outline" label="編輯這門課" color={c.textOnAccent} href={edit} /> : null} />
         ) : (
-          <View style={{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between", pointerEvents: "box-none" }}>
+          <View style={[{ position: "absolute", top: 2, left: 4, right: 4, flexDirection: "row", justifyContent: "space-between" }, through]}>
             <Round>
               <IconButton icon="chevron-back" label="返回" color={c.textOnAccent} onPress={() => pressBack(up)} />
             </Round>

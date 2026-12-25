@@ -1,6 +1,7 @@
 /** 播放器外框（樣品 classic-course）：中間黃色進度圈的大按鈕，下面一條黃色進度，頭是一隻往前爬的小瓢蟲。 */
 import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
+import { through } from "../../theme/through.ts";
 import { Icon } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button.tsx";
 import { Ladybug } from "../../ui/ladybug";
@@ -19,16 +20,16 @@ export default function Player({ children, progress, buffered, time, total, play
   const { c } = useTheme();
   const white = c.textOnAccent;
   return (
-    <View style={[FILL, { pointerEvents: "box-none" }]}>
+    <View style={[FILL, through]}>
       {children}
       {showControls ? (
-        <View {...({ dataSet: { in: "fade" } } as object)} style={[FILL, { pointerEvents: "box-none", justifyContent: "space-between" }]}>
+        <View {...({ dataSet: { in: "fade" } } as object)} style={[FILL, { justifyContent: "space-between" }, through]}>
           <View style={[FILL, { pointerEvents: "none" }, SHADE]} />
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 2, minHeight: 48, pointerEvents: "box-none" }}>
+          <View style={[{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 4, paddingTop: 2, minHeight: 48 }, through]}>
             <View style={{ flexShrink: 1 }}>{lead}</View>
             <View style={{ flexDirection: "row", alignItems: "center" }}>{controls}</View>
           </View>
-          <View style={{ paddingHorizontal: 14, paddingBottom: 2, pointerEvents: "box-none" }}>
+          <View style={[{ paddingHorizontal: 14, paddingBottom: 2 }, through]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", pointerEvents: "none", marginBottom: -6 }}>
               <Text variant="tiny" fixed style={[{ color: white, fontSize: 13, fontVariant: ["tabular-nums"] }, GLOW]}>
                 {time}
@@ -41,7 +42,7 @@ export default function Player({ children, progress, buffered, time, total, play
           </View>
         </View>
       ) : null}
-      <View style={[FILL, { alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 22, pointerEvents: "box-none" }]}>
+      <View style={[FILL, { alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 22 }, through]}>
         {waiting ? (
           <View style={{ pointerEvents: "none" }}>
             <Ladybug size={56} />
