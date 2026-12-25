@@ -30,3 +30,6 @@ export * from "./topic-say.ts";
 export * from "./topics.ts";
 export * from "./walk/center.ts";
 export * from "./walk/order.ts";
+export * from "./watch/cells.ts";
+export * from "./watch/comments.ts";
+export * from "./watch/course.ts";
