@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 export default [
- {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/launch/big-static/**','apps/app/public/{fonts,pdfjs,office}/**' /* 字體、PDF 與 Word 閱讀元件（第三方壓縮檔），不檢查 */,'apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
+ {ignores:['**/dist/**','**/.wrangler/**','**/.expo/**','**/node_modules/**','**/.build-tests/**','apps/app/stage/demo/.media/**' /* 示範用的影片片段（副檔名剛好也是 .ts） */,'apps/launch/big-static/**','apps/app/public/{fonts,pdfjs,office}/**' /* 字體、PDF 與 Word 閱讀元件（第三方壓縮檔），不檢查 */,'apps/homework-app/public/flower-garden-3d/**' /* 花園 3D：作者授權範本與 three.js 壓縮檔，不檢查 */]},
  {linterOptions:{reportUnusedDisableDirectives:'off'}},
  js.configs.recommended,
  ...tseslint.configs.recommended,

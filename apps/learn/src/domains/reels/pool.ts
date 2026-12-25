@@ -20,7 +20,11 @@ export type Pool = {
   mark: string;
 };
 
-export const zoneOf = (c: Course): ReelZone => (c.hosts.some((h) => h.unit) ? "centers" : c.head);
+/**
+ * 在哪一個專區：安麗官方資源、安麗品牌館看課程放在哪一列；其他的看主辦單位，教育中心主辦＝寰宇教育中心，總部和沒寫的＝寰宇課程。
+ * （以前只要有主辦單位就算教育中心，安麗公司的 24 門都被算進去，「安麗官方資源」那一區永遠是空的。）
+ */
+export const zoneOf = (c: Course): ReelZone => (c.head !== "courses" ? c.head : c.hosts.some((h) => h.unit && h.unit !== "hq") ? "centers" : "courses");
 /** 可以短播的影片：有畫面、還在、不是整堂的完整版（太長）。 */
 export const isReel = (l: Lesson): boolean => !!l.media && !l.media.dead && !l.isFull && (l.media.type === "youtube" || l.media.type === "mux" || (l.media.type === "gj" && !!l.media.hls));
 const isOpen = (c: Course): boolean => c.status === "published" && c.scope !== "link_login" && c.scope !== "link_guest";
