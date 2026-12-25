@@ -9,6 +9,7 @@ import { sayOf } from "@kit/session/core.ts";
 import { takeSay } from "@kit/session/old";
 import { flashText } from "@kit/ui";
 import { TABS } from "@shared/routes.ts";
+import { early } from "./slots.ts";
 
 const PARTS: Record<string, ComponentType> = {
   badge: lazy(() => import("./icon-badge")),
@@ -16,12 +17,18 @@ const PARTS: Record<string, ComponentType> = {
   install: lazy(() => import("./install/banner")),
   music: lazy(() => import("./music")),
   reels: lazy(() => import("@/features/reels/part")),
+  player: lazy(() => import("@/features/play/player/host")),
   speed: lazy(() => import("@/features/ops/watch")),
   stats: lazy(() => import("@/features/stats/watch")),
+};
+/** 真的要用時才下載的（needNow 叫它）。 */
+const ASKED: Record<string, ComponentType> = {
+  viewer: lazy(() => import("@/features/files/viewer")),
 };
 
 export function Always() {
   const [ready, setReady] = useState(false);
+  const now = early.use();
   useEffect(() => {
     // 剛從會員中心回來：登入方式加好了、或沒加成功，說一句。
     const say = sayOf(takeSay());
@@ -34,10 +41,9 @@ export function Always() {
     }, 1500);
     return () => clearTimeout(t);
   }, []);
-  if (!ready) return null;
   return (
     <>
-      {Object.entries(PARTS).map(([name, Part]) => (
+      {[...Object.entries(PARTS).filter(([name]) => ready || now.includes(name)), ...Object.entries(ASKED).filter(([name]) => now.includes(name))].map(([name, Part]) => (
         <Quiet key={name} name={name}>
           <Suspense fallback={null}>
             <Part />

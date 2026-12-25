@@ -57,7 +57,7 @@ async function contentCard(c: Ctx, { at, q }: CardPage): Promise<PageCard | null
 }
 const asked = (x: Course, q: URLSearchParams): string | null | undefined => {
   const no = shareNoOf(q);
-  return no === null ? q.get("lesson") : [...x.nos].find(([, n]) => n === no)?.[0];
+  return no === null ? q.get("lesson") : x.byNo.get(no);
 };
 /** 網址指的是課程頁上的哪一筆教材（?3、?lesson=編號）；區塊（?b=2）、找不到＝整門課。 */
 export function lessonAt(x: Course, q: URLSearchParams): Lesson | null {

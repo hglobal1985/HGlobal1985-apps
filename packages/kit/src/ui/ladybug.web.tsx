@@ -11,11 +11,13 @@ const CSS =
   "@keyframes hgll-flutter{0%,100%{transform:scaleX(1) rotate(0)}50%{transform:scaleX(.7) rotate(var(--t,0deg))}}" +
   ".hgll .shadow{animation:hgll-sh 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}" +
   "@keyframes hgll-sh{50%{transform:scale(.8);opacity:.12}}" +
+  ".hgll.still *{animation:none!important}.hgll.still .hw,.hgll.still .shadow{display:none}" +
   "@media (prefers-reduced-motion:reduce){.hgll *{animation-duration:.01ms!important;animation-iteration-count:1!important}}";
 
-export function Ladybug({ size = 44 }: { size?: number }) {
+/** still＝停著不飛（進度條的把手）。 */
+export function Ladybug({ size = 44, still }: { size?: number; still?: boolean }) {
   return (
-    <svg className="hgll" viewBox="0 0 64 64" width={size} height={size} aria-hidden>
+    <svg className={still ? "hgll still" : "hgll"} viewBox="0 0 64 64" width={size} height={size} aria-hidden>
       <style>{CSS}</style>
       <ellipse className="shadow" cx="32" cy="60" rx="12" ry="2.5" fill="#000" opacity=".18" />
       <g className="fly">

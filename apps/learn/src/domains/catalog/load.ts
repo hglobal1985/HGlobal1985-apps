@@ -105,7 +105,7 @@ export function build(raw: Raw): Catalog {
       chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
       hosts, brands: pickBrands(brandsOf(id)),
       path: hostSlug ? `/${hostSlug}/${S(r.url_name)}` : s?.slug && r.mat_url ? `/${s.slug}/${S(r.mat_url)}` : `/course/${N(r.no)}`,
-      blocks: [], lessons: [], items: [], nos: new Map(), full: [], learn: [], minutes: 0, lead: null,
+      blocks: [], lessons: [], items: [], nos: new Map(), byNo: new Map(), full: [], learn: [], minutes: 0, lead: null,
     };
     courses.set(id, c);
     list.push(c);
@@ -114,8 +114,12 @@ export function build(raw: Raw): Catalog {
 
   const blockNo = new Map<string, number>();
   for (const r of raw.nos!) {
-    if (r.kind === "l") courses.get(S(r.course_id))?.nos.set(S(r.target_id), N(r.no));
-    else blockNo.set(S(r.target_id), N(r.no));
+    if (r.kind === "l") {
+      const c = courses.get(S(r.course_id));
+      const [no, id] = [N(r.no), S(r.target_id)];
+      c?.byNo.set(no, id);
+      if (c && (c.nos.get(id) ?? Infinity) > no) c.nos.set(id, no);
+    } else blockNo.set(S(r.target_id), N(r.no));
   }
   const blocks = new Map<string, Block>();
   for (const r of raw.blocks!) {

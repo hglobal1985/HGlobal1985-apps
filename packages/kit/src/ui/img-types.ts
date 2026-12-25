@@ -26,6 +26,8 @@ export type ImgProps = {
   /** 只顯示這一塊（16:9；x、y＝左上角、w＝寬度佔整張的幾成，都是 0～1）。封面用 `<Img {...fromPic(pic)} />` 最方便。 */
   rect?: { x: number; y: number; w: number } | null;
   avatar?: boolean;
+  /** 圖載好以後告訴你真正的寬 ÷ 高（事先不知道比例的圖才用）。 */
+  onRatio?: (ratio: number) => void;
   /** 疊在圖上面的東西（播放鈕、時間）。 */
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;

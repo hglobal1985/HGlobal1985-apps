@@ -3,7 +3,7 @@ import type { Domain } from "../../kernel/domain.ts";
 import { centerUndos } from "./edit.ts";
 import { cardOfCenter } from "./page.ts";
 import { routes } from "./routes.ts";
-import { scheduleJobs } from "./schedules.ts";
+import { scheduleCrons, scheduleJobs } from "./schedules.ts";
 import { tables } from "./tables.ts";
 
-export const centers: Domain = { name: "centers", routes, tables, jobs: scheduleJobs, undos: centerUndos, card: cardOfCenter };
+export const centers: Domain = { name: "centers", routes, tables, jobs: scheduleJobs, crons: scheduleCrons, undos: centerUndos, card: cardOfCenter };

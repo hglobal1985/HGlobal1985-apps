@@ -11,8 +11,8 @@ export type PageLesson = LessonRow & {
   /** 沒登入、沒看過＝null。 */
   my: Seen | null;
 };
-/** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；from＝這一塊的內容來自另一門課。 */
-export type PageBlock = { id: string; no: number | null; title: string; from: { title: string; path: string } | null; lessons: string[] };
+/** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；seconds＝整塊多長（同一支影片重疊的部分只算一次）；from＝這一塊的內容來自另一門課。 */
+export type PageBlock = { id: string; no: number | null; title: string; seconds: number; from: { title: string; path: string } | null; lessons: string[] };
 /** 上台的人。href＝認識他；spouse＝也在這門課上台的另一半（兩個人合成一行）。 */
 export type PagePerson = Who & { avatar: string | null; center: string; href: string; spouse: string | null };
 
@@ -27,6 +27,8 @@ export type CoursePage = {
   people: PagePerson[];
   follow: { on: boolean; n: number };
   views: number;
+  /** 教材列要不要寫活動日期。 */
+  dates: boolean;
   /** 整門課的留言（不屬於任何一筆教材的）。 */
   comments: number;
   /** 打開時先準備好哪一筆：上次看到一半的 > 還沒看的第一筆 > 第一筆。 */
@@ -65,6 +67,8 @@ export type PlayInfo = {
   ratio: number | null;
   pic: Pic | null;
   who: Who | null;
+  /** 分享者的照片（縮成小圓球時輪流出現）；沒有照片是空的。 */
+  faces: string[];
   captions: boolean;
   /** 播完自動接哪一筆。 */
   next: { id: string; title: string } | null;
