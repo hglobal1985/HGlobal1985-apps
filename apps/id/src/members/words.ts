@@ -52,7 +52,7 @@ async function replaceEverywhere(w: Work, pool: Pool, from: string, to: string):
   const touched: string[] = [];
   for (const f of FIELDS.filter((x) => x.pool === pool)) {
     if (f.col === "titles_json") {
-      const people = await rows<{ id: string; titles_json: string }>(w.c.roster, "SELECT id, titles_json FROM persons WHERE state <> 'gone' AND instr(titles_json, ?) > 0", JSON.stringify(from));
+      const people = await rows<{ id: string; titles_json: string }>(w.c.roster, "SELECT id, titles_json FROM persons INDEXED BY persons_titled WHERE titles_json <> '[]' AND state <> 'gone' AND instr(titles_json, ?) > 0", JSON.stringify(from));
       for (const p of people) if (w.set(p.id, "persons", { id: p.id }, p, { titles_json: JSON.stringify(change(JSON.parse(p.titles_json) as string[])) })) touched.push(p.id);
       continue;
     }

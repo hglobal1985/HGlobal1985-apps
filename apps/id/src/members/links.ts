@@ -81,7 +81,7 @@ export async function nameDecide(c: Ctx, list: NameDecision[], who: Who): Promis
   const [people, links, ups] = await Promise.all([
     smallOf(c, await placeBook(c), wanted.flatMap((x) => (x.to && x.to !== "new" ? [x.to] : []))),
     inChunks(asked, 90, (part) => rows<{ norm: string; text: string; suggest_id: string | null; reason: string | null; state: string; target_id: string | null; at: string; by_id: string | null }>(c.roster, `SELECT * FROM name_links WHERE norm IN (${marks(part.length)})`, ...part)),
-    inChunks(asked, 90, (part) => rows<{ member_id: string; kind: string; target_id: string | null; text: string | null; norm: string; state: string }>(c.roster, `SELECT member_id, kind, target_id, text, norm, state FROM uplines WHERE state = 'text' AND norm IN (${marks(part.length)})`, ...part)),
+    inChunks(asked, 90, (part) => rows<{ member_id: string; kind: string; target_id: string | null; text: string | null; norm: string; state: string; updated_at: string }>(c.roster, `SELECT member_id, kind, target_id, text, norm, state, updated_at FROM uplines WHERE state = 'text' AND norm IN (${marks(part.length)})`, ...part)),
   ]);
   let done = 0;
   for (const x of wanted) {
@@ -94,7 +94,7 @@ export async function nameDecide(c: Ctx, list: NameDecision[], who: Who): Promis
     for (const u of mine) {
       // 不能是自己的上手
       const next = to && to !== u.member_id ? { target_id: to, state: "linked", updated_at: c.at } : { target_id: null, state: "text", updated_at: c.at };
-      if (w.set(u.member_id, "uplines", { member_id: u.member_id, kind: u.kind }, { target_id: u.target_id, state: u.state, updated_at: "" }, next)) w.touch(u.member_id);
+      if (w.set(u.member_id, "uplines", { member_id: u.member_id, kind: u.kind }, { target_id: u.target_id, state: u.state, updated_at: u.updated_at }, next)) w.touch(u.member_id);
     }
     done++;
   }

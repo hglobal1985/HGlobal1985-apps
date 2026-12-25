@@ -14,6 +14,8 @@ export * from "./notice-types/index.ts";
 export * from "./cost.ts";
 export * from "./ops.ts";
 export * from "./pages/index.ts";
+export * from "./reel-mix.ts";
+export * from "./reel-stats.ts";
 export * from "./routes.ts";
 export * from "./settings/index.ts";
 export * from "./share.ts";

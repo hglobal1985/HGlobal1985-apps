@@ -40,9 +40,11 @@ export type Team = {
   /** 自己帶的（直接）。 */ down: string[];
   /** 整個團隊（含間接）。 */ all: string[];
   /** 會後會的上線（會員編號）；沒填、只填了還認不出是誰的名字、不固定都是 null。 */ meeting: string | null;
-  /** 同一個會後會小組的人（填同一位上線的，加上那一位；聊天的「會後會」）；名冊還沒給就不寫。 */ group?: string[];
+  /** 同一個會後會小組的人（填同一位上線的，加上那一位；聊天的「會後會」）。不含自己；沒有就是空的。 */ group: string[];
   at: string;
 };
+/** 沒填是 null；填「無、不知道、不固定」就是那幾個字；夫妻寫成「甲&乙」。 */
+export type UplineNames = { platinum: string | null; diamond: string | null };
 export type RoleRow = Role & { member: string };
 export type RosterEvent = {
   /** 只會變大的號碼；下次從這裡接著問。 */
@@ -70,6 +72,8 @@ export interface Roster {
   unit(id: string): Promise<Unit | null>;
   ranks(): Promise<RankStep[]>;
   team(id: string): Promise<Team>;
+  /** 一次查很多人的上手白金、上手鑽石（會員編號 → 名字）。只給後台的名單匯出和審核用，畫面上不要給一般會員看。 */
+  lines(ids: string[]): Promise<Map<string, UplineNames>>;
   roles(f?: { unit?: string; role?: RoleCode }): Promise<RoleRow[]>;
   /** /TW1234567、/TW1234567-1 是誰（記 60 秒）。 */
   byCode(code: string): Promise<CodeAnswer>;

@@ -2,7 +2,7 @@
  * 不是 /api 的網址：先轉址（舊網址、換過的代碼、多出來的斜線），再由伺服器畫出第一個畫面和分享預覽卡。
  * 這裡只決定順序；畫面長相在 reel-page.ts、frame-page.ts（負責：2 看），網址是什麼、預覽卡在 domains/share。
  */
-import { metaOf, resolveAt } from "../domains/share/index.ts";
+import { lessonMoved, metaOf, resolveAt } from "../domains/share/index.ts";
 import { openWithPass } from "../domains/session/keep.ts";
 import type { App } from "../kernel/app.ts";
 import type { Ctx } from "../kernel/ctx.ts";
@@ -64,6 +64,8 @@ async function open(c: Ctx, app: App): Promise<Response> {
     // 會員中心剛好沒有回答：先畫外框，App 會自己再問；不可以說成沒有這一頁。
     at = await resolveAt(c, path, search).catch((e: unknown) => (centralError(e) || (e instanceof HttpError && e.status === 503) ? null : Promise.reject(e)));
     if (at?.to) return to(atMoved(at.to, path, search), MEMBER_CODE.test(path.split("/")[1]!) ? 308 : 302);
+    const away = at?.kind === "course" && search ? lessonMoved(await c.catalog(), at.id, search) : null;
+    if (away) return to(away);
   }
   return frame(c, app, path, search, at);
 }
@@ -81,7 +83,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return send(guidePage({ meta, assets }), "guide");
 
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
-  const shared = path !== "/" || c.q("rp") || c.q("c") ? `&open=${encodeURIComponent(c.url.href)}` : "";
+  const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
   const [boot, feed, pulse] = await Promise.all([
     app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
     reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,

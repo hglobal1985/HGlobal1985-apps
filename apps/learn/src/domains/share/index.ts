@@ -10,4 +10,4 @@ export const share: Domain = {
   routes: [get("/at", "guest", (c) => resolveAt(c, c.q("path") ?? fail(400, "bad_path", "少了網址"), c.q("search") ?? ""))],
 };
 export { partsOf, resolveAt } from "./at.ts";
-export { lessonAt, lessonCard, metaOf, ogImage } from "./cards.ts";
+export { lessonAt, lessonCard, lessonMoved, metaOf, ogImage } from "./cards.ts";

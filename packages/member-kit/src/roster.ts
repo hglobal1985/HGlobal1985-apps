@@ -2,12 +2,13 @@
  * 問名冊窗口（只查不改）。每個請求做一個 rosterClient；名片、組織、獎銜階梯記 60 秒，同一台機器的請求共用。
  * 窗口太慢或壞掉一律丟 RosterDown，呼叫的人要當成「暫時不知道」，不可以當成「沒有這個人」或「沒有權限」。
  */
-import type { Binding, Card, CodeAnswer, RankStep, Roster, RosterEvent, RosterPage, Team, Unit, ViewerAnswer } from "./types.ts";
+import type { Binding, Card, CodeAnswer, RankStep, Roster, RosterEvent, RosterPage, Team, Unit, UplineNames, ViewerAnswer } from "./types.ts";
 import { RosterDown, type RoleRow } from "./types.ts";
 
 const KEEP_MS = 60_000;
 const WAIT_MS = 800;
 const PER_CALL = 100;
+const LINES_PER_CALL = 200;
 const MAX_CARDS = 5000;
 
 /** 記著的名片和清單。過期的先留著：窗口剛好壞掉時，用舊的總比空白好。 */
@@ -96,6 +97,12 @@ export function rosterClient(binding: Binding, o: RosterOptions): Roster {
     unit: async (id) => (await listOf("units")).find((u) => u.id === id) ?? null,
     ranks: () => listOf("ranks"),
     team: (id) => ask<Team>("team", { id }),
+    lines: async (ids) => {
+      const list = [...new Set(ids)];
+      const parts = Array.from({ length: Math.ceil(list.length / LINES_PER_CALL) }, (_, i) => list.slice(i * LINES_PER_CALL, (i + 1) * LINES_PER_CALL));
+      const got = await Promise.all(parts.map((members) => ask<{ lines: Record<string, UplineNames> }>("lines", { members })));
+      return new Map(got.flatMap((x) => Object.entries(x.lines)));
+    },
     async byCode(code) {
       const key = code.trim().toUpperCase();
       const had = cache.codes.get(key);

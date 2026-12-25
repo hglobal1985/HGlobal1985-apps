@@ -3,29 +3,29 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import type { AudienceBook, BookBand, BookLesson } from "../../shared.ts";
 import { courseTags, lessonTags } from "../catalog/access.ts";
 import { coverOf } from "../catalog/cards.ts";
-import type { Catalog, Course, Lesson } from "../catalog/types.ts";
+import type { Catalog, Course } from "../catalog/types.ts";
+import { usualOf } from "../reels/index.ts";
 
-const books = new WeakMap<Catalog, AudienceBook>();
+type Usual = Record<string, number>;
+const books = new WeakMap<Catalog, { usual: Usual; book: AudienceBook }>();
 const listed = (c: Course): boolean => c.status === "published" && c.scope !== "link_login" && c.scope !== "link_guest";
-/** 短影音會推的：看得到畫面、還在的影片（整堂的完整版太長，不推）。 */
-const reelable = (l: Lesson): boolean => !!l.media && l.media.type !== "audio" && !l.media.dead && !l.isFull;
 
 export async function bookOf(c: Ctx): Promise<AudienceBook> {
-  const cat = await c.catalog();
-  let book = books.get(cat);
-  if (!book) books.set(cat, (book = build(cat)));
-  return book;
+  const [cat, usual] = await Promise.all([c.catalog(), usualOf(c)]);
+  let had = books.get(cat);
+  if (had?.usual !== usual) books.set(cat, (had = { usual, book: build(cat, usual) }));
+  return had!.book;
 }
-function build(cat: Catalog): AudienceBook {
+/** usual＝短影音平常每 100 支，每一支出現幾次（沒有的＝不會出現在短影音）。 */
+function build(cat: Catalog, usual: Usual): AudienceBook {
   const list = cat.list.filter(listed);
-  const videos = list.reduce((n, c) => n + c.lessons.filter(reelable).length, 0);
   const lessons: BookLesson[] = [];
   const count = new Map<string, number>();
   list.forEach((c, i) => {
     const own = new Set(courseTags(c));
     for (const l of c.lessons) {
       const tags = lessonTags(l);
-      const w = reelable(l) && videos ? Math.round((100_000 / videos)) / 1000 : 0;
+      const w = usual[l.id] ?? 0;
       if (w) for (const t of tags) count.set(t, (count.get(t) ?? 0) + 1);
       lessons.push({ id: l.id, c: i, title: l.title, block: l.block?.id ?? null, brands: l.block?.brands.map((b) => b.id) ?? [], tags: tags.filter((t) => !own.has(t)), w });
     }
