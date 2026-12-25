@@ -17,9 +17,9 @@ import type { UrlPlan } from "./urls.ts";
 type Row = Record<string, SqlValue | boolean>;
 const courseRow = (c: CourseFields, url: Pick<UrlPlan, "urlName" | "matUrl">): Row => ({
   kind: c.kind, head: c.head, status: c.status, title: c.title, about: c.about, cats_json: JSON.stringify(c.cats), series_id: c.series || null, series_hidden: c.seriesHidden, list_type: c.listType,
-  scope: c.scope, min_rank: c.minRank, president_ok: c.presidentOk, invite_only: c.inviteOnly, invite_code: c.inviteCode, price_twd: c.price, price_tba: c.priceTba, early_price_twd: c.early?.price ?? null, early_until: c.early?.until ?? null, diamond_free: c.diamondFree, pay_note: c.payNote, review_group_id: c.reviewGroup || null,
+  scope: c.scope, min_rank: c.minRank, president_ok: c.presidentOk, invite_only: c.inviteOnly, invite_code: c.inviteCode, price_twd: c.price, price_tba: c.priceTba, early_price_twd: c.early?.price ?? null, early_until: c.early?.until ?? null, diamond_free: c.diamondFree, pay_note: c.payNote,
   starts_on: c.starts, ends_on: c.ends, location: c.location, no_location: c.noLocation, online: c.online, guidance_unit: c.guidance, is_package: c.isPackage, chapter_covers: c.chapterCovers, block_photos: c.blockPhotos, show_dates: c.showDates, sheet_strip: c.sheetStrip, tint: c.tint,
-  edm_key: c.edm, cover_key: c.cover, cover_rect_json: c.rect && JSON.stringify(c.rect), cover_bg: c.coverBg, edm_view_y: c.viewY, url_name: url.urlName, mat_url: url.matUrl,
+  edm_key: c.edm, cover_key: c.cover, cover_rect_json: c.rect && JSON.stringify(c.rect), edm_view_y: c.viewY, url_name: url.urlName, mat_url: url.matUrl,
 });
 const blockRow = (b: BlockDoc, course: string, pos: number): Row => ({ id: b.id, course_id: course, title: b.title, pos, in_sheet: b.inSheet, cats_json: JSON.stringify(b.cats), link_block_id: b.link, cover_key: b.cover, poster_key: b.poster });
 type Place = { pos: number; block: string | null; full: boolean };
