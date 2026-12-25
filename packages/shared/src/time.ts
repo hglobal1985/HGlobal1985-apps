@@ -44,3 +44,8 @@ export function agoText(at: string | null | undefined, now: number = Date.now())
   if (days < 1 || min < 6 * 60) return `${Math.floor(min / 60)} 小時前`;
   return days === 1 ? "昨天" : days <= 30 ? `${days} 天前` : dayText(twDay(t));
 }
+/** 別人送來的日期：真的有這一天才收，不然 null。 */
+export function realDay(v: unknown): string | null {
+  const t = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v ? null : (v as string);
+}

@@ -4,7 +4,7 @@
  *   node --no-warnings apps/app/stage/tests/app.mjs 分頁        只跑名字裡有這些字的
  */
 process.env.APP = "real";
-const { check, demo, device, finish, open, wait } = await import("./phone.mjs");
+const { check, device, finish, open, wait } = await import("./phone.mjs");
 
 const TAB = { home: 0, find: 1, reels: 2, chat: 3, me: 4 };
 const press = (p, k) => p.locator("#root [role=tab]").nth(TAB[k]).click();
