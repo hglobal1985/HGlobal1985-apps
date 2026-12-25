@@ -1,8 +1,11 @@
+/// <reference path="./ws.d.ts" />
 /** 本機伺服器：把 Node 的請求轉成 Worker 的 fetch，靜態檔案先給（和正式站一樣）。 */
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { type IncomingMessage, createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { Readable } from "node:stream";
+import { WebSocketServer } from "ws";
+import type { FakeSocket } from "./rooms.ts";
 
 const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".map": "application/json" };
 
@@ -27,16 +30,19 @@ function packed(rq: Request["headers"], res: Response): Response {
   headers.set("content-encoding", "gzip");
   return new Response(res.body.pipeThrough(new CompressionStream("gzip") as never), { status: res.status, headers });
 }
+const requestOf = (rq: IncomingMessage, port: number, body?: ReadableStream): Request => {
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(rq.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+  return new Request(`http://${rq.headers.host ?? `localhost:${port}`}${rq.url ?? "/"}`, { method: rq.method, headers, body, duplex: "half" } as RequestInit);
+};
 export function serve(o: ServeOptions): Promise<{ url: string; close(): void }> {
   const server = createServer(async (rq, rs) => {
     try {
-      const url = `http://${rq.headers.host ?? `localhost:${o.port}`}${rq.url ?? "/"}`;
-      const path = new URL(url).pathname;
-      const hit = o.assets?.match(path) && (rq.method === "GET" || rq.method === "HEAD") ? assetResponse(o.assets.dir, path) : null;
-      const headers = new Headers();
-      for (const [k, v] of Object.entries(rq.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
-      const body = rq.method === "GET" || rq.method === "HEAD" ? undefined : (Readable.toWeb(rq) as ReadableStream);
-      const res = packed(headers, hit ?? (await o.fetch(new Request(url, { method: rq.method, headers, body, duplex: "half" } as RequestInit))));
+      const read = rq.method === "GET" || rq.method === "HEAD";
+      const req = requestOf(rq, o.port, read ? undefined : (Readable.toWeb(rq) as ReadableStream));
+      const path = new URL(req.url).pathname;
+      const hit = read && o.assets?.match(path) ? assetResponse(o.assets.dir, path) : null;
+      const res = packed(req.headers, hit ?? (await o.fetch(req)));
       const out: Record<string, string | string[]> = {};
       res.headers.forEach((v, k) => (out[k] = v));
       const cookies = res.headers.getSetCookie();
@@ -56,6 +62,22 @@ export function serve(o: ServeOptions): Promise<{ url: string; close(): void }> 
       if (!rs.headersSent) rs.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
       rs.end(String(e));
     }
+  });
+  // 即時連線：網站回 101 才接起來，兩頭的話互相轉。
+  const live = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (rq, socket, head) => {
+    void o.fetch(requestOf(rq, o.port)).then((res) => {
+      const far = (res as Response & { webSocket?: FakeSocket }).webSocket;
+      if (res.status !== 101 || !far) return void socket.end(`HTTP/1.1 ${res.status} No\r\nconnection: close\r\n\r\n`);
+      live.handleUpgrade(rq, socket, head, (ws) => {
+        far.addEventListener("message", (e) => ws.send(e.data));
+        far.addEventListener("close", (e) => ws.close(e.code, e.reason));
+        ws.on("message", (d) => far.readyState === 1 && far.send(d.toString()));
+        ws.on("close", (code, why) => far.close(code, why.toString()));
+        ws.on("error", () => far.close(1011));
+        far.accept();
+      });
+    }, () => socket.destroy());
   });
   return new Promise((ok) => server.listen(o.port, () => ok({ url: `http://localhost:${o.port}`, close: () => server.close() })));
 }

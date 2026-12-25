@@ -2,11 +2,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type FakeD1, assetResponse, bindTo, fakeCtx, fakeKV, fakeQueue, fakeR2, openD1, serve } from "../../../packages/devkit/src/index.ts";
+import { type FakeD1, assetResponse, bindTo, fakeCtx, fakeDo, fakeKV, fakeQueue, fakeR2, openD1, serve } from "../../../packages/devkit/src/index.ts";
 import { FAKE_CARDS, fakeId, fakeRoster } from "../../../packages/member-kit/src/fake.ts";
 import { type Card, type IdClient, type Roster, rosterClient } from "../../../packages/member-kit/src/index.ts";
 import { saveSession } from "../../../packages/member-kit/src/session.ts";
 import { rosterFetch } from "../../id/src/roster/handler.ts";
+import { ChatInbox, ChatRoom } from "../src/domains/chat/rooms.ts";
 import { domains } from "../src/domains/index.ts";
 import { App } from "../src/kernel/app.ts";
 import type { Env } from "../src/kernel/env.ts";
@@ -55,6 +56,7 @@ export async function startDev(o: DevOptions) {
   const env = {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("learn-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
+    CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
     ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains, deps: () => ({ roster, id }), page });

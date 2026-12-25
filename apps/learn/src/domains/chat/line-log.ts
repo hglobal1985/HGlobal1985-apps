@@ -1,0 +1,56 @@
+/**
+ * 和官方 LINE 帳號的往來紀錄，在聊天裡是「AI助理(LINE)」：只能看，要說話請到 LINE。
+ * 畫面只顯示存好的網址（杜杜龍 2026-12-18）：我打的字、機器人的說明、卡片一律不顯示，但紀錄照樣留著。
+ */
+import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { row, rows, run, st, write } from "../../kernel/db.ts";
+import { type ChatHelper, HELPER_NAME, iso } from "../../shared.ts";
+import { lineIdsOf } from "../line/binds.ts";
+import { LIST } from "./people.ts";
+
+const IN_LABEL: Record<string, string> = { image: "[照片]", video: "[影片]", audio: "[聲音]", file: "[檔案]", sticker: "[貼圖]", location: "[位置]" };
+/** 會員傳來的一則要記成什麼字。 */
+export function lineInText(m: { type?: string; text?: string; fileName?: string }): string {
+  if (m.type === "text") return (m.text ?? "").slice(0, 2000);
+  const label = IN_LABEL[m.type ?? ""] ?? "[訊息]";
+  return m.type === "file" && m.fileName ? `${label} ${m.fileName.slice(0, 100)}` : label;
+}
+/** 官方帳號回的一則要記成什麼字（卡片用它的替代文字）。 */
+export function lineOutText(m: Record<string, unknown>): string {
+  if (m.type === "text" && typeof m.text === "string") return m.text.slice(0, 2000);
+  if (typeof m.altText === "string" && m.altText) return m.altText.slice(0, 400);
+  return m.type === "image" ? "[照片]" : m.type === "video" ? "[影片]" : "[訊息]";
+}
+export async function logLine(b: Base, lineUser: string, dir: "in" | "out", texts: string[]): Promise<void> {
+  await write(b.chat, texts.filter((t) => t.trim()).map((t) => st(b.chat, "INSERT INTO chat_line_log (line_user_id, dir, body, at) VALUES (?, ?, ?, ?)", lineUser, dir, t, iso())));
+}
+
+const URLS = /https?:\/\/[^\s<>"'）】」』，。！？]+/g;
+const SHOWN = "dir = 'out' AND body LIKE '%http%'";
+type Item = { id: number; text: string; at: string };
+/** 存好的網址，舊的在前、新的在後；最多 300 則。打開＝全部看過。 */
+export async function lineTalk(c: Ctx): Promise<{ bound: boolean; items: Item[]; next: null }> {
+  const me = c.self.id;
+  const ids = JSON.stringify(await lineIdsOf(c, me));
+  if (ids === "[]") return { bound: false, items: [], next: null };
+  const list = await rows<{ id: number; body: string; at: string }>(c.chat, `SELECT id, body, at FROM chat_line_log WHERE line_user_id IN ${LIST} AND ${SHOWN} ORDER BY id DESC LIMIT 300`, ids);
+  if (list[0]) c.after(run(c.chat, "INSERT INTO chat_line_read (sub, last_id) VALUES (?1, ?2) ON CONFLICT(sub) DO UPDATE SET last_id = excluded.last_id WHERE excluded.last_id > last_id", me, list[0].id), "LINE 已讀");
+  return { bound: true, items: list.reverse().map((r) => ({ id: r.id, text: [...new Set(r.body.match(URLS) ?? [])].join("\n"), at: r.at })).filter((r) => r.text), next: null };
+}
+/** 還沒看過的有幾則。從來沒打開過的人只算最近七天，才不會一次跳出一大堆舊的。 */
+export async function lineUnread(b: Base, me: string): Promise<number> {
+  const ids = await lineIdsOf(b, me);
+  if (!ids.length) return 0;
+  const seen = await row<{ last_id: number }>(b.chat, "SELECT last_id FROM chat_line_read WHERE sub = ?", me);
+  const [where, value] = seen ? ["id > ?2", seen.last_id] : ["at > ?2", iso(b.ms - 7 * 86_400_000)];
+  return (await row<{ n: number }>(b.chat, `SELECT COUNT(*) AS n FROM (SELECT 1 FROM chat_line_log WHERE line_user_id IN (SELECT value FROM json_each(?1)) AND ${SHOWN} AND ${where} LIMIT 99)`, JSON.stringify(ids), value))?.n ?? 0;
+}
+/** 聊天首頁那一列。 */
+export async function lineHelper(b: Base, me: string): Promise<ChatHelper> {
+  const base = { key: "line" as const, name: HELPER_NAME.line };
+  const ids = await lineIdsOf(b, me);
+  if (!ids.length) return { ...base, text: "把照片、影片、連結傳到官方 LINE，會自動存進雲端檔案", at: "", unread: 0 };
+  const [last, unread] = await Promise.all([row<{ body: string; at: string }>(b.chat, `SELECT body, at FROM chat_line_log WHERE line_user_id IN ${LIST} AND ${SHOWN} ORDER BY id DESC LIMIT 1`, JSON.stringify(ids)), lineUnread(b, me)]);
+  return { ...base, text: (last?.body.match(URLS) ?? [])[0] ?? "", at: last?.at ?? "", unread };
+}
