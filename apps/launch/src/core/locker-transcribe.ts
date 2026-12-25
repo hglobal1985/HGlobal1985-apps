@@ -23,7 +23,8 @@ import { streamToR2 } from "../material-files.ts";
 import { GJ_NO_TR, gjIdOf } from "../contract/ganjing.ts";
 import { lockerYoutubeId } from "../contract/locker.ts";
 import { loadConfig } from "../ui-config.ts";
-import { ranks } from "./base.ts";
+import { busy, ranks } from "./base.ts";
+import { UPGRADING_MSG } from "../../../../packages/server-shared/src/upgrading.ts";
 import { isFounder } from "./founder.ts";
 import { tierQuota } from "./locker-quota.ts";
 import { pausedNow, pauseState } from "./guard.ts";
@@ -80,7 +81,7 @@ export const twDay = (now = new Date()) => new Date(now.getTime() + 8 * 3600_000
 export async function transcribeQuota(env: Env, db: D1Database, sub: string, now = new Date()): Promise<TranscribeQuota> {
   const used = (await db.prepare("SELECT minutes FROM transcribe_usage WHERE member_sub = ? AND day = ?").bind(sub, twDay(now)).first<{ minutes: number }>().catch(() => null))?.minutes ?? 0;
   const ov = await db.prepare("SELECT extra_min FROM transcribe_overrides WHERE member_sub = ?").bind(sub).first<{ extra_min: number }>().catch(() => null);
-  const t = await tierQuota(env, db, sub).catch(() => ({ source: "unknown" }) as { source: string; myRank?: string; level?: number });
+  const t = await tierQuota(env, db, sub).catch(() => ({ source: "unknown" }) as { source: string; myRank?: string; level?: number; levelUnsure?: true });
   const level = t.level ?? 0;
   if ((ov && ov.extra_min === 0) || (await isFounder(db, sub))) return { limit: 0, used, unlimited: true, base: 0, yearBonus: 0, extra: 0, level };
   const app = (await loadConfig(db)).app;
@@ -90,11 +91,11 @@ export async function transcribeQuota(env: Env, db: D1Database, sub: string, now
   const base = tier?.min ?? 0;
   const yearBonus = base > 0 ? level * app.transcribeYearMin : 0;
   const extra = Math.max(0, ov?.extra_min ?? 0);
-  return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, ...(t.source === "unknown" ? { unsure: true as const } : {}), base, yearBonus, extra, level };
+  return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, ...(t.source === "unknown" || t.levelUnsure ? { unsure: true as const } : {}), base, yearBonus, extra, level };
 }
-/** 會員中心這次沒有回答，不知道今天還有幾分鐘：請他稍後再按，不可以說成「獎銜不能用」或「用完了」（杜杜龍 2026-12-25）。 */
-const QUOTA_UNSURE = "會員中心暫時沒有回應，查不到你的逐字稿分鐘數，請 3 分鐘後再試";
-const QUOTA_WAIT = "會員中心暫時沒有回應，約 30 分鐘後自動接著轉"; // 排程「暫停的過 30 分鐘再試」會接手
+/** 會員中心這次沒有回答，不知道今天還有幾分鐘：按按鈕的請他稍後再試（busy），背景的先停一下；不可以說成「獎銜不能用」或「用完了」（杜杜龍 2026-12-25）。 */
+const quotaUnsure = (q: TranscribeQuota) => !!q.unsure && q.used >= q.limit;
+const QUOTA_WAIT = "暫時查不到今天還有幾分鐘，約 30 分鐘後自動接著轉"; // 排程「暫停的過 30 分鐘再試」會接手
 
 type Row = { src_key?: string; summary?: string; item_id: string; owner_sub: string; member_sub: string; enabled: number; status: TranscriptStatus; parts_total: number; model: string; note: string; tries: number; updated_at: string; /** 'upload'＝聲音是上傳者另外傳上來的（YouTube 影片）。 */ src?: string };
 type Item = { id: string; kind: string; mime: string; bytes: number; r2_key: string | null; duration_sec: number };
@@ -212,7 +213,7 @@ export async function setTranscript(env: Env, db: D1Database, it: Item & { owner
     return { ok: true };
   }
   const q = await transcribeQuota(env, db, by);
-  if (q.unsure && q.used >= q.limit) return { ok: false, message: QUOTA_UNSURE };
+  if (quotaUnsure(q)) return busy();
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再打開` };
   // 自己的取聲音程式（AAC 影片、MP3）沒有大小限制；讀不懂的交給轉檔伺服器（2GB 以內），沒有轉檔伺服器才受 Cloudflare 影片處理 100MB 的限制（杜杜龍 2026-12-20）。
@@ -600,7 +601,7 @@ export async function canFetchYoutubeAudio(env: Env, db: D1Database, by: string)
   if (!cfg.enabled) return "自動取得聲音目前關閉中";
   if (!env.RAPIDAPI_KEY || !env.MEDIA) return "還沒設定自動取得聲音的金鑰";
   const q = await transcribeQuota(env, db, by);
-  if (q.unsure && q.used >= q.limit) return QUOTA_UNSURE;
+  if (quotaUnsure(q)) return busy();
   if (!q.unlimited && q.limit <= 0) return "你的獎銜目前還不能使用 AI 逐字稿";
   if (!q.unlimited && q.used >= q.limit) return `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再試`;
   if (cfg.dailyCap > 0 && (await ytAudioUsedToday(db)) >= cfg.dailyCap) return `今天自動取得聲音的次數（${cfg.dailyCap} 次）用完了`;
@@ -1035,7 +1036,7 @@ export async function fetchYoutubeAudio(env: Env, db: D1Database, it: { id: stri
   if (!env.RAPIDAPI_KEY || !bucket) return { ok: false, message: `還沒設定自動取得聲音的金鑰` };
   if (!it.url) return { ok: false, message: "這個檔案沒有 YouTube 網址" };
   const q = await transcribeQuota(env, db, by);
-  if (q.unsure && q.used >= q.limit) return { ok: false, message: QUOTA_UNSURE };
+  if (quotaUnsure(q)) return { ok: false, message: UPGRADING_MSG };
   if (!q.unlimited && q.limit <= 0) return { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" };
   if (!q.unlimited && q.used >= q.limit) return { ok: false, message: `今天的逐字稿 ${q.limit} 分鐘已經用完了，明天再試` };
   if (cfg.dailyCap > 0 && (await ytAudioUsedToday(db)) >= cfg.dailyCap) return { ok: false, message: `今天自動取得聲音的次數（${cfg.dailyCap} 次）用完了` };

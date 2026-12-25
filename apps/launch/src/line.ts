@@ -6,7 +6,7 @@
  * 金鑰（Channel secret、Channel access token）由杜杜龍放在 Cloudflare 後台，程式庫與資料庫都不存。
  */
 import { extractUrls, isLockerAudio, LOCKER_NAME, lockerKindOf } from "./contract.ts";
-import { notify, ranks } from "./core/base.ts";
+import { HttpError, notify, ranks } from "./core/base.ts";
 import { startGrab } from "./core/locker-grab.ts";
 import { addLockerFile, addLockerLink, duplicateTextFor, sameSizeItem, ensureLocker, lineOwnerState, LockerError, lockerGateRank, lockerRow, sameElsewhere, lockerDefault } from "./core/locker.ts";
 import type { D1Database, Env } from "./d1.ts";
@@ -493,6 +493,11 @@ export class CentralBusy extends Error {
     super("會員中心這次沒有回答，稍後再存");
   }
 }
+/** 資格查不到（CentralBusy）或容量查不到（busy()）：都是會員中心這次沒有回答，不是檔案的問題。 */
+const isCentralBusy = (e: unknown) => e instanceof CentralBusy || (e instanceof HttpError && e.code === "identity_busy");
+/** 會員中心一直沒有回答時，最多等多久（從收到或綁定起算），以及一輪裡幾位會員都沒有回答就先停。 */
+const BUSY_MAX_MS = 24 * 3600_000;
+const BUSY_STOP = 3;
 /**
  * 這個 LINE 帳號傳來的東西放進自己的儲存櫃（共同協作者已於杜杜龍 2026-12-16 永久移除）；自己不符合資格就不收；會員中心沒有回答就丟 CentralBusy。
  */
@@ -518,7 +523,7 @@ function stampName(prefix: string, iso: string, ext: string): string {
 }
 const EXT_OF_TYPE: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/mpeg": "mp3", "audio/aac": "aac" };
 
-type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; duration_ms?: number; /** 還沒綁定時先暫存的檔案（R2 鍵；空字串＝沒有暫存，直接向 LINE 拿）。 */ media_ref?: string };
+type InboxRow = { message_id: string; line_user_id: string; kind: string; file_name: string; file_size: number; text: string; tries: number; created_at: string; /** 這個 LINE 帳號綁定的時間（處理收件匣時帶出）。 */ bound_at?: string; duration_ms?: number; /** 還沒綁定時先暫存的檔案（R2 鍵；空字串＝沒有暫存，直接向 LINE 拿）。 */ media_ref?: string };
 
 /**
  * 還沒綁定時傳來的內容保留幾天（杜杜龍 2026-12-16「要寫清楚，不可能無限期」）：
@@ -663,8 +668,10 @@ async function storeOne(env: Env, db: D1Database, row: InboxRow, bind: Bind): Pr
 }
 
 /**
- * 處理收件匣（背景、排程共用）：已綁定的人、還沒處理的訊息，由舊到新一則一則存。
- * 暫時失敗的最多試 6 次（排程每 10 分鐘一次）；卡在「處理中」超過 15 分鐘的當成沒處理過。
+ * 處理收件匣（背景、排程共用）：已綁定的人、還沒處理的訊息，由舊到新走一遍，**同一則一輪最多試一次**
+ * （2026-12-25；以前失敗的會在同一輪馬上再試，幾秒鐘就把 6 次用完、標成失敗）。
+ * 暫時失敗的最多試 6 次（排程每 10 分鐘一輪，等於一小時）；卡在「處理中」超過 6 分鐘的當成沒處理過。
+ * 會員中心這次沒有回答（資格或容量查不到）不算失敗：同一位會員的都留到下一輪，最多等 1 天；一輪有 3 位都沒有回答＝會員中心斷線，先停、下一輪再來。
  */
 export async function processLineInbox(env: Env, db: D1Database, opts: { userId?: string; budgetSec?: number; /** 只處理這一則（收到訊息時先處理、再回覆結果）。 */ messageId?: string } = {}): Promise<{ done: number; failed: number }> {
   if (!env.LINE_CHANNEL_ACCESS_TOKEN || !env.MEDIA) return { done: 0, failed: 0 };
@@ -672,16 +679,19 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   let done = 0;
   let failed = 0;
   await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
+  let last: InboxRow | null = null; // 走到哪一則了
+  const waiting: string[] = []; // 這一輪會員中心沒有回答的 LINE 帳號
   while (Date.now() < until) {
-    const row = await db
-      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref, i.duration_ms FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 AND i.created_at >= ${HOLD_SQL} ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ORDER BY i.created_at LIMIT 1`)
-      .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []))
+    const row: InboxRow | null = await db
+      .prepare(`SELECT i.message_id, i.line_user_id, i.kind, i.file_name, i.file_size, i.text, i.tries, i.created_at, i.media_ref, i.duration_ms, b.bound_at FROM line_inbox i JOIN line_binds b ON b.line_user_id = i.line_user_id WHERE i.status = 'pending' AND i.tries < 6 AND i.created_at >= ${HOLD_SQL} ${opts.userId ? "AND i.line_user_id = ?" : ""} ${opts.messageId ? "AND i.message_id = ?" : ""} ${last ? "AND (i.created_at, i.message_id) > (?, ?)" : ""} ${waiting.length ? `AND i.line_user_id NOT IN (${waiting.map(() => "?").join(", ")})` : ""} ORDER BY i.created_at, i.message_id LIMIT 1`)
+      .bind(...(opts.userId ? [opts.userId] : []), ...(opts.messageId ? [opts.messageId] : []), ...(last ? [last.created_at, last.message_id] : []), ...waiting)
       .first<InboxRow>();
     if (!row) break;
+    last = row;
     // 先搶下這一則（別的執行個體同時在跑時，只有一個搶得到）。
     const took = await db.prepare("UPDATE line_inbox SET status = 'work', tries = tries + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE message_id = ? AND status = 'pending'").bind(row.message_id).run();
     if (!took.meta?.changes) continue;
-    const mark = (status: string, error = "") => db.prepare("UPDATE line_inbox SET status = ?, error = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE message_id = ?").bind(status, error.slice(0, 300), row.message_id).run();
+    const mark = (status: string, error = "", tries: number | null = null) => db.prepare("UPDATE line_inbox SET status = ?, error = ?, tries = COALESCE(?, tries), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE message_id = ?").bind(status, error.slice(0, 300), tries, row.message_id).run();
     try {
       const bind = await bindOf(db, row.line_user_id);
       if (!bind) {
@@ -702,7 +712,14 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
       const msg = e instanceof Error ? e.message : "error";
       // 空間滿了、檔案太大：再試也一樣，直接標成失敗；其他（連線、LINE 還在轉檔）留給排程再試。
       if (e instanceof LockerError && e.code === "duplicate") await mark("skip", `dup:${msg}`);
-      else if (e instanceof LockerError) {
+      else if (isCentralBusy(e)) {
+        waiting.push(row.line_user_id);
+        const since = Math.max(Date.parse(row.created_at), Date.parse(row.bound_at ?? "") || 0);
+        if (Date.now() - since > BUSY_MAX_MS) {
+          await mark("fail", coded("E09", "超過 1 天都沒有存成功，請重新傳一次"));
+          logLineError(row.message_id, "E09", "會員中心超過 1 天沒有回答");
+        } else await mark("pending", coded("E05", "會員中心這次沒有回答，下一輪再存"), Math.max(1, row.tries)); // 次數不增加；至少記 1，等著回覆的那邊才知道已經試過
+      } else if (e instanceof LockerError) {
         const code = e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09";
         await (row.media_ref ? dropHold(env, row.media_ref) : Promise.resolve());
         await mark("fail", coded(code, msg));
@@ -713,7 +730,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
       }
       failed++;
       if (!(e instanceof LockerError)) console.error("line store", msg);
-      if (opts.userId && !(e instanceof LockerError)) break; // 背景這一輪先停，交給排程
+      if ((opts.userId && !(e instanceof LockerError)) || waiting.length >= BUSY_STOP) break; // 這一輪先停，交給下一輪的排程
     }
   }
   return { done, failed };

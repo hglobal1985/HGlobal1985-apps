@@ -3,6 +3,7 @@
  * 特殊指定（locker_quota_overrides）＞依獎銜分級（設定 › 儲存櫃資格與容量的 app.lockerTiers，取會員獎銜達到的最高一級）。
  * 沒有對應任何一級＝不開放使用（source "none"，不能再存檔；杜杜龍 2026-12-16 取消「沒有對應一級時的預設容量」）。
  * 會員中心這次沒有回答＝source "unknown"：暫時不知道，不可以說成「獎銜不能用」；要存檔時請他稍後再試，畫面寫「暫時查不到」。
+ * 獎銜知道、只有加入日期沒有回答也一樣（年資獎勵算不出來，不可以少算成「空間已滿」）；不限容量的獎銜不受影響。
  * 依獎銜的容量再加「年資等級獎勵」（杜杜龍 2026-12-16，app.lockerLevelBonus：首次達到每一級各加多少 GB，加總到目前等級；不限容量不加）。
  * 回傳 GB（已含獎勵）；0＝不限（source "none"／"unknown" 時 gb 沒有意義）。會員的獎銜與加入日期用會員中心目前的資料，記憶體記 5 分鐘。
  * **一次整批問**（杜杜龍 2026-12-25）：以前一位會員要問會員中心 4 次，後台打開「會員空間統計」會拖慢全站查名字和獎銜。
@@ -15,8 +16,9 @@ import { lookupRankJoin } from "../central-lookups.ts";
 import { ranks } from "./base.ts";
 import { founderSubs, isFounder } from "./founder.ts";
 
-export type QuotaInfo = { gb: number; source: "override" | "tier" | "none" | "unknown"; rank?: string; /** 依獎銜的基本容量（GB，不含獎勵）。 */ baseGb?: number; /** 年資等級（加入安麗的整數年資；查不到＝0）。 */ level?: number; /** 年資等級獎勵合計（GB）。 */ bonusGb?: number };
-type Facts = { at: number; code: string | null; join: string };
+export type QuotaInfo = { gb: number; source: "override" | "tier" | "none" | "unknown"; rank?: string; /** 依獎銜的基本容量（GB，不含獎勵）。 */ baseGb?: number; /** 年資等級（加入安麗的整數年資；查不到＝0）。 */ level?: number; /** 年資等級獎勵合計（GB）。 */ bonusGb?: number; /** 加入日期這次沒有回答：level 不能用，畫面寫「暫時查不到」。 */ levelUnsure?: true };
+/** join：""＝沒填；null＝會員中心這次沒有回答。 */
+type Facts = { at: number; code: string | null; join: string | null };
 const memo = new Map<string, Facts>();
 
 /** 加入日期 YYYY-MM-DD → 年資等級（整數年，台灣時間；和頭像右下角的等級泡泡 `seniorityYears` 同一個算法）。查不到＝0。 */
@@ -46,10 +48,11 @@ async function factsOf(env: Env, owners: string[]): Promise<Map<string, Facts>> 
   for (const o of need) {
     const demo = DEMO_MEMBERS.find((m) => m.sub === o); // 示範會員直接用內建的獎銜
     const r = got.get(o);
-    if (!demo && !r && env.CENTRAL_SERVICE_SECRET) continue; // 沒有接會員中心的環境（本機、測試）照舊當成沒有獎銜
-    const f: Facts = { at: now, code: demo ? demo.rankCode : (r?.rank?.rankCode ?? null), join: r?.joinDate ?? "" };
+    const real = !demo && !!env.CENTRAL_SERVICE_SECRET; // 沒有接會員中心的環境（本機、測試）照舊當成沒有獎銜
+    if (real && r?.rank === undefined) continue;
+    const f: Facts = { at: now, code: demo ? demo.rankCode : (r?.rank?.rankCode ?? null), join: r?.joinDate ?? (real ? null : "") };
     out.set(o, f);
-    if (f.code) memo.set(o, f); // 沒有獎銜的不記，剛補好獎銜的人不用等
+    if (f.code && f.join !== null) memo.set(o, f); // 沒有獎銜的不記，剛補好獎銜的人不用等；「不知道」也不記
   }
   while (memo.size > 2000) memo.delete(memo.keys().next().value as string);
   return out;
@@ -61,17 +64,19 @@ function tierOf(app: AppRules, rankMap: RankMap, f: Facts | undefined): QuotaInf
   if (!f) return { gb: 0, source: "unknown" };
   const mine = f.code ? rankMap.get(f.code)?.order : undefined;
   const level = levelFromJoin(f.join);
+  const unsure = f.join === null ? { levelUnsure: true as const } : {};
   if (mine !== undefined) {
     const tier = app.lockerTiers
       .map((t) => ({ ...t, order: rankMap.get(t.rank)?.order }))
       .filter((t): t is typeof t & { order: number } => t.order !== undefined && mine >= t.order)
       .sort((a, b) => b.order - a.order)[0];
     if (tier) {
+      if (f.join === null && tier.gb > 0 && app.lockerLevelBonus.some((x) => x > 0)) return { gb: 0, source: "unknown", myRank: f.code ?? undefined, ...unsure };
       const bonusGb = tier.gb > 0 ? levelBonusGb(app.lockerLevelBonus, level) : 0; // 不限容量就不用加
-      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 1024) / 1024 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb, myRank: f.code ?? undefined };
+      return { gb: tier.gb > 0 ? Math.round((tier.gb + bonusGb) * 1024) / 1024 : 0, source: "tier", rank: tier.rank, baseGb: tier.gb, level, bonusGb, myRank: f.code ?? undefined, ...unsure };
     }
   }
-  return { gb: 0, source: "none", level, myRank: f.code ?? undefined };
+  return { gb: 0, source: "none", level, myRank: f.code ?? undefined, ...unsure };
 }
 
 export async function quotaFor(env: Env, db: D1Database, owner: string): Promise<QuotaInfo> {

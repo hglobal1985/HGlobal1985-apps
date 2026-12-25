@@ -17,13 +17,15 @@ const ok = (b: unknown, status = 200, headers: Record<string, string> = {}) => n
 
 /** 假的會員中心：mode＝正常／斷線／太多次；asked＝被查了幾次、每次幾位。 */
 function fakeCentral(known: (id: string) => boolean = () => true) {
-  const s = { mode: "ok" as "ok" | "down" | "limit", asked: [] as number[] };
+  const s = { mode: "ok" as "ok" | "down" | "limit" | "broken" | "no-join", asked: [] as number[] };
   setCentralFetch(async (url, init) => {
     const path = url.replace(ISS, "").split("?")[0];
     if (path === "/v1/service/token") return ok({ access_token: `svc-${Math.random()}`, expires_in: 600 });
     if (path === "/v1/apps/learn/members/lookup") {
-      const ids = (JSON.parse(String(init?.body)) as { member_ids: string[] }).member_ids;
+      const { member_ids: ids, fields } = JSON.parse(String(init?.body)) as { member_ids: string[]; fields: string[] };
       s.asked.push(ids.length);
+      if (s.mode === "broken") return new Response('{"members":[{"member_', { status: 200 });
+      if (s.mode === "no-join" && fields.includes("join_date")) return ok({ error: { code: "field_not_allowed" } }, 403);
       if (s.mode === "down") return ok({ error: { code: "internal" } }, 503);
       if (s.mode === "limit") return ok({ error: { code: "rate_limited" } }, 429, { "retry-after": "30" });
       return ok({ members: ids.filter(known).map((id) => ({ member_id: id, rank_label: "白金", fields: { rank: "Platinum", join_date: "2020-01-01" } })) });
@@ -97,12 +99,11 @@ for (const mode of ["down", "limit"] as const)
     // 逐字稿：不知道，不是沒有額度；按下去請他稍後再試。
     const t = await transcribeQuota(env, env.DB, `${p}_1`);
     assert.equal(t.unsure, true);
-    const r = await setTranscript(env, env.DB, { id: "it", owner_sub: `${p}_1`, created_by: `${p}_1`, kind: "video", mime: "video/mp4", bytes: 10, r2_key: "k", duration_sec: 60 }, `${p}_1`, true);
-    assert.ok(!r.ok && /會員中心暫時沒有回應/.test(r.message));
+    await assert.rejects(() => setTranscript(env, env.DB, { id: "it", owner_sub: `${p}_1`, created_by: `${p}_1`, kind: "video", mime: "video/mp4", bytes: 10, r2_key: "k", duration_sec: 60 }, `${p}_1`, true), err);
 
     // LINE「容量統計」：不亂報不限或不能用。
     const text = await quotaStatsText(env, env.DB, `${p}_1`, "小明");
-    assert.match(text, /會員中心暫時沒有回應/);
+    assert.match(text, /總容量暫時查不到/);
     assert.doesNotMatch(text, /不限|不能使用/);
 
     // 會員中心恢復後就正常（中間不記住「不知道」）。
@@ -111,6 +112,30 @@ for (const mode of ["down", "limit"] as const)
       assert.equal((await quotaFor(env, env.DB, `${p}_1`)).source, "tier");
     }
   });
+
+test("會員中心的回答讀到一半斷線：是「暫時不知道」，不是「沒有這些會員」", async () => {
+  fresh();
+  const env = newEnv();
+  const central = fakeCentral();
+  central.mode = "broken";
+  const q = await quotasFor(env, env.DB, ["b_1", "b_2"]);
+  assert.deepEqual([...q.values()].map((x) => x.source), ["unknown", "unknown"]);
+  central.mode = "ok";
+  assert.equal((await quotaFor(env, env.DB, "b_1")).source, "tier", "沒有把「不知道」記起來");
+});
+
+test("會員中心沒有開放加入日期：照獎銜給容量、年資當 0，不會一直是「不知道」，也不會每次重問", async () => {
+  fresh();
+  const env = newEnv();
+  const central = fakeCentral();
+  central.mode = "no-join";
+  const q = await quotaFor(env, env.DB, "n_1");
+  assert.deepEqual([q.source, q.gb, q.level], ["tier", 10, 0]);
+  const asked = central.asked.length;
+  clearQuotaMemo();
+  assert.equal((await quotaFor(env, env.DB, "n_1")).source, "tier");
+  assert.equal(central.asked.length, asked);
+});
 
 test("創辦人與特殊指定：會員中心斷線也不受影響", async () => {
   fresh();

@@ -293,6 +293,7 @@ export async function lookupSharerRank(secret: string | undefined, sub: string, 
       return null;
     }
     const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; rank_label?: unknown; rank_badge?: unknown }[] } | null;
+    if (!Array.isArray(b?.members)) onUnknown?.(); // 內容讀到一半斷線＝沒有回答，不是「沒有獎銜」
     const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
     if (!m) {
       lastSharerError = "中央沒有回傳這位會員（沒在這款 App 登入過，或格式不是預期的）";
@@ -626,10 +627,11 @@ async function lookupFieldsBatch(secret: string, fields: string[], subs: string[
       logCall(token, "/v1/apps/learn/members/lookup", ms);
       logCentralTiming("members/lookup", ms, res.headers.get("server-timing"));
       if (res.status === 401) svc.forget();
-      if (res.status === 403 && fields.length > 1) return "forbidden";
+      if (res.status === 403) return "forbidden";
       if (!res.ok) return null;
       const b = (await res.json().catch(() => null)) as { members?: LookupRow[] } | null;
-      for (const m of b?.members ?? []) {
+      if (!Array.isArray(b?.members)) return null; // 內容讀到一半斷線＝沒有回答，不可以當成「沒有這些會員」（2026-12-25）
+      for (const m of b.members) {
         const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
         if (id) out.set(id, m);
       }
@@ -695,25 +697,33 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
   // 有欄位沒授權時中央整批回 403：退回每個欄位各查一次，有授權的照常顯示。
   await Promise.all(
     want.map(async (f) => {
-      const one = await lookupFieldsBatch(secret, [f], needOf.get(f)!);
-      if (one && one !== "forbidden") store(f, needOf.get(f)!, one);
+      const one = want.length > 1 ? await lookupFieldsBatch(secret, [f], needOf.get(f)!) : got;
+      if (one === "forbidden") {
+        // 會員中心沒有開放加入日期給這款 App：和 lookupJoinDate 一樣記成「沒有」10 分鐘；這是明確的回答，不是「這次沒有回答」。
+        if (f === "join_date") for (const id of needOf.get(f)!) memo.set(`jd:${id}`, { value: "", until: Date.now() + 600_000 });
+      } else if (one) store(f, needOf.get(f)!, one);
     }),
   );
 }
 
+/** rank：null＝沒有獎銜；joinDate：""＝沒填。**沒有那一項＝會員中心這次沒有回答**，不可以當成沒有獎銜、年資 0（杜杜龍 2026-12-25）。 */
+export type RankJoin = { rank?: SharerRank | null; joinDate?: string };
 /**
  * 一批會員的獎銜與加入日期（儲存櫃容量、訂閱者名單、動態牆；杜杜龍 2026-12-25）：每 100 位只問會員中心一次，10 分鐘內不重問。
- * 結果裡沒有的會員＝會員中心這次沒有回答（暫時不知道，不可以當成沒有獎銜）；這裡絕不會改成一位一位去問。
+ * 這裡絕不會改成一位一位去問。
  */
-export async function lookupRankJoin(secret: string | undefined, subs: string[]): Promise<Map<string, { rank: SharerRank | null; joinDate: string }>> {
+export async function lookupRankJoin(secret: string | undefined, subs: string[]): Promise<Map<string, RankJoin>> {
   await prefetchMemberFields(secret, subs, ["rank", "join_date"]).catch(() => undefined);
-  const out = new Map<string, { rank: SharerRank | null; joinDate: string }>();
+  const out = new Map<string, RankJoin>();
   const now = Date.now();
   for (const id of new Set(subs)) {
     const rank = memo.get(`shr:${id}`);
-    if (!rank || rank.until <= now) continue;
     const join = memo.get(`jd:${id}`);
-    out.set(id, { rank: rank.value as SharerRank | null, joinDate: join && join.until > now ? (join.value as string) : "" });
+    const r: RankJoin = {
+      ...(rank && rank.until > now ? { rank: rank.value as SharerRank | null } : {}),
+      ...(join && join.until > now ? { joinDate: join.value as string } : {}),
+    };
+    if ("rank" in r || "joinDate" in r) out.set(id, r);
   }
   return out;
 }
