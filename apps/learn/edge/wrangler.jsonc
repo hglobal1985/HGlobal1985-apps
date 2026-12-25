@@ -1,0 +1,33 @@
+{
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  // 網站最前面的一層（見 index.ts）。跟著網站一起部署（scripts/deploy.mjs），內容很少變，沒變就不用重新部署。
+  "name": "learn-edge",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-01",
+  "minify": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  // 指定的網址會先到這裡，其他的照舊直接到網站。要關掉這一層，把 routes 拿掉再部署一次就好，網站自己也答得出來。
+  "routes": [
+    { "pattern": "learn.hglobal1985.com/_expo/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/_hg/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/assets/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/fonts/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/pdfjs/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/office/*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/icon-*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/apple-touch-icon*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/share-card.jpg*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/mark.webp*", "zone_name": "hglobal1985.com" },
+    // 公開的圖片（課程封面、海報…）、相簿短片、開場短影音、乾淨世界的封面。
+    { "pattern": "learn.hglobal1985.com/api/v2/media/pub*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/api/v2/media/album*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/api/v3/media/clip*", "zone_name": "hglobal1985.com" },
+    { "pattern": "learn.hglobal1985.com/api/v2/gj/*", "zone_name": "hglobal1985.com" }
+  ],
+  // 照檔頭的 cache-control 存；換新版的時候，存好的繼續用。
+  "cache": { "enabled": true, "cross_version_cache": true },
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "hg-learn-files" }],
+  "services": [{ "binding": "APP", "service": "learn" }],
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 }
+}
