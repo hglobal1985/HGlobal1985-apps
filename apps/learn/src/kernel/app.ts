@@ -143,7 +143,7 @@ export class App {
       );
     const [front] = await Promise.all([this.front(c), take(firstData(path, search))]);
     const preview = previewOf(c);
-    return { sha: c.env.GIT_SHA ?? "", viewer: c.viewer, unknown: c.unknown, front, data, ...(preview ? { preview } : {}) };
+    return { sha: c.env.GIT_SHA ?? "", at: c.ms, viewer: c.viewer, unknown: c.unknown, front, data, ...(preview ? { preview } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

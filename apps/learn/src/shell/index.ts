@@ -78,7 +78,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const title = titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
   // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
   const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
-  const send = (html: string, kind: "page" | "guide" = "page", status = 200): Response => new Response(html, { status, headers: pageHeaders(assets, kind) });
+  const send = (html: string, kind: "page" | "guide" = "page", status = 200): Response => new Response(html, { status, headers: { ...pageHeaders(assets, kind), "x-hg-who": c.viewer?.id ?? (c.unknown ? "?" : "-") } });
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
   if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return send(guidePage({ meta, assets }), "guide");
 
@@ -90,8 +90,10 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number } | null>) : null,
   ]);
   if (pulse) boot.data["/notices/pulse"] = pulse;
+  // 看預覽版時不可以存進手機：關掉預覽以後才不會又打開它。
+  const keep = boot.preview ? "guide" : "page";
   const both = { who: whoOf(boot), boot, assets, meta, ua, ...(pulse?.chat ? { unread: pulse.chat } : {}) };
-  if (reels) return send(reelPage({ ...both, feed, ...(feed?.lost ? { lost: feed.lost } : {}) }));
+  if (reels) return send(reelPage({ ...both, feed, ...(feed?.lost ? { lost: feed.lost } : {}) }), keep);
   const kind = at?.kind;
   // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
   const hi = path === "/home" ? { title: [hello(twHour(c.ms)), boot.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title };
@@ -102,7 +104,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
       ...hi,
       ...(kind ? { skeleton: SKELETON[kind] } : {}),
     }),
-    "page",
+    keep,
     kind === "none" ? 404 : 200,
   );
 }

@@ -115,6 +115,9 @@ else {
   const bad = await check(rows);
   console.log("");
   const open = left(rows);
+  // 後台選單上有、畫面還沒做的頁（名單在 apps/app/tests/shell.test.ts）。
+  const soon = fs.readFileSync(path.join(ROOT, "apps/app/tests/shell.test.ts"), "utf8").match(/const SOON[^=]*= \[([^\]]*)\]/)?.[1].match(/"\/admin\/[^"]+"/g) ?? [];
+  if (flag === "--done" && soon.length) console.log(`✗ 後台還有 ${soon.length} 頁沒有畫面：${soon.join("、")}`);
   if (bad) console.log(`\n清單有 ${bad} 個地方要補`);
-  process.exitCode = bad || (flag === "--done" && open) ? 1 : 0;
+  process.exitCode = bad || (flag === "--done" && (open || soon.length)) ? 1 : 0;
 }

@@ -1,6 +1,5 @@
-/** 離線程式用到的三個箱子，和「現在是誰」。換人登入或登出，個人的兩個箱子整個清掉。 */
-
-import { NEXT, PAGES } from "./names.ts";
+/** 離線程式用到的箱子，和「現在是誰」。換人登入或登出，有個人內容的箱子整個清掉。 */
+import { H, PERSONAL } from "./names.ts";
 
 /** 蘋果的瀏覽器：影片的開頭不由離線程式給（它對分段很挑，寧可走網路）。 */
 export const APPLE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
@@ -29,7 +28,14 @@ export const settled = () => void (dirty = false);
 export async function forget(): Promise<void> {
   turn++;
   dirty = true;
-  await Promise.all([caches.delete(NEXT), caches.delete(PAGES), tell(false)]);
+  await Promise.all([...PERSONAL.map((k) => caches.delete(k)), tell(false)]);
+}
+/** 瀏覽器有給看的話，再核對一次登入的小記號：存的是會員的頁，現在卻沒有登入（或反過來）就不可以用。 */
+export async function swapped(r: Response): Promise<boolean> {
+  const jar = (self as unknown as { cookieStore?: { get(name: string): Promise<{ value: string } | null> } }).cookieStore;
+  if (!jar) return false;
+  const inside = await jar.get("hg_in").then((x) => x?.value === "1", () => null);
+  return inside !== null && inside !== (r.headers.get(H.who) !== "-");
 }
 /** 只有我們要的檔頭：登入憑證（Set-Cookie）不可以跟著存進來。 */
 export function clean(r: Response, more: Record<string, string> = {}): Headers {

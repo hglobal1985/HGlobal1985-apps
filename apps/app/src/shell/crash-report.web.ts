@@ -1,13 +1,26 @@
 /** 沒有人接住的錯誤（網頁版）：悄悄回報，後台「系統健康」看得到。 */
-import { reportCrash } from "@kit/data";
+import { reportCrash, startOver } from "@kit/data";
 import { reloadOnce } from "@kit/data/reload";
+import { forgetStay } from "@kit/layers";
+import { dropPages } from "./watch.web.ts";
 
 /** 程式檔下載不到（網站剛更新、網路斷一下）。 */
 const isMissing = (e: unknown): boolean => /Loading module|dynamically imported module|Chunk .* did not finish/i.test(String((e as Error | null)?.message ?? e));
 /** 網站剛更新、舊的程式檔已經不在：自動重新載入一次。 */
 export const reloadIfStale = (e: unknown): boolean => isMissing(e) && reloadOnce();
-/** 按「再試一次」：程式檔沒下載到的要整頁重來，其他的重畫就好。 */
-export const tryAgain = (e: unknown, redraw: () => unknown): void => void (isMissing(e) ? window.location.reload() : redraw());
+let last = 0;
+/**
+ * 按「再試一次」：手機裡存的、記得的位置都先丟掉（說不定就是那一份舊的害它壞掉），再重畫。
+ * 程式檔沒下載到、一分鐘內又壞一次的，整頁重新載入。
+ */
+export function tryAgain(e: unknown, redraw: () => unknown): void {
+  const whole = isMissing(e) || Date.now() - last < 60_000;
+  last = Date.now();
+  forgetStay(whole);
+  startOver();
+  if (whole) void dropPages().then(() => window.location.reload());
+  else redraw();
+}
 
 export function installCrashReport(): void {
   window.addEventListener("error", (e) => {

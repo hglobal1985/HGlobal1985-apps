@@ -1,19 +1,19 @@
 /** 某一天的備份裡有什麼：一類一張卡，點進去和現在比，再決定要不要放回去。 */
 import { useState } from "react";
-import { useLocalSearchParams } from "expo-router";
 import { useApi } from "@kit/data";
 import { Card, CardGrid, ErrorView, Icon, lazyPart, SkeletonRows, Text, type IconName } from "@kit/ui";
 import { useTheme } from "@kit/theme";
 import type { BackupDetail, BackupPart } from "@shared/backup.ts";
 import { sizeText } from "@shared/text.ts";
 import { whenText } from "@shared/time.ts";
+import { useAdminParams } from "../pages";
 import { AdminScreen } from "../screen.tsx";
 import { backupName, BACKUPS, num } from "./part.ts";
 
 const PartSheet = lazyPart(() => import("./part-sheet.tsx"));
 
 export default function BackupOne() {
-  const { day } = useLocalSearchParams<{ day: string }>();
+  const { day = "" } = useAdminParams<{ day: string }>();
   const path = `${BACKUPS}/${encodeURIComponent(day)}`;
   const { data, fail, loading, reload } = useApi<BackupDetail>(path);
   const [open, setOpen] = useState<BackupPart | null>(null);

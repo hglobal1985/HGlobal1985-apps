@@ -1,4 +1,5 @@
 /** 測試用：讓 node 認得 @/ @kit/ @shared/ @member/ 這四個別名（和 tsconfig.json 一樣）。用法見 package.json 的 test。 */
+import "../../../packages/kit/scripts/plain.mjs";
 import { registerHooks } from "node:module";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";

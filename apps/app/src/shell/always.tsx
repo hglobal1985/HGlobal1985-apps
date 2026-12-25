@@ -38,6 +38,7 @@ export function Always() {
       // 其他分頁的程式也先下載好：第一次按過去就不用等。斷線那一條提示要先有，斷了線才下載得到。
       for (const x of TABS) void warmPage(x.path);
       void import("./bar-rows").catch(() => undefined);
+      void import("./later").then((m) => m.later(), () => undefined);
     }, 1500);
     return () => clearTimeout(t);
   }, []);

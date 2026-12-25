@@ -6,6 +6,8 @@ import type { SettingKey, SettingValue } from "./settings/index.ts";
 export type Boot = {
   /** 程式版本（git 編號）。 */
   sha: string;
+  /** 伺服器做這一份的時間（毫秒）。手機裡存的頁也會拿來開，靠它知道是舊的、要在背後再問一次。 */
+  at: number;
   viewer: Viewer | null;
   /** 有登入憑證，但這一刻還不知道是誰：不可以當成沒登入。 */
   unknown: boolean;

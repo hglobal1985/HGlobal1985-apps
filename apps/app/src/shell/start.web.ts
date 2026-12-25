@@ -6,10 +6,12 @@ import "@kit/theme/kit.css";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
 import type { Boot } from "@shared/boot.ts";
+import { KEPT_MARK } from "@kit/data/shelf-rules.ts";
 import { firstData } from "@shared/first/index.ts";
 import { movedPath } from "@shared/routes.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
+import { renewBy } from "./watch";
 
 /** 伺服器寫在網頁裡的第一批資料；短影音頁由舞台先讀好放在 window，其他頁自己讀。 */
 function readBoot(): Boot | null {
@@ -21,13 +23,15 @@ function readBoot(): Boot | null {
     return null;
   }
 }
+/** 這一頁是手機裡存的（離線程式存的時候在 <html> 上做了記號），或是瀏覽器自己留著的舊頁：先照著畫，馬上在背後重新問。 */
+const isKept = (boot: Boot): boolean => document.documentElement.hasAttribute(KEPT_MARK) || Date.now() - boot.at > 60_000;
 export function start(): void {
   installCrashReport();
   installBack();
-  wirePages({ load: loadPage, first: firstData, moved: movedPath });
+  wirePages({ load: loadPage, first: firstData, moved: movedPath, renew: renewBy });
   const boot = readBoot();
   if (boot) window.__BOOT__ = boot;
-  startSession(boot);
+  startSession(boot, !!boot && isKept(boot));
 }
 /** 第一個畫面畫好了：把伺服器先畫的那一層拿掉（兩邊長一樣，換手時看不出來）。 */
 export const firstPaint = (): void => document.getElementById("hg-frame")?.remove();

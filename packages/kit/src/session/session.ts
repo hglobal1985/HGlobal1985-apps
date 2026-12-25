@@ -8,6 +8,7 @@ import type { SettingKey, SettingValue } from "../../../shared/src/settings/inde
 import { api, wireApi } from "../data/client.ts";
 import { RequestError } from "../data/errors.ts";
 import { client, resetData, seedData } from "../data/query.ts";
+import { clearKept } from "../data/shelf";
 import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
@@ -22,6 +23,8 @@ const CHECKED_KEY = "hg:old-login-checked";
 export const sessionStore = createStore<Session>({ state: "unknown", viewer: null, viewAs: null });
 /** 前台一打開就要用到的設定（伺服器跟著開機資料一起給）。 */
 export const frontStore = createStore<NonNullable<Boot["front"]>>({});
+/** 伺服器現在是哪一版（git 編號）；和這一頁的不一樣就是有新版了。 */
+export const serverVersion = createStore("");
 
 function guestId(): string {
   const old = kv.get(GUEST_KEY);
@@ -37,10 +40,11 @@ function become(next: Session): void {
   if (changedPerson(old, next)) resetData();
   sessionStore.set(next);
 }
-function take(boot: Boot, oldLogin: boolean): void {
+function take(boot: Boot, oldLogin: boolean, kept = false): void {
   if (boot.front) frontStore.set(boot.front);
+  if (boot.sha && !kept) serverVersion.set(boot.sha);
   become(decide(boot, { oldLogin, viewAs: viewAs() }));
-  seedData(boot.data);
+  seedData(boot.data, kept);
 }
 
 /** 重新問一次我是誰。問不到就維持原本的，絕對不會因為網路不好就變成登出。 */
@@ -75,8 +79,8 @@ async function upgradeLater(): Promise<void> {
 
 let asked = 0;
 let started = false;
-/** 開機時呼叫一次（App 外框）。boot＝伺服器直接放在網頁裡的那一份；沒有就去問。 */
-export function startSession(boot: Boot | null): void {
+/** 開機時呼叫一次（App 外框）。boot＝伺服器直接放在網頁裡的那一份；沒有就去問。kept＝這一頁是手機裡存的：先照著畫，馬上在背後重新問。 */
+export function startSession(boot: Boot | null, kept = false): void {
   if (started) return;
   started = true;
   wireApi({
@@ -95,6 +99,10 @@ export function startSession(boot: Boot | null): void {
       asked = Date.now();
       void reloadSession();
     },
+    mine: () => {
+      const s = sessionStore.get();
+      return s.viewAs || s.state === "unknown" ? null : (s.viewer?.id ?? "-");
+    },
     // 會員中心剛剛沒回答，給的是上一次的名片：過一會兒再問一次，正在看的畫面也重抓。
     unsure: () => {
       if (Date.now() - asked < 30_000) return;
@@ -108,11 +116,12 @@ export function startSession(boot: Boot | null): void {
     },
   });
   const old = hasOldLogin();
-  if (boot) take(boot, old);
+  if (boot) take(boot, old, kept);
+  if (boot && kept && !old) void reloadSession();
   if (boot?.viewer) return;
   if (old) return void upgradeOld();
   if (!boot) void reloadSession();
-  void upgradeLater();
+  if (!kept) void upgradeLater();
 }
 
 /** 去登入。回來時停在 back（預設是現在這一頁）。 */
@@ -129,6 +138,7 @@ export function lastProvider(): Provider | null {
 export async function signOut(): Promise<void> {
   await api("POST", "/session/end");
   kv.del(PASS_KEY);
+  clearKept();
   become({ state: "guest", viewer: null, viewAs: null });
   await reloadSession();
 }

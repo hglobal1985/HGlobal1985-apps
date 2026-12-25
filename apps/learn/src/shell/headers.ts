@@ -31,7 +31,7 @@ export function contentPolicy(a: Pick<ShellAssets, "hashes">): string {
  * 只看 `/`；其他頁照常畫。
  */
 export const hasNext = (path: string, h: Headers): boolean => path === "/" && h.get("service-worker-navigation-preload") === "have";
-/** 每一頁網頁都要加的檔頭。guide＝內建瀏覽器那一頁：每次都要重新問，不可以存起來。 */
+/** 每一頁網頁都要加的檔頭。guide＝內建瀏覽器那一頁、預覽版：每次都要重新問，不可以存起來。 */
 export function pageHeaders(a: Pick<ShellAssets, "hashes">, kind: "page" | "guide" = "page"): Record<string, string> {
   return {
     "content-type": "text/html; charset=utf-8",

@@ -1,7 +1,9 @@
-/** 有沒有網路、有沒有新版（手機 App 版）：新版由商店更新；沒有網路時各頁自己會說。 */
+/** 有沒有網路、有沒有新版（手機 App 版）：新版由商店更新；連不上時只看資料那一層說的。 */
+import { showingOld } from "@kit/data";
 import type { PreviewInfo } from "@shared/ops.ts";
 
-export const useOnline = (): boolean => true;
+export const useOffline = (): boolean => showingOld.use();
 export const useNewVersion = (): boolean => false;
+export const renewBy = (_href: string): boolean => false;
 export const updateNow = (): void => undefined;
 export const preview = (): PreviewInfo | null => null;

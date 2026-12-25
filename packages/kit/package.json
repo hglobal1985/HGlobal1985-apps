@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --no-warnings --test 'tests/**/*.test.ts'"
+    "test": "node --no-warnings --import ./scripts/plain.mjs --test 'tests/**/*.test.ts'"
   }
 }

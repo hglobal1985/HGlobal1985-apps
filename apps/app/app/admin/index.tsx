@@ -1,1 +1,1 @@
-export { default } from "@/features/admin/today";
+export { default } from "@/features/admin/pages";
