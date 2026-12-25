@@ -14,6 +14,7 @@
     "apps/learn",
     "apps/app",
     "apps/id",
+    "apps/guard",
     "packages/shared",
     "packages/kit",
     "packages/member-kit",

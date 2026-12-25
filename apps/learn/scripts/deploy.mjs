@@ -28,6 +28,8 @@ const ROOT = join(HERE, "../..");
 process.chdir(HERE);
 const t = await target(after("--rehearsal"));
 const seven = (s) => String(s ?? "").slice(0, 7);
+const began = Date.now();
+const step = (text) => console.log(`［${Math.round((Date.now() - began) / 1000)} 秒］${text}`);
 
 if (has("--back")) {
   const [now, before] = await pastVersions(t);
@@ -46,9 +48,11 @@ if (preview || t.rehearsal) {
   account();
 } else head = await deployGuard({ versionUrl: `${t.url}/api/v2/version` });
 
+step(`部署 ${seven(head)}：先檢查、打包`);
 await check();
-const files = toKeep(join(HERE, "dist"));
-await keep(bucket(t.bucket), files, seven(head), { preview });
+step("放好程式檔");
+await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
+step("資料庫");
 await migrate(t);
 
 const vars = { GIT_SHA: head, CLOSED: closed ? "1" : "0", PREVIEW: preview ? "1" : "0", PREVIEW_BRANCH: "-", PREVIEW_NOTE: "-", PREVIEW_CHANGES: "-", RELEASE_NOTE: "-" };
@@ -56,9 +60,11 @@ await (preview ? showPreview() : goLive());
 
 async function goLive() {
   const live = await fetch(`${t.url}/api/v2/version`, { signal: AbortSignal.timeout(8000) }).then((r) => r.json(), () => null);
-  vars.RELEASE_NOTE = after("--note") ?? (changes(live?.sha ? `${live.sha}..HEAD --first-parent` : "-n 1") || "小修正");
+  const known = live?.sha && ok(`git cat-file -e ${live.sha}^{commit}`);
+  vars.RELEASE_NOTE = after("--note") ?? (changes(known ? `${live.sha}..HEAD --first-parent` : "-n 1") || "小修正");
   const prev = (await running(t))[0]?.version_id;
   const pre = prev ? await keepPreview() : null;
+  step("上傳新版（還沒有人用得到）");
   const id = upload(t, vars, `${closed ? "停機" : "正式版"} ${seven(head)}`, seven(head));
   const all = [[id, 100], ...(pre ? [[pre.id, 0]] : [])];
   if (closed) {
@@ -68,6 +74,7 @@ async function goLive() {
   }
   const paths = await somePaths();
   if (prev) {
+    step("自己先試新版");
     await point(t, [[prev, 100], [id, 0]], `先試新版 ${seven(head)}`);
     const bad = await smoke({ ...t, version: id, sha: head, paths, tries: 6 });
     if (bad.length) {
@@ -75,6 +82,7 @@ async function goLive() {
       die(`新版沒有通過檢查，會員用的還是原本那一版：\n  ${bad.join("\n  ")}`);
     }
   }
+  step("全部換成新版");
   await point(t, all, `正式版 ${seven(head)}`).catch(async (e) => {
     if (!pre) throw e;
     // 預覽版太舊、Cloudflare 已經清掉：不要擋住正式版。
@@ -85,6 +93,7 @@ async function goLive() {
   if (!pre) await savePreview(t, null);
   wrangler(["triggers", "deploy", "-c", t.file]);
   wrangler(["deploy", "-c", t.edgeFile]);
+  step("換好以後再檢查一次");
   const bad = await smoke({ ...t, sha: head, paths, tries: 10 });
   if (bad.length && prev) {
     await point(t, [[prev, 100], ...(pre ? [[pre.id, 0]] : [])], "新版上線後檢查不過，自動換回上一版");
@@ -108,18 +117,20 @@ async function showPreview() {
   console.log(`\n預覽版放好了（${seven(head)}，${branch}）：${t.url}/preview`);
 }
 
+/** 這個 git 指令有沒有成功。 */
+function ok(cmd) {
+  try {
+    sh(`${cmd} 2>/dev/null`, { cwd: ROOT });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 正式版換新時，還沒合併的預覽版原封不動留著；內容已經在 main 裡的（上線了）就收掉。 */
 async function keepPreview() {
   const rec = await readPreview(t);
   if (!rec) return null;
-  const ok = (cmd) => {
-    try {
-      sh(cmd, { cwd: ROOT });
-      return true;
-    } catch {
-      return false;
-    }
-  };
   if (ok(`git merge-base --is-ancestor ${rec.sha} HEAD`)) return null;
   // 壓成一個提交合併的，提交不在歷史裡：把預覽版的修改反過來套看看，套得上＝內容都已經在 main。
   if (rec.branch) ok(`git fetch -q origin ${rec.branch}`);
