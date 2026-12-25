@@ -1,6 +1,6 @@
 /** 食譜：名稱、分類、多張照片、一篇文字。文字裡獨立一行的影片網址，畫面上變成影片。 */
 import type { Pic } from "../content.ts";
-import { type MediaRef, mediaRef } from "../links.ts";
+import { videoLink } from "../links.ts";
 
 export const RECIPE_TITLE_MAX = 60;
 export const RECIPE_BODY_MAX = 20_000;
@@ -10,7 +10,7 @@ export type RecipeState = "draft" | "wait" | "on";
 export type RecipeKind = { id: string; name: string; count: number };
 export type RecipeCard = { id: string; /** 短網址的號碼（/icook/001）；還沒送出是 null。 */ no: number | null; path: string; title: string; kind: { id: string; name: string }; state: RecipeState; pic: Pic | null; photos: number; videos: number; by: string; at: string; mine: boolean };
 export type RecipePhoto = { id: string; pic: Pic };
-export type RecipePart = { text: string } | { video: MediaRef; url: string };
+export type RecipePart = { text: string } | { video: "youtube" | "gj"; ref: string };
 export type RecipePage = RecipeCard & {
   body: string;
   parts: RecipePart[];
@@ -39,10 +39,10 @@ export function recipeParts(body: string): RecipePart[] {
   };
   for (const line of body.split("\n")) {
     const url = line.trim();
-    const video = /^\S+\.\S+$/.test(url) ? mediaRef(url) : null;
-    if (video) {
+    const video = /^\S+\.\S+$/.test(url) ? videoLink(url) : null;
+    if (video?.type === "youtube" || video?.type === "gj") {
       flush();
-      out.push({ video, url });
+      out.push({ video: video.type, ref: video.ref });
     } else hold.push(line);
   }
   flush();
