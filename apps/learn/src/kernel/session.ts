@@ -27,15 +27,17 @@ export function tokenOf(c: Ctx): { token: string | null; cookie: boolean } {
 }
 export const sessionDeps = (c: Ctx): SessionDeps => ({ db: c.db, roster: c.roster, id: c.id, now: c.now, after: (p) => c.after(p, "登入抄本") });
 
+/** 改資料、登入登出的請求一定要是自己的網站（或手機 App）送來的：別的網站不能冒用他的登入，也不能把他換成別人的帳號。 */
+export function fromHere(c: Ctx): void {
+  const from = c.req.headers.get("origin");
+  if (from ? from !== c.url.origin : !c.req.headers.get("x-client-platform")) fail(403, "bad_origin", "請從寰宇行動大學的畫面操作");
+}
+
 type Kept = { viewer: Viewer | null };
 export async function loadSession(c: Ctx): Promise<void> {
   const { token, cookie } = tokenOf(c);
   c.token = token;
-  // 用 Cookie 登入時，改資料的請求一定要是自己的網站送來的（別的網站不能冒用他的登入）。
-  if (cookie && c.writes) {
-    const from = c.req.headers.get("origin");
-    if (from ? from !== c.url.origin : !c.req.headers.get("x-client-platform")) fail(403, "bad_origin", "請從寰宇行動大學的畫面操作");
-  }
+  if (cookie && c.writes) fromHere(c);
   if (!token) return;
   // 一般會員一口氣開好幾支網址時，10 秒內不用每一支都重新認一次；管理的人和改資料的一定重新認。
   const key = `me:${token}`;

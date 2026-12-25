@@ -17,10 +17,12 @@ export const CALLBACK = APPS[0]!.callback!;
 const signing = await newSigningKey("test-1");
 const pem = await newApplePem();
 
-export async function world(people?: SeedPerson[]) {
+/** live＝用真的時間走（和別的程式接在一起測的時候，兩邊的時間要一樣）。 */
+export async function world(people?: SeedPerson[], live = false) {
   forgetKeys();
   const [roster, vault] = [rosterDb(people), vaultDb()];
-  const clock = { now: new Date("2026-12-25T04:00:00.000Z"), tick(seconds: number) { clock.now = new Date(clock.now.getTime() + seconds * 1000); } };
+  let at = Date.parse("2026-12-25T04:00:00.000Z");
+  const clock = { get now() { return new Date(live ? Date.now() : at); }, tick: (seconds: number) => void (at += seconds * 1000) };
   const outside = await fakeProviders({ google: "google-client", line: "line-channel", apple: "apple-service", now: () => clock.now });
   const env: Env = {
     ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: signing, WEBHOOK_SIGNING_KEY: "webhook-key",
