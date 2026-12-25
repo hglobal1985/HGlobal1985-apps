@@ -2,32 +2,19 @@
  * 其他頁外框的小程式（伺服器寫在網頁裡）：
  *  ① 把資料交給 App（window.__BOOT__、window.__HG）。
  *  ② 載入 App：樣式先到、程式再跑，畫面不會先亂一下。
- *  ③ App 畫好第一頁會呼叫 window.__shellDone()，外框淡出收掉。
+ *  ③ App 畫好第一頁就把 #hg-frame 拿掉（src/shell/start.web.ts 的 firstPaint）。
  *  ④ 程式下載不到：說清楚原因、自己再試，不可以一直是灰色骨架。
  */
 import type { Boot } from "../../../../packages/shared/src/boot.ts";
 import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
 import type { StageBoot } from "./boot.ts";
 
-declare global {
-  interface Window {
-    /** App 畫好第一頁時呼叫：把伺服器先畫的外框收掉。 */
-    __shellDone?: () => void;
-  }
-}
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
-const shell = $("#shell");
+const shell = $("#hg-frame");
 const { hg, boot } = JSON.parse($("#hg-data")!.textContent!) as { hg: StageBoot; boot: Boot };
 window.__HG = hg;
 window.__BOOT__ = boot;
 
-let slow = 0;
-window.__shellDone = () => {
-  clearTimeout(slow);
-  if (!shell || shell.classList.contains("bye")) return;
-  shell.classList.add("bye");
-  setTimeout(() => shell.remove(), 200);
-};
 /** 骨架中間的說明；空字串＝收起來。 */
 const say = (words: string) => {
   const p = shell?.querySelector(".sw");
@@ -66,7 +53,7 @@ const { js, css } = hg.app;
 void Promise.race([Promise.allSettled(css.map((href) => add("link", { rel: "stylesheet", href }))), new Promise((r) => setTimeout(r, 3000))])
   .then(() => Promise.all(js.map((src) => add("script", { src }))))
   .then(() => sessionStorage.removeItem(TRIES), failed);
-slow = window.setTimeout(() => navigator.onLine || say(OFFLINE_MSG), 12_000);
+setTimeout(() => navigator.onLine || say(OFFLINE_MSG), 12_000);
 
 // 按了分頁馬上變色，不用等下一頁。
 shell?.addEventListener("click", (e) => {

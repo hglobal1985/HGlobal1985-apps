@@ -1,6 +1,6 @@
 /**
  * 其他頁的外框：上方工具列、灰色骨架、五個分頁。伺服器直接寫進網頁，App 還在下載時就有畫面。
- * App 畫好第一頁後呼叫 window.__shellDone() 收掉它；兩邊長一樣，所以換手時不會跳
+ * App 畫好第一頁後把 #hg-frame 拿掉（apps/app/src/shell/start.web.ts 的 firstPaint）；兩邊長一樣，所以換手時不會跳
  * （工具列照 packages/kit/src/ui/top-bar.tsx、留白照 packages/kit/src/theme/layout-core.ts）。
  */
 import { TABS, type TabKey } from "../../../../packages/shared/src/routes.ts";
@@ -47,14 +47,13 @@ export function frameHtml(f: Frame): string {
     ? `<a class="sb0" href="${f.tab ? TABS.find((t) => t.key === f.tab)!.path : "/home"}" data-up aria-label="返回">${icon("back")}</a>`
     : `<b class="lg">${icon("tree")}</b>`;
   const right = f.back ? "" : `<a class="sb0" href="/find" aria-label="搜尋">${icon("find")}</a><a class="sb0" href="/chat?tab=notices" aria-label="通知">${icon("bell")}</a>`;
-  return `<div id="shell" class="sh"><header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1>${right}</div></header><main aria-hidden="true"><div class="sk">${SKELETONS[f.skeleton]()}</div></main><p class="sw" role="status"></p>${navHtml(f.tab, f.unread)}</div>`;
+  return `<div id="hg-frame" class="sh"><header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1>${right}</div></header><main aria-hidden="true"><div class="sk">${SKELETONS[f.skeleton]()}</div></main><p class="sw" role="status"></p>${navHtml(f.tab, f.unread)}</div>`;
 }
 
 export const FRAME_CSS = `
-.sh{--bg:#F8F6EF;--sf:#fff;--ln:#E2DFD2;--ink:#1D2A22;--mu:#5D6B62;--ac:#0C603C;--kb:#EBE8DC;position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 ${FONT};transition:opacity .15s;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.sh{--bg:#F8F6EF;--sf:#fff;--ln:#E2DFD2;--ink:#1D2A22;--mu:#5D6B62;--ac:#0C603C;--kb:#EBE8DC;position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:400 16px/1.5 ${FONT};user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .d .sh{--bg:#121515;--sf:#1C2020;--ln:#343B38;--ink:#EEEFEB;--mu:#A6ADAB;--ac:#5DB383;--kb:#252A29}
 .s .sh{padding-left:232px}
-.sh.bye{opacity:0;pointer-events:none}
 .sh *{box-sizing:border-box}
 .sh header svg{display:block;width:100%;height:100%}
 .sh header{position:relative;z-index:2;flex:none;background:var(--sf);box-shadow:0 1px 0 #1d2a221a,0 3px 10px #1d2a220d;padding-top:env(safe-area-inset-top,0px)}

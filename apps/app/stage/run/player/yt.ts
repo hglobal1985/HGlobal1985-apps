@@ -93,8 +93,14 @@ export function youtube(box: HTMLElement, out: Report): Player {
   };
   const lap = () => {
     if (now() - lastSeek < 700) return;
-    if (want) out.lap(p);
-    restart();
+    if (!want || !out.lap(p)) return restart();
+    // 換走了：等它滑出畫面，再悄悄回到起點，下次滑回來從頭看。
+    setTimeout(() => {
+      if (want) return;
+      at = start;
+      send("seekTo", start, true);
+      send("pauseVideo");
+    }, 450);
   };
 
   const state = (s: number) => {
@@ -178,7 +184,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     reel: null,
     load(next, play, sec = 0) {
       const same = r?.id === next.id && f;
-      const first = !r && !!f; // 伺服器先寫好的那一個，接手就好
+      const first = !r && next.source.type === "yt" && !!f?.src.includes(`/embed/${encodeURIComponent(next.source.id)}?`); // 伺服器先寫好的那一個，接手就好
       p.reel = r = next;
       want = play;
       if (same) return play ? p.play() : p.pause();

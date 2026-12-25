@@ -31,7 +31,8 @@ export type ButtonHost = {
   cc(): void;
   tab(t: ReelTab): void;
   again(): void;
-  opening(r: Reel): void;
+  /** 按了「看完整版」：回傳現在是整支影片的第幾秒，過去以後從同一秒接著看。 */
+  opening(r: Reel): number;
   flash(words: string): void;
 };
 const HOME = { series: "/series/", course: "/course/", brand: "/brand/" } as const;
@@ -138,7 +139,12 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     if (a === "like") return like(r, !r.liked);
     if (a === "sub") return follow(r);
     if (a === "owner") return h.act({ type: "open", href: HOME[r.owner.kind] + encodeURIComponent(r.owner.id), reel: r });
-    if (a === "full") return h.opening(r), link(e, el, { type: "open", href, reel: r });
+    if (a === "full") {
+      const at = Math.floor(h.opening(r));
+      const to = r.kind === "lesson" ? `${r.href}${r.href.includes("?") ? "&" : "?"}at=${at}` : r.href;
+      el.setAttribute("href", to); // 讓瀏覽器自己換頁時也帶著秒數
+      return link(e, el, { type: "open", href: to, reel: r });
+    }
     if (a === "comments" || a === "share" || a === "save" || a === "likers" || a === "desc") {
       buzz();
       h.act({ type: a, reel: r });
