@@ -19,6 +19,7 @@ export * from "./reel-mix.ts";
 export * from "./reel-stats.ts";
 export * from "./routes.ts";
 export * from "./settings/index.ts";
+export { settingName } from "./settings/names.ts";
 export * from "./share.ts";
 export * from "./slug.ts";
 export * from "./stage.ts";

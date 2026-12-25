@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { unpack } from "../../../packages/shared/src/backup-io.ts";
 import { drillJob, startDrill } from "../src/domains/ops/backup/drill.ts";
 import { makeBackup } from "../src/domains/ops/backup/make.ts";
-import { drillCheck, backupCheck } from "../src/domains/ops/backup/page.ts";
+import { backupCheck, backupLate, drillCheck } from "../src/domains/ops/backup/page.ts";
 import { isPublic } from "../src/domains/media/keys.ts";
 import { Job } from "../src/kernel/jobs.ts";
 import { allTables } from "../src/kernel/tables.ts";
@@ -62,7 +62,7 @@ test("備份：該留的每一張表、每一筆都在檔案裡，打開看得�
   assert.equal((await w.as("secretary").get("/admin/backups")).status, 403);
   // 備份檔不可以從公開的圖片網址讀到。
   assert.equal(isPublic(`backup/${DAY}/lessons.1.gz`), false);
-  assert.equal((await w.as("guest").raw(`/api/v2/media/public?k=${encodeURIComponent(`backup/${DAY}/lessons.1.gz`)}`)).status, 404);
+  assert.equal((await w.as("guest").raw(`/api/v2/media/pub?k=${encodeURIComponent(`backup/${DAY}/lessons.1.gz`)}`)).status, 404);
 });
 test("時間不夠：做到一半記下來，下一輪接著做，資料不多也不少", async () => {
   const w = await world();
@@ -167,4 +167,9 @@ test("過期的備份連檔案一起刪；健康看板的燈說得出上次什�
   assert.equal(await w.env.MEDIA.head(`backup/${addDays(twDay(), -200)}/x.gz`), null);
   assert.ok(await w.env.MEDIA.head(`backup/${addDays(twDay(), -3)}/x.gz`));
   assert.equal((await backupCheck(jobOf(w))).state, "ok");
+  assert.deepEqual(await backupLate(jobOf(w)), []);
+  // 兩天沒備份：提醒一次，同一次一直都是同一個代號。
+  w.env.DB.raw.prepare("UPDATE backups SET done_at = ? WHERE id = ?").run(new Date(Date.now() - 52 * 3600_000).toISOString(), twDay());
+  assert.equal((await backupCheck(jobOf(w))).state, "bad");
+  assert.deepEqual((await backupLate(jobOf(w))).map((x) => x.k), [twDay()]);
 });

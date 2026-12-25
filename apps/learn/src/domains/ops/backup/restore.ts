@@ -63,10 +63,11 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
   }
   const since = await row<{ at: string }>(j.db, "SELECT at FROM backups WHERE id = ?", r.backup_id);
   const people = await replayMembers(j, since?.at ?? j.now, p.id);
-  const note = `補回 ${s.added ?? 0} 筆${s.mode === "all" ? `、換回 ${s.changed ?? 0} 筆` : ""}${s.left ? `；${s.left} 筆放不回去（它所屬的已經不在了，或現在有同名的）` : ""}${people ? `；${people} 個後來合併或刪除的帳號也照樣處理好了` : ""}`;
+  const did = [s.added ? `補回 ${s.added} 筆` : "", s.changed ? `換回 ${s.changed} 筆` : ""].filter(Boolean).join("、") || "都還在，沒有東西要放";
+  const note = [`${s.label}：${did}`, s.left ? `${s.left} 筆放不回去（它所屬的已經不在了，或現在有同名的）` : "", people ? `${people} 個後來合併或刪除的帳號也照樣處理好了` : ""].filter(Boolean).join("；");
   await write(j.db, [
     bump(j.db, "catalog", "settings", "people", "centers", "reels"),
-    auditBy(j, r.by_id, "backup.restore", "backup", r.backup_id, `${s.label}：${note}`),
+    auditBy(j, r.by_id, "backup.restore", "backup", r.backup_id, note),
     j.db.prepare("UPDATE restores SET done_at = ?, ok = 1, n = ?, note = ?, state_json = ? WHERE id = ?").bind(iso(Date.now()), (s.added ?? 0) + (s.changed ?? 0), note, JSON.stringify(s), p.id),
   ]);
   return { note };

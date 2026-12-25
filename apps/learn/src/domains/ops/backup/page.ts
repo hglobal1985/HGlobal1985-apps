@@ -1,6 +1,6 @@
 /** 後台「備份與還原」：有哪幾份、裡面有什麼、和現在差多少、放回去；健康看板的兩盞燈。 */
-import { type BackupDetail, type BackupDiff, type BackupPart, type BackupRow, BACKUP_GROUPS, type BackupsPage, type BackupTable, BEFORE, type Check, groupOf, keepBackups, NO_RESTORE, type RestoreMode, type RestoreRow, rowsIn, twDay } from "../../../shared.ts";
-import { compareRows, shapeOf } from "../../../../../../packages/shared/src/backup-io.ts";
+import { type BackupDetail, type BackupDiff, type BackupPart, type BackupRow, BACKUP_GROUPS, type BackupsPage, type BackupTable, BEFORE, type Check, clip, groupOf, keepBackups, NO_RESTORE, type RestoreMode, type RestoreRow, rowsIn, settingName, twDay } from "../../../shared.ts";
+import { type Cell, compareRows, shapeOf } from "../../../../../../packages/shared/src/backup-io.ts";
 import type { Base } from "../../../kernel/base.ts";
 import type { Ctx } from "../../../kernel/ctx.ts";
 import { many, parse, row, st, write } from "../../../kernel/db.ts";
@@ -9,7 +9,7 @@ import { queued } from "../../../kernel/jobs.ts";
 import { allTables, dbOf } from "../../../kernel/tables.ts";
 import { startDrill } from "./drill.ts";
 import { startBackup } from "./make.ts";
-import { readFile, tablesOf } from "./restore.ts";
+import { readFile } from "./restore.ts";
 
 const LINK = "/admin/backups";
 type Raw = { id: string; at: string; done_at: string | null; rows: number; bytes: number; tables: number };
@@ -23,10 +23,15 @@ export async function backupsPage(c: Ctx): Promise<BackupsPage> {
   const [list, real, drill, jobs] = await many<[Raw, RawRestore, RawRestore, RawJob]>(c.db, st(c.db, LIST), last("real"), last("drill"), st(c.db, "SELECT kind, status, note FROM jobs WHERE status IN ('wait', 'run', 'fail') AND kind IN ('ops.backup', 'ops.restore', 'ops.drill')"));
   const who = await c.roster.cards(real.map((r) => r.by_id));
   const keep = keepBackups(list.filter((x) => x.done_at));
-  const out = (r: RawRestore): RestoreRow => ({ id: r.id, backup: r.backup_id, by: who.get(r.by_id)?.name ?? "", at: r.at, doneAt: r.done_at, ok: r.ok === null ? null : r.ok === 1, n: r.n, note: r.note });
   const LABEL: Record<string, string> = { "ops.backup": "正在備份", "ops.restore": "正在放回去", "ops.drill": "正在演練還原" };
   const bad = new Map(jobs.filter((x) => x.status === "fail").map((x) => [x.kind, x.note]));
   const now = jobs.find((x) => x.status !== "fail");
+  const out = (r: RawRestore): RestoreRow => {
+    const kind = r.kind === "drill" ? "ops.drill" : "ops.restore";
+    // 還沒做完，可是已經沒有工作在做了＝試了好幾次都不行。
+    const dead = !r.done_at && !jobs.some((x) => x.kind === kind && x.status !== "fail");
+    return { id: r.id, backup: r.backup_id, by: who.get(r.by_id)?.name ?? "", at: r.at, doneAt: r.done_at, ok: dead ? false : r.ok === null ? null : r.ok === 1, n: r.n, note: dead ? `沒有做完${bad.get(kind) ? `：${bad.get(kind)}` : ""}` : r.note };
+  };
   return {
     list: list.sort((a, b) => (a.at < b.at ? 1 : -1)).map((x) => ({ ...backupRow(x, keep), note: x.done_at ? "" : bad.has("ops.backup") ? `沒有做完：${bad.get("ops.backup")}` : "還在做" })),
     restores: real.map(out), drills: drill.map(out),
@@ -50,7 +55,18 @@ export async function backupDetail(c: Ctx): Promise<BackupDetail> {
 }
 /** 選了哪幾張：整類，或其中幾張；不能放回去的先拿掉。 */
 const chosen = (tables: BackupTable[], part: string, only: readonly string[]): BackupTable[] => tables.filter((t) => partOf(t.t) === part && (!only.length || only.includes(t.t)) && !NO_RESTORE[t.t]);
-const TITLE = ["title", "name", "display_name", "label", "body", "text", "address", "key"];
+const TITLE = ["title", "name", "display_name", "label", "body", "text", "address"];
+/** 每一筆寫成看得懂的：有名稱就寫名稱，沒有的寫「哪一位・哪一門課・哪一段教材」。 */
+async function sayRows(c: Ctx, table: string, cols: readonly string[], list: readonly Cell[][]): Promise<string[]> {
+  if (table === "settings") return list.map((r) => settingName(String(r[0])));
+  const of = (r: readonly Cell[], col: string): string => String(r[cols.indexOf(col)] ?? "");
+  const [cat, cards] = await Promise.all([c.catalog(), c.roster.cards(list.map((r) => of(r, "member_id")))]);
+  return list.map((r) => {
+    const name = TITLE.map((k) => of(r, k)).find(Boolean);
+    const all = [cards.get(of(r, "member_id"))?.name, name ?? cat.courses.get(of(r, "course_id"))?.title, cat.lessons.get(of(r, "lesson_id"))?.title];
+    return clip([...new Set(all.filter(Boolean))].join("・"), 60);
+  });
+}
 
 /** 和現在比對：一次比一份檔案，畫面自己接著問下一份。 */
 export async function backupDiff(c: Ctx): Promise<BackupDiff> {
@@ -63,9 +79,9 @@ export async function backupDiff(c: Ctx): Promise<BackupDiff> {
   const [shape, { cols, rows }] = await Promise.all([shapeOf(db, now.t.t), readFile(c, raw.id, now.f.f)]);
   if (!shape) return fail(409, "gone", `現在的網站已經沒有「${allTables()[now.t.t]?.what ?? now.t.t}」`);
   const d = await compareRows(db, now.t.t, shape, cols, rows);
-  const name = TITLE.map((k) => cols.indexOf(k)).filter((i) => i >= 0);
-  const ex = (i: number, missing: boolean) => ({ t: now.t.t, k: now.t.pk.map((k) => rows[i]![cols.indexOf(k)]).join("・"), title: String(name.map((k) => rows[i]![k]).find((x) => x) ?? "").slice(0, 60), missing });
-  return { next: at + 1 < files.length ? at + 1 : null, files: files.length, n: rows.length, missing: d.missing.length, changed: d.changed.length, examples: [...d.missing.slice(0, 20).map((i) => ex(i, true)), ...d.changed.slice(0, 20).map((i) => ex(i, false))] };
+  const ex = [...d.missing.slice(0, 20), ...d.changed.slice(0, 20)].map((i) => rows[i]!);
+  const say = await sayRows(c, now.t.t, cols, ex);
+  return { next: at + 1 < files.length ? at + 1 : null, files: files.length, n: rows.length, missing: d.missing.length, changed: d.changed.length, examples: ex.map((r, i) => ({ t: now.t.t, k: now.t.pk.map((k) => r[cols.indexOf(k)]).join("・"), title: say[i]!, missing: i < Math.min(20, d.missing.length) })) };
 }
 export async function startRestore(c: Ctx): Promise<{ id: string }> {
   const { raw, tables } = await oneOf(c);
@@ -98,12 +114,20 @@ export async function drillNow(c: Ctx): Promise<{ id: string }> {
 
 const clock = (at: string): string => new Date(Date.parse(at) + 8 * 3600_000).toISOString().slice(11, 16);
 const dayWord = (at: string, now: number): string => (twDay(Date.parse(at)) === twDay(now) ? "今天" : twDay(Date.parse(at)) === twDay(now - 86_400_000) ? "昨天" : `${Number(twDay(Date.parse(at)).slice(5, 7))} 月 ${Number(twDay(Date.parse(at)).slice(8))} 日`);
+const lastBackup = (b: Base) => row<{ id: string; done_at: string; rows: number }>(b.db, `SELECT id, done_at, rows FROM backups WHERE done_at IS NOT NULL AND id NOT LIKE '${BEFORE}%' ORDER BY at DESC LIMIT 1`);
+const hoursOf = (b: Base, at: string): number => (b.ms - Date.parse(at)) / 3600_000;
+/** 主動提醒：超過 30 小時沒有備份成功，或第一次就做不成。備份好了才會再算新的一次，不會每天都講。 */
+export async function backupLate(b: Base): Promise<{ k: string; label: string }[]> {
+  const last = await lastBackup(b);
+  if (last) return hoursOf(b, last.done_at) > 30 ? [{ k: last.id, label: `上一次成功是 ${dayWord(last.done_at, b.ms)} ${clock(last.done_at)}` }] : [];
+  return (await row(b.db, "SELECT 1 FROM jobs WHERE kind = 'ops.backup' AND status = 'fail'")) ? [{ k: "first", label: "第一次備份就沒有做成" }] : [];
+}
 /** 健康看板的燈：多久沒有備份成功。 */
 export async function backupCheck(b: Base): Promise<Check> {
   const base = { key: "backup", label: "每天備份", link: LINK };
-  const last = await row<{ id: string; done_at: string; rows: number }>(b.db, `SELECT id, done_at, rows FROM backups WHERE done_at IS NOT NULL AND id NOT LIKE '${BEFORE}%' ORDER BY at DESC LIMIT 1`);
+  const last = await lastBackup(b);
   if (!last) return { ...base, state: "unknown", text: "還沒有備份過，明天凌晨會做第一次" };
-  const hours = (b.ms - Date.parse(last.done_at)) / 3600_000;
+  const hours = hoursOf(b, last.done_at);
   return { ...base, state: hours <= 27 ? "ok" : hours <= 51 ? "warn" : "bad", text: `${dayWord(last.done_at, b.ms)} ${clock(last.done_at)} 備份好了，${last.rows.toLocaleString("en-US")} 筆${hours > 27 ? "；之後沒有再備份成功" : ""}` };
 }
 /** 健康看板的燈：這個月有沒有真的還原過一次。 */

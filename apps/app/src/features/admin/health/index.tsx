@@ -17,7 +17,7 @@ import { Work } from "./work.tsx";
 export default function Health() {
   const { sp } = useTheme();
   const { width } = useLayout();
-  const { data, fail, loading, reload } = useApi<HealthPage>(HEALTH, { fresh: 0, poll: 60_000 });
+  const { data, fail, loading, reload } = useApi<HealthPage>(HEALTH, { fresh: 0, poll: 60 });
   const spots = useRef<Record<string, unknown>>({});
   const jump = (key: string) => (spots.current[key] as HTMLElement | null)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   const spot = (key: string) => (v: unknown) => void (spots.current[key] = v);

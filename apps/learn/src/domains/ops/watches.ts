@@ -3,6 +3,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Watch } from "../../kernel/sources.ts";
 import { SPEED_KINDS, speedAt, speedState, twDay, daysAgo } from "../../shared.ts";
 import { appsDown } from "./apps.ts";
+import { backupLate } from "./backup/page.ts";
 import { errorSpike } from "./errors.ts";
 import { speedBoxes } from "./state.ts";
 import { cronStates, jobStates } from "./work.ts";
@@ -33,8 +34,9 @@ export const watches: Watch[] = [
     kind: "cron-late", group: "error", label: "自動做的事沒有做", desc: "每天、每小時該自動做的，過了時間還沒做完，或做失敗了", link: LINK, title: (n) => `有 ${n} 件自動做的事沒做成`,
     run: async (b) => (await cronStates(b)).filter((c) => c.state === "bad").map((c) => ({ k: c.name, label: c.label })),
   },
+  { kind: "backup", group: "error", label: "沒有備份成功", desc: "每天凌晨的備份超過 30 小時沒有做好", link: "/admin/backups", everyH: 3, title: () => "昨天的備份沒有做成", run: backupLate },
   {
     kind: "job-fail", group: "error", label: "背景工作失敗", desc: "轉檔、匯入、寄信…試了好幾次還是不行的，按一下就能全部重試", link: LINK, gapH: 24, title: (n) => `有 ${n} 種背景工作失敗了`,
-    run: async (b) => (await jobStates(b)).filter((j) => j.fail).map((j) => ({ k: j.kind, label: `${j.label} ${j.fail} 件` })),
+    run: async (b) => (await jobStates(b)).filter((j) => j.fail && j.kind !== "ops.backup").map((j) => ({ k: j.kind, label: `${j.label} ${j.fail} 件` })),
   },
 ];
