@@ -63,11 +63,12 @@ CREATE TABLE locker_files (
   updated_at TEXT NOT NULL,
   deleted_at TEXT,                     -- 30 天後才真的刪
   deleted_by TEXT,
-  origin_json TEXT,                    -- 視頻號帶進來的說明、作者、標籤
+  origin_json TEXT,                    -- 視頻號帶進來的說明、作者、當時的互動數
+  tags_json TEXT,                      -- 標籤（視頻號的 #標籤、主人自己加的）：資訊分頁顯示、推薦同類內容
   body TEXT NOT NULL DEFAULT ''        -- 純文字檔的內容（搜尋用）；很長，放最後面，列清單時讀不到它
 );
 CREATE INDEX locker_files_owner ON locker_files(owner_id, created_at);
-CREATE UNIQUE INDEX locker_files_ref ON locker_files(owner_id, src_ref) WHERE src_ref IS NOT NULL;
+CREATE UNIQUE INDEX locker_files_ref ON locker_files(src_ref, owner_id) WHERE src_ref IS NOT NULL;
 CREATE INDEX locker_files_key ON locker_files(file_key) WHERE file_key IS NOT NULL;
 CREATE INDEX locker_files_thumb ON locker_files(thumb_key) WHERE thumb_key IS NOT NULL;
 CREATE INDEX locker_files_hash ON locker_files(hash) WHERE hash IS NOT NULL;

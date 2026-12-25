@@ -99,7 +99,9 @@ export async function mine(c: Ctx): Promise<LineMine> {
     lineIdsOf(c, c.me.id),
     row(c.db, "SELECT 1 AS x FROM line_left l JOIN line_friends f ON f.line_id = l.line_id AND f.friend = 1 WHERE l.member_id = ? LIMIT 1", c.me.id),
   ]);
-  return { bound: ids.length > 0, add: addFriendUrl(c.env), friend: !!left, locked: c.me.founder };
+  // 封鎖、刪掉好友時 LINE 會通知；沒有紀錄的當作還是好友，不要亂提醒。
+  const gone = ids.length ? await row<{ n: number }>(c.db, "SELECT COUNT(*) AS n FROM line_friends WHERE friend = 0 AND line_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)) : null;
+  return { bound: ids.length > 0, add: addFriendUrl(c.env), friend: !!left, lost: ids.length > 0 && gone?.n === ids.length, locked: c.me.founder };
 }
 
 /**

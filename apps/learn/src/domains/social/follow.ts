@@ -9,10 +9,11 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
 import { type Routes, post } from "../../kernel/router.ts";
 import { track } from "../achieve/uses.ts";
+import { fileSpot } from "../locker/spot.ts";
 import { type FollowKind, announceFollow } from "../notices/subs.ts";
 
 export const FOLLOWS: readonly FollowKind[] = ["center", "series", "course", "brand", "channel"];
-const VIEWS = ["center", "series", "course", "brand", "list", "recipe", "channel", "person", "photo"] as const;
+const VIEWS = ["center", "series", "course", "brand", "list", "recipe", "channel", "person", "photo", "file"] as const;
 export type ViewKind = (typeof VIEWS)[number];
 export type FollowState = { /** 我有沒有訂閱。 */ on: boolean; n: number };
 
@@ -38,6 +39,7 @@ async function exists(c: Ctx, kind: string, id: string): Promise<boolean> {
   if (kind === "brand") return cat.brands.has(id);
   if (kind === "course") return cat.courses.has(id);
   if (kind === "channel") return !!(await c.roster.card(id));
+  if (kind === "file") return !!(await fileSpot(c, id))?.open;
   return true;
 }
 /** { kind, id, on }＝訂閱或取消。按了就生效。 */

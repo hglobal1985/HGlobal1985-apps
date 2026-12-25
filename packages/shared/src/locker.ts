@@ -3,7 +3,11 @@
  * 「這個人看不看得到這個檔案」只有伺服器的 domains/locker/see.ts 會判斷；前台拿到的清單已經濾過，不可以自己再判斷一次。
  */
 import { yearsSince } from "./ai.ts";
+import type { ChatPeer } from "./chat.ts";
+import type { LineMine } from "./line.ts";
 import type { FileKind } from "./links.ts";
+import type { PlaySource } from "./watch/course.ts";
+import type { PersonRow } from "./admin.ts";
 
 // ───────────── 誰看得到 ─────────────
 /** 排在越前面，看得到的人越多。 */
@@ -18,12 +22,8 @@ const LEVEL_TEXT: Record<LockerLevel, LevelText> = {
   private: { title: "私密", sub: "只有自己", short: "私密", icon: "lock-closed", emoji: "🔒" },
   custom: { title: "自訂", sub: "自己指定獎銜、中心、會員", short: "自訂", icon: "key", emoji: "🔑" },
 };
-export type LevelTitles = Partial<Record<LockerLevel, string>>;
-/** 等級的名稱和說明；titles＝後台改過的名稱。 */
-export function levelText(level: LockerLevel, titles?: LevelTitles | null): LevelText {
-  const t = titles?.[level]?.trim();
-  return t ? { ...LEVEL_TEXT[level], title: t, short: t } : LEVEL_TEXT[level];
-}
+/** 等級的名稱和說明。 */
+export const levelText = (level: LockerLevel): LevelText => LEVEL_TEXT[level];
 export const isLevel = (v: unknown): v is LockerLevel => (LOCKER_LEVELS as readonly unknown[]).includes(v);
 /** 改「誰看得到」的面板：第一排、第二排。「白金以上」只有檔案本來就是這個時才列出來（創辦人專用）。 */
 export const LEVEL_PICKS = ["public", "link", "team", "private"] as const satisfies readonly LockerLevel[];
@@ -73,7 +73,10 @@ export const DEFAULT_FOR = ["line", "upload"] as const;
 export type DefaultFor = (typeof DEFAULT_FOR)[number];
 export type LevelChoice = { level: LockerLevel; rule?: LockerRule };
 /** 條件的詳細內容（只給可以管理的人）：面板打開時一位一位、一個中心一個中心列出來。 */
-export type RuleView = { rule: LockerRule; text: string; rank: string | null; units: { id: string; name: string }[]; people: { id: string; name: string; avatar: string | null; sub: string }[] };
+export type RuleView = { level: LockerLevel; rule: LockerRule; text: string; rank: string | null; units: { id: string; name: string }[]; people: LockerWho[] };
+
+/** 主人、上傳的人、指定的會員：畫面上的頭像、名字、獎銜、中心。 */
+export type LockerWho = ChatPeer;
 
 // ───────────── 檔案、資料夾 ─────────────
 export const FOLDER_NAME = 30;
@@ -136,12 +139,8 @@ export type LockerQuota = {
   rank?: string;
 };
 export type LockerInfo = {
-  owner: string;
-  name: string;
-  avatar: string | null;
-  sub: string;
-  /** 會員編號；網址＝/<編號>/LINE。查不到是 null。 */
-  code: string | null;
+  /** 主人；網址＝/<who.code>/LINE。 */
+  who: LockerWho;
   /** 可以上傳、整理、改「誰看得到」（主人、超級管理員）。 */
   edit: boolean;
   mine: boolean;
@@ -151,7 +150,6 @@ export type LockerInfo = {
   fixed?: LockerLevel;
   /** 新檔案預設誰看得到（可以整理的人才有）。 */
   defaults?: Partial<Record<DefaultFor, LevelChoice>>;
-  titles?: LevelTitles;
   /** 「⋯」選單的順序。 */
   menu: string[];
 };
@@ -170,20 +168,14 @@ export type LockerView = {
 export type LockerMine = {
   /** ok 可以用；no 獎銜還沒到；unknown 會員中心暫時沒回答（不可以說不能用，15 秒後再問）。 */
   can: "ok" | "no" | "unknown";
+  /** 要到哪一級才能用（名稱）。 */
   minRank: string;
-  /** 官方 LINE 設定好了沒。 */
-  line: boolean;
-  bound: { at: string }[];
-  /** 綁好了，可是還不是官方帳號的好友。 */
-  notFriend?: true;
-  /** 解除過綁定、但還是好友：綁定說明直接從第二步開始。 */
-  friend?: true;
-  /** 創辦人的綁定不能解除。 */
-  lockedBind?: true;
-  addFriend: string | null;
+  line: LineMine;
   /** 會員編號確認過了沒、使用規則看過了沒。 */
   codeOk: boolean;
   termsOk: boolean;
+  /** 上次搜尋的範圍。 */
+  scope: LockerScope;
   view: LockerView | null;
 };
 export const LOCKER_TERMS = 3;
@@ -191,7 +183,9 @@ export const LOCKER_TERMS = 3;
 /** 一個檔案的頁面。 */
 export type LockerFilePage = {
   file: LockerFile;
-  locker: { owner: string; name: string; avatar: string | null; code: string | null; /** 看得到整櫃裡其他東西。 */ open: boolean };
+  /** 主人的名片。 */
+  who: LockerWho;
+  /** 放在哪個資料夾（名稱）；最外層、或他看不到那個資料夾是空字串。 */
   folder: string;
   edit: boolean;
   mine: boolean;
@@ -200,10 +194,10 @@ export type LockerFilePage = {
   /** 下載用的網址：文件看得到就能下載；照片、影片、聲音只有本人。 */
   download: string | null;
   mime: string;
-  /** 可以直接放進畫面播放的網址（Facebook、Instagram、乾淨世界）。 */
+  /** 影片、聲音：全站的播放器要用的；不是影音是 null。 */
+  play: PlaySource | null;
+  /** Facebook、Instagram 官方的嵌入播放器。 */
   embed?: string;
-  /** 這支 YouTube 有保存的聲音檔：關螢幕也能聽。 */
-  sound?: string;
   grabNote?: string;
   views: number;
   likes: number;
@@ -211,8 +205,11 @@ export type LockerFilePage = {
   comments: number;
   /** 圖片上讀出來的字。 */
   text?: string;
-  /** 簡報、文件有幾頁。 */
-  pages?: number;
+  /** 視頻號原本的說明。 */
+  caption?: string;
+  tags: string[];
+  /** 可以按「重新下載」（視頻號沒有下載成影片）。 */
+  regrab?: true;
   /** 指紋：同一份內容的逐字稿、文件文字用它對（4 編）。 */
   hash: string | null;
 };
@@ -239,9 +236,11 @@ export type LockerFacts = {
   takenOn?: string;
   happenedOn?: string;
   origin?: FileOrigin;
+  /** 標籤（視頻號的 # 標籤、主人自己加的）。 */
+  tags?: string[];
 };
-/** 微信視頻號下載來的影片：原本的說明、作者、標籤、當時的互動數。 */
-export type FileOrigin = { url: string; caption?: string; author?: string; at?: string; tags?: string[]; counts?: [string, string][]; extra?: [string, string][] };
+/** 微信視頻號下載來的影片：原本的說明、作者、當時的互動數。 */
+export type FileOrigin = { url: string; caption?: string; author?: string; at?: string; counts?: [string, string][]; extra?: [string, string][] };
 
 /** 還沒存好的檔案（LINE 傳來的大檔）打開網址時看到的。 */
 export type LockerWait = { state: "saving" | "done" | "same" | "fail" | "missing"; /** 存好了、或之前就存過：是哪一個檔案。 */ file?: string; note?: string };
@@ -283,10 +282,10 @@ export function bytesText(b: number): string {
 }
 
 // ───────────── 後台 ─────────────
-export type LockerStat = { owner: string; name: string; sub: string; avatar: string | null; code: string | null; n: number; photos: number; videos: number; links: number; files: number; bytes: number; quota: LockerQuota; note: string; line: boolean; last: string | null };
-export type LockerStats = { rows: LockerStat[]; bytes: number; inbox: { wait: number; fail: number } };
+export type LockerStat = { person: PersonRow; n: number; photos: number; videos: number; links: number; files: number; bytes: number; quota: LockerQuota; /** 個別指定容量時寫的原因。 */ note: string; line: boolean; last: string | null };
+export type LockerStats = { rows: LockerStat[]; bytes: number; /** LINE 傳來還沒存好的、存不成的。 */ inbox: { wait: number; fail: number } };
 /** 例外名單：創辦人（固定白金以上）、個別指定容量的。只能看，容量在「統計」改。 */
-export type LockerExceptions = { founders: { id: string; name: string; avatar: string | null; sub: string }[]; given: { id: string; name: string; avatar: string | null; sub: string; gb: number; note: string }[] };
+export type LockerExceptions = { founders: PersonRow[]; given: { person: PersonRow; gb: number; note: string }[] };
 
 // ───────────── Line雲端頻道（動態牆）─────────────
 /** 推薦的規則（後台「演算法」）。 */
@@ -324,7 +323,7 @@ export type ChannelCard = {
   width: number;
   height: number;
   seconds: number;
-  by: { id: string; code: string | null; name: string; avatar: string | null; sub: string; years: number };
+  who: LockerWho;
   views: number;
   likes: number;
   liked: boolean;
@@ -336,4 +335,4 @@ export type ChannelPage = { items: ChannelCard[]; next: string | null };
 /** 看的紀錄（給推薦用）：show 出現在畫面上、dwell 停了幾秒、open 打開。 */
 export type ChannelEvent = { id: string; kind: "show" | "dwell" | "open"; sec?: number };
 /** 一位會員的頻道：訂閱了沒、有幾位訂閱、最新的幾位。 */
-export type ChannelFollow = { on: boolean; n: number; faces: { id: string; name: string; avatar: string | null }[] };
+export type ChannelFollow = { on: boolean; n: number; faces: LockerWho[] };

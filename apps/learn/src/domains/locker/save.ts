@@ -31,6 +31,8 @@ export type Saved = { id: string; code: string; kind: FileKind; name: string; ha
  * 背景還要補的（fill.ts，每一種一個字）：c 照片壓小、i 讀影片聲音的長度大小日期、t 影片縮圖、p 連結的標題和預覽圖、d 照片上印的日期。
  */
 export type Todo = "c" | "i" | "t" | "p" | "d";
+/** 這種檔案存進來以後要補哪些。 */
+export const todoFor = (kind: FileKind): string => (kind === "image" ? "cd" : kind === "video" ? "it" : kind === "audio" ? "i" : "");
 type New = {
   kind: FileKind; name: string; mime?: string; blob?: Pick<Blob, "key" | "hash" | "bytes">; same?: string; url?: string; embed?: string | null; thumb?: string | null;
   bytesIn?: number; width?: number; height?: number; seconds?: number; takenOn?: string | null; todo?: string; grab?: string; body?: string; origin?: unknown;
@@ -62,6 +64,7 @@ async function add(b: Base, f: From, x: New, more: (Stmt | null)[] = []): Promis
       // 同一則 LINE 訊息剛好有兩個程式同時在存：後到的用先存好的那一個。
       if (!made!.meta.changes) return (await byRef(b, f.owner.id, f.ref ?? "")) ?? fail(500, "error", "檔案沒有存成功，請再試一次");
       if (x.todo) await enqueue(b, { kind: "locker.fill", key: `locker.fill:${f.owner.id}`, payload: { owner: f.owner.id } });
+      if (x.grab) await grabLater(b, id);
       if (["public", "team", "platinum"].includes(f.level.level) && !isChatFolder(f.folder ?? "")) await tellLater(b, f.owner.id);
       return { id, code, kind: x.kind, name: cleanName(x.name) };
     } catch (e) {
@@ -70,6 +73,10 @@ async function add(b: Base, f: From, x: New, more: (Stmt | null)[] = []): Promis
     }
   }
 }
+/** 請背景把這個視頻號連結下載成影片（grab.ts）。 */
+export const grabLater = (b: Base, id: string): Promise<void> => enqueue(b, { kind: "locker.grab", key: `locker.grab:${id}`, payload: { id } });
+/** 還沒下載好以前的名字。 */
+export const SPH_NAME = "視頻號影片";
 /** 有新的檔案：十分鐘後才通知訂閱的人（這段時間主人還可能改成私密、收回）。 */
 export const tellLater = (b: Base, owner: string): Promise<void> => enqueue(b, { kind: "locker.tell", key: `locker.tell:${owner}`, payload: { owner }, delay: 600 });
 
@@ -122,8 +129,7 @@ export async function saveBlob(b: Base, f: From, blob: Pick<Blob, "key" | "hash"
   if (had) return had;
   await mustFit(b, f.owner, blob.bytes);
   const { kind, mime } = kindOfFile(o.name, o.type);
-  const todo = kind === "image" ? "cd" : kind === "video" ? "it" : kind === "audio" ? "i" : "";
-  return add(b, f, { kind, name: o.name, mime, blob, same: blob.hash, seconds: o.seconds, todo });
+  return add(b, f, { kind, name: o.name, mime, blob, same: blob.hash, seconds: o.seconds, todo: todoFor(kind) });
 }
 /** 一段文字：存成文字檔，檔名用第一行。開頭的記號讓 Windows 打開不會變亂碼。 */
 export async function saveText(b: Base, f: From, text: string): Promise<Saved> {
@@ -169,8 +175,9 @@ export async function saveLink(b: Base, f: From, input: string, o: { name?: stri
   if (had) return had;
   if (f.owner.quota.gb === null) await mustFit(b, f.owner, 0);
   const kind = kindOfUrl(u);
-  const sph = isSph(u);
-  return add(b, f, { kind, name: o.name?.trim() || (sph ? "視頻號影片" : linkTitle(kind, u)), url: u.href, same, todo: o.name?.trim() ? "" : "p", ...(sph ? { grab: "doing" } : {}) });
+  // 視頻號的網頁沒有內容：下載期間不抓標題和預覽圖，沒下載成才補抓。
+  const sph = isSph(u) && !!b.env.CATCHER_API_KEY;
+  return add(b, f, { kind, name: o.name?.trim() || (sph ? SPH_NAME : linkTitle(kind, u)), url: u.href, same, ...(sph ? { grab: "doing" } : { todo: "p" }) });
 }
 /** 微信視頻號的分享網址：會在背景下載成影片（grab.ts）。 */
 export const isSph = (u: URL): boolean => u.hostname === "weixin.qq.com" && /^\/sph\/[\w-]+/.test(u.pathname);

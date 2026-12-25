@@ -5,6 +5,7 @@ import { type Stmt, parse, st } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
 import type { CourseGate, Reach } from "../catalog/access.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
+import { fileOwners, fileSpot } from "../locker/spot.ts";
 import { clipsOf } from "../reels/clips.ts";
 
 /** @ 到的人：名字、會員編號、人物編號（還沒有帳號的上台者只有後面這個）。 */
@@ -35,8 +36,8 @@ export const talkerOf = (c: Ctx): string => c.viewer?.id ?? (c.guest ? GUEST + c
 export const isGuest = (id: string): boolean => id.startsWith(GUEST);
 export const guestName = (name: string): string => `${name || "訪客"}（訪客）`;
 
-/** 留言的地方。lesson＝哪一筆教材（整門課、開場短影音沒有）；open＝這個人能不能在這裡看留言、留言。 */
-export type Spot = { kind: TalkKind; id: string; lesson: Lesson | null; course: Course | null; title: string; open: boolean };
+/** 留言的地方。lesson＝哪一筆教材（整門課、開場短影音沒有）；owner＝雲端檔案的主人；open＝這個人能不能在這裡看留言、留言。 */
+export type Spot = { kind: TalkKind; id: string; lesson: Lesson | null; course: Course | null; owner?: string; title: string; open: boolean };
 export async function spotOf(c: Ctx, kind: unknown, id: unknown, lesson?: unknown): Promise<Spot> {
   const [cat, g] = await Promise.all([c.catalog(), c.gate()]);
   if (kind === "course") {
@@ -47,6 +48,10 @@ export async function spotOf(c: Ctx, kind: unknown, id: unknown, lesson?: unknow
     const x = (await clipsOf(c)).find((v) => v.id === id) ?? notFound("這支影片");
     return { kind, id: x.id, lesson: null, course: null, title: x.title, open: true };
   }
+  if (kind === "file") {
+    const x = (await fileSpot(c, String(id))) ?? notFound("這個檔案");
+    return { kind, id: x.id, lesson: null, course: null, owner: x.owner, title: x.name, open: x.open };
+  }
   const same = cat.plays.get(String(id)) ?? [];
   const l = same.find((v) => v.id === lesson) ?? same.find((v) => readable(g, v)) ?? same[0] ?? notFound("這一筆教材");
   return { kind: "play", id: l.play, lesson: l, course: l.course, title: l.title, open: readable(g, l) };
@@ -55,10 +60,10 @@ export async function spotOf(c: Ctx, kind: unknown, id: unknown, lesson?: unknow
 export const readable = (g: CourseGate, l: Lesson): boolean => g.lesson(l, true).open || g.reel(l);
 
 export const speakersOf = (l: Lesson | null): string[] => (l?.people ?? []).flatMap((p) => (p.person.member ? [p.person.member] : []));
-/** 可以刪別人的留言、置頂的人：這門課的管理者、這筆教材的分享者。 */
-export function rules(c: Ctx, reach: Reach, course: Course | null, l: Lesson | null): boolean {
+/** 可以刪別人的留言、置頂的人：這門課的管理者、這筆教材的分享者、雲端檔案的主人。 */
+export function rules(c: Ctx, reach: Reach, course: Course | null, l: Lesson | null, owner?: string): boolean {
   const me = c.viewer?.id;
-  return !!me && (reach.all || (!!course && reach.course(course).edit) || speakersOf(l).includes(me));
+  return !!me && (reach.all || me === owner || (!!course && reach.course(course).edit) || speakersOf(l).includes(me));
 }
 /** 這一則留在哪一筆教材：原本那一筆；移除了就用同一支影片的別筆。 */
 export const lessonOf = (cat: Catalog, r: Pick<Raw, "kind" | "lesson_id" | "target_id">): Lesson | null => (r.kind === "play" ? (cat.lessons.get(r.lesson_id ?? "") ?? cat.plays.get(r.target_id)?.[0] ?? null) : null);
@@ -67,6 +72,7 @@ export const lessonOf = (cat: Catalog, r: Pick<Raw, "kind" | "lesson_id" | "targ
 export async function rowsOf(c: Ctx, list: readonly Raw[]): Promise<CommentRow[]> {
   const cat = await c.catalog();
   const reach = await c.reach();
+  const owners = await fileOwners(c, list.filter((r) => r.kind === "file").map((r) => r.target_id));
   const marks = new Map(list.map((r) => [r.id, parse<Mark[]>(r.mentions_json, [])]));
   const ids = new Set([...list.map((r) => r.member_id), ...[...marks.values()].flat().map((m) => m.m ?? "")].filter((id) => id && !isGuest(id)));
   const cards = ids.size ? await c.roster.cards([...ids]).catch(() => new Map<string, Card>()) : new Map<string, Card>();
@@ -74,10 +80,11 @@ export async function rowsOf(c: Ctx, list: readonly Raw[]): Promise<CommentRow[]
   const row = (r: Raw): CommentRow => {
     const l = lessonOf(cat, r);
     const course = l?.course ?? cat.courses.get(r.course_id ?? "") ?? null;
-    const boss = rules(c, reach, course, l);
+    const owner = r.kind === "file" ? owners.get(r.target_id) : undefined;
+    const boss = rules(c, reach, course, l, owner);
     const mine = !!me && r.member_id === me;
     return {
-      id: r.id, parent: r.parent_id, who: whoOf(cards, r, l), body: r.body,
+      id: r.id, parent: r.parent_id, who: whoOf(cards, r, l, owner), body: r.body,
       marks: marks.get(r.id)!.map((m) => ({ name: m.name, href: hrefOf(cards, m) })), on: placeOf(r, l), sec: secOf(r.at_sec, l),
       at: r.created_at, edited: !!r.edited_at, likes: Math.max(0, r.likes), liked: r.liked === 1 && !!c.viewer, pinned: !!r.pinned_at, mine,
       can: { edit: mine, remove: mine || boss, pin: boss && !r.parent_id, report: !mine && !!c.viewer }, replies: [],
@@ -89,10 +96,10 @@ export async function rowsOf(c: Ctx, list: readonly Raw[]): Promise<CommentRow[]
   for (const r of top) r.replies.sort((a, b) => (a.at < b.at ? -1 : 1));
   return top;
 }
-function whoOf(cards: ReadonlyMap<string, Card>, r: Raw, l: Lesson | null): TalkWho {
+function whoOf(cards: ReadonlyMap<string, Card>, r: Raw, l: Lesson | null, owner?: string): TalkWho {
   if (isGuest(r.member_id)) return { id: null, name: guestName(r.guest_name), avatar: null, center: "", rank: "", badge: null, guest: true, speaker: false, href: null };
   const x = cards.get(r.member_id);
-  return { id: r.member_id, name: x?.name ?? "寰宇會員", avatar: x?.avatar ?? null, center: x?.center?.name ?? "", rank: x?.rankName ?? "", badge: x?.badge ?? null, guest: false, speaker: speakersOf(l).includes(r.member_id), href: x?.code ? `/${x.code}` : null };
+  return { id: r.member_id, name: x?.name ?? "寰宇會員", avatar: x?.avatar ?? null, center: x?.center?.name ?? "", rank: x?.rankName ?? "", badge: x?.badge ?? null, guest: false, speaker: r.member_id === owner || speakersOf(l).includes(r.member_id), href: x?.code ? `/${x.code}` : null };
 }
 const hrefOf = (cards: ReadonlyMap<string, Card>, m: Mark): string => {
   const code = m.m ? cards.get(m.m)?.code : null;
@@ -119,5 +126,5 @@ export const recount = (c: Ctx, kind: string, id: string): Stmt =>
     kind, id,
   );
 /** 通知點下去要到的地方：完整留言頁，直接捲到那一則。 */
-export const talkLink = (at: { course: Course | null; kind: string; id: string }, comment: string): string => (at.course ? `/course/${at.course.no}/comments?focus=${comment}` : `/reel/${at.id}?focus=${comment}`);
+export const talkLink = (at: { course: Course | null; kind: string; id: string }, comment: string): string => (at.course ? `/course/${at.course.no}/comments?focus=${comment}` : `/${at.kind === "file" ? "f" : "reel"}/${at.id}?focus=${comment}`);
 export const short = (body: string): string => clip(body.replace(/\s+/g, " "), 100);

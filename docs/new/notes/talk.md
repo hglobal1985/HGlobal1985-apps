@@ -61,3 +61,12 @@
 - 群發的「誰還沒看」：全體會員那種沒有名單，從會員名冊扣掉看過的。
 - 合併帳號不拆聊天室：原本那一間的內容留著不動（真的要拆時人工處理得到）。
 - 每週日 03:20 備份有變動的聊天室到 `backup/chat/日期/`，留八份；只備份在最舊那份裡的會先重存。
+
+## 做畫面時要接的（帶頭給的現成零件，不要另寫）
+
+- 「通知設定」頁最上面放 `<InstallCard />`（`@/shell/install/card.tsx`）：還沒放到主畫面的手機才會自己出現提醒卡（iPhone 要放到主畫面才收得到手機通知）。
+- 第一次從主畫面圖示打開時問一次「要不要開手機通知」是這一區的：規則在 `docs/rules/member-central.md` 627–632 行；只問一次，記號 `first-open-push:asked`。
+- 聊天分頁裡面又點進一層時：`apps/app/src/shell/again.ts` 的 `useAway("chat", 是不是在裡面)`、`useAgain`（亮著的分頁上出現小返回箭頭，再按一次回第一頁）。
+- 主畫面圖示上的數字＝boot 的 `badges.chat`（`shell/icon-badge`），要和推播裡送的 `unread` 同一個算法。
+- 語音輸入用 `@kit/voice`。畫面共用元件用 `@kit/ui`（本機 `/dev/kit` 看）。
+- 播放器、留言板、站內看檔案由「2 看」做（`features/play/player`、`features/social/talk`），檔案頁直接用。

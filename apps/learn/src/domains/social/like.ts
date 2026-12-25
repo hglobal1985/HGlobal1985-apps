@@ -1,5 +1,5 @@
 /**
- * 讚：影片（同一支影片放在好幾門課是同一個讚）、開場短影音、留言、相簿的照片，共用這一份。
+ * 讚：影片（同一支影片放在好幾門課是同一個讚）、開場短影音、留言、相簿的照片、雲端檔案，共用這一份。
  * 會員一個人一個，隨時可以收回；訪客只加總數，「我按過了」記在他自己的手機。
  */
 import type { Ctx } from "../../kernel/ctx.ts";
@@ -7,9 +7,10 @@ import { row, st } from "../../kernel/db.ts";
 import { busy, fail, notFound } from "../../kernel/http.ts";
 import { type Routes, post } from "../../kernel/router.ts";
 import { shotExists } from "../albums/view.ts";
+import { fileSpot } from "../locker/spot.ts";
 import { clipsOf } from "../reels/index.ts";
 
-export const LIKES = ["play", "clip", "comment", "photo"] as const;
+export const LIKES = ["play", "clip", "comment", "photo", "file"] as const;
 export type LikeKind = (typeof LIKES)[number];
 export type LikeState = { /** 我有沒有按讚。 */ on: boolean; n: number };
 
@@ -17,6 +18,7 @@ async function exists(c: Ctx, kind: LikeKind, id: string): Promise<boolean> {
   if (kind === "play") return (await c.catalog()).plays.has(id);
   if (kind === "clip") return (await clipsOf(c)).some((x) => x.id === id);
   if (kind === "photo") return shotExists(c, id);
+  if (kind === "file") return !!(await fileSpot(c, id))?.open;
   return !!(await row(c.db, "SELECT 1 AS y FROM comments WHERE id = ? AND status = 'ok'", id));
 }
 /** { kind, id, on }＝按讚或收回。按了就生效。 */

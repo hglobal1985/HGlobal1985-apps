@@ -1,8 +1,8 @@
 /** 留言：課程頁、短影音、影片、雲端檔案…全站同一套（伺服器 domains/social，畫面 features/social）。 */
 import type { Badge } from "../member.ts";
 
-/** 留在哪裡：play 一筆教材（同一支影片同一段放在好幾門課是同一份）、clip 開場短影音、course 整門課。 */
-export type TalkKind = "play" | "clip" | "course";
+/** 留在哪裡：play 一筆教材（同一支影片同一段放在好幾門課是同一份）、clip 開場短影音、course 整門課、file 雲端檔案。 */
+export type TalkKind = "play" | "clip" | "course" | "file";
 export const COMMENT_MAX = 500;
 /** 訪客的稱呼最多幾個字。 */
 export const GUEST_NAME_MAX = 20;
