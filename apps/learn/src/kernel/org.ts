@@ -1,5 +1,6 @@
 /** 中心、總部、獎銜階梯：名冊給的，很少改。記憶體留一分鐘；名冊問不到就用 KV 裡最後一次成功的。 */
-import type { RankStep, Unit } from "../shared.ts";
+import type { RoleRow } from "../../../../packages/member-kit/src/types.ts";
+import type { RankStep, RoleCode, Unit } from "../shared.ts";
 import type { Base } from "./base.ts";
 import { busy, fail } from "./http.ts";
 
@@ -41,3 +42,11 @@ export async function mustUnit(b: Base, id: string): Promise<Unit> {
   const u = await unitById(b, id);
   return u?.active ? u : fail(400, "bad_unit", "找不到這個中心，請從清單裡選");
 }
+/** 誰是總部、會長、音控…。名冊問不到就用上一次的名單：發通知的對象不可以因此漏掉（權限判斷不要用這一份，用 viewer.roles）。 */
+export const rolesList = (b: Base): Promise<RoleRow[]> => kept(b, "roles", () => b.roster.roles());
+/** 有這些職務的會員；給 unit＝那個中心的。 */
+export async function holders(b: Base, roles: readonly RoleCode[], unit?: string): Promise<string[]> {
+  return [...new Set((await rolesList(b)).filter((r) => roles.includes(r.role) && (unit === undefined || r.unit === unit)).map((r) => r.member))];
+}
+/** 總部＝超級管理員＋總部秘書。 */
+export const hqMembers = (b: Base): Promise<string[]> => holders(b, ["super_admin", "secretary"]);
