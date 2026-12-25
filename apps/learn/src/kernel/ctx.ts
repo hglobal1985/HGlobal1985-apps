@@ -2,6 +2,7 @@
 import type { CourseGate } from "../domains/catalog/access.ts";
 import { type Reach, gateFor, reachOf } from "../domains/catalog/access.ts";
 import type { ExecutionContext, Viewer } from "../shared.ts";
+import type { App } from "./app.ts";
 import { Base, type Deps } from "./base.ts";
 import type { Env } from "./env.ts";
 import { fail } from "./http.ts";
@@ -9,6 +10,8 @@ import { fail } from "./http.ts";
 export type Platform = "web" | "ios" | "android";
 
 export class Ctx extends Base {
+  /** 整支伺服器：要問別區時用（App.inside、各區登記的東西）。 */
+  app!: App;
   readonly req: Request;
   url: URL;
   /** 網址裡的 :參數。 */
@@ -34,6 +37,10 @@ export class Ctx extends Base {
   /** 一定有登入時用；沒登入會自動擋下。 */
   get me(): Viewer {
     return this.viewer ?? fail(401, "login_required", "請先登入");
+  }
+  /** 只有本人才可以看的東西（聊天、通知、私人檔案）用這個，不要用 me：超級管理員用別人的身分看的時候也看不到。 */
+  get self(): Viewer {
+    return this.viewing ? fail(403, "private", "這是他的私人內容，用別人的身分看時看不到") : this.me;
   }
   /** 改資料的請求。 */
   get writes(): boolean {

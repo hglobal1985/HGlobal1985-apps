@@ -14,6 +14,7 @@ import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./job
 import { logError, saveError } from "./log.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
 import { loadSession } from "./session.ts";
+import { knowSources } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import { type Undos, runUndo } from "./undo.ts";
 
@@ -28,6 +29,8 @@ export type FetchOptions = { /** 自己的其他程式從內部連線叫的。 *
 export class App {
   readonly v3 = new Router();
   readonly v2 = new Router();
+  /** 不在 /api 底下的特別網址（domain.ts 的 site）。 */
+  readonly site = new Router();
   readonly domains: readonly Domain[];
   readonly jobs: Jobs = {};
   readonly crons: Crons = [];
@@ -49,6 +52,7 @@ export class App {
     for (const d of o.domains) {
       this.v3.add(d.routes ?? [], d.name);
       this.v2.add(d.compat ?? [], d.name);
+      this.site.add(d.site ?? [], d.name);
       once(this.jobs, d.jobs, "工作", d.name);
       once(this.undos, d.undos, "復原", d.name);
       once(this.tables, d.tables, "資料表", d.name);
@@ -58,6 +62,7 @@ export class App {
       }
     }
     knowLanes(this.jobs);
+    knowSources(o.domains);
   }
   /** 地基自己的幾支網址。 */
   private own(): Route[] {
@@ -75,6 +80,7 @@ export class App {
   async fetch(req: Request, env: Env, exec: ExecutionContext, o: FetchOptions = {}): Promise<Response> {
     const from = Date.now();
     const c = new Ctx(req, env, exec, this.o.deps(env));
+    c.app = this;
     const path = c.url.pathname;
     let res: Response;
     try {
@@ -114,14 +120,14 @@ export class App {
 
   /**
    * 前台打開 path 這一頁要的第一批資料：是誰、公開的設定、這一頁要打的幾支網址的內容。
-   * 某一支失敗就不給，前台會自己再問一次；不會因為一支壞掉整頁打不開。
+   * 某一支失敗就不給，前台會自己再問一次；不會因為一支壞掉整頁打不開。known＝已經問過的（畫頁面時先問了網址是什麼）。
    */
-  async boot(c: Ctx, path: string, search = ""): Promise<Boot> {
+  async boot(c: Ctx, path: string, search = "", known: Record<string, unknown> = {}): Promise<Boot> {
     const data: Record<string, unknown> = {};
     const take = (list: readonly string[]): Promise<unknown> =>
       Promise.all(
         list.filter((p) => !(p in data)).map(async (p) => {
-          const v = await this.inside(c, p).catch(() => undefined);
+          const v = known[p] ?? (await this.inside(c, p).catch(() => undefined));
           if (v === undefined) return;
           data[p] = v;
           // 短網址：知道是哪一門課、哪個中心以後，把那一頁的內容也一起拿。

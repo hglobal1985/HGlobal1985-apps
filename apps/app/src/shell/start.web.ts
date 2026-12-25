@@ -7,6 +7,7 @@ import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
 import type { Boot } from "@shared/boot.ts";
 import { firstData } from "@shared/first/index.ts";
+import { movedPath } from "@shared/routes.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
 
@@ -23,10 +24,10 @@ function readBoot(): Boot | null {
 export function start(): void {
   installCrashReport();
   installBack();
-  wirePages({ load: loadPage, first: firstData });
+  wirePages({ load: loadPage, first: firstData, moved: movedPath });
   const boot = readBoot();
   if (boot) window.__BOOT__ = boot;
   startSession(boot);
 }
-/** 第一個畫面畫好了：請伺服器先畫的那一層淡出收掉（apps/app/stage/run/frame.ts），中間不會閃白。 */
-export const firstPaint = (): void => window.__shellDone?.();
+/** 第一個畫面畫好了：把伺服器先畫的那一層拿掉（兩邊長一樣，換手時看不出來）。 */
+export const firstPaint = (): void => document.getElementById("hg-frame")?.remove();

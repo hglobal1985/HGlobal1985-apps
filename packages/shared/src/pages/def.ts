@@ -33,6 +33,6 @@ export type AdminPage = {
   hint?: string;
   /** 圖示名稱（packages/kit 的 Icon，例 "ph-tag"）；沒給就用那個房間的。 */
   icon?: string;
-  /** 舊網站對應的功能網址（上線前核對用）。 */
+  /** 舊網站的後台網址（例 "/admin/usage"，可以寫 "/admin/orders/:id"）：會自動轉到這一頁，上線前也用它核對有沒有漏掉。 */
   old?: readonly string[];
 };

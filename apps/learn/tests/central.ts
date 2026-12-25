@@ -35,8 +35,8 @@ export async function central() {
     return res;
   };
   /** 直接拿一個請求（測外殼會用到的函式）。 */
-  const ctx = (path: string, headers: Record<string, string> = {}) => new Ctx(new Request(new URL(path, LEARN), { headers: { "user-agent": IPHONE, ...headers } }), w.env, w.exec, deps());
-  return { w, id, off, ctx, web: () => new Web(send), newer: () => cache.cards.clear() };
+  const ctx = (path: string, headers: Record<string, string> = {}) => Object.assign(new Ctx(new Request(new URL(path, LEARN), { headers: { "user-agent": IPHONE, ...headers } }), w.env, w.exec, deps()), { app: w.app });
+  return { w, id, off, ctx, web: () => new Web(send), /** 過了一會兒：記憶體裡記著的名片、登入（最多 10 秒）都過期了。 */ newer: () => (cache.cards.clear(), w.env.MEMORY!.notes.clear()) };
 }
 
 type Cookie = { value: string; host: string; wide: boolean };
