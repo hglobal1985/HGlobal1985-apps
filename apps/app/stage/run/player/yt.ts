@@ -48,6 +48,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
   let lastSeek = 0;
   let cuts = 0;
   let hello = 0;
+  let last = -9;
 
   const send = (func: string, ...args: unknown[]) => f?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args, id: 1, channel: "widget" }), "*");
   const vid = () => (r?.source.type === "yt" ? r.source.id : "");
@@ -97,6 +98,9 @@ export function youtube(box: HTMLElement, out: Report): Player {
   };
 
   const state = (s: number) => {
+    const was = last;
+    last = s;
+    if (s === PLAYING && was !== PLAYING && want) out.icon(p);
     if (s === WAITING || s === PLAYING) out.wait(p, s === WAITING && want);
     if (s === PLAYING) {
       if (!want) {

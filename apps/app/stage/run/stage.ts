@@ -14,7 +14,7 @@ import { appLoader, type StageBoot } from "./boot.ts";
 import { buttons } from "./buttons.ts";
 import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
-import { $, cls, text } from "./dom.ts";
+import { $, cls, frame, text } from "./dom.ts";
 import { IOS, now, recall, remember, standalone, touching } from "./env.ts";
 import { feeds } from "./feeds.ts";
 import { gesture } from "./gesture.ts";
@@ -32,6 +32,11 @@ const SOUND_KEY = "hg_reels_sound"; // 自己按過靜音才記 0；沒記過＝
 const STALE_MS = 4 * 3600_000;
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
+/**
+ * YouTube 每次開始播，正中間會冒出它自己的暫停圖示（直徑 56），約 3.9 秒才淡掉（2026-12-25 手機、iPhone、電腦三種都量過）。
+ * 沒有參數可以關掉，所以用我們自己的圓鈕蓋住（杜杜龍 2026-12-22）；上面畫的就是「點下去會發生的事」。
+ */
+const ICON_MS = 3900;
 
 export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let host: { action(a: StageAction): void; events(e: StageEvent[]): void } | null = null;
@@ -50,6 +55,10 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let skips = 0;
   let dog: Dog = newDog(now());
   let began = false;
+  /** 正在抓整批新的；蓋住 YouTube 的圖示到什麼時候。 */
+  let fetching = false;
+  let coverTo = 0;
+  let holding = false;
 
   const nt = note(root);
   const paint = ambient(root);
@@ -68,6 +77,10 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     },
     fresh: (keep) => fresh(keep),
     note: (words) => nt.stay("feed", words),
+    busy(on) {
+      fetching = on;
+      center();
+    },
   });
   const reelAt = (i: number): Reel | null => {
     const e = fd.items[i];
@@ -76,8 +89,24 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   const dk = deck($(".dk", root)!, {
     html: (i) => (fd.items[i] ? pageHtml(fd.items[i]!, i) : null),
     rest: () => rested(),
-    renumber: () => pl.place(),
+    renumber: () => place(),
   });
+  const mid = $(".bg", root)!;
+  /** 播放器、中間的圓鈕：照現在的頁碼和影片比例重新擺好。 */
+  const place = () => {
+    pl.place();
+    const r = reelAt(dk.at());
+    frame(mid, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
+  };
+  /** 中間的圓鈕現在該是什麼。 */
+  const center = (slow = false) => {
+    const t = now();
+    if (!reelAt(dk.at()) && !fetching) return nt.middle("");
+    if (fetching) return nt.middle("bug");
+    if (asking || paused) return nt.middle("play");
+    if (slow && t - since > 700) return nt.middle("bug");
+    nt.middle(t < coverTo && !tk.on() ? (muted && wantSound ? "mute" : "pause") : "", true);
+  };
 
   const out: Report = {
     heard: (p) => p === pl.now() && (dog.heard = true),
@@ -92,7 +121,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       progress(dog, now());
       asking = false;
       nt.stay("ask", "");
-      nt.middle("");
+      center();
       cls(root, "thru", false);
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
       if (tr.started() && !began) {
@@ -105,6 +134,11 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       line.at(p.sec(), true);
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
       setTimeout(() => dk.at() === i && prepare(), 350);
+    },
+    icon(p) {
+      if (p !== pl.now()) return;
+      coverTo = now() + ICON_MS;
+      center();
     },
     ready: () => undefined,
     tick(p, sec) {
@@ -142,7 +176,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
         pg?.style.setProperty("--r", String(ratioOf(r)));
         cls(pg, "v", ratio < 1);
       }
-      pl.place();
+      place();
     },
   };
   const pl = pool($(".dk", root)!, dk.slot, out);
@@ -150,7 +184,11 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     pl.now()?.seek(sec);
     if (paused) resume();
   });
-  const tk = talk(root, () => dk.page(dk.at()), () => pl.now()?.box ?? null);
+  const tk = talk(root, () => dk.page(dk.at()), () => pl.now()?.box ?? null, () => {
+    bt.sound(muted);
+    bt.mini();
+    center();
+  });
 
   const left = (r: Reel, sec: number) => text($(".fu i", dk.page(dk.at()) ?? undefined), `${Math.max(0, Math.ceil(lengthOf(r) - sec))} 秒`);
   const showSound = () => {
@@ -179,11 +217,16 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     paused = asking = false;
     since = now();
     dog = newDog(since);
+    coverTo = 0;
     cls(root, "thru", false);
+    const e = fd.items[i];
+    cls(root, "in", !!e && !isReel(e)); // 穿插頁：沒有影片，字幕和聲音的按鈕收起來
+    cls(root, "lt", !!e && !isReel(e) && e.kind === "promo"); // 淺色的頁：上面的字換成深色
     nt.stay("ask", "");
-    nt.middle("");
     dk.settle(i, ms);
     const p = pl.show(r, i, shown, sec);
+    place();
+    center();
     p?.sound(!muted);
     tr.to(r);
     line.of(r ? lengthOf(r) : 0);
@@ -201,13 +244,16 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   function fresh(keep: boolean) {
     const page = keep ? dk.page(dk.at()) : null;
     dk.reset(0, page);
-    if (keep) return pl.place(), dk.fill(), void setTimeout(prepare, 300);
-    enter(0, 0);
+    if (!keep) return enter(0, 0);
+    // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
+    pl.show(reelAt(0), 0, shown && !paused);
+    place();
+    dk.fill();
+    setTimeout(prepare, 300);
   }
   function broken(r: Reel) {
     const i = dk.at();
     if (!navigator.onLine) return;
-    nt.middle("");
     if (skips >= 3 || !fd.items[i + 1]) return nt.stay("ask", "影片暫時無法試看，按「看完整版」看課程");
     skips++;
     nt.flash("這支暫時看不到，換下一支", 1600);
@@ -221,20 +267,17 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     p?.pause();
     tr.stop();
     line.at(p?.sec() ?? 0, false);
-    nt.middle("play");
+    center();
   };
-  /** 蓋住 YouTube 自己的圖示到什麼時候。 */
-  let coverTo = 0;
   function resume() {
     if (!reelAt(dk.at())) return;
-    const was = paused;
     paused = false;
     dog = newDog(now(), true);
     const p = pl.now();
+    // YouTube 要一下子才會回報，先蓋住，不讓它的圖示閃出來。
+    coverTo = p?.kind === "yt" ? now() + ICON_MS : 0;
     p?.play();
-    // YouTube 剛恢復時中間會閃出它自己的圖示，用我們的圓鈕蓋住，等它淡掉。
-    coverTo = was && p?.kind === "yt" ? now() + 1200 : 0;
-    nt.middle(coverTo ? "pause" : "");
+    center();
   }
   /** 使用者點一下：該開聲音的開聲音，該播的播，不然就是暫停／繼續。 */
   const tap = () => {
@@ -255,6 +298,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     if (!on) allowed = true;
     pl.now()?.sound(!on);
     showSound();
+    center();
   };
   /**
    * 碰到螢幕的這一刻，向瀏覽器要「可以出聲音」的許可（兩個播放器都要）。
@@ -271,7 +315,6 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   };
   for (const k of ["touchend", "click"]) root.addEventListener(k, unlock, { capture: true, passive: true });
 
-  let holding = false;
   const fingers = gesture(root, {
     down: () => undefined,
     start() {
@@ -337,7 +380,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
 
   // 每 0.3 秒看一次：畫面上這支沒有自己動起來就幫它。
   setInterval(() => {
-    if (!shown || paused || asking || holding || !reelAt(dk.at())) return;
+    if (!shown || paused || asking || holding || fetching || !reelAt(dk.at())) return;
     const p = pl.now();
     if (!p) return;
     const t = now();
@@ -350,10 +393,10 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     if (b.do === "ask") {
       asking = true;
       nt.stay("ask", "點一下播放", "play");
-      nt.middle("play");
       // 這時只有直接按到 YouTube 自己，它才肯播：讓這一下穿過去。
       cls(root, "thru", p.kind === "yt");
-    } else nt.middle(b.slow && t - since > 700 ? "bug" : t < coverTo ? "pause" : "");
+    }
+    center(b.slow);
   }, 300);
 
   const online = () => nt.stay("net", navigator.onLine ? "" : OFFLINE_MSG);

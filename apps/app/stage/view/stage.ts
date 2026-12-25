@@ -23,5 +23,5 @@ export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?:
 export function stageHtml(v: StageView): string {
   const one = v.feed.items[0];
   const back = isReel(one) ? one.tiny ?? one.poster : null;
-  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}</div></div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="bg"></div><div class="br" role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
+  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div></div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
 }

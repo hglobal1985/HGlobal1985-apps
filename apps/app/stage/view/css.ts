@@ -116,9 +116,19 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .ms svg{width:19px;height:19px}
 .ms:empty{display:none}
 @keyframes up{from{opacity:0;transform:translateY(8px)}}
-.bg{position:absolute;z-index:6;width:78px;height:78px;left:calc((100% - var(--pw))/2);top:var(--by,36%);margin:-39px;border-radius:50%;background:#0009;padding:23px;opacity:0;transform:scale(1.35);transition:opacity .14s,transform .2s cubic-bezier(.3,1.5,.5,1);pointer-events:none}
+.bg{position:absolute;z-index:6;width:78px;height:78px;left:calc(var(--aw)/2);top:calc(var(--i)*100*var(--ch) + var(--ft) + var(--fh)/2);margin:-39px;border-radius:50%;background:#20282499;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);padding:23px;opacity:0;transform:scale(1.35);transition:opacity .14s,transform .2s cubic-bezier(.3,1.5,.5,1);pointer-events:none}
 .bg.on{opacity:1;transform:none}
 .bg.wt{background:#ffffffe0;padding:13px}
+.bg.cv{width:64px;height:64px;margin:-32px;padding:19px;transform:none;transition:opacity .3s}
+.sg.tk .nv,.sg.tk .tp,.sg.tk .br,.sg.tk .ms,.sg.tk .sd,.sg.tk .tx,.sg.tk .cp,.sg.tk .vl{opacity:0;pointer-events:none}
+.sd,.tx,.cp,.vl,.nv,.tp{transition:opacity .15s}
+.mi{position:absolute;z-index:9;width:0;height:0}
+.mi button{position:absolute;text-shadow:0 1px 3px #000}
+.mi .vo{right:8px;bottom:8px;width:36px;height:36px;padding:9px;border-radius:50%;background:#000a}
+.mi .vo:after{content:"";position:absolute;inset:-6px}
+.mi [data-a=like]{left:7px;bottom:2px;width:46px;text-align:center;font-size:12px;font-weight:700}
+.mi i{display:block;width:44px;height:40px;padding:8px;margin:0 auto}
+.mi .on i{color:#F5C842}
 .ht{position:absolute;z-index:8;width:92px;height:92px;margin:-46px;color:#F5C842;pointer-events:none;filter:drop-shadow(0 3px 10px #0009)}
 .lf{position:absolute;z-index:8;width:13px;height:8px;margin:-4px;border-radius:0 100%;pointer-events:none}
 .em{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:0 36px 40px;text-align:center}
@@ -143,6 +153,5 @@ export const WIDE_CSS = `
 .w .cp{left:0;right:var(--pw);top:auto;bottom:34px;padding:0 24px;text-align:center}
 .w .tp{right:var(--pw)}
 .w .tr{right:calc(6px - var(--pw))}
-.w .bg{top:calc((100% - var(--nav))/2)}
-@media(max-height:480px){.w .nv{--navh:52px}.w .tx{gap:7px;bottom:78px;top:44px}.w .ti{-webkit-line-clamp:3}.w .sd{bottom:4px}.w .sd i{height:38px}.w .ow .sb{height:28px}}
+@media(max-height:480px){.w .tx{gap:7px;bottom:78px;top:44px}.w .ti{-webkit-line-clamp:3}.w .sd{bottom:4px}.w .sd i{height:38px}.w .ow .sb{height:28px}}
 `;

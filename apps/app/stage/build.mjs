@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
 import { CSS } from "./view/all-css.ts";
+import { treeSvg } from "./view/tree.ts";
 
 const here = fileURLToPath(new URL("./", import.meta.url));
 const need = createRequire(import.meta.url);
@@ -32,12 +33,13 @@ async function pack(entry, define = {}, { minify = true, target = TARGET } = {})
 export async function buildStage({ out = join(here, "dist"), v = "dev", minify = true, app = { js: [], css: [] } } = {}) {
   rmSync(join(out, "_hg"), { recursive: true, force: true });
   mkdirSync(join(out, "_hg"), { recursive: true });
-  const css = (await transform(CSS, { loader: "css", minify: true, target: ["safari14", "chrome90"] })).code.trim();
-  const save = (name, code) => {
-    const file = `/_hg/${name}-${hash(code)}.js`;
+  const save = (name, code, ext = "js") => {
+    const file = `/_hg/${name}-${hash(code)}.${ext}`;
     writeFileSync(join(out, file), code);
     return file;
   };
+  const tree = save("tree", treeSvg(), "svg");
+  const css = (await transform(CSS.replace("__TREE__", tree), { loader: "css", minify: true, target: ["safari14", "chrome90"] })).code.trim();
   const [js, alone, head] = await Promise.all([pack("run/main.ts", { __STAGE_CSS__: '""' }, { minify }), pack("run/main.ts", { __STAGE_CSS__: JSON.stringify(css) }, { minify }), pack("run/head.ts")]);
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
   const shell = { v, css, js, frameCss: "", frameJs: "", head, guide: "", stage: save("stage", alone), hls, app };
