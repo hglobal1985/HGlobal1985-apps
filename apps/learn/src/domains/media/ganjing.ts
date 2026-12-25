@@ -4,7 +4,7 @@
  */
 import { isGanjingId, twDay } from "../../shared.ts";
 import type { CaptionCue } from "./cues.ts";
-import { net } from "./net.ts";
+import { net } from "../../kernel/net.ts";
 import type { Found } from "./videos.ts";
 
 const UA = { "user-agent": "Mozilla/5.0 (compatible; video-embed)" };

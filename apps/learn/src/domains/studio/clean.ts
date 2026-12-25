@@ -52,7 +52,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   starts: day, ends: day, location: (v) => line(v), noLocation: flag, online: flag, isPackage: flag, chapterCovers: flag, blockPhotos: flag, showDates: flag,
   sheetStrip: (v) => line(v, LIMITS.strip), tint: (v) => code(v, 20) || "sage",
   url: (v) => line(v, 60).toLowerCase(),
-  edm: image, cover: image, rect, coverBg: (v) => (typeof v === "string" && /^#?[\w-]{1,40}$/.test(v) ? v : image(v)), viewY: (v) => num(v, 0, 1, 4),
+  edm: image, cover: image, rect, coverBg: (v) => orNull(code(v, 40)), viewY: (v) => num(v, 0, 1, 4),
 };
 const BLOCK: { [K in Exclude<keyof BlockDoc, "id">]: (v: unknown) => BlockDoc[K] } = {
   // 區塊名稱可以換行（封面文字用），可以空白（＝不顯示標題）。
@@ -85,7 +85,7 @@ const LESSON: { [K in Exclude<keyof LessonDoc, "id" | "sys">]: (v: unknown) => L
 };
 const pickAll = <T extends object>(map: object, blank: T, v: unknown): T => {
   const src = obj(v);
-  const out: Record<string, unknown> = { ...blank };
+  const out = { ...blank } as Record<string, unknown>;
   for (const [k, clean] of Object.entries(map)) if (k in src) out[k] = (clean as (x: unknown) => unknown)(src[k]);
   return out as T;
 };

@@ -3,7 +3,7 @@
  * 讀到標題就停。要登入才看得到的頁面（標題只是「登入」）當成抓不到，名稱改用這一種連結的預設名稱。
  */
 import { httpsUrl } from "../../shared.ts";
-import { net } from "../media/net.ts";
+import { net } from "../../kernel/net.ts";
 
 export type PageInfo = { title: string | null; on: string | null };
 const MAX = 256 * 1024;

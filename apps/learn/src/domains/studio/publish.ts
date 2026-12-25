@@ -1,0 +1,152 @@
+/**
+ * 發布：按下去全站馬上看到，沒有草稿。
+ * 前台送「改了什麼」，這裡重新讀一次最新的樣子再合進去；別人同時改了別的地方就一起留著，改到同一項才回 409 請他選。
+ * 復原、恢復舊版本、從別張卡搬教材過來，走的都是同一條路。
+ */
+import { type Clash, type Edits, type StudioDoc, blankDoc, diff, merge, same, tidyMarks, tidyOrder } from "../../shared.ts";
+import { audit } from "../../kernel/audit.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
+import { fail, newId, notFound } from "../../kernel/http.ts";
+import { enqueue } from "../../kernel/jobs.ts";
+import { type UndoInfo, undoable } from "../../kernel/undo.ts";
+import { type VersionRow, bump, versionsStmt } from "../../kernel/versions.ts";
+import { dropFiles } from "../media/store.ts";
+import { derive } from "./derive.ts";
+import { type Loaded, loadCourse } from "./load.ts";
+import { mediaFor, proveFiles } from "./proof.ts";
+import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle } from "./rules.ts";
+import { type SaveOut, saveStmts } from "./save.ts";
+import { matchPeople, rememberTitles } from "./speakers.ts";
+import { tellLater } from "./tell.ts";
+import { planUrls } from "./urls.ts";
+
+export type Change = {
+  /** 空白＝新增一張卡。 */
+  id: string | null;
+  /** 從現在的樣子算出新的樣子；撞到別人改的回 clashes。 */
+  make: (cur: Loaded | null) => { doc: StudioDoc; clashes?: Omit<Clash, "by" | "at">[]; /** 這次剛勾的（主題、總結只能一個，留它）。 */ prefer?: (path: string) => boolean };
+  note?: string;
+  /**
+   * 伺服器自己組出來的（不是前台送的）：檔案本來就是這門課的，不用再確認是誰傳的。
+   * undo＝他剛剛自己做的倒回去，原本就准他做，不再檢查權限。
+   */
+  as?: "undo" | "server";
+  /** 不通知訂閱的人。 */
+  quiet?: boolean;
+};
+export type Done = { id: string; ver: number; changed: boolean };
+type Ready = { cur: Loaded | null; id: string; out: SaveOut; added: number; change: Change };
+
+const clashError = async (c: Ctx, cur: Loaded, clashes: Omit<Clash, "by" | "at">[]): Promise<never> => {
+  // 是誰改的：從最近的發布紀錄往回找第一個動到同一項的。
+  const list = await rows<{ by_id: string; at: string; edits_json: string }>(c.db, "SELECT by_id, at, edits_json FROM course_edits WHERE course_id = ? ORDER BY ver DESC LIMIT 20", cur.id);
+  const log = list.map((r) => ({ ...r, edits: parse<Edits>(r.edits_json, {}) }));
+  const who = (path: string) => log.find((r) => path in r.edits || path.split(".")[0]! in r.edits) ?? { by_id: cur.editedBy, at: cur.editedAt ?? "" };
+  const cards = await c.roster.cards(clashes.map((x) => who(x.path).by_id)).catch(() => new Map());
+  return fail(409, "clash", "有人剛剛改了同一個地方", { clashes: clashes.map((x): Clash => ({ ...x, by: cards.get(who(x.path).by_id)?.name ?? "另一位編輯", at: who(x.path).at })) });
+};
+
+/** 一張卡：算好要寫什麼（還沒寫）。沒有改變回 null。 */
+async function prepare(c: Ctx, d: Desk, x: Change): Promise<Ready | null> {
+  const cur = x.id ? await loadCourse(c, x.id) : null;
+  if (x.id && (!cur || cur.trashed)) return notFound("這張卡");
+  const can = canOf(d, x.id);
+  if (!canOpen(can)) return fail(403, "forbidden", x.id ? "你沒有編輯這張卡的權限" : "你沒有新增課程的權限");
+  const id = cur?.id ?? newId("c");
+  const { doc, clashes, prefer } = x.make(cur);
+  if (clashes?.length && cur) return clashError(c, cur, clashes);
+  const base = cur?.doc ?? null;
+  let next: StudioDoc = { ...doc, order: tidyOrder(doc) };
+  // 順便整理的（主辦正式名稱、主題只留一個…）只在他本來就能改的範圍裡做，不然幫手存一筆教材會被說「不能改課程資料」。
+  if (can.course) next = settle(d, base, next);
+  if (can.materials) next = tidyMarks(next, prefer);
+  if (x.as !== "undo") mayEdit(d, can, base, next, diff(base ?? blankDoc(), next));
+  const problems = newProblems(d, base, next);
+  if (problems.length) return fail(400, "check", problems[0]!.text, { problems });
+  if (!x.as) next = await proveFiles(c, d, base, next);
+  const media = await mediaFor(c, cur?.media ?? {}, next);
+  const people = await matchPeople(c, d.cat, base, next);
+  const got = derive(d.cat, base, people.doc, (m) => (m ? (media.get(m) ?? null) : null), c.now);
+  const url = planUrls(c, d.cat, id, { course: d.cat.courses.get(id) ?? null, urlName: cur?.urlName ?? null, matUrl: cur?.matUrl ?? null }, got.doc);
+  if (url.problem) return fail(400, "check", url.problem, { problems: [{ path: "c.url", text: url.problem }] });
+  const out = saveStmts(c, d.cat, { id, cur, got, url, shortMax: (await c.settings("shorts")).maxMinutes, by: c.me.id, note: x.note ?? "" }, [...people.stmts]);
+  if (cur && !Object.keys(out.edits).length) return null;
+  const titles = await rememberTitles(c, d.ranks, base, got.doc);
+  if (titles) out.list.push(titles);
+  // 有系列的卡換專區：整個系列一起換，不會同一個系列拆在兩區。
+  if (cur && got.doc.course.head !== cur.doc.course.head && got.doc.course.series && got.doc.course.series === cur.doc.course.series) out.list.push(st(c.db, "UPDATE courses SET head = ? WHERE series_id = ?", got.doc.course.head, got.doc.course.series));
+  return { cur, id, out, change: x, added: Object.keys(got.doc.lessons).filter((k) => !base?.lessons[k]).length };
+}
+
+const isTaken = (e: unknown): boolean => /UNIQUE constraint failed: (course_edits|course_slugs|courses\.no)/.test(e instanceof Error ? e.message : "");
+/**
+ * 存一張或好幾張卡（從一張搬到另一張時，兩張要一起成功）。有人剛好同時發布就重新讀、重新合，最多三次。
+ * label＝畫面下方「已發布　復原」那一句。
+ */
+export async function publish(c: Ctx, changes: Change[], label = "已發布", extra: Stmt[] = []): Promise<{ done: Done[]; undo: UndoInfo | null }> {
+  if (c.viewing) return fail(403, "view_only", "檢視別人的身分時不能修改");
+  for (let round = 0; ; round++) {
+    c.fresh = true;
+    c.tookVersions((await versionsStmt(c.db).all<VersionRow>()).results);
+    c.forget();
+    const d = await deskOf(c);
+    const ready: (Ready | null)[] = [];
+    for (const x of changes) ready.push(await prepare(c, d, x));
+    const todo = ready.filter((r): r is Ready => !!r);
+    const done = (r: Ready | null, i: number): Done => (r ? { id: r.id, ver: r.out.ver, changed: true } : { id: changes[i]!.id!, ver: 0, changed: false });
+    if (!todo.length) return { done: ready.map(done), undo: null };
+    const back = undoable(c, "studio.course", label, { list: todo.map((r) => ({ course: r.id, ver: r.out.ver })) });
+    let res;
+    try {
+      res = await c.db.batch<VersionRow>([...todo.flatMap((r) => r.out.list), ...extra, back.stmt, versionsStmt(c.db)]);
+    } catch (e) {
+      if (round >= 2 || !isTaken(e)) throw e;
+      continue;
+    }
+    c.tookVersions(res.at(-1)!.results);
+    c.forget();
+    for (const r of todo) {
+      if (r.out.gone.length) c.after(() => dropFiles(c, r.out.gone, "replaced", c.me.id), "收舊檔案");
+      // 剛改好的先抓幾張，其他的每 10 分鐘那一輪會補。
+      for (const id of r.out.takes.slice(0, 10)) c.after(() => enqueue(c, { kind: "media.still", key: `still:${id}`, payload: { id } }), "抓縮圖");
+      if (!r.change.quiet) c.after(() => tellLater(c, r.id, r.cur, r.added), "排通知");
+    }
+    return { done: ready.map(done), undo: back.undo };
+  }
+}
+
+/** 前台按「發布」：edits 已經整理過；keep＝撞到時選「用我的」的那幾項。 */
+export const fromEdits = (edits: Edits, keep: ReadonlySet<string>): Change["make"] => (cur) => ({ ...merge(cur?.doc ?? blankDoc(), edits, keep), prefer: (path) => !!edits[path]?.[1] });
+
+type Log = { ver: number; edits_json: string; at: string };
+/** 按「復原」：把那一次的修改倒過來合進現在的樣子；中間又有人改到同一項，就不能直接復原。 */
+export async function undoPublish(c: Ctx, data: { list: { course: string; ver: number }[] }): Promise<void> {
+  const made = data.list.filter((x) => x.ver === 1).map((x) => x.course);
+  const logs = await Promise.all(data.list.filter((x) => x.ver > 1).map(async (x) => ({ id: x.course, log: await row<Log>(c.db, "SELECT ver, edits_json, at FROM course_edits WHERE course_id = ? AND ver = ?", x.course, x.ver) })));
+  // 倒過來做時，先把教材放回原本的卡（同一筆教材不能同時在兩張卡）。
+  const back = logs.reverse().map(({ id, log }): Change => {
+    const edits = parse<Edits>(log?.edits_json, {});
+    const inverse = Object.fromEntries(Object.entries(edits).map(([k, [was, now]]) => [k, [now, was]])) as Edits;
+    return {
+      id, note: "復原", as: "undo", quiet: true,
+      make: (cur) => {
+        const { doc, clashes } = merge(cur!.doc, inverse);
+        return clashes.length ? fail(409, "changed", `這中間又有人改了「${clashes[0]!.name}」，不能直接復原，請到「舊版本」挑要恢復的那一版`) : { doc };
+      },
+    };
+  });
+  if (back.length) await publish(c, back, "已復原");
+  if (made.length) await trash(c, made, true);
+}
+/** 丟進回收桶、拿回來。丟掉的卡 30 天內都救得回來，網址和分享編號都留著。 */
+export async function trash(c: Ctx, ids: readonly string[], on: boolean): Promise<void> {
+  await c.db.batch([
+    st(c.db, `UPDATE courses SET trashed_at = ? WHERE id IN (SELECT value FROM json_each(?))`, on ? c.now : null, JSON.stringify(ids)),
+    ...ids.map((id) => audit(c, on ? "course.trash" : "course.untrash", "course", id)),
+    bump(c.db, "catalog"),
+  ]);
+  c.fresh = true;
+}
+/** 教材的樣子有沒有真的改（只有伺服器自己算的不同不算）。 */
+export const sameDoc = (a: StudioDoc, b: StudioDoc): boolean => same(Object.keys(diff(a, b)), []);

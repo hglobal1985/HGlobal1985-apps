@@ -6,7 +6,7 @@ import type { Env } from "../../kernel/env.ts";
 import { fail } from "../../kernel/http.ts";
 import { GJ_GONE, gjExpand, gjFind } from "./ganjing.ts";
 import { muxApi, muxReady } from "./mux.ts";
-import { net, netJson } from "./net.ts";
+import { net, netJson } from "../../kernel/net.ts";
 
 /** on＝發布或上傳日期；dead＝不能播的原因。 */
 export type Found = MediaInfo & { on: string | null };

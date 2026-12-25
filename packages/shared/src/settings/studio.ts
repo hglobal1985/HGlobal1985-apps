@@ -26,11 +26,16 @@ export type DownloadRules = {
 };
 const DOWNLOADS: DownloadRules = { ticketSec: 120, dailyCount: 30, dailyMb: 10240, importMb: 300 };
 
+/** 短片：沒有切開始結束的影片，多少分鐘以內自動算短片（人指定過的不動）。改了要重算全部教材，所以從編輯工作室的「短片規則」頁改。 */
+export type ShortRule = { maxMinutes: number };
+const SHORTS: ShortRule = { maxMinutes: 15 };
+
 /** 「studio」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const studioSettings = {
   thumbs: setting(THUMBS, (v) => {
     const t = thumbs(v);
     return ["webp", "jpeg", "avif"].includes(t.format) ? t : { ...t, format: THUMBS.format };
   }),
+  shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
   downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),
 };

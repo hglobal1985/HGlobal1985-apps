@@ -6,7 +6,7 @@ import { fakeImages } from "../../../packages/devkit/src/index.ts";
 import { audioUrl } from "../src/domains/media/audio.ts";
 import { encodePng, imageSize, realImage, shrinkPixels } from "../src/domains/media/image.ts";
 import { muxPlay, muxShotUrl } from "../src/domains/media/mux.ts";
-import { net } from "../src/domains/media/net.ts";
+import { net } from "../src/kernel/net.ts";
 import { readRange } from "../src/domains/media/range.ts";
 import { camera, sameStill, stillSec, stillSrc } from "../src/domains/media/stills.ts";
 import { ORIGIN, type World, world } from "./world.ts";

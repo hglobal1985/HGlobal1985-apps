@@ -103,6 +103,8 @@ export type StudioCourse = {
   media: Record<string, MediaInfo>;
   /** 連結區塊帶進來的教材（只能看，要改去原本那張卡）。 */
   linked: Record<string, { course: { id: string; title: string; path: string }; title: string; lessons: { id: string; title: string }[] }>;
+  /** 自己的區塊被哪幾張卡連過去用（刪區塊之前要讓編輯的人知道）。 */
+  usedBy: Record<string, { id: string; title: string; path: string }[]>;
   can: StudioCan;
   /** 被系列固定住的欄位 → 為什麼。 */
   locked: Record<string, string>;
@@ -111,8 +113,10 @@ export type StudioCourse = {
   made: { by: string; at: string } | null;
   edited: { by: string; at: string } | null;
 };
-/** all 總部；course 可以改課程資料；materials 只能動教材（幫手）；owner 只有杜杜龍能改的欄位。 */
-export type StudioCan = { all: boolean; owner: boolean; course: boolean; materials: boolean; remove: boolean; restore: boolean };
+/** all 總部；course 可以改課程資料；materials 可以動教材（幫手只有這個）；mine 自己上台分享的那幾筆；owner 只有杜杜龍能改的欄位。 */
+export type StudioCan = { all: boolean; owner: boolean; course: boolean; materials: boolean; remove: boolean; restore: boolean; mine: string[] };
+/** 上台的人自己可以改自己那一筆的這幾項。 */
+export const SPEAKER_FIELDS: ReadonlySet<string> = new Set(["title", "files", "cover", "thumbSec", "start", "end"]);
 
 // ───────────── 改了什麼 ─────────────
 /**
@@ -384,6 +388,7 @@ export function checkDoc(d: StudioDoc): Problem[] {
   no("c.url", c.url && (!URL_RE.test(c.url) || URL_KEPT.has(c.url)), "網址只能用小寫英文、數字和「-」，最多 60 個字");
   no("c.rect", c.rect && ![c.rect.x, c.rect.y, c.rect.w].every((n) => n >= 0 && n <= 1), "封面位置不正確，請重新調整");
   for (const b of Object.values(d.blocks)) no(`b:${b.id}.title`, b.title.length > LIMITS.title, `區塊名稱最多 ${LIMITS.title} 個字`);
+  for (const g of groupsOf(d.order)) no(`b:${g.block}.link`, d.blocks[g.block]?.link && g.lessons.length, "連到別張卡的區塊不能再放自己的教材，請先把教材移到別的區塊");
   for (const l of Object.values(d.lessons)) {
     const at = `l:${l.id}`;
     no(`${at}.title`, !l.title.trim() && !l.isSummary, "請輸入教材標題");
