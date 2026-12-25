@@ -25,6 +25,7 @@ const LINES = [
   { say: "返回鍵只能在 packages/kit/src/layers 處理，畫面用 useLayer、useUnsaved", only: FRONT, skip: /kit\/src\/layers\//, bad: /\bpopstate\b|\bBackHandler\b|\bonbeforeunload\b|["']beforeunload["']|history\.(push|replace)State|history\.(back|go)\(/ },
   { say: "不要跳瀏覽器的詢問視窗，用 undoBar、confirmAsk、confirmDanger", only: FRONT, bad: /(^|[^.\w])(alert|confirm|prompt)\(|window\.(alert|confirm|prompt)\(|\bAlert\.alert\(/ },
   { say: "不要自己寫 setInterval 問伺服器，用 useApi 的 poll 或 usePoll（至少 15 秒、沒在看就停）", only: FRONT, skip: /data\/(query|poll)\.ts$/, bad: /\bsetInterval\(/ },
+  { say: "useApi 的 poll、fresh 單位是「秒」不是毫秒（每分鐘＝60）；寫成 60_000 等於不會更新", only: FRONT, bad: /\b(poll|fresh): ?\d{2,3}_?\d{3}\b/ },
   { say: "一律說「報名」，不說「購買」", only: NEW, skip: /scripts\/rules-new|tools\/|domains\/.*import/, bad: /購買/, noTest: true },
   { say: "擁有者一律寫「杜杜龍」", only: NEW, skip: /scripts\/rules-new/, bad: /業主/, noTest: true, raw: true },
   { say: "只有網頁才有的東西要放在 *.web.ts(x)，旁邊給手機版同名的檔", only: FRONT, skip: /\.web\.tsx?$|theme\/kit\.css$/, bad: /(^|[^.\w"'`/-])(window|document|localStorage|sessionStorage|navigator|location|matchMedia|IntersectionObserver)\b\.?\w*\s*[.([]/ },

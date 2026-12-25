@@ -35,6 +35,11 @@ export function dateLine(ms: number = Date.now()): string {
   const d = new Date(ms + 8 * 3600_000);
   return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日・星期${"日一二三四五六"[d.getUTCDay()]}`;
 }
+/** 「12 月 25 日 03:12」（台灣時間）。 */
+export function whenText(at: string | number): string {
+  const t = twStamp(at);
+  return `${Number(t.slice(5, 7))} 月 ${Number(t.slice(8, 10))} 日 ${t.slice(11)}`;
+}
 /** 多久以前：剛剛、8 分鐘前、3 小時前、昨天、5 天前；超過 30 天寫日期。 */
 export function agoText(at: string | null | undefined, now: number = Date.now()): string {
   const t = Date.parse(at ?? "");
