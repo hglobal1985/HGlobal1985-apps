@@ -48,7 +48,7 @@ export type LockerTranscript = {
   updatedAt: string | null;
 };
 /** 上傳者今天的逐字稿分鐘數。limit＝0 表示不限量。 */
-export type TranscribeQuota = { limit: number; used: number; unlimited: boolean; /** 依獎銜、年資、特殊加碼各多少（畫面說明用）。 */ base: number; yearBonus: number; extra: number; level: number };
+export type TranscribeQuota = { limit: number; used: number; unlimited: boolean; /** 會員中心這次沒有回答：額度暫時查不到（不是沒有額度）。 */ unsure?: true; /** 依獎銜、年資、特殊加碼各多少（畫面說明用）。 */ base: number; yearBonus: number; extra: number; level: number };
 /** 後台：特殊會員加碼（extraMin＝0 表示不限量）。 */
 export type TranscribeOverride = { sub: string; name: string; extraMin: number; note: string; updatedAt: string };
 

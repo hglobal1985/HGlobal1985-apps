@@ -22,7 +22,7 @@ import { isFounder, lockerNewLevel } from "../core/founder.ts";
 import { unbindLines } from "../core/line-unbind.ts";
 import { ensureShareNos, heldMessageId, itemIdByShareKey, normalizeShareKey } from "../core/locker-share-no.ts";
 import { saveLockerScope, searchLockers } from "../core/locker-search.ts";
-import { clearQuotaMemo, quotaFor } from "../core/locker-quota.ts";
+import { clearQuotaMemo, quotaFor, quotasFor } from "../core/locker-quota.ts";
 import { trAudioStats } from "../core/tr-audio-stats.ts";
 import { DOC_TEXT_RE, docTextOf } from "../core/doc-text.ts";
 import { providersNow, editTranscriptPart, editTranscriptSummary, canFetchYoutubeAudio, fetchProgressOf, queueFetchProgress, runFetchJob, claimTranscript, isMediaItem, kickTranscriptJob, lockerCaptions, processTranscripts, setTranscript, testYoutubeAudio, transcribeQuota, transcriptOf, ytAudioCallsMonth, ytAudioUser, setYtAudioUser, ytAudioUsedToday } from "../core/locker-transcribe.ts";
@@ -1324,9 +1324,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       ]);
       const bound = new Set(binds.results.map((b) => b.s));
       const mem = new Map(members.results.map((m) => [m.o, m.n]));
-      const notes = new Map((await ctx.db.prepare("SELECT member_sub AS s, note FROM locker_quota_overrides").all<{ s: string; note: string }>().catch(() => ({ results: [] as { s: string; note: string }[] }))).results.map((x) => [x.s, x.note]));
-      const quotas = new Map(await Promise.all(lockers.results.map(async (l) => [l.owner_sub, await quotaFor(ctx.env, ctx.db, l.owner_sub).catch(() => null)] as const)));
+      const quotas = await quotasFor(ctx.env, ctx.db, lockers.results.map((l) => l.owner_sub)); // 整批問會員中心（每 100 位一次），不可以一位一位問
       const rows = lockers.results.map((l) => {
+        const q = quotas.get(l.owner_sub);
         const mineItems = items.results.filter((x) => x.o === l.owner_sub);
         const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, mineItems.find((x) => x.kind === k)?.n ?? 0])) as Record<LockerKind, number>;
         return {
@@ -1339,9 +1339,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           counts,
           members: mem.get(l.owner_sub) ?? 0,
           lineBound: bound.has(l.owner_sub),
-          quotaGb: quotas.get(l.owner_sub)?.gb,
-          quotaSource: quotas.get(l.owner_sub)?.source,
-          ...(notes.get(l.owner_sub) ? { quotaNote: notes.get(l.owner_sub) } : {}),
+          quotaGb: q?.gb,
+          quotaSource: q?.unsure ? ("unknown" as const) : q?.source,
+          ...(q?.note ? { quotaNote: q.note } : {}),
           lastAt: mineItems.reduce<string | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null),
         };
       });

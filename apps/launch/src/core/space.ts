@@ -13,7 +13,7 @@ import { FM_OWNER } from "../contract/files.ts";
 import { gjIdOf, gjThumbUrl } from "../contract/ganjing.ts";
 import { loadGj, type GjVideo } from "./ganjing.ts";
 import { cleanSpaceSettings, DEFAULT_SPACE_SETTINGS, lockerYoutubeId, youtubeThumbUrl, type SpaceCard, type SpaceFeed, type SpaceSettings } from "../contract.ts";
-import { lookupJoinDate } from "../central-lookups.ts";
+import { lookupRankJoin } from "../central-lookups.ts";
 import { fail, type Ctx } from "./base.ts";
 import type { D1Database } from "../d1.ts";
 import { accessMany, canSeeRow, isChatFolder, ITEM_COLS, reachableFolderIds, toItem, type Access, type FolderRow, type ItemRow, type LockerRow } from "./locker.ts";
@@ -256,11 +256,10 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
     subs.length ? ctx.db.prepare(`SELECT sub, name, avatar FROM member_profiles WHERE sub IN (${marks(subs.length)})`).bind(...subs).all<{ sub: string; name: string; avatar: string }>().then((r) => r.results) : [],
     pageIds.length ? ctx.db.prepare(`SELECT item_id, COUNT(*) AS n FROM locker_comments WHERE item_id IN (${marks(pageIds.length)}) GROUP BY item_id`).bind(...pageIds).all<{ item_id: string; n: number }>().then((r) => r.results).catch(() => [] as { item_id: string; n: number }[]) : [],
     // 年資等級泡泡（和檔案頁分享者名片同一份）：中央查加入日期，有 10 分鐘記憶；查不到就不顯示。
-    Promise.all(subs.map(async (x) => [x, await lookupJoinDate(ctx.env.CENTRAL_SERVICE_SECRET, x).catch(() => "")] as const)),
+    lookupRankJoin(ctx.env.CENTRAL_SERVICE_SECRET, subs), // 整批一次問完
   ]);
   const prof = new Map(profiles.map((p) => [p.sub, p]));
   const cmtN = new Map(cmts.map((x) => [x.item_id, x.n]));
-  const joinOf = new Map(joins);
   const gjs = await loadGj(ctx.db, pageRows.flatMap((r) => (r.kind === "link" ? gjIdOf(r.url) ?? [] : [])), Infinity).catch(() => new Map<string, GjVideo>());
   const items: SpaceCard[] = await Promise.all(
     pageRows.map(async (r) => {
@@ -279,7 +278,7 @@ export async function spaceFeed(ctx: Ctx, cursor: string): Promise<SpaceFeed> {
         ownerSub: r.owner_sub,
         ownerName: lockers.get(r.owner_sub)?.owner_name || p?.name || r.created_name || "會員",
         ownerAvatar: p?.avatar || null,
-        ownerJoin: joinOf.get(r.owner_sub) || null,
+        ownerJoin: joins.get(r.owner_sub)?.joinDate || null,
         views: r.views,
         likes: r.likes_n,
         liked: likedSet.has(r.id),

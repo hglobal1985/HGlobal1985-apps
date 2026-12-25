@@ -141,6 +141,8 @@ export type LockerInfo = {
   /** 已使用的空間（位元組）與上限（0＝不限）。 */
   bytes: number;
   quotaBytes: number;
+  /** 會員中心這次沒有回答：上限暫時查不到（不是「不限」，也不是「不能用」）。 */
+  quotaUnsure?: true;
   /** 容量明細（依獎銜時才有）：獎銜的基本容量＋年資等級獎勵（杜杜龍 2026-12-16）。baseGb＝0 表示不限。 */
   quotaParts?: { baseGb: number; level: number; bonusGb: number };
   /** 看的人看得到哪一順位以內（LOCKER_TIER；主人＝4）。 */
@@ -237,7 +239,7 @@ export type LockerMine = {
 };
 
 /** 後台：每位會員的空間統計。 */
-export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、none＝沒有對應一級（不開放）。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "none"; quotaNote?: string };
+export type LockerStatRow = { ownerSub: string; ownerName: string; centerLabel: string; visibility: LockerVisibility; bytes: number; saved: number; counts: Record<LockerKind, number>; members: number; lineBound: boolean; lastAt: string | null; /** 容量上限（GB；0＝不限）與來源：override＝特殊指定、tier＝依獎銜、none＝沒有對應一級（不開放）、unknown＝會員中心這次沒有回答。 */ quotaGb?: number; quotaSource?: "override" | "tier" | "none" | "unknown"; quotaNote?: string };
 export type LockerStats = { configured: boolean; rows: LockerStatRow[]; totalBytes: number; inbox: { pending: number; fail: number } };
 
 /** 檔名／類型 → 四種內容之一（不是照片也不是影片的全部算檔案）。 */

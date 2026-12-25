@@ -15,7 +15,7 @@ import { isFileManager } from "../core/files-access.ts";
 import type { Handler } from "../api-core.ts";
 import { fail, notifyMerged, readJson, requireMember, type Ctx } from "../core/base.ts";
 import type { D1Database } from "../d1.ts";
-import { lookupCenterLabels, lookupLegalNames, lookupSharerRank } from "../central.ts";
+import { lookupCenterLabels, lookupLegalNames, lookupRankJoin } from "../central.ts";
 import { knownMember } from "../core/sharers.ts";
 import { announceSubscribed } from "../core/sub-notice.ts";
 
@@ -50,11 +50,11 @@ export const channelRoutes: [string, RegExp, Handler][] = [
       const [legal, centers, ranks, mine] = await Promise.all([
         lookupLegalNames(secret, ids).catch(() => new Map<string, string>()),
         lookupCenterLabels(secret, ids).catch(() => new Map<string, string>()),
-        Promise.all(ids.map((id) => lookupSharerRank(secret, id).catch(() => null))),
+        lookupRankJoin(secret, ids), // 整批一次問完（不可以一位一位問）
         me && ids.length ? ctx.db.prepare(`SELECT owner_sub FROM channel_subs WHERE member_sub = ? AND owner_sub IN (${ids.map(() => "?").join(",")})`).bind(me, ...ids).all<{ owner_sub: string }>() : null,
       ]);
       const on = new Set((mine?.results ?? []).map((r) => r.owner_sub));
-      const list: ChannelSubscriber[] = rows.map((r, i) => ({ sub: r.sub, name: legal.get(r.sub) || r.name || "會員", avatar: r.avatar || null, rankLabel: ranks[i]?.rankLabel ?? null, center: centers.get(r.sub) ?? null, subscribed: on.has(r.sub), self: r.sub === me }));
+      const list: ChannelSubscriber[] = rows.map((r) => ({ sub: r.sub, name: legal.get(r.sub) || r.name || "會員", avatar: r.avatar || null, rankLabel: ranks.get(r.sub)?.rank?.rankLabel ?? null, center: centers.get(r.sub) ?? null, subscribed: on.has(r.sub), self: r.sub === me }));
       return { list };
     },
   ],

@@ -22,6 +22,7 @@ const minText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export function quotaText(q: TranscribeQuota | undefined): string {
   if (!q) return "";
   if (q.unlimited) return "你的逐字稿分鐘數：不限量";
+  if (q.unsure && q.used >= q.limit) return "會員中心暫時沒有回應，查不到你的逐字稿分鐘數，請稍後再打開這一頁";
   if (q.limit <= 0) return "你的獎銜目前還不能使用 AI 逐字稿（15% 以上才有）";
   return `今天可以轉 ${minText(q.limit)} 分鐘，已經用了 ${minText(q.used)} 分鐘（每天 0 點重新計算）`;
 }

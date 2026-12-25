@@ -17,6 +17,8 @@ export type StorageOverview = {
   used: number;
   /** 上限（位元組；0＝不限）。 */
   quota: number;
+  /** 會員中心這次沒有回答：上限暫時查不到。 */
+  quotaUnsure?: true;
   byKind: { kind: LockerKind; count: number; bytes: number }[];
   /** 自己櫃裡內容一模一樣的檔案（同一份內容傳了好幾次）。只算一份以外多出來的空間＝dupBytes。 */
   dups: StorageDupGroup[];

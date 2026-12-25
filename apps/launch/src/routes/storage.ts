@@ -54,6 +54,7 @@ export async function storageOverview(ctx: Ctx, owner: string): Promise<StorageO
     ownerSub: owner,
     used,
     quota: q.source === "none" ? used : Math.round(q.gb * 1024 * MB),
+    ...(q.unsure ? { quotaUnsure: true as const } : {}),
     byKind: LOCKER_KINDS.map((k) => {
       const r = kinds.results.find((x) => x.kind === k);
       return { kind: k, count: r?.n ?? 0, bytes: r?.b ?? 0 };

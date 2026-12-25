@@ -10,6 +10,13 @@ export const serviceToken = svc.token;
 export type { ContactPurpose };
 export const lookupContactEmails = svc.lookupContactEmails;
 
+type LookupRow = { member_id?: unknown; id?: unknown; avatar_url?: unknown; rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> };
+/** members/lookup 回答裡的會員清單。null＝內容讀到一半斷線（沒有 members）：這次沒有回答，不可以當成「沒有這些會員」，也不可以存進快取（2026-12-25）。 */
+async function membersOf(res: Response): Promise<LookupRow[] | null> {
+  const b = (await res.json().catch(() => null)) as { members?: LookupRow[] } | null;
+  return Array.isArray(b?.members) ? b.members : null;
+}
+
 /**
  * 報名名單的「上手白金、上手鑽石」（Amway 資料，杜杜龍 2026-11-20；串接指令 2026-11-20.2）：
  * 用服務 Token 呼叫 POST /v1/apps/learn/members/lookup（fields＝upline_platinum、upline_diamond，use＝display），一次最多 100 個會員。
@@ -75,7 +82,10 @@ export async function lookupUplines(secret: string | undefined, subs: string[]):
           break;
         }
         const b = (await res.json().catch(() => null)) as { members?: unknown[]; not_found?: unknown[] } | null;
-        if (!Array.isArray(b?.members)) lastUplineError = "中央回傳的格式不是預期的（沒有 members 清單）";
+        if (!Array.isArray(b?.members)) {
+          failed = true; // 內容讀到一半斷線＝沒有回答
+          lastUplineError = "中央回傳的格式不是預期的（沒有 members 清單）";
+        }
         const notFound = new Set((b?.not_found ?? []).filter((x): x is string => typeof x === "string"));
         for (const raw of b?.members ?? []) {
           const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; upline_platinum?: unknown; upline_diamond?: unknown };
@@ -127,8 +137,9 @@ export async function lookupLegalNames(secret: string | undefined, subs: string[
     if (res.status === 401) svc.forget();
     if (res.status === 401 || isUnknown(res.status)) onUnknown?.();
     if (!res.ok) return out;
-    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
-    for (const raw of b?.members ?? []) {
+    const members = await membersOf(res);
+    if (!members) return onUnknown?.(), out;
+    for (const raw of members) {
       const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; legal_name?: unknown };
       const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
       const v = m.fields?.legal_name ?? m.legal_name;
@@ -170,8 +181,9 @@ export async function lookupCenterLabels(secret: string | undefined, subs: strin
     if (res.status === 401) svc.forget();
     if (res.status === 401 || isUnknown(res.status)) onUnknown?.();
     if (!res.ok) return out;
-    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
-    for (const raw of b?.members ?? []) {
+    const members = await membersOf(res);
+    if (!members) return onUnknown?.(), out;
+    for (const raw of members) {
       const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> };
       const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
       const v = m.fields?.education_center;
@@ -207,9 +219,9 @@ export async function lookupHglobal(secret: string | undefined, subs: string[]):
         signal: AbortSignal.timeout(10000),
       });
       if (res.status === 401) svc.forget();
-      if (!res.ok) return i ? out : null;
-      const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
-      for (const raw of b?.members ?? []) {
+      const members = res.ok ? await membersOf(res) : null;
+      if (!members) return i ? out : null;
+      for (const raw of members) {
         const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> };
         const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
         if (!id) continue;
@@ -292,8 +304,9 @@ export async function lookupSharerRank(secret: string | undefined, sub: string, 
       lastSharerError = `中央回應 ${res.status}${typeof eb?.error?.code === "string" ? `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）` : ""}`;
       return null;
     }
-    const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; rank_label?: unknown; rank_badge?: unknown }[] } | null;
-    const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+    const members = await membersOf(res);
+    if (!members) onUnknown?.();
+    const m = members?.find((x) => x.member_id === sub || x.id === sub);
     if (!m) {
       lastSharerError = "中央沒有回傳這位會員（沒在這款 App 登入過，或格式不是預期的）";
       return null;
@@ -328,11 +341,11 @@ export async function lookupSharerTitle(secret: string | undefined, sub: string)
       body: JSON.stringify({ member_ids: [sub], fields: ["job_title"], use: "display" }),
       signal: AbortSignal.timeout(6000),
     });
+    const members = res.ok ? await membersOf(res) : null;
     if (res.status === 401) svc.forget();
-    else if (!isUnknown(res.status)) ttl = 120_000;
-    if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
-      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+    else if (!res.ok && !isUnknown(res.status)) ttl = 120_000;
+    if (members) {
+      const m = members.find((x) => x.member_id === sub || x.id === sub);
       out = parseJobTitle(m?.fields?.job_title);
       memo.set(`jtall:${sub}`, { value: parseJobTitles(m?.fields?.job_title), until: Date.now() + 600_000 });
       ttl = 600_000;
@@ -375,13 +388,13 @@ export async function resolvePublicCodeInfo(secret: string | undefined, code: st
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
-    if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { member_id?: unknown; member_ids?: unknown; moved?: unknown } | null;
-      moved = b?.moved === true;
-      out = (Array.isArray(b?.member_ids) ? b!.member_ids : typeof b?.member_id === "string" ? [b.member_id] : []).filter((x): x is string => typeof x === "string").slice(0, 4);
+    const b = res.ok ? ((await res.json().catch(() => null)) as { member_id?: unknown; member_ids?: unknown; moved?: unknown } | null) : null;
+    if (b) {
+      moved = b.moved === true;
+      out = (Array.isArray(b.member_ids) ? b.member_ids : typeof b.member_id === "string" ? [b.member_id] : []).filter((x): x is string => typeof x === "string").slice(0, 4);
     }
-    if (res.ok || res.status === 404) ttl = 600_000;
-    else if (res.status !== 401 && !isUnknown(res.status)) ttl = 60_000;
+    if (b || res.status === 404) ttl = 600_000;
+    else if (!res.ok && res.status !== 401 && !isUnknown(res.status)) ttl = 60_000;
   } catch {
     /* 查不到 */
   }
@@ -424,8 +437,7 @@ export async function lookupPublicCodes(secret: string | undefined, subs: string
     });
     if (res.status === 401) svc.forget();
     if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
-      for (const m of b?.members ?? []) {
+      for (const m of (await membersOf(res)) ?? []) {
         const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
         const v = m.fields?.public_code;
         const code = typeof v === "string" && /^[A-Za-z]{2}\d+$/.test(v) ? v.toUpperCase() : "";
@@ -463,15 +475,15 @@ export async function lookupAvatar(secret: string | undefined, sub: string): Pro
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
-    else if (!isUnknown(res.status)) ttl = 120_000;
+    else if (!res.ok && !isUnknown(res.status)) ttl = 120_000;
     lastAvatarNote = `中央回應 ${res.status}`;
     if (!res.ok) {
       const eb = (await res.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
       if (typeof eb?.error?.code === "string") lastAvatarNote += `（${eb.error.code.slice(0, 40).replace(/[^\w.-]/g, "")}）`;
     }
-    if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; avatar_url?: unknown; fields?: Record<string, unknown> }[] } | null;
-      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub);
+    const members = res.ok ? await membersOf(res) : null;
+    if (members) {
+      const m = members.find((x) => x.member_id === sub || x.id === sub);
       const v = m?.fields?.avatar ?? m?.fields?.avatar_url ?? m?.avatar_url;
       out = parseAvatar(m);
       lastAvatarNote += m ? `；欄位 ${Object.keys(m.fields ?? {}).join(",") || "（空）"}；avatar 值類型 ${typeof v}${typeof v === "string" ? `、${v.startsWith("https://") ? "https 網址" : "非 https（" + v.slice(0, 12) + "…）"}` : ""}` : "；沒有回傳這位會員";
@@ -527,9 +539,9 @@ export async function lookupDisplayName(secret: string | undefined, sub: string)
       signal: AbortSignal.timeout(6000),
     });
     if (res.status === 401) svc.forget();
-    if (!res.ok) return "";
-    const b = (await res.json().catch(() => null)) as { members?: { fields?: Record<string, unknown> }[] } | null;
-    const v = b?.members?.[0]?.fields?.display_name;
+    const members = res.ok ? await membersOf(res) : null;
+    if (!members) return "";
+    const v = members[0]?.fields?.display_name;
     const t = (typeof v === "string" ? v : "").trim().slice(0, 60);
     memo.set(`dn:${sub}`, { value: t, until: Date.now() + (t ? 600_000 : 120_000) });
     return t;
@@ -560,11 +572,10 @@ export async function lookupJoinDate(secret: string | undefined, sub: string): P
     });
     if (res.status === 401) svc.forget();
     if (res.ok) {
-      const b = (await res.json().catch(() => null)) as { members?: { member_id?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } | null;
-      const m = (b?.members ?? []).find((x) => x.member_id === sub || x.id === sub) ?? b?.members?.[0];
-      const v = m?.fields?.join_date;
+      const members = await membersOf(res);
+      const v = (members?.find((x) => x.member_id === sub || x.id === sub) ?? members?.[0])?.fields?.join_date;
       out = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "";
-      ttl = 600_000;
+      if (members) ttl = 600_000;
     } else if (res.status === 403) ttl = 600_000; // 還沒勾 join_date：10 分鐘內不再問
     else if (res.status !== 401 && !isUnknown(res.status)) ttl = 120_000;
   } catch {
@@ -604,7 +615,6 @@ function parseAvatar(m: { avatar_url?: unknown; fields?: Record<string, unknown>
   return typeof v === "string" && /^https:\/\//.test(v) ? v.slice(0, 500) : "";
 }
 
-type LookupRow = { member_id?: unknown; id?: unknown; avatar_url?: unknown; rank_label?: unknown; rank_badge?: unknown; fields?: Record<string, unknown> };
 /**
  * 一次查多位會員的多個欄位（串接指令 2026-12-09.9，檢查清單 61：同一批會員要用的欄位合成一次 members/lookup，中央查詢次數固定、不因欄位多而變慢；上限 100 位）。
  * 回傳 null＝這次中央沒有正常回應（呼叫端不快取）；"forbidden"＝有欄位沒授權（中央整批回 403 field_not_allowed）；否則是 會員 → 中央回的那一列。
@@ -626,10 +636,11 @@ async function lookupFieldsBatch(secret: string, fields: string[], subs: string[
       logCall(token, "/v1/apps/learn/members/lookup", ms);
       logCentralTiming("members/lookup", ms, res.headers.get("server-timing"));
       if (res.status === 401) svc.forget();
-      if (res.status === 403 && fields.length > 1) return "forbidden";
+      if (res.status === 403) return "forbidden";
       if (!res.ok) return null;
-      const b = (await res.json().catch(() => null)) as { members?: LookupRow[] } | null;
-      for (const m of b?.members ?? []) {
+      const members = await membersOf(res);
+      if (!members) return null;
+      for (const m of members) {
         const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
         if (id) out.set(id, m);
       }
@@ -667,7 +678,8 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
     for (const id of need) {
       const m = got.get(id);
       if (f === "rank") {
-        if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
+        // 會員中心有回答、但沒有這位會員：也短暫記住（1 分鐘），不然每次打開清單都會再一位一位去問。
+        memo.set(`shr:${id}`, m ? { value: parseSharerRank(m), until } : { value: null, until: Date.now() + 60_000 });
       } else if (f === "job_title") {
         memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
         memo.set(`jtall:${id}`, { value: parseJobTitles(m?.fields?.job_title), until });
@@ -694,12 +706,36 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
   // 有欄位沒授權時中央整批回 403：退回每個欄位各查一次，有授權的照常顯示。
   await Promise.all(
     want.map(async (f) => {
-      const one = await lookupFieldsBatch(secret, [f], needOf.get(f)!);
-      if (one && one !== "forbidden") store(f, needOf.get(f)!, one);
+      const one = want.length > 1 ? await lookupFieldsBatch(secret, [f], needOf.get(f)!) : got;
+      if (one === "forbidden") {
+        // 會員中心沒有開放加入日期給這款 App：和 lookupJoinDate 一樣記成「沒有」10 分鐘；這是明確的回答，不是「這次沒有回答」。
+        if (f === "join_date") for (const id of needOf.get(f)!) memo.set(`jd:${id}`, { value: "", until: Date.now() + 600_000 });
+      } else if (one) store(f, needOf.get(f)!, one);
     }),
   );
 }
 
+/** rank：null＝沒有獎銜；joinDate：""＝沒填。**沒有那一項＝會員中心這次沒有回答**，不可以當成沒有獎銜、年資 0（杜杜龍 2026-12-25）。 */
+export type RankJoin = { rank?: SharerRank | null; joinDate?: string };
+/**
+ * 一批會員的獎銜與加入日期（儲存櫃容量、訂閱者名單、動態牆；杜杜龍 2026-12-25）：每 100 位只問會員中心一次，10 分鐘內不重問。
+ * 這裡絕不會改成一位一位去問。
+ */
+export async function lookupRankJoin(secret: string | undefined, subs: string[]): Promise<Map<string, RankJoin>> {
+  await prefetchMemberFields(secret, subs, ["rank", "join_date"]).catch(() => undefined);
+  const out = new Map<string, RankJoin>();
+  const now = Date.now();
+  for (const id of new Set(subs)) {
+    const rank = memo.get(`shr:${id}`);
+    const join = memo.get(`jd:${id}`);
+    const r: RankJoin = {
+      ...(rank && rank.until > now ? { rank: rank.value as SharerRank | null } : {}),
+      ...(join && join.until > now ? { joinDate: join.value as string } : {}),
+    };
+    if ("rank" in r || "joinDate" in r) out.set(id, r);
+  }
+  return out;
+}
 
 /**
  * 夫妻 display（串接指令 2026-12-11.2，三、21）：用服務 Token 呼叫 GET /v1/couples/resolve?name=，回 {display}；不在任何一對夫妻裡（404）或讀不到回 null。
@@ -727,7 +763,8 @@ export async function resolveCoupleKnown(secret: string | undefined, name: strin
     }
     if (!res.ok) return undefined;
     const b = (await res.json().catch(() => null)) as { display?: unknown } | null;
-    const d = typeof b?.display === "string" && b.display.trim() ? b.display.trim() : null;
+    if (!b) return undefined; // 內容讀到一半斷線
+    const d = typeof b.display === "string" && b.display.trim() ? b.display.trim() : null;
     memo.set(key, { value: d, until: Date.now() + 600_000 });
     return d;
   } catch {
@@ -827,10 +864,10 @@ export async function lookupRankCenter(secret: string | undefined, subs: string[
     });
     logCall(token, "/v1/apps/learn/members/lookup", Date.now() - t0);
     if (res.status === 401) svc.forget();
-    if (!res.ok) return undefined;
-    const b = (await res.json().catch(() => null)) as { members?: unknown[] } | null;
+    const members = res.ok ? await membersOf(res) : null;
+    if (!members) return undefined;
     const str = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" ? (([(v as Record<string, unknown>).label, (v as Record<string, unknown>).name, (v as Record<string, unknown>).option, (v as Record<string, unknown>).value].find((x) => typeof x === "string" && x) as string | undefined) ?? "") : "").trim().slice(0, 60);
-    for (const raw of b?.members ?? []) {
+    for (const raw of members) {
       const m = raw as { member_id?: unknown; id?: unknown; fields?: Record<string, unknown>; rank_label?: unknown };
       const id = typeof m.member_id === "string" ? m.member_id : typeof m.id === "string" ? m.id : "";
       if (!id) continue;

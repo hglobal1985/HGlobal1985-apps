@@ -45,6 +45,8 @@ export async function quotaStatsText(env: Env, db: D1Database, sub: string, hell
     loadConfig(db).then((c) => c.app),
   ]);
   const used = rows.reduce((n, r) => n + r.b, 0);
+  // 會員中心這次沒有回答：不知道容量多少，不可以寫成「不限」或「獎銜不能用」（杜杜龍 2026-12-25）。
+  if (q.unsure) return [`📊 ${hello ? `${hello}的` : ""}雲端`, "", `📦 已使用${sizeText(used)}`, "⏳ 總容量暫時查不到", "檔案都在，請過 3 分鐘再按一次「容量統計」"].join("\n");
   const unlimited = q.source !== "none" && q.gb === 0;
   const total = q.gb * GB;
   const base = unlimited || q.source === "none" ? used : total;
@@ -64,8 +66,8 @@ export async function quotaStatsText(env: Env, db: D1Database, sub: string, hell
   else lines.push(`💾 總容量${gbText(q.gb)}`, `📦 已使用${sizeText(used)}（${pct(used, total) || "0%"}）`, `✨ 剩餘${sizeText(Math.max(0, total - used))}`);
   // 容量來源：最高獎銜的應得容量（不逐階列）、年資幾年加多少；特別指定或創辦人多給的放「加碼容量」。
   const rankName = (code?: string) => (code ? (rankMap.get(code)?.name ?? code) : "");
-  const tierGb = t.source === "tier" ? t.gb : 0;
-  lines.push("", "====容量來源====", "🏅 獎銜", t.source === "tier" ? `${rankName(t.myRank) || rankName(t.rank)}｜${t.baseGb ? gbText(t.baseGb) : "不限"}` : `${rankName(t.myRank) || "未取得"}｜0GB`, "⭐ 年資", `${t.level ?? 0}年｜${gbText(t.source === "tier" ? (t.bonusGb ?? 0) : 0)}`);
+  const tierGb = t.source === "tier" && !t.unsure ? t.gb : 0; // 年資獎勵還不知道就不要相減
+  lines.push("", "====容量來源====", "🏅 獎銜", t.source === "unknown" ? "暫時查不到" : t.source === "tier" ? `${rankName(t.myRank) || rankName(t.rank)}｜${t.baseGb ? gbText(t.baseGb) : "不限"}` : `${rankName(t.myRank) || "未取得"}｜0GB`, "⭐ 年資", t.source === "unknown" || t.levelUnsure ? "暫時查不到" : `${t.level ?? 0}年｜${gbText(t.source === "tier" ? (t.bonusGb ?? 0) : 0)}`);
   const extra = founder ? "不限（寰宇創辦人）" : q.source === "override" ? (q.gb === 0 ? "不限（特別指定）" : q.gb > tierGb && tierGb > 0 ? `+${gbText(q.gb - tierGb)}（特別指定）` : `特別指定 ${gbText(q.gb)}`) : "無";
   lines.push("🎁 加碼容量", extra);
   // 下個獎銜：完成下一個獎銜可以多拿多少（依獎銜分級的下一級）；鼓勵的話每次隨機組合（杜杜龍 2026-12-16）。
