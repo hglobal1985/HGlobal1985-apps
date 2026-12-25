@@ -9,7 +9,7 @@ const AMG = /台中|臺中|高雄|民權/;
 
 export default {
   name: "chat",
-  after: ["people", "settings"],
+  after: ["id", "people", "settings"],
   takes: ["chat.chat_people", "chat.chat_friends", "chat.chat_tags", "chat.chat_convs", "chat.chat_members", "chat.chat_broadcasts", "chat.chat_bc_to", "chat.chat_line_log", "chat.chat_line_read", "chat.chat_settings"],
   skips: {
     "chat.chat_links": "上線、下線、會後會的抄本：新網站直接問會員中心，不再另存一份",
