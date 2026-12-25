@@ -20,7 +20,7 @@ export const media: Domain = {
   crons: [
     { name: "media.stills", label: "補抓影片的封面畫面", every: "10m", lane: "heavy", guard: true, minutes: 7, run: dueStills },
     { name: "media.sweep", label: "收走沒用到的圖", every: "daily@03:20", run: sweepNew },
-    { name: "media.trash", label: "清圖片回收桶", every: "daily@03:40", run: purgeTrash },
+    { name: "media.trash", label: "清圖片和檔案的回收桶", every: "daily@03:40", run: purgeTrash },
     { name: "media.tickets", label: "清過期的下載連結", every: "daily@03:50", run: async (j: Job) => ({ note: `清掉 ${await run(j.db, "DELETE FROM download_tickets WHERE until < ?", iso(j.ms - 86_400_000))} 筆` }) },
   ],
 };

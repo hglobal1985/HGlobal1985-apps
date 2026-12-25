@@ -6,8 +6,8 @@ export const FOLDERS = ["edm", "cover", "series", "center", "lesson", "brand", "
 export type Folder = (typeof FOLDERS)[number];
 const PUBLIC = new RegExp(`^(${FOLDERS.join("|")})\\/[\\w-]+\\/[\\w.-]+$`);
 export const isPublic = (key: string): boolean => PUBLIC.test(key);
-/** 沒人用的時候可以進回收桶的圖（AI 挑封面的候選格有自己的清法）。 */
-export const isPicture = (key: string): boolean => isPublic(key) && !key.startsWith("aipick/");
+/** 沒人用的時候可以進回收桶的（AI 挑封面的候選格有自己的清法；YouTube 聲音檔 yt-audio/ 永遠不刪，所以不在裡面）。 */
+export const canDrop = (key: string): boolean => (isPublic(key) ? !key.startsWith("aipick/") : /^(file|audio|blob|locker)\/[^\s]+$/.test(key));
 
 /** 新圖片放哪裡：cover/<課程>/<時間＋亂數>.jpg。 */
 export const newKey = (folder: Folder, id: string, ext: string): string => `${folder}/${id.replace(/[^\w-]/g, "").slice(0, 60) || "x"}/${Date.now().toString(36)}${randomText(8)}.${ext}`;

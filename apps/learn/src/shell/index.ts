@@ -11,6 +11,7 @@ import { logError } from "../kernel/log.ts";
 import { loadSession } from "../kernel/session.ts";
 import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, movedPath, tabOf } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
+import { tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
@@ -70,12 +71,15 @@ const NONE: At = { kind: "none", id: "", to: null, first: [] };
 
 async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
   const ua = c.req.headers.get("user-agent") ?? "";
-  const [assets, meta] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
+  const [assets, card] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
+  const reels = path === "/" || path.startsWith("/reel/");
+  const title = titleOf(path) ?? at?.title ?? (at?.kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined);
+  // 還不知道叫什麼的先用預覽卡的名字，App 接手後會自己改；短影音只寫站名。
+  const meta = { ...card, ...(reels || title ? { tab: tabTitle(reels ? "" : title) } : {}) };
   const send = (html: string, kind: "page" | "guide" = "page", status = 200): Response => new Response(html, { status, headers: pageHeaders(assets, kind) });
   // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
   if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return send(guidePage({ meta, assets }), "guide");
 
-  const reels = path === "/" || path.startsWith("/reel/");
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
   const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
   const [boot, feed, pulse] = await Promise.all([
@@ -91,7 +95,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
     framePage({
       ...both,
       tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null),
-      title: titleOf(path) ?? at?.title ?? (kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined),
+      title,
       ...(kind ? { skeleton: SKELETON[kind] } : {}),
     }),
     "page",

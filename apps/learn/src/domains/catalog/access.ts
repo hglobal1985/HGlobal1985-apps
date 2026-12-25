@@ -52,7 +52,7 @@ export class Reach {
   }
 }
 /** 有結束日的課過了最後一天，幫手自動收回；沒有日期的清單由給的人自己收回。 */
-const isOver = (c: Course | undefined, today: string): boolean => !c || (!!(c.ends ?? c.starts) && (c.ends ?? c.starts)! < today);
+export const isOver = (c: Course | undefined, today: string): boolean => !c || (!!(c.ends ?? c.starts) && (c.ends ?? c.starts)! < today);
 export const reachOf = (cat: Catalog, v: Viewer | null, now: string): Reach => new Reach(v, cat, twDay(Date.parse(now)));
 
 // ───────────── 看不看得到 ─────────────

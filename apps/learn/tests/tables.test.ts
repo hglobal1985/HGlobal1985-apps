@@ -27,12 +27,17 @@ test("登記的欄位真的存在", () => {
 });
 /** 看起來是會員編號的欄位名稱；看起來像、其實不是的寫在 NOT_PEOPLE。 */
 const PERSON = /(^|_)(member_id|by_id|by|sub|owner_id|user_id|sender_id|asker_id|creator_id|author_id|uploader_id|reviewer_id|reviewed_by|hidden_by|pinned_by|edited_by|created_by|updated_by|assigned_by|removed_by|deleted_by|from_id|to_id|peer_id|friend_id|upline_id|spouse_id|who)$/;
-const NOT_PEOPLE: Record<string, string> = { "chat_line_log.line_user_id": "LINE 給的編號，不是會員編號", "reel_days.who": "哪一種身分的加總，不是某一個人", "reel_hours.who": "哪一種身分的加總，不是某一個人" };
+const NOT_PEOPLE: Record<string, string> = {
+  "chat_line_log.line_user_id": "LINE 給的編號，不是會員編號",
+  "line_binds.line_user_id": "LINE 給的編號，不是會員編號",
+  "reel_days.who": "哪一種身分的加總，不是某一個人",
+  "reel_hours.who": "哪一種身分的加總，不是某一個人",
+};
 test("像會員編號的欄位都有登記", () => {
   const miss = Object.entries(columns).flatMap(([, tables]) => [...tables].filter(([t]) => !SHARED.includes(t)).flatMap(([t, cols]) => cols.filter((c) => PERSON.test(c) && !app.tables[t]?.members?.[c] && !NOT_PEOPLE[`${t}.${c}`]).map((c) => `${t}.${c}`)));
   assert.deepEqual(miss, [], "這些欄位像是會員編號，請在 members 登記；真的不是，就寫進這支測試的 NOT_PEOPLE 並說明原因");
 });
-const NOT_FILES: Record<string, string> = { "notices.group_key": "同一件事的代號", "merge_rows.merge_key": "合併的編號", "chat_people.center_key": "中心" };
+const NOT_FILES: Record<string, string> = { "notices.group_key": "同一件事的代號", "merge_rows.merge_key": "合併的編號" };
 test("檔案鑰匙的欄位（_key 結尾）都有登記", () => {
   const miss = Object.entries(columns).flatMap(([, tables]) => [...tables].flatMap(([t, cols]) => cols.filter((c) => /_key$/.test(c) && !app.tables[t]?.files?.includes(c) && !NOT_FILES[`${t}.${c}`]).map((c) => `${t}.${c}`)));
   assert.deepEqual(miss, [], "這些欄位像是 R2 檔案鑰匙，請在 files 登記；真的不是，就寫進這支測試的 NOT_FILES");

@@ -1,0 +1,40 @@
+/** 主動提醒：網站有狀況就通知超級管理員一次（規則在 domains/notices/owner.ts）。 */
+import type { Base } from "../../kernel/base.ts";
+import type { Watch } from "../../kernel/sources.ts";
+import { SPEED_KINDS, speedAt, speedState, twDay, daysAgo } from "../../shared.ts";
+import { appsDown } from "./apps.ts";
+import { errorSpike } from "./errors.ts";
+import { speedBoxes } from "./state.ts";
+import { cronStates, jobStates } from "./work.ts";
+
+const LINK = "/admin/health";
+/** 昨天全天的速度：至少 50 次才算數，避免三更半夜一兩個人很慢就通知。 */
+async function slowDays(b: Base): Promise<{ k: string; label: string }[]> {
+  const day = daysAgo(1);
+  const out: { k: string; label: string }[] = [];
+  for (const kind of ["open", "play"] as const) {
+    const mine = (await speedBoxes(b, kind, day)).filter((x) => x.day === day);
+    const half = speedAt(mine, 0.5);
+    if (mine.reduce((a, x) => a + x.n, 0) >= 50 && speedState(kind, half) === "bad") out.push({ k: `${kind}:${day}`, label: `${SPEED_KINDS[kind]}，一半的人要等 ${half} 秒` });
+  }
+  return out;
+}
+export const watches: Watch[] = [
+  { kind: "app-down", group: "error", label: "有 App 沒有回答", desc: "行動大學、繳作業、點餐、會員中心、名冊，連續兩次（10 分鐘）沒有回答", link: LINK, title: (n) => `有 ${n} 款沒有回答`, run: appsDown },
+  {
+    kind: "errors", group: "error", label: "錯誤突然變多", desc: "今天的錯誤超過 50 次，而且是平常的三倍以上", link: LINK, title: () => "網站的錯誤突然變多",
+    run: async (b) => {
+      const { today, usual, spike } = await errorSpike(b);
+      return spike ? [{ k: twDay(), label: `今天已經 ${today} 次，平常一天 ${usual} 次` }] : [];
+    },
+  },
+  { kind: "slow", group: "error", label: "網站變慢", desc: "昨天一半的人打開網站要等 4 秒以上，或影片要等 2.5 秒以上才動", link: LINK, everyH: 12, title: () => "網站昨天變慢了", run: slowDays },
+  {
+    kind: "cron-late", group: "error", label: "自動做的事沒有做", desc: "每天、每小時該自動做的，過了時間還沒做完，或做失敗了", link: LINK, title: (n) => `有 ${n} 件自動做的事沒做成`,
+    run: async (b) => (await cronStates(b)).filter((c) => c.state === "bad").map((c) => ({ k: c.name, label: c.label })),
+  },
+  {
+    kind: "job-fail", group: "error", label: "背景工作失敗", desc: "轉檔、匯入、寄信…試了好幾次還是不行的，按一下就能全部重試", link: LINK, gapH: 24, title: (n) => `有 ${n} 種背景工作失敗了`,
+    run: async (b) => (await jobStates(b)).filter((j) => j.fail).map((j) => ({ k: j.kind, label: `${j.label} ${j.fail} 件` })),
+  },
+];

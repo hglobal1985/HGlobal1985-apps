@@ -5,14 +5,17 @@
 import type { At, Boot, ExecutionContext, QueueBatch } from "../shared.ts";
 import { SETTINGS, type SettingKey, UPGRADING_MSG, canPage, firstData, isSuper } from "../shared.ts";
 import type { Deps } from "./base.ts";
-import { type Crons, runCron, tick } from "./cron.ts";
+import { type Crons, knowCrons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
 import type { Domain } from "./domain.ts";
 import type { Env } from "./env.ts";
+import { holdIt } from "./hold.ts";
 import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
 import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./jobs.ts";
 import { logError, saveError } from "./log.ts";
+import { previewOf, switching } from "./preview.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
+import { knowSelf } from "./self.ts";
 import { loadSession } from "./session.ts";
 import { knowSources } from "./sources.ts";
 import type { Tables } from "./tables.ts";
@@ -62,7 +65,9 @@ export class App {
       }
     }
     knowLanes(this.jobs);
+    knowCrons(this.crons);
     knowSources(o.domains);
+    knowSelf(this);
   }
   /** 地基自己的幾支網址。 */
   private own(): Route[] {
@@ -101,13 +106,14 @@ export class App {
   private async api(c: Ctx, now: boolean, path: string, internal: boolean): Promise<Response> {
     const router = now ? this.v3 : this.v2;
     const hit = router.find(c.req.method, path);
-    if (c.env.CLOSED === "1" && hit?.route.path !== "/version") return fail(503, "closed", UPGRADING_MSG);
+    if (c.env.CLOSED === "1" && hit?.route.path !== "/version") return hit?.route.hold ? holdIt(c) : fail(503, "closed", UPGRADING_MSG);
     if (!hit) {
       // 舊版畫面還開著：讓它顯示「網站正在升級中」，重新整理就是新版。
       if (!now) return fail(503, "old_app", UPGRADING_MSG);
       return router.has(path) ? fail(405, "bad_method", "這個網址不能這樣用") : fail(404, "not_found", "找不到這個網址");
     }
     c.params = hit.params;
+    if (await switching(c)) return fail(503, "preview_switching", UPGRADING_MSG);
     if (hit.route.need === "internal") {
       if (!internal) return notFound("這個網址");
     } else if (hit.route.need !== "open") {
@@ -135,7 +141,8 @@ export class App {
         }),
       );
     const [front] = await Promise.all([this.front(c), take(firstData(path, search))]);
-    return { sha: c.env.GIT_SHA ?? "", viewer: c.viewer, unknown: c.unknown, front, data };
+    const preview = previewOf(c);
+    return { sha: c.env.GIT_SHA ?? "", viewer: c.viewer, unknown: c.unknown, front, data, ...(preview ? { preview } : {}) };
   }
   private async front(c: Ctx): Promise<Boot["front"]> {
     const keys = (Object.keys(SETTINGS) as SettingKey[]).filter((k) => (SETTINGS[k] as { front?: boolean }).front);

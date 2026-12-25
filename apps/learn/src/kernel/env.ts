@@ -45,8 +45,15 @@ export interface Env {
   MEMORY?: Memory;
   /** "1"＝本機（示範資料、換身分的網址、普通的 Cookie）。正式站不會有。 */
   DEV?: string;
-  /** "1"＝預覽版。 */
+  /** "1"＝預覽版；另外三個是給橫幅看的（部署腳本寫入，改了什麼用「｜」隔開）。 */
   PREVIEW?: string;
+  PREVIEW_BRANCH?: string;
+  PREVIEW_NOTE?: string;
+  PREVIEW_CHANGES?: string;
+  /** 這次上線改了什麼（部署腳本寫入，給「換回上一版」那一頁看）。 */
+  RELEASE_NOTE?: string;
+  /** 這支程式自己是哪一版（wrangler.jsonc 的 version_metadata）。 */
+  VERSION?: { id: string; tag: string; timestamp: string };
   /** "1"＝停機搬家中：全部顯示「網站正在升級中」。 */
   CLOSED?: string;
 
@@ -54,6 +61,8 @@ export interface Env {
   CF_ZONE_ID?: string;
   CF_ACCOUNT_ID?: string;
   CF_API_TOKEN?: string;
+  /** 換回上一版用的權杖（只給 Workers 編輯）；沒有設定＝只通知，不會自己換。 */
+  CF_DEPLOY_TOKEN?: string;
   LINE_BOT_ID?: string;
   LINE_CHANNEL_SECRET?: string;
   LINE_CHANNEL_ACCESS_TOKEN?: string;

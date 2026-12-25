@@ -5,10 +5,10 @@
  */
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
 import { Animated, PanResponder, Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { feel } from "../feel/feel.ts";
 import { useLayer } from "../layers/use-layer.ts";
 import { useLayout } from "../theme/layout.ts";
+import { useDeviceInsets } from "../theme/safe-area";
 import { useTheme } from "../theme/theme.tsx";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
@@ -48,7 +48,7 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
   const { c, look, sp } = useTheme();
   const { sheetMax, large } = useLayout();
   const { height, bottom } = useVisible();
-  const safe = useSafeAreaInsets();
+  const safe = useDeviceInsets();
   const m = useSheetMotion();
   const busy = useRef(false);
 

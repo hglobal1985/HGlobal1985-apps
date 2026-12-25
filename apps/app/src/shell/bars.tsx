@@ -1,8 +1,8 @@
-/** 最上面的提示條：用別人的身分看畫面、沒有網路、有新版。平常完全沒有，不佔位置。 */
+/** 最上面的提示條：預覽版、用別人的身分看畫面、沒有網路、有新版。平常完全沒有，不佔位置。 */
 import { lazy, Suspense, type ReactNode } from "react";
 import { useSession } from "@kit/session";
 import { createStore } from "@kit/store";
-import { useNewVersion, useOnline } from "./watch";
+import { preview, useNewVersion, useOnline } from "./watch";
 
 /** 剛好就是斷線才下載不到：這次先不顯示，不可以讓整個 App 壞掉（平常在 always.tsx 就先下載好了）。 */
 const BarRows = lazy(() => import("./bar-rows").catch(() => ({ default: (() => null) as unknown as typeof import("./bar-rows").default })));
@@ -15,10 +15,11 @@ export function useBars(): ReactNode {
   const online = useOnline();
   const newer = useNewVersion();
   const skip = later.use();
-  if (!viewAs && online && (!newer || skip)) return null;
+  const pre = preview();
+  if (!viewAs && online && (!newer || skip) && !pre) return null;
   return (
     <Suspense fallback={null}>
-      <BarRows viewAs={viewAs} name={viewer?.name ?? null} online={online} newer={newer && !skip} />
+      <BarRows viewAs={viewAs} name={viewer?.name ?? null} online={online} newer={newer && !skip} pre={pre} />
     </Suspense>
   );
 }

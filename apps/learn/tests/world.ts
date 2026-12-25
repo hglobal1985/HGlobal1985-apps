@@ -5,11 +5,12 @@
  *   await w.drain();                                          // 等回應後才做的事做完
  */
 import { fileURLToPath } from "node:url";
-import { type FakeD1, bindTo, fakeCtx, fakeKV, fakeQueue, fakeR2, openD1 } from "../../../packages/devkit/src/index.ts";
+import { type FakeD1, type FakeDo, type FakeSocket, bindTo, fakeCtx, fakeDo, fakeKV, fakeQueue, fakeR2, openD1 } from "../../../packages/devkit/src/index.ts";
 import { FAKE_CARDS, type FakeOptions, fakeId, fakeRoster } from "../../../packages/member-kit/src/fake.ts";
 import type { Card } from "../../../packages/member-kit/src/index.ts";
 import { saveSession } from "../../../packages/member-kit/src/session.ts";
 import { seedDemo } from "../dev/seed.ts";
+import { ChatInbox, ChatRoom } from "../src/domains/chat/rooms.ts";
 import { domains } from "../src/domains/index.ts";
 import { App } from "../src/kernel/app.ts";
 import type { Deps } from "../src/kernel/base.ts";
@@ -62,12 +63,13 @@ export async function world(o: WorldOptions = {}) {
   const env = {
     DB: db, WATCH: openD1({ folders: [FOLDERS.watch] }), EVENTS: openD1({ folders: [FOLDERS.events] }), CHAT: openD1({ folders: [FOLDERS.chat] }),
     MEDIA: fakeR2(), SHARED: fakeKV(), MEMORY: new Memory(), JOBS: jobs, PUSH_JOBS: push, GIT_SHA: "test",
+    CHAT_ROOM: fakeDo(ChatRoom), CHAT_INBOX: fakeDo(ChatInbox),
     ASSETS: bindTo((r) => {
       const f = o.files?.[new URL(r.url).pathname];
       return f === undefined ? new Response("沒有這個檔案", { status: 404 }) : Response.json(f);
     }),
     ...o.env,
-  } as Env & { DB: FakeD1; WATCH: FakeD1; EVENTS: FakeD1; CHAT: FakeD1 };
+  } as Env & { DB: FakeD1; WATCH: FakeD1; EVENTS: FakeD1; CHAT: FakeD1; CHAT_ROOM: FakeDo; CHAT_INBOX: FakeDo };
   const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: o.deps ?? (() => ({ roster, id })), page });
 
   const clients = new Map<string, Client>();
@@ -109,8 +111,18 @@ export async function world(o: WorldOptions = {}) {
     clients.set(who, c);
     return c;
   };
+  /** 打開即時連線（App 在前景時連著的那一條）；got＝收到的每一包。 */
+  const live = async (who: string, headers: Record<string, string> = {}) => {
+    const res = (await as(who).raw("/api/v3/chat/live", { headers: { upgrade: "websocket", origin: ORIGIN, ...headers } })) as Response & { webSocket?: FakeSocket };
+    const got: { v: string; list: Record<string, any>[] }[] = [];
+    const state = { status: res.status, got, closed: null as { code?: number; reason?: string } | null, events: () => got.flatMap((x) => x.list), say: (t: string) => res.webSocket!.send(t), close: () => res.webSocket!.close(1000) };
+    res.webSocket?.addEventListener("message", (e) => void (e.data !== "pong" && got.push(JSON.parse(String(e.data)))));
+    res.webSocket?.addEventListener("close", (e) => (state.closed = e));
+    res.webSocket?.accept();
+    return state;
+  };
   return {
-    app, env, exec, roster, cards, id, as, jobs, push,
+    app, env, exec, roster, cards, id, as, live, jobs, push,
     /** 假裝會員中心、名冊問不到。 */
     down: (on = true) => void (flags.down = on),
     /** 等回應後才做的事做完；run＝連佇列裡的工作也做完。 */

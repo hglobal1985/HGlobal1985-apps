@@ -90,7 +90,7 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
       await gate();
       const ups: string[] = [];
       for (let x = up[id]; x && !ups.includes(x); x = up[x]) ups.push(x);
-      return { up: ups, down: Object.entries(up).filter(([, u]) => u === id).map(([m]) => m), all: team(id), at: at() };
+      return { up: ups, down: Object.entries(up).filter(([, u]) => u === id).map(([m]) => m), all: team(id), meeting: up[id] ?? null, at: at() };
     },
     async byCode(code) {
       await gate();

@@ -1,0 +1,147 @@
+/**
+ * 檔案和連結是哪一種（決定圖示、文字、預設名稱），貼上的網址是不是影片。全站只有這一份，只看名字和網址、不連線。
+ */
+type Kind = { label: string; /** 抓不到標題時的名稱。 */ title: string };
+export const FILE_KINDS = {
+  youtube: { label: "YouTube 影片", title: "YouTube 影片" },
+  ganjing: { label: "乾淨世界影片", title: "乾淨世界影片" },
+  vimeo: { label: "Vimeo 影片", title: "Vimeo 影片" },
+  canva: { label: "Canva", title: "Canva 簡報" },
+  google_slides: { label: "Google 簡報", title: "Google 簡報" },
+  google_docs: { label: "Google 文件", title: "Google 文件" },
+  google_sheets: { label: "Google 試算表", title: "Google 試算表" },
+  google_forms: { label: "Google 表單", title: "Google 表單" },
+  google_drive: { label: "Google 雲端硬碟", title: "Google 雲端硬碟" },
+  notion: { label: "Notion", title: "Notion 頁面" },
+  ishare: { label: "安麗 iShare", title: "安麗 iShare" },
+  amway_learn: { label: "安麗行動大學", title: "安麗行動大學" },
+  facebook: { label: "Facebook", title: "Facebook 連結" },
+  instagram: { label: "Instagram", title: "Instagram 連結" },
+  wechat: { label: "微信", title: "微信連結" },
+  web: { label: "網頁", title: "網頁連結" },
+  pdf: { label: "PDF", title: "PDF 文件" },
+  word: { label: "Word", title: "Word 文件" },
+  ppt: { label: "PowerPoint", title: "PowerPoint 簡報" },
+  excel: { label: "Excel", title: "Excel 試算表" },
+  zip: { label: "壓縮檔", title: "壓縮檔" },
+  image: { label: "圖片", title: "圖片" },
+  text: { label: "文字檔", title: "文字檔" },
+  audio: { label: "聲音", title: "聲音檔" },
+  video: { label: "影片檔", title: "影片檔" },
+  file: { label: "檔案", title: "檔案" },
+} satisfies Record<string, Kind>;
+export type FileKind = keyof typeof FILE_KINDS;
+export const fileKind = (k: string): Kind => (FILE_KINDS as Record<string, Kind>)[k] ?? FILE_KINDS.file;
+
+// ───────────── 檔案 ─────────────
+const EXT: Record<string, [FileKind, string]> = {
+  pdf: ["pdf", "application/pdf"],
+  docx: ["word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  doc: ["word", "application/msword"],
+  rtf: ["word", "application/rtf"],
+  odt: ["word", "application/vnd.oasis.opendocument.text"],
+  pptx: ["ppt", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+  ppsx: ["ppt", "application/vnd.openxmlformats-officedocument.presentationml.slideshow"],
+  ppt: ["ppt", "application/vnd.ms-powerpoint"],
+  key: ["ppt", "application/vnd.apple.keynote"],
+  odp: ["ppt", "application/vnd.oasis.opendocument.presentation"],
+  xlsx: ["excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  xls: ["excel", "application/vnd.ms-excel"],
+  csv: ["excel", "text/csv; charset=utf-8"],
+  ods: ["excel", "application/vnd.oasis.opendocument.spreadsheet"],
+  txt: ["text", "text/plain; charset=utf-8"],
+  md: ["text", "text/plain; charset=utf-8"],
+  jpg: ["image", "image/jpeg"], jpeg: ["image", "image/jpeg"], png: ["image", "image/png"], webp: ["image", "image/webp"], gif: ["image", "image/gif"], heic: ["image", "image/heic"], heif: ["image", "image/heic"], avif: ["image", "image/avif"],
+  zip: ["zip", "application/zip"], rar: ["zip", "application/vnd.rar"], "7z": ["zip", "application/x-7z-compressed"],
+  m4a: ["audio", "audio/mp4"], mp3: ["audio", "audio/mpeg"], wav: ["audio", "audio/wav"], aac: ["audio", "audio/aac"], ogg: ["audio", "audio/ogg"], oga: ["audio", "audio/ogg"], opus: ["audio", "audio/ogg"], flac: ["audio", "audio/flac"], weba: ["audio", "audio/webm"], amr: ["audio", "audio/amr"], aif: ["audio", "audio/aiff"], aiff: ["audio", "audio/aiff"], caf: ["audio", "audio/x-caf"],
+  mp4: ["video", "video/mp4"], m4v: ["video", "video/mp4"], mov: ["video", "video/quicktime"], webm: ["video", "video/webm"], mkv: ["video", "video/x-matroska"], avi: ["video", "video/x-msvideo"], wmv: ["video", "video/x-ms-wmv"], mpg: ["video", "video/mpeg"], mpeg: ["video", "video/mpeg"], "3gp": ["video", "video/3gpp"],
+};
+export const extOfName = (name: string): string => /\.([a-z0-9]{1,8})$/i.exec(name.trim())?.[1]?.toLowerCase() ?? "";
+export const nameWithoutExt = (name: string): string => name.trim().replace(/\.[a-z0-9]{1,8}$/i, "");
+/** 看檔名判斷；認不得的看瀏覽器給的種類，再不行就是一般檔案。 */
+export function kindOfFile(name: string, mime = ""): { kind: FileKind; mime: string } {
+  const hit = EXT[extOfName(name)];
+  if (hit) return { kind: hit[0], mime: hit[1] };
+  const kind: FileKind = /^image\//.test(mime) ? "image" : /^audio\//.test(mime) ? "audio" : /^video\//.test(mime) ? "video" : mime === "application/pdf" ? "pdf" : "file";
+  return { kind, mime: /^[\w.+-]+\/[\w.+-]+$/.test(mime) ? mime : "application/octet-stream" };
+}
+
+// ───────────── 連結 ─────────────
+type Rule = { kind: FileKind; hosts?: string[]; /** 不含子網域。 */ exact?: string[]; path?: string; end?: string };
+const RULES: Rule[] = [
+  { kind: "youtube", hosts: ["youtube.com", "youtube-nocookie.com"] },
+  { kind: "youtube", exact: ["youtu.be"] },
+  { kind: "ganjing", hosts: ["ganjingworld.com", "ganjing.com"] },
+  { kind: "vimeo", hosts: ["vimeo.com"] },
+  { kind: "canva", hosts: ["canva.com"] },
+  { kind: "canva", exact: ["canva.link"] },
+  { kind: "google_slides", exact: ["docs.google.com"], path: "/presentation" },
+  { kind: "google_docs", exact: ["docs.google.com"], path: "/document" },
+  { kind: "google_sheets", exact: ["docs.google.com"], path: "/spreadsheets" },
+  { kind: "google_forms", exact: ["docs.google.com"], path: "/forms" },
+  { kind: "google_forms", exact: ["forms.gle"] },
+  { kind: "google_drive", exact: ["drive.google.com"] },
+  { kind: "notion", hosts: ["notion.so", "notion.site"] },
+  { kind: "ishare", exact: ["amway.com.tw"], path: "/ishare" },
+  { kind: "amway_learn", exact: ["tw.click.amway.com"] },
+  { kind: "facebook", hosts: ["facebook.com", "fb.com", "fb.watch", "fb.me"] },
+  { kind: "instagram", hosts: ["instagram.com", "instagr.am"] },
+  { kind: "wechat", hosts: ["weixin.qq.com", "wechat.com"] },
+  { kind: "pdf", end: ".pdf" },
+];
+const under = (host: string, d: string) => host === d || host.endsWith(`.${d}`);
+export function kindOfUrl(u: { hostname: string; pathname: string }): FileKind {
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  const path = u.pathname.toLowerCase();
+  return RULES.find((r) => (!r.hosts || r.hosts.some((d) => under(host, d))) && (!r.exact || r.exact.includes(host)) && (!r.path || path.startsWith(r.path)) && (!r.end || path.endsWith(r.end)))?.kind ?? "web";
+}
+/** 只收 https 的公開網址（沒寫 https:// 的自動補）；不合格回 null。 */
+export function httpsUrl(input: unknown): URL | null {
+  const s = typeof input === "string" ? input.trim() : "";
+  if (!s || s.length > 1000 || /\s/.test(s)) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(s) ? s.replace(/^http:/i, "https:") : `https://${s}`);
+    return u.protocol === "https:" && u.hostname.includes(".") && !u.username && !u.password ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+// ───────────── 影片 ─────────────
+export const isYoutubeId = (s: string | null | undefined): s is string => /^[\w-]{11}$/.test(s ?? "");
+/** 乾淨世界的影片、清單編號：1 開頭、20～40 個英數字（YouTube 是 11 個字、Mux 是 44 個字以上，不會混在一起）。 */
+export const isGanjingId = (s: string | null | undefined): s is string => /^1[0-9A-Za-z]{19,39}$/.test(s ?? "");
+export type VideoLink =
+  | { type: "youtube" | "gj"; ref: string }
+  /** 整份播放清單（要用「匯入」）。 */
+  | { type: "youtube-list" | "gj-list"; ref: string }
+  /** 乾淨世界的短網址，要連線才知道是哪一支。 */
+  | { type: "gj-short"; ref: string };
+/** 貼上的東西是不是影片：YouTube 網址或 11 碼編號、乾淨世界網址。單一影片優先，其次才是清單。 */
+export function videoLink(input: string): VideoLink | null {
+  const s = input.trim();
+  if (isYoutubeId(s)) return { type: "youtube", ref: s };
+  if (isGanjingId(s)) return { type: "gj", ref: s };
+  const u = httpsUrl(s);
+  if (!u) return null;
+  const kind = kindOfUrl(u);
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (kind === "youtube") {
+    const id = u.hostname.replace(/^www\./, "") === "youtu.be" ? parts[0] : (u.searchParams.get("v") ?? /^\/(?:shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname)?.[1]);
+    if (isYoutubeId(id)) return { type: "youtube", ref: id };
+    const list = u.searchParams.get("list");
+    return list && /^[\w-]{10,64}$/.test(list) ? { type: "youtube-list", ref: list } : null;
+  }
+  if (kind !== "ganjing") return null;
+  const at = parts.findIndex((x) => /^(video|shorts|live|embed)$/.test(x));
+  const id = at >= 0 ? parts.slice(at + 1).find(isGanjingId) : undefined;
+  if (id) return { type: "gj", ref: id };
+  const lp = parts.indexOf("playlist");
+  const list = lp >= 0 ? parts.slice(lp + 1).find(isGanjingId) : u.searchParams.get("playlist_id");
+  if (isGanjingId(list)) return { type: "gj-list", ref: list };
+  const sp = parts.indexOf("s");
+  const code = sp === 0 || sp === 1 ? parts[sp + 1] : undefined;
+  return code && /^[\w-]{4,32}$/.test(code) ? { type: "gj-short", ref: code } : null;
+}
+/** 影片在原本網站的網址（教材清單上的「到原網站看」、下載備份用）。 */
+export const watchUrl = (type: string, ref: string): string | null => (type === "youtube" ? `https://www.youtube.com/watch?v=${ref}` : type === "gj" ? `https://www.ganjingworld.com/video/${ref}` : null);

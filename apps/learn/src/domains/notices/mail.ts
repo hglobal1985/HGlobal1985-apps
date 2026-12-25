@@ -3,7 +3,7 @@
  * 信箱寄的當下才向會員中心問，用完就丟，不存、不寫進任何紀錄。
  */
 import type { Base } from "../../kernel/base.ts";
-import { run, st } from "../../kernel/db.ts";
+import { inChunks, run, st } from "../../kernel/db.ts";
 import { iso, twDay } from "../../shared.ts";
 import { recordIncident } from "./incident.ts";
 import { SITE } from "./push.ts";
@@ -42,13 +42,11 @@ export const mailLog = (b: Base, member: string, kind: MailKind, result: "ok" | 
 
 /**
  * 這些會員的信箱：不在結果裡的＝沒有信箱、或不同意收信。
- * null＝會員中心這次沒有回答：暫時不知道，晚點再問，不可以當成沒有信箱。
+ * null＝會員中心這次沒有回答：暫時不知道，晚點再問，不可以當成沒有信箱。會員中心一次最多回 200 位，所以分批問。
  */
 export async function mailsOf(b: Base, members: string[]): Promise<Map<string, string> | null> {
-  if (!members.length) return new Map();
   try {
-    const r = await b.id.call<{ emails: Record<string, string> }>("mail/find", { members });
-    return new Map(Object.entries(r.emails));
+    return new Map(await inChunks([...new Set(members)], 200, async (part) => Object.entries((await b.id.call<{ emails: Record<string, string> }>("mail/find", { members: part })).emails)));
   } catch {
     return null;
   }

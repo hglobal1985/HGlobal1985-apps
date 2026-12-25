@@ -117,6 +117,12 @@ test("team：往上一路找、自己帶的、整個團隊；還沒通過的不�
   assert.deepEqual((await roster.team("partner2")).down, ["newbie"], "帶的是先生或太太都一樣");
   db.raw.prepare("INSERT INTO uplines (member_id, kind, target_id, state, updated_at) VALUES ('president', 'platinum', 'sound', 'linked', '2026-12-01')").run();
   assert.deepEqual((await roster.team("sound")).down, [], "金章看不到團隊");
+  assert.equal(t.meeting, null, "沒填會後會的上線");
+  const meet = db.raw.prepare("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, 'meeting', ?, ?, ?, ?, '2026-12-01')");
+  meet.run("newbie", "president", null, null, "linked");
+  meet.run("waiting", null, "還沒註冊的人", "還沒註冊的人", "text");
+  meet.run("consumer", null, null, null, "varies");
+  assert.deepEqual(await Promise.all(["newbie", "waiting", "consumer"].map(async (id) => (await roster.team(id)).meeting)), ["president", null, null], "認得出是誰才給編號");
   db.raw.prepare("INSERT OR REPLACE INTO uplines (member_id, kind, target_id, state, updated_at) VALUES ('super', 'diamond', 'newbie', 'linked', '2026-12-01')").run();
   assert.ok((await roster.team("super")).all.length <= 5, "繞一圈也不會停不下來");
 });
