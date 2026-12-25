@@ -5,13 +5,15 @@ export type Method = "GET" | "POST" | "PUT" | "DELETE";
 /** 誰可以用（docs/new/02-伺服器.md）。 */
 export type Need = "open" | "guest" | "member" | "ready" | "editor" | "super" | "internal" | `page:${string}`;
 export type Handler = (c: Ctx) => unknown;
-export type Route = { method: Method; path: string; need: Need; run: Handler };
+/** calm＝會員中心沒回答時照常做（按讚、學習進度這種和身分權限無關的寫入）；平常不用寫。 */
+export type RouteOptions = { calm?: boolean };
+export type Route = { method: Method; path: string; need: Need; run: Handler } & RouteOptions;
 export type Routes = Route[];
 
-export const get = (path: string, need: Need, run: Handler): Route => ({ method: "GET", path, need, run });
-export const post = (path: string, need: Need, run: Handler): Route => ({ method: "POST", path, need, run });
-export const put = (path: string, need: Need, run: Handler): Route => ({ method: "PUT", path, need, run });
-export const del = (path: string, need: Need, run: Handler): Route => ({ method: "DELETE", path, need, run });
+export const get = (path: string, need: Need, run: Handler, o?: RouteOptions): Route => ({ method: "GET", path, need, run, ...o });
+export const post = (path: string, need: Need, run: Handler, o?: RouteOptions): Route => ({ method: "POST", path, need, run, ...o });
+export const put = (path: string, need: Need, run: Handler, o?: RouteOptions): Route => ({ method: "PUT", path, need, run, ...o });
+export const del = (path: string, need: Need, run: Handler, o?: RouteOptions): Route => ({ method: "DELETE", path, need, run, ...o });
 
 type Node = { fixed: Map<string, Node>; param: Node | null; rest: Leaf | null; leaf: Leaf | null };
 type Leaf = { route: Route; names: string[] };

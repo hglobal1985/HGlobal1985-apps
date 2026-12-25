@@ -84,6 +84,19 @@ CREATE TABLE errors (
   PRIMARY KEY (day, sig)
 ) WITHOUT ROWID;
 
+-- 兩個帳號合併時的留底（七天內可以拆回，三十天後清掉）。
+CREATE TABLE merge_rows (
+  id INTEGER PRIMARY KEY,
+  merge_key TEXT NOT NULL,              -- 這次合併的編號
+  tbl TEXT NOT NULL,
+  col TEXT NOT NULL,
+  moved INTEGER NOT NULL,               -- 1＝搬過去了；0＝對方本來就有同一筆，這一筆收起來了
+  row_json TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX merge_rows_key ON merge_rows(merge_key, tbl, col);
+CREATE INDEX merge_rows_at ON merge_rows(at);
+
 -- ───────────── 內容：品牌、系列、課程、區塊、教材 ─────────────
 CREATE TABLE brands (
   id TEXT PRIMARY KEY,
@@ -280,7 +293,7 @@ CREATE INDEX attachments_hash ON attachments(hash) WHERE hash IS NOT NULL;
 CREATE TABLE people (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  code TEXT UNIQUE COLLATE NOCASE,      -- 個人頁網址
+  code TEXT,                            -- 個人頁網址（現在用的；全部的名稱在 slugs）
   member_id TEXT,                       -- 對到的會員（確認過才有）
   rank TEXT NOT NULL DEFAULT '',        -- 新增教材時預設帶出來的獎銜、職稱
   title TEXT NOT NULL DEFAULT '',
@@ -321,7 +334,7 @@ CREATE INDEX lesson_people_person ON lesson_people(person_id);
 -- 網址：第一段（/013、/u40、/speaker001）和第二段（中心或系列底下的課程）。moved=1＝舊名稱，打開會轉到現在的。
 CREATE TABLE slugs (
   slug TEXT PRIMARY KEY COLLATE NOCASE,
-  kind TEXT NOT NULL,                   -- center／series
+  kind TEXT NOT NULL,                   -- center／series／person
   target_id TEXT NOT NULL,
   moved INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL

@@ -1,0 +1,23 @@
+/** 一區（domains/<名字>/index.ts）要交出來的東西。全部可以不寫，只有 name 和 tables 一定要。 */
+import type { Base } from "./base.ts";
+import type { Crons } from "./cron.ts";
+import type { Jobs } from "./jobs.ts";
+import type { Routes } from "./router.ts";
+import type { Tables } from "./tables.ts";
+import type { Undos } from "./undo.ts";
+
+export type Domain = {
+  name: string;
+  /** 新的網址：/api/v3 底下，寫 "/centers/:id" 這樣。 */
+  routes?: Routes;
+  /** 還要繼續能用的舊網址：/api/v2 底下（圖片、檔案、LINE、別的 App 在用的）。 */
+  compat?: Routes;
+  jobs?: Jobs;
+  crons?: Crons;
+  /** 這一區負責寫的資料表，一張都不能漏（kernel/tables.ts）。 */
+  tables: Tables;
+  undos?: Undos;
+  /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
+  merged?: (b: Base, from: string, to: string) => Promise<void>;
+  gone?: (b: Base, id: string) => Promise<void>;
+};

@@ -43,3 +43,14 @@ CREATE TABLE course_state (            -- 這個人和這門課：打開過、�
   PRIMARY KEY (member_id, course_id)
 ) WITHOUT ROWID;
 CREATE INDEX course_state_opened ON course_state(member_id, opened_at);
+CREATE TABLE merge_rows (              -- 兩個帳號合併時的留底（和 hg-learn 的一樣）
+  id INTEGER PRIMARY KEY,
+  merge_key TEXT NOT NULL,
+  tbl TEXT NOT NULL,
+  col TEXT NOT NULL,
+  moved INTEGER NOT NULL,
+  row_json TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE INDEX merge_rows_key ON merge_rows(merge_key, tbl, col);
+CREATE INDEX merge_rows_at ON merge_rows(at);

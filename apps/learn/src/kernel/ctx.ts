@@ -10,7 +10,7 @@ export type Platform = "web" | "ios" | "android";
 
 export class Ctx extends Base {
   readonly req: Request;
-  readonly url: URL;
+  url: URL;
   /** 網址裡的 :參數。 */
   params: Record<string, string> = {};
   /** 登入中的這個人；沒登入是 null。need 是 "open" 的網址一律 null。 */
@@ -90,6 +90,13 @@ export class Ctx extends Base {
    */
   gate(): Promise<CourseGate> {
     return (this.cached.gate ??= gateFor(this));
+  }
+  /** 伺服器先畫畫面時，用同一個人的身分問自己另一支網址（App.inside）。 */
+  child(url: URL, params: Record<string, string>): Ctx {
+    const c = Object.create(this) as Ctx;
+    c.url = url;
+    c.params = params;
+    return c;
   }
   /** 剛改過報名、幫手這些會影響權限的資料時，清掉這次請求記住的。 */
   forget(): void {
