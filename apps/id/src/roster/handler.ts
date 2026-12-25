@@ -8,7 +8,7 @@ import { KINDS, ROLE_CODES, type Card, type RoleCode, type Unit } from "../../..
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
-import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "./card.ts";
+import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard } from "./card.ts";
 import { type Ladder, ladderQueries, rankSteps, readLadder } from "./ladder.ts";
 
 export type RosterEnv = { DB: D1Database; ISSUER: string };
@@ -82,7 +82,7 @@ function where(f: RosterFilter & { minRank?: string }, l: Ladder): { sql: string
   if (min !== null && min > 0) (sql.push("r.level >= ?"), args.push(min));
   const max = whole(f.maxLevel);
   if (max !== null) (sql.push("COALESCE(r.level, 0) <= ?"), args.push(max));
-  if (f.units) oneOf("p.unit", texts(f.units));
+  if (f.units) (sql.push(HAS_RANK), oneOf("p.unit", texts(f.units)));
   if (f.roles) {
     const roles = texts(f.roles).filter((r) => (ROLE_CODES as readonly string[]).includes(r));
     sql.push(roles.length ? `p.id IN (SELECT x.member_id FROM roles x WHERE x.role IN (${roles.map(() => "?").join(",")}))` : "0");
@@ -155,12 +155,13 @@ const roles: Fn = async (c, b) => {
 };
 /**
  * 公開代碼（個人頁網址 /TW1234567）是誰的；以前用過的代碼也認得。
- * 夫妻共用同一個會員編號：不帶尾巴的回兩位，-1、-2 各是其中一位（照會員編號由小到大，永遠不變）。
+ * 夫妻共用同一個會員編號：不帶尾巴的回兩位，-1、-2 各是其中一位（照會員編號由小到大，永遠不變；
+ * 解除以後再和別人綁，新的那一位往後排 -3，不會用到前一位的）。
  * code＝這個代碼換過了，網址要改成這一個；現在用的就是它時是 null。
  */
 const code: Fn = async (c, b): Promise<CodeAnswer> => {
   const none = { members: [], code: null };
-  const m = /^([A-Z]{2}\d{3,20})(-[12])?$/.exec(String(b.code ?? "").trim().toUpperCase());
+  const m = /^([A-Z]{2}\d{3,20})(-[1-9])?$/.exec(String(b.code ?? "").trim().toUpperCase());
   if (!m) return none;
   const [asked, base, tail] = [m[0], m[1]!, m[2]];
   // 這個代碼的主人，連同和他共用直銷權的配偶；shared＝這個編號是夫妻共用過的
@@ -178,7 +179,7 @@ const code: Fn = async (c, b): Promise<CodeAnswer> => {
   const both = await find(asked);
   // 有登記的 -1、-2 就是那一位；沒登記過（剛綁成夫妻）照順序數
   const own = both.find((x) => x.own) ?? (tail ? (await find(base))[Number(tail[1]) - 1] : undefined);
-  const plain = (x: string | null | undefined) => x?.replace(/-[12]$/, "") ?? null;
+  const plain = (x: string | null | undefined) => x?.replace(/-[1-9]$/, "") ?? null;
   const pair = !tail && both.length > 1 && !!both[0]!.shared && both.every((x) => plain(x.now) === plain(both[0]!.now));
   const list = pair ? both : own ? [own] : [];
   if (!list.length) return none;
