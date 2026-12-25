@@ -243,10 +243,10 @@ const pairDone = (c: Ctx, a: string, b: string, who: Who): Promise<unknown> => c
 export type MergeRow = { id: string; kept: { id: string; name: string }; dropped: { id: string; name: string }; at: string; by: string | null; undoneAt: string | null; canUndo: boolean };
 /** 最近合併過的（30 天）。 */
 export async function mergeList(c: Ctx): Promise<MergeRow[]> {
-  const list = await rows<{ id: string; kept: string; dropped: string; at: string; by_id: string | null; undone_at: string | null }>(c.vault, "SELECT id, kept, dropped, at, by_id, undone_at FROM merges WHERE at > ? ORDER BY at DESC LIMIT 100", ago(c, 30));
+  const list = await rows<{ id: string; kept: string; dropped: string; at: string; by_id: string | null; undone_at: string | null; copy: number }>(c.vault, "SELECT id, kept, dropped, at, by_id, undone_at, EXISTS (SELECT 1 FROM merge_rows r WHERE r.merge = merges.id) AS copy FROM merges WHERE at > ? ORDER BY at DESC LIMIT 100", ago(c, 30));
   const ids = [...new Set(list.flatMap((x) => [x.kept, x.dropped, x.by_id ?? ""]))].filter(Boolean);
   const names = new Map((ids.length ? await rows<{ id: string; display: string }>(c.roster, "SELECT id, display FROM persons WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)) : []).map((p) => [p.id, p.display]));
-  return list.map((x) => ({ id: x.id, kept: { id: x.kept, name: names.get(x.kept) ?? "" }, dropped: { id: x.dropped, name: names.get(x.dropped) ?? "" }, at: x.at, by: names.get(x.by_id ?? "") ?? null, undoneAt: x.undone_at, canUndo: !x.undone_at && x.at > ago(c, DAYS) }));
+  return list.map((x) => ({ id: x.id, kept: { id: x.kept, name: names.get(x.kept) ?? "" }, dropped: { id: x.dropped, name: names.get(x.dropped) ?? "" }, at: x.at, by: names.get(x.by_id ?? "") ?? null, undoneAt: x.undone_at, canUndo: !x.undone_at && x.copy === 1 && x.at > ago(c, DAYS) }));
 }
 const ago = (c: Ctx, days: number): string => new Date(c.now.getTime() - days * 86_400_000).toISOString();
 
@@ -256,6 +256,7 @@ export async function split(c: Ctx, id: string, who: Who): Promise<{ members: st
   if (m.undone_at) return fail(409, "undone", "這一次已經拆回了");
   if (m.at <= ago(c, DAYS)) return fail(409, "too_late", `合併超過 ${DAYS} 天，不能拆回了`);
   const logs = await rows<{ db: "roster" | "vault"; tbl: string; row_json: string; old_json: string | null; new_json: string | null }>(c.vault, "SELECT db, tbl, key_json AS row_json, old_json, new_json FROM merge_rows WHERE merge = ? ORDER BY pos DESC", id);
+  if (!logs.length) return fail(409, "no_copy", "這一次是搬家前合併的，沒有留底，不能拆回");
   const of = (db: string) => backAll(logs.filter((x) => x.db === db));
   await both(
     c, "split",

@@ -53,7 +53,7 @@ export async function overview(c: Ctx): Promise<Overview> {
     ),
     rows<{ kind: string; n: number }>(c.roster, "SELECT kind, COUNT(*) AS n FROM persons WHERE state = 'ok' AND registered = 1 GROUP BY kind"),
     rows<{ day: string; n: number }>(c.roster, "SELECT substr(datetime(created_at, '+8 hours'), 1, 10) AS day, COUNT(*) AS n FROM persons WHERE state = 'ok' AND registered = 1 AND created_at >= ? GROUP BY 1", from(14)),
-    rows<{ id: string; name: string; members: number; partners: number }>(c.roster, "SELECT u.id, u.name, COUNT(p.id) AS members, COALESCE(SUM(p.kind = 'partner'), 0) AS partners FROM units u LEFT JOIN persons p ON p.unit = u.id AND p.state = 'ok' AND p.registered = 1 WHERE u.kind = 'center' AND u.merged_into IS NULL AND u.active = 1 GROUP BY u.id ORDER BY members DESC, u.pos"),
+    rows<{ id: string; name: string; members: number; partners: number }>(c.roster, "SELECT u.id, u.name, COUNT(p.id) AS members, COALESCE(SUM(p.kind = 'partner'), 0) AS partners FROM units u LEFT JOIN persons p ON p.unit = u.id AND p.state = 'ok' AND p.registered = 1 WHERE u.kind IN ('center', 'hq') AND u.merged_into IS NULL AND u.active = 1 GROUP BY u.id ORDER BY members DESC, u.pos"),
     rows<{ app: string; members: number; week: number }>(c.roster, "SELECT app, COUNT(*) AS members, SUM(last_at >= ?) AS week FROM app_members GROUP BY app", from(7)),
     row<{ n: number }>(c.vault, "SELECT COUNT(*) AS n FROM logins WHERE ended_at IS NULL AND kind IN ('new', 'app')"),
     rows<{ provider: string; n: number }>(c.vault, `SELECT j.value AS provider, (SELECT COUNT(*) FROM identities i WHERE i.provider = j.value) AS n FROM json_each('["line","google","apple"]') j`),

@@ -8,18 +8,19 @@ import { rows } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { cleanText, must } from "./check.ts";
 import { NONE, UNKNOWN } from "./fields.ts";
-import { type Book, findUnit, placeBook, type UnitRow } from "./place.ts";
+import { type Book, findUnit, placeBook, systemOfOurs, type UnitRow } from "./place.ts";
 
-type Kind = "system" | "center" | "group";
+type Kind = UnitRow["kind"];
+/** 可以新增的三種。寰宇總部只有一個，建立時就有了：可以改名、排順序，不能停用、不能併掉。 */
 const KINDS: readonly string[] = ["system", "center", "group"];
-const KIND_LABEL: Record<Kind, string> = { system: "系統", center: "中心", group: "小組" };
+const KIND_LABEL: Record<Kind, string> = { hq: "總部", system: "系統", center: "中心", group: "小組" };
 export type UnitView = { id: string; kind: Kind; name: string; parent: string | null; active: boolean; hglobal: boolean; names: string[]; members: number; staff: number };
 /** 不在清單上、會員自己打的（或搬家時對不上的）。 */
 export type Loose = { kind: "system" | "center"; text: string; members: number };
 
 export async function unitList(c: Ctx): Promise<{ units: UnitView[]; loose: Loose[] }> {
   const [units, names, bySystem, byUnit, staff, systemText, unitText] = await Promise.all([
-    rows<UnitRow>(c.roster, "SELECT id, kind, name, parent, pos, active, hglobal, merged_into FROM units WHERE merged_into IS NULL AND kind <> 'hq' ORDER BY pos, id"),
+    rows<UnitRow>(c.roster, "SELECT id, kind, name, parent, pos, active, hglobal, merged_into FROM units WHERE merged_into IS NULL ORDER BY pos, id"),
     rows<{ unit: string; name: string }>(c.roster, "SELECT unit, name FROM unit_names ORDER BY unit, name"),
     count(c, "SELECT system AS k, COUNT(*) AS n FROM persons WHERE system IS NOT NULL AND state = 'ok' AND registered = 1 GROUP BY system"),
     count(c, "SELECT unit AS k, COUNT(*) AS n FROM persons WHERE unit IS NOT NULL AND state = 'ok' AND registered = 1 GROUP BY unit"),
@@ -29,7 +30,7 @@ export async function unitList(c: Ctx): Promise<{ units: UnitView[]; loose: Loos
   ]);
   const loose = (kind: Loose["kind"], m: Map<string, number>): Loose[] => [...m].filter(([text]) => text !== NONE && text !== UNKNOWN).map(([text, members]) => ({ kind, text, members }));
   return {
-    units: units.map((u) => ({ id: u.id, kind: u.kind as Kind, name: u.name, parent: u.parent, active: u.active === 1, hglobal: u.hglobal === 1, names: names.filter((n) => n.unit === u.id && n.name !== u.name).map((n) => n.name), members: (u.kind === "system" ? bySystem : byUnit).get(u.id) ?? 0, staff: staff.get(u.id) ?? 0 })),
+    units: units.map((u) => ({ id: u.id, kind: u.kind, name: u.name, parent: u.parent, active: u.active === 1, hglobal: u.hglobal === 1, names: names.filter((n) => n.unit === u.id && n.name !== u.name).map((n) => n.name), members: (u.kind === "system" ? bySystem : byUnit).get(u.id) ?? 0, staff: staff.get(u.id) ?? 0 })),
     loose: [...loose("system", systemText), ...loose("center", unitText)].sort((a, b) => b.members - a.members),
   };
 }
@@ -42,11 +43,12 @@ const nameOf = (kind: Kind, raw: unknown): string => {
 };
 const mustUnit = (b: Book, id: unknown): UnitRow => {
   const u = b.units.get(String(id ?? ""));
-  return u && !u.merged_into && u.kind !== "hq" ? u : fail(404, "not_found", "找不到這個單位");
+  return u && !u.merged_into ? u : fail(404, "not_found", "找不到這個單位");
 };
 /** 這個寫法已經是別的單位的：不可以重複，不然打字時分不出來。 */
 const free = (b: Book, kind: Kind, name: string, own: string | null): void => {
-  const other = findUnit(b, kind, name);
+  // 會員填中心時，中心和總部的名字一起找，所以這兩種也不可以同名
+  const other = findUnit(b, kind, name) ?? (kind === "center" ? findUnit(b, "hq", name) : kind === "hq" ? findUnit(b, "center", name) : null);
   if (other && other.id !== own) fail(409, "same_name", `「${name}」已經是「${other.name}」的名字或其他寫法`);
 };
 
@@ -61,8 +63,8 @@ export async function unitSave(c: Ctx, v: UnitInput, who: Who): Promise<{ batch:
   const w = new Work(c, "unit.save", who);
   const id = old?.id ?? newId(b, kind, name);
   const parent = v.parent === undefined ? (old?.parent ?? (kind === "center" ? (systemOfOurs(b) ?? "hq") : "hq")) : v.parent ? mustUnit(b, v.parent).id : "hq";
-  if (parent === id) fail(422, "invalid_field", "不能放在自己下面");
-  const next = { name, parent, active: v.active === undefined ? (old?.active ?? 1) : v.active ? 1 : 0, hglobal: kind !== "system" ? 0 : v.hglobal === undefined ? (old?.hglobal ?? 0) : v.hglobal ? 1 : 0 };
+  if (kind !== "hq" && parent === id) fail(422, "invalid_field", "不能放在自己下面");
+  const next = { name, parent: kind === "hq" ? null : parent, active: v.active === undefined || kind === "hq" ? (old?.active ?? 1) : v.active ? 1 : 0, hglobal: kind !== "system" ? 0 : v.hglobal === undefined ? (old?.hglobal ?? 0) : v.hglobal ? 1 : 0 };
   // set 會把手上那一份改成新的，舊的名字先記下來
   const was = old && { name: old.name, hglobal: old.hglobal };
   if (old) w.set(null, "units", { id }, old as unknown as Row, { ...next, updated_at: c.at });
@@ -77,7 +79,6 @@ export async function unitSave(c: Ctx, v: UnitInput, who: Who): Promise<{ batch:
   }
   return { ...(await w.save()), id };
 }
-const systemOfOurs = (b: Book): string | null => [...b.units.values()].find((u) => u.kind === "system" && u.hglobal === 1 && !u.merged_into)?.id ?? null;
 /** 編號由名字算出來；剛好有人用過（改過名的），後面加數字。 */
 function newId(b: Book, kind: Kind, name: string): string {
   const base = unitId(kind, name);
@@ -110,6 +111,7 @@ export async function unitOrder(c: Ctx, ids: string[], who: Who): Promise<{ batc
 export async function unitMerge(c: Ctx, fromId: unknown, toId: unknown, who: Who): Promise<{ batch: string | null; members: string[] }> {
   const b = await placeBook(c);
   const [from, to] = [mustUnit(b, fromId), mustUnit(b, toId)];
+  if (from.kind === "hq") return fail(422, "invalid_field", "寰宇總部不能併掉");
   if (from.id === to.id || from.kind !== to.kind) return fail(422, "invalid_field", "請選另一個同樣種類的單位");
   const w = new Work(c, "unit.merge", who);
   const column = from.kind === "system" ? "system" : "unit";

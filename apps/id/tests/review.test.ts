@@ -24,6 +24,14 @@ test("看得到哪些：總部看全部、會長只看自己中心、沒有職�
   assert.deepEqual(bigScans(w.roster, w.vault), []);
 });
 
+test("同時是總部又是某中心審核員的人：審核清單和數字照樣打得開", async () => {
+  const w = await world();
+  w.roster.raw.prepare("INSERT INTO roles (member_id, role, unit, at) VALUES ('super', 'reviewer', ?, '2026-12-01T00:00:00.000Z')").run(U1);
+  const boss = await as(w, "super");
+  assert.equal((await boss.ok<Listed>("review/list")).list.length, 1);
+  assert.equal((await boss.ok<{ reviews: number }>("today/count")).reviews, 1);
+});
+
 test("按通過：馬上變成寰宇夥伴、通知本人一則；同一件不能再按；按錯可以復原", async () => {
   const w = await world();
   const boss = await as(w, "president");
@@ -104,4 +112,31 @@ test("從來沒人按過的：總部按「對」就算審過，按「不對」�
   await boss.ok("review/legacy/decide", { members: ["newbie"], ok: false });
   assert.deepEqual([person(w, "partner").passed_by, person(w, "newbie").kind], ["review", "outsider"]);
   await (await as(w, "president")).no("review/legacy", {}, "forbidden");
+});
+
+test("寰宇總部也可以當中心選：通過以後系統算寰宇；總部不能停用、不能併掉、名字不能和中心一樣", async () => {
+  const w = await world();
+  const me = await as(w, "newbie");
+  await me.ok("me/save", { fields: { education_center: "寰宇總部" } });
+  const boss = await as(w, "super");
+  await boss.ok("review/decide", { ids: (await boss.ok<Listed>("review/list")).list.filter((x) => x.member.id === "newbie").map((x) => x.id), ok: true });
+  assert.deepEqual(rowsOf(w.roster, "SELECT unit, system, kind FROM persons WHERE id = 'newbie'"), [{ unit: "hq", system: SYSTEM, kind: "partner" }]);
+  await boss.ok("units/save", { id: "hq", active: false });
+  assert.deepEqual(rowsOf(w.roster, "SELECT active, parent FROM units WHERE id = 'hq'"), [{ active: 1, parent: null }]);
+  await boss.no("units/merge", { from: "hq", to: U1, ok: "ok" }, "invalid_field");
+  await boss.no("units/save", { kind: "center", name: "寰宇總部" }, "same_name");
+});
+
+test("搬家前照舊看得到的人：後來送的中心被退回，就不能再照舊；自己換身分又換回來，算審過的", async () => {
+  const w = await world();
+  w.roster.raw.exec("UPDATE persons SET passed_by = 'legacy', unit = NULL WHERE id = 'newbie'");
+  await (await as(w, "newbie")).ok("me/save", { fields: { education_center: { id: U1 } } });
+  assert.equal(person(w, "newbie").kind, "partner", "還沒有人按之前照舊");
+  const boss = await as(w, "super");
+  await boss.ok("review/decide", { ids: (await boss.ok<Listed>("review/list")).list.filter((x) => x.member.id === "newbie").map((x) => x.id), ok: false });
+  assert.deepEqual([person(w, "newbie").kind, person(w, "newbie").passed_by], ["outsider", null]);
+  const me = await as(w, "partner");
+  await me.ok("me/save", { identity: "consumer" });
+  await me.ok("me/save", { identity: "business" });
+  assert.deepEqual([person(w, "partner").kind, person(w, "partner").passed_by], ["partner", "review"]);
 });
