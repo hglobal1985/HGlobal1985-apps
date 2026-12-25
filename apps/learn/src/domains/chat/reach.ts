@@ -1,10 +1,10 @@
 /** 伺服器怎麼叫聊天室和信箱做事（房間裡的邏輯在 room.ts、外殼在 rooms.ts）。 */
 import type { Base } from "../../kernel/base.ts";
-import { row } from "../../kernel/db.ts";
+import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { HttpError, fail } from "../../kernel/http.ts";
-import { type ChatEvent, type DoNamespace, HQ_ID } from "../../shared.ts";
-import { ROOM_NEW } from "./room.ts";
+import { type ChatEvent, type DoNamespace, HQ_ID, chatPreview } from "../../shared.ts";
 import { secretaries } from "./hq.ts";
+import { ROOM_NEW, type RoomMsg, metaOf } from "./room.ts";
 
 type Answer<T> = { data?: T; err?: { status: number; code: string; message: string } };
 const DOWN = "聊天室暫時連不上，請過一會兒再試";
@@ -34,7 +34,38 @@ export async function room<T>(b: Base, conv: number, op: string, body: Record<st
     await ask(b.env.CHAT_ROOM, roomName(conv), "init", { members: [who.a_sub, who.b_sub] });
     r = await ask<T>(b.env.CHAT_ROOM, roomName(conv), op, body);
   }
+  // 房間說「沒有這個人」：可能是帳號剛合併，這一間還沒跟著改；改好再問一次。
+  if (r.err?.code === "not_found" && (await settle(b, conv))) r = await ask<T>(b.env.CHAT_ROOM, roomName(conv), op, body);
   return r.err ? fail(r.err.status, r.err.code, r.err.message) : (r.data as T);
+}
+
+type Join = { conv_id: number; into_id: number | null; from_sub: string; to_sub: string };
+/** 兩個帳號合併後，把還沒跟著改的聊天室改好（conv 不寫＝全部，一次最多 200 間）；回改了幾間。做到一半斷掉，下次從還沒做的接著做。 */
+export async function settle(b: Base, conv?: number): Promise<number> {
+  const list = await rows<Join>(b.chat, `SELECT conv_id, into_id, from_sub, to_sub FROM chat_joins ${conv ? "WHERE conv_id = ?1 OR into_id = ?1" : ""} ORDER BY at, conv_id LIMIT 200`, ...(conv ? [conv] : []));
+  for (const j of list) {
+    if (j.into_id) await joinRooms(b, j, j.into_id);
+    else await room(b, j.conv_id, "rename", { from: j.from_sub, to: j.to_sub });
+    await run(b.chat, "DELETE FROM chat_joins WHERE conv_id = ?", j.conv_id);
+  }
+  return list.length;
+}
+type Dump = { msgs: RoomMsg[]; more: boolean; reads: Record<string, number> };
+type Joined = { last: number; lastMsg: RoomMsg | null; reads: Record<string, number>; unread: Record<string, number> };
+/** 同一位對方的兩間接成一間：訊息照時間重排，兩邊的清單列照接好的樣子重算。原本那一間的內容留著不動。 */
+async function joinRooms(b: Base, j: Join, into: number): Promise<void> {
+  const msgs: RoomMsg[] = [];
+  let reads: Record<string, number> = {};
+  for (let after = 0; ; ) {
+    const p = await room<Dump>(b, j.conv_id, "export", { after });
+    msgs.push(...p.msgs);
+    reads = p.reads;
+    if (!p.more) break;
+    after = p.msgs.at(-1)!.seq;
+  }
+  const r = await room<Joined>(b, into, "absorb", { src: String(j.conv_id), from: j.from_sub, to: j.to_sub, msgs, reads });
+  const m = r.lastMsg;
+  if (m) await write(b.chat, Object.keys(r.reads).map((who) => st(b.chat, "UPDATE chat_members SET read_seq = ?3, unread = ?4, last_seq = ?5, last_at = ?6, last_text = ?7, last_mine = ?8 WHERE sub = ?1 AND conv_id = ?2", who, into, r.reads[who]!, r.unread[who] ?? 0, r.last, m.at, metaOf(m.meta).recalled ? "已收回訊息" : chatPreview(m), m.by_sub === who ? 1 : 0)));
 }
 
 /** 清單有沒有變過：回這位的旗子；問不到回空字串（＝當作有變過，照樣給新的）。 */

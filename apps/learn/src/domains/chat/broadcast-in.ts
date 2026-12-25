@@ -7,6 +7,7 @@ import { parse, row, rows, run, st } from "../../kernel/db.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { logError } from "../../kernel/log.ts";
 import { HQ_ID, chatPreview, isChatRole, iso } from "../../shared.ts";
+import { again } from "./backup.ts";
 import { peer1 } from "./people.ts";
 import { setRow } from "./post.ts";
 import { room, tell } from "./reach.ts";
@@ -64,7 +65,7 @@ export async function eraseIn(b: Base, sender: string, conv: number, member: str
   const m = r.lastMsg;
   const side = (who: string) =>
     st(b.chat, "UPDATE chat_members SET unread = ?3, last_at = CASE WHEN last_at = '' THEN '' ELSE ?4 END, last_text = ?5, last_mine = ?6 WHERE sub = ?1 AND conv_id = ?2 AND last_seq <= ?7", who, conv, r.unread[who] ?? 0, m?.at ?? "", m ? chatPreview(m) : "", m && m.by_sub === who ? 1 : 0, r.last);
-  await b.chat.batch([side(sender), side(member)]);
+  await b.chat.batch([side(sender), side(member), again(b, conv)]);
   await Promise.all([sender, member].map((who) => tell(b, who, [{ t: "gone", c: conv, seqs: r.gone }])));
   return true;
 }

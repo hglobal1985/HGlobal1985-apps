@@ -60,7 +60,7 @@ CREATE TABLE chat_members (
 ) WITHOUT ROWID;
 CREATE INDEX chat_members_list ON chat_members(sub, last_at DESC, peer_sub DESC);
 CREATE INDEX chat_members_unread ON chat_members(sub) WHERE unread > 0;
-CREATE INDEX chat_members_pin ON chat_members(sub) WHERE pinned_at IS NOT NULL;
+CREATE INDEX chat_members_pin ON chat_members(sub, pinned_at) WHERE pinned_at IS NOT NULL;
 CREATE INDEX chat_members_peer ON chat_members(sub, peer_sub);
 
 -- 兩個帳號合併以後，聊天室裡面還沒跟著改的：into_id 空白＝這一間換人（from→to），有寫＝把這一間的訊息接到 into_id 那一間。

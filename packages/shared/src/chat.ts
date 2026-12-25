@@ -238,4 +238,4 @@ export const BC_NO_ROLE = "群發只開放給已經設定「中心職務」的�
 export type BcReaders = { items: { peer: ChatPeer; at: string | null }[]; next: string | null };
 
 /** 後台：擔任總部秘書（聊天的窗口）的人、哪些中心一開始就顯示「會後會」。 */
-export type ChatAdmin = { secretaries: ChatPeer[]; amg: { units: string[]; ver: number } };
+export type ChatAdmin = { secretaries: ChatPeer[]; /** 還沒指定過：現在這幾位是「總部秘書」職務的人。 */ auto: boolean; amg: { units: string[]; ver: number } };

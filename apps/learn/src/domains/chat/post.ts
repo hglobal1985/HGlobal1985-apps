@@ -65,6 +65,8 @@ export type PostOptions = {
   push?: string;
   /** 這次傳的是群發試傳：標記起來，不算進任何統計。 */
   test?: boolean;
+  /** 清單和手機通知做完才回來（在背景一次傳很多位時用，才不會全部擠在一起）。 */
+  wait?: boolean;
 };
 /** 傳幾則訊息進這個對話；回自己這一邊看到的樣子（重送的回原本那一則，不會變成兩則）。 */
 export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: NewMsg[], o: PostOptions = {}): Promise<ChatMsg[]> {
@@ -74,18 +76,21 @@ export async function post(b: Base, v: Voice, conv: number, peer: string, msgs: 
   const meta = { ...(v.hq ? { by: v.me.id, name: v.me.name } : {}), ...(o.test ? { test: true } : {}) };
   const sent = await room<Sent>(b, conv, "send", { sub: v.id, at: b.now, msgs, reply: o.reply ?? null, names, meta });
   const mine = await dress(b, v.id, sent.msgs);
-  if (!sent.fresh) return mine;
   const last = sent.msgs.at(-1)!;
-  b.after(
-    (async () => {
-      const [n, theirs] = await Promise.all([setRows(b, conv, v, peer, last, sent.unread), dress(b, peer, sent.msgs)]);
-      const ev = (list: ChatMsg[], who: ChatPeer, u: number): ChatEvent[] => list.map((m) => ({ t: "msg", c: conv, m, peer: who, u }));
-      const him = (await asking).get(peer)!;
-      const [looking] = await Promise.all([tell(b, peer, ev(theirs, voicePeer(v), n.theirs)), tell(b, v.id, ev(mine, him, n.mine))]);
-      await ring(b, v, conv, peer, last.seq, o.push ?? chatPreview({ kind: last.kind, body: last.body }), looking.includes(conv));
-    })(),
-    "聊天傳訊息",
-  );
+  if (!sent.fresh) {
+    // 重送的：上一次可能剛放進房間就斷線，清單再補一次，手機不再響。
+    b.after(setRows(b, conv, v, peer, last, sent.unread), "聊天清單");
+    return mine;
+  }
+  const rest = (async () => {
+    const [n, theirs] = await Promise.all([setRows(b, conv, v, peer, last, sent.unread), dress(b, peer, sent.msgs)]);
+    const ev = (list: ChatMsg[], who: ChatPeer, u: number): ChatEvent[] => list.map((m) => ({ t: "msg", c: conv, m, peer: who, u }));
+    const him = (await asking).get(peer)!;
+    const [looking] = await Promise.all([tell(b, peer, ev(theirs, voicePeer(v), n.theirs)), tell(b, v.id, ev(mine, him, n.mine))]);
+    await ring(b, v, conv, peer, last.seq, o.push ?? chatPreview({ kind: last.kind, body: last.body }), looking.includes(conv));
+  })();
+  b.after(rest, "聊天傳訊息");
+  if (o.wait) await rest.catch(() => undefined);
   return mine;
 }
 

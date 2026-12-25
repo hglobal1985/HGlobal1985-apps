@@ -6,6 +6,7 @@ import { fail } from "../../kernel/http.ts";
 import { CHAT_SHARE_MAX, CHAT_TEXT_MAX, type Card, type ChatDraft, type ChatMsg, type ChatPage, HQ_ID, HQ_NAME, isChatRole } from "../../shared.ts";
 import { pushOn } from "../notices/devices.ts";
 import { pushTo } from "../notices/push.ts";
+import { again } from "./backup.ts";
 import { catchUp } from "./broadcast-in.ts";
 import { keepInFolder, myFiles } from "./files.ts";
 import { speaker } from "./hq.ts";
@@ -20,7 +21,7 @@ export async function voiceOf(c: Ctx, as?: unknown): Promise<Voice> {
   return { ...(await speaker(c, as === undefined ? c.q("as") : as)), me: c.self };
 }
 /** 這個對話的對方是誰；我不在裡面＝找不到。 */
-async function sideOf(b: Base, who: string, conv: number): Promise<Side> {
+export async function sideOf(b: Base, who: string, conv: number): Promise<Side> {
   const r = Number.isSafeInteger(conv) && conv > 0 ? await row<Side>(b.chat, "SELECT peer_sub, pinned_at FROM chat_members WHERE sub = ? AND conv_id = ?", who, conv) : null;
   return r ?? fail(404, "not_found", MISSING);
 }
@@ -137,17 +138,24 @@ export async function recall(c: Ctx): Promise<{ item: ChatMsg }> {
   if (r.done) {
     const name = v.hq ? HQ_NAME : v.me.name;
     const text = "UPDATE chat_members SET last_text = ? WHERE sub = ? AND conv_id = ? AND last_seq = ?";
-    if (r.wasLast) await write(c.chat, [st(c.chat, text, "你已收回訊息", v.id, conv, seq), st(c.chat, text, `${name}已收回訊息`, side.peer_sub, conv, seq)]);
+    await write(c.chat, [...(r.wasLast ? [st(c.chat, text, "你已收回訊息", v.id, conv, seq), st(c.chat, text, `${name}已收回訊息`, side.peer_sub, conv, seq)] : []), again(c, conv)]);
     c.after(
       Promise.all([
         tell(c, v.id, [{ t: "fix", c: conv, m: item[0]! }]),
         tell(c, side.peer_sub, [{ t: "fix", c: conv, m: theirs[0]! }]),
-        isChatRole(side.peer_sub) ? null : pushTo(c, side.peer_sub, { title: name, body: "已收回訊息", link: `/chat/${conv}`, id: `c-${conv}-${seq}` }, { kind: "unsend" }),
+        unsend(c, conv, seq, side.peer_sub, name),
       ]),
       "聊天收回",
     );
   }
   return { item: item[0]! };
+}
+
+/** 他還沒看到的那一則被收回了：手機上那一張通知換成「已收回訊息」，不再響。 */
+async function unsend(b: Base, conv: number, seq: number, peer: string, name: string): Promise<void> {
+  if (isChatRole(peer)) return;
+  const r = await row<{ read_seq: number }>(b.chat, "SELECT read_seq FROM chat_members WHERE sub = ? AND conv_id = ?", peer, conv);
+  if ((r?.read_seq ?? 0) < seq) await pushTo(b, peer, { title: name, body: "已收回訊息", link: `/chat/${conv}`, id: `c-${conv}-${seq}` }, { kind: "unsend" });
 }
 
 /** 在這個對話裡找字：回第幾則（同一則出現兩次算兩個），畫面自己跳。 */
