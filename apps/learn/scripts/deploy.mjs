@@ -4,6 +4,7 @@
  *   npm run deploy -w @hg/learn -- --preview --note "給杜杜龍看什麼"  預覽版：任何分支都可以，會員看不到
  *   npm run deploy -w @hg/learn -- --back                         馬上換回上一版
  *   npm run deploy -w @hg/learn -- --closed                       停機（整站「網站正在升級中」）；再部署一次就開放
+ *   npm run deploy -w @hg/learn -- --ready                        只先檢查、打包、放好程式檔，不換版（停機搬家前先做，停機時就不用等）
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
  *
  * 順序：檢查 → 打包 → 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
@@ -14,6 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { checkedBook, whyFailed } from "./checked.mjs";
 import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
 import { keep, toKeep } from "./keep.mjs";
 import { pack } from "./pack.mjs";
@@ -48,10 +50,24 @@ if (preview || t.rehearsal) {
   account();
 } else head = await deployGuard({ versionUrl: `${t.url}/api/v2/version` });
 
-step(`部署 ${seven(head)}：先檢查、打包`);
-await check();
-step("放好程式檔");
-await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
+const book = checkedBook(HERE, head);
+const built = existsSync(join(HERE, "dist/shell.json")) && existsSync(join(HERE, ".generated/front.js"));
+if (built && book.has("check")) step(`部署 ${seven(head)}：剛剛檢查、打包過了`);
+else {
+  step(`部署 ${seven(head)}：先檢查、打包`);
+  await check();
+  book.mark("check");
+}
+if (built && !preview && book.has(t.bucket)) step("程式檔剛剛放好了");
+else {
+  step("放好程式檔");
+  await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
+  if (!preview) book.mark(t.bucket);
+}
+if (has("--ready")) {
+  step("準備好了，還沒有換版");
+  process.exit(0);
+}
 step("資料庫");
 await migrate(t);
 
@@ -169,7 +185,7 @@ async function check() {
     const p = spawn("bash", ["-c", cmd], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     for (const s of [p.stdout, p.stderr]) s.on("data", (d) => (out += d));
-    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${out.slice(-3000)}`)) : (console.log(`✓ ${name}`), ok())));
+    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${whyFailed(out)}`)) : (console.log(`✓ ${name}`), ok())));
   });
   try {
     await Promise.all([go("型別", "npx tsc --noEmit -p apps/learn && npx tsc --noEmit -p apps/app"), go("測試", "npm test -w @hg/learn"), go("打包", "npm run build -w @hg/app")]);

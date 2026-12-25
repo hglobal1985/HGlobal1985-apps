@@ -51,6 +51,9 @@ export type Photo = {
   text: string;
   /** 什麼時候上傳的。 */
   at: string;
+  /** 短片：播放網址、幾秒（pic 是它的封面）。 */
+  video?: string;
+  seconds?: number;
 };
 /** 活動海報；course＝它是這一門課的海報（日期照課程的，只能在課程裡換）。 */
 export type Poster = Photo & { course: { id: string; title: string; path: string } | null };

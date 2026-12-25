@@ -2,10 +2,14 @@
 
 ## 做到哪
 1. 完成：兩個資料庫的建表檔、名冊窗口、`member-kit` 的 `roster.ts`、`unit-id.ts`。
-2. 完成：登入（大門 `/go/*`、三家 callback、以前來過嗎、請人幫我接回來、通行碼、`session/*`、`login/*`、舊接法轉送 `/auth/*/start`）、README 合約、wrangler 設定、截圖看過。
-3. 完成（帶頭的指示插隊先做）：行動大學的登入 `apps/learn/src/domains/session`（go 整頁跳轉、keep 放 Cookie／登出／換新／主畫面圖示、ways 大門畫哪幾顆）、`/api/v3/id/*` 轉送（`domains/members/routes.ts`）。測試接的是真的會員中心程式（`apps/learn/tests/central.ts`）。
-4. 現在：會員資料寫入（順序：`lib/changes.ts`＋欄位定義與規則 → 我的資料、第一次填、頭像、編號、公開隱藏 → 審核 → 夫妻、上手、認名字 → 職務、組織、獎銜與獎章 → 後台「人」 → 協助、邀請卡、通行證、社群、詞庫、自訂欄位、App 登記、共用功能、設定、通知）。
-5. 之後：`/v1` 相容與排程 → 搬家 `tools/move/domains/id.mjs` → learn 的 `domains/members`（每分鐘讀名冊事件）和畫面 `apps/app/src/features/{account,pass,people-admin}`。
+2. 完成：登入（大門 `/go/*`、三家 callback、以前來過嗎、請人幫我接回來、通行碼、`session/*`、`login/*`、舊接法轉送 `/auth/*/start`）、README 合約、wrangler 設定。
+3. 完成：行動大學的登入 `apps/learn/src/domains/session`、`/api/v3/id/*` 轉送、`mail/find`。
+4. 完成：會員資料寫入與後台（自己的資料、第一次填、審核、夫妻、上手、認名字、職務、組織、獎銜與獎章、協助窗口、合併與拆回、App 登記、通行金鑰…），全部在 `src/members/`、`src/routes/`。
+5. 完成：停機開關 `closed.ts`、每分鐘的排程 `jobs/`、看門寄信、部署腳本 `scripts/{deploy,target,smoke}.mjs`。
+6. 完成：搬資料 `tools/move/domains/id.mjs`（小工具在 `tools/move/lib/id-*.mjs`），打碼資料全部對得上，全部區一起試搬也沒有撞到。
+7. 完成：`tests/keep-login.test.ts`（「已登入的人不可以被登出」）：`tests/old.ts` 把舊會員中心真的跑起來簽發登入 → 真的搬 → 新程式認同一組登入。
+8. 現在：`/v1` 舊接法（繳作業、點餐一行都不改）＋排程其餘工作＋標準登入 OIDC＋對外窗口＋串接說明＋舊網址。
+9. 之後：hg-roster、hg-vault 每日備份（接手自帶頭）→ learn 的 `domains/members`（每分鐘讀名冊事件）→ `localId` 接進 `apps/learn/dev/start.ts` → 畫面 `apps/app/src/features/{account,pass,people-admin}`。
 
 ## 帶頭交代過的（做到那一段照做）
 - 搬資料：框架在 `tools/move/`（README、`domains/{people,catalog}.mjs` 是例子）。`name: "id"`，認領 `old-id.sqlite` 62 張表和 learn 裡跟會員中心有關的設定。試跑：`node --no-warnings tools/move/run.mjs /tmp/claude-0/s/220054932546/scratchpad/mask <輸出資料夾> --only id`。創辦人＝舊 `ui_settings.founders`（JSON 會員編號，用 `m.setting("founders")`）寫進 `persons.founder`。這幾個舊設定要認領或寫明不搬：hglobal_systems、hglobal_initial、hg_system_once、hg_system_once_backup、people_migration、people_import_rest、account_merge_skipped。上台的人用 `m.maps.personOf(名字)` 查。
@@ -34,7 +38,16 @@
 - **callback 的通行碼對不上**：先看是不是已經登入；沒有就自動再去 `/go/auto` 一次（只一次），不行才到 `/gate?why=expired`。`why` 有 failed、expired、busy、off。
 - **`hg_say`**：給畫面看的小記號（120 秒），`linked.<哪一種>`、`link.in_use|other_browser|expired|failed`；畫面說完一句話就清掉。
 
+- **停機**：`CLOSED=1` 時全部回 503（絕不可以 401）；自己家子網域的 OPTIONS 回 204，畫面才讀得到「升級中」。排程同一格最多 3 次、十分鐘可重搶；看門只在正式站跑。
+- **搬資料**：中心沒人按過審核的寰宇會員＝`passed_by='legacy'` 照舊看得到，後台列名單；被退回一次就不再照舊。沒寫中心的職務寫上本人中心。同編號兩位時先填的拿到、另一位用系統配的並列入「重複的人」。會員中心舊通知不搬（避免手機再響一次）。
+- **舊會員中心網頁的登入**只有一串 43 字（沒有「編號.」）：`findOld(web)` 用整串的雜湊找。
+- **寰宇總部可以當中心選**：系統算寰宇；總部不能停用、不能併掉、名字不能和中心一樣。
+- 同時是總部又是某中心審核員的人：審核範圍算總部（以前會打不開清單，用打碼資料抓到的）。
+- `lines`（大量查上手的字，匯出用）：`await b.roster.lines(會員編號陣列)` → `Map<編號, { platinum, diamond }>`；找不到的人不在裡面，窗口沒回答丟 `RosterDown`。
+
 ## 動到的共用檔案
+- `tools/move/domains/chat.mjs`：`after` 加 `"id"`（它要讀名冊的中心）。
+- `apps/learn/src/domains/members/tables.ts`、`apps/learn/migrations/0100_members.sql`：會員裝置、邀請點擊兩張表。
 - `packages/member-kit/src/device.ts`（新）：裝置的名字，會員中心和 App 共用。`id-client.ts`：`forward` 多帶 `x-hg-via: web`。
 - `apps/learn/src/kernel/{app,http}.ts`：會員中心、名冊窗口的錯誤轉成給會員看的錯誤（`centralError`）；`session.ts`：`fromHere`（寫入要是自己網站送的）；`env.ts`：`ID_URL`。
 - `apps/learn/tests/world.ts`：多一個 `deps`（接真的會員中心）。

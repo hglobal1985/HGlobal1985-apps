@@ -33,7 +33,7 @@ CREATE TABLE persons (
   founder           INTEGER NOT NULL DEFAULT 0 CHECK (founder IN (0, 1)), -- 寰宇創辦人
   since             TEXT,                              -- 加入日期 YYYY-MM-DD（只知道年份時是 YYYY）
   number_unknown    INTEGER NOT NULL DEFAULT 0 CHECK (number_unknown IN (0, 1)), -- 會員消費者勾了「不知道編號」
-  indexable         INTEGER NOT NULL DEFAULT 1 CHECK (indexable IN (0, 1)), -- 個人頁要不要給搜尋引擎收錄
+  indexable         INTEGER NOT NULL DEFAULT 0 CHECK (indexable IN (0, 1)), -- 個人頁要不要給搜尋引擎收錄
   invited_by        TEXT,                              -- 是誰邀請來的
   setup_at          TEXT,                              -- 第一次的資料什麼時候填好；null＝還沒填
   notice_ver        TEXT,                              -- 看過哪一版的個資說明

@@ -40,6 +40,8 @@ CREATE TABLE photos (                    -- 中心、食譜、課程區塊的照
   width INTEGER NOT NULL DEFAULT 0,
   height INTEGER NOT NULL DEFAULT 0,
   bytes INTEGER NOT NULL DEFAULT 0,
+  video_key TEXT,                        -- 短片：影片放哪裡（file_key 是它的封面）
+  seconds INTEGER NOT NULL DEFAULT 0,
   info_json TEXT NOT NULL DEFAULT '{}',  -- 拍攝時間、相機、原本的檔名；位置只給管理的人看
   by_id TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL

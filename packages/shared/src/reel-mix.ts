@@ -95,7 +95,7 @@ export type SpreadOptions = {
 };
 /**
  * 把排好的順序打散成真的要播的順序：分數和隨機各佔一部分、系列機會平均、專區輪流、連續幾支內同一門課和同一個系列不超過幾支
- * （找不到才放寬：先放寬系列、再放寬課程）。
+ * （找不到才放寬：先放寬系列、再放寬課程）。最近看過的，要等沒看過的都放完才出來。
  */
 export function spread(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOptions): MixItem[] {
   const zw = (z: string) => o.zones?.get(z) ?? 1;
@@ -115,10 +115,18 @@ export function spread(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOpti
     const few = (n: number, same: (x: MixItem) => boolean) => recent.filter(same).length < n;
     const okCourse = (x: MixItem) => few(s.maxSameCourse, (r) => r.course === x.course);
     const okSeries = (x: MixItem) => !x.series || few(s.maxSameSeries, (r) => r.series === x.series);
+    const fresh = (x: MixItem) => !o.seen?.has(x.id);
     let zone = order[0]!;
     let at = -1;
     // 嚴格照比例時，輪到哪一區就一定出那一區的；不然先找別區有沒有不重複的。
-    for (const ok of [(x: MixItem) => okCourse(x) && okSeries(x), okCourse, () => true]) {
+    for (const ok of [
+      (x: MixItem) => fresh(x) && okCourse(x) && okSeries(x),
+      (x: MixItem) => fresh(x) && okCourse(x),
+      (x: MixItem) => fresh(x) && x.course !== recent.at(-1)?.course,
+      (x: MixItem) => okCourse(x) && okSeries(x),
+      okCourse,
+      () => true,
+    ]) {
       for (const z of o.exact ? [zone] : order) if (at < 0 && (at = lists.get(z)!.findIndex(ok)) >= 0) zone = z;
       if (at >= 0) break;
     }
@@ -130,6 +138,8 @@ export function spread(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOpti
   }
   return out;
 }
+/** 只有一兩支影片的系列，照這麼多支算機會：不然「每個系列機會一樣」會讓那一支每次打開都出現。 */
+const FEW = 6;
 /** 每一支算一個先後的分數：排名和亂數照「隨機程度」混合；倍數越大越容易排前面；看過的一律排最後。 */
 function keyed(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOptions, zw: (z: string) => number): MixItem[] {
   const bal = Math.min(1, Math.max(0, s.seriesBalance / 100));
@@ -146,7 +156,7 @@ function keyed(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOptions, zw:
     z.groups.add(g);
     zone.set(x.zone, z);
   }
-  const even = (x: MixItem) => (zone.get(x.zone)!.n / zone.get(x.zone)!.groups.size / size.get(groupOf(x))!) ** bal;
+  const even = (x: MixItem) => (zone.get(x.zone)!.n / zone.get(x.zone)!.groups.size / Math.max(FEW, size.get(groupOf(x))!)) ** bal;
   const nth = new Map<string, number>();
   return ranked
     .map((x, i) => {
@@ -154,7 +164,8 @@ function keyed(ranked: readonly MixItem[], s: SpreadRules, o: SpreadOptions, zw:
       const k = nth.get(g) ?? 0;
       nth.set(g, k + 1);
       // 開了系列平均，就看它在自己系列裡排第幾：每個系列最推薦的那支都排得到前面。
-      const rank = (1 - bal) * (i / ranked.length) + bal * (k / size.get(g)!);
+      const n = size.get(g)!;
+      const rank = (1 - bal) * (i / ranked.length) + bal * (n < FEW ? (k + o.rand() * (FEW - n)) / FEW : k / n);
       const w = Math.max(0.01, x.w * even(x) * (s.zoneRotate ? 1 : zw(x.zone)));
       const luck = o.rand() ** (1 / w);
       return { x, k: (o.seen?.has(x.id) ? -10 : 0) + (1 - mixed) * (1 - rank) + mixed * luck };

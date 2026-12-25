@@ -18,7 +18,7 @@ import { type Need, type Route, Router, get, post } from "./router.ts";
 import { knowSelf } from "./self.ts";
 import { loadSession } from "./session.ts";
 import { knowSources } from "./sources.ts";
-import type { Tables } from "./tables.ts";
+import { knowTables, type Tables } from "./tables.ts";
 import { type Undos, runUndo } from "./undo.ts";
 
 export type AppOptions = {
@@ -67,6 +67,7 @@ export class App {
     knowLanes(this.jobs);
     knowCrons(this.crons);
     knowSources(o.domains);
+    knowTables(o.domains);
     knowSelf(this);
   }
   /** 地基自己的幾支網址。 */

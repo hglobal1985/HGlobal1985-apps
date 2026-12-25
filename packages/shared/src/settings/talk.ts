@@ -1,3 +1,5 @@
+import { type LineReplies, cleanReplies } from "../line.ts";
+import { CHANNEL_TUNE, LOCKER_MENU, type LevelTitles, type LockerTier, cleanMenu, isLevel } from "../locker.ts";
 import type { NoticeMail, NoticePush } from "../notice-types/def.ts";
 import { setting, shape } from "./def.ts";
 
@@ -34,6 +36,49 @@ const remind = shape({ on: REMIND.on, startDay: REMIND.startDay, everyDays: REMI
 /** 聊天（後台「溝通 › 聊天」）。 */
 export type ChatRules = { /** 這幾個中心的會員，「中心」那一顆膠囊一開始就顯示「會後會」（單位編號）。 */ amgUnits: string[] };
 
+/** 雲端檔案（後台「溝通 › 雲端檔案」）。 */
+export type LockerSettings = {
+  /** 這個獎銜以上才能用（獎銜代碼）；超級管理員、個別指定容量的都可以用。 */
+  minRank: string;
+  /** 每個獎銜的容量；沒列到的照達到的最高一級。0＝不限。 */
+  tiers: LockerTier[];
+  /** 寰宇第 1、2、3…年各多送幾 GB，累加。 */
+  bonus: number[];
+  fileMaxMb: number;
+  titles: LevelTitles;
+  menu: string[];
+  /** 照片存進來時壓成什麼樣子。 */
+  photo: { format: "avif" | "webp" | "jpeg"; quality: number; maxSide: number };
+};
+const LOCKER: LockerSettings = {
+  minRank: "Percent_3",
+  tiers: ([["Percent_3", 0.48828125], ["Percent_9", 1], ["Percent_12", 3], ["Percent_15", 5], ["Silver_Producer", 10], ["Gold_Producer", 15], ["Platinum", 30], ["Sapphire", 50], ["Emerald", 100], ["Diamond", 300], ["Crown_Ambassador", 1_022_976]] as const).map(([rank, gb]) => ({ rank, gb })),
+  bonus: Array.from({ length: 60 }, () => 1),
+  fileMaxMb: 200,
+  titles: {},
+  menu: [...LOCKER_MENU],
+  photo: { format: "avif", quality: 60, maxSide: 4096 },
+};
+const number = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+const rank = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,40}$/.test(v);
+const lockerRules = (v: unknown): LockerSettings => {
+  const s = obj(v);
+  const p = obj(s.photo);
+  const tiers = (Array.isArray(s.tiers) ? s.tiers : []).map(obj).filter((t) => rank(t.rank)).map((t) => ({ rank: t.rank as string, gb: number(t.gb, 0, 1_048_576, 0) }));
+  return {
+    minRank: rank(s.minRank) ? s.minRank : LOCKER.minRank,
+    tiers: Array.isArray(s.tiers) ? tiers.filter((t, i) => tiers.findIndex((x) => x.rank === t.rank) === i).slice(0, 60) : LOCKER.tiers,
+    bonus: Array.isArray(s.bonus) ? s.bonus.slice(0, 60).map((x) => number(x, 0, 1024, 0)) : LOCKER.bonus,
+    fileMaxMb: Math.round(number(s.fileMaxMb, 1, 4096, LOCKER.fileMaxMb)),
+    titles: Object.fromEntries(Object.entries(obj(s.titles)).filter(([k, t]) => isLevel(k) && typeof t === "string" && t.trim()).map(([k, t]) => [k, (t as string).trim().slice(0, 12)])),
+    menu: cleanMenu(s.menu),
+    photo: { format: p.format === "webp" || p.format === "jpeg" ? p.format : "avif", quality: Math.round(number(p.quality, 30, 95, LOCKER.photo.quality)), maxSide: Math.round(number(p.maxSide, 1280, 8192, LOCKER.photo.maxSide)) },
+  };
+};
+
+/** 官方 LINE（後台「溝通 › LINE」）：收回的期限、改過的回覆文字。 */
+export type LineSettings = { undoDays: number; replies: Partial<LineReplies> };
+
 /** 「talk」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const talkSettings = {
   chat: setting<ChatRules>({ amgUnits: [] }, (v) => ({ amgUnits: Array.isArray(obj(v).amgUnits) ? [...new Set((obj(v).amgUnits as unknown[]).filter((x): x is string => typeof x === "string" && x.length <= 64))].slice(0, 200) : [] })),
@@ -41,5 +86,8 @@ export const talkSettings = {
     const { push: _p, mail: _m, monthly: _o, ...n } = rules(v);
     return { ...n, push: picks(obj(v).push, ["ring", "quiet", "none"]), mail: picks(obj(v).mail, ["now", "daily", "off"]), monthly: monthly(obj(v).monthly) };
   }),
+  locker: setting<LockerSettings>(LOCKER, lockerRules),
+  line: setting<LineSettings>({ undoDays: 30, replies: {} }, (v) => ({ undoDays: Math.round(number(obj(v).undoDays, 1, 365, 30)), replies: cleanReplies(obj(v).replies) })),
+  channel: setting(CHANNEL_TUNE, shape(CHANNEL_TUNE, { wLike: [0, 20], wSave: [0, 20], wDwell: [0, 20], wSkip: [0, 20], dwellSec: [1, 60], fullSec: [2, 300], skipSec: [0, 10], halfLifeDays: [1, 365], wPersonal: [0, 10], wFresh: [0, 10], freshHalfDays: [0.5, 90], wPop: [0, 10], explorePct: [0, 100], seenHours: [0, 720], maxSameOwner: [1, 10], maxSameKind: [1, 10], wKindMix: [0, 10], pageSize: [6, 30] })),
   schedule_remind: setting<ScheduleRemind>(REMIND, (v) => ({ ...remind(v), target: obj(v).target === "next" ? "next" : "this" })),
 };
