@@ -9,7 +9,7 @@ type Raw = Record<string, Record<string, string | number | null>[]>;
 const READ: Record<string, string> = {
   brands: "SELECT id, name, pos, cats_json, logo_key, bg_key, bg_color, art_ver FROM brands ORDER BY pos, id",
   series: "SELECT id, name, shown_name, pos, list_type, sheet_title, sheet_order, sheet_strip, url_mode, show_in_all, guidance_unit, host_name, host_unit_id, edm_key, cover_key, cover_rect_json, edm_view_y, art_ver FROM series ORDER BY pos, name",
-  courses: "SELECT * FROM courses ORDER BY pos, created_at DESC, id",
+  courses: "SELECT * FROM courses WHERE trashed_at IS NULL ORDER BY pos, created_at DESC, id",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
   blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
@@ -140,7 +140,7 @@ export function build(raw: Raw): Catalog {
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
       id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
-      isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic), isSummary: yes(r.is_summary), isShort: yes(r.is_short), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
+      isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic) || course.listType === "theme", isSummary: yes(r.is_summary), isShort: yes(r.is_short) || (course.listType === "shorts" && !!r.media_id), openNew: r.open_new == null ? null : yes(r.open_new), cover: orNull(r.cover_key), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
@@ -178,6 +178,7 @@ export function build(raw: Raw): Catalog {
     editors: raw.editors!.map((r) => ({ unit: S(r.unit_id), member: S(r.member_id), create: yes(r.can_create), editOthers: yes(r.can_edit_others), deleteOthers: yes(r.can_delete_others) })),
     helpers: raw.helpers!.map((r) => ({ course: S(r.course_id), member: S(r.member_id), review: yes(r.can_review), edit: yes(r.can_edit) })),
     courseSlugs: new Map(raw.courseSlugs!.flatMap((r) => (courses.has(S(r.course_id)) ? [[`${S(r.scope_id)}/${slugKey(S(r.name))}`, { course: courses.get(S(r.course_id))!, moved: yes(r.moved) }] as const] : []))),
+    heldSlugs: new Set(raw.courseSlugs!.filter((r) => !courses.has(S(r.course_id))).map((r) => `${S(r.scope_id)}/${slugKey(S(r.name))}`)),
   };
 }
 /** 網址 /中心或系列/名稱 是哪一門課。 */

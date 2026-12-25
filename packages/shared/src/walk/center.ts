@@ -1,0 +1,84 @@
+/** 中心頁、每月課表、活動海報、停車資訊的格式。 */
+import type { CourseCard, LessonRow, Pic } from "../content.ts";
+import { norm } from "../text.ts";
+
+/** 會員中心的中心名字後面常帶一組數字代碼（「示範中心 288」），畫面上不顯示它。 */
+export const centerTitle = (name: string): string => name.replace(/\s*\d+\s*$/, "").trim() || name;
+
+/** 一個停車場；min＝走到中心幾分鐘。只有名字、沒有網址的是提醒（「大樓沒有停車位」）。 */
+export type Parking = { name: string; url: string; min: number | null };
+export const PARKING_MAX = 10;
+const text = (v: unknown, n: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, n) : "");
+/** 地圖、停車場的網址只收 https。 */
+export const mapUrl = (v: unknown): string => (typeof v === "string" && /^https:\/\/\S+$/i.test(v.trim()) ? v.trim().slice(0, 300) : "");
+export function cleanParking(v: unknown): Parking[] {
+  return (Array.isArray(v) ? v : [])
+    .map((x: Partial<Parking> | null) => {
+      const min = Math.round(Number(x?.min));
+      return { name: text(x?.name, 60), url: mapUrl(x?.url), min: min >= 1 && min <= 60 ? min : null };
+    })
+    .filter((x) => x.name || x.url)
+    .slice(0, PARKING_MAX);
+}
+/** 停車場清單改了：名字、網址照清單，每個中心自己填的步行分鐘照名字（再照網址）對回去。 */
+export const parkingFrom = (spots: readonly Parking[], had: readonly Parking[]): Parking[] =>
+  spots.map((s) => ({ name: s.name, url: s.url, min: (had.find((h) => h.name === s.name) ?? had.find((h) => !!s.url && h.url === s.url))?.min ?? null }));
+/** 比對「是不是同一個地址」：不看括號裡的補充說明、空白、臺和台、全形半形。 */
+export const addressKey = (s: string): string => norm(s.replace(/[（(][^）)]*[）)]/g, "")).replaceAll("臺", "台");
+
+export const CENTER_TABS = ["schedule", "edm", "replay", "files", "album"] as const;
+export type CenterTabKey = (typeof CENTER_TABS)[number];
+export type CenterTab = { key: CenterTabKey; label: string; hidden: boolean };
+const TAB_LABEL: Record<CenterTabKey, string> = { schedule: "課表", edm: "EDM", replay: "重播", files: "附件", album: "相簿" };
+/** 中心頁的分頁：全部中心共用同一份順序和名字；少的補在後面，全部藏起來時至少留第一個。 */
+export function cleanCenterTabs(v: unknown): { list: CenterTab[] } {
+  const src = (v as { list?: unknown } | null)?.list;
+  const had = new Map<CenterTabKey, CenterTab>();
+  for (const x of (Array.isArray(src) ? src : []) as Partial<CenterTab>[]) if (x?.key && CENTER_TABS.includes(x.key) && !had.has(x.key)) had.set(x.key, { key: x.key, label: text(x.label, 8) || TAB_LABEL[x.key], hidden: x.hidden === true });
+  for (const key of CENTER_TABS) if (!had.has(key)) had.set(key, { key, label: TAB_LABEL[key], hidden: false });
+  const list = [...had.values()];
+  if (list.every((x) => x.hidden)) list[0]!.hidden = false;
+  return { list };
+}
+
+/** 一張照片或海報。 */
+export type Photo = {
+  id: string;
+  pic: Pic;
+  /** 活動日期（海報）。 */
+  on: string | null;
+  /** 圖上的字，搜尋用。 */
+  text: string;
+  /** 什麼時候上傳的。 */
+  at: string;
+};
+/** 活動海報；course＝它是這一門課的海報（日期照課程的，只能在課程裡換）。 */
+export type Poster = Photo & { course: { id: string; title: string; path: string } | null };
+export type MonthPic = { ym: string; pic: Pic };
+
+export type CenterCard = { id: string; name: string; path: string; covers: Pic[]; /** 課表、海報、教材各有幾份。 */ n: { schedules: number; posters: number; lessons: number }; hq: boolean };
+export type CenterPage = CenterCard & {
+  /** 會員中心登記的名字；name 是畫面上顯示的。 */
+  unitName: string;
+  tabs: { key: CenterTabKey | "way"; label: string }[];
+  /** 新的月份在前。 */
+  schedules: MonthPic[];
+  posters: Poster[];
+  /** 還沒結束、可以報名的課（最近要開的在前）。 */
+  soon: CourseCard[];
+  /** 地址、停車：登入的人才有。 */
+  place: { address: string; mapUrl: string; parking: Parking[]; listId: string | null } | null;
+  follow: { on: boolean; n: number };
+  views: number;
+  /** 可以換課表、海報、封面、地址。 */
+  edit: boolean;
+};
+/** 中心主辦的教材（重播、附件）：新的在前。 */
+export type CenterLessons = { items: LessonRow[]; next: string | null };
+
+/** 後台「課表」：每個中心每個月有沒有上傳。 */
+export type ScheduleBoard = { month: string; from: string; centers: { id: string; name: string; path: string; gone: boolean; months: Record<string, { pic: Pic; at: string; by: string }> }[] };
+export type ParkingList = { id: string; name: string; spots: Parking[]; /** 哪些中心在用。 */ used: string[] };
+/** 2026-12 → 「2026 年 12 月」。 */
+export const monthText = (ym: string): string => `${ym.slice(0, 4)} 年 ${Number(ym.slice(5, 7))} 月`;
+export const isMonth = (v: unknown): v is string => typeof v === "string" && /^20\d\d-(0[1-9]|1[0-2])$/.test(v);

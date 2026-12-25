@@ -5,7 +5,7 @@ import { type Routes, get } from "../../kernel/router.ts";
 import { playAudio } from "./audio.ts";
 import { playSmall } from "./clip.ts";
 import { download } from "./dl.ts";
-import { net } from "./net.ts";
+import { net } from "../../kernel/net.ts";
 import { noFile, pub } from "./pub.ts";
 import { makeJpeg } from "./thumbs.ts";
 

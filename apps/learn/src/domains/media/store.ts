@@ -1,13 +1,13 @@
-/** 存圖、刪圖：同一張圖只存一份；有人用就絕對不刪，沒人用的進回收桶 30 天。 */
+/** 存圖、收檔案：同一張圖只存一份；有人用就絕對不刪，沒人用的進回收桶 30 天（圖片、教材檔案、聲音都是同一個回收桶）。 */
 import { DEFAULT_SHARED_UPLOAD, type SharedUploadSettings, readSharedUpload } from "../../../../../packages/server-shared/src/upload-settings.ts";
 import { iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { type Stmt, inChunks, inserts, many, marks, row, st, write } from "../../kernel/db.ts";
+import { type Stmt, inChunks, inserts, many, marks, row, rows, st, write } from "../../kernel/db.ts";
 import { fail, sha256 } from "../../kernel/http.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { type DbName, dbOf } from "../../kernel/tables.ts";
 import { extOf, imageSize, realImage } from "./image.ts";
-import { type Folder, isPicture, newKey, pubUrl } from "./keys.ts";
+import { type Folder, canDrop, isPublic, newKey, pubUrl } from "./keys.ts";
 import { readable, thumbsOf } from "./thumbs.ts";
 
 /** cover 一般封面、edm 海報、center 中心首頁大圖、photo 人物照（不縮尺寸）、logo（保留透明背景）、album 相簿照片（AVIF）。 */
@@ -57,7 +57,7 @@ export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder;
   const hash = await sha256(data);
   const had = await row<{ key: string; bytes: number; width: number; height: number }>(b.db, "SELECT key, bytes, width, height FROM images WHERE hash = ? AND kind = ? LIMIT 1", hash, o.kind);
   if (had && (await b.env.MEDIA.head(had.key))) {
-    await write(b.db, [keepImages(b, [had.key]), st(b.db, "UPDATE images SET checked = 0, at = ? WHERE key = ?", b.now, had.key)]);
+    await write(b.db, [keepFiles(b, [had.key]), st(b.db, "UPDATE images SET checked = 0, at = ? WHERE key = ?", b.now, had.key)]);
     return { ...had, url: pubUrl(had.key) };
   }
   const x = await squeeze(b, data, o.kind);
@@ -68,7 +68,7 @@ export async function saveImage(b: Base, data: ArrayBuffer, o: { folder: Folder;
   return { key, url: pubUrl(key), bytes: x.data.byteLength, ...size };
 }
 
-/** 這些檔案裡，現在還有人在用的（讀每一區 tables.ts 登記的 files 欄位，一欄都不會漏）。 */
+/** 這些檔案裡，現在還有人在用的（讀每一區 tables.ts 登記的 files 欄位，一欄都不會漏；聲音檔記在 media，有教材在用才算）。 */
 export async function usedKeys(b: Base, keys: readonly string[]): Promise<Set<string>> {
   const { domains } = await import("../index.ts"); // 用的時候才載入：每一區也會用到這支，先載入會繞成一圈
   const cols = new Map<DbName, [table: string, col: string][]>();
@@ -80,47 +80,52 @@ export async function usedKeys(b: Base, keys: readonly string[]): Promise<Set<st
       const got = await many<{ k: string }[]>(db, ...list.map(([t, c]) => st(db, `SELECT ${c} k FROM ${t} WHERE ${c} IN (${marks(part.length)})`, ...part)));
       out.push(...got.flat().map((r) => r.k));
     }
+    const sound = part.filter((k) => !isPublic(k)).map((k) => `r2:${k}`);
+    if (sound.length) out.push(...(await rows<{ media_id: string }>(b.db, `SELECT DISTINCT media_id FROM lessons WHERE media_id IN (${marks(sound.length)})`, ...sound)).map((r) => r.media_id.slice(3)));
     return out;
   });
   return new Set(found);
 }
 /** 又要用了：從回收桶拿出來。 */
-export const keepImages = (b: Base, keys: (string | null | undefined)[]): Stmt | null => {
-  const list = keys.filter((k): k is string => !!k).slice(0, 90);
-  return list.length ? st(b.db, `DELETE FROM image_trash WHERE key IN (${marks(list.length)})`, ...list) : null;
+export const keepFiles = (b: Base, keys: (string | null | undefined)[]): Stmt | null => {
+  const list = keys.filter((k): k is string => !!k);
+  return list.length ? st(b.db, "DELETE FROM file_trash WHERE key IN (SELECT value FROM json_each(?))", JSON.stringify(list)) : null;
 };
 /**
- * 換掉或刪掉圖之後叫它（放在回應後面做：c.after(dropImages(…))）：還有別的地方在用就不動，沒人用的進回收桶，30 天後才真的刪。
+ * 換掉或刪掉圖、檔案之後叫它（放在回應後面做：c.after(dropFiles(…))）：還有別的地方在用就不動，沒人用的進回收桶，30 天後才真的刪。
  */
-export async function dropImages(b: Base, keys: (string | null | undefined)[], reason: "replaced" | "deleted" | "unused" = "replaced", by = ""): Promise<number> {
-  const list = [...new Set(keys)].filter((k): k is string => !!k && isPicture(k));
+export async function dropFiles(b: Base, keys: (string | null | undefined)[], reason: "replaced" | "deleted" | "unused" = "replaced", by = ""): Promise<number> {
+  const list = [...new Set(keys)].filter((k): k is string => !!k && canDrop(k));
   if (!list.length) return 0;
   const used = await usedKeys(b, list);
   const gone = list.filter((k) => !used.has(k));
   const bytes = await Promise.all(gone.map((k) => b.env.MEDIA.head(k).then((h) => h?.size ?? 0, () => 0)));
   if (!gone.length) return 0;
-  await write(b.db, inserts(b.db, "image_trash", ["key", "bytes", "reason", "by_id", "at", "purge_at"], gone.map((k, i) => [k, bytes[i]!, reason, by, b.now, iso(b.ms + 30 * 86_400_000)]), "OR IGNORE"));
+  await write(b.db, inserts(b.db, "file_trash", ["key", "bytes", "reason", "by_id", "at", "purge_at"], gone.map((k, i) => [k, bytes[i]!, reason, by, b.now, iso(b.ms + 30 * 86_400_000)]), "OR IGNORE"));
   return gone.length;
 }
-/** 真的刪掉一張圖和它的縮圖。 */
-export async function eraseImage(b: Base, key: string): Promise<void> {
-  const small = await b.env.MEDIA.list({ prefix: thumbsOf(key), limit: 100 });
-  await b.env.MEDIA.delete([key, ...small.objects.map((o) => o.key)]);
+/** 一樣的東西，圖片用這兩個名字也可以（中心、相簿那幾區在用）。 */
+export { dropFiles as dropImages, keepFiles as keepImages };
+/** 真的刪掉一個檔案；圖片連它的縮圖一起。 */
+export async function eraseFile(b: Base, key: string): Promise<void> {
+  const small = isPublic(key) ? (await b.env.MEDIA.list({ prefix: thumbsOf(key), limit: 100 })).objects.map((o) => o.key) : [];
+  const thumb = key.startsWith("blob/") ? (await row<{ thumb_key: string | null }>(b.db, "SELECT thumb_key FROM blobs WHERE key = ?", key))?.thumb_key : null;
+  await b.env.MEDIA.delete([key, ...small, ...(thumb ? [thumb] : [])]);
 }
 
 /** 每天：回收桶滿 30 天的真的刪掉；刪之前再看一次，又有人用的拿出來。 */
 export async function purgeTrash(j: Job): Promise<{ note: string }> {
   let n = 0;
   while (j.left() > 60_000) {
-    const list = (await many<{ key: string }[]>(j.db, st(j.db, "SELECT key FROM image_trash WHERE purge_at < ? ORDER BY purge_at LIMIT 50", j.now)))[0]!.map((r) => r.key);
+    const list = (await many<{ key: string }[]>(j.db, st(j.db, "SELECT key FROM file_trash WHERE purge_at < ? ORDER BY purge_at LIMIT 50", j.now)))[0]!.map((r) => r.key);
     if (!list.length) break;
     const used = await usedKeys(j, list);
     const gone = list.filter((k) => !used.has(k));
-    for (const k of gone) await eraseImage(j, k);
-    await write(j.db, [st(j.db, `DELETE FROM image_trash WHERE key IN (${marks(list.length)})`, ...list), !!gone.length && st(j.db, `DELETE FROM images WHERE key IN (${marks(gone.length)})`, ...gone)]);
+    for (const k of gone) await eraseFile(j, k);
+    await write(j.db, [st(j.db, `DELETE FROM file_trash WHERE key IN (${marks(list.length)})`, ...list), ...(gone.length ? [st(j.db, `DELETE FROM images WHERE key IN (${marks(gone.length)})`, ...gone), st(j.db, `DELETE FROM blobs WHERE key IN (${marks(gone.length)})`, ...gone), st(j.db, `DELETE FROM media WHERE id IN (${marks(gone.length)})`, ...gone.map((k) => `r2:${k}`))] : [])]);
     n += gone.length;
   }
-  return { note: `刪掉 ${n} 張` };
+  return { note: `刪掉 ${n} 個` };
 }
 /** 每天：上傳七天了還沒有放進任何地方的圖（選了又取消的），放進回收桶。 */
 export async function sweepNew(j: Job): Promise<{ note: string }> {
@@ -128,7 +133,7 @@ export async function sweepNew(j: Job): Promise<{ note: string }> {
   while (j.left() > 60_000) {
     const list = (await many<{ key: string }[]>(j.db, st(j.db, "SELECT key FROM images WHERE checked = 0 AND at < ? ORDER BY at LIMIT 80", iso(j.ms - 7 * 86_400_000))))[0]!.map((r) => r.key);
     if (!list.length) break;
-    n += await dropImages(j, list, "unused");
+    n += await dropFiles(j, list, "unused");
     await write(j.db, [st(j.db, `UPDATE images SET checked = 1 WHERE key IN (${marks(list.length)})`, ...list)]);
   }
   return { note: `沒用到的 ${n} 張` };

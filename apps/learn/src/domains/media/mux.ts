@@ -3,7 +3,7 @@
  * 機密：MUX_SIGNING_KEY_ID、MUX_SIGNING_PRIVATE_KEY（播放）；MUX_TOKEN_ID、MUX_TOKEN_SECRET（列影片、準備聲音檔）。
  */
 import type { Env } from "../../kernel/env.ts";
-import { net } from "./net.ts";
+import { net } from "../../kernel/net.ts";
 
 const b64url = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 const b64json = (v: unknown): string => b64url(new TextEncoder().encode(JSON.stringify(v)));

@@ -77,3 +77,5 @@ export async function notify(b: Base, n: Notice): Promise<number> {
   if (did) await wake();
   return did;
 }
+/** 這件事不算數了（取消報名、收回課表）：把同一件事的通知整則拿掉。放進同一個 batch。 */
+export const unnotify = (b: Base, ...groups: [string, ...string[]]): Stmt => st(b.db, `DELETE FROM notices WHERE group_key IN (${groups.map(() => "?").join(", ")})`, ...groups);

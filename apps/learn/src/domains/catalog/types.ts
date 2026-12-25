@@ -164,6 +164,8 @@ export type Catalog = {
   slugs: Map<string, { kind: string; id: string; moved: boolean }>;
   /** `中心或系列編號/名稱` → 課程。 */
   courseSlugs: Map<string, { course: Course; moved: boolean }>;
+  /** 回收桶裡的卡還占著的（30 天內救得回來，不能給別張卡用）。 */
+  heldSlugs: Set<string>;
   /** `center:編號`、`series:編號` → 現在的網址名稱。 */
   slugOf: Map<string, string>;
 };

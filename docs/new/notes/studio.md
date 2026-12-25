@@ -16,14 +16,35 @@
 - 縮圖寬度固定 160（頭像，正方形對臉）、320、960、1280、1600；前台 `packages/kit/src/ui/media-url.ts` 的 `WIDTHS` 要一樣。
 - 搬家前已經做好的 4,500 張縮圖繼續用：設定 `thumbs.kept` 記著舊的簽名；只有改了格式或畫質才重做。每月額度 5,000 張記在 `thumb_use`（一句原子寫入），相簿最多用 70%。
 - 旋轉、模糊、亮度、邊框這些縮圖微調從來沒人用（全是預設值），拿掉。
-- 上傳同一張圖直接沿用（`images.hash`），取代每晚比對；換掉、刪掉的圖一律 `dropImages`：還有人用就不動，沒人用進回收桶 30 天。「有沒有人用」讀全部區 `tables.ts` 的 `files`。
+- 上傳同一張圖直接沿用（`images.hash`），取代每晚比對；換掉、刪掉的圖一律 `dropFiles`：還有人用就不動，沒人用進回收桶 30 天。「有沒有人用」讀全部區 `tables.ts` 的 `files`。
 - 開場短影音放 `clip/`，網址 `/api/v3/media/clip?k=…`。
-- 對外連線一律用 `net.fetch`（`domains/media/net.ts`），測試好換掉。
+- 對外連線一律用 `net.fetch`（`kernel/net.ts`），測試好換掉。
 - 固定縮圖：`lessons.still_due`＝什麼時候該抓；存教材的 batch 放 `stillStmt(...)`，再排 `media.still` 工作馬上抓；每 10 分鐘補抓，最多五次。
-- 別區要存圖：`saveImage(c, 圖, { folder, id, kind, by })`；換掉或刪掉：`c.after(dropImages(c, [舊鑰匙]), "收舊圖")`；復原：`keepImages(c, [...])` 放進同一個 batch。
+- 別區要存圖：`saveImage(c, 圖, { folder, id, kind, by })`；換掉或刪掉：`c.after(dropFiles(c, [舊鑰匙]), "收舊圖")`；復原：`keepFiles(c, [...])` 放進同一個 batch。
 - 別區要給檔案網址：`openFile(c, {...}, play)`（自己先檢查權限）；聲音 `audioUrl(env, key)`；Mux `muxPlay(env, ref, { from, to })`。
 
 ## 動到的共用檔案
 - `packages/shared/src/cloud.ts`：`ImagesBinding.transform` 多 `gravity`、`blur`。
 - `packages/kit/src/ui/media-url.ts`：縮圖寬度改成五種（160、320、960、1280、1600），選寬度的門檻 0.9 → 0.8。
 - `packages/devkit/src/stores.ts`：多 `fakeImages()`（測試用的假縮圖服務）。
+
+## AI（2026-12-25 夜，伺服器）
+**唯一出口**：`domains/ai/gate.ts` 的 `runAi`（Cloudflare）和 `claude.ts` 的 `callClaude`。測試 `ai.test.ts` 第 1 項會掃全部程式，別的地方直接叫就不過。平常不用叫這兩個，叫 `ask.ts`：
+```ts
+const text = await ask(j, { job: "words", system, prompt, maxTokens: 800, item: "tr:影片:3" }); // 文字
+const obj = jsonIn(text);                                                                      // 回答裡的 JSON
+```
+- `job` 一定要在 `packages/shared/src/ai-models.ts` 的 `AI_JOBS` 登記（名稱、說明、用哪一種模型、能不能交給 Claude）。`item` 給了＝同一件最多再試三次。
+- 丟 `AiStopped`＝今天額度用完、讀不到額度、模型不能用：**留在原地排隊，不算失敗**。丟 `AiFailed`＝這一次沒做成，`gaveUp` 是試滿了。
+- 做得比較多的背景工作先問 `await hasRoom(j, 90)`（用到九成就先停，留給會員）。
+**會員一天幾次**：`uses.ts`。種類登記在 `packages/shared/src/ai.ts` 的 `AI_USES`，沒登記的型別就過不了。
+```ts
+const back = await takeUse(c, { card: c.viewer, guest: c.guest }, "askCourse"); // 不能用、用完了會直接回錯誤
+try { … } catch (e) { await back(); throw e; }                                  // 沒回答成功就還給他
+```
+畫面按之前先問 `GET /api/v3/ai/left?use=askCourse,cards`（每一種：上限、用掉、還剩；`null`＝不限）。
+**後台**（畫面由別人做的先看這裡）：
+- 「AI 使用次數」`/admin/ai-uses`（頁面代碼 `ai.uses`）：`GET /admin/ai/uses` → `AiUsesView`；`PUT` 送 `{ ver, change: { askCourse: { ranks: { "*": 1, Platinum: 2 }, others, guest, perYear } } }`（`ranks` 沒寫的那一級跟比他低一級的一樣，`"*"`＝最低起點，0＝不能用）；單獨給某一位 `PUT /admin/ai/uses/extra { member, use, n, note }`（`-1` 不限、`null` 拿掉）。都可以復原。
+- 「AI 中心」`/admin/ai`（代碼 `ai`）：`GET /admin/ai` → `AiView`；`PUT { ver, change, agree }`，調高上限時 `agree` 要帶畫面上寫的金額 `{ day: extraUsd(daily), month: monthUsd }`，對不上回 409 `agree`；`POST /admin/ai/test` 試一下通不通。
+- 型別和說明都在 `packages/shared/src/ai.ts`、`ai-models.ts`；數字怎麼算在 `aiAllowance`。
+**看圖**：`pictures.ts` 每 10 分鐘讀 `albums/texts.ts` 排隊的圖，海報讀字＋日期＋照欄位整理（設定 `posterFields`），照片讀字＋場面。別區要直接讀一張圖用 `readPoster(b, image, 上傳時間)`、`readPhoto(b, image)`，圖先過 `forAi`（縮小、轉 JPEG）。

@@ -32,7 +32,7 @@ export default {
     m.putSetting("downloads", { ticketSec: f.ticketSec ?? 120, dailyCount: f.dailyDownloads ?? 30, dailyMb: f.dailyDownloadMb ?? 10240, importMb: f.importMaxMb ?? 300 });
 
     // ── 回收桶、用量、下載紀錄 ──
-    m.put("learn", "image_trash", learn.rows("image_trash").map((r) => ({ key: r.r2_key, bytes: r.bytes ?? 0, reason: r.reason ?? "", by_id: m.member(r.by_sub) ?? "", at: m.iso(r.deleted_at) ?? m.now, purge_at: m.iso(r.purge_at) ?? m.now })));
+    m.put("learn", "file_trash", learn.rows("image_trash").map((r) => ({ key: r.r2_key, bytes: r.bytes ?? 0, reason: r.reason ?? "", by_id: m.member(r.by_sub) ?? "", at: m.iso(r.deleted_at) ?? m.now, purge_at: m.iso(r.purge_at) ?? m.now })));
     m.put("learn", "thumb_use", learn.all("SELECT month, CASE cls WHEN 'album' THEN 'album' ELSE 'cover' END kind, COUNT(*) n FROM thumb_usage GROUP BY 1, 2"));
     m.put("learn", "downloads", learn.rows("material_downloads").map((r) => ({ id: r.id, file_id: r.att_id, course_id: r.course_id ?? "", member_id: m.member(r.member_sub) ?? "", name: r.name ?? "", size: r.size ?? 0, at: m.iso(r.created_at) ?? m.now })));
 
@@ -55,7 +55,7 @@ export default {
   },
   check(m) {
     const { learn } = m.old;
-    m.same("圖片回收桶", m.count("learn", "image_trash"), learn.count("image_trash"));
+    m.same("圖片回收桶", m.count("learn", "file_trash"), learn.count("image_trash"));
     m.same("下載紀錄", m.count("learn", "downloads"), learn.count("material_downloads"));
     m.same("縮圖用量", m.now_all("learn", "SELECT COALESCE(SUM(n), 0) n FROM thumb_use")[0].n, learn.count("thumb_usage"));
   },

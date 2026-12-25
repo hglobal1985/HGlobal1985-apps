@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { httpsUrl, kindOfFile, kindOfUrl, videoLink } from "../src/index.ts";
+
+test("貼上的影片網址：各種寫法都認得", () => {
+  const yt = { type: "youtube", ref: "dQw4w9WgXcQ" };
+  for (const s of ["dQw4w9WgXcQ", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s", "youtu.be/dQw4w9WgXcQ?si=abc", "https://m.youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/live/dQw4w9WgXcQ?feature=share", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabcdefghij123"]) assert.deepEqual(videoLink(s), yt, s);
+  assert.deepEqual(videoLink("https://www.youtube.com/playlist?list=PLabcdefghij123"), { type: "youtube-list", ref: "PLabcdefghij123" });
+  const id = "1abcdefghij1234567890";
+  for (const s of [id, `https://www.ganjingworld.com/zh-TW/video/${id}/title`, `https://www.ganjingworld.com/embed/${id}`]) assert.deepEqual(videoLink(s), { type: "gj", ref: id }, s);
+  assert.deepEqual(videoLink(`https://www.ganjingworld.com/playlist/x/${id}`), { type: "gj-list", ref: id });
+  assert.deepEqual(videoLink("https://www.ganjingworld.com/s/AbCd123"), { type: "gj-short", ref: "AbCd123" });
+  for (const s of ["", "https://example.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/@somebody", "隨便打的字"]) assert.equal(videoLink(s), null, s);
+});
+test("連結和檔案是哪一種", () => {
+  const k = (s: string) => kindOfUrl(httpsUrl(s)!);
+  assert.equal(k("docs.google.com/presentation/d/1/edit"), "google_slides");
+  assert.equal(k("https://canva.link/abc"), "canva");
+  assert.equal(k("https://www.amway.com.tw/ishare/x"), "ishare");
+  assert.equal(k("https://notyoutube.com/x"), "web");
+  assert.equal(k("https://a.test/file.PDF"), "pdf");
+  assert.deepEqual(kindOfFile("講義.PPTX").kind, "ppt");
+  assert.deepEqual(kindOfFile("沒有副檔名", "audio/mpeg").kind, "audio");
+  assert.equal(kindOfFile("x.xyz", "壞的種類").mime, "application/octet-stream");
+});
+test("網址：自動補 https，擋掉帶帳密、不是網址的", () => {
+  assert.equal(httpsUrl("example.com/a")?.href, "https://example.com/a");
+  assert.equal(httpsUrl("http://example.com/")?.protocol, "https:");
+  for (const s of ["", "javascript:alert(1)", "https://a:b@example.com", "https://localhost", "有 空白.com", null]) assert.equal(httpsUrl(s), null, String(s));
+});
