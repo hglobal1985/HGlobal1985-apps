@@ -136,6 +136,8 @@ export type Lesson = {
   ver: number;
   people: Speaker[];
   files: Attach[];
+  /** 關鍵字：AI 從標題和逐字稿讀出來的主題（domains/words）；不要的不在裡面，併過的是主要的寫法。 */
+  words: string[];
 };
 export type Media = { id: string; type: "youtube" | "mux" | "gj" | "audio" | "clip"; ref: string; seconds: number; ratio: number | null; hls: string | null; poster: string | null; dead: boolean };
 export type Person = { id: string; name: string; code: string | null; member: string | null; askOff: boolean; photos: { id: string; key: string; ver: number }[]; lessons: Lesson[] };

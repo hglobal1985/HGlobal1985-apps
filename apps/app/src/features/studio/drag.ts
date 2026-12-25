@@ -1,5 +1,2 @@
-/** 拖曳排序的手機 App 版：先不做，用每一筆「⋯」裡的上移、下移。網頁版（手機瀏覽器也是）看 drag.web.ts。 */
-import type { RefObject } from "react";
-import type { DragBox, DragHow } from "./drag-types.ts";
-
-export const useDrag = (_box: RefObject<DragBox>, _how: DragHow): void => undefined;
+/** 拖曳排序搬到共用元件了（別的後台頁也要用）；這裡只是轉過去。 */
+export { useDrag } from "@kit/ui/drag";

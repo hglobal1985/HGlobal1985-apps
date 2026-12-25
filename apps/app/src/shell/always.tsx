@@ -12,6 +12,7 @@ import { TABS } from "@shared/routes.ts";
 
 const PARTS: Record<string, ComponentType> = {
   icons: lazy(() => import("./load-icons")),
+  music: lazy(() => import("./music")),
   reels: lazy(() => import("@/features/reels/part")),
   speed: lazy(() => import("@/features/ops/watch")),
 };

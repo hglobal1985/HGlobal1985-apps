@@ -12,7 +12,11 @@ export const FAKE_UNITS: Unit[] = [
   { id: "u2", kind: "center", name: "示範二中心", parent: "sys1", pos: 3, active: true },
   { id: "u3", kind: "center", name: "示範三中心", parent: "sys1", pos: 4, active: true },
 ];
-export const FAKE_RANKS: RankStep[] = ["無", "3%", "9%", "12%", "15%", "18%", "21%", "銀章", "金章", "白金", "創辦人白金", "紅寶石", "藍寶石", "翡翠", "鑽石", "執行專才鑽石", "雙鑽石", "三鑽石", "皇冠", "皇冠大使"].map((name, i) => ({ code: i ? `r${i}` : "none", name, short: name, level: i * 10, badge: null }));
+/** 代碼和真的名冊一樣（程式裡用代碼認「白金以上」、每個獎銜的容量）。 */
+export const FAKE_RANKS: RankStep[] = [
+  ["none", "無"], ["Percent_3", "3%"], ["Percent_9", "9%"], ["Percent_12", "12%"], ["Percent_15", "15%"], ["Percent_18", "18%"], ["Percent_21", "21%"], ["Silver_Producer", "銀章"], ["Gold_Producer", "金章"], ["Platinum", "白金"],
+  ["Founders_Platinum", "創辦人白金"], ["Ruby", "紅寶石"], ["Sapphire", "藍寶石"], ["Emerald", "翡翠"], ["Diamond", "鑽石"], ["Executive_Diamond", "執行專才鑽石"], ["Double_Diamond", "雙鑽石"], ["Triple_Diamond", "三鑽石"], ["Crown", "皇冠"], ["Crown_Ambassador", "皇冠大使"],
+].map(([code, name], i) => ({ code: code!, name: name!, short: name!, level: i * 10, badge: null }));
 const rank = (name: string) => FAKE_RANKS.find((r) => r.name === name)!;
 
 type Seed = Partial<Omit<Card, "rank" | "center">> & { id: string; name: string; r?: string; u?: string };

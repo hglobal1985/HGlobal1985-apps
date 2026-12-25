@@ -56,8 +56,6 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/review-invite/:token", "報名審核邀請"],
   ["/line/bind", "綁定 LINE"],
   ["/gate", "登入"],
-  ["/privacy", "隱私權說明"],
-  ["/terms", "使用條款"],
   ["/admin", "管理中心"],
 ];
 const compiled = TITLES.map(([p, title]) => ({ re: new RegExp(`^${p.replace(/:[a-z]+/g, "[^/]+").replace("*", ".+")}$`), title }));

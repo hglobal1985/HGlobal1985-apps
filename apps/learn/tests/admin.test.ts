@@ -95,3 +95,25 @@ test("後台找人：名字、編號都找得到；沒註冊的要另外說才�
   }
   assert.equal((await w.as("secretary").get("/admin/people?q=a")).status, 403);
 });
+test("說一句話：常用的說法不花 AI；讀不懂的才問，回來不認得的對象一律丟掉；額度用完說得出原因", async () => {
+  let asked = "";
+  let answer: unknown = { reply: "非安麗會員的公益改成 20 支", ops: [{ who: ["outsider"], target: "char", do: "set", n: 20 }, { who: ["outsider"], target: "沒有這一色", do: "off" }] };
+  const w = await world({ env: { AI: { run: async (_m: string, input: { messages: { content: string }[] }) => ((asked = input.messages.at(-1)!.content), { response: JSON.stringify(answer), usage: { prompt_tokens: 900, completion_tokens: 60 } }) } } as never });
+  const page = (await w.as("super").get("/admin/audience")).body;
+  const say = (text: string) => w.as("super").post("/admin/audience/say", { text, who: "outsider", audience: page.audience, topics: page.topics, said: ["培訓少一點"] });
+  const easy = await say("公益多一點");
+  assert.equal(easy.body.ops.length, 1);
+  assert.equal(asked, "");
+  const hard = await say("想讓剛認識我們的人多看到一些做善事的暖心內容");
+  assert.equal(hard.status, 200, JSON.stringify(hard.body));
+  assert.deepEqual(hard.body.ops, [{ who: ["outsider"], target: "char", do: { n: 20 } }]);
+  assert.match(asked, /前面說過：「培訓少一點」/);
+  assert.match(asked, /目前身分：outsider/);
+  answer = { reply: "", ops: [] };
+  assert.match((await say("嗯嗯啊啊不知道怎麼講才好")).body.reply, /聽不太懂/);
+  w.env.DB.raw.exec("INSERT INTO ai_usage (day, neurons, paid) SELECT day, 999999, 0 FROM ai_usage WHERE 1 ON CONFLICT DO UPDATE SET neurons = 999999");
+  const full = await say("想讓剛認識我們的人多看到一些做善事的暖心內容");
+  assert.equal(full.status, 503);
+  assert.match(full.body.error.message, /常用的說法不用 AI/);
+  assert.equal((await w.as("secretary").post("/admin/audience/say", { text: "公益多一點", who: "outsider" })).status, 403);
+});

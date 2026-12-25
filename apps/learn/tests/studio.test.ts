@@ -52,7 +52,7 @@ test("發布：改名、新增區塊和教材、換順序，一次存好；目�
     d.course.title = "成功之夜（全新）";
     d.blocks[b] = blankBlock(b, { title: "一月", brands: ["b-food"], cats: ["營養"] });
     d.order.unshift(`#${b}`);
-    add(d, blankLesson(l, { title: "新年第一講", media: "yt:demoVideo04", on: "2027-01-02", people: [{ id: "", name: "全新講師", role: "speaker", rank: "r9", title: "示範職稱", face: false }] }), `#${b}`);
+    add(d, blankLesson(l, { title: "新年第一講", media: "yt:demoVideo04", on: "2027-01-02", people: [{ id: "", name: "全新講師", role: "speaker", rank: "Platinum", title: "示範職稱", face: false }] }), `#${b}`);
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.course.ver, 2);

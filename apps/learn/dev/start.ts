@@ -17,7 +17,7 @@ import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
-import { demoGuard, seedOps } from "./demo-ops.ts";
+import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
 import { fakeOutside } from "./outside.ts";
@@ -66,6 +66,7 @@ export async function startDev(o: DevOptions) {
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
   if (!o.data) await seedOps(env, app.crons);
+  if (!o.data) await seedWords(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
