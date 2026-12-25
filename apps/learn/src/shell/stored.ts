@@ -51,7 +51,7 @@ export async function storedFile(bucket: R2Bucket, pathname: string, head = fals
   const packed = PACKED.test(at.ext) ? await bucket.get(`${at.key}.br`) : null;
   const obj = packed ?? (await bucket.get(at.key));
   if (!obj) return null;
-  const headers = { ...storedHeaders(pathname), etag: `"${obj.etag}"`, ...(packed ? { "content-encoding": "br" } : { "content-length": String(obj.size) }) };
+  const headers = { ...storedHeaders(pathname), etag: `"${obj.etag}"`, ...(packed ? { "content-encoding": "br" } : { "content-length": String(obj.size), "accept-ranges": "bytes" }) };
   // encodeBody：告訴執行環境「內容已經壓好了」，不要再壓一次。
   return new Response(head ? null : obj.body, { headers, ...(packed ? { encodeBody: "manual" } : {}) } as ResponseInit);
 }
