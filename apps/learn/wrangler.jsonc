@@ -61,6 +61,8 @@
     ]
   },
   "observability": { "enabled": true },
+  // 程式知道自己是哪一版：上線紀錄、新版壞了自己換回上一版（domains/ops/release.ts）。
+  "version_metadata": { "binding": "VERSION" },
   // 程式自動放到離資料庫最近的機房跑；打包好的檔案還是從離會員最近的機房送。
   "placement": { "mode": "smart" }
 }

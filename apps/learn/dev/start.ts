@@ -15,6 +15,7 @@ import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
+import { seedOps } from "./demo-ops.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
@@ -59,6 +60,7 @@ export async function startDev(o: DevOptions) {
     ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
+  if (!o.data) await seedOps(env, app.crons);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
