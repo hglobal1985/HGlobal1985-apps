@@ -8,8 +8,8 @@
  * 第一包超過上限就失敗：手機第一次打開會變慢，要找出是誰把東西拉進來，不是把上限調高。
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { buildStage } from "../stage/build.mjs";
@@ -29,6 +29,24 @@ const sha = () => {
 };
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(join(dir, f.name)) : [join(dir, f.name)]));
 const gz = (file) => gzipSync(readFileSync(file), { level: 9 }).length / 1024;
+/**
+ * 程式檔的名字整理一下，回傳「把舊名字換成新名字」的函式：
+ * - 內容編號縮成 10 碼、共用檔（__shared-…）只叫 s：第一包裡列著每一頁的檔名，編號是亂碼、壓不小，頁面一多就佔掉好幾 KB。
+ * - 括號、連續的點拿掉（[...path]-編號.js → path-編號.js）：Cloudflare 遇到括號會先轉一次址，多等一趟；連續的點存不進雲端空間。
+ * - 入口檔叫 entry-編號.js：還開著舊版網站的手機，靠這個名字發現有新版（apps/mobile 的 update-notice）。
+ */
+export function tidyNames(files, entry) {
+  const to = new Map();
+  for (const f of files) {
+    const m = /^(.*)-([0-9a-f]{32})\.(\w+)$/.exec(basename(f));
+    if (!m) continue;
+    const name = f === entry ? "entry" : m[1].replace(/^__shared-[0-9a-f]+$/, "s").replace(/[^\w.-]+/g, "").replace(/\.{2,}/g, "") || "x";
+    to.set(basename(f), `${name}-${m[2].slice(0, 10)}.${m[3]}`);
+  }
+  if (new Set(to.values()).size !== to.size) throw new Error("兩個程式檔整理完變成同一個名字：把內容編號留長一點");
+  const re = /[^\s"'`/\\]+-[0-9a-f]{32}\.\w+/g;
+  return (text) => text.replace(re, (x) => to.get(x) ?? x);
+}
 
 export async function build({ out = join(HERE, "../learn/dist"), v = sha(), minify = true, limit = LIMIT_KB, quiet = false } = {}) {
   const tmp = join(HERE, ".expo/export");
@@ -39,22 +57,25 @@ export async function build({ out = join(HERE, "../learn/dist"), v = sha(), mini
   const js = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
   const css = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
   if (!js.length) throw new Error("打包結果裡找不到入口檔");
-  const kb = js.reduce((n, f) => n + gz(join(tmp, f)), 0);
-  if (minify && kb > limit) throw new Error(`第一次下載太大：${kb.toFixed(1)} KB，上限 ${limit} KB。用 npm run size -w @hg/app 看是誰變大。`);
 
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  for (const f of walk(tmp)) {
-    const name = relative(tmp, f);
+  const files = walk(tmp).map((f) => relative(tmp, f));
+  const tidy = tidyNames(files.filter((f) => f.startsWith("_expo/static/")), js.at(-1).slice(1));
+  for (const name of files) {
     if (/^(index\.html|metadata\.json)$/.test(name) || name.endsWith(".map")) continue;
-    mkdirSync(dirname(join(out, name)), { recursive: true });
-    cpSync(f, join(out, name));
+    const to = join(out, tidy(name));
+    mkdirSync(dirname(to), { recursive: true });
+    if (/^_expo\/.+\.js$/.test(name)) writeFileSync(to, tidy(readFileSync(join(tmp, name), "utf8")));
+    else cpSync(join(tmp, name), to);
   }
-  const pages = pagesMap(readFileSync(join(tmp, js.at(-1)), "utf8"));
-  const stage = await buildStage({ out, v, minify, app: { js, css, pages } });
+  const kb = js.reduce((n, f) => n + gz(join(out, tidy(f))), 0);
+  if (minify && kb > limit) throw new Error(`第一次下載太大：${kb.toFixed(1)} KB，上限 ${limit} KB。用 npm run size -w @hg/app 看是誰變大。`);
+  const pages = pagesMap(readFileSync(join(tmp, js.at(-1)), "utf8")).map(([re, list]) => [re, list.map(tidy)]);
+  const stage = await buildStage({ out, v, minify, app: { js: js.map(tidy), css: css.map(tidy), pages } });
   const all = walk(out);
   const total = all.reduce((n, f) => n + statSync(f).size, 0) / 1024 / 1024;
-  return { v, js, css, pages, stage, firstKb: kb, files: all.length, totalMb: total };
+  return { v, js: js.map(tidy), css: css.map(tidy), pages, stage, firstKb: kb, files: all.length, totalMb: total };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
