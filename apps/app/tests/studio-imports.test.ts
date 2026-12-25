@@ -8,7 +8,7 @@ import { planOf, pour, toAdd } from "@/features/studio/imports/pour.ts";
 
 const item = (n: number, more: Partial<FoundItem> = {}): FoundItem => ({
   ref: `yt:video${n}`, title: `第 ${n} 集`, on: `2026-0${n}-01`, file: null, people: [], same: "", have: false, gone: false,
-  media: { id: `yt:video${n}`, type: "youtube", ref: `video${n}`, seconds: 600, ratio: 1.78, title: `第 ${n} 集`, poster: null, hls: null, dead: false }, ...more,
+  media: { id: `yt:video${n}`, type: "youtube", ref: `video${n}`, seconds: 600, ratio: 1.78, title: `第 ${n} 集`, poster: null, hls: null, dead: "" }, ...more,
 });
 const list = (items: FoundItem[], kind: FoundList["kind"] = "list"): FoundList => ({ kind, ref: "PL1", url: "https://www.youtube.com/playlist?list=PL1", name: "示範清單", items, note: "" });
 const base = (): StudioDoc => {
