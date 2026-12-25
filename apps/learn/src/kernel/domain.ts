@@ -4,7 +4,7 @@ import type { Base } from "./base.ts";
 import type { Crons } from "./cron.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Routes } from "./router.ts";
-import type { ReportParts, TodoSource, Watch } from "./sources.ts";
+import type { ReportParts, Seek, TodoSource, Watch } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import type { Undos } from "./undo.ts";
 import type { TileSource } from "./tiles.ts";
@@ -34,6 +34,8 @@ export type Domain = {
   tiles?: TileSource;
   /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
   report?: ReportParts;
+  /** 搜尋的加強版：意思相近、影片裡講過的話。 */
+  seek?: Seek;
   /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
   merged?: (b: Base, from: string, to: string) => Promise<void>;
   gone?: (b: Base, id: string) => Promise<void>;

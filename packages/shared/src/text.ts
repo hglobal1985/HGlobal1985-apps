@@ -1,5 +1,7 @@
 /** 文字比對用的整理：全形變半形、拿掉空白、不分大小寫。名字、中心、關鍵字比對都用它。 */
 export const norm = (s: string | null | undefined): string => (s ?? "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+/** 搜尋打的字 → 一個一個詞（標點、空白都算隔開）；每個詞都整理過，可以直接和 norm() 過的文字比。 */
+export const wordsOf = (q: string | null | undefined): string[] => (q ?? "").normalize("NFKC").toLowerCase().split(/[\s、,，。．.！!？?；;：:「」『』“”"'（）()《》〈〉【】…]+/).filter(Boolean);
 /** 「、」「,」「;」或換行隔開的一串字，拆成清單。 */
 export const splitList = (s: string | null | undefined): string[] => (s ?? "").split(/[、,，;；\n]+/).map((x) => x.trim()).filter(Boolean);
 export const uniq = <T,>(a: Iterable<T>): T[] => [...new Set(a)];

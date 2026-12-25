@@ -2,6 +2,7 @@ import { type AlbumGroupSet, cleanAlbumGroups } from "../walk/album.ts";
 import { cleanCenterTabs } from "../walk/center.ts";
 import { cleanHeads } from "../walk/find.ts";
 import { RANK_SETTING } from "../walk/rank.ts";
+import { cleanSearch } from "../walk/search.ts";
 import { cleanTasks } from "../walk/task.ts";
 import { setting, shape } from "./def.ts";
 
@@ -28,6 +29,8 @@ export const walkSettings = {
   lists: setting<ListLimits>(cleanLimits(null), cleanLimits),
   /** 找課頁標題列的名稱和順序。 */
   heads: setting(cleanHeads(null), cleanHeads),
+  /** 搜尋的每一個門檻、一鍵標籤。 */
+  search: setting(cleanSearch(null), cleanSearch),
   /** 排行榜：要不要開、列前幾名、平均榜最少幾人。 */
   rank: setting(RANK_SETTING, shape(RANK_SETTING, { top: [3, 100], minPeople: [1, 100] })),
   /** 三件小事、每天的學習目標。 */
