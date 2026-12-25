@@ -69,11 +69,11 @@ export function Button({ label, sub, onPress, href, variant = "primary", icon, i
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(8), maxWidth: "100%" }}>
         {loading ? <Spinner size={20} color={paint[1]} /> : (iconNode ?? (icon ? <Icon name={icon} size={20} color={paint[1]} /> : null))}
         <View style={{ flexShrink: 1, alignItems: "center" }}>
-          <Text variant="headline" lines={1} style={{ color: paint[1], ...(small ? { fontSize: 15 } : sub ? { lineHeight: 20 } : null) }}>
+          <Text variant="headline" lines={2} center style={{ color: paint[1], ...(small ? { fontSize: 15 } : sub ? { lineHeight: 20 } : null) }}>
             {label}
           </Text>
           {sub ? (
-            <Text variant="tiny" lines={1} style={{ color: paint[1], fontWeight: "400", opacity: 0.92 }}>
+            <Text variant="tiny" lines={2} center style={{ color: paint[1], fontWeight: "400", opacity: 0.92 }}>
               {sub}
             </Text>
           ) : null}

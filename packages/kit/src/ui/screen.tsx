@@ -12,6 +12,7 @@ import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
 import { BackToTop } from "./back-to-top";
+import { usePageTitle } from "./page-title";
 import { ScrollBox, useScrollBox } from "./scroll-box.ts";
 import { PullRefresh } from "./pull-refresh";
 import { TopBar, type TopBarProps } from "./top-bar.tsx";
@@ -55,6 +56,7 @@ export function Screen({ title, subtitle, up, root, leading, right, bar, top, he
   const safe = useSafeAreaInsets();
   const { bottom } = useVisible();
   const box = useScrollBox(scrollRef);
+  usePageTitle(title);
   const [far, setFar] = useState(false);
   const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
   const side = bare ? 0 : l.gutter;

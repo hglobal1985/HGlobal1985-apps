@@ -1,9 +1,11 @@
 /** 分頁列：手機在底部（深綠底、目前分頁是黃色膠囊），平板橫式和電腦在左邊。 */
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLayout } from "../../theme/layout.ts";
 import { useTheme } from "../../theme/theme.tsx";
 import { navHeight, shadow, sideWidth } from "../../theme/tokens.ts";
 import { CountPill } from "../../ui/count-pill.tsx";
+import { fitLine } from "../../ui/fit-line.ts";
 import { Icon } from "../../ui/icon";
 import { Press } from "../../ui/press";
 import { Text } from "../../ui/text.tsx";
@@ -15,17 +17,20 @@ export function Nav(props: NavProps) {
 }
 
 function Bottom({ tabs, now, onPick }: NavProps) {
-  const { c, sz } = useTheme();
+  const { c, sz, fs } = useTheme();
+  const { width } = useLayout();
   const safe = useSafeAreaInsets();
+  // 每一格的字一樣大：照最長的那個（短影音）算，字放到最大也不會被切掉。
+  const text = Math.min(...tabs.map((t) => fitLine(t.label, width / tabs.length - 22, fs(12), 10)));
   return (
     <View role="tablist" style={{ flexDirection: "row", backgroundColor: c.navBar, boxShadow: shadow.nav, paddingBottom: safe.bottom, paddingLeft: safe.left, paddingRight: safe.right }}>
       {tabs.map((t) => (
-        <Tab key={t.key} tab={t} on={t.key === now} onPick={onPick} height={sz(navHeight)} />
+        <Tab key={t.key} tab={t} on={t.key === now} onPick={onPick} height={sz(navHeight)} text={text} />
       ))}
     </View>
   );
 }
-function Tab({ tab, on, onPick, height }: { tab: NavTab; on: boolean; onPick: NavProps["onPick"]; height: number }) {
+function Tab({ tab, on, onPick, height, text }: { tab: NavTab; on: boolean; onPick: NavProps["onPick"]; height: number; text: number }) {
   const { c } = useTheme();
   const ink = on ? c.navPillText : c.navText;
   return (
@@ -33,7 +38,7 @@ function Tab({ tab, on, onPick, height }: { tab: NavTab; on: boolean; onPick: Na
       {/* 黃色膠囊：換過來時彈一下（theme/kit.css 的 pill）。 */}
       {on ? <View {...({ dataSet: { in: "pill" } } as object)} style={{ position: "absolute", top: 5, bottom: 5, left: 8, right: 8, borderRadius: 14, backgroundColor: c.navPill }} /> : null}
       <Icon name={tab.icon} size={26} color={ink} />
-      <Text variant="tiny" lines={1} style={{ color: ink }}>
+      <Text variant="tiny" fixed lines={1} style={{ color: ink, fontSize: text }}>
         {tab.label}
       </Text>
       {tab.badge ? (

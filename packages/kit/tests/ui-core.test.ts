@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fitLine, lineWidth } from "../src/ui/fit-line.ts";
 import { test } from "node:test";
 import { columnsFor, layoutOf } from "../src/theme/layout-core.ts";
 import { fitOf, scaled } from "../src/theme/fit.ts";
@@ -44,6 +45,11 @@ test("字體：簡單畫面最大 220%，平板比手機大", () => {
   assert.equal(phone.text, 1);
   assert.ok(fitOf({ tablet: true, simple: false, size: 1, follow: false, system: 1 }).text > 1.3);
   assert.equal(fitOf({ tablet: false, simple: true, size: 9, follow: false, system: 1 }).text, 2.2);
+  // 沒開簡單畫面最多 150%；手機的字和自己調的取大的那個，不相乘；平板只再加一半。
+  assert.equal(fitOf({ tablet: false, simple: false, size: 2, follow: false, system: 1 }).text, 1.5);
+  assert.equal(fitOf({ tablet: false, simple: true, size: 1.4, follow: true, system: 1.3 }).text, 1.4);
+  assert.equal(fitOf({ tablet: true, simple: true, size: 2.2, follow: false, system: 1 }).text, 2.56);
+  assert.equal(fitOf({ tablet: false, simple: false, size: Number.NaN, follow: true, system: Number.NaN }).text, 1);
   assert.equal(scaled(16, 1), 16);
 });
 test("版面：手機一欄、平板兩欄、電腦有側欄", () => {
@@ -56,6 +62,15 @@ test("版面：手機一欄、平板兩欄、電腦有側欄", () => {
 test("舊版的「至尊模式」帶過來變成簡單畫面，壞掉的內容用預設", () => {
   const old = readPrefs(null, JSON.stringify({ on: true, size: 1.8, followSystem: false }));
   assert.deepEqual([old.simple, old.size, old.follow], [true, 1.8, false]);
+  assert.deepEqual([readPrefs(null, JSON.stringify({ on: false, size: 1.8 })).size, readPrefs(null, null).size], [1, 1]);
   assert.equal(readPrefs(null, null).sound, true);
   assert.equal(readPrefs("{壞掉", null).buzz, true);
+});
+
+test("固定格子裡的短字：放不下就縮小，不切掉", () => {
+  assert.equal(lineWidth("短影音"), 3);
+  assert.equal(fitLine("短影音", null, 26, 10), 26);
+  assert.equal(fitLine("短影音", 56, 26, 10), 18.5);
+  assert.equal(fitLine("首頁", 200, 26, 10), 26);
+  assert.equal(fitLine("很長很長很長很長的字", 40, 26, 12), 12);
 });

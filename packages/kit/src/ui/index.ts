@@ -36,6 +36,8 @@ export { undoBar, type UndoInfo } from "./undo.ts";
 export { KitHosts } from "./hosts.tsx";
 export { Screen, type ScreenProps } from "./screen.tsx";
 export { AppMark } from "./app-mark";
+export { LoginMark, type LoginVia } from "./login-mark.tsx";
+export { usePageTitle } from "./page-title";
 export { TopBar, TopBarButton, type TopBarProps } from "./top-bar.tsx";
 export { PageHeader } from "./page-header.tsx";
 export { Section, type SectionProps } from "./section.tsx";
