@@ -1,9 +1,10 @@
-/** 頁面的程式還在下載時畫的：先只有底色，過 0.15 秒還沒好才出現瓢蟲（多半根本不會看到）。 */
-import { useEffect, useState } from "react";
+/** 頁面的程式還在下載時畫的：先只有底色，過 0.15 秒還沒好才出現小樹苗（多半根本不會看到）。 */
+import { lazy, Suspense, useEffect, useState } from "react";
 import { View } from "react-native";
 import { useTheme } from "@kit/theme";
-import { Loading } from "@kit/ui";
 import { loadingPages } from "./slots.ts";
+
+const Busy = lazy(() => import("./busy"));
 
 export function Waiting() {
   const { c } = useTheme();
@@ -16,5 +17,13 @@ export function Waiting() {
       loadingPages.set((n) => n - 1);
     };
   }, []);
-  return <View style={{ flex: 1, backgroundColor: c.background }}>{late ? <Loading /> : null}</View>;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      {late ? (
+        <Suspense fallback={null}>
+          <Busy />
+        </Suspense>
+      ) : null}
+    </View>
+  );
 }

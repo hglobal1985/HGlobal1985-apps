@@ -1,5 +1,5 @@
 /** 開機（手機 App 版）。說明看 start.web.ts。 */
-import { wireApi } from "@kit/data";
+import { wireApi } from "@kit/data/client.ts";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
 import { firstData } from "@shared/first/index.ts";

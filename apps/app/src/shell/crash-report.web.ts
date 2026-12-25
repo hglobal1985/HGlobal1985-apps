@@ -2,9 +2,12 @@
 import { reportCrash } from "@kit/data";
 import { reloadOnce } from "@kit/data/reload";
 
-const STALE = /Loading module|dynamically imported module|Unable to resolve module|Failed to fetch|load.*chunk/i;
+/** 程式檔下載不到（網站剛更新、網路斷一下）。 */
+const isMissing = (e: unknown): boolean => /Loading module|dynamically imported module|Chunk .* did not finish/i.test(String((e as Error | null)?.message ?? e));
 /** 網站剛更新、舊的程式檔已經不在：自動重新載入一次。 */
-export const reloadIfStale = (e: unknown): boolean => STALE.test(String((e as Error | null)?.message ?? e)) && reloadOnce();
+export const reloadIfStale = (e: unknown): boolean => isMissing(e) && reloadOnce();
+/** 按「再試一次」：程式檔沒下載到的要整頁重來，其他的重畫就好。 */
+export const tryAgain = (e: unknown, redraw: () => unknown): void => void (isMissing(e) ? window.location.reload() : redraw());
 
 export function installCrashReport(): void {
   window.addEventListener("error", (e) => {

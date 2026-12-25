@@ -4,6 +4,8 @@ import { LayerStack } from "./stack.ts";
 
 export const layers = new LayerStack();
 let guard: HistoryGuard | null = null;
+/** 上一次「換到別筆紀錄」是什麼時候、是不是我們自己的返回鈕。 */
+const pop = { at: 0, mine: false };
 
 /** 手機鍵盤開著（看得到的範圍比整頁矮很多，而且正在打字）。 */
 function hideKeyboard(): boolean {
@@ -35,7 +37,9 @@ export function installBack(): void {
   window.addEventListener(
     "popstate",
     (e) => {
-      if (g.onPop()) e.stopImmediatePropagation();
+      if (g.onPop()) return e.stopImmediatePropagation();
+      pop.at = pop.mine ? 0 : Date.now();
+      pop.mine = false;
     },
     { capture: true },
   );
@@ -56,7 +60,12 @@ export function installBack(): void {
 }
 /** 前面還有沒有我們自己的頁面可以退。 */
 export const canStepBack = (): boolean | null => (guard ? guard.pos > 0 : null);
-export const stepBack = (): void => window.history.back();
+export function stepBack(): void {
+  pop.mine = true;
+  window.history.back();
+}
+/** 剛剛那次退回是不是手指從邊緣滑的：iPhone 會自己把畫面滑過去，我們再放一次動畫就變成滑兩次。 */
+export const cameByGesture = (): boolean => /iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent) && Date.now() - pop.at < 400;
 
 const ask = (e: BeforeUnloadEvent) => e.preventDefault();
 /** 填到一半時，關分頁、重新整理前由瀏覽器先問一次。 */
