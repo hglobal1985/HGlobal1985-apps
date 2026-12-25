@@ -2,5 +2,4 @@
 import { start } from "./src/shell/start";
 
 start();
-// eslint-disable-next-line import/first -- 開機的事要比換頁程式先做
 require("expo-router/entry");

@@ -1,12 +1,18 @@
 /** 把目錄裡的課程、教材變成前台要的卡片和列（packages/shared/src/content.ts）。全站的清單都用這兩支，不要另外組。 */
 import { type CourseCard, type GateResult, type LessonRow, type Pic, type Who } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import type { CourseGate } from "./access.ts";
-import type { Art, Course, Lesson, Speaker } from "./types.ts";
+import type { Art, Brand, Catalog, Course, Lesson, Series, Speaker } from "./types.ts";
 
 /** 公開圖片的網址；ver 一換網址就換，所以可以放心快取一年。 */
 export const pubUrl = (key: string, ver = 0): string => `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${ver}`;
 const pic = (key: string | null, ver: number, more: Partial<Pic> = {}): Pic | null => (key ? { src: pubUrl(key, ver), ...more } : null);
+
+/** 系列、品牌、中心自己的網址：全站要連過去都用這幾支（課程是 course.path）。 */
+export const seriesPath = (s: Pick<Series, "slug" | "name">): string => (s.slug ? `/${s.slug}` : `/series/${encodeURIComponent(s.name)}`);
+export const brandPath = (b: Pick<Brand, "id">): string => `/brand/${b.id}`;
+export const centerPath = (cat: Catalog, id: string): string => `/${cat.slugOf.get(`center:${id}`) ?? `center/${id}`}`;
 
 /** 橫式封面：自己的封面 > 系列的封面 > 自己的直式 EDM 取一塊 > 系列的 EDM；都沒有＝null（畫面用文字封面）。 */
 export function coverOf(a: Art, series: Art | null = null): Pic | null {
@@ -14,7 +20,16 @@ export function coverOf(a: Art, series: Art | null = null): Pic | null {
   const edm = (x: Art | null) => x && pic(x.edm, x.ver, { y: x.viewY });
   return cover(a) ?? cover(series) ?? edm(a) ?? edm(series);
 }
-export const whoOf = (p: Speaker): Who => ({ id: p.person.id, name: p.person.name, rank: p.rank, title: p.title, role: p.role });
+/** 上台的人：名字、上台當時的獎銜名稱。 */
+export const whoOf = (g: Ranks, p: Speaker): Who => ({ id: p.person.id, name: p.person.name, rank: g.rankName(p.rank), title: p.title, role: p.role });
+/** 只要能把獎銜代碼換成名稱就好（CourseGate 就可以；只畫預覽卡時不用整個 gate）。 */
+export type Ranks = { rankName(code: string): string };
+/** 同上，當時沒有記獎銜的補上他現在的：課程頁、分享文字、預覽卡用（一次查一整批）。名冊剛好沒回答就先不寫。 */
+export async function whosOf(b: Base, g: Ranks, list: readonly Speaker[]): Promise<Who[]> {
+  const need = [...new Set(list.flatMap((p) => (!p.rank && p.person.member ? [p.person.member] : [])))];
+  const cards = need.length ? await b.roster.cards(need).catch(() => null) : null;
+  return list.map((p) => ({ ...whoOf(g, p), ...(p.rank ? {} : { rank: (p.person.member && cards?.get(p.person.member)?.rankName) || "" }) }));
+}
 
 export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): CourseCard {
   return {
@@ -22,7 +37,7 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
     pic: coverOf(x.art, x.series?.art ?? null), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
     series: x.series && { id: x.series.id, name: x.series.name },
     brands: x.brands.map((b) => ({ id: b.id, name: b.name })), cats: x.cats, hosts: x.hosts,
-    who: x.lead?.people[0] ? whoOf(x.lead.people[0]) : null,
+    who: x.lead?.people[0] ? whoOf(g, x.lead.people[0]) : null,
     starts: x.starts, ends: x.ends, location: x.location, online: x.online,
     lessons: x.learn.length, minutes: x.minutes,
     // 手機 App 裡不出現金額（App 商店的規定）；網站照舊顯示原價。
@@ -57,7 +72,7 @@ export function lessonRow(g: CourseGate, l: Lesson, on: Course = l.course, gate:
     block: l.block && { id: l.block.id, title: l.block.title },
     // 沒有自己的日期＝跟著課程的日期。
     on: l.on ?? l.course.starts,
-    people: l.people.map(whoOf), pic: lessonPic(l), media: l.media?.type ?? null, seconds: secondsOf(l),
+    people: l.people.map((p) => whoOf(g, p)), pic: lessonPic(l), media: l.media?.type ?? null, seconds: secondsOf(l),
     marks: { lead: l.isLead, topic: l.isTopic, summary: l.isSummary, full: l.isFull || l.fullMark, short: l.isShort },
     files: l.files.map((f) => ({ id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.size })),
     gate,

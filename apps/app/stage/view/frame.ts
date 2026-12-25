@@ -45,7 +45,7 @@ export function frameHtml(f: Frame): string {
   const n = [...f.title].length;
   const left = f.back
     ? `<a class="sb0" href="${f.tab ? TABS.find((t) => t.key === f.tab)!.path : "/home"}" data-up aria-label="返回">${icon("back")}</a>`
-    : `<b class="lg">${icon("tree")}</b>`;
+    : `<img class="lg" src="/mark.webp?v=1" alt="">`;
   const right = f.back ? "" : `<a class="sb0" href="/find" aria-label="搜尋">${icon("find")}</a><a class="sb0" href="/chat?tab=notices" aria-label="通知">${icon("bell")}</a>`;
   return `<div id="hg-frame" class="sh"><header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1>${right}</div></header><main aria-hidden="true"><div class="sk">${SKELETONS[f.skeleton]()}</div></main><p class="sw" role="status"></p>${navHtml(f.tab, f.unread)}</div>`;
 }
@@ -62,7 +62,7 @@ export const FRAME_CSS = `
 .sh h1{flex:1;min-width:0;margin:0;padding:6px 0;font-weight:700;font-size:calc(19px*var(--tx,1));line-height:calc(25px*var(--tx,1))}
 .sh h1.m{font-size:calc(18px*var(--tx,1))}.sh h1.l{font-size:calc(16px*var(--tx,1));line-height:calc(21px*var(--tx,1))}
 .sh small{display:block;font-weight:400;font-size:calc(13px*var(--tx,1));line-height:calc(18px*var(--tx,1));color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sh .lg{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));padding:calc(6.5px*var(--ui,1));margin-right:calc(8px*var(--sp,1));border-radius:9px;background:#0C603C;color:#F5C842}
+.sh .lg{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));margin-right:calc(8px*var(--sp,1));border-radius:24%}
 .s .sh .lg{display:none}
 .sb0{color:inherit;flex:none;width:calc(48px*var(--ui,1));height:calc(48px*var(--ui,1));padding:calc(11px*var(--ui,1))}
 .sh main{position:relative;flex:1;min-height:0;overflow:hidden;margin-bottom:calc(66px*var(--ui,1) + env(safe-area-inset-bottom,0px))}

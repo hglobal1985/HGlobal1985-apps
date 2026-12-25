@@ -71,7 +71,7 @@ async function arrive(c: Ctx, back: string): Promise<Response> {
   if (mine) remember(c, others);
 
   const code = c.q("code");
-  if (code) return (mine ? await useCode(c, code, state, back, trip) : null) ?? again(c, back, trip, others);
+  if (code) return (mine ? await redeemCode(c, code, state, back, trip) : null) ?? again(c, back, trip, others);
   const linked = c.q("linked");
   if (linked && VIA.includes(linked)) return say(c, `linked.${linked}`, back);
   const error = c.q("error");
@@ -82,7 +82,7 @@ async function arrive(c: Ctx, back: string): Promise<Response> {
   return gate(error === "expired" || error === "off" ? error : "failed", back);
 }
 /** 通行碼換成登入。回 null＝這張不能用（用過、過期）。會員中心剛好沒回答：等一下再試一次，還是沒有就請他再按。 */
-async function useCode(c: Ctx, code: string, state: string, back: string, trip: Trip): Promise<Response | null> {
+async function redeemCode(c: Ctx, code: string, state: string, back: string, trip: Trip): Promise<Response | null> {
   const info = deviceInfo(c, trip.home);
   for (let i = 0; ; i++) {
     try {

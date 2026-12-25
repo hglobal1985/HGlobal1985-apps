@@ -1,5 +1,16 @@
-/** 管理中心：今天、三種身分、設定、復原紀錄（負責：3 後台）。 */
+/** 管理中心：今天、三種身分、設定、修改紀錄（負責：3 後台）。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { type Routes, get, put } from "../../kernel/router.ts";
+import { audiencePage, saveAudience } from "./audience.ts";
+import { settingRoutes } from "./settings.ts";
 import { tables } from "./tables.ts";
+import { today } from "./today.ts";
 
-export const admin: Domain = { name: "admin", tables };
+const routes: Routes = [
+  get("/admin/today", "page:today", today),
+  get("/admin/audience", "page:audience", audiencePage),
+  put("/admin/audience", "page:audience", saveAudience),
+  ...settingRoutes,
+];
+
+export const admin: Domain = { name: "admin", routes, tables };

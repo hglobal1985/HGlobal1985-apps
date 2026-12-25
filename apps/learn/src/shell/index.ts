@@ -1,7 +1,100 @@
-/** 不是 /api 的網址：畫面、分享預覽、轉址（負責：帶頭；第一個畫面的樣子由「2 看」做）。 */
+/**
+ * 不是 /api 的網址：先轉址（舊網址、換過的代碼、多出來的斜線），再由伺服器畫出第一個畫面和分享預覽卡。
+ * 這裡只決定順序；畫面長相在 reel-page.ts、frame-page.ts（負責：2 看），網址是什麼、預覽卡在 domains/share。
+ */
+import { metaOf, resolveAt } from "../domains/share/index.ts";
+import { openWithPass } from "../domains/session/keep.ts";
 import type { App } from "../kernel/app.ts";
 import type { Ctx } from "../kernel/ctx.ts";
+import { HttpError, centralError, redirect } from "../kernel/http.ts";
+import { logError } from "../kernel/log.ts";
+import { loadSession } from "../kernel/session.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, movedPath, tabOf } from "../shared.ts";
+import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
+import { titleOf } from "../../../../packages/shared/src/titles.ts";
+import type { Skeleton } from "../../../app/stage/view/frame.ts";
+import { upgradingPage } from "./down.ts";
+import { fileAt, shellAssets } from "./files.ts";
+import { framePage } from "./frame-page.ts";
+import { guidePage, wantsGuide } from "./guide.ts";
+import { pageHeaders } from "./headers.ts";
+import { reelPage } from "./reel-page.ts";
+import { whoOf } from "./types.ts";
 
-export async function page(_c: Ctx, _app: App): Promise<Response> {
-  return new Response("還沒接上畫面", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+export async function page(c: Ctx, app: App): Promise<Response> {
+  if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
+  if (c.env.CLOSED === "1") return down();
+  try {
+    return await open(c, app);
+  } catch (e) {
+    if (!(e instanceof HttpError) && !centralError(e)) c.after(logError(c, "畫第一個畫面", e, { who: c.real?.id ?? "", version: c.env.GIT_SHA ?? "" }), "記錄錯誤");
+    return down();
+  }
 }
+/** 停機、出錯：整頁「網站正在升級中」，會自己再試；這時候放好的登入 Cookie 照樣帶回去（finish 會加）。 */
+const down = (): Response => new Response(upgradingPage(), { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "180" } });
+/** 轉到自己網站裡的網址：開頭一定只有一條斜線，不可以被帶去別的網站。 */
+const to = (path: string, status: 302 | 308 = 302): Response => redirect(path.replace(/^[/\\]+/, "/"), status, { "cache-control": "no-store" });
+
+async function open(c: Ctx, app: App): Promise<Response> {
+  const search = c.url.search;
+  const path = c.url.pathname.replace(/\/{2,}/g, "/").replace(/(?!^)\/$/, "");
+  if (path !== c.url.pathname) return to(path + search, 308);
+
+  const site = app.site.find("GET", path);
+  if (site) {
+    c.params = site.params;
+    return (await site.route.run(c)) as Response;
+  }
+  const file = await fileAt(c, path);
+  if (file) return file;
+  // 主畫面的圖示第一次打開（/?t=通行證）：先換成登入，再轉到乾淨的網址。
+  const entered = await openWithPass(c);
+  if (entered) return entered;
+  const moved = movedPath(path, search) ?? movedAdmin(path, search);
+  if (moved) return to(moved);
+  if (path.startsWith("/dev/") && c.env.DEV !== "1") return frame(c, app, path, search, NONE);
+
+  await loadSession(c);
+  let at: At | null = null;
+  if (asksAt(path, search)) {
+    // 會員中心剛好沒有回答：先畫外框，App 會自己再問；不可以說成沒有這一頁。
+    at = await resolveAt(c, path, search).catch((e: unknown) => (centralError(e) || (e instanceof HttpError && e.status === 503) ? null : Promise.reject(e)));
+    if (at?.to) return to(atMoved(at.to, path, search), MEMBER_CODE.test(path.split("/")[1]!) ? 308 : 302);
+  }
+  return frame(c, app, path, search, at);
+}
+const NONE: At = { kind: "none", id: "", to: null, first: [] };
+
+async function frame(c: Ctx, app: App, path: string, search: string, at: At | null): Promise<Response> {
+  const ua = c.req.headers.get("user-agent") ?? "";
+  const [assets, meta] = await Promise.all([shellAssets(c), metaOf(c, path, search, at)]);
+  const send = (html: string, kind: "page" | "guide" = "page", status = 200): Response => new Response(html, { status, headers: pageHeaders(assets, kind) });
+  // LINE、Facebook 等 App 的內建瀏覽器：先給很小的那一頁，按了才用手機自己的瀏覽器打開。
+  if (wantsGuide(path, ua, c.req.headers.get("cookie"))) return send(guidePage({ meta, assets }), "guide");
+
+  const reels = path === "/" || path.startsWith("/reel/");
+  // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
+  const shared = path !== "/" || c.q("rp") || c.q("c") ? `&open=${encodeURIComponent(c.url.href)}` : "";
+  const [boot, feed, pulse] = await Promise.all([
+    app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
+    reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,
+    c.viewer ? (app.inside(c, "/notices/pulse").catch(() => null) as Promise<{ chat?: number } | null>) : null,
+  ]);
+  if (pulse) boot.data["/notices/pulse"] = pulse;
+  const both = { who: whoOf(boot), boot, assets, meta, ua, ...(pulse?.chat ? { unread: pulse.chat } : {}) };
+  if (reels) return send(reelPage({ ...both, feed, ...(feed?.lost ? { lost: feed.lost } : {}) }));
+  const kind = at?.kind;
+  return send(
+    framePage({
+      ...both,
+      tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null),
+      title: titleOf(path) ?? at?.title ?? (kind === "none" ? "找不到這一頁" : asksAt(path, search) ? "" : undefined),
+      ...(kind ? { skeleton: SKELETON[kind] } : {}),
+    }),
+    "page",
+    kind === "none" ? 404 : 200,
+  );
+}
+const TAB_OF: Record<AtKind, TabKey | null> = { course: "find", series: "find", brand: "find", center: "find", person: "find", locker: "find", list: "find", recipe: "find", pick: "find", none: null };
+const SKELETON: Record<AtKind, Skeleton> = { course: "course", series: "cards", brand: "cards", center: "cards", person: "cards", locker: "list", list: "list", recipe: "course", pick: "list", none: "none" };

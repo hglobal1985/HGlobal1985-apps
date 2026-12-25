@@ -104,6 +104,10 @@ export class CourseGate {
     // 自己上台分享過的課：整堂都直接看，不用報名。
     for (const p of (o.viewer && o.cat.speakers.get(o.viewer.id)) ?? []) for (const l of p.lessons) this.mineC.add(l.course.id);
   }
+  /** 獎銜代碼 → 名稱（白金）；沒有、階梯裡找不到的是空字串。 */
+  rankName(code: string): string {
+    return code === "none" ? "" : (this.ranks.get(code)?.name ?? "");
+  }
   shape(c: Course): GateCourse {
     let x = this.shapes.course.get(c.id);
     if (!x) {

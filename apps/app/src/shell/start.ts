@@ -3,13 +3,14 @@ import { wireApi } from "@kit/data/client.ts";
 import { installBack, wirePages } from "@kit/layers";
 import { startSession } from "@kit/session";
 import { firstData } from "@shared/first/index.ts";
+import { movedPath } from "@shared/routes.ts";
 import { installCrashReport } from "./crash-report";
 import { loadPage } from "./routes";
 
 export function start(): void {
   installCrashReport();
   installBack();
-  wirePages({ load: loadPage, first: firstData });
+  wirePages({ load: loadPage, first: firstData, moved: movedPath });
   wireApi({ base: "https://learn.hglobal1985.com" });
   startSession(null);
 }

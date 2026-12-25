@@ -1,0 +1,28 @@
+/** 管理中心：今天、設定的修改紀錄、操作紀錄（前後端共用的格式）。三種身分在 audience.ts、花費與備份在 ops.ts。 */
+import type { TodoGroup, WatchItem } from "./talk.ts";
+
+/** 正在幫你做的事：同一種背景工作（影片轉檔、逐字稿、匯入…）合成一列。 */
+export type Doing = {
+  kind: string;
+  label: string;
+  /** 做完幾件、一共幾件（這一批）。 */
+  done: number;
+  total: number;
+  /** 還沒做完、停下來等人看的。 */
+  bad: number;
+  note: string;
+  since: string;
+};
+/** 網站狀態那張小卡。null＝現在還不知道（剛開站、還沒有人用）。 */
+export type SiteState = { /** 打開首頁要幾秒（今天會員手機上量到的，一半的人比這個快）。 */ openSec: number | null; /** 今天的錯誤有幾次。 */ errors: number; /** 本月到今天多花多少錢（美金，不含固定月費）。 */ cost: number | null };
+export type TodayPage = {
+  /** 還有幾件要你決定。 */
+  n: number;
+  groups: TodoGroup[];
+  /** 現在讀不到的是哪幾種（不可以說成「都處理完了」）。 */
+  down: string[];
+  /** 主動提醒裡現在有狀況的（只有超級管理員看得到）。 */
+  alerts: WatchItem[];
+  doing: Doing[];
+  site: SiteState | null;
+};

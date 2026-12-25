@@ -2,12 +2,14 @@
 import { iso } from "../../shared.ts";
 import { st, write } from "../../kernel/db.ts";
 import type { Domain } from "../../kernel/domain.ts";
+import { undoSetting } from "../../kernel/setting.ts";
 import { tables } from "./tables.ts";
 
 const daysAgo = (n: number): string => iso(Date.now() - n * 86_400_000);
 export const core: Domain = {
   name: "core",
   tables,
+  undos: { setting: undoSetting },
   crons: [
     {
       name: "core.sweep",
