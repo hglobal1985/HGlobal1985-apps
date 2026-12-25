@@ -109,7 +109,7 @@ export async function merge(c: Ctx, keptId: string, droppedId: string, picks: Re
   for (const [work, data, db] of [[w, roster, "roster"], [v, vault, "vault"]] as const) moveTables(work, data, db, { kept, dropped, take, fieldOf });
   await personWork(c, w, v, kept, dropped, take, vault.get("logins.member_id.dropped") ?? []);
   w.settled(`review:${droppedId}`);
-  w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/account" });
+  w.tell(keptId, "merged", { title: "你的兩個帳號合在一起了", body: "以前的登入方式、名片網址都可以繼續用。不是你要的話，請聯絡你的上手或中心的窗口。", link: "/me/settings/account" });
   const id = newUuid(c.now.getTime());
   const [r, s] = [w.parts, v.parts];
   await both(
@@ -264,7 +264,7 @@ export async function split(c: Ctx, id: string, who: Who): Promise<{ members: st
     [
       ...of("roster"),
       event(c, "split", m.dropped, m.kept), note(c, "split", m.kept, who.by, who.app, { merge: id, dropped: m.dropped }),
-      ...[m.kept, m.dropped].map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/account" }), c.at)), event(c, "notice", m.kept),
+      ...[m.kept, m.dropped].map((x) => st("INSERT INTO notices (member_id, type, payload_json, at) VALUES (?, 'merged', ?, ?)", x, JSON.stringify({ title: "你的帳號拆回來了", body: "資料回到合併以前的樣子。", link: "/me/settings/account" }), c.at)), event(c, "notice", m.kept),
     ],
   );
   await refresh(c, [m.kept, m.dropped], who.app, true);

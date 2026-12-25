@@ -119,6 +119,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `me/cards` | 我 | – | `{ cards }` 我發的邀請卡 |
 | `me/cards/make` | 我 | `{ name, identity, center, rank, note, uses, days }` 先幫他填好的 | `{ card, cards }` |
 | `me/cards/end` | 我 | `{ id }` | `{ cards }` |
+| `me/invitees` | 我 | – | `{ list: [{ id, name, avatar, at, done }], total }`：用我的邀請註冊的人，`done`＝第一次的資料什麼時候填好 |
 | `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
 | `me/delete` | 我 | `{ ok: "ok" }` 刪除自己的帳號，馬上生效 | `{ members }`；409 `last_super_admin` |
 
@@ -174,6 +175,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `claims/list` | 我（超級管理員） | – | `{ list }` 「請人幫我接回來」：`guess`＝名字一樣的會員，`opened`＝他已經開了新帳號（改用合併） |
 | `claims/decide` | 我（超級管理員） | `{ id, member }`，`member: null`＝不接 | `{ ok: true }` |
 | `today/count` | 我 | – | `{ reviews }` 幾件等我審核；總部多給 `since`（等最久的那件）、`claims`、`dups`、`names`、`legacy`、`rolesMissing`、`loose`、`hooksFailed` |
+| `today/waiting` | App | – | `{ list: [{ kind: "review" \| "claim", id, at, to: [會員編號…] }] }`：全部還沒處理的事和該由誰處理，早上提醒用 |
 | `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
 | `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
 | `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |

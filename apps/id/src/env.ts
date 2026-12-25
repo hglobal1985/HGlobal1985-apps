@@ -61,11 +61,13 @@ export type Ctx = {
   fetch: typeof fetch;
   /** 回應送出後才做；失敗只記下來。 */
   after(p: Promise<unknown>): void;
+  /** 這次有沒有留下 App 要知道的事（合併、刪除、通知…）：有的話回應會多帶 x-hg-news，App 不用等下一分鐘。 */
+  news: { some: boolean };
 };
 export function makeCtx(env: Env, ctx: ExecutionContext, deps: Deps = realDeps): Ctx {
   const now = deps.now();
   return {
-    env, roster: env.ROSTER, vault: env.VAULT, issuer: env.ISSUER.replace(/\/+$/, ""), now, at: now.toISOString(), fetch: deps.fetch,
+    env, roster: env.ROSTER, vault: env.VAULT, issuer: env.ISSUER.replace(/\/+$/, ""), now, at: now.toISOString(), fetch: deps.fetch, news: { some: false },
     after: (p) => ctx.waitUntil(p.catch((e: unknown) => console.error("背景工作失敗：", (e as Error).message.slice(0, 200)))),
   };
 }

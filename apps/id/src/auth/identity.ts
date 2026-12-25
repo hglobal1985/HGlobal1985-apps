@@ -56,7 +56,7 @@ export async function signUp(c: Ctx, i: Identity, country: string, app: string |
 const linkedNotice = (c: Ctx, member: string, i: Identity): Stmt =>
   st(
     "INSERT INTO notices (member_id, type, payload_json, same, at) VALUES (?, 'login.linked', ?, ?, ?) ON CONFLICT DO NOTHING",
-    member, JSON.stringify({ title: `你的帳號加上了${PROVIDER_NAME[i.provider]}登入`, body: "以後兩種都可以登入。不是你加的話，打開就可以拿掉。", link: "/me/account?open=logins" }), `login:${i.provider}:${i.sub}`, c.at,
+    member, JSON.stringify({ title: `你的帳號加上了${PROVIDER_NAME[i.provider]}登入`, body: "以後兩種都可以登入。不是你加的話，打開就可以拿掉。", link: "/me/settings/account" }), `login:${i.provider}:${i.sub}`, c.at,
   );
 
 /** 把一種登入方式接到這個人的帳號。別人已經在用就不接（兩個帳號要不要合起來，由杜杜龍決定）。 */

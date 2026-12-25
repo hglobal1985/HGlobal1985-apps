@@ -74,7 +74,7 @@ function told(j: Job): void {
   if (mine(j) || j.x.p.registered !== 1) return;
   const labels = [...new Set([...j.changed].flatMap((k) => (k === "identity" ? ["身分"] : k === "member_number" ? ["會員編號"] : [j.f.map.get(k)?.label ?? []].flat())))];
   if (!labels.length) return;
-  j.w.tell(j.x.p.id, "me.changed", { title: `${j.o.who.name ?? "管理人員"}幫你更新了資料`, body: `改了：${labels.join("、")}。不對的話，打開就可以自己改。`, link: "/me/account", group: `mine:${j.x.p.id}` });
+  j.w.tell(j.x.p.id, "me.changed", { title: `${j.o.who.name ?? "管理人員"}幫你更新了資料`, body: `改了：${labels.join("、")}。不對的話，打開就可以自己改。`, link: "/me/settings/profile", group: `mine:${j.x.p.id}` });
 }
 
 /** 切換身分：已經填的都留著，只是用不到的先不顯示。 */

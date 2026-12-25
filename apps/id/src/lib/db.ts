@@ -75,10 +75,10 @@ export async function drainOutbox(c: Ctx, limit = 50): Promise<{ done: number; s
  * 就算有一天資料庫倒回昨天，新的號碼也一定比 App 讀過的大，不會漏讀。
  */
 export const event = (c: Ctx, kind: string, member: string | null, other: string | null = null): Stmt =>
-  st("INSERT INTO events (seq, kind, member_id, other, at) VALUES (MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?), ?, ?, ?, ?)", c.now.getTime(), kind, member, other, c.at);
+  ((c.news.some = true), st)("INSERT INTO events (seq, kind, member_id, other, at) VALUES (MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?), ?, ?, ?, ?)", c.now.getTime(), kind, member, other, c.at);
 /** 同一種事件一次寫好幾個人。 */
 export const eventsFor = (c: Ctx, kind: string, members: readonly string[], other: string | null = null): Stmt =>
-  st("INSERT INTO events (seq, kind, member_id, other, at) SELECT MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?) + x.key, ?, x.value, ?, ? FROM json_each(?) x", c.now.getTime(), kind, other, c.at, JSON.stringify(members));
+  ((c.news.some = true), st)("INSERT INTO events (seq, kind, member_id, other, at) SELECT MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?) + x.key, ?, x.value, ?, ? FROM json_each(?) x", c.now.getTime(), kind, other, c.at, JSON.stringify(members));
 /** 只記「誰做了什麼」，沒有改到可以復原的資料（登入、加登入方式…）。 */
 export const note = (c: Ctx, what: What, member: string | null, by: string | null, app: string | null, detail?: Record<string, unknown>): Stmt =>
   st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, ?, ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), what, member, detail ? JSON.stringify(detail) : null, by, app, c.at);

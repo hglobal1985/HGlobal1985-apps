@@ -61,7 +61,7 @@ const labelWork = (dist: Label, a: Side, b: Side): Stmt[] => {
 };
 /** 寫在一起的名字換了，兩個人的搜尋拆字都要重做。 */
 const relabelWork = (dist: Label, a: Side, b: Side): Stmt[] => [...labelWork(dist, a, b), ...partsWork(a.id), ...partsWork(b.id)];
-const BIND_LINK = "/me/account?open=couple";
+const BIND_LINK = "/me/settings/profile?open=couple";
 
 /** 兩個人綁成夫妻。a＝動手的人（或後台選的第一位）；mine＝a 這次填的編號（重複的那一組排第一）。 */
 export async function bindWork(w: Work, book: Book, a: Person, b: Person, by: "member" | "staff", more: { mine?: NumberEntry[]; first?: string } = {}): Promise<void> {
@@ -114,8 +114,8 @@ export async function unbindWork(w: Work, a: Person, b: Person): Promise<void> {
   w.drop(a.p.id, "dists", { id }, { ...rest, created_at: rest.bound_at ?? c.at, updated_at: c.at });
   w.derive(...coupleWork(a.p.id, null), ...coupleWork(b.p.id, null), ...(await codesWork(c, [codeInput(a.numbers, [a]), codeInput(b.numbers, [b])])));
   const body = "獎銜和會員編號回到你自己原本的。";
-  w.tell(b.p.id, "couple.unbound", { title: `你和${a.p.display}的夫妻綁定解除了`, body, link: "/me/account" });
-  w.tell(a.p.id, "couple.unbound", { title: `你和${b.p.display}的夫妻綁定解除了`, body, link: "/me/account" });
+  w.tell(b.p.id, "couple.unbound", { title: `你和${a.p.display}的夫妻綁定解除了`, body, link: "/me/settings/profile" });
+  w.tell(a.p.id, "couple.unbound", { title: `你和${b.p.display}的夫妻綁定解除了`, body, link: "/me/settings/profile" });
 }
 
 export type CoupleSet = { mode?: unknown; first?: unknown; label?: unknown };

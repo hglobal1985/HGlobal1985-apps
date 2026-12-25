@@ -29,6 +29,26 @@ export async function today(c: Mine): Promise<Partial<Today>> {
   return { reviews, ...x!, claims: v?.n ?? 0, ...(boss ? {} : { dups: 0, names: 0, hooksFailed: 0 }) };
 }
 
+/** 全部還沒處理的事、什麼時候來的、該由誰處理：App 早上提醒「放太久」的用。同一位會員的中心和獎銜算一件。 */
+export async function waitingAll(c: Ctx): Promise<{ kind: "review" | "claim"; id: string; at: string; to: string[] }[]> {
+  const [asks, staff, claims] = await Promise.all([
+    rows<{ member_id: string; unit: string | null; at: string }>(c.roster, "SELECT member_id, unit, MIN(created_at) AS at FROM requests WHERE state = 'waiting' GROUP BY member_id, unit ORDER BY 3 LIMIT 1000"),
+    rows<{ member_id: string; role: string; unit: string }>(c.roster, "SELECT r.member_id, r.role, r.unit FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.role IN ('super_admin', 'secretary', 'reviewer', 'president') AND p.state = 'ok'"),
+    rows<{ id: string; at: string }>(c.vault, "SELECT id, at FROM claims WHERE state = 'waiting' ORDER BY at LIMIT 200"),
+  ]);
+  const boss = staff.filter((r) => r.role === "super_admin").map((r) => r.member_id);
+  const hq = staff.filter((r) => r.role === "super_admin" || r.role === "secretary").map((r) => r.member_id);
+  const list = new Map<string, { kind: "review"; id: string; at: string; to: string[] }>();
+  for (const a of asks) {
+    const own = staff.filter((r) => a.unit && r.unit === a.unit && (r.role === "reviewer" || r.role === "president") && r.member_id !== a.member_id).map((r) => r.member_id);
+    const to = [...new Set(own.length ? own : hq)].filter((id) => id !== a.member_id);
+    const had = list.get(a.member_id);
+    if (had) had.to = [...new Set([...had.to, ...to])];
+    else list.set(a.member_id, { kind: "review", id: a.member_id, at: a.at, to });
+  }
+  return [...list.values(), ...claims.map((x) => ({ kind: "claim" as const, id: x.id, at: x.at, to: [...new Set(boss)] }))];
+}
+
 export type Overview = {
   members: { total: number; week: number; active: number; off: number; noName: number; notSetUp: number; book: number };
   kinds: Record<string, number>;

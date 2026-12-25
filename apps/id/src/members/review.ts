@@ -80,7 +80,7 @@ export function passRank(w: Work, b: Book, x: Person, code: string | null): void
   w.touch(x.p.id, "rank");
   if (!x.mate) return;
   w.touch(x.mate.id, "rank");
-  w.tell(x.mate.id, "couple.rank", { title: `你的獎銜跟著${x.p.display}更新了`, body: `現在是「${rankName(b, code) ?? "無"}」`, link: "/me/account" });
+  w.tell(x.mate.id, "couple.rank", { title: `你的獎銜跟著${x.p.display}更新了`, body: `現在是「${rankName(b, code) ?? "無"}」`, link: "/me/settings/profile" });
 }
 
 export type Decider = Pick<Card, "id" | "roles">;
@@ -108,7 +108,7 @@ export function decideWork(w: Work, b: Book, x: Person, me: Decider, r: RequestR
   else if (ok) (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 1, passed_by: "review" }), w.touch(x.p.id));
   // 搬家前從來沒有人按過、先照舊看得到的人：現在有人看過、退回了，就不能再照舊
   else if (r.field === "center" && x.p.passed_by === "legacy") (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 0, passed_by: null }), w.touch(x.p.id, "hglobal"));
-  w.tell(x.p.id, "review.done", { title: ok ? "資料審核通過了" : "資料沒有通過審核", body: ok ? what : `${what}${why ? `（${why}）` : ""}，已經維持原本的資料。可以改好再送一次。`, link: "/me/account", group: `mine:${x.p.id}` });
+  w.tell(x.p.id, "review.done", { title: ok ? "資料審核通過了" : "資料沒有通過審核", body: ok ? what : `${what}${why ? `（${why}）` : ""}，已經維持原本的資料。可以改好再送一次。`, link: "/me/settings/profile", group: `asked:${x.p.id}` });
   settled(w, x, r.id);
 }
 /** 關掉「會員消費者要先審核」：還在等的直接算數。 */
@@ -118,7 +118,7 @@ export function releaseConsumer(w: Work, b: Book, x: Person): void {
   w.set(x.p.id, "requests", { id: r.id }, undecided(r), { state: "approved", decided_at: w.c.at, decided_by: w.who.by, why: "release" });
   delete x.waiting.consumer;
   if (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 1, passed_by: "auto" })) w.touch(x.p.id);
-  w.tell(x.p.id, "review.done", { title: "資料審核通過了", body: askText(b, "consumer", r), link: "/me/account", group: `mine:${x.p.id}` });
+  w.tell(x.p.id, "review.done", { title: "資料審核通過了", body: askText(b, "consumer", r), link: "/me/settings/profile", group: `asked:${x.p.id}` });
   settled(w, x, r.id);
 }
 /** 這一件不用再看了：還沒送出去的收回；這位會員沒有別的在等，就把大家手上那一則標成看過。 */
