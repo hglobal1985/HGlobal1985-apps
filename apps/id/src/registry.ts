@@ -36,7 +36,7 @@ export async function appList(c: Ctx): Promise<{ apps: AppView[]; choices: Retur
     rows<{ app: string; n: number; at: string }>(c.roster, "SELECT app, COUNT(*) AS n, MAX(last_at) AS at FROM app_members GROUP BY app"),
     rows<{ app: string; waiting: number; failed: number; at: string | null }>(c.roster, "SELECT app, SUM(state = 'waiting') AS waiting, SUM(state = 'failed') AS failed, MAX(CASE WHEN state = 'sent' THEN last_at END) AS at FROM hooks GROUP BY app"),
     rows<KeyRow>(c.vault, "SELECT id, app, kind, created_at, last_at FROM service_keys WHERE ended_at IS NULL ORDER BY app, created_at DESC"),
-    rows<{ app: string; n: number }>(c.vault, "SELECT app, n FROM service_uses WHERE day = ?", c.at.slice(0, 10)),
+    rows<{ app: string; n: number }>(c.vault, "SELECT s.app, s.n FROM (SELECT DISTINCT app FROM service_keys WHERE ended_at IS NULL) k CROSS JOIN service_uses s ON s.app = k.app AND s.day = ?", c.at.slice(0, 10)),
     rows<{ id: string; returns_json: string; leaves_json: string }>(c.vault, "SELECT id, returns_json, leaves_json FROM oauth_clients"),
     fieldBook(c),
   ]);
@@ -166,7 +166,7 @@ export async function appDrop(c: Ctx, id: string, who: Who): Promise<{ ok: true 
   if (used?.n) return fail(409, "in_use", `有 ${used.n} 位會員用過，不能刪除，請改成停用`);
   await both(
     c, "app.drop",
-    [st("UPDATE service_keys SET ended_at = ? WHERE app = ? AND ended_at IS NULL", c.at, id), st("DELETE FROM oauth_clients WHERE id = ?", id), st("DELETE FROM oauth_tokens WHERE client = ?", id)],
+    [st("UPDATE service_keys SET ended_at = ? WHERE app = ? AND ended_at IS NULL", c.at, id), st("DELETE FROM oauth_clients WHERE id = ?", id)],
     [st("DELETE FROM apps WHERE id = ?", id), st("DELETE FROM feature_apps WHERE app = ?", id), st("DELETE FROM hooks WHERE app = ?", id), note(c, "app.drop", null, who.by, who.app, { app: id, name: now.name })],
   );
   forgetApps(c.roster);
