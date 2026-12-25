@@ -3,7 +3,10 @@ import type { Boot } from "../../../../packages/shared/src/boot.ts";
 
 /** 分享到 LINE、Facebook 時的預覽卡，也是瀏覽器分頁上的標題。 */
 export type Meta = {
+  /** 分享預覽卡的標題。 */
   title: string;
+  /** 瀏覽器分頁上的標題（tabTitle）；沒給就用預覽卡的。 */
+  tab?: string;
   description?: string;
   /** 這一頁的完整網址（https://…）。 */
   url: string;

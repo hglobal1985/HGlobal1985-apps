@@ -31,6 +31,9 @@ export async function whosOf(b: Base, g: Ranks, list: readonly Speaker[]): Promi
   return list.map((p) => ({ ...whoOf(g, p), ...(p.rank ? {} : { rank: (p.person.member && cards?.get(p.person.member)?.rankName) || "" }) }));
 }
 
+/** 報名後要等人審核：有原價，或是指定邀請制（有邀請碼的人例外，當下就開通）。只寫「費用待定」、還沒有原價的，報名當下就開通。 */
+export const needsReview = (x: Pick<Course, "needsEnroll" | "price" | "inviteOnly">): boolean => x.needsEnroll && (x.price > 0 || x.inviteOnly);
+
 export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): CourseCard {
   return {
     id: x.id, kind: x.kind, head: x.head, status: x.status, path: x.path, title: x.title,
@@ -42,7 +45,7 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
     lessons: x.learn.length, minutes: x.minutes,
     // 手機 App 裡不出現金額（App 商店的規定）；網站照舊顯示原價。
     price: c.platform === "web" ? x.price : null, priceTba: x.priceTba,
-    needsEnroll: x.needsEnroll, needsReview: x.needsEnroll && (x.paid || x.inviteOnly), inviteOnly: x.inviteOnly, scope: x.scope,
+    needsEnroll: x.needsEnroll, needsReview: needsReview(x), inviteOnly: x.inviteOnly, scope: x.scope,
     rank: x.minRank === "none" ? null : { code: x.minRank, name: g.shape(x).minRankName ?? x.minRank }, presidentOk: x.presidentOk,
     mine: g.enrolled.has(x.id) ? "ok" : g.pending.has(x.id) ? "pending" : null,
     gate: g.course(x, byLink),
