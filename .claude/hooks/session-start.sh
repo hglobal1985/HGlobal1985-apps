@@ -51,6 +51,13 @@ briefing() {
       esac
     fi
   done
+  # 每晚總檢查（.github/workflows/checks.yml，杜杜龍 2026-12-25）：沒過要先修。查不到就不顯示。
+  night=$(timeout 8 gh api "repos/hglobal1985/HGlobal1985-apps/actions/workflows/checks.yml/runs?event=schedule&status=completed&per_page=1" -q '.workflow_runs[0] | select(. != null) | .conclusion + " " + .created_at[0:10]' 2>/dev/null)
+  case "$night" in
+    "") ;;
+    success*) echo "- 每晚總檢查：通過（${night#* }）" ;;
+    *) echo "- ⚠️ 每晚總檢查沒有通過（${night#* }）：開工前先到 GitHub 的 Actions 看哪一項沒過，修好再做別的。" ;;
+  esac
   echo "- main 最近合併的工作（新到舊）："
   # 現在合併都是「壓成一個提交」，標題就是工作內容；舊式合併的標題是英文分支名，工作內容在第一行說明。
   # （以前只列舊式合併，2026-12-22 發現當天的合併一項都沒列出來。）
