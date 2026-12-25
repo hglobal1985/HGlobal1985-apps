@@ -667,7 +667,8 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
     for (const id of need) {
       const m = got.get(id);
       if (f === "rank") {
-        if (m) memo.set(`shr:${id}`, { value: parseSharerRank(m), until });
+        // 會員中心有回答、但沒有這位會員：也短暫記住（1 分鐘），不然每次打開清單都會再一位一位去問。
+        memo.set(`shr:${id}`, m ? { value: parseSharerRank(m), until } : { value: null, until: Date.now() + 60_000 });
       } else if (f === "job_title") {
         memo.set(`jt:${id}`, { value: parseJobTitle(m?.fields?.job_title), until });
         memo.set(`jtall:${id}`, { value: parseJobTitles(m?.fields?.job_title), until });
@@ -700,6 +701,22 @@ export async function prefetchMemberFields(secret: string | undefined, subs: str
   );
 }
 
+/**
+ * 一批會員的獎銜與加入日期（儲存櫃容量、訂閱者名單、動態牆；杜杜龍 2026-12-25）：每 100 位只問會員中心一次，10 分鐘內不重問。
+ * 結果裡沒有的會員＝會員中心這次沒有回答（暫時不知道，不可以當成沒有獎銜）；這裡絕不會改成一位一位去問。
+ */
+export async function lookupRankJoin(secret: string | undefined, subs: string[]): Promise<Map<string, { rank: SharerRank | null; joinDate: string }>> {
+  await prefetchMemberFields(secret, subs, ["rank", "join_date"]).catch(() => undefined);
+  const out = new Map<string, { rank: SharerRank | null; joinDate: string }>();
+  const now = Date.now();
+  for (const id of new Set(subs)) {
+    const rank = memo.get(`shr:${id}`);
+    if (!rank || rank.until <= now) continue;
+    const join = memo.get(`jd:${id}`);
+    out.set(id, { rank: rank.value as SharerRank | null, joinDate: join && join.until > now ? (join.value as string) : "" });
+  }
+  return out;
+}
 
 /**
  * 夫妻 display（串接指令 2026-12-11.2，三、21）：用服務 Token 呼叫 GET /v1/couples/resolve?name=，回 {display}；不在任何一對夫妻裡（404）或讀不到回 null。

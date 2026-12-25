@@ -245,7 +245,7 @@ export function LockerMenuSheet({ locker, path, byCode, lines, canEdit, onUnbind
       <SheetScroll>
         {/* 最上面先強調「永遠不會過期」（杜杜龍 2026-12-16）。 */}
         <LockerForever />
-        {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} /> : null}
+        {canEdit ? <UsageRing used={locker.bytes} quota={locker.quotaBytes} unsure={locker.quotaUnsure} /> : null}
         {/* 原本標題下灰色小字的資訊（杜杜龍 2026-12-16 移到這裡）：所屬中心、你看到的範圍。 */}
         {locker.centerLabel ? (
           <AppText variant="callout" tone="muted">
@@ -311,10 +311,11 @@ function LockerQuotaInfo({ locker, mine }: { locker: LockerInfo; mine: boolean }
 /**
  * 容量圓環（杜杜龍 2026-12-12 選設計圖 C 款的圓環，放在儲存櫃設定面板最上面）：
  * 綠色圓環＝已用比例，中間大字百分比＋「已用」，右邊已用／上限。沒有上限時只顯示已用多少。
+ * unsure＝會員中心這次沒有回答：上限寫「暫時查不到」，不可以寫成沒有上限（杜杜龍 2026-12-25）。
  */
-function UsageRing({ used, quota }: { used: number; quota?: number | null }) {
+function UsageRing({ used, quota, unsure }: { used: number; quota?: number | null; unsure?: boolean }) {
   const { c } = useTheme();
-  const pct = quota ? Math.min(100, Math.round((used / quota) * 100)) : null;
+  const pct = quota && !unsure ? Math.min(100, Math.round((used / quota) * 100)) : null;
   const deg = ((pct ?? 0) / 100) * 360;
   const ring = Platform.OS === "web" ? ({ backgroundImage: `conic-gradient(${c.accent} 0 ${deg}deg, ${c.surfaceMuted} ${deg}deg 360deg)` } as object) : { borderWidth: 9, borderColor: c.accent };
   return (
@@ -327,7 +328,7 @@ function UsageRing({ used, quota }: { used: number; quota?: number | null }) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="callout" style={{ fontWeight: "700" }}>已用 {bytesText(used)}</AppText>
-        <AppText variant="caption" tone="muted">{quota ? `上限 ${bytesText(quota)}・還剩 ${bytesText(Math.max(0, quota - used))}` : "沒有設定容量上限"}</AppText>
+        <AppText variant="caption" tone="muted">{unsure ? "上限暫時查不到（會員中心沒有回應），稍後再打開就會顯示" : quota ? `上限 ${bytesText(quota)}・還剩 ${bytesText(Math.max(0, quota - used))}` : "沒有設定容量上限"}</AppText>
       </View>
     </View>
   );

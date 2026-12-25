@@ -24,7 +24,7 @@ import { quotaFor } from "./locker-quota.ts";
 import { teamRelated } from "../central-team.ts";
 import { realImageType, transformableInput } from "../thumb-store.ts";
 import { centerKey, rankEligibilityChecked } from "../central.ts";
-import { type Ctx, type Session, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
+import { type Ctx, type Session, busy, demoEnabled, eligibilityFor, fail, randomToken, ranks } from "./base.ts";
 import { pausedNow } from "./guard.ts";
 
 export type LockerRow = { owner_sub: string; owner_name: string; slug: string; center_key: string | null; center_label: string; visibility: LockerVisibility; min_rank: string; link_token: string; invite_token: string; created_at: string; /** 會員確認過自己的會員編號了沒（1＝確認過）。 */ code_ok?: number; /** 新檔案預設誰看得到（JSON，見 readLockerDefault）。 */ def_line?: string | null; def_upload?: string | null };
@@ -453,6 +453,7 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     bytes: usage.bytes,
     ...(await quotaFor(ctx.env, ctx.db, row.owner_sub).then((q) => ({
       quotaBytes: q.source === "none" ? Math.max(1, usage.bytes) : Math.round(q.gb * 1024 * MB), // 不開放＝顯示已滿
+      ...(q.source === "unknown" ? { quotaUnsure: true as const } : {}),
       // 容量明細（杜杜龍 2026-12-16：設定面板顯示「獎銜容量＋年資等級獎勵」）
       ...(q.source === "tier" ? { quotaParts: { baseGb: q.baseGb ?? 0, level: q.level ?? 0, bonusGb: q.bonusGb ?? 0 } } : {}),
     }))),
@@ -629,6 +630,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   const app = (await loadConfig(db)).app;
   const maxBytes = app.lockerFileMaxMb * MB;
   const q = await quotaFor(env, db, f.owner);
+  if (q.source === "unknown") return busy(); // 會員中心這次沒有回答：請他稍後再試（LINE 收到的留給排程再存），不可以說成獎銜不能用
   if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
   const quotaGb = q.gb;
   const quota = Math.round(quotaGb * 1024 * MB);
@@ -818,6 +820,7 @@ function uploadIdOf(owner: string, key: string): string {
 export async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number }> {
   const app = (await loadConfig(db)).app;
   const q = await quotaFor(env, db, owner);
+  if (q.source === "unknown") return busy(); // 會員中心這次沒有回答：請他稍後再試，不可以說成獎銜不能用
   if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
   const quota = Math.round(q.gb * 1024 * MB);
   const maxBytes = app.lockerFileMaxMb * MB;

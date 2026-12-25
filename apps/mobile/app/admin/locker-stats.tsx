@@ -81,7 +81,7 @@ export default function LockerStatsScreen() {
             {/* 容量上限與來源；點了可以針對這位會員開放特殊容量（杜杜龍 2026-12-12）。 */}
             <Pressable accessibilityRole="button" accessibilityLabel={`調整${r.ownerName}的容量上限`} onPress={() => setQuota({ sub: r.ownerSub, name: r.ownerName, gb: r.quotaGb ?? 0, special: r.quotaSource === "override", note: r.quotaNote ?? "" })} style={{ minHeight: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: c.accent, justifyContent: "center" }}>
               <AppText variant="caption" style={{ color: c.accentText, fontWeight: "800" }}>
-                容量：{r.quotaSource === "none" ? "未開放（獎銜沒有對應一級）" : `${r.quotaGb ? sizeLabel(r.quotaGb) : "不限"}${r.quotaSource === "override" ? "（特殊指定）" : r.quotaSource === "tier" ? "（依獎銜）" : ""}`} ›
+                容量：{r.quotaSource === "none" ? "未開放（獎銜沒有對應一級）" : r.quotaSource === "unknown" ? "暫時查不到（會員中心沒有回應，稍後再看）" : `${r.quotaGb ? sizeLabel(r.quotaGb) : "不限"}${r.quotaSource === "override" ? "（特殊指定）" : r.quotaSource === "tier" ? "（依獎銜）" : ""}`} ›
               </AppText>
             </Pressable>
             {r.lineBound ? null : <Pill label="還沒綁定 LINE" tone="warning" />}

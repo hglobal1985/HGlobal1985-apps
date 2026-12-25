@@ -126,7 +126,7 @@ function Overview({ o }: { o: StorageOverview }) {
       <View style={[styles.card, { borderColor: c.border, backgroundColor: c.surface }]}>
         <AppText variant="body" style={{ fontWeight: "700" }}>
           已用 {bytesText(o.used)}
-          {o.quota > 0 ? ` ／ ${bytesText(o.quota)}（還剩 ${bytesText(Math.max(0, o.quota - o.used))}）` : "（容量不限）"}
+          {o.quotaUnsure ? "（總容量暫時查不到，稍後再看）" : o.quota > 0 ? ` ／ ${bytesText(o.quota)}（還剩 ${bytesText(Math.max(0, o.quota - o.used))}）` : "（容量不限）"}
         </AppText>
         {o.quota > 0 ? (
           <View style={[styles.bar, { backgroundColor: c.border }]}>
