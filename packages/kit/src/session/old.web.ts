@@ -5,7 +5,7 @@
 const REFRESH = "hglobal.learn.refresh";
 const ACCESS = "hglobal.learn.access";
 const ACCESS_END = "hglobal.learn.access-expiry";
-export type OldLogin = { refreshToken?: string; accessToken?: string };
+export type OldLogin = { refresh?: string; access?: string };
 
 const read = (key: string): string | null => {
   try {
@@ -42,9 +42,9 @@ function mirror(): Promise<string | null> {
   });
 }
 export async function readOldLogin(): Promise<OldLogin | null> {
-  const refreshToken = read(REFRESH) ?? (await mirror());
-  const accessToken = Number(read(ACCESS_END)) > Date.now() + 30_000 ? (read(ACCESS) ?? undefined) : undefined;
-  return refreshToken || accessToken ? { ...(refreshToken ? { refreshToken } : {}), ...(accessToken ? { accessToken } : {}) } : null;
+  const refresh = read(REFRESH) ?? (await mirror());
+  const access = Number(read(ACCESS_END)) > Date.now() + 30_000 ? read(ACCESS) : null;
+  return refresh || access ? { ...(refresh ? { refresh } : {}), ...(access ? { access } : {}) } : null;
 }
 export const lastProviderSaved = (): string | null => read("hglobal.learn.last-provider");
 /** 同一個瀏覽器的好幾個分頁同時打開時，只讓一個去換。 */
