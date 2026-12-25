@@ -8,6 +8,7 @@ import { type Stmt, many, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
 import { type Routes, post } from "../../kernel/router.ts";
+import { track } from "../achieve/uses.ts";
 import { type FollowKind, announceFollow } from "../notices/subs.ts";
 
 export const FOLLOWS: readonly FollowKind[] = ["center", "series", "course", "brand", "channel"];
@@ -45,7 +46,10 @@ async function follow(c: Ctx): Promise<FollowState> {
   if (!kind || !FOLLOWS.includes(kind) || typeof id !== "string" || !id) return fail(400, "bad_follow", "這個不能訂閱");
   if (on !== false && !(await exists(c, kind, id))) return notFound("要訂閱的內容");
   const [did, list] = await c.db.batch<{ n: number }>([followStmt(c, c.me.id, kind, id, on !== false), st(c.db, "SELECT COUNT(*) AS n FROM follows WHERE kind = ? AND target_id = ?", kind, id)]);
-  if (on !== false && did!.meta.changes) c.after(announceFollow(c, kind, id), "通知訂閱");
+  if (on !== false && did!.meta.changes) {
+    c.after(announceFollow(c, kind, id), "通知訂閱");
+    track(c, "subscribe");
+  }
   return { on: on !== false, n: list!.results[0]?.n ?? 0 };
 }
 /** 打開一次就加一（同一頁重新整理也算，和以前一樣）。 */
@@ -54,6 +58,7 @@ async function view(c: Ctx): Promise<{ ok: true }> {
   if (!kind || !VIEWS.includes(kind) || typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail(400, "bad_view", "少了編號");
   if (!(await exists(c, kind, id))) return { ok: true };
   c.after(write(c.db, [st(c.db, "INSERT INTO counts (kind, target_id, views) VALUES (?, ?, 1) ON CONFLICT(kind, target_id) DO UPDATE SET views = views + 1", kind, id)]), "點閱加一");
+  if (kind === "center" || kind === "series") track(c, `${kind}_page`);
   return { ok: true };
 }
 export const followRoutes: Routes = [post("/follow", "member", follow, { calm: true }), post("/view", "guest", view, { calm: true })];

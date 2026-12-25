@@ -1,5 +1,8 @@
 import { type AlbumGroupSet, cleanAlbumGroups } from "../walk/album.ts";
 import { cleanCenterTabs } from "../walk/center.ts";
+import { cleanHeads } from "../walk/find.ts";
+import { RANK_SETTING } from "../walk/rank.ts";
+import { cleanTasks } from "../walk/task.ts";
 import { setting, shape } from "./def.ts";
 
 /** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB；相簿有哪幾類、叫什麼、照什麼順序。 */
@@ -23,4 +26,10 @@ export const walkSettings = {
   center_tabs: setting(cleanCenterTabs(null), cleanCenterTabs),
   album: setting(cleanAlbum(null), cleanAlbum),
   lists: setting<ListLimits>(cleanLimits(null), cleanLimits),
+  /** 找課頁標題列的名稱和順序。 */
+  heads: setting(cleanHeads(null), cleanHeads),
+  /** 排行榜：要不要開、列前幾名、平均榜最少幾人。 */
+  rank: setting(RANK_SETTING, shape(RANK_SETTING, { top: [3, 100], minPeople: [1, 100] })),
+  /** 三件小事、每天的學習目標。 */
+  tasks: setting(cleanTasks(null), cleanTasks),
 };
