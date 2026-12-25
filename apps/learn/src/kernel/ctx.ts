@@ -2,6 +2,7 @@
 import type { CourseGate } from "../domains/catalog/access.ts";
 import { type Reach, gateFor, reachOf } from "../domains/catalog/access.ts";
 import type { ExecutionContext, Viewer } from "../shared.ts";
+import type { App } from "./app.ts";
 import { Base, type Deps } from "./base.ts";
 import type { Env } from "./env.ts";
 import { fail } from "./http.ts";
@@ -9,6 +10,8 @@ import { fail } from "./http.ts";
 export type Platform = "web" | "ios" | "android";
 
 export class Ctx extends Base {
+  /** 整支伺服器：要問別區時用（App.inside、各區登記的東西）。 */
+  app!: App;
   readonly req: Request;
   url: URL;
   /** 網址裡的 :參數。 */

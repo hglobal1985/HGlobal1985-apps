@@ -1,5 +1,5 @@
 /** 把目錄讀進記憶體：一趟資料庫，照版本號 catalog 存在記憶體和 KV；改過課程的地方要 bump("catalog")。 */
-import type { ViewScope } from "../../shared.ts";
+import { type ViewScope, urlNames } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { parse, st } from "../../kernel/db.ts";
 import type { Attach, Block, Brand, Catalog, Course, Lesson, Media, Person, Rect, Series } from "./types.ts";
@@ -183,6 +183,6 @@ export function build(raw: Raw): Catalog {
 /** 網址 /中心或系列/名稱 是哪一門課。 */
 export function courseAt(cat: Catalog, first: string, second: string): { course: Course; moved: boolean } | null {
   const s = cat.slugs.get(slugKey(first));
-  const hit = s && cat.courseSlugs.get(`${s.id}/${slugKey(second)}`);
+  const hit = s && urlNames(second).map((n) => cat.courseSlugs.get(`${s.id}/${slugKey(n)}`)).find(Boolean);
   return hit ? { course: hit.course, moved: hit.moved || s.moved } : null;
 }

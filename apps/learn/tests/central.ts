@@ -35,7 +35,7 @@ export async function central() {
     return res;
   };
   /** 直接拿一個請求（測外殼會用到的函式）。 */
-  const ctx = (path: string, headers: Record<string, string> = {}) => new Ctx(new Request(new URL(path, LEARN), { headers: { "user-agent": IPHONE, ...headers } }), w.env, w.exec, deps());
+  const ctx = (path: string, headers: Record<string, string> = {}) => Object.assign(new Ctx(new Request(new URL(path, LEARN), { headers: { "user-agent": IPHONE, ...headers } }), w.env, w.exec, deps()), { app: w.app });
   return { w, id, off, ctx, web: () => new Web(send), newer: () => cache.cards.clear() };
 }
 

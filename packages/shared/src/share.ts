@@ -110,6 +110,11 @@ export function cleanShare(v: unknown): ShareTexts {
   };
 }
 
+/** 網址問號後面的教材分享編號：/013/5?3 → 3；沒有是 null。 */
+export function shareNoOf(q: URLSearchParams): number | null {
+  for (const [k, v] of q) if (v === "" && /^\d{1,6}$/.test(k)) return Number(k);
+  return null;
+}
 /** 有字的留下，重複的只留第一個。 */
 const names = (list: readonly (string | null | undefined)[]): string[] => [...new Set(list.map((x) => (x ?? "").trim()).filter(Boolean))];
 /** 「未分類」不寫進分享文字。 */
