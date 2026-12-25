@@ -27,7 +27,7 @@ const EMPTY: Record<ReelTab, [string, string]> = {
   center: ["這裡是自己中心的短影音", "登入並選好中心後就會出現"],
 };
 
-export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void }): Feeds {
+export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void; /** 正在抓整批新的。 */ busy(on: boolean): void }): Feeds {
   const root = $("#stage")!;
   let items: ReelEntry[] = boot.feed?.items ?? [];
   let cursor = boot.feed?.cursor ?? null;
@@ -55,6 +55,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     const cur = keep ? items[on.at()] : undefined;
     turn++;
     loading = false;
+    on.busy(false);
     tries = 0;
     clearTimeout(timer);
     on.note("");
@@ -77,6 +78,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
   const first = async (t: ReelTab): Promise<void> => {
     const me = ++turn;
     loading = true;
+    on.busy(true);
     clearTimeout(timer);
     try {
       const f = await getFeed(t, null);
@@ -84,6 +86,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     } catch (e) {
       if (me !== turn) return;
       loading = false;
+      on.busy(false);
       const words = e instanceof Offline ? OFFLINE_MSG : UPGRADING_MSG;
       if (items.length && t === tab) on.note(words);
       else blank([words, "會自己再試，不用一直按", "再試一次"]);

@@ -42,7 +42,7 @@ function hints(feed: ReelFeed | null): string {
 export function reelPage(o: ReelPage): string {
   const { assets: a, boot } = o;
   const feed: ReelFeed = o.feed ?? { items: [], cursor: null, tab: "for" };
-  const me = boot.viewer ? { name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
+  const me = boot.viewer ? { id: boot.viewer.id, name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
   const hg: StageBoot = { v: a.v, feed: o.feed, who: o.who, me, hls: a.hls, app: a.app, ...(o.lost ? { lost: o.lost } : {}), ...(o.unread ? { unread: o.unread } : {}) };
   const origin = /^https?:\/\/[^/]+/.exec(o.meta.url)?.[0] ?? "";
   return `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta: o.meta, assets: a, css: a.css, dark: true, hints: hints(feed) })}<body>${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}<div id="root"></div>${bootBlock(boot, hg)}<script>${a.js}</script></body></html>`;
