@@ -15,6 +15,9 @@ const shell = $("#hg-frame");
 const { hg, boot } = JSON.parse($("#hg-data")!.textContent!) as { hg: StageBoot; boot: Boot };
 window.__HG = hg;
 window.__BOOT__ = boot;
+// 外框先送出來的時候還不知道聊天有幾則沒看。
+const unread = $(".nv u");
+if (unread && hg.unread) unread.textContent = hg.unread > 99 ? "99+" : String(hg.unread);
 
 /** 骨架中間的說明；空字串＝收起來。 */
 const say = (words: string) => {

@@ -4,6 +4,7 @@ import { type IncomingMessage, createServer } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { type Duplex, Readable } from "node:stream";
+import { constants, createGzip } from "node:zlib";
 import type { FakeSocket } from "./rooms.ts";
 
 /** ws 沒有附型別：只寫這裡用到的幾個。 */
@@ -40,7 +41,9 @@ function packed(rq: Request["headers"], res: Response): Response {
   const headers = new Headers(res.headers);
   headers.delete("content-length");
   headers.set("content-encoding", "gzip");
-  return new Response(res.body.pipeThrough(new CompressionStream("gzip") as never), { status: res.status, headers });
+  // 來一塊就送一塊（正式站也是）：網頁的前半不可以等後半。
+  const zip = createGzip({ flush: constants.Z_SYNC_FLUSH });
+  return new Response(Readable.toWeb(Readable.fromWeb(res.body as never).pipe(zip)) as ReadableStream, { status: res.status, headers });
 }
 const requestOf = (rq: IncomingMessage, port: number, body?: ReadableStream): Request => {
   const headers = new Headers();
