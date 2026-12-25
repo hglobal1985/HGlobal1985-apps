@@ -1,3 +1,5 @@
+import { AI_USES, type AiUse, type AiUseRule, type AiUseRules } from "../ai.ts";
+import { AI_DAILY_MAX, AI_JOBS, type AiJob, aiModel, isAiJob, isClaude } from "../ai-models.ts";
 import { setting, shape } from "./def.ts";
 
 /** 縮圖的格式與每月上限。寬度固定在伺服器程式裡（domains/media/thumbs.ts），不開放設定。 */
@@ -30,6 +32,43 @@ const DOWNLOADS: DownloadRules = { ticketSec: 120, dailyCount: 30, dailyMb: 1024
 export type ShortRule = { maxMinutes: number };
 const SHORTS: ShortRule = { maxMinutes: 15 };
 
+/** AI：用 Claude 還是 Cloudflare、各項工作的模型、全站每天和每月的上限。 */
+export type AiRules = {
+  /** claude＝能交給 Claude 的工作都用它，額度用完自動改用 Cloudflare 的免費額度。 */
+  mode: "claude" | "cloudflare";
+  /** Claude 想多仔細：越高越慢、越花額度。 */
+  effort: "low" | "medium" | "high" | "xhigh";
+  /** 自動換走之後，額度恢復就自動換回來。 */
+  autoReturn: boolean;
+  /** 自動換走的時間和原因；人自己切換的是空白。 */
+  offAt: string;
+  offWhy: string;
+  /** 人挑過的 Cloudflare 模型；沒寫＝用建議的。 */
+  models: Partial<Record<AiJob, string>>;
+  /** 全站一天最多用幾點、一個月最多另外花幾美元（超過免費額度的部分）。 */
+  daily: number;
+  monthUsd: number;
+};
+const AI: AiRules = { mode: "claude", effort: "low", autoReturn: true, offAt: "", offWhy: "", models: {}, daily: 9000, monthUsd: 5 };
+const aiRules = shape(AI, { daily: [0, AI_DAILY_MAX], monthUsd: [0, 50] });
+
+/** 逐字稿一天幾分鐘（照舊的設定）：15% 以上才有，越高越多。 */
+const MINUTES = Object.fromEntries(
+  ["Percent_15", "Bronze", "Percent_18", "Percent_21", "Silver_Producer", "Gold_Producer", "Platinum", "Ruby", "Founders_Platinum", "Founders_Ruby", "Pearl", "Sapphire", "Founders_Sapphire", "Emerald", "Founders_Emerald", "Diamond"].map((code, i) => [code, i < 6 ? 1 + i * 2 : 16 + (i - 6) * 5]),
+);
+const USES: AiUseRules = {
+  askCourse: { ranks: { "*": 1 }, others: 1, guest: 0, perYear: 0 },
+  askPerson: { ranks: { "*": 1 }, others: 1, guest: 0, perYear: 0 },
+  cards: { ranks: { "*": 1 }, others: 0, guest: 0, perYear: 0 },
+  transcribe: { ranks: MINUTES, others: 0, guest: 0, perYear: 1 },
+};
+const rule = (def: AiUseRule, v: unknown): AiUseRule => {
+  const s = (v ?? {}) as Partial<AiUseRule>;
+  const n = (x: unknown, d: number) => (Number.isFinite(Number(x)) && x !== null && x !== "" && x !== undefined ? Math.min(1000, Math.max(0, Math.round(Number(x)))) : d);
+  const ranks = s.ranks && typeof s.ranks === "object" ? Object.fromEntries(Object.entries(s.ranks).slice(0, 80).flatMap(([k, x]) => (Number.isFinite(n(x, NaN)) ? [[k, n(x, 0)]] : []))) : def.ranks;
+  return { ranks, others: n(s.others, def.others), guest: n(s.guest, def.guest), perYear: n(s.perYear, def.perYear) };
+};
+
 /** 「studio」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const studioSettings = {
   thumbs: setting(THUMBS, (v) => {
@@ -38,4 +77,11 @@ export const studioSettings = {
   }),
   shorts: setting(SHORTS, shape(SHORTS, { maxMinutes: [1, 600] })),
   downloads: setting(DOWNLOADS, shape(DOWNLOADS, { ticketSec: [30, 3600], dailyCount: [0, 1000], dailyMb: [0, 1_000_000], importMb: [1, 2000] })),
+  ai: setting(AI, (v) => {
+    const r = aiRules(v);
+    const models = Object.fromEntries(Object.entries(r.models).filter(([k, id]) => isAiJob(k) && typeof id === "string" && !isClaude(id) && aiModel(id)?.kind === AI_JOBS[k].kind && id !== AI_JOBS[k].model));
+    return { ...r, mode: r.mode === "claude" ? r.mode : "cloudflare", effort: ["low", "medium", "high", "xhigh"].includes(r.effort) ? r.effort : AI.effort, models };
+  }),
+  /** 會員用的 AI 一天幾次，照獎銜（後台「AI 使用次數」）。 */
+  aiUses: setting(USES, (v) => Object.fromEntries((Object.keys(AI_USES) as AiUse[]).map((k) => [k, rule(USES[k], (v as Partial<AiUseRules> | undefined)?.[k])])) as AiUseRules),
 };

@@ -1,4 +1,6 @@
 export * from "./admin.ts";
+export * from "./ai.ts";
+export * from "./ai-models.ts";
 export * from "./audience.ts";
 export * from "./boot.ts";
 export * from "./content.ts";
