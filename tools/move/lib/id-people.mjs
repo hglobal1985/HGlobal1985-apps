@@ -249,7 +249,7 @@ export function people(m) {
     ...m.old.id.all("SELECT id, created_at, updated_at FROM members WHERE status = 'deleted'").map((r) => shell({ id: r.id, registered: 1, created_at: m.iso(r.created_at) ?? m.now, updated_at: m.iso(r.updated_at) ?? m.now }, m.member(r.id) === r.id ? null : m.member(r.id))),
     ...book.filter((x) => x.row.state === "gone").map((x) => shell(x.row, x.into)),
   ]);
-  m.put("roster", "dists", dists.map(({ numbers: _n, people: _p, ...d }) => d));
+  m.put("roster", "dists", dists.map((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== "numbers" && k !== "people"))));
   m.put("roster", "dist_numbers", dists.flatMap((d) => d.numbers.map((n, pos) => ({ dist: d.id, pos, ...n, updated_at: d.updated_at }))));
   m.put("roster", "person_codes", codes(m, all, dists));
   // 以前夫妻寫在一起的別種寫法：打舊的也找得到
