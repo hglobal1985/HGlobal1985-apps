@@ -57,7 +57,6 @@ export type Course = {
   noLocation: boolean;
   online: boolean;
   guidanceUnit: string;
-  isPackage: boolean;
   chapterCovers: boolean;
   blockPhotos: boolean;
   showDates: boolean;

@@ -31,7 +31,7 @@ const courseFields = (r: Raw, hosts: Raw[], brands: string[]): CourseFields => (
   kind: S(r.kind) as "course", head: S(r.head) as "courses", status: S(r.status) as "published", title: S(r.title), about: S(r.about), cats: parse<string[]>(r.cats_json, []), brands, series: S(r.series_id), seriesHidden: yes(r.series_hidden), listType: S(r.list_type) as "mixed",
   hosts: hosts.map((h) => ({ unit: orNull(h.unit_id), name: S(h.name) })), guidance: S(r.guidance_unit), scope: S(r.scope) as "all", minRank: S(r.min_rank) || "none", presidentOk: yes(r.president_ok), inviteOnly: yes(r.invite_only), inviteCode: S(r.invite_code),
   price: N(r.price_twd), priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free), payNote: S(r.pay_note),
-  starts: orNull(r.starts_on), ends: orNull(r.ends_on), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), isPackage: yes(r.is_package), chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint),
+  starts: orNull(r.starts_on), ends: orNull(r.ends_on), location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint),
   // 自動取的網址（純數字）不算「自己取的」，畫面上顯示成自動。
   url: /^\d+(-\d+)?$/.test(S(r.mat_url)) ? "" : S(r.mat_url),
   edm: orNull(r.edm_key), cover: orNull(r.cover_key), rect: parse(r.cover_rect_json, null), viewY: N(r.edm_view_y),

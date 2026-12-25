@@ -99,7 +99,7 @@ export function build(raw: Raw): Catalog {
       scope: S(r.scope) as ViewScope, minRank: S(r.min_rank), presidentOk: yes(r.president_ok), inviteOnly, price, priceTba: yes(r.price_tba), early: r.early_price_twd != null && r.early_until ? { price: N(r.early_price_twd), until: S(r.early_until) } : null, diamondFree: yes(r.diamond_free),
       // 清單、沒有日期也沒有原價的教材卡不用報名；指定邀請的一定要（docs/rules/registration-access.md）。
       needsEnroll: inviteOnly || !(kind === "list" || (!paid && !starts && !ends)), paid,
-      starts, ends, location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), guidanceUnit: S(r.guidance_unit), isPackage: yes(r.is_package),
+      starts, ends, location: S(r.location), noLocation: yes(r.no_location), online: yes(r.online), guidanceUnit: S(r.guidance_unit),
       chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
       hosts, brands: pickBrands(brandsOf(id)),
       path: hostSlug ? `/${hostSlug}/${S(r.url_name)}` : s?.slug && r.mat_url ? `/${s.slug}/${S(r.mat_url)}` : `/course/${N(r.no)}`,

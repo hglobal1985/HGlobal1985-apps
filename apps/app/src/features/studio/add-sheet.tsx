@@ -1,10 +1,87 @@
-/** 新增內容：貼網址、選檔案、照片、錄音（「4 編」做）。管理中心的「＋」打開它。 */
-import { BottomSheet, EmptyState } from "@kit/ui";
+/** 管理中心的「＋」：貼網址、選檔案、錄音，放進哪一張卡都可以；也從這裡開一門新的課、一張新的清單。 */
+import { useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
+import { api, errorText } from "@kit/data";
+import { go } from "@kit/layers";
+import { useTheme } from "@kit/theme";
+import { BottomSheet, Button, confirmAsk, flashText, SheetRow, Text, undoBar, useSheetDismiss } from "@kit/ui";
+import type { CardPick, Published } from "@shared/studio-api.ts";
+import { diff, type StudioCourse } from "@shared/studio.ts";
+import { CardBlocks } from "./block-form.tsx";
+import { carry } from "./carry.ts";
+import { IntakeBox } from "./intake-box.ts";
+import { IntakeList } from "./intake-list.tsx";
+import { addLessons } from "./order.ts";
+import { stale } from "./publish.ts";
 
 export default function AddSheet({ onClose }: { onClose: () => void }) {
+  const box = useMemo(() => new IntakeBox(), []);
+  useEffect(() => () => box.clear(), [box]);
+  const n = box.items.use((l) => l.length);
   return (
-    <BottomSheet title="新增內容" onClose={onClose}>
-      <EmptyState icon="add-circle" title="新增內容正在做" body="這一塊的畫面還沒接上來。" />
+    <BottomSheet title="新增內容" tall closeLabel={n ? false : "關閉"} onClose={onClose} beforeClose={n ? () => (box.items.get().length ? confirmAsk("這些還沒加進去", "離開的話，剛剛收進來的會不見。", "不要了") : Promise.resolve(true)) : undefined} footer={n ? <Foot box={box} /> : undefined}>
+      <IntakeList box={box} />
+      {n ? null : <Fresh />}
     </BottomSheet>
+  );
+}
+function Fresh() {
+  const close = useSheetDismiss();
+  const to = (path: string) => close(() => go(path));
+  return (
+    <View>
+      <SheetRow icon="ph-calendar-plus-fill" title="開一門新的課程" subtitle="有日期、要報名的" chevron onPress={() => to("/studio/new")} />
+      <SheetRow icon="ph-list-plus-bold" title="新的教材清單" subtitle="不用報名，直接看" chevron onPress={() => to("/studio/new?kind=list")} />
+    </View>
+  );
+}
+
+function Foot({ box }: { box: IntakeBox }) {
+  const { sp } = useTheme();
+  const close = useSheetDismiss();
+  const items = box.items.use();
+  const [to, setTo] = useState<{ card: CardPick; block: string } | null>(null);
+  const [pick, setPick] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = items.filter((x) => x.on && x.state === "ok").length;
+  const reading = items.some((x) => x.state === "wait" || x.state === "busy");
+  const add = async () => {
+    const { lessons, media } = box.ready();
+    if (!to) {
+      carry.set({ lessons, media });
+      box.clear();
+      return close(() => go("/studio/new?kind=list"));
+    }
+    setBusy(true);
+    try {
+      const now = await api<StudioCourse>("GET", `/studio/courses/${to.card.id}`);
+      const next = addLessons(now.doc, lessons, now.doc.blocks[to.block] ? to.block : "");
+      const r = await api<Published>("POST", `/studio/courses/${to.card.id}/publish`, { edits: diff(now.doc, next), keep: [] });
+      stale(to.card.id);
+      box.clear();
+      close(() => (r.undo ? undoBar({ ...r.undo, label: `加了 ${lessons.length} 筆到《${to.card.title}》` }, () => stale(to.card.id)) : flashText("加好了")));
+    } catch (e) {
+      flashText(errorText(e), "bad");
+      setBusy(false);
+    }
+  };
+  const where = to ? `《${to.card.title}》${to.card.blocks.find((b) => b.id === to.block)?.title ? `的「${to.card.blocks.find((b) => b.id === to.block)!.title}」` : ""}` : "新的一張清單";
+  return (
+    <View style={{ gap: sp(10) }}>
+      <SheetRow icon="ph-folder-open-fill" title={`放到${where}`} subtitle={to ? "加在最上面，按了馬上生效" : "先開一張新的，內容還可以改"} right={<Text tone="accent">換一張</Text>} onPress={() => setPick(true)} />
+      <View style={{ flexDirection: "row", gap: sp(10) }}>
+        <View style={{ flex: 1 }}>
+          <Button fullWidth variant="cancel" label="取消" onPress={() => close()} />
+        </View>
+        <View style={{ flex: 1.8 }}>
+          <Button fullWidth label={n ? `加入 ${n} 個` : "加入"} sub={reading && n ? "還在讀的先不加" : undefined} loading={busy} disabled={!n} onPress={() => void add()} />
+        </View>
+      </View>
+      {pick ? (
+        <BottomSheet title="放到哪一張卡" tall scroll={false} onClose={() => setPick(false)}>
+          <CardBlocks path="/studio/cards" skip="" onPick={(card, block) => setTo({ card, block })} />
+        </BottomSheet>
+      ) : null}
+    </View>
   );
 }
