@@ -3,7 +3,7 @@
  * 換身分：fakeRoster() 的人可以用代號（super、secretary、president、partner、consumer、outsider…）找到。
  */
 import type { Card, IdClient, RankStep, Roster, RosterEvent, RosterFilter, Unit, ViewerAnswer } from "./types.ts";
-import { IdError } from "./types.ts";
+import { IdError, RosterDown } from "./types.ts";
 
 export const FAKE_UNITS: Unit[] = [
   { id: "hq", kind: "hq", name: "寰宇總部", parent: null, pos: 0, active: true },
@@ -45,7 +45,7 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
   const up = o.uplines ?? { newbie: "partner", partner: "president", partner2: "partner" };
   const at = () => new Date().toISOString();
   const gate = async () => {
-    if (o.down?.()) throw new Error("假裝名冊問不到");
+    if (o.down?.()) throw new RosterDown("假裝名冊問不到");
   };
   const find = (id: string) => list.find((c) => c.id === id) ?? null;
   const team = (id: string): string[] => Object.entries(up).filter(([, u]) => u === id).flatMap(([m]) => [m, ...team(m)]);

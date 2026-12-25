@@ -85,7 +85,7 @@ export function courseRows(db: D1Database, c: SeedCourse) {
     }
     out.push(put(db, "lessons", { id: l.id, course_id: c.id, block_id: l.block ?? null, pos: i, title: l.title, play_id: l.play ?? l.id, media_id: m, start_sec: l.start ?? null, end_sec: l.end ?? null, minutes: Math.round(((l.end ?? l.seconds ?? 0) - (l.start ?? 0)) / 60), created_at: AT, ...(l.row ?? {}) }));
     out.push(put(db, "share_nos", { course_id: c.id, kind: "l", no: i + 1, target_id: l.id }));
-    for (const [n, p] of (l.who ?? []).entries()) out.push(put(db, "lesson_people", { lesson_id: l.id, pos: n, person_id: p, rank: "白金", title: "" }));
+    for (const [n, p] of (l.who ?? []).entries()) out.push(put(db, "lesson_people", { lesson_id: l.id, pos: n, person_id: p, rank: "r9", title: "" }));
     if (l.file) out.push(put(db, "attachments", { id: `f-${l.id}`, lesson_id: l.id, main: 1, name: l.file.name, kind: l.file.key ? "file" : "link", type: l.file.type, file_key: l.file.key ?? null, url: l.file.url ?? null, size: l.file.key ? 120_000 : 0, by_id: "super", created_at: AT }));
   }
   return out;
