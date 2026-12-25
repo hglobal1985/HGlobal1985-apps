@@ -12,7 +12,7 @@ export default function TrySheet({ book, doc, kind, onClose }: Part & { onClose:
   const { sz } = useTheme();
   const [again, setAgain] = useState(0);
   // again 只是用來重抽一次。
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line hooks/exhaustive-deps
   const list = useMemo(() => trySlide(book, doc, kind, 20), [book, doc, kind, again]);
   const topics = allTopics(doc.topics);
   return (
