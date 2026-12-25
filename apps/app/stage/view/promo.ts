@@ -23,12 +23,12 @@ export function promoHtml(id: string, i: number): string {
 }
 
 export const PROMO_CSS = `
-.pm{--k:min(var(--big,1),1.18);--bh:calc(54px*var(--k));--ft2:calc(var(--bh) + 46px);--s:max(.5px,min(100*var(--cw)/390,(100*var(--ch) - var(--st) - 108px - .6*var(--ft2))/488,1.7px));--hh:calc(var(--ft2) + 96*var(--s));--t0:calc(100*var(--ch) - .6*var(--hh) - 430*var(--s));--tk:min(1.45px,max(.85px,var(--s)));background:linear-gradient(#BFE8F7,#EAF7E1 70%);color:#14532D;text-align:center}
+.pm{--cx:50%;--k:min(var(--tx,1),1.18);--bh:calc(54px*var(--k));--ft2:calc(var(--bh) + 46px);--s:max(.5px,min(100*var(--cw)/390,(100*var(--ch) - var(--st) - 108px - .6*var(--ft2))/488,1.7px));--hh:calc(var(--ft2) + 96*var(--s));--t0:calc(100*var(--ch) - .6*var(--hh) - 430*var(--s));--tk:min(1.45px,max(.85px,var(--s)));background:linear-gradient(#BFE8F7,#EAF7E1 70%);color:#14532D;text-align:center}
 .pm>*{position:absolute}
-.pm u{left:calc(50% + 101*var(--s));top:calc(var(--t0) + 12*var(--s));width:calc(84*var(--s));height:calc(84*var(--s));border-radius:50%;background:#FFD75E;box-shadow:0 0 0 calc(18*var(--s)) #FFD75E47}
-.pm .cl{left:calc(50% - 171*var(--s));top:calc(var(--t0) + 2*var(--s));width:calc(90*var(--s));height:calc(36*var(--s))}
+.pm u{left:calc(var(--cx) + 101*var(--s));top:calc(var(--t0) + 12*var(--s));width:calc(84*var(--s));height:calc(84*var(--s));border-radius:50%;background:#FFD75E;box-shadow:0 0 0 calc(18*var(--s)) #FFD75E47}
+.pm .cl{left:calc(var(--cx) - 171*var(--s));top:calc(var(--t0) + 2*var(--s));width:calc(90*var(--s));height:calc(36*var(--s))}
 .pm .hl{left:0;bottom:0;width:100%;height:var(--hh)}
-.tr2{left:calc(50% - 195*var(--s));top:var(--t0);width:calc(390*var(--s));height:calc(442*var(--s));background:url(__TREE__) 0 0/100% 100% no-repeat}
+.tr2{left:calc(var(--cx) - 195*var(--s));top:var(--t0);width:calc(390*var(--s));height:calc(442*var(--s));background:url(__TREE__) 0 0/100% 100% no-repeat}
 .tr2>*{position:absolute}
 .tr2 s{left:calc(181*var(--s));top:calc(372*var(--s));width:calc(6*var(--s));height:calc(8*var(--s));border-radius:calc(4*var(--s));background:#2F9BEF;opacity:0}
 .tr2 s+s{left:calc(187*var(--s));animation-delay:-.4s!important}.tr2 s+s+s{left:calc(184*var(--s));animation-delay:-.8s!important}
@@ -44,6 +44,7 @@ export const PROMO_CSS = `
 .go2 button svg{width:calc(22px*var(--k));height:calc(22px*var(--k))}
 .go2 small{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:6px;font-size:calc(13px*var(--k));line-height:18px}
 .go2 small svg{width:16px;height:16px}
+@media(max-height:480px) and (min-width:560px){.pm{--cx:72%;--s:max(.5px,(100*var(--ch) - var(--st) - 24px)/500);--t0:calc(100*var(--ch) - 442*var(--s))}.pm .hl{height:38%}.pm h2{right:50%;top:26%}.go2{right:50%;bottom:12%}}
 @media(prefers-reduced-motion:no-preference){
 .tr2 b{transform:scale(0)}
 .pm.cu .tr2 b{transform:none;transition:transform .62s cubic-bezier(.3,1.75,.5,1) calc(var(--n)*.14s + .12s)}

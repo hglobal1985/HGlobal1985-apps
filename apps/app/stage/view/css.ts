@@ -3,25 +3,38 @@
  *
  * 為什麼用「容器單位」算影片框：封面（在每一頁裡）和播放器（只有兩個，跟著換位置）要套同一個公式，
  * 切換時才不會跳；伺服器先畫的時候也不知道手機多大，全部交給樣式算。
- * 舊手機（iOS 15）沒有容器單位，由開頭的小程式把 --cw、--ch 換成點數（run/boot-head）。
+ * 舊手機（iOS 15）沒有容器單位，由小程式把 --cw、--ch 換成點數（run/main.ts 的 units）。
+ *
+ * <html> 上的記號由開頭小程式（run/head.ts）決定，在畫出第一個畫面之前就有：
+ *   w 橫著的版面（左影片、右文字）、s 分頁列放左邊、d 深色；--tx 字放大幾倍、--ui 按鈕圖示幾倍、--sp 間距幾倍。
  */
-export const FONT = '"PingFang TC","Noto Sans TC","Microsoft JhengHei",-apple-system,sans-serif';
+export const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 
-/** 底部五個分頁：舞台、伺服器先畫的外框、App 三邊長一樣。 */
+/** 五個分頁：舞台、伺服器先畫的外框、App（packages/kit/src/skin/classic/nav.tsx）三邊長一樣；改一邊要改另一邊。 */
 export const NAV_CSS = `
-.nv{--g:#0C603C;--y:#F5C842;--yt:#1F1A00;position:absolute;z-index:20;left:0;right:0;bottom:0;background:var(--g);padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -3px 12px #1d2a2226}
-.nv div{display:grid;grid-template-columns:repeat(5,1fr);height:66px;max-width:720px;margin:0 auto}
-.nv a{position:relative;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding-bottom:8px;box-sizing:border-box;color:#fff;font:700 12px/1.35 ${FONT};text-decoration:none;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+.nv{--g:#0C603C;--y:#F5C842;--yt:#1F1A00;--no:#B3261E;position:absolute;z-index:20;left:0;right:0;bottom:0;background:var(--g);padding-bottom:env(safe-area-inset-bottom,0px);box-shadow:0 -3px 12px #1d2a2226}
+.nv div{display:flex}
+.nv a{position:relative;flex:1;height:calc(66px*var(--ui,1));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#fff;font:700 calc(12px*var(--tx,1))/calc(16px*var(--tx,1)) ${FONT};text-decoration:none;white-space:nowrap;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
 .nv a:active{transform:scale(.955)}
-.nv svg{width:26px;height:26px;position:relative}
+.nv svg{display:block;width:calc(26px*var(--ui,1));height:calc(26px*var(--ui,1));position:relative}
 .nv span{position:relative}
-.nv u{position:absolute;z-index:1;left:calc(50% + 7px);top:4px;min-width:17px;height:17px;border-radius:9px;background:#B3261E;color:#fff;font:700 11px/17px ${FONT};text-align:center;text-decoration:none;padding:0 4px;box-sizing:border-box}
-.nv u:empty{display:none}
+.nv u{position:absolute;z-index:1;left:56%;top:4px;min-width:calc(18px*var(--ui,1));height:calc(18px*var(--ui,1));border-radius:18px;background:var(--no);color:#fff;font-size:calc(11px*var(--tx,1));line-height:calc(18px*var(--ui,1));text-align:center;text-decoration:none;padding:0 5px;box-sizing:border-box}
+.nv u:empty,.nv p{display:none}
 .nv .on{color:var(--yt)}
 .nv .on:before{content:"";position:absolute;inset:5px 8px;border-radius:14px;background:var(--y);animation:pil .45s cubic-bezier(.3,1.7,.5,1)}
 @keyframes pil{from{transform:scale(.6);opacity:.3}}
-@media(min-width:600px){.nv a{font-size:14px;gap:2px;padding-bottom:7px}.nv svg{width:29px;height:29px}.nv .on:before{inset:5px 18px}}
-@media(prefers-color-scheme:dark){.nv{--g:#14573A;--y:#F2C063}}
+.d .nv{--g:#14573A;--y:#F2C063;--no:#A8322C}
+.s .nv{--b:#fff;--ln:#E2DFD2;--ink:#1D2A22;--ac:#0C603C;top:0;right:auto;width:232px;box-sizing:border-box;background:var(--b);border-right:1px solid var(--ln);box-shadow:none;padding:calc(env(safe-area-inset-top,0px) + 14px*var(--sp,1)) calc(12px*var(--sp,1)) 0}
+.s.d .nv{--b:#1C2020;--ln:#343B38;--ink:#EEEFEB;--ac:#5DB383}
+.s .nv p{display:flex;align-items:center;gap:calc(10px*var(--sp,1));margin:0;padding:0 calc(6px*var(--sp,1)) calc(18px*var(--sp,1));color:var(--ink);font:700 calc(17px*var(--tx,1))/calc(24px*var(--tx,1)) ${FONT}}
+.nv i{flex:none;display:grid;place-items:center;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));border-radius:9px;background:#0C603C;color:#F5C842}
+.nv i svg{width:calc(25px*var(--ui,1));height:calc(25px*var(--ui,1))}
+.s .nv div{flex-direction:column;gap:calc(4px*var(--sp,1))}
+.s .nv a{flex:none;flex-direction:row;justify-content:flex-start;gap:calc(12px*var(--sp,1));height:calc(50px*var(--ui,1));padding:0 calc(12px*var(--sp,1));border-radius:14px;color:var(--ink);font-size:calc(16px*var(--tx,1))}
+.s .nv a svg{width:calc(24px*var(--ui,1));height:calc(24px*var(--ui,1));color:var(--ac)}
+.s .nv a:active{transform:scale(.985)}
+.s .nv .on,.s .nv .on svg{color:var(--yt)}.s .nv .on:before{inset:0;animation:none}
+.s .nv u{position:relative;left:auto;top:auto;order:3;margin-left:auto}
 `;
 
 /** 讀取中的小瓢蟲（全站同一隻）。 */
@@ -35,7 +48,7 @@ export const BUG_CSS = `
 `;
 
 export const STAGE_CSS = `
-.sg{--cw:1cqw;--ch:1cqh;--nav:calc(66px + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--big,1),1.6);--pw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+.sg{--cw:1cqw;--ch:1cqh;--nav:calc(66px*var(--ui,1) + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--tx,1),1.6);--pw:0px;--sw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 .sg[hidden]{display:none}
 .sg *{box-sizing:border-box}
 .sg button,.sg a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;text-decoration:none;cursor:pointer;touch-action:none;-webkit-user-drag:none}
@@ -45,7 +58,7 @@ export const STAGE_CSS = `
 .am.on{opacity:1}
 i.am{filter:blur(34px) saturate(1.45) brightness(.78)}
 canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.78)}
-.ar{position:absolute;left:0;right:0;top:0;bottom:var(--nav);container-type:size}
+.ar{position:absolute;left:var(--sw);right:0;top:0;bottom:var(--nav);container-type:size}
 .dk{position:absolute;inset:0;will-change:transform}
 .dk.go{transition:transform .19s cubic-bezier(.2,.75,.25,1)}
 .fx{--aw:calc(100*var(--cw) - var(--pw));--fw:min(100*var(--cw),52*var(--ch)*var(--r));--fh:calc(var(--fw)/var(--r));--ft:max(9*var(--ch),36*var(--ch) - var(--fh)/2)}
@@ -93,7 +106,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .fu i:empty{display:none}
 .cp{position:absolute;left:18px;right:78px;top:calc(var(--ft) + var(--fh) + 12px);font-size:calc(21px*var(--fs)*var(--cc,1));font-weight:800;line-height:1.45;text-shadow:0 2px 6px #000,0 0 2px #000;pointer-events:none}
 .v .cp{top:auto;bottom:250px}
-.tp{position:absolute;left:0;right:0;top:calc(8px + var(--st));z-index:6;display:flex;justify-content:center;gap:4px;font-size:17px;font-weight:700;text-shadow:0 1px 4px #000a;pointer-events:none}
+.tp{position:absolute;left:var(--sw);right:0;top:calc(8px + var(--st));z-index:6;display:flex;justify-content:center;gap:4px;font-size:17px;font-weight:700;text-shadow:0 1px 4px #000a;pointer-events:none}
 .tp button{pointer-events:auto;position:relative;height:44px;padding:0 9px;opacity:.72;font-weight:700}
 .tp .on{opacity:1}
 .tp .on:after{content:"";position:absolute;left:32%;right:32%;bottom:4px;height:3px;border-radius:3px;background:#fff}
@@ -102,7 +115,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .tr .no{opacity:.38}
 .tr .cc.on:after{left:10px;right:10px;bottom:6px;height:2.5px;background:#E53935}
 .tl{position:absolute;left:12px;top:5px;width:34px;height:34px;border-radius:9px;overflow:hidden}
-.br{position:absolute;z-index:21;left:0;right:var(--pw);bottom:var(--nav);height:30px;pointer-events:auto;cursor:pointer}
+.br{position:absolute;z-index:21;left:var(--sw);right:var(--pw);bottom:var(--nav);height:30px;pointer-events:auto;cursor:pointer}
 .br:before,.br b{content:"";position:absolute;left:0;bottom:0;height:3px;background:#fff4;width:100%;transition:height .12s}
 .br b{background:#F5C842;transform:scaleX(0);transform-origin:0 50%}
 .br.dg:before,.br.dg b{height:7px}
@@ -111,7 +124,7 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .br u{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);padding:5px 14px;border-radius:16px;background:#000a;font:700 17px/1.4 ${FONT};text-decoration:none;opacity:0;white-space:nowrap}
 .br.dg u{opacity:1}
 .br[hidden]{display:none}
-.ms{position:absolute;z-index:7;left:0;right:var(--pw);top:calc(64px + var(--st));display:flex;justify-content:center;pointer-events:none}
+.ms{position:absolute;z-index:7;left:var(--sw);right:var(--pw);top:calc(64px + var(--st));display:flex;justify-content:center;pointer-events:none}
 .ms span{display:flex;align-items:center;gap:7px;padding:9px 16px;border-radius:22px;background:#000a;font-size:calc(15px*var(--fs));font-weight:700;box-shadow:inset 0 0 0 1px #fff3;animation:up .2s}
 .ms svg{width:19px;height:19px}
 .ms:empty{display:none}
@@ -137,13 +150,15 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .em button,.em a{height:48px;padding:0 26px;border-radius:12px;background:#F5C842;color:#1F1A00;font-size:calc(16px*var(--fs));font-weight:700;display:inline-flex;align-items:center;margin-top:6px}
 .sg.thru .ps,.sg.thru .pg,.sg.thru .vl{pointer-events:none}.sg.thru .pl.cu iframe{pointer-events:auto}.sg.thru .pg button,.sg.thru .pg a{pointer-events:auto}
 @media(max-height:700px){.sd{gap:1px}.sd i{height:42px;padding:7px}.tx{gap:6px}.ti{-webkit-line-clamp:2}}
-@media(min-width:600px){.sg{--fs:calc(1.12*min(var(--big,1),1.5))}.tx{left:24px;right:110px;max-width:620px}.sd{right:18px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
+@media(min-width:600px){.tx{left:24px;right:120px;max-width:700px}.sd{right:20px;gap:14px}.cp{left:26px}.tp{font-size:19px}}
+.s .sg{--sw:232px;--nav:0px}
 @media(prefers-reduced-motion:reduce){.dk.go{transition-duration:.01s}.sg *{animation-duration:.01s!important}}
 `;
 
 /** 橫著拿手機、平板橫放、電腦：左邊影片，右邊一整欄放文字和按鈕（html.w 由開頭的小程式決定，不是直接比寬高：鍵盤打開時會騙人）。 */
 export const WIDE_CSS = `
-.w .sg{--pw:clamp(270px,34vw,420px)}
+.w .sg{--fs:max(1.1,min(var(--tx,1),1.35));--pw:clamp(270px,(100vw - var(--sw))*.33,400px)}
+.w .sg.in .tp{right:0}
 .w .fx,.w .fx.v{--fw:min(var(--aw),100*var(--ch)*var(--r));--ft:calc((100*var(--ch) - var(--fh))/2)}
 .w .vl{right:var(--pw);background:linear-gradient(#0007,#0000 22%,#0000 82%,#0006)}
 .w .pg:not(.fl):after{content:"";position:absolute;z-index:4;top:0;bottom:0;right:0;width:var(--pw);background:#0b120ecc}
