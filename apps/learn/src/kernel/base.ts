@@ -26,6 +26,9 @@ export abstract class Base {
   /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
   fresh = false;
   private seen: Record<string, number> | null = null;
+  /** 同一個請求裡正在等的東西（只在這個請求裡共用，不可以放進 mem）。 */
+  private readonly waiting = new Map<string, Promise<unknown>>();
+  private kept: { at: string; cat: Promise<Catalog> } | null = null;
 
   constructor(env: Env, exec: ExecutionContext, deps: Deps) {
     this.env = env;
@@ -55,6 +58,16 @@ export abstract class Base {
     this.exec.waitUntil(run.catch((e) => logError(this, what, e)));
   }
 
+  /** 同一個請求裡同時要同一份東西：一起等同一次。沒有這個，剛啟動時目錄會同時組好幾份，又慢又會各拿各的。 */
+  private once<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const name = `${key}${this.fresh ? "!" : ""}`;
+    const had = this.waiting.get(name);
+    if (had) return had as Promise<T>;
+    const p = run().finally(() => this.waiting.delete(name));
+    this.waiting.set(name, p);
+    return p;
+  }
+
   /** 讀到新的版本號時記下來（登入那一趟會順便帶回來，不用另外查）。 */
   tookVersions(list: VersionRow[]): void {
     const v = Object.fromEntries(list.map((r) => [r.k, r.n]));
@@ -65,7 +78,7 @@ export abstract class Base {
   async versions(): Promise<Record<string, number>> {
     if (this.seen) return this.seen;
     if (!this.fresh && Date.now() - this.mem.versionsAt < 5000) return (this.seen = this.mem.versions);
-    this.tookVersions((await versionsStmt(this.db).all<VersionRow>()).results);
+    await this.once("versions", async () => this.tookVersions((await versionsStmt(this.db).all<VersionRow>()).results));
     return this.seen!;
   }
   /** 這幾個版本號合成一個記號；資料改過，記號就不一樣。 */
@@ -79,7 +92,7 @@ export abstract class Base {
     const stamp = await this.stamp(["settings"]);
     let slot = this.mem.slots.get("settings");
     if (!slot || slot.stamp !== stamp) {
-      const list = await rows<{ key: string; value_json: string }>(this.db, "SELECT key, value_json FROM settings");
+      const list = await this.once("settings", () => rows<{ key: string; value_json: string }>(this.db, "SELECT key, value_json FROM settings"));
       slot = { stamp, value: { raw: new Map(list.map((r) => [r.key, r.value_json])), clean: new Map() } };
       this.mem.slots.set("settings", slot);
     }
@@ -92,9 +105,14 @@ export abstract class Base {
     return clean.get(key) as SettingValue<K>;
   }
 
-  /** 全站內容的目錄（課程、區塊、教材、系列、品牌、人物）：在記憶體裡，查它不花資料庫。 */
-  catalog(): Promise<Catalog> {
-    return catalogOf(this);
+  /**
+   * 全站內容的目錄（課程、區塊、教材、系列、品牌、人物）：在記憶體裡，查它不花資料庫。
+   * 同一個請求從頭到尾用同一份：背後剛好換成新的時候，一半舊一半新會把「誰看得到」記錯。
+   */
+  async catalog(): Promise<Catalog> {
+    const at = `${await this.stamp(["catalog"])}|${this.fresh}`;
+    if (this.kept?.at !== at) this.kept = { at, cat: catalogOf(this) };
+    return this.kept!.cat;
   }
 
   /**
@@ -102,7 +120,10 @@ export abstract class Base {
    * 內容改過以後，一般會員先拿舊的（最多舊 60 秒）、背後重算；管理的人一定等新的。
    * build 丟出錯誤＝不存；「不知道」絕對不可以當成結果存起來。
    */
-  async snapshot<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
+  snapshot<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
+    return this.once(`snap:${name}`, () => this.snap(name, keys, build));
+  }
+  private async snap<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
     const stamp = await this.stamp(keys);
     const sha = this.env.GIT_SHA ?? "";
     let slot = this.mem.slots.get(name);

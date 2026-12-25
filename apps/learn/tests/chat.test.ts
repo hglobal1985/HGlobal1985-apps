@@ -229,7 +229,7 @@ test("搜尋：找得到人和訊息內容；會員中心沒回答時，用上�
 test("官方 LINE 那一列：只列存好的網址；打開就算看過；沒綁定的說怎麼開始", async () => {
   const w = await start();
   assert.deepEqual((await w.as("newbie").get("/chat/line")).body, { bound: false, items: [], next: null });
-  w.env.DB.raw.prepare("INSERT INTO line_binds (line_user_id, member_id, created_at) VALUES ('U1', 'partner', '2026-01-01')").run();
+  w.env.DB.raw.prepare("INSERT INTO line_binds (line_id, member_id, created_at) VALUES ('U1', 'partner', '2026-01-01')").run();
   const add = w.env.CHAT.raw.prepare("INSERT INTO chat_line_log (line_user_id, dir, body, at) VALUES (?, ?, ?, ?)");
   const now = new Date().toISOString();
   add.run("U1", "out", "很久以前 https://learn.hglobal1985.com/f/1", "2026-01-01T00:00:00.000Z");

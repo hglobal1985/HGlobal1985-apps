@@ -1,0 +1,82 @@
+/** 編輯用的小播放器（網頁版）：看影片的某一格、播來對時間。YouTube 用它自己的播放器；Mux 看某一秒的畫面；聲音檔用瀏覽器的。 */
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { apiUrl } from "@kit/data";
+import { useTheme } from "@kit/theme";
+import type { PeekHandle, PeekProps } from "./peek-types.ts";
+
+export type { PeekHandle, PeekProps };
+export function Peek({ ref, ...p }: PeekProps & { ref?: Ref<PeekHandle> }) {
+  if (p.media.type === "youtube") return <Tube key={p.media.ref} {...p} handle={ref} />;
+  if (p.media.type === "mux") return <Shot {...p} handle={ref} />;
+  return <Sound key={p.media.id} {...p} handle={ref} />;
+}
+type Inner = PeekProps & { handle?: Ref<PeekHandle> };
+const HOST = "https://www.youtube.com";
+
+function Tube({ media, at, still, onTime, onLong, handle }: Inner) {
+  const box = useRef<HTMLIFrameElement>(null);
+  const live = useRef({ onTime, onLong, still, want: at, held: false });
+  Object.assign(live.current, { onTime, onLong, still });
+  const send = (func: string, ...args: unknown[]) => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), HOST);
+  useImperativeHandle(handle, () => ({
+    seek: (sec) => {
+      live.current.want = sec;
+      send("seekTo", sec, true);
+      if (live.current.still) send("pauseVideo");
+    },
+    play: () => send("playVideo"),
+    pause: () => send("pauseVideo"),
+  }));
+  useEffect(() => {
+    const hear = (e: MessageEvent) => {
+      if (e.source !== box.current?.contentWindow || typeof e.data !== "string") return;
+      const d = JSON.parse(e.data) as { info?: { currentTime?: number; duration?: number; playerState?: number } | null };
+      const s = live.current;
+      if (d.info?.duration) s.onLong?.(Math.round(d.info.duration));
+      // 只看一格：一開始播就停住、跳到要看的那一秒（YouTube 要播過才肯換畫面）。
+      if (s.still && d.info?.playerState === 1) {
+        send("pauseVideo");
+        if (!s.held) send("seekTo", s.want, true);
+        s.held = true;
+      }
+      if (d.info?.currentTime !== undefined && !s.still) s.onTime?.(d.info.currentTime);
+    };
+    window.addEventListener("message", hear);
+    return () => window.removeEventListener("message", hear);
+  }, []);
+  // 播放器載好才開始聽；它自己的程式可能晚一點才好，隔一下再說一次。
+  const listen = () => [0, 600, 1800].forEach((ms) => setTimeout(() => box.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: "studio", channel: "widget" }), HOST), ms));
+  const q = new URLSearchParams({ enablejsapi: "1", playsinline: "1", rel: "0", start: String(Math.floor(at)), origin: location.origin, ...(still ? { controls: "0", mute: "1", autoplay: "1", disablekb: "1" } : {}) });
+  return <iframe ref={box} onLoad={listen} title="影片預覽" src={`${HOST}/embed/${media.ref}?${q}`} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", aspectRatio: "16 / 9", border: 0, borderRadius: 14, display: "block", pointerEvents: still ? "none" : undefined }} />;
+}
+const peekUrl = (media: string, at?: number) => apiUrl(`/studio/peek?media=${encodeURIComponent(media)}${at === undefined ? "" : `&at=${Math.floor(at)}`}`);
+
+function Shot({ media, at, handle, onTime }: Inner) {
+  const { c } = useTheme();
+  const [sec, setSec] = useState(at);
+  useImperativeHandle(handle, () => ({ seek: (v) => (setSec(v), onTime?.(v)), play: () => undefined, pause: () => undefined }));
+  return <img alt="影片的這一秒" src={peekUrl(media.id, sec)} style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "contain", borderRadius: 14, background: c.ink, display: "block" }} />;
+}
+function Sound({ media, at, onTime, onLong, handle }: Inner) {
+  const box = useRef<HTMLAudioElement>(null);
+  useImperativeHandle(handle, () => ({
+    seek: (sec) => void (box.current && (box.current.currentTime = sec)),
+    play: () => void box.current?.play().catch(() => undefined),
+    pause: () => box.current?.pause(),
+  }));
+  return (
+    <audio
+      ref={box}
+      controls
+      preload="metadata"
+      src={media.hls ?? peekUrl(media.id)}
+      onLoadedMetadata={(e) => {
+        const a = e.currentTarget;
+        if (at) a.currentTime = at;
+        if (Number.isFinite(a.duration)) onLong?.(Math.round(a.duration));
+      }}
+      onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)}
+      style={{ width: "100%", height: 48 }}
+    />
+  );
+}

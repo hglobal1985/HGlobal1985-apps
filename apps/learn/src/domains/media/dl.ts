@@ -7,6 +7,7 @@ import { row, run } from "../../kernel/db.ts";
 import { fail, newId, randomText } from "../../kernel/http.ts";
 import { iso, isHq } from "../../shared.ts";
 import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
+import { checkBadges } from "../achieve/uses.ts";
 import { sendFile } from "./range.ts";
 
 export type Openable = { id: string; key: string; name: string; size: number; type: string; course?: string };
@@ -53,7 +54,7 @@ export async function download(c: Ctx): Promise<Response> {
   }
   const res = await sendFile(c, t.r2, { "content-disposition": `${play ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(t.name)}`, "cache-control": play ? "private, max-age=10800" : "no-store" }, t.type);
   if (!res) return sorry("檔案已經不存在。", 404);
-  if (first && res.ok) c.after(run(c.db, "INSERT INTO downloads (id, file_id, course_id, member_id, name, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)", newId("dl"), t.file_id, t.course_id, t.member_id, t.name, t.size, c.now), "記下載");
+  if (first && res.ok) c.after(run(c.db, "INSERT INTO downloads (id, file_id, course_id, member_id, name, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)", newId("dl"), t.file_id, t.course_id, t.member_id, t.name, t.size, c.now).then(() => (t.member_id ? checkBadges(c, t.member_id) : undefined)), "記下載");
   return res;
 }
 

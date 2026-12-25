@@ -19,15 +19,17 @@ export const CALLBACK = APPS[0]!.callback!;
 const signing = await newSigningKey("test-1");
 const pem = await newApplePem();
 
+/** 已經有資料的世界（從舊會員中心搬過來的，見 old.ts）：兩個資料庫、同一把簽憑證的鑰匙、從什麼時候開始。 */
+export type Given = { roster: FakeD1; vault: FakeD1; signing: string; at: string };
 /** live＝用真的時間走（和別的程式接在一起測的時候，兩邊的時間要一樣）。 */
-export async function world(people?: SeedPerson[], live = false) {
+export async function world(people?: SeedPerson[], live = false, given?: Given) {
   forgetKeys();
-  const [roster, vault] = [rosterDb(people), vaultDb()];
-  let at = Date.parse("2026-12-25T04:00:00.000Z");
+  const [roster, vault] = given ? [given.roster, given.vault] : [rosterDb(people), vaultDb()];
+  let at = Date.parse(given?.at ?? "2026-12-25T04:00:00.000Z");
   const clock = { get now() { return new Date(live ? Date.now() : at); }, tick: (seconds: number) => void (at += seconds * 1000) };
   const outside = await fakeProviders({ google: "google-client", line: "line-channel", apple: "apple-service", now: () => clock.now });
   const env: Env = {
-    ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: signing, WEBHOOK_SIGNING_KEY: "webhook-key", FILES: fakeR2(),
+    ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: given?.signing ?? signing, WEBHOOK_SIGNING_KEY: "webhook-key", FILES: fakeR2(),
     GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "x", LINE_CHANNEL_ID: "line-channel", LINE_CHANNEL_SECRET: "x", APPLE_SERVICES_ID: "apple-service", APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KID", APPLE_PRIVATE_KEY: pem,
   };
   const exec = fakeCtx();

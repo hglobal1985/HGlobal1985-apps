@@ -6,7 +6,6 @@ import { newId, notFound } from "../../kernel/http.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import type { ListBackdrop } from "../../shared.ts";
-import { pubUrl } from "../catalog/index.ts";
 import { dropImages, keepImages, saveImage } from "../media/store.ts";
 import { backdrops } from "./data.ts";
 

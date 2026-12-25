@@ -3,15 +3,17 @@
  *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] [--to 步驟] [--again 步驟]
  *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] --undo
  * 工作資料夾放在程式庫外面（裡面會有真的會員資料，上線後刪掉）。--to 試搬＝只做停機以前的準備。--again＝從那一步重做。
+ * --files <記錄檔>＝之前抄檔案的記錄（files/copy.mjs 留下來的），接著它做，不用把 10 GB 重抄一次。
+ * 演練時可以再加：--from <資料夾>＝用已經抄好的舊資料（打過碼的），不連正式的資料庫；--loose＝還有沒人認領的舊表也先往下走。
  * --undo＝換回舊網站：舊的程式、舊的排程；舊資料庫從頭到尾只讀、沒有改過，所以換回去就和停機前一模一樣。
  *
  * 停機以前先整個試搬一次（抄下來、換成新的、核對），資料有問題就先修好，不要停機了才發現。
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { account, cf } from "../../apps/learn/scripts/cloud.mjs";
-import { point, running } from "../../apps/learn/scripts/release.mjs";
+import { account, cf, wrangler } from "../../apps/learn/scripts/cloud.mjs";
+import { point, running, savePreview } from "../../apps/learn/scripts/release.mjs";
 import { replay } from "../../apps/learn/scripts/replay.mjs";
 import { target } from "../../apps/learn/scripts/target.mjs";
 import { target as idTarget } from "../../apps/id/scripts/target.mjs";
@@ -24,6 +26,8 @@ if (!args[0] || args[0].startsWith("--")) throw new Error("用法：node tools/m
 const dir = resolve(args[0]);
 if (dir.startsWith(ROOT)) throw new Error("工作資料夾要放在程式庫外面，裡面會有會員資料");
 const book = flag("--rehearsal");
+const from = flag("--from");
+if ((from || args.includes("--loose")) && !book) throw new Error("--from 和 --loose 只有演練可以用");
 const extra = book ? ["--rehearsal", resolve(book)] : [];
 const [learn, id] = await Promise.all([target(book), idTarget(book)]);
 /** 演練的資料庫名稱前面多出來的字；正式的是空的。 */
@@ -33,6 +37,8 @@ const file = join(dir, "launch.json");
 mkdirSync(dir, { recursive: true });
 const state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { done: {} };
 const save = () => writeFileSync(file, JSON.stringify(state, null, 1));
+const files = join(dir, "files.json");
+if (flag("--files") && !existsSync(files)) copyFileSync(resolve(flag("--files")), files);
 const clock = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(11, 19);
 const say = (text) => console.log(`［${clock()}］${text}`);
 
@@ -46,9 +52,11 @@ const old = (sub) => join(dir, sub, "old");
 const fresh = (sub) => join(dir, sub, "new");
 /** 三個舊資料庫同時抄下來（只讀）→ 換成新的樣子 → 有任何對不上就停。 */
 async function pullAndTurn(sub) {
-  mkdirSync(old(sub), { recursive: true });
-  await Promise.all(Object.values(OLD).map((d) => tool("tools/move/pull.mjs", d.cloud, join(old(sub), d.file), ...(d.skip ? ["--skip", d.skip.join(",")] : []))));
-  await tool("tools/move/run.mjs", old(sub), fresh(sub), "--strict");
+  if (!from) {
+    mkdirSync(old(sub), { recursive: true });
+    await Promise.all(Object.values(OLD).map((d) => tool("tools/move/pull.mjs", d.cloud, join(old(sub), d.file), ...(d.skip ? ["--skip", d.skip.join(",")] : []))));
+  }
+  await tool("tools/move/run.mjs", from ? resolve(from) : old(sub), fresh(sub), ...(args.includes("--loose") ? [] : ["--strict"]));
 }
 const schedules = async (t) => (await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`)).result.schedules.map((x) => ({ cron: x.cron }));
 /** 新的資料庫一定要是空的才可以放。 */
@@ -64,20 +72,31 @@ async function mustBeEmpty() {
 const answer = async (url) => (await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" }).catch(() => null))?.status ?? 0;
 
 const steps = [
-  ["準備", "記下現在是哪一版（要換回去時用），確定新的資料庫是空的", async () => {
+  ["準備", "記下現在是哪一版（要換回去時用）、確定新的資料庫是空的；檢查、打包、放程式檔都先做完，停機時就不用等", async () => {
     state.before ??= Object.fromEntries(await Promise.all([learn, id].map(async (t) => [t.name, { version: (await running(t))[0]?.version_id, crons: await schedules(t) }])));
+    save();
     await mustBeEmpty();
+    await deploy("id", "--ready");
+    await deploy("learn", "--ready");
+    // 新版一上傳就要接得到這兩支小程式（停機的那一版也是），所以先放好。它們沒有公開網址，舊網站用不到新的那一部分
+    if (!book) await tool("apps/guard/scripts/deploy.mjs");
+    wrangler(["deploy", "-c", id.rosterFile]);
   }],
   ["試搬", "還沒停機，先抄一份最新的資料整個換換看", () => pullAndTurn("try")],
-  ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", files)],
   ["停會員中心", "會員中心停機（只會回「正在升級中」，不會把人登出）", async () => {
     state.closedAt = new Date().toISOString();
     await deploy("id", "--closed");
   }],
-  ["停行動大學", "行動大學停機；外面送來的通知先收著", () => deploy("learn", "--closed")],
+  ["停行動大學", "行動大學停機；外面送來的通知先收著", async () => {
+    await deploy("learn", "--closed");
+    // 舊網站留下來的預覽版是舊的程式，收掉；送圖片和程式檔的那一層現在就換上，有問題的話資料還沒動
+    await savePreview(learn, null);
+    wrangler(["deploy", "-c", learn.edgeFile]);
+  }],
   ["抄舊資料", "停機以後的最後一份", () => pullAndTurn("final")],
   ["放上去", "放上新的資料庫，一筆一筆核對", () => tool("tools/move/push.mjs", fresh("final"), ...(prefix ? ["--prefix", prefix] : []))],
-  ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", files)],
   ["開會員中心", "會員中心開放", () => deploy("id")],
   ["開行動大學", "行動大學開放", async () => {
     await deploy("learn");

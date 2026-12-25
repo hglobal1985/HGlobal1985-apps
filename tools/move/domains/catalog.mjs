@@ -8,7 +8,7 @@ export const mediaId = (type, ref) => (!ref || type === "demo" ? null : `${{ you
 const order = (list, name) => list.indexOf(name);
 /** 系列範本（新卡預設帶什麼）：舊的欄位名稱換成新的（packages/shared/src/studio.ts 的 CourseFields）。 */
 function template(m, t) {
-  const same = { isPackage: "isPackage", isOnline: "online", priceTwd: "price", priceTba: "priceTba", diamondFree: "diamondFree", viewScope: "scope", minRankCode: "minRank", allowPresident: "presidentOk", inviteOnly: "inviteOnly", inviteCode: "inviteCode", location: "location", locationNone: "noLocation", chapterCovers: "chapterCovers" };
+  const same = { isOnline: "online", priceTwd: "price", priceTba: "priceTba", diamondFree: "diamondFree", viewScope: "scope", minRankCode: "minRank", allowPresident: "presidentOk", inviteOnly: "inviteOnly", inviteCode: "inviteCode", location: "location", locationNone: "noLocation", chapterCovers: "chapterCovers" };
   const out = Object.fromEntries(Object.entries(same).filter(([k]) => t[k] !== undefined && t[k] !== null).map(([k, to]) => [to, t[k]]));
   if (t.category !== undefined) out.cats = m.splitList(t.category);
   if (t.brandIds?.length) out.brands = t.brandIds;
@@ -62,7 +62,7 @@ export default {
     m.put("learn", "courses", courses.map((c) => ({
       id: c.id, no: c.course_no, kind: c.is_list ? "list" : "course", head: ZONES[c.zone] ?? (c.is_list ? (c.list_type === "shorts" ? "courses" : "amway") : "courses"), status: c.status, title: c.title, about: c.description ?? "", cats_json: m.splitList(c.category), series_id: seriesId.get(c.series) ?? null, series_hidden: c.series_hidden ?? 0, list_type: c.list_type || "mixed", pos: c.sort_order ?? 0,
       scope: c.view_scope || "all", min_rank: c.min_rank_code || "none", president_ok: c.allow_president ?? 0, invite_only: c.invite_only ?? 0, invite_code: c.invite_code ?? "", price_twd: c.price_twd ?? 0, price_tba: c.price_tba ?? 0, early_price_twd: c.early_bird ? c.early_price_twd : null, early_until: c.early_bird ? m.twDay(c.early_until) : null, diamond_free: c.diamond_free ?? 0, pay_note: c.pay_note ?? "",
-      starts_on: m.twDay(c.event_start), ends_on: m.twDay(c.event_end), location: c.location ?? "", no_location: c.location_none ?? 0, online: c.is_online ?? 0, guidance_unit: c.guidance_unit ?? "", is_package: c.is_package ?? 0,
+      starts_on: m.twDay(c.event_start), ends_on: m.twDay(c.event_end), location: c.location ?? "", no_location: c.location_none ?? 0, online: c.is_online ?? 0, guidance_unit: c.guidance_unit ?? "",
       url_name: c.url_name || null, mat_url: c.mat_url || null, chapter_covers: c.chapter_covers ?? 0, block_photos: c.block_photos ?? 0, show_dates: c.show_lesson_dates ?? 0, sheet_strip: c.sheet_strip ?? "", tint: c.theme || "sage",
       edm_key: c.edm_key || null, cover_key: c.cover_key || null, cover_rect_json: c.cover_rect || null, edm_view_y: c.edm_view_y ?? 0, art_ver: c.art_version ?? 0, ver: 1, by_id: m.member(c.created_by_sub) ?? "", created_at: m.iso(c.created_at) ?? m.now, updated_at: m.iso(c.updated_at) ?? m.now, edited_by: "", edited_at: m.iso(c.edited_at),
     })));

@@ -4,7 +4,7 @@
  * closed＝停機的那一版：除了版本網址全部要是 503。最怕的是 401：繳作業、點餐會把它當成登出。
  */
 const APP = "learn";
-const BACK = "https://learn.hglobal1985.com/api/session/callback";
+const BACK = "https://learn.hglobal1985.com/api/v3/session/callback";
 
 export async function smoke({ url, name, version, sha, closed = false, tries = 1, wait = 4000, fetch: go = fetch }) {
   const base = { "user-agent": "hg-deploy-check", ...(version ? { "Cloudflare-Workers-Version-Overrides": `${name}="${version}"` } : {}) };
