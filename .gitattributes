@@ -1,0 +1,5 @@
+# 六個人都會加一行的清單：合併時兩邊都留（重複或排錯由型別檢查抓）
+packages/shared/src/index.ts merge=union
+packages/shared/src/pages/index.ts merge=union
+apps/learn/src/domains/index.ts merge=union
+docs/new/進度.md merge=union

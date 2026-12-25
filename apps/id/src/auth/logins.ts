@@ -16,6 +16,8 @@ export type EndWhy = "logout" | "all" | "off" | "forced" | "deleted" | "switch";
 /** 從別的地方帶過來的登入，不算「剛剛確認過是本人」。 */
 export const NEVER = "1970-01-01T00:00:00.000Z";
 const LIVE = "ended_at IS NULL";
+/** 共用登入有兩把：瀏覽器 Cookie 那一把、給 App 的那一把。App 還沒來拿時，第二把先放這個開頭的字，誰都對不上。 */
+const UNCLAIMED = "none:";
 
 export type NewLogin = { member: string; kind: LoginKind; app?: string | null; shared?: string | null; scope?: string | null; device?: string | null; platform?: string | null; how: string; authAt?: string; /** shared：這一把放在瀏覽器的 Cookie（另一把給 App 的還沒有人拿）。 */ cookie?: boolean };
 /**
@@ -29,7 +31,7 @@ export async function makeLogin(c: Ctx, v: NewLogin): Promise<{ id: string; toke
   const hash = await hashSecret(v.kind === "new" ? token : secret);
   const stmt = st(
     "INSERT INTO logins (id, member_id, kind, app, hash, hash2, shared, scope, device, platform, how, auth_at, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    id, v.member, v.kind, v.app ?? null, v.cookie ? await hashSecret(randomToken()) : hash, v.cookie ? hash : null, v.shared ?? null, v.scope ?? null, v.device ?? null, v.platform ?? null, v.how, v.authAt ?? c.at, c.at, c.at,
+    id, v.member, v.kind, v.app ?? null, v.cookie ? `${UNCLAIMED}${id}` : hash, v.cookie ? hash : null, v.shared ?? null, v.scope ?? null, v.device ?? null, v.platform ?? null, v.how, v.authAt ?? c.at, c.at, c.at,
   );
   return { id, token, stmt };
 }
@@ -52,6 +54,18 @@ export async function findOld(c: Ctx, token: unknown, kind: "app" | "shared" | "
   return good.some((g) => g && same(hash, g)) ? x : null;
 }
 export const liveById = (c: Ctx, id: string, kind: LoginKind): Promise<Login | null> => row<Login>(c.vault, `SELECT * FROM logins WHERE id = ? AND kind = ? AND ${LIVE}`, id, kind);
+
+/** 給這個瀏覽器一把新的 Cookie（同一筆共用登入；原本的 Cookie 就不能用了）。 */
+export async function cookieFor(c: Ctx, id: string): Promise<{ token: string; stmt: Stmt }> {
+  const secret = randomToken();
+  return { token: `${id}.${secret}`, stmt: st(`UPDATE logins SET hash2 = ? WHERE id = ? AND kind = 'shared' AND ${LIVE}`, await hashSecret(secret), id) };
+}
+/** App 來拿共用登入的那一把。還沒有人拿過才給，兩個分頁同時來拿也只有一個成功；回 null＝要另外開一筆。 */
+export async function claimShared(c: Ctx, id: string): Promise<string | null> {
+  const secret = randomToken();
+  const hit = await row(c.vault, `UPDATE logins SET hash = ?, seen_at = ? WHERE id = ? AND kind = 'shared' AND hash = ? AND ${LIVE} RETURNING id`, await hashSecret(secret), c.at, id, `${UNCLAIMED}${id}`);
+  return hit ? `${id}.${secret}` : null;
+}
 
 /** 最後使用時間：一天最多寫一次，不拖慢每一次打開。 */
 export function seen(c: Ctx, x: Pick<Login, "id" | "seen_at">): void {

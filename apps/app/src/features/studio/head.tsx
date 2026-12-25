@@ -36,7 +36,8 @@ export function Cover({ onBack }: { onBack?: () => void }) {
     </View>
   );
 }
-const TextCover = ({ title }: { title: string }) => {
+/** 沒有封面時網站上顯示的樣子：課名。 */
+export const TextCover = ({ title }: { title: string }) => {
   const { c, sp } = useTheme();
   return (
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: sp(24), backgroundColor: c.accentSoft }}>
@@ -56,14 +57,14 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
 }
 
 /** 「3 項修改・還沒發布」；點了看改了哪些。 */
-export function Status() {
+export function Status({ inline }: { /** 跟別的按鈕排在同一列，不要把空間佔滿。 */ inline?: boolean }) {
   const { c, sp } = useTheme();
   const { fresh } = useDesk();
   const { lines, n, dirty } = useChanges();
   const [open, setOpen] = useState(false);
   const text = dirty ? `${n} 項修改・還沒發布` : fresh ? "新的卡片，還沒發布" : "和網站上的一樣";
   return (
-    <View style={{ flex: 1, minWidth: 0 }}>
+    <View style={{ flex: inline ? undefined : 1, minWidth: 0 }}>
       <Press squeeze="row" disabled={!lines.length} label={`${text}，看改了哪些`} onPress={() => setOpen(true)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name={dirty || fresh ? "ph-pencil-simple-bold" : "ph-check-circle-fill"} size={18} color={c.accentText} />
         <Text variant="callout" bold tone="accent" lines={1} style={{ flexShrink: 1 }}>

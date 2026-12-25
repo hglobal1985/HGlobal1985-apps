@@ -165,7 +165,6 @@ CREATE TABLE courses (
   no_location INTEGER NOT NULL DEFAULT 0,
   online INTEGER NOT NULL DEFAULT 0,
   guidance_unit TEXT NOT NULL DEFAULT '',
-  is_package INTEGER NOT NULL DEFAULT 0, -- 套裝課程
   -- 畫面
   url_name TEXT,                        -- 自己的網址（主辦中心底下的第二段）
   mat_url TEXT,                         -- 自己的網址（系列底下的第二段）

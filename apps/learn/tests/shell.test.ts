@@ -87,7 +87,7 @@ test("其他頁：這一頁的程式檔先叫瀏覽器下載；分頁第一頁�
   assert.ok(gzipSync(find).length < 20 * 1024);
 });
 test("骨架：照網址猜", () => {
-  assert.deepEqual(["/find", "/course/1", "/reel/a/b", "/series/3", "/center/013", "/chat/7", "/terms", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "course", "course", "cards", "cards", "none", "text", "list"]);
+  assert.deepEqual(["/find", "/course/1", "/reel/a/b", "/series/3", "/center/013", "/chat/7", "/me/orders"].map((p) => skeletonOf(p, p === "/find" ? "find" : null)), ["cards", "course", "course", "cards", "cards", "none", "list"]);
 });
 test("內建瀏覽器：LINE、Facebook、Instagram 先看引導頁；登入回來、機器人、一般瀏覽器不看", () => {
   const line = `${IPHONE} Safari Line/14.1.0`;

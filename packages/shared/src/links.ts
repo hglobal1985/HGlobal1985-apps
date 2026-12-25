@@ -145,3 +145,18 @@ export function videoLink(input: string): VideoLink | null {
 }
 /** 影片在原本網站的網址（教材清單上的「到原網站看」、下載備份用）。 */
 export const watchUrl = (type: string, ref: string): string | null => (type === "youtube" ? `https://www.youtube.com/watch?v=${ref}` : type === "gj" ? `https://www.ganjingworld.com/video/${ref}` : null);
+
+// ───────────── 貼上的一段文字 ─────────────
+const MAX_LINKS = 50;
+/** 一段文字裡的網址（一次貼很多個、中間夾著說明文字都可以）；影片編號也認得。 */
+export function linksIn(text: string): string[] {
+  const out = new Set<string>();
+  for (const word of text.split(/[\s，、；;]+/)) {
+    const url = /https?:\/\/[^\s<>"'「」（）]+/i.exec(word)?.[0].replace(/[。.,!?)\]]+$/, "");
+    if (url) out.add(url);
+    else if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(word) && httpsUrl(word)) out.add(`https://${word}`);
+    // 11 個字的英文單字也會長得像影片編號：至少要有數字或大小寫混著。
+    else if ((isYoutubeId(word) && /\d|[a-z][A-Z]|[A-Z][a-z]*[A-Z]/.test(word)) || isGanjingId(word) || /^[A-Za-z0-9]{40,60}$/.test(word)) out.add(word);
+  }
+  return [...out].slice(0, MAX_LINKS);
+}

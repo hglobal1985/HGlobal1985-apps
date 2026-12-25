@@ -13,7 +13,7 @@ import { esc } from "./text.ts";
  * 骨架的樣子：home 首頁（樹＋小卡）、cards 圖片卡（找課、系列、中心）、list 一列一列、course 課程頁（上面影片）、
  * chat 對話清單、me 個人頁、text 文字頁（設定、條款）、none 只有底色。
  */
-export type Skeleton = "home" | "cards" | "list" | "course" | "chat" | "me" | "text" | "none";
+export type Skeleton = "home" | "cards" | "list" | "course" | "chat" | "me" | "none";
 export type Frame = {
   tab: TabKey | null;
   title: string;
@@ -38,7 +38,6 @@ const SKELETONS: Record<Skeleton, () => string> = {
   course: () => `<i class="kv"></i><div class="kp0">${k("86%", 22)}${k("52%", 15)}</div><div class="kh">${times(4, k("64px", 58, 12))}</div><div class="kc kp">${times(5, row(k("96px", 54, 9)))}</div>`,
   chat: () => times(9, row(k("52px", 52, 26))),
   me: () => `<div class="kc kp kr">${k("72px", 72, 36)}<div>${k("56%", 20)}${k("38%", 14)}</div></div><div class="kg4">${times(8, k("100%", 74, 14))}</div><div class="kc kp">${times(5, k("100%", 40, 10))}</div>`,
-  text: () => `<div class="kc kp">${k("48%", 20)}${times(9, k("100%", 15))}${k("70%", 15)}</div>`,
   none: () => "",
 };
 export function frameHtml(f: Frame): string {

@@ -8,6 +8,7 @@ CREATE TABLE line_binds (              -- 會員綁定的 LINE（一位可以綁
   created_at TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX line_binds_member ON line_binds(member_id);
+CREATE INDEX line_binds_bare ON line_binds(line_id) WHERE menu_id = ''; -- 還沒掛上「容量統計」那張選單的
 
 CREATE TABLE line_left (               -- 解除過綁定的：不會再自動綁回去
   member_id TEXT NOT NULL,
@@ -27,6 +28,7 @@ CREATE TABLE line_codes (              -- 綁定連結裡的代碼
   code TEXT PRIMARY KEY,
   line_id TEXT NOT NULL,
   name TEXT NOT NULL DEFAULT '',       -- LINE 上的名字：綁定頁給他確認是哪一個 LINE
+  replied_at TEXT NOT NULL DEFAULT '', -- 上次回他「還沒綁定」的時間：一次傳很多張只回一次
   created_at TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX line_codes_line ON line_codes(line_id, created_at);
@@ -65,10 +67,9 @@ CREATE TABLE line_undos (              -- 可以收回的：save 存進雲端的
   member_id TEXT NOT NULL,
   kind TEXT NOT NULL,
   label TEXT NOT NULL DEFAULT '',      -- 2 張照片
-  data_json TEXT NOT NULL,
+  data_json TEXT NOT NULL,             -- save：files（存了哪幾個）、binned（收回時真的收走的）；publish：pubs（換掉了什麼）、offers（卡片上的哪幾張）
   created_at TEXT NOT NULL,
-  undone_at TEXT,
-  purged INTEGER NOT NULL DEFAULT 0    -- 1＝過了收回期限，換下來的舊圖已經清掉
+  undone_at TEXT                       -- 收回的時間；放回來就清掉
 ) WITHOUT ROWID;
 CREATE INDEX line_undos_at ON line_undos(created_at);
 
@@ -83,11 +84,11 @@ CREATE TABLE line_offers (             -- 卡片上的「上架」鈕：哪一�
   month TEXT NOT NULL DEFAULT '',      -- 課表是哪個月（2027-01）
   happened_on TEXT,
   state TEXT NOT NULL DEFAULT 'offer', -- offer、work 正在上架、done、no
-  undo_id TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX line_offers_batch ON line_offers(batch);
 CREATE INDEX line_offers_at ON line_offers(created_at);
+CREATE INDEX line_offers_file ON line_offers(file_id);
 
 CREATE TABLE line_editors (            -- 小編專區：按了「上架課表／EDM」以後 30 分鐘內傳的照片直接上架
   line_id TEXT PRIMARY KEY,

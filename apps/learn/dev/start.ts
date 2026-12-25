@@ -17,8 +17,9 @@ import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
-import { demoGuard, seedOps } from "./demo-ops.ts";
+import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
 import { demoTodos } from "./demo-todos.ts";
+import { demoMedia } from "./demo-media.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
 
@@ -56,14 +57,16 @@ export async function startDev(o: DevOptions) {
   const exec = fakeCtx();
   // 推播、寄信、LINE 都是假的；寄了什麼到 /dev/out 看。
   const out = await fakeOutside();
+  const keys = demoMedia(out);
   const env = {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
-    ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
   if (!o.data) await seedOps(env, app.crons);
+  if (!o.data) await seedWords(env);
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);

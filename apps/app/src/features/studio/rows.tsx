@@ -125,7 +125,7 @@ const BlockHead = memo(function BlockHead({ id, n }: { id: string; n: number }) 
   const desk = useDesk();
   const { c, sp } = useTheme();
   const b = useDoc((d) => d.blocks[id]);
-  const from = desk.course.use((x) => x.linked[id]);
+  const from = desk.course.use((x) => (b?.link ? x.linked[b.link] : undefined));
   const all = desk.course.use((x) => x.can.materials);
   const now = desk.open.use((o) => o?.on === "block" && o.id === id);
   const full = id === FULL;
@@ -152,7 +152,7 @@ const BlockHead = memo(function BlockHead({ id, n }: { id: string; n: number }) 
               { label: "調整區塊順序", icon: "ph-sort-ascending-bold", onPress: () => desk.ordering.set(true) },
               { label: "照日期排，新的在上面", icon: "ph-calendar-dots-fill", onPress: () => orderByDate(desk, "new") },
               { label: "照日期排，舊的在上面", icon: "ph-calendar-dots-fill", onPress: () => orderByDate(desk, "old") },
-              { label: "刪除區塊", icon: "ph-trash-bold", danger: true, onPress: () => (n ? desk.open.set({ on: "block", id, drop: true }) : removeBlock(desk, id, null)) },
+              { label: "刪除區塊", icon: "ph-trash-bold", danger: true, onPress: () => (n ? desk.dropping.set(id) : removeBlock(desk, id, null)) },
             ]}
           />
         )}

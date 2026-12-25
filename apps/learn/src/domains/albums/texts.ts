@@ -41,6 +41,14 @@ export function fixImage(b: Base, image: string, kind: ImageKind, change: { on?:
     ...(text !== undefined ? [st(b.db, "UPDATE image_texts SET text = ?, state = 'done', fields_json = NULL, more = '', at = ? WHERE image = ?", text, b.now, image)] : []),
   ];
 }
+/** 同一張圖換了檔案（雲端檔案裡的海報放到中心頁）：讀過的字帶過去，不用再讀一次。 */
+export const copyRead = (b: Base, from: string, to: string): Stmt =>
+  st(
+    b.db,
+    `UPDATE image_texts SET (state, text, fields_json, more, scene, happened_on, note) = (SELECT state, text, fields_json, more, scene, happened_on, note FROM image_texts WHERE image = ?1)
+     WHERE image = ?2 AND EXISTS (SELECT 1 FROM image_texts WHERE image = ?1 AND state = 'done')`,
+    from, to,
+  );
 /** 每天：圖已經真的刪掉的，字也不用留。 */
 export const dropOldTexts = (b: Base): Promise<number[]> =>
-  write(b.db, [st(b.db, "DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.key = image_texts.image)", b.now.slice(0, 8))]);
+  write(b.db, [st(b.db, "DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM locker_files f WHERE f.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.key = image_texts.image)", b.now.slice(0, 8))]);
