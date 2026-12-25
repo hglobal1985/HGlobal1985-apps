@@ -1,0 +1,146 @@
+/**
+ * 全站的顏色、字級、間距、圓角、陰影、動畫時間、上下層級。
+ * 名稱沿用《寰宇生態系統一設計規範 2.0》（packages/ui/src/theme/tokens.ts），數值加上「經典校園」樣品裡用到的。
+ * 畫面不可以自己寫色碼：一律 `const { c } = useTheme()`。
+ */
+export const light = {
+  background: "#F8F6EF",
+  surface: "#FFFFFF",
+  surfaceMuted: "#F0EEE3",
+  border: "#E2DFD2",
+  text: "#1D2A22",
+  textMuted: "#5D6B62",
+  textOnAccent: "#FFFFFF",
+  accent: "#0C603C",
+  accentSoft: "#E7F1EA",
+  accentText: "#0C603C",
+  warning: "#A86408",
+  warningSoft: "#FDF0E3",
+  danger: "#B3261E",
+  dangerSoft: "#FBEAE8",
+  /** 紅色填滿（數字膠囊、錄音中、危險按鈕）。深色模式也用深紅，不可以變粉紅。 */
+  dangerFill: "#B3261E",
+  success: "#1B7A43",
+  successSoft: "#E7F1EA",
+  /** 上方工具列、面板底部固定列。 */
+  bar: "#FFFFFF",
+  tabBar: "#FFFFFF",
+  /** 下方分頁列。 */
+  navBar: "#0C603C",
+  navText: "#FFFFFF",
+  navPill: "#F5C842",
+  navPillText: "#1F1A00",
+  /** 金黃色重點（進度、連續天數、選中的框）。 */
+  gold: "#F5C842",
+  goldText: "#1F1A00",
+  /** 進度條、滑桿還沒走到的部分。 */
+  track: "#E2DFD2",
+  /** 面板後面的暗幕。 */
+  dim: "#000000",
+  /** 復原列、深色提示的底色和字。 */
+  ink: "#17211B",
+  onInk: "#FFFFFF",
+};
+export type Colors = Record<keyof typeof light, string>;
+
+export const dark: Colors = {
+  background: "#121515",
+  surface: "#1C2020",
+  surfaceMuted: "#252A29",
+  border: "#343B38",
+  text: "#EEEFEB",
+  textMuted: "#A6ADAB",
+  textOnAccent: "#FFFFFF",
+  accent: "#2F8A5B",
+  accentSoft: "#1D3226",
+  accentText: "#5DB383",
+  warning: "#F2C063",
+  warningSoft: "#3A2E17",
+  danger: "#E5534B",
+  dangerSoft: "#3C1E1C",
+  dangerFill: "#A8322C",
+  success: "#4FA774",
+  successSoft: "#1B3022",
+  bar: "#1C2020",
+  tabBar: "#171B1B",
+  navBar: "#14573A",
+  navText: "#FFFFFF",
+  navPill: "#F2C063",
+  navPillText: "#1F1A00",
+  gold: "#F2C063",
+  goldText: "#1F1A00",
+  track: "#343B38",
+  dim: "#000000",
+  ink: "#EEEFEB",
+  onInk: "#17211B",
+};
+
+/** 管理中心固定一套安靜好讀的樣子，不跟著佈景變（樣品 admin.css）。 */
+export const adminLight: Partial<Colors> = {
+  background: "#F2F4F0",
+  surfaceMuted: "#F2F4F0",
+  border: "#E3E8E2",
+  text: "#17211B",
+  textMuted: "#66726A",
+  accentSoft: "#E6F1EA",
+  danger: "#C4362B",
+  dangerFill: "#C4362B",
+  track: "#E3E8E2",
+};
+export const adminDark: Partial<Colors> = { background: "#101312", surfaceMuted: "#252A29" };
+
+/** 找課八個分區、管理中心八個房間用的顏色（淺色／深色）。後台可以換顏色的分區，用伺服器給的值。 */
+export const tints = {
+  green: ["#2B8347", "#5DB383"],
+  red: ["#C62828", "#E5736B"],
+  blue: ["#0F78B8", "#5AAEE0"],
+  purple: ["#7A3DB8", "#B08AE0"],
+  orange: ["#D97400", "#F0A24A"],
+  teal: ["#118A78", "#4CBBAA"],
+  gray: ["#5F6B63", "#A6ADAB"],
+} as const;
+export type Tint = keyof typeof tints;
+
+export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+export type Space = keyof typeof space;
+
+export const radius = { xs: 6, sm: 9, md: 12, lg: 16, xl: 24, pill: 999 } as const;
+export type Radius = keyof typeof radius;
+
+/** 字級：大小／行高／粗細。畫面用 `<Text variant="…">`，不要自己寫字級。 */
+export const type = {
+  display: { fontSize: 28, lineHeight: 36, fontWeight: "700" },
+  title: { fontSize: 20, lineHeight: 28, fontWeight: "700" },
+  headline: { fontSize: 17, lineHeight: 24, fontWeight: "700" },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: "400" },
+  callout: { fontSize: 14, lineHeight: 20, fontWeight: "400" },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: "400" },
+  tiny: { fontSize: 12, lineHeight: 16, fontWeight: "700" },
+} as const;
+export type TypeName = keyof typeof type;
+
+/** 陰影（網頁和 App 都用 boxShadow）。 */
+export const shadow = {
+  none: undefined,
+  bar: "0px 1px 0px rgba(29,42,34,0.10), 0px 3px 10px rgba(29,42,34,0.05)",
+  card: "0px 1px 2px rgba(23,33,27,0.05), 0px 6px 18px rgba(23,33,27,0.06)",
+  float: "0px 2px 6px rgba(23,33,27,0.14), 0px 10px 26px rgba(23,33,27,0.18)",
+  sheet: "0px -12px 40px rgba(0,0,0,0.28)",
+  nav: "0px -3px 12px rgba(29,42,34,0.15)",
+} as const;
+export type Shadow = keyof typeof shadow;
+
+/** 動畫時間（毫秒）。整站只有這幾種快慢。 */
+export const motion = { press: 90, fast: 150, base: 220, slow: 360 } as const;
+
+/** 誰疊在誰上面。整站只有這一張表，不可以自己寫 zIndex 數字。 */
+export const z = { base: 0, raised: 2, sticky: 10, bar: 20, fab: 30, mini: 35, nav: 40, layer: 60, flash: 80, fx: 90, gate: 100 } as const;
+
+/** 手指按得到的最小尺寸。 */
+export const minTouch = 48;
+/** 上方工具列、下方分頁列的高度（還沒乘放大倍數）。 */
+export const barHeight = 56;
+export const navHeight = 66;
+/** 電腦版左側欄、右欄的寬度。 */
+export const sideWidth = 232;
+export const asideWidth = 300;

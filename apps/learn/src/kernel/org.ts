@@ -1,0 +1,43 @@
+/** 中心、總部、獎銜階梯：名冊給的，很少改。記憶體留一分鐘；名冊問不到就用 KV 裡最後一次成功的。 */
+import type { RankStep, Unit } from "../shared.ts";
+import type { Base } from "./base.ts";
+import { busy, fail } from "./http.ts";
+
+async function kept<T extends unknown[]>(b: Base, name: string, ask: () => Promise<T>): Promise<T> {
+  const slot = b.mem.slots.get(name);
+  const age = slot ? Date.now() - Number(slot.stamp) : Infinity;
+  const get = async (): Promise<T> => {
+    const v = await ask();
+    if (!v.length) throw new Error(`名冊回了空的清單：${name}`);
+    // 內容沒變就沿用同一份：別的地方拿它當快取的鑰匙。
+    const same = slot && JSON.stringify(slot.value) === JSON.stringify(v);
+    b.mem.slots.set(name, { stamp: String(Date.now()), value: same ? slot.value : v });
+    if (!same) b.after(b.env.SHARED.put(`org:${name}`, JSON.stringify(v)), `存 ${name}`);
+    return (same ? slot.value : v) as T;
+  };
+  if (slot) {
+    if (age > 60_000 && !b.mem.building.has(name)) {
+      b.mem.building.add(name);
+      b.after(get().catch(() => undefined).finally(() => b.mem.building.delete(name)), name);
+    }
+    return slot.value as T;
+  }
+  try {
+    return await get();
+  } catch {
+    const old = await b.env.SHARED.get<T>(`org:${name}`, "json").catch(() => null);
+    if (!old) return busy();
+    // 用舊的，但馬上標成該更新了。
+    b.mem.slots.set(name, { stamp: "0", value: old });
+    return old;
+  }
+}
+export const ranksOf = (b: Base): Promise<RankStep[]> => kept(b, "ranks", () => b.roster.ranks());
+/** 全部單位（總部、系統、中心）；停用的也在，用之前看 active。 */
+export const unitsList = (b: Base): Promise<Unit[]> => kept(b, "units", () => b.roster.units());
+export const unitById = async (b: Base, id: string | null | undefined): Promise<Unit | null> => (id ? ((await unitsList(b)).find((u) => u.id === id) ?? null) : null);
+/** 要存中心編號之前一定先確認：中心只能是會員中心有的。 */
+export async function mustUnit(b: Base, id: string): Promise<Unit> {
+  const u = await unitById(b, id);
+  return u?.active ? u : fail(400, "bad_unit", "找不到這個中心，請從清單裡選");
+}

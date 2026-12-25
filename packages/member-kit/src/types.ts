@@ -40,9 +40,9 @@ export type RoleRow = Role & { member: string };
 export type RosterEvent = {
   /** 只會變大的號碼；下次從這裡接著問。 */
   seq: number;
-  kind: "signout" | "off" | "on" | "merged" | "deleted" | "card" | "role" | "unit";
+  kind: "signout" | "off" | "on" | "merged" | "deleted" | "card" | "role" | "unit" | "notice";
   member: string | null;
-  /** merged：併到哪個帳號；signout：哪一筆登入（沒有＝全部）。 */
+  /** merged：併到哪個帳號；signout：哪一筆登入（沒有＝全部）；unit：哪一個單位。 */
   other: string | null;
   at: string;
 };
@@ -54,6 +54,8 @@ export interface Roster {
   cards(ids: Iterable<string | null | undefined>): Promise<Map<string, Card>>;
   card(id: string): Promise<Card | null>;
   filter(f: RosterFilter): Promise<RosterPage>;
+  /** 找人（含還沒註冊、只在人名簿裡的）：給編號或名字的一部分，最多 100 位。 */
+  people(f: { ids?: string[]; text?: string; limit?: number }): Promise<Card[]>;
   units(): Promise<Unit[]>;
   unit(id: string): Promise<Unit | null>;
   ranks(): Promise<RankStep[]>;

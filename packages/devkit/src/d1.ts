@@ -50,7 +50,9 @@ export function wrapD1(db: DatabaseSync): FakeD1 {
     planned.add(sql);
     try {
       const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...(Array(params(sql)).fill(null) as never[])) as { detail: string }[];
-      const hit = plan.map((p) => /^SCAN (\w+)(?! USING (?:COVERING )?INDEX)/.exec(p.detail)?.[1]).filter((x): x is string => !!x && !/^(json_each|json_tree|value|const|subquery|\d+)/i.test(x));
+      // WITH 開頭自己取名字的暫時清單不是資料表，掃過去是正常的
+      const own = new Set([...sql.matchAll(/(?:\bWITH(?:\s+RECURSIVE)?|,)\s*(\w+)\s*(?:\([^)]*\))?\s+AS\s*\(/gi)].map((m) => m[1]!.toLowerCase()));
+      const hit = plan.map((p) => /^SCAN (\w+)\b(?! USING (?:COVERING )?INDEX)/.exec(p.detail)?.[1]).filter((x): x is string => !!x && !own.has(x.toLowerCase()) && !/^(json_each|json_tree|value|const|subquery|\d+)/i.test(x));
       if (hit.length) scans.set(sql, hit);
     } catch {
       /* 有些語法不能先看計畫，略過 */

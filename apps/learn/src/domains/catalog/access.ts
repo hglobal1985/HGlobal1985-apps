@@ -1,0 +1,174 @@
+/** 誰可以編、誰看得到。規則本身在 packages/shared/src/gate.ts；這裡只負責把目錄和這個人的資料湊給它。 */
+import { type Audience, type GateCourse, type GateFacts, type GateLesson, type GateResult, type RankStep, type TopicDoc, type Viewer, gate, hasRole, isHq, kindOf, reelAllows, topicsOf, twDay } from "../../shared.ts";
+import { many, st } from "../../kernel/db.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { ranksOf } from "../../kernel/org.ts";
+import type { Block, Catalog, Course, Lesson } from "./types.ts";
+
+// ───────────── 可以編哪些課 ─────────────
+export type Can = { edit: boolean; remove: boolean; restore: boolean };
+const NONE: Can = { edit: false, remove: false, restore: false };
+/** 這個人在編輯上的範圍（packages 的規則：總部全部；中心的會長、音控管自己中心主辦的；小編看設定；幫手只有那一堂）。 */
+export class Reach {
+  readonly all: boolean;
+  /** 以會長、音控身分管的中心。 */
+  readonly unit: string | null;
+  readonly editor: { unit: string; create: boolean; editOthers: boolean; deleteOthers: boolean } | null;
+  readonly helps: ReadonlyMap<string, { review: boolean; edit: boolean }>;
+  private readonly me: string;
+  constructor(v: Viewer | null, cat: Catalog, today: string) {
+    this.me = v?.id ?? "";
+    this.all = isHq(v);
+    const center = v?.center?.id ?? null;
+    this.unit = center && !this.all && hasRole(v, ["president", "sound"], center) ? center : null;
+    // 小編只在「還屬於當初被指派的那個中心」時有效，換中心自動失效。
+    this.editor = center && !this.all && !this.unit ? (cat.editors.find((e) => e.member === this.me && e.unit === center) ?? null) : null;
+    this.helps = new Map(cat.helpers.filter((h) => h.member === this.me && this.me && !isOver(cat.courses.get(h.course), today)).map((h) => [h.course, h]));
+  }
+  /** 有沒有任何編輯的權限（要不要出現編輯入口）。 */
+  get any(): boolean {
+    return this.all || !!this.unit || !!this.editor || [...this.helps.values()].some((h) => h.edit);
+  }
+  get create(): boolean {
+    return this.all || !!this.unit || !!this.editor?.create;
+  }
+  course(c: Course): Can {
+    if (this.all) return { edit: true, remove: true, restore: true };
+    const mine = c.hosts.some((h) => h.unit && (h.unit === this.unit || h.unit === this.editor?.unit));
+    if (mine && this.unit) return { edit: true, remove: true, restore: true };
+    if (mine && this.editor) {
+      const own = !!c.by && c.by === this.me;
+      return { edit: own || this.editor.editOthers, remove: own || this.editor.deleteOthers, restore: false };
+    }
+    return NONE;
+  }
+  /** 可以改這一堂的教材（幫手只有這個，不能改課程設定、不能刪課）。 */
+  materials(c: Course): boolean {
+    return this.course(c).edit || !!this.helps.get(c.id)?.edit;
+  }
+  /** 這一堂的管理者：看課不受獎銜、範圍限制。 */
+  staffs(c: Course): boolean {
+    return this.course(c).edit || this.helps.has(c.id);
+  }
+}
+/** 有結束日的課過了最後一天，幫手自動收回；沒有日期的清單由給的人自己收回。 */
+const isOver = (c: Course | undefined, today: string): boolean => !c || (!!(c.ends ?? c.starts) && (c.ends ?? c.starts)! < today);
+export const reachOf = (cat: Catalog, v: Viewer | null, now: string): Reach => new Reach(v, cat, twDay(Date.parse(now)));
+
+// ───────────── 看不看得到 ─────────────
+/** 內容分類用的標籤：品牌、分類、系列（關鍵字由短影音那一區另外加）。 */
+export function courseTags(c: Course): string[] {
+  return [...c.brands.map((b) => `brand:${b.id}`), ...c.cats.map((x) => `cat:${x}`), ...(c.series ? [`series:${c.series.id}`] : [])];
+}
+export function lessonTags(l: Lesson): string[] {
+  const b = l.block;
+  return [...new Set([...courseTags(l.course), ...(b ? [...b.brands.map((x) => `brand:${x.id}`), ...b.cats.map((x) => `cat:${x}`)] : [])])];
+}
+type Shapes = { course: Map<string, GateCourse>; lesson: Map<string, GateLesson>; inside: Map<string, Set<string>> };
+/** 同一份目錄＋同一份分色＋同一份獎銜階梯，算一次就好。 */
+const shapes = new WeakMap<Catalog, WeakMap<TopicDoc, WeakMap<readonly RankStep[], Shapes>>>();
+function shapesOf(cat: Catalog, topics: TopicDoc, ranks: readonly RankStep[]): Shapes {
+  let a = shapes.get(cat);
+  if (!a) shapes.set(cat, (a = new WeakMap()));
+  let b = a.get(topics);
+  if (!b) a.set(topics, (b = new WeakMap()));
+  let s = b.get(ranks);
+  if (!s) b.set(ranks, (s = { course: new Map(), lesson: new Map(), inside: new Map() }));
+  return s;
+}
+
+export class CourseGate {
+  readonly viewer: Viewer | null;
+  readonly reach: Reach;
+  /** 報名通過的／審核中的／學過的課程。 */
+  readonly enrolled: ReadonlySet<string>;
+  readonly pending: ReadonlySet<string>;
+  readonly started: ReadonlySet<string>;
+  private readonly mineC = new Set<string>();
+  private readonly shapes: Shapes;
+  private readonly ranks: Map<string, RankStep>;
+  private readonly audience: Audience;
+  private readonly topics: TopicDoc;
+  private readonly memo = new Map<string, GateResult>();
+
+  constructor(o: { viewer: Viewer | null; reach: Reach; cat: Catalog; audience: Audience; topics: TopicDoc; ranks: readonly RankStep[]; enrolled: Set<string>; pending: Set<string>; started: Set<string> }) {
+    this.viewer = o.viewer;
+    this.reach = o.reach;
+    this.enrolled = o.enrolled;
+    this.pending = o.pending;
+    this.started = o.started;
+    this.audience = o.audience;
+    this.topics = o.topics;
+    this.shapes = shapesOf(o.cat, o.topics, o.ranks);
+    this.ranks = new Map(o.ranks.map((r) => [r.code, r]));
+    // 自己上台分享過的課：整堂都直接看，不用報名。
+    for (const p of (o.viewer && o.cat.speakers.get(o.viewer.id)) ?? []) for (const l of p.lessons) this.mineC.add(l.course.id);
+  }
+  shape(c: Course): GateCourse {
+    let x = this.shapes.course.get(c.id);
+    if (!x) {
+      const rank = c.minRank === "none" || c.inviteOnly ? null : this.ranks.get(c.minRank);
+      // 獎銜階梯裡找不到的代碼：寧可鎖住，也不要不小心開給所有人。
+      const level = c.minRank === "none" || c.inviteOnly ? 0 : (rank?.level ?? Number.MAX_SAFE_INTEGER);
+      x = { id: c.id, status: c.status, head: c.head, series: c.series?.id ?? null, brands: c.brands.map((b) => b.id), topics: topicsOf(this.topics, courseTags(c)), scope: c.scope, minLevel: level, minRankName: rank?.name ?? null, presidentOk: c.presidentOk, needsEnroll: c.needsEnroll, paid: c.paid };
+      this.shapes.course.set(c.id, x);
+    }
+    return x;
+  }
+  private lessonShape(l: Lesson): GateLesson {
+    let x = this.shapes.lesson.get(l.id);
+    if (!x) this.shapes.lesson.set(l.id, (x = { id: l.id, blockId: l.block?.id ?? null, brands: l.block?.brands.map((b) => b.id) ?? [], topics: topicsOf(this.topics, lessonTags(l)) }));
+    return x;
+  }
+  private insideOf(c: Course): Set<string> {
+    let x = this.shapes.inside.get(c.id);
+    if (!x) this.shapes.inside.set(c.id, (x = new Set([...c.blocks.map((b) => `block:${b.id}`), ...c.lessons.map((l) => `lesson:${l.id}`)])));
+    return x;
+  }
+  facts(c: Course, byLink = false): GateFacts {
+    return { staff: this.reach.staffs(c), mine: this.mineC.has(c.id), enrolled: this.enrolled.has(c.id), pending: this.pending.has(c.id), started: this.started.has(c.id), byLink };
+  }
+  /** 整門課。byLink＝從網址直接打開的（私密連結要看這個）。 */
+  course(c: Course, byLink = false): GateResult {
+    const k = `${c.id}|${byLink}`;
+    let r = this.memo.get(k);
+    if (!r) this.memo.set(k, (r = gate(this.viewer, this.shape(c), null, this.facts(c, byLink), this.audience, this.insideOf(c))));
+    return r;
+  }
+  /** 一筆教材：一律看它自己那一門課的規則（連結區塊帶進來的也是）。 */
+  lesson(l: Lesson, byLink = false): GateResult {
+    return gate(this.viewer, this.shape(l.course), this.lessonShape(l), this.facts(l.course, byLink), this.audience);
+  }
+  block(b: Block, byLink = false): GateResult {
+    const from = b.link ?? b;
+    const l: GateLesson = { id: "", blockId: from.id, brands: from.brands.map((x) => x.id), topics: topicsOf(this.topics, [...courseTags(from.course), ...from.brands.map((x) => `brand:${x.id}`), ...from.cats.map((x) => `cat:${x}`)]) };
+    return gate(this.viewer, this.shape(from.course), l, this.facts(from.course, byLink), this.audience);
+  }
+  /** 可不可以出現在他的短影音（試看不看獎銜和報名，只看身分）。 */
+  reel(l: Lesson): boolean {
+    return reelAllows(kindOf(this.viewer), this.shape(l.course), this.lessonShape(l), this.audience);
+  }
+  /** 他看得到的課程，照順序。 */
+  visible(list: readonly Course[]): Course[] {
+    return list.filter((c) => this.course(c).see);
+  }
+}
+
+export async function gateFor(c: Ctx): Promise<CourseGate> {
+  const v = c.viewer;
+  const [cat, audience, topics, ranks, reach, mine, seen] = await Promise.all([
+    c.catalog(),
+    c.settings("audience"),
+    c.settings("topics"),
+    ranksOf(c),
+    c.reach(),
+    v ? many<[{ course_id: string; state: string }]>(c.db, st(c.db, "SELECT course_id, state FROM enrollments WHERE member_id = ?", v.id)).then((r) => r[0]) : [],
+    v ? many<[{ course_id: string }]>(c.watch, st(c.watch, "SELECT course_id FROM course_state WHERE member_id = ? AND started_at IS NOT NULL", v.id)).then((r) => r[0]) : [],
+  ]);
+  return new CourseGate({
+    viewer: v, reach, cat, audience, topics, ranks,
+    enrolled: new Set(mine.filter((r) => r.state === "ok").map((r) => r.course_id)),
+    pending: new Set(mine.filter((r) => r.state === "pending").map((r) => r.course_id)),
+    started: new Set(seen.map((r) => r.course_id)),
+  });
+}

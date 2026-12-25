@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // 名冊窗口：每款 App 用內部連線問「這個人是誰、什麼獎銜、哪個中心」。只查不改，只接名冊資料庫。
+  "name": "hglobal-roster",
+  "main": "src/roster/index.ts",
+  "compatibility_date": "2026-11-01",
+  // 沒有公開網址，外面連不到。
+  "workers_dev": false,
+  "preview_urls": false,
+  // 不開智慧放置：它要跟著叫它的那款 App 一起跑，搬去別的機房反而每次多繞一趟。
+  "d1_databases": [
+    // database_id：帶頭的建好 hg-roster 之後換成真的編號（和 wrangler.jsonc 那一份相同）。
+    { "binding": "DB", "database_name": "hg-roster", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations-roster" }
+  ],
+  "vars": { "ISSUER": "https://id.hglobal1985.com" },
+  "observability": { "enabled": true }
+}

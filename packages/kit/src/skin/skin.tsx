@@ -1,0 +1,52 @@
+/**
+ * 佈景。
+ *   const { say, look } = useSkin();            // 文案、名稱
+ *   <SkinPart part="continue" {...props} />     // 畫某一個插座；壞掉會自動換成經典校園的
+ */
+import { Component, createElement, type ComponentType, type ReactNode } from "react";
+import { createStore } from "../store/store.ts";
+import { reportCrash } from "../data/report.ts";
+import { classic } from "./classic/index.ts";
+import { SKINS } from "./registry.ts";
+import type { PartName, Skin, SkinParts } from "./types.ts";
+
+const now = createStore<Skin>(classic);
+/** 換一款；載不到、沒有這一款，就留在經典校園。 */
+export async function wearSkin(id: string | null | undefined): Promise<void> {
+  const load = id ? SKINS[id] : undefined;
+  if (!load) return now.set(classic);
+  try {
+    now.set(await load());
+  } catch (e) {
+    reportCrash(e, `skin:${id}`);
+    now.set(classic);
+  }
+}
+export const useSkin = (): Skin => now.use();
+export const currentSkin = (): Skin => now.get();
+
+export function SkinPart<K extends PartName>({ part, ...props }: { part: K } & SkinParts[K]) {
+  const skin = useSkin();
+  const Mine = skin.parts[part] as ComponentType<object>;
+  const Safe = classic.parts[part] as ComponentType<object>;
+  return (
+    <Guard key={skin.id} name={`${skin.id}.${part}`} safe={Mine === Safe ? null : createElement(Safe, props)}>
+      <Mine {...props} />
+    </Guard>
+  );
+}
+/** 某一款的某一塊畫壞了：換成經典校園的，不讓整頁跟著壞。經典校園自己也壞了才往外丟。 */
+class Guard extends Component<{ name: string; safe: ReactNode; children: ReactNode }, { bad: unknown }> {
+  override state = { bad: null as unknown };
+  static getDerivedStateFromError(bad: unknown) {
+    return { bad: bad ?? new Error("unknown") };
+  }
+  override componentDidCatch(e: unknown) {
+    reportCrash(e, `skin:${this.props.name}`);
+  }
+  override render() {
+    if (!this.state.bad) return this.props.children;
+    if (this.props.safe) return this.props.safe;
+    throw this.state.bad;
+  }
+}

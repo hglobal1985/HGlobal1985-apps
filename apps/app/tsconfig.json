@@ -1,0 +1,18 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@kit/*": ["../../packages/kit/src/*"],
+      "@shared/*": ["../../packages/shared/src/*"],
+      "@member/*": ["../../packages/member-kit/src/*"]
+    }
+  },
+  "include": ["app", "src", "tests", "expo-env.d.ts", ".expo/types/**/*.ts", "../../packages/kit/types"],
+  "exclude": ["stage", "scripts", "public"]
+}

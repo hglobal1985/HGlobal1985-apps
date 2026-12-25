@@ -71,6 +71,10 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
       const page = hit.slice(from, from + (f.limit ?? 100));
       return { cards: page, next: from + page.length < hit.length ? (page.at(-1)?.id ?? null) : null, total: hit.length, at: at() };
     },
+    async people(f) {
+      await gate();
+      return list.filter((c) => (!f.ids || f.ids.includes(c.id)) && (!f.text || c.name.includes(f.text) || c.code === f.text)).slice(0, f.limit ?? 100);
+    },
     async units() {
       await gate();
       return o.units ?? FAKE_UNITS;
