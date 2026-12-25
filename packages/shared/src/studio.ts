@@ -39,7 +39,6 @@ export type CourseFields = {
   early: EarlyDoc | null;
   diamondFree: boolean;
   payNote: string;
-  reviewGroup: string;
   starts: string | null;
   ends: string | null;
   location: string;
@@ -56,7 +55,6 @@ export type CourseFields = {
   edm: string | null;
   cover: string | null;
   rect: RectDoc | null;
-  coverBg: string | null;
   viewY: number;
 };
 export type BlockDoc = { id: string; title: string; inSheet: boolean; cats: string[]; brands: string[]; /** 內容來自別的清單的哪個區塊。 */ link: string | null; cover: string | null; poster: string | null };
@@ -150,6 +148,7 @@ export function diff(a: StudioDoc, b: StudioDoc): Edits {
     for (const id of new Set([...Object.keys(x), ...Object.keys(y)])) {
       const p = x[id];
       const q = y[id];
+      if (p === q) continue;
       if (p && q) for (const k of fields(p, q)) put(`${t}:${id}.${k}`, p[k], q[k]);
       else put(`${t}:${id}`, p, q);
     }
@@ -291,9 +290,9 @@ export function merge(cur: StudioDoc, edits: Edits, keep: ReadonlySet<string> = 
 // ───────────── 給人看的字 ─────────────
 export const COURSE_LABEL: Record<keyof CourseFields, string> = {
   kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "清單類型", hosts: "主辦單位", guidance: "指導單位",
-  scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明", reviewGroup: "審核的人",
+  scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
   starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", isPackage: "套裝課程", chapterCovers: "教材顯示封面", blockPhotos: "區塊顯示照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
-  url: "網址", edm: "EDM", cover: "封面", rect: "封面位置", coverBg: "封面底圖", viewY: "封面位置",
+  url: "網址", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
 };
 export const BLOCK_LABEL: Record<Exclude<keyof BlockDoc, "id">, string> = { title: "區塊名稱", inSheet: "出現在系列清單", cats: "分類", brands: "品牌", link: "連到別的清單", cover: "區塊封面", poster: "區塊海報" };
 export const LESSON_LABEL: Record<Exclude<keyof LessonDoc, "id" | "sys">, string> = {
@@ -445,8 +444,8 @@ export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDo
 export const blankBlock = (id: string, more: Partial<BlockDoc> = {}): BlockDoc => ({ id, title: "", inSheet: true, cats: [], brands: [], link: null, cover: null, poster: null, ...more });
 export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => ({
   kind: "course", head: "courses", status: "published", title: "", about: "", cats: [], brands: [], series: "", seriesHidden: false, listType: "mixed", hosts: [], guidance: "", scope: "all", minRank: "none", presidentOk: true, inviteOnly: false, inviteCode: "",
-  price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", reviewGroup: "", starts: null, ends: null, location: "", noLocation: false, online: false, isPackage: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
-  url: "", edm: null, cover: null, rect: null, coverBg: null, viewY: 0, ...more,
+  price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", starts: null, ends: null, location: "", noLocation: false, online: false, isPackage: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
+  url: "", edm: null, cover: null, rect: null, viewY: 0, ...more,
 });
 export const blankDoc = (course: Partial<CourseFields> = {}): StudioDoc => ({ course: blankCourse(course), blocks: {}, lessons: {}, order: [] });
 /** 只有杜杜龍（超級管理員）能改的欄位。 */

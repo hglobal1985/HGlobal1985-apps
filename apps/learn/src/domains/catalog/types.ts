@@ -63,7 +63,6 @@ export type Course = {
   showDates: boolean;
   sheetStrip: string;
   tint: string;
-  coverBg: string | null;
   art: Art;
   ver: number;
   by: string;

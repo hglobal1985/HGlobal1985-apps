@@ -6,11 +6,14 @@ export class RequestError extends Error {
   status: number;
   /** 伺服器給的代碼（例如 identity_busy、not_found）。 */
   code: string;
-  constructor(message: string, status = 0, code = "") {
+  /** 伺服器一起給的資料（哪幾項填錯了、和誰改到同一個地方…）。 */
+  more: Record<string, unknown>;
+  constructor(message: string, status = 0, code = "", more: Record<string, unknown> = {}) {
     super(message);
     this.name = "RequestError";
     this.status = status;
     this.code = code;
+    this.more = more;
   }
   /** 使用者自己取消的，不用提醒。 */
   get cancelled(): boolean {
@@ -30,7 +33,7 @@ export function errorFrom(status: number, body: unknown): RequestError {
   const e = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
   const code = typeof e?.code === "string" ? e.code : "";
   const message = typeof e?.message === "string" && e.message.trim() ? e.message : status === 404 ? "找不到這一頁的資料" : UPGRADING_MSG;
-  return new RequestError(message, status, code);
+  return new RequestError(message, status, code, (e ?? {}) as Record<string, unknown>);
 }
 /** 連不上：裝置真的離線＝請檢查網路；否則＝網站升級中。 */
 export const networkError = (): RequestError => new RequestError(networkFailMessage(), 0, "network");

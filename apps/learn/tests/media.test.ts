@@ -8,7 +8,8 @@ import { encodePng, imageSize, realImage, shrinkPixels } from "../src/domains/me
 import { muxPlay, muxShotUrl } from "../src/domains/media/mux.ts";
 import { net } from "../src/kernel/net.ts";
 import { readRange } from "../src/domains/media/range.ts";
-import { camera, sameStill, stillSec, stillSrc } from "../src/domains/media/stills.ts";
+import { camera } from "../src/domains/media/stills.ts";
+import { sameStill, stillSec, stillSrc } from "../src/shared.ts";
 import { ORIGIN, type World, world } from "./world.ts";
 
 const png = (w = 40, h = 30): Uint8Array => encodePng({ data: new Uint8ClampedArray(w * h * 4).fill(120), width: w, height: h });
@@ -151,7 +152,7 @@ test("Mux：簽名網址，剪一段的參數要簽在裡面", async () => {
 test("上傳圖片：同一張只存一份；不是圖片擋下來；換掉的圖沒人用才進回收桶，滿 30 天才刪", async () => {
   const w = await start();
   const up = (who: string, body: BodyInit) => w.as(who).raw("/api/v3/images/cover?for=c-night", { method: "POST", body, headers: { "content-type": "image/png" } });
-  assert.equal((await up("partner", png() as BodyInit)).status, 403, "不能編課的人不能上傳");
+  assert.equal((await up("newbie", png() as BodyInit)).status, 403, "不能編課、也沒上台過的人不能上傳");
   assert.equal((await up("super", "這不是圖片，只是文字而已喔")).status, 400);
   const a = await (await up("super", png() as BodyInit)).json();
   assert.match(a.key, /^cover\/c-night\/\w+\.jpg$/);

@@ -30,6 +30,7 @@ const PERSON = /(^|_)(member_id|by_id|by|sub|owner_id|user_id|sender_id|asker_id
 const NOT_PEOPLE: Record<string, string> = {
   "chat_line_log.line_user_id": "LINE 給的編號，不是會員編號",
   "line_binds.line_user_id": "LINE 給的編號，不是會員編號",
+  "lists.sub": "清單的副標題",
   "reel_days.who": "哪一種身分的加總，不是某一個人",
   "reel_hours.who": "哪一種身分的加總，不是某一個人",
 };

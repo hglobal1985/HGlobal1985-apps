@@ -12,6 +12,7 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   share: { page: "share", keys: ["share"], label: "已改分享文字" },
   quotes: { page: "quotes", keys: ["quotes"], label: "已改學習金句" },
   "center-tabs": { page: "center-tabs", keys: ["center_tabs"], label: "已改中心頁分頁" },
+  "list-limits": { page: "list-limits", keys: ["lists"], label: "已改清單份數" },
 };
 function groupOf(c: Ctx) {
   const g = Object.hasOwn(GROUPS, c.params["group"]!) ? GROUPS[c.params["group"]!]! : notFound("這一項設定");

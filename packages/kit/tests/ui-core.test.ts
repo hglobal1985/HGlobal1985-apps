@@ -5,6 +5,7 @@ import { columnsFor, layoutOf } from "../src/theme/layout-core.ts";
 import { fitOf, scaled } from "../src/theme/fit.ts";
 import { addMonths, dateLabel, daysIn, monthCells, today } from "../src/ui/date-core.ts";
 import { badgeBox } from "../src/ui/badge-box.ts";
+import { boxTall, firstBox, fitBox, maxWide, pullCorner, zoomBox } from "../src/ui/crop-core.ts";
 import { sized, widthFor, ytThumb } from "../src/ui/media-url.ts";
 import { readPrefs } from "../src/store/prefs-core.ts";
 
@@ -73,4 +74,25 @@ test("固定格子裡的短字：放不下就縮小，不切掉", () => {
   assert.equal(fitLine("短影音", 56, 26, 10), 18.5);
   assert.equal(fitLine("首頁", 200, 26, 10), 26);
   assert.equal(fitLine("很長很長很長很長的字", 40, 26, 12), 12);
+});
+test("剪圖的框：海報從最上面開始、很扁的圖不會超出去、拉角時對面不動", () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.0005, `${a} 應該是 ${b}`);
+  const poster = { width: 1080, height: 1920, ratio: 16 / 9 };
+  assert.deepEqual(firstBox(poster), { x: 0, y: 0, w: 1 });
+  const flat = { width: 3000, height: 1000, ratio: 16 / 9 };
+  near(maxWide(flat), 0.5926);
+  near(boxTall(flat, maxWide(flat)), 1);
+  near(firstBox(flat).x, (1 - 0.5926) / 2);
+  // 移出去會被拉回來。
+  assert.deepEqual(fitBox(poster, { x: 0.8, y: 5, w: 0.5 }), { x: 0.5, y: 1 - boxTall(poster, 0.5), w: 0.5 });
+  // 縮小時中心不動。
+  const small = zoomBox(poster, { x: 0.2, y: 0.4, w: 0.6 }, 0.3);
+  near(small.x + 0.15, 0.5);
+  near(small.y + boxTall(poster, 0.3) / 2, 0.4 + boxTall(poster, 0.6) / 2);
+  // 拉左上角：右下角不動，而且不會拉到圖外面。
+  const from = { x: 0.4, y: 0.4, w: 0.5 };
+  const pulled = pullCorner(poster, from, false, false, 2);
+  near(pulled.x + pulled.w, 0.9);
+  near(pulled.y + boxTall(poster, pulled.w), 0.4 + boxTall(poster, 0.5));
+  assert.ok(pulled.x >= 0 && pulled.y >= 0);
 });
