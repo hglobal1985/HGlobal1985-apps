@@ -3,13 +3,11 @@
  * 對照舊網站的 apps/launch/scripts/embed-static.mjs、src/og.ts；改圖示或預覽卡只改這裡。
  */
 import { TELEGRAM_BOOT } from "../../../../packages/server-shared/src/in-app-ua.ts";
-import { SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
+import { HOME_NAME, SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import type { BootData, Meta, ShellAssets } from "./types.ts";
 
 export { SITE_NAME };
-/** 主畫面圖示下面的字。 */
-export const APP_NAME = "寰宇大學";
 /**
  * 網站的預覽卡：深綠底鋪滿整張的橫圖（杜杜龍 2026-12-24）。不可以用圓角的 App 圖示，LINE 會在四角露白。
  * LINE 會把舊圖記很久：以後換圖把 v 加 1。
@@ -34,7 +32,7 @@ export function headHtml(o: HeadOptions): string {
   const base = o.dark ? "html,body{background:#101512}" : "html,body{background:#F8F6EF}@media(prefers-color-scheme:dark){html,body{background:#121515}}";
   return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="color-scheme" content="${o.dark ? "dark" : "light dark"}">${shareTags(o.meta)}${o.hints ?? ""}<style>${base}html,body{position:fixed;inset:0;width:100%;margin:0;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}#root{position:absolute;inset:0;display:flex}${o.css}</style><script>${TELEGRAM_BOOT}</script>${
     o.plain ? "" : `<script>${o.assets.head}</script>`
-  }<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><meta name="theme-color" content="${o.dark ? "#101512" : "#0C603C"}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${APP_NAME}"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"></head>`;
+  }<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><meta name="theme-color" content="${o.dark ? "#101512" : "#0C603C"}"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="${HOME_NAME}"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"></head>`;
 }
 
 /** 資料放進網頁：放在不會執行的區塊裡，並且把 < 換掉，內容裡就算有 </script> 也跑不出去。 */

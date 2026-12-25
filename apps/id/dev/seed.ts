@@ -54,6 +54,11 @@ export function seedLogins(raw: DatabaseSync, list: { member: string; provider: 
   for (const x of list) raw.prepare("INSERT INTO identities (provider, subject, member_id, email, email_ok, linked_at) VALUES (?, ?, ?, ?, ?, ?)").run(x.provider, `${x.provider}-${x.member}`, x.member, x.email ?? null, x.email ? 1 : 0, AT);
 }
 
+/** 把示範的系統、中心換成別的編號：`{ 原本的: 新的 }`。 */
+export function renameUnits(raw: DatabaseSync, to: Record<string, string>): void {
+  const cols: [string, string][] = [["units", "id"], ["units", "parent"], ["unit_names", "unit"], ["persons", "system"], ["persons", "unit"], ["roles", "unit"], ["requests", "unit"], ["requests", "value"]];
+  for (const [from, id] of Object.entries(to)) for (const [t, col] of cols) raw.prepare(`UPDATE ${t} SET ${col} = ? WHERE ${col} = ?`).run(id, from);
+}
 export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): void {
   const run = (sql: string, ...v: (string | number | null)[]) => raw.prepare(sql).run(...v);
   RANKS.forEach(([code, name], i) => run("INSERT INTO ranks (code, name, level) VALUES (?, ?, ?)", code, name, i * 10));

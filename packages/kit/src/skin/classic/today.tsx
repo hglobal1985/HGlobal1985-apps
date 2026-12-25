@@ -16,6 +16,7 @@ export default function Today({ items }: TodayProps) {
         <ListRow
           key={t.key}
           icon={t.done ? "checkmark-circle" : t.icon}
+          iconColor={t.done ? c.success : undefined}
           title={t.title}
           subtitle={t.sub}
           href={t.href}

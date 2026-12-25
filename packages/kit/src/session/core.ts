@@ -35,6 +35,9 @@ export function changedPerson(old: Session, next: Session): boolean {
   return (old.viewer?.id ?? null) !== (next.viewer?.id ?? null);
 }
 
+/** 放在主畫面圖示裡的通行證（iPhone），存在這台手機；開頭小程式 stage/run/head.ts 讀的是同一個名字。 */
+export const PASS_KEY = "hglobal.learn.install-pass";
+
 export type Provider = "line" | "google" | "apple";
 export const PROVIDERS: { id: Provider; label: string }[] = [
   { id: "line", label: "LINE" },

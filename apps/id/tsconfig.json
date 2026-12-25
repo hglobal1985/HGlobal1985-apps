@@ -1,4 +1,4 @@
 {
   "extends": "../../packages/shared/tsconfig.json",
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "dev"]
 }

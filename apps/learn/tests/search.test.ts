@@ -1,7 +1,7 @@
 /** 搜尋：字面、分享者全名、同音、打錯字、關聯詞、沒權限的寫原因、私密的不列；大家在找什麼。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type FoundKind, type SearchDeep, type SearchPage, cleanSearch, dropFillers, wordsOf } from "../src/shared.ts";
+import { type FoundKind, type SearchDeep, type SearchMore, type SearchPage, cleanSearch, dropFillers, wordsOf } from "../src/shared.ts";
 import { dayForms } from "../src/domains/find/docs.ts";
 import { near, soundsOf } from "../src/domains/find/sound.ts";
 import { type World, world } from "./world.ts";
@@ -65,22 +65,24 @@ test("沒權限的列出來並寫原因；草稿、私密、下架的不列；�
 test("大家在找什麼：停下來看的那一次才記，不記是誰；找不到的另外列", async () => {
   const w = await world();
   await ask(w, "團隊");
-  await ask(w, "團隊", "partner", "&done=1");
-  await ask(w, "團隊", "guest", "&done=1");
-  await ask(w, "完全沒有這種東西喔", "guest", "&done=1");
+  const deep = async (q: string, n: number, who: "partner" | "guest") => (await w.as(who).get<SearchDeep>(`/search/deep?q=${enc(q)}&n=${n}`)).body;
+  assert.deepEqual(await deep("團隊", 3, "partner"), { near: [], lines: [] });
+  await deep("團隊", 0, "guest");
+  await deep("完全沒有這種東西", 0, "guest");
   await w.drain();
   const log = (await w.as("super").get<{ top: { q: string; n: number }[]; missing: { q: string }[] }>("/admin/search-log")).body;
-  assert.deepEqual(log.top.find((x) => x.q === "團隊")?.n, 2);
+  assert.equal(log.top.find((x) => x.q === "團隊")?.n, 2);
   assert.equal(log.missing.length, 1);
-  assert.deepEqual((await w.as("partner").get<SearchDeep>(`/search/deep?q=${enc("團隊")}`)).body, { near: [], lines: [] });
 });
 
 test("只看一種時一頁一頁拿", async () => {
   const w = await world();
-  const all = await ask(w, "一分鐘", "partner", "&kind=lesson");
-  assert.equal(all.groups.length, 1);
-  const rest = await ask(w, "一分鐘", "partner", "&kind=lesson&from=2");
-  assert.equal(rest.groups[0]!.items.length, all.groups[0]!.items.length - 2);
+  const more = async (after = "") => (await w.as("partner").get<SearchMore>(`/search/more?q=${enc("一分鐘")}&kind=lesson${after}`)).body;
+  const all = await more();
+  assert.equal(all.items.length, all.total);
+  assert.equal(all.next, null);
+  assert.equal((await more("&after=2")).items.length, all.total - 2);
+  assert.equal((await w.as("partner").get("/search/more?q=a&kind=xx")).status, 400);
 });
 
 test("讀音和整理文字的小工具", () => {

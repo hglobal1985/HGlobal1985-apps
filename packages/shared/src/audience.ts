@@ -4,7 +4,8 @@
  * 誰看得到的規則本身在 gate.ts，短影音的比例在 topics.ts，這裡不可以另外寫一套。
  */
 import type { Pic } from "./content.ts";
-import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, audienceAllows, gate, reelAllows } from "./gate.ts";
+import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, gate, reelAllows } from "./gate.ts";
+import { whyAudience } from "./gate-why.ts";
 import { KINDS, KIND_LABEL, type MemberKind, type Viewer } from "./member.ts";
 import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicOf, topicsOf } from "./topics.ts";
 
@@ -92,16 +93,9 @@ export function reelItems(book: AudienceBook, d: AudienceDoc, kind: MemberKind):
 export function whyHidden(book: AudienceBook, d: AudienceDoc, kind: MemberKind, i: number): string {
   const s = shapeOf(book, d.topics);
   const c = s.courses[i]!;
-  const r = d.audience[kind];
   if (gate(WHO[kind], c, null, {}, d.audience, s.inside[i]!).see) return "";
-  if (r.deny.includes(`course:${c.id}`)) return "放在「排除」裡";
-  if (audienceAllows(kind, c, null, d.audience)) return `這一堂自己設定只給「${VIEW_SCOPE_LABEL[c.scope]}」看`;
-  if (!r.heads[c.head]) return `最上面那一列「${HEAD_LABEL[c.head]}」沒有開`;
-  const off = c.topics.find((t) => r.topics[t] === false);
-  if (off) return `內容種類「${d.topics.groups.find((g) => g.id === off)?.name ?? ""}」沒有開`;
-  const keys = c.head === "brands" && c.brands.length ? c.brands.map((b) => `brand:${b}`) : [`series:${c.series}`, ...c.brands.map((b) => `brand:${b}`)];
-  const name = book.bands.find((b) => keys.includes(b.key))?.title;
-  return name ? `「${name}」這張卡沒有開` : "所屬的卡片沒有開";
+  const why = whyAudience(kind, c, null, d.audience, { band: (k) => book.bands.find((b) => b.key === k)?.title ?? "", topic: (id) => d.topics.groups.find((g) => g.id === id)?.name ?? "" });
+  return why || `這一堂自己設定只給「${VIEW_SCOPE_LABEL[c.scope]}」看`;
 }
 /** 每一種內容有幾支短影音影片（同時符合好幾種的都算）。 */
 export function topicVideos(book: AudienceBook, topics: TopicDoc): Map<string, number> {

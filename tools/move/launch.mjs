@@ -6,6 +6,7 @@
  * --files <記錄檔>＝之前抄檔案的記錄（files/copy.mjs 留下來的），接著它做，不用把 10 GB 重抄一次。
  * 演練時可以再加：--from <資料夾>＝用已經抄好的舊資料（打過碼的），不連正式的資料庫；--loose＝還有沒人認領的舊表也先往下走。
  * --undo＝換回舊網站：舊的程式、舊的排程；舊資料庫從頭到尾只讀、沒有改過，所以換回去就和停機前一模一樣。
+ *   新網站已經開放過的話，那段時間寫進新資料庫的會先抄一份在工作資料夾（undone-…），之後再補。換回去以後，同一個指令就是從頭再來一次。
  *
  * 停機以前先整個試搬一次（抄下來、換成新的、核對），資料有問題就先修好，不要停機了才發現。
  */
@@ -75,7 +76,7 @@ const steps = [
   ["準備", "記下現在是哪一版（要換回去時用）、確定新的資料庫是空的；檢查、打包、放程式檔都先做完，停機時就不用等", async () => {
     state.before ??= Object.fromEntries(await Promise.all([learn, id].map(async (t) => [t.name, { version: (await running(t))[0]?.version_id, crons: await schedules(t) }])));
     save();
-    await mustBeEmpty();
+    if (!state.pushed) await mustBeEmpty();
     await deploy("id", "--ready");
     await deploy("learn", "--ready");
     // 新版一上傳就要接得到這兩支小程式（停機的那一版也是），所以先放好。它們沒有公開網址，舊網站用不到新的那一部分
@@ -95,7 +96,13 @@ const steps = [
     wrangler(["deploy", "-c", learn.edgeFile]);
   }],
   ["抄舊資料", "停機以後的最後一份", () => pullAndTurn("final")],
-  ["放上去", "放上新的資料庫，一筆一筆核對", () => tool("tools/move/push.mjs", fresh("final"), ...(prefix ? ["--prefix", prefix] : []))],
+  ["放上去", "放上新的資料庫，一筆一筆核對", async () => {
+    // 之前放過（放到一半停住、換回舊網站以後重來）：那些都是這支程式自己放的，先拿掉再放
+    const redo = state.pushed ? ["--redo"] : [];
+    state.pushed = true;
+    save();
+    await tool("tools/move/push.mjs", fresh("final"), ...redo, ...(prefix ? ["--prefix", prefix] : []));
+  }],
   ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", files)],
   ["開會員中心", "會員中心開放", () => deploy("id")],
   ["開行動大學", "行動大學開放", async () => {
@@ -121,6 +128,14 @@ if (args.includes("--undo")) {
     await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`, { method: "PUT", body: b.crons });
     say(`${t.name} 換回停機前那一版`);
   }
+  if (state.openAt) {
+    const keep = join(dir, `undone-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`);
+    mkdirSync(keep, { recursive: true });
+    await Promise.all(Object.values(NEW).map((d) => tool("tools/move/pull.mjs", prefix + d.cloud, join(keep, d.file))));
+    say(`新網站開放那段時間的資料留在 ${keep}`);
+  }
+  Object.assign(state, { done: {}, closedAt: undefined, openAt: undefined });
+  save();
   await replay(learn, say);
   process.exit(0);
 }

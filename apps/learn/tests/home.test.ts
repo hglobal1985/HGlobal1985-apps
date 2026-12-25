@@ -1,7 +1,7 @@
 /** 首頁：小樹、三件小事自己判斷、果實、三步上手；找課的標題列、系列頁、品牌頁、依類別挑。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type BrandPage, type FindPage, type HomePage, type SeriesPage, TASKS, type Task, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
+import { type BrandPage, type FindPage, type FindPerson, type HomePage, type SeriesPage, TASKS, type Task, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
 import { strip } from "../src/domains/find/series.ts";
 import { type World, world } from "./world.ts";
 
@@ -114,4 +114,14 @@ test("系列頁、品牌頁、依類別挑", async () => {
   assert.equal((await w.as("partner").get("/find/pick?kind=xx&value=1")).status, 400);
   assert.equal(strip("海外旅遊特攻營第3屆", "海外旅遊特攻營"), "第3屆");
   assert.equal(strip("特攻營", "特攻營"), "特攻營");
+});
+
+test("人物：看得到的課裡上過台的寰宇的人；非寰宇的只有超級管理員看得到", async () => {
+  const w = await world();
+  const ask = async (who: "partner" | "super" | "guest") => (await w.as(who).get<{ items: FindPerson[] }>("/find/people")).body.items;
+  const mine = await ask("partner");
+  assert.ok(mine.some((p) => p.name === "林示範" && p.rank && p.center));
+  assert.ok(!mine.some((p) => p.outside));
+  assert.ok((await ask("super")).length >= mine.length);
+  assert.ok((await ask("guest")).every((p) => !p.near && !p.followed));
 });

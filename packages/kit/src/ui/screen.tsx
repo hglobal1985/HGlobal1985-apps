@@ -20,6 +20,8 @@ import { TopBar, type TopBarProps } from "./top-bar.tsx";
 export type ScreenProps = {
   title: string;
   subtitle?: string;
+  /** 瀏覽器分頁上的名字和畫面上的標題不一樣時才給（首頁畫面上寫「早安，某某」）。 */
+  pageTitle?: string;
   /** 前面沒有頁面可以退時，返回鈕去哪裡（上一層的網址）。 */
   up?: string;
   /** 五個分頁的第一頁：沒有返回鈕，左邊是標誌。 */
@@ -52,13 +54,13 @@ export type ScreenProps = {
   aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
+export function Screen({ title, subtitle, pageTitle = title, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
   const { c, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom } = useVisible();
   const box = useScrollBox(scrollRef);
-  usePageTitle(title);
+  usePageTitle(pageTitle);
   const [far, setFar] = useState(false);
   const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
   const side = bare ? 0 : l.gutter;

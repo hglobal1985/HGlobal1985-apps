@@ -14,6 +14,8 @@ export type ApiOptions = {
   headers?: Record<string, string>;
   /** 最久等幾毫秒；預設讀 20 秒、寫 60 秒。 */
   timeout?: number;
+  /** 正要離開這一頁：關掉分頁也要送完（內容不能超過 64 KB）。 */
+  keepalive?: boolean;
 };
 
 /** 開機時由登入模組接上：每次要帶什麼、遇到什麼要通知誰。 */
@@ -56,7 +58,7 @@ async function send(method: Method, path: string, body: unknown, opt: ApiOptions
   const headers: Record<string, string> = { ...wires.headers(), ...opt.headers };
   if (body !== undefined && !raw) headers["content-type"] = "application/json";
   try {
-    return await fetch(apiUrl(path), { method, headers, credentials: "same-origin", signal: stop.signal, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
+    return await fetch(apiUrl(path), { method, headers, credentials: "same-origin", signal: stop.signal, keepalive: opt.keepalive, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
   } catch {
     throw opt.signal?.aborted ? cancelledError() : networkError();
   } finally {

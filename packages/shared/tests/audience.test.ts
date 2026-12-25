@@ -38,8 +38,8 @@ test("額外可看只開一章，那一堂也會出現；排除比額外優先",
 test("說得出為什麼看不到；每一類有幾支影片", () => {
   const d = doc({ consumer: { bands: { "series:s1": true, "series:s2": true }, topics: { char: false }, deny: ["course:0"], heads: { brands: false } } });
   const why = [0, 1, 2, 3, 4].map((i) => whyHidden(BOOK, d, "consumer", i));
-  assert.deepEqual(why, ["放在「排除」裡", "內容種類「公益」沒有開", "最上面那一列「安麗品牌館」沒有開", "", "這一堂自己設定只給「寰宇夥伴」看"]);
-  assert.equal(whyHidden(BOOK, doc(), "outsider", 1), "「公益系列」這張卡沒有開");
+  assert.deepEqual(why, ["這一堂放在「排除」裡", "內容種類「公益」沒有開", "最上面那一列「安麗品牌館」沒有開", "", "這一堂自己設定只給「寰宇夥伴」看"]);
+  assert.equal(whyHidden(BOOK, doc(), "outsider", 1), "「公益系列」這張卡是新的，還沒有設定要不要開");
   assert.deepEqual([...topicVideos(BOOK, DEFAULT_TOPICS)], [["char", 2], ["brand", 2], ["biz", 2]]);
 });
 test("影響幾堂：多了哪幾堂、少了哪幾堂；同一堂只算一次；說得出改了什麼", () => {
