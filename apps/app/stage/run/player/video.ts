@@ -74,8 +74,8 @@ export function video(box: HTMLElement, out: Report): Player {
     const s0 = el.seekable.length ? el.seekable.start(0) : 0;
     if (!whole && s0 > 1 && start < s0) [start, end] = [s0, s0 + len];
     [start, end] = fitClip(start, end, el.duration);
-    // 影片本身就是這一段：交給瀏覽器重播最順。
-    el.loop = start === 0 && Number.isFinite(el.duration) && el.duration <= end + 0.5;
+    // 影片本身就是這一段、又要一直重播：交給瀏覽器最順。
+    el.loop = out.forever() && start === 0 && Number.isFinite(el.duration) && el.duration <= end + 0.5;
     const to = start + from;
     if (Math.abs(el.currentTime - to) > 0.3) el.currentTime = to;
     from = 0;
@@ -111,6 +111,13 @@ export function video(box: HTMLElement, out: Report): Player {
     });
   };
 
+  /** 播完一輪：外面換下一支了就停住（等滑出畫面再回到起點），不然從頭再播。 */
+  const lap = () => {
+    if (out.lap(p)) return void setTimeout(() => want || (el.currentTime = start), 450);
+    el.currentTime = start;
+    go();
+  };
+
   el.addEventListener("loadedmetadata", begin);
   el.addEventListener("canplay", () => {
     if (!r) return;
@@ -132,11 +139,7 @@ export function video(box: HTMLElement, out: Report): Player {
   el.addEventListener("timeupdate", () => {
     if (!r || !want) return;
     const t = el.currentTime;
-    if (t >= end - 0.12 && !el.loop) {
-      el.currentTime = start;
-      out.lap(p);
-      return go();
-    }
+    if (t >= end - 0.12 && !el.loop) return lap();
     // 瀏覽器自己重播的：時間變小就是又播完一輪。
     if (el.loop && moving && t < last - 2) out.lap(p);
     if (!moving && t !== last && !el.paused) {
@@ -147,10 +150,7 @@ export function video(box: HTMLElement, out: Report): Player {
     if (moving) out.tick(p, Math.max(0, t - start));
   });
   el.addEventListener("ended", () => {
-    if (!want) return;
-    el.currentTime = start;
-    out.lap(p);
-    go();
+    if (want) lap();
   });
   // 有聲音時被系統停住（來電、別的 App 出聲、不准有聲）：先靜音接著播。
   el.addEventListener("pause", () => {
@@ -170,7 +170,7 @@ export function video(box: HTMLElement, out: Report): Player {
     reel: null,
     load(next, play, sec = 0) {
       const same = r?.id === next.id;
-      const first = !r && !!el.getAttribute("src"); // 伺服器先寫好的，已經在抓了
+      const first = !r;
       p.reel = r = next;
       want = play;
       if (same) return play ? p.play() : p.pause();
@@ -180,7 +180,8 @@ export function video(box: HTMLElement, out: Report): Player {
       const s = next.source;
       if (s.type === "yt") return;
       [start, end] = s.type === "hls" && !s.whole ? [0, next.end - next.start] : [next.start, next.end];
-      if (first && (s.type === "mp4" || !window.__HG?.hls || el.getAttribute("src") === s.url)) {
+      if (first && el.getAttribute("src") === s.url) {
+        // 伺服器先寫好的就是這一支，已經在抓了。
         if (el.readyState >= 1) begin();
         if (!el.paused && el.readyState >= 3) out.heard(p);
         return go();

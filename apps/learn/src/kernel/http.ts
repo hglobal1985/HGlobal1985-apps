@@ -1,4 +1,5 @@
 /** HTTP 小工具：錯誤、JSON、Cookie、雜湊、編號。 */
+import { IdError, RosterDown } from "../../../../packages/member-kit/src/types.ts";
 import { IDENTITY_BUSY, UPGRADING_MSG } from "../shared.ts";
 
 export class HttpError extends Error {
@@ -19,6 +20,15 @@ export const fail = (status: number, code: string, message: string, extra?: Reco
 export const notFound = (what = "這一頁"): never => fail(404, "not_found", `找不到${what}，可能已經移除`);
 /** 會員中心暫時沒有回答：前台會自己再送一次。 */
 export const busy = (): never => fail(503, IDENTITY_BUSY, UPGRADING_MSG);
+
+/**
+ * 會員中心、名冊窗口丟出來的錯誤 → 給會員看的錯誤；不是它們的回 null。
+ * 它們說的原因照原樣給；問不到就是「忙線中」，不記成網站壞掉，也不可以說成沒有權限。
+ */
+export function centralError(e: unknown): HttpError | null {
+  if (e instanceof IdError) return new HttpError(e.status, e.code, e.message);
+  return e instanceof RosterDown ? new HttpError(503, IDENTITY_BUSY, UPGRADING_MSG) : null;
+}
 
 export const json = (data: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(data ?? null), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store", ...headers } });

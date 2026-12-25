@@ -7,6 +7,7 @@ import type { ReelStage } from "../../../../packages/shared/src/stage.ts";
 import { stageHtml } from "../view/stage.ts";
 import type { StageBoot } from "./boot.ts";
 import { IOS } from "./env.ts";
+import { take } from "./memory.ts";
 import { runStage } from "./stage.ts";
 
 /** 打包時填入：單獨的檔案才帶樣式，網頁裡的那一份樣式已經在 <style> 了。 */
@@ -44,6 +45,11 @@ function mount(boot: StageBoot): ReelStage {
   }
   units(root);
   window.__HG = boot;
+  const spot = take(boot.me?.id ?? "-");
+  if (spot && !boot.lost) {
+    boot.feed = { items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
+    boot.spot = { i: spot.i, sec: spot.sec };
+  }
   return (window.__stage = runStage(root, boot));
 }
 window.__mountStage = mount;

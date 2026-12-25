@@ -1,4 +1,5 @@
 /** Cookie、網址、裝置名稱這些和瀏覽器打交道的小工具。 */
+import { deviceOf } from "../../../../packages/member-kit/src/device.ts";
 import type { RateLimit } from "../../../../packages/shared/src/cloud.ts";
 
 export const DAY = 86_400;
@@ -72,12 +73,8 @@ export const countryOf = (req: Request): string => {
   return /^[A-Z]{2}$/.test(cc) && cc !== "XX" && cc !== "T1" ? cc : "TW";
 };
 
-/** 裝置的名字（給本人在「登入與裝置」看的）。App 有給就用 App 給的，沒有就從瀏覽器資訊猜一個大概。 */
+/** 裝置的名字：App 有給就用 App 給的，沒有就從瀏覽器資訊猜。 */
 export function deviceName(given: unknown, ua: string | null): string | null {
   const name = typeof given === "string" ? given.replace(/\p{Cc}/gu, "").trim().slice(0, 80) : "";
-  if (name) return name;
-  if (!ua) return null;
-  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Macintosh|Windows|Linux|CrOS/.test(ua) ? "電腦" : "其他裝置";
-  const where = /\bLine\//i.test(ua) ? "LINE 內建瀏覽器" : /FBAN|FBAV|FB_IAB/.test(ua) ? "Facebook 內建瀏覽器" : /Instagram/.test(ua) ? "Instagram 內建瀏覽器" : /MicroMessenger/.test(ua) ? "微信內建瀏覽器" : "瀏覽器";
-  return `${device} ${where}（自動判斷）`;
+  return name || deviceOf(ua);
 }

@@ -9,6 +9,10 @@ import { $, cls } from "./dom.ts";
 export type Feeds = {
   readonly items: ReelEntry[];
   now(): ReelTab;
+  /** 還有下一批的位置（按上一頁回來時接著抓）。 */
+  cursor(): string | null;
+  /** 一支播幾輪就自己換下一支；0＝一直重播。 */
+  loops(): number;
   /** 看到第 i 支了：剩不多就抓下一批。 */
   near(i: number): void;
   put(feed: ReelFeed, keep: boolean): void;
@@ -18,6 +22,8 @@ export type Feeds = {
   tab(t: ReelTab): Promise<void>;
   /** 回第一支、重新推薦。 */
   reload(): void;
+  /** 換了人（剛登入、登出）：正在看的留著，後面悄悄換成這個人的。 */
+  renew(): Promise<void>;
 };
 /** 讀不到第一批：隔幾秒自己再試（毫秒）。 */
 const AGAIN = [4000, 8000, 16_000, 32_000, 60_000];
@@ -32,6 +38,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
   let items: ReelEntry[] = boot.feed?.items ?? [];
   let cursor = boot.feed?.cursor ?? null;
   let tab: ReelTab = boot.feed?.tab ?? "for";
+  let loops = boot.feed?.loops ?? 1;
   let turn = 0;
   let loading = false;
   let tries = 0;
@@ -62,6 +69,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     items = cur ? [cur, ...feed.items.filter((x) => x.id !== cur.id)] : feed.items;
     cursor = feed.cursor;
     tab = feed.tab;
+    loops = feed.loops ?? 1;
     mark();
     const guest = boot.who === "guest" && tab !== "for";
     blank(items.length ? undefined : [EMPTY[tab][0], EMPTY[tab][1], guest ? "免費登入" : "再試一次"]);
@@ -109,6 +117,8 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       return items;
     },
     now: () => tab,
+    cursor: () => cursor,
+    loops: () => loops,
     near,
     put,
     add,
@@ -124,5 +134,13 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       await first(t);
     },
     reload: () => void first(tab),
+    async renew() {
+      const me = ++turn;
+      loading = true;
+      const f = await getFeed(tab, null).catch(() => null);
+      if (me !== turn) return;
+      loading = false;
+      if (f) put(f, items.length > 0);
+    },
   };
 }

@@ -12,7 +12,8 @@
 - 內建瀏覽器：`wantsGuide(path, ua, cookie)` 是真的就回 `guidePage({ meta, assets })`，檔頭用 `pageHeaders(assets, "guide")`。
 - 停機、出錯：`upgradingPage()`，狀態碼 503、加 `retry-after: 180`。
 - 每一頁都加 `pageHeaders(assets)`：只有打包出來的那幾段程式准許執行（`hashes`），網頁裡不可以再多寫 `<script>`。
-- App 畫好第一頁要呼叫 `window.__shellDone?.()`，外框才會收掉。
+- 外框是 `#hg-frame`，App 畫好第一頁由 `firstPaint()`（`apps/app/src/shell/start.web.ts`）拿掉。
+- `app.pages`（打包產生）：外框頁會先叫瀏覽器下載這一頁的程式檔。
 
 ## 決定過什麼
 - **畫面函式** `stage/view/*` 伺服器和手機共用：不用 DOM、不用 enum，網址和文字一律先過 `esc()`、`url()`。

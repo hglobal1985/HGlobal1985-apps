@@ -29,9 +29,14 @@ export type ShellAssets = {
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */
   stage: string;
   hls: string;
-  /** App 的程式和樣式。 */
-  app: { js: string[]; css: string[] };
+  /** App 的程式和樣式；pages＝哪個網址要先下載哪些程式檔（apps/app/scripts/pages-map.mjs 產生，越明確的越前面）。 */
+  app: { js: string[]; css: string[]; pages?: [match: string, files: string[]][] };
 };
+
+/** 這一頁自己要用的程式檔：跟著網頁一起先叫瀏覽器下載，不用等 App 跑起來才去抓。 */
+export function pageFiles(a: Pick<ShellAssets, "app">, path: string): string[] {
+  return a.app.pages?.find(([re]) => new RegExp(re).test(path))?.[1] ?? [];
+}
 
 /** 一開機就給 App 的資料（window.__BOOT__）；格式的正本在 packages/shared/src/boot.ts。 */
 export type BootData = Boot;
