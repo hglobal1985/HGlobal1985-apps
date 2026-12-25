@@ -13,8 +13,8 @@ export const SYNC_KINDS: Record<SyncKind, { label: string; unit: string; icon: s
   page: { label: "網頁上的檔案", unit: "個", icon: "ph-globe-bold" },
 };
 /** date＝日期新的在上面；number＝照名稱開頭的數字，小的在上面。只決定新的放哪裡，原本排好的順序一律不動。 */
-export type Place = "date" | "top" | "end" | "number";
-export type Rule = {
+export type SyncPlace = "date" | "top" | "end" | "number";
+export type SyncRule = {
   /** 教材的名稱：{標題}、{上傳日期}、{年}{月}{日}、{主持}、{括號}，和自己打的字。 */
   name: string;
   /** 標題裡有這些字（有一個就算）才加；空的＝全部。 */
@@ -25,25 +25,36 @@ export type Rule = {
   digits: boolean;
   /** 在網站上直接播；不是的話，點了開 YouTube。 */
   inApp: boolean;
-  place: Place;
+  place: SyncPlace;
   /** 自動分區塊：每一年、每一個月一區。 */
   split: "" | "year" | "month";
   /** 每個月一門課：新影片放進同系列「名稱＋2026年12月」那一門，還沒有就照這張卡開一門。 */
   monthly: boolean;
 };
-export const TITLE = "{標題}";
-export const UPLOADED = "{上傳日期}";
-export const blankRule = (): Rule => ({ name: TITLE, only: [], drop: [], digits: false, inApp: true, place: "date", split: "", monthly: false });
+export const SYNC_TITLE = "{標題}";
+export const SYNC_UPLOADED = "{上傳日期}";
+export const blankSync = (): SyncRule => ({ name: SYNC_TITLE, only: [], drop: [], digits: false, inApp: true, place: "date", split: "", monthly: false });
 const words = (v: unknown): string[] => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string").map((x) => x.trim().slice(0, 60)).filter(Boolean).slice(0, 20);
 /** 不管收到什麼都整理成一份能用的規則。 */
-export function cleanRule(v: unknown): Rule {
-  const r = (v ?? {}) as Partial<Rule>;
+export function cleanSync(v: unknown): SyncRule {
+  const r = (v ?? {}) as Partial<SyncRule>;
   const one = <T extends string>(x: unknown, list: readonly T[]): T => (list.includes(x as T) ? (x as T) : list[0]!);
-  return { name: String(r.name ?? "").trim().slice(0, 120) || TITLE, only: words(r.only), drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
+  return { name: String(r.name ?? "").trim().slice(0, 120) || SYNC_TITLE, only: words(r.only), drop: words(r.drop), digits: r.digits === true, inApp: r.inApp !== false, place: one(r.place, ["date", "top", "end", "number"]), split: one(r.split, ["", "year", "month"]), monthly: r.monthly === true };
 }
 
-/** 清單、資料夾、網頁裡的一個。ref＝在那邊的編號，用來認出「這個加過了」。 */
-export type FoundItem = { ref: string; title: string; on: string | null; media: MediaInfo | null; file: FileDoc | null; people: PersonDoc[] };
+/** 清單、資料夾、網頁裡的一個。ref＝在那邊的編號（yt:…、gj:…、drive:…、page:名稱），用來認出「這個加過了」。 */
+export type FoundItem = {
+  ref: string;
+  title: string;
+  on: string | null;
+  media: MediaInfo | null;
+  file: FileDoc | null;
+  people: PersonDoc[];
+  /** 同一支影片已經在哪一張別的卡（卡片名稱）；沒有是空白。 */
+  same: string;
+  /** 這張卡加過、後來刪掉了（或合併時決定不要）：預設不勾。 */
+  gone: boolean;
+};
 export type FoundList = { kind: SyncKind; ref: string; url: string; name: string; items: FoundItem[]; /** 有幾個讀不到、為什麼。 */ note: string };
 
 /** 這個網址是不是一整份的：播放清單、雲端資料夾。 */
@@ -87,7 +98,7 @@ function whenOf(title: string, on: string | null): { y: string; m: string; d: st
   return { y: said[1]!, m: n(said[2]), d: said[3] ? n(said[3]) : day && Number(day[2]) === Number(said[2]) ? n(day[3]) : "" };
 }
 /** 一個東西照規則叫什麼名字。沒有值的格子連同後面的「年、月、日」一起省略；{主持}、{括號} 沒有時，外面的括號也不留。 */
-export function nameOf(rule: Pick<Rule, "name" | "drop" | "digits">, x: Pick<FoundItem, "title" | "on">): string {
+export function syncName(rule: Pick<SyncRule, "name" | "drop" | "digits">, x: Pick<FoundItem, "title" | "on">): string {
   const title = x.title.replace(/\s+/g, " ").trim();
   const { y, m, d } = whenOf(title, x.on);
   const host = /主持(?:人)?\s*[:：]?\s*([^\s（）()【】[\]|｜,，、/／\-－—~～]{1,8})/.exec(title)?.[1] ?? "";
@@ -95,24 +106,24 @@ export function nameOf(rule: Pick<Rule, "name" | "drop" | "digits">, x: Pick<Fou
   const up = /^(\d{4})-(\d{2})-(\d{2})/.exec(x.on ?? "");
   let out = rule.name
     .replace(/[（(][^（）()]*\{主持\}[^（）()]*[）)]/g, (s) => (host ? s : ""))
-    .replaceAll(UPLOADED, up ? `${up[1]}年${Number(up[2])}月${Number(up[3])}日` : "")
+    .replaceAll(SYNC_UPLOADED, up ? `${up[1]}年${Number(up[2])}月${Number(up[3])}日` : "")
     .replace(/\{年\}\s*年?/g, y ? `${y}年` : "")
     .replace(/\{月\}\s*月?/g, m ? `${m}月` : "")
     .replace(/\{日\}\s*[日號]?/g, d ? `${d}日` : "")
     .replaceAll("{主持}", host)
     .replaceAll("{括號}", inner ? `（${inner}）` : "")
-    .replaceAll(TITLE, title);
+    .replaceAll(SYNC_TITLE, title);
   for (const w of rule.drop) out = out.replaceAll(w, "");
   out = out.replace(/\s+/g, " ").trim();
   if (rule.digits) out = out.replace(LEAD, (s, cn: string) => s.replace(cn, String(cnNumber(cn) ?? cn)));
   return (out || title).slice(0, LIMITS.title);
 }
 /** 一批東西的名稱：重複的（和卡裡原本的、或彼此）後面加「（12/6）」，才分得出來；規則本來就寫到日的不加。 */
-export function namesOf(rule: Rule, items: readonly Pick<FoundItem, "title" | "on">[], had: ReadonlySet<string> = new Set()): string[] {
-  const base = items.map((x) => nameOf(rule, x));
+export function syncNames(rule: SyncRule, items: readonly Pick<FoundItem, "title" | "on">[], had: ReadonlySet<string> = new Set()): string[] {
+  const base = items.map((x) => syncName(rule, x));
   const count = new Map<string, number>();
   for (const n of base) count.set(n, (count.get(n) ?? 0) + 1);
-  const daily = rule.name.includes("{日}") || rule.name.includes(UPLOADED);
+  const daily = rule.name.includes("{日}") || rule.name.includes(SYNC_UPLOADED);
   return base.map((n, i) => {
     const day = /^\d{4}-(\d{2})-(\d{2})/.exec(items[i]!.on ?? "");
     return daily || !day || (count.get(n)! < 2 && !had.has(n)) ? n : `${n.slice(0, LIMITS.title - 8)}（${Number(day[1])}/${Number(day[2])}）`;
@@ -122,7 +133,7 @@ export const wanted = <T extends { title: string }>(items: readonly T[], only: r
 
 // ───────────── 變成教材、放進卡裡 ─────────────
 /** 影片：在網站上播，或（不在網站上播時）變成一個連結。 */
-export function lessonFrom(x: FoundItem, title: string, rule: Pick<Rule, "inApp">): LessonDoc {
+export function lessonFrom(x: FoundItem, title: string, rule: Pick<SyncRule, "inApp">): LessonDoc {
   const base = blankLesson(studioId("l"), { title, on: x.on, people: x.people, files: x.file ? [{ ...x.file, id: studioId("f") }] : [] });
   if (!x.media) return base;
   const min = minutesOf({ media: x.media.id, start: null, end: null, minutes: 0 }, x.media.seconds);
@@ -133,7 +144,7 @@ export function lessonFrom(x: FoundItem, title: string, rule: Pick<Rule, "inApp"
 const YEAR = /^(\d{4})\s*年$/;
 const MONTH = /^(\d{4})\s*年\s*(\d{1,2})\s*月$/;
 /** 這張卡是不是照年份、月份分區塊（有任何一區的名稱是「2026年」「2026年12月」就算）。 */
-export function splitOf(doc: Pick<StudioDoc, "blocks">): Rule["split"] {
+export function splitOf(doc: Pick<StudioDoc, "blocks">): SyncRule["split"] {
   const names = Object.values(doc.blocks).filter((b) => !b.link).map((b) => b.title.trim());
   return names.some((n) => MONTH.test(n)) ? "month" : names.some((n) => YEAR.test(n)) ? "year" : "";
 }
@@ -145,7 +156,7 @@ const stampOf = (title: string): string => {
 const newest = (a: LessonDoc, b: LessonDoc): number => (b.on ?? "").localeCompare(a.on ?? "");
 
 /** 放進這一區的第幾個。 */
-function spot(doc: StudioDoc, ids: readonly string[], l: LessonDoc, place: Place): number {
+function spot(doc: StudioDoc, ids: readonly string[], l: LessonDoc, place: SyncPlace): number {
   const before = (test: (x: LessonDoc) => boolean): number => {
     const i = ids.findIndex((id) => doc.lessons[id] && test(doc.lessons[id]!));
     return i < 0 ? ids.length : i;
@@ -160,7 +171,7 @@ function spot(doc: StudioDoc, ids: readonly string[], l: LessonDoc, place: Place
  * 把一批新教材放進卡裡。原本的教材一個都不會移動。
  * 順序：自動分年月（規則選的，或這張卡本來就這樣分）→ 指定的區塊 → 沒有分區塊的那一段。
  */
-export function putInto(doc: StudioDoc, fresh: readonly LessonDoc[], rule: Pick<Rule, "place" | "split">, block: string): StudioDoc {
+export function putInto(doc: StudioDoc, fresh: readonly LessonDoc[], rule: Pick<SyncRule, "place" | "split">, block: string): StudioDoc {
   const groups = groupsOf(doc.order).map((g) => ({ block: g.block, lessons: [...g.lessons] }));
   const blocks: Record<string, BlockDoc> = { ...doc.blocks };
   const next: StudioDoc = { ...doc, blocks, lessons: { ...doc.lessons, ...Object.fromEntries(fresh.map((l) => [l.id, l])) } };
@@ -196,6 +207,59 @@ export function putInto(doc: StudioDoc, fresh: readonly LessonDoc[], rule: Pick<
   return next;
 }
 
+/** 這張卡已經有哪些：ref → 教材編號（同一支切成好幾段時，給第一段）。 */
+export function refsIn(doc: Pick<StudioDoc, "order" | "lessons">): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (ref: string | null, id: string) => void (ref && !out.has(ref) && out.set(ref, id));
+  for (const l of groupsOf(doc.order).flatMap((g) => g.lessons.map((id) => doc.lessons[id]).filter((x): x is LessonDoc => !!x))) {
+    add(l.media, l.id);
+    const main = l.files.find((f) => f.main) ?? l.files[0];
+    const v = main?.url ? videoLink(main.url) : null;
+    add(v?.type === "youtube" ? `yt:${v.ref}` : v?.type === "gj" ? `gj:${v.ref}` : null, l.id);
+    add(main?.url ? driveRef(main.url) : null, l.id);
+    if (main?.kind === "link") add(`page:${main.name}`, l.id);
+  }
+  return out;
+}
+const driveRef = (url: string): string | null => {
+  const id = /^https:\/\/(?:drive|docs)\.google\.com\/(?:file|document|presentation|spreadsheets)\/d\/([\w-]{10,})/.exec(url)?.[1];
+  return id ? `drive:${id}` : null;
+};
+/** 加過的紀錄：是哪一筆教材（空白＝決定不要的）、當時自動取的名稱。 */
+export type SyncMark = { ref: string; lesson: string | null; name: string };
+export type SyncTaken = { doc: StudioDoc; marks: SyncMark[]; added: LessonDoc[]; renamed: number };
+/**
+ * 把一份清單加進卡裡：已經有的不重複加、刪掉過的不加回來、其他的照規則取名和排位置。
+ * 規則改過時，名稱「還是當時自動取的」才跟著改；有人自己改過名稱的不動。
+ */
+export function takeIn(doc: StudioDoc, items: readonly FoundItem[], rule: SyncRule, block: string, known: ReadonlyMap<string, SyncMark> = new Map()): SyncTaken {
+  const want = wanted(items, rule.only);
+  const here = refsIn(doc);
+  const lessonOf = (ref: string): LessonDoc | undefined => doc.lessons[here.get(ref) ?? ""] ?? doc.lessons[known.get(ref)?.lesson ?? ""];
+  const mine = new Set(want.flatMap((x) => lessonOf(x.ref)?.id ?? []));
+  const names = syncNames(rule, want, new Set(Object.values(doc.lessons).filter((l) => !mine.has(l.id)).map((l) => l.title)));
+  const lessons = { ...doc.lessons };
+  const [marks, added]: [SyncMark[], LessonDoc[]] = [[], []];
+  let renamed = 0;
+  want.forEach((x, i) => {
+    const [name, had, l] = [names[i]!, known.get(x.ref), lessonOf(x.ref)];
+    if (!l && had) return;
+    if (!l) {
+      const made = lessonFrom(x, name, rule);
+      added.push(made);
+      marks.push({ ref: x.ref, lesson: made.id, name });
+      return;
+    }
+    const auto = !!had && had.name === l.title && l.title !== name;
+    const url = x.ref.startsWith("page:") ? (x.file?.url ?? null) : null; // 官方重新上傳會換網址
+    const moved = !!url && l.files.some((f) => f.main && f.url !== url);
+    if (auto) renamed++;
+    if (auto || moved) lessons[l.id] = { ...l, title: auto ? name : l.title, files: moved ? l.files.map((f) => (f.main ? { ...f, url } : f)) : l.files };
+    if (!had || had.lesson !== l.id || auto) marks.push({ ref: x.ref, lesson: l.id, name });
+  });
+  return { doc: putInto({ ...doc, lessons }, added, rule, block), marks, added, renamed };
+}
+
 // ───────────── 網址 ─────────────
 /** 一份設好的匯入。 */
 export type SyncRow = {
@@ -205,7 +269,7 @@ export type SyncRow = {
   label: string;
   course: { id: string; title: string; path: string } | null;
   block: { id: string; title: string } | null;
-  rule: Rule;
+  rule: SyncRule;
   /** 幾天自動檢查一次；0＝不自動。 */
   every: number;
   /** 每週固定哪一天（0＝星期日）；null＝不指定。 */
@@ -216,21 +280,23 @@ export type SyncRow = {
   gone: number;
   ver: string;
 };
-export type SyncEdit = { label: string; block: string; rule: Rule; every: number; weekday: number | null };
-export type SyncDone = { item: SyncRow; added: number; note: string; undo: { id: string; label: string } | null };
-export const EVERY = [
+export type SyncEdit = { label: string; block: string; rule: SyncRule; every: number; weekday: number | null };
+/** 新增：skip＝這次沒有勾的，以後自動檢查也不加。 */
+export type SyncNew = SyncEdit & { url: string; course: string; skip: string[] };
+export type SyncDone = { item: SyncRow; added: number; undo: { id: string; label: string } | null };
+export const SYNC_EVERY = [
   { key: "1", label: "每天" },
   { key: "7", label: "每週" },
   { key: "14", label: "兩週" },
   { key: "30", label: "每月" },
   { key: "0", label: "不要" },
 ] as const;
-export const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"] as const;
-export const everyText = (every: number, weekday: number | null): string => (!every ? "不自動檢查" : weekday !== null && every === 7 ? `每週${WEEKDAYS[weekday]}自動檢查` : `${EVERY.find((e) => e.key === String(every))?.label ?? `每 ${every} 天`}自動檢查`);
+export const SYNC_WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"] as const;
+export const syncEvery = (every: number, weekday: number | null): string => (!every ? "不自動檢查" : weekday !== null && every === 7 ? `每週${SYNC_WEEKDAYS[weekday]}自動檢查` : `${SYNC_EVERY.find((e) => e.key === String(every))?.label ?? `每 ${every} 天`}自動檢查`);
 
 /** 重複的影片：兩筆教材，等人決定留哪一邊。 */
 export type DupSide = { id: string; title: string; course: { id: string; title: string; path: string }; media: MediaInfo; on: string | null; people: string[]; likes: number; comments: number; files: number };
 /** same＝同一支影片；stills＝畫面一樣（傳了兩次）；title＝片長和標題一樣。 */
 export type DupPair = { id: string; why: "same" | "stills" | "title"; at: string; a: DupSide; b: DupSide };
 export type DupDone = { id: string; note: string; at: string; /** 兩邊都留的可以改回來再決定。 */ both: boolean };
-export type DupView = { open: DupPair[]; done: DupDone[]; checked: string | null };
+export type DupView = { open: DupPair[]; done: DupDone[] };

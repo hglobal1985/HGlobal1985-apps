@@ -78,8 +78,7 @@ export async function gjPage(id: string): Promise<{ found: Found; captions: stri
 export async function gjFind(ids: readonly string[]): Promise<Map<string, Found | null>> {
   const out = new Map<string, Found | null>();
   const list = [...new Set(ids)].filter(isGanjingId);
-  for (let i = 0; i < list.length; i += 10) {
-    const part = list.slice(i, i + 10);
+  const ten = async (part: string[]): Promise<void> => {
     const data = await getJson(`${GW}/content/query?ids=${part.join(",")}&query=basic,full&lang=zh-TW`).catch(() => null);
     for (const x of Array.isArray(data?.list) ? (data.list as Record<string, unknown>[]) : []) {
       const f = gjFromApi(x);
@@ -91,7 +90,10 @@ export async function gjFind(ids: readonly string[]): Promise<Map<string, Found 
         if (p !== undefined) out.set(id, p?.found ?? null);
       }),
     );
-  }
+  };
+  // 一次問 10 支、同時 5 組：整份清單（最多 300 支）也只要幾秒。
+  const tens = Array.from({ length: Math.ceil(list.length / 10) }, (_, i) => list.slice(i * 10, i * 10 + 10));
+  for (let i = 0; i < tens.length; i += 5) await Promise.all(tens.slice(i, i + 5).map(ten));
   return out;
 }
 /** 短網址（/s/代碼）轉到哪裡；只讀轉址的目的地，不跟著跳。 */
