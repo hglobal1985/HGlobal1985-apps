@@ -31,9 +31,16 @@ const run = ({ name, cmd }) =>
     p.stderr.on("data", (d) => (out += d));
     p.on("close", (code) => done({ name, code, out, sec: Math.round((Date.now() - from) / 1000) }));
   });
-/** 測試只看沒過的那幾項，不要印出幾百行「通過」。 */
+/** 測試只看沒過的那幾項（每一項的名字、原因、在哪一行），不要印出幾百行「通過」和程式自己印的字。 */
 const useful = (out) => {
-  const lines = out.split("\n").filter((l) => !/^\s*(ok \d+|# Subtest|duration_ms|type: |---|\.\.\.|TAP version|1\.\.\d+)/.test(l) && l.trim());
+  const all = out.split("\n");
+  const failed = all.flatMap((l, i) => {
+    if (!/^\s*not ok \d+/.test(l)) return [];
+    const end = all.findIndex((x, j) => j > i && /^\s*\.\.\.$/.test(x));
+    return [...all.slice(i, Math.min(end < 0 ? i + 40 : end, i + 40)), ""];
+  });
+  if (failed.length) return failed.slice(0, 200).join("\n");
+  const lines = all.filter((l) => !/^\s*(ok \d+|# |duration_ms|type: |---|\.\.\.|TAP version|1\.\.\d+)/.test(l) && l.trim());
   return lines.slice(-70).join("\n");
 };
 
