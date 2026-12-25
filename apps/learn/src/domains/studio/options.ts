@@ -3,7 +3,7 @@ import { type CardPick, type PersonPick, type StudioOptions, norm } from "../../
 import type { Ctx } from "../../kernel/ctx.ts";
 import { rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
-import { pubUrl } from "../catalog/cards.ts";
+import { coverOf, pubUrl } from "../catalog/cards.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { deskOf } from "./rules.ts";
 
@@ -17,13 +17,12 @@ export async function options(c: Ctx): Promise<StudioOptions> {
   const { cat, reach, units, ranks } = await deskOf(c);
   if (!reach.any && !cat.speakers.has(c.me.id)) return fail(403, "forbidden", "你沒有編輯課程的權限");
   return {
-    series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length })),
+    series: [...cat.series.values()].map((s) => ({ id: s.id, name: s.name, title: s.title, head: s.courses.find((x) => x.status !== "archived")?.head ?? "courses", lists: s.courses.length > 0 && s.courses.every((x) => x.kind === "list"), count: s.courses.length, pic: coverOf(s.art) })),
     brands: [...cat.brands.values()].map((b) => ({ id: b.id, name: b.name, cats: b.cats })),
     cats: common([...cat.list.flatMap((x) => x.cats), ...[...cat.blocks.values()].flatMap((b) => b.cats)], 200),
     locations: common(cat.list.map((x) => x.location), 100),
     units: units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })),
     ranks: ranks.map((r) => ({ code: r.code, name: r.name })),
-    groups: [], // 審核群組由報名那一區（domains/orders）提供
     people: await speakersOf(c, cat),
   };
 }
@@ -40,7 +39,7 @@ async function speakersOf(c: Ctx, cat: Catalog): Promise<PersonPick[]> {
     .map((p): PersonPick => {
       const card = p.member ? cards.get(p.member) : undefined;
       const photo = p.photos[0];
-      return { id: p.id, name: p.name, role: "speaker", rank: card?.rank ?? had.get(p.id)?.rank ?? "", title: had.get(p.id)?.title ?? "", face: false, pic: card?.avatar ?? (photo ? pubUrl(photo.key, photo.ver) : null), center: card?.center?.name ?? "", count: p.lessons.length };
+      return { id: p.id, name: p.name, role: "speaker", rank: card?.rank ?? had.get(p.id)?.rank ?? "", title: had.get(p.id)?.title ?? "", face: false, pic: card?.avatar ?? (photo ? pubUrl(photo.key, photo.ver) : null), center: card?.center?.name ?? "", count: p.lessons.length, linked: !!p.member };
     })
     .sort((a, b) => b.count - a.count);
 }
@@ -50,7 +49,7 @@ export async function findPeople(c: Ctx): Promise<{ items: PersonPick[] }> {
   const text = (c.q("q") ?? "").trim();
   if ([...norm(text)].length < 2) return { items: [] };
   const [cat, list] = await Promise.all([c.catalog(), c.roster.people({ text, limit: 20 })]);
-  return { items: list.filter((x) => !cat.speakers.has(x.id)).map((x): PersonPick => ({ id: "", name: x.name, member: x.id, role: "speaker", rank: x.rank ?? "", title: x.titles[0] ?? "", face: false, pic: x.avatar, center: x.center?.name ?? "", count: 0 })) };
+  return { items: list.filter((x) => !cat.speakers.has(x.id)).map((x): PersonPick => ({ id: "", name: x.name, member: x.id, role: "speaker", rank: x.rank ?? "", title: x.titles[0] ?? "", face: false, pic: x.avatar, center: x.center?.name ?? "", count: 0, linked: true })) };
 }
 /** 挑別張卡：把區塊連過來（for=link），或把教材搬過去。 */
 export async function cardPicks(c: Ctx): Promise<{ items: CardPick[] }> {

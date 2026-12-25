@@ -14,7 +14,7 @@ const real = () => {
   };
 };
 
-/** 演練那一套：book＝記著演練資源編號的檔（{ dbs: { DB, WATCH, EVENTS, CHAT }, kv }），由 tools/move 的演練工具建立。 */
+/** 演練那一套：book＝記著演練資源編號的檔，由 tools/move/rehearse.mjs 建立。會花錢、會寄信、會碰到正式網站的連線都拿掉。 */
 async function rehearsal(book) {
   const ids = JSON.parse(readFileSync(book, "utf8"));
   const sub = (await cf(`/accounts/${account()}/workers/subdomain`)).result.subdomain;
@@ -23,19 +23,21 @@ async function rehearsal(book) {
   mkdirSync(out, { recursive: true });
   const up = (p) => join(HERE, p);
   const main = {
-    ...c, name: "rehearsal-learn", main: up(c.main), workers_dev: true, routes: undefined, alias: { "hg:front": up(".generated/front.js") }, triggers: { crons: [] },
+    ...c, name: "rehearsal-learn", main: up(c.main), workers_dev: true, routes: undefined, alias: { "hg:front": up(".generated/front.js") }, triggers: { crons: ids.cron ? c.triggers.crons : [] },
+    ai: undefined, browser: undefined, media: undefined, send_email: undefined, vars: { ...c.vars, CF_ZONE_ID: "-" },
+    r2_buckets: [{ binding: "MEDIA", bucket_name: ids.bucket }],
     d1_databases: c.d1_databases.map((d) => ({ ...d, database_name: ids.dbs[d.binding].name, database_id: ids.dbs[d.binding].id, migrations_dir: up(d.migrations_dir) })),
     kv_namespaces: [{ binding: "SHARED", id: ids.kv }],
-    services: c.services.filter((s) => s.binding !== "HOMEWORK").map((s) => ({ ...s, service: { ROSTER: "rehearsal-roster", ID: "rehearsal-id" }[s.binding] ?? s.service })),
+    services: [{ binding: "ROSTER", service: "rehearsal-roster" }, { binding: "ID", service: "rehearsal-id", entrypoint: "Internal" }],
     queues: { producers: c.queues.producers.map((q) => ({ ...q, queue: `rehearsal-${q.queue}` })), consumers: c.queues.consumers.map((q) => ({ ...q, queue: `rehearsal-${q.queue}` })) },
     ratelimits: c.ratelimits.map((r) => ({ ...r, namespace_id: `9${r.namespace_id}` })),
   };
   const e = config(up("edge/wrangler.jsonc"));
-  const edge = { ...e, name: "rehearsal-edge", main: up("edge/index.ts"), workers_dev: true, routes: undefined, services: [{ binding: "APP", service: "rehearsal-learn" }] };
+  const edge = { ...e, name: "rehearsal-edge", main: up("edge/index.ts"), workers_dev: true, routes: undefined, r2_buckets: main.r2_buckets, services: [{ binding: "APP", service: "rehearsal-learn" }] };
   const file = join(out, "rehearsal.json");
   const edgeFile = join(out, "rehearsal-edge.json");
   writeFileSync(file, JSON.stringify(main, null, 1));
   writeFileSync(edgeFile, JSON.stringify(edge, null, 1));
-  return { name: main.name, file, edgeName: edge.name, edgeFile, url: `https://${main.name}.${sub}.workers.dev`, bucket: c.r2_buckets[0].bucket_name, kv: ids.kv, dbs: main.d1_databases, rehearsal: true };
+  return { name: main.name, file, edgeName: edge.name, edgeFile, url: `https://${main.name}.${sub}.workers.dev`, bucket: ids.bucket, kv: ids.kv, dbs: main.d1_databases, rehearsal: true };
 }
 export const target = async (book) => (book ? rehearsal(book) : real());

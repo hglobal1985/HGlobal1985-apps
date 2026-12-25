@@ -1,0 +1,81 @@
+/** 發布：檢查 → 送出 → 換成網站上最新的 → 五秒內可以復原。撞到別人的修改會停下來問要用誰的。 */
+import { api, errorText, refresh, RequestError } from "@kit/data";
+import { feel } from "@kit/feel";
+import { leavePage } from "@kit/layers";
+import { flashText, undoBar } from "@kit/ui";
+import type { Published } from "@shared/studio-api.ts";
+import { blankDoc, checkDoc, type Clash, diff, merge, type Problem, readPath, type StudioCourse } from "@shared/studio.ts";
+import type { Desk } from "./desk.ts";
+
+/** 內容換了，這些頁面的資料都要重抓。 */
+export const stale = (id?: string): void => void refresh("/courses", "/find", "/series", "/brands", "/home", "/studio/options", ...(id ? [`/studio/courses/${id}/versions`] : []));
+
+/** 帶他到填錯的那一格。 */
+export function goTo(desk: Desk, path: string): void {
+  const p = readPath(path);
+  if (!p || p.on === "order") return;
+  desk.open.set(p.on === "course" ? { on: "course", tab: tabOfField(p.field) } : p.on === "lesson" ? { on: "lesson", id: p.id, tab: tabOfField(p.field) } : { on: "block", id: p.id });
+}
+/** 哪一格在哪一個分頁。 */
+export function tabOfField(field: string): string {
+  if (/^(starts|ends|location|noLocation|online|showDates)$/.test(field)) return "time";
+  if (/^(scope|minRank|presidentOk|inviteOnly|inviteCode)$/.test(field)) return "who";
+  if (/^(price|priceTba|early|diamondFree|payNote)$/.test(field)) return "enroll";
+  if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|tint|thumbSec|openNew)$/.test(field)) return "look";
+  if (/^(hosts|guidance|url|seriesHidden|sheetStrip|status|isLead|isTopic|isSummary|short|fullMark)$/.test(field)) return "more";
+  if (/^(files|media|minutes)$/.test(field)) return "files";
+  return field === "people" ? "people" : "base";
+}
+export function tellProblems(desk: Desk, list: Problem[]): void {
+  const first = list[0];
+  desk.problems.set(list);
+  if (!first) return;
+  feel("error");
+  flashText(list.length > 1 ? `${first.text}（還有 ${list.length - 1} 個地方要改）` : first.text, "bad");
+  goTo(desk, first.path);
+}
+
+/** 回 true＝發布好了；false＝還留在原地（少填、撞到別人、網路斷），原因已經告訴他。 */
+export async function publish(desk: Desk, how: { quiet?: boolean; onMade?: (course: StudioCourse) => void } = {}): Promise<boolean> {
+  if (desk.busy.get()) return false;
+  const { base, doc } = desk.steps.get();
+  // 新的一張卡：從空白開始算，系列、範本帶進來的也要一起送。
+  const edits = diff(desk.fresh ? blankDoc() : base, doc);
+  if (!Object.keys(edits).length) return true;
+  const bad = checkDoc(doc);
+  if (bad.length) return tellProblems(desk, bad), false;
+  desk.busy.set(true);
+  try {
+    const r = await api<Published>("POST", desk.fresh ? "/studio/courses" : `/studio/courses/${desk.id}/publish`, { edits, keep: [] });
+    desk.problems.set([]);
+    desk.clashes.set(null);
+    if (desk.fresh) desk.forget();
+    desk.take(r.course, doc);
+    stale(r.course.id);
+    feel("done");
+    if (r.undo) undoBar(r.undo, () => (stale(r.course.id), desk.fresh ? leavePage("/find") : desk.reload()));
+    else if (!how.quiet) flashText("發布好了");
+    if (desk.fresh) how.onMade?.(r.course);
+    return true;
+  } catch (e) {
+    if (e instanceof RequestError && e.code === "clash") desk.clashes.set(e.more.clashes as Clash[]);
+    else if (e instanceof RequestError && e.code === "check") tellProblems(desk, e.more.problems as Problem[]);
+    else flashText(errorText(e), "bad");
+    return false;
+  } finally {
+    desk.busy.set(false);
+  }
+}
+/** 選好每一個地方要用誰的（mine＝用我的那幾項）：接在網站上最新的上面，再發布一次。 */
+export async function settleClash(desk: Desk, mine: ReadonlySet<string>): Promise<boolean> {
+  const edits = desk.edits();
+  try {
+    const now = await api<StudioCourse>("GET", `/studio/courses/${desk.id}`);
+    desk.settle(now, merge(now.doc, edits, mine).doc);
+    desk.clashes.set(null);
+  } catch (e) {
+    flashText(errorText(e), "bad");
+    return false;
+  }
+  return publish(desk);
+}

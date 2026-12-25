@@ -9,7 +9,7 @@ import { ranksOf } from "../../kernel/org.ts";
 import type { Meta } from "../../shell/types.ts";
 import { type At, cardTitle, lessonLine, shareNoOf } from "../../shared.ts";
 import { pubUrl, whosOf } from "../catalog/cards.ts";
-import type { Art, Course, Lesson } from "../catalog/types.ts";
+import type { Art, Catalog, Course, Lesson } from "../catalog/types.ts";
 import { partsOf } from "./at.ts";
 
 /** 不讓搜尋引擎收錄的頁：個人的、後台、要有邀請才進得去的。 */
@@ -51,13 +51,33 @@ async function contentCard(c: Ctx, { at, q }: CardPage): Promise<PageCard | null
   const x = cat.courses.get(at.id);
   if (x?.status !== "published") return null;
   const l = lessonAt(x, q);
-  return l ? lessonCard(c, l, x) : { name: x.title, image: artImage(x.art) };
+  if (l) return lessonCard(c, l, x);
+  const away = awayLesson(cat, x, q);
+  return away ? lessonCard(c, away) : { name: x.title, image: artImage(x.art) };
 }
+const asked = (x: Course, q: URLSearchParams): string | null | undefined => {
+  const no = shareNoOf(q);
+  return no === null ? q.get("lesson") : [...x.nos].find(([, n]) => n === no)?.[0];
+};
 /** 網址指的是課程頁上的哪一筆教材（?3、?lesson=編號）；區塊（?b=2）、找不到＝整門課。 */
 export function lessonAt(x: Course, q: URLSearchParams): Lesson | null {
-  const no = shareNoOf(q);
-  const id = no === null ? q.get("lesson") : [...x.nos].find(([, n]) => n === no)?.[0];
-  return x.items.find((l) => l.id === id) ?? x.full.find((l) => l.id === id) ?? null;
+  const id = asked(x, q);
+  return (id && (x.items.find((l) => l.id === id) ?? x.full.find((l) => l.id === id))) || null;
+}
+/** 分享的時候在這門課、後來搬到別門課的那一筆教材。 */
+function awayLesson(cat: Catalog, x: Course, q: URLSearchParams): Lesson | null {
+  const l = cat.lessons.get(asked(x, q) ?? "");
+  return l && l.course !== x && l.course.status === "published" && !lessonAt(x, q) ? l : null;
+}
+/** 教材搬走了：以前分享的網址要去的新網址（從幾分幾秒看、誰邀請的照樣帶著）；沒有搬走就回 null。 */
+export function lessonMoved(cat: Catalog, courseId: string, search: string): string | null {
+  const q = new URLSearchParams(search);
+  const x = cat.courses.get(courseId);
+  const l = x && awayLesson(cat, x, q);
+  if (!l) return null;
+  q.delete(String(shareNoOf(q) ?? "lesson"));
+  const rest = q.toString();
+  return `${l.course.path}?${l.no ?? `lesson=${encodeURIComponent(l.id)}`}${rest ? `&${rest}` : ""}`;
 }
 /** 一筆教材的卡片：「課程 – 教材 – 上台者獎銜」，圖是那支影片自己的畫面。短影音的分享卡也用這一份，只換圖。 */
 export async function lessonCard(c: Ctx, l: Lesson, on: Course = l.course): Promise<PageCard> {

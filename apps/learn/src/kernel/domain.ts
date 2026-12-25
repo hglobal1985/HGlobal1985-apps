@@ -7,6 +7,7 @@ import type { Routes } from "./router.ts";
 import type { ReportParts, TodoSource, Watch } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import type { Undos } from "./undo.ts";
+import type { TileSource } from "./tiles.ts";
 
 export type Domain = {
   name: string;
@@ -29,6 +30,8 @@ export type Domain = {
   todos?: TodoSource[];
   /** 主動提醒：重複待決定、額度快用完、同步失敗…有新的狀況就通知超級管理員一次（kernel/sources.ts）。 */
   watches?: Watch[];
+  /** 清單、搜尋結果裡的一列：這一區的東西長什麼樣子（kernel/tiles.ts）。看不到、刪掉的不要放進結果。 */
+  tiles?: TileSource;
   /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
   report?: ReportParts;
   /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */

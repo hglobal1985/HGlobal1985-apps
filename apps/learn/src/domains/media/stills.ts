@@ -3,7 +3,7 @@
  * 哪一格：編課的人指定的 → AI 挑的 → 開始後 20 秒（這一段不到 20 秒就取正中間）。
  * lessons.still_due＝什麼時候該抓（空白＝不用）：存教材時寫、抓到清掉、失敗往後延；最多試五次就停，列在後台「抓不到畫面的影片」。
  */
-import { iso } from "../../shared.ts";
+import { iso, sameStill, type StillFrom, stillSec, stillSrc } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
@@ -13,26 +13,6 @@ import { muxShot } from "./mux.ts";
 import { Shooter } from "./shots.ts";
 import { dropFiles, saveImage } from "./store.ts";
 
-export type StillFrom = { type: string; ref: string; start: number | null; end: number | null; thumbSec: number | null; aiSec: number | null };
-/** 要抓哪一格；不是這兩種影片（乾淨世界用它自己的封面）回 null。 */
-export function stillSec(x: StillFrom): number | null {
-  if (x.type !== "youtube" && x.type !== "mux") return null;
-  if (x.thumbSec !== null) return x.thumbSec;
-  const from = x.start ?? 0;
-  if (x.aiSec !== null && x.aiSec >= from && (x.end === null || x.aiSec <= x.end)) return x.aiSec;
-  return x.end !== null && x.end > from && from + 20 >= x.end ? Math.floor((from + x.end) / 2) : from + 20;
-}
-/** 這張圖是「哪支影片的哪一秒」：換了影片或時間就不一樣。 */
-export const stillSrc = (x: StillFrom): string | null => {
-  const sec = stillSec(x);
-  return sec === null ? null : `${x.type}:${x.ref}@${Number(sec)}`;
-};
-/** 搬來的舊寫法秒數可能帶 .0，算同一張。 */
-export const sameStill = (a: string | null, b: string | null): boolean => {
-  const read = (s: string | null) => /^(\w+:.+)@([\d.]+)$/.exec(s ?? "");
-  const [x, y] = [read(a), read(b)];
-  return !!x && !!y && x[1] === y[1] && Number(x[2]) === Number(y[2]);
-};
 export const MAX_TRIES = 5;
 const WAIT_HOURS = [1, 6, 24, 24 * 7];
 

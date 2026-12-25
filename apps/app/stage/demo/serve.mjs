@@ -52,6 +52,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
   const MEDIA = makeMedia();
   const assets = await buildStage({ minify, app: app === "real" ? built() : app });
   const events = [];
+  const speeds = [];
   const s = await serve({
     port,
     async fetch(req) {
@@ -71,6 +72,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (p === "/api/v3/reels/events") return events.push(...(await req.json()).events), new Response(null, { status: 204 });
       if (p === "/api/v3/like") return json({ on: (await req.json()).on, n: 88 });
       if (p === "/api/v3/follow") return json({ on: (await req.json()).on, n: 1281 });
+      if (p === "/api/v3/speed") return speeds.push(...(await req.json()).list), json({ ok: true });
       if (p === "/demo/events") return json(events);
       if (p.startsWith("/api/")) return json({ error: { code: "demo", message: "示範伺服器沒有這個功能" } }, 404);
       if (hasNext(p, req.headers)) return new Response(null, { status: 204 });
@@ -92,7 +94,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });
-  return { ...s, events, assets };
+  return { ...s, events, speeds, assets };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--port");

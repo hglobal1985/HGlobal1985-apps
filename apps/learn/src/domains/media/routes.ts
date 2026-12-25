@@ -18,12 +18,14 @@ const PLACES: Record<string, { folder: Folder; kind: PicKind }> = {
 };
 async function upload(c: Ctx): Promise<SavedImage> {
   const p = PLACES[c.params.place!] ?? fail(404, "not_found", "找不到這個網址");
+  // 能編課程的人，加上自己上台分享過的人（可以換自己那一堂的封面）。
+  if (!(await c.reach()).any && !(await c.catalog()).speakers.get(c.me.id)?.some((p) => p.lessons.length)) return fail(403, "forbidden", "你沒有上傳圖片的權限");
   return saveImage(c, await c.req.arrayBuffer(), { ...p, id: c.q("for") ?? c.me.id, by: c.me.id });
 }
 
 export const routes: Routes = [
   /** 上傳一張圖：內容就是圖檔本身。 */
-  post("/images/:place", "editor", upload),
+  post("/images/:place", "member", upload),
   /** 打開教材的檔案：{ play: true }＝在畫面裡看或播；不給＝下載。 */
   post("/materials/:id/open", "member", openAttachment, { calm: true }),
   get("/media/clip", "open", (c) => playSmall(c, /^clip\/[\w-]+\/[\w.-]+$/)),

@@ -67,6 +67,17 @@ test("轉址：多出來的斜線、舊網址、換過的會員編號；不可�
     assert.deepEqual([path, x.status, x.to], [path, status, to]);
   }
 });
+test("教材搬到別門課：以前分享的網址帶去它現在的地方，從幾秒看、誰邀請的都還在；沒搬的、沒有這個編號的不動", async () => {
+  const w = await start();
+  const one = w.one<{ id: string; title: string }>("SELECT l.id, l.title FROM lessons l JOIN share_nos n ON n.target_id = l.id AND n.kind = 'l' AND n.course_id = 'c-night' AND n.no = 1")!;
+  w.env.DB.raw.exec(`UPDATE lessons SET course_id = 'c-class', block_id = (SELECT id FROM blocks WHERE course_id = 'c-class' LIMIT 1), pos = 99 WHERE id = '${one.id}'`);
+  const x = await open(w, "/night/2026?1&at=30&r=TW1000003");
+  assert.deepEqual([x.status, x.to], [302, `/901/9?lesson=${one.id}&at=30&r=TW1000003`], "新的課還沒給它編號，先用教材自己的編號");
+  w.env.DB.raw.exec(`INSERT INTO share_nos (course_id, kind, no, target_id) VALUES ('c-class', 'l', 77, '${one.id}')`);
+  w.as("super");
+  assert.equal((await open(w, "/night/2026?999")).status, 200);
+  assert.equal((await open(w, "/night/2026?2")).status, 200);
+});
 test("會員中心問不到：不可以說沒有這一頁，也不可以說沒登入", async () => {
   const w = await start();
   await w.as("partner").get("/boot?path=/me");

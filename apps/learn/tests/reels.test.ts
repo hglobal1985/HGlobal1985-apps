@@ -1,7 +1,7 @@
 /** 短影音的伺服器：第一批、下一批、三個分頁、開場短影音、分享網址、行為紀錄、成效。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Reel, type ReelFeed, type ReelInsert, type StageEvent, twDay } from "../src/shared.ts";
+import { type Reel, type ReelFeed, type ReelInsert, SEEN_COOKIE, type StageEvent, seenMark, twDay } from "../src/shared.ts";
 import { atOf, dayClip } from "../src/domains/reels/pass.ts";
 import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
 import { reelReport } from "../src/domains/reels/report.ts";
@@ -73,6 +73,18 @@ test("看過的排到後面；喜歡的系列多一點；訂閱、中心分頁�
   const mine = (await slide(w, "partner", 6, "tab=center")).filter(isReel);
   assert.ok(mine.length && mine.every((r) => ["l-class1", "l-inv1"].includes(r.lessonId!)), mine.map((r) => r.lessonId).join());
   assert.deepEqual((await feed(w, "guest", "tab=center")).cursor, null);
+});
+
+test("訪客看過的記在他的手機：下次打開先給沒看過的", async () => {
+  const w = await world();
+  await more(w, 30);
+  const first = reels(await feed(w, "guest"));
+  const cookie = { cookie: `${SEEN_COOKIE}=${first.map((r) => seenMark(r.id)).join("")}` };
+  for (let i = 0; i < 5; i++) {
+    const next = reels(await feed(w, "guest", "tab=for", cookie)).map((r) => r.lessonId);
+    assert.deepEqual(next.filter((id) => first.some((r) => r.lessonId === id)), []);
+  }
+  assert.equal(seenMark("abc~2"), seenMark("abc"), "第二輪的也算同一支");
 });
 
 test("開場短影音：排在最前面、每張大卡最多一支、不和上次一樣、收起來的不放；還沒有短片時先用串流的影片", async () => {
@@ -150,9 +162,9 @@ test("穿插：課表與活動、為你推薦、訪客的邀請頁不會兩頁�
 });
 
 test("下一批的位置記號：寫了再讀一樣；亂寫的當成沒有", () => {
-  const line = { tab: "for" as const, round: 2, given: 128, drawn: 125, seed: 1234567, mark: "abc", rest: [0, 63, 64, 4095, 4096, 70000] };
+  const line = { tab: "for" as const, round: 2, given: 128, seed: 1234567, mark: "abc", rest: [0, 63, 64, 4095, 4096, 70000] };
   assert.deepEqual(readLine(writeLine(line)), line);
-  for (const bad of [null, "", "x.1.1.1.1.a.", "for.1.1.1.1.a.AB", "for.1.1.1.1.a.<script>"]) assert.equal(readLine(bad), null);
+  for (const bad of [null, "", "x.1.1.1.a.", "for.1.1.1.a.AB", "for.1.1.1.a.<script>"]) assert.equal(readLine(bad), null);
 });
 
 test("行為紀錄：會員記自己的喜好、訪客只加總數；播滿三秒算一次觀看；亂寫的不收；用別人身分看不算", async () => {

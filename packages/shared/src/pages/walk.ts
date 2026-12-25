@@ -6,5 +6,7 @@ export const walkPages: AdminPage[] = [
   { code: "parking", room: "places", title: "停車場清單", path: "/admin/parking", roles: HQ, words: "停車 停車場 共用 地圖", hint: "好幾個中心共用的停車場，改一次大家一起變", icon: "ph-car", old: ["/admin/parking-lists"] },
   { code: "review-rules", room: "places", title: "誰審核報名", path: "/admin/review-rules", roles: HQ, words: "報名 審核 人員 指定 中心 上手 團隊 幫手", hint: "指定誰負責審哪個中心、哪位上手團隊的報名", icon: "ph-user-check", old: ["/admin/reviewer-rules"] },
   { code: "reg-stats", room: "data", title: "報名統計", path: "/admin/reg-stats", roles: HQ, words: "報名 人數 統計 中心 課程 月份 系列", hint: "哪個中心、哪門課、哪個月有多少人報名", icon: "ph-ticket" },
+  { code: "list-backdrops", room: "content", title: "清單封面底圖", path: "/admin/list-backdrops", roles: HQ, words: "我的最愛 清單 封面 底圖 圖片", hint: "會員做清單封面時可以挑的圖", icon: "ph-image", old: ["/admin/list-cover-bgs"] },
+  { code: "list-limits", room: "look", title: "清單份數", path: "/admin/list-limits", roles: SUPER, words: "我的最愛 清單 數量 上限 解鎖 徽章", hint: "每人可以建立幾份清單，拿到哪些徽章可以多幾份", icon: "ph-list-plus", old: ["/admin/list-unlocks"] },
   { code: "center-tabs", room: "look", title: "中心頁分頁", path: "/admin/center-tabs", roles: SUPER, words: "中心 分頁 課表 EDM 重播 附件 相簿 順序 名稱", hint: "中心頁上面幾個分頁的名字、順序、要不要顯示", icon: "ph-rows" },
 ];

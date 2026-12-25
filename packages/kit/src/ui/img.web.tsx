@@ -25,16 +25,18 @@ export function Img({ src, w = 320, ratio, fill, fit = "cover", radius, fallback
   );
 }
 
-function Pic({ src, w, fit, alt = "", eager, avatar, focus, onLost }: { src: string; w: number; fit: "cover" | "contain"; onLost: () => void } & Pick<ImgProps, "alt" | "eager" | "avatar" | "focus">) {
+function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onLost }: { src: string; w: number; fit: "cover" | "contain"; onLost: () => void } & Pick<ImgProps, "alt" | "eager" | "avatar" | "focus" | "rect">) {
   // 縮小版拿不到就換原圖再試一次，還是不行才放預設圖。
   const [whole, setWhole] = useState(false);
-  const small = ytThumb(sized(src, widthFor(w, window.devicePixelRatio || 1, avatar)), w);
+  // 只看一小塊時，整張要大一點才不會糊。
+  const need = rect ? w / Math.max(0.2, rect.w) : w;
+  const small = ytThumb(sized(src, widthFor(need, window.devicePixelRatio || 1, avatar)), need);
   const [ready, setReady] = useState(false);
   const look = useCallback((el: HTMLImageElement | null) => {
     // 已經在快取裡的圖：直接顯示，不要再淡入一次。
     if (el?.complete && el.naturalWidth) setReady(true);
   }, []);
-  return (
+  const img = (
     <img
       ref={look}
       src={whole ? src : small}
@@ -51,8 +53,14 @@ function Pic({ src, w, fit, alt = "", eager, avatar, focus, onLost }: { src: str
         setReady(true);
       }}
       onError={() => (whole || small === src ? onLost() : setWhole(true))}
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit, objectPosition: focus, opacity: ready ? 1 : 0 }}
+      style={
+        rect
+          ? { position: "absolute", left: 0, top: 0, width: `${100 / rect.w}%`, maxWidth: "none", height: "auto", transform: `translate(${-rect.x * 100}%, ${-rect.y * 100}%)`, opacity: ready ? 1 : 0 }
+          : { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: fit, objectPosition: focus, opacity: ready ? 1 : 0 }
+      }
     />
   );
+  // 那一塊是照 16:9 選的；外框比它扁、比它高時，都從那一塊的正中間填滿。
+  return rect ? <div style={{ position: "absolute", left: "50%", top: "50%", minWidth: "100%", minHeight: "100%", aspectRatio: "16 / 9", transform: "translate(-50%, -50%)", overflow: "hidden" }}>{img}</div> : img;
 }
-export type { ImgProps } from "./img-types.ts";
+export { fromPic, type ImgProps } from "./img-types.ts";

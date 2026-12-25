@@ -1,7 +1,7 @@
 /** 選照片、選檔案、上傳前縮圖（網頁版）。`const [photo] = await pickImages(); await upload("/covers", photo.file);` */
-import type { Picked, PickOptions } from "./files.ts";
+import type { CropBox, Cropped, Picked, PickOptions } from "./files.ts";
 
-export type { Picked, PickOptions };
+export type { CropBox, Cropped, Picked, PickOptions };
 export function pickFiles({ many, accept = "", camera }: PickOptions = {}): Promise<Picked[]> {
   return new Promise((ok) => {
     const box = Object.assign(document.createElement("input"), { type: "file", accept, multiple: !!many });
@@ -47,4 +47,28 @@ export async function shrinkImage(file: Blob, { max = 2000, quality = 0.86 }: { 
   const type = /png|webp/.test(file.type) ? "image/webp" : "image/jpeg";
   const out = await new Promise<Blob | null>((r) => cv.toBlob(r, type, quality));
   return { file: out && out.size < file.size ? out : file, width: out && out.size < file.size ? width : bmp.width || width, height };
+}
+/** 從一張圖剪出一塊；box 給 null＝整張放進去，旁邊用同一張圖的模糊版墊著。 */
+export async function cropImage(uri: string, box: CropBox | null, { ratio = 16 / 9, max = 1920, quality = 0.88 }: { ratio?: number; max?: number; quality?: number } = {}): Promise<Cropped> {
+  const bmp = await createImageBitmap(await (await fetch(uri)).blob(), { imageOrientation: "from-image" });
+  const { width: W, height: H } = bmp;
+  // 不把小圖硬放大：剪出來最多就是原本那一塊的大小。
+  const width = Math.round(Math.min(max, box ? W * box.w : Math.max(W, H * ratio)));
+  const height = Math.round(width / ratio);
+  const cv = Object.assign(document.createElement("canvas"), { width, height });
+  const g = cv.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  if (box) g.drawImage(bmp, W * box.x, H * box.y, W * box.w, (W * box.w) / ratio, 0, 0, width, height);
+  else {
+    const fill = Math.max(width / W, height / H) * 1.15;
+    g.filter = `blur(${Math.round(width / 40)}px) brightness(0.8)`;
+    g.drawImage(bmp, (width - W * fill) / 2, (height - H * fill) / 2, W * fill, H * fill);
+    g.filter = "none";
+    const fit = Math.min(width / W, height / H);
+    g.drawImage(bmp, (width - W * fit) / 2, (height - H * fit) / 2, W * fit, H * fit);
+  }
+  bmp.close();
+  const file = await new Promise<Blob | null>((r) => cv.toBlob(r, "image/jpeg", quality));
+  if (!file) throw new Error("這張圖剪不出來，請換一張試試");
+  return { file, width, height };
 }

@@ -48,3 +48,9 @@ try { … } catch (e) { await back(); throw e; }                                
 - 「AI 中心」`/admin/ai`（代碼 `ai`）：`GET /admin/ai` → `AiView`；`PUT { ver, change, agree }`，調高上限時 `agree` 要帶畫面上寫的金額 `{ day: extraUsd(daily), month: monthUsd }`，對不上回 409 `agree`；`POST /admin/ai/test` 試一下通不通。
 - 型別和說明都在 `packages/shared/src/ai.ts`、`ai-models.ts`；數字怎麼算在 `aiAllowance`。
 **看圖**：`pictures.ts` 每 10 分鐘讀 `albums/texts.ts` 排隊的圖，海報讀字＋日期＋照欄位整理（設定 `posterFields`），照片讀字＋場面。別區要直接讀一張圖用 `readPoster(b, image, 上傳時間)`、`readPhoto(b, image)`，圖先過 `forAi`（縮小、轉 JPEG）。
+
+## 帶頭的、別人交代的（還沒做到那裡）
+- 開場短片（`clips` 表）新增、換片、刪除、排序寫完都要 `bump("reels")`；做開場短影音後台之前先併主分支（短影音伺服器在 `apps/learn/src/domains/reels`）。
+- 關鍵字詞庫、字幕、AI 挑的精彩秒數（`ai_sec`）做完，直接用 SendMessage 告訴幫手 2（`a3bf978e1a8c48ccb`）從哪個函式或欄位接。
+- AI 中心、AI 使用次數兩頁的畫面都由幫手 4 畫（後來又改的）；我專心做課程編輯 → 系列、品牌、開場短影音、匯入、逐字稿。
+- 審核群組 2026-12-13 已取消：欄位、資料表欄位都拿掉了；要指定誰審核用「這一堂的幫手」勾「可以審核」；另有 `POST /courses/:id/helper-invites`（24 小時、只能用一次的邀請網址，幫手 3 做的）→ 畫面放一顆「邀請幫手」。
