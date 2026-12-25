@@ -114,7 +114,8 @@ const PLACE: Record<BigTile["kind"], string> = { series: "門課程", course: ""
 /** 系列、只有一門的課、品牌、中心：一張大封面，左下角寫訂閱和點閱。 */
 export function BigCard({ tile: t, width = 360, eager, ...rest }: Common & { tile: BigTile; width?: number; eager?: boolean }) {
   const { c, sp } = useTheme();
-  const sub = [PLACE[t.kind] && t.courses ? `${t.courses} ${PLACE[t.kind]}` : "", amountText(t.lessons, t.minutes)].filter(Boolean).join("・");
+  // 有好幾門課的只寫幾門、幾個教材：手機上一行放不下總時數。
+  const sub = PLACE[t.kind] && t.courses ? [`${t.courses} ${PLACE[t.kind]}`, amountText(t.lessons, 0)].filter(Boolean).join("・") : amountText(t.lessons, t.minutes);
   const over = whenTag(t.on, t.on, today());
   return (
     <Frame href={t.path} label={t.title} {...rest}>

@@ -33,11 +33,13 @@ export function whoText(list: readonly Who[]): string {
 /** 一定要說明的鎖（身分、獎銜、中心不符）。要登入、要報名的不蓋鎖：點進去就會說怎麼做。 */
 export const lockText = (g: GateResult | null): string | null => (g && !g.open && ["audience", "partner", "center", "link", "rank"].includes(g.why ?? "") ? g.text : null);
 
+/** 系列名稱：和課名重複的、還沒歸類的不寫，寫了只是多一行一樣的字。 */
+const seriesName = (x: CourseCard): string => (x.series && x.series.name !== "未分類" && !x.title.includes(x.series.name) ? x.series.name : "");
 /** 課程卡第二、三行。 */
 export function courseLines(x: CourseCard, today: string): { sub: string; meta: string } {
   const people = x.who ? [x.who.name, x.who.rank].filter(Boolean).join(" ") : "";
   const place = x.online ? "線上" : x.location || x.hosts.map((h) => h.name).join("、");
-  return x.starts ? { sub: [dayRange(x.starts, x.ends, today), place].filter(Boolean).join("・"), meta: people || (x.series?.name ?? "") } : { sub: people || (x.series?.name ?? ""), meta: amountText(x.lessons, x.minutes) };
+  return x.starts ? { sub: [dayRange(x.starts, x.ends, today), place].filter(Boolean).join("・"), meta: people || seriesName(x) } : { sub: people || seriesName(x), meta: amountText(x.lessons, x.minutes) };
 }
 /** 教材一列第二、三行；where＝要不要寫在哪一門課（已經在那門課裡就不用）。 */
 export function lessonLines(r: LessonRow, where = true): { sub: string; meta: string } {
