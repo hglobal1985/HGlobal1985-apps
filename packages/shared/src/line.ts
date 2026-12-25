@@ -2,6 +2,7 @@
  * 官方 LINE：自動回覆的文字（後台可以改）、綁定頁和後台頁的格式。
  * {儲存櫃}、{綁定連結} 這些是代入用的記號：以前存過的設定在用，不可以改名字。
  */
+import type { PersonRow } from "./admin.ts";
 
 export type LineReplyKey = "welcome" | "welcomeBack" | "unbound" | "held" | "botOnly" | "emptyText" | "unsupported" | "bindAlready" | "error" | "help" | "edEdmBtn" | "edSchBtn" | "edStartTitle" | "edMonthTitle" | "edPubTitle";
 
@@ -132,7 +133,7 @@ export const LINE_REPLY_RULES: { title: string; text: string }[] = [
   { title: "大檔案", text: "超過 25MB 的在背景存，先回「已收到」和這個檔案的網址；存好以後，同一個網址打開就看得到，不會再通知一次。" },
   { title: "錯誤代碼", text: "沒存成功時附上代碼（例：LK-E03-123456＋中文原因），可以長按複製給管理員；後面 6 碼可以找到是哪一則。" },
   { title: "聊天還是要存", text: "沒有網址的文字：問句、打招呼、道謝當成聊天，回「聊天、問問題」那一段；想存短文字，在最前面加「存：」。" },
-  { title: "收回", text: "期限內（天數可以改，預設 30 天）按「收回」→「確定收回」，這一批就從雲端檔案刪掉。只有傳的那個 LINE 可以收回。" },
+  { title: "收回", text: "期限內（天數可以改，最多 30 天）按「收回」，這一批馬上收進回收桶；按錯了，30 天內按「放回來」就恢復。只有傳的那個 LINE 可以收回。" },
   { title: "課表、EDM 按一下上架", text: "會長、音控、小編、超級管理員傳的照片，AI 看起來像課表或活動 EDM，卡片上會多一顆「上架」，按一下就放到他的中心；上架後一樣可以收回，課表會換回原本的。" },
   { title: "下方選單", text: "兩張：還沒綁定是「綁定、我的雲端檔案、小編專區」，綁好以後第一格換成「容量統計」。" },
   { title: "容量統計", text: "照片、影片、音檔、檔案、連結各有幾個、多大；總容量、已經用了多少、還剩多少；容量怎麼來的，和下一個獎銜可以多拿多少。" },
@@ -164,6 +165,18 @@ export type LineBindView = {
   /** LINE 上的名字：讓他確認是哪一個 LINE。 */
   name: string;
 };
+/** 我的 LINE（雲端檔案的綁定步驟、設定頁）。 */
+export type LineMine = {
+  bound: boolean;
+  /** 加官方帳號好友的網址；還沒設定是 null。 */
+  add: string | null;
+  /** 以前綁過、現在還是好友：不用再加一次，直接從「取連結」開始。 */
+  friend: boolean;
+  /** 寰宇創辦人的綁定永久不可改。 */
+  locked: boolean;
+};
+/** 後台「LINE」頁的綁定名單（一位可以綁不只一個 LINE）。 */
+export type LineBindRow = { person: PersonRow; lines: number; at: string; /** 用 LINE 存了幾個檔案。 */ files: number; /** 寰宇創辦人的綁定永久不可改。 */ locked: boolean };
 /** 後台「LINE」頁。 */
 export type LineAdmin = {
   /** 三個設定都有了沒。 */
