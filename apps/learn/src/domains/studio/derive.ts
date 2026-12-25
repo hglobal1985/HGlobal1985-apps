@@ -1,8 +1,7 @@
 /** 存檔時伺服器自己算的：長度、播放編號、固定縮圖要不要重抓、排在第幾個。純計算，不讀資料庫。 */
-import { FULL, type LessonDoc, type LessonSys, type MediaInfo, type StudioDoc, groupsOf, minutesOf, same } from "../../shared.ts";
+import { FULL, type LessonDoc, type LessonSys, type MediaInfo, type StillFrom, type StudioDoc, groupsOf, minutesOf, same, sameStill, stillSrc } from "../../shared.ts";
 import { newId } from "../../kernel/http.ts";
 import type { Catalog } from "../catalog/types.ts";
-import { type StillFrom, sameStill, stillSrc } from "../media/stills.ts";
 
 type MediaOf = (id: string | null) => MediaInfo | null;
 export const stillFrom = (l: LessonDoc, sys: Pick<LessonSys, "aiSec">, media: MediaOf): StillFrom | null => {

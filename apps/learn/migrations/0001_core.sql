@@ -158,7 +158,6 @@ CREATE TABLE courses (
   early_until TEXT,
   diamond_free INTEGER NOT NULL DEFAULT 0,
   pay_note TEXT NOT NULL DEFAULT '',
-  review_group_id TEXT,
   -- 日期、地點、主辦
   starts_on TEXT,
   ends_on TEXT,
@@ -178,7 +177,6 @@ CREATE TABLE courses (
   edm_key TEXT,
   cover_key TEXT,
   cover_rect_json TEXT,
-  cover_bg TEXT,
   edm_view_y REAL NOT NULL DEFAULT 0,
   art_ver INTEGER NOT NULL DEFAULT 0,
   ver INTEGER NOT NULL DEFAULT 1,       -- 發布時要帶著看到的 ver，不一樣＝有人先改過了

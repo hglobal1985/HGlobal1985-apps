@@ -130,6 +130,8 @@ export const shadow = {
   card: "0px 1px 2px rgba(23,33,27,0.05), 0px 6px 18px rgba(23,33,27,0.06)",
   float: "0px 2px 6px rgba(23,33,27,0.14), 0px 10px 26px rgba(23,33,27,0.18)",
   sheet: "0px -12px 40px rgba(0,0,0,0.28)",
+  /** 拖起來、浮在手指下面的東西。 */
+  lift: "0px 18px 40px rgba(23,33,27,0.27)",
   nav: "0px -3px 12px rgba(29,42,34,0.15)",
 } as const;
 export type Shadow = keyof typeof shadow;

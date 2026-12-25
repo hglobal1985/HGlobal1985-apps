@@ -23,8 +23,13 @@ export type ImgProps = {
   clear?: boolean;
   /** 裁切時對準哪裡，例如 "50% 20%"。 */
   focus?: string;
+  /** 只顯示這一塊（16:9；x、y＝左上角、w＝寬度佔整張的幾成，都是 0～1）。封面用 `<Img {...fromPic(pic)} />` 最方便。 */
+  rect?: { x: number; y: number; w: number } | null;
   avatar?: boolean;
   /** 疊在圖上面的東西（播放鈕、時間）。 */
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
+
+/** 伺服器給的圖（shared 的 Pic）→ Img 要的參數：`<Img {...fromPic(course.pic)} ratio={16 / 9} />`。 */
+export const fromPic = (p: { src: string; rect?: ImgProps["rect"]; y?: number; tiny?: string | null } | null | undefined): Pick<ImgProps, "src" | "rect" | "focus" | "tiny"> => ({ src: p?.src ?? null, rect: p?.rect, focus: p?.y === undefined ? undefined : `50% ${Math.round(p.y * 100)}%`, tiny: p?.tiny });

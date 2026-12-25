@@ -16,8 +16,9 @@ export const centerPath = (cat: Catalog, id: string): string => `/${cat.slugOf.g
 
 /** 橫式封面：自己的封面 > 系列的封面 > 自己的直式 EDM 取一塊 > 系列的 EDM；都沒有＝null（畫面用文字封面）。 */
 export function coverOf(a: Art, series: Art | null = null): Pic | null {
-  const cover = (x: Art | null) => x && pic(x.cover, x.ver, x.rect ? { rect: x.rect } : {});
-  const edm = (x: Art | null) => x && pic(x.edm, x.ver, { y: x.viewY });
+  // 封面圖存進來時已經裁好了；rect 是「海報上的哪一塊」，只有海報、沒有封面圖時才用得到。
+  const cover = (x: Art | null) => x && pic(x.cover, x.ver);
+  const edm = (x: Art | null) => x && pic(x.edm, x.ver, { y: x.viewY, ...(x.rect ? { rect: x.rect } : {}) });
   return cover(a) ?? cover(series) ?? edm(a) ?? edm(series);
 }
 /** 上台的人：名字、上台當時的獎銜名稱。 */
