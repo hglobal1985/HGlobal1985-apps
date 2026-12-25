@@ -23,6 +23,7 @@ const SAY: Record<string, string> = {
   "backdrop.add": "新增清單底圖", "backdrop.remove": "刪掉清單底圖",
   "photo.add": "上傳照片", "photo.fix": "修照片", "photo.remove": "刪掉照片",
   "center.schedule": "上傳課表", "center.schedule.remove": "刪掉課表", "center.info": "改中心的資料", "parking.save": "改停車場", "parking.remove": "刪掉停車場",
+  "line.bind": "綁定 LINE", "line.unbind": "解除 LINE 綁定", "line.menu": "重新做 LINE 下方選單",
   "chat.secretaries": "改總部秘書", setting: "改設定", "setting.undo": "復原設定", shorts: "改短片的長度",
   "word.on": "留用關鍵字", "word.off": "不要的關鍵字", "word.into": "把關鍵字併成同一個", "word.split": "把併過的關鍵字拆開", "word.all": "還沒看過的關鍵字全部留用", "word.undo": "復原關鍵字", "word.play": "改影片的關鍵字", "word.read": "請 AI 重新讀關鍵字",
   "ai.extra": "單獨給 AI 次數", "job.again": "重試背景工作", "job.drop": "背景工作不做了", "cron.now": "現在就做一次", "release.back": "換版本", "backup.restore": "把備份放回去",
