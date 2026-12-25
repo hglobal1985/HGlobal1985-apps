@@ -1,10 +1,9 @@
 /** 合併帳號、刪除帳號以後要收尾的（一般的欄位照 tables.ts 登記的，地基會先改好）。 */
 import type { Base } from "../../kernel/base.ts";
-import { rows, st, write } from "../../kernel/db.ts";
+import { parse, rows, st, write } from "../../kernel/db.ts";
 import { fixCodes } from "./codes.ts";
 import { erase } from "./clean.ts";
 import { type LockerRule, cleanRule, isChatFolder } from "../../shared.ts";
-import { parse } from "../../kernel/db.ts";
 import { ownerOf } from "./quota.ts";
 import { orDown } from "./page.ts";
 

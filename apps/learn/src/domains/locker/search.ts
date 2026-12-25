@@ -50,7 +50,7 @@ export async function searchFiles(c: Ctx): Promise<LockerSearch> {
     scope === "mine" ? owner : me, ...args,
   );
   const eyes = await eyesOf(c, found);
-  const seen = found.filter((x) => eyes.can(x) && (x.owner_id === me || !chatOnly(x)));
+  const seen = found.filter((x) => eyes.can(x) && ((x.owner_id === me && !c.viewing) || !chatOnly(x)));
   const top = seen.slice(0, MANY);
   const owners = [...new Set(top.map((x) => x.owner_id))];
   const [who, folders, here] = await Promise.all([

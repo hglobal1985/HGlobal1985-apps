@@ -50,7 +50,7 @@ export async function viewOf(c: Ctx, id: string, folder = "", known?: Owner | nu
   const has = new Set(all.filter((f) => eyes.can(f)).map((f) => f.id));
   const up = (x: string): string => (has.has(x) ? x : "");
   const folders = all.filter((f) => has.has(f.id)).map((f) => ({ ...f, parent_id: up(f.parent_id) }));
-  const seen = files.filter((x) => eyes.can(x) && (mine || !chatOnly(x)));
+  const seen = files.filter((x) => eyes.can(x) && ((mine && !c.viewing) || !chatOnly(x)));
   const above = new Map(folders.map((f) => [f.id, pathTo(folders, f.id).map((x) => x.id)]));
   const n = new Map<string, number>();
   for (const x of seen) for (const f of above.get(x.folder_id) ?? []) n.set(f, (n.get(f) ?? 0) + 1);

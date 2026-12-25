@@ -4,10 +4,11 @@
 
 ## 順序與進度
 - [x] 1 `notices`：通知清單、推播、Email、待辦提醒、每月報告、主動提醒、compat；搬資料 `notices.mjs`（測試 `notices.test.ts`、`notices-time.test.ts`；畫面、後台頁在 4、5）
-- [ ] 2 `chat`：聊天室（Durable Object）、清單、好友、群發、每週備份、假的 Durable Object；搬資料 `chat.mjs`
-- [ ] 3 `line`＋`locker`（含 Line雲端頻道）；搬資料 `line.mjs`、`locker.mjs`
-- [ ] 4 畫面：聊天分頁、聊天室、通知、雲端檔案、Line雲端頻道、背景程式 sw.js
-- [ ] 5 後台頁、`5-說.md` 打勾
+- [x] 2 `chat`：聊天室（Durable Object）、清單、好友、群發、每週備份、假的 Durable Object；搬資料 `chat.mjs`
+- [x] 3 `line`（官方 LINE）伺服器
+- [x] 3 `locker`（雲端檔案、Line雲端頻道）伺服器：全部網址、背景工作、復原、預覽卡、舊網址、聊天傳檔、後台（測試 `locker*.test.ts`）
+- [ ] 4 畫面：①聊天＋通知 ②雲端檔案 ③群發、LINE 綁定 ④後台「溝通」剩下的
+- [ ] 5 搬資料 `locker.mjs`（含 LINE）；`5-說.md` 打勾
 
 ## 帶頭的更正（蓋過交辦說明）
 - 沒有「群組聊天」，只有一對一；「群組」指群發。聊天室的資料格式要留以後加群組的空間。
@@ -62,6 +63,37 @@
 - 合併帳號不拆聊天室：原本那一間的內容留著不動（真的要拆時人工處理得到）。
 - 每週日 03:20 備份有變動的聊天室到 `backup/chat/日期/`，留八份；只備份在最舊那份裡的會先重存。
 
+## 官方 LINE（伺服器，`apps/learn/src/domains/line/`）
+
+一則訊息的路：`webhook.ts`（驗簽章、先存進 `line_inbox`、馬上回 200）→ `inbox.ts`（存檔：小的當場存好用同一次回覆說完；大的先占分享編號、背景 `line.save`）→ `cards.ts`（回覆的卡片）→ `actions.ts`（按鈕：誰看得到、收回、上架）。
+- 只用免費的回覆訊息，從不主動推播；回覆憑證過期就安靜略過。同一則送兩次只做一次（`line_inbox` 以訊息編號為鍵）。
+- 還沒綁定的人傳的先保留（`hold.ts`），綁好以後自己補存。
+- 創辦人傳的一律「寰宇白金以上」，不問；他的綁定只能看、不能改（`bind_locked`）。
+- 上架課表、海報（`poster.ts`、`publish.ts`）：檔案頁也用同一套；收回時把中心原本的那一張放回去。
+- 圖文選單照舊（`menu.ts`，`VERSION` 沒變就不重做）。
+
+## 雲端檔案（伺服器，`apps/learn/src/domains/locker/`）
+
+| 檔案 | 做什麼 |
+|---|---|
+| `see.ts` | **誰看得到，全站只有這一份**；檔案頁、清單、搜尋、動態牆、預覽卡、讚、留言都問它 |
+| `quota.ts` | 能不能用、容量、新檔案誰看得到（`levelFor`：創辦人固定白金以上） |
+| `save.ts` | **唯一會新增檔案的地方**（LINE、App、聊天、視頻號都走這裡）；一樣的東西回原本那一個 |
+| `fill.ts` `grab.ts` | 背景：照片壓小、縮圖、長度、連結標題和預覽圖；視頻號請繁星捕手下載成影片 |
+| `files.ts` `many.ts` `folders.ts` `desk.ts` `edit.ts` | 新增、改、換內容、搬、刪、資料夾；全部可以復原 |
+| `page.ts` `facts.ts` `raw.ts` | 整櫃、檔案頁、資訊；有時效的檔案網址（`/api/v2/locker/raw`，簽名和舊網站一樣） |
+| `search.ts` `feed.ts` `rank.ts` | 搜尋；動態牆怎麼排（純計算在 `rank.ts`） |
+| `at.ts` `tiles.ts` `spot.ts` `tell.ts` `merge.ts` `clean.ts` `admin.ts` | 認網址和預覽卡、清單小卡、給讚和留言問的、通知訂閱的人、合併刪除帳號、回收桶滿 30 天、後台 |
+
+決定過的：
+- 檔案本身在 4 編的檔案庫（同一份內容只存一份），這裡只記「誰的、叫什麼、誰看得到」。
+- 私密的連超級管理員、創辦人都看不到，用他的身分看也一樣；會員中心沒回答時回「請稍後再試」，不說沒有權限。
+- 臉書、IG 的影片不下載，用官方播放器在站內看；視頻號下載成影片，下載不成就維持連結、可以再按一次；聊天裡貼的只留連結。
+- 創辦人在聊天傳的檔案也是「白金以上」，但還放在「聊天檔案」裡時不列給別人看。
+- 預覽卡只有公開、有連結的才寫檔名和放圖。
+- 動態牆的順序放在 `?after=` 記號裡（每個檔案五個字），往下滑不會重排。
+- 刪除＝回收桶 30 天；分享編號永遠不會再發給別的檔案。
+
 ## 做畫面時要接的（帶頭給的現成零件，不要另寫）
 
 - 「通知設定」頁最上面放 `<InstallCard />`（`@/shell/install/card.tsx`）：還沒放到主畫面的手機才會自己出現提醒卡（iPhone 要放到主畫面才收得到手機通知）。
@@ -69,4 +101,6 @@
 - 聊天分頁裡面又點進一層時：`apps/app/src/shell/again.ts` 的 `useAway("chat", 是不是在裡面)`、`useAgain`（亮著的分頁上出現小返回箭頭，再按一次回第一頁）。
 - 主畫面圖示上的數字＝boot 的 `badges.chat`（`shell/icon-badge`），要和推播裡送的 `unread` 同一個算法。
 - 語音輸入用 `@kit/voice`。畫面共用元件用 `@kit/ui`（本機 `/dev/kit` 看）。
-- 播放器、留言板、站內看檔案由「2 看」做（`features/play/player`、`features/social/talk`），檔案頁直接用。
+- 播放器、留言板由「2 看」做（`features/play/player`、`features/social/talk`），檔案頁直接用。
+- 在 App 裡看檔案（圖片、PDF、簡報、Word、Excel、文字）用 `viewFile()`（`apps/app/src/features/files/view.ts`），不要另做。
+- 外層不擋手指一律用 `@kit/theme` 的 `through`，不要寫 `pointerEvents: "box-none"`（網頁上沒有作用）。
