@@ -50,7 +50,7 @@ export const COURSES: SeedCourse[] = [
   },
   { id: "c-free", no: 4, title: "示範二中心 免費說明會", host: { unit: "u2", name: "示範二中心" }, url: "1", row: { starts_on: "2027-01-20", online: 1 }, lessons: [] },
   { id: "c-invite", no: 5, title: "幹部培訓（指定邀請）", host: { unit: "u1", name: "示範一中心" }, url: "8", row: { invite_only: 1, invite_code: "DEMO5678", starts_on: "2027-02-01" }, lessons: [{ id: "l-inv1", title: "行前說明", media: yt(6), seconds: 700, ratio: 16 / 9 }] },
-  { id: "c-rank", no: 6, title: "白金以上才能看", kind: "list", series: "s-new", url: "6", row: { min_rank: "r9", president_ok: 1 }, lessons: [{ id: "l-rank1", title: "白金研討", media: yt(7), seconds: 1500, ratio: 16 / 9, who: ["p2"] }] },
+  { id: "c-rank", no: 6, title: "白金以上才能看", kind: "list", series: "s-new", url: "6", row: { min_rank: "Platinum", president_ok: 1 }, lessons: [{ id: "l-rank1", title: "白金研討", media: yt(7), seconds: 1500, ratio: 16 / 9, who: ["p2"] }] },
   { id: "c-brand", no: 7, title: "示範營養品 產品介紹", kind: "list", head: "brands", brands: ["b-food"], cats: ["營養"], blocks: [{ id: "bk-b1", title: "" }], lessons: [{ id: "l-b1", block: "bk-b1", title: "蛋白素怎麼吃", media: yt(8), seconds: 420, ratio: 16 / 9, who: ["p3"] }, { id: "l-b2", block: "bk-b1", title: "型錄", media: null, file: { name: "產品型錄", type: "link", url: "https://example.com/catalog" } }] },
   { id: "c-good", no: 8, title: "偏鄉愛心活動", kind: "list", series: "s-good", cats: ["公益"], url: "1", blocks: [{ id: "bk-g1", title: "連結成功之夜", link: "bk-n1" }], lessons: [{ id: "l-g1", title: "送書到偏鄉", media: yt(9), seconds: 240, ratio: 16 / 9, who: ["p1"] }] },
   { id: "c-short", no: 9, title: "一分鐘短片集", kind: "list", series: "s-short", url: "1", row: { list_type: "shorts" }, lessons: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `l-s${n}`, title: `一分鐘短片 ${n}`, media: yt(20 + n), seconds: 58, ratio: 9 / 16, who: [n % 2 ? "p1" : "p2"], row: { is_short: 1 } })) },
@@ -85,7 +85,7 @@ export function courseRows(db: D1Database, c: SeedCourse) {
     }
     out.push(put(db, "lessons", { id: l.id, course_id: c.id, block_id: l.block ?? null, pos: i, title: l.title, play_id: l.play ?? l.id, media_id: m, start_sec: l.start ?? null, end_sec: l.end ?? null, minutes: Math.round(((l.end ?? l.seconds ?? 0) - (l.start ?? 0)) / 60), created_at: AT, ...(l.row ?? {}) }));
     out.push(put(db, "share_nos", { course_id: c.id, kind: "l", no: i + 1, target_id: l.id }));
-    for (const [n, p] of (l.who ?? []).entries()) out.push(put(db, "lesson_people", { lesson_id: l.id, pos: n, person_id: p, rank: "r9", title: "" }));
+    for (const [n, p] of (l.who ?? []).entries()) out.push(put(db, "lesson_people", { lesson_id: l.id, pos: n, person_id: p, rank: "Platinum", title: "" }));
     if (l.file) out.push(put(db, "attachments", { id: `f-${l.id}`, lesson_id: l.id, main: 1, name: l.file.name, kind: l.file.key ? "file" : "link", type: l.file.type, file_key: l.file.key ?? null, url: l.file.url ?? null, size: l.file.key ? 120_000 : 0, by_id: "super", created_at: AT }));
   }
   return out;

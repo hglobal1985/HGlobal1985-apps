@@ -5,9 +5,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fakeCtx } from "../../../packages/devkit/src/index.ts";
 import type { NewSession } from "../../../packages/member-kit/src/types.ts";
+import { publicFetch } from "../src/app.ts";
+import { V1 } from "../src/v1/index.ts";
+import { ISSUER } from "./helpers.ts";
 import { NO_OLD, oldWorld, type Tokens } from "./old.ts";
-import { rowsOf } from "./world.ts";
+import { rowsOf, world } from "./world.ts";
 
 const LIN = { sub: "google-lin", name: "林示範", email: "lin@example.com", picture: "https://lh3.googleusercontent.com/a/lin" };
 const WANG = { sub: "line-wang", name: "王範例", picture: "https://profile.line-scdn.net/wang" };
@@ -134,4 +138,18 @@ test("搬過去的登入，數量一個都不少", { skip }, async () => {
   assert.equal(rowsOf<{ n: number }>(w.vault, "SELECT COUNT(*) AS n FROM logins WHERE kind = 'app' AND ended_at IS NULL")[0]!.n, live);
   assert.equal(live, 3);
   old.end();
+});
+
+test("停機的時候，每一個舊接法的網址都是 503，一個 401 都沒有（繳作業、點餐把 401 當成登出）", async () => {
+  const w = await world();
+  const env = { ...w.env, CLOSED: "1" };
+  const list = [...V1.map((r) => [r.method, `/v1${r.path.replace(/:\w+/g, "homework")}`]), ["GET", "/oauth/jwks"], ["POST", "/oauth/token"], ["GET", "/auth/sso/check"], ["GET", "/auth/sso/adopt"], ["GET", "/auth/google/start"]] as [string, string][];
+  assert.ok(list.length > 15);
+  for (const [method, path] of list)
+    for (const authorization of ["", "Bearer expired"]) {
+      const headers = { origin: "https://homework.hglobal1985.com", "content-type": "application/json", ...(authorization ? { authorization } : {}) };
+      const res = await publicFetch(new Request(ISSUER + path, { method, headers, ...(method === "GET" ? {} : { body: "{}" }) }), env, fakeCtx(), w.deps);
+      assert.equal(res.status, 503, `${method} ${path}`);
+      assert.equal(res.headers.get("access-control-allow-origin"), "https://homework.hglobal1985.com", "網頁讀得到「升級中」");
+    }
 });
