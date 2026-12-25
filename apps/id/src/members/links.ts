@@ -2,6 +2,7 @@
  * 認名字：會員填上手時打的字，是名冊上的哪一位。
  * 沒有人按之前，寫法一模一樣（而且只有一位這樣叫）就先當他；要不要真的連起來，全部由杜杜龍按。
  */
+import type { NamePerson as Who1, NameAsk } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
@@ -13,14 +14,9 @@ import { addToBook } from "./book.ts";
 import { FIND_NAMES } from "./names.ts";
 import { type Book, placeBook, rankName, unitName } from "./place.ts";
 import { UPLINE_LABEL } from "./uplines.ts";
+export type { NameAsk };
 
 type Open = { norm: string; text: string; n: number; kinds: string; guess: string | null; suggest_id: string | null; reason: string | null };
-export type Who1 = { id: string; name: string; sub: string; registered: boolean };
-export type NameAsk = {
-  norm: string; text: string; /** 幾個人這樣填。 */ n: number; kinds: string[]; by: string[];
-  /** AI 或系統建議是哪一位，和為什麼。 */ suggest: Who1 | null; reason: string | null;
-  /** 還可以選的人。 */ options: Who1[];
-};
 /** 還沒決定的寫法（最多人填的排前面）。 */
 const OPEN = `SELECT u.norm, MIN(u.text) AS text, COUNT(*) AS n, group_concat(DISTINCT u.kind) AS kinds, MAX(u.target_id) AS guess, l.suggest_id, l.reason
   FROM uplines u LEFT JOIN name_links l ON l.norm = u.norm WHERE u.state = 'text' AND u.norm IS NOT NULL AND (l.state IS NULL OR l.state = 'waiting') GROUP BY u.norm ORDER BY n DESC, u.norm LIMIT ?`;

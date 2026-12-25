@@ -26,12 +26,19 @@ export type Role = { role: RoleCode; unit: string | null };
 
 export type UnitKind = "hq" | "system" | "center" | "group";
 /** 組織裡的一個單位。id 永遠不變，名字可以改。 */
-export type Unit = { id: string; kind: UnitKind; name: string; parent: string | null; pos: number; active: boolean };
+export type Unit = {
+  id: string; kind: UnitKind; name: string; parent: string | null; pos: number; active: boolean;
+  /** 併進來的舊單位編號：以前分享的網址、舊資料裡寫的是它們；沒有併過就沒有這一欄。 */
+  was?: string[];
+};
 
 /** 獎章圖：畫面只顯示 top～bottom、left～right 這一塊；ref＝同一套獎章裡最高那張的高度（縮放基準）；plate＝獎章本身沿斜邊量的寬度、display＝它要顯示多寬（以基準寬 48 換算）。 */
 export type Badge = { url: string; width: number; height: number; top: number; bottom: number; left?: number; right?: number; plate?: number; display?: number; full?: { left: number; top: number; right: number; bottom: number }; ref: number };
 /** 獎銜階梯的一階。level 越大越高，0＝沒有獎銜。 */
 export type RankStep = { code: string; name: string; short: string; level: number; badge: Badge | null };
+
+/** 會員還沒填本名時顯示的（全站只用本名，不顯示 LINE、Google 的暱稱）。 */
+export const BLANK_NAME = "（未填本名）";
 
 /** 任何人看得到的名片。 */
 export type Card = {

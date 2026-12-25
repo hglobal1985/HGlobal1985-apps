@@ -8,12 +8,14 @@ import { batch, row, st } from "../lib/db.ts";
 import { isSuper } from "../../../../packages/shared/src/member.ts";
 import { appsUsed } from "../members/apps.ts";
 import { avatarBack, avatarSave } from "../members/avatar.ts";
+import { addToBook } from "../members/book.ts";
 import { claimDecide, claimList } from "../members/claims.ts";
 import { bindWork, setCouple, unbindWork } from "../members/couples.ts";
 import { couplesList } from "../members/couples-list.ts";
 import { dupDecide, dupList } from "../members/dups.ts";
 import { fieldBook } from "../members/fields.ts";
 import { merge, mergeList, mergePlan, split } from "../members/merge.ts";
+import { namesMatch } from "../members/names.ts";
 import { mustPerson } from "../members/person.ts";
 import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
@@ -23,6 +25,17 @@ import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
 import { hqOnly, inScope, mustView, obj, self, str, superOnly, sure } from "../who.ts";
 
+/** 夫妻其中一位：會員或人名簿的編號；名冊上還沒有這個人就給 { name }，順便加進人名簿。 */
+async function half(c: Mine, v: unknown): Promise<Awaited<ReturnType<typeof mustPerson>>> {
+  const name = str(obj(v).name, 50);
+  if (!name) return mustPerson(c, v);
+  const [had] = (await namesMatch(c, [name])).list;
+  if (had) return had.id ? mustPerson(c, had.id) : fail(409, "same_name", `名冊上不只一位「${name}」，請用搜尋挑是哪一位`);
+  const w = new Work(c, "person.add", self(c));
+  const added = addToBook(w, { name });
+  await w.save();
+  return mustPerson(c, added);
+}
 const PRIVATE = ["phone", "birthday", "contact_email"];
 const id = (c: Mine): string => str(c.body.id, 100);
 /** 一位會員的整份資料（後台看的）。電話、生日、信箱不直接給，按「看聯絡資料」才拿，並留下紀錄。 */
@@ -90,7 +103,7 @@ export const PEOPLE_ROUTES: Routes = {
   "couples/list": me(async (c) => (hqOnly(c), couplesList(c, { recent: c.body.recent === true, text: str(c.body.text) }))),
   "couples/bind": me(async (c) => {
     hqOnly(c);
-    const [a, b] = [await mustPerson(c, c.body.a), await mustPerson(c, c.body.b)];
+    const [a, b] = [await half(c, c.body.a), await half(c, c.body.b)];
     const w = new Work(c, "couple.bind", self(c));
     const book = await placeBook(c);
     await bindWork(w, book, a, b, "staff", { first: str(c.body.first) || a.p.id });

@@ -2,6 +2,7 @@
  * 邀請：朋友從邀請網址進來、第一次登入時，記下是誰邀請的，並把可以先填的欄位帶進來（都可以改，中心和獎銜照樣要有人按）。
  * 兩種來源：邀請人的公開代碼（專屬網址）、邀請卡（先幫朋友填好名字、中心、獎銜）。
  */
+import type { InvitedOne, Invitees, InviteInfo } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { Work } from "../lib/changes.ts";
 import { randomToken } from "../lib/crypto.ts";
@@ -77,9 +78,9 @@ export async function makeCard(c: Ctx, me: string, v: Record<string, unknown>, b
   await w.save();
   return x;
 }
-export type CardView = CardRow & { url: string; people: { id: string; name: string; avatar: string | null; at: string }[]; alive: boolean };
+export type CardView = CardRow & { people: { id: string; name: string; avatar: string | null; at: string }[]; alive: boolean };
 /** 我做過的邀請卡，還有誰用了。 */
-export async function myCards(c: Ctx, me: string): Promise<Omit<CardView, "url">[]> {
+export async function myCards(c: Ctx, me: string): Promise<CardView[]> {
   const list = await rows<CardRow>(c.roster, "SELECT * FROM invite_cards WHERE by_id = ? ORDER BY created_at DESC LIMIT 200", me);
   const uses = await rows<{ card: string; id: string; name: string; avatar: string | null; at: string }>(c.roster, "SELECT u.card, p.id, p.display AS name, p.avatar, u.at FROM invite_cards k JOIN invite_uses u ON u.card = k.id JOIN persons p ON p.id = u.member_id WHERE k.by_id = ? ORDER BY u.at", me);
   return list.map((x) => ({ ...x, alive: cardAlive(c, x), people: uses.filter((u) => u.card === x.id).map(({ card: _card, ...u }) => u) }));
@@ -91,8 +92,15 @@ export async function endCard(c: Ctx, me: string, id: unknown): Promise<void> {
   w.set(me, "invite_cards", { id: x.id }, x, { ended_at: c.at });
   await w.save();
 }
+/** 用我的邀請註冊的人：什麼時候來的、第一次的資料填好了沒有。 */
+export async function invitees(c: Ctx, me: string): Promise<Invitees> {
+  const list = await rows<InvitedOne>(
+    c.roster, "SELECT id, display AS name, avatar, created_at AS at, setup_at AS done FROM persons WHERE invited_by = ? AND state = 'ok' AND registered = 1 ORDER BY created_at DESC", me,
+  );
+  return { list: list.slice(0, 500), total: list.length, done: list.filter((x) => x.done).length };
+}
 /** 還沒登入的人打開邀請網址：只回邀請人的名字、頭像，和卡片上寫的名字。 */
-export async function inviteInfo(c: Ctx, from: { code?: unknown; card?: unknown }): Promise<{ by: { name: string; avatar: string | null; code: string | null } | null; name: string | null; ended: boolean }> {
+export async function inviteInfo(c: Ctx, from: { code?: unknown; card?: unknown }): Promise<InviteInfo> {
   const card = typeof from.card === "string" && from.card ? await row<CardRow>(c.roster, "SELECT * FROM invite_cards WHERE id = ?", from.card.slice(0, 60)) : null;
   const who = card?.by_id ?? (typeof from.code === "string" && from.code ? await memberOf(c, from.code) : null);
   const by = who ? await loadPerson(c, who) : null;

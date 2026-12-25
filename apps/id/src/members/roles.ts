@@ -1,4 +1,5 @@
 /** 職務（八種）：誰有、指派、拿掉。只有超級管理員和總部秘書可以指派；祕書不能動總部的那兩種。 */
+import type { RoleHolder } from "../../../../packages/shared/src/id-api.ts";
 import { ROLE_CODES, ROLE_LABEL, type RoleCode } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, type Who, Work } from "../lib/changes.ts";
@@ -7,9 +8,9 @@ import { fail } from "../lib/errors.ts";
 import { mustPerson } from "./person.ts";
 import { placeBook, unitAt } from "./place.ts";
 import { keepOneSuper } from "./state.ts";
+export type { RoleHolder };
 
 const HQ: readonly RoleCode[] = ["super_admin", "secretary"];
-export type RoleHolder = { id: string; name: string; avatar: string | null; center: string | null; off: boolean; roles: { role: RoleCode; label: string; unit: string | null; unitName: string | null; at: string; by: string | null }[] };
 type R = { member_id: string; role: RoleCode; unit: string; at: string; by_name: string | null; name: string; avatar: string | null; state: string; center: string | null };
 
 /** 有職務的人；沒寫負責哪個中心的排最前面，提醒補上。 */

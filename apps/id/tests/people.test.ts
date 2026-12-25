@@ -1,6 +1,7 @@
 /** 後台「人」：清單、詳情、聯絡資料、停用、刪除、合併拆回、重複的人、接回帳號、夫妻名單。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { NameMatch } from "../../../packages/shared/src/id-api.ts";
 import type { ListPage } from "../src/members/people-list.ts";
 import type { MergePlan } from "../src/members/merge.ts";
 import type { ProfileView } from "../src/members/view.ts";
@@ -225,4 +226,21 @@ test("後台綁定夫妻、名單、一鍵解除", async () => {
   assert.equal((await boss.ok<C>("couples/list", { recent: true, text: "陳" })).list.length, 1);
   await boss.ok("couples/end", { id: "newbie" });
   assert.equal((await boss.ok<C>("couples/list")).list.length, 1);
+});
+
+test("綁夫妻可以直接給名字：名冊上有的就是他，沒有的加進人名簿；App 拿一批名字來問各是誰", async () => {
+  const w = await world();
+  const boss = await as(w, "super");
+  const ask = async (...names: string[]) => (await w.call<{ list: NameMatch[] }>("names/match", { names })).data.list;
+  const guest = one<{ display: string }>(w, "SELECT display FROM persons WHERE id = 'p-guest1'").display;
+  assert.deepEqual(await ask("林示範", guest, "查無此人"), [{ name: "林示範", id: "partner", registered: true, coupled: true }, { name: guest, id: "p-guest1", registered: false, coupled: false }]);
+  const made = await boss.ok<{ undo: { label: string } }>("couples/bind", { a: { name: guest }, b: { name: "新配偶" } });
+  assert.equal(made.undo.label, "已綁定為夫妻");
+  const [x, y] = await ask(guest, "新配偶");
+  assert.deepEqual([x!.id, x!.coupled, y!.coupled, y!.registered], ["p-guest1", true, true, false]);
+  assert.equal(p(w, y!.id!).dist, p(w, "p-guest1").dist);
+  w.roster.raw.exec("INSERT INTO person_names (norm, member_id, name, kind) VALUES ('新配偶', 'newbie', '新配偶', 'alias')");
+  assert.deepEqual((await ask("新配偶"))[0], { name: "新配偶", id: null, registered: true, coupled: true }, "不只一位這樣叫：不猜是哪一位");
+  await boss.no("couples/bind", { a: "consumer", b: { name: "新配偶" } }, "same_name");
+  assert.deepEqual(bigScans(w.roster, w.vault), []);
 });

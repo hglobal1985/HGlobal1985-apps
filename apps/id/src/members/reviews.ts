@@ -1,4 +1,5 @@
 /** 審核頁要的清單：等我按的、按過的、從來沒人按過的；旁邊標「名冊有沒有這個人、編號對不對得上、誰邀請、上手是誰」，只幫忙看，不會自己按。 */
+import type { Review, Decided } from "../../../../packages/shared/src/id-api.ts";
 import type { Card } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
@@ -11,14 +12,9 @@ import { type Book, centerOf, pickName, placeBook, rankName } from "./place.ts";
 import { askText, decideWork, type Decider, passCenter, reviewScope } from "./review.ts";
 import { uplineText } from "./uplines.ts";
 import { numberText } from "./view.ts";
+export type { Review };
 
 type Small = { id: string; name: string };
-export type Review = {
-  id: string; field: "center" | "rank" | "consumer"; member: Small & { avatar: string | null; code: string | null; numbers: string[]; center: string | null; rank: string | null; joined: string };
-  from: string | null; to: string; since: string; unit: string | null;
-  /** 幫忙看的：只給人參考。 */
-  hints: { book: (Small & { rank: string | null; center: string | null }) | null; sameNumber: Small[]; invitedBy: (Small & { sameCenter: boolean }) | null; platinum: string | null; diamond: string | null; spouse: string | null };
-};
 const LIMIT = 200;
 
 /** 等我按的（總部看全部，審核員、會長只看自己中心的）。自己的申請不會列出來。 */
@@ -88,7 +84,6 @@ export async function decide(c: Ctx, me: Decider, ids: string[], ok: boolean, wh
   return { ...(await w.save()), done: asks.length, skipped: ids.length - asks.length };
 }
 
-export type Decided = { id: string; member: Small; field: string; to: string; ok: boolean | null; by: string | null; at: string; /** 什麼時候送的（看更早的用這個當 before）。 */ asked: string; why: string | null };
 /** 按過的紀錄：看得到誰處理的。 */
 export async function history(c: Ctx, me: Decider, q: { before?: string; member?: string }): Promise<Decided[]> {
   const s = reviewScope(me);
@@ -127,7 +122,7 @@ export async function legacyDecide(c: Ctx, me: Decider, members: string[], ok: b
     else {
       w.set(x.p.id, "persons", { id: x.p.id }, x.p as never, { passed: 0, passed_by: null });
       w.touch(x.p.id, "education_center");
-      w.tell(x.p.id, "review.done", { title: "請再確認一次你的中心", body: `「${pickName(b, centerOf(x.p)) ?? "無"}」沒有通過審核，請打開重新選一次。`, link: "/me/account", group: `mine:${x.p.id}` });
+      w.tell(x.p.id, "review.done", { title: "請再確認一次你的中心", body: `「${pickName(b, centerOf(x.p)) ?? "無"}」沒有通過審核，請打開重新選一次。`, link: "/me/settings/profile", group: `asked:${x.p.id}:no` });
     }
   }
   return { ...(await w.save()), done };
