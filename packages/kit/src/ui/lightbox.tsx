@@ -4,13 +4,15 @@ import { View } from "react-native";
 import { useLayer } from "../layers/use-layer.ts";
 import { useDeviceInsets } from "../theme/safe-area";
 import { ThemeProvider, useTheme } from "../theme/theme.tsx";
+import { through } from "../theme/through.ts";
+import { Clip } from "./clip";
 import { IconButton } from "./icon-button.tsx";
 import { Img } from "./img";
 import { Overlay } from "./overlay";
 import { Text } from "./text.tsx";
 import { ZoomBox } from "./zoom-box";
 
-export type LightboxItem = { url: string; caption?: string };
+export type LightboxItem = { url: string; caption?: string; /** 短片的播放網址（url 是它的封面）。 */ video?: string | null; /** 剛剛畫面上用多寬顯示它：大圖還沒到以前，先放已經下載好的那一張。 */ w?: number };
 export type LightboxProps = { items: readonly LightboxItem[]; start?: number; onClose: () => void; /** 右上角的按鈕（下載、分享、設為封面）；拿到目前這一張。 */ actions?: (item: LightboxItem, index: number) => ReactNode; onIndex?: (i: number) => void };
 export function Lightbox(props: LightboxProps) {
   useLayer(true, props.onClose);
@@ -36,9 +38,14 @@ function Viewer({ items, start = 0, onClose, actions, onIndex }: LightboxProps) 
   return (
     <View style={{ flex: 1, backgroundColor: "black", paddingTop: safe.top, paddingBottom: safe.bottom }}>
       <ZoomBox key={i} onSwipe={go} onDown={onClose}>
-        <Img src={item.url} w={1600} fill fit="contain" eager clear alt={item.caption} fallback="none" />
+        {item.video ? <Clip src={item.video} poster={item.url} label={item.caption} /> : (
+          <>
+            {item.w ? <Img src={item.url} w={item.w} fill fit="contain" eager clear fallback="none" /> : null}
+            <Img src={item.url} w={1600} fill fit="contain" eager clear alt={item.caption} fallback="none" />
+          </>
+        )}
       </ZoomBox>
-      <View style={{ position: "absolute", top: safe.top, left: 0, right: 0, flexDirection: "row", alignItems: "center", padding: 4, pointerEvents: "box-none" }}>
+      <View style={[{ position: "absolute", top: safe.top, left: 0, right: 0, flexDirection: "row", alignItems: "center", padding: 4 }, through]}>
         <IconButton icon="close" label="關閉" color={c.textOnAccent} size={28} onPress={onClose} />
         <Text center bold style={{ flex: 1, color: c.textOnAccent }}>
           {items.length > 1 ? `${i + 1}/${items.length}` : ""}

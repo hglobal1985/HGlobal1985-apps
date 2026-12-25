@@ -4,8 +4,10 @@ import type { IconName } from "./icon-types.ts";
 import type { ShareWhat } from "./share.ts";
 
 export type { ShareWhat };
+/** 站內路徑 → 整個網址（畫行動條碼、複製用）。 */
+export const fullUrl = (url: string): string => new URL(url, window.location.origin).href;
 export async function shareLink({ title, url, text }: ShareWhat): Promise<boolean> {
-  const full = new URL(url, window.location.origin).href;
+  const full = fullUrl(url);
   if (navigator.share && matchMedia("(hover: none)").matches) {
     try {
       await navigator.share({ title, text: text ?? title, url: full });

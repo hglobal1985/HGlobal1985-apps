@@ -9,6 +9,7 @@ import type { DeleteImpact } from "@shared/studio-api.ts";
 import { LIMITS } from "@shared/studio.ts";
 import { useField } from "./course-form.tsx";
 import { useDesk, useDoc } from "./desk.ts";
+import { CourseSyncs } from "./imports/course-syncs.tsx";
 import { Many } from "./many.tsx";
 import { Group, Hint, useOptions } from "./parts.tsx";
 import { stale } from "./publish.ts";
@@ -47,6 +48,7 @@ export function CourseMore() {
       </Group>
       {desk.fresh ? null : (
         <View>
+          <CourseSyncs />
           <SheetRow icon="ph-copy-bold" title="複製成新的一張" subtitle="開下一梯：設定照舊，日期和教材是空的" why={can.course ? undefined : "你沒有新增課程的權限"} onPress={() => go(`/studio/new?copy=${desk.id}`)} />
           <SheetRow icon="ph-trash-bold" title="刪除這張卡" danger why={can.remove ? undefined : "你沒有刪除這張卡的權限"} onPress={() => setDrop(true)} />
         </View>

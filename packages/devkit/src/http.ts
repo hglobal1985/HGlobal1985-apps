@@ -29,7 +29,9 @@ export function assetResponse(dir: string, path: string): Response | null {
   const p = normalize(decodeURIComponent(path)).replace(/^(\.\.[/\\])+/, "");
   const f = join(dir, p);
   if (!f.startsWith(dir) || !existsSync(f) || !statSync(f).isFile()) return null;
-  return new Response(Readable.toWeb(createReadStream(f)) as ReadableStream, { headers: { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "content-length": String(statSync(f).size), "cache-control": /-[0-9a-f]{16,}\./.test(f) ? "public, max-age=31536000, immutable" : "no-cache" } });
+  // 看簡報、Word 的程式由隔離的小框載入，要允許跨來源（正式站在 apps/learn/src/shell/stored.ts）。
+  const far: Record<string, string> = p.replace(/\\/g, "/").startsWith("/office/") ? { "access-control-allow-origin": "*" } : {};
+  return new Response(Readable.toWeb(createReadStream(f)) as ReadableStream, { headers: { ...far, "content-type": TYPES[extname(f)] ?? "application/octet-stream", "content-length": String(statSync(f).size), "cache-control": /-[0-9a-f]{16,}\./.test(f) ? "public, max-age=31536000, immutable" : "no-cache" } });
 }
 /** 文字類的檔案壓縮再送（正式站也會），量到的下載量和速度才是真的。即時連線的不可以壓。 */
 function packed(rq: Request["headers"], res: Response): Response {

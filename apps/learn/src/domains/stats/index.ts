@@ -10,6 +10,7 @@ import { statsPage } from "./page.ts";
 import { tables } from "./tables.ts";
 import { topPage } from "./top.ts";
 import { track } from "./track.ts";
+import { learnBoard, learnPeople } from "./window.ts";
 
 /** 打開過哪些頁留 90 天；「那天有來」留 400 天（和前一段時間比、每月學習報告用）。 */
 async function sweep(j: Job): Promise<{ note: string }> {
@@ -31,6 +32,9 @@ export const stats: Domain = {
     get("/admin/stats/own", "super", ownPage),
     post("/admin/stats/own", "super", addOwn),
     post("/admin/stats/own/off", "super", dropOwn),
+    // 給自己的其他 App 讀的（只走內部連線）。
+    post("/learning/people", "internal", learnPeople),
+    get("/learning/boards/:board", "internal", learnBoard),
   ],
   crons: [
     { name: "stats.roll", label: "算好昨天的全站統計", every: "daily@00:20", run: rollStats },

@@ -28,6 +28,8 @@ export type CommentRow = {
   body: string;
   /** 內文裡 @ 到的人：名字（不含 @）和他的頁面。 */
   marks: { name: string; href: string }[];
+  /** 留在哪裡（回覆也送到同一個地方）。 */
+  spot: { kind: TalkKind; id: string };
   /** 留在哪一筆教材；gone＝教材已經移除。整門課的留言是 null。 */
   on: { lesson: string; title: string; path: string; gone: boolean } | null;
   /** 影片的第幾秒（原始秒數）；沒有、或教材改短了＝null。shown＝從教材開頭算是第幾秒。 */

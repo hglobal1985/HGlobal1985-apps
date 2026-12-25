@@ -85,7 +85,7 @@ export async function rowsOf(c: Ctx, list: readonly Raw[]): Promise<CommentRow[]
     const mine = !!me && r.member_id === me;
     return {
       id: r.id, parent: r.parent_id, who: whoOf(cards, r, l, owner), body: r.body,
-      marks: marks.get(r.id)!.map((m) => ({ name: m.name, href: hrefOf(cards, m) })), on: placeOf(r, l), sec: secOf(r.at_sec, l),
+      marks: marks.get(r.id)!.map((m) => ({ name: m.name, href: hrefOf(cards, m) })), spot: { kind: r.kind, id: r.target_id }, on: placeOf(r, l), sec: secOf(r.at_sec, l),
       at: r.created_at, edited: !!r.edited_at, likes: Math.max(0, r.likes), liked: r.liked === 1 && !!c.viewer, pinned: !!r.pinned_at, mine,
       can: { edit: mine, remove: mine || boss, pin: boss && !r.parent_id, report: !mine && !!c.viewer }, replies: [],
     };

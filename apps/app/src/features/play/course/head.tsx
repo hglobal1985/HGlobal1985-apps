@@ -1,0 +1,118 @@
+/** 課程名稱、一行說明、四顆並排的按鈕（讚、留言、加清單、分享）。 */
+import { useRef } from "react";
+import { type HostInstance, View } from "react-native";
+import { count } from "@shared/text.ts";
+import { type CoursePage, type PageLesson, totalText } from "@shared/watch/course.ts";
+import { api, errorText, mutate, peek, put } from "@kit/data";
+import { go } from "@kit/layers";
+import { useSession } from "@kit/session";
+import { useTheme } from "@kit/theme";
+import { flashText, Icon, IconButton, type IconName, Press, shareIcon, Text } from "@kit/ui";
+import { setLike, useLiked } from "@/features/social/like.ts";
+import { shareCourse, shareLesson } from "@/features/social/share.ts";
+import { whenLine } from "./when.ts";
+
+export function Head({ page }: { page: CoursePage }) {
+  const { c, sp } = useTheme();
+  const { card } = page;
+  const { state } = useSession();
+  const path = `/courses/${card.id}`;
+  const follow = () => {
+    if (state === "guest") return go("/gate");
+    const on = !page.follow.on;
+    void mutate<CoursePage>(path, (p) => ({ ...p, follow: { on, n: Math.max(0, p.follow.n + (on ? 1 : -1)) } }), () => api("POST", "/follow", { kind: "course", id: card.id, on })).then(
+      () => flashText(on ? "有新的教材會通知你" : "不再通知"),
+      (e) => flashText(errorText(e), "bad"),
+    );
+  };
+  const facts = [card.lessons ? `${card.lessons} 堂` : "", totalText(card.minutes)].filter(Boolean).join("・");
+  const when = whenLine(card);
+  return (
+    <View style={{ gap: sp(6) }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 4 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: sp(4) }}>
+          <Text role="heading" style={{ fontSize: 23, lineHeight: 31, fontWeight: "800" }}>
+            {card.title}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center" }}>
+            {card.series ? (
+              <Press href={`/series/${card.series.id}`} squeeze="none">
+                <Text variant="callout" tone="accent" bold>
+                  {card.series.name}
+                </Text>
+              </Press>
+            ) : null}
+            {facts ? (
+              <Text variant="callout" tone="muted">
+                {card.series ? `・${facts}` : facts}
+              </Text>
+            ) : null}
+          </View>
+          {when ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Icon name="calendar-outline" size={18} color={c.accentText} />
+              <Text variant="callout" style={{ flexShrink: 1 }}>
+                {when}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <IconButton icon={page.follow.on ? "notifications" : "notifications-outline"} label={page.follow.on ? "已訂閱，按一下取消" : "訂閱這門課，有新的教材通知我"} color={page.follow.on ? c.accentText : c.textMuted} onPress={follow} />
+      </View>
+    </View>
+  );
+}
+
+/** lesson＝現在這一筆（讚和分享是它的）；started＝他已經按過播放或選過某一筆，分享就分享那一筆。 */
+export function Acts({ page, lesson, started, onTalk, onAdd }: { page: CoursePage; lesson: PageLesson | null; started: boolean; onTalk: () => void; onAdd: () => void }) {
+  const { sp } = useTheme();
+  const { card } = page;
+  const talks = page.comments + sum(page.lessons);
+  return (
+    <View style={{ flexDirection: "row", gap: sp(8) }}>
+      {lesson ? <LikeAct course={card.id} lesson={lesson} /> : null}
+      <Act icon="ph-chat-circle" label={talks ? `${count(talks)} 留言` : "留言"} onPress={onTalk} />
+      <Act icon="ph-list-plus" label="加清單" onPress={onAdd} />
+      <Act icon={shareIcon()} label="分享" onPress={() => void (lesson && started ? shareLesson(lesson, card) : shareCourse(card))} />
+    </View>
+  );
+}
+/** 同一支影片在這門課放了兩次，留言是同一份，只算一次。 */
+const sum = (list: readonly PageLesson[]): number => [...new Map(list.map((l) => [l.play, l.comments])).values()].reduce((a, b) => a + b, 0);
+
+function LikeAct({ course, lesson }: { course: string; lesson: PageLesson }) {
+  const on = useLiked("play", lesson.play, lesson.liked, lesson.id);
+  const box = useRef<HostInstance>(null);
+  const press = () => {
+    const paint = (yes: boolean, n?: number) => paintLike(course, lesson.play, yes, n);
+    const send = (at?: { x: number; y: number }) => void setLike("play", lesson.play, !on, paint, at);
+    if (box.current) box.current.measureInWindow((x, y, w) => send({ x: x + w / 2, y }));
+    else send();
+  };
+  return (
+    <View ref={box} collapsable={false} style={{ flex: 1 }}>
+      <Act icon={on ? "ph-thumbs-up-fill" : "ph-thumbs-up"} label={lesson.likes ? count(lesson.likes) : "讚"} on={on} say={on ? "已按讚，再按一次收回" : `說讚，現在 ${lesson.likes} 個`} onPress={press} />
+    </View>
+  );
+}
+/** 課程頁上同一支影片的讚一起變。 */
+export const paintLike = (course: string, play: string, on: boolean, n?: number): void =>
+  paint(course, (p) => ({ ...p, lessons: p.lessons.map((l) => (l.play === play ? { ...l, liked: on, likes: n ?? Math.max(0, l.likes + (l.liked === on ? 0 : on ? 1 : -1)) } : l)) }));
+/** 只改畫面上的數字，不用整頁重抓。 */
+export function paint(course: string, change: (p: CoursePage) => CoursePage): void {
+  const path = `/courses/${course}`;
+  const old = peek<CoursePage>(path);
+  if (old) put(path, change(old));
+}
+
+function Act({ icon, label, say, on, onPress }: { icon: IconName; label: string; say?: string; on?: boolean; onPress: () => void }) {
+  const { c, sz } = useTheme();
+  return (
+    <Press label={say ?? label} aria-pressed={on} sound={on === undefined ? "tap" : false} onPress={onPress} style={{ flex: 1, minHeight: sz(58), borderRadius: 12, borderWidth: 1, borderColor: on ? c.accent : c.border, backgroundColor: on ? c.accentSoft : c.surface, alignItems: "center", justifyContent: "center", gap: 2 }}>
+      <Icon name={icon} size={24} color={c.accentText} />
+      <Text variant="caption" bold tone="accent" lines={1}>
+        {label}
+      </Text>
+    </Press>
+  );
+}

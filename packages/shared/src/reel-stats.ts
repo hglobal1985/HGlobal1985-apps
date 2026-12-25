@@ -57,8 +57,8 @@ export const addStart = (a: StartNums, b: StartNums): StartNums => {
   return a;
 };
 
-/** 一支影片；clip＝開場短影音。 */
-export type StatVideo = TopicItem & { title: string; course: string; path: string; pic: string | null; clip?: boolean };
+/** 一支影片；clip＝開場短影音；off＝現在已經不會出現（調成不要出現、下架），以前的次數照算。 */
+export type StatVideo = TopicItem & { title: string; course: string; path: string; pic: string | null; clip?: boolean; off?: boolean };
 export type StatRow = { id: string; who: StatWho } & ReelNums;
 export type ReelStats = {
   rows: StatRow[];
@@ -72,18 +72,29 @@ export type ReelStats = {
   /** 按過「先不要」、30 天內不再出現的建議。 */
   no: string[];
 };
-export type StatLine = { video: StatVideo; n: ReelNums; /** 看完、滑走的比例（%）。 */ full: number; skip: number };
+export type StatLine = { video: StatVideo; n: ReelNums };
+/** 每 100 次滑到，有幾次這樣（%）。 */
+export const rateOf = (n: ReelNums, k: keyof ReelNums): number => pct(n[k], n.shows);
 export type StatBar = { key: string; name: string; color: string; n: ReelNums; full: number; skip: number };
 export type StatTip = { key: string; who: MemberKind; group: string; name: string; from: number; to: number; why: string; less: boolean };
 export type StatStart = { plat: ReelPlat; /** 剛打開的第一支、滑到下一支。 */ first: StartNums; next: StartNums; slowest: { video: StatVideo; sec: number; n: number; fails: number }[] };
+/** 排行的六種看法；「最常滑走」是杜杜龍指定的，永遠排第一個。pct＝用比例排，不然用次數排。 */
+export const RANKS = [
+  { key: "skip", num: "skips", pct: true, label: "最常滑走", hint: "出現了，但不到 3 秒就被滑掉" },
+  { key: "full", num: "fulls", pct: true, label: "最多人看完", hint: "這一段看到九成以上" },
+  { key: "again", num: "agains", pct: true, label: "最常重看", hint: "看完又再看一輪" },
+  { key: "open", num: "opens", pct: true, label: "最常點看完整版", hint: "看了短的，還想看完整的" },
+  { key: "like", num: "likes", pct: false, label: "最多讚", hint: "這段時間按讚的次數" },
+  { key: "show", num: "shows", pct: false, label: "滑到最多次", hint: "最常出現在大家眼前" },
+] as const;
+export type RankKey = (typeof RANKS)[number]["key"];
 export type StatView = {
   total: ReelNums;
   /** 各色、各標籤：看完的比例高的在前。 */
   bars: StatBar[];
   tags: StatBar[];
-  /** 最愛看、最常滑走（至少滑到 5 次才算）。 */
-  best: StatLine[];
-  worst: StatLine[];
+  /** 六種排行（用比例排的，至少滑到 5 次才算）。 */
+  ranks: Record<RankKey, StatLine[]>;
   /** 滑到第幾秒走。 */
   leave: { label: string; n: number }[];
   daily: { day: string; shows: number; skips: number; fulls: number }[];
@@ -95,11 +106,15 @@ export type StatView = {
   /** 從來沒有出現過的有幾支。 */
   never: number;
 };
+/** 後台成效頁：GET /admin/reels-stats。 */
+export type ReelStatsPage = StatView & { /** 從哪一天開始有紀錄。 */ since: string | null; /** 單獨調過的影片 → 幾倍（0＝不要出現、0.5＝少出現）。 */ tune: Record<string, number> };
 const pct = (a: number, b: number): number => (b > 0 ? Math.round((a / b) * 100) : 0);
-const TOP = 20;
+const TOP = 30;
+/** 現在還會出現的教材影片：比例、建議只看這些。 */
+const live = (v: StatVideo): boolean => !v.clip && !v.off;
 
 export function statView(s: ReelStats, who: StatWho | "all", withSelf: boolean): StatView {
-  const ok = (w: StatWho) => (who === "all" ? w !== "super" || withSelf : w === who);
+  const ok = whoOk(who, withSelf);
   const at = new Map(s.videos.map((v) => [v.id, v]));
   const per = new Map<string, ReelNums>();
   for (const r of s.rows) if (ok(r.who) && at.has(r.id)) per.set(r.id, addNums(per.get(r.id) ?? zeroNums(), r));
@@ -119,15 +134,18 @@ export function statView(s: ReelStats, who: StatWho | "all", withSelf: boolean):
     for (const t of v.tags) if (s.names[t]) put(tags, t, s.names[t], g.color, n);
   }
   const done = (m: Map<string, StatBar>) => [...m.values()].map((b) => ({ ...b, full: pct(b.n.fulls, b.n.shows), skip: pct(b.n.skips, b.n.shows) })).sort((a, b) => b.full - a.full || a.skip - b.skip);
-  const lines = [...per].filter(([, n]) => n.shows >= 5).map(([id, n]): StatLine => ({ video: at.get(id)!, n, full: pct(n.fulls, n.shows), skip: pct(n.skips, n.shows) }));
+  const lines = [...per].map(([id, n]): StatLine => ({ video: at.get(id)!, n }));
+  const rank = (r: (typeof RANKS)[number]): StatLine[] => {
+    const by = (x: StatLine) => (r.pct ? x.n[r.num] / x.n.shows : x.n[r.num]);
+    return lines.filter((x) => x.n[r.num] > 0 && (!r.pct || x.n.shows >= 5)).sort((a, b) => by(b) - by(a) || b.n.shows - a.n.shows).slice(0, TOP);
+  };
   const kind: MemberKind | null = who === "all" || who === "super" ? null : who === "guest" ? "outsider" : who;
   const seenBy = total.shows - lines.filter((x) => x.video.clip).reduce((n, x) => n + x.n.shows, 0);
   return {
     total,
     bars: done(groups),
     tags: done(tags).filter((b) => b.n.shows >= MIN_GROUP),
-    best: [...lines].sort((a, b) => b.full - a.full || b.n.shows - a.n.shows).slice(0, TOP),
-    worst: [...lines].sort((a, b) => b.skip - a.skip || b.n.shows - a.n.shows).slice(0, TOP),
+    ranks: Object.fromEntries(RANKS.map((r) => [r.key, rank(r)])) as Record<RankKey, StatLine[]>,
     leave: [
       { label: "不到 3 秒", n: total.skips },
       { label: "3～10 秒", n: Math.max(0, total.shows - total.skips - total.s10 - total.fulls) },
@@ -137,12 +155,19 @@ export function statView(s: ReelStats, who: StatWho | "all", withSelf: boolean):
     ],
     daily: dailyOf(s, ok),
     hours: s.hours.reduce((out, h) => (ok(h.who) && (out[h.hour]! += h.shows), out), Array<number>(24).fill(0)),
-    mix: kind && seenBy >= MIN_GROUP ? planOf(s.doc, kind, s.videos.filter((v) => !v.clip)).rows.filter((r) => r.n || groups.has(r.group.id)).map((r) => ({ id: r.group.id, name: r.group.name, color: r.group.color, want: r.n, got: pct(groups.get(r.group.id)?.n.shows ?? 0, seenBy) })) : null,
+    mix: kind && seenBy >= MIN_GROUP ? planOf(s.doc, kind, s.videos.filter(live)).rows.filter((r) => r.n || groups.has(r.group.id)).map((r) => ({ id: r.group.id, name: r.group.name, color: r.group.color, want: r.n, got: pct(groups.get(r.group.id)?.n.shows ?? 0, seenBy) })) : null,
     tip: tipOf(s, kind ? [kind] : KINDS),
     starts: REEL_PLATS.map((p) => startsOf(s, at, p)).filter((x) => x.first.n + x.first.fails + x.next.n + x.next.fails > 0),
-    never: s.videos.filter((v) => !per.has(v.id)).length,
+    never: neverOf(s, ok).length,
   };
 }
+/** 這段時間一次都沒有出現過的（開場短影音不算）。 */
+function neverOf(s: ReelStats, ok: (w: StatWho) => boolean): StatVideo[] {
+  const seen = new Set(s.rows.filter((r) => ok(r.who) && r.shows > 0).map((r) => r.id));
+  return s.videos.filter((v) => live(v) && !seen.has(v.id));
+}
+export const neverShown = (s: ReelStats, who: StatWho | "all", withSelf: boolean): StatVideo[] => neverOf(s, whoOk(who, withSelf));
+const whoOk = (who: StatWho | "all", withSelf: boolean) => (w: StatWho) => (who === "all" ? w !== "super" || withSelf : w === who);
 function dailyOf(s: ReelStats, ok: (w: StatWho) => boolean): StatView["daily"] {
   const days = new Map<string, StatView["daily"][number]>();
   for (const d of s.daily) {
@@ -168,7 +193,7 @@ function startsOf(s: ReelStats, at: ReadonlyMap<string, StatVideo>, plat: ReelPl
 
 /** 建議：某種身分對某一色明顯比自己平均更常滑走→少一點；明顯更常看完→多一點。一次只給最明顯的一個。 */
 export function tipOf(s: ReelStats, kinds: readonly MemberKind[]): StatTip | null {
-  const videos = s.videos.filter((v) => !v.clip);
+  const videos = s.videos.filter(live);
   const at = new Map(videos.map((v) => [v.id, v]));
   let top: { score: number; tip: StatTip } | null = null;
   for (const who of kinds) {

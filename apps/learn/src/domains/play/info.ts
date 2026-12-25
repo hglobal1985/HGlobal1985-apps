@@ -4,7 +4,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { row } from "../../kernel/db.ts";
 import type { Env } from "../../kernel/env.ts";
 import { fail, hmac, notFound } from "../../kernel/http.ts";
-import { type CourseGate, coverOf, lessonPic, whosOf } from "../catalog/index.ts";
+import { type CourseGate, coverOf, lessonPic, pubUrl, whosOf } from "../catalog/index.ts";
 import type { Course, Lesson } from "../catalog/types.ts";
 import { audioUrl } from "../media/audio.ts";
 import { clipUrl } from "../media/clip.ts";
@@ -40,6 +40,7 @@ export async function playInfo(c: Ctx): Promise<PlayInfo> {
     lesson: l.id, play: l.play, course: x.id, title: l.title, sub: x.title, path: `${x.path}?${no ?? `lesson=${encodeURIComponent(l.id)}`}`,
     source, start, end, from: resumeAt(start, end, my), cells: seen?.cells || NO_CELLS,
     ratio: l.media!.ratio, pic: lessonPic(l) ?? coverOf(x.art, x.series?.art ?? null), who: who[0] ?? null,
+    faces: l.people.flatMap((s) => s.person.photos.map((x) => pubUrl(x.key, x.ver))),
     captions: hasCues(l), next: nextOf(g, x, l), key, every: rules.everySec,
   };
 }

@@ -81,12 +81,13 @@ export async function findVideo(b: Base, input: string): Promise<Found | null> {
   if (got.dead) return fail(400, "video_blocked", got.dead);
   return got;
 }
-/** 記進 media 表；已經有的只補新知道的。 */
-export const saveMedia = (b: Base, f: Found): Stmt =>
+/** 記進 media 表；已經有的只補新知道的。整份清單（幾百支）也是一句做完。 */
+export const saveMedia = (b: Base, ...list: Found[]): Stmt =>
   st(
     b.db,
-    `INSERT INTO media (id, type, ref, seconds, ratio, title, hls, poster, checked_at, dead_at, dead_why, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?9)
+    `INSERT INTO media (id, type, ref, seconds, ratio, title, hls, poster, checked_at, dead_at, dead_why, created_at)
+     SELECT v ->> 'id', v ->> 'type', v ->> 'ref', v ->> 'seconds', v ->> 'ratio', v ->> 'title', v ->> 'hls', v ->> 'poster', ?1, CASE WHEN v ->> 'dead' IS NULL THEN NULL ELSE ?1 END, COALESCE(v ->> 'dead', ''), ?1 FROM (SELECT value v FROM json_each(?2)) WHERE true
      ON CONFLICT(id) DO UPDATE SET seconds = COALESCE(NULLIF(excluded.seconds, 0), seconds), ratio = COALESCE(excluded.ratio, ratio), title = COALESCE(NULLIF(excluded.title, ''), title), hls = COALESCE(excluded.hls, hls), poster = COALESCE(excluded.poster, poster),
        checked_at = excluded.checked_at, dead_at = CASE WHEN excluded.dead_at IS NULL THEN NULL ELSE COALESCE(dead_at, excluded.dead_at) END, dead_why = excluded.dead_why`,
-    f.id, f.type, f.ref, f.seconds, f.ratio, f.title, f.hls, f.poster, b.now, f.dead ? b.now : null, f.dead ?? "",
+    b.now, JSON.stringify(list),
   );

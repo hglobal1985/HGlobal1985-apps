@@ -172,6 +172,8 @@ export function movePlay(b: Base, from: string, to: string): Stmt[] {
   return [
     st(db, "UPDATE OR IGNORE likes SET target_id = ? WHERE kind = 'play' AND target_id = ?", to, from),
     st(db, "DELETE FROM likes WHERE kind = 'play' AND target_id = ?", from),
+    // 置頂的留言一支影片最多一則：那邊已經有了，搬過去的就取消置頂。
+    st(db, "UPDATE comments SET pinned_at = NULL, pinned_by = NULL WHERE kind = 'play' AND target_id = ?2 AND pinned_at IS NOT NULL AND EXISTS (SELECT 1 FROM comments k WHERE k.kind = 'play' AND k.target_id = ?1 AND k.pinned_at IS NOT NULL)", to, from),
     st(db, "UPDATE comments SET target_id = ? WHERE kind = 'play' AND target_id = ?", to, from),
     st(db, "INSERT INTO counts (kind, target_id, likes, guest_likes, comments, shares, views) SELECT kind, ?, likes, guest_likes, comments, shares, views FROM counts WHERE kind = 'play' AND target_id = ? ON CONFLICT(kind, target_id) DO UPDATE SET guest_likes = guest_likes + excluded.guest_likes, comments = comments + excluded.comments, shares = shares + excluded.shares, views = views + excluded.views", to, from),
     st(db, "DELETE FROM counts WHERE kind = 'play' AND target_id = ?", from),

@@ -31,12 +31,22 @@ export function demoMedia(o: Outside): Record<string, string> {
       if (what === "playlistItems") return json({ items: listOf(q.get("playlistId") ?? "").map((id, i) => ({ snippet: { title: titleOf(id), position: i, resourceId: { videoId: id }, publishedAt: day(id) }, contentDetails: { videoId: id, videoPublishedAt: day(id) }, status: { privacyStatus: "public" } })) });
       if (what === "channels") return json({ items: [{ id: q.get("id") ?? "UCdemo", snippet: { title: "示範頻道" }, contentDetails: { relatedPlaylists: { uploads: "UUdemo0000" } } }] });
     }
+    if (url.hostname === "www.googleapis.com" && url.pathname === "/drive/v3/files") {
+      const into = /'([\w-]+)' in parents/.exec(q.get("q") ?? "")?.[1] ?? "";
+      const file = (n: number, name: string, mimeType: string) => ({ id: `demoDriveFile${String(n).padStart(4, "0")}`, name, mimeType, createdTime: `2026-${String((n % 12) + 1).padStart(2, "0")}-05T03:00:00Z`, size: String(n * 200_000 + 90_000) });
+      const files = into.startsWith("demoSubFolder")
+        ? [file(21, "舊的講義.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+        : [file(11, "202611 線上溝通會（淨熱組／公益）.pdf", "application/pdf"), file(12, "202612 線上溝通會（悅齡）.pdf", "application/pdf"), file(9, "新朋友介紹.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"), { id: "demoSubFolder01", name: "以前的", mimeType: "application/vnd.google-apps.folder" }];
+      return json({ files });
+    }
+    if (url.hostname === "www.googleapis.com" && url.pathname.startsWith("/drive/v3/files/")) return json({ name: "示範雲端資料夾" });
     if (url.hostname === "gw.ganjingworld.com" && url.pathname.endsWith("/content/query"))
       return json({ data: { list: (q.get("ids") ?? "").split(",").map((id) => ({ id, title: titleOf(id), duration: secondsOf(id), mode: "ready", created_at: Date.parse(day(id)), extra: { width: 1280, height: 720 }, video_url: `https://demo.cloudokyo.cloud/${id}/master.m3u8`, poster_url: `https://demo.cloudokyo.cloud/${id}/poster.jpg` })) } });
     if (url.hostname === "gw.ganjingworld.com" && url.pathname.endsWith("/playlist/detail")) return json({ data: { name: "示範乾淨世界清單", data: { v1: Array.from({ length: 8 }, (_, i) => String(BigInt(GJ) + BigInt(i + 1))) } } });
+    if (url.hostname === "files.example.com") return new Response(`<html><head><title>示範公開文件</title></head><body><a href="/a/${encodeURIComponent("112年度報告_20260211185509.pdf")}">112年度報告_20260211185509.pdf</a><a href="/b.pptx" title="簡介.pptx(另開)">下載</a><a href="/c.docx">說明.docx</a></body></html>`, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (url.hostname.endsWith("example.com")) return page("示範網頁：給新朋友的一封信");
     if (url.hostname.endsWith("canva.com") || url.hostname === "docs.google.com") return page("示範簡報");
     return null;
   });
-  return { YOUTUBE_API_KEY: "demo" };
+  return { YOUTUBE_API_KEY: "demo", GOOGLE_DRIVE_API_KEY: "demo", GOOGLE_CLIENT_ID: "demo", GOOGLE_PICKER_API_KEY: "demo", GOOGLE_PROJECT_NUMBER: "1" };
 }

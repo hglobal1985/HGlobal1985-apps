@@ -25,7 +25,7 @@ export async function versionsOf(c: Ctx, id: string, after: number): Promise<{ i
   const list = await rows<Log>(c.db, "SELECT ver, at, by_id, note, lines_json FROM course_edits WHERE course_id = ? AND ver < ? ORDER BY ver DESC LIMIT 21", id, after || cur.ver + 1);
   const people = await c.roster.cards([...new Set(list.map((r) => r.by_id).filter(Boolean))]).catch(() => new Map());
   const page = list.slice(0, 20);
-  const items = page.map((r): Version => ({ ver: r.ver, at: r.at, by: people.get(r.by_id)?.name ?? "", note: r.note, lines: parse<string[]>(r.lines_json, []), now: r.ver === cur.ver }));
+  const items = page.map((r): Version => ({ ver: r.ver, at: r.at, by: r.by_id === "system" ? "自動加入" : (people.get(r.by_id)?.name ?? ""), note: r.note, lines: parse<string[]>(r.lines_json, []), now: r.ver === cur.ver }));
   const last = page.at(-1);
   if (list.length <= 20 && (last ? last.ver > 1 : !after)) items.push({ ver: last ? last.ver - 1 : cur.ver, at: "", by: "", note: "最早留下來的樣子", lines: [], now: !last });
   return { items, next: list.length > 20 ? String(last!.ver) : null };

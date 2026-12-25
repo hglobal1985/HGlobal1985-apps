@@ -46,6 +46,22 @@ test("課程頁：教材照順序分塊、寫誰上台、數字和我的進度�
   assert.deepEqual([p.can.edit, (await page(w, "super")).can.edit], [false, true]);
 });
 
+test("課程頁：每一塊多長（同一支影片重疊的只算一次）、檔案和連結、用課程號碼也打得開", async () => {
+  const w = await world(secret);
+  const p = await page(w, "partner");
+  assert.deepEqual(p.blocks.map((b) => [b.title, b.seconds]), [["十二月", 1860 + 1440], ["十一月", 900]]);
+  assert.deepEqual(p.lessons.find((l) => l.id === "l-n4")!.files, [{ id: "f-l-n4", name: "十一月講義.pdf", kind: "file", type: "pdf", size: 120_000 }], "上傳的檔案不直接給網址");
+  assert.equal(p.dates, false, "教材列預設不寫日期");
+  w.env.DB.raw.exec("INSERT INTO attachments (id, lesson_id, main, pos, name, kind, type, url, size, by_id, created_at) VALUES ('f-link', 'l-n1', 1, 0, '報名表', 'link', 'web', 'https://example.com/form', 0, 'super', '2026-12-01T00:00:00Z')");
+  w.env.DB.raw.exec("UPDATE lessons SET media_id = (SELECT media_id FROM lessons WHERE id = 'l-n1'), start_sec = 1000, end_sec = 1900 WHERE id = 'l-n2'");
+  await fresh(w);
+  const again = await page(w, "partner", "1");
+  assert.equal(again.card.id, "c-night", "課程號碼也認得");
+  assert.equal(again.blocks[0]!.seconds, 1900, "1～1860 和 1000～1900 疊在一起，只算 1900 秒");
+  assert.equal(again.lessons.find((l) => l.id === "l-n1")!.files[0]!.url, "https://example.com/form");
+  assert.ok((await page(w, "guest")).lessons.every((l) => l.files.every((f) => !f.url)), "打不開的人拿不到連結的網址");
+});
+
 test("課程頁：看不到的課從連結打開，看得到標題、內容鎖住並寫原因；草稿找不到", async () => {
   const w = await world(secret);
   const g = await page(w, "guest");

@@ -259,7 +259,7 @@ CREATE TABLE share_nos (               -- 分享網址後面的編號（課程�
   target_id TEXT NOT NULL,              -- 教材或區塊；刪掉的也留著，號碼才不會給別人
   PRIMARY KEY (course_id, kind, no)
 ) WITHOUT ROWID;
-CREATE UNIQUE INDEX share_nos_target ON share_nos(course_id, kind, target_id);
+CREATE INDEX share_nos_target ON share_nos(course_id, kind, target_id); -- 同一門課裡兩支重複的合併以後，兩個號碼都指到留下的那一支
 CREATE TABLE media (                   -- 一支影片或聲音（好幾筆教材可以共用）
   id TEXT PRIMARY KEY,                  -- yt:編號／mux:編號／gj:編號（乾淨世界）／r2:鑰匙
   type TEXT NOT NULL,                   -- youtube／mux／gj／audio／clip
