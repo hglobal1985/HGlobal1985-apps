@@ -1,0 +1,98 @@
+/** 每個請求的工具箱（docs/new/02-伺服器.md 的 `c`）。 */
+import type { CourseGate } from "../domains/catalog/access.ts";
+import { type Reach, gateFor, reachOf } from "../domains/catalog/access.ts";
+import type { ExecutionContext, Viewer } from "../shared.ts";
+import { Base, type Deps } from "./base.ts";
+import type { Env } from "./env.ts";
+import { fail } from "./http.ts";
+
+export type Platform = "web" | "ios" | "android";
+
+export class Ctx extends Base {
+  readonly req: Request;
+  readonly url: URL;
+  /** 網址裡的 :參數。 */
+  params: Record<string, string> = {};
+  /** 登入中的這個人；沒登入是 null。need 是 "open" 的網址一律 null。 */
+  viewer: Viewer | null = null;
+  /** 真正登入的人（檢視別人的身分時，viewer 是被檢視的人）。 */
+  real: Viewer | null = null;
+  /** 有登入憑證，但這一刻查不到是誰（會員中心沒回答）。 */
+  unknown = false;
+  /** 超級管理員正在用別人的身分看（只能看）。 */
+  viewing = false;
+  token: string | null = null;
+  /** 要加到回應的標頭（Cookie…）。 */
+  readonly out = new Headers();
+  private cached: { reach?: Reach; gate?: Promise<CourseGate>; body?: Promise<unknown> } = {};
+
+  constructor(req: Request, env: Env, exec: ExecutionContext, deps: Deps) {
+    super(env, exec, deps);
+    this.req = req;
+    this.url = new URL(req.url);
+  }
+  /** 一定有登入時用；沒登入會自動擋下。 */
+  get me(): Viewer {
+    return this.viewer ?? fail(401, "login_required", "請先登入");
+  }
+  /** 改資料的請求。 */
+  get writes(): boolean {
+    return this.req.method !== "GET" && this.req.method !== "HEAD";
+  }
+  get platform(): Platform {
+    const p = this.req.headers.get("x-client-platform");
+    return p === "ios" || p === "android" ? p : "web";
+  }
+  /** 沒登入的訪客在這台裝置上的代號（按讚、觀看紀錄用）。 */
+  get guest(): string | null {
+    const g = this.req.headers.get("x-guest-id") ?? "";
+    return /^[\w-]{8,64}$/.test(g) ? g : null;
+  }
+  get ip(): string {
+    return this.req.headers.get("cf-connecting-ip") ?? "0.0.0.0";
+  }
+  /** 觀看紀錄用的「是誰」：會員編號，或訪客代號（前面加 g:）；都沒有是 null。 */
+  get who(): string | null {
+    return this.viewer?.id ?? (this.guest ? `g:${this.guest}` : null);
+  }
+
+  q(name: string): string | null {
+    const v = this.url.searchParams.get(name);
+    return v === null || v === "" ? null : v;
+  }
+  /** 網址後面的數字：沒寫或亂寫給預設，超出範圍拉回來。 */
+  qn(name: string, def: number, min: number, max: number): number {
+    const n = Number(this.q(name) ?? NaN);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : def;
+  }
+  /** 送來的 JSON（沒有內容＝空物件）。 */
+  body<T = Record<string, unknown>>(): Promise<T> {
+    this.cached.body ??= (async () => {
+      const text = await this.req.text();
+      if (!text) return {};
+      if (text.length > 4_000_000) return fail(413, "too_big", "送出的內容太大了");
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return fail(400, "bad_json", "送出的內容格式不對，請重新整理後再試");
+      }
+    })();
+    return this.cached.body as Promise<T>;
+  }
+
+  /** 可以編哪些課（總部、會長、音控、小編、這一堂的幫手）。 */
+  async reach(): Promise<Reach> {
+    return (this.cached.reach ??= reachOf(await this.catalog(), this.viewer, this.now));
+  }
+  /**
+   * 這個人看不看得到、能不能打開：const g = await c.gate(); g.course(課程); g.lesson(教材)。
+   * 只有第一次會查資料庫（他報名過、學過哪些課），之後都是記憶體裡算。
+   */
+  gate(): Promise<CourseGate> {
+    return (this.cached.gate ??= gateFor(this));
+  }
+  /** 剛改過報名、幫手這些會影響權限的資料時，清掉這次請求記住的。 */
+  forget(): void {
+    this.cached = { body: this.cached.body };
+  }
+}

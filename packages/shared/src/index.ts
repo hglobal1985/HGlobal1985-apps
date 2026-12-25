@@ -8,3 +8,4 @@ export * from "./settings/index.ts";
 export * from "./stage.ts";
 export * from "./text.ts";
 export * from "./time.ts";
+export * from "./topics.ts";
