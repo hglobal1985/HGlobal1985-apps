@@ -36,6 +36,13 @@ export function faceOf(cards: ReadonlyMap<string, Card>, id: string, old: { name
   if (!x) return { ...EMPTY, id, name: old?.name || "名冊裡找不到", center: centerTitle(old?.unit_name ?? "") };
   return { id, name: x.name, avatar: x.avatar, rank: x.rankName ?? "", center: centerTitle(x.center?.name ?? old?.unit_name ?? "") };
 }
+export type Up = { platinum: string; diamond: string };
+/** 上手白金、上手鑽石的名字（只給審核和匯出用）。窗口沒回答要寫「暫時讀不到」，不可以寫成沒有。 */
+export async function uplines(b: Base, ids: readonly string[]): Promise<(id: string) => Up> {
+  const got = ids.length ? await b.roster.lines([...new Set(ids)]).catch(() => null) : new Map();
+  return (id) => (got ? { platinum: got.get(id)?.platinum ?? "", diamond: got.get(id)?.diamond ?? "" } : { platinum: "暫時讀不到", diamond: "暫時讀不到" });
+}
+export const upText = (u: Up): string => [u.platinum && `上手白金 ${u.platinum}`, u.diamond && `上手鑽石 ${u.diamond}`].filter(Boolean).join("・");
 /** 誰審：最多三位的名字；空的＝總部。 */
 export async function deskNames(b: Base, desk: Desk, o: Pick<OrderRow, "member_id" | "course_id" | "unit_id" | "ours">): Promise<string[]> {
   const ids = desk.faces(o);

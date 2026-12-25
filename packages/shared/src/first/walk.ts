@@ -6,4 +6,7 @@ export const walkFirst: Firsts = [
   // 蓋在找課上面的人物、依類別有自己的資料；有打字的要等搜尋結果，標題列先不拿。
   ["/find", (_p, q) => [q.get("tab") === "people" ? "/find/people" : q.get("by") || q.get("q") ? null : "/find"]],
   ["/rank", () => ["/rank?span=week"]],
+  ["/me/orders", () => ["/orders"]],
+  ["/me/orders/:id", (p) => [`/orders/${p.id}`]],
+  ["/course/:id/join", (p) => [`/courses/${p.id}/join`]],
 ];

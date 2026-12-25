@@ -29,6 +29,8 @@ export type MyOrder = {
   /** 可不可以自己取消。 */
   cancel: boolean;
 };
+/** 我的報名紀錄；review＝我負責審核的還有幾筆（null＝沒有審核的工作）。 */
+export type MyOrders = { items: MyOrder[]; review: number | null };
 export type OrderEvent = { what: "send" | OrderState; by: string; title: string; text: string; at: string };
 /** 一個人的臉：名單、審核、指定審核人都用。 */
 export type Face = { id: string; name: string; avatar: string | null; rank: string; center: string };
@@ -39,6 +41,8 @@ export type ReviewRow = {
   via: OrderVia;
   need: boolean;
   who: Face;
+  /** 上手白金、上手鑽石（審核時對人用；「暫時讀不到」不等於沒有）。 */
+  up: string;
   course: string;
   title: string;
   path: string | null;
@@ -50,7 +54,7 @@ export type ReviewRow = {
 };
 export type ReviewPage = { items: ReviewRow[]; next: string | null; /** 現在還有幾筆要審。 */ wait: number };
 /** 打開一筆報名：本人看自己的，審核的人看學員的。 */
-export type OrderPage = { order: MyOrder; events: OrderEvent[]; /** 看的人可以審這一筆（不是本人時會有 who）。 */ review: boolean; who: Face | null };
+export type OrderPage = { order: MyOrder; events: OrderEvent[]; /** 看的人可以審這一筆（不是本人時會有 who）。 */ review: boolean; who: Face | null; up: string };
 
 /** 報名頁（/course/:id/join）。 */
 export type JoinPage = {
@@ -78,8 +82,8 @@ export type RosterPage = {
   kind: "orders" | "follows";
   title: string;
   path: string;
-  rows: RosterRow[];
-  next: number | null;
+  items: RosterRow[];
+  next: string | null;
   n: { all: number; ok: number; pending: number; invite: number };
   /** 可以移除資格。 */
   remove: boolean;

@@ -164,7 +164,7 @@ test("一次多勾、移除資格、名單和匯出、只看得到自己負責�
   // 不用報名的：訂閱名單
   await post(w, "partner", "/follow", { kind: "course", id: "c-good", on: true });
   const subs = (await w.as("super").get<RosterPage>("/courses/c-good/roster")).body;
-  assert.deepEqual([subs.kind, subs.rows.map((r) => r.who.id), subs.remove], ["follows", ["partner"], false]);
+  assert.deepEqual([subs.kind, subs.items.map((r) => r.who.id), subs.remove], ["follows", ["partner"], false]);
 });
 
 test("誰審核報名：指定中心、指定上手的團隊；可以拿掉、可以復原", async () => {

@@ -5,6 +5,7 @@
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "types": ["node"],
     "paths": {
       "@/*": ["./src/*"],

@@ -6,7 +6,7 @@ import { csv } from "../../kernel/csv.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { ORDER_LABEL, type RosterPage, type RosterRow, norm, twStamp, viaLabel } from "../../shared.ts";
 import type { Course } from "../catalog/index.ts";
-import { type OrderRow, faceOf } from "./data.ts";
+import { type OrderRow, faceOf, uplines } from "./data.ts";
 import { canReview, scopeOf, scopeSql } from "./desk.ts";
 
 const PAGE = 60;
@@ -42,7 +42,7 @@ export async function rosterPage(c: Ctx): Promise<RosterPage> {
   const hit = list.filter((r) => (!q || norm(`${r.who.name} ${r.who.center} ${r.who.rank}`).includes(q)) && (!state || (state === "invite" ? r.via === "invite" : r.state === state)));
   const from = c.qn("after", 0, 0, 5000);
   return {
-    kind: a.x.needsEnroll ? "orders" : "follows", title: a.x.title, path: a.x.path, rows: hit.slice(from, from + PAGE), next: from + PAGE < hit.length ? from + PAGE : null, remove: a.remove && a.x.needsEnroll,
+    kind: a.x.needsEnroll ? "orders" : "follows", title: a.x.title, path: a.x.path, items: hit.slice(from, from + PAGE), next: from + PAGE < hit.length ? String(from + PAGE) : null, remove: a.remove && a.x.needsEnroll,
     n: { all: list.length, ok: list.filter((r) => r.state === "ok").length, pending: list.filter((r) => r.state === "pending").length, invite: list.filter((r) => r.via === "invite").length },
   };
 }
@@ -51,11 +51,12 @@ export async function rosterCsv(c: Ctx): Promise<Response> {
   const a = await access(c);
   const list = await all(c, a);
   const orders = a.x.needsEnroll;
+  const up = await uplines(c, orders ? list.map((r) => r.who.id) : []);
   await write(c.db, [audit(c, orders ? "roster.export" : "followers.export", "course", a.x.id, `${a.x.title}（${list.length} 位）`)]);
   return csv(
     `${a.x.title} ${orders ? "報名名單" : "訂閱名單"}`,
     orders
-      ? [["姓名", "獎銜", "中心", "報名方式", "狀態", "報名時間"], ...list.map((r) => [r.who.name, r.who.rank, r.who.center, viaLabel(r.via, r.need), ORDER_LABEL[r.state!], twStamp(r.at)])]
+      ? [["姓名", "獎銜", "中心", "報名方式", "狀態", "報名時間", "上手白金", "上手鑽石"], ...list.map((r) => [r.who.name, r.who.rank, r.who.center, viaLabel(r.via, r.need), ORDER_LABEL[r.state!], twStamp(r.at), up(r.who.id).platinum, up(r.who.id).diamond])]
       : [["姓名", "獎銜", "中心", "訂閱時間"], ...list.map((r) => [r.who.name, r.who.rank, r.who.center, twStamp(r.at)])],
   );
 }

@@ -90,13 +90,14 @@ export function useApi<T>(path: string | null, opt: UseApiOptions = {}): ApiStat
 
 /** 一頁一頁往下載的清單。伺服器回 `{ items, next }`；next 是下一頁的記號，沒有了就是 null。 */
 export type Page<T> = { items: T[]; next?: string | null };
-export function useMore<T>(path: string | null, opt: { fresh?: number } = {}): Omit<ApiState<T[]>, "data"> & { items: T[]; more: (() => void) | null; loadingMore: boolean; first: Page<T> | undefined } {
+/** 第一頁還帶了別的東西（例如還有幾筆要審）：`useMore<列, 整頁>(…)`，用 first 拿。 */
+export function useMore<T, P extends Page<T> = Page<T>>(path: string | null, opt: { fresh?: number } = {}): Omit<ApiState<T[]>, "data"> & { items: T[]; more: (() => void) | null; loadingMore: boolean; first: P | undefined } {
   const who = person.use();
   const q = useInfiniteQuery({
     queryKey: [who, "more", path],
-    queryFn: ({ pageParam, signal }) => api<Page<T>>("GET", pageParam ? `${path}${path!.includes("?") ? "&" : "?"}after=${encodeURIComponent(pageParam)}` : path!, undefined, { signal }),
+    queryFn: ({ pageParam, signal }) => api<P>("GET", pageParam ? `${path}${path!.includes("?") ? "&" : "?"}after=${encodeURIComponent(pageParam)}` : path!, undefined, { signal }),
     initialPageParam: "",
-    getNextPageParam: (last: Page<T>) => last.next || undefined,
+    getNextPageParam: (last: P) => last.next || undefined,
     enabled: path !== null,
     staleTime: opt.fresh === undefined ? undefined : opt.fresh * 1000,
   });

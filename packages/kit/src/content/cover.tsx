@@ -12,14 +12,14 @@ import { ProgressBar } from "../ui/progress.tsx";
 import { Text } from "../ui/text.tsx";
 
 /** 文字封面：底色照課程的顏色，字放得多大就多大。 */
-export function TextCover({ title, tint, w, h }: { title: string; tint?: string; w: number; h: number }) {
+export function TextCover({ title, tint, w, h, top = 0 }: { title: string; tint?: string; w: number; h: number; /** 上面讓出多少給日期標。 */ top?: number }) {
   const { dark } = useTheme();
   const [box, setBox] = useState({ w, h });
   const [bg, ink] = (covers[tint ?? ""] ?? covers.sage!)[dark ? 1 : 0];
   const pad = Math.max(6, box.w * 0.07);
-  const size = fitBlock(title, box.w - pad * 2, box.h - pad * 2, Math.min(44, box.w * 0.125), 10);
+  const size = fitBlock(title, box.w - pad * 2, box.h - pad * 2 - top, Math.min(44, box.w * 0.125), 10);
   return (
-    <View onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: pad, backgroundColor: bg }}>
+    <View onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", padding: pad, paddingTop: pad + top, backgroundColor: bg }}>
       <Text fixed bold center style={{ color: ink, fontSize: size, lineHeight: size * 1.25 }}>
         {title}
       </Text>
@@ -66,7 +66,7 @@ export function Cover({ pic, title, tint, w, ratio = 16 / 9, radius, eager, logo
   const small = w < 190;
   const done = progress >= 0.98;
   return (
-    <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} />}>
+    <Img {...fromPic(logo ? null : pic)} w={w} ratio={ratio} radius={radius} eager={eager} fallback={logo && pic ? <LogoFace pic={pic} w={w} /> : <TextCover title={title} tint={tint} w={w} h={w / ratio} top={when && small ? 18 : 0} />}>
       {when ? (
         <View style={{ position: "absolute", top: 0, right: 0, borderBottomLeftRadius: 10, paddingHorizontal: small ? 7 : 10, paddingVertical: small ? 2 : 4, backgroundColor: when.over ? "rgba(0,0,0,0.6)" : c.dangerFill }}>
           <Text variant={small ? "tiny" : "caption"} bold fixed style={{ color: c.textOnAccent }}>
