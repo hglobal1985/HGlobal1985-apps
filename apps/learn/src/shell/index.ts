@@ -77,7 +77,7 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
 
   const reels = path === "/" || path.startsWith("/reel/");
   // 分享出來的短影音：那一段排第一支，後面接他自己的推薦。
-  const shared = path !== "/" || c.q("rp") || c.q("c") ? `&open=${encodeURIComponent(c.url.href)}` : "";
+  const shared = path !== "/" || c.q("rp") || c.q("c") || c.q("reel") ? `&open=${encodeURIComponent(c.url.href)}` : "";
   const [boot, feed, pulse] = await Promise.all([
     app.boot(c, path, search, at ? { [atUrl(path, search)]: at } : {}),
     reels ? (app.inside(c, `/reels/feed?tab=for${shared}`).catch(() => null) as Promise<ReelFeed | null>) : null,

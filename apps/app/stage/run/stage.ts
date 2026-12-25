@@ -10,7 +10,7 @@ import { pageHtml } from "../view/stage.ts";
 import { lengthOf } from "../view/text.ts";
 import { ambient } from "./ambient.ts";
 import { away } from "./away.ts";
-import { sendEvents } from "./api.ts";
+import { sawClip, sendEvents } from "./api.ts";
 import { appLoader, type StageBoot } from "./boot.ts";
 import { buttons } from "./buttons.ts";
 import { captions } from "./captions.ts";
@@ -231,6 +231,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     g.center();
     p?.sound(!snd.muted());
     tr.to(r);
+    if (r?.kind === "clip") sawClip(r.target.id);
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i));
     showSound();
@@ -356,6 +357,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       return r.start + sec;
     },
     flash: (w) => nt.flash(w),
+    liked: (r, on) => tr.note(r, on ? "like" : "unlike"),
   });
 
   const online = () => nt.stay("net", navigator.onLine ? "" : OFFLINE_MSG);

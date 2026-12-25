@@ -15,8 +15,8 @@ type One = { reel: string; count: { kind: "play" | "clip"; id: string }; course:
 
 export async function takeEvents(c: Ctx): Promise<{ ok: true }> {
   const list = clean((await c.body<{ events?: unknown }>()).events);
-  // 用別人的身分看的時候不算；剛好查不到是誰（會員中心沒回答）也不算，不要記成訪客。
-  if (!list.length || c.viewing || c.unknown) return { ok: true };
+  // 剛好查不到是誰（會員中心沒回答）就不算，不要記成訪客。（用別人的身分看時，地基會擋下所有的寫入。）
+  if (!list.length || c.unknown) return { ok: true };
   const all = await sum(c, list);
   if (all.length) c.after(save(c, all), "短影音的行為紀錄");
   return { ok: true };

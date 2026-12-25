@@ -38,7 +38,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
   /** 分享的那一支打不開：先說清楚，按了才放平常的推薦。 */
   let held: ReelFeed | null = boot.feed?.lost ? boot.feed : null;
   let items: ReelEntry[] = held ? [] : (boot.feed?.items ?? []);
-  let open = /^\/reel\//.test(location.pathname) ? location.pathname + location.search : "";
+  let open = /^\/reel\//.test(location.pathname) || /[?&](rp|c|reel)=/.test(location.search) ? location.pathname + location.search : "";
   let cursor = boot.feed?.cursor ?? null;
   let tab: ReelTab = boot.feed?.tab ?? "for";
   let loops = boot.feed?.loops ?? 1;
@@ -99,7 +99,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     on.busy(true);
     clearTimeout(timer);
     try {
-      const f = await getFeed(t, null, t === "for" ? open : "");
+      const f = await getFeed(t, { open: t === "for" ? open : "" });
       if (me !== turn) return;
       open = "";
       got(f);
@@ -117,7 +117,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     if (loading || !cursor || items.length - i > 5) return;
     loading = true;
     const me = turn;
-    getFeed(tab, cursor)
+    getFeed(tab, { cursor })
       .then((f) => me === turn && add(f), () => undefined)
       .finally(() => me === turn && (loading = false));
   };
@@ -154,7 +154,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     async renew() {
       const me = ++turn;
       loading = true;
-      const f = await getFeed(tab, null).catch(() => null);
+      const f = await getFeed(tab, { keep: items.length > 0 }).catch(() => null);
       if (me !== turn) return;
       loading = false;
       if (f) put(f, items.length > 0);

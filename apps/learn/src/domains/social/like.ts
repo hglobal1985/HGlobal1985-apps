@@ -4,7 +4,7 @@
  */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, st } from "../../kernel/db.ts";
-import { fail, notFound } from "../../kernel/http.ts";
+import { busy, fail, notFound } from "../../kernel/http.ts";
 import { type Routes, post } from "../../kernel/router.ts";
 import { clipsOf } from "../reels/index.ts";
 
@@ -23,9 +23,8 @@ async function like(c: Ctx): Promise<LikeState> {
   if (!kind || !LIKES.includes(kind) || typeof id !== "string" || id.length > 80) return fail(400, "bad_like", "這個不能按讚");
   const want = on !== false;
   if (want && !(await exists(c, kind, id))) return notFound("要按讚的內容");
-  // 查不到是誰（會員中心沒回答）不可以當成訪客；超級管理員用訪客的身分看時，算他自己的。
-  if (c.unknown) return fail(503, "busy", "現在有點忙，請稍後再按一次");
-  const me = (c.viewer ?? c.real)?.id;
+  if (c.unknown) return busy(); // 查不到是誰（會員中心沒回答），不可以當成訪客
+  const me = c.viewer?.id;
   const done = await c.db.batch<{ n: number }>(me ? mine(c, me, kind, id, want) : [guests(c, kind, id, want)]);
   return { on: want, n: done.at(-1)!.results[0]?.n ?? 0 };
 }
