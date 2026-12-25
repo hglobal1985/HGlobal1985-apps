@@ -38,4 +38,5 @@ export function headHtml(o: HeadOptions): string {
 
 /** 資料放進網頁：放在不會執行的區塊裡，並且把 < 換掉，內容裡就算有 </script> 也跑不出去。 */
 export const jsonBlock = (id: string, data: unknown): string => `<script type="application/json" id="${id}">${JSON.stringify(data).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029")}</script>`;
-export const bootBlock = (boot: BootData, hg: unknown): string => jsonBlock("hg-data", { hg, boot: { viewer: boot.viewer, front: boot.front ?? {}, data: boot.data ?? {} } });
+/** hg＝舞台用的那一份（window.__HG）、boot＝App 用的那一份（window.__BOOT__）。 */
+export const bootBlock = (boot: BootData, hg: unknown = null): string => jsonBlock("hg-data", { hg, boot });

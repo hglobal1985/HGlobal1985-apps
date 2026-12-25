@@ -1,5 +1,5 @@
 /** 伺服器寫在網頁裡、給舞台用的東西（window.__HG），以及背後載入 App 的方法。 */
-import type { ReelFeed } from "../../../../packages/shared/src/stage.ts";
+import type { ReelFeed, ReelMe } from "../../../../packages/shared/src/stage.ts";
 import { later } from "./env.ts";
 
 export type StageBoot = {
@@ -8,8 +8,7 @@ export type StageBoot = {
   /** 第一批短影音；null＝自己去抓。 */
   feed: ReelFeed | null;
   who: "unknown" | "guest" | "member";
-  /** 自己的名字和頭像：按讚後「誰說讚」馬上看得到自己。 */
-  me?: { name: string; avatar: string | null } | null;
+  me?: ReelMe | null;
   /** 串流播放程式的網址（用到才下載）。 */
   hls: string;
   /** App 的程式和樣式：第一支出現之後才在背後下載。 */

@@ -56,7 +56,7 @@ export async function startDemo({ port = 8820, minify = true, app = { js: [], cs
       const only = u.searchParams.get("only"); // ?only=y：只留 YouTube；m＝自己的影片、h＝串流
       if (only) feed.items = feed.items.filter((e) => e.id.startsWith(`r-${only}`));
       const viewer = member ? { id: "m-demo", name: "林示範", avatar: null } : null;
-      return packed(reelPage({ feed, who: member ? "member" : "guest", boot: { viewer }, assets, meta: { title: "寰宇行動大學", url: u.origin + p }, ua: req.headers.get("user-agent") ?? "", unread: member ? 3 : 0 }), "text/html; charset=utf-8");
+      return packed(reelPage({ feed, who: member ? "member" : "guest", boot: { sha: "demo", viewer, unknown: false, front: {}, data: {} }, assets, meta: { title: "寰宇行動大學", url: u.origin + p }, ua: req.headers.get("user-agent") ?? "", unread: member ? 3 : 0 }), "text/html; charset=utf-8");
     },
     assets: { dir: DIST, match: (p) => p.startsWith("/_hg/") || p === "/sw.js" },
   });
