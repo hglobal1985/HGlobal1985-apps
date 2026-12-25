@@ -12,11 +12,12 @@ import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
 import { changedPerson, decide, isGuestId, isProvider, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
-import { goAway, hasOldLogin, herePath, lastProviderSaved, oneAtATime, readOldLogin } from "./old";
+import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, oneAtATime, readOldLogin } from "./old";
 
 const GUEST_KEY = "hglobal:learn:guest-id";
 const VIEW_AS_KEY = "hglobal:learn:view-as";
 const PROVIDER_KEY = "hg:last-provider";
+const CHECKED_KEY = "hg:old-login-checked";
 
 export const sessionStore = createStore<Session>({ state: "unknown", viewer: null, viewAs: null });
 /** 前台一打開就要用到的設定（伺服器跟著開機資料一起給）。 */
@@ -58,9 +59,18 @@ async function upgradeOld(): Promise<void> {
   await oneAtATime("hglobal.learn.refresh", async () => {
     const old = await readOldLogin();
     if (!old) return;
-    await api("POST", "/session/upgrade", old);
+    await api("POST", "/session/upgrade", old).catch((e: unknown) => {
+      // 401＝會員中心說這一份真的登出了；其他（忙線、斷線）都是下次再試。
+      if (e instanceof RequestError && e.status === 401) oldLoginDead(old);
+    });
   }).catch(() => undefined);
   await reloadSession();
+}
+/** 有些瀏覽器只清掉一半：localStorage 沒了、備份還在。畫面照訪客畫，背後翻一次備份，找到就接回來。 */
+async function upgradeLater(): Promise<void> {
+  if (kv.get(CHECKED_KEY)) return;
+  if (await readOldLogin()) await upgradeOld();
+  else kv.set(CHECKED_KEY, "1");
 }
 
 let asked = 0;
@@ -100,14 +110,15 @@ export function startSession(boot: Boot | null): void {
   const old = hasOldLogin();
   if (boot) take(boot, old);
   if (boot?.viewer) return;
-  if (old) void upgradeOld();
-  else if (!boot) void reloadSession();
+  if (old) return void upgradeOld();
+  if (!boot) void reloadSession();
+  void upgradeLater();
 }
 
 /** 去登入。回來時停在 back（預設是現在這一頁）。 */
 export function signIn(via: Provider, back?: string): void {
   kv.set(PROVIDER_KEY, via);
-  goAway(startUrl(via, safeBack(back ?? herePath())));
+  goAway(startUrl(via, safeBack(back ?? herePath()), fromHomeIcon()));
 }
 /** 上次用哪一種登入（大門把它排第一個、加上「上次用這個」）。 */
 export function lastProvider(): Provider | null {

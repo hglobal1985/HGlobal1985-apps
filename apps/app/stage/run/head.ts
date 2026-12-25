@@ -58,7 +58,7 @@ const system = (): number => {
   e.remove();
   return px > 1 ? px / 17 : 1;
 };
-const fit = fitOf({ tablet: touch && Math.min(screen.width, screen.height) >= 600, simple: (prefs?.simple ?? elder?.on) === true, size: Number(prefs?.size ?? elder?.size ?? 1.5), follow, system: system() });
+const fit = fitOf({ tablet: touch && Math.min(screen.width, screen.height) >= 600, simple: (prefs?.simple ?? elder?.on) === true, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space]] as const) if (v !== 1) root.style.setProperty(k, String(v));
 
 // ③ 主畫面 App 自己不帶通行證。

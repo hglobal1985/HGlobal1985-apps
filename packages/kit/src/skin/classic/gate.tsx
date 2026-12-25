@@ -1,73 +1,90 @@
-/** 大門：磚牆、兩扇綠門，下面三顆登入。 */
-import { ScrollView, View } from "react-native";
+/** 大門：磚牆和兩扇綠門，下面白色面板放登入。第一顆最大（上次用的、或這支手機最常用的），其他兩顆並排。 */
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLayout } from "../../theme/layout.ts";
+import type { Provider } from "../../session/core.ts";
 import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
-import { Button } from "../../ui/button.tsx";
-import { Icon } from "../../ui/icon";
-import { Pill } from "../../ui/pill.tsx";
+import { fitLine } from "../../ui/fit-line.ts";
+import { LoginMark } from "../../ui/login-mark.tsx";
 import { Press } from "../../ui/press";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text.tsx";
-import type { Provider } from "../../session/core.ts";
 import { useSkin } from "../skin.tsx";
 import type { GateProps } from "../types.ts";
 import { GateArt } from "./gate-art.tsx";
 
-/** 三家登入各自規定的顏色，不能跟著佈景改。 */
-const BRAND: Record<Provider, { bg: string; ink: string; line?: string; icon: "hg-line" | "logo-google" | "logo-apple" }> = {
-  line: { bg: "#06C755", ink: "#FFFFFF", icon: "hg-line" },
-  google: { bg: "#FFFFFF", ink: "#1F1F1F", line: "#747775", icon: "logo-google" },
-  apple: { bg: "#000000", ink: "#FFFFFF", line: "#5F6B63", icon: "logo-apple" },
+/** 三家登入規定的底色，不能跟著佈景改。 */
+const BIG: Record<Provider, { bg: string; ink: string; line?: string }> = {
+  line: { bg: "#06C755", ink: "#FFFFFF" },
+  google: { bg: "#FFFFFF", ink: "#1F1F1F", line: "#747775" },
+  apple: { bg: "#000000", ink: "#FFFFFF" },
 };
-export default function Gate({ last, ways, going, onPick, onSkip, onHelp, note }: GateProps) {
-  const { c, sz, sp } = useTheme();
+export default function Gate({ last, ways, going, onPick, onSkip, note }: GateProps) {
+  const { c, dark, sz, sp, fs } = useTheme();
   const { say } = useSkin();
-  const { large, height } = useLayout();
+  const { width, height } = useWindowDimensions();
   const safe = useSafeAreaInsets();
-  const list = [...ways].sort((a, b) => Number(b.id === last) - Number(a.id === last));
+  const [first, ...rest] = [...ways].sort((a, b) => Number(b.id === last) - Number(a.id === last));
+  /** 手機橫放：上下放不下，面板改放右邊。 */
+  const flat = height < 520 && width > height;
+  const card = flat || width >= 600;
+  if (!first) return null;
+  const big = BIG[first.id];
+  /** 小按鈕裡的名字最多多寬：字放很大時縮小一點，標誌才不會被擠扁。 */
+  const room = ((flat ? 380 : card ? Math.min(sz(460), width) : width) - sp(40) - sp(10) * (rest.length - 1)) / Math.max(1, rest.length) - sz(26) - sp(8) - 16;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.background }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-      <GateArt height={Math.max(300, Math.min(height * 0.52, large ? 520 : 440)) + safe.top} />
-      <View style={{ flex: 1, alignSelf: "center", width: "100%", maxWidth: 460, marginTop: -26, padding: sp(18), paddingBottom: safe.bottom + sp(18), gap: sp(12), backgroundColor: c.surface, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderRadius: large ? 26 : undefined, boxShadow: shadow.float }}>
-        <View style={{ alignItems: "center", gap: 2, paddingBottom: sp(4) }}>
-          <Text variant="display" center role="heading">
-            {say.gateTitle}
-          </Text>
-          <Text tone="muted" center>
-            {say.gateSub}
-          </Text>
-        </View>
-        {note ? (
-          <Text tone="danger" center role="alert">
-            {note}
-          </Text>
-        ) : null}
-        {list.map((w) => {
-          const b = BRAND[w.id];
-          return (
-            <Press key={w.id} onPress={() => onPick(w.id)} disabled={!!going} label={`用 ${w.label} 進來`} style={{ minHeight: sz(56), borderRadius: 16, borderWidth: b.line ? 1 : 0, borderColor: b.line, backgroundColor: b.bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(10), opacity: going && going !== w.id ? 0.5 : 1 }}>
-              {going === w.id ? <Spinner size={24} color={b.ink} /> : <Icon name={b.icon} size={26} color={b.ink} />}
-              <Text bold style={{ color: b.ink, fontSize: 18 }}>
-                用 {w.label} 進來
-              </Text>
-              {w.id === last ? (
-                <View style={{ position: "absolute", right: 10, top: -10 }}>
-                  <Pill label="上次用這個" tone="gold" />
-                </View>
-              ) : null}
-            </Press>
-          );
-        })}
-        <Text variant="callout" tone="muted" center>
-          第一次來也是按這裡，不用註冊、不用記密碼。這支手機進來一次，以後打開就是了。
+    <View style={{ flex: 1, backgroundColor: c.background, overflow: "hidden" }}>
+      <GateArt width={flat ? width - 396 : width} height={height} open={!!going} />
+      <View style={{ position: "absolute", left: 0, right: flat ? 396 : 0, top: safe.top + (height < 700 ? 10 : 26), alignItems: "center", opacity: going ? 0 : 1 }}>
+        <Text role="heading" aria-level={1} center style={{ color: c.accentText, fontSize: 31, lineHeight: 40, fontWeight: "800" }}>
+          {say.gateTitle}
         </Text>
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(8) }}>
-          {onHelp ? <Button label="幫長輩進來" variant="ghost" icon="ph-hand-heart" onPress={onHelp} /> : null}
-          <Button label="先隨便看看" variant="ghost" onPress={onSkip} />
-        </View>
+        <Text center style={{ color: c.accentText }}>
+          {say.gateSub}
+        </Text>
       </View>
-    </ScrollView>
+      <View style={[{ position: "absolute", zIndex: 1, backgroundColor: c.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: shadow.float }, flat ? { right: 16, width: 380, top: 16, bottom: 16, borderRadius: 28 } : card ? { alignSelf: "center", left: "50%", marginLeft: -sz(230), width: sz(460), maxWidth: "100%", bottom: safe.bottom + 32, borderRadius: 28 } : { left: 0, right: 0, bottom: 0, maxHeight: height - safe.top - 24 }]}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: sp(20), paddingBottom: sp(12) + (card ? 0 : safe.bottom) }} keyboardShouldPersistTaps="handled">
+          {note ? (
+            <Text tone="danger" bold center role="alert" style={{ paddingBottom: sp(14) }}>
+              {note}
+            </Text>
+          ) : null}
+          <Press onPress={() => onPick(first.id)} disabled={!!going} label={`用 ${first.label} 進來${first.id === last ? "（上次用這個）" : ""}`} style={{ minHeight: sz(58), borderRadius: 16, borderWidth: big.line ? 1 : 0, borderColor: big.line, backgroundColor: big.bg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(10), opacity: going && going !== first.id ? 0.5 : 1 }}>
+            {going === first.id ? <Spinner size={26} color={big.ink} /> : <LoginMark via={first.id} size={sz(first.id === "line" ? 36 : 26)} ink={big.ink === "#FFFFFF" ? "#FFFFFF" : "#000000"} plain />}
+            <Text bold style={{ color: big.ink, fontSize: 18 }}>
+              用 {first.label} 進來
+            </Text>
+            {first.id === last ? (
+              <View style={{ position: "absolute", right: 12, top: -9, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 10, backgroundColor: c.gold }}>
+                <Text variant="tiny" style={{ color: c.navPillText }}>
+                  上次用這個
+                </Text>
+              </View>
+            ) : null}
+          </Press>
+          {rest.length ? (
+            <View style={{ flexDirection: "row", gap: sp(10), marginTop: sp(10) }}>
+              {rest.map((w) => (
+                <Press key={w.id} onPress={() => onPick(w.id)} disabled={!!going} label={`用 ${w.label} 進來`} style={{ flex: 1, minHeight: sz(52), borderRadius: 16, borderWidth: 1.5, borderColor: c.border, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(8), opacity: going && going !== w.id ? 0.5 : 1 }}>
+                  {going === w.id ? <Spinner size={24} color={c.text} /> : <LoginMark via={w.id} size={sz(w.id === "line" ? 26 : 22)} ink={dark ? "#FFFFFF" : "#000000"} />}
+                  <Text bold fixed style={{ fontSize: fitLine(w.label, room, fs(17), 12) }}>
+                    {w.label}
+                  </Text>
+                </Press>
+              ))}
+            </View>
+          ) : null}
+          <Text variant="callout" tone="muted" center style={{ marginTop: sp(12) }}>
+            第一次來也是按這裡，不用註冊、不用記密碼。{"\n"}這支手機進來一次，以後打開就是了。
+          </Text>
+          <Press onPress={onSkip} disabled={!!going} style={{ minHeight: sz(46), alignItems: "center", justifyContent: "center", marginTop: sp(4) }}>
+            <Text bold tone="accent">
+              先隨便看看
+            </Text>
+          </Press>
+        </ScrollView>
+      </View>
+    </View>
   );
 }

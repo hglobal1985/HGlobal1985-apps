@@ -5,16 +5,18 @@ export const TABLET = { text: 1.6, ui: 1.3, space: 1.35 } as const;
 export const SIZE_MIN = 1;
 /** 簡單畫面的字最大放到 220%（杜杜龍決定）。 */
 export const SIZE_MAX = 2.2;
+/** 一般畫面最多放大到這裡（再大版面會擠壞；要更大請開簡單畫面）。 */
+export const PLAIN_MAX = 1.5;
+/** 剛打開簡單畫面時的字。 */
+export const SIMPLE_START = 1.5;
 export const SIZE_STEP = 0.1;
-/** 一般畫面跟著手機字體時，最多放大到這裡（再大版面會擠壞；要更大請開簡單畫面）。 */
-export const FOLLOW_MAX = 1.5;
 
 export type FitInput = {
   /** 觸控平板。 */
   tablet: boolean;
   /** 有沒有開「簡單畫面」。 */
   simple: boolean;
-  /** 簡單畫面裡自己調的字體倍數。 */
+  /** 自己調的字體倍數。 */
   size: number;
   /** 要不要跟著手機的字體設定。 */
   follow: boolean;
@@ -29,13 +31,12 @@ const round = (n: number) => Math.round(n * 100) / 100;
 /** 這台裝置現在的放大倍數。 */
 export function fitOf(i: FitInput): Fit {
   const base = i.tablet ? TABLET : { text: 1, ui: 1, space: 1 };
-  const system = i.follow && Number.isFinite(i.system) ? Math.max(1, i.system) : 1;
-  if (!i.simple) return { text: round(base.text * clamp(system, 1, FOLLOW_MAX)), ui: base.ui, space: base.space };
-  // 簡單畫面：自己調的和手機的字體取大的那一個，不互相乘（乘起來會大到離譜）。
-  const text = clamp(Math.max(i.size, system), SIZE_MIN, SIZE_MAX);
-  // 按鈕和圖示跟著長大，但長得比字慢，才不會一個畫面只剩兩顆按鈕。
-  const ui = 1 + (text - 1) * 0.55;
-  return { text: round(Math.max(base.text, text)), ui: round(Math.max(base.ui, ui)), space: round(Math.max(base.space, 1 + (text - 1) * 0.25)) };
+  const system = i.follow && Number.isFinite(i.system) ? i.system : 1;
+  // 自己調的和手機的字體取大的那一個，不互相乘（乘起來會大到離譜）。
+  const more = clamp(Math.max(Number.isFinite(i.size) ? i.size : 1, system), SIZE_MIN, i.simple ? SIZE_MAX : PLAIN_MAX) - 1;
+  // 按鈕和圖示跟著長大，但長得比字慢，才不會一個畫面只剩兩顆按鈕。平板的字本來就比較大，只再加一半。
+  const half = i.tablet ? 0.5 : 1;
+  return { text: round(base.text * (1 + more * half)), ui: round(base.ui * (1 + more * half * 0.55)), space: round(base.space * (1 + more * half * 0.25)) };
 }
 
 /** 字級和行高乘上倍數（行高取整數，避免一行一行對不齊）。 */

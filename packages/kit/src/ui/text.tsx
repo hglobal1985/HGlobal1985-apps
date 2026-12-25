@@ -12,7 +12,7 @@ export type TextProps = Omit<RNTextProps, "style"> & {
   variant?: TypeName;
   tone?: Tone;
   bold?: boolean;
-  /** 最多幾行，放不下顯示「…」。 */
+  /** 最多幾行，放不下顯示「…」。字放得很大時，兩行以上的會自動多給兩行。 */
   lines?: number;
   center?: boolean;
   /** 字級固定，不跟著放大（疊在圖片上、版面固定的地方）。 */
@@ -22,7 +22,8 @@ export type TextProps = Omit<RNTextProps, "style"> & {
 };
 
 export function Text({ variant = "body", tone = "default", bold, lines, center, fixed, style, numberOfLines, ...rest }: TextProps) {
-  const { c, fs } = useTheme();
+  const { c, fs, big } = useTheme();
+  const max = lines ?? numberOfLines;
   const base = type[variant];
   const own = StyleSheet.flatten(style) as TextStyle | undefined;
   const size = own?.fontSize ?? base.fontSize;
@@ -32,7 +33,7 @@ export function Text({ variant = "body", tone = "default", bold, lines, center, 
   return (
     <RNText
       {...rest}
-      numberOfLines={lines ?? numberOfLines}
+      numberOfLines={big && max && max > 1 ? max + 2 : max}
       style={[{ color: c[TONE[tone]], fontWeight: bold ? "700" : base.fontWeight, textAlign: center ? "center" : undefined }, own, { fontSize: k(size), lineHeight: k(line) }]}
     />
   );

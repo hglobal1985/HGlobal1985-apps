@@ -10,12 +10,14 @@ export default [
  {files:['**/*.ts','**/*.tsx'],languageOptions:{globals:{...globals.browser,...globals.node,...globals.serviceworker}}},
  {files:['**/*.ts','**/*.tsx'],rules:{'@typescript-eslint/no-explicit-any':'off','@typescript-eslint/no-unused-vars':['warn',{argsIgnorePattern:'^_',varsIgnorePattern:'^_'}]}},
  {files:['**/*.tsx','**/*.ts'],plugins:{'react-hooks':{rules:{'rules-of-hooks':reactHooks.rules['rules-of-hooks'],'exhaustive-deps':{create:()=>({})}}}},rules:{'react-hooks/rules-of-hooks':'error' /* hook 不可以放在提早 return 後面或條件裡（杜杜龍 2026-12-21 登入瞬間閃錯誤畫面） */,'no-control-regex':'off','no-irregular-whitespace':'off','@typescript-eslint/no-require-imports':'off','@typescript-eslint/no-unused-expressions':'off'}},
+ // 新版（2026-12-25 起）：useEffect、useMemo、useCallback 用到的東西一定要寫齊，畫面才不會拿到舊的值
+ {files:['apps/app/{app,src}/**/*.{ts,tsx}','packages/kit/src/**/*.{ts,tsx}'],plugins:{hooks:{rules:{'exhaustive-deps':reactHooks.rules['exhaustive-deps']}}},rules:{'hooks/exhaustive-deps':'error'}},
  {files:['**/*.mjs'],languageOptions:{globals:globals.node}},
  // 打包工具的設定（Metro、Babel 只收 CommonJS）
  {files:['**/*.cjs','apps/app/*.config.js'],languageOptions:{sourceType:'commonjs',globals:globals.node},rules:{'@typescript-eslint/no-require-imports':'off'}},
  {files:['apps/app/index*.js'],languageOptions:{globals:{...globals.browser,require:'readonly'}},rules:{'@typescript-eslint/no-require-imports':'off'}},
- // 短影音舞台的瀏覽器測試：同一個檔裡有在瀏覽器裡跑的程式
- {files:['apps/app/stage/tests/**/*.mjs'],languageOptions:{globals:{...globals.browser,...globals.node}},rules:{'@typescript-eslint/no-unused-expressions':'off'}},
+ // 用真的瀏覽器跑的測試和量速度的工具：同一個檔裡有在瀏覽器裡跑的程式
+ {files:['apps/app/{stage,sw}/tests/**/*.mjs','tools/speed/**/*.mjs'],languageOptions:{globals:{...globals.browser,...globals.node}},rules:{'@typescript-eslint/no-unused-expressions':'off','no-irregular-whitespace':'off'}},
  // 換掉 react-native-web 大檔案的精簡版（跟著網頁一起打包）
  {files:['apps/app/scripts/web-lite/**/*.js'],languageOptions:{globals:globals.browser}},
  // 直接放進網頁的小程式（短影音第一支先連線）：瀏覽器環境
