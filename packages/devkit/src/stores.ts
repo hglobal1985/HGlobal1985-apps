@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { ExecutionContext, KVNamespace, Queue, R2Bucket, R2Object, R2ObjectBody, R2Range, RateLimit, ServiceBinding } from "../../shared/src/cloud.ts";
+import type { ExecutionContext, ImagesBinding, KVNamespace, Queue, R2Bucket, R2Object, R2ObjectBody, R2Range, RateLimit, ServiceBinding } from "../../shared/src/cloud.ts";
 
 export function fakeKV(): KVNamespace & { map: Map<string, { v: string; until: number }> } {
   const map = new Map<string, { v: string; until: number }>();
@@ -141,5 +141,27 @@ export function fakeCtx(): ExecutionContext & { drain(): Promise<void> } {
     drain: async () => {
       while (list.length) await list.shift();
     },
+  };
+}
+
+/** 假的縮圖服務：回一小段「看起來是那種格式」的檔案，後面寫著怎麼縮的；made 記下每一次（測試看用了幾張）。 */
+export function fakeImages(): ImagesBinding & { made: { width?: number; height?: number; format: string; quality?: number }[] } {
+  const heads: Record<string, number[]> = {
+    "image/jpeg": [0xff, 0xd8, 0xff, 0xe0], "image/png": [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    "image/webp": [0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], "image/avif": [0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66],
+  };
+  const made: { width?: number; height?: number; format: string; quality?: number }[] = [];
+  return {
+    made,
+    input: (body) => ({
+      transform: (o) => ({
+        output: async (f) => {
+          await new Response(body as ReadableStream).arrayBuffer();
+          made.push({ ...o, ...f });
+          const bytes = new Uint8Array([...(heads[f.format] ?? []), ...new TextEncoder().encode(JSON.stringify({ ...o, ...f }))]);
+          return { response: () => new Response(bytes, { headers: { "content-type": f.format } }) };
+        },
+      }),
+    }),
   };
 }

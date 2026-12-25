@@ -13,8 +13,10 @@ export type StageBoot = {
   hls: string;
   /** 單獨的舞台檔：App 先開在別的分頁時，第一次進短影音才下載。 */
   stage?: string;
-  /** App 的程式和樣式：第一支出現之後才在背後下載。 */
-  app: { js: string[]; css: string[] };
+  /** App 的程式和樣式：第一支出現之後才在背後下載。page＝短影音這一頁自己的程式檔，先下載好放著。 */
+  app: { js: string[]; css: string[]; page?: string[] };
+  /** 按上一頁回來：接著看這一支（memory.ts）。 */
+  spot?: { i: number; sec: number };
   /** 打開網址指定的那一支找不到或密碼不對。 */
   lost?: string;
   unread?: number;
@@ -30,7 +32,7 @@ declare global {
  * 有人按了要用到 App 的按鈕（留言、分享…）就不等了，馬上執行。
  */
 export function appLoader(busy: () => boolean): { start(): void; hurry(): void; none: boolean } {
-  const { js = [], css = [] } = window.__HG?.app ?? {};
+  const { js = [], css = [], page = [] } = window.__HG?.app ?? {};
   let state = 0;
   let rush = false;
   const tag = (name: "link" | "script", o: Record<string, string>) => {
@@ -49,9 +51,10 @@ export function appLoader(busy: () => boolean): { start(): void; hurry(): void; 
     if (state || !js.length) return;
     state = 1;
     css.forEach((href) => tag("link", { rel: "stylesheet", href }));
-    let left = js.length;
+    const all = [...js, ...page];
+    let left = all.length;
     const got = () => --left <= 0 && later(run, rush ? 0 : 200);
-    for (const href of js) {
+    for (const href of all) {
       const l = tag("link", { rel: "preload", as: "script", href, fetchpriority: rush ? "high" : "low" });
       l.onload = l.onerror = got;
     }

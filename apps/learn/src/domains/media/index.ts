@@ -1,5 +1,26 @@
 /** 圖片、影片、縮圖、封面、相片（負責：4 編）。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { run } from "../../kernel/db.ts";
+import type { Job } from "../../kernel/jobs.ts";
+import { iso } from "../../shared.ts";
+import { compat } from "./compat.ts";
+import { routes } from "./routes.ts";
+import { dueStills, oneStill } from "./stills.ts";
+import { purgeTrash, sweepNew } from "./store.ts";
 import { tables } from "./tables.ts";
 
-export const media: Domain = { name: "media", tables };
+export const media: Domain = {
+  name: "media",
+  routes,
+  compat,
+  tables,
+  jobs: {
+    "media.still": { label: "抓影片的封面畫面", lane: "heavy", maxTries: 1, minutes: 3, run: oneStill },
+  },
+  crons: [
+    { name: "media.stills", label: "補抓影片的封面畫面", every: "10m", lane: "heavy", guard: true, minutes: 7, run: dueStills },
+    { name: "media.sweep", label: "收走沒用到的圖", every: "daily@03:20", run: sweepNew },
+    { name: "media.trash", label: "清圖片回收桶", every: "daily@03:40", run: purgeTrash },
+    { name: "media.tickets", label: "清過期的下載連結", every: "daily@03:50", run: async (j: Job) => ({ note: `清掉 ${await run(j.db, "DELETE FROM download_tickets WHERE until < ?", iso(j.ms - 86_400_000))} 筆` }) },
+  ],
+};

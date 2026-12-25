@@ -1,0 +1,80 @@
+/**
+ * 下載：先檢查權限，再給一次性的連結（約兩分鐘、只能用一次），轉傳給別人打不開。
+ * 直接在畫面裡看或播（play）的連結三小時內可以重複讀，因為播放器、PDF 是一段一段拿的；不算下載次數。
+ */
+import type { Ctx } from "../../kernel/ctx.ts";
+import { row, run, st, write } from "../../kernel/db.ts";
+import { fail, newId, randomText } from "../../kernel/http.ts";
+import { iso, isHq } from "../../shared.ts";
+import type { Attach, Catalog, Lesson } from "../catalog/types.ts";
+import { sendFile } from "./range.ts";
+
+export type Openable = { id: string; key: string; name: string; size: number; type: string; course?: string };
+export type OpenedFile = { url: string; name: string; type: string; size: number };
+
+/** 已經確認過權限的檔案 → 網址。 */
+export async function openFile(c: Ctx, f: Openable, play: boolean): Promise<OpenedFile> {
+  const id = (play ? "pl-" : "") + randomText(32);
+  const rules = await c.settings("downloads");
+  if (!play && !isHq(c.me) && (rules.dailyCount || rules.dailyMb)) {
+    const use = await row<{ n: number; bytes: number }>(c.db, "SELECT COUNT(*) n, COALESCE(SUM(size), 0) bytes FROM downloads WHERE member_id = ? AND at > ?", c.me.id, iso(c.ms - 86_400_000));
+    if (rules.dailyCount && (use?.n ?? 0) >= rules.dailyCount) return fail(429, "download_limit", "你今天下載的次數已達上限，請明天再試");
+    if (rules.dailyMb && (use?.bytes ?? 0) + f.size > rules.dailyMb * 1024 * 1024) return fail(429, "download_limit", "你今天下載的流量已達上限，請明天再試");
+  }
+  await run(
+    c.db,
+    "INSERT INTO download_tickets (id, file_id, course_id, member_id, r2, name, size, type, until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    id, f.id, f.course ?? "", c.me.id, f.key, f.name, f.size, f.type, iso(c.ms + (play ? 3 * 3600 : rules.ticketSec) * 1000),
+  );
+  return { url: `/api/v2/media/dl?t=${id}`, name: f.name, type: f.type, size: f.size };
+}
+
+type Ticket = { id: string; file_id: string; course_id: string; member_id: string; r2: string; name: string; size: number; type: string; until: string; used_at: string | null; used_ip: string };
+const sorry = (msg: string, status = 410): Response => new Response(`${msg}\n請回到行動大學重新按「下載」。`, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+
+export async function download(c: Ctx): Promise<Response> {
+  const id = c.q("t") ?? "";
+  const t = id.length >= 16 ? await row<Ticket>(c.db, "SELECT * FROM download_tickets WHERE id = ?", id) : null;
+  if (!t) return sorry("下載連結無效或已失效。");
+  const play = id.startsWith("pl-");
+  const head = c.req.method === "HEAD";
+  let first = false;
+  if (play) {
+    if (t.until < c.now) return sorry("播放連結已逾時。");
+  } else if (t.used_at) {
+    // 手機斷線續傳：同一個網路、半小時內、而且是接著下載才放行。
+    const resume = !!c.req.headers.get("range") && t.used_ip === c.ip && c.ms - Date.parse(t.used_at) < 30 * 60_000;
+    if (!resume) return sorry("下載連結已經使用過，無法再次開啟。");
+  } else {
+    if (t.until < c.now) return sorry("下載連結已逾時。");
+    // 只問檔案資訊（HEAD）不算用掉。
+    if (!head && !(await run(c.db, "UPDATE download_tickets SET used_at = ?, used_ip = ? WHERE id = ? AND used_at IS NULL", c.now, c.ip, id))) return sorry("下載連結已經使用過，無法再次開啟。");
+    first = !head;
+  }
+  const res = await sendFile(c, t.r2, { "content-disposition": `${play ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(t.name)}`, "cache-control": play ? "private, max-age=10800" : "no-store" }, t.type);
+  if (!res) return sorry("檔案已經不存在。", 404);
+  if (first && res.ok) c.after(run(c.db, "INSERT INTO downloads (id, file_id, course_id, member_id, name, size, at) VALUES (?, ?, ?, ?, ?, ?, ?)", newId("dl"), t.file_id, t.course_id, t.member_id, t.name, t.size, c.now), "記下載");
+  return res;
+}
+
+/** 檔案編號 → 哪一筆教材的哪個檔案（同一份目錄只整理一次）。 */
+const maps = new WeakMap<Catalog, Map<string, { lesson: Lesson; file: Attach }>>();
+export function fileOf(cat: Catalog, id: string): { lesson: Lesson; file: Attach } | null {
+  let m = maps.get(cat);
+  if (!m) {
+    m = new Map();
+    for (const lesson of cat.lessons.values()) for (const file of lesson.files) m.set(file.id, { lesson, file });
+    maps.set(cat, m);
+  }
+  return m.get(id) ?? null;
+}
+/** 教材的檔案（本身或另外附的）：權限和「這筆教材能不能打開」完全一樣。 */
+export async function openAttachment(c: Ctx): Promise<OpenedFile> {
+  const hit = fileOf(await c.catalog(), c.params.id!);
+  if (!hit?.file.key) return fail(404, "not_found", "找不到這個檔案");
+  const { lesson, file } = hit;
+  const gate = (await c.gate()).lesson(lesson, true);
+  if (!gate.open) return fail(403, "locked", gate.text || "你目前沒有打開這個檔案的權限", { gate });
+  const { play } = await c.body<{ play?: boolean }>();
+  return openFile(c, { id: file.id, key: file.key!, name: file.name, size: file.size, type: file.contentType, course: lesson.course.id }, play === true);
+}

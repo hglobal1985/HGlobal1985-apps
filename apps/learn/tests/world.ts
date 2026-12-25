@@ -12,6 +12,7 @@ import { saveSession } from "../../../packages/member-kit/src/session.ts";
 import { seedDemo } from "../dev/seed.ts";
 import { domains } from "../src/domains/index.ts";
 import { App } from "../src/kernel/app.ts";
+import type { Deps } from "../src/kernel/base.ts";
 import type { Domain } from "../src/kernel/domain.ts";
 import type { Env } from "../src/kernel/env.ts";
 import type { JobMsg } from "../src/kernel/jobs.ts";
@@ -42,6 +43,8 @@ export type WorldOptions = {
   more?: Domain[];
   /** 不要示範資料。 */
   empty?: boolean;
+  /** 不用假的名冊和會員中心，接這一組（tests/central.ts 接的是真的會員中心程式）。 */
+  deps?: () => Deps;
 };
 
 export async function world(o: WorldOptions = {}) {
@@ -60,7 +63,7 @@ export async function world(o: WorldOptions = {}) {
     ASSETS: bindTo(() => new Response("沒有這個檔案", { status: 404 })),
     ...o.env,
   } as Env & { DB: FakeD1; WATCH: FakeD1; EVENTS: FakeD1; CHAT: FakeD1 };
-  const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: () => ({ roster, id }), page });
+  const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: o.deps ?? (() => ({ roster, id })), page });
 
   const clients = new Map<string, Client>();
   /** 用這個人的身分（代號見 packages/member-kit/src/fake.ts）；"guest"＝沒登入。 */

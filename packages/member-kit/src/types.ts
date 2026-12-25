@@ -47,6 +47,9 @@ export type RosterEvent = {
   at: string;
 };
 
+/** 公開代碼是誰的：夫妻共用編號時兩位（照編號排）；沒有人是空的。code＝這個代碼換過了，網址要改成這一個。 */
+export type CodeAnswer = { members: string[]; code: string | null };
+
 export interface Roster {
   /** 我是誰。null＝名冊明確說沒有這個人；問不到會丟出 RosterDown。 */
   viewer(id: string): Promise<ViewerAnswer | null>;
@@ -61,6 +64,8 @@ export interface Roster {
   ranks(): Promise<RankStep[]>;
   team(id: string): Promise<Team>;
   roles(f?: { unit?: string; role?: RoleCode }): Promise<RoleRow[]>;
+  /** /TW1234567、/TW1234567-1 是誰（記 60 秒）。 */
+  byCode(code: string): Promise<CodeAnswer>;
   events(after: number, limit?: number): Promise<RosterEvent[]>;
 }
 /** 名冊窗口問不到（太慢、壞掉）。呼叫的人要當成「暫時不知道」。 */

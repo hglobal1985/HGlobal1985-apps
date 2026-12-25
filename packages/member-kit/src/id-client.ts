@@ -2,6 +2,7 @@
  * 叫會員中心做事（登入、改資料、審核…）。只走同一個帳號裡的內部連線；會員中心自己核對登入憑證和權限。
  * 請求：`https://id/<路徑>`，標頭 `x-hg-app` 是哪款 App、`authorization: Bearer <登入串>` 是誰。
  * 回答：JSON；錯誤是 `{ error: { code, message } }`，這裡會變成 IdError。
+ * forward 多帶 `x-hg-via: web`＝前台網頁送來的：只能用「我」和「誰都可以」的路徑，App 自己才能叫的一律擋下。
  */
 import { type Binding, type IdClient, IdError } from "./types.ts";
 
@@ -47,7 +48,7 @@ export function idClient(binding: Binding, o: IdOptions): IdClient {
       throw new IdError(res.status, data?.error?.code ?? "error", data?.error?.message ?? "會員中心沒有說明原因");
     },
     async forward(path, req, token) {
-      const headers = new Headers(who(token));
+      const headers = new Headers({ ...who(token), "x-hg-via": "web" });
       for (const k of KEEP) {
         const v = req.headers.get(k);
         if (v) headers.set(k, v);

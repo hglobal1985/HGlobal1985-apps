@@ -7,7 +7,7 @@ import type { StageBoot } from "../../../app/stage/run/boot.ts";
 import { frameHtml, TAB_SKELETON, TAB_TITLE, type Skeleton } from "../../../app/stage/view/frame.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import { bootBlock, headHtml } from "./head.ts";
-import type { BootData, Meta, ShellAssets, Who } from "./types.ts";
+import { pageFiles, type BootData, type Meta, type ShellAssets, type Who } from "./types.ts";
 
 export type FramePage = {
   who: Who;
@@ -44,8 +44,9 @@ export function framePage(o: FramePage): string {
   const path = pathOf(o.meta.url);
   const first = !!tab && TABS.some((t) => t.key === tab && t.path === path);
   const v = boot.viewer;
-  const hg: StageBoot = { v: a.v, feed: null, who: o.who, me: v ? { id: v.id, name: v.name, avatar: v.avatar } : null, hls: a.hls, stage: a.stage, app: a.app, ...(o.unread ? { unread: o.unread } : {}) };
-  const hints = [...a.app.css.map((x) => `<link rel="preload" as="style" href="${esc(x)}">`), ...a.app.js.map((x) => `<link rel="preload" as="script" href="${esc(x)}">`)].join("");
+  const hg: StageBoot = { v: a.v, feed: null, who: o.who, me: v ? { id: v.id, name: v.name, avatar: v.avatar } : null, hls: a.hls, stage: a.stage, app: { js: a.app.js, css: a.app.css }, ...(o.unread ? { unread: o.unread } : {}) };
+  const early = (as: string, files: string[]) => files.map((x) => `<link rel="preload" as="${as}" href="${esc(x)}">`).join("");
+  const hints = early("style", a.app.css) + early("script", [...a.app.js, ...pageFiles(a, path)]);
   const frame = frameHtml({ tab, title: o.title ?? (first ? TAB_TITLE[tab!] : o.meta.title), sub: o.sub, back: o.back ?? !first, skeleton: o.skeleton ?? skeletonOf(path, tab), unread: o.unread });
   return `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta: o.meta, assets: a, css: a.frameCss, hints })}<body><div id="root"></div>${frame}${bootBlock(boot, hg)}<script>${a.frameJs}</script></body></html>`;
 }

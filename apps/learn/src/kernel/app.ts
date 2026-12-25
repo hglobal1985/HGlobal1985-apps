@@ -9,7 +9,7 @@ import { type Crons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
 import type { Domain } from "./domain.ts";
 import type { Env } from "./env.ts";
-import { HttpError, busy, errorResponse, fail, json, notFound } from "./http.ts";
+import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
 import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./jobs.ts";
 import { logError, saveError } from "./log.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
@@ -85,7 +85,8 @@ export class App {
       else if (path.startsWith("/api/")) res = json({ error: { code: "not_found", message: "找不到這個網址" } }, 404);
       else res = await this.o.page(c, this);
     } catch (e) {
-      if (e instanceof HttpError) res = errorResponse(e);
+      const known = e instanceof HttpError ? e : centralError(e);
+      if (known) res = errorResponse(known);
       else {
         c.after(logError(c, `${req.method} ${path.replace(/[\w-]{12,}/g, "…")}`, e, { who: c.real?.id ?? "", version: env.GIT_SHA ?? "" }), "記錄錯誤");
         res = json({ error: { code: "error", message: UPGRADING_MSG } }, 500);

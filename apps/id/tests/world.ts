@@ -1,11 +1,14 @@
 /** 登入測試用的小世界：兩個假資料庫、假的 LINE／Google／Apple、會記 Cookie 的瀏覽器、可以快轉的時鐘。 */
+import assert from "node:assert/strict";
 import { fakeCtx, type FakeD1 } from "../../../packages/devkit/src/index.ts";
+import type { NewSession } from "../../../packages/member-kit/src/types.ts";
 import { APPS, seedLogins, type SeedPerson } from "../dev/seed.ts";
 import { codeOf, type FakePerson, fakeProviders, newApplePem, newSigningKey } from "../dev/providers.ts";
 import { publicFetch } from "../src/app.ts";
 import { forgetKeys } from "../src/auth/providers.ts";
 import { type Ctx, type Env, makeCtx } from "../src/env.ts";
 import { internalFetch } from "../src/internal.ts";
+import { hashSecret, randomToken } from "../src/lib/crypto.ts";
 import { ISSUER, rosterDb, vaultDb } from "./helpers.ts";
 
 export type World = Awaited<ReturnType<typeof world>>;
@@ -14,10 +17,12 @@ export const CALLBACK = APPS[0]!.callback!;
 const signing = await newSigningKey("test-1");
 const pem = await newApplePem();
 
-export async function world(people?: SeedPerson[]) {
+/** live＝用真的時間走（和別的程式接在一起測的時候，兩邊的時間要一樣）。 */
+export async function world(people?: SeedPerson[], live = false) {
   forgetKeys();
   const [roster, vault] = [rosterDb(people), vaultDb()];
-  const clock = { now: new Date("2026-12-25T04:00:00.000Z"), tick(seconds: number) { clock.now = new Date(clock.now.getTime() + seconds * 1000); } };
+  let at = Date.parse("2026-12-25T04:00:00.000Z");
+  const clock = { get now() { return new Date(live ? Date.now() : at); }, tick: (seconds: number) => void (at += seconds * 1000) };
   const outside = await fakeProviders({ google: "google-client", line: "line-channel", apple: "apple-service", now: () => clock.now });
   const env: Env = {
     ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: signing, WEBHOOK_SIGNING_KEY: "webhook-key",
@@ -82,3 +87,22 @@ export class Browser {
 }
 export const locationOf = (res: Response): URL => new URL(res.headers.get("location") ?? "about:blank", ISSUER);
 export const rowsOf = <T>(db: FakeD1, sql: string, ...args: (string | number | null)[]): T[] => db.raw.prepare(sql).all(...args).map((r) => ({ ...(r as object) })) as T[];
+
+export const LINE = { sub: "line-partner", name: "林示範", picture: "https://profile.line-scdn.net/x" };
+/** 林示範（partner）用 LINE 登入過。 */
+export const partner = (w: World) => w.logins([{ member: "partner", provider: "line" }]);
+/** 登入到 App 換好登入串為止。 */
+export async function appLogin(w: World, b: Browser, provider = "line", who: Parameters<Browser["signIn"]>[1] = LINE): Promise<NewSession> {
+  const to = await b.signIn(provider, who);
+  const r = await w.call<NewSession>("session/redeem", { code: to.searchParams.get("code"), state: "app-state-1", device: "測試機", platform: "web" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return r.data;
+}
+/** 放一筆舊接法的登入（和搬家帶來的一樣）。 */
+export async function oldLogin(w: World, id: string, kind: string, member: string, more: { app?: string; shared?: string } = {}): Promise<string> {
+  const secret = randomToken();
+  const at = "2026-10-01T00:00:00.000Z";
+  w.vault.raw.prepare("INSERT INTO logins (id, member_id, kind, app, hash, shared, device, how, auth_at, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, '舊手機', 'google', ?, ?, ?)").run(id, member, kind, more.app ?? null, await hashSecret(secret), more.shared ?? null, at, at, at);
+  return `${id}.${secret}`;
+}
+export const U = (n: number) => `0195f000-0000-7000-8000-00000000000${n}`;

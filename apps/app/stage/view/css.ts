@@ -50,6 +50,7 @@ export const BUG_CSS = `
 export const STAGE_CSS = `
 .sg{--cw:1cqw;--ch:1cqh;--nav:calc(66px*var(--ui,1) + env(safe-area-inset-bottom,0px));--st:env(safe-area-inset-top,0px);--fs:min(var(--tx,1),1.6);--pw:0px;--sw:0px;position:fixed;z-index:5;inset:0;overflow:hidden;background:#101512;color:#fff;font:400 14px/1.45 ${FONT};touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 .sg[hidden]{display:none}
+.sg.bk{z-index:-1}
 .sg *{box-sizing:border-box}
 .sg button,.sg a{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;text-decoration:none;cursor:pointer;touch-action:none;-webkit-user-drag:none}
 .sg svg{display:block;width:100%;height:100%}
