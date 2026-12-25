@@ -16,8 +16,8 @@ export default [
  // 打包工具的設定（Metro、Babel 只收 CommonJS）
  {files:['**/*.cjs','apps/app/*.config.js'],languageOptions:{sourceType:'commonjs',globals:globals.node},rules:{'@typescript-eslint/no-require-imports':'off'}},
  {files:['apps/app/index*.js'],languageOptions:{globals:{...globals.browser,require:'readonly'}},rules:{'@typescript-eslint/no-require-imports':'off'}},
- // 短影音舞台的瀏覽器測試：同一個檔裡有在瀏覽器裡跑的程式
- {files:['apps/app/stage/tests/**/*.mjs'],languageOptions:{globals:{...globals.browser,...globals.node}},rules:{'@typescript-eslint/no-unused-expressions':'off'}},
+ // 用真的瀏覽器跑的測試和量速度的工具：同一個檔裡有在瀏覽器裡跑的程式
+ {files:['apps/app/{stage,sw}/tests/**/*.mjs','tools/speed/**/*.mjs'],languageOptions:{globals:{...globals.browser,...globals.node}},rules:{'@typescript-eslint/no-unused-expressions':'off','no-irregular-whitespace':'off'}},
  // 換掉 react-native-web 大檔案的精簡版（跟著網頁一起打包）
  {files:['apps/app/scripts/web-lite/**/*.js'],languageOptions:{globals:globals.browser}},
  // 直接放進網頁的小程式（短影音第一支先連線）：瀏覽器環境
