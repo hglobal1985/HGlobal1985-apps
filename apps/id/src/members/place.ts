@@ -9,20 +9,28 @@ import { rankCode } from "./rank-names.ts";
 
 export type UnitRow = { id: string; kind: "hq" | "system" | "center" | "group"; name: string; parent: string | null; pos: number; active: number; hglobal: number; merged_into: string | null };
 export type RankRow = { code: string; name: string; level: number; active: number };
-export type Book = { units: Map<string, UnitRow>; names: Map<string, string>; ranks: Map<string, RankRow> };
+export type Book = {
+  units: Map<string, UnitRow>;
+  names: Map<string, string>;
+  ranks: Map<string, RankRow>;
+  /** 開關「會員消費者要先審核」。 */
+  consumerReview: boolean;
+};
 
-/** 整份組織和獎銜階梯：幾十筆而已，改資料時都拿最新的。 */
+/** 整份組織、獎銜階梯和審核開關：幾十筆而已，改資料時都拿最新的。 */
 export async function placeBook(c: Ctx): Promise<Book> {
   const q = (sql: string): D1PreparedStatement => c.roster.prepare(sql);
-  const [units, names, ranks] = await c.roster.batch<unknown>([
+  const [units, names, ranks, set] = await c.roster.batch<unknown>([
     q("SELECT id, kind, name, parent, pos, active, hglobal, merged_into FROM units ORDER BY pos, id"),
     q("SELECT norm, kind, unit FROM unit_names ORDER BY kind, norm"),
     q("SELECT code, name, level, active FROM ranks ORDER BY level, code"),
+    q("SELECT value_json FROM settings WHERE key = 'consumer_review'"),
   ]);
   return {
     units: new Map((units!.results as UnitRow[]).map((u) => [u.id, u])),
     names: new Map((names!.results as { norm: string; kind: string; unit: string }[]).map((n) => [`${n.kind} ${n.norm}`, n.unit])),
     ranks: new Map((ranks!.results as RankRow[]).map((r) => [r.code, r])),
+    consumerReview: (set!.results[0] as { value_json: string } | undefined)?.value_json === "true",
   };
 }
 /** 併到別的單位的，一路跟到最後那一個。 */
@@ -66,6 +74,12 @@ export function pickCenter(b: Book, raw: unknown): Pick {
   const u = findUnit(b, "center", v);
   return u ? { id: u.id, text: null } : fail(422, "not_in_list", "找不到這個中心，請從清單中選擇", { field: "education_center", reason: "not_in_vocabulary" });
 }
+/** 兩個獎銜比較高的那一個（夫妻共用時用）。 */
+export const higherRank = (b: Book, x: string | null, y: string | null): string | null => {
+  const level = (r: string | null) => (r ? (b.ranks.get(r)?.level ?? 0) : -1);
+  return level(y) > level(x) ? y : x;
+};
+export const rankName = (b: Book, code: string | null): string | null => (code ? (b.ranks.get(code)?.name ?? code) : null);
 /** 獎銜代碼（以前的寫法也收，也可以給名稱）；「無」是 none。 */
 export function pickRank(b: Book, raw: unknown): string | null {
   if (raw === null || raw === undefined || raw === "") return null;

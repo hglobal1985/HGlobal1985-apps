@@ -4,6 +4,8 @@
  */
 import type { Ctx } from "../env.ts";
 import { type Stmt, st } from "../lib/db.ts";
+import { fail } from "../lib/errors.ts";
+import { CALLING_CODES } from "./countries.ts";
 
 export type NumberEntry = { country: string; number: string };
 /** 系統配的：0 再加 6～9 個數字。安麗的編號不會用 0 開頭。 */
@@ -28,3 +30,22 @@ export const autoCodeWork = (c: Ctx, member: string, country: string): Stmt =>
      SELECT x.value, ?, 'auto', 1, ? FROM json_each(?) x WHERE NOT EXISTS (SELECT 1 FROM person_codes p WHERE p.code = x.value) AND NOT EXISTS (SELECT 1 FROM person_codes p WHERE p.member_id = ? AND p.now = 1) ORDER BY x.key LIMIT 1`,
     member, c.at, JSON.stringify(candidates(country)), member,
   );
+
+/** 整理會員填的編號：只收數字、不可 0 開頭、最多 20 碼；重複的只留一組，最多 50 組。 */
+export function cleanNumbers(raw: unknown): NumberEntry[] {
+  const no = (message: string, reason = "format"): never => fail(422, "invalid_field", message, { field: "member_number", reason });
+  if (!Array.isArray(raw)) return no("會員編號的格式不正確", "type");
+  const out = new Map<string, NumberEntry>();
+  for (const x of raw as { country?: unknown; number?: unknown }[]) {
+    const country = String(x?.country ?? "TW").toUpperCase();
+    const number = String(x?.number ?? "").normalize("NFKC").replace(/\s+/g, "");
+    if (!CALLING_CODES[country]) return no("請選會員編號的國家");
+    if (!/^\d{1,20}$/.test(number)) return no("會員編號只能輸入數字");
+    if (number.startsWith("0")) return no("會員編號不可以 0 開頭");
+    const e = { country, number };
+    out.set(publicCode(e), e);
+  }
+  if (out.size > 50) return no("會員編號最多 50 組", "too_many");
+  return [...out.values()];
+}
+export const sameNumbers = (a: NumberEntry[], b: NumberEntry[]): boolean => a.length === b.length && a.every((x, i) => publicCode(x) === publicCode(b[i]!));
