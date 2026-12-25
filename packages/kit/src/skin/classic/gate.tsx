@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Provider } from "../../session/core.ts";
 import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
+import { fitLine } from "../../ui/fit-line.ts";
 import { LoginMark } from "../../ui/login-mark.tsx";
 import { Press } from "../../ui/press";
 import { Spinner } from "../../ui/spinner";
@@ -19,7 +20,7 @@ const BIG: Record<Provider, { bg: string; ink: string; line?: string }> = {
   apple: { bg: "#000000", ink: "#FFFFFF" },
 };
 export default function Gate({ last, ways, going, onPick, onSkip, note }: GateProps) {
-  const { c, dark, sz, sp } = useTheme();
+  const { c, dark, sz, sp, fs } = useTheme();
   const { say } = useSkin();
   const { width, height } = useWindowDimensions();
   const safe = useSafeAreaInsets();
@@ -29,6 +30,8 @@ export default function Gate({ last, ways, going, onPick, onSkip, note }: GatePr
   const card = flat || width >= 600;
   if (!first) return null;
   const big = BIG[first.id];
+  /** 小按鈕裡的名字最多多寬：字放很大時縮小一點，標誌才不會被擠扁。 */
+  const room = ((flat ? 380 : card ? Math.min(sz(460), width) : width) - sp(40) - sp(10) * (rest.length - 1)) / Math.max(1, rest.length) - sz(26) - sp(8) - 16;
   return (
     <View style={{ flex: 1, backgroundColor: c.background, overflow: "hidden" }}>
       <GateArt width={flat ? width - 396 : width} height={height} open={!!going} />
@@ -65,7 +68,7 @@ export default function Gate({ last, ways, going, onPick, onSkip, note }: GatePr
               {rest.map((w) => (
                 <Press key={w.id} onPress={() => onPick(w.id)} disabled={!!going} label={`用 ${w.label} 進來`} style={{ flex: 1, minHeight: sz(52), borderRadius: 16, borderWidth: 1.5, borderColor: c.border, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: sp(8), opacity: going && going !== w.id ? 0.5 : 1 }}>
                   {going === w.id ? <Spinner size={24} color={c.text} /> : <LoginMark via={w.id} size={sz(w.id === "line" ? 26 : 22)} ink={dark ? "#FFFFFF" : "#000000"} />}
-                  <Text bold style={{ fontSize: 17 }}>
+                  <Text bold fixed style={{ fontSize: fitLine(w.label, room, fs(17), 12) }}>
                     {w.label}
                   </Text>
                 </Press>

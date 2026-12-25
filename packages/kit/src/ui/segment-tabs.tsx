@@ -17,7 +17,7 @@ export function SegmentTabs<T extends string>({ options, value, onChange, perRow
   // 4 個排 2＋2，5 個排 3＋2：不會剩一個孤伶伶的。
   const each = options.length <= perRow ? options.length : Math.min(perRow, Math.ceil(options.length / Math.ceil(options.length / perRow)));
   for (let i = 0; i < options.length; i += each) rows.push(options.slice(i, i + each));
-  const size = (o: SegmentOption<T>) => fitLine(o.label, width && (width - 6) / each - 18 - (o.icon ? sz(18) + 6 : 0) - (o.count ? sz(26) : 0), fs(16), fs(16) * 0.7);
+  const size = (o: SegmentOption<T>) => fitLine(o.label, width && (width - 3 - 3 * each) / each - 13 - (o.icon ? sz(18) + 6 : 0) - (o.count ? sz(26) : 0), fs(16), fs(16) * 0.6);
   return (
     <View role="tablist" onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ padding: 3, gap: 3, borderRadius: 12, backgroundColor: c.surfaceMuted, alignSelf: "stretch" }}>
       {rows.map((row, i) => (
