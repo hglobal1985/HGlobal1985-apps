@@ -1,27 +1,31 @@
-# 看（幫手 2）進度筆記
+# 幫手 2（看）的進度筆記
+
+給接手的人：先看「做到哪」，再看「決定過什麼」。規則正本仍是 `docs/rules/reels-home.md`、`reels-recommend.md`、`member-central.md`（引導頁）。
 
 ## 做到哪
-1. 短影音舞台 `apps/app/stage`：三種播放器、滑動、按鈕、穿插頁、平板與電腦版面都能用（示範資料）。
-2. 伺服器先畫的殼 `apps/learn/src/shell`：`reelPage`、`framePage`、`guidePage`、`upgradingPage`、`offlinePage`、`pageHeaders` 介面定了。內建瀏覽器那一頁目前只有按鈕，花園還沒搬。
-3. 進行中：舞台補細節與測試 → 量速度 → 離線程式 → App 接手 → 花園。
-
-## 給帶頭的：怎麼接
-- 打包：`buildStage({ out, v, app: { js, css } })`（`apps/app/stage/build.mjs`）→ `out/_hg/*`（一年快取）、`out/shell.json`（就是 `ShellAssets`）。
-- 短影音頁：`reelPage({ feed, who, boot, assets, meta, ua, lost?, unread? })`；`who` 用 `whoOf(boot)`。`feed` 是 `null` 時舞台自己去抓。
-- 其他頁：`framePage({ who, boot, assets, meta, ua, tab, title?, sub?, back?, skeleton?, unread? })`；沒給的照網址判斷。
-- 內建瀏覽器：`wantsGuide(path, ua, cookie)` 是真的就回 `guidePage({ meta, assets })`，檔頭用 `pageHeaders(assets, "guide")`。
-- 停機、出錯：`upgradingPage()`，狀態碼 503、加 `retry-after: 180`。
-- 每一頁都加 `pageHeaders(assets)`：只有打包出來的那幾段程式准許執行（`hashes`），網頁裡不可以再多寫 `<script>`。
-- 外框是 `#hg-frame`，App 畫好第一頁由 `firstPaint()`（`apps/app/src/shell/start.web.ts`）拿掉。
-- `app.pages`（打包產生）：外框頁會先叫瀏覽器下載這一頁的程式檔。
+- [x] 短影音舞台 `apps/app/stage/`（不用 React）：畫面 `view/`、行為 `run/`、示範 `demo/`、花園引導頁 `guide/`。
+- [x] 伺服器先畫的殼 `apps/learn/src/shell/`：短影音頁、其他頁的外框、引導頁、升級中、沒網路。
+- [x] 離線程式 `apps/app/sw/`：再打開馬上有畫面、沒網路用存好的、推播、換人清乾淨。
+- [x] App 接手 `apps/app/src/features/reels/`：`host.web.tsx`（告訴舞台擺哪裡、播不播、按了做什麼）、`open-stage.web.ts`（先開在別的分頁時先準備）、`open-reel.web.ts`（App 裡點分享連結）。手機 App 版 `host.tsx` 只留接口，沒有在手機上跑過。
+- [ ] `reels` 伺服器（推薦、三個分頁、穿插、開場短影音、行為紀錄、成效）和搬資料。
+- [ ] `play` 伺服器＋課程頁＋全站唯一的播放器。
+- [ ] `social`（讚、留言、分享、訂閱）。
+- [ ] 聽課模式、離線、影片裡找一句話。
+- [ ] 量速度整頁（`tools/speed/run.mjs` 目前量舞台示範站）、填 `09-速度.md`。
 
 ## 決定過什麼
-- **畫面函式** `stage/view/*` 伺服器和手機共用：不用 DOM、不用 enum，網址和文字一律先過 `esc()`、`url()`。
-- **版面記號**由開頭小程式 `run/head.ts` 放在 `<html>`：`w` 橫著的版面、`s` 分頁列在左邊、`d` 深色；`--tx`、`--ui`、`--sp` 是字、按鈕、間距的倍數，和 App 用同一支 `fitOf`。
-- **YouTube** 正中間的暫停圖示每次開始播會出現 3.9 秒、關不掉，用自己的圓鈕蓋住。
-- **iPhone** 沿用同一個 YouTube 播放器換影片，聲音的許可才留得住；其他手機每支開新的。
-- **播完**：`feed.loops` 決定播幾輪自動換下一支，沒寫＝1（杜杜龍 2026-12-22 第 26 項），0＝一直重播。
+- 一支播完自己換下一支（`ReelFeed.loops` 沒寫＝1；0＝一直重播），照杜杜龍 2026-12-22 第 26 項，和交辦寫的「無限重播」不同。
+- 每次進來預設有聲音；自己按的靜音只在這一次有效。離開後預設停住，「離開後繼續播放聲音」打開才繼續。
+- 第一支沒動之前不畫後面幾頁、不載 App：第一支才不會被搶網路。第一支要用自己主機的短片（YouTube 的播放程式太大，慢 4G 做不到 2 秒）。
+- 影片的開頭只在非蘋果的瀏覽器由離線程式給；走網路的分段也要由離線程式重新包一次，不然瀏覽器會說「來源不一樣」把影片停掉。
+- 離線程式不搶已經打開的頁（沒有 `clients.claim`），影片才不會播到一半斷。
+- 引導頁只有一句「開啟成功殿堂」和一顆「馬上學習」（清單 0-025 的決定；舊規則寫「走進校園」）。改字要重切字型，見 `guide/words.ts`。
+- 開場短片給上傳的人的要求：faststart、每 1 秒一個關鍵畫面、封面 540 寬。
 
 ## 動到的共用檔案
-- `packages/shared/src/stage.ts`：行為紀錄多 `view`、`open`；舞台多 `talk`、`badge`、`refresh`；`ReelFeed.loops`、`ReelMe`、`identity(who, me)`。
-- `.gitignore`：示範影片和打包結果不進程式庫。
+`packages/shared/src/stage.ts`、`packages/devkit/src/http.ts`、`apps/learn/src/shell/index.ts`（接 `hasNext`）、`apps/app/src/shell/always.tsx`（其他分頁的程式先下載、`reels` 一行）、`apps/app/src/shell/bars.tsx`（斷線時下載不到不會壞）、`apps/app/package.json`、`.gitignore`。
+
+## 怎麼測
+- `node --no-warnings --test 'apps/app/stage/tests/*.test.ts' apps/learn/tests/shell.test.ts`
+- 瀏覽器實測：`apps/app/stage/tests/live.mjs`（舞台）、`apps/app/stage/tests/app.mjs`（App 接手，要先打包）、`apps/app/sw/tests/live.mjs`（離線程式）
+- 量速度：`node --no-warnings tools/speed/run.mjs`
