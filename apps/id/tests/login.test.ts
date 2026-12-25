@@ -145,6 +145,16 @@ test("我來過：用以前的 Google 確認一次就接回原本的帳號，還
   assert.ok((await w.browser().signIn("line", line)).searchParams.get("code"));
 });
 
+test("別人把他自己的新登入塞進你的網址：不會接到你的帳號", async () => {
+  const w = await world();
+  w.logins([{ member: "partner", provider: "google" }]);
+  const [bad, good] = [w.browser(), w.browser()];
+  const k = locationOf(await bad.back("line", await bad.start("line"), { sub: "U-bad", name: "壞人" })).searchParams.get("k")!;
+  const to = await good.signIn("google", { sub: "google-partner" }, { claim: k });
+  assert.ok(to.searchParams.get("code"), "本人照樣登入自己的帳號");
+  assert.equal(rowsOf(w.vault, "SELECT * FROM identities WHERE provider = 'line'").length, 0);
+});
+
 test("請人幫我接回來：送出一件給超級管理員，再登入時說還在幫忙，也可以改成用新帳號", async () => {
   const w = await world();
   const b = w.browser();
@@ -359,8 +369,8 @@ test("名冊寫到一半壞掉：說正在處理，排程接著做完，重做�
   const real = w.roster.batch;
   w.roster.batch = () => Promise.reject(new Error("D1_ERROR: 名冊暫時連不上"));
   const res = await b.post("/go/first", { k: ask.searchParams.get("k")! });
-  assert.equal(res.status, 503);
-  assert.match(await res.text(), /網站正在升級中/);
+  assert.equal(res.status, 409);
+  assert.match(await res.text(), /帳號正在準備，請過一分鐘再登入一次/);
   w.roster.batch = real;
   assert.equal(rowsOf(w.roster, "SELECT * FROM persons WHERE name = '斷線範例'").length, 0);
   w.clock.tick(30);

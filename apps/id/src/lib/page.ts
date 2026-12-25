@@ -21,7 +21,7 @@ main.wide p{text-align:left}
 .who img,.who span{width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none}
 .who span{display:grid;place-items:center;background:var(--main);color:var(--on);font-size:24px}
 form{margin:0;display:grid;gap:14px}
-.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;padding:12px 18px;border-radius:16px;border:2px solid var(--main);background:var(--main);color:var(--on);font:600 19px/1.35 inherit;font-family:inherit;text-align:center;text-decoration:none;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;padding:12px 18px;border-radius:16px;border:2px solid var(--main);background:var(--main);color:var(--on);font-family:inherit;font-size:19px;font-weight:600;line-height:1.35;text-align:center;text-decoration:none;cursor:pointer}
 .btn.plain{background:var(--card);color:var(--text);border-color:var(--line)}
 .btn.line{background:#06C755;border-color:#06C755;color:#fff}
 .btn.apple{background:#000;border-color:#000;color:#fff}
@@ -30,7 +30,7 @@ form{margin:0;display:grid;gap:14px}
 .btn svg{flex:none}
 .link{color:var(--link);text-align:center;font-size:17px;padding:10px;display:block;background:none;border:0;font-family:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;width:100%}
 label{display:grid;gap:6px;font-weight:600}
-input,textarea{width:100%;min-height:56px;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font:400 18px/1.5 inherit;font-family:inherit}
+input,textarea{width:100%;min-height:56px;padding:12px 14px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--text);font-family:inherit;font-size:18px;font-weight:400;line-height:1.5}
 textarea{min-height:104px;resize:vertical}
 :focus-visible{outline:3px solid var(--main);outline-offset:3px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px}

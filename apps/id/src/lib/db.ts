@@ -21,7 +21,7 @@ export async function inChunks<T, R>(list: readonly T[], size: number, fn: (part
   return out;
 }
 
-/** 名冊那一半還沒寫進去：排程一分鐘內會接著做完，不是失敗。 */
+/** 名冊那一半還沒寫進去：排程一分鐘內會接著做完，不是失敗。message＝在做哪一件事。 */
 export class Unfinished extends Error {}
 
 /**

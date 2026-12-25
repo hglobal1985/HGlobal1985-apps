@@ -29,6 +29,7 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/login\/(line|google|apple)\/callback$/, returned],
   ["POST", /^\/login\/apple\/callback$/, applePost],
   ["GET", /^\/auth\/(line|google|apple)\/start$/, (c, req, m) => startRelay(c, req, m[0]!)],
+  ["GET", /^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null }, { headers: { "cache-control": "no-store" } })],
 ];
 
 export async function publicFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {

@@ -93,7 +93,9 @@ async function linked(c: Ctx, flow: DoorFlow, who: Identity, mine: boolean): Pro
 /** 他說「我來過」，並用以前的方式確認了一次：把新的登入方式接到原本的帳號。 */
 async function claimed(c: Ctx, req: Request, flow: DoorFlow, who: Identity, member: string | null): Promise<Response> {
   if (!member) return redirect(withQuery("/go/new", { k: flow.claim, how: "back", no: who.provider }));
-  const n = await takeCode<{ who: Identity }>(c, "newcomer", flow.claim!);
+  // 要接的那個新登入，也一定要是這個瀏覽器剛才留下的：別人把自己的代碼塞進網址，不能接到你的帳號
+  const look = await peekCode<{ mark: string }>(c, "newcomer", flow.claim!);
+  const n = look && (await sameBrowser(c, req, look.data.mark)) ? await takeCode<{ who: Identity }>(c, "newcomer", flow.claim!) : null;
   if (n && (await link(c, member, n.data.who, "back", member)) === "linked") count(c, "back.ok");
   touch(c, member, who);
   return finish(c, req, member, flow.t, who.provider);
