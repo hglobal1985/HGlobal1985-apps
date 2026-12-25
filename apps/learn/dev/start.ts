@@ -3,15 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type FakeD1, assetResponse, bindTo, fakeCtx, fakeDo, fakeKV, fakeQueue, fakeR2, openD1, serve } from "../../../packages/devkit/src/index.ts";
-import { FAKE_CARDS, fakeId, fakeRoster } from "../../../packages/member-kit/src/fake.ts";
-import { type Card, type IdClient, type Roster, rosterClient } from "../../../packages/member-kit/src/index.ts";
+import { type Card, idClient, type NewSession, rosterClient } from "../../../packages/member-kit/src/index.ts";
 import { saveSession } from "../../../packages/member-kit/src/session.ts";
-import { rosterFetch } from "../../id/src/roster/handler.ts";
+import { localId } from "../../id/dev/local.ts";
+import { SYSTEM, U1, U2, U3 } from "../../id/dev/seed.ts";
 import { ChatInbox, ChatRoom } from "../src/domains/chat/rooms.ts";
 import { domains } from "../src/domains/index.ts";
 import { App } from "../src/kernel/app.ts";
 import type { Env } from "../src/kernel/env.ts";
-import { randomToken } from "../src/kernel/http.ts";
 import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
@@ -40,7 +39,7 @@ export type DevOptions = {
   dist?: string;
 };
 /** /dev/login?as=… 可以用的代號。 */
-export const WHO: Record<string, string> = { super: "超級管理員", secretary: "總部秘書", president: "會長", reviewer: "審核員", sound: "音控", founder: "寰宇創辦人", partner: "事業經營者", newbie: "剛加入的夥伴", consumer: "會員消費者", outsider: "非安麗會員", guest: "訪客（登出）" };
+export const WHO: Record<string, string> = { super: "超級管理員", secretary: "總部秘書", president: "會長", reviewer: "審核員", sound: "音控", founder: "寰宇創辦人", partner: "事業經營者", newbie: "剛加入的夥伴", consumer: "會員消費者", outsider: "非安麗會員", waiting: "填好了、還沒按通過的夥伴", fresh: "第一次來、還沒填資料的人", guest: "訪客（登出）" };
 
 export async function startDev(o: DevOptions) {
   const file = (n: string) => (o.data ? join(o.data, n) : undefined);
@@ -48,12 +47,14 @@ export async function startDev(o: DevOptions) {
   const db = open("hg-learn.sqlite", "migrations");
   if (!(db.raw.prepare("SELECT 1 FROM courses LIMIT 1").get() as object | undefined)) await seedDemo(db);
 
-  // 名冊：資料夾裡有搬好的名冊就用真的窗口程式，沒有就用示範的假人。
-  const rosterFile = file("hg-roster.sqlite");
-  const rosterDb = rosterFile && existsSync(rosterFile) ? openD1({ file: rosterFile, folders: [join(ROOT, "../id/migrations-roster")], foreignKeys: false }) : null;
-  const real = !!rosterDb && !!(rosterDb.raw.prepare("SELECT 1 FROM persons LIMIT 1").get() as object | undefined);
-  const roster: Roster = real ? rosterClient(bindTo((r) => rosterFetch(r, { DB: rosterDb!, ISSUER: LIVE.replace("learn.", "id.") })), { app: "learn" }) : fakeRoster();
-  const id: IdClient = fakeId();
+  // 會員中心：真的程式（登入、名冊、審核、夫妻、通行證都是真的在跑），開在埠號加一千的地方；LINE、Google、Apple 的登入頁是假的。
+  // 資料夾裡有搬好的名冊就用它，沒有就用示範會員（只放記憶體，重開就還原）。
+  const central = await localId({
+    port: o.port + 1000, learn: `http://localhost:${o.port}`, units: { [SYSTEM]: "sys1", [U1]: "u1", [U2]: "u2", [U3]: "u3" },
+    ...(o.data ? { moved: { roster: file("hg-roster.sqlite")!, vault: file("hg-vault.sqlite")!, files: file("r2-id")! }, ...(o.live ? { images: LIVE.replace("learn.", "id.") } : {}) } : {}),
+  });
+  const roster = rosterClient(central.roster, { app: "learn" });
+  const id = idClient(central.id, { app: "learn" });
 
   const exec = fakeCtx();
   // 推播、寄信、LINE 都是假的；寄了什麼到 /dev/out 看。
@@ -63,7 +64,7 @@ export async function startDev(o: DevOptions) {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
-    ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, ...keys, DEV: "1", GIT_SHA: "dev", ID_URL: central.url, ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
   if (!o.data) await seedOps(env, app.crons);
@@ -78,7 +79,7 @@ export async function startDev(o: DevOptions) {
 
   /** 代號 → 會員編號：用搬來的資料時，找第一個符合的人。 */
   const find = async (as: string): Promise<string | null> => {
-    if (!real) return FAKE_CARDS.some((c) => c.id === as && c.registered) ? as : null;
+    if (central.demo) return as;
     const role = { super: "super_admin", secretary: "secretary", president: "president", reviewer: "reviewer", sound: "sound" }[as];
     if (role) return (await roster.roles({ role: role as never }))[0]?.member ?? null;
     const pick = async (ok: (c: Card) => boolean, kinds?: Card["kind"][]) => {
@@ -97,17 +98,15 @@ export async function startDev(o: DevOptions) {
   const login = async (as: string): Promise<{ cookies: string[]; token: string | null }> => {
     if (as === "guest") return { cookies: logoutCookies(env), token: null };
     const who = await find(as);
-    const answer = who && (await roster.viewer(who));
-    if (!answer) return { cookies: [], token: null };
-    const token = `${answer.card.id}.${randomToken()}`;
-    const now = new Date().toISOString();
-    await saveSession({ db, roster, id, now, after: () => undefined }, token, `dev-${randomToken(8)}`, answer, "本機", "web");
-    return { cookies: loginCookies(env, token), token };
+    if (!who || !(await roster.viewer(who))) return { cookies: [], token: null };
+    const n = await id.call<NewSession>("session/redeem", { pass: await central.pass(who), device: "本機", platform: "web" });
+    await saveSession({ db, roster, id, now: new Date().toISOString(), after: () => undefined }, n.token, n.sid, n.answer, "本機", "web");
+    return { cookies: loginCookies(env, n.token), token: n.token };
   };
 
   const devPage = (note = "") =>
     new Response(
-      `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>本機換身分</title><body style="font:16px/1.8 sans-serif;padding:20px;background:#F8F6EF;color:#1D2A22"><h1 style="font-size:20px">本機換身分</h1><p>${note}</p>${Object.entries(WHO).map(([k, n]) => `<p><a href="/dev/login?as=${k}">${n}（${k}）</a></p>`).join("")}<p>資料：${o.data ? "搬來的（打過碼）" : "示範"}；名冊：${real ? "搬來的" : "示範的假人"}</p>`,
+      `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>本機換身分</title><body style="font:16px/1.8 sans-serif;padding:20px;background:#F8F6EF;color:#1D2A22"><h1 style="font-size:20px">本機換身分</h1><p>${note}</p>${Object.entries(WHO).map(([k, n]) => `<p><a href="/dev/login?as=${k}">${n}（${k}）</a></p>`).join("")}<p>資料：${o.data ? "搬來的（打過碼）" : "示範"}；會員：${central.demo ? "示範的假人" : "搬來的"}；會員中心：<a href="${central.url}/login">${central.url}</a></p>`,
       { headers: { "content-type": "text/html; charset=utf-8" } },
     );
 
@@ -151,11 +150,14 @@ export async function startDev(o: DevOptions) {
       return (req.method === "GET" && (await fromLive(u))) || app.fetch(req, env, exec);
     },
   });
-  const timer = o.cron ? setInterval(() => void app.scheduled(env, exec).catch((e) => console.error("排程失敗：", e)), 60_000) : null;
+  const center = await serve({ port: o.port + 1000, fetch: central.public });
+  const minute = () => Promise.all([app.scheduled(env, exec), central.minute()]);
+  const timer = o.cron ? setInterval(() => void minute().catch((e) => console.error("排程失敗：", e)), 60_000) : null;
   return {
     url: s.url, app, env, exec, login, roster, out,
     close: () => {
       if (timer) clearInterval(timer);
+      center.close();
       s.close();
     },
   };

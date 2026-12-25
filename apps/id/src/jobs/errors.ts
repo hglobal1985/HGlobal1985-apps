@@ -1,0 +1,48 @@
+/**
+ * 每一款 App 的錯誤統計：只收「種類、頁面、版本、幾次」，不收任何文字，留 35 天。
+ * 每週整理成一封信寄給超級管理員（weekly）；一個錯都沒有就不寄。
+ */
+import type { Ctx } from "../env.ts";
+import { batch, row, type Stmt, st } from "../lib/db.ts";
+import { fail } from "../lib/errors.ts";
+
+export const ERROR_KINDS: Record<string, string> = { crash: "程式當機", render: "畫面顯示錯誤", network: "網路連線錯誤", api: "伺服器回應錯誤", auth: "登入錯誤", other: "其他" };
+export const ERROR_DAYS = 35;
+/** 一款 App 一天最多幾種「種類＋頁面＋版本」：有人亂送也塞不滿資料庫。 */
+const KINDS_A_DAY = 200;
+export type ErrorReport = { kind: string; page: string; version: string; n: number };
+
+const no = (message: string): never => fail(422, "invalid_field", message);
+/** 頁面只留路徑；像編號的那一段換成 :id，才不會把課程、會員的編號記下來。 */
+function pageOf(raw: string): string {
+  const path = (raw.split(/[?#]/)[0] ?? "").trim();
+  if (!path.startsWith("/")) return no("page 要以 / 開頭（只要路徑）。");
+  const like = (s: string): boolean => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s) || /^\d{4,}$/.test(s) || (s.length >= 12 && /\d/.test(s) && /^[\w-]+$/.test(s));
+  const out = path.split("/").map((s) => (like(s) ? ":id" : s)).join("/");
+  return out.length <= 120 && /^\/[A-Za-z0-9_\-./:]*$/.test(out) ? out : no("page 只能是 120 字以內的路徑（英數、- _ . /）。");
+}
+export function readReports(raw: unknown): ErrorReport[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 20) return no("reports 要有 1 到 20 筆。");
+  return raw.map((x: unknown) => {
+    const v = x && typeof x === "object" ? (x as Record<string, unknown>) : no("每筆回報需為物件。");
+    if (typeof v.kind !== "string" || !Object.hasOwn(ERROR_KINDS, v.kind)) return no(`kind 只能是 ${Object.keys(ERROR_KINDS).join("、")}。`);
+    if (typeof v.page !== "string") return no("page 必填。");
+    if (typeof v.app_version !== "string" || !/^\d{1,4}(\.\d{1,4}){0,3}$/.test(v.app_version)) return no("app_version 格式要像 1.2.3。");
+    const n = v.count === undefined ? 1 : v.count;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 1000) return no("count 要是 1 到 1000 的整數。");
+    return { kind: v.kind, page: pageOf(v.page), version: v.app_version, n };
+  });
+}
+/** 台灣的今天。 */
+export const errorDay = (c: Ctx, back = 0): string => new Date(c.now.getTime() + (8 - 24 * back) * 3_600_000).toISOString().slice(0, 10);
+
+/** 記下來；今天這款 App 的種類已經滿了，只加到已經有的那幾種。回收了幾筆。 */
+export async function keepReports(c: Ctx, app: string, list: ErrorReport[]): Promise<number> {
+  const day = errorDay(c);
+  const used = (await row<{ n: number }>(c.vault, "SELECT COUNT(*) AS n FROM error_counts WHERE app = ? AND day = ?", app, day))!.n;
+  const one = (x: ErrorReport): Stmt =>
+    used + list.length <= KINDS_A_DAY
+      ? st("INSERT INTO error_counts (app, day, kind, page, version, n) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (app, day, kind, page, version) DO UPDATE SET n = n + excluded.n", app, day, x.kind, x.page, x.version, x.n)
+      : st("UPDATE error_counts SET n = n + ? WHERE app = ? AND day = ? AND kind = ? AND page = ? AND version = ?", x.n, app, day, x.kind, x.page, x.version);
+  return (await batch(c.vault, list.map(one))).filter((r) => (r.meta?.changes ?? 1) > 0).length;
+}

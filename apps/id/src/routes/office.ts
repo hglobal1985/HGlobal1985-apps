@@ -5,7 +5,8 @@ import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
 import { today, overview } from "../members/today.ts";
 import { undoBatch } from "../members/undo.ts";
-import { appCheck, appDrop, appKey, appKeyStop, appList, appOrder, appSave, appState, featureList, featureSave } from "../registry.ts";
+import { featureList, featureSave } from "../features.ts";
+import { appCheck, appDrop, appKey, appKeyStop, appList, appOrder, appSave, appState } from "../registry.ts";
 import { app, me, type Routes } from "../route.ts";
 import { hqOnly, list, self, str, superOnly, sure } from "../who.ts";
 
