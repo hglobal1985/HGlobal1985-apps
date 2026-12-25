@@ -5,7 +5,7 @@ import { nameWork, partsWork } from "./names.ts";
 import { autoCodeWork } from "./number.ts";
 
 export type NewMember = { id: string; name?: string | null; avatar?: string | null; country: string; app: string | null };
-/** 登入方式沒有給名字時先這樣叫，第一頁就會請他填。 */
+/** 登入方式帶來的名字只當暱稱留著，任何畫面都不顯示；沒有給的時候先寫這個。真正的名字由本人在第一頁填。 */
 export const NO_NAME = "新朋友";
 
 /** 名字：去掉換行和看不見的字，最多 50 個字。 */
@@ -18,7 +18,7 @@ export function createWork(c: Ctx, v: NewMember): Stmt[] {
     st("INSERT INTO persons (id, registered, name, avatar, avatar_from, country, dist, source, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)", v.id, name, v.avatar ?? null, v.avatar ? "login" : null, v.country, v.id, v.app, c.at, c.at),
     autoCodeWork(c, v.id, v.country),
     nameWork(v.id, "name", name),
-    ...partsWork(v.id, [name]),
+    ...partsWork(v.id),
     event(c, "card", v.id),
   ];
 }

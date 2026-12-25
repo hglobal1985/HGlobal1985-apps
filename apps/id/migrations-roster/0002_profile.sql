@@ -34,12 +34,12 @@ CREATE TABLE field_shown (
   PRIMARY KEY (member_id, key)
 ) WITHOUT ROWID;
 
--- 審核申請（中心、獎銜）：現在的值在 persons／dists，申請和歷史在這裡，兩邊分開。
+-- 審核申請（中心、獎銜；開關打開時還有「會員消費者」）：現在的值在 persons／dists，申請和歷史在這裡，兩邊分開。
 CREATE TABLE requests (
   id         TEXT PRIMARY KEY,
   member_id  TEXT NOT NULL,
-  field      TEXT NOT NULL CHECK (field IN ('center', 'rank')),
-  value      TEXT,                                     -- 要改成什麼：中心編號或獎銜代碼；text 有字時是 null
+  field      TEXT NOT NULL CHECK (field IN ('center', 'rank', 'consumer')),
+  value      TEXT,                                     -- 要改成什麼：中心編號或獎銜代碼；text 有字時是 null；consumer 是空的
   text       TEXT,                                     -- 無、不知道、清單以外的中心名稱
   state      TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'approved', 'rejected', 'replaced', 'withdrawn')),
   unit       TEXT,                                     -- 哪個中心的審核員、會長可以按；null＝只有總部

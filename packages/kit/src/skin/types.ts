@@ -22,8 +22,6 @@ export type GateProps = {
   onPick: (via: Provider) => void;
   /** 先不登入，隨便看看。 */
   onSkip: () => void;
-  /** 幫長輩進來。 */
-  onHelp?: () => void;
   /** 登入沒成功時的一句話。 */
   note?: string | null;
 };

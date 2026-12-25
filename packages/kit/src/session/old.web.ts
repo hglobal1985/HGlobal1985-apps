@@ -14,8 +14,12 @@ const read = (key: string): string | null => {
     return null;
   }
 };
+/** 會員中心說「這一份早就登出了」的舊登入：記住它的尾巴，以後不再拿它去換（舊的照樣留著，不清掉）。 */
+const DEAD = "hg:old-login-dead";
+const tail = (t: string): string => t.slice(-12);
+const alive = (t: string | null): string | null => (t && read(DEAD) !== tail(t) ? t : null);
 /** 有沒有（馬上知道，用來決定先不要畫成訪客）。 */
-export const hasOldLogin = (): boolean => !!read(REFRESH);
+export const hasOldLogin = (): boolean => !!alive(read(REFRESH));
 
 /** 有些瀏覽器只清 localStorage，舊版另外存了一份在 IndexedDB。讀不到、太久都算沒有，不可以卡住開機。 */
 function mirror(): Promise<string | null> {
@@ -42,9 +46,17 @@ function mirror(): Promise<string | null> {
   });
 }
 export async function readOldLogin(): Promise<OldLogin | null> {
-  const refresh = read(REFRESH) ?? (await mirror());
+  const refresh = alive(read(REFRESH) ?? (await mirror()));
+  if (!refresh) return null;
   const access = Number(read(ACCESS_END)) > Date.now() + 30_000 ? read(ACCESS) : null;
-  return refresh || access ? { ...(refresh ? { refresh } : {}), ...(access ? { access } : {}) } : null;
+  return { refresh, ...(access ? { access } : {}) };
+}
+export function oldLoginDead(old: OldLogin): void {
+  try {
+    if (old.refresh) window.localStorage.setItem(DEAD, tail(old.refresh));
+  } catch {
+    /* 存不進去就算了：下次再問一次而已 */
+  }
 }
 export const lastProviderSaved = (): string | null => read("hglobal.learn.last-provider");
 /** 同一個瀏覽器的好幾個分頁同時打開時，只讓一個去換。 */
@@ -54,6 +66,17 @@ export function oneAtATime<T>(name: string, fn: () => Promise<T>): Promise<T> {
 }
 /** 讀得到的小記號：上次是不是會員（只用來決定先畫哪一種外框，不是登入憑證）。 */
 export const wasMember = (): boolean => /(?:^|;\s*)hg_in=1/.test(document.cookie);
+/** 從主畫面圖示打開的（沒有網址列）。 */
+export const fromHomeIcon = (): boolean => (navigator as { standalone?: boolean }).standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+/** 蘋果的手機、平板、電腦（在 LINE 裡打開的不算：那裡 LINE 登入最快）。 */
+export const appleFirst = (): boolean => /iPhone|iPad|Macintosh/.test(navigator.userAgent) && !/\bLine\//i.test(navigator.userAgent);
+/** 伺服器留的一句話（登入方式加好了、沒加成功）；讀完就清掉，不會說第二次。 */
+export function takeSay(): string | null {
+  const v = /(?:^|;\s*)hg_say=([^;]+)/.exec(document.cookie)?.[1];
+  if (!v) return null;
+  document.cookie = "hg_say=; Max-Age=0; Path=/";
+  return decodeURIComponent(v);
+}
 /** 整頁離開去登入。 */
 export const goAway = (url: string): void => window.location.assign(url);
 export const herePath = (): string => window.location.pathname + window.location.search;

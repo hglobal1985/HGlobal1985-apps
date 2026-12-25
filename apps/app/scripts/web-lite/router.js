@@ -12,6 +12,8 @@ export { nothing as DefaultNavigator, nothing as EmptyRoute, nothing as Navigato
 // 長按連結的預覽、放大換頁：只有 iPhone App 有。
 export { nothing as ZoomTransitionEnabler, pass as LinkPreviewContextProvider, pass as ZoomTransitionSourceContextProvider, pass as ZoomTransitionTargetContextProvider, no as isZoomTransitionEnabled, nothing as disableZoomTransition };
 export const useLinkPreviewContext = () => ({ isStackAnimationDisabled: false, openPreviewKey: undefined, setOpenPreviewKey: nothing });
+// 原生的分頁列：只有 iPhone App 有。
+export { no as isNativeTabTrigger, nothing as convertTabPropsToOptions, nothing as NativeTabTrigger };
 // 開機畫面、原生畫面的設定、網頁元件的導覽：網頁版沒有。
 export { nothing as cancelSplashScreenAnimationFrame, nothing as hide, later as hideAsync, nothing as initScreensFeatureFlags, nothing as maybeHideSplashScreen, later as preventAutoHideAsync, later as _internal_maybeHideAsync, later as _internal_preventAutoHideAsync, nothing as useDomComponentNavigation };
 // 伺服器載入資料、效能記號：我們用自己的（@kit/data、伺服器的 __BOOT__）。

@@ -5,6 +5,9 @@
 import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { reportCrash } from "@kit/data";
 import { warmPage } from "@kit/layers";
+import { sayOf } from "@kit/session/core.ts";
+import { takeSay } from "@kit/session/old";
+import { flashText } from "@kit/ui";
 import { TABS } from "@shared/routes.ts";
 
 const PARTS: Record<string, ComponentType> = {
@@ -15,6 +18,9 @@ const PARTS: Record<string, ComponentType> = {
 export function Always() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    // 剛從會員中心回來：登入方式加好了、或沒加成功，說一句。
+    const say = sayOf(takeSay());
+    if (say) flashText(say.text, say.ok ? "good" : "bad");
     const t = setTimeout(() => {
       setReady(true);
       // 其他分頁的程式也先下載好：第一次按過去就不用等。斷線那一條提示要先有，斷了線才下載得到。

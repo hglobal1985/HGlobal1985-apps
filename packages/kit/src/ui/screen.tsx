@@ -12,6 +12,7 @@ import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { AppMark } from "./app-mark";
 import { BackToTop } from "./back-to-top";
+import { usePageTitle } from "./page-title";
 import { ScrollBox, useScrollBox } from "./scroll-box.ts";
 import { PullRefresh } from "./pull-refresh";
 import { TopBar, type TopBarProps } from "./top-bar.tsx";
@@ -47,56 +48,80 @@ export type ScreenProps = {
   scroll?: boolean;
   onScroll?: (y: number) => void;
   scrollRef?: RefObject<ScrollViewInstance | null>;
+  /** 電腦寬螢幕放在右邊那一欄的東西；其他裝置接在內容最下面。 */
+  aside?: ReactNode;
   children?: ReactNode;
 };
-export function Screen({ title, subtitle, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, children }: ScreenProps) {
+export function Screen({ title, subtitle, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, aside, children }: ScreenProps) {
   const { c, sp } = useTheme();
   const l = useLayout();
   const safe = useSafeAreaInsets();
   const { bottom } = useVisible();
   const box = useScrollBox(scrollRef);
+  usePageTitle(title);
   const [far, setFar] = useState(false);
   const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
   const side = bare ? 0 : l.gutter;
+  /** 固定在上面、下面的那一條，裡面的東西和內容對齊。 */
+  const inner = { width: "100%", maxWidth: max, alignSelf: "center", gap: sp(8) } as const;
+  const asideRight = !!aside && l.aside;
   const body = (
-    <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>{children}</View>
+    <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>
+      {children}
+      {asideRight ? null : aside}
+    </View>
   );
   return (
     <View style={{ flex: 1, backgroundColor: c.background, minHeight: 0 }}>
       {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={right} />)}
-      {top ? <View style={{ backgroundColor: c.bar, paddingHorizontal: l.gutter, paddingVertical: sp(8), boxShadow: shadow.bar, zIndex: 1 }}>{top}</View> : null}
-      <View style={{ flex: 1, minHeight: 0 }}>
-        {scroll ? (
-          <ScrollBox.Provider value={box}>
-            <ScrollView
-              ref={box.ref}
-              {...({ dataSet: { scroll: "main" } } as object)}
-              style={{ flex: 1 }}
-              contentContainerStyle={{ flexGrow: 1 }}
-              keyboardShouldPersistTaps="handled"
-              scrollEventThrottle={32}
-              onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                const { y } = e.nativeEvent.contentOffset;
-                box.tell(y, e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y);
-                setFar(y > 320);
-                onScroll?.(y);
-              }}
-            >
-              {onRefresh ? <PullRefresh onRefresh={onRefresh} box={box.ref} /> : null}
+      {top ? (
+        <View style={{ backgroundColor: c.bar, paddingHorizontal: l.gutter, paddingVertical: sp(8), boxShadow: shadow.bar, zIndex: 1 }}>
+          <View style={inner}>{top}</View>
+        </View>
+      ) : null}
+      <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {scroll ? (
+            <ScrollBox.Provider value={box}>
+              <ScrollView
+                ref={box.ref}
+                {...({ dataSet: { scroll: "main" } } as object)}
+                style={{ flex: 1 }}
+                contentContainerStyle={{ flexGrow: 1 }}
+                keyboardShouldPersistTaps="handled"
+                scrollEventThrottle={32}
+                onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                  const { y } = e.nativeEvent.contentOffset;
+                  box.tell(y, e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y);
+                  setFar(y > 320);
+                  onScroll?.(y);
+                }}
+              >
+                {onRefresh ? <PullRefresh onRefresh={onRefresh} box={box.ref} /> : null}
+                {hero}
+                {body}
+              </ScrollView>
+              <BackToTop show={far} box={box.ref} lift={!!fab} />
+            </ScrollBox.Provider>
+          ) : (
+            <>
               {hero}
               {body}
-            </ScrollView>
-            <BackToTop show={far} box={box.ref} lift={!!fab} />
-          </ScrollBox.Provider>
-        ) : (
-          <>
-            {hero}
-            {body}
-          </>
-        )}
-        {fab ? <View style={{ position: "absolute", right: sp(16), bottom: sp(16), pointerEvents: "box-none" }}>{fab}</View> : null}
+            </>
+          )}
+          {fab ? <View style={{ position: "absolute", right: sp(16), bottom: sp(16), pointerEvents: "box-none" }}>{fab}</View> : null}
+        </View>
+        {asideRight ? (
+          <ScrollView style={{ flexGrow: 0, flexBasis: 320 }} contentContainerStyle={{ gap: sp(gap), paddingTop: sp(14), paddingBottom: sp(28), paddingRight: l.gutter }}>
+            {aside}
+          </ScrollView>
+        ) : null}
       </View>
-      {footer ? <View style={{ backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: l.gutter, paddingTop: sp(10), paddingBottom: sp(10) + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>{footer}</View> : null}
+      {footer ? (
+        <View style={{ backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: l.gutter, paddingTop: sp(10), paddingBottom: sp(10) + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>
+          <View style={inner}>{footer}</View>
+        </View>
+      ) : null}
     </View>
   );
 }

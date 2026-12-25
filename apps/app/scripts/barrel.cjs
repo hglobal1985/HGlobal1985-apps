@@ -25,6 +25,9 @@ const BARRELS = {
   "@shared/index.ts": "packages/shared/src/index.ts",
   // expo-router 自己的總名單會把抽屜、原生分頁…全部帶進來：網頁版也直接拿那一個檔。
   "expo-router": "node_modules/expo-router/build/exports.d.ts",
+  // 讀資料的套件：只要「讀、一頁一頁讀」，其他（預先打包、串流、多筆一起讀…）不要跟進來。
+  "@tanstack/react-query": "node_modules/@tanstack/react-query/build/modern/index.js",
+  "@tanstack/query-core": "node_modules/@tanstack/query-core/build/modern/index.js",
 };
 const files = new Set();
 const read = (f) => (files.add(f), fs.readFileSync(f, "utf8"));
@@ -50,7 +53,7 @@ function namesOf(file, seen = new Set()) {
       out.set(as, deep ?? (m[2] ? { file: path.join(dir, m[2]), from } : (got.get(from) ?? { file, from })));
     }
   }
-  for (const m of src.matchAll(/^export\s+\*\s+from\s*["']([^"']+)["']/gm)) for (const [k, v] of namesOf(path.join(dir, m[1]), seen)) if (!out.has(k)) out.set(k, v);
+  for (const m of src.matchAll(/^export\s+\*\s+from\s*["']([^"']+)["']/gm)) for (const [k, v] of namesOf(BARRELS[m[1]] ? path.join(ROOT, BARRELS[m[1]]) : path.join(dir, m[1]), seen)) if (!out.has(k)) out.set(k, v);
   for (const m of src.matchAll(/^export\s+(?:declare\s+)?(?:async\s+)?(?:const|let|function\*?|class)\s+([A-Za-z_$][\w$]*)/gm)) out.set(m[1], { file, from: m[1] });
   return out;
 }

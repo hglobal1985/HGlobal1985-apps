@@ -1,14 +1,31 @@
-/** 帶頭的設定：三種身分看得到什麼、內容分色（短影音推薦）、分享文字。 */
+/** 帶頭的設定：三種身分看得到什麼、內容分色（短影音推薦）、分享文字、學習金句。 */
 import { DEFAULT_AUDIENCE, openRule } from "../../../packages/shared/src/gate.ts";
+import { cleanShare } from "../../../packages/shared/src/share.ts";
 import { DEFAULT_TOPICS, cleanTopics, topicsOf } from "../../../packages/shared/src/topics.ts";
 
 export default {
   name: "settings",
   after: ["catalog"],
-  takes: ["learn.space_settings", "learn.reel_rec_log"],
+  takes: ["learn.space_settings", "learn.reel_rec_log", "learn.quotes"],
   run(m) {
     const { learn } = m.old;
     const space = new Map(learn.rows("space_settings").map((r) => [r.k, r.v]));
+
+    // ── 分享文字（後台「分享文字」）：只是欄位改名字，內容一個字都不變 ──
+    const sh = m.setting("ui_config.share", {});
+    const share = cleanShare({
+      line: sh.shareLine, sep: sh.nameSeparator, emptyLine: sh.emptyLine, lead: sh.linkLead, site: sh.siteName, titleSep: sh.titleSeparator, titleBadge: sh.titleBadge,
+      showAddress: sh.showAddress, addressIcon: sh.addressIcon, showQuote: sh.showQuote, fallback: sh.fallbackDescription, hq: sh.hqName,
+      typeLead: sh.typeLead, typeFormat: sh.typeLeadFormat, shortMax: sh.shortMaxMin, types: Object.fromEntries(Object.entries(sh.shareTypes ?? {}).map(([k, t]) => [k, { label: t.label, icon: t.emoji }])),
+      centerLine: sh.centerShareLine, reelLine: sh.reelShareLine, helperLine: sh.reviewerInviteText,
+      recipePrefix: sh.recipePrefix, recipeAliases: sh.recipeAliases, recipeMore: sh.recipeText, recipeBy: sh.recipeUploaderText?.replaceAll("{暱稱}", "{姓名}"),
+    });
+    m.putSetting("share", share);
+    for (const [k, was] of Object.entries({ line: sh.shareLine, lead: sh.linkLead, site: sh.siteName, centerLine: sh.centerShareLine, reelLine: sh.reelShareLine, helperLine: sh.reviewerInviteText, recipeMore: sh.recipeText })) if (was) m.same(`分享文字 ${k}`, share[k], was);
+
+    // ── 學習金句 ──
+    const quotes = learn.all("SELECT id, body FROM quotes WHERE TRIM(body) != '' ORDER BY created_at, id").map((r) => ({ id: r.id, text: r.body.trim() }));
+    m.putSetting("quotes", { list: quotes });
 
     // ── 內容分色：以前的「短影音推薦」；系列以前用名字，現在用編號 ──
     const live = m.json(space.get("reels-rec"), null);

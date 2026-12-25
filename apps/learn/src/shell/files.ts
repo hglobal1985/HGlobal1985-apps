@@ -5,10 +5,10 @@ import type { ShellAssets } from "./types.ts";
 
 const plainText = (text: string, status: number, headers: Record<string, string> = {}): Response => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", ...headers } });
 
-/** 打包好的 shell.json：這一版的程式檔名、舞台、安全設定要的編號。同一個執行環境只讀一次。 */
+/** 打包好的 shell.json：這一版的程式檔名、舞台、安全設定要的編號。同一個執行環境只讀一次（本機每次都讀，重新打包後不用重開）。 */
 export async function shellAssets(c: Ctx): Promise<ShellAssets> {
   const had = c.mem.slots.get("shell");
-  if (had) return had.value as ShellAssets;
+  if (had && c.env.DEV !== "1") return had.value as ShellAssets;
   const res = await c.env.ASSETS?.fetch(new URL("/shell.json", c.url.origin).href);
   if (!res?.ok) throw new Error("找不到 shell.json：前台還沒打包");
   const value = (await res.json()) as ShellAssets;
@@ -33,6 +33,8 @@ async function oldBuild(c: Ctx, path: string, ext: string): Promise<Response> {
   } as ResponseInit);
 }
 
+const JUNK = /^\/(?:\.|wp-|cgi-bin\/)|\.(?:php\d?|aspx?|jsp|cgi|env|git|sql|bak)$/i;
+const ONE_FILE = /^\/[^/]+\.(?:zip|gz|ya?ml|ini|log|sh|xml|txt|ico|png|jpe?g|gif|webp|svg|js|mjs|css|map|json|html?)$/i;
 /** 是檔案就回答，不是（要畫畫面的網址）回 null。 */
 export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
   const built = BUILT.exec(path);
@@ -44,6 +46,7 @@ export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" } });
   }
   // 網站沒有的檔案（/wp-login.php、/robots.txt、/.well-known/…）：簡單說沒有，不用查資料庫、不用畫整頁。
-  if (/^\/\.|\.(?:php\d?|aspx?|jsp|cgi|env|git|sql|bak|zip|gz|ya?ml|ini|log|sh|xml|txt|ico|png|jpe?g|gif|webp|svg|js|mjs|css|map|json|html?)$/i.test(path)) return plainText("沒有這個檔案", 404, { "cache-control": "public, max-age=300" });
+  // 資料夾、標籤的名稱可以有「.jpg」這種字，所以一般的檔名只看第一層。
+  if (JUNK.test(path) || ONE_FILE.test(path)) return plainText("沒有這個檔案", 404, { "cache-control": "public, max-age=300" });
   return null;
 }
