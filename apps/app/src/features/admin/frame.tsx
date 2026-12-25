@@ -41,14 +41,14 @@ function Door() {
   );
 }
 function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
-  const { c, sz, sp } = useTheme();
+  const { c, fs, sz, sp } = useTheme();
   const { width } = useWindowDimensions();
   const safe = useSafeAreaInsets();
   const path = usePathname();
   const { bottom: keyboard } = useVisible();
   const open = panel.use();
   const rail = width >= RAIL_MIN;
-  const railW = rail ? railWidth(width) + safe.left : 0;
+  const railW = rail ? railWidth(width, fs(100) / 100) + safe.left : 0;
   const bar = !rail && keyboard < 80;
   const barH = sz(74) + safe.bottom;
   useSetFloor(rail ? safe.bottom : barH, true);
@@ -58,7 +58,7 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
       {rail ? <Rail path={path} wide={width >= FULL_RAIL_MIN} width={railW} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         {rail ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: sp(14), paddingTop: safe.top + sp(16), paddingRight: sp(20) + safe.right, paddingLeft: sp(8), paddingBottom: sp(4) }}>
+          <View style={{ zIndex: 1, flexDirection: "row", alignItems: "center", gap: sp(14), paddingTop: safe.top + sp(16), paddingRight: sp(20) + safe.right, paddingLeft: sp(8), paddingBottom: sp(4) }}>
             <Press squeeze="row" label="找東西" onPress={() => panel.set("find")} style={{ flex: 1, minHeight: sz(50), borderRadius: 999, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", gap: sp(11), paddingHorizontal: sp(20), boxShadow: shadow.card }}>
               <Icon name="ph-magnifying-glass-bold" size={21} color={c.accentText} />
               <Text tone="muted" lines={1} style={{ flex: 1 }}>

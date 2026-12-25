@@ -13,7 +13,8 @@ import { leaveAdmin, toRoom } from "./to-room.ts";
 
 /** 這個寬度以上，圖示旁邊放得下字。 */
 export const FULL_RAIL_MIN = 1100;
-export const railWidth = (w: number): number => (w >= FULL_RAIL_MIN ? 226 : 92);
+/** 左欄多寬。big＝字的倍數：平板的字比較大，「中心與活動」五個字才放得下。 */
+export const railWidth = (w: number, big: number): number => (w >= FULL_RAIL_MIN ? Math.round(Math.max(226, 130 + 84 * big)) : 92);
 
 export function Rail({ path, wide, width }: { path: string; wide: boolean; width: number }) {
   const { c, sz, sp } = useTheme();

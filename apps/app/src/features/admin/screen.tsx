@@ -43,14 +43,11 @@ export function AdminScreen({ code, title, sub, count, home, up, right, top, chi
       title={name}
       width={width}
       up={parent}
-      bar={<Head title={name} sub={sub} count={count} hint={page?.hint} home={home} up={parent} right={right} />}
-      top={
-        family.length > 1 || top ? (
-          <>
-            {family.length > 1 ? <Family list={family} now={page!.code} label={room?.label ?? ""} /> : null}
-            {top}
-          </>
-        ) : undefined
+      bar={
+        <Head title={name} sub={sub} count={count} hint={page?.hint} home={home} up={parent} right={right}>
+          {family.length > 1 ? <Family list={family} now={page!.code} label={room?.label ?? ""} /> : null}
+          {top}
+        </Head>
       }
     >
       {no ? <EmptyState icon="lock-closed" title="這一頁不是你的職務在用" body="需要的話，請跟杜杜龍說一聲。" /> : children}
@@ -66,7 +63,7 @@ function Round({ icon, label, onPress }: { icon: IconName; label: string; onPres
     </Press>
   );
 }
-function Head({ title, sub, count, hint, home, up, right }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode }) {
+function Head({ title, sub, count, hint, home, up, right, children }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode; children?: ReactNode }) {
   const { c, sz, sp } = useTheme();
   const { large, gutter } = useLayout();
   const safe = useSafeAreaInsets();
@@ -92,7 +89,12 @@ function Head({ title, sub, count, hint, home, up, right }: { title: string; sub
               {title}
             </Text>
             {count ? <CountPill count={count} tone="danger" /> : null}
-            {hint ? <IconButton icon="help-circle-outline" label="這一頁是做什麼的" color={c.textMuted} onPress={() => setHelp(!help)} /> : null}
+            {hint ? (
+              // 按得到的範圍照樣是 48，只是不把標題列撐高。
+              <View style={{ marginVertical: -8, marginLeft: -sp(8) }}>
+                <IconButton icon="help-circle-outline" label="這一頁是做什麼的" color={c.textMuted} onPress={() => setHelp(!help)} />
+              </View>
+            ) : null}
           </View>
           {sub ? (
             <Text variant="callout" tone="muted" lines={2}>
@@ -108,6 +110,7 @@ function Head({ title, sub, count, hint, home, up, right }: { title: string; sub
           {hint}
         </Text>
       ) : null}
+      {children}
     </View>
   );
 }

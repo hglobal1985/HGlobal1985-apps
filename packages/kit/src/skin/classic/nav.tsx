@@ -7,7 +7,7 @@ import { CountPill } from "../../ui/count-pill.tsx";
 import { Icon } from "../../ui/icon";
 import { Press } from "../../ui/press";
 import { Text } from "../../ui/text.tsx";
-import { AppMark } from "../../ui/top-bar.tsx";
+import { AppMark } from "../../ui/app-mark";
 import type { NavProps, NavTab } from "../types.ts";
 
 export function Nav(props: NavProps) {

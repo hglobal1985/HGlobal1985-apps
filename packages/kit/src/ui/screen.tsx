@@ -10,10 +10,11 @@ import { useLayout } from "../theme/layout.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
+import { AppMark } from "./app-mark";
 import { BackToTop } from "./back-to-top";
 import { ScrollBox, useScrollBox } from "./scroll-box.ts";
 import { PullRefresh } from "./pull-refresh";
-import { AppMark, TopBar, type TopBarProps } from "./top-bar.tsx";
+import { TopBar, type TopBarProps } from "./top-bar.tsx";
 
 export type ScreenProps = {
   title: string;

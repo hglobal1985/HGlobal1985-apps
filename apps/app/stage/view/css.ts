@@ -27,8 +27,7 @@ export const NAV_CSS = `
 .s .nv{--b:#fff;--ln:#E2DFD2;--ink:#1D2A22;--ac:#0C603C;top:0;right:auto;width:232px;box-sizing:border-box;background:var(--b);border-right:1px solid var(--ln);box-shadow:none;padding:calc(env(safe-area-inset-top,0px) + 14px*var(--sp,1)) calc(12px*var(--sp,1)) 0}
 .s.d .nv{--b:#1C2020;--ln:#343B38;--ink:#EEEFEB;--ac:#5DB383}
 .s .nv p{display:flex;align-items:center;gap:calc(10px*var(--sp,1));margin:0;padding:0 calc(6px*var(--sp,1)) calc(18px*var(--sp,1));color:var(--ink);font:700 calc(17px*var(--tx,1))/calc(24px*var(--tx,1)) ${FONT}}
-.nv i{flex:none;display:grid;place-items:center;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));border-radius:9px;background:#0C603C;color:#F5C842}
-.nv i svg{width:calc(25px*var(--ui,1));height:calc(25px*var(--ui,1))}
+.nv img{flex:none;width:calc(38px*var(--ui,1));height:calc(38px*var(--ui,1));border-radius:24%}
 .s .nv div{flex-direction:column;gap:calc(4px*var(--sp,1))}
 .s .nv a{flex:none;flex-direction:row;justify-content:flex-start;gap:calc(12px*var(--sp,1));height:calc(50px*var(--ui,1));padding:0 calc(12px*var(--sp,1));border-radius:14px;color:var(--ink);font-size:calc(16px*var(--tx,1))}
 .s .nv a svg{width:calc(24px*var(--ui,1));height:calc(24px*var(--ui,1));color:var(--ac)}
