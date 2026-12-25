@@ -10,17 +10,19 @@ export type CardRow = {
   code: string | null; spouse: string | null; roles_json: string;
 };
 
+/** 會員消費者、非安麗會員沒有中心和獎銜：資料留著（換回來就會再出現），但名片上不顯示。 */
+export const HAS_RANK = "(p.registered = 0 OR COALESCE(p.identity, 'business') = 'business')";
 /**
  * 獎銜存在直銷權（dists）那一筆，夫妻天生一樣；「各自維持」的人才有自己的 rank_own。
- * 本名、電話、生日、信箱都不在這一句裡，也不可以加進來。
+ * 名字一律用 display（本名）；電話、生日、信箱、登入帶來的暱稱都不在這一句裡，也不可以加進來。
  */
-export const CARD_COLUMNS = `p.id, p.registered, p.state, p.name, p.avatar, p.kind, p.identity, p.system_text, su.name AS system_name, p.unit, u.name AS unit_name,
+export const CARD_COLUMNS = `p.id, p.registered, p.state, p.display AS name, p.avatar, p.kind, p.identity, p.system_text, su.name AS system_name, p.unit, u.name AS unit_name,
   p.titles_json, p.founder, p.since, p.ver, p.badge_set, r.code AS rank, r.name AS rank_name, r.level AS rank_level,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 LIMIT 1) AS code,
   (SELECT s.id FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state = 'ok' LIMIT 1) AS spouse,
   (SELECT json_group_array(json_object('role', x.role, 'unit', NULLIF(x.unit, ''))) FROM roles x WHERE x.member_id = p.id) AS roles_json`;
-export const CARD_FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank)
-  LEFT JOIN units u ON u.id = p.unit LEFT JOIN units su ON su.id = p.system`;
+export const CARD_FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank) AND ${HAS_RANK}
+  LEFT JOIN units u ON u.id = p.unit AND ${HAS_RANK} LEFT JOIN units su ON su.id = p.system`;
 
 /** 「無」「不知道」是會員填的答案，不是系統的名字。 */
 const NOT_A_SYSTEM = new Set(["無", "不知道"]);

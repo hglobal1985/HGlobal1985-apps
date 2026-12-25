@@ -2,6 +2,7 @@
 import type { D1Database, D1PreparedStatement, D1Result, SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid } from "./crypto.ts";
+import type { What } from "./what.ts";
 
 /** 一句 SQL 和它的值：可以先存進待辦，之後再做。 */
 export type Stmt = { sql: string; args: SqlValue[] };
@@ -76,5 +77,5 @@ export async function drainOutbox(c: Ctx, limit = 50): Promise<{ done: number; s
 export const event = (c: Ctx, kind: string, member: string | null, other: string | null = null): Stmt =>
   st("INSERT INTO events (seq, kind, member_id, other, at) VALUES (MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?), ?, ?, ?, ?)", c.now.getTime(), kind, member, other, c.at);
 /** 只記「誰做了什麼」，沒有改到可以復原的資料（登入、加登入方式…）。 */
-export const note = (c: Ctx, what: string, member: string | null, by: string | null, app: string | null, detail?: Record<string, unknown>): Stmt =>
+export const note = (c: Ctx, what: What, member: string | null, by: string | null, app: string | null, detail?: Record<string, unknown>): Stmt =>
   st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, ?, ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), what, member, detail ? JSON.stringify(detail) : null, by, app, c.at);

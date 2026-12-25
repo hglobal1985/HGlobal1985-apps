@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { build, transform } from "esbuild";
 import { TELEGRAM_BOOT } from "../../../packages/server-shared/src/in-app-ua.ts";
-import { DOWN_SCRIPT } from "../../learn/src/shell/down.ts";
+import { DOWN_SCRIPT, offlinePage } from "../../learn/src/shell/down.ts";
 import { CSS } from "./view/all-css.ts";
 import { NAV_CSS } from "./view/css.ts";
 import { FRAME_CSS } from "./view/frame.ts";
@@ -49,10 +49,11 @@ export async function buildStage({ out = join(here, "dist"), v = "dev", minify =
   const [css, frameCss] = await Promise.all([squeeze(CSS.replace("__TREE__", tree)), squeeze(NAV_CSS + FRAME_CSS)]);
   const [js, alone, head, frameJs, guide] = await Promise.all([pack("run/main.ts", { __STAGE_CSS__: '""' }, { minify }), pack("run/main.ts", { __STAGE_CSS__: JSON.stringify(css) }, { minify }), pack("run/head.ts"), pack("run/frame.ts"), pack("guide/boot.ts")]);
   const hls = save("hls", readFileSync(need.resolve("hls.js/dist/hls.min.js"), "utf8").replace(/\/\/# sourceMappingURL=.*$/m, ""));
+  writeFileSync(join(out, "sw.js"), await pack("../sw/sw.ts", { __OFFLINE__: JSON.stringify(offlinePage()) }, { minify }));
   const hashes = [head, js, frameJs, guide, TELEGRAM_BOOT, DOWN_SCRIPT].map(csp);
   const shell = { v, css, js, frameCss, frameJs, head, guide, hashes, stage: save("stage", alone), hls, app };
   writeFileSync(join(out, "shell.json"), JSON.stringify(shell));
-  return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "串流播放程式": kb(readFileSync(join(out, hls))) } };
+  return { ...shell, sizes: { "舞台程式（內嵌）": kb(js), "舞台樣式（內嵌）": kb(css), "開頭小程式（內嵌）": kb(head), "外框樣式（內嵌）": kb(frameCss), "外框程式（內嵌）": kb(frameJs), "內建瀏覽器那一頁": kb(guide), "單獨的舞台檔": kb(alone), "離線程式": kb(readFileSync(join(out, "sw.js"))), "串流播放程式": kb(readFileSync(join(out, hls))) } };
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { sizes } = await buildStage({ minify: !process.argv.includes("--dev") });

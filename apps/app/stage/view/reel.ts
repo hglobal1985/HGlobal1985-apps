@@ -31,7 +31,7 @@ const fullText = (r: Reel) => (r.kind === "clip" ? "看這個系列" : "看完�
 export function posterHtml(r: Reel, first: boolean): string {
   const src = url(r.poster);
   const back = r.tiny ? ` style="background-image:${esc(cssUrl(r.tiny))}"` : "";
-  return `<div class="ps"${back}>${src ? `<img src="${esc(src)}" alt="" decoding="async"${first ? ' fetchpriority="high"' : ""}>` : ""}</div>`;
+  return `<div class="ps"${back}>${src ? `<img src="${esc(src)}" alt="" decoding="async"${first ? ' fetchpriority="high" elementtiming="poster"' : ""}>` : ""}</div>`;
 }
 
 /** 一整頁。i＝第幾頁（決定它在哪個高度）。 */

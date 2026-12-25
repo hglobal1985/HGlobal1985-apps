@@ -1,31 +1,11 @@
-/** 行動條碼：`<QrCode text="https://…" size={220} />`。白底黑點，深色模式也一樣，手機才掃得到。 */
-import qrcode from "qrcode-generator";
-import { useMemo } from "react";
+/** 行動條碼：`<QrCode text="https://…" size={220} />`。畫條碼的程式比較大，第一次用到才下載，先留一塊一樣大的白底。 */
 import { View } from "react-native";
-import { Path, Svg } from "./svg";
+import { lazyPart } from "./lazy.tsx";
+import type { QrProps } from "./qr-draw.tsx";
 
-export function QrCode({ text, size = 220, label = "行動條碼" }: { text: string; size?: number; label?: string }) {
-  const { n, d } = useMemo(() => {
-    const q = qrcode(0, "M");
-    q.addData(text);
-    q.make();
-    const count = q.getModuleCount();
-    let path = "";
-    for (let y = 0; y < count; y++)
-      for (let x = 0; x < count; x++) {
-        if (!q.isDark(y, x)) continue;
-        let len = 1;
-        while (x + len < count && q.isDark(y, x + len)) len++;
-        path += `M${x} ${y}h${len}v1h-${len}z`;
-        x += len;
-      }
-    return { n: count, d: path };
-  }, [text]);
-  return (
-    <View role="img" aria-label={label} style={{ width: size, height: size, padding: size * 0.05, borderRadius: 14, backgroundColor: "white" }}>
-      <Svg width="100%" height="100%" viewBox={`0 0 ${n} ${n}`} {...({ shapeRendering: "crispEdges" } as object)}>
-        <Path d={d} fill="black" />
-      </Svg>
-    </View>
-  );
-}
+const Draw = lazyPart(() => import("./qr-draw.tsx"));
+export const QrCode = (p: QrProps) => (
+  <View style={{ width: p.size ?? 220, height: p.size ?? 220, borderRadius: 14, backgroundColor: "white" }}>
+    <Draw {...p} />
+  </View>
+);

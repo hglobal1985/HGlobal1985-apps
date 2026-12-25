@@ -11,14 +11,14 @@ export const OLD = {
   chat: { file: "old-chat.sqlite", cloud: "learn-chat" },
   id: { file: "old-id.sqlite", cloud: "hglobal-id", skip: ["audit_log"] },
 };
-/** 新資料庫：代號 → 本機檔名、雲端名稱、建表檔。stays＝雲端沿用原本那一個，不重建（只補建表檔）。 */
+/** 新資料庫：代號 → 本機檔名、雲端名稱、建表檔。 */
 export const NEW = {
   roster: { file: "hg-roster.sqlite", cloud: "hg-roster", folder: "apps/id/migrations-roster" },
   vault: { file: "hg-vault.sqlite", cloud: "hg-vault", folder: "apps/id/migrations-vault" },
   learn: { file: "hg-learn.sqlite", cloud: "hg-learn", folder: "apps/learn/migrations" },
   watch: { file: "hg-learn-watch.sqlite", cloud: "hg-learn-watch", folder: "apps/learn/migrations-watch" },
   events: { file: "hg-learn-events.sqlite", cloud: "hg-learn-events", folder: "apps/learn/migrations-events" },
-  chat: { file: "learn-chat.sqlite", cloud: "learn-chat", folder: "apps/learn/migrations-chat", stays: true },
+  chat: { file: "hg-chat.sqlite", cloud: "hg-chat", folder: "apps/learn/migrations-chat" },
 };
 export const SKIP_TABLE = /^(sqlite_|_cf_|d1_migrations$)/;
 

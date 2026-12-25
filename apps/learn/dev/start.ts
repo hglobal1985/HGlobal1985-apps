@@ -54,7 +54,7 @@ export async function startDev(o: DevOptions) {
   // 推播、寄信、LINE 都是假的；寄了什麼到 /dev/out 看。
   const out = await fakeOutside();
   const env = {
-    DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("learn-chat.sqlite", "migrations-chat"),
+    DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;

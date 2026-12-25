@@ -85,3 +85,9 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | `login/remove` | 我 | `{ provider }` | `{ logins }`；409 `last_login`＝最後一種不能拿掉 |
 
 `platform`＝`web`、`ios`、`android`；`device`＝給本人看的裝置名稱。
+
+## 寄信
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `mail/find` | App | `{ members: [會員編號…] }`，一次最多 200 位 | `{ emails: { 會員編號: 信箱 } }`：沒有信箱、停用、刪除的不列。只拿來寄信，不可以存起來、不可以寫進紀錄 |

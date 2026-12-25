@@ -1,4 +1,4 @@
-/** 名字的寫法和搜尋用的拆字。改名字、換代碼的時候，都從這裡重做一次。 */
+/** 名字的每一種寫法、搜尋用的拆字、上手自動接上。改名字、換代碼、綁夫妻以後，都從這裡重做一次。 */
 import { norm } from "../../../../packages/shared/src/text.ts";
 import { type Stmt, st } from "../lib/db.ts";
 
@@ -8,20 +8,59 @@ export function suffixes(text: string): string[] {
   return [...new Set(n.map((_, i) => n.slice(i).join("")))];
 }
 
-/**
- * 重做一個人的搜尋拆字：大家看得到的名字，加上現在的公開代碼（含去掉國碼的寫法）。
- * 本名只有窗口看得到，不放進來。要排在改名字、換代碼那幾句後面。
- */
-export function partsWork(member: string, names: string[]): Stmt[] {
-  return [
-    st("DELETE FROM person_parts WHERE member_id = ?", member),
-    st("INSERT OR IGNORE INTO person_parts (part, member_id) SELECT value, ? FROM json_each(?)", member, JSON.stringify([...new Set(names.flatMap(suffixes))])),
-    st("INSERT OR IGNORE INTO person_parts (part, member_id) SELECT lower(code), member_id FROM person_codes WHERE member_id = ? AND now = 1", member),
-    st("INSERT OR IGNORE INTO person_parts (part, member_id) SELECT lower(substr(code, 3)), member_id FROM person_codes WHERE member_id = ? AND now = 1", member),
-  ];
-}
-
 export type NameKind = "name" | "legal" | "alias" | "old" | "couple";
+/** 會員的暱稱不顯示、不拿來搜尋和比對（全站只用本名）；人名簿的人，name 就是他的名字。 */
+const VISIBLE = "NOT (p.registered = 1 AND n.kind = 'name')";
+
 /** 記一種寫法（已經有就換成新的原文）。 */
 export const nameWork = (member: string, kind: NameKind, name: string): Stmt =>
   st("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, ?) ON CONFLICT (norm, member_id, kind) DO UPDATE SET name = excluded.name", norm(name), member, name, kind);
+
+export type NameState = { id: string; name: string; legal_name: string | null };
+/** 名字換了以後重做：兩種寫法、搜尋拆字、用這個名字填的上手。要排在改 persons 那一句後面。 */
+export function namesWork(p: NameState): Stmt[] {
+  return [
+    st("DELETE FROM person_names WHERE member_id = ? AND kind IN ('name', 'legal')", p.id),
+    nameWork(p.id, "name", p.name),
+    ...(p.legal_name ? [nameWork(p.id, "legal", p.legal_name)] : []),
+    ...partsWork(p.id),
+    linkUplines(p.id),
+  ];
+}
+/** 夫妻寫在一起的名字（甲&乙）；解除就拿掉。兩個人各記一份。 */
+export const coupleWork = (member: string, label: string | null): Stmt[] => [st("DELETE FROM person_names WHERE member_id = ? AND kind = 'couple'", member), ...(label ? [nameWork(member, "couple", label)] : [])];
+
+/**
+ * 重做一個人的搜尋拆字：大家看得到的名字、其他寫法，加上現在的公開代碼（含去掉國碼的）。
+ * 直接從資料庫裡的寫法算，不靠手上的值，復原以後再做一次也是對的。以前的名字、系統配的號碼不放。
+ */
+export function partsWork(member: string): Stmt[] {
+  return [
+    st("DELETE FROM person_parts WHERE member_id = ?", member),
+    st(
+      `INSERT OR IGNORE INTO person_parts (part, member_id)
+       WITH RECURSIVE s(part) AS (
+         SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND n.kind <> 'old' AND ${VISIBLE}
+         UNION SELECT substr(part, 2) FROM s WHERE length(part) > 1)
+       SELECT part, ? FROM s WHERE part <> ''
+       UNION SELECT lower(code), member_id FROM person_codes WHERE member_id = ? AND now = 1 AND kind <> 'auto'
+       UNION SELECT lower(substr(code, 3)), member_id FROM person_codes WHERE member_id = ? AND now = 1 AND kind <> 'auto'`,
+      member, member, member, member,
+    ),
+  ];
+}
+/**
+ * 別人填上手時打的名字，剛好是這個人（而且只有他這樣叫）：接上。
+ * 還沒有人按過「對」，所以狀態仍然是文字；按過「不對」的不再猜。
+ */
+export const linkUplines = (member: string): Stmt =>
+  st(
+    `UPDATE uplines SET target_id = ? WHERE state = 'text' AND target_id IS NULL AND member_id <> ?
+       AND norm IN (SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND ${VISIBLE})
+       AND NOT EXISTS (SELECT 1 FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm = uplines.norm AND p.state = 'ok' AND ${VISIBLE} AND p.dist <> (SELECT dist FROM persons WHERE id = ?))
+       AND NOT EXISTS (SELECT 1 FROM name_links l WHERE l.norm = uplines.norm AND l.state = 'no' AND l.suggest_id = ?)`,
+    member, member, member, member, member,
+  );
+/** 用名字找人：大家看得到的每一種寫法都算。回每個寫法對到的人（夫妻兩位都會在）。 */
+export const FIND_NAMES = (marks: string): string =>
+  `SELECT n.norm, p.id, p.dist, p.display, p.registered FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.norm IN (${marks}) AND p.state = 'ok' AND ${VISIBLE} GROUP BY n.norm, p.id ORDER BY p.registered DESC, p.id`;

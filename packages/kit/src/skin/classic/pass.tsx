@@ -3,13 +3,11 @@ import { View } from "react-native";
 import { useTheme } from "../../theme/theme.tsx";
 import { shadow } from "../../theme/tokens.ts";
 import { Avatar } from "../../ui/avatar.tsx";
-import { lazyPart } from "../../ui/lazy.tsx";
 import { Icon } from "../../ui/icon";
+import { QrCode } from "../../ui/qr-code.tsx";
 import { RankBadge } from "../../ui/rank-badge.tsx";
 import { Text } from "../../ui/text.tsx";
 import type { PassProps } from "../types.ts";
-
-const QrCode = lazyPart<{ text: string; size?: number }>(() => import("../../ui/qr-code.tsx").then((m) => ({ default: m.QrCode })));
 
 export default function Pass({ name, avatar, rankName, badge, center, system, kindLabel, code, no, since, stats, secondsLeft, actions }: PassProps) {
   const { c, sp, sz } = useTheme();

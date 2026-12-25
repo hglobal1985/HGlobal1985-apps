@@ -8,6 +8,7 @@ const { fileLite, packageLite } = require("./scripts/web-lite.cjs");
 const config = getDefaultConfig(__dirname);
 const ICONS = path.join(ROOT, "packages/kit/src/ui/icons/pack");
 const real = config.resolver.resolveRequest;
+const WHO = process.env.HG_WHO ? new RegExp(process.env.HG_WHO) : null;
 config.resolver.resolveRequest = (context, name, platform) => {
   const go = real ?? context.resolveRequest;
   // 「其他圖示」那一包：開發時給全部，打包時只給程式裡真的有用到的。
@@ -17,7 +18,8 @@ config.resolver.resolveRequest = (context, name, platform) => {
   const swap = packageLite(name, context.originModulePath);
   if (swap) return { type: "sourceFile", filePath: swap };
   const hit = go(context, name, platform);
-  if (process.env.HG_WHO && hit.type === "sourceFile" && new RegExp(process.env.HG_WHO).test(hit.filePath)) console.log("WHO", name, "←", context.originModulePath);
+  // 查「是誰把這個檔帶進來的」：HG_WHO=檔名的一部分 npm run size -w @hg/app
+  if (WHO && hit.type === "sourceFile" && WHO.test(hit.filePath)) console.log("帶進來的是", name, "←", context.originModulePath);
   const file = hit.type === "sourceFile" && fileLite(hit.filePath);
   return file ? { type: "sourceFile", filePath: file } : hit;
 };

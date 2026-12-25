@@ -1,0 +1,145 @@
+/**
+ * 離線程式的瀏覽器實測：
+ *   node --no-warnings apps/app/sw/tests/live.mjs            全部
+ *   node --no-warnings apps/app/sw/tests/live.mjs 登出 推播    只跑名字裡有這些字的
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { check, demo, device, finish, open, wait } from "../../stage/tests/phone.mjs";
+
+const SW = fileURLToPath(new URL("../../stage/dist/sw.js", import.meta.url));
+/** 存了什麼：下一次的整頁是誰的、用過了沒、看過的頁有哪些。 */
+const kept = (p) => p.evaluate(async () => {
+  const names = async (k) => ((await caches.has(k)) ? (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname) : []);
+  const next = (await caches.has("hg-next-1")) ? await (await caches.open("hg-next-1")).match("/__next") : null;
+  return { who: next?.headers.get("x-hg-id") ?? null, used: next?.headers.get("x-hg-used") ?? null, cookie: next?.headers.get("set-cookie") ?? null, next: await names("hg-next-1"), pages: await names("hg-pages-1"), files: (await names("hg-files-1")).length };
+});
+const until = async (f, ms = 20_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(150)) if (await f()) return true;
+  return false;
+};
+const ready = (p, who) => until(async () => { const k = await kept(p); return k.who !== null && !k.used && (!who || (who === "guest" ? k.who === "-" : k.who !== "-")); });
+/** 打開短影音、看到開始播、等它在背後準備好下一次的。 */
+async function first(ctx, who) {
+  const p = await open("/", { ctx });
+  if (!(await p.playing(8000))) throw new Error("第一次就沒有播");
+  if (!(await ready(p, who))) throw new Error("沒有準備好下一次要用的");
+  return p;
+}
+const nav = (p) => p.evaluate(() => { const n = performance.getEntriesByType("navigation")[0]; return { net: n.transferSize, poster: document.querySelector("#stage .ps img")?.getAttribute("src")?.slice(0, 11), who: window.__HG?.who, first: window.__stage?.state().reel?.id ?? null }; });
+
+await check("影片播了以後才登記，不跟第一支搶網路", async (ok) => {
+  const ctx = await device();
+  let played = false;
+  let early = false;
+  ctx.on("request", (r) => /\/sw\.js/.test(r.url()) && !played && (early = true));
+  const p = await open("/", { ctx });
+  played = await p.playing(8000);
+  ok(played, "沒有播");
+  ok(!early, "影片還沒播就去抓離線程式");
+  ok(await ready(p, "guest"), "沒有準備好下一次要用的");
+  const k = await kept(p);
+  ok(!k.cookie, "把登入憑證的檔頭也存起來了");
+  ok(k.next.some((x) => x.endsWith(".mp4")), `沒有存影片的開頭 ${k.next}`);
+  return p;
+});
+await check("再打開：直接用存好的整頁，封面、影片都不等網路；影片播得到最後", async (ok) => {
+  const ctx = await device();
+  await (await first(ctx)).close();
+  const p = await open("/", { ctx });
+  ok(await p.playing(4000), "沒有播");
+  const n = await nav(p);
+  ok(n.net === 0, `還是跟伺服器要了網頁（${n.net} 位元組）`);
+  ok(n.poster === "data:image/", `封面還要另外抓：${n.poster}`);
+  await p.evaluate(() => { const v = document.querySelector(".pl.cu video"); v.currentTime = v.duration - 3; });
+  await wait(1500);
+  const s = await p.st();
+  ok(s.playing && s.sec > 10, `跳到後面就播不下去了 ${JSON.stringify(s)}`);
+  ok(await ready(p), "用掉以後沒有再準備新的");
+  return p;
+});
+await check("準備好之前又打開一次：同一頁還是可以用", async (ok) => {
+  const ctx = await device();
+  await (await first(ctx)).close();
+  for (let i = 0; i < 2; i++) {
+    const p = await open("/", { ctx });
+    ok(await p.playing(4000), `第 ${i + 1} 次沒有播`);
+    ok((await nav(p)).net === 0, `第 ${i + 1} 次沒有用存好的`);
+    await p.close();
+  }
+  return open("/find", { ctx });
+});
+await check("沒有網路：短影音用存好的、看過的頁用存好的、沒看過的說清楚", async (ok) => {
+  const ctx = await device();
+  const p = await first(ctx);
+  await p.goto(`${demo.url}/find`);
+  await until(async () => (await kept(p)).pages.includes("/find"));
+  await ctx.setOffline(true);
+  await p.goto(`${demo.url}/`);
+  ok(await p.until(() => document.querySelector("#stage .ps img")), "短影音沒有畫面");
+  await p.goto(`${demo.url}/find`);
+  ok(await p.until(() => document.querySelector("#hg-frame")), "看過的頁打不開");
+  await p.goto(`${demo.url}/course/9`);
+  ok(/沒有網路|網路/.test(await p.evaluate(() => document.body.innerText)), "沒看過的頁沒有說清楚");
+  await ctx.setOffline(false);
+  return p;
+});
+await check("登入以後：訪客的整個清掉，換成自己的", async (ok) => {
+  const ctx = await device();
+  const p = await first(ctx, "guest");
+  await p.goto(`${demo.url}/api/v3/session/start`);
+  ok((await kept(p)).who !== "-", "登入以後還留著訪客的");
+  await p.goto(`${demo.url}/`);
+  ok((await nav(p)).who === "member", "登入以後第一次打開看到的還是訪客");
+  ok(await ready(p, "member"), "沒有換成會員的");
+  return p;
+});
+await check("登出以後：會員的內容全部不見，也打不開看過的頁", async (ok) => {
+  const ctx = await device({ as: "member" });
+  const p = await first(ctx, "member");
+  await p.goto(`${demo.url}/me`);
+  await until(async () => (await kept(p)).pages.includes("/me"));
+  await p.evaluate(() => fetch("/api/v3/session/end", { method: "POST", redirect: "manual" }));
+  await until(async () => (await kept(p)).who === null);
+  const k = await kept(p);
+  ok(k.who === null && !k.pages.length, `還留著 ${JSON.stringify(k)}`);
+  await p.goto(`${demo.url}/`);
+  ok((await nav(p)).who === "guest", "登出以後還看得到會員的");
+  return p;
+});
+await check("別的地方登出了（小記號不見）：存的會員頁不可以用", async (ok) => {
+  const ctx = await device({ as: "member" });
+  await (await first(ctx, "member")).close();
+  await ctx.clearCookies();
+  const p = await open("/", { ctx });
+  ok((await nav(p)).who === "guest", "沒有登入卻看到會員的頁");
+  return p;
+});
+await check("分享連結不用存好的，也不會存下來", async (ok) => {
+  const ctx = await device();
+  await (await first(ctx)).close();
+  const p = await open("/reel/demo/1?at=3-abc", { ctx });
+  await wait(800);
+  ok((await p.evaluate(() => performance.getEntriesByType("navigation")[0].transferSize)) > 0, "分享的網址給了存好的頁");
+  ok(!(await kept(p)).pages.length, "把分享的頁存下來了");
+  return p;
+});
+await check("新版上線：安靜換新，正在看的不重新整理、影片不中斷", async (ok) => {
+  const ctx = await device();
+  const p = await first(ctx);
+  await p.evaluate(() => (window.__same = true));
+  const old = readFileSync(SW, "utf8");
+  try {
+    writeFileSync(SW, `${old}\n/* 新版 */`);
+    await p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration("/"); window.__up = new Promise((done) => r.addEventListener("updatefound", () => r.installing.addEventListener("statechange", (e) => e.target.state === "activated" && done(true)))); await r.update(); await window.__up; });
+  } finally {
+    writeFileSync(SW, old);
+  }
+  await wait(500);
+  const s = await p.st();
+  ok(await p.evaluate(() => window.__same === true), "畫面被重新整理了");
+  ok(s.playing, `影片停了 ${JSON.stringify(s)}`);
+  ok((await kept(p)).who !== null, "存好的不見了");
+  return p;
+});
+await finish();

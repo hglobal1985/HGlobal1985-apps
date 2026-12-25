@@ -18,6 +18,15 @@ export function assetResponse(dir: string, path: string): Response | null {
   if (!f.startsWith(dir) || !existsSync(f) || !statSync(f).isFile()) return null;
   return new Response(Readable.toWeb(createReadStream(f)) as ReadableStream, { headers: { "content-type": TYPES[extname(f)] ?? "application/octet-stream", "content-length": String(statSync(f).size), "cache-control": /-[0-9a-f]{16,}\./.test(f) ? "public, max-age=31536000, immutable" : "no-cache" } });
 }
+/** 文字類的檔案壓縮再送（正式站也會），量到的下載量和速度才是真的。即時連線的不可以壓。 */
+function packed(rq: Request["headers"], res: Response): Response {
+  const type = res.headers.get("content-type") ?? "";
+  if (!res.body || !/gzip/.test(rq.get("accept-encoding") ?? "") || res.headers.has("content-encoding") || res.status !== 200 || /event-stream/.test(type) || !/javascript|json|css|svg|^text\//.test(type)) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  headers.set("content-encoding", "gzip");
+  return new Response(res.body.pipeThrough(new CompressionStream("gzip") as never), { status: res.status, headers });
+}
 export function serve(o: ServeOptions): Promise<{ url: string; close(): void }> {
   const server = createServer(async (rq, rs) => {
     try {
@@ -27,7 +36,7 @@ export function serve(o: ServeOptions): Promise<{ url: string; close(): void }> 
       const headers = new Headers();
       for (const [k, v] of Object.entries(rq.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
       const body = rq.method === "GET" || rq.method === "HEAD" ? undefined : (Readable.toWeb(rq) as ReadableStream);
-      const res = hit ?? (await o.fetch(new Request(url, { method: rq.method, headers, body, duplex: "half" } as RequestInit)));
+      const res = packed(headers, hit ?? (await o.fetch(new Request(url, { method: rq.method, headers, body, duplex: "half" } as RequestInit))));
       const out: Record<string, string | string[]> = {};
       res.headers.forEach((v, k) => (out[k] = v));
       const cookies = res.headers.getSetCookie();

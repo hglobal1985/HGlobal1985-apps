@@ -10,7 +10,7 @@ const Knob = ({ value }: { value: boolean }) => {
   const [w, h] = [sz(52), sz(31)];
   return (
     <View style={{ width: w, height: h, borderRadius: h, padding: 2, backgroundColor: value ? c.accent : c.track }}>
-      <View style={[{ width: h - 4, height: h - 4, borderRadius: h, backgroundColor: c.onInk === "#FFFFFF" ? c.onInk : c.textOnAccent, boxShadow: "0px 1px 3px rgba(0,0,0,0.3)", transform: [{ translateX: value ? w - h : 0 }] }, { transitionProperty: "transform", transitionDuration: "180ms" } as object]} />
+      <View style={[{ width: h - 4, height: h - 4, borderRadius: h, backgroundColor: c.textOnAccent, boxShadow: "0px 1px 3px rgba(0,0,0,0.3)", transform: [{ translateX: value ? w - h : 0 }] }, { transitionProperty: "transform", transitionDuration: "180ms" } as object]} />
     </View>
   );
 };

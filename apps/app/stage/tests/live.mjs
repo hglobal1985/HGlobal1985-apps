@@ -2,67 +2,9 @@
  * 短影音舞台的瀏覽器實測：真的開瀏覽器、真的用手指滑，一項一項核對。
  *   node --no-warnings apps/app/stage/tests/live.mjs            全部
  *   node --no-warnings apps/app/stage/tests/live.mjs 滑 字幕     只跑名字裡有這些字的
- * 要有 Playwright（NODE_PATH 找得到就好）。YouTube 連不到時，那幾項會寫「略過」。
+ * YouTube 連不到時，那幾項會沒過。
  */
-import { createRequire } from "node:module";
-import { startDemo } from "../demo/serve.mjs";
-
-const { chromium } = createRequire(import.meta.url)("playwright");
-const PORT = Number(process.env.PORT ?? 8823);
-const PIXEL = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const demo = await startDemo({ port: PORT });
-const browser = await chromium.launch();
-
-/** 開一頁：手機尺寸、觸控。 */
-async function open(path = "/", { w = 390, h = 844, ua = PIXEL, touch = true, as } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch, userAgent: ua });
-  if (as) await ctx.addCookies([{ name: "as", value: as, url: demo.url }]);
-  const p = await ctx.newPage();
-  p.errors = [];
-  p.on("pageerror", (e) => p.errors.push(e.message));
-  p.on("console", (m) => m.type() === "error" && !/ERR_INTERNET_DISCONNECTED|Failed to load resource|No available adapters/.test(m.text()) && p.errors.push(m.text()));
-  await p.goto(demo.url + path);
-  const cdp = await ctx.newCDPSession(p);
-  const send = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
-  return Object.assign(p, {
-    /** 手指從 y=from 滑到 to。 */
-    async swipe({ x = 200, from = 600, to = 200, ms = 110, steps = 7, hold = 0 } = {}) {
-      await send("touchStart", x, from);
-      for (let i = 1; i <= steps; i++) await wait(ms / steps), await send("touchMove", x, from + ((to - from) * i) / steps);
-      if (hold) await wait(hold);
-      await send("touchEnd");
-    },
-    async tap(x = 150, y = 300, ms = 40) {
-      await send("touchStart", x, y);
-      await wait(ms);
-      await send("touchEnd");
-    },
-    st: () => p.evaluate(() => { const s = window.__stage.state(); const v = document.querySelector(".pl.cu video"); return { i: s.index, id: s.reel?.id ?? null, tab: s.tab, muted: s.muted, playing: s.playing, sec: v?.currentTime, rate: v?.playbackRate, paused: v?.paused, note: document.querySelector(".ms").textContent }; }),
-    until: (f, ms = 6000) => p.waitForFunction(f, null, { timeout: ms, polling: 30 }).then(() => true, () => false),
-    playing: (ms) => p.waitForFunction(() => window.__stage?.state().playing, null, { timeout: ms ?? 6000, polling: 30 }).then(() => true, () => false),
-  });
-}
-const only = process.argv.slice(2);
-let bad = 0;
-let done = 0;
-async function check(name, f) {
-  if (only.length && !only.some((k) => name.includes(k))) return;
-  const why = [];
-  const ok = (x, words) => x || why.push(words);
-  let p;
-  try {
-    p = await f(ok, (...a) => open(...a).then((x) => (p = x)));
-  } catch (e) {
-    why.push(e.message.split("\n")[0]);
-  }
-  if (p?.errors?.length) why.push(`瀏覽器有錯誤：${p.errors.slice(0, 2).join("；").slice(0, 300)}`);
-  await p?.context().close();
-  done++;
-  if (why.length) bad++;
-  console.log(`${why.length ? "✗" : "✓"} ${name}${why.length ? `\n    ${why.join("\n    ")}` : ""}`);
-}
+import { check, demo, finish, IPHONE, PIXEL, wait } from "./phone.mjs";
 
 await check("第一支：一打開就在播、是靜音、下一頁也畫好了", async (ok, go) => {
   const p = await go();
@@ -380,7 +322,17 @@ for (const [who, ua] of [["安卓", PIXEL], ["iPhone 的識別字串", IPHONE]])
     return p;
   });
 
-await browser.close();
-demo.close();
-console.log(`\n${done} 項，${bad ? `${bad} 項沒過` : "全部通過"}`);
-process.exit(bad ? 1 : 0);
+const LINE = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.19.1/IAB";
+await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣帶出去；沒打開才出現複製網址", async (ok, go) => {
+  const p = await go("/course/12?r=ABC&m=XL", { ua: LINE });
+  ok(await p.until(() => document.querySelector(".og-run .og-go")), "花園沒有開始播");
+  ok(await p.evaluate(() => !document.getElementById("hg-data") && !window.__HG && document.querySelectorAll("script[src]").length === 0), "載了 App 的東西");
+  const went = [];
+  p.on("request", (r) => r.isNavigationRequest() && went.push(r.url().replace(demo.url, "")));
+  await p.tap(195, 740);
+  await wait(2300);
+  ok(went[0] === "/course/12?r=ABC&m=XL&openExternalBrowser=1", `帶出去的網址是 ${went[0]}`);
+  ok(await p.until(() => document.querySelector(".og-help button")?.textContent === "複製網址", 5000), "沒打開時沒有說怎麼辦");
+  return p;
+});
+await finish();
