@@ -17,7 +17,7 @@ export function Icon({ name, size = 24, color, fixed, label }: IconProps) {
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      style={{ color: color ?? c.text, flex: "none", display: "block" }}
+      style={{ color: color ?? c.text, flex: "none", display: "block", position: "relative", zIndex: 0 /* 其他方塊都有層級，圖示沒有會被底色蓋住 */ }}
       dangerouslySetInnerHTML={{ __html: markup ?? "" }}
     />
   );

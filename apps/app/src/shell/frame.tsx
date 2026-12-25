@@ -5,14 +5,15 @@
 import { usePathname } from "expo-router";
 import { useEffect, type ReactNode } from "react";
 import { View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go } from "@kit/layers";
 import { SkinPart, type NavTab } from "@kit/skin";
-import { BoxWidth, Insets, useLayout, useTheme } from "@kit/theme";
-import { sideWidth } from "@kit/theme/tokens.ts";
+import { BoxWidth, Insets, useLayout, useSetFloor, useTheme } from "@kit/theme";
+import { navHeight, sideWidth } from "@kit/theme/tokens.ts";
 import { useVisible } from "@kit/theme/visible";
 import type { IconName } from "@kit/ui";
 import { TABS, type TabKey } from "@shared/routes.ts";
-import { Bars } from "./bars.tsx";
+import { useBars } from "./bars.tsx";
 import { SideFoot } from "./side-foot.tsx";
 import { badges, dock, full, loadingPages, tabNow } from "./slots.ts";
 import { firstPaint } from "./start";
@@ -22,7 +23,9 @@ import { isAlone, litTab } from "./where.ts";
 const ICONS: Record<TabKey, IconName> = { home: "home", find: "search", reels: "play-circle", chat: "chatbubble-ellipses", me: "person-circle" };
 
 export function Frame({ children }: { children: ReactNode }) {
-  const { c } = useTheme();
+  const { c, sz } = useTheme();
+  const safe = useSafeAreaInsets();
+  const bars = useBars();
   const l = useLayout();
   const path = usePathname();
   const from = tabNow.use();
@@ -34,6 +37,7 @@ export function Frame({ children }: { children: ReactNode }) {
   const side = l.side && !alone;
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
   const bottom = !l.side && !alone && keyboard < 80;
+  useSetFloor(sz(navHeight) + safe.bottom, bottom);
   const now = litTab(path, from);
   const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key] }));
   const pick = (t: NavTab) => toTab(t.key as TabKey, path);
@@ -45,9 +49,9 @@ export function Frame({ children }: { children: ReactNode }) {
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: c.background }}>
       {side ? <SkinPart part="nav" tabs={tabs} now={now} onPick={pick} place="side" foot={<SideFoot onOpen={go} />} /> : null}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Bars />
+        {bars}
         <BoxWidth.Provider value={side ? l.width - sideWidth : null}>
-          <Insets {...(side ? { left: 0 } : {})} {...(bottom ? { bottom: 0 } : {})}>
+          <Insets {...(side ? { left: 0 } : {})} {...(bottom ? { bottom: 0 } : {})} {...(bars ? { top: 0 } : {})}>
             <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
             {mini && path !== "/" && !alone ? mini : null}
           </Insets>

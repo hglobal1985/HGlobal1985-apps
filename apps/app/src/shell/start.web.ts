@@ -28,5 +28,5 @@ export function start(): void {
   if (boot) window.__BOOT__ = boot;
   startSession(boot);
 }
-/** 第一個畫面畫好了：把伺服器先畫的那一層拿掉（中間不會閃白）。 */
-export const firstPaint = (): void => document.getElementById("hg-frame")?.remove();
+/** 第一個畫面畫好了：請伺服器先畫的那一層淡出收掉（apps/app/stage/run/frame.ts），中間不會閃白。 */
+export const firstPaint = (): void => window.__shellDone?.();

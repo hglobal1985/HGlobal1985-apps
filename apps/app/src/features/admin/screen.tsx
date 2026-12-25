@@ -1,0 +1,130 @@
+/**
+ * 管理中心每一頁的底。
+ *   <AdminScreen code="media-tr" onRefresh={reload}>…</AdminScreen>
+ * 給 code（登記在 packages/shared/src/pages 的代碼）：標題、「？」說明、同一個房間其他頁的切換、有沒有權限，都自動處理。
+ * 沒登記的頁（房間的第一頁）自己給 title。其他參數和 Screen 一樣。
+ */
+import { usePathname } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { go, pressBack } from "@kit/layers";
+import { useViewer } from "@kit/session";
+import { shadow, useLayout, useTheme } from "@kit/theme";
+import { CountPill, EmptyState, Icon, IconButton, Press, Screen, Text, type IconName, type ScreenProps } from "@kit/ui";
+import { canPage, pageOf, ROOMS } from "@shared/pages/index.ts";
+import { TABS } from "@shared/routes.ts";
+import { tabNow } from "@/shell/slots.ts";
+import { pagesIn, roomPath } from "./rooms.ts";
+import { panel } from "./slots.ts";
+import { leaveAdmin } from "./to-room.ts";
+
+export type AdminScreenProps = Omit<ScreenProps, "title" | "bar" | "root" | "leading" | "subtitle"> & {
+  code?: string;
+  title?: string;
+  sub?: string;
+  /** 標題旁邊的數字。 */
+  count?: number;
+  /** 房間的第一頁：手機左上角是「回前台」，不是返回。 */
+  home?: boolean;
+};
+export function AdminScreen({ code, title, sub, count, home, up, right, top, children, width = "wide", ...rest }: AdminScreenProps) {
+  const viewer = useViewer();
+  const page = code ? pageOf(code) : undefined;
+  const room = page && ROOMS.find((r) => r.key === page.room);
+  const no = !!code && !canPage(viewer, code);
+  const name = title ?? page?.title ?? "管理中心";
+  const family = page ? pagesIn(page.room, viewer) : [];
+  return (
+    <Screen
+      {...rest}
+      title={name}
+      width={width}
+      up={up ?? (page ? roomPath(page.room) : "/admin")}
+      bar={<Head title={name} sub={sub} count={count} hint={page?.hint} home={home} up={up ?? (page ? roomPath(page.room) : "/admin")} right={right} />}
+      top={
+        family.length > 1 || top ? (
+          <>
+            {family.length > 1 ? <Family list={family} now={page!.code} label={room?.label ?? ""} /> : null}
+            {top}
+          </>
+        ) : undefined
+      }
+    >
+      {no ? <EmptyState icon="lock-closed" title="這一頁不是你的職務在用" body="需要的話，請跟杜杜龍說一聲。" /> : children}
+    </Screen>
+  );
+}
+/** 圓形白按鈕。 */
+function Round({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const { c, sz } = useTheme();
+  return (
+    <Press label={label} onPress={onPress} style={{ width: sz(46), height: sz(46), borderRadius: 999, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", boxShadow: shadow.card }}>
+      <Icon name={icon} size={22} />
+    </Press>
+  );
+}
+function Head({ title, sub, count, hint, home, up, right }: { title: string; sub?: string; count?: number; hint?: string; home?: boolean; up: string; right?: ReactNode }) {
+  const { c, sz, sp } = useTheme();
+  const { large, gutter } = useLayout();
+  const safe = useSafeAreaInsets();
+  const from = tabNow.use();
+  const [help, setHelp] = useState(false);
+  const size = title.length <= 6 ? 27 : title.length <= 9 ? 22 : 19;
+  return (
+    <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: c.background, gap: sp(8) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>
+        {!home ? (
+          <Round icon="ph-arrow-left-bold" label="返回" onPress={() => pressBack(up)} />
+        ) : large ? null : (
+          <Press label="回前台" onPress={() => leaveAdmin(TABS.find((t) => t.key === from)?.path ?? null)} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: sz(46), paddingHorizontal: sp(12), borderRadius: 999, backgroundColor: c.surface, boxShadow: shadow.card }}>
+            <Icon name="ph-arrow-u-up-left-bold" size={18} />
+            <Text variant="callout" bold>
+              回前台
+            </Text>
+          </Press>
+        )}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8) }}>
+            <Text role="heading" aria-level={1} bold style={{ fontSize: size, lineHeight: Math.round(size * 1.28), flexShrink: 1 }}>
+              {title}
+            </Text>
+            {count ? <CountPill count={count} tone="danger" /> : null}
+            {hint ? <IconButton icon="help-circle-outline" label="這一頁是做什麼的" color={c.textMuted} onPress={() => setHelp(!help)} /> : null}
+          </View>
+          {sub ? (
+            <Text variant="callout" tone="muted" lines={2}>
+              {sub}
+            </Text>
+          ) : null}
+        </View>
+        {right}
+        {large ? null : <Round icon="ph-magnifying-glass-bold" label="找東西" onPress={() => panel.set("find")} />}
+      </View>
+      {help && hint ? (
+        <Text variant="callout" {...({ dataSet: { in: "pop" } } as object)} style={{ backgroundColor: c.accentSoft, padding: sp(12), borderRadius: 14 }}>
+          {hint}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+/** 同一個房間的其他頁：一排左右滑，按了直接換過去。 */
+function Family({ list, now, label }: { list: ReturnType<typeof pagesIn>; now: string; label: string }) {
+  const { c, sz, sp } = useTheme();
+  const path = usePathname();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} role="tablist" aria-label={label} style={{ marginHorizontal: -sp(4) }} contentContainerStyle={{ gap: sp(8), paddingHorizontal: sp(4) }}>
+      {list.map((p) => {
+        const on = p.code === now;
+        return (
+          <Press key={p.code} role="tab" aria-selected={on} onPress={() => (on || path === p.path ? undefined : go(p.path, "replace"))} style={{ height: sz(38), paddingHorizontal: sp(16), borderRadius: 999, justifyContent: "center", backgroundColor: on ? c.ink : c.surface }}>
+            <Text variant="callout" bold lines={1} style={{ color: on ? c.onInk : c.textMuted }}>
+              {p.title}
+            </Text>
+          </Press>
+        );
+      })}
+    </ScrollView>
+  );
+}

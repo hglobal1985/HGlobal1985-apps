@@ -31,6 +31,8 @@ export type AdminPage = {
   words?: string;
   /** 一句話說明（選單的小字、右上角「？」）。 */
   hint?: string;
+  /** 圖示名稱（packages/kit 的 Icon，例 "ph-tag"）；沒給就用那個房間的。 */
+  icon?: string;
   /** 舊網站對應的功能網址（上線前核對用）。 */
   old?: readonly string[];
 };
