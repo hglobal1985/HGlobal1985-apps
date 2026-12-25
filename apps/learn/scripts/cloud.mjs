@@ -72,6 +72,6 @@ export function bucket(name) {
 
 /** 跑 wrangler；show＝把過程印出來，不然只回傳它說的話。 */
 export function wrangler(args, { show = false, cwd = HERE } = {}) {
-  const out = execFileSync("npx", ["wrangler", ...args], { cwd, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", show ? "inherit" : "pipe", "inherit"], env: { ...process.env, CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN || "dummy", CI: "1", WRANGLER_SEND_METRICS: "false" } });
+  const out = execFileSync("npx", ["wrangler", ...args], { cwd, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", show ? "inherit" : "pipe", "inherit"], env: { ...process.env, CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN || "dummy", CI: "1", WRANGLER_SEND_METRICS: "false", NODE_NO_WARNINGS: "1" } });
   return out ?? "";
 }
