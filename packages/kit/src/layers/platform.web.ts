@@ -48,15 +48,19 @@ export function installBack(): void {
   h.go = (n = 0) => (n === 0 ? raw.go(0) : g.onGo(n));
   h.back = () => g.onGo(-1);
   h.forward = () => g.onGo(1);
-  // 電腦鍵盤的 Esc 也算返回；正在選字（注音、拼音）時不算。
-  window.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
-    const top = layers.top();
-    if (top) {
-      e.preventDefault();
-      top.close();
-    }
-  });
+  // 電腦鍵盤的 Esc 也算返回；正在選字（注音、拼音）時不算。要在最外面先聽：輸入框會把按鍵攔下來不往外傳。
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
+      const top = layers.top();
+      if (top) {
+        e.preventDefault();
+        top.close();
+      }
+    },
+    { capture: true },
+  );
 }
 /** 前面還有沒有我們自己的頁面可以退。 */
 export const canStepBack = (): boolean | null => (guard ? guard.pos > 0 : null);

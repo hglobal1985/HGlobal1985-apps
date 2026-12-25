@@ -1,4 +1,5 @@
 /** 通知、待辦、主動提醒：前後端共用的格式（聊天在 chat.ts、雲端檔案在 space.ts）。 */
+import type { Pic } from "./content.ts";
 import type { NoticeGroup } from "./notice-types/def.ts";
 import type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
@@ -42,8 +43,8 @@ export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
 export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string } };
 /** 一件要人處理的事。聊天的「AI助理」和管理中心的「今天」用同一份。 */
-export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string };
-export type TodoGroup = { kind: string; label: string; n: number; items: Todo[] };
+export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string; /** 看圖就能決定的（課程封面、重複的影片…）。 */ pic?: Pic | null };
+export type TodoGroup = { kind: string; label: string; /** 圖示名稱、顏色（登記待辦時給；不給就用預設的）。 */ icon?: string; tint?: string; n: number; items: Todo[] };
 
 /** 主動提醒的一種（後台「今天」和「系統」看得到現在有幾筆、可以關掉）。 */
 export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null };
