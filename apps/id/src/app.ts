@@ -15,6 +15,9 @@ import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
 import { esc, page } from "./lib/page.ts";
+import { discovery, jwks } from "./oidc/info.ts";
+import { v1 } from "./v1/index.ts";
+import { adoptPage, checkPage, logoutPage } from "./v1/sso.ts";
 
 type Handler = (c: Ctx, req: Request, m: string[]) => Promise<Response> | Response;
 /** [方法, 網址, 做什麼]；括號裡的字依序放進 m。 */
@@ -32,13 +35,18 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/login\/(line|google|apple)\/callback$/, returned],
   ["POST", /^\/login\/apple\/callback$/, applePost],
   ["GET", /^\/auth\/(line|google|apple)\/start$/, (c, req, m) => startRelay(c, req, m[0]!)],
+  ["GET", /^\/auth\/sso\/check$/, checkPage],
+  ["GET", /^\/auth\/sso\/adopt$/, adoptPage],
+  ["GET", /^\/auth\/sso\/logout$/, logoutPage],
   ["GET", /^\/keys$/, (c, req) => keysPage(c, req)],
   ["POST", /^\/keys$/, (c, req) => keysPost(c, req)],
-  ["GET", /^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null, closed: isClosed(c.env) }, { headers: { "cache-control": "no-store" } })],
 ];
 
-/** 圖片：一頁就有好幾十張，不算在「太多次」裡。 */
-const IMAGES: [RegExp, Handler][] = [
+/** 圖片（一頁就有好幾十張）和程式自己會來拿的說明：不算在「太多次」裡。 */
+const FREE: [RegExp, Handler][] = [
+  [/^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null, closed: isClosed(c.env) }, { headers: { "cache-control": "no-store" } })],
+  [/^\/oauth\/jwks$/, jwks],
+  [/^\/\.well-known\/openid-configuration$/, discovery],
   [/^\/avatar\/([\w-]{1,64})$/, avatarImage],
   [/^\/badges\/(?:(\w{1,40})\/)?(\w{1,40})\.png$/, badgeImage],
   [/^\/icons\/social\/platform\/([\w%-]{1,60})$/, platformImage],
@@ -50,9 +58,10 @@ export async function publicFetch(req: Request, env: Env, exec: ExecutionContext
   const path = new URL(req.url).pathname;
   // 停機時只留版本網址；其他一律 503，絕對不可以是 401（App 會把 401 當成登出）
   if (isClosed(env) && path !== "/version") return secure(closedOutside(req, env));
+  if (path.startsWith("/v1/")) return secure(await v1(c, req));
   try {
     const method = req.method === "HEAD" ? "GET" : req.method;
-    for (const [re, run] of method === "GET" ? IMAGES : []) {
+    for (const [re, run] of method === "GET" ? FREE : []) {
       const hit = re.exec(path);
       if (hit) return secure(await run(c, req, hit.slice(1)));
     }
