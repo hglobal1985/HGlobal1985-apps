@@ -7,6 +7,7 @@
 import type { ExecutionContext } from "../../../packages/shared/src/cloud.ts";
 import { appOf } from "./apps.ts";
 import { whoHas } from "./auth/session.ts";
+import { closedInside, isClosed } from "./closed.ts";
 import { type Deps, type Env, makeCtx } from "./env.ts";
 import { fail, failBody } from "./lib/errors.ts";
 import { type Body, bearer, type In, type Mine, type Routes } from "./route.ts";
@@ -23,6 +24,7 @@ import { WORD_ROUTES } from "./routes/words.ts";
 export const INTERNAL: Routes = { ...SESSION_ROUTES, ...ME_ROUTES, ...CARD_ROUTES, ...REVIEW_ROUTES, ...PEOPLE_ROUTES, ...ORG_ROUTES, ...WORD_ROUTES, ...OFFICE_ROUTES, ...MAIL_ROUTES };
 
 export async function internalFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {
+  if (isClosed(env)) return closedInside();
   const c = makeCtx(env, exec, deps);
   try {
     const url = new URL(req.url);

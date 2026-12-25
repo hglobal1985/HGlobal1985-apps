@@ -26,6 +26,8 @@ export type Env = {
   ENVIRONMENT?: string;
   /** 部署時帶進來的程式版本。 */
   SHA?: string;
+  /** "1"＝停機中（closed.ts）。部署時每次都要寫明，不然會沿用上一版的值。 */
+  CLOSED?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   LINE_CHANNEL_ID?: string;
