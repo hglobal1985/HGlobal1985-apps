@@ -12,7 +12,7 @@ export type Cond = { sql: string; args: SqlValue[] };
 export type ListRow = {
   id: string; name: string; avatar: string | null; code: string | null; registered: boolean; state: "ok" | "off"; identity: Identity | null; kind: string; passed: boolean; legacy: boolean;
   center: string | null; unit: string | null; system: string | null; rank: string | null; rankCode: string | null; rankLevel: number; titles: string[]; since: string | null;
-  platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles: { role: RoleCode; unit: string | null }[]; joined: string; seen: string | null; setup: boolean; founder: boolean;
+  platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles: { role: RoleCode; unit: string | null }[]; joined: string; seen: string | null; setup: boolean; founder: boolean; /** 其他寫法：要求了才有。 */ aliases?: string[];
 };
 export type ListPage = { list: ListRow[]; next: string | null; total: number | null };
 
@@ -26,7 +26,7 @@ const COLUMNS = `p.id, p.display AS name, p.avatar, p.registered, p.state, p.ide
 const FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks k ON k.code = COALESCE(p.rank_own, d.rank)`;
 
 /** cond＝要符合的條件（每一段都要成立）。第一頁多給總數。 */
-export async function listPeople(c: Ctx, cond: Cond[], q: { after?: string; limit?: number } = {}): Promise<ListPage> {
+export async function listPeople(c: Ctx, cond: Cond[], q: { after?: string; limit?: number; names?: boolean } = {}): Promise<ListPage> {
   const limit = Math.min(500, Math.max(1, Math.trunc(q.limit ?? 500)));
   const where = cond.map((x) => `(${x.sql})`).join(" AND ") || "1";
   const args = cond.flatMap((x) => x.args);
@@ -35,7 +35,15 @@ export async function listPeople(c: Ctx, cond: Cond[], q: { after?: string; limi
     rows<Raw>(c.roster, `SELECT ${COLUMNS} FROM ${FROM} ${UP("1", "platinum")} ${UP("2", "diamond")} ${UP("3", "meeting")} WHERE ${where} AND p.id > ? ORDER BY p.id LIMIT ?`, ...args, q.after ?? "", limit + 1),
     q.after ? null : rows<{ n: number }>(c.roster, `SELECT COUNT(*) AS n FROM ${FROM} WHERE ${where}`, ...args),
   ]);
-  return { list: list.slice(0, limit).map((x) => view(b, x)), next: list.length > limit ? list[limit - 1]!.id : null, total: total?.[0]?.n ?? null };
+  const page = list.slice(0, limit).map((x) => view(b, x));
+  if (q.names) await addNames(c, page);
+  return { list: page, next: list.length > limit ? list[limit - 1]!.id : null, total: total?.[0]?.n ?? null };
+}
+/** 人名簿的「其他寫法」（匯出、整理名字用）。 */
+async function addNames(c: Ctx, page: ListRow[]): Promise<void> {
+  const all = new Map<string, string[]>();
+  for (const x of await rows<{ member_id: string; name: string }>(c.roster, "SELECT n.member_id, n.name FROM json_each(?) j CROSS JOIN person_names n ON n.member_id = j.value WHERE n.kind = 'alias' ORDER BY n.name", JSON.stringify(page.map((x) => x.id)))) all.set(x.member_id, [...(all.get(x.member_id) ?? []), x.name]);
+  for (const x of page) x.aliases = all.get(x.id) ?? [];
 }
 type Raw = {
   id: string; name: string; avatar: string | null; registered: number; state: "ok" | "off"; identity: Identity | null; kind: string; passed: number; passed_by: string | null; unit: string | null; unit_text: string | null; system: string | null; system_text: string | null;

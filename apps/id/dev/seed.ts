@@ -60,7 +60,7 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
   run("INSERT INTO badge_sets (id, name, pos, is_default, display, updated_at) VALUES ('2019_A60_PHOTO', '2019 A60 實拍版', 10, 1, 34, ?), ('2016', '2016 版', 30, 0, 54, ?)", AT, AT);
   for (const [set, h] of [["2019_A60_PHOTO", 600], ["2016", 500]] as const)
     for (const code of ["Platinum", "Emerald", "Diamond"])
-      run("INSERT INTO badges (set_id, rank, version, width, height, art_left, art_top, art_right, art_bottom, plate, updated_at) VALUES (?, ?, 1, 400, ?, 20, 30, 380, 470, 300, ?)", set, code, h + code.length, AT);
+      run("INSERT INTO badges (set_id, rank, image_key, version, width, height, art_left, art_top, art_right, art_bottom, plate, updated_at) VALUES (?, ?, ?, 1, 400, ?, 20, 30, 380, 470, 300, ?)", set, code, `badges/${set}/${code}.png`, h + code.length, AT);
   const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "H-Global1985", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
   for (const [id, kind, name, parent, pos, own] of units) {
     run("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, kind, name, parent, pos, own, AT, AT);

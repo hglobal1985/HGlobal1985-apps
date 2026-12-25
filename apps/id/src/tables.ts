@@ -105,6 +105,7 @@ export const NOT_MEMBERS: Record<string, string> = {
 
 /** 存 R2 鑰匙的欄位：清掉沒人用的檔案時，這些都算「還在用」。 */
 export const FILE_KEYS: { table: string; column: string }[] = [
+  { table: "badges", column: "image_key" },
   { table: "persons", column: "avatar_key" },
   { table: "social_platforms", column: "icon_key" },
   { table: "social_links", column: "icon_key" },

@@ -25,8 +25,8 @@ export async function avatarImage(c: Ctx, req: Request, [id]: string[]): Promise
 /** 獎章。沒寫哪一套的是很舊的網址，給預設的那一套。 */
 export async function badgeImage(c: Ctx, req: Request, [set, code]: string[]): Promise<Response> {
   const id = set || (await row<{ id: string }>(c.roster, "SELECT id FROM badge_sets WHERE is_default = 1 LIMIT 1"))?.id;
-  const b = id ? await row<{ rank: string; image_of: string | null }>(c.roster, "SELECT rank, image_of FROM badges WHERE set_id = ? AND rank = ?", id, code!) : null;
-  return b ? file(c, `badges/${id}/${b.image_of ?? b.rank}.png`, "image/png", set ? cacheOf(req) : "public, max-age=3600") : none();
+  const b = id ? await row<{ image_key: string }>(c.roster, "SELECT image_key FROM badges WHERE set_id = ? AND rank = ?", id, code!) : null;
+  return b ? file(c, b.image_key, "image/png", set ? cacheOf(req) : "public, max-age=3600") : none();
 }
 export async function platformImage(c: Ctx, req: Request, [key]: string[]): Promise<Response> {
   const p = await row<{ icon: string | null; icon_key: string | null; icon_type: string | null }>(c.roster, "SELECT icon, icon_key, icon_type FROM social_platforms WHERE key = ?", decodeURIComponent(key!));

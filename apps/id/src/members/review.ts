@@ -14,6 +14,8 @@ import { type Person, type RequestRow, rankOf } from "./person.ts";
 import { type Book, pickName, rankName, samePick, unitAt } from "./place.ts";
 
 export type AskField = RequestRow["field"];
+/** 還在等的申請，這幾欄一定是空的（復原時要放回空的）。 */
+const undecided = (r: RequestRow): RequestRow => Object.assign(r, { decided_at: null, decided_by: null, why: null });
 export const ASK_LABEL: Record<AskField, string> = { center: "中心", rank: "獎銜", consumer: "會員消費者" };
 export type Want = { value: string | null; text: string | null; unit: string | null };
 
@@ -51,7 +53,7 @@ export async function askWork(w: Work, b: Book, x: Person, field: AskField, want
 export function closeWork(w: Work, x: Person, field: AskField, state: "replaced" | "withdrawn"): void {
   const had = x.waiting[field];
   if (!had) return;
-  w.set(x.p.id, "requests", { id: had.id }, had, { state, decided_at: w.c.at });
+  w.set(x.p.id, "requests", { id: had.id }, undecided(had), { state, decided_at: w.c.at });
   delete x.waiting[field];
   settled(w, x, had.id);
 }
@@ -96,13 +98,23 @@ export function decideWork(w: Work, b: Book, x: Person, me: Decider, r: RequestR
   if (x.p.id === me.id) fail(403, "self", "不能審核自己的申請，請總部或其他審核員幫忙");
   if (!canReview(me, r.unit)) fail(403, "forbidden", "這個申請不屬於你負責的中心");
   w.must("SELECT 1 FROM requests WHERE id = ? AND state = 'waiting'", r.id);
-  w.set(x.p.id, "requests", { id: r.id }, r, { state: ok ? "approved" : "rejected", decided_at: w.c.at, decided_by: me.id, why });
+  w.set(x.p.id, "requests", { id: r.id }, undecided(r), { state: ok ? "approved" : "rejected", decided_at: w.c.at, decided_by: me.id, why });
   delete x.waiting[r.field];
   const what = askText(b, r.field, r);
   if (ok && r.field === "center") passCenter(w, b, x, r, "review");
   else if (ok && r.field === "rank") passRank(w, b, x, r.value);
   else if (ok) (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 1, passed_by: "review" }), w.touch(x.p.id));
   w.tell(x.p.id, "review.done", { title: ok ? "資料審核通過了" : "資料沒有通過審核", body: ok ? what : `${what}${why ? `（${why}）` : ""}，已經維持原本的資料。可以改好再送一次。`, link: "/me/account", group: `mine:${x.p.id}` });
+  settled(w, x, r.id);
+}
+/** 關掉「會員消費者要先審核」：還在等的直接算數。 */
+export function releaseConsumer(w: Work, b: Book, x: Person): void {
+  const r = x.waiting.consumer;
+  if (!r) return;
+  w.set(x.p.id, "requests", { id: r.id }, undecided(r), { state: "approved", decided_at: w.c.at, decided_by: w.who.by, why: "release" });
+  delete x.waiting.consumer;
+  if (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 1, passed_by: "auto" })) w.touch(x.p.id);
+  w.tell(x.p.id, "review.done", { title: "資料審核通過了", body: askText(b, "consumer", r), link: "/me/account", group: `mine:${x.p.id}` });
   settled(w, x, r.id);
 }
 /** 這一件不用再看了：還沒送出去的收回；這位會員沒有別的在等，就把大家手上那一則標成看過。 */

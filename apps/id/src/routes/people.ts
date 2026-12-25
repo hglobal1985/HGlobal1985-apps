@@ -44,7 +44,7 @@ const saved = async (c: Mine, r: { batch: string | null; members: string[] }, me
 export const PEOPLE_ROUTES: Routes = {
   "people/list": me(async (c) => {
     const s = await mustView(c);
-    return listPeople(c, [...filters(c.body), ...(s.all ? [] : [inUnits(s.units)])], { after: str(c.body.after), limit: Number(c.body.limit) || 500 });
+    return listPeople(c, [...filters(c.body), ...(s.all ? [] : [inUnits(s.units)])], { after: str(c.body.after), limit: Number(c.body.limit) || 500, names: c.body.names === true });
   }),
   "people/one": me((c) => one(c, id(c))),
   /** 看聯絡資料：每看一次留一筆紀錄（只有內部查得到）。 */

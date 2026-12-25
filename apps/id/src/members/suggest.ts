@@ -10,6 +10,7 @@ import { rows } from "../lib/db.ts";
 import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "../roster/card.ts";
 import { warmUp } from "../roster/handler.ts";
 import { PLATINUM } from "./rank-names.ts";
+import { related, settingsOf } from "./settings.ts";
 
 /** 每一種上手至少要多高的獎銜才出現在建議裡（還是可以自己打字填別人）。 */
 const AT_LEAST: Record<string, string> = { platinum: PLATINUM, meeting: PLATINUM, diamond: "Diamond", crown: "Crown" };
@@ -33,6 +34,8 @@ export async function suggestPeople(c: Ctx, me: Pick<Card, "id" | "spouse" | "ce
     rows<Found>(c.roster, `SELECT ${CARD_COLUMNS}, ${LABEL} FROM ${CARD_FROM} WHERE p.id IN (${cond}) AND p.state = 'ok' AND p.id NOT IN (?, ?) ${min ? "AND r.level >= ?" : ""} ORDER BY p.registered DESC, r.level DESC, p.id LIMIT 60`, ...args, ...not, ...(min ? [min] : []));
   // 改過名字的人：整個舊名字打對了也找得到
   let list = await find("SELECT t.member_id FROM person_parts t WHERE t.part >= ? AND t.part < ? UNION SELECT n.member_id FROM person_names n WHERE n.norm = ? AND n.kind = 'old'", text, end(text), text);
+  // 「人名關聯規則」頁設的特殊關聯詞：打其中一個，同一組的其他名字也列出來
+  for (const name of related((await settingsOf(c)).name_rules, text)) list.push(...(await find("SELECT member_id FROM person_names WHERE norm = ?", norm(name))).filter((x) => !list.some((y) => y.id === x.id)));
   let close = false;
   const letters = [...new Set(text)].slice(0, 6);
   if (!list.length && letters.length > 1) {

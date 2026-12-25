@@ -25,6 +25,7 @@ CREATE TABLE field_values (
   app        TEXT,                                     -- 在哪一款 App 改的
   PRIMARY KEY (member_id, key)
 ) WITHOUT ROWID;
+CREATE INDEX field_values_key ON field_values (key); -- 詞庫改名時，用到這個詞的人一起改
 -- 每一欄要不要公開（沒寫＝照這一欄的預設）。
 CREATE TABLE field_shown (
   member_id  TEXT NOT NULL,
@@ -163,3 +164,4 @@ CREATE TABLE social_links (
   created_at TEXT NOT NULL
 );
 CREATE INDEX social_links_member ON social_links (member_id, pos);
+CREATE INDEX social_links_platform ON social_links (platform);

@@ -37,16 +37,20 @@ export class Work {
   private touched = new Map<string, Set<string>>();
   private last: Stmt[] = [];
 
-  constructor(c: Ctx, what: What, who: Who) {
+  /** batch：同一個動作要分兩次存時，第二次接著用同一個批號，按復原才會一起退。 */
+  constructor(c: Ctx, what: What, who: Who, batch = newUuid(c.now.getTime())) {
     this.c = c;
     this.what = what;
     this.who = who;
-    this.batch = newUuid(c.now.getTime());
+    this.batch = batch;
   }
   /** 改一筆已經有的資料。now＝手上那一份，改完會跟著變，後面的步驟才看得到新的值。 */
   set(member: string | null, tbl: string, key: Row, now: Row, patch: Row): boolean {
     const cols = keys(patch).filter((k) => !same(now[k], patch[k]));
     if (!cols.length) return false;
+    // 沒有先讀出舊的值，復原時會把那一欄寫成空的：寫程式時就要擋下來
+    const missing = cols.find((k) => now[k] === undefined);
+    if (missing) throw new Error(`改 ${tbl}.${missing} 以前沒有先讀舊的值`);
     const pick = (r: Row): Row => Object.fromEntries(cols.map((k) => [k, r[k] ?? null]));
     const w = where(key);
     this.roster.push(st(`UPDATE ${tbl} SET ${cols.map((k) => `${k} = ?`).join(", ")} WHERE ${w.sql}`, ...cols.map((k) => patch[k] ?? null), ...w.args));

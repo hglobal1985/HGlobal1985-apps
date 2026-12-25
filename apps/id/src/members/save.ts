@@ -36,7 +36,7 @@ export type Input = {
 };
 /** self 本人；assist 協助窗口；staff 後台；old 舊接法（沒辦法一步一步問，同名就先留文字）。 */
 export type Mode = "self" | "assist" | "staff" | "old";
-export type SaveOpts = { mode: Mode; who: Who & { name?: string }; what?: What; /** 一定要填齊（第一次填完、切換身分）。 */ whole?: boolean };
+export type SaveOpts = { mode: Mode; who: Who & { name?: string }; what?: What; /** 一定要填齊（第一次填完、切換身分）。 */ whole?: boolean; /** 接著上一段存（同一次動作）。 */ batch?: string };
 export type Saved = { batch: string | null; members: string[] };
 
 /** 一次儲存用到的東西。codes＝公開代碼要重算；back＝這次剛換回事業經營者。 */
@@ -46,7 +46,7 @@ const mine = (j: Job): boolean => j.o.mode === "self" || j.o.mode === "old";
 export async function savePerson(c: Ctx, id: string | Person, v: Input, o: SaveOpts): Promise<Saved & { person: Person }> {
   const secret = Object.keys(v.fields ?? {}).some((k) => ["phone", "birthday", "contact_email"].includes(k));
   const [x, b, f] = await Promise.all([typeof id === "string" ? mustPerson(c, id, { secret }) : id, placeBook(c), fieldBook(c)]);
-  const j: Job = { c, w: new Work(c, o.what ?? "me.save", o.who), x, b, f, o, changed: new Set(), uses: [], codes: false, back: false };
+  const j: Job = { c, w: new Work(c, o.what ?? "me.save", o.who, o.batch), x, b, f, o, changed: new Set(), uses: [], codes: false, back: false };
   const fields = v.fields ?? {};
   for (const k of Object.keys(fields)) if (!f.map.get(k)?.active) fail(422, "unknown_field", `沒有這個欄位：${k}`, { field: k });
   // 名字先改好，後面送審的通知才會寫新的名字

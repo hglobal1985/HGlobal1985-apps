@@ -35,7 +35,7 @@ export type RosterFilter = {
   limit?: number;
 };
 export type RosterPage = { cards: Card[]; next: string | null; total: number | null; at: string };
-export type Team = { /** 往上：離自己最近的在前面。 */ up: string[]; /** 自己帶的（直接）。 */ down: string[]; /** 整個團隊（含間接）。 */ all: string[]; at: string };
+export type Team = { /** 往上：離自己最近的在前面。 */ up: string[]; /** 自己帶的（直接）。 */ down: string[]; /** 整個團隊（含間接）。 */ all: string[]; /** 會後會的上線（會員編號）；沒填、只填了還認不出是誰的名字、不固定都是 null。 */ meeting: string | null; at: string };
 export type RoleRow = Role & { member: string };
 export type RosterEvent = {
   /** 只會變大的號碼；下次從這裡接著問。 */

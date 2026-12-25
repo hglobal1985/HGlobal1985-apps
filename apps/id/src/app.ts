@@ -6,6 +6,7 @@ import { peekCode, putCode, takeCode } from "./auth/codes.ts";
 import type { Flow, Returned } from "./auth/door.ts";
 import { askPass, callback, go, loginPage } from "./auth/gate.ts";
 import { confirmPage, helpPage, newcomerPage, postConfirm, postFirst, postHelp } from "./auth/newcomer.ts";
+import { keysPage, keysPost } from "./auth/keys.ts";
 import type { Provider } from "./auth/providers.ts";
 import { startRelay } from "./auth/relay.ts";
 import { type Ctx, type Deps, type Env, makeCtx } from "./env.ts";
@@ -30,6 +31,8 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/login\/(line|google|apple)\/callback$/, returned],
   ["POST", /^\/login\/apple\/callback$/, applePost],
   ["GET", /^\/auth\/(line|google|apple)\/start$/, (c, req, m) => startRelay(c, req, m[0]!)],
+  ["GET", /^\/keys$/, (c, req) => keysPage(c, req)],
+  ["POST", /^\/keys$/, (c, req) => keysPost(c, req)],
   ["GET", /^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null }, { headers: { "cache-control": "no-store" } })],
 ];
 

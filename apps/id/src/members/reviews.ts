@@ -88,7 +88,7 @@ export async function decide(c: Ctx, me: Decider, ids: string[], ok: boolean, wh
   return { ...(await w.save()), done: asks.length, skipped: ids.length - asks.length };
 }
 
-export type Decided = { id: string; member: Small; field: string; to: string; ok: boolean | null; by: string | null; at: string; why: string | null };
+export type Decided = { id: string; member: Small; field: string; to: string; ok: boolean | null; by: string | null; at: string; /** 什麼時候送的（看更早的用這個當 before）。 */ asked: string; why: string | null };
 /** 按過的紀錄：看得到誰處理的。 */
 export async function history(c: Ctx, me: Decider, q: { before?: string; member?: string }): Promise<Decided[]> {
   const s = reviewScope(me);
@@ -103,7 +103,7 @@ export async function history(c: Ctx, me: Decider, q: { before?: string; member?
   );
   return list.map((r) => ({
     id: r.id, member: { id: r.member_id, name: r.name }, field: r.field, to: askText(b, r.field, r), ok: r.state === "approved",
-    by: r.by_name ?? (r.why === "invite" ? "和邀請人同中心，自動通過" : r.why === "release" ? "關掉「會員消費者要先審核」，自動通過" : "系統"), at: r.decided_at ?? r.created_at, why: r.why === "invite" || r.why === "release" ? null : r.why,
+    by: r.by_name ?? (r.why === "invite" ? "和邀請人同中心，自動通過" : r.why === "release" ? "關掉「會員消費者要先審核」，自動通過" : "系統"), at: r.decided_at ?? r.created_at, asked: r.created_at, why: r.why === "invite" || r.why === "release" ? null : r.why,
   }));
 }
 
