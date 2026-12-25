@@ -46,7 +46,7 @@ export async function overview(c: Ctx): Promise<Overview> {
     row<Overview["members"]>(
       c.roster,
       `SELECT (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1) AS total, (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND created_at >= ?) AS week,
-         (SELECT COUNT(DISTINCT member_id) FROM app_members WHERE last_at >= ?) AS active, (SELECT COUNT(*) FROM persons WHERE state = 'off') AS off,
+         (SELECT COUNT(DISTINCT m.member_id) FROM apps a CROSS JOIN app_members m ON m.app = a.id AND m.last_at >= ?) AS active, (SELECT COUNT(*) FROM persons WHERE state = 'off') AS off,
          (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND legal_name IS NULL) AS noName, (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND setup_at IS NULL) AS notSetUp,
          (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 0) AS book`,
       from(7), from(7),
@@ -56,7 +56,7 @@ export async function overview(c: Ctx): Promise<Overview> {
     rows<{ id: string; name: string; members: number; partners: number }>(c.roster, "SELECT u.id, u.name, COUNT(p.id) AS members, COALESCE(SUM(p.kind = 'partner'), 0) AS partners FROM units u LEFT JOIN persons p ON p.unit = u.id AND p.state = 'ok' AND p.registered = 1 WHERE u.kind = 'center' AND u.merged_into IS NULL AND u.active = 1 GROUP BY u.id ORDER BY members DESC, u.pos"),
     rows<{ app: string; members: number; week: number }>(c.roster, "SELECT app, COUNT(*) AS members, SUM(last_at >= ?) AS week FROM app_members GROUP BY app", from(7)),
     row<{ n: number }>(c.vault, "SELECT COUNT(*) AS n FROM logins WHERE ended_at IS NULL AND kind IN ('new', 'app')"),
-    rows<{ provider: string; n: number }>(c.vault, "SELECT provider, COUNT(*) AS n FROM identities GROUP BY provider"),
+    rows<{ provider: string; n: number }>(c.vault, `SELECT j.value AS provider, (SELECT COUNT(*) FROM identities i WHERE i.provider = j.value) AS n FROM json_each('["line","google","apple"]') j`),
     rows<{ hour: string; what: string; n: number }>(c.vault, "SELECT hour, what, n FROM login_counts WHERE hour >= ?", from(14).slice(0, 13)),
     appsOf(c),
   ]);
