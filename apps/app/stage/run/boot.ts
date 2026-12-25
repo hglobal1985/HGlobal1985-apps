@@ -11,6 +11,8 @@ export type StageBoot = {
   me?: ReelMe | null;
   /** 串流播放程式的網址（用到才下載）。 */
   hls: string;
+  /** 單獨的舞台檔：App 先開在別的分頁時，第一次進短影音才下載。 */
+  stage?: string;
   /** App 的程式和樣式：第一支出現之後才在背後下載。 */
   app: { js: string[]; css: string[] };
   /** 打開網址指定的那一支找不到或密碼不對。 */
