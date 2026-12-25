@@ -295,7 +295,18 @@ await check("行為紀錄：出現、開始、觀看、離開都有記", async (
   await wait(400);
   const kinds = new Set(demo.events.map((e) => e.kind));
   for (const k of ["start", "view", "show", "leave"]) ok(kinds.has(k), `沒有記到 ${k}`);
-  ok(demo.events.find((e) => e.kind === "start")?.ms > 0, "沒有記到等了幾毫秒");
+  const start = demo.events.filter((e) => e.kind === "start");
+  ok(start[0]?.ms > 0 && start[0].first === true && !start[1]?.first, "剛打開的第一支要另外記");
+  ok(demo.speeds.some((x) => x.k === "play" && x.ms > 0), "開始播的速度沒有送去網站健康");
+  return p;
+});
+await check("訪客看過的記在自己的手機：下次先給沒看過的", async (ok, go) => {
+  const p = await go("/");
+  await p.playing();
+  const cookie = async (name) => (await p.context().cookies()).find((x) => x.name === name)?.value ?? "";
+  ok((await cookie("hg_clip")) === "m1", "開場短片沒有記到");
+  for (let i = 0; i < 6 && (await p.evaluate(() => window.__stage.state().reel?.kind)) !== "lesson"; i++) await p.swipe(), await wait(500);
+  ok((await cookie("hg_seen")).length === 3, `看到的影片沒有記到（${await cookie("hg_seen")}）`);
   return p;
 });
 await check("看完整版：網址帶著現在的秒數", async (ok, go) => {
