@@ -1,5 +1,9 @@
 /** 管理中心：今天、設定的修改紀錄、操作紀錄（前後端共用的格式）。三種身分在 audience.ts、花費與備份在 ops.ts。 */
+import type { MemberKind } from "./member.ts";
 import type { TodoGroup, WatchItem } from "./talk.ts";
+
+/** 後台找人：挑一位、搜尋、紀錄上的名字都用這一種。 */
+export type PersonRow = { id: string; code: string | null; name: string; avatar: string | null; kind: MemberKind; /** 獎銜代碼、名稱。 */ rank: string; rankName: string; center: string; since: string | null; /** 還沒註冊、只在人名簿裡的是 false。 */ registered: boolean };
 
 /** 正在幫你做的事：同一種背景工作（影片轉檔、逐字稿、匯入…）合成一列。 */
 export type Doing = {
