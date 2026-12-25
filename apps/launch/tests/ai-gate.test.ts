@@ -88,7 +88,8 @@ test("唯一入口：除了 ai-gate.ts，沒有任何程式直接呼叫 Cloudfla
   for (const app of readdirSync(root)) for (const d of ["src", "scripts"]) if (readdirSync(join(root, app)).includes(d)) walk(join(root, app, d));
   assert.deepEqual(hits, ["launch/src/core/ai-gate.ts"], "呼叫 AI 一律用 core/ai-gate.ts 的 runAi，不可以直接用 env.AI.run");
   const bound = readdirSync(root).filter((a) => readdirSync(join(root, a)).includes("wrangler.jsonc") && /^\s*"ai"\s*:/m.test(readFileSync(join(root, a, "wrangler.jsonc"), "utf8")));
-  assert.deepEqual(bound, ["launch"], "別的主機要用 AI，也要先接上同一個每日上限");
+  // apps/learn 是行動大學的新版，上線時整個換掉 apps/launch（同一個主機名稱，不會同時跑）；它的唯一入口和每日上限由 apps/learn/tests/ai.test.ts 守著。
+  assert.deepEqual(bound, ["launch", "learn"], "別的主機要用 AI，也要先接上同一個每日上限");
 });
 
 test("同時送出很多工作：總用量不會超過上限，扣不到的不會呼叫 AI", async () => {

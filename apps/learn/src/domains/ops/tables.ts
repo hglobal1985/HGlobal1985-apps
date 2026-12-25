@@ -6,5 +6,7 @@ export const tables: Tables = {
   error_marks: { what: "標示處理過的錯誤", members: { by_id: stay() }, backup: { skip: "錯誤只留 60 天，標示丟了頂多再出現一次" } },
   app_checks: { what: "每一款 App 現在好不好", backup: { skip: "每 5 分鐘重新問一次" } },
   cloud_days: { what: "每天的雲端用量和多花的錢", backup: true },
+  backups: { what: "每天的備份有哪幾份檔案", backup: { skip: "檔案旁邊就有一份一樣的清單" } },
+  restores: { what: "還原和演練的紀錄", members: { by_id: stay() }, backup: { skip: "只是紀錄，做過什麼操作紀錄裡也有" } },
   releases: { what: "上線過的版本", backup: { skip: "程式自己會再登記" } },
 };

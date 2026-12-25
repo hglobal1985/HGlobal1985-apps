@@ -6,14 +6,10 @@ import { goAway } from "@kit/session/old";
 import { useTheme } from "@kit/theme";
 import { Button, Card, EmptyState, ErrorView, flashText, Icon, Pill, Section, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
 import type { Release, VersionsPage } from "@shared/ops.ts";
-import { agoText } from "@shared/time.ts";
+import { agoText, whenText } from "@shared/time.ts";
 import { AdminScreen } from "../screen.tsx";
 
 const PATH = "/admin/versions";
-const when = (at: string): string => {
-  const tw = new Date(Date.parse(at) + 8 * 3600_000).toISOString();
-  return `${Number(tw.slice(5, 7))} 月 ${Number(tw.slice(8, 10))} 日 ${tw.slice(11, 16)}`;
-};
 export default function Versions() {
   const { sp } = useTheme();
   const { data, fail, loading, reload } = useApi<VersionsPage>(PATH, { fresh: 0 });
@@ -94,7 +90,7 @@ function Now({ r, last, can, reload }: { r: Release; last: Release | undefined; 
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="headline">現在用的版本</Text>
           <Text variant="caption" tone="muted">
-            {when(r.at)} 上線・{r.sha}
+            {whenText(r.at)} 上線・{r.sha}
           </Text>
         </View>
         <Pill label="使用中" tone="success" />
@@ -111,7 +107,7 @@ function Notice({ r }: { r: Release }) {
   const { c, sp } = useTheme();
   return (
     <View style={{ backgroundColor: c.warningSoft, borderRadius: 18, padding: sp(14), gap: 4 }}>
-      <Text bold>{when(r.at)} 的新版已經換掉了</Text>
+      <Text bold>{whenText(r.at)} 的新版已經換掉了</Text>
       <Text variant="callout">原因：{r.bad}</Text>
     </View>
   );
@@ -123,10 +119,10 @@ function Old({ r, can, reload }: { r: Release; can: boolean; reload: () => void 
     <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text bold lines={2}>
-          {r.note || when(r.at)}
+          {r.note || whenText(r.at)}
         </Text>
         <Text variant="caption" tone="muted">
-          {when(r.at)}・{r.sha}
+          {whenText(r.at)}・{r.sha}
         </Text>
         {r.bad ? (
           <Text variant="caption" tone="danger" lines={2}>
