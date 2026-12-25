@@ -78,7 +78,7 @@ export function lessonRow(g: CourseGate, l: Lesson, on: Course = l.course, gate:
     on: l.on ?? l.course.starts,
     people: l.people.map((p) => whoOf(g, p)), pic: lessonPic(l), media: l.media?.type ?? null, seconds: secondsOf(l),
     marks: { lead: l.isLead, topic: l.isTopic, summary: l.isSummary, full: l.isFull || l.fullMark, short: l.isShort },
-    files: l.files.map((f) => ({ id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.size })),
+    files: l.files.map((f) => ({ id: f.id, name: f.name, kind: f.kind, type: f.type, size: f.size, ...(f.kind === "link" && f.url && gate.open ? { url: f.url } : {}) })),
     gate,
   };
 }

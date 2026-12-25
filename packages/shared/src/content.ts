@@ -61,6 +61,7 @@ export type CourseCard = {
   updatedAt: string;
 };
 
+export type LessonFile = { id: string; name: string; kind: "file" | "link"; type: string; size: number; url?: string };
 export type LessonRow = {
   id: string;
   /** 播放編號：讚、留言、進度都記在它上面。 */
@@ -78,6 +79,7 @@ export type LessonRow = {
   /** 這一段多長（秒）；0＝不知道。 */
   seconds: number;
   marks: { lead: boolean; topic: boolean; summary: boolean; full: boolean; short: boolean };
-  files: { id: string; name: string; kind: "file" | "link"; type: string; size: number }[];
+  /** url＝連結的網址，打得開的人才有；上傳的檔案要另外問伺服器拿（POST /materials/:id/open）。 */
+  files: LessonFile[];
   gate: GateResult;
 };

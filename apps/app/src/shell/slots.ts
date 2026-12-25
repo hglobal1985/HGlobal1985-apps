@@ -14,5 +14,8 @@ export const full = createStore<readonly string[]>([]);
 export const wantFull = (who: string, on: boolean): void => full.set((l) => (on ? [...l.filter((x) => x !== who), who] : l.filter((x) => x !== who)));
 /** 目前停在哪一個分頁（分頁列上面疊了別的頁時，亮的還是它）。 */
 export const tabNow = createStore<TabKey | null>(null);
+/** 平常等手機有空才跑的小程式（always.tsx），這一頁現在就要：課程頁一打開就要播放器。 */
+export const early = createStore<readonly string[]>([]);
+export const needNow = (name: string): void => early.set((l) => (l.includes(name) ? l : [...l, name]));
 /** 還有幾頁的程式正在下載。 */
 export const loadingPages = createStore(0);

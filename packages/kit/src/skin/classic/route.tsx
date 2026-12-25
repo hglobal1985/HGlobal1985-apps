@@ -9,7 +9,7 @@ export default function Route({ steps }: RouteProps) {
   const { sz, sp } = useTheme();
   return (
     <Card gap={0} style={{ padding: sp(6) }}>
-      <List items={steps} keyOf={(s) => s.key} rowHeight={sz(68)} render={(s) => <MaterialRow title={s.title} sub={s.sub} progress={s.progress} done={s.done} now={s.now} locked={s.locked} kind={s.kind} onPress={s.onPress} href={s.href} action={s.action} no={s.no} />} />
+      <List items={steps} keyOf={(s) => s.key} rowHeight={sz(68)} render={(s) => <MaterialRow title={s.title} who={s.who} sub={s.sub} progress={s.progress} done={s.done} now={s.now} locked={s.locked} kind={s.kind} onPress={s.onPress} href={s.href} action={s.action} no={s.no} />} />
     </Card>
   );
 }

@@ -9,8 +9,10 @@ export type Track = {
   title: string;
   /** 標題下面那一行（課程名稱、檔案是誰傳的）。 */
   sub: string;
-  /** 這一筆在哪一頁：按「回去看」、鎖定畫面用。 */
+  /** 這一筆在哪一頁：小視窗按「回去看」去那裡。 */
   href: string;
+  /** 在哪一頁的播放位置出現（課程編號）；人在別頁就縮在角落。 */
+  place: string;
   source: PlaySource;
   start: number;
   /** null＝播到結尾。 */
@@ -19,6 +21,8 @@ export type Track = {
   from: number | null;
   ratio: number | null;
   pic: Pic | null;
+  /** 分享者的照片，縮成小圓球時輪流出現。 */
+  faces: readonly string[];
   /** 課程的教材才有：記學習時數、字幕、自動接下一筆。 */
   info: PlayInfo | null;
 };

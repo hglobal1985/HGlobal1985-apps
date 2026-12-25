@@ -118,8 +118,29 @@ export function CompactRow({ title, sub, meta, href, onPress, action, highlight,
 }
 
 /** 課程路線上的一堂：左邊環形進度（看完變打勾、鎖住變鎖頭）＋標題＋小字。現在這一堂是淡綠底。 */
-export function MaterialRow({ title, sub, progress = 0, done, now, locked, kind = "play", href, onPress, action, no }: { title: string; sub?: string; progress?: number; done?: boolean; /** 現在這一堂。 */ now?: boolean; locked?: string | null; /** 圖示：影片、聲音、檔案。 */ kind?: "play" | "sound" | "file" | "image"; href?: string; onPress?: () => void; action?: ReactNode; /** 第幾堂。 */ no?: number }) {
+export type MaterialLook = {
+  title: string;
+  /** 上台的人，排在標題和小字中間。 */
+  who?: string;
+  sub?: string;
+  /** 看到哪裡 0～1。 */
+  progress?: number;
+  done?: boolean;
+  /** 現在這一堂。 */
+  now?: boolean;
+  /** 不能看：寫原因；true＝只畫鎖（原因已經寫在別的地方）。 */
+  locked?: string | boolean | null;
+  /** 圖示：影片、聲音、檔案、圖片。 */
+  kind?: "play" | "sound" | "file" | "image";
+  href?: string;
+  onPress?: () => void;
+  action?: ReactNode;
+  /** 第幾堂。 */
+  no?: number;
+};
+export function MaterialRow({ title, who, sub, progress = 0, done, now, locked, kind = "play", href, onPress, action, no }: MaterialLook) {
   const { c, sp } = useTheme();
+  const small = typeof locked === "string" && locked ? locked : sub;
   const icon: IconName = locked ? "lock-closed" : done ? "checkmark" : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
@@ -131,9 +152,14 @@ export function MaterialRow({ title, sub, progress = 0, done, now, locked, kind 
           <Text bold lines={2} tone={locked ? "muted" : "default"}>
             {no ? `${no}. ${title}` : title}
           </Text>
-          {locked || sub ? (
+          {who ? (
+            <Text variant="caption" lines={1} tone={locked ? "muted" : "default"}>
+              {who}
+            </Text>
+          ) : null}
+          {small ? (
             <Text variant="caption" tone="muted" lines={2}>
-              {locked ?? sub}
+              {small}
             </Text>
           ) : null}
         </View>

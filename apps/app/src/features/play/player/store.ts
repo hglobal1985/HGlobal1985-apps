@@ -22,6 +22,8 @@ export type Now = {
   phase: Phase;
   /** 使用者按過播放了（還沒按過的只是先準備好，畫面上看到的是封面）。 */
   on: boolean;
+  /** 畫面真的動過了（還沒動之前蓋著封面）。 */
+  moved: boolean;
   ratio: number | null;
   live: boolean;
   muted: boolean;
@@ -34,7 +36,7 @@ export type Now = {
 };
 const RATE_KEY = "hglobal:learn:rate";
 const oldRate = Number(kv.get(RATE_KEY));
-const EMPTY: Now = { track: null, phase: "loading", on: false, ratio: null, live: false, muted: false, rate: oldRate >= 0.5 && oldRate <= 2 ? oldRate : 1, bad: null, soon: null, fail: null };
+const EMPTY: Now = { track: null, phase: "loading", on: false, moved: false, ratio: null, live: false, muted: false, rate: oldRate >= 0.5 && oldRate <= 2 ? oldRate : 1, bad: null, soon: null, fail: null };
 export const playing = createStore<Now>(EMPTY);
 /** 現在第幾秒、到第幾秒結束、已經下載到第幾秒（影片原始的秒數）。 */
 export const clock = createStore({ time: 0, end: 0, buffered: 0 });
@@ -89,7 +91,7 @@ function started(): void {
   at.quiet = takeVoice("player", player.pause);
   if (at.note) showFlash({ ...at.note, icon: "time-outline", tone: "plain" });
   at.note = null;
-  set({ phase: "playing", on: true, bad: null, soon: null });
+  set({ phase: "playing", on: true, moved: true, bad: null, soon: null });
 }
 /** 播完、收起來：背景音樂可以回來了。只是暫停不算。 */
 function hush(): void {
@@ -99,7 +101,7 @@ function hush(): void {
 
 const infoPath = (id: string, on?: string) => withQuery(`/lessons/${encodeURIComponent(id)}/play`, { on });
 const ask = (id: string, on?: string): Promise<PlayInfo> => api<PlayInfo>("GET", infoPath(id, on));
-export const fromInfo = (i: PlayInfo, sec: number | null = i.from): Track => ({ key: `lesson:${i.lesson}`, title: i.title, sub: i.sub, href: i.path, source: i.source, start: i.start, end: i.end, from: sec, ratio: i.ratio, pic: i.pic, info: i });
+export const fromInfo = (i: PlayInfo, sec: number | null = i.from): Track => ({ key: `lesson:${i.lesson}`, title: i.title, sub: i.sub, href: i.path, place: i.course, source: i.source, start: i.start, end: i.end, from: sec, ratio: i.ratio, pic: i.pic, faces: i.faces, info: i });
 
 /** 接著上次的地方看：說一聲從哪裡開始。 */
 const resumed = (t: Track): typeof at.note => (t.from !== null && t.from > t.start ? { title: "接續上次進度", body: `從 ${clockText(t.from - t.start)} 繼續播放` } : null);
@@ -114,7 +116,7 @@ function start(t: Track, play: boolean): void {
   at.lap = t.info ? new Lap(t.info, from, t.end === null ? 0 : t.end - t.start) : null;
   at.note = null;
   clock.set({ time: from, end: t.end ?? 0, buffered: 0 });
-  set({ track: t, phase: play ? "waiting" : "loading", on: play, ratio: t.ratio, live: false, muted: false, bad: null, soon: null, fail: null });
+  set({ track: t, phase: play ? "waiting" : "loading", on: play, moved: false, ratio: t.ratio, live: false, muted: false, bad: null, soon: null, fail: null });
   driver.load({ source: t.source, start: t.start, end: t.end, from, rate }, play);
 }
 
@@ -137,7 +139,8 @@ function ended(): void {
   }, 1000);
 }
 
-export type OpenFile = { key: string; title: string; sub?: string; href: string; url: string; sound: boolean; pic?: Pic | null };
+/** place＝在哪一頁的播放位置出現（課程編號）；沒有就縮在角落播。 */
+export type OpenFile = { key: string; title: string; sub?: string; href: string; place?: string; url: string; sound: boolean; pic?: Pic | null };
 export const player = {
   /** 先準備好這一筆（課程頁打開時）：按下去馬上能播。已經有東西在播就不動它。 */
   async ready(id: string, on?: string): Promise<void> {
@@ -152,10 +155,11 @@ export const player = {
     const now = playing.get();
     at.want = id;
     at.pressed = Date.now();
-    const jump = sec === undefined ? null : { title: say ?? "跳到那一段", body: `從 ${clockText(sec)} 開始播放` };
+    /** 指定要從哪裡開始的說那裡；沒指定的說接著上次。 */
+    const note = (t: Track) => (sec === undefined ? resumed(t) : { title: say ?? "跳到那一段", body: `從 ${clockText(Math.max(0, sec - t.start))} 開始播放` });
     if (now.track?.key === `lesson:${id}` && now.phase !== "bad") {
       if (sec !== undefined) player.seek(sec);
-      at.note = jump ?? (now.on ? null : resumed(now.track));
+      at.note = sec === undefined && now.on ? null : note(now.track);
       set({ on: true, soon: null, phase: now.phase === "playing" ? "playing" : "waiting" });
       return driver.play(); // 要在按下去的這一刻送出，手機才准有聲音
     }
@@ -167,7 +171,7 @@ export const player = {
       if (at.want !== id) return;
       const t = fromInfo(i, sec ?? i.from);
       start(t, true);
-      at.note = jump ?? resumed(t);
+      at.note = note(t);
     } catch (e) {
       if (at.want === id) set({ fail: e instanceof RequestError ? e : new RequestError("影片打不開，請再試一次", 0), phase: "bad", on: false });
       throw e;
@@ -177,7 +181,7 @@ export const player = {
     at.want = f.key;
     at.pressed = Date.now();
     if (playing.get().track?.key === f.key) return driver.play();
-    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, source: { type: "file", url: f.url, sound: f.sound }, start: 0, end: null, from: null, ratio: null, pic: f.pic ?? null, info: null }, true);
+    start({ key: f.key, title: f.title, sub: f.sub ?? "", href: f.href, place: f.place ?? "", source: { type: "file", url: f.url, sound: f.sound }, start: 0, end: null, from: null, ratio: null, pic: f.pic ?? null, faces: [], info: null }, true);
   },
   play(): void {
     const now = playing.get();
