@@ -1,0 +1,86 @@
+/**
+ * 測試和本機用的示範資料：全部是假名。
+ * 會員編號和 packages/member-kit/src/fake.ts 的假名冊相同（super、president、partner…），兩邊可以互換著用。
+ */
+import type { DatabaseSync } from "node:sqlite";
+import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
+import { norm } from "../../../packages/shared/src/text.ts";
+
+const AT = "2026-12-01T00:00:00.000Z";
+/** [代碼, 名稱]，由低到高。 */
+export const RANKS: [string, string][] = [
+  ["none", "無"], ["Percent_3", "3%"], ["Percent_6", "6%"], ["Percent_9", "9%"], ["Percent_12", "12%"], ["Percent_12_Basic", "12%初階"], ["Percent_15", "15%"], ["Bronze", "15%銅章"], ["Percent_18", "18%"], ["Percent_21", "21%"],
+  ["Silver_Producer", "銀章"], ["Gold_Producer", "金章"], ["Platinum", "白金"], ["Ruby", "紅寶石"], ["Founders_Platinum", "創辦人白金"], ["Founders_Ruby", "創辦人紅寶石"], ["Pearl", "明珠"], ["Sapphire", "藍寶石"], ["Founders_Sapphire", "創辦人藍寶石"],
+  ["Emerald", "翡翠"], ["Founders_Emerald", "創辦人翡翠"], ["Diamond", "鑽石"], ["Founders_Diamond", "創辦人鑽石"], ["Executive_Diamond", "執行專才鑽石"], ["GAR_Executive_Diamond", "全球獎銜執行專才鑽石"],
+  ["Double_Diamond", "雙鑽石"], ["Triple_Diamond", "參鑽石"], ["Crown", "皇冠"], ["Crown_Ambassador", "皇冠大使"], ["GAR_Crown_Ambassador", "全球獎銜皇冠大使"], ["Founders_Crown_Ambassador", "創辦人皇冠大使"], ["GAR_Founders_Crown_Ambassador", "全球獎銜創辦人皇冠大使"],
+];
+export const SYSTEM = unitId("system", "H-Global1985");
+export const U1 = unitId("center", "示範一中心");
+export const U2 = unitId("center", "示範二中心");
+export const U3 = unitId("center", "示範三中心");
+
+export type SeedPerson = {
+  id: string; name: string; legal?: string; rank?: string; unit?: string; identity?: "business" | "consumer" | "non_amway"; passed?: boolean; roles?: [string, string?][];
+  dist?: string; founder?: boolean; registered?: boolean; titles?: string[]; number?: string; up?: Partial<Record<"platinum" | "diamond" | "crown" | "meeting" | "referrer", string>>; setup?: boolean; system?: string | null;
+};
+export const PEOPLE: SeedPerson[] = [
+  { id: "super", name: "杜示範", legal: "杜本名", rank: "Diamond", unit: U1, roles: [["super_admin"]], titles: ["總召"], number: "1000001" },
+  { id: "secretary", name: "祕書範例", rank: "Platinum", unit: U1, roles: [["secretary"]], number: "1000002" },
+  { id: "president", name: "會長範例", rank: "Emerald", unit: U1, roles: [["president", U1]], number: "1000003" },
+  { id: "reviewer", name: "審核範例", rank: "Platinum", unit: U2, roles: [["reviewer", U2]], number: "1000004" },
+  { id: "sound", name: "音控範例", rank: "Gold_Producer", unit: U1, roles: [["sound", U1]], number: "1000005" },
+  { id: "founder", name: "創辦範例", rank: "Crown_Ambassador", unit: U1, founder: true, number: "1000006" },
+  { id: "partner", name: "林示範", rank: "Platinum", unit: U1, dist: "couple1", number: "1000007", up: { diamond: "super", platinum: "president" } },
+  { id: "partner2", name: "陳示範", rank: "Platinum", unit: U1, dist: "couple1", up: { diamond: "super" } },
+  { id: "newbie", name: "新人範例", rank: "Percent_3", unit: U2, number: "1000009", up: { platinum: "partner" } },
+  { id: "consumer", name: "消費者範例", identity: "consumer", system: null, number: "1000010" },
+  { id: "outsider", name: "朋友範例", identity: "non_amway", system: null },
+  { id: "waiting", name: "等待範例", passed: false, unit: undefined, number: "1000012", up: { platinum: "partner" } },
+  { id: "fresh", name: "剛來範例", setup: false, passed: false, system: null, identity: undefined },
+  { id: "p-guest1", name: "外部講師範例", identity: "non_amway", system: null, registered: false, titles: ["營養師"] },
+];
+
+/** 名字拆成「從每個字開始的後半段」，和 members/names.ts 存的一樣。 */
+export const suffixes = (s: string): string[] => {
+  const n = [...norm(s)];
+  return n.map((_, i) => n.slice(i).join(""));
+};
+
+export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): void {
+  const run = (sql: string, ...v: (string | number | null)[]) => raw.prepare(sql).run(...v);
+  RANKS.forEach(([code, name], i) => run("INSERT INTO ranks (code, name, level) VALUES (?, ?, ?)", code, name, i * 10));
+  run("INSERT INTO badge_sets (id, name, pos, is_default, display, updated_at) VALUES ('2019_A60_PHOTO', '2019 A60 實拍版', 10, 1, 34, ?), ('2016', '2016 版', 30, 0, 54, ?)", AT, AT);
+  for (const [set, h] of [["2019_A60_PHOTO", 600], ["2016", 500]] as const)
+    for (const code of ["Platinum", "Emerald", "Diamond"])
+      run("INSERT INTO badges (set_id, rank, version, width, height, art_left, art_top, art_right, art_bottom, plate, updated_at) VALUES (?, ?, 1, 400, ?, 20, 30, 380, 470, 300, ?)", set, code, h + code.length, AT);
+  const units: [string, string, string, string | null, number, number][] = [["hq", "hq", "寰宇總部", null, 0, 0], [SYSTEM, "system", "H-Global1985", "hq", 1, 1], [U1, "center", "示範一中心", SYSTEM, 2, 0], [U2, "center", "示範二中心", SYSTEM, 3, 0], [U3, "center", "示範三中心", SYSTEM, 4, 0]];
+  for (const [id, kind, name, parent, pos, own] of units) {
+    run("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, kind, name, parent, pos, own, AT, AT);
+    run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, ?, ?, ?)", norm(name), kind, id, name);
+  }
+  for (const [id, name, url, hook] of [["learn", "寰宇行動大學", "https://learn.hglobal1985.com", null], ["homework", "寰宇繳作業系統", "https://homework.hglobal1985.com", "https://homework.hglobal1985.com/webhooks/central"], ["hglobal-join", "寰宇點餐系統", "https://join.hglobal1985.com", null]] as const)
+    run("INSERT INTO apps (id, name, url, hook_url, hook_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, name, url, hook, hook ? 1 : 0, AT, AT);
+  const dists = new Set<string>();
+  for (const p of people) {
+    const identity = "identity" in p ? (p.identity ?? null) : "business";
+    const dist = p.dist ?? p.id;
+    if (!dists.has(dist)) {
+      dists.add(dist);
+      run("INSERT INTO dists (id, rank, bound_at, bound_by, first_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", dist, p.rank ?? null, p.dist ? AT : null, p.dist ? "staff" : null, p.dist ? p.id : null, AT, AT);
+      if (p.number) run("INSERT INTO dist_numbers (dist, pos, country, number, updated_at) VALUES (?, 0, 'TW', ?, ?)", dist, p.number, AT);
+    }
+    run(
+      `INSERT INTO persons (id, registered, name, legal_name, country, identity, passed, passed_by, system, unit, dist, titles_json, founder, since, setup_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'TW', ?, ?, ?, ?, ?, ?, ?, ?, '2015-03-01', ?, ?, ?)`,
+      p.id, p.registered === false ? 0 : 1, p.name, p.legal ?? null, identity, p.passed === false ? 0 : 1, p.passed === false ? null : "review", p.system === null ? null : SYSTEM, p.unit ?? null, dist, JSON.stringify(p.titles ?? []), p.founder ? 1 : 0, p.setup === false ? null : AT, AT, AT,
+    );
+    const code = p.number ? `TW${p.number}` : `TW0${1000000 + people.indexOf(p)}`;
+    if (p.registered !== false) run("INSERT INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, ?, 1, ?)", code, p.id, p.number ? "number" : "auto", AT);
+    run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'name')", norm(p.name), p.id, p.name);
+    if (p.legal) run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'legal')", norm(p.legal), p.id, p.legal);
+    for (const part of new Set([...suffixes(p.name), ...(p.registered === false ? [] : [norm(code), norm(code).slice(2)])])) run("INSERT INTO person_parts (part, member_id) VALUES (?, ?)", part, p.id);
+    for (const [role, unit] of p.roles ?? []) run("INSERT INTO roles (member_id, role, unit, at) VALUES (?, ?, ?, ?)", p.id, role, unit ?? "", AT);
+  }
+  for (const p of people) for (const [kind, target] of Object.entries(p.up ?? {})) run("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, 'linked', ?)", p.id, kind, target, people.find((x) => x.id === target)?.name ?? null, norm(people.find((x) => x.id === target)?.name), AT);
+  run("INSERT INTO requests (id, member_id, field, value, state, unit, app, created_at) VALUES ('req1', 'waiting', 'center', ?, 'waiting', ?, 'learn', ?)", U1, U1, AT);
+}

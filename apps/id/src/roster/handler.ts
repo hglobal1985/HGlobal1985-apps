@@ -1,0 +1,188 @@
+/**
+ * 名冊窗口：每款 App 查會員都問這裡。只查、不改，也只接得到名冊（hg-roster），碰不到電話、生日、信箱、登入鑰匙。
+ * POST https://roster/<函式名>，JSON 進出，標頭 x-hg-app 說自己是哪一款 App。格式見 packages/member-kit/src/types.ts。
+ * 找不到的人一律不在回答裡（＝暫時不知道），不會說「沒有這個人」；只有 viewer 會明確回 null。
+ */
+import type { D1Database, D1PreparedStatement, SqlValue } from "../../../../packages/shared/src/cloud.ts";
+import { KINDS, ROLE_CODES, type Card, type RoleCode, type Unit } from "../../../../packages/shared/src/member.ts";
+import { norm } from "../../../../packages/shared/src/text.ts";
+import type { RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
+import { PLATINUM } from "../members/rank-names.ts";
+import { CARD_COLUMNS, CARD_FROM, type CardRow, toCard } from "./card.ts";
+import { type Ladder, ladderQueries, rankSteps, readLadder } from "./ladder.ts";
+
+export type RosterEnv = { DB: D1Database; ISSUER: string };
+const MAX_IDS = 100;
+/** 獎銜階梯和 App 開關多久重看一次。 */
+const FRESH_MS = 30_000;
+const SIGNED_OUT_DAYS = 90;
+
+type Warm = { ladder: Ladder; apps: Map<string, string>; until: number };
+const warm = new WeakMap<D1Database, Warm>();
+
+type Ctx = { db: D1Database; issuer: string; at: string; ladder: Ladder };
+type Fn = (c: Ctx, b: Record<string, unknown>) => Promise<unknown>;
+
+const cardsSql = (n: number) => `SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id IN (${Array(n).fill("?").join(",")})`;
+const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 100))].slice(0, MAX_IDS) : []);
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 50) : []);
+const whole = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : null);
+/** 「示範」→ 從「示範」開始、到「示範」後面能接的最後一個字為止。 */
+const range = (text: string): [string, string] => [text, `${text}\u{10FFFF}`];
+const PART = "p.id IN (SELECT t.member_id FROM person_parts t WHERE t.part >= ? AND t.part < ?)";
+
+const viewer: Fn = async (c, b): Promise<ViewerAnswer | null> => {
+  const id = String(b.id ?? "");
+  const since = new Date(Date.parse(c.at) - SIGNED_OUT_DAYS * 86_400_000).toISOString();
+  const [card, me, waiting, out] = await c.db.batch<unknown>([
+    c.db.prepare(cardsSql(1)).bind(id),
+    c.db.prepare("SELECT registered, setup_at, signed_out_before FROM persons WHERE id = ?").bind(id),
+    c.db.prepare("SELECT field FROM requests WHERE member_id = ? AND state = 'waiting' ORDER BY field").bind(id),
+    c.db.prepare("SELECT sid FROM signed_out WHERE member_id = ? AND at > ? ORDER BY at DESC LIMIT 500").bind(id, since),
+  ]);
+  const row = card!.results[0] as CardRow | undefined;
+  const p = me!.results[0] as { registered: number; setup_at: string | null; signed_out_before: string | null } | undefined;
+  if (!row || !p || p.registered !== 1) return null;
+  return {
+    card: toCard(c.issuer, c.ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field),
+    signedOutBefore: p.signed_out_before, signedOut: (out!.results as { sid: string }[]).map((x) => x.sid), at: c.at,
+  };
+};
+
+async function cardsOf(c: Ctx, sql: D1PreparedStatement): Promise<Card[]> {
+  return (await sql.all<CardRow>()).results.map((x) => toCard(c.issuer, c.ladder, x));
+}
+const cards: Fn = async (c, b) => {
+  const list = ids(b.ids);
+  return { cards: list.length ? await cardsOf(c, c.db.prepare(cardsSql(list.length)).bind(...list)) : [], at: c.at };
+};
+const people: Fn = async (c, b) => {
+  if (Array.isArray(b.ids)) return cards(c, b);
+  const text = norm(typeof b.text === "string" ? b.text : "").slice(0, 40);
+  if (!text) return { cards: [], at: c.at };
+  const limit = Math.min(MAX_IDS, Math.max(1, whole(b.limit) ?? 30));
+  return { cards: await cardsOf(c, c.db.prepare(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE ${PART} AND p.state <> 'gone' ORDER BY p.registered DESC, p.id LIMIT ?`).bind(...range(text), limit)), at: c.at };
+};
+
+/** 把條件變成 SQL。條件互相都要成立；同一種條件裡有好幾個就任一個符合。 */
+function where(f: RosterFilter & { minRank?: string }, l: Ladder): { sql: string; args: SqlValue[] } {
+  const sql: string[] = ["p.state = 'ok'", f.unregistered ? "p.registered IN (0, 1)" : "p.registered = 1"];
+  const args: SqlValue[] = [];
+  const oneOf = (col: string, list: string[]) => {
+    sql.push(list.length ? `${col} IN (${list.map(() => "?").join(",")})` : "0");
+    args.push(...list);
+  };
+  if (f.kinds) oneOf("p.kind", texts(f.kinds).filter((k) => (KINDS as readonly string[]).includes(k)));
+  const min = f.minRank ? (l.ranks.find((r) => r.code === f.minRank)?.level ?? null) : whole(f.minLevel);
+  if (min !== null && min > 0) (sql.push("r.level >= ?"), args.push(min));
+  const max = whole(f.maxLevel);
+  if (max !== null) (sql.push("COALESCE(r.level, 0) <= ?"), args.push(max));
+  if (f.units) oneOf("p.unit", texts(f.units));
+  if (f.roles) {
+    const roles = texts(f.roles).filter((r) => (ROLE_CODES as readonly string[]).includes(r));
+    sql.push(roles.length ? `p.id IN (SELECT x.member_id FROM roles x WHERE x.role IN (${roles.map(() => "?").join(",")}))` : "0");
+    args.push(...roles);
+  }
+  const text = norm(f.text).slice(0, 40);
+  if (text) (sql.push(PART), args.push(...range(text)));
+  return { sql: sql.join(" AND "), args };
+}
+const filter: Fn = async (c, b): Promise<RosterPage> => {
+  const f = b as RosterFilter & { minRank?: string };
+  const limit = Math.min(500, Math.max(1, whole(f.limit) ?? 100));
+  const w = where(f, c.ladder);
+  const after = typeof f.after === "string" ? f.after : "";
+  const list = c.db.prepare(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE ${w.sql} AND p.id > ? ORDER BY p.id LIMIT ?`).bind(...w.args, after, limit + 1);
+  // 總數只在第一頁算一次：翻頁時不用重數
+  const asked = after ? [list] : [list, c.db.prepare(`SELECT COUNT(*) AS n FROM ${CARD_FROM} WHERE ${w.sql}`).bind(...w.args)];
+  const [rows, total] = await c.db.batch<unknown>(asked);
+  const got = rows!.results as CardRow[];
+  const page = got.slice(0, limit);
+  return { cards: page.map((x) => toCard(c.issuer, c.ladder, x)), next: got.length > limit ? (page.at(-1)?.id ?? null) : null, total: total ? ((total.results[0] as { n: number }).n ?? 0) : null, at: c.at };
+};
+
+const units: Fn = async (c) => {
+  const r = await c.db.prepare("SELECT id, kind, name, parent, pos, active FROM units WHERE merged_into IS NULL ORDER BY pos, id").all<Omit<Unit, "active"> & { active: number }>();
+  return { units: r.results.map((u) => ({ ...u, active: u.active === 1 })), at: c.at };
+};
+const ranks: Fn = async (c) => ({ ranks: rankSteps(c.issuer, c.ladder), at: c.at });
+
+/** 上手和帶人的關係。夫妻算同一組：帶的是先生或太太都一樣。推薦人不算團隊。 */
+const TEAM_KINDS = "('platinum', 'diamond', 'crown', 'meeting')";
+const team: Fn = async (c, b): Promise<Team> => {
+  const id = String(b.id ?? "");
+  const [me, up, down, all] = await c.db.batch<unknown>([
+    c.db.prepare("SELECT MAX(r.level) AS level FROM persons a JOIN persons p ON p.dist = a.dist JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank) WHERE a.id = ?").bind(id),
+    c.db
+      .prepare(
+        `WITH RECURSIVE up(id, step) AS (
+           SELECT p.id, 0 FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ?
+           UNION SELECT u.target_id, up.step + 1 FROM up JOIN uplines u ON u.member_id = up.id WHERE u.kind IN ('platinum', 'diamond', 'crown') AND u.target_id IS NOT NULL AND u.state <> 'refused' AND up.step < 8)
+         SELECT up.id AS id, MIN(up.step) AS step, COALESCE(r.level, 0) AS level FROM up JOIN persons p ON p.id = up.id AND p.state <> 'gone' LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank)
+         WHERE up.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) GROUP BY up.id ORDER BY step, level, up.id`,
+      )
+      .bind(id, id),
+    c.db.prepare(`SELECT DISTINCT u.member_id AS id FROM persons a JOIN persons s ON s.dist = a.dist JOIN uplines u ON u.target_id = s.id JOIN persons m ON m.id = u.member_id WHERE a.id = ? AND u.kind IN ${TEAM_KINDS} AND u.state <> 'refused' AND m.passed = 1 AND m.state = 'ok' AND m.dist <> a.dist ORDER BY u.member_id`).bind(id),
+    c.db
+      .prepare(
+        `WITH RECURSIVE t(id) AS (
+           SELECT p.id FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ?
+           UNION SELECT u.member_id FROM t JOIN uplines u ON u.target_id = t.id JOIN persons m ON m.id = u.member_id WHERE u.kind IN ${TEAM_KINDS} AND u.state <> 'refused' AND m.passed = 1 AND m.state = 'ok')
+         SELECT t.id AS id FROM t WHERE t.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) ORDER BY t.id`,
+      )
+      .bind(id, id),
+  ]);
+  const list = (r: { results: unknown[] } | undefined) => (r!.results as { id: string }[]).map((x) => x.id);
+  // 本人或配偶白金以上，才看得到自己帶的人（舊會員中心就是這樣）
+  const need = c.ladder.ranks.find((r) => r.code === PLATINUM)?.level ?? 0;
+  const leads = ((me!.results[0] as { level: number | null } | undefined)?.level ?? 0) >= need;
+  return { up: list(up), down: leads ? list(down) : [], all: leads ? list(all) : [], at: c.at };
+};
+
+const roles: Fn = async (c, b) => {
+  const role = typeof b.role === "string" ? b.role : null;
+  const unit = typeof b.unit === "string" ? b.unit : null;
+  const r = await c.db
+    .prepare(`SELECT x.member_id AS member, x.role, NULLIF(x.unit, '') AS unit FROM roles x CROSS JOIN persons p ON p.id = x.member_id WHERE p.state = 'ok' AND x.role IN (${role ? "?" : ROLE_CODES.map((k) => `'${k}'`).join(",")})${unit ? " AND x.unit = ?" : ""} ORDER BY x.role, x.unit, x.member_id`)
+    .bind(...(role ? [role] : []), ...(unit ? [unit] : []))
+    .all<{ member: string; role: RoleCode; unit: string | null }>();
+  return { roles: r.results, at: c.at };
+};
+const events: Fn = async (c, b) => {
+  const limit = Math.min(1000, Math.max(1, whole(b.limit) ?? 200));
+  const r = await c.db.prepare("SELECT seq, kind, member_id AS member, other, at FROM events WHERE seq > ? ORDER BY seq LIMIT ?").bind(whole(b.after) ?? 0, limit).all<RosterEvent>();
+  return { events: r.results, at: c.at };
+};
+
+const FUNCTIONS: Record<string, Fn> = { viewer, cards, people, filter, units, ranks, team, roles, events };
+
+const no = (status: number, code: string, message: string): Response => Response.json({ error: { code, message } }, { status });
+
+/** 獎銜階梯和「哪些 App 開著」：半分鐘看一次就好，停用一款 App 最慢半分鐘就擋住。 */
+async function warmUp(db: D1Database): Promise<Warm> {
+  const had = warm.get(db);
+  if (had && had.until > Date.now()) return had;
+  const r = await db.batch<unknown>([...ladderQueries(db), db.prepare("SELECT id, state FROM apps ORDER BY id")]);
+  const w: Warm = { ladder: readLadder(r), apps: new Map((r[3]!.results as { id: string; state: string }[]).map((a) => [a.id, a.state])), until: Date.now() + FRESH_MS };
+  warm.set(db, w);
+  return w;
+}
+/** 測試用：忘掉記著的階梯和 App 開關。 */
+export const forget = (db: D1Database): void => void warm.delete(db);
+
+export async function rosterFetch(req: Request, env: RosterEnv): Promise<Response> {
+  const fn = FUNCTIONS[new URL(req.url).pathname.slice(1)];
+  if (!fn || req.method !== "POST") return no(404, "not_found", "名冊窗口沒有這個功能");
+  try {
+    const w = await warmUp(env.DB);
+    const state = w.apps.get(req.headers.get("x-hg-app") ?? "");
+    if (!state) return no(403, "unknown_app", "這款 App 還沒有在會員中心登記");
+    if (state === "off") return no(403, "app_off", "這款 App 已經停用");
+    const body = ((await req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+    return Response.json(await fn({ db: env.DB, issuer: env.ISSUER, at: new Date().toISOString(), ladder: w.ladder }, body));
+  } catch (e) {
+    // 只記發生什麼事，不記是誰
+    console.error("名冊窗口出錯：", (e as Error).message.slice(0, 300));
+    return no(503, "roster_down", "名冊暫時沒有回答");
+  }
+}
