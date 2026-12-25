@@ -27,6 +27,8 @@ export interface Env {
   CONVERT?: ServiceBinding;
   /** 用量保全：只有背景工作可以問（kernel/guard.ts）。 */
   GUARD?: { paused(app: string): Promise<{ at: number; reason: string } | null> };
+  /** 用量保全的設定入口：只給後台「雲端花費」用（先確認是超級管理員）。 */
+  GUARD_ADMIN?: { overview(): Promise<unknown>; saveKey(o: { key: string; email: string }): Promise<string>; resume(app: string): Promise<boolean>; setCycleDay(day: number): Promise<void> };
   /** 打包好的前台檔案。 */
   ASSETS?: ServiceBinding;
   IMAGES?: ImagesBinding;

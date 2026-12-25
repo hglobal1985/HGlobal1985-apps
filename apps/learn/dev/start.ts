@@ -17,7 +17,7 @@ import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
-import { seedOps } from "./demo-ops.ts";
+import { demoGuard, seedOps } from "./demo-ops.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
@@ -60,7 +60,7 @@ export async function startDev(o: DevOptions) {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("hg-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
     CHAT_ROOM: fakeDo(ChatRoom, { folder: file("chat-rooms") }), CHAT_INBOX: fakeDo(ChatInbox, { folder: file("chat-inbox") }),
-    ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.data ? {} : { GUARD_ADMIN: demoGuard() }), ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains: o.data ? domains : [...domains, demoTodos], deps: () => ({ roster, id }), page });
   if (!o.data) await seedOps(env, app.crons);
