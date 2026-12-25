@@ -4,10 +4,10 @@
  *   <Press href="/courses/abc" squeeze="row">…</Press>
  * 不要直接用 Pressable、TouchableOpacity。
  */
-import { router } from "expo-router";
 import { useRef } from "react";
 import { Animated, Pressable } from "react-native";
 import { feel } from "../feel/feel.ts";
+import { go } from "../layers/go.ts";
 import { motion } from "../theme/tokens.ts";
 import { useReducedMotion } from "../theme/device";
 import type { PressProps } from "./press-types.ts";
@@ -28,11 +28,10 @@ export function Press({ children, style, onPress, href, squeeze = "button", soun
       onPress={() => {
         feel(sound);
         onPress?.();
-        if (href) router.push(href as never);
+        if (href) go(href);
       }}
       onPressIn={(e) => {
         to(squeeze === "row" ? 0.985 : 0.955);
-        if (href) router.prefetch(href as never);
         onPressIn?.(e);
       }}
       onPressOut={(e) => {

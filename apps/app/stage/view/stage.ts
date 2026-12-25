@@ -9,7 +9,7 @@ import { cssUrl, esc } from "./text.ts";
 /** 底部五個分頁。unread＝聊天的未讀數（99 以上寫 99+）。 */
 export function navHtml(on: TabKey | null, unread = 0): string {
   const n = unread > 99 ? "99+" : unread > 0 ? String(unread) : "";
-  return `<nav class="nv" aria-label="主選單"><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span></a>`).join("")}</div></nav>`;
+  return `<nav class="nv" aria-label="主選單"><p><i>${icon("tree")}</i>寰宇行動大學</p><div>${TABS.map((t) => `<a href="${t.path}" data-a="nav" data-t="${t.key}"${t.key === on ? ' class="on" aria-current="page"' : ""}>${t.key === "chat" ? `<u>${n}</u>` : ""}${icon(t.key)}<span>${t.label}</span></a>`).join("")}</div></nav>`;
 }
 
 export const REEL_TABS: readonly (readonly [ReelTab, string])[] = [["subs", "訂閱"], ["for", "推薦"], ["center", "中心"]];
@@ -23,5 +23,5 @@ export type StageView = { feed: ReelFeed; origin: string; ios: boolean; unread?:
 export function stageHtml(v: StageView): string {
   const one = v.feed.items[0];
   const back = isReel(one) ? one.tiny ?? one.poster : null;
-  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}</div></div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="bg"></div><div class="br" role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
+  return `<div id="stage" class="sg" data-t="${v.feed.tab}"><i class="am on" style="background-image:${esc(cssUrl(back))}"></i><div class="ar"><div class="dk">${isReel(one) ? playerHtml(one, 0, v.origin, v.ios) : ""}${one ? pageHtml(one, 0, true) : ""}<div class="bg fx"></div></div></div>${topHtml(v.feed.tab)}<div class="ms"></div><div class="br" data-own role="slider" aria-label="時間軸" hidden><b></b><i>${BUG}</i><u></u></div>${navHtml("reels", v.unread)}</div>`;
 }

@@ -33,6 +33,8 @@ export type Report = {
   wait(p: Player, on: boolean): void;
   /** 畫面真的動了。 */
   go(p: Player): void;
+  /** YouTube 剛開始播（換支、重播、恢復）：正中間會冒出它自己的暫停圖示。 */
+  icon(p: Player): void;
   /** 預先載好、停在起點了。 */
   ready(p: Player): void;
   tick(p: Player, sec: number): void;

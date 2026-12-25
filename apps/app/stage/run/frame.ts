@@ -1,0 +1,78 @@
+/**
+ * 其他頁外框的小程式（伺服器寫在網頁裡）：
+ *  ① 把資料交給 App（window.__BOOT__、window.__HG）。
+ *  ② 載入 App：樣式先到、程式再跑，畫面不會先亂一下。
+ *  ③ App 畫好第一頁會呼叫 window.__shellDone()，外框淡出收掉。
+ *  ④ 程式下載不到：說清楚原因、自己再試，不可以一直是灰色骨架。
+ */
+import type { Boot } from "../../../../packages/shared/src/boot.ts";
+import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
+import type { StageBoot } from "./boot.ts";
+
+declare global {
+  interface Window {
+    /** App 畫好第一頁時呼叫：把伺服器先畫的外框收掉。 */
+    __shellDone?: () => void;
+  }
+}
+const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
+const shell = $("#shell");
+const { hg, boot } = JSON.parse($("#hg-data")!.textContent!) as { hg: StageBoot; boot: Boot };
+window.__HG = hg;
+window.__BOOT__ = boot;
+
+let slow = 0;
+window.__shellDone = () => {
+  clearTimeout(slow);
+  if (!shell || shell.classList.contains("bye")) return;
+  shell.classList.add("bye");
+  setTimeout(() => shell.remove(), 200);
+};
+/** 骨架中間的說明；空字串＝收起來。 */
+const say = (words: string) => {
+  const p = shell?.querySelector(".sw");
+  if (!p) return;
+  p.textContent = words;
+  if (!words) return;
+  const b = document.createElement("button");
+  b.textContent = "再試一次";
+  b.onclick = () => location.reload();
+  p.append(b);
+};
+const TRIES = "hg:shell-tries";
+const failed = () => {
+  say(navigator.onLine ? UPGRADING_MSG : OFFLINE_MSG);
+  addEventListener("online", () => location.reload());
+  let n = 9;
+  try {
+    n = Number(sessionStorage.getItem(TRIES) ?? 0);
+    sessionStorage.setItem(TRIES, String(n + 1));
+  } catch {
+    /* 記不住就不自動重來，按鈕還在 */
+  }
+  if (n < 5) setTimeout(() => navigator.onLine && location.reload(), 5000 * 2 ** n);
+};
+const add = (name: "link" | "script", o: Record<string, string>) =>
+  new Promise<void>((ok, no) => {
+    const e = document.createElement(name);
+    e.onload = () => ok();
+    e.onerror = () => no(new Error(o.src ?? o.href));
+    for (const [k, v] of Object.entries(o)) e.setAttribute(k, v);
+    if (name === "script") (e as HTMLScriptElement).async = false;
+    document.head.append(e);
+  });
+const { js, css } = hg.app;
+// 樣式最多等 3 秒：晚一點到也只是先沒有樣式，不可以讓整頁卡住。
+void Promise.race([Promise.allSettled(css.map((href) => add("link", { rel: "stylesheet", href }))), new Promise((r) => setTimeout(r, 3000))])
+  .then(() => Promise.all(js.map((src) => add("script", { src }))))
+  .then(() => sessionStorage.removeItem(TRIES), failed);
+slow = window.setTimeout(() => navigator.onLine || say(OFFLINE_MSG), 12_000);
+
+// 按了分頁馬上變色，不用等下一頁。
+shell?.addEventListener("click", (e) => {
+  const a = (e.target as Element).closest<HTMLAnchorElement>(".nv a");
+  if (a && !e.ctrlKey && !e.metaKey) shell.querySelectorAll(".nv a").forEach((x) => x.classList.toggle("on", x === a));
+  const up = (e.target as Element).closest("[data-up]");
+  // 從我們自己的頁面來的：就是真的上一頁。
+  if (up && document.referrer.startsWith(`${location.origin}/`) && history.length > 1) (e.preventDefault(), history.back());
+});

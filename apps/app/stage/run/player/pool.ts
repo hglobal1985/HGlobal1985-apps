@@ -4,8 +4,8 @@
  * 播放器的外框直接放在整疊頁面底下，只改它排在第幾頁，不搬動（YouTube 一搬就會重新載入）。
  */
 import type { Reel } from "../../../../../packages/shared/src/stage.ts";
-import { isTall, ratioOf } from "../../view/reel.ts";
-import { cls } from "../dom.ts";
+import { ratioOf } from "../../view/reel.ts";
+import { cls, frame } from "../dom.ts";
 import { IOS } from "../env.ts";
 import type { Player, Report } from "./types.ts";
 import { video } from "./video.ts";
@@ -39,11 +39,8 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
   const put = (s: Seat) => {
     const r = s.p.reel;
     const used = s === cur || s === next;
-    s.p.box.style.setProperty("--i", String(r && used ? slot(s.i) : FAR_AWAY));
-    if (r) {
-      s.p.box.style.setProperty("--r", String(ratioOf(r)));
-      cls(s.p.box, "v", isTall(r));
-    }
+    if (r) frame(s.p.box, used ? slot(s.i) : FAR_AWAY, ratioOf(r));
+    else s.p.box.style.setProperty("--i", String(FAR_AWAY));
     cls(s.p.box, "cu", s === cur);
   };
   /** 找一個給這一支用：已經準備好的 ＞ 閒著的同一種 ＞ 新的 ＞ 不是正在看的那一個。 */

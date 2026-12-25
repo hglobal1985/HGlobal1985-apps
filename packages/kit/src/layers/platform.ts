@@ -6,6 +6,7 @@ export const layers = new LayerStack();
 /** 前面還有沒有我們自己的頁面可以退。手機 App 由換頁程式判斷，這裡不知道。 */
 export const canStepBack = (): boolean | null => null;
 export const stepBack = (): void => undefined;
+export const cameByGesture = (): boolean => false;
 
 let on = false;
 /** 開機時呼叫一次。 */
