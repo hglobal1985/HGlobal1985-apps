@@ -8,7 +8,7 @@ import { KINDS, ROLE_CODES, type Card, type RoleCode, type Unit } from "../../..
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { CodeAnswer, RosterEvent, RosterFilter, RosterPage, Team, ViewerAnswer } from "../../../../packages/member-kit/src/types.ts";
 import { PLATINUM } from "../members/rank-names.ts";
-import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard } from "./card.ts";
+import { CARD_COLUMNS, CARD_FROM, type CardRow, HAS_RANK, toCard, uplineJoin, uplineName } from "./card.ts";
 import { type Ladder, ladderQueries, rankSteps, readLadder } from "./ladder.ts";
 
 export type RosterEnv = { DB: D1Database; ISSUER: string };
@@ -24,7 +24,7 @@ type Ctx = { db: D1Database; issuer: string; at: string; ladder: Ladder };
 type Fn = (c: Ctx, b: Record<string, unknown>) => Promise<unknown>;
 
 const cardsSql = (n: number) => `SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id IN (${Array(n).fill("?").join(",")})`;
-const ids = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 100))].slice(0, MAX_IDS) : []);
+const ids = (v: unknown, max = MAX_IDS): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 100))].slice(0, max) : []);
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 50) : []);
 const whole = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : null);
 /** 「示範」→ 從「示範」開始、到「示範」後面能接的最後一個字為止。 */
@@ -112,37 +112,62 @@ const units: Fn = async (c) => {
 };
 const ranks: Fn = async (c) => ({ ranks: rankSteps(c.issuer, c.ladder), at: c.at });
 
-/** 上手和帶人的關係。夫妻算同一組：帶的是先生或太太都一樣。推薦人不算團隊。 */
+/** 上手和帶人的關係。夫妻算同一組：帶的是先生或太太都一樣。推薦人不算團隊；自己還沒通過審核時，填的上手也還不算。 */
 const TEAM_KINDS = "('platinum', 'diamond', 'crown', 'meeting')";
+const LIVE = "u.state IN ('linked', 'text')";
 const team: Fn = async (c, b): Promise<Team> => {
   const id = String(b.id ?? "");
-  const [me, up, down, all, meeting] = await c.db.batch<unknown>([
+  const [me, up, down, all, meeting, group] = await c.db.batch<unknown>([
     c.db.prepare("SELECT MAX(r.level) AS level FROM persons a JOIN persons p ON p.dist = a.dist JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank) WHERE a.id = ?").bind(id),
     c.db
       .prepare(
         `WITH RECURSIVE up(id, step) AS (
-           SELECT p.id, 0 FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ?
-           UNION SELECT u.target_id, up.step + 1 FROM up JOIN uplines u ON u.member_id = up.id WHERE u.kind IN ('platinum', 'diamond', 'crown') AND u.target_id IS NOT NULL AND u.state <> 'refused' AND up.step < 8)
+           SELECT p.id, 0 FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ? AND a.passed = 1
+           UNION SELECT u.target_id, up.step + 1 FROM up JOIN uplines u ON u.member_id = up.id WHERE u.kind IN ('platinum', 'diamond', 'crown') AND u.target_id IS NOT NULL AND ${LIVE} AND up.step < 8)
          SELECT up.id AS id, MIN(up.step) AS step, COALESCE(r.level, 0) AS level FROM up JOIN persons p ON p.id = up.id AND p.state <> 'gone' LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank)
          WHERE up.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) GROUP BY up.id ORDER BY step, level, up.id`,
       )
       .bind(id, id),
-    c.db.prepare(`SELECT DISTINCT u.member_id AS id FROM persons a JOIN persons s ON s.dist = a.dist JOIN uplines u ON u.target_id = s.id JOIN persons m ON m.id = u.member_id WHERE a.id = ? AND u.kind IN ${TEAM_KINDS} AND u.state <> 'refused' AND m.passed = 1 AND m.state = 'ok' AND m.dist <> a.dist ORDER BY u.member_id`).bind(id),
+    c.db.prepare(`SELECT DISTINCT u.member_id AS id FROM persons a JOIN persons s ON s.dist = a.dist JOIN uplines u ON u.target_id = s.id JOIN persons m ON m.id = u.member_id WHERE a.id = ? AND u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok' AND m.dist <> a.dist ORDER BY u.member_id`).bind(id),
     c.db
       .prepare(
         `WITH RECURSIVE t(id) AS (
            SELECT p.id FROM persons a JOIN persons p ON p.dist = a.dist WHERE a.id = ?
-           UNION SELECT u.member_id FROM t JOIN uplines u ON u.target_id = t.id JOIN persons m ON m.id = u.member_id WHERE u.kind IN ${TEAM_KINDS} AND u.state <> 'refused' AND m.passed = 1 AND m.state = 'ok')
+           UNION SELECT u.member_id FROM t JOIN uplines u ON u.target_id = t.id JOIN persons m ON m.id = u.member_id WHERE u.kind IN ${TEAM_KINDS} AND ${LIVE} AND m.passed = 1 AND m.state = 'ok')
          SELECT t.id AS id FROM t WHERE t.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) ORDER BY t.id`,
       )
       .bind(id, id),
-    c.db.prepare("SELECT u.target_id AS id FROM uplines u JOIN persons t ON t.id = u.target_id AND t.state = 'ok' WHERE u.member_id = ? AND u.kind = 'meeting' AND u.state IN ('linked', 'text')").bind(id),
+    c.db.prepare(`SELECT u.target_id AS id FROM persons a JOIN uplines u ON u.member_id = a.id AND u.kind = 'meeting' AND ${LIVE} JOIN persons t ON t.id = u.target_id AND t.state = 'ok' WHERE a.id = ? AND a.passed = 1`).bind(id),
+    c.db.prepare(GROUP).bind(id, id, id, id),
   ]);
   const list = (r: { results: unknown[] } | undefined) => (r!.results as { id: string }[]).map((x) => x.id);
   // 本人或配偶白金以上，才看得到自己帶的人（舊會員中心就是這樣）
   const need = c.ladder.ranks.find((r) => r.code === PLATINUM)?.level ?? 0;
   const leads = ((me!.results[0] as { level: number | null } | undefined)?.level ?? 0) >= need;
-  return { up: list(up), down: leads ? list(down) : [], all: leads ? list(all) : [], meeting: list(meeting)[0] ?? null, at: c.at };
+  return { up: list(up), down: leads ? list(down) : [], all: leads ? list(all) : [], meeting: list(meeting)[0] ?? null, group: list(group), at: c.at };
+};
+/**
+ * 同一個會後會小組：填同一位上線的人，加上那一位（夫妻一起算）。自己就是別人的上線時，填自己的人也算。
+ * 上線還沒有帳號、認不出是誰的，填一樣名字的人算同一組。不含自己；還沒通過審核的不算。
+ */
+const GROUP = `WITH head(id, boss) AS (
+    SELECT s.id, 1 FROM persons a JOIN uplines u ON u.member_id = a.id AND u.kind = 'meeting' AND ${LIVE} JOIN persons t ON t.id = u.target_id JOIN persons s ON s.dist = t.dist WHERE a.id = ? AND a.passed = 1
+    UNION SELECT s.id, 0 FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?),
+  found(id) AS (
+    SELECT id FROM head WHERE boss = 1 OR EXISTS (SELECT 1 FROM head h JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE} WHERE h.boss = 0)
+    UNION SELECT u.member_id FROM head h JOIN uplines u ON u.target_id = h.id AND u.kind = 'meeting' AND ${LIVE}
+    UNION SELECT u.member_id FROM persons a JOIN uplines m ON m.member_id = a.id AND m.kind = 'meeting' AND m.state = 'text' AND m.target_id IS NULL
+      JOIN uplines u ON u.norm = m.norm AND u.state = 'text' AND u.kind = 'meeting' AND u.target_id IS NULL WHERE a.id = ? AND a.passed = 1)
+  SELECT p.id FROM found f JOIN persons p ON p.id = f.id WHERE p.state = 'ok' AND p.registered = 1 AND p.passed = 1 AND p.id <> ? ORDER BY p.id`;
+
+/** 一次查很多人的上手白金、上手鑽石（名單匯出用），回的是名字。只能給後台和審核的人看：哪些人能看由 App 把關，查了不留紀錄。 */
+const LINES = 200;
+const lines: Fn = async (c, b) => {
+  const r = await c.db
+    .prepare(`SELECT p.id, ${uplineName("1")} AS platinum, ${uplineName("2")} AS diamond FROM json_each(?) j CROSS JOIN persons p ON p.id = j.value ${uplineJoin("1", "platinum")} ${uplineJoin("2", "diamond")} WHERE p.state <> 'gone'`)
+    .bind(JSON.stringify(ids(b.members, LINES)))
+    .all<{ id: string; platinum: string | null; diamond: string | null }>();
+  return { lines: Object.fromEntries(r.results.map((x) => [x.id, { platinum: x.platinum, diamond: x.diamond }])), at: c.at };
 };
 
 const roles: Fn = async (c, b) => {
@@ -193,7 +218,7 @@ const events: Fn = async (c, b) => {
   return { events: r.results, at: c.at };
 };
 
-const FUNCTIONS: Record<string, Fn> = { viewer, cards, people, filter, units, ranks, team, roles, code, events };
+const FUNCTIONS: Record<string, Fn> = { viewer, cards, people, filter, units, ranks, team, lines, roles, code, events };
 
 const no = (status: number, code: string, message: string): Response => Response.json({ error: { code, message } }, { status });
 

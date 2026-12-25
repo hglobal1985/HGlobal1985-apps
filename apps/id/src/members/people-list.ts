@@ -4,6 +4,7 @@ import type { RoleCode } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { rows } from "../lib/db.ts";
+import { uplineJoin, uplineName } from "../roster/card.ts";
 import type { Identity } from "./fields.ts";
 import { type Book, centerOf, pickName, placeBook, rankName, systemOf } from "./place.ts";
 
@@ -16,11 +17,8 @@ export type ListRow = {
 };
 export type ListPage = { list: ListRow[]; next: string | null; total: number | null };
 
-const UP = (t: string, kind: string) => `LEFT JOIN uplines u${t} ON u${t}.member_id = p.id AND u${t}.kind = '${kind}' LEFT JOIN persons t${t} ON t${t}.id = u${t}.target_id`;
-const upText = (t: string, together = true) =>
-  `CASE u${t}.state WHEN 'none' THEN '無' WHEN 'unknown' THEN '不知道' WHEN 'varies' THEN '不固定' WHEN 'refused' THEN NULL ELSE COALESCE(${together ? `(SELECT n.name FROM person_names n WHERE n.member_id = u${t}.target_id AND n.kind = 'couple' LIMIT 1), ` : ""}t${t}.display, u${t}.text) END`;
 const COLUMNS = `p.id, p.display AS name, p.avatar, p.registered, p.state, p.identity, p.kind, p.passed, p.passed_by, p.unit, p.unit_text, p.system, p.system_text, COALESCE(p.rank_own, d.rank) AS rank, p.titles_json, p.since, p.created_at, p.setup_at, p.founder,
-  (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 AND c.kind <> 'auto' LIMIT 1) AS code, ${upText("1")} AS platinum, ${upText("2")} AS diamond, ${upText("3", false)} AS meeting,
+  (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 AND c.kind <> 'auto' LIMIT 1) AS code, ${uplineName("1")} AS platinum, ${uplineName("2")} AS diamond, ${uplineName("3", false)} AS meeting,
   (SELECT s.display FROM persons s WHERE s.dist = p.dist AND s.id <> p.id AND s.state <> 'gone' LIMIT 1) AS spouse,
   (SELECT json_group_array(json_object('role', r.role, 'unit', NULLIF(r.unit, ''))) FROM roles r WHERE r.member_id = p.id) AS roles_json, (SELECT MAX(m.last_at) FROM app_members m WHERE m.member_id = p.id) AS seen`;
 const FROM = `persons p LEFT JOIN dists d ON d.id = p.dist LEFT JOIN ranks k ON k.code = COALESCE(p.rank_own, d.rank)`;
@@ -32,7 +30,7 @@ export async function listPeople(c: Ctx, cond: Cond[], q: { after?: string; limi
   const args = cond.flatMap((x) => x.args);
   const [b, list, total] = await Promise.all([
     placeBook(c),
-    rows<Raw>(c.roster, `SELECT ${COLUMNS} FROM ${FROM} ${UP("1", "platinum")} ${UP("2", "diamond")} ${UP("3", "meeting")} WHERE ${where} AND p.id > ? ORDER BY p.id LIMIT ?`, ...args, q.after ?? "", limit + 1),
+    rows<Raw>(c.roster, `SELECT ${COLUMNS} FROM ${FROM} ${uplineJoin("1", "platinum")} ${uplineJoin("2", "diamond")} ${uplineJoin("3", "meeting")} WHERE ${where} AND p.id > ? ORDER BY p.id LIMIT ?`, ...args, q.after ?? "", limit + 1),
     q.after ? null : rows<{ n: number }>(c.roster, `SELECT COUNT(*) AS n FROM ${FROM} WHERE ${where}`, ...args),
   ]);
   const page = list.slice(0, limit).map((x) => view(b, x));
