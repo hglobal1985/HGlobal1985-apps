@@ -128,6 +128,8 @@ export type MaterialLook = {
   done?: boolean;
   /** 現在這一堂。 */
   now?: boolean;
+  /** 正在播：圈圈裡換成暫停（再按一次就停）。 */
+  going?: boolean;
   /** 不能看：寫原因；true＝只畫鎖（原因已經寫在別的地方）。 */
   locked?: string | boolean | null;
   /** 圖示：影片、聲音、檔案、圖片。 */
@@ -138,10 +140,10 @@ export type MaterialLook = {
   /** 第幾堂。 */
   no?: number;
 };
-export function MaterialRow({ title, who, sub, progress = 0, done, now, locked, kind = "play", href, onPress, action, no }: MaterialLook) {
+export function MaterialRow({ title, who, sub, progress = 0, done, now, going, locked, kind = "play", href, onPress, action, no }: MaterialLook) {
   const { c, sp } = useTheme();
   const small = typeof locked === "string" && locked ? locked : sub;
-  const icon: IconName = locked ? "lock-closed" : done ? "checkmark" : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
+  const icon: IconName = locked ? "lock-closed" : going ? "pause" : done ? "checkmark" : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
       <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>

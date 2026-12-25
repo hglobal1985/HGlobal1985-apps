@@ -29,7 +29,8 @@ export function makeDriver(out: Report): Driver {
       if (now && now !== k) made[now]?.e.stop();
       now = k;
       const e = get(k);
-      for (const [name, m] of Object.entries(made)) m.box.style.visibility = name === k ? "visible" : "hidden";
+      // 看得到的那個不寫「visible」：外框整個藏起來時，它才會跟著藏。
+      for (const [name, m] of Object.entries(made)) m.box.style.visibility = name === k ? "" : "hidden";
       e.load(o, play);
     },
     play: () => cur()?.play(),

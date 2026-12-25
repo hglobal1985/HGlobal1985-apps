@@ -10,6 +10,7 @@ import { Card, CourseCard, fromPic, type IconName, List, MaterialRow, Menu, type
 import { setLike, useLiked } from "@/features/social/like.ts";
 import { shareLesson } from "@/features/social/share.ts";
 import { walked } from "../player/progress.ts";
+import { playing } from "../player/store.ts";
 import { paintLike } from "./head.tsx";
 import { askFile, isMedia, openFile } from "./open.ts";
 import { denied } from "./denied.ts";
@@ -32,11 +33,12 @@ const useNames = (page: CoursePage) => useMemo(() => new Map(page.people.map((p)
 export function RowList({ page, rows, now, onPick, ...more }: RowsProps) {
   const names = useNames(page);
   const live = walked.use();
+  const going = playing.use((n) => (n.on && n.phase === "playing" && n.track?.place === page.card.id ? (n.track.info?.lesson ?? null) : null));
   const steps = rows.map((l): RouteStep => {
     const pct = live && live.lesson === l.id ? live.pct : null;
     return {
       key: l.id, title: l.title, who: speakersOf(l.people, names), sub: noteOf(l, { pct, date: page.dates }), kind: kindOf(l),
-      progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, locked: lockOf(page, l),
+      progress: Math.max(l.my?.pct ?? 0, pct ?? 0) / 100, done: !!l.my?.done, now: l.id === now, going: l.id === going, locked: lockOf(page, l),
       onPress: () => onPick(l), action: <RowMenu page={page} l={l} {...more} />,
     };
   });

@@ -48,12 +48,20 @@ export function Controls() {
     return () => clearTimeout(t);
   }, [showing, going, n2]);
   if (!track) return null;
-  const cover = !n.moved || n.phase === "ended" || isSound(track.source);
+  const sound = isSound(track.source);
+  const cover = !n.moved || n.phase === "ended" || sound;
   const stopped = n.phase === "bad" || n.phase === "ended";
+  /** 瀏覽器只准先靜音播：整個畫面都是「點一下開聲音」，其他按鈕先不出來搶。 */
+  const hush = n.muted && going;
+  const press = () => {
+    if (hush) player.mute(false);
+    if (!hush && showing && going && !sound) bars.set(false);
+    else poke();
+  };
   return (
     <View style={FILL}>
       {cover ? <Cover track={track} /> : null}
-      <Press sound={false} squeeze="none" label={showing ? "收起控制鈕" : "顯示控制鈕"} onPress={() => (showing && going ? bars.set(false) : poke())} style={FILL} />
+      <Press sound={false} squeeze="none" label={hush ? "開聲音" : showing ? "收起控制鈕" : "顯示控制鈕"} onPress={press} style={FILL} />
       {isYt(track.source) && n.moved ? <Veil show={n.phase !== "ended"} still={!going} /> : null}
       <SkinPart
         part="player"
@@ -65,7 +73,7 @@ export function Controls() {
         playing={going}
         waiting={n.phase === "waiting" || n.phase === "loading"}
         idle={false}
-        showControls={(showing || !going) && !stopped}
+        showControls={(showing || !going || sound) && !stopped && !hush}
         onToggle={() => (poke(), player.toggle())}
         onSeek={(r) => (poke(), player.seek(track.start + r * total))}
         onSkip={(by) => (poke(), player.skip(by))}
@@ -73,7 +81,7 @@ export function Controls() {
         controls={<Tools track={track} full={full} rate={n.rate} />}
       />
       {n.phase === "bad" ? <Broken track={track} /> : n.soon ? <Next title={n.soon.title} left={n.soon.left} /> : n.phase === "ended" ? <Again /> : null}
-      {n.muted && going ? <Quiet /> : null}
+      {hush ? <Quiet /> : null}
     </View>
   );
 }
@@ -121,9 +129,9 @@ function Tools({ track, full, rate }: { track: Track; full: boolean; rate: numbe
   );
 }
 
-/** 還沒開始播、播完、只有聲音：放封面。整張看得到，旁邊用同一張模糊的補滿。 */
+/** 還沒開始播、播完、只有聲音：放封面（只有聲音的優先放分享者的照片）。整張看得到，旁邊用同一張模糊的補滿。 */
 export function Cover({ track }: { track: Track }) {
-  const src = track.pic?.src ?? null;
+  const src = (isSound(track.source) ? track.faces[0] : null) ?? track.pic?.src ?? null;
   return (
     <View style={[FILL, { backgroundColor: "black", overflow: "hidden", pointerEvents: "none" }]}>
       <Blur src={src} />
@@ -184,17 +192,17 @@ function Broken({ track }: { track: Track }) {
     </Middle>
   );
 }
-/** 瀏覽器只准先靜音播：點一下打開聲音。 */
+/** 告訴大家點哪裡都可以開聲音（真的按的是整個畫面，看上面的 press）。 */
 function Quiet() {
   const { c } = useTheme();
   return (
-    <View style={{ position: "absolute", top: 56, left: 0, right: 0, alignItems: "center", pointerEvents: "box-none" }}>
-      <Press onPress={() => player.mute(false)} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: c.gold }}>
-        <Icon name="volume-mute" size={22} color={c.goldText} />
+    <View style={[FILL, { alignItems: "center", justifyContent: "center", pointerEvents: "none" }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 48, paddingHorizontal: 20, borderRadius: 24, backgroundColor: c.gold }}>
+        <Icon name="volume-mute" size={24} color={c.goldText} />
         <Text bold style={{ color: c.goldText }}>
           點一下開聲音
         </Text>
-      </Press>
+      </View>
     </View>
   );
 }

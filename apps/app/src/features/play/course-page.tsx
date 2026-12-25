@@ -58,6 +58,7 @@ function Course({ page, search }: { page: Page; search: string }) {
 
   const play = (x: PageLesson) => {
     if (!x.gate.open) return denied(page, x.gate);
+    if (x.id === live) return player.toggle(); // 正在播的那一列再按一次：暫停、繼續
     setPicked(x.id);
     if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
     player.openLesson(x.id, { on: card.id }).catch((e: unknown) => denied(page, e));

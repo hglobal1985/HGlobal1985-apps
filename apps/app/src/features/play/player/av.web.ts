@@ -78,7 +78,7 @@ export function av(box: HTMLElement, out: Report): Engine {
     split = !!sound;
     main = split || (s.type === "file" && s.sound) ? a : v;
     v.muted = split;
-    v.style.visibility = main === a && !split ? "hidden" : "visible";
+    v.style.visibility = main === a && !split ? "hidden" : "";
     if (main === a && !split) v.removeAttribute("src");
     if (main === v) a.removeAttribute("src");
     void open(main, sound ?? s.url, s.type === "hls", at, me);

@@ -65,7 +65,7 @@ export type TodayProps = { items: readonly TodayItem[] };
 /** 5 接著看。 */
 export type ContinueProps = { title: string; sub: string; cover: string | null; progress: number; href: string; onPlay?: () => void };
 /** 6 課程路線：一堂一堂往下走。 */
-export type RouteStep = { key: string; title: string; /** 上台的人。 */ who?: string; sub?: string; progress: number; done: boolean; now?: boolean; /** 不能看：寫原因；true＝只畫鎖（原因上面已經寫了）。 */ locked?: string | boolean | null; kind?: "play" | "sound" | "file" | "image"; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
+export type RouteStep = { key: string; title: string; /** 上台的人。 */ who?: string; sub?: string; progress: number; done: boolean; now?: boolean; /** 正在播。 */ going?: boolean; /** 不能看：寫原因；true＝只畫鎖（原因上面已經寫了）。 */ locked?: string | boolean | null; kind?: "play" | "sound" | "file" | "image"; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
 export type RouteProps = { steps: readonly RouteStep[] };
 /**
  * 7 播放器外框：封面和影片上面的控制鈕、進度條長什麼樣子。影片本身和操作由播放器負責（features/play/player）。

@@ -7,6 +7,9 @@ import { type Book, COL_MAX, colName, openBook, ROW_MAX, type Sheet } from "./bo
 import { Note } from "./parts.tsx";
 
 const HEAD = { position: "sticky", background: "#dfe5e1", color: "#4a544f", fontWeight: 700, border: "1px solid #c3ccc7", padding: "2px 6px", textAlign: "center" } as const;
+const CELL = { border: "1px solid #d5dcd8", padding: "4px 8px", maxWidth: 360, verticalAlign: "top", wordBreak: "break-word" } as const;
+/** 這麼短的字（日期、名字、中心）不折行；更長的才折。 */
+const SHORT = 20;
 export function SheetView({ url }: { url: string }) {
   const [book, setBook] = useState<Book | null>(null);
   const [tab, setTab] = useState("0");
@@ -32,7 +35,7 @@ export function SheetView({ url }: { url: string }) {
   return (
     <>
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "#e9ecea" }}>
-        <table style={{ borderCollapse: "collapse", fontSize: 14, color: "#1c1f1e", background: "white" }}>
+        <table style={{ borderCollapse: "collapse", fontFamily: "system-ui, sans-serif", fontSize: 15, color: "#1c1f1e", background: "white" }}>
           <thead>
             <tr>
               <th style={{ ...HEAD, top: 0, left: 0, zIndex: 3 }} />
@@ -48,7 +51,7 @@ export function SheetView({ url }: { url: string }) {
               <tr key={r}>
                 <th style={{ ...HEAD, left: 0, zIndex: 1 }}>{r + 1}</th>
                 {cols.map((c) => (
-                  <td key={c} style={{ border: "1px solid #d5dcd8", padding: "3px 8px", whiteSpace: "pre-wrap", minWidth: 48, maxWidth: 360, verticalAlign: "top", wordBreak: "break-word" }}>
+                  <td key={c} style={{ ...CELL, whiteSpace: (row[c]?.length ?? 0) > SHORT ? "pre-wrap" : "pre", minWidth: (row[c]?.length ?? 0) > SHORT ? 240 : 48 }}>
                     {row[c] ?? ""}
                   </td>
                 ))}
