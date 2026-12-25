@@ -1,8 +1,8 @@
 /** 放大看圖：滿版黑底，左右換張、按返回或 × 關掉。`{open ? <Lightbox items={photos} start={2} onClose={close} /> : null}` */
 import { useState, type ReactNode } from "react";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLayer } from "../layers/use-layer.ts";
+import { useDeviceInsets } from "../theme/safe-area";
 import { ThemeProvider, useTheme } from "../theme/theme.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { Img } from "./img";
@@ -24,7 +24,7 @@ export function Lightbox(props: LightboxProps) {
 }
 function Viewer({ items, start = 0, onClose, actions, onIndex }: LightboxProps) {
   const { c } = useTheme();
-  const safe = useSafeAreaInsets();
+  const safe = useDeviceInsets();
   const [i, setI] = useState(Math.min(start, items.length - 1));
   const item = items[i];
   const go = (by: number) => {
