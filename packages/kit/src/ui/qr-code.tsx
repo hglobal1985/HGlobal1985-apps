@@ -1,11 +1,19 @@
-/** 行動條碼：`<QrCode text="https://…" size={220} />`。畫條碼的程式比較大，第一次用到才下載，先留一塊一樣大的白底。 */
+/**
+ * 行動條碼：`<QrCode text="https://…" size={220} />`，全站的條碼都用它。畫條碼的程式比較大，第一次用到才下載，先留一塊一樣大的白底。
+ * 看得到條碼的時候，螢幕不會自己變暗、關掉（杜杜龍 2026-12-10）；網頁沒辦法幫他把亮度調高。
+ */
 import { View } from "react-native";
+import { useKeepAwake } from "./keep-awake";
 import { lazyPart } from "./lazy.tsx";
 import type { QrProps } from "./qr-draw.tsx";
 
 const Draw = lazyPart(() => import("./qr-draw.tsx"));
-export const QrCode = (p: QrProps) => (
-  <View style={{ width: p.size ?? 220, height: p.size ?? 220, borderRadius: 14, backgroundColor: "white" }}>
-    <Draw {...p} />
-  </View>
-);
+export function QrCode(p: QrProps) {
+  useKeepAwake();
+  const size = p.size ?? 220;
+  return (
+    <View style={{ width: size, height: size, borderRadius: 14, backgroundColor: "white" }}>
+      <Draw {...p} />
+    </View>
+  );
+}

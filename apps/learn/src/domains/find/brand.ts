@@ -33,6 +33,6 @@ export async function brandPage(c: Ctx): Promise<BrandPage> {
   const { follow, views } = await followOf(c, c.viewer?.id ?? null, "brand", b.id);
   return {
     id: b.id, name: b.name, path: brandPath(b), logo: b.logo ? { src: pubUrl(b.logo, b.ver) } : null, pic: b.bg ? { src: pubUrl(b.bg, b.ver) } : null, color: b.bgColor,
-    follow, views, courses: courses.map((x) => courseCard(c, g, x)), rows: page.map((l) => lessonRow(g, l)), next, kinds, edit: reach.all,
+    follow, views, courses: courses.map((x) => courseCard(c, g, x)), items: page.map((l) => lessonRow(g, l)), next, kinds, edit: reach.all,
   };
 }

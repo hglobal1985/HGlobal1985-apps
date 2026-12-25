@@ -74,5 +74,5 @@ test("樣式裡用到的動畫都有寫、圖示都存在", () => {
     const names = new Set([...css.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
     for (const m of css.matchAll(/animation:([a-zA-Z][\w-]*)/g)) if (m[1] !== "none") assert.ok(names.has(m[1]), `少了動畫 ${m[1]}`);
   }
-  for (const n of ["like", "talk", "save", "share", "loud", "mute", "cc", "play", "pause", "home", "find", "reels", "chat", "me", "bell", "back"]) assert.ok(icon(n), n);
+  for (const n of ["like", "talk", "save", "share", "loud", "mute", "cc", "play", "pause", "home", "find", "reels", "chat", "me", "bell", "gear", "back"]) assert.ok(icon(n), n);
 });

@@ -294,7 +294,9 @@ test("登出這台：同一台的每一款 App 一起登出，別台還在；App
   partner(w);
   const [phone, desk] = [w.browser(), w.browser()];
   const [a, d] = [await appLogin(w, phone), await appLogin(w, desk)];
+  const { pass } = (await w.call<{ pass: string }>("session/pass", { for: "install" }, a.token)).data;
   await w.call("session/end", { which: "this" }, a.token);
+  assert.equal((await w.call("session/redeem", { pass })).status, 400, "登出以後，還沒用掉的主畫面通行證也不能用");
   assert.equal((await w.call<{ ok: boolean }>("session/check", {}, a.token)).data.ok, false);
   assert.equal((await w.call<{ ok: boolean }>("session/check", {}, d.token)).data.ok, true);
   assert.deepEqual(rowsOf(w.roster, "SELECT sid FROM signed_out"), [{ sid: a.sid }]);

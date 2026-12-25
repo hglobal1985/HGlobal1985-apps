@@ -33,7 +33,7 @@ const row = (img: string) => `<div class="kr">${img}<div>${k("72%", 16)}${k("44%
 const times = (n: number, x: string) => x.repeat(n);
 const SKELETONS: Record<Skeleton, () => string> = {
   home: () => `<div class="kc">${k("100%", 210, 16)}</div><div class="kc kp">${k("38%", 18)}${times(3, k("100%", 44, 12))}</div><div class="kg4">${times(4, k("100%", 74, 14))}</div>`,
-  cards: () => `${k("100%", 48, 12)}<div class="kg4">${times(4, k("100%", 74, 14))}</div><div class="kg">${times(6, `<div class="kc">${k("100%", 176, 0)}<div class="kp">${k("80%", 17)}${k("50%", 13)}</div></div>`)}</div>`,
+  cards: () => `${k("100%", 50, 12)}<div class="kh">${times(4, k("23%", 36, 18))}</div><div class="kg3">${times(3, k("100%", 76, 14))}</div>${times(7, k("100%", 50, 8))}`,
   list: () => `<div class="kc kp">${times(8, row(k("96px", 54, 9)))}</div>`,
   course: () => `<i class="kv"></i><div class="kp0">${k("86%", 22)}${k("52%", 15)}</div><div class="kh">${times(4, k("64px", 58, 12))}</div><div class="kc kp">${times(5, row(k("96px", 54, 9)))}</div>`,
   chat: () => times(9, row(k("52px", 52, 26))),
@@ -45,7 +45,9 @@ export function frameHtml(f: Frame): string {
   const left = f.back
     ? `<a class="sb0" href="${f.tab ? TABS.find((t) => t.key === f.tab)!.path : "/home"}" data-up aria-label="返回">${icon("back")}</a>`
     : `<img class="lg" src="/mark.webp?v=1" alt="">`;
-  const right = f.back ? "" : `<a class="sb0" href="/find" aria-label="搜尋">${icon("find")}</a><a class="sb0" href="/chat?tab=notices" aria-label="通知">${icon("bell")}</a>`;
+  // 右邊的按鈕和 App 裡每一個分頁的第一頁一樣（shell/tab-right.tsx），換手時才不會跳。
+  const key = (href: string, label: string, name: string) => `<a class="sb0" href="${href}" aria-label="${label}">${icon(name)}</a>`;
+  const right = f.back ? "" : f.tab === "me" ? key("/me/settings", "設定", "gear") : (f.tab === "find" ? "" : key("/find", "搜尋", "find")) + key("/chat?tab=notices", "通知", "bell");
   return `<div id="hg-frame" class="sh"><header><div class="${f.back ? "bk" : ""}">${left}<h1${n > 16 ? ' class="l"' : n > 11 ? ' class="m"' : ""}>${esc(f.title)}${f.sub ? `<small>${esc(f.sub)}</small>` : ""}</h1>${right}</div></header><main aria-hidden="true"><div class="sk">${SKELETONS[f.skeleton]()}</div></main><p class="sw" role="status"></p>${navHtml(f.tab, f.unread)}</div>`;
 }
 
@@ -71,7 +73,7 @@ export const FRAME_CSS = `
 .kc{background:var(--sf);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
 .kp{padding:16px;display:flex;flex-direction:column;gap:14px}.kp0{display:flex;flex-direction:column;gap:9px}
 .kr{display:flex;flex-direction:row;align-items:center;gap:12px}.kr div{flex:1;display:flex;flex-direction:column;gap:8px}
-.kg{display:grid;gap:14px}.kg4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.kh{display:flex;justify-content:space-between}
+.kg{display:grid;gap:14px}.kg4,.kg3{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.kg3{grid-template-columns:repeat(3,1fr)}.kh{display:flex;justify-content:space-between}
 .sk .kv{width:auto;aspect-ratio:16/9;margin:-14px calc(-16px*var(--sp,1)) 0}
 .sh main:after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#fff0 30%,#ffffff8c 50%,#fff0 70%);transform:translateX(-100%);animation:shim 1.4s linear infinite}
 .d .sh main:after{background:linear-gradient(100deg,#fff0 30%,#ffffff0f 50%,#fff0 70%)}

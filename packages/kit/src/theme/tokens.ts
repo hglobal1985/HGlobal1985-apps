@@ -105,6 +105,21 @@ export const tints = {
 } as const;
 export type Tint = keyof typeof tints;
 
+/** 沒有圖的課程用文字封面：名稱是課程資料裡的 tint，[底色, 字色] 淺色、深色各一組。 */
+export const covers: Record<string, readonly [light: readonly [string, string], dark: readonly [string, string]]> = {
+  sage: [["#DCE8D2", "#47704F"], ["#24362A", "#8CC4A0"]],
+  rose: [["#F3DCDD", "#8E4250"], ["#3D2729", "#F0B7BE"]],
+  gold: [["#F3E6C4", "#7D5A12"], ["#3B3220", "#EBCB7E"]],
+  blue: [["#D8E4F2", "#2F5687"], ["#1F2D3D", "#A9C6EC"]],
+  clay: [["#EFDCCF", "#8A4B2A"], ["#3A2A20", "#E8B595"]],
+  violet: [["#E3DCF1", "#5A4389"], ["#2C2540", "#C8B7EE"]],
+};
+/** 清單封面的十種漸層（左上 → 右下）；代號在 shared 的 LIST_COLORS。上面一律放白字。 */
+export const gradients: Record<string, readonly [string, string]> = {
+  forest: ["#0C603C", "#3FA66B"], ocean: ["#1F4E79", "#4A90C2"], wine: ["#8E2A3A", "#D4586A"], amber: ["#B7791F", "#E0A62E"], lavender: ["#6B4FA0", "#B08CE0"],
+  coffee: ["#6B4A2F", "#B5835A"], coral: ["#D4623A", "#F28C4E"], ink: ["#2B2B2E", "#6B6F78"], rose: ["#C2517A", "#E57AA0"], teal: ["#137C83", "#3FB5AE"],
+};
+
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export type Space = keyof typeof space;
 

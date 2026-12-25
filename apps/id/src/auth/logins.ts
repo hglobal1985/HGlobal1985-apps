@@ -104,6 +104,8 @@ export async function endGroupsWork(c: Ctx, member: string, groups: string[], wh
     out.vault.push(st(`UPDATE logins SET ended_at = ?, ended_why = ? WHERE id IN (${marks(ids.length)}) AND ${LIVE}`, c.at, why, ...ids));
     out.vault.push(st(`UPDATE oauth_tokens SET ended_at = ? WHERE member_id = ? AND login IN (${marks(ids.length)}) AND ended_at IS NULL`, c.at, member, ...ids));
   }
+  // 本人登出：還沒用掉的主畫面通行證、換瀏覽器的代碼都作廢，不然別人拿圖示打開還是他（沒登出的那幾台下次打開網頁會自己換新的）
+  if (hit.length && why === "logout") out.vault.push(st("DELETE FROM codes WHERE member_id = ? AND kind IN ('install', 'switch')", member));
   // 新接法的 App 自己有一份抄本：把登出的編號放進名冊，它們下次來問就知道
   out.roster = hit.filter((x) => x.kind === "new").flatMap((x) => [st("INSERT INTO signed_out (sid, member_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", x.id, member, c.at), event(c, "signout", member, x.id)]);
   return out;

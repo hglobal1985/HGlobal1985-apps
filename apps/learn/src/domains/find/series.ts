@@ -23,10 +23,10 @@ export function rowNames(s: Series, all: readonly Course[]): (x: Course) => stri
   const nth = new Map([...all].filter((x) => x.kind === "course").sort((a, b) => (a.starts ?? "9999").localeCompare(b.starts ?? "9999")).map((x, i) => [x.id, i + 1]));
   return (x) => {
     if (s.sheetTitle === "name") return strip(x.title, s.sheetStrip);
-    if (s.sheetTitle === "number" && nth.has(x.id)) return `第 ${nth.get(x.id)} 梯`;
+    if (s.sheetTitle === "number" && nth.has(x.id)) return `第${nth.get(x.id)}梯`;
     if (!x.starts) return strip(x.title, s.sheetStrip);
     const [y, m] = [x.starts.slice(0, 4), Number(x.starts.slice(5, 7))];
-    return s.sheetTitle === "year" ? `${y} 年` : s.sheetTitle === "month" ? `${y} 年 ${m} 月` : dayText(x.starts);
+    return s.sheetTitle === "year" ? `${y}年` : s.sheetTitle === "month" ? `${y}年${m}月` : dayText(x.starts);
   };
 }
 /** GET /series/:id（編號或名稱都可以）。 */
