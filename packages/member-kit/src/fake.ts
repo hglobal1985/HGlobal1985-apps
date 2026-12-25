@@ -92,6 +92,11 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
       for (let x = up[id]; x && !ups.includes(x); x = up[x]) ups.push(x);
       return { up: ups, down: Object.entries(up).filter(([, u]) => u === id).map(([m]) => m), all: team(id), at: at() };
     },
+    async byCode(code) {
+      await gate();
+      const c = list.find((x) => x.code === code.trim().toUpperCase() && x.registered);
+      return { members: c ? [c.id] : [], code: null };
+    },
     async roles(f = {}) {
       await gate();
       return list.flatMap((c) => c.roles.map((r) => ({ ...r, member: c.id }))).filter((r) => (!f.unit || r.unit === f.unit) && (!f.role || r.role === f.role));
