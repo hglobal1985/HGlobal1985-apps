@@ -25,7 +25,7 @@ export function Img({ src, w = 320, ratio, fill, fit = "cover", radius, fallback
   );
 }
 
-function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onLost }: { src: string; w: number; fit: "cover" | "contain"; onLost: () => void } & Pick<ImgProps, "alt" | "eager" | "avatar" | "focus" | "rect">) {
+function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onRatio, onLost }: { src: string; w: number; fit: "cover" | "contain"; onLost: () => void } & Pick<ImgProps, "alt" | "eager" | "avatar" | "focus" | "rect" | "onRatio">) {
   // 縮小版拿不到就換原圖再試一次，還是不行才放預設圖。
   const [whole, setWhole] = useState(false);
   // 只看一小塊時，整張要大一點才不會糊。
@@ -50,6 +50,7 @@ function Pic({ src, w, fit, alt = "", eager, avatar, focus, rect, onLost }: { sr
       onLoad={(e) => {
         // YouTube 沒有這張封面時會給一張 120×90 的灰圖，不算壞掉，所以另外認。
         if (e.currentTarget.naturalWidth <= 120 && /ytimg/.test(small) && w > 120) return onLost();
+        onRatio?.(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight);
         setReady(true);
       }}
       onError={() => (whole || small === src ? onLost() : setWhole(true))}

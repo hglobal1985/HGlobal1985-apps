@@ -73,3 +73,4 @@ export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
 export { saveImage } from "./save-image";
 export { Slides, type SlidesProps } from "./slides.tsx";
 export { useSwipe } from "./use-swipe.ts";
+export { Fab } from "./fab.tsx";

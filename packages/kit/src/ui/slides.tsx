@@ -50,7 +50,7 @@ export function Slides({ count, ratio, start = 0, seconds = 0, render, label }: 
       </ScrollView>
       {count > 1 ? (
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 7, flexDirection: "row", justifyContent: "center", gap: 6, pointerEvents: "none" }}>
-          {count <= 12 ? Array.from({ length: count }, (_, i) => <View key={i} style={{ width: i === at ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === at ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.5)" }} />) : null}
+          {count <= 12 ? Array.from({ length: count }, (_, i) => <View key={i} style={{ width: i === at ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: c.textOnAccent, opacity: i === at ? 0.95 : 0.5 }} />) : null}
         </View>
       ) : null}
     </View>
