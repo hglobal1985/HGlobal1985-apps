@@ -3,10 +3,11 @@
  * 對照舊網站的 apps/launch/scripts/embed-static.mjs、src/og.ts；改圖示或預覽卡只改這裡。
  */
 import { TELEGRAM_BOOT } from "../../../../packages/server-shared/src/in-app-ua.ts";
+import { SITE_NAME } from "../../../../packages/shared/src/tab-title.ts";
 import { esc } from "../../../app/stage/view/text.ts";
 import type { BootData, Meta, ShellAssets } from "./types.ts";
 
-export const SITE_NAME = "寰宇行動大學";
+export { SITE_NAME };
 /** 主畫面圖示下面的字。 */
 export const APP_NAME = "寰宇大學";
 /**
@@ -21,7 +22,7 @@ export function shareTags(m: Meta): string {
   const image = m.image || `${origin}${SITE_CARD}`;
   const d = esc((m.description || SITE_NAME).replace(/\s+/g, " ").trim().slice(0, 160));
   const t = esc(m.title);
-  return `<title>${t}</title><meta name="description" content="${d}"><meta property="og:site_name" content="${SITE_NAME}"><meta property="og:type" content="website"><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:url" content="${esc(m.url)}"><meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary">${m.index === false ? '<meta name="robots" content="noindex">' : ""}`;
+  return `<title>${esc(m.tab ?? m.title)}</title><meta name="description" content="${d}"><meta property="og:site_name" content="${SITE_NAME}"><meta property="og:type" content="website"><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:url" content="${esc(m.url)}"><meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary">${m.index === false ? '<meta name="robots" content="noindex">' : ""}`;
 }
 
 /**

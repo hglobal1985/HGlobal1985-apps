@@ -9,6 +9,7 @@ import { type Crons, knowCrons, runCron, tick } from "./cron.ts";
 import { Ctx } from "./ctx.ts";
 import type { Domain } from "./domain.ts";
 import type { Env } from "./env.ts";
+import { holdIt } from "./hold.ts";
 import { HttpError, busy, centralError, errorResponse, fail, json, notFound } from "./http.ts";
 import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./jobs.ts";
 import { logError, saveError } from "./log.ts";
@@ -105,7 +106,7 @@ export class App {
   private async api(c: Ctx, now: boolean, path: string, internal: boolean): Promise<Response> {
     const router = now ? this.v3 : this.v2;
     const hit = router.find(c.req.method, path);
-    if (c.env.CLOSED === "1" && hit?.route.path !== "/version") return fail(503, "closed", UPGRADING_MSG);
+    if (c.env.CLOSED === "1" && hit?.route.path !== "/version") return hit?.route.hold ? holdIt(c) : fail(503, "closed", UPGRADING_MSG);
     if (!hit) {
       // 舊版畫面還開著：讓它顯示「網站正在升級中」，重新整理就是新版。
       if (!now) return fail(503, "old_app", UPGRADING_MSG);

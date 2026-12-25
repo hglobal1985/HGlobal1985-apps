@@ -1,0 +1,169 @@
+/**
+ * 部署行動大學（docs/new/01-架構.md「怎麼部署」）。
+ *   npm run deploy -w @hg/learn                                   正式上線：只准從乾淨、最新的 main
+ *   npm run deploy -w @hg/learn -- --preview --note "給杜杜龍看什麼"  預覽版：任何分支都可以，會員看不到
+ *   npm run deploy -w @hg/learn -- --back                         馬上換回上一版
+ *   npm run deploy -w @hg/learn -- --closed                       停機（整站「網站正在升級中」）；再部署一次就開放
+ * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。正式上線也可以加 --note 自己寫這次改了什麼，不寫就用合併的標題。
+ *
+ * 順序：檢查 → 打包 → 程式檔放好 → 資料庫改動 → 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
+ * 踩過的坑：①套件資料夾不可以是捷徑（打包會成功但整站空白）②預覽版存在時不要在 Cloudflare 後台改金鑰（會拿最後上傳的那一版上線）
+ * ③新的程式檔要先放好才能換版，不然手機會拿不到 ④資料庫的改動要讓舊版也還能用（換版前後兩版會同時在跑）。
+ */
+import { spawn } from "node:child_process";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
+import { keep, toKeep } from "./keep.mjs";
+import { pack } from "./pack.mjs";
+import { migrate, pastVersions, point, readPreview, running, savePreview, setPreviewRule, upload } from "./release.mjs";
+import { smoke } from "./smoke.mjs";
+import { target } from "./target.mjs";
+
+const args = process.argv.slice(2);
+const has = (f) => args.includes(f);
+const after = (f) => (has(f) ? args[args.indexOf(f) + 1] : undefined);
+const ROOT = join(HERE, "../..");
+process.chdir(HERE);
+const t = await target(after("--rehearsal"));
+const seven = (s) => String(s ?? "").slice(0, 7);
+
+if (has("--back")) {
+  const [now, before] = await pastVersions(t);
+  if (!before) die("找不到上一版。");
+  await point(t, [[before, 100]], "換回上一版");
+  console.log(`已換回上一版（原本是 ${seven(now)}，現在是 ${seven(before)}）`);
+  process.exit(0);
+}
+
+const preview = has("--preview");
+const closed = has("--closed");
+let head;
+if (preview || t.rehearsal) {
+  if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，才對得上是哪一份程式。");
+  head = sh("git rev-parse HEAD");
+  account();
+} else head = await deployGuard({ versionUrl: `${t.url}/api/v2/version` });
+
+await check();
+const files = toKeep(join(HERE, "dist"));
+await keep(bucket(t.bucket), files, seven(head), { preview });
+await migrate(t);
+
+const vars = { GIT_SHA: head, CLOSED: closed ? "1" : "0", PREVIEW: preview ? "1" : "0", PREVIEW_BRANCH: "-", PREVIEW_NOTE: "-", PREVIEW_CHANGES: "-", RELEASE_NOTE: "-" };
+await (preview ? showPreview() : goLive());
+
+async function goLive() {
+  const live = await fetch(`${t.url}/api/v2/version`, { signal: AbortSignal.timeout(8000) }).then((r) => r.json(), () => null);
+  vars.RELEASE_NOTE = after("--note") ?? (changes(live?.sha ? `${live.sha}..HEAD --first-parent` : "-n 1") || "小修正");
+  const prev = (await running(t))[0]?.version_id;
+  const pre = prev ? await keepPreview() : null;
+  const id = upload(t, vars, `${closed ? "停機" : "正式版"} ${seven(head)}`, seven(head));
+  const all = [[id, 100], ...(pre ? [[pre.id, 0]] : [])];
+  if (closed) {
+    await point(t, [[id, 100]], "停機：網站正在升級中");
+    console.log("已停機，整站顯示「網站正在升級中」。");
+    return;
+  }
+  const paths = await somePaths();
+  if (prev) {
+    await point(t, [[prev, 100], [id, 0]], `先試新版 ${seven(head)}`);
+    const bad = await smoke({ ...t, version: id, sha: head, paths, tries: 6 });
+    if (bad.length) {
+      await point(t, [[prev, 100], ...(pre ? [[pre.id, 0]] : [])], "新版沒有通過檢查，沒有上線");
+      die(`新版沒有通過檢查，會員用的還是原本那一版：\n  ${bad.join("\n  ")}`);
+    }
+  }
+  await point(t, all, `正式版 ${seven(head)}`).catch(async (e) => {
+    if (!pre) throw e;
+    // 預覽版太舊、Cloudflare 已經清掉：不要擋住正式版。
+    console.warn("原本的預覽版已經不在了，這次只上正式版（預覽版要重新放一次）。");
+    await point(t, [[id, 100]], `正式版 ${seven(head)}`);
+    await savePreview(t, null);
+  });
+  if (!pre) await savePreview(t, null);
+  wrangler(["triggers", "deploy", "-c", t.file]);
+  wrangler(["deploy", "-c", t.edgeFile]);
+  const bad = await smoke({ ...t, sha: head, paths, tries: 10 });
+  if (bad.length && prev) {
+    await point(t, [[prev, 100], ...(pre ? [[pre.id, 0]] : [])], "新版上線後檢查不過，自動換回上一版");
+    die(`新版上線後檢查不過，已經自動換回上一版：\n  ${bad.join("\n  ")}`);
+  }
+  if (bad.length) die(`上線後檢查不過（沒有上一版可以換回去）：\n  ${bad.join("\n  ")}`);
+  console.log(`\n已上線 ${seven(head)}：${t.url}\n這次改了：${vars.RELEASE_NOTE}`);
+}
+
+async function showPreview() {
+  const branch = sh("git rev-parse --abbrev-ref HEAD");
+  const note = after("--note") ?? sh("git log -1 --format=%s");
+  const prod = (await running(t))[0]?.version_id;
+  if (!prod) die("還沒有正式版，不能放預覽版。");
+  const id = upload(t, { ...vars, PREVIEW_BRANCH: branch, PREVIEW_NOTE: note, PREVIEW_CHANGES: changes("origin/main..HEAD --reverse", 30) }, `預覽版：${note}`, "preview");
+  await point(t, [[prod, 100], [id, 0]], `正式版 100%＋預覽版 0%（${branch}）`);
+  const bad = await smoke({ ...t, version: id, sha: head, tries: 6 });
+  if (bad.length) console.warn(`預覽版有幾頁不對，請先看一下：\n  ${bad.join("\n  ")}`);
+  await savePreview(t, { id, sha: head, branch, note, at: new Date().toISOString() });
+  if (!t.rehearsal) await setPreviewRule(id);
+  console.log(`\n預覽版放好了（${seven(head)}，${branch}）：${t.url}/preview`);
+}
+
+/** 正式版換新時，還沒合併的預覽版原封不動留著；內容已經在 main 裡的（上線了）就收掉。 */
+async function keepPreview() {
+  const rec = await readPreview(t);
+  if (!rec) return null;
+  const ok = (cmd) => {
+    try {
+      sh(cmd, { cwd: ROOT });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (ok(`git merge-base --is-ancestor ${rec.sha} HEAD`)) return null;
+  // 壓成一個提交合併的，提交不在歷史裡：把預覽版的修改反過來套看看，套得上＝內容都已經在 main。
+  if (rec.branch) ok(`git fetch -q origin ${rec.branch}`);
+  if (ok(`b=$(git merge-base ${rec.sha} HEAD) && git diff --binary $b ${rec.sha} | git apply --reverse --check`)) return null;
+  console.log(`還沒上線的預覽版（${rec.branch}）繼續留著。`);
+  return rec;
+}
+
+/** 這段提交的標題，用「｜」隔開（給「換回上一版」那一頁和預覽版的橫幅看）。 */
+function changes(range, max = 12) {
+  const list = sh(`git log ${range} --no-merges --format=%s`).split("\n");
+  return [...new Set(list.map((x) => x.replace(/\s*\(#\d+\)$/, "").replace(/｜/g, "|").trim()).filter(Boolean))].slice(0, max).map((x) => x.slice(0, 80)).join("｜");
+}
+
+/** 各挑一個真的網址來試：一門課、一個系列、一個中心。 */
+async function somePaths() {
+  const db = t.dbs.find((d) => d.binding === "DB").database_id;
+  const sql = `SELECT (SELECT '/course/' || id FROM courses WHERE state = 'published' LIMIT 1) AS a, (SELECT '/series/' || slug FROM series WHERE slug <> '' LIMIT 1) AS b`;
+  const r = await cf(`/accounts/${account()}/d1/database/${db}/query`, { method: "POST", body: { sql } }).then((x) => x.result[0].results[0], () => null);
+  return [r?.a, r?.b].filter(Boolean);
+}
+
+/** 套件齊全、型別、測試（含「更新不登出」）、打包。型別和測試同時跑。 */
+async function check() {
+  for (const p of ["node_modules", "apps/app/node_modules", "apps/learn/node_modules"]) {
+    const at = join(ROOT, p);
+    if (existsSync(at) && lstatSync(at).isSymbolicLink()) die(`${p} 是捷徑。打包會找不到頁面、整站空白。請在這個資料夾直接 npm install。`);
+  }
+  const lost = () => ["package.json", "apps/app/package.json", "apps/learn/package.json", "packages/kit/package.json"].flatMap((f) => {
+    const j = JSON.parse(readFileSync(join(ROOT, f), "utf8"));
+    return Object.keys({ ...j.dependencies, ...j.devDependencies }).filter((n) => ![join(ROOT, "node_modules", n), join(ROOT, f, "../node_modules", n)].some((d) => existsSync(join(d, "package.json"))));
+  });
+  if (lost().length) run("npm install --prefix ../..");
+  if (lost().length) die(`套件還是缺：${lost().join("、")}`);
+  const go = (name, cmd) => new Promise((ok, no) => {
+    const p = spawn("bash", ["-c", cmd], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    for (const s of [p.stdout, p.stderr]) s.on("data", (d) => (out += d));
+    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${out.slice(-3000)}`)) : (console.log(`✓ ${name}`), ok())));
+  });
+  try {
+    await Promise.all([go("型別", "npx tsc --noEmit -p apps/learn && npx tsc --noEmit -p apps/app"), go("測試", "npm test -w @hg/learn"), go("打包", "npm run build -w @hg/app")]);
+  } catch (e) {
+    die(e.message);
+  }
+  pack();
+}

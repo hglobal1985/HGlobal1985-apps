@@ -116,7 +116,7 @@ const ranks: Fn = async (c) => ({ ranks: rankSteps(c.issuer, c.ladder), at: c.at
 const TEAM_KINDS = "('platinum', 'diamond', 'crown', 'meeting')";
 const team: Fn = async (c, b): Promise<Team> => {
   const id = String(b.id ?? "");
-  const [me, up, down, all] = await c.db.batch<unknown>([
+  const [me, up, down, all, meeting] = await c.db.batch<unknown>([
     c.db.prepare("SELECT MAX(r.level) AS level FROM persons a JOIN persons p ON p.dist = a.dist JOIN dists d ON d.id = p.dist LEFT JOIN ranks r ON r.code = COALESCE(p.rank_own, d.rank) WHERE a.id = ?").bind(id),
     c.db
       .prepare(
@@ -136,12 +136,13 @@ const team: Fn = async (c, b): Promise<Team> => {
          SELECT t.id AS id FROM t WHERE t.id NOT IN (SELECT s.id FROM persons a JOIN persons s ON s.dist = a.dist WHERE a.id = ?) ORDER BY t.id`,
       )
       .bind(id, id),
+    c.db.prepare("SELECT u.target_id AS id FROM uplines u JOIN persons t ON t.id = u.target_id AND t.state = 'ok' WHERE u.member_id = ? AND u.kind = 'meeting' AND u.state IN ('linked', 'text')").bind(id),
   ]);
   const list = (r: { results: unknown[] } | undefined) => (r!.results as { id: string }[]).map((x) => x.id);
   // 本人或配偶白金以上，才看得到自己帶的人（舊會員中心就是這樣）
   const need = c.ladder.ranks.find((r) => r.code === PLATINUM)?.level ?? 0;
   const leads = ((me!.results[0] as { level: number | null } | undefined)?.level ?? 0) >= need;
-  return { up: list(up), down: leads ? list(down) : [], all: leads ? list(all) : [], at: c.at };
+  return { up: list(up), down: leads ? list(down) : [], all: leads ? list(all) : [], meeting: list(meeting)[0] ?? null, at: c.at };
 };
 
 const roles: Fn = async (c, b) => {

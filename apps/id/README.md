@@ -91,3 +91,172 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | 路徑 | 誰 | 送 | 回 |
 |---|---|---|---|
 | `mail/find` | App | `{ members: [會員編號…] }`，一次最多 200 位 | `{ emails: { 會員編號: 信箱 } }`：沒有信箱、停用、刪除的不列。只拿來寄信，不可以存起來、不可以寫進紀錄 |
+
+## 會員自己的資料
+
+會改東西的都回 `Saved`＝`{ batch, members, profile }`：`batch` 拿去 `me/undo` 可以復原（十分鐘內），`members`＝這次有誰的名片變了，`profile`＝改完的整份資料（`src/members/view.ts` 的 `ProfileView`）。
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `me/profile` | 我 | – | `{ profile }`：名字、頭像、身分、`waiting`（等審核的）、`missing`（還沒填的必填）、編號、配偶、每一欄的值和公開或隱藏、九宮格與星座 |
+| `me/setup` | 我 | `{ identity, fields, numbers?, numberUnknown?, couple?, notice? }`：第一次填資料，`notice`＝看過的個資說明版本 | `Saved`；422 `missing`（`details.fields` 缺哪幾欄） |
+| `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、422 `invalid_field`（`details.field`） |
+| `me/shown` | 我 | `{ shown: { 欄位: true \| false } }` | `Saved` |
+| `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: 那個人的編號` 再送一次；409 `number_taken`；429 `number_edit_limit`（一天三次） |
+| `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
+| `me/avatar` | 我 | 圖片本體（jpeg、png、webp，2 MB 以內），或 `{ use: "login" \| "none" }` | `Saved` |
+| `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設 | `Saved` |
+| `me/undo` | 我 | `{ batch }` | `{ back, kept, members, profile }`：`kept`＝之後又改過、所以沒退的 |
+| `me/not-mine` | 我 | `{ member }`：他填我當上手，但不是我的團隊 | `{ batch, members }` |
+| `me/motto` | 我 | `{ now }` 目前這一句 | `{ motto }` 換一句 |
+| `me/apps` | 我 | – | `{ apps }`：用過哪幾款、最後一次什麼時候 |
+| `me/notice` | 我 | `{ ver }` 看過的個資說明版本 | `{ ok: true }` |
+| `me/export` | 我 | – | `{ name, html }`：下載我的資料，一般人打得開的網頁檔 |
+| `me/links` | 我 | – | `{ links, platforms, max }` 社群連結 |
+| `me/links/save` | 我 | `{ links: [{ id?, platform?, url, label? }] }` 整份照這個順序 | `{ batch, members, links }` |
+| `me/links/icon` | 我 | 網址 `?id=`，圖片本體；空的＝拿掉 | `{ batch, members, links }` |
+| `me/cards` | 我 | – | `{ cards }` 我發的邀請卡 |
+| `me/cards/make` | 我 | `{ name, identity, center, rank, note, uses, days }` 先幫他填好的 | `{ card, cards }` |
+| `me/cards/end` | 我 | `{ id }` | `{ cards }` |
+| `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
+| `me/delete` | 我 | `{ ok: "ok" }` 刪除自己的帳號，馬上生效 | `{ members }`；409 `last_super_admin` |
+
+## 名片、邀請頁、打字提示
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `card/page` | 大家 | `{ id }` | `{ fields, country, numbers, couple, life, indexable, links }`：只有他公開的欄位；名字、頭像、獎銜、中心從名冊窗口拿 |
+| `card/invite` | 大家 | `{ code? }` 或 `{ card? }` | `{ by: { name, avatar, code }, name, ended }` 邀請頁上寫的 |
+| `fields/list` | 大家 | – | 欄位有哪些、分組、順序、說明、選項（`formView`） |
+| `terms/suggest` | 我 | `{ pool, text }` | `{ list }` 詞庫提示 |
+| `people/suggest` | 我 | `{ text, kind, limit }`：`kind`＝`any`、`platinum`、`diamond`、`meeting`… | `{ list: [{ id, name, sub, avatar, registered, close? }] }`：`close`＝「你是指他嗎」 |
+
+## 審核
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `review/list` | 我 | – | `{ list: Review[] }`：總部看全部，審核員和會長只看自己中心的；`hints`＝名冊有沒有這個人、編號對不對得上、誰邀請、上手是誰 |
+| `review/count` | 我 | – | `{ waiting }` |
+| `review/decide` | 我 | `{ ids, ok, why? }` 一次可以好幾件 | `{ batch, members, done, skipped }`：`skipped`＝剛好被別人按過的 |
+| `review/history` | 我 | `{ before?, member? }` | `{ list }` 誰在什麼時候按的；看更早的，拿最後一筆的 `asked` 當 `before` |
+| `review/legacy` | 我 | `{ after }` | `{ list, next, total }`：搬家前從來沒有人按過的（只有總部） |
+| `review/legacy/decide` | 我 | `{ members, ok }` | `{ batch, members }` |
+
+## 後台「人」
+
+權限由會員中心判斷：`people/list`、`people/one` 是有職務的人看自己範圍，其他是總部（超級管理員、總部秘書），合併、接回、登入方式只有超級管理員。
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `people/list` | 我 | `{ text?, units?, kinds?, identities?, systems?, roles?, minLevel?, maxLevel?, lack?, state?, book?, waiting?, coupled?, founder?, legacy?, after?, limit? }`；`book: true`＝只看人名簿 | `{ list: ListRow[], next, total }`：一次最多 500 位，`next` 拿去當 `after`；總數只有第一頁給 |
+| `people/one` | 我 | `{ id }` | `{ profile, nick, apps, logins, off, invitedBy }`：沒有電話、生日、信箱 |
+| `people/private` | 我（總部） | `{ id, why? }` | `{ phone, birthday, email, logins }`：看一次留一筆紀錄 |
+| `people/devices` | 我（超級管理員） | `{ id }` | `{ devices }` |
+| `people/save` | 我（總部） | `{ id, fields?, shown?, identity?, numbers?, numberUnknown?, couple?, short?, indexable? }`：直接生效、不用審，會員收到通知 | `{ batch, members, ...people/one }` |
+| `people/avatar` | 我（總部） | 網址 `?id=` 加圖片本體，或 `{ id, use: "login" \| "none" }` | 同上 |
+| `people/founder` | 我（超級管理員） | `{ id, on }` | 同上 |
+| `people/off` | 我（總部） | `{ id, why? }` 停用：馬上全部登出 | `{ members }`；409 `self` |
+| `people/on` | 我（總部） | `{ id }` | `{ members }` |
+| `people/signout` | 我（總部） | `{ id }` 強制登出 | `{ members }` |
+| `people/delete` | 我（總部） | `{ id, ok: "ok" }` 永久刪除 | `{ members }` |
+| `people/unlink` | 我（超級管理員） | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
+| `couples/list` | 我（總部） | `{ recent?, text? }`：`recent`＝最近 30 天 | `{ list: Couple[] }` |
+| `couples/bind` | 我（總部） | `{ a, b, first?, mode?, label? }` | `{ batch, members }` |
+| `couples/end` | 我（總部） | `{ id }` 其中一位 | `{ batch, members }` |
+| `couples/set` | 我（總部） | `{ id, mode?, first?, label? }` | `{ batch, members }` |
+| `merge/plan` | 我（超級管理員） | `{ a, b, keep? }` | `{ kept, dropped, blocked, fields: [{ key, label, kept, dropped, pick, locked? }], notes }`：先看清楚，還沒合併 |
+| `merge/do` | 我（超級管理員） | `{ kept, dropped, picks: { 欄位: "kept" \| "dropped" }, ok: "ok" }` | `{ merge, members }`；409 `cannot_merge` |
+| `merge/list` | 我（超級管理員） | – | `{ list }` 最近 30 天的，`canUndo`＝七天內 |
+| `merge/undo` | 我（超級管理員） | `{ id }` 拆回 | `{ members }` |
+| `dups/list` | 我（超級管理員） | – | `{ list: [{ a, b, why, at }] }` 像同一個人的 |
+| `dups/different` | 我（超級管理員） | `{ a, b }` 不是同一個人，以後不再列 | `{ batch, members }` |
+| `claims/list` | 我（超級管理員） | – | `{ list }` 「請人幫我接回來」：`guess`＝名字一樣的會員，`opened`＝他已經開了新帳號（改用合併） |
+| `claims/decide` | 我（超級管理員） | `{ id, member }`，`member: null`＝不接 | `{ ok: true }` |
+| `today/count` | 我 | – | `{ reviews }` 幾件等我審核；總部多給 `since`（等最久的那件）、`claims`、`dups`、`names`、`legacy`、`rolesMissing`、`loose`、`hooksFailed` |
+| `today/overview` | 我（總部） | – | `{ members, kinds, days, providers, logins, centers, apps }` 會員總覽，只有數字；`days` 是最近 14 天 |
+| `changes/list` | 我（總部） | `{ by?, text?, member?, what?, app?, before?, limit? }`，`by`：`people` 人做的（預設）、`system` 系統自己做的、`all` | `{ list: [{ batch, label, at, by, members, people, app, steps: [{ field, from, to }], more, undone, canUndo }], next, what }` |
+| `changes/undo` | 我（總部） | `{ batch }` | `{ what, back, kept, members }` 退回幾筆、後來又改過而留著幾筆 |
+
+## 後台「組織、職務、獎銜」
+
+| 路徑 | 誰 | 送什麼 | 回什麼 |
+|---|---|---|---|
+| `units/list` | 我（總部） | – | `{ units, loose }`；`loose`＝有人填、但不在清單上的系統和中心 |
+| `units/save` | 我（總部） | `{ id?, kind, name, names?, parent?, active?, hglobal? }`，`names`＝其他寫法 | `{ batch, members, id }` |
+| `units/order` | 我（總部） | `{ ids }` | `{ batch, members }` |
+| `units/merge` | 我（超級管理員） | `{ from, to, ok: "ok" }` | `{ batch, members }` 會員、職務一起過去 |
+| `units/adopt` | 我（總部） | `{ kind, text, to }` 這個寫法其實是清單上的哪一個 | `{ batch, members }` |
+| `roles/list` | 我（總部） | – | `{ list, missing, can }`；`missing`＝幾個職務沒寫中心；`can`＝八種職務 |
+| `roles/set` | 我（總部） | `{ member, role, unit?, on }`（總部兩種只有超級管理員可以給） | `{ batch, members }` |
+| `ranks/list` | 我（總部） | – | `{ ranks: [{ code, name, short, level, active, members, badges }], sets }` |
+| `ranks/save` | 我（超級管理員） | `{ code, name, level, active, create? }` | `{ batch, members }` |
+| `badges/put` | 我（超級管理員） | 圖檔本身（PNG，4 MB 內），網址帶 `?set=&rank=&art=左,上,右,下&full=左,上,右,下&plate=` | `{ batch, members }` |
+| `badges/borrow` | 我（超級管理員） | `{ set, rank, of }` 用另一個獎銜的圖 | `{ batch, members }` |
+| `badges/drop` | 我（超級管理員） | `{ set, rank }` | `{ batch, members }` |
+| `badges/set` | 我（超級管理員） | `{ id, name, pos?, display?, main? }`，`main`＝預設樣式 | `{ batch, members }` |
+
+## 協助會員、協助窗口
+
+| 路徑 | 誰 | 送什麼 | 回什麼 |
+|---|---|---|---|
+| `assist/me` | 我 | – | `{ all, scopes, fields, groups }`；不是窗口回 403；`fields`＝可以代改哪幾欄 |
+| `assist/list` | 我 | `{ after?, limit?, text?, units?, kinds?, minLevel?, maxLevel?, lack? }` | 和 `people/list` 一樣，只有我負責的 |
+| `assist/one` | 我 | `{ id }` | `{ id, name, avatar, identity, setup, spouse, fields, waiting }` |
+| `assist/save` | 我 | `{ id, fields, identity? }` 直接生效，會員收到通知 | 同 `assist/one`，多 `batch` |
+| `assist/groups` | 我（超級管理員） | `{ kind }`：`platinum` `diamond` `meeting` | `{ groups: [{ key, label, members, writings }] }` |
+| `assist/merge` | 我（超級管理員） | `{ kind, from, to }` 兩組算同一組 | `{ groups, batch }` |
+| `assist/split` | 我（超級管理員） | `{ kind, key }` 拆出一種寫法，或整組 | `{ groups, batch }` |
+| `helpers/list` | 我（超級管理員） | – | `{ list: [{ id, name, avatar, center, scopes }] }`；`auto`＝審核員自動負責自己中心 |
+| `helpers/set` | 我（超級管理員） | `{ member, scopes: [{ scope, target, label? }] }` 整份取代，空的＝不再負責 | `{ batch, members }` |
+
+## 後台「人名簿、詞庫、欄位、設定」
+
+| 路徑 | 誰 | 送什麼 | 回什麼 |
+|---|---|---|---|
+| `book/save` | 我（總部） | `{ id?, name?, aliases?, fields?, identity? }` | `{ batch, members, id }` |
+| `book/import` | 我（總部） | `{ rows }` 一次 100 列：name、aliases、legal_name、titles、rank、system、center、platinum、diamond、meeting、since、non_amway | `{ results: [{ row, name, result, why? }] }`，`result`：added、changed、same、skipped、failed |
+| `book/drop` | 我（超級管理員） | `{ id, ok: "ok" }` | `{ members }` |
+| `names/list` | 我（超級管理員） | – | `{ list: [{ norm, text, n, kinds, by, suggest, reason, options }], total }` 「這是哪一位」 |
+| `names/decide` | 我（超級管理員） | `{ list: [{ norm, to }] }`，`to`：會員編號、`null` 照原來的字、`"new"` 新增到人名簿 | `{ batch, members, done }` |
+| `names/open` | App | `{ limit? }` | `{ list }` 給 AI 寫建議用 |
+| `names/suggest` | App | `{ list: [{ norm, id, reason }] }` | `{ ok: true }` |
+| `terms/list` | 我（總部） | `{ pool }` | `{ pools, list: [{ term, uses }] }` |
+| `terms/save` | 我（總部） | `{ pool, from?, to }` 新增、改名、合併 | `{ batch, members }` 已經填的人一起改 |
+| `terms/drop` | 我（總部） | `{ pool, terms }` 只從提示拿掉，已經填的不動 | `{ batch, members }` |
+| `terms/order` | 我（總部） | `{ pool, terms }` | `{ batch, members }` |
+| `fields/all` | 我（總部） | – | `{ blocks, fields, types }` 每一欄的名稱、說明、順序、預設公不公開 |
+| `fields/save` | 我（超級管理員） | `{ key?, label, type?, help?, options?, maxLen?, active?, shown? }` | `{ batch, members, key }` |
+| `fields/order` | 我（總部） | `{ group, keys }`，`keys: null`＝回到原本的順序 | `{ batch, members }` |
+| `platforms/list` | 我（總部） | – | `{ list }` 社群平台 |
+| `platforms/save` | 我（總部） | `{ key?, name, active? }` | `{ batch, members, key }` |
+| `platforms/icon` | 我（總部） | 圖檔本身，網址帶 `?key=` | `{ batch, members }` |
+| `platforms/order` | 我（總部） | `{ keys }` | `{ batch, members }` |
+| `platforms/drop` | 我（總部） | `{ key }` | `{ batch, members }` |
+| `settings/list` | 我（總部） | – | `{ consumer_review, name_rules }` 會員消費者要不要先審核、特殊關聯詞 |
+| `settings/save` | 我（超級管理員） | `{ key, value }` | `{ batch, members, settings, released }`，`released`＝放行了幾位 |
+
+## 後台「系統」
+
+`apps/state`、`apps/drop`、`apps/key`、`apps/stop`、`keys/drop` 要先用指紋或臉部確認是本人（十分鐘內有效）。還沒確認會回 403 `confirm_first`：叫 `keys/start` 拿網址，整頁轉過去，做完會回到 `back`（多帶 `confirmed=1`），再做一次剛才的動作。
+
+| 路徑 | 誰 | 送什麼 | 回什麼 |
+|---|---|---|---|
+| `apps/list` | 我（超級管理員） | – | `{ apps, choices, scopes, purposes }`；`choices`＝可以給 App 查的資料 |
+| `apps/save` | 我（超級管理員） | `{ id, name, url, kind, create?, … }`；新的只要這四樣 | `{ batch, id }` |
+| `apps/order` | 我（超級管理員） | `{ ids }` | `{ batch }` |
+| `apps/state` | 我（超級管理員） | `{ id, state, why? }`：`on`、`paused` 暫停登入、`off` 整款停用 | `{ batch }` |
+| `apps/drop` | 我（超級管理員） | `{ id, ok: "ok" }` 沒有會員用過的才可以 | `{ ok: true }` |
+| `apps/key` | 我（超級管理員） | `{ id, what? }`，`what: "hook"`＝通知的簽章鑰匙 | `{ key, name }` 只有這一次看得到 |
+| `apps/stop` | 我（超級管理員） | `{ key }` 停掉哪一把 | `{ ok: true }` |
+| `apps/check` | 我（超級管理員） | `{ id }` | `{ checks: [{ what, ok, why? }] }` 接好了沒有，`ok: null`＝還看不出來 |
+| `features/list` | 我（超級管理員） | – | `{ list }` 共用功能和哪幾款 App 參加 |
+| `features/save` | 我（超級管理員） | `{ key, settings? }` 或 `{ key, app, joined }` | `{ batch }` |
+| `keys/start` | 我（超級管理員） | `{ back, add? }`，`add`＝多登記一把 | `{ url }` |
+| `keys/list` | 我（超級管理員） | – | `{ list, confirmed }` |
+| `keys/drop` | 我（超級管理員） | `{ id }` | `{ ok: true }` |
+
+## 給 App 的伺服器
+
+| 路徑 | 誰 | 送什麼 | 回什麼 |
+|---|---|---|---|
+| `notices/list` | App | `{ after, limit? }`，`after`＝上次拿到第幾號 | `{ list: [{ seq, member, type, title, body?, link?, group?, at }], next }`。晚十秒才給（剛按了復原的不會出去）；`type: "done"` 沒有對象，意思是同一個 `group` 的都處理好了 |

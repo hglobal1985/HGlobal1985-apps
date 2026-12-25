@@ -2,6 +2,8 @@
 export const iso = (d: Date | number = Date.now()): string => new Date(d).toISOString();
 /** 台灣的日期 YYYY-MM-DD。 */
 export const twDay = (ms: number = Date.now()): string => new Date(ms + 8 * 3600_000).toISOString().slice(0, 10);
+/** 台灣的日期和時間「2026-12-25 18:13」（匯出、紀錄用）。 */
+export const twStamp = (at: string | number): string => iso(+new Date(at) + 8 * 3600_000).slice(0, 16).replace("T", " ");
 /** 台灣的時（0～23）。 */
 export const twHour = (ms: number = Date.now()): number => new Date(ms + 8 * 3600_000).getUTCHours();
 /** 台灣的星期（0＝星期日）。 */

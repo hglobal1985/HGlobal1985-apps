@@ -41,7 +41,14 @@ function ask(client: WindowClient, message: object, ms: number): Promise<boolean
   });
 }
 
+/** 對方收回了：那一張還掛在通知欄，就安靜地換成「已收回訊息」；已經被新的一則蓋掉、或早就滑掉了，什麼都不用做。 */
+async function unsend(m: Msg): Promise<void> {
+  const shown = (await self.registration.getNotifications().catch(() => [])).find((n) => n.data && n.data.id === m.id);
+  if (shown) await self.registration.showNotification(shown.title, { body: m.body, icon: APP.icon, badge: "/badge-96.png", tag: shown.tag, silent: true, data: shown.data });
+}
+
 async function onPush(m: Msg): Promise<void> {
+  if (m.kind === "unsend") return unsend(m);
   const list = await windows().catch(() => []);
   const front = list.find((c) => c.visibilityState === "visible" && c.focused);
   const badge = navigator as unknown as Badge;

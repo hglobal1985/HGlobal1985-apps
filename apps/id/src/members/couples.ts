@@ -9,7 +9,7 @@ import { newUuid } from "../lib/crypto.ts";
 import { rows, type Stmt } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { type CodeInput, codesWork } from "./codes.ts";
-import { coupleWork } from "./names.ts";
+import { coupleWork, partsWork } from "./names.ts";
 import { type NumberEntry, publicCode } from "./number.ts";
 import { type DistRow, type Mate, type Person, rankOf } from "./person.ts";
 import { type Book, higherRank } from "./place.ts";
@@ -48,8 +48,8 @@ export function numbersWork(w: Work, member: string, dist: string, before: Numbe
     w.put(member, "dist_numbers", { dist, pos }, was, b ? { country: b.country, number: b.number, updated_at: w.c.at } : null);
   }
 }
-/** 重算公開代碼要的東西。人名簿的人沒有個人頁，不給代碼。 */
-export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput => ({ first: numbers[0] ?? null, members: people.filter((x) => x.p.registered === 1).map((x) => x.p.id).sort(), country: people[0]?.p.country ?? "TW" });
+/** 重算公開代碼要的東西。人名簿的人沒有個人頁，不給代碼；非安麗會員用系統配的，以前填的編號留著不用。 */
+export const codeInput = (numbers: NumberEntry[], people: Person[]): CodeInput => ({ first: people.every((x) => x.p.identity === "non_amway") ? null : (numbers[0] ?? null), members: people.filter((x) => x.p.registered === 1).map((x) => x.p.id).sort(), country: people[0]?.p.country ?? "TW" });
 
 const single = (x: Person): void => {
   if (x.mate) fail(409, "coupled", `${x.p.display}已經和${x.mate.display}綁定夫妻，請先解除`);
@@ -59,6 +59,8 @@ const labelWork = (dist: Label, a: Side, b: Side): Stmt[] => {
   const label = coupleLabel(dist, a, b);
   return [...coupleWork(a.id, label), ...coupleWork(b.id, label)];
 };
+/** 寫在一起的名字換了，兩個人的搜尋拆字都要重做。 */
+const relabelWork = (dist: Label, a: Side, b: Side): Stmt[] => [...labelWork(dist, a, b), ...partsWork(a.id), ...partsWork(b.id)];
 const BIND_LINK = "/me/account?open=couple";
 
 /** 兩個人綁成夫妻。a＝動手的人（或後台選的第一位）；mine＝a 這次填的編號（重複的那一組排第一）。 */
@@ -133,10 +135,10 @@ export function setCouple(w: Work, book: Book, a: Person, b: Person, v: CoupleSe
   if (v.label !== undefined) patch.label = typeof v.label === "string" && v.label.trim() ? [...v.label.trim()].slice(0, 30).join("") : null;
   if (!w.set(a.p.id, "dists", { id: a.dist.id }, a.dist, patch)) return;
   Object.assign(b.dist, patch);
-  w.derive(...labelWork(a.dist, a.p, b.p));
+  w.derive(...relabelWork(a.dist, a.p, b.p));
   for (const x of [a, b]) w.touch(x.p.id, "rank", "spouse");
 }
 /** 改名字、改簡稱以後，寫在一起的名字也要跟著變。 */
 export const relabel = (w: Work, x: Person): void => {
-  if (x.mate) w.derive(...labelWork(x.dist, x.p, x.mate));
+  if (x.mate) w.derive(...relabelWork(x.dist, x.p, x.mate));
 };

@@ -44,8 +44,8 @@ export function deviceName(ua: string): string {
   return /iPhone|iPad/.test(os) || !br ? os : `${os}・${br}`;
 }
 
-/** 每一次送出去的紀錄種類：bc＝群發（人太多，只記失敗的）。 */
-export type PushKind = "notice" | "chat" | "bc" | "test";
+/** 每一次送出去的紀錄種類：bc＝群發（人太多，只記失敗的）、unsend＝聊天收回了，把還沒看的那一張換掉。 */
+export type PushKind = "notice" | "chat" | "bc" | "test" | "unsend";
 export type PushOutcome = { devices: number; ok: number; /** 推播服務暫時忙、值得晚點再送的有幾支。 */ retry: number; each: { id: string; name: string; r: "ok" | "gone" | "retry" | "error"; status: number }[] };
 type Device = PushSub & { id: string; member_id: string; ua: string };
 
@@ -68,11 +68,13 @@ export const noticeUnread = async (b: Base, member: string): Promise<number> => 
 export async function pushTo(b: Base, member: string, msg: PushMessage, o: { kind: PushKind; noticeId?: string; light?: boolean }): Promise<PushOutcome> {
   const out: PushOutcome = { devices: 0, ok: 0, retry: 0, each: [] };
   if (!pushKey(b.env) || member.startsWith("@")) return out;
-  const devices = await rows<Device>(b.db, "SELECT endpoint, p256dh, auth, id, member_id, ua FROM push_devices WHERE member_id = ? LIMIT 20", member);
+  let devices = await rows<Device>(b.db, "SELECT endpoint, p256dh, auth, id, member_id, ua FROM push_devices WHERE member_id = ? LIMIT 20", member);
+  // 蘋果不能安靜地換掉通知，再送一則反而會多響一次：收回時蘋果的裝置就不送。
+  if (o.kind === "unsend") devices = devices.filter((d) => !d.endpoint.includes("push.apple.com"));
   out.devices = devices.length;
   if (!devices.length) return out;
   const unread = o.light || msg.unread !== undefined ? msg.unread : await unreadOf(b, member);
-  const full: PushMessage = { now: true, kind: o.kind === "bc" ? "chat" : o.kind, ...msg, ...(unread === undefined ? {} : { unread }) };
+  const full = { now: true, kind: o.kind === "bc" ? "chat" : o.kind, ...msg, ...(unread === undefined ? {} : { unread }) } as PushMessage;
   const at = iso();
   const got = await Promise.all(devices.map(async (d) => ({ d, x: await deliverPush(b.env.VAPID_PRIVATE_JWK, SITE, d, full, (u, i) => net.fetch(String(u), i)) })));
   const save: Stmt[] = [];
