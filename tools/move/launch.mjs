@@ -3,13 +3,14 @@
  *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] [--to 步驟] [--again 步驟]
  *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] --undo
  * 工作資料夾放在程式庫外面（裡面會有真的會員資料，上線後刪掉）。--to 試搬＝只做停機以前的準備。--again＝從那一步重做。
+ * --files <記錄檔>＝之前抄檔案的記錄（files/copy.mjs 留下來的），接著它做，不用把 10 GB 重抄一次。
  * 演練時可以再加：--from <資料夾>＝用已經抄好的舊資料（打過碼的），不連正式的資料庫；--loose＝還有沒人認領的舊表也先往下走。
  * --undo＝換回舊網站：舊的程式、舊的排程；舊資料庫從頭到尾只讀、沒有改過，所以換回去就和停機前一模一樣。
  *
  * 停機以前先整個試搬一次（抄下來、換成新的、核對），資料有問題就先修好，不要停機了才發現。
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { account, cf, wrangler } from "../../apps/learn/scripts/cloud.mjs";
 import { point, running, savePreview } from "../../apps/learn/scripts/release.mjs";
@@ -36,6 +37,8 @@ const file = join(dir, "launch.json");
 mkdirSync(dir, { recursive: true });
 const state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { done: {} };
 const save = () => writeFileSync(file, JSON.stringify(state, null, 1));
+const files = join(dir, "files.json");
+if (flag("--files") && !existsSync(files)) copyFileSync(resolve(flag("--files")), files);
 const clock = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(11, 19);
 const say = (text) => console.log(`［${clock()}］${text}`);
 
@@ -80,7 +83,7 @@ const steps = [
     wrangler(["deploy", "-c", id.rosterFile]);
   }],
   ["試搬", "還沒停機，先抄一份最新的資料整個換換看", () => pullAndTurn("try")],
-  ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", files)],
   ["停會員中心", "會員中心停機（只會回「正在升級中」，不會把人登出）", async () => {
     state.closedAt = new Date().toISOString();
     await deploy("id", "--closed");
@@ -93,7 +96,7 @@ const steps = [
   }],
   ["抄舊資料", "停機以後的最後一份", () => pullAndTurn("final")],
   ["放上去", "放上新的資料庫，一筆一筆核對", () => tool("tools/move/push.mjs", fresh("final"), ...(prefix ? ["--prefix", prefix] : []))],
-  ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", files)],
   ["開會員中心", "會員中心開放", () => deploy("id")],
   ["開行動大學", "行動大學開放", async () => {
     await deploy("learn");
