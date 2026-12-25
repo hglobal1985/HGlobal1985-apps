@@ -4,7 +4,8 @@
  * 因為每一項都帶著「原本」，兩個人同時改可以直接合起來；只有改到同一項才需要問人。
  * 復原、看舊版本、恢復，都是把同一份 Edits 倒過來做。
  */
-import type { CourseHead, ViewScope } from "./gate.ts";
+import { type CourseHead, VIEW_SCOPE_LABEL, type ViewScope } from "./gate.ts";
+import { clock } from "./time.ts";
 
 export type HostDoc = { unit: string | null; name: string };
 /** 上台的人。id 空白＝還沒對到人（發布時用名字找，找不到就新增一位）；member＝從會員名冊挑的（只有剛挑的時候有）。 */
@@ -44,7 +45,6 @@ export type CourseFields = {
   location: string;
   noLocation: boolean;
   online: boolean;
-  isPackage: boolean;
   chapterCovers: boolean;
   blockPhotos: boolean;
   showDates: boolean;
@@ -291,12 +291,12 @@ export function merge(cur: StudioDoc, edits: Edits, keep: ReadonlySet<string> = 
 export const COURSE_LABEL: Record<keyof CourseFields, string> = {
   kind: "類型", head: "專區", status: "上架狀態", title: "名稱", about: "說明", cats: "分類", brands: "品牌", series: "系列", seriesHidden: "在系列頁隱藏", listType: "清單類型", hosts: "主辦單位", guidance: "指導單位",
   scope: "誰看得到", minRank: "獎銜限制", presidentOk: "會長不受獎銜限制", inviteOnly: "指定邀請", inviteCode: "邀請碼", price: "費用", priceTba: "費用待定", early: "早鳥價", diamondFree: "鑽石免費", payNote: "繳費說明",
-  starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", isPackage: "套裝課程", chapterCovers: "教材顯示封面", blockPhotos: "區塊顯示照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
+  starts: "開始日期", ends: "結束日期", location: "地點", noLocation: "不顯示地點", online: "線上", chapterCovers: "教材顯示封面", blockPhotos: "區塊顯示照片", showDates: "教材顯示日期", sheetStrip: "標題要去掉的字", tint: "文字封面的顏色",
   url: "網址", edm: "EDM", cover: "封面", rect: "封面位置", viewY: "封面位置",
 };
 export const BLOCK_LABEL: Record<Exclude<keyof BlockDoc, "id">, string> = { title: "區塊名稱", inSheet: "出現在系列清單", cats: "分類", brands: "品牌", link: "連到別的清單", cover: "區塊封面", poster: "區塊海報" };
 export const LESSON_LABEL: Record<Exclude<keyof LessonDoc, "id" | "sys">, string> = {
-  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "開新視窗", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結",
+  title: "標題", media: "影片", start: "開始時間", end: "結束時間", minutes: "長度", on: "日期", fullMark: "標示完整版", isLead: "主講", isTopic: "主題", isSummary: "總結", short: "短片", openNew: "放在附件", cover: "封面", thumbSec: "封面秒數", people: "分享人", files: "檔案和連結",
 };
 const labelOf = (p: Path): string => (p.on === "order" ? "順序" : p.on === "course" ? (COURSE_LABEL as Record<string, string>)[p.field] : p.on === "block" ? (p.field ? (BLOCK_LABEL as Record<string, string>)[p.field] : "整個區塊") : p.field ? (LESSON_LABEL as Record<string, string>)[p.field] : "整筆教材") ?? p.field;
 const oneLine = (s: unknown): string => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -306,14 +306,23 @@ function nameOf(d: StudioDoc, p: Path, was?: unknown): string {
   const x = (shelf(d, p)[p.id] ?? was) as { title?: string } | undefined;
   return cutText(oneLine(x?.title)) || (p.on === "block" ? "沒有名稱的區塊" : "沒有標題的教材");
 }
-/** 一個值寫成人看得懂的字；圖片、檔案這種寫不出來的回空字串。 */
-function valueText(path: Path, v: unknown): string | null {
-  if (v == null || v === "") return "（空白）";
+/** 一個值寫成人看得懂的字；圖片、檔案這種寫不出來的回 null。 */
+function valueText(field: string, v: unknown): string | null {
+  if (v == null || v === "" || (Array.isArray(v) && !v.length)) return "（空白）";
   if (typeof v === "boolean") return v ? "開" : "關";
-  if (path.field === "start" || path.field === "end" || path.field === "thumbSec") return `${Number(v)} 秒`;
-  if (["title", "location", "guidance", "starts", "ends", "on", "price", "minutes", "url", "sheetStrip", "inviteCode"].includes(path.field)) return cutText(oneLine(v));
+  if (field === "start" || field === "end" || field === "thumbSec") return clock(Number(v));
+  if (["title", "location", "guidance", "starts", "ends", "on", "price", "minutes", "url", "sheetStrip", "inviteCode"].includes(field)) return cutText(oneLine(v));
+  if (field === "status") return { published: "上架", draft: "下架", archived: "封存" }[v as CourseFields["status"]] ?? null;
+  if (field === "scope") return VIEW_SCOPE_LABEL[v as ViewScope] ?? null;
+  if (["cats", "hosts", "people", "files"].includes(field)) return cutText((v as (string | { name: string })[]).map((x) => (typeof x === "string" ? x : x.name)).join("、"), 40);
+  if (field === "about" || field === "payNote") return cutText(oneLine(v), 60);
   return null;
 }
+/** 兩個人改到同一項時，把三份內容寫給人看；圖片這種寫不出來的只說有沒有。 */
+export const sayValue = (path: string, v: unknown): string => {
+  const p = readPath(path);
+  return !p || p.on === "order" ? "" : ((p.field ? valueText(p.field, v) : v ? "留著" : "刪除") ?? "（換成別的）");
+};
 /** 這次改了什麼，一行一件（舊版本清單、操作紀錄用）。doc＝改之前的樣子，用來寫名稱。 */
 export function describe(edits: Edits, doc: StudioDoc): string[] {
   const out: string[] = [];
@@ -329,7 +338,7 @@ export function describe(edits: Edits, doc: StudioDoc): string[] {
       list.push(cutText(oneLine(((now ?? was) as { title?: string }).title)) || "沒有名稱");
       continue;
     }
-    const [a, b] = [valueText(p, was), valueText(p, now)];
+    const [a, b] = [valueText(p.field, was), valueText(p.field, now)];
     const text = a !== null && b !== null ? `${labelOf(p)}：${a} → ${b}` : `改了${labelOf(p)}`;
     if (p.on === "course") out.push(text);
     else {
@@ -444,7 +453,7 @@ export const blankLesson = (id: string, more: Partial<LessonDoc> = {}): LessonDo
 export const blankBlock = (id: string, more: Partial<BlockDoc> = {}): BlockDoc => ({ id, title: "", inSheet: true, cats: [], brands: [], link: null, cover: null, poster: null, ...more });
 export const blankCourse = (more: Partial<CourseFields> = {}): CourseFields => ({
   kind: "course", head: "courses", status: "published", title: "", about: "", cats: [], brands: [], series: "", seriesHidden: false, listType: "mixed", hosts: [], guidance: "", scope: "all", minRank: "none", presidentOk: true, inviteOnly: false, inviteCode: "",
-  price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", starts: null, ends: null, location: "", noLocation: false, online: false, isPackage: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
+  price: 0, priceTba: false, early: null, diamondFree: false, payNote: "", starts: null, ends: null, location: "", noLocation: false, online: false, chapterCovers: false, blockPhotos: false, showDates: false, sheetStrip: "", tint: "sage",
   url: "", edm: null, cover: null, rect: null, viewY: 0, ...more,
 });
 export const blankDoc = (course: Partial<CourseFields> = {}): StudioDoc => ({ course: blankCourse(course), blocks: {}, lessons: {}, order: [] });

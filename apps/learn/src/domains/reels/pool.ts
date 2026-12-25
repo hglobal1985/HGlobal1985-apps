@@ -31,16 +31,16 @@ const isOpen = (c: Course): boolean => c.status === "published" && c.scope !== "
 /** 日期：教材自己的＞課程的＞上架那天。 */
 export const dayOf = (l: Lesson): string => l.on ?? l.course.starts ?? l.course.createdAt.slice(0, 10);
 
-const kept = new WeakMap<Catalog, { tune: ReelTune; words: Words; pool: Pool }>();
+const kept = new WeakMap<Catalog, { tune: ReelTune; pool: Pool }>();
 export async function poolOf(b: Base): Promise<Pool> {
-  const [cat, tune, words] = await Promise.all([b.catalog(), b.settings("reel_tune"), wordsOf()]);
+  const [cat, tune] = await Promise.all([b.catalog(), b.settings("reel_tune")]);
   const had = kept.get(cat);
-  if (had?.tune === tune && had.words === words) return had.pool;
-  const pool = build(cat, tune, words);
-  kept.set(cat, { tune, words, pool });
+  if (had?.tune === tune) return had.pool;
+  const pool = build(cat, tune);
+  kept.set(cat, { tune, pool });
   return pool;
 }
-function build(cat: Catalog, tune: ReelTune, words: Words): Pool {
+function build(cat: Catalog, tune: ReelTune): Pool {
   const list: Choice[] = [];
   for (const c of cat.list) {
     if (!isOpen(c)) continue;
@@ -50,17 +50,12 @@ function build(cat: Catalog, tune: ReelTune, words: Words): Pool {
     for (const l of c.lessons) {
       const w = mine * tuneOf(tune, "block", l.block?.id ?? "") * tuneOf(tune, "lesson", l.id);
       if (w <= 0 || !isReel(l)) continue;
-      list.push({ id: l.id, course: c.id, series: c.series?.id ?? "", zone, w, on: Date.parse(dayOf(l)) || 0, brands: c.brands.map((x) => x.id), l, c, tags: [...lessonTags(l), ...(words[l.play] ?? []).map((k) => `kw:${k}`)] });
+      list.push({ id: l.id, course: c.id, series: c.series?.id ?? "", zone, w, on: Date.parse(dayOf(l)) || 0, brands: c.brands.map((x) => x.id), l, c, tags: lessonTags(l) });
     }
   }
   const zones = new Map(["courses", "centers", "amway", "brands"].map((z) => [z, tuneOf(tune, "zone", z)]));
   return { list, at: new Map(list.map((x) => [x.id, x])), zones, mark: hashOf(list.map((x) => x.id).join()).toString(36) };
 }
-
-/** AI 從逐字稿讀出來的關鍵字：播放編號 → 詞。「4 編」把詞庫的資料表做好以後，從這裡接上就會生效。 */
-type Words = Record<string, readonly string[]>;
-const NO_WORDS: Words = {};
-const wordsOf = async (): Promise<Words> => NO_WORDS;
 
 /**
  * 平常（沒有身分設定）每 100 支，每一支影片出現幾次。後台「三種身分」頁的格子讀它，真的推薦也讀它，兩邊才會一致。

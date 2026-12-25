@@ -12,9 +12,8 @@ import { type BlockDoc, type Clash, type CourseFields, describe, diff, type Edit
 import { back, begin, change, forward, rebase, resume, type Steps } from "./steps.ts";
 
 /** 現在打開哪一個的設定。 */
-export type Open = { on: "course"; tab?: string } | { on: "lesson"; id: string; tab?: string } | { on: "block"; id: string; /** 一打開就問要怎麼刪。 */ drop?: boolean } | null;
+export type Open = { on: "course"; tab?: string } | { on: "lesson"; id: string; tab?: string } | { on: "block"; id: string } | null;
 type Kept = { at: number; edits: Edits };
-const keyOf = (id: string) => `hg-studio:${id}`;
 
 export class Desk {
   readonly id: string;
@@ -33,6 +32,8 @@ export class Desk {
   readonly gather = createStore<string | null>(null);
   /** 正在排區塊的順序。 */
   readonly ordering = createStore(false);
+  /** 正在問這個區塊要怎麼刪。 */
+  readonly dropping = createStore<string | null>(null);
   /** 選取好幾筆；null＝沒有在選。 */
   readonly picked = createStore<ReadonlySet<string> | null>(null);
   readonly busy = createStore(false);
@@ -46,6 +47,10 @@ export class Desk {
     this.steps = createStore(begin(course.doc));
     this.course = createStore(course);
     this.media = createStore(course.media);
+  }
+  /** 留在這支手機的那一份叫什麼；還沒發布過的新卡共用同一個。 */
+  private get slot(): string {
+    return `hg-studio:${this.fresh ? "new" : this.id}`;
   }
   get doc(): StudioDoc {
     return this.steps.get().doc;
@@ -116,17 +121,17 @@ export class Desk {
   keepNow(): void {
     clearTimeout(this.timer);
     const edits = this.edits();
-    if (Object.keys(edits).length) kv.set(keyOf(this.id), JSON.stringify({ at: Date.now(), edits } satisfies Kept));
-    else kv.del(keyOf(this.id));
+    if (Object.keys(edits).length) kv.set(this.slot, JSON.stringify({ at: Date.now(), edits } satisfies Kept));
+    else kv.del(this.slot);
   }
   forget(): void {
     clearTimeout(this.timer);
-    kv.del(keyOf(this.id));
+    kv.del(this.slot);
   }
   /** 上次改到一半的；沒有、太舊（超過 7 天）回 null。 */
   kept(): { n: number; at: number; take: () => number } | null {
     try {
-      const old = JSON.parse(kv.get(keyOf(this.id)) ?? "null") as Kept | null;
+      const old = JSON.parse(kv.get(this.slot) ?? "null") as Kept | null;
       if (!old || Date.now() - old.at > 7 * 86_400_000) return null;
       const next = resume(this.steps.get().base, old.edits);
       const n = describe(diff(next.steps.base, next.steps.doc), next.steps.doc).length;

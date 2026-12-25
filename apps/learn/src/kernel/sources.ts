@@ -45,6 +45,14 @@ export type ReportParts = {
   quote?: (b: Base) => Promise<string>;
 };
 
+/** 搜尋的加強版（逐字稿、語意）：由管那份資料的區登記；沒有人登記，搜尋就只用字面和同音。 */
+export type Seek = {
+  /** 意思相近的，分數 0～1；門檻和加分在設定 search（near、semanticMin…）。看不看得到由搜尋那邊過濾。 */
+  near?: (c: Ctx, q: string) => Promise<{ kind: "course" | "lesson" | "series" | "center" | "photo"; id: string; score: number }[]>;
+  /** 影片裡講過這句話：哪一筆教材、第幾秒、那句話。最像的在前面。 */
+  lines?: (c: Ctx, q: string, n: number) => Promise<{ lesson: string; sec: number; text: string }[]>;
+};
+
 let todos: readonly TodoSource[] = [];
 let watches: readonly Watch[] = [];
 let parts: ReportParts = {};

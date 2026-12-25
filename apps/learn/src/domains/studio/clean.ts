@@ -49,7 +49,7 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   price: (v) => Math.round(num(v, 0, 1e9)), priceTba: flag,
   early: (v) => (v ? { price: Math.round(num(obj(v).price, 0, 1e9)), until: line(obj(v).until, 10) } : null),
   diamondFree: flag, payNote: (v) => text(v, 5000),
-  starts: day, ends: day, location: (v) => line(v), noLocation: flag, online: flag, isPackage: flag, chapterCovers: flag, blockPhotos: flag, showDates: flag,
+  starts: day, ends: day, location: (v) => line(v), noLocation: flag, online: flag, chapterCovers: flag, blockPhotos: flag, showDates: flag,
   sheetStrip: (v) => line(v, LIMITS.strip), tint: (v) => code(v, 20) || "sage",
   url: (v) => line(v, 60).toLowerCase(),
   edm: image, cover: image, rect, viewY: (v) => num(v, 0, 1, 4),

@@ -11,10 +11,12 @@ import { readLater } from "./texts.ts";
 
 export type PhotoKind = "center" | "recipe" | "block";
 export type PhotoUse = "cover" | "edm" | "photo";
-export type PhotoRow = { id: string; kind: PhotoKind; target_id: string; use: PhotoUse; pos: number; file_key: string; width: number; height: number; by_id: string; created_at: string; text: string | null; scene: string | null; happened_on: string | null };
-export const PHOTOS = "SELECT p.id, p.kind, p.target_id, p.use, p.pos, p.file_key, p.width, p.height, p.by_id, p.created_at, t.text, t.scene, t.happened_on FROM photos p LEFT JOIN image_texts t ON t.image = p.file_key";
+export type PhotoRow = { id: string; kind: PhotoKind; target_id: string; use: PhotoUse; pos: number; file_key: string; video_key: string | null; seconds: number; width: number; height: number; by_id: string; created_at: string; text: string | null; scene: string | null; happened_on: string | null };
+export const PHOTOS = "SELECT p.id, p.kind, p.target_id, p.use, p.pos, p.file_key, p.video_key, p.seconds, p.width, p.height, p.by_id, p.created_at, t.text, t.scene, t.happened_on FROM photos p LEFT JOIN image_texts t ON t.image = p.file_key";
 
-export const photoOf = (r: PhotoRow): Photo => ({ id: r.id, pic: { src: pubUrl(r.file_key), ...(r.width && r.height ? { ratio: r.width / r.height } : {}) }, on: r.happened_on, text: [r.text, r.scene].filter(Boolean).join("\n"), at: r.created_at });
+/** 相簿短片的播放網址。 */
+export const shortUrl = (key: string): string => `/api/v2/media/album?k=${encodeURIComponent(key)}`;
+export const photoOf = (r: PhotoRow): Photo => ({ id: r.id, pic: { src: pubUrl(r.file_key), ...(r.width && r.height ? { ratio: r.width / r.height } : {}) }, on: r.happened_on, text: [r.text, r.scene].filter(Boolean).join("\n"), at: r.created_at, ...(r.video_key ? { video: shortUrl(r.video_key), seconds: r.seconds } : {}) });
 export const photosOf = (b: Base, kind: PhotoKind, ids: readonly string[]): Promise<PhotoRow[]> => (ids.length ? rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = ? AND p.target_id IN (${marks(ids.length)}) ORDER BY p.use, p.pos, p.created_at`, kind, ...ids) : Promise.resolve([]));
 export const photoById = async (b: Base, id: string): Promise<PhotoRow | null> => (await rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.id = ?`, id))[0] ?? null;
 

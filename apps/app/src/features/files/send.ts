@@ -38,4 +38,4 @@ async function again<T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T>
   }
 }
 /** 多大：「3.2 MB」。 */
-export const sizeText = (n: number): string => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : n > 0 ? `${Math.max(1, Math.round(n / 1024))} KB` : "");
+export { sizeText } from "@shared/text.ts";

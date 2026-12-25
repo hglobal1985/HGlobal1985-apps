@@ -22,7 +22,7 @@ const SAFE: { check: string; page: string; title: string; icon: IconName }[] = [
 export default function System() {
   const viewer = useViewer();
   const { c } = useTheme();
-  const { data, reload } = useApi<HealthPage>(canPage(viewer, "health") ? HEALTH : null, { poll: 60_000 });
+  const { data, reload } = useApi<HealthPage>(canPage(viewer, "health") ? HEALTH : null, { poll: 60 });
   const look = ROOM_LOOK.system;
   const safe = SAFE.flatMap((s) => {
     const x = data?.checks.find((k) => k.key === s.check);
