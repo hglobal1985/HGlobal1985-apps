@@ -8,7 +8,7 @@ import { LIST_TITLE_MAX, type ListMarks } from "@shared/walk/list.ts";
 import { tileKey, type TileRef } from "@shared/walk/tile.ts";
 
 const MARKS = "/lists/marks";
-/** 清單改過了：我的清單、清單頁、＋的樣子都重抓。 */
+/** 清單改過了：我的最愛、清單頁、＋的樣子都重抓。 */
 export const freshLists = () => refresh("/lists");
 
 /** 這個內容有沒有在我的任何一份清單裡。 */

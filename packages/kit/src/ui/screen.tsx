@@ -1,6 +1,6 @@
 /**
  * 每一頁的底：上方工具列＋可以捲的內容＋（要的話）固定在下面的按鈕。左右留白、平板和電腦的最大寬度都算好了。
- *   <Screen title="我的清單" up="/me" right={<TopBarButton … />} onRefresh={reload}>…</Screen>
+ *   <Screen title="我的最愛" up="/me" right={<TopBarButton … />} onRefresh={reload}>…</Screen>
  * 分頁的第一頁（首頁、找課、聊天、我的）給 root。
  */
 import { useState, type ReactNode, type RefObject } from "react";

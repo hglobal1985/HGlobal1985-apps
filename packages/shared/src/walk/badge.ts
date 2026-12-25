@@ -55,9 +55,9 @@ export const BADGE_VERBS: BadgeVerb[] = [
   { verb: "留言", objects: [{ name: "課程留言板", kind: "comments" }] },
   { verb: "訂閱", objects: [{ name: "中心", kind: "centers" }, { name: "系列", kind: "series" }, { name: "中心和系列", kind: "follows" }] },
   { verb: "使用", objects: [{ name: "某個功能", kind: "feature" }] },
-  { verb: "分享", objects: [{ name: "給朋友", kind: "feature", feature: "share" }, { name: "我的清單", kind: "feature", feature: "list_share" }] },
+  { verb: "分享", objects: [{ name: "給朋友", kind: "feature", feature: "share" }, { name: "我的最愛", kind: "feature", feature: "list_share" }] },
   { verb: "建立", objects: [{ name: "清單", kind: "lists" }] },
-  { verb: "被看過", objects: [{ name: "我的清單", kind: "list_people" }] },
+  { verb: "被看過", objects: [{ name: "我的最愛", kind: "list_people" }] },
   { verb: "下載", objects: [{ name: "檔案", kind: "files" }] },
 ];
 

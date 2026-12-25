@@ -40,7 +40,7 @@ CREATE TABLE list_days (
   n INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (list_id, day, source)
 ) WITHOUT ROWID;
-CREATE TABLE list_links (                  -- 舊網站分享出去的網址（那時候的編號/網址名稱，小寫）
+CREATE TABLE list_links (                  -- 以前分享出去的網址：舊網站的，和改網址名稱以前的（編號/網址名稱，小寫）
   path TEXT PRIMARY KEY,
   list_id TEXT NOT NULL REFERENCES lists(id) ON DELETE CASCADE
 ) WITHOUT ROWID;

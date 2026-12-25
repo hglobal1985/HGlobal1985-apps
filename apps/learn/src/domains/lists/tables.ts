@@ -6,6 +6,6 @@ export const tables: Tables = {
   list_items: { what: "清單裡的內容", backup: true },
   list_visitors: { what: "清單有幾個不同的人看過（只有代號）", backup: { skip: "只用來數人數，總數存在 lists" } },
   list_days: { what: "清單每天的點閱和來源", backup: true },
-  list_links: { what: "舊網站分享出去的清單網址", backup: true },
+  list_links: { what: "舊網站分享出去的、和改過名稱以前的清單網址", backup: true },
   list_backdrops: { what: "清單封面的底圖", members: { by_id: stay("blank") }, files: ["pic_key"], backup: true },
 };
