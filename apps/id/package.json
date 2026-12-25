@@ -1,0 +1,17 @@
+{
+  "name": "@hg/id",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts' 'src/**/*.test.ts'",
+    "dev": "node --no-warnings dev/serve.mjs",
+    "deploy": "node scripts/deploy.mjs"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.6.4",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
+  }
+}

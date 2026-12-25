@@ -1,0 +1,85 @@
+/**
+ * 每款 App 接會員中心用的函式（docs/new/04-會員.md）。
+ * 名冊（Roster）只查不改；要改資料一律叫會員中心（IdClient），由會員中心自己核對是誰、有沒有權限。
+ */
+import type { Card, MemberKind, RankStep, Role, RoleCode, Unit, Viewer } from "../../shared/src/member.ts";
+export type { Card, MemberKind, RankStep, Role, RoleCode, Unit, Viewer };
+
+/** 內部連線（Cloudflare 的 service binding）；測試時用一個有 fetch 的物件代替。 */
+export type Binding = { fetch(input: string, init?: RequestInit): Promise<Response> };
+
+export type ViewerAnswer = {
+  card: Card;
+  needsSetup: boolean;
+  waiting: string[];
+  /** 這個時間以前建立的登入一律無效（強制登出、停用）；沒有就是 null。 */
+  signedOutBefore: string | null;
+  /** 被單獨登出的登入編號（最近 90 天）。 */
+  signedOut: string[];
+  at: string;
+};
+export type RosterFilter = {
+  kinds?: MemberKind[];
+  /** 至少這個獎銜高度。 */
+  minLevel?: number;
+  maxLevel?: number;
+  units?: string[];
+  roles?: RoleCode[];
+  /** 名字、代碼的一部分。 */
+  text?: string;
+  /** 還沒註冊的人名簿也要。 */
+  unregistered?: boolean;
+  /** 上一頁最後一位的編號。 */
+  after?: string | null;
+  /** 一次最多幾位（1～500，預設 100）。 */
+  limit?: number;
+};
+export type RosterPage = { cards: Card[]; next: string | null; total: number | null; at: string };
+export type Team = { /** 往上：離自己最近的在前面。 */ up: string[]; /** 自己帶的（直接）。 */ down: string[]; /** 整個團隊（含間接）。 */ all: string[]; at: string };
+export type RoleRow = Role & { member: string };
+export type RosterEvent = {
+  /** 只會變大的號碼；下次從這裡接著問。 */
+  seq: number;
+  kind: "signout" | "off" | "on" | "merged" | "deleted" | "card" | "role" | "unit";
+  member: string | null;
+  /** merged：併到哪個帳號；signout：哪一筆登入（沒有＝全部）。 */
+  other: string | null;
+  at: string;
+};
+
+export interface Roster {
+  /** 我是誰。null＝名冊明確說沒有這個人；問不到會丟出 RosterDown。 */
+  viewer(id: string): Promise<ViewerAnswer | null>;
+  /** 一批名片（自動分批，記 60 秒）。找不到的不在結果裡＝暫時不知道，不可以當成沒有這個人。 */
+  cards(ids: Iterable<string | null | undefined>): Promise<Map<string, Card>>;
+  card(id: string): Promise<Card | null>;
+  filter(f: RosterFilter): Promise<RosterPage>;
+  units(): Promise<Unit[]>;
+  unit(id: string): Promise<Unit | null>;
+  ranks(): Promise<RankStep[]>;
+  team(id: string): Promise<Team>;
+  roles(f?: { unit?: string; role?: RoleCode }): Promise<RoleRow[]>;
+  events(after: number, limit?: number): Promise<RosterEvent[]>;
+}
+/** 名冊窗口問不到（太慢、壞掉）。呼叫的人要當成「暫時不知道」。 */
+export class RosterDown extends Error {}
+
+/** 叫會員中心做事。token＝這個人手上的登入憑證，原樣交給會員中心核對。 */
+export interface IdClient {
+  call<T = unknown>(path: string, body?: unknown, token?: string | null): Promise<T>;
+  /** 原樣轉送（前台的 /api/v3/id/* 用）。 */
+  forward(path: string, req: Request, token: string | null): Promise<Response>;
+}
+/** 會員中心回的錯誤：狀態、代碼、給會員看的一句話。 */
+export class IdError extends Error {
+  status: number;
+  code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** 登入成功後會員中心給 App 的東西：App 自己存一份抄本，再把 token 放進 Cookie。 */
+export type NewSession = { sid: string; token: string; answer: ViewerAnswer };

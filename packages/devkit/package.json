@@ -1,0 +1,10 @@
+{
+  "name": "@hg/devkit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts'"
+  }
+}

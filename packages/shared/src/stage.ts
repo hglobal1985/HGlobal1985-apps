@@ -1,0 +1,98 @@
+/**
+ * 短影音：資料格式，以及「短影音舞台」和 App 之間的約定（docs/new/05-前台.md）。
+ * 舞台是不用 React 的小程式：伺服器先送的頁面裡就有它，App 在背後載好以後接手同一個舞台。
+ */
+
+export type ReelSource =
+  /** YouTube 影片（整支，從 start 播到 end）。 */
+  | { type: "yt"; id: string }
+  /** 串流（Mux、乾淨世界）：whole＝時間從整支影片算；否則已經剪好、從 0 開始。 */
+  | { type: "hls"; url: string; whole?: boolean }
+  /** 自己主機的短片（開場短影音）。 */
+  | { type: "mp4"; url: string };
+
+/** 一支短影音。 */
+export type Reel = {
+  /** 這一則的編號（清單裡不重複）。 */
+  id: string;
+  kind: "lesson" | "clip";
+  /** 讚、留言、分享、加到清單、觀看都記在它上面：lesson＝播放編號、clip＝開場短影音編號。 */
+  target: { kind: "play" | "clip"; id: string };
+  lessonId: string | null;
+  courseId: string | null;
+  title: string;
+  courseTitle: string;
+  /** 上台的人（顯示用一行）。 */
+  who: string;
+  desc: string;
+  date: string;
+  /** 左下角的圓形頭像與訂閱鈕：系列＞課程；clip＝它的大項目。 */
+  owner: { kind: "series" | "course" | "brand"; id: string; name: string; image: string | null; subs: number; subscribed: boolean };
+  /** 看完整版。 */
+  href: string;
+  source: ReelSource;
+  /** 播放的那一段（秒）。 */
+  start: number;
+  end: number;
+  /** 分享網址的「秒數-密碼」（別人打開會看到同一段）。 */
+  at: string;
+  /** 寬 ÷ 高；null＝還不知道。 */
+  ratio: number | null;
+  poster: string | null;
+  /** 極小的預覽圖（data:），封面還沒來時先用它當背景。 */
+  tiny?: string;
+  captions?: string | null;
+  likes: number;
+  liked: boolean;
+  comments: number;
+  views: number;
+  likers: { name: string; avatar: string | null; me?: boolean }[];
+};
+/** 穿插在中間的一頁。 */
+export type ReelInsert =
+  | { kind: "grid"; id: string; title: string; cards: { key: string; title: string; sub: string; image: string | null; image2?: string | null; href: string; zoom?: boolean }[] }
+  | { kind: "promo"; id: string };
+export type ReelEntry = Reel | (ReelInsert & { insert: true });
+export type ReelTab = "subs" | "for" | "center";
+export type ReelFeed = { items: ReelEntry[]; cursor: string | null; tab: ReelTab };
+
+/** 舞台送給 App 的動作（要用到 App 的面板或換頁時）。 */
+export type StageAction =
+  | { type: "comments" | "share" | "save" | "likers" | "desc"; reel: Reel }
+  | { type: "open"; href: string; reel?: Reel }
+  | { type: "login" }
+  | { type: "tab"; tab: ReelTab };
+
+/** 行為紀錄：看了多久、有沒有看完、出錯。 */
+export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: "show" | "start" | "leave" | "full" | "again" | "fail"; sec: number; ms?: number; at: number };
+
+export type StageState = { tab: ReelTab; index: number; muted: boolean; playing: boolean; reel: Reel | null };
+
+/** App 拿到的舞台（`window.__stage`）。 */
+export interface ReelStage {
+  readonly version: string;
+  /** 舞台的最外層（放在 App 的外面，是 #root 的兄弟）。 */
+  readonly el: HTMLElement;
+  state(): StageState;
+  /** 顯示並播放／藏起來並停住（影片留在原地，回來馬上接著播）。 */
+  show(): void;
+  hide(): void;
+  /** App 說它好了：之後的動作都交給它；還沒好之前按的，這時一次補給它。 */
+  attach(on: { action: (a: StageAction) => void; events: (e: StageEvent[]) => void }): () => void;
+  /** 換一批（換分頁、換帳號、重新整理）。keep＝正在播的那一支留著。 */
+  load(feed: ReelFeed, opts?: { keep?: boolean }): void;
+  append(feed: ReelFeed): void;
+  /** 改這一支顯示的數字（按讚、留言之後）。 */
+  patch(target: { kind: string; id: string }, change: Partial<Pick<Reel, "likes" | "liked" | "comments" | "likers">> & { subscribed?: boolean; subs?: number }): void;
+  go(id: string): void;
+  pause(): void;
+  resume(): void;
+  mute(on: boolean): void;
+  /** 登入狀態變了：按鈕要不要先問登入。 */
+  identity(who: "unknown" | "guest" | "member"): void;
+}
+declare global {
+  interface Window {
+    __stage?: ReelStage;
+  }
+}
