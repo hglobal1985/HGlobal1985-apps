@@ -1,5 +1,95 @@
-import { Soon } from "@/shell/soon.tsx";
+/** 我的 → 設定。上面三塊按了馬上生效、存在這支手機；下面是去別頁的入口（settings-menu.ts）。 */
+import { useState } from "react";
+import { View } from "react-native";
+import { errorText } from "@kit/data";
+import { canBuzz } from "@kit/feel";
+import { useSession, signOut } from "@kit/session";
+import { setPrefs, usePrefs } from "@kit/store";
+import { useTheme } from "@kit/theme";
+import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_STEP } from "@kit/theme/fit.ts";
+import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { SETTING_LINKS } from "./settings-menu.ts";
 
 export default function SettingsPage() {
-  return <Soon title="設定" />;
+  const { sp } = useTheme();
+  const { state, viewer } = useSession();
+  const p = usePrefs();
+  const [out, setOut] = useState(false);
+  const leave = async () => {
+    setOut(true);
+    try {
+      await signOut();
+      flashText("已經登出這台裝置");
+    } catch (e) {
+      flashText(errorText(e), "bad");
+    }
+    setOut(false);
+  };
+  return (
+    <Screen title="設定" up="/me">
+      {state === "guest" ? (
+        <Card>
+          <LoginPrompt compact title="登入以後更好用" body="看到哪裡、按過的讚、加的清單，換手機都還在。" />
+        </Card>
+      ) : null}
+      <FormBlock title="字和畫面">
+        <Stepper label="字的大小" value={Math.round(p.size * 100)} unit="%" min={100} max={(p.simple ? SIZE_MAX : PLAIN_MAX) * 100} step={SIZE_STEP * 100} onChange={(v) => setPrefs({ size: v / 100 })} hint={p.simple ? undefined : "想要更大，請打開下面的「簡單畫面」。"} />
+        <View>
+          <SwitchRow label="簡單畫面" sub="字更大、只留常用的，長輩用起來最輕鬆" value={p.simple} onChange={(simple) => setPrefs({ simple, size: simple ? Math.max(p.size, SIMPLE_START) : 1 })} />
+          <SwitchRow label="跟著手機的字體" sub="手機把字調大，這裡也會一起變大" value={p.follow} onChange={(follow) => setPrefs({ follow })} />
+        </View>
+        <View style={{ gap: sp(6) }}>
+          <Text variant="callout" bold>
+            亮度
+          </Text>
+          <SegmentTabs
+            options={[
+              { key: "auto", label: "跟著手機" },
+              { key: "light", label: "淺色" },
+              { key: "dark", label: "深色" },
+            ]}
+            value={p.mode}
+            onChange={(mode) => setPrefs({ mode })}
+          />
+        </View>
+      </FormBlock>
+      <FormBlock title="聲音和震動">
+        <View>
+          <SwitchRow icon="musical-notes-outline" label="背景音樂" sub="播影片時會自己停，播完再輕輕接回來" value={p.music} onChange={(music) => setPrefs({ music })} />
+          <SwitchRow icon="volume-medium-outline" label="按鈕的聲音" value={p.sound} onChange={(sound) => setPrefs({ sound })} />
+          <SwitchRow icon="phone-portrait-outline" label="震動" value={p.buzz} onChange={(buzz) => setPrefs({ buzz })} why={canBuzz() ? undefined : "這台裝置的瀏覽器不能震動"} />
+        </View>
+      </FormBlock>
+      {SETTING_LINKS.map((g) => {
+        const items = g.items.filter((x) => !x.member || viewer);
+        return items.length ? (
+          <FormBlock key={g.title} title={g.title}>
+            <View>
+              {items.map((x, i) => (
+                <ListRow key={x.href} title={x.title} subtitle={x.sub} icon={x.icon} href={x.href} line={i < items.length - 1} />
+              ))}
+            </View>
+          </FormBlock>
+        ) : null;
+      })}
+      {viewer ? <Button label="登出這台裝置" icon="log-out-outline" variant="secondary" fullWidth loading={out} onPress={() => void leave()} /> : null}
+      <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(18) }}>
+        {[
+          ["隱私權政策", "/privacy"],
+          ["服務條款", "/terms"],
+        ].map(([label, href]) => (
+          <Press key={href} href={href} style={{ paddingVertical: sp(10) }}>
+            <Text variant="callout" tone="muted">
+              {label}
+            </Text>
+          </Press>
+        ))}
+      </View>
+      {viewer ? (
+        <Text variant="caption" tone="muted" center selectable>
+          會員編號 {viewer.code ?? viewer.id}
+        </Text>
+      ) : null}
+    </Screen>
+  );
 }

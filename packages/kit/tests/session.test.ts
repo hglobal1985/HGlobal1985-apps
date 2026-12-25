@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Viewer } from "../../shared/src/member.ts";
-import { changedPerson, decide, isGuestId, safeBack, startUrl, type Session } from "../src/session/core.ts";
+import { changedPerson, decide, isGuestId, safeBack, startUrl, type Session, orderWays, PROVIDERS, sayOf, WHY } from "../src/session/core.ts";
 
 const me = (id: string, unsure = false) => ({ id, name: "林示範", unsure }) as Viewer;
 const no = { oldLogin: false, viewAs: null };
@@ -43,4 +43,19 @@ test("訪客編號的格式沿用舊的", () => {
   assert.ok(isGuestId("0b1f6c4e-1111-4222-8333-444455556666"));
   assert.ok(!isGuestId("abc"));
   assert.ok(!isGuestId(null));
+});
+
+test("大門的順序：蘋果的裝置 Apple 第一，其他 LINE 第一，Google 最後", () => {
+  assert.deepEqual(orderWays(PROVIDERS, true).map((w) => w.id), ["apple", "line", "google"]);
+  assert.deepEqual(orderWays(PROVIDERS, false).map((w) => w.id), ["line", "apple", "google"]);
+});
+test("從主畫面圖示登入要留在同一個視窗", () => {
+  assert.equal(startUrl("line", "/me", true), "/api/v3/session/start?via=line&back=%2Fme&stay=1");
+  assert.equal(startUrl("line", "https://evil.example/", false), "/api/v3/session/start?via=line&back=%2F");
+});
+test("登入回來說的話：每一種結果都有一句，認不得的不說話", () => {
+  for (const w of ["failed", "expired", "busy", "off"]) assert.ok(WHY[w]);
+  assert.deepEqual([sayOf("linked.line")?.ok, sayOf("link.in_use")?.ok, sayOf("link.failed")?.ok], [true, false, false]);
+  assert.match(sayOf("link.other_browser")!.text, /同一個瀏覽器/);
+  assert.deepEqual([sayOf(null), sayOf("亂寫"), sayOf("linked.facebook")], [null, null, null]);
 });

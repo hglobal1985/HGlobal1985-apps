@@ -14,8 +14,8 @@ export function roomAt(path: string): Room | null {
   if (clean === "/admin") return "today";
   const own = ROOMS.find((r) => roomPath(r.key) === clean);
   if (own) return own.key;
-  // 頁面自己的網址：比最長的那一個（/admin/files/xx 算 /admin/files）。
-  const page = PAGES.filter((p) => clean === p.path || clean.startsWith(`${p.path}/`)).sort((a, b) => b.path.length - a.path.length)[0];
+  // 頁面自己的網址：比最長的那一個（/admin/files/xx 算 /admin/files）。「今天」是 /admin 本身，不可以把後面的每一頁都算成它的。
+  const page = PAGES.filter((p) => p.path !== "/admin" && (clean === p.path || clean.startsWith(`${p.path}/`))).sort((a, b) => b.path.length - a.path.length)[0];
   return page?.room ?? null;
 }
 /** 手機下面那一列亮哪一格。 */

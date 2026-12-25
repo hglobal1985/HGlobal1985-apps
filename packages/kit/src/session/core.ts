@@ -47,7 +47,32 @@ export function safeBack(path: string | null | undefined): string {
   if (!path || !path.startsWith("/") || path.startsWith("//") || path.includes("\\") || /^\/(gate|auth)\b/.test(path)) return "/";
   return path;
 }
-export const startUrl = (via: Provider, back: string): string => `/api/v3/session/start?via=${via}&back=${encodeURIComponent(safeBack(back))}`;
+/** stay＝從主畫面圖示打開的：iPhone 上跳出去就回不來，請會員中心留在同一個視窗登入。 */
+export const startUrl = (via: Provider, back: string, stay = false): string => `/api/v3/session/start?via=${via}&back=${encodeURIComponent(safeBack(back))}${stay ? "&stay=1" : ""}`;
+/**
+ * 大門的順序（和伺服器 domains/session/ways.ts 同一條規則，畫面先排好才不會跳）：
+ * 蘋果的手機和電腦 Apple 第一；其他、還有在 LINE 裡面打開的 LINE 第一；Google 最後（杜杜龍 2026-12-21）。
+ */
+export function orderWays<T extends { id: Provider }>(ways: readonly T[], apple: boolean): T[] {
+  const rank: Provider[] = apple ? ["apple", "line", "google"] : ["line", "apple", "google"];
+  return [...ways].sort((a, b) => rank.indexOf(a.id) - rank.indexOf(b.id));
+}
+/** 沒登入成功時，大門上說的那一句（伺服器帶 ?why= 回來）。 */
+export const WHY: Record<string, string> = {
+  failed: "登入沒有完成，請再按一次",
+  expired: "登入的連結過期了，請再按一次",
+  busy: "會員中心忙線中，請稍後再試",
+  off: "這個帳號已停用，請聯絡杜杜龍",
+};
+/** 加登入方式回來時說的那一句（伺服器放在 hg_say 這個小記號裡）。 */
+export function sayOf(code: string | null): { text: string; ok: boolean } | null {
+  if (!code) return null;
+  const [kind, what = ""] = code.split(".");
+  const name = PROVIDERS.find((p) => p.id === what)?.label;
+  if (kind === "linked" && name) return { text: `已經加上 ${name}，以後兩種都能進來`, ok: true };
+  if (kind !== "link") return null;
+  return { ok: false, text: what === "in_use" ? "這個帳號已經有別人在用，沒有加上去" : what === "other_browser" ? "要用同一個瀏覽器做完，請再試一次" : "沒有加成功，請再試一次" };
+}
 
 /** 訪客的編號：沒登入時按讚、看課紀錄用；登入後伺服器會併到會員身上。 */
 export const isGuestId = (v: string | null): v is string => !!v && /^[A-Za-z0-9-]{16,64}$/.test(v);

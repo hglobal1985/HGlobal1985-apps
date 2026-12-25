@@ -29,6 +29,13 @@ const FILES = {
   [`${R}loaders/LoaderRouteLifecycle.js`]: lite("router.js"),
   [`${R}loaders/resolveLoaderPath.js`]: lite("router.js"),
   [`${R}performance/index.web.js`]: lite("router.js"),
+  [`${R}native-tabs/NativeTabTrigger.js`]: lite("router.js"),
+  // 抽屜、按連結換頁、按分頁回頂端：我們有自己的。
+  [`${R}react-navigation/routers/DrawerRouter.js`]: lite("nothing.js"),
+  [`${R}react-navigation/native/useLinkBuilder.js`]: lite("nothing.js"),
+  [`${R}react-navigation/native/useLinkTo.js`]: lite("nothing.js"),
+  [`${R}react-navigation/native/useRoutePath.js`]: lite("nothing.js"),
+  [`${R}react-navigation/native/useScrollToTop.js`]: lite("nothing.js"),
   [`${R}link/Link.js`]: lite("link.js"),
   [`${R}primitives/index.js`]: lite("primitives.js"),
   [`${W}vendor/react-native/Animated/components/AnimatedFlatList.js`]: lite("nothing.js"),

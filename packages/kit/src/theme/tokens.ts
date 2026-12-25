@@ -37,6 +37,8 @@ export const light = {
   track: "#E2DFD2",
   /** 面板後面的暗幕。 */
   dim: "#000000",
+  /** 疊在影片、照片上的半透明白（進度條還沒走到的部分）。 */
+  glass: "rgba(255,255,255,0.3)",
   /** 復原列、深色提示的底色和字。 */
   ink: "#17211B",
   onInk: "#FFFFFF",
@@ -71,6 +73,8 @@ export const dark: Colors = {
   goldText: "#1F1A00",
   track: "#343B38",
   dim: "#000000",
+  /** 疊在影片、照片上的半透明白（進度條還沒走到的部分）。 */
+  glass: "rgba(255,255,255,0.3)",
   ink: "#EEEFEB",
   onInk: "#17211B",
 };

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export type ListProps<T> = {
   items: readonly T[];
   render: (item: T, index: number) => ReactNode;
-  keyOf: (item: T, index: number) => string;
+  keyOf: (item: T, index: number) => string | number;
   /** 一筆大約多高；估得越準，捲軸越不會跳。 */
   rowHeight?: number;
   gap?: number;

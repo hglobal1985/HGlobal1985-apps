@@ -25,7 +25,7 @@ export function List<T>({ items, render, keyOf, rowHeight = 72, gap = 0, header,
   );
 }
 type Row = (item: unknown, index: number) => ReactNode;
-type KeyOf = (item: unknown, index: number) => string;
+type KeyOf = (item: unknown, index: number) => string | number;
 
 const Group = memo(function Group({ items, from, render, keyOf, guess, start, gap, columns }: { items: unknown[]; from: number; render: Row; keyOf: KeyOf; guess: number; start: boolean; gap: number; columns: number }) {
   const box = useRef<HTMLDivElement>(null);
