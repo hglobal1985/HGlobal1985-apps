@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
+import { setCentralFetch } from "../src/central.ts";
 import { isSphUrl } from "../src/contract.ts";
 import { originOf } from "../src/core/catcher.ts";
 import { runGrab, setGrabFetch, sphTitle, tickGrab } from "../src/core/locker-grab.ts";
+import { clearQuotaMemo } from "../src/core/locker-quota.ts";
 import type { Env } from "../src/d1.ts";
 import { setLineBatchQuiet, setLineFetch } from "../src/line.ts";
 import { createTestDb } from "./sqlite-d1.ts";
@@ -132,6 +134,20 @@ test("沒有下載成功：維持連結、寫明原因，主人可以重新下�
     await t.env.DB.prepare("UPDATE locker_items SET grab = 'wait' WHERE id = ?").bind(id).run();
     assert.equal(await runGrab(t.env, t.env.DB, id), "done");
     assert.equal((await t.row(id))!.name, "媽祖.mp4");
+  } finally {
+    setGrabFetch(null);
+  }
+});
+
+test("影片下載好了、會員中心剛好沒有回答：照樣存成影片，不會丟掉重新下載", async () => {
+  const t = await setup();
+  catcher();
+  clearQuotaMemo();
+  setCentralFetch(async (url) => (url.endsWith("/v1/service/token") ? Response.json({ access_token: "svc", expires_in: 600 }) : Response.json({ error: { code: "internal" } }, { status: 503 })));
+  try {
+    await t.env.DB.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, url, grab, source, created_by) VALUES ('sph1', 'm_1', '', 'link', '視頻號影片', ?, 'wait', 'upload', 'm_1')").bind(SPH).run();
+    assert.equal(await runGrab({ ...t.env, CENTRAL_SERVICE_SECRET: "s" }, t.env.DB, "sph1"), "done");
+    assert.equal((await t.row("sph1"))!.kind, "video");
   } finally {
     setGrabFetch(null);
   }

@@ -81,7 +81,7 @@ export const twDay = (now = new Date()) => new Date(now.getTime() + 8 * 3600_000
 export async function transcribeQuota(env: Env, db: D1Database, sub: string, now = new Date()): Promise<TranscribeQuota> {
   const used = (await db.prepare("SELECT minutes FROM transcribe_usage WHERE member_sub = ? AND day = ?").bind(sub, twDay(now)).first<{ minutes: number }>().catch(() => null))?.minutes ?? 0;
   const ov = await db.prepare("SELECT extra_min FROM transcribe_overrides WHERE member_sub = ?").bind(sub).first<{ extra_min: number }>().catch(() => null);
-  const t = await tierQuota(env, db, sub).catch(() => ({ source: "unknown" }) as { source: string; myRank?: string; level?: number; levelUnsure?: true });
+  const t = await tierQuota(env, db, sub).catch((): Awaited<ReturnType<typeof tierQuota>> => ({ gb: 0, source: "unknown" }));
   const level = t.level ?? 0;
   if ((ov && ov.extra_min === 0) || (await isFounder(db, sub))) return { limit: 0, used, unlimited: true, base: 0, yearBonus: 0, extra: 0, level };
   const app = (await loadConfig(db)).app;
@@ -91,7 +91,8 @@ export async function transcribeQuota(env: Env, db: D1Database, sub: string, now
   const base = tier?.min ?? 0;
   const yearBonus = base > 0 ? level * app.transcribeYearMin : 0;
   const extra = Math.max(0, ov?.extra_min ?? 0);
-  return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, ...(t.source === "unknown" || t.levelUnsure ? { unsure: true as const } : {}), base, yearBonus, extra, level };
+  const unsure = t.source === "unknown" || (!!t.levelUnsure && base > 0 && app.transcribeYearMin > 0); // 獎銜明確不能用的，不受年資影響
+  return { limit: base + yearBonus + extra, used: Math.round(used * 10) / 10, unlimited: false, ...(unsure ? { unsure: true as const } : {}), base, yearBonus, extra, level };
 }
 /** 會員中心這次沒有回答，不知道今天還有幾分鐘：按按鈕的請他稍後再試（busy），背景的先停一下；不可以說成「獎銜不能用」或「用完了」（杜杜龍 2026-12-25）。 */
 const quotaUnsure = (q: TranscribeQuota) => !!q.unsure && q.used >= q.limit;

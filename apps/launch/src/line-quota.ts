@@ -46,7 +46,7 @@ export async function quotaStatsText(env: Env, db: D1Database, sub: string, hell
   ]);
   const used = rows.reduce((n, r) => n + r.b, 0);
   // 會員中心這次沒有回答：不知道容量多少，不可以寫成「不限」或「獎銜不能用」（杜杜龍 2026-12-25）。
-  if (q.source === "unknown") return [`📊 ${hello ? `${hello}的` : ""}雲端`, "", `📦 已使用${sizeText(used)}`, "⏳ 總容量暫時查不到", "檔案都在，請過 3 分鐘再按一次「容量統計」"].join("\n");
+  if (q.unsure) return [`📊 ${hello ? `${hello}的` : ""}雲端`, "", `📦 已使用${sizeText(used)}`, "⏳ 總容量暫時查不到", "檔案都在，請過 3 分鐘再按一次「容量統計」"].join("\n");
   const unlimited = q.source !== "none" && q.gb === 0;
   const total = q.gb * GB;
   const base = unlimited || q.source === "none" ? used : total;

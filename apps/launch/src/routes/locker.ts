@@ -1326,6 +1326,7 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
       const mem = new Map(members.results.map((m) => [m.o, m.n]));
       const quotas = await quotasFor(ctx.env, ctx.db, lockers.results.map((l) => l.owner_sub)); // 整批問會員中心（每 100 位一次），不可以一位一位問
       const rows = lockers.results.map((l) => {
+        const q = quotas.get(l.owner_sub);
         const mineItems = items.results.filter((x) => x.o === l.owner_sub);
         const counts = Object.fromEntries(LOCKER_KINDS.map((k) => [k, mineItems.find((x) => x.kind === k)?.n ?? 0])) as Record<LockerKind, number>;
         return {
@@ -1338,9 +1339,9 @@ export const lockerRoutes: [string, RegExp, Handler][] = [
           counts,
           members: mem.get(l.owner_sub) ?? 0,
           lineBound: bound.has(l.owner_sub),
-          quotaGb: quotas.get(l.owner_sub)?.gb,
-          quotaSource: quotas.get(l.owner_sub)?.source,
-          ...(quotas.get(l.owner_sub)?.note ? { quotaNote: quotas.get(l.owner_sub)!.note } : {}),
+          quotaGb: q?.gb,
+          quotaSource: q?.unsure ? ("unknown" as const) : q?.source,
+          ...(q?.note ? { quotaNote: q.note } : {}),
           lastAt: mineItems.reduce<string | null>((a, x) => (x.last && (!a || x.last > a) ? x.last : a), null),
         };
       });

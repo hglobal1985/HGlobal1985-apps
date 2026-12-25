@@ -140,6 +140,7 @@ export const LINE_ERROR_CODES: Record<string, string> = {
   E04: "儲存櫃空間已滿",
   E05: "向 LINE 讀取檔案失敗或逾時（系統會自動再試）",
   E06: "這種訊息不支援",
+  E07: "會員中心暫時沒有回應（系統會自動再試）",
   E08: "網址格式不正確",
   E09: "存檔時發生錯誤",
   E99: "沒有預期到的錯誤",
@@ -194,7 +195,7 @@ export function batchReplyText(rows: BatchRow[], where: string, link: string, ca
     }
     const e = splitCode(r.error);
     // 檔案的專屬連結（杜杜龍 2026-12-20 方案 A）：還沒存好時打開會顯示「正在存」，存好自動變成這個檔案；只回這一則，不再另外通知（杜杜龍：同一個訊息不重複打擾）。
-    return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再試" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成。${own ? "存好後點這個連結就能直接看：" : "請稍後到儲存櫃查看。"}${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}\n一直沒出現時可長按複製給管理員` : ""}\n${own || link}`;
+    return `⏳ 已收到${what}，${e.code ? "第一次存還沒成功，系統會自動再存" : "檔案比較大，正在存"}進${where}，大約 10 分鐘內完成。${own ? "存好後點這個連結就能直接看：" : "請稍後到儲存櫃查看。"}${e.code ? `\n狀態代碼：${lineErrorTag(e.code, r.message_id)}\n一直沒出現時可長按複製給管理員` : ""}\n${own || link}`;
   }
   const count = countRows;
   const done = rows.filter((r) => r.status === "done");
@@ -678,7 +679,10 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
   const until = Date.now() + (opts.budgetSec ?? 120) * 1000;
   let done = 0;
   let failed = 0;
-  await db.prepare("UPDATE line_inbox SET status = 'pending' WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").run(); // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）
+  // 背景被中斷而卡在「處理中」的，6 分鐘後當成沒處理過（下一次排程接手）；已經試滿 6 次的標成失敗，不可以一直顯示「正在存」。
+  await db.prepare("UPDATE line_inbox SET status = CASE WHEN tries < 6 THEN 'pending' ELSE 'fail' END, error = CASE WHEN tries < 6 THEN error ELSE ? END WHERE status = 'work' AND updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-6 minutes')").bind(coded("E09", "試了 6 次都沒有存完，請重新傳一次")).run();
+  // 剛綁定（只給 userId）：綁定前暫存沒成功的次數不算，重新開始。
+  if (opts.userId && !opts.messageId) await db.prepare("UPDATE line_inbox SET tries = 0 WHERE line_user_id = ? AND status = 'pending' AND tries > 0").bind(opts.userId).run();
   let last: InboxRow | null = null; // 走到哪一則了
   const waiting: string[] = []; // 這一輪會員中心沒有回答的 LINE 帳號
   while (Date.now() < until) {
@@ -718,7 +722,7 @@ export async function processLineInbox(env: Env, db: D1Database, opts: { userId?
         if (Date.now() - since > BUSY_MAX_MS) {
           await mark("fail", coded("E09", "超過 1 天都沒有存成功，請重新傳一次"));
           logLineError(row.message_id, "E09", "會員中心超過 1 天沒有回答");
-        } else await mark("pending", coded("E05", "會員中心這次沒有回答，下一輪再存"), Math.max(1, row.tries)); // 次數不增加；至少記 1，等著回覆的那邊才知道已經試過
+        } else await mark("pending", coded("E07", "會員中心這次沒有回答，下一輪再存"), Math.max(1, row.tries)); // 次數不增加；至少記 1，等著回覆的那邊才知道已經試過
       } else if (e instanceof LockerError) {
         const code = e.code === "too_large" ? "E03" : e.code === "quota" ? "E04" : e.code === "bad_url" ? "E08" : "E09";
         await (row.media_ref ? dropHold(env, row.media_ref) : Promise.resolve());
@@ -747,6 +751,7 @@ export async function cleanLineInbox(db: D1Database, env?: Env): Promise<void> {
   if (env) for (const o of old) await dropHold(env, o.media_ref);
   if (old.length) await db.batch(old.map((o) => db.prepare("UPDATE line_inbox SET media_ref = '' WHERE message_id = ?").bind(o.message_id)));
   await db.prepare(`DELETE FROM line_inbox WHERE status = 'pending' AND created_at < ${HOLD_SQL} AND NOT EXISTS (SELECT 1 FROM line_binds b WHERE b.line_user_id = line_inbox.line_user_id)`).run();
+  await db.prepare(`UPDATE line_inbox SET status = 'fail', error = ? WHERE status = 'pending' AND created_at < ${HOLD_SQL}`).bind(coded("E02", `已超過 ${HOLD_DAYS} 天保留期限，請重新傳一次`)).run(); // 已綁定、超過期限還沒存成的：處理收件匣不會再挑到，不可以一直顯示「正在存」
   await db.batch([db.prepare("DELETE FROM line_inbox WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')"), db.prepare("DELETE FROM line_bind_codes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-90 days')"), db.prepare("DELETE FROM locker_bind_requests WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 days')")]);
 }
 

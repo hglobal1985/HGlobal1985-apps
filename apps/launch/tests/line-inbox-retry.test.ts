@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setCentralFetch } from "../src/central.ts";
+import { lookupSharerRank, setCentralFetch } from "../src/central.ts";
 import { clearFounderMemo } from "../src/core/founder.ts";
 import { clearQuotaMemo } from "../src/core/locker-quota.ts";
 import { finishLockerUpload } from "../src/core/locker.ts";
 import type { D1Database, Env } from "../src/d1.ts";
-import { processLineInbox, setLineFetch } from "../src/line.ts";
+import { batchReplyText, cleanLineInbox, processLineInbox, setLineFetch } from "../src/line.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 // 2026-12-25：LINE 收件匣的重試。以前暫時失敗的會在同一輪馬上再試，幾秒鐘就把 6 次用完、標成失敗；
@@ -69,6 +69,10 @@ test("會員中心沒有回答：檔案留著、次數不會用完，恢復後�
   }
   assert.deepEqual(await state(), { a1: "pending 1", a2: "pending 0", b1: "pending 1" });
   assert.equal(asked.size, 0, "還不知道能不能存，就不向 LINE 拿檔案");
+  const { error } = (await db.prepare("SELECT error FROM line_inbox WHERE message_id = 'a1'").first<{ error: string }>())!;
+  const reply = batchReplyText([{ message_id: "9000123456", kind: "file", status: "pending", error, file_name: "a.pdf", text: "" }], "你的雲頻道", "https://x");
+  assert.match(reply, /系統會自動再存進你的雲頻道/);
+  assert.match(reply, /LK-E07-123456（會員中心暫時沒有回應/, "不可以說成是向 LINE 讀檔失敗");
   central(() => false);
   assert.deepEqual(await processLineInbox(env, db), { done: 3, failed: 0 });
   assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM locker_items").first<{ n: number }>())!.n, 3);
@@ -114,35 +118,69 @@ test("LINE 還沒準備好：同一則一輪只試一次，第 6 輪還不行才
   assert.equal(asked.get("a1"), 6);
 });
 
-test("獎銜知道、只有加入日期沒有回答：不可以少算年資獎勵、當成空間已滿", async () => {
-  const { env, db, state } = await setup([["a1", "a"]]);
+test("獎銜知道、只有加入日期沒有回答：基本容量放得下就直接存；放不下的等下一輪，不可以當成空間已滿", async () => {
+  const { env, db, state } = await setup([["a1", "a"], ["a2", "a"]]);
   line();
+  const noJoin = async () => {
+    central((q) => q.fields.includes("join_date"));
+    await lookupSharerRank("s", "a"); // 剛登入過、獎銜還記得
+  };
+  await noJoin();
+  await processLineInbox(env, db, { messageId: "a1" });
+  assert.equal((await state()).a1, "done 1");
   // 白金 10GB＋年資獎勵；已經用了 11GB。
   await db.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, bytes, source, created_by) VALUES ('big', 'a', '', 'file', '大檔', ?, 'upload', 'a')").bind(11 * 1024 ** 3).run();
-  central((q) => q.fields.includes("join_date"));
+  await noJoin();
   await processLineInbox(env, db);
-  assert.equal((await state()).a1, "pending 1");
+  assert.equal((await state()).a2, "pending 1");
   central(() => false);
   await processLineInbox(env, db);
-  assert.equal((await state()).a1, "done 2");
+  assert.equal((await state()).a2, "done 2");
 });
 
-test("大檔上傳最後一步遇到會員中心沒有回答：還沒合併、檔案不會被刪，再送一次就完成", async () => {
+test("存到一半被中斷的：還沒滿 6 次就再試；滿 6 次標成失敗，不會一直顯示「正在存」", async () => {
+  const { env, db, state } = await setup([["a1", "a"], ["a2", "a"]]);
+  line();
+  central(() => false);
+  await db.prepare("UPDATE line_inbox SET status = 'work', tries = CASE message_id WHEN 'a1' THEN 6 ELSE 3 END, updated_at = ?").bind(ago(1)).run();
+  await processLineInbox(env, db);
+  assert.deepEqual(await state(), { a1: "fail 6 E09|試了 6 次都沒有存完，請重新傳一次", a2: "done 4" });
+});
+
+test("綁定前暫存一直沒成功的：綁定後重新開始算", async () => {
+  const { env, db, state } = await setup([["a1", "a"]]);
+  line();
+  central(() => false);
+  await db.prepare("UPDATE line_inbox SET tries = 6").run();
+  await processLineInbox(env, db);
+  assert.equal((await state()).a1, "pending 6");
+  await processLineInbox(env, db, { userId: "L-a" }); // 按下綁定時
+  assert.equal((await state()).a1, "done 1");
+});
+
+test("已綁定、超過 7 天還沒存成的：每天清理時標成失敗；沒綁定的照舊刪掉，還沒到期的不動", async () => {
+  const { db, state } = await setup([["a1", "a"]], { hoursAgo: 24 * 8 });
+  const add = (id: string, who: string, hours: number) => db.prepare("INSERT INTO line_inbox (message_id, line_user_id, kind, file_name, file_size, created_at) VALUES (?, ?, 'file', 'x.pdf', 20, ?)").bind(id, who, ago(hours)).run();
+  await add("x1", "L-nobody", 24 * 8);
+  await add("a2", "L-a", 24);
+  await cleanLineInbox(db);
+  assert.deepEqual(await state(), { a1: "fail 0 E02|已超過 7 天保留期限，請重新傳一次", a2: "pending 0" });
+});
+
+test("大檔上傳最後一步遇到會員中心沒有回答：開始時已經檢查過，照樣存好，不會把傳好的整支刪掉", async () => {
   const db = createTestDb();
   const media = memR2();
-  const log: string[] = [];
   const key = "blob/up/u_1/abcdef1234.pdf";
+  let merged = 0;
   const env: Env = {
     DB: db,
     CENTRAL_SERVICE_SECRET: "s",
-    MEDIA: { ...media, delete: async (k: string) => (log.push(`delete ${k}`), media.delete(k)), resumeMultipartUpload: () => ({ complete: async () => (log.push("complete"), media.put(key, new TextEncoder().encode("%PDF big") as unknown as ArrayBuffer)) }) } as unknown as NonNullable<Env["MEDIA"]>,
+    MEDIA: { ...media, resumeMultipartUpload: () => ({ complete: async () => (merged++, media.put(key, new TextEncoder().encode("%PDF big") as unknown as ArrayBuffer)) }) } as unknown as NonNullable<Env["MEDIA"]>,
   };
-  const finish = () => finishLockerUpload(env, db, { owner: "u_1", by: { sub: "u_1", name: "王小明" }, source: "upload", name: "大檔.pdf", mime: "application/pdf", key, uploadId: "up", parts: [{ partNumber: 1, etag: "e" }] });
   central(() => true);
-  await assert.rejects(finish, (e: unknown) => (e as { status?: number }).status === 503 && (e as { code?: string }).code === "identity_busy");
-  assert.deepEqual(log, []);
-  central(() => false);
-  assert.equal(await finish(), "abcdef1234");
-  assert.equal(log[0], "complete");
-  assert.equal((await db.prepare("SELECT name FROM locker_items WHERE id = 'abcdef1234'").first<{ name: string }>())!.name, "大檔.pdf");
+  assert.equal(await finishLockerUpload(env, db, { owner: "u_1", by: { sub: "u_1", name: "王小明" }, source: "upload", name: "大檔.pdf", mime: "application/pdf", key, uploadId: "up", parts: [{ partNumber: 1, etag: "e" }] }), "abcdef1234");
+  assert.equal(merged, 1);
+  const row = (await db.prepare("SELECT name, r2_key FROM locker_items WHERE id = 'abcdef1234'").first<{ name: string; r2_key: string }>())!;
+  assert.equal(row.name, "大檔.pdf");
+  assert.ok(media.keys().includes(row.r2_key));
 });

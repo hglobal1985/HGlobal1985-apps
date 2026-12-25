@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleApi } from "../src/api.ts";
-import { setCentralFetch } from "../src/central.ts";
+import { lookupCenterLabels, lookupJoinDate, lookupLegalNames, lookupSharerRank, resolvePublicCodeInfo, setCentralFetch } from "../src/central.ts";
 import { clearFounderMemo } from "../src/core/founder.ts";
 import { clearQuotaMemo, quotaFor, quotasFor } from "../src/core/locker-quota.ts";
 import { addLockerFile, uploadRoom } from "../src/core/locker.ts";
@@ -15,9 +15,9 @@ import { createTestDb } from "./sqlite-d1.ts";
 const ISS = "https://id.hglobal1985.com";
 const ok = (b: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(b), { status, headers });
 
-/** 假的會員中心：mode＝正常／斷線／太多次；asked＝被查了幾次、每次幾位。 */
+/** 假的會員中心：mode＝正常／斷線／太多次／回答讀到一半斷線／沒開放加入日期／只有加入日期沒有回答；asked＝被查了幾次、每次幾位。 */
 function fakeCentral(known: (id: string) => boolean = () => true) {
-  const s = { mode: "ok" as "ok" | "down" | "limit" | "broken" | "no-join", asked: [] as number[] };
+  const s = { mode: "ok" as "ok" | "down" | "limit" | "broken" | "no-join" | "join-silent", rank: "Platinum", asked: [] as number[] };
   setCentralFetch(async (url, init) => {
     const path = url.replace(ISS, "").split("?")[0];
     if (path === "/v1/service/token") return ok({ access_token: `svc-${Math.random()}`, expires_in: 600 });
@@ -26,10 +26,11 @@ function fakeCentral(known: (id: string) => boolean = () => true) {
       s.asked.push(ids.length);
       if (s.mode === "broken") return new Response('{"members":[{"member_', { status: 200 });
       if (s.mode === "no-join" && fields.includes("join_date")) return ok({ error: { code: "field_not_allowed" } }, 403);
-      if (s.mode === "down") return ok({ error: { code: "internal" } }, 503);
+      if (s.mode === "down" || (s.mode === "join-silent" && fields.includes("join_date"))) return ok({ error: { code: "internal" } }, 503);
       if (s.mode === "limit") return ok({ error: { code: "rate_limited" } }, 429, { "retry-after": "30" });
-      return ok({ members: ids.filter(known).map((id) => ({ member_id: id, rank_label: "白金", fields: { rank: "Platinum", join_date: "2020-01-01" } })) });
+      return ok({ members: ids.filter(known).map((id) => ({ member_id: id, rank_label: "白金", fields: { rank: s.rank, join_date: "2020-01-01" } })) });
     }
+    if (path === "/v1/apps/learn/members/resolve-code") return s.mode === "broken" ? new Response('{"member_ids":["c_') : ok({ member_ids: ["c_1"] });
     return ok({ error: { code: "not_found" } }, 404);
   });
   return s;
@@ -122,6 +123,53 @@ test("會員中心的回答讀到一半斷線：是「暫時不知道」，不�
   assert.deepEqual([...q.values()].map((x) => x.source), ["unknown", "unknown"]);
   central.mode = "ok";
   assert.equal((await quotaFor(env, env.DB, "b_1")).source, "tier", "沒有把「不知道」記起來");
+});
+
+test("會員中心的回答讀到一半斷線：加入日期、本名、中心、網址代碼都不會記成「沒有」", async () => {
+  fresh();
+  const central = fakeCentral();
+  central.mode = "broken";
+  let unknown = 0;
+  const hit = () => void unknown++;
+  assert.equal(await lookupJoinDate("s", "c_1"), "");
+  await lookupLegalNames("s", ["c_1"], hit);
+  await lookupCenterLabels("s", ["c_1"], hit);
+  assert.equal(await lookupSharerRank("s", "c_1", hit), null);
+  assert.equal(unknown, 3, "要說得出「這次沒有回答」");
+  assert.deepEqual(await resolvePublicCodeInfo("s", "TW1234567"), { subs: [], moved: false, unknown: true });
+  central.mode = "ok";
+  assert.equal(await lookupJoinDate("s", "c_1"), "2020-01-01");
+  assert.equal((await lookupSharerRank("s", "c_1"))?.rankCode, "Platinum");
+  assert.deepEqual((await resolvePublicCodeInfo("s", "TW1234567")).subs, ["c_1"]);
+});
+
+test("獎銜知道、只有加入日期沒有回答：至少有基本容量，放得下照樣存；總容量顯示「暫時查不到」", async () => {
+  fresh();
+  const env = newEnv();
+  const central = fakeCentral();
+  await addLockers(env, ["j_1"]);
+  central.mode = "join-silent";
+  await lookupSharerRank("s", "j_1"); // 剛登入過、獎銜還記得
+  const q = await quotaFor(env, env.DB, "j_1");
+  assert.deepEqual([q.source, q.gb, q.unsure, q.levelUnsure], ["tier", 10, true, true]);
+  assert.equal((await uploadRoom(env, env.DB, "j_1", 1024 ** 2)).quota, 10 * 1024 ** 3);
+  await env.DB.prepare("INSERT INTO locker_items (id, owner_sub, folder_id, kind, name, bytes, source, created_by) VALUES ('big', 'j_1', '', 'file', '大檔', ?, 'upload', 'j_1')").bind(10 * 1024 ** 3).run();
+  await assert.rejects(() => uploadRoom(env, env.DB, "j_1", 1024 ** 2), (e: unknown) => (e as { code?: string }).code === "identity_busy", "可能只是還不知道年資獎勵，不可以說空間已滿");
+  assert.equal((await uploadRoom(env, env.DB, "j_1", 1024 ** 2, true)).quota, 0, "已經收到的檔案不擋");
+  assert.match(await quotaStatsText(env, env.DB, "j_1", ""), /總容量暫時查不到/);
+  assert.equal((await transcribeQuota(env, env.DB, "j_1")).unsure, true);
+});
+
+test("獎銜明確不能用逐字稿的：加入日期沒有回答也照樣說不能用，不是「暫時查不到」", async () => {
+  fresh();
+  const env = newEnv();
+  const central = fakeCentral();
+  central.rank = "Percent_3";
+  central.mode = "join-silent";
+  await lookupSharerRank("s", "p_1");
+  const t = await transcribeQuota(env, env.DB, "p_1");
+  assert.deepEqual([t.limit, t.unsure], [0, undefined]);
+  assert.deepEqual(await setTranscript(env, env.DB, { id: "it", owner_sub: "p_1", created_by: "p_1", kind: "video", mime: "video/mp4", bytes: 10, r2_key: "k", duration_sec: 60 }, "p_1", true), { ok: false, message: "你的獎銜目前還不能使用 AI 逐字稿" });
 });
 
 test("會員中心沒有開放加入日期：照獎銜給容量、年資當 0，不會一直是「不知道」，也不會每次重問", async () => {

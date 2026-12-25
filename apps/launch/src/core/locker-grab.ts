@@ -174,8 +174,8 @@ export async function runGrab(env: Env, db: D1Database, id: string): Promise<"do
       await res.body.cancel().catch(() => undefined);
       return giveUp("這個視頻號內容不是影片（可能是圖文）");
     }
-    // 單檔上限、這位會員的剩餘空間：先用對方說的大小擋，沒說大小的邊存邊擋。
-    const room = await uploadRoom(env, db, it.owner_sub, Number(res.headers.get("content-length")) || 0);
+    // 單檔上限、這位會員的剩餘空間：先用對方說的大小擋，沒說大小的邊存邊擋。會員中心這次沒有回答就不擋（影片已經下載好了，不要丟掉重來）。
+    const room = await uploadRoom(env, db, it.owner_sub, Number(res.headers.get("content-length")) || 0, true);
     const max = Math.min(room.maxBytes, room.quota > 0 ? Math.max(0, room.quota - room.used) : room.maxBytes);
     temp = `${blobTempDir(it.owner_sub)}/${lockerId()}.mp4`;
     await streamToR2(bucket, temp, res.body as ReadableStream<Uint8Array>, mime, max);

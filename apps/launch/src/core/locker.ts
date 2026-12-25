@@ -453,9 +453,9 @@ export async function lockerInfo(ctx: Ctx, row: LockerRow, access: Access): Prom
     bytes: usage.bytes,
     ...(await quotaFor(ctx.env, ctx.db, row.owner_sub).then((q) => ({
       quotaBytes: q.source === "none" ? Math.max(1, usage.bytes) : Math.round(q.gb * 1024 * MB), // 不開放＝顯示已滿
-      ...(q.source === "unknown" ? { quotaUnsure: true as const } : {}),
+      ...(q.unsure ? { quotaUnsure: true as const } : {}),
       // 容量明細（杜杜龍 2026-12-16：設定面板顯示「獎銜容量＋年資等級獎勵」）
-      ...(q.source === "tier" ? { quotaParts: { baseGb: q.baseGb ?? 0, level: q.level ?? 0, bonusGb: q.bonusGb ?? 0 } } : {}),
+      ...(q.source === "tier" && !q.unsure ? { quotaParts: { baseGb: q.baseGb ?? 0, level: q.level ?? 0, bonusGb: q.bonusGb ?? 0 } } : {}),
     }))),
     tier: access.tier,
     counts: usage.counts,
@@ -629,7 +629,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   if (f.srcRef && (await db.prepare("SELECT 1 AS x FROM locker_items WHERE src_ref = ?").bind(f.srcRef).first())) return null;
   const app = (await loadConfig(db)).app;
   const known = f.data?.byteLength ?? f.size ?? 0;
-  const { maxBytes, quota, used } = await uploadRoom(env, db, f.owner, known);
+  const { maxBytes, quota, used, unsure } = await uploadRoom(env, db, f.owner, known);
   // 重複檔案（杜杜龍 2026-12-11）：照片＝原檔內容指紋一樣；影片、其他檔案＝同類型、同大小（LINE 傳來的影片檔名每次不同，用大小判斷），
   // 其他檔案還要同檔名。同一個儲存櫃已經有就不存，丟出 duplicate 讓呼叫端告知。
   const name0 = cleanName(f.name) || "未命名";
@@ -642,7 +642,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   if (dup && f.reuse) return dup.id;
   if (dup) throw new LockerError("duplicate", await duplicateTextFor(db, kind0, dup));
   // 預覽版先照舊存（存在會員自己的位置）：預覽版和正式站共用資料，正式站的舊程式還讀不到底層檔案庫裡的會員檔案。正式上線後這一段就不會再走到。
-  if (env.PREVIEW === "1") return storeOldWay(env, db, f, { bucket, hash, name0, kind0, maxBytes, quota, used, fileMaxMb: app.lockerFileMaxMb, img: { format: app.lockerImgFormat, quality: app.lockerImgQuality, side: app.lockerImgMaxSide } });
+  if (env.PREVIEW === "1") return storeOldWay(env, db, f, { bucket, hash, name0, kind0, maxBytes, quota, used, unsure, fileMaxMb: app.lockerFileMaxMb, img: { format: app.lockerImgFormat, quality: app.lockerImgQuality, side: app.lockerImgMaxSide } });
   const id = lockerId();
   const name = name0;
   let kind = kind0;
@@ -700,8 +700,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
   } catch (e) {
     if (tempKey) await dropSpare(bucket, db, tempKey);
     if (blob) await releaseBlob(env, db, blob.hash);
-    if (e instanceof ImportError) throw new LockerError(e.code === "file_too_large" ? "too_large" : e.code, e.code === "file_too_large" ? `檔案超過上限（單檔 ${app.lockerFileMaxMb}MB，或儲存櫃空間已滿）` : e.message);
-    throw e;
+    return storeFailed(e, app.lockerFileMaxMb, unsure);
   }
   let cur: BlobRow = blob!;
   // 縮圖跟著內容走（同一份內容共用一張）；這份內容還沒有縮圖才存。
@@ -734,7 +733,7 @@ export async function addLockerFile(env: Env, db: D1Database, f: NewFile): Promi
 }
 
 /** 舊的存法（檔案存在會員自己的位置 `locker/會員/…`，不進底層檔案庫）。只有預覽版用，見 addLockerFile 裡的說明；檔案總管與雲頻道共用檔案庫正式上線、確認沒問題後可以刪掉。 */
-async function storeOldWay(env: Env, db: D1Database, f: NewFile, c: { bucket: NonNullable<Env["MEDIA"]>; hash: string | null; name0: string; kind0: LockerKind; maxBytes: number; quota: number; used: number; fileMaxMb: number; img: { format: "avif" | "webp" | "jpeg"; quality: number; side: number } }): Promise<string | null> {
+async function storeOldWay(env: Env, db: D1Database, f: NewFile, c: { bucket: NonNullable<Env["MEDIA"]>; hash: string | null; name0: string; kind0: LockerKind; maxBytes: number; quota: number; used: number; unsure: boolean; fileMaxMb: number; img: { format: "avif" | "webp" | "jpeg"; quality: number; side: number } }): Promise<string | null> {
   const { bucket, hash, name0, kind0, maxBytes, quota, used } = c;
   const app = { lockerFileMaxMb: c.fileMaxMb, lockerImgFormat: c.img.format, lockerImgQuality: c.img.quality, lockerImgMaxSide: c.img.side };
   const id = lockerId();
@@ -779,8 +778,7 @@ async function storeOldWay(env: Env, db: D1Database, f: NewFile, c: { bucket: No
     }
   } catch (e) {
     if (key) await bucket.delete(key).catch(() => undefined);
-    if (e instanceof ImportError) throw new LockerError(e.code === "file_too_large" ? "too_large" : e.code, e.code === "file_too_large" ? `檔案超過上限（單檔 ${app.lockerFileMaxMb}MB，或儲存櫃空間已滿）` : e.message);
-    throw e;
+    return storeFailed(e, app.lockerFileMaxMb, c.unsure);
   }
   let thumbKey: string | null = null;
   if (thumb && thumb.byteLength && kind !== "file") {
@@ -809,25 +807,33 @@ function uploadIdOf(owner: string, key: string): string {
   const m = new RegExp(`^(?:${lockerDir(owner)}|${blobTempDir(owner)})/([\\w-]{6,40})\\.\\w{1,8}$`).exec(key);
   return m?.[1] ?? fail(400, "invalid_upload", "上傳參數不正確");
 }
-type Room = { maxBytes: number; maxMb: number; quota: number; quotaGb: number };
-/** 這個儲存櫃的單檔上限與總容量。 */
-async function roomOf(env: Env, db: D1Database, owner: string): Promise<Room> {
+/**
+ * 這個檔案放不放得下（資格、單檔上限、剩餘空間）；放不下就丟錯。quota＝0 是不擋。
+ * 會員中心這次沒有回答就請他稍後再試（busy；LINE 收到的，line.ts 的 processLineInbox 會留到下一輪再存），不可以說成獎銜不能用。
+ * 只有年資獎勵不知道（unsure）時，用一定有的基本容量算：放得下就照樣存，放不下才請他稍後再試。
+ * received＝檔案已經收到了（大檔分段上傳的最後一步，開始時已經檢查過；視頻號下載好之後）：查不到就不擋、只看單檔上限，不可以因此把整支檔案丟掉。
+ */
+export async function uploadRoom(env: Env, db: D1Database, owner: string, size: number, received = false): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number; unsure: boolean }> {
   const app = (await loadConfig(db)).app;
   const q = await quotaFor(env, db, owner);
-  if (q.source === "unknown") return busy(); // 會員中心這次沒有回答：請他稍後再試（LINE 收到的，line.ts 的 processLineInbox 會留到下一輪再存），不可以說成獎銜不能用
+  if (q.source === "unknown" && !received) return busy();
   if (q.source === "none") throw new LockerError("quota", "你的獎銜目前沒有對應的儲存櫃容量，暫時不能存檔");
-  return { maxBytes: app.lockerFileMaxMb * MB, maxMb: app.lockerFileMaxMb, quota: Math.round(q.gb * 1024 * MB), quotaGb: q.gb };
-}
-/** 這個大小放不放得下（單檔上限、剩餘空間）；放不下就丟錯。回傳已經用了多少。 */
-async function checkRoom(db: D1Database, owner: string, room: Room, size: number): Promise<number> {
-  if (size > room.maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${room.maxMb}MB`);
+  const quota = q.unsure && received ? 0 : Math.round(q.gb * 1024 * MB);
+  const maxBytes = app.lockerFileMaxMb * MB;
+  if (size > maxBytes) throw new LockerError("too_large", `檔案超過單檔上限 ${app.lockerFileMaxMb}MB`);
   const used = (await lockerUsage(db, owner)).bytes;
-  if (room.quota > 0 && used + size > room.quota) throw new LockerError("quota", `儲存櫃空間已滿（上限 ${room.quotaGb}GB）`);
-  return used;
+  if (quota > 0 && used + size > quota) {
+    if (q.unsure) return busy();
+    throw new LockerError("quota", `儲存櫃空間已滿（上限 ${q.gb}GB）`);
+  }
+  return { maxBytes, maxMb: app.lockerFileMaxMb, quota, quotaGb: q.gb, used, unsure: !!q.unsure };
 }
-export async function uploadRoom(env: Env, db: D1Database, owner: string, size: number): Promise<Room & { used: number }> {
-  const room = await roomOf(env, db, owner);
-  return { ...room, used: await checkRoom(db, owner, room, size) };
+/** 邊存邊發現太大（不知道檔案大小時）：年資獎勵還不知道的話，超過的可能只是基本容量，請他稍後再試。 */
+function storeFailed(e: unknown, maxMb: number, unsure: boolean): never {
+  if (!(e instanceof ImportError)) throw e;
+  if (e.code !== "file_too_large") throw new LockerError(e.code, e.message);
+  if (unsure) return busy();
+  throw new LockerError("too_large", `檔案超過上限（單檔 ${maxMb}MB，或儲存櫃空間已滿）`);
 }
 /** 開始分段上傳：先檢查單檔上限、剩餘空間、是不是重複，再開一個分段上傳。 */
 export async function startLockerUpload(env: Env, db: D1Database, f: { owner: string; name: string; mime: string; size: number; /** 已經存過就回那個檔案的編號（id），不開新的上傳。 */ reuse?: boolean }): Promise<{ key: string; uploadId: string; chunkBytes: number; id?: string }> {
@@ -855,12 +861,10 @@ export async function finishLockerUpload(env: Env, db: D1Database, f: Omit<NewFi
   const bucket = env.MEDIA ?? fail(503, "not_configured", "尚未設定檔案儲存空間");
   const id = uploadIdOf(f.owner, f.key);
   if (!f.uploadId || !f.parts.length || f.parts.length > 1000) fail(400, "invalid_upload", "上傳參數不正確");
-  // 合併之前先查好容量（2026-12-25）：會員中心這次沒有回答時還沒動到檔案，App 自動再送一次就接得上；合併完才查會把剛傳好的整支刪掉。
-  const room = await roomOf(env, db, f.owner);
   await bucket.resumeMultipartUpload(f.key, f.uploadId).complete(f.parts.map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) })));
   try {
     const bytes = (await bucket.head(f.key))?.size ?? fail(400, "invalid_upload", "上傳沒有完成，請再試一次");
-    await checkRoom(db, f.owner, room, bytes);
+    await uploadRoom(env, db, f.owner, bytes, true);
     const name = cleanName(f.name) || "未命名";
     const mime = f.mime || "application/octet-stream";
     const kind0 = lockerKindOf(mime, name);
