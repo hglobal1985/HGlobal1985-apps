@@ -9,7 +9,7 @@ export type AppRow = {
   origins_json: string; returns_json: string; fields_json: string; scopes_json: string | null; purposes_json: string; google_json: string; config_json: string; min_version: string; ios: string | null; android: string | null;
   hook_url: string | null; hook_on: number; hook_ver: number; people_url: string | null; day_limit: number; created_at: string; updated_at: string; by_id: string | null;
 };
-export type App = AppRow & { origins: string[]; returns: string[] };
+export type App = AppRow & { origins: string[]; returns: string[]; /** 可以查哪些欄位、哪些用途可以拿信箱。 */ fields: string[]; purposes: string[] };
 
 /** 半分鐘重看一次；資料庫讀不到時，五分鐘內的舊份照用，再舊就不認（寧可不讓人登入，也不要認錯 App）。 */
 const FRESH = 30_000;
@@ -23,7 +23,8 @@ export async function appsOf(c: Pick<Ctx, "roster" | "now">): Promise<Map<string
   if (had && age >= 0 && age < FRESH) return had.apps;
   try {
     const list = (await c.roster.prepare("SELECT * FROM apps ORDER BY id").all<AppRow>()).results;
-    const apps = new Map(list.map((a) => [a.id, { ...a, origins: JSON.parse(a.origins_json) as string[], returns: JSON.parse(a.returns_json) as string[] }]));
+    const read = (v: string): string[] => JSON.parse(v) as string[];
+    const apps = new Map(list.map((a) => [a.id, { ...a, origins: read(a.origins_json), returns: read(a.returns_json), fields: read(a.fields_json), purposes: read(a.purposes_json) }]));
     kept.set(c.roster, { at: c.now.getTime(), apps });
     return apps;
   } catch (e) {

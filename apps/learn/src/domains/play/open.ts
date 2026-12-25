@@ -2,6 +2,7 @@
 import type { Ctx } from "../../kernel/ctx.ts";
 import { run, st, write } from "../../kernel/db.ts";
 import { notFound } from "../../kernel/http.ts";
+import { seen } from "../stats/track.ts";
 
 const plusOne = (c: Ctx, list: readonly (readonly [kind: string, id: string])[]) =>
   write(c.db, [
@@ -30,7 +31,7 @@ export async function openCourse(c: Ctx): Promise<{ ok: true }> {
 /** 播滿三秒算看一次（訪客也算）。前台每次進到那一筆只送一次。 */
 export async function played(c: Ctx): Promise<{ ok: true }> {
   const l = (await c.catalog()).lessons.get(c.params["id"]!) ?? notFound("這一筆教材");
-  c.after(plusOne(c, [["play", l.play]]), "觀看加一");
+  c.after(Promise.all([plusOne(c, [["play", l.play]]), seen(c, "lesson", l.id)]), "觀看加一");
   return { ok: true };
 }
 /** 從「學習中」拿掉；之後又看了這門課會再出現。 */

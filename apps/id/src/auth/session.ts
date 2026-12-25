@@ -132,7 +132,7 @@ export async function close(c: Ctx, app: string, b: { sids?: unknown; device?: u
 
 const PASSES = { install: 86_400, switch: 600 } as const;
 /** session/pass：放在主畫面圖示（一天）或另一個瀏覽器（十分鐘）打開時用的通行證，只能用一次。每人最多留 20 張。 */
-export async function makePass(c: Ctx, me: Login, app: string, what: unknown): Promise<{ pass: string; seconds: number }> {
+export async function makePass(c: Ctx, me: Pick<Login, "member_id">, app: string, what: unknown): Promise<{ pass: string; seconds: number }> {
   const kind = what === "switch" ? "switch" : "install";
   const x = await makeCode(c, { kind, seconds: PASSES[kind], member: me.member_id, app });
   await batch(c.vault, [x.stmt, st("DELETE FROM codes WHERE member_id = ? AND kind IN ('install', 'switch') AND hash NOT IN (SELECT hash FROM codes WHERE member_id = ? AND kind IN ('install', 'switch') ORDER BY created_at DESC, hash LIMIT 20)", me.member_id, me.member_id)]);

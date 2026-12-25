@@ -119,12 +119,13 @@ export class CourseGate {
     }
     return x;
   }
-  private lessonShape(l: Lesson): GateLesson {
+  lessonShape(l: Lesson): GateLesson {
     let x = this.shapes.lesson.get(l.id);
     if (!x) this.shapes.lesson.set(l.id, (x = { id: l.id, blockId: l.block?.id ?? null, brands: l.block?.brands.map((b) => b.id) ?? [], topics: topicsOf(this.topics, lessonTags(l)) }));
     return x;
   }
-  private insideOf(c: Course): Set<string> {
+  /** 這門課裡面所有章節、教材的代碼。 */
+  insideOf(c: Course): Set<string> {
     let x = this.shapes.inside.get(c.id);
     if (!x) this.shapes.inside.set(c.id, (x = new Set([...c.blocks.map((b) => `block:${b.id}`), ...c.lessons.map((l) => `lesson:${l.id}`)])));
     return x;
@@ -158,14 +159,14 @@ export class CourseGate {
   }
 }
 
-export async function gateFor(c: Ctx): Promise<CourseGate> {
-  const v = c.viewer;
+/** v 不給＝正在用的這個人；給了就是替別人看（後台「為什麼看不到」）。 */
+export async function gateFor(c: Ctx, v: Viewer | null = c.viewer): Promise<CourseGate> {
   const [cat, audience, topics, ranks, reach, mine, seen] = await Promise.all([
     c.catalog(),
     c.settings("audience"),
     c.settings("topics"),
     ranksOf(c),
-    c.reach(),
+    v === c.viewer ? c.reach() : c.catalog().then((x) => reachOf(x, v, c.now)),
     v ? many<[{ course_id: string; state: string }]>(c.db, st(c.db, "SELECT course_id, state FROM enrollments WHERE member_id = ?", v.id)).then((r) => r[0]) : [],
     v ? many<[{ course_id: string }]>(c.watch, st(c.watch, "SELECT course_id FROM course_state WHERE member_id = ? AND started_at IS NOT NULL", v.id)).then((r) => r[0]) : [],
   ]);
