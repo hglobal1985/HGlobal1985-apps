@@ -90,7 +90,7 @@ export const FEATURES = {
 export type Feature = keyof typeof FEATURES;
 export const isFeature = (v: unknown): v is Feature => typeof v === "string" && v in FEATURES;
 /** 前台回報「用過了」的只收這幾個；其他的由伺服器自己知道。 */
-export const APP_FEATURES: readonly Feature[] = ["share", "copy_link", "download_image", "edm_zoom", "player_speed", "video_zoom", "open_material", "push_enable", "notify_settings", "search", "view_mode", "profile_edit", "orders_view", "achievements_view", "sapling_tap", "center_page", "series_page", "notices_filter"];
+export const APP_FEATURES: readonly Feature[] = ["share", "copy_link", "download_image", "edm_zoom", "player_speed", "video_zoom", "open_material", "push_enable", "notify_settings", "search", "view_mode", "profile_edit", "orders_view", "achievements_view", "sapling_tap", "notices_filter"];
 
 /** 徽章圖案：@amway＝安麗標誌；其他是一個符號（畫面統一放在小樹苗獎章裡）。 */
 export type BadgeRule = { id: string; title: string; about: string; icon: string; kind: BadgeKind; goal: number; unit: string; target: string; level: 1 | 2 | 3 };

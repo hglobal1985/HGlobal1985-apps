@@ -6,6 +6,7 @@ import { rows, write, st } from "../../kernel/db.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { notify } from "../../kernel/notify.ts";
 import { viaLabel } from "../../shared.ts";
+import { check } from "../achieve/uses.ts";
 import { DONE, type OrderRow, WAIT, faceOf } from "./data.ts";
 import { Desk } from "./desk.ts";
 
@@ -29,5 +30,6 @@ export async function tell(j: Job, d: { ids: string[] }): Promise<void> {
     else if (o.state === "ok") await notify(j, { type: "order", ...mine, title: "報名通過了，可以上課了", body: `「${title}」`, link: x?.path ?? `/me/orders/${o.id}` });
     else await notify(j, { type: "order", ...mine, title: o.state === "back" ? "報名被退回了" : "報名資格被移除了", body: `「${title}」${o.why ? `\n原因：${o.why}` : ""}`, link: `/me/orders/${o.id}` });
     await write(j.db, [st(j.db, "UPDATE orders SET told = ? WHERE id = ? AND state = ?", o.state, o.id, o.state)]);
+    if (o.state === "ok") await check(j, { member: o.member_id });
   }
 }
