@@ -7,7 +7,7 @@ import type { NewSession, ViewerAnswer } from "../../../../packages/member-kit/s
 import { appsOf } from "../apps.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid, same } from "../lib/crypto.ts";
-import { batch, both, row, rows, st } from "../lib/db.ts";
+import { batch, both, marks, row, rows, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { deviceName } from "../lib/http.ts";
 import { epoch, JwtError, signingKeys, verifyJwt } from "../lib/jwt.ts";
@@ -50,12 +50,15 @@ export async function redeem(c: Ctx, app: string, b: DeviceInfo & { code?: unkno
   return open(c, app, { member: x.member, shared: x.data.shared, how: x.data.how, authAt: x.data.authAt, ...infoOf(b) });
 }
 
-/** session/upgrade：手上是舊版的登入憑證，換成新的。舊憑證不作廢，換到一半斷線還可以再換一次。 */
+/**
+ * session/upgrade：手上是舊版的登入憑證，換成新的。舊憑證不作廢，換到一半斷線還可以再換一次。
+ * 新舊兩筆算同一台裝置（groupOf）：他在新版按登出，舊憑證要一起失效，不然下次打開又被舊憑證登入回來。
+ */
 export async function upgrade(c: Ctx, app: string, b: DeviceInfo & { refreshToken?: unknown; accessToken?: unknown; ssoToken?: unknown }): Promise<NewSession> {
   const old = (await findOld(c, b.refreshToken, "app")) ?? (await findOld(c, b.ssoToken, "shared")) ?? (await byAccessToken(c, app, b.accessToken));
   if (!old || (old.kind === "app" && old.app !== app)) return fail(401, "signed_out", "這個登入已經失效，請再登入一次");
   const { device, platform } = infoOf(b);
-  return open(c, app, { member: old.member_id, shared: old.kind === "shared" ? old.id : old.shared, how: "upgrade", authAt: old.auth_at, device: device ?? old.device, platform });
+  return open(c, app, { member: old.member_id, shared: groupOf(old), how: "upgrade", authAt: old.auth_at, device: device ?? old.device, platform });
 }
 async function byAccessToken(c: Ctx, app: string, token: unknown): Promise<Login | null> {
   if (typeof token !== "string" || token.length > 8192) return null;
@@ -109,6 +112,22 @@ export async function end(c: Ctx, me: Login, which: unknown): Promise<{ ended: n
   }
   const id = which === "this" || which === undefined ? groupOf(me) : String(which);
   return { ended: await endGroups(c, me.member_id, [id], "logout") };
+}
+
+/**
+ * session/close：App 說「這幾筆登入結束了」。兩種時候用：
+ * 本人登出時會員中心剛好沒回答，App 之後補送（device：連同一台裝置上的其他 App）；換了一個人登入，原本那一筆不用了。
+ * 只能結束自己這款 App 的登入。
+ */
+export async function close(c: Ctx, app: string, b: { sids?: unknown; device?: unknown }): Promise<{ ended: number }> {
+  const ids = (Array.isArray(b.sids) ? b.sids : []).filter((x): x is string => typeof x === "string").slice(0, 50);
+  if (!ids.length) return { ended: 0 };
+  const list = await rows<Login>(c.vault, `SELECT * FROM logins WHERE id IN (${marks(ids.length)}) AND kind = 'new' AND app = ? AND ended_at IS NULL`, ...ids, app);
+  const by = new Map<string, string[]>();
+  for (const x of list) by.set(x.member_id, [...(by.get(x.member_id) ?? []), b.device === true ? groupOf(x) : x.id]);
+  let ended = 0;
+  for (const [member, groups] of by) ended += await endGroups(c, member, groups, b.device === true ? "logout" : "switch");
+  return { ended };
 }
 
 const PASSES = { install: 86_400, switch: 600 } as const;

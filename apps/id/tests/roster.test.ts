@@ -1,4 +1,4 @@
-/** 名冊窗口：九個函式的格式、身分怎麼算、找不到的人不回、不掃整張表、一趟來回。 */
+/** 名冊窗口：十個函式的格式、身分怎麼算、找不到的人不回、不掃整張表、一趟來回。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bindTo } from "../../../packages/devkit/src/index.ts";
@@ -153,4 +153,28 @@ test("兩萬人也不會掃整張表", async () => {
   const small = new Set(["units", "ranks", "badge_sets", "badges", "apps"]);
   const bad = [...db.scans].filter(([, t]) => t.some((x) => !small.has(x) && x.length > 1)).map(([sql, t]) => `${t.join("、")}：${sql.slice(0, 200)}`);
   assert.deepEqual(bad, []);
+});
+
+test("byCode：個人頁代碼、換過的舊代碼、夫妻共用的編號", async () => {
+  const { roster, db } = open();
+  assert.deepEqual(await roster.byCode("tw1000007"), { members: ["partner"], code: null });
+  assert.deepEqual(await roster.byCode("TW9999999"), { members: [], code: null });
+  assert.deepEqual(await roster.byCode("亂寫"), { members: [], code: null });
+  // 夫妻共用 TW7000001：兩個人各有自己的 -1、-2，不帶尾巴的兩位都回
+  const put = db.raw.prepare("INSERT INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00.000Z')");
+  db.raw.exec("UPDATE person_codes SET now = 0, kind = 'old' WHERE member_id IN ('partner', 'partner2')");
+  put.run("TW7000001", "partner", "number", 0);
+  put.run("TW7000001-1", "partner", "number", 1);
+  put.run("TW7000001-2", "partner2", "number", 1);
+  assert.deepEqual(await roster.byCode("TW7000001"), { members: ["partner", "partner2"], code: null });
+  assert.deepEqual(await roster.byCode("TW7000001-2"), { members: ["partner2"], code: null });
+  assert.deepEqual(await open().roster.byCode("TW1000007-1"), { members: ["partner"], code: "TW1000007" }, "沒有登記過 -1 就照順序數，網址改成他現在用的");
+  assert.deepEqual(await roster.byCode("TW01000007"), { members: ["partner2"], code: "TW7000001-2" }, "自己一個人用過的舊代碼：帶到他自己那一頁");
+  // 兩位一起換了新編號：舊的帶到新的
+  db.raw.exec("UPDATE person_codes SET now = 0 WHERE member_id IN ('partner', 'partner2')");
+  put.run("TW7000002-1", "partner", "number", 1);
+  put.run("TW7000002-2", "partner2", "number", 1);
+  const later = rosterClient(bindTo((req) => rosterFetch(req, { DB: db, ISSUER })), { app: "learn", cache: rosterCache() });
+  assert.deepEqual(await later.byCode("TW7000001"), { members: ["partner", "partner2"], code: "TW7000002" });
+  assert.deepEqual(await later.byCode("TW7000001-2"), { members: ["partner2"], code: "TW7000002-2" });
 });

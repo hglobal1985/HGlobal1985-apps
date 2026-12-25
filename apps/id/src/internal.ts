@@ -19,13 +19,14 @@ export async function internalFetch(req: Request, env: Env, exec: ExecutionConte
   try {
     const url = new URL(req.url);
     const route = INTERNAL[url.pathname.slice(1)];
-    if (!route) return fail(404, "not_found", "會員中心沒有這個功能");
+    // App 自己才能叫的，從前台網頁轉過來一律當作沒有這個功能
+    if (!route || (route.who === "app" && req.headers.get("x-hg-via"))) return fail(404, "not_found", "會員中心沒有這個功能");
     const from = await appOf(c, req.headers.get("x-hg-app"));
     if (!from) return fail(403, "unknown_app", "這款 App 還沒有在會員中心登記");
     if (from.state === "off") return fail(403, "app_off", "這款 App 已經停用");
     const json = (req.headers.get("content-type") ?? "").includes("json");
     const input: In = { ...c, app: from, req, url, body: json ? (((await req.json().catch(() => null)) ?? {}) as Body) : {} };
-    const out = route.who === "app" ? await route.run(input) : await route.run(await signedIn(input));
+    const out = route.who === "me" ? await route.run(await signedIn(input)) : await route.run(input);
     return out instanceof Response ? out : Response.json(out ?? { ok: true });
   } catch (e) {
     const { status, ...error } = failBody(e);

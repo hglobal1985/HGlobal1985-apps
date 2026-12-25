@@ -37,6 +37,8 @@ export interface Env {
   /** 每位會員每分鐘的寫入上限。 */
   RL_WRITE?: RateLimit;
 
+  /** 會員中心的公開網址（登入要整頁轉過去）；不寫＝正式站 https://id.hglobal1985.com，只有本機會換。 */
+  ID_URL?: string;
   /** 這次部署的程式版本（git 編號），部署時寫入。 */
   GIT_SHA?: string;
   /** 測試和本機用：自己的一份記憶體（正式站不會有）。 */

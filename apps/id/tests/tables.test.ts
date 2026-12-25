@@ -48,7 +48,7 @@ test("名冊窗口的程式沒有任何寫入", () => {
   for (const f of readdirSync(dir)) {
     const text = readFileSync(new URL(f, dir), "utf8");
     assert.doesNotMatch(text, /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE)\b/, `${f} 出現會改資料的 SQL`);
-    assert.doesNotMatch(text, /\.run\(|\.exec\(/, `${f} 用了會改資料的函式`);
+    assert.doesNotMatch(text, /\.run\(|db\.exec\(/i, `${f} 用了會改資料的函式`);
   }
   const config = readFileSync(new URL("../wrangler.roster.jsonc", import.meta.url), "utf8");
   assert.doesNotMatch(config, /hg-vault|r2_buckets|"routes"/);

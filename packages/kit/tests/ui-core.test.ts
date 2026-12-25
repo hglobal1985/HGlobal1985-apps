@@ -22,7 +22,8 @@ test("今天是台灣的今天（半夜不會差一天）", () => {
 });
 test("圖片：拿剛好夠大的那一張，外面的圖不動", () => {
   assert.equal(widthFor(160, 3), 320);
-  assert.equal(widthFor(166, 2), 320); // 差一成看不出來
+  assert.equal(widthFor(195, 3), 320); // 430 寬的手機兩欄：差兩成看不出來
+  assert.equal(widthFor(390, 3), 960);
   assert.equal(widthFor(44, 2, true), 160);
   assert.equal(widthFor(44, 2), 320);
   assert.equal(widthFor(2000, 2), 1600);
