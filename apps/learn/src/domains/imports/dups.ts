@@ -14,6 +14,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import { type Job, enqueue } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
+import { bump } from "../../kernel/versions.ts";
 import type { Catalog, Lesson } from "../catalog/types.ts";
 import { loadCourse } from "../studio/load.ts";
 import { type Change, publish, undoPublish } from "../studio/publish.ts";
@@ -219,7 +220,8 @@ export async function mergePlays(j: Job, x: Merge): Promise<{ note: string }> {
   // 同一支影片本來就共用一份；別的卡還在用那一份的也不能搬走。
   const alone = x.from.play !== x.to.play && !cat.plays.get(x.from.play)?.length;
   if (alone) list.push(...movePlay(j, x.from.play, x.to.play));
-  await write(j.db, list);
+  // 分享編號也在目錄裡：不說一聲，舊網址要等下次有人改課程才會轉過去。
+  await write(j.db, [...list, bump(j.db, "catalog")]);
   if (alone)
     await j.watch.batch([
       st(
