@@ -17,13 +17,15 @@ import { upgradingPage } from "./down.ts";
 import { fileAt, shellAssets } from "./files.ts";
 import { framePage } from "./frame-page.ts";
 import { guidePage, wantsGuide } from "./guide.ts";
-import { pageHeaders } from "./headers.ts";
+import { hasNext, pageHeaders } from "./headers.ts";
 import { reelPage } from "./reel-page.ts";
 import { whoOf } from "./types.ts";
 
 export async function page(c: Ctx, app: App): Promise<Response> {
   if (c.writes) return new Response("這個網址不能這樣用", { status: 405, headers: { allow: "GET, HEAD", "content-type": "text/plain; charset=utf-8" } });
   if (c.env.CLOSED === "1") return down();
+  // 手機已經有存好的短影音頁：瀏覽器順便來問的這一次，回空的就好。
+  if (hasNext(c.url.pathname, c.req.headers)) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
   try {
     return await open(c, app);
   } catch (e) {

@@ -33,6 +33,8 @@ async function oldBuild(c: Ctx, path: string, ext: string): Promise<Response> {
   } as ResponseInit);
 }
 
+const JUNK = /^\/(?:\.|wp-|cgi-bin\/)|\.(?:php\d?|aspx?|jsp|cgi|env|git|sql|bak)$/i;
+const ONE_FILE = /^\/[^/]+\.(?:zip|gz|ya?ml|ini|log|sh|xml|txt|ico|png|jpe?g|gif|webp|svg|js|mjs|css|map|json|html?)$/i;
 /** 是檔案就回答，不是（要畫畫面的網址）回 null。 */
 export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
   const built = BUILT.exec(path);
@@ -44,6 +46,7 @@ export async function fileAt(c: Ctx, path: string): Promise<Response | null> {
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-store" } });
   }
   // 網站沒有的檔案（/wp-login.php、/robots.txt、/.well-known/…）：簡單說沒有，不用查資料庫、不用畫整頁。
-  if (/^\/\.|\.(?:php\d?|aspx?|jsp|cgi|env|git|sql|bak|zip|gz|ya?ml|ini|log|sh|xml|txt|ico|png|jpe?g|gif|webp|svg|js|mjs|css|map|json|html?)$/i.test(path)) return plainText("沒有這個檔案", 404, { "cache-control": "public, max-age=300" });
+  // 資料夾、標籤的名稱可以有「.jpg」這種字，所以一般的檔名只看第一層。
+  if (JUNK.test(path) || ONE_FILE.test(path)) return plainText("沒有這個檔案", 404, { "cache-control": "public, max-age=300" });
   return null;
 }

@@ -17,8 +17,6 @@ export type StageBoot = {
   app: { js: string[]; css: string[]; page?: string[] };
   /** 按上一頁回來：接著看這一支（memory.ts）。 */
   spot?: { i: number; sec: number };
-  /** 打開網址指定的那一支找不到或密碼不對。 */
-  lost?: string;
   unread?: number;
 };
 declare global {
@@ -45,6 +43,8 @@ export function appLoader(busy: () => boolean): { start(): void; hurry(): void; 
     if (state !== 1) return;
     if (busy() && !rush) return void setTimeout(run, 250);
     state = 2;
+    // 從分享連結進來的（/reel/…）：看到了就把網址換成短影音的，App 才認得這是短影音分頁。
+    if (location.pathname !== "/") history.replaceState(history.state, "", "/");
     for (const src of js) (tag("script", { src }) as HTMLScriptElement).async = false;
   };
   const start = () => {

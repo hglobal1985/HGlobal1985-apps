@@ -46,7 +46,7 @@ function mount(boot: StageBoot): ReelStage {
   units(root);
   window.__HG = boot;
   const spot = take(boot.me?.id ?? "-");
-  if (spot && !boot.lost) {
+  if (spot && !boot.feed?.lost) {
     boot.feed = { items: spot.items, cursor: spot.cursor, tab: spot.tab, loops: spot.loops };
     boot.spot = { i: spot.i, sec: spot.sec };
   }

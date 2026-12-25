@@ -101,14 +101,13 @@ test("第一次看到的 LINE：先問以前來過嗎；第一次來就開新帳
   const to = locationOf(await b.post("/go/first", { k }));
   const r = await w.call<NewSession>("session/redeem", { code: to.searchParams.get("code"), state: "app-state-1" });
   assert.equal(r.data.answer.needsSetup, true);
-  assert.deepEqual([r.data.answer.card.name, r.data.answer.card.kind, r.data.answer.card.avatar], ["新朋友 小明", "outsider", who.picture]);
+  assert.deepEqual([r.data.answer.card.name, r.data.answer.card.kind, r.data.answer.card.avatar], ["（未填本名）", "outsider", who.picture], "登入帶來的名字只當暱稱留著，不顯示");
+  assert.deepEqual(rowsOf(w.roster, "SELECT name, legal_name FROM persons WHERE id = ?", r.data.answer.card.id), [{ name: "新朋友 小明", legal_name: null }]);
   assert.match(r.data.answer.card.code!, /^TW0\d{6}$/);
   const twice = locationOf(await b.post("/go/first", { k }));
   assert.ok(twice.searchParams.get("code"));
   assert.equal(rowsOf(w.vault, "SELECT * FROM identities").length, 1);
-  // 名字和代碼都搜尋得到
-  assert.ok(rowsOf(w.roster, "SELECT part FROM person_parts WHERE member_id = ? AND part = '小明'", r.data.answer.card.id).length);
-  assert.ok(rowsOf(w.roster, "SELECT part FROM person_parts WHERE member_id = ? AND part = ?", r.data.answer.card.id, r.data.answer.card.code!.toLowerCase()).length);
+  assert.equal(rowsOf(w.roster, "SELECT part FROM person_parts WHERE member_id = ?", r.data.answer.card.id).length, 0, "暱稱和系統配的號碼都不拿來搜尋");
 });
 
 test("我來過：用以前的 Google 確認一次就接回原本的帳號，還會通知；下次按 LINE 直接進去", async () => {
@@ -222,7 +221,7 @@ test("Apple：用 POST 送回來，換手一次才拿得到 Cookie；代轉信�
   assert.equal(ask.pathname, "/go/new");
   const to = locationOf(await b.post("/go/first", { k: ask.searchParams.get("k")! }));
   const r = await w.call<NewSession>("session/redeem", { code: to.searchParams.get("code"), state: "app-state-1" });
-  assert.equal(r.data.answer.card.name, "王大文");
+  assert.deepEqual(rowsOf(w.roster, "SELECT name FROM persons WHERE id = ?", r.data.answer.card.id), [{ name: "王大文" }]);
   const mine = await w.call<{ logins: { provider: string; email: string | null }[] }>("login/list", {}, r.data.token);
   assert.deepEqual(mine.data.logins.map((x) => [x.provider, x.email]), [["apple", null]]);
 });
