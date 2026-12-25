@@ -72,7 +72,8 @@ export type PlayerFrameProps = { children: ReactNode; /** 0～1。 */ progress: 
 /** 8 短影音外框：四周的裝飾（舞台本身在 apps/app/stage，不歸佈景管）。 */
 export type ReelsFrameProps = { children?: ReactNode };
 /** 9 分頁列。 */
-export type NavTab = { key: string; label: string; icon: IconName; href: string; badge?: number };
+/** away＝這一顆亮著，可是人已經不在它的第一頁：要畫返回小箭頭（杜杜龍 2026-12-22 選的樣子），不可以用會蓋住畫面的泡泡。 */
+export type NavTab = { key: string; label: string; icon: IconName; href: string; badge?: number; away?: boolean };
 export type NavProps = {
   tabs: readonly NavTab[];
   now: string;

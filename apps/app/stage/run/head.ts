@@ -4,6 +4,7 @@
  *  ② 字、按鈕、間距放大幾倍（平板、簡單畫面、跟著手機字體），和 App 用同一支計算，接手時不會跳。
  *  ③ 加到主畫面：已登入的人帶上通行證，主畫面 App 第一次打開就是登入的（杜杜龍 2026-12-19）。
  *  ④ 主畫面 App 重新打開時，回到縮小前那一頁（杜杜龍 2026-12-20）。
+ *  ⑤ 安卓的「可以安裝」只通知一次，來得比 App 早：先收著，App 的 shell/install 再拿去用。
  */
 import { fitOf } from "../../../../packages/kit/src/theme/fit.ts";
 
@@ -60,6 +61,13 @@ const system = (): number => {
 };
 const fit = fitOf({ tablet: touch && Math.min(screen.width, screen.height) >= 600, simple: (prefs?.simple ?? elder?.on) === true, size: Number(prefs ? prefs.size : elder?.on ? (elder.size ?? 1.5) : 1), follow, system: system() });
 for (const [k, v] of [["--tx", fit.text], ["--ui", fit.ui], ["--sp", fit.space]] as const) if (v !== 1) root.style.setProperty(k, String(v));
+
+// ⑤
+addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  (window as { hgInstall?: Event }).hgInstall = e;
+  dispatchEvent(new Event("hg-install"));
+});
 
 // ③ 主畫面 App 自己不帶通行證。
 const pass = alone ? null : read<{ code?: string; at?: number }>("hglobal.learn.install-pass");
