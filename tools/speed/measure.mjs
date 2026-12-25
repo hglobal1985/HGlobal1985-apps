@@ -37,7 +37,11 @@ export async function tab(ctx, { slow = SLOW } = {}) {
     names.set(e.requestId, e.request.url);
     if (!zero && e.type === "Document") zero = e.timestamp;
   });
-  cdp.on("Network.dataReceived", (e) => seen.push({ url: names.get(e.requestId) ?? "", at: (e.timestamp - zero) * 1000, bytes: e.encodedDataLength }));
+  const got = new Map();
+  const add = (id, time, bytes) => (seen.push({ url: names.get(id) ?? "", at: (time - zero) * 1000, bytes }), got.set(id, (got.get(id) ?? 0) + bytes));
+  cdp.on("Network.dataReceived", (e) => add(e.requestId, e.timestamp, e.encodedDataLength));
+  // 網頁本身的大小，瀏覽器要到最後才說。
+  cdp.on("Network.loadingFinished", (e) => add(e.requestId, e.timestamp, Math.max(0, e.encodedDataLength - (got.get(e.requestId) ?? 0))));
   await page.addInitScript(() => {
     const t = (window.__t = { poster: 0, first: 0, busy: 0, moved: 0 });
     const see = (type, f) => {

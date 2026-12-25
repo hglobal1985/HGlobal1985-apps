@@ -6,7 +6,7 @@
  *   --runs 5  每一項量幾次取中間（預設 3）　--phone 安卓　--json <檔案>
  *
  * 條件：中階手機（比這台電腦慢 4 倍）、4G 1.6 Mbps、來回 150 毫秒、每次都是全新的手機。
- * 示範網站多等 300 毫秒當作「第一次連線」（查網址、建立加密連線，本機量不到）。
+ * 示範網站每次打開網頁多等 400 毫秒，當作「第一次連線」和伺服器查資料的時間（本機量不到）。
  * YouTube 是真的連到 YouTube 播；其他影片是自己畫的示範片（每秒 600 Kb）。
  */
 import { writeFileSync } from "node:fs";
@@ -17,7 +17,7 @@ const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
 const RUNS = Number(opt("--runs") ?? 3);
 const only = opt("--only");
 const phones = opt("--phone") ? [opt("--phone")] : Object.keys(PHONES);
-const demo = opt("--url") ? null : await (await import("../../apps/app/stage/demo/serve.mjs")).startDemo({ port: Number(opt("--port") ?? 8824), app: "real", hello: 300 });
+const demo = opt("--url") ? null : await (await import("../../apps/app/stage/demo/serve.mjs")).startDemo({ port: Number(opt("--port") ?? 8824), app: "real", hello: 150 + 400 });
 const site = (opt("--url") ?? demo.url).replace(/\/$/, "");
 const browser = await launch();
 const rows = [];
