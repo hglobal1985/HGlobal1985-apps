@@ -8,7 +8,7 @@ export async function smoke({ url, name, version, sha, paths = [], roster = true
   const base = { "user-agent": "hg-deploy-check", ...(version ? { "Cloudflare-Workers-Version-Overrides": `${name}="${version}"` } : {}) };
   const get = async (path, headers = {}) => {
     const res = await fetch(new URL(path, url), { headers: { ...base, ...headers }, redirect: "manual", signal: AbortSignal.timeout(20_000) });
-    return { status: res.status, type: res.headers.get("content-type") ?? "", to: res.headers.get("location") ?? "", text: /image|font|audio|video/.test(res.headers.get("content-type") ?? "") ? "" : await res.text() };
+    return { status: res.status, type: res.headers.get("content-type") ?? "", to: res.headers.get("location") ?? "", page: res.headers.get("x-hg-page") === "1", text: /image|font|audio|video/.test(res.headers.get("content-type") ?? "") ? "" : await res.text() };
   };
   const bad = [];
   const see = async (what, run) => {
@@ -24,12 +24,11 @@ export async function smoke({ url, name, version, sha, paths = [], roster = true
     if (r.status !== 200) throw new Error(`回 ${r.status}`);
     return JSON.parse(r.text);
   };
-  /** 一般頁面：打得開、不是升級中、有帶 App 的程式檔。 */
+  /** 一般頁面：打得開（「網站正在升級中」是 503）、有帶 App 的程式檔。 */
   const pageOk = (path) => see(`打開 ${path}`, async () => {
     const r = await get(path, { accept: "text/html" });
     if (r.status !== 200) return `回 ${r.status}${r.to ? `，轉去 ${r.to}` : ""}`;
-    if (r.text.includes("網站正在升級中")) return "顯示網站正在升級中";
-    return JS.test(r.text) || path === "/" ? "" : "沒有帶 App 的程式檔";
+    return r.page && JS.test(r.text) ? "" : "沒有帶 App 的程式檔";
   });
   for (let i = 0; i < tries; i++) {
     if (i) await new Promise((r) => setTimeout(r, wait));
