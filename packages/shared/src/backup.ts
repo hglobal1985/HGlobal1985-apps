@@ -44,7 +44,7 @@ export function keepBackups(list: readonly { id: string; at: string }[], today: 
 
 /** 給人看的分類：照資料表是哪一區的（domains 的名字）分；tables＝特別指定的那幾張。沒分到的算「其他」。 */
 export const BACKUP_GROUPS = [
-  { key: "course", label: "課程與教材", icon: "ph-graduation-cap-fill", domains: ["catalog", "studio", "media", "share", "imports"], tables: [] },
+  { key: "course", label: "課程與教材", icon: "ph-graduation-cap-fill", domains: ["catalog", "studio", "media", "share", "imports", "words"], tables: [] },
   { key: "learn", label: "會員的學習紀錄", icon: "ph-chart-line-up-fill", domains: ["play", "reels", "achieve", "stats"], tables: [] },
   { key: "social", label: "讚、留言、訂閱", icon: "ph-heart-fill", domains: ["social"], tables: [] },
   { key: "orders", label: "報名", icon: "ph-ticket-fill", domains: ["orders"], tables: [] },

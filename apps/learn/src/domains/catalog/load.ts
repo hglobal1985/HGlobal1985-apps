@@ -22,6 +22,8 @@ const READ: Record<string, string> = {
   names: "SELECT key, person_id FROM person_names",
   photos: "SELECT id, person_id, cover_key, art_ver FROM person_photos ORDER BY person_id, updated_at",
   speakers: "SELECT lesson_id, person_id, role, rank, title, face FROM lesson_people ORDER BY lesson_id, pos",
+  // 併過的詞換成主要的寫法，不要的不拿；同一支影片放在好幾門課共用（照播放編號）。
+  words: "SELECT p.play_id, group_concat(COALESCE(w.into_word, p.word), '|') AS words FROM (SELECT play_id, word, src, pos FROM play_words ORDER BY play_id, src DESC, pos) p LEFT JOIN words w ON w.word = p.word LEFT JOIN words m ON m.word = w.into_word WHERE COALESCE(m.state, w.state, 'new') <> 'off' GROUP BY p.play_id",
   editors: "SELECT unit_id, member_id, can_create, can_edit_others, can_delete_others FROM course_editors",
   helpers: "SELECT course_id, member_id, can_review, can_edit FROM course_helpers",
   slugs: "SELECT slug, kind, target_id, moved FROM slugs",
@@ -131,6 +133,7 @@ export function build(raw: Raw): Catalog {
   const speakersOf = group("speakers", "lesson_id");
   const filesOf = group("attachments", "lesson_id");
 
+  const wordsOf = new Map(raw.words!.map((r) => [S(r.play_id), [...new Set(S(r.words).split("|"))]]));
   const lessons = new Map<string, Lesson>();
   const plays = new Map<string, Lesson[]>();
   for (const r of raw.lessons!) {
@@ -146,6 +149,7 @@ export function build(raw: Raw): Catalog {
         return person ? [{ person, role: S(p.role) as "speaker" | "host", rank: S(p.rank), title: S(p.title), face: yes(p.face) }] : [];
       }),
       files: filesOf(id).map((a): Attach => ({ id: S(a.id), main: yes(a.main), name: S(a.name), kind: S(a.kind) as Attach["kind"], type: S(a.type), key: orNull(a.file_key), url: orNull(a.url), size: N(a.size), contentType: S(a.content_type) })),
+      words: wordsOf.get(S(r.play_id)) ?? [],
     };
     lessons.set(id, l);
     for (const p of l.people) p.person.lessons.push(l);

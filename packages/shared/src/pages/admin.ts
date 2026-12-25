@@ -4,10 +4,12 @@ import { type AdminPage, CENTER_STAFF, HQ, SUPER } from "./def.ts";
 export const adminPages: AdminPage[] = [
   { code: "today", room: "today", title: "今天要處理", path: "/admin", roles: CENTER_STAFF, words: "待辦 審核 報名 決定 通過 退回", hint: "要你決定的都排在這裡：左右滑，或按下面兩顆按鈕。處理完就沒有了。" },
   { code: "audience", room: "people", title: "三種身分看得到什麼", path: "/admin/audience", roles: SUPER, words: "身分 事業經營者 消費者 非安麗 訪客 看得到 看不到 非寰宇可瀏覽內容 短影音推薦 百格 比例 分色", hint: "先選一種身分，決定他看得到哪些、短影音多推什麼。按發布才生效，之後可以還原到任何一次。", old: ["/admin/content-gate", "/admin/reels-rec", "/admin/reels-tune"] },
+  { code: "words", room: "people", title: "影片的關鍵字", path: "/admin/words", roles: SUPER, words: "標籤 主題 AI 讀 詞庫 字典 留用 不要 併成 同義 短影音 重新抓", hint: "AI 從影片讀出在講什麼，短影音照這個多推、少推。不看也會用；意思一樣的可以併在一起，不對的按「不要」。" },
   { code: "share", room: "talk", title: "分享文字", path: "/admin/share", roles: SUPER, words: "分享預設值 LINE 預覽 複製 課程網址 食譜網址 開頭", hint: "會員按「分享」時帶出去的那幾行字，改了馬上生效。", old: ["/admin/share-defaults"] },
   { code: "quotes", room: "talk", title: "學習金句", path: "/admin/quotes", roles: HQ, words: "金句 一句話 首頁輪播 預覽卡", hint: "出現在首頁，和 LINE 分享卡片的第二行。", old: ["/admin/quotes"] },
   { code: "health", room: "system", title: "網站健康", path: "/admin/health", icon: "ph-pulse-bold", roles: SUPER, words: "速度 變慢 錯誤 當機 壞掉 排程 背景工作 失敗 重試 正常", hint: "綠燈都正常；黃燈、紅燈的點下去看是哪裡。有新的狀況會用通知告訴你一次。" },
   { code: "cost", room: "system", title: "雲端花費", path: "/admin/cost", icon: "ph-coins-fill", roles: SUPER, words: "用量 額度 多花 多少錢 帳單 免費 Cloudflare Mux Claude 保全 暫停 恢復 金鑰 1 TB 資料庫 檔案空間", hint: "每一種雲端服務用了多少、有沒有多花錢。太快或超過時會自動暫停會花錢的背景工作，並寄信給你。", old: ["/admin/cloud-usage"] },
   { code: "backups", room: "system", title: "備份與還原", path: "/admin/backups", icon: "ph-database-fill", roles: SUPER, words: "備份 還原 救回來 誤刪 演練 每天 壓縮檔 差異 比對", hint: "每天凌晨自動備份一次。資料弄壞、刪錯了，選一天比對，再把少掉的放回去；每個月自動演練一次，確定真的救得回來。", old: ["/admin/backups"] },
+  { code: "log", room: "system", title: "操作紀錄", path: "/admin/log", icon: "ph-clock-counter-clockwise-bold", roles: SUPER, words: "誰改的 改了什麼 紀錄 查 歷史 稽核 刪掉 通過 退回", hint: "誰在什麼時候改了什麼，保留 90 天。系統自動做的另外放一頁。" },
   { code: "versions", room: "system", title: "換回上一版", path: "/admin/versions", icon: "ph-arrow-counter-clockwise-bold", roles: SUPER, words: "版本 預覽版 功能開關 更新 退回 還原 上線", hint: "新版上線後有問題，按一下全部的人就換回上一版；資料不會不見。", old: ["/admin/feature-flags"] },
 ];

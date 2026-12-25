@@ -4,7 +4,7 @@ import { fail, notFound } from "../../kernel/http.ts";
 import type { Routes } from "../../kernel/router.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { backToSetting, loadSetting, saveSetting, settingLog } from "../../kernel/setting.ts";
-import { type SettingKey, canPage } from "../../shared.ts";
+import { type SettingKey, canPage, pageOf } from "../../shared.ts";
 
 /** 一頁管哪幾項設定；page＝那一頁的代碼（誰可以用照那一頁）。第一項就是 GET、PUT 讀寫的那一項。 */
 const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string }> = {
@@ -20,6 +20,8 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   search: { page: "search", keys: ["search"], label: "已改搜尋設定" },
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
 };
+/** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
+export const settingPath = (key: string): string => pageOf(Object.values(GROUPS).find((g) => (g.keys as string[]).includes(key))?.page ?? "")?.path ?? "";
 function groupOf(c: Ctx) {
   const g = Object.hasOwn(GROUPS, c.params["group"]!) ? GROUPS[c.params["group"]!]! : notFound("這一項設定");
   if (!canPage(c.me, g.page)) return fail(403, "forbidden", "這一頁不是你的職務在用");
