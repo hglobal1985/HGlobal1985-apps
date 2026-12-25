@@ -1,0 +1,64 @@
+/**
+ * 全站共用元件的總名單。畫面一律 `import { Button, Screen } from "@kit/ui"`。
+ * 打包時會自動改成直接拿那一個檔（apps/app/babel.config.js），不會因為從這裡拿就把全部都下載下來。
+ * 每個元件怎麼用：packages/kit/README.md。
+ */
+export { AppText, Text, type TextProps, type Tone } from "./text.tsx";
+export { Icon, loadIcons, type IconName, type IconProps } from "./icon";
+export { Press, type PressProps } from "./press";
+export { Button, type ButtonProps, type ButtonVariant } from "./button.tsx";
+export { IconButton, type IconButtonProps } from "./icon-button.tsx";
+export { Card, type CardProps } from "./card.tsx";
+export { Pill, type PillTone } from "./pill.tsx";
+export { OutlinePill, PillRow, type OutlinePillProps } from "./pill-row.tsx";
+export { CountPill } from "./count-pill.tsx";
+export { Field, type FieldProps } from "./field.tsx";
+export { Check } from "./check.tsx";
+export { Switch, SwitchRow } from "./switch.tsx";
+export { Chips, type ChipOption, type ChipsProps } from "./chips.tsx";
+export { SegmentTabs, type SegmentOption } from "./segment-tabs.tsx";
+export { Dropdown, type DropdownOption } from "./dropdown.tsx";
+export { Select, type SelectOption, type SelectProps } from "./select.tsx";
+export { DateSelect, type DateSelectProps } from "./date-select.tsx";
+export { dateLabel, today } from "./date-core.ts";
+export { Slider, type SliderProps } from "./slider.tsx";
+export { Stepper } from "./stepper.tsx";
+export { Menu, type MenuItem } from "./menu.tsx";
+export { Popover, useAnchor, type Anchor } from "./popover.tsx";
+export { BottomSheet, useSheetDismiss, type BottomSheetProps } from "./bottom-sheet.tsx";
+export { SheetScroll } from "./sheet-scroll.tsx";
+export { SheetRow, type SheetRowProps } from "./sheet-row.tsx";
+export { EditSheet, type EditSheetProps } from "./edit-sheet.tsx";
+export { Overlay } from "./overlay";
+export { choiceSheet, confirmAsk, confirmDanger, confirmSheet, type Choice } from "./confirm.tsx";
+export { flashText, showFlash } from "./flash.ts";
+export { undoBar, type UndoInfo } from "./undo.ts";
+export { KitHosts } from "./hosts.tsx";
+export { Screen, type ScreenProps } from "./screen.tsx";
+export { AppMark, TopBar, TopBarButton, type TopBarProps } from "./top-bar.tsx";
+export { PageHeader } from "./page-header.tsx";
+export { Section, type SectionProps } from "./section.tsx";
+export { ListRow, type ListRowProps } from "./list-row.tsx";
+export { Fold, type FoldProps } from "./fold.tsx";
+export { FormBlock } from "./form-block.tsx";
+export { List, type ListProps } from "./list";
+export { CardGrid } from "./card-grid";
+export { Img, type ImgProps } from "./img";
+export { ImgFallback } from "./img-fallback.tsx";
+export { Avatar, type AvatarProps } from "./avatar.tsx";
+export { RankBadge } from "./rank-badge.tsx";
+export { personHref, PersonName, personNote, PersonRow, type PersonLike } from "./person-name.tsx";
+export { CompactRow, CourseCard, MaterialRow, type CourseLook, type Tag } from "./course-card.tsx";
+export { ProgressBar, ProgressRing } from "./progress.tsx";
+export { LockMask } from "./lock-mask.tsx";
+export { EmptyState } from "./empty-state.tsx";
+export { ErrorLine, ErrorView, UpgradingView } from "./error-view.tsx";
+export { Loading, LoadingRow, Skeleton, SkeletonRows } from "./loading.tsx";
+export { Spinner } from "./spinner";
+export { LoginPrompt, MemberOnly } from "./login-prompt.tsx";
+export { Lightbox, type LightboxItem, type LightboxProps } from "./lightbox.tsx";
+export { ZoomBox } from "./zoom-box";
+export { QrCode } from "./qr-code.tsx";
+export { lazyPage, lazyPart } from "./lazy.tsx";
+export { copyText, shareIcon, shareLink, type ShareWhat } from "./share";
+export { pickFiles, pickImages, shrinkImage, type Picked, type PickOptions } from "./files";

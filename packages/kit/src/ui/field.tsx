@@ -1,0 +1,110 @@
+/** 輸入框：上面名稱、中間框、下面說明或錯誤。`<Field label="名字" value={name} onChange={setName} />` */
+import { useState, type ReactNode } from "react";
+import { TextInput, View, type TextInputProps } from "react-native";
+import { useTheme } from "../theme/theme.tsx";
+import { Icon, type IconName } from "./icon";
+import { Press } from "./press";
+import { Text } from "./text.tsx";
+
+export type FieldProps = {
+  label?: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  /** 小字說明。 */
+  hint?: string;
+  /** 填錯了：紅框＋這句話，取代說明。 */
+  error?: string | null;
+  multiline?: boolean;
+  /** 多行時至少幾行；預設 3。 */
+  rows?: number;
+  /** 跳出哪一種鍵盤。 */
+  kind?: "text" | "number" | "tel" | "email" | "url" | "search" | "password";
+  max?: number;
+  icon?: IconName;
+  right?: ReactNode;
+  /** 一鍵清空的 ×（搜尋框預設有）。 */
+  clearable?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  onEnter?: () => void;
+  onBlur?: () => void;
+};
+const KEYBOARD: Record<NonNullable<FieldProps["kind"]>, TextInputProps["inputMode"]> = { text: "text", number: "numeric", tel: "tel", email: "email", url: "url", search: "search", password: "text" };
+
+export function Field({ label, value, onChange, placeholder, hint, error, multiline, rows = 3, kind = "text", max, icon, right, clearable = kind === "search", disabled, autoFocus, onEnter, onBlur }: FieldProps) {
+  const { c, look, fs, sz, sp } = useTheme();
+  const [on, setOn] = useState(false);
+  const fill = look.field.kind === "fill";
+  const lead = icon ?? (kind === "search" ? "search" : undefined);
+  const under = error || hint;
+  return (
+    <View style={{ gap: sp(6) }}>
+      {label ? (
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: sp(8) }}>
+          <Text variant="callout" bold style={{ flexShrink: 1 }}>
+            {label}
+          </Text>
+          {max && value.length > max * 0.7 ? (
+            <Text variant="caption" tone={value.length > max ? "danger" : "muted"}>
+              {value.length}/{max}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: multiline ? "flex-start" : "center",
+          gap: sp(8),
+          minHeight: sz(50),
+          borderRadius: look.field.radius,
+          borderWidth: kind === "search" || on || error ? 2 : 1,
+          margin: kind === "search" || on || error ? 0 : 1,
+          borderColor: error ? c.danger : on || kind === "search" ? c.accent : fill ? c.surfaceMuted : c.border,
+          backgroundColor: fill && !on ? c.surfaceMuted : c.surface,
+          paddingHorizontal: sp(14),
+          opacity: disabled ? 0.55 : 1,
+        }}
+      >
+        {lead ? <Icon name={lead} size={22} color={c.textMuted} /> : null}
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={c.textMuted}
+          aria-label={label ?? placeholder}
+          aria-invalid={!!error}
+          editable={!disabled}
+          autoFocus={autoFocus}
+          multiline={multiline}
+          numberOfLines={multiline ? rows : 1}
+          inputMode={KEYBOARD[kind]}
+          secureTextEntry={kind === "password"}
+          autoCapitalize={kind === "text" ? undefined : "none"}
+          // 不讓瀏覽器自動填入地址、信用卡（會員常被跳出來的東西嚇到）。
+          autoComplete="off"
+          returnKeyType={kind === "search" ? "search" : undefined}
+          onSubmitEditing={onEnter}
+          onFocus={() => setOn(true)}
+          onBlur={() => {
+            setOn(false);
+            onBlur?.();
+          }}
+          style={[{ flex: 1, minWidth: 0, minHeight: sz(46), paddingVertical: multiline ? sp(11) : 0, fontSize: Math.max(16, fs(16)), lineHeight: multiline ? fs(24) : undefined, color: c.text, textAlignVertical: multiline ? "top" : "center" }, { outlineStyle: "none", resize: "none" } as object]}
+        />
+        {clearable && value && !disabled ? (
+          <Press label="清空" onPress={() => onChange("")} style={{ padding: 6, marginRight: -6 }}>
+            <Icon name="close-circle" size={22} color={c.textMuted} />
+          </Press>
+        ) : null}
+        {right}
+      </View>
+      {under ? (
+        <Text variant="caption" tone={error ? "danger" : "muted"} role={error ? "alert" : undefined}>
+          {under}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
