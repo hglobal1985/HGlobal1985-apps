@@ -5,7 +5,7 @@
  */
 import { iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { row, rows, run, st, write } from "../../kernel/db.ts";
+import { row, rows, run, write } from "../../kernel/db.ts";
 import { type Job, type JobOut, enqueue } from "../../kernel/jobs.ts";
 import { notified } from "../../kernel/notify.ts";
 import type { Course } from "../catalog/types.ts";
@@ -65,4 +65,3 @@ export async function tell(j: Job, news: News): Promise<JobOut> {
   return { note: `通知 ${did} 位` };
 }
 const whenWhere = (c: Course): string => [c.starts ? (c.ends ? `${c.starts} 到 ${c.ends}` : c.starts) : "", c.online ? "線上" : c.location].filter(Boolean).join("・");
-export const forget = (b: Base, id: string) => st(b.db, "DELETE FROM jobs WHERE key = ? AND status = 'wait'", `tell:${id}`);

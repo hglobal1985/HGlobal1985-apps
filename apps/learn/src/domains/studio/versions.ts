@@ -2,7 +2,7 @@
  * 舊版本：每一次發布只留「改了什麼」。要看哪一版，就從現在的樣子一版一版倒回去。
  * 每張卡留 90 天、最多 100 版；恢復不會蓋掉歷史，是存成新的一版。
  */
-import { type Edits, type LessonDoc, type MediaInfo, OWNER_FIELDS, type StudioDoc, apply, invert, iso } from "../../shared.ts";
+import { type Edits, type LessonDoc, OWNER_FIELDS, type OldVersion, type StudioDoc, type Version, apply, invert, iso } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { parse, rows, st } from "../../kernel/db.ts";
@@ -18,7 +18,6 @@ import { openCourse } from "./view.ts";
 export const KEEP_DAYS = 90;
 export const KEEP_VERSIONS = 100;
 type Log = { ver: number; at: string; by_id: string; note: string; lines_json: string };
-export type Version = { ver: number; at: string; by: string; note: string; lines: string[]; /** 現在的樣子。 */ now: boolean };
 
 /** 一頁 20 版，新的在前。最舊的那一列＝有紀錄之前的樣子，也可以恢復。 */
 export async function versionsOf(c: Ctx, id: string, after: number): Promise<{ items: Version[]; next: string | null }> {
@@ -62,7 +61,6 @@ function withoutKeys(doc: StudioDoc, gone: ReadonlySet<string>): StudioDoc {
     ),
   };
 }
-export type OldVersion = { ver: number; doc: StudioDoc; media: Record<string, MediaInfo>; /** 有幾個圖片或檔案已經永久刪除，救不回來。 */ missing: number };
 export async function versionAt(c: Ctx, id: string, ver: number): Promise<OldVersion> {
   const { cur } = await openCourse(c, id);
   const doc = await docAt(c, cur, ver);
@@ -71,15 +69,18 @@ export async function versionAt(c: Ctx, id: string, ver: number): Promise<OldVer
   const more = want.length ? await rows<Record<string, string | number | null>>(c.db, "SELECT * FROM media WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(want)) : [];
   return { ver, doc: withoutKeys(doc, gone), media: { ...cur.media, ...Object.fromEntries(more.map((r) => [String(r.id), mediaInfo(r)])) }, missing: gone.size };
 }
+/** 已經在別張卡的教材（回收桶裡的卡也算）。 */
+const elsewhere = async (b: Base, id: string, doc: StudioDoc): Promise<Set<string>> =>
+  new Set((await rows<{ id: string }>(b.db, "SELECT id FROM lessons WHERE id IN (SELECT value FROM json_each(?)) AND course_id <> ?", JSON.stringify(Object.keys(doc.lessons)), id)).map((r) => r.id));
 /** 教材後來搬到別張卡、或系列品牌已經刪掉：不能把別張卡的東西搶回來，另外放一份新的；指到不存在的拿掉。 */
-function fit(cat: Catalog, cur: Loaded, doc: StudioDoc, owner: boolean): StudioDoc {
+function fit(cat: Catalog, cur: Loaded, doc: StudioDoc, owner: boolean, away: ReadonlySet<string>): StudioDoc {
   const course = { ...doc.course, status: cur.doc.course.status };
   // 系列、專區、網址只有杜杜龍能改：別人恢復舊版本時，這幾項維持現在的。
   if (!owner) for (const k of OWNER_FIELDS) (course as Record<string, unknown>)[k] = cur.doc.course[k as "url"];
   if (!cat.series.has(course.series)) course.series = cur.doc.course.series;
   course.brands = course.brands.filter((x) => cat.brands.has(x));
   const swap = new Map<string, string>();
-  for (const l of Object.values(doc.lessons)) if (!cur.doc.lessons[l.id] && cat.lessons.has(l.id)) swap.set(l.id, newId("l"));
+  for (const l of Object.values(doc.lessons)) if (away.has(l.id)) swap.set(l.id, newId("l"));
   const lessons = Object.fromEntries(Object.values(doc.lessons).map((l) => [swap.get(l.id) ?? l.id, swap.has(l.id) ? { ...l, id: swap.get(l.id)!, files: l.files.map((f) => ({ ...f, id: newId("f") })) } : l]));
   const blocks = Object.fromEntries(Object.entries(doc.blocks).map(([k, b]) => [k, { ...b, brands: b.brands.filter((x) => cat.brands.has(x)), link: b.link && cat.blocks.has(b.link) ? b.link : null }]));
   return { course, blocks, lessons, order: doc.order.map((x) => swap.get(x) ?? x) };
@@ -92,8 +93,8 @@ export async function restore(c: Ctx, id: string, ver: number): Promise<{ done: 
   const doc = withoutKeys(old, gone);
   const log = await rows<{ at: string }>(c.db, "SELECT at FROM course_edits WHERE course_id = ? AND ver = ?", id, ver);
   const note = log[0] ? `恢復到 ${iso(Date.parse(log[0].at) + 8 * 3_600_000).slice(5, 16).replace("T", " ").replace("-", "/")} 的樣子` : "恢復到最早留下來的樣子";
-  const cat = await c.catalog();
-  const { done, undo } = await publish(c, [{ id, as: "server", quiet: true, note, make: (now) => ({ doc: fit(cat, now!, doc, d.me.roles.some((r) => r.role === "super_admin")) }) }], "已恢復");
+  const [cat, away] = await Promise.all([c.catalog(), elsewhere(c, id, doc)]);
+  const { done, undo } = await publish(c, [{ id, as: "server", quiet: true, note, make: (now) => ({ doc: fit(cat, now!, doc, d.me.roles.some((r) => r.role === "super_admin"), away) }) }], "已恢復");
   return { done: done[0]!, undo, missing: gone.size };
 }
 /** 太舊的紀錄清掉：一次最多 200 張卡，做不完明天再做。 */

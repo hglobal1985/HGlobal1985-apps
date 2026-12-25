@@ -6,6 +6,15 @@ const ZONES = { hglobal: "courses", amway_brand: "brands", amway_material: "amwa
 export const mediaType = (type, ref) => (type === "mux" && /^1/.test(ref) && ref.length >= 20 && ref.length <= 40 ? "gj" : type);
 export const mediaId = (type, ref) => (!ref || type === "demo" ? null : `${{ youtube: "yt", mux: "mux", gj: "gj", audio: "r2" }[mediaType(type, ref)]}:${ref}`);
 const order = (list, name) => list.indexOf(name);
+/** 系列範本（新卡預設帶什麼）：舊的欄位名稱換成新的（packages/shared/src/studio.ts 的 CourseFields）。 */
+function template(m, t) {
+  const same = { isPackage: "isPackage", isOnline: "online", priceTwd: "price", priceTba: "priceTba", diamondFree: "diamondFree", viewScope: "scope", minRankCode: "minRank", allowPresident: "presidentOk", inviteOnly: "inviteOnly", inviteCode: "inviteCode", location: "location", locationNone: "noLocation", chapterCovers: "chapterCovers" };
+  const out = Object.fromEntries(Object.entries(same).filter(([k]) => t[k] !== undefined && t[k] !== null).map(([k, to]) => [to, t[k]]));
+  if (t.category !== undefined) out.cats = m.splitList(t.category);
+  if (t.brandIds?.length) out.brands = t.brandIds;
+  if (t.hostUnit) out.hosts = m.splitList(t.hostUnit).map((n) => ({ unit: m.unit(n), name: m.unitName(n) }));
+  return out;
+}
 
 export default {
   name: "catalog",
@@ -44,7 +53,7 @@ export default {
       const at = order(cards, `s:${n}`);
       return {
         id: seriesId.get(n), name: n, shown_name: s.title ?? "", pos: at >= 0 ? at : 1000, list_type: s.list_type || "mixed", sheet_title: s.sheet_title || "date", sheet_order: s.sheet_order || "desc", sheet_strip: s.sheet_strip ?? "", url_mode: s.child_url_mode || "number",
-        show_in_all: s.show_in_all ?? 1, guidance_unit: s.guidance_unit ?? "", host_name: s.host_unit ?? "", host_unit_id: s.host_unit ? m.unit(s.host_unit) : null, template_json: m.json(s.template, {}),
+        show_in_all: s.show_in_all ?? 1, guidance_unit: s.guidance_unit ?? "", host_name: s.host_unit ?? "", host_unit_id: s.host_unit ? m.unit(s.host_unit) : null, template_json: template(m, m.json(s.template, {})),
         edm_key: a.edm_key || null, cover_key: a.cover_key || null, cover_rect_json: a.cover_rect || null, edm_view_y: a.edm_view_y ?? 0, art_ver: a.art_version ?? 0, created_at: m.iso(s.updated_at ?? a.updated_at) ?? m.now, updated_at: m.iso(s.updated_at ?? a.updated_at) ?? m.now,
       };
     }));

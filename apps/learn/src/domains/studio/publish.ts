@@ -3,14 +3,13 @@
  * 前台送「改了什麼」，這裡重新讀一次最新的樣子再合進去；別人同時改了別的地方就一起留著，改到同一項才回 409 請他選。
  * 復原、恢復舊版本、從別張卡搬教材過來，走的都是同一條路。
  */
-import { type Clash, type Edits, type StudioDoc, blankDoc, diff, merge, same, tidyMarks, tidyOrder } from "../../shared.ts";
-import { audit } from "../../kernel/audit.ts";
+import { type Clash, type Edits, type StudioDoc, blankDoc, diff, merge, tidyMarks, tidyOrder } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, parse, row, rows, st } from "../../kernel/db.ts";
 import { fail, newId, notFound } from "../../kernel/http.ts";
 import { enqueue } from "../../kernel/jobs.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
-import { type VersionRow, bump, versionsStmt } from "../../kernel/versions.ts";
+import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 import { dropFiles } from "../media/store.ts";
 import { derive } from "./derive.ts";
 import { type Loaded, loadCourse } from "./load.ts";
@@ -19,6 +18,7 @@ import { type Desk, canOf, canOpen, deskOf, mayEdit, newProblems, settle } from 
 import { type SaveOut, saveStmts } from "./save.ts";
 import { matchPeople, rememberTitles } from "./speakers.ts";
 import { tellLater } from "./tell.ts";
+import { trash } from "./trash.ts";
 import { planUrls } from "./urls.ts";
 
 export type Change = {
@@ -139,14 +139,3 @@ export async function undoPublish(c: Ctx, data: { list: { course: string; ver: n
   if (back.length) await publish(c, back, "已復原");
   if (made.length) await trash(c, made, true);
 }
-/** 丟進回收桶、拿回來。丟掉的卡 30 天內都救得回來，網址和分享編號都留著。 */
-export async function trash(c: Ctx, ids: readonly string[], on: boolean): Promise<void> {
-  await c.db.batch([
-    st(c.db, `UPDATE courses SET trashed_at = ? WHERE id IN (SELECT value FROM json_each(?))`, on ? c.now : null, JSON.stringify(ids)),
-    ...ids.map((id) => audit(c, on ? "course.trash" : "course.untrash", "course", id)),
-    bump(c.db, "catalog"),
-  ]);
-  c.fresh = true;
-}
-/** 教材的樣子有沒有真的改（只有伺服器自己算的不同不算）。 */
-export const sameDoc = (a: StudioDoc, b: StudioDoc): boolean => same(Object.keys(diff(a, b)), []);

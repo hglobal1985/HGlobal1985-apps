@@ -24,6 +24,8 @@ const taken = (cat: Catalog, scope: string, id: string): Set<string> => {
   const used = [...cat.courseSlugs].flatMap(([k, v]) => (k.startsWith(at) && v.course.id !== id ? [k] : []));
   return new Set([...used, ...[...cat.heldSlugs].filter((k) => k.startsWith(at))].map((k) => k.slice(at.length)));
 };
+/** 以前在這裡用過的名稱：換走又換回來時拿回原本的，不給新號碼。 */
+const before = (cat: Catalog, scope: string, id: string): string | undefined => [...cat.courseSlugs].find(([k, v]) => k.startsWith(`${scope}/`) && v.course.id === id)?.[0].slice(scope.length + 1);
 const smallest = (used: ReadonlySet<string>): string => {
   let n = 1;
   while (used.has(String(n))) n++;
@@ -54,7 +56,7 @@ export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: Studi
   const unit = doc.course.hosts[0]?.unit ?? null;
   const center = unit && cat.slugOf.has(`center:${unit}`) ? unit : null;
   const wasCenter = old?.hosts[0]?.unit ?? null;
-  const urlName = !center ? (unit === wasCenter ? had.urlName : null) : center === wasCenter && had.urlName ? had.urlName : smallest(taken(cat, center, id));
+  const urlName = !center ? (unit === wasCenter ? had.urlName : null) : center === wasCenter && had.urlName ? had.urlName : (before(cat, center, id) ?? smallest(taken(cat, center, id)));
   move(wasCenter, had.urlName, urlName, center ?? (unit === wasCenter ? wasCenter : null));
 
   const s = cat.series.get(doc.course.series);
@@ -67,7 +69,8 @@ export function planUrls(b: Base, cat: Catalog, id: string, had: Had, doc: Studi
     const used = taken(cat, scope, id);
     if (own && used.has(slugKey(own))) problem = "這個網址已經被同系列的另一張卡用了，請換一個";
     const auto = (n: string | null) => !!n && /^\d+(-\d+)?$/.test(n);
-    matUrl = own || (scope === wasSeries && auto(had.matUrl) ? had.matUrl : autoName(s!.urlMode, new Set([...used, ...URL_KEPT]), doc.course.starts, doc.course.title));
+    const back = scope === wasSeries ? had.matUrl : (before(cat, scope, id) ?? null);
+    matUrl = own || (auto(back) ? back : autoName(s!.urlMode, new Set([...used, ...URL_KEPT]), doc.course.starts, doc.course.title));
   }
   move(wasSeries, had.matUrl, matUrl, scope);
   return { urlName, matUrl, stmts, problem };
@@ -79,9 +82,13 @@ export function fillScope(b: Base, cat: Catalog, kind: "center" | "series", scop
   const list = cat.list.filter((c) => (kind === "center" ? c.hosts[0]?.unit === scope : c.series?.id === scope)).sort((x, y) => (x.starts ?? "9").localeCompare(y.starts ?? "9") || x.createdAt.localeCompare(y.createdAt));
   const have = new Set([...cat.courseSlugs].filter(([k, v]) => k.startsWith(`${scope}/`) && !v.moved).map(([, v]) => v.course.id));
   return list.filter((c) => !have.has(c.id)).flatMap((c) => {
-    const name = kind === "center" ? smallest(used) : autoName(c.series!.urlMode, new Set([...used, ...URL_KEPT]), c.starts, c.title);
+    const old = before(cat, scope, c.id);
+    const name = old ?? (kind === "center" ? smallest(used) : autoName(c.series!.urlMode, new Set([...used, ...URL_KEPT]), c.starts, c.title));
     used.add(name);
-    return [st(b.db, `UPDATE courses SET ${kind === "center" ? "url_name" : "mat_url"} = ? WHERE id = ?`, name, c.id), st(b.db, "INSERT INTO course_slugs (scope_id, name, course_id, moved) VALUES (?, ?, ?, 0)", scope, name, c.id)];
+    return [
+      st(b.db, `UPDATE courses SET ${kind === "center" ? "url_name" : "mat_url"} = ? WHERE id = ?`, name, c.id),
+      old ? st(b.db, "UPDATE course_slugs SET moved = 0 WHERE scope_id = ? AND name = ?", scope, name) : st(b.db, "INSERT INTO course_slugs (scope_id, name, course_id, moved) VALUES (?, ?, ?, 0)", scope, name, c.id),
+    ];
   });
 }
 /** 系列換了編號方式：數字、年份型的全部重排；自己取的英文名稱不動；舊的留著轉過去。 */

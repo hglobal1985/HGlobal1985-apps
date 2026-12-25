@@ -70,12 +70,14 @@ export type SeriesEdit = { id: string; path: string; head: CourseHead; ver: stri
 export type SeriesRow = { id: string; name: string; title: string; count: number; head: CourseHead; slug: string; pic: Pic | null };
 /** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */
 export type ApplyPlan = { fields: string[]; courses: { id: string; title: string; change: string[]; skip: string }[]; done: number; undo: { id: string; label: string } | null };
+/** 把一門課已開通的學員加進同系列其他課：先看每一門會加幾位（dry），再真的加。had＝本來就有的。 */
+export type RosterPlan = { from: { id: string; title: string; members: number }; to: { id: string; title: string; add: number; had: number; skip: string }[]; done: number; undo: { id: string; label: string } | null };
 
-export type BrandDoc = { name: string; cats: string[]; logo: string | null; bg: string | null; bgColor: string; bgColorDark: string; slug: string };
+export type BrandDoc = { name: string; cats: string[]; logo: string | null; bg: string | null; bgColor: string; bgColorDark: string };
 export type BrandEdit = { id: string; ver: string; doc: BrandDoc; lessons: number; /** 找課上那張品牌卡。 */ card: { id: string; path: string } | null };
 
 // ───────────── 誰可以編 ─────────────
 export type EditorRow = { member: string; name: string; avatar: string | null; rank: string; unit: string; center: string; create: boolean; editOthers: boolean; deleteOthers: boolean; /** 已經換中心：權限自動失效。 */ moved: boolean };
 export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
-/** 短網址：網址第一段（系列、中心、品牌）。old＝以前的名稱，永遠轉到現在的。 */
-export type SlugRow = { kind: "series" | "center" | "brand"; id: string; name: string; slug: string; old: string[] };
+/** 短網址：網址第一段（系列、中心）。old＝以前的名稱，永遠轉到現在的。 */
+export type SlugRow = { kind: "series" | "center"; id: string; name: string; slug: string; old: string[] };

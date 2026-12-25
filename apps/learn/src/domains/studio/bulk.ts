@@ -1,6 +1,8 @@
 /** 很多筆一句寫完：整批放在一個 JSON 參數裡（一門課有兩百多筆教材，一筆一句會超過資料庫一次能做的量）。 */
 import type { D1Database, SqlValue } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
 import { type Stmt, st } from "../../kernel/db.ts";
+import { type VersionRow, versionsStmt } from "../../kernel/versions.ts";
 
 type Row = Record<string, SqlValue | boolean>;
 const pack = (cols: readonly string[], list: readonly Row[]): string => JSON.stringify(list.map((r) => cols.map((c) => r[c] ?? null)));
@@ -20,3 +22,11 @@ export function updateAll(db: D1Database, table: string, list: readonly Row[]): 
 }
 export const deleteAll = (db: D1Database, table: string, col: string, ids: readonly string[]): Stmt | null =>
   ids.length ? st(db, `DELETE FROM ${table} WHERE ${col} IN (SELECT value FROM json_each(?))`, JSON.stringify(ids)) : null;
+/** 一起寫（要嘛全部成功、要嘛全部沒改），順便把新的版本號帶回來：同一個請求接著讀目錄，看到的就是剛改好的。 */
+export async function commit(b: Base & { forget?: () => void }, list: readonly (Stmt | null | false | undefined)[]): Promise<number[]> {
+  const res = await b.db.batch<VersionRow>([...list.filter((x): x is Stmt => !!x), versionsStmt(b.db)]);
+  b.tookVersions(res.at(-1)!.results);
+  b.fresh = true;
+  b.forget?.();
+  return res.slice(0, -1).map((r) => r.meta.changes ?? 0);
+}

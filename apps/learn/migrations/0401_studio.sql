@@ -15,3 +15,4 @@ CREATE INDEX course_edits_at ON course_edits(at);
 ALTER TABLE courses ADD COLUMN trashed_at TEXT; -- 丟進回收桶的時間；30 天後才真的刪
 ALTER TABLE courses ADD COLUMN told_at TEXT;    -- 上次通知「有新內容」的時間（六小時內不再通知）
 CREATE INDEX courses_trashed ON courses(trashed_at) WHERE trashed_at IS NOT NULL;
+ALTER TABLE brands ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''; -- 兩個人同時改品牌時用來比對

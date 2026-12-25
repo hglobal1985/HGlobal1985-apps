@@ -1,7 +1,7 @@
 /** 上台的人：把打進來的名字對到人。對得到就用同一個人；從名冊挑的會員直接連到他；都沒有就新增一位（之後在「認人」頁合併）。 */
 import { type LessonDoc, type PersonDoc, type RankStep, type StudioDoc, norm, same } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { type Stmt, rows, st } from "../../kernel/db.ts";
+import { type Stmt, rows } from "../../kernel/db.ts";
 import { fail, newId } from "../../kernel/http.ts";
 import type { Catalog, Person } from "../catalog/types.ts";
 import { insertAll, updateAll } from "./bulk.ts";
