@@ -91,7 +91,7 @@ async function identityWork(j: Job, raw: unknown): Promise<void> {
   const wait = next === "consumer" && b.consumerReview && mine(j);
   // 事業經營者：以前有人按過的中心還在，換回來就直接算；沒有的看 backWork
   const passed = next === "business" ? x.p.unit !== null : !wait;
-  w.set(x.p.id, "persons", { id: x.p.id }, x.p, { identity: next, passed: passed ? 1 : 0, passed_by: !passed ? null : next === "business" ? "legacy" : mine(j) ? "auto" : "staff" });
+  w.set(x.p.id, "persons", { id: x.p.id }, x.p, { identity: next, passed: passed ? 1 : 0, passed_by: !passed ? null : next === "business" ? "review" : mine(j) ? "auto" : "staff" });
   if (wait) await askWork(w, b, x, "consumer", { value: null, text: null, unit: null });
   j.back = next === "business" && !passed && was !== null;
 }

@@ -11,7 +11,7 @@ import { newUuid } from "../lib/crypto.ts";
 import { rows, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { type Person, type RequestRow, rankOf } from "./person.ts";
-import { type Book, pickName, rankName, samePick, unitAt } from "./place.ts";
+import { type Book, pickName, rankName, samePick, systemOfOurs, unitAt } from "./place.ts";
 
 export type AskField = RequestRow["field"];
 /** 還在等的申請，這幾欄一定是空的（復原時要放回空的）。 */
@@ -66,7 +66,7 @@ export function moveRank(w: Work, x: Person, unit: string | null): void {
 /** 把中心寫成算數的。系統還不知道是哪一個的，跟著這個中心所屬的系統。 */
 export function passCenter(w: Work, b: Book, x: Person, v: { value: string | null; text: string | null }, how: "review" | "invite" | "staff"): void {
   const unit = unitAt(b, v.value);
-  w.set(x.p.id, "persons", { id: x.p.id }, x.p, { unit: unit?.id ?? null, unit_text: unit ? null : v.text, passed: 1, passed_by: how, ...(unit && !x.p.system ? { system: unit.parent, system_text: null } : {}) });
+  w.set(x.p.id, "persons", { id: x.p.id }, x.p, { unit: unit?.id ?? null, unit_text: unit ? null : v.text, passed: 1, passed_by: how, ...(unit && !x.p.system ? { system: unit.kind === "hq" ? systemOfOurs(b) : unit.parent, system_text: null } : {}) });
   w.touch(x.p.id, "education_center", "education_system", "hglobal");
 }
 /** 把獎銜寫成算數的。夫妻共用時兩個人一起變；自己原本那一筆也寫一份，解除以後才不會少。 */
@@ -86,7 +86,9 @@ export function passRank(w: Work, b: Book, x: Person, code: string | null): void
 export type Decider = Pick<Card, "id" | "roles">;
 /** 這個人可以按哪幾個中心的審核；all＝全部。 */
 export function reviewScope(me: Decider): { all: boolean; units: string[] } {
-  return { all: isHq(me), units: [...new Set(me.roles.filter((r) => (r.role === "reviewer" || r.role === "president") && r.unit).map((r) => r.unit!))] };
+  // 同時是總部又是某個中心審核員的人：看全部就好，不必再列中心
+  if (isHq(me)) return { all: true, units: [] };
+  return { all: false, units: [...new Set(me.roles.filter((r) => (r.role === "reviewer" || r.role === "president") && r.unit).map((r) => r.unit!))] };
 }
 export const canReview = (me: Decider, unit: string | null): boolean => {
   const s = reviewScope(me);
@@ -104,6 +106,8 @@ export function decideWork(w: Work, b: Book, x: Person, me: Decider, r: RequestR
   if (ok && r.field === "center") passCenter(w, b, x, r, "review");
   else if (ok && r.field === "rank") passRank(w, b, x, r.value);
   else if (ok) (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 1, passed_by: "review" }), w.touch(x.p.id));
+  // 搬家前從來沒有人按過、先照舊看得到的人：現在有人看過、退回了，就不能再照舊
+  else if (r.field === "center" && x.p.passed_by === "legacy") (w.set(x.p.id, "persons", { id: x.p.id }, x.p, { passed: 0, passed_by: null }), w.touch(x.p.id, "hglobal"));
   w.tell(x.p.id, "review.done", { title: ok ? "資料審核通過了" : "資料沒有通過審核", body: ok ? what : `${what}${why ? `（${why}）` : ""}，已經維持原本的資料。可以改好再送一次。`, link: "/me/account", group: `mine:${x.p.id}` });
   settled(w, x, r.id);
 }

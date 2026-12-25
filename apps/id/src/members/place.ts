@@ -43,6 +43,10 @@ export const findUnit = (b: Book, kind: UnitRow["kind"], text: string): UnitRow 
   const direct = b.units.get(text);
   return unitAt(b, direct?.kind === kind ? direct.id : (b.names.get(`${kind} ${norm(text)}`) ?? null));
 };
+/** 中心：清單上的中心，或寰宇總部（在總部上班的人選這個）。 */
+export const findCenter = (b: Book, text: string): UnitRow | null => findUnit(b, "center", text) ?? findUnit(b, "hq", text);
+/** 寰宇自己的那個系統：新開的中心、選了寰宇總部的人都算這個系統。 */
+export const systemOfOurs = (b: Book): string | null => [...b.units.values()].find((u) => u.kind === "system" && u.hglobal === 1 && !u.merged_into)?.id ?? null;
 export const unitName = (b: Book, id: string | null): string | null => unitAt(b, id)?.name ?? null;
 
 /** 這幾個字是寰宇的中心，不是別的系統：請他改選寰宇，再選中心。 */
@@ -71,7 +75,7 @@ export function pickCenter(b: Book, raw: unknown): Pick {
   const v = must("中心", "education_center", cleanText(textOf(raw) ?? "", 80)) as string | null;
   if (!v) return EMPTY;
   if (v === NONE || v === UNKNOWN) return { id: null, text: v };
-  const u = findUnit(b, "center", v);
+  const u = findCenter(b, v);
   return u ? { id: u.id, text: null } : fail(422, "not_in_list", "找不到這個中心，請從清單中選擇", { field: "education_center", reason: "not_in_vocabulary" });
 }
 /** 兩個獎銜比較高的那一個（夫妻共用時用）。 */
