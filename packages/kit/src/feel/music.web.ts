@@ -3,7 +3,7 @@
  * 不用 <audio>，iPhone 才不會停掉會員自己在聽的音樂，靜音鍵也管得到它。
  */
 import { type MusicItem, musicUrl } from "../../../shared/src/music.ts";
-import { audio, keepAwake } from "./web-audio.ts";
+import { audio, keepAwake } from "./audio";
 import type { MusicPlayer } from "./music-types.ts";
 
 const IN = 1.8;
@@ -17,7 +17,7 @@ function soundOf(x: MusicItem): Promise<AudioBuffer> {
   if (x.song) {
     const had = own.get(x.id);
     if (had) return had;
-    const buf = import("./web-render.ts").then((m) => m.renderSong(x.song!));
+    const buf = import("./render").then((m) => m.renderSong(x.song!));
     own.set(x.id, buf);
     buf.catch(() => own.delete(x.id));
     return buf;

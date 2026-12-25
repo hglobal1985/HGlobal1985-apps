@@ -1,5 +1,5 @@
 /** 發聲和震動（網頁版）。音效是當場用程式合成的，不用下載聲音檔。 */
-import { audio } from "./web-audio.ts";
+import { audio } from "./audio";
 import type { Feel } from "./feel.ts";
 
 type Note = { from: number; to?: number; at?: number; len: number; type?: OscillatorType; gain?: number };
