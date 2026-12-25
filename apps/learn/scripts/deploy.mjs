@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { checkedBook } from "./checked.mjs";
 import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
 import { keep, toKeep } from "./keep.mjs";
 import { pack } from "./pack.mjs";
@@ -48,10 +49,20 @@ if (preview || t.rehearsal) {
   account();
 } else head = await deployGuard({ versionUrl: `${t.url}/api/v2/version` });
 
-step(`部署 ${seven(head)}：先檢查、打包`);
-await check();
-step("放好程式檔");
-await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
+const book = checkedBook(HERE, head);
+const built = existsSync(join(HERE, "dist/shell.json")) && existsSync(join(HERE, ".generated/front.js"));
+if (built && book.has("check")) step(`部署 ${seven(head)}：剛剛檢查、打包過了`);
+else {
+  step(`部署 ${seven(head)}：先檢查、打包`);
+  await check();
+  book.mark("check");
+}
+if (built && !preview && book.has(t.bucket)) step("程式檔剛剛放好了");
+else {
+  step("放好程式檔");
+  await keep(bucket(t.bucket), toKeep(join(HERE, "dist")), seven(head), { preview });
+  if (!preview) book.mark(t.bucket);
+}
 step("資料庫");
 await migrate(t);
 

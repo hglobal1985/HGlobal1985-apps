@@ -53,6 +53,20 @@ export type ReelInsert =
   | { kind: "grid"; id: string; title: string; cards: { key: string; title: string; sub: string; image: string | null; image2?: string | null; href: string; zoom?: boolean }[] }
   | { kind: "promo"; id: string };
 export type ReelEntry = Reel | (ReelInsert & { insert: true });
+/**
+ * 訪客看過哪些短影音，伺服器不記：舞台把最近看過的寫在 Cookie，下次打開（連第一個請求都帶得到）就先給沒看過的。
+ * 一支只佔三個字；剛好和別支撞到也沒關係，只是那一支晚一點出現。
+ */
+export const SEEN_COOKIE = "hg_seen";
+export const SEEN_MAX = 120;
+const SEEN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export function seenMark(reel: string): string {
+  let h = 2166136261;
+  for (const ch of reel.split("~")[0]!) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return [0, 6, 12].map((n) => SEEN_LETTERS[(h >>> n) & 63]).join("");
+}
+export const readSeen = (cookie: string | null | undefined): string[] => (cookie ?? "").match(/.{3}/g) ?? [];
+
 export const REEL_TABS = ["subs", "for", "center"] as const;
 export type ReelTab = (typeof REEL_TABS)[number];
 export type ReelFeed = {

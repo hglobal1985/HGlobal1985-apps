@@ -30,4 +30,5 @@ export function Img({ src, w = 320, ratio, fill, fit = "cover", radius, fallback
     </View>
   );
 }
-export type { ImgProps } from "./img-types.ts";
+// rect（只看一塊）手機 App 版先照一般的填滿，包 App 時再補。
+export { fromPic, type ImgProps } from "./img-types.ts";

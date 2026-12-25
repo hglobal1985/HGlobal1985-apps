@@ -5,9 +5,19 @@ import { setting, shape } from "./def.ts";
 const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25 };
 export type AlbumSetting = typeof ALBUM;
 
+/** 每人可以建立幾份清單：基本的份數，拿到指定的徽章再多幾份。 */
+export type ListLimits = { base: number; more: { badge: string; add: number }[] };
+const cleanLimits = (v: unknown): ListLimits => {
+  const s = (v && typeof v === "object" ? v : {}) as Partial<ListLimits>;
+  const int = (x: unknown, lo: number, hi: number, def: number) => (Number.isFinite(Number(x)) && x !== null ? Math.min(hi, Math.max(lo, Math.round(Number(x)))) : def);
+  const more = (Array.isArray(s.more) ? s.more : []).filter((x) => x && typeof x.badge === "string" && x.badge).map((x) => ({ badge: x.badge, add: int(x.add, 1, 50, 1) }));
+  return { base: int(s.base, 0, 50, 2), more: more.filter((x, i) => more.findIndex((y) => y.badge === x.badge) === i) };
+};
+
 /** 「walk」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const walkSettings = {
   /** 中心頁有哪幾個分頁、叫什麼、照什麼順序：全部中心共用。 */
   center_tabs: setting(cleanCenterTabs(null), cleanCenterTabs),
   album: setting(ALBUM, shape(ALBUM, { photoSec: [1, 10], videoSec: [5, 60], videoMb: [2, 60] })),
+  lists: setting<ListLimits>(cleanLimits(null), cleanLimits),
 };
