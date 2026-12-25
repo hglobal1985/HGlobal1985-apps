@@ -3,7 +3,8 @@
  * 每次用掉一頁，就在畫面閒下來時換一頁新的，所以每次打開看到的都不一樣。
  */
 import type { Reel, ReelFeed } from "../../../packages/shared/src/stage.ts";
-import { APPLE, clean, FILES, forget, H, isDirty, isPage, net, NEXT, now, PAGE_KEY, settled, tell } from "./store.ts";
+import { DATA, FILES, H, NEXT, PAGE_KEY } from "./names.ts";
+import { APPLE, clean, forget, isDirty, isPage, net, now, settled, tell } from "./store.ts";
 
 /** 影片網址沒有說期限的，最多放七天。 */
 const WEEK = 7 * 86400_000;
@@ -28,14 +29,13 @@ async function swapped(r: Response): Promise<boolean> {
   return inside !== null && inside !== (r.headers.get(H.who) !== "-");
 }
 /** 用過了：記下來，閒下來時換一頁新的。 */
-export async function used(r: Response): Promise<void> {
-  if (r.headers.get(H.used)) return;
+export async function used(r: Response | null | undefined): Promise<void> {
+  if (!r || r.headers.get(H.used)) return;
   const h = new Headers(r.headers);
   h.set(H.used, "1");
   await (await caches.open(NEXT)).put(PAGE_KEY, new Response(r.body, { headers: h }));
 }
 
-const DATA = '<script type="application/json" id="hg-data">';
 type Page = { feed: ReelFeed | null; me?: { id: string } | null; app: { js: string[]; css: string[]; page?: string[] }; hls: string };
 let going: Promise<void> | null = null;
 /** 準備下一頁。已經有一頁沒用過、又還很新，就不用；force＝這次看了很多支，重新挑一批。 */

@@ -16,13 +16,14 @@ import { buttons } from "./buttons.ts";
 import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
 import { $, cls, frame, text } from "./dom.ts";
-import { now } from "./env.ts";
 import { feeds } from "./feeds.ts";
 import { gesture } from "./gesture.ts";
+import { guard } from "./guard.ts";
 import { note } from "./note.ts";
 import { pool } from "./player/pool.ts";
 import type { Report } from "./player/types.ts";
-import { autoplayDenied, look, newDog, progress, waits, type Dog } from "./player/watch.ts";
+import { waits } from "./player/watch.ts";
+import { now } from "./env.ts";
 import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
 import { readySw, tellSw } from "./offline.ts";
@@ -34,27 +35,13 @@ import { track } from "./track.ts";
 
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
-/**
- * YouTube 每次開始播，正中間會冒出它自己的暫停圖示（直徑 56），約 3.9 秒才淡掉（2026-12-25 手機、iPhone、電腦三種都量過）。
- * 沒有參數可以關掉，所以用我們自己的圓鈕蓋住（杜杜龍 2026-12-22）；上面畫的就是「點下去會發生的事」。
- */
-const ICON_MS = 3900;
 
 export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let host: { action(a: StageAction): void; events(e: StageEvent[]): void } | null = null;
   let waitingAction: StageAction | null = null;
   let shown = !root.hidden;
-  /** 使用者自己按了暫停。 */
-  let paused = false;
-  let asking = false;
-  let since = now();
   let skips = 0;
-  let dog: Dog = newDog(now());
   let began = false;
-  /** 正在抓整批新的；蓋住 YouTube 的圖示到什麼時候。 */
-  let fetching = false;
-  let coverTo = 0;
-  let holding = false;
   /** 這一支播完幾輪了。 */
   let laps = 0;
   let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
@@ -79,8 +66,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     fresh: (keep) => fresh(keep),
     note: (words) => nt.stay("feed", words),
     busy(on) {
-      fetching = on;
-      center();
+      g.fetching = on;
+      g.center();
     },
   });
   const reelAt = (i: number): Reel | null => {
@@ -99,30 +86,32 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     const r = reelAt(dk.at());
     frame(mid, dk.slot(dk.at()), r ? ratioOf(r) : 1.7778);
   };
-  /** 中間的圓鈕現在該是什麼。 */
-  const center = (slow = false) => {
-    const t = now();
-    if (!reelAt(dk.at()) && !fetching) return nt.middle("");
-    if (fetching) return nt.middle("bug");
-    if (asking || paused) return nt.middle("play");
-    if (slow && t - since > 700) return nt.middle("bug");
-    nt.middle(t < coverTo && !tk.on() ? (snd.muted() && snd.want() ? "mute" : "pause") : "", true);
-  };
+  const g = guard(nt, {
+    on: () => shown && !!reelAt(dk.at()),
+    reel: () => !!reelAt(dk.at()),
+    player: () => pl.now(),
+    talking: () => tk.on(),
+    hushed: () => snd.muted() && snd.want(),
+    ask(through) {
+      nt.stay("ask", "點一下播放", "play");
+      cls(root, "thru", through);
+    },
+  });
 
   const out: Report = {
-    heard: (p) => p === pl.now() && (dog.heard = true),
+    heard: (p) => p === pl.now() && (g.dog.heard = true),
     wait(p, on) {
       if (p !== pl.now()) return;
-      waits(dog, now(), on);
+      waits(g.dog, now(), on);
       if (on) line.at(p.sec(), false);
     },
     go(p) {
       if (p !== pl.now() || aw.asleep()) return;
       const i = dk.at();
-      progress(dog, now());
-      asking = false;
+      g.moved();
+      g.asking = false;
       nt.stay("ask", "");
-      center();
+      g.center();
       cls(root, "thru", false);
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
       if (tr.started() && !began) {
@@ -140,13 +129,13 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     },
     icon(p) {
       if (p !== pl.now()) return;
-      coverTo = now() + ICON_MS;
-      center();
+      g.cover(true);
+      g.center();
     },
     ready: () => undefined,
     tick(p, sec) {
       if (p !== pl.now()) return;
-      progress(dog, now());
+      g.moved();
       line.at(sec, true);
       cc.at(sec);
       const r = p.reel;
@@ -158,12 +147,12 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     lap(p) {
       tr.lap();
       const n = fd.loops();
-      if (p !== pl.now() || !n || ++laps < n || tk.on() || line.dragging() || holding || fingers.touching() || !fd.items[dk.at() + 1]) return false;
+      if (p !== pl.now() || !n || ++laps < n || tk.on() || line.dragging() || g.holding || fingers.touching() || !fd.items[dk.at() + 1]) return false;
       step(1, 240);
       return true;
     },
     forever: () => !fd.loops(),
-    denied: (p) => p === pl.now() && (dog.denied = true),
+    denied: (p) => p === pl.now() && (g.dog.denied = true),
     hushed(p) {
       if (p === pl.now()) snd.refused();
     },
@@ -190,13 +179,13 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   const pl = pool($(".dk", root)!, dk.slot, out);
   const line = bar(root, (sec) => {
     pl.now()?.seek(sec);
-    if (paused) resume();
+    if (g.paused) resume();
   });
-  const snd = sound(root, { each: pl.each, now: pl.now, paint: () => (showSound(), center()) });
+  const snd = sound(root, { each: pl.each, now: pl.now, paint: () => (showSound(), g.center()) });
   const tk = talk(root, () => dk.page(dk.at()), () => pl.now()?.box ?? null, () => {
     bt.sound(snd.muted());
     bt.mini();
-    center();
+    g.center();
   });
 
   const left = (r: Reel, sec: number) => text($(".fu i", dk.page(dk.at()) ?? undefined), `${Math.max(0, Math.ceil(lengthOf(r) - sec))} 秒`);
@@ -227,12 +216,10 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   /** 換到第 i 頁（已經決定了）：先讓它開始播，再處理其他的。 */
   function enter(i: number, ms: number, sec = 0) {
     const r = reelAt(i);
-    paused = asking = false;
+    g.fresh();
     calm &&= !i;
     seen++;
-    since = now();
-    dog = newDog(since);
-    coverTo = laps = 0;
+    laps = 0;
     cls(root, "thru", false);
     const e = fd.items[i];
     cls(root, "in", !!e && !isReel(e)); // 穿插頁：沒有影片，字幕和聲音的按鈕收起來
@@ -241,7 +228,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     dk.settle(i, ms);
     const p = pl.show(r, i, shown, sec);
     place();
-    center();
+    g.center();
     p?.sound(!snd.muted());
     tr.to(r);
     line.of(r ? lengthOf(r) : 0);
@@ -261,7 +248,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     dk.reset(0, page);
     if (!keep) return enter(0, 0);
     // 正在播的那一支還是同一支：播放器不重來，只告訴它現在排第一。
-    pl.show(reelAt(0), 0, shown && !paused);
+    pl.show(reelAt(0), 0, shown && !g.paused);
     place();
     dk.fill();
     setTimeout(prepare, 300);
@@ -276,35 +263,32 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   }
 
   const pause = () => {
-    if (paused || !reelAt(dk.at())) return;
-    paused = true;
+    if (g.paused || !reelAt(dk.at())) return;
+    g.paused = true;
     const p = pl.now();
     p?.pause();
     tr.stop();
     line.at(p?.sec() ?? 0, false);
-    center();
+    g.center();
   };
   function resume() {
     if (!reelAt(dk.at())) return;
-    paused = false;
-    dog = newDog(now(), true);
+    g.again(true);
     const p = pl.now();
-    // YouTube 要一下子才會回報，先蓋住，不讓它的圖示閃出來。
-    coverTo = p?.kind === "yt" ? now() + ICON_MS : 0;
+    g.cover(p?.kind === "yt"); // YouTube 要一下子才會回報，先蓋住，不讓它的圖示閃出來
     p?.play();
-    center();
+    g.center();
   }
   /** 使用者點一下：該開聲音的開聲音，該播的播，不然就是暫停／繼續。 */
   const tap = () => {
     if (snd.fresh()) return;
-    if (asking) {
-      asking = false;
+    if (g.asking) {
       nt.stay("ask", "");
-      dog = newDog(now());
+      g.again(false);
       pl.now()?.bless();
       return pl.now()?.play();
     }
-    if (paused) resume();
+    if (g.paused) resume();
     else pause();
   };
   const fingers = gesture(root, {
@@ -332,8 +316,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       if (r) bt.like(r, true, x, y);
     },
     hold(on) {
-      if (on && (paused || !reelAt(dk.at()))) return;
-      holding = on;
+      if (on && (g.paused || !reelAt(dk.at()))) return;
+      g.holding = on;
       pl.now()?.rate(on ? 2 : 1);
       if (on) nt.flash("2 倍速", 1e7);
       else nt.flash("", 0);
@@ -374,27 +358,6 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     flash: (w) => nt.flash(w),
   });
 
-  // 每 0.3 秒看一次：畫面上這支沒有自己動起來就幫它。
-  setInterval(() => {
-    if (!shown || paused || asking || holding || fetching || !reelAt(dk.at())) return;
-    const p = pl.now();
-    if (!p) return;
-    const t = now();
-    const b = look(dog, t, navigator.onLine, document.hidden);
-    if (b.do === "nudge") {
-      p.nudge(dog.nudged);
-      if (p.kind === "yt") void autoplayDenied().then((no) => no && p === pl.now() && (dog.denied = true));
-    }
-    if (b.do === "rebuild") p.rebuild();
-    if (b.do === "ask") {
-      asking = true;
-      nt.stay("ask", "點一下播放", "play");
-      // 這時只有直接按到 YouTube 自己，它才肯播：讓這一下穿過去。
-      cls(root, "thru", p.kind === "yt");
-    }
-    center(b.slow);
-  }, 300);
-
   const online = () => nt.stay("net", navigator.onLine ? "" : OFFLINE_MSG);
   addEventListener("online", online);
   addEventListener("offline", online);
@@ -402,7 +365,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
 
   const aw = away({
     shown: () => shown,
-    loud: () => !snd.muted() && !paused && !!pl.now(),
+    loud: () => !snd.muted() && !g.paused && !!pl.now(),
     spot() {
       const r = reelAt(dk.at());
       return r && { who: boot.me?.id ?? "-", at: Date.now(), tab: fd.now(), cursor: fd.cursor(), loops: fd.loops(), items: fd.items, i: dk.at(), sec: pl.now()?.sec() ?? 0 };
@@ -416,8 +379,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     back(gone) {
       if (gone > STALE_MS) return fd.reload();
       const r = reelAt(dk.at());
-      if (!r || paused) return;
-      dog = newDog(now(), true);
+      if (!r || g.paused) return;
+      g.again(true);
       const p = pl.show(r, dk.at(), true);
       p?.sound(!snd.muted());
       if (gone > ASLEEP_MS) p?.rebuild();
@@ -436,26 +399,36 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     },
   });
 
-  // 開始：第一支伺服器已經畫好、影片已經在抓了，接手就好。
-  const spot = boot.spot;
-  if (spot) {
-    dk.reset(spot.i);
-    enter(spot.i, 0, spot.sec);
-  } else if (fd.items.length) enter(0, 0);
-  else fd.reload();
+  /** 開始播。伺服器先畫的：第一支已經畫好、影片已經在抓了，接手就好。 */
+  let opened = false;
+  const open = () => {
+    opened = true;
+    const spot = boot.spot;
+    if (spot) dk.reset(spot.i);
+    if (fd.items.length) enter(spot?.i ?? 0, 0, spot?.sec);
+    else if (!boot.feed?.lost) fd.reload();
+  };
+  if (shown) open();
+  else {
+    // App 先開在別的分頁：頁面和封面先畫好放著，影片等真的進來才載。
+    calm = false;
+    dk.reset(0);
+    dk.fill();
+  }
   // 影片一直不動（要點一下才播、網路很慢）也不能讓 App 一直等。
   setTimeout(() => (app.start(), calm && more()), 3500);
 
   const stage: ReelStage = {
     version: boot.v,
     el: root,
-    state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: !paused && !asking && dog.moved, reel: reelAt(dk.at()) }),
+    state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: shown && !g.paused && !g.asking && g.dog.moved, reel: reelAt(dk.at()) }),
     show() {
       if (shown) return;
       shown = true;
       root.hidden = false;
       cls(root, "bk", false);
       snd.renew();
+      if (!opened) return open();
       aw.wake();
     },
     hide() {
@@ -474,6 +447,13 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       if (a) setTimeout(() => host === on && on.action(a), 0);
       return () => void (host === on && (host = null));
     },
+    fit(box) {
+      cls(root, "up", !!box);
+      root.style.inset = box ? [box.top, box.right, box.bottom, box.left].map((n) => `${n}px`).join(" ") : "";
+      if (box?.top) root.style.setProperty("--st", "0px");
+      else root.style.removeProperty("--st");
+      place();
+    },
     load(feed: ReelFeed, opts) {
       fd.put(feed, !!opts?.keep);
     },
@@ -487,9 +467,9 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     resume,
     mute: (on) => snd.set(on, true),
     identity(who, me) {
-      const was = boot.who;
+      const [was, id] = [boot.who, boot.me?.id];
       boot.me = me ?? null;
-      if (was === (boot.who = who)) return;
+      if (was === (boot.who = who) && id === boot.me?.id) return;
       if (was !== "unknown" || who === "member") void fd.renew();
     },
     talk: (k) => tk.set(k),

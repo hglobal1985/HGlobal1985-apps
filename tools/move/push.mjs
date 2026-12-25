@@ -3,7 +3,7 @@
  * 用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]
  *   --prefix  演練用：資料庫名稱前面加字（一定要 rehearsal- 開頭）。沒寫＝正式的名稱。
  *   --check   只比對，不寫。
- * 保護：雲端那一個已經有資料就停（不會蓋掉、也不會清掉任何資料庫）；learn-chat 是沿用舊的，不在這裡處理（tools/move/chat.mjs）。
+ * 保護：雲端那一個已經有資料就停（不會蓋掉、也不會清掉任何資料庫）。所以建表檔裡不可以預放資料。
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -110,7 +110,7 @@ async function compare(db, local, t) {
 }
 
 let bad = 0;
-const names = Object.entries(NEW).filter(([k, d]) => !d.stays && (!only.length || only.includes(k)));
+const names = Object.entries(NEW).filter(([k]) => !only.length || only.includes(k));
 await pool(names, 3, async ([k, d]) => {
   const began = Date.now();
   const name = prefix + d.cloud;

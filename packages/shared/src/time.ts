@@ -28,3 +28,19 @@ export function dayText(day: string | null | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day ?? "");
   return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : "";
 }
+/** 「12 月 25 日・星期五」。 */
+export function dateLine(ms: number = Date.now()): string {
+  const d = new Date(ms + 8 * 3600_000);
+  return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日・星期${"日一二三四五六"[d.getUTCDay()]}`;
+}
+/** 多久以前：剛剛、8 分鐘前、3 小時前、昨天、5 天前；超過 30 天寫日期。 */
+export function agoText(at: string | null | undefined, now: number = Date.now()): string {
+  const t = Date.parse(at ?? "");
+  if (Number.isNaN(t)) return "";
+  const min = Math.floor((now - t) / 60_000);
+  if (min < 1) return "剛剛";
+  if (min < 60) return `${min} 分鐘前`;
+  const days = dayDiff(twDay(t), twDay(now));
+  if (days < 1 || min < 6 * 60) return `${Math.floor(min / 60)} 小時前`;
+  return days === 1 ? "昨天" : days <= 30 ? `${days} 天前` : dayText(twDay(t));
+}

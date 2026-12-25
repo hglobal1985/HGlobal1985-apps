@@ -1,6 +1,7 @@
 /** 其他頁：有網路就照常；沒有網路（或慢到六秒沒回應）用上次存的，沒存過就清楚說沒網路。 */
 import { take } from "./next.ts";
-import { clean, H, isPage, now, PAGES } from "./store.ts";
+import { H, PAGES } from "./names.ts";
+import { clean, isPage, now } from "./store.ts";
 
 /** 打包時填入：沒網路又沒存過時的整頁（apps/learn/src/shell/down.ts）。 */
 declare const __OFFLINE__: string;

@@ -1,13 +1,6 @@
 /** 離線程式用到的三個箱子，和「現在是誰」。換人登入或登出，個人的兩個箱子整個清掉。 */
 
-/** next＝下一次打開短影音要用的整頁；pages＝看過的頁（沒網路時用）；files＝App 的程式檔、圖示（不含個人資料，留著）。 */
-export const NEXT = "hg-next-1";
-export const PAGES = "hg-pages-1";
-export const FILES = "hg-files-1";
-/** 下一次要用的那一頁存在這個名字底下。 */
-export const PAGE_KEY = "/__next";
-/** 存的時候記在回應檔頭上的事：是誰的、用到什麼時候、已經用過了。 */
-export const H = { who: "x-hg-id", until: "x-hg-until", used: "x-hg-used", total: "x-hg-total" } as const;
+import { NEXT, PAGES } from "./names.ts";
 
 /** 蘋果的瀏覽器：影片的開頭不由離線程式給（它對分段很挑，寧可走網路）。 */
 export const APPLE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);

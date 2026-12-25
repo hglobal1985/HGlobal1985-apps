@@ -28,7 +28,7 @@ export async function saveAudience(c: Ctx) {
       { key: "audience", change: next.audience, ver: b.ver.audience },
       { key: "topics", change: next.topics, ver: b.ver.topics },
     ],
-    "已儲存",
+    "已發布",
     ([a, t], [a2, t2]) => audienceDiff(book, (before = { audience: a as Audience, topics: t as TopicDoc }), { audience: a2 as Audience, topics: t2 as TopicDoc }),
   );
   const x = impactOf(book, before, next);
