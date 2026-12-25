@@ -13,9 +13,11 @@ type Pages = {
   load: (path: string) => Promise<unknown> | null;
   /** 那一頁一打開就要的資料（packages/shared/src/first）。 */
   first: (path: string, search: string) => readonly string[];
+  /** 舊網址換成新的（通知裡存的、別人貼的）；不用換回 null（packages/shared/src/routes.ts）。 */
+  moved: (path: string, search: string) => string | null;
 };
 /** 由 App 外框接上（apps/app/src/shell/routes.ts）。 */
-const pages: Pages = { load: () => null, first: () => [] };
+const pages: Pages = { load: () => null, first: () => [], moved: () => null };
 export const wirePages = (p: Pages): void => void Object.assign(pages, p);
 
 const split = (href: string): [path: string, search: string] => {
@@ -32,15 +34,17 @@ export function warmData(href: string): void {
   if (!isOutside(href)) pages.first(...split(href)).forEach(warm);
 }
 
-export type GoHow = "push" | "replace";
+/** push 往裡走（預設）；replace 換掉目前這一頁；back 退回疊在下面的那一頁，下面沒有它就直接換成它。 */
+export type GoHow = "push" | "replace" | "back";
 const last = { href: "", at: 0 };
-export function go(href: string, how: GoHow = "push"): void {
-  if (isOutside(href)) return openOutside(href);
+export function go(to: string, how: GoHow = "push"): void {
+  if (isOutside(to)) return openOutside(to);
+  const href = pages.moved(...split(to)) ?? to;
   // 連點兩下只算一次，不然同一頁會疊兩層。
   if (href === last.href && Date.now() - last.at < 600) return;
   Object.assign(last, { href, at: Date.now() });
   attempt(() => {
-    const act = () => (how === "push" ? router.push(href as never) : router.replace(href as never));
+    const act = () => (how === "push" ? router.push(href as never) : how === "back" ? router.dismissTo(href as never) : router.replace(href as never));
     const loading = warmPage(href);
     warmData(href);
     if (!loading) return act();

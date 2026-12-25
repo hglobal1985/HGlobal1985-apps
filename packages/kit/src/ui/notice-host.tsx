@@ -2,8 +2,10 @@
 import { useEffect, useRef } from "react";
 import { Animated, AppState, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFloor } from "../theme/floor.ts";
 import { useTheme } from "../theme/theme.tsx";
-import { navHeight, shadow } from "../theme/tokens.ts";
+import { shadow } from "../theme/tokens.ts";
+import { useVisible } from "../theme/visible";
 import { flashNow } from "./flash.ts";
 import { Icon } from "./icon";
 import { Overlay } from "./overlay";
@@ -62,13 +64,15 @@ function UndoLine() {
 function UndoCard({ now }: { now: Undo }) {
   const { c, sz, sp } = useTheme();
   const safe = useSafeAreaInsets();
+  const floor = useFloor();
+  const { bottom: keyboard } = useVisible();
   const left = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     Animated.timing(left, { toValue: 0, duration: now.seconds * 1000, useNativeDriver: true }).start();
   }, [left, now]);
   return (
     <Overlay level="flash" through>
-      <View style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingHorizontal: 12, paddingBottom: safe.bottom + sz(navHeight) + 14 }}>
+      <View style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingHorizontal: 12, paddingBottom: (keyboard || floor || safe.bottom) + 14 }}>
         <View role="status" aria-live="polite" {...({ dataSet: { in: "rise" } } as object)} style={{ pointerEvents: "auto", width: "100%", maxWidth: 480, minHeight: sz(54), borderRadius: 18, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: sp(10), paddingLeft: sp(16), paddingRight: sp(8), backgroundColor: c.ink, boxShadow: shadow.float }}>
           <Text lines={2} style={{ flex: 1, color: c.onInk, paddingVertical: 8 }}>
             {now.text}

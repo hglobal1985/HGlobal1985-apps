@@ -82,7 +82,7 @@ take("old-chat", "chat_broadcasts", "by_name");
 const words = new Set(["全球", "表揚", "大會", "培訓", "直播", "新品", "活動", "台灣", "台北", "台中", "台南", "高雄", "營養", "健康", "生活", "美力", "天使", "團隊", "系統", "上午", "下午", "晚上", "星期", "日期", "時間", "地點"]);
 const word = (v) => {
   if (typeof v !== "string") return;
-  for (const p of v.split(/[\s、,，_&（）()・\-]+/)) words.add(p);
+  for (const p of v.split(/[\s、,，_&（）()・-]+/)) words.add(p);
   words.add(v);
 };
 for (const [db, table, col] of [

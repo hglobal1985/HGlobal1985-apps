@@ -76,8 +76,14 @@ export function queued(b: Base, j: NewJob): { stmt: Stmt; wake: () => Promise<vo
 }
 let LANES: Record<string, Lane> = {};
 const laneOf = (kind: string): Lane => LANES[kind] ?? "fast";
-/** 啟動時登記每一種工作走哪一條佇列。 */
-export const knowLanes = (jobs: Jobs): void => void (LANES = Object.fromEntries(Object.entries(jobs).map(([k, d]) => [k, d.lane])));
+let LABELS: Record<string, string> = {};
+/** 啟動時登記每一種工作走哪一條佇列、叫什麼名字。 */
+export const knowLanes = (jobs: Jobs): void => {
+  LANES = Object.fromEntries(Object.entries(jobs).map(([k, d]) => [k, d.lane]));
+  LABELS = Object.fromEntries(Object.entries(jobs).map(([k, d]) => [k, d.label]));
+};
+/** 給人看的名字（「正在幫你做的事」）；已經拿掉的工作回空字串。 */
+export const jobLabel = (kind: string): string => LABELS[kind] ?? "";
 export async function send(env: Env, lane: Lane, msg: JobMsg, delay = 0): Promise<void> {
   const q = lane === "heavy" ? env.JOBS : env.PUSH_JOBS;
   // 佇列最多延後 12 小時；更久的交給每分鐘的巡邏。
