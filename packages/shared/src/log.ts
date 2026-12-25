@@ -2,9 +2,9 @@
 
 /** 篩選用的分類；kinds＝audit(c, 動作, 種類, …) 的第三個參數。 */
 export const LOG_GROUPS = [
-  { key: "course", label: "課程與教材", kinds: ["course", "series", "brand", "zone", "block", "lesson", "media", "file", "word"] },
+  { key: "course", label: "課程與教材", kinds: ["course", "series", "brand", "zone", "block", "lesson", "media", "file", "word", "search"] },
   { key: "order", label: "報名", kinds: ["order"] },
-  { key: "place", label: "中心、相簿、食譜、清單、徽章", kinds: ["center", "parking", "recipe", "list", "photo", "album", "badge", "search"] },
+  { key: "place", label: "中心、相簿、食譜、清單、徽章", kinds: ["center", "parking", "recipe", "list", "photo", "album", "badge"] },
   { key: "people", label: "人和職務", kinds: ["member", "role", "person"] },
   { key: "talk", label: "聊天和通知", kinds: ["chat", "notice", "comment", "line"] },
   { key: "setting", label: "後台設定", kinds: ["setting"] },

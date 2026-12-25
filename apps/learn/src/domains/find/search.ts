@@ -1,8 +1,9 @@
 /** 搜尋：一個框找全站。打字的時候就跳結果，所以只用記憶體裡的目錄；要等 AI 的放在 /search/deep。 */
 import type { Ctx } from "../../kernel/ctx.ts";
 import { st, write } from "../../kernel/db.ts";
+import { fail } from "../../kernel/http.ts";
 import { tilesOf } from "../../kernel/tiles.ts";
-import { FOUND, type FoundGroup, type FoundKind, type SearchDeep, type SearchPage, type SearchSetting, type Tile, type TileKind, type TileRef, clip, dropFillers, kindOf, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
+import { FOUND, type FoundGroup, type FoundKind, type SearchDeep, type SearchMore, type SearchPage, type SearchSetting, type Tile, type TileKind, type TileRef, clip, dropFillers, kindOf, norm, tileKey, twDay, wordsOf } from "../../shared.ts";
 import { canSee } from "../albums/book.ts";
 import { track } from "../achieve/uses.ts";
 import type { Catalog, CourseGate, Lesson, Person } from "../catalog/index.ts";
@@ -41,7 +42,7 @@ async function tilesFor(c: Ctx, g: CourseGate, list: readonly Doc[]): Promise<Ti
   const refs = list.filter((d) => d.kind !== "file").map((d): TileRef => ({ kind: d.kind as TileKind, id: d.id }));
   const by = await tilesOf(c, refs);
   return list.flatMap((d) => {
-    if (d.kind === "file") return [{ ...lessonTile(g, d.x.l), id: d.id, title: d.x.f.name, sub: d.x.l.title }];
+    if (d.kind === "file") return [{ ...lessonTile(g, d.x.l), kind: "file" as const, id: d.id, title: d.x.f.name, sub: d.x.l.title }];
     const t = by.get(tileKey(d));
     return t ? [t] : [];
   });
@@ -81,15 +82,11 @@ const ready = async (c: Ctx) => {
   const [cat, g, set, groups] = await Promise.all([c.catalog(), c.gate(), c.settings("search"), wordGroups(c)]);
   return { cat, g, set, groups };
 };
-/** GET /search?q=&kind=&from=&seed= */
-export async function searchPage(c: Ctx): Promise<SearchPage> {
+/** 打的字 → 找到的（照這個人看得到的過濾好、排好）。 */
+async function find(c: Ctx, only?: FoundKind) {
   const q = dropFillers(clip((c.q("q") ?? "").normalize("NFKC").replace(/\s+/g, " ").trim(), 60));
   const words = wordsOf(q);
-  const blank: SearchPage = { q, how: "none", groups: [], person: null, terms: [] };
-  if (!words.length) return blank;
-  const kind = c.q("kind") as FoundKind | null;
-  const only = kind && kind in FOUND ? kind : null;
-  const from = c.qn("from", 0, 0, 5000);
+  if (!words.length) return null;
   const { cat, g, set, groups } = await ready(c);
   const see = await seeing(c, g, set);
   const docs = (await docsOf(c, (code) => g.rankName(code), only ? [only] : undefined)).filter(see);
@@ -97,25 +94,40 @@ export async function searchPage(c: Ctx): Promise<SearchPage> {
   const who = byPerson(cat, whole, docs);
   const found = search(docs, words, groups, set, c.qn("seed", 0, 0, 0xffffffff));
   const hits = who ? [...who.hits, ...found.hits.filter((h) => h.d.kind !== "lesson" && h.score >= 3)] : found.hits;
-  const by = new Map<FoundKind, Doc[]>();
-  for (const h of hits) by.set(h.d.kind, [...(by.get(h.d.kind) ?? []), h.d]);
-  const parts = (Object.keys(FOUND) as FoundKind[]).filter((k) => by.has(k) && (!only || k === only)).map((k) => ({ kind: k, all: by.get(k)!, take: by.get(k)!.slice(from, from + (only ? PAGE : FIRST[k])) }));
-  const tiles = await tilesFor(c, g, parts.flatMap((p) => p.take));
-  const at = new Map(tiles.map((t) => [`${t.kind}:${t.id}`, t]));
-  const page: FoundGroup[] = parts.map((p) => ({ kind: p.kind, total: p.all.length, items: p.take.flatMap((d) => at.get(`${d.kind === "file" ? "lesson" : d.kind}:${d.id}`) ?? []) })).filter((x) => x.items.length);
-  const person = who ? ((await tilesOf(c, [{ kind: "person", id: who.who.id }])).get(tileKey({ kind: "person", id: who.who.id })) ?? null) : null;
-  // 停下來看結果的那一次才記（打字打到一半的不算）；只記詞和筆數，不記是誰。
-  if (c.q("done") && !from && !c.viewing) {
-    const n = found.how === "exact" || who ? hits.length : 0;
-    c.after(write(c.db, [st(c.db, "INSERT INTO search_log (day, q, n, found) VALUES (?, ?, 1, ?) ON CONFLICT(day, q) DO UPDATE SET n = n + 1, found = MAX(found, excluded.found)", twDay(c.ms), clip(q.toLowerCase(), 40), n)]), "記下大家在找什麼");
-    track(c, "search");
-  }
-  return { q, how: who ? "exact" : page.length ? found.how : "none", groups: page, person, terms: only ? [] : termsOf(docs, see, words.at(-1)!, groups, whole) };
+  return { q, words, whole, g, see, docs, groups, who, how: found.how, hits: hits.map((h) => h.d) };
+}
+/** GET /search?q=&seed= */
+export async function searchPage(c: Ctx): Promise<SearchPage> {
+  const r = await find(c);
+  if (!r) return { q: "", how: "none", groups: [], person: null, terms: [] };
+  const parts = (Object.keys(FOUND) as FoundKind[]).flatMap((kind) => {
+    const all = r.hits.filter((d) => d.kind === kind);
+    return all.length ? [{ kind, total: all.length, take: all.slice(0, FIRST[kind]) }] : [];
+  });
+  const at = new Map((await tilesFor(c, r.g, parts.flatMap((p) => p.take))).map((t) => [t.id, t]));
+  const groups: FoundGroup[] = parts.map((p) => ({ kind: p.kind, total: p.total, items: p.take.flatMap((d) => at.get(d.id) ?? []) })).filter((x) => x.items.length);
+  const ref = r.who && { kind: "person" as const, id: r.who.who.id };
+  const person = ref ? ((await tilesOf(c, [ref])).get(tileKey(ref)) ?? null) : null;
+  return { q: r.q, how: r.who ? "exact" : groups.length ? r.how : "none", groups, person, terms: termsOf(r.docs, r.see, r.words.at(-1)!, r.groups, r.whole) };
+}
+/** GET /search/more?q=&kind=&after= */
+export async function searchMore(c: Ctx): Promise<SearchMore> {
+  const kind = c.q("kind") as FoundKind;
+  if (!(kind in FOUND)) return fail(400, "bad_kind", "請先選要看哪一種");
+  const r = await find(c, kind);
+  const from = c.qn("after", 0, 0, 5000);
+  const all = r?.hits.filter((d) => d.kind === kind) ?? [];
+  return { items: r ? await tilesFor(c, r.g, all.slice(from, from + PAGE)) : [], next: from + PAGE < all.length ? String(from + PAGE) : null, total: all.length };
 }
 
-/** GET /search/deep?q=：意思相近的、影片裡講過的話（管逐字稿和語意的那一區登記了才有）。 */
+/** GET /search/deep?q=&n=：意思相近的、影片裡講過的話（管逐字稿和語意的那一區登記了才有）。停下來看結果才會問，順便記下大家在找什麼。 */
 export async function searchDeep(c: Ctx): Promise<SearchDeep> {
   const q = dropFillers(clip((c.q("q") ?? "").trim(), 60));
+  if (q && !c.viewing) {
+    // 只記詞和找到幾筆，不記是誰。
+    c.after(write(c.db, [st(c.db, "INSERT INTO search_log (day, q, n, found) VALUES (?, ?, 1, ?) ON CONFLICT(day, q) DO UPDATE SET n = n + 1, found = MAX(found, excluded.found)", twDay(c.ms), clip(q.toLowerCase(), 40), c.qn("n", 0, 0, 9999))]), "記下大家在找什麼");
+    track(c, "search");
+  }
   const seeks = c.app.domains.flatMap((d) => (d.seek ? [d.seek] : []));
   if (!q || !seeks.length) return { near: [], lines: [] };
   const { cat, g, set } = await ready(c);

@@ -1,4 +1,5 @@
 /** 經典校園：現在行動大學的長相（同樣的綠、米白底、白卡片、黃色選中鈕），版面整理過、會動。也是所有佈景的退路。 */
+import { hello } from "../../../../shared/src/time.ts";
 import { SITE_LOOK } from "../../theme/theme.tsx";
 import { lazyPart } from "../../ui/lazy.tsx";
 import type { Skin } from "../types.ts";
@@ -26,7 +27,7 @@ export const classic: Skin = {
   page: { push: { from: { y: 46, opacity: 0 } }, tab: (dir) => ({ from: { x: 46 * dir, opacity: 0 } }), ms: 460, ease: "cubic-bezier(.3,1.35,.45,1)" },
   cheer,
   say: {
-    hello: (h) => (h < 5 ? "夜深了" : h < 11 ? "早安" : h < 14 ? "午安" : h < 18 ? "下午好" : "晚安"),
+    hello,
     slogan: "寰宇行動大學",
     water: "澆水簽到",
     watered: "今天澆過了",

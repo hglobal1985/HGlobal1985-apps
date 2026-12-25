@@ -20,6 +20,7 @@ const BARRELS = {
   "@kit/store": "packages/kit/src/store/index.ts",
   "@kit/feel": "packages/kit/src/feel/index.ts",
   "@kit/skin": "packages/kit/src/skin/index.ts",
+  "@kit/content": "packages/kit/src/content/index.ts",
   "@shared": "packages/shared/src/index.ts",
   "@shared/index": "packages/shared/src/index.ts",
   "@shared/index.ts": "packages/shared/src/index.ts",

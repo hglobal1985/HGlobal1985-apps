@@ -56,3 +56,5 @@ export function realDay(v: unknown): string | null {
   const t = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN;
   return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v ? null : (v as string);
 }
+/** 打招呼：首頁工具列（伺服器先畫的和 App 畫的要一樣）。 */
+export const hello = (hour: number): string => (hour < 5 ? "夜深了" : hour < 11 ? "早安" : hour < 14 ? "午安" : hour < 18 ? "下午好" : "晚安");
