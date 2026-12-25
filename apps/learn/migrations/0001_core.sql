@@ -106,6 +106,7 @@ CREATE TABLE brands (
   logo_key TEXT,
   bg_key TEXT,
   bg_color TEXT NOT NULL DEFAULT '#FFFFFF',
+  bg_color_dark TEXT,                   -- 深色畫面用的底色；沒有＝用同一個
   art_ver INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
@@ -204,7 +205,6 @@ CREATE TABLE course_brands (
 CREATE TABLE blocks (                  -- 課程裡的區塊（章節）
   id TEXT PRIMARY KEY,
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
-  no INTEGER,                           -- 分享網址用的編號，分享過就不再變
   title TEXT NOT NULL DEFAULT '',       -- 可以有換行（封面文字用）；空白＝不顯示
   pos INTEGER NOT NULL,
   in_sheet INTEGER NOT NULL DEFAULT 1,  -- 出不出現在系列清單
@@ -226,7 +226,6 @@ CREATE TABLE lessons (                 -- 教材
   id TEXT PRIMARY KEY,
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   block_id TEXT REFERENCES blocks(id),  -- 沒有區塊的排在最前面
-  no INTEGER,                           -- 分享網址用的編號，分享過就不再變
   pos INTEGER NOT NULL,
   title TEXT NOT NULL,
   play_id TEXT NOT NULL,                -- 播放編號：同一支影片、同一段起訖＝同一個，讚、留言、進度都記在它上面
@@ -254,6 +253,14 @@ CREATE INDEX lessons_course ON lessons(course_id, pos);
 CREATE INDEX lessons_block ON lessons(block_id);
 CREATE INDEX lessons_play ON lessons(play_id);
 CREATE INDEX lessons_media ON lessons(media_id);
+CREATE TABLE share_nos (               -- 分享網址後面的編號（課程網址?5、?b=2）：給過的號碼永遠不變、不收回
+  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE, -- 在哪一門課的頁面上（連結區塊的教材，在連過去的那門課也有自己的號碼）
+  kind TEXT NOT NULL,                   -- l＝教材、b＝區塊
+  no INTEGER NOT NULL,
+  target_id TEXT NOT NULL,              -- 教材或區塊；刪掉的也留著，號碼才不會給別人
+  PRIMARY KEY (course_id, kind, no)
+) WITHOUT ROWID;
+CREATE UNIQUE INDEX share_nos_target ON share_nos(course_id, kind, target_id);
 CREATE TABLE media (                   -- 一支影片或聲音（好幾筆教材可以共用）
   id TEXT PRIMARY KEY,                  -- yt:編號／mux:編號／gj:編號（乾淨世界）／r2:鑰匙
   type TEXT NOT NULL,                   -- youtube／mux／gj／audio／clip

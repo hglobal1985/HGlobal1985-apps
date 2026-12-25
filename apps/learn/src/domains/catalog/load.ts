@@ -12,9 +12,10 @@ const READ: Record<string, string> = {
   courses: "SELECT * FROM courses ORDER BY pos, created_at DESC, id",
   hosts: "SELECT course_id, unit_id, name FROM course_hosts ORDER BY course_id, pos",
   courseBrands: "SELECT course_id, brand_id FROM course_brands ORDER BY course_id, pos",
-  blocks: "SELECT id, course_id, no, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
+  blocks: "SELECT id, course_id, title, pos, in_sheet, cats_json, link_block_id, cover_key, poster_key, art_ver FROM blocks ORDER BY course_id, pos",
   blockBrands: "SELECT block_id, brand_id FROM block_brands ORDER BY block_id, pos",
-  lessons: "SELECT id, course_id, block_id, no, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, still_key, thumb_sec, ai_sec, art_ver FROM lessons ORDER BY course_id, pos",
+  lessons: "SELECT id, course_id, block_id, pos, title, play_id, media_id, start_sec, end_sec, minutes, happened_on, is_full, full_mark, is_lead, is_topic, is_summary, is_short, open_new, still_key, thumb_sec, ai_sec, art_ver FROM lessons ORDER BY course_id, pos",
+  nos: "SELECT course_id, kind, no, target_id FROM share_nos",
   media: "SELECT id, type, ref, seconds, ratio, hls, poster, dead_at FROM media",
   attachments: "SELECT id, lesson_id, main, name, kind, type, file_key, url, size, content_type FROM attachments ORDER BY lesson_id, main DESC, pos",
   people: "SELECT id, name, code, member_id, ask_off FROM people",
@@ -102,18 +103,23 @@ export function build(raw: Raw): Catalog {
       chapterCovers: yes(r.chapter_covers), blockPhotos: yes(r.block_photos), showDates: yes(r.show_dates), sheetStrip: S(r.sheet_strip), tint: S(r.tint), coverBg: orNull(r.cover_bg), art: art(r), ver: N(r.ver), by: S(r.by_id), createdAt: S(r.created_at), updatedAt: S(r.updated_at),
       hosts, brands: pickBrands(brandsOf(id)),
       path: hostSlug ? `/${hostSlug}/${S(r.url_name)}` : s?.slug && r.mat_url ? `/${s.slug}/${S(r.mat_url)}` : `/course/${N(r.no)}`,
-      blocks: [], lessons: [], items: [], full: [], learn: [], minutes: 0, lead: null,
+      blocks: [], lessons: [], items: [], nos: new Map(), full: [], learn: [], minutes: 0, lead: null,
     };
     courses.set(id, c);
     list.push(c);
     s?.courses.push(c);
   }
 
+  const blockNo = new Map<string, number>();
+  for (const r of raw.nos!) {
+    if (r.kind === "l") courses.get(S(r.course_id))?.nos.set(S(r.target_id), N(r.no));
+    else blockNo.set(S(r.target_id), N(r.no));
+  }
   const blocks = new Map<string, Block>();
   for (const r of raw.blocks!) {
     const course = courses.get(S(r.course_id));
     if (!course) continue;
-    const b: Block = { id: S(r.id), course, no: numOrNull(r.no), title: S(r.title), pos: N(r.pos), inSheet: yes(r.in_sheet), cats: parse<string[]>(r.cats_json, []), brands: pickBrands(blockBrandsOf(S(r.id))), link: null, cover: orNull(r.cover_key), poster: orNull(r.poster_key), ver: N(r.art_ver), lessons: [] };
+    const b: Block = { id: S(r.id), course, no: blockNo.get(S(r.id)) ?? null, title: S(r.title), pos: N(r.pos), inSheet: yes(r.in_sheet), cats: parse<string[]>(r.cats_json, []), brands: pickBrands(blockBrandsOf(S(r.id))), link: null, cover: orNull(r.cover_key), poster: orNull(r.poster_key), ver: N(r.art_ver), lessons: [] };
     blocks.set(b.id, b);
     course.blocks.push(b);
   }
@@ -133,7 +139,7 @@ export function build(raw: Raw): Catalog {
     const id = S(r.id);
     const block = blocks.get(S(r.block_id)) ?? null;
     const l: Lesson = {
-      id, course, block, no: numOrNull(r.no), pos: N(r.pos), title: S(r.title), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
+      id, course, block, no: course.nos.get(id) ?? null, pos: N(r.pos), title: S(r.title), play: S(r.play_id), media: media.get(S(r.media_id)) ?? null, start: numOrNull(r.start_sec), end: numOrNull(r.end_sec), minutes: N(r.minutes), on: orNull(r.happened_on),
       isFull: yes(r.is_full), fullMark: yes(r.full_mark), isLead: yes(r.is_lead), isTopic: yes(r.is_topic), isSummary: yes(r.is_summary), isShort: yes(r.is_short), openNew: r.open_new == null ? null : yes(r.open_new), still: orNull(r.still_key), thumbSec: numOrNull(r.thumb_sec), aiSec: numOrNull(r.ai_sec), ver: N(r.art_ver),
       people: speakersOf(id).flatMap((p) => {
         const person = people.get(S(p.person_id));

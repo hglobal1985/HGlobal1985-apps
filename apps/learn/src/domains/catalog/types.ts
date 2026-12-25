@@ -76,6 +76,8 @@ export type Course = {
   lessons: Lesson[];
   /** 頁面上看得到的全部教材：自己的，加上連結區塊帶進來的。 */
   items: Lesson[];
+  /** 這一頁每筆教材的分享編號（課程網址?5）：教材 id → 號碼，連結區塊帶進來的也有。 */
+  nos: Map<string, number>;
   /** 整堂課的完整版影片。 */
   full: Lesson[];
   /** 可以學習的教材（堂數、總時數、完課都用這一份）。 */
@@ -87,6 +89,7 @@ export type Course = {
 export type Block = {
   id: string;
   course: Course;
+  /** 分享編號（課程網址?b=2）。 */
   no: number | null;
   title: string;
   pos: number;
@@ -107,6 +110,7 @@ export type Lesson = {
   id: string;
   course: Course;
   block: Block | null;
+  /** 在自己課程頁上的分享編號。 */
   no: number | null;
   pos: number;
   title: string;
