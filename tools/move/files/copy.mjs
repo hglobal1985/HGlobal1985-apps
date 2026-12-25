@@ -64,7 +64,10 @@ try {
     const packs = [];
     let pack = { keys: [], size: 0 };
     for (const o of [...todo].sort((a, b) => b.size - a.size)) {
-      if (pack.keys.length && (pack.keys.length >= 40 || pack.size + o.size > 24 << 20)) packs.push(pack), (pack = { keys: [], size: 0 });
+      if (pack.keys.length && (pack.keys.length >= 40 || pack.size + o.size > 24 << 20)) {
+        packs.push(pack);
+        pack = { keys: [], size: 0 };
+      }
       pack.keys.push(o.key);
       pack.size += o.size;
     }
@@ -82,7 +85,10 @@ try {
       }
       bad.push(...keys);
       sent += p.size;
-      if (Date.now() - told > 15_000) (told = Date.now()), save(), console.log(`抄了 ${mb(sent)}`);
+      if (Date.now() - told < 15_000) return;
+      told = Date.now();
+      save();
+      console.log(`抄了 ${mb(sent)}`);
     });
     save();
     if (bad.length) console.log(`抄不過去的 ${bad.length} 個：\n${bad.slice(0, 50).join("\n")}`);
