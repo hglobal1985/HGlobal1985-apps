@@ -28,6 +28,7 @@ export { settingName } from "./settings/names.ts";
 export * from "./share.ts";
 export * from "./slug.ts";
 export * from "./stage.ts";
+export * from "./stats.ts";
 export * from "./studio.ts";
 export * from "./studio-api.ts";
 export * from "./talk.ts";
