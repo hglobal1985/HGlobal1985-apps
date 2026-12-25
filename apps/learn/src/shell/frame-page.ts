@@ -15,7 +15,7 @@ export type FramePage = {
   assets: ShellAssets;
   meta: Meta;
   ua: string;
-  /** 亮起來的分頁；不屬於任何分頁（管理中心、大門、條款）是 null。 */
+  /** 亮起來的分頁；不屬於任何分頁（管理中心、大門）是 null。 */
   tab: TabKey | null;
   /** 工具列上的標題、副標。沒寫＝分頁的名字（分頁第一頁），或網頁標題。 */
   title?: string;
@@ -34,7 +34,6 @@ export function skeletonOf(path: string, tab: TabKey | null): Skeleton {
   if (/^\/(course|r|reel)\//.test(path)) return "course";
   if (/^\/(series|brand|center|album|person|recipes?)(s?)(\/|$)/.test(path)) return "cards";
   if (/^\/chat\//.test(path)) return "none";
-  if (/^\/(privacy|terms)/.test(path)) return "text";
   return "list";
 }
 const pathOf = (url: string): string => /^https?:\/\/[^/]+([^?#]*)/.exec(url)?.[1] || "/";

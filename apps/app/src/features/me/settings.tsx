@@ -76,7 +76,7 @@ export default function SettingsPage() {
       <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(18) }}>
         {[
           ["隱私權政策", "/privacy"],
-          ["服務條款", "/terms"],
+          ["客服與說明", "/support"],
         ].map(([label, href]) => (
           <Press key={href} href={href} style={{ paddingVertical: sp(10) }}>
             <Text variant="callout" tone="muted">

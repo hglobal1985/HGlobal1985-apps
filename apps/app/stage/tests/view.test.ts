@@ -64,7 +64,7 @@ test("五個分頁：名稱、網址照正本；未讀超過 99 寫 99+；只有
   balanced(h);
 });
 test("外框：每一種骨架都畫得出來，分頁第一頁放標誌、裡面的頁放返回", () => {
-  for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "course", "list", "text"] as const) balanced(frameHtml({ tab: "find", title: "找課", skeleton }));
+  for (const skeleton of [...new Set(Object.values(TAB_SKELETON)), "course", "list"] as const) balanced(frameHtml({ tab: "find", title: "找課", skeleton }));
   assert.ok(frameHtml({ tab: "find", title: "找課", skeleton: "cards" }).includes('class="lg"'));
   const inside = frameHtml({ tab: "find", title: "課程", back: true, skeleton: "course" });
   assert.ok(inside.includes("data-up") && inside.includes('href="/find"') && !inside.includes('class="lg"'));

@@ -24,7 +24,8 @@ const split = (href: string): [path: string, search: string] => {
   const [path = "/", search = ""] = href.split("#")[0]!.split("?");
   return [path, search ? `?${search}` : ""];
 };
-export const isOutside = (href: string): boolean => /^(https?:|mailto:|tel:)/.test(href);
+/** 隱私權政策、客服與說明由另一支小程式回答（apps/legal），App 裡沒有這兩頁，所以也當成外面的網頁打開。 */
+export const isOutside = (href: string): boolean => /^(https?:|mailto:|tel:|\/(privacy|support)(\/|$))/.test(href);
 /** 手指一碰到就先下載那一頁的程式。 */
 export function warmPage(href: string): Promise<unknown> | null {
   return isOutside(href) ? null : pages.load(split(href)[0]);
@@ -60,6 +61,6 @@ export function go(to: string, how: GoHow = "push"): void {
 }
 /** 別的網站、電話、信箱：網頁開新分頁，手機 App 交給手機。 */
 export function openOutside(url: string): void {
-  if (isWeb && /^https?:/.test(url)) globalThis.open(url, "_blank", "noopener");
+  if (isWeb && /^(https?:|\/)/.test(url)) globalThis.open(url, "_blank", "noopener");
   else void Linking.openURL(url).catch(() => undefined);
 }
