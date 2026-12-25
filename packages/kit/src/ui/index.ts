@@ -66,6 +66,9 @@ export { Lightbox, type LightboxItem, type LightboxProps } from "./lightbox.tsx"
 export { ZoomBox } from "./zoom-box";
 export { QrCode } from "./qr-code.tsx";
 export { lazyPage, lazyPart } from "./lazy.tsx";
-export { copyText, shareIcon, shareLink, type ShareWhat } from "./share";
+export { copyText, fullUrl, shareIcon, shareLink, type ShareWhat } from "./share";
 export { cropImage, pickFiles, pickImages, shrinkImage, type CropBox, type Cropped, type Picked, type PickOptions } from "./files";
 export { CropSheet, type CropSheetProps } from "./crop-sheet.tsx";
+export { saveImage } from "./save-image";
+export { Slides, type SlidesProps } from "./slides.tsx";
+export { useSwipe } from "./use-swipe.ts";
