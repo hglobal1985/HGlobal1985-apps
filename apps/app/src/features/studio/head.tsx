@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme, shadow } from "@kit/theme";
 import { BottomSheet, fromPic, Icon, IconButton, Img, Menu, Press, SheetRow, Text, type IconName } from "@kit/ui";
 import { VIEW_SCOPE_LABEL } from "@shared/gate.ts";
+import { priceText } from "@shared/text.ts";
 import { dayText } from "@shared/time.ts";
 import { useChanges, useDesk, useDoc } from "./desk.ts";
 import { Hint, useOptions } from "./parts.tsx";
@@ -139,7 +140,7 @@ export function Title() {
   const can = desk.course.use((x) => x.can.course);
   const series = options?.series.find((s) => s.id === course.series);
   const list = course.kind === "list";
-  const price = course.priceTba ? "費用待定" : course.price ? `NT$ ${course.price.toLocaleString("en-US")}` : "免費";
+  const price = course.priceTba ? "費用待定" : priceText(course.price);
   const chips: { tab: string; icon: IconName; text: string; hot?: boolean }[] = [
     ...(course.status === "published" ? [] : [{ tab: "more", icon: "ph-archive-bold" as const, text: course.status === "archived" ? "已封存，網站上看不到" : "已下架，網站上看不到", hot: true }]),
     { tab: "base", icon: "ph-folder-open-fill", text: series?.title || series?.name || (course.head === "brands" ? "安麗品牌館" : "還沒有系列") },

@@ -78,6 +78,18 @@ test("課程頁：看不到的課從連結打開，看得到標題、內容鎖�
   assert.equal((await w.as("partner").get("/courses/nothing")).status, 404);
 });
 
+test("名單入口：改得動這門課的人、審核的人才有；不用報名的課只有改得動的人有", async () => {
+  const w = await world(secret);
+  const can = async (who: string, id = "c-class") => (await page(w, who, id)).can.roster;
+  assert.deepEqual([await can("super"), await can("president"), await can("reviewer"), await can("partner"), await can("newbie"), await can("guest")], [true, true, true, false, false, false]);
+  assert.deepEqual([await can("super", "c-rank"), await can("reviewer", "c-rank")], [true, false]);
+  await w.as("super").put("/admin/review-rules", { kind: "center", target: "u1", member: "newbie", on: true });
+  w.env.MEMORY!.versionsAt = 0;
+  await can("newbie");
+  await w.drain();
+  assert.equal(await can("newbie"), true, "指定他審這個中心的報名以後就有");
+});
+
 test("連結區塊帶進來的教材：在這一頁播，下一筆照這一頁的順序；網址用這一頁的編號", async () => {
   const w = await world(secret);
   const p = await page(w, "partner", "c-good");

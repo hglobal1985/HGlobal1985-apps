@@ -32,6 +32,15 @@ export async function scopeOf(c: Ctx): Promise<Scope> {
 }
 export const canReview = (s: Scope): boolean => s.all || !!s.self || s.units.length + s.courses.length + s.people.length > 0;
 
+/** 這門課有沒有他要審的人（課程頁要不要放「報名名單」）。只看有沒有被指定，不去問團隊裡有誰：每次打開課程頁都會跑。 */
+export async function reviews(c: Ctx, course: string): Promise<boolean> {
+  const me = c.viewer;
+  if (!me) return false;
+  if (isHq(me) || me.roles.some((r) => r.role === "reviewer" || (r.role === "president" && r.unit))) return true;
+  const [reach, rules] = await Promise.all([c.reach(), rulesOf(c)]);
+  return !!reach.helps.get(course)?.review || rules.some((r) => r.member_id === me.id);
+}
+
 /** 審核範圍變成查詢條件（資料表要叫 o）。 */
 export function scopeSql(s: Scope): { sql: string; args: string[] } {
   if (s.all) return { sql: "1 = 1", args: [] };

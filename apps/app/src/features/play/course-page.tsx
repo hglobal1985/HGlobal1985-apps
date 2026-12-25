@@ -9,7 +9,7 @@ import type { CoursePage as Page, PageLesson } from "@shared/watch/course.ts";
 import { api, refresh, useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
-import { ErrorView, Screen, Section, SkeletonRows } from "@kit/ui";
+import { Card, ErrorView, Screen, Section, SheetRow, SkeletonRows } from "@kit/ui";
 import { AddSheet } from "@/features/lists/add.tsx";
 import { scrollTo } from "@/features/social/talk/scroll-to";
 import { LikersSheet } from "@/features/social/talk/likers.tsx";
@@ -84,6 +84,11 @@ function Course({ page, search }: { page: Page; search: string }) {
     <>
       <Head page={page} />
       <Acts page={page} lesson={now} started={!!live || !!picked || !!asked} onTalk={toTalk} onAdd={() => setSheet({ kind: "add", lesson: null })} />
+      {page.can.roster ? (
+        <Card bare>
+          <SheetRow icon="people-outline" title={card.needsEnroll ? "報名名單" : "訂閱名單"} href={`/course/${card.id}/roster`} />
+        </Card>
+      ) : null}
     </>
   );
   const talk = (
