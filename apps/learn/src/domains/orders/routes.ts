@@ -1,5 +1,5 @@
 import { type Routes, get, post, put } from "../../kernel/router.ts";
-import { cancel, join, joinPage, myOrders, orderPage } from "./join.ts";
+import { cancel, join, joinPage, myOrders } from "./join.ts";
 import { review, reviewCsv, reviewPage, takeOut } from "./review.ts";
 import { rosterCsv, rosterPage } from "./roster.ts";
 import { acceptInvite, invitePage, makeInvite, ruleList, saveRule } from "./rules.ts";
@@ -10,7 +10,6 @@ export const routes: Routes = [
   get("/courses/:id/join", "guest", joinPage),
   get("/orders", "member", myOrders),
   post("/orders", "ready", join),
-  get("/orders/:id", "member", orderPage),
   post("/orders/:id/cancel", "ready", cancel),
   /** 審核：總部、會長、這一堂的幫手、指定的人都可以，範圍在 desk.ts。 */
   get("/orders/review", "ready", reviewPage),

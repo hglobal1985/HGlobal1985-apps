@@ -3,11 +3,11 @@ import { useState } from "react";
 import { View } from "react-native";
 import { api, errorText, refresh, useMore, withQuery } from "@kit/data";
 import { useTheme } from "@kit/theme";
-import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashText, Icon, Menu, PersonRow, Pill, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
-import { agoText } from "@shared/time.ts";
-import { ORDER_LABEL, type ReviewPage, type ReviewRow, viaLabel } from "@shared/walk/order.ts";
+import { Button, Card, CardGrid, EmptyState, ErrorView, Field, flashText, Icon, PersonRow, Press, SkeletonRows, Text, undoBar, type UndoInfo } from "@kit/ui";
+import { agoText, whenText } from "@shared/time.ts";
+import { type ReviewPage, type ReviewRow, viaLabel } from "@shared/walk/order.ts";
 import { BackSheet } from "./back-sheet.tsx";
-import { personOf, TONE, TOUCHED } from "./say.ts";
+import { personOf, TOUCHED } from "./say.ts";
 
 export type Picked = { ids: string[]; set: (ids: string[]) => void };
 const fresh = () => refresh(...TOUCHED);
@@ -26,7 +26,6 @@ export function Review({ done, picked }: { done: boolean; picked: Picked }) {
   const { sp } = useTheme();
   const [q, setQ] = useState("");
   const [back, setBack] = useState<ReviewRow | null>(null);
-  const [out, setOut] = useState<ReviewRow | null>(null);
   const { items, first, more, loadingMore, loading, fail, reload } = useMore<ReviewRow, ReviewPage>(withQuery("/orders/review", { state: done ? "done" : "pending", q: q.trim() || undefined }), { fresh: 5 });
   return (
     <View style={{ gap: sp(14) }}>
@@ -40,32 +39,23 @@ export function Review({ done, picked }: { done: boolean; picked: Picked }) {
       ) : (
         <CardGrid min={330} max={3}>
           {items.map((r) => (
-            <One key={r.id} r={r} picked={picked} done={done} onBack={() => setBack(r)} onOut={() => setOut(r)} />
+            <One key={r.id} r={r} picked={picked} done={done} onBack={() => setBack(r)} />
           ))}
         </CardGrid>
       )}
       {more ? <Button variant="secondary" label="看更多" loading={loadingMore} onPress={more} /> : null}
       {back ? <BackSheet ids={[back.id]} names={`${back.who.name}・${back.title}`} onClose={() => setBack(null)} onDone={() => void fresh()} /> : null}
-      {out ? <BackSheet out ids={[out.id]} names={`${out.who.name}・${out.title}`} onClose={() => setOut(null)} onDone={() => void fresh()} /> : null}
     </View>
   );
 }
-function One({ r, picked, done, onBack, onOut }: { r: ReviewRow; picked: Picked; done: boolean; onBack: () => void; onOut: () => void }) {
+function One({ r, picked, done, onBack }: { r: ReviewRow; picked: Picked; done: boolean; onBack: () => void }) {
   const { c, sp, sz } = useTheme();
   const [busy, setBusy] = useState(false);
   const on = picked.ids.includes(r.id);
   return (
     <Card gap={6} style={on ? { borderColor: c.accent, backgroundColor: c.accentSoft } : undefined}>
-      <PersonRow
-        person={personOf(r.who)}
-        sub={r.up}
-        right={
-          done ? (
-            r.state === "ok" ? <Menu items={[{ label: "移除上課資格", icon: "trash-outline", danger: true, onPress: onOut }]} /> : null
-          ) : undefined
-        }
-      />
-      <Press squeeze="row" href={`/me/orders/${r.id}`} label={`看這筆報名：${r.title}`}>
+      <PersonRow person={personOf(r.who)} sub={r.up} />
+      <Press squeeze="row" href={r.path ?? undefined} disabled={!r.path} label={`到課程頁：${r.title}`}>
         <Text bold lines={2}>
           {r.title}
         </Text>
@@ -74,12 +64,7 @@ function One({ r, picked, done, onBack, onOut }: { r: ReviewRow; picked: Picked;
         </Text>
       </Press>
       {done ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 32 }}>
-          <Pill label={ORDER_LABEL[r.state]} tone={TONE[r.state]} />
-          <Text variant="caption" tone="muted" lines={3} style={{ flex: 1 }}>
-            {[r.by && `${r.by} 審`, r.doneAt && agoText(r.doneAt), r.why].filter(Boolean).join("・")}
-          </Text>
-        </View>
+        <Log r={r} />
       ) : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
           <Press role="checkbox" aria-checked={on} label={on ? "不選這一筆" : "選這一筆"} onPress={() => picked.set(on ? picked.ids.filter((x) => x !== r.id) : [...picked.ids, r.id])} style={{ width: sz(44), height: sz(44), alignItems: "center", justifyContent: "center" }}>
@@ -103,5 +88,42 @@ function One({ r, picked, done, onBack, onOut }: { r: ReviewRow; picked: Picked;
         </View>
       )}
     </Card>
+  );
+}
+const DID = { send: "送出", pending: "重新等審核", ok: "通過", back: "退回", out: "移除資格" } as const;
+/** 審核紀錄：誰、什麼時候、通過或退回、原因，一件一行。要取消已經開通的資格到名單（杜杜龍 2026-12-19 永久：不從審核這裡撤銷）。 */
+function Log({ r }: { r: ReviewRow }) {
+  const { c, sp } = useTheme();
+  return (
+    <View style={{ gap: sp(6), borderTopWidth: 1, borderColor: c.border, paddingTop: sp(8) }}>
+      {r.log.length ? (
+        r.log.map((e) => (
+          <View key={e.at + e.what} style={{ flexDirection: "row", gap: sp(8), alignItems: "flex-start" }}>
+            <Icon name={e.what === "ok" ? "checkmark-circle" : "arrow-undo-outline"} size={18} color={e.what === "ok" ? c.success : c.danger} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="callout">
+                <Text variant="callout" bold>
+                  {DID[e.what]}
+                </Text>
+                ・{[e.title, e.by].filter(Boolean).join(" ")}
+              </Text>
+              {e.text ? <Text variant="callout">原因：{e.text}</Text> : null}
+              <Text variant="caption" tone="muted">
+                {whenText(e.at)}
+              </Text>
+            </View>
+          </View>
+        ))
+      ) : (
+        <Text variant="caption" tone="muted">
+          系統自動開通（用邀請碼）
+        </Text>
+      )}
+      {r.state === "ok" ? (
+        <View style={{ alignItems: "flex-start" }}>
+          <Button variant="ghost" size="small" icon="people-outline" label="要取消資格，到名單" href={`/course/${r.course}/roster`} />
+        </View>
+      ) : null}
+    </View>
   );
 }

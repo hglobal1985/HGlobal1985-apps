@@ -16,7 +16,8 @@ test("舊網址：通知裡存的、分享出去的都換得到新的", () => {
     ["/learning", "?tab=locker&openExternalBrowser=1", "/me/space?openExternalBrowser=1"],
     ["/learning", "?subs=1", "/me?subs=1"],
     ["/learning/", "", "/me"],
-    ["/orders/ORD-2026-1", "", "/me/orders/ORD-2026-1"],
+    ["/orders/ORD-2026-1", "", "/me/orders"],
+    ["/admin/orders/ORD-2026-1", "", "/me/orders?tab=wait"],
     ["/my-list/L9", "?x=1", "/me/lists/L9?x=1"],
     ["/notices", "?id=3", "/chat?tab=notices&id=3"],
     ["/recipe/ab12cd", "", "/recipes/ab12cd"],
@@ -27,12 +28,12 @@ test("舊網址：通知裡存的、分享出去的都換得到新的", () => {
     ["/find", "", null],
     ["/me", "", null],
     ["/013/5", "", null],
-    ["/me/orders/1", "", null],
+    ["/me/orders", "", null],
   ];
   for (const [path, search, to] of cases) assert.equal(movedPath(path, search), to, `${path}${search}`);
 });
 test("換網址時，名字裡有特別的字也照原樣帶過去", () => {
-  assert.equal(movedPath("/orders/$1$&"), "/me/orders/$1$&");
+  assert.equal(movedPath("/my-list/$1$&"), "/me/lists/$1$&");
   assert.equal(mover([["/a/:x/:y", "/b/:y/:x"]])("/a/1/2", "?q=3"), "/b/2/1?q=3");
 });
 test("哪些網址要問伺服器這是什麼", () => {
@@ -71,7 +72,7 @@ test("網址名稱：保留字、格式、補零", () => {
   assert.deepEqual(urlNames("202612"), ["202612"]);
 });
 test("固定的頁面都有名字", () => {
-  assert.equal(titleOf("/me/orders/88"), "報名紀錄");
+  assert.equal(titleOf("/me/lists/88"), "我的清單");
   assert.equal(titleOf("/album/講師/王小明"), "相簿");
   assert.equal(titleOf("/013"), null);
 });

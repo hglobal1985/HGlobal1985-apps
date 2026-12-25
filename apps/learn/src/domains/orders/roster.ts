@@ -24,14 +24,14 @@ async function all(c: Ctx, a: Access): Promise<RosterRow[]> {
   if (!a.x.needsEnroll) {
     const list = await rows<{ member_id: string; at: string }>(c.db, "SELECT member_id, at FROM follows WHERE kind = 'course' AND target_id = ? ORDER BY at DESC LIMIT 5000", a.x.id);
     const cards = await c.roster.cards(list.map((r) => r.member_id));
-    return list.map((r) => ({ order: null, who: faceOf(cards, r.member_id), state: null, via: "", need: false, at: r.at }));
+    return list.map((r) => ({ order: null, who: faceOf(cards, r.member_id), state: null, via: "", need: false, at: r.at, why: "" }));
   }
   const list = await rows<OrderRow>(c.db, `SELECT o.* FROM orders o WHERE o.course_id = ? AND ${a.where.sql} ORDER BY o.at DESC, o.rowid DESC LIMIT 5000`, a.x.id, ...a.where.args);
   // 同一個人報過好幾次的，只列最新的一筆。
   const seen = new Set<string>();
   const last = list.filter((o) => !seen.has(o.member_id) && seen.add(o.member_id));
   const cards = await c.roster.cards(last.map((o) => o.member_id));
-  return last.map((o) => ({ order: o.id, who: faceOf(cards, o.member_id, o), state: o.state, via: o.via, need: o.need === 1, at: o.at }));
+  return last.map((o) => ({ order: o.id, who: faceOf(cards, o.member_id, o), state: o.state, via: o.via, need: o.need === 1, at: o.at, why: o.why }));
 }
 /** GET /courses/:id/roster?state=ok|pending|invite&q=&after= */
 export async function rosterPage(c: Ctx): Promise<RosterPage> {

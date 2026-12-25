@@ -1,7 +1,7 @@
 /** 報名：當下開通或等審核、邀請碼、取消、審核、名單、誰可以審、這一堂的幫手、統計。 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { JoinPage, JoinResult, MyOrder, OrderPage, RegStats, ReviewPage, RosterPage } from "../src/shared.ts";
+import type { JoinPage, JoinResult, MyOrder, RegStats, ReviewPage, RosterPage } from "../src/shared.ts";
 import { type World, world } from "./world.ts";
 
 type Post = { status: number; body: any };
@@ -75,8 +75,11 @@ test("有原價的課：等審核 → 通知會長和總部 → 通過才通知�
   const [o] = await mine(w, "partner");
   assert.deepEqual([o!.state, o!.why, o!.cancel, state(w, "partner", "c-class")], ["back", "獎銜不符合", false, null]);
   assert.deepEqual(w.all("SELECT title, body FROM notices WHERE member_id = 'partner' AND type = 'order'").map((n: any) => ({ ...n })), [{ title: "報名被退回了", body: "「示範一中心 領導力課程」\n原因：獎銜不符合" }]);
-  const seen = (await w.as("partner").get<OrderPage>(`/orders/${id}`)).body;
-  assert.deepEqual([seen.review, seen.who, seen.events.map((e) => `${e.what}/${e.title}/${e.text}`)], [false, null, ["send//", "back/會長/獎銜不符合"]]);
+  assert.equal(w.one("SELECT link FROM notices WHERE member_id = 'partner' AND type = 'order'")?.link, o!.card!.path, "結果一律連到課程頁");
+  assert.equal((await w.as("partner").get(`/orders/${id}`)).status, 404, "一筆報名的明細頁已經永久移除");
+  // 審過的：誰、什麼時候、通過或退回、原因，直接寫在那一列
+  const [row] = (await w.as("president").get<ReviewPage>("/orders/review?state=done")).body.items;
+  assert.deepEqual(row!.log.map((e) => [e.what, e.title, e.text, !!e.by, !!e.at]), [["back", "會長", "獎銜不符合", true, true]]);
   // 退回以後可以重新報名
   assert.equal((await join(w, "partner", "c-class")).body.order.state, "pending");
   assert.equal((await mine(w, "partner")).length, 2);
@@ -159,12 +162,26 @@ test("一次多勾、移除資格、名單和匯出、只看得到自己負責�
   const text = new TextDecoder().decode(bytes);
   assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "開頭的記號，Excel 才認得中文");
   assert.match(res.headers.get("content-disposition")!, /filename\*=UTF-8''/);
-  assert.deepEqual([text.startsWith("姓名,獎銜,中心,報名方式,狀態,報名時間"), text.split("\r\n").length, text.includes("已移除")], [true, 4, true]);
+  assert.deepEqual([text.startsWith("姓名,獎銜,中心,報名方式,狀態,報名時間,上手白金,上手鑽石"), text.split("\r\n").length, text.includes("已移除")], [true, 4, true]);
   assert.equal(w.one("SELECT COUNT(*) AS n FROM audit WHERE action = 'roster.export'")?.n, 1);
   // 不用報名的：訂閱名單
   await post(w, "partner", "/follow", { kind: "course", id: "c-good", on: true });
   const subs = (await w.as("super").get<RosterPage>("/courses/c-good/roster")).body;
   assert.deepEqual([subs.kind, subs.items.map((r) => r.who.id), subs.remove], ["follows", ["partner"], false]);
+});
+
+test("審核和匯出看得到上手白金、上手鑽石；會員中心沒回答要寫暫時讀不到，不可以寫成沒有", async () => {
+  const w = await world();
+  await join(w, "partner", "c-class");
+  assert.match((await w.as("super").get<ReviewPage>("/orders/review")).body.items[0]!.up, /^上手白金 .+/);
+  const csv = async () => (await w.as("super").raw("/api/v3/orders/review.csv")).text();
+  assert.match((await csv()).split("\r\n")[0]!, /^\uFEFF?報名編號,姓名,獎銜,中心,上手白金,上手鑽石,課程/);
+  const real = w.roster.lines;
+  w.roster.lines = () => Promise.reject(new Error("問不到"));
+  assert.equal((await w.as("super").get<ReviewPage>("/orders/review")).body.items[0]!.up, "上手白金 暫時讀不到・上手鑽石 暫時讀不到");
+  assert.ok((await csv()).includes("暫時讀不到,暫時讀不到"));
+  w.roster.lines = real;
+  assert.equal((await w.as("newbie").raw("/api/v3/orders/review.csv")).status, 403);
 });
 
 test("誰審核報名：指定中心、指定上手的團隊；可以拿掉、可以復原", async () => {

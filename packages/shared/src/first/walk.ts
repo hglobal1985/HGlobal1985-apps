@@ -7,6 +7,5 @@ export const walkFirst: Firsts = [
   ["/find", (_p, q) => [q.get("tab") === "people" ? "/find/people" : q.get("by") || q.get("q") ? null : "/find"]],
   ["/rank", () => ["/rank?span=week"]],
   ["/me/orders", () => ["/orders"]],
-  ["/me/orders/:id", (p) => [`/orders/${p.id}`]],
   ["/course/:id/join", (p) => [`/courses/${p.id}/join`]],
 ];

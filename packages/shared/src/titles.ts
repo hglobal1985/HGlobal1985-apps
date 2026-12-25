@@ -20,7 +20,6 @@ const TITLES: readonly (readonly [path: string, title: string])[] = [
   ["/me/lists", "我的清單"],
   ["/me/lists/:id", "我的清單"],
   ["/me/orders", "報名紀錄"],
-  ["/me/orders/:id", "報名紀錄"],
   ["/me/space", "我的雲端檔案"],
   ["/me/stage", "上台紀錄"],
   ["/me/team", "我的團隊"],

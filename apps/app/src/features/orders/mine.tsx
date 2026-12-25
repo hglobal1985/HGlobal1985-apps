@@ -5,10 +5,11 @@ import { CourseLine } from "@kit/content";
 import { api, errorText, refresh } from "@kit/data";
 import { useTheme } from "@kit/theme";
 import { Button, Card, CardGrid, EmptyState, flashText, ListRow, Pill, Section, Text, today, undoBar, type UndoInfo } from "@kit/ui";
-import { agoText } from "@shared/time.ts";
+import { whenText } from "@shared/time.ts";
 import { type MyOrder, ORDER_LABEL } from "@shared/walk/order.ts";
 import { TONE, TOUCHED } from "./say.ts";
 
+const WHAT = { ok: "開通", back: "退回", out: "移除", pending: "" } as const;
 const live = (o: MyOrder): boolean => o.state === "ok" || o.state === "pending";
 export function Mine({ items }: { items: MyOrder[] }) {
   const day = today();
@@ -38,20 +39,28 @@ const Orders = ({ items }: { items: MyOrder[] }) => (
     ))}
   </CardGrid>
 );
+/** 點一下＝到課程頁；什麼時候送出、誰審、退回的原因、取消，都直接在這一列（沒有明細頁，杜杜龍 2026-12-14 永久）。 */
 function Row({ o }: { o: MyOrder }) {
   const { sp } = useTheme();
   const [busy, setBusy] = useState(false);
-  const href = `/me/orders/${o.id}`;
-  const note = o.state === "pending" ? `由${o.desk.join("、") || "總部"}審核` : o.why || `${agoText(o.doneAt ?? o.at)}${o.state === "ok" ? "開通" : ""}`;
+  const done = o.doneAt && o.state !== "pending" ? `${whenText(o.doneAt)}${WHAT[o.state]}` : "";
   return (
     <Card gap={4}>
-      {o.card ? <CourseLine card={o.card} href={href} /> : <ListRow title={o.title} subtitle="這門課已經下架" icon="ticket-outline" href={href} />}
+      {o.card ? <CourseLine card={o.card} /> : <ListRow title={o.title} subtitle="這門課已經下架" icon="ticket-outline" />}
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(8), minHeight: 40 }}>
         <Pill label={ORDER_LABEL[o.state]} tone={TONE[o.state]} />
-        <Text variant="caption" tone={o.state === "back" ? "danger" : "muted"} lines={2} style={{ flex: 1 }}>
-          {note}
-        </Text>
-        {o.state === "pending" && o.cancel ? <Button variant="ghost" size="small" label="取消" loading={busy} onPress={() => void cancelOrder(o.id, setBusy)} /> : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {o.state === "pending" ? <Text variant="callout">由{o.desk.join("、") || "總部"}審核</Text> : null}
+          {o.why ? (
+            <Text variant="callout" tone="danger">
+              原因：{o.why}
+            </Text>
+          ) : null}
+          <Text variant="caption" tone="muted">
+            {done || `${whenText(o.at)}送出`}
+          </Text>
+        </View>
+        {o.cancel ? <Button variant="ghost" size="small" label="取消報名" loading={busy} onPress={() => void cancelOrder(o.id, setBusy)} /> : null}
       </View>
     </Card>
   );

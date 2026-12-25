@@ -47,14 +47,10 @@ export type ReviewRow = {
   title: string;
   path: string | null;
   at: string;
-  doneAt: string | null;
-  why: string;
-  /** 誰審的；系統直接開通的是空白。 */
-  by: string;
+  /** 審過的才有：誰、什麼時候、通過或退回、原因，舊的在前（系統直接開通的是空的）。 */
+  log: OrderEvent[];
 };
 export type ReviewPage = { items: ReviewRow[]; next: string | null; /** 現在還有幾筆要審。 */ wait: number };
-/** 打開一筆報名：本人看自己的，審核的人看學員的。 */
-export type OrderPage = { order: MyOrder; events: OrderEvent[]; /** 看的人可以審這一筆（不是本人時會有 who）。 */ review: boolean; who: Face | null; up: string };
 
 /** 報名頁（/course/:id/join）。 */
 export type JoinPage = {
@@ -76,7 +72,7 @@ export type JoinPage = {
 export type JoinResult = { order: MyOrder; already: boolean; undo: { id: string; label: string } | null };
 
 /** 報名名單的一列；不用報名的課是訂閱的人（state、via 是空的）。 */
-export type RosterRow = { order: string | null; who: Face; state: OrderState | null; via: OrderVia; need: boolean; at: string };
+export type RosterRow = { order: string | null; who: Face; state: OrderState | null; via: OrderVia; need: boolean; at: string; /** 退回、移除的原因。 */ why: string };
 export type RosterPage = {
   /** orders＝報名名單；follows＝訂閱名單（不用報名的課）。 */
   kind: "orders" | "follows";

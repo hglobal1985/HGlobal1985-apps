@@ -3,7 +3,6 @@ import { useLocalSearchParams } from "expo-router";
 import { useDeferredValue, useState } from "react";
 import { View } from "react-native";
 import { useMore, withQuery } from "@kit/data";
-import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Button, Chips, EmptyState, ErrorView, Field, List, Menu, PersonRow, Pill, saveFile, Screen, SkeletonRows, Text, TopBarButton } from "@kit/ui";
 import { agoText } from "@shared/time.ts";
@@ -68,14 +67,13 @@ export default function RosterPage() {
           render={(r) => (
             <PersonRow
               person={personOf(r.who)}
-              sub={[r.state ? viaLabel(r.via, r.need) : "訂閱", agoText(r.at)].join("・")}
+              sub={[r.state ? viaLabel(r.via, r.need) : "訂閱", agoText(r.at), r.why].filter(Boolean).join("・")}
               right={
                 <View style={{ flexDirection: "row", alignItems: "center", gap: sp(2) }}>
                   {r.state ? <Pill label={ORDER_LABEL[r.state]} tone={TONE[r.state]} /> : null}
                   {p?.remove && r.order ? (
                     <Menu
                       items={[
-                        { label: "看這筆報名", icon: "document-text-outline", onPress: () => go(`/me/orders/${r.order}`) },
                         r.state === "ok" || r.state === "pending" ? { label: "移除上課資格", icon: "trash-outline", danger: true, onPress: () => setOut(r) } : null,
                       ]}
                     />

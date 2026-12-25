@@ -10,22 +10,32 @@ import { unnotify } from "../../kernel/notify.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { type Card, ORDER_LABEL, type OrderState, type ReviewPage, type ReviewRow, clip, twStamp, viaLabel } from "../../shared.ts";
-import { DONE, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf, upText, uplines } from "./data.ts";
+import { DONE, type EventRow, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf, upText, uplines } from "./data.ts";
 import { Desk, type Scope, canReview, scopeOf, scopeSql } from "./desk.ts";
 import { TELL_AFTER } from "./tell.ts";
 
 const IN = "IN (SELECT value FROM json_each(?))";
 const PAGE = 40;
 
-async function reviewRows(c: Ctx, list: readonly OrderRow[], ups = true): Promise<ReviewRow[]> {
-  const [cat, up] = await Promise.all([c.catalog(), uplines(c, ups ? list.map((o) => o.member_id) : [])]);
+async function reviewRows(c: Ctx, list: readonly OrderRow[], full = true): Promise<ReviewRow[]> {
+  const done = JSON.stringify(list.filter((o) => o.state !== "pending").map((o) => o.id));
+  const [cat, up, events] = await Promise.all([
+    c.catalog(),
+    uplines(c, full ? list.map((o) => o.member_id) : []),
+    full && done !== "[]" ? rows<EventRow>(c.db, `SELECT * FROM order_events WHERE order_id ${IN} AND what <> 'send' ORDER BY at, rowid`, done) : [],
+  ]);
   // 名冊剛好沒回答：先用報名當下記的名字，不要整頁打不開。
-  const cards = await c.roster.cards(list.flatMap((o) => [o.member_id, o.by_id])).catch(() => new Map<string, Card>());
+  const cards = await c.roster.cards([...list.map((o) => o.member_id), ...events.map((e) => e.by_id)]).catch(() => new Map<string, Card>());
   return list.map((o) => {
     const x = cat.courses.get(o.course_id);
-    return { id: o.id, state: o.state, via: o.via, need: o.need === 1, who: faceOf(cards, o.member_id, o), up: ups ? upText(up(o.member_id)) : "", course: o.course_id, title: x?.title ?? o.title, path: x?.path ?? null, at: o.at, doneAt: o.done_at, why: o.why, by: o.by_id ? (cards.get(o.by_id)?.name ?? "") : "" };
+    return {
+      id: o.id, state: o.state, via: o.via, need: o.need === 1, who: faceOf(cards, o.member_id, o), up: full ? upText(up(o.member_id)) : "",
+      course: o.course_id, title: x?.title ?? o.title, path: x?.path ?? null, at: o.at,
+      log: events.filter((e) => e.order_id === o.id).map((e) => ({ what: e.what, by: cards.get(e.by_id)?.name ?? "", title: e.by_title, text: e.text, at: e.at })),
+    };
   });
 }
+
 /** 要審的（沒處理）、審過的；加上課程、中心、關鍵字。 */
 function condsOf(c: Ctx, s: Scope): { sql: string; args: string[]; done: boolean } {
   const w = scopeSql(s);
@@ -169,7 +179,7 @@ export const orderTodos: TodoSource = {
     return {
       n: n?.n ?? 0,
       items: show.map((r) => ({
-        id: `order:${r.id}`, kind: "order", who: r.who.id, title: `${r.who.name} 報名「${r.title}」`, at: r.at, link: `/me/orders/${r.id}`,
+        id: `order:${r.id}`, kind: "order", who: r.who.id, title: `${r.who.name} 報名「${r.title}」`, at: r.at, link: "/me/orders?tab=wait",
         lines: [[r.who.center, r.who.rank].filter(Boolean).join("・"), viaLabel(r.via, r.need)].filter(Boolean),
         buttons: [
           { label: "通過", path: "/orders/review", body: { ids: [r.id], ok: true }, tone: "main" as const },

@@ -9,12 +9,12 @@ import { fail, notFound, randomText } from "../../kernel/http.ts";
 import { queued } from "../../kernel/jobs.ts";
 import { unnotify } from "../../kernel/notify.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { type Card, type GateResult, type JoinPage, type JoinResult, type MyOrder, type MyOrders, type OrderPage, iso, twDay } from "../../shared.ts";
+import { type GateResult, type JoinPage, type JoinResult, type MyOrder, type MyOrders, iso, twDay } from "../../shared.ts";
 import { checkBadges } from "../achieve/uses.ts";
 import { type Course, type CourseGate, courseCard, needsReview } from "../catalog/index.ts";
 import { followStmt } from "../social/follow.ts";
-import { DONE, type EventRow, type OrderRow, WAIT, addEvents, addOrders, deskNames, enroll, event, faceOf, myOrder, upText, uplines } from "./data.ts";
-import { Desk, canReview, scopeOf, scopeSql } from "./desk.ts";
+import { DONE, type EventRow, type OrderRow, WAIT, addEvents, addOrders, deskNames, enroll, event, myOrder } from "./data.ts";
+import { Desk } from "./desk.ts";
 import { reviewWait } from "./review.ts";
 import { TELL_AFTER } from "./tell.ts";
 
@@ -162,30 +162,4 @@ export async function myOrders(c: Ctx): Promise<MyOrders> {
   const [list, g, review] = await Promise.all([rows<OrderRow>(c.db, "SELECT * FROM orders WHERE member_id = ? ORDER BY at DESC LIMIT 500", c.me.id), c.gate(), reviewWait(c)]);
   const desk = list.some((o) => o.state === "pending") ? await Desk.open(c) : null;
   return { items: await Promise.all(list.map((o) => myOrder(c, g, o, desk))), review };
-}
-/** GET /orders/:id：本人看自己的；審核的人看得到學員的。 */
-export async function orderPage(c: Ctx): Promise<OrderPage> {
-  const s = await scopeOf(c);
-  const w = scopeSql(s);
-  const [[o], events, [mine]] = await many<[OrderRow, EventRow, { n: number }]>(
-    c.db,
-    st(c.db, "SELECT * FROM orders WHERE id = ?", c.params.id!),
-    st(c.db, "SELECT * FROM order_events WHERE order_id = ? ORDER BY at, rowid", c.params.id!),
-    st(c.db, `SELECT COUNT(*) AS n FROM orders o WHERE o.id = ? AND ${w.sql}`, c.params.id!, ...w.args),
-  );
-  const review = canReview(s) && mine?.n === 1;
-  if (!o || (o.member_id !== c.me.id && !review)) return notFound("這筆報名");
-  const own = o.member_id === c.me.id;
-  const [g, cards, desk, up] = await Promise.all([
-    c.gate(),
-    c.roster.cards([o.member_id, ...events.map((e) => e.by_id)]).catch(() => new Map<string, Card>()),
-    o.state === "pending" ? Desk.open(c) : null,
-    own ? null : uplines(c, [o.member_id]),
-  ]);
-  return {
-    order: { ...(await myOrder(c, g, o, desk)), cancel: own && (o.state === "pending" || o.state === "ok") }, review,
-    who: own ? null : faceOf(cards, o.member_id, o),
-    up: up ? upText(up(o.member_id)) : "",
-    events: events.map((e) => ({ what: e.what, by: cards.get(e.by_id)?.name ?? (e.by_id === o.member_id ? o.name : ""), title: e.by_title, text: e.text, at: e.at })),
-  };
 }

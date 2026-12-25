@@ -52,7 +52,9 @@ export default function JoinPage() {
     }
   };
   const mine = d.order && (d.order.state === "pending" || d.order.state === "ok") ? d.order : null;
-  const label = !viewer ? "登入後報名" : canCode && text ? "用邀請碼報名" : d.review ? "送出報名" : "免費報名";
+  // 沒有繳費這件事：一律「免費報名」，有原價的只寫原價（杜杜龍 2026-12-13）。
+  const label = !viewer ? "登入後報名" : canCode && text ? "用邀請碼報名" : d.can ? "免費報名" : x.priceTba ? "尚未開放報名" : "目前不能報名";
+  const sub = [x.price ? `原價 ${x.price.toLocaleString("en-US")} 元` : "", d.review && !(canCode && text) ? "審核通過後開通" : ""].filter(Boolean).join("・");
   return (
     <Screen title="報名" up={x.path} onRefresh={reload}>
       <PageHead title={x.title} cover={<Cover pic={x.pic} title={x.title} tint={x.tint} w={Math.min(width, 800)} ratio={ratio} when={whenTag(x.starts, x.ends, today())} eager />} />
@@ -75,7 +77,7 @@ export default function JoinPage() {
       {canCode ? <Field label={mine ? "拿到邀請碼了？輸入就馬上開通" : "邀請碼（沒有可以不填）"} value={code} onChange={setCode} placeholder="邀請你的人給的那一組" max={40} clearable /> : null}
       {!mine || (canCode && text) ? (
         <View style={{ gap: sp(8) }}>
-          <Button variant="register" fullWidth label={label} sub={x.price ? `NT$ ${x.price.toLocaleString("en-US")}` : undefined} loading={busy} why={viewer && !d.can && !canCode ? d.text : undefined} onPress={() => void send()} />
+          <Button variant="register" fullWidth label={label} sub={sub || undefined} loading={busy} why={viewer && !d.can && !canCode ? d.text : undefined} onPress={() => void send()} />
           {viewer && !d.can ? null : (
             <Text variant="callout" tone="muted" center>
               {canCode && text ? "邀請碼對了，當下就開通" : d.text}
@@ -98,7 +100,7 @@ function Facts({ x, review }: { x: CourseCard; review: boolean }) {
     ["calendar-outline", dayRange(x.starts, x.ends, today())],
     ["location-outline", x.online ? "線上" : [...new Set([x.location, ...x.hosts.map((h) => h.name)].filter(Boolean))].join("・")],
     ["person-outline", x.who ? [x.who.name, x.who.rank].filter(Boolean).join(" ") : ""],
-    ["pricetag-outline", x.priceTba ? "費用還沒公布" : x.price ? `NT$ ${x.price.toLocaleString("en-US")}` : "免費"],
+    ["pricetag-outline", x.priceTba ? "費用還沒公布" : x.price ? `原價 ${x.price.toLocaleString("en-US")} 元` : "免費"],
     ["people-outline", x.inviteOnly ? "指定邀請" : x.rank ? `${x.rank.name}以上${x.presidentOk ? "，會長也可以" : ""}` : "所有會員都可以"],
     ["shield-checkmark-outline", review ? "送出後要等人審核" : ""],
   ];
