@@ -20,7 +20,7 @@ export async function browserLogin(c: Ctx, req: Request): Promise<Login | null> 
 /** login＝這個瀏覽器的共用登入編號；vault、roster＝還沒寫的幾句（和通行碼放同一批）。 */
 export type Signed = { login: string; cookies: string[]; vault: Stmt[]; roster: Stmt[] };
 /** 重新算 400 天（每次用到就延長，等於不會過期）。 */
-const renew = (c: Ctx, token: string): string[] => [setCookie(c.issuer, "sso", token, KEEP), wasCookie(c.issuer, true)];
+export const renew = (c: Ctx, token: string): string[] => [setCookie(c.issuer, "sso", token, KEEP), wasCookie(c.issuer, true)];
 
 /**
  * 在這個瀏覽器登入 member。本來就是同一個人：沿用那一筆，只更新「剛剛確認過本人」的時間；

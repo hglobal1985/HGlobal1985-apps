@@ -55,6 +55,13 @@ test("部署後的自動檢查：停機的那一版每一條都對；沒停機�
   assert.ok(bad.includes("版本：還在停機") && bad.includes("沒登入查會員：回 503，應該是 401"), bad.join("；"));
 });
 
+test("沒停機：上線後的自動檢查，每一項都過", async () => {
+  const w = await world();
+  const env = { ...w.env, SHA: "abc123", CLOSED: "0" };
+  const go = (async (url: string, init: RequestInit) => publicFetch(new Request(url, init), env, fakeCtx(), w.deps)) as typeof fetch;
+  assert.deepEqual(await smoke({ url: ISSUER, name: "hglobal-id", sha: "abc123", closed: false, fetch: go }), []);
+});
+
 test("停機：內部連線每一條都 503；排程不跑", async () => {
   const w = await world();
   const env = { ...w.env, ROSTER: untouched, VAULT: untouched, CLOSED: "1" };
