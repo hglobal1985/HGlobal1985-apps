@@ -3,6 +3,7 @@
  *   npm run deploy -w @hg/id               正式上線：只准從乾淨、最新的 main
  *   npm run deploy -w @hg/id -- --closed   停機（全部只回「網站正在升級中」）；再部署一次就開放
  *   npm run deploy -w @hg/id -- --back     馬上換回上一版
+ *   npm run deploy -w @hg/id -- --ready    只先檢查，不換版（停機搬家前先做，停機時就不用等）
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。
  *
  * 順序：檢查 → 兩個資料庫的改動 → 名冊窗口（App 們等著問）→ 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
@@ -40,6 +41,7 @@ else {
   await check();
   book.mark("check");
 }
+if (has("--ready")) process.exit(0);
 if (!closed) {
   await migrate(t);
   wrangler(["deploy", "-c", t.rosterFile]);
