@@ -38,7 +38,9 @@ function Viewer({ items, start = 0, onClose, actions, onIndex }: LightboxProps) 
   return (
     <View style={{ flex: 1, backgroundColor: "black", paddingTop: safe.top, paddingBottom: safe.bottom }}>
       <ZoomBox key={i} onSwipe={go} onDown={onClose}>
-        {item.video ? <Clip src={item.video} poster={item.url} label={item.caption} /> : (
+        {item.video ? (
+          <Clip src={item.video} poster={item.url} label={item.caption} />
+        ) : (
           <>
             {item.w ? <Img src={item.url} w={item.w} fill fit="contain" eager clear fallback="none" /> : null}
             <Img src={item.url} w={1600} fill fit="contain" eager clear alt={item.caption} fallback="none" />

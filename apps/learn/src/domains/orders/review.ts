@@ -3,32 +3,41 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, many, rows, st, write } from "../../kernel/db.ts";
 import { audit } from "../../kernel/audit.ts";
+import { csv } from "../../kernel/csv.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { queued } from "../../kernel/jobs.ts";
 import { unnotify } from "../../kernel/notify.ts";
 import type { TodoSource } from "../../kernel/sources.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
-import { type Card, type OrderState, type ReviewPage, type ReviewRow, clip, viaLabel } from "../../shared.ts";
-import { DONE, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf } from "./data.ts";
+import { type Card, ORDER_LABEL, type OrderState, type ReviewPage, type ReviewRow, clip, twStamp, viaLabel } from "../../shared.ts";
+import { DONE, type EventRow, type OrderRow, WAIT, addEvents, dutyOf, event, faceOf, upText, uplines } from "./data.ts";
 import { Desk, type Scope, canReview, scopeOf, scopeSql } from "./desk.ts";
 import { TELL_AFTER } from "./tell.ts";
 
 const IN = "IN (SELECT value FROM json_each(?))";
 const PAGE = 40;
 
-async function reviewRows(c: Ctx, list: readonly OrderRow[]): Promise<ReviewRow[]> {
-  const cat = await c.catalog();
+async function reviewRows(c: Ctx, list: readonly OrderRow[], full = true): Promise<ReviewRow[]> {
+  const done = JSON.stringify(list.filter((o) => o.state !== "pending").map((o) => o.id));
+  const [cat, up, events] = await Promise.all([
+    c.catalog(),
+    uplines(c, full ? list.map((o) => o.member_id) : []),
+    full && done !== "[]" ? rows<EventRow>(c.db, `SELECT * FROM order_events WHERE order_id ${IN} AND what <> 'send' ORDER BY at, rowid`, done) : [],
+  ]);
   // 名冊剛好沒回答：先用報名當下記的名字，不要整頁打不開。
-  const cards = await c.roster.cards(list.flatMap((o) => [o.member_id, o.by_id])).catch(() => new Map<string, Card>());
+  const cards = await c.roster.cards([...list.map((o) => o.member_id), ...events.map((e) => e.by_id)]).catch(() => new Map<string, Card>());
   return list.map((o) => {
     const x = cat.courses.get(o.course_id);
-    return { id: o.id, state: o.state, via: o.via, need: o.need === 1, who: faceOf(cards, o.member_id, o), course: o.course_id, title: x?.title ?? o.title, path: x?.path ?? null, at: o.at, doneAt: o.done_at, why: o.why, by: o.by_id ? (cards.get(o.by_id)?.name ?? "") : "" };
+    return {
+      id: o.id, state: o.state, via: o.via, need: o.need === 1, who: faceOf(cards, o.member_id, o), up: full ? upText(up(o.member_id)) : "",
+      course: o.course_id, title: x?.title ?? o.title, path: x?.path ?? null, at: o.at,
+      log: events.filter((e) => e.order_id === o.id).map((e) => ({ what: e.what, by: cards.get(e.by_id)?.name ?? "", title: e.by_title, text: e.text, at: e.at })),
+    };
   });
 }
-/** GET /orders/review?state=pending|done&course=&unit=&q=&after=：要審的（放最久的在前面）、審過的（新的在前面）。 */
-export async function reviewPage(c: Ctx): Promise<ReviewPage> {
-  const s = await scopeOf(c);
-  if (!canReview(s)) return fail(403, "forbidden", "只有負責審核報名的人可以看");
+
+/** 要審的（沒處理）、審過的；加上課程、中心、關鍵字。 */
+function condsOf(c: Ctx, s: Scope): { sql: string; args: string[]; done: boolean } {
   const w = scopeSql(s);
   const done = c.q("state") === "done";
   // 一般免費課程自動開通的不用列：沒有人要審。
@@ -40,13 +49,43 @@ export async function reviewPage(c: Ctx): Promise<ReviewPage> {
   const q = (c.q("q") ?? "").trim().slice(0, 50);
   if (q) add("(instr(o.name, ?) > 0 OR instr(o.title, ?) > 0 OR o.id = ?)", q, q, q);
   if (c.q("after")) add(done ? "o.at < ?" : "o.at > ?", c.q("after")!);
-  const [list, [wait]] = await many<[OrderRow, { n: number }]>(
-    c.db,
-    st(c.db, `SELECT o.* FROM orders o WHERE ${conds.join(" AND ")} ORDER BY o.at ${done ? "DESC" : ""} LIMIT ${PAGE + 1}`, ...args),
-    st(c.db, `SELECT COUNT(*) AS n FROM orders o WHERE o.state = 'pending' AND ${w.sql}`, ...w.args),
-  );
+  return { sql: conds.join(" AND "), args, done };
+}
+async function myScope(c: Ctx): Promise<Scope> {
+  const s = await scopeOf(c);
+  return canReview(s) ? s : fail(403, "forbidden", "只有負責審核報名的人可以看");
+}
+const waiting = (c: Ctx, s: Scope): Stmt => {
+  const w = scopeSql(s);
+  return st(c.db, `SELECT COUNT(*) AS n FROM orders o WHERE o.state = 'pending' AND ${w.sql}`, ...w.args);
+};
+/** GET /orders/review?state=pending|done&course=&unit=&q=&after=：要審的（放最久的在前面）、審過的（新的在前面）。 */
+export async function reviewPage(c: Ctx): Promise<ReviewPage> {
+  const s = await myScope(c);
+  const { sql, args, done } = condsOf(c, s);
+  const [list, [wait]] = await many<[OrderRow, { n: number }]>(c.db, st(c.db, `SELECT o.* FROM orders o WHERE ${sql} ORDER BY o.at ${done ? "DESC" : ""} LIMIT ${PAGE + 1}`, ...args), waiting(c, s));
   const page = list.slice(0, PAGE);
   return { items: await reviewRows(c, page), next: list.length > PAGE ? page.at(-1)!.at : null, wait: wait?.n ?? 0 };
+}
+/** 我負責審核的還有幾筆；沒有審核的工作是 null。 */
+export async function reviewWait(c: Ctx): Promise<number | null> {
+  const s = await scopeOf(c);
+  return canReview(s) ? ((await many<[{ n: number }]>(c.db, waiting(c, s)))[0][0]?.n ?? 0) : null;
+}
+/** GET /orders/review.csv：畫面上篩選到的那些，最多 5000 筆。 */
+export async function reviewCsv(c: Ctx): Promise<Response> {
+  const { sql, args, done } = condsOf(c, await myScope(c));
+  const list = await rows<OrderRow>(c.db, `SELECT o.* FROM orders o WHERE ${sql} ORDER BY o.at DESC LIMIT 5000`, ...args);
+  const [cat, up, cards] = await Promise.all([c.catalog(), uplines(c, list.map((o) => o.member_id)), c.roster.cards(list.flatMap((o) => [o.member_id, o.by_id])).catch(() => new Map<string, Card>())]);
+  await write(c.db, [audit(c, "roster.export", "order", "", `報名審核${done ? "紀錄" : "待審核"}（${list.length} 筆）`)]);
+  return csv(done ? "報名審核紀錄" : "待審核的報名", [
+    ["報名編號", "姓名", "獎銜", "中心", "上手白金", "上手鑽石", "課程", "報名方式", "狀態", "報名時間", "審核人", "審核時間", "原因"],
+    ...list.map((o) => {
+      const who = faceOf(cards, o.member_id, o);
+      const u = up(o.member_id);
+      return [o.id, who.name, who.rank, who.center, u.platinum, u.diamond, cat.courses.get(o.course_id)?.title ?? o.title, viaLabel(o.via, o.need === 1), ORDER_LABEL[o.state], twStamp(o.at), o.by_id ? faceOf(cards, o.by_id).name : "", o.done_at ? twStamp(o.done_at) : "", o.why];
+    }),
+  ]);
 }
 
 /** 把一批報名改成新的狀態：資格、紀錄、通知、復原都一起。from＝原本要是哪些狀態。 */
@@ -136,11 +175,11 @@ export const orderTodos: TodoSource = {
       st(c.db, `SELECT o.* FROM orders o WHERE o.state = 'pending' AND ${w.sql} ORDER BY o.at LIMIT 50`, ...w.args),
       st(c.db, `SELECT COUNT(*) AS n FROM orders o WHERE o.state = 'pending' AND ${w.sql}`, ...w.args),
     );
-    const show = await reviewRows(c, list);
+    const show = await reviewRows(c, list, false);
     return {
       n: n?.n ?? 0,
       items: show.map((r) => ({
-        id: `order:${r.id}`, kind: "order", who: r.who.id, title: `${r.who.name} 報名「${r.title}」`, at: r.at, link: `/me/orders/${r.id}`,
+        id: `order:${r.id}`, kind: "order", who: r.who.id, title: `${r.who.name} 報名「${r.title}」`, at: r.at, link: "/me/orders?tab=wait",
         lines: [[r.who.center, r.who.rank].filter(Boolean).join("・"), viaLabel(r.via, r.need)].filter(Boolean),
         buttons: [
           { label: "通過", path: "/orders/review", body: { ids: [r.id], ok: true }, tone: "main" as const },
