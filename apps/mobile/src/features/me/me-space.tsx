@@ -119,7 +119,8 @@ function Thumb({ uri }: { uri: string | null | undefined }) {
 
 function Overview({ o }: { o: StorageOverview }) {
   const { c } = useTheme();
-  const pct = o.quota > 0 ? Math.min(1, o.used / o.quota) : 0;
+  const known = !o.quotaUnsure && o.quota > 0; // 總容量暫時查不到時不畫容量條，才不會誤顯示成快滿了
+  const pct = known ? Math.min(1, o.used / o.quota) : 0;
   const open = (it: StorageItemBrief) => router.push(`/f/${it.id}` as never);
   return (
     <View style={{ gap: space.sm }}>
@@ -128,7 +129,7 @@ function Overview({ o }: { o: StorageOverview }) {
           已用 {bytesText(o.used)}
           {o.quotaUnsure ? "（總容量暫時查不到，稍後再看）" : o.quota > 0 ? ` ／ ${bytesText(o.quota)}（還剩 ${bytesText(Math.max(0, o.quota - o.used))}）` : "（容量不限）"}
         </AppText>
-        {o.quota > 0 ? (
+        {known ? (
           <View style={[styles.bar, { backgroundColor: c.border }]}>
             <View style={{ width: `${Math.round(pct * 100)}%`, height: "100%", borderRadius: 6, backgroundColor: pct > 0.9 ? c.danger : c.accent }} />
           </View>

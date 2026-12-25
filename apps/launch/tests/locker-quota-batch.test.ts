@@ -158,6 +158,11 @@ test("獎銜知道、只有加入日期沒有回答：至少有基本容量，�
   assert.equal((await uploadRoom(env, env.DB, "j_1", 1024 ** 2, true)).quota, 0, "已經收到的檔案不擋");
   assert.match(await quotaStatsText(env, env.DB, "j_1", ""), /總容量暫時查不到/);
   assert.equal((await transcribeQuota(env, env.DB, "j_1")).unsure, true);
+  // 有特殊指定的：還不知道的年資獎勵不可以算進「特別指定」多給的容量裡
+  await env.DB.prepare("INSERT INTO locker_quota_overrides (member_sub, gb, note) VALUES ('j_1', 100, '')").run();
+  const text = await quotaStatsText(env, env.DB, "j_1", "");
+  assert.match(text, /總容量100GB/);
+  assert.match(text, /特別指定 100GB/);
 });
 
 test("獎銜明確不能用逐字稿的：加入日期沒有回答也照樣說不能用，不是「暫時查不到」", async () => {

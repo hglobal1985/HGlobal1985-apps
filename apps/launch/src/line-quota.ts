@@ -66,7 +66,7 @@ export async function quotaStatsText(env: Env, db: D1Database, sub: string, hell
   else lines.push(`💾 總容量${gbText(q.gb)}`, `📦 已使用${sizeText(used)}（${pct(used, total) || "0%"}）`, `✨ 剩餘${sizeText(Math.max(0, total - used))}`);
   // 容量來源：最高獎銜的應得容量（不逐階列）、年資幾年加多少；特別指定或創辦人多給的放「加碼容量」。
   const rankName = (code?: string) => (code ? (rankMap.get(code)?.name ?? code) : "");
-  const tierGb = t.source === "tier" ? t.gb : 0;
+  const tierGb = t.source === "tier" && !t.unsure ? t.gb : 0; // 年資獎勵還不知道就不要相減
   lines.push("", "====容量來源====", "🏅 獎銜", t.source === "unknown" ? "暫時查不到" : t.source === "tier" ? `${rankName(t.myRank) || rankName(t.rank)}｜${t.baseGb ? gbText(t.baseGb) : "不限"}` : `${rankName(t.myRank) || "未取得"}｜0GB`, "⭐ 年資", t.source === "unknown" || t.levelUnsure ? "暫時查不到" : `${t.level ?? 0}年｜${gbText(t.source === "tier" ? (t.bonusGb ?? 0) : 0)}`);
   const extra = founder ? "不限（寰宇創辦人）" : q.source === "override" ? (q.gb === 0 ? "不限（特別指定）" : q.gb > tierGb && tierGb > 0 ? `+${gbText(q.gb - tierGb)}（特別指定）` : `特別指定 ${gbText(q.gb)}`) : "無";
   lines.push("🎁 加碼容量", extra);

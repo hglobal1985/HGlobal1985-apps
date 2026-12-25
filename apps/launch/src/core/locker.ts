@@ -812,6 +812,7 @@ function uploadIdOf(owner: string, key: string): string {
  * 會員中心這次沒有回答就請他稍後再試（busy；LINE 收到的，line.ts 的 processLineInbox 會留到下一輪再存），不可以說成獎銜不能用。
  * 只有年資獎勵不知道（unsure）時，用一定有的基本容量算：放得下就照樣存，放不下才請他稍後再試。
  * received＝檔案已經收到了（大檔分段上傳的最後一步，開始時已經檢查過；視頻號下載好之後）：查不到就不擋、只看單檔上限，不可以因此把整支檔案丟掉。
+ * 回傳的 unsure＝剩餘空間比單檔上限小、而且年資獎勵還不知道：邊存邊擋下來時，可能只是少算了年資獎勵。
  */
 export async function uploadRoom(env: Env, db: D1Database, owner: string, size: number, received = false): Promise<{ maxBytes: number; maxMb: number; quota: number; quotaGb: number; used: number; unsure: boolean }> {
   const app = (await loadConfig(db)).app;
@@ -826,9 +827,9 @@ export async function uploadRoom(env: Env, db: D1Database, owner: string, size: 
     if (q.unsure) return busy();
     throw new LockerError("quota", `儲存櫃空間已滿（上限 ${q.gb}GB）`);
   }
-  return { maxBytes, maxMb: app.lockerFileMaxMb, quota, quotaGb: q.gb, used, unsure: !!q.unsure };
+  return { maxBytes, maxMb: app.lockerFileMaxMb, quota, quotaGb: q.gb, used, unsure: !!q.unsure && quota > 0 && quota - used < maxBytes };
 }
-/** 邊存邊發現太大（不知道檔案大小時）：年資獎勵還不知道的話，超過的可能只是基本容量，請他稍後再試。 */
+/** 邊存邊發現太大（不知道檔案大小時）：可能只是少算了年資獎勵的，請他稍後再試；超過單檔上限的等再久也存不了，照實說。 */
 function storeFailed(e: unknown, maxMb: number, unsure: boolean): never {
   if (!(e instanceof ImportError)) throw e;
   if (e.code !== "file_too_large") throw new LockerError(e.code, e.message);

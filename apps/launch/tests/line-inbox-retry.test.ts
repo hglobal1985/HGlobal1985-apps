@@ -6,6 +6,7 @@ import { clearQuotaMemo } from "../src/core/locker-quota.ts";
 import { finishLockerUpload } from "../src/core/locker.ts";
 import type { D1Database, Env } from "../src/d1.ts";
 import { batchReplyText, cleanLineInbox, processLineInbox, setLineFetch } from "../src/line.ts";
+import { loadConfig, saveConfig } from "../src/ui-config.ts";
 import { createTestDb } from "./sqlite-d1.ts";
 
 // 2026-12-25：LINE 收件匣的重試。以前暫時失敗的會在同一輪馬上再試，幾秒鐘就把 6 次用完、標成失敗；
@@ -136,6 +137,20 @@ test("獎銜知道、只有加入日期沒有回答：基本容量放得下就�
   central(() => false);
   await processLineInbox(env, db);
   assert.equal((await state()).a2, "done 2");
+});
+
+test("超過單檔上限、LINE 沒說檔案多大：加入日期沒有回答也照實說太大，不會每一輪整支重新下載", async () => {
+  const { env, db, state } = await setup([["a1", "a"]]);
+  await db.prepare("UPDATE line_inbox SET file_size = 0").run();
+  const cfg = await loadConfig(db);
+  await saveConfig(db, { ...cfg, app: { ...cfg.app, lockerFileMaxMb: 1 } });
+  let asked = 0;
+  setLineFetch((async () => (asked++, new Response(new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array(2 * 1024 ** 2)), c.close()) }), { headers: { "content-type": "application/pdf" } }))) as typeof fetch);
+  central((q) => q.fields.includes("join_date"));
+  await lookupSharerRank("s", "a");
+  for (let round = 0; round < 3; round++) await processLineInbox(env, db);
+  assert.match((await state()).a1!, /^fail 1 E03/);
+  assert.equal(asked, 1);
 });
 
 test("存到一半被中斷的：還沒滿 6 次就再試；滿 6 次標成失敗，不會一直顯示「正在存」", async () => {
