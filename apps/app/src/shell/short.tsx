@@ -2,13 +2,14 @@
  * 短網址：/013、/013/5、/TW1234567、/icook/001…先問伺服器這是什麼（GET /at），再畫那一頁，網址不會變。
  * 也是「找不到這一頁」和「夫妻共用一個編號，選一位」的地方。
  */
-import { useGlobalSearchParams, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
 import { useEffect, type ComponentType } from "react";
 import { useApi } from "@kit/data";
 import { go } from "@kit/layers";
 import { Avatar, Button, EmptyState, ErrorView, lazyPage, ListRow, Loading, Screen } from "@kit/ui";
 import { asksAt, atMoved, atUrl, movedPath } from "@shared/routes.ts";
 import type { At, AtKind } from "@shared/boot.ts";
+import { useSearch } from "./search.ts";
 
 /** rest＝再後面那一段（雲端檔案的資料夾、檔案編號）。 */
 export type ShortProps = { id: string; path: string; rest?: string };
@@ -22,12 +23,6 @@ const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
   list: lazyPage<ShortProps>(() => import("@/features/lists/list-page")),
   recipe: lazyPage<ShortProps>(() => import("@/features/recipes/recipe-page")),
 };
-/** 網址問號後面的（?3 這種沒有值的也要）。 */
-function useSearch(): string {
-  const { path: _path, ...rest } = useGlobalSearchParams<Record<string, string>>();
-  return Object.entries(rest).map(([k, v]) => (v ? `${encodeURIComponent(k)}=${encodeURIComponent(v)}` : encodeURIComponent(k))).join("&");
-}
-
 export default function ShortPage() {
   const path = usePathname();
   const search = useSearch();

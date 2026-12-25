@@ -203,7 +203,10 @@ test("成效：人數、滑走、看完、幾秒開始播都對得上；調成�
   const get = async (q = "") => (await w.as("super").get(`/admin/reels-stats${q}`)).body;
   const all = await get();
   assert.deepEqual([all.total.shows, all.total.skips, all.total.fulls, all.since], [12, 6, 6, twDay()]);
-  assert.deepEqual([all.best[0].video.id, all.best[0].full, all.best[0].video.title, all.worst[0].video.id, all.worst[0].skip], ["l-n1", 100, "從一個決定開始", "l-s1", 100]);
+  assert.deepEqual([all.ranks.full.length, all.ranks.full[0].video.id, all.ranks.full[0].video.title, all.ranks.skip[0].video.id, all.ranks.skip[0].n.skips], [1, "l-n1", "從一個決定開始", "l-s1", 6]);
+  const never = await w.as("super").get<{ items: { id: string }[]; next: string | null }>("/admin/reels-stats/never");
+  assert.equal(never.body.items.length, all.never);
+  assert.ok(never.body.items.every((x) => !["l-n1", "l-s1"].includes(x.id)));
   assert.deepEqual([all.starts[0].plat, all.starts[0].next.n, all.starts[0].next.b4, all.leave[0].n, all.leave[4].n], ["iphone", 13, 13, 6, 6], "幾秒開始播不分身分");
   assert.equal((await get("?who=partner")).total.shows, 6);
   assert.equal((await get("?self=1&days=30")).total.shows, 13, "管理員自己滑的要勾才算");
@@ -212,6 +215,9 @@ test("成效：人數、滑走、看完、幾秒開始播都對得上；調成�
   const r = await w.as("super").post("/admin/reels-stats/weight", { id: "l-s1", w: 0 });
   assert.ok(r.status === 200 && r.body.undo);
   await w.as("super").post("/admin/reels-stats/weight", { id: "l-s2", w: 0.5 });
+  const after = await get();
+  assert.deepEqual(after.tune, { "l-s1": 0, "l-s2": 0.5 });
+  assert.deepEqual([after.ranks.skip[0].video.id, after.ranks.skip[0].video.off, after.total.shows], ["l-s1", true, 12], "不要出現之後，以前的次數還在，看得到、可以改回平常");
   assert.ok(!(await slide(w, "guest", 40)).filter(isReel).some((x) => x.lessonId === "l-s1"));
   assert.equal((await w.as("super").post("/admin/reels-stats/weight", { id: "l-s1", w: 9 })).status, 400);
 });

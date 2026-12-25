@@ -1,16 +1,16 @@
 /** 後台「短影音成效」：數字從加總表讀，排行和建議用 packages/shared/src/reel-stats.ts 算；可以直接把一支調成少出現、照建議改比例。 */
-import { type ReelStats, STAT_DAYS, STAT_WHO, type StatView, type StatVideo, type StatWho, addDays, setWant, statView, tagKind, tagName, tipOf, twDay } from "../../shared.ts";
+import { type ReelStats, type ReelStatsPage, STAT_DAYS, STAT_WHO, type StatVideo, type StatWho, addDays, neverShown, setWant, statView, tagKind, tagName, tipOf, twDay } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { loadSetting, saveSetting } from "../../kernel/setting.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 import { coverOf, lessonPic, pubUrl, seriesPath, brandPath } from "../catalog/index.ts";
-import type { Catalog } from "../catalog/types.ts";
+import { lessonTags } from "../catalog/access.ts";
+import type { Catalog, Lesson } from "../catalog/types.ts";
 import { type Clip, clipsOf } from "./clips.ts";
 import { poolOf, usualOf } from "./pool.ts";
 
-export type ReelStatsPage = StatView & { /** 從哪一天開始有紀錄。 */ since: string | null };
 
 const daysOf = (v: string | null) => STAT_DAYS.find((d) => String(d) === v) ?? 7;
 async function load(c: Ctx, days: number): Promise<ReelStats & { since: string | null }> {
@@ -28,17 +28,20 @@ async function load(c: Ctx, days: number): Promise<ReelStats & { since: string |
     poolOf(c), usualOf(c), clipsOf(c), c.settings("topics"), c.settings("reel_tips"), c.catalog(),
   ]);
   const today = twDay(c.ms);
+  const gone = [...new Set(numbers.map((x) => x.id))].flatMap((id) => (pool.at.has(id) ? [] : (cat.lessons.get(id) ?? [])));
   return {
     rows: numbers, daily, hours, doc, since: since[0]?.day ?? null,
     starts: starts.map((x) => ({ ...x, first: !!x.first })),
     videos: [
-      ...pool.list.map((x): StatVideo => ({ id: x.id, title: x.l.title, course: x.c.title, path: `${x.c.path}?${x.c.nos.get(x.id) ?? `lesson=${x.id}`}`, pic: lessonPic(x.l)?.src ?? null, tags: x.tags, w: usual[x.id] ?? 0.002 })),
+      ...pool.list.map((x) => videoOf(x.l, x.tags, usual[x.id] ?? 0.002)),
+      ...gone.map((l) => ({ ...videoOf(l, lessonTags(l), 0), off: true })),
       ...clips.map((x) => clipVideo(cat, x)),
     ],
     names: Object.fromEntries([...new Set(pool.list.flatMap((x) => x.tags))].map((t) => [t, labelOf(cat, t)])),
     no: Object.entries(tips.no).filter(([, until]) => until > today).map(([k]) => k),
   };
 }
+const videoOf = (l: Lesson, tags: string[], w: number): StatVideo => ({ id: l.id, title: l.title, course: l.course.title, path: `${l.course.path}?${l.course.nos.get(l.id) ?? `lesson=${l.id}`}`, pic: lessonPic(l)?.src ?? null, tags, w });
 function clipVideo(cat: Catalog, x: Clip): StatVideo {
   const s = x.kind === "series" ? cat.series.get(x.target) : undefined;
   const b = x.kind === "brand" ? cat.brands.get(x.target) : undefined;
@@ -53,10 +56,16 @@ function labelOf(cat: Catalog, tag: string): string {
 }
 
 /** ?days=7|30|90|0（0＝全部時間）、?who=身分（不寫＝全部）、?self=1＝超級管理員自己滑的也算。 */
+const whoOf = (c: Ctx): StatWho | "all" => STAT_WHO.find((w) => w.key === c.q("who"))?.key ?? "all";
 export async function statsPage(c: Ctx): Promise<ReelStatsPage> {
-  const who = STAT_WHO.find((w) => w.key === c.q("who"))?.key ?? "all";
-  const s = await load(c, daysOf(c.q("days")));
-  return { ...statView(s, who as StatWho | "all", c.q("self") === "1"), since: s.since };
+  const [s, tune] = await Promise.all([load(c, daysOf(c.q("days"))), c.settings("reel_tune")]);
+  return { ...statView(s, whoOf(c), c.q("self") === "1"), since: s.since, tune: tune.lesson };
+}
+/** 這段時間一次都沒有出現過的影片，一頁 40 支。 */
+export async function neverPage(c: Ctx): Promise<{ items: StatVideo[]; next: string | null }> {
+  const list = neverShown(await load(c, daysOf(c.q("days"))), whoOf(c), c.q("self") === "1");
+  const from = c.qn("after", 0, 0, list.length);
+  return { items: list.slice(from, from + 40), next: from + 40 < list.length ? String(from + 40) : null };
 }
 /** 成效頁上的建議：yes＝照建議改比例；不要的 30 天內不再出現。 */
 export async function answerTip(c: Ctx): Promise<{ undo: UndoInfo }> {

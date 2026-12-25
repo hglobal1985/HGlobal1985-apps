@@ -10,6 +10,7 @@ import { useLayer } from "../layers/use-layer.ts";
 import { useLayout } from "../theme/layout.ts";
 import { useDeviceInsets } from "../theme/safe-area";
 import { useTheme } from "../theme/theme.tsx";
+import { through } from "../theme/through.ts";
 import { shadow } from "../theme/tokens.ts";
 import { useVisible } from "../theme/visible";
 import { Button } from "./button.tsx";
@@ -112,7 +113,7 @@ export function BottomSheet({ onClose, title, subtitle, right, children, footer,
             style={{ flex: 1, backgroundColor: c.dim, opacity: 0.45 }}
           />
         </Animated.View>
-        <View style={{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: bottom, pointerEvents: "box-none" }}>
+        <View style={[{ flex: 1, justifyContent: "flex-end", alignItems: "center", paddingBottom: bottom }, through]}>
           <Animated.View
             {...m.panel}
             style={[

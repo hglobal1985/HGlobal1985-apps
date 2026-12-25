@@ -17,5 +17,8 @@ export const tabNow = createStore<TabKey | null>((tabKv.get("hg_tab") as TabKey)
 tabNow.subscribe(() => tabKv.set("hg_tab", tabNow.get() ?? ""));
 /** 人還在分頁自己那一頁，可是已經不是一開始的樣子（換了分類、打了搜尋字、滑到第 2 支）：那一頁用 useAway() 說一聲，分頁列會多一個返回小箭頭。 */
 export const aways = createStore<Partial<Record<TabKey, boolean>>>({});
+/** 平常等手機有空才跑的小程式（always.tsx），這一頁現在就要：課程頁一打開就要播放器。 */
+export const early = createStore<readonly string[]>([]);
+export const needNow = (name: string): void => early.set((l) => (l.includes(name) ? l : [...l, name]));
 /** 還有幾頁的程式正在下載。 */
 export const loadingPages = createStore(0);

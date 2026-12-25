@@ -11,7 +11,7 @@ import type { StudioCourse } from "@shared/studio.ts";
 import { carry } from "./carry.ts";
 import { Desk, DeskProvider, useChanges } from "./desk.ts";
 import { Editor, type Kept } from "./editor.tsx";
-import { addLessons } from "./order.ts";
+import { pour } from "./imports/pour.ts";
 import { publish } from "./publish.ts";
 
 const one = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
@@ -44,7 +44,11 @@ function Room({ now, fresh }: { now: StudioCourse; fresh: boolean }) {
     const had = fresh ? carry.get() : null;
     if (had) {
       d.know(...had.media);
-      d.set((doc) => addLessons(doc, had.lessons, ""));
+      d.set((doc) => {
+        const got = pour(doc, had, "");
+        d.after = got.after;
+        return got.doc;
+      });
     }
     return d;
   });

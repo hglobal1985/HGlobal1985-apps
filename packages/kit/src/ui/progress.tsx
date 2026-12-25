@@ -13,9 +13,9 @@ export function ProgressRing({ value, size = 52, stroke = 5, color, children, la
   const round = 2 * Math.PI * r;
   return (
     <View role="progressbar" aria-label={label} aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100} style={{ width: px, height: px, alignItems: "center", justifyContent: "center" }}>
-      <Svg width={px} height={px} style={{ position: "absolute", transform: [{ rotate: "-90deg" }] } as object}>
+      <Svg width={px} height={px} style={{ position: "absolute" } as object}>
         <Circle cx={px / 2} cy={px / 2} r={r} fill="none" stroke={c.track} strokeWidth={stroke} />
-        {v > 0 ? <Circle cx={px / 2} cy={px / 2} r={r} fill="none" stroke={color ?? c.accent} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${round * v} ${round}`} /> : null}
+        {v > 0 ? <Circle cx={px / 2} cy={px / 2} r={r} fill="none" stroke={color ?? c.accent} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${round * v} ${round}`} transform={`rotate(-90 ${px / 2} ${px / 2})`} /> : null}
       </Svg>
       {children}
     </View>

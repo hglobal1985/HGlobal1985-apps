@@ -3,14 +3,16 @@ import type { CoursePage, PageBlock, PageLesson, PagePerson, Seen } from "../../
 import type { Ctx } from "../../kernel/ctx.ts";
 import { many, st } from "../../kernel/db.ts";
 import { busy, fail, notFound } from "../../kernel/http.ts";
-import { type CourseGate, courseCard, lessonRow, pubUrl, whosOf } from "../catalog/index.ts";
+import { type CourseGate, courseCard, lessonRow, pubUrl, secondsOf, whosOf } from "../catalog/index.ts";
 import type { Catalog, Course, Lesson } from "../catalog/types.ts";
 import { lessonMoved } from "../share/index.ts";
 
 /** 從網址打開的一律當成「有連結」（私密連結的課才看得到）；鎖住的照樣給標題、封面和教材名稱，播放時再擋一次。 */
 export async function coursePage(c: Ctx): Promise<CoursePage> {
   const cat = await c.catalog();
-  const x = cat.courses.get(c.params["id"]!);
+  const id = c.params["id"]!;
+  // 舊的通知、網址用課程號碼（/course/88/comments）。
+  const x = cat.courses.get(id) ?? (/^\d+$/.test(id) ? cat.list.find((v) => String(v.no) === id) : undefined);
   if (!x) return notFound("這門課");
   const g = await c.gate();
   const at = g.course(x, true);
@@ -30,7 +32,7 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
     full: x.full.map((l) => l.id),
     people: people.list,
     follow: { on: n.on, n: n.subs },
-    views: n.views,
+    views: n.views, dates: x.showDates,
     comments: n.comments,
     now: nowOf(x, lessons, n.seen),
     done: x.learn.filter((l) => n.seen.get(l.play)?.my.done).length,
@@ -43,18 +45,36 @@ export async function coursePage(c: Ctx): Promise<CoursePage> {
 function blocksOf(x: Course): PageBlock[] {
   const loose = x.lessons.filter((l) => !l.block);
   const own = x.blocks.map((b): PageBlock => ({
-    id: b.id, no: b.no, title: b.title || b.link?.title || "",
+    id: b.id, no: b.no, title: b.title || b.link?.title || "", seconds: longOf(b.lessons),
     from: b.link && b.link.course !== x ? { title: b.link.course.title, path: b.link.course.path } : null,
     lessons: b.lessons.map((l) => l.id),
   }));
-  return [...(loose.length ? [{ id: "", no: null, title: "", from: null, lessons: loose.map((l) => l.id) }] : []), ...own.filter((b) => b.lessons.length)];
+  return [...(loose.length ? [{ id: "", no: null, title: "", seconds: longOf(loose), from: null, lessons: loose.map((l) => l.id) }] : []), ...own.filter((b) => b.lessons.length)];
 }
-/** 以前分享過、現在搬到別門課的教材。 */
+/** 這幾筆加起來多長：同一支影片的起訖有重疊時，重疊的只算一次。 */
+function longOf(list: readonly Lesson[]): number {
+  const by = new Map<string, [from: number, to: number][]>();
+  for (const l of list) {
+    const from = l.start ?? 0;
+    if (l.media) by.set(l.media.ref, [...(by.get(l.media.ref) ?? []), [from, from + secondsOf(l)]]);
+  }
+  let sum = 0;
+  for (const parts of by.values()) {
+    let end = -1;
+    for (const [from, to] of parts.sort((a, b) => a[0] - b[0])) {
+      sum += Math.max(0, to - Math.max(from, end));
+      end = Math.max(end, to);
+    }
+  }
+  return Math.round(sum);
+}
+/** 以前分享過的號碼，現在要去別的地方：教材搬到別門課了，或和同一門課的另一支合併了。 */
 function movedOf(cat: Catalog, x: Course): Record<string, string> {
   const here = new Set([...x.items, ...x.full].map((l) => l.id));
   const out: Record<string, string> = {};
-  for (const [id, no] of x.nos) {
-    const to = here.has(id) ? null : lessonMoved(cat, x.id, String(no));
+  for (const [no, id] of x.byNo) {
+    const own = x.nos.get(id);
+    const to = !here.has(id) ? lessonMoved(cat, x.id, String(no)) : own === no ? null : `${x.path}?${own}`;
     if (to) out[no] = to;
   }
   return out;
