@@ -87,7 +87,7 @@ export const talkSettings = {
     return { ...n, push: picks(obj(v).push, ["ring", "quiet", "none"]), mail: picks(obj(v).mail, ["now", "daily", "off"]), monthly: monthly(obj(v).monthly) };
   }),
   locker: setting<LockerSettings>(LOCKER, lockerRules),
-  line: setting<LineSettings>({ undoDays: 30, replies: {} }, (v) => ({ undoDays: Math.round(number(obj(v).undoDays, 1, 365, 30)), replies: cleanReplies(obj(v).replies) })),
+  line: setting<LineSettings>({ undoDays: 30, replies: {} }, (v) => ({ undoDays: Math.round(number(obj(v).undoDays, 1, 30, 30)), replies: cleanReplies(obj(v).replies) })),
   channel: setting(CHANNEL_TUNE, shape(CHANNEL_TUNE, { wLike: [0, 20], wSave: [0, 20], wDwell: [0, 20], wSkip: [0, 20], dwellSec: [1, 60], fullSec: [2, 300], skipSec: [0, 10], halfLifeDays: [1, 365], wPersonal: [0, 10], wFresh: [0, 10], freshHalfDays: [0.5, 90], wPop: [0, 10], explorePct: [0, 100], seenHours: [0, 720], maxSameOwner: [1, 10], maxSameKind: [1, 10], wKindMix: [0, 10], pageSize: [6, 30] })),
   schedule_remind: setting<ScheduleRemind>(REMIND, (v) => ({ ...remind(v), target: obj(v).target === "next" ? "next" : "this" })),
 };

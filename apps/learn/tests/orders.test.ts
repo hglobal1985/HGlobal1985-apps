@@ -119,7 +119,7 @@ test("指定邀請制：沒有邀請碼等審核、有邀請碼當下開通；�
 
 test("不能報名的：獎銜不夠、不用報名、沒上架、訪客、下架", async () => {
   const w = await world();
-  w.env.DB.raw.exec("UPDATE courses SET min_rank = 'r9', president_ok = 1 WHERE id = 'c-free'; UPDATE versions SET n = n + 1");
+  w.env.DB.raw.exec("UPDATE courses SET min_rank = 'Platinum', president_ok = 1 WHERE id = 'c-free'; UPDATE versions SET n = n + 1");
   w.env.MEMORY!.versionsAt = 0;
   const no = await join(w, "newbie", "c-free");
   assert.deepEqual([no.status, no.body.error?.code], [403, "rank"]);
