@@ -5,7 +5,7 @@
   "main": "expo-router/entry",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --no-warnings --test 'tests/**/*.test.ts'",
+    "test": "node --no-warnings --test 'tests/**/*.test.ts' 'stage/tests/**/*.test.ts'",
     "web": "expo start --web",
     "build": "node scripts/build.mjs"
   },
