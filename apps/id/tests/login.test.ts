@@ -2,19 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { NewSession } from "../../../packages/member-kit/src/types.ts";
 import { codeOf } from "../dev/providers.ts";
-import { hashSecret, randomToken } from "../src/lib/crypto.ts";
+import { randomToken } from "../src/lib/crypto.ts";
 import { drainOutbox } from "../src/lib/db.ts";
-import { Browser, CALLBACK, locationOf, rowsOf, type World, world } from "./world.ts";
-
-const LINE = { sub: "line-partner", name: "林示範", picture: "https://profile.line-scdn.net/x" };
-const partner = (w: World) => w.logins([{ member: "partner", provider: "line" }]);
-/** 登入到 App 換好登入串為止。 */
-async function appLogin(w: World, b: Browser, provider = "line", who: Parameters<Browser["signIn"]>[1] = LINE): Promise<NewSession> {
-  const to = await b.signIn(provider, who);
-  const r = await w.call<NewSession>("session/redeem", { code: to.searchParams.get("code"), state: "app-state-1", device: "測試機", platform: "web" });
-  assert.equal(r.status, 200, JSON.stringify(r.data));
-  return r.data;
-}
+import { appLogin, CALLBACK, LINE, locationOf, oldLogin, partner, rowsOf, U, type World, world } from "./world.ts";
 
 test("用 LINE 登入：送去 LINE、帶通行碼回 App、換到登入、認得人", async () => {
   const w = await world();
@@ -258,15 +248,6 @@ test("加一種登入方式：同一個瀏覽器出發又回來才接；別人�
   assert.equal((await w.call("login/remove", { provider: "line" }, s.token)).status, 200);
   assert.equal((await w.call("login/remove", { provider: "google" }, s.token)).status, 409);
 });
-
-/** 放一筆舊接法的登入（和搬家帶來的一樣）。 */
-async function oldLogin(w: World, id: string, kind: string, member: string, more: { app?: string; shared?: string } = {}): Promise<string> {
-  const secret = randomToken();
-  const at = "2026-10-01T00:00:00.000Z";
-  w.vault.raw.prepare("INSERT INTO logins (id, member_id, kind, app, hash, shared, device, how, auth_at, created_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, '舊手機', 'google', ?, ?, ?)").run(id, member, kind, more.app ?? null, await hashSecret(secret), more.shared ?? null, at, at, at);
-  return `${id}.${secret}`;
-}
-const U = (n: number) => `0195f000-0000-7000-8000-00000000000${n}`;
 
 test("舊憑證換新的登入：可以重複換、舊的還在；別款 App 的憑證不能拿來換", async () => {
   const w = await world();

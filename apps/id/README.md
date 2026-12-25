@@ -34,7 +34,7 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | 429 | 太多次 | 顯示 `message` |
 | 503 | 會員中心忙 | 「會員中心忙線中，請稍後再試」。**不可以說成沒登入或沒權限** |
 
-「誰」這一欄：App＝App 的伺服器自己叫（不用登入串）；我＝登入的人。
+「誰」這一欄：App＝只有 App 的伺服器自己可以叫（從前台網頁轉過來的一律回 404）；我＝登入的人；大家＝沒登入也可以。
 
 ## 登入的大門（公開網址，整頁轉過去）
 
@@ -72,12 +72,13 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 
 | 路徑 | 誰 | 送 | 回 |
 |---|---|---|---|
-| `login/open` | App | – | `{ providers: [{ id, name }] }` 哪幾種登入開著 |
+| `login/open` | 大家 | – | `{ providers: [{ id, name }] }` 哪幾種登入開著 |
 | `session/redeem` | App | `{ code, state, device?, platform? }`，或主畫面通行證 `{ pass, device?, platform? }` | `NewSession { sid, token, answer }`；400 `bad_code`＝用過或過期 |
-| `session/upgrade` | App | `{ refreshToken?, accessToken?, ssoToken?, device?, platform? }`：舊版存在瀏覽器裡的憑證，有哪個給哪個 | `NewSession`。**可以重複換，舊的不會作廢**；401 `signed_out`＝真的登出了，其他錯誤都要留著舊憑證下次再換 |
+| `session/upgrade` | App | `{ refreshToken?, accessToken?, ssoToken?, device?, platform? }`：舊版存在瀏覽器裡的憑證，有哪個給哪個 | `NewSession`。**可以重複換，舊的不會作廢**（但在新版按登出，舊憑證會一起失效）；401 `signed_out`＝真的登出了，其他錯誤都要留著舊憑證下次再換 |
 | `session/check` | App | 標頭帶登入串 | `{ ok: true, sid, answer, createdAt }` 或 `{ ok: false }` |
 | `session/list` | 我 | – | `{ devices: Device[] }`：`{ id, name, platform, apps: [{ id, name }], how, firstAt, lastAt, current }`，同一支手機的好幾款 App 是一筆，自己這台排第一 |
 | `session/end` | 我 | `{ which: "this" \| "all" \| 裝置編號 }` | `{ ended: 幾筆 }`。`all`＝連自己這台也登出 |
+| `session/close` | App | `{ sids, device? }` | `{ ended }`。登出時會員中心剛好沒回答，App 之後補送（`device: true`＝同一台裝置的其他 App 也一起）；換了一個人登入，原本那一筆不用了 |
 | `session/pass` | 我 | `{ for: "install" \| "switch" }` | `{ pass, seconds }`：放在主畫面圖示（一天）或換瀏覽器（十分鐘）的通行證，只能用一次 |
 | `login/list` | 我 | – | `{ logins: [{ provider, name, email, linkedAt, lastAt }], open: [{ id, name }] }` |
 | `login/add` | 我 | `{ provider }` | `{ url }`：App 補上 `state`、`back` 再整頁轉過去 |
