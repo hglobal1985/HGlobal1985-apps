@@ -1,0 +1,101 @@
+/**
+ * 每一頁的底：上方工具列＋可以捲的內容＋（要的話）固定在下面的按鈕。左右留白、平板和電腦的最大寬度都算好了。
+ *   <Screen title="我的清單" up="/me" right={<TopBarButton … />} onRefresh={reload}>…</Screen>
+ * 分頁的第一頁（首頁、找課、聊天、我的）給 root。
+ */
+import { useState, type ReactNode, type RefObject } from "react";
+import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLayout } from "../theme/layout.ts";
+import { useTheme } from "../theme/theme.tsx";
+import { shadow } from "../theme/tokens.ts";
+import { useVisible } from "../theme/visible";
+import { BackToTop } from "./back-to-top";
+import { ScrollBox, useScrollBox } from "./scroll-box.ts";
+import { PullRefresh } from "./pull-refresh";
+import { AppMark, TopBar, type TopBarProps } from "./top-bar.tsx";
+
+export type ScreenProps = {
+  title: string;
+  subtitle?: string;
+  /** 前面沒有頁面可以退時，返回鈕去哪裡（上一層的網址）。 */
+  up?: string;
+  /** 五個分頁的第一頁：沒有返回鈕，左邊是標誌。 */
+  root?: boolean;
+  leading?: TopBarProps["leading"];
+  right?: ReactNode;
+  /** 自己畫工具列；false＝不要工具列。 */
+  bar?: ReactNode | false;
+  /** 固定在工具列下面、不跟著捲（搜尋框、分頁鈕）。 */
+  top?: ReactNode;
+  /** 放在最前面、左右滿版、跟著捲（封面、播放器）。 */
+  hero?: ReactNode;
+  /** 固定在最下面（主要按鈕、輸入框）；鍵盤打開時貼著鍵盤。 */
+  footer?: ReactNode;
+  /** 右下角的 ＋ 之類。 */
+  fab?: ReactNode;
+  /** 內容多寬：read 適合閱讀（預設）；wide 卡片牆；full 滿版。 */
+  width?: "read" | "wide" | "full";
+  /** 內容之間的間隔；預設 14。 */
+  gap?: number;
+  /** 左右不留白（自己排）。 */
+  bare?: boolean;
+  /** 往下拉重新整理。 */
+  onRefresh?: () => Promise<unknown>;
+  /** 內容自己會捲就給 false。 */
+  scroll?: boolean;
+  onScroll?: (y: number) => void;
+  scrollRef?: RefObject<ScrollViewInstance | null>;
+  children?: ReactNode;
+};
+export function Screen({ title, subtitle, up, root, leading, right, bar, top, hero, footer, fab, width = "read", gap = 14, bare, onRefresh, scroll = true, onScroll, scrollRef, children }: ScreenProps) {
+  const { c, sp } = useTheme();
+  const l = useLayout();
+  const safe = useSafeAreaInsets();
+  const { bottom } = useVisible();
+  const box = useScrollBox(scrollRef);
+  const [far, setFar] = useState(false);
+  const max = width === "full" ? undefined : width === "wide" ? l.wideMax : l.readMax;
+  const side = bare ? 0 : l.gutter;
+  const body = (
+    <View style={{ width: "100%", maxWidth: max ? max + side * 2 : undefined, alignSelf: "center", paddingHorizontal: side, paddingTop: bare ? 0 : sp(14), paddingBottom: sp(28) + (footer ? 0 : bottom || safe.bottom), gap: sp(gap), flexGrow: scroll ? undefined : 1, minHeight: 0 }}>{children}</View>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background, minHeight: 0 }}>
+      {bar === false ? null : (bar ?? <TopBar title={title} subtitle={subtitle} up={root ? false : up} leading={leading ?? (root && !l.side ? <AppMark /> : undefined)} right={right} />)}
+      {top ? <View style={{ backgroundColor: c.bar, paddingHorizontal: l.gutter, paddingVertical: sp(8), boxShadow: shadow.bar, zIndex: 1 }}>{top}</View> : null}
+      <View style={{ flex: 1, minHeight: 0 }}>
+        {scroll ? (
+          <ScrollBox.Provider value={box}>
+            <ScrollView
+              ref={box.ref}
+              {...({ dataSet: { scroll: "main" } } as object)}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1 }}
+              keyboardShouldPersistTaps="handled"
+              scrollEventThrottle={32}
+              onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+                const { y } = e.nativeEvent.contentOffset;
+                box.tell(y, e.nativeEvent.contentSize.height - e.nativeEvent.layoutMeasurement.height - y);
+                setFar(y > 320);
+                onScroll?.(y);
+              }}
+            >
+              {onRefresh ? <PullRefresh onRefresh={onRefresh} box={box.ref} /> : null}
+              {hero}
+              {body}
+            </ScrollView>
+            <BackToTop show={far} box={box.ref} lift={!!fab} />
+          </ScrollBox.Provider>
+        ) : (
+          <>
+            {hero}
+            {body}
+          </>
+        )}
+        {fab ? <View style={{ position: "absolute", right: sp(16), bottom: sp(16), pointerEvents: "box-none" }}>{fab}</View> : null}
+      </View>
+      {footer ? <View style={{ backgroundColor: c.bar, boxShadow: shadow.nav, paddingHorizontal: l.gutter, paddingTop: sp(10), paddingBottom: sp(10) + (bottom ? 0 : safe.bottom), marginBottom: bottom }}>{footer}</View> : null}
+    </View>
+  );
+}

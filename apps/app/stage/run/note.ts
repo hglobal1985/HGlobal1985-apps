@@ -1,0 +1,47 @@
+/** 上方那一條小字（點一下開聲音、2 倍速、沒有網路…）和中間的圓鈕（播放、讀取中的瓢蟲）。 */
+import { FLY, icon } from "../view/icons.ts";
+import { esc } from "../view/text.ts";
+import { $, cls, html } from "./dom.ts";
+
+export type Note = {
+  /** 一直留著的：同一個名字後面的蓋掉前面的；空字串＝收掉。 */
+  stay(key: "net" | "ask" | "sound" | "feed", words: string, sign?: "mute" | "play" | "again"): void;
+  /** 說一下就收。 */
+  flash(words: string, ms?: number): void;
+  /** 中間的圓鈕：play 停住了、bug 讀取中、空字串＝收掉。 */
+  middle(what: "" | "play" | "pause" | "bug"): void;
+};
+const ORDER = ["net", "ask", "feed", "sound"] as const;
+
+export function note(root: HTMLElement): Note {
+  const line = $(".ms", root)!;
+  const mid = $(".bg", root)!;
+  const kept = new Map<string, string>();
+  let now = "";
+  let quick = "";
+  let t = 0;
+  let what = "";
+  const draw = () => {
+    const next = quick || (ORDER.map((k) => kept.get(k)).find(Boolean) ?? "");
+    if (next !== now) html(line, (now = next) && `<span role="status">${next}</span>`);
+  };
+  return {
+    stay(key, words, sign) {
+      kept.set(key, words && `${sign ? `<i>${icon(sign)}</i>` : ""}${esc(words)}`);
+      draw();
+    },
+    flash(words, ms = 1800) {
+      quick = esc(words);
+      clearTimeout(t);
+      draw();
+      t = window.setTimeout(() => ((quick = ""), draw()), ms);
+    },
+    middle(next) {
+      if (next === what) return;
+      what = next;
+      if (next) html(mid, next === "bug" ? FLY : icon(next));
+      cls(mid, "wt", next === "bug");
+      cls(mid, "on", !!next);
+    },
+  };
+}

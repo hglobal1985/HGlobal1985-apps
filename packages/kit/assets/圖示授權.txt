@@ -1,0 +1,5 @@
+icons.json 整理自兩套開放授權（MIT）的圖示：
+Ionicons 7.4.0 — Copyright (c) 2015-present Ionic (http://ionic.io/)
+Phosphor Icons 2.1.1 — Copyright (c) 2020-2023 Phosphor Icons
+授權全文：https://opensource.org/license/mit
+名稱：Ionicons 用原本的名字（home、chevron-forward…）；Phosphor 前面加 ph-（ph-list-star、ph-star-fill、ph-star-bold）；hg- 開頭是自己畫的。

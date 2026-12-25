@@ -1,0 +1,125 @@
+/** 短影音的清單：快看完就先抓下一批、換分頁、重新推薦、讀不到自己再試。 */
+import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
+import type { ReelEntry, ReelFeed, ReelTab } from "../../../../packages/shared/src/stage.ts";
+import { esc } from "../view/text.ts";
+import { getFeed, Offline } from "./api.ts";
+import type { StageBoot } from "./boot.ts";
+import { $, cls } from "./dom.ts";
+
+export type Feeds = {
+  readonly items: ReelEntry[];
+  now(): ReelTab;
+  /** 看到第 i 支了：剩不多就抓下一批。 */
+  near(i: number): void;
+  put(feed: ReelFeed, keep: boolean): void;
+  add(feed: ReelFeed): void;
+  /** 這一支壞了：拿掉。 */
+  cut(id: string): void;
+  tab(t: ReelTab): Promise<void>;
+  /** 回第一支、重新推薦。 */
+  reload(): void;
+};
+/** 讀不到第一批：隔幾秒自己再試（毫秒）。 */
+const AGAIN = [4000, 8000, 16_000, 32_000, 60_000];
+const EMPTY: Record<ReelTab, [string, string]> = {
+  for: ["短影音正在準備中", "等一下再來看看"],
+  subs: ["還沒有訂閱的短影音", "看到喜歡的，按頭像旁邊的「訂閱」就會出現在這裡"],
+  center: ["這裡是自己中心的短影音", "登入並選好中心後就會出現"],
+};
+
+export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void }): Feeds {
+  const root = $("#stage")!;
+  let items: ReelEntry[] = boot.feed?.items ?? [];
+  let cursor = boot.feed?.cursor ?? null;
+  let tab: ReelTab = boot.feed?.tab ?? "for";
+  let turn = 0;
+  let loading = false;
+  let tries = 0;
+  let timer = 0;
+
+  /** 沒有影片可以放時，整頁寫清楚為什麼、可以按什麼。 */
+  const blank = (b?: [title: string, hint: string, button: string]) => {
+    $(".em", root)?.remove();
+    if (!b) return;
+    const e = document.createElement("div");
+    e.className = "em";
+    e.innerHTML = `<b>${esc(b[0])}</b><p>${esc(b[1])}</p>${b[2] ? `<button type="button" data-a="${b[2] === "免費登入" ? "login" : "again"}">${esc(b[2])}</button>` : ""}`;
+    $(".ar", root)!.append(e);
+  };
+  const mark = () => root.querySelectorAll<HTMLElement>(".tp [data-t]").forEach((b) => {
+    cls(b, "on", b.dataset.t === tab);
+    if (b.dataset.t === tab) b.setAttribute("aria-current", "true");
+    else b.removeAttribute("aria-current");
+  });
+  const put = (feed: ReelFeed, keep: boolean) => {
+    const cur = keep ? items[on.at()] : undefined;
+    turn++;
+    loading = false;
+    tries = 0;
+    clearTimeout(timer);
+    on.note("");
+    items = cur ? [cur, ...feed.items.filter((x) => x.id !== cur.id)] : feed.items;
+    cursor = feed.cursor;
+    tab = feed.tab;
+    mark();
+    const guest = boot.who === "guest" && tab !== "for";
+    blank(items.length ? undefined : [EMPTY[tab][0], EMPTY[tab][1], guest ? "免費登入" : "再試一次"]);
+    on.fresh(!!cur);
+  };
+  const add = (feed: ReelFeed) => {
+    const have = new Set(items.map((x) => x.id));
+    const from = items.length;
+    items.push(...feed.items.filter((x) => !have.has(x.id)));
+    cursor = feed.cursor;
+    on.changed(from);
+  };
+  /** 抓第一批；抓不到就說清楚，並且自己再試。 */
+  const first = async (t: ReelTab): Promise<void> => {
+    const me = ++turn;
+    loading = true;
+    clearTimeout(timer);
+    try {
+      const f = await getFeed(t, null);
+      if (me === turn) put(f, false);
+    } catch (e) {
+      if (me !== turn) return;
+      loading = false;
+      const words = e instanceof Offline ? OFFLINE_MSG : UPGRADING_MSG;
+      if (items.length && t === tab) on.note(words);
+      else blank([words, "會自己再試，不用一直按", "再試一次"]);
+      timer = window.setTimeout(() => void first(t), AGAIN[Math.min(tries++, AGAIN.length - 1)]);
+    }
+  };
+  const near = (i: number) => {
+    if (loading || !cursor || items.length - i > 5) return;
+    loading = true;
+    const me = turn;
+    getFeed(tab, cursor)
+      .then((f) => me === turn && add(f), () => undefined)
+      .finally(() => me === turn && (loading = false));
+  };
+  addEventListener("online", () => !items.length && void first(tab));
+  if (boot.lost) blank([boot.lost, "可能是分享的人重新換過密碼", "看其他短影音"]);
+
+  return {
+    get items() {
+      return items;
+    },
+    now: () => tab,
+    near,
+    put,
+    add,
+    cut(id) {
+      const i = items.findIndex((x) => x.id === id);
+      if (i <= on.at()) return;
+      items.splice(i, 1);
+      on.changed(i);
+    },
+    async tab(t) {
+      tab = t;
+      mark();
+      await first(t);
+    },
+    reload: () => void first(tab),
+  };
+}

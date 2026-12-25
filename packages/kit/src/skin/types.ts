@@ -1,0 +1,148 @@
+/**
+ * 佈景的十六個插座。畫面決定「有什麼、按了做什麼」，佈景只決定長相、動畫、聲音、文字（docs/rules/ui-templates.md）。
+ * 新的一款：照 classic/ 做一個資料夾、把十六樣填滿，再到 registry.ts 加一行。
+ */
+import type { ComponentType, ReactNode } from "react";
+import type { Badge } from "../../../shared/src/member.ts";
+import type { Feel } from "../feel/feel.ts";
+import type { Provider } from "../session/core.ts";
+import type { Look } from "../theme/theme.tsx";
+import type { IconName } from "../ui/icon-types.ts";
+
+/* ───────── 十個「畫面」插座：收資料、畫出來 ───────── */
+
+/** 1 大門：登入畫面。 */
+export type GateProps = {
+  /** 上次用哪一種登入（排第一個、標「上次用這個」）。 */
+  last: Provider | null;
+  /** 哪些可以用；沒開通的不出現。 */
+  ways: readonly { id: Provider; label: string }[];
+  /** 正在前往登入的那一個。 */
+  going: Provider | null;
+  onPick: (via: Provider) => void;
+  /** 先不登入，隨便看看。 */
+  onSkip: () => void;
+  /** 幫長輩進來。 */
+  onHelp?: () => void;
+  /** 登入沒成功時的一句話。 */
+  note?: string | null;
+};
+/** 2 通行證：我的行動條碼和身分。 */
+export type PassProps = {
+  name: string;
+  avatar: string | null;
+  rankName: string | null;
+  badge: Badge | null;
+  center: string | null;
+  system: string | null;
+  kindLabel: string;
+  /** 條碼內容；null＝還沒拿到。 */
+  code: string | null;
+  /** 條碼下面印的字（會員編號）。 */
+  no: string | null;
+  since: string | null;
+  stats: readonly { label: string; value: string }[];
+  /** 條碼多久換一次新的（倒數用）。 */
+  secondsLeft?: number;
+  actions?: ReactNode;
+};
+/** 小樹：今天看了多久、有沒有澆水、連續幾天。 */
+export type TreeState = { minutes: number; goal: number; streak: number; watered: boolean; /** 小樹長到第幾階段 0～5。 */ stage: number };
+export type HomeShelf = { key: string; title: string; icon?: IconName; tint?: string; count?: number; href: string; children: ReactNode };
+/** 3 主畫面。 */
+export type HomeProps = {
+  name: string | null;
+  tree: TreeState | null;
+  onWater: () => void;
+  /** 「接著看」「今天三件事」已經由各自的插座畫好，這裡只決定放哪裡。 */
+  now: ReactNode;
+  today: ReactNode;
+  shelves: readonly HomeShelf[];
+  /** 其他要插進來的（安裝 App 的提醒、公告）。 */
+  extra?: ReactNode;
+};
+/** 4 今天三件事。 */
+export type TodayItem = { key: string; icon: IconName; title: string; sub: string; tag?: { label: string; tone: "danger" | "warning" | "accent" }; href?: string; onPress?: () => void; done?: boolean };
+export type TodayProps = { items: readonly TodayItem[] };
+/** 5 接著看。 */
+export type ContinueProps = { title: string; sub: string; cover: string | null; progress: number; href: string; onPlay?: () => void };
+/** 6 課程路線：一堂一堂往下走。 */
+export type RouteStep = { key: string; title: string; sub?: string; progress: number; done: boolean; now?: boolean; locked?: string | null; kind?: "play" | "sound" | "file" | "image"; onPress?: () => void; href?: string; action?: ReactNode; no?: number };
+export type RouteProps = { steps: readonly RouteStep[] };
+/** 7 播放器外框：控制鈕、進度條的樣子。影片本身和操作由播放器負責。 */
+export type PlayerFrameProps = { children: ReactNode; /** 0～1。 */ progress: number; buffered: number; playing: boolean; waiting: boolean; title: string; onToggle: () => void; onSeek: (ratio: number) => void; controls: ReactNode; showControls: boolean };
+/** 8 短影音外框：四周的裝飾（舞台本身在 apps/app/stage，不歸佈景管）。 */
+export type ReelsFrameProps = { children?: ReactNode };
+/** 9 分頁列。 */
+export type NavTab = { key: string; label: string; icon: IconName; href: string; badge?: number };
+export type NavProps = {
+  tabs: readonly NavTab[];
+  now: string;
+  onPick: (tab: NavTab) => void;
+  /** bottom 手機底部；side 平板橫式、電腦左側。 */
+  place: "bottom" | "side";
+  /** 左側欄下面放的東西（會員名片、設定）。 */
+  foot?: ReactNode;
+};
+/** 10 個人頁：上面那一塊。 */
+export type ProfileProps = { name: string; avatar: string | null; rankName: string | null; badge: Badge | null; center: string | null; system: string | null; titles: readonly string[]; stats: readonly { label: string; value: string; strong?: boolean }[]; onAvatar?: () => void; actions?: ReactNode };
+
+export type SkinParts = {
+  gate: GateProps;
+  pass: PassProps;
+  home: HomeProps;
+  today: TodayProps;
+  continue: ContinueProps;
+  route: RouteProps;
+  player: PlayerFrameProps;
+  reels: ReelsFrameProps;
+  nav: NavProps;
+  profile: ProfileProps;
+};
+export type PartName = keyof SkinParts;
+
+/* ───────── 六個「感覺」插座 ───────── */
+
+/** 11 換頁：新的一頁怎麼進來。只能用位移、縮放、透明度。 */
+export type PageMotion = { /** 往裡面走（點進去）。 */ push: Keyframes; /** 切分頁；dir：1 往右、-1 往左。 */ tab: (dir: 1 | -1) => Keyframes; ms: number; ease: string };
+export type Keyframes = { from: { x?: number; y?: number; scale?: number; opacity?: number } };
+/** 12 慶祝：在畫面的某個位置放一次。 */
+export type CheerKind = "like" | "water" | "lesson" | "course" | "badge";
+export type Cheer = (kind: CheerKind, at?: { x: number; y: number }) => void;
+/** 13 文案：每一款可以有自己的說法；沒寫的用經典校園的。 */
+export type Say = {
+  hello: (hour: number) => string;
+  /** 首頁工具列第二行。 */
+  slogan: string;
+  water: string;
+  watered: string;
+  lessonDone: string;
+  courseDone: string;
+  emptyList: string;
+  gateTitle: string;
+  gateSub: string;
+};
+/** 14 音效：每一種動作的音符（當場合成，不用聲音檔）。 */
+export type SoundNote = { from: number; to?: number; at?: number; len: number; type?: "sine" | "triangle" | "square" | "sawtooth"; gain?: number };
+export type SoundSet = Record<Feel, readonly SoundNote[]>;
+/** 15 背景音樂：後台沒有上傳時用的；song＝合成曲的代號（feel/songs.ts）。 */
+export type MusicTrack = { id: string; title: string; song?: string; url?: string };
+
+export type SkinKind = "default" | "learn" | "holiday";
+export type Skin = {
+  id: string;
+  name: string;
+  /** default 大家都能選；learn 學習解鎖；holiday 節日專用。 */
+  kind: SkinKind;
+  slogan: string;
+  /** 顏色、圓角、按鈕形狀（theme/theme.tsx 的 Look）。 */
+  look: Look;
+  parts: { [K in PartName]: ComponentType<SkinParts[K]> };
+  page: PageMotion;
+  cheer: Cheer;
+  say: Say;
+  sound: SoundSet;
+  music: readonly MusicTrack[];
+  /** 16 從 LINE 等內建瀏覽器進來時看到的首頁：伺服器那邊的代號（apps/learn 的 inapp 頁）。 */
+  inapp: string;
+};

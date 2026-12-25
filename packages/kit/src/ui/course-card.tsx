@@ -1,0 +1,144 @@
+/** 課程的三種長相：直的卡片 CourseCard、橫的一列 CompactRow、教材一列 MaterialRow。只管外觀，資料由畫面給。 */
+import type { ReactNode } from "react";
+import { View } from "react-native";
+import { useTheme } from "../theme/theme.tsx";
+import { shadow } from "../theme/tokens.ts";
+import { Icon, type IconName } from "./icon";
+import { Img } from "./img";
+import { LockMask } from "./lock-mask.tsx";
+import { Pill, type PillTone } from "./pill.tsx";
+import { Press } from "./press";
+import { ProgressBar, ProgressRing } from "./progress.tsx";
+import { Text } from "./text.tsx";
+
+export type Tag = { label: string; tone?: PillTone; icon?: IconName };
+export type CourseLook = {
+  title: string;
+  cover: string | null | undefined;
+  /** 第二行（上台的人、系列）。 */
+  sub?: string;
+  /** 第三行小字（日期、地點、幾堂）。 */
+  meta?: string;
+  /** 封面左上角的標籤（報名中、直播）。 */
+  tag?: Tag;
+  /** 封面右下角的字（42 分鐘）。 */
+  time?: string;
+  /** 看到哪裡 0～1；0 或沒給就不畫。 */
+  progress?: number;
+  /** 看不到的原因：蓋上半透明的鎖和這句話，但還是可以按進去。 */
+  locked?: string | null;
+  href?: string;
+  onPress?: () => void;
+  /** 右上角的按鈕（⋯、加到清單）。 */
+  action?: ReactNode;
+  focus?: string;
+};
+
+const Cover = ({ cover, w, ratio, tag, time, locked, focus, progress, radius }: Pick<CourseLook, "cover" | "tag" | "time" | "locked" | "focus" | "progress"> & { w: number; ratio: number; radius?: number }) => {
+  const { c } = useTheme();
+  return (
+    <Img src={cover} w={w} ratio={ratio} radius={radius} focus={focus}>
+      {tag ? (
+        <View style={{ position: "absolute", top: 8, left: 8 }}>
+          <Pill {...tag} tone={tag.tone ?? "solid"} />
+        </View>
+      ) : null}
+      {time ? (
+        <View style={{ position: "absolute", right: 6, bottom: progress ? 10 : 6, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1, backgroundColor: "rgba(0,0,0,0.72)" }}>
+          <Text variant="tiny" fixed style={{ color: c.textOnAccent }}>
+            {time}
+          </Text>
+        </View>
+      ) : null}
+      {progress ? (
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <ProgressBar value={progress} height={5} color={c.gold} />
+        </View>
+      ) : null}
+      {locked ? <LockMask text={locked} small={w < 200} /> : null}
+    </Img>
+  );
+};
+
+export function CourseCard({ title, sub, meta, href, onPress, action, width = 200, ...cover }: CourseLook & { /** 大約多寬（挑圖片大小用）。 */ width?: number }) {
+  const { c, look, sp } = useTheme();
+  return (
+    <View style={{ flex: 1 }}>
+      <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, backgroundColor: c.surface, borderRadius: look.card.radius, borderWidth: look.card.line ? 1 : 0, borderColor: c.border, boxShadow: shadow[look.card.shadow], overflow: "hidden" }}>
+        <Cover {...cover} w={width} ratio={16 / 9} />
+        <View style={{ padding: sp(10), gap: 2, paddingRight: action ? sp(40) : sp(10) }}>
+          <Text bold lines={2}>
+            {title}
+          </Text>
+          {sub ? (
+            <Text variant="callout" tone="muted" lines={1}>
+              {sub}
+            </Text>
+          ) : null}
+          {meta ? (
+            <Text variant="caption" tone="muted" lines={1}>
+              {meta}
+            </Text>
+          ) : null}
+        </View>
+      </Press>
+      {action ? <View style={{ position: "absolute", right: 0, bottom: 2 }}>{action}</View> : null}
+    </View>
+  );
+}
+
+export function CompactRow({ title, sub, meta, href, onPress, action, highlight, ...cover }: CourseLook & { highlight?: boolean }) {
+  const { c, sz, sp } = useTheme();
+  const w = sz(116);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Press squeeze="row" href={href} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), paddingVertical: sp(6), borderRadius: 12, backgroundColor: highlight ? c.warningSoft : undefined }}>
+        <View style={{ width: w }}>
+          <Cover {...cover} w={w} ratio={16 / 9} radius={10} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text bold lines={2}>
+            {title}
+          </Text>
+          {sub ? (
+            <Text variant="callout" tone="muted" lines={1}>
+              {sub}
+            </Text>
+          ) : null}
+          {meta ? (
+            <Text variant="caption" tone="muted" lines={1}>
+              {meta}
+            </Text>
+          ) : null}
+        </View>
+      </Press>
+      {action}
+    </View>
+  );
+}
+
+/** 課程路線上的一堂：左邊環形進度（看完變打勾、鎖住變鎖頭）＋標題＋小字。現在這一堂是淡綠底。 */
+export function MaterialRow({ title, sub, progress = 0, done, now, locked, kind = "play", href, onPress, action, no }: { title: string; sub?: string; progress?: number; done?: boolean; /** 現在這一堂。 */ now?: boolean; locked?: string | null; /** 圖示：影片、聲音、檔案。 */ kind?: "play" | "sound" | "file" | "image"; href?: string; onPress?: () => void; action?: ReactNode; /** 第幾堂。 */ no?: number }) {
+  const { c, sp } = useTheme();
+  const icon: IconName = locked ? "lock-closed" : done ? "checkmark" : ({ play: "play", sound: "headset-outline", file: "document-text-outline", image: "image-outline" } as const)[kind];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 14, backgroundColor: now ? c.accentSoft : undefined }}>
+      <Press squeeze="row" href={href} onPress={onPress} aria-current={now ? "true" : undefined} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(8) }}>
+        <ProgressRing value={done ? 1 : progress} color={done ? c.success : c.accent}>
+          <Icon name={icon} size={22} color={locked ? c.textMuted : done ? c.success : c.accentText} />
+        </ProgressRing>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text bold lines={2} tone={locked ? "muted" : "default"}>
+            {no ? `${no}. ${title}` : title}
+          </Text>
+          {locked || sub ? (
+            <Text variant="caption" tone="muted" lines={2}>
+              {locked ?? sub}
+            </Text>
+          ) : null}
+        </View>
+      </Press>
+      {action}
+    </View>
+  );
+}
