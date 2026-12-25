@@ -1,0 +1,70 @@
+/** 後台首頁要的數字：「今天」有幾件事等你、會員總覽。只有數量，沒有名字。 */
+import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
+import { isHq, isSuper } from "../../../../packages/shared/src/member.ts";
+import { addDays, twDay } from "../../../../packages/shared/src/time.ts";
+import { appsOf } from "../apps.ts";
+import type { Ctx } from "../env.ts";
+import { row, rows } from "../lib/db.ts";
+import type { Mine } from "../route.ts";
+import { waitingCount } from "./reviews.ts";
+
+export type Today = { reviews: number; /** 等最久的那一件是哪一天送的。 */ since: string | null; claims: number; dups: number; names: number; legacy: number; rolesMissing: number; loose: number; hooksFailed: number };
+/** 今天要做的事：總部看得到的才算，不是總部的只有「等你審核」。 */
+export async function today(c: Mine): Promise<Partial<Today>> {
+  const reviews = c.me.roles.length ? await waitingCount(c, c.me) : 0;
+  if (!isHq(c.me)) return { reviews };
+  const [x, v] = await Promise.all([
+    row<Omit<Today, "reviews" | "claims">>(
+      c.roster,
+      `SELECT (SELECT MIN(created_at) FROM requests WHERE state = 'waiting') AS since, (SELECT COUNT(*) FROM persons WHERE passed_by = 'legacy') AS legacy,
+         (SELECT COUNT(*) FROM roles r CROSS JOIN persons p ON p.id = r.member_id WHERE r.unit = '' AND r.role NOT IN ('super_admin', 'secretary') AND p.state = 'ok') AS rolesMissing,
+         (SELECT COUNT(DISTINCT unit_text) FROM persons WHERE unit_text > '' AND state <> 'gone') + (SELECT COUNT(DISTINCT system_text) FROM persons WHERE system_text > '' AND state <> 'gone') AS loose,
+         (SELECT COUNT(*) FROM dup_pairs WHERE state = 'waiting') AS dups,
+         (SELECT COUNT(DISTINCT u.norm) FROM uplines u WHERE u.state = 'text' AND NOT EXISTS (SELECT 1 FROM name_links l WHERE l.norm = u.norm AND l.state <> 'waiting')) AS names,
+         (SELECT COUNT(*) FROM hooks WHERE state = 'failed') AS hooksFailed`,
+    ),
+    isSuper(c.me) ? row<{ n: number }>(c.vault, "SELECT COUNT(*) AS n FROM claims WHERE state = 'waiting'") : null,
+  ]);
+  const boss = isSuper(c.me);
+  return { reviews, ...x!, claims: v?.n ?? 0, ...(boss ? {} : { dups: 0, names: 0, hooksFailed: 0 }) };
+}
+
+export type Overview = {
+  members: { total: number; week: number; active: number; off: number; noName: number; notSetUp: number; book: number };
+  kinds: Record<string, number>;
+  days: { day: string; joined: number; signedIn: number; failed: number }[];
+  providers: Record<string, number>;
+  logins: number;
+  centers: { id: string; name: string; members: number; partners: number }[];
+  apps: { id: string; name: string; state: string; members: number; week: number }[];
+};
+/** 會員總覽：有多少人、最近兩週、各中心、每款 App 有多少人在用。 */
+export async function overview(c: Ctx): Promise<Overview> {
+  const day = twDay(c.now.getTime());
+  const from = (n: number): string => `${addDays(day, -n)}T00:00:00.000Z`;
+  const [m, kinds, joined, centers, used, logins, providers, counts, apps] = await Promise.all([
+    row<Overview["members"]>(
+      c.roster,
+      `SELECT (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1) AS total, (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND created_at >= ?) AS week,
+         (SELECT COUNT(DISTINCT member_id) FROM app_members WHERE last_at >= ?) AS active, (SELECT COUNT(*) FROM persons WHERE state = 'off') AS off,
+         (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND legal_name IS NULL) AS noName, (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 1 AND setup_at IS NULL) AS notSetUp,
+         (SELECT COUNT(*) FROM persons WHERE state = 'ok' AND registered = 0) AS book`,
+      from(7), from(7),
+    ),
+    rows<{ kind: string; n: number }>(c.roster, "SELECT kind, COUNT(*) AS n FROM persons WHERE state = 'ok' AND registered = 1 GROUP BY kind"),
+    rows<{ day: string; n: number }>(c.roster, "SELECT substr(datetime(created_at, '+8 hours'), 1, 10) AS day, COUNT(*) AS n FROM persons WHERE state = 'ok' AND registered = 1 AND created_at >= ? GROUP BY 1", from(14)),
+    rows<{ id: string; name: string; members: number; partners: number }>(c.roster, "SELECT u.id, u.name, COUNT(p.id) AS members, COALESCE(SUM(p.kind = 'partner'), 0) AS partners FROM units u LEFT JOIN persons p ON p.unit = u.id AND p.state = 'ok' AND p.registered = 1 WHERE u.kind = 'center' AND u.merged_into IS NULL AND u.active = 1 GROUP BY u.id ORDER BY members DESC, u.pos"),
+    rows<{ app: string; members: number; week: number }>(c.roster, "SELECT app, COUNT(*) AS members, SUM(last_at >= ?) AS week FROM app_members GROUP BY app", from(7)),
+    row<{ n: number }>(c.vault, "SELECT COUNT(*) AS n FROM logins WHERE ended_at IS NULL AND kind IN ('new', 'app')"),
+    rows<{ provider: string; n: number }>(c.vault, "SELECT provider, COUNT(*) AS n FROM identities GROUP BY provider"),
+    rows<{ hour: string; what: string; n: number }>(c.vault, "SELECT hour, what, n FROM login_counts WHERE hour >= ?", from(14).slice(0, 13)),
+    appsOf(c),
+  ]);
+  const count = (d: string, ok: boolean): number => counts.filter((x) => twDay(Date.parse(`${x.hour}:00:00.000Z`)) === d && x.what.endsWith(ok ? ".ok" : ".fail")).reduce((n, x) => n + x.n, 0);
+  return {
+    members: m!, kinds: tally(kinds, "kind"), providers: tally(providers, "provider"), logins: logins?.n ?? 0, centers,
+    days: Array.from({ length: 14 }, (_, i) => addDays(day, i - 13)).map((d) => ({ day: d, joined: joined.find((x) => x.day === d)?.n ?? 0, signedIn: count(d, true), failed: count(d, false) })),
+    apps: [...apps.values()].map((a) => { const u = used.find((x) => x.app === a.id); return { id: a.id, name: a.name, state: a.state, members: u?.members ?? 0, week: u?.week ?? 0 }; }),
+  };
+}
+const tally = (list: { n: number }[], key: string): Record<string, number> => Object.fromEntries(list.map((x) => [String((x as unknown as Record<string, SqlValue>)[key]), x.n]));

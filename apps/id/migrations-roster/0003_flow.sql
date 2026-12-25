@@ -71,6 +71,7 @@ CREATE TABLE notices (
 CREATE INDEX notices_member ON notices (member_id, seq);
 CREATE UNIQUE INDEX notices_same ON notices (member_id, same) WHERE same IS NOT NULL;
 CREATE INDEX notices_batch ON notices (batch) WHERE batch IS NOT NULL;
+CREATE INDEX notices_thing ON notices (same) WHERE same IS NOT NULL;
 
 -- 每一次改變：舊值、新值、批號。同一個動作同一個批號，可以整批退回去。不含電話、生日、信箱（那些在保險箱）。
 CREATE TABLE changes (

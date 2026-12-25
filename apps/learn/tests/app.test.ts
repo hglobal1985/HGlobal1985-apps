@@ -106,7 +106,9 @@ test("停機時外面送來的通知：原封不動先收下來，重新開放�
   assert.deepEqual(seen, []);
   const { objects } = await w.env.MEDIA.list({ prefix: "closed-hooks/" });
   assert.equal(objects.length, 1);
-  assert.deepEqual(JSON.parse(await (await w.env.MEDIA.get(objects[0]!.key))!.text()), { path: "/api/v2/line/webhook", headers: { "content-type": "text/plain;charset=UTF-8", "x-line-signature": "abc" }, body: '{"events":[]}' });
+  const kept = JSON.parse(await (await w.env.MEDIA.get(objects[0]!.key))!.text()) as { path: string; headers: Record<string, string>; body: string };
+  assert.deepEqual([kept.path, kept.headers["x-line-signature"], kept.body], ["/api/v2/line/webhook", "abc", '{"events":[]}']);
+  assert.ok(!("cookie" in kept.headers) && !("x-real-ip" in kept.headers), "登入資料、連線位址不留");
   w.env.CLOSED = "0";
   await send();
   assert.deepEqual(seen, ['abc {"events":[]}']);

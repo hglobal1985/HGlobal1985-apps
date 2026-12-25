@@ -3,7 +3,7 @@ import type { Ctx } from "../env.ts";
 import { newUuid } from "../lib/crypto.ts";
 import { batch, both, event, inChunks, marks, note, row, rows, type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
-import { cleanName, createWork } from "../members/create.ts";
+import { createWork } from "../members/create.ts";
 import { type Identity, type Provider, PROVIDER_NAME } from "./providers.ts";
 
 export const emailNorm = (e: string | null | undefined): string | null => {
@@ -22,12 +22,21 @@ export async function whyBlocked(c: Ctx, member: string): Promise<"off" | "gone"
 }
 
 const insert = (c: Ctx, i: Identity, member: string): Stmt =>
-  st("INSERT INTO identities (provider, subject, member_id, email, email_ok, email_relay, linked_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", i.provider, i.sub, member, emailNorm(i.email), i.emailOk ? 1 : 0, i.relay ? 1 : 0, c.at, c.at);
+  st("INSERT INTO identities (provider, subject, member_id, email, email_ok, email_relay, picture, linked_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", i.provider, i.sub, member, emailNorm(i.email), i.emailOk ? 1 : 0, i.relay ? 1 : 0, i.picture ?? null, c.at, c.at);
 
-/** 每次登入成功：更新這個登入方式的信箱和時間；大頭照是登入方式帶來的就跟著換新。回應後才做，不拖慢登入。 */
+/** 每次登入成功：更新這個登入方式的信箱、時間、大頭照。回應後才做，不拖慢登入。 */
 export function touch(c: Ctx, member: string, i: Identity): void {
-  c.after(batch(c.vault, [st("UPDATE identities SET email = COALESCE(?, email), email_ok = CASE WHEN ? IS NULL THEN email_ok ELSE ? END, email_relay = CASE WHEN ? IS NULL THEN email_relay ELSE ? END, last_at = ? WHERE provider = ? AND subject = ?", emailNorm(i.email), emailNorm(i.email), i.emailOk ? 1 : 0, emailNorm(i.email), i.relay ? 1 : 0, c.at, i.provider, i.sub)]));
-  if (i.picture) c.after(batch(c.roster, [st("UPDATE persons SET avatar = ?, ver = ver + 1, updated_at = ? WHERE id = ? AND avatar_from = 'login' AND avatar_key IS NULL AND avatar IS NOT ?", i.picture, c.at, member, i.picture)]));
+  const email = emailNorm(i.email);
+  c.after(
+    (async () => {
+      const had = await row<{ picture: string | null }>(c.vault, "SELECT picture FROM identities WHERE provider = ? AND subject = ?", i.provider, i.sub);
+      const now = email ? st("UPDATE identities SET email = ?, email_ok = ?, email_relay = ?, picture = COALESCE(?, picture), last_at = ? WHERE provider = ? AND subject = ?", email, i.emailOk ? 1 : 0, i.relay ? 1 : 0, i.picture ?? null, c.at, i.provider, i.sub)
+        : st("UPDATE identities SET picture = COALESCE(?, picture), last_at = ? WHERE provider = ? AND subject = ?", i.picture ?? null, c.at, i.provider, i.sub);
+      // 大頭照是登入方式帶來的，對方那邊換了，這邊就跟著換（排程會存一份回來，見 members/avatar.ts）
+      const newer = i.picture && i.picture !== had?.picture ? st("UPDATE persons SET avatar = ?, avatar_key = NULL, ver = ver + 1, updated_at = ? WHERE id = ? AND avatar_from = 'login'", i.picture, c.at, member) : null;
+      await Promise.all([batch(c.vault, [now]), newer ? batch(c.roster, [newer]) : null]);
+    })(),
+  );
 }
 
 /** 開一個新帳號，這個登入方式就是他的。同一個人連按兩次時，第二次會認出第一次開的那個帳號。 */
@@ -43,9 +52,12 @@ export async function signUp(c: Ctx, i: Identity, country: string, app: string |
   }
 }
 
-/** 「你的帳號多了一種登入方式」：只通知一次，畫面上可以一鍵拿掉。 */
+/** 「你的帳號多了一種登入方式」：只通知一次，打開就可以拿掉。 */
 const linkedNotice = (c: Ctx, member: string, i: Identity): Stmt =>
-  st("INSERT INTO notices (member_id, type, payload_json, same, at) VALUES (?, 'login.linked', ?, ?, ?) ON CONFLICT DO NOTHING", member, JSON.stringify({ provider: i.provider, label: PROVIDER_NAME[i.provider], name: cleanName(i.name) || null }), `login.linked:${i.provider}:${c.at}`, c.at);
+  st(
+    "INSERT INTO notices (member_id, type, payload_json, same, at) VALUES (?, 'login.linked', ?, ?, ?) ON CONFLICT DO NOTHING",
+    member, JSON.stringify({ title: `你的帳號加上了${PROVIDER_NAME[i.provider]}登入`, body: "以後兩種都可以登入。不是你加的話，打開就可以拿掉。", link: "/me/account?open=logins" }), `login:${i.provider}:${i.sub}`, c.at,
+  );
 
 /** 把一種登入方式接到這個人的帳號。別人已經在用就不接（兩個帳號要不要合起來，由杜杜龍決定）。 */
 export async function link(c: Ctx, member: string, i: Identity, how: "self" | "back" | "email" | "staff", by: string | null = null): Promise<"linked" | "already" | "in_use"> {
