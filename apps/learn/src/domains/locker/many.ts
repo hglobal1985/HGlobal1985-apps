@@ -5,7 +5,7 @@ import type { Ctx } from "../../kernel/ctx.ts";
 import { type Stmt, rows, run, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import { undoable } from "../../kernel/undo.ts";
-import { MANY, type Undone, folderIn, idsIn, whose } from "./desk.ts";
+import { MANY, type Undone, folderIn, idsIn, mayTouch, whose } from "./desk.ts";
 import { binFiles, setLevel, unbinFiles } from "./edit.ts";
 import { cleanChoice, defaultOf, levelLocked, ownRow, ownerOf } from "./quota.ts";
 import { filesBy, foldersOf, toFile, underOf } from "./rows.ts";
@@ -24,11 +24,13 @@ export async function changeLevel(c: Ctx): Promise<{ n: number } & Undone> {
   const dirs = new Set(want.filter((id) => all.some((f) => f.id === id)).flatMap((id) => [...underOf(all, id)]));
   if ([...dirs].some(isChatFolder)) return fail(400, "chat_folder_locked", "「聊天檔案」固定只有自己看得到；要給別人看，把檔案搬出來就可以");
   const under = JSON.stringify([...dirs]);
-  const files = await rows<Was[0]>(
+  const found = await rows<Was[0]>(
     c.db,
     `SELECT id, level, rule_json FROM locker_files WHERE owner_id = ?1 AND deleted_at IS NULL AND (id IN (SELECT value FROM json_each(?2)) OR (folder_id <> '' AND folder_id IN (SELECT value FROM json_each(?3)))) LIMIT ${MANY}`,
     owner, JSON.stringify(idsIn(b.files)), under,
   );
+  const ok = new Set(await mayTouch(c, owner, found.map((x) => x.id)));
+  const files = found.filter((x) => ok.has(x.id));
   const folders: Was = all.filter((f) => dirs.has(f.id)).map(({ id, level, rule_json }) => ({ id, level, rule_json }));
   if (!files.length && !folders.length) return notFound("要改的檔案");
   const u = undoable(c, "locker.level", "已改好誰看得到", { files, folders });
@@ -47,7 +49,7 @@ export async function moveFiles(c: Ctx): Promise<{ n: number } & Undone> {
   const b = await c.body<{ files?: unknown; to?: unknown; owner?: unknown }>();
   const owner = whose(c, b.owner);
   const to = await folderIn(c, owner, b.to);
-  const list = await rows<{ id: string; folder_id: string }>(c.db, `SELECT id, folder_id FROM locker_files WHERE owner_id = ? AND deleted_at IS NULL AND id IN ${LIST} AND folder_id <> ?`, owner, JSON.stringify(idsIn(b.files)), to);
+  const list = await rows<{ id: string; folder_id: string }>(c.db, `SELECT id, folder_id FROM locker_files WHERE owner_id = ? AND deleted_at IS NULL AND id IN ${LIST} AND folder_id <> ?`, owner, JSON.stringify(await mayTouch(c, owner, idsIn(b.files))), to);
   if (!list.length) return { n: 0, undo: null };
   const u = undoable(c, "locker.move", `已搬 ${list.length} 個檔案`, list);
   await write(c.db, [u.stmt, st(c.db, `UPDATE locker_files SET folder_id = ?, updated_at = ? WHERE id IN ${LIST}`, to, c.now, JSON.stringify(list.map((x) => x.id)))]);
@@ -60,7 +62,7 @@ export const undoMove = async (c: Ctx, d: { id: string; folder_id: string }[]): 
 export async function deleteFiles(c: Ctx): Promise<{ n: number } & Undone> {
   const b = await c.body<{ files?: unknown; owner?: unknown }>();
   const owner = whose(c, b.owner);
-  const ids = await binFiles(c, owner, idsIn(b.files), c.me.id);
+  const ids = await binFiles(c, owner, await mayTouch(c, owner, idsIn(b.files)), c.me.id);
   if (!ids.length) return { n: 0, undo: null };
   const u = undoable(c, "locker.bin", ids.length === 1 ? "已刪除" : `已刪除 ${ids.length} 個檔案`, { owner, ids });
   await write(c.db, [u.stmt]);
@@ -69,15 +71,18 @@ export async function deleteFiles(c: Ctx): Promise<{ n: number } & Undone> {
 export const undoBin = (c: Ctx, d: { owner: string; ids: string[] }): Promise<void> => unbinFiles(c, d.owner, d.ids);
 /** GET /locker/bin?owner=：回收桶裡的，最近刪的在前面。 */
 export async function binPage(c: Ctx): Promise<{ items: (LockerFile & { gone: string })[] }> {
-  const list = await rows<{ id: string; deleted_at: string }>(c.db, "SELECT id, deleted_at FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500", whose(c, c.q("owner")));
-  const at = new Map(list.map((x) => [x.id, x.deleted_at]));
+  const owner = whose(c, c.q("owner"));
+  const list = await rows<{ id: string; deleted_at: string }>(c.db, "SELECT id, deleted_at FROM locker_files WHERE owner_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 500", owner);
+  const ok = new Set(await mayTouch(c, owner, list.map((x) => x.id)));
+  const at = new Map(list.filter((x) => ok.has(x.id)).map((x) => [x.id, x.deleted_at]));
   const items = await Promise.all((await filesBy(c, `f.id IN ${LIST}`, JSON.stringify([...at.keys()]))).map(async (r) => ({ ...(await toFile(c.env, r, true)), gone: at.get(r.id)! })));
   return { items: items.sort((a, z) => (a.gone < z.gone ? 1 : -1)) };
 }
 /** POST /locker/restore { files, owner? }：從回收桶拿回來；原本的資料夾不在了就放最外層。 */
 export async function restore(c: Ctx): Promise<{ n: number }> {
   const b = await c.body<{ files?: unknown; owner?: unknown }>();
-  const [owner, ids] = [whose(c, b.owner), idsIn(b.files, 500)];
+  const owner = whose(c, b.owner);
+  const ids = await mayTouch(c, owner, idsIn(b.files, 500));
   await unbinFiles(c, owner, ids);
   await run(c.db, "UPDATE locker_files SET folder_id = '' WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?)) AND folder_id <> '' AND NOT EXISTS (SELECT 1 FROM locker_folders d WHERE d.id = locker_files.folder_id)", owner, JSON.stringify(ids));
   return { n: ids.length };

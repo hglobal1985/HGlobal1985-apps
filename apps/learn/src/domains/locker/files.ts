@@ -13,6 +13,7 @@ import { type Pub, publishOne, takeBack } from "../line/publish.ts";
 import { realImage } from "../media/image.ts";
 import { dropFiles, keepFiles } from "../media/store.ts";
 import { type Undone, fileHere, folderIn, mayAdd, shown } from "./desk.ts";
+import { chatFolder } from "./folders.ts";
 import { TAGS, originText, regrab } from "./grab.ts";
 import { cleanChoice, levelFor, mustFit, ownerOf } from "./quota.ts";
 import { toFile } from "./rows.ts";
@@ -24,12 +25,13 @@ async function added(c: Ctx, list: readonly Saved[]): Promise<Added> {
   c.fresh = true;
   return { items: await shown(c, list.filter((x) => !x.had).map((x) => x.id)), had: list.filter((x) => x.had).map(({ id, name }) => ({ id, name })) };
 }
-type Place = { folder?: unknown; owner?: unknown; level?: unknown; rule?: unknown };
+type Place = { folder?: unknown; owner?: unknown; level?: unknown; rule?: unknown; /** 在聊天室裡傳的：放進「聊天檔案」，只有自己看得到。 */ chat?: unknown };
 async function place(c: Ctx, b: Place): Promise<From> {
-  const owner = await mayAdd(c, b.owner);
+  const owner = await mayAdd(c, b.chat ? undefined : b.owner);
+  if (b.chat) return { owner, by: c.me.id, source: "chat", folder: await chatFolder(c, owner.id), level: levelFor(owner, "chat") };
   return { owner, by: c.me.id, source: "upload", folder: await folderIn(c, owner.id, b.folder), level: levelFor(owner, "upload", cleanChoice(b)) };
 }
-/** POST /locker/files { items: [{ hash, name, seconds? }], folder?, level?, rule?, owner? }：先傳到檔案庫（/files/upload），再用指紋登記進來。 */
+/** POST /locker/files { items: [{ hash, name, seconds? }], folder?, level?, rule?, owner?, chat? }：先傳到檔案庫（/files/upload），再用指紋登記進來。 */
 export async function addFiles(c: Ctx): Promise<Added> {
   const b = await c.body<Place & { items?: { hash?: unknown; name?: unknown; seconds?: unknown }[] }>();
   const want = (Array.isArray(b.items) ? b.items : []).slice(0, 20).flatMap((x) => (isHash(x?.hash) ? [{ hash: x.hash, name: cleanName(x.name), seconds: Number(x.seconds) || 0 }] : []));
@@ -126,6 +128,8 @@ export async function undoEdit(c: Ctx, d: { id: string; was: Record<string, SqlV
   if (now && "file_key" in old) await dropFiles(c, [now.file_key, now.thumb_key].filter((k) => k && !back.includes(k)), "replaced", c.me.id);
 }
 
+/** GET /locker/files/:id/grab：視頻號下載好了沒。檔案頁定時問的是這一支，只讀一列。 */
+export const grabbing = async (c: Ctx): Promise<{ doing: boolean }> => ({ doing: (await row<{ grab: string }>(c.db, "SELECT grab FROM locker_files WHERE id = ? AND deleted_at IS NULL", c.params["id"]!))?.grab === "doing" });
 /** POST /locker/files/:id/grab：視頻號再下載一次。 */
 export async function grabAgain(c: Ctx): Promise<{ ok: true }> {
   await regrab(c, (await fileHere(c)).id);

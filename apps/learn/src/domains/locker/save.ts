@@ -175,8 +175,8 @@ export async function saveLink(b: Base, f: From, input: string, o: { name?: stri
   if (had) return had;
   if (f.owner.quota.gb === null) await mustFit(b, f.owner, 0);
   const kind = kindOfUrl(u);
-  // 視頻號的網頁沒有內容：下載期間不抓標題和預覽圖，沒下載成才補抓。
-  const sph = isSph(u) && !!b.env.CATCHER_API_KEY;
+  // 視頻號的網頁沒有內容：下載期間不抓標題和預覽圖，沒下載成才補抓。聊天裡貼的只留連結，不下載。
+  const sph = isSph(u) && f.source !== "chat" && !!b.env.CATCHER_API_KEY;
   return add(b, f, { kind, name: o.name?.trim() || (sph ? SPH_NAME : linkTitle(kind, u)), url: u.href, same, ...(sph ? { grab: "doing" } : { todo: "p" }) });
 }
 /** 微信視頻號的分享網址：會在背景下載成影片（grab.ts）。 */

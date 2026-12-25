@@ -8,6 +8,7 @@ import type { LineMine } from "./line.ts";
 import type { FileKind } from "./links.ts";
 import type { PlaySource } from "./watch/course.ts";
 import type { PersonRow } from "./admin.ts";
+import type { LockerSettings } from "./settings/talk.ts";
 
 // ───────────── 誰看得到 ─────────────
 /** 排在越前面，看得到的人越多。 */
@@ -109,6 +110,8 @@ export type LockerFile = {
   link?: string | null;
   /** YouTube、乾淨世界的影片編號。 */
   ref?: string;
+  /** Facebook、Instagram 的影片：可以在站內用官方的播放器看（和影片排在一起）。 */
+  embed?: true;
   thumb: string | null;
   bytes: number;
   width: number;
@@ -282,6 +285,8 @@ export function bytesText(b: number): string {
 }
 
 // ───────────── 後台 ─────────────
+/** 雲端檔案的設定頁。ranks＝可以選的獎銜；used＝全站現在用了多少。 */
+export type LockerAdmin = { set: LockerSettings; ver: number; ranks: { code: string; name: string; level: number }[]; used: { people: number; files: number; bytes: number } };
 export type LockerStat = { person: PersonRow; n: number; photos: number; videos: number; links: number; files: number; bytes: number; quota: LockerQuota; /** 個別指定容量時寫的原因。 */ note: string; line: boolean; last: string | null };
 export type LockerStats = { rows: LockerStat[]; bytes: number; /** LINE 傳來還沒存好的、存不成的。 */ inbox: { wait: number; fail: number } };
 /** 例外名單：創辦人（固定白金以上）、個別指定容量的。只能看，容量在「統計」改。 */

@@ -2,12 +2,12 @@
 import type { LockerFile } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row } from "../../kernel/db.ts";
+import { row, rows } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
 import type { UndoInfo } from "../../kernel/undo.ts";
 import { type Owner, ownerOf } from "./quota.ts";
 import { type FileRow, filesOf, toFile } from "./rows.ts";
-import { mayEdit } from "./see.ts";
+import { type Lock, eyesOf, mayEdit, mustSee } from "./see.ts";
 
 /** 一次最多動幾個。 */
 export const MANY = 3000;
@@ -29,11 +29,18 @@ export async function folderIn(b: Base, owner: string, id: unknown): Promise<str
   return (await row<{ id: string }>(b.db, "SELECT id FROM locker_folders WHERE id = ? AND owner_id = ?", id, owner))?.id ?? notFound("這個資料夾");
 }
 export const idsIn = (v: unknown, max = MANY): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && !!x && x.length <= 64))].slice(0, max) : []);
-/** 網址上的那一個檔案；要是自己可以整理的。 */
+/** 網址上的那一個檔案；要是自己可以整理的。超級管理員也看不到別人的私密檔案，看不到的就不能動。 */
 export async function fileHere(c: Ctx): Promise<FileRow> {
   const r = (await filesOf(c, [c.params["id"]!]))[0] ?? notFound("這個檔案");
-  whose(c, r.owner_id);
+  if (whose(c, r.owner_id) !== c.me.id) await mustSee(c, r, true);
   return r;
+}
+/** 一次動很多個：替別人整理時，只留下看得到的。 */
+export async function mayTouch(c: Ctx, owner: string, ids: readonly string[]): Promise<string[]> {
+  if (owner === c.me.id || !ids.length) return [...ids];
+  const list = await rows<Lock & { id: string }>(c.db, "SELECT id, owner_id, level, rule_json FROM locker_files WHERE owner_id = ? AND id IN (SELECT value FROM json_each(?))", owner, JSON.stringify(ids));
+  const eyes = await eyesOf(c, list);
+  return list.filter((x) => eyes.can(x)).map((x) => x.id);
 }
 /** 改完以後給畫面看的樣子，照給的順序。 */
 export async function shown(c: Ctx, ids: readonly string[]): Promise<LockerFile[]> {

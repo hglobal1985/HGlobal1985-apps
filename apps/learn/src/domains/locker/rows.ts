@@ -41,7 +41,7 @@ export async function toFile(env: Env, r: FileRow, edit = false): Promise<Locker
     id: r.id, kind: r.kind, name: r.name, folder: r.folder_id, owner: r.owner_id, code: r.code, thumb: await thumbOf(env, r), bytes: r.bytes, width: r.width, height: r.height, seconds: r.seconds,
     level: r.level, source: r.source, at: r.created_at, day: dayOf(r),
     // 視頻號下載成影片以後，原本的網址只在「資訊」裡看得到：它已經是影片，不是連結了。
-    ...(r.url && !r.file_key ? { link: ref && !edit ? null : r.url } : {}), ...(ref ? { ref } : {}), ...(r.pending ? { pending: true as const } : {}), ...(r.grab ? { grab: r.grab } : {}),
+    ...(r.url && !r.file_key ? { link: ref && !edit ? null : r.url } : {}), ...(ref ? { ref } : {}), ...(r.embed_url ? { embed: true as const } : {}), ...(r.pending ? { pending: true as const } : {}), ...(r.grab ? { grab: r.grab } : {}),
   };
 }
 

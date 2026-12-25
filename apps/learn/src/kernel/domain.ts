@@ -36,7 +36,8 @@ export type Domain = {
   report?: ReportParts;
   /** 搜尋的加強版：意思相近、影片裡講過的話。 */
   seek?: Seek;
-  /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
+  /** 帳號合併以後，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
   merged?: (b: Base, from: string, to: string) => Promise<void>;
+  /** 刪除帳號時，在 removeMember 刪掉他的列「以前」叫：列先不見了，就不知道他有哪些檔案、聊天室要收。 */
   gone?: (b: Base, id: string) => Promise<void>;
 };
