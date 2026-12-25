@@ -1,0 +1,108 @@
+/** 相簿的內容：從目錄、中心、照片整理出來，不另外存一份；換了封面、傳了海報，相簿自己就跟著變。 */
+import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { rows } from "../../kernel/db.ts";
+import { ALBUM_GROUPS, type AlbumFolder, type AlbumGroup, type AlbumGroupKey, type AlbumShot, type Pic, albumSlug } from "../../shared.ts";
+import { type Art, type Block, type Catalog, type Course, type CourseGate, centerPath, pubUrl, seriesPath } from "../catalog/index.ts";
+import { type CenterBook, bookOf, centersList, monthPic, nameOf } from "../centers/data.ts";
+import { PHOTOS, type PhotoRow, photoOf } from "./photos.ts";
+
+/** 一張照片；row＝表 photos 的那一列（課表、封面沒有）。 */
+export type Shot = Omit<AlbumShot, "path" | "title"> & { note: string; text: string; row: PhotoRow | null };
+export type Folder = { group: AlbumGroupKey; key: string; slug: string; /** 舊網址可能用過的名字。 */ also: string[]; title: string; sub: string; from: { title: string; path: string } | null; course: Course | null; block: Block | null; shots: Shot[] };
+
+const plain = (id: string, pic: Pic | null, at: string, note = "", on: string | null = null): Shot[] => (pic ? [{ id, pic, video: null, seconds: 0, on, at, note, text: "", row: null }] : []);
+const ofRow = (r: PhotoRow): Shot => {
+  const p = photoOf(r);
+  return { id: r.id, pic: p.pic, video: p.video ?? null, seconds: p.seconds ?? 0, on: p.on, at: p.at, note: "", text: p.text, row: r };
+};
+/** 一張封面、一張直式海報。 */
+const ofArt = (id: string, art: Art, at: string, on: string | null): Shot[] => [
+  ...plain(`${id}-edm`, art.edm ? { src: pubUrl(art.edm, art.ver) } : null, at, "海報", on),
+  ...(art.cover && art.cover !== art.edm ? plain(`${id}-cover`, { src: pubUrl(art.cover, art.ver) }, at, "封面", on) : []),
+];
+const monthName = (ym: string): string => `${ym.slice(0, 4)}年${Number(ym.slice(5))}月`;
+
+/** 課程區塊的照片；改了要 bump("centers")。 */
+const blockRows = (b: Base): Promise<PhotoRow[]> => b.snapshot("block-photos", ["centers"], () => rows<PhotoRow>(b.db, `${PHOTOS} WHERE p.kind = 'block' ORDER BY p.target_id, p.pos, p.id`));
+
+type Kept = { cat: Catalog; book: CenterBook; blocks: PhotoRow[]; list: Folder[] };
+/** 全部的資料夾（還沒照身分過濾）；目錄、中心、照片都沒變就用上次算好的。 */
+export async function foldersOf(b: Base): Promise<Folder[]> {
+  const [cat, book, units, blocks] = await Promise.all([b.catalog(), bookOf(b), centersList(b), blockRows(b)]);
+  const had = b.mem.note<Kept>("albums");
+  if (had && had.cat === cat && had.book === book && had.blocks === blocks) return had.list;
+  const list: Folder[] = [];
+  const add = (f: Omit<Folder, "slug" | "also" | "sub" | "course" | "block"> & Partial<Folder>) => void (f.shots.length && list.push({ sub: "", also: [], course: null, block: null, ...f, slug: f.slug ?? albumSlug(f.title) }));
+  for (const u of units) {
+    const name = nameOf(book, u);
+    // 舊網站的資料夾用會員中心登記的全名（「示範中心 288」）。
+    const base = { key: u.id, title: name, slug: albumSlug(u.name), also: [albumSlug(name), u.id], from: { title: name, path: centerPath(cat, u.id) } };
+    add({ ...base, group: "edm", shots: (book.posters[u.id] ?? []).map(ofRow) });
+    add({ ...base, group: "schedule", shots: (book.months[u.id] ?? []).flatMap((m) => plain(`m-${u.id}-${m.ym}`, monthPic(m).pic, m.at, `${monthName(m.ym)}課表`, `${m.ym}-01`)) });
+    add({ ...base, group: "cover", shots: (book.covers[u.id] ?? []).map(ofRow) });
+  }
+  for (const s of cat.series.values()) add({ group: "series", key: s.id, title: s.title || s.name, slug: albumSlug(s.name), also: [albumSlug(s.title || s.name), s.id], from: { title: s.title || s.name, path: seriesPath(s) }, shots: ofArt(`s-${s.id}`, s.art, s.courses[0]?.createdAt ?? "", null), course: s.courses.find((x) => x.status === "published") ?? null });
+  for (const x of cat.list) if (x.status === "published") add({ group: "course", key: x.id, title: x.title, also: [x.id], sub: x.hosts.map((h) => h.name).join("、"), from: { title: x.title, path: x.path }, course: x, shots: ofArt(`c-${x.id}`, x.art, x.createdAt, x.starts) });
+  const byBlock = new Map<string, PhotoRow[]>();
+  for (const p of blocks) byBlock.set(p.target_id, [...(byBlock.get(p.target_id) ?? []), p]);
+  for (const [id, photos] of byBlock) {
+    const k = cat.blocks.get(id);
+    if (k?.course.status === "published") add({ group: "block", key: id, title: k.title, also: [id], sub: k.course.title, from: { title: k.course.title, path: `${k.course.path}?block=${id}` }, course: k.course, block: k, shots: photos.map(ofRow) });
+  }
+  for (const p of cat.people.values()) add({ group: "person", key: p.id, title: p.name, also: [p.id], from: { title: p.name, path: p.code ? `/${p.code}` : `/person/${p.id}` }, shots: p.photos.flatMap((x) => plain(`p-${x.id}`, { src: pubUrl(x.key, x.ver) }, "")) });
+  // 同一類裡網址名稱一樣的，後面的加 -2、-3（順序固定，每次算出來都一樣）。
+  const used = new Set<string>();
+  for (const f of [...list].sort((a, b) => a.key.localeCompare(b.key))) {
+    const first = f.slug || f.key;
+    let slug = first;
+    for (let n = 2; used.has(`${f.group}/${slug.toLowerCase()}`); n++) slug = `${first}-${n}`;
+    used.add(`${f.group}/${slug.toLowerCase()}`);
+    f.slug = slug;
+  }
+  b.mem.keep("albums", { cat, book, blocks, list } satisfies Kept, 3600_000);
+  return list;
+}
+/** 這個人看得到的：課程、系列照課程的規定；課程相簿要打得開那一門課。 */
+export function canSee(g: CourseGate, f: Folder): boolean {
+  if (f.block) return g.block(f.block).open;
+  return !f.course || g.course(f.course).see;
+}
+export async function myFolders(c: Ctx): Promise<Folder[]> {
+  const [list, g, set] = await Promise.all([foldersOf(c), c.gate(), c.settings("album")]);
+  const hidden = new Set(set.groups.filter((x) => x.hidden).map((x) => x.key));
+  return list.filter((f) => !hidden.has(f.group) && canSee(g, f));
+}
+
+export const folderPath = (f: Folder): string => `/album/${f.group}/${encodeURIComponent(f.slug)}`;
+const newest = (list: readonly (string | null)[]): string => list.reduce<string>((a, x) => (x && x > a ? x : a), "");
+/** 新的活動在前，沒有日期的放後面；同一天的照上傳時間。 */
+export const sorted = (list: readonly Shot[]): Shot[] => [...list].sort((a, b) => (b.on ?? "").localeCompare(a.on ?? "") || b.at.localeCompare(a.at));
+export const shotOf = (f: Folder, s: Shot): AlbumShot => ({ id: s.id, path: `${folderPath(f)}/${s.id}`, pic: s.pic, video: s.video, seconds: s.seconds, title: [f.title, s.note].filter(Boolean).join("・"), on: s.on, at: s.at });
+export const folderOf = (f: Folder): AlbumFolder => ({ path: folderPath(f), title: f.title, sub: f.sub, count: f.shots.length, pics: sorted(f.shots).slice(0, 4).map((s) => s.pic), on: newest(f.shots.map((s) => s.on)) || null, at: newest(f.shots.map((s) => s.at)) });
+export async function groupsOf(c: Ctx, mine: readonly Folder[]): Promise<AlbumGroup[]> {
+  return (await c.settings("album")).groups.flatMap((s) => {
+    const list = mine.filter((f) => f.group === s.key);
+    return list.length && !s.hidden ? [{ key: s.key, title: s.title, path: `/album/${s.key}`, folders: list.length, photos: list.reduce((n, f) => n + f.shots.length, 0), pics: list.slice(0, 4).map((f) => sorted(f.shots)[0]!.pic) }] : [];
+  });
+}
+/** 照片編號 → 它在哪個資料夾。 */
+export function findShot(list: readonly Folder[], id: string): { f: Folder; s: Shot } | null {
+  for (const f of list) {
+    const s = f.shots.find((x) => x.id === id);
+    if (s) return { f, s };
+  }
+  return null;
+}
+/** 網址 edm/示範中心/照片編號 → 哪個資料夾、哪一張。舊網址用過的名字也認得。 */
+export function resolve(list: readonly Folder[], path: string): { group: AlbumGroupKey; f: Folder | null; s: Shot | null } | null {
+  const [group, slug, id] = path.split("/").filter(Boolean);
+  if (!group || !(group in ALBUM_GROUPS)) return null;
+  const inside = list.filter((f) => f.group === group);
+  if (!slug) return { group: group as AlbumGroupKey, f: null, s: null };
+  const want = albumSlug(slug).toLowerCase();
+  const f = inside.find((x) => x.slug.toLowerCase() === want) ?? inside.find((x) => x.also.some((a) => a.toLowerCase() === want)) ?? null;
+  // 資料夾改過名字，照片編號還在就找得到。
+  const hit = id ? findShot(f ? [f] : inside, id) : null;
+  return f || hit ? { group: group as AlbumGroupKey, f: hit?.f ?? f, s: hit?.s ?? null } : null;
+}

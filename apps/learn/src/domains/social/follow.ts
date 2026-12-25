@@ -11,7 +11,7 @@ import { type Routes, post } from "../../kernel/router.ts";
 import { type FollowKind, announceFollow } from "../notices/subs.ts";
 
 export const FOLLOWS: readonly FollowKind[] = ["center", "series", "course", "brand", "channel"];
-const VIEWS = ["center", "series", "course", "brand", "list", "recipe", "channel", "person"] as const;
+const VIEWS = ["center", "series", "course", "brand", "list", "recipe", "channel", "person", "photo"] as const;
 export type ViewKind = (typeof VIEWS)[number];
 export type FollowState = { /** 我有沒有訂閱。 */ on: boolean; n: number };
 

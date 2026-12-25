@@ -1,9 +1,12 @@
+import { type AlbumGroupSet, cleanAlbumGroups } from "../walk/album.ts";
 import { cleanCenterTabs } from "../walk/center.ts";
 import { setting, shape } from "./def.ts";
 
-/** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB。 */
+/** 中心封面和相簿：照片停幾秒換下一張；短片最長幾秒、壓縮後最大多少 MB；相簿有哪幾類、叫什麼、照什麼順序。 */
 const ALBUM = { photoSec: 2, videoSec: 60, videoMb: 25 };
-export type AlbumSetting = typeof ALBUM;
+const albumNumbers = shape(ALBUM, { photoSec: [1, 10], videoSec: [5, 60], videoMb: [2, 60] });
+export type AlbumSetting = typeof ALBUM & { groups: AlbumGroupSet[] };
+const cleanAlbum = (v: unknown): AlbumSetting => ({ ...albumNumbers(v), groups: cleanAlbumGroups((v as Partial<AlbumSetting> | null)?.groups) });
 
 /** 每人可以建立幾份清單：基本的份數，拿到指定的徽章再多幾份。 */
 export type ListLimits = { base: number; more: { badge: string; add: number }[] };
@@ -18,6 +21,6 @@ const cleanLimits = (v: unknown): ListLimits => {
 export const walkSettings = {
   /** 中心頁有哪幾個分頁、叫什麼、照什麼順序：全部中心共用。 */
   center_tabs: setting(cleanCenterTabs(null), cleanCenterTabs),
-  album: setting(ALBUM, shape(ALBUM, { photoSec: [1, 10], videoSec: [5, 60], videoMb: [2, 60] })),
+  album: setting(cleanAlbum(null), cleanAlbum),
   lists: setting<ListLimits>(cleanLimits(null), cleanLimits),
 };
