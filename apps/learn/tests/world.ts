@@ -43,6 +43,8 @@ export type WorldOptions = {
   more?: Domain[];
   /** 不要示範資料。 */
   empty?: boolean;
+  /** 打包好的前台檔案（網址 → 內容），例如 "/shell.json"；沒給的都回 404。 */
+  files?: Record<string, unknown>;
   /** 不用假的名冊和會員中心，接這一組（tests/central.ts 接的是真的會員中心程式）。 */
   deps?: () => Deps;
 };
@@ -60,7 +62,10 @@ export async function world(o: WorldOptions = {}) {
   const env = {
     DB: db, WATCH: openD1({ folders: [FOLDERS.watch] }), EVENTS: openD1({ folders: [FOLDERS.events] }), CHAT: openD1({ folders: [FOLDERS.chat] }),
     MEDIA: fakeR2(), SHARED: fakeKV(), MEMORY: new Memory(), JOBS: jobs, PUSH_JOBS: push, GIT_SHA: "test",
-    ASSETS: bindTo(() => new Response("沒有這個檔案", { status: 404 })),
+    ASSETS: bindTo((r) => {
+      const f = o.files?.[new URL(r.url).pathname];
+      return f === undefined ? new Response("沒有這個檔案", { status: 404 }) : Response.json(f);
+    }),
     ...o.env,
   } as Env & { DB: FakeD1; WATCH: FakeD1; EVENTS: FakeD1; CHAT: FakeD1 };
   const app = new App({ domains: [...domains, ...(o.more ?? [])], deps: o.deps ?? (() => ({ roster, id })), page });

@@ -179,10 +179,12 @@ test("登出別台、登出每一台", async () => {
   const list = await one.api("/session/list");
   const other = list.body.devices.find((x: any) => !x.current);
   assert.equal((await one.api("/session/end", { which: other.id })).status, 200);
+  c.newer();
   assert.equal(await two.who(), null);
   assert.equal(await one.who(), "partner");
   await two.login();
   assert.equal((await one.api("/session/end", { which: "all" })).status, 200);
+  c.newer();
   assert.deepEqual([await one.who(), await two.who()], [null, null]);
   assert.equal(live(c).length, 0);
 });

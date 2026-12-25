@@ -38,9 +38,6 @@ const to = (path: string, status: 302 | 308 = 302): Response => redirect(path.re
 
 async function open(c: Ctx, app: App): Promise<Response> {
   const search = c.url.search;
-  // 主畫面的圖示第一次打開：先換成登入，再轉到乾淨的網址。
-  const entered = await openWithPass(c);
-  if (entered) return entered;
   const path = c.url.pathname.replace(/\/{2,}/g, "/").replace(/(?!^)\/$/, "");
   if (path !== c.url.pathname) return to(path + search, 308);
 
@@ -51,6 +48,9 @@ async function open(c: Ctx, app: App): Promise<Response> {
   }
   const file = await fileAt(c, path);
   if (file) return file;
+  // 主畫面的圖示第一次打開（/?t=通行證）：先換成登入，再轉到乾淨的網址。
+  const entered = await openWithPass(c);
+  if (entered) return entered;
   const moved = movedPath(path, search) ?? movedAdmin(path, search);
   if (moved) return to(moved);
   if (path.startsWith("/dev/") && c.env.DEV !== "1") return frame(c, app, path, search, NONE);

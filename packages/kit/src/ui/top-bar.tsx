@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { pressBack } from "../layers/leave.ts";
 import { useTheme } from "../theme/theme.tsx";
 import { barHeight, shadow } from "../theme/tokens.ts";
-import { Icon, type IconName } from "./icon";
+import type { IconName } from "./icon";
 import { IconButton } from "./icon-button.tsx";
 import { Press } from "./press";
 import { Text } from "./text.tsx";
@@ -59,14 +59,5 @@ export function TopBarButton({ label, icon, onPress, href, badge, tone = "accent
         {label}
       </Text>
     </Press>
-  );
-}
-/** 分頁第一頁左上角的標誌。 */
-export function AppMark({ size = 38 }: { size?: number }) {
-  const { c, sz } = useTheme();
-  return (
-    <View style={{ width: sz(size), height: sz(size), borderRadius: 9, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="hg-seedling" size={size * 0.66} color={c.gold} />
-    </View>
   );
 }

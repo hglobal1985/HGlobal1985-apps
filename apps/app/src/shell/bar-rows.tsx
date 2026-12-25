@@ -1,10 +1,10 @@
 /** 提示條的樣子（用到才下載）。 */
-import { useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { setViewAs } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Icon, Press, Text, type IconName } from "@kit/ui";
+import { later } from "./bars.tsx";
 import { updateNow } from "./watch";
 
 const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:consumer": "會員消費者", "kind:outsider": "非安麗會員", "kind:guest": "訪客" };
@@ -12,13 +12,11 @@ const KIND: Record<string, string> = { "kind:partner": "事業經營者", "kind:
 export default function BarRows({ viewAs, name, online, newer }: { viewAs: string | null; name: string | null; online: boolean; newer: boolean }) {
   const { c } = useTheme();
   const safe = useSafeAreaInsets();
-  const [later, setLater] = useState(false);
   const rows = [
     viewAs ? <Row key="as" icon="eye-outline" color={c.warning} text={`現在看到的是「${KIND[viewAs] ?? name ?? "別人"}」的畫面，只能看`} button="結束檢視" onPress={() => setViewAs(null)} /> : null,
     online ? null : <Row key="off" icon="cloud-offline-outline" color={c.textMuted} text="現在沒有網路，看到的是剛剛存下來的內容" />,
-    newer && !later ? <Row key="new" icon="sparkles" color={c.accent} text="網站有新版了" button="馬上更新" onPress={updateNow} onClose={() => setLater(true)} /> : null,
+    newer ? <Row key="new" icon="sparkles" color={c.accent} text="網站有新版了" button="馬上更新" onPress={updateNow} onClose={() => later.set(true)} /> : null,
   ].filter(Boolean);
-  if (!rows.length) return null;
   return <View style={{ paddingTop: safe.top, backgroundColor: c.bar, zIndex: 3 }}>{rows}</View>;
 }
 function Row({ icon, color, text, button, onPress, onClose }: { icon: IconName; color: string; text: string; button?: string; onPress?: () => void; onClose?: () => void }) {
