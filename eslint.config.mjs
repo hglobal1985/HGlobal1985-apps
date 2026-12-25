@@ -10,6 +10,8 @@ export default [
  {files:['**/*.ts','**/*.tsx'],languageOptions:{globals:{...globals.browser,...globals.node,...globals.serviceworker}}},
  {files:['**/*.ts','**/*.tsx'],rules:{'@typescript-eslint/no-explicit-any':'off','@typescript-eslint/no-unused-vars':['warn',{argsIgnorePattern:'^_',varsIgnorePattern:'^_'}]}},
  {files:['**/*.tsx','**/*.ts'],plugins:{'react-hooks':{rules:{'rules-of-hooks':reactHooks.rules['rules-of-hooks'],'exhaustive-deps':{create:()=>({})}}}},rules:{'react-hooks/rules-of-hooks':'error' /* hook 不可以放在提早 return 後面或條件裡（杜杜龍 2026-12-21 登入瞬間閃錯誤畫面） */,'no-control-regex':'off','no-irregular-whitespace':'off','@typescript-eslint/no-require-imports':'off','@typescript-eslint/no-unused-expressions':'off'}},
+ // 新版（2026-12-25 起）：useEffect、useMemo、useCallback 用到的東西一定要寫齊，畫面才不會拿到舊的值
+ {files:['apps/app/{app,src}/**/*.{ts,tsx}','packages/kit/src/**/*.{ts,tsx}'],plugins:{hooks:{rules:{'exhaustive-deps':reactHooks.rules['exhaustive-deps']}}},rules:{'hooks/exhaustive-deps':'error'}},
  {files:['**/*.mjs'],languageOptions:{globals:globals.node}},
  // 打包工具的設定（Metro、Babel 只收 CommonJS）
  {files:['**/*.cjs','apps/app/*.config.js'],languageOptions:{sourceType:'commonjs',globals:globals.node},rules:{'@typescript-eslint/no-require-imports':'off'}},

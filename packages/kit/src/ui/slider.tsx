@@ -56,8 +56,8 @@ export function Slider({ value, onChange, onDrag, label, valueText, buffered, co
       onLayout={(e: LayoutChangeEvent) => (width.current = Math.max(1, e.nativeEvent.layout.width))}
       style={[{ height: sz(40), justifyContent: "center" }, { touchAction: "none", cursor: "pointer" } as object]}
     >
-      <View style={{ pointerEvents: "none", height: 6, borderRadius: 6, overflow: "hidden", backgroundColor: onDark ? "rgba(255,255,255,0.28)" : c.track }}>
-        {buffered ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, buffered) * 100}%`, backgroundColor: onDark ? "rgba(255,255,255,0.35)" : c.border }} /> : null}
+      <View style={{ pointerEvents: "none", height: 6, borderRadius: 6, overflow: "hidden", backgroundColor: onDark ? c.glass : c.track }}>
+        {buffered ? <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, buffered) * 100}%`, backgroundColor: onDark ? c.glass : c.border }} /> : null}
         <View style={{ width: `${v * 100}%`, height: "100%", backgroundColor: color ?? c.accent }} />
       </View>
       <View style={{ pointerEvents: "none", position: "absolute", left: `${v * 100}%`, marginLeft: -knob / 2, width: knob, height: knob, alignItems: "center", justifyContent: "center" }}>{thumb ?? <View style={{ width: knob, height: knob, borderRadius: knob, backgroundColor: c.surface, borderWidth: 4, borderColor: color ?? c.accent }} />}</View>

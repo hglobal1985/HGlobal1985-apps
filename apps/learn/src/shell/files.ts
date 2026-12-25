@@ -5,10 +5,10 @@ import type { ShellAssets } from "./types.ts";
 
 const plainText = (text: string, status: number, headers: Record<string, string> = {}): Response => new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8", ...headers } });
 
-/** 打包好的 shell.json：這一版的程式檔名、舞台、安全設定要的編號。同一個執行環境只讀一次。 */
+/** 打包好的 shell.json：這一版的程式檔名、舞台、安全設定要的編號。同一個執行環境只讀一次（本機每次都讀，重新打包後不用重開）。 */
 export async function shellAssets(c: Ctx): Promise<ShellAssets> {
   const had = c.mem.slots.get("shell");
-  if (had) return had.value as ShellAssets;
+  if (had && c.env.DEV !== "1") return had.value as ShellAssets;
   const res = await c.env.ASSETS?.fetch(new URL("/shell.json", c.url.origin).href);
   if (!res?.ok) throw new Error("找不到 shell.json：前台還沒打包");
   const value = (await res.json()) as ShellAssets;
