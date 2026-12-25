@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Viewer } from "../../shared/src/member.ts";
+import { changedPerson, decide, isGuestId, safeBack, startUrl, type Session } from "../src/session/core.ts";
+
+const me = (id: string, unsure = false) => ({ id, name: "林示範", unsure }) as Viewer;
+const no = { oldLogin: false, viewAs: null };
+
+test("伺服器說的 → 四種狀態", () => {
+  assert.equal(decide(null, no).state, "unknown");
+  assert.equal(decide({ viewer: null }, no).state, "guest");
+  assert.equal(decide({ viewer: me("a") }, no).state, "member");
+  assert.equal(decide({ viewer: me("a", true) }, no).state, "unsure");
+});
+test("瀏覽器還留著舊版的登入：先當成還不知道，不可以先畫成訪客", () => {
+  assert.equal(decide({ viewer: null }, { oldLogin: true, viewAs: null }).state, "unknown");
+  assert.equal(decide({ viewer: me("a") }, { oldLogin: true, viewAs: null }).state, "member");
+});
+test("超級管理員用訪客身分看畫面：一律是訪客", () => {
+  const s = decide({ viewer: me("a") }, { oldLogin: false, viewAs: "guest" });
+  assert.equal(s.state, "guest");
+  assert.equal(s.viewer, null);
+});
+test("會員中心忙不算換人（畫面上的資料要留著）；真的換人才清", () => {
+  const s = (state: Session["state"], id?: string, viewAs: string | null = null): Session => ({ state, viewer: id ? me(id) : null, viewAs });
+  assert.ok(!changedPerson(s("member", "a"), s("unsure", "a")));
+  assert.ok(!changedPerson(s("member", "a"), s("unknown")));
+  assert.ok(!changedPerson(s("member", "a"), s("member", "a")));
+  assert.ok(!changedPerson(s("unknown"), s("guest")));
+  assert.ok(changedPerson(s("unknown"), s("member", "a")));
+  assert.ok(changedPerson(s("member", "a"), s("member", "b")));
+  assert.ok(changedPerson(s("member", "a"), s("guest")));
+  assert.ok(changedPerson(s("member", "a"), s("member", "a", "b")));
+});
+test("登入後回到哪一頁：只收自己網站的路徑", () => {
+  assert.equal(safeBack("/courses/1?a=2"), "/courses/1?a=2");
+  for (const bad of [null, "", "https://evil.tw", "//evil.tw", "/\\evil.tw", "/gate", "/auth/done"]) assert.equal(safeBack(bad), "/");
+  assert.equal(startUrl("line", "/me?x=1"), "/api/v3/session/start?via=line&back=%2Fme%3Fx%3D1");
+});
+test("訪客編號的格式沿用舊的", () => {
+  assert.ok(isGuestId("0b1f6c4e-1111-4222-8333-444455556666"));
+  assert.ok(!isGuestId("abc"));
+  assert.ok(!isGuestId(null));
+});

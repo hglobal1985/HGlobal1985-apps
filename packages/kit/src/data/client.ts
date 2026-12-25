@@ -1,0 +1,100 @@
+/**
+ * 連伺服器。畫面用：
+ *   await api("POST", "/centers/1/follow");
+ *   const r = await api<{ id: string }>("POST", "/lists", { name });
+ * 讀資料請用 useApi（query.ts），不要自己在 useEffect 裡抓。
+ */
+import { IDENTITY_BUSY } from "../../../shared/src/errors.ts";
+import { cancelledError, errorFrom, networkError, RequestError } from "./errors.ts";
+import { fullPath } from "./path.ts";
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type ApiOptions = {
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** 最久等幾毫秒；預設讀 20 秒、寫 60 秒。 */
+  timeout?: number;
+};
+
+/** 開機時由登入模組接上：每次要帶什麼、遇到什麼要通知誰。 */
+type Wires = {
+  /** 網址前面要不要加網域（網頁同一個網域，不用；手機 App 要）。 */
+  base: string;
+  headers: () => Record<string, string>;
+  /** 送出前的檢查：用別人的身分看畫面時，任何修改都先擋下來。 */
+  allow: (method: Method) => void;
+  /** 會員中心這一刻沒有回答：回應是照最後一次的名片給的，過一會兒要再問一次。 */
+  unsure: (path: string) => void;
+  /** 伺服器說「要先登入」：請登入模組重新確認是誰（不可以自己當成登出）。 */
+  needLogin: () => void;
+};
+const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, needLogin: () => undefined };
+export const wireApi = (part: Partial<Wires>): void => void Object.assign(wires, part);
+export const apiUrl = (path: string): string => {
+  const p = fullPath(path);
+  return p.startsWith("/") ? wires.base + p : p;
+};
+export const apiHeaders = (): Record<string, string> => wires.headers();
+export const checkAllowed = (method: Method): void => wires.allow(method);
+
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((ok, no) => {
+    const t = setTimeout(ok, ms);
+    signal?.addEventListener("abort", () => (clearTimeout(t), no(cancelledError())), { once: true });
+  });
+
+/** 送一次；回傳原始回應。連不上、逾時、取消都變成 RequestError。 */
+async function send(method: Method, path: string, body: unknown, opt: ApiOptions): Promise<Response> {
+  if (opt.signal?.aborted) throw cancelledError();
+  const stop = new AbortController();
+  const onAbort = () => stop.abort();
+  opt.signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(onAbort, opt.timeout ?? (method === "GET" ? 20_000 : 60_000));
+  const raw = typeof FormData !== "undefined" && body instanceof FormData ? body : typeof Blob !== "undefined" && body instanceof Blob ? body : undefined;
+  const headers: Record<string, string> = { ...wires.headers(), ...opt.headers };
+  if (body !== undefined && !raw) headers["content-type"] = "application/json";
+  try {
+    return await fetch(apiUrl(path), { method, headers, credentials: "same-origin", signal: stop.signal, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) });
+  } catch {
+    throw opt.signal?.aborted ? cancelledError() : networkError();
+  } finally {
+    clearTimeout(timer);
+    opt.signal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function open(method: Method, path: string, body: unknown, opt: ApiOptions): Promise<Response> {
+  wires.allow(method);
+  for (let round = 0; ; round++) {
+    const res = await send(method, path, body, opt);
+    if (res.ok) {
+      if (method === "GET" && res.headers.has("x-identity-unsure")) wires.unsure(path);
+      return res;
+    }
+    const err = errorFrom(res.status, await res.json().catch(() => null));
+    // 會員中心忙：這件事還沒做，等一下自動再送，不用叫會員重按。
+    if (err.code === IDENTITY_BUSY && round < 2) {
+      const after = Number(res.headers.get("retry-after"));
+      await wait(Math.min(5000, Math.max(1200, (Number.isFinite(after) ? after : 2) * 1000)), opt.signal);
+      continue;
+    }
+    if (res.status === 401) wires.needLogin();
+    throw err;
+  }
+}
+
+export async function api<T = void>(method: Method, path: string, body?: unknown, opt: ApiOptions = {}): Promise<T> {
+  const res = await open(method, path, body, opt);
+  if (res.status === 204) return undefined as T;
+  const text = await res.text();
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    // 拿到的不是資料（例如被中間的網路換成別的網頁）：當成網站升級中。
+    throw errorFrom(502, null);
+  }
+}
+/** 拿檔案（圖片、試算表、PDF）。 */
+export const apiBlob = async (path: string, opt: ApiOptions = {}): Promise<Blob> => (await open("GET", path, undefined, opt)).blob();
+export { RequestError };
