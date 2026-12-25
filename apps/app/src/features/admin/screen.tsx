@@ -35,13 +35,15 @@ export function AdminScreen({ code, title, sub, count, home, up, right, top, chi
   const no = !!code && !canPage(viewer, code);
   const name = title ?? page?.title ?? "管理中心";
   const family = page ? pagesIn(page.room, viewer) : [];
+  // 房間的第一頁自己就是那個房間的網址：再往上就是「今天」。
+  const parent = up ?? (page && page.path !== roomPath(page.room) ? roomPath(page.room) : "/admin");
   return (
     <Screen
       {...rest}
       title={name}
       width={width}
-      up={up ?? (page ? roomPath(page.room) : "/admin")}
-      bar={<Head title={name} sub={sub} count={count} hint={page?.hint} home={home} up={up ?? (page ? roomPath(page.room) : "/admin")} right={right} />}
+      up={parent}
+      bar={<Head title={name} sub={sub} count={count} hint={page?.hint} home={home} up={parent} right={right} />}
       top={
         family.length > 1 || top ? (
           <>
@@ -70,9 +72,9 @@ function Head({ title, sub, count, hint, home, up, right }: { title: string; sub
   const safe = useSafeAreaInsets();
   const from = tabNow.use();
   const [help, setHelp] = useState(false);
-  const size = title.length <= 6 ? 27 : title.length <= 9 ? 22 : 19;
+  const size = title.length <= 6 ? 29 : title.length <= 9 ? 24 : 20;
   return (
-    <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: c.background, gap: sp(8) }}>
+    <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: large ? undefined : c.background, gap: sp(8) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>
         {!home ? (
           <Round icon="ph-arrow-left-bold" label="返回" onPress={() => pressBack(up)} />
