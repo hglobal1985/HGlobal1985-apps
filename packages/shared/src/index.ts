@@ -9,6 +9,7 @@ export * from "./pages/index.ts";
 export * from "./routes.ts";
 export * from "./settings/index.ts";
 export * from "./stage.ts";
+export * from "./talk.ts";
 export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topics.ts";

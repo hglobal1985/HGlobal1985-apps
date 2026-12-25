@@ -1,0 +1,41 @@
+/** 通知、待辦、主動提醒：前後端共用的格式（聊天在 chat.ts、雲端檔案在 space.ts）。 */
+import type { NoticeGroup } from "./notice-types/def.ts";
+export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
+
+/** 通知清單的一則。n＞1＝併了幾次（同一天的徽章、同一門課的更新）。 */
+export type NoticeItem = { id: string; type: string; group: NoticeGroup; icon: string; title: string; body: string; link: string; read: boolean; n: number; at: string };
+export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒讀的有幾則。 */ unread: number };
+/** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
+export type NoticePulse = { n: number; last: { id: string; type: string; title: string; body: string; link: string; at: string } | null };
+
+/** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */
+export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };
+/** 測試通知的結果：每一支裝置各自有沒有送達、沒送達的原因。 */
+export type PushTest = { devices: number; ok: number; results: { id: string; name: string; ok: boolean; reason: string }[] };
+/** 會員自己的通知設定。types＝會寄信的是哪幾種（設定頁列給他看）。 */
+export type NoticePrefs = { mail: boolean; monthly: boolean; types: string[]; quietFrom: number; quietTo: number; nightFrom: number; devices: PushDevice[] };
+
+/** 發送紀錄：誰在什麼時候通知了多少人。more＝6 小時內又併了幾次。 */
+export type NoticeSent = { id: string; title: string; link: string; sent: number; more: number; at: string; by: string };
+
+/** 後台：每一種通知現在的設定。fixed＝固定不響，改不了。 */
+export type NoticeRuleRow = { type: string; label: string; desc: string; group: NoticeGroup; staff: boolean; push: "ring" | "quiet" | "none"; mail: "now" | "daily" | "off"; fixed: boolean };
+/** 後台：最近 7 天的送達狀況。 */
+export type NoticeHealth = {
+  /** 開了通知的有幾位、幾支裝置。 */
+  people: number;
+  devices: number;
+  days: { day: string; ok: number; fail: number; gone: number }[];
+  vendors: { vendor: string; devices: number; ok: number; fail: number }[];
+  mails: { kind: string; ok: number; fail: number }[];
+};
+export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
+
+/** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
+export type TodoButton = { label: string; path: string; method?: "POST" | "PUT" | "DELETE"; body?: Record<string, unknown>; tone?: "main" | "no"; /** 先請他填一句話，放進 body 的這一欄。 */ ask?: { field: string; hint: string } };
+/** 一件要人處理的事。聊天的「AI助理」和管理中心的「今天」用同一份。 */
+export type Todo = { /** 種類:編號。 */ id: string; kind: string; title: string; lines?: string[]; at: string; link?: string; buttons?: TodoButton[]; /** 要顯示頭像、名字的會員（名片編號）。 */ who?: string };
+export type TodoGroup = { kind: string; label: string; n: number; items: Todo[] };
+
+/** 主動提醒的一種（後台「今天」和「系統」看得到現在有幾筆、可以關掉）。 */
+export type WatchItem = { kind: string; group: "decide" | "quota" | "error"; label: string; desc: string; link: string; n: number; note: string; off: boolean; checkedAt: string | null };
