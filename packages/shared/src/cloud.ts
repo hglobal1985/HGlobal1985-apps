@@ -5,7 +5,7 @@
 export type SqlValue = string | number | null | boolean | undefined | ArrayBuffer | Uint8Array;
 export interface D1Result<T = unknown> {
   results: T[];
-  meta: { changes: number; rows_read?: number; rows_written?: number; last_row_id?: number };
+  meta: { changes: number; rows_read?: number; rows_written?: number; last_row_id?: number; /** 做完以後整個資料庫多大（位元組）。 */ size_after?: number };
 }
 export interface D1PreparedStatement {
   bind(...values: SqlValue[]): D1PreparedStatement;

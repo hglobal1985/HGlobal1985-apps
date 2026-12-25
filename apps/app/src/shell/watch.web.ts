@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from "react";
 import { api } from "@kit/data";
 import { createStore } from "@kit/store";
+import type { PreviewInfo } from "@shared/ops.ts";
 
 const newer = createStore(false);
 const ASK_EVERY = 10 * 60_000;
@@ -34,3 +35,5 @@ export function useNewVersion(): boolean {
   return newer.use();
 }
 export const updateNow = (): void => window.location.reload();
+/** 正在看預覽版（伺服器寫在第一批資料裡）。 */
+export const preview = (): PreviewInfo | null => window.__BOOT__?.preview ?? null;

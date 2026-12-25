@@ -97,6 +97,22 @@ test("停機搬家中：只有版本看得到，排程不跑", async () => {
   await w.app.scheduled(w.env, w.exec);
   assert.equal(w.all("SELECT * FROM crons").length, 0);
 });
+test("停機時外面送來的通知：原封不動先收下來，重新開放後再送一次就處理得到", async () => {
+  const seen: string[] = [];
+  const hook: Domain = { name: "hook", tables: {}, compat: [post("/line/webhook", "open", async (c) => (seen.push(`${c.req.headers.get("x-line-signature")} ${await c.req.text()}`), { ok: true }), { hold: true })] };
+  const w = await world({ more: [hook], env: { CLOSED: "1" } });
+  const send = () => w.as("guest").raw("/api/v2/line/webhook", { method: "POST", body: '{"events":[]}', headers: { "x-line-signature": "abc", "x-real-ip": "1.2.3.4", cookie: "a=1" } });
+  assert.equal((await send()).status, 200);
+  assert.deepEqual(seen, []);
+  const { objects } = await w.env.MEDIA.list({ prefix: "closed-hooks/" });
+  assert.equal(objects.length, 1);
+  const kept = JSON.parse(await (await w.env.MEDIA.get(objects[0]!.key))!.text()) as { path: string; headers: Record<string, string>; body: string };
+  assert.deepEqual([kept.path, kept.headers["x-line-signature"], kept.body], ["/api/v2/line/webhook", "abc", '{"events":[]}']);
+  assert.ok(!("cookie" in kept.headers) && !("x-real-ip" in kept.headers), "登入資料、連線位址不留");
+  w.env.CLOSED = "0";
+  await send();
+  assert.deepEqual(seen, ['abc {"events":[]}']);
+});
 test("一打開就要的資料：網址是短網址時，先查出是哪一門課；停用的人不算登入", async () => {
   const w = await world();
   const b = (await w.as("partner").get("/boot?path=/night/2026")).body;

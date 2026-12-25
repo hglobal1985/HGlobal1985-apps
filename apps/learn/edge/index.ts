@@ -11,6 +11,17 @@ import { storedFile } from "../src/shell/stored.ts";
 
 export type EdgeEnv = { MEDIA: R2Bucket; APP: ServiceBinding };
 
+/** 網站的回答要怎麼存：找不到、出錯的不可以存（剛傳上來的圖會一直看不到）；完整的檔案要寫明「可以只拿一段」，iPhone 才播得動影片（切段由快取自己做）。 */
+function toStore(res: Response): Response {
+  const lost = !res.ok && res.status !== 304 && !res.headers.has("cache-control");
+  const whole = res.status === 200 && !res.headers.has("accept-ranges") && !res.headers.has("content-encoding");
+  if (!lost && !whole) return res;
+  const out = new Response(res.body, res);
+  if (lost) out.headers.set("cache-control", "no-store");
+  if (whole) out.headers.set("accept-ranges", "bytes");
+  return out;
+}
+
 export default {
   async fetch(req: Request, env: EdgeEnv): Promise<Response> {
     const read = req.method === "GET" || req.method === "HEAD";
@@ -19,6 +30,6 @@ export default {
     if (!read) return env.APP.fetch(req);
     const headers = new Headers(req.headers);
     for (const name of ["cookie", "authorization"]) headers.delete(name);
-    return env.APP.fetch(new Request(req, { headers }));
+    return toStore(await env.APP.fetch(new Request(req, { headers })));
   },
 };

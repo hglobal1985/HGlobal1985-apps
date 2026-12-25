@@ -117,8 +117,45 @@ test("team：往上一路找、自己帶的、整個團隊；還沒通過的不�
   assert.deepEqual((await roster.team("partner2")).down, ["newbie"], "帶的是先生或太太都一樣");
   db.raw.prepare("INSERT INTO uplines (member_id, kind, target_id, state, updated_at) VALUES ('president', 'platinum', 'sound', 'linked', '2026-12-01')").run();
   assert.deepEqual((await roster.team("sound")).down, [], "金章看不到團隊");
+  assert.equal(t.meeting, null, "沒填會後會的上線");
+  const meet = db.raw.prepare("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, 'meeting', ?, ?, ?, ?, '2026-12-01')");
+  meet.run("newbie", "president", null, null, "linked");
+  meet.run("waiting", null, "還沒註冊的人", "還沒註冊的人", "text");
+  meet.run("consumer", null, null, null, "varies");
+  assert.deepEqual(await Promise.all(["newbie", "waiting", "consumer"].map(async (id) => (await roster.team(id)).meeting)), ["president", null, null], "認得出是誰才給編號");
   db.raw.prepare("INSERT OR REPLACE INTO uplines (member_id, kind, target_id, state, updated_at) VALUES ('super', 'diamond', 'newbie', 'linked', '2026-12-01')").run();
   assert.ok((await roster.team("super")).all.length <= 5, "繞一圈也不會停不下來");
+  assert.deepEqual((await roster.team("waiting")).up, [], "自己還沒通過審核，填的上手還不算");
+});
+
+test("team 的會後會小組：填同一位上線的人加上那一位；夫妻一起算；認不出是誰的照名字分；還沒通過的不算", async () => {
+  const { roster, db } = open();
+  const meet = db.raw.prepare("INSERT OR REPLACE INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, 'meeting', ?, ?, ?, ?, '2026-12-01')");
+  const group = async (id: string) => (await roster.team(id)).group;
+  assert.deepEqual(await group("newbie"), []);
+  meet.run("newbie", "partner", null, null, "linked");
+  meet.run("sound", "partner2", null, null, "linked");
+  meet.run("waiting", "partner", null, null, "linked");
+  assert.deepEqual(await group("newbie"), ["partner", "partner2", "sound"], "帶的是先生或太太都是同一組");
+  assert.deepEqual(await group("partner"), ["newbie", "partner2", "sound"], "上線自己也在這一組");
+  assert.deepEqual(await group("waiting"), [], "自己還沒通過審核");
+  meet.run("president", null, "還沒註冊的人", "還沒註冊的人", "text");
+  meet.run("reviewer", null, "還沒註冊的人", "還沒註冊的人", "text");
+  meet.run("super", null, null, null, "varies");
+  meet.run("secretary", null, null, null, "varies");
+  assert.deepEqual(await Promise.all(["president", "super"].map(group)), [["reviewer"], []], "填「不固定」的不會變成同一組");
+});
+
+test("lines：一次查很多人的上手，回的是名字；超過 200 位分批；找不到的人不列", async () => {
+  const { roster, db } = open();
+  const add = db.raw.prepare("INSERT OR REPLACE INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, '2026-12-01')");
+  add.run("sound", "platinum", null, "還沒註冊的人", "還沒註冊的人", "text");
+  add.run("sound", "diamond", null, null, null, "unknown");
+  add.run("reviewer", "platinum", "super", null, null, "refused");
+  const got = await roster.lines([...Array.from({ length: 230 }, (_, i) => `沒有這個人${i}`), "newbie", "sound", "reviewer", "newbie"]);
+  assert.deepEqual([...got.keys()].sort(), ["newbie", "reviewer", "sound"]);
+  assert.deepEqual([got.get("newbie")!.platinum, got.get("sound"), got.get("reviewer")!.platinum], ["林示範&陳示範", { platinum: "還沒註冊的人", diamond: "不知道" }, null]);
+  assert.deepEqual([...(await roster.lines([]))], []);
 });
 
 test("units、ranks、roles、events", async () => {
@@ -158,7 +195,7 @@ test("兩萬人也不會掃整張表", async () => {
   const { db, binding } = open();
   for (const [name, body] of [
     ["viewer", { id: "partner" }], ["cards", { ids: ["partner"] }], ["people", { text: "示範" }], ["filter", {}], ["filter", { units: [U1] }], ["filter", { text: "示範", roles: ["president"], minLevel: 10, kinds: ["partner"] }],
-    ["units", {}], ["team", { id: "partner" }], ["roles", {}], ["roles", { unit: U1 }], ["events", { after: 0 }],
+    ["units", {}], ["team", { id: "partner" }], ["lines", { members: ["partner", "newbie"] }], ["roles", {}], ["roles", { unit: U1 }], ["events", { after: 0 }],
   ] as const) assert.equal((await ask(binding, name, body)).status, 200, name);
   const small = new Set(["units", "ranks", "badge_sets", "badges", "apps"]);
   const bad = [...db.scans].filter(([, t]) => t.some((x) => !small.has(x) && x.length > 1)).map(([sql, t]) => `${t.join("、")}：${sql.slice(0, 200)}`);

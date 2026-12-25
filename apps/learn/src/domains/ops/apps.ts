@@ -1,0 +1,119 @@
+/** 每一款 App 好不好：每 5 分鐘問一次。自己（行動大學）用「沒登入的人打開幾個網址」試，別人問它的版本。 */
+import type { Base } from "../../kernel/base.ts";
+import { row, rows, st, write } from "../../kernel/db.ts";
+import type { Env } from "../../kernel/env.ts";
+import { net } from "../../kernel/net.ts";
+import { askSelf } from "../../kernel/self.ts";
+import { agoText, type AppState, firstData, iso } from "../../shared.ts";
+
+type Said = { ver: string; note?: string };
+type Way = { app: string; name: string; /** 沒有設定權杖就看不到的，不列出來。 */ when?: (env: Env) => boolean; ask: (b: Base) => Promise<Said> };
+const WAIT = 8000;
+async function version(res: Promise<Response>): Promise<Said> {
+  const r = await res;
+  if (!r.ok) throw new Error(`回了 ${r.status}`);
+  const j = (await r.json().catch(() => ({}))) as { sha?: string | null };
+  return { ver: (j.sha ?? "").slice(0, 7) };
+}
+const out = (url: string) => net.fetch(url, { signal: AbortSignal.timeout(WAIT) });
+export const APPS: readonly Way[] = [
+  {
+    app: "learn", name: "行動大學",
+    ask: async (b) => {
+      const bad = await selfTest(b);
+      if (bad.length) throw new Error(`打不開 ${bad.join("、")}`);
+      return { ver: (b.env.GIT_SHA ?? "").slice(0, 7) };
+    },
+  },
+  { app: "homework", name: "繳作業", ask: (b) => version(b.env.HOMEWORK ? b.env.HOMEWORK.fetch("https://homework.hglobal1985.com/api/version", { signal: AbortSignal.timeout(WAIT) }) : out("https://homework.hglobal1985.com/api/version")) },
+  { app: "join", name: "點餐", ask: () => version(out("https://hglobal-join.hglobal1985-static.workers.dev/api/version")) },
+  { app: "id", name: "會員中心", ask: () => version(out("https://id.hglobal1985.com/version")) },
+  { app: "edge", name: "圖片與程式檔", when: (env) => !!env.CF_API_TOKEN && !!env.CF_ACCOUNT_ID, ask: edgeErrors },
+  // 名冊是每一頁都要問的：另外量它多快。
+  { app: "roster", name: "名冊", ask: (b) => b.roster.events(Number.MAX_SAFE_INTEGER, 1).then(() => ({ ver: "" })) },
+];
+
+/** 最前面那一層（learn-edge）沒有自己的網址可以問：看 Cloudflare 記的，最近半小時有幾次沒做成。 */
+async function edgeErrors(b: Base): Promise<Said> {
+  const query = "query($a:String!,$t:Time!){viewer{accounts(filter:{accountTag:$a}){w:workersInvocationsAdaptive(limit:10,filter:{scriptName:\"learn-edge\",datetime_geq:$t}){sum{requests errors}}}}}";
+  const res = await net.fetch("https://api.cloudflare.com/client/v4/graphql", {
+    method: "POST", headers: { authorization: `Bearer ${b.env.CF_API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ query, variables: { a: b.env.CF_ACCOUNT_ID, t: iso(Date.now() - 30 * 60_000) } }), signal: AbortSignal.timeout(WAIT),
+  });
+  const j = (await res.json().catch(() => null)) as { data?: { viewer?: { accounts?: { w?: { sum?: { requests?: number; errors?: number } }[] }[] } } } | null;
+  const list = j?.data?.viewer?.accounts?.[0]?.w;
+  if (!list) throw new Error(`查不到有沒有出錯（${res.status}）`);
+  const n = list.reduce((a, x) => a + (x.sum?.requests ?? 0), 0);
+  const bad = list.reduce((a, x) => a + (x.sum?.errors ?? 0), 0);
+  if (bad >= 5 && bad / Math.max(1, n) >= 0.02) throw new Error(`最近半小時 ${n} 次裡有 ${bad} 次沒做成`);
+  return { ver: "" };
+}
+/** 照沒登入的人打開網站的方式試幾個網址；回打不開的（程式出錯、資料庫不通）。 */
+export async function selfTest(b: Base): Promise<string[]> {
+  const paths = ["/", "/find", ...["/", "/find"].flatMap((p) => firstData(p, "").map((x) => `/api/v3${x}`))];
+  const bad: string[] = [];
+  for (const p of new Set(paths)) {
+    const res = await askSelf(b, p).catch(() => null);
+    if (!res || res.status >= 500) bad.push(p);
+    await res?.body?.cancel().catch(() => undefined);
+  }
+  return bad;
+}
+
+const here = (b: Base): Way[] => APPS.filter((a) => a.when?.(b.env) ?? true);
+/** 問一輪，記下來。 */
+export async function checkApps(b: Base): Promise<{ note: string }> {
+  const got = await Promise.all(
+    here(b).map(async (a) => {
+      const from = Date.now();
+      try {
+        const said = await a.ask(b);
+        return { app: a.app, name: a.name, ok: 1, ms: Date.now() - from, ver: said.ver, note: "" };
+      } catch (e) {
+        const why = e instanceof Error ? (e.name === "TimeoutError" ? "等太久沒有回答" : e.message) : String(e);
+        return { app: a.app, name: a.name, ok: 0, ms: Date.now() - from, ver: "", note: why.slice(0, 200) };
+      }
+    }),
+  );
+  const at = iso();
+  await write(
+    b.db,
+    got.map((g) =>
+      st(
+        b.db,
+        `INSERT INTO app_checks (app, ok, ms, ver, note, bad, since, at) VALUES (?1, ?2, ?3, ?4, ?5, 1 - ?2, ?6, ?6)
+         ON CONFLICT(app) DO UPDATE SET ms = excluded.ms, ver = CASE WHEN excluded.ver = '' THEN app_checks.ver ELSE excluded.ver END, note = excluded.note,
+           bad = CASE WHEN excluded.ok = 1 THEN 0 ELSE app_checks.bad + 1 END, since = CASE WHEN app_checks.ok = excluded.ok THEN app_checks.since ELSE excluded.at END, ok = excluded.ok, at = excluded.at`,
+        g.app, g.ok, g.ms, g.ver, g.note, at,
+      ),
+    ),
+  );
+  const down = got.filter((g) => !g.ok);
+  return { note: down.length ? `沒有回答：${down.map((g) => g.name).join("、")}` : "都正常" };
+}
+
+type Row = { app: string; ok: number; ms: number; ver: string; note: string; bad: number; since: string; at: string };
+/** 太久沒問到＝不知道；只有一次沒回答先算黃燈，連續兩次才算壞了。 */
+export function appState(a: Pick<Way, "app" | "name">, r: Row | undefined, now: number): AppState {
+  const base = { app: a.app, name: a.name, ver: r?.ver ?? "", ms: r?.ms ?? 0, at: r?.at ?? null };
+  if (!r || now - Date.parse(r.at) > 20 * 60_000) return { ...base, state: "unknown", text: r ? `${agoText(r.at, now)}以後就沒有問到` : "還沒有問過" };
+  if (!r.ok) return { ...base, state: r.bad > 1 ? "bad" : "warn", text: r.bad > 1 ? `${agoText(r.since, now)}開始沒有回答：${r.note}` : `剛剛沒有回答：${r.note}` };
+  return r.ms > 3000 ? { ...base, state: "warn", text: `有回答，但是要等 ${(r.ms / 1000).toFixed(1)} 秒` } : { ...base, state: "ok", text: "正常" };
+}
+export async function appStates(b: Base): Promise<AppState[]> {
+  const had = new Map((await rows<Row>(b.db, "SELECT app, ok, ms, ver, note, bad, since, at FROM app_checks")).map((r) => [r.app, r]));
+  return here(b).map((a) => appState(a, had.get(a.app), Date.now()));
+}
+/** 連續兩次以上沒有回答的（主動提醒用）。 */
+export async function appsDown(b: Base): Promise<{ k: string; label: string }[]> {
+  const list = await rows<Row>(b.db, "SELECT app, ok, ms, ver, note, bad, since, at FROM app_checks WHERE ok = 0 AND bad > 1");
+  return list.map((r) => ({ k: `${r.app}:${r.since}`, label: `${APPS.find((a) => a.app === r.app)?.name ?? r.app}（${r.note}）` }));
+}
+export async function dbWorks(b: Base): Promise<boolean> {
+  try {
+    await row(b.db, "SELECT 1");
+    return true;
+  } catch {
+    return false;
+  }
+}

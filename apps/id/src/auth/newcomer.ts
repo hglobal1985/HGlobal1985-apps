@@ -119,6 +119,7 @@ export async function helpPage(c: Ctx, req: Request, error = ""): Promise<Respon
     body: `<h1>請人幫你接回來</h1><p>寫下以前用的名字，我們看過以後幫你接好。</p>${error ? `<p class="err">${esc(error)}</p>` : ""}${form("/go/help", k, "送出", false, `<label>你的名字<input name="name" required maxlength="50" autocomplete="name" value="${esc(cleanName(n.who.name))}"></label><label>你的中心、上手，或以前怎麼登入的<textarea name="note" maxlength="300"></textarea></label>`)}<a class="link" href="${esc(withQuery("/go/new", { k, how: "back" }))}">回上一步</a>`,
   });
 }
+const CLAIM_NOTICE = JSON.stringify({ title: "有人想接回原本的帳號", body: "打開看是誰，再接到他原本的帳號。", link: "/admin/claims" });
 export async function postHelp(c: Ctx, req: Request): Promise<Response> {
   const { k, form: f } = await posted(c, req);
   const n = await mine(c, req, k);
@@ -132,7 +133,7 @@ export async function postHelp(c: Ctx, req: Request): Promise<Response> {
   await both(
     c, "claim",
     [st("INSERT INTO claims (id, provider, subject, email, name, note, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (provider, subject) WHERE state = 'waiting' DO UPDATE SET name = excluded.name, note = excluded.note", id, n.who.provider, n.who.sub, emailNorm(n.who.email), name, text, c.at)],
-    admins.flatMap((a) => [st("INSERT INTO notices (member_id, type, payload_json, same, at) VALUES (?, 'claim.new', '{}', ?, ?) ON CONFLICT DO NOTHING", a.member_id, `claim:${n.who.provider}:${c.at.slice(0, 10)}`, c.at), event(c, "notice", a.member_id)]),
+    admins.flatMap((a) => [st("INSERT INTO notices (member_id, type, payload_json, same, at) VALUES (?, 'claim.new', ?, ?, ?) ON CONFLICT DO NOTHING", a.member_id, CLAIM_NOTICE, `claim:${n.who.provider}:${c.at.slice(0, 10)}`, c.at), event(c, "notice", a.member_id)]),
   );
   const home = n.t.way === "app" ? toApp(n.t, { error: "claimed" }) : "/";
   return page({ title: "已經送出", body: `<h1>已經送出</h1><p>接好以後，你再按一次 ${PROVIDER_NAME[n.who.provider]} 登入，就會進到原本的帳號。</p><a class="btn" href="${esc(home)}">先逛逛</a>` });

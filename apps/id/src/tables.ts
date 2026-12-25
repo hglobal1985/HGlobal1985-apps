@@ -89,6 +89,13 @@ export const VAULT_TABLES: Record<string, TableRule> = {
 export const TABLES = { roster: ROSTER_TABLES, vault: VAULT_TABLES };
 export type DbName = keyof typeof TABLES;
 
+/** 合併帳號時一筆一筆搬的表，主鍵是哪幾欄（測試會和建表檔對）。 */
+export const KEYS: Record<string, string[]> = {
+  persons: ["id"], person_codes: ["code"], person_names: ["norm", "member_id", "kind"], dists: ["id"], dist_numbers: ["dist", "pos"], uplines: ["member_id", "kind"], roles: ["member_id", "role", "unit"], field_values: ["member_id", "key"], field_shown: ["member_id", "key"], requests: ["id"],
+  invite_cards: ["id"], invite_uses: ["card", "member_id"], helpers: ["member_id", "scope", "target"], name_links: ["norm"], dup_pairs: ["a", "b"], social_links: ["id"], app_members: ["member_id", "app"], signed_out: ["sid"],
+  identities: ["provider", "subject"], claims: ["id"], logins: ["id"], suspensions: ["id"], admin_keys: ["id"], oauth_tokens: ["hash"], private_values: ["member_id", "key"], private_changes: ["id"], access_log: ["id"], consents: ["id"],
+};
+
 /** 名字看起來像會員編號、其實不是的欄位（測試會看，寫在這裡表示確認過）。 */
 export const NOT_MEMBERS: Record<string, string> = {
   "persons.passed_by": "怎麼通過的（review、invite…），不是人",
@@ -98,6 +105,7 @@ export const NOT_MEMBERS: Record<string, string> = {
 
 /** 存 R2 鑰匙的欄位：清掉沒人用的檔案時，這些都算「還在用」。 */
 export const FILE_KEYS: { table: string; column: string }[] = [
+  { table: "badges", column: "image_key" },
   { table: "persons", column: "avatar_key" },
   { table: "social_platforms", column: "icon_key" },
   { table: "social_links", column: "icon_key" },

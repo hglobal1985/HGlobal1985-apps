@@ -1,14 +1,16 @@
 /** 登入測試用的小世界：兩個假資料庫、假的 LINE／Google／Apple、會記 Cookie 的瀏覽器、可以快轉的時鐘。 */
 import assert from "node:assert/strict";
-import { fakeCtx, type FakeD1 } from "../../../packages/devkit/src/index.ts";
+import { fakeCtx, type FakeD1, fakeR2 } from "../../../packages/devkit/src/index.ts";
 import type { NewSession } from "../../../packages/member-kit/src/types.ts";
 import { APPS, seedLogins, type SeedPerson } from "../dev/seed.ts";
 import { codeOf, type FakePerson, fakeProviders, newApplePem, newSigningKey } from "../dev/providers.ts";
 import { publicFetch } from "../src/app.ts";
+import { makeLogin } from "../src/auth/logins.ts";
 import { forgetKeys } from "../src/auth/providers.ts";
 import { type Ctx, type Env, makeCtx } from "../src/env.ts";
 import { internalFetch } from "../src/internal.ts";
 import { hashSecret, randomToken } from "../src/lib/crypto.ts";
+import { batch } from "../src/lib/db.ts";
 import { ISSUER, rosterDb, vaultDb } from "./helpers.ts";
 
 export type World = Awaited<ReturnType<typeof world>>;
@@ -25,7 +27,7 @@ export async function world(people?: SeedPerson[], live = false) {
   const clock = { get now() { return new Date(live ? Date.now() : at); }, tick: (seconds: number) => void (at += seconds * 1000) };
   const outside = await fakeProviders({ google: "google-client", line: "line-channel", apple: "apple-service", now: () => clock.now });
   const env: Env = {
-    ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: signing, WEBHOOK_SIGNING_KEY: "webhook-key",
+    ROSTER: roster, VAULT: vault, ISSUER, ENVIRONMENT: "local", OIDC_SIGNING_JWK: signing, WEBHOOK_SIGNING_KEY: "webhook-key", FILES: fakeR2(),
     GOOGLE_CLIENT_ID: "google-client", GOOGLE_CLIENT_SECRET: "x", LINE_CHANNEL_ID: "line-channel", LINE_CHANNEL_SECRET: "x", APPLE_SERVICES_ID: "apple-service", APPLE_TEAM_ID: "TEAM", APPLE_KEY_ID: "KID", APPLE_PRIVATE_KEY: pem,
   };
   const exec = fakeCtx();
@@ -106,3 +108,28 @@ export async function oldLogin(w: World, id: string, kind: string, member: strin
   return `${id}.${secret}`;
 }
 export const U = (n: number) => `0195f000-0000-7000-8000-00000000000${n}`;
+/** 直接以某個人登入（不走 LINE）。ok＝一定要成功；no＝一定要被擋、而且是這個代號。 */
+export async function as(w: World, member: string, app = "learn") {
+  const { token, stmt } = await makeLogin(w.ctx(), { member, kind: "new", app, device: "測試機", platform: "web", how: "line" });
+  await batch(w.vault, [stmt]);
+  const ask = <T = Record<string, unknown>>(path: string, body: unknown = {}) => w.call<T>(path, body, token, app);
+  return {
+    token,
+    ask,
+    ok: async <T = Record<string, unknown>>(path: string, body: unknown = {}): Promise<T> => {
+      const r = await ask<T>(path, body);
+      assert.equal(r.status, 200, `${path} ${JSON.stringify(r.data)}`);
+      return r.data;
+    },
+    no: async (path: string, body: unknown, code: string): Promise<{ code: string; message: string; details?: Record<string, unknown> }> => {
+      const { error } = (await ask<{ error?: { code: string; message: string; details?: Record<string, unknown> } }>(path, body)).data;
+      assert.equal(error?.code, code, `${path} ${JSON.stringify(error ?? "沒有擋下")}`);
+      return error!;
+    },
+  };
+}
+/** 這個人收到的通知（照順序）：[種類, 標題]。 */
+export const noticesOf = (w: World, member: string): string[][] => rowsOf<{ type: string; payload_json: string }>(w.roster, "SELECT type, payload_json FROM notices WHERE member_id = ? ORDER BY seq", member).map((x) => [x.type, (JSON.parse(x.payload_json) as { title: string }).title]);
+/** 幾十筆的小表整張讀進記憶體沒關係；其他的一定要用得到索引（一個字的是 json_each 的別名，不是表）。 */
+const SMALL = new Set(["units", "unit_names", "ranks", "badge_sets", "badges", "apps", "fields", "settings", "social_platforms", "features", "feature_apps", "oauth_clients", "service_keys", "terms"]);
+export const bigScans = (...dbs: FakeD1[]): string[] => dbs.flatMap((db) => [...db.scans]).filter(([, t]) => t.some((x) => !SMALL.has(x) && x.length > 1)).map(([sql, t]) => `掃了整張 ${t.join("、")}：${sql.slice(0, 220)}`);

@@ -67,8 +67,9 @@ CREATE TABLE merge_rows (
   pos       INTEGER NOT NULL,
   db        TEXT NOT NULL CHECK (db IN ('roster', 'vault')),
   tbl       TEXT NOT NULL,
-  key_json  TEXT NOT NULL,                             -- 哪一筆（合併後的主鍵）；null 字串＝被刪掉了
+  key_json  TEXT NOT NULL,                             -- 哪一筆（主鍵）
   old_json  TEXT,                                      -- 合併前的樣子；null＝合併時新增的
+  new_json  TEXT,                                      -- 合併後的樣子；null＝合併時刪掉的。拆回時，之後又改過的不動
   PRIMARY KEY (merge, pos)
 ) WITHOUT ROWID;
 

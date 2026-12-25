@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import type { FakeD1 } from "../../../packages/devkit/src/index.ts";
-import { FILE_KEYS, NOT_MEMBERS, ROSTER_TABLES, type TableRule, VAULT_TABLES } from "../src/tables.ts";
+import { FILE_KEYS, KEYS, NOT_MEMBERS, ROSTER_TABLES, type TableRule, VAULT_TABLES } from "../src/tables.ts";
 import { rosterDb, vaultDb } from "./helpers.ts";
 
 const tablesOf = (db: FakeD1) => (db.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'd1_migrations' ORDER BY name").all() as { name: string }[]).map((x) => x.name);
@@ -34,6 +34,16 @@ for (const [name, db, rules] of [["名冊", rosterDb(), ROSTER_TABLES], ["保險
   });
 }
 
+test("合併要搬的表：主鍵和建表檔一樣，沒有漏掉的", () => {
+  // 這幾張不用一筆一筆搬：拆字重算、通知直接換人、幾分鐘就過期的代碼刪掉
+  const apart = ["person_parts", "notices", "codes", "oauth_codes"];
+  for (const [db, rules] of [[rosterDb(), ROSTER_TABLES], [vaultDb(), VAULT_TABLES]] as const)
+    for (const [t, rule] of Object.entries(rules)) {
+      if (!Object.values(rule.members ?? {}).some((m) => m.merge !== "stay") || apart.includes(t)) continue;
+      const pk = (db.raw.prepare(`PRAGMA table_xinfo(${t})`).all() as { name: string; pk: number }[]).filter((x) => x.pk).sort((a, b) => a.pk - b.pk).map((x) => x.name);
+      assert.deepEqual(KEYS[t], pk, t);
+    }
+});
 test("名冊裡沒有電話、生日、信箱、登入鑰匙的欄位", () => {
   const db = rosterDb();
   for (const t of tablesOf(db)) for (const c of columnsOf(db, t)) assert.doesNotMatch(c, /phone|birth|email|secret|token|password|credential|google_sub|subject/i, `${t}.${c}`);

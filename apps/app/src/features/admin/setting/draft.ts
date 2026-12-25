@@ -34,7 +34,7 @@ export function useDraft<T, V>({ path, from, send }: { path: string; from: { val
     setBase(from);
     setValue(from.value);
     // 只在版本真的不一樣時換；背後重抓到同一版不用動畫面。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line hooks/exhaustive-deps
   }, [ver]);
   const drop = () => {
     setValue(base?.value);

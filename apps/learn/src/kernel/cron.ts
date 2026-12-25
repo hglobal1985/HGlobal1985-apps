@@ -27,8 +27,15 @@ export type Cron = {
 };
 export type Crons = Cron[];
 
+let all: readonly Cron[] = [];
+/** 全部的排程（App 啟動時登記）：健康看板和主動提醒要看哪一個遲到。 */
+export const knowCrons = (list: readonly Cron[]): void => void (all = list);
+export const cronList = (): readonly Cron[] => all;
+
 const TW = 8 * 3600_000;
 const MIN: Record<string, number> = { "1m": 1, "5m": 5, "10m": 10, "30m": 30, "1h": 60 };
+/** 幾分鐘一次；每天、每週、每月的算一天。 */
+export const minutesOf = (every: Every): number => MIN[every] ?? 1440;
 /** 最近一個「應該要做」的時間點（毫秒）。 */
 export function slotOf(every: Every, now: number): number {
   const m = MIN[every];

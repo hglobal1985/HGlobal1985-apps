@@ -49,6 +49,11 @@ CREATE INDEX persons_dist ON persons (dist);
 CREATE INDEX persons_merged ON persons (merged_into) WHERE merged_into IS NOT NULL;
 CREATE INDEX persons_invited ON persons (invited_by) WHERE invited_by IS NOT NULL;
 CREATE INDEX persons_unpassed ON persons (id) WHERE passed_by = 'legacy';
+CREATE INDEX persons_system ON persons (system) WHERE system IS NOT NULL;
+CREATE INDEX persons_system_text ON persons (system_text) WHERE system_text IS NOT NULL;
+CREATE INDEX persons_unit_text ON persons (unit_text) WHERE unit_text IS NOT NULL;
+-- 詞庫改名時要找出誰填過這個職稱
+CREATE INDEX persons_titled ON persons (id) WHERE titles_json <> '[]';
 
 -- 公開代碼（個人頁網址，例 TW1234567）：現在的和以前的都在，舊名片網址永遠打得開。
 CREATE TABLE person_codes (
@@ -90,6 +95,7 @@ CREATE TABLE dists (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE INDEX dists_first ON dists (first_id) WHERE first_id IS NOT NULL;
 CREATE INDEX dists_bound ON dists (bound_at) WHERE bound_at IS NOT NULL;
 -- 安麗會員編號：第一組（pos 0）用來組個人頁網址；別的國家的編號排在後面。
 CREATE TABLE dist_numbers (
@@ -115,6 +121,7 @@ CREATE TABLE uplines (
 ) WITHOUT ROWID;
 CREATE INDEX uplines_target ON uplines (target_id, kind) WHERE target_id IS NOT NULL;
 CREATE INDEX uplines_text ON uplines (norm) WHERE state = 'text';
+CREATE INDEX uplines_kind ON uplines (kind, state);
 
 -- 組織：總部＞系統＞中心＞小組。編號由第一次的名字算出來，之後永遠不變；改名只改這裡一個地方。
 CREATE TABLE units (
@@ -171,6 +178,7 @@ CREATE TABLE badge_sets (
 CREATE TABLE badges (
   set_id       TEXT NOT NULL,
   rank         TEXT NOT NULL,
+  image_key    TEXT NOT NULL,                          -- 圖檔在 R2 的鑰匙；每換一次圖就是新的一個，按復原才拿得回舊圖
   image_of     TEXT,                                   -- 借用哪個獎銜的圖（還沒有自己的圖）
   version      INTEGER NOT NULL DEFAULT 1,             -- 換圖就加一，網址跟著變，舊快取才不會一直出現
   width        INTEGER NOT NULL,

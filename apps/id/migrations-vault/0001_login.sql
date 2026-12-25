@@ -9,6 +9,7 @@ CREATE TABLE identities (
   email         TEXT,
   email_ok      INTEGER NOT NULL DEFAULT 0 CHECK (email_ok IN (0, 1)),      -- 對方驗證過這個信箱
   email_relay   INTEGER NOT NULL DEFAULT 0 CHECK (email_relay IN (0, 1)),   -- Apple 的代轉信箱（不能拿來認人）
+  picture       TEXT,                                  -- 對方那邊現在的大頭照網址（會過期，用的時候要存一份回來）
   linked_at     TEXT NOT NULL,
   last_at       TEXT,
   PRIMARY KEY (provider, subject)
@@ -32,6 +33,7 @@ CREATE TABLE claims (
 );
 CREATE UNIQUE INDEX claims_one ON claims (provider, subject) WHERE state = 'waiting'; -- 同一個登入帳號只會有一件在等
 CREATE INDEX claims_state ON claims (state, at);
+CREATE INDEX claims_member ON claims (member_id) WHERE member_id IS NOT NULL;
 
 -- 登入的正本。四種登入放同一張，登出、停用、強制登出、刪除帳號才能一句話全部收掉，不會漏一種。
 -- 沒有到期這回事：只有 ended_at 有值才算失效。
@@ -58,6 +60,7 @@ CREATE INDEX logins_hash ON logins (hash);
 CREATE INDEX logins_member ON logins (member_id, ended_at);
 CREATE INDEX logins_shared ON logins (shared) WHERE shared IS NOT NULL;
 CREATE INDEX logins_ended ON logins (ended_at) WHERE ended_at IS NOT NULL;
+CREATE INDEX logins_live ON logins (kind) WHERE ended_at IS NULL;
 
 -- 只能用一次的代碼，全部放同一張：走到一半的登入、通行碼、共用登入的交換碼、搬到主畫面的快速登入、按指紋的題目…
 CREATE TABLE codes (

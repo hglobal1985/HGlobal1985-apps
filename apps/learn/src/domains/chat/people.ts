@@ -63,7 +63,7 @@ type TeamIds = { up: string[]; down: string[]; amg: string[] };
 const teamOf = (b: Base, me: string): Promise<TeamIds> =>
   kept(b, `chat:team:${me}`, { up: [], down: [], amg: [] }, async () => {
     const t = await b.roster.team(me);
-    return { up: t.up, down: [...new Set([...t.down, ...t.all])].slice(0, MANY), amg: t.meeting ?? [] };
+    return { up: t.up, down: [...new Set([...t.down, ...t.all])].slice(0, MANY), amg: t.group ?? [] };
   });
 
 /** 我和誰有關係。清單分類、能不能直接聊天、搜尋都用這一份。 */

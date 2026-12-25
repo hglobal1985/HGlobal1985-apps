@@ -25,6 +25,7 @@ CREATE TABLE field_values (
   app        TEXT,                                     -- 在哪一款 App 改的
   PRIMARY KEY (member_id, key)
 ) WITHOUT ROWID;
+CREATE INDEX field_values_key ON field_values (key); -- 詞庫改名時，用到這個詞的人一起改
 -- 每一欄要不要公開（沒寫＝照這一欄的預設）。
 CREATE TABLE field_shown (
   member_id  TEXT NOT NULL,
@@ -111,6 +112,8 @@ CREATE TABLE name_links (
   by_id      TEXT
 );
 CREATE INDEX name_links_state ON name_links (state, at);
+CREATE INDEX name_links_suggest ON name_links (suggest_id) WHERE suggest_id IS NOT NULL;
+CREATE INDEX name_links_target ON name_links (target_id) WHERE target_id IS NOT NULL;
 -- 像同一個人的兩個帳號：系統只列出來，由杜杜龍決定要不要合起來。
 CREATE TABLE dup_pairs (
   a          TEXT NOT NULL,                            -- 兩個編號，小的在前
@@ -122,6 +125,7 @@ CREATE TABLE dup_pairs (
   PRIMARY KEY (a, b)
 ) WITHOUT ROWID;
 CREATE INDEX dup_pairs_state ON dup_pairs (state, at);
+CREATE INDEX dup_pairs_b ON dup_pairs (b);
 
 -- 打字提示的詞庫（頭銜、公司、興趣、學校、系所、行業…）。中心、系統、上手不在這裡：那些是真正的資料。
 CREATE TABLE terms (
@@ -160,3 +164,4 @@ CREATE TABLE social_links (
   created_at TEXT NOT NULL
 );
 CREATE INDEX social_links_member ON social_links (member_id, pos);
+CREATE INDEX social_links_platform ON social_links (platform);

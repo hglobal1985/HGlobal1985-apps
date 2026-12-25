@@ -32,15 +32,17 @@ export const coupleWork = (member: string, label: string | null): Stmt[] => [st(
 
 /**
  * 重做一個人的搜尋拆字：大家看得到的名字、其他寫法，加上現在的公開代碼（含去掉國碼的）。
- * 直接從資料庫裡的寫法算，不靠手上的值，復原以後再做一次也是對的。以前的名字、系統配的號碼不放。
+ * 直接從資料庫裡的寫法算，不靠手上的值，復原以後再做一次也是對的。以前的名字、系統配的號碼不放；
+ * 「甲&乙」也不放（不然找甲，乙也會跑出來），自己取的夫妻簡稱才放。
  */
+const LABELLED = "(n.kind <> 'couple' OR EXISTS (SELECT 1 FROM dists d WHERE d.id = p.dist AND d.label IS NOT NULL))";
 export function partsWork(member: string): Stmt[] {
   return [
     st("DELETE FROM person_parts WHERE member_id = ?", member),
     st(
       `INSERT OR IGNORE INTO person_parts (part, member_id)
        WITH RECURSIVE s(part) AS (
-         SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND n.kind <> 'old' AND ${VISIBLE}
+         SELECT n.norm FROM person_names n JOIN persons p ON p.id = n.member_id WHERE n.member_id = ? AND n.kind <> 'old' AND ${VISIBLE} AND ${LABELLED}
          UNION SELECT substr(part, 2) FROM s WHERE length(part) > 1)
        SELECT part, ? FROM s WHERE part <> ''
        UNION SELECT lower(code), member_id FROM person_codes WHERE member_id = ? AND now = 1 AND kind <> 'auto'

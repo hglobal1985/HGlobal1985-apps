@@ -59,8 +59,8 @@ test("引導頁花園：每次隨機、不跟上一次一樣，三種都抽得�
 });
 
 test("引導頁的字：只有一句標題和一顆按鈕，沒有別的說明", () => {
-  assert.equal(TITLE, "開啟成功殿堂");
-  assert.equal(ENTER, "馬上學習");
+  assert.equal(TITLE, "寰宇行動大學");
+  assert.equal(ENTER, "走進校園");
   for (const dark of [false, true]) {
     const words = titleHtml(dark).replace(/<[^>]+>/g, "");
     assert.equal(words, TITLE.repeat(3), "三份疊在一起的都要是同一句");

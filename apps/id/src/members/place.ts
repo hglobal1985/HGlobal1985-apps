@@ -7,7 +7,7 @@ import { cleanText, must } from "./check.ts";
 import { NONE, UNKNOWN } from "./fields.ts";
 import { rankCode } from "./rank-names.ts";
 
-export type UnitRow = { id: string; kind: "hq" | "system" | "center" | "group"; name: string; parent: string | null; pos: number; active: number; hglobal: number; merged_into: string | null };
+export type UnitRow = { id: string; kind: "hq" | "system" | "center" | "group"; name: string; parent: string | null; pos: number; active: number; hglobal: number; merged_into: string | null; updated_at: string };
 export type RankRow = { code: string; name: string; level: number; active: number };
 export type Book = {
   units: Map<string, UnitRow>;
@@ -21,7 +21,7 @@ export type Book = {
 export async function placeBook(c: Ctx): Promise<Book> {
   const q = (sql: string): D1PreparedStatement => c.roster.prepare(sql);
   const [units, names, ranks, set] = await c.roster.batch<unknown>([
-    q("SELECT id, kind, name, parent, pos, active, hglobal, merged_into FROM units ORDER BY pos, id"),
+    q("SELECT id, kind, name, parent, pos, active, hglobal, merged_into, updated_at FROM units ORDER BY pos, id"),
     q("SELECT norm, kind, unit FROM unit_names ORDER BY kind, norm"),
     q("SELECT code, name, level, active FROM ranks ORDER BY level, code"),
     q("SELECT value_json FROM settings WHERE key = 'consumer_review'"),

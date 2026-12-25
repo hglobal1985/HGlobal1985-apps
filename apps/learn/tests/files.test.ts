@@ -43,6 +43,13 @@ test("最前面那一層：檔案自己回答；其他的拿掉登入資料再�
   assert.deepEqual([r.url, r.headers.get("cookie"), r.headers.get("authorization"), r.headers.get("range")], ["https://learn.test/api/v2/media/pub?k=cover%2Fa.jpg&v=1", null, null, "bytes=0-9"]);
   assert.equal(await (await ask("/_hg/old.js")).text(), "網站", "檔案桶沒有的，交給網站回答");
 });
+test("最前面那一層：找不到的不存；完整的檔案寫明可以只拿一段（iPhone 播影片要）", async () => {
+  const say = (res: Response) => edge.fetch(new Request("https://learn.test/api/v3/media/clip?k=1"), { MEDIA: fakeR2(), APP: { fetch: async () => res } });
+  assert.equal((await say(new Response("沒有", { status: 404 }))).headers.get("cache-control"), "no-store");
+  assert.equal((await say(new Response("沒有", { status: 404, headers: { "cache-control": "public, max-age=300" } }))).headers.get("cache-control"), "public, max-age=300");
+  assert.equal((await say(new Response("影片", { headers: { "cache-control": "public, max-age=9" } }))).headers.get("accept-ranges"), "bytes");
+  assert.equal((await say(new Response("一段", { status: 206 }))).headers.get("accept-ranges"), null);
+});
 test("包在程式裡的三個檔", async () => {
   const a = packedFiles({ "/shell.json": "{}", "/sw.js": "1" });
   assert.equal((await a.fetch("https://x.test/shell.json?a=1")).headers.get("content-type"), "application/json; charset=utf-8");

@@ -49,6 +49,8 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
   };
   const find = (id: string) => list.find((c) => c.id === id) ?? null;
   const team = (id: string): string[] => Object.entries(up).filter(([, u]) => u === id).flatMap(([m]) => [m, ...team(m)]);
+  /** 帶我的那一位、他帶的人，和我自己帶的人。 */
+  const groupOf = (id: string): string[] => [...new Set([up[id], ...Object.entries(up).flatMap(([m, u]) => (u === up[id] || u === id ? [m] : []))])].filter((x): x is string => !!x && x !== id).sort();
   return {
     cardsList: list,
     async viewer(id): Promise<ViewerAnswer | null> {
@@ -90,7 +92,12 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
       await gate();
       const ups: string[] = [];
       for (let x = up[id]; x && !ups.includes(x); x = up[x]) ups.push(x);
-      return { up: ups, down: Object.entries(up).filter(([, u]) => u === id).map(([m]) => m), all: team(id), at: at() };
+      return { up: ups, down: Object.entries(up).filter(([, u]) => u === id).map(([m]) => m), all: team(id), meeting: up[id] ?? null, group: groupOf(id), at: at() };
+    },
+    async lines(ids) {
+      await gate();
+      const name = (id: string) => find(up[id] ?? "")?.name ?? null;
+      return new Map(ids.filter(find).map((id) => [id, { platinum: name(id), diamond: name(up[id] ?? "") }]));
     },
     async byCode(code) {
       await gate();

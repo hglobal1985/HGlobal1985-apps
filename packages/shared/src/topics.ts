@@ -6,7 +6,7 @@
  * - 沒設定的色＝平常（自動）：把剩下的位置照平常的比例分。
  * 這裡全部是純計算（前後台共用同一份，畫面上的格子和伺服器真正推的才會一致）。
  */
-import { KINDS, KIND_LABEL, type MemberKind } from "./member.ts";
+import { KINDS, type MemberKind } from "./member.ts";
 
 export type TopicTagKind = "brand" | "cat" | "series" | "kw";
 export const TOPIC_TAG_KINDS: { key: TopicTagKind; label: string }[] = [

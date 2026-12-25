@@ -27,6 +27,8 @@ export const OLD_PATHS: readonly Moved[] = [
   ["/my-list/:id", "/me/lists/:id"],
   ["/orders", "/me/orders"],
   ["/orders/:id", "/me/orders/:id"],
+  ["/admin/orders", "/admin"],
+  ["/admin/orders/:id", "/me/orders/:id"],
   ["/invite", "/me/invite"],
   ["/space", "/channel"],
   ["/locker-join", "/me/space"],
