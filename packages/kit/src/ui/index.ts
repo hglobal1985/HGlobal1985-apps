@@ -32,7 +32,7 @@ export { EditSheet, type EditSheetProps } from "./edit-sheet.tsx";
 export { Overlay } from "./overlay";
 export { choiceSheet, confirmAsk, confirmDanger, confirmSheet, type Choice } from "./confirm.tsx";
 export { flashText, showFlash } from "./flash.ts";
-export { undoBar } from "./undo.ts";
+export { undoBar, type UndoInfo } from "./undo.ts";
 export { KitHosts } from "./hosts.tsx";
 export { Screen, type ScreenProps } from "./screen.tsx";
 export { AppMark, TopBar, TopBarButton, type TopBarProps } from "./top-bar.tsx";

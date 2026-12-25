@@ -4,6 +4,7 @@
  *   const viewer = useViewer();                 // 沒登入、還在認都是 null；要分清楚就用 state
  * 登入憑證在伺服器給的 Cookie 裡，網頁程式讀不到也不用管。
  */
+import type { SettingKey, SettingValue } from "../../../shared/src/settings/index.ts";
 import { api, wireApi } from "../data/client.ts";
 import { RequestError } from "../data/errors.ts";
 import { client, resetData, seedData } from "../data/query.ts";
@@ -19,7 +20,7 @@ const PROVIDER_KEY = "hg:last-provider";
 
 export const sessionStore = createStore<Session>({ state: "unknown", viewer: null, viewAs: null });
 /** 前台一打開就要用到的設定（伺服器跟著開機資料一起給）。 */
-export const frontStore = createStore<Record<string, unknown>>({});
+export const frontStore = createStore<NonNullable<Boot["front"]>>({});
 
 function guestId(): string {
   const old = kv.get(GUEST_KEY);
@@ -77,6 +78,13 @@ export function startSession(boot: Boot | null): void {
     allow: (method) => {
       if (method !== "GET" && viewAs()) throw new RequestError("現在是用別人的身分看畫面，只能看、不能改。要操作請先按上面的「結束檢視」。", 0, "view_only");
     },
+    // 伺服器認到的人和畫面上的不一樣（在別的分頁換了帳號、登出）：重新確認是誰。
+    who: (id) => {
+      const s = sessionStore.get();
+      if (s.viewAs || s.state === "unknown" || id === "?" || id === (s.viewer?.id ?? "-") || Date.now() - asked < 5000) return;
+      asked = Date.now();
+      void reloadSession();
+    },
     // 會員中心剛剛沒回答，給的是上一次的名片：過一會兒再問一次，正在看的畫面也重抓。
     unsure: () => {
       if (Date.now() - asked < 30_000) return;
@@ -112,17 +120,17 @@ export async function signOut(): Promise<void> {
   become({ state: "guest", viewer: null, viewAs: null });
   await reloadSession();
 }
-/** 用別人的身分看畫面（超級管理員；只能看）。null＝結束檢視。只有這個分頁有效，關掉就結束。 */
+/** 用別人的身分看畫面（超級管理員；只能看）：`member:會員編號`、`kind:guest`…。null＝結束檢視。只有這個分頁有效，關掉就結束。 */
 export function setViewAs(who: string | null): void {
   if (who) tabKv.set(VIEW_AS_KEY, who);
   else tabKv.del(VIEW_AS_KEY);
   resetData();
-  sessionStore.set((s) => ({ ...s, state: who === "guest" ? "guest" : "unknown", viewer: null, viewAs: who }));
-  if (who !== "guest") void reloadSession();
+  sessionStore.set((s) => ({ ...s, state: who === "kind:guest" ? "guest" : "unknown", viewer: null, viewAs: who }));
+  void reloadSession();
 }
 
 export const useSession = (): Session => sessionStore.use();
 /** 正在使用的這個人；沒登入、還在認時是 null。 */
 export const useViewer = () => sessionStore.use((s) => s.viewer);
-/** 前台設定的某一塊（後台「前台長相」等）；還沒拿到時是 undefined。 */
-export const useFront = <T,>(key: string): T | undefined => frontStore.use((f) => f[key]) as T | undefined;
+/** 前台設定的某一塊（packages/shared 的 settings 裡登記 front=true 的）；還沒拿到時是 undefined。 */
+export const useFront = <K extends SettingKey>(key: K): SettingValue<K> | undefined => frontStore.use((f) => f[key]) as SettingValue<K> | undefined;

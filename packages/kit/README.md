@@ -50,7 +50,7 @@ export default function CenterPage() {
 
 `const { state, viewer } = useSession()`：`unknown` 還在認、`guest` 訪客、`member` 會員、`unsure` 會員中心沒回答（`viewer` 是最後一次的名片）。
 **`unknown`、`unsure` 不可以畫「請登入」「沒有權限」。** 整頁要登入用 `<MemberOnly>…</MemberOnly>`，它會判斷。
-其他：`useViewer()`、`signIn("line", 回到哪)`、`signOut()`、`setViewAs(會員編號 | "guest" | null)`、`reloadSession()`、`useFront("設定名")`（伺服器跟著開機資料給的前台設定）。
+其他：`useViewer()`、`signIn("line", 回到哪)`、`signOut()`、`setViewAs("member:編號" | "kind:guest" | null)`、`reloadSession()`、`useFront("設定名")`（伺服器跟著開機資料給的前台設定）。
 
 ## 返回鍵 `@kit/layers`
 
@@ -109,7 +109,7 @@ export default function CenterPage() {
 | `EditSheet` | 編輯面板：`dirty onSave onClose why`；取消在左、儲存在右，沒存就離開會問 |
 | `SheetRow` `SheetScroll` | 面板裡的一列；只有清單捲、標題不動 |
 | `Menu` | 「⋯」選單：`<Menu items={[{ label, icon, onPress, danger, why }]} />` |
-| `undoBar("已移出清單", 復原)` | **預設用這個**：按了就生效，五秒內可以復原。沒有還原網址就給 `{ undo, commit }`，五秒後才送出 |
+| `undoBar(undo, () => refresh("/lists"))` | **預設用這個**：按了就生效，五秒內可以復原。`undo` 是伺服器回的 `{ id, label }`；自己知道怎麼還原就 `undoBar("已移出清單", 還原的函式)`；沒辦法還原的給 `{ undo, commit }`，五秒後才真的送出 |
 | `flashText("已複製")` `showFlash()` | 畫面中間一句話，自己消失 |
 | `choiceSheet()` `confirmAsk()` `confirmDanger()` | 選一個；問一下；救不回來的才用 `confirmDanger`（要打 ok） |
 

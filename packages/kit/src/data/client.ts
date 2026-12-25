@@ -25,10 +25,12 @@ type Wires = {
   allow: (method: Method) => void;
   /** 會員中心這一刻沒有回答：回應是照最後一次的名片給的，過一會兒要再問一次。 */
   unsure: (path: string) => void;
+  /** 伺服器這一次認到的是誰：會員編號；`-` 沒有登入；`?` 這一刻不知道。 */
+  who: (id: string) => void;
   /** 伺服器說「要先登入」：請登入模組重新確認是誰（不可以自己當成登出）。 */
   needLogin: () => void;
 };
-const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, needLogin: () => undefined };
+const wires: Wires = { base: "", headers: () => ({}), allow: () => undefined, unsure: () => undefined, who: () => undefined, needLogin: () => undefined };
 export const wireApi = (part: Partial<Wires>): void => void Object.assign(wires, part);
 export const apiUrl = (path: string): string => {
   const p = fullPath(path);
@@ -67,6 +69,8 @@ async function open(method: Method, path: string, body: unknown, opt: ApiOptions
   wires.allow(method);
   for (let round = 0; ; round++) {
     const res = await send(method, path, body, opt);
+    const who = res.headers.get("x-hg-who");
+    if (who) wires.who(who);
     if (res.ok) {
       if (method === "GET" && res.headers.has("x-identity-unsure")) wires.unsure(path);
       return res;

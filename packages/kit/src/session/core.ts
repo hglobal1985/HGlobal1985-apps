@@ -1,4 +1,5 @@
 /** 登入狀態的判斷（純邏輯，測試看 tests/session.test.ts）。 */
+import type { Boot as ServerBoot } from "../../../shared/src/boot.ts";
 import type { Viewer } from "../../../shared/src/member.ts";
 
 /**
@@ -9,11 +10,11 @@ export type WhoState = "unknown" | "guest" | "member" | "unsure";
 export type Session = {
   state: WhoState;
   viewer: Viewer | null;
-  /** 正在用別人的身分看畫面（只能看）：會員編號，或 guest＝訪客。 */
+  /** 正在用別人的身分看畫面（只能看）：`member:會員編號`，或 `kind:partner`、`kind:consumer`、`kind:outsider`、`kind:guest`。 */
   viewAs: string | null;
 };
-/** `window.__BOOT__`、`GET /api/v3/boot` 的內容。front＝前台一打開就要用到的設定。 */
-export type Boot = { viewer: Viewer | null; front?: Record<string, unknown>; data?: Record<string, unknown> };
+/** `window.__BOOT__`、`GET /api/v3/boot` 的內容（格式在 packages/shared/src/boot.ts）。 */
+export type Boot = Pick<ServerBoot, "viewer"> & Partial<ServerBoot>;
 
 /**
  * 伺服器說的 → 現在的狀態。
@@ -21,9 +22,9 @@ export type Boot = { viewer: Viewer | null; front?: Record<string, unknown>; dat
  */
 export function decide(boot: Boot | null, { oldLogin, viewAs }: { oldLogin: boolean; viewAs: string | null }): Session {
   const viewer = boot?.viewer ?? null;
-  if (viewAs === "guest") return { state: "guest", viewer: null, viewAs };
+  if (viewAs === "kind:guest") return { state: "guest", viewer: null, viewAs };
   if (viewer) return { state: viewer.unsure ? "unsure" : "member", viewer, viewAs };
-  if (!boot || oldLogin) return { state: "unknown", viewer: null, viewAs };
+  if (!boot || boot.unknown || oldLogin) return { state: "unknown", viewer: null, viewAs };
   return { state: "guest", viewer: null, viewAs };
 }
 /** 換了一個人嗎（要不要把畫面上的資料全部作廢）。還在認、會員中心忙，都不算換人。 */

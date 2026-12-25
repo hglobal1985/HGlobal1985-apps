@@ -11,13 +11,15 @@ test("伺服器說的 → 四種狀態", () => {
   assert.equal(decide({ viewer: null }, no).state, "guest");
   assert.equal(decide({ viewer: me("a") }, no).state, "member");
   assert.equal(decide({ viewer: me("a", true) }, no).state, "unsure");
+  // 有登入憑證、但會員中心這一刻沒回答是誰：還不知道，不可以當成沒登入。
+  assert.equal(decide({ viewer: null, unknown: true }, no).state, "unknown");
 });
 test("瀏覽器還留著舊版的登入：先當成還不知道，不可以先畫成訪客", () => {
   assert.equal(decide({ viewer: null }, { oldLogin: true, viewAs: null }).state, "unknown");
   assert.equal(decide({ viewer: me("a") }, { oldLogin: true, viewAs: null }).state, "member");
 });
 test("超級管理員用訪客身分看畫面：一律是訪客", () => {
-  const s = decide({ viewer: me("a") }, { oldLogin: false, viewAs: "guest" });
+  const s = decide({ viewer: me("a") }, { oldLogin: false, viewAs: "kind:guest" });
   assert.equal(s.state, "guest");
   assert.equal(s.viewer, null);
 });

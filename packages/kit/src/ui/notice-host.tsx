@@ -1,6 +1,6 @@
 /** 一句話提醒和復原列，畫在這裡。只由 hosts.tsx 載入。 */
 import { useEffect, useRef } from "react";
-import { Animated, View } from "react-native";
+import { Animated, AppState, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../theme/theme.tsx";
 import { navHeight, shadow } from "../theme/tokens.ts";
@@ -52,11 +52,10 @@ function FlashCard() {
 function UndoLine() {
   const now = undoNow.use();
   useEffect(() => {
-    if (!now?.commit || typeof document === "undefined") return;
-    // 還沒送出就要離開網頁：馬上送，不可以弄丟。
-    const go = () => document.visibilityState === "hidden" && settleUndo();
-    document.addEventListener("visibilitychange", go);
-    return () => document.removeEventListener("visibilitychange", go);
+    if (!now?.commit) return;
+    // 還沒送出就要離開（關網頁、切到別的 App）：馬上送，不可以弄丟。
+    const sub = AppState.addEventListener("change", (s) => s !== "active" && settleUndo());
+    return () => sub.remove();
   }, [now]);
   return now ? <UndoCard key={now.id} now={now} /> : null;
 }
