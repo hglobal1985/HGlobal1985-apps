@@ -1,0 +1,6 @@
+/** 手機 App 版：交給手機打開。 */
+import { openOutside } from "@kit/layers";
+import { apiUrl } from "@kit/data";
+import type { FileUrl } from "./view.ts";
+
+export const saveUrl = async (f: FileUrl): Promise<void> => openOutside(apiUrl(f.url));

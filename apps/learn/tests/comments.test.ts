@@ -26,7 +26,9 @@ test("留言：會員、訪客都可以；新的在上面，回覆只有一層�
   assert.deepEqual([p.items[1]!.who.name, p.items[1]!.who.center, p.items[1]!.replies[0]!.who.speaker], ["陳示範", "示範一中心", true]);
   const page = (await w.as("partner").get<CoursePage>("/courses/c-night")).body;
   assert.equal(page.lessons.find((l) => l.id === "l-n1")!.comments, 4);
-  assert.deepEqual((await list(w, "partner", "course=c-night")).n, 4, "整門課的也看得到");
+  const whole = await list(w, "partner", "course=c-night");
+  assert.equal(whole.n, 4, "整門課的也看得到");
+  assert.deepEqual(whole.items[0]!.spot, { kind: "play", id: "l-n1" }, "在整門課的清單裡按回覆，也要回到同一筆教材");
   // 訪客看得到的內容才能留；名字後面一定標「（訪客）」
   const g = await say(w, "guest", "加油", { kind: "play", id: "l-g1", lesson: "l-g1", name: "小華" });
   assert.deepEqual([g.body.row.who.name, g.body.row.who.guest, g.body.row.can.edit, g.body.row.can.report], ["小華（訪客）", true, true, false]);
