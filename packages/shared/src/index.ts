@@ -12,6 +12,7 @@ export * from "./line.ts";
 export * from "./links.ts";
 export * from "./locker.ts";
 export * from "./member.ts";
+export * from "./music.ts";
 export * from "./notice-types/index.ts";
 export * from "./backup.ts";
 export * from "./cost.ts";

@@ -1,4 +1,5 @@
 /** 發聲和震動（網頁版）。音效是當場用程式合成的，不用下載聲音檔。 */
+import { audio } from "./web-audio.ts";
 import type { Feel } from "./feel.ts";
 
 type Note = { from: number; to?: number; at?: number; len: number; type?: OscillatorType; gain?: number };
@@ -16,14 +17,6 @@ const SOUNDS: Record<Feel, Note[]> = {
 };
 const BUZZ: Record<Feel, number | number[]> = { tap: 8, open: 10, close: 6, like: 18, done: [20, 40, 30], error: [30, 50, 30] };
 
-let ctx: AudioContext | null = null;
-function audio(): AudioContext | null {
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  ctx ??= new Ctor();
-  if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
-  return ctx;
-}
 export function react(kind: Feel, on: { sound: boolean; buzz: boolean }): void {
   if (on.buzz) {
     try {
