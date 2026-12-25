@@ -11,6 +11,7 @@ import { go } from "@kit/layers";
 import { BoxWidth, useLayout, useTheme } from "@kit/theme";
 import { ErrorView, Screen, Section, SkeletonRows } from "@kit/ui";
 import { AddSheet } from "@/features/lists/add.tsx";
+import { scrollTo } from "@/features/social/talk/scroll-to";
 import { LikersSheet } from "@/features/social/talk/likers.tsx";
 import { TalkSheet } from "@/features/social/talk/sheet.tsx";
 import { Talk } from "@/features/social/talk/talk.tsx";
@@ -63,7 +64,7 @@ function Course({ page, search }: { page: Page; search: string }) {
     if (!x.media) return x.files[0] ? void openFile(page, x, x.files[0]) : undefined;
     player.openLesson(x.id, { on: card.id }).catch((e: unknown) => denied(page, e));
   };
-  const toTalk = () => (typeof document === "undefined" ? undefined : document.getElementById(`talk-of-${card.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  const toTalk = () => scrollTo(`talk-of-${card.id}`, "top");
   const can = now?.gate.open && now.media ? now : null;
   const slot = (
     <PlayerSlot

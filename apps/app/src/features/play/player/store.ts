@@ -14,6 +14,7 @@ import { createStore, kv } from "@kit/store";
 import { showFlash } from "@kit/ui";
 import { speed } from "@/features/ops/speed";
 import { makeDriver } from "./driver";
+import { hidden } from "./here";
 import { Lap } from "./progress.ts";
 import type { Bad, Phase, Track } from "./types.ts";
 
@@ -48,7 +49,7 @@ const at = {
   pressed: 0,
   lap: null as Lap | null,
   again: false,
-  timer: undefined as ReturnType<typeof setInterval> | undefined,
+  timer: undefined as ReturnType<typeof setTimeout> | undefined,
   note: null as { title: string; body: string } | null,
   quiet: null as (() => void) | null,
 };
@@ -129,14 +130,17 @@ function ended(): void {
   clock.set((x) => ({ ...x, time: x.end || x.time }));
   set({ phase: "ended", soon: n ? { ...n, left: SOON } : null });
   if (!n) return;
-  if (typeof document !== "undefined" && document.hidden) return player.next();
-  clearInterval(at.timer);
-  at.timer = setInterval(() => {
-    const s = playing.get().soon;
-    if (!s) return clearInterval(at.timer);
-    if (s.left <= 1) return player.next();
-    set({ soon: { ...s, left: s.left - 1 } });
-  }, 1000);
+  if (hidden()) return player.next();
+  clearTimeout(at.timer);
+  at.timer = setTimeout(count, 1000);
+}
+/** 倒數一秒。 */
+function count(): void {
+  const s = playing.get().soon;
+  if (!s) return;
+  if (s.left <= 1) return player.next();
+  set({ soon: { ...s, left: s.left - 1 } });
+  at.timer = setTimeout(count, 1000);
 }
 
 /** place＝在哪一頁的播放位置出現（課程編號）；沒有就縮在角落播。 */
@@ -164,7 +168,7 @@ export const player = {
       return driver.play(); // 要在按下去的這一刻送出，手機才准有聲音
     }
     driver.pause();
-    clearInterval(at.timer);
+    clearTimeout(at.timer);
     set({ fail: null, soon: null });
     try {
       const i = await ask(id, on);
@@ -221,18 +225,18 @@ export const player = {
   },
   /** 接下一筆。 */
   next(): void {
-    clearInterval(at.timer);
+    clearTimeout(at.timer);
     const i = playing.get().track?.info;
     if (i?.next) void player.openLesson(i.next.id, { on: i.course }).catch(() => undefined);
   },
   /** 不要自動接下一筆。 */
   stay(): void {
-    clearInterval(at.timer);
+    clearTimeout(at.timer);
     set({ soon: null });
   },
   /** 停下來、收起來。 */
   close(): void {
-    clearInterval(at.timer);
+    clearTimeout(at.timer);
     at.want = "";
     at.lap?.save();
     at.lap = null;

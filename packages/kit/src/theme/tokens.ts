@@ -79,6 +79,20 @@ export const dark: Colors = {
   onInk: "#17211B",
 };
 
+/** 蓋在影片上、影片四周的東西：不管深淺、哪一種佈景都一樣。 */
+export const video = {
+  /** 影片沒鋪滿的地方。 */
+  black: "#000000",
+  /** 縮到角落的小視窗，上面那一條。 */
+  strip: "rgba(24,24,24,0.88)",
+  /** 小視窗的三顆圓鈕，和電腦視窗一樣的紅黃綠。 */
+  ball: "#FEBC2E",
+  back: "#28C840",
+  close: "#FF5F57",
+} as const;
+/** 字幕可以選的顏色。會員手機裡存的就是這幾個字，不可以改寫法。 */
+export const captionColors = { white: "#ffffff", yellow: "#ffe14d", sky: "#7ee0ff", mint: "#8cf09a", pink: "#ffb3d1", black: "#111111" } as const;
+
 /** 管理中心固定一套安靜好讀的樣子，不跟著佈景變（樣品 admin.css）。 */
 export const adminLight: Partial<Colors> = {
   background: "#F2F4F0",

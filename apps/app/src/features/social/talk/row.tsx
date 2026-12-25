@@ -11,6 +11,7 @@ import { Avatar, choiceSheet, flashText, Icon, type IconName, Pill, Press, RankB
 import { setLike, useLiked } from "../like.ts";
 import { Linked } from "../linked.tsx";
 import { TalkInput } from "./input.tsx";
+import { scrollTo } from "./scroll-to";
 import type { TalkAt, TalkStore } from "./use-talk.ts";
 
 export type RowTools = {
@@ -221,8 +222,8 @@ async function warn(r: CommentRow): Promise<void> {
 export function useFocusRow(focus: string | undefined, ready: boolean): void {
   const done = useRef("");
   useEffect(() => {
-    if (!focus || !ready || done.current === focus || typeof document === "undefined") return;
+    if (!focus || !ready || done.current === focus) return;
     done.current = focus;
-    requestAnimationFrame(() => document.getElementById(`talk-${focus}`)?.scrollIntoView({ block: "center" }));
+    requestAnimationFrame(() => scrollTo(`talk-${focus}`, "middle"));
   }, [focus, ready]);
 }

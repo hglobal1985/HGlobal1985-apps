@@ -45,14 +45,14 @@ export async function loadSession(c: Ctx): Promise<void> {
     c.viewer = c.real = hit.viewer;
   } else {
     const r = await readSession(sessionDeps(c), token, c.firstAsk());
-    c.tookFirst(r.extra);
     c.viewer = c.real = r.viewer;
+    c.fresh = !!r.viewer?.roles.length;
+    c.tookFirst(r.extra);
     c.unknown = r.state === "unknown" || (r.state === "member" && !r.viewer);
     if (cookie && r.cookie === "extend") for (const x of loginCookies(c.env, token)) c.out.append("set-cookie", x);
     if (cookie && r.cookie === "clear") for (const x of logoutCookies(c.env)) c.out.append("set-cookie", x);
     if (r.viewer && !r.viewer.unsure && !r.viewer.roles.length) c.mem.keep(key, { viewer: r.viewer } satisfies Kept, 10_000);
   }
-  c.fresh = !!c.viewer?.roles.length;
   if (c.viewer?.unsure || c.unknown) c.out.set("x-identity-unsure", "1");
   // 換人登入時，前台靠它發現手上的畫面是別人的。
   c.out.set("x-hg-who", c.viewer?.id ?? (c.unknown ? "?" : "-"));

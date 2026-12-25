@@ -26,8 +26,7 @@ export abstract class Base {
   /** 這次請求的時間（ISO）；同一個請求裡從頭到尾一樣。 */
   readonly now: string;
   readonly ms: number;
-  /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
-  fresh = false;
+  private newest = false;
   private seen: Record<string, number> | null = null;
   /** 同一個請求裡正在等的東西（只在這個請求裡共用，不可以放進 mem）。 */
   private readonly waiting = new Map<string, Promise<unknown>>();
@@ -43,6 +42,15 @@ export abstract class Base {
     this.id = deps.id;
     this.ms = Date.now();
     this.now = iso(this.ms);
+  }
+  /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
+  get fresh(): boolean {
+    return this.newest;
+  }
+  /** 改完資料再設一次 true：手上的版本號不算了，接下來讀到的設定、目錄、清單都是剛改好的樣子。 */
+  set fresh(v: boolean) {
+    this.newest = v;
+    if (v) this.seen = null;
   }
   get db() {
     return this.env.DB;
