@@ -11,6 +11,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { deployGuard, die, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { checkedBook } from "../../learn/scripts/checked.mjs";
 import { account, wrangler } from "../../learn/scripts/cloud.mjs";
 import { migrate, pastVersions, point, running, upload } from "../../learn/scripts/release.mjs";
 import { smoke } from "./smoke.mjs";
@@ -33,7 +34,12 @@ if (has("--back")) {
 }
 if (t.dbs.some((d) => /^0{8}-/.test(d.database_id))) die("wrangler.jsonc 的 database_id 還沒有換成真的資料庫編號。");
 const head = await commit();
-await check();
+const book = checkedBook(ID, head);
+if (book.has("check")) console.log("剛剛檢查過了");
+else {
+  await check();
+  book.mark("check");
+}
 if (!closed) {
   await migrate(t);
   wrangler(["deploy", "-c", t.rosterFile]);
