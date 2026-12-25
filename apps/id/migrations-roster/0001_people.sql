@@ -90,6 +90,7 @@ CREATE TABLE dists (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE INDEX dists_first ON dists (first_id) WHERE first_id IS NOT NULL;
 CREATE INDEX dists_bound ON dists (bound_at) WHERE bound_at IS NOT NULL;
 -- 安麗會員編號：第一組（pos 0）用來組個人頁網址；別的國家的編號排在後面。
 CREATE TABLE dist_numbers (

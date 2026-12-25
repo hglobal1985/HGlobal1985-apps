@@ -32,3 +32,5 @@ export const self = (c: Mine): Who & { name: string } => ({ by: c.me.id, app: c.
 export const str = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 export const list = (v: unknown, max = 200): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && !!x && x.length <= 200))].slice(0, max) : []);
 export const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+/** 救不回來的動作：畫面請他打字輸入 ok，這裡再確認一次有沒有帶。 */
+export const sure = (c: Mine): void => void (c.body.ok === "ok" || fail(422, "not_sure", "請先輸入 ok 再按確定"));

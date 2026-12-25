@@ -13,10 +13,11 @@ import { type Body, bearer, type In, type Mine, type Routes } from "./route.ts";
 import { CARD_ROUTES } from "./routes/card.ts";
 import { MAIL_ROUTES } from "./routes/mail.ts";
 import { ME_ROUTES } from "./routes/me.ts";
+import { PEOPLE_ROUTES } from "./routes/people.ts";
 import { REVIEW_ROUTES } from "./routes/review.ts";
 import { SESSION_ROUTES } from "./routes/session.ts";
 
-export const INTERNAL: Routes = { ...SESSION_ROUTES, ...ME_ROUTES, ...CARD_ROUTES, ...REVIEW_ROUTES, ...MAIL_ROUTES };
+export const INTERNAL: Routes = { ...SESSION_ROUTES, ...ME_ROUTES, ...CARD_ROUTES, ...REVIEW_ROUTES, ...PEOPLE_ROUTES, ...MAIL_ROUTES };
 
 export async function internalFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {
   const c = makeCtx(env, exec, deps);

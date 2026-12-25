@@ -33,6 +33,7 @@ CREATE TABLE claims (
 );
 CREATE UNIQUE INDEX claims_one ON claims (provider, subject) WHERE state = 'waiting'; -- 同一個登入帳號只會有一件在等
 CREATE INDEX claims_state ON claims (state, at);
+CREATE INDEX claims_member ON claims (member_id) WHERE member_id IS NOT NULL;
 
 -- 登入的正本。四種登入放同一張，登出、停用、強制登出、刪除帳號才能一句話全部收掉，不會漏一種。
 -- 沒有到期這回事：只有 ended_at 有值才算失效。

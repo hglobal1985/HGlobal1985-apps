@@ -9,7 +9,7 @@ import type { What } from "../lib/what.ts";
 import { checkField, must, type Value } from "./check.ts";
 import { codesWork } from "./codes.ts";
 import { bindWork, codeInput, numbersWork, ownersOf, relabel } from "./couples.ts";
-import { dupPair } from "./dups.ts";
+import { dupPair, findDups } from "./dups.ts";
 import { type Field, type FieldBook, fieldBook, type Identity, IDENTITY_LABEL, NONE, REFERRAL_DETAIL, UNKNOWN, type UplineKind } from "./fields.ts";
 import { nameWork, namesWork } from "./names.ts";
 import { cleanNumbers, type NumberEntry, publicCode, sameNumbers } from "./number.ts";
@@ -64,7 +64,9 @@ export async function savePerson(c: Ctx, id: string | Person, v: Input, o: SaveO
   if (j.codes) await codeWork(j);
   if (j.changed.size) (j.w.touch(x.p.id, ...j.changed), told(j));
   j.w.derive(...usedTerms(c, j.uses));
-  return { ...(await j.w.save()), person: x };
+  const done = await j.w.save();
+  if (j.changed.has("legal_name") || j.changed.has("member_number")) c.after(findDups(c, x.p.id));
+  return { ...done, person: x };
 }
 
 /** 別人幫他改的，告訴他改了哪幾欄（一次只有一則）。 */
@@ -314,5 +316,6 @@ export const missingFor = (b: Book, x: Person): string[] => {
 function wholeWork(j: Job): void {
   const list = missingFor(j.b, j.x);
   if (list.length) return fail(422, "missing", `還有幾欄沒填：${list.map((k) => (k === "identity" ? "身分" : (j.f.map.get(k)?.label ?? k))).join("、")}`, { fields: list });
-  if (!j.x.p.setup_at && j.w.set(j.x.p.id, "persons", { id: j.x.p.id }, j.x.p, { setup_at: j.c.at })) j.changed.add("setup");
+  // 別人代填的不算本人填過：他第一次打開還是要自己看一次
+  if (mine(j) && !j.x.p.setup_at && j.w.set(j.x.p.id, "persons", { id: j.x.p.id }, j.x.p, { setup_at: j.c.at })) j.changed.add("setup");
 }

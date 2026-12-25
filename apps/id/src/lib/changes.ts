@@ -15,7 +15,7 @@ export type Row = Record<string, SqlValue>;
 export type Tell = { title: string; body?: string; link?: string; group?: string };
 /** 誰做的（null＝系統）、從哪一款 App。 */
 export type Who = { by: string | null; app: string | null };
-type Logged = { m: string | null; t: string; k: string; o: string | null; n: string | null };
+export type Logged = { m: string | null; t: string; k: string; o: string | null; n: string | null };
 
 const keys = (r: Row): string[] => Object.keys(r);
 const where = (key: Row): { sql: string; args: SqlValue[] } => ({ sql: keys(key).map((k) => `${k} = ?`).join(" AND "), args: Object.values(key) });
@@ -53,6 +53,15 @@ export class Work {
     this.log(member, tbl, key, pick(now), pick(patch));
     Object.assign(now, pick(patch));
     return true;
+  }
+  /** 好幾筆同樣的改法一句做完（紀錄還是一筆一筆留，才能一筆一筆復原）。list＝每一筆現在的樣子；who＝那一筆算誰的。 */
+  setAll<T extends object>(tbl: string, key: string, list: readonly T[], patch: Row, who: (x: T) => string | null): number {
+    const cols = keys(patch);
+    const hit = (list as readonly (T & Row)[]).filter((x) => cols.some((k) => !same(x[k], patch[k])));
+    if (!hit.length) return 0;
+    this.roster.push(st(`UPDATE ${tbl} SET ${cols.map((k) => `${k} = ?`).join(", ")} WHERE ${key} IN (SELECT value FROM json_each(?))`, ...cols.map((k) => patch[k] ?? null), JSON.stringify(hit.map((x) => x[key]))));
+    for (const x of hit) this.log(who(x), tbl, { [key]: x[key]! }, Object.fromEntries(cols.map((k) => [k, x[k] ?? null])), patch);
+    return hit.length;
   }
   /** 新增一筆（key 和 more 合起來是完整的一筆）。 */
   add(member: string | null, tbl: string, key: Row, more: Row = {}): void {
@@ -131,6 +140,10 @@ export class Work {
   settled(group: string): void {
     this.last.push(st("INSERT INTO notices (member_id, type, payload_json, batch, at) VALUES ('', 'done', ?, ?, ?)", JSON.stringify({ group }), this.batch, this.c.at));
   }
+  /** 合併帳號要自己安排兩個資料庫怎麼寫，把目前排好的拿走。 */
+  get parts(): { work: Stmt[]; derived: Stmt[]; logs: Logged[]; last: Stmt[] } {
+    return { work: this.roster, derived: this.derived, logs: this.logs, last: this.last };
+  }
   get changed(): boolean {
     return this.logs.length + this.vault.length + this.roster.length > 0;
   }
@@ -199,7 +212,7 @@ function hookWork(c: Ctx, ids: string, fields: string[], app: string | null): St
 /** 資料庫自己算的欄位：放回去的時候不能寫。 */
 const COMPUTED: Record<string, string[]> = { persons: ["kind", "display"] };
 /** 有自己的復原做法、或沒辦法復原的動作（登入已經收掉、資料已經刪掉）。 */
-const NO_UNDO = /^(login\.|member\.new|key\.|claim\.|me\.(gone|export|notice)|person\.(off|on|gone|signout)$|merge|split|undo|move|app\.(key|drop)|dup\.)/;
+const NO_UNDO = /^(login\.|member\.new|key\.|claim\.|me\.(gone|export|notice)|person\.(off|on|gone|signout)$|merge|split|undo|move|app\.(key|drop))/;
 export const canUndo = (what: string): boolean => !NO_UNDO.test(what);
 export type Undone = { what: string; back: number; kept: number; members: string[] };
 type Old = { id: number; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; undone_at: string | null; by_id: string | null; at: string };
@@ -217,31 +230,60 @@ export async function undo(c: Ctx, id: string, who: Who): Promise<Undone> {
   if (!first) return fail(404, "not_found", "找不到這一次的改變");
   if (first.undone_at) return fail(409, "undone", "這一次已經復原過了");
   if (!canUndo(first.what)) return fail(409, "no_undo", "這個動作不能復原");
-  const work = list.filter((x) => x.tbl).map(back);
+  const real = list.filter((x) => x.tbl);
+  const work = backAll(real);
   const done = await batch(c.roster, [
     ...work,
     st("UPDATE changes SET undone_at = ?, undone_by = ? WHERE batch = ?", c.at, who.by, id),
     st("DELETE FROM notices WHERE batch = ? AND read_at IS NULL", id),
     st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, 'undo', ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), first.member_id, JSON.stringify({ batch: id, what: first.what }), who.by, who.app, c.at),
   ]);
-  const n = done.slice(0, work.length).reduce((sum, r) => sum + (r.meta.changes ? 1 : 0), 0);
+  const n = done.slice(0, work.length).reduce((sum, r) => sum + (r.meta.changes ?? 0), 0);
   const secrets = await undoSecrets(c, id);
   const members = [...new Set([...list.map((x) => x.member_id), ...secrets].filter((x): x is string => !!x))];
-  return { what: first.what, back: n + secrets.length, kept: work.length - n, members };
+  return { what: first.what, back: n + secrets.length, kept: Math.max(0, real.length - n), members };
 }
-function back(x: Old): Stmt {
-  const key = JSON.parse(x.row_json) as Row;
-  const [before, after] = [x.old_json, x.new_json].map((j) => (j ? (JSON.parse(j) as Row) : null)) as [Row | null, Row | null];
+type Step = { tbl: string; row_json: string; old_json: string | null; new_json: string | null };
+const parse = (j: string | null): Row | null => (j ? (JSON.parse(j) as Row) : null);
+/** 一筆退回去：現在的值還是那一次改的才退。 */
+function back(x: Step): Stmt {
+  const [key, before, after] = [parse(x.row_json)!, parse(x.old_json), parse(x.new_json)];
   const w = where(key);
-  const still = after ? keys(after).filter((k) => !(k in key)) : [];
   if (!after) {
     const all = Object.fromEntries(Object.entries({ ...before, ...key }).filter(([k]) => !COMPUTED[x.tbl]?.includes(k)));
     return st(`INSERT OR IGNORE INTO ${x.tbl} (${keys(all).join(", ")}) VALUES (${keys(all).map(() => "?").join(", ")})`, ...Object.values(all));
   }
+  const still = keys(after).filter((k) => !(k in key));
   const cond = [w.sql, ...still.map((k) => `${k} IS ?`)].join(" AND ");
   const args = [...w.args, ...still.map((k) => after[k] ?? null)];
   if (!before) return st(`DELETE FROM ${x.tbl} WHERE ${cond}`, ...args);
   return st(`UPDATE ${x.tbl} SET ${keys(before).map((k) => `${k} = ?`).join(", ")} WHERE ${cond}`, ...Object.values(before), ...args);
+}
+/** 好幾筆一起退。同一張表、同樣改法的（例如一個中心一百多人一起改）合成一句。 */
+export function backAll(list: Step[]): Stmt[] {
+  const out: Stmt[] = [];
+  const groups = new Map<string, { x: Step; col: string; ids: SqlValue[] }>();
+  for (const x of list) {
+    const key = parse(x.row_json)!;
+    const cols = keys(key);
+    if (cols.length !== 1 || !x.old_json || !x.new_json) {
+      out.push(back(x));
+      continue;
+    }
+    const alike = JSON.stringify([x.tbl, cols[0], x.old_json, x.new_json]);
+    const g = groups.get(alike) ?? { x, col: cols[0]!, ids: [] };
+    if (!g.ids.length) groups.set(alike, g);
+    g.ids.push(key[cols[0]!]!);
+  }
+  for (const { x, col, ids } of groups.values()) {
+    if (ids.length === 1) {
+      out.push(back({ ...x, row_json: JSON.stringify({ [col]: ids[0]! }) }));
+      continue;
+    }
+    const [before, after] = [parse(x.old_json)!, parse(x.new_json)!];
+    out.push(st(`UPDATE ${x.tbl} SET ${keys(before).map((k) => `${k} = ?`).join(", ")} WHERE ${col} IN (SELECT value FROM json_each(?)) AND ${keys(after).map((k) => `${k} IS ?`).join(" AND ")}`, ...Object.values(before), JSON.stringify(ids), ...Object.values(after)));
+  }
+  return out;
 }
 async function undoSecrets(c: Ctx, id: string): Promise<string[]> {
   const list = await rows<{ member_id: string; key: string; old: string | null; new: string | null }>(c.vault, "SELECT member_id, key, old, new FROM private_changes WHERE batch = ? AND undone_at IS NULL ORDER BY id DESC", id);

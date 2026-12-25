@@ -1,5 +1,5 @@
 /** me/*：本人看自己的資料、改自己的資料。 */
-import type { Row, Who } from "../lib/changes.ts";
+import type { Row } from "../lib/changes.ts";
 import { Work } from "../lib/changes.ts";
 import { batch, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
@@ -14,12 +14,13 @@ import { loadPerson, mustPerson } from "../members/person.ts";
 import { placeBook } from "../members/place.ts";
 import { type Input, savePerson } from "../members/save.ts";
 import { linksOf, platformIcon, platformsOf, saveLinkIcon, saveLinks } from "../members/social.ts";
+import { erase } from "../members/state.ts";
 import { undoBatch } from "../members/undo.ts";
 import { refuse } from "../members/uplines.ts";
 import { profileView } from "../members/view.ts";
 import { me, type Mine, type Routes } from "../route.ts";
+import { obj, self, sure } from "../who.ts";
 
-export const self = (c: Mine): Who => ({ by: c.me.id, app: c.app.id });
 /** 現在的整份資料；改完也回這一份，畫面照伺服器的為準。 */
 export async function myProfile(c: Mine) {
   const [x, b, f] = await Promise.all([mustPerson(c, c.me.id, { secret: true }), placeBook(c), fieldBook(c)]);
@@ -27,7 +28,6 @@ export async function myProfile(c: Mine) {
 }
 const saved = async (c: Mine, r: { batch: string | null; members: string[] }) => ({ batch: r.batch, members: r.members, profile: await myProfile(c) });
 const save = async (c: Mine, v: Input, what: "me.save" | "me.setup" | "me.identity" | "me.numbers" | "me.shown", whole = false) => saved(c, await savePerson(c, c.me.id, v, { mode: "self", who: self(c), what, whole }));
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
 export const ME_ROUTES: Routes = {
   "me/profile": me(async (c) => ({ profile: await myProfile(c) })),
@@ -81,6 +81,8 @@ export const ME_ROUTES: Routes = {
     if (w.set(x.p.id, "persons", { id: x.p.id }, x.p as unknown as Row, { badge_set: set })) w.touch(x.p.id, "badge_set");
     return saved(c, await w.save());
   }),
+  /** 刪除自己的帳號：馬上生效，畫面要先請他打 ok。 */
+  "me/delete": me(async (c) => (sure(c), erase(c, c.me.id, self(c)))),
   "me/motto": me(async (c) => ({ motto: randomMotto(typeof c.body.now === "string" ? c.body.now : null) })),
   "me/apps": me(async (c) => ({ apps: await appsUsed(c, c.me.id) })),
   "me/notice": me(async (c) => (await seen(c, String(c.body.ver ?? "")), { ok: true })),

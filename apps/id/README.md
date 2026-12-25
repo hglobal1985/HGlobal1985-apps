@@ -91,3 +91,84 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | 路徑 | 誰 | 送 | 回 |
 |---|---|---|---|
 | `mail/find` | App | `{ members: [會員編號…] }`，一次最多 200 位 | `{ emails: { 會員編號: 信箱 } }`：沒有信箱、停用、刪除的不列。只拿來寄信，不可以存起來、不可以寫進紀錄 |
+
+## 會員自己的資料
+
+會改東西的都回 `Saved`＝`{ batch, members, profile }`：`batch` 拿去 `me/undo` 可以復原（十分鐘內），`members`＝這次有誰的名片變了，`profile`＝改完的整份資料（`src/members/view.ts` 的 `ProfileView`）。
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `me/profile` | 我 | – | `{ profile }`：名字、頭像、身分、`waiting`（等審核的）、`missing`（還沒填的必填）、編號、配偶、每一欄的值和公開或隱藏、九宮格與星座 |
+| `me/setup` | 我 | `{ identity, fields, numbers?, numberUnknown?, couple?, notice? }`：第一次填資料，`notice`＝看過的個資說明版本 | `Saved`；422 `missing`（`details.fields` 缺哪幾欄） |
+| `me/save` | 我 | `{ fields?, shown?, identity?, short?, indexable? }`，只送有改的 | `Saved`；409 `maybe_couple`、409 `same_name`（`details.choices` 請他選）、422 `invalid_field`（`details.field`） |
+| `me/shown` | 我 | `{ shown: { 欄位: true \| false } }` | `Saved` |
+| `me/numbers` | 我 | `{ numbers: ["123" \| { country, number }], unknown?, couple? }` | `Saved`；409 `maybe_couple`＝別人也填了這個編號，問「你們是夫妻嗎？」，是就帶 `couple: 那個人的編號` 再送一次；409 `number_taken`；429 `number_edit_limit`（一天三次） |
+| `me/couple` | 我 | `{ end: true }`，或 `{ mode?, first?, label? }`：`mode`＝`shared` 共用獎銜、`separate` 各自維持 | `Saved` |
+| `me/avatar` | 我 | 圖片本體（jpeg、png、webp，2 MB 以內），或 `{ use: "login" \| "none" }` | `Saved` |
+| `me/badge` | 我 | `{ set }` 獎章樣式，空的＝用預設 | `Saved` |
+| `me/undo` | 我 | `{ batch }` | `{ back, kept, members, profile }`：`kept`＝之後又改過、所以沒退的 |
+| `me/not-mine` | 我 | `{ member }`：他填我當上手，但不是我的團隊 | `{ batch, members }` |
+| `me/motto` | 我 | `{ now }` 目前這一句 | `{ motto }` 換一句 |
+| `me/apps` | 我 | – | `{ apps }`：用過哪幾款、最後一次什麼時候 |
+| `me/notice` | 我 | `{ ver }` 看過的個資說明版本 | `{ ok: true }` |
+| `me/export` | 我 | – | `{ name, html }`：下載我的資料，一般人打得開的網頁檔 |
+| `me/links` | 我 | – | `{ links, platforms, max }` 社群連結 |
+| `me/links/save` | 我 | `{ links: [{ id?, platform?, url, label? }] }` 整份照這個順序 | `{ batch, members, links }` |
+| `me/links/icon` | 我 | 網址 `?id=`，圖片本體；空的＝拿掉 | `{ batch, members, links }` |
+| `me/cards` | 我 | – | `{ cards }` 我發的邀請卡 |
+| `me/cards/make` | 我 | `{ name, identity, center, rank, note, uses, days }` 先幫他填好的 | `{ card, cards }` |
+| `me/cards/end` | 我 | `{ id }` | `{ cards }` |
+| `me/invited` | 我 | `{ code? }` 或 `{ card? }`：從誰的邀請進來的 | `{ by, fill: { identity?, fields } }` 可以先幫他帶好的 |
+| `me/delete` | 我 | `{ ok: "ok" }` 刪除自己的帳號，馬上生效 | `{ members }`；409 `last_super_admin` |
+
+## 名片、邀請頁、打字提示
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `card/page` | 大家 | `{ id }` | `{ fields, country, numbers, couple, life, indexable, links }`：只有他公開的欄位；名字、頭像、獎銜、中心從名冊窗口拿 |
+| `card/invite` | 大家 | `{ code? }` 或 `{ card? }` | `{ by: { name, avatar, code }, name, ended }` 邀請頁上寫的 |
+| `fields/list` | 大家 | – | 欄位有哪些、分組、順序、說明、選項（`formView`） |
+| `terms/suggest` | 我 | `{ pool, text }` | `{ list }` 詞庫提示 |
+| `people/suggest` | 我 | `{ text, kind, limit }`：`kind`＝`any`、`platinum`、`diamond`、`meeting`… | `{ list: [{ id, name, sub, avatar, registered, close? }] }`：`close`＝「你是指他嗎」 |
+
+## 審核
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `review/list` | 我 | – | `{ list: Review[] }`：總部看全部，審核員和會長只看自己中心的；`hints`＝名冊有沒有這個人、編號對不對得上、誰邀請、上手是誰 |
+| `review/count` | 我 | – | `{ waiting }` |
+| `review/decide` | 我 | `{ ids, ok, why? }` 一次可以好幾件 | `{ batch, members, done, skipped }`：`skipped`＝剛好被別人按過的 |
+| `review/history` | 我 | `{ before?, member? }` | `{ list }` 誰在什麼時候按的；看更早的，拿最後一筆的時間當 `before` |
+| `review/legacy` | 我 | `{ after }` | `{ list, next, total }`：搬家前從來沒有人按過的（只有總部） |
+| `review/legacy/decide` | 我 | `{ members, ok }` | `{ batch, members }` |
+
+## 後台「人」
+
+權限由會員中心判斷：`people/list`、`people/one` 是有職務的人看自己範圍，其他是總部（超級管理員、總部秘書），合併、接回、登入方式只有超級管理員。
+
+| 路徑 | 誰 | 送 | 回 |
+|---|---|---|---|
+| `people/list` | 我 | `{ text?, units?, kinds?, identities?, systems?, roles?, minLevel?, maxLevel?, lack?, state?, book?, waiting?, coupled?, founder?, legacy?, after?, limit? }`；`book: true`＝只看人名簿 | `{ list: ListRow[], next, total }`：一次最多 500 位，`next` 拿去當 `after`；總數只有第一頁給 |
+| `people/one` | 我 | `{ id }` | `{ profile, nick, apps, logins, off, invitedBy }`：沒有電話、生日、信箱 |
+| `people/private` | 我 | `{ id, why? }` | `{ phone, birthday, email, logins }`：看一次留一筆紀錄 |
+| `people/devices` | 我 | `{ id }` | `{ devices }` |
+| `people/save` | 我 | `{ id, fields?, shown?, identity?, numbers?, numberUnknown?, couple?, short?, indexable? }`：直接生效、不用審，會員收到通知 | `{ batch, members, ...people/one }` |
+| `people/avatar` | 我 | 網址 `?id=` 加圖片本體，或 `{ id, use: "login" \| "none" }` | 同上 |
+| `people/founder` | 我 | `{ id, on }` | 同上 |
+| `people/off` | 我 | `{ id, why? }` 停用：馬上全部登出 | `{ members }`；409 `self` |
+| `people/on` | 我 | `{ id }` | `{ members }` |
+| `people/signout` | 我 | `{ id }` 強制登出 | `{ members }` |
+| `people/delete` | 我 | `{ id, ok: "ok" }` 永久刪除 | `{ members }` |
+| `people/unlink` | 我 | `{ id, provider }` 拿掉一種登入方式 | `people/one` |
+| `couples/list` | 我 | `{ recent?, text? }`：`recent`＝最近 30 天 | `{ list: Couple[] }` |
+| `couples/bind` | 我 | `{ a, b, first?, mode?, label? }` | `{ batch, members }` |
+| `couples/end` | 我 | `{ id }` 其中一位 | `{ batch, members }` |
+| `couples/set` | 我 | `{ id, mode?, first?, label? }` | `{ batch, members }` |
+| `merge/plan` | 我 | `{ a, b, keep? }` | `{ kept, dropped, blocked, fields: [{ key, label, kept, dropped, pick, locked? }], notes }`：先看清楚，還沒合併 |
+| `merge/do` | 我 | `{ kept, dropped, picks: { 欄位: "kept" \| "dropped" }, ok: "ok" }` | `{ merge, members }`；409 `cannot_merge` |
+| `merge/list` | 我 | – | `{ list }` 最近 30 天的，`canUndo`＝七天內 |
+| `merge/undo` | 我 | `{ id }` 拆回 | `{ members }` |
+| `dups/list` | 我 | – | `{ list: [{ a, b, why, at }] }` 像同一個人的 |
+| `dups/different` | 我 | `{ a, b }` 不是同一個人，以後不再列 | `{ batch, members }` |
+| `claims/list` | 我 | – | `{ list }` 「請人幫我接回來」：`guess`＝名字一樣的會員，`opened`＝他已經開了新帳號（改用合併） |
+| `claims/decide` | 我 | `{ id, member }`，`member: null`＝不接 | `{ ok: true }` |

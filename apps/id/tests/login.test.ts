@@ -155,7 +155,7 @@ test("請人幫我接回來：送出一件給超級管理員，再登入時說�
   assert.match(await (await b.post("/go/help", { k, name: "陳美好", note: "示範一中心" })).text(), /已經送出/);
   await b.post("/go/help", { k, name: "陳美好", note: "示範一中心，上手是林示範" });
   assert.deepEqual(rowsOf(w.vault, "SELECT provider, subject, name, note, state FROM claims"), [{ provider: "line", subject: "U-help", name: "陳美好", note: "示範一中心，上手是林示範", state: "waiting" }]);
-  assert.deepEqual(rowsOf(w.roster, "SELECT member_id, type, payload_json FROM notices"), [{ member_id: "super", type: "claim.new", payload_json: "{}" }], "同一天只通知一次，通知裡沒有他的資料");
+  assert.deepEqual(rowsOf(w.roster, "SELECT member_id, type, payload_json FROM notices"), [{ member_id: "super", type: "claim.new", payload_json: `{"title":"有人想接回原本的帳號","body":"打開看是誰，再接到他原本的帳號。","link":"/admin/claims"}` }], "同一天只通知一次，通知裡沒有他的資料");
   const again = locationOf(await b.back("line", await b.start("line"), who));
   assert.match(await (await b.go(again.pathname + again.search)).text(), /還在幫你接回原本的帳號/);
   assert.ok(locationOf(await b.post("/go/first", { k: again.searchParams.get("k")! })).searchParams.get("code"));
