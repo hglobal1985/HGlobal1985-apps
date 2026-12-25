@@ -32,6 +32,7 @@ export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topic-say.ts";
 export * from "./topics.ts";
+export * from "./words.ts";
 export * from "./walk/badge.ts";
 export * from "./walk/center.ts";
 export * from "./walk/list.ts";

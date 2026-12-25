@@ -57,6 +57,17 @@ async function seedLog(env: Env): Promise<void> {
 }
 /** 假的用量保全：數字是編的，有一款自動暫停了，可以試「恢復」。 */
 const START = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 13 * 86_400_000;
+/** 影片的關鍵字（後台「影片的關鍵字」）：有看過的、還沒看過的、很像的、不要的。 */
+export async function seedWords(env: Env): Promise<void> {
+  if ((await rows(env.DB, "SELECT 1 FROM words LIMIT 1")).length) return;
+  const play = new Map((await rows<{ id: string; play_id: string }>(env.DB, "SELECT id, play_id FROM lessons")).map((r) => [r.id, r.play_id]));
+  const list: [string, string[], string?][] = [["l-g1", ["公益", "閱讀"], "我們一起把書送到偏鄉，讓孩子愛上看書。"], ["l-b1", ["蛋白素", "營養補充"], "早餐補充蛋白質，一整天都有精神。"], ["l-new1", ["新人入門"]], ["l-rank1", ["領導力"]], ...[1, 2, 3, 4].map((n): [string, string[]] => [`l-s${n}`, n % 2 ? ["營養", "健康"] : ["夢想", "領導力"]])];
+  const at = iso(Date.now());
+  await write(env.DB, [
+    ...list.flatMap(([id, ks, quote]) => (play.has(id) ? [...ks.map((k, i) => st(env.DB, "INSERT OR IGNORE INTO play_words (play_id, word, src, pos, quote, sec, at) VALUES (?, ?, 'ai', ?, ?, ?, ?)", play.get(id)!, k, i, i ? "" : (quote ?? ""), quote && !i ? 75 : null, at)), st(env.DB, "INSERT OR IGNORE INTO play_word_state (play_id, basis, at) VALUES (?, ?, ?)", play.get(id)!, quote ? "tr" : "title", at)] : [])),
+    ...[...new Set(list.flatMap((x) => x[1])), "直播"].map((k) => st(env.DB, "INSERT OR IGNORE INTO words (word, state, at) VALUES (?, ?, ?)", k, k === "公益" ? "on" : k === "直播" ? "off" : "new", at)),
+  ]);
+}
 export function demoGuard(): NonNullable<Env["GUARD_ADMIN"]> {
   let day = 12;
   let paused: { at: number; reason: string } | null = { at: Date.now() - 25 * 60_000, reason: "資料庫讀取用得太快，照這個速度一天會多花 12 美元" };
