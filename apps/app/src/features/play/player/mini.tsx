@@ -6,7 +6,8 @@ import { useTheme } from "@kit/theme";
 import { Icon, type IconName, Img, Press, ProgressRing } from "@kit/ui";
 import { Ladybug } from "@kit/ui/ladybug";
 import { Cover, useClock } from "./controls.tsx";
-import { BALL, MINI_BAR, setSmall, type Small } from "./look.ts";
+import { setSmall } from "./look.ts";
+import { BALL, MINI_BAR, type Small } from "./place.ts";
 import { player, playing } from "./store.ts";
 import { isSound, type Track } from "./types.ts";
 

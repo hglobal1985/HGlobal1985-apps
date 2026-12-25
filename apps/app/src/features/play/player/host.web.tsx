@@ -11,9 +11,9 @@ import { shadow, z } from "@kit/theme/tokens.ts";
 import { Captions } from "./captions.tsx";
 import { Blur, Controls, poke } from "./controls.tsx";
 import { useLockScreen } from "./lock-screen.web.ts";
-import { bars, dragged, MINI_BAR, setDragged, small, smallBox, spot, wide } from "./look.ts";
+import { bars, dragged, setDragged, small, spot, wide } from "./look.ts";
 import { Mini } from "./mini.tsx";
-import { type Box, fitBox } from "./place.ts";
+import { type Box, fitBox, MINI_BAR, smallBox } from "./place.ts";
 import { player, playing } from "./store.ts";
 import { useWide } from "./wide.web.ts";
 

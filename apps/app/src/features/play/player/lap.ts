@@ -9,9 +9,11 @@ export class Steps {
   sec = 0;
   /** 上次歸零以後有沒有新打勾的格子。 */
   more = false;
+  private readonly start: number;
   private last: number;
   private heard: number;
-  constructor(private readonly start: number, at: number, long: number, had: string, now: number) {
+  constructor(start: number, at: number, long: number, had: string, now: number) {
+    this.start = start;
     this.walk = new Walk(long, had || NO_CELLS);
     this.last = at;
     this.heard = now;

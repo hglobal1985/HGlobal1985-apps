@@ -32,7 +32,9 @@ export class Lap {
   private total = 0;
   private counted = false;
   private sentAt = Date.now();
-  constructor(readonly info: PlayInfo, at: number, long: number) {
+  readonly info: PlayInfo;
+  constructor(info: PlayInfo, at: number, long: number) {
+    this.info = info;
     this.steps = new Steps(info.start, at, long, info.cells, Date.now());
     walked.set({ lesson: info.lesson, pct: this.steps.walk.pct });
   }
