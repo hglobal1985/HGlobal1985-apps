@@ -1,5 +1,5 @@
 /** 中心、總部、獎銜階梯：名冊給的，很少改。記憶體留一分鐘；名冊問不到就用 KV 裡最後一次成功的。 */
-import type { RoleRow } from "../../../../packages/member-kit/src/types.ts";
+import type { RoleRow, Team } from "../../../../packages/member-kit/src/types.ts";
 import type { RankStep, RoleCode, Unit } from "../shared.ts";
 import type { Base } from "./base.ts";
 import { busy, fail } from "./http.ts";
@@ -50,3 +50,21 @@ export async function holders(b: Base, roles: readonly RoleCode[], unit?: string
 }
 /** 總部＝超級管理員＋總部秘書。 */
 export const hqMembers = (b: Base): Promise<string[]> => holders(b, ["super_admin", "secretary"]);
+
+/**
+ * 我的上線、下線、會後會小組：記五分鐘；名冊這一刻問不到就先用一小時內的上一次。
+ * 從來沒問到過才丟出 RosterDown：呼叫的人要當成「暫時不知道」，不可以當成「不是他的團隊」。
+ */
+export async function teamOf(b: Base, id: string): Promise<Team> {
+  const key = `team:${id}`;
+  const had = b.mem.note<{ v: Team; at: number }>(key);
+  if (had && Date.now() - had.at < 300_000) return had.v;
+  try {
+    const v = await b.roster.team(id);
+    b.mem.keep(key, { v, at: Date.now() }, 3600_000);
+    return v;
+  } catch (e) {
+    if (had) return had.v;
+    throw e;
+  }
+}
