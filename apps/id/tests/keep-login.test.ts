@@ -97,6 +97,34 @@ test("只在舊會員中心網頁登入過的人：Cookie 照樣認得；主畫�
   old.end();
 });
 
+test("繳作業、點餐存在手機裡的登入：換會員中心以後照常換憑證、查會員、共用登入，過一年再打開也一樣", { skip }, async () => {
+  const old = await oldWorld();
+  const [homework, join] = [old.phone("homework"), old.phone("hglobal-join")];
+  const { user } = await homework.signIn("google", LIN);
+  await join.signIn("google", LIN);
+  const { sso_token } = await homework.ok<{ sso_token: string }>("POST", "/v1/auth/sso/start", {});
+  const before = homework.tokens!;
+  const w = await old.move();
+  type Me = { member_id: string };
+  // 舊程式剛發的短期憑證，在十五分鐘過期以前新的也認得（畫面開到一半換會員中心，不會跳出來）
+  const phone = homework.on(w.open);
+  assert.equal((await phone.ok<Me>("GET", "/v1/me/profile")).member_id, user!.member_id);
+  for (const days of [0, 1, 400]) {
+    w.clock.tick(days * 86_400);
+    for (const p of [phone, join.on(w.open)]) {
+      const t = await p.refresh();
+      assert.equal(t.member_id ?? t.user?.member_id ?? user!.member_id, user!.member_id);
+      assert.equal(t.refresh_token.split(".")[0], p.app === "homework" ? before.refresh_token.split(".")[0] : join.tokens!.refresh_token.split(".")[0], "還是同一筆登入");
+      assert.equal((await p.ok<Me>("GET", "/v1/eligibility/context")).member_id, user!.member_id);
+    }
+    // 手機裡那把長期憑證一個字都沒變：App 就算沒存到新的也不會怎樣
+    phone.tokens = { ...phone.tokens!, refresh_token: before.refresh_token };
+  }
+  const other = await phone.ok<Tokens>("POST", "/v1/auth/sso/exchange", { app_id: "hglobal-join", sso_token }, null);
+  assert.equal(other.user!.member_id, user!.member_id, "同一支手機的別款 App 一樣免登入");
+  old.end();
+});
+
 test("自己按過登出的、停用的，不會因為搬家又變成登入中；合併過的帳號，舊的登入變成留下來的那一位", { skip }, async () => {
   const old = await oldWorld();
   const [out, off, kept, dropped] = [old.phone("learn"), old.phone("learn"), old.phone("learn"), old.phone("learn")];

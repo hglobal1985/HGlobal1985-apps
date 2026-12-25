@@ -123,8 +123,8 @@ function check(m) {
   m.same("會員人數", m.count("roster", "persons", "registered = 1 AND state <> 'gone'"), live);
   m.same("舊的會員編號一個都沒少", m.count("roster", "persons", "registered = 1"), id.count("members"));
   m.same("人名簿一個都沒少", id.all("SELECT id FROM people").filter((r) => !m.count("roster", "persons", "id = ?", r.id)).length, 0);
-  // 看得到寰宇內容的人：一個都不可以少，也不可以多
-  const was = one("SELECT COUNT(*) n FROM members m JOIN member_hglobal h ON h.member_id = m.id WHERE m.status = 'active' AND h.hglobal = 1");
+  // 看得到寰宇內容的人：一個都不可以少，也不可以多。會員消費者在新的是另一種身分，不算在夥伴裡
+  const was = one("SELECT COUNT(*) n FROM members m JOIN member_hglobal h ON h.member_id = m.id WHERE m.status = 'active' AND h.hglobal = 1 AND NOT EXISTS (SELECT 1 FROM amway_field_values v WHERE v.member_id = m.id AND v.field_key = 'amway_newcomer' AND v.value = 'true')");
   m.same("寰宇夥伴人數（和舊的一樣）", m.count("roster", "persons", "registered = 1 AND state = 'ok' AND kind = 'partner'"), was);
   m.same("通過審核的中心", m.count("roster", "persons", "registered = 1 AND state <> 'gone' AND (unit IS NOT NULL OR unit_text IS NOT NULL)"), one("SELECT COUNT(*) n FROM amway_field_values v JOIN members m ON m.id = v.member_id WHERE m.status <> 'deleted' AND v.field_key = 'education_center' AND v.value_approved = 1 AND v.value IS NOT NULL AND v.value <> '\"\"'"));
   m.same("每個人都有公開代碼", m.count("roster", "persons", "registered = 1 AND state <> 'gone' AND NOT EXISTS (SELECT 1 FROM person_codes c WHERE c.member_id = persons.id AND c.now = 1)"), 0);
