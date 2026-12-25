@@ -89,3 +89,17 @@ export async function flick(page) {
   for (let i = 1; i <= 8; i++) await wait(14), await s("touchMove", 600 - i * 50);
   await s("touchEnd");
 }
+/** 等它在背後把下一次要用的整頁準備好。 */
+export async function nextReady(page, ms = 40_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(300))
+    if (await page.evaluate(async () => (await caches.has("hg-next-1")) && !!(await (await caches.open("hg-next-1")).match("/__next")))) return true;
+  return false;
+}
+/** 把離線程式關掉：下一次打開要重新叫醒它，和手機隔一陣子再打開一樣。 */
+export async function sleepSw(ctx) {
+  const p = await ctx.newPage();
+  const s = await ctx.newCDPSession(p);
+  await s.send("ServiceWorker.enable");
+  await s.send("ServiceWorker.stopAllWorkers").catch(() => undefined);
+  await p.close();
+}

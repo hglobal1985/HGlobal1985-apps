@@ -10,7 +10,7 @@
  * YouTube 是真的連到 YouTube 播；其他影片是自己畫的示範片（每秒 600 Kb）。
  */
 import { writeFileSync } from "node:fs";
-import { flick, launch, middle, phone, PHONES, press, tab, wait } from "./measure.mjs";
+import { flick, launch, middle, nextReady, phone, PHONES, press, sleepSw, tab, wait } from "./measure.mjs";
 
 const args = process.argv.slice(2);
 const opt = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -81,8 +81,11 @@ await item("短影音：第一次打開", async (ctx) => {
 });
 await item("短影音：再打開一次", async (ctx) => {
   const { p } = await watchFirst(ctx, "/");
-  await wait(6000); // 讓它在背後把下一次要用的準備好
+  // 看一陣子，讓它在背後把下一次要用的準備好。
+  if (!(await nextReady(p))) throw new Error("下一次要用的沒有準備好");
+  await wait(4000);
   await p.close();
+  await sleepSw(ctx);
   const { t } = await watchFirst(ctx, "/");
   return { "短影音：再打開，有畫面": t.poster, "短影音：再打開，開始播": t.play };
 });

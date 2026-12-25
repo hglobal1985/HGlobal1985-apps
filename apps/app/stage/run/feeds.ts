@@ -35,7 +35,10 @@ const EMPTY: Record<ReelTab, [string, string]> = {
 
 export function feeds(boot: StageBoot, on: { at(): number; changed(from: number): void; fresh(keep: boolean): void; note(words: string): void; /** 正在抓整批新的。 */ busy(on: boolean): void }): Feeds {
   const root = $("#stage")!;
-  let items: ReelEntry[] = boot.feed?.items ?? [];
+  /** 分享的那一支打不開：先說清楚，按了才放平常的推薦。 */
+  let held: ReelFeed | null = boot.feed?.lost ? boot.feed : null;
+  let items: ReelEntry[] = held ? [] : (boot.feed?.items ?? []);
+  let open = /^\/reel\//.test(location.pathname) ? location.pathname + location.search : "";
   let cursor = boot.feed?.cursor ?? null;
   let tab: ReelTab = boot.feed?.tab ?? "for";
   let loops = boot.feed?.loops ?? 1;
@@ -82,6 +85,13 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     cursor = feed.cursor;
     on.changed(from);
   };
+  /** 拿到第一批；分享的那一支打不開就先停在說明。 */
+  const got = (f: ReelFeed) => {
+    if (!f.lost) return put(f, false);
+    put({ ...f, items: [] }, false);
+    held = f;
+    blank([f.lost, "可以先看其他的短影音", "看其他短影音"]);
+  };
   /** 抓第一批；抓不到就說清楚，並且自己再試。 */
   const first = async (t: ReelTab): Promise<void> => {
     const me = ++turn;
@@ -89,8 +99,10 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
     on.busy(true);
     clearTimeout(timer);
     try {
-      const f = await getFeed(t, null);
-      if (me === turn) put(f, false);
+      const f = await getFeed(t, null, t === "for" ? open : "");
+      if (me !== turn) return;
+      open = "";
+      got(f);
     } catch (e) {
       if (me !== turn) return;
       loading = false;
@@ -110,7 +122,7 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       .finally(() => me === turn && (loading = false));
   };
   addEventListener("online", () => !items.length && void first(tab));
-  if (boot.lost) blank([boot.lost, "可能是分享的人重新換過密碼", "看其他短影音"]);
+  if (held) got(held);
 
   return {
     get items() {
@@ -133,7 +145,12 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       mark();
       await first(t);
     },
-    reload: () => void first(tab),
+    reload() {
+      const f = held;
+      held = null;
+      if (f) put({ ...f, lost: undefined }, false);
+      else void first(tab);
+    },
     async renew() {
       const me = ++turn;
       loading = true;

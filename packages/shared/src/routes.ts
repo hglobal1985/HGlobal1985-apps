@@ -33,7 +33,7 @@ export function movedPath(path: string, search = ""): string | null {
 }
 /** 這個網址算哪一個分頁（分頁列要亮哪一顆）。 */
 export function tabOf(path: string): TabKey | null {
-  if (path === "/" || path.startsWith("/r/")) return "reels";
+  if (path === "/" || path.startsWith("/reel/")) return "reels";
   if (/^\/home(\/|$)/.test(path)) return "home";
   if (/^\/(find|course|series|brand|center|person|people|album|recipes?)(s?)(\/|$)/.test(path)) return "find";
   if (/^\/chat(\/|$)/.test(path)) return "chat";

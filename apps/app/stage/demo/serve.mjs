@@ -15,7 +15,7 @@ import { tabOf } from "../../../../packages/shared/src/routes.ts";
 import { offlinePage, upgradingPage } from "../../../learn/src/shell/down.ts";
 import { framePage } from "../../../learn/src/shell/frame-page.ts";
 import { guidePage, wantsGuide } from "../../../learn/src/shell/guide.ts";
-import { pageHeaders } from "../../../learn/src/shell/headers.ts";
+import { hasNext, pageHeaders } from "../../../learn/src/shell/headers.ts";
 import { reelPage } from "../../../learn/src/shell/reel-page.ts";
 import { buildStage } from "../build.mjs";
 import { demoCaptions, demoFeed } from "./data.ts";
@@ -30,6 +30,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 /** 和正式站一樣壓縮再送，量到的大小才是真的。 */
 const packed = (body, assets, kind) => new Response(gzipSync(body, { level: 6 }), { headers: { ...pageHeaders(assets, kind), "content-encoding": "gzip" } });
+/** 登入、登出（假的）：和正式站一樣，登入憑證網頁讀不到，另外有一個讀得到的小記號 hg_in。 */
+const session = (path) => {
+  const inside = !path.endsWith("/end");
+  const h = new Headers({ location: "/me" });
+  for (const c of [`as=${inside ? "member" : ""}; HttpOnly`, `hg_in=${inside ? 1 : ""}`]) h.append("set-cookie", `${c}; Path=/; SameSite=Lax${inside ? "" : "; Max-Age=0"}`);
+  return new Response(null, { status: 302, headers: h });
+};
 /** 影片要能只拿一段（瀏覽器播 MP4 一定會用到）。 */
 function ranged(req, file, type) {
   const all = readFileSync(file);
@@ -58,6 +65,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
         if (p.endsWith(".mp4")) return ranged(req, f, "video/mp4");
         return assetResponse(MEDIA, p.slice(19)) ?? new Response("沒有這個檔案", { status: 404 });
       }
+      if (p.startsWith("/api/v3/session/")) return session(p);
       if (p === "/api/v3/demo/captions") return json(demoCaptions);
       if (p === "/api/v3/reels/feed") return json(demoFeed(u.searchParams.get("tab") ?? "for", Number(u.searchParams.get("cursor") ?? 0), tinyOf, !member));
       if (p === "/api/v3/reels/events") return events.push(...(await req.json()).events), new Response(null, { status: 204 });
@@ -65,6 +73,7 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (p.startsWith("/api/v3/follows/")) return json({ subs: 1281 });
       if (p === "/demo/events") return json(events);
       if (p.startsWith("/api/")) return json({ error: { code: "demo", message: "示範伺服器沒有這個功能" } }, 404);
+      if (hasNext(p, req.headers)) return new Response(null, { status: 204 });
       const ua = req.headers.get("user-agent") ?? "";
       if (p === "/demo/down") return packed(upgradingPage(), assets);
       if (p === "/demo/offline") return packed(offlinePage(), assets);

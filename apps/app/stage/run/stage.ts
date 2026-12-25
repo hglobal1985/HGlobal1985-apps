@@ -25,6 +25,7 @@ import type { Report } from "./player/types.ts";
 import { autoplayDenied, look, newDog, progress, waits, type Dog } from "./player/watch.ts";
 import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
+import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound } from "./sound.ts";
@@ -56,6 +57,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let holding = false;
   /** 這一支播完幾輪了。 */
   let laps = 0;
+  let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
   /** 第一支還沒動：先不畫後面幾頁，它們的封面會跟第一支的影片搶網路。 */
   let calm = true;
 
@@ -128,6 +130,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
         more();
         performance.mark("hg:play");
         app.start();
+        setTimeout(readySw, 6000);
       }
       skips = 0;
       showSound();
@@ -226,6 +229,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     const r = reelAt(i);
     paused = asking = false;
     calm &&= !i;
+    seen++;
     since = now();
     dog = newDog(since);
     coverTo = laps = 0;
@@ -406,6 +410,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     stop() {
       pl.now()?.pause();
       tr.stop();
+      tellSw({ hg: "bye", seen });
+      if (seen > 2) seen = 0;
     },
     back(gone) {
       if (gone > STALE_MS) return fd.reload();
