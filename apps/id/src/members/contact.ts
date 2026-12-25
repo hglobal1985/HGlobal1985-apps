@@ -20,3 +20,17 @@ export async function mailsOf(c: Ctx, app: string, members: string[], why: strin
   if (found.length) c.after(batch(c.vault, [st("INSERT INTO access_log (member_id, app, what, why, at) SELECT value, ?, 'email', ?, ? FROM json_each(?)", app, why, c.at, JSON.stringify(found))]));
   return emails;
 }
+/** 這幾位登入用的 LINE 編號：官方帳號傳來的東西才知道是誰的。停用、刪除的不列。 */
+export async function linesOf(c: Ctx, app: string, members: string[]): Promise<Record<string, string[]>> {
+  const ids = [...new Set(members)].slice(0, 90);
+  const [ok, login] = await Promise.all([
+    rows<{ id: string }>(c.roster, `SELECT id FROM persons WHERE id IN (${marks(ids.length)}) AND state = 'ok' AND registered = 1`, ...ids),
+    rows<{ member_id: string; subject: string }>(c.vault, `SELECT member_id, subject FROM identities WHERE member_id IN (${marks(ids.length)}) AND provider = 'line' ORDER BY linked_at`, ...ids),
+  ]);
+  const can = new Set(ok.map((x) => x.id));
+  const out: Record<string, string[]> = {};
+  for (const x of login) if (can.has(x.member_id)) (out[x.member_id] ??= []).push(x.subject);
+  const found = Object.keys(out);
+  if (found.length) c.after(batch(c.vault, [st("INSERT INTO access_log (member_id, app, what, why, at) SELECT value, ?, 'line', '綁定官方 LINE', ? FROM json_each(?)", app, c.at, JSON.stringify(found))]));
+  return out;
+}

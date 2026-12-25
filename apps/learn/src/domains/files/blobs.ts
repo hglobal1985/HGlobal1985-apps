@@ -4,8 +4,8 @@
  */
 import type { R2Bucket } from "../../shared.ts";
 import type { Base } from "../../kernel/base.ts";
-import { row, st, write } from "../../kernel/db.ts";
-import { randomText } from "../../kernel/http.ts";
+import { row, run, st, write } from "../../kernel/db.ts";
+import { fail, randomText } from "../../kernel/http.ts";
 import { keepFiles } from "../media/store.ts";
 
 export type Blob = { hash: string; key: string; thumb_key: string | null; bytes: number; type: string };
@@ -40,7 +40,7 @@ export async function adopt(b: Base, key: string, type: string, by: string): Pro
     return had;
   }
   // 有登記但檔案不見了（不應該發生）：改用剛傳的這一份，用到它的地方一起改。
-  await write(b.db, [st(b.db, "UPDATE blobs SET key = ?, bytes = ? WHERE hash = ?", key, got.bytes, got.hash), st(b.db, "UPDATE attachments SET file_key = ? WHERE hash = ?", key, got.hash)]);
+  await write(b.db, [st(b.db, "UPDATE blobs SET key = ?, bytes = ? WHERE hash = ?", key, got.bytes, got.hash), st(b.db, "UPDATE attachments SET file_key = ? WHERE hash = ?", key, got.hash), st(b.db, "UPDATE locker_files SET file_key = ? WHERE hash = ?", key, got.hash)]);
   return { ...had, key, bytes: got.bytes };
 }
 /** 已經在記憶體裡的內容（小檔案、伺服器自己做出來的）存進來。 */
@@ -54,4 +54,55 @@ export async function putBlob(b: Base, data: ArrayBuffer, type: string, by: stri
   const key = tempKey(ext);
   await b.env.MEDIA.put(key, data, { httpMetadata: { contentType: type } });
   return (await adopt(b, key, type, by))!;
+}
+/** 這份內容的縮圖（JPEG）：同一份只做一次，已經有了就不換。 */
+export async function setThumb(b: Base, hash: string, data: ArrayBuffer): Promise<void> {
+  const key = `blob/t/${randomText(20)}.jpg`;
+  await b.env.MEDIA.put(key, data, { httpMetadata: { contentType: "image/jpeg" } });
+  if (!(await run(b.db, "UPDATE blobs SET thumb_key = ? WHERE hash = ? AND thumb_key IS NULL", key, hash))) await b.env.MEDIA.delete(key);
+}
+
+const PART = 8 * 1024 * 1024;
+/**
+ * 從別的地方抓來的檔案，一邊讀一邊存（不把整個檔案放進記憶體）；存好再交給 adopt 收進檔案庫。
+ * 超過 max、中途斷掉就清乾淨再丟出錯誤。回總共幾個位元組。
+ */
+export async function pour(b: Base, key: string, body: ReadableStream<Uint8Array>, type: string, max: number): Promise<number> {
+  const bucket = b.env.MEDIA;
+  const reader = body.getReader();
+  const buf = new Uint8Array(PART);
+  let [filled, total] = [0, 0];
+  let up: Awaited<ReturnType<R2Bucket["createMultipartUpload"]>> | null = null;
+  const parts: { partNumber: number; etag: string }[] = [];
+  const flush = async () => {
+    up ??= await bucket.createMultipartUpload(key, { httpMetadata: { contentType: type } });
+    parts.push({ partNumber: parts.length + 1, etag: (await up.uploadPart(parts.length + 1, buf.slice(0, filled).buffer)).etag });
+    filled = 0;
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) return fail(413, "too_big", `檔案超過單檔上限 ${Math.round(max / 1024 / 1024)}MB`);
+      for (let at = 0; at < value.byteLength; ) {
+        const n = Math.min(PART - filled, value.byteLength - at);
+        buf.set(value.subarray(at, at + n), filled);
+        filled += n;
+        at += n;
+        if (filled === PART) await flush();
+      }
+    }
+    if (!total) return fail(400, "empty", "檔案是空的");
+    if (!up) await bucket.put(key, buf.slice(0, filled).buffer, { httpMetadata: { contentType: type } });
+    else {
+      if (filled) await flush();
+      await (up as { complete: (p: typeof parts) => Promise<unknown> }).complete(parts);
+    }
+    return total;
+  } catch (e) {
+    await reader.cancel().catch(() => undefined);
+    await (up as { abort: () => Promise<unknown> } | null)?.abort().catch(() => undefined);
+    throw e;
+  }
 }

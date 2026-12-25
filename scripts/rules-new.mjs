@@ -18,7 +18,7 @@ const LINES = [
     say: "色碼不要寫死，用 useTheme() 的 c.… 或 tint()",
     only: FRONT,
     // 顏色的正本、照官方規定不能改色的標誌、一整張圖（門、小樹、瓢蟲、葉子）。
-    skip: /theme\/(tokens\.ts|kit\.css)$|ui\/(login-mark|ladybug(\.web)?|sapling(-scenes|\.web)?|img-fallback|app-mark(\.web)?)\.tsx?$|ui\/icons\/|skin\/classic\/(gate|gate-art|tree|leaves|cheer)\.tsx?$|features\/dev\//,
+    skip: /theme\/(tokens\.ts|kit\.css)$|ui\/(login-mark|ladybug(\.web)?|sapling(-scenes|\.web)?|img-fallback|app-mark(\.web)?)\.tsx?$|shell\/install\/pictures\.web\.tsx$|ui\/icons\/|skin\/classic\/(gate|gate-art|tree|leaves|cheer)\.tsx?$|features\/dev\//,
     bad: /["'`(\s:]#[0-9a-fA-F]{3,8}\b(?!\w)|\brgba?\(\s*\d/,
     ok: /rgba?\(0, ?0, ?0/, // 疊在照片上的黑色半透明
   },

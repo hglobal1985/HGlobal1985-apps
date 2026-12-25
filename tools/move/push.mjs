@@ -3,7 +3,8 @@
  * 用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]
  *   --prefix  演練用：資料庫名稱前面加字（一定要 rehearsal- 開頭）。沒寫＝正式的名稱。
  *   --check   只比對，不寫。
- * 保護：雲端那一個已經有資料就停（不會蓋掉、也不會清掉任何資料庫）。所以建表檔裡不可以預放資料。
+ *   --redo    上次放到一半停住、或換回舊網站以後要重來：先把放過的表拿掉再放。只有 launch.mjs 會用（它記得是不是自己放的）。
+ * 保護：沒寫 --redo 時，雲端那一個已經有資料就停，不會蓋掉。所以建表檔裡不可以預放資料。
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -18,6 +19,7 @@ const dir = args[0];
 const prefix = flag("--prefix");
 const only = flag("--only").split(",").filter(Boolean);
 const checkOnly = args.includes("--check");
+const redo = args.includes("--redo");
 if (!dir || dir.startsWith("--")) throw new Error("用法：node tools/move/push.mjs <新資料夾> [--prefix rehearsal-1-] [--only learn,watch] [--check]");
 if (prefix && !/^rehearsal-/.test(prefix)) throw new Error("--prefix 一定要 rehearsal- 開頭");
 
@@ -48,6 +50,13 @@ function tablesOf(db) {
   return done;
 }
 
+/** 子表先拿掉（雲端會檢查有沒有別的表指過來）。 */
+async function wipe(db, tables) {
+  const order = tables.map((t) => t.name).reverse();
+  const place = (n) => (order.includes(n) ? order.indexOf(n) : order.length);
+  const have = (await db.raw("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r[0]).filter((n) => !/^(sqlite_|_cf_)/.test(n));
+  if (have.length) await db.exec(["PRAGMA defer_foreign_keys = on", ...have.sort((a, b) => place(a) - place(b)).map((n) => `DROP TABLE IF EXISTS ${q(n)}`)].join(";\n"));
+}
 async function migrate(db, folder) {
   await db.exec("CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)");
   const done = new Set((await db.raw("SELECT name FROM d1_migrations")).rows.map((r) => r[0]));
@@ -123,6 +132,7 @@ await pool(names, 3, async ([k, d]) => {
   if (!uuid) uuid = await createDb(name);
   const db = cloudDb(uuid);
   if (!checkOnly) {
+    if (redo) await wipe(db, tables);
     await migrate(db, d.folder);
     // 全部是空的才寫；建表檔自己放的那幾筆（版本號）除外
     for (const part of chunks(tables, 5)) {

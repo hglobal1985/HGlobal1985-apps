@@ -4,10 +4,10 @@
 export const LOG_GROUPS = [
   { key: "course", label: "課程與教材", kinds: ["course", "series", "brand", "zone", "block", "lesson", "media", "file", "word", "search"] },
   { key: "order", label: "報名", kinds: ["order"] },
-  { key: "place", label: "中心、相簿、食譜、清單", kinds: ["center", "parking", "recipe", "list", "photo", "album"] },
+  { key: "place", label: "中心、相簿、食譜、清單、徽章", kinds: ["center", "parking", "recipe", "list", "photo", "album", "badge"] },
   { key: "people", label: "人和職務", kinds: ["member", "role", "person"] },
   { key: "talk", label: "聊天和通知", kinds: ["chat", "notice", "comment", "line"] },
-  { key: "setting", label: "後台設定", kinds: ["setting", "badge"] },
+  { key: "setting", label: "後台設定", kinds: ["setting"] },
   { key: "system", label: "系統", kinds: ["job", "cron", "release", "backup", "app", "guard", "ai"] },
 ] as const satisfies readonly { key: string; label: string; kinds: readonly string[] }[];
 export type LogGroup = (typeof LOG_GROUPS)[number]["key"];
@@ -19,17 +19,18 @@ const SAY: Record<string, string> = {
   "editor.set": "給小編權限", "editor.remove": "收回小編",
   "order.ask": "報名（等審核）", "order.join": "報名", "order.code": "用邀請連結報名", "order.cancel": "取消報名", "order.ok": "通過報名", "order.back": "退回報名", "order.out": "移除上課資格", "order.undo": "復原剛剛的審核", "order.rule": "改誰負責審核報名",
   "roster.export": "下載學員名單", "followers.export": "下載訂閱名單",
+  "badge.add": "新增徽章", "badge.edit": "改徽章", "badge.remove": "刪掉徽章", "badge.draw": "重新抽選影片徽章", "search.words": "改搜尋的關聯詞",
   "recipe.send": "投稿食譜", "recipe.ok": "通過食譜", "recipe.back": "退回食譜", "recipe.author": "換食譜的作者",
   "backdrop.add": "新增清單底圖", "backdrop.remove": "刪掉清單底圖",
   "photo.add": "上傳照片", "photo.fix": "修照片", "photo.remove": "刪掉照片",
   "center.schedule": "上傳課表", "center.schedule.remove": "刪掉課表", "center.info": "改中心的資料", "parking.save": "改停車場", "parking.remove": "刪掉停車場",
-  "badge.add": "新增徽章", "badge.edit": "改徽章", "badge.remove": "刪掉徽章", "badge.draw": "重新抽選素材影片的徽章", "search.words": "改搜尋的關聯詞",
+  "line.bind": "綁定 LINE", "line.unbind": "解除 LINE 綁定", "line.menu": "重新做 LINE 下方選單",
   "chat.secretaries": "改總部秘書", setting: "改設定", "setting.undo": "復原設定", shorts: "改短片的長度",
   "word.on": "留用關鍵字", "word.off": "不要的關鍵字", "word.into": "把關鍵字併成同一個", "word.split": "把併過的關鍵字拆開", "word.all": "還沒看過的關鍵字全部留用", "word.undo": "復原關鍵字", "word.play": "改影片的關鍵字", "word.read": "請 AI 重新讀關鍵字",
   "ai.extra": "單獨給 AI 次數", "job.again": "重試背景工作", "job.drop": "背景工作不做了", "cron.now": "現在就做一次", "release.back": "換版本", "backup.restore": "把備份放回去",
   "cost.resume": "恢復背景工作", "cost.key": "換用量金鑰", "cost.day": "改帳單日",
 };
-const KIND: Record<string, string> = { course: "課程", series: "系列", brand: "品牌", block: "區塊", lesson: "教材", media: "影片", file: "檔案", order: "報名", center: "中心", parking: "停車場", recipe: "食譜", badge: "徽章", search: "搜尋", list: "清單", photo: "照片", album: "相簿", member: "會員", role: "職務", person: "人物", chat: "聊天", notice: "通知", comment: "留言", line: "LINE", setting: "設定", word: "關鍵字", job: "背景工作", ai: "AI" };
+const KIND: Record<string, string> = { badge: "徽章", search: "搜尋", course: "課程", series: "系列", brand: "品牌", block: "區塊", lesson: "教材", media: "影片", file: "檔案", order: "報名", center: "中心", parking: "停車場", recipe: "食譜", list: "清單", photo: "照片", album: "相簿", member: "會員", role: "職務", person: "人物", chat: "聊天", notice: "通知", comment: "留言", line: "LINE", setting: "設定", word: "關鍵字", job: "背景工作", ai: "AI" };
 const VERB: Record<string, string> = { add: "新增", create: "新增", edit: "改了", save: "改了", set: "改了", order: "調整順序：", remove: "刪掉", undo: "復原", trash: "丟進回收桶：", merge: "合併" };
 /** 「改課程」「通過報名」。 */
 export function logSay(action: string, kind: string): string {
