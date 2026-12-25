@@ -43,4 +43,4 @@ export function fixImage(b: Base, image: string, kind: ImageKind, change: { on?:
 }
 /** 每天：圖已經真的刪掉的，字也不用留。 */
 export const dropOldTexts = (b: Base): Promise<number[]> =>
-  write(b.db, [st(b.db, "DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM image_trash t WHERE t.key = image_texts.image)", b.now.slice(0, 8))]);
+  write(b.db, [st(b.db, "DELETE FROM image_texts WHERE at < ? AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.file_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM courses c WHERE c.edm_key = image_texts.image) AND NOT EXISTS (SELECT 1 FROM file_trash t WHERE t.key = image_texts.image)", b.now.slice(0, 8))]);

@@ -16,6 +16,7 @@ import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
+import { demoChat } from "./demo-chat.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
@@ -64,6 +65,7 @@ export async function startDev(o: DevOptions) {
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
+  if (!o.data) await demoChat(env, { roster, id }, exec);
   const dist = o.dist ?? join(ROOT, "dist");
   env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
 
