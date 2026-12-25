@@ -1,5 +1,4 @@
 /** 後台「App 登記」：新增、改、暫停、停用、刪除，換鑰匙，自動檢查。一款 App 的名稱、圖示、網址只登記在這裡。 */
-import type { SqlValue } from "../../../packages/shared/src/cloud.ts";
 import { type App, type AppRow, appsOf, forgetApps } from "./apps.ts";
 import type { Ctx } from "./env.ts";
 import { type Row, type Who, Work } from "./lib/changes.ts";
@@ -231,34 +230,4 @@ async function hookCheck(c: Ctx, app: App): Promise<AppCheck> {
   const { sendTest } = await import("./hooks.ts");
   const r = await sendTest(c, app);
   return { what: "收得到會員中心的通知", ok: r.ok, ...(r.ok ? {} : { why: r.why }) };
-}
-
-export type FeatureView = { key: string; label: string; settings: Record<string, SqlValue>; apps: { app: string; name: string; joined: boolean; status: string | null; note: string | null; checkedAt: string | null }[] };
-/** 共用功能（錯誤週報、每週備份、上傳設定…）：設定放一份，每款 App 可以不參加。 */
-export const FEATURES: Record<string, string> = { error_digest: "錯誤週報", weekly_backup: "每週備份", uptime: "網站巡檢", deps_audit: "套件安全提醒", upload: "上傳設定" };
-export async function featureList(c: Ctx): Promise<{ list: FeatureView[] }> {
-  const [all, joined, apps] = await Promise.all([
-    rows<{ key: string; settings_json: string }>(c.roster, "SELECT key, settings_json FROM features ORDER BY key"),
-    rows<{ key: string; app: string; joined: number; status: string | null; note: string | null; checked_at: string | null }>(c.roster, "SELECT key, app, joined, status, note, checked_at FROM feature_apps ORDER BY key, app"),
-    appsOf(c),
-  ]);
-  const keys = [...new Set([...Object.keys(FEATURES), ...all.map((x) => x.key)])];
-  return { list: keys.map((key) => ({ key, label: FEATURES[key] ?? key, settings: JSON.parse(all.find((x) => x.key === key)?.settings_json ?? "{}") as Record<string, SqlValue>, apps: [...apps.values()].filter((a) => a.kind !== "login").map((a) => { const j = joined.find((x) => x.key === key && x.app === a.id); return { app: a.id, name: a.name, joined: j ? j.joined === 1 : false, status: j?.status ?? null, note: j?.note ?? null, checkedAt: j?.checked_at ?? null }; }) })) };
-}
-export async function featureSave(c: Ctx, v: { key: unknown; settings?: unknown; app?: unknown; joined?: unknown }, who: Who): Promise<{ batch: string | null }> {
-  const key = String(v.key ?? "");
-  if (!Object.hasOwn(FEATURES, key)) return fail(404, "not_found", "沒有這個共用功能");
-  const w = new Work(c, "feature.save", who);
-  if (v.settings && typeof v.settings === "object") {
-    const now = await row<{ settings_json: string; updated_at: string; by_id: string | null }>(c.roster, "SELECT settings_json, updated_at, by_id FROM features WHERE key = ?", key);
-    const text = JSON.stringify(v.settings);
-    if (text.length > 20_000) return bad("設定太長了", "settings");
-    w.put(null, "features", { key }, now, { settings_json: text, updated_at: c.at, by_id: who.by });
-  }
-  if (typeof v.app === "string") {
-    if (!(await appsOf(c)).has(v.app)) return fail(404, "not_found", "找不到這款 App");
-    const now = await row<{ joined: number; status: string | null; note: string | null; checked_at: string | null; updated_at: string }>(c.roster, "SELECT joined, status, note, checked_at, updated_at FROM feature_apps WHERE key = ? AND app = ?", key, v.app);
-    w.put(null, "feature_apps", { key, app: v.app }, now, now ? { joined: v.joined === true ? 1 : 0, updated_at: c.at } : { joined: v.joined === true ? 1 : 0, status: null, note: null, checked_at: null, updated_at: c.at });
-  }
-  return { batch: (await w.save()).batch };
 }

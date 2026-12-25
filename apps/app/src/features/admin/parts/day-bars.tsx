@@ -3,8 +3,8 @@ import { View } from "react-native";
 import { useTheme } from "@kit/theme";
 import { Press, Text } from "@kit/ui";
 
-/** v＝高度，null＝那天沒有資料；say＝那一天的一句話（也念給看不到的人聽）。 */
-export type DayBar = { day: string; v: number | null; say: string };
+/** v＝高度，null＝那天沒有資料；say＝那一天的一句話（也念給看不到的人聽）；old＝拿來比的前一段時間，畫成灰的。 */
+export type DayBar = { day: string; v: number | null; say: string; old?: boolean };
 const short = (day: string): string => `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
 export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days: readonly DayBar[]; pick: string; onPick: (day: string) => void; height?: number; /** 一條虛線：超過這裡就是太多、太慢。 */ goal?: { v: number; say: string }; label: string }) {
   const { c, sz, sp } = useTheme();
@@ -27,7 +27,7 @@ export function DayBars({ days, pick, onPick, height = 76, goal, label }: { days
             <Press key={d.day} label={d.say} aria-pressed={on} onPress={() => onPick(d.day)} style={{ flex: 1, height: tall, justifyContent: "flex-end", alignItems: "center" }}>
               <View
                 style={{
-                  width: "100%", maxWidth: sz(24), height: d.v === null ? 3 : Math.max(3, (d.v / max) * tall), backgroundColor: d.v === null ? c.border : c.accent, opacity: on || d.v === null ? 1 : 0.42,
+                  width: "100%", maxWidth: sz(24), height: d.v === null ? 3 : Math.max(3, (d.v / max) * tall), backgroundColor: d.v === null ? c.border : d.old && !on ? c.textMuted : c.accent, opacity: on || d.v === null ? 1 : d.old ? 0.28 : 0.42,
                   borderTopLeftRadius: 4, borderTopRightRadius: 4,
                 }}
               />

@@ -12,11 +12,14 @@ import { TABS } from "@shared/routes.ts";
 import { early } from "./slots.ts";
 
 const PARTS: Record<string, ComponentType> = {
+  badge: lazy(() => import("./icon-badge")),
   icons: lazy(() => import("./load-icons")),
+  install: lazy(() => import("./install/banner")),
   music: lazy(() => import("./music")),
   reels: lazy(() => import("@/features/reels/part")),
   player: lazy(() => import("@/features/play/player/host")),
   speed: lazy(() => import("@/features/ops/watch")),
+  stats: lazy(() => import("@/features/stats/watch")),
 };
 /** 真的要用時才下載的（needNow 叫它）。 */
 const ASKED: Record<string, ComponentType> = {

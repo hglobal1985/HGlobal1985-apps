@@ -1,7 +1,7 @@
 /** 找課頁、系列頁、品牌頁的資料。 */
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
-import type { Tile } from "./tile.ts";
+import type { Badge } from "../member.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -32,7 +32,7 @@ export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", titl
 export type PickKind = keyof typeof PICK_KINDS;
 export type PickGroup = { kind: PickKind; items: { value: string; label: string; n: number }[] };
 /** GET /find/pick?cat=…：那一種的課和教材，新的在上面。 */
-export type PickPage = { kind: PickKind; value: string; label: string; courses: CourseCard[]; rows: LessonRow[]; total: number };
+export type PickPage = { kind: PickKind; value: string; label: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
 
 /** 內容照種類分：品牌頁、課程頁的標籤。 */
 export const ROW_KINDS = { video: "影片", audio: "聲音", pdf: "PDF", image: "圖片", file: "檔案", link: "連結" } as const;
@@ -73,7 +73,7 @@ export type BrandPage = {
   follow: Follow;
   views: number;
   courses: CourseCard[];
-  rows: LessonRow[];
+  items: LessonRow[];
   /** 教材超過一次能給的量，往下捲再拿：?after=。 */
   next: string | null;
   kinds: { kind: RowKind; n: number }[];
@@ -81,12 +81,28 @@ export type BrandPage = {
 };
 
 /** 找課頁標題列的名稱和順序（誰看得到在「三種身分看得到什麼」）。 */
+/** GET /find/people 的一位。 */
+export type FindPerson = {
+  id: string;
+  name: string;
+  path: string;
+  pic: Pic | null;
+  rank: string;
+  badge: Badge | null;
+  center: string;
+  titles: string[];
+  lessons: number;
+  /** 我訂閱他的頻道。 */
+  followed: boolean;
+  /** 和我同一個中心。 */
+  near: boolean;
+  /** 不是寰宇的人：只有超級管理員看得到。 */
+  outside: boolean;
+};
+
 export type HeadsSetting = { list: { key: HeadKey; title: string }[] };
 export function cleanHeads(v: unknown): HeadsSetting {
   const had = (Array.isArray((v as HeadsSetting | null)?.list) ? (v as HeadsSetting).list : []).filter((x) => x && HEADS.includes(x.key));
   const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key] }));
   return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))] };
 }
-
-/** 搜尋結果的一組。 */
-export type FoundTiles = { items: Tile[]; total: number };

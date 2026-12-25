@@ -1,6 +1,6 @@
 /** 「系統」這個房間的第一頁：每一款 App 接得好不好、萬一出事有什麼保護、這個房間的每一頁。 */
 import { useApi } from "@kit/data";
-import { go } from "@kit/layers";
+import { go, openOutside } from "@kit/layers";
 import { useViewer } from "@kit/session";
 import { useTheme } from "@kit/theme";
 import { Card, Icon, ListRow, Section, type IconName } from "@kit/ui";
@@ -18,6 +18,12 @@ import { Hub } from "./hub.tsx";
 const SAFE: { check: string; page: string; title: string; icon: IconName }[] = [
   { check: "backup", page: "backups", title: "每天備份", icon: "ph-database-fill" },
   { check: "drill", page: "backups", title: "每月真的還原一次", icon: "ph-arrow-counter-clockwise-bold" },
+];
+/** 要到別人的網站才能做的事（會另外開一頁）。 */
+const OUTSIDE: { title: string; sub: string; icon: IconName; url: string }[] = [
+  { title: "Cloudflare", sub: "帳單、網址、檔案空間", icon: "ph-cloud-fill", url: "https://dash.cloudflare.com/" },
+  { title: "Mux", sub: "影片的帳單", icon: "ph-film-strip-fill", url: "https://dashboard.mux.com/" },
+  { title: "LINE 官方帳號", sub: "好友人數、付費方案", icon: "ph-chat-circle-dots-fill", url: "https://manager.line.biz/" },
 ];
 export default function System() {
   const viewer = useViewer();
@@ -41,6 +47,15 @@ export default function System() {
             ))}
             <ListRow dense line icon="ph-rocket-launch-fill" iconColor={c.accentText} title="新版壞了" subtitle="上線後盯著 90 分鐘，打不開就自己換回上一版" onPress={() => go("/admin/versions")} right={<Icon name="chevron-forward" size={18} color={c.textMuted} />} />
             <ListRow dense icon="ph-shield-check-fill" iconColor={c.accentText} title="會員中心停了" subtitle="看課、交作業都不受影響，已經登入的人不會被登出" />
+          </Card>
+        </Section>
+      ) : null}
+      {canPage(viewer, "cost") ? (
+        <Section title="外面的後台" look="plain">
+          <Card gap={0}>
+            {OUTSIDE.map((x, i) => (
+              <ListRow key={x.url} dense line={i < OUTSIDE.length - 1} icon={x.icon} iconColor={c.accentText} title={x.title} subtitle={x.sub} onPress={() => openOutside(x.url)} right={<Icon name="ph-arrow-square-out" size={18} color={c.textMuted} />} />
+            ))}
           </Card>
         </Section>
       ) : null}

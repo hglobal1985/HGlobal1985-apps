@@ -52,9 +52,13 @@ export type HomeProps = {
   name: string | null;
   tree: TreeState | null;
   onWater: () => void;
+  /** 點小樹：看它怎麼長大、這七天哪幾天有來。 */
+  onTree?: () => void;
   /** 「接著看」「今天三件事」已經由各自的插座畫好，這裡只決定放哪裡。 */
   now: ReactNode;
   today: ReactNode;
+  /** 每天一句、中心的樹、排行榜入口。 */
+  more?: ReactNode;
   shelves: readonly HomeShelf[];
   /** 其他要插進來的（安裝 App 的提醒、公告）。 */
   extra?: ReactNode;
@@ -97,7 +101,8 @@ export type PlayerFrameProps = {
 /** 8 短影音外框：四周的裝飾（舞台本身在 apps/app/stage，不歸佈景管）。 */
 export type ReelsFrameProps = { children?: ReactNode };
 /** 9 分頁列。 */
-export type NavTab = { key: string; label: string; icon: IconName; href: string; badge?: number };
+/** away＝這一顆亮著，可是人已經不在它的第一頁：要畫返回小箭頭（杜杜龍 2026-12-22 選的樣子），不可以用會蓋住畫面的泡泡。 */
+export type NavTab = { key: string; label: string; icon: IconName; href: string; badge?: number; away?: boolean };
 export type NavProps = {
   tabs: readonly NavTab[];
   now: string;

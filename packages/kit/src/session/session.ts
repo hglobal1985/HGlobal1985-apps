@@ -11,7 +11,7 @@ import { client, resetData, seedData } from "../data/query.ts";
 import { createStore } from "../store/store.ts";
 import { kv, tabKv } from "../store/kv";
 import { isWeb } from "../theme/device";
-import { changedPerson, decide, isGuestId, isProvider, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
+import { changedPerson, decide, isGuestId, isProvider, PASS_KEY, safeBack, startUrl, type Boot, type Provider, type Session } from "./core.ts";
 import { fromHomeIcon, goAway, hasOldLogin, herePath, lastProviderSaved, oldLoginDead, oneAtATime, readOldLogin } from "./old";
 
 const GUEST_KEY = "hglobal:learn:guest-id";
@@ -128,6 +128,7 @@ export function lastProvider(): Provider | null {
 /** 登出這台裝置。伺服器確定登出了才算；斷線時會丟出錯誤，畫面照樣是登入的。 */
 export async function signOut(): Promise<void> {
   await api("POST", "/session/end");
+  kv.del(PASS_KEY);
   become({ state: "guest", viewer: null, viewAs: null });
   await reloadSession();
 }
