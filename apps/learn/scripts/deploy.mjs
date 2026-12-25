@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deployGuard, die, run, sh } from "../../../packages/server-shared/deploy/guard.mjs";
-import { checkedBook } from "./checked.mjs";
+import { checkedBook, whyFailed } from "./checked.mjs";
 import { HERE, account, bucket, cf, wrangler } from "./cloud.mjs";
 import { keep, toKeep } from "./keep.mjs";
 import { pack } from "./pack.mjs";
@@ -185,7 +185,7 @@ async function check() {
     const p = spawn("bash", ["-c", cmd], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     for (const s of [p.stdout, p.stderr]) s.on("data", (d) => (out += d));
-    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${out.slice(-3000)}`)) : (console.log(`✓ ${name}`), ok())));
+    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${whyFailed(out)}`)) : (console.log(`✓ ${name}`), ok())));
   });
   try {
     await Promise.all([go("型別", "npx tsc --noEmit -p apps/learn && npx tsc --noEmit -p apps/app"), go("測試", "npm test -w @hg/learn"), go("打包", "npm run build -w @hg/app")]);
