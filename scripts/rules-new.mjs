@@ -67,7 +67,10 @@ export async function checkRules(root) {
     // 網頁專用的檔要有手機版同名的檔，不然包成 App 時會壞掉。
     if (FRONT.test(f) && /\.web\.tsx?$/.test(f)) {
       const base = f.replace(/\.web\.tsx?$/, "");
-      if (![".ts", ".tsx", ".native.ts", ".native.tsx"].some((x) => files.includes(base + x))) errors.push(`${f}：沒有手機版同名的檔（${base.split("/").pop()}.ts）`);
+      const name = base.split("/").pop();
+      // 只有別的 .web 檔在用的（例如只有網頁才有的舞台）不用手機版。
+      const asked = () => files.some((x) => FRONT.test(x) && !/\.web\.tsx?$/.test(x) && new RegExp(`from ["'][^"']*/${name}(\\.tsx?)?["']|import\\(["'][^"']*/${name}(\\.tsx?)?["']\\)`).test(readFileSync(join(root, x), "utf8")));
+      if (![".ts", ".tsx", ".native.ts", ".native.tsx"].some((x) => files.includes(base + x)) && asked()) errors.push(`${f}：沒有手機版同名的檔（${base.split("/").pop()}.ts）`);
     }
     if (/<Soon\b/.test(text) && !/shell\/soon/.test(f)) soon++;
   }
