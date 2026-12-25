@@ -14,17 +14,21 @@ export const stale = (id?: string): void => void refresh("/courses", "/find", "/
 export function goTo(desk: Desk, path: string): void {
   const p = readPath(path);
   if (!p || p.on === "order") return;
-  desk.open.set(p.on === "course" ? { on: "course", tab: tabOfField(p.field) } : p.on === "lesson" ? { on: "lesson", id: p.id, tab: tabOfField(p.field) } : { on: "block", id: p.id });
+  desk.open.set(p.on === "course" ? { on: "course", tab: courseTab(p.field) } : p.on === "lesson" ? { on: "lesson", id: p.id, tab: lessonTab(p.field) } : { on: "block", id: p.id });
 }
-/** 哪一格在哪一個分頁。 */
-export function tabOfField(field: string): string {
-  if (/^(starts|ends|location|noLocation|online|showDates)$/.test(field)) return "time";
+/** 課程的哪一格在哪一個分頁（跟 course-form 的分頁一致）。 */
+export function courseTab(field: string): string {
+  if (/^(starts|ends|location|noLocation|online)$/.test(field)) return "time";
   if (/^(scope|minRank|presidentOk|inviteOnly|inviteCode)$/.test(field)) return "who";
   if (/^(price|priceTba|early|diamondFree|payNote)$/.test(field)) return "enroll";
-  if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|tint|thumbSec|openNew)$/.test(field)) return "look";
-  if (/^(hosts|guidance|url|seriesHidden|sheetStrip|status|isLead|isTopic|isSummary|short|fullMark)$/.test(field)) return "more";
-  if (/^(files|media|minutes)$/.test(field)) return "files";
-  return field === "people" ? "people" : "base";
+  if (/^(cover|rect|viewY|edm|chapterCovers|blockPhotos|showDates|tint|listType)$/.test(field)) return "look";
+  return /^(hosts|guidance|url|seriesHidden|sheetStrip|status)$/.test(field) ? "more" : "base";
+}
+/** 教材的哪一格在哪一個分頁（跟 lesson-form 的分頁一致）。 */
+export function lessonTab(field: string): string {
+  if (/^(files|media)$/.test(field)) return "files";
+  if (field === "people") return "people";
+  return /^(isLead|isTopic|isSummary|short|fullMark|openNew)$/.test(field) ? "more" : "base";
 }
 export function tellProblems(desk: Desk, list: Problem[]): void {
   const first = list[0];
@@ -77,5 +81,6 @@ export async function settleClash(desk: Desk, mine: ReadonlySet<string>): Promis
     flashText(errorText(e), "bad");
     return false;
   }
+  if (!Object.keys(desk.edits()).length) flashText("都用他的，沒有別的要發布了", "plain");
   return publish(desk);
 }

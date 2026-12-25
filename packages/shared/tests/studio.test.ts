@@ -115,6 +115,6 @@ test("改了什麼：寫成人看得懂的字", () => {
   const a = base();
   const { l2: _, ...rest } = a.lessons;
   const b = set({ ...a, course: { ...a.course, title: "晚間培訓", price: 500 }, lessons: { ...rest, lx: blankLesson("lx", { title: "新的" }) }, order: ["lx", ...a.order.filter((x) => x !== "l2")] }, "l1", { title: "新標題", people: [{ id: "", name: "王範例", role: "speaker", rank: "", title: "", face: false }] });
-  assert.deepEqual(describe(diff(a, b), a), ["名稱：夜間培訓 → 晚間培訓", "費用：0 → 500", "新增教材「新的」", "刪除教材「教材 l2」", "「教材 l1」標題：教材 l1 → 新標題；改了分享人"]);
+  assert.deepEqual(describe(diff(a, b), a), ["名稱：夜間培訓 → 晚間培訓", "費用：0 → 500", "新增教材「新的」", "刪除教材「教材 l2」", "「教材 l1」標題：教材 l1 → 新標題；分享人：（空白） → 王範例"]);
   assert.deepEqual(describe(diff(a, { ...a, order: ["#b1", "l1", "l2", "l0", "#b2", "l3", `#${FULL}`, "l9"] }), a), ["調整順序"]);
 });
