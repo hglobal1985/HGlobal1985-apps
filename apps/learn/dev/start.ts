@@ -1,0 +1,140 @@
+/** 本機的整套網站：真的伺服器程式＋假的雲端。給 dev/serve.mjs 和要開瀏覽器的測試用。 */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type FakeD1, assetResponse, bindTo, fakeCtx, fakeKV, fakeQueue, fakeR2, openD1, serve } from "../../../packages/devkit/src/index.ts";
+import { FAKE_CARDS, fakeId, fakeRoster } from "../../../packages/member-kit/src/fake.ts";
+import { type Card, type IdClient, type Roster, rosterClient } from "../../../packages/member-kit/src/index.ts";
+import { saveSession } from "../../../packages/member-kit/src/session.ts";
+import { rosterFetch } from "../../id/src/roster/handler.ts";
+import { domains } from "../src/domains/index.ts";
+import { App } from "../src/kernel/app.ts";
+import type { Env } from "../src/kernel/env.ts";
+import { randomToken } from "../src/kernel/http.ts";
+import type { JobMsg } from "../src/kernel/jobs.ts";
+import { Memory } from "../src/kernel/memory.ts";
+import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
+import { page } from "../src/shell/index.ts";
+import { AT, seedDemo } from "./seed.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const LIVE = "https://learn.hglobal1985.com";
+
+export type DevOptions = {
+  port: number;
+  /** 搬資料工具做出來的資料夾（hg-learn.sqlite…）；不給＝示範資料，只放在記憶體裡。 */
+  data?: string;
+  /** 本機沒有的公開圖片去正式站拿（只讀、存在 data/live）。 */
+  live?: boolean;
+  /** 每分鐘跑一次排程。 */
+  cron?: boolean;
+  closed?: boolean;
+  /** 打包好的前台（預設 apps/learn/dist）。 */
+  dist?: string;
+};
+/** /dev/login?as=… 可以用的代號。 */
+export const WHO: Record<string, string> = { super: "超級管理員", secretary: "總部秘書", president: "會長", reviewer: "審核員", sound: "音控", founder: "寰宇創辦人", partner: "事業經營者", newbie: "剛加入的夥伴", consumer: "會員消費者", outsider: "非安麗會員", guest: "訪客（登出）" };
+
+export async function startDev(o: DevOptions) {
+  const file = (n: string) => (o.data ? join(o.data, n) : undefined);
+  const open = (name: string, folder: string): FakeD1 => openD1({ file: file(name), folders: [join(ROOT, folder)] });
+  const db = open("hg-learn.sqlite", "migrations");
+  if (!(db.raw.prepare("SELECT 1 FROM courses LIMIT 1").get() as object | undefined)) await seedDemo(db);
+
+  // 名冊：資料夾裡有搬好的名冊就用真的窗口程式，沒有就用示範的假人。
+  const rosterFile = file("hg-roster.sqlite");
+  const rosterDb = rosterFile && existsSync(rosterFile) ? openD1({ file: rosterFile, folders: [join(ROOT, "../id/migrations-roster")], foreignKeys: false }) : null;
+  const real = !!rosterDb && !!(rosterDb.raw.prepare("SELECT 1 FROM persons LIMIT 1").get() as object | undefined);
+  const roster: Roster = real ? rosterClient(bindTo((r) => rosterFetch(r, { DB: rosterDb!, ISSUER: LIVE.replace("learn.", "id.") })), { app: "learn" }) : fakeRoster();
+  const id: IdClient = fakeId();
+
+  const exec = fakeCtx();
+  const env = {
+    DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("learn-chat.sqlite", "migrations-chat"),
+    MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
+    DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
+  } as unknown as Env;
+  const app = new App({ domains, deps: () => ({ roster, id }), page });
+  const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
+  env.JOBS = fakeQueue<JobMsg>(work);
+  env.PUSH_JOBS = fakeQueue<JobMsg>(work);
+  const dist = o.dist ?? join(ROOT, "dist");
+  env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
+
+  /** 代號 → 會員編號：用搬來的資料時，找第一個符合的人。 */
+  const find = async (as: string): Promise<string | null> => {
+    if (!real) return FAKE_CARDS.some((c) => c.id === as && c.registered) ? as : null;
+    const role = { super: "super_admin", secretary: "secretary", president: "president", reviewer: "reviewer", sound: "sound" }[as];
+    if (role) return (await roster.roles({ role: role as never }))[0]?.member ?? null;
+    const pick = async (ok: (c: Card) => boolean, kinds?: Card["kind"][]) => {
+      for (let after: string | null = null; ; ) {
+        const p = await roster.filter({ ...(kinds ? { kinds } : {}), ...(after ? { after } : {}), limit: 100 });
+        const hit = p.cards.find(ok);
+        if (hit || !p.next) return hit?.id ?? null;
+        after = p.next;
+      }
+    };
+    if (as === "founder") return pick((c) => c.founder);
+    if (as === "partner" || as === "consumer" || as === "outsider") return pick((c) => !c.roles.length && !c.founder, [as]);
+    if (as === "newbie") return pick((c) => !c.roles.length && c.rankLevel < 100, ["partner"]);
+    return as;
+  };
+  const login = async (as: string): Promise<{ cookies: string[]; token: string | null }> => {
+    if (as === "guest") return { cookies: logoutCookies(env), token: null };
+    const who = await find(as);
+    const answer = who && (await roster.viewer(who));
+    if (!answer) return { cookies: [], token: null };
+    const token = `${answer.card.id}.${randomToken()}`;
+    const now = new Date().toISOString();
+    await saveSession({ db, roster, id, now, after: () => undefined }, token, `dev-${randomToken(8)}`, answer, "本機", "web");
+    return { cookies: loginCookies(env, token), token };
+  };
+
+  const devPage = (note = "") =>
+    new Response(
+      `<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>本機換身分</title><body style="font:16px/1.8 sans-serif;padding:20px;background:#F8F6EF;color:#1D2A22"><h1 style="font-size:20px">本機換身分</h1><p>${note}</p>${Object.entries(WHO).map(([k, n]) => `<p><a href="/dev/login?as=${k}">${n}（${k}）</a></p>`).join("")}<p>資料：${o.data ? "搬來的（打過碼）" : "示範"}；名冊：${real ? "搬來的" : "示範的假人"}</p>`,
+      { headers: { "content-type": "text/html; charset=utf-8" } },
+    );
+
+  /** 本機沒有的公開圖片：去正式站拿一份存起來。只拿公開的圖，不拿檔案。 */
+  const fromLive = async (u: URL): Promise<Response | null> => {
+    const k = u.searchParams.get("k");
+    if (!o.live || !o.data || u.pathname !== "/api/v2/media/pub" || !k || (await env.MEDIA.head(k))) return null;
+    const f = join(o.data, "live", encodeURIComponent(u.pathname + u.search).slice(0, 200));
+    if (!existsSync(f)) {
+      const r = await fetch(LIVE + u.pathname + u.search).catch(() => null);
+      if (!r?.ok) return null;
+      mkdirSync(join(o.data, "live"), { recursive: true });
+      writeFileSync(f, new Uint8Array(await r.arrayBuffer()));
+      writeFileSync(`${f}.type`, r.headers.get("content-type") ?? "image/webp");
+    }
+    return new Response(readFileSync(f), { headers: { "content-type": readFileSync(`${f}.type`, "utf8"), "cache-control": "public, max-age=31536000" } });
+  };
+
+  const s = await serve({
+    port: o.port,
+    assets: { dir: dist, match: (p) => /\.[a-z0-9]{2,12}$/i.test(p) && !p.startsWith("/api/") && !/^\/(index\.html|shell\.json|manifest\.webmanifest)$/.test(p) },
+    fetch: async (req) => {
+      const u = new URL(req.url);
+      if (u.pathname === "/dev") return devPage();
+      if (u.pathname === "/dev/login") {
+        const as = u.searchParams.get("as") ?? "guest";
+        const r = await login(as);
+        if (!r.cookies.length) return devPage(`找不到「${as.replace(/[<&]/g, "")}」`);
+        const h = new Headers({ location: /^\/(?!\/)/.test(u.searchParams.get("back") ?? "") ? u.searchParams.get("back")! : "/" });
+        for (const c of r.cookies) h.append("set-cookie", c);
+        return new Response(null, { status: 302, headers: h });
+      }
+      return (req.method === "GET" && (await fromLive(u))) || app.fetch(req, env, exec);
+    },
+  });
+  const timer = o.cron ? setInterval(() => void app.scheduled(env, exec).catch((e) => console.error("排程失敗：", e)), 60_000) : null;
+  return {
+    url: s.url, app, env, exec, login, roster,
+    close: () => {
+      if (timer) clearInterval(timer);
+      s.close();
+    },
+  };
+}
+export { AT };
