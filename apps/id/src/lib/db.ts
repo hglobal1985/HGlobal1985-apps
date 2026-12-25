@@ -70,15 +70,18 @@ export async function drainOutbox(c: Ctx, limit = 50): Promise<{ done: number; s
   return { done, stuck: list.length - done };
 }
 
+/** 這幾種 App 要跟著搬資料，不能等。 */
+const HEAVY = new Set(["merged", "split", "deleted", "unit"]);
+const newsOf = (c: Ctx, kind: string): typeof st => (HEAVY.has(kind) && c.news.add("now"), st);
 /**
  * 寫一筆給 App 讀的事件。號碼取「上一號加一」和「現在的毫秒」比較大的：
  * 就算有一天資料庫倒回昨天，新的號碼也一定比 App 讀過的大，不會漏讀。
  */
 export const event = (c: Ctx, kind: string, member: string | null, other: string | null = null): Stmt =>
-  ((c.news.some = true), st)("INSERT INTO events (seq, kind, member_id, other, at) VALUES (MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?), ?, ?, ?, ?)", c.now.getTime(), kind, member, other, c.at);
+  newsOf(c, kind)("INSERT INTO events (seq, kind, member_id, other, at) VALUES (MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?), ?, ?, ?, ?)", c.now.getTime(), kind, member, other, c.at);
 /** 同一種事件一次寫好幾個人。 */
 export const eventsFor = (c: Ctx, kind: string, members: readonly string[], other: string | null = null): Stmt =>
-  ((c.news.some = true), st)("INSERT INTO events (seq, kind, member_id, other, at) SELECT MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?) + x.key, ?, x.value, ?, ? FROM json_each(?) x", c.now.getTime(), kind, other, c.at, JSON.stringify(members));
+  newsOf(c, kind)("INSERT INTO events (seq, kind, member_id, other, at) SELECT MAX(COALESCE((SELECT MAX(seq) FROM events), 0) + 1, ?) + x.key, ?, x.value, ?, ? FROM json_each(?) x", c.now.getTime(), kind, other, c.at, JSON.stringify(members));
 /** 只記「誰做了什麼」，沒有改到可以復原的資料（登入、加登入方式…）。 */
 export const note = (c: Ctx, what: What, member: string | null, by: string | null, app: string | null, detail?: Record<string, unknown>): Stmt =>
   st("INSERT INTO changes (batch, what, member_id, tbl, new_json, by_id, app, at) VALUES (?, ?, ?, '', ?, ?, ?, ?)", newUuid(c.now.getTime()), what, member, detail ? JSON.stringify(detail) : null, by, app, c.at);

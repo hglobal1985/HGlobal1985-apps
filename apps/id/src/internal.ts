@@ -1,7 +1,7 @@
 /**
  * 內部連線：同一個雲端帳號裡的 App 叫會員中心做事（不經過公開網路，外面連不到）。
  *   POST https://id/<路徑>，標頭 x-hg-app 是哪款 App、authorization: Bearer <登入串> 是誰。
- * 回 JSON；錯誤是 { error: { code, message } }，message 可以直接給會員看。標頭 x-hg-news: 1＝名冊有新的事件或通知，App 可以馬上來拿。
+ * 回 JSON；錯誤是 { error: { code, message } }，message 可以直接給會員看。標頭 x-hg-news：now＝名冊有要馬上做的事件、soon＝有新的通知（十秒後可以拿）。
  * 路徑名單和格式寫在 apps/id/README.md（寫畫面的人照那一份接）。新增路徑兩邊要一起改，測試會對。
  */
 import type { ExecutionContext } from "../../../packages/shared/src/cloud.ts";
@@ -38,7 +38,7 @@ export async function internalFetch(req: Request, env: Env, exec: ExecutionConte
     const input: In = { ...c, app: from, req, url, body: json ? (((await req.json().catch(() => null)) ?? {}) as Body) : {} };
     const out = route.who === "me" ? await route.run(await signedIn(input)) : await route.run(input);
     const res = out instanceof Response ? out : Response.json(out ?? { ok: true });
-    if (c.news.some) res.headers.set("x-hg-news", "1");
+    if (c.news.size) res.headers.set("x-hg-news", [...c.news].join(","));
     return res;
   } catch (e) {
     const { status, ...error } = failBody(e);

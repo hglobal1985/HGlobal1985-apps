@@ -45,7 +45,19 @@
 - 同時是總部又是某中心審核員的人：審核範圍算總部（以前會打不開清單，用打碼資料抓到的）。
 - `lines`（大量查上手的字，匯出用）：`await b.roster.lines(會員編號陣列)` → `Map<編號, { platinum, diamond }>`；找不到的人不在裡面，窗口沒回答丟 `RosterDown`。
 
+
+- **舊接法 `/v1`**：沒料到的錯誤一律 503（不可以 401）；錯誤訊息保留舊的英文字；先認人再看內容；沒有 App 讀的欄位不做。細節在 `會員中心舊接法.md`。
+- **行動大學跟上會員中心**（`apps/learn/src/domains/members/follow.ts`，每分鐘一次；轉送的回應帶標頭 `x-hg-news` 時馬上做一次）：
+  - 名冊事件只處理 merged、split、deleted、unit；改名、登出、換職務不用做，那些每次都直接問名冊。
+  - 每做完一件就記號碼；壞掉的那一件下次再來。每一步重做都不會壞；時數「加起來」的那幾句一定放同一個 batch。
+  - 通知和「拿到第幾號」同一個 batch 寫，不會漏、不會發兩次。會員中心留十秒給人按復原，所以晚十秒才拿得到。
+  - `follow` 那張表不進備份：倒回去會把舊通知再發一次；合併和刪除由還原自己重做一次（`ops/backup/restore.ts`）。
+- **合併時兩邊都有同一筆**：怎麼合寫在每張表的登記裡（`kernel/tables.ts` 的 `both`、`apart`），不用每一區自己寫。報名留可以上課的那一筆、時數相加、天數重數。拆回時照留底還原，合併以後新增的留在原本那個帳號；「看到哪裡」拆不開，兩邊都留比較多的那一份；聊天裡已經接在一起的對話不會再分開。
+- **中心合併**：名冊的每個單位帶 `was`（併進來的舊編號），行動大學拿來和「已經換好的」比，漏做、重做都會對到一樣的結果。併掉的中心網址不搬：舊網址靠 `was` 找到新的中心，課程在新中心底下重新取號，舊的轉過去。
+
 ## 動到的共用檔案
+- `apps/learn/src/kernel/tables.ts`：合併規則加 `units`、`both`、`apart`、`when`；`kernel/org.ts`、`share/at.ts` 認得併掉的中心編號；`kernel/domain.ts` 加 `split`、`knowDomains`；十個區的 `tables.ts` 補登記。
+- `packages/shared/src/member.ts`：`Unit` 加 `was`；`notice-types/id.ts` 四種新通知。`packages/member-kit/src/fake.ts`：`notices/list` 平常回空的。
 - `tools/move/domains/chat.mjs`：`after` 加 `"id"`（它要讀名冊的中心）。
 - `apps/learn/src/domains/members/tables.ts`、`apps/learn/migrations/0100_members.sql`：會員裝置、邀請點擊兩張表。
 - `packages/member-kit/src/device.ts`（新）：裝置的名字，會員中心和 App 共用。`id-client.ts`：`forward` 多帶 `x-hg-via: web`。

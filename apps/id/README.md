@@ -263,3 +263,12 @@ npm run deploy -w @hg/id      # 部署（安全檢查和其他 App 同一套）
 | 路徑 | 誰 | 送什麼 | 回什麼 |
 |---|---|---|---|
 | `notices/list` | App | `{ after, limit? }`，`after`＝上次拿到第幾號 | `{ list: [{ seq, member, type, title, body?, link?, group?, at }], next }`。晚十秒才給（剛按了復原的不會出去）；`type: "done"` 沒有對象，意思是同一個 `group` 的都處理好了 |
+
+App 轉送會員按的東西（`forward`）時，回應的標頭 `x-hg-news` 有值就不用等下一分鐘：
+
+| 值 | 意思 | App 做什麼 |
+|---|---|---|
+| `now` | 名冊多了合併、拆回、刪除、中心合併 | 馬上讀 `roster.events`，把自己存的編號換過去 |
+| `soon` | 有新的通知，十秒後才給 | 十二秒後拿 `notices/list` |
+
+名冊事件怎麼跟：照 `seq` 一件一件做，做完一件記一次號碼；重做同一件不可以壞。範例在 `apps/learn/src/domains/members/follow.ts`。

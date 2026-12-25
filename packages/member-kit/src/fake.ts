@@ -120,8 +120,10 @@ export function fakeRoster(o: FakeOptions = {}): Roster & { cardsList: Card[] } 
 
 /** 假的會員中心：handlers 的鍵是路徑，沒寫的一律回 404。 */
 export function fakeId(handlers: Record<string, (body: unknown, token: string | null) => unknown> = {}): IdClient {
+  // 每分鐘會來問的：平常就是沒有新的通知
+  const all: typeof handlers = { "notices/list": (b) => ({ list: [], next: (b as { after?: number } | undefined)?.after ?? 0 }), ...handlers };
   const run = async (path: string, body: unknown, token: string | null) => {
-    const h = handlers[path];
+    const h = all[path];
     if (!h) throw new IdError(404, "not_found", "假的會員中心沒有這個功能");
     return h(body, token);
   };

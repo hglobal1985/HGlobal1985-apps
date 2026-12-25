@@ -258,6 +258,7 @@ export async function split(c: Ctx, id: string, who: Who): Promise<{ members: st
   const logs = await rows<{ db: "roster" | "vault"; tbl: string; row_json: string; old_json: string | null; new_json: string | null }>(c.vault, "SELECT db, tbl, key_json AS row_json, old_json, new_json FROM merge_rows WHERE merge = ? ORDER BY pos DESC", id);
   if (!logs.length) return fail(409, "no_copy", "這一次是搬家前合併的，沒有留底，不能拆回");
   const of = (db: string) => backAll(logs.filter((x) => x.db === db));
+  c.news.add("soon");
   await both(
     c, "split",
     [...of("vault"), st("UPDATE merges SET undone_at = ?, undone_by = ? WHERE id = ?", c.at, who.by, id)],

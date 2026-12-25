@@ -2,6 +2,7 @@
 import { move, type Tables } from "../../kernel/tables.ts";
 
 export const tables: Tables = {
+  follow: { what: "會員中心的事處理到第幾號", backup: { skip: "倒回去會把已經發過的通知再發一次" } },
   member_devices: { what: "會員用過哪些裝置", members: { member_id: move("delete") }, backup: true },
   invite_clicks: { what: "邀請連結被點了幾次", members: { by_id: move("delete") }, backup: true },
 };

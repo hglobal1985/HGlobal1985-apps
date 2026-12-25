@@ -36,7 +36,17 @@ export type Domain = {
   report?: ReportParts;
   /** 搜尋的加強版：意思相近、影片裡講過的話。 */
   seek?: Seek;
-  /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
+  /**
+   * 帳號合併、拆回、刪除時，除了照 tables 搬資料以外還要做的（例如重新數一次有幾個讚）。由 domains/members/follow.ts 叫：
+   * merged、split 在資料搬好以後，gone 在刪掉以前。中途壞掉會整段再來一次，所以重做也不可以壞。
+   */
   merged?: (b: Base, from: string, to: string) => Promise<void>;
+  /** 合併錯了拆開：from＝拆回來的舊帳號、to＝原本併到誰。 */
+  split?: (b: Base, from: string, to: string) => Promise<void>;
   gone?: (b: Base, id: string) => Promise<void>;
 };
+
+let all: readonly Domain[] = [];
+/** App 啟動時登記全部的區：背景要「每一區都做一次」時用（合併帳號、刪除帳號）。 */
+export const knowDomains = (list: readonly Domain[]): void => void (all = list);
+export const allDomains = (): readonly Domain[] => all;

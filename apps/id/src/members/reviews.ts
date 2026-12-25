@@ -127,7 +127,7 @@ export async function legacyDecide(c: Ctx, me: Decider, members: string[], ok: b
     else {
       w.set(x.p.id, "persons", { id: x.p.id }, x.p as never, { passed: 0, passed_by: null });
       w.touch(x.p.id, "education_center");
-      w.tell(x.p.id, "review.done", { title: "請再確認一次你的中心", body: `「${pickName(b, centerOf(x.p)) ?? "無"}」沒有通過審核，請打開重新選一次。`, link: "/me/settings/profile", group: `asked:${x.p.id}` });
+      w.tell(x.p.id, "review.done", { title: "請再確認一次你的中心", body: `「${pickName(b, centerOf(x.p)) ?? "無"}」沒有通過審核，請打開重新選一次。`, link: "/me/settings/profile", group: `asked:${x.p.id}:no` });
     }
   }
   return { ...(await w.save()), done };

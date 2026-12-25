@@ -135,6 +135,7 @@ export class Work {
    */
   tell(member: string, type: string, n: Tell, sameThing: string | null = null): void {
     if (member === this.who.by) return;
+    this.c.news.add("soon");
     this.last.push(
       st("INSERT OR IGNORE INTO notices (member_id, type, payload_json, same, batch, at) VALUES (?, ?, ?, ?, ?, ?)", member, type, JSON.stringify(n), sameThing, this.batch, this.c.at),
       event(this.c, "notice", member),
@@ -142,6 +143,7 @@ export class Work {
   }
   /** 這件事處理好了：App 把大家手上還沒看的那一則（同一個 group）標成看過，不用再看。 */
   settled(group: string): void {
+    this.c.news.add("soon");
     this.last.push(st("INSERT INTO notices (member_id, type, payload_json, batch, at) VALUES ('', 'done', ?, ?, ?)", JSON.stringify({ group }), this.batch, this.c.at));
   }
   /** 合併帳號要自己安排兩個資料庫怎麼寫，把目前排好的拿走。 */

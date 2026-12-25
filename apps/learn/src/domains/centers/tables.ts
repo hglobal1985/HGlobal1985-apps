@@ -2,7 +2,7 @@
 import { type Tables, stay } from "../../kernel/tables.ts";
 
 export const tables: Tables = {
-  center_info: { what: "中心的地址、停車、另外顯示的名字", members: { by_id: stay("blank") }, backup: true },
+  center_info: { what: "中心的地址、停車、另外顯示的名字", members: { by_id: stay("blank") }, units: { unit_id: "" }, backup: true },
   parking_lists: { what: "好幾個中心共用的停車場", backup: true },
-  center_schedules: { what: "每月課表", members: { by_id: stay("blank") }, files: ["pic_key"], backup: true },
+  center_schedules: { what: "每月課表", members: { by_id: stay("blank") }, units: { unit_id: "" }, files: ["pic_key"], backup: true },
 };

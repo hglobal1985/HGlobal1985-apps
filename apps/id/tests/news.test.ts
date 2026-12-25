@@ -8,13 +8,15 @@ import { U1 } from "../dev/seed.ts";
 const news = async (w: World, token: string, path: string, body: object): Promise<string | null> =>
   (await internalFetch(new Request(`https://id/${path}`, { method: "POST", headers: { "x-hg-app": "learn", "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), w.env, w.exec, w.deps)).headers.get("x-hg-news");
 
-test("改了資料、審核過，回應會帶「有新的事」的記號；只是看看就沒有", async () => {
+test("有要馬上跟著做的事、有新的通知，回應會帶記號；平常沒有", async () => {
   const w = await world();
   const [me, boss] = [await as(w, "newbie"), await as(w, "super")];
   assert.equal(await news(w, me.token, "me/profile", {}), null);
-  assert.equal(await news(w, me.token, "me/save", { fields: { motto: "努力" } }), "1");
+  assert.equal(await news(w, me.token, "me/save", { fields: { motto: "努力" } }), null, "只改自己的，不用通知誰");
+  assert.equal(await news(w, me.token, "me/save", { fields: { rank: "Platinum" } }), "soon", "獎銜要審核：審核的人會收到通知");
   const [ask] = (await boss.ok<{ list: { id: string }[] }>("review/list")).list;
-  assert.equal(await news(w, boss.token, "review/decide", { ids: [ask!.id], ok: true }), "1");
+  assert.equal(await news(w, boss.token, "review/decide", { ids: [ask!.id], ok: true }), "soon");
+  assert.equal(await news(w, boss.token, "people/delete", { id: "outsider", ok: "ok" }), "now");
 });
 
 test("全部還沒處理的事：同一個人的中心和獎銜算一件；那個中心有人審就找他，沒有就找總部；接回帳號找超級管理員", async () => {

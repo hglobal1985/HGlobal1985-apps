@@ -8,7 +8,7 @@ import { auditBy } from "../../../kernel/audit.ts";
 import type { Base } from "../../../kernel/base.ts";
 import { parse, row, run, write } from "../../../kernel/db.ts";
 import type { Job, JobOut } from "../../../kernel/jobs.ts";
-import { allTables, dbOf, mergeMember, removeMember, type DbName } from "../../../kernel/tables.ts";
+import { allTables, dbOf, mergeKey, mergeMember, removeMember, type DbName } from "../../../kernel/tables.ts";
 import { bump } from "../../../kernel/versions.ts";
 import { backedUp, folder, makeBackup } from "./make.ts";
 
@@ -62,7 +62,7 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
     s.file = 0;
   }
   const since = await row<{ at: string }>(j.db, "SELECT at FROM backups WHERE id = ?", r.backup_id);
-  const people = await replayMembers(j, since?.at ?? j.now, p.id);
+  const people = await replayMembers(j, since?.at ?? j.now);
   const did = [s.added ? `補回 ${s.added} 筆` : "", s.changed ? `換回 ${s.changed} 筆` : ""].filter(Boolean).join("、") || "都還在，沒有東西要放";
   const note = [`${s.label}：${did}`, s.left ? `${s.left} 筆放不回去（它所屬的已經不在了，或現在有同名的）` : "", people ? `${people} 個後來合併或刪除的帳號也照樣處理好了` : ""].filter(Boolean).join("；");
   await write(j.db, [
@@ -73,7 +73,7 @@ export async function restoreJob(j: Job, p: { id: string }): Promise<JobOut> {
   return { note };
 }
 /** 那一天以後合併、刪除過的帳號：放回來的舊資料照樣再合併、再刪一次。合併以後又拆回去的不算。 */
-async function replayMembers(j: Job, since: string, key: string): Promise<number> {
+async function replayMembers(j: Job, since: string): Promise<number> {
   const gone = new Set<string>();
   const merged = new Map<string, string>();
   for (let after = 0; ; ) {
@@ -88,7 +88,7 @@ async function replayMembers(j: Job, since: string, key: string): Promise<number
     if (list.length < 500) break;
   }
   const tables = Object.fromEntries(Object.entries(allTables()).filter(([t]) => backedUp().includes(t)));
-  for (const [from, to] of merged) await mergeMember(j.env, tables, from, to, `${key}:${from}`, iso(Date.now()));
+  for (const [from, to] of merged) await mergeMember(j.env, tables, from, to, mergeKey(from, to), iso(Date.now()));
   for (const id of gone) await removeMember(j.env, tables, id);
   return merged.size + gone.size;
 }
