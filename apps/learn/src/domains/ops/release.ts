@@ -12,7 +12,7 @@ import type { Job } from "../../kernel/jobs.ts";
 import { net } from "../../kernel/net.ts";
 import { notify } from "../../kernel/notify.ts";
 import { holders } from "../../kernel/org.ts";
-import { previewNow } from "../../kernel/preview.ts";
+import { previewNow, said } from "../../kernel/preview.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { iso, type Release, type VersionsPage } from "../../shared.ts";
 import { dbWorks, selfTest } from "./apps.ts";
@@ -47,11 +47,12 @@ const setLive = (b: Base, id: string) => st(b.db, "UPDATE releases SET live = (i
 /** 每分鐘：登記現在是哪一版；剛上線的 90 分鐘內盯著，壞了就換回去。 */
 export async function watchRelease(j: Job): Promise<{ note: string }> {
   const me = j.env.VERSION;
-  if (!me?.id || j.env.PREVIEW === "1") return { note: "這裡不用看" };
+  // 停機那一版本來就打不開，不可以當成壞了自己換回去。
+  if (!me?.id || j.env.PREVIEW === "1" || j.env.CLOSED === "1") return { note: "這裡不用看" };
   const mine = await row<Row>(j.db, "SELECT * FROM releases WHERE id = ?", me.id);
   if (!mine) {
     await write(j.db, [
-      st(j.db, "INSERT OR IGNORE INTO releases (id, sha, note, at, live, prev_id) VALUES (?1, ?2, ?3, ?4, 0, COALESCE((SELECT id FROM releases WHERE live = 1), ''))", me.id, j.env.GIT_SHA ?? "", j.env.RELEASE_NOTE ?? "", iso()),
+      st(j.db, "INSERT OR IGNORE INTO releases (id, sha, note, at, live, prev_id) VALUES (?1, ?2, ?3, ?4, 0, COALESCE((SELECT id FROM releases WHERE live = 1), ''))", me.id, j.env.GIT_SHA ?? "", said(j.env.RELEASE_NOTE), iso()),
       setLive(j, me.id),
       st(j.db, "DELETE FROM releases WHERE id IN (SELECT id FROM releases ORDER BY at DESC LIMIT -1 OFFSET 30)"),
     ]);
