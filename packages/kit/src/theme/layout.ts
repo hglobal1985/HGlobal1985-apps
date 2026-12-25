@@ -16,6 +16,8 @@ export function useLayout(): Layout {
   const width = box ?? win.width;
   return useMemo(() => {
     const l = layoutOf(width, win.height, landscape, isDesk());
-    return { ...l, gutter: sp(l.gutter) };
-  }, [width, win.height, landscape, sp]);
+    // 分頁列放哪邊、右邊有沒有另一欄，是整個視窗的事，不看剩下的寬度。
+    const whole = box === null ? l : layoutOf(win.width, win.height, landscape);
+    return { ...l, side: whole.side, aside: whole.aside, gutter: sp(l.gutter) };
+  }, [width, box, win.width, win.height, landscape, sp]);
 }

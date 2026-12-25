@@ -2,7 +2,7 @@
   "name": "@hg/app",
   "version": "3.0.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "index",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings --test 'tests/**/*.test.ts' 'stage/tests/**/*.test.ts'",
