@@ -21,7 +21,7 @@ export type ReelPage = {
   meta: Meta;
   /** 這個請求的瀏覽器識別字串：蘋果手機的串流可以直接寫網址。 */
   ua: string;
-  /** 分享網址打不開的原因（密碼不對、影片下架）。 */
+  /** 分享網址打不開的原因（密碼不對、影片下架）；寫在 feed.lost 也可以。 */
   lost?: string;
   /** 聊天的未讀數。 */
   unread?: number;
@@ -31,7 +31,7 @@ export const isApple = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
 /** 第一支要最先抓的：封面最優先；影片那一頭先連線。 */
 function hints(feed: ReelFeed | null): string {
   const r = feed?.items[0];
-  if (!isReel(r)) return "";
+  if (feed?.lost || !isReel(r)) return "";
   const poster = url(r.poster);
   const img = poster ? `<link rel="preload" as="image" fetchpriority="high" href="${esc(poster)}">` : "";
   if (r.source.type === "yt") return `${img}<link rel="preconnect" href="https://www.youtube-nocookie.com"><link rel="preconnect" href="https://www.google.com" crossorigin>`;
@@ -41,9 +41,10 @@ function hints(feed: ReelFeed | null): string {
 
 export function reelPage(o: ReelPage): string {
   const { assets: a, boot } = o;
-  const feed: ReelFeed = o.feed ?? { items: [], cursor: null, tab: "for" };
+  const given = o.feed && o.lost ? { ...o.feed, lost: o.lost } : o.feed;
+  const feed: ReelFeed = given ?? { items: [], cursor: null, tab: "for" };
   const me = boot.viewer ? { id: boot.viewer.id, name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
-  const hg: StageBoot = { v: a.v, feed: o.feed, who: o.who, me, hls: a.hls, app: { js: a.app.js, css: a.app.css, page: pageFiles(a, "/") }, ...(o.lost ? { lost: o.lost } : {}), ...(o.unread ? { unread: o.unread } : {}) };
+  const hg: StageBoot = { v: a.v, feed: given, who: o.who, me, hls: a.hls, app: { js: a.app.js, css: a.app.css, page: pageFiles(a, "/") }, ...(o.unread ? { unread: o.unread } : {}) };
   const origin = /^https?:\/\/[^/]+/.exec(o.meta.url)?.[0] ?? "";
   return `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta: o.meta, assets: a, css: a.css, dark: true, hints: hints(feed) })}<body>${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}<div id="root"></div>${bootBlock(boot, hg)}<script>${a.js}</script></body></html>`;
 }

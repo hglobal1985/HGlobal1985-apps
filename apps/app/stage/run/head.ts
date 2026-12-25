@@ -17,10 +17,15 @@ const read = <T>(key: string): T | null => {
   }
 };
 
-// ④ 只有「從圖示全新打開首頁」才回去；重新整理、上一頁不算。
+// 主畫面圖示的網址後面永遠帶著第一次的通行證（/?t=…）：已經用過了，網址換乾淨，複製給別人才不會帶出去。
+if (/^\?t=[\w-]{43}$/.test(location.search)) history.replaceState(null, "", location.pathname);
+// ④ 只有「從圖示全新打開首頁」才回去；重新整理、上一頁不算。先留一筆首頁在後面，按上一頁回得來。
 const last = alone && location.pathname === "/" && !location.search ? read<{ href?: string }>("hg-resume-app")?.href : null;
 const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
-if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) location.replace(last);
+if (last && /^\/[^/\\]/.test(last) && (!nav || nav.type === "navigate")) {
+  history.pushState(null, "", last);
+  location.reload();
+}
 
 // ① 不可以直接拿寬比高：鍵盤打開時 iPhone 的高度會變矮，直拿會被當成橫拿。
 type Prefs = { mode?: string; simple?: boolean; size?: number; follow?: boolean };

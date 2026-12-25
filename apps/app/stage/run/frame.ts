@@ -8,6 +8,7 @@
 import type { Boot } from "../../../../packages/shared/src/boot.ts";
 import { OFFLINE_MSG, UPGRADING_MSG } from "../../../../packages/shared/src/errors.ts";
 import type { StageBoot } from "./boot.ts";
+import { readySw } from "./offline.ts";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s);
 const shell = $("#hg-frame");
@@ -52,7 +53,10 @@ const { js, css } = hg.app;
 // 樣式最多等 3 秒：晚一點到也只是先沒有樣式，不可以讓整頁卡住。
 void Promise.race([Promise.allSettled(css.map((href) => add("link", { rel: "stylesheet", href }))), new Promise((r) => setTimeout(r, 3000))])
   .then(() => Promise.all(js.map((src) => add("script", { src }))))
-  .then(() => sessionStorage.removeItem(TRIES), failed);
+  .then(() => {
+    sessionStorage.removeItem(TRIES);
+    setTimeout(readySw, 5000);
+  }, failed);
 setTimeout(() => navigator.onLine || say(OFFLINE_MSG), 12_000);
 
 // 按了分頁馬上變色，不用等下一頁。

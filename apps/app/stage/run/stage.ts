@@ -25,6 +25,7 @@ import type { Report } from "./player/types.ts";
 import { autoplayDenied, look, newDog, progress, waits, type Dog } from "./player/watch.ts";
 import { bar } from "./progress.ts";
 import { keys } from "./keys.ts";
+import { readySw, tellSw } from "./offline.ts";
 import { STALE_MS } from "./memory.ts";
 import { rubber, settleMs, stepOf } from "./snap.ts";
 import { sound } from "./sound.ts";
@@ -56,6 +57,9 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let holding = false;
   /** 這一支播完幾輪了。 */
   let laps = 0;
+  let seen = 0; // 這次看了幾支：看得多，離開時就請離線程式重新挑下一次的
+  /** 第一支還沒動：先不畫後面幾頁，它們的封面會跟第一支的影片搶網路。 */
+  let calm = true;
 
   const nt = note(root);
   const paint = ambient(root);
@@ -123,8 +127,10 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
       if (tr.started() && !began) {
         began = true;
+        more();
         performance.mark("hg:play");
         app.start();
+        setTimeout(readySw, 6000);
       }
       skips = 0;
       showSound();
@@ -202,8 +208,12 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   const covers = () => {
     for (let i = dk.at() - 1; i <= dk.at() + 2; i++) if (i !== dk.at()) cls($(".ps", dk.page(i) ?? undefined), "off", false);
   };
-  const rested = () => {
+  const more = () => {
+    calm = false;
     dk.fill();
+  };
+  const rested = () => {
+    if (!calm) dk.fill();
     covers();
     const i = dk.at();
     const r = reelAt(i);
@@ -218,6 +228,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   function enter(i: number, ms: number, sec = 0) {
     const r = reelAt(i);
     paused = asking = false;
+    calm &&= !i;
+    seen++;
     since = now();
     dog = newDog(since);
     coverTo = laps = 0;
@@ -299,6 +311,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     down: () => undefined,
     start() {
       if (tk.on()) return false;
+      if (calm) more();
       dk.grab();
       return true;
     },
@@ -397,6 +410,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     stop() {
       pl.now()?.pause();
       tr.stop();
+      tellSw({ hg: "bye", seen });
+      if (seen > 2) seen = 0;
     },
     back(gone) {
       if (gone > STALE_MS) return fd.reload();
@@ -429,8 +444,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   } else if (fd.items.length) enter(0, 0);
   else fd.reload();
   // 影片一直不動（要點一下才播、網路很慢）也不能讓 App 一直等。
-  setTimeout(app.start, 3500);
-  setTimeout(() => dk.fill(), 0);
+  setTimeout(() => (app.start(), calm && more()), 3500);
 
   const stage: ReelStage = {
     version: boot.v,
