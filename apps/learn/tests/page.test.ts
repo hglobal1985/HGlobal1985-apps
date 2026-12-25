@@ -2,11 +2,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Domain } from "../src/kernel/domain.ts";
-import type { ShellAssets } from "../src/shell/types.ts";
 import { atUrl } from "../src/shared.ts";
+import { SHELL } from "./cards.ts";
 import { ORIGIN, world, type WorldOptions } from "./world.ts";
 
-const SHELL: ShellAssets = { v: "test", css: "", js: "/*js*/", frameCss: "", frameJs: "/*frame*/", head: "/*head*/", guide: "/*guide*/", hashes: ["sha256-x"], stage: "/_hg/stage.js", hls: "/_hg/hls.js", app: { js: ["/_expo/static/js/web/entry-0123456789abcdef.js"], css: [], pages: [] } };
 const start = (o: WorldOptions = {}) => world({ files: { "/shell.json": SHELL, "/manifest.webmanifest": { name: "寰宇大學", start_url: "/" } }, ...o });
 type W = Awaited<ReturnType<typeof start>>;
 const open = async (w: W, path: string, o: { who?: string; headers?: Record<string, string>; method?: string } = {}) => {

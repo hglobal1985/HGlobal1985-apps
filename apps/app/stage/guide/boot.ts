@@ -3,6 +3,7 @@
  * 規則正本：docs/rules/member-central.md「花園大門引導頁」。
  */
 import { inAppNow } from "../../../../packages/server-shared/src/in-app-ua.ts";
+// 規矩例外：跳出內建瀏覽器的做法和繳作業共用同一份。
 import { openInSystemBrowser } from "../../../../packages/ui/src/lib/open-system-browser.ts";
 import { mountGuide } from "./guide.ts";
 import { ENTER } from "./words.ts";
