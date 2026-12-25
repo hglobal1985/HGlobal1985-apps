@@ -9,9 +9,9 @@ import type { Ctx } from "../kernel/ctx.ts";
 import { HttpError, centralError, redirect } from "../kernel/http.ts";
 import { logError } from "../kernel/log.ts";
 import { loadSession } from "../kernel/session.ts";
-import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, movedPath, tabOf } from "../shared.ts";
+import { type At, type AtKind, MEMBER_CODE, type ReelFeed, type TabKey, asksAt, atMoved, atUrl, hello, movedPath, tabOf, twHour } from "../shared.ts";
 import { movedAdmin } from "../../../../packages/shared/src/pages/index.ts";
-import { tabTitle } from "../../../../packages/shared/src/tab-title.ts";
+import { SITE_NAME, tabTitle } from "../../../../packages/shared/src/tab-title.ts";
 import { titleOf } from "../../../../packages/shared/src/titles.ts";
 import type { Skeleton } from "../../../app/stage/view/frame.ts";
 import { upgradingPage } from "./down.ts";
@@ -93,11 +93,13 @@ async function frame(c: Ctx, app: App, path: string, search: string, at: At | nu
   const both = { who: whoOf(boot), boot, assets, meta, ua, ...(pulse?.chat ? { unread: pulse.chat } : {}) };
   if (reels) return send(reelPage({ ...both, feed, ...(feed?.lost ? { lost: feed.lost } : {}) }));
   const kind = at?.kind;
+  // 首頁的標題是打招呼（App 畫的也是這一句）；瀏覽器分頁上還是寫「首頁」。
+  const hi = path === "/home" ? { title: [hello(twHour(c.ms)), boot.viewer?.name].filter(Boolean).join("，"), sub: SITE_NAME } : { title };
   return send(
     framePage({
       ...both,
       tab: tabOf(path) ?? (kind ? TAB_OF[kind] : null),
-      title,
+      ...hi,
       ...(kind ? { skeleton: SKELETON[kind] } : {}),
     }),
     "page",

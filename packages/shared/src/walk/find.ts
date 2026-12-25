@@ -1,7 +1,6 @@
 /** 找課頁、系列頁、品牌頁的資料。 */
 import type { CourseCard, LessonRow, Pic } from "../content.ts";
 import { HEADS, HEAD_LABEL, type HeadKey } from "../gate.ts";
-import type { Tile } from "./tile.ts";
 
 /** 大卡：系列、只有一張卡的課、品牌、中心。長相只有一種。 */
 export type BigTile = {
@@ -32,7 +31,7 @@ export const PICK_KINDS = { cat: "分類", brand: "品牌", rank: "獎銜", titl
 export type PickKind = keyof typeof PICK_KINDS;
 export type PickGroup = { kind: PickKind; items: { value: string; label: string; n: number }[] };
 /** GET /find/pick?cat=…：那一種的課和教材，新的在上面。 */
-export type PickPage = { kind: PickKind; value: string; label: string; courses: CourseCard[]; rows: LessonRow[]; total: number };
+export type PickPage = { kind: PickKind; value: string; label: string; courses: CourseCard[]; items: LessonRow[]; total: number; next: string | null };
 
 /** 內容照種類分：品牌頁、課程頁的標籤。 */
 export const ROW_KINDS = { video: "影片", audio: "聲音", pdf: "PDF", image: "圖片", file: "檔案", link: "連結" } as const;
@@ -73,7 +72,7 @@ export type BrandPage = {
   follow: Follow;
   views: number;
   courses: CourseCard[];
-  rows: LessonRow[];
+  items: LessonRow[];
   /** 教材超過一次能給的量，往下捲再拿：?after=。 */
   next: string | null;
   kinds: { kind: RowKind; n: number }[];
@@ -87,6 +86,3 @@ export function cleanHeads(v: unknown): HeadsSetting {
   const seen = had.filter((x, i) => had.findIndex((y) => y.key === x.key) === i).map((x) => ({ key: x.key, title: (typeof x.title === "string" ? x.title.trim() : "").slice(0, 12) || HEAD_LABEL[x.key] }));
   return { list: [...seen, ...HEADS.filter((k) => !seen.some((x) => x.key === k)).map((key) => ({ key, title: HEAD_LABEL[key] }))] };
 }
-
-/** 搜尋結果的一組。 */
-export type FoundTiles = { items: Tile[]; total: number };

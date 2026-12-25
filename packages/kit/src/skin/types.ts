@@ -52,9 +52,13 @@ export type HomeProps = {
   name: string | null;
   tree: TreeState | null;
   onWater: () => void;
+  /** 點小樹：看它怎麼長大、這七天哪幾天有來。 */
+  onTree?: () => void;
   /** 「接著看」「今天三件事」已經由各自的插座畫好，這裡只決定放哪裡。 */
   now: ReactNode;
   today: ReactNode;
+  /** 每天一句、中心的樹、排行榜入口。 */
+  more?: ReactNode;
   shelves: readonly HomeShelf[];
   /** 其他要插進來的（安裝 App 的提醒、公告）。 */
   extra?: ReactNode;
