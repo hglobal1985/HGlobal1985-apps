@@ -143,6 +143,7 @@ CREATE TABLE courses (
   about TEXT NOT NULL DEFAULT '',       -- 課程說明
   cats_json TEXT NOT NULL DEFAULT '[]', -- 分類（推薦、搜尋、三種身分看得到什麼都用它）
   series_id TEXT REFERENCES series(id),
+  series_hidden INTEGER NOT NULL DEFAULT 0, -- 系列頁上單獨藏起這一張（其他地方照常）
   list_type TEXT NOT NULL DEFAULT 'mixed',
   pos INTEGER NOT NULL DEFAULT 0,
   -- 誰能看、要不要報名
@@ -242,6 +243,7 @@ CREATE TABLE lessons (                 -- 教材
   is_short INTEGER NOT NULL DEFAULT 0,
   short_manual INTEGER NOT NULL DEFAULT 0, -- 是不是短片由人指定，不再自動判斷
   open_new INTEGER,                     -- 附件點了開新視窗；空白＝照種類
+  cover_key TEXT,                       -- 自己上傳的封面；沒有＝用下面的截圖
   still_key TEXT,                       -- 開頭那一格的截圖（自動抓的）
   still_src TEXT,
   thumb_sec REAL,                       -- 人指定的封面秒數

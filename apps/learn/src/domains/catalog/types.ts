@@ -34,6 +34,8 @@ export type Course = {
   about: string;
   cats: string[];
   series: Series | null;
+  /** 系列頁上單獨藏起這一張。 */
+  seriesHidden: boolean;
   listType: string;
   pos: number;
   scope: ViewScope;
@@ -128,6 +130,8 @@ export type Lesson = {
   isSummary: boolean;
   isShort: boolean;
   openNew: boolean | null;
+  /** 自己上傳的封面。 */
+  cover: string | null;
   still: string | null;
   thumbSec: number | null;
   aiSec: number | null;

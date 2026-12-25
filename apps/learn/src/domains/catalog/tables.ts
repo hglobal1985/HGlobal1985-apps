@@ -9,7 +9,7 @@ export const tables: Tables = {
   course_brands: { what: "課程的品牌", backup: true },
   blocks: { what: "課程裡的區塊", files: ["cover_key", "poster_key"], backup: true },
   block_brands: { what: "區塊的品牌", backup: true },
-  lessons: { what: "教材", files: ["still_key"], backup: true },
+  lessons: { what: "教材", files: ["cover_key", "still_key"], backup: true },
   share_nos: { what: "分享網址後面的編號", backup: true },
   media: { what: "影片和聲音", backup: true },
   attachments: { what: "教材的檔案和連結", members: { by_id: stay() }, files: ["file_key"], backup: true },

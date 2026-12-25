@@ -51,7 +51,7 @@ export default {
 
     // ── 課程 ──
     m.put("learn", "courses", courses.map((c) => ({
-      id: c.id, no: c.course_no, kind: c.is_list ? "list" : "course", head: ZONES[c.zone] ?? (c.is_list ? (c.list_type === "shorts" ? "courses" : "amway") : "courses"), status: c.status, title: c.title, about: c.description ?? "", cats_json: m.splitList(c.category), series_id: seriesId.get(c.series) ?? null, list_type: c.list_type || "mixed", pos: c.sort_order ?? 0,
+      id: c.id, no: c.course_no, kind: c.is_list ? "list" : "course", head: ZONES[c.zone] ?? (c.is_list ? (c.list_type === "shorts" ? "courses" : "amway") : "courses"), status: c.status, title: c.title, about: c.description ?? "", cats_json: m.splitList(c.category), series_id: seriesId.get(c.series) ?? null, series_hidden: c.series_hidden ?? 0, list_type: c.list_type || "mixed", pos: c.sort_order ?? 0,
       scope: c.view_scope || "all", min_rank: c.min_rank_code || "none", president_ok: c.allow_president ?? 0, invite_only: c.invite_only ?? 0, invite_code: c.invite_code ?? "", price_twd: c.price_twd ?? 0, price_tba: c.price_tba ?? 0, early_price_twd: c.early_bird ? c.early_price_twd : null, early_until: c.early_bird ? m.twDay(c.early_until) : null, diamond_free: c.diamond_free ?? 0, pay_note: c.pay_note ?? "", review_group_id: c.review_group_id || null,
       starts_on: m.twDay(c.event_start), ends_on: m.twDay(c.event_end), location: c.location ?? "", no_location: c.location_none ?? 0, online: c.is_online ?? 0, guidance_unit: c.guidance_unit ?? "", is_package: c.is_package ?? 0,
       url_name: c.url_name || null, mat_url: c.mat_url || null, chapter_covers: c.chapter_covers ?? 0, block_photos: c.block_photos ?? 0, show_dates: c.show_lesson_dates ?? 0, sheet_strip: c.sheet_strip ?? "", tint: c.theme || "sage",
@@ -151,10 +151,10 @@ export default {
       const mid = mediaId(l.media_type, l.media_ref);
       const pid = mid ? play.get(shareKey(l)) : l.id;
       playOf.set(l.id, pid);
-      if (l.cover_key || l.poster_key || l.photo_key) m.problem(`教材 ${l.id} 有自己的封面圖，新的還沒有地方放`);
+      if (l.poster_key || l.photo_key) m.problem(`教材 ${l.id} 有舊的動態封面或人物照，新的還沒有地方放`);
       lessons.push({
         id: l.id, course_id: l.course_id, block_id: block, pos: l.position, title: l.title ?? "", play_id: pid, media_id: mid, start_sec: l.start_seconds, end_sec: l.end_seconds, minutes: l.duration_minutes ?? 0, happened_on: m.twDay(l.event_date),
-        is_full: l.is_full ?? 0, full_mark: l.full_mark ?? 0, is_lead: l.is_lead ?? 0, is_topic: l.is_speaker ?? 0, is_summary: l.is_summary ?? 0, is_short: l.is_short ?? 0, short_manual: l.short_manual ?? 0, open_new: l.open_new, still_key: l.frame_key || null, still_src: l.frame_src || null, thumb_sec: l.thumb_second, ai_sec: l.ai_second, art_ver: l.art_version ?? 0, created_at: m.iso(added.get(l.id)) ?? "",
+        is_full: l.is_full ?? 0, full_mark: l.full_mark ?? 0, is_lead: l.is_lead ?? 0, is_topic: l.is_speaker ?? 0, is_summary: l.is_summary ?? 0, is_short: l.is_short ?? 0, short_manual: l.short_manual ?? 0, open_new: l.open_new, cover_key: l.cover_key || null, still_key: l.frame_key || null, still_src: l.frame_src || null, thumb_sec: l.thumb_second, ai_sec: l.ai_second, art_ver: l.art_version ?? 0, created_at: m.iso(added.get(l.id)) ?? "",
       });
       const who = sharersOf(m, l);
       const face = nameKey(l.face_sharer);
