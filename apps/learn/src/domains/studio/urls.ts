@@ -19,7 +19,11 @@ export function dayParts(starts: string | null, title: string): { y?: string; m?
   return { y, m, d: m && two(md?.[2], 31) };
 }
 /** 這個網址底下已經用掉的名稱（含舊名稱），自己用過的除外：自己的可以拿回來。 */
-const taken = (cat: Catalog, scope: string, id: string): Set<string> => new Set([...cat.courseSlugs].filter(([k, v]) => k.startsWith(`${scope}/`) && v.course.id !== id).map(([k]) => k.slice(scope.length + 1)));
+const taken = (cat: Catalog, scope: string, id: string): Set<string> => {
+  const at = `${scope}/`;
+  const used = [...cat.courseSlugs].flatMap(([k, v]) => (k.startsWith(at) && v.course.id !== id ? [k] : []));
+  return new Set([...used, ...[...cat.heldSlugs].filter((k) => k.startsWith(at))].map((k) => k.slice(at.length)));
+};
 const smallest = (used: ReadonlySet<string>): string => {
   let n = 1;
   while (used.has(String(n))) n++;
@@ -91,7 +95,7 @@ export function renameAll(b: Base, cat: Catalog, series: string, mode: string): 
   const fresh = new Set<string>(URL_KEPT);
   return list.filter((c) => auto(now.get(c.id))).flatMap((c) => {
     // 別張卡用過的（現在的、以前的）一律不拿：以前分享出去的網址才不會跑到別張卡。
-    const name = autoName(mode, new Set([...fresh, ...names.filter((x) => x.course !== c.id).map((x) => x.name)]), c.starts, c.title);
+    const name = autoName(mode, new Set([...fresh, ...taken(cat, series, c.id)]), c.starts, c.title);
     fresh.add(name);
     if (name === now.get(c.id)) return [];
     return [

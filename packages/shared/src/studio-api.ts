@@ -1,0 +1,81 @@
+/** 編輯工作室各個網址回什麼（伺服器和畫面共用；一張卡的內容在 studio.ts）。 */
+import type { CourseHead } from "./gate.ts";
+import type { Pic } from "./content.ts";
+import type { CourseFields, FileDoc, HostDoc, MediaInfo, PersonDoc, RectDoc, StudioCourse, StudioDoc } from "./studio.ts";
+
+/** 發布、恢復、搬移之後回最新的這張卡；undo＝畫面下方五秒內的「復原」。 */
+export type Published = { course: StudioCourse; undo: { id: string; label: string } | null };
+
+/** POST /studio/probe：貼上網址，自動帶出標題、長度、日期、像是誰分享的。 */
+export type Probe = {
+  /** 影片或聲音，放進 lesson.media；不是影片的是 null。 */
+  media: MediaInfo | null;
+  /** 網頁、雲端文件：放進 lesson.files。 */
+  file: FileDoc | null;
+  /** 整份播放清單：請他用「匯入」。 */
+  list: { type: "youtube-list" | "gj-list"; ref: string } | null;
+  title: string;
+  on: string | null;
+  minutes: number;
+  people: PersonDoc[];
+  /** 這支影片已經放在哪幾張卡（照樣可以放，只是讓他知道）。 */
+  same: { title: string; path: string }[];
+};
+
+export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number };
+/** GET /studio/options：編輯畫面的選單，一次拿齊，打字馬上篩。 */
+export type StudioOptions = {
+  series: { id: string; name: string; title: string; head: CourseHead; lists: boolean; count: number }[];
+  brands: { id: string; name: string; cats: string[] }[];
+  /** 用過的分類、地點，常用的在前。 */
+  cats: string[];
+  locations: string[];
+  units: { id: string; name: string }[];
+  ranks: { code: string; name: string }[];
+  /** 報名由哪一群人審核；空的＝主辦中心的會長和音控。 */
+  groups: { id: string; name: string }[];
+  people: PersonPick[];
+};
+/** 從別張卡挑區塊（連過來、搬過去）用。 */
+export type CardPick = { id: string; title: string; path: string; series: string; starts: string | null; blocks: { id: string; title: string; count: number; linked: boolean }[] };
+
+/** GET /studio/courses/:id/impact：刪除之前先看會影響什麼。 */
+export type DeleteImpact = { ok: number; pending: number; comments: number; lessons: number; usedBy: { title: string; path: string }[] };
+export type TrashRow = { id: string; title: string; at: string; /** 哪一天會永久刪除。 */ until: string; lessons: number; canDelete: boolean };
+export type Version = { ver: number; at: string; by: string; note: string; lines: string[]; /** 現在的樣子。 */ now: boolean };
+export type OldVersion = { ver: number; doc: StudioDoc; media: Record<string, MediaInfo>; /** 有幾個圖片或檔案已經永久刪除。 */ missing: number };
+
+// ───────────── 系列、品牌 ─────────────
+export type SeriesDoc = {
+  name: string;
+  /** 清單上顯示的名稱；空白＝用原本的名稱。 */
+  shown: string;
+  listType: CourseFields["listType"];
+  /** 系列清單每一列寫什麼、怎麼排。 */
+  sheetTitle: "date" | "number" | "year" | "month" | "name";
+  sheetOrder: "desc" | "asc" | "manual";
+  sheetStrip: string;
+  urlMode: "number" | "year" | "month" | "day";
+  showInAll: boolean;
+  guidance: string;
+  host: HostDoc | null;
+  edm: string | null;
+  cover: string | null;
+  rect: RectDoc | null;
+  viewY: number;
+  slug: string;
+};
+export type SeriesCard = { id: string; title: string; path: string; status: CourseFields["status"]; starts: string | null; hidden: boolean; enrolled: number };
+export type SeriesEdit = { id: string; path: string; head: CourseHead; ver: string; doc: SeriesDoc; template: Partial<CourseFields>; courses: SeriesCard[] };
+export type SeriesRow = { id: string; name: string; title: string; count: number; head: CourseHead; slug: string; pic: Pic | null };
+/** 一次套用到整個系列：先看每一張會改什麼（dry），再真的改。 */
+export type ApplyPlan = { fields: string[]; courses: { id: string; title: string; change: string[]; skip: string }[]; done: number; undo: { id: string; label: string } | null };
+
+export type BrandDoc = { name: string; cats: string[]; logo: string | null; bg: string | null; bgColor: string; bgColorDark: string; slug: string };
+export type BrandEdit = { id: string; ver: string; doc: BrandDoc; lessons: number; /** 找課上那張品牌卡。 */ card: { id: string; path: string } | null };
+
+// ───────────── 誰可以編 ─────────────
+export type EditorRow = { member: string; name: string; avatar: string | null; rank: string; unit: string; center: string; create: boolean; editOthers: boolean; deleteOthers: boolean; /** 已經換中心：權限自動失效。 */ moved: boolean };
+export type HelperRow = { member: string; name: string; avatar: string | null; review: boolean; edit: boolean };
+/** 短網址：網址第一段（系列、中心、品牌）。old＝以前的名稱，永遠轉到現在的。 */
+export type SlugRow = { kind: "series" | "center" | "brand"; id: string; name: string; slug: string; old: string[] };
