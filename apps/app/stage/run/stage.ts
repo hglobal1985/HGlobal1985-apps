@@ -9,13 +9,14 @@ import { ratioOf } from "../view/reel.ts";
 import { pageHtml } from "../view/stage.ts";
 import { lengthOf } from "../view/text.ts";
 import { ambient } from "./ambient.ts";
+import { away } from "./away.ts";
 import { sendEvents } from "./api.ts";
 import { appLoader, type StageBoot } from "./boot.ts";
 import { buttons } from "./buttons.ts";
 import { captions } from "./captions.ts";
 import { deck } from "./deck.ts";
 import { $, cls, frame, text } from "./dom.ts";
-import { IOS, now, recall, remember, standalone, touching } from "./env.ts";
+import { now } from "./env.ts";
 import { feeds } from "./feeds.ts";
 import { gesture } from "./gesture.ts";
 import { note } from "./note.ts";
@@ -23,13 +24,13 @@ import { pool } from "./player/pool.ts";
 import type { Report } from "./player/types.ts";
 import { autoplayDenied, look, newDog, progress, waits, type Dog } from "./player/watch.ts";
 import { bar } from "./progress.ts";
-import { newWheelGate, rubber, settleMs, stepOf, wheelStep } from "./snap.ts";
+import { keys } from "./keys.ts";
+import { STALE_MS } from "./memory.ts";
+import { rubber, settleMs, stepOf } from "./snap.ts";
+import { sound } from "./sound.ts";
 import { talk } from "./talk.ts";
 import { track } from "./track.ts";
 
-const SOUND_KEY = "hg_reels_sound"; // 自己按過靜音才記 0；沒記過＝要聲音
-/** 離開多久，回來就整串重新推薦。 */
-const STALE_MS = 4 * 3600_000;
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
 /**
@@ -45,13 +46,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   /** 使用者自己按了暫停。 */
   let paused = false;
   let asking = false;
-  /** 要聲音嗎；瀏覽器准了沒（碰過螢幕才准）；現在是不是靜音。 */
-  let wantSound = recall(SOUND_KEY) !== "0";
-  let allowed = !IOS && standalone();
-  let muted = !(wantSound && allowed);
-  let unlockedAt = -1e9;
   let since = now();
-  let away = 0;
   let skips = 0;
   let dog: Dog = newDog(now());
   let began = false;
@@ -59,6 +54,8 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   let fetching = false;
   let coverTo = 0;
   let holding = false;
+  /** 這一支播完幾輪了。 */
+  let laps = 0;
 
   const nt = note(root);
   const paint = ambient(root);
@@ -105,7 +102,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     if (fetching) return nt.middle("bug");
     if (asking || paused) return nt.middle("play");
     if (slow && t - since > 700) return nt.middle("bug");
-    nt.middle(t < coverTo && !tk.on() ? (muted && wantSound ? "mute" : "pause") : "", true);
+    nt.middle(t < coverTo && !tk.on() ? (snd.muted() && snd.want() ? "mute" : "pause") : "", true);
   };
 
   const out: Report = {
@@ -116,7 +113,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       if (on) line.at(p.sec(), false);
     },
     go(p) {
-      if (p !== pl.now() || !shown) return;
+      if (p !== pl.now() || aw.asleep()) return;
       const i = dk.at();
       progress(dog, now());
       asking = false;
@@ -151,13 +148,18 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       left(r, sec);
       if (tr.tick()) bt.change(r.target, { views: r.views + 1 });
     },
-    lap: () => tr.lap(),
+    /** 播完了自己換下一支（杜杜龍 2026-12-22 第 26 項）；留言開著、手指在畫面上、拖時間軸時不換，下一次播完再看。 */
+    lap(p) {
+      tr.lap();
+      const n = fd.loops();
+      if (p !== pl.now() || !n || ++laps < n || tk.on() || line.dragging() || holding || fingers.touching() || !fd.items[dk.at() + 1]) return false;
+      step(1, 240);
+      return true;
+    },
+    forever: () => !fd.loops(),
     denied: (p) => p === pl.now() && (dog.denied = true),
     hushed(p) {
-      if (p !== pl.now()) return;
-      muted = true;
-      allowed = false;
-      showSound();
+      if (p === pl.now()) snd.refused();
     },
     dead(p, why) {
       const r = p.reel;
@@ -184,16 +186,17 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     pl.now()?.seek(sec);
     if (paused) resume();
   });
+  const snd = sound(root, { each: pl.each, now: pl.now, paint: () => (showSound(), center()) });
   const tk = talk(root, () => dk.page(dk.at()), () => pl.now()?.box ?? null, () => {
-    bt.sound(muted);
+    bt.sound(snd.muted());
     bt.mini();
     center();
   });
 
   const left = (r: Reel, sec: number) => text($(".fu i", dk.page(dk.at()) ?? undefined), `${Math.max(0, Math.ceil(lengthOf(r) - sec))} 秒`);
   const showSound = () => {
-    bt.sound(muted);
-    nt.stay("sound", muted && wantSound && began && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
+    bt.sound(snd.muted());
+    nt.stay("sound", snd.muted() && snd.want() && began && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
   };
   /** 上一支的封面放回去（已經滑出畫面了），下次回來才不會先看到停住的畫面。 */
   const covers = () => {
@@ -217,7 +220,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     paused = asking = false;
     since = now();
     dog = newDog(since);
-    coverTo = 0;
+    coverTo = laps = 0;
     cls(root, "thru", false);
     const e = fd.items[i];
     cls(root, "in", !!e && !isReel(e)); // 穿插頁：沒有影片，字幕和聲音的按鈕收起來
@@ -227,7 +230,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     const p = pl.show(r, i, shown, sec);
     place();
     center();
-    p?.sound(!muted);
+    p?.sound(!snd.muted());
     tr.to(r);
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i));
@@ -281,7 +284,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   }
   /** 使用者點一下：該開聲音的開聲音，該播的播，不然就是暫停／繼續。 */
   const tap = () => {
-    if (now() - unlockedAt < 700) return;
+    if (snd.fresh()) return;
     if (asking) {
       asking = false;
       nt.stay("ask", "");
@@ -292,29 +295,6 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     if (paused) resume();
     else pause();
   };
-  const setMuted = (on: boolean, byHand: boolean) => {
-    if (byHand) remember(SOUND_KEY, (wantSound = !on) ? "1" : "0");
-    muted = on;
-    if (!on) allowed = true;
-    pl.now()?.sound(!on);
-    showSound();
-    center();
-  };
-  /**
-   * 碰到螢幕的這一刻，向瀏覽器要「可以出聲音」的許可（兩個播放器都要）。
-   * 第一次碰到＝順便打開聲音；那一下不可以又當成暫停。
-   */
-  const unlock = () => {
-    if (!touching()) return;
-    pl.each((p) => p.bless());
-    if (allowed && !muted) return;
-    allowed = true;
-    if (!wantSound || !muted) return;
-    unlockedAt = now();
-    setMuted(false, false);
-  };
-  for (const k of ["touchend", "click"]) root.addEventListener(k, unlock, { capture: true, passive: true });
-
   const fingers = gesture(root, {
     down: () => undefined,
     start() {
@@ -364,8 +344,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     page: () => dk.page(dk.at()),
     each: (f) => fd.items.forEach((e, i) => isReel(e) && f(e, dk.page(i))),
     mute() {
-      if (now() - unlockedAt < 700) return; // 這一下剛好就是「第一次碰到」：已經打開了
-      setMuted(!muted, true);
+      if (!snd.fresh()) snd.set(!snd.muted(), true); // 這一下剛好就是「第一次碰到」：已經打開了
     },
     cc: () => nt.flash(cc.toggle() ? "字幕：打開" : "字幕：關掉", 1200),
     tab: (t) => {
@@ -374,7 +353,11 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       void fd.tab(t);
     },
     again: () => fd.reload(),
-    opening: (r) => tr.note(r, "open", pl.now()?.sec() ?? 0),
+    opening(r) {
+      const sec = pl.now()?.sec() ?? 0;
+      tr.note(r, "open", sec);
+      return r.start + sec;
+    },
     flash: (w) => nt.flash(w),
   });
 
@@ -404,55 +387,47 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   addEventListener("offline", online);
   online();
 
-  /** 切到背景、切到別的分頁再回來。 */
-  const sleep = () => {
-    away ||= Date.now();
-    pl.now()?.pause();
-    tr.stop();
-  };
-  const wake = () => {
-    const gone = away ? Date.now() - away : 0;
-    away = 0;
-    if (gone > STALE_MS) return fd.reload();
-    const r = reelAt(dk.at());
-    if (!r || paused) return;
-    dog = newDog(now(), true);
-    const p = pl.show(r, dk.at(), true);
-    p?.sound(!muted);
-    if (gone > ASLEEP_MS) p?.rebuild();
-  };
-  document.addEventListener("visibilitychange", () => shown && (document.hidden ? sleep() : wake()));
-  addEventListener("pageshow", (e) => e.persisted && shown && wake());
-
-  const gate = newWheelGate();
-  root.addEventListener(
-    "wheel",
-    (e) => {
-      if (e.cancelable) e.preventDefault();
-      if (e.ctrlKey || fingers.touching() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      const d = wheelStep(gate, e.deltaMode ? e.deltaY * 30 : e.deltaY, e.timeStamp);
-      if (d) step(d, 200);
+  const aw = away({
+    shown: () => shown,
+    loud: () => !snd.muted() && !paused && !!pl.now(),
+    spot() {
+      const r = reelAt(dk.at());
+      return r && { who: boot.me?.id ?? "-", at: Date.now(), tab: fd.now(), cursor: fd.cursor(), loops: fd.loops(), items: fd.items, i: dk.at(), sec: pl.now()?.sec() ?? 0 };
     },
-    { passive: false },
-  );
-  addEventListener("keydown", (e) => {
-    const t = e.target as HTMLElement;
-    if (!shown || tk.on() || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || (t !== document.body && !root.contains(t))) return;
-    const p = pl.now();
-    const k = e.key;
-    if (k === "ArrowDown" || k === "PageDown") step(1);
-    else if (k === "ArrowUp" || k === "PageUp") step(-1);
-    else if (k === " " && !t.closest("button,a")) tap();
-    else if (k === "m" || k === "M") setMuted(!muted, true);
-    else if (k === "ArrowLeft" && p) p.seek(Math.max(0, p.sec() - 5));
-    else if (k === "ArrowRight" && p?.reel) p.seek(Math.min(lengthOf(p.reel) - 1, p.sec() + 5));
-    else return;
-    e.preventDefault();
+    stop() {
+      pl.now()?.pause();
+      tr.stop();
+    },
+    back(gone) {
+      if (gone > STALE_MS) return fd.reload();
+      const r = reelAt(dk.at());
+      if (!r || paused) return;
+      dog = newDog(now(), true);
+      const p = pl.show(r, dk.at(), true);
+      p?.sound(!snd.muted());
+      if (gone > ASLEEP_MS) p?.rebuild();
+    },
+  });
+
+  keys(root, {
+    on: () => shown && !tk.on(),
+    busy: () => fingers.touching(),
+    step,
+    tap,
+    mute: () => snd.set(!snd.muted(), true),
+    jump(d) {
+      const p = pl.now();
+      if (p?.reel) p.seek(Math.max(0, Math.min(lengthOf(p.reel) - 1, p.sec() + d)));
+    },
   });
 
   // 開始：第一支伺服器已經畫好、影片已經在抓了，接手就好。
-  if (fd.items.length) enter(0, 0);
-  else void fd.reload();
+  const spot = boot.spot;
+  if (spot) {
+    dk.reset(spot.i);
+    enter(spot.i, 0, spot.sec);
+  } else if (fd.items.length) enter(0, 0);
+  else fd.reload();
   // 影片一直不動（要點一下才播、網路很慢）也不能讓 App 一直等。
   setTimeout(app.start, 3500);
   setTimeout(() => dk.fill(), 0);
@@ -460,18 +435,22 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   const stage: ReelStage = {
     version: boot.v,
     el: root,
-    state: () => ({ tab: fd.now(), index: dk.at(), muted, playing: !paused && !asking && dog.moved, reel: reelAt(dk.at()) }),
+    state: () => ({ tab: fd.now(), index: dk.at(), muted: snd.muted(), playing: !paused && !asking && dog.moved, reel: reelAt(dk.at()) }),
     show() {
       if (shown) return;
       shown = true;
       root.hidden = false;
-      wake();
+      cls(root, "bk", false);
+      snd.renew();
+      aw.wake();
     },
     hide() {
       if (!shown) return;
-      sleep();
+      aw.sleep();
       shown = false;
-      root.hidden = true;
+      // 還要繼續播聲音的：墊在 App 後面就好，藏起來有些手機會停。
+      if (aw.asleep()) root.hidden = true;
+      else cls(root, "bk", true);
     },
     attach(on) {
       host = on;
@@ -492,8 +471,13 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     },
     pause,
     resume,
-    mute: (on) => setMuted(on, true),
-    identity: (who) => (boot.who = who),
+    mute: (on) => snd.set(on, true),
+    identity(who, me) {
+      const was = boot.who;
+      boot.me = me ?? null;
+      if (was === (boot.who = who)) return;
+      if (was !== "unknown" || who === "member") void fd.renew();
+    },
     talk: (k) => tk.set(k),
     badge: (n) => bt.badge(n),
     refresh: () => fd.reload(),

@@ -38,8 +38,10 @@ export type Report = {
   /** 預先載好、停在起點了。 */
   ready(p: Player): void;
   tick(p: Player, sec: number): void;
-  /** 播完一輪（自己會從頭再播）。 */
-  lap(p: Player): void;
+  /** 播完一輪。回傳 true＝外面換下一支了，這一支停住就好；false＝從頭再播。 */
+  lap(p: Player): boolean;
+  /** 一直重播、不會自己換下一支嗎（可以交給瀏覽器無縫重播）。 */
+  forever(): boolean;
   /** 連靜音都不准自己播（iPhone 低耗電模式）。 */
   denied(p: Player): void;
   /** 不准有聲音，已經改成靜音繼續播。 */

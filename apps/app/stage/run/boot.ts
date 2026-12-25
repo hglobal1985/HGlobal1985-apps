@@ -15,6 +15,8 @@ export type StageBoot = {
   stage?: string;
   /** App 的程式和樣式：第一支出現之後才在背後下載。 */
   app: { js: string[]; css: string[] };
+  /** 按上一頁回來：接著看這一支（memory.ts）。 */
+  spot?: { i: number; sec: number };
   /** 打開網址指定的那一支找不到或密碼不對。 */
   lost?: string;
   unread?: number;
