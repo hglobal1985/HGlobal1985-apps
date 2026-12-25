@@ -68,6 +68,7 @@ for (const t of dbs["old-learn"].prepare("SELECT name FROM sqlite_master WHERE t
   take("old-learn", t, "member_name", "sharer", "sharer_name", "owner_name", "by_name", "applicant_name", "decided_by_name", "actor_name", "legal_name", "friend_name", "collector_name", "author_name", "uploader_name", "created_name", "line_name", "chat_name", "member_name_snapshot", "ver_name", "name_key");
 take("old-learn", "member_profiles", "name");
 take("old-learn", "member_art_rights", "name");
+take("old-learn", "transcribe_overrides", "name");
 for (const r of all("old-learn", "SELECT DISTINCT extra_sharers v FROM lessons WHERE extra_sharers IS NOT NULL AND extra_sharers <> ''")) {
   try {
     for (const x of JSON.parse(r.v)) add(x.name);
@@ -154,6 +155,7 @@ const RULES = {
     "course_comments.body": line("示範留言"), "locker_comments.body": line("示範留言"), "feedback_reports.body": line("示範回報"), "feedback_reports.audio_text": para, "feedback_reports.reply": para,
     "locker_items.name": file, "locker_items.body": para, "locker_items.ocr_text": para, "locker_items.url": (v) => v, "file_text.body": para, "doc_pages.text": para,
     "locker_transcripts.summary": para, "locker_transcript_parts.text": para, "locker_transcript_parts.raw": para, "line_inbox.text": para, "line_inbox.file_name": file,
+    "transcribe_overrides.note": line("示範備註"), "locker_quota_overrides.note": line("示範備註"),
     "order_payments.last5": digits, "orders.pay_ref": (v) => v, "review_group_pay.account": digits, "review_group_pay.holder": line("示範戶名"), "review_group_pay.bank": () => "示範銀行",
     "drive_link.refresh_token": () => "masked", "drive_link.account_email": () => "u000000@example.com", "push_subscriptions.p256dh": secret, "push_subscriptions.auth": secret, "push_subscriptions.endpoint": (v) => v && `https://push.example.com/${h(v)}`,
     "lockers.link_token": secret, "lockers.invite_token": secret, "download_tickets.used_ip": () => null, "mail_prefs.token": secret, "sessions.token_hash": secret,

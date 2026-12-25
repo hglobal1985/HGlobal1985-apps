@@ -7,5 +7,6 @@ export const adminPages: AdminPage[] = [
   { code: "share", room: "talk", title: "分享文字", path: "/admin/share", roles: SUPER, words: "分享預設值 LINE 預覽 複製 課程網址 食譜網址 開頭", hint: "會員按「分享」時帶出去的那幾行字，改了馬上生效。", old: ["/admin/share-defaults"] },
   { code: "quotes", room: "talk", title: "學習金句", path: "/admin/quotes", roles: HQ, words: "金句 一句話 首頁輪播 預覽卡", hint: "出現在首頁，和 LINE 分享卡片的第二行。", old: ["/admin/quotes"] },
   { code: "health", room: "system", title: "網站健康", path: "/admin/health", icon: "ph-pulse-bold", roles: SUPER, words: "速度 變慢 錯誤 當機 壞掉 排程 背景工作 失敗 重試 正常", hint: "綠燈都正常；黃燈、紅燈的點下去看是哪裡。有新的狀況會用通知告訴你一次。" },
+  { code: "cost", room: "system", title: "雲端花費", path: "/admin/cost", icon: "ph-coins-fill", roles: SUPER, words: "用量 額度 多花 多少錢 帳單 免費 Cloudflare Mux Claude 保全 暫停 恢復 金鑰 1 TB 資料庫 檔案空間", hint: "每一種雲端服務用了多少、有沒有多花錢。太快或超過時會自動暫停會花錢的背景工作，並寄信給你。", old: ["/admin/cloud-usage"] },
   { code: "versions", room: "system", title: "換回上一版", path: "/admin/versions", icon: "ph-arrow-counter-clockwise-bold", roles: SUPER, words: "版本 預覽版 功能開關 更新 退回 還原 上線", hint: "新版上線後有問題，按一下全部的人就換回上一版；資料不會不見。", old: ["/admin/feature-flags"] },
 ];

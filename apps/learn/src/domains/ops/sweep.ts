@@ -16,6 +16,7 @@ export async function sweepOps(j: Job): Promise<{ note: string }> {
       // 操作紀錄照編號就是照時間：從最舊的看 2000 筆，過期的才刪，不用整張表掃過去。
       st(j.db, "DELETE FROM audit WHERE id IN (SELECT id FROM (SELECT id, at FROM audit ORDER BY id LIMIT 2000) WHERE at < ?)", old),
       st(j.db, "DELETE FROM error_marks WHERE at < ?", old),
+      st(j.db, "DELETE FROM cloud_days WHERE day < ?", daysAgo(400)),
     ])),
     ...(await write(j.events, Object.keys(SPEED_KINDS).map((k) => st(j.events, "DELETE FROM speed_days WHERE kind = ? AND day < ?", k, day)))),
   ];

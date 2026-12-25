@@ -11,6 +11,8 @@ export type PreviewNow = { id: string; sha: string; branch: string; note: string
 export const previewNow = (env: Env): Promise<PreviewNow | null> => env.SHARED.get<PreviewNow>(KV, "json").then((r) => (r?.id ? r : null), () => null);
 export const previewCookie = (on: boolean): string => `${COOKIE}=${on ? 1 : ""}; Path=/; Max-Age=${on ? 31_536_000 : 0}; Secure; SameSite=Lax`;
 
+/** 部署腳本把沒有內容的變數寫成「-」（Cloudflare 不收空白的）。 */
+export const said = (v: string | undefined): string => (v && v !== "-" ? v : "");
 type Asked = { env: Env; req: Request; writes: boolean };
 const inside = (req: Request): boolean => new RegExp(`(?:^|;\\s*)${COOKIE}=[^;\\s]`).test(req.headers.get("cookie") ?? "");
 /**
@@ -19,8 +21,7 @@ const inside = (req: Request): boolean => new RegExp(`(?:^|;\\s*)${COOKIE}=[^;\\
  */
 export function previewOf(c: Pick<Asked, "env" | "req">): PreviewInfo | null {
   if (c.env.PREVIEW !== "1" || !inside(c.req)) return null;
-  const changes = (c.env.PREVIEW_CHANGES ?? "").split("｜").map((x) => x.trim()).filter((x) => x && x !== "-");
-  return { branch: c.env.PREVIEW_BRANCH ?? "", note: c.env.PREVIEW_NOTE ?? "", changes };
+  return { branch: said(c.env.PREVIEW_BRANCH), note: said(c.env.PREVIEW_NOTE), changes: (c.env.PREVIEW_CHANGES ?? "").split("｜").map((x) => said(x.trim())).filter(Boolean) };
 }
 /** 預覽版正在換新的那幾秒，看預覽版的人會掉到正式版：正式版看不懂新的欄位，存檔會漏資料，先請他等一下再存。 */
 export const switching = async (c: Asked): Promise<boolean> => c.writes && c.env.PREVIEW !== "1" && inside(c.req) && (await previewNow(c.env)) !== null;

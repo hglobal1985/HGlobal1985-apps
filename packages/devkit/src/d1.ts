@@ -71,7 +71,9 @@ export function wrapD1(db: DatabaseSync): FakeD1 {
       const st = db.prepare(sql);
       if (/^\s*(SELECT|WITH|PRAGMA|EXPLAIN)/i.test(sql) || /\bRETURNING\b/i.test(sql)) {
         const results = st.all(...args()).map((r) => ({ ...(r as object) }));
-        return { results, meta: { changes: /^\s*(SELECT|WITH|PRAGMA|EXPLAIN)/i.test(sql) ? 0 : results.length } };
+        // 真的 D1 每次都附上資料庫多大；這裡只有專門問大小的那一句才算（算一次要多問兩句）。
+        const size = sql === "SELECT 1" ? { size_after: Number((db.prepare("SELECT (SELECT page_count FROM pragma_page_count) * (SELECT page_size FROM pragma_page_size) AS n").get() as { n: number }).n) } : {};
+        return { results, meta: { changes: /^\s*(SELECT|WITH|PRAGMA|EXPLAIN)/i.test(sql) ? 0 : results.length, ...size } };
       }
       const r = st.run(...args());
       return { results: [], meta: { changes: Number(r.changes), last_row_id: Number(r.lastInsertRowid) } };
