@@ -1,0 +1,41 @@
+/**
+ * 內部連線：同一個雲端帳號裡的 App 叫會員中心做事（不經過公開網路，外面連不到）。
+ *   POST https://id/<路徑>，標頭 x-hg-app 是哪款 App、authorization: Bearer <登入串> 是誰。
+ * 回 JSON；錯誤是 { error: { code, message } }，message 可以直接給會員看。
+ * 路徑名單和格式寫在 apps/id/README.md（寫畫面的人照那一份接）。新增路徑兩邊要一起改，測試會對。
+ */
+import type { ExecutionContext } from "../../../packages/shared/src/cloud.ts";
+import { appOf } from "./apps.ts";
+import { whoHas } from "./auth/session.ts";
+import { type Deps, type Env, makeCtx } from "./env.ts";
+import { fail, failBody } from "./lib/errors.ts";
+import { type Body, bearer, type In, type Mine, type Routes } from "./route.ts";
+import { SESSION_ROUTES } from "./routes/session.ts";
+
+export const INTERNAL: Routes = { ...SESSION_ROUTES };
+
+export async function internalFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {
+  const c = makeCtx(env, exec, deps);
+  try {
+    const url = new URL(req.url);
+    const route = INTERNAL[url.pathname.slice(1)];
+    if (!route) return fail(404, "not_found", "會員中心沒有這個功能");
+    const from = await appOf(c, req.headers.get("x-hg-app"));
+    if (!from) return fail(403, "unknown_app", "這款 App 還沒有在會員中心登記");
+    if (from.state === "off") return fail(403, "app_off", "這款 App 已經停用");
+    const json = (req.headers.get("content-type") ?? "").includes("json");
+    const input: In = { ...c, app: from, req, url, body: json ? (((await req.json().catch(() => null)) ?? {}) as Body) : {} };
+    const out = route.who === "app" ? await route.run(input) : await route.run(await signedIn(input));
+    return out instanceof Response ? out : Response.json(out ?? { ok: true });
+  } catch (e) {
+    const { status, ...error } = failBody(e);
+    return Response.json({ error }, { status, headers: status === 503 ? { "retry-after": "2" } : {} });
+  }
+}
+/** 這個登入串是誰。登出了才說 401；會員中心自己忙，一律 503，不可以把人說成沒登入。 */
+async function signedIn(c: In): Promise<Mine> {
+  const token = bearer(c.req);
+  const x = token ? await whoHas(c, c.app.id, token) : null;
+  if (!x || x.answer.card.state !== "ok") return fail(401, "signed_out", "請先登入");
+  return { ...c, me: { ...x.answer.card, sid: x.login.id, unsure: false, needsSetup: x.answer.needsSetup, waiting: x.answer.waiting, login: x.login } };
+}

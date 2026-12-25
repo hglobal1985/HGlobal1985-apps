@@ -35,7 +35,8 @@ export async function both(c: Ctx, what: string, vault: Stmt[], roster: Stmt[]):
   const id = newUuid(c.now.getTime());
   await batch(c.vault, [...vault, st("INSERT INTO outbox (id, what, work_json, at) VALUES (?, ?, ?, ?)", id, what, JSON.stringify(roster), c.at)]);
   try {
-    await applyWork(c, id, roster);
+    // 多半只是一時忙：馬上再試一次，還是不行才交給排程
+    await applyWork(c, id, roster).catch(() => applyWork(c, id, roster));
   } catch (e) {
     console.error(`名冊還沒寫進去，排程會接著做（${what}）：`, (e as Error).message.slice(0, 200));
     throw new Unfinished(what);

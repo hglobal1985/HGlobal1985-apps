@@ -16,6 +16,23 @@ CREATE TABLE identities (
 CREATE INDEX identities_member ON identities (member_id);
 CREATE INDEX identities_email ON identities (lower(email)) WHERE email IS NOT NULL;
 
+-- 「請人幫我接回來」：換了登入方式、又沒辦法自己用以前的方式確認的人，由杜杜龍看過再接到原本的帳號。
+CREATE TABLE claims (
+  id         TEXT PRIMARY KEY,
+  provider   TEXT NOT NULL CHECK (provider IN ('google', 'line', 'apple')),
+  subject    TEXT NOT NULL,
+  email      TEXT,
+  name       TEXT NOT NULL,                            -- 他打的名字
+  note       TEXT,                                     -- 他說的中心、上手，或以前怎麼登入的
+  state      TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'done', 'no')),
+  member_id  TEXT,                                     -- 接到哪個帳號
+  at         TEXT NOT NULL,
+  decided_at TEXT,
+  by_id      TEXT
+);
+CREATE UNIQUE INDEX claims_one ON claims (provider, subject) WHERE state = 'waiting'; -- 同一個登入帳號只會有一件在等
+CREATE INDEX claims_state ON claims (state, at);
+
 -- 登入的正本。四種登入放同一張，登出、停用、強制登出、刪除帳號才能一句話全部收掉，不會漏一種。
 -- 沒有到期這回事：只有 ended_at 有值才算失效。
 CREATE TABLE logins (
@@ -29,13 +46,13 @@ CREATE TABLE logins (
   scope      TEXT,                                     -- app：權限範圍
   device     TEXT,                                     -- 哪一台裝置（給本人看的名字）
   platform   TEXT,                                     -- web、ios、android
-  how        TEXT,                                     -- 怎麼進來的：line、google、apple、upgrade（舊憑證換的）、shared、transfer
+  how        TEXT,                                     -- 怎麼進來的：line、google、apple、upgrade（舊憑證換的）、shared（別款 App 登入過）、transfer（主畫面通行證）
   auth_at    TEXT NOT NULL,                            -- 上一次真的用 LINE／Google／Apple 確認是本人的時間
   stepup_at  TEXT,                                     -- web：上一次按指紋或臉部的時間（後台改鑰匙要看）
   created_at TEXT NOT NULL,
   seen_at    TEXT NOT NULL,                            -- 最後使用時間（一天最多更新一次）
   ended_at   TEXT,
-  ended_why  TEXT                                      -- logout、all、off、deleted、merged、switch、reuse
+  ended_why  TEXT                                      -- logout、all、off、forced、deleted、switch
 );
 CREATE INDEX logins_hash ON logins (hash);
 CREATE INDEX logins_member ON logins (member_id, ended_at);

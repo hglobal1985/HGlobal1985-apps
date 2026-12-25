@@ -5,13 +5,32 @@ export const DAY = 86_400;
 /** 瀏覽器最多讓 Cookie 活 400 天；每次用到就重新算起，等於不會過期。 */
 export const KEEP = 400 * DAY;
 
-/** 只有會員中心自己的網域讀得到、網頁程式讀不到（__Host- 開頭是瀏覽器規定的寫法）。 */
-export const cookieOf = (req: Request, name: string): string | null => {
+/**
+ * 會員中心自己的 Cookie。__Host- 開頭是瀏覽器規定的寫法：只有這個網域拿得到、別的網站蓋不掉；網頁程式也讀不到。
+ * 本機是 http，瀏覽器不收這種名字，所以只有本機用普通的名字。名字不可以改，改了大家都會被登出。
+ */
+export const COOKIE = { sso: "hgid_sso", session: "hgid_session", flow: "hgid_flow" } as const;
+type CookieKey = keyof typeof COOKIE;
+const isLocal = (issuer: string): boolean => issuer.startsWith("http://");
+const nameOf = (issuer: string, key: CookieKey): string => `${isLocal(issuer) ? "" : "__Host-"}${COOKIE[key]}`;
+
+export function cookieOf(req: Request, issuer: string, key: CookieKey): string | null {
+  const name = nameOf(issuer, key);
   const hit = (req.headers.get("cookie") ?? "").split(/;\s*/).find((x) => x.startsWith(`${name}=`));
   return hit ? hit.slice(name.length + 1) || null : null;
-};
-export const setCookie = (name: string, value: string, seconds: number): string => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
-export const dropCookie = (name: string): string => setCookie(name, "", 0);
+}
+export const setCookie = (issuer: string, key: CookieKey, value: string, seconds: number): string => `${nameOf(issuer, key)}=${value}; Path=/;${isLocal(issuer) ? "" : " Secure;"} HttpOnly; SameSite=Lax; Max-Age=${seconds}`;
+export const dropCookie = (issuer: string, key: CookieKey): string => setCookie(issuer, key, "", 0);
+
+/**
+ * 全部寰宇 App 都讀得到的小記號「這個瀏覽器登入過」。它不是憑證，只用來決定要不要來問一聲「我是誰」：
+ * 沒有記號的訪客，打開 App 就不用多等這一下。
+ */
+export const WAS = "hg_was";
+export function wasCookie(issuer: string, on: boolean): string {
+  const parent = parentDomain(issuer);
+  return `${WAS}=${on ? "1" : ""}; Path=/;${parent ? ` Domain=${parent};` : ""}${isLocal(issuer) ? "" : " Secure;"} SameSite=Lax; Max-Age=${on ? KEEP : 0}`;
+}
 
 /** id.hglobal1985.com → hglobal1985.com；本機沒有上一層，回 null。 */
 export function parentDomain(issuer: string): string | null {
@@ -35,7 +54,7 @@ export const safePath = (p: unknown): p is string => typeof p === "string" && p.
 /** 要寫入的請求一定要從自己的網頁送出來。 */
 export const fromSelf = (req: Request, issuer: string): boolean => {
   const origin = req.headers.get("origin");
-  return origin ? origin === new URL(issuer).origin : req.headers.get("sec-fetch-site") === "same-origin";
+  return origin && origin !== "null" ? origin === new URL(issuer).origin : req.headers.get("sec-fetch-site") === "same-origin";
 };
 
 /** 次數限制。計數的服務自己壞掉時放行：它是防亂打的，不是門鎖。 */
