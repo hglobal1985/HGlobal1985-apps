@@ -9,6 +9,7 @@ CREATE TABLE identities (
   email         TEXT,
   email_ok      INTEGER NOT NULL DEFAULT 0 CHECK (email_ok IN (0, 1)),      -- 對方驗證過這個信箱
   email_relay   INTEGER NOT NULL DEFAULT 0 CHECK (email_relay IN (0, 1)),   -- Apple 的代轉信箱（不能拿來認人）
+  picture       TEXT,                                  -- 對方那邊現在的大頭照網址（會過期，用的時候要存一份回來）
   linked_at     TEXT NOT NULL,
   last_at       TEXT,
   PRIMARY KEY (provider, subject)

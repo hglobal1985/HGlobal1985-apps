@@ -31,13 +31,14 @@ export const autoCodeWork = (c: Ctx, member: string, country: string): Stmt =>
     member, c.at, JSON.stringify(candidates(country)), member,
   );
 
-/** 整理會員填的編號：只收數字、不可 0 開頭、最多 20 碼；重複的只留一組，最多 50 組。 */
+/** 整理會員填的編號（只寫數字就當台灣的）：只收數字、不可 0 開頭、最多 20 碼；重複的只留一組，最多 50 組。 */
 export function cleanNumbers(raw: unknown): NumberEntry[] {
   const no = (message: string, reason = "format"): never => fail(422, "invalid_field", message, { field: "member_number", reason });
   if (!Array.isArray(raw)) return no("會員編號的格式不正確", "type");
   const out = new Map<string, NumberEntry>();
-  for (const x of raw as { country?: unknown; number?: unknown }[]) {
-    const country = String(x?.country ?? "TW").toUpperCase();
+  for (const one of raw as (string | { country?: unknown; number?: unknown })[]) {
+    const x = typeof one === "string" ? { number: one } : one;
+    const country = String((x as { country?: unknown })?.country ?? "TW").toUpperCase();
     const number = String(x?.number ?? "").normalize("NFKC").replace(/\s+/g, "");
     if (!CALLING_CODES[country]) return no("請選會員編號的國家");
     if (!/^\d{1,20}$/.test(number)) return no("會員編號只能輸入數字");

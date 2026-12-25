@@ -6,11 +6,13 @@
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid } from "./crypto.ts";
-import { batch, both, event, row, rows, type Stmt, st } from "./db.ts";
+import { batch, both, event, eventsFor, row, rows, type Stmt, st } from "./db.ts";
 import { fail } from "./errors.ts";
 import type { What } from "./what.ts";
 
 export type Row = Record<string, SqlValue>;
+/** 通知的內容。group＝同一件事的代號：App 那邊還沒看的那一則會被換成新的，不會一直疊。 */
+export type Tell = { title: string; body?: string; link?: string; group?: string };
 /** 誰做的（null＝系統）、從哪一款 App。 */
 export type Who = { by: string | null; app: string | null };
 type Logged = { m: string | null; t: string; k: string; o: string | null; n: string | null };
@@ -88,7 +90,7 @@ export class Work {
   alsoVault(...list: Stmt[]): void {
     this.vault.push(...list);
   }
-  /** 一定要還是這個樣子才可以做；不是的話整批都不做，請他重新打開。有保險箱的資料時不能用（那邊會先寫好）。 */
+  /** 一定要還是這個樣子才可以做；不是的話整批都不做，請他重新打開。 */
   must(sql: string, ...args: SqlValue[]): void {
     this.checks.push(guard(sql, ...args));
   }
@@ -118,12 +120,16 @@ export class Work {
    * 發通知（行動大學每分鐘來拿，和它自己的通知放在一起）。same＝同一件事的代號，發過就不再發。
    * 晚十秒才讓 App 拿走：五秒內按了復原，通知就不會出去。
    */
-  tell(member: string, type: string, n: { title: string; body?: string; link?: string }, sameThing: string | null = null): void {
+  tell(member: string, type: string, n: Tell, sameThing: string | null = null): void {
     if (member === this.who.by) return;
     this.last.push(
       st("INSERT OR IGNORE INTO notices (member_id, type, payload_json, same, batch, at) VALUES (?, ?, ?, ?, ?, ?)", member, type, JSON.stringify(n), sameThing, this.batch, this.c.at),
       event(this.c, "notice", member),
     );
+  }
+  /** 這件事處理好了：App 把大家手上還沒看的那一則（同一個 group）標成看過，不用再看。 */
+  settled(group: string): void {
+    this.last.push(st("INSERT INTO notices (member_id, type, payload_json, batch, at) VALUES ('', 'done', ?, ?, ?)", JSON.stringify({ group }), this.batch, this.c.at));
   }
   get changed(): boolean {
     return this.logs.length + this.vault.length + this.roster.length > 0;
@@ -135,8 +141,9 @@ export class Work {
   async save(): Promise<{ batch: string | null; members: string[] }> {
     if (!this.changed) return { batch: null, members: [] };
     const { c, who } = this;
-    if (this.checks.length && this.vault.length) throw new Error("有保險箱的資料時不能用 must()");
-    const roster: Stmt[] = [...this.checks, ...this.roster, ...this.derived];
+    // 保險箱會先寫好，名冊那一批就不能再說「不行」：有保險箱的資料時，先單獨檢查一次
+    const early = this.checks.length > 0 && this.vault.length > 0;
+    const roster: Stmt[] = [...(early ? [] : this.checks), ...this.roster, ...this.derived];
     if (this.logs.length)
       roster.push(
         st(
@@ -145,9 +152,12 @@ export class Work {
           this.batch, this.what, who.by, who.app, c.at, JSON.stringify(this.logs),
         ),
       );
-    for (const [m, fields] of this.touched) roster.push(...cardChanged(c, m, [...fields], who.app));
+    const alike = new Map<string, string[]>();
+    for (const [m, fields] of this.touched) alike.set([...fields].join(","), [...(alike.get([...fields].join(",")) ?? []), m]);
+    for (const [fields, members] of alike) roster.push(...cardsChanged(c, members, fields ? fields.split(",") : [], who.app));
     roster.push(...this.last);
     try {
+      if (early) await batch(c.roster, this.checks);
       await both(c, this.what, this.vault, roster);
     } catch (e) {
       if (/malformed JSON/i.test((e as Error).message)) return fail(409, "changed", "剛剛有人改過這筆資料，請重新打開再試一次");
@@ -157,29 +167,31 @@ export class Work {
   }
 }
 
-/** 名片變了要做的事：版本加一、寫事件、舊接法的 App 排一筆通知（登記要看這幾欄的才排）。 */
-export function cardChanged(c: Ctx, member: string, fields: string[], app: string | null): Stmt[] {
-  const list: Stmt[] = [st("UPDATE persons SET ver = ver + 1, updated_at = ? WHERE id = ?", c.at, member), event(c, "card", member, fields.join(",") || null)];
-  if (fields.length) list.push(...hookWork(c, member, fields, app));
+/** 名片變了要做的事：版本加一、寫事件、舊接法的 App 排一筆通知（登記要看這幾欄的才排）。同樣幾欄的可以一次給好幾個人。 */
+export function cardsChanged(c: Ctx, members: readonly string[], fields: string[], app: string | null): Stmt[] {
+  const ids = JSON.stringify(members);
+  const list: Stmt[] = [st("UPDATE persons SET ver = ver + 1, updated_at = ? WHERE id IN (SELECT value FROM json_each(?))", c.at, ids), eventsFor(c, "card", members, fields.join(",") || null)];
+  if (fields.length) list.push(...hookWork(c, ids, fields, app));
   return list;
 }
 /** 舊接法的通知（繳作業在用）：只排給「這個人用過、開著通知、登記要看這幾欄」的 App。一分鐘內還沒送出去的會合成一筆。 */
-function hookWork(c: Ctx, member: string, fields: string[], app: string | null): Stmt[] {
+function hookWork(c: Ctx, ids: string, fields: string[], app: string | null): Stmt[] {
   const want = JSON.stringify(fields);
   const due = new Date(c.now.getTime() + 60_000).toISOString();
-  const apps = `SELECT a.id, (SELECT json_group_array(f.value) FROM json_each(?) f WHERE f.value IN (SELECT value FROM json_each(a.fields_json))) AS mine
-    FROM app_members m JOIN apps a ON a.id = m.app WHERE m.member_id = ? AND a.hook_on = 1 AND a.state <> 'off' AND a.id <> ?`;
+  const waiting = "type = 'member.profile_changed' AND state = 'waiting' AND tries = 0";
   return [
     st(
-      `INSERT INTO hooks (id, app, member_id, type, fields_json, state, next_at, created_at)
-       SELECT ? || '-' || x.id, x.id, ?, 'member.profile_changed', x.mine, 'waiting', ?, ? FROM (${apps}) x
-       WHERE x.mine <> '[]' AND NOT EXISTS (SELECT 1 FROM hooks h WHERE h.member_id = ? AND h.app = x.id AND h.type = 'member.profile_changed' AND h.state = 'waiting' AND h.tries = 0)`,
-      `evt_${newUuid(c.now.getTime())}`, member, due, c.at, want, member, app ?? "", member,
+      `UPDATE hooks SET fields_json = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(hooks.fields_json) UNION SELECT f.value FROM json_each(?) f WHERE f.value IN (SELECT v.value FROM apps a, json_each(a.fields_json) v WHERE a.id = hooks.app)))
+       WHERE member_id IN (SELECT value FROM json_each(?)) AND ${waiting}`,
+      want, ids,
     ),
     st(
-      `UPDATE hooks SET fields_json = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(hooks.fields_json) UNION SELECT f.value FROM json_each(?) f WHERE f.value IN (SELECT a2.value FROM apps a, json_each(a.fields_json) a2 WHERE a.id = hooks.app)))
-       WHERE member_id = ? AND type = 'member.profile_changed' AND state = 'waiting' AND tries = 0`,
-      want, member,
+      `INSERT INTO hooks (id, app, member_id, type, fields_json, state, next_at, created_at)
+       SELECT 'evt_' || lower(hex(randomblob(16))), x.id, x.member_id, 'member.profile_changed', x.mine, 'waiting', ?, ? FROM (
+         SELECT a.id, m.member_id, (SELECT json_group_array(f.value) FROM json_each(?) f WHERE f.value IN (SELECT value FROM json_each(a.fields_json))) AS mine
+         FROM json_each(?) w JOIN app_members m ON m.member_id = w.value JOIN apps a ON a.id = m.app WHERE a.hook_on = 1 AND a.state <> 'off' AND a.id <> ?) x
+       WHERE x.mine <> '[]' AND NOT EXISTS (SELECT 1 FROM hooks h WHERE h.member_id = x.member_id AND h.app = x.id AND h.${waiting.replaceAll(" AND ", " AND h.")})`,
+      due, c.at, want, ids, app ?? "",
     ),
   ];
 }
@@ -190,10 +202,10 @@ const COMPUTED: Record<string, string[]> = { persons: ["kind", "display"] };
 const NO_UNDO = /^(login\.|member\.new|key\.|claim\.|me\.(gone|export|notice)|person\.(off|on|gone|signout)$|merge|split|undo|move|app\.(key|drop)|dup\.)/;
 export const canUndo = (what: string): boolean => !NO_UNDO.test(what);
 export type Undone = { what: string; back: number; kept: number; members: string[] };
-type Old = { id: number; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; undone_at: string | null; by_id: string | null };
+type Old = { id: number; what: string; member_id: string | null; tbl: string; row_json: string; old_json: string | null; new_json: string | null; undone_at: string | null; by_id: string | null; at: string };
 
 /** 這一批改了什麼。 */
-export const batchRows = (c: Ctx, id: string): Promise<Old[]> => rows<Old>(c.roster, "SELECT id, what, member_id, tbl, row_json, old_json, new_json, undone_at, by_id FROM changes WHERE batch = ? ORDER BY id DESC", id);
+export const batchRows = (c: Ctx, id: string): Promise<Old[]> => rows<Old>(c.roster, "SELECT id, what, member_id, tbl, row_json, old_json, new_json, undone_at, by_id, at FROM changes WHERE batch = ? ORDER BY id DESC", id);
 
 /**
  * 整批退回去：只退「現在的值還是那一批改的」，後來又有人改過的留著。

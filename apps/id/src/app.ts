@@ -9,6 +9,7 @@ import { confirmPage, helpPage, newcomerPage, postConfirm, postFirst, postHelp }
 import type { Provider } from "./auth/providers.ts";
 import { startRelay } from "./auth/relay.ts";
 import { type Ctx, type Deps, type Env, makeCtx } from "./env.ts";
+import { avatarImage, badgeImage, linkImage, platformImage } from "./images.ts";
 import { Fail, failBody } from "./lib/errors.ts";
 import { allowed, ipOf } from "./lib/http.ts";
 import { esc, page } from "./lib/page.ts";
@@ -32,11 +33,23 @@ const ROUTES: [string, RegExp, Handler][] = [
   ["GET", /^\/version$/, (c) => Response.json({ service: "hglobal-id", sha: c.env.SHA ?? null }, { headers: { "cache-control": "no-store" } })],
 ];
 
+/** 圖片：一頁就有好幾十張，不算在「太多次」裡。 */
+const IMAGES: [RegExp, Handler][] = [
+  [/^\/avatar\/([\w-]{1,64})$/, avatarImage],
+  [/^\/badges\/(?:(\w{1,40})\/)?(\w{1,40})\.png$/, badgeImage],
+  [/^\/icons\/social\/platform\/([\w%-]{1,60})$/, platformImage],
+  [/^\/icons\/social\/link\/([\w-]{1,64})$/, linkImage],
+];
+
 export async function publicFetch(req: Request, env: Env, exec: ExecutionContext, deps?: Deps): Promise<Response> {
   const c = makeCtx(env, exec, deps);
   const path = new URL(req.url).pathname;
   try {
     const method = req.method === "HEAD" ? "GET" : req.method;
+    for (const [re, run] of method === "GET" ? IMAGES : []) {
+      const hit = re.exec(path);
+      if (hit) return secure(await run(c, req, hit.slice(1)));
+    }
     for (const [m, re, run] of ROUTES) {
       const hit = m === method ? re.exec(path) : null;
       if (!hit) continue;

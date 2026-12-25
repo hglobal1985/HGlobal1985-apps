@@ -78,6 +78,8 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
     run("INSERT INTO dists (id, rank, bound_at, bound_by, first_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, p.rank ?? null, bound ? AT : null, bound ? "staff" : null, bound ? p.id : null, AT, AT);
     if (p.number) run("INSERT INTO dist_numbers (dist, pos, country, number, updated_at) VALUES (?, 0, 'TW', ?, ?)", id, p.number, AT);
   };
+  /** 夫妻寫在一起的名字（示範資料裡先寫的那位排前面）。 */
+  const together = (id: string) => people.filter((x) => x.dist === id).map((x) => x.name).join("&");
   const code = (p: SeedPerson, text: string, kind: string, now: number) => run("INSERT OR IGNORE INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, ?, ?, ?)", text, p.id, kind, now, AT);
   for (const p of people) {
     const identity = "identity" in p ? (p.identity ?? null) : "business";
@@ -96,6 +98,7 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
     else if (member) code(p, p.number ? `TW${p.number}` : `TW0${1000000 + people.indexOf(p)}`, p.number ? "number" : "auto", 1);
     run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'name')", norm(p.nick ?? p.name), p.id, p.nick ?? p.name);
     if (member && !p.blank) run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'legal')", norm(p.name), p.id, p.name);
+    if (mates.length > 1) run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'couple')", norm(together(p.dist!)), p.id, together(p.dist!));
     for (const s of partsWork(p.id)) run(s.sql, ...(s.args as string[]));
     for (const [role, unit] of p.roles ?? []) run("INSERT INTO roles (member_id, role, unit, at) VALUES (?, ?, ?, ?)", p.id, role, unit ?? "", AT);
   }
