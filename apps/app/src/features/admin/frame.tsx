@@ -16,6 +16,7 @@ import { PageStack } from "@/shell/pages";
 import { AdminBar } from "./bar.tsx";
 import { FULL_RAIL_MIN, Rail, railWidth } from "./rail.tsx";
 import { panel } from "./slots.ts";
+import { useTodayCount } from "./today/count.ts";
 
 const FindSheet = lazyPart(() => import("./find-sheet"));
 const AddSheet = lazyPart(() => import("@/features/studio/add-sheet"));
@@ -47,6 +48,7 @@ function Rooms({ name, avatar }: { name: string; avatar: string | null }) {
   const path = usePathname();
   const { bottom: keyboard } = useVisible();
   const open = panel.use();
+  useTodayCount();
   const rail = width >= RAIL_MIN;
   const railW = rail ? railWidth(width, fs(100) / 100) + safe.left : 0;
   const bar = !rail && keyboard < 80;

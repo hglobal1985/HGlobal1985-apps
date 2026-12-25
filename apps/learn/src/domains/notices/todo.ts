@@ -22,7 +22,7 @@ export async function myTodos(c: Ctx): Promise<{ n: number; groups: TodoGroup[];
   const groups = await Promise.all(
     todoSources().map(async (s): Promise<TodoGroup> => {
       try {
-        return { kind: s.kind, label: s.label, ...(await s.mine(c)) };
+        return { kind: s.kind, label: s.label, icon: s.icon, tint: s.tint, ...(await s.mine(c)) };
       } catch (e) {
         down.push(s.label);
         c.after(logError(c, `待辦 ${s.kind}`, e), "待辦");

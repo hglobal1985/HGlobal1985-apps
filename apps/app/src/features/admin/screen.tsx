@@ -69,7 +69,7 @@ function Head({ title, sub, count, hint, home, up, right, children }: { title: s
   const safe = useSafeAreaInsets();
   const from = tabNow.use();
   const [help, setHelp] = useState(false);
-  const size = title.length <= 6 ? 29 : title.length <= 9 ? 24 : 20;
+  const size = title.length <= 6 ? 29 : title.length <= 8 ? 24 : title.length === 9 ? 21 : 20;
   return (
     <View style={{ paddingTop: safe.top + sp(large ? 6 : 10), paddingBottom: sp(8), paddingHorizontal: large ? gutter : sp(16), backgroundColor: large ? undefined : c.background, gap: sp(8) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), minHeight: sz(48) }}>

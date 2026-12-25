@@ -4,9 +4,9 @@
  * 誰看得到的規則本身在 gate.ts，短影音的比例在 topics.ts，這裡不可以另外寫一套。
  */
 import type { Pic } from "./content.ts";
-import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, type ViewScope, gate, reelAllows } from "./gate.ts";
+import { type Audience, type AudienceRule, type CourseHead, type GateCourse, type GateLesson, HEADS, HEAD_LABEL, VIEW_SCOPE_LABEL, type ViewScope, audienceAllows, gate, reelAllows } from "./gate.ts";
 import { KINDS, KIND_LABEL, type MemberKind, type Viewer } from "./member.ts";
-import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicDiff, topicOf, topicsOf } from "./topics.ts";
+import { type TopicDoc, type TopicItem, type TopicPlan, allTopics, blockedBy, planOf, topicOf, topicsOf } from "./topics.ts";
 
 /** 一堂上架的課（私密連結的不在這裡：它不會出現在任何清單）。 */
 export type BookCourse = {
@@ -85,6 +85,30 @@ export function reelItems(book: AudienceBook, d: AudienceDoc, kind: MemberKind):
   const out: (TopicItem & { i: number })[] = [];
   book.lessons.forEach((l, i) => {
     if (l.w > 0 && reelAllows(kind, s.courses[l.c]!, s.lessons[i]!, d.audience)) out.push({ id: l.id, tags: s.tags[i]!, w: l.w, i });
+  });
+  return out;
+}
+/** 這一堂為什麼看不到（給後台看的一句話）；看得到＝空字串。 */
+export function whyHidden(book: AudienceBook, d: AudienceDoc, kind: MemberKind, i: number): string {
+  const s = shapeOf(book, d.topics);
+  const c = s.courses[i]!;
+  const r = d.audience[kind];
+  if (gate(WHO[kind], c, null, {}, d.audience, s.inside[i]!).see) return "";
+  if (r.deny.includes(`course:${c.id}`)) return "放在「排除」裡";
+  if (audienceAllows(kind, c, null, d.audience)) return `這一堂自己設定只給「${VIEW_SCOPE_LABEL[c.scope]}」看`;
+  if (!r.heads[c.head]) return `最上面那一列「${HEAD_LABEL[c.head]}」沒有開`;
+  const off = c.topics.find((t) => r.topics[t] === false);
+  if (off) return `內容種類「${d.topics.groups.find((g) => g.id === off)?.name ?? ""}」沒有開`;
+  const keys = c.head === "brands" && c.brands.length ? c.brands.map((b) => `brand:${b}`) : [`series:${c.series}`, ...c.brands.map((b) => `brand:${b}`)];
+  const name = book.bands.find((b) => keys.includes(b.key))?.title;
+  return name ? `「${name}」這張卡沒有開` : "所屬的卡片沒有開";
+}
+/** 每一種內容有幾支短影音影片（同時符合好幾種的都算）。 */
+export function topicVideos(book: AudienceBook, topics: TopicDoc): Map<string, number> {
+  const s = shapeOf(book, topics);
+  const out = new Map<string, number>();
+  book.lessons.forEach((l, i) => {
+    if (l.w > 0) for (const t of topicsOf(topics, s.tags[i]!)) out.set(t, (out.get(t) ?? 0) + 1);
   });
   return out;
 }
@@ -187,8 +211,22 @@ export function audienceDiff(book: AudienceBook, from: AudienceDoc, to: Audience
       for (const key of a[list]) if (!b[list].includes(key)) say(`${word}拿掉「${nameOf(book, key) || "一筆內容"}」`);
     }
   }
-  const reels = topicDiff(from.topics, to.topics, reelItems(book, to, "partner"));
-  if (reels) out.push(`短影音${reels}`);
+  // 短影音：每一種身分看得到的課不一樣，所以用他自己的影片算支數。
+  for (const k of KINDS) {
+    const was = reelPlan(book, from, k).rows;
+    for (const r of reelPlan(book, to, k).rows) {
+      if (JSON.stringify(from.topics.set[k][r.group.id] ?? null) === JSON.stringify(to.topics.set[k][r.group.id] ?? null)) continue;
+      out.push(`${KIND_LABEL[k]}短影音「${r.group.name}」${was.find((x) => x.group.id === r.group.id)?.n ?? r.base} 支 → ${r.n} 支`);
+    }
+  }
+  const [a, b] = [from, to].map((d) => new Map(d.topics.groups.map((g) => [g.id, g])));
+  for (const g of b!.values()) if (!a!.has(g.id)) out.push(`新增一種內容「${g.name}」`);
+  for (const g of a!.values()) {
+    const now = b!.get(g.id);
+    if (!now) out.push(`刪掉內容種類「${g.name}」`);
+    else if (now.name !== g.name || JSON.stringify([...now.tags].sort()) !== JSON.stringify([...g.tags].sort())) out.push(`修改內容種類「${now.name}」`);
+  }
+  if (!out.length && [...a!.keys()].join() !== [...b!.keys()].join()) out.push("調整內容種類的先後順序");
   return out.length > 3 ? `${out.slice(0, 3).join("、")}…等 ${out.length} 項` : out.join("、");
 }
 
