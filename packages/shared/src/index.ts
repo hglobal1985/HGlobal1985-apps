@@ -8,6 +8,8 @@ export * from "./notice-types/index.ts";
 export * from "./pages/index.ts";
 export * from "./routes.ts";
 export * from "./settings/index.ts";
+export * from "./share.ts";
+export * from "./slug.ts";
 export * from "./stage.ts";
 export * from "./text.ts";
 export * from "./time.ts";

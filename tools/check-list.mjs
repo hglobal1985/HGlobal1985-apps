@@ -109,7 +109,7 @@ function printRule(id) {
 const [flag, value] = process.argv.slice(2);
 const rows = readRows();
 if (flag === "--rule") for (const id of process.argv.slice(3)) printRule(id);
-else if (flag === "--find") for (const r of rows.filter((r) => r.raw.includes(value))) console.log(`${r.id} ${r.what}\n    新的位置：${r.where}　${r.note ?? ""}`);
+else if (flag === "--find") for (const r of rows.filter((r) => r.raw.includes(value))) console.log(`${r.id} ${r.what}\n    新的位置：${r.where}  ${r.note ?? ""}`);
 else if (flag === "--left") left(rows, value);
 else {
   const bad = await check(rows);
