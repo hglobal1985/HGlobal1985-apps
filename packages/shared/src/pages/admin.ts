@@ -9,5 +9,6 @@ export const adminPages: AdminPage[] = [
   { code: "health", room: "system", title: "網站健康", path: "/admin/health", icon: "ph-pulse-bold", roles: SUPER, words: "速度 變慢 錯誤 當機 壞掉 排程 背景工作 失敗 重試 正常", hint: "綠燈都正常；黃燈、紅燈的點下去看是哪裡。有新的狀況會用通知告訴你一次。" },
   { code: "cost", room: "system", title: "雲端花費", path: "/admin/cost", icon: "ph-coins-fill", roles: SUPER, words: "用量 額度 多花 多少錢 帳單 免費 Cloudflare Mux Claude 保全 暫停 恢復 金鑰 1 TB 資料庫 檔案空間", hint: "每一種雲端服務用了多少、有沒有多花錢。太快或超過時會自動暫停會花錢的背景工作，並寄信給你。", old: ["/admin/cloud-usage"] },
   { code: "backups", room: "system", title: "備份與還原", path: "/admin/backups", icon: "ph-database-fill", roles: SUPER, words: "備份 還原 救回來 誤刪 演練 每天 壓縮檔 差異 比對", hint: "每天凌晨自動備份一次。資料弄壞、刪錯了，選一天比對，再把少掉的放回去；每個月自動演練一次，確定真的救得回來。", old: ["/admin/backups"] },
+  { code: "log", room: "system", title: "操作紀錄", path: "/admin/log", icon: "ph-clock-counter-clockwise-bold", roles: SUPER, words: "誰改的 改了什麼 紀錄 查 歷史 稽核 刪掉 通過 退回", hint: "誰在什麼時候改了什麼，保留 90 天。系統自動做的另外放一頁。" },
   { code: "versions", room: "system", title: "換回上一版", path: "/admin/versions", icon: "ph-arrow-counter-clockwise-bold", roles: SUPER, words: "版本 預覽版 功能開關 更新 退回 還原 上線", hint: "新版上線後有問題，按一下全部的人就換回上一版；資料不會不見。", old: ["/admin/feature-flags"] },
 ];

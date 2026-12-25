@@ -41,7 +41,19 @@ export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
   // 今天大家用了幾次 AI、單獨給了誰。
   const uses = (["partner", "partner2", "newbie", "reviewer", "sound"] as const).flatMap((m, i) => [st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'askCourse', ?)", twDay(Date.now()), m, i + 1), st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'transcribe', ?)", twDay(Date.now()), m, 12.5 * i)]);
   await write(env.DB, [...uses, st(env.DB, "INSERT OR IGNORE INTO ai_extras (member_id, kind, n, note, by_id, updated_at) VALUES ('partner', 'askCourse', 10, '在整理第一場活動的稿子', 'super', ?1), ('president', 'transcribe', -1, '', 'super', ?1)", iso(Date.now()))]);
+  await seedLog(env);
   await env.SHARED.put("learn:preview", JSON.stringify({ id: "p1", sha: "d4d4d4d", branch: "示範", note: "中心頁換新的樣子", at: ago(300) }));
+}
+/** 操作紀錄：最近三天，有人改的，也有系統自己做的。 */
+async function seedLog(env: Env): Promise<void> {
+  const ids = (await rows<{ id: string }>(env.DB, "SELECT id FROM courses WHERE trashed_at IS NULL ORDER BY pos LIMIT 4")).map((r) => r.id);
+  const list: [min: number, by: string, action: string, kind: string, target: string, detail: string][] = [
+    [60 * 52, "secretary", "course.create", "course", ids[2]!, "新增 3 段教材"], [60 * 50, "", "course.erase", "course", "gone", "很久以前的測試課"], [60 * 49, "super", "editor.set", "member", "sound", "給示範中心的小編權限：新增、編輯別人的"],
+    [60 * 27, "secretary", "center.schedule", "center", "u1", "2027-01"], [60 * 26, "", "release.back", "release", "v2", "自動換回上一版：上線後多了 52 次以前沒有的錯誤"], [60 * 25, "super", "setting", "setting", "audience", "會員消費者多看得到「公益」"],
+    [60 * 5, "reviewer", "series.settings", "series", "", "「週一線上課」改了封面、主辦單位"], [60 * 4, "super", "setting", "setting", "quotes", "加了一句"], [190, "", "backup.restore", "backup", "2026-12-20", "補回 3 筆"],
+    [95, "secretary", "course.update", "course", ids[1]!, "標題；時間；換了 2 段教材的順序"], [40, "super", "course.trash", "course", ids[3]!, ""], [12, "secretary", "photo.add", "center", "u1", "活動照片 12 張"],
+  ];
+  await write(env.DB, list.map(([min, by, action, kind, target, detail]) => st(env.DB, "INSERT INTO audit (at, by_id, action, kind, target_id, detail) VALUES (?, ?, ?, ?, ?, ?)", ago(min), by, action, kind, target, detail)));
 }
 /** 假的用量保全：數字是編的，有一款自動暫停了，可以試「恢復」。 */
 const START = Math.floor(Date.now() / 86_400_000) * 86_400_000 - 13 * 86_400_000;
