@@ -35,6 +35,10 @@ export class Ctx extends Base {
   get me(): Viewer {
     return this.viewer ?? fail(401, "login_required", "請先登入");
   }
+  /** 只有本人才可以看的東西（聊天、通知、私人檔案）用這個，不要用 me：超級管理員用別人的身分看的時候也看不到。 */
+  get self(): Viewer {
+    return this.viewing ? fail(403, "private", "這是他的私人內容，用別人的身分看時看不到") : this.me;
+  }
   /** 改資料的請求。 */
   get writes(): boolean {
     return this.req.method !== "GET" && this.req.method !== "HEAD";

@@ -1,12 +1,13 @@
 /** 通知、待辦、主動提醒：前後端共用的格式（聊天在 chat.ts、雲端檔案在 space.ts）。 */
 import type { NoticeGroup } from "./notice-types/def.ts";
+import type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 
 /** 通知清單的一則。n＞1＝併了幾次（同一天的徽章、同一門課的更新）。 */
 export type NoticeItem = { id: string; type: string; group: NoticeGroup; icon: string; title: string; body: string; link: string; read: boolean; n: number; at: string };
 export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒讀的有幾則。 */ unread: number };
 /** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
-export type NoticePulse = { n: number; last: { id: string; type: string; title: string; body: string; link: string; at: string } | null };
+export type NoticePulse = { n: number; /** 還沒讀的聊天訊息有幾則。 */ chat: number; last: { id: string; type: string; title: string; body: string; link: string; at: string } | null };
 
 /** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */
 export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };
@@ -14,6 +15,9 @@ export type PushDevice = { id: string; name: string; at: string; /** 最近一�
 export type PushTest = { devices: number; ok: number; results: { id: string; name: string; ok: boolean; reason: string }[] };
 /** 會員自己的通知設定。types＝會寄信的是哪幾種（設定頁列給他看）。 */
 export type NoticePrefs = { mail: boolean; monthly: boolean; types: string[]; quietFrom: number; quietTo: number; nightFrom: number; devices: PushDevice[] };
+
+/** 寰宇繳作業系統的通知（即時去問，不存副本）；ok=false＝現在讀不到。 */
+export type HomeworkNotices = { ok: boolean; origin: string; items: { id: string; title: string; body: string; link: string; read: boolean; at: string }[] };
 
 /** 發送紀錄：誰在什麼時候通知了多少人。more＝6 小時內又併了幾次。 */
 export type NoticeSent = { id: string; title: string; link: string; sent: number; more: number; at: string; by: string };
@@ -29,6 +33,10 @@ export type NoticeHealth = {
   vendors: { vendor: string; devices: number; ok: number; fail: number }[];
   mails: { kind: string; ok: number; fail: number }[];
 };
+/** 後台「通知設定」一次拿齊的內容。 */
+export type NoticeAdmin = { rules: NoticeRules; ver: number; rows: NoticeRuleRow[]; health: NoticeHealth; monthly: MonthlyState };
+/** 後台「課表上傳提醒」。missing＝null：現在查不到。 */
+export type ScheduleRemindAdmin = { value: ScheduleRemind; ver: number; month: string; missing: { id: string; name: string; staff: string[] }[] | null };
 export type MonthlyState = { /** 最近一次的月份；還沒寄過＝null。 */ month: string | null; sent: number; wait: number; /** 沒有信箱、自己關掉的。 */ skip: number; fail: number; /** 從信裡點回來的人數。 */ back: number; nextAt: string | null; /** 自己關掉學習報告的人數。 */ off: number };
 
 /** 待辦的一顆按鈕：按了就把 body 送到 path（/api/v3 底下），不用再進那一頁。 */
