@@ -29,6 +29,7 @@
   "scripts": {
     "lint": "eslint apps",
     "check:all": "node scripts/check-all.mjs",
-    "check:new": "node scripts/check-new.mjs"
+    "check:new": "node scripts/check-new.mjs",
+    "dev:learn": "node --no-warnings apps/learn/dev/serve.mjs"
   }
 }

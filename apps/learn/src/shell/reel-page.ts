@@ -1,0 +1,49 @@
+/**
+ * 短影音頁（打開網站看到的第一頁）：伺服器直接把第一支畫好送出去。
+ *
+ * 為什麼快：網頁本身就有樣式、第一支的畫面、播放器和舞台程式，不等任何檔案；封面和影片在網頁還沒收完時就開始下載；
+ * App 的大檔案等第一支真的播了才在背後載入（舞台的 run/boot.ts）。目標與成績見 docs/new/09-速度.md。
+ */
+import type { ReelFeed } from "../../../../packages/shared/src/stage.ts";
+import type { StageBoot } from "../../../app/stage/run/boot.ts";
+import { isReel } from "../../../app/stage/view/insert.ts";
+import { stageHtml } from "../../../app/stage/view/stage.ts";
+import { esc, url } from "../../../app/stage/view/text.ts";
+import { bootBlock, headHtml } from "./head.ts";
+import type { BootData, Meta, ShellAssets, Who } from "./types.ts";
+
+export type ReelPage = {
+  /** 第一批（建議 6～8 支，前幾支帶 tiny）；null＝讀不到，由舞台自己再抓。 */
+  feed: ReelFeed | null;
+  who: Who;
+  boot: BootData;
+  assets: ShellAssets;
+  meta: Meta;
+  /** 這個請求的瀏覽器識別字串：蘋果手機的串流可以直接寫網址。 */
+  ua: string;
+  /** 分享網址打不開的原因（密碼不對、影片下架）。 */
+  lost?: string;
+  /** 聊天的未讀數。 */
+  unread?: number;
+};
+export const isApple = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
+
+/** 第一支要最先抓的：封面最優先；影片那一頭先連線。 */
+function hints(feed: ReelFeed | null): string {
+  const r = feed?.items[0];
+  if (!isReel(r)) return "";
+  const poster = url(r.poster);
+  const img = poster ? `<link rel="preload" as="image" fetchpriority="high" href="${esc(poster)}">` : "";
+  if (r.source.type === "yt") return `${img}<link rel="preconnect" href="https://www.youtube-nocookie.com"><link rel="preconnect" href="https://www.google.com" crossorigin>`;
+  const host = /^https?:\/\/[^/]+/.exec(r.source.url)?.[0];
+  return host ? `${img}<link rel="preconnect" href="${esc(host)}" crossorigin>` : img;
+}
+
+export function reelPage(o: ReelPage): string {
+  const { assets: a, boot } = o;
+  const feed: ReelFeed = o.feed ?? { items: [], cursor: null, tab: "for" };
+  const me = boot.viewer ? { name: boot.viewer.name, avatar: boot.viewer.avatar } : null;
+  const hg: StageBoot = { v: a.v, feed: o.feed, who: o.who, me, hls: a.hls, app: a.app, ...(o.lost ? { lost: o.lost } : {}), ...(o.unread ? { unread: o.unread } : {}) };
+  const origin = /^https?:\/\/[^/]+/.exec(o.meta.url)?.[0] ?? "";
+  return `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta: o.meta, assets: a, css: a.css, dark: true, hints: hints(feed) })}<body>${stageHtml({ feed, origin, ios: isApple(o.ua), unread: o.unread })}<div id="root"></div>${bootBlock(boot, hg)}<script>${a.js}</script></body></html>`;
+}

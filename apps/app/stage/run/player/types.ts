@@ -1,0 +1,49 @@
+import type { Reel } from "../../../../../packages/shared/src/stage.ts";
+
+/** 一個播放器。全部的秒數都是「這一段裡的第幾秒」，從 0 開始。 */
+export type Player = {
+  readonly kind: "yt" | "video";
+  readonly box: HTMLElement;
+  reel: Reel | null;
+  /** 放進哪一支。play＝馬上播；不播的先載好、停在起點等著。sec＝從這一段的第幾秒開始。 */
+  load(r: Reel, play: boolean, sec?: number): void;
+  play(): void;
+  pause(): void;
+  seek(sec: number): void;
+  rate(x: number): void;
+  /** 要不要有聲音。 */
+  sound(on: boolean): void;
+  /** 使用者剛碰過螢幕：趁這一刻向瀏覽器要「可以出聲音」的許可。 */
+  bless(): void;
+  /** 停著不動：再叫它播一次（第幾次）。 */
+  nudge(n: number): void;
+  /** 整個重來，從目前這一秒接著播。 */
+  rebuild(): void;
+  /** 目前第幾秒。 */
+  sec(): number;
+  /** 停住並放掉下載（換人登入、離開很久）。 */
+  drop(): void;
+};
+
+/** 播放器有事就告訴外面。 */
+export type Report = {
+  /** 有回應了（還活著）。 */
+  heard(p: Player): void;
+  /** 在等資料（true）／又有了（false）。 */
+  wait(p: Player, on: boolean): void;
+  /** 畫面真的動了。 */
+  go(p: Player): void;
+  /** 預先載好、停在起點了。 */
+  ready(p: Player): void;
+  tick(p: Player, sec: number): void;
+  /** 播完一輪（自己會從頭再播）。 */
+  lap(p: Player): void;
+  /** 連靜音都不准自己播（iPhone 低耗電模式）。 */
+  denied(p: Player): void;
+  /** 不准有聲音，已經改成靜音繼續播。 */
+  hushed(p: Player): void;
+  /** 這支影片壞了、被拿掉了。 */
+  dead(p: Player, why: string): void;
+  /** 影片實際的寬高比。 */
+  shape(p: Player, ratio: number): void;
+};

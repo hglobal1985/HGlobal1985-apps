@@ -8,17 +8,18 @@ import type { Art, Course, Lesson, Speaker } from "./types.ts";
 export const pubUrl = (key: string, ver = 0): string => `/api/v2/media/pub?k=${encodeURIComponent(key)}&v=${ver}`;
 const pic = (key: string | null, ver: number, more: Partial<Pic> = {}): Pic | null => (key ? { src: pubUrl(key, ver), ...more } : null);
 
-/** 橫式封面：上傳的封面 > 直式 EDM 取一塊 > 系列的封面；都沒有＝null（畫面用文字封面）。 */
-export function coverOf(a: Art, series?: Art | null): Pic | null {
-  const own = pic(a.cover, a.ver, a.rect ? { rect: a.rect } : {}) ?? pic(a.edm, a.ver, { y: a.viewY });
-  return own ?? (series ? coverOf(series) : null);
+/** 橫式封面：自己的封面 > 系列的封面 > 自己的直式 EDM 取一塊 > 系列的 EDM；都沒有＝null（畫面用文字封面）。 */
+export function coverOf(a: Art, series: Art | null = null): Pic | null {
+  const cover = (x: Art | null) => x && pic(x.cover, x.ver, x.rect ? { rect: x.rect } : {});
+  const edm = (x: Art | null) => x && pic(x.edm, x.ver, { y: x.viewY });
+  return cover(a) ?? cover(series) ?? edm(a) ?? edm(series);
 }
 export const whoOf = (p: Speaker): Who => ({ id: p.person.id, name: p.person.name, rank: p.rank, title: p.title, role: p.role });
 
 export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): CourseCard {
   return {
     id: x.id, kind: x.kind, head: x.head, status: x.status, path: x.path, title: x.title,
-    pic: coverOf(x.art, x.series?.art), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
+    pic: coverOf(x.art, x.series?.art ?? null), edm: pic(x.art.edm, x.art.ver), tint: x.tint,
     series: x.series && { id: x.series.id, name: x.series.name },
     brands: x.brands.map((b) => ({ id: b.id, name: b.name })), cats: x.cats, hosts: x.hosts,
     who: x.lead?.people[0] ? whoOf(x.lead.people[0]) : null,
@@ -34,9 +35,10 @@ export function courseCard(c: Ctx, g: CourseGate, x: Course, byLink = false): Co
   };
 }
 
-/** 教材自己的圖：抓好的那一格 > YouTube 的縮圖 > 聲音檔用分享人的照片；都沒有＝null（畫面用課程封面）。 */
+/** 教材自己的圖：自己上傳的封面 > 抓好的那一格 > YouTube 的縮圖 > 聲音檔用分享人的照片；都沒有＝null（畫面用課程封面）。 */
 export function lessonPic(l: Lesson): Pic | null {
   const ratio = l.media?.ratio ?? undefined;
+  if (l.cover) return { src: pubUrl(l.cover, l.ver), ratio };
   if (l.still) return { src: pubUrl(l.still, l.ver), ratio };
   if (l.media?.type === "youtube") return { src: `https://i.ytimg.com/vi/${l.media.ref}/hqdefault.jpg`, ratio };
   if (l.media?.poster) return { src: l.media.poster, ratio };
@@ -47,9 +49,10 @@ export function lessonPic(l: Lesson): Pic | null {
 /** 這一段播幾秒：有起訖就用起訖，沒有就用整支。 */
 export const secondsOf = (l: Lesson): number => Math.max(0, (l.end ?? l.media?.seconds ?? 0) - (l.start ?? 0)) || l.minutes * 60;
 
-export function lessonRow(g: CourseGate, l: Lesson, gate: GateResult = g.lesson(l)): LessonRow {
+/** on＝顯示在哪一門課的頁面上：連結區塊帶進來的教材，分享編號要用那一頁自己的。 */
+export function lessonRow(g: CourseGate, l: Lesson, on: Course = l.course, gate: GateResult = g.lesson(l)): LessonRow {
   return {
-    id: l.id, play: l.play, no: l.no, title: l.title,
+    id: l.id, play: l.play, no: on.nos.get(l.id) ?? null, title: l.title,
     course: { id: l.course.id, title: l.course.title, path: l.course.path },
     block: l.block && { id: l.block.id, title: l.block.title },
     // 沒有自己的日期＝跟著課程的日期。
