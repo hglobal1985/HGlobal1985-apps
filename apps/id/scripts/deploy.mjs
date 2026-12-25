@@ -1,18 +1,85 @@
 /**
- * 部署會員中心（npm run deploy -w @hg/id）。安全檢查和其他 App 同一份：乾淨的 main、而且包含線上版本才准部署。
- * 順序：測試 → 兩個資料庫的建表檔 → 名冊窗口（App 們等著問）→ 會員中心。
+ * 部署會員中心和名冊窗口。
+ *   npm run deploy -w @hg/id               正式上線：只准從乾淨、最新的 main
+ *   npm run deploy -w @hg/id -- --closed   停機（全部只回「網站正在升級中」）；再部署一次就開放
+ *   npm run deploy -w @hg/id -- --back     馬上換回上一版
+ * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。
+ *
+ * 順序：檢查 → 兩個資料庫的改動 → 名冊窗口（App 們等著問）→ 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
+ * 停機時不動資料庫、也不換名冊窗口：這時候資料正在搬。
  */
-import { readFileSync } from "node:fs";
-import { deployGuard, die, run } from "../../../packages/server-shared/deploy/guard.mjs";
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+import { deployGuard, die, sh } from "../../../packages/server-shared/deploy/guard.mjs";
+import { account, wrangler } from "../../learn/scripts/cloud.mjs";
+import { migrate, pastVersions, point, running, upload } from "../../learn/scripts/release.mjs";
+import { smoke } from "./smoke.mjs";
+import { ID, target } from "./target.mjs";
 
-process.chdir(new URL("..", import.meta.url).pathname);
-for (const f of ["wrangler.jsonc", "wrangler.roster.jsonc"]) if (readFileSync(f, "utf8").includes("00000000-0000-0000-0000-000000000000")) die(`${f} 的 database_id 還沒有換成真的資料庫編號。`);
-const head = await deployGuard({ versionUrl: "https://id.hglobal1985.com/version" });
-run("npm run typecheck");
-run("npm test");
-run("npx --yes wrangler@4 d1 migrations apply hg-roster --remote -c wrangler.jsonc");
-run("npx --yes wrangler@4 d1 migrations apply hg-vault --remote -c wrangler.jsonc");
-run("npx --yes wrangler@4 deploy -c wrangler.roster.jsonc");
-run(`npx --yes wrangler@4 deploy -c wrangler.jsonc --var SHA:${head}`);
-const live = await fetch("https://id.hglobal1985.com/version").then((r) => r.json(), () => null);
-console.log(live?.sha === head ? `會員中心已更新到 ${head.slice(0, 7)}` : `已部署，但線上回報的版本是 ${live?.sha ?? "讀不到"}，請再確認一次。`);
+const args = process.argv.slice(2);
+const has = (f) => args.includes(f);
+const after = (f) => (has(f) ? args[args.indexOf(f) + 1] : undefined);
+const seven = (s) => String(s ?? "").slice(0, 7);
+process.chdir(ID);
+const t = await target(after("--rehearsal"));
+const closed = has("--closed");
+
+if (has("--back")) {
+  const [now, before] = await pastVersions(t);
+  if (!before) die("找不到上一版。");
+  await point(t, [[before, 100]], "換回上一版");
+  console.log(`會員中心已換回上一版（原本是 ${seven(now)}，現在是 ${seven(before)}）`);
+  process.exit(0);
+}
+if (t.dbs.some((d) => /^0{8}-/.test(d.database_id))) die("wrangler.jsonc 的 database_id 還沒有換成真的資料庫編號。");
+const head = await commit();
+await check();
+if (!closed) {
+  await migrate(t);
+  wrangler(["deploy", "-c", t.rosterFile]);
+}
+// 每次都寫明：後台設定的變數會沿用上一版（keep_vars），沒寫就可能一直停在停機。
+const id = upload(t, { SHA: head, CLOSED: closed ? "1" : "0" }, `${closed ? "停機" : "正式版"} ${seven(head)}`, seven(head));
+const prev = (await running(t))[0]?.version_id;
+await (closed ? close() : goLive());
+
+async function close() {
+  await point(t, [[id, 100]], "停機：網站正在升級中");
+  const bad = await smoke({ ...t, sha: head, closed, tries: 10 });
+  if (bad.length) die(`停機了，但有幾個網址不對，請馬上看一下（不可以有 401）：\n  ${bad.join("\n  ")}`);
+  console.log("會員中心已停機，全部只回「網站正在升級中」。");
+}
+async function goLive() {
+  if (prev) {
+    await point(t, [[prev, 100], [id, 0]], `先試新版 ${seven(head)}`);
+    const bad = await smoke({ ...t, version: id, sha: head, tries: 6 });
+    if (bad.length) {
+      await point(t, [[prev, 100]], "新版沒有通過檢查，沒有上線");
+      die(`新版沒有通過檢查，會員用的還是原本那一版：\n  ${bad.join("\n  ")}`);
+    }
+  }
+  await point(t, [[id, 100]], `正式版 ${seven(head)}`);
+  wrangler(["triggers", "deploy", "-c", t.file]);
+  const bad = await smoke({ ...t, sha: head, tries: 10 });
+  if (bad.length && prev) await point(t, [[prev, 100]], "新版上線後檢查不過，自動換回上一版");
+  if (bad.length) die(`新版上線後檢查不過，${prev ? "已經自動換回上一版" : "沒有上一版可以換回去"}：\n  ${bad.join("\n  ")}`);
+  console.log(`會員中心已更新到 ${seven(head)}：${t.url}`);
+}
+
+/** 這次部署的是哪一個提交。 */
+async function commit() {
+  if (!t.rehearsal) return deployGuard({ versionUrl: `${t.url}/version` });
+  if (sh("git status --porcelain")) die("有還沒提交的修改。請先提交，才對得上是哪一份程式。");
+  account();
+  return sh("git rev-parse HEAD");
+}
+/** 型別和測試同時跑。 */
+async function check() {
+  const go = (name, cmd) => new Promise((ok, no) => {
+    const p = spawn("bash", ["-c", cmd], { cwd: join(ID, "../.."), stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    for (const s of [p.stdout, p.stderr]) s.on("data", (d) => (out += d));
+    p.on("close", (code) => (code ? no(new Error(`${name}沒有通過：\n${out.slice(-3000)}`)) : (console.log(`✓ ${name}`), ok())));
+  });
+  await Promise.all([go("型別", "npx tsc --noEmit -p apps/id"), go("測試", "npm test -w @hg/id")]).catch((e) => die(e.message));
+}
