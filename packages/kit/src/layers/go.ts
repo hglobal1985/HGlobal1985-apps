@@ -1,0 +1,61 @@
+/**
+ * 換到別的頁面。畫面上的按鈕用 `<Press href>` 就好；要在程式裡換頁才用這裡的 `go()`。
+ * 為什麼不直接用 router.push：那一頁的程式可能還沒下載，先等一下下（最多 0.12 秒）再換，才不會閃一下空白。
+ */
+import { router } from "expo-router";
+import { Linking } from "react-native";
+import { warm } from "../data/query.ts";
+import { isWeb } from "../theme/device";
+import { attempt } from "./leave.ts";
+
+type Pages = {
+  /** 下載那一頁的程式；已經有了就回 null。 */
+  load: (path: string) => Promise<unknown> | null;
+  /** 那一頁一打開就要的資料（packages/shared/src/first）。 */
+  first: (path: string, search: string) => readonly string[];
+};
+/** 由 App 外框接上（apps/app/src/shell/routes.ts）。 */
+const pages: Pages = { load: () => null, first: () => [] };
+export const wirePages = (p: Pages): void => void Object.assign(pages, p);
+
+const split = (href: string): [path: string, search: string] => {
+  const [path = "/", search = ""] = href.split("#")[0]!.split("?");
+  return [path, search ? `?${search}` : ""];
+};
+export const isOutside = (href: string): boolean => /^(https?:|mailto:|tel:)/.test(href);
+/** 手指一碰到就先下載那一頁的程式。 */
+export function warmPage(href: string): Promise<unknown> | null {
+  return isOutside(href) ? null : pages.load(split(href)[0]);
+}
+/** 那一頁一打開就要的資料也先抓。 */
+export function warmData(href: string): void {
+  if (!isOutside(href)) pages.first(...split(href)).forEach(warm);
+}
+
+export type GoHow = "push" | "replace";
+const last = { href: "", at: 0 };
+export function go(href: string, how: GoHow = "push"): void {
+  if (isOutside(href)) return openOutside(href);
+  // 連點兩下只算一次，不然同一頁會疊兩層。
+  if (href === last.href && Date.now() - last.at < 600) return;
+  Object.assign(last, { href, at: Date.now() });
+  attempt(() => {
+    const act = () => (how === "push" ? router.push(href as never) : router.replace(href as never));
+    const loading = warmPage(href);
+    warmData(href);
+    if (!loading) return act();
+    let gone = false;
+    const once = () => {
+      if (gone) return;
+      gone = true;
+      act();
+    };
+    setTimeout(once, 120);
+    loading.then(once, once);
+  });
+}
+/** 別的網站、電話、信箱：網頁開新分頁，手機 App 交給手機。 */
+export function openOutside(url: string): void {
+  if (isWeb && /^https?:/.test(url)) globalThis.open(url, "_blank", "noopener");
+  else void Linking.openURL(url).catch(() => undefined);
+}
