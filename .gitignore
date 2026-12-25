@@ -11,3 +11,7 @@ dist/
 .wrangler/
 .generated/
 wrangler.local.jsonc
+
+# 短影音舞台：自己畫的示範影片、打包結果
+apps/app/stage/demo/.media/
+apps/app/stage/dist/

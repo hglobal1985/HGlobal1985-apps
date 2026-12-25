@@ -1,0 +1,67 @@
+/** 伺服器寫在網頁裡、給舞台用的東西（window.__HG），以及背後載入 App 的方法。 */
+import type { ReelFeed } from "../../../../packages/shared/src/stage.ts";
+import { later } from "./env.ts";
+
+export type StageBoot = {
+  /** 版本（git 編號）。 */
+  v: string;
+  /** 第一批短影音；null＝自己去抓。 */
+  feed: ReelFeed | null;
+  who: "unknown" | "guest" | "member";
+  /** 自己的名字和頭像：按讚後「誰說讚」馬上看得到自己。 */
+  me?: { name: string; avatar: string | null } | null;
+  /** 串流播放程式的網址（用到才下載）。 */
+  hls: string;
+  /** App 的程式和樣式：第一支出現之後才在背後下載。 */
+  app: { js: string[]; css: string[] };
+  /** 打開網址指定的那一支找不到或密碼不對。 */
+  lost?: string;
+  unread?: number;
+};
+declare global {
+  interface Window {
+    __HG?: StageBoot;
+  }
+}
+
+/**
+ * 背後載入 App：先用最低的優先順序下載，下載完、手指沒在動的時候才執行，不跟影片搶。
+ * 有人按了要用到 App 的按鈕（留言、分享…）就不等了，馬上執行。
+ */
+export function appLoader(busy: () => boolean): { start(): void; hurry(): void; none: boolean } {
+  const { js = [], css = [] } = window.__HG?.app ?? {};
+  let state = 0;
+  let rush = false;
+  const tag = (name: "link" | "script", o: Record<string, string>) => {
+    const e = document.createElement(name);
+    for (const [k, v] of Object.entries(o)) e.setAttribute(k, v);
+    document.head.append(e);
+    return e;
+  };
+  const run = () => {
+    if (state !== 1) return;
+    if (busy() && !rush) return void setTimeout(run, 250);
+    state = 2;
+    for (const src of js) (tag("script", { src }) as HTMLScriptElement).async = false;
+  };
+  const start = () => {
+    if (state || !js.length) return;
+    state = 1;
+    css.forEach((href) => tag("link", { rel: "stylesheet", href }));
+    let left = js.length;
+    const got = () => --left <= 0 && later(run, rush ? 0 : 200);
+    for (const href of js) {
+      const l = tag("link", { rel: "preload", as: "script", href, fetchpriority: rush ? "high" : "low" });
+      l.onload = l.onerror = got;
+    }
+  };
+  return {
+    none: !js.length,
+    start: () => later(start, 400),
+    hurry() {
+      rush = true;
+      if (state) run();
+      else start();
+    },
+  };
+}
