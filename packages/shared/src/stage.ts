@@ -54,7 +54,13 @@ export type ReelInsert =
   | { kind: "promo"; id: string };
 export type ReelEntry = Reel | (ReelInsert & { insert: true });
 export type ReelTab = "subs" | "for" | "center";
-export type ReelFeed = { items: ReelEntry[]; cursor: string | null; tab: ReelTab };
+export type ReelFeed = {
+  items: ReelEntry[];
+  cursor: string | null;
+  tab: ReelTab;
+  /** 一支播幾輪就自己換下一支（後台「短影音設定」）；0＝一直重播、要自己滑；沒寫＝1（杜杜龍 2026-12-22 第 26 項）。 */
+  loops?: number;
+};
 
 /** 舞台送給 App 的動作（要用到 App 的面板或換頁時）。 */
 export type StageAction =
@@ -69,6 +75,9 @@ export type StageAction =
  * full＝看完一整段、again＝又看一輪、leave＝離開（sec＝總共播了幾秒）、open＝按了看完整版、fail＝影片壞掉。
  */
 export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: "show" | "start" | "view" | "leave" | "full" | "again" | "open" | "fail"; sec: number; ms?: number; at: number };
+
+/** 自己：按讚後「誰說讚」馬上看得到自己。 */
+export type ReelMe = { id: string; name: string; avatar: string | null };
 
 export type StageState = { tab: ReelTab; index: number; muted: boolean; playing: boolean; reel: Reel | null };
 
@@ -92,8 +101,8 @@ export interface ReelStage {
   pause(): void;
   resume(): void;
   mute(on: boolean): void;
-  /** 登入狀態變了：按鈕要不要先問登入。 */
-  identity(who: "unknown" | "guest" | "member"): void;
+  /** 登入狀態變了。變成會員時，正在看的留著、後面悄悄換成自己的推薦。 */
+  identity(who: "unknown" | "guest" | "member", me?: ReelMe | null): void;
   /** 留言面板開了多少（0～1，跟著手指變）：影片縮成上方的小卡，不能換支；0＝恢復。 */
   talk(k: number): void;
   /** 聊天分頁的紅點數字。 */

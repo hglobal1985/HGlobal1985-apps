@@ -8,8 +8,8 @@ export type Note = {
   stay(key: "net" | "ask" | "sound" | "feed", words: string, sign?: "mute" | "play" | "again"): void;
   /** 說一下就收。 */
   flash(words: string, ms?: number): void;
-  /** 中間的圓鈕：play 停住了、bug 讀取中、空字串＝收掉。 */
-  middle(what: "" | "play" | "pause" | "bug"): void;
+  /** 中間的圓鈕：play 停住了、bug 讀取中、空字串＝收掉。small＝剛好蓋住 YouTube 自己的圖示那麼大。 */
+  middle(what: "" | "play" | "pause" | "mute" | "bug", small?: boolean): void;
 };
 const ORDER = ["net", "ask", "feed", "sound"] as const;
 
@@ -36,12 +36,14 @@ export function note(root: HTMLElement): Note {
       draw();
       t = window.setTimeout(() => ((quick = ""), draw()), ms);
     },
-    middle(next) {
+    middle(next, small = false) {
       if (next === what) return;
       what = next;
-      if (next) html(mid, next === "bug" ? FLY : icon(next));
-      cls(mid, "wt", next === "bug");
       cls(mid, "on", !!next);
+      if (!next) return; // 圖示留著，淡出的時候才不會先變空的
+      html(mid, next === "bug" ? FLY : icon(next));
+      cls(mid, "wt", next === "bug");
+      cls(mid, "cv", small);
     },
   };
 }

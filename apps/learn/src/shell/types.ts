@@ -1,5 +1,5 @@
 /** 伺服器先畫的頁面要用到的資料格式。畫頁面的函式全部是純函式：給資料、回一段網頁碼，不碰資料庫。 */
-import type { Viewer } from "../../../../packages/shared/src/member.ts";
+import type { Boot } from "../../../../packages/shared/src/boot.ts";
 
 /** 分享到 LINE、Facebook 時的預覽卡，也是瀏覽器分頁上的標題。 */
 export type Meta = {
@@ -24,6 +24,8 @@ export type ShellAssets = {
   frameJs: string;
   head: string;
   guide: string;
+  /** 上面那些程式的內容編號（sha256-…）：安全設定只准這幾段執行（headers.ts）。 */
+  hashes: string[];
   /** 用到才下載的檔案網址：單獨的舞台、串流播放程式。 */
   stage: string;
   hls: string;
@@ -31,16 +33,11 @@ export type ShellAssets = {
   app: { js: string[]; css: string[] };
 };
 
-/** 一開機就給 App 的資料（window.__BOOT__）：第一頁要的內容一起帶過去，App 不用再問一次。 */
-export type BootData = {
-  viewer: Viewer | null;
-  /** 前台一打開就要用到的設定。 */
-  front?: Record<string, unknown>;
-  /** { "/centers/1": 內容 }，鍵是 useApi() 用的路徑。 */
-  data?: Record<string, unknown>;
-};
+/** 一開機就給 App 的資料（window.__BOOT__）；格式的正本在 packages/shared/src/boot.ts。 */
+export type BootData = Boot;
 /**
  * 登入狀態：不知道的時候不可以畫成「請登入」。
- * unknown＝這次請求還沒辦法確定（例如帶著舊版網站的登入，正在換新的）。
+ * unknown＝帶著登入憑證、但這一刻還不知道是誰（會員中心忙，或舊版網站的登入正在換新的）。
  */
 export type Who = "unknown" | "guest" | "member";
+export const whoOf = (b: Pick<Boot, "viewer" | "unknown">): Who => (b.viewer ? "member" : b.unknown ? "unknown" : "guest");

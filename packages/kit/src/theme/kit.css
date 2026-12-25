@@ -25,6 +25,8 @@ input, textarea, select { font-family: inherit; }
 [data-in="fade"] { animation: hg-fade .2s ease-out both; }
 [data-in="pop"] { animation: hg-pop .28s cubic-bezier(.3, 1.5, .5, 1) both; }
 [data-in="rise"] { animation: hg-rise .32s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes hg-pill { 0% { transform: scale(.55, .7) } 60% { transform: scale(1.06, 1.04) } }
+[data-in="pill"] { animation: hg-pill .45s cubic-bezier(.3, 1.7, .5, 1) both; }
 [data-img] { transition: opacity .2s ease-out; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 /* 上拉面板：從下面彈上來；拖曳、收起由 ui/sheet-motion.web.ts 接手。 */

@@ -1,0 +1,16 @@
+/** 哪一頁要不要分頁列、亮哪一顆（純函式，測試看 tests/shell.test.ts）。 */
+import { tabOf, type TabKey } from "@shared/routes.ts";
+
+/** 自己佔滿整個畫面的頁：大門、聊天室、編輯工作室、管理中心（它有自己的選單）、LINE 綁定。 */
+const ALONE = /^\/(gate|auth|admin|studio|line\/link)(\/|$)|^\/chat\/./;
+export const isAlone = (path: string): boolean => ALONE.test(path);
+/**
+ * 亮哪一顆：分頁自己的頁就亮自己；從別的分頁點進來的頁（課程、中心…），亮的還是「從哪個分頁進來的」那一顆。
+ * from＝剛剛停在哪個分頁；直接打開網址進來的沒有，照網址猜。
+ */
+export function litTab(path: string, from: TabKey | null): TabKey {
+  const own = tabOf(path);
+  if (own && own !== "find") return own;
+  if (path === "/find") return "find";
+  return from ?? own ?? "home";
+}

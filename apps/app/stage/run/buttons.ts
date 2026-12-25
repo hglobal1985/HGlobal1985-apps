@@ -15,6 +15,8 @@ export type Buttons = {
   like(r: Reel, on: boolean, x?: number, y?: number): void;
   change(t: Target, c: Change): void;
   sound(muted: boolean): void;
+  /** 留言面板打開、影片縮成小卡時：小卡旁邊那顆讚。 */
+  mini(): void;
   badge(n: number): void;
 };
 export type ButtonHost = {
@@ -37,6 +39,14 @@ const same = (a: Target, b: Target) => a.kind === b.kind && a.id === b.id;
 
 export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Buttons {
   const why = (e: unknown) => h.flash(e instanceof Offline ? OFFLINE_MSG : UPGRADING_MSG);
+  const paintLike = (box: HTMLElement | null, r: Reel) => {
+    const b = box && $("[data-a=like]", box);
+    if (!b) return;
+    cls(b, "on", r.liked);
+    b.setAttribute("aria-label", likeAria(r));
+    b.setAttribute("aria-pressed", String(r.liked));
+    text($("span", b), kText(r.likes));
+  };
   const change = (t: Target, c: Change) =>
     h.each((r, page) => {
       const mine = same(r.target, t);
@@ -45,12 +55,9 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
       if (mine) for (const k of ["likes", "liked", "comments", "views", "likers"] as const) if (c[k] !== undefined) (r as Record<string, unknown>)[k] = c[k];
       if (owner && c.subscribed !== undefined) r.owner.subscribed = c.subscribed;
       if (owner && c.subs !== undefined) r.owner.subs = c.subs;
+      if (r === h.reel()) paintLike($(".mi", root), r);
       if (!page) return;
-      const like = $("[data-a=like]", page);
-      cls(like, "on", r.liked);
-      like?.setAttribute("aria-label", likeAria(r));
-      like?.setAttribute("aria-pressed", String(r.liked));
-      text($("[data-a=like] span", page), kText(r.likes));
+      paintLike(page, r);
       text($("[data-a=comments] span", page), kText(r.comments));
       text($(".nm small", page), countLine(r));
       const sub = $(".sb", page);
@@ -141,12 +148,14 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     like,
     change,
     sound(muted) {
-      const b = $(".vo", root);
-      if (!b || b.dataset.m === String(muted)) return;
-      b.dataset.m = String(muted);
-      html(b, icon(muted ? "mute" : "loud"));
-      b.setAttribute("aria-label", muted ? "打開聲音" : "關掉聲音");
+      root.querySelectorAll<HTMLElement>(".vo").forEach((b) => {
+        if (b.dataset.m === String(muted)) return;
+        b.dataset.m = String(muted);
+        html(b, icon(muted ? "mute" : "loud"));
+        b.setAttribute("aria-label", muted ? "打開聲音" : "關掉聲音");
+      });
     },
+    mini: () => (h.reel() ? paintLike($(".mi", root), h.reel()!) : undefined),
     badge: (n) => text($(".nv [data-t=chat] u", root), n > 99 ? "99+" : n > 0 ? String(n) : ""),
   };
 }
