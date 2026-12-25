@@ -12,7 +12,7 @@ import { RECIPE_PHOTOS_MAX, type RecipePhoto, cleanRecipeBody, cleanRecipeTitle,
 import { newPhoto, orderPhotos, photoById, photoOf, photosOf, putBackPhotos, wholePhotos } from "../albums/photos.ts";
 import { gjExpand } from "../media/ganjing.ts";
 import { dropImages } from "../media/store.ts";
-import { type RecipeRow, canEdit, canManage, putRecipe, recipesOn, wholeRecipe } from "./data.ts";
+import { type RecipeRow, canEdit, canManage, putRecipe, recipesOn } from "./data.ts";
 
 /** 晚幾秒才通知：馬上按復原的，就不會有人收到。 */
 const TELL_AFTER = 8;

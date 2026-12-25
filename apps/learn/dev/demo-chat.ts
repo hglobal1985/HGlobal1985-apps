@@ -62,5 +62,5 @@ export async function demoChat(env: Env, deps: Deps, exec: ExecutionContext): Pr
     st(b.chat, "INSERT INTO chat_broadcasts (by_sub, sender, parts_json, everyone, state, rev, total, created_at, send_at, live_at) VALUES ('secretary', ?, ?, 1, 'live', 1, 10, ?3, ?3, ?3)", HQ_ID, JSON.stringify([{ kind: "text", body: "示範廣播：下個月的課表已經放上來了，點「找課」就看得到。", p: 0 }]), ago(60 * 3)),
     ...["示範：存好了，點這裡打開 https://learn.hglobal1985.com/channel", "示範：這部影片存好了 https://learn.hglobal1985.com/me/space"].map((x, i) => st(b.chat, "INSERT INTO chat_line_log (line_user_id, dir, body, at) VALUES ('Udemo1', 'out', ?, ?)", x, ago(200 - i * 30))),
   ]);
-  await write(b.db, [st(b.db, "INSERT OR IGNORE INTO line_binds (line_user_id, member_id, created_at) VALUES ('Udemo1', 'partner', ?)", ago(9999))]);
+  await write(b.db, [st(b.db, "INSERT OR IGNORE INTO line_binds (line_id, member_id, created_at) VALUES ('Udemo1', 'partner', ?)", ago(9999))]);
 }

@@ -10,6 +10,7 @@ import { queued } from "../../kernel/jobs.ts";
 import { unnotify } from "../../kernel/notify.ts";
 import { undoable } from "../../kernel/undo.ts";
 import { type GateResult, type JoinPage, type JoinResult, type MyOrder, type OrderPage, iso, twDay } from "../../shared.ts";
+import { checkBadges } from "../achieve/uses.ts";
 import { type Course, type CourseGate, courseCard, needsReview } from "../catalog/index.ts";
 import { followStmt } from "../social/follow.ts";
 import { DONE, type EventRow, type OrderRow, WAIT, addEvents, addOrders, deskNames, enroll, event, faceOf, myOrder } from "./data.ts";
@@ -113,6 +114,7 @@ export async function join(c: Ctx): Promise<JoinResult> {
     throw e;
   }
   if (tell) c.after(tell.wake(), "通知審核的人");
+  if (!need) c.after(checkBadges(c, me.id), "看有沒有新的徽章");
   c.forget();
   return { order: await myOrder(c, await c.gate(), o, desk), already: false, undo: back.undo };
 }

@@ -11,7 +11,7 @@ import { AI_AT, type AiChange } from "./part.ts";
 import { ClaudeUse, DayUse } from "./usage.tsx";
 
 export default function AiCenter() {
-  const { data: v, fail, loading, reload } = useApi<AiView>(AI_AT, { fresh: 0, poll: 60_000 });
+  const { data: v, fail, loading, reload } = useApi<AiView>(AI_AT, { fresh: 0, poll: 60 });
   const [busy, setBusy] = useState(false);
   const change = async (x: AiChange) => {
     setBusy(true);

@@ -1,0 +1,117 @@
+/** 首頁：小樹、三件小事自己判斷、果實、三步上手；找課的標題列、系列頁、品牌頁、依類別挑。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type BrandPage, type FindPage, type HomePage, type SeriesPage, TASKS, type Task, type TaskPreview, cleanTasks, iso, pickTasks, taskDue, taskLine, twDay } from "../src/shared.ts";
+import { strip } from "../src/domains/find/series.ts";
+import { type World, world } from "./world.ts";
+
+const home = async (w: World, who: Parameters<World["as"]>[0]) => (await w.as(who).get<HomePage>("/home")).body;
+const setTasks = (w: World, list: Partial<Task>[], n = 3) => w.as("super").put("/admin/settings/tasks", { change: { on: true, n, goal: 20, list: list.map((t, i) => ({ id: `t${i}`, on: true, pin: true, n: 1, ...t })) } });
+
+test("訪客：沒有小樹和三件小事，看得到課和捷徑", async () => {
+  const w = await world();
+  const h = await home(w, "guest");
+  assert.equal(h.tree, null);
+  assert.deepEqual([h.tasks, h.resume, h.steps, h.grove], [[], [], [], null]);
+  assert.ok(h.heads.some((x) => x.key === "courses" && x.count! > 0));
+  assert.equal(h.heads.some((x) => x.key === "homework"), false);
+});
+
+test("小樹：澆水一天一次，連續天數和累計天數", async () => {
+  const w = await world();
+  const today = twDay();
+  w.env.WATCH.raw.exec(`INSERT INTO watch_days (day, member_id, unit_id, seconds, lessons) VALUES ('${twDay(Date.now() - 86_400_000)}', 'partner', 'u1', 600, 1), ('2026-01-05', 'partner', 'u1', 60, 1)`);
+  assert.deepEqual([(await home(w, "partner")).tree!.streak, (await home(w, "partner")).tree!.watered], [1, false]);
+  const r = await w.as("partner").post<{ tree: { streak: number; days: number; week: boolean[] } }>("/home/water", {});
+  assert.deepEqual([r.body.tree.streak, r.body.tree.days], [2, 3]);
+  await w.as("partner").post("/home/water", {});
+  assert.deepEqual(w.all("SELECT day, n FROM day_done WHERE member_id = 'partner'"), [{ day: today, n: 1 }]);
+  assert.deepEqual((await home(w, "partner")).tree!.week.slice(-2), [true, true]);
+});
+
+test("三件小事：系統自己判斷做完沒；全部做完結一顆果實，只算一次", async () => {
+  const w = await world();
+  await setTasks(w, [{ do: "comment" }, { do: "share" }, { do: "reels", n: 2 }]);
+  let h = await home(w, "partner");
+  assert.deepEqual(h.tasks.map((t) => [t.do, t.now, t.n, t.done]), [["comment", 0, 1, false], ["share", 0, 1, false], ["reels", 0, 2, false]]);
+  w.env.DB.raw.exec(`INSERT INTO comments (id, kind, target_id, member_id, body, created_at) VALUES ('cm1', 'lesson', 'x', 'partner', '好', '${iso()}')`);
+  await w.as("partner").post("/did", { what: "copy_link" });
+  await w.drain();
+  w.env.EVENTS.raw.exec(`INSERT INTO reel_me (member_id, reel, n, views, sec, opened, at) VALUES ('partner', 'a', 1, 1, 9, 0, '${iso()}'), ('partner', 'b', 1, 1, 9, 0, '${iso()}'), ('partner', 'c', 1, 0, 1, 0, '${iso()}')`);
+  h = await home(w, "partner");
+  assert.deepEqual(h.tasks.map((t) => t.done), [true, true, true]);
+  assert.equal(h.tree!.fruits, 1);
+  await w.drain();
+  assert.equal((await home(w, "partner")).tree!.fruits, 1);
+  await w.drain();
+  assert.equal(w.one<{ n: number }>("SELECT n FROM day_done WHERE what = 'fruit'")!.n, 1);
+});
+
+test("任務給誰看：獎銜、中心、身分；看完的課不再出現；預覽七天", async () => {
+  const w = await world();
+  const who = { kinds: [], min: "", max: "", units: [], roles: [] };
+  await setTasks(w, [{ do: "link", target: "https://example.com/a", text: "看公告", who: { ...who, units: ["u2"] } }, { do: "schedule", who: { ...who, kinds: ["partner"] } }, { do: "course", target: "c-good" }]);
+  assert.deepEqual((await home(w, "partner")).tasks.map((t) => t.do), ["schedule", "course"]);
+  assert.deepEqual((await home(w, "newbie")).tasks.map((t) => t.do), ["link", "schedule", "course"]);
+  assert.equal((await home(w, "consumer")).tasks.some((t) => t.do === "schedule"), false);
+  const p = await w.as("super").post<TaskPreview>("/admin/tasks/preview", { person: { kind: "partner", rankLevel: 0, unit: "u2", roles: [] } });
+  assert.equal(p.body.days.length, 7);
+  assert.equal(p.body.days[0]!.items[0]!.line, "看公告");
+  assert.equal((await w.as("partner").post("/admin/tasks/preview", {})).status, 403);
+});
+
+test("接著看：沒看完的最近幾支，打不開的不放", async () => {
+  const w = await world();
+  const l = w.one<{ id: string; play_id: string }>("SELECT id, play_id FROM lessons WHERE course_id = 'c-good' AND media_id IS NOT NULL LIMIT 1")!;
+  w.env.WATCH.raw.exec(`INSERT INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES
+    ('partner', '${l.play_id}', '${l.id}', 'c-good', '', 40, 125, 100, NULL, '2026-12-20T01:00:00.000Z', '2026-12-24T02:00:00.000Z'), ('partner', '沒有了', 'x', 'x', '', 40, 5, 100, NULL, '2026-12-20T01:00:00.000Z', '2026-12-24T03:00:00.000Z')`);
+  const h = await home(w, "partner");
+  assert.deepEqual(h.resume.map((r) => [r.tile.id, r.pos, r.pct]), [[l.id, 125, 40]]);
+  assert.equal(h.tasks.find((t) => t.do === "continue")?.href, h.resume[0]!.tile.path);
+});
+
+test("三件小事的挑法：固定的一定在，其他每天輪流；星期、日期區間、活動前幾天", () => {
+  const list = cleanTasks(TASKS).list;
+  const a = pickTasks(list, 3, "2026-12-25").map((t) => t.id);
+  const b = pickTasks(list, 3, "2026-12-26").map((t) => t.id);
+  assert.equal(a[0], "t-go");
+  assert.equal(a.length, 3);
+  assert.notDeepEqual(a, b);
+  const when = { on: "week" as const, days: [5], from: "", to: "", before: 3 };
+  assert.deepEqual([taskDue(when, "2026-12-25"), taskDue(when, "2026-12-26")], [true, false]);
+  assert.equal(taskDue({ ...when, on: "range", from: "2026-12-01", to: "2026-12-24" }, "2026-12-25"), false);
+  assert.equal(taskDue({ ...when, on: "event" }, "2026-12-25", ["2026-12-27"]), true);
+  assert.equal(taskDue({ ...when, on: "event" }, "2026-12-25", ["2026-12-30"]), false);
+  assert.equal(taskLine({ do: "reels", n: 5, text: "" }), "看 5 支短影音");
+  assert.equal(cleanTasks({ list: [{ id: "a", do: "link", target: "javascript:alert(1)" }] }).list[0]!.target, "");
+});
+
+test("找課：標題列照設定的順序和名稱；系列兩張以上才是系列卡；身分看不到的那一列不出現", async () => {
+  const w = await world();
+  const f = (await w.as("partner").get<FindPage>("/find")).body;
+  assert.deepEqual(f.heads.slice(0, 2).map((x) => x.key), ["mine", "courses"]);
+  const tiles = f.heads[1]!.tiles;
+  assert.ok(tiles.some((t) => t.kind === "series" && t.courses > 1) || tiles.every((t) => t.kind === "course"));
+  assert.ok(tiles.every((t) => t.title && t.path.startsWith("/")));
+  await w.as("super").put("/admin/settings/heads", { change: { list: [{ key: "recipes", title: "廚房" }, { key: "courses", title: "" }] } });
+  const g = (await w.as("super").get<FindPage>("/find")).body;
+  assert.deepEqual(g.heads.slice(0, 2).map((x) => x.title), ["廚房", "寰宇課程"]);
+  assert.equal((await w.as("consumer").get<FindPage>("/find")).body.heads.some((x) => x.key === "centers"), false);
+});
+
+test("系列頁、品牌頁、依類別挑", async () => {
+  const w = await world();
+  const s = await w.as("partner").get<SeriesPage>("/series/s-night");
+  assert.equal(s.status, 200);
+  assert.ok(s.body.courses.length > 0 && s.body.courses.every((x) => x.row));
+  assert.equal((await w.as("partner").get("/series/沒有這個")).status, 404);
+  const b = await w.as("partner").get<BrandPage>("/brands/b-food");
+  assert.equal(b.status, 200);
+  assert.ok(b.body.kinds.length > 0);
+  const picks = (await w.as("partner").get<{ groups: { kind: string; items: { value: string; n: number }[] }[] }>("/find/picks")).body.groups;
+  const cat = picks.find((x) => x.kind === "cat")?.items[0];
+  if (cat) assert.equal((await w.as("partner").get<{ total: number }>(`/find/pick?kind=cat&value=${encodeURIComponent(cat.value)}`)).body.total, cat.n);
+  assert.equal((await w.as("partner").get("/find/pick?kind=xx&value=1")).status, 400);
+  assert.equal(strip("海外旅遊特攻營第3屆", "海外旅遊特攻營"), "第3屆");
+  assert.equal(strip("特攻營", "特攻營"), "特攻營");
+});

@@ -1,5 +1,5 @@
 /** confirm.tsx 排隊的詢問，畫在這裡。只由 hosts.tsx 載入。 */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { useTheme } from "../theme/theme.tsx";
 import { BottomSheet, useSheetDismiss } from "./bottom-sheet.tsx";
@@ -14,11 +14,12 @@ export default function DialogHost() {
 }
 
 function Dialog({ ask }: { ask: Ask }) {
-  const [picked, setPicked] = useState<string | null>(null);
+  // 用 ref 不用 state：按下去的同一刻面板就開始關，這時候 state 還是舊的，答案會變成「取消」。
+  const picked = useRef<string | null>(null);
   return (
-    <BottomSheet title={ask.title} onClose={() => ask.done(picked)} closeLabel={ask.pair ? false : ask.cancel}>
+    <BottomSheet title={ask.title} onClose={() => ask.done(picked.current)} closeLabel={ask.pair ? false : ask.cancel}>
       {ask.message ? <Text tone="muted">{ask.message}</Text> : null}
-      <Body ask={ask} pick={setPicked} />
+      <Body ask={ask} pick={(key) => void (picked.current = key)} />
     </BottomSheet>
   );
 }

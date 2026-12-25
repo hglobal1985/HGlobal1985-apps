@@ -82,7 +82,8 @@ test("訪客看過的記在他的手機：下次打開先給沒看過的", async
   const cookie = { cookie: `${SEEN_COOKIE}=${first.map((r) => seenMark(r.id)).join("")}` };
   for (let i = 0; i < 5; i++) {
     const next = reels(await feed(w, "guest", "tab=for", cookie)).map((r) => r.lessonId);
-    assert.deepEqual(next.filter((id) => first.some((r) => r.lessonId === id)), []);
+    // 示範資料裡公益只有一支（l-g1），輪到公益就只好重播它。
+    assert.deepEqual(next.filter((id) => id !== "l-g1" && first.some((r) => r.lessonId === id)), []);
   }
   assert.equal(seenMark("abc~2"), seenMark("abc"), "第二輪的也算同一支");
 });

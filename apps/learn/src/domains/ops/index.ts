@@ -2,6 +2,10 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { checkApps } from "./apps.ts";
+import { drillJob, startDrill } from "./backup/drill.ts";
+import { makeBackup, startBackup } from "./backup/make.ts";
+import { backupCheck, backupDetail, backupDiff, backupNow, backupsPage, drillCheck, drillId, drillNow, startRestore, todayId } from "./backup/page.ts";
+import { restoreJob } from "./backup/restore.ts";
 import { costCheck, costPage, costWatches, noteCost, noteMux, pausedTodo, resumeApp, setBillDay, setKey, undoBillDay } from "./cost.ts";
 import { markError } from "./errors.ts";
 import { healthPage } from "./health.ts";
@@ -13,12 +17,18 @@ import { tables } from "./tables.ts";
 import { watches } from "./watches.ts";
 import { fixJobs, runNow, undoJobs } from "./work.ts";
 
+/** 健康看板上，由各個檔案自己算的燈。 */
+const LAMPS = [
+  { key: "cost", label: "雲端花費", ask: costCheck },
+  { key: "backup", label: "每天備份", ask: backupCheck },
+  { key: "drill", label: "每月還原演練", ask: drillCheck },
+];
 export const ops: Domain = {
   name: "ops",
   tables,
   routes: [
     post("/speed", "open", postSpeed),
-    get("/admin/health", "page:health", (c) => healthPage(c, [{ key: "cost", label: "雲端花費", ask: costCheck }])),
+    get("/admin/health", "page:health", (c) => healthPage(c, LAMPS)),
     post("/admin/health/errors/:sig", "page:health", markError),
     post("/admin/health/jobs/:kind", "page:health", fixJobs),
     post("/admin/health/crons/:name", "page:health", runNow),
@@ -26,11 +36,24 @@ export const ops: Domain = {
     post("/admin/cost/resume", "page:cost", resumeApp),
     put("/admin/cost/day", "page:cost", setBillDay),
     put("/admin/cost/key", "page:cost", setKey),
+    get("/admin/backups", "page:backups", backupsPage),
+    post("/admin/backups", "page:backups", backupNow),
+    post("/admin/backups/drill", "page:backups", drillNow),
+    get("/admin/backups/:id", "page:backups", backupDetail),
+    get("/admin/backups/:id/diff", "page:backups", backupDiff),
+    post("/admin/backups/:id/restore", "page:backups", startRestore),
     get("/admin/versions", "page:versions", versionsPage),
     post("/admin/versions/:id/back", "page:versions", backTo),
   ],
   site: [get("/preview", "open", enterPreview), get("/preview/off", "open", leavePreview)],
+  jobs: {
+    "ops.backup": { label: "備份全部資料", lane: "heavy", maxTries: 4, run: makeBackup },
+    "ops.restore": { label: "把備份放回去", lane: "heavy", maxTries: 4, run: restoreJob },
+    "ops.drill": { label: "演練還原", lane: "heavy", maxTries: 3, run: drillJob },
+  },
   crons: [
+    { name: "ops.backup", label: "每天備份全部資料", every: "daily@03:12", run: (j) => startBackup(j, todayId()).then(() => ({ note: "開始備份" })) },
+    { name: "ops.drill", label: "每月拿備份真的還原一次", every: "monthly@1-05:10", run: (j) => startDrill(j, drillId(j.ms)).then((id) => ({ note: id ? `拿 ${id} 的備份演練` : "還沒有備份" })) },
     { name: "ops.apps", label: "看每一款 App 好不好", every: "5m", run: checkApps },
     { name: "ops.release", label: "新版上線後盯著看", every: "1m", run: watchRelease },
     { name: "ops.cost", label: "記下雲端用了多少", every: "1h", run: noteCost },
