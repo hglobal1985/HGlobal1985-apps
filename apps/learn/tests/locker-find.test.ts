@@ -145,7 +145,7 @@ test("放進清單的檔案：看不到的、刪掉的不列", async () => {
   const tiles = async (who: string): Promise<string[]> => {
     const viewer = who === "guest" ? null : { ...w.cards.find((c) => c.id === who)!, sid: "s", unsure: false, needsSetup: false, waiting: [] };
     const c = { ...w, db: w.env.DB, env: w.env, roster: w.roster, viewer, unknown: false, viewing: false, mem: w.env.MEMORY, ms: Date.now(), now: new Date().toISOString(), settings: async () => ({}), chat: w.env.CHAT } as never;
-    return (await domains.find((x) => x.name === "locker")!.tiles!.file!(c, [a, b, d].map((f) => ({ kind: "file" as const, id: f.id })))).map((t) => t.title);
+    return (await domains.find((x) => x.name === "locker")!.tiles!.file!(c, [a, b, d].map((f) => ({ kind: "file" as const, id: f.id })))).map((t) => t.title).sort();
   };
   assert.deepEqual(await tiles("guest"), ["公開.pdf"]);
   assert.deepEqual(await tiles("partner"), ["公開.pdf", "私密.pdf"]);
