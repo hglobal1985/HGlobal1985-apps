@@ -9,9 +9,10 @@ import type { CardPick, Published } from "@shared/studio-api.ts";
 import { diff, type StudioCourse } from "@shared/studio.ts";
 import { CardBlocks } from "./block-form.tsx";
 import { carry } from "./carry.ts";
+import { pour, toAdd } from "./imports/pour.ts";
+import { startSyncs, stopSyncs } from "./imports/start.ts";
 import { IntakeBox } from "./intake-box.ts";
 import { IntakeList } from "./intake-list.tsx";
-import { addLessons } from "./order.ts";
 import { stale } from "./publish.ts";
 
 export default function AddSheet({ onClose }: { onClose: () => void }) {
@@ -43,23 +44,25 @@ function Foot({ box }: { box: IntakeBox }) {
   const [to, setTo] = useState<{ card: CardPick; block: string } | null>(null);
   const [pick, setPick] = useState(false);
   const [busy, setBusy] = useState(false);
-  const n = items.filter((x) => x.on && x.state === "ok").length;
+  const n = items.filter((x) => x.on && x.state === "ok").reduce((sum, x) => sum + (x.plan ? toAdd(x.plan, null).length : 1), 0);
   const reading = items.some((x) => x.state === "wait" || x.state === "busy");
   const add = async () => {
-    const { lessons, media } = box.ready();
+    const load = box.ready();
     if (!to) {
-      carry.set({ lessons, media });
+      carry.set(load);
       box.clear();
       return close(() => go("/studio/new?kind=list"));
     }
     setBusy(true);
     try {
       const now = await api<StudioCourse>("GET", `/studio/courses/${to.card.id}`);
-      const next = addLessons(now.doc, lessons, now.doc.blocks[to.block] ? to.block : "");
-      const r = await api<Published>("POST", `/studio/courses/${to.card.id}/publish`, { edits: diff(now.doc, next), keep: [] });
+      const got = pour(now.doc, load, now.doc.blocks[to.block] ? to.block : "");
+      const edits = diff(now.doc, got.doc);
+      const r = Object.keys(edits).length ? await api<Published>("POST", `/studio/courses/${to.card.id}/publish`, { edits, keep: [] }) : null;
+      const syncs = startSyncs(to.card.id, got.after, got.doc);
       stale(to.card.id);
       box.clear();
-      close(() => (r.undo ? undoBar({ ...r.undo, label: `加了 ${lessons.length} 筆到《${to.card.title}》` }, () => stale(to.card.id)) : flashText("加好了")));
+      close(() => (r?.undo ? undoBar({ ...r.undo, label: `加了 ${got.added.length} 筆到《${to.card.title}》` }, () => (stale(to.card.id), void stopSyncs(syncs))) : flashText(got.after.length ? "設好了，之後有新的會自動加進來" : "這張卡都已經有了")));
     } catch (e) {
       flashText(errorText(e), "bad");
       setBusy(false);
@@ -79,7 +82,7 @@ function Foot({ box }: { box: IntakeBox }) {
       </View>
       {pick ? (
         <BottomSheet title="放到哪一張卡" tall scroll={false} onClose={() => setPick(false)}>
-          <CardBlocks path="/studio/cards" skip="" onPick={(card, block) => setTo({ card, block })} />
+          <CardBlocks path="/studio/cards" skip="" onPick={(card, block) => (setTo({ card, block }), box.aim(card.id))} />
         </BottomSheet>
       ) : null}
     </View>

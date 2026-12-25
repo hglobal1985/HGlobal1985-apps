@@ -4,6 +4,7 @@ import type { CardPage, PageCard } from "../../kernel/at.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { notFound } from "../../kernel/http.ts";
 import { unitById } from "../../kernel/org.ts";
+import { photoOf } from "../albums/photos.ts";
 import type { Reach } from "../catalog/access.ts";
 import { courseCard, lessonRow } from "../catalog/index.ts";
 import type { Lesson } from "../catalog/types.ts";
@@ -20,7 +21,7 @@ export async function centerUnit(c: Ctx): Promise<Unit> {
 
 export async function centerPage(c: Ctx): Promise<CenterPage> {
   const u = await centerUnit(c);
-  const [book, cat, g, tabs, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
+  const [book, cat, g, tabs, album, state, reach] = await Promise.all([bookOf(c), c.catalog(), c.gate(), c.settings("center_tabs"), c.settings("album"), followOf(c, c.viewer?.id ?? null, "center", u.id), c.reach()]);
   const card = centerCard(book, cat, g, u);
   const info = infoOf(book, u.id);
   const today = twDay(c.ms);
@@ -29,6 +30,8 @@ export async function centerPage(c: Ctx): Promise<CenterPage> {
   return {
     ...card, unitName: u.name,
     tabs: [...(u.kind === "hq" ? [{ key: "way" as const, label: "交通方式" }] : []), ...tabs.list.filter((t) => !t.hidden && show(t.key)).map((t) => ({ key: t.key, label: t.label }))],
+    photoSec: album.photoSec,
+    photos: (book.covers[u.id] ?? []).map(photoOf),
     schedules: (book.months[u.id] ?? []).map(monthPic),
     posters: postersOf(book, cat, g, u),
     soon: g

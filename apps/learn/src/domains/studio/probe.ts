@@ -1,5 +1,6 @@
 /** 貼上網址（或傳好聲音檔）：自動帶出標題、長度、日期、像是誰分享的，同時把影片記下來，發布時才認得。 */
 import { type FileDoc, type MediaInfo, type PersonDoc, type Probe, fileKind, httpsUrl, isSuper, kindOfUrl, minutesOf, norm, studioId, videoLink } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
@@ -10,20 +11,25 @@ import { pageInfo } from "../../kernel/webpage.ts";
 const NONE: Probe = { media: null, file: null, list: null, title: "", on: null, minutes: 0, people: [], same: [] };
 
 /** 標題裡有沒有認得的名字（「王示範－夢想從這裡開始」）。名字要兩個字以上；長的先比，比到的就挖掉。 */
-export async function guessPeople(c: Ctx, cat: Catalog, title: string): Promise<PersonDoc[]> {
-  let left = norm(title);
-  const hits = new Map<string, number>();
-  for (const [key, p] of [...cat.names].filter(([k, p]) => k.length >= 2 && p.lessons.length > 0).sort((x, y) => y[0].length - x[0].length)) {
-    const at = left.indexOf(key);
-    if (at < 0) continue;
-    if (!hits.has(p.id)) hits.set(p.id, at);
-    left = left.replaceAll(key, "\u0001".repeat(key.length));
-  }
-  const ids = [...hits].sort((x, y) => x[1] - y[1]).slice(0, 3).map(([id]) => id);
-  if (!ids.length) return [];
-  const list = await rows<{ id: string; name: string; rank: string; title: string }>(c.db, "SELECT id, name, rank, title FROM people WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
-  return ids.flatMap((id) => list.filter((r) => r.id === id).map((r): PersonDoc => ({ ...r, role: "speaker", face: false })));
+export async function guessPeople(c: Base, cat: Catalog, titles: readonly string[]): Promise<PersonDoc[][]> {
+  const names = [...cat.names].filter(([k, p]) => k.length >= 2 && p.lessons.length > 0).sort((x, y) => y[0].length - x[0].length);
+  const found = titles.map((title) => {
+    let left = norm(title);
+    const hits = new Map<string, number>();
+    for (const [key, p] of names) {
+      const at = left.indexOf(key);
+      if (at < 0) continue;
+      if (!hits.has(p.id)) hits.set(p.id, at);
+      left = left.replaceAll(key, "\u0001".repeat(key.length));
+    }
+    return [...hits].sort((x, y) => x[1] - y[1]).slice(0, 3).map(([id]) => id);
+  });
+  const ids = [...new Set(found.flat())];
+  if (!ids.length) return titles.map(() => []);
+  const list = new Map((await rows<{ id: string; name: string; rank: string; title: string }>(c.db, "SELECT id, name, rank, title FROM people WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids))).map((r) => [r.id, r]));
+  return found.map((who) => who.flatMap((id): PersonDoc[] => (list.has(id) ? [{ ...list.get(id)!, role: "speaker", face: false }] : [])));
 }
+const guessOne = async (c: Ctx, title: string): Promise<PersonDoc[]> => (await guessPeople(c, await c.catalog(), [title]))[0]!;
 const sameIn = (cat: Catalog, id: string): Probe["same"] => {
   const seen = new Set<string>();
   return [...cat.lessons.values()].flatMap((l) => (l.media?.id === id && !seen.has(l.course.id) && seen.add(l.course.id) ? [{ title: l.course.title, path: l.course.path }] : [])).slice(0, 5);
@@ -31,7 +37,7 @@ const sameIn = (cat: Catalog, id: string): Probe["same"] => {
 async function video(c: Ctx, f: Found): Promise<Probe> {
   const [cat] = await Promise.all([c.catalog(), saveMedia(c, f).run()]);
   const { on, ...media } = f;
-  return { ...NONE, media, title: f.title, on, minutes: minutesOf({ media: f.id, start: null, end: null, minutes: 0 }, f.seconds), people: await guessPeople(c, cat, f.title), same: sameIn(cat, f.id) };
+  return { ...NONE, media, title: f.title, on, minutes: minutesOf({ media: f.id, start: null, end: null, minutes: 0 }, f.seconds), people: (await guessPeople(c, cat, [f.title]))[0]!, same: sameIn(cat, f.id) };
 }
 
 export async function probe(c: Ctx): Promise<Probe> {
@@ -54,7 +60,7 @@ export async function probe(c: Ctx): Promise<Probe> {
   const type = kindOfUrl(u);
   const title = page.title ?? fileKind(type).title;
   const file: FileDoc = { id: studioId("f"), main: true, name: title, kind: "link", type, key: null, hash: null, url: u.toString(), size: 0, mime: "" };
-  return { ...NONE, file, title, on: page.on, people: page.title ? await guessPeople(c, await c.catalog(), page.title) : [] };
+  return { ...NONE, file, title, on: page.on, people: page.title ? await guessOne(c, page.title) : [] };
 }
 const isGanjingLike = (id: string): boolean => /^1/.test(id) && id.length >= 20 && id.length <= 40;
 
@@ -66,5 +72,5 @@ async function sound(c: Ctx, key: string, seconds: number, name: string): Promis
   const sec = Math.min(86_400, Math.max(0, Math.round(seconds)));
   const media: MediaInfo = { id: `r2:${key}`, type: "audio", ref: key, seconds: sec, ratio: null, title, poster: null, hls: null, dead: null };
   await saveMedia(c, { ...media, on: null }).run();
-  return { ...NONE, media, title, minutes: sec ? Math.ceil(sec / 60) : 0, people: await guessPeople(c, await c.catalog(), title) };
+  return { ...NONE, media, title, minutes: sec ? Math.ceil(sec / 60) : 0, people: await guessOne(c, title) };
 }

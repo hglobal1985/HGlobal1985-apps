@@ -9,7 +9,7 @@ import { centerPath, pubUrl } from "../catalog/index.ts";
 import type { Catalog, Course } from "../catalog/types.ts";
 
 export type CenterInfo = { shown: string; address: string; mapUrl: string; parking: Parking[]; listId: string | null };
-type Month = { ym: string; key: string; ver: number; at: string; by: string };
+type Month = { ym: string; key: string; ver: number; shape: number; at: string; by: string };
 export type CenterBook = {
   info: Record<string, CenterInfo>;
   lists: { id: string; name: string; spots: Parking[] }[];
@@ -24,11 +24,11 @@ const NONE: CenterInfo = { shown: "", address: "", mapUrl: "", parking: [], list
 
 export const bookOf = (b: Base): Promise<CenterBook> =>
   b.snapshot<CenterBook>("centers", ["centers"], async () => {
-    const [info, lists, months, photos, texts] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }]>(
+    const [info, lists, months, photos, texts] = await many<[Record<string, string>, Record<string, string>, { unit_id: string; ym: string; pic_key: string; ver: number; shape: number; at: string; by_id: string }, PhotoRow, { image: string; text: string }]>(
       b.db,
       st(b.db, "SELECT unit_id, shown_name, address, map_url, parking_json, parking_list_id FROM center_info"),
       st(b.db, "SELECT id, name, spots_json FROM parking_lists ORDER BY pos, name"),
-      st(b.db, "SELECT unit_id, ym, pic_key, ver, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
+      st(b.db, "SELECT unit_id, ym, pic_key, ver, shape, at, by_id FROM center_schedules ORDER BY unit_id, ym DESC"),
       st(b.db, `${PHOTOS} WHERE p.kind = 'center' ORDER BY p.target_id, p.use, p.pos, p.created_at`),
       st(b.db, "SELECT t.image, t.text FROM courses c JOIN image_texts t ON t.image = c.edm_key WHERE c.edm_key IS NOT NULL AND t.text <> ''"),
     );
@@ -40,7 +40,7 @@ export const bookOf = (b: Base): Promise<CenterBook> =>
     return {
       info: Object.fromEntries(info.map((r) => [r.unit_id!, { shown: r.shown_name!, address: r.address!, mapUrl: r.map_url!, parking: cleanParking(parse(r.parking_json, [])), listId: r.parking_list_id ?? null }])),
       lists: lists.map((r) => ({ id: r.id!, name: r.name!, spots: cleanParking(parse(r.spots_json, [])) })),
-      months: group(months, (r) => r.unit_id, (r) => ({ ym: r.ym, key: r.pic_key, ver: r.ver, at: r.at, by: r.by_id })),
+      months: group(months, (r) => r.unit_id, (r) => ({ ym: r.ym, key: r.pic_key, ver: r.ver, shape: r.shape, at: r.at, by: r.by_id })),
       covers: group(photos.filter((p) => p.use === "cover"), (r) => r.target_id, (r) => r),
       posters: group(photos.filter((p) => p.use === "edm"), (r) => r.target_id, (r) => r),
       texts: Object.fromEntries(texts.map((r) => [r.image, r.text])),
@@ -52,7 +52,7 @@ export const nameOf = (book: CenterBook, u: Pick<Unit, "id" | "name">): string =
 
 /** 這個中心主辦的課；寰宇總部連「指導單位是總部」的也算。 */
 export const coursesOf = (cat: Catalog, u: Unit): Course[] => cat.list.filter((x) => x.hosts.some((h) => h.unit === u.id) || (u.kind === "hq" && x.guidanceUnit === u.id));
-export const monthPic = (m: Month): MonthPic => ({ ym: m.ym, pic: { src: pubUrl(m.key, m.ver) } });
+export const monthPic = (m: Month): MonthPic => ({ ym: m.ym, pic: { src: pubUrl(m.key, m.ver), ...(m.shape > 0 ? { ratio: m.shape } : {}) } });
 export const coverPics = (book: CenterBook, unit: string): Pic[] => (book.covers[unit] ?? []).map((r) => photoOf(r).pic);
 
 /** 活動海報：自己上傳還沒有日期的放最前面（剛傳的在前），接著是沒有日期的課程海報，最後照活動日期新到舊。 */

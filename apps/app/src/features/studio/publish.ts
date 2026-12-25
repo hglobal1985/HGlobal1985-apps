@@ -6,6 +6,7 @@ import { flashText, undoBar } from "@kit/ui";
 import type { Published } from "@shared/studio-api.ts";
 import { blankDoc, checkDoc, type Clash, diff, merge, type Problem, readPath, type StudioCourse } from "@shared/studio.ts";
 import type { Desk } from "./desk.ts";
+import { startSyncs, stopSyncs } from "./imports/start.ts";
 
 /** 內容換了，這些頁面的資料都要重抓。 */
 export const stale = (id?: string): void => void refresh("/courses", "/find", "/series", "/brands", "/home", "/studio/options", ...(id ? [`/studio/courses/${id}/versions`] : []));
@@ -54,10 +55,12 @@ export async function publish(desk: Desk, how: { quiet?: boolean; onMade?: (cour
     desk.problems.set([]);
     desk.clashes.set(null);
     if (desk.fresh) desk.forget();
+    const syncs = startSyncs(r.course.id, desk.after, doc);
+    desk.after = [];
     desk.take(r.course, doc);
     stale(r.course.id);
     feel("done");
-    if (r.undo) undoBar(r.undo, () => (stale(r.course.id), desk.fresh ? leavePage("/find") : desk.reload()));
+    if (r.undo) undoBar(r.undo, () => (stale(r.course.id), void stopSyncs(syncs), desk.fresh ? leavePage("/find") : desk.reload()));
     else if (!how.quiet) flashText("發布好了");
     if (desk.fresh) how.onMade?.(r.course);
     return true;
