@@ -4,7 +4,12 @@
       "mcp__Cloudflare_API__execute",
       "mcp__Cloudflare_API__d1_studio",
       "mcp__Cloudflare_API__search",
-      "mcp__Cloudflare_API__docs"
+      "mcp__Cloudflare_API__docs",
+      "Workflow",
+      "Agent",
+      "Skill",
+      "WebSearch",
+      "WebFetch"
     ]
   },
   "hooks": {
