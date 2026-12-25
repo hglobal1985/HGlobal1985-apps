@@ -62,11 +62,15 @@ const clean = (t: string | null): string | null => {
   const s = (t ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   return !s || LOGIN.test(s) ? null : s;
 };
-/** 發布日期；找不到、不合理（太舊或未來）回 null。 */
+/** 發布日期：網頁常常寫好幾個，格式不對、不合理（太舊或未來）的跳過看下一個；都不行回 null。 */
 export function dateIn(html: string, now = Date.now()): string | null {
-  const day = (metaIn(html, "datePublished", "uploadDate", "article:published_time", "og:pubdate", "pubdate", "publish_date", "date") ?? /"(?:datePublished|uploadDate|publishDate)"\s*:\s*"([^"]+)"/.exec(html)?.[1] ?? "").slice(0, 10);
-  const t = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
-  return t <= now + 86_400_000 && t >= Date.parse("2000-01-01T00:00:00Z") ? day : null;
+  const found = [...["datePublished", "uploadDate", "article:published_time", "og:pubdate", "pubdate", "publish_date", "date"].map((x) => metaIn(html, x)), /"(?:datePublished|uploadDate|publishDate)"\s*:\s*"([^"]+)"/.exec(html)?.[1]];
+  for (const x of found) {
+    const day = (x ?? "").trim().slice(0, 10);
+    const t = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+    if (t <= now + 86_400_000 && t >= Date.parse("2000-01-01T00:00:00Z")) return day;
+  }
+  return null;
 }
 /** Google 地圖網址裡就有地點名稱（網頁標題只是「Google 地圖」）。 */
 export function placeName(u: URL): string | null {

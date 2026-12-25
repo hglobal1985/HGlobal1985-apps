@@ -4,6 +4,7 @@ import type { Domain } from "../../kernel/domain.ts";
 import type { Job } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
 import { holders } from "../../kernel/org.ts";
+import { coverOf } from "../catalog/cards.ts";
 import { undoRoster, undoZone } from "./apply.ts";
 import { undoBrand, undoBrandGone, undoBrandOrder } from "./brands.ts";
 import { undoPublish } from "./publish.ts";
@@ -58,9 +59,11 @@ export const studio: Domain = {
       kind: "unsorted",
       label: "還沒歸到系列的課",
       unit: "張",
+      icon: "ph-folder-open-fill",
+      tint: "orange",
       mine: async (c) => {
         const list = isSuper(c.me) ? await unsorted(c) : [];
-        return { n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: ["還沒有系列，找課看不到，請選一個系列"], at: x.createdAt, link: `${x.path}?edit=1` })) };
+        return { n: list.length, items: list.map((x) => ({ id: `unsorted:${x.id}`, kind: "unsorted", title: x.title, lines: ["還沒有系列，找課看不到，請選一個系列"], at: x.createdAt, link: `/studio/${x.id}`, pic: coverOf(x.art, null) })) };
       },
       waiting: async (b) => {
         const list = await unsorted(b);
