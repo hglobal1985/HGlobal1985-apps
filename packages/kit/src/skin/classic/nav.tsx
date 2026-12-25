@@ -34,7 +34,7 @@ function Tab({ tab, on, onPick, height, text }: { tab: NavTab; on: boolean; onPi
   const { c } = useTheme();
   const ink = on ? c.navPillText : c.navText;
   return (
-    <Press role="tab" aria-selected={on} label={tab.badge ? `${tab.label}，${tab.badge} 則新的` : tab.label} squeeze="none" onPress={() => onPick(tab)} style={{ flex: 1, height, alignItems: "center", justifyContent: "center", gap: 2 }}>
+    <Press role="tab" aria-selected={on} label={`${tab.label}${tab.badge ? `，${tab.badge} 則新的` : ""}${tab.away ? "，再按一次回到第一頁" : ""}`} squeeze="none" onPress={() => onPick(tab)} style={{ flex: 1, height, alignItems: "center", justifyContent: "center", gap: 2 }}>
       {/* 黃色膠囊：換過來時彈一下（theme/kit.css 的 pill）。 */}
       {on ? <View {...({ dataSet: { in: "pill" } } as object)} style={{ position: "absolute", top: 5, bottom: 5, left: 8, right: 8, borderRadius: 14, backgroundColor: c.navPill }} /> : null}
       <Icon name={tab.icon} size={26} color={ink} />
@@ -42,8 +42,13 @@ function Tab({ tab, on, onPick, height, text }: { tab: NavTab; on: boolean; onPi
         {tab.label}
       </Text>
       {tab.badge ? (
-        <View style={{ position: "absolute", top: 4, left: "56%" }}>
+        <View style={{ position: "absolute", top: 4, ...(tab.away ? { right: "56%" } : { left: "56%" }) }}>
           <CountPill count={tab.badge} tone="danger" small />
+        </View>
+      ) : null}
+      {tab.away ? (
+        <View style={{ position: "absolute", top: 3, right: 5, width: 21, height: 21, borderRadius: 99, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: c.navBar, backgroundColor: c.navText }}>
+          <Icon name="arrow-undo" size={12} color={c.navBar} />
         </View>
       ) : null}
     </Press>
@@ -71,6 +76,7 @@ function Side({ tabs, now, onPick, foot }: NavProps) {
                 {t.label}
               </Text>
               {t.badge ? <CountPill count={t.badge} tone="danger" small /> : null}
+              {t.away ? <Icon name="arrow-undo" size={18} color={c.navPillText} /> : null}
             </Press>
           );
         })}

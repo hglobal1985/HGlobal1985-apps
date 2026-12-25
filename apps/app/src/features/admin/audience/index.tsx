@@ -2,6 +2,7 @@
  * 三種身分看得到什麼（杜杜龍 2026-12-25）：先選一種身分，左邊決定看得到哪些、右邊決定短影音多推什麼；一次發布。
  * 計算全部在 packages/shared/src/audience.ts、topics.ts，伺服器用同一份。
  */
+import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { api, useApi } from "@kit/data";
@@ -36,7 +37,9 @@ export default function Audience() {
 function Editor({ book, draft, reload }: { book: AudienceBook; draft: Draft<AudienceDoc> & { value: AudienceDoc; live: AudienceDoc }; reload: () => Promise<void> }) {
   const { sp } = useTheme();
   const { width } = useLayout();
-  const [kind, setKind] = useState<MemberKind>("consumer");
+  // 「為什麼看不到」會直接帶到那一種身分
+  const start = useLocalSearchParams<{ kind?: MemberKind }>().kind;
+  const [kind, setKind] = useState<MemberKind>(start && KINDS.includes(start) ? start : "consumer");
   const [tab, setTab] = useState<"see" | "reels">("see");
   const [list, setList] = useState(false);
   const doc = draft.value;

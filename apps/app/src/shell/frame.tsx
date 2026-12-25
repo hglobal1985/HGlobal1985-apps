@@ -15,7 +15,7 @@ import type { IconName } from "@kit/ui";
 import { TABS, type TabKey } from "@shared/routes.ts";
 import { useBars } from "./bars.tsx";
 import { SideFoot } from "./side-foot.tsx";
-import { badges, dock, full, loadingPages, tabNow } from "./slots.ts";
+import { aways, badges, dock, full, loadingPages, tabNow } from "./slots.ts";
 import { firstPaint } from "./start";
 import { toTab } from "./to-tab.ts";
 import { isAlone, litTab } from "./where.ts";
@@ -33,13 +33,14 @@ export function Frame({ children }: { children: ReactNode }) {
   const { bottom: keyboard } = useVisible();
   const mini = dock.use();
   const counts = badges.use();
+  const moved = aways.use();
   const alone = isAlone(path) || wanted;
   const side = l.side && !alone;
   // 打字時鍵盤已經佔掉半個畫面，分頁列先收起來。
   const bottom = !l.side && !alone && keyboard < 80;
   useSetFloor(sz(navHeight) + safe.bottom, bottom);
   const now = litTab(path, from);
-  const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key] }));
+  const tabs: NavTab[] = TABS.map((t) => ({ key: t.key, label: t.label, icon: ICONS[t.key], href: t.path, badge: counts[t.key], away: t.key === now && (path !== t.path || !!moved[t.key]) }));
   const pick = (t: NavTab) => toTab(t.key as TabKey, path);
   const busy = loadingPages.use();
   useEffect(() => {

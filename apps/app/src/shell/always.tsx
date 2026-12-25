@@ -11,10 +11,13 @@ import { flashText } from "@kit/ui";
 import { TABS } from "@shared/routes.ts";
 
 const PARTS: Record<string, ComponentType> = {
+  badge: lazy(() => import("./icon-badge")),
   icons: lazy(() => import("./load-icons")),
+  install: lazy(() => import("./install/banner")),
   music: lazy(() => import("./music")),
   reels: lazy(() => import("@/features/reels/part")),
   speed: lazy(() => import("@/features/ops/watch")),
+  stats: lazy(() => import("@/features/stats/watch")),
 };
 
 export function Always() {

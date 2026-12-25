@@ -21,3 +21,8 @@ export function useLayout(): Layout {
     return { ...l, side: whole.side, aside: whole.aside, gutter: sp(l.gutter) };
   }, [width, box, win.width, win.height, landscape, sp]);
 }
+/** 一頁裡內容真的有多寬（扣掉左右留白），算「一列放幾張」用：`tileColumns(useRoom())`。 */
+export function useRoom(width: "read" | "wide" = "wide"): number {
+  const l = useLayout();
+  return Math.min(l.width - l.gutter * 2, width === "wide" ? l.wideMax : l.readMax);
+}

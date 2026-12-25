@@ -8,6 +8,7 @@ import { understandSay } from "./say.ts";
 import { settingRoutes } from "./settings.ts";
 import { tables } from "./tables.ts";
 import { today } from "./today.ts";
+import { whyItems, whyPage, whyPeople } from "./why.ts";
 
 const routes: Routes = [
   get("/admin/today", "page:today", today),
@@ -16,6 +17,9 @@ const routes: Routes = [
   post("/admin/audience/say", "page:audience", understandSay),
   get("/admin/log", "page:log", logPage),
   get("/admin/people", "super", findPeople),
+  get("/admin/why", "page:why", whyPage),
+  get("/admin/why/people", "page:why", whyPeople),
+  get("/admin/why/items", "page:why", whyItems),
   ...settingRoutes,
 ];
 

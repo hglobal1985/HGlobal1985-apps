@@ -33,7 +33,7 @@ export async function picks(c: Ctx): Promise<{ groups: PickGroup[] }> {
   return { groups: groups.filter((x) => x.items.length) };
 }
 /** GET /find/pick?kind=cat&value=事業&after= */
-export async function pick(c: Ctx): Promise<PickPage & { next: string | null }> {
+export async function pick(c: Ctx): Promise<PickPage> {
   const kind = c.q("kind") as PickKind;
   const value = c.q("value") ?? "";
   if (!(kind in PICK_KINDS) || !value) return fail(400, "bad_pick", "請先選要看哪一種");
@@ -43,5 +43,5 @@ export async function pick(c: Ctx): Promise<PickPage & { next: string | null }> 
   const { page, next } = pageOf(rows, c.q("after"));
   const label = kind === "brand" ? (cat.brands.get(value)?.name ?? "") : kind === "rank" ? g.rankName(value) : value;
   const courses = c.q("after") ? [] : list.filter((x) => ofCourse(kind, x, value)).sort((a, b) => (b.starts ?? "").localeCompare(a.starts ?? "")).slice(0, 60).map((x) => courseCard(c, g, x));
-  return { kind, value, label, courses, rows: page.map((l) => lessonRow(g, l)), total: rows.length, next };
+  return { kind, value, label, courses, items: page.map((l) => lessonRow(g, l)), total: rows.length, next };
 }

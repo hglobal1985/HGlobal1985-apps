@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { sendHooks } from "../src/hooks.ts";
 import type { Change } from "../src/members/history.ts";
 import type { Overview } from "../src/members/today.ts";
-import type { AppCheck, AppView, FeatureView } from "../src/registry.ts";
+import type { FeatureView } from "../src/features.ts";
+import type { AppCheck, AppView } from "../src/registry.ts";
 import { ISSUER } from "./helpers.ts";
 import { as, bigScans, Browser, rowsOf, world, type World } from "./world.ts";
 

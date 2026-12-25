@@ -3,7 +3,9 @@ import type { Ctx } from "../env.ts";
 import { fail } from "../lib/errors.ts";
 import { taipeiIso } from "../lib/when.ts";
 import { logout, logoutAll, nonce, providers, refresh, social } from "./auth.ts";
+import { config, contactLookup, errorReports, handoff, memberLookup, serviceToken } from "./apps.ts";
 import { ASK_FIRST, type Call, corsOf, errorAnswer, type Mine, mustBe } from "./call.ts";
+import { amway, amwayFields, context, deleteAccount, profile, suggestions } from "./me.ts";
 import { exchange, logout as ssoLogout, redeemTransfer, restore, start, status, transfer, webCode, webExchange } from "./sso.ts";
 
 /** 回物件＝JSON，回 null＝204 沒有內容，也可以自己回整個 Response。 */
@@ -23,8 +25,6 @@ export const V1: readonly Route[] = [
   open("POST", "/auth/line", (x) => social(x, "line")),
   open("POST", "/auth/apple", (x) => social(x, "apple")),
   open("POST", "/auth/refresh", refresh),
-  /** 我的資料。 */
-  mine("GET", "/me/profile", ["profile.read"], async () => fail(503, "server_error", "Temporarily unavailable, please try again")),
   mine("POST", "/auth/logout", [], logout),
   mine("POST", "/auth/logout-all", [], logoutAll),
   mine("POST", "/auth/transfer", [], transfer),
@@ -36,6 +36,20 @@ export const V1: readonly Route[] = [
   open("POST", "/auth/sso/web-code", webCode),
   open("POST", "/auth/sso/web-exchange", webExchange),
   open("POST", "/auth/sso/restore", restore),
+  // 本人看自己的
+  mine("GET", "/me/profile", ["profile.read"], profile),
+  mine("GET", "/me/amway", ["amway.read"], amway),
+  mine("GET", "/amway/field-definitions", ["amway.read"], amwayFields),
+  mine("GET", "/vocab/suggestions", ["profile.read"], suggestions),
+  mine("GET", "/eligibility/context", ["amway.read"], context),
+  mine("POST", "/me/delete-account", [], deleteAccount),
+  // App 自己的，和 App 的伺服器來查會員
+  open("GET", "/apps/:id/config", config),
+  open("POST", "/apps/:id/error-reports", errorReports),
+  mine("GET", "/apps/:id/handoff", [], handoff),
+  open("POST", "/service/token", serviceToken),
+  open("POST", "/apps/:id/contacts/lookup", contactLookup),
+  open("POST", "/apps/:id/members/lookup", memberLookup),
 ];
 
 async function bodyOf(req: Request): Promise<Record<string, unknown>> {

@@ -56,7 +56,9 @@ export type SearchPage = {
 };
 /** 影片裡講到這句話：從那一秒開始播。 */
 export type FoundLine = { tile: Tile; sec: number; text: string };
-/** GET /search/deep：要多等一下的（意思相近、影片裡講過的話）。 */
+/** GET /search/more?q=&kind=&after=：只看一種，一頁一頁拿。 */
+export type SearchMore = { items: Tile[]; next: string | null; total: number };
+/** GET /search/deep?q=&n=（n＝照字面找到幾筆，記「大家在找什麼」用）：要多等一下的（意思相近、影片裡講過的話）。 */
 export type SearchDeep = { near: Tile[]; lines: FoundLine[] };
 
 /** 把口頭語拿掉：「幫我找銅章會議的影片」→「銅章會議」。 */
