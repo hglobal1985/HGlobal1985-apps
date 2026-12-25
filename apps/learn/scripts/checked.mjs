@@ -22,3 +22,8 @@ export function checkedBook(dir, sha) {
     },
   };
 }
+/** 檢查沒過時只印有用的：哪一個測試、為什麼；不是測試的（型別、打包）印最後一段。 */
+export function whyFailed(out) {
+  const bad = out.split(/\n(?=(?:not )?ok \d)/).filter((x) => x.startsWith("not ok")).map((x) => x.slice(0, 1200));
+  return bad.length ? bad.join("\n").slice(0, 4000) : out.slice(-3000);
+}

@@ -15,7 +15,7 @@ import { Setup } from "./setup.tsx";
 export default function Cost() {
   const { sp } = useTheme();
   const { width } = useLayout();
-  const { data, fail, loading, reload } = useApi<CostPage>(COST, { fresh: 0, poll: 300_000 });
+  const { data, fail, loading, reload } = useApi<CostPage>(COST, { fresh: 0, poll: 300 });
   const two = width >= 860;
   if (!data) return <AdminScreen code="cost" onRefresh={reload}>{loading ? <SkeletonRows /> : <ErrorView fail={fail!} onRetry={reload} />}</AdminScreen>;
   const col = { ...(two ? { flex: 1 } : null), minWidth: 0, gap: sp(18) };
