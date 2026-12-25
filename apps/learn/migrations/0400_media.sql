@@ -14,7 +14,7 @@ CREATE TABLE images (                  -- 新網站上傳過的圖：同一張�
 CREATE INDEX images_hash ON images(hash, kind);
 CREATE INDEX images_new ON images(at) WHERE checked = 0;
 
-CREATE TABLE image_trash (             -- 圖片回收桶：30 天後才真的刪
+CREATE TABLE file_trash (              -- 圖片和檔案的回收桶：30 天後才真的刪
   key TEXT PRIMARY KEY,
   bytes INTEGER NOT NULL DEFAULT 0,
   reason TEXT NOT NULL DEFAULT '',     -- replaced 換掉、dup 一樣的、deleted 刪除、unused 沒人用
@@ -22,7 +22,7 @@ CREATE TABLE image_trash (             -- 圖片回收桶：30 天後才真的�
   at TEXT NOT NULL,
   purge_at TEXT NOT NULL
 ) WITHOUT ROWID;
-CREATE INDEX image_trash_purge ON image_trash(purge_at);
+CREATE INDEX file_trash_purge ON file_trash(purge_at);
 
 CREATE TABLE thumb_use (               -- 每個月新做了幾張縮圖（Cloudflare 照這個算錢）
   month TEXT NOT NULL,                 -- 2026-12

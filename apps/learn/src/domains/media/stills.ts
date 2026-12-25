@@ -11,7 +11,7 @@ import type { Job, JobOut } from "../../kernel/jobs.ts";
 import { bump } from "../../kernel/versions.ts";
 import { muxShot } from "./mux.ts";
 import { Shooter } from "./shots.ts";
-import { dropImages, saveImage } from "./store.ts";
+import { dropFiles, saveImage } from "./store.ts";
 
 export type StillFrom = { type: string; ref: string; start: number | null; end: number | null; thumbSec: number | null; aiSec: number | null };
 /** 要抓哪一格；不是這兩種影片（乾淨世界用它自己的封面）回 null。 */
@@ -49,7 +49,7 @@ export async function putStill(b: Base, r: { id: string; src: string; old: strin
   const now = (await rows<Row>(b.db, `${SQL} WHERE l.id = ?`, r.id))[0];
   if (!now || !sameStill(stillSrc(fromRow(now)), r.src)) return false;
   await run(b.db, "UPDATE lessons SET still_key = ?, still_src = ?, still_due = NULL, still_tries = 0, art_ver = art_ver + 1 WHERE id = ?", img.key, r.src, r.id);
-  if (r.old && r.old !== img.key) b.after(dropImages(b, [r.old]), "收舊縮圖");
+  if (r.old && r.old !== img.key) b.after(dropFiles(b, [r.old]), "收舊縮圖");
   return true;
 }
 /** 抓一批。YouTube 失敗一次，這一輪就不再抓 YouTube（被擋的時候整批都會失敗，繼續抓只是浪費時數）。 */

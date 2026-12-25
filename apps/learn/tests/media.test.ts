@@ -163,12 +163,12 @@ test("上傳圖片：同一張只存一份；不是圖片擋下來；換掉的�
   const job = () => new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
   w.env.DB.raw.exec("UPDATE images SET at = '2020-01-01T00:00:00.000Z'");
   assert.equal((await sweepNew(job())).note, "沒用到的 1 張");
-  w.env.DB.raw.exec(`UPDATE courses SET cover_key = '${a.key}' WHERE id = 'c-night'; UPDATE image_trash SET purge_at = '2020-01-01T00:00:00.000Z'`);
-  assert.equal((await purgeTrash(job())).note, "刪掉 0 張");
+  w.env.DB.raw.exec(`UPDATE courses SET cover_key = '${a.key}' WHERE id = 'c-night'; UPDATE file_trash SET purge_at = '2020-01-01T00:00:00.000Z'`);
+  assert.equal((await purgeTrash(job())).note, "刪掉 0 個");
   assert.ok(await w.env.MEDIA.head(a.key), "還有人用，不可以刪");
-  w.env.DB.raw.exec(`UPDATE courses SET cover_key = NULL; INSERT INTO image_trash (key, at, purge_at) VALUES ('${a.key}', '', '2020-01-01T00:00:00.000Z')`);
+  w.env.DB.raw.exec(`UPDATE courses SET cover_key = NULL; INSERT INTO file_trash (key, at, purge_at) VALUES ('${a.key}', '', '2020-01-01T00:00:00.000Z')`);
   await put(w, `thumbs/${a.key}/0-320-webp-x`);
-  assert.equal((await purgeTrash(job())).note, "刪掉 1 張");
+  assert.equal((await purgeTrash(job())).note, "刪掉 1 個");
   assert.deepEqual((w.env.MEDIA as unknown as { keys(): string[] }).keys(), [], "縮圖也一起刪");
 });
 test("固定縮圖：抓哪一格；失敗往後延，最多五次；人指定的先抓", async () => {
