@@ -5,6 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { norm } from "../../../packages/shared/src/text.ts";
+import { suffixes } from "../src/members/names.ts";
 
 const AT = "2026-12-01T00:00:00.000Z";
 /** [代碼, 名稱]，由低到高。 */
@@ -18,6 +19,13 @@ export const SYSTEM = unitId("system", "H-Global1985");
 export const U1 = unitId("center", "示範一中心");
 export const U2 = unitId("center", "示範二中心");
 export const U3 = unitId("center", "示範三中心");
+
+/** App 登記（和正式站一樣的網址）。 */
+export const APPS: { id: string; name: string; url: string; callback?: string; returns: string[]; hook?: string }[] = [
+  { id: "learn", name: "寰宇行動大學", url: "https://learn.hglobal1985.com", callback: "https://learn.hglobal1985.com/api/v3/session/callback", returns: ["hglobal-learn://auth/callback"] },
+  { id: "homework", name: "寰宇繳作業系統", url: "https://homework.hglobal1985.com", returns: ["hglobal-homework://auth/callback"], hook: "https://homework.hglobal1985.com/webhooks/central" },
+  { id: "hglobal-join", name: "寰宇點餐系統", url: "https://join.hglobal1985.com", returns: [] },
+];
 
 export type SeedPerson = {
   id: string; name: string; legal?: string; rank?: string; unit?: string; identity?: "business" | "consumer" | "non_amway"; passed?: boolean; roles?: [string, string?][];
@@ -40,11 +48,10 @@ export const PEOPLE: SeedPerson[] = [
   { id: "p-guest1", name: "外部講師範例", identity: "non_amway", system: null, registered: false, titles: ["營養師"] },
 ];
 
-/** 名字拆成「從每個字開始的後半段」，和 members/names.ts 存的一樣。 */
-export const suffixes = (s: string): string[] => {
-  const n = [...norm(s)];
-  return n.map((_, i) => n.slice(i).join(""));
-};
+/** 幫示範會員接上登入方式：對方給的編號就是「<哪一家>-<會員編號>」。 */
+export function seedLogins(raw: DatabaseSync, list: { member: string; provider: "line" | "google" | "apple"; email?: string }[]): void {
+  for (const x of list) raw.prepare("INSERT INTO identities (provider, subject, member_id, email, email_ok, linked_at) VALUES (?, ?, ?, ?, ?, ?)").run(x.provider, `${x.provider}-${x.member}`, x.member, x.email ?? null, x.email ? 1 : 0, AT);
+}
 
 export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): void {
   const run = (sql: string, ...v: (string | number | null)[]) => raw.prepare(sql).run(...v);
@@ -58,8 +65,11 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
     run("INSERT INTO units (id, kind, name, parent, pos, hglobal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, kind, name, parent, pos, own, AT, AT);
     run("INSERT INTO unit_names (norm, kind, unit, name) VALUES (?, ?, ?, ?)", norm(name), kind, id, name);
   }
-  for (const [id, name, url, hook] of [["learn", "寰宇行動大學", "https://learn.hglobal1985.com", null], ["homework", "寰宇繳作業系統", "https://homework.hglobal1985.com", "https://homework.hglobal1985.com/webhooks/central"], ["hglobal-join", "寰宇點餐系統", "https://join.hglobal1985.com", null]] as const)
-    run("INSERT INTO apps (id, name, url, hook_url, hook_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, name, url, hook, hook ? 1 : 0, AT, AT);
+  for (const a of APPS)
+    run(
+      "INSERT INTO apps (id, name, url, callback, origins_json, returns_json, hook_url, hook_on, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      a.id, a.name, a.url, a.callback ?? null, JSON.stringify([a.url]), JSON.stringify(a.returns), a.hook ?? null, a.hook ? 1 : 0, AT, AT,
+    );
   const dists = new Set<string>();
   for (const p of people) {
     const identity = "identity" in p ? (p.identity ?? null) : "business";

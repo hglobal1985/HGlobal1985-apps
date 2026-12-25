@@ -40,9 +40,9 @@ export type RoleRow = Role & { member: string };
 export type RosterEvent = {
   /** 只會變大的號碼；下次從這裡接著問。 */
   seq: number;
-  kind: "signout" | "off" | "on" | "merged" | "deleted" | "card" | "role" | "unit" | "notice";
+  kind: "signout" | "off" | "on" | "merged" | "split" | "deleted" | "card" | "role" | "unit" | "notice";
   member: string | null;
-  /** merged：併到哪個帳號；signout：哪一筆登入（沒有＝全部）；unit：哪一個單位。 */
+  /** merged：併到哪個帳號；split：合併錯了拆回來，原本併到哪個帳號；signout：哪一筆登入（沒有＝全部）；unit：哪一個單位。 */
   other: string | null;
   at: string;
 };

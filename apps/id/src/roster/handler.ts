@@ -31,23 +31,28 @@ const whole = (v: unknown): number | null => (typeof v === "number" && Number.is
 const range = (text: string): [string, string] => [text, `${text}\u{10FFFF}`];
 const PART = "p.id IN (SELECT t.member_id FROM person_parts t WHERE t.part >= ? AND t.part < ?)";
 
-const viewer: Fn = async (c, b): Promise<ViewerAnswer | null> => {
-  const id = String(b.id ?? "");
-  const since = new Date(Date.parse(c.at) - SIGNED_OUT_DAYS * 86_400_000).toISOString();
-  const [card, me, waiting, out] = await c.db.batch<unknown>([
-    c.db.prepare(cardsSql(1)).bind(id),
-    c.db.prepare("SELECT registered, setup_at, signed_out_before FROM persons WHERE id = ?").bind(id),
-    c.db.prepare("SELECT field FROM requests WHERE member_id = ? AND state = 'waiting' ORDER BY field").bind(id),
-    c.db.prepare("SELECT sid FROM signed_out WHERE member_id = ? AND at > ? ORDER BY at DESC LIMIT 500").bind(id, since),
+/**
+ * 併到別的帳號的人，回的是併過去的那個帳號：App 還沒處理到合併的那幾分鐘，才不會把他當成「帳號不見了」而登出。
+ */
+const viewer: Fn = (c, b) => viewerAnswer(c.db, c.issuer, c.ladder, String(b.id ?? ""), c.at);
+/** 會員中心剛寫完資料時也用這個回答 App（session/redeem、session/check）。 */
+export async function viewerAnswer(db: D1Database, issuer: string, ladder: Ladder, id: string, at: string): Promise<ViewerAnswer | null> {
+  const since = new Date(Date.parse(at) - SIGNED_OUT_DAYS * 86_400_000).toISOString();
+  const now = "(SELECT COALESCE(merged_into, id) FROM persons WHERE id = ?)";
+  const [card, me, waiting, out] = await db.batch<unknown>([
+    db.prepare(`SELECT ${CARD_COLUMNS} FROM ${CARD_FROM} WHERE p.id = ${now}`).bind(id),
+    db.prepare(`SELECT registered, setup_at, signed_out_before FROM persons WHERE id = ${now}`).bind(id),
+    db.prepare(`SELECT field FROM requests WHERE member_id = ${now} AND state = 'waiting' ORDER BY field`).bind(id),
+    db.prepare(`SELECT sid FROM signed_out WHERE member_id = ${now} AND at > ? ORDER BY at DESC LIMIT 500`).bind(id, since),
   ]);
   const row = card!.results[0] as CardRow | undefined;
   const p = me!.results[0] as { registered: number; setup_at: string | null; signed_out_before: string | null } | undefined;
   if (!row || !p || p.registered !== 1) return null;
   return {
-    card: toCard(c.issuer, c.ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field),
-    signedOutBefore: p.signed_out_before, signedOut: (out!.results as { sid: string }[]).map((x) => x.sid), at: c.at,
+    card: toCard(issuer, ladder, row), needsSetup: !p.setup_at, waiting: (waiting!.results as { field: string }[]).map((x) => x.field),
+    signedOutBefore: p.signed_out_before, signedOut: (out!.results as { sid: string }[]).map((x) => x.sid), at,
   };
-};
+}
 
 async function cardsOf(c: Ctx, sql: D1PreparedStatement): Promise<Card[]> {
   return (await sql.all<CardRow>()).results.map((x) => toCard(c.issuer, c.ladder, x));
@@ -159,7 +164,7 @@ const FUNCTIONS: Record<string, Fn> = { viewer, cards, people, filter, units, ra
 const no = (status: number, code: string, message: string): Response => Response.json({ error: { code, message } }, { status });
 
 /** 獎銜階梯和「哪些 App 開著」：半分鐘看一次就好，停用一款 App 最慢半分鐘就擋住。 */
-async function warmUp(db: D1Database): Promise<Warm> {
+export async function warmUp(db: D1Database): Promise<Warm> {
   const had = warm.get(db);
   if (had && had.until > Date.now()) return had;
   const r = await db.batch<unknown>([...ladderQueries(db), db.prepare("SELECT id, state FROM apps ORDER BY id")]);

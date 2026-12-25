@@ -63,6 +63,7 @@ export const ROSTER_TABLES: Record<string, TableRule> = {
 
 export const VAULT_TABLES: Record<string, TableRule> = {
   identities: { what: "登入方式", members: { member_id: move("delete") }, backup: true },
+  claims: { what: "請人幫我接回來", members: { member_id: move("delete"), by_id: log() }, backup: true },
   logins: { what: "登入的正本", members: { member_id: move("delete") }, backup: true },
   codes: { what: "只能用一次的代碼", members: { member_id: drop("delete") }, backup: { skip: "幾分鐘就過期" } },
   suspensions: { what: "停用帳號的紀錄", members: { member_id: move("delete"), by_id: log(), ended_by: log() }, backup: true },

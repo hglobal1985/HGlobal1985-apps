@@ -52,5 +52,15 @@ export function parse<T>(text: unknown, fallback: T): T {
     return fallback;
   }
 }
-/** LIKE 用的字：把 % _ \ 當成普通字（SQL 要加 ESCAPE '\\'）。 */
-export const likeText = (s: string): string => `%${s.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+/** LIKE 用的字：把 % _ \ 當成普通字（SQL 要加 ESCAPE '\\'）。D1 的比對字最多 50 個位元組，太長的只用前面那一段。 */
+export function likeText(s: string): string {
+  let out = "";
+  let room = 48;
+  for (const ch of s) {
+    const x = /[\\%_]/.test(ch) ? `\\${ch}` : ch;
+    room -= new TextEncoder().encode(x).length;
+    if (room < 0) break;
+    out += x;
+  }
+  return `%${out}%`;
+}
