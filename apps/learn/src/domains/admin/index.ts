@@ -4,6 +4,7 @@ import { type Routes, get, post, put } from "../../kernel/router.ts";
 import { audiencePage, saveAudience } from "./audience.ts";
 import { logPage } from "./log.ts";
 import { findPeople } from "./people.ts";
+import { picturesPage, savePictures, undoPictures } from "./pictures.ts";
 import { understandSay } from "./say.ts";
 import { settingRoutes } from "./settings.ts";
 import { tables } from "./tables.ts";
@@ -17,10 +18,12 @@ const routes: Routes = [
   post("/admin/audience/say", "page:audience", understandSay),
   get("/admin/log", "page:log", logPage),
   get("/admin/people", "super", findPeople),
+  get("/admin/pictures", "page:pictures", picturesPage),
+  put("/admin/pictures", "page:pictures", savePictures),
   get("/admin/why", "page:why", whyPage),
   get("/admin/why/people", "page:why", whyPeople),
   get("/admin/why/items", "page:why", whyItems),
   ...settingRoutes,
 ];
 
-export const admin: Domain = { name: "admin", routes, tables };
+export const admin: Domain = { name: "admin", routes, tables, undos: { "admin.pictures": undoPictures } };

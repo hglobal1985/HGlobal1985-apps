@@ -78,6 +78,8 @@ export type Course = {
   items: Lesson[];
   /** 這一頁每筆教材的分享編號（課程網址?5）：教材 id → 號碼，連結區塊帶進來的也有。 */
   nos: Map<string, number>;
+  /** 倒過來：分享網址後面的號碼 → 教材編號（合併過的教材會有兩個號碼）。 */
+  byNo: Map<number, string>;
   /** 整堂課的完整版影片。 */
   full: Lesson[];
   /** 可以學習的教材（堂數、總時數、完課都用這一份）。 */

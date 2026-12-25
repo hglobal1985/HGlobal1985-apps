@@ -8,12 +8,14 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, st, write } from "../../kernel/db.ts";
 import { fail, notFound } from "../../kernel/http.ts";
-import { type Jobs, enqueue } from "../../kernel/jobs.ts";
+import type { Crons } from "../../kernel/cron.ts";
+import { type Job, type Jobs, enqueue } from "../../kernel/jobs.ts";
 import { notify, unnotify } from "../../kernel/notify.ts";
 import { mustUnit, unitById } from "../../kernel/org.ts";
 import { type UndoInfo, undoable } from "../../kernel/undo.ts";
 import { bump } from "../../kernel/versions.ts";
 import { centerPath, pubUrl } from "../catalog/index.ts";
+import { imageSize } from "../media/image.ts";
 import { dropImages, keepImages, saveImage } from "../media/store.ts";
 import { followersOf } from "../social/follow.ts";
 import { bookOf, centersList, monthPic, nameOf } from "./data.ts";
@@ -33,7 +35,7 @@ export async function publishSchedule(b: Base, by: string, unitId: string, ym: s
   const was = await row<{ pic_key: string; by_id: string; at: string; ver: number }>(b.db, "SELECT pic_key, by_id, at, ver FROM center_schedules WHERE unit_id = ? AND ym = ?", unitId, ym);
   const ver = was ? was.ver + 1 : 1;
   await write(b.db, [
-    st(b.db, "INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(unit_id, ym) DO UPDATE SET pic_key = ?3, ver = ?4, by_id = ?5, at = ?6", unitId, ym, image.key, ver, by, b.now),
+    st(b.db, "INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at, shape) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(unit_id, ym) DO UPDATE SET pic_key = ?3, ver = ?4, by_id = ?5, at = ?6, shape = ?7", unitId, ym, image.key, ver, by, b.now, image.height ? image.width / image.height : -1),
     auditBy(b, by, "center.schedule", "center", unitId, ym),
     bump(b.db, "centers"),
   ]);
@@ -47,7 +49,7 @@ export async function takeBackSchedule(b: Base, d: OldSchedule): Promise<void> {
   const now = await row<{ pic_key: string }>(b.db, "SELECT pic_key FROM center_schedules WHERE unit_id = ? AND ym = ?", d.unit, d.ym);
   await write(b.db, [
     d.was
-      ? st(b.db, "INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at) VALUES (?1, ?2, ?3, 1, ?4, ?5) ON CONFLICT(unit_id, ym) DO UPDATE SET pic_key = ?3, ver = ver + 1, by_id = ?4, at = ?5", d.unit, d.ym, d.was.pic_key, d.was.by_id, d.was.at)
+      ? st(b.db, "INSERT INTO center_schedules (unit_id, ym, pic_key, ver, by_id, at) VALUES (?1, ?2, ?3, 1, ?4, ?5) ON CONFLICT(unit_id, ym) DO UPDATE SET pic_key = ?3, ver = ver + 1, by_id = ?4, at = ?5, shape = 0", d.unit, d.ym, d.was.pic_key, d.was.by_id, d.was.at)
       : st(b.db, "DELETE FROM center_schedules WHERE unit_id = ? AND ym = ?", d.unit, d.ym),
     keepImages(b, [d.was?.pic_key]),
     !d.was && unnotify(b, groupOf(d.unit, d.ym)),
@@ -78,6 +80,21 @@ export const scheduleJobs: Jobs = {
     },
   },
 };
+
+/** 還不知道圖的寬高的（舊網站搬來的、復原回來的）：讀檔頭量一次就好，一輪最多 40 張。 */
+async function measure(j: Job): Promise<void> {
+  const list = await rows<{ unit_id: string; ym: string; pic_key: string }>(j.db, "SELECT unit_id, ym, pic_key FROM center_schedules WHERE shape = 0 ORDER BY ym DESC LIMIT 40");
+  if (!list.length) return;
+  const set = await Promise.all(
+    list.map(async (x) => {
+      const f = await j.env.MEDIA.get(x.pic_key, { range: { offset: 0, length: 65_536 } });
+      const size = f && imageSize(new Uint8Array(await f.arrayBuffer()));
+      return st(j.db, "UPDATE center_schedules SET shape = ? WHERE unit_id = ? AND ym = ? AND pic_key = ?", size ? size.width / size.height : -1, x.unit_id, x.ym, x.pic_key);
+    }),
+  );
+  await write(j.db, [...set, bump(j.db, "centers")]);
+}
+export const scheduleCrons: Crons = [{ name: "centers.measure", label: "量課表圖片的寬高（畫面才不會跳）", every: "10m", run: measure }];
 
 /** 後台「課表」：每個中心每個月有沒有上傳（month＝看到哪一個月為止，一次一年）。上傳過課表、但中心已經停用的也列出來。 */
 export async function scheduleBoard(c: Ctx): Promise<ScheduleBoard> {

@@ -64,9 +64,13 @@ export type CenterPage = CenterCard & {
   /** 會員中心登記的名字；name 是畫面上顯示的。 */
   unitName: string;
   tabs: { key: CenterTabKey | "way"; label: string }[];
+  /** 封面照片幾秒換一張。 */
+  photoSec: number;
   /** 新的月份在前。 */
   schedules: MonthPic[];
   posters: Poster[];
+  /** 封面照片（相簿分頁）。 */
+  photos: Photo[];
   /** 還沒結束、可以報名的課（最近要開的在前）。 */
   soon: CourseCard[];
   /** 地址、停車：登入的人才有。 */

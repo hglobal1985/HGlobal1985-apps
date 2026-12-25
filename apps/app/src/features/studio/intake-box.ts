@@ -3,42 +3,100 @@
  *   const box = useMemo(() => new IntakeBox(), []);
  *   box.paste(text); box.files(await pickFiles({ many: true }));
  *   box.items.use()
+ * 播放清單讀出來是一整份（plan），可以打開設定；雲端資料夾先當成一個連結，按一下才把裡面的檔案一個一個拿出來。
  */
-import { errorText } from "@kit/data";
+import { api, errorText } from "@kit/data";
 import { createStore } from "@kit/store";
 import { flashText, type Picked } from "@kit/ui";
+import { type FoundList, listLink } from "@shared/imports.ts";
 import { linksIn } from "@shared/links.ts";
 import type { Probe } from "@shared/studio-api.ts";
-import type { LessonDoc, MediaInfo } from "@shared/studio.ts";
+import type { LessonDoc } from "@shared/studio.ts";
+import type { CloudFile } from "../files/google-drive-types.ts";
+import { type ListPlan, type Load, planOf } from "./imports/pour.ts";
 import { lessonOf, readFile, readLink } from "./intake.ts";
 
-export type Item = { key: string; name: string; state: "wait" | "busy" | "ok" | "bad"; /** 傳到哪裡（0～1）。 */ ratio: number; why?: string; got?: { probe: Probe; lesson: LessonDoc }; /** 照片、影片先給預覽。 */ pic?: string; on: boolean };
+type Got = { probe: Probe; lesson: LessonDoc };
+export type Item = {
+  key: string; name: string; state: "wait" | "busy" | "ok" | "bad"; /** 傳到哪裡（0～1）。 */ ratio: number; why?: string; /** 照片、影片先給預覽。 */ pic?: string; on: boolean;
+  got?: Got; /** 一整份清單。 */ plan?: ListPlan; /** 是雲端資料夾：可以把裡面的檔案一個一個拿出來。 */ folder?: string;
+};
+type Run = (signal: AbortSignal, tick: (r: number) => void) => Promise<Got | ListPlan>;
+const one = async (p: Promise<Probe>): Promise<Got> => {
+  const probe = await p;
+  return { probe, lesson: lessonOf(probe) };
+};
 const LANES = 4;
 export const MAX_ITEMS = 300;
 
 export class IntakeBox {
   readonly items = createStore<readonly Item[]>([]);
-  private jobs = new Map<string, (signal: AbortSignal, tick: (r: number) => void) => Promise<Probe>>();
+  private jobs = new Map<string, Run>();
   private stops = new Map<string, AbortController>();
   private done = new Map<string, () => void>();
   private n = 0;
+  /** 要加進哪一張卡（空白＝還沒有卡）：播放清單會標出哪些已經有、哪些刪掉過。 */
+  private course: string;
+  constructor(course = "") {
+    this.course = course;
+  }
 
   /** 一段文字裡的網址都收進來，回剩下不是網址的字。 */
   paste(text: string): string {
     const urls = linksIn(text);
     const had = new Set(this.items.get().map((x) => x.name));
-    for (const u of urls) if (!had.has(u)) this.push(u, () => readLink(u));
+    for (const u of urls) {
+      if (had.has(u)) continue;
+      const whole = listLink(u);
+      if (whole?.kind === "list") this.push(u, () => this.list(whole.url));
+      else this.push(u, () => one(readLink(u)), { folder: whole?.url });
+    }
     return urls.length ? "" : text;
   }
-  files(list: readonly Picked[]): void {
-    for (const p of list) this.push(p.name, (signal, onProgress) => readFile(p, { signal, onProgress }), /^image\//.test(p.type) ? p.uri : undefined, p.forget);
+  private list = async (url: string): Promise<ListPlan> => planOf(await api<FoundList>("POST", "/imports/read", { url, course: this.course }));
+  /** 雲端資料夾：把裡面的檔案一個一個拿出來。 */
+  unfold(key: string): void {
+    const url = this.items.get().find((x) => x.key === key)?.folder;
+    if (!url) return;
+    this.jobs.set(key, () => this.list(url));
+    this.put(key, { state: "wait", got: undefined });
+    this.pump();
   }
-  private push(name: string, run: (signal: AbortSignal, tick: (r: number) => void) => Promise<Probe>, pic?: string, forget?: () => void): void {
+  /** 決定好要加進哪一張卡了：整份清單重讀一次，才知道哪些那張卡已經有；選好的設定照舊。 */
+  aim(course: string): void {
+    if (course === this.course) return;
+    this.course = course;
+    for (const { key, plan } of this.items.get())
+      if (plan) {
+        this.jobs.set(key, async () => {
+          const next = await this.list(plan.found.url);
+          return { ...plan, found: next.found, off: new Set([...plan.off, ...next.off]) };
+        });
+        this.put(key, { state: "wait" });
+      }
+    this.pump();
+  }
+  /** 改這一份清單的設定。 */
+  tune(key: string, plan: ListPlan): void {
+    this.put(key, { plan });
+  }
+  files(list: readonly Picked[]): void {
+    for (const p of list) this.push(p.name, (signal, onProgress) => one(readFile(p, { signal, onProgress })), { pic: /^image\//.test(p.type) ? p.uri : undefined }, p.forget);
+  }
+  /** 從自己的 Google 雲端硬碟挑的：先從 Google 拿下來，再傳到我們這邊。 */
+  cloud(list: readonly CloudFile[]): void {
+    for (const f of list)
+      this.push(f.name, async (signal, tick) => {
+        const p = await f.get({ signal, onProgress: (r) => tick(r / 2) });
+        return one(readFile(p, { signal, onProgress: (r) => tick((1 + r) / 2) })).finally(p.forget);
+      });
+  }
+  private push(name: string, run: Run, more: Partial<Item> = {}, forget?: () => void): void {
     if (this.items.get().length >= MAX_ITEMS) return flashText(`一次最多 ${MAX_ITEMS} 個，先加入這些再繼續`, "bad");
     const key = `i${++this.n}`;
     this.jobs.set(key, run);
     if (forget) this.done.set(key, forget);
-    this.items.set((l) => [...l, { key, name, state: "wait", ratio: 0, pic, on: true }]);
+    this.items.set((l) => [...l, { key, name, state: "wait", ratio: 0, on: true, ...more }]);
     this.pump();
   }
   private put(key: string, patch: Partial<Item>): void {
@@ -55,14 +113,13 @@ export class IntakeBox {
     this.put(key, { state: "busy", why: undefined, ratio: 0 });
     let last = 0;
     try {
-      const probe = await this.jobs.get(key)!(stop.signal, (ratio) => {
+      const got = await this.jobs.get(key)!(stop.signal, (ratio) => {
         // 進度每 2% 才更新一次畫面，傳大檔案時清單不會一直重畫。
         if (ratio - last < 0.02 && ratio < 1) return;
         last = ratio;
         this.put(key, { ratio });
       });
-      if (probe.list) this.put(key, { state: "bad", why: "這是一整份播放清單，請到「匯入」一次加進來" });
-      else this.put(key, { state: "ok", ratio: 1, got: { probe, lesson: lessonOf(probe) } });
+      this.put(key, { state: "ok", ratio: 1, ...("found" in got ? { plan: got, folder: undefined } : { got }) });
     } catch (e) {
       if (!stop.signal.aborted) this.put(key, { state: "bad", why: errorText(e) });
     } finally {
@@ -90,8 +147,10 @@ export class IntakeBox {
     this.items.set([]);
   }
   /** 打勾而且好了的，照收進來的先後。 */
-  ready(): { lessons: LessonDoc[]; media: MediaInfo[] } {
-    const list = this.items.get().filter((x) => x.on && x.got);
-    return { lessons: list.map((x) => x.got!.lesson), media: list.flatMap((x) => (x.got!.probe.media ? [x.got!.probe.media] : [])) };
+  ready(): Load {
+    const list = this.items.get().filter((x) => x.on);
+    const got = list.flatMap((x) => (x.got ? [x.got] : []));
+    const lists = list.flatMap((x) => (x.plan ? [x.plan] : []));
+    return { lessons: got.map((x) => x.lesson), media: [...got.map((x) => x.probe.media), ...lists.flatMap((p) => p.found.items.map((i) => i.media))].filter((m) => !!m), lists };
   }
 }

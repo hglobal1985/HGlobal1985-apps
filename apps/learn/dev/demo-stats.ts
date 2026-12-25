@@ -27,7 +27,7 @@ export async function seedStats(env: Env, exec: Base["exec"], deps: Deps): Promi
   const today = twDay();
   const people = FAKE_CARDS.filter((c) => c.id !== "super").map((c) => c.id);
   const courses = (await rows<{ id: string; series_id: string | null }>(env.DB, "SELECT id, series_id FROM courses WHERE status = 'published' AND trashed_at IS NULL")).slice(0, 40);
-  const lessons = (await rows<{ id: string }>(env.DB, "SELECT id FROM lessons LIMIT 60")).map((r) => r.id);
+  const lessons = (await rows<{ id: string }>(env.DB, "SELECT l.id FROM lessons l JOIN media m ON m.id = l.media_id WHERE m.type IN ('youtube', 'mux') LIMIT 60")).map((r) => r.id);
   const units = (await rows<{ id: string }>(env.DB, "SELECT DISTINCT target_id AS id FROM follows WHERE kind = 'center'")).map((r) => r.id);
   const views: unknown[][] = [];
   const visits: unknown[][] = [];
@@ -68,6 +68,34 @@ export async function seedStats(env: Env, exec: Base["exec"], deps: Deps): Promi
     ...put(env.EVENTS, "INSERT OR IGNORE INTO visits (day, hour, device, src, country, self, n)", visits, 7),
     ...put(env.EVENTS, "INSERT OR IGNORE INTO first_days (member_id, day)", [...first], 2),
     st(env.EVENTS, "INSERT OR IGNORE INTO own_devices (fp, net, label, fixed, at) VALUES ('820x1180@2:ios:tablet', 'demo', '家裡的 iPad', 1, ?1), ('390x844@3:ios:mobile', 'demo', '', 0, ?1)", new Date().toISOString()),
+  ]);
+  // 短影音：每一支愛看的程度不同。
+  const [reels, hours, starts]: unknown[][][] = [[], [], []];
+  for (let back = 13; back >= 0; back--) {
+    const day = addDays(today, -back);
+    for (const [i, id] of lessons.entries()) {
+      const love = ((i * 37) % 100) / 100;
+      for (const [who, much] of [["partner", 5], ["consumer", 3], ["guest", 8], ["super", 2]] as const) {
+        const shows = Math.round(much * (0.4 + roll()));
+        if (!shows || (i % 9 === 8 && who !== "super")) continue;
+        const skips = Math.min(shows, Math.round(shows * (0.65 - 0.55 * love) * (0.7 + roll() * 0.6)));
+        const fulls = Math.min(shows - skips, Math.round(shows * 0.45 * love * (0.6 + roll())));
+        const s10 = Math.round((shows - skips - fulls) * 0.6);
+        reels!.push([day, id, who, shows, skips, s10, Math.round(s10 / 3), fulls, Math.round(fulls * 0.3), shows * (4 + 26 * love), Math.round(fulls * 0.5), Math.round(fulls * 0.25), shows - skips]);
+      }
+      for (const [plat, slow] of [["iphone", 1.25], ["android", 0.8], ["other", 0.5]] as const)
+        for (const first of [0, 1]) {
+          const n = first ? 1 : 3;
+          const sec = slow * (first ? 1.9 : 1) * (0.5 + roll()) * (i === 3 ? 4 : 1);
+          starts!.push([day, id, plat, first, n, n * sec, sec <= 1 ? n : 0, sec > 1 && sec <= 2 ? n : 0, sec > 2 && sec <= 4 ? n : 0, sec > 4 && sec <= 8 ? n : 0, i === 3 && roll() < 0.4 ? 1 : 0]);
+        }
+    }
+    for (const [h, w] of HOURS.entries()) if (w) for (const who of ["partner", "consumer", "guest"]) hours!.push([day, h, who, Math.round(w * (0.5 + roll()))]);
+  }
+  await write(env.EVENTS, [
+    ...put(env.EVENTS, "INSERT OR IGNORE INTO reel_days (day, reel, who, shows, skips, s10, s30, fulls, agains, secs, opens, likes, views)", reels!, 13),
+    ...put(env.EVENTS, "INSERT OR IGNORE INTO reel_starts (day, reel, plat, first, n, secs, b1, b2, b4, b8, fails)", starts!, 11),
+    ...put(env.EVENTS, "INSERT OR IGNORE INTO reel_hours (day, hour, who, shows)", hours!, 4),
   ]);
   await write(env.WATCH, put(env.WATCH, "INSERT OR IGNORE INTO watch_days (day, member_id, seconds, lessons)", watch, 4));
   await rollStats(new Job(env, exec, deps, "demo", 1, 5));

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Job } from "../src/kernel/jobs.ts";
 import { rollStats } from "../src/domains/stats/numbers.ts";
 import { cleanSeen } from "../src/domains/stats/track.ts";
-import { addDays, type OwnDevice, type StatsPage, type TopPage, twDay, twHour } from "../src/shared.ts";
+import { addDays, type LearnPeople, type OwnDevice, type StatsPage, type SuccessBoard, type TopPage, twDay, twHour } from "../src/shared.ts";
 import { world } from "./world.ts";
 
 const IPHONE = "390x844@3:ios:mobile";
@@ -104,4 +104,32 @@ test("統計不會整張表掃過去", async () => {
   for (const kind of ["course", "lesson", "series", "center", "brand", "person", "likes", "follows", "page"]) assert.equal((await w.as("super").get(`/admin/stats/top?kind=${kind}&days=30`)).status, 200);
   const big = ["views", "visits", "stat_days", "first_days", "likes", "follows", "comments", "orders", "watch_days", "reel_days", "counts"];
   assert.deepEqual(dbs.flatMap((db) => [...db.scans]).filter(([, t]) => big.some((x) => String(t).split(/[ ,]/).includes(x))), []);
+});
+
+test("給其他 App 讀的窗口：只走內部連線、一次查很多位、看不到的不回、成功榜固定格式", async () => {
+  const w = await world();
+  const lessons = w.all<{ course_id: string; play_id: string }>("SELECT course_id, play_id FROM lessons WHERE play_id <> '' LIMIT 3");
+  const raw = w.env.WATCH.raw;
+  raw.exec("DELETE FROM learn_totals; DELETE FROM watch_days; DELETE FROM watch");
+  const add = (m: string, seconds: number, last: string, streak: number) => {
+    raw.prepare("INSERT INTO learn_totals (member_id, seconds, lessons, days, streak, best_streak, last_day) VALUES (?, ?, 2, 5, ?, 9, ?)").run(m, seconds, streak, last);
+    raw.prepare("INSERT INTO watch_days (day, member_id, unit_id, seconds, lessons) VALUES (?, ?, 'u-x', ?, 1)").run(today, m, seconds);
+  };
+  add("partner", 3600, today, 4);
+  add("founder", 7200, addDays(today, -3), 6);
+  for (const l of lessons) raw.prepare("INSERT OR IGNORE INTO watch (member_id, play_id, lesson_id, course_id, cells, pct, pos_sec, seconds, done_at, first_at, last_at) VALUES ('partner', ?, '', ?, '', 100, 0, 60, '2026-01-01', '2026-01-01', '2026-01-01')").run(l.play_id, l.course_id);
+  const inside = async (path: string, body?: unknown) => {
+    const r = await w.app.fetch(new Request(`https://learn/api/v3${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}), w.env, w.exec, { internal: true });
+    return { status: r.status, body: (await r.json()) as never };
+  };
+  const ask = async (viewer: string) => ((await inside("/learning/people", { viewer, ids: ["partner", "founder", "newbie"] })).body as LearnPeople).people;
+  const hq = await ask("super");
+  assert.deepEqual(hq.map((x) => [x.id, x.seconds, x.streak, x.best]), [["partner", 3600, 4, 9], ["founder", 7200, 0, 9], ["newbie", 0, 0, 0]], "三天沒看，連續天數歸零");
+  assert.deepEqual((await ask("partner")).map((x) => x.id), ["partner"], "自己只看得到自己的");
+  assert.equal((await inside("/learning/people", { ids: ["partner"] })).status, 403);
+  const top = (await inside("/learning/boards/member?span=all&viewer=partner")).body as SuccessBoard;
+  assert.deepEqual(top.rows, [{ place: 1, id: "founder", score: 7200 }, { place: 2, id: "partner", score: 3600 }]);
+  assert.deepEqual(((await inside("/learning/boards/center?span=week&viewer=partner")).body as SuccessBoard).rows, [{ place: 1, id: "u-x", score: 10800 }]);
+  assert.equal((await inside("/learning/boards/nothing?viewer=partner")).status, 404);
+  assert.equal((await w.as("super").get("/learning/boards/member?viewer=super")).status, 404, "從外面叫不到");
 });

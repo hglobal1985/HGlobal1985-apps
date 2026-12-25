@@ -68,12 +68,13 @@ function longOf(list: readonly Lesson[]): number {
   }
   return Math.round(sum);
 }
-/** 以前分享過、現在搬到別門課的教材。 */
+/** 以前分享過的號碼，現在要去別的地方：教材搬到別門課了，或和同一門課的另一支合併了。 */
 function movedOf(cat: Catalog, x: Course): Record<string, string> {
   const here = new Set([...x.items, ...x.full].map((l) => l.id));
   const out: Record<string, string> = {};
-  for (const [id, no] of x.nos) {
-    const to = here.has(id) ? null : lessonMoved(cat, x.id, String(no));
+  for (const [no, id] of x.byNo) {
+    const own = x.nos.get(id);
+    const to = !here.has(id) ? lessonMoved(cat, x.id, String(no)) : own === no ? null : `${x.path}?${own}`;
     if (to) out[no] = to;
   }
   return out;

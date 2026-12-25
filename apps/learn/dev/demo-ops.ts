@@ -5,6 +5,25 @@ import type { Cron } from "../src/kernel/cron.ts";
 import { cloudDay, daysAgo, iso, speedBox, twDay } from "../src/shared.ts";
 
 const ago = (min: number) => iso(Date.now() - min * 60_000);
+/** 儲存空間：四十幾天的大小，最新那一天分好類。 */
+async function seedFiles(env: Env): Promise<void> {
+  const MB = 1024 ** 2;
+  const courses = await rows<{ id: string; title: string; unit_id: string | null }>(env.DB, "SELECT c.id, c.title, h.unit_id FROM courses c LEFT JOIN course_hosts h ON h.course_id = c.id AND h.pos = 0 WHERE c.status = 'published' LIMIT 40");
+  const units = [...new Set(courses.flatMap((c) => c.unit_id ?? []))];
+  const role = (n: number, files: number, types: Record<string, number>) => ({ n: [n * MB, files], types: Object.fromEntries(Object.entries(types).map(([k, v]) => [k, v * MB])) });
+  const roles = {
+    voice: role(6780, 194, { sound: 6780 }), cloud: role(4164, 545, { video: 2395, file: 1729, photo: 40 }), material: role(1725, 151, { file: 1380, photo: 345 }), sound: role(620, 38, { sound: 620 }),
+    pic: role(410, 2214, { photo: 352, video: 58 }), backup: role(260, 1430, { file: 260 }), small: role(188, 9120, { photo: 188 }), clip: role(96, 14, { video: 82, sound: 14 }), trash: role(74, 61, { photo: 40, file: 34 }), none: role(31, 12, { file: 31 }), fresh: role(6, 5, { photo: 6 }),
+  };
+  const all = Object.values(roles).reduce((a, r) => a + r.n[0]!, 0);
+  const owners = Object.fromEntries([...units.map((u, i) => [`u:${u}`, [Math.round((900 * MB) / (i + 1)), Math.round(320 / (i + 1))]]), ["hq", [560 * MB, 410]], ["member", [4164 * MB, 545]], ["auto", [7228 * MB, 10744]]]);
+  const big = [
+    ...courses.slice(0, 5).map((c, i) => ({ role: "material", name: `${c.title} 簡報.pptx`, bytes: Math.round((212 * MB) / (i + 1)), type: "file", owner: c.unit_id ? `u:${c.unit_id}` : "hq", course: c.id })),
+    ...["partner", "founder", "consumer"].map((m, i) => ({ role: "cloud", name: "", bytes: Math.round((640 * MB) / (i + 1)), type: "video", owner: "member", member: m })),
+  ];
+  const days = Array.from({ length: 45 }, (_, i) => 44 - i).map((back) => [daysAgo(back), Math.round(all - back * 62 * MB - (back > 20 ? 700 * MB : 0) + ((back * 37) % 11) * 9 * MB)] as const);
+  await write(env.EVENTS, days.map(([day, bytes], i) => st(env.EVENTS, "INSERT OR IGNORE INTO file_days (day, at, bytes, files, info_json) VALUES (?, ?, ?, ?, ?)", day, i === 44 ? ago(60 * 7) : `${day}T19:46:00.000Z`, i === 44 ? all : bytes, 13_784, i === 44 ? JSON.stringify({ roles, owners, big }) : "{}")));
+}
 export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
   if ((await rows(env.DB, "SELECT 1 FROM app_checks LIMIT 1")).length) return;
   const speed = [];
@@ -37,6 +56,7 @@ export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
     const day = cloudDay(START + nth * 86_400_000);
     cost.push(st(env.DB, "INSERT OR IGNORE INTO cloud_days (day, item, used, usd, now) VALUES (?, 'd1Read', ?, ?, NULL), (?, 'r2Size', ?, ?, ?), (?, 'mux', ?, 0, NULL)", day, nth * 20, [0, 0, 0, 0, 0, 0.1, 0.22, 0.6, 0.64, 0.7, 0.78, 0.8, 0.86, 0.9][nth]!, day, nth * 0.4, nth * 0.004, 12.66 + nth * 0.05, day, nth * 900));
   }
+  await seedFiles(env);
   await write(env.DB, [...cost, st(env.DB, "INSERT OR IGNORE INTO ai_spend (month, micro_usd) VALUES (?, 3200000)", cloudDay(Date.now()).slice(0, 7)), st(env.DB, "INSERT OR IGNORE INTO thumb_use (month, kind, n) VALUES (?, 'cover', 1240)", cloudDay(Date.now()).slice(0, 7))]);
   // 今天大家用了幾次 AI、單獨給了誰。
   const uses = (["partner", "partner2", "newbie", "reviewer", "sound"] as const).flatMap((m, i) => [st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'askCourse', ?)", twDay(Date.now()), m, i + 1), st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'transcribe', ?)", twDay(Date.now()), m, 12.5 * i)]);

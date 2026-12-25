@@ -5,8 +5,8 @@ import { go } from "@kit/layers";
 import { useTheme } from "@kit/theme";
 import { Press, Text } from "@kit/ui";
 
-/** say＝右邊的數字（含單位）；sub＝名字下面的小字；lead＝最左邊的圖或名次；path＝點了去哪裡。 */
-export type Meter = { key: string; label: string; v: number; say: string; sub?: string; lead?: ReactNode; path?: string | null };
+/** say＝右邊的數字（含單位）；sub＝名字下面的小字；lead＝最左邊的圖或名次；path＝點了去哪裡、onPress＝點了做什麼；color＝這一條的顏色（預設深綠）。 */
+export type Meter = { key: string; label: string; v: number; say: string; sub?: string; lead?: ReactNode; path?: string | null; onPress?: () => void; color?: string };
 export function Meters({ list, max = Math.max(...list.map((x) => x.v)) }: { list: readonly Meter[]; max?: number }) {
   return (
     <View role="list">
@@ -36,14 +36,15 @@ function Row({ x, max, line }: { x: Meter; max: number; line: boolean }) {
           </Text>
         ) : null}
         <View style={{ height: 6, borderRadius: 3, backgroundColor: c.surfaceMuted }}>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: c.accent, width: `${max > 0 ? Math.max(1.5, (x.v / max) * 100) : 0}%` }} />
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: x.color ?? c.accent, width: `${max > 0 && x.v > 0 ? Math.max(1.5, (x.v / max) * 100) : 0}%` }} />
         </View>
       </View>
     </View>
   );
   const to = x.path;
-  return to ? (
-    <Press squeeze="row" role="link" label={`${x.label}，${x.say}`} onPress={() => go(to)}>
+  const press = x.onPress ?? (to ? () => go(to) : null);
+  return press ? (
+    <Press squeeze="row" role={to ? "link" : "button"} label={`${x.label}，${x.say}`} onPress={press}>
       {body}
     </Press>
   ) : (

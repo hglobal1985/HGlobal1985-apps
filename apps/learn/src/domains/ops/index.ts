@@ -1,4 +1,4 @@
-/** 網站健康、上線的版本、花費、備份、還原演練（負責：3 後台）。 */
+/** 網站健康、上線的版本、花費、儲存空間、備份、還原演練（負責：3 後台）。 */
 import type { Domain } from "../../kernel/domain.ts";
 import { get, post, put } from "../../kernel/router.ts";
 import { checkApps } from "./apps.ts";
@@ -12,6 +12,7 @@ import { healthPage } from "./health.ts";
 import { enterPreview, leavePreview } from "./preview.ts";
 import { backTo, undoRelease, versionsPage, watchRelease } from "./release.ts";
 import { postSpeed } from "./speed.ts";
+import { askCount, countFiles, countNow, storagePage } from "./storage.ts";
 import { sweepOps } from "./sweep.ts";
 import { tables } from "./tables.ts";
 import { watches } from "./watches.ts";
@@ -42,6 +43,8 @@ export const ops: Domain = {
     get("/admin/backups/:id", "page:backups", backupDetail),
     get("/admin/backups/:id/diff", "page:backups", backupDiff),
     post("/admin/backups/:id/restore", "page:backups", startRestore),
+    get("/admin/storage", "page:storage", storagePage),
+    post("/admin/storage", "page:storage", countNow),
     get("/admin/versions", "page:versions", versionsPage),
     post("/admin/versions/:id/back", "page:versions", backTo),
   ],
@@ -49,6 +52,7 @@ export const ops: Domain = {
   jobs: {
     "ops.backup": { label: "備份全部資料", lane: "heavy", maxTries: 4, run: makeBackup },
     "ops.restore": { label: "把備份放回去", lane: "heavy", maxTries: 4, run: restoreJob },
+    "ops.storage": { label: "數一次檔案空間", lane: "heavy", maxTries: 3, run: countFiles },
     "ops.drill": { label: "演練還原", lane: "heavy", maxTries: 3, run: drillJob },
   },
   crons: [
@@ -58,6 +62,7 @@ export const ops: Domain = {
     { name: "ops.release", label: "新版上線後盯著看", every: "1m", run: watchRelease },
     { name: "ops.cost", label: "記下雲端用了多少", every: "1h", run: noteCost },
     { name: "ops.mux", label: "記下影片播了幾分鐘", every: "daily@08:40", run: noteMux },
+    { name: "ops.storage", label: "數一次檔案空間", every: "daily@03:46", run: (j) => askCount(j).then(() => ({ note: "開始數" })) },
     { name: "ops.sweep", label: "清掉過期的後台紀錄", every: "daily@04:40", run: sweepOps },
   ],
   undos: { "ops.jobs": undoJobs, "ops.release": undoRelease, "ops.billday": undoBillDay },

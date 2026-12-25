@@ -22,7 +22,7 @@ export async function viewOf(c: Ctx, d: Desk, cur: Loaded): Promise<StudioCourse
     c.roster.cards([...new Set([cur.by, cur.editedBy].filter(Boolean))]).catch(() => new Map()),
     row<{ n: number }>(c.db, "SELECT COUNT(*) n FROM enrollments WHERE course_id = ?", cur.id),
   ]);
-  const name = (id: string) => people.get(id)?.name ?? "";
+  const name = (id: string) => (id === "system" ? "自動加入" : (people.get(id)?.name ?? ""));
   return {
     id: cur.id, no: cur.no, ver: cur.ver, path: d.cat.courses.get(cur.id)?.path ?? `/course/${cur.no}`, doc: cur.doc, media: cur.media, linked: linkedOf(d, cur.doc), usedBy: usedBy(d, cur.doc),
     can: canOf(d, cur.id), locked: locksOf(d.cat, cur.doc.course.series).why, enrolled: count?.n ?? 0,
