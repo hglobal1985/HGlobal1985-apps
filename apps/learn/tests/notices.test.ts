@@ -132,9 +132,9 @@ test("同一支手機換人登入就歸新的人；手機自己換網址時不�
   await w.as("consumer").post("/push/devices", sub);
   assert.deepEqual(w.all("SELECT member_id FROM push_devices"), [{ member_id: "consumer" }]);
   const next = await w.o.device(9);
-  const renew = (old: string) => w.as("guest").raw("/api/v2/push/renew", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ old, sub: next }) }).then((r) => r.json());
-  assert.deepEqual(await renew("https://fcm.googleapis.com/fcm/send/not-mine"), { ok: false });
-  assert.deepEqual(await renew(sub.endpoint), { ok: true });
+  const renew = (old: string) => w.as("guest").raw("/api/v2/push/renew", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ old, sub: next }) }).then((r) => r.status);
+  assert.equal(await renew("https://fcm.googleapis.com/fcm/send/not-mine"), 204, "認不出來就安靜回 204");
+  assert.equal(await renew(sub.endpoint), 200);
   assert.deepEqual(w.all("SELECT endpoint, member_id FROM push_devices"), [{ endpoint: next.endpoint, member_id: "consumer" }]);
   const list = (await w.as("consumer").get("/push/devices")).body.items;
   assert.ok(!JSON.stringify(list).includes("fcm.googleapis.com"), "畫面拿不到推播網址");

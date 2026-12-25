@@ -8,7 +8,14 @@ export type { NoticeRules, ScheduleRemind } from "./settings/talk.ts";
 export type NoticeItem = { id: string; type: string; group: NoticeGroup; icon: string; title: string; body: string; link: string; read: boolean; n: number; at: string };
 export type NoticePage = { items: NoticeItem[]; next: string | null; /** 還沒讀的有幾則。 */ unread: number };
 /** 新消息的小查詢（App 開著時每分鐘一次）：未讀幾則、最新的一則（上方滑下來的提醒）。 */
-export type NoticePulse = { n: number; /** 還沒讀的聊天訊息有幾則。 */ chat: number; last: { id: string; type: string; title: string; body: string; link: string; at: string } | null };
+export type NoticePulse = {
+  n: number;
+  /** 還沒讀的聊天訊息有幾則（自己的、總部信箱、官方 LINE）。 */
+  chat: number;
+  last: { id: string; type: string; title: string; body: string; link: string; at: string } | null;
+  /** 最新一則還沒讀的聊天：即時連線斷掉時，靠這個跳出上方的提醒。 */
+  say?: { id: number; name: string; avatar: string | null; text: string; at: string } | null;
+};
 
 /** 開了手機通知的一支裝置。id＝推播網址的雜湊前 16 碼（畫面用它認出「這一台」；不給推播網址本身，拿到那個網址就能亂推）。 */
 export type PushDevice = { id: string; name: string; at: string; /** 最近一次真的送達。 */ okAt: string | null; /** 連續失敗 3 次以上＝多半已經收不到。 */ bad: boolean };

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { cellAt, pagesIn, roomAt, roomPath, roomsOf } from "@/features/admin/rooms.ts";
 import { PAGES, ROOMS } from "@shared/pages/index.ts";
 
@@ -32,4 +34,9 @@ test("後台頁登記：代碼不重複、網址都在 /admin 底下、每一頁
     assert.match(p.path, /^\/admin(\/|$)/, p.code);
     assert.ok(p.roles.length, p.code);
   }
+});
+
+test("每一頁登記的圖示都真的有這張圖", () => {
+  const names = readFileSync(fileURLToPath(new URL("../../../packages/kit/src/ui/icons/names.ts", import.meta.url).href), "utf8");
+  for (const p of PAGES) if (p.icon) assert.ok(names.includes(`"${p.icon}"`), `${p.code}：沒有 ${p.icon}`);
 });

@@ -38,7 +38,7 @@ export async function takeUse(b: Base, u: User, use: AiUse, n = 1): Promise<() =
     const got = max >= n && (await run(b.db, "INSERT INTO ai_uses (day, member_id, kind, n) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(day, member_id, kind) DO UPDATE SET n = n + ?4 WHERE n + ?4 <= ?5", twDay(b.ms), keyOf(u), use, n, max));
     if (!got && unsure) return fail(503, "busy", "暫時查不到今天還有幾次，請稍後再試一次");
     if (!got && !u.card && !max) return fail(401, "login", "登入以後就可以用");
-    if (!got) return max ? fail(429, "used_up", `今天的${max} ${unit}用完了，明天就會恢復`) : fail(403, "no_ai", `你現在的獎銜還不能用「${label}」`);
+    if (!got) return max ? fail(429, "used_up", `今天的 ${max} ${unit}用完了，明天就會恢復`) : fail(403, "no_ai", `你現在的獎銜還不能用「${label}」`);
   } else await addUse(b, u, use, n);
   return () => addUse(b, u, use, -n);
 }

@@ -3,6 +3,7 @@ export * from "./ai.ts";
 export * from "./ai-models.ts";
 export * from "./audience.ts";
 export * from "./boot.ts";
+export * from "./chat.ts";
 export * from "./content.ts";
 export * from "./errors.ts";
 export * from "./first/index.ts";

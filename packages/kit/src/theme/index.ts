@@ -2,6 +2,6 @@ export { ThemeProvider, useTheme, SITE_LOOK, ADMIN_LOOK, type Look, type Theme }
 export { BoxWidth, useLayout } from "./layout.ts";
 export { columnsFor, portraitColumns, tileColumns, type Layout, type Size } from "./layout-core.ts";
 export { barHeight, light, dark, minTouch, motion, navHeight, radius, shadow, space, type, z, type Colors, type Tint, type TypeName } from "./tokens.ts";
-export { Insets, SafeArea } from "./safe-area";
+export { Insets, SafeArea, useDeviceInsets } from "./safe-area";
 export { useFloor, useSetFloor } from "./floor.ts";
 export { isDesk, isWeb, useReducedMotion } from "./device";
