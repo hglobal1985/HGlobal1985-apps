@@ -8,9 +8,11 @@ CREATE TABLE persons (
   registered        INTEGER NOT NULL DEFAULT 1 CHECK (registered IN (0, 1)),
   state             TEXT NOT NULL DEFAULT 'ok' CHECK (state IN ('ok', 'off', 'gone')), -- off 停用；gone 已刪除或併到別的帳號
   merged_into       TEXT,                              -- 併到哪個帳號（只有 gone 才有）
-  name              TEXT NOT NULL,                     -- 暱稱（畫面上顯示的名字）
-  short             TEXT,                              -- 夫妻寫在一起時用的短名字；沒有就用暱稱
-  legal_name        TEXT,                              -- 本名：窗口對帳用。名冊窗口不回這一欄
+  name              TEXT NOT NULL,                     -- 會員：登入方式帶來的暱稱（只留著，任何畫面都不顯示）；人名簿的人：名字
+  short             TEXT,                              -- 夫妻寫在一起時用的短名字；沒有就用名字
+  legal_name        TEXT,                              -- 本名
+  -- 大家看到的名字：會員一律是本名（2026-12-12 永久規定，全站只用本名），還沒填就明白寫出來；人名簿的人是名字。由資料庫算，每個地方才會一樣
+  display           TEXT GENERATED ALWAYS AS (CASE WHEN registered = 0 THEN name ELSE COALESCE(NULLIF(legal_name, ''), '（未填本名）') END) VIRTUAL,
   avatar            TEXT,                              -- 頭像網址
   avatar_key        TEXT,                              -- 頭像在 R2 的鑰匙（自己上傳的才有）
   avatar_from       TEXT CHECK (avatar_from IN ('upload', 'login')), -- 自己上傳的／登入方式帶來的
@@ -63,12 +65,12 @@ CREATE TABLE person_names (
   norm      TEXT NOT NULL,                             -- 整理過的寫法（全形變半形、小寫、空白合併）
   member_id TEXT NOT NULL,
   name      TEXT NOT NULL,
-  kind      TEXT NOT NULL CHECK (kind IN ('name', 'legal', 'alias', 'old', 'couple')), -- 暱稱／本名／其他寫法／以前的名字／夫妻寫在一起的名字
+  kind      TEXT NOT NULL CHECK (kind IN ('name', 'legal', 'alias', 'old', 'couple')), -- 暱稱（人名簿的人是名字）／本名／其他寫法／以前的名字／夫妻寫在一起的名字
   PRIMARY KEY (norm, member_id, kind)
 ) WITHOUT ROWID;
 CREATE INDEX person_names_member ON person_names (member_id);
 -- 打一部分的字就找得到人：把「林示範」拆成「林示範、示範、範」各存一筆，打「示範」時直接翻到那一段，不用整張表看過去。
--- 只放大家看得到的名字和公開代碼；本名不放進來。
+-- 只放大家看得到的名字、其他寫法和公開代碼；會員的暱稱不放進來。
 CREATE TABLE person_parts (
   part      TEXT NOT NULL,
   member_id TEXT NOT NULL,

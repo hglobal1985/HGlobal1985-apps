@@ -64,11 +64,13 @@ CREATE TABLE notices (
   type         TEXT NOT NULL,
   payload_json TEXT NOT NULL DEFAULT '{}',
   same         TEXT,                                   -- 同一件事的代號：已經通知過就不再發
+  batch        TEXT,                                   -- 跟著哪一次改變發的：那一批被復原，還沒送出去的通知一起收回
   at           TEXT NOT NULL,
   read_at      TEXT
 );
 CREATE INDEX notices_member ON notices (member_id, seq);
 CREATE UNIQUE INDEX notices_same ON notices (member_id, same) WHERE same IS NOT NULL;
+CREATE INDEX notices_batch ON notices (batch) WHERE batch IS NOT NULL;
 
 -- 每一次改變：舊值、新值、批號。同一個動作同一個批號，可以整批退回去。不含電話、生日、信箱（那些在保險箱）。
 CREATE TABLE changes (

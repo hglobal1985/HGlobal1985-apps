@@ -26,7 +26,7 @@ test("viewer：名片、等審核的欄位、還沒填第一次的資料", async
   assert.equal(v.card.rank, "Platinum");
   assert.equal(v.card.rankName, "白金");
   assert.equal(v.card.spouse, "partner2");
-  assert.equal(v.card.code, "TW1000007");
+  assert.equal(v.card.code, "TW1000007-1", "夫妻共用編號：每個人各有自己的");
   assert.equal(v.card.system, "H-Global1985");
   assert.deepEqual(v.card.center, { id: U1, name: "示範一中心" });
   assert.equal(v.needsSetup, false);
@@ -54,7 +54,7 @@ test("viewer 只要一趟來回", async () => {
   assert.equal(db.trips, 2);
 });
 
-test("cards：找不到的不在回答裡；不會漏出本名", async () => {
+test("cards：找不到的不在回答裡；只顯示本名，不會漏出暱稱", async () => {
   const { roster, binding } = open();
   const m = await roster.cards(["super", "沒有這個人", "p-guest1", null, undefined, "super"]);
   assert.deepEqual([...m.keys()].sort(), ["p-guest1", "super"]);
@@ -62,7 +62,17 @@ test("cards：找不到的不在回答裡；不會漏出本名", async () => {
   assert.deepEqual(m.get("p-guest1")!.titles, ["營養師"]);
   assert.deepEqual(m.get("super")!.roles, [{ role: "super_admin", unit: null }]);
   const raw = JSON.stringify((await ask(binding, "cards", { ids: ["super"] })).body);
-  assert.ok(!raw.includes("杜本名"), "名冊窗口不可以回本名");
+  assert.ok(raw.includes("杜示範") && !raw.includes("小暱稱"), "全站只用本名，名冊窗口不可以回暱稱");
+  assert.equal((await roster.card("fresh"))!.name, "（未填本名）");
+  assert.deepEqual((await roster.people({ text: "小暱稱" })).length, 0, "用暱稱找不到人");
+});
+
+test("會員消費者的名片不顯示中心和獎銜，也不會出現在那個中心裡；換回事業經營者就回來", async () => {
+  const { roster, db } = open();
+  db.raw.exec("UPDATE persons SET identity = 'consumer' WHERE id = 'newbie'");
+  const c = (await roster.card("newbie"))!;
+  assert.deepEqual([c.kind, c.center, c.rank, c.rankLevel], ["consumer", null, null, 0]);
+  assert.deepEqual((await roster.filter({ units: [U2] })).cards.map((x) => x.id), ["reviewer"]);
 });
 
 test("filter：身分、獎銜高度、中心、職務、名字的一部分、翻頁", async () => {
@@ -157,7 +167,9 @@ test("兩萬人也不會掃整張表", async () => {
 
 test("byCode：個人頁代碼、換過的舊代碼、夫妻共用的編號", async () => {
   const { roster, db } = open();
-  assert.deepEqual(await roster.byCode("tw1000007"), { members: ["partner"], code: null });
+  assert.deepEqual(await roster.byCode("tw1000009"), { members: ["newbie"], code: null });
+  assert.deepEqual(await roster.byCode("TW1000007"), { members: ["partner", "partner2"], code: null }, "夫妻共用的編號：兩位都回，讓人選");
+  assert.deepEqual(await roster.byCode("TW1000007-2"), { members: ["partner2"], code: null });
   assert.deepEqual(await roster.byCode("TW9999999"), { members: [], code: null });
   assert.deepEqual(await roster.byCode("亂寫"), { members: [], code: null });
   // 夫妻共用 TW7000001：兩個人各有自己的 -1、-2，不帶尾巴的兩位都回
@@ -168,8 +180,11 @@ test("byCode：個人頁代碼、換過的舊代碼、夫妻共用的編號", as
   put.run("TW7000001-2", "partner2", "number", 1);
   assert.deepEqual(await roster.byCode("TW7000001"), { members: ["partner", "partner2"], code: null });
   assert.deepEqual(await roster.byCode("TW7000001-2"), { members: ["partner2"], code: null });
-  assert.deepEqual(await open().roster.byCode("TW1000007-1"), { members: ["partner"], code: "TW1000007" }, "沒有登記過 -1 就照順序數，網址改成他現在用的");
-  assert.deepEqual(await roster.byCode("TW01000007"), { members: ["partner2"], code: "TW7000001-2" }, "自己一個人用過的舊代碼：帶到他自己那一頁");
+  const solo = open();
+  solo.db.raw.exec("DELETE FROM person_codes WHERE code LIKE 'TW1000007-%'; UPDATE person_codes SET now = 1 WHERE code = 'TW1000007'");
+  assert.deepEqual(await solo.roster.byCode("TW1000007-1"), { members: ["partner"], code: "TW1000007" }, "沒有登記過 -1 就照順序數，網址改成他現在用的");
+  put.run("TW2000007", "partner2", "old", 0);
+  assert.deepEqual(await roster.byCode("TW2000007"), { members: ["partner2"], code: "TW7000001-2" }, "自己一個人用過的舊代碼：帶到他自己那一頁");
   // 兩位一起換了新編號：舊的帶到新的
   db.raw.exec("UPDATE person_codes SET now = 0 WHERE member_id IN ('partner', 'partner2')");
   put.run("TW7000002-1", "partner", "number", 1);

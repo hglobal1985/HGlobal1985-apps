@@ -5,7 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { unitId } from "../../../packages/member-kit/src/unit-id.ts";
 import { norm } from "../../../packages/shared/src/text.ts";
-import { suffixes } from "../src/members/names.ts";
+import { partsWork } from "../src/members/names.ts";
 
 const AT = "2026-12-01T00:00:00.000Z";
 /** [代碼, 名稱]，由低到高。 */
@@ -27,24 +27,25 @@ export const APPS: { id: string; name: string; url: string; callback?: string; r
   { id: "hglobal-join", name: "寰宇點餐系統", url: "https://join.hglobal1985.com", returns: [] },
 ];
 
+/** name＝大家看到的名字（會員是本名）；nick＝登入帶來的暱稱；blank＝還沒填本名。 */
 export type SeedPerson = {
-  id: string; name: string; legal?: string; rank?: string; unit?: string; identity?: "business" | "consumer" | "non_amway"; passed?: boolean; roles?: [string, string?][];
+  id: string; name: string; nick?: string; blank?: boolean; rank?: string; unit?: string; identity?: "business" | "consumer" | "non_amway"; passed?: boolean; roles?: [string, string?][];
   dist?: string; founder?: boolean; registered?: boolean; titles?: string[]; number?: string; up?: Partial<Record<"platinum" | "diamond" | "crown" | "meeting" | "referrer", string>>; setup?: boolean; system?: string | null;
 };
 export const PEOPLE: SeedPerson[] = [
-  { id: "super", name: "杜示範", legal: "杜本名", rank: "Diamond", unit: U1, roles: [["super_admin"]], titles: ["總召"], number: "1000001" },
+  { id: "super", name: "杜示範", nick: "Super小暱稱", rank: "Diamond", unit: U1, roles: [["super_admin"]], titles: ["總召"], number: "1000001" },
   { id: "secretary", name: "祕書範例", rank: "Platinum", unit: U1, roles: [["secretary"]], number: "1000002" },
   { id: "president", name: "會長範例", rank: "Emerald", unit: U1, roles: [["president", U1]], number: "1000003" },
   { id: "reviewer", name: "審核範例", rank: "Platinum", unit: U2, roles: [["reviewer", U2]], number: "1000004" },
   { id: "sound", name: "音控範例", rank: "Gold_Producer", unit: U1, roles: [["sound", U1]], number: "1000005" },
   { id: "founder", name: "創辦範例", rank: "Crown_Ambassador", unit: U1, founder: true, number: "1000006" },
   { id: "partner", name: "林示範", rank: "Platinum", unit: U1, dist: "couple1", number: "1000007", up: { diamond: "super", platinum: "president" } },
-  { id: "partner2", name: "陳示範", rank: "Platinum", unit: U1, dist: "couple1", up: { diamond: "super" } },
+  { id: "partner2", name: "陳示範", rank: "Platinum", unit: U1, dist: "couple1", number: "1000007", up: { diamond: "super" } },
   { id: "newbie", name: "新人範例", rank: "Percent_3", unit: U2, number: "1000009", up: { platinum: "partner" } },
   { id: "consumer", name: "消費者範例", identity: "consumer", system: null, number: "1000010" },
   { id: "outsider", name: "朋友範例", identity: "non_amway", system: null },
   { id: "waiting", name: "等待範例", passed: false, unit: undefined, number: "1000012", up: { platinum: "partner" } },
-  { id: "fresh", name: "剛來範例", setup: false, passed: false, system: null, identity: undefined },
+  { id: "fresh", name: "剛來範例", blank: true, setup: false, passed: false, system: null, identity: undefined },
   { id: "p-guest1", name: "外部講師範例", identity: "non_amway", system: null, registered: false, titles: ["營養師"] },
 ];
 
@@ -71,24 +72,31 @@ export function seedRoster(raw: DatabaseSync, people: SeedPerson[] = PEOPLE): vo
       a.id, a.name, a.url, a.callback ?? null, JSON.stringify([a.url]), JSON.stringify(a.returns), a.hook ?? null, a.hook ? 1 : 0, AT, AT,
     );
   const dists = new Set<string>();
+  const dist = (id: string, p: SeedPerson, bound: boolean) => {
+    if (dists.has(id)) return;
+    dists.add(id);
+    run("INSERT INTO dists (id, rank, bound_at, bound_by, first_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", id, p.rank ?? null, bound ? AT : null, bound ? "staff" : null, bound ? p.id : null, AT, AT);
+    if (p.number) run("INSERT INTO dist_numbers (dist, pos, country, number, updated_at) VALUES (?, 0, 'TW', ?, ?)", id, p.number, AT);
+  };
+  const code = (p: SeedPerson, text: string, kind: string, now: number) => run("INSERT OR IGNORE INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, ?, ?, ?)", text, p.id, kind, now, AT);
   for (const p of people) {
     const identity = "identity" in p ? (p.identity ?? null) : "business";
-    const dist = p.dist ?? p.id;
-    if (!dists.has(dist)) {
-      dists.add(dist);
-      run("INSERT INTO dists (id, rank, bound_at, bound_by, first_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", dist, p.rank ?? null, p.dist ? AT : null, p.dist ? "staff" : null, p.dist ? p.id : null, AT, AT);
-      if (p.number) run("INSERT INTO dist_numbers (dist, pos, country, number, updated_at) VALUES (?, 0, 'TW', ?, ?)", dist, p.number, AT);
-    }
+    dist(p.id, p, false);
+    if (p.dist) dist(p.dist, p, true);
+    const member = p.registered !== false;
     run(
       `INSERT INTO persons (id, registered, name, legal_name, country, identity, passed, passed_by, system, unit, dist, titles_json, founder, since, setup_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'TW', ?, ?, ?, ?, ?, ?, ?, ?, '2015-03-01', ?, ?, ?)`,
-      p.id, p.registered === false ? 0 : 1, p.name, p.legal ?? null, identity, p.passed === false ? 0 : 1, p.passed === false ? null : "review", p.system === null ? null : SYSTEM, p.unit ?? null, dist, JSON.stringify(p.titles ?? []), p.founder ? 1 : 0, p.setup === false ? null : AT, AT, AT,
+      p.id, member ? 1 : 0, p.nick ?? p.name, member && !p.blank ? p.name : null, identity, p.passed === false ? 0 : 1, p.passed === false ? null : "review", p.system === null ? null : SYSTEM, p.unit ?? null, p.dist ?? p.id,
+      JSON.stringify(p.titles ?? []), p.founder ? 1 : 0, p.setup === false ? null : AT, AT, AT,
     );
-    const code = p.number ? `TW${p.number}` : `TW0${1000000 + people.indexOf(p)}`;
-    if (p.registered !== false) run("INSERT INTO person_codes (code, member_id, kind, now, created_at) VALUES (?, ?, ?, 1, ?)", code, p.id, p.number ? "number" : "auto", AT);
-    run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'name')", norm(p.name), p.id, p.name);
-    if (p.legal) run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'legal')", norm(p.legal), p.id, p.legal);
-    for (const part of new Set([...suffixes(p.name), ...(p.registered === false ? [] : [norm(code), norm(code).slice(2)])])) run("INSERT INTO person_parts (part, member_id) VALUES (?, ?)", part, p.id);
+    // 夫妻共用一個編號：每人各有自己的 -1、-2，不帶尾巴的那一個留著
+    const mates = p.dist ? people.filter((x) => x.dist === p.dist).map((x) => x.id).sort() : [];
+    if (member && p.number && mates.length > 1) (code(p, `TW${p.number}`, "number", 0), code(p, `TW${p.number}-${mates.indexOf(p.id) + 1}`, "number", 1));
+    else if (member) code(p, p.number ? `TW${p.number}` : `TW0${1000000 + people.indexOf(p)}`, p.number ? "number" : "auto", 1);
+    run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'name')", norm(p.nick ?? p.name), p.id, p.nick ?? p.name);
+    if (member && !p.blank) run("INSERT INTO person_names (norm, member_id, name, kind) VALUES (?, ?, ?, 'legal')", norm(p.name), p.id, p.name);
+    for (const s of partsWork(p.id)) run(s.sql, ...(s.args as string[]));
     for (const [role, unit] of p.roles ?? []) run("INSERT INTO roles (member_id, role, unit, at) VALUES (?, ?, ?, ?)", p.id, role, unit ?? "", AT);
   }
   for (const p of people) for (const [kind, target] of Object.entries(p.up ?? {})) run("INSERT INTO uplines (member_id, kind, target_id, text, norm, state, updated_at) VALUES (?, ?, ?, ?, ?, 'linked', ?)", p.id, kind, target, people.find((x) => x.id === target)?.name ?? null, norm(people.find((x) => x.id === target)?.name), AT);
