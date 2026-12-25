@@ -2,7 +2,7 @@
 import { rows, st, write } from "../src/kernel/db.ts";
 import type { Env } from "../src/kernel/env.ts";
 import type { Cron } from "../src/kernel/cron.ts";
-import { cloudDay, daysAgo, iso, speedBox } from "../src/shared.ts";
+import { cloudDay, daysAgo, iso, speedBox, twDay } from "../src/shared.ts";
 
 const ago = (min: number) => iso(Date.now() - min * 60_000);
 export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
@@ -38,6 +38,9 @@ export async function seedOps(env: Env, crons: readonly Cron[]): Promise<void> {
     cost.push(st(env.DB, "INSERT OR IGNORE INTO cloud_days (day, item, used, usd, now) VALUES (?, 'd1Read', ?, ?, NULL), (?, 'r2Size', ?, ?, ?), (?, 'mux', ?, 0, NULL)", day, nth * 20, [0, 0, 0, 0, 0, 0.1, 0.22, 0.6, 0.64, 0.7, 0.78, 0.8, 0.86, 0.9][nth]!, day, nth * 0.4, nth * 0.004, 12.66 + nth * 0.05, day, nth * 900));
   }
   await write(env.DB, [...cost, st(env.DB, "INSERT OR IGNORE INTO ai_spend (month, micro_usd) VALUES (?, 3200000)", cloudDay(Date.now()).slice(0, 7)), st(env.DB, "INSERT OR IGNORE INTO thumb_use (month, kind, n) VALUES (?, 'cover', 1240)", cloudDay(Date.now()).slice(0, 7))]);
+  // 今天大家用了幾次 AI、單獨給了誰。
+  const uses = (["partner", "partner2", "newbie", "reviewer", "sound"] as const).flatMap((m, i) => [st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'askCourse', ?)", twDay(Date.now()), m, i + 1), st(env.DB, "INSERT OR IGNORE INTO ai_uses (day, member_id, kind, n) VALUES (?, ?, 'transcribe', ?)", twDay(Date.now()), m, 12.5 * i)]);
+  await write(env.DB, [...uses, st(env.DB, "INSERT OR IGNORE INTO ai_extras (member_id, kind, n, note, by_id, updated_at) VALUES ('partner', 'askCourse', 10, '在整理第一場活動的稿子', 'super', ?1), ('president', 'transcribe', -1, '', 'super', ?1)", iso(Date.now()))]);
   await env.SHARED.put("learn:preview", JSON.stringify({ id: "p1", sha: "d4d4d4d", branch: "示範", note: "中心頁換新的樣子", at: ago(300) }));
 }
 /** 假的用量保全：數字是編的，有一款自動暫停了，可以試「恢復」。 */

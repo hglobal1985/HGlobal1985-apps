@@ -5,8 +5,8 @@
  * 沒登記的頁（房間的第一頁）自己給 title。其他參數和 Screen 一樣。
  */
 import { usePathname } from "expo-router";
-import { useState, type ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { ScrollView, type ScrollViewInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { go, pressBack } from "@kit/layers";
 import { useViewer } from "@kit/session";
@@ -118,12 +118,21 @@ function Head({ title, sub, count, hint, home, up, right, children }: { title: s
 function Family({ list, now, label }: { list: ReturnType<typeof pagesIn>; now: string; label: string }) {
   const { c, sz, sp } = useTheme();
   const path = usePathname();
+  const box = useRef<ScrollViewInstance>(null);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} role="tablist" aria-label={label} style={{ marginHorizontal: -sp(4) }} contentContainerStyle={{ gap: sp(8), paddingHorizontal: sp(4) }}>
+    <ScrollView ref={box} horizontal showsHorizontalScrollIndicator={false} role="tablist" aria-label={label} style={{ marginHorizontal: -sp(4) }} contentContainerStyle={{ gap: sp(8), paddingHorizontal: sp(4) }}>
       {list.map((p) => {
         const on = p.code === now;
         return (
-          <Press key={p.code} role="tab" aria-selected={on} onPress={() => (on || path === p.path ? undefined : go(p.path, "replace"))} style={{ height: sz(38), paddingHorizontal: sp(16), borderRadius: 999, justifyContent: "center", backgroundColor: on ? c.ink : c.surface }}>
+          <Press
+            key={p.code}
+            role="tab"
+            aria-selected={on}
+            // 現在這一頁排在後面時，自己捲到看得到的地方。
+            onLayout={on ? (e) => box.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - sp(60)), animated: false }) : undefined}
+            onPress={() => (on || path === p.path ? undefined : go(p.path, "replace"))}
+            style={{ height: sz(38), paddingHorizontal: sp(16), borderRadius: 999, justifyContent: "center", backgroundColor: on ? c.ink : c.surface }}
+          >
             <Text variant="callout" bold lines={1} style={{ color: on ? c.onInk : c.textMuted }}>
               {p.title}
             </Text>

@@ -2,6 +2,7 @@
 import type { Domain } from "../../kernel/domain.ts";
 import { type Routes, get, put } from "../../kernel/router.ts";
 import { audiencePage, saveAudience } from "./audience.ts";
+import { findPeople } from "./people.ts";
 import { settingRoutes } from "./settings.ts";
 import { tables } from "./tables.ts";
 import { today } from "./today.ts";
@@ -10,6 +11,7 @@ const routes: Routes = [
   get("/admin/today", "page:today", today),
   get("/admin/audience", "page:audience", audiencePage),
   put("/admin/audience", "page:audience", saveAudience),
+  get("/admin/people", "super", findPeople),
   ...settingRoutes,
 ];
 

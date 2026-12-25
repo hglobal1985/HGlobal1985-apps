@@ -81,3 +81,17 @@ test("一般設定：讀、存、復原；別頁的職務進不來；沒登記�
   assert.equal((await w.as("secretary").get("/admin/settings/quotes")).status, 200);
   assert.equal((await me.get("/admin/settings/notices")).status, 404);
 });
+test("後台找人：名字、編號都找得到；沒註冊的要另外說才有；不是超級管理員不能用", async () => {
+  const w = await world();
+  const boss = w.as("super");
+  const find = async (q: string) => (await boss.get(`/admin/people?${q}`)).body.items as { id: string; name: string; center: string }[];
+  assert.ok((await find("q=" + encodeURIComponent("會長"))).some((x) => x.id === "president" && x.center));
+  assert.deepEqual((await find("ids=partner")).map((x) => x.id), ["partner"]);
+  assert.deepEqual(await find("q="), []);
+  const off = w.cards.find((x) => !x.registered);
+  if (off) {
+    assert.equal((await find(`ids=${off.id}`)).length, 0);
+    assert.equal((await find(`ids=${off.id}&all=1`)).length, 1);
+  }
+  assert.equal((await w.as("secretary").get("/admin/people?q=a")).status, 403);
+});
