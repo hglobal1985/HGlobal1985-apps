@@ -63,8 +63,12 @@ export type StageAction =
   | { type: "login" }
   | { type: "tab"; tab: ReelTab };
 
-/** 行為紀錄：看了多久、有沒有看完、出錯。 */
-export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: "show" | "start" | "leave" | "full" | "again" | "fail"; sec: number; ms?: number; at: number };
+/**
+ * 行為紀錄（推薦和「短影音成效」都讀它）：
+ * show＝停在畫面上 1 秒以上（sec＝停了幾秒）、start＝真的開始播（ms＝等了幾毫秒）、view＝播滿 3 秒算一次觀看、
+ * full＝看完一整段、again＝又看一輪、leave＝離開（sec＝總共播了幾秒）、open＝按了看完整版、fail＝影片壞掉。
+ */
+export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: "show" | "start" | "view" | "leave" | "full" | "again" | "open" | "fail"; sec: number; ms?: number; at: number };
 
 export type StageState = { tab: ReelTab; index: number; muted: boolean; playing: boolean; reel: Reel | null };
 
@@ -90,6 +94,12 @@ export interface ReelStage {
   mute(on: boolean): void;
   /** 登入狀態變了：按鈕要不要先問登入。 */
   identity(who: "unknown" | "guest" | "member"): void;
+  /** 留言面板開了多少（0～1，跟著手指變）：影片縮成上方的小卡，不能換支；0＝恢復。 */
+  talk(k: number): void;
+  /** 聊天分頁的紅點數字。 */
+  badge(n: number): void;
+  /** 回到第一支、重新推薦（在短影音頁再按一次「短影音」）。 */
+  refresh(): void;
 }
 declare global {
   interface Window {
