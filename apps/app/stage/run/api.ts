@@ -1,6 +1,6 @@
 /** 舞台要跟伺服器說的話，全部集中在這裡。 */
 import { isGuestId } from "../../../../packages/kit/src/session/core.ts";
-import type { ReelFeed, ReelTab, StageEvent } from "../../../../packages/shared/src/stage.ts";
+import { type Reel, type ReelFeed, type ReelTab, SEEN_COOKIE, SEEN_MAX, type StageEvent, readSeen, seenMark } from "../../../../packages/shared/src/stage.ts";
 import { cookie, recall, remember } from "./env.ts";
 
 /** 和 App 用同一個名字（packages/kit/src/session/session.ts；tests/keys.test.ts 會核對）。 */
@@ -52,15 +52,33 @@ type Target = { kind: string; id: string };
 export const postLike = (t: Target, on: boolean): Promise<{ on: boolean; n: number }> => call("POST", "/like", { ...t, on });
 export const postFollow = (t: Target, on: boolean): Promise<{ on: boolean; n: number }> => call("POST", "/follow", { kind: t.kind, id: t.id, on });
 
-/** 看過的開場短片（最近十二支）：下次打開時伺服器從這裡知道要換別支。用 Cookie，整頁第一次請求就帶得過去。 */
+/**
+ * 看過的記在 Cookie，下次打開時整頁的第一個請求就帶得到，伺服器才知道要換別支：
+ * 開場短片記最近十二支；訪客另外記最近看過的影片（會員的伺服器自己有記）。
+ */
 const CLIPS = "hg_clip";
-export function sawClip(id: string): void {
-  const rest = (cookie(CLIPS) ?? "").split(".").filter((x) => x && x !== id);
-  document.cookie = `${CLIPS}=${[id, ...rest].slice(0, 12).join(".")}; path=/; max-age=2592000; samesite=lax`;
+const keep = (name: string, v: string) => void (document.cookie = `${name}=${v}; path=/; max-age=2592000; samesite=lax`);
+export function saw(r: Reel): void {
+  const id = r.target.id;
+  if (r.kind === "clip") return keep(CLIPS, [id, ...(cookie(CLIPS) ?? "").split(".").filter((x) => x && x !== id)].slice(0, 12).join("."));
+  if (window.__HG?.who === "member") return;
+  const mark = seenMark(r.id);
+  keep(SEEN_COOKIE, [mark, ...readSeen(cookie(SEEN_COOKIE)).filter((x) => x !== mark)].slice(0, SEEN_MAX).join(""));
+}
+
+/** 影片真的開始動花了幾毫秒：進「網站健康」的速度（和 App 的 features/ops/speed.web.ts 同一個打法，只加次數、不記是誰）。 */
+const plays: number[] = [];
+export function played(ms: number): void {
+  if (ms > 0 && ms < 120_000) plays.push(Math.round(ms));
+  if (plays.length >= 10) sendPlays();
+}
+function sendPlays(): void {
+  if (plays.length) navigator.sendBeacon?.("/api/v3/speed", new Blob([JSON.stringify({ list: plays.splice(0).map((ms) => ({ k: "play", ms })) })], { type: "application/json" }));
 }
 
 /** 行為紀錄：關掉頁面時也要送得出去，所以用 sendBeacon（不能帶檔頭，訪客編號放在內容裡）。 */
 export function sendEvents(events: StageEvent[], closing: boolean): void {
+  if (closing) sendPlays();
   const body = JSON.stringify({ guest: guestId(), events });
   try {
     if (closing && navigator.sendBeacon?.("/api/v3/reels/events", new Blob([body], { type: "application/json" }))) return;

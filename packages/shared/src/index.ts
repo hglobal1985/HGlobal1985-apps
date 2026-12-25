@@ -24,6 +24,7 @@ export * from "./stage.ts";
 export * from "./studio.ts";
 export * from "./studio-api.ts";
 export * from "./talk.ts";
+export * from "./still.ts";
 export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topic-say.ts";

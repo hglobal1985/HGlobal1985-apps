@@ -11,14 +11,14 @@ const DAY = 86_400_000;
 const real = net.fetch;
 test.afterEach(() => void (net.fetch = real));
 const job = (w: World) => new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5);
-const use = (id: string, name: string, more: object = {}) => ({ id, name, share: 0.1, extra_usd: 0, extra_twd: 0, used: 1, included: 10, unit: "GB", period: "這期", now: null, unknown: false, ...more });
+const usage = (id: string, name: string, more: object = {}) => ({ id, name, share: 0.1, extra_usd: 0, extra_twd: 0, used: 1, included: 10, unit: "GB", period: "這期", now: null, unknown: false, ...more });
 /** 假的用量保全。 */
 function guard(o: object = {}) {
   const now = Date.now();
   const did: unknown[] = [];
   const state = {
     ready: true, problem: "", checked_at: now, ok_at: now, cycle_day: 12, cycle_start: now - 5 * DAY, cycle_end: now + 25 * DAY, account_name: "帳號@example.com", notify_email: "owner@example.com", plan_usd: 5, extra_usd: 0.5,
-    items: [use("r2Size", "檔案空間", { now: 14, share: 1.4, extra_usd: 0.1 }), use("d1Read", "資料庫讀取", { extra_usd: 0.4, share: 1.1, unit: "億列" }), use("email", "寄出的信", { used: 0, share: 0 })],
+    items: [usage("r2Size", "檔案空間", { now: 14, share: 1.4, extra_usd: 0.1 }), usage("d1Read", "資料庫讀取", { extra_usd: 0.4, share: 1.1, unit: "億列" }), usage("email", "寄出的信", { used: 0, share: 0 })],
     apps: [{ id: "learn", name: "行動大學", connected: true, paused: null as { at: number; reason: string } | null }], ...o,
   };
   const api = {

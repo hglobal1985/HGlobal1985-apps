@@ -23,7 +23,8 @@ export type Track = {
 /** 等超過幾秒還沒動就滑走，算「沒等到」。 */
 const WAIT_SEC = 3;
 
-export function track(send: (e: StageEvent[], closing: boolean) => void): Track {
+/** page＝整頁剛打開（伺服器先畫的）：第一支從按下連結那一刻算起，不是從程式開始跑算起。 */
+export function track(send: (e: StageEvent[], closing: boolean) => void, page = false): Track {
   const q: StageEvent[] = [];
   let r: Reel | null = null;
   let at = 0;
@@ -69,7 +70,7 @@ export function track(send: (e: StageEvent[], closing: boolean) => void): Track 
       if (r?.id === next?.id) return;
       close();
       r = next;
-      at = now();
+      at = page && opening ? 0 : now();
       seen = last = laps = 0;
       begun = viewed = broken = false;
     },

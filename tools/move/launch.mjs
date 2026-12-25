@@ -1,0 +1,130 @@
+/**
+ * 上線那一天：停機 → 搬資料 → 開放。一步一步做，做完一步記一步；中途停住，修好以後照原本的指令再跑一次，會從沒做完的那一步接下去。
+ *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] [--to 步驟] [--again 步驟]
+ *   NODE_USE_ENV_PROXY=1 node --no-warnings tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] --undo
+ * 工作資料夾放在程式庫外面（裡面會有真的會員資料，上線後刪掉）。--to 試搬＝只做停機以前的準備。--again＝從那一步重做。
+ * --undo＝換回舊網站：舊的程式、舊的排程；舊資料庫從頭到尾只讀、沒有改過，所以換回去就和停機前一模一樣。
+ *
+ * 停機以前先整個試搬一次（抄下來、換成新的、核對），資料有問題就先修好，不要停機了才發現。
+ */
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { account, cf } from "../../apps/learn/scripts/cloud.mjs";
+import { point, running } from "../../apps/learn/scripts/release.mjs";
+import { replay } from "../../apps/learn/scripts/replay.mjs";
+import { target } from "../../apps/learn/scripts/target.mjs";
+import { target as idTarget } from "../../apps/id/scripts/target.mjs";
+import { cloudDb, findDb } from "./lib/cloud.mjs";
+import { NEW, OLD, ROOT, SKIP_TABLE } from "./lib/dbs.mjs";
+
+const args = process.argv.slice(2);
+const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+if (!args[0] || args[0].startsWith("--")) throw new Error("用法：node tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] [--to 步驟] [--again 步驟] [--undo]");
+const dir = resolve(args[0]);
+if (dir.startsWith(ROOT)) throw new Error("工作資料夾要放在程式庫外面，裡面會有會員資料");
+const book = flag("--rehearsal");
+const extra = book ? ["--rehearsal", resolve(book)] : [];
+const [learn, id] = await Promise.all([target(book), idTarget(book)]);
+/** 演練的資料庫名稱前面多出來的字；正式的是空的。 */
+const prefix = learn.dbs.find((d) => d.binding === "DB").database_name.replace(/hg-learn$/, "");
+
+const file = join(dir, "launch.json");
+mkdirSync(dir, { recursive: true });
+const state = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { done: {} };
+const save = () => writeFileSync(file, JSON.stringify(state, null, 1));
+const clock = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(11, 19);
+const say = (text) => console.log(`［${clock()}］${text}`);
+
+/** 跑一支工具；沒成功就整個停住。 */
+const tool = (path, ...rest) => new Promise((ok, no) => {
+  const p = spawn("node", ["--no-warnings", join(ROOT, path), ...rest], { cwd: ROOT, stdio: "inherit", env: { ...process.env, NODE_USE_ENV_PROXY: "1", NODE_NO_WARNINGS: "1" } });
+  p.on("close", (code) => (code ? no(new Error(`${path} 沒有成功`)) : ok()));
+});
+const deploy = (app, ...rest) => tool(`apps/${app}/scripts/deploy.mjs`, ...rest, ...extra);
+const old = (sub) => join(dir, sub, "old");
+const fresh = (sub) => join(dir, sub, "new");
+/** 三個舊資料庫同時抄下來（只讀）→ 換成新的樣子 → 有任何對不上就停。 */
+async function pullAndTurn(sub) {
+  mkdirSync(old(sub), { recursive: true });
+  await Promise.all(Object.values(OLD).map((d) => tool("tools/move/pull.mjs", d.cloud, join(old(sub), d.file), ...(d.skip ? ["--skip", d.skip.join(",")] : []))));
+  await tool("tools/move/run.mjs", old(sub), fresh(sub), "--strict");
+}
+const schedules = async (t) => (await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`)).result.schedules.map((x) => ({ cron: x.cron }));
+/** 新的資料庫一定要是空的才可以放。 */
+async function mustBeEmpty() {
+  for (const d of Object.values(NEW)) {
+    const uuid = await findDb(prefix + d.cloud);
+    if (!uuid) throw new Error(`雲端沒有 ${prefix + d.cloud}`);
+    const db = cloudDb(uuid);
+    const names = (await db.raw("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r[0]).filter((n) => !SKIP_TABLE.test(n));
+    for (const n of names) if ((await db.raw(`SELECT 1 FROM "${n}" LIMIT 1`)).rows.length) throw new Error(`${prefix + d.cloud} 的 ${n} 已經有資料了，不能再放一次`);
+  }
+}
+const answer = async (url) => (await fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" }).catch(() => null))?.status ?? 0;
+
+const steps = [
+  ["準備", "記下現在是哪一版（要換回去時用），確定新的資料庫是空的", async () => {
+    state.before ??= Object.fromEntries(await Promise.all([learn, id].map(async (t) => [t.name, { version: (await running(t))[0]?.version_id, crons: await schedules(t) }])));
+    await mustBeEmpty();
+  }],
+  ["試搬", "還沒停機，先抄一份最新的資料整個換換看", () => pullAndTurn("try")],
+  ["檔案先抄", "舊檔案桶裡新增的檔案先抄過來", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["停會員中心", "會員中心停機（只會回「正在升級中」，不會把人登出）", async () => {
+    state.closedAt = new Date().toISOString();
+    await deploy("id", "--closed");
+  }],
+  ["停行動大學", "行動大學停機；外面送來的通知先收著", () => deploy("learn", "--closed")],
+  ["抄舊資料", "停機以後的最後一份", () => pullAndTurn("final")],
+  ["放上去", "放上新的資料庫，一筆一筆核對", () => tool("tools/move/push.mjs", fresh("final"), ...(prefix ? ["--prefix", prefix] : []))],
+  ["補抄檔案", "剛剛新增的檔案", () => tool("tools/move/files/copy.mjs", join(dir, "files.json"))],
+  ["開會員中心", "會員中心開放", () => deploy("id")],
+  ["開行動大學", "行動大學開放", async () => {
+    await deploy("learn");
+    state.openAt = new Date().toISOString();
+  }],
+  ["補送通知", "停機時收下來的通知再送一次", async () => {
+    if (await replay(learn, say)) say("有幾則沒處理好，等一下再跑一次 apps/learn/scripts/replay.mjs");
+  }],
+  ["看別的 App", "繳作業、點餐打得開", async () => {
+    if (book) return;
+    for (const url of ["https://homework.hglobal1985.com/", "https://join.hglobal1985.com/"]) if ((await answer(url)) !== 200) throw new Error(`${url} 打不開`);
+  }],
+];
+
+if (args.includes("--undo")) {
+  if (!state.before) throw new Error("還沒開始，沒有東西要換回去");
+  // 會員中心先回來，行動大學開了才問得到人
+  for (const t of [id, learn]) {
+    const b = state.before[t.name];
+    if (!b?.version) continue;
+    await point(t, [[b.version, 100]], "換回舊網站");
+    await cf(`/accounts/${account()}/workers/scripts/${t.name}/schedules`, { method: "PUT", body: b.crons });
+    say(`${t.name} 換回停機前那一版`);
+  }
+  await replay(learn, say);
+  process.exit(0);
+}
+const names = steps.map(([n]) => n);
+for (const f of ["--to", "--again"]) if (args.includes(f) && !names.includes(flag(f))) throw new Error(`沒有「${flag(f)}」這一步。有：${names.join("、")}`);
+if (flag("--again")) for (const n of names.slice(names.indexOf(flag("--again")))) delete state.done[n];
+for (const [name, what, run] of steps) {
+  if (state.done[name]) {
+    say(`${name}：做過了`);
+    continue;
+  }
+  say(`▶ ${name}：${what}`);
+  const began = Date.now();
+  try {
+    await run();
+  } catch (e) {
+    save();
+    console.error(`\n⛔ 停在「${name}」：${e.message}${state.closedAt && !state.openAt ? "\n網站現在是停機的。修好以後照原本的指令再跑一次；來不及修就加 --undo 換回舊網站。" : ""}`);
+    process.exit(1);
+  }
+  state.done[name] = new Date().toISOString();
+  save();
+  say(`✓ ${name}（${Math.round((Date.now() - began) / 1000)} 秒）`);
+  if (flag("--to") === name) break;
+}
+if (state.openAt) say(`停機一共 ${Math.round((Date.parse(state.openAt) - Date.parse(state.closedAt)) / 6000) / 10} 分鐘`);

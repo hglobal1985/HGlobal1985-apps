@@ -10,7 +10,7 @@ import { pageHtml } from "../view/stage.ts";
 import { lengthOf } from "../view/text.ts";
 import { ambient } from "./ambient.ts";
 import { away } from "./away.ts";
-import { sawClip, sendEvents } from "./api.ts";
+import { played, saw, sendEvents } from "./api.ts";
 import { appLoader, type StageBoot } from "./boot.ts";
 import { buttons } from "./buttons.ts";
 import { captions } from "./captions.ts";
@@ -36,7 +36,8 @@ import { track } from "./track.ts";
 /** 切到背景超過多久，回來就重建播放器（系統會把它收掉）。 */
 const ASLEEP_MS = 3 * 60_000;
 
-export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
+/** page＝伺服器先畫好的整頁（不是 App 後來才放上去的）。 */
+export function runStage(root: HTMLElement, boot: StageBoot, page = false): ReelStage {
   let host: { action(a: StageAction): void; events(e: StageEvent[]): void } | null = null;
   let waitingAction: StageAction | null = null;
   let shown = !root.hidden;
@@ -55,7 +56,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
   const tr = track((e, closing) => {
     sendEvents(e, closing);
     host?.events(e);
-  });
+  }, page && !boot.spot);
   const fd = feeds(boot, {
     at: () => dk.at(),
     changed: (from) => {
@@ -109,12 +110,15 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
       if (p !== pl.now() || aw.asleep()) return;
       const i = dk.at();
       g.moved();
+      const asked = g.asking; // 要人點一下才播的：等多久是他決定的，不算速度
       g.asking = false;
       nt.stay("ask", "");
       g.center();
       cls(root, "thru", false);
       cls($(".ps", dk.page(i) ?? undefined), "off", true);
-      if (tr.started() && !began) {
+      const took = tr.started();
+      if (took && !asked) played(took);
+      if (took && !began) {
         began = true;
         more();
         performance.mark("hg:play");
@@ -231,7 +235,7 @@ export function runStage(root: HTMLElement, boot: StageBoot): ReelStage {
     g.center();
     p?.sound(!snd.muted());
     tr.to(r);
-    if (r?.kind === "clip") sawClip(r.target.id);
+    if (r) saw(r);
     line.of(r ? lengthOf(r) : 0);
     cc.to(r, dk.page(i));
     showSound();

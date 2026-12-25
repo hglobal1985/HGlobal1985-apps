@@ -120,6 +120,25 @@ test("每一款 App：連續兩次沒回答才算壞了，主動提醒只認壞�
 });
 
 const VER = (id: string, min = 0) => ({ id, tag: "", timestamp: ago(min) });
+test("最前面那一層：錯誤多才算壞；沒有權杖就不列出來", async () => {
+  const w = await world({ files, env: { CF_API_TOKEN: "t", CF_ACCOUNT_ID: "acc" } });
+  const said = (requests: number, errors: number) => outside((url) => (url.includes("graphql") ? Response.json({ data: { viewer: { accounts: [{ w: [{ sum: { requests, errors } }] }] } } }) : Response.json({ sha: "abc" })));
+  const edge = async () => (await checkApps(job(w)), w.one("SELECT ok, note FROM app_checks WHERE app = 'edge'"));
+  said(1000, 3);
+  assert.deepEqual(await edge(), { ok: 1, note: "" });
+  said(1000, 40);
+  assert.deepEqual(await edge(), { ok: 0, note: "最近半小時 1000 次裡有 40 次沒做成" });
+  const none = await world({ files });
+  await checkApps(job(none));
+  assert.equal(none.all("SELECT 1 FROM app_checks WHERE app = 'edge'").length, 0);
+});
+test("停機那一版本來就打不開：不會自己換回上一版", async () => {
+  const w = await world({ env: { VERSION: VER("v2"), CLOSED: "1", CF_DEPLOY_TOKEN: "t", CF_ACCOUNT_ID: "acc" } });
+  w.env.DB.raw.exec(`INSERT INTO releases (id, sha, at, live, prev_id) VALUES ('v1', 'a', '${ago(900)}', 0, ''), ('v2', 'b', '${ago(5)}', 1, 'v1')`);
+  const seen = outside(() => Response.json({}));
+  await watchRelease(job(w));
+  assert.equal(seen.length, 0);
+});
 test("新版壞了：自己換回上一版、只換一次、只通知一次；以前就有的錯誤不算", async () => {
   const w = await world({ files, env: { VERSION: VER("v1"), GIT_SHA: "aaaaaaa1", CF_DEPLOY_TOKEN: "t", CF_ACCOUNT_ID: "acc" } });
   const seen = outside(() => Response.json({ success: true }));

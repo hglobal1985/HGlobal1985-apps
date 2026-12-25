@@ -7,7 +7,7 @@ export const APPLY_GROUPS = [
   { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
   { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },
-  { key: "more", label: "其他", fields: ["hosts", "guidance", "reviewGroup", "chapterCovers", "blockPhotos", "showDates"] },
+  { key: "more", label: "其他", fields: ["hosts", "guidance", "chapterCovers", "blockPhotos", "showDates"] },
   { key: "status", label: "上架", fields: ["status"] },
 ] as const;
 export const PRICE_FIELDS: ReadonlySet<string> = new Set(["price", "priceTba", "diamondFree", "early"]);

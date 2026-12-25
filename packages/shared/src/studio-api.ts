@@ -22,18 +22,16 @@ export type Probe = {
   same: { title: string; path: string }[];
 };
 
-export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number };
+export type PersonPick = PersonDoc & { /** 頭像或照片。 */ pic: string | null; center: string; /** 上台分享過幾次；0＝名冊上還沒分享過的會員。 */ count: number; /** 會員中心認得這個人（獎銜照會員中心）。 */ linked: boolean };
 /** GET /studio/options：編輯畫面的選單，一次拿齊，打字馬上篩。 */
 export type StudioOptions = {
-  series: { id: string; name: string; title: string; head: CourseHead; lists: boolean; count: number }[];
+  series: { id: string; name: string; title: string; head: CourseHead; lists: boolean; count: number; /** 系列自己的封面：課程沒有自己的封面時，網站上顯示的就是它。 */ pic: Pic | null }[];
   brands: { id: string; name: string; cats: string[] }[];
   /** 用過的分類、地點，常用的在前。 */
   cats: string[];
   locations: string[];
   units: { id: string; name: string }[];
   ranks: { code: string; name: string }[];
-  /** 報名由哪一群人審核；空的＝主辦中心的會長和音控。 */
-  groups: { id: string; name: string }[];
   people: PersonPick[];
 };
 /** 從別張卡挑區塊（連過來、搬過去）用。 */

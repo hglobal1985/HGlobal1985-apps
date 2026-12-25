@@ -48,11 +48,11 @@ const COURSE: { [K in keyof CourseFields]: (v: unknown) => CourseFields[K] } = {
   minRank: (v) => code(v) || "none", presidentOk: flag, inviteOnly: flag, inviteCode: (v) => line(v),
   price: (v) => Math.round(num(v, 0, 1e9)), priceTba: flag,
   early: (v) => (v ? { price: Math.round(num(obj(v).price, 0, 1e9)), until: line(obj(v).until, 10) } : null),
-  diamondFree: flag, payNote: (v) => text(v, 5000), reviewGroup: (v) => code(v),
+  diamondFree: flag, payNote: (v) => text(v, 5000),
   starts: day, ends: day, location: (v) => line(v), noLocation: flag, online: flag, isPackage: flag, chapterCovers: flag, blockPhotos: flag, showDates: flag,
   sheetStrip: (v) => line(v, LIMITS.strip), tint: (v) => code(v, 20) || "sage",
   url: (v) => line(v, 60).toLowerCase(),
-  edm: image, cover: image, rect, coverBg: (v) => orNull(code(v, 40)), viewY: (v) => num(v, 0, 1, 4),
+  edm: image, cover: image, rect, viewY: (v) => num(v, 0, 1, 4),
 };
 const BLOCK: { [K in Exclude<keyof BlockDoc, "id">]: (v: unknown) => BlockDoc[K] } = {
   // 區塊名稱可以換行（封面文字用），可以空白（＝不顯示標題）。

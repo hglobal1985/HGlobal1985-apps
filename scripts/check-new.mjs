@@ -10,8 +10,8 @@ import { fileURLToPath } from "node:url";
 import { checkRules } from "./rules-new.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const PLACES = ["packages/shared", "packages/member-kit", "packages/kit", "packages/devkit", "apps/learn", "apps/id", "apps/app"];
-const NEW = ["apps/learn", "apps/id", "apps/app", "packages/shared", "packages/member-kit", "packages/kit", "packages/devkit", "tools", "scripts/check-new.mjs", "scripts/rules-new.mjs"];
+const PLACES = ["packages/shared", "packages/member-kit", "packages/kit", "packages/devkit", "apps/learn", "apps/id", "apps/guard", "apps/app"];
+const NEW = ["apps/learn", "apps/id", "apps/guard", "apps/app", "packages/shared", "packages/member-kit", "packages/kit", "packages/devkit", "tools", "scripts/check-new.mjs", "scripts/rules-new.mjs"];
 const only = process.argv.slice(2);
 const wanted = (name) => !only.length || only.some((w) => name.includes(w));
 const steps = [
