@@ -15,6 +15,7 @@ const PARTS: Record<string, ComponentType> = {
   music: lazy(() => import("./music")),
   reels: lazy(() => import("@/features/reels/part")),
   speed: lazy(() => import("@/features/ops/watch")),
+  stats: lazy(() => import("@/features/stats/watch")),
 };
 
 export function Always() {

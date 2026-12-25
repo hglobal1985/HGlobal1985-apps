@@ -47,7 +47,7 @@ export async function numbersOf(b: Base, from: string, to: string, self = false)
   return [...out.values()].map((x) => ({ ...x, n: Math.round(x.n) }));
 }
 
-/** 到現在一共（每天凌晨整張表數一次；後台看的時候再加上今天的）。more 是統計頁最下面那幾個數字。 */
+/** 到現在一共（每天凌晨整張表數一次；後台看的時候再加上今天的）。x. 開頭的是統計頁最下面那幾個數字。 */
 async function totalsOf(b: Base): Promise<Num[]> {
   const n = (k: string, sql: string) => ({ k, sql });
   const main = [
@@ -63,15 +63,20 @@ async function totalsOf(b: Base): Promise<Num[]> {
     n("x.login", "SELECT COUNT(DISTINCT member_id) AS n FROM sessions WHERE revoked_at IS NULL"),
     n("x.files", "SELECT COUNT(*) AS n FROM locker_files WHERE deleted_at IS NULL"),
   ];
-  const [a, [w], [e], [c]] = await Promise.all([
+  const [a, [w], [e, secs], [c]] = await Promise.all([
     many<{ n: number }[]>(b.db, ...main.map((x) => st(b.db, x.sql))),
     many<[{ secs: number; done: number }]>(b.watch, st(b.watch, "SELECT COALESCE(SUM(seconds), 0) AS secs, COALESCE(SUM(lessons), 0) AS done FROM learn_totals")),
-    many<[{ n: number }]>(b.events, st(b.events, "SELECT COUNT(*) AS n FROM first_days")),
+    many<[{ n: number }, { n: number }]>(b.events, st(b.events, "SELECT COUNT(*) AS n FROM first_days"), st(b.events, "SELECT COALESCE(SUM(n), 0) AS n FROM stat_days WHERE k = 'secs' AND day <> ''")),
     many<[{ n: number }]>(b.chat, st(b.chat, "SELECT COUNT(*) AS n FROM chat_convs")),
   ]);
-  return [...main.map((x, i) => ({ k: x.k, n: (a[i] as unknown as { n: number }[])[0]?.n ?? 0 })), { k: "secs", n: w[0]?.secs ?? 0 }, { k: "done", n: w[0]?.done ?? 0 }, { k: "joined", n: e[0]?.n ?? 0 }, { k: "x.chat", n: c[0]?.n ?? 0 }].map((x) => ({ ...x, day: "" }));
+  return [...main.map((x, i) => ({ k: x.k, n: (a[i] as unknown as { n: number }[])[0]?.n ?? 0 })), { k: "secs", n: Math.max(w[0]?.secs ?? 0, secs[0]?.n ?? 0) }, { k: "done", n: w[0]?.done ?? 0 }, { k: "joined", n: e[0]?.n ?? 0 }, { k: "x.chat", n: c[0]?.n ?? 0 }].map((x) => ({ ...x, day: "" }));
 }
 
+async function keep(j: Job, all: readonly Num[]): Promise<void> {
+  for (let i = 0; i < all.length; i += 1000) {
+    await write(j.events, [st(j.events, "INSERT INTO stat_days (k, day, n) SELECT json_extract(value, '$.k'), json_extract(value, '$.day'), json_extract(value, '$.n') FROM json_each(?) WHERE true ON CONFLICT(k, day) DO UPDATE SET n = excluded.n", JSON.stringify(all.slice(i, i + 1000)))]);
+  }
+}
 /** 最多往回補幾天（剛搬家、停了好幾天）。 */
 const BACK = 400;
 /** 每天凌晨：把還沒算過的那幾天算好存起來；前一天剛過完，再算一次才完整。 */
@@ -81,10 +86,10 @@ export async function rollStats(j: Job): Promise<{ note: string }> {
   const last = (await row<{ day: string | null }>(j.events, "SELECT MAX(day) AS day FROM stat_days WHERE k = 'visits'"))?.day;
   const far = addDays(to, -BACK);
   const from = !last || last < far ? far : last > to ? to : last;
-  const list = [...(await numbersOf(j, from, to)), ...(await totalsOf(j))];
-  const all = list.some((x) => x.k === "visits" && x.day === to) ? list : [...list, { k: "visits", day: to, n: 0 }];
-  for (let i = 0; i < all.length; i += 1000) {
-    await write(j.events, [st(j.events, "INSERT INTO stat_days (k, day, n) SELECT json_extract(value, '$.k'), json_extract(value, '$.day'), json_extract(value, '$.n') FROM json_each(?) WHERE true ON CONFLICT(k, day) DO UPDATE SET n = excluded.n", JSON.stringify(all.slice(i, i + 1000)))]);
-  }
+  const list = await numbersOf(j, from, to);
+  if (!list.some((x) => x.k === "visits" && x.day === to)) list.push({ k: "visits", day: to, n: 0 });
+  await keep(j, list);
+  // 先存每天的，再算一共（看了多久＝每天加起來，連短影音、訪客看的都在內）。
+  await keep(j, await totalsOf(j));
   return { note: from === to ? `算好 ${to}` : `算好 ${from} 到 ${to}` };
 }

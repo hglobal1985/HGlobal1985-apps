@@ -29,6 +29,17 @@ export function cleanSeen(v: unknown): Seen[] {
   return [...out.values()];
 }
 
+/** 伺服器自己知道的事（播了哪一筆教材），直接記一筆，前台不用再送；裝置和是不是杜杜龍自己，照他今天打開網站那一筆。 */
+export async function seen(c: Ctx, page: string, id: string): Promise<void> {
+  if (!c.who || c.unknown || c.viewing) return;
+  await run(
+    c.events,
+    `INSERT INTO views (day, who, page, target_id, n, first_at, last_at, device, self)
+     SELECT ?1, ?2, ?3, ?4, 1, ?5, ?5, COALESCE(o.device, ''), MAX(COALESCE(o.self, 0), ?6) FROM (SELECT 1) LEFT JOIN views o ON o.day = ?1 AND o.who = ?2 AND o.page = 'open' AND o.target_id = '' WHERE true
+     ON CONFLICT(day, who, page, target_id) DO UPDATE SET n = n + 1, last_at = excluded.last_at`,
+    twDay(c.ms), c.who, page, id, c.now, Number(!!c.viewer && isSuper(c.viewer)),
+  );
+}
 export async function track(c: Ctx): Promise<{ ok: true }> {
   const who = c.who;
   // 剛好查不到是誰（會員中心沒回答）就不算，不要記成訪客。
