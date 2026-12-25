@@ -1,4 +1,5 @@
 /** 社群連結：會員自己排順序，最多 30 個；平台（名字、圖示、順序）由後台管。 */
+import type { LinkView } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { type Who, Work } from "../lib/changes.ts";
 import { randomToken } from "../lib/crypto.ts";
@@ -9,7 +10,6 @@ import { cleanText } from "./check.ts";
 
 export type PlatformRow = { key: string; name: string; pos: number; icon: string | null; icon_key: string | null; icon_type: string | null; icon_ver: number; custom: number; active: number };
 export type LinkRow = { id: string; member_id: string; platform: string; url: string; label: string | null; icon_key: string | null; icon_type: string | null; pos: number; created_at: string };
-export type LinkView = { id: string; platform: string; name: string; label: string | null; url: string; icon: string; custom: boolean };
 const MAX = 30;
 
 export const platformsOf = (c: Ctx): Promise<PlatformRow[]> => rows<PlatformRow>(c.roster, "SELECT key, name, pos, icon, icon_key, icon_type, icon_ver, custom, active FROM social_platforms ORDER BY pos, key");

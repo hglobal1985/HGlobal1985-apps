@@ -1,21 +1,17 @@
 /** 後台和協助窗口的會員清單：一次最多 500 位，沒看完再拿下一頁；排序在畫面做。電話、生日、信箱不在這裡。 */
+import type { PersonRow as ListRow, PersonPage as ListPage } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
-import type { RoleCode } from "../../../../packages/shared/src/member.ts";
+import type { MemberKind, RoleCode } from "../../../../packages/shared/src/member.ts";
 import { norm } from "../../../../packages/shared/src/text.ts";
 import type { Ctx } from "../env.ts";
 import { rows } from "../lib/db.ts";
 import { uplineJoin, uplineName } from "../roster/card.ts";
 import type { Identity } from "./fields.ts";
 import { type Book, centerOf, pickName, placeBook, rankName, systemOf } from "./place.ts";
+export type { ListPage };
 
 /** 一段條件和它的值。 */
 export type Cond = { sql: string; args: SqlValue[] };
-export type ListRow = {
-  id: string; name: string; avatar: string | null; code: string | null; registered: boolean; state: "ok" | "off"; identity: Identity | null; kind: string; passed: boolean; legacy: boolean;
-  center: string | null; unit: string | null; system: string | null; rank: string | null; rankCode: string | null; rankLevel: number; titles: string[]; since: string | null;
-  platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles: { role: RoleCode; unit: string | null }[]; joined: string; seen: string | null; setup: boolean; founder: boolean; /** 其他寫法：要求了才有。 */ aliases?: string[];
-};
-export type ListPage = { list: ListRow[]; next: string | null; total: number | null };
 
 const COLUMNS = `p.id, p.display AS name, p.avatar, p.registered, p.state, p.identity, p.kind, p.passed, p.passed_by, p.unit, p.unit_text, p.system, p.system_text, COALESCE(p.rank_own, d.rank) AS rank, p.titles_json, p.since, p.created_at, p.setup_at, p.founder,
   (SELECT c.code FROM person_codes c WHERE c.member_id = p.id AND c.now = 1 AND c.kind <> 'auto' LIMIT 1) AS code, ${uplineName("1")} AS platinum, ${uplineName("2")} AS diamond, ${uplineName("3", false)} AS meeting,
@@ -44,7 +40,7 @@ async function addNames(c: Ctx, page: ListRow[]): Promise<void> {
   for (const x of page) x.aliases = all.get(x.id) ?? [];
 }
 type Raw = {
-  id: string; name: string; avatar: string | null; registered: number; state: "ok" | "off"; identity: Identity | null; kind: string; passed: number; passed_by: string | null; unit: string | null; unit_text: string | null; system: string | null; system_text: string | null;
+  id: string; name: string; avatar: string | null; registered: number; state: "ok" | "off"; identity: Identity | null; kind: MemberKind; passed: number; passed_by: string | null; unit: string | null; unit_text: string | null; system: string | null; system_text: string | null;
   rank: string | null; titles_json: string; since: string | null; created_at: string; setup_at: string | null; founder: number; code: string | null; platinum: string | null; diamond: string | null; meeting: string | null; spouse: string | null; roles_json: string; seen: string | null;
 };
 const view = (b: Book, x: Raw): ListRow => ({

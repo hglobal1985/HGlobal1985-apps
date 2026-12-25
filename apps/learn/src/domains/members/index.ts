@@ -1,8 +1,14 @@
 /** 本人的資料、夫妻、上手、審核、職務，和會員中心送來的變動（負責：1 會員中心）。 */
 import type { Domain } from "../../kernel/domain.ts";
+import { deviceRoutes } from "./devices.ts";
 import { follow } from "./follow.ts";
-import { routes } from "./routes.ts";
+import { inviteCard, inviteRoutes } from "./invite.ts";
+import { suggestNames } from "./names.ts";
+import { pairRoutes } from "./pairs.ts";
+import { routes, undoBatch } from "./routes.ts";
 import { tables } from "./tables.ts";
+import { memberTodos } from "./todos.ts";
+import { memberWatches } from "./watches.ts";
 
 const again = async (j: Parameters<typeof follow>[0]) => {
   const { done, told } = await follow(j);
@@ -11,7 +17,14 @@ const again = async (j: Parameters<typeof follow>[0]) => {
 export const members: Domain = {
   name: "members",
   tables,
-  routes,
-  crons: [{ name: "members.follow", label: "跟上會員中心的變動", every: "1m", run: again }],
+  routes: [...routes, ...deviceRoutes, ...inviteRoutes, ...pairRoutes],
+  card: inviteCard,
+  undos: { "id.batch": undoBatch },
+  todos: memberTodos,
+  watches: memberWatches,
+  crons: [
+    { name: "members.follow", label: "跟上會員中心的變動", every: "1m", run: again },
+    { name: "members.names", label: "看上手的名字是哪一位（AI 寫建議）", every: "1h", run: suggestNames },
+  ],
   jobs: { "members.follow": { label: "拿會員中心的通知", lane: "fast", maxTries: 3, run: again } },
 };

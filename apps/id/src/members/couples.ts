@@ -3,6 +3,7 @@
  * - 綁定馬上生效、不用對方同意，對方會收到一則通知；任何一方可以解除。
  * - 每個人自己原本那一筆（編號＝會員編號）一直留著：綁定期間自己通過的獎銜、自己加的編號也寫一份回去，解除後才不會少。
  */
+import { BLANK_NAME } from "../../../../packages/shared/src/member.ts";
 import type { Ctx } from "../env.ts";
 import type { Work } from "../lib/changes.ts";
 import { newUuid } from "../lib/crypto.ts";
@@ -15,7 +16,7 @@ import { type DistRow, type Mate, type Person, rankOf } from "./person.ts";
 import { type Book, higherRank } from "./place.ts";
 
 /** 還沒填本名的人，資料庫算出來的顯示名字（建表檔 persons.display）。 */
-export const BLANK = "（未填本名）";
+export const BLANK = BLANK_NAME;
 type Side = { id: string; display: string; short: string | null };
 type Label = Pick<DistRow, "label" | "first_id">;
 const shortOf = (x: Side): string => x.short || (x.display === BLANK ? "" : x.display);

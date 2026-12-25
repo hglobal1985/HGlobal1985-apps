@@ -37,7 +37,7 @@ export async function internalFetch(req: Request, env: Env, exec: ExecutionConte
     const json = (req.headers.get("content-type") ?? "").includes("json");
     const input: In = { ...c, app: from, req, url, body: json ? (((await req.json().catch(() => null)) ?? {}) as Body) : {} };
     const out = route.who === "me" ? await route.run(await signedIn(input)) : await route.run(input);
-    const res = out instanceof Response ? out : Response.json(out ?? { ok: true });
+    const res = out instanceof Response ? out : Response.json({ ...(out ?? { ok: true }), ...(c.did.undo ? { undo: c.did.undo } : {}) });
     if (c.news.size) res.headers.set("x-hg-news", [...c.news].join(","));
     return res;
   } catch (e) {

@@ -8,6 +8,12 @@ import { follow } from "./follow.ts";
 /** 通知要等幾秒才拿得到：會員中心留十秒給人按「復原」。 */
 const SOON = 12;
 
+/** 畫面下方的「復原」：要還原什麼會員中心自己留著（十分鐘內、只能復原自己做的）。 */
+export async function undoBatch(c: Ctx, batch: string): Promise<void> {
+  await c.id.call("me/undo", { batch }, c.token);
+  if (c.token) forgetSession(c, c.token);
+}
+
 /**
  * 有哪些路徑、送什麼、回什麼：apps/id/README.md。
  * calm：這裡不需要先知道是誰（會員中心自己會認），名冊剛好沒回答時也不用叫他等。

@@ -2,12 +2,13 @@
  * 會員編號和公開代碼（個人頁網址，例 TW1234567）。
  * 代碼＝國碼＋安麗會員編號。沒有填編號的人，系統配一組「0 開頭」的，和安麗的編號不會撞在一起。
  */
+import type { NumberEntry } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { type Stmt, st } from "../lib/db.ts";
 import { fail } from "../lib/errors.ts";
 import { CALLING_CODES } from "./countries.ts";
+export type { NumberEntry };
 
-export type NumberEntry = { country: string; number: string };
 /** 系統配的：0 再加 6～9 個數字。安麗的編號不會用 0 開頭。 */
 const SYSTEM = /^0\d{6,9}$/;
 

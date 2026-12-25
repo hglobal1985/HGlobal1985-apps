@@ -34,7 +34,7 @@ test("全部還沒處理的事：同一個人的中心和獎銜算一件；那�
 test("我邀請進來的人：什麼時候來的、填好了沒有", async () => {
   const w = await world();
   const me = await as(w, "partner");
-  assert.deepEqual(await me.ok("me/invitees"), { list: [], total: 0 });
+  assert.deepEqual(await me.ok("me/invitees"), { list: [], total: 0, done: 0 });
   await (await as(w, "fresh")).ok("me/invited", { code: "TW1000007-1" });
   const got = await me.ok<{ list: { id: string; done: string | null }[]; total: number }>("me/invitees");
   assert.deepEqual([got.total, got.list[0]!.id, got.list[0]!.done], [1, "fresh", null]);

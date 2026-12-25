@@ -145,3 +145,29 @@ test("中心合在一起：課程的主辦、網址、報名都換過去，舊�
   assert.deepEqual(((x) => [x.id, x.to])(await at("/902/1")), ["c-free", null]);
   assert.equal(JSON.parse(w.one("SELECT units_json AS v FROM follow").v).u2, undefined);
 });
+test("待辦：要審核的一人一張、按得動、十分鐘內可以復原；別的中心、檢視別人身分的看不到", async () => {
+  const z = await start();
+  type Todos = { n: number; groups: { kind: string; n: number; items: { id: string; title: string; lines?: string[]; buttons?: { label: string; path: string; body?: Record<string, unknown> }[] }[] }[]; down: string[] };
+  await (await as(z.id, "newbie")).ok("me/save", { fields: { rank: "Gold_Producer", education_center: { id: "u1", text: null } } });
+  const boss = await z.who("super");
+  const mine = async (ask: typeof boss) => {
+    const t = await ask<Todos>("/todos");
+    assert.deepEqual(t.down, []);
+    return t.groups.filter((g) => ["review", "claim", "dup", "name", "legacy"].includes(g.kind));
+  };
+  const [g] = await mine(boss);
+  assert.deepEqual(g!.items.map((x) => x.title).sort(), ["新人範例 送出中心、獎銜", "等待範例 送出中心"]);
+  const card = g!.items.find((x) => x.id === "review:newbie")!;
+  assert.ok(card.lines!.includes("中心：示範一中心（原本 示範二中心）") && card.lines!.includes("上手白金：林示範&陳示範"), card.lines!.join());
+  assert.equal((await mine(await z.who("reviewer"))).length, 0, "u2 的審核員：獎銜跟著新的中心，不歸他");
+  assert.deepEqual((await mine(await z.who("sound"))), []);
+  assert.deepEqual((await mine(await z.who("partner"))), []);
+
+  const b = card.buttons![0]!;
+  const r = await boss<{ done: number; undo: { id: string; label: string } }>(b.path, b.body);
+  assert.deepEqual([r.done, r.undo.label], [2, "已通過"]);
+  assert.equal((await mine(boss))[0]!.items.length, 1);
+  await boss(`/undo/${r.undo.id}`, {});
+  assert.equal((await mine(boss))[0]!.items.length, 2, "按錯可以復原");
+  assert.deepEqual(await z.w.app.domains.find((d) => d.name === "members")!.todos!.find((t) => t.kind === "review")!.waiting(z.ctx("/")).then((l) => l.map((x) => x.id).sort()), ["newbie", "waiting"]);
+});

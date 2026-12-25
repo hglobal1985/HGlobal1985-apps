@@ -2,12 +2,14 @@
  * 共用功能（錯誤週報、每週備份、網站巡檢、上傳設定…）：設定放一份，每一款 App 都照這一份，也可以說不參加。
  * 沒有存過設定＝開著、用預設；沒有說過參不參加＝參加。
  */
+import type { FeatureView } from "../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../packages/shared/src/cloud.ts";
 import { appsOf } from "./apps.ts";
 import type { Ctx } from "./env.ts";
 import { type Who, Work } from "./lib/changes.ts";
 import { row, rows } from "./lib/db.ts";
 import { fail } from "./lib/errors.ts";
+export type { FeatureView };
 
 export const FEATURES: Record<string, string> = { error_digest: "錯誤週報", weekly_backup: "每週備份", uptime: "網站巡檢", deps_audit: "套件安全提醒", upload: "上傳設定" };
 type FeatureKey = "error_digest" | "weekly_backup" | "uptime" | "deps_audit";
@@ -30,7 +32,6 @@ export async function featuresOf(c: Ctx): Promise<Record<FeatureKey, Feature>> {
   return { error_digest: one("error_digest"), weekly_backup: one("weekly_backup"), uptime: one("uptime"), deps_audit: one("deps_audit") };
 }
 
-export type FeatureView = { key: string; label: string; settings: Record<string, SqlValue>; apps: { app: string; name: string; joined: boolean; status: string | null; note: string | null; checkedAt: string | null }[] };
 /** 後台「共用功能」。 */
 export async function featureList(c: Ctx): Promise<{ list: FeatureView[] }> {
   const [all, joined, apps] = await Promise.all([

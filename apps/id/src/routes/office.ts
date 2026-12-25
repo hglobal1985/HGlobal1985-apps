@@ -3,7 +3,7 @@ import { keysDrop, keysList, keysStart, confirmed } from "../auth/keys.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { rows } from "../lib/db.ts";
 import { changeList, type HistoryQuery } from "../members/history.ts";
-import { overview, today, waitingAll } from "../members/today.ts";
+import { overview, today, waitingAll, undecided } from "../members/today.ts";
 import { undoBatch } from "../members/undo.ts";
 import { featureList, featureSave } from "../features.ts";
 import { appCheck, appDrop, appKey, appKeyStop, appList, appOrder, appSave, appState } from "../registry.ts";
@@ -40,6 +40,7 @@ export const OFFICE_ROUTES: Routes = {
   "changes/undo": me(async (c) => (hqOnly(c), undoBatch(c, str(c.body.batch), self(c), false))),
   "today/count": me((c) => today(c)),
   "today/waiting": app(async (c) => ({ list: await waitingAll(c) })),
+  "today/undecided": app((c) => undecided(c)),
   "today/overview": me(async (c) => (hqOnly(c), overview(c))),
 
   /** App 每分鐘來拿會員中心發的通知，和自己的放在一起。after＝上次拿到第幾號。 */

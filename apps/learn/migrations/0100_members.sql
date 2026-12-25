@@ -25,7 +25,15 @@ CREATE TABLE invite_clicks (
   by_id    TEXT NOT NULL,                        -- 邀請人
   path     TEXT NOT NULL DEFAULT '',             -- 分享的是哪一頁
   title    TEXT NOT NULL DEFAULT '',             -- 那一頁當時的標題
-  identity TEXT NOT NULL DEFAULT '',             -- 點的人當時的身分：amway 事業經營者、newcomer 會員消費者、non 非安麗、guest 沒登入；空＝不知道
+  kind     TEXT NOT NULL DEFAULT '',             -- 點的人當時的身分：partner、consumer、outsider、guest 沒登入；空＝不知道
   at       TEXT NOT NULL
 );
 CREATE INDEX invite_clicks_by ON invite_clicks (by_id, at);
+
+-- 「可能是夫妻」的建議按過「不是夫妻」（兩個名字）或「單身」（一個名字）的：以後不再問
+CREATE TABLE couple_skips (
+  key        TEXT PRIMARY KEY,                   -- 名字整理過、排好順序、用 | 隔開
+  names_json TEXT NOT NULL,                      -- 畫面上顯示的名字
+  at         TEXT NOT NULL,
+  by_id      TEXT
+) WITHOUT ROWID;

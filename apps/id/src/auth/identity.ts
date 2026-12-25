@@ -1,4 +1,5 @@
 /** 認人：這個 LINE／Google／Apple 帳號是哪一位會員。只認對方給的固定編號，名字和信箱都只是線索。 */
+import type { MyLogin } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { newUuid } from "../lib/crypto.ts";
 import { batch, both, event, inChunks, marks, note, row, rows, type Stmt, st } from "../lib/db.ts";
@@ -80,7 +81,6 @@ export async function unlink(c: Ctx, member: string, provider: Provider, by: str
   await both(c, "unlink", [st("DELETE FROM identities WHERE member_id = ? AND provider = ?", member, provider)], [note(c, "login.unlink", member, by, null, { provider })]);
 }
 
-export type MyLogin = { provider: Provider; name: string; email: string | null; linkedAt: string; lastAt: string | null };
 /** 我有哪幾種登入方式（信箱只給本人看）。 */
 export const myLogins = async (c: Ctx, member: string): Promise<MyLogin[]> =>
   (await rows<{ provider: Provider; email: string | null; email_relay: number; linked_at: string; last_at: string | null }>(c.vault, "SELECT provider, email, email_relay, linked_at, last_at FROM identities WHERE member_id = ? ORDER BY linked_at, provider", member)).map((x) => ({

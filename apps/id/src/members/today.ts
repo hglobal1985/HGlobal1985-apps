@@ -1,4 +1,5 @@
 /** 後台首頁要的數字：「今天」有幾件事等你、會員總覽。只有數量，沒有名字。 */
+import type { TodayCount as Today, Overview, Undecided } from "../../../../packages/shared/src/id-api.ts";
 import type { SqlValue } from "../../../../packages/shared/src/cloud.ts";
 import { isHq, isSuper } from "../../../../packages/shared/src/member.ts";
 import { addDays, twDay } from "../../../../packages/shared/src/time.ts";
@@ -7,8 +8,8 @@ import type { Ctx } from "../env.ts";
 import { row, rows } from "../lib/db.ts";
 import type { Mine } from "../route.ts";
 import { waitingCount } from "./reviews.ts";
+export type { Overview };
 
-export type Today = { reviews: number; /** 等最久的那一件是哪一天送的。 */ since: string | null; claims: number; dups: number; names: number; legacy: number; rolesMissing: number; loose: number; hooksFailed: number };
 /** 今天要做的事：總部看得到的才算，不是總部的只有「等你審核」。 */
 export async function today(c: Mine): Promise<Partial<Today>> {
   const reviews = c.me.roles.length ? await waitingCount(c, c.me) : 0;
@@ -49,15 +50,15 @@ export async function waitingAll(c: Ctx): Promise<{ kind: "review" | "claim"; id
   return [...list.values(), ...claims.map((x) => ({ kind: "claim" as const, id: x.id, at: x.at, to: [...new Set(boss)] }))];
 }
 
-export type Overview = {
-  members: { total: number; week: number; active: number; off: number; noName: number; notSetUp: number; book: number };
-  kinds: Record<string, number>;
-  days: { day: string; joined: number; signedIn: number; failed: number }[];
-  providers: Record<string, number>;
-  logins: number;
-  centers: { id: string; name: string; members: number; partners: number }[];
-  apps: { id: string; name: string; state: string; members: number; week: number }[];
-};
+/** 等超級管理員決定的每一件：App 的「主動提醒」看有沒有新的。 */
+export async function undecided(c: Ctx): Promise<Undecided> {
+  const [dups, names] = await Promise.all([
+    rows<{ k: string; label: string }>(c.roster, "SELECT d.a || '|' || d.b AS k, a.display || '／' || b.display AS label FROM dup_pairs d JOIN persons a ON a.id = d.a JOIN persons b ON b.id = d.b WHERE d.state = 'waiting' ORDER BY d.at DESC LIMIT 300"),
+    rows<{ k: string; label: string }>(c.roster, "SELECT u.norm AS k, MIN(u.text) AS label FROM uplines u WHERE u.state = 'text' AND u.norm IS NOT NULL AND NOT EXISTS (SELECT 1 FROM name_links l WHERE l.norm = u.norm AND l.state <> 'waiting') GROUP BY u.norm ORDER BY COUNT(*) DESC LIMIT 500"),
+  ]);
+  return { dups, names };
+}
+
 /** 會員總覽：有多少人、最近兩週、各中心、每款 App 有多少人在用。 */
 export async function overview(c: Ctx): Promise<Overview> {
   const day = twDay(c.now.getTime());

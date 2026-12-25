@@ -66,3 +66,16 @@
 - `packages/shared/src/member.ts`：`Badge` 加 `display`（獎章要顯示多寬）。
 - `packages/member-kit/src/types.ts`：`Roster` 加 `people`；事件加 `notice`、`split`。`fake.ts` 補 `people`。
 - `packages/devkit/src/d1.ts`：抓「掃整張表」的規則修正兩個誤報（表名被截掉最後一個字、WITH 自己取的名字）。
+
+## 行動大學的 members 區（伺服器做完了）
+
+- **跟上會員中心**：`follow.ts`（每分鐘一次；轉送的回應帶 `x-hg-news` 就馬上做）、`units.ts`（中心合併）、`news.ts`（會員中心的通知放進同一份通知）。
+- **復原**：會員中心每次有人改資料，回應多一個 `undo: { id: "id.batch:<批號>", label }`。畫面直接 `undoBar(r.undo, 重抓)`；`kernel/undo.ts` 的 `runUndo` 認得「種類:代號」，行動大學不用另外存一份。
+- **型別只有一份**：會員中心回什麼，看 `packages/shared/src/id-api.ts`；兩邊都從這裡拿，寫錯會編不過。畫面 `import type … from "@shared/id-api.ts"`。
+- **今天的待辦**（`todos.ts`）：資料審核、接回帳號、像同一個人的（一件一張）；名字是哪一位、沒按過審核的（動不動上百個，合成一張）。
+- **主動提醒**（`watches.ts`）：會員帳號合併、夫妻配對、名字是哪一位。沿用舊的種類名稱（`account-merge`、`couples`、`name-merge`），以前關掉的照樣關著。
+- **可能是夫妻**（`pairs.ts`、`packages/shared/src/pairs.ts`）：只看短網址 `/Award` 那個系列的上台名單，兩位兩位配。按「是」走 `/id/couples/bind`（名冊上沒有的人給 `{ name }`，會順便加進人名簿）；「不是」「單身」記在 `couple_skips`，舊的 5 筆也搬過來了。
+- **同一個人不同寫法**：不另外做一頁，併進「認名字」（`/admin/names`）：每個寫法旁邊列出差一個字的人選，AI 每小時先寫建議（`names.ts`，最多用掉當天 AI 額度的三成），杜杜龍按了才接上。
+- **會員裝置**（`devices.ts`）：判讀照搬舊程式到 `packages/shared/src/device.ts`；同一種一小時記一次、最多 8 種；只有超級管理員看得到。
+- **邀請**（`invite.ts`）：`POST /invite/click`（只記哪一頁、當時的身分；不記是誰）、`GET /invite/mine`、`GET /invite/from/:code`（`/join/` 後面是邀請碼或邀請卡編號）。預覽卡寫「林示範 邀請你加入」。
+- 後台頁的網址（登記 `pages/id.ts` 時照這個）：`/admin/people`、`/admin/people/:id`、`/admin/reviews`（`?tab=legacy`、`?tab=history`）、`/admin/claims`、`/admin/merge?a=&b=`、`/admin/names`、`/admin/couples`（`?tab=pairs`）、`/admin/roles`、`/admin/helpers`、`/admin/units`、`/admin/ranks`、`/admin/fields`、`/admin/apps`、`/admin/changes`。

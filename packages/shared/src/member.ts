@@ -37,6 +37,9 @@ export type Badge = { url: string; width: number; height: number; top: number; b
 /** 獎銜階梯的一階。level 越大越高，0＝沒有獎銜。 */
 export type RankStep = { code: string; name: string; short: string; level: number; badge: Badge | null };
 
+/** 會員還沒填本名時顯示的（全站只用本名，不顯示 LINE、Google 的暱稱）。 */
+export const BLANK_NAME = "（未填本名）";
+
 /** 任何人看得到的名片。 */
 export type Card = {
   /** 會員編號（系統內部的固定編號；不是安麗的會員編號）。 */

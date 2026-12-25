@@ -2,6 +2,7 @@
  * 改會員資料唯一的入口：本人、協助窗口、後台、舊接法 /v1、匯入都走這裡，規則才不會各寫一份。
  * 只檢查這次有改的欄位（改一句座右銘不會因為別的還沒填而存不了）；第一次填、切換身分才檢查有沒有填齊。
  */
+import type { Saved } from "../../../../packages/shared/src/id-api.ts";
 import type { Ctx } from "../env.ts";
 import { type Row, timesToday, type Who, Work } from "../lib/changes.ts";
 import { fail } from "../lib/errors.ts";
@@ -37,7 +38,6 @@ export type Input = {
 /** self 本人；assist 協助窗口；staff 後台；old 舊接法（沒辦法一步一步問，同名就先留文字）。 */
 export type Mode = "self" | "assist" | "staff" | "old";
 export type SaveOpts = { mode: Mode; who: Who & { name?: string }; what?: What; /** 一定要填齊（第一次填完、切換身分）。 */ whole?: boolean; /** 接著上一段存（同一次動作）。 */ batch?: string };
-export type Saved = { batch: string | null; members: string[] };
 
 /** 一次儲存用到的東西。codes＝公開代碼要重算；back＝這次剛換回事業經營者。 */
 type Job = { c: Ctx; w: Work; x: Person; b: Book; f: FieldBook; o: SaveOpts; changed: Set<string>; uses: Use[]; codes: boolean; back: boolean };

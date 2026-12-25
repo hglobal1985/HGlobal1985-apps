@@ -8,7 +8,7 @@ import type { Ctx } from "../env.ts";
 import { newUuid } from "./crypto.ts";
 import { batch, both, event, eventsFor, row, rows, type Stmt, st } from "./db.ts";
 import { fail } from "./errors.ts";
-import type { What } from "./what.ts";
+import { doneLabel, type What } from "./what.ts";
 
 export type Row = Record<string, SqlValue>;
 /** 通知的內容。group＝同一件事的代號：App 那邊還沒看的那一則會被換成新的，不會一直疊。 */
@@ -182,6 +182,8 @@ export class Work {
       if (/malformed JSON/i.test((e as Error).message)) return fail(409, "changed", "剛剛有人改過這筆資料，請重新打開再試一次");
       throw e;
     }
+    // 紀錄留在保險箱的（電話、生日）也用同一個批號退；本人十分鐘內按得到
+    if (who.by && canUndo(this.what)) c.did.undo = { id: `id.batch:${this.batch}`, label: doneLabel(this.what) };
     return { batch: this.batch, members: this.members };
   }
 }
