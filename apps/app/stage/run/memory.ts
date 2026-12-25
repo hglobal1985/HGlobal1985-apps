@@ -14,7 +14,7 @@ export function near(s: Spot): Spot {
   return { ...s, items: s.items.slice(from, s.i + 11), i: s.i - from };
 }
 /** 還能用嗎：同一個人、四小時內、那一支真的在裡面。 */
-export function usable(s: Spot | null, who: string, now: number): s is Spot {
+export function usable(s: Spot | null, who: string, now: number): boolean {
   return !!s && s.who === who && now - s.at < STALE_MS && now >= s.at && Array.isArray(s.items) && !!s.items[s.i];
 }
 export function keep(s: Spot): void {
