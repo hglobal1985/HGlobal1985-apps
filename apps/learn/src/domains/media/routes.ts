@@ -1,0 +1,30 @@
+import type { Ctx } from "../../kernel/ctx.ts";
+import { fail } from "../../kernel/http.ts";
+import { type Routes, get, post } from "../../kernel/router.ts";
+import { playSmall } from "./clip.ts";
+import { openAttachment } from "./dl.ts";
+import { type Folder } from "./keys.ts";
+import { type PicKind, type SavedImage, saveImage } from "./store.ts";
+
+/** 編輯工作室上傳的圖放哪裡、照哪一種規格壓。別區（相簿、中心…）在自己的網址裡叫 saveImage。 */
+const PLACES: Record<string, { folder: Folder; kind: PicKind }> = {
+  cover: { folder: "cover", kind: "cover" },
+  edm: { folder: "edm", kind: "edm" },
+  lesson: { folder: "lesson", kind: "cover" },
+  series: { folder: "series", kind: "edm" },
+  logo: { folder: "brand", kind: "logo" },
+  brand: { folder: "brand", kind: "cover" },
+  person: { folder: "lesson", kind: "photo" },
+};
+async function upload(c: Ctx): Promise<SavedImage> {
+  const p = PLACES[c.params.place!] ?? fail(404, "not_found", "找不到這個網址");
+  return saveImage(c, await c.req.arrayBuffer(), { ...p, id: c.q("for") ?? c.me.id, by: c.me.id });
+}
+
+export const routes: Routes = [
+  /** 上傳一張圖：內容就是圖檔本身。 */
+  post("/images/:place", "editor", upload),
+  /** 打開教材的檔案：{ play: true }＝在畫面裡看或播；不給＝下載。 */
+  post("/materials/:id/open", "member", openAttachment, { calm: true }),
+  get("/media/clip", "open", (c) => playSmall(c, /^clip\/[\w-]+\/[\w.-]+$/)),
+];

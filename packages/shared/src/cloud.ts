@@ -77,7 +77,7 @@ export interface ExecutionContext {
 export interface ImagesBinding {
   info?(stream: ReadableStream): Promise<{ format?: string; fileSize?: number; width?: number; height?: number }>;
   input(stream: ReadableStream | ArrayBuffer): {
-    transform(o: { width?: number; height?: number; fit?: string; background?: string; trim?: { top?: number; bottom?: number; left?: number; right?: number } }): { output(o: { format: string; quality?: number }): Promise<{ response(): Response }> };
+    transform(o: { width?: number; height?: number; fit?: string; gravity?: string; background?: string; blur?: number; trim?: { top?: number; bottom?: number; left?: number; right?: number } }): { output(o: { format: string; quality?: number }): Promise<{ response(): Response }> };
   };
 }
 /** 影片處理：擷取一格畫面、取出聲音、剪一段。 */
