@@ -15,6 +15,7 @@ import type { JobMsg } from "../src/kernel/jobs.ts";
 import { Memory } from "../src/kernel/memory.ts";
 import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
+import { fakeOutside } from "./outside.ts";
 import { AT, seedDemo } from "./seed.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -49,10 +50,12 @@ export async function startDev(o: DevOptions) {
   const id: IdClient = fakeId();
 
   const exec = fakeCtx();
+  // 推播、寄信、LINE 都是假的；寄了什麼到 /dev/out 看。
+  const out = await fakeOutside();
   const env = {
     DB: db, WATCH: open("hg-learn-watch.sqlite", "migrations-watch"), EVENTS: open("hg-learn-events.sqlite", "migrations-events"), CHAT: open("learn-chat.sqlite", "migrations-chat"),
     MEDIA: fakeR2({ folder: file("r2") }), SHARED: fakeKV(), MEMORY: new Memory(),
-    DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
+    ...out.env, DEV: "1", GIT_SHA: "dev", ...(o.closed ? { CLOSED: "1" } : {}),
   } as unknown as Env;
   const app = new App({ domains, deps: () => ({ roster, id }), page });
   const work = async (body: JobMsg) => app.queue({ messages: [{ id: "", body, attempts: 1, timestamp: new Date(), ack() {}, retry() {} }] } as never, env, exec);
@@ -96,6 +99,13 @@ export async function startDev(o: DevOptions) {
       { headers: { "content-type": "text/html; charset=utf-8" } },
     );
 
+  /** 假的外面世界收到了什麼：寄出的信（點開看長相）、送出的手機通知。 */
+  const outPage = (mail: string | null) => {
+    const safe = (t: string) => t.replace(/[&<]/g, (x) => (x === "&" ? "&amp;" : "&lt;"));
+    const html = mail === null ? `<!doctype html><meta charset="utf-8"><title>送出去的東西</title><body style="font:16px/1.8 sans-serif;padding:20px"><h1 style="font-size:20px">寄出的信</h1>${out.mails.map((m, i) => `<p><a href="/dev/out?mail=${i}">${safe(m.subject)}</a>（${safe(m.to)}）</p>`).join("")}<h1 style="font-size:20px">送出的手機通知</h1>${out.pushes.map((p) => `<p>${safe(p.title)}：${safe(p.body)}　${safe(p.link)}</p>`).join("")}` : (out.mails[Number(mail)]?.html ?? "沒有這封信");
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+  };
+
   /** 本機沒有的公開圖片：去正式站拿一份存起來。只拿公開的圖，不拿檔案。 */
   const fromLive = async (u: URL): Promise<Response | null> => {
     const k = u.searchParams.get("k");
@@ -117,6 +127,7 @@ export async function startDev(o: DevOptions) {
     fetch: async (req) => {
       const u = new URL(req.url);
       if (u.pathname === "/dev") return devPage();
+      if (u.pathname === "/dev/out") return outPage(u.searchParams.get("mail"));
       if (u.pathname === "/dev/login") {
         const as = u.searchParams.get("as") ?? "guest";
         const r = await login(as);
@@ -130,7 +141,7 @@ export async function startDev(o: DevOptions) {
   });
   const timer = o.cron ? setInterval(() => void app.scheduled(env, exec).catch((e) => console.error("排程失敗：", e)), 60_000) : null;
   return {
-    url: s.url, app, env, exec, login, roster,
+    url: s.url, app, env, exec, login, roster, out,
     close: () => {
       if (timer) clearInterval(timer);
       s.close();

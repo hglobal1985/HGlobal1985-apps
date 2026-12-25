@@ -11,6 +11,7 @@ export * from "./settings/index.ts";
 export * from "./share.ts";
 export * from "./slug.ts";
 export * from "./stage.ts";
+export * from "./talk.ts";
 export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topics.ts";

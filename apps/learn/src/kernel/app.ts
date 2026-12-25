@@ -14,6 +14,7 @@ import { type JobMsg, type Jobs, knowLanes, runJob, send, wakeLate } from "./job
 import { logError, saveError } from "./log.ts";
 import { type Need, type Route, Router, get, post } from "./router.ts";
 import { loadSession } from "./session.ts";
+import { knowSources } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import { type Undos, runUndo } from "./undo.ts";
 
@@ -58,6 +59,7 @@ export class App {
       }
     }
     knowLanes(this.jobs);
+    knowSources(o.domains);
   }
   /** 地基自己的幾支網址。 */
   private own(): Route[] {

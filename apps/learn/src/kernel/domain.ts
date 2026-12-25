@@ -3,6 +3,7 @@ import type { Base } from "./base.ts";
 import type { Crons } from "./cron.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Routes } from "./router.ts";
+import type { ReportParts, TodoSource, Watch } from "./sources.ts";
 import type { Tables } from "./tables.ts";
 import type { Undos } from "./undo.ts";
 
@@ -17,6 +18,12 @@ export type Domain = {
   /** 這一區負責寫的資料表，一張都不能漏（kernel/tables.ts）。 */
   tables: Tables;
   undos?: Undos;
+  /** 要人處理的事：聊天的「AI助理」、管理中心的「今天」、早上的提醒都用這一份（kernel/sources.ts）。 */
+  todos?: TodoSource[];
+  /** 主動提醒：重複待決定、額度快用完、同步失敗…有新的狀況就通知超級管理員一次（kernel/sources.ts）。 */
+  watches?: Watch[];
+  /** 每月學習報告裡由這一區算的段落（推薦、熱門、徽章、金句）。 */
+  report?: ReportParts;
   /** 帳號合併、刪除時，除了搬資料還要做的（例如重新數一次有幾個讚）。 */
   merged?: (b: Base, from: string, to: string) => Promise<void>;
   gone?: (b: Base, id: string) => Promise<void>;
