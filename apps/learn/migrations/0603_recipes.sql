@@ -12,6 +12,7 @@ CREATE TABLE recipes (
   body TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL DEFAULT 'draft',     -- draft 還在寫／wait 等審核／on 看得到
   why TEXT NOT NULL DEFAULT '',            -- 退回來重寫的原因
+  told TEXT NOT NULL DEFAULT 'draft',      -- 已經通知到哪個狀態（工作重做也不會通知兩次）
   by_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

@@ -24,6 +24,7 @@ export type RecipePage = RecipeCard & {
   /** 可以審核、換上傳者、刪除。 */
   manage: boolean;
 };
+/** 待審核的、自己還沒送出的排在最前面。 */
 export type RecipesPage = { kinds: RecipeKind[]; items: RecipeCard[]; manage: boolean };
 
 export const cleanRecipeTitle = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, RECIPE_TITLE_MAX) : "");
@@ -48,4 +49,5 @@ export function recipeParts(body: string): RecipePart[] {
   flush();
   return out;
 }
-export const recipeNo = (no: number): string => String(no).padStart(3, "0");
+/** 預覽卡、搜尋結果的一行說明：作法的開頭，不要網址。 */
+export const recipeLead = (body: string, n = 80): string => recipeParts(body).flatMap((p) => ("text" in p ? [p.text] : [])).join(" ").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim().slice(0, n);
