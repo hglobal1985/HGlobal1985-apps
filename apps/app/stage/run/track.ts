@@ -1,5 +1,5 @@
 /**
- * 行為紀錄：出現過、幾秒開始播、看了幾秒、看完一輪、又看一輪、壞掉。
+ * 行為紀錄：出現過、幾秒開始播、看了幾秒、看完一輪、又看一輪、等不到就滑走或壞掉。
  * 先放在記憶體，每 10 秒或離開頁面時一次送出；App 接手後也會收到同一份。
  */
 import type { Reel, StageEvent } from "../../../../packages/shared/src/stage.ts";
@@ -20,6 +20,9 @@ export type Track = {
   waited(): number;
 };
 
+/** 等超過幾秒還沒動就滑走，算「沒等到」。 */
+const WAIT_SEC = 3;
+
 export function track(send: (e: StageEvent[], closing: boolean) => void): Track {
   const q: StageEvent[] = [];
   let r: Reel | null = null;
@@ -29,6 +32,9 @@ export function track(send: (e: StageEvent[], closing: boolean) => void): Track 
   let laps = 0;
   let begun = false;
   let viewed = false;
+  /** 剛打開的第一支：幾秒開始播要另外算（它最慢，也最重要）。 */
+  let opening = true;
+  let broken = false;
   let timer = 0;
   const flush = (closing = false) => {
     clearTimeout(timer);
@@ -36,7 +42,8 @@ export function track(send: (e: StageEvent[], closing: boolean) => void): Track 
     if (q.length) send(q.splice(0), closing);
   };
   const push = (reel: Reel, kind: Kind, sec = 0, ms?: number) => {
-    q.push({ reel: reel.id, target: reel.target, kind, sec: Math.round(sec * 10) / 10, ...(ms === undefined ? {} : { ms: Math.round(ms) }), at: Date.now() });
+    q.push({ reel: reel.id, target: reel.target, kind, sec: Math.round(sec * 10) / 10, ...(ms === undefined ? {} : { ms: Math.round(ms) }), ...(opening && (kind === "start" || kind === "fail") ? { first: true } : {}), at: Date.now() });
+    if (kind === "fail") broken = true;
     if (q.length >= 60) flush();
     else timer ||= window.setTimeout(flush, 10_000);
   };
@@ -45,6 +52,8 @@ export function track(send: (e: StageEvent[], closing: boolean) => void): Track 
     const stay = (now() - at) / 1000;
     if (stay >= 1) push(r, "show", stay);
     if (seen > 0.5) push(r, "leave", seen);
+    if (!begun && !broken && stay > WAIT_SEC) push(r, "fail", stay);
+    opening = false;
     r = null;
   };
   addEventListener("pagehide", () => {
@@ -62,7 +71,7 @@ export function track(send: (e: StageEvent[], closing: boolean) => void): Track 
       r = next;
       at = now();
       seen = last = laps = 0;
-      begun = viewed = false;
+      begun = viewed = broken = false;
     },
     started() {
       if (!r || begun) return 0;

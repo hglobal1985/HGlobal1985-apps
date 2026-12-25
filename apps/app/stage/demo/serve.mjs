@@ -69,8 +69,8 @@ export async function startDemo({ port = 8820, minify = true, app = NONE, hello 
       if (p === "/api/v3/demo/captions") return json(demoCaptions);
       if (p === "/api/v3/reels/feed") return json(demoFeed(u.searchParams.get("tab") ?? "for", Number(u.searchParams.get("cursor") ?? 0), tinyOf, !member));
       if (p === "/api/v3/reels/events") return events.push(...(await req.json()).events), new Response(null, { status: 204 });
-      if (p.startsWith("/api/v3/likes/")) return json({ likes: 88 });
-      if (p.startsWith("/api/v3/follows/")) return json({ subs: 1281 });
+      if (p === "/api/v3/like") return json({ on: (await req.json()).on, n: 88 });
+      if (p === "/api/v3/follow") return json({ on: (await req.json()).on, n: 1281 });
       if (p === "/demo/events") return json(events);
       if (p.startsWith("/api/")) return json({ error: { code: "demo", message: "示範伺服器沒有這個功能" } }, 404);
       if (hasNext(p, req.headers)) return new Response(null, { status: 204 });

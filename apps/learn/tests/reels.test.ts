@@ -1,0 +1,301 @@
+/** 短影音的伺服器：第一批、下一批、三個分頁、開場短影音、分享網址、行為紀錄、成效。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Reel, type ReelFeed, type ReelInsert, type StageEvent, twDay } from "../src/shared.ts";
+import { atOf, dayClip } from "../src/domains/reels/pass.ts";
+import { hedge, lens, patience } from "../src/domains/reels/frames.ts";
+import { reelReport } from "../src/domains/reels/report.ts";
+import { slotsOf } from "../src/domains/reels/weave.ts";
+import { readLine, writeLine } from "../src/domains/reels/cursor.ts";
+import { Job } from "../src/kernel/jobs.ts";
+import { courseRows } from "../dev/seed.ts";
+import { type World, world } from "./world.ts";
+
+const isReel = (x: unknown): x is Reel => !!x && !(x as { insert?: boolean }).insert;
+const reels = (f: ReelFeed) => f.items.filter(isReel);
+const feed = async (w: World, who: string, q = "tab=for", headers = {}) => (await w.as(who).get<ReelFeed>(`/reels/feed?${q}`, headers)).body;
+/** 一直往下滑，滑到 n 支。 */
+async function slide(w: World, who: string, n: number, q = "tab=for") {
+  let f = await feed(w, who, q);
+  const all = [...f.items];
+  while (all.filter(isReel).length < n && f.cursor) {
+    f = await feed(w, who, `cursor=${encodeURIComponent(f.cursor)}`);
+    all.push(...f.items);
+  }
+  return all;
+}
+const clip = (w: World, id: string, kind: string, target: string, more = "") =>
+  w.env.DB.raw.exec(`INSERT INTO clips (id, kind, target_id, pos, title, file_key, cover_key, seconds, width, height, hidden, created_at, updated_at) VALUES ('${id}', '${kind}', '${target}', 1, '開場 ${id}', 'clip/${id}.mp4', 'clip/${id}.webp', 50, 720, 1280, ${more || 0}, '', '')`);
+/** 多放幾門課進去（一門兩支影片），看得出來有沒有排散。 */
+async function more(w: World, n: number) {
+  for (let i = 0; i < n; i++) {
+    const lessons = [1, 2].map((k) => ({ id: `m${i}-${k}`, title: `多的影片 ${i}-${k}`, media: `yt:more${i}v${k}`, seconds: 600 }));
+    await w.env.DB.batch(courseRows(w.env.DB, { id: `m${i}`, no: 100 + i, title: `多的課 ${i}`, kind: "list", series: i % 2 ? "s-good" : "s-new", url: `m${i}`, lessons }));
+  }
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+}
+const secret = { env: { MEDIA_URL_SECRET: "test-key" } };
+const send = (w: World, who: string, events: Partial<StageEvent>[], headers = {}) => w.as(who).post("/reels/events", { events: events.map((e) => ({ target: { kind: "play", id: "x" }, sec: 0, at: 0, ...e })) }, headers);
+
+test("第一批：每一種身分只看得到自己可以看的；數字、頭像、連結都齊全；一直滑不會停", async () => {
+  const w = await world();
+  const f = await feed(w, "partner");
+  assert.equal(f.tab, "for");
+  assert.equal(f.loops, 1);
+  const all = (await slide(w, "partner", 60)).filter(isReel);
+  const ids = new Set(all.map((r) => r.lessonId));
+  for (const id of ["l-n1", "l-b1", "l-h1", "l-s1"]) assert.ok(ids.has(id), id);
+  for (const id of ["l-k1", "l-o1", "l-a1", "l-n4"]) assert.ok(!ids.has(id), `${id}：私密連結、下架、沒有影片的不出現`);
+  assert.equal(new Set(all.map((r) => r.id)).size, all.length, "每一則的編號不重複");
+  const n1 = all.find((r) => r.lessonId === "l-n1")!;
+  assert.deepEqual([n1.title, n1.courseTitle, n1.owner.kind, n1.owner.id, n1.href.startsWith("/"), n1.source.type, n1.target.kind], ["從一個決定開始", "成功之夜 2026", "series", "s-night", true, "yt", "play"]);
+  assert.equal(n1.end - n1.start, 50);
+  const guest = new Set((await slide(w, "guest", 40)).filter(isReel).map((r) => r.lessonId));
+  for (const id of ["l-n1", "l-new1", "l-h1", "l-b1"]) assert.ok(!guest.has(id), `${id}：訪客看不到的系列、品牌`);
+  assert.ok(guest.has("l-s1") && guest.has("l-g1"));
+  assert.deepEqual((await slide(w, "consumer", 40)).filter(isReel).filter((r) => r.owner.id === "s-night"), []);
+});
+
+test("看過的排到後面；喜歡的系列多一點；訂閱、中心分頁只放那些", async () => {
+  const w = await world();
+  await more(w, 40);
+  const first = reels(await feed(w, "partner"));
+  await send(w, "partner", first.map((r) => ({ reel: r.id, kind: "show", sec: 5 })));
+  await w.drain();
+  const next = reels(await feed(w, "partner"));
+  const seen = new Set(first.map((r) => r.lessonId));
+  // 示範資料裡中心和品牌只有三支，看完了只好重播；寰宇課程那麼多支就不可以。
+  assert.deepEqual(next.filter((r) => seen.has(r.lessonId) && !["l-class1", "l-inv1", "l-b1"].includes(r.lessonId!)).map((r) => r.lessonId), []);
+  assert.deepEqual((await feed(w, "partner", "tab=subs")).items, []);
+  await w.as("partner").post("/follow", { kind: "series", id: "s-short", on: true });
+  assert.ok((await slide(w, "partner", 12, "tab=subs")).filter(isReel).every((r) => r.owner.id === "s-short" && r.owner.subscribed));
+  const mine = (await slide(w, "partner", 6, "tab=center")).filter(isReel);
+  assert.ok(mine.length && mine.every((r) => ["l-class1", "l-inv1"].includes(r.lessonId!)), mine.map((r) => r.lessonId).join());
+  assert.deepEqual((await feed(w, "guest", "tab=center")).cursor, null);
+});
+
+test("開場短影音：排在最前面、每張大卡最多一支、不和上次一樣、收起來的不放；還沒有短片時先用串流的影片", async () => {
+  const w = await world({ env: { MUX_SIGNING_KEY_ID: "", MUX_SIGNING_PRIVATE_KEY: "" } as never });
+  assert.equal(reels(await feed(w, "guest"))[0]!.kind, "lesson");
+  for (const n of [1, 2, 3]) clip(w, `s${n}`, "series", "s-short");
+  clip(w, "g1", "series", "s-good");
+  clip(w, "g2", "series", "s-good", "1");
+  clip(w, "n1", "series", "s-night");
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  await feed(w, "guest");
+  await w.drain();
+  for (let i = 0; i < 12; i++) {
+    const list = reels(await feed(w, "guest", "tab=for", { cookie: "hg_clip=s1.s2" }));
+    const clips = list.filter((r) => r.kind === "clip");
+    assert.deepEqual([list[0]!.kind, list[1]!.kind, list[2]!.kind], ["clip", "clip", "lesson"], "只有兩張大卡看得到，每張一支");
+    assert.deepEqual(clips.map((r) => r.target.id).sort(), ["g1", "s3"], "沒看過的先");
+    assert.ok(clips.every((r) => r.source.type === "mp4" && r.poster && r.end === 50));
+  }
+  assert.equal(reels(await feed(w, "guest", "tab=for&keep=1")).filter((r) => r.kind === "clip").length, 2, "留著正在看的那一支時少放一支");
+});
+
+test("打開別人分享的：密碼對就播那一段；不對、下架、舊代碼都說清楚；每一種舊網址都認得", async () => {
+  // 已經分享出去的網址靠這個算法：同一把鑰匙，算出來的一定要和以前一樣。
+  assert.deepEqual([await atOf(secret.env as never, "l1", 300), await atOf(secret.env as never, "l1", 2083)], ["300-wnu", "2083-rvy"]);
+  assert.deepEqual(dayClip({ id: "l1", start: null, end: null, minutes: 31, media: null }, 50, Date.parse("2026-12-25T04:00:00Z")), { start: 518, end: 568 });
+  const w = await world(secret);
+  const at = await atOf(w.env as never, "l-n1", 300);
+  const open = async (path: string, who = "guest") => feed(w, who, `tab=for&open=${encodeURIComponent(`https://learn.test${path}`)}`);
+  const page = "/night/2026";
+  const ok = await open(`/reel${page}/1?at=${at}`, "partner");
+  assert.equal(ok.lost, undefined);
+  assert.deepEqual([reels(ok)[0]!.lessonId, reels(ok)[0]!.start, reels(ok)[0]!.end, reels(ok)[0]!.at], ["l-n1", 300, 350, at]);
+  assert.equal(new Set(reels(ok).map((r) => r.id)).size, reels(ok).length, "後面不再放同一支");
+  assert.equal(reels(await open(`/reel${page}?lesson=l-n1&at=${at}`))[0]!.start, 300);
+  assert.equal(reels(await open(`/?rp=${page.slice(1)}/1&at=${at}`))[0]!.start, 300);
+  assert.equal(reels(await open(`/?reel=l-n1&at=${at}`))[0]!.start, 300);
+  const day = dayClip({ id: "l-n1", start: null, end: null, minutes: 31, media: { seconds: 1860 } }, 50, Date.now()).start;
+  assert.equal(reels(await open(`/reel${page}/1`))[0]!.start, day, "沒寫密碼的舊網址：播今天那一段");
+  assert.equal((await open(`/reel${page}/1?at=301-${at.slice(-3)}`)).lost, "這個短影音連結不正確");
+  assert.ok(reels(await open(`/reel${page}/1?at=301-abc`)).length > 1, "打不開也有別的可以看");
+  assert.equal((await open("/reel/013/999/9?at=1-abc")).lost, "這支影片已經刪除或移除");
+  w.env.DB.raw.exec("INSERT INTO reel_codes (code, lesson_id, start, at) VALUES ('abc123', 'l-n1', 120, '')");
+  assert.equal(reels(await open("/reel/abc123"))[0]!.start, 120);
+  assert.equal(reels(await open("/?c=abc123"))[0]!.start, 120);
+  assert.equal((await open("/reel/nothere")).lost, "這個短影音連結已經失效");
+});
+
+test("猜密碼：同一個網路錯二十次停十分鐘（對的也擋），今天那一段照常，別的網路不受影響", async () => {
+  const w = await world(secret);
+  const page = "/night/2026";
+  const at = await atOf(w.env as never, "l-n1", 300);
+  const open = (a: string, ip: string) => feed(w, "guest", `tab=for&open=${encodeURIComponent(`/reel${page}/1?at=${a}`)}`, { "cf-connecting-ip": ip });
+  for (let i = 0; i < 20; i++) await open(`${400 + i}-zzz`, "1.1.1.1");
+  assert.equal((await open(at, "1.1.1.1")).lost, "連結打錯太多次，請 10 分鐘後再試");
+  assert.equal((await open(at, "2.2.2.2")).lost, undefined);
+  const day = dayClip({ id: "l-n1", start: null, end: null, minutes: 31, media: { seconds: 1860 } }, 50, Date.now()).start;
+  assert.equal((await open(await atOf(w.env as never, "l-n1", day), "1.1.1.1")).lost, undefined);
+});
+
+test("穿插：課表與活動、為你推薦、訪客的邀請頁不會兩頁連在一起，一批一批給也接得上", async () => {
+  const s = slotsOf({ edmEvery: 8, picksEvery: 16, promoEvery: 10 }, true, 40);
+  assert.deepEqual([...s], [[8, "posters"], [10, "promo"], [16, "posters"], [17, "picks"], [20, "promo"], [24, "posters"], [30, "promo"], [32, "posters"], [33, "picks"], [40, "posters"]]);
+  assert.deepEqual([...slotsOf({ edmEvery: 8, picksEvery: 0, promoEvery: 10 }, false, 20)], [[8, "posters"], [16, "posters"]], "會員沒有邀請頁");
+  const w = await world();
+  w.env.DB.raw.exec(`INSERT INTO center_schedules (unit_id, ym, pic_key, ver, at) VALUES ('u1', '${twDay().slice(0, 7)}', 'schedule/a.webp', 1, ''), ('u2', '${twDay().slice(0, 7)}', 'schedule/b.webp', 1, '')`);
+  const all = await slide(w, "guest", 34);
+  const at = all.flatMap((x, i) => ("insert" in x ? [{ x: x as ReelInsert, n: all.slice(0, i).filter(isReel).length }] : []));
+  assert.deepEqual(at.slice(0, 5).map(({ x, n }) => [x.kind, n]), [["grid", 8], ["promo", 10], ["grid", 16], ["grid", 17], ["promo", 20]]);
+  const month = at[0]!.x as Extract<ReelInsert, { kind: "grid" }>;
+  assert.ok(month.cards[0]!.title.includes("示範") && month.cards[0]!.image2 && month.cards[0]!.zoom, "第一格是兩個中心的課表");
+  const picks = at[3]!.x as Extract<ReelInsert, { kind: "grid" }>;
+  assert.ok(picks.cards.length >= 2 && picks.cards.every((c) => c.href.startsWith("/") && !c.zoom));
+});
+
+test("下一批的位置記號：寫了再讀一樣；亂寫的當成沒有", () => {
+  const line = { tab: "for" as const, round: 2, given: 128, drawn: 125, seed: 1234567, mark: "abc", rest: [0, 63, 64, 4095, 4096, 70000] };
+  assert.deepEqual(readLine(writeLine(line)), line);
+  for (const bad of [null, "", "x.1.1.1.1.a.", "for.1.1.1.1.a.AB", "for.1.1.1.1.a.<script>"]) assert.equal(readLine(bad), null);
+});
+
+test("行為紀錄：會員記自己的喜好、訪客只加總數；播滿三秒算一次觀看；亂寫的不收；用別人身分看不算", async () => {
+  const w = await world();
+  const e: Partial<StageEvent>[] = [
+    { reel: "l-n1", kind: "show", sec: 40 }, { reel: "l-n1", kind: "start", ms: 1500, first: true }, { reel: "l-n1", kind: "view", sec: 3 }, { reel: "l-n1", kind: "leave", sec: 47 }, { reel: "l-n1", kind: "open" },
+    { reel: "l-s1~2", kind: "show", sec: 1.2 }, { reel: "l-s1~2", kind: "fail", sec: 4 }, { reel: "l-n1", kind: "like" },
+    { reel: "沒有這支", kind: "show", sec: 9 }, { reel: "l-n1", kind: "亂寫" as never }, { reel: "l-n1", kind: "show", sec: -1 },
+  ];
+  await send(w, "partner", e, { "user-agent": "iPhone" });
+  await send(w, "guest", e.slice(0, 4), { "user-agent": "Android", "x-guest-id": "guest-1234" });
+  await w.drain();
+  const ev = w.env.EVENTS.raw;
+  const all = (sql: string) => ev.prepare(sql).all().map((r: any) => ({ ...r }));
+  assert.deepEqual(all("SELECT reel, who, shows, skips, s10, s30, fulls, agains, secs, opens, likes, views FROM reel_days ORDER BY reel, who"), [
+    { reel: "l-n1", who: "guest", shows: 1, skips: 0, s10: 0, s30: 0, fulls: 1, agains: 0, secs: 47, opens: 0, likes: 0, views: 1 },
+    { reel: "l-n1", who: "partner", shows: 1, skips: 0, s10: 0, s30: 0, fulls: 1, agains: 0, secs: 47, opens: 1, likes: 1, views: 1 },
+    { reel: "l-s1", who: "partner", shows: 1, skips: 1, s10: 0, s30: 0, fulls: 0, agains: 0, secs: 0, opens: 0, likes: 0, views: 0 },
+  ]);
+  assert.deepEqual(all("SELECT reel, plat, first, n, b2, fails FROM reel_starts ORDER BY reel, plat"), [{ reel: "l-n1", plat: "android", first: 1, n: 1, b2: 1, fails: 0 }, { reel: "l-n1", plat: "iphone", first: 1, n: 1, b2: 1, fails: 0 }, { reel: "l-s1", plat: "iphone", first: 0, n: 0, b2: 0, fails: 1 }]);
+  assert.deepEqual(all("SELECT member_id AS m, reel, n, views, sec, opened FROM reel_me ORDER BY reel"), [{ m: "partner", reel: "l-n1", n: 1, views: 1, sec: 47, opened: 1 }, { m: "partner", reel: "l-s1", n: 1, views: 0, sec: 0, opened: 0 }]);
+  assert.deepEqual(w.all("SELECT kind, views FROM counts WHERE views > 0 ORDER BY kind"), [{ kind: "course", views: 2 }, { kind: "play", views: 2 }]);
+  await w.as("super").post("/reels/events", { events: [{ reel: "l-n1", target: { kind: "play", id: "" }, kind: "show", sec: 9, at: 0 }] }, { "x-view-as": "partner" });
+  await w.drain();
+  assert.equal(all("SELECT SUM(shows) AS n FROM reel_days WHERE reel = 'l-n1'")[0]!.n, 2);
+});
+
+test("成效：人數、滑走、看完、幾秒開始播都對得上；調成不要出現就真的不出現；別人看不到", async () => {
+  const w = await world();
+  const watch = (who: string, reel: string, shown: number, played: number) => send(w, who, [{ reel, kind: "show", sec: shown }, { reel, kind: "leave", sec: played }, { reel, kind: "start", ms: 3000 }], { "user-agent": "iPhone" });
+  for (let i = 0; i < 6; i++) await watch("partner", "l-n1", 60, 50);
+  for (let i = 0; i < 6; i++) await watch("guest", "l-s1", 1, 1);
+  await watch("super", "l-s1", 60, 50);
+  await w.drain();
+  const get = async (q = "") => (await w.as("super").get(`/admin/reels-stats${q}`)).body;
+  const all = await get();
+  assert.deepEqual([all.total.shows, all.total.skips, all.total.fulls, all.since], [12, 6, 6, twDay()]);
+  assert.deepEqual([all.best[0].video.id, all.best[0].full, all.best[0].video.title, all.worst[0].video.id, all.worst[0].skip], ["l-n1", 100, "從一個決定開始", "l-s1", 100]);
+  assert.deepEqual([all.starts[0].plat, all.starts[0].next.n, all.starts[0].next.b4, all.leave[0].n, all.leave[4].n], ["iphone", 13, 13, 6, 6], "幾秒開始播不分身分");
+  assert.equal((await get("?who=partner")).total.shows, 6);
+  assert.equal((await get("?self=1&days=30")).total.shows, 13, "管理員自己滑的要勾才算");
+  assert.equal((await w.as("partner").get("/admin/reels-stats")).status, 403);
+
+  const r = await w.as("super").post("/admin/reels-stats/weight", { id: "l-s1", w: 0 });
+  assert.ok(r.status === 200 && r.body.undo);
+  await w.as("super").post("/admin/reels-stats/weight", { id: "l-s2", w: 0.5 });
+  assert.ok(!(await slide(w, "guest", 40)).filter(isReel).some((x) => x.lessonId === "l-s1"));
+  assert.equal((await w.as("super").post("/admin/reels-stats/weight", { id: "l-s1", w: 9 })).status, 400);
+});
+
+test("建議：某一色比較常被滑走就建議少一點；照建議改就存進比例；先不要的 30 天內不再提；數字變了不照舊的改", async () => {
+  const w = await world();
+  await more(w, 24);
+  const topic = (id: string, name: string, tag: string) => ({ id, name, color: "#0E9F6E", tags: [tag] });
+  const doc = { groups: [topic("good", "公益", "series:s-good"), topic("short", "短片", "series:s-short")], set: { partner: {}, consumer: {}, outsider: {} } };
+  w.env.DB.raw.prepare("INSERT OR REPLACE INTO settings (key, value_json, ver, updated_at) VALUES ('topics', ?, 1, '')").run(JSON.stringify(doc));
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  w.env.MEMORY!.versionsAt = 0;
+  const rows = (reel: string, shows: number, skips: number, fulls: number) => w.env.EVENTS.raw.exec(`INSERT INTO reel_days (day, reel, who, shows, skips, fulls) VALUES ('${twDay()}', '${reel}', 'partner', ${shows}, ${skips}, ${fulls})`);
+  rows("m1-1", 40, 30, 1);
+  rows("l-n1", 60, 6, 6);
+  const get = async () => (await w.as("super").get("/admin/reels-stats?who=partner&days=30")).body;
+  const page = await get();
+  assert.deepEqual([page.tip.group, page.tip.less, page.tip.to < page.tip.from], ["good", true, true]);
+  const { key, to } = page.tip;
+  assert.equal((await w.as("super").post("/admin/reels-stats/tip", { key: key.replace("good", "short"), yes: true, days: 30 })).status, 409);
+  assert.equal((await w.as("super").post("/admin/reels-stats/tip", { key: "亂寫", yes: true })).status, 400);
+  const ok = await w.as("super").post("/admin/reels-stats/tip", { key, yes: true, days: 30 });
+  assert.ok(ok.status === 200 && ok.body.undo);
+  assert.deepEqual(JSON.parse(w.one("SELECT value_json AS v FROM settings WHERE key = 'topics'").v).set.partner.good, { n: to });
+  const again = await get();
+  if (again.tip) {
+    await w.as("super").post("/admin/reels-stats/tip", { key: again.tip.key, yes: false });
+    assert.notEqual((await get()).tip?.key, again.tip.key);
+  }
+});
+
+test("分享的預覽圖：第一次抓、之後共用；YouTube 卡住再開一個；抓不到就給教材的封面；私密的課不給", async () => {
+  const got: number[] = [];
+  const slow = (ms: number, v: string) => () => new Promise<string>((ok) => (got.push(ms), setTimeout(() => ok(v), ms)));
+  assert.equal(await hedge([slow(80, "慢"), slow(5, "快")], 20), "快");
+  assert.equal(await hedge([slow(5, "快"), slow(5, "用不到")], 40), "快");
+  assert.equal(got.length, 3, "第一個就好了，不再多開");
+  await assert.rejects(hedge([() => Promise.reject(new Error("壞一")), () => Promise.reject(new Error("壞二"))], 5), /壞/);
+
+  const [shoot, line] = [lens.shoot, patience.line];
+  patience.line = 300;
+  try {
+    const w = await world(secret);
+    const at = await atOf(w.env as never, "l-n1", 300);
+    let n = 0;
+    lens.shoot = async (_e, _m, sec) => (n++, new TextEncoder().encode(`jpg@${sec}`));
+    await w.as("guest").post("/reels/frame", { id: "l-n1", at, sec: 321 });
+    await w.drain();
+    const url = `/api/v2/reels/frame?id=l-n1&at=${at}`;
+    const [a, b] = [await w.as("guest").raw(url), await w.as("guest").raw(url)];
+    assert.deepEqual([a.status, a.headers.get("content-type"), await a.text(), await b.text(), n], [200, "image/jpeg", "jpg@321", "jpg@321", 1]);
+    lens.shoot = async () => (n++, null);
+    const fail = `/api/v2/reels/frame?id=l-b1&at=${await atOf(w.env as never, "l-b1", 20)}`;
+    const miss = await w.as("guest").raw(fail);
+    assert.ok(miss.status === 302 || miss.status === 404, `抓不到：轉到封面（${miss.status}）`);
+    await w.drain();
+    await w.as("guest").raw(fail);
+    assert.equal(n, 2, "剛失敗過，兩分鐘內不再試");
+    assert.equal((await w.as("guest").raw("/api/v2/reels/frame?id=l-k1")).status, 404);
+  } finally {
+    [lens.shoot, patience.line] = [shoot, line];
+  }
+});
+
+test("每月報告：替他挑沒看過的、常看的系列優先、一門課一支；熱門不列他看不到的", async () => {
+  const w = await world();
+  await more(w, 12);
+  await send(w, "partner", [{ reel: "m1-1", kind: "open" }, { reel: "m1-1", kind: "leave", sec: 48 }, { reel: "m3-1", kind: "open" }, { reel: "m3-1", kind: "leave", sec: 48 }, { reel: "l-n1", kind: "leave", sec: 4 }]);
+  await send(w, "consumer", [{ reel: "l-n1", kind: "open" }, { reel: "l-s1", kind: "open" }]);
+  await w.drain();
+  const base = new Job(w.env as never, w.exec, { roster: w.roster, id: w.id }, "測試", 1, 5);
+  const [from, to] = [new Date(Date.now() - 86_400_000).toISOString(), new Date(Date.now() + 60_000).toISOString()];
+  const r = await reelReport.reels!(base, { members: ["partner", "outsider"], from, to, n: 3 });
+  const me = r.get("partner")!;
+  assert.deepEqual([me.seen, me.picks.length], [3, 3]);
+  assert.ok(me.picks.every((p) => !["m1-1", "m3-1"].includes(p.lesson)), "看過的不挑");
+  assert.equal(me.picks[0]!.why, "你最近常看這個系列");
+  const cat = await base.catalog();
+  assert.equal(new Set(me.picks.map((p) => cat.lessons.get(p.lesson)!.course.id)).size, 3);
+  assert.equal(r.get("outsider")!.seen, 0);
+  const hot = await reelReport.hot!(base, { from, to: new Date(Date.now() + 86_400_000).toISOString(), n: 60 });
+  assert.ok(hot.partner.includes("l-n1") && !hot.outsider.includes("l-n1") && hot.outsider.includes("l-s1"));
+});
+
+test("讚：會員一個人一個、可以收回；訪客只加總數；同一支影片放在兩門課是同一個讚；沒有的內容不收", async () => {
+  const w = await world();
+  const like = async (who: string, on: boolean, id = "l-n1") => (await w.as(who).post("/like", { kind: "play", id, on })).body;
+  assert.deepEqual(await like("partner", true), { on: true, n: 1 });
+  assert.deepEqual(await like("partner", true), { on: true, n: 1 }, "按兩次還是一個");
+  assert.deepEqual(await like("founder", true), { on: true, n: 2 });
+  assert.deepEqual(await like("guest", true), { on: true, n: 3 });
+  assert.deepEqual(await like("guest", false), { on: false, n: 2 });
+  assert.deepEqual(await like("guest", false), { on: false, n: 2 }, "不會變成負的");
+  assert.deepEqual(await like("partner", false), { on: false, n: 1 });
+  assert.equal((await w.as("partner").post("/like", { kind: "play", id: "沒有" })).status, 404);
+  assert.equal((await w.as("partner").post("/like", { kind: "亂寫", id: "l-n1" })).status, 400);
+  await like("partner", true);
+  const r = (await slide(w, "partner", 60)).filter(isReel).find((x) => x.lessonId === "l-n1")!;
+  assert.deepEqual([r.likes, r.liked, r.likers.length], [2, true, 2]);
+});

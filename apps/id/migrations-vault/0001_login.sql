@@ -60,6 +60,7 @@ CREATE INDEX logins_hash ON logins (hash);
 CREATE INDEX logins_member ON logins (member_id, ended_at);
 CREATE INDEX logins_shared ON logins (shared) WHERE shared IS NOT NULL;
 CREATE INDEX logins_ended ON logins (ended_at) WHERE ended_at IS NOT NULL;
+CREATE INDEX logins_live ON logins (kind) WHERE ended_at IS NULL;
 
 -- 只能用一次的代碼，全部放同一張：走到一半的登入、通行碼、共用登入的交換碼、搬到主畫面的快速登入、按指紋的題目…
 CREATE TABLE codes (

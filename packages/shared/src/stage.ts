@@ -53,7 +53,8 @@ export type ReelInsert =
   | { kind: "grid"; id: string; title: string; cards: { key: string; title: string; sub: string; image: string | null; image2?: string | null; href: string; zoom?: boolean }[] }
   | { kind: "promo"; id: string };
 export type ReelEntry = Reel | (ReelInsert & { insert: true });
-export type ReelTab = "subs" | "for" | "center";
+export const REEL_TABS = ["subs", "for", "center"] as const;
+export type ReelTab = (typeof REEL_TABS)[number];
 export type ReelFeed = {
   items: ReelEntry[];
   cursor: string | null;
@@ -76,9 +77,11 @@ export type StageAction =
 /**
  * 行為紀錄（推薦和「短影音成效」都讀它）：
  * show＝停在畫面上 1 秒以上（sec＝停了幾秒）、start＝真的開始播（ms＝等了幾毫秒）、view＝播滿 3 秒算一次觀看、
- * full＝看完一整段、again＝又看一輪、leave＝離開（sec＝總共播了幾秒）、open＝按了看完整版、fail＝影片壞掉。
+ * full＝看完一整段、again＝又看一輪、leave＝離開（sec＝總共播了幾秒）、open＝按了看完整版、
+ * like／unlike＝按讚、收回、fail＝影片壞掉，或等超過 3 秒沒動就滑走了。first＝剛打開的第一支。
  */
-export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: "show" | "start" | "view" | "leave" | "full" | "again" | "open" | "fail"; sec: number; ms?: number; at: number };
+export const STAGE_EVENTS = ["show", "start", "view", "leave", "full", "again", "open", "like", "unlike", "fail"] as const;
+export type StageEvent = { reel: string; target: { kind: string; id: string }; kind: (typeof STAGE_EVENTS)[number]; sec: number; ms?: number; first?: boolean; at: number };
 
 /** 自己：按讚後「誰說讚」馬上看得到自己。 */
 export type ReelMe = { id: string; name: string; avatar: string | null };

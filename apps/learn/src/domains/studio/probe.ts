@@ -5,7 +5,7 @@ import { row, rows } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
 import type { Catalog } from "../catalog/types.ts";
 import { type Found, findVideo, muxFind, saveMedia } from "../media/videos.ts";
-import { pageInfo } from "./webpage.ts";
+import { pageInfo } from "../../kernel/webpage.ts";
 
 const NONE: Probe = { media: null, file: null, list: null, title: "", on: null, minutes: 0, people: [], same: [] };
 

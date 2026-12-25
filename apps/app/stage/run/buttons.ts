@@ -4,7 +4,7 @@ import type { Reel, ReelEntry, ReelStage, ReelTab, StageAction } from "../../../
 import { icon } from "../view/icons.ts";
 import { likeAria, likersHtml, subAria } from "../view/reel.ts";
 import { countLine, kText } from "../view/text.ts";
-import { Offline, putFollow, putLike } from "./api.ts";
+import { Offline, postFollow, postLike } from "./api.ts";
 import type { StageBoot } from "./boot.ts";
 import { $, cls, html, text } from "./dom.ts";
 import { buzz, leaves, thumb } from "./fx.ts";
@@ -34,12 +34,14 @@ export type ButtonHost = {
   /** 按了「看完整版」：回傳現在是整支影片的第幾秒，過去以後從同一秒接著看。 */
   opening(r: Reel): number;
   flash(words: string): void;
+  /** 按了讚或收回：記進成效。 */
+  liked(r: Reel, on: boolean): void;
 };
 const HOME = { series: "/series/", course: "/course/", brand: "/brand/" } as const;
 const same = (a: Target, b: Target) => a.kind === b.kind && a.id === b.id;
 
 export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Buttons {
-  const why = (e: unknown) => h.flash(e instanceof Offline ? OFFLINE_MSG : UPGRADING_MSG);
+  const why = (e: unknown) => h.flash(e instanceof Offline ? OFFLINE_MSG : (e as { words?: string }).words || UPGRADING_MSG);
   const paintLike = (box: HTMLElement | null, r: Reel) => {
     const b = box && $("[data-a=like]", box);
     if (!b) return;
@@ -91,8 +93,9 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
         leaves(root, b.left + b.width / 2, b.top + b.height / 2, 60);
       }
     }
-    putLike(r.target, on).then(
-      (x2) => r.liked === on && change(r.target, { likes: x2.likes }),
+    h.liked(r, on);
+    postLike(r.target, on).then(
+      (got) => r.liked === on && change(r.target, { likes: got.n }),
       (e) => (change(r.target, before), why(e)),
     );
   };
@@ -102,8 +105,8 @@ export function buttons(root: HTMLElement, boot: StageBoot, h: ButtonHost): Butt
     const before = { subscribed: r.owner.subscribed, subs: r.owner.subs };
     buzz();
     change(r.owner, { subscribed: on, subs: Math.max(0, r.owner.subs + (on ? 1 : -1)) });
-    putFollow(r.owner, on).then(
-      (x) => r.owner.subscribed === on && change(r.owner, { subs: x.subs }),
+    postFollow(r.owner, on).then(
+      (got) => r.owner.subscribed === on && change(r.owner, { subs: got.n }),
       (e) => {
         change(r.owner, before);
         if ((e as { status?: number }).status === 401) h.act({ type: "login" });

@@ -38,7 +38,8 @@
     { "binding": "ID", "service": "hglobal-id", "entrypoint": "Internal" },
     { "binding": "HOMEWORK", "service": "homework" },
     { "binding": "CONVERT", "service": "learn-convert" },
-    { "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Gate" }
+    { "binding": "GUARD", "service": "hglobal-guard", "entrypoint": "Gate" },
+    { "binding": "GUARD_ADMIN", "service": "hglobal-guard", "entrypoint": "Settings" }
   ],
   // 每位會員一分鐘最多寫幾次（擋住壞掉的畫面一直重送；正常操作碰不到）。
   "ratelimits": [{ "name": "RL_WRITE", "namespace_id": "3001", "simple": { "limit": 150, "period": 60 } }],

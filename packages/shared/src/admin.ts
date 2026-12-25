@@ -14,7 +14,7 @@ export type Doing = {
   since: string;
 };
 /** 網站狀態那張小卡。null＝現在還不知道（剛開站、還沒有人用）。 */
-export type SiteState = { /** 打開首頁要幾秒（今天會員手機上量到的，一半的人比這個快）。 */ openSec: number | null; /** 今天的錯誤有幾次。 */ errors: number; /** 本月到今天多花多少錢（美金，不含固定月費）。 */ cost: number | null };
+export type SiteState = { /** 打開首頁要幾秒（今天會員手機上量到的，一半的人比這個快）。 */ openSec: number | null; /** 今天的錯誤有幾次。 */ errors: number; /** 今天多花多少錢（台幣，不含固定月費）；還沒記到＝null。 */ cost: number | null };
 export type TodayPage = {
   /** 還有幾件要你決定。 */
   n: number;
