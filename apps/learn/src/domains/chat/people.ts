@@ -7,7 +7,7 @@ import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { row, rows, run, st, write } from "../../kernel/db.ts";
 import { fail } from "../../kernel/http.ts";
-import { ranksOf } from "../../kernel/org.ts";
+import { ranksOf, teamOf } from "../../kernel/org.ts";
 import { CHAT_OWN_TABS, type ChatOwnTab, type ChatPeer, type ChatTab, HQ_ID, HQ_PEER, friendCodeOf, isChatRole, isSuper } from "../../shared.ts";
 import { tell } from "./reach.ts";
 
@@ -60,11 +60,10 @@ const centerMembers = (b: Base, unit: string): Promise<string[]> =>
     return out;
   });
 type TeamIds = { up: string[]; down: string[]; amg: string[] };
-const teamOf = (b: Base, me: string): Promise<TeamIds> =>
-  kept(b, `chat:team:${me}`, { up: [], down: [], amg: [] }, async () => {
-    const t = await b.roster.team(me);
-    return { up: t.up, down: [...new Set([...t.down, ...t.all])].slice(0, MANY), amg: t.group ?? [] };
-  });
+const teamIds = async (b: Base, me: string): Promise<TeamIds> => {
+  const t = await teamOf(b, me).catch(() => null);
+  return t ? { up: t.up, down: [...new Set([...t.down, ...t.all])].slice(0, MANY), amg: t.group } : { up: [], down: [], amg: [] };
+};
 
 /** 我和誰有關係。清單分類、能不能直接聊天、搜尋都用這一份。 */
 export async function relationsOf(b: Base, me: Pick<Card, "id" | "center">): Promise<Relations> {
@@ -74,7 +73,7 @@ export async function relationsOf(b: Base, me: Pick<Card, "id" | "center">): Pro
       st(b.chat, "SELECT other_sub AS id, at, tags FROM chat_tags WHERE sub = ?", me.id),
     ]),
     me.center ? centerMembers(b, me.center.id) : [],
-    teamOf(b, me.id),
+    teamIds(b, me.id),
   ]);
   const others = (list: string[]) => new Set(list.filter((x) => x !== me.id));
   return { friend: new Map(own[0]!.results.map((r) => [r.id, r.at])), tags: new Map(own[1]!.results.map((r) => [r.id, r.tags])), center: others(center), amg: others(team.amg), up: others(team.up), down: others(team.down) };

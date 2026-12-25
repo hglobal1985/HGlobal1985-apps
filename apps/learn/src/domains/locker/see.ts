@@ -1,0 +1,86 @@
+/**
+ * 「這個人看不看得到這個檔案」：全站只有這一份。
+ * 檔案頁、清單、搜尋、動態牆、分享預覽卡、按讚留言都問它，不可以在別的地方另外寫判斷。
+ */
+import { type LockerLevel, type LockerRule, type Viewer, cleanRule, isSuper } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { parse } from "../../kernel/db.ts";
+import { busy, fail } from "../../kernel/http.ts";
+import { ranksOf, teamOf } from "../../kernel/org.ts";
+
+/** 每一種等級要多近的關係才看得到。私密和自訂只有主人；自訂另外看條件。 */
+const NEED: Record<LockerLevel, number> = { public: 0, link: 1, team: 2, platinum: 3, private: 4, custom: 4 };
+/** 看的人和這一櫃的主人：其他人和訪客 0、主人的上線下線 2、寰宇白金以上 3、主人 4。 */
+export type Tier = 0 | 2 | 3 | 4;
+export type Lock = { owner_id: string; level: string; rule_json: string | null };
+export const ruleOf = (x: Pick<Lock, "rule_json">): LockerRule => cleanRule(parse(x.rule_json, null));
+
+export type Eyes = {
+  tier: (owner: string) => Tier;
+  /** direct＝拿著這個檔案自己的網址來的（「有連結的人」才看得到）。 */
+  can: (x: Lock, direct?: boolean) => boolean;
+  /** 會員中心沒回答，不確定他是不是團隊、什麼獎銜：看不到的可能其實看得到，不可以說他沒有權限。 */
+  unsure: boolean;
+};
+
+/** 白金以上、超級管理員、創辦人：看得到所有人的（私密、自訂除外），不用再問團隊。 */
+export async function seesAll(b: Base, v: Viewer | null): Promise<boolean> {
+  if (!v) return false;
+  if (isSuper(v) || v.founder) return true;
+  const at = (await ranksOf(b)).find((r) => r.code === "Platinum")?.level;
+  return v.kind === "partner" && at !== undefined && v.rankLevel >= at;
+}
+/**
+ * list＝等一下要判斷的檔案、資料夾：先看需要問什麼，一次問好。
+ * near＝已經知道和誰是上下線（一次要替很多人判斷時，問主人的團隊一次就夠）。
+ */
+export async function eyesFor(b: Base, who: { viewer: Viewer | null; unknown?: boolean }, list: readonly Lock[], near?: ReadonlySet<string>): Promise<Eyes> {
+  const v = who.viewer;
+  const others = list.filter((x) => x.owner_id !== v?.id && x.level !== "public");
+  let unsure = !!who.unknown && others.length > 0;
+  if (!v || !others.length) {
+    const tier = (owner: string): Tier => (v && owner === v.id ? 4 : 0);
+    return { tier, unsure, can: (x, direct = false) => x.owner_id === v?.id || x.level === "public" || (direct && x.level === "link") };
+  }
+  const high = await seesAll(b, v);
+  const rules = new Map(others.filter((x) => x.level === "custom").map((x) => [x, ruleOf(x)]));
+  const quiet = (e: unknown): null => ((unsure = true), console.error("看不看得到：會員中心沒回答", (e as Error).message), null);
+  const [team, cards, steps] = await Promise.all([
+    (!near && !high && others.some((x) => x.level === "team" || x.level === "link")) || [...rules.values()].some((r) => r.sameGroup) ? teamOf(b, v.id).catch(quiet) : null,
+    [...rules.values()].some((r) => r.sameCenter) ? b.roster.cards([...rules].filter(([, r]) => r.sameCenter).map(([x]) => x.owner_id)).catch(quiet) : null,
+    ranksOf(b),
+  ]);
+  const mine = near ?? new Set([...(team?.up ?? []), ...(team?.down ?? []), ...(team?.all ?? [])]);
+  const group = new Set(team?.group ?? []);
+  const tier = (owner: string): Tier => (owner === v.id ? 4 : high ? 3 : mine.has(owner) ? 2 : 0);
+  const allows = (r: LockerRule, owner: string): boolean => {
+    if (r.members || r.people?.includes(v.id)) return true;
+    if (r.rank && v.rankLevel > 0 && v.rankLevel >= (steps.find((s) => s.code === r.rank)?.level ?? Infinity)) return true;
+    if (v.center && (r.units?.includes(v.center.id) || (r.sameCenter && cards?.get(owner)?.center?.id === v.center.id))) return true;
+    return !!r.sameGroup && group.has(owner);
+  };
+  return {
+    tier, unsure,
+    can: (x, direct = false) => tier(x.owner_id) >= (NEED[x.level as LockerLevel] ?? 4) || (direct && x.level === "link") || (x.level === "custom" && allows(rules.get(x) ?? ruleOf(x), x.owner_id)),
+  };
+}
+export const eyesOf = (c: Ctx, list: readonly Lock[]): Promise<Eyes> => eyesFor(c, c, list);
+
+/** 看不到的時候怎麼說。 */
+export function whyNot(level: string, signedIn: boolean): string {
+  const login = signedIn ? "" : "，請先登入";
+  if (level === "private") return "這是主人的私密檔案，只有他自己看得到";
+  if (level === "custom") return `這個檔案只開放給主人指定的對象${login}`;
+  if (level === "platinum") return `這個檔案只開放給寰宇白金以上的夥伴${login}`;
+  return signedIn ? "這個檔案只開放給他的團隊上線與下線" : "這個檔案只開放給他的團隊，請先登入";
+}
+/** 看不到就擋下來並說原因；不確定的時候說「請稍後再試」，不可以說他沒有權限。 */
+export async function mustSee(c: Ctx, x: Lock, direct = false): Promise<Eyes> {
+  const eyes = await eyesOf(c, [x]);
+  if (eyes.can(x, direct)) return eyes;
+  if (eyes.unsure) return busy();
+  return fail(c.viewer ? 403 : 401, "locked", whyNot(x.level, !!c.viewer), { level: x.level });
+}
+/** 可以整理這一櫃的人：主人自己、超級管理員（只能動他看得到的；會員中心沒回答時不算）。 */
+export const mayEdit = (v: Viewer | null, owner: string): boolean => !!v && (v.id === owner || (isSuper(v) && !v.unsure));
