@@ -1,0 +1,131 @@
+/**
+ * 每個請求（Ctx）和每件背景工作（Job）共用的工具箱：資料庫、設定、目錄、名冊、背景收尾。
+ */
+import type { IdClient, Roster } from "../../../../packages/member-kit/src/types.ts";
+import type { Catalog } from "../domains/catalog/types.ts";
+import { catalogOf } from "../domains/catalog/load.ts";
+import { type ExecutionContext, SETTINGS, type SettingKey, type SettingValue, iso } from "../shared.ts";
+import { rows } from "./db.ts";
+import type { Env } from "./env.ts";
+import { logError } from "./log.ts";
+import { type Memory, memoryOf } from "./memory.ts";
+import { type VersionKey, type VersionRow, versionsStmt } from "./versions.ts";
+
+/** 外面的程式：名冊窗口和會員中心。正式站是內部連線，測試給假的。 */
+export type Deps = { roster: Roster; id: IdClient };
+
+export abstract class Base {
+  readonly env: Env;
+  readonly exec: ExecutionContext;
+  readonly mem: Memory;
+  readonly roster: Roster;
+  readonly id: IdClient;
+  /** 這次請求的時間（ISO）；同一個請求裡從頭到尾一樣。 */
+  readonly now: string;
+  readonly ms: number;
+  /** true＝一定要最新的（管理的人剛改完，下一眼就要看到自己改的）。 */
+  fresh = false;
+  private seen: Record<string, number> | null = null;
+
+  constructor(env: Env, exec: ExecutionContext, deps: Deps) {
+    this.env = env;
+    this.exec = exec;
+    this.mem = memoryOf(env);
+    this.roster = deps.roster;
+    this.id = deps.id;
+    this.ms = Date.now();
+    this.now = iso(this.ms);
+  }
+  get db() {
+    return this.env.DB;
+  }
+  get watch() {
+    return this.env.WATCH;
+  }
+  get events() {
+    return this.env.EVENTS;
+  }
+  get chat() {
+    return this.env.CHAT;
+  }
+
+  /** 回應送出後才做的事；出錯會自動記下來，不影響這次請求。 */
+  after(p: Promise<unknown> | (() => Promise<unknown>), what = "背景"): void {
+    const run = typeof p === "function" ? p() : p;
+    this.exec.waitUntil(run.catch((e) => logError(this, what, e)));
+  }
+
+  /** 讀到新的版本號時記下來（登入那一趟會順便帶回來，不用另外查）。 */
+  tookVersions(list: VersionRow[]): void {
+    const v = Object.fromEntries(list.map((r) => [r.k, r.n]));
+    this.seen = v;
+    this.mem.versions = v;
+    this.mem.versionsAt = Date.now();
+  }
+  async versions(): Promise<Record<string, number>> {
+    if (this.seen) return this.seen;
+    if (!this.fresh && Date.now() - this.mem.versionsAt < 5000) return (this.seen = this.mem.versions);
+    this.tookVersions((await versionsStmt(this.db).all<VersionRow>()).results);
+    return this.seen!;
+  }
+  /** 這幾個版本號合成一個記號；資料改過，記號就不一樣。 */
+  async stamp(keys: readonly VersionKey[]): Promise<string> {
+    const v = await this.versions();
+    return keys.map((k) => `${k}${v[k] ?? 0}`).join(".");
+  }
+
+  /** 後台設定：有預設值、一定合法。 */
+  async settings<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
+    const stamp = await this.stamp(["settings"]);
+    let slot = this.mem.slots.get("settings");
+    if (!slot || slot.stamp !== stamp) {
+      const list = await rows<{ key: string; value_json: string }>(this.db, "SELECT key, value_json FROM settings");
+      slot = { stamp, value: { raw: new Map(list.map((r) => [r.key, r.value_json])), clean: new Map() } };
+      this.mem.slots.set("settings", slot);
+    }
+    const { raw, clean } = slot.value as { raw: Map<string, string>; clean: Map<string, unknown> };
+    if (!clean.has(key)) {
+      const def = (SETTINGS as Record<string, { def: unknown; clean: (v: unknown) => unknown }>)[key]!;
+      const text = raw.get(key);
+      clean.set(key, text === undefined ? def.def : def.clean(JSON.parse(text)));
+    }
+    return clean.get(key) as SettingValue<K>;
+  }
+
+  /** 全站內容的目錄（課程、區塊、教材、系列、品牌、人物）：在記憶體裡，查它不花資料庫。 */
+  catalog(): Promise<Catalog> {
+    return catalogOf(this);
+  }
+
+  /**
+   * 大家都一樣、算起來比較貴的清單：照版本號存在記憶體和 KV。
+   * 內容改過以後，一般會員先拿舊的（最多舊 60 秒）、背後重算；管理的人一定等新的。
+   * build 丟出錯誤＝不存；「不知道」絕對不可以當成結果存起來。
+   */
+  async snapshot<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
+    const stamp = await this.stamp(keys);
+    let slot = this.mem.slots.get(name);
+    if (slot?.stamp === stamp) return slot.value as T;
+    const make = async (): Promise<T> => {
+      const value = await build();
+      this.mem.slots.set(name, { stamp, value });
+      this.after(this.env.SHARED.put(`snap:${name}`, JSON.stringify({ stamp, value }), { expirationTtl: 30 * 86_400 }), `存 ${name}`);
+      return value;
+    };
+    if (!slot) {
+      const kept = await this.env.SHARED.get<{ stamp: string; value: T }>(`snap:${name}`, "json").catch(() => null);
+      if (!kept) return make();
+      slot = kept;
+      this.mem.slots.set(name, slot);
+      if (slot.stamp === stamp) return slot.value as T;
+    }
+    slot.late ??= Date.now();
+    // 背後重算一直沒成功（超過 60 秒）就不再給舊的，直接等。
+    if (this.fresh || Date.now() - slot.late > 60_000) return make();
+    if (!this.mem.building.has(name)) {
+      this.mem.building.add(name);
+      this.after(make().finally(() => this.mem.building.delete(name)), `重算 ${name}`);
+    }
+    return slot.value as T;
+  }
+}
