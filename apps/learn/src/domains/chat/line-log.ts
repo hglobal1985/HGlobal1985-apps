@@ -4,7 +4,7 @@
  */
 import type { Base } from "../../kernel/base.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
-import { row, rows, run, st, write } from "../../kernel/db.ts";
+import { row, run, st, write } from "../../kernel/db.ts";
 import { type ChatHelper, HELPER_NAME, iso } from "../../shared.ts";
 import { lineIdsOf } from "../line/binds.ts";
 import { LIST } from "./people.ts";

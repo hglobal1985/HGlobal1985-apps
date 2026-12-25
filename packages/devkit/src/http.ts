@@ -1,11 +1,21 @@
-/// <reference path="./ws.d.ts" />
 /** 本機伺服器：把 Node 的請求轉成 Worker 的 fetch，靜態檔案先給（和正式站一樣）。 */
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { type IncomingMessage, createServer } from "node:http";
+import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
-import { Readable } from "node:stream";
-import { WebSocketServer } from "ws";
+import { type Duplex, Readable } from "node:stream";
 import type { FakeSocket } from "./rooms.ts";
+
+/** ws 沒有附型別：只寫這裡用到的幾個。 */
+type Socket = {
+  send(data: unknown): void;
+  close(code?: number, reason?: string): void;
+  on(type: "message", fn: (data: Buffer) => void): void;
+  on(type: "close", fn: (code: number, reason: Buffer) => void): void;
+  on(type: "error", fn: () => void): void;
+};
+type Server = { handleUpgrade(rq: IncomingMessage, socket: Duplex, head: Buffer, done: (ws: Socket) => void): void };
+const { WebSocketServer } = createRequire(import.meta.url)("ws") as { WebSocketServer: new (o: { noServer: true }) => Server };
 
 const TYPES: Record<string, string> = { ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon", ".woff2": "font/woff2", ".ttf": "font/ttf", ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".mp4": "video/mp4", ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".map": "application/json" };
 
