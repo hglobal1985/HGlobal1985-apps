@@ -1,0 +1,107 @@
+/** 大門：認人、擋權限、忙的時候怎麼說、冒用別人的登入、停機、一打開就要的資料。 */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Domain } from "../src/kernel/domain.ts";
+import { fail } from "../src/kernel/http.ts";
+import { del, get, post } from "../src/kernel/router.ts";
+import { cookieName } from "../src/kernel/session.ts";
+import { ORIGIN, world } from "./world.ts";
+
+const who = (c: { viewer: { id: string } | null }) => ({ who: c.viewer?.id ?? null });
+const probe: Domain = {
+  name: "probe",
+  tables: {},
+  routes: [
+    get("/t/open", "open", who), get("/t/guest", "guest", who), get("/t/member", "member", who), post("/t/member", "member", who), get("/t/ready", "ready", who), get("/t/super", "super", who), get("/t/editor", "editor", who), post("/t/calm", "member", who, { calm: true }),
+    get("/t/inside", "internal", () => ({ ok: true })), del("/t/member/:id", "member", (c) => ({ id: c.params.id })),
+    get("/t/boom", "guest", () => { throw new Error("壞掉了 a@b.com 0912345678"); }),
+    get("/t/no", "guest", () => fail(409, "taken", "已經有人用了", { by: "x" })),
+  ],
+};
+
+test("誰可以用：沒登入 401、不夠格 403、夠格就過", async () => {
+  const w = await world({ more: [probe] });
+  const code = async (as: string, path: string) => (await w.as(as).get(path)).status;
+  assert.deepEqual([await code("guest", "/t/open"), await code("guest", "/t/guest"), await code("guest", "/t/member")], [200, 200, 401]);
+  assert.deepEqual([await code("partner", "/t/member"), await code("partner", "/t/super"), await code("partner", "/t/editor")], [200, 403, 403]);
+  assert.deepEqual([await code("super", "/t/super"), await code("super", "/t/editor"), await code("president", "/t/editor"), await code("president", "/t/super")], [200, 200, 200, 403]);
+  assert.equal((await w.as("partner").get("/t/member")).body.who, "partner");
+});
+test("內部用的網址，外面叫不到", async () => {
+  const w = await world({ more: [probe] });
+  assert.equal((await w.as("super").get("/t/inside")).status, 404);
+  const r = await w.app.fetch(new Request("https://learn/api/v3/t/inside"), w.env, w.exec, { internal: true });
+  assert.equal(r.status, 200);
+});
+test("會員中心沒回答：讀的照給，寫入和後台請他等一下再送，不可以說沒有權限", async () => {
+  const w = await world({ more: [probe] });
+  await w.as("partner").get("/t/member");
+  await w.as("super").get("/t/member");
+  w.env.MEMORY!.notes.clear();
+  w.down();
+  const read = await w.as("partner").get("/t/member");
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("x-identity-unsure"), "1");
+  const write = await w.as("partner").post("/t/member");
+  assert.deepEqual([write.status, write.body.error.code, write.headers.get("retry-after")], [503, "identity_busy", "2"]);
+  assert.equal((await w.as("partner").post("/t/calm")).status, 200);
+  assert.equal((await w.as("super").get("/t/super")).status, 503);
+  w.down(false);
+  assert.equal((await w.as("partner").post("/t/member")).status, 200);
+});
+test("有登入憑證但查不到是誰：說網站忙，不可以叫他登入", async () => {
+  const w = await world({ more: [probe], id: { "session/check": () => { throw new Error("會員中心沒回答"); } } });
+  const cookie = `${cookieName(w.env)}=partner.${"y".repeat(30)}`;
+  const r = await w.as("guest").get("/t/member", { cookie });
+  assert.deepEqual([r.status, r.body.error.code], [503, "identity_busy"]);
+  assert.equal(r.headers.get("x-hg-who"), "?");
+  assert.equal(r.headers.getSetCookie().length, 0, "登入憑證不可以被清掉");
+  const boot = await w.as("guest").get("/boot?path=/", { cookie });
+  assert.deepEqual([boot.body.viewer, boot.body.unknown], [null, true]);
+});
+test("別的網站不能冒用他的登入", async () => {
+  const w = await world({ more: [probe] });
+  assert.equal((await w.as("partner").post("/t/member", {}, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await w.as("partner").post("/t/member", {}, { origin: ORIGIN })).status, 200);
+  assert.equal((await w.as("partner").del("/t/member/x1", undefined, { origin: "null" })).status, 403);
+});
+test("超級管理員用別人的身分看：只能看不能改；其他人沒有這個功能", async () => {
+  const w = await world({ more: [probe] });
+  const as = { "x-view-as": "member:partner" };
+  assert.equal((await w.as("super").get("/t/member", as)).body.who, "partner");
+  assert.equal((await w.as("super").get("/t/super", as)).status, 403);
+  assert.equal((await w.as("super").post("/t/member", {}, as)).body.error.code, "view_only");
+  assert.equal((await w.as("super").get("/t/guest", { "x-view-as": "kind:guest" })).body.who, null);
+  assert.equal((await w.as("president").get("/t/member", as)).body.who, "president");
+});
+test("錯誤：照自己寫的回；沒料到的說網站升級中，並記下來（不留信箱、電話）", async () => {
+  const w = await world({ more: [probe] });
+  const no = await w.as("guest").get("/t/no");
+  assert.deepEqual([no.status, no.body.error], [409, { code: "taken", message: "已經有人用了", by: "x" }]);
+  const boom = await w.as("guest").get("/t/boom");
+  assert.equal(boom.status, 500);
+  assert.match(boom.body.error.message, /升級中/);
+  await w.drain();
+  const e = w.one("SELECT src, message, n FROM errors");
+  assert.equal(e.message, "壞掉了 （信箱） （電話）");
+});
+test("舊版畫面叫舊網址：說網站升級中；沒有這個網址是 404、方法不對是 405", async () => {
+  const w = await world({ more: [probe] });
+  assert.deepEqual([(await w.as("guest").get("/api/v2/courses")).body.error.code, (await w.as("guest").get("/t/none")).status, (await w.as("guest").post("/t/open")).status], ["old_app", 404, 405]);
+  assert.equal((await w.as("guest").get("/api/v2/version")).body.sha, "test");
+});
+test("停機搬家中：只有版本看得到，排程不跑", async () => {
+  const w = await world({ more: [probe], env: { CLOSED: "1" } });
+  assert.equal((await w.as("guest").get("/t/open")).status, 503);
+  assert.equal((await w.as("guest").get("/version")).body.closed, true);
+  await w.app.scheduled(w.env, w.exec);
+  assert.equal(w.all("SELECT * FROM crons").length, 0);
+});
+test("一打開就要的資料：網址是短網址時，先查出是哪一門課；停用的人不算登入", async () => {
+  const w = await world();
+  const b = (await w.as("partner").get("/boot?path=/night/2026")).body;
+  assert.equal(b.viewer.id, "partner");
+  assert.equal(b.data["/at?path=%2Fnight%2F2026"]?.id ?? Object.values(b.data as Record<string, { id?: string }>)[0]?.id, "c-night");
+  w.card("partner", { state: "blocked" as never });
+  assert.equal((await w.as("partner").get("/boot?path=/")).body.viewer, null);
+});

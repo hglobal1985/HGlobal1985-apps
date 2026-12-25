@@ -94,9 +94,9 @@ CREATE INDEX changes_what ON changes (what, id);
 -- 給 App 讀的事件：每款 App 記得自己讀到第幾號，漏收、斷線都能自己補上。
 CREATE TABLE events (
   seq       INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind      TEXT NOT NULL CHECK (kind IN ('signout', 'off', 'on', 'merged', 'deleted', 'card', 'role', 'unit', 'notice')),
+  kind      TEXT NOT NULL CHECK (kind IN ('signout', 'off', 'on', 'merged', 'split', 'deleted', 'card', 'role', 'unit', 'notice')),
   member_id TEXT,
-  other     TEXT,                                      -- merged：併到哪個帳號；signout：哪一筆登入；card：改了哪些欄位
+  other     TEXT,                                      -- merged：併到哪個帳號；split：從哪個帳號拆回來；signout：哪一筆登入；card：改了哪些欄位
   at        TEXT NOT NULL
 );
 CREATE INDEX events_at ON events (at);

@@ -1,0 +1,30 @@
+/**
+ * 會員編號和公開代碼（個人頁網址，例 TW1234567）。
+ * 代碼＝國碼＋安麗會員編號。沒有填編號的人，系統配一組「0 開頭」的，和安麗的編號不會撞在一起。
+ */
+import type { Ctx } from "../env.ts";
+import { type Stmt, st } from "../lib/db.ts";
+
+export type NumberEntry = { country: string; number: string };
+/** 系統配的：0 再加 6～9 個數字。安麗的編號不會用 0 開頭。 */
+const SYSTEM = /^0\d{6,9}$/;
+
+/** 國碼＋編號；編號本身已經用國碼開頭的（少數國家這樣寫）就不再加一次。 */
+export const publicCode = (e: NumberEntry): string => (e.number.toUpperCase().startsWith(e.country) ? e.number.toUpperCase() : `${e.country}${e.number}`.toUpperCase());
+export const isSystemNumber = (e: NumberEntry): boolean => SYSTEM.test(e.number.toUpperCase().startsWith(e.country) ? e.number.slice(e.country.length) : e.number);
+export const isSystemCode = (code: string): boolean => /^[A-Z]{2}/.test(code) && SYSTEM.test(code.slice(2));
+
+const digits = (n: number): string => [...crypto.getRandomValues(new Uint32Array(n))].map((x) => String(x % 10)).join("");
+/** 候選的系統編號：先 7 個數字，都被用掉了才加長。 */
+const candidates = (country: string): string[] => [6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 9, 9].map((n) => `${country}0${digits(n)}`);
+
+/**
+ * 給一個人系統編號。一次帶好幾個候選，由資料庫選第一個沒人用的：
+ * 就算這一句晚一點才做（跨資料庫的待辦），也不會因為號碼剛好被用掉而卡住。
+ */
+export const autoCodeWork = (c: Ctx, member: string, country: string): Stmt =>
+  st(
+    `INSERT INTO person_codes (code, member_id, kind, now, created_at)
+     SELECT x.value, ?, 'auto', 1, ? FROM json_each(?) x WHERE NOT EXISTS (SELECT 1 FROM person_codes p WHERE p.code = x.value) AND NOT EXISTS (SELECT 1 FROM person_codes p WHERE p.member_id = ? AND p.now = 1) ORDER BY x.key LIMIT 1`,
+    member, c.at, JSON.stringify(candidates(country)), member,
+  );

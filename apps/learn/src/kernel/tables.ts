@@ -34,6 +34,12 @@ export const dbOf = (env: Env, name: DbName = "db"): D1Database => ({ db: env.DB
 
 type Column = { name: string; pk: number };
 const columns = (db: D1Database, table: string): Promise<Column[]> => rows<Column>(db, `SELECT name, pk FROM pragma_table_info('${table}')`);
+/** 整列變成一份 JSON。D1 一個函式最多 32 個參數，欄位多的分幾份再合起來（空的欄位會不見，讀的時候一樣是空的）。 */
+function rowJson(cols: string[]): string {
+  const parts: string[] = [];
+  for (let i = 0; i < cols.length; i += 15) parts.push(`json_object(${cols.slice(i, i + 15).map((c) => `'${c}', a.${c}`).join(", ")})`);
+  return parts.reduce((x, y) => `json_patch(${x}, ${y})`);
+}
 type Job = { table: string; rule: TableRule; cols: [string, MemberColumn][] };
 /** 依資料庫分組，每一組一個 batch。 */
 function plan(tables: Tables, pick: (m: MemberColumn) => boolean): Map<DbName, Job[]> {
@@ -56,7 +62,7 @@ export async function mergeMember(env: Env, tables: Tables, from: string, to: st
     const db = dbOf(env, name);
     const info = await Promise.all(jobs.map((j) => columns(db, j.table)));
     const list: Stmt[] = [];
-    jobs.forEach(({ table, rule, cols }, i) => {
+    jobs.forEach(({ table, cols }, i) => {
       const all = info[i]!;
       if (!all.length) return;
       for (const [col, how] of cols) {
@@ -65,13 +71,12 @@ export async function mergeMember(env: Env, tables: Tables, from: string, to: st
           const rest = all.filter((c) => c.pk && c.name !== col).map((c) => c.name);
           const keyed = all.some((c) => c.pk && c.name === col);
           const clash = how.merge === "drop" ? "0" : keyed ? `NOT EXISTS (SELECT 1 FROM ${table} b WHERE b.${col} = ?3${rest.map((c) => ` AND b.${c} = a.${c}`).join("")})` : "1";
-          list.push(st(db, `INSERT INTO merge_rows (merge_key, tbl, col, moved, row_json, at) SELECT ?1, '${table}', '${col}', ${clash}, json_object(${all.map((c) => `'${c.name}', a.${c.name}`).join(", ")}), ?2 FROM ${table} a WHERE a.${col} = ?4 AND ?3 <> ?4`, key, now, to, from));
+          list.push(st(db, `INSERT INTO merge_rows (merge_key, tbl, col, moved, row_json, at) SELECT ?1, '${table}', '${col}', ${clash}, ${rowJson(all.map((c) => c.name))}, ?2 FROM ${table} a WHERE a.${col} = ?4 AND ?3 <> ?4`, key, now, to, from));
         }
         if (how.merge === "move") list.push(st(db, `UPDATE OR IGNORE ${table} SET ${col} = ? WHERE ${col} = ?`, to, from));
         // 撞到 to 已經有的同一筆：留 to 的，from 的刪掉。
         list.push(st(db, `DELETE FROM ${table} WHERE ${col} = ?`, from));
       }
-      void rule;
     });
     await write(db, list);
   }

@@ -61,6 +61,10 @@ export function wrapD1(db: DatabaseSync): FakeD1 {
   const statement = (sql: string, values: SqlValue[] = []): Exec => {
     if ((sql.match(/\bUNION\b/gi)?.length ?? 0) > 4) throw new Error("D1_ERROR: too many terms in compound SELECT（一個查詢最多 5 段 UNION）");
     if (values.length > 100) throw new Error(`D1_ERROR: too many SQL variables（一句最多 100 個參數，這一句有 ${values.length} 個）`);
+    if (sql.length > 100_000) throw new Error("D1_ERROR: statement too long（一句最多 10 萬字）");
+    const wide = fatCall(sql);
+    if (wide) throw new Error(`D1_ERROR: too many arguments on function ${wide}（一個函式最多 32 個參數）`);
+    if (/\b(LIKE|GLOB)\s*\?/i.test(sql) && values.some((v) => typeof v === "string" && /^%|%$/.test(v) && Buffer.byteLength(v) > 50)) throw new Error("D1_ERROR: LIKE or GLOB pattern too complex（比對的字最多 50 個位元組，中文約 16 個字；用 likeText()）");
     const args = () => values.map(value) as never[];
     const exec = (): D1Result => {
       inspect(sql);
@@ -115,4 +119,26 @@ function params(sql: string): number {
   const bare = sql.replace(/'(?:[^']|'')*'/g, "''");
   const nums = [...bare.matchAll(/\?(\d+)/g)].map((m) => Number(m[1]));
   return nums.length ? Math.max(...nums) : (bare.match(/\?/g)?.length ?? 0);
+}
+/** 參數超過 32 個的函式（D1 的上限）；沒有就回 null。 */
+const known = new Map<string, string | null>();
+function fatCall(sql: string): string | null {
+  const had = known.get(sql);
+  if (had !== undefined) return had;
+  let out: string | null = null;
+  const bare = sql.replace(/'(?:[^']|'')*'/g, "''");
+  if (/json_object|json_array|coalesce|printf|format|concat|\bmax|\bmin|\bchar\b/i.test(bare)) {
+    const stack: { name: string; n: number }[] = [];
+    for (const m of bare.matchAll(/(\w*)\s*\(|\)|,/g)) {
+      if (m[0] === ")") {
+        const f = stack.pop();
+        if (f && f.n >= 32 && /^(json_object|json_array|coalesce|printf|format|concat|max|min|char)$/i.test(f.name)) out ??= f.name;
+      } else if (m[0] === ",") {
+        const top = stack.at(-1);
+        if (top) top.n++;
+      } else stack.push({ name: m[1] ?? "", n: 0 });
+    }
+  }
+  known.set(sql, out);
+  return out;
 }
