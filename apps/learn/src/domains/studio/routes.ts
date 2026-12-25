@@ -14,6 +14,7 @@ import { commit } from "./bulk.ts";
 import { cleanEdits } from "./clean.ts";
 import { type Move, moveLessons } from "./move.ts";
 import { cardPicks, findPeople, options } from "./options.ts";
+import { peek } from "./peek.ts";
 import { probe } from "./probe.ts";
 import { fromEdits, publish } from "./publish.ts";
 import { addSeries, orderSeries, removeSeries, saveSeries, seriesList, seriesOne } from "./series.ts";
@@ -45,6 +46,8 @@ export const routes: Routes = [
   get("/studio/cards", "ready", cardPicks),
   get("/studio/new", "ready", (c) => blankCourse(c, { series: c.q("series") ?? "", brand: c.q("brand") ?? "", copy: c.q("copy") ?? "", kind: c.q("kind") ?? "" })),
   post("/studio/probe", "ready", probe),
+  /** 編輯時先看、先聽：?media=影片編號&at=第幾秒 → 轉到圖片或聲音。 */
+  get("/studio/peek", "ready", peek),
   post("/studio/courses", "ready", (c) => publishing(c, null)),
   get("/studio/courses/:id", "ready", (c) => now(c, id(c))),
   post("/studio/courses/:id/publish", "ready", (c) => publishing(c, id(c))),

@@ -1,0 +1,196 @@
+/** 這一堂的內容：影片、聲音、檔案或連結是哪一個（可以換）；另外附的檔案和連結（改名、排順序、拿掉）。 */
+import { useState } from "react";
+import { View } from "react-native";
+import { errorText } from "@kit/data";
+import { useTheme } from "@kit/theme";
+import { BottomSheet, Button, Field, flashText, Icon, Menu, pickFiles, Press, SheetRow, Text, useSheetDismiss } from "@kit/ui";
+import { fileKind, httpsUrl, linksIn } from "@shared/links.ts";
+import type { Probe } from "@shared/studio-api.ts";
+import { type FileDoc, LIMITS, studioId } from "@shared/studio.ts";
+import { clock } from "@shared/time.ts";
+import { sendFile, sizeText } from "../files/send.ts";
+import { useDesk, useDoc } from "./desk.ts";
+import { badExtra, fileDoc, readFile, readLink, swapInto } from "./intake.ts";
+import { Group, Hint } from "./parts.tsx";
+import { fileIcon } from "./pics.ts";
+import { Thumb } from "./thumb.tsx";
+
+const TYPE: Record<string, string> = { youtube: "YouTube 影片", mux: "Mux 影片", gj: "乾淨世界影片", audio: "聲音檔", clip: "短片" };
+
+export function LessonFiles({ id }: { id: string }) {
+  const desk = useDesk();
+  const { c, sp } = useTheme();
+  const l = useDoc((d) => d.lessons[id]);
+  const m = desk.media.use((x) => (l?.media ? x[l.media] : undefined));
+  const [swap, setSwap] = useState(false);
+  const [add, setAdd] = useState(false);
+  if (!l) return null;
+  const main = l.files.find((f) => f.main);
+  const extras = l.files.filter((f) => !f.main);
+  const whyMain = desk.whyLesson(id, "media");
+  const why = desk.whyLesson(id, "files");
+  const put = (files: FileDoc[], key = "") => desk.lesson(id, { files: [...(main ? [main] : []), ...files] }, key);
+  const move = (i: number, by: number) => {
+    const next = [...extras];
+    [next[i], next[i + by]] = [next[i + by]!, next[i]!];
+    put(next);
+  };
+  return (
+    <View style={{ gap: sp(20) }}>
+      <Group title="這一堂的內容" hint={whyMain}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: sp(12), padding: sp(10), borderRadius: 18, backgroundColor: c.background }}>
+          <Thumb lesson={l} media={m} w={104} />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text bold lines={2}>
+              {m ? TYPE[m.type] : main ? fileKind(main.type).label : "還沒有內容"}
+            </Text>
+            <Text variant="caption" tone="muted" lines={2}>
+              {m ? [m.title && m.title !== l.title ? m.title : "", m.seconds ? clock(m.seconds) : ""].filter(Boolean).join("・") : main ? [main.name, sizeText(main.size), main.url ?? ""].filter(Boolean).join("・") : "貼上網址或選檔案"}
+            </Text>
+            {m?.dead ? (
+              <Text variant="caption" bold tone="danger">
+                影片失效了：{m.dead}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+        {whyMain ? null : <Button size="small" variant="secondary" icon="ph-swap-bold" label={m || main ? "換成別的影片或檔案" : "放進影片或檔案"} onPress={() => setSwap(true)} />}
+      </Group>
+      <Group title="附件" hint={why ?? (extras.length ? `${extras.length} 個` : "講義、簡報、連結；影片和聲音請另外新增一筆")}>
+        {extras.map((f, i) => (
+          <Extra key={f.id} file={f} first={i === 0} last={i === extras.length - 1} off={!!why} onName={(name) => put(extras.map((x) => (x.id === f.id ? { ...x, name } : x)), `l:${id}.files.${f.id}`)} onMove={(by) => move(i, by)} onDrop={() => put(extras.filter((x) => x.id !== f.id))} />
+        ))}
+        {why ? null : <Button size="small" variant="secondary" icon="ph-plus-bold" label="加檔案或連結" why={extras.length >= LIMITS.extras ? `最多附 ${LIMITS.extras} 個` : undefined} onPress={() => setAdd(true)} />}
+      </Group>
+      {swap ? <Source title="換成哪一個" onClose={() => setSwap(false)} onGot={(x) => (desk.know(x.media), desk.lesson(id, swapInto(l, x), ""))} /> : null}
+      {add ? <ExtraSource left={LIMITS.extras - extras.length} onClose={() => setAdd(false)} onGot={(list) => put([...extras, ...list])} /> : null}
+    </View>
+  );
+}
+
+function Extra({ file, first, last, off, onName, onMove, onDrop }: { file: FileDoc; first: boolean; last: boolean; off: boolean; onName: (name: string) => void; onMove: (by: number) => void; onDrop: () => void }) {
+  const { c, sp, tint } = useTheme();
+  const [icon, color] = fileIcon(file.type);
+  const [edit, setEdit] = useState(false);
+  return (
+    <View style={{ borderRadius: 16, backgroundColor: c.background, paddingLeft: sp(12), paddingRight: sp(2), gap: sp(6) }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
+        <Icon name={icon} size={26} color={tint(color)} />
+        <Press squeeze="row" disabled={off} label={`改「${file.name}」的名稱`} onPress={() => setEdit(true)} style={{ flex: 1, minWidth: 0, minHeight: 56, justifyContent: "center" }}>
+          <Text lines={2}>{file.name}</Text>
+          <Text variant="caption" tone="muted" lines={1}>
+            {[fileKind(file.type).label, sizeText(file.size)].filter(Boolean).join("・")}
+          </Text>
+        </Press>
+        {off ? null : (
+          <Menu
+            label={`「${file.name}」的更多動作`}
+            items={[
+              { label: "改名稱", icon: "ph-pencil-simple-bold", onPress: () => setEdit(true) },
+              !first && { label: "往上移", icon: "ph-arrow-up-bold", onPress: () => onMove(-1) },
+              !last && { label: "往下移", icon: "ph-arrow-down-bold", onPress: () => onMove(1) },
+              { label: "拿掉", icon: "ph-trash-bold", danger: true, onPress: onDrop },
+            ]}
+          />
+        )}
+      </View>
+      {edit ? (
+        <View style={{ paddingRight: sp(10), paddingBottom: sp(12) }}>
+          <Field label="名稱" value={file.name} onChange={onName} autoFocus max={LIMITS.title} onEnter={() => setEdit(false)} onBlur={() => setEdit(false)} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** 換影片或檔案：貼一個網址，或選一個檔案。 */
+function Source({ title, onGot, onClose }: { title: string; onGot: (x: Probe) => void; onClose: () => void }) {
+  return (
+    <BottomSheet title={title} onClose={onClose}>
+      <SourceBody onGot={onGot} />
+    </BottomSheet>
+  );
+}
+function SourceBody({ onGot }: { onGot: (x: Probe) => void }) {
+  const { sp } = useTheme();
+  const close = useSheetDismiss();
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (what: string, get: () => Promise<Probe>) => {
+    setBusy(what);
+    try {
+      const x = await get();
+      if (x.list) throw new Error("這是整份播放清單，請到「匯入」");
+      close(() => onGot(x));
+    } catch (e) {
+      flashText(errorText(e), "bad");
+      setBusy(null);
+    }
+  };
+  const link = linksIn(url)[0];
+  const pick = async () => {
+    const [p] = await pickFiles();
+    if (p) await run("正在上傳…", () => readFile(p, { onProgress: (r) => setBusy(`正在上傳 ${Math.round(r * 100)}%`) })).finally(p.forget);
+  };
+  return (
+    <View style={{ gap: sp(12) }}>
+      <Field kind="url" value={url} onChange={setUrl} placeholder="貼上 YouTube、乾淨世界或任何網址" autoFocus clearable onEnter={() => link && void run("正在讀網址…", () => readLink(link))} />
+      <Button fullWidth label={busy ?? "用這個網址"} loading={!!busy} disabled={!link} onPress={() => link && void run("正在讀網址…", () => readLink(link))} />
+      <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="聲音檔、PDF、簡報、圖片…" disabled={!!busy} onPress={() => void pick()} />
+      <Hint>標題、日期、分享人已經填好的不會變。換了影片，讚和留言會跟著影片走。</Hint>
+    </View>
+  );
+}
+/** 加附件：一次選很多個檔案，或貼很多個網址。 */
+function ExtraSource(p: { left: number; onGot: (list: FileDoc[]) => void; onClose: () => void }) {
+  return (
+    <BottomSheet title="加檔案或連結" onClose={p.onClose}>
+      <ExtraBody {...p} />
+    </BottomSheet>
+  );
+}
+function ExtraBody({ left, onGot }: { left: number; onGot: (list: FileDoc[]) => void }) {
+  const { sp } = useTheme();
+  const close = useSheetDismiss();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (get: () => Promise<FileDoc[]>) => {
+    try {
+      const list = (await get()).slice(0, left);
+      if (list.length) close(() => onGot(list));
+    } catch (e) {
+      flashText(errorText(e), "bad");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const links = linksIn(text).filter((u) => httpsUrl(u));
+  const byLink = () =>
+    run(async () => {
+      setBusy("正在讀網址…");
+      const got = await Promise.all(links.slice(0, left).map(readLink));
+      // 影片當附件：留它原本的網址，點了開那支影片。
+      return got.flatMap((x, i): FileDoc[] => (x.file ? [{ ...x.file, main: false }] : x.media ? [{ ...linkDoc(links[i]!, x.title), type: x.media.type === "gj" ? "ganjing" : "youtube" }] : []));
+    });
+  const pick = async () => {
+    const got = await pickFiles({ many: true });
+    const bad = got.map((p) => badExtra(p.name, p.type)).find(Boolean);
+    const ok = got.filter((p) => !badExtra(p.name, p.type)).slice(0, left);
+    if (bad) flashText(bad, "bad");
+    if (!ok.length) return;
+    await run(async () => {
+      const out: FileDoc[] = [];
+      for (const [i, p] of ok.entries()) out.push(fileDoc(await sendFile(p, { onProgress: (r) => setBusy(`正在上傳 ${ok.length > 1 ? `第 ${i + 1} 個 ` : ""}${Math.round(r * 100)}%`) }), false));
+      return out;
+    });
+    for (const p of got) p.forget();
+  };
+  return (
+    <View style={{ gap: sp(12) }}>
+      <SheetRow icon="ph-upload-simple-bold" title="選檔案上傳" subtitle="可以一次選很多個" disabled={!!busy} onPress={() => void pick()} />
+      <Field kind="url" multiline rows={2} value={text} onChange={setText} placeholder="或貼上網址，一次貼很多個也可以" />
+      <Button fullWidth label={busy ?? (links.length > 1 ? `加入 ${links.length} 個連結` : "加入連結")} loading={!!busy} disabled={!links.length} onPress={() => void byLink()} />
+    </View>
+  );
+}
+const linkDoc = (url: string, name: string): FileDoc => ({ id: studioId("f"), main: false, name: name || "連結", kind: "link", type: "web", key: null, hash: null, url: httpsUrl(url)!.toString(), size: 0, mime: "" });

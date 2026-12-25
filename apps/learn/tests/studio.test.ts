@@ -513,3 +513,18 @@ test("通知：剛上架通知中心和系列的訂閱者，一人一則；加�
   await w.drain();
   assert.equal(w.all("SELECT 1 FROM jobs WHERE kind = 'studio.tell'").length, 0);
 });
+
+test("先聽先看：能編這張卡、或自己上台那一筆的人才拿得到聲音網址；Mux 要有權限；亂打的編號找不到", async () => {
+  const w = await world({ env: { MEDIA_URL_SECRET: "test" } });
+  const at = "/studio/peek?media=" + encodeURIComponent("r2:audio/demo/intro.mp3");
+  const ok = await w.as("super").raw(`/api/v3${at}`, { redirect: "manual" });
+  assert.equal(ok.status, 302);
+  assert.match(ok.headers.get("location") ?? "", /^\/api\/v2\/media\/audio\?k=audio%2Fdemo%2Fintro\.mp3&e=\d+&s=/);
+  assert.match(ok.headers.get("cache-control") ?? "", /private/, "簽過的網址不可以讓中間的快取留著給別人");
+  const speaker = await w.as("partner").raw(`/api/v3${at}`, { redirect: "manual" });
+  assert.equal(speaker.status, 302, "這一筆是他自己上台講的");
+  assert.equal((await w.as("newbie").get(at)).status, 403);
+  assert.equal((await w.as("guest").get(at)).status, 401);
+  assert.equal((await w.as("super").get("/studio/peek?media=yt:demoVideo01")).status, 404);
+  assert.equal((await w.as("newbie").get("/studio/peek?media=mux:abcdefghijklmnopqrstuvwx")).status, 403);
+});

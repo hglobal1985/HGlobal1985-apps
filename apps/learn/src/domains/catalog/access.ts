@@ -56,13 +56,13 @@ export const isOver = (c: Course | undefined, today: string): boolean => !c || (
 export const reachOf = (cat: Catalog, v: Viewer | null, now: string): Reach => new Reach(v, cat, twDay(Date.parse(now)));
 
 // ───────────── 看不看得到 ─────────────
-/** 內容分類用的標籤：品牌、分類、系列（關鍵字由短影音那一區另外加）。 */
+/** 內容分類用的標籤：品牌、分類、系列；教材還有自己的關鍵字。 */
 export function courseTags(c: Course): string[] {
   return [...c.brands.map((b) => `brand:${b.id}`), ...c.cats.map((x) => `cat:${x}`), ...(c.series ? [`series:${c.series.id}`] : [])];
 }
 export function lessonTags(l: Lesson): string[] {
   const b = l.block;
-  return [...new Set([...courseTags(l.course), ...(b ? [...b.brands.map((x) => `brand:${x.id}`), ...b.cats.map((x) => `cat:${x}`)] : [])])];
+  return [...new Set([...courseTags(l.course), ...(b ? [...b.brands.map((x) => `brand:${x.id}`), ...b.cats.map((x) => `cat:${x}`)] : []), ...l.words.map((w) => `kw:${w}`)])];
 }
 type Shapes = { course: Map<string, GateCourse>; lesson: Map<string, GateLesson>; inside: Map<string, Set<string>> };
 /** 同一份目錄＋同一份分色＋同一份獎銜階梯，算一次就好。 */

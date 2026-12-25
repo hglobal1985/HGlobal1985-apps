@@ -1,4 +1,5 @@
 import { DEFAULT_AUDIENCE, cleanAudience } from "../gate.ts";
+import { DEFAULT_MUSIC, cleanMusic } from "../music.ts";
 import { DEFAULT_SHARE, cleanShare } from "../share.ts";
 import { DEFAULT_TOPICS, cleanTopics } from "../topics.ts";
 import { setting } from "./def.ts";
@@ -19,4 +20,6 @@ export const leadSettings = {
   share: setting(DEFAULT_SHARE, cleanShare, true),
   /** 學習金句：預覽卡的說明、首頁輪播的那一句。 */
   quotes: setting({ list: [] as Quote[] }, cleanQuotes),
+  /** 背景音樂：開關、大小聲、哪幾首、順序。 */
+  music: setting(DEFAULT_MUSIC, cleanMusic, true),
 };

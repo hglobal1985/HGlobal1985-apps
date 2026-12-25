@@ -118,7 +118,7 @@ export function PeopleForm({ id }: { id: string }) {
         const known = options?.people.find((x) => x.id && x.id === p.id);
         const member = !!(known?.linked || p.member);
         return (
-          <View key={keyOf(p)} style={{ gap: sp(10), padding: sp(12), borderRadius: 18, backgroundColor: c.background }}>
+          <View key={keyOf(p)} style={{ gap: sp(12), padding: sp(14), borderRadius: 18, borderWidth: 1, borderColor: c.border }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: sp(10) }}>
               <Avatar name={p.name} src={known?.pic} size={44} />
               <View style={{ flex: 1 }}>

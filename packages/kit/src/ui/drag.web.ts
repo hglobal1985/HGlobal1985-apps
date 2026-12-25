@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { feel } from "@kit/feel";
+import { feel } from "../feel/feel.ts";
 import type { DragBox, DragHow } from "./drag-types.ts";
 
 /** 長按多久算要拖；手指在這段時間動超過 SLIP 就當成在捲動。 */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { httpsUrl, kindOfFile, kindOfUrl, videoLink } from "../src/index.ts";
+import { httpsUrl, kindOfFile, kindOfUrl, linksIn, videoLink } from "../src/index.ts";
 
 test("貼上的影片網址：各種寫法都認得", () => {
   const yt = { type: "youtube", ref: "dQw4w9WgXcQ" };
@@ -27,4 +27,10 @@ test("網址：自動補 https，擋掉帶帳密、不是網址的", () => {
   assert.equal(httpsUrl("example.com/a")?.href, "https://example.com/a");
   assert.equal(httpsUrl("http://example.com/")?.protocol, "https:");
   for (const s of ["", "javascript:alert(1)", "https://a:b@example.com", "https://localhost", "有 空白.com", null]) assert.equal(httpsUrl(s), null, String(s));
+});
+test("一段文字裡挑出網址：一次很多個、夾著說明、影片編號；普通的英文字不算", () => {
+  assert.deepEqual(linksIn("第一支 https://youtu.be/dQw4w9WgXcQ\n第二支：https://www.youtube.com/watch?v=abcdefghij1，謝謝"), ["https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch?v=abcdefghij1"]);
+  assert.deepEqual(linksIn("www.canva.com/design/abc （看這個https://example.com/a.）"), ["https://www.canva.com/design/abc", "https://example.com/a"]);
+  assert.deepEqual(linksIn("dQw4w9WgXcQ dQw4w9WgXcQ information everything!"), ["dQw4w9WgXcQ"]);
+  assert.equal(linksIn(Array.from({ length: 80 }, (_, i) => `https://a.tw/${i}`).join(" ")).length, 50);
 });

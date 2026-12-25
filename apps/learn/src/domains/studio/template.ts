@@ -3,7 +3,7 @@ import type { CourseFields } from "../../shared.ts";
 
 /** 可以一次套用的欄位（名稱、日期、上台的人是每一張自己的，不在裡面）。 */
 export const APPLY_GROUPS = [
-  { key: "basics", label: "基本資料", fields: ["cats", "brands", "isPackage"] },
+  { key: "basics", label: "基本資料", fields: ["cats", "brands"] },
   { key: "when", label: "地點", fields: ["location", "noLocation", "online"] },
   { key: "price", label: "費用", fields: ["price", "priceTba", "diamondFree", "payNote"] },
   { key: "enroll", label: "誰可以報名", fields: ["scope", "minRank", "presidentOk", "inviteOnly", "inviteCode"] },

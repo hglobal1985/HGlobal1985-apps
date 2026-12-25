@@ -125,16 +125,18 @@ export abstract class Base {
   }
   private async snap<T>(name: string, keys: readonly VersionKey[], build: () => Promise<T>): Promise<T> {
     const stamp = await this.stamp(keys);
+    // 每一版程式各存各的：欄位可能不一樣，新版拿到舊版存的會壞掉；預覽版和正式版也不會互相蓋來蓋去。
+    const at = `snap:${(this.env.GIT_SHA ?? "").slice(0, 7)}:${name}`;
     let slot = this.mem.slots.get(name);
     if (slot?.stamp === stamp) return slot.value as T;
     const make = async (): Promise<T> => {
       const value = await build();
       this.mem.slots.set(name, { stamp, value });
-      this.after(this.env.SHARED.put(`snap:${name}`, JSON.stringify({ stamp, value }), { expirationTtl: 30 * 86_400 }), `存 ${name}`);
+      this.after(this.env.SHARED.put(at, JSON.stringify({ stamp, value }), { expirationTtl: 30 * 86_400 }), `存 ${name}`);
       return value;
     };
     if (!slot) {
-      const kept = await this.env.SHARED.get<{ stamp: string; value: T }>(`snap:${name}`, "json").catch(() => null);
+      const kept = await this.env.SHARED.get<{ stamp: string; value: T }>(at, "json").catch(() => null);
       if (!kept) return make();
       slot = kept;
       this.mem.slots.set(name, slot);

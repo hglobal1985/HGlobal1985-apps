@@ -1,6 +1,7 @@
 import type { AdminPage } from "./def.ts";
 import { adminPages } from "./admin.ts";
 import { idPages } from "./id.ts";
+import { leadPages } from "./lead.ts";
 import { studioPages } from "./studio.ts";
 import { talkPages } from "./talk.ts";
 import { walkPages } from "./walk.ts";
@@ -9,7 +10,7 @@ import type { Card } from "../member.ts";
 import { type Moved, mover } from "../routes.ts";
 
 /** 全部的後台頁。要新增：放進自己那一區的檔案。 */
-export const PAGES: readonly AdminPage[] = [...adminPages, ...studioPages, ...idPages, ...walkPages, ...talkPages, ...watchPages];
+export const PAGES: readonly AdminPage[] = [...adminPages, ...studioPages, ...idPages, ...walkPages, ...talkPages, ...watchPages, ...leadPages];
 const byCode = new Map(PAGES.map((p) => [p.code, p]));
 export const pageOf = (code: string): AdminPage | undefined => byCode.get(code);
 /** 這個人能不能用這一頁。沒登記的頁誰都不能用。 */

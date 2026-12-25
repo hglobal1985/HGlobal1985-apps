@@ -8,6 +8,7 @@ import { setPrefs, usePrefs } from "@kit/store";
 import { useTheme } from "@kit/theme";
 import { PLAIN_MAX, SIMPLE_START, SIZE_MAX, SIZE_STEP } from "@kit/theme/fit.ts";
 import { Button, Card, flashText, FormBlock, ListRow, LoginPrompt, Press, Screen, SegmentTabs, Stepper, SwitchRow, Text } from "@kit/ui";
+import { useMusicOn } from "@kit/ui/music-button.tsx";
 import { SETTING_LINKS } from "./settings-menu.ts";
 
 export default function SettingsPage() {
@@ -15,6 +16,7 @@ export default function SettingsPage() {
   const { state, viewer } = useSession();
   const p = usePrefs();
   const [out, setOut] = useState(false);
+  const hasMusic = useMusicOn();
   const leave = async () => {
     setOut(true);
     try {
@@ -55,7 +57,7 @@ export default function SettingsPage() {
       </FormBlock>
       <FormBlock title="聲音和震動">
         <View>
-          <SwitchRow icon="musical-notes-outline" label="背景音樂" sub="播影片時會自己停，播完再輕輕接回來" value={p.music} onChange={(music) => setPrefs({ music })} />
+          {hasMusic ? <SwitchRow icon="musical-notes-outline" label="背景音樂" sub="播影片時會自己停，播完再輕輕接回來" value={p.music} onChange={(music) => setPrefs({ music })} /> : null}
           <SwitchRow icon="volume-medium-outline" label="按鈕的聲音" value={p.sound} onChange={(sound) => setPrefs({ sound })} />
           <SwitchRow icon="phone-portrait-outline" label="震動" value={p.buzz} onChange={(buzz) => setPrefs({ buzz })} why={canBuzz() ? undefined : "這台裝置的瀏覽器不能震動"} />
         </View>
@@ -76,7 +78,7 @@ export default function SettingsPage() {
       <View style={{ flexDirection: "row", justifyContent: "center", gap: sp(18) }}>
         {[
           ["隱私權政策", "/privacy"],
-          ["服務條款", "/terms"],
+          ["客服與說明", "/support"],
         ].map(([label, href]) => (
           <Press key={href} href={href} style={{ paddingVertical: sp(10) }}>
             <Text variant="callout" tone="muted">
