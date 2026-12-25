@@ -17,6 +17,7 @@ import { loginCookies, logoutCookies } from "../src/kernel/session.ts";
 import { page } from "../src/shell/index.ts";
 import { demoChat } from "./demo-chat.ts";
 import { demoGuard, seedOps, seedWords } from "./demo-ops.ts";
+import { seedStats } from "./demo-stats.ts";
 import { demoTodos } from "./demo-todos.ts";
 import { demoMedia } from "./demo-media.ts";
 import { fakeOutside } from "./outside.ts";
@@ -72,6 +73,7 @@ export async function startDev(o: DevOptions) {
   env.JOBS = fakeQueue<JobMsg>(work);
   env.PUSH_JOBS = fakeQueue<JobMsg>(work);
   if (!o.data) await demoChat(env, { roster, id }, exec);
+  if (!o.data) await seedStats(env, exec, { roster, id });
   const dist = o.dist ?? join(ROOT, "dist");
   env.ASSETS = bindTo((r) => assetResponse(dist, new URL(r.url).pathname) ?? new Response("沒有這個檔案", { status: 404 }));
 

@@ -8,7 +8,7 @@ import type { PersonRow } from "@shared/admin.ts";
 
 /** 名字下面那一行：獎銜、中心。 */
 export const whoText = (p: Pick<PersonRow, "kind" | "rankName" | "center">): string => [p.kind === "partner" ? p.rankName : p.kind === "consumer" ? "消費者" : "非安麗", p.center].filter(Boolean).join("・");
-export function PersonPick({ onPick, label = "找一位會員", all, autoFocus }: { onPick: (p: PersonRow) => void; label?: string; /** 還沒註冊、只在人名簿裡的也要。 */ all?: boolean; autoFocus?: boolean }) {
+export function PersonPick({ onPick, label = "找一位會員", all, autoFocus, path = "/admin/people" }: { onPick: (p: PersonRow) => void; label?: string; /** 還沒註冊、只在人名簿裡的也要。 */ all?: boolean; autoFocus?: boolean; /** 超級管理員以外的人也能用的頁，要給自己的網址。 */ path?: string }) {
   const { sp } = useTheme();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
@@ -17,7 +17,7 @@ export function PersonPick({ onPick, label = "找一位會員", all, autoFocus }
     const t = setTimeout(() => setQ(text.trim()), 250);
     return () => clearTimeout(t);
   }, [text]);
-  const { data, loading } = useApi<{ items: PersonRow[] }>(q ? withQuery("/admin/people", { q, all: all ? "1" : undefined }) : null, { keep: true });
+  const { data, loading } = useApi<{ items: PersonRow[]; note?: string }>(q ? withQuery(path, { q, all: all ? "1" : undefined }) : null, { keep: true });
   return (
     <View style={{ gap: sp(8) }}>
       <Field kind="search" label={label} value={text} onChange={setText} placeholder="名字或 TW 編號" autoFocus={autoFocus} />
@@ -26,7 +26,7 @@ export function PersonPick({ onPick, label = "找一位會員", all, autoFocus }
         : null}
       {q && data && !data.items.length && !loading ? (
         <Text variant="callout" tone="muted">
-          找不到「{q}」，換一個字試試。
+          {data.note || `找不到「${q}」，換一個字試試。`}
         </Text>
       ) : null}
     </View>

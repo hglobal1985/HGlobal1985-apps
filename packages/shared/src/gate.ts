@@ -137,13 +137,16 @@ export function audienceAllows(kind: MemberKind, c: GateCourse, l: GateLesson | 
   if (keys.some((k) => r.extra.includes(k))) return true;
   if (!r.heads[c.head]) return false;
   if ([...c.topics, ...(l?.topics ?? [])].some((t) => r.topics[t] === false)) return false;
-  const brands = l?.brands.length ? l.brands : c.brands;
-  const bands = c.head === "brands" && brands.length ? brands.map((b) => `brand:${b}`) : c.series ? [`series:${c.series}`] : brands.map((b) => `brand:${b}`);
-  if (!bands.length) return true;
-  return bands.some((b) => r.bands[b] ?? kind === "partner");
+  const bands = bandsOf(c, l);
+  return !bands.length || bands.some((b) => r.bands[b] ?? kind === "partner");
+}
+/** 這一堂算在哪幾張卡（系列卡、品牌卡）底下：有一張開著就看得到。 */
+export function bandsOf(c: GateCourse, l: GateLesson | null): string[] {
+  const brands = (l?.brands.length ? l.brands : c.brands).map((b) => `brand:${b}`);
+  return c.head === "brands" && brands.length ? brands : c.series ? [`series:${c.series}`] : brands;
 }
 /** 只開了某個區塊或某一支教材時（額外可看），課程本身也要出現，不然沒有地方可以點。 */
-function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
+export function extraInside(kind: MemberKind, c: GateCourse, a: Audience, inside: ReadonlySet<string> | null): boolean {
   return !!inside && a[kind].extra.some((k) => inside.has(k)) && !a[kind].deny.includes(`course:${c.id}`);
 }
 /** 可不可以出現在短影音：上架的、不是私密連結、這種身分看得到。 */
@@ -175,7 +178,7 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
       if (!audienceAllows(kind, c, l, a) && !(l === null && extraInside(kind, c, a, inside))) return lock(v ? "audience" : "login", false);
       const scoped = c.paid && known ? null : scopeCheck(v, c.scope, f);
       if (scoped) return scoped;
-      if (c.minLevel > 0 && (v?.rankLevel ?? 0) < c.minLevel && !(c.presidentOk && v?.roles.some((r) => r.role === "president"))) {
+      if (c.minLevel > 0 && (v?.rankLevel ?? 0) < c.minLevel && !presidentPass(v, c)) {
         const need = c.minRankName ? `${c.minRankName}以上${c.presidentOk ? "（會長也可以）" : ""}才能觀看` : GATE_TEXT.rank;
         return v ? lock("rank", listed, need) : lock("login", listed, `登入後${need}`);
       }
@@ -186,6 +189,8 @@ function check(v: Who | null, c: GateCourse, l: GateLesson | null, f: GateFacts,
   return manages || listed ? OPEN : { ...OPEN, see: false };
 }
 const isLink = (s: ViewScope): boolean => s === "link_login" || s === "link_guest";
+/** 這一堂勾了「會長也可以」，而他是會長。 */
+export const presidentPass = (v: Pick<Viewer, "roles"> | null, c: GateCourse): boolean => c.presidentOk && !!v?.roles.some((r) => r.role === "president");
 
 /** 不在範圍內的人：清單和搜尋都看不到；從連結打開會看到標題、封面和原因。 */
 function scopeCheck(v: Who | null, scope: ViewScope, f: GateFacts): GateResult | null {
