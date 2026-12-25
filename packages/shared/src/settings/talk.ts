@@ -1,5 +1,5 @@
 import { type LineReplies, cleanReplies } from "../line.ts";
-import { CHANNEL_TUNE, LOCKER_MENU, type LevelTitles, type LockerTier, cleanMenu, isLevel } from "../locker.ts";
+import { CHANNEL_TUNE, LOCKER_MENU, type LockerTier, cleanMenu } from "../locker.ts";
 import type { NoticeMail, NoticePush } from "../notice-types/def.ts";
 import { setting, shape } from "./def.ts";
 
@@ -45,7 +45,6 @@ export type LockerSettings = {
   /** 寰宇第 1、2、3…年各多送幾 GB，累加。 */
   bonus: number[];
   fileMaxMb: number;
-  titles: LevelTitles;
   menu: string[];
   /** 照片存進來時壓成什麼樣子。 */
   photo: { format: "avif" | "webp" | "jpeg"; quality: number; maxSide: number };
@@ -55,7 +54,6 @@ const LOCKER: LockerSettings = {
   tiers: ([["Percent_3", 0.48828125], ["Percent_9", 1], ["Percent_12", 3], ["Percent_15", 5], ["Silver_Producer", 10], ["Gold_Producer", 15], ["Platinum", 30], ["Sapphire", 50], ["Emerald", 100], ["Diamond", 300], ["Crown_Ambassador", 1_022_976]] as const).map(([rank, gb]) => ({ rank, gb })),
   bonus: Array.from({ length: 60 }, () => 1),
   fileMaxMb: 200,
-  titles: {},
   menu: [...LOCKER_MENU],
   photo: { format: "avif", quality: 60, maxSide: 4096 },
 };
@@ -70,7 +68,6 @@ const lockerRules = (v: unknown): LockerSettings => {
     tiers: Array.isArray(s.tiers) ? tiers.filter((t, i) => tiers.findIndex((x) => x.rank === t.rank) === i).slice(0, 60) : LOCKER.tiers,
     bonus: Array.isArray(s.bonus) ? s.bonus.slice(0, 60).map((x) => number(x, 0, 1024, 0)) : LOCKER.bonus,
     fileMaxMb: Math.round(number(s.fileMaxMb, 1, 4096, LOCKER.fileMaxMb)),
-    titles: Object.fromEntries(Object.entries(obj(s.titles)).filter(([k, t]) => isLevel(k) && typeof t === "string" && t.trim()).map(([k, t]) => [k, (t as string).trim().slice(0, 12)])),
     menu: cleanMenu(s.menu),
     photo: { format: p.format === "webp" || p.format === "jpeg" ? p.format : "avif", quality: Math.round(number(p.quality, 30, 95, LOCKER.photo.quality)), maxSide: Math.round(number(p.maxSide, 1280, 8192, LOCKER.photo.maxSide)) },
   };

@@ -1,0 +1,144 @@
+/** Line雲端頻道（找課的一列）：全站會員分享、這個人看得到的檔案，照他的喜好排成一條往下滑的動態牆。 */
+import { type ChannelCard, type ChannelEvent, type ChannelFollow, type ChannelPage, seeded } from "../../shared.ts";
+import type { Base } from "../../kernel/base.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { many, parse, rows, st, write } from "../../kernel/db.ts";
+import { peersOf } from "../chat/people.ts";
+import { followOf } from "../social/follow.ts";
+import { memberIn } from "./page.ts";
+import { type Cand, type Taste, groupOf, interestIn, lineUp } from "./rank.ts";
+import { rawUrl } from "./raw.ts";
+import { filesOf, refOf, thumbOf } from "./rows.ts";
+import { type Lock, eyesOf } from "./see.ts";
+
+/** 最多從最新的幾個檔案裡挑；一輪最多排幾個。 */
+const POOL = 3000;
+const ROUND = 500;
+const KEEP = 60_000;
+type Pooled = Cand & Lock;
+
+/**
+ * 候選的檔案（每個人共用，一分鐘內不重讀）：私密的、聊天傳的、還沒選要給誰看的都不進來；
+ * 每個人看不看得到，之後再一個一個問 see.ts。
+ */
+async function poolOf(b: Base): Promise<Map<string, Pooled>> {
+  const had = b.mem.note<Map<string, Pooled>>("channel:pool");
+  if (had) return had;
+  const list = await rows<{ id: string; owner_id: string; kind: string; tags_json: string | null; level: string; rule_json: string | null; created_at: string; pop: number }>(
+    b.db,
+    `SELECT f.id, f.owner_id, f.kind, f.tags_json, f.level, f.rule_json, f.created_at, COALESCE(n.likes + n.guest_likes + n.views, 0) AS pop
+     FROM locker_files f INDEXED BY locker_files_new LEFT JOIN counts n ON n.kind = 'file' AND n.target_id = f.id
+     WHERE f.deleted_at IS NULL AND f.pending = 0 AND f.level <> 'private' AND substr(f.folder_id, 1, 5) <> 'chat-' ORDER BY f.created_at DESC LIMIT ${POOL}`,
+  );
+  const out = new Map(list.map((r) => [markOf(r.id), { id: r.id, owner: r.owner_id, owner_id: r.owner_id, level: r.level, rule_json: r.rule_json, kind: groupOf(r.kind), tags: parse<string[]>(r.tags_json, []), at: Date.parse(r.created_at), pop: r.pop }]));
+  b.mem.keep("channel:pool", out, KEEP);
+  return out;
+}
+/** 檔案編號縮成五個字：排好的順序直接放在「下一批」的記號裡，往下滑時不會重排、也不用再讀一次喜好。 */
+const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export function markOf(id: string): string {
+  let [a, z] = [2166136261, 5381];
+  for (const ch of id) ((a = Math.imul(a ^ ch.charCodeAt(0), 16777619) >>> 0), (z = (Math.imul(z, 33) ^ ch.charCodeAt(0)) >>> 0));
+  return [a, a >>> 6, a >>> 12, a >>> 18, z].map((n) => ABC[n & 63]).join("");
+}
+
+/** GET /channel?after= */
+export async function feed(c: Ctx): Promise<ChannelPage> {
+  const [pool, s] = await Promise.all([poolOf(c), c.settings("channel")]);
+  const after = /^(?:[\w-]{5}){1,600}$/.exec(c.q("after") ?? "")?.[0];
+  const marks = after ? after.match(/.{5}/g)! : await draw(c, pool);
+  const out: ChannelCard[] = [];
+  let rest = marks;
+  // 這段時間被刪掉、改成看不到的會少幾張，補滿一頁；最多補三次。
+  for (let round = 0; round < 3 && rest.length && out.length < s.pageSize; round++) {
+    const take = rest.slice(0, s.pageSize - out.length);
+    rest = rest.slice(take.length);
+    out.push(...(await cards(c, take.flatMap((m) => pool.get(m)?.id ?? []))));
+  }
+  return { items: out, next: rest.length ? rest.join("") : null };
+}
+async function draw(c: Ctx, pool: ReadonlyMap<string, Pooled>): Promise<string[]> {
+  const list = [...pool.values()];
+  const [eyes, mine, s] = await Promise.all([eyesOf(c, list), tastesOf(c), c.settings("channel")]);
+  const seen = new Set(mine.filter((t) => t.sec !== undefined && t.at >= c.ms - s.seenHours * 3_600_000).map((t) => t.id));
+  const at = new Map(list.map((x) => [x.id, x]));
+  const rand = seeded(Math.floor(Math.random() * 2 ** 31));
+  return lineUp(s, list.filter((x) => eyes.can(x)), { interest: interestIn(s, mine, at, c.ms), seen, now: c.ms, rand }).slice(0, ROUND).map((x) => markOf(x.id));
+}
+/** 他喜歡什麼：讚、加進清單、停下來看。訪客沒有，照新的和熱門的排。 */
+async function tastesOf(c: Ctx): Promise<Taste[]> {
+  const me = c.viewer?.id;
+  if (!me) return [];
+  const [[likes, saves], seen] = await Promise.all([
+    many<[{ id: string; at: string }, { id: string; at: string }]>(
+      c.db,
+      st(c.db, "SELECT target_id AS id, at FROM likes WHERE member_id = ? AND kind = 'file' ORDER BY at DESC LIMIT 300", me),
+      st(c.db, "SELECT i.ref AS id, i.at FROM lists l JOIN list_items i ON i.list_id = l.id AND i.kind = 'file' WHERE l.member_id = ? LIMIT 300", me),
+    ),
+    rows<{ id: string; sec: number; opened: number; at: string }>(c.events, "SELECT file_id AS id, sec, opened, at FROM channel_seen WHERE member_id = ? ORDER BY at DESC LIMIT 1000", me).catch(() => []),
+  ]);
+  return [
+    ...likes.map((x) => ({ id: x.id, at: Date.parse(x.at), liked: true })), ...saves.map((x) => ({ id: x.id, at: Date.parse(x.at), saved: true })),
+    ...seen.map((x) => ({ id: x.id, at: Date.parse(x.at), sec: x.sec, opened: x.opened > 0 })),
+  ];
+}
+async function cards(c: Ctx, ids: readonly string[]): Promise<ChannelCard[]> {
+  const list = new Map((await filesOf(c, ids)).map((r) => [r.id, r]));
+  const eyes = await eyesOf(c, [...list.values()]);
+  const show = ids.flatMap((id) => (list.has(id) && eyes.can(list.get(id)!) ? [list.get(id)!] : []));
+  if (!show.length) return [];
+  const of = JSON.stringify(show.map((r) => r.id));
+  const [[nums, liked, hls], who] = await Promise.all([
+    many<[{ id: string; likes: number; views: number; comments: number }, { id: string }, { id: string; hls: string }]>(
+      c.db,
+      st(c.db, "SELECT target_id AS id, likes + guest_likes AS likes, views, comments FROM counts WHERE kind = 'file' AND target_id IN (SELECT value FROM json_each(?))", of),
+      st(c.db, "SELECT target_id AS id FROM likes WHERE kind = 'file' AND member_id = ? AND target_id IN (SELECT value FROM json_each(?))", c.viewer?.id ?? "", of),
+      st(c.db, "SELECT id, hls FROM media WHERE hls IS NOT NULL AND id IN (SELECT value FROM json_each(?))", JSON.stringify(show.flatMap((r) => (r.kind === "ganjing" ? [`gj:${refOf(r)}`] : [])))),
+    ),
+    peersOf(c, [...new Set(show.map((r) => r.owner_id))]),
+  ]);
+  const [n, mine, gj] = [new Map(nums.map((x) => [x.id, x])), new Set(liked.map((x) => x.id)), new Map(hls.map((x) => [x.id, x.hls]))];
+  return Promise.all(show.map(async (r): Promise<ChannelCard> => {
+    const [ref, image, file] = await Promise.all([refOf(r), thumbOf(c.env, r), r.kind === "video" ? rawUrl(c.env, r.file_key) : null]);
+    const play = file ?? gj.get(`gj:${ref}`);
+    const k = n.get(r.id);
+    return {
+      id: r.id, name: r.name, kind: r.kind, image, ...(play ? { play } : {}), ...(ref ? { ref } : {}), ...(r.url && !r.file_key && !ref ? { link: r.url } : {}), width: r.width, height: r.height, seconds: r.seconds,
+      who: who.get(r.owner_id)!, views: k?.views ?? 0, likes: k?.likes ?? 0, liked: mine.has(r.id), comments: k?.comments ?? 0, code: r.code, at: r.created_at,
+    };
+  }));
+}
+
+/** POST /channel/events { events: [{ id, kind: show|dwell|open, sec? }] }：看了什麼、停幾秒（只有登入的人才記，推薦用）。 */
+export async function takeEvents(c: Ctx): Promise<{ ok: true }> {
+  const list = (await c.body<{ events?: unknown }>()).events;
+  const by = new Map<string, { sec: number; open: number }>();
+  for (const e of (Array.isArray(list) ? list : []).slice(0, 100) as Partial<ChannelEvent>[]) {
+    if (typeof e?.id !== "string" || !/^[\w-]{1,64}$/.test(e.id) || !["show", "dwell", "open"].includes(e.kind!)) continue;
+    const x = by.get(e.id) ?? { sec: 0, open: 0 };
+    by.set(e.id, { sec: Math.max(x.sec, e.kind === "dwell" ? Math.min(3600, Math.max(0, Number(e.sec) || 0)) : 0), open: x.open || (e.kind === "open" ? 1 : 0) });
+  }
+  const me = c.viewer?.id;
+  if (me && by.size)
+    c.after(
+      write(c.events, [st(
+        c.events,
+        `INSERT INTO channel_seen (member_id, file_id, sec, opened, at) SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), ?2 FROM json_each(?3) WHERE true
+         ON CONFLICT(member_id, file_id) DO UPDATE SET sec = MAX(sec, excluded.sec), opened = MAX(opened, excluded.opened), at = excluded.at`,
+        me, c.now, JSON.stringify([...by].map(([id, x]) => [id, x.sec, x.open])),
+      )]),
+      "頻道看過什麼",
+    );
+  return { ok: true };
+}
+
+/** GET /channel/of/:member：我訂閱了沒、有幾位訂閱、最新訂閱的五位長什麼樣子。 */
+export async function channelOf(c: Ctx): Promise<ChannelFollow> {
+  const id = await memberIn(c, c.params["member"]!);
+  const [{ follow }, last] = await Promise.all([
+    followOf(c, c.viewer?.id ?? null, "channel", id),
+    rows<{ m: string }>(c.db, "SELECT member_id AS m FROM follows WHERE kind = 'channel' AND target_id = ? ORDER BY at DESC LIMIT 5", id),
+  ]);
+  const who = await peersOf(c, last.map((x) => x.m));
+  return { ...follow, faces: last.map((x) => who.get(x.m)!) };
+}

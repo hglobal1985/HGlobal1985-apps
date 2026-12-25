@@ -43,6 +43,7 @@ export type Domain = {
   merged?: (b: Base, from: string, to: string) => Promise<void>;
   /** 合併錯了拆開：from＝拆回來的舊帳號、to＝原本併到誰。 */
   split?: (b: Base, from: string, to: string) => Promise<void>;
+  /** 刪除帳號：列先不見了，就不知道他有哪些檔案、聊天室要收，所以在刪他的列「以前」叫。 */
   gone?: (b: Base, id: string) => Promise<void>;
 };
 
