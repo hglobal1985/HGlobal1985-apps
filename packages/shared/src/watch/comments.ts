@@ -64,3 +64,5 @@ export function findMarks(body: string, names: readonly string[]): { from: numbe
   }
   return out;
 }
+/** 誰說讚（GET /likers）。n＝全部幾個讚，guests＝其中幾個是訪客（訪客沒有名字）。 */
+export type Likers = { items: { id: string; name: string; avatar: string | null; note: string; href: string | null }[]; n: number; guests: number };
