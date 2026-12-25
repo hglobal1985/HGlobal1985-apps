@@ -26,6 +26,14 @@ export type TableRule = {
 };
 export type Tables = Record<string, TableRule>;
 
+/** 全部的表（App 啟動時收在這裡）：備份、還原要知道有哪些表、是哪一區的。 */
+export type KnownTable = TableRule & { domain: string };
+let known: Record<string, KnownTable> = {};
+export function knowTables(list: readonly { name: string; tables: Tables }[]): void {
+  known = Object.fromEntries(list.flatMap((d) => Object.entries(d.tables).map(([t, rule]) => [t, { ...rule, domain: d.name }])));
+}
+export const allTables = (): Record<string, KnownTable> => known;
+
 export const move = (gone: OnGone): MemberColumn => ({ merge: "move", gone });
 export const drop = (gone: OnGone): MemberColumn => ({ merge: "drop", gone });
 export const stay = (gone: OnGone = "stay"): MemberColumn => ({ merge: "stay", gone });
