@@ -11,7 +11,7 @@ import { CardRow, CourseTile, minutesText, TileLine } from "@kit/content";
 import { Card, ErrorView, flashText, ListRow, LoginPrompt, Screen, Skeleton, type IconName } from "@kit/ui";
 import { twHour } from "@shared/time.ts";
 import type { HomePage as Page, HomeResume, HomeTask } from "@shared/walk/home.ts";
-import { useAgain } from "@/shell/again.ts";
+import { useAgain, useAway } from "@/shell/again.ts";
 import { TabRight } from "@/shell/tab-right.tsx";
 import { Grove, Heads, Quote, Steps, TreeSheet } from "./parts.tsx";
 
@@ -40,6 +40,8 @@ export default function HomePage() {
   const { data, fail, loading, reload } = useApi<Page>(PATH);
   const [tree, setTree] = useState(false);
   const box = useRef<ScrollViewInstance>(null);
+  const [far, setFar] = useState(false);
+  useAway("home", far);
   useAgain("home", () => box.current?.scrollTo({ y: 0, animated: true }));
 
   const water = () => {
@@ -48,7 +50,7 @@ export default function HomePage() {
   };
   const hi = say.hello(twHour());
   return (
-    <Screen root title={viewer ? `${hi}，${viewer.name}` : hi} subtitle={say.slogan} pageTitle="首頁" right={<TabRight />} width="wide" onRefresh={reload} scrollRef={box}>
+    <Screen root title={viewer ? `${hi}，${viewer.name}` : hi} subtitle={say.slogan} pageTitle="首頁" right={<TabRight />} width="wide" onRefresh={reload} scrollRef={box} onScroll={(y) => setFar(y > 600)}>
       {loading ? <Wait /> : !data ? <ErrorView fail={fail} onRetry={reload} /> : <Body d={data} guest={state === "guest"} onWater={water} onTree={() => setTree(true)} />}
       {tree && data?.tree ? <TreeSheet tree={data.tree} today={data.today} onClose={() => setTree(false)} /> : null}
     </Screen>

@@ -5,8 +5,10 @@ import { flashText } from "./flash.ts";
 import type { IconName } from "./icon-types.ts";
 
 export type ShareWhat = { title: string; /** 網址或站內路徑。 */ url: string; text?: string };
+/** 站內路徑 → 整個網址（畫行動條碼、複製用）。 */
+export const fullUrl = (url: string): string => apiUrl(url);
 export async function shareLink({ title, url, text }: ShareWhat): Promise<boolean> {
-  const full = apiUrl(url);
+  const full = fullUrl(url);
   const r = await Share.share({ title, message: [text ?? title, full].join("\n") }).catch(() => null);
   return r?.action === Share.sharedAction;
 }

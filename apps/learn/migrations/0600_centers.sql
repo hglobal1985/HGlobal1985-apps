@@ -24,11 +24,13 @@ CREATE TABLE center_schedules (          -- 每月課表：一個中心一個月
   ym TEXT NOT NULL,                      -- 2026-12
   pic_key TEXT NOT NULL,
   ver INTEGER NOT NULL DEFAULT 1,
+  shape REAL NOT NULL DEFAULT 0,         -- 圖的寬÷高（畫面先留好位置才不會跳）；0＝還沒量、-1＝量不出來
   by_id TEXT NOT NULL DEFAULT '',
   at TEXT NOT NULL,
   PRIMARY KEY (unit_id, ym)
 ) WITHOUT ROWID;
 CREATE INDEX center_schedules_ym ON center_schedules(ym);
+CREATE INDEX center_schedules_shape ON center_schedules(ym) WHERE shape = 0;
 
 CREATE TABLE photos (                    -- 中心、食譜、課程區塊的照片（課程自己的封面和海報在 courses）
   id TEXT PRIMARY KEY,
