@@ -86,8 +86,14 @@ function cleanTune(v: unknown): ReelTune {
   ) as ReelTune;
 }
 
+/** 學習時數：看到幾成算開始學（出現在「學習中」）、幾成算看完、幾秒回報一次。 */
+export type LearnRules = { startPct: number; donePct: number; everySec: number };
+const LEARN: LearnRules = { startPct: 1, donePct: 95, everySec: 60 };
+export const LEARN_LIMITS: Record<keyof LearnRules, [min: number, max: number]> = { startPct: [1, 100], donePct: [50, 100], everySec: [30, 300] };
+
 /** 「watch」這一區的設定（誰負責見 docs/new/07-分工.md）。 */
 export const watchSettings = {
+  learn: setting(LEARN, shape(LEARN, LEARN_LIMITS)),
   reels: setting(RULES, (v) => {
     const r = rules(v);
     for (const k of WHOLE) r[k] = Math.round(r[k]);

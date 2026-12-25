@@ -1,0 +1,129 @@
+/** 課程頁：介紹、教材、上台的人、我看到哪裡、讚和留言的數字，一次全部給（GET /courses/:id）。 */
+import type { CoursePage, PageBlock, PageLesson, PagePerson, Seen } from "../../shared.ts";
+import type { Ctx } from "../../kernel/ctx.ts";
+import { many, st } from "../../kernel/db.ts";
+import { busy, fail, notFound } from "../../kernel/http.ts";
+import { type CourseGate, courseCard, lessonRow, pubUrl, whosOf } from "../catalog/index.ts";
+import type { Catalog, Course, Lesson } from "../catalog/types.ts";
+import { lessonMoved } from "../share/index.ts";
+
+/** 從網址打開的一律當成「有連結」（私密連結的課才看得到）；鎖住的照樣給標題、封面和教材名稱，播放時再擋一次。 */
+export async function coursePage(c: Ctx): Promise<CoursePage> {
+  const cat = await c.catalog();
+  const x = cat.courses.get(c.params["id"]!);
+  if (!x) return notFound("這門課");
+  const g = await c.gate();
+  const at = g.course(x, true);
+  if (at.why === "draft") return fail(404, "not_found", x.status === "archived" ? "這門課已經下架" : "找不到這門課");
+  const all = [...x.items, ...x.full];
+  const [n, people] = await Promise.all([numbers(c, x, all), peopleOf(c, g, all)]);
+  const lessons = all.map((l, i): PageLesson => {
+    const s = n.plays.get(l.play);
+    return { ...lessonRow(g, l, x, g.lesson(l, true)), people: people.rows[i]!, likes: Math.max(0, s?.likes ?? 0), liked: n.liked.has(l.play), comments: s?.comments ?? 0, my: n.seen.get(l.play)?.my ?? null };
+  });
+  const reach = await c.reach();
+  return {
+    card: { ...courseCard(c, g, x, true), who: people.lead(x.lead) },
+    about: x.about,
+    blocks: blocksOf(x),
+    lessons,
+    full: x.full.map((l) => l.id),
+    people: people.list,
+    follow: { on: n.on, n: n.subs },
+    views: n.views,
+    comments: n.comments,
+    now: nowOf(x, lessons, n.seen),
+    done: x.learn.filter((l) => n.seen.get(l.play)?.my.done).length,
+    can: { edit: reach.course(x).edit, materials: reach.materials(x) },
+    moved: movedOf(cat, x),
+  };
+}
+
+/** 沒有區塊的教材排最前面，再來照區塊的順序；連結別門課的區塊寫清楚從哪裡來。 */
+function blocksOf(x: Course): PageBlock[] {
+  const loose = x.lessons.filter((l) => !l.block);
+  const own = x.blocks.map((b): PageBlock => ({
+    id: b.id, no: b.no, title: b.title || b.link?.title || "",
+    from: b.link && b.link.course !== x ? { title: b.link.course.title, path: b.link.course.path } : null,
+    lessons: b.lessons.map((l) => l.id),
+  }));
+  return [...(loose.length ? [{ id: "", no: null, title: "", from: null, lessons: loose.map((l) => l.id) }] : []), ...own.filter((b) => b.lessons.length)];
+}
+/** 以前分享過、現在搬到別門課的教材。 */
+function movedOf(cat: Catalog, x: Course): Record<string, string> {
+  const here = new Set([...x.items, ...x.full].map((l) => l.id));
+  const out: Record<string, string> = {};
+  for (const [id, no] of x.nos) {
+    const to = here.has(id) ? null : lessonMoved(cat, x.id, String(no));
+    if (to) out[no] = to;
+  }
+  return out;
+}
+
+type SeenRow = { my: Seen; at: string };
+/** 打開時先準備好哪一筆：最近看到一半的 > 還沒看的第一筆 > 第一筆。打不開、沒有影音的不算。 */
+function nowOf(x: Course, lessons: readonly PageLesson[], seen: ReadonlyMap<string, SeenRow>): string | null {
+  const full = new Set(x.full.map((l) => l.id));
+  const can = lessons.filter((l) => l.media && l.gate.open);
+  const half = can.filter((l) => l.my && !l.my.done && l.my.pct > 0).sort((a, b) => (seen.get(b.play)!.at > seen.get(a.play)!.at ? 1 : -1));
+  const list = can.filter((l) => !full.has(l.id));
+  return (half[0] ?? list.find((l) => !l.my?.done) ?? list[0] ?? can[0])?.id ?? null;
+}
+
+type Sum = { likes: number; comments: number };
+async function numbers(c: Ctx, x: Course, all: readonly Lesson[]) {
+  const me = c.viewer?.id ?? "";
+  const plays = JSON.stringify([...new Set(all.map((l) => l.play))]);
+  const [db, seen] = await Promise.all([
+    many<[Sum & { id: string }, { id: string }, { n: number; mine: number }, { views: number; comments: number }]>(
+      c.db,
+      st(c.db, "SELECT n.target_id AS id, n.likes + n.guest_likes AS likes, n.comments FROM json_each(?) j CROSS JOIN counts n ON n.kind = 'play' AND n.target_id = j.value", plays),
+      st(c.db, "SELECT l.target_id AS id FROM json_each(?) j CROSS JOIN likes l ON l.kind = 'play' AND l.target_id = j.value AND l.member_id = ?", plays, me),
+      st(c.db, "SELECT (SELECT COUNT(*) FROM follows WHERE kind = 'course' AND target_id = ?1) AS n, EXISTS (SELECT 1 FROM follows WHERE member_id = ?2 AND kind = 'course' AND target_id = ?1) AS mine", x.id, me),
+      st(c.db, "SELECT views, comments FROM counts WHERE kind = 'course' AND target_id = ?", x.id),
+    ),
+    me ? seenOf(c, me, plays) : new Map<string, SeenRow>(),
+  ]);
+  return {
+    plays: new Map<string, Sum>(db[0].map((r) => [r.id, r])), liked: new Set(db[1].map((r) => r.id)),
+    on: db[2][0]?.mine === 1, subs: db[2][0]?.n ?? 0, views: db[3][0]?.views ?? 0, comments: db[3][0]?.comments ?? 0, seen,
+  };
+}
+async function seenOf(c: Ctx, me: string, plays: string): Promise<Map<string, SeenRow>> {
+  const [r] = await many<[{ id: string; pct: number; pos: number | null; done: number; at: string }]>(
+    c.watch,
+    st(c.watch, "SELECT w.play_id AS id, w.pct, w.pos_sec AS pos, w.done_at IS NOT NULL AS done, w.last_at AS at FROM json_each(?) j CROSS JOIN watch w ON w.member_id = ? AND w.play_id = j.value", plays, me),
+  );
+  return new Map(r.map((x) => [x.id, { my: { pct: x.pct, pos: x.pos, done: x.done === 1 }, at: x.at }]));
+}
+
+/** 上台的人：獎銜寫當時的，沒記的補現在的；照片用人物照，沒有就用會員的頭像。會員中心沒回答時照樣出來，只是少了頭像和中心。 */
+async function peopleOf(c: Ctx, g: CourseGate, all: readonly Lesson[]) {
+  const every = all.flatMap((l) => l.people);
+  const persons = new Map(every.map((p) => [p.person.id, p.person]));
+  const members = [...persons.values()].flatMap((p) => (p.member ? [p.member] : []));
+  const [who, cards] = await Promise.all([whosOf(c, g, every), members.length ? c.roster.cards(members).catch(() => null) : null]);
+  const byMember = new Map([...persons.values()].flatMap((p) => (p.member ? [[p.member, p.id] as const] : [])));
+  let i = 0;
+  const rows = all.map((l) => l.people.map(() => who[i++]!));
+  const list = [...persons.values()].map((p): PagePerson => {
+    const card = p.member ? cards?.get(p.member) : undefined;
+    const first = who[every.findIndex((s) => s.person === p)]!;
+    return {
+      ...first, avatar: p.photos[0] ? pubUrl(p.photos[0].key, p.photos[0].ver) : (card?.avatar ?? null), center: card?.center?.name ?? "",
+      href: card?.code ? `/${card.code}` : p.code ? `/${p.code}` : `/person/${p.id}`, spouse: (card?.spouse && byMember.get(card.spouse)) || null,
+    };
+  });
+  return { rows, list, lead: (l: Lesson | null) => (l && rows[all.indexOf(l)]?.[0]) ?? null };
+}
+
+/** 教材打得開才往下做；打不開把原因講清楚（沒登入 401、沒有權限 403、會員中心沒回答 503）。 */
+export function openLesson(cat: Catalog, g: CourseGate, id: string): Lesson {
+  const l = cat.lessons.get(id);
+  if (!l) return notFound("這一筆教材");
+  const r = g.lesson(l, true);
+  if (r.open) return l;
+  if (r.why === "draft") return notFound("這一筆教材");
+  if (r.why === "busy") return busy();
+  return fail(r.why === "login" ? 401 : 403, r.why === "login" ? "login_required" : "locked", r.text);
+}
