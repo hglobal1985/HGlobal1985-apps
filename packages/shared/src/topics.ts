@@ -190,29 +190,6 @@ export function cleanTopics(v: unknown): TopicDoc {
   ) as TopicDoc["set"];
   return { groups, set };
 }
-
-/** 兩份設定差在哪裡（修改紀錄、儲存前的一句話）：最多列三項。 */
-export function topicDiff(a: TopicDoc, b: TopicDoc, videos: TopicItem[]): string {
-  const out: string[] = [];
-  for (const w of KINDS) {
-    const pa = new Map(planOf(a, w, videos).rows.map((r) => [r.group.id, r.n]));
-    for (const r of planOf(b, w, videos).rows) {
-      const same = JSON.stringify(a.set[w][r.group.id] ?? null) === JSON.stringify(b.set[w][r.group.id] ?? null);
-      if (!same) out.push(`${KIND_LABEL[w]}：${r.group.name} ${pa.get(r.group.id) ?? 0} → ${r.n}`);
-    }
-  }
-  const ga = new Map(a.groups.map((g) => [g.id, g]));
-  for (const g of b.groups) {
-    const old = ga.get(g.id);
-    if (!old) out.push(`新增一色「${g.name}」`);
-    else if (old.name !== g.name) out.push(`「${old.name}」改名「${g.name}」`);
-    else if (JSON.stringify(old.tags) !== JSON.stringify(g.tags)) out.push(`改了「${g.name}」包含的標籤`);
-  }
-  for (const g of a.groups) if (!b.groups.some((x) => x.id === g.id)) out.push(`移除「${g.name}」這一色`);
-  if (!out.length && JSON.stringify(a.groups.map((g) => g.id)) !== JSON.stringify(b.groups.map((g) => g.id))) out.push("調整顏色的先後順序");
-  return out.length > 3 ? `${out.slice(0, 3).join("、")}…等 ${out.length} 項` : out.join("、");
-}
-
 /** 關鍵字整理：去空白與標點，2～12 個字（英文最多 24）。不合格回空字串。 */
 export function cleanKw(v: unknown): string {
   const s = typeof v === "string" ? v.normalize("NFKC").replace(/[「」『』《》〈〉【】［］()（）#＃"'“”‘’、，,。．.!！?？:：;；|｜/／\\]/g, " ").replace(/\s+/g, " ").trim() : "";

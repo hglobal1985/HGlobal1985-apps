@@ -145,7 +145,7 @@ test("繳作業的通知：即時去問；讀不到只說讀不到，不影響�
   assert.deepEqual((await me.get("/notices/homework")).body, { ok: false, origin: "https://homework.hglobal1985.com", items: [] });
   assert.deepEqual((await w.as("guest").get("/homework/total")).body, { total: 12 }, "記著的還能用");
 });
-test("明天開課：前一天晚上通知已經報名的人，一門課只提醒一次；課表：不知道誰沒傳就誰都不提醒", async () => {
+test("明天開課：前一天晚上通知已經報名的人，一門課只提醒一次；課表：只催還沒上傳的中心的會長、音控", async () => {
   const w = await start();
   const now = Date.parse(`${twDay()}T20:30:00+08:00`);
   w.env.DB.raw.prepare("UPDATE courses SET starts_on = ? WHERE id = 'c-class'").run(addDays(twDay(now), 1));
@@ -158,7 +158,10 @@ test("明天開課：前一天晚上通知已經報名的人，一門課只提�
   assert.deepEqual([n.m, n.title, n.body.includes("明天開課")], ["partner", "明天開課提醒", true]);
   assert.deepEqual([remindMonth({ target: "this" }, now), remindMonth({ target: "next" }, Date.parse("2026-12-31T23:00:00+08:00"))], [twDay(now).slice(0, 7), "2027-01"]);
   w.set("schedule_remind", { on: true, target: "this", startDay: 1, everyDays: 1, hour: 8 });
-  assert.equal(await scheduleTick(w.job(), Date.parse(`${twDay()}T10:00:00+08:00`)), 0);
+  w.env.DB.raw.exec("UPDATE versions SET n = n + 1");
+  assert.equal(await scheduleTick(w.job(), Date.parse(`${twDay()}T10:00:00+08:00`)), 2, "示範一中心的會長、音控");
+  assert.equal(await scheduleTick(w.job(), Date.parse(`${twDay()}T11:00:00+08:00`)), 0, "同一天只催一次");
+  w.env.DB.raw.prepare("INSERT INTO center_schedules (unit_id, ym, pic_key, at) VALUES ('u1', '2026-12', 'schedule/u1/a.jpg', '2026-12-01')").run();
   assert.deepEqual(await remindSchedules(w.job(), "2026-12"), { centers: 0, people: 0 });
 });
 test("每月學習報告：一人一月一封；數字來自學習紀錄；關掉的不寄；寄信忙就晚點再寄、不算次數", async () => {
@@ -206,5 +209,5 @@ test("後台通知設定：每一種的響法和寄信可以改、可以復原�
   await boss.post(`/undo/${saved.undo.id}`);
   assert.equal((await boss.get("/admin/notices")).body.rules.quietFrom, page.rules.quietFrom);
   assert.equal((await w.as("secretary").get("/admin/notices")).status, 403);
-  assert.equal((await w.as("secretary").get("/admin/schedule-remind")).body.missing, null, "課表還查不到：說不知道，不說都傳了");
+  assert.deepEqual((await w.as("secretary").get("/admin/schedule-remind")).body.missing.map((x: any) => x.id), ["u1", "u2", "u3"], "還沒上傳課表的中心");
 });

@@ -3,7 +3,7 @@
  * 瀏覽器規定「碰過螢幕」才准出聲。碰到的那一刻就向兩個播放器都要好許可，順便打開聲音；那一下不可以又當成暫停。
  * 每次進來預設有聲音；自己按的靜音只在這一次有效，下次進短影音又是有聲音（杜杜龍 2026-12-22）。
  */
-import { IOS, now, standalone, touching } from "./env.ts";
+import { IOS, now, standalone, touched, touching } from "./env.ts";
 import type { Player } from "./player/types.ts";
 
 export type Sound = {
@@ -41,6 +41,8 @@ export function sound(root: HTMLElement, h: { each(f: (p: Player) => void): void
     },
     renew() {
       want = true;
+      // 剛剛按了分頁進來的：這一下就算「碰過」，直接有聲音，不用再點一次。
+      allowed ||= touching() || (!IOS && touched());
       if (allowed && muted) s.set(false, false);
     },
   };

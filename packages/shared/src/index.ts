@@ -20,3 +20,4 @@ export * from "./text.ts";
 export * from "./time.ts";
 export * from "./topic-say.ts";
 export * from "./topics.ts";
+export * from "./walk/center.ts";

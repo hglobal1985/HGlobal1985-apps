@@ -4,7 +4,8 @@ import { useSession } from "@kit/session";
 import { createStore } from "@kit/store";
 import { useNewVersion, useOnline } from "./watch";
 
-const BarRows = lazy(() => import("./bar-rows"));
+/** 剛好就是斷線才下載不到：這次先不顯示，不可以讓整個 App 壞掉（平常在 always.tsx 就先下載好了）。 */
+const BarRows = lazy(() => import("./bar-rows").catch(() => ({ default: (() => null) as unknown as typeof import("./bar-rows").default })));
 /** 會員先按掉「有新版」了，這次打開就不再提。 */
 export const later = createStore(false);
 

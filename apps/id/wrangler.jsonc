@@ -18,9 +18,9 @@
   // 資料庫在新加坡：讓程式在資料庫旁邊跑，一次請求只過一次海。
   "placement": { "mode": "smart" },
   "d1_databases": [
-    // database_id：帶頭的建好兩個資料庫之後換成真的編號（ROSTER 要和 wrangler.roster.jsonc 那一份相同）。
-    { "binding": "ROSTER", "database_name": "hg-roster", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations-roster" },
-    { "binding": "VAULT", "database_name": "hg-vault", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations-vault" }
+    // ROSTER 的編號要和 wrangler.roster.jsonc 那一份相同。
+    { "binding": "ROSTER", "database_name": "hg-roster", "database_id": "b15288eb-7c32-401b-b678-497a05f96503", "migrations_dir": "migrations-roster" },
+    { "binding": "VAULT", "database_name": "hg-vault", "database_id": "4a6ed248-77e1-422a-bb94-e3f8b257c6b9", "migrations_dir": "migrations-vault" }
   ],
   // 頭像、社群圖示、獎章圖、備份。
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "hglobal-id-files" }],

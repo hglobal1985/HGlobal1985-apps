@@ -322,4 +322,17 @@ for (const [who, ua] of [["安卓", PIXEL], ["iPhone 的識別字串", IPHONE]])
     return p;
   });
 
+const LINE = "Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 Line/14.19.1/IAB";
+await check("在 LINE 裡打開：只有花園，按了把原本的網址原樣帶出去；沒打開才出現複製網址", async (ok, go) => {
+  const p = await go("/course/12?r=ABC&m=XL", { ua: LINE });
+  ok(await p.until(() => document.querySelector(".og-run .og-go")), "花園沒有開始播");
+  ok(await p.evaluate(() => !document.getElementById("hg-data") && !window.__HG && document.querySelectorAll("script[src]").length === 0), "載了 App 的東西");
+  const went = [];
+  p.on("request", (r) => r.isNavigationRequest() && went.push(r.url().replace(demo.url, "")));
+  await p.tap(195, 740);
+  await wait(2300);
+  ok(went[0] === "/course/12?r=ABC&m=XL&openExternalBrowser=1", `帶出去的網址是 ${went[0]}`);
+  ok(await p.until(() => document.querySelector(".og-help button")?.textContent === "複製網址", 5000), "沒打開時沒有說怎麼辦");
+  return p;
+});
 await finish();
