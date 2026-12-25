@@ -13,8 +13,8 @@ export type PageLesson = LessonRow & {
 };
 /** 教材分成幾塊。沒有區塊的排最前面（id、title 是空的）；from＝這一塊的內容來自另一門課。 */
 export type PageBlock = { id: string; no: number | null; title: string; from: { title: string; path: string } | null; lessons: string[] };
-/** 上台的人。href＝認識他。 */
-export type PagePerson = Who & { avatar: string | null; center: string; href: string };
+/** 上台的人。href＝認識他；spouse＝也在這門課上台的另一半（兩個人合成一行）。 */
+export type PagePerson = Who & { avatar: string | null; center: string; href: string; spouse: string | null };
 
 /** 課程頁（GET /courses/:id）。鎖住時（card.gate.open＝false）教材照樣列出來，每一筆自己的 gate 說能不能看。 */
 export type CoursePage = {
@@ -34,11 +34,14 @@ export type CoursePage = {
   done: number;
   /** 我能不能改這門課、發布教材。 */
   can: { edit: boolean; materials: boolean };
+  /** 分享出去以後搬到別門課的教材：分享編號 → 現在的網址（App 裡點連結不經過伺服器轉址，由畫面換過去）。 */
+  moved: Record<string, string>;
 };
 
 export type PlaySource =
   | { type: "yt"; id: string }
-  | { type: "hls"; url: string }
+  /** 串流。zero＝這個網址的第 0 秒是影片原始的第幾秒（只開放起訖那一段的，時間會從頭算）。 */
+  | { type: "hls"; url: string; zero: number }
   /** 整個檔案：影片或聲音。 */
   | { type: "file"; url: string; sound: boolean };
 /** 播一筆教材要的全部（GET /lessons/:id/play）。秒數都是影片原始的秒數。 */
@@ -71,8 +74,11 @@ export type PlayInfo = {
   every: number;
 };
 
-/** 回報看了哪幾格（POST /watch）：一次可以好幾筆（離線看的回來再補送）。long＝這一段多長。 */
-export type WatchSend = { lesson: string; key: string; cells: string; pos: number; long: number };
+/**
+ * 回報看了哪幾格（POST /watch）：一次可以好幾筆（離線看的回來再補送）。
+ * long＝這一段多長；sec＝上次回報到現在真的播了幾秒；on＝在哪一門課的頁面看的。
+ */
+export type WatchSend = { lesson: string; key: string; cells: string; pos: number; long: number; sec: number; on?: string };
 /** fresh＝剛剛看完這一筆；course＝連整門課都看完了。 */
 export type WatchBack = { lesson: string; play: string; cells: string; pct: number; done: boolean; fresh: boolean; course: boolean };
 

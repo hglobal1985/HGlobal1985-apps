@@ -104,6 +104,8 @@ function learn(m, all) {
 /** 要請杜杜龍看一眼的：不影響上線，也不會少任何功能。 */
 function lists(m, all) {
   const name = (x) => x.visible ?? "（未填本名）";
+  // 大頭照平常都在檔案桶裡；剛好有一張還沒搬出資料庫的，才請本人再放一次
+  for (const r of m.old.id.all("SELECT member_id FROM member_avatars WHERE length(data) > 0").filter((r) => all.has(r.member_id))) m.skip("大頭照", r.member_id, name(all.get(r.member_id)), "檔案還沒搬進檔案桶", "請本人再放一次大頭照");
   const members = [...all.values()].filter((x) => x.registered);
   const loose = Map.groupBy([...all.values()].filter((x) => x.row.unit_text && !["無", "不知道"].includes(x.row.unit_text)), (x) => x.row.unit_text);
   if (loose.size) m.note(`填的中心不在清單上（照舊顯示他們打的字，後台「組織」可以選它其實是哪一個中心）：${[...loose].map(([text, l]) => `${text}（${l.map(name).join("、")}）`).join("、")}`);

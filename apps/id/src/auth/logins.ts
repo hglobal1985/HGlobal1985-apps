@@ -3,7 +3,7 @@
  * 登入沒有到期這回事。會結束只有四種情況：本人登出、停用、強制登出、刪除帳號，全部走這個檔案的 endAll／endGroups。
  */
 import type { Ctx } from "../env.ts";
-import { hashSecret, newUuid, randomToken, same, splitToken } from "../lib/crypto.ts";
+import { hashSecret, newUuid, randomToken, same, SECRET, splitToken } from "../lib/crypto.ts";
 import { batch, both, event, marks, row, rows, type Stmt, st } from "../lib/db.ts";
 
 export type LoginKind = "new" | "app" | "shared" | "web";
@@ -42,7 +42,8 @@ export async function findNew(c: Ctx, token: unknown, app: string): Promise<Logi
 /** 舊接法的長期憑證、共用登入：編號找得到、密碼對、還沒結束才算。via＝拿的是 App 那一把還是瀏覽器 Cookie 那一把。 */
 export async function findOld(c: Ctx, token: unknown, kind: "app" | "shared" | "web", via: "token" | "cookie" = "token"): Promise<Login | null> {
   const t = splitToken(token);
-  if (!t) return null;
+  // 舊會員中心網頁的登入只有一串隨機碼，前面沒有編號：用雜湊找，搬過來的人才不用重新登入
+  if (!t) return kind === "web" && typeof token === "string" && SECRET.test(token) ? row<Login>(c.vault, `SELECT * FROM logins WHERE hash = ? AND kind = 'web' AND ${LIVE}`, await hashSecret(token)) : null;
   const x = await row<Login>(c.vault, `SELECT * FROM logins WHERE id = ? AND kind = ? AND ${LIVE}`, t.id, kind);
   if (!x) return null;
   const hash = await hashSecret(t.secret);

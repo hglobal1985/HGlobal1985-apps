@@ -155,6 +155,11 @@ test("拆回：合併以後又改過的欄位不動；超過七天不能拆", as
   const again = await boss.ok<{ merge: string }>("merge/do", { kept: "newbie", dropped: "waiting", picks: {}, ok: "ok" });
   w.clock.tick(8 * 86_400);
   await (await as(w, "super")).no("merge/undo", { id: again.merge }, "too_late");
+  // 搬家前在舊系統合併的，沒有留底：清單上看得到，但是不能拆
+  w.vault.raw.exec(`INSERT INTO merges (id, kept, dropped, at) VALUES ('old-merge', 'partner', 'fresh', '${w.clock.now.toISOString()}')`);
+  const boss2 = await as(w, "super");
+  assert.equal((await boss2.ok<{ list: { id: string; canUndo: boolean }[] }>("merge/list")).list.find((x) => x.id === "old-merge")?.canUndo, false);
+  await boss2.no("merge/undo", { id: "old-merge" }, "no_copy");
 });
 
 test("合併：有一邊按過「登出全部」，另一邊正在用的登入不會被登出", async () => {
