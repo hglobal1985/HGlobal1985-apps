@@ -44,7 +44,7 @@ function hints(feed: ReelFeed | null): string {
 
 /** 前半。程式寫成 module：瀏覽器等整頁都到了才執行，所以可以放在資料前面。 */
 export const reelTop = ({ meta, assets: a }: Pick<ReelPage, "meta" | "assets">): string =>
-  `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta, assets: a, css: a.css, dark: true, end: `<script type="module">${a.js}</script>` })}<body>`;
+  `<!DOCTYPE html><html lang="zh-Hant">${headHtml({ meta, assets: a, css: a.css, dark: true, end: `<link rel="preconnect" href="https://i.ytimg.com"><script type="module">${a.js}</script>` })}<body>`;
 /** 後半。boot 是 null＝資料查不到：舞台和 App 會自己再問。 */
 export function reelRest(o: Omit<ReelPage, "boot"> & { boot: BootData | null }): string {
   const { assets: a, boot } = o;

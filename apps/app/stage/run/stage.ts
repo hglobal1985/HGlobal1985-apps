@@ -136,7 +136,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       g.cover(true);
       g.center();
     },
-    ready: () => undefined,
+    ready: () => wake(),
     tick(p, sec) {
       if (p !== pl.now()) return;
       g.moved();
@@ -216,6 +216,14 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   const prepare = () => {
     const i = dk.at() + 1;
     if (shown && !tk.on()) pl.prepare(reelAt(i), i);
+  };
+  /** 下一支也準備好了：把後面第一支 YouTube 先叫醒，輪到它才會馬上播。手機開了省流量就不要。 */
+  const wake = () => {
+    if (!shown || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    for (let i = dk.at() + 2; i < dk.at() + 7; i++) {
+      const r = reelAt(i);
+      if (r?.source.type === "yt") return pl.warm(r, i);
+    }
   };
   /** 換到第 i 頁（已經決定了）：先讓它開始播，再處理其他的。 */
   function enter(i: number, ms: number, sec = 0) {

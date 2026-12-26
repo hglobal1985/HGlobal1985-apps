@@ -239,6 +239,7 @@ export function video(box: HTMLElement, out: Report): Player {
       open(src, r.source.type === "hls");
       go();
     },
+    ready: () => !!r && el.readyState >= 3,
     sec: () => Math.max(0, el.currentTime - start),
     drop() {
       job++;

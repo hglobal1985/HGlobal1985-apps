@@ -5,25 +5,36 @@
 import { usePathname } from "expo-router";
 import { useEffect, type ComponentType } from "react";
 import { View } from "react-native";
-import { useApi } from "@kit/data";
+import { peek, useApi, warm as ahead } from "@kit/data";
 import { go } from "@kit/layers";
-import { Avatar, Button, EmptyState, ErrorView, lazyPage, ListRow, Loading, Screen } from "@kit/ui";
+import { Avatar, Button, EmptyState, ErrorView, lazyPart, ListRow, Loading, Screen, type LazyPart } from "@kit/ui";
 import { asksAt, atMoved, atUrl, movedPath } from "@shared/routes.ts";
 import type { At, AtKind } from "@shared/boot.ts";
 import { useSearch } from "./search.ts";
+import { Waiting } from "./waiting.tsx";
 
 /** rest＝再後面那一段（雲端檔案的資料夾、檔案編號）。 */
 export type ShortProps = { id: string; path: string; rest?: string };
-const PAGES: Partial<Record<AtKind, ComponentType<ShortProps>>> = {
-  course: lazyPage<ShortProps>(() => import("@/features/play/course-page")),
-  series: lazyPage<ShortProps>(() => import("@/features/find/series-page")),
-  brand: lazyPage<ShortProps>(() => import("@/features/find/brand-page")),
-  center: lazyPage<ShortProps>(() => import("@/features/centers/center-page")),
-  person: lazyPage<ShortProps>(() => import("@/features/people/person-page")),
-  locker: lazyPage<ShortProps>(() => import("@/features/locker/locker-page")),
-  list: lazyPage<ShortProps>(() => import("@/features/lists/list-page")),
-  recipe: lazyPage<ShortProps>(() => import("@/features/recipes/recipe-page")),
+/** 等的時候用外框認得的那一種：伺服器先畫好的內容要等這一頁真的出來才拿掉。 */
+const page = (load: () => Promise<{ default: ComponentType<ShortProps> }>): LazyPart<ShortProps> => lazyPart(load, <Waiting />);
+const PAGES: Partial<Record<AtKind, LazyPart<ShortProps>>> = {
+  course: page(() => import("@/features/play/course-page")),
+  series: page(() => import("@/features/find/series-page")),
+  brand: page(() => import("@/features/find/brand-page")),
+  center: page(() => import("@/features/centers/center-page")),
+  person: page(() => import("@/features/people/person-page")),
+  locker: page(() => import("@/features/locker/locker-page")),
+  list: page(() => import("@/features/lists/list-page")),
+  recipe: page(() => import("@/features/recipes/recipe-page")),
 };
+/** 手指碰到連結就先問好是什麼，那一頁的程式和內容一起拿：按下去就有畫面，不用問一樣等一樣。 */
+export async function warm(path: string): Promise<unknown> {
+  if (!asksAt(path)) return;
+  await ahead(atUrl(path));
+  const at = peek<At>(atUrl(path));
+  at?.first.forEach((p) => void ahead(p));
+  return at && PAGES[at.kind]?.load();
+}
 const NotFoundButtons = () => (
   <View style={{ gap: 10, alignSelf: "stretch", maxWidth: 320 }}>
     <Button label="回首頁" icon="home" onPress={() => go("/home", "replace")} />
@@ -54,7 +65,7 @@ export default function ShortPage() {
         <ErrorView fail={fail} onRetry={() => void reload()} />
       </Screen>
     );
-  if (!data && !fail && asksAt(path, search)) return <Loading />;
+  if (!data && !fail && asksAt(path, search)) return <Waiting />;
   return (
     <Screen title="找不到這一頁">
       <EmptyState title="找不到這一頁" body="網址可能打錯了，或是這一頁已經拿掉。" action={<NotFoundButtons />} />
