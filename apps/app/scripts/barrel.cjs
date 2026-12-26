@@ -97,6 +97,8 @@ function barrelPlugin({ types: t }, { web = true } = {}) {
 function barrelKey() {
   for (const n of Object.keys(BARRELS)) table(n);
   const h = require("node:crypto").createHash("sha1").update(fs.readFileSync(__filename));
+  // 另一個編譯外掛改了，也要全部重新編譯。
+  for (const f of ["one-copy.cjs", "web-lite/interop.js"]) h.update(fs.readFileSync(path.join(__dirname, f)));
   for (const f of [...files].sort()) h.update(f).update(fs.readFileSync(f));
   return h.digest("hex").slice(0, 12);
 }
