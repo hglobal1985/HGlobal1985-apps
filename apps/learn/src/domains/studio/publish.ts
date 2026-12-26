@@ -49,7 +49,7 @@ const clashError = async (c: Ctx, cur: Loaded, clashes: Omit<Clash, "by" | "at">
 };
 
 /** 一張卡：算好要寫什麼（還沒寫）。沒有改變回 null。 */
-async function prepare(c: Ctx, d: Desk, x: Change): Promise<Ready | null> {
+async function prepare(c: Ctx, d: Desk, x: Change, claimed: Set<string>): Promise<Ready | null> {
   const cur = x.id ? await loadCourse(c, x.id) : null;
   if (x.id && (!cur || cur.trashed)) return notFound("這張卡");
   const can = canOf(d, x.id);
@@ -69,7 +69,7 @@ async function prepare(c: Ctx, d: Desk, x: Change): Promise<Ready | null> {
   const media = await mediaFor(c, cur?.media ?? {}, next);
   const people = await matchPeople(c, d.cat, base, next);
   const got = derive(d.cat, base, people.doc, (m) => (m ? (media.get(m) ?? null) : null), c.now);
-  const url = planUrls(c, d.cat, id, { course: d.cat.courses.get(id) ?? null, urlName: cur?.urlName ?? null, matUrl: cur?.matUrl ?? null }, got.doc);
+  const url = planUrls(c, d.cat, id, { course: d.cat.courses.get(id) ?? null, urlName: cur?.urlName ?? null, matUrl: cur?.matUrl ?? null }, got.doc, claimed);
   if (url.problem) return fail(400, "check", url.problem, { problems: [{ path: "c.url", text: url.problem }] });
   const out = saveStmts(c, d.cat, { id, cur, got, url, shortMax: (await c.settings("shorts")).maxMinutes, by: c.me.id, note: x.note ?? "" }, [...people.stmts]);
   if (cur && !Object.keys(out.edits).length) return null;
@@ -100,7 +100,9 @@ export async function publish(c: Ctx, changes: Change[], label = "已發布", ex
     c.forget();
     const d = await deskOf(c);
     const ready: (Ready | null)[] = [];
-    for (const x of changes) ready.push(await prepare(c, d, x));
+    // 這一批前面的卡剛拿走的網址名稱：後面的卡不可以再拿同一個。
+    const claimed = new Set<string>();
+    for (const x of changes) ready.push(await prepare(c, d, x, claimed));
     const todo = ready.filter((r): r is Ready => !!r);
     const done = (r: Ready | null, i: number): Done => (r ? { id: r.id, ver: r.out.ver, changed: true } : { id: changes[i]!.id!, ver: 0, changed: false });
     if (!todo.length) return { done: ready.map(done), undo: null };

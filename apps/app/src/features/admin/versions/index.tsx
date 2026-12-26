@@ -50,7 +50,7 @@ export default function Versions() {
                   <Text variant="caption" tone="muted">
                     {agoText(data.preview.at)}放上來的
                   </Text>
-                  <View style={{ flexDirection: "row", gap: sp(10) }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: sp(10) }}>
                     <Button variant="secondary" label="回正式版" onPress={() => goAway("/preview/off")} />
                     <Button icon="eye-outline" label="進去看" onPress={() => goAway("/preview")} />
                   </View>
@@ -113,11 +113,11 @@ function Notice({ r }: { r: Release }) {
   );
 }
 function Old({ r, can, reload }: { r: Release; can: boolean; reload: () => void }) {
-  const { sp } = useTheme();
+  const { sp, big } = useTheme();
   const { busy, swap } = useSwap(reload);
   return (
-    <Card style={{ flexDirection: "row", alignItems: "center", gap: sp(12) }}>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+    <Card style={big ? { gap: sp(8) } : { flexDirection: "row", alignItems: "center", gap: sp(12) }}>
+      <View style={{ flex: big ? undefined : 1, minWidth: 0, gap: 2 }}>
         <Text bold lines={2}>
           {r.note || whenText(r.at)}
         </Text>
