@@ -10,7 +10,7 @@ import { cookies } from "../../kernel/http.ts";
 import { logError } from "../../kernel/log.ts";
 import type { CourseGate } from "../catalog/access.ts";
 import type { Catalog } from "../catalog/types.ts";
-import { apart, clipReel, clipsOf, pickClips, quickFirst } from "./clips.ts";
+import { apart, clipReel, clipsOf, pickClips, quickFirst, sameVideo } from "./clips.ts";
 import { type Line, readLine, writeLine } from "./cursor.ts";
 import { type Grid, pickGrid, posterGrid } from "./grids.ts";
 import { type Show, reelsOf } from "./items.ts";
@@ -36,7 +36,7 @@ export async function reelsFeed(c: Ctx): Promise<ReelFeed> {
   const now: Line = more ? { ...line } : await draw(c, g, pool, s, mine!, line ?? { tab, round: 0, given: 0, seed: Math.floor(Math.random() * 2 ** 31), mark: "", rest: [] });
 
   const shows: Show[] = shared && "show" in shared ? [shared.show] : [];
-  if (!line && tab !== "center") await opening(c, pool, s, now, mine!, shows);
+  if (!line && tab !== "center") await opening(c, g, pool, s, now, mine!, shows);
   const had = new Set(shows.flatMap((x) => ("l" in x ? [x.l.play] : [])));
   while (shows.length < SIZE && now.rest.length) {
     const x = pool.list[now.rest.shift()!];
@@ -134,12 +134,19 @@ function popOf(c: Ctx, pool: Pool): ReadonlyMap<string, number> {
 }
 
 // ───────────── 開場 ─────────────
-/** 最前面放幾支自己主機的短片：一秒多就開始播。keep＝正在看的那一支會留著，少放一支。 */
-async function opening(c: Ctx, pool: Pool, s: ReelRules, line: Line, mine: Mine, shows: Show[]): Promise<void> {
+/** 最前面放幾支自己主機的短片：一秒多就開始播，後面的 YouTube 趁這段時間在背後準備。keep＝正在看的那一支會留著，少放一支。 */
+async function opening(c: Ctx, g: CourseGate, pool: Pool, s: ReelRules, line: Line, mine: Mine, shows: Show[]): Promise<void> {
   const order = line.rest.map((i) => pool.list[i]!);
-  const all = await clipsOf(c);
-  const last = new Set((cookies(c.req).get("hg_clip") ?? "").split("."));
-  const clips = pickClips(all, order, Math.max(0, s.openers - (c.q("keep") ? 1 : 0)), { rand: Math.random, seen: mine.seen, last });
+  const [all, cat] = await Promise.all([clipsOf(c), c.catalog()]);
+  const last = (cookies(c.req).get("hg_clip") ?? "").split(".").filter(Boolean);
+  // 這一輪只排了一百多支，有短片的大卡不一定排到：不夠的時候，再從他看得到的全部影片裡找。
+  function* near(): Iterable<Choice> {
+    yield* order;
+    yield* visible(cat, pool, g, line.tab, mine);
+  }
+  // 打開的就是別人分享的短片：它已經在第一支了，不要再出現一次；同一支影片的另一段也留到下次。
+  const rest = all.filter((k) => !shows.some((x) => "clip" in x && (x.clip.id === k.id || sameVideo(x.clip, k))));
+  const clips = pickClips(rest, near(), Math.max(0, s.openers - (c.q("keep") ? 1 : 0)), { rand: Math.random, seen: mine.seen, last });
   shows.push(...clips.map((clip) => ({ id: clipReel(clip.id), clip })));
   const first = !all.length && s.openers && !c.q("keep") ? quickFirst(order) : undefined;
   const at = new Map(pool.list.map((x, i) => [x.id, i]));

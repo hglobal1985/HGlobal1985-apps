@@ -73,12 +73,27 @@ test("放進大卡、換掉、收起、排順序、刪除、復原；短影音�
   await w.as("super").post(`/undo/${gone.body.undo.id}`, {});
   assert.deepEqual((await card(w, "s-night")).clips.map((k) => k.title), ["代表短片 2", "十二月開場"]);
 });
-test("一張大卡最多 5 支；系列刪掉後晚上收走", async () => {
+test("放進去的回答沒有傳回來、又送一次：還是同一支；換掉的也一樣", async () => {
   const w = await world();
-  for (let i = 1; i <= 5; i++) assert.equal((await made(w, "s-new", `第 ${i} 支`, i)).status, 200);
-  assert.equal((await made(w, "s-new", "第六支", 6)).status, 409);
+  const q = "kind=series&target=s-night";
+  const [file, cover] = [await send(w, q, good(1)), await send(w, q, jpg(1))];
+  const body = { kind: "series", target: "s-night", title: "開場", file, cover, seconds: 50, width: 1280, height: 720, source: "示範.mp4（從 1:12 開始）" };
+  const a = await w.as("super").post("/admin/openers", body);
+  const again = await w.as("super").post("/admin/openers", body);
+  assert.deepEqual([again.status, again.body.id, again.body.undo], [200, a.body.id, null]);
+  const swap = { ...body, file: await send(w, q, good(2)), cover: await send(w, q, jpg(2)), swap: a.body.id };
+  const b = await w.as("super").post("/admin/openers", swap);
+  assert.deepEqual([(await w.as("super").post("/admin/openers", swap)).body.id, (await card(w, "s-night")).clips.map((x) => x.id)], [b.body.id, [b.body.id]]);
+});
+test("一張大卡最多 10 支；系列刪掉後晚上收走", async () => {
+  const w = await world();
+  for (let i = 1; i <= 10; i++) assert.equal((await made(w, "s-new", `第 ${i} 支`, i)).status, 200);
+  const more = await made(w, "s-new", "第十一支", 11);
+  assert.deepEqual([more.status, more.body.error.message], [409, "一張大卡最多放 10 支，先刪掉或換掉一支"]);
+  const clips = (await card(w, "s-new")).clips;
+  assert.equal((await made(w, "s-new", "換上來的", 12, { swap: clips[9]!.id })).status, 200, "滿了還是可以換掉一支");
   w.env.DB.raw.exec("INSERT INTO clips (id, kind, target_id, file_key, created_at, updated_at) VALUES ('cp-x', 'series', 'gone', 'clip/gone/a.mp4', '2026-01-01', '2026-01-01')");
   const r = await sweepOpeners(new Job(w.env, w.exec, { roster: w.roster, id: w.id }, "test", 1, 5));
   assert.equal(r.note, "收走 1 支");
-  assert.equal(w.one<{ n: number }>("SELECT COUNT(*) n FROM clips").n, 5);
+  assert.equal(w.one<{ n: number }>("SELECT COUNT(*) n FROM clips").n, 10);
 });

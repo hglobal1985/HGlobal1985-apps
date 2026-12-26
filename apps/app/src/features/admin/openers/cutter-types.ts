@@ -5,6 +5,8 @@ export type Tape = {
   long: number;
   /** 一格一格的小圖（幾秒的畫面），抓到一張就給一張。 */
   frames: (at: readonly number[], wide: number, each: (i: number, uri: string) => void) => Promise<void>;
+  /** 這一小段的聲音大小（每 0.05 秒一個數字）；沒有聲音、這個瀏覽器讀不懂＝null。 */
+  loud: (from: number, to: number) => Promise<number[] | null>;
   cut: (from: number, to: number, opt?: { onProgress?: (ratio: number) => void; signal?: AbortSignal }) => Promise<Piece>;
   close: () => void;
 };

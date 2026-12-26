@@ -76,10 +76,13 @@ async function proved(c: Ctx, key: unknown, video: boolean): Promise<number> {
   const r = ok ? await row<{ bytes: number }>(c.db, "SELECT bytes FROM images WHERE key = ? AND kind = 'clip'", k) : null;
   return r?.bytes ?? fail(400, "no_file", "短片沒有傳完，請再試一次");
 }
-async function add(c: Ctx): Promise<{ id: string; undo: UndoInfo }> {
+async function add(c: Ctx): Promise<{ id: string; undo: UndoInfo | null }> {
   const b = await c.body<Partial<OpenerNew>>();
   const target = await mustTarget(c, b.kind, b.target);
   const [bytes, , list] = await Promise.all([proved(c, b.file, true), proved(c, b.cover, false), rows<Row>(c.db, "SELECT * FROM clips WHERE kind = ? AND target_id = ? ORDER BY pos", target.kind, target.id)]);
+  // 其實第一次就放好了，只是回答沒有傳回去（網路斷一下）：還是同一支，不要變成兩支。
+  const same = list.find((r) => r.file_key === b.file);
+  if (same) return { id: same.id, undo: null };
   const old = b.swap ? (list.find((r) => r.id === b.swap) ?? notFound("要換掉的那一支")) : null;
   if (!old && list.length >= OPENER_MAX) return fail(409, "full", `一張大卡最多放 ${OPENER_MAX} 支，先刪掉或換掉一支`);
   const id = newId("cp");

@@ -27,7 +27,7 @@ export default function ReelsSettingPage() {
             ))}
           </FormBlock>
           <FormBlock title="相關的設定">
-            <ListRow icon="ph-film-strip-fill" title="開場短影音" subtitle="每張大卡放 5 支代表短片" href="/admin/openers" />
+            <ListRow icon="ph-film-strip-fill" title="開場短影音" subtitle="每張大卡最多放 10 支代表短片" href="/admin/openers" />
             <ListRow icon="people-outline" title="哪種身分多看什麼、少看什麼" subtitle="專區、系列、課程的播放頻率" href="/admin/audience" />
             <ListRow icon="ph-film-slate-fill" title="短影音成效" subtitle="改完看看大家是不是比較不會滑走" href="/admin/reels-stats" />
           </FormBlock>

@@ -1,126 +1,150 @@
 /**
- * 正在剪的這幾支：選好檔案 → 自動挑中間一段 → 可以拖、可以隨機換 → 按「發布」一支一支剪好、上傳、放進大卡。
- *   const cuts = new Cuts({ kind: "series", id });  await cuts.add(await pickFiles({ many: true, accept: "video/*" }));
+ * 正在放的這幾支：選好影片就自動做完——每支隨機截兩段不重疊的 50 秒（60 秒以內整支放）→ 剪好、上傳、放進大卡。
+ *   const cuts = new Cuts({ kind: "series", id, room: 10 }, TOOLS);  void cuts.add(await pickFiles({ many: true, accept: "video/*" }));
+ * 一段一段做，做完就把影片放掉再開下一支：同時開好幾支大檔案，手機會吃不消。
  */
-import { api, errorText, upload } from "@kit/data";
-import { createStore } from "@kit/store";
+import { errorText } from "@kit/data/errors.ts";
+import { createStore } from "@kit/store/store.ts";
 import type { Picked } from "@kit/ui";
 import { nameWithoutExt } from "@shared/links.ts";
-import { type OpenerKind, type OpenerNew, openerEnd, openerMiddle, openerRandom } from "@shared/openers.ts";
+import { OPENER_HUSH, OPENER_SECONDS, type OpenerKind, type OpenerNew, openerEnd, openerQuiet, openerRandom, openerStarts, openerWhole } from "@shared/openers.ts";
 import { clock } from "@shared/time.ts";
-import { again } from "../../files/send.ts";
-import { openTape, type Piece, type Tape } from "./cutter";
+import type { OpenTape, Tape } from "./cutter-types.ts";
 
+/** 要放進大卡的一段。long＝0：還沒看過這支影片多長，不知道要截幾段。 */
 export type Cut = {
-  key: string; name: string; size: number; title: string; /** 原本的檔案，拿來預覽。 */ uri: string;
-  long: number; start: number; pics: readonly (string | null)[];
-  state: "open" | "ready" | "work" | "done" | "bad"; ratio: number; why?: string;
+  key: string; /** 從哪個檔案截的。 */ file: string; name: string; title: string;
+  long: number; start: number; /** 截兩段的第幾段。 */ part?: 1 | 2;
+  /** 開頭已經定了（找過安靜的地方、他自己挑的），不要再移。 */ fixed?: boolean;
+  /** wait 排隊中、open 正在讀、cut 正在剪、send 正在上傳、done 放好了、bad 沒有放成。 */
+  state: "wait" | "open" | "cut" | "send" | "done" | "bad"; ratio: number; why?: string;
+  /** 已經放進大卡的是哪一支：試播、換一段都靠它。 */ id?: string;
+  /** 聲音放不進去，放的是沒有聲音的。 */ mute?: boolean;
 };
-/** 長條上放幾張小圖。 */
-export const PICS = 8;
-type Undo = { id: string; label: string };
-export type Hush = (name: string) => Promise<boolean>;
+type To = { kind: OpenerKind; id: string; /** 這張大卡還有幾格。 */ room: number; /** 換掉哪一支。 */ swap?: string };
+/** 剪片、上傳、放進大卡（真的在 cut-tools.ts；測試時換成假的）。 */
+export type Tools = {
+  open: OpenTape; rand: () => number;
+  send: (path: string, file: Blob, opt: { signal: AbortSignal; headers: Record<string, string>; onProgress: (r: number) => void }) => Promise<{ key: string }>;
+  save: (b: OpenerNew, signal: AbortSignal) => Promise<{ id: string }>;
+};
 
 export class Cuts {
   readonly items = createStore<readonly Cut[]>([]);
-  readonly now = createStore("");
-  private tapes = new Map<string, Tape>();
+  readonly busy = createStore(false);
+  /** 大卡放不下、沒有放的檔案。 */
+  readonly over = createStore<readonly string[]>([]);
   private files = new Map<string, Picked>();
   private halt: AbortController | null = null;
   private n = 0;
-  private to: { kind: OpenerKind; id: string; swap?: string };
-  constructor(to: { kind: OpenerKind; id: string; swap?: string }) {
+  private to: To;
+  private tools: Tools;
+  constructor(to: To, tools: Tools) {
     this.to = to;
+    this.tools = tools;
   }
   private put = (key: string, patch: Partial<Cut>) => this.items.set((l) => l.map((x) => (x.key === key ? { ...x, ...patch } : x)));
-  private one = (key: string): Cut | undefined => this.items.get().find((x) => x.key === key);
+  file = (x: Cut): Picked | undefined => this.files.get(x.file);
+  /** 同一支影片的另一段從第幾秒開始。 */
+  other = (x: Cut): number | undefined => this.items.get().find((k) => k.file === x.file && k.key !== x.key)?.start;
 
+  /** 選好就開始，不用再按什麼；全部做完才回來。 */
   async add(list: readonly Picked[]): Promise<void> {
-    const fresh = list.map((f): [Cut, Picked] => [{ key: `c${++this.n}`, name: f.name, size: f.size, title: nameWithoutExt(f.name).slice(0, 60), uri: f.uri, long: 0, start: 0, pics: [], state: "open", ratio: 0 }, f]);
-    for (const [x, f] of fresh) this.files.set(x.key, f);
-    this.items.set((l) => [...l, ...fresh.map(([x]) => x)]);
-    if (!this.one(this.now.get()) && fresh[0]) this.now.set(fresh[0][0].key);
-    // 一支一支打開：同時開好幾支大檔案，手機會吃不消。
-    for (const [x, f] of fresh) await this.open(x.key, f);
+    const fresh = list.map((f, i): Cut => {
+      const key = `c${++this.n}`;
+      this.files.set(key, f);
+      return { key, file: key, name: f.name, title: nameWithoutExt(f.name).slice(0, 60), long: 0, start: 0, state: "wait", ratio: 0, id: i ? undefined : this.to.swap };
+    });
+    this.items.set((l) => [...l, ...fresh]);
+    await this.run();
   }
-  private async open(key: string, f: Picked): Promise<void> {
-    try {
-      const tape = await openTape(f.file);
-      if (!this.one(key)) return tape.close();
-      this.tapes.set(key, tape);
-      this.put(key, { state: "ready", long: tape.long, start: openerMiddle(tape.long), pics: Array<null>(PICS).fill(null) });
-      await tape.frames(Array.from({ length: PICS }, (_, i) => ((i + 0.5) / PICS) * tape.long), 160, (i, uri) => this.put(key, { pics: (this.one(key)?.pics ?? []).map((p, n) => (n === i ? uri : p)) }));
-    } catch (e) {
-      // 小圖抓不到不影響剪片。
-      if (!this.tapes.has(key)) this.put(key, { state: "bad", why: errorText(e) });
-    }
+  /** 換一段：重新隨機一次，或用他自己挑的（at）。做好才換掉原本那一支。title＝這支現在的名稱（可能改過了）。 */
+  async redo(x: Cut, { at, title }: { at?: number; title?: string } = {}): Promise<void> {
+    const start = at ?? openerRandom(x.long, { now: x.start, other: this.other(x), rand: this.tools.rand });
+    this.put(x.key, { state: "wait", ratio: 0, why: undefined, start, fixed: at !== undefined, title: title || x.title });
+    await this.run();
   }
-  pick = (key: string): void => this.now.set(key);
-  move(key: string, start: number): void {
-    const x = this.one(key);
-    if (x?.state === "ready") this.put(key, { start: Math.min(Math.max(0, Math.round(start * 10) / 10), Math.max(0, x.long - (openerEnd(x.long, 0) || 0))) });
+  /** 沒有放成的再試一次。 */
+  async retry(x: Cut): Promise<void> {
+    this.put(x.key, { state: "wait", ratio: 0, why: undefined });
+    await this.run();
   }
-  random(key: string): void {
-    const x = this.one(key);
-    if (x) this.move(key, openerRandom(x.long, x.start));
-  }
-  name = (key: string, title: string): void => this.put(key, { title });
-  remove(key: string): void {
-    this.tapes.get(key)?.close();
-    this.files.get(key)?.forget();
-    this.one(key)?.pics.forEach((p) => p && URL.revokeObjectURL(p));
-    this.tapes.delete(key);
-    this.files.delete(key);
-    const list = this.items.get();
-    const at = list.findIndex((x) => x.key === key);
-    this.items.set(list.filter((x) => x.key !== key));
-    if (this.now.get() === key) this.now.set((list[at + 1] ?? list[at - 1])?.key ?? "");
-  }
-  /** 全部收起來（關掉面板）。 */
+  /** 還沒做完的有幾段。 */
+  left = (): number => this.items.get().filter((x) => x.state !== "done" && x.state !== "bad").length;
+  stop = (): void => this.halt?.abort();
+  /** 關掉面板：停下來，選好的檔案都放掉。 */
   close(): void {
     this.stop();
-    for (const x of this.items.get()) this.remove(x.key);
+    for (const f of this.files.values()) f.forget();
+    this.files.clear();
+    this.items.set([]);
   }
-  stop = (): void => this.halt?.abort();
-  busy = (): boolean => !!this.halt;
 
-  /** 一支一支剪好、傳上去。hush＝聲音放不進去時問要不要放沒聲音的。回放好幾支、最後一支的復原。 */
-  async publish(hush: Hush): Promise<{ done: number; undo: Undo | null }> {
-    if (this.halt) return { done: 0, undo: null };
+  private async run(): Promise<void> {
+    if (this.halt) return;
     const { signal } = (this.halt = new AbortController());
-    let done = 0;
-    let undo: Undo | null = null;
-    for (const { key } of this.items.get().filter((x) => x.state === "ready")) {
-      if (signal.aborted) break;
-      this.now.set(key);
-      this.put(key, { state: "work", ratio: 0, why: undefined });
+    this.busy.set(true);
+    while (!signal.aborted) {
+      const waiting = this.items.get().filter((k) => k.state === "wait");
+      // 先看完每一支多長：一共幾段、哪幾支放不下，一開始就講清楚。
+      const x = waiting.find((k) => !k.long) ?? waiting[0];
+      if (!x) break;
       try {
-        const got = await this.send(key, hush, signal);
-        if (!got) this.put(key, { state: "ready" });
-        else {
-          done += 1;
-          undo = got;
-          this.put(key, { state: "done", ratio: 1 });
-        }
+        await (x.long ? this.make(x, signal) : this.plan(x));
       } catch (e) {
-        this.put(key, { state: "ready", why: signal.aborted ? undefined : errorText(e) });
+        this.put(x.key, { state: "bad", why: (x.id ? "原本那一段還在。" : "") + (signal.aborted ? "停下來了" : errorText(e)) });
       }
     }
     this.halt = null;
-    return { done, undo };
+    this.busy.set(false);
   }
-  private async send(key: string, hush: Hush, signal: AbortSignal): Promise<Undo | null> {
-    const x = this.one(key)!;
-    const tick = (ratio: number) => this.put(key, { ratio });
-    // 剪片大約佔四分之三的時間，上傳佔四分之一。
-    const piece: Piece = await this.tapes.get(key)!.cut(x.start, openerEnd(x.long, x.start), { signal, onProgress: (r) => tick(r * 0.75) });
-    if (piece.mute && !(await hush(x.name))) return null;
-    const q = `kind=${this.to.kind}&target=${encodeURIComponent(this.to.id)}`;
-    const send = (b: Blob, from: number, part: number) =>
-      again(() => upload<{ key: string }>(`/admin/openers/file?${q}`, b, { signal, headers: { "content-type": b.type }, onProgress: (r) => tick(from + r * part) }), signal);
+  /** 看這支多長、決定截哪幾段；大卡已經滿了就不放。 */
+  private async plan(x: Cut): Promise<void> {
+    const room = this.to.room - this.items.get().filter((k) => k.long).length;
+    if (room <= 0) {
+      this.files.get(x.file)?.forget();
+      this.files.delete(x.file);
+      this.over.set((l) => [...l, x.name]);
+      this.items.set((l) => l.filter((k) => k !== x && k.key !== x.key));
+      return;
+    }
+    this.put(x.key, { state: "open" });
+    const tape = await this.tools.open(this.files.get(x.file)!.file);
+    tape.close();
+    const starts = openerStarts(tape.long, room, this.tools.rand);
+    const parts = starts.map((start, i): Cut => ({ ...x, key: i ? `${x.key}.${i + 1}` : x.key, id: i ? undefined : x.id, long: tape.long, start, state: "wait", part: starts.length > 1 ? ((i + 1) as 1 | 2) : undefined }));
+    this.items.set((l) => l.flatMap((k) => (k.key === x.key ? parts : [k])));
+  }
+  private async make(x: Cut, signal: AbortSignal): Promise<void> {
+    const { key } = x;
+    this.put(key, { state: "open", ratio: 0 });
+    const tape = await this.tools.open(this.files.get(x.file)!.file);
+    let start = x.start;
+    let piece;
+    try {
+      if (!x.fixed) start = await this.calm(tape, start);
+      this.put(key, { state: "cut", start, fixed: true });
+      // 剪片大約佔四分之三的時間，上傳佔四分之一。
+      piece = await tape.cut(start, openerEnd(tape.long, start), { signal, onProgress: (r) => this.put(key, { ratio: r * 0.75 }) });
+    } finally {
+      tape.close();
+    }
+    this.put(key, { state: "send" });
+    const q = `/admin/openers/file?kind=${this.to.kind}&target=${encodeURIComponent(this.to.id)}`;
+    const send = (b: Blob, from: number, part: number) => this.tools.send(q, b, { signal, headers: { "content-type": b.type }, onProgress: (r) => this.put(key, { ratio: from + r * part }) });
     const file = await send(piece.file, 0.75, 0.22);
     const cover = await send(piece.cover, 0.97, 0.02);
-    const body: OpenerNew = { kind: this.to.kind, target: this.to.id, swap: this.to.swap, title: x.title, file: file.key, cover: cover.key, seconds: piece.seconds, width: piece.width, height: piece.height, source: `${x.name}（從 ${clock(x.start)} 開始）` };
-    return (await api<{ undo: Undo }>("POST", "/admin/openers", body, { signal })).undo;
+    // 檔名後面這一段的寫法不可以改：短影音靠它認出同一支影片的兩段（openerVideo）。
+    const source = `${x.name}（${openerWhole(x.long) ? "整支" : `從 ${clock(start)} 開始`}${piece.mute ? "，沒有聲音" : ""}）`;
+    const got = await this.tools.save({ kind: this.to.kind, target: this.to.id, swap: x.id, title: x.title, file: file.key, cover: cover.key, seconds: piece.seconds, width: piece.width, height: piece.height, source }, signal);
+    this.put(key, { state: "done", ratio: 1, id: got.id, mute: piece.mute });
+  }
+  /** 隨機到的位置前後幾秒裡，找一個安靜的地方開始，才不會從一句話中間開始。 */
+  private async calm(tape: Tape, at: number): Promise<number> {
+    if (openerWhole(tape.long)) return 0;
+    const from = Math.max(0, at - OPENER_HUSH.near);
+    // 讀不到聲音不影響放短片：照原本隨機到的位置。
+    const loud = await tape.loud(from, Math.min(tape.long, at + OPENER_HUSH.near)).catch(() => null);
+    return loud ? Math.min(tape.long - OPENER_SECONDS, openerQuiet(at, from, loud)) : at;
   }
 }

@@ -2,7 +2,7 @@
  * 剪 50 秒（網頁版）：在這支手機或電腦上直接剪，只讀那一段、壓成 720p，約 10 MB，原本的影片不會上傳。
  * 剪出來的檔案：播放資訊在最前面、每 1 秒一張完整的畫面，手機一收到開頭就能播。
  */
-import { OPENER_COVER, OPENER_VIDEO, openerSize } from "@shared/openers.ts";
+import { OPENER_COVER, OPENER_HUSH, OPENER_VIDEO, openerSize } from "@shared/openers.ts";
 import type { OpenTape, Piece, Tape } from "./cutter-types.ts";
 
 export type { Piece, Tape };
@@ -68,6 +68,26 @@ export const openTape: OpenTape = async (file) => {
         if (f) each(i, URL.createObjectURL(await toFile(f.canvas, 0.7)));
         i += 1;
       }
+    },
+    async loud(from, to) {
+      if (!sound || !(await sound.canDecode())) return null;
+      const { step } = OPENER_HUSH;
+      const sums = Array.from({ length: Math.ceil((to - from) / step) }, () => ({ sum: 0, n: 0 }));
+      for await (const s of new m.AudioSampleSink(sound).samples(zero + from, zero + to)) {
+        // 兩個聲道都要看：有的影片聲音只錄在其中一邊。
+        for (let ch = 0; ch < Math.min(2, s.numberOfChannels); ch++) {
+          const how = { planeIndex: ch, format: "f32-planar" } as const;
+          const wave = new Float32Array(s.allocationSize(how) / 4);
+          s.copyTo(wave, how);
+          const start = s.timestamp - zero - from;
+          for (let k = 0; k < wave.length; k++) {
+            const at = sums[Math.floor((start + k / s.sampleRate) / step)];
+            if (at) (at.sum += wave[k]! ** 2), (at.n += 1);
+          }
+        }
+        s.close();
+      }
+      return sums.map((x) => (x.n ? Math.sqrt(x.sum / x.n) : 0));
     },
     async cut(from, to, { onProgress, signal } = {}) {
       const target = new m.BufferTarget();

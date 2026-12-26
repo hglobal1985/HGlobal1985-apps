@@ -1,4 +1,4 @@
-/** 開場短影音：找課的每一張大卡放幾支代表短片，會員一打開就播。看得到各放了幾支，點進去試播、換掉、收起、刪除。 */
+/** 開場短影音：找課的每一張大卡放幾支代表短片，會員一打開就播。點還沒放的大卡直接選影片；放過的點進去試播、換掉、收起、刪除。 */
 import { useState } from "react";
 import { View } from "react-native";
 import { useApi } from "@kit/data";
@@ -30,10 +30,7 @@ export default function Openers() {
     if (!canCut()) return flashText("這個瀏覽器不能剪影片，請更新手機，或改用電腦的 Chrome", "bad");
     const room = swap ? 1 : openerRoom(x);
     const got = await pickFiles({ accept: "video/*", many: room > 1 });
-    if (!got.length) return;
-    if (got.length > room) flashText(`這張大卡還可以放 ${room} 支，先放前 ${room} 支`);
-    got.slice(room).forEach((f) => f.forget());
-    setCut({ card: keyOf(x), swap, files: got.slice(0, room) });
+    if (got.length) setCut({ card: keyOf(x), swap, files: got });
   };
   return (
     <AdminScreen code="openers" onRefresh={reload}>
@@ -49,7 +46,7 @@ export default function Openers() {
           {list.length ? (
             <CardGrid min={340} max={3}>
               {list.map((x) => (
-                <Row key={keyOf(x)} x={x} onOpen={() => setOpen(keyOf(x))} onAdd={() => void pick(x)} />
+                <Row key={keyOf(x)} x={x} onOpen={() => (x.clips.length ? setOpen(keyOf(x)) : void pick(x))} onAdd={() => void pick(x)} />
               ))}
             </CardGrid>
           ) : (
@@ -103,11 +100,12 @@ function Row({ x, onOpen, onAdd }: { x: OpenerCard; onOpen: () => void; onAdd: (
               <Text variant="caption" tone="muted" lines={1}>
                 {kindText(x)}
               </Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                {/* 十格要排得進一行：字放大時格子自己變窄，不可以把字擠出去。 */}
                 {Array.from({ length: OPENER_MAX }, (_, i) => (
-                  <View key={i} style={{ width: 16, height: 7, borderRadius: 4, backgroundColor: i < n ? (x.clips[i]!.hidden ? c.warning : c.success) : c.track }} />
+                  <View key={i} style={{ flex: 1, minWidth: 3, maxWidth: 16, height: 7, borderRadius: 4, backgroundColor: i < n ? (x.clips[i]!.hidden ? c.warning : c.success) : c.track }} />
                 ))}
-                <Text variant="caption" tone="muted" style={{ marginLeft: 5 }}>
+                <Text variant="caption" tone="muted" lines={1} style={{ marginLeft: 5, flexShrink: 0 }}>
                   {openerSay(n)}
                 </Text>
               </View>
