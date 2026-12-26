@@ -87,7 +87,7 @@ export default {
       push: modes(app("pushModes", {}), PUSH), mail: modes(app("mailModes", {}), MAIL),
       quietFrom: app("quietFrom", 20), quietTo: app("quietTo", 8), nightFrom: app("nightFrom", 22), digestHour: app("digestHour", 9), todo: !!app("taskDigest", 1),
       // 杜杜龍 2026-12-26 看過格式說 ok、改成每週一次：星期一早上 10 點。舊網站的「每月」那天先關掉了，不照它。
-      weekly: { on: true, day: 1, hour: 10 },
+      weekly: { on: true, day: 1, hour: 10, perDay: 130 },
     });
     m.putSetting("schedule_remind", m.setting("schedule_remind", {}));
   },

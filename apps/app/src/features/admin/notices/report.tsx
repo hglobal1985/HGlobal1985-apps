@@ -22,6 +22,7 @@ export default function Report({ v, set, x }: { v: Weekly; set: (x: Partial<Week
             <SwitchRow icon="mail-outline" label="每週寄學習報告" value={v.on} onChange={(on) => set({ on })} />
             <Stepper label="星期幾寄" hint="寄到前一天為止的七天" value={v.day} min={1} max={7} say={(n) => `星期${"一二三四五六日"[n - 1]}`} onChange={(day) => set({ day })} />
             <Stepper label="幾點開始寄" hint="一分鐘 20 封，慢慢寄完" value={v.hour} min={9} max={20} say={hourSay} onChange={(hour) => set({ hour })} />
+            <Stepper label="一天最多寄幾封" hint="Cloudflare 每天讓我們寄的封數有限（2026 年 12 月是 200 封，會慢慢放寬），要留一些給報名、審核的信。沒寄完的隔天早上接著寄，最多寄三天。" value={v.perDay} min={20} max={2000} step={10} say={(n) => `${n} 封`} onChange={(perDay) => set({ perDay })} />
           </FormBlock>
           <State x={x} />
         </>

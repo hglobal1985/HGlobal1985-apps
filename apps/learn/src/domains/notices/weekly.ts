@@ -32,7 +32,7 @@ export function weekRange(week: string): { from: string; to: string; firstDay: s
   return { from: at(week), to: at(addDays(week, 7)), firstDay: week, nextDay: addDays(week, 7) };
 }
 /** 最近一次該寄的時間（已經到了的），寄的是到前一天為止的七天。 */
-export function weeklyMoment(now: number, w: NoticeRules["weekly"]): { at: number; week: string } {
+export function weeklyMoment(now: number, w: Pick<NoticeRules["weekly"], "day" | "hour">): { at: number; week: string } {
   const on = addDays(weekStart(twDay(now)), w.day - 1);
   const at = Date.parse(`${on}T00:00:00Z`) + w.hour * H - TW;
   return at <= now ? { at, week: addDays(on, -7) } : { at: at - WEEK, week: addDays(on, -14) };
@@ -158,11 +158,19 @@ export async function weeklyTick(j: Job, now = Date.now()): Promise<number> {
     await run(j.db, "INSERT OR IGNORE INTO day_marks (name, day) VALUES (?, ?)", listed, week);
   }
   if (!(await mailOpen(j))) return 0;
+  if (!(await row(j.db, "SELECT 1 AS x FROM weekly_reports WHERE week = ? AND state = 'wait' AND next_at <= ? LIMIT 1", week, iso(now)))) return 0;
+  // Cloudflare 每天讓我們寄的封數有限（2026-12-26 查到 200 封）：一天只寄一部分，留給報名、審核那些重要的信；剩下的明天早上接著寄。
+  const today = await row<{ n: number }>(j.db, "SELECT COUNT(*) AS n FROM weekly_reports WHERE week = ? AND state = 'sent' AND sent_at >= ?", week, iso(Date.parse(`${twDay(now)}T00:00:00+08:00`)));
+  const room = cfg.perDay - (today?.n ?? 0);
+  if (room <= 0) {
+    await run(j.db, "UPDATE weekly_reports SET next_at = ?1 WHERE week = ?2 AND state = 'wait'", iso(Date.parse(`${addDays(twDay(now), 1)}T09:00:00+08:00`)), week);
+    return 0;
+  }
   // 先佔住（10 分鐘後才能再拿）再寄：寄到一半斷掉也不會重複寄。
   const got = await rows<{ m: string; tries: number }>(
     j.db,
     "UPDATE weekly_reports SET tries = tries + 1, next_at = ?1 WHERE week = ?2 AND state = 'wait' AND member_id IN (SELECT member_id FROM weekly_reports WHERE week = ?2 AND state = 'wait' AND next_at <= ?3 ORDER BY next_at LIMIT ?4) RETURNING member_id AS m, tries",
-    iso(now + 10 * 60_000), week, iso(now), BATCH,
+    iso(now + 10 * 60_000), week, iso(now), Math.min(BATCH, room),
   );
   if (!got.length) return 0;
   const mark = (m: string, state: "sent" | "skip" | "fail", mine?: Mine) => st(j.db, "UPDATE weekly_reports SET state = ?1, sent_at = CASE WHEN ?1 = 'sent' THEN ?2 ELSE sent_at END, stats_json = COALESCE(?3, stats_json) WHERE week = ?4 AND member_id = ?5", state, iso(now), mine ? JSON.stringify(mine) : null, week, m);

@@ -185,7 +185,7 @@ test("每週學習報告：一人一週一封；數字來自學習紀錄；關�
   assert.deepEqual(weekRange("2026-11-09"), { from: "2026-11-08T16:00:00.000Z", to: "2026-11-15T16:00:00.000Z", firstDay: "2026-11-09", nextDay: "2026-11-16" });
   // 星期一早上 10 點，寄到星期日為止的七天
   const now = Date.parse("2026-11-16T10:05:00+08:00");
-  const at = (t: string, day = 1) => weeklyMoment(Date.parse(`${t}+08:00`), { on: true, day, hour: 10 });
+  const at = (t: string, day = 1) => weeklyMoment(Date.parse(`${t}+08:00`), { day, hour: 10 });
   assert.deepEqual(at("2026-11-16T10:05:00"), { at: Date.parse("2026-11-16T10:00:00+08:00"), week: "2026-11-09" });
   assert.deepEqual([at("2026-11-16T09:59:00").week, at("2026-11-22T23:59:00").week, at("2026-11-23T10:00:00").week], ["2026-11-02", "2026-11-09", "2026-11-16"]);
   assert.deepEqual([at("2026-11-22T10:00:00", 7).week, at("2026-11-24T10:00:00", 7).week, at("2026-11-18T10:00:00", 3).week], ["2026-11-15", "2026-11-15", "2026-11-11"], "星期幾寄，都是寄到前一天");
@@ -222,6 +222,19 @@ test("每週學習報告：一人一週一封；數字來自學習紀錄；關�
   const state = (await w.as("super").get("/admin/notices")).body.weekly;
   assert.deepEqual([state.week, state.sent, state.off], ["2026-11-18", sent, 1]);
   assert.ok((await w.as("super").get("/admin/notices/weekly?week=2026-11-09&kind=consumer")).body.html.includes("上週的學習報告"));
+});
+test("每週學習報告：一天寄到上限就停，剩下的隔天早上接著寄（留額度給報名、審核的信）", async () => {
+  const w = await start();
+  w.set("notices", { weekly: { on: true, day: 1, hour: 10, perDay: 20 } });
+  const add = w.env.DB.raw.prepare("INSERT INTO weekly_reports (week, member_id, state, next_at, sent_at) VALUES ('2026-11-09', ?, 'sent', '2026-11-16T02:00:00.000Z', '2026-11-16T02:01:00.000Z')");
+  for (let i = 0; i < 18; i++) add.run(`x${i}`);
+  const go = (t: string) => weeklyTick(w.job(), Date.parse(`2026-11-${t}:00+08:00`));
+  assert.equal(await go("16T10:05"), 2, "今天只剩兩封");
+  assert.equal(await go("16T10:20"), 0);
+  assert.deepEqual(w.all("SELECT DISTINCT next_at FROM weekly_reports WHERE state = 'wait'").map((x) => x.next_at), ["2026-11-17T01:00:00.000Z"]);
+  assert.equal(await go("16T20:30"), 0);
+  assert.ok((await go("17T09:01")) > 0, "隔天早上接著寄");
+  assert.equal(w.all("SELECT 1 FROM weekly_reports WHERE state = 'wait'").length, 0);
 });
 test("後台通知設定：每一種的響法和寄信可以改、可以復原；別人改過要先重新整理；沒有權限的人看不到", async () => {
   const w = await start();

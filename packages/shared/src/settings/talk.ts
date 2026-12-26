@@ -22,11 +22,11 @@ export type NoticeRules = {
   /** 待辦放超過一天沒處理，要不要提醒。 */
   todo: boolean;
   /** 每週學習報告：星期幾（1＝星期一…7＝星期日）、幾點開始寄。 */
-  weekly: { on: boolean; day: number; hour: number };
+  weekly: { on: boolean; day: number; hour: number; /** 一天最多寄幾封；沒寄完的隔天接著寄。 */ perDay: number };
 };
-const RULES: NoticeRules = { push: {}, mail: {}, quietFrom: 20, quietTo: 8, nightFrom: 22, digestHour: 9, todo: true, weekly: { on: true, day: 1, hour: 10 } };
+const RULES: NoticeRules = { push: {}, mail: {}, quietFrom: 20, quietTo: 8, nightFrom: 22, digestHour: 9, todo: true, weekly: { on: true, day: 1, hour: 10, perDay: 130 } };
 const rules = shape({ ...RULES, push: null, mail: null, weekly: null }, { quietFrom: [0, 23], quietTo: [0, 23], nightFrom: [0, 23], digestHour: [6, 20] });
-const weekly = shape(RULES.weekly, { day: [1, 7], hour: [9, 20] });
+const weekly = shape(RULES.weekly, { day: [1, 7], hour: [9, 20], perDay: [20, 2000] });
 
 /** 課表還沒上傳時的提醒（後台「中心與活動 › 課表」）。 */
 export type ScheduleRemind = { on: boolean; /** 催哪個月的課表：this＝這個月、next＝下個月。 */ target: "this" | "next"; startDay: number; /** 之後每隔幾天再提醒一次，直到上傳（0＝只提醒一次）。 */ everyDays: number; hour: number };

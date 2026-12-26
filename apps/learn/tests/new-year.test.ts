@@ -60,6 +60,6 @@ test("排程和日期：每天、每週、每月的時間點跨年不會跳掉�
   assert.deepEqual([slot("daily@00:20", "2027-01-01T00:19:00"), slot("daily@00:20", "2027-01-01T00:20:00")], ["2026-12-31T00:20", "2027-01-01T00:20"]);
   assert.deepEqual([slot("weekly@0-03:20", "2027-01-01T12:00:00"), slot("weekly@0-03:20", "2027-01-03T03:20:00")], ["2026-12-27T03:20", "2027-01-03T03:20"]);
   assert.deepEqual([slot("monthly@1-05:10", "2027-01-01T05:09:00"), slot("monthly@1-05:10", "2027-01-01T05:10:00")], ["2026-12-01T05:10", "2027-01-01T05:10"]);
-  const m = weeklyMoment(at("2027-01-04T10:00:00"), { on: true, day: 1, hour: 10 });
+  const m = weeklyMoment(at("2027-01-04T10:00:00"), { day: 1, hour: 10 });
   assert.deepEqual([new Date(m.at).toISOString(), m.week], ["2027-01-04T02:00:00.000Z", "2026-12-28"]);
 });
