@@ -188,6 +188,7 @@ export function video(box: HTMLElement, out: Report): Player {
       p.reel = r = next;
       want = play;
       if (same) return play ? p.play() : p.pause();
+      out.bare(p);
       from = sec;
       moving = readied = false;
       retry = last = 0;
@@ -246,6 +247,7 @@ export function video(box: HTMLElement, out: Report): Player {
       from = Math.max(0, el.currentTime - start);
       if (from >= end - start - 1) from = 0;
       moving = false;
+      out.bare(p);
       const src = r.source.url;
       close();
       el.removeAttribute("src");
@@ -256,6 +258,7 @@ export function video(box: HTMLElement, out: Report): Player {
     ready: () => !!r && el.readyState >= 3,
     sec: () => Math.max(0, el.currentTime - start),
     drop() {
+      out.bare(p);
       job++;
       close();
       p.reel = r = null;

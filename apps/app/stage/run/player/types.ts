@@ -33,6 +33,8 @@ export type Report = {
   heard(p: Player): void;
   /** 在等資料（true）／又有了（false）。 */
   wait(p: Player, on: boolean): void;
+  /** 換片、重來，還沒有新的畫面：封面先蓋回去。 */
+  bare(p: Player): void;
   /** 畫面真的動了。 */
   go(p: Player): void;
   /** YouTube 剛開始播（換支、重播、恢復）：正中間會冒出它自己的暫停圖示。 */

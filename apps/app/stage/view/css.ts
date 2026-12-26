@@ -12,7 +12,8 @@ export const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetic
 
 /**
  * 疊放順序（.pg 的 z-index 和 will-change 不可以拿掉）：播放器在下面，封面、字、按鈕整頁一層蓋在上面。
- * 2026-12-26 iPhone 模擬器拍到：沒有自己一層時，剛換過去的 YouTube 外框會先跑到最上面，黑黑一塊蓋住封面和半個讚。
+ * 2026-12-26 iPhone 模擬器拍到：剛換過去的 YouTube 外框會先跑到最上面半秒，黑黑一塊蓋住封面和半個讚，層次排得再對都一樣。
+ * 所以影片真的動了（.pl.on）才看得到播放器；不是 0 也不用 visibility，瀏覽器才不會當成藏起來、不准它自己播。
  */
 
 /** 五個分頁：舞台、伺服器先畫的外框、App（packages/kit/src/skin/classic/nav.tsx）三邊長一樣；改一邊要改另一邊。 */
@@ -72,7 +73,8 @@ canvas.am{width:calc(100% + 120px);height:calc(100% + 120px);filter:brightness(.
 .pg{position:absolute;z-index:3;will-change:transform;left:0;top:calc(var(--i)*100*var(--ch));width:calc(100*var(--cw));height:calc(100*var(--ch))}
 .pl,.ps{position:absolute;left:calc((var(--aw) - var(--fw))/2);width:var(--fw);height:var(--fh);overflow:hidden;background:#0000}
 .pl{z-index:2;top:calc(var(--i)*100*var(--ch) + var(--ft))}
-.pl iframe,.pl video{position:absolute;left:0;top:0;width:100%;height:100%;border:0;pointer-events:none;background:#0000;object-fit:contain}
+.pl iframe,.pl video{position:absolute;left:0;top:0;width:100%;height:100%;border:0;pointer-events:none;background:#0000;object-fit:contain;opacity:.01}
+.pl.on iframe,.pl.on video{opacity:1}
 .pl iframe{--pad:max(72px,35*var(--fh)/100);top:calc(-1*var(--pad));height:calc(100% + 2*var(--pad))}
 .ps{z-index:3;top:var(--ft);background:#0004 center/cover;transition:opacity .16s linear}
 .ps img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}

@@ -22,6 +22,8 @@ export type Pool = {
   warm(r: Reel, i: number): void;
   /** 他離開短影音了：背後還沒準備好的 YouTube 停掉，不跟下一頁搶；回來再準備。等下一頁的畫面出來再停，當下就停會佔掉換頁的那一格。 */
   rest(gone: () => boolean): void;
+  /** 放在背後太久才回來：系統可能已經把播放器收掉，叫它也不會回應。不留了，用到再開新的。all＝正在看的那一個也是。 */
+  forget(all: boolean): void;
   /** 影片比例知道了、頁面重新編號了：外框重新擺。 */
   place(): void;
   each(f: (p: Player) => void): void;
@@ -134,6 +136,12 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, out: Report
         if (busy(next)) next!.p.drop(), (next = null);
         if (busy(woken)) woken!.p.drop(), (woken = null);
       }, 350);
+    },
+    forget(all) {
+      next = woken = null;
+      for (const s of seats) if (all || s !== cur) s.p.drop();
+      if (all) cur = null;
+      seats.forEach(put);
     },
     place: () => seats.forEach(put),
     each: (f) => seats.forEach((s) => f(s.p)),

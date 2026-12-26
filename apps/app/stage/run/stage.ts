@@ -21,6 +21,7 @@ import { fitTo } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard } from "./guard.ts";
 import { note } from "./note.ts";
+import { curtain } from "./player/curtain.ts";
 import { pool } from "./player/pool.ts";
 import type { Report } from "./player/types.ts";
 import { waits } from "./player/watch.ts";
@@ -84,6 +85,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     rest: () => rested(),
     renumber: () => place(),
   });
+  const ct = curtain(dk, () => pl);
   const mid = $(".bg", root)!;
   /** 播放器、中間的圓鈕：照現在的頁碼和影片比例重新擺好。 */
   const place = () => {
@@ -105,6 +107,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
 
   const out: Report = {
     heard: (p) => p === pl.now() && (g.dog.heard = true),
+    bare: (p) => ct.shut(p),
     wait(p, on) {
       if (p !== pl.now()) return;
       waits(g.dog, now(), on);
@@ -119,7 +122,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       nt.stay("ask", "");
       g.center();
       cls(root, "thru", false);
-      cls($(".ps", dk.page(i) ?? undefined), "off", true);
+      ct.open(p);
       const took = tr.started();
       if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
@@ -201,17 +204,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     bt.sound(snd.muted());
     nt.stay("sound", snd.muted() && snd.want() && began && !!reelAt(dk.at()) ? "點一下開聲音" : "", "mute");
   };
-  /** 上一支的封面放回去（已經滑出畫面了），下次回來才不會先看到停住的畫面。 */
-  const covers = () => {
-    for (let i = dk.at() - 1; i <= dk.at() + 2; i++) if (i !== dk.at()) cls($(".ps", dk.page(i) ?? undefined), "off", false);
-  };
   const more = () => {
     calm = false;
     dk.fill();
   };
   const rested = () => {
     if (!calm) dk.fill();
-    covers();
+    ct.rested();
     const i = dk.at();
     const r = reelAt(i);
     if (r) paint($<HTMLImageElement>(".ps img", dk.page(i) ?? undefined), r.tiny);
@@ -396,6 +395,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (seen > 2) seen = 0;
     },
     back(gone) {
+      if (gone > ASLEEP_MS) pl.forget(gone > STALE_MS);
       if (gone > STALE_MS) return fd.reload();
       const r = reelAt(dk.at());
       if (!r || g.paused) return;

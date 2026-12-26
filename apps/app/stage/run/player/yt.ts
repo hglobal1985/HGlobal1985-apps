@@ -3,7 +3,7 @@
  *
  * 一定要知道的事（舊網站實測的教訓，docs/rules/reels-home.md）：
  * - 一律先靜音播，真的動了才開聲音；iPhone 開聲音後馬上被停住＝不准，改靜音繼續播。
- * - 播放器不可以藏起來（藏了就不自動播），沒開始前由封面蓋住。
+ * - 播放器不可以藏起來（藏了就不自動播）：沒開始前由封面蓋住，自己幾乎透明（css.ts 的 .pl.on）。
  * - 不可以先建好再搬進別的位置：搬動後有一半機會不播。所以外框固定不動，只改它排在哪一頁。
  * - iPhone 沿用同一個播放器換影片（換新的就會失去「可以出聲音」的許可）；其他手機每支開新的比較穩。
  * - iPhone 叫它播，它常常答應了卻不動：停一下、馬上再播就會動（packages/shared/src/watch/yt-poke.ts）。
@@ -209,6 +209,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
       want = play;
       // 還在準備的不要叫它停：它要先動一下才算準備好，那時候自己會停住。
       if (same) return play ? p.play() : want ? p.pause() : undefined;
+      out.bare(p);
       [start, end] = [next.start, next.end];
       from = sec;
       at = start + sec;
@@ -271,11 +272,13 @@ export function youtube(box: HTMLElement, out: Report): Player {
       if (from >= end - start - 1) from = 0;
       moving = cued = false;
       soundAt = 0;
+      out.bare(p);
       fresh();
     },
     ready: () => !!r && (cued || moving),
     sec: () => Math.max(0, at - start),
     drop() {
+      out.bare(p);
       clearInterval(hello);
       poke.in(0);
       f?.remove();
