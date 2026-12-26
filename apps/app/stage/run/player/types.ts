@@ -29,6 +29,10 @@ export type Player = {
   rebuild(): void;
   /** 載好了，說播就播得出來。 */
   ready(): boolean;
+  /** 不只說好了，真的動過：可以排到前面先播。 */
+  proven(): boolean;
+  /** 已經先載了好幾秒：網路夠快。 */
+  rich(): boolean;
   /** 目前第幾秒。 */
   sec(): number;
   /** 停住並放掉下載（換人登入、離開很久）。 */

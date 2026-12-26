@@ -36,6 +36,8 @@ const DEAF_MS = 1300;
 const STUCK_MS = 3300;
 let usual = 0;
 const patience = () => (usual ? Math.min(8000, Math.max(2600, usual * 2)) : STUCK_MS);
+/** 已經先載了這麼多秒＝網路夠快（慢的是 YouTube 找影片，不是下載），可以好幾支一起載。 */
+const RICH_SEC = 5;
 /** 說「在播」、資料也有，秒數卻這麼久沒往前走＝卡死了，催也沒有用，要重新載。 */
 const FROZEN_MS = 1500;
 /** 沿用同一個播放器換影片失敗過幾次就不再沿用（記一天，之後再給它機會）。 */
@@ -212,7 +214,7 @@ export function youtube(box: HTMLElement, out: Report): Player {
     late = window.setTimeout(() => {
       if (!f || !r || moving || cued || idle || last === PLAYING || (last === WAITING && at >= start - 1) || tries > 1) return;
       if (document.hidden) loadAt = now();
-      if (!heard || document.hidden) return dig(1000);
+      if (!heard || document.hidden || now() - loadAt < patience()) return dig(1000);
       if (++tries > 1 || reuseBad()) fresh();
       else swap();
     }, Math.max(least, patience() * (tries ? 1.5 : 1) - (now() - loadAt)));
@@ -220,11 +222,21 @@ export function youtube(box: HTMLElement, out: Report): Player {
   /** 還沒輪到它：真的動了就停住等著。 */
   const settle = () => {
     if (want || last !== PLAYING || (cued && !beating && !rolling)) return;
-    if (at < base + 0.1 && now() - playAt < MOVE_MS) return;
+    if (at < base + 0.1) {
+      const idle = now() - playAt;
+      if (idle < MOVE_MS) return;
+      // iPhone：資料有了，說在播卻不動＝卡死了。趁還沒輪到它，在後面重新載。
+      if (IOS && !cued && !tries && got >= at + 2) {
+        if (idle < FROZEN_MS - MOVE_MS) return void setTimeout(settle, MOVE_MS);
+        tries++;
+        return swap();
+      }
+    }
     const first = !cued;
     cued = true;
     beating = false;
     if (!rolling) halt();
+    if (first) out.ready(p);
     if (first && at > start + from + 1) send("seekTo", start + from, true);
   };
 
@@ -345,7 +357,9 @@ export function youtube(box: HTMLElement, out: Report): Player {
       soundAt = cuts = tries = len = 0;
       if (first) {
         mine = true;
-        return greet();
+        loadAt = now();
+        greet();
+        return dig();
       }
       if (f && IOS && heard && !reuseBad()) return swap();
       fresh();
@@ -444,6 +458,8 @@ export function youtube(box: HTMLElement, out: Report): Player {
       if (IOS && blessed && heard && !tries++ && !reuseBad()) return swap();
       fresh();
     },
+    rich: () => got >= at + RICH_SEC,
+    proven: () => cued || moving,
     ready: () => !!r && (cued || moving || (mine && last === PLAYING)),
     sec: () => Math.max(0, at - start),
     drop() {

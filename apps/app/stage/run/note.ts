@@ -1,6 +1,7 @@
 /** 上方那一條小字（點一下開聲音、2 倍速、沒有網路…）和中間的圓鈕（播放、讀取中的瓢蟲）。 */
 import { FLY, icon } from "../view/icons.ts";
 import { esc } from "../view/text.ts";
+import { OFFLINE_MSG } from "../../../../packages/shared/src/errors.ts";
 import { $, cls, html } from "./dom.ts";
 
 export type Note = {
@@ -12,6 +13,14 @@ export type Note = {
   middle(what: "" | "play" | "pause" | "mute" | "bug", small?: boolean): void;
 };
 const ORDER = ["net", "ask", "feed", "sound"] as const;
+
+/** 沒有網路的時候一直寫著。 */
+export function netNote(nt: Note): void {
+  const look = () => nt.stay("net", navigator.onLine ? "" : OFFLINE_MSG);
+  addEventListener("online", look);
+  addEventListener("offline", look);
+  look();
+}
 
 export function note(root: HTMLElement): Note {
   const line = $(".ms", root)!;

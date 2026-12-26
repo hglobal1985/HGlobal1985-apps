@@ -24,6 +24,10 @@ export type Pool = {
   show(r: Reel | null, i: number, play: boolean, sec?: number): Player | null;
   /** 把旁邊還沒載的載一支，停著等；它好了會再叫一次。more＝不只下一支。 */
   ahead(more: boolean): void;
+  /** 第 i 頁的 YouTube 還沒好，後面已經有好的：是第幾頁（0＝沒有）。 */
+  sooner(i: number): number;
+  /** 清單的第 i、j 項對調了。 */
+  traded(i: number, j: number): void;
   /** 第一支的播放器有回應了。 */
   first(): void;
   /** iPhone：旁邊的播放器都有影片了，這時候點一下，每一個都拿得到聲音許可。 */
@@ -43,7 +47,7 @@ const FAR_AWAY = -9;
 /** 停著等的 YouTube，每一支隔多久動一下；多久看一次輪到誰。 */
 const BEAT_MS = 9000;
 const LOOK_MS = 2000;
-/** 一支多久以內載好算「網路夠快」：可以兩支一起載，滑很快也來得及。 */
+/** 一支多久以內載好、或載好時已經多載了好幾秒，算「網路夠快」：可以好幾支一起載，滑很快也來得及。 */
 const QUICK_MS = 2500;
 /** 同一個方向連續滑，每支看不到這麼久＝快滑。 */
 const RUSH_MS = 2000;
@@ -81,7 +85,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
     seats.filter((s) => {
       if (!s.load || !s.p.reel || (s !== cur && !kept.has(s))) return false;
       if (!s.p.ready()) return true;
-      quick = now() - s.load < QUICK_MS;
+      quick = now() - s.load < QUICK_MS || s.p.rich();
       s.load = 0;
       return false;
     }).length;
@@ -199,7 +203,7 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       return s?.p ?? null;
     },
     ahead(more) {
-      let left = (busy(), early() || rush() ? 3 : quick ? 2 : 1) - busy();
+      let left = (busy(), rush() ? 4 : early() ? 3 : quick ? 2 : 1) - busy();
       if (cur && !cur.p.ready() && !quick && !(early() && soon)) return;
       kept = new Set(seats.filter(near));
       for (const [i, r] of wanted(more && !saving())) {
@@ -232,11 +236,23 @@ export function pool(deck: HTMLElement, slot: (i: number) => number, reelAt: (i:
       }
       tidy();
     },
+    sooner(i) {
+      const r = reelAt(i);
+      if (!r || kindOf(r) !== "yt" || holding(r)?.p.ready()) return 0;
+      for (let j = i + 1; j <= at + RUSH.length; j++) {
+        const x = reelAt(j);
+        if (x && holding(x)?.p.proven()) return j;
+      }
+      return 0;
+    },
+    traded(i, j) {
+      for (const s of seats) s.i = s.i === i ? j : s.i === j ? i : s.i;
+    },
     first() {
       soon = performance.now() < SOON_MS;
       if (soon && early()) setTimeout(() => out.ready(cur!.p), 300);
     },
-    primed: () => !IOS || cur?.p.kind !== "yt" || seats.filter((s) => s.p.kind === "yt" && s.p.ready()).length >= Math.min(3, room()),
+    primed: () => !IOS || cur?.p.kind !== "yt" || seats.filter((s) => s.p.kind === "yt" && s.p.ready()).length >= room(),
     roll(d) {
       const s = (d && seats.find((x) => kept.has(x) && x.i === at + d)) || null;
       if (s === rolling) return;

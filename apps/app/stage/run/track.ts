@@ -9,6 +9,8 @@ type Kind = StageEvent["kind"];
 export type Track = {
   /** 換到這一支（null＝四格、訪客頁，不記）。 */
   to(r: Reel | null): void;
+  /** 第一支等太久，換別支先播：等的時間照算，不算他滑走。 */
+  trade(r: Reel | null): void;
   /** 真的開始動了；回傳等了幾毫秒（已經記過就回 0）。 */
   started(): number;
   /** 還在往前播。回傳 true＝剛好滿 3 秒，算一次觀看。 */
@@ -74,6 +76,7 @@ export function track(send: (e: StageEvent[], closing: boolean) => void, page = 
       seen = last = laps = 0;
       begun = viewed = broken = false;
     },
+    trade: (next) => void (r = next),
     started() {
       if (!r || begun) return 0;
       begun = true;

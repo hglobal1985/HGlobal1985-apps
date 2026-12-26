@@ -2,7 +2,6 @@
  * 短影音舞台的主程式：把頁面、播放器、手勢、聲音、按鈕接在一起，給 App 一個 window.__stage。
  * 規則正本：docs/rules/reels-home.md；資料格式與約定：packages/shared/src/stage.ts。
  */
-import { OFFLINE_MSG } from "../../../../packages/shared/src/errors.ts";
 import type { Reel, ReelStage, StageAction, StageEvent } from "../../../../packages/shared/src/stage.ts";
 import { isReel } from "../view/insert.ts";
 import { ratioOf } from "../view/reel.ts";
@@ -20,7 +19,8 @@ import { feeds } from "./feeds.ts";
 import { fitTo } from "./fit.ts";
 import { gesture } from "./gesture.ts";
 import { guard } from "./guard.ts";
-import { note } from "./note.ts";
+import { netNote, note } from "./note.ts";
+import { order } from "./order.ts";
 import { curtain } from "./player/curtain.ts";
 import { pool } from "./player/pool.ts";
 import type { Report } from "./player/types.ts";
@@ -46,7 +46,6 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
   /** 離開了，聲音還在後面繼續播（他自己在設定打開的）：播完照樣接下一支。 */
   let behind = false;
   const live = () => shown || behind;
-  let skips = 0;
   let began = false;
   let hinted = false;
   /** 這一支播完幾輪了。 */
@@ -132,13 +131,13 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       if (took && !asked) played(took, reelAt(i)?.source.type === "yt");
       if (took && !began) {
         began = true;
-        setTimeout(() => ((hinted = true), showSound()), 1500); // 等旁邊的播放器都好了再請他點，最多等 1.5 秒
+        setTimeout(() => ((hinted = true), showSound()), 2500); // 等旁邊的播放器都好了再請他點（少一個就少一支能先準備），最多等 2.5 秒
         more();
         performance.mark("hg:play");
         app.start();
         setTimeout(readySw, 6000);
       }
-      skips = 0;
+      ord.fine();
       showSound();
       line.at(p.sec(), true);
       // 正在看的真的動了，才準備下一支：不跟它搶網路。
@@ -149,7 +148,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       g.cover(true);
       g.center();
     },
-    ready: () => (prepare(), showSound()),
+    ready: () => (prepare(), showSound(), ord.check()),
     tick(p, sec) {
       if (p !== pl.now()) return;
       g.moved();
@@ -179,7 +178,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
       tr.note(r, "fail", p.sec(), 0);
       console.warn("短影音播不了", r.id, why);
       if (p !== pl.now()) return fd.cut(r.id); // 下一支壞了：還沒看到就先拿掉
-      broken(r);
+      ord.broken(r);
     },
     shape(p, ratio) {
       const r = p.reel;
@@ -221,6 +220,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     const r = reelAt(i);
     if (r) paint($<HTMLImageElement>(".ps img", dk.page(i) ?? undefined), r.tiny);
     fd.near(i);
+    ord.check();
   };
   /** 把後面的先準備好；準備好一支會再叫一次，接著準備再下一支。只在背後放聲音時，只準備下一支。 */
   const prepare = () => {
@@ -267,14 +267,12 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     dk.fill();
     setTimeout(prepare, 300);
   }
-  function broken(r: Reel) {
-    const i = dk.at();
-    if (!navigator.onLine) return;
-    if (skips >= 3 || !fd.items[i + 1]) return nt.stay("ask", "影片暫時無法試看，按「看完整版」看課程");
-    skips++;
-    nt.flash("這支暫時看不到，換下一支", 1600);
-    setTimeout(() => reelAt(dk.at())?.id === r.id && !fingers.touching() && step(1, 200), 900);
-  }
+  const ord = order({
+    ...{ fd, dk, pl, tr, nt, step, reel: reelAt, touching: () => fingers.touching() },
+    busy: () => !live() || tk.on() || g.asking || g.paused || fingers.touching() || dk.moving(),
+    opening: () => !began && !boot.spot && !fd.asked(),
+    again: () => enter(0, 0),
+  });
 
   const pause = () => {
     if (g.paused || !reelAt(dk.at())) return;
@@ -376,10 +374,7 @@ export function runStage(root: HTMLElement, boot: StageBoot, page = false): Reel
     liked: (r, on) => tr.note(r, on ? "like" : "unlike"),
   });
 
-  const online = () => nt.stay("net", navigator.onLine ? "" : OFFLINE_MSG);
-  addEventListener("online", online);
-  addEventListener("offline", online);
-  online();
+  netNote(nt);
 
   const aw = away({
     shown: () => shown,

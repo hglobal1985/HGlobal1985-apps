@@ -3,12 +3,13 @@
  *
  * - 聲音許可跟著播放器，只有「點一下」那一刻、裡面已經有影片的才拿得到；沒拿到就開聲音會停住，靜音再「停、播」才會動。
  * - 有的影片第一次載，資料永遠不來（不來）。
+ * - 第一次看的影片，YouTube 常常要找 1～3 秒才送來（slow）；下載本身很快。
  * - 有的說「在播」、資料也有，秒數卻不動，只有重新載才好（卡死）。
  */
 import { check, demo, device, IPHONE, open, wait } from "./phone.mjs";
 
-/** 放在 YouTube 外框裡的假播放器。bad＝{ 影片編號: "不來" | "卡死" }，每一支只出一次毛病。 */
-function fake(bad) {
+/** 放在 YouTube 外框裡的假播放器。bad＝{ 影片編號: "不來" | "卡死" | 找幾毫秒才來 }，每一支只出一次毛病。 */
+function fake(bad, slow) {
   let heard = false;
   /** 要先跟它打招呼，它才會回報。 */
   const post = (event, info) => heard && parent.postMessage(JSON.stringify({ event, info, id: 1, channel: "widget" }), "*");
@@ -32,7 +33,7 @@ function fake(bad) {
     const what = sessionStorage.getItem(id) ? "" : bad[id];
     if (what) sessionStorage.setItem(id, "1");
     sick = what === "卡死";
-    if (what !== "不來") setTimeout(() => g === gen && ((loaded = true), info(), play()), 300);
+    if (what !== "不來") setTimeout(() => g === gen && ((loaded = true), info(), play()), Number(what) || slow);
   };
   const cmd = {
     playVideo: play,
@@ -62,9 +63,9 @@ function fake(bad) {
   load();
 }
 /** 開一支假的 iPhone，一打開就只有 YouTube。 */
-async function apple(bad) {
+async function apple(bad, slow = 300) {
   const ctx = await device({ ua: IPHONE });
-  await ctx.route(/youtube(-nocookie)?\.com\/embed\//, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: `<script>(${fake})(${JSON.stringify(bad)})</script>` }));
+  await ctx.route(/youtube(-nocookie)?\.com\/embed\//, (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: `<script>(${fake})(${JSON.stringify(bad)},${slow})</script>` }));
   await ctx.addInitScript(() => {
     if (window !== top) return;
     window.ManagedMediaSource = class {};
@@ -84,8 +85,9 @@ const runs = async (p, ms) => {
   }
   return 0;
 };
-/** 示範清單的第 3 支：滑第二下才看到，前面有時間先準備。 */
-const third = async () => JSON.parse(/<script[^>]*id="hg-data"[^>]*>([\s\S]*?)<\/script>/.exec(await (await fetch(`${demo.url}/?only=y`)).text())[1]).hg.feed.items[2].source.id;
+/** 示範清單的第幾支（從 1 數）。 */
+const nth = async (n) => JSON.parse(/<script[^>]*id="hg-data"[^>]*>([\s\S]*?)<\/script>/.exec(await (await fetch(`${demo.url}/?only=y`)).text())[1]).hg.feed.items[n - 1].source.id;
+const who = async (p) => p.evaluate(() => window.__stage.state().reel.source.id);
 
 export async function appleChecks() {
   await check("蘋果的 YouTube：點一次以後都用滑的，每一支都有聲音", async (ok) => {
@@ -102,7 +104,7 @@ export async function appleChecks() {
   });
   for (const what of ["不來", "卡死"])
     await check(`蘋果的 YouTube：${what === "不來" ? "影片的資料一直不來" : "說在播卻卡死"}，自己救回來，之後還是有聲音`, async (ok) => {
-      const p = await apple({ [await third()]: what });
+      const p = await apple({ [await nth(3)]: what });
       await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
       await p.tap();
       await wait(300);
@@ -114,4 +116,61 @@ export async function appleChecks() {
       ok(!(await p.st()).muted, "之後變靜音了");
       return p;
     });
+  await check("蘋果的 YouTube：每一支都要找快三秒，連續快滑不會支支都等", async (ok) => {
+    const p = await apple({}, 2700);
+    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
+    await p.tap();
+    await wait(1000);
+    // 比他滑的還慢，總有一支要等；但是不可以從那一支開始，後面每一支都要等。
+    for (let n = 2, late = 0; n < 9; n++) {
+      await p.swipe();
+      const ms = await runs(p, 5000);
+      late = !ms || ms > 1200 ? late + 1 : 0;
+      ok(late < 2, `第 ${n} 支又等了 ${ms || "超過 5000"} 毫秒`);
+      await wait(400);
+    }
+    ok(!(await p.st()).muted, "變靜音了");
+    return p;
+  });
+  await check("蘋果的 YouTube：第一支找很久，先播已經好的那一支", async (ok) => {
+    const id = await nth(1);
+    const p = await apple({ [id]: 7000 });
+    const ms = await runs(p, 9000);
+    ok(ms && ms < 3500, `打開等了 ${ms || "超過 9000"} 毫秒`);
+    ok((await who(p)) !== id, "還是在等第一支");
+    ok((await p.st()).i === 0, "頁碼跑掉了");
+    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
+    await p.tap();
+    await wait(300);
+    const seen = [await who(p)];
+    for (let n = 2; n < 6; n++) {
+      await p.swipe();
+      const t = await runs(p, 9000);
+      ok(t && t < 1500, `第 ${n} 支等了 ${t || "超過 9000"} 毫秒`);
+      seen.push(await who(p));
+    }
+    ok(new Set(seen).size === 5, "有重複的");
+    return p;
+  });
+  await check("蘋果的 YouTube：下一支找很久就往後排，往回滑順序不變", async (ok) => {
+    const [a, b] = [await nth(1), await nth(3)];
+    const p = await apple({ [b]: 6000 });
+    await p.until(() => document.querySelector(".ms").textContent.includes("點一下開聲音"));
+    await p.tap();
+    await wait(300);
+    const seen = [await who(p)];
+    for (let n = 2; n < 7; n++) {
+      await p.swipe();
+      const t = await runs(p, 9000);
+      ok(t && t < 1500, `第 ${n} 支等了 ${t || "超過 9000"} 毫秒`);
+      seen.push(await who(p));
+    }
+    ok(seen[0] === a && seen[2] !== b && new Set(seen).size === 6, `順序不對：${seen.indexOf(b) + 1}`);
+    for (let n = 4; n >= 0; n--) {
+      await p.swipe({ from: 250, to: 650 });
+      await wait(500);
+      ok((await who(p)) === seen[n], `往回滑，第 ${n + 1} 支換人了`);
+    }
+    return p;
+  });
 }

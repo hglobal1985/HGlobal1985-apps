@@ -21,6 +21,10 @@ export type Feeds = {
   add(feed: ReelFeed): void;
   /** 這一支壞了：拿掉。 */
   cut(id: string): void;
+  /** 第 i、j 項對調。 */
+  swap(i: number, j: number): void;
+  /** 他是點分享的連結進來的：第一支不可以換人。 */
+  asked(): boolean;
   tab(t: ReelTab): Promise<void>;
   /** 回第一支、重新推薦。 */
   reload(): void;
@@ -141,6 +145,8 @@ export function feeds(boot: StageBoot, on: { at(): number; changed(from: number)
       items.splice(i, 1);
       on.changed(i);
     },
+    swap: (i, j) => void ([items[i], items[j]] = [items[j]!, items[i]!]),
+    asked: () => !!open,
     async tab(t) {
       tab = t;
       mark();
