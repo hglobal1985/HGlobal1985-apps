@@ -1,4 +1,4 @@
-export { go, openOutside, warmPage, wirePages, type GoHow } from "./go.ts";
+export { go, openOutside, warmData, warmPage, wirePages, type GoHow } from "./go.ts";
 export { attempt, leavePage, pressBack } from "./leave.ts";
 export { cameByGesture, installBack, layers, openWhole } from "./platform";
 export { forgetStay, keepStay, takeStay, useStay } from "./stay";

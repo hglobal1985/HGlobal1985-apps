@@ -1,1 +1,4 @@
-export { default } from "@/features/chat/page";
+import Page from "@/features/chat/page";
+import { still } from "@/shell/still.ts";
+
+export default still(Page);

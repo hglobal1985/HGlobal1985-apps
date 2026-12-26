@@ -4,7 +4,9 @@ import { api, wireApi } from "../src/data/client.ts";
 import { errorFrom, errorText, RequestError } from "../src/data/errors.ts";
 import { fullPath, underPath, withQuery } from "../src/data/path.ts";
 import { PendingBook } from "../src/data/pending.ts";
+import { QueryObserver } from "@tanstack/react-query";
 import { client, mutate, peek, put, refresh, resetData, seedData } from "../src/data/query.ts";
+import { sight } from "../src/data/sight.ts";
 
 const realFetch = globalThis.fetch;
 /** 假的伺服器：照順序回。 */
@@ -121,4 +123,45 @@ test("換人：舊的人的資料全部清掉；伺服器先給的可以直接�
   await refresh("/courses");
   assert.equal(client.getQueryCache().findAll().filter((q) => q.state.isInvalidated).length, 1);
   client.clear();
+});
+test("回到看過的頁：背後重新抓、抓回來一樣，都不用重畫；內容真的變了才重畫", async () => {
+  let answer: object = { n: 1 };
+  const opt = client.defaultQueryOptions({ queryKey: ["t", "one", "/home"], queryFn: async () => structuredClone(answer), staleTime: 0 });
+  const o = new QueryObserver(client, opt);
+  const eye = sight<ReturnType<typeof o.getCurrentResult>>();
+  const look = () => eye.look(o.getCurrentResult(), o.options.queryHash ?? "");
+  const quiet = () => new Promise((r) => setTimeout(r, 5));
+  let stop = o.subscribe(() => undefined);
+  const waiting = look();
+  await quiet();
+  const got = look();
+  assert.notEqual(got, waiting);
+  // 離開再回來：馬上重新抓。
+  stop();
+  stop = o.subscribe(() => undefined);
+  assert.equal(o.getCurrentResult().isFetching, true);
+  assert.equal(look(), got);
+  await quiet();
+  assert.equal(o.getCurrentResult().isFetching, false);
+  assert.equal(look(), got);
+  // 有畫面在顯示「正在更新」的，要跟著變。
+  eye.busy = true;
+  const before = look();
+  void o.refetch();
+  assert.notEqual(look(), before);
+  await quiet();
+  eye.busy = false;
+  const now = look();
+  answer = { n: 2 };
+  await o.refetch();
+  assert.notEqual(look(), now);
+  stop();
+  client.clear();
+});
+test("換了一份資料：就算長得一樣也要重畫，不可以停在「載入中」", () => {
+  const eye = sight();
+  const r = { data: null, error: null, status: "success", isFetching: false };
+  const a = eye.look(r, "甲");
+  assert.equal(eye.look({ ...r }, "甲"), a);
+  assert.notEqual(eye.look({ ...r }, "乙"), a);
 });

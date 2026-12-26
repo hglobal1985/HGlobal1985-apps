@@ -89,7 +89,8 @@ test("用量保全喊停：會花錢的先放著，不算失敗；恢復後照�
   await w.drain(true);
   assert.ok(log.includes("花錢"));
 });
-test("排程：每分鐘的馬上做，每天的等下一個時間；壞掉的不影響別的", async () => {
+test("排程：每分鐘的馬上做，每天的等下一個時間；壞掉的不影響別的", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-25T04:00:30Z") }); // 時間停住：不會剛好跨過一分鐘
   const w = await start();
   await w.app.scheduled(w.env, w.exec);
   await w.app.scheduled(w.env, w.exec); // 同一分鐘再叫一次，不會再做
