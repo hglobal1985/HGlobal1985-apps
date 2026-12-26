@@ -40,8 +40,8 @@ export type Speech = {
 
 /** 改一小段：before＝畫面上原本的字（對不上＝剛被別人改過）、after＝改好的；空白＝整段拿掉。 */
 export type SpeechFix = { part: number; from: number; to: number; before: string; after: string };
-/** saved＝改好了（回最新的內容）；sent＝送出去等審核。 */
-export type SpeechFixed = { how: "saved" | "sent"; lines: SpeechLine[] };
+/** saved＝改好了（回最新的內容，可以復原）；sent＝送出去等審核。 */
+export type SpeechFixed = { how: "saved" | "sent"; lines: SpeechLine[]; undo: { id: string; label: string } | null };
 export const SPEECH_FIX_MAX = 3000;
 /** 一位會員最多幾筆還沒審核的建議。 */
 export const SPEECH_WAIT_MAX = 30;
@@ -100,7 +100,8 @@ export type SpeechBoard = {
   today: { minutes: number; left: number; resetsAt: string };
   /** 會花錢的那一份：這個月用了幾美元、上限。 */
   paid: { usd: number; cap: number; open: SpeechGrant | null };
-  polish: { on: boolean; done: number; total: number; usd: number; cap: number; why: string };
+  /** 請 Claude 校稿：還有幾分鐘沒校、這個月用了幾美元、為什麼現在沒有在校。 */
+  polish: { left: number; usd: number; cap: number; why: string };
   /** 停下來的原因：用量保全、額度用完、總開關關著。空白＝正常。 */
   held: string;
 };
@@ -159,4 +160,4 @@ export type YtWayState = {
   missing: string;
 };
 export type YtTry = { id: string; video: string; title: string; way: YtWay; ok: boolean; note: string; seconds: number; bytes: number; at: string };
-export type YtBoard = { ways: YtWayState[]; tries: YtTry[]; kept: { n: number; bytes: number; seconds: number } };
+export type YtBoard = { ways: YtWayState[]; tries: YtTry[]; /** 存著的聲音檔：幾支、多大（永遠不刪）。 */ kept: { n: number; bytes: number } };

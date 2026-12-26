@@ -5,7 +5,8 @@
 import type { D1Database } from "../shared.ts";
 import { type Stmt, st } from "./db.ts";
 
-export const VERSION_KEYS = ["catalog", "settings", "people", "centers", "reels"] as const;
+/** speech＝哪些影片有逐字稿、改錯字的詞庫（domains/speech）。 */
+export const VERSION_KEYS = ["catalog", "settings", "people", "centers", "reels", "speech"] as const;
 export type VersionKey = (typeof VERSION_KEYS)[number];
 
 export const bump = (db: D1Database, ...keys: [VersionKey, ...VersionKey[]]): Stmt =>

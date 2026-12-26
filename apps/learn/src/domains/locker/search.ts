@@ -1,8 +1,9 @@
-/** 找檔案：檔名、網址、文字檔的內容、照片上的字、日期。只找自己（或打開的這一櫃），或全站他看得到的。 */
+/** 找檔案：檔名、網址、文字檔的內容、照片上的字、錄音影片裡講過的話、日期。只找自己（或打開的這一櫃），或全站他看得到的。 */
 import type { LockerHit, LockerSearch } from "../../shared.ts";
 import type { Ctx } from "../../kernel/ctx.ts";
 import { likeText, rows } from "../../kernel/db.ts";
 import { peersOf } from "../chat/people.ts";
+import { saidFiles } from "../speech/find.ts";
 import { memberIn } from "./page.ts";
 import { ownRow } from "./quota.ts";
 import { FILES, type FileRow, chatOnly, foldersOf, pathTo, toFile, toFolder } from "./rows.ts";
@@ -37,10 +38,12 @@ export async function searchFiles(c: Ctx): Promise<LockerSearch> {
   if (!terms.length) return { scope, files: [], folders: [], more: false };
   const me = c.viewer?.id ?? "";
   const args: string[] = [];
-  const where = terms.map((t) => {
+  // 逐字稿的搜尋暫時不能用，其他的照樣找得到。
+  const said = await Promise.all(terms.map((t) => saidFiles(c, t, c.viewing ? "" : me).catch(() => new Map<string, { text: string }>())));
+  const where = terms.map((t, i) => {
     const [text, day] = [`%${likeText(t)}%`, dayLike(t)];
-    args.push(text, text, text, text, ...(day ? [day, day, day] : []));
-    const hit = ["f.name", "f.url", "f.body", "t.text"].map((x) => `${x} LIKE ? ESCAPE '\\'`);
+    args.push(text, text, text, text, JSON.stringify([...said[i]!.keys()]), ...(day ? [day, day, day] : []));
+    const hit = [...["f.name", "f.url", "f.body", "t.text"].map((x) => `${x} LIKE ? ESCAPE '\\'`), "f.id IN (SELECT value FROM json_each(?))"];
     // 上傳的日期存的是世界時間，要換成台灣的哪一天再比。
     return `(${[...hit, ...(day ? ["t.happened_on LIKE ?", "f.taken_on LIKE ?", "date(f.created_at, '+8 hours') LIKE ?"] : [])].join(" OR ")})`;
   });
@@ -63,7 +66,7 @@ export async function searchFiles(c: Ctx): Promise<LockerSearch> {
   return {
     scope,
     files: await Promise.all(top.map(async (x): Promise<LockerHit> => {
-      const snippet = around(x.body, terms) || around(x.words ?? "", terms);
+      const snippet = around(x.body, terms) || around(x.words ?? "", terms) || (said.find((m) => m.has(x.id))?.get(x.id)!.text ?? "");
       return { ...(await toFile(c.env, x, mayEdit(c.viewer, x.owner_id))), by: who.get(x.owner_id)!.name, where: inside.get(x.folder_id) ?? "", ...(snippet ? { snippet } : {}) };
     })),
     // 現在打開的這一櫃，名稱符合的資料夾也列出來。

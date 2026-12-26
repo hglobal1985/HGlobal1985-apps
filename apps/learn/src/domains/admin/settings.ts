@@ -19,6 +19,8 @@ const GROUPS: Record<string, { page: string; keys: SettingKey[]; label?: string 
   tasks: { page: "tasks", keys: ["tasks"], label: "已改三件小事" },
   search: { page: "search", keys: ["search"], label: "已改搜尋設定" },
   rank: { page: "rank", keys: ["rank"], label: "已改排行榜" },
+  speech: { page: "speech.set", keys: ["speech"], label: "已改逐字稿設定" },
+  "yt-audio": { page: "yt-audio", keys: ["ytAudio"], label: "已改取得聲音的設定" },
 };
 /** 這一項設定在哪一頁改；沒有自己的頁就空白。 */
 export const settingPath = (key: string): string => pageOf(Object.values(GROUPS).find((g) => (g.keys as string[]).includes(key))?.page ?? "")?.path ?? "";
