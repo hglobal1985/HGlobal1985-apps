@@ -4,13 +4,13 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { HERE, account, cf, config } from "./cloud.mjs";
+import { HERE, account, cf, config, ownDbs } from "./cloud.mjs";
 
 const real = () => {
   const c = config();
   return {
     name: c.name, file: join(HERE, "wrangler.jsonc"), edgeName: "learn-edge", edgeFile: join(HERE, "edge/wrangler.jsonc"), url: "https://learn.hglobal1985.com",
-    bucket: c.r2_buckets[0].bucket_name, kv: c.kv_namespaces[0].id, dbs: c.d1_databases, rehearsal: false,
+    bucket: c.r2_buckets.find((b) => b.binding === "MEDIA").bucket_name, kv: c.kv_namespaces[0].id, dbs: ownDbs(c), rehearsal: false,
   };
 };
 
@@ -26,7 +26,7 @@ async function rehearsal(book) {
     ...c, name: "rehearsal-learn", main: up(c.main), workers_dev: true, routes: undefined, alias: { "hg:front": up(".generated/front.js") }, triggers: { crons: ids.cron ? c.triggers.crons : [] },
     ai: undefined, browser: undefined, media: undefined, send_email: undefined, vars: { ...c.vars, CF_ZONE_ID: "-" },
     r2_buckets: [{ binding: "MEDIA", bucket_name: ids.bucket }],
-    d1_databases: c.d1_databases.map((d) => ({ ...d, database_name: ids.dbs[d.binding].name, database_id: ids.dbs[d.binding].id, migrations_dir: up(d.migrations_dir) })),
+    d1_databases: ownDbs(c).map((d) => ({ ...d, database_name: ids.dbs[d.binding].name, database_id: ids.dbs[d.binding].id, migrations_dir: up(d.migrations_dir) })),
     kv_namespaces: [{ binding: "SHARED", id: ids.kv }],
     services: [{ binding: "ROSTER", service: "rehearsal-roster" }, { binding: "ID", service: "rehearsal-id", entrypoint: "Internal" }],
     queues: { producers: c.queues.producers.map((q) => ({ ...q, queue: `rehearsal-${q.queue}` })), consumers: c.queues.consumers.map((q) => ({ ...q, queue: `rehearsal-${q.queue}` })) },
@@ -54,7 +54,7 @@ export function tryFiles(idName) {
   const out = { learn: up(".generated/try.json"), edge: up(".generated/try-edge.json") };
   mkdirSync(up(".generated"), { recursive: true });
   writeFileSync(out.learn, JSON.stringify({
-    ...c, main: up(c.main), alias: { "hg:front": up(".generated/front.js") }, d1_databases: c.d1_databases.map((d) => ({ ...d, migrations_dir: up(d.migrations_dir) })),
+    ...c, main: up(c.main), alias: { "hg:front": up(".generated/front.js") }, d1_databases: ownDbs(c).map((d) => ({ ...d, migrations_dir: up(d.migrations_dir) })),
     services: c.services.map((s) => (s.service === idName ? { binding: s.binding, service: s.service } : s)),
   }, null, 1));
   writeFileSync(out.edge, JSON.stringify({ ...e, main: up("edge/index.ts"), routes: e.routes.filter((r) => r.pattern.includes("/_hg/")) }, null, 1));

@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --no-warnings --test 'tests/**/*.test.ts' 'src/**/*.test.ts'",
     "dev": "node --no-warnings dev/serve.mjs",
-    "deploy": "node scripts/deploy.mjs",
-    "restore": "node --no-warnings scripts/restore.mjs"
+    "deploy": "NODE_USE_ENV_PROXY=1 node scripts/deploy.mjs",
+    "restore": "NODE_USE_ENV_PROXY=1 node --no-warnings scripts/restore.mjs"
   }
 }

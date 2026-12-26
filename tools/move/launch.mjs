@@ -5,7 +5,7 @@
  * 照著做的清單在 docs/new/上線當天.md。
  * 工作資料夾放在程式庫外面（裡面會有真的會員資料，上線後刪掉）。--to 檔案先抄＝只做停機以前的準備。--again＝從那一步重做。
  * 進度這台機器上一份、檔案桶一份：機器中途不見了，換一台照原本的指令跑（資料夾用新的）就接得下去。
- * --files <記錄檔>＝之前抄檔案的記錄（files/copy.mjs 留下來的），接著它做，不用把 10 GB 重抄一次。
+ * --files <記錄檔>＝之前抄檔案的記錄（files/copy.mjs 留下來的），接著它做，不用把 10 GB 重抄一次。換一台接著做時不用寫：雲端存了一份。
  * --now＝不等舊網站背景工作的空檔，馬上停機。
  * 演練時可以再加：--from <資料夾>＝用已經抄好的舊資料（打過碼的），不連正式的資料庫；--loose＝還有沒人認領的舊表也先往下走。
  * --undo＝換回舊網站：舊的程式、排程、路由；舊資料庫從頭到尾只讀、沒有改過，所以換回去就和停機前一模一樣。
@@ -23,11 +23,11 @@ import { dropRoutes, pastVersions, point, savePreview } from "../../apps/learn/s
 import { replay } from "../../apps/learn/scripts/replay.mjs";
 import { target } from "../../apps/learn/scripts/target.mjs";
 import { target as idTarget } from "../../apps/id/scripts/target.mjs";
-import { cloudDb, findDb } from "./lib/cloud.mjs";
+import { cloudDb, counts, findDb } from "./lib/cloud.mjs";
 import { NEW, OLD, ROOT, SKIP_TABLE } from "./lib/dbs.mjs";
 import { todo, untilQuiet, whyNot } from "./lib/plan.mjs";
 import { openProgress, stillRunning } from "./lib/progress.mjs";
-import { OTHERS, answer, tryFirst } from "./lib/ready.mjs";
+import { OTHERS, answer, dead, oldDeployOff, tryFirst } from "./lib/ready.mjs";
 
 const flags = readFlags(process.argv.slice(2), { on: ["--undo", "--loose", "--now"], text: ["--to", "--again"], file: ["--rehearsal", "--files", "--from"] });
 if (!flags.rest[0]) throw new Error("用法：node tools/move/launch.mjs <工作資料夾> [--rehearsal <編號檔>] [--to 步驟] [--again 步驟] [--undo]");
@@ -35,7 +35,7 @@ const dir = resolve(flags.rest[0]);
 if (`${dir}/`.startsWith(ROOT)) throw new Error("工作資料夾要放在程式庫外面，裡面會有會員資料");
 const [book, from, loose] = [flags.get("--rehearsal"), flags.get("--from"), flags.has("--loose")];
 if ((from || loose) && !book) throw new Error("--from 和 --loose 只有演練可以用");
-if ((process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== "1") throw new Error("這台機器要經過代理才連得出去：指令最前面要加 NODE_USE_ENV_PROXY=1");
+if ((process.env.HTTPS_PROXY || process.env.https_proxy) && process.env.NODE_USE_ENV_PROXY !== "1") throw new Error("這台機器要經過代理，金鑰才會換成真的：指令最前面要加 NODE_USE_ENV_PROXY=1");
 const busy = stillRunning(ROOT);
 if (busy.length) throw new Error(`上一次的還在跑：${busy.join("、")}。兩個一起跑會互相蓋掉，等它做完或把它停掉再來`);
 
@@ -84,7 +84,8 @@ async function remember() {
   const look = async (t) => {
     const [now] = await pastVersions(t);
     if (!now) throw new Error(`讀不到 ${t.name} 現在是哪一版，之後就換不回來，先不要做`);
-    if (now.shut) throw new Error(`${t.name} 現在跑的是停機的那一版，不知道停機以前是哪一版。要用原本的進度接著做（原本的工作資料夾，或檔案桶裡存的那一份）`);
+    // 演練那一套剛建好就是停機的，照記
+    if (now.shut && !book) throw new Error(`${t.name} 現在跑的是停機的那一版，不知道停機以前是哪一版。要用原本的進度接著做（原本的工作資料夾，或檔案桶裡存的那一份）`);
     return { version: now.id, ...(t === legal ? {} : { crons: await schedules(t) }) };
   };
   state.before = Object.fromEntries(await Promise.all([learn, id, ...(legal ? [legal] : [])].map(async (t) => [t.name, await look(t)])));
@@ -96,7 +97,7 @@ async function mustBeEmpty() {
     if (!uuid) throw new Error(`雲端沒有 ${prefix + d.cloud}`);
     const db = cloudDb(uuid);
     const names = (await db.raw("SELECT name FROM sqlite_master WHERE type = 'table'")).rows.map((r) => r[0]).filter((n) => !SKIP_TABLE.test(n));
-    for (const n of names) if ((await db.raw(`SELECT 1 FROM "${n}" LIMIT 1`)).rows.length) throw new Error(`${prefix + d.cloud} 的 ${n} 已經有資料了，不能再放一次`);
+    for (const [t, n] of await counts(db, names)) if (n) throw new Error(`${prefix + d.cloud} 的 ${t} 已經有 ${n} 筆資料了，不能再放一次`);
   }
 }
 /** 新網站開過：會員可能寫了東西進新的資料庫，要拿掉以前先抄一份留著。 */
@@ -115,6 +116,7 @@ const LOOK = [`${id.url}/version`, `${learn.url}/api/v2/version`];
 
 const steps = [
   ["準備", "確定新的資料庫是空的；檢查、打包、放程式檔都先做完，停機時就不用等；正式站第一次才會跑到的先試一次", async () => {
+    if (!book && !state.closedAt) oldDeployOff();
     if (!state.closedAt) await remember();
     await save(true);
     if (!state.pushed) await mustBeEmpty();
@@ -198,7 +200,7 @@ const steps = [
   }],
   ["看別的 App", "繳作業、點餐打得開", async () => {
     if (book) return;
-    for (const url of OTHERS) if ((await answer(url)) !== 200) throw new Error(`${url} 打不開`);
+    for (const url of OTHERS) if (dead(await answer(url))) throw new Error(`${url} 打不開`);
   }],
 ];
 

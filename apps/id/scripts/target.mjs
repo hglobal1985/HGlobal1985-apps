@@ -5,13 +5,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { account, cf, config } from "../../learn/scripts/cloud.mjs";
+import { account, cf, config, ownDbs } from "../../learn/scripts/cloud.mjs";
 
 export const ID = fileURLToPath(new URL("..", import.meta.url));
 const at = (p) => join(ID, p);
 const [MAIN, ROSTER] = [at("wrangler.jsonc"), at("wrangler.roster.jsonc")];
 /** 建表檔寫完整路徑：部署用的小工具是從行動大學的資料夾看過去的。 */
-const dbsOf = (c) => c.d1_databases.map((d) => ({ ...d, migrations_dir: at(d.migrations_dir) }));
+const dbsOf = (c) => ownDbs(c).map((d) => ({ ...d, migrations_dir: at(d.migrations_dir) }));
 
 const real = () => {
   const c = config(MAIN);
@@ -27,7 +27,7 @@ async function rehearsal(book) {
   // 演練不寄信、不跑排程、不碰正式的檔案桶
   const main = {
     ...c, name: "rehearsal-id", main: at(c.main), workers_dev: true, routes: undefined, send_email: undefined, triggers: { crons: [] }, vars: { ...c.vars, ISSUER: url, ENVIRONMENT: "rehearsal" },
-    d1_databases: c.d1_databases.map((d) => db(d, d.binding)), r2_buckets: ids.files ? [{ binding: "FILES", bucket_name: ids.files }] : [], ratelimits: c.ratelimits.map((x) => ({ ...x, namespace_id: `9${x.namespace_id}` })),
+    d1_databases: ownDbs(c).map((d) => db(d, d.binding)), r2_buckets: ids.files ? [{ binding: "FILES", bucket_name: ids.files }] : [], ratelimits: c.ratelimits.map((x) => ({ ...x, namespace_id: `9${x.namespace_id}` })),
   };
   const roster = { ...r, name: "rehearsal-roster", main: at(r.main), vars: { ISSUER: url }, d1_databases: r.d1_databases.map((d) => db(d, "ROSTER")) };
   const out = at(".generated");

@@ -8,7 +8,7 @@
  * 加 --rehearsal <編號檔> ＝部署到演練那一套（target.mjs）。
  *
  * 順序：檢查 → 兩個資料庫的改動 → 名冊窗口（App 們等著問）→ 新版先放 0% 流量自己試 → 全部換過去 → 再試一次，不對就自動換回上一版。
- * 停機時不動資料庫、也不換名冊窗口：這時候資料正在搬。
+ * 停機時不換名冊窗口（App 們照樣用原本的問人）；搬家途中（--launch）連資料庫都不動：這時候資料正在搬。
  */
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -39,10 +39,8 @@ else {
   book.mark("check");
 }
 if (has("--ready")) process.exit(0);
-if (!closed) {
-  await migrate(t);
-  wrangler(["deploy", "-c", t.rosterFile]);
-}
+if (!closed || !has("--launch")) await migrate(t);
+if (!closed) wrangler(["deploy", "-c", t.rosterFile]);
 // 每次都寫明：後台設定的變數會沿用上一版（keep_vars），沒寫就可能一直停在停機。
 const id = upload(t, { SHA: head, CLOSED: closed ? "1" : "0" }, `${closed ? "停機" : "正式版"} ${seven(head)}`, seven(head));
 const prev = (await running(t))[0]?.version_id;

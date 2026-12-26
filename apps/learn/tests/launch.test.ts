@@ -43,6 +43,22 @@ test("正式上線從頭到尾：正式站第一次才跑到的先試過，停�
   assert.equal(w.cloud.log.length, n);
 });
 
+test("演練那一套（剛建好時是停機的）照樣從頭走到尾，也換得回去；正式站完全沒有碰到", async () => {
+  const dir = w.fresh();
+  const more = w.rehearse(dir);
+  const r = await w.launch(dir, ...more);
+  assert.equal(r.code, 0, r.out);
+  const site = (n: string) => w.cloud.live(n).vars["CLOSED"];
+  assert.deepEqual([site("rehearsal-id"), site("rehearsal-learn")], ["0", "0"]);
+  assert.equal((await w.launch(dir, ...more.slice(0, 2), "--undo")).code, 0);
+  assert.equal(site("rehearsal-learn"), "1");
+  assert.equal(state(w.cloud), "舊舊");
+  const touched = w.cloud.log.filter((x) => /→|排程|上傳|部署|改資料庫/.test(x) && !x.includes("rehearsal-"));
+  assert.deepEqual(touched, []);
+  assert.ok(!w.cloud.log.some((x) => /^pull\.mjs (?!rehearsal-)/.test(x)), "演練不讀正式的舊資料庫");
+  assert.deepEqual([w.cloud.routes, w.cloud.full("hg-learn")], [[], false]);
+});
+
 test("只做準備（--to 檔案先抄）再跑一次，還是只做準備，不會把網站關掉", async () => {
   const dir = w.fresh();
   const first = await w.launch(dir, ...BEFORE);
@@ -73,7 +89,7 @@ test("停機以前就擋下來：新版傳不上去、少了機密、這台機�
     [/少了 1 個舊網站在用的設定：MUX_TOKEN/, (c) => (c.drop = "MUX_TOKEN")],
     [/apps\/|Command failed/, (c) => (c.refuse = "versions upload")],
     [/接不到網域/, (c) => (c.before = (a) => (a.url.href.startsWith(`${LEARN}/_hg/`) ? { headers: { "content-type": "text/html" }, body: "舊網站" } : undefined))],
-    [/已經有資料了/, (c) => c.dbOf("hg-chat").db.exec("CREATE TABLE x (y); INSERT INTO x VALUES (1)")],
+    [/hg-chat 的 x 已經有 1 筆資料了/, (c) => c.dbOf("hg-chat").db.exec("CREATE TABLE x (y); INSERT INTO x VALUES (1)")],
   ];
   for (const [why, spoil] of bad) {
     const dir = w.fresh();
@@ -84,6 +100,18 @@ test("停機以前就擋下來：新版傳不上去、少了機密、這台機�
     assert.match(r.out, /還沒有停機，舊網站照常/);
     assert.equal(state(w.cloud), "舊舊");
   }
+});
+
+test("舊網站的部署指令還能用就不開始：上線以後照舊的說明書部署一次，舊網站就蓋回來了", async () => {
+  const dir = w.fresh();
+  w.oldDeploy("node scripts/safe-deploy.mjs");
+  const r = await w.launch(dir, "--now");
+  w.oldDeploy("echo 停用了 && exit 1");
+  const off = await w.launch(dir, ...BEFORE);
+  w.oldDeploy();
+  assert.match(r.out, /舊網站的部署指令還能用[^]*還沒有停機/);
+  assert.ok(!off.out.includes("部署指令還能用"));
+  assert.equal(state(w.cloud), "舊舊");
 });
 
 test("停機到一半程式被切斷：它叫起來的那一支還在寫，不可以再開一個；停掉以後照原本的指令接著做完", async () => {

@@ -5,17 +5,30 @@
  *   ③ 最前面那一層接得到網域：用一個舊網站沒在用的網址（/_hg/…）真的拿一個檔案看看
  * 全部不影響舊網站：傳上去的那一版沒有人用得到，而且是「停機」的樣子，萬一被誤開也只會顯示升級中。
  */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { HERE, wrangler } from "../../../apps/learn/scripts/cloud.mjs";
 import { running, upload, valuesOf } from "../../../apps/learn/scripts/release.mjs";
 import { tryFiles } from "../../../apps/learn/scripts/target.mjs";
+import { ROOT } from "./dbs.mjs";
 
 const NOTE = "上線前先試傳，沒有給任何人用";
 const get = (url) => fetch(url, { signal: AbortSignal.timeout(20_000), redirect: "manual" }).catch(() => null);
 export const answer = async (url) => (await get(url))?.status ?? 0;
 /** 繳作業、點餐：上線的最後一步也會看它們打不打得開。 */
 export const OTHERS = ["https://homework.hglobal1985.com/", "https://join.hglobal1985.com/"];
+/** 這樣的回答＝打不開。404 不算：點餐沒有活動的時候，首頁平常就是 404。 */
+export const dead = (s) => !s || s === 403 || s === 429 || s >= 500;
+
+/**
+ * 舊網站的部署指令要先停用：新舊網站在 Cloudflare 上是同一個名字，上線以後只要有人照舊的說明書部署一次，
+ * 舊網站就會蓋回新網站上，而且它的安全檢查擋不住（線上那一版在 main 裡）。舊程式收起來以後就沒有這件事。
+ */
+export function oldDeployOff() {
+  const file = join(ROOT, "apps/launch/package.json");
+  const { deploy = "", preview = "" } = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).scripts : {};
+  if (/(?:safe|preview)-deploy/.test(`${deploy} ${preview}`)) throw new Error("舊網站的部署指令還能用，上線以後有人照舊的說明書部署一次，舊網站就會蓋回來。先把 apps/launch/package.json 的 deploy、preview 停用、合併進 main，再跑這個指令（怎麼改寫在 docs/new/上線當天.md）");
+}
 
 /** 傳一版沒有人用的，再和現在在跑的那一版比：機密、後台設定的變數，一個都不能少。 */
 async function tryUpload(t, file, vars, say) {
@@ -30,8 +43,8 @@ async function tryUpload(t, file, vars, say) {
 export async function tryFirst({ learn, id, say, pause = 3000 }) {
   for (const url of [`${learn.url}/`, `${id.url}/login`, ...(learn.rehearsal ? [] : OTHERS)]) {
     const s = await answer(url);
-    const bad = OTHERS.includes(url) ? s !== 200 : !s || s === 403 || s === 429 || s >= 500;
-    if (bad) throw new Error(`從這台機器打不開 ${url}（${s ? `回 ${s}` : "沒有回答"}），上線時的自動檢查一定過不了，先弄清楚再停機`);
+    // 演練那一套剛建好是停機的（回 503），有回答就好
+    if (learn.rehearsal ? !s : dead(s)) throw new Error(`從這台機器打不開 ${url}（${s ? `回 ${s}` : "沒有回答"}），上線時的自動檢查一定過不了，先弄清楚再停機`);
   }
   const file = learn.rehearsal ? { learn: learn.file } : tryFiles(id.name);
   await tryUpload(id, id.file, { SHA: "try" }, say);

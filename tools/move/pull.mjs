@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { readFlags } from "../../apps/learn/scripts/flags.mjs";
-import { cloudDb, findDb, pages, pool, q } from "./lib/cloud.mjs";
+import { cloudDb, counts, findDb, q, readAll } from "./lib/cloud.mjs";
 
 const flags = readFlags(process.argv.slice(2), { on: ["--still", "--same"], text: ["--skip"] });
 const [name, out] = flags.rest;
@@ -26,16 +26,6 @@ const cloud = cloudDb(uuid);
 /** 抄完時的記號和內容指紋，放在本機那一份旁邊。 */
 const slip = `${out}.still.json`;
 
-/** 每張表現在有幾筆：很多句一次送，一來一回就好。 */
-async function counts(names) {
-  const got = new Map();
-  for (let i = 0; i < names.length; i += 60) {
-    const part = names.slice(i, i + 60);
-    const said = await cloud.many(part.map((n) => `SELECT COUNT(*) FROM ${q(n)}`));
-    part.forEach((n, k) => got.set(n, said[k].rows[0][0]));
-  }
-  return got;
-}
 /** 整份抄一次。回內容指紋，和「抄到的筆數跟雲端對不上」的表。 */
 async function copy(file) {
   if (fs.existsSync(file)) fs.rmSync(file);
@@ -47,24 +37,23 @@ async function copy(file) {
   for (const t of tables) db.exec(t.sql);
   const wanted = tables.filter((t) => !skip.has(t.name));
   for (const t of tables) if (skip.has(t.name)) console.log(`略過 ${t.name}`);
-  const before = await counts(wanted.map((t) => t.name));
+  const before = await counts(cloud, wanted.map((t) => t.name));
   const got = new Map(wanted.map((t) => [t.name, 0]));
   const prints = new Map(wanted.map((t) => [t.name, createHash("sha256")]));
-  // 八張表同時抄（同一張表還是照順序一頁一頁來）；大的先抄，最後才不會只剩一張在等。
-  await pool(wanted.filter((t) => before.get(t.name)).sort((a, b) => before.get(b.name) - before.get(a.name)), 8, async (t) => {
+  const list = wanted.filter((t) => before.get(t.name)).map((t) => {
     const cols = db.prepare(`PRAGMA table_info(${q(t.name)})`).all();
-    const ins = db.prepare(`INSERT INTO ${q(t.name)} (${cols.map((c) => q(c.name)).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`);
-    for await (const rows of pages(cloud, { name: t.name, cols, noRowid: /WITHOUT\s+ROWID/i.test(t.sql) })) {
-      db.exec("BEGIN");
-      for (const row of rows) {
-        ins.run(...row);
-        prints.get(t.name).update(JSON.stringify(row.map((x) => (x instanceof Uint8Array ? { b: Buffer.from(x).toString("hex") } : x ?? null))));
-      }
-      db.exec("COMMIT");
-      got.set(t.name, got.get(t.name) + rows.length);
-    }
+    return { name: t.name, cols, noRowid: /WITHOUT\s+ROWID/i.test(t.sql), n: before.get(t.name), ins: db.prepare(`INSERT INTO ${q(t.name)} (${cols.map((c) => q(c.name)).join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`) };
   });
-  const after = await counts(wanted.map((t) => t.name));
+  await readAll(cloud, list, 8, (t, rows) => {
+    db.exec("BEGIN");
+    for (const row of rows) {
+      t.ins.run(...row);
+      prints.get(t.name).update(JSON.stringify(row.map((x) => (x instanceof Uint8Array ? { b: Buffer.from(x).toString("hex") } : x ?? null))));
+    }
+    db.exec("COMMIT");
+    got.set(t.name, got.get(t.name) + rows.length);
+  });
+  const after = await counts(cloud, wanted.map((t) => t.name));
   const uneven = [...got].filter(([n, c]) => after.get(n) !== c).map(([n]) => n);
   for (const [n, c] of got) console.log(`${n}\t${c}${after.get(n) === c ? "" : `\t雲端現在 ${after.get(n)}（抄的時候有人在用）`}`);
   for (const x of items.filter((x) => x.type === "index")) db.exec(x.sql);

@@ -1,4 +1,4 @@
-/** 停機以後抄舊資料（tools/move/pull.mjs --still、--same）：沒有人在寫才算數；還有上線步驟的規則、旗標、版本號的起點。 */
+/** 停機以後抄舊資料（tools/move/pull.mjs --still、--same）：沒有人在寫才算數；還有上線步驟的規則、版本號的起點。上線以後就用不到了（tools/move/retire.mjs 會拿掉）。 */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,11 +12,9 @@ type Plan = {
   whyNot(names: string[], state: { openAt?: string; idOpen?: boolean }, again: string): string;
   untilQuiet(now: Date): number;
 };
-type Flags = { readFlags(args: string[], o: { on?: string[]; text?: string[]; file?: string[] }): { rest: string[]; has(n: string): boolean; get(n: string): string | undefined } };
 type Dbs = { stampVersions(db: DatabaseSync, now: string): void };
 const tool = async (path: string): Promise<unknown> => import(new URL(`../../../${path}`, import.meta.url).href); // 沒有型別檔，用變數載入
 const { todo, whyNot, untilQuiet } = (await tool("tools/move/lib/plan.mjs")) as Plan;
-const { readFlags } = (await tool("apps/learn/scripts/flags.mjs")) as Flags;
 const { stampVersions } = (await tool("tools/move/lib/dbs.mjs")) as Dbs;
 
 const w = await makeWorld();
@@ -89,6 +87,36 @@ test("資料庫的時間點記號：讀不到、或只是資料庫自己整理�
   assert.equal((await y.pull("--still")).code, 0);
 });
 
+test("小的表湊在一起問：次數少很多，內容一筆不差；湊在一起問不到，就一張一張抄", async () => {
+  const x = old();
+  for (let i = 0; i < 90; i++) x.d.db.exec(`CREATE TABLE s${i} (a, b BLOB); INSERT INTO s${i} VALUES (${i}, NULL), ('字', X'00ff'), (1.5, X'')`);
+  x.d.db.exec("CREATE TABLE big (n INTEGER PRIMARY KEY, t TEXT); WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 2500) INSERT INTO big SELECT n, 't' || n FROM c");
+  const same = () => {
+    const db = new DatabaseSync(x.file, { readOnly: true });
+    for (const t of ["courses", "tags", "big", ...Array.from({ length: 90 }, (_, i) => `s${i}`)]) assert.deepEqual(db.prepare(`SELECT * FROM ${t}`).all(), x.d.db.prepare(`SELECT * FROM ${t}`).all(), t);
+    db.close();
+  };
+  let asked = 0;
+  w.cloud.before = () => void asked++;
+  assert.equal((await x.pull("--still")).code, 0);
+  same();
+  assert.ok(asked <= 16, `九十三張表問了 ${asked} 次`);
+  asked = 0;
+  w.cloud.before = (a) => (asked++, /;\\nSELECT \\"a\\"/.test(a.body.toString()) ? { status: 500, body: { success: false, errors: ["太大了"] } } : undefined);
+  const r = await x.pull("--still");
+  assert.equal(r.code, 0, r.out);
+  same();
+  assert.ok(asked > 90, "這次是一張一張問的");
+});
+
+test("五分鐘內問太多次被擋住：照 Cloudflare 說的時間等完自己接著做，不會停在停機到一半", async () => {
+  const x = old();
+  w.block(3);
+  const r = await x.pull("--still");
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /等 30 秒自己接著做/);
+});
+
 test("開放以前再看一眼：抄完以後有人又寫過就擋下來，本機那一份不動", async () => {
   const x = old();
   assert.equal((await x.pull("--still")).code, 0);
@@ -119,13 +147,6 @@ test("上線步驟的規則：--to 不會衝過頭；開放以後不准重抄；
   assert.equal(whyNot(names, {}, "抄舊資料"), "");
   const at = (t: string) => untilQuiet(new Date(`2026-12-27T03:${t}Z`));
   assert.deepEqual([at("07:00"), at("17:59"), at("00:00"), at("06:59"), at("08:00"), at("59:30")], [0, 0, 420, 1, 540, 450]);
-});
-
-test("旗標：不認得的、少寫內容的、檔案不在的都停下來", () => {
-  const kinds = { on: ["--undo"], text: ["--to"], file: ["--book"] };
-  const f = readFlags(["dir", "--to", "試搬", "--undo", "--book", import.meta.filename], kinds);
-  assert.deepEqual([f.rest, f.get("--to"), f.has("--undo"), f.has("--book")], [["dir"], "試搬", true, true]);
-  for (const bad of [["--rehersal"], ["--to"], ["--to", "--undo"], ["--book", "/沒有"], ["--book"]]) assert.throws(() => readFlags(["dir", ...bad], kinds), /什麼都還沒有做/);
 });
 
 test("每次搬家，內容的版本號都比上一次大：不會拿到上一次搬的那份舊目錄", () => {

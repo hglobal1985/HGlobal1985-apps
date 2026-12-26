@@ -1,5 +1,5 @@
 /**
- * 上線那一天的假雲端（launch.test.ts 用）。搬家程式和部署程式都是真的，在一份暫存的小程式庫裡照跑；
+ * 部署和上線那一天的假雲端（deploy.test.ts、launch*.test.ts 用）。搬家程式和部署程式都是真的，在一份暫存的小程式庫裡照跑；
  * 只有「叫 Cloudflare 做事、打開網站」那一層是假的：記住現在哪一版在跑、排程、路由、檔案桶、資料庫，照真的規矩回答。
  * 絕對連不到外面：fetch 全部轉到這裡，不認得的網址一律算錯；帳號編號和鑰匙都是假的，代理指到死的地方。
  */
@@ -21,7 +21,10 @@ export const LEARN = "https://learn.hglobal1985.com";
 export const ID = "https://id.hglobal1985.com";
 const OTHERS = ["https://homework.hglobal1985.com", "https://join.hglobal1985.com"];
 /** 六個新資料庫：編號照設定檔寫的，建表檔的資料夾也是。 */
-const NEW_DBS = ["learn", "id"].flatMap((app) => (jsonc(join(REPO, `apps/${app}/wrangler.jsonc`)) as Config).d1_databases!.map((d) => ({ id: d.database_id, name: d.database_name, folder: join(REPO, `apps/${app}`, d.migrations_dir) })));
+const NEW_DBS = ["learn", "id"].flatMap((app) => (jsonc(join(REPO, `apps/${app}/wrangler.jsonc`)) as Config).d1_databases!.filter((d) => d.migrations_dir).map((d) => ({ id: d.database_id, name: d.database_name, key: d.binding, folder: join(REPO, `apps/${app}`, d.migrations_dir) })));
+/** 演練那一套：網址、資料庫前面多出來的字。 */
+const [R, R_DB] = ["rehearsal-", "rehearsal-5-"];
+const R_SITE = (app: string) => `https://${R}${app}.test.workers.dev`;
 
 type Vars = Record<string, string>;
 type Version = { id: string; vars: Vars; old: boolean; bindings: { name: string; type: string }[]; message: string };
@@ -31,7 +34,7 @@ type Route = { id: string; pattern: string; script: string };
 type Ask = { url: URL; method: string; headers: Vars; body: Buffer };
 type Say = { status?: number; headers?: Vars; body?: unknown };
 type Said = { code?: number; out?: string; files?: Record<string, string> };
-type Config = { name: string; d1_databases?: { database_id: string; database_name: string; migrations_dir: string }[]; routes?: { pattern: string }[]; triggers?: { crons: string[] }; services?: { service: string; entrypoint?: string }[]; keep_vars?: boolean };
+type Config = { name: string; d1_databases?: { binding: string; database_id: string; database_name: string; migrations_dir: string }[]; routes?: { pattern: string }[]; triggers?: { crons: string[] }; services?: { service: string; entrypoint?: string }[]; keep_vars?: boolean };
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const secret = (name: string) => ({ name, type: "secret_text" });
@@ -72,6 +75,16 @@ export class Cloud {
     old("learn-legal", "隱私權頁", [], {}, []);
     for (const d of NEW_DBS) this.dbs.set(d.id, { name: d.name, db: new DatabaseSync(":memory:"), mark: 1 });
   }
+  /** 演練那一套剛建好的樣子：會員中心開著、行動大學是停機的那一版、資料庫是空的。回編號檔的內容。 */
+  rehearse() {
+    for (const [name, vars, message] of [["id", { CLOSED: "0" }, ""], ["learn", { CLOSED: "1" }, "停機：網站正在升級中"]] as [string, Vars, string][]) {
+      const v = { id: uuid(++this.seq), vars, old: false, bindings: [], message };
+      this.scripts.set(R + name, { versions: [v], deployments: [{ versions: [{ version_id: v.id, percentage: 100 }], annotations: { "workers/message": message } }], crons: [] });
+    }
+    const dbs = Object.fromEntries(NEW_DBS.map((d, i) => [d.key, { name: R_DB + d.name, id: uuid(900 + i).replace(/^0{8}/, "99999999") }]));
+    for (const d of Object.values(dbs)) this.dbs.set(d.id, { name: d.name, db: new DatabaseSync(":memory:"), mark: 1 });
+    return { bucket: "rehearsal-files", kv: "0123", dbs };
+  }
   /** 上一次換的版已經傳到每個地方了。 */
   settled = () => this.wait === 0;
   /** 直接換到之前傳過的、停機或開放的那一版。 */
@@ -110,7 +123,8 @@ export class Cloud {
   private learn(a: Ask): Say {
     const { pathname: p } = a.url;
     if (this.routes.some((r) => r.script === "learn-edge" && p.startsWith(r.pattern.slice(LEARN.length - 8).replace(/\*$/, "")))) return { headers: { "content-type": p.endsWith(".js") ? "text/javascript" : "image/png" }, body: "1" };
-    const v = this.serving("learn", a);
+    const set = a.url.origin === LEARN ? "" : R;
+    const v = this.serving(`${set}learn`, a);
     if (v.old) {
       if (p === "/api/v2/version") return { body: { sha: v.vars["GIT_SHA"] } };
       if (a.method === "POST") this.hooks.push(`舊 ${p}`);
@@ -126,7 +140,7 @@ export class Cloud {
     if (closed) return { status: 503, body: "網站正在升級中" };
     const js = `/_expo/static/js/web/entry-${"a".repeat(32)}.js`;
     if (p === "/api/v3/session/ways") return { body: { ways: ["line"] } };
-    if (p === "/api/v3/reels/feed") return { body: { items: this.full("hg-learn") ? [1] : [] } };
+    if (p === "/api/v3/reels/feed") return { body: { items: this.full(`${set && R_DB}hg-learn`) ? [1] : [] } };
     if (p === "/learning") return { status: 302, headers: { location: "/me?tab=badges" } };
     if (p === js || p === "/sw.js") return { headers: { "content-type": "text/javascript" }, body: "1" };
     if (p === "/icon-192.png") return { headers: { "content-type": "image/png" }, body: "1" };
@@ -134,7 +148,8 @@ export class Cloud {
   }
   private id(a: Ask): Say {
     const { pathname: p } = a.url;
-    const v = this.serving("hglobal-id", a);
+    const set = a.url.origin === ID ? "" : R_DB;
+    const v = this.serving(set ? `${R}id` : "hglobal-id", a);
     if (v.old) return p === "/version" ? { status: 404 } : { status: p === "/login" ? 200 : 401, body: "LINE" };
     const closed = v.vars["CLOSED"] === "1";
     if (p === "/version") return { body: { sha: v.vars["SHA"], closed } };
@@ -142,8 +157,8 @@ export class Cloud {
     if (p === "/login") return { body: "LINE" };
     if (p.startsWith("/go/")) return { status: 302, headers: { location: p === "/go/line" ? "https://access.line.me/x" : "https://accounts.google.com/x" } };
     if (p === "/v1/auth/providers") return { body: { providers: [1] } };
-    if (p === "/oauth/jwks") return { body: { keys: this.full("hg-vault") ? [1] : [] } };
-    if (p === "/.well-known/openid-configuration") return { body: { issuer: ID } };
+    if (p === "/oauth/jwks") return { body: { keys: this.full(`${set}hg-vault`) ? [1] : [] } };
+    if (p === "/.well-known/openid-configuration") return { body: { issuer: a.url.origin } };
     if (p === "/v1/health") return { body: { status: "ok" } };
     return { status: 401, body: "" };
   }
@@ -177,6 +192,7 @@ export class Cloud {
       const v = s.versions.find((x) => x.id === vid);
       return v ? ok({ resources: { bindings: v.bindings } }) : no(404, "沒有這一版");
     }
+    if (path === "/workers/subdomain") return ok({ subdomain: "test" });
     if (path === "/zones") return ok([{ id: "zone" }]);
     if (path === "/zones/zone/workers/routes") return ok(this.routes);
     m = /^\/zones\/zone\/workers\/routes\/(.+)$/.exec(path);
@@ -206,6 +222,7 @@ export class Cloud {
       if (m[2] === "time_travel/bookmark") return ok({ bookmark: `mark-${d.mark}` });
       const { sql, params } = json() as { sql: string; params?: never[] };
       try {
+        if (!params?.length && !/^\s*(SELECT|PRAGMA table)/i.test(sql)) return d.db.exec(sql), d.mark++, ok([]);
         return ok(sql.split(";\n").filter((x) => x.trim()).map((one) => {
           const st = d.db.prepare(one);
           const cols = st.columns().map((c) => c.name);
@@ -265,12 +282,13 @@ export class Cloud {
     if (name === "pull.mjs") return { ...said, files: { [args[1]!]: "舊資料" } };
     if (name === "run.mjs") return { ...said, files: Object.fromEntries(NEW_DBS.map((d) => [join(args[1]!, `${d.name}.sqlite`), "新資料"])) };
     if (name === "files/copy.mjs") return { ...said, files: { [args[0]!]: "{}" } };
+    const pre = args.includes("--prefix") ? args[args.indexOf("--prefix") + 1]! : "";
     if (name === "push.mjs") for (const d of NEW_DBS) {
-      const { db } = this.dbOf(d.name);
+      const { db } = this.dbOf(pre + d.name);
       if (args.includes("--redo")) db.exec("DROP TABLE IF EXISTS moved; DROP TABLE IF EXISTS jobs; DROP TABLE IF EXISTS d1_migrations");
-      if (this.full(d.name)) return { code: 1 }; // 沒說要重放，已經有資料就不可以再放
+      if (this.full(pre + d.name)) return { code: 1 }; // 沒說要重放，已經有資料就不可以再放
       db.exec("CREATE TABLE moved (x); INSERT INTO moved VALUES (1); CREATE TABLE jobs (id, kind, key UNIQUE, lane, payload_json, status, run_at, tries, created_at)");
-      this.migrate(d.name);
+      this.migrate(pre + d.name);
     }
     return said;
   }
@@ -278,7 +296,7 @@ export class Cloud {
   private migrate(name: string) {
     const { db } = this.dbOf(name);
     db.exec("CREATE TABLE IF NOT EXISTS d1_migrations (name UNIQUE)");
-    for (const f of readdirSync(NEW_DBS.find((d) => d.name === name)!.folder)) if (f.endsWith(".sql")) db.prepare("INSERT OR IGNORE INTO d1_migrations VALUES (?)").run(f);
+    for (const f of readdirSync(NEW_DBS.find((d) => name.endsWith(d.name))!.folder)) if (f.endsWith(".sql")) db.prepare("INSERT OR IGNORE INTO d1_migrations VALUES (?)").run(f);
   }
 
   answer(a: Ask): Say {
@@ -292,9 +310,9 @@ export class Cloud {
       return { status: said.code ? 500 : 200, body: said.out ?? "" };
     }
     if (origin === "https://api.cloudflare.com") return this.api(a);
-    if (origin === LEARN) return this.learn(a);
-    if (origin === ID) return this.id(a);
-    if (OTHERS.includes(origin)) return { body: "" };
+    if (origin === LEARN || origin === R_SITE("learn")) return this.learn(a);
+    if (origin === ID || origin === R_SITE("id")) return this.id(a);
+    if (OTHERS.includes(origin)) return { status: origin.includes("join") ? 404 : 200, body: "" }; // 點餐沒有活動時首頁就是 404
     return this.unknown(a);
   }
 }
@@ -390,10 +408,16 @@ export async function makeWorld() {
   let n = 0;
   /** 檢查、打包、放檔案都剛做過（真的要好幾分鐘，這裡不測）。 */
   const checked = () => {
-    for (const app of ["learn", "id"]) put(`apps/${app}/.generated/checked.json`, JSON.stringify({ sha, check: Date.now(), "hg-learn-files": Date.now() }));
+    for (const app of ["learn", "id"]) put(`apps/${app}/.generated/checked.json`, JSON.stringify({ sha, check: Date.now(), "hg-learn-files": Date.now(), "rehearsal-files": Date.now() }));
   };
   return {
     run, start,
+    /** 接下來幾次問 Cloudflare 都被擋（五分鐘內問太多次）。 */
+    block(times: number) {
+      cloud.before = () => (times-- > 0 ? { status: 429, headers: { "retry-after": "30" }, body: { success: false, errors: [{ message: "Please wait and consider throttling your request speed" }] } } : undefined);
+    },
+    /** 舊網站的部署指令長什麼樣（不寫＝舊程式已經收起來了）。 */
+    oldDeploy: (deploy?: string) => (deploy ? put("apps/launch/package.json", JSON.stringify({ scripts: { deploy } })) : rmSync(join(tree, "apps/launch"), { recursive: true })),
     /** 這一支工具做到一半一直沒有結束（on＝false：恢復正常）。 */
     hang: (file: string, on: boolean) => (on ? put(`${file}.hang`, "") : rmSync(join(tree, `${file}.hang`))),
     get cloud() {
@@ -405,6 +429,13 @@ export async function makeWorld() {
       checked();
       return join(root, `work-${++n}`);
     },
+    /** 建一套演練用的，回要加在指令後面的那幾個字（舊資料用現成的）。 */
+    rehearse(dir: string) {
+      const [book, from] = [`${dir}-book.json`, `${dir}-old`];
+      writeFileSync(book, JSON.stringify(cloud.rehearse()));
+      mkdirSync(from);
+      return ["--rehearsal", book, "--from", from, "--loose"];
+    },
     /** 另一台機器：一樣的雲端，沒有本機的檔案。 */
     another: () => join(root, `work-${++n}`),
     launch: (dir: string, ...args: string[]) => run("tools/move/launch.mjs", [dir, ...args]),
@@ -415,13 +446,15 @@ export async function makeWorld() {
       for (const d of NEW_DBS) writeFileSync(join(dir, "try/new", `${d.name}.sqlite`), "新資料");
       writeFileSync(join(dir, "launch.json"), JSON.stringify({ name: "hg-learn", sha, ...state, saved: "9999" }));
     },
-    /** 有人又合併了一次（這台也拉下來了、檢查過了）。 */
-    commit(message: string) {
-      git("commit", "-q", "--allow-empty", "-m", message);
+    /** 有人又合併了一次（這台也拉下來了、檢查過了）。change＝改哪個檔的什麼。 */
+    commit(message: string, change?: { file: string; from: string; to: string }) {
+      if (change) put(change.file, readFileSync(join(tree, change.file), "utf8").replace(change.from, change.to));
+      git("commit", "-q", "-a", "--allow-empty", "-m", message);
       git("push", "-q", "origin", "main");
       sha = git("rev-parse", "HEAD");
       checked();
     },
-    close: () => server.close(),
+    /** 收掉自己這一份暫存（捷徑只拿掉捷徑，真的程式庫不動）。 */
+    close: () => (server.close(), server.closeAllConnections(), rmSync(root, { recursive: true, force: true })),
   };
 }
